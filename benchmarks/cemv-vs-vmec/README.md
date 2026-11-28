@@ -86,7 +86,7 @@ saddle at the prescribed rotational transform. Import the same deck.
 "$build/milca_import" --format vmec input.landreman-sheared landreman-sheared.nml
 ```
 
-Replace the importer's `angle_mpol = 4, max_iterations = 400,` line
+Replace the importer's `angle_mpol = 8, max_iterations = 400,` line
 inside the `nested_input` group with these controls.
 
 ```fortran
