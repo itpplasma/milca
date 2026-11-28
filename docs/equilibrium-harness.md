@@ -51,15 +51,6 @@ followed the same Newton/Krylov sequence; on the registered Solovev P4 case
 changes the sequence, and only the end point is compared. The report counts
 `trials`, `krylov_solves`, `krylov_iterations`, `indefinite_trials` and
 `lu_fallbacks`.
-With `lagged_hessian` (default off), the steps after a factored or Krylov
-Newton step are L-BFGS steps (`lagged_memory` (8) secant pairs) whose initial
-inverse is the retained factor, as long as that factor's damping is at most
-`lagged_damping` (1e-6). Each costs one solve and one energy/gradient
-instead of a Hessian assembly. A quasi-Newton step that is not a descent
-direction or fails the energy rule is replaced by the Newton step at the same
-point, and one that reduces the gradient norm by less than
-`lagged_contraction` (1/2) makes the next iteration assemble and refactor.
-The report counts `hessians` and `quasi_steps`.
 `ideal_map_prolong_correction` seeds a resolution ladder: it adds the
 correction of a solved coarse map (lower degree, coarser mesh or fewer
 toroidal modes on the same reference domain) to a fine seed, keeping the fine

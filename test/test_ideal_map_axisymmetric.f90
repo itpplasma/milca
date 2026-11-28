@@ -149,8 +149,6 @@ program test_ideal_map_axisymmetric
         call masked_factor_step_check()
     case ('krylov')
         call krylov_step_check(pullback)
-    case ('lagged')
-        call lagged_hessian_check(pullback)
     case ('continuation')
         call continuation_check(pullback)
     case default
@@ -512,56 +510,6 @@ contains
             error stop 'krylov: no indefinite LDL^T inertia exercised'
         if (abs(errors(1, 3) - errors(1, 2)) > 1.0e-3_dp*errors(1, 2)) &
             error stop 'krylov: LDLT policy changed the exact-flux error'
-    end subroutine
-
-    subroutine lagged_hessian_check(field)
-        ! Quasi-Newton steps on the retained factor between Hessian
-        ! assemblies reach the same requested gradient tolerance and the same
-        ! exact-flux error (1e-3 relative) as one Hessian per iteration, with
-        ! fewer assemblies, and with the Krylov step fewer factorisations.
-        ! Position gauge (the 3D seed path).
-        class(ideal_frozen_t), intent(in) :: field
-        type(gs_state_t) :: gs
-        type(ideal_map_t) :: map
-        type(ideal_map_solve_report_t) :: report(3)
-        real(dp) :: errors(4, 3)
-        integer :: k
-        if (degree < 4) error stop 'lagged needs degree >= 4'
-        if (command_argument_count() < 4) quadrature_order = 2*degree + 1
-        ! At a 1e-7 gradient the near-null parallel curvatures leave an
-        ! exact-flux spread of 0.8 % between the three variants, so the
-        ! comparison is made at 1e-8, where they agree to five digits.
-        solve_tolerance = 1.0e-8_dp
-        position_gauge = .true.
-        call make_mesh(12, degree, gs)
-        do k = 1, 3
-            call build_map(gs, 1, 0, map, field)
-            map%lagged_hessian = k >= 2
-            map%krylov_step = k == 3
-            call solve_map(map, report(k), .false.)
-            call defects(map, field=field, errors=errors(:, k))
-            print '(a,2l2,4i6,2es12.4)', 'lagged krylov iterations hessians ' &
-                //'quasi factorizations gradient d3D_exact', map%lagged_hessian, &
-                map%krylov_step, report(k)%iterations, report(k)%hessians, &
-                report(k)%quasi_steps, report(k)%factorizations, &
-                report(k)%gradient, errors(1, k)
-            if (report(k)%gradient > solve_tolerance) &
-                error stop 'lagged: gradient tolerance not attained'
-            if (report(k)%hessians + report(k)%quasi_steps /= report(k)%iterations) &
-                error stop 'lagged: iterations are not Hessian or quasi steps'
-            if (abs(errors(1, k) - errors(1, 1)) > 1.0e-3_dp*errors(1, 1)) &
-                error stop 'lagged: exact-flux error differs from the Newton step'
-        end do
-        if (report(1)%quasi_steps /= 0) error stop 'lagged: quasi step without option'
-        if (minval(report(2:3)%quasi_steps) == 0) error stop 'lagged: no quasi step'
-        if (report(2)%hessians >= report(1)%hessians) &
-            error stop 'lagged: no Hessian assembly saved'
-        ! With the Krylov step the iterates follow the near-null directions
-        ! by roundoff, and the number of assemblies depends on the compiler's
-        ! optimisation (44 at -O0, 61 at -O3, against 52 without either
-        ! option); its saving is in the factorisations.
-        if (report(3)%factorizations >= report(1)%factorizations) &
-            error stop 'lagged: no factorisation saved'
     end subroutine
 
     subroutine continuation_check(field)
