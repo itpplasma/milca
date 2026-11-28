@@ -105,6 +105,8 @@ contains
         call ideal_seed_3d_init(first, first_seed, mesh, wall, NESTED_SEED_NFP, flux, profile, &
             status, angle_mpol=6, winslow=.true.)
         if (status /= IDEAL_MAP_OK) error stop 'sheared initial seed'
+        ! the fixed-boundary driver's default; the stationary search ignores it
+        first%parallel_damping = 1.0e-2_dp
         call ideal_map_solve(first, 1e-5_dp, 48, report, status, stationary=.true.)
         if (status /= IDEAL_MAP_OK) error stop 'sheared initial stationary solve'
         call sheared_field_errors(first, first_seed, initial_error)

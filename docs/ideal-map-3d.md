@@ -529,6 +529,22 @@ solution psi_2D on the same mesh is the second oracle.
   perpendicular floor then sets the damping of the stiff modes. It was
   removed; the parallel metric enters only as the additive term.
 
+  The fixed-boundary app sets `parallel_damping = 1e-2` (namelist input of
+  the same name, 0 switches it off). Landreman–Paul QA, `angle_mpol = 8`,
+  `map_ntor = 7`, tolerance 1e-8, 8 threads on aCluster:
+
+  | boundary nodes, degree | kappa 0: steps, wall | kappa 1e-2: steps, wall |
+  |---|---|---|
+  | 32, 3 | 71, 216 s | 53, 327 s |
+  | 48, 3 | 130, 974 s | 97, 924 s |
+  | 48, 4 | 330, 6518 s | 121, 3752 s |
+
+  kappa = 1e-1 took 279 steps at 48, 3 and had not converged after 148 at
+  48, 4. The L-BFGS steps on a retained factor (`lagged_hessian`, removed)
+  took 144/315 steps without and 145/190 (1100 s/5096 s) with kappa = 1e-2
+  at 48, 3 / 48, 4. The Krylov step with kappa = 1e-2 took 86/135 steps and
+  1074 s/5021 s.
+
   Reproducibility: cell energies are summed serially and MUMPS factors on one
   thread by default (`factor_threads`), so a solve is identical for any
   OMP_NUM_THREADS (checked at 4 and 32 threads on sCluster); with threaded
