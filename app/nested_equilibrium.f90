@@ -65,6 +65,8 @@ program nested_equilibrium
     logical :: level_folded = .false.
     real(dp) :: fourier_tolerance, fourier_error, mesh_tolerance, mesh_error
     real(dp) :: iota_tolerance, iota_error
+    ! damping of the near-null slides along B (ideal_map_t%parallel_damping)
+    real(dp) :: parallel_damping
     real(dp) :: observed(4), previous_observed(4)
     real(dp), allocatable :: boundary_input(:, :, :)
     ! free boundary: seeds from the solved boundary (axisymmetric decks)
@@ -145,12 +147,13 @@ program nested_equilibrium
         current_type, n_knots, profile_knots, iota_values, iota_slopes, pressure_values, &
         pressure_slopes, current_values, current_slopes, map_ntor, fourier_tolerance, mesh_tolerance, &
         iota_nodes, iota_tolerance, free_boundary, mgrid_file, extcur, mgrid_degree, &
-        coupling_margin, vacuum, chart
+        coupling_margin, vacuum, chart, parallel_damping
 
     nfp = 1; mpol = 1; ntor = 0; phiedge = 1
     rbc = 0; rbs = 0; zbc = 0; zbs = 0; iota = 0; pressure = 0
     boundary_nodes = -1; degree = 3; tolerance = 1e-8_dp; max_iterations = 200
     angle_mpol = -1; ladder_nodes = 0; ladder_degree = 0
+    parallel_damping = 1.0e-2_dp
     stationary = .false.
     prescribe_current = .false.; current = 0; max_current_iterations = 30
     current_tolerance = 1e-5_dp
@@ -573,7 +576,7 @@ contains
                 call continue_fixed_level(coarse, coarse_seed)
             end if
             call ideal_map_solve(map, tolerance, max_iterations, report, solve_status, &
-                reference_gradient=reference, stationary=stationary, &
+                reference_gradient=reference, stationary=stationary, verbose=talk_env(), &
                 model_agreement_damping=map%ntor > 0 .and. .not. prescribe_current)
             if (stationary .and. step <= steps .and. solve_status /= IDEAL_MAP_OK) &
                 call fail('the coarse stationary solve did not converge')
@@ -1262,7 +1265,7 @@ contains
             call continue_fixed_level(previous_map, previous_seed)
         end if
         call ideal_map_solve(map, tolerance, max_iterations, report, solve_status, &
-            reference_gradient=reference, stationary=stationary, &
+            reference_gradient=reference, stationary=stationary, verbose=talk_env(), &
             model_agreement_damping=map%ntor > 0 .and. .not. prescribe_current)
         call finish_level()
         ! The energy sees the map only at its quadrature points, and the
@@ -1277,7 +1280,7 @@ contains
             reference = free_gradient()
             seed_x = map%x
             call ideal_map_solve(map, tolerance, max_iterations, report, solve_status, &
-                reference_gradient=reference, stationary=stationary, &
+                reference_gradient=reference, stationary=stationary, verbose=talk_env(), &
                 model_agreement_damping=map%ntor > 0 .and. .not. prescribe_current)
             call finish_level()
         end if
@@ -1801,8 +1804,6 @@ contains
 
     subroutine init_seed(status)
         integer, intent(out) :: status
-        character(8) :: lagged
-        integer :: length
 
         ! every plane from the Winslow map of its cross-section
         if (angle_mpol >= 0) then
@@ -1812,8 +1813,7 @@ contains
             call ideal_seed_3d_init(map, seed, mesh, boundary, nfp, phiedge, profile, &
                 status, winslow=.true., chart=map_chart)
         end if
-        call get_environment_variable('MILCA_NESTED_BENCHMARK_LAGGED', lagged, length)
-        if (status == 0 .and. length > 0) map%lagged_hessian = lagged == '1'
+        map%parallel_damping = parallel_damping
     end subroutine
 
     subroutine resolve(local)

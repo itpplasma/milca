@@ -131,5 +131,3 @@ The meshes must pass the geometry check. The CEMV stage syntax is poloidal
 degree, cells per block direction, and number of toroidal planes.
 CEMV uses the input boundary's winding to convert the sign of the
 rotational transform to its counterclockwise poloidal convention.
-`MILCA_NESTED_BENCHMARK_LAGGED=1` experiments with reusing the Lagrangian
-Newton Hessian. The default uses the original solver.

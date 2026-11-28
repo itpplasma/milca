@@ -167,23 +167,6 @@ module milca_ideal_map
         ! failed Cholesky costs about as much as a successful one).
         integer :: factor_policy = IDEAL_MAP_FACTOR_LDLT
         integer :: krylov_refactor = 8, krylov_max = 10
-        ! Non-nested quasi-Newton steps between Hessian assemblies: after a
-        ! factored (or Krylov) Newton step, the next steps are L-BFGS steps
-        ! (lagged_memory secant pairs) whose initial inverse is the retained
-        ! factor of the last damped Hessian, so they cost one solve and one
-        ! energy/gradient instead of an assembly. A step that is not a
-        ! descent direction or is rejected by the energy rule falls back to
-        ! the Newton step at the same point; a step that reduces the gradient
-        ! norm by less than the factor lagged_contraction is kept and the next
-        ! iteration assembles and refactors. False (default): a Hessian per
-        ! iteration.
-        logical :: lagged_hessian = .false.
-        integer :: lagged_memory = 8
-        real(dp) :: lagged_contraction = 0.5_dp
-        ! Quasi-Newton steps only follow a factor whose damping mu is at most
-        ! lagged_damping: a strongly damped (indefinite-phase) factor is a poor
-        ! initial inverse.
-        real(dp) :: lagged_damping = 1.0e-6_dp
         integer :: npoly = 0
         ! Gauge quadratic form on the n = 0 omega, per cell (nloc, nloc, cell).
         real(dp) :: gauge_weight = 1.0e-4_dp
@@ -287,8 +270,8 @@ module milca_ideal_map
         ! Non-nested Newton trials, CG solves with the retained factor
         ! (map%krylov_step) and their total CG iterations.
         integer :: trials = 0, krylov_solves = 0, krylov_iterations = 0
-        ! Hessian assemblies and accepted quasi-Newton steps (map%lagged_hessian).
-        integer :: hessians = 0, quasi_steps = 0
+        ! Hessian assemblies
+        integer :: hessians = 0
         type(factor_cache_t), private :: cache
     end type
 
@@ -2635,12 +2618,7 @@ contains
         logical :: retained, direct, pc_failed, spd
         real(dp) :: eta, ginit
         real(dp), parameter :: stationary_min_fraction = 1.0e-3_dp, armijo = 1.0e-4_dp
-        ! Quasi-Newton state (map%lagged_hessian): qn_slot 1/2: solver/lsolver
-        ! holds the last factor (0: none); secant pairs qs, qy with 1/(s.y) in
-        ! qrho, qcount valid ones, the newest at qhead.
-        real(dp), allocatable :: qs(:, :), qy(:, :), qrho(:), gprev(:)
-        integer :: qn_slot, qcount, qhead
-        logical :: quasi, seek_stationary, agreement_damping, reduce_damping
+        logical :: seek_stationary, agreement_damping, reduce_damping
         talk = .false.
         retained = .false.
         factored = .false.; ofactored = .false.; lfactored = .false.
@@ -2653,8 +2631,7 @@ contains
         if (present(model_agreement_damping)) agreement_damping = model_agreement_damping
         damping_divisor = merge(10.0_dp, 100.0_dp, agreement_damping)
         if (seek_stationary) then
-            if (.not. map%position_gauge .or. map%parallel_damping /= 0 &
-                .or. map%krylov_step .or. map%lagged_hessian) return
+            if (.not. map%position_gauge .or. map%krylov_step) return
         end if
         if (map%parallel_damping < 0 .or. (map%parallel_damping > 0 .and. nested)) &
             return
@@ -2662,12 +2639,6 @@ contains
             diag(map%nred), rhs(map%nred), shift(map%nred))
         call omega_mask(map, nested, omask)
         damped = .not. (map%fixed .or. omask)
-        qn_slot = 0; qcount = 0; qhead = 0; quasi = .false.
-        if (map%lagged_hessian .and. .not. nested) then
-            allocate (qs(map%nred, max(1, map%lagged_memory)), &
-                qy(map%nred, max(1, map%lagged_memory)), &
-                qrho(max(1, map%lagged_memory)), gprev(map%nred))
-        end if
         allocate (trial_angle(map%nangle))
         if (map%nangle > 0) trial_angle = map%angle
         t0 = wall_seconds()
@@ -2706,127 +2677,118 @@ contains
             end if
             report%iterations = it
             reduce_damping = .true.
-            quasi = .false.
-            if (qn_slot > 0) call quasi_newton_step(quasi)
-            if (.not. quasi) then
-                t0 = wall_seconds()
-                call ideal_map_hessian(map, map%x, matrix)
-                report%hessian_s = report%hessian_s + wall_seconds() - t0
-                report%hessians = report%hessians + 1
-                if (.not. seek_stationary) then
-                    !$omp parallel do default(shared) private(i, k) schedule(static)
-                    do i = 1, map%nred
-                        do k = matrix%rowptr(i), matrix%rowptr(i + 1) - 1
-                            if (matrix%colidx(k) == i) diag(i) = matrix%val(k)
-                        end do
+            t0 = wall_seconds()
+            call ideal_map_hessian(map, map%x, matrix)
+            report%hessian_s = report%hessian_s + wall_seconds() - t0
+            report%hessians = report%hessians + 1
+            if (.not. seek_stationary) then
+                !$omp parallel do default(shared) private(i, k) schedule(static)
+                do i = 1, map%nred
+                    do k = matrix%rowptr(i), matrix%rowptr(i + 1) - 1
+                        if (matrix%colidx(k) == i) diag(i) = matrix%val(k)
                     end do
-                    !$omp end parallel do
-                    scale = maxval(abs(diag), mask=.not. map%fixed)
-                    if (map%parallel_damping > 0) call add_parallel()
+                end do
+                !$omp end parallel do
+                scale = maxval(abs(diag), mask=.not. map%fixed)
+                if (map%parallel_damping > 0) call add_parallel()
+            end if
+            accepted = .false.
+            if (seek_stationary) then
+                call stationary_line_search()
+            else if (nested) then
+                call nested_line_search()
+                if (status == IDEAL_MAP_SOLVE_FAILED) then
+                    call cleanup(); return
                 end if
-                accepted = .false.
-                if (seek_stationary) then
-                    call stationary_line_search()
-                else if (nested) then
-                    call nested_line_search()
-                    if (status == IDEAL_MAP_SOLVE_FAILED) then
-                        call cleanup(); return
+            else
+                eta = min(0.5_dp, sqrt(gnorm/max(ginit, tiny(1.0_dp))))
+                do tries = 1, 30
+                    t0 = wall_seconds()
+                    shift = merge(mu*(abs(diag) + 1.0e-12_dp*scale), 0.0_dp, damped)
+                    report%trials = report%trials + 1
+                    rhs = -gred
+                    direct = .true.
+                    if (map%krylov_step .and. retained) call krylov_solve(direct)
+                    if (direct) then
+                        use_lu = .false.
+                        spd = .false.
+                        ! Inertia control: the damped Hessian H + shift must be
+                        ! positive definite (Cholesky; LDL^T inertia for the
+                        ! Krylov policy), so the step descends; near-null
+                        ! relabelling and slightly negative directions raise mu
+                        ! instead of entering a Newton step towards a saddle.
+                        if (map%krylov_step) then
+                            call factor_masked(map, matrix, .not. map%fixed, shift, &
+                                solver, factored, estatus, report, lu=lsolver, &
+                                lu_done=lfactored, use_lu=use_lu, spd=spd)
+                        else
+                            call factor_masked(map, matrix, .not. map%fixed, shift, &
+                                solver, factored, estatus, report, spd=spd, &
+                                definite=.true.)
+                        end if
+                        retained = estatus == 0 .and. spd
+                        if (estatus /= 0 .or. .not. spd) then
+                            if (talk) print '(a,i3,a,es10.2,a,i3,a,l2)', '  trial', tries, &
+                                ' mu', mu, ' not positive definite: factor status', &
+                                estatus, ' spd', spd
+                            mu = mu*10; cycle
+                        end if
+                        if (use_lu) then
+                            call sparse_solve(lsolver, rhs, step, sstatus)
+                        else
+                            call sparse_solve(solver, rhs, step, sstatus)
+                        end if
+                        if (.not. status_ok(sstatus)) then
+                            status = IDEAL_MAP_SOLVE_FAILED; call cleanup(); return
+                        end if
                     end if
-                else
-                    eta = min(0.5_dp, sqrt(gnorm/max(ginit, tiny(1.0_dp))))
-                    do tries = 1, 30
-                        t0 = wall_seconds()
-                        shift = merge(mu*(abs(diag) + 1.0e-12_dp*scale), 0.0_dp, damped)
-                        report%trials = report%trials + 1
-                        rhs = -gred
-                        direct = .true.
-                        if (map%krylov_step .and. retained) call krylov_solve(direct)
-                        if (direct) then
-                            use_lu = .false.
-                            spd = .false.
-                            ! Inertia control: the damped Hessian H + shift must be
-                            ! positive definite (Cholesky; LDL^T inertia for the
-                            ! Krylov policy), so the step descends; near-null
-                            ! relabelling and slightly negative directions raise mu
-                            ! instead of entering a Newton step towards a saddle.
-                            if (map%krylov_step) then
-                                call factor_masked(map, matrix, .not. map%fixed, shift, &
-                                    solver, factored, estatus, report, lu=lsolver, &
-                                    lu_done=lfactored, use_lu=use_lu, spd=spd)
-                            else
-                                call factor_masked(map, matrix, .not. map%fixed, shift, &
-                                    solver, factored, estatus, report, spd=spd, &
-                                    definite=.true.)
-                            end if
-                            retained = estatus == 0 .and. spd
-                            if (estatus /= 0 .or. .not. spd) then
-                                mu = mu*10; cycle
-                            end if
-                            if (use_lu) then
-                                call sparse_solve(lsolver, rhs, step, sstatus)
-                            else
-                                call sparse_solve(solver, rhs, step, sstatus)
-                            end if
-                            if (.not. status_ok(sstatus)) then
-                                status = IDEAL_MAP_SOLVE_FAILED; call cleanup(); return
-                            end if
-                            ! A fresh factor restarts the secant memory.
-                            if (allocated(qs)) then
-                                qn_slot = merge(2, 1, use_lu); qcount = 0
-                                if (mu > map%lagged_damping) qn_slot = 0
-                            end if
-                        else if (allocated(qs)) then
-                            ! Krylov step: the retained factor stays the initial
-                            ! inverse of the quasi-Newton steps.
-                            qn_slot = 1
-                            if (mu > map%lagged_damping) qn_slot = 0
+                    report%factor_s = report%factor_s + wall_seconds() - t0
+                    where (map%fixed) step = 0
+                    call ideal_map_expand(map, step, full)
+                    ! Trust region: near-null (relabelling) directions can carry
+                    ! large Newton components; cap the displacement and rotation.
+                    call trust_region()
+                    full = alpha*full; step = alpha*step
+                    trial = map%x + reshape(full, shape(map%x))
+                    if (map%nangle > 0) trial_angle = map%angle &
+                        + full(3*map%nmode*map%nodes + 1:)
+                    t0 = wall_seconds()
+                    call ideal_map_energy(map, trial, trial_energy, estatus, &
+                        angle=trial_angle)
+                    report%energy_s = report%energy_s + wall_seconds() - t0
+                    ! Outside the roundoff band of W a step is accepted when
+                    ! the actual reduction is at least a tenth of the one the
+                    ! quadratic model g.s + s.H s/2 predicts.
+                    if (estatus == IDEAL_MAP_OK .and. trial_energy < energy &
+                        - 1024*epsilon(1.0_dp)*abs(energy)) then
+                        prediction = predicted_reduction()
+                        if (energy - trial_energy >= 0.1_dp*prediction) then
+                            if (agreement_damping) reduce_damping = energy - trial_energy >= 0.75_dp*prediction
+                            accepted = .true.; exit
                         end if
-                        report%factor_s = report%factor_s + wall_seconds() - t0
-                        where (map%fixed) step = 0
-                        call ideal_map_expand(map, step, full)
-                        ! Trust region: near-null (relabelling) directions can carry
-                        ! large Newton components; cap the displacement and rotation.
-                        call trust_region()
-                        full = alpha*full; step = alpha*step
-                        trial = map%x + reshape(full, shape(map%x))
-                        if (map%nangle > 0) trial_angle = map%angle &
-                            + full(3*map%nmode*map%nodes + 1:)
-                        t0 = wall_seconds()
-                        call ideal_map_energy(map, trial, trial_energy, estatus, &
+                    end if
+                    ! Within the roundoff band of W the energy cannot rank steps.
+                    ! Rank them by the trapezoidal energy change
+                    ! (g(x) + g(x + s)) . s / 2 (error O(|s|^3), no cancellation
+                    ! against W); with a positive definite damped Hessian the
+                    ! step descends along the near-null directions as well.
+                    if (estatus == IDEAL_MAP_OK .and. abs(trial_energy - energy) &
+                        <= 1024*epsilon(1.0_dp)*abs(energy)) then
+                        call ideal_map_energy(map, trial, trial_energy, estatus, grad, &
                             angle=trial_angle)
-                        report%energy_s = report%energy_s + wall_seconds() - t0
-                        ! Outside the roundoff band of W a step is accepted when
-                        ! the actual reduction is at least a tenth of the one the
-                        ! quadratic model g.s + s.H s/2 predicts.
-                        if (estatus == IDEAL_MAP_OK .and. trial_energy < energy &
-                            - 1024*epsilon(1.0_dp)*abs(energy)) then
-                            prediction = predicted_reduction()
-                            if (energy - trial_energy >= 0.1_dp*prediction) then
-                                if (agreement_damping) reduce_damping = energy - trial_energy >= 0.75_dp*prediction
-                                accepted = .true.; exit
-                            end if
+                        call ideal_map_reduce(map, grad, rhs)
+                        where (map%fixed) rhs = 0
+                        if (estatus == IDEAL_MAP_OK .and. dot_product(gred + rhs, step) <= 0) then
+                            accepted = .true.; exit
                         end if
-                        ! Within the roundoff band of W the energy cannot rank steps.
-                        ! Rank them by the trapezoidal energy change
-                        ! (g(x) + g(x + s)) . s / 2 (error O(|s|^3), no cancellation
-                        ! against W); with a positive definite damped Hessian the
-                        ! step descends along the near-null directions as well.
-                        if (estatus == IDEAL_MAP_OK .and. abs(trial_energy - energy) &
-                            <= 1024*epsilon(1.0_dp)*abs(energy)) then
-                            call ideal_map_energy(map, trial, trial_energy, estatus, grad, &
-                                angle=trial_angle)
-                            call ideal_map_reduce(map, grad, rhs)
-                            where (map%fixed) rhs = 0
-                            if (estatus == IDEAL_MAP_OK .and. dot_product(gred + rhs, step) <= 0) then
-                                accepted = .true.; exit
-                            end if
-                        end if
-                        mu = mu*10
-                    end do
-                end if
+                    end if
+                    if (talk) print '(a,i3,a,es10.2,a,i2,a,es12.4,a,es10.2)', &
+                        '  trial', tries, ' mu', mu, ' energy status', estatus, &
+                        ' dW', trial_energy - energy, ' predicted', predicted_reduction()
+                    mu = mu*10
+                end do
             end if
             if (.not. accepted) exit
-            if (allocated(qs)) gprev = gred
             report%step = maxval(abs(trial - map%x))
             map%x = trial
             if (map%nangle > 0) then
@@ -2843,7 +2805,6 @@ contains
                 call ideal_map_reduce(map, grad, gred)
                 where (map%fixed) gred = 0
             end if
-            if (allocated(qs)) call secant_update()
             gnorm = norm2(gred)
             report%energy = energy; report%gradient = gnorm/g0
             report%min_jacobian = minjac; report%damping = mu
@@ -2851,7 +2812,7 @@ contains
                 energy, gnorm/g0, maxval(abs(step(1::2))), maxval(abs(step(2::2))), mu, &
                 tries, alpha, norm2(gred(2:2*map%nodes:2))/gnorm, &
                 norm2(step(2:2*map%nodes:2))/norm2(step)
-            if (alpha >= 1 .and. .not. quasi .and. .not. seek_stationary .and. reduce_damping) &
+            if (alpha >= 1 .and. .not. seek_stationary .and. reduce_damping) &
                 mu = max(mu/damping_divisor, 1.0e-14_dp)
             if (report%step <= 1.0e-13_dp*maxval(abs(map%reference))) then
                 if (.not. seek_stationary) status = IDEAL_MAP_OK
@@ -3027,84 +2988,6 @@ contains
             ! Field angle (radians): the same cap as the rotation.
             if (map%nangle > 0) alpha = min(alpha, cap_w/max(tiny(1.0_dp), &
                 maxval(abs(full(3*map%nmode*map%nodes + 1:)))))
-        end subroutine
-
-        subroutine quasi_newton_step(done_step)
-            ! L-BFGS direction d = -B^-1 gred, B^-1 by the two-loop recursion
-            ! over the secant pairs with the retained factor (the last damped
-            ! Hessian) as initial inverse; trust region and the energy accept
-            ! rule as for the Newton trials. Not accepted: qn_slot = 0 and the
-            ! caller takes the Newton step at the same point.
-            logical, intent(out) :: done_step
-            real(dp) :: qa(max(1, map%lagged_memory)), beta
-            integer :: l, slot, last
-            type(fortsparse_status_t) :: qstatus
-            done_step = .false.
-            last = qn_slot
-            t0 = wall_seconds()
-            rhs = -gred
-            do l = 0, qcount - 1
-                slot = 1 + modulo(qhead - 1 - l, size(qrho))
-                qa(slot) = qrho(slot)*dot_product(qs(:, slot), rhs)
-                rhs = rhs - qa(slot)*qy(:, slot)
-            end do
-            if (qn_slot == 2) then
-                call sparse_solve(lsolver, rhs, step, qstatus)
-            else
-                call sparse_solve(solver, rhs, step, qstatus)
-            end if
-            report%factor_s = report%factor_s + wall_seconds() - t0
-            qn_slot = 0
-            if (.not. status_ok(qstatus)) return
-            do l = qcount - 1, 0, -1
-                slot = 1 + modulo(qhead - 1 - l, size(qrho))
-                beta = qrho(slot)*dot_product(qy(:, slot), step)
-                step = step + (qa(slot) - beta)*qs(:, slot)
-            end do
-            where (map%fixed) step = 0
-            if (.not. dot_product(gred, step) < 0) return
-            call ideal_map_expand(map, step, full)
-            call trust_region()
-            full = alpha*full; step = alpha*step
-            trial = map%x + reshape(full, shape(map%x))
-            if (map%nangle > 0) trial_angle = map%angle &
-                + full(3*map%nmode*map%nodes + 1:)
-            t0 = wall_seconds()
-            call ideal_map_energy(map, trial, trial_energy, estatus, &
-                angle=trial_angle)
-            report%energy_s = report%energy_s + wall_seconds() - t0
-            if (estatus /= IDEAL_MAP_OK) return
-            if (trial_energy < energy - 64*epsilon(1.0_dp)*abs(energy)) then
-                done_step = .true.
-            else if (trial_energy <= energy + 1024*epsilon(1.0_dp)*abs(energy)) then
-                call ideal_map_energy(map, trial, trial_energy, estatus, grad, &
-                    angle=trial_angle)
-                call ideal_map_reduce(map, grad, rhs)
-                where (map%fixed) rhs = 0
-                done_step = dot_product(gred + rhs, step) <= 0
-            end if
-            if (.not. done_step) return
-            accepted = .true.
-            qn_slot = last
-            report%quasi_steps = report%quasi_steps + 1
-        end subroutine
-
-        subroutine secant_update()
-            ! Store (s, y) = (step, gred - gprev) when s.y > 0 (curvature
-            ! condition); with a quasi-Newton step whose gradient reduction is
-            ! weaker than lagged_contraction the next iteration refactors.
-            real(dp) :: sy
-            if (qn_slot == 0) return
-            gprev = gred - gprev
-            sy = dot_product(step, gprev)
-            if (sy > 0) then
-                qhead = 1 + modulo(qhead, size(qrho))
-                qs(:, qhead) = step; qy(:, qhead) = gprev; qrho(qhead) = 1/sy
-                qcount = min(qcount + 1, size(qrho))
-            end if
-            if (quasi .and. norm2(gred) > map%lagged_contraction*gnorm) then
-                qn_slot = 0; retained = .false.
-            end if
         end subroutine
 
         subroutine krylov_solve(fallback)

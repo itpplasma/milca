@@ -30,6 +30,7 @@ this namelist from GVEC, DESC, SPECTRE and VMEC inputs
 | `angle_mpol` | poloidal modes of the boundary field-line angle; -1 pins the boundary angle | -1 |
 | `tolerance`, `max_iterations` | free reduced-gradient reduction and Newton limit per level | 1e-8, 200 |
 | `stationary` | solve for a stationary point at fixed boundary and prescribed rotational transform | false |
+| `parallel_damping` | Newton damping of the map's slides along B relative to the Hessian diagonal (fixed boundary; 0 switches it off) | 1e-2 |
 | `chart` | `cylindrical`: the map in (R, Z, phi); `deck`: the curve chart along the boundary's m = 0 curve ([chart](#chart)) | `cylindrical` |
 | `prescribe_current` | match the enclosed toroidal current `current(k)` (A, coefficients of s^k) instead of keeping `iota` | false |
 | `max_current_iterations`, `current_tolerance` | Newton steps on iota and the largest iota increment of the last step; with automatic resolution at most a tenth of the active `fourier_tolerance`, `mesh_tolerance` and `iota_tolerance` | 30, 1e-5 |
