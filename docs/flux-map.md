@@ -886,8 +886,8 @@ with the same η_B. CTH also moves away from VMEC++ from 4:9:21 to 5:8:21.
 
 ### Wall layer of the Lagrangian map in VMEC mode (2026-11-28)
 
-`angle_mpol = 4`, which the importer writes, under-resolves the boundary
-field-line angle of QA. The force residual of the outer bands shows this.
+`angle_mpol = 4` under-resolves the boundary field-line angle of QA, and
+the importer writes `angle_mpol = 8`. The force residual of the outer bands shows this.
 The energy and self-convergence at fixed `angle_mpol` do not.
 
 `nested_equilibrium` with `map_ntor = 7`, QA with prescribed iota, Newton
@@ -944,8 +944,7 @@ them, 64 planes of one period, against the run 48, 4, 8:
   - The runs 64, 4, 4 and 64, 4, 8 and 128, 3, 4 stop at the limit of
     400 Newton steps. Their η_B near the axis is 14 to 23 times that of
     the converged coarser runs.
-  - The run 96, 3, 8 folds the map at the finest admitted mesh and still
-    exits with status 0.
+  - The run 96, 3, 8 folds the map at the finest admitted mesh.
 
 The outer η_B is therefore a convergence criterion of VMEC mode, and
 `angle_mpol` belongs to the refinement ladder. Analysis:
