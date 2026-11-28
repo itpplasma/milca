@@ -884,34 +884,72 @@ gradient norm below 1e-9, one negative Hessian eigenvalue from c = 10).
 Jumping from 3:4:21 to c = 10 or 12 stops at the limit of 80 Newton steps
 with the same η_B. CTH also moves away from VMEC++ from 4:9:21 to 5:8:21.
 
-### Wall layer of the Lagrangian map in VMEC mode (2026-11-27)
+### Wall layer of the Lagrangian map in VMEC mode (2026-11-28)
 
-`nested_equilibrium` with `map_ntor > 0` and `angle_mpol = 4` (the field
-angle of `docs/ideal-seed-3d.md`), QA with prescribed iota, η_B =
-|F|/|∇B²/2| per band of s (`MILCA_NESTED_EXPORT`), degree 3 and map_ntor 7
-unless stated (nb = 96: map_ntor 9), `nb` boundary nodes:
+`angle_mpol = 4`, which the importer writes, under-resolves the boundary
+field-line angle of QA. The force residual of the outer bands shows this.
+The energy and self-convergence at fixed `angle_mpol` do not.
 
-| run | s < 0.1 | 0.4–0.5 | 0.6–0.7 | 0.7–0.8 | 0.8–0.9 | 0.9–1 |
-|---|---|---|---|---|---|---|
-| nb 32 | 7.1e-4 | 1.5e-3 | 2.6e-3 | 5.0e-3 | 1.0e-2 | 3.0e-2 |
-| nb 48 | 3.5e-4 | 9.9e-4 | 1.5e-3 | 3.0e-3 | 4.8e-3 | 1.3e-2 |
-| nb 64 | 2.2e-4 | 6.7e-4 | 1.3e-3 | 1.9e-3 | 5.5e-3 | 8.1e-3 |
-| nb 96 | 1.2e-4 | 2.7e-4 | 6.3e-4 | 1.9e-3 | 4.9e-3 | 8.2e-3 |
-| nb 48, degree 2 | 4.9e-2 | 6.0e-2 | 6.8e-2 | 9.4e-2 | 1.6e-1 | 2.0e-1 |
-| nb 48, degree 4 | 3.9e-5 | 2.3e-4 | 7.9e-4 | 3.2e-3 | 3.7e-3 | 4.5e-3 |
+`nested_equilibrium` with `map_ntor = 7`, QA with prescribed iota, Newton
+tolerance 1e-8, `nb` boundary nodes, degree `k`, `angle_mpol` `M` (the
+field angle of `docs/ideal-seed-3d.md`). η_B = rms |F| per band of s over
+the volume rms of |∇B²/2| (`MILCA_NESTED_EXPORT`):
 
-- The interior converges in nb and in the degree. From s = 0.7 outwards η_B
-  stalls in nb and does not fall from degree 3 to 4.
-- Of the twelve cells of largest η_B at nb = 48, twelve (degree 3, up to
-  2.0e-2) and eleven (degree 4, up to 8.0e-3) have an edge on the wall.
-- Not the cause: map_ntor 7, 9, 11 (η_B in every band within 1 %, also at
-  nb = 96); angle_mpol 8, 12, 16 and the field-angle toroidal order 5, 7, 9,
-  11 (within 1 %); iota raised by 0.002, which removes the surface
-  ι = 10/24 at s = 0.85 (within 2 % at nb = 48 and 6 % at nb = 96).
-- This matches the layer of the manufactured check above, where J_h = ∇×B_h
-  of the outer cells is of order |B − B_h|/h_r while e_B converges. η_B of
-  s > 0.7 is therefore not used as a convergence criterion of VMEC mode.
-  Energy, axis and the surfaces at s ≤ 0.5 are.
+| nb, k, M | s < 0.1 | 0.4–0.5 | 0.7–0.8 | 0.8–0.9 | 0.9–1 |
+|---|---|---|---|---|---|
+| 32, 3, 4 | 7.1e-4 | 1.5e-3 | 5.0e-3 | 1.0e-2 | 3.0e-2 |
+| 48, 3, 4 | 3.5e-4 | 9.9e-4 | 3.0e-3 | 4.8e-3 | 1.3e-2 |
+| 64, 3, 4 | 2.2e-4 | 6.7e-4 | 1.9e-3 | 5.5e-3 | 8.1e-3 |
+| 96, 3, 4 | 1.2e-4 | 2.7e-4 | 1.9e-3 | 4.9e-3 | 8.2e-3 |
+| 48, 4, 4 | 3.9e-5 | 2.3e-4 | 3.2e-3 | 3.7e-3 | 4.5e-3 |
+| 32, 3, 8 | 7.0e-4 | 1.4e-3 | 4.5e-3 | 1.0e-2 | 2.9e-2 |
+| 48, 3, 8 | 3.5e-4 | 8.7e-4 | 1.8e-3 | 3.2e-3 | 1.2e-2 |
+| 64, 3, 8 | 2.1e-4 | 5.5e-4 | 8.4e-4 | 1.5e-3 | 6.1e-3 |
+| 48, 4, 8 | 3.6e-5 | 8.5e-5 | 3.0e-4 | 3.4e-4 | 5.5e-4 |
+
+RMS distance of the surfaces at fixed s and relative |B| difference on
+them, 64 planes of one period, against the run 48, 4, 8:
+
+| nb, k, M | s = 0.75 | s = 0.9 | s = 0.97 | δ\|B\|/\|B\|, s = 0.97 |
+|---|---|---|---|---|
+| 48, 3, 8 | 4.6 µm | 2.7 µm | 0.86 µm | 9.5e-6 |
+| 64, 3, 8 | 1.2 µm | 0.64 µm | 0.17 µm | 7.6e-7 |
+| 96, 3, 4 | 4.9 µm | 11.7 µm | 6.4 µm | 6.7e-6 |
+| 48, 4, 4 | 4.1 µm | 11.3 µm | 6.4 µm | 5.7e-6 |
+
+- With M = 8, the band 0.9–1 falls at order 2.2 and 2.4 in nb at degree 3
+  and by a factor of 22 from degree 3 to 4. With M = 4, the bands outside
+  s = 0.7 stall in nb.
+- With M = 4, the runs 96, 3 and 48, 4 agree with each other to 0.5 µm at
+  s = 0.9, and both lie 11 µm from the M = 8 solution. The M = 8 run at
+  nb = 64 is within 0.64 µm.
+- M = 4 → 8 lowers the energy by 1.8e-11 T² m³ at nb 48, k 3, against a
+  discretisation error of 2.5e-8.
+- M = 16 changes no band at nb = 48 by more than 2 %.
+- Not the cause:
+  - map_ntor and the field-angle toroidal order 5 to 11 (within 1 %)
+  - iota raised by 0.002, which removes the surface ι = 10/24 at s = 0.85
+    (within 6 %)
+  - Newton tolerance 1e-11 instead of 1e-8 (bands unchanged to four digits,
+    surfaces within 0.02 µm)
+- Mechanism: the energy does not penalise tangential sliding of the labels
+  at the pinned wall. The part of the boundary field-line angle above M
+  therefore goes into a shear layer one cell wide at the wall, which is a
+  perpendicular sheet current. The layer costs energy only through its
+  volume.
+- The degree-3 energy error falls at order 4.0 on every step from nb 32
+  to 96, not 2k = 6. This is consistent with the degree-k interpolated
+  wall, which moves the boundary by O(h^(k+1)), but not tested.
+- Open:
+  - The runs 64, 4, 4 and 64, 4, 8 and 128, 3, 4 stop at the limit of
+    400 Newton steps. Their η_B near the axis is 14 to 23 times that of
+    the converged coarser runs.
+  - The run 96, 3, 8 folds the map at the finest admitted mesh and still
+    exits with status 0.
+
+The outer η_B is therefore a convergence criterion of VMEC mode, and
+`angle_mpol` belongs to the refinement ladder. Analysis:
+[force residuals as error measures](https://github.com/itpplasma/writeups/blob/main/theory/force_residual_measures.md).
 
 ### Gauge constraint, one solver loop and continuation (P0c, 2026-11-23)
 
