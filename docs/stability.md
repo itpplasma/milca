@@ -249,7 +249,7 @@ for roadmap item P1e: a global ideal-MHD stability capability for 3D
 equilibria, fixed and free boundary, that covers the published capabilities of
 CAS3D, CASTOR3D, TERPSICHORE and DCON and goes beyond them in certified errors,
 derivatives and cost at matched accuracy. Sources follow "Source provenance
-(strict)" in [AGENTS.md](../AGENTS.md); our own GLISS is an allowed source.
+(strict)" in [AGENTS.md](../AGENTS.md).
 
 ### Structure
 
@@ -269,10 +269,8 @@ Stability is an analysis of MILCA's one model, not a second solver
   ([nonlinear-resistive-mhd.md](nonlinear-resistive-mhd.md),
   [vrmhd-section.md](vrmhd-section.md)); their ideal limit must agree with
   the ideal spectra, and the linear phase of nonlinear runs with both.
-- **GLISS** (our nested-surface code: Fourier times compatible radial
-  splines in Boozer coordinates) is the external reference for nested
-  equilibria and runs the CAS3D, TERPSICHORE and DCON benchmarks. Generic
-  improvements go into it rather than into a second MILCA solver.
+- **TERPSICHORE** (open source) and published CAS3D and DCON results are
+  the external references for nested equilibria.
 - **The flux-coordinate code** of P1e.2 to P1e.5 (`milca_ideal_cylinder`,
   `milca_ideal_flux`, `milca_ideal_flux_tokamak`) is kept as an independent
   oracle with its gates; it is not extended into a production solver.
@@ -573,7 +571,7 @@ omega^2 = -1.30323e-3, 5e-5 off the oracle, with one unstable mode
 (gate 1e-4 met), and the fixed-wall screw-pinch kink of rung R2, bent to
 R0 = 640, is 0.6 % (gamma = 0) and 0.4 % (gamma = 5/3) off the cylinder
 oracle, converging as (a/R0)^2. Still open: 3D map states and the
-comparison with GLISS on the same states.
+comparison with TERPSICHORE on the same states.
 
 **S7 (in progress): local criteria and energy diagnostics.** On any
 flux-coordinate equilibrium of `milca_ideal_flux`:
@@ -798,9 +796,9 @@ criterion, the magnetic well and the energy and mode diagnostics.
 | Stage | Content | Exit gate | Needs |
 |---|---|---|---|
 | S0 | confirm every S and ? entry of the reference matrix from full text; collect published inputs | matrix holds only P and full-text entries | - |
-| S1 | global ideal spectrum of the D5 operator at solved axisymmetric and 3D map equilibria, O-grid reference mesh, adiabatic term | R1 to R3 against the oracles (cylinder kink, Solov'ev internal kink to 1e-4) and GLISS on the same states | P1e.1 |
+| S1 | global ideal spectrum of the D5 operator at solved axisymmetric and 3D map equilibria, O-grid reference mesh, adiabatic term | R1 to R3 against the oracles (cylinder kink, Solov'ev internal kink to 1e-4) and DCON and TERPSICHORE on the same states | P1e.1 |
 | S2 | free boundary on the same operator (existing boundary-element exterior); W_P, W_V, W_T | R2 external kink and marginal wall; R3 O6 against DCON | S1 |
-| S3 | stellarator map equilibria and mode families | R4, R5 against GLISS, TERPSICHORE and published CAS3D | S1, P1b E2 |
+| S3 | stellarator map equilibria and mode families | R4, R5 against TERPSICHORE and published CAS3D | S1, P1b E2 |
 | S4 | certified two-sided eigenvalue bounds (Rayleigh-Ritz above, Lehmann-Goerisch or residual enclosure below) and interval inertia | O1 certified, O2 enclosed on R2, R3 | S1 |
 | S5 | adjoint derivatives of growth rates and marginal points through the equilibrium | O9; O3 as beta scans on R3, R5 | S1, S2 |
 | S6 | error-controlled adaptivity of the mesh and the harmonic window (dual-weighted residuals) | the one-sided-window trap of the lessons page detected automatically | S1 |
@@ -808,7 +806,7 @@ criterion, the magnetic well and the energy and mode diagnostics.
 | S8 | resistive and viscous spectra from the visco-resistive Jacobian; thin resistive wall | ideal limit equals S1; RM-B2 tearing; R6 | S1, S2 |
 | S9 | island states: K of the closure residual with M in a declared constraint class, compatible spaces without global surfaces | RI1 to RI4; OI7 on the nested limit; no pollution (O5) | S1, S8 |
 | S9b | stellarators with islands | RI5 (also needs S8), RI6 | S9, S3 |
-| S10 | performance: supernodal complex factors in FortSparse, matrix-free and block eigensolvers | O10 against GLISS, TERPSICHORE and DCON at matched accuracy | S1 |
+| S10 | performance: supernodal complex factors in FortSparse, matrix-free and block eigensolvers | O10 against TERPSICHORE and DCON at matched accuracy | S1 |
 
 ### Sources
 
