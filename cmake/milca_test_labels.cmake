@@ -863,7 +863,8 @@ foreach(name circular-tokamak circular-tokamak-current circular-tokamak-hermite
 endforeach()
 milca_test_labels(equilibrium_nested_deck-chart fast CLASSES apps
     TARGETS nested_equilibrium test_nested_equilibrium_app)
-foreach(case analytic_gs_elliptok tokamak_gvecrun qa_lowres li383_lowres w7x)
+foreach(case analytic_gs_elliptok tokamak_gvecrun qa_lowres li383_lowres w7x qh_reactor_lowres
+        label_qa)
     milca_test_labels(equilibrium_nested_sf-gvec-${case} fast CLASSES apps
         TARGETS nested_equilibrium milca_import test_spline_fourier_gvec_app)
 endforeach()
