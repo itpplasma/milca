@@ -22,6 +22,8 @@ module milca_spline_fourier_map
         sf_point_hessian, sf_point_field
     use milca_ideal_seed_3d, only: toroidal_profile_t
     use milca_inertia_newton, only: inertia_newton_t, inertia_newton_accept
+    use omp_lib, only: omp_lock_kind, omp_init_lock, omp_set_lock, omp_unset_lock, &
+        omp_destroy_lock
     implicit none
     private
     public :: sf_map_t, sf_map_init, sf_map_set_profiles, sf_map_set_boundary
@@ -56,6 +58,13 @@ module milca_spline_fourier_map
             integer, intent(in) :: n, nrhs, lda, ldb
             real(dp), intent(inout) :: a(lda, *), b(ldb, *)
             integer, intent(out) :: info
+        end subroutine
+        subroutine dgemm(ta, tb, m, n, k, alpha, a, lda, b, ldb, beta, c, ldc)
+            import :: dp
+            character, intent(in) :: ta, tb
+            integer, intent(in) :: m, n, k, lda, ldb, ldc
+            real(dp), intent(in) :: alpha, beta, a(lda, *), b(ldb, *)
+            real(dp), intent(inout) :: c(ldc, *)
         end subroutine
         subroutine dpbsv(uplo, n, kd, nrhs, ab, ldab, b, ldb, info)
             import :: dp
@@ -784,20 +793,21 @@ contains
         !     sum_ij h(i,j) f_k(i,j) f_k'(i,j)
         !         = 2 Re[A_k A_k' H(k + k') + A_k conj(A_k') H(k - k')]
         ! with f_k = Re/Im(F_k e^(i phi_k)), A_k = F_k/2 (cos) or F_k/(2i) (sin)
-        ! and H the 2D discrete transform of h. Harmonic lambda: ab holds the
+        ! and H the 2D discrete transform of h (point_classes). Radial points
+        ! run in parallel within a colour of elements p + 1 apart, and the
+        ! points of one element scatter under its lock. Harmonic lambda: ab holds the
         ! R, Z block, border(g, k) the R, Z - lambda block and corner(k, k')
         ! the lambda block (lambda_only: corner alone).
         type(sf_map_t), intent(in) :: map
         real(dp), intent(out) :: ab(:, :)
         logical, intent(in) :: lambda_only
         real(dp), intent(out), optional :: border(:, :), corner(:, :)
-        real(dp) :: a(map%nmode, 0:1, 3), v(map%ntheta, map%nphi, 10)
-        real(dp), allocatable :: hp(:, :, :), gc(:, :, :, :), gu(:, :)
-        complex(dp), allocatable :: spec(:, :), amp(:, :)
-        real(dp) :: weight, w, jac, g(10), va(map%nmode), vb(map%nmode)
-        integer :: r, i, j, u, uu, c, cc, k, kk, aa, bb, e, color, nv, kd, row, col, ee
-        integer :: ulo, nsel, f, ff, slot, slot2, mm, nn
-        integer, allocatable :: sel(:)
+        real(dp), allocatable :: gc(:, :, :, :), tth(:, :), tph(:, :), work(:)
+        integer, allocatable :: sel(:), pts(:)
+        integer(omp_lock_kind), allocatable :: locks(:)
+        real(dp) :: va(map%nmode), vb(map%nmode)
+        integer :: r, i, u, c, cc, k, kk, aa, bb, e, color, nv, kd, row, ee, npt, ip
+        integer :: ulo, f, ff, slot, mm, nn, mt, ntt
         nv = merge(1, map%nband, lambda_only)*map%nmode
         kd = (map%degree + 1)*nv - 1
         if (.not. (map%harmonic .and. lambda_only)) ab = 0
@@ -807,72 +817,42 @@ contains
         end if
         ulo = merge(9, 1, lambda_only)
         sel = [(u, u=ulo, 10)]
-        nsel = size(sel)
+        ! cos/sin(M theta_i), M = 0..2 mpol, and cos/sin(N nfp phi_j), |N| <= 2 ntor
+        mt = 2*map%mpol + 1; ntt = 4*map%ntor + 1
+        allocate (tth(2*mt, map%ntheta), tph(2*ntt, map%nphi))
+        do mm = 0, 2*map%mpol
+            tth(1 + mm, :) = cos(mm*map%theta); tth(mt + 1 + mm, :) = sin(mm*map%theta)
+        end do
+        do nn = -2*map%ntor, 2*map%ntor
+            tph(1 + nn + 2*map%ntor, :) = cos(nn*map%nfp*map%phi)
+            tph(ntt + 1 + nn + 2*map%ntor, :) = sin(nn*map%nfp*map%phi)
+        end do
+        allocate (locks(map%nelem), pts(map%nrad))
+        do ee = 1, map%nelem
+            call omp_init_lock(locks(ee))
+        end do
         do color = 0, map%degree
-            !$omp parallel default(shared) &
-            !$omp private(ee, r, a, v, hp, gc, gu, spec, amp, weight, w, jac, g, va, vb, i, j, &
-            !$omp u, uu, c, cc, k, kk, aa, bb, e, row, col, f, ff, slot, slot2, mm, nn)
-            allocate (hp(map%ntheta, map%nphi, 55), gc(map%nmode, map%nmode, 5, 5))
-            allocate (gu(map%nmode, map%nmode), amp(map%nmode, 10))
-            allocate (spec(-2*map%mpol:2*map%mpol, -2*map%ntor:2*map%ntor))
+            ! all radial points of this colour's elements in parallel; points
+            ! of one element share its slots, so their scatter takes its lock
+            npt = 0
+            do r = 1, map%nrad
+                if (mod(map%elem(r), map%degree + 1) == color) then
+                    npt = npt + 1
+                    pts(npt) = r
+                end if
+            end do
+            !$omp parallel default(shared) private(ip, r, e, gc, work, va, vb, c, cc, f, ff, aa, bb, &
+            !$omp k, kk)
+            allocate (gc(map%nmode, map%nmode, 5, 5), work(point_work_size(map, size(sel))))
             !$omp do schedule(dynamic)
-            do ee = 1, map%nelem
-                if (mod(ee, map%degree + 1) /= color) cycle
-                do r = (ee - 1)*map%ngauss + 1, ee*map%ngauss
-                    call radial_values(map, r, map%y, a)
-                    call point_fields(map, a, v)
-                    weight = map%wrad(r)*4*pi**2/(map%ntheta*map%nphi)
-                    do j = 1, map%nphi
-                        do i = 1, map%ntheta
-                            call sf_point_hessian(v(i, j, 1), v(i, j, 2), v(i, j, 3), v(i, j, 4), &
-                                v(i, j, 5), v(i, j, 6), v(i, j, 7), v(i, j, 8), v(i, j, 9), &
-                                v(i, j, 10), map%phip(r), map%chip(r), map%pres(r), map%mu0, &
-                                w, jac, g(1), g(2), g(3), g(4), g(5), g(6), g(7), g(8), g(9), &
-                                g(10), hp(i, j, 1), hp(i, j, 2), hp(i, j, 3), hp(i, j, 4), &
-                                hp(i, j, 5), hp(i, j, 6), hp(i, j, 7), hp(i, j, 8), hp(i, j, 9), &
-                                hp(i, j, 10), hp(i, j, 11), hp(i, j, 12), hp(i, j, 13), &
-                                hp(i, j, 14), hp(i, j, 15), hp(i, j, 16), hp(i, j, 17), &
-                                hp(i, j, 18), hp(i, j, 19), hp(i, j, 20), hp(i, j, 21), &
-                                hp(i, j, 22), hp(i, j, 23), hp(i, j, 24), hp(i, j, 25), &
-                                hp(i, j, 26), hp(i, j, 27), hp(i, j, 28), hp(i, j, 29), &
-                                hp(i, j, 30), hp(i, j, 31), hp(i, j, 32), hp(i, j, 33), &
-                                hp(i, j, 34), hp(i, j, 35), hp(i, j, 36), hp(i, j, 37), &
-                                hp(i, j, 38), hp(i, j, 39), hp(i, j, 40), hp(i, j, 41), &
-                                hp(i, j, 42), hp(i, j, 43), hp(i, j, 44), hp(i, j, 45), &
-                                hp(i, j, 46), hp(i, j, 47), hp(i, j, 48), hp(i, j, 49), &
-                                hp(i, j, 50), hp(i, j, 51), hp(i, j, 52), hp(i, j, 53), &
-                                hp(i, j, 54), hp(i, j, 55))
-                        end do
-                    end do
-                    do u = 1, 10
-                        do k = 1, map%nmode
-                            amp(k, u) = factor(map, u, k)*merge((0.5_dp, 0.0_dp), &
-                                (0.0_dp, -0.5_dp), ufield(u) == SF_R)
-                        end do
-                    end do
-                    gc = 0
-                    do uu = 1, nsel
-                        do u = 1, uu
-                            call analyse(map, hp(:, :, sel(u) + sel(uu)*(sel(uu) - 1)/2), &
-                                2*map%mpol, 2*map%ntor, spec)
-                            do kk = 1, map%nmode
-                                do k = 1, map%nmode
-                                    mm = map%m(k); nn = map%n(k)
-                                    gu(k, kk) = 2*real(amp(k, sel(u))*(amp(kk, sel(uu)) &
-                                        *spec(mm + map%m(kk), nn + map%n(kk)) &
-                                        + conjg(amp(kk, sel(uu)))*spec(mm - map%m(kk), nn - map%n(kk))))
-                                end do
-                            end do
-                            c = uclass(sel(u)); cc = uclass(sel(uu))
-                            gc(:, :, c, cc) = gc(:, :, c, cc) + weight*gu
-                            if (u /= uu) gc(:, :, cc, c) = gc(:, :, cc, c) + weight*transpose(gu)
-                        end do
-                    end do
-                    e = map%elem(r)
-                    if (map%harmonic) then
-                        call harmonic_blocks(r, e, gc)
-                        cycle
-                    end if
+            do ip = 1, npt
+                r = pts(ip)
+                call point_classes(map, r, sel, tth, tph, gc, work)
+                e = map%elem(r)
+                call omp_set_lock(locks(e))
+                if (map%harmonic) then
+                    call harmonic_blocks(r, e, gc)
+                else
                     do cc = merge(5, 1, lambda_only), 5
                         do c = merge(5, 1, lambda_only), 5
                             f = cfield(c); ff = cfield(cc)
@@ -889,11 +869,15 @@ contains
                             end do
                         end do
                     end do
-                end do
+                end if
+                call omp_unset_lock(locks(e))
             end do
             !$omp end do
-            deallocate (hp, gc, gu, amp, spec)
+            deallocate (gc, work)
             !$omp end parallel
+        end do
+        do ee = 1, map%nelem
+            call omp_destroy_lock(locks(ee))
         end do
         if (map%harmonic) then
             corner(1, :) = 0; corner(:, 1) = 0; corner(1, 1) = 1
@@ -922,14 +906,16 @@ contains
             ! OpenMP-private.
             integer, intent(in) :: slot, slot2, f, ff
             real(dp), intent(in) :: va(:), vb(:), gcc(:, :)
-            integer :: k, kk, row, col
+            integer :: k0, kk, row0, col
+            ! rows of one (slot, field) are contiguous in the band column
+            row0 = index_of(slot, 1, f)
             do kk = 1, map%nmode
                 col = index_of(slot2, kk, ff)
-                do k = 1, map%nmode
-                    row = index_of(slot, k, f)
-                    if (row < col) cycle
-                    ab(1 + row - col, col) = ab(1 + row - col, col) + va(k)*vb(kk)*gcc(k, kk)
-                end do
+                k0 = max(1, col - row0 + 1)
+                if (k0 > map%nmode) cycle
+                ab(1 + row0 + k0 - 1 - col:row0 + map%nmode - col, col) = &
+                    ab(1 + row0 + k0 - 1 - col:row0 + map%nmode - col, col) &
+                    + vb(kk)*va(k0:)*gcc(k0:, kk)
             end do
         end subroutine
 
@@ -985,6 +971,147 @@ contains
             else
                 index_of = sf_map_dof(map, s, k2, f2)
             end if
+        end function
+    end subroutine
+
+    pure integer function point_work_size(map, nsel) result(n)
+        type(sf_map_t), intent(in) :: map
+        integer, intent(in) :: nsel
+        integer :: np, mt, ntt
+        np = nsel*(nsel + 1)/2
+        mt = 2*map%mpol + 1; ntt = 4*map%ntor + 1
+        ! v, hp, stage 1 and its transpose, stage 2
+        n = map%ntheta*map%nphi*(10 + np) + 2*2*mt*map%nphi*np + 2*ntt*2*mt*np
+    end function
+
+    subroutine point_classes(map, r, sel, tth, tph, gc, work)
+        ! gc(k, k', c, c'): the weighted angular sums of one radial point,
+        ! summed over the local variables of the classes c, c'. With
+        ! A_u(k) = a_u(k) i^q_u, a_u real, and H the transform of h_uu',
+        !     sum_ij h f_k f_k' = 2 a_u(k) a_u'(k') [Re(i^(q+q') H(k + k'))
+        !                                          + Re(i^(q-q') H(k - k'))].
+        ! H for all pairs is two dgemm, theta then phi, with one transpose.
+        type(sf_map_t), intent(in) :: map
+        integer, intent(in) :: r, sel(:)
+        real(dp), intent(in) :: tth(:, :), tph(:, :)
+        real(dp), intent(out) :: gc(:, :, :, :)
+        real(dp), intent(inout), target :: work(:)
+        real(dp), pointer :: v(:, :, :), hp(:, :, :), u1(:, :, :), x(:, :, :), y(:, :)
+        real(dp) :: a(map%nmode, 0:1, 3), h(55), w, jac, g(10), weight, ar(map%nmode, 10)
+        real(dp) :: re, im
+        real(dp) :: pa(-2*map%ntor:2*map%ntor, -2*map%mpol:2*map%mpol)
+        real(dp) :: pb(-2*map%ntor:2*map%ntor, -2*map%mpol:2*map%mpol)
+        real(dp) :: gt(map%nmode, map%nmode)
+        integer :: first(0:map%mpol), nlo, nhi
+        integer :: qu(10), nsel, np, mt, ntt, i, j, pu, puu, u, uu, p, k, kk, c, cc
+        integer :: o, mm, nn
+        nsel = size(sel); np = nsel*(nsel + 1)/2
+        mt = 2*map%mpol + 1; ntt = 4*map%ntor + 1
+        o = 0
+        v(1:map%ntheta, 1:map%nphi, 1:10) => work(o + 1:); o = o + map%ntheta*map%nphi*10
+        hp(1:map%ntheta, 1:map%nphi, 1:np) => work(o + 1:); o = o + map%ntheta*map%nphi*np
+        u1(1:2*mt, 1:map%nphi, 1:np) => work(o + 1:); o = o + 2*mt*map%nphi*np
+        x(1:map%nphi, 1:2*mt, 1:np) => work(o + 1:); o = o + 2*mt*map%nphi*np
+        y(1:2*ntt, 1:2*mt*np) => work(o + 1:)
+        call radial_values(map, r, map%y, a)
+        call point_fields(map, a, v)
+        weight = map%wrad(r)*4*pi**2/(map%ntheta*map%nphi)
+        do j = 1, map%nphi
+            do i = 1, map%ntheta
+                call sf_point_hessian(v(i, j, 1), v(i, j, 2), v(i, j, 3), v(i, j, 4), &
+                    v(i, j, 5), v(i, j, 6), v(i, j, 7), v(i, j, 8), v(i, j, 9), &
+                    v(i, j, 10), map%phip(r), map%chip(r), map%pres(r), map%mu0, &
+                    w, jac, g(1), g(2), g(3), g(4), g(5), g(6), g(7), g(8), g(9), &
+                    g(10), h(1), h(2), h(3), h(4), h(5), h(6), h(7), h(8), h(9), h(10), &
+                    h(11), h(12), h(13), h(14), h(15), h(16), h(17), h(18), h(19), h(20), &
+                    h(21), h(22), h(23), h(24), h(25), h(26), h(27), h(28), h(29), h(30), &
+                    h(31), h(32), h(33), h(34), h(35), h(36), h(37), h(38), h(39), h(40), &
+                    h(41), h(42), h(43), h(44), h(45), h(46), h(47), h(48), h(49), h(50), &
+                    h(51), h(52), h(53), h(54), h(55))
+                p = 0
+                do puu = 1, nsel
+                    do pu = 1, puu
+                        p = p + 1
+                        hp(i, j, p) = h(sel(pu) + sel(puu)*(sel(puu) - 1)/2)
+                    end do
+                end do
+            end do
+        end do
+        call dgemm('N', 'N', 2*mt, map%nphi*np, map%ntheta, 1.0_dp, tth, 2*mt, hp, &
+            map%ntheta, 0.0_dp, u1, 2*mt)
+        do p = 1, np
+            x(:, :, p) = transpose(u1(:, :, p))
+        end do
+        call dgemm('N', 'N', 2*ntt, 2*mt*np, map%nphi, 1.0_dp, tph, 2*ntt, x, map%nphi, &
+            0.0_dp, y, 2*ntt)
+        do u = 1, 10
+            qu(u) = utheta(u) + uphi(u) + merge(0, 3, ufield(u) == SF_R)
+            do k = 1, map%nmode
+                ar(k, u) = 0.5_dp*real(map%m(k), dp)**utheta(u) &
+                    *real(-map%n(k)*map%nfp, dp)**uphi(u)
+            end do
+        end do
+        do mm = map%mpol, 0, -1
+            first(mm) = merge(1, 1 + map%ntor + 1 + (mm - 1)*(2*map%ntor + 1), mm == 0)
+        end do
+        gc = 0
+        p = 0
+        do puu = 1, nsel
+            do pu = 1, puu
+                p = p + 1
+                u = sel(pu); uu = sel(puu)
+                c = uclass(u); cc = uclass(uu)
+                ! pa(N, M) = Re(i^(q+q') H(M, N)), pb(N, M) = Re(i^(q-q') H(M, N))
+                do mm = -2*map%mpol, 2*map%mpol
+                    do nn = -2*map%ntor, 2*map%ntor
+                        call lookup(mm, nn, re, im)
+                        pa(nn, mm) = pick(modulo(qu(u) + qu(uu), 4), re, im)
+                        pb(nn, mm) = pick(modulo(qu(u) - qu(uu), 4), re, im)
+                    end do
+                end do
+                ! modes come in blocks of one m with contiguous n
+                do kk = 1, map%nmode
+                    do mm = 0, map%mpol
+                        k = first(mm)
+                        nlo = map%n(k); nhi = map%ntor
+                        gt(k:k + nhi - nlo, kk) = 2*weight*ar(kk, uu)*ar(k:k + nhi - nlo, u) &
+                            *(pa(nlo + map%n(kk):nhi + map%n(kk), mm + map%m(kk)) &
+                            + pb(nlo - map%n(kk):nhi - map%n(kk), mm - map%m(kk)))
+                    end do
+                end do
+                gc(:, :, c, cc) = gc(:, :, c, cc) + gt
+                if (pu /= puu) gc(:, :, cc, c) = gc(:, :, cc, c) + transpose(gt)
+            end do
+        end do
+    contains
+        pure subroutine lookup(m0, n0, re, im)
+            ! H(M, N') of pair p; H(-K) = conj(H(K)).
+            integer, intent(in) :: m0, n0
+            real(dp), intent(out) :: re, im
+            integer :: mc, ms2, nc, nsn
+            if (m0 >= 0) then
+                mc = 1 + m0; nc = 1 + n0 + 2*map%ntor
+                ms2 = mt + mc; nsn = ntt + nc
+                re = y(nc, mc + 2*mt*(p - 1)) + y(nsn, ms2 + 2*mt*(p - 1))
+                im = y(nc, ms2 + 2*mt*(p - 1)) - y(nsn, mc + 2*mt*(p - 1))
+            else
+                mc = 1 - m0; nc = 1 - n0 + 2*map%ntor
+                ms2 = mt + mc; nsn = ntt + nc
+                re = y(nc, mc + 2*mt*(p - 1)) + y(nsn, ms2 + 2*mt*(p - 1))
+                im = -(y(nc, ms2 + 2*mt*(p - 1)) - y(nsn, mc + 2*mt*(p - 1)))
+            end if
+        end subroutine
+
+        pure real(dp) function pick(sq, re, im)
+            ! Re(i^sq (re + i im))
+            integer, intent(in) :: sq
+            real(dp), intent(in) :: re, im
+            select case (sq)
+            case (0); pick = re
+            case (1); pick = -im
+            case (2); pick = -re
+            case default; pick = im
+            end select
         end function
     end subroutine
 
