@@ -1,0 +1,36 @@
+# key value, GVEC trace, see FORMAT.md
+nfp 3
+which_hmap 1
+PhiEdge   1.0000000000000000E+00
+mu_0   1.2566370614359173E-06
+gamma   0.0000000000000000E+00
+nElems 6
+degGP 5
+mn_nyq     13     9
+minimize_tol   1.0000000000000001E-09
+maxIter 100000
+start_dt   5.0000000000000000E-01
+dW_allowed   1.0000000000000000E-10
+MinimizerType 10
+PrecondType 1
+X1_deg 3
+X1_continuity 2
+X1_nBase 9
+X1_mn_max      3     2
+X1_modes 18
+X1_sin_cos cos
+X1_exclude_mn_zero F
+X2_deg 3
+X2_continuity 2
+X2_nBase 9
+X2_mn_max      3     2
+X2_modes 17
+X2_sin_cos sin
+X2_exclude_mn_zero F
+LA_deg 3
+LA_continuity 2
+LA_nBase 9
+LA_mn_max      3     2
+LA_modes 17
+LA_sin_cos sin
+LA_exclude_mn_zero T

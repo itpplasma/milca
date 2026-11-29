@@ -32,6 +32,10 @@ this namelist from GVEC, DESC, SPECTRE and VMEC inputs
 | `stationary` | solve for a stationary point at fixed boundary and prescribed rotational transform | false |
 | `parallel_damping` | Newton damping of the map's slides along B relative to the Hessian diagonal (fixed boundary; 0 switches it off) | 1e-2 |
 | `chart` | `cylindrical`: the map in (R, Z, phi); `deck`: the curve chart along the boundary's m = 0 curve ([chart](#chart)) | `cylindrical` |
+| `discretisation` | `triangle`: the map on a disc mesh; `spline_fourier`: radial B-splines times Fourier modes ([spline-fourier-map](spline-fourier-map.md)), fixed boundary and prescribed iota only | `triangle` |
+| `radial_elements`, `map_mpol` | `spline_fourier`: uniform elements in rho of the splines of degree `degree`, and poloidal modes of the map (below `mpol`: `mpol`); `map_ntor` below `ntor` takes `ntor` | 8, -1 |
+| `lambda_form` | `spline_fourier`: `harmonic` (rho^m per mode, no relabelling freedom) or `spline` (GVEC's space) | `harmonic` |
+| `angular_points(2)` | `spline_fourier`: quadrature points in theta and in phi per period; 0 chooses 4 map_mpol + 1 and 4 map_ntor + 1 | 0, 0 |
 | `prescribe_current` | match the enclosed toroidal current `current(k)` (A, coefficients of s^k) instead of keeping `iota` | false |
 | `max_current_iterations`, `current_tolerance` | Newton steps on iota and the largest iota increment of the last step; with automatic resolution at most a tenth of the active `fourier_tolerance`, `mesh_tolerance` and `iota_tolerance` | 30, 1e-5 |
 | `iota_nodes`, `iota_tolerance` | Chebyshev-Gauss surfaces of the matched iota polynomial, 2 to 32, or -1 to raise them from 6 under error control | -1, 1e-4 |
