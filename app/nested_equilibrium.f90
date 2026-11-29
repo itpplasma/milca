@@ -30,6 +30,7 @@ program nested_equilibrium
     use milca_equilibrium_chart, only: ideal_chart_t, cylindrical_chart_t, curve_chart_t
     use milca_spline_fourier_map, only: sf_map_t, sf_map_init, sf_map_set_profiles, &
         sf_map_set_boundary, sf_map_initial, sf_map_solve, sf_map_report_t, sf_map_point, &
+        sf_map_solve_stationary, &
         sf_map_integrals, sf_map_centroid_axis, sf_map_fold_check, SF_OK, SF_FOLDED, SF_R, SF_Z, &
         SF_NOT_CONVERGED
     use milca_spline_fourier_free_boundary, only: sf_vacuum_t, sf_vacuum_init, sf_mgrid_field_t, &
@@ -449,7 +450,7 @@ contains
         real(dp) :: raxis_n(0:nmax), zaxis_n(0:nmax), current_edge, x(3), b(3), jac, fold_bound
         logical :: folded_map
         integer :: mp, nt, k
-        if (prescribe_current .or. chart /= 'cylindrical' .or. stationary) &
+        if (prescribe_current .or. chart /= 'cylindrical') &
             error stop 'nested_equilibrium: spline_fourier needs prescribed iota and the ' &
             //'cylindrical chart'
         if (free_boundary .and. direction /= 'vmec') &
@@ -486,8 +487,12 @@ contains
             return
         end if
         if (direction /= 'vmec') error stop 'nested_equilibrium: direction is vmec or cemv'
-        call sf_map_solve(sf, tolerance, max_iterations, sf_report, solve_status, &
-            verbose=sf_verbose())
+        if (stationary) then
+            call sf_pressure_continuation(sf, sf_report, solve_status)
+        else
+            call sf_map_solve(sf, tolerance, max_iterations, sf_report, solve_status, &
+                verbose=sf_verbose())
+        end if
         if (solve_status /= SF_OK) print '(a,i0)', 'spline_fourier: Newton status ', solve_status
         if (solve_status == SF_FOLDED) call fail('spline_fourier: the start map folds')
         if (free_boundary) call spline_fourier_free_boundary(sf, sf_report)
@@ -524,6 +529,10 @@ contains
             'certified lower bound of the Jacobian / its maximum (sf_map_fold_check)')
         call result%write('folded_trials', real(sf_report%folded_trials, dp), '1', &
             'Newton trials rejected because the map folds between quadrature points')
+        call result%write('indefinite_steps', real(sf_report%indefinite_steps, dp), '1', &
+            'stationary Newton steps on an indefinite Hessian (unstable directions)')
+        call result%write('hessian_indefinite', merge(1.0_dp, 0.0_dp, sf_report%indefinite), &
+            '1', '1 if the Hessian at the returned state has no Cholesky factor')
         call result%write('fold_seconds', sf_report%fold_s, 's', 'fold checks of the trials')
         call result%write('energy_seconds', sf_report%energy_s, 's', 'energy, gradient, lambda')
         call result%write('hessian_seconds', sf_report%hessian_s, 's', 'Hessian assembly')
@@ -755,6 +764,61 @@ contains
             ', "time_s": ', seconds, ', "converged": ', trim(merge('true ', 'false', &
             solve_status == SFU_OK)), '}'
         close (uu)
+    end subroutine
+
+    subroutine sf_pressure_continuation(sf, report, status)
+        ! stationary = .true.: minimise at p = 0, then follow the branch of
+        ! stationary points to the full pressure by Newton on g = 0
+        ! (sf_map_solve_stationary). A finite-pressure state that is a saddle
+        ! of W (Mercier-unstable decks) is kept instead of being left along
+        ! its unstable directions. The pressure step halves on a failed stage.
+        type(sf_map_t), intent(inout) :: sf
+        type(sf_map_report_t), intent(out) :: report
+        integer, intent(out) :: status
+        type(sf_map_report_t) :: stage
+        real(dp), allocatable :: p0(:), y0(:, :, :)
+        real(dp) :: scale, step, gref
+        p0 = sf%pres
+        sf%pres = 0
+        call sf_map_solve(sf, tolerance, max_iterations, report, status, verbose=sf_verbose())
+        gref = report%initial_gradient
+        print '(a,i0,a,i0,es12.4)', 'spline_fourier stationary: p = 0 status ', status, &
+            '  Newton ', report%iterations, report%gradient/gref
+        if (status /= SF_OK) then
+            sf%pres = p0
+            return
+        end if
+        scale = 0; step = 0.25_dp
+        do while (scale < 1)
+            y0 = sf%y
+            sf%pres = min(1.0_dp, scale + step)*p0
+            call sf_map_solve_stationary(sf, tolerance, max_iterations, stage, status, &
+                reference_gradient=gref, verbose=sf_verbose())
+            report%iterations = report%iterations + stage%iterations
+            report%factorizations = report%factorizations + stage%factorizations
+            report%lambda_solves = report%lambda_solves + stage%lambda_solves
+            report%folded_trials = report%folded_trials + stage%folded_trials
+            report%indefinite_steps = report%indefinite_steps + stage%indefinite_steps
+            report%energy_s = report%energy_s + stage%energy_s
+            report%hessian_s = report%hessian_s + stage%hessian_s
+            report%factor_s = report%factor_s + stage%factor_s
+            report%fold_s = report%fold_s + stage%fold_s
+            print '(a,f8.5,a,i0,a,i0,a,i0,a,l2)', 'spline_fourier stationary: p scale', &
+                min(1.0_dp, scale + step), ' status ', status, '  Newton ', stage%iterations, &
+                '  indefinite steps ', stage%indefinite_steps, '  indefinite', stage%indefinite
+            if (status == SF_OK) then
+                scale = min(1.0_dp, scale + step)
+                report%energy = stage%energy; report%gradient = stage%gradient
+                report%indefinite = stage%indefinite
+            else
+                sf%y = y0
+                step = step/2
+                if (step < 1.0_dp/256) exit
+            end if
+        end do
+        report%initial_gradient = gref
+        sf%pres = p0
+        if (scale < 1) status = SF_NOT_CONVERGED
     end subroutine
 
     logical function sf_verbose()
