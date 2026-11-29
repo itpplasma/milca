@@ -1,0 +1,43 @@
+#!/bin/bash
+#SBATCH -J sf-bench -c 8 -t 03:00:00
+# One run of the spline-Fourier benchmark (README.md): task i of the array
+# is line i + 1 of runs.txt, "case code", written by plan.sh.
+# Environment: B run root (decks in $B/decks/<case>/, the MILCA build in
+# $B/build, this directory in $B/src/benchmarks/spline-fourier), PY a python
+# with vmecpp, GUARD mem_guard.sh, GUARD_GIB its limit.
+set -uo pipefail
+: "${B:?}" "${PY:?}" "${GUARD:?}"
+GUARD_GIB=${GUARD_GIB:-90}
+S=$B/src; X=$B/build; H=$S/benchmarks/spline-fourier
+export OMP_NUM_THREADS=8
+read -r c k < <(sed -n "$((SLURM_ARRAY_TASK_ID + 1))p" $B/runs.txt)
+D=$B/decks/$c; W=$B/runs/$c/$k
+rm -rf "$W"; mkdir -p "$W/output"; cd "$W"
+deck=$(ls $D/input.* $D/parameter.ini 2>/dev/null | head -1)
+case $deck in */parameter.ini) format=gvec ;; *) format=vmec ;; esac
+milca() {
+    $X/milca_import --format $format "$deck" nested.nml > import.log 2>&1 || return 3
+    extra=""; [ -f $D/milca.keys ] && extra=$(cat $D/milca.keys)
+    sed -i "s|^&nested_input|\&nested_input\n  $1 $extra|" nested.nml
+    MILCA_NESTED_EXPORT=$W/out $GUARD $GUARD_GIB $X/nested_equilibrium --config nested.nml > run.log 2>&1
+}
+sf() {  # elements degree mpol ntor
+    milca "discretisation = 'spline_fourier', radial_elements = $1, degree = $2, map_mpol = $3, map_ntor = $4, tolerance = 1e-10, max_iterations = 400,"
+}
+t0=$(date +%s%N)
+case $k in
+    sf-L1) sf 8 3 6 6 ;;
+    sf-L2) sf 12 3 8 7 ;;
+    sf-L3) sf 16 4 10 8 ;;
+    sf-L4) sf 24 4 12 10 ;;
+    sf-REF) sf 32 5 14 12 ;;
+    tri-24) milca "boundary_nodes = 24, degree = 3, map_ntor = 6," ;;
+    tri-fine) milca "boundary_nodes = 32, degree = 4, map_ntor = 8," ;;
+    vmecpp-101) $GUARD $GUARD_GIB $PY $S/benchmarks/cemv-vs-vmec/run_vmecpp.py "$deck" out \
+        --ns 101 --mpol 8 --ntor 6 --ftol 1e-12 --threads 8 > run.log 2>&1 ;;
+    vmecpp-201) $GUARD $GUARD_GIB $PY $S/benchmarks/cemv-vs-vmec/run_vmecpp.py "$deck" out \
+        --ns 201 --mpol 12 --ntor 8 --ftol 1e-13 --niter 60000 --threads 8 > run.log 2>&1 ;;
+    *) echo "unknown code $k" > run.log; exit 2 ;;
+esac
+status=$?
+echo "exit $status wall $(( ($(date +%s%N) - t0) / 1000000 )) ms" >> run.log
