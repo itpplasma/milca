@@ -158,6 +158,8 @@ program nested_equilibrium
     ! spline_fourier start axis as VMEC's RAXIS_CC, ZAXIS_CS (cos/sin(-n nfp phi));
     ! all zero: the boundary centroid
     real(dp) :: raxis_cc(0:nmax), zaxis_cs(0:nmax)
+    ! axis guess of an imported deck: the start axis when the centroid axis folds
+    real(dp) :: deck_raxis_cc(0:nmax), deck_zaxis_cs(0:nmax)
     namelist /nested_input/ nfp, mpol, ntor, rbc, rbs, zbc, zbs, phiedge, &
         iota, pressure, boundary_nodes, degree, tolerance, max_iterations, angle_mpol, &
         ladder_nodes, ladder_degree, stationary, prescribe_current, current, max_current_iterations, &
@@ -166,7 +168,8 @@ program nested_equilibrium
         pressure_slopes, current_values, current_slopes, map_ntor, fourier_tolerance, mesh_tolerance, &
         iota_nodes, iota_tolerance, free_boundary, mgrid_file, extcur, mgrid_degree, &
         coupling_margin, vacuum, chart, parallel_damping, discretisation, radial_elements, &
-        map_mpol, lambda_form, angular_points, raxis_cc, zaxis_cs, direction, cemv_chart
+        map_mpol, lambda_form, angular_points, raxis_cc, zaxis_cs, direction, cemv_chart, &
+        deck_raxis_cc, deck_zaxis_cs
 
     nfp = 1; mpol = 1; ntor = 0; phiedge = 1
     rbc = 0; rbs = 0; zbc = 0; zbs = 0; iota = 0; pressure = 0
@@ -183,7 +186,7 @@ program nested_equilibrium
     coupling_margin = 0.5_dp; vacuum = 'auto'; chart = 'cylindrical'
     iota_type = 'power_series'; pressure_type = 'power_series'; current_type = 'power_series'
     discretisation = 'triangle'; radial_elements = 8; map_mpol = -1; lambda_form = 'harmonic'
-    angular_points = 0; raxis_cc = 0; zaxis_cs = 0
+    angular_points = 0; raxis_cc = 0; zaxis_cs = 0; deck_raxis_cc = 0; deck_zaxis_cs = 0
     direction = 'vmec'; cemv_chart = 'initial'
     n_knots = 0; profile_knots = 0; iota_values = 0; iota_slopes = 0
     pressure_values = 0; pressure_slopes = 0; current_values = 0; current_slopes = 0
@@ -453,6 +456,17 @@ contains
         end if
         call sf_map_initial(sf, raxis_n(0:nt), zaxis_n(0:nt), status)
         if (status /= SF_OK) call fail('spline_fourier: initial map')
+        if (maxval(abs(raxis_cc)) == 0 .and. maxval(abs(deck_raxis_cc)) > 0) then
+            ! strongly shaped sections (W7-X bean) fold about the centroid axis
+            call sf_map_fold_check(sf, folded_map, fold_bound)
+            if (folded_map) then
+                print '(a)', 'spline_fourier: start map folds about the centroid axis; ' &
+                    //'taking the axis of the deck'
+                raxis_n(0:nt) = deck_raxis_cc(0:nt); zaxis_n(0:nt) = deck_zaxis_cs(0:nt)
+                call sf_map_initial(sf, raxis_n(0:nt), zaxis_n(0:nt), status)
+                if (status /= SF_OK) call fail('spline_fourier: initial map')
+            end if
+        end if
         if (direction == 'cemv') then
             call cemv_spline_fourier(sf, mp, nt)
             return

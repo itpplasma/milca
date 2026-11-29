@@ -1585,6 +1585,18 @@ add_test(NAME equilibrium_nested_spline-fourier-tokamak COMMAND ${CMAKE_COMMAND}
     -P ${CMAKE_SOURCE_DIR}/test/check_nested_equilibrium.cmake)
 set_tests_properties(equilibrium_nested_spline-fourier-tokamak PROPERTIES
     ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
+# W7-X standard configuration: the start map folds about the section
+# centroid, so the deck's axis starts it. Against VMEC++ (ns 201, mpol 12,
+# ntor 8) on the same deck: raxis, wb and the volume.
+add_test(NAME equilibrium_nested_spline-fourier-w7x-standard COMMAND ${CMAKE_COMMAND}
+    -DAPP=$<TARGET_FILE:nested_equilibrium>
+    -DCHECK=$<TARGET_FILE:test_nested_equilibrium_app>
+    -DCONFIG=${CMAKE_SOURCE_DIR}/examples/nested-equilibrium/spline-fourier-w7x-standard.nml
+    -DWORK=${CMAKE_BINARY_DIR}/nested-equilibrium-spline-fourier-w7x-standard
+    "-DEXPECTED=5.5616262 2.8243733 28.596985"
+    -P ${CMAKE_SOURCE_DIR}/test/check_nested_equilibrium.cmake)
+set_tests_properties(equilibrium_nested_spline-fourier-w7x-standard PROPERTIES
+    ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
 # Spline-Fourier map in GVEC's lambda space on public decks at GVEC's
 # resolution (test/data/gvec-match/public, case.txt: elements degree mpol ntor
 # W_GVEC): W to 1e-10 relative and the axis to 5e-5 m. Both solvers stop on

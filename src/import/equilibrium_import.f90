@@ -51,6 +51,8 @@ module milca_equilibrium_import
         logical :: free_boundary = .false.
         character(1024) :: mgrid_file = ''
         real(dp), allocatable :: extcur(:)
+        ! magnetic axis guess of the deck, cos/sin coefficients of n nfp phi
+        real(dp), allocatable :: raxis_cc(:), zaxis_cs(:)
         ! largest boundary displacement left out by the conversion (m), and
         ! its accepted bound relative to the minor radius
         real(dp) :: geometry_error = 0, geometry_tolerance = 1e-6_dp
@@ -500,6 +502,12 @@ contains
                 call list(trim(names(k))//'_slopes', shared(k)%slopes)
             end select
         end do
+        if (allocated(eq%raxis_cc)) then
+            if (any(eq%raxis_cc /= 0)) then
+                call list('deck_raxis_cc', eq%raxis_cc)
+                call list('deck_zaxis_cs', eq%zaxis_cs)
+            end if
+        end if
         if (eq%prescribe_current) then
             write (unit, '(a)') '  prescribe_current = .true.,'
             if (eq%iota%kind == 'none') then
