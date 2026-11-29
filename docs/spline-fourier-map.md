@@ -165,6 +165,22 @@ their difference falls to $2\times10^{-10}$ in $W$ and 0.14 mm on the axis
 (from $1.4\times10^{-8}$ and 0.97 mm). `lambda_form = 'harmonic'` is the
 default, `'spline'` is GVEC's space.
 
+Public decks at GVEC's resolution, GVEC's $\lambda$ space, workstation, 8 threads
+(`test/data/gvec-match/public`; the simsopt decks carry a degree-8 iota fitted to PARVMEC, GVEC
+on aCluster, 8 threads):
+
+| deck | elements, degree, $m$, $n$ | $W/W_\mathrm{GVEC}-1$ | axis max $\lvert\Delta\rvert$ | Newton steps, s | GVEC iterations, s |
+|---|---|---|---|---|---|
+| `analytic_gs_elliptok` | 11, 5, 5, 0 | 6e-12 | (GVEC export empty) | 118, 0.5 | 23139, 9.5 |
+| `tokamak_gvecrun` | 5, 5, 3, 0 | 1.1e-11 | 2.2 µm | 31, 0.06 | 90472, 20.9 |
+| `qa_lowres` | 8, 3, 6, 6 | 2.6e-11 | 3.8 µm | 51, 7.0 | 24759, 35.1 |
+| `li383_lowres` | 8, 3, 6, 6 | 2.0e-11 | 2.1 µm | 67, 9.3 | 43112, 60.3 |
+| `w7x` (GVEC's example) | 8, 3, 6, 6 | 1.8e-11 | 21 µm | 202, 26.5 | 110071, 140.5 |
+
+`analytic_gs_elliptok` uses GVEC's grid type 4 and $\lambda$ degree 4, MILCA a uniform grid
+and degree 5. With the harmonic $\lambda$ the same decks take 9 to 19 Newton steps and
+0.02 to 1.6 s, with $W$ above GVEC's by up to $4\times10^{-6}$ (li383, W7-X).
+
 ## Tests
 
 - `spline_fourier_gvec_{tokamak,rotating_ellipse,qa}`: the table above.
@@ -174,6 +190,7 @@ default, `'spline'` is GVEC's space.
 - `equilibrium_nested_spline-fourier-tokamak`: the app against PARVMEC
   (ns 201) and the exact volume $2\pi^2R_0ab$.
 - `spline_fourier_leaves_regeneration`: the leaves from FortSym.
+- `equilibrium_nested_sf-gvec-<deck>`: the public decks above, $W$ to $10^{-10}$ and the axis to 50 µm.
 
 ## Open
 
