@@ -19,6 +19,8 @@ milca() {
     $X/milca_import --format $format "$deck" nested.nml > import.log 2>&1 || return 3
     extra=""; [ -f $D/milca.keys ] && extra=$(cat $D/milca.keys)
     sed -i "s|^&nested_input|\&nested_input\n  $1 $extra|" nested.nml
+    # an axisymmetric deck keeps no toroidal modes
+    grep -qiE "ntor *= *0 *," nested.nml && sed -i -E "s/map_ntor = [0-9]+/map_ntor = 0/" nested.nml
     MILCA_NESTED_EXPORT=$W/out $GUARD $GUARD_GIB $X/nested_equilibrium --config nested.nml > run.log 2>&1
 }
 sf() {  # elements degree mpol ntor
