@@ -209,6 +209,75 @@ on it: the surfaces of the GVEC mode move away from VMEC++ by 4, 59, 106 and
 by 201 mm, and $W$ falls with every level. With $\iota$ reversed every code
 converges and they agree to 1 mm. This deck is not used as an accuracy gate.
 
+## Free boundary
+
+`free_boundary` with `discretisation = 'spline_fourier'`
+([input](nested-equilibrium-input.md#free-boundary)): the coefficients of the
+last slot ($\rho=1$) become unknowns, module
+`milca_spline_fourier_free_boundary`. Outside the plasma boundary $\Gamma$
+
+$$B=B_e+\nabla u,\qquad B_e=B_\mathrm{coil}+\Gamma_I\,b_I,\qquad \partial_nu=-B_e\cdot n\ \text{on}\ \Gamma,\qquad u\to0, \tag{F1}$$
+
+$B_\mathrm{coil}=\sum_k\mathrm{EXTCUR}_k\,b_k$ the mgrid groups, $b_I$ the
+field of a closed filament along the start axis with circulation one around
+$\Gamma$, and $\Gamma_I=\oint B\cdot\partial_\theta X\,d\theta$ the
+circulation of the plasma field at $\rho=1$ (mean over the planes). $b_I$ is
+curl free outside the plasma, so $B$ is the unique decaying exterior field
+with $B\cdot n=0$ and circulation $\Gamma_I$; the filament's position does
+not enter. The force on a boundary coefficient $c$ is the shape derivative of
+minus the exterior magnetic energy at fixed coil currents,
+
+$$F_c=\int_\Gamma\frac{|B_t|^2}{2}\,\frac{\partial X}{\partial c}\cdot n\,dA,\qquad
+\frac{\partial W}{\partial c}+F_c=\int_\Gamma\frac{|B_t|^2-|B_\mathrm{in}|^2-2\mu_0p}{2}\,\frac{\partial X}{\partial c}\cdot n\,dA, \tag{F2}$$
+
+so a zero gradient is pressure balance. $u$ is a sum of point sources on
+$\Gamma$ with its $m>0$ coefficients scaled by $\alpha=0.6$ (method of
+fundamental solutions), $n_\theta$ lines in $\theta$, each with a strength
+that is a trigonometric polynomial of degree $n_h$ in $N_\mathrm{fp}\varphi$,
+repeated over the field periods; the strengths fit $\partial_nu=-B_e\cdot n$
+in least squares on $2n_\theta\times\max(8,2(2n_h+1))$ points of a period.
+$B_t$ is evaluated on the angular quadrature grid of the map.
+
+Newton (`sf_map_solve` with a boundary force):
+
+- Jacobian: the exact Hessian of $W$ plus $\partial F/\partial c$ by central
+  differences (each column refits $u$), symmetric to $2\times10^{-5}$.
+- $\Gamma_I$ is held during a solve, so that $F$ is a gradient, and then
+  corrected by secant steps on $f(\Gamma_I)=\Gamma_\mathrm{plasma}-\Gamma_I$
+  until $|f|\le\mathrm{tol}\,|\Gamma_I|$.
+- Gauge: a relabelling $\theta\to\theta+\eta$ of the boundary keeps its
+  shape and is a near-null direction. The boundary step is restricted to
+  $\int(\delta R\,R_\theta+\delta Z\,Z_\theta)\sin(m\theta-nN_\mathrm{fp}\varphi)=0$
+  for every sine mode, and the convergence norm uses the gradient in that
+  complement. Without the restriction Newton stalls at $|g|/|g_0|=4\times10^{-2}$.
+- A step is accepted when it lowers that norm.
+
+Evidence ([benchmarks/free-boundary-sf](../benchmarks/free-boundary-sf/README.md),
+aCluster, 8 cores), VMEC++'s Solov'ev free-boundary deck with its mgrid:
+
+| run | boundary from L4 / mm | volume / m$^3$ | $R_\mathrm{axis}$ / m | wall / s |
+|---|---:|---:|---:|---:|
+| GVEC mode L1, L2, L3 (8, 12, 16 elements) | 2.73, 0.20, 0.089 | 128.661, 128.814, 128.820 | 4.0935, 4.0960, 4.0961 | 10, 30, 60 |
+| GVEC mode L4 (24 elements, degree 5, $m\le12$) | 0 | 128.826 | 4.0962 | 110 |
+| triangle mode, 24, 32, 48 nodes | | 128.49, 128.59, 128.74 | 4.0910, 4.0924, 4.0948 | 15, 20, 46 |
+| VMEC++ ns 201, 401 ($m\le15$) | 0.71, 0.73 | 128.802, 128.802 | 4.0957, 4.0958 | 10, 11 |
+
+On the CTH-like deck (VMEC++ test data, its current replaced by the iota of
+its reference wout, $N_\mathrm{fp}=5$) L1 (8 elements, $m,|n|\le6$)
+converges to $|g|/|g_0|=10^{-11}$ in 7 current rounds; the enclosed current
+is 42.7 kA against 43.4 kA of VMEC++ (ns 301, $m\le15$, $|n|\le10$). Its
+boundary lies 5.4 mm from VMEC++ ns 301 ($a\approx0.2$ m), while VMEC++
+itself moves by 4.5 and 2.0 mm from ns 101 and 201 to 301. There the source
+fit leaves 9 % of the Neumann data ($n_\theta=16$, $n_h=14$), and the
+differenced stiffness takes most of the 11 min on 8 threads.
+
+Newton converges quadratically to $|g|/|g_0|=10^{-10}$ in 6 to 14 steps per
+current round. The source surface ($\alpha=0.45$ instead of 0.6) moves the
+L3 boundary by 0.05 mm, the field interpolation (bilinear instead of
+degree 5) by 0.41 mm. VMEC++ is converged in ns and stays 0.7 mm from the
+GVEC mode; the cause is open.
+
+
 ## Tests
 
 - `spline_fourier_gvec_{tokamak,rotating_ellipse,qa}`: the table above.
@@ -219,6 +288,11 @@ converges and they agree to 1 mm. This deck is not used as an accuracy gate.
   (ns 201) and the exact volume $2\pi^2R_0ab$.
 - `spline_fourier_leaves_regeneration`: the leaves from FortSym.
 - `equilibrium_nested_sf-gvec-<deck>`: the public decks above, $W$ to $10^{-10}$ and the axis to 50 µm.
+- `spline_fourier_map_derivatives` also checks gradient and Hessian with
+  the boundary slot free.
+- `spline_fourier_free_boundary_exterior`: the exterior field (F1) of
+  dipoles inside the plasma vanishes (below $2\times10^{-3}$ of $B_e$ at 64
+  source lines), and the filament gives circulation one.
 - `equilibrium_nested_spline-fourier-w7x-standard`: the W7-X standard
   configuration from the deck's axis against VMEC++ (ns 201): mean axis
   radius, $W_B$ and volume.
@@ -227,7 +301,8 @@ converges and they agree to 1 mm. This deck is not used as an accuracy gate.
 
 - Periodic B-splines in $\theta$, $\varphi$ instead of Fourier.
 - Resolution ladders and error control as in the triangle mode.
-- Prescribed current, free boundary, the deck chart.
+- Prescribed current, the deck chart.
+- Free boundary in the CEMV direction.
 - The QA benchmark against the triangle mode and VMEC++ ([benchmarks](benchmarks.md)).
 
 ## Sources
