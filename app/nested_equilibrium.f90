@@ -457,6 +457,8 @@ contains
             error stop 'nested_equilibrium: spline_fourier free_boundary needs direction vmec'
         if (lambda_form /= 'spline' .and. lambda_form /= 'harmonic') &
             error stop 'nested_equilibrium: lambda_form is spline or harmonic'
+        if (stationary .and. lambda_form /= 'harmonic') &
+            error stop 'nested_equilibrium: stationary spline_fourier needs lambda_form = harmonic'
         mp = merge(map_mpol, mpol, map_mpol >= mpol)
         nt = merge(map_ntor, ntor, map_ntor >= ntor)
         call sf_map_init(sf, nfp, mp, nt, radial_elements, degree, angular_points(1), &

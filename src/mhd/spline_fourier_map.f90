@@ -1558,7 +1558,9 @@ contains
         ! the branch. The step solves H d = -g, by band Cholesky while H is
         ! positive definite and by band LU otherwise, with a backtracking line
         ! search on |g| and the fold check. Converged when |g| <= tolerance
-        ! g_ref, g_ref the initial gradient or reference_gradient.
+        ! g_ref, g_ref the initial gradient or reference_gradient. Needs the
+        ! harmonic lambda: the spline lambda leaves the relabelling direction
+        ! with zero curvature, and an undamped step along it is undefined.
         type(sf_map_t), intent(inout) :: map
         real(dp), intent(in) :: tolerance
         integer, intent(in) :: max_iterations
@@ -1581,6 +1583,8 @@ contains
         allocate (ab(kd + 1, n), g(map%nbasis, nm, 3), gv(n), d(n))
         if (map%harmonic) allocate (border(n, nm), corner(nm, nm), schur(nm, nm), &
             ay(n, nm), dl(nm), dl0(nm), jpiv(nm))
+        status = SF_BAD_INPUT
+        if (.not. map%harmonic) return
         call sf_map_fold_check(map, folded, bound)
         status = SF_FOLDED
         if (folded) return
