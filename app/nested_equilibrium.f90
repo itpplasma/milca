@@ -1065,14 +1065,60 @@ contains
             if (step > 1) then
                 call continue_fixed_level(coarse, coarse_seed)
             end if
-            call ideal_map_solve(map, tolerance, max_iterations, report, solve_status, &
-                reference_gradient=reference, stationary=stationary, verbose=talk_env(), &
-                model_agreement_damping=map%ntor > 0 .and. .not. prescribe_current)
+            if (stationary .and. step == 1 .and. map%ntor > 0) then
+                call tri_pressure_continuation()
+            else
+                call ideal_map_solve(map, tolerance, max_iterations, report, solve_status, &
+                    reference_gradient=reference, stationary=stationary, verbose=talk_env(), &
+                    model_agreement_damping=map%ntor > 0 .and. .not. prescribe_current)
+            end if
             if (stationary .and. step <= steps .and. solve_status /= IDEAL_MAP_OK) &
                 call fail('the coarse stationary solve did not converge')
             newton_total = newton_total + report%iterations
             coarse = map; coarse_seed = seed_x
         end do
+    end subroutine
+
+    subroutine tri_pressure_continuation()
+        ! As sf_pressure_continuation: minimise at p = 0, then follow the
+        ! stationary branch to the full pressure; the pressure step halves on
+        ! a failed stage. Without it the stationary solve of a Mercier-unstable
+        ! 3D deck (W7-X example of GVEC) stalls far from the branch.
+        real(dp), allocatable :: p0(:, :), x0(:, :, :)
+        real(dp) :: scale, stage_step
+        integer :: total
+        p0 = map%p
+        map%p = 0
+        call ideal_map_solve(map, tolerance, max_iterations, report, solve_status, &
+            reference_gradient=reference, verbose=talk_env(), &
+            model_agreement_damping=.not. prescribe_current)
+        total = report%iterations
+        print '(a,i0,a,i0)', 'stationary continuation: p = 0 status ', solve_status, &
+            '  Newton ', report%iterations
+        if (solve_status /= IDEAL_MAP_OK) then
+            map%p = p0
+            return
+        end if
+        scale = 0; stage_step = 0.25_dp
+        do while (scale < 1)
+            x0 = map%x
+            map%p = min(1.0_dp, scale + stage_step)*p0
+            call ideal_map_solve(map, tolerance, max_iterations, report, solve_status, &
+                reference_gradient=reference, stationary=.true., verbose=talk_env())
+            total = total + report%iterations
+            print '(a,f8.5,a,i0,a,i0)', 'stationary continuation: p scale', &
+                min(1.0_dp, scale + stage_step), ' status ', solve_status, '  Newton ', &
+                report%iterations
+            if (solve_status == IDEAL_MAP_OK) then
+                scale = min(1.0_dp, scale + stage_step)
+            else
+                map%x = x0
+                stage_step = stage_step/2
+                if (stage_step < 1.0_dp/256) exit
+            end if
+        end do
+        map%p = p0
+        report%iterations = total
     end subroutine
 
     subroutine continue_fixed_level(start_map, start_seed)
