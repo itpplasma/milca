@@ -152,6 +152,11 @@ contains
         if (.not. p%logical('lasym', .false.)) then
             eq%rbs = 0; eq%zbc = 0
         end if
+        call coefficients('raxis_cc', eq%raxis_cc)
+        call coefficients('zaxis_cs', eq%zaxis_cs)
+        if (size(eq%zaxis_cs) < size(eq%raxis_cc)) eq%zaxis_cs = [eq%zaxis_cs, &
+            (0.0_dp, k=1, size(eq%raxis_cc) - size(eq%zaxis_cs))]
+        eq%zaxis_cs = eq%zaxis_cs(:size(eq%raxis_cc))
         call coefficients('am', am)
         call coefficients('ai', ai)
         call coefficients('ac', ac)
