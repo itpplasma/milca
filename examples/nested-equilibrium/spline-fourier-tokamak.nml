@@ -1,0 +1,12 @@
+! Elliptic tokamak on the spline-Fourier map (docs/spline-fourier-map.md):
+! the GVEC reference case test/data/gvec-match/tokamak at its resolution.
+&nested_input
+  nfp = 1, mpol = 4, ntor = 0
+  rbc(0,0) = 1.0, rbc(0,1) = 0.3, zbs(0,1) = 0.45
+  phiedge = 1.0
+  iota = -1.0, 0.4
+  pressure = 2.0e4, -4.0e4, 2.0e4
+  discretisation = 'spline_fourier', radial_elements = 8, degree = 3
+  angular_points = 17, 1
+  tolerance = 1e-10
+/

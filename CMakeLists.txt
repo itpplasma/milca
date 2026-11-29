@@ -553,6 +553,7 @@ target_sources(milca_mhd PRIVATE src/generated/milca_ideal_map_leaves.f90
     src/mhd/equilibrium_3d_driver.f90
     src/generated/milca_map_3d_readback_leaves.f90 src/mhd/ideal_seed.f90
     src/generated/milca_ideal_field_angle_leaves.f90
+    src/generated/milca_spline_fourier_leaves.f90 src/mhd/spline_fourier_map.f90
     src/generated/milca_ideal_seed_3d_leaves.f90
     src/generated/milca_winslow_seed_leaves.f90 src/mhd/winslow_seed.f90 src/mhd/ideal_seed_3d.f90
     src/mhd/map_3d_loop.f90 src/mhd/map_3d_force.f90 src/mhd/nested_seed_input.f90
@@ -560,6 +561,24 @@ target_sources(milca_mhd PRIVATE src/generated/milca_ideal_map_leaves.f90
     src/equilibrium/label_ale_multi.f90)
 set_source_files_properties(src/generated/milca_ideal_map_leaves.f90
     PROPERTIES COMPILE_OPTIONS "-Wno-unused-dummy-argument")
+# Spline-Fourier map (docs/spline-fourier-map.md) against GVEC sub-steps.
+add_executable(test_spline_fourier_map test/test_spline_fourier_map.f90)
+target_link_libraries(test_spline_fourier_map PRIVATE milca)
+add_test(NAME spline_fourier_map_derivatives COMMAND test_spline_fourier_map)
+set_tests_properties(spline_fourier_map_derivatives PROPERTIES
+    ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
+milca_test_labels(spline_fourier_map_derivatives fast CLASSES mhd
+    TARGETS test_spline_fourier_map)
+add_executable(test_spline_fourier_gvec test/test_spline_fourier_gvec.f90)
+target_link_libraries(test_spline_fourier_gvec PRIVATE milca)
+foreach(case tokamak rotating_ellipse qa)
+    add_test(NAME spline_fourier_gvec_${case} COMMAND test_spline_fourier_gvec
+        ${CMAKE_SOURCE_DIR}/test/data/gvec-match/${case})
+    set_tests_properties(spline_fourier_gvec_${case} PROPERTIES
+        ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
+    milca_test_labels(spline_fourier_gvec_${case} fast CLASSES mhd
+        TARGETS test_spline_fourier_gvec)
+endforeach()
 # N4: 3D free boundary of the map lane (Gamma_c shell, per-n exterior).
 target_sources(milca_mhd PRIVATE src/generated/milca_vacuum_shell_leaves.f90
     src/generated/milca_fold_barrier_leaves.f90 src/mhd/ideal_free_boundary.f90
@@ -1546,6 +1565,17 @@ foreach(case IN ITEMS "circular-tokamak|3.0366;0.0750949;59.2176264"
     set_tests_properties(equilibrium_nested_${name} PROPERTIES
         ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
 endforeach()
+# Spline-Fourier map on the elliptic tokamak against PARVMEC (ns 201): raxis,
+# wb and the exact volume 2 pi^2 R a b.
+add_test(NAME equilibrium_nested_spline-fourier-tokamak COMMAND ${CMAKE_COMMAND}
+    -DAPP=$<TARGET_FILE:nested_equilibrium>
+    -DCHECK=$<TARGET_FILE:test_nested_equilibrium_app>
+    -DCONFIG=${CMAKE_SOURCE_DIR}/examples/nested-equilibrium/spline-fourier-tokamak.nml
+    -DWORK=${CMAKE_BINARY_DIR}/nested-equilibrium-spline-fourier-tokamak
+    "-DEXPECTED=1.0174112 0.191045287 2.6647932"
+    -P ${CMAKE_SOURCE_DIR}/test/check_nested_equilibrium.cmake)
+set_tests_properties(equilibrium_nested_spline-fourier-tokamak PROPERTIES
+    ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
 # A run in a working directory without output/ still writes its result.
 add_test(NAME equilibrium_nested_fresh-directory COMMAND ${CMAKE_COMMAND}
     -DAPP=$<TARGET_FILE:nested_equilibrium>
@@ -1784,7 +1814,7 @@ if(MILCA_FORTSYM_BUILD)
         WILL_FAIL TRUE WORKING_DIRECTORY ${gs_check_dir}/wrong_weight)
     foreach(generator vrmhd_leaves gs_error grad_shafranov ideal_map ideal_gll ideal_xi
             ideal_response_error equilibrium_core curve_chart ideal_seed_3d map_3d_readback
-            ideal_field_angle nonnested islands metriplectic vacuum_shell fold_barrier
+            ideal_field_angle spline_fourier_map nonnested islands metriplectic vacuum_shell fold_barrier
             landreman nested_oracles winslow_seed eulerian_clebsch flux_map
             response_strip_jets
             response_fluid
@@ -1962,6 +1992,12 @@ if(MILCA_FORTSYM_BUILD)
         -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
     milca_test_labels(thermal_screening_leaves_regeneration fast CLASSES continuum
         TARGETS gen_thermal_screening)
+    add_test(NAME spline_fourier_leaves_regeneration COMMAND ${CMAKE_COMMAND}
+        -DGENERATOR=$<TARGET_FILE:gen_spline_fourier_map>
+        -DLEAF=milca_spline_fourier_leaves.f90
+        -DEXPECTED=${CMAKE_SOURCE_DIR}/src/generated/milca_spline_fourier_leaves.f90
+        -DWORK=${CMAKE_BINARY_DIR}/spline-fourier-regeneration
+        -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
     add_test(NAME ideal_map_leaves_regeneration COMMAND ${CMAKE_COMMAND}
         -DGENERATOR=$<TARGET_FILE:gen_ideal_map>
         -DLEAF=milca_ideal_map_leaves.f90

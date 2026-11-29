@@ -1,0 +1,233 @@
+program test_spline_fourier_map
+    ! Internal consistency of the spline-Fourier map on a rotating ellipse
+    ! (nfp 3, mpol 3, ntor 2, 4 elements, degree 3) at a generic state, for
+    ! the spline and the harmonic lambda:
+    ! 1. R is regular on the axis: its even part along a diameter is O(rho^2);
+    ! 2. the gradient against central differences of W;
+    ! 3. the Hessian action (band, border and corner), all unknowns and
+    !    lambda alone, against central differences of the gradient;
+    ! 4. lambda elimination leaves no lambda gradient;
+    ! 5. Newton from the initial map converges, and both lambda forms reach
+    !    the same energy up to their different discrete spaces.
+    use, intrinsic :: iso_fortran_env, only: dp => real64
+    use milca_spline_fourier_map, only: sf_map_t, sf_map_init, sf_map_set_profiles, &
+        sf_map_set_boundary, sf_map_initial, sf_map_energy, sf_map_hessian, sf_map_dof, &
+        sf_map_eliminate_lambda, sf_map_point, sf_map_solve, sf_map_report_t, SF_OK, &
+        SF_LAMBDA
+    use milca_ideal_seed_3d, only: toroidal_profile_t
+    implicit none
+    real(dp), parameter :: pi = acos(-1.0_dp)
+    type(sf_map_t) :: map, probe
+    real(dp) :: h, wsolved(2)
+    integer :: status, failures, pass
+    failures = 0
+    h = 1e-6_dp
+    do pass = 1, 2
+        call setup(pass == 2)
+        print '(a)', merge('harmonic lambda', 'spline lambda  ', pass == 2)
+        call perturb()
+        call check_axis()
+        call check_gradient()
+        call check_hessian(.false.)
+        call check_hessian(.true.)
+        call check_elimination()
+        call setup(pass == 2)
+        call check_newton(wsolved(pass))
+    end do
+    ! The two discrete spaces differ by the lambda radial freedom, which
+    ! the continuum energy does not see; the difference is truncation.
+    call verdict('W(spline lambda) - W(harmonic lambda), relative', &
+        abs(wsolved(1) - wsolved(2))/abs(wsolved(1)), 1e-6_dp)
+    if (failures > 0) error stop 'spline-Fourier map consistency'
+contains
+    subroutine verdict(label, value, tolerance)
+        character(*), intent(in) :: label
+        real(dp), intent(in) :: value, tolerance
+        print '(a,es10.2,a,es8.1,a)', '  '//label//': ', value, ' (tolerance ', tolerance, ')'
+        if (.not. value <= tolerance) failures = failures + 1
+    end subroutine
+
+    subroutine setup(harmonic)
+        logical, intent(in) :: harmonic
+        type(toroidal_profile_t) :: profile
+        real(dp) :: bnd(4, -1:1, 0:1)
+        call sf_map_init(map, 3, 3, 2, 4, 3, 0, 0, 0, status, harmonic=harmonic)
+        if (status /= SF_OK) error stop 'init'
+        profile%iota = [0.4_dp, 0.05_dp]
+        profile%pressure = [1e-3_dp, -2e-3_dp, 1e-3_dp]
+        call sf_map_set_profiles(map, profile, 1.0_dp)
+        bnd = 0
+        bnd(1, 0, 0) = 5; bnd(1, 0, 1) = 1; bnd(4, 0, 1) = 1
+        bnd(1, -1, 1) = 0.3_dp; bnd(4, -1, 1) = -0.3_dp
+        call sf_map_set_boundary(map, bnd, 1, status)
+        call sf_map_initial(map, [5.0_dp, 0.0_dp, 0.0_dp], [0.0_dp, 0.0_dp, 0.0_dp], status)
+    end subroutine
+
+    subroutine perturb()
+        integer :: slot, k, f
+        do f = 1, 3
+            do k = 1, map%nmode
+                do slot = 1, map%nbasis
+                    if (.not. map%fixed(slot, k, f)) map%y(slot, k, f) = map%y(slot, k, f) &
+                        + 0.01_dp*sin(1.0_dp*slot + 2.0_dp*k + 3.0_dp*f)
+                end do
+            end do
+        end do
+    end subroutine
+
+    function direction(lambda_only) result(d)
+        logical, intent(in) :: lambda_only
+        real(dp) :: d(map%nbasis, map%nmode, 3)
+        integer :: slot, k, f
+        d = 0
+        do f = merge(3, 1, lambda_only), 3
+            do k = 1, map%nmode
+                do slot = 1, map%nbasis
+                    if (.not. map%fixed(slot, k, f)) d(slot, k, f) = cos(0.7_dp*slot + 1.3_dp*k + f)
+                end do
+            end do
+        end do
+    end function
+
+    subroutine check_axis()
+        ! (R(rho, t) + R(rho, t + pi))/2 - R(0) holds the even m only: O(rho^2).
+        real(dp) :: x(3), y(3), b(3), jac, r0, e
+        integer :: it
+        e = 0
+        call sf_map_point(map, 0.0_dp, 0.0_dp, 0.3_dp, x, b, jac, status)
+        r0 = x(1)
+        do it = 0, 7
+            call sf_map_point(map, 1e-3_dp, 2*pi*it/8, 0.3_dp, x, b, jac, status)
+            call sf_map_point(map, 1e-3_dp, 2*pi*it/8 + pi, 0.3_dp, y, b, jac, status)
+            e = max(e, abs((x(1) + y(1))/2 - r0)/1e-6_dp)
+        end do
+        call verdict('even part of R at rho = 1e-3, / rho^2', e, 10.0_dp)
+    end subroutine
+
+    subroutine check_gradient()
+        ! Richardson-extrapolated central differences at h and 2h: O(h^4)
+        ! truncation, roundoff ~ 1e-16 W/(h |g.d|) ~ 1e-10.
+        real(dp) :: g(map%nbasis, map%nmode, 3), d(map%nbasis, map%nmode, 3), w, e(2, 2)
+        integer :: s
+        call sf_map_energy(map, w, status, gradient=g)
+        if (status /= SF_OK) error stop 'energy'
+        d = direction(.false.)
+        do s = 1, 2
+            probe = map; probe%y = map%y + s*h*d
+            call sf_map_energy(probe, e(1, s), status)
+            probe%y = map%y - s*h*d
+            call sf_map_energy(probe, e(2, s), status)
+        end do
+        w = (4*(e(1, 1) - e(2, 1))/(2*h) - (e(1, 2) - e(2, 2))/(4*h))/3
+        call verdict('gradient . d against central differences of W', &
+            abs(w - sum(g*d))/abs(sum(g*d)), 1e-9_dp)
+    end subroutine
+
+    subroutine check_hessian(lambda_only)
+        logical, intent(in) :: lambda_only
+        real(dp) :: d(map%nbasis, map%nmode, 3), hd(map%nbasis, map%nmode, 3)
+        real(dp) :: fd(map%nbasis, map%nmode, 3)
+        d = direction(lambda_only)
+        hd = hessian_action(d, lambda_only)
+        fd = (4*gradient_difference(d, h) - gradient_difference(d, 2*h))/3
+        where (map%fixed) fd = 0
+        if (lambda_only) fd(:, :, 1:2) = 0
+        if (lambda_only) then
+            call verdict('lambda Hessian . d against differences of dW', &
+                maxval(abs(hd - fd))/maxval(abs(fd)), 1e-8_dp)
+        else
+            call verdict('Hessian . d against differences of dW', &
+                maxval(abs(hd - fd))/maxval(abs(fd)), 1e-8_dp)
+        end if
+    end subroutine
+
+    function hessian_action(d, lambda_only) result(hy)
+        ! H d from the band (lower storage), border and corner.
+        real(dp), intent(in) :: d(:, :, :)
+        logical, intent(in) :: lambda_only
+        real(dp) :: hy(map%nbasis, map%nmode, 3)
+        real(dp), allocatable :: ab(:, :), border(:, :), corner(:, :), x(:), y(:)
+        integer :: nb, nv, n, kd, row, col, slot, k, f
+        nb = merge(1, map%nband, lambda_only .and. .not. map%harmonic)
+        nv = nb*map%nmode
+        n = map%nbasis*nv
+        kd = (map%degree + 1)*nv - 1
+        allocate (ab(kd + 1, n), x(n), y(n), border(n, map%nmode), corner(map%nmode, map%nmode))
+        hy = 0
+        if (map%harmonic) then
+            call sf_map_hessian(map, ab, lambda_only, border, corner)
+            if (lambda_only) then
+                hy(1, :, SF_LAMBDA) = matmul(corner, d(1, :, SF_LAMBDA))
+                hy(1, 1, SF_LAMBDA) = 0
+                return
+            end if
+        else
+            call sf_map_hessian(map, ab, lambda_only)
+        end if
+        do slot = 1, map%nbasis
+            do f = merge(3, 1, nb == 1), merge(3, nb, nb == 1)
+                do k = 1, map%nmode
+                    x(slot_index(nb, slot, k, f)) = d(slot, k, f)
+                end do
+            end do
+        end do
+        y = 0
+        do col = 1, n
+            do row = col, min(n, col + kd)
+                y(row) = y(row) + ab(1 + row - col, col)*x(col)
+                if (row /= col) y(col) = y(col) + ab(1 + row - col, col)*x(row)
+            end do
+        end do
+        if (map%harmonic) y = y + matmul(border, d(1, :, SF_LAMBDA))
+        do slot = 1, map%nbasis
+            do f = merge(3, 1, nb == 1), merge(3, nb, nb == 1)
+                do k = 1, map%nmode
+                    if (.not. map%fixed(slot, k, f)) hy(slot, k, f) = y(slot_index(nb, slot, k, f))
+                end do
+            end do
+        end do
+        if (map%harmonic) then
+            hy(1, :, SF_LAMBDA) = matmul(transpose(border), x) + matmul(corner, d(1, :, SF_LAMBDA))
+            hy(1, 1, SF_LAMBDA) = 0
+        end if
+    end function
+
+    integer function slot_index(nb, slot, k, f)
+        integer, intent(in) :: nb, slot, k, f
+        if (nb == 1) then
+            slot_index = (slot - 1)*map%nmode + k
+        else
+            slot_index = sf_map_dof(map, slot, k, f)
+        end if
+    end function
+
+    function gradient_difference(dl, step) result(dg)
+        real(dp), intent(in) :: dl(:, :, :), step
+        real(dp) :: dg(size(dl, 1), size(dl, 2), size(dl, 3))
+        real(dp) :: g1(size(dl, 1), size(dl, 2), size(dl, 3)), g2(size(dl, 1), size(dl, 2), size(dl, 3))
+        real(dp) :: w
+        probe = map; probe%y = map%y + step*dl
+        call sf_map_energy(probe, w, status, gradient=g1)
+        probe%y = map%y - step*dl
+        call sf_map_energy(probe, w, status, gradient=g2)
+        dg = (g1 - g2)/(2*step)
+    end function
+
+    subroutine check_elimination()
+        real(dp) :: g(map%nbasis, map%nmode, 3), w
+        call sf_map_eliminate_lambda(map, status)
+        call sf_map_energy(map, w, status, gradient=g)
+        call verdict('lambda gradient after elimination / R, Z gradient', &
+            maxval(abs(g(:, :, SF_LAMBDA)))/maxval(abs(g(:, :, 1:2))), 1e-12_dp)
+    end subroutine
+
+    subroutine check_newton(w)
+        real(dp), intent(out) :: w
+        type(sf_map_report_t) :: report
+        call sf_map_solve(map, 1e-10_dp, 100, report, status)
+        w = report%energy
+        print '(a,i0,a,es24.15,a,es10.2)', '  Newton steps ', report%iterations, ', W ', w, &
+            ', |g|/|g0| ', report%gradient/report%initial_gradient
+        call verdict('Newton status (0: converged)', real(status, dp), 0.0_dp)
+    end subroutine
+end program test_spline_fourier_map

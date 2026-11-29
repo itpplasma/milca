@@ -28,6 +28,9 @@ program nested_equilibrium
     use fortnum_polynomial, only: lagrange_weights, lagrange_deriv_weights
     use milca_ideal_seed_3d_leaves, only: seed_hermite_profile_jvp
     use milca_equilibrium_chart, only: ideal_chart_t, cylindrical_chart_t, curve_chart_t
+    use milca_spline_fourier_map, only: sf_map_t, sf_map_init, sf_map_set_profiles, &
+        sf_map_set_boundary, sf_map_initial, sf_map_solve, sf_map_report_t, sf_map_point, &
+        sf_map_integrals, sf_map_centroid_axis, SF_OK
     use milca_deck_chart, only: deck_axis_chart, deck_boundary_to_chart
     use milca_ideal_free_boundary, only: step_cap_fraction, fb_prof_seconds, fb_prof_calls, ideal_fb_t, ideal_fb_init, ideal_fb_solve, &
         ideal_fb_report_t, ideal_fb_drive_traces, ideal_fb_set_traces, &
@@ -140,6 +143,12 @@ program nested_equilibrium
     logical :: use_bem = .false., split_coils = .false.
     type(fb_coil_flux_t) :: coil_flux
     real(dp) :: bem_f_vac, bem_f_spread
+    ! Discretisation: 'triangle' (the map on a disc mesh) or 'spline_fourier'
+    ! (radial B-splines times Fourier modes, docs/spline-fourier-map.md) with
+    ! radial_elements, map_mpol poloidal modes, lambda_form 'spline' or
+    ! 'harmonic' and angular_points (theta, phi per period; 0: 4 m + 1).
+    character(16) :: discretisation, lambda_form
+    integer :: radial_elements, map_mpol, angular_points(2)
     namelist /nested_input/ nfp, mpol, ntor, rbc, rbs, zbc, zbs, phiedge, &
         iota, pressure, boundary_nodes, degree, tolerance, max_iterations, angle_mpol, &
         ladder_nodes, ladder_degree, stationary, prescribe_current, current, max_current_iterations, &
@@ -147,7 +156,8 @@ program nested_equilibrium
         current_type, n_knots, profile_knots, iota_values, iota_slopes, pressure_values, &
         pressure_slopes, current_values, current_slopes, map_ntor, fourier_tolerance, mesh_tolerance, &
         iota_nodes, iota_tolerance, free_boundary, mgrid_file, extcur, mgrid_degree, &
-        coupling_margin, vacuum, chart, parallel_damping
+        coupling_margin, vacuum, chart, parallel_damping, discretisation, radial_elements, &
+        map_mpol, lambda_form, angular_points
 
     nfp = 1; mpol = 1; ntor = 0; phiedge = 1
     rbc = 0; rbs = 0; zbc = 0; zbs = 0; iota = 0; pressure = 0
@@ -163,6 +173,8 @@ program nested_equilibrium
     free_boundary = .false.; mgrid_file = ''; extcur = 0; mgrid_degree = 5
     coupling_margin = 0.5_dp; vacuum = 'auto'; chart = 'cylindrical'
     iota_type = 'power_series'; pressure_type = 'power_series'; current_type = 'power_series'
+    discretisation = 'triangle'; radial_elements = 8; map_mpol = -1; lambda_form = 'harmonic'
+    angular_points = 0
     n_knots = 0; profile_knots = 0; iota_values = 0; iota_slopes = 0
     pressure_values = 0; pressure_slopes = 0; current_values = 0; current_slopes = 0
     call run%start('nested_equilibrium')
@@ -243,6 +255,13 @@ program nested_equilibrium
     call profile%evaluate(1.0_dp, iota_edge, unused, unused)
     if (prescribe_current .and. all(boundary_input(:, -ntor:-1, :) == 0) .and. &
         all(boundary_input(:, 1:ntor, :) == 0)) call admit_axisymmetric_current()
+
+    if (discretisation == 'spline_fourier') then
+        call spline_fourier_equilibrium()
+        stop
+    end if
+    if (discretisation /= 'triangle') &
+        error stop 'nested_equilibrium: discretisation is triangle or spline_fourier'
 
     ! Resolution under error control: the mesh (boundary_nodes < 0), the
     ! interior toroidal modes (map_ntor < 0; a 3D boundary's interior needs more
@@ -396,6 +415,114 @@ program nested_equilibrium
     end block
     if (iota_vanishes) stop 1
 contains
+
+    subroutine spline_fourier_equilibrium()
+        ! Fixed boundary, prescribed iota, cylindrical chart, stellarator
+        ! symmetry; map_ntor < 0 takes the boundary's ntor.
+        type(sf_map_t) :: sf
+        type(sf_map_report_t) :: sf_report
+        real(dp) :: raxis_n(0:nmax), zaxis_n(0:nmax), current_edge, x(3), b(3), jac
+        integer :: mp, nt, k
+        if (free_boundary .or. prescribe_current .or. chart /= 'cylindrical' .or. stationary) &
+            error stop 'nested_equilibrium: spline_fourier needs a fixed boundary, prescribed ' &
+            //'iota and the cylindrical chart'
+        if (lambda_form /= 'spline' .and. lambda_form /= 'harmonic') &
+            error stop 'nested_equilibrium: lambda_form is spline or harmonic'
+        mp = merge(map_mpol, mpol, map_mpol >= mpol)
+        nt = merge(map_ntor, ntor, map_ntor >= ntor)
+        call sf_map_init(sf, nfp, mp, nt, radial_elements, degree, angular_points(1), &
+            angular_points(2), 0, status, harmonic=lambda_form == 'harmonic')
+        if (status /= SF_OK) call fail('spline_fourier: radial_elements >= 2, degree >= 1')
+        call sf_map_set_profiles(sf, profile, phiedge)
+        call sf_map_set_boundary(sf, boundary_input, ntor, status)
+        if (status /= SF_OK) call fail('spline_fourier: the boundary is not stellarator symmetric')
+        call sf_map_centroid_axis(sf, raxis_n(0:nt), zaxis_n(0:nt))
+        call sf_map_initial(sf, raxis_n(0:nt), zaxis_n(0:nt), status)
+        if (status /= SF_OK) call fail('spline_fourier: initial map')
+        call sf_map_solve(sf, tolerance, max_iterations, sf_report, solve_status, &
+            verbose=sf_verbose())
+        if (solve_status /= SF_OK) print '(a,i0)', 'spline_fourier: Newton status ', solve_status
+        call sf_map_integrals(sf, volume, area, magnetic, kinetic, current_edge, status)
+        if (status /= SF_OK) call fail('spline_fourier: the solved map folds')
+        raxis = 0
+        do k = 0, 63
+            call sf_map_point(sf, 0.0_dp, 0.0_dp, 2*pi*k/(64*nfp), x, b, jac, status)
+            raxis = raxis + x(1)/64
+        end do
+        call result%create(run)
+        call result%attribute('physical_model', 'fixed-boundary nested ideal MHD, prescribed iota')
+        call result%attribute('discretisation', 'spline_fourier')
+        call result%attribute('converged', merge('true ', 'false', solve_status == SF_OK))
+        call result%write('volume_p', volume, 'm^3', 'plasma volume')
+        call result%write('aminor_p', sqrt(area/pi), 'm', 'sqrt of mean cross-section area / pi')
+        call result%write('rmajor_p', volume/(2*pi*area), 'm', 'volume / (2 pi mean area)')
+        call result%write('raxis_cc', raxis, 'm', 'toroidal mean of the axis major radius')
+        call result%write('iotaf_axis', iota_axis, '1', 'rotational transform on axis')
+        call result%write('iotaf_edge', iota_edge, '1', 'rotational transform at the edge')
+        call result%write('wb', magnetic/(4*pi**2), 'T^2 m^3', &
+            'VMEC normalisation int B^2/2 dV / (2 pi)^2 (mu0 = 1)')
+        call result%write('betatotal', kinetic/magnetic, '1', 'int p dV / int B^2/2 dV')
+        call result%write('energy', magnetic - kinetic, 'T^2 m^3', 'int (B^2/2 - mu0 p) dV')
+        call result%write('ctor', current_edge, 'A', 'enclosed toroidal current at the edge')
+        call result%write('force_residual', sf_report%gradient/max(tiny(1.0_dp), &
+            sf_report%initial_gradient), '1', 'relative gradient l2')
+        call result%write('iterations', real(sf_report%iterations, dp), '1', 'Newton iterations')
+        call result%write('energy_seconds', sf_report%energy_s, 's', 'energy, gradient, lambda')
+        call result%write('hessian_seconds', sf_report%hessian_s, 's', 'Hessian assembly')
+        call result%write('factor_seconds', sf_report%factor_s, 's', 'factorisation and solves')
+        call result%close()
+        call spline_fourier_export(sf, sf_report)
+    end subroutine
+
+    logical function sf_verbose()
+        integer :: length
+        call get_environment_variable('MILCA_SF_VERBOSE', length=length)
+        sf_verbose = length > 0
+    end function
+
+    subroutine spline_fourier_export(sf, sf_report)
+        ! MILCA_NESTED_EXPORT=DIR: the layout of benchmark_export (64 planes of
+        ! one period; 128 angles on rho^2 = 0.25 and 0.5).
+        type(sf_map_t), intent(in) :: sf
+        type(sf_map_report_t), intent(in) :: sf_report
+        character(512) :: dir
+        real(dp) :: x(3), b(3), jac, phi
+        integer :: length, u, j, q, l, local
+        call get_environment_variable('MILCA_NESTED_EXPORT', dir, length)
+        if (length == 0) return
+        print '(a,i0,a,i0,a,i0,a,i0,a,f8.3,a,f8.3,a,f8.3)', 'benchmark: spline_fourier elements ', &
+            sf%nelem, '  mpol ', sf%mpol, '  ntor ', sf%ntor, '  Newton ', sf_report%iterations, &
+            '  seconds energy ', sf_report%energy_s, '  Hessian ', sf_report%hessian_s, &
+            '  factor ', sf_report%factor_s
+        call execute_command_line('mkdir -p '//trim(dir))
+        open (newunit=u, file=trim(dir)//'/axis.txt', status='replace')
+        write (u, '(a)') '# phi R Z'
+        do j = 0, 63
+            phi = 2*pi*j/(nfp*64)
+            call sf_map_point(sf, 0.0_dp, 0.0_dp, phi, x, b, jac, local)
+            write (u, '(3es24.16)') phi, x(1), x(2)
+        end do
+        close (u)
+        do l = 1, 2
+            open (newunit=u, file=trim(dir)//merge('/surface_s0.25.txt', '/surface_s0.50.txt', &
+                l == 1), status='replace')
+            write (u, '(a)') '# phi angle R Z |B|'
+            do j = 0, 63
+                phi = 2*pi*j/(nfp*64)
+                do q = 0, 127
+                    call sf_map_point(sf, sqrt(0.25_dp*l), 2*pi*q/128, phi, x, b, jac, local)
+                    write (u, '(5es24.16)') phi, 2*pi*q/128, x(1), x(2), norm2(b)
+                end do
+            end do
+            close (u)
+        end do
+        open (newunit=u, file=trim(dir)//'/summary.json', status='replace')
+        write (u, '(a,es24.16,a,i0,a,i0,3a)') '{"energy_T2m3": ', magnetic - kinetic, &
+            ', "unknowns": ', count(.not. sf%fixed), ', "newton_steps": ', &
+            sf_report%iterations, ', "converged": ', trim(merge('true ', 'false', &
+            solve_status == SF_OK)), '}'
+        close (u)
+    end subroutine
 
     subroutine fail(reason)
         ! A state that cannot be solved or read back is a result, not a crash:
