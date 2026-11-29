@@ -31,26 +31,6 @@ action, as the free-boundary KKT systems do. A nonpositive Cholesky pivot is not
 raising the damping before the energy line search changes the nonlinear path
 and can change the attained oracle error at the requested gradient tolerance.
 No inertia is consumed by this map driver.
-With `krylov_step` (default off), a non-nested Newton trial is first solved by
-FortNum CG on the damped masked Hessian, preconditioned with the retained SPD
-Cholesky factor of an earlier damped Hessian, to the Eisenstat-Walker relative
-residual min(1/2, (|g|/|g0|)^1/2) within `krylov_max` (10) iterations. More
-than `krylov_refactor` (8) iterations, a CG breakdown (nonpositive curvature or
-preconditioner) or no convergence refactors the current damped Hessian and
-solves directly. Rejected trials reuse the factor. In this mode the factor
-follows `factor_policy`. The default `IDEAL_MAP_FACTOR_LDLT` computes one
-FortSparse supernodal LDL^T per direct trial and retains it as the
-preconditioner when its inertia is positive. An indefinite factor serves its
-own trial only, and the pivoted LU is used only when the LDL^T fails.
-`IDEAL_MAP_FACTOR_SPD_LU` switches this off: it tries the SPD Cholesky and
-factors the same matrix again with the pivoted LU when a pivot is nonpositive,
-which costs a second factorisation because a failed Cholesky usually fails
-late. In an external measurement on the Landreman b12 case both policies
-followed the same Newton/Krylov sequence; on the registered Solovev P4 case
-(`ideal_map_krylov_step`) roundoff along near-null relabelling directions
-changes the sequence, and only the end point is compared. The report counts
-`trials`, `krylov_solves`, `krylov_iterations`, `indefinite_trials` and
-`lu_fallbacks`.
 `ideal_map_prolong_correction` seeds a resolution ladder: it adds the
 correction of a solved coarse map (lower degree, coarser mesh or fewer
 toroidal modes on the same reference domain) to a fine seed, keeping the fine

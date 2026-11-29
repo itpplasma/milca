@@ -542,8 +542,8 @@ solution psi_2D on the same mesh is the second oracle.
   kappa = 1e-1 took 279 steps at 48, 3 and had not converged after 148 at
   48, 4. The L-BFGS steps on a retained factor (`lagged_hessian`, removed)
   took 144/315 steps without and 145/190 (1100 s/5096 s) with kappa = 1e-2
-  at 48, 3 / 48, 4. The Krylov step with kappa = 1e-2 took 86/135 steps and
-  1074 s/5021 s.
+  at 48, 3 / 48, 4. The CG step on a retained factor (`krylov_step`,
+  removed) took 86/135 steps and 1074 s/5021 s with kappa = 1e-2.
 
   Reproducibility: cell energies are summed serially and MUMPS factors on one
   thread by default (`factor_threads`), so a solve is identical for any

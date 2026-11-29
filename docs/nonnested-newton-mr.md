@@ -26,7 +26,7 @@ the same arguments plus `nn_mr_options_t`, returns the same
   the assembled product to `8e-16` relative (test `agree`).
 - **Newton-MR** (Liu and Roosta 2022). Each step solves `H d = -g` by
   preconditioned MINRES to the forcing `eta = min(1/2, (|g|/|g0|)^(1/2))`, the
-  rule of the map lane's `krylov_step`, floored at what the stopping test needs.
+  Eisenstat-Walker rule, floored at what the stopping test needs.
   MINRES stops at the first residual of nonpositive curvature (the
   `c_(k-1) gamma1_k >= 0` test) and returns `M r`; such a step is
   forward-tracked, a solution step backtracked under the Armijo rule. Inside the
@@ -124,9 +124,8 @@ gradient merit.
 - The objective is quadratic, so this slice exercises the Newton-MR machinery
   (forcing, line search, NPC exit) only in its convex regime on the physics
   lane; the nonconvex path is covered by the unit test. The nonlinear lanes are
-  the next consumers: the map lane's Newton (`ideal_map_solve`, whose
-  `krylov_step` CG with a retained factor and LU fallbacks this is meant to
-  replace) has an indefinite Hessian but is assembled per element without a
+  the next consumers: the map lane's Newton (`ideal_map_solve`) has an
+  indefinite Hessian but is assembled per element without a
   matrix-free action; NN2's coupled Newton is nonsymmetric, so MINRES does not
   apply there (GMRES/FGMRES remain); the Beltrami closure is symmetric
   indefinite and is a direct MINRES candidate.

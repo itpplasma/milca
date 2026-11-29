@@ -51,7 +51,6 @@ module milca_ideal_map
     use fortfem_triangle_duffy_quadrature, only: triangle_duffy_quadrature
     use fortfem_element_to_csr, only: csr_matrix_t, csr_build_pattern, &
         csr_assemble_blocks
-    use fortnum_krylov, only: real_conjugate_gradient_operator, KRYLOV_OK
     use fortsparse, only: sparse_solver_t, sparse_factor, sparse_solve, &
         sparse_destroy, fortsparse_status_t, status_ok, &
         FORTSPARSE_BACKEND_NATIVE, csc_normalize_symmetric_raw, &
@@ -59,8 +58,8 @@ module milca_ideal_map
         FORTSPARSE_SYM_GENERAL, FORTSPARSE_LU_SUPERNODAL, &
         sparse_factor_stats, sparse_factor_stats_t, &
         sparse_refactor, FORTSPARSE_SYM_SPD, FORTSPARSE_LU_SCALAR, &
-        FORTSPARSE_NOT_POSITIVE_DEFINITE, csc_t, FORTSPARSE_SYM_INDEFINITE, &
-        sparse_inertia, FORTSPARSE_INERTIA_RELIABLE
+        FORTSPARSE_NOT_POSITIVE_DEFINITE, csc_t
+    use fortnum_krylov, only: real_conjugate_gradient_operator, KRYLOV_OK
     use milca_gs_direct, only: gs_direct_available, gs_direct_mpi_ready
     !$ use omp_lib, only: omp_get_max_threads
     implicit none
@@ -80,12 +79,9 @@ module milca_ideal_map
     integer, parameter, public :: IDEAL_MAP_OK = 0, IDEAL_MAP_FOLDED = 1, &
         IDEAL_MAP_NOT_CONVERGED = 2, IDEAL_MAP_SOLVE_FAILED = 3, &
         IDEAL_MAP_BAD_INPUT = 4
-    ! Factor policies of the Krylov-step trials (ideal_map_t%factor_policy).
     ! Count of Hessian assemblies: the factor cache rebuilds its values once
     ! per assembly instead of comparing a copy of them.
     integer, save :: hessian_stamp = 0
-    integer, parameter, public :: IDEAL_MAP_FACTOR_SPD_LU = 0, &
-        IDEAL_MAP_FACTOR_LDLT = 1
 
     ! Frozen reference data at a reference point y = (q1, q2): poloidal flux
     ! label chi and its gradient, toroidal flux density b3 (contravariant density
@@ -148,25 +144,6 @@ module milca_ideal_map
         ! a singular Hessian under a local error bound, Yamashita-Fukushima).
         ! Rejected with IDEAL_MAP_BAD_INPUT under omega_elimination.
         real(dp) :: parallel_damping = 0
-        ! Non-nested Newton step by CG on the damped masked Hessian,
-        ! preconditioned with the retained SPD Cholesky factor of an earlier
-        ! damped Hessian (inexact Newton, forcing eta = min(1/2, (|g|/|g0|)^1/2)
-        ! with g0 the initial gradient of the solve). A step that needs more
-        ! than krylov_refactor iterations, breaks down (nonpositive curvature
-        ! or preconditioner) or does not converge within krylov_max is
-        ! replaced by a fresh factorisation of the current damped Hessian and
-        ! a direct solve. Rejected trials (higher damping) reuse the factor.
-        ! A pivoted LU fallback factor is never retained. False (default):
-        ! factor and solve at every trial.
-        logical :: krylov_step = .false.
-        ! Factor of a Krylov-step trial; only an SPD factor is retained as
-        ! preconditioner. LDLT (default): one FortSparse supernodal LDL^T,
-        ! retained when its inertia is positive (the Cholesky criterion up to
-        ! roundoff); the pivoted LU only if it fails. SPD_LU: Cholesky, and
-        ! the pivoted LU of the same matrix when a pivot is not positive (a
-        ! failed Cholesky costs about as much as a successful one).
-        integer :: factor_policy = IDEAL_MAP_FACTOR_LDLT
-        integer :: krylov_refactor = 8, krylov_max = 10
         integer :: npoly = 0
         ! Gauge quadratic form on the n = 0 omega, per cell (nloc, nloc, cell).
         real(dp) :: gauge_weight = 1.0e-4_dp
@@ -260,15 +237,12 @@ module milca_ideal_map
         real(dp) :: analysis_s = 0, numeric_s = 0
         real(dp) :: assembly_roundoff = 0
         ! Factorisation attempts, and symbolic analyses (fresh factors and
-        ! refactors that report no reuse). lu_fallbacks: SPD Cholesky trials
-        ! with a nonpositive pivot that were factored by the pivoted LU
-        ! instead (each also counts as a factorisation attempt).
-        integer :: analyses = 0, factorizations = 0, lu_fallbacks = 0
-        ! Krylov-step trials whose damped Hessian was not positive definite
-        ! (failed Cholesky, or LDL^T inertia that is not reliably positive).
+        ! refactors that report no reuse).
+        integer :: analyses = 0, factorizations = 0
+        ! Newton trials whose damped Hessian was not positive definite.
         integer :: indefinite_trials = 0
-        ! Non-nested Newton trials, CG solves with the retained factor
-        ! (map%krylov_step) and their total CG iterations.
+        ! Non-nested Newton trials; CG solves and iterations of the
+        ! matrix-free solver (milca_ideal_map_matrix_free).
         integer :: trials = 0, krylov_solves = 0, krylov_iterations = 0
         ! Hessian assemblies
         integer :: hessians = 0
@@ -2606,7 +2580,7 @@ contains
         real(dp), intent(in), optional :: reference_gradient
         logical, intent(in), optional :: stationary, model_agreement_damping
         type(csr_matrix_t) :: matrix, omatrix, pmatrix
-        type(sparse_solver_t) :: solver, osolver, lsolver
+        type(sparse_solver_t) :: solver, osolver
         type(fortsparse_status_t) :: sstatus
         real(dp), allocatable :: grad(:), gred(:), step(:), full(:), diag(:)
         real(dp), allocatable :: trial(:, :, :), rhs(:), shift(:), trial_angle(:)
@@ -2614,14 +2588,13 @@ contains
         real(dp) :: energy, trial_energy, g0, gnorm, mu, minjac, scale, alpha
         real(dp) :: cap_x, cap_w, t0, trial_minjac, prediction, damping_divisor
         integer :: it, i, k, tries, estatus
-        logical :: talk, accepted, factored, ofactored, lfactored, use_lu, nested
-        logical :: retained, direct, pc_failed, spd
+        logical :: talk, accepted, factored, ofactored, nested
+        logical :: spd
         real(dp) :: eta, ginit
         real(dp), parameter :: stationary_min_fraction = 1.0e-3_dp, armijo = 1.0e-4_dp
         logical :: seek_stationary, agreement_damping, reduce_damping
         talk = .false.
-        retained = .false.
-        factored = .false.; ofactored = .false.; lfactored = .false.
+        factored = .false.; ofactored = .false.
         if (present(verbose)) talk = verbose
         nested = map%omega_elimination .and. .not. map%position_gauge
         status = IDEAL_MAP_BAD_INPUT
@@ -2631,7 +2604,7 @@ contains
         if (present(model_agreement_damping)) agreement_damping = model_agreement_damping
         damping_divisor = merge(10.0_dp, 100.0_dp, agreement_damping)
         if (seek_stationary) then
-            if (.not. map%position_gauge .or. map%krylov_step) return
+            if (.not. map%position_gauge) return
         end if
         if (map%parallel_damping < 0 .or. (map%parallel_damping > 0 .and. nested)) &
             return
@@ -2707,40 +2680,22 @@ contains
                     shift = merge(mu*(abs(diag) + 1.0e-12_dp*scale), 0.0_dp, damped)
                     report%trials = report%trials + 1
                     rhs = -gred
-                    direct = .true.
-                    if (map%krylov_step .and. retained) call krylov_solve(direct)
-                    if (direct) then
-                        use_lu = .false.
-                        spd = .false.
-                        ! Inertia control: the damped Hessian H + shift must be
-                        ! positive definite (Cholesky; LDL^T inertia for the
-                        ! Krylov policy), so the step descends; near-null
-                        ! relabelling and slightly negative directions raise mu
-                        ! instead of entering a Newton step towards a saddle.
-                        if (map%krylov_step) then
-                            call factor_masked(map, matrix, .not. map%fixed, shift, &
-                                solver, factored, estatus, report, lu=lsolver, &
-                                lu_done=lfactored, use_lu=use_lu, spd=spd)
-                        else
-                            call factor_masked(map, matrix, .not. map%fixed, shift, &
-                                solver, factored, estatus, report, spd=spd, &
-                                definite=.true.)
-                        end if
-                        retained = estatus == 0 .and. spd
-                        if (estatus /= 0 .or. .not. spd) then
-                            if (talk) print '(a,i3,a,es10.2,a,i3,a,l2)', '  trial', tries, &
-                                ' mu', mu, ' not positive definite: factor status', &
-                                estatus, ' spd', spd
-                            mu = mu*10; cycle
-                        end if
-                        if (use_lu) then
-                            call sparse_solve(lsolver, rhs, step, sstatus)
-                        else
-                            call sparse_solve(solver, rhs, step, sstatus)
-                        end if
-                        if (.not. status_ok(sstatus)) then
-                            status = IDEAL_MAP_SOLVE_FAILED; call cleanup(); return
-                        end if
+                    ! Inertia control: the damped Hessian H + shift must be
+                    ! positive definite (Cholesky), so the step descends;
+                    ! near-null relabelling and slightly negative directions
+                    ! raise mu instead of entering a Newton step towards a
+                    ! saddle.
+                    call factor_masked(map, matrix, .not. map%fixed, shift, &
+                        solver, factored, estatus, report, spd=spd, definite=.true.)
+                    if (estatus /= 0 .or. .not. spd) then
+                        if (talk) print '(a,i3,a,es10.2,a,i3,a,l2)', '  trial', tries, &
+                            ' mu', mu, ' not positive definite: factor status', &
+                            estatus, ' spd', spd
+                        mu = mu*10; cycle
+                    end if
+                    call sparse_solve(solver, rhs, step, sstatus)
+                    if (.not. status_ok(sstatus)) then
+                        status = IDEAL_MAP_SOLVE_FAILED; call cleanup(); return
                     end if
                     report%factor_s = report%factor_s + wall_seconds() - t0
                     where (map%fixed) step = 0
@@ -2990,76 +2945,6 @@ contains
                 maxval(abs(full(3*map%nmode*map%nodes + 1:)))))
         end subroutine
 
-        subroutine krylov_solve(fallback)
-            ! step = -(masked H + shift)^-1 gred by CG to the relative residual
-            ! eta, preconditioned with the retained SPD factor in solver. The
-            ! operator is the cached masked matrix of this Hessian (identity
-            ! on the fixed rows, as factored by factor_masked) plus the trial
-            ! shift. fallback: no accepted CG step (more than krylov_refactor
-            ! iterations, breakdown or no convergence within krylov_max); the
-            ! caller then factors this trial. The system is scaled to a unit
-            ! right-hand side because the FortNum target is eta max(|b|, 1).
-            ! An invalid cached matrix also falls back (factor_masked rejects it).
-            logical, intent(out) :: fallback
-            real(dp), allocatable :: unit_rhs(:)
-            real(dp) :: bnorm, residual
-            integer :: kinfo, kiters, info
-            fallback = .true.
-            call factor_cache_update(map, matrix, .not. map%fixed, 0, report%cache, info)
-            if (info /= 0) return
-            bnorm = norm2(rhs)
-            if (.not. bnorm > 0) return
-            unit_rhs = rhs/bnorm
-            step = 0
-            pc_failed = .false.
-            call real_conjugate_gradient_operator(damped_matvec, unit_rhs, step, eta, &
-                map%krylov_max, kinfo, kiters, residual, factor_preconditioner)
-            report%krylov_solves = report%krylov_solves + 1
-            report%krylov_iterations = report%krylov_iterations + kiters
-            if (pc_failed) return
-            if (kinfo /= KRYLOV_OK) return
-            if (kiters > map%krylov_refactor) return
-            step = bnorm*step
-            fallback = .false.
-        end subroutine
-
-        subroutine damped_matvec(input, output)
-            ! (masked H + shift) input with the cached canonical matrix; the
-            ! row sums are sequential, so the product is thread-count
-            ! independent.
-            real(dp), intent(in) :: input(:)
-            real(dp), intent(out) :: output(:)
-            integer :: row, kk
-            real(dp) :: acc
-            !$omp parallel do default(shared) private(row, kk, acc) schedule(static)
-            do row = 1, map%nred
-                acc = 0
-                do kk = report%cache%rowptr(row), report%cache%rowptr(row + 1) - 1
-                    acc = acc + report%cache%a%val(kk)*input(report%cache%colidx(kk))
-                end do
-                ! a%val carries the diagonal of the last factor's shift
-                if (report%cache%dpos(row) > 0) acc = acc + (report%cache%bdiag(row) &
-                    - report%cache%a%val(report%cache%dpos(row)))*input(row)
-                if (.not. map%fixed(row)) then
-                    if (report%cache%dpos(row) > 0) acc = acc + shift(row)*input(row)
-                end if
-                output(row) = acc
-            end do
-            !$omp end parallel do
-        end subroutine
-
-        subroutine factor_preconditioner(input, output)
-            ! Retained SPD factor solve; a failed solve ends the CG step.
-            real(dp), intent(in) :: input(:)
-            real(dp), intent(out) :: output(:)
-            type(fortsparse_status_t) :: pstatus
-            call sparse_solve(solver, input, output, pstatus)
-            if (.not. status_ok(pstatus)) then
-                pc_failed = .true.
-                output = 0
-            end if
-        end subroutine
-
         subroutine nested_line_search()
             ! Nested step: the damped Schur-complement Newton direction d of
             ! W_red, then a line search along it (W_red is strongly nonlinear
@@ -3151,8 +3036,7 @@ contains
         subroutine cleanup()
             if (factored) call sparse_destroy(solver)
             if (ofactored) call sparse_destroy(osolver)
-            if (lfactored) call sparse_destroy(lsolver)
-            factored = .false.; ofactored = .false.; lfactored = .false.
+            factored = .false.; ofactored = .false.
         end subroutine
     end subroutine
 
@@ -3301,7 +3185,7 @@ contains
     end function
 
     subroutine factor_masked(map, matrix, keep, shift, slv, done, info, report, gauge, &
-                             lu, lu_done, use_lu, spd, definite)
+                             spd, definite)
         ! Factorise the reduced Hessian restricted to the keep rows/columns
         ! (identity elsewhere), plus shift on the diagonal. done: slv holds a
         ! factorisation of this pattern (only the numerical one is redone).
@@ -3309,13 +3193,9 @@ contains
         ! the free n = 0 omega dofs as Lagrange rows/columns (saddle point;
         ! solve with gauge_solve). The masked, symmetrised matrix is cached in
         ! report per pattern; a trial only rewrites the diagonal.
-        ! lu, lu_done, use_lu, spd (all or none, without gauge): the Krylov-step
-        ! policy map%factor_policy. slv holds the Cholesky or LDL^T and lu the
-        ! pivoted LU of the same matrix; use_lu tells which one holds the
-        ! factor of this trial and spd whether it is the positive definite
-        ! factor in slv. Without them, slv holds the pivoted LU. definite (with
-        ! spd, without lu): the Cholesky factor only; info /= 0 when the matrix
-        ! is not positive definite.
+        ! Without definite, slv holds the pivoted LU. definite (with spd, without
+        ! gauge): the Cholesky factor only; info /= 0 and spd false when the
+        ! matrix is not positive definite.
         type(ideal_map_t), intent(in) :: map
         type(csr_matrix_t), intent(in) :: matrix
         logical, intent(in) :: keep(:)
@@ -3325,20 +3205,15 @@ contains
         integer, intent(out) :: info
         type(ideal_map_solve_report_t), intent(inout) :: report
         logical, intent(in), optional :: gauge
-        type(sparse_solver_t), intent(inout), optional :: lu
-        logical, intent(inout), optional :: lu_done
-        logical, intent(out), optional :: use_lu, spd
+        logical, intent(out), optional :: spd
         logical, intent(in), optional :: definite
         type(fortsparse_status_t) :: sstatus
-        logical :: krylov
         integer :: row, nc
-        integer, parameter :: CHOLESKY = 1, PIVOTED_LU = 2, LDLT = 3
+        integer, parameter :: CHOLESKY = 1, PIVOTED_LU = 2
         nc = 0
         if (present(gauge)) then
             if (gauge) nc = gauge_rows(map)
         end if
-        krylov = nc == 0 .and. present(lu)
-        if (present(use_lu)) use_lu = .false.
         if (present(spd)) spd = .false.
         call factor_cache_update(map, matrix, keep, nc, report%cache, info)
         if (info /= 0) then
@@ -3353,12 +3228,6 @@ contains
                     c%a%val(c%dpos(row)) = c%bdiag(row) + shift(row)
             end do
         end associate
-        ! With lu (the Krylov step, whose preconditioner must be SPD), the
-        ! factor follows map%factor_policy. Relabelling directions can leave
-        ! the damped Hessian indefinite, which does not reject the Newton
-        ! trial: an indefinite LDL^T, or the pivoted LU of the same matrix
-        ! after a failed Cholesky, serves this trial only. Without lu, the
-        ! pivoted LU is the factor (the direct-step policy).
         if (present(definite)) then
             if (definite .and. nc == 0) then
                 call factor_one(slv, done, CHOLESKY, info, sstatus)
@@ -3367,42 +3236,8 @@ contains
                 return
             end if
         end if
-        if (.not. krylov) then
-            call factor_one(slv, done, PIVOTED_LU, info, sstatus)
-            return
-        end if
-        if (map%factor_policy == IDEAL_MAP_FACTOR_LDLT) then
-            ! One symmetric indefinite factor; positive inertia = SPD.
-            call factor_one(slv, done, LDLT, info, sstatus)
-            if (info == 0) then
-                spd = positive_inertia(slv)
-                if (.not. spd) report%indefinite_trials = report%indefinite_trials + 1
-                return
-            end if
-            report%lu_fallbacks = report%lu_fallbacks + 1
-        else
-            call factor_one(slv, done, CHOLESKY, info, sstatus)
-            if (info == 0) then
-                spd = .true.
-                return
-            end if
-            if (sstatus%code /= FORTSPARSE_NOT_POSITIVE_DEFINITE) return
-            report%indefinite_trials = report%indefinite_trials + 1
-            report%lu_fallbacks = report%lu_fallbacks + 1
-        end if
-        call factor_one(lu, lu_done, PIVOTED_LU, info, sstatus)
-        if (info == 0) use_lu = .true.
+        call factor_one(slv, done, PIVOTED_LU, info, sstatus)
     contains
-        logical function positive_inertia(s) result(positive)
-            ! All pivots of the LDL^T factor in s positive (reliably).
-            type(sparse_solver_t), intent(inout) :: s
-            type(fortsparse_status_t) :: ist
-            integer(int64) :: nneg, nzero, npos
-            integer :: reliability
-            call sparse_inertia(s, nneg, nzero, npos, reliability, ist)
-            positive = status_ok(ist) .and. nneg == 0 .and. nzero == 0 .and. &
-                reliability == FORTSPARSE_INERTIA_RELIABLE
-        end function
 
         subroutine factor_one(s, sdone, kind, sinfo, sst)
             ! Factor report%cache%a into s: SPD Cholesky, pivoted LU or
@@ -3420,9 +3255,6 @@ contains
             select case (kind)
             case (CHOLESKY)
                 s%options%symmetry = FORTSPARSE_SYM_SPD
-                s%options%lu_method = FORTSPARSE_LU_SCALAR
-            case (LDLT)
-                s%options%symmetry = FORTSPARSE_SYM_INDEFINITE
                 s%options%lu_method = FORTSPARSE_LU_SCALAR
             case default
                 s%options%symmetry = FORTSPARSE_SYM_GENERAL

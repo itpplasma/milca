@@ -241,7 +241,7 @@ with a prescribed current also
 map's toroidal modes `map_ntor` and `boundary_nodes`, with automatic
 resolution `fourier_error` and `mesh_error`, the final solve's wall seconds
 (`energy_seconds`, `hessian_seconds`, `factor_seconds`) and counts
-(`factorizations`, `lu_fallbacks`, `analyses`), and the global attribute
+(`factorizations`, `indefinite_trials`, `analyses`), and the global attribute
 `converged`. A seed that is not admitted, a folded map met by a readback or a
 failed correction ends the run with exit status 0, `converged = "false"` and
 the global attribute `failure` giving the reason; invalid input stops with an
