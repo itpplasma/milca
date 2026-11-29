@@ -181,6 +181,34 @@ on aCluster, 8 threads):
 and degree 5. With the harmonic $\lambda$ the same decks take 9 to 19 Newton steps and
 0.02 to 1.6 s, with $W$ above GVEC's by up to $4\times10^{-6}$ (li383, W7-X).
 
+## W7-X decks
+
+Ladder L1 to L4 and REF as in [benchmarks/spline-fourier](../benchmarks/spline-fourier/README.md),
+aCluster, 8 cores. Distance: maximum over 64 planes of one period of the
+$s=0.5$ surface from the reference run.
+
+| deck | reference | GVEC mode L3 | CEMV L4 | triangle `tri-fine` | VMEC++ |
+|---|---|---|---|---|---|
+| W7-X standard configuration, $\beta=0$ (simsopt test file) | GVEC mode REF | L4: 0.09 mm | REF: 0.14 mm | 0.16 mm | ns 201: 3.6 mm |
+| W7-X $\beta=4.5\,\%$ without coil ripple (simsopt test file, $\gamma=0$) | GVEC mode L4 | 0.29 mm | 0.43 mm | 1.8 mm | ns 101: 3.1 mm |
+| GVEC's W7-X example with the sign of $\iota$ reversed | GVEC mode L4 | 0.40 mm | 0.90 mm | 0.82 mm | ns 201: 0.73 mm |
+
+Both simsopt decks are current-free in VMEC; here $\iota$ is a degree-7
+fit to the VMEC profile and the boundary is cut to $m\le6$, $\lvert n\rvert\le6$.
+On the standard configuration the start map folds about the section
+centroid; the deck's axis (`deck_raxis_cc`, `deck_zaxis_cs`, written by
+`milca_import`) is then the start axis.
+
+GVEC's W7-X example (`w7x`, as given) prescribes $\iota=-0.863\ldots-1.004$.
+The vacuum transform of its boundary is $+0.875\ldots+1.049$ (VMEC++ at zero
+current and pressure), so the prescribed $\iota$ needs a toroidal current of
+1.88 MA (VMEC++, ns 201), and the state is Mercier-unstable at every surface
+($D_\mathrm{Merc}=-0.34\ldots-0.09$, $D_\mathrm{Well}<0$). No code converges
+on it: the surfaces of the GVEC mode move away from VMEC++ by 4, 59, 106 and
+108 mm at L2, L3, L4 and REF, CEMV by 15 and 62 mm at L4 and REF, `tri-fine`
+by 201 mm, and $W$ falls with every level. With $\iota$ reversed every code
+converges and they agree to 1 mm. This deck is not used as an accuracy gate.
+
 ## Tests
 
 - `spline_fourier_gvec_{tokamak,rotating_ellipse,qa}`: the table above.
@@ -191,6 +219,9 @@ and degree 5. With the harmonic $\lambda$ the same decks take 9 to 19 Newton ste
   (ns 201) and the exact volume $2\pi^2R_0ab$.
 - `spline_fourier_leaves_regeneration`: the leaves from FortSym.
 - `equilibrium_nested_sf-gvec-<deck>`: the public decks above, $W$ to $10^{-10}$ and the axis to 50 µm.
+- `equilibrium_nested_spline-fourier-w7x-standard`: the W7-X standard
+  configuration from the deck's axis against VMEC++ (ns 201): mean axis
+  radius, $W_B$ and volume.
 
 ## Open
 
@@ -204,3 +235,6 @@ and degree 5. With the harmonic $\lambda$ the same decks take 9 to 19 Newton ste
 - GVEC, github.com/itpplasma/gvec at 5fff2dbda36d0048e587c85ea678a6488b68373d,
   MIT licence: `docs/user/theory.md` (representation, axis conditions,
   quadrature) and the trace fixtures of the matching cases.
+- simsopt, github.com/itpplasma/simsopt at 631cbe7361927a4800691645b5cc86a9abeab95c, MIT
+  licence: `tests/test_files/input.W7-X_standard_configuration` and
+  `input.W7-X_without_coil_ripple_beta0p05_d23p4_tm` with its reference wout.

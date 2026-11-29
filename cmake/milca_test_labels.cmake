@@ -871,6 +871,8 @@ milca_test_labels(equilibrium_nested_sf-cemv-qa_lowres fast CLASSES apps
     TARGETS nested_equilibrium milca_import test_spline_fourier_gvec_app)
 milca_test_labels(equilibrium_nested_spline-fourier-tokamak fast CLASSES apps
     TARGETS nested_equilibrium test_nested_equilibrium_app)
+milca_test_labels(equilibrium_nested_spline-fourier-w7x-standard fast CLASSES apps
+    TARGETS nested_equilibrium test_nested_equilibrium_app)
 milca_test_labels(equilibrium_nested_fresh-directory fast CLASSES apps
     TARGETS nested_equilibrium test_nested_equilibrium_app)
 milca_test_labels(equilibrium_nested_qi-nfp2-current-free slow CLASSES apps equilibrium

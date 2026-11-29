@@ -445,6 +445,18 @@ contains
             ' RBC(0,0) = 5.0', '/'])
         call import_equilibrium(path('input.free'), 'vmec', eq)
         call check(eq%status == IMPORT_UNSUPPORTED, 'VMEC free boundary refused')
+        call write_text('input.adiabatic', [character(80) :: '&INDATA', ' GAMMA = 2.0', &
+            ' AM = 5.0e4', ' RBC(0,0) = 5.0', ' RBC(0,1) = 0.5', ' ZBS(0,1) = 0.5', '/'])
+        call import_equilibrium(path('input.adiabatic'), 'vmec', eq)
+        call check(eq%status == IMPORT_UNSUPPORTED, 'VMEC GAMMA /= 0 refused')
+        call write_text('input.axis', [character(80) :: '&INDATA', ' NFP = 5', &
+            ' RAXIS_CC = 5.5 0.3', ' ZAXIS_CS = 0.0 -0.2', ' RBC(0,0) = 5.5', ' RBC(0,1) = 0.5', &
+            ' ZBS(0,1) = 0.5', '/'])
+        call import_equilibrium(path('input.axis'), 'vmec', eq)
+        call check(eq%status == IMPORT_OK .and. size(eq%raxis_cc) == 2, 'VMEC axis read')
+        if (eq%status == IMPORT_OK .and. size(eq%raxis_cc) == 2) &
+            call check(all(eq%raxis_cc == [5.5_dp, 0.3_dp]) .and. &
+            all(eq%zaxis_cs == [0.0_dp, -0.2_dp]), 'VMEC axis values')
         call write_text('input.mirror', [character(80) :: '&MIRROR', ' NS = 7', '/'])
         call import_equilibrium(path('input.mirror'), 'auto', eq)
         call check(eq%status == IMPORT_UNSUPPORTED, 'VMEX mirror refused')

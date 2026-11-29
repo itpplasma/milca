@@ -129,6 +129,11 @@ contains
             call import_refuse(eq, 'BLOAT or SPRES_PED (power_series without them only)')
             return
         end if
+        if (p%real('gamma', 0.0_dp) /= 0) then
+            ! AM is then the mass profile, p = AM/V'^GAMMA
+            call import_refuse(eq, 'GAMMA /= 0 (adiabatic pressure; AM must be the pressure)')
+            return
+        end if
         eq%nfp = p%int('nfp', 1)
         eq%phiedge = p%real('phiedge', 1.0_dp)
         do f = 1, 4
@@ -152,6 +157,11 @@ contains
         if (.not. p%logical('lasym', .false.)) then
             eq%rbs = 0; eq%zbc = 0
         end if
+        call coefficients('raxis_cc', eq%raxis_cc)
+        call coefficients('zaxis_cs', eq%zaxis_cs)
+        if (size(eq%zaxis_cs) < size(eq%raxis_cc)) eq%zaxis_cs = [eq%zaxis_cs, &
+            (0.0_dp, k=1, size(eq%raxis_cc) - size(eq%zaxis_cs))]
+        eq%zaxis_cs = eq%zaxis_cs(:size(eq%raxis_cc))
         call coefficients('am', am)
         call coefficients('ai', ai)
         call coefficients('ac', ac)
