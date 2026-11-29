@@ -370,8 +370,8 @@ program nested_equilibrium
     call result%write('factor_seconds', report%factor_s, 's', 'final solve: factorisation and solves')
     call result%write('factorizations', real(report%factorizations, dp), '1', &
         'final solve: factorisations')
-    call result%write('lu_fallbacks', real(report%lu_fallbacks, dp), '1', &
-        'final solve: Cholesky failures refactored by pivoted LU')
+    call result%write('indefinite_trials', real(report%indefinite_trials, dp), '1', &
+        'final solve: trials whose damped Hessian was not positive definite')
     call result%write('analyses', real(report%analyses, dp), '1', 'final solve: symbolic analyses')
     call result%close()
     if (.not. free_boundary) call benchmark_export()
