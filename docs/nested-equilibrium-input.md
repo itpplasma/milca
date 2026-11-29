@@ -226,6 +226,19 @@ mu0 times the solved edge current by secant steps. Further mesh and toroidal
 levels start from the solved map interpolated to the new mesh. `angle_mpol`
 is not used: the boundary nodes move freely.
 
+With `discretisation = 'spline_fourier'` the boundary slot of the
+spline-Fourier map is free and the exterior is a fit of point sources inside
+the plasma to the Neumann data of the coil field
+([spline-fourier-map](spline-fourier-map.md#free-boundary)); prescribed iota
+only, no Gamma_c. `vacuum_alpha` (default 0.6) scales the m > 0 boundary
+coefficients to the source surface, `vacuum_sources = n_theta, n_h` sets the
+source lines and the degree of their toroidal strength (default from the
+source spacing (1 - vacuum_alpha) a and 2 ntor + 2), and
+`vacuum_stiffness_every` (default 1) the Newton steps per recomputation of
+the exterior stiffness (2 n_mode refits each). A deck whose plasma field
+is reversed against the coil field at the edge (a negative toroidal flux
+after import) runs with all `extcur` reversed, which is the same equilibrium.
+
 The free-boundary output adds `coupling_margin` (the smallest clearance used),
 `coil_closure` (a bound of the n = 0 closure of the coil traces, zero when no
 coil lies inside Gamma_c), `circulation` and `vacuum_f` (R B_phi of the coil

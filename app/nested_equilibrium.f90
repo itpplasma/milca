@@ -30,7 +30,10 @@ program nested_equilibrium
     use milca_equilibrium_chart, only: ideal_chart_t, cylindrical_chart_t, curve_chart_t
     use milca_spline_fourier_map, only: sf_map_t, sf_map_init, sf_map_set_profiles, &
         sf_map_set_boundary, sf_map_initial, sf_map_solve, sf_map_report_t, sf_map_point, &
-        sf_map_integrals, sf_map_centroid_axis, sf_map_fold_check, SF_OK, SF_FOLDED
+        sf_map_integrals, sf_map_centroid_axis, sf_map_fold_check, SF_OK, SF_FOLDED, SF_R, SF_Z, &
+        SF_NOT_CONVERGED
+    use milca_spline_fourier_free_boundary, only: sf_vacuum_t, sf_vacuum_init, sf_mgrid_field_t, &
+        sf_vacuum_circulation, sf_external_field_t
     use milca_spline_fourier_flux_map, only: sfu_map_t, sfu_report_t, sfu_init, sfu_start, &
         sfu_solve, sfu_point, sfu_surface_point, sfu_energy, SFU_OK
     use milca_deck_chart, only: deck_axis_chart, deck_boundary_to_chart
@@ -121,6 +124,13 @@ program nested_equilibrium
     character(512) :: mgrid_file
     real(dp) :: extcur(extcur_max), coupling_margin, margin_used
     integer :: mgrid_degree
+    ! spline_fourier free boundary: exterior sources on the boundary with its
+    ! m > 0 coefficients scaled by vacuum_alpha, vacuum_sources (theta, phi
+    ! per period; 0: from the source spacing (1 - vacuum_alpha) a)
+    real(dp) :: vacuum_alpha
+    integer :: vacuum_sources(2)
+    ! Newton steps per recomputation of the exterior stiffness
+    integer :: vacuum_stiffness_every
     type(ideal_fb_t) :: fb
     type(ideal_fb_report_t) :: fb_report
     type(mgrid_basis_t) :: coil_basis
@@ -167,6 +177,7 @@ program nested_equilibrium
         current_type, n_knots, profile_knots, iota_values, iota_slopes, pressure_values, &
         pressure_slopes, current_values, current_slopes, map_ntor, fourier_tolerance, mesh_tolerance, &
         iota_nodes, iota_tolerance, free_boundary, mgrid_file, extcur, mgrid_degree, &
+        vacuum_alpha, vacuum_sources, vacuum_stiffness_every, &
         coupling_margin, vacuum, chart, parallel_damping, discretisation, radial_elements, &
         map_mpol, lambda_form, angular_points, raxis_cc, zaxis_cs, direction, cemv_chart, &
         deck_raxis_cc, deck_zaxis_cs
@@ -183,6 +194,7 @@ program nested_equilibrium
     mesh_tolerance = 1e-4_dp
     iota_nodes = -1; iota_tolerance = 1e-4_dp
     free_boundary = .false.; mgrid_file = ''; extcur = 0; mgrid_degree = 5
+    vacuum_alpha = 0.6_dp; vacuum_sources = 0; vacuum_stiffness_every = 1
     coupling_margin = 0.5_dp; vacuum = 'auto'; chart = 'cylindrical'
     iota_type = 'power_series'; pressure_type = 'power_series'; current_type = 'power_series'
     discretisation = 'triangle'; radial_elements = 8; map_mpol = -1; lambda_form = 'harmonic'
@@ -437,9 +449,11 @@ contains
         real(dp) :: raxis_n(0:nmax), zaxis_n(0:nmax), current_edge, x(3), b(3), jac, fold_bound
         logical :: folded_map
         integer :: mp, nt, k
-        if (free_boundary .or. prescribe_current .or. chart /= 'cylindrical' .or. stationary) &
-            error stop 'nested_equilibrium: spline_fourier needs a fixed boundary, prescribed ' &
-            //'iota and the cylindrical chart'
+        if (prescribe_current .or. chart /= 'cylindrical' .or. stationary) &
+            error stop 'nested_equilibrium: spline_fourier needs prescribed iota and the ' &
+            //'cylindrical chart'
+        if (free_boundary .and. direction /= 'vmec') &
+            error stop 'nested_equilibrium: spline_fourier free_boundary needs direction vmec'
         if (lambda_form /= 'spline' .and. lambda_form /= 'harmonic') &
             error stop 'nested_equilibrium: lambda_form is spline or harmonic'
         mp = merge(map_mpol, mpol, map_mpol >= mpol)
@@ -476,6 +490,7 @@ contains
             verbose=sf_verbose())
         if (solve_status /= SF_OK) print '(a,i0)', 'spline_fourier: Newton status ', solve_status
         if (solve_status == SF_FOLDED) call fail('spline_fourier: the start map folds')
+        if (free_boundary) call spline_fourier_free_boundary(sf, sf_report)
         call sf_map_fold_check(sf, folded_map, fold_bound)
         if (folded_map) call fail('spline_fourier: the solved map folds between the quadrature' &
             //' points; raise radial_elements, map_mpol or map_ntor')
@@ -487,7 +502,8 @@ contains
             raxis = raxis + x(1)/64
         end do
         call result%create(run)
-        call result%attribute('physical_model', 'fixed-boundary nested ideal MHD, prescribed iota')
+        call result%attribute('physical_model', trim(merge('free-boundary ', 'fixed-boundary', &
+            free_boundary))//' nested ideal MHD, prescribed iota')
         call result%attribute('discretisation', 'spline_fourier')
         call result%attribute('converged', merge('true ', 'false', solve_status == SF_OK))
         call result%write('volume_p', volume, 'm^3', 'plasma volume')
@@ -514,6 +530,100 @@ contains
         call result%write('factor_seconds', sf_report%factor_s, 's', 'factorisation and solves')
         call result%close()
         call spline_fourier_export(sf, sf_report)
+    end subroutine
+
+    subroutine spline_fourier_free_boundary(sf, sf_report)
+        ! From the fixed-boundary solution of the deck's boundary: the coil
+        ! groups of mgrid_file at extcur, the plasma current on a filament
+        ! along the start axis, the boundary slot free
+        ! (milca_spline_fourier_free_boundary).
+        type(sf_map_t), intent(inout) :: sf
+        type(sf_map_report_t), intent(inout) :: sf_report
+        type(mgrid_t) :: grid
+        type(sf_mgrid_field_t) :: coils
+        type(sf_vacuum_t) :: vac
+        real(dp), allocatable :: axis(:, :)
+        real(dp) :: x(3), b(3), jac, phi, gamma_old, gscale, align, gamma_new, f_new
+        real(dp) :: gamma_prev, f_prev
+        integer :: local, k, nax
+        call mgrid_read(trim(mgrid_file), grid, local, message)
+        if (local /= 0) call fail('mgrid: '//trim(message))
+        if (mod(nfp, grid%nfp) /= 0) call fail('mgrid: the field periods of the grid do not divide nfp')
+        call mgrid_basis_init(coils%basis, grid%b, grid%nfp, grid%rmin, grid%rmax, &
+            grid%zmin, grid%zmax, grid%unit_scale(), mgrid_degree, local)
+        if (local /= 0) call fail('mgrid: invalid grid or mgrid_degree (1, 3 or 5)')
+        coils%extcur = extcur(:grid%nextcur)
+        ! the import may reverse B (theta flip for a negative toroidal flux);
+        ! B -> -B with all coil currents reversed is the same equilibrium
+        call coil_alignment(sf, coils, align)
+        print '(a,f8.4)', 'spline_fourier free boundary: mean B . B_coil / |B| |B_coil| at the edge ', &
+            align
+        if (align < 0) coils%extcur = -coils%extcur
+        nax = 64*nfp
+        allocate (axis(3, nax))
+        do k = 1, nax
+            phi = 2*pi*(k - 1)/nax
+            call sf_map_point(sf, 0.0_dp, 0.0_dp, phi, x, b, jac, local)
+            axis(:, k) = [x(1)*cos(phi), x(1)*sin(phi), x(2)]
+        end do
+        if (vacuum_sources(1) > 0) then
+            call sf_vacuum_init(vac, sf, coils, axis, local, alpha=vacuum_alpha, &
+                nsource=vacuum_sources)
+        else
+            call sf_vacuum_init(vac, sf, coils, axis, local, alpha=vacuum_alpha)
+        end if
+        if (local /= SF_OK) call fail('spline_fourier: free-boundary vacuum setup')
+        vac%stiffness_every = max(1, vacuum_stiffness_every)
+        sf%fixed(sf%nbasis, :, SF_R:SF_Z) = .false.
+        sf%fixed(sf%nbasis, 1, SF_Z) = .true.
+        ! Newton at a held plasma current, then the next current by secant
+        ! steps on the solution's current, until they agree to the tolerance
+        vac%hold_circulation = .true.
+        call sf_vacuum_circulation(sf, vac%circulation, local)
+        do k = 1, 30
+            if (k == 1) then
+                call sf_map_solve(sf, tolerance, max_iterations, sf_report, solve_status, &
+                    verbose=sf_verbose(), boundary=vac)
+                gscale = sf_report%initial_gradient
+            else
+                call sf_map_solve(sf, tolerance, max_iterations, sf_report, solve_status, &
+                    verbose=sf_verbose(), boundary=vac, gradient_scale=gscale)
+            end if
+            ! secant on f(Gamma) = Gamma_plasma(Gamma) - Gamma
+            gamma_old = vac%circulation
+            call sf_vacuum_circulation(sf, gamma_new, local)
+            f_new = gamma_new - gamma_old
+            print '(a,i0,a,i0,a,i0,a,f9.2,a,es20.12,es10.2)', 'spline_fourier free boundary: status ', &
+                solve_status, ', Newton ', sf_report%iterations, ', vacuum fits ', vac%solves, &
+                ', vacuum s ', vac%field_seconds, ', circulation T m ', gamma_new, f_new/gamma_old
+            if (solve_status /= SF_OK .and. solve_status /= SF_NOT_CONVERGED) exit
+            if (abs(f_new) <= tolerance*abs(gamma_old)) exit
+            if (k == 1 .or. f_new == f_prev) then
+                vac%circulation = gamma_new
+            else
+                vac%circulation = gamma_old - f_new*(gamma_old - gamma_prev)/(f_new - f_prev)
+            end if
+            gamma_prev = gamma_old; f_prev = f_new
+        end do
+        print '(a,es10.3,a,i0,a,es10.3)', 'spline_fourier free boundary: Neumann fit residual ', &
+            vac%fit_residual, ', sources ', size(vac%ys, 2), ', stiffness asymmetry ', vac%asymmetry
+        if (solve_status == SF_FOLDED) call fail('spline_fourier: the free-boundary map folds')
+    end subroutine
+
+    subroutine coil_alignment(sf, coils, align)
+        type(sf_map_t), intent(in) :: sf
+        class(sf_external_field_t), intent(in) :: coils
+        real(dp), intent(out) :: align
+        real(dp) :: x(3), b(3), jac, xc(3, sf%ntheta), bc(3, sf%ntheta), bp(3, sf%ntheta)
+        integer :: i, local
+        do i = 1, sf%ntheta
+            call sf_map_point(sf, 1.0_dp, sf%theta(i), sf%phi(1), x, b, jac, local)
+            xc(:, i) = [x(1)*cos(sf%phi(1)), x(1)*sin(sf%phi(1)), x(2)]
+            bp(:, i) = [b(1)*cos(sf%phi(1)) - b(2)*sin(sf%phi(1)), &
+                        b(1)*sin(sf%phi(1)) + b(2)*cos(sf%phi(1)), b(3)]
+        end do
+        call coils%field(xc, bc, local)
+        align = sum(sum(bc*bp, dim=1)/(norm2(bc, dim=1)*norm2(bp, dim=1)))/sf%ntheta
     end subroutine
 
     subroutine cemv_spline_fourier(sf, mp, nt)
@@ -579,7 +689,8 @@ contains
         print '(a,f8.3,a,f8.3,a,f8.3)', 'cemv: seconds energy ', report%energy_s, '  Hessian ', &
             report%hessian_s, '  factor ', report%factor_s
         call result%create(run)
-        call result%attribute('physical_model', 'fixed-boundary nested ideal MHD, prescribed iota')
+        call result%attribute('physical_model', trim(merge('free-boundary ', 'fixed-boundary', &
+            free_boundary))//' nested ideal MHD, prescribed iota')
         call result%attribute('discretisation', 'spline_fourier')
         call result%attribute('direction', 'cemv')
         call result%attribute('cemv_chart', trim(cemv_chart))
@@ -654,12 +765,14 @@ contains
 
     subroutine spline_fourier_export(sf, sf_report)
         ! MILCA_NESTED_EXPORT=DIR: the layout of benchmark_export (64 planes of
-        ! one period; 128 angles on rho^2 = 0.25 and 0.5).
+        ! one period; 128 angles on rho^2 = 0.25, 0.5 and the boundary).
         type(sf_map_t), intent(in) :: sf
         type(sf_map_report_t), intent(in) :: sf_report
         character(512) :: dir
         real(dp) :: x(3), b(3), jac, phi
         integer :: length, u, j, q, l, local
+        real(dp), parameter :: svals(3) = [0.25_dp, 0.5_dp, 1.0_dp]
+        character(4), parameter :: names(3) = ['0.25', '0.50', '1.00']
         call get_environment_variable('MILCA_NESTED_EXPORT', dir, length)
         if (length == 0) return
         print '(a,i0,a,i0,a,i0,a,i0,a,f8.3,a,f8.3,a,f8.3)', 'benchmark: spline_fourier elements ', &
@@ -675,14 +788,14 @@ contains
             write (u, '(3es24.16)') phi, x(1), x(2)
         end do
         close (u)
-        do l = 1, 2
-            open (newunit=u, file=trim(dir)//merge('/surface_s0.25.txt', '/surface_s0.50.txt', &
-                l == 1), status='replace')
+        do l = 1, 3
+            open (newunit=u, file=trim(dir)//'/surface_s'//trim(names(l))//'.txt', &
+                status='replace')
             write (u, '(a)') '# phi angle R Z |B|'
             do j = 0, 63
                 phi = 2*pi*j/(nfp*64)
                 do q = 0, 127
-                    call sf_map_point(sf, sqrt(0.25_dp*l), 2*pi*q/128, phi, x, b, jac, local)
+                    call sf_map_point(sf, sqrt(svals(l)), 2*pi*q/128, phi, x, b, jac, local)
                     write (u, '(5es24.16)') phi, 2*pi*q/128, x(1), x(2), norm2(b)
                 end do
             end do

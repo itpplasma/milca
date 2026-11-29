@@ -23,7 +23,8 @@ def export_wout(path, out):
         xm, xn, xmn, xnn = g("xm"), g("xn"), g("xm_nyq"), g("xn_nyq")
         rmnc, zmns, bmnc, gmnc = g("rmnc"), g("zmns"), g("bmnc"), g("gmnc")
         presf = g("presf")
-        fsq = [float(g(k)) for k in ("fsqr", "fsqz", "fsql")]
+        # a wout written by DESC (VMECIO.save) carries no force residuals
+        fsq = [float(g(k)) if k in f.variables else float("nan") for k in ("fsqr", "fsqz", "fsql")]
         itfsq = int(g("itfsq")) if "itfsq" in f.variables else -1
         signgs = int(g("signgs"))
     sf = np.linspace(0, 1, nsf)
@@ -54,7 +55,7 @@ def export_wout(path, out):
         r, z, _ = surface(0.0, np.zeros(1), phi)
         rows.append((phi, r[0], z[0]))
     np.savetxt(out / "axis.txt", rows, header="phi R Z")
-    for s in (0.25, 0.5):
+    for s in (0.25, 0.5, 1.0):
         rows = []
         for k in range(NPHI):
             phi = 2 * np.pi * k / (NPHI * nfp)
