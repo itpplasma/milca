@@ -149,6 +149,9 @@ program nested_equilibrium
     ! 'harmonic' and angular_points (theta, phi per period; 0: 4 m + 1).
     character(16) :: discretisation, lambda_form
     integer :: radial_elements, map_mpol, angular_points(2)
+    ! spline_fourier start axis as VMEC's RAXIS_CC, ZAXIS_CS (cos/sin(-n nfp phi));
+    ! all zero: the boundary centroid
+    real(dp) :: raxis_cc(0:nmax), zaxis_cs(0:nmax)
     namelist /nested_input/ nfp, mpol, ntor, rbc, rbs, zbc, zbs, phiedge, &
         iota, pressure, boundary_nodes, degree, tolerance, max_iterations, angle_mpol, &
         ladder_nodes, ladder_degree, stationary, prescribe_current, current, max_current_iterations, &
@@ -157,7 +160,7 @@ program nested_equilibrium
         pressure_slopes, current_values, current_slopes, map_ntor, fourier_tolerance, mesh_tolerance, &
         iota_nodes, iota_tolerance, free_boundary, mgrid_file, extcur, mgrid_degree, &
         coupling_margin, vacuum, chart, parallel_damping, discretisation, radial_elements, &
-        map_mpol, lambda_form, angular_points
+        map_mpol, lambda_form, angular_points, raxis_cc, zaxis_cs
 
     nfp = 1; mpol = 1; ntor = 0; phiedge = 1
     rbc = 0; rbs = 0; zbc = 0; zbs = 0; iota = 0; pressure = 0
@@ -174,7 +177,7 @@ program nested_equilibrium
     coupling_margin = 0.5_dp; vacuum = 'auto'; chart = 'cylindrical'
     iota_type = 'power_series'; pressure_type = 'power_series'; current_type = 'power_series'
     discretisation = 'triangle'; radial_elements = 8; map_mpol = -1; lambda_form = 'harmonic'
-    angular_points = 0
+    angular_points = 0; raxis_cc = 0; zaxis_cs = 0
     n_knots = 0; profile_knots = 0; iota_values = 0; iota_slopes = 0
     pressure_values = 0; pressure_slopes = 0; current_values = 0; current_slopes = 0
     call run%start('nested_equilibrium')
@@ -437,6 +440,9 @@ contains
         call sf_map_set_boundary(sf, boundary_input, ntor, status)
         if (status /= SF_OK) call fail('spline_fourier: the boundary is not stellarator symmetric')
         call sf_map_centroid_axis(sf, raxis_n(0:nt), zaxis_n(0:nt))
+        if (maxval(abs(raxis_cc)) > 0) then
+            raxis_n(0:nt) = raxis_cc(0:nt); zaxis_n(0:nt) = zaxis_cs(0:nt)
+        end if
         call sf_map_initial(sf, raxis_n(0:nt), zaxis_n(0:nt), status)
         if (status /= SF_OK) call fail('spline_fourier: initial map')
         call sf_map_solve(sf, tolerance, max_iterations, sf_report, solve_status, &
