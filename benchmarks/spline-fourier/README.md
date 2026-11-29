@@ -8,6 +8,7 @@ fixed-boundary decks with prescribed iota, against the triangle mode of
 | code | runs |
 |---|---|
 | `sf-L1` ... `sf-L4`, `sf-REF` | (elements, degree, m, n) = (8, 3, 6, 6), (12, 3, 8, 7), (16, 4, 10, 8), (24, 4, 12, 10), (32, 5, 14, 12), harmonic lambda |
+| `cemv-L1` ... `cemv-REF` | the same ladder in the CEMV direction (`direction = 'cemv'`, chart = the start map) |
 | `tri-24`, `tri-fine` | 24 boundary nodes, degree 3, map_ntor 6; 32 nodes, degree 4, map_ntor 8 |
 | `vmecpp-101`, `vmecpp-201` | ns 101 (mpol 8, ntor 6), ns 201 (mpol 12, ntor 8) |
 

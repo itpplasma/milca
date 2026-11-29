@@ -23,8 +23,8 @@ milca() {
     grep -qiE "ntor *= *0 *," nested.nml && sed -i -E "s/map_ntor = [0-9]+/map_ntor = 0/" nested.nml
     MILCA_NESTED_EXPORT=$W/out $GUARD $GUARD_GIB $X/nested_equilibrium --config nested.nml > run.log 2>&1
 }
-sf() {  # elements degree mpol ntor
-    milca "discretisation = 'spline_fourier', radial_elements = $1, degree = $2, map_mpol = $3, map_ntor = $4, tolerance = 1e-10, max_iterations = 400,"
+sf() {  # elements degree mpol ntor [extra keys]
+    milca "discretisation = 'spline_fourier', radial_elements = $1, degree = $2, map_mpol = $3, map_ntor = $4, tolerance = 1e-10, max_iterations = 400, ${5:-}"
 }
 t0=$(date +%s%N)
 case $k in
@@ -33,6 +33,11 @@ case $k in
     sf-L3) sf 16 4 10 8 ;;
     sf-L4) sf 24 4 12 10 ;;
     sf-REF) sf 32 5 14 12 ;;
+    cemv-L1) sf 8 3 6 6 "direction = 'cemv'," ;;
+    cemv-L2) sf 12 3 8 7 "direction = 'cemv'," ;;
+    cemv-L3) sf 16 4 10 8 "direction = 'cemv'," ;;
+    cemv-L4) sf 24 4 12 10 "direction = 'cemv'," ;;
+    cemv-REF) sf 32 5 14 12 "direction = 'cemv'," ;;
     tri-24) milca "boundary_nodes = 24, degree = 3, map_ntor = 6," ;;
     tri-fine) milca "boundary_nodes = 32, degree = 4, map_ntor = 8," ;;
     vmecpp-101) $GUARD $GUARD_GIB $PY $S/benchmarks/cemv-vs-vmec/run_vmecpp.py "$deck" out \

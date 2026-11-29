@@ -1092,6 +1092,59 @@ Steps, energies (QA to 11 digits) and axes are unchanged, no negative
 eigenvalue; the gauge row and its rebuild at every step cost 3 to 10 % of
 the time.
 
+### Spline-Fourier basis (2026-11-29)
+
+`direction = 'cemv'` with `discretisation = 'spline_fourier'` in
+[nested_equilibrium](nested-equilibrium-input.md) solves the flux map on the
+basis of the GVEC mode ([spline-fourier-map.md](spline-fourier-map.md)),
+module `milca_spline_fourier_flux_map`. A fixed chart
+$q(\rho,\theta,\varphi)=(R,Z)$, by default the start map of the GVEC mode
+(`cemv_chart = 'initial'`) or its solution (`'solved'`), carries
+
+$$x=\sum_{i<N}\sum_k c^x_{ik}\psi_i(\rho)\cos(m_k\theta-n_kN_\mathrm{fp}\varphi)+B_N(\rho)\cos\Theta,\qquad y=\sum_{i<N}\sum_k c^y_{ik}\psi_i(\rho)\sin(\dots)+B_N(\rho)\sin\Theta, \tag{S1}$$
+
+$$\Theta=\theta+\sum_k t_k\sin(m_k\theta-n_kN_\mathrm{fp}\varphi), \tag{S2}$$
+
+with $\psi_i$ the axis-regular B-splines of the GVEC mode and $B_N$ the last
+one, so $|u|=1$ at every wall point (section 2) and stellarator symmetry
+removes the rotation gauge. The energy density is the leaf
+`flux_map_energy_3d` with $(u_R,u_\varphi/R,u_Z)$ from the chart Jacobian,
+times $|R_\rho Z_\theta-R_\theta Z_\rho|$. The Hessian is exact (the wall
+term enters through $\Theta$ nonlinearly), its angular part a 2D transform
+per radial point, block banded in $\rho$ with $t$ on the last slot. Newton
+and damping are those of the GVEC mode. The orientation of $\psi'$ was
+fixed by the energy: the opposite sign gives a $W$ 0.9 % below the
+VMEC-direction value on the test case, which is the case with $-\iota$.
+
+QA (`qa_lowres`, GVEC's L1: 8 elements, degree 3, $m=n=6$; workstation,
+8 threads):
+
+| | $W$ / T$^2$m$^3$ | $W/W_\mathrm{GVEC}-1$ | axis vs GVEC | Newton | s |
+|---|---|---|---|---|---|
+| CEMV, spline-Fourier, start chart (1,228 unknowns) | 0.28179363492 | 3.1e-10 | 2.0 µm | 29 | 5.3 |
+| CEMV, spline-Fourier, solved chart | 0.28179363488 | 1.4e-10 | | 29 | 5.4 + 5.4 |
+| VMEC direction, spline-Fourier, GVEC's $\lambda$ (1,796) | 0.28179363484 | 2.6e-11 | 3.8 µm | 51 | 6.2 |
+
+The O-grid flux map needed 99 s for $W$ within 0.06 % of VMEC++ at 14,416
+unknowns (P0, before the harmonic meshes). On the solved chart the inverse check of P2 gives
+$\max|s(u(X(\rho,\theta,\varphi)))-\rho^2|=1.6\times10^{-4}$ (20 radii,
+32 angles, 8 planes). li383 and W7-X at L1 converge in 21 and 40 Newton
+steps (2.8 s, 6.0 s) with $W$ within $9\times10^{-6}$ and $1.0\times10^{-5}$
+of the GVEC-mode reference at the finest level.
+
+Ladder of [benchmarks/spline-fourier](../benchmarks/spline-fourier/README.md)
+(aCluster, 8 cores; reference: GVEC mode at 32 elements, degree 5, $m=14$,
+$n=12$). At the reference resolution CEMV's $W$ agrees with the GVEC mode to
+$1\times10^{-15}$ (QA) and $2\times10^{-13}$ (QH), the $s=0.5$ surface to
+$6\times10^{-8}$ m and $5\times10^{-6}$ m. At matched surface error CEMV
+takes 2 to 4 times the wall time of the GVEC mode on QA and QH. On li383 and
+W7-X no code reaches a common state at L4: the surfaces of the GVEC mode,
+GVEC, CEMV and VMEC++ differ by 1 mm (li383) and 1 to 7 cm (W7-X).
+
+Test:
+`spline_fourier_flux_map` (gradient and Hessian against differences, wall,
+$W$ against the VMEC direction), app test `equilibrium_nested_sf-cemv-qa_lowres`.
+
 ## 5. Sequence
 
 The order of work, the gates still owed for F2 and the comparison with the
