@@ -41,6 +41,17 @@ program test_spline_fourier_map
     ! the continuum energy does not see; the difference is truncation.
     call verdict('W(spline lambda) - W(harmonic lambda), relative', &
         abs(wsolved(1) - wsolved(2))/abs(wsolved(1)), 1e-6_dp)
+    ! free boundary: the boundary slot's R, Z are unknowns
+    do pass = 1, 2
+        call setup(pass == 2)
+        map%fixed(map%nbasis, :, 1:2) = .false.
+        map%fixed(map%nbasis, 1, 2) = .true.
+        print '(a)', merge('free boundary, spline lambda  ', 'free boundary, harmonic lambda', &
+            pass == 1)
+        call perturb()
+        call check_gradient()
+        call check_hessian(.false.)
+    end do
     call check_fold()
     if (failures > 0) error stop 'spline-Fourier map consistency'
 contains
@@ -131,7 +142,8 @@ contains
             do k = 1, map%nmode
                 do slot = 1, map%nbasis
                     if (.not. map%fixed(slot, k, f)) map%y(slot, k, f) = map%y(slot, k, f) &
-                        + 0.01_dp*sin(1.0_dp*slot + 2.0_dp*k + 3.0_dp*f)
+                        + merge(0.001_dp, 0.01_dp, slot == map%nbasis)*sin(1.0_dp*slot + 2.0_dp*k &
+                        + 3.0_dp*f)
                 end do
             end do
         end do

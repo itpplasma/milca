@@ -554,7 +554,7 @@ target_sources(milca_mhd PRIVATE src/generated/milca_ideal_map_leaves.f90
     src/generated/milca_map_3d_readback_leaves.f90 src/mhd/ideal_seed.f90
     src/generated/milca_ideal_field_angle_leaves.f90
     src/generated/milca_spline_fourier_leaves.f90 src/mhd/spline_fourier_map.f90
-    src/mhd/spline_fourier_flux_map.f90
+    src/mhd/spline_fourier_flux_map.f90 src/mhd/spline_fourier_free_boundary.f90
     src/generated/milca_ideal_seed_3d_leaves.f90
     src/generated/milca_winslow_seed_leaves.f90 src/mhd/winslow_seed.f90 src/mhd/ideal_seed_3d.f90
     src/mhd/map_3d_loop.f90 src/mhd/map_3d_force.f90 src/mhd/nested_seed_input.f90
@@ -578,6 +578,14 @@ set_tests_properties(spline_fourier_flux_map PROPERTIES
     ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
 milca_test_labels(spline_fourier_flux_map fast CLASSES mhd
     TARGETS test_spline_fourier_flux_map)
+# Free boundary of the spline-Fourier map (docs/spline-fourier-map.md).
+add_executable(test_spline_fourier_free_boundary test/test_spline_fourier_free_boundary.f90)
+target_link_libraries(test_spline_fourier_free_boundary PRIVATE milca)
+add_test(NAME spline_fourier_free_boundary_exterior COMMAND test_spline_fourier_free_boundary)
+set_tests_properties(spline_fourier_free_boundary_exterior PROPERTIES
+    ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
+milca_test_labels(spline_fourier_free_boundary_exterior fast CLASSES mhd
+    TARGETS test_spline_fourier_free_boundary)
 add_executable(test_spline_fourier_gvec test/test_spline_fourier_gvec.f90)
 target_link_libraries(test_spline_fourier_gvec PRIVATE milca)
 foreach(case tokamak rotating_ellipse qa)

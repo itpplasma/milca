@@ -32,6 +32,7 @@ module milca_spline_fourier_map
     public :: sf_map_dof, sf_map_report_t, sf_map_axis_rows, sf_map_integrals
     public :: sf_map_fold_check
     public :: sf_map_centroid_axis
+    public :: sf_boundary_force_t
     integer, parameter, public :: SF_OK = 0, SF_BAD_INPUT = 1, SF_FOLDED = 2, &
         SF_NOT_CONVERGED = 3, SF_SINGULAR = 4
     integer, parameter, public :: SF_R = 1, SF_Z = 2, SF_LAMBDA = 3
@@ -133,6 +134,16 @@ module milca_spline_fourier_map
         logical, allocatable :: fixed(:, :, :)
     end type
 
+    ! Free boundary (milca_spline_fourier_free_boundary): force adds the
+    ! exterior force on the free boundary coefficients to the energy
+    ! gradient, stiffness returns an approximation of its derivative,
+    ! h(2 nmode, 2 nmode) over the R then Z coefficients of the last slot.
+    type, abstract :: sf_boundary_force_t
+    contains
+        procedure(boundary_force), deferred :: force
+        procedure(boundary_stiffness), deferred :: stiffness
+    end type
+
     type :: sf_map_report_t
         integer :: iterations = 0, factorizations = 0, lambda_solves = 0
         ! Newton trials rejected because the map folds between quadrature points
@@ -140,6 +151,22 @@ module milca_spline_fourier_map
         real(dp) :: energy = 0, gradient = 0, initial_gradient = 0, damping = 0
         real(dp) :: energy_s = 0, hessian_s = 0, factor_s = 0, fold_s = 0
     end type
+    abstract interface
+        subroutine boundary_force(self, map, gradient, status)
+            import :: sf_boundary_force_t, sf_map_t, dp
+            class(sf_boundary_force_t), intent(inout) :: self
+            type(sf_map_t), intent(in) :: map
+            real(dp), intent(inout) :: gradient(:, :, :)
+            integer, intent(out) :: status
+        end subroutine
+        subroutine boundary_stiffness(self, map, h, status)
+            import :: sf_boundary_force_t, sf_map_t, dp
+            class(sf_boundary_force_t), intent(inout) :: self
+            type(sf_map_t), intent(in) :: map
+            real(dp), intent(out) :: h(:, :)
+            integer, intent(out) :: status
+        end subroutine
+    end interface
 contains
     pure integer function sf_map_dof(map, slot, mode, field) result(dof)
         type(sf_map_t), intent(in) :: map
@@ -1166,7 +1193,8 @@ contains
         status = SF_OK
     end subroutine
 
-    subroutine sf_map_solve(map, tolerance, max_iterations, report, status, verbose)
+    subroutine sf_map_solve(map, tolerance, max_iterations, report, status, verbose, &
+                            boundary, gradient_scale)
         ! Newton with lambda at its exact minimum before every step, so the
         ! joint step on the gradient (g_X, 0) is the Newton step of the
         ! reduced energy min_lambda W. The step solves (H + delta diag(H_XX))
@@ -1175,19 +1203,27 @@ contains
         ! the inertia_newton_t policy (raised on a failed factor or a rejected
         ! ratio test, or a trial that folds by sf_map_fold_check). Converged when |g| <= tolerance |g_0|, or when three
         ! successive steps change W by less than its roundoff band while
-        ! |g| <= sqrt(tolerance) |g_0|.
+        ! |g| <= sqrt(tolerance) |g_0|. With boundary (free boundary) the
+        ! gradient carries the exterior force on the unfixed boundary
+        ! coefficients, the Hessian its approximate derivative, and a step is
+        ! accepted when it lowers |g| (the exterior energy is not evaluated).
         type(sf_map_t), intent(inout) :: map
         real(dp), intent(in) :: tolerance
         integer, intent(in) :: max_iterations
         type(sf_map_report_t), intent(out) :: report
         integer, intent(out) :: status
         logical, intent(in), optional :: verbose
+        class(sf_boundary_force_t), intent(inout), optional :: boundary
+        ! converged at |g| <= tolerance gradient_scale (default |g_0|)
+        real(dp), intent(in), optional :: gradient_scale
         type(inertia_newton_t) :: opt
         real(dp), allocatable :: ab(:, :), fac(:, :), diag(:), g(:, :, :), gv(:), d(:)
         real(dp), allocatable :: y0(:, :, :), border(:, :), corner(:, :), schur(:, :)
-        real(dp), allocatable :: ay(:, :), dl(:)
+        real(dp), allocatable :: ay(:, :), dl(:), hb(:, :), tgauge(:, :)
+        integer, allocatable :: gidx(:)
+        integer :: keep
         real(dp) :: energy, trial, gnorm, gtrial, delta, predicted, t0, bound
-        integer :: n, kd, info, it, slot, k, f, attempt, local, stalled, nm
+        integer :: n, kd, info, it, slot, k, f, attempt, local, stalled, nm, i, j, gi, gj
         logical :: talk, accepted, folded
         talk = .false.
         if (present(verbose)) talk = verbose
@@ -1206,10 +1242,16 @@ contains
         report%lambda_solves = 1
         if (status /= SF_OK) return
         call sf_map_energy(map, energy, status, gradient=g)
+        if (status == SF_OK .and. present(boundary)) call boundary%force(map, g, status)
         report%energy_s = report%energy_s + wall_seconds() - t0
         if (status /= SF_OK) return
         gnorm = norm2(g)
+        if (present(boundary)) then
+            call gauge_basis(map, tgauge, gidx, keep)
+            gnorm = gauge_norm(map, g, tgauge, gidx, keep)
+        end if
         report%initial_gradient = gnorm
+        if (present(gradient_scale)) report%initial_gradient = gradient_scale
         delta = 0
         stalled = 0
         do it = 1, max_iterations
@@ -1227,6 +1269,21 @@ contains
             else
                 call sf_map_hessian(map, ab, .false.)
             end if
+            if (present(boundary)) then
+                if (.not. allocated(hb)) allocate (hb(2*nm, 2*nm))
+                call boundary%stiffness(map, hb, local)
+                if (local /= SF_OK) then
+                    status = local
+                    return
+                end if
+                do j = 1, 2*nm
+                    gj = sf_map_dof(map, map%nbasis, mod(j - 1, nm) + 1, merge(SF_R, SF_Z, j <= nm))
+                    do i = 1, 2*nm
+                        gi = sf_map_dof(map, map%nbasis, mod(i - 1, nm) + 1, merge(SF_R, SF_Z, i <= nm))
+                        if (gi >= gj) ab(1 + gi - gj, gj) = ab(1 + gi - gj, gj) + hb(i, j)
+                    end do
+                end do
+            end if
             report%hessian_s = report%hessian_s + wall_seconds() - t0
             diag = ab(1, :)
             do slot = 1, map%nbasis
@@ -1236,6 +1293,14 @@ contains
                     end do
                 end do
             end do
+            if (present(boundary)) then
+                if (map%harmonic) then
+                    call gauge_band(ab, gv, kd, tgauge, gidx, keep, border)
+                else
+                    call gauge_band(ab, gv, kd, tgauge, gidx, keep)
+                end if
+                diag = ab(1, :)
+            end if
             delta = 0
             accepted = .false.
             do attempt = 1, 60
@@ -1264,6 +1329,7 @@ contains
                 end if
                 ! model decrease with the undamped H: -g.d/2 + delta d.diag.d/2
                 predicted = -0.5_dp*dot_product(gv, d) + 0.5_dp*delta*sum(diag*d**2)
+                if (present(boundary)) d(gidx) = matmul(tgauge, d(gidx))
                 y0 = map%y
                 call add_step(map, d)
                 if (map%harmonic) map%y(1, 2:, SF_LAMBDA) = map%y(1, 2:, SF_LAMBDA) + dl(2:)
@@ -1273,7 +1339,11 @@ contains
                 trial = huge(1.0_dp); gtrial = huge(1.0_dp)
                 if (local == SF_OK) then
                     call sf_map_energy(map, trial, local, gradient=g)
+                    if (local == SF_OK .and. present(boundary)) &
+                        call boundary%force(map, g, local)
                     if (local == SF_OK) gtrial = norm2(g)
+                    if (local == SF_OK .and. present(boundary)) &
+                        gtrial = gauge_norm(map, g, tgauge, gidx, keep)
                 end if
                 report%energy_s = report%energy_s + wall_seconds() - t0
                 ! a map that folds between the quadrature points is no candidate
@@ -1286,8 +1356,11 @@ contains
                         report%folded_trials = report%folded_trials + 1
                     end if
                 end if
-                if (local == SF_OK) accepted = inertia_newton_accept(opt, energy, trial, &
-                    predicted, gnorm, gtrial)
+                if (local == SF_OK .and. present(boundary)) then
+                    accepted = gtrial < gnorm
+                else if (local == SF_OK) then
+                    accepted = inertia_newton_accept(opt, energy, trial, predicted, gnorm, gtrial)
+                end if
                 if (talk) print '(a,i3,4es12.4,l2)', '  trial ', attempt, delta, predicted, &
                     energy - trial, gtrial, accepted
                 if (accepted) exit
@@ -1303,7 +1376,12 @@ contains
             stalled = merge(stalled + 1, 0, max(energy - trial, predicted) <= &
                 opt%roundoff_band*epsilon(1.0_dp)*abs(energy))
             energy = trial; gnorm = gtrial
+            if (present(boundary)) then
+                call gauge_basis(map, tgauge, gidx, keep)
+                gnorm = gauge_norm(map, g, tgauge, gidx, keep)
+            end if
             report%damping = delta
+            if (present(boundary)) stalled = 0
             if (stalled >= 3 .and. gnorm <= sqrt(tolerance)*report%initial_gradient) then
                 report%iterations = it; report%energy = energy; report%gradient = gnorm
                 status = SF_OK
@@ -1313,6 +1391,144 @@ contains
         report%iterations = max_iterations
         report%energy = energy; report%gradient = gnorm
         status = merge(SF_OK, SF_NOT_CONVERGED, gnorm <= tolerance*report%initial_gradient)
+    end subroutine
+
+    subroutine gauge_basis(map, tmat, idx, keep)
+        ! Free boundary: a tangential relabelling theta -> theta + eta of the
+        ! boundary leaves the shape unchanged and is a near-null direction of
+        ! the Hessian. The step of the boundary coefficients is restricted to
+        ! the complement of these directions at the current boundary,
+        !     int (dR R_theta + dZ Z_theta) sin(m theta - n nfp phi) = 0,
+        ! one row per sin mode: d_B = P z with P the null space of the rows.
+        ! The band (rows and columns of the boundary dofs idx), gv and border
+        ! are transformed to z (gauge_band); tmat = [P, 0] maps z back, the
+        ! last nf - keep z are unit rows.
+        type(sf_map_t), intent(in) :: map
+        real(dp), allocatable, intent(out) :: tmat(:, :)
+        integer, allocatable, intent(out) :: idx(:)
+        integer, intent(out) :: keep
+        real(dp), allocatable :: c(:, :), sv(:), u(:, :), vt(:, :), work(:)
+        real(dp) :: rt, zt, a, wq, lw(1)
+        integer :: nm, nf, k, j, i, it, ip, info, rank, l
+        integer, allocatable :: field(:), mode(:)
+        nm = map%nmode
+        allocate (field(2*nm), mode(2*nm))
+        nf = 0
+        do l = 1, 2
+            do k = 1, nm
+                if (map%fixed(map%nbasis, k, l)) cycle
+                nf = nf + 1; field(nf) = l; mode(nf) = k
+            end do
+        end do
+        allocate (idx(nf), c(nm, nf))
+        do i = 1, nf
+            idx(i) = sf_map_dof(map, map%nbasis, mode(i), field(i))
+        end do
+        c = 0
+        wq = 1.0_dp/(map%ntheta*map%nphi)
+        do ip = 1, map%nphi
+            do it = 1, map%ntheta
+                rt = 0; zt = 0
+                do k = 1, nm
+                    a = map%m(k)*map%theta(it) - map%n(k)*map%nfp*map%phi(ip)
+                    rt = rt - map%y(map%nbasis, k, SF_R)*map%m(k)*sin(a)
+                    zt = zt + map%y(map%nbasis, k, SF_Z)*map%m(k)*cos(a)
+                end do
+                do j = 1, nm
+                    a = map%m(j)*map%theta(it) - map%n(j)*map%nfp*map%phi(ip)
+                    do i = 1, nf
+                        k = mode(i)
+                        if (field(i) == SF_R) then
+                            c(j, i) = c(j, i) + wq*sin(a)*rt*cos(map%m(k)*map%theta(it) &
+                                - map%n(k)*map%nfp*map%phi(ip))
+                        else
+                            c(j, i) = c(j, i) + wq*sin(a)*zt*sin(map%m(k)*map%theta(it) &
+                                - map%n(k)*map%nfp*map%phi(ip))
+                        end if
+                    end do
+                end do
+            end do
+        end do
+        allocate (sv(min(nm, nf)), u(nm, nm), vt(nf, nf))
+        call dgesvd('N', 'A', nm, nf, c, nm, sv, u, nm, vt, nf, lw, -1, info)
+        allocate (work(int(lw(1))))
+        call dgesvd('N', 'A', nm, nf, c, nm, sv, u, nm, vt, nf, work, size(work), info)
+        rank = count(sv > 1.0e-10_dp*maxval(sv))
+        allocate (tmat(nf, nf))
+        tmat = 0
+        tmat(:, 1:nf - rank) = transpose(vt(rank + 1:nf, :))
+        keep = nf - rank
+    end subroutine
+
+    real(dp) function gauge_norm(map, g, tmat, idx, keep) result(gn)
+        ! |g| with the boundary part replaced by its components P^T g_B.
+        type(sf_map_t), intent(in) :: map
+        real(dp), intent(in) :: g(:, :, :), tmat(:, :)
+        integer, intent(in) :: idx(:), keep
+        real(dp) :: gb(size(idx))
+        integer :: i, k
+        gn = sum(g(1:map%nbasis - 1, :, :)**2) + sum(g(map%nbasis, :, 3:)**2)
+        do i = 1, size(idx)
+            k = mod(idx(i) - 1, map%nmode) + 1
+            gb(i) = g(map%nbasis, k, merge(SF_R, SF_Z, idx(i) - sf_map_dof(map, map%nbasis, 1, 1) < map%nmode))
+        end do
+        gn = sqrt(gn + sum(matmul(gb, tmat(:, 1:keep))**2))
+    end function
+
+    subroutine gauge_band(ab, gv, kd, tmat, idx, keep, border)
+        ! Band, gradient and border in the variables z of gauge_basis.
+        real(dp), intent(inout) :: ab(:, :), gv(:)
+        integer, intent(in) :: kd, idx(:), keep
+        real(dp), intent(in) :: tmat(:, :)
+        real(dp), intent(inout), optional :: border(:, :)
+        real(dp), allocatable :: col(:, :), blk(:, :)
+        integer :: nf, i, lo, n, gi, gj
+        nf = size(idx); n = size(gv)
+        ! columns of the band that touch the boundary dofs: rows lo..n
+        lo = max(1, minval(idx) - kd)
+        allocate (col(lo:n, nf))
+        do i = 1, nf
+            gj = idx(i)
+            do gi = lo, n
+                if (abs(gi - gj) > kd) then
+                    col(gi, i) = 0
+                else if (gi >= gj) then
+                    col(gi, i) = ab(1 + gi - gj, gj)
+                else
+                    col(gi, i) = ab(1 + gj - gi, gi)
+                end if
+            end do
+        end do
+        ! M T on the boundary columns, then T^T on the boundary rows
+        col = matmul(col, tmat)
+        blk = matmul(transpose(tmat), col(idx, :))
+        do i = 1, nf
+            col(idx, i) = blk(:, i)
+        end do
+        do i = 1, nf
+            gj = idx(i)
+            do gi = lo, n
+                if (abs(gi - gj) > kd) cycle
+                if (gi >= gj) then
+                    ab(1 + gi - gj, gj) = col(gi, i)
+                else
+                    ab(1 + gj - gi, gi) = col(gi, i)
+                end if
+            end do
+        end do
+        do i = keep + 1, nf
+            gj = idx(i)
+            do gi = max(1, gj - kd), min(n, gj + kd)
+                if (gi >= gj) then
+                    ab(1 + gi - gj, gj) = 0
+                else
+                    ab(1 + gj - gi, gi) = 0
+                end if
+            end do
+            ab(1, gj) = 1
+        end do
+        gv(idx) = matmul(transpose(tmat), gv(idx))
+        if (present(border)) border(idx, :) = matmul(transpose(tmat), border(idx, :))
     end subroutine
 
     pure real(dp) function next_delta(opt, delta) result(next)
