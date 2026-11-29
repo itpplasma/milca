@@ -1,0 +1,5 @@
+! iota = -iota_GVEC (phi = -zeta), pressure in Pa, both in s = rho^2
+&gvec_case
+  iota = -1.0, 0.4
+  pressure = 2.0e4, -4.0e4, 2.0e4
+/

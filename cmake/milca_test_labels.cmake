@@ -863,6 +863,8 @@ foreach(name circular-tokamak circular-tokamak-current circular-tokamak-hermite
 endforeach()
 milca_test_labels(equilibrium_nested_deck-chart fast CLASSES apps
     TARGETS nested_equilibrium test_nested_equilibrium_app)
+milca_test_labels(equilibrium_nested_spline-fourier-tokamak fast CLASSES apps
+    TARGETS nested_equilibrium test_nested_equilibrium_app)
 milca_test_labels(equilibrium_nested_fresh-directory fast CLASSES apps
     TARGETS nested_equilibrium test_nested_equilibrium_app)
 milca_test_labels(equilibrium_nested_qi-nfp2-current-free slow CLASSES apps equilibrium
@@ -916,6 +918,8 @@ if(TARGET gen_ideal_field_angle)
         TARGETS gen_ideal_field_angle)
     milca_test_labels(ideal_map_leaves_regeneration fast CLASSES mhd
         TARGETS gen_ideal_map)
+    milca_test_labels(spline_fourier_leaves_regeneration fast CLASSES mhd
+        TARGETS gen_spline_fourier_map)
 endif()
 if(TARGET gen_winslow_seed)
     milca_test_labels(winslow_seed_regeneration fast CLASSES mhd

@@ -1,0 +1,183 @@
+# Spline-Fourier map equilibrium
+
+The discretisation follows GVEC's representation of a fixed-boundary
+equilibrium: $R$, $Z$ and the field-line angle $\lambda$ are B-splines in
+$\rho=\sqrt{s}$ times Fourier series in the angles, regular at the magnetic
+axis ([GVEC](https://github.com/itpplasma/gvec), MIT licence, its
+`docs/user/theory.md`). The solver is MILCA's own: an exact Hessian, Newton
+with band Cholesky, and $\lambda$ minimised exactly after every step.
+Module `milca_spline_fourier_map`, mode `discretisation = 'spline_fourier'` of
+[nested_equilibrium](nested-equilibrium-input.md).
+
+## Question
+
+Find the fixed-boundary ideal equilibrium with prescribed $\iota(s)$ and
+$p(s)$ as the minimiser of the frozen-flux energy of the map lane
+([ideal-map-3d](ideal-map-3d.md)), on a tensor-product basis whose Hessian is
+block banded in $\rho$.
+
+## Model
+
+Abstract coordinates $s=(\rho,\theta,\varphi)$, $\varphi$ the geometric
+toroidal angle. The map is $q=(R,Z,\varphi)$ in the cylindrical chart
+$X(q)=(R\cos\varphi,R\sin\varphi,Z)$, which is left-handed, so $\sigma=-1$:
+
+$$W[R,Z,\lambda]=\int_0^1\!\!\int_0^{2\pi}\!\!\int_0^{2\pi}\Big(\frac{|DX\,b|^2}{2\mu_0J}-pJ\Big)\,d\rho\,d\theta\,d\varphi,\qquad J=\sigma\det DX=R\,(R_\rho Z_\theta-R_\theta Z_\rho), \tag{1}$$
+
+$$b=\frac{\Phi'}{2\pi}\Big[(\iota-\lambda_\varphi)\,e_\theta+(1+\lambda_\theta)\,e_\varphi\Big],\qquad \Phi=\Phi_\mathrm{edge}\rho^2 . \tag{2}$$
+
+$b$ is the frozen flux 2-form in $s$, $B=DX\,b/J$, $\mu_0=1$ and $p$ carries
+$\mu_0$. Along a field line $d(\theta+\lambda)/d\varphi=\iota$, the
+identity proved in `gen/gen_spline_fourier_map.f90`. Each field $U\in\{R,Z,\lambda\}$ is
+
+$$U=\sum_{i=1}^{N_e+p}\sum_k c^U_{ik}B_i(\rho)\,\sigma^U_k(\theta,\varphi),\qquad \sigma^R_k=\cos(m_k\theta-n_k N\varphi),\ \sigma^{Z,\lambda}_k=\sin(m_k\theta-n_kN\varphi), \tag{3}$$
+
+with clamped B-splines $B_i$ of degree $p$ on $N_e$ uniform elements,
+$N$ field periods, $k$ over $m=0,\ 0\le n\le n_\mathrm{max}$ and
+$1\le m\le m_\mathrm{max},\ |n|\le n_\mathrm{max}$. $R$ and $Z$ are fixed at
+$\rho=1$ (last coefficient), $\lambda$ is free there.
+
+## Derivation
+
+**Axis.** A mode $f_m(\rho)e^{im\theta}$ is smooth on the disc iff it is a polynomial in $x+iy=\rho e^{i\theta}$ and its conjugate:
+
+$$f_m(\rho)=\rho^{m}g(\rho^2)\ \Longleftrightarrow\ \partial_\rho^j f_m(0)=0\quad\text{for } j<m \text{ and for } j>m,\ j-m \text{ odd}. \tag{4}$$
+
+$$\partial_\rho^jB_i(0)=0 \text{ for } i>j+1 \ \Rightarrow\ \text{the rows } j\le p \text{ of (4) involve } c_1,\dots,c_{p+1} \text{ only.} \tag{5}$$
+
+$$A_s c_{1..n_d}+A_r c_{n_d+1..p+1}=0\ \Rightarrow\ c_{1..n_d}=E\,c_{n_d+1..p+1},\quad E=-A_s^{-1}A_r, \tag{6}$$
+
+$n_d$ the number of rows ($n_d=p+1$ for $m>p$, all first coefficients zero). The free coefficients carry the regular basis
+
+$$\psi_{s,m}=B_s+\sum_{j\le n_d}E_{j,s-n_d}B_j,\qquad n_d<s\le p+1, \tag{7}$$
+
+$$\operatorname{supp}\psi_{s,m}=\operatorname{supp}B_s\cup\bigcup_{j<s}\operatorname{supp}B_j=[0,\rho_{s}],\ \text{so } \psi_{s,m} \text{ overlaps } B_{s'} \text{ only for } |s-s'|\le p. \tag{8}$$
+
+The axis conditions keep the band width of the Hessian.
+
+**Initial map.** $m=0$: $(1-\rho^2)X_\mathrm{axis}+\rho^2X_b$, $m>0$: $\rho^mX_b$, interpolated at the Greville abscissae and projected by (6), $\lambda=0$. The start axis is the area centroid of the boundary section in $4n_\mathrm{max}+1$ planes.
+
+**Quadrature.** $p+3$ Gauss points per element, $n_\theta\times n_\varphi$ uniform points per period at half-step offsets:
+
+$$W_h=\sum_r w_r\,\frac{4\pi^2}{n_\theta n_\varphi}\sum_{i,j}w(u_{rij}),\qquad u=(R,R_\rho,R_\theta,R_\varphi,Z,Z_\rho,Z_\theta,Z_\varphi,\lambda_\theta,\lambda_\varphi). \tag{9}$$
+
+$w(u)$, $\partial w/\partial u$ and $\partial^2w/\partial u^2$ are FortSym leaves of (1) to (2) composed with the chart (`milca_spline_fourier_leaves`).
+
+**Sum factorisation.** With $\hat c_k=a_k(\rho_r)\,(im_k)^{d_\theta}(-in_kN)^{d_\varphi}$ and $a_k=\sum_i c_{ik}\psi^{(d_\rho)}_i(\rho_r)$:
+
+$$u(\theta_i,\varphi_j)=\operatorname{Re}/\operatorname{Im}\sum_m e^{im\theta_i}\sum_n \hat c_{mn}e^{-inN\varphi_j}, \tag{10}$$
+
+$$\frac{\partial W_h}{\partial c_{ik}}=\sum_r w_r\Delta\,\psi_i^{(d_\rho)}(\rho_r)\operatorname{Re}/\operatorname{Im}\Big[F_k\,G_k\Big],\quad G_k=\sum_{i,j}\frac{\partial w}{\partial u}e^{i(m_k\theta_i-n_kN\varphi_j)} . \tag{11}$$
+
+Both are two matrix products per radial point, plane first.
+
+**Hessian.** With $f_k=\operatorname{Re}(F_ke^{i\phi_k})$ or $\operatorname{Im}(F_ke^{i\phi_k})$, write $f_k=A_ke^{i\phi_k}+\bar A_ke^{-i\phi_k}$, $A_k=F_k/2$ or $F_k/(2i)$:
+
+$$\sum_{ij}h\,f_kf_{k'}=\sum_{ij}h\big(A_kA_{k'}e^{i(\phi_k+\phi_{k'})}+A_k\bar A_{k'}e^{i(\phi_k-\phi_{k'})}+\text{c.c.}\big) \tag{12}$$
+
+$$=2\operatorname{Re}\big[A_kA_{k'}H(k+k')+A_k\bar A_{k'}H(k-k')\big],\qquad H(M,N')=\sum_{ij}h\,e^{i(M\theta_i-N'N\varphi_j)}. \tag{13}$$
+
+(13) holds for the discrete sums exactly, aliasing included. $H$ is one 2D
+transform per radial point and pair of local variables, $|M|\le2m_\mathrm{max}$, $|N'|\le2n_\mathrm{max}$.
+The radial sum couples $\psi_s$ and $\psi_{s'}$ for $|s-s'|\le p$ by (8):
+ordering the unknowns slot-major, the Hessian is a band matrix with
+half-width $(p+1)n_v-1$, $n_v$ unknowns per slot, factored by LAPACK `dpbtrf`.
+
+**$\lambda$ elimination.** $b$ is linear in $\lambda$ and $w$ quadratic in $b$ at fixed $X$:
+
+$$W(X,\lambda+\delta\lambda)=W+g_\lambda\delta\lambda+\tfrac12\delta\lambda^TH_{\lambda\lambda}\delta\lambda\ \text{(exact)}\ \Rightarrow\ \lambda^*=\lambda-H_{\lambda\lambda}^{-1}g_\lambda . \tag{14}$$
+
+At $g_\lambda=0$ the joint step $H(\delta X,\delta\lambda)=-(g_X,0)$ gives
+$\delta X=-(H_{XX}-H_{X\lambda}H_{\lambda\lambda}^{-1}H_{\lambda X})^{-1}g_X$, the Newton step of $\min_\lambda W$ (15).
+
+**Gauge.** The relabelling $\theta\to\theta+\eta(\rho,\theta,\varphi)$ with $\eta(1,\cdot)=0$ and
+
+$$X'=X\circ\psi,\qquad \lambda'=\lambda\circ\psi+\eta,\qquad \psi=(\rho,\theta+\eta,\varphi) \tag{16}$$
+
+leaves (1) unchanged. The truncation of (3) breaks it only at the truncation
+level, so the spline-$\lambda$ energy has a flat valley. At the tokamak case
+the Hessian has eigenvalues $-4\times10^{-6}$ to $4\times10^{-5}$ with
+eigenvectors 98 % in $\lambda$, against $3\times10^3$ at the top. The
+harmonic $\lambda$ removes the $\eta$ freedom:
+
+$$\lambda=\sum_k \rho^{m_k}l_k\sin(m_k\theta-n_kN\varphi), \tag{17}$$
+
+regular by (4). $l$ couples to every slot, so the Hessian is a band block $A$
+(R, Z) with a border $B$ and corner $C$:
+
+$$S=C-B^TA^{-1}B,\qquad S\,\delta l=-B^TA^{-1}(-g_X),\qquad \delta X=-A^{-1}(g_X+B\,\delta l), \tag{18}$$
+
+$n_\mathrm{mode}$ extra band solves per factorisation.
+
+**Newton.** $(H+\delta\,\mathrm{diag}H_{XX})d=-g$, $\delta$ raised on a failed
+Cholesky or a rejected ratio test with the predicted decrease
+$-\tfrac12g^Td+\tfrac12\delta\,d^T\mathrm{diag}(H)d$ (`inertia_newton_t`).
+Stop at $|g|\le\mathrm{tol}\,|g_0|$, or after three steps inside the
+roundoff band of $W$ with $|g|\le\mathrm{tol}^{1/2}|g_0|$ (the valley).
+
+## Matching GVEC
+
+Same elements, degree, modes, quadrature and profiles; fixtures in
+`test/data/gvec-match/<case>` (GVEC traces of the cases below, run by
+itpplasma/gvec `match/milca-trace-20261129`). Conventions: GVEC's
+$\zeta=-\varphi$, so a GVEC mode $(m,n_G)$ is $(m,-n_G/N)$ here, an $m=0$ sine
+coefficient changes sign, and $\iota=-\iota_\mathrm{GVEC}$. GVEC's $W$ is
+$\mu_0$ times the energy, equal to $W$ here.
+
+| step | tokamak | rotating ellipse | QA | tolerance |
+|---|---|---|---|---|
+| Gauss points, weights | 3e-17 | 1e-16 | 1e-16 | 1e-15 |
+| B-spline values, slopes/$N_e$ | 2e-16 | 6e-16 | 6e-16 | 1e-13 |
+| $\Phi'$, $\chi'$, $\mu_0p$ | 2e-15 | 2e-15 | 2e-15 | 1e-14 |
+| axis rows $E$ | 2e-16 | 2e-16 | 2e-16 | 1e-13 |
+| initial $R$, $Z$ coefficients / $R_0$ | 7e-16 | 5e-16 | 7e-16 | 1e-13 |
+| $R,Z$, derivatives, $J$, $g_{\theta\theta}$, $g_{\theta\zeta}$, $g_{\zeta\zeta}$, $\lvert B\rvert^2$ (scaled) | 3e-14 | 4e-15 | 2e-14 | 1e-12 |
+| $W$, $W_\mathrm{mag}$, $W_\mathrm{pres}$ initial / $W$ | 7e-18 | 2e-16 | 2e-16 | 1e-12 |
+| $\partial W/\partial c$, free coefficients / max | 1e-12 | 2e-12 | 4e-13 | 1e-10 |
+| converged $W$, relative | 4e-12 | 6e-11 | 9e-13 | 1e-10 |
+| converged axis / $a$ | 4e-7 | 1e-5 | 4e-6 | 1e-4 |
+| converged $\rho=1/2$ surface distance / $a$ | 2e-5 | 5e-5 | 3e-5 | 1e-4 |
+
+The first eight rows are roundoff: the same sums of the same terms. GVEC
+stops when its $\lambda$ step falls below $10^{-9}$, and its $W$ then moves
+by $1.5\times10^{-10}$ (its README): both solvers stop on the valley (16), so the
+converged state agrees to $10^{-10}$ in $W$ and the geometry to the
+truncation error. No GVEC defect was found.
+
+Newton against GVEC at the same resolution, one thread, workstation
+(GVEC: serial, `MinimizerType=10`, `minimize_tol=1e-9`):
+
+| case | GVEC iterations, s | spline $\lambda$: Newton, s | harmonic $\lambda$: Newton, s | $W_\mathrm{harm}/W_\mathrm{spline}-1$ |
+|---|---|---|---|---|
+| tokamak ($N_e$ 8, $m$ 4) | 31243, 4.6 | 36, 0.13 | 8, 0.03 | 3e-10 |
+| rotating ellipse ($N_e$ 6, $m$ 3, $n$ 2) | 36082, 21.2 | 48, 1.1 | 10, 0.18 | 1.4e-8 |
+| QA ($N_e$ 6, $m$ 4, $n$ 3) | 20767, 21.4 | 57, 4.4 | 12, 0.58 | 1.6e-6 |
+
+On the rotating ellipse at $N_e=12$, $m=6$, $n=4$ (8 threads) the spline
+$\lambda$ takes 123 Newton steps in 76 s, the harmonic one 16 in 5.5 s, and
+their difference falls to $2\times10^{-10}$ in $W$ and 0.14 mm on the axis
+(from $1.4\times10^{-8}$ and 0.97 mm). `lambda_form = 'harmonic'` is the
+default, `'spline'` is GVEC's space.
+
+## Tests
+
+- `spline_fourier_gvec_{tokamak,rotating_ellipse,qa}`: the table above.
+- `spline_fourier_map_derivatives`: gradient and Hessian (band, border,
+  corner) against Richardson differences to 1e-9 and 1e-8, axis regularity,
+  exact $\lambda$ elimination, Newton convergence, both $\lambda$ forms.
+- `equilibrium_nested_spline-fourier-tokamak`: the app against PARVMEC
+  (ns 201) and the exact volume $2\pi^2R_0ab$.
+- `spline_fourier_leaves_regeneration`: the leaves from FortSym.
+
+## Open
+
+- Periodic B-splines in $\theta$, $\varphi$ instead of Fourier.
+- Resolution ladders and error control as in the triangle mode.
+- Prescribed current, free boundary, the deck chart.
+- The QA benchmark against the triangle mode and VMEC++ ([benchmarks](benchmarks.md)).
+
+## Sources
+
+- GVEC, github.com/itpplasma/gvec at 5fff2dbda36d0048e587c85ea678a6488b68373d,
+  MIT licence: `docs/user/theory.md` (representation, axis conditions,
+  quadrature) and the trace fixtures of the matching cases.

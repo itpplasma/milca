@@ -1,0 +1,8 @@
+# d_thet:   3.6959913571644626E-01
+# d_zeta (full torus, includes nfp):   6.2831853071795862E+00
+# mode iMode m n_times_nfp type 1/norm
+mode      1     0     0 cos  2.5330295910584444E-02
+mode      2     1     0 cos  5.0660591821168888E-02
+mode      3     2     0 cos  5.0660591821168888E-02
+mode      4     3     0 cos  5.0660591821168888E-02
+mode      5     4     0 cos  5.0660591821168888E-02
