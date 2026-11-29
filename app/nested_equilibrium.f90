@@ -30,7 +30,7 @@ program nested_equilibrium
     use milca_equilibrium_chart, only: ideal_chart_t, cylindrical_chart_t, curve_chart_t
     use milca_spline_fourier_map, only: sf_map_t, sf_map_init, sf_map_set_profiles, &
         sf_map_set_boundary, sf_map_initial, sf_map_solve, sf_map_report_t, sf_map_point, &
-        sf_map_integrals, sf_map_centroid_axis, SF_OK
+        sf_map_integrals, sf_map_centroid_axis, sf_map_fold_check, SF_OK, SF_FOLDED
     use milca_deck_chart, only: deck_axis_chart, deck_boundary_to_chart
     use milca_ideal_free_boundary, only: step_cap_fraction, fb_prof_seconds, fb_prof_calls, ideal_fb_t, ideal_fb_init, ideal_fb_solve, &
         ideal_fb_report_t, ideal_fb_drive_traces, ideal_fb_set_traces, &
@@ -421,7 +421,8 @@ contains
         ! symmetry; map_ntor < 0 takes the boundary's ntor.
         type(sf_map_t) :: sf
         type(sf_map_report_t) :: sf_report
-        real(dp) :: raxis_n(0:nmax), zaxis_n(0:nmax), current_edge, x(3), b(3), jac
+        real(dp) :: raxis_n(0:nmax), zaxis_n(0:nmax), current_edge, x(3), b(3), jac, fold_bound
+        logical :: folded_map
         integer :: mp, nt, k
         if (free_boundary .or. prescribe_current .or. chart /= 'cylindrical' .or. stationary) &
             error stop 'nested_equilibrium: spline_fourier needs a fixed boundary, prescribed ' &
@@ -442,6 +443,10 @@ contains
         call sf_map_solve(sf, tolerance, max_iterations, sf_report, solve_status, &
             verbose=sf_verbose())
         if (solve_status /= SF_OK) print '(a,i0)', 'spline_fourier: Newton status ', solve_status
+        if (solve_status == SF_FOLDED) call fail('spline_fourier: the start map folds')
+        call sf_map_fold_check(sf, folded_map, fold_bound)
+        if (folded_map) call fail('spline_fourier: the solved map folds between the quadrature' &
+            //' points; raise radial_elements, map_mpol or map_ntor')
         call sf_map_integrals(sf, volume, area, magnetic, kinetic, current_edge, status)
         if (status /= SF_OK) call fail('spline_fourier: the solved map folds')
         raxis = 0
@@ -467,6 +472,11 @@ contains
         call result%write('force_residual', sf_report%gradient/max(tiny(1.0_dp), &
             sf_report%initial_gradient), '1', 'relative gradient l2')
         call result%write('iterations', real(sf_report%iterations, dp), '1', 'Newton iterations')
+        call result%write('fold_bound', fold_bound, '1', &
+            'certified lower bound of the Jacobian / its maximum (sf_map_fold_check)')
+        call result%write('folded_trials', real(sf_report%folded_trials, dp), '1', &
+            'Newton trials rejected because the map folds between quadrature points')
+        call result%write('fold_seconds', sf_report%fold_s, 's', 'fold checks of the trials')
         call result%write('energy_seconds', sf_report%energy_s, 's', 'energy, gradient, lambda')
         call result%write('hessian_seconds', sf_report%hessian_s, 's', 'Hessian assembly')
         call result%write('factor_seconds', sf_report%factor_s, 's', 'factorisation and solves')
