@@ -2175,6 +2175,13 @@ contains
         !   d2W/dv d eta = sum w (d2w/dv db) B,  d2W/d eta2 = sum w B^T (d2w/db2) B
         ! (no second derivative of b). The node rows are reduced with the
         ! same basis as hessian_reduce_column (position gauge: no axis_vec).
+        ! Column i of B is separable: B_i(g, j) = sum_q F_iq(g) phi_tau(i,q)(j)
+        ! with phi = cos, sin(n nfp phi_j) (q = 1, 2) and the 3-vectors
+        ! F_iq = (re or im of (u + i v)^m) (m form_t - n nfp form_p), so the
+        ! planes are summed first at every quadrature point:
+        !   G_kl(tau, tau') = sum_j w (d2w/db2)_kl phi_tau phi_tau',
+        !   Z_uk(m, tau) = sum_j w (d2w/dv db)_uk T_u(m, j) phi_tau,
+        ! with T_u = trig (u <= 9) or dtrig (u > 9) of the map modes.
         type(ideal_map_t), intent(in) :: map
         real(dp), intent(in) :: x(:, :, :)
         integer, intent(in) :: nr
@@ -2188,82 +2195,148 @@ contains
                 real(dp), intent(inout) :: c(ldc, *)
             end subroutine
         end interface
-        real(dp), allocatable :: et(:), ep(:), bs(:, :), hs(:, :), tv(:, :), hx(:, :)
-        real(dp), allocatable :: hcc(:, :), shape_jet(:, :, :), mixed_jet(:, :), mixed(:, :)
-        real(dp) :: bp(3), hbb(6), hvb(12, 3), h3(3, 3), f(0:3), weight, dphi, s
-        integer :: e, g, j, a, m, c, l, k, i, jp, r, node, na, nlm, npt, pt, row, njet
+        real(dp), allocatable :: et(:), ep(:), phi(:, :), hb(:, :, :), hv(:, :, :, :)
+        real(dp), allocatable :: av(:, :), bw(:, :), gm(:, :, :), zm(:, :), f(:, :, :)
+        real(dp), allocatable :: wcol(:, :, :), hx(:, :), hcc(:, :), v(:, :)
+        integer, allocatable :: tau(:, :)
+        real(dp) :: bp(3), hbb(6), hvb(12, 3), weight, dphi, s, fv(3), re, im
+        integer :: e, g, j, a, m, c, l, k, i, ip, q, jp, r, u, kl, na, nlm, nl3, npair
+        integer :: nt, ntor_a, nm, mm, idx
+        integer, parameter :: kk(6) = [1, 2, 2, 3, 3, 3], ll(6) = [1, 1, 2, 1, 2, 3]
         na = map%nangle
-        nlm = map%nloc*map%nmode
-        npt = map%nq*map%nphi
+        npair = size(map%angle_m)
+        nm = map%nmode
+        nlm = map%nloc*nm
+        nl3 = 3*nlm
+        ntor_a = map%angle_ntor
+        nt = 2*(2*ntor_a + 1)
         dphi = 2*acos(-1.0_dp)/(map%nfp*map%nphi)
-        ! All cells use the same reference basis. Stack its four jet components
-        ! at each quadrature point to contract the mixed block one plane at a time.
-        njet = 4*map%nq
-        allocate (shape_jet(njet, nlm, map%nphi))
+        ! phi(j, tau), tau = q + 2 (n + ntor_a)
+        allocate (phi(map%nphi, nt), tau(2, na))
         do j = 1, map%nphi
-            do a = 1, map%nloc
-                do m = 1, map%nmode
-                    l = m + map%nmode*(a - 1)
-                    do g = 1, map%nq
-                        call test_functions(map, g, j, a, m, f)
-                        shape_jet(4*g - 3:4*g, l, j) = f
-                    end do
-                end do
+            do k = -ntor_a, ntor_a
+                phi(j, 1 + 2*(k + ntor_a)) = map%angle_phase(1, k, j)
+                phi(j, 2 + 2*(k + ntor_a)) = map%angle_phase(2, k, j)
             end do
         end do
-        !$omp parallel default(shared) private(e, g, j, a, m, c, l, k, i, jp, r, node, &
-        !$omp pt, bp, hbb, hvb, h3, weight, s, et, ep, bs, hs, tv, hx, hcc, mixed_jet, mixed, row)
-        allocate (et(na), ep(na), bs(3*npt, na), hs(3*npt, na), tv(12, na), &
-            hx(3*nlm, na), hcc(na, na), mixed_jet(njet, 3*na), mixed(nlm, 3*na))
+        do i = 1, npair
+            do q = 1, 2
+                tau(q, 2*i - 1) = q + 2*(map%angle_n(i) + ntor_a)
+                tau(q, 2*i) = q + 2*(map%angle_n(i) + ntor_a)
+            end do
+        end do
+        !$omp parallel default(shared) private(e, g, j, a, m, c, l, k, i, ip, q, jp, r, &
+        !$omp u, kl, mm, idx, bp, hbb, hvb, weight, s, fv, re, im, et, ep, hb, hv, av, &
+        !$omp bw, gm, zm, f, wcol, hx, hcc, v)
+        allocate (et(na), ep(na), hb(map%nphi, 6, 1), hv(map%nphi, 12, 3, 1), &
+            av(map%nphi, 36*nm), bw(map%nphi, nt), gm(nt, nt, 6), zm(36*nm, nt), &
+            f(3, 2, na), wcol(3, nt, na), hx(nl3, na), hcc(na, na), v(12, nm))
         !$omp do schedule(dynamic, 1)
         do e = 1, map%cells
-            hx = 0
-            pt = 0
-            do j = 1, map%nphi
-                do g = 1, map%nq
+            hx = 0; hcc = 0
+            do g = 1, map%nq
+                weight = map%weight(g)*dphi
+                do j = 1, map%nphi
                     call point_density(map, map%angle, e, g, j, bp, et, ep)
                     call point_field(map, e, g, j, x, bp, hbb, hvb)
-                    weight = map%weight(g)*dphi
-                    do k = 1, 3
-                        bs(3*pt + k, :) = map%angle_form(k, 1, g, e)*et &
-                            + map%angle_form(k, 2, g, e)*ep
+                    hb(j, :, 1) = weight*hbb
+                    hv(j, :, :, 1) = weight*hvb
+                end do
+                ! F_iq: coefficient 2i - 1 (ca) carries (-im, re), 2i (cb) (re, im).
+                do i = 1, npair
+                    m = map%angle_m(i)
+                    re = map%angle_power(1, m, g, e); im = map%angle_power(2, m, g, e)
+                    fv = m*map%angle_form(:, 1, g, e) &
+                        - map%angle_n(i)*map%nfp*map%angle_form(:, 2, g, e)
+                    f(:, 1, 2*i - 1) = -im*fv; f(:, 2, 2*i - 1) = re*fv
+                    f(:, 1, 2*i) = re*fv; f(:, 2, 2*i) = im*fv
+                end do
+                ! G_kl = phi^T diag(w h_kl) phi
+                do kl = 1, 6
+                    do k = 1, nt
+                        bw(:, k) = hb(:, kl, 1)*phi(:, k)
                     end do
-                    h3 = reshape([hbb(1), hbb(2), hbb(4), hbb(2), hbb(3), hbb(5), &
-                        hbb(4), hbb(5), hbb(6)], [3, 3])
-                    hs(3*pt + 1:3*pt + 3, :) = weight*matmul(h3, bs(3*pt + 1:3*pt + 3, :))
-                    tv = weight*matmul(hvb, bs(3*pt + 1:3*pt + 3, :))
-                    do c = 1, 3
-                        do row = 1, 4
-                            mixed_jet(4*g - 4 + row, (c - 1)*na + 1:c*na) = tv(c + 3*(row - 1), :)
+                    call dgemm('T', 'N', nt, nt, map%nphi, 1.0_dp, phi, map%nphi, bw, &
+                        map%nphi, 0.0_dp, gm(1, 1, kl), nt)
+                end do
+                ! wcol(k, tau, i') = sum_q' sum_l G_kl(tau, tau(i', q')) F_i'q'l
+                do ip = 1, na
+                    wcol(:, :, ip) = 0
+                    do q = 1, 2
+                        do kl = 1, 6
+                            k = kk(kl); l = ll(kl)
+                            wcol(k, :, ip) = wcol(k, :, ip) + gm(:, tau(q, ip), kl)*f(l, q, ip)
+                            if (k /= l) wcol(l, :, ip) = wcol(l, :, ip) &
+                                + gm(:, tau(q, ip), kl)*f(k, q, ip)
                         end do
                     end do
-                    pt = pt + 1
                 end do
-                call dgemm('T', 'N', nlm, 3*na, njet, 1.0_dp, shape_jet(1, 1, j), &
-                    njet, mixed_jet, njet, 0.0_dp, mixed, nlm)
-                do c = 1, 3
-                    hx(c::3, :) = hx(c::3, :) + mixed(:, (c - 1)*na + 1:c*na)
+                do ip = 1, na
+                    do i = 1, na
+                        s = 0
+                        do q = 1, 2
+                            s = s + dot_product(f(:, q, i), wcol(:, tau(q, i), ip))
+                        end do
+                        hcc(i, ip) = hcc(i, ip) + s
+                    end do
+                end do
+                ! Z(u, k, m; tau) with av(j, (u, k, m)) = w hvb_uk T_u(m, j)
+                do m = 1, nm
+                    do k = 1, 3
+                        do u = 1, 12
+                            idx = u + 12*(k - 1) + 36*(m - 1)
+                            if (u <= 9) then
+                                av(:, idx) = hv(:, u, k, 1)*map%trig(m, :)
+                            else
+                                av(:, idx) = hv(:, u, k, 1)*map%dtrig(m, :)
+                            end if
+                        end do
+                    end do
+                end do
+                call dgemm('T', 'N', 36*nm, nt, map%nphi, 1.0_dp, av, map%nphi, phi, &
+                    map%nphi, 0.0_dp, zm, 36*nm)
+                do i = 1, na
+                    ! v(u, m) = sum_q sum_k Z(u, k, m; tau(i, q)) F_iqk
+                    v = 0
+                    do q = 1, 2
+                        do m = 1, nm
+                            do k = 1, 3
+                                idx = 12*(k - 1) + 36*(m - 1)
+                                v(:, m) = v(:, m) + zm(idx + 1:idx + 12, tau(q, i))*f(k, q, i)
+                            end do
+                        end do
+                    end do
+                    ! hx(3 (l - 1) + c, i) += sum_r S_r(a, g) v(c + 3 (r - 1), m)
+                    do a = 1, map%nloc
+                        do m = 1, nm
+                            l = m + nm*(a - 1)
+                            do c = 1, 3
+                                hx(3*(l - 1) + c, i) = hx(3*(l - 1) + c, i) &
+                                    + map%shape(a, g)*(v(c, m) + v(c + 9, m)) &
+                                    + map%dshape(1, a, g)*v(c + 3, m) &
+                                    + map%dshape(2, a, g)*v(c + 6, m)
+                            end do
+                        end do
+                    end do
                 end do
             end do
-            call dgemm('T', 'N', na, na, 3*npt, 1.0_dp, bs, 3*npt, hs, 3*npt, 0.0_dp, &
-                hcc, na)
             blocks(nr + 1:, nr + 1:, e) = 0.5_dp*(hcc + transpose(hcc))
             do l = 1, nlm
-                node = map%conn(1 + (l - 1)/map%nmode, e)
+                a = map%conn(1 + (l - 1)/nm, e)
                 do i = 1, 2
-                    blocks(2*l - 2 + i, nr + 1:, e) = map%basis(1, i, node)*hx(3*l - 2, :) &
-                        + map%basis(2, i, node)*hx(3*l - 1, :) &
-                        + map%basis(3, i, node)*hx(3*l, :)
+                    blocks(2*l - 2 + i, nr + 1:, e) = map%basis(1, i, a)*hx(3*l - 2, :) &
+                        + map%basis(2, i, a)*hx(3*l - 1, :) &
+                        + map%basis(3, i, a)*hx(3*l, :)
                 end do
             end do
-            do m = 1, map%nmode
+            do mm = 1, nm
                 do jp = 1, map%npoly
                     do i = 1, 2
-                        r = 2*nlm + i + 2*(jp - 1) + 2*map%npoly*(m - 1)
+                        r = 2*nlm + i + 2*(jp - 1) + 2*map%npoly*(mm - 1)
                         do k = 1, na
                             s = 0
                             do a = 1, map%nloc
-                                l = m + map%nmode*(a - 1)
+                                l = mm + nm*(a - 1)
                                 s = s + map%axis_basis(jp, map%conn(a, e))*hx(3*l - 3 + i, k)
                             end do
                             blocks(r, nr + k, e) = s
@@ -2274,7 +2347,7 @@ contains
             blocks(nr + 1:, 1:nr, e) = transpose(blocks(1:nr, nr + 1:, e))
         end do
         !$omp end do
-        deallocate (et, ep, bs, hs, tv, hx, hcc, mixed_jet, mixed)
+        deallocate (et, ep, hb, hv, av, bw, gm, zm, f, wcol, hx, hcc, v)
         !$omp end parallel
     end subroutine
 
