@@ -8,16 +8,19 @@ program test_spline_fourier_map
     !    lambda alone, against central differences of the gradient;
     ! 4. lambda elimination leaves no lambda gradient;
     ! 5. Newton from the initial map converges, and both lambda forms reach
-    !    the same energy up to their different discrete spaces.
+    !    the same energy up to their different discrete spaces;
+    ! 6. the fold check flags a map that is positive at every Gauss point but
+    !    folds between two of them, and passes the unfolded map.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_spline_fourier_map, only: sf_map_t, sf_map_init, sf_map_set_profiles, &
         sf_map_set_boundary, sf_map_initial, sf_map_energy, sf_map_hessian, sf_map_dof, &
         sf_map_eliminate_lambda, sf_map_point, sf_map_solve, sf_map_report_t, SF_OK, &
-        SF_LAMBDA
+        SF_LAMBDA, sf_map_fold_check
     use milca_ideal_seed_3d, only: toroidal_profile_t
     implicit none
     real(dp), parameter :: pi = acos(-1.0_dp)
-    type(sf_map_t) :: map, probe
+    type(sf_map_t) :: map, probe, fm
+    real(dp), allocatable :: fold_y0(:, :, :)
     real(dp) :: h, wsolved(2)
     integer :: status, failures, pass
     failures = 0
@@ -38,8 +41,67 @@ program test_spline_fourier_map
     ! the continuum energy does not see; the difference is truncation.
     call verdict('W(spline lambda) - W(harmonic lambda), relative', &
         abs(wsolved(1) - wsolved(2))/abs(wsolved(1)), 1e-6_dp)
+    call check_fold()
     if (failures > 0) error stop 'spline-Fourier map consistency'
 contains
+    subroutine check_fold()
+        ! Circle R = 3 + f cos theta, Z = f sin theta with f = rho + A psi_s:
+        ! J = R f f', which folds where f' < 0. Two Gauss points per element;
+        ! A just above the fold threshold of a 4000-point rho scan.
+        type(toroidal_profile_t) :: profile
+        real(dp) :: bnd(4, 0:0, 0:1), lo, hi, amp, w, jmin, bound
+        logical :: folded
+        integer :: it
+        call sf_map_init(fm, 1, 1, 0, 4, 3, 0, 0, 2, status)
+        profile%iota = [0.5_dp]
+        profile%pressure = [0.0_dp]
+        call sf_map_set_profiles(fm, profile, 1.0_dp)
+        bnd = 0
+        bnd(1, 0, 0) = 3; bnd(1, 0, 1) = 1; bnd(4, 0, 1) = 1
+        call sf_map_set_boundary(fm, bnd, 0, status)
+        call sf_map_initial(fm, [3.0_dp], [0.0_dp], status)
+        call sf_map_fold_check(fm, folded, bound)
+        call verdict('fold check on the unfolded circle (0: passes)', merge(1.0_dp, 0.0_dp, &
+            folded), 0.0_dp)
+        fold_y0 = fm%y
+        lo = 0; hi = 4
+        do it = 1, 60
+            amp = (lo + hi)/2
+            if (scan_minimum(amp) > 0) then
+                lo = amp
+            else
+                hi = amp
+            end if
+        end do
+        amp = hi*1.01_dp
+        call perturb_circle(amp)
+        call sf_map_energy(fm, w, status, min_jacobian=jmin)
+        if (.not. (status == SF_OK .and. jmin > 0)) error stop 'fold test: a Gauss point folds'
+        if (.not. scan_minimum(amp) < 0) error stop 'fold test: the scan does not fold'
+        call sf_map_fold_check(fm, folded, bound)
+        call verdict('fold check on a map positive at the Gauss points (1: flags)', &
+            merge(0.0_dp, 1.0_dp, folded), 0.0_dp)
+    end subroutine
+
+    subroutine perturb_circle(a)
+        real(dp), intent(in) :: a
+        fm%y = fold_y0
+        fm%y(3, 2, 1) = fm%y(3, 2, 1) + a
+        fm%y(3, 2, 2) = fm%y(3, 2, 2) + a
+    end subroutine
+
+    real(dp) function scan_minimum(a) result(jm)
+        real(dp), intent(in) :: a
+        real(dp) :: x(3), b(3), jac
+        integer :: k
+        call perturb_circle(a)
+        jm = huge(1.0_dp)
+        do k = 1, 4000
+            call sf_map_point(fm, k/4000.0_dp, 0.0_dp, 0.0_dp, x, b, jac, status)
+            jm = min(jm, jac)
+        end do
+    end function
+
     subroutine verdict(label, value, tolerance)
         character(*), intent(in) :: label
         real(dp), intent(in) :: value, tolerance

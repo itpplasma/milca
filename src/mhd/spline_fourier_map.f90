@@ -28,6 +28,7 @@ module milca_spline_fourier_map
     public :: sf_map_initial, sf_map_full, sf_map_set_full, sf_map_energy
     public :: sf_map_hessian, sf_map_eliminate_lambda, sf_map_solve, sf_map_point
     public :: sf_map_dof, sf_map_report_t, sf_map_axis_rows, sf_map_integrals
+    public :: sf_map_fold_check
     public :: sf_map_centroid_axis
     integer, parameter, public :: SF_OK = 0, SF_BAD_INPUT = 1, SF_FOLDED = 2, &
         SF_NOT_CONVERGED = 3, SF_SINGULAR = 4
@@ -111,6 +112,13 @@ module milca_spline_fourier_map
         logical :: harmonic = .false.
         integer :: nband = 3
         real(dp), allocatable :: rpow(:, :)
+        ! Fold check (sf_map_fold_check): nfold Chebyshev nodes per element,
+        ! fold_psi like psi at fold_rho(node, element), fold_bern(j, node) the
+        ! Bernstein coefficients of degree nfold - 1 from node values, and the
+        ! angular grid twice as fine as the quadrature, fold_eth, fold_eph.
+        integer :: nfold = 0, ftheta = 0, fphi = 0
+        real(dp), allocatable :: fold_rho(:, :), fold_psi(:, :, :, :, :), fold_bern(:, :)
+        complex(dp), allocatable :: fold_eth(:, :), fold_eph(:, :)
         ! coefficients y(slot, mode, field) of the regular basis; fixed(...)
         real(dp), allocatable :: y(:, :, :)
         logical, allocatable :: fixed(:, :, :)
@@ -118,8 +126,10 @@ module milca_spline_fourier_map
 
     type :: sf_map_report_t
         integer :: iterations = 0, factorizations = 0, lambda_solves = 0
+        ! Newton trials rejected because the map folds between quadrature points
+        integer :: folded_trials = 0
         real(dp) :: energy = 0, gradient = 0, initial_gradient = 0, damping = 0
-        real(dp) :: energy_s = 0, hessian_s = 0, factor_s = 0
+        real(dp) :: energy_s = 0, hessian_s = 0, factor_s = 0, fold_s = 0
     end type
 contains
     pure integer function sf_map_dof(map, slot, mode, field) result(dof)
@@ -196,6 +206,9 @@ contains
         do nn = -2*ntor, 2*ntor
             map%eph(:, nn) = exp(cmplx(0, -nn*nfp*map%phi, dp))
         end do
+        call fold_tables(map, ws, status)
+        if (status /= SF_OK) return
+        status = SF_BAD_INPUT
         allocate (map%y(map%nbasis, map%nmode, 3), map%fixed(map%nbasis, map%nmode, 3))
         map%y = 0
         map%fixed = .false.
@@ -257,6 +270,138 @@ contains
         end do
         status = SF_OK
     end subroutine
+
+    subroutine fold_tables(map, ws, status)
+        ! J = R (R_rho Z_theta - R_theta Z_rho) is a polynomial of degree 3p - 1
+        ! in rho on each element (J/rho on the first, where J vanishes on the
+        ! axis), so its values at 3p nodes give its Bernstein coefficients.
+        type(sf_map_t), intent(inout) :: map
+        type(bspline_workspace_t), intent(in) :: ws
+        integer, intent(out) :: status
+        type(fortnum_status_t) :: fstat
+        real(dp) :: dv(0:1, map%nbasis), t, h, binom
+        real(dp), allocatable :: m(:, :)
+        integer, allocatable :: piv(:)
+        integer :: e, k, j, n, info, mm, nn
+        status = SF_BAD_INPUT
+        n = 3*map%degree
+        map%nfold = n
+        allocate (map%fold_rho(n, map%nelem), map%fold_psi(0:map%degree, 0:1, 0:map%mpol, n, &
+            map%nelem), m(n, n), piv(n), map%fold_bern(n, n))
+        do e = 1, map%nelem
+            h = map%breaks(e) - map%breaks(e - 1)
+            do k = 1, n
+                t = 0.5_dp*(1 - cos((2*k - 1)*pi/(2*n)))
+                map%fold_rho(k, e) = map%breaks(e - 1) + h*t
+                call bspline_eval_deriv(ws, map%fold_rho(k, e), 1, dv, fstat)
+                if (fstat%code /= FORTNUM_OK) return
+                call regular_basis(map, e, dv, map%fold_psi(:, :, :, k, e))
+            end do
+        end do
+        do k = 1, n
+            t = 0.5_dp*(1 - cos((2*k - 1)*pi/(2*n)))
+            binom = 1
+            do j = 0, n - 1
+                if (j > 0) binom = binom*(n - j)/j
+                m(k, j + 1) = binom*t**j*(1 - t)**(n - 1 - j)
+            end do
+        end do
+        map%fold_bern = 0
+        do k = 1, n
+            map%fold_bern(k, k) = 1
+        end do
+        call dgesv(n, n, m, n, piv, map%fold_bern, n, info)
+        if (info /= 0) return
+        map%ftheta = 2*map%ntheta
+        map%fphi = merge(1, 2*map%nphi, map%ntor == 0)
+        allocate (map%fold_eth(map%ftheta, 0:map%mpol), map%fold_eph(map%fphi, -map%ntor:map%ntor))
+        do mm = 0, map%mpol
+            map%fold_eth(:, mm) = exp(cmplx(0, mm*2*pi*[(k - 1, k=1, map%ftheta)]/map%ftheta, dp))
+        end do
+        do nn = -map%ntor, map%ntor
+            map%fold_eph(:, nn) = exp(cmplx(0, -nn*map%nfp*2*pi*[(k - 1, k=1, map%fphi)] &
+                /(map%nfp*map%fphi), dp))
+        end do
+        status = SF_OK
+    end subroutine
+
+    subroutine sf_map_fold_check(map, folded, bound)
+        ! folded: J <= 0 somewhere on the radial segments through a grid twice
+        ! as fine in angle as the quadrature. Per element and angle, the
+        ! Bernstein coefficients of J (J/rho on the first element) bound its
+        ! minimum from below; an inconclusive segment is halved by de
+        ! Casteljau up to 6 times, and counts as folded after that.
+        ! bound: the smallest certified lower bound relative to max |J|.
+        type(sf_map_t), intent(in) :: map
+        logical, intent(out) :: folded
+        real(dp), intent(out) :: bound
+        real(dp) :: a(map%nmode, 0:1, 3), jv(map%ftheta, map%fphi, map%nfold)
+        real(dp) :: u(map%ftheta, map%fphi, 5), coef(map%nfold), scale, low
+        complex(dp) :: c(0:map%mpol, -map%ntor:map%ntor), tt(0:map%mpol, map%fphi)
+        complex(dp) :: grid(map%ftheta, map%fphi)
+        integer, parameter :: uvar(5) = [1, 2, 3, 6, 7]
+        integer :: e, k, kk, q, i, j, f, d
+        folded = .false.
+        bound = huge(1.0_dp)
+        do e = 1, map%nelem
+            do k = 1, map%nfold
+                do f = 1, 2
+                    do d = 0, 1
+                        do kk = 1, map%nmode
+                            a(kk, d, f) = sum(map%fold_psi(:, d, map%m(kk), k, e) &
+                                *map%y(e:e + map%degree, kk, f))
+                        end do
+                    end do
+                end do
+                do q = 1, 5
+                    c = 0
+                    do kk = 1, map%nmode
+                        c(map%m(kk), map%n(kk)) = a(kk, urho(uvar(q)), ufield(uvar(q))) &
+                            *factor(map, uvar(q), kk)
+                    end do
+                    tt = matmul(c, transpose(map%fold_eph))
+                    grid = matmul(map%fold_eth, tt)
+                    if (ufield(uvar(q)) == SF_R) then
+                        u(:, :, q) = real(grid)
+                    else
+                        u(:, :, q) = aimag(grid)
+                    end if
+                end do
+                jv(:, :, k) = u(:, :, 1)*(u(:, :, 2)*u(:, :, 5) - u(:, :, 3)*u(:, :, 4))
+                if (e == 1) jv(:, :, k) = jv(:, :, k)/map%fold_rho(k, e)
+            end do
+            scale = maxval(abs(jv))
+            do j = 1, map%fphi
+                do i = 1, map%ftheta
+                    coef = matmul(map%fold_bern, jv(i, j, :))
+                    low = certified_minimum(coef, 6)
+                    bound = min(bound, low/max(scale, tiny(1.0_dp)))
+                    if (.not. low > 0) folded = .true.
+                end do
+            end do
+        end do
+    end subroutine
+
+    recursive real(dp) function certified_minimum(coef, depth) result(low)
+        ! A lower bound of the Bernstein polynomial on [0, 1] that is positive
+        ! when the polynomial is, refined by halving where it is not.
+        real(dp), intent(in) :: coef(:)
+        integer, intent(in) :: depth
+        real(dp) :: left(size(coef)), right(size(coef)), w(size(coef))
+        integer :: n, r
+        low = minval(coef)
+        if (low > 0 .or. depth == 0) return
+        if (coef(1) <= 0 .or. coef(size(coef)) <= 0) return
+        n = size(coef)
+        w = coef
+        left(1) = w(1); right(n) = w(n)
+        do r = 1, n - 1
+            w(1:n - r) = 0.5_dp*(w(1:n - r) + w(2:n - r + 1))
+            left(r + 1) = w(1)
+            right(n - r) = w(n - r)
+        end do
+        low = min(certified_minimum(left, depth - 1), certified_minimum(right, depth - 1))
+    end function
 
     pure subroutine sf_map_axis_rows(map, mm, nd, e)
         ! Axis conditions of poloidal number mm: c(1:nd) = e c(nd+1:p+1).
@@ -901,7 +1046,7 @@ contains
         ! d = -g: band Cholesky of the R, Z (and spline lambda) block, and for
         ! harmonic lambda the Schur complement of its border. delta follows
         ! the inertia_newton_t policy (raised on a failed factor or a rejected
-        ! ratio test). Converged when |g| <= tolerance |g_0|, or when three
+        ! ratio test, or a trial that folds by sf_map_fold_check). Converged when |g| <= tolerance |g_0|, or when three
         ! successive steps change W by less than its roundoff band while
         ! |g| <= sqrt(tolerance) |g_0|.
         type(sf_map_t), intent(inout) :: map
@@ -914,9 +1059,9 @@ contains
         real(dp), allocatable :: ab(:, :), fac(:, :), diag(:), g(:, :, :), gv(:), d(:)
         real(dp), allocatable :: y0(:, :, :), border(:, :), corner(:, :), schur(:, :)
         real(dp), allocatable :: ay(:, :), dl(:)
-        real(dp) :: energy, trial, gnorm, gtrial, delta, predicted, t0
+        real(dp) :: energy, trial, gnorm, gtrial, delta, predicted, t0, bound
         integer :: n, kd, info, it, slot, k, f, attempt, local, stalled, nm
-        logical :: talk, accepted
+        logical :: talk, accepted, folded
         talk = .false.
         if (present(verbose)) talk = verbose
         nm = map%nmode
@@ -926,6 +1071,9 @@ contains
         allocate (gv(n), d(n))
         if (map%harmonic) allocate (border(n, nm), corner(nm, nm), schur(nm, nm), &
             ay(n, nm), dl(nm))
+        call sf_map_fold_check(map, folded, bound)
+        status = SF_FOLDED
+        if (folded) return
         t0 = wall_seconds()
         call sf_map_eliminate_lambda(map, status)
         report%lambda_solves = 1
@@ -1001,6 +1149,16 @@ contains
                     if (local == SF_OK) gtrial = norm2(g)
                 end if
                 report%energy_s = report%energy_s + wall_seconds() - t0
+                ! a map that folds between the quadrature points is no candidate
+                if (local == SF_OK) then
+                    t0 = wall_seconds()
+                    call sf_map_fold_check(map, folded, bound)
+                    report%fold_s = report%fold_s + wall_seconds() - t0
+                    if (folded) then
+                        local = SF_FOLDED
+                        report%folded_trials = report%folded_trials + 1
+                    end if
+                end if
                 if (local == SF_OK) accepted = inertia_newton_accept(opt, energy, trial, &
                     predicted, gnorm, gtrial)
                 if (talk) print '(a,i3,4es12.4,l2)', '  trial ', attempt, delta, predicted, &
