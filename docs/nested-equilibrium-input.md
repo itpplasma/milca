@@ -35,6 +35,7 @@ this namelist from GVEC, DESC, SPECTRE and VMEC inputs
 | `discretisation` | `triangle`: the map on a disc mesh; `spline_fourier`: radial B-splines times Fourier modes ([spline-fourier-map](spline-fourier-map.md)), fixed boundary and prescribed iota only | `triangle` |
 | `radial_elements`, `map_mpol` | `spline_fourier`: uniform elements in rho of the splines of degree `degree`, and poloidal modes of the map (below `mpol`: `mpol`); `map_ntor` below `ntor` takes `ntor` | 8, -1 |
 | `lambda_form` | `spline_fourier`: `harmonic` (rho^m per mode, no relabelling freedom) or `spline` (GVEC's space) | `harmonic` |
+| `raxis_cc(n)`, `zaxis_cs(n)` | `spline_fourier`: start axis R = sum raxis_cc cos(-n nfp phi), Z = sum zaxis_cs sin(-n nfp phi) as in VMEC; all zero takes the area centroid of the boundary section, which can fold the start of a strongly shaped boundary | 0 |
 | `angular_points(2)` | `spline_fourier`: quadrature points in theta and in phi per period; 0 chooses 4 map_mpol + 1 and 4 map_ntor + 1 | 0, 0 |
 | `prescribe_current` | match the enclosed toroidal current `current(k)` (A, coefficients of s^k) instead of keeping `iota` | false |
 | `max_current_iterations`, `current_tolerance` | Newton steps on iota and the largest iota increment of the last step; with automatic resolution at most a tenth of the active `fourier_tolerance`, `mesh_tolerance` and `iota_tolerance` | 30, 1e-5 |
