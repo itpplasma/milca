@@ -11,16 +11,18 @@ surfaces and magnetic field. See the [equilibrium roadmap](../../docs/equilibriu
 
 | Case | Input | Independent check |
 |---|---|---|
-| H1 | Integer-transform and sheared Landreman equilibria from `test_equilibrium_3d deck` | Analytic magnetic field for both cases. Analytic pressure and flux label for the integer case. |
+| H1 | Sheared Landreman equilibrium from `test_equilibrium_3d deck INPUT landreman-sheared` | Analytic magnetic field |
 | H2 | Quasi-axisymmetric vacuum case in [label-qa](../label-qa/) | Radial force-balance bands and resolution of the wall |
 | H3 | Compact Toroidal Hybrid case in [flux-map-standard](../flux-map-standard/cth/input.cth-iota) | Radial force-balance bands with finite pressure and shaped geometry |
 
-The H1 decks use Fourier approximations to the analytic boundaries. Generate
-the integer case with `test_equilibrium_3d deck INPUT` and the sheared case
-with `test_equilibrium_3d deck INPUT landreman-sheared`. Set
-`MILCA_FM3_EXACT` to `landreman-integer` or `landreman-sheared` to report
-volume magnetic-field error. The `equilibrium_d8_*` tests use equal-weight
-samples for the integer case.
+The H1 deck uses a Fourier approximation to the analytic boundary. Set
+`MILCA_FM3_EXACT=landreman-sheared` to report the volume magnetic-field
+error. The integer Landreman case is not a benchmark. Its rotational
+transform is 2 on every surface without shear, so the harmonics n = 2m are
+resonant everywhere, the Pfirsch-Schlueter current is singular unless
+the integral of dl/B is the same on every closed field line, and the
+interchange of closed flux tubes costs no energy. VMEC++, the Lagrangian
+map and CEMV all fail to converge on it.
 
 The sheared CEMV benchmark starts from polar labels. Subsequent stages
 place their outboard section anchors at the coarse magnetic axis height
