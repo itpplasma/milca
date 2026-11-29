@@ -1130,7 +1130,18 @@ unknowns (P0, before the harmonic meshes). On the solved chart the inverse check
 $\max|s(u(X(\rho,\theta,\varphi)))-\rho^2|=1.6\times10^{-4}$ (20 radii,
 32 angles, 8 planes). li383 and W7-X at L1 converge in 21 and 40 Newton
 steps (2.8 s, 6.0 s) with $W$ within $9\times10^{-6}$ and $1.0\times10^{-5}$
-of the GVEC-mode reference at the finest level. Test:
+of the GVEC-mode reference at the finest level.
+
+Ladder of [benchmarks/spline-fourier](../benchmarks/spline-fourier/README.md)
+(aCluster, 8 cores; reference: GVEC mode at 32 elements, degree 5, $m=14$,
+$n=12$). At the reference resolution CEMV's $W$ agrees with the GVEC mode to
+$1\times10^{-15}$ (QA) and $2\times10^{-13}$ (QH), the $s=0.5$ surface to
+$6\times10^{-8}$ m and $5\times10^{-6}$ m. At matched surface error CEMV
+takes 2 to 4 times the wall time of the GVEC mode on QA and QH. On li383 and
+W7-X no code reaches a common state at L4: the surfaces of the GVEC mode,
+GVEC, CEMV and VMEC++ differ by 1 mm (li383) and 1 to 7 cm (W7-X).
+
+Test:
 `spline_fourier_flux_map` (gradient and Hessian against differences, wall,
 $W$ against the VMEC direction), app test `equilibrium_nested_sf-cemv-qa_lowres`.
 
