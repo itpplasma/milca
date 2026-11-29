@@ -1139,7 +1139,10 @@ $1\times10^{-15}$ (QA) and $2\times10^{-13}$ (QH), the $s=0.5$ surface to
 $6\times10^{-8}$ m and $5\times10^{-6}$ m. At matched surface error CEMV
 takes 2 to 4 times the wall time of the GVEC mode on QA and QH. On li383 and
 W7-X no code reaches a common state at L4: the surfaces of the GVEC mode,
-GVEC, CEMV and VMEC++ differ by 1 mm (li383) and 1 to 7 cm (W7-X).
+GVEC, CEMV and VMEC++ differ by 1 mm (li383) and 1 to 7 cm (W7-X). The W7-X
+deck prescribes $\iota$ of the wrong sign for its boundary; with the sign
+reversed, and on two simsopt W7-X decks, the codes agree to 1 mm
+([spline-fourier-map.md](spline-fourier-map.md#w7-x-decks)).
 
 Test:
 `spline_fourier_flux_map` (gradient and Hessian against differences, wall,

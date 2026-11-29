@@ -129,6 +129,11 @@ contains
             call import_refuse(eq, 'BLOAT or SPRES_PED (power_series without them only)')
             return
         end if
+        if (p%real('gamma', 0.0_dp) /= 0) then
+            ! AM is then the mass profile, p = AM/V'^GAMMA
+            call import_refuse(eq, 'GAMMA /= 0 (adiabatic pressure; AM must be the pressure)')
+            return
+        end if
         eq%nfp = p%int('nfp', 1)
         eq%phiedge = p%real('phiedge', 1.0_dp)
         do f = 1, 4
