@@ -175,7 +175,7 @@ contains
         real(dp), parameter :: mu0 = 4e-7_dp*acos(-1.0_dp)
         real(dp), allocatable :: boundary(:, :, :)
         type(toroidal_profile_t) :: profile
-        real(dp) :: flux, err, deck_sign
+        real(dp) :: flux, err
         integer :: m, n, u, status, profile_degree
         logical :: sheared
 
@@ -191,10 +191,8 @@ contains
         write(u, '(a)') '&INDATA', ' LASYM = F, NCURR = 0, GAMMA = 0,'
         write(u, '(3(a,i0),a)') ' NFP = ', NESTED_SEED_NFP, ', MPOL = ', merge(14, mmax + 1, sheared), &
                                ', NTOR = ', merge(10, nmax, sheared), ','
-        ! The integer deck reverses the oracle's flux and straight-angle senses.
-        deck_sign = merge(1.0_dp, -1.0_dp, sheared)
-        write(u, '(a,es24.16,a)') ' PHIEDGE = ', deck_sign*flux, ','
-        write(u, '(a,*(es24.16,1x))') ' AI = ', deck_sign*profile%iota
+        write(u, '(a,es24.16,a)') ' PHIEDGE = ', flux, ','
+        write(u, '(a,*(es24.16,1x))') ' AI = ', profile%iota
         write(u, '(a,*(es24.16,1x))') ' AM = ', profile%pressure/mu0
         if (sheared) then
             write(u, '(a)') ' NS_ARRAY = 12, 25, 101,', ' FTOL_ARRAY = 1e-11, 1e-12, 1e-13,', &

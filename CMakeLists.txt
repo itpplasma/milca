@@ -951,6 +951,12 @@ target_link_libraries(test_flux_map_qa PRIVATE milca_eulerian_test milca_importe
 add_test(NAME flux_map_benchmark_wall_toroidal_interpolation COMMAND test_flux_map_qa
     "${CMAKE_SOURCE_DIR}/benchmarks/flux-map-standard/li383/input.li383-iota" unused wall)
 set_tests_properties(flux_map_benchmark_wall_toroidal_interpolation PROPERTIES TIMEOUT 20)
+add_test(NAME flux_map_benchmark_integer_deck_field COMMAND ${CMAKE_COMMAND}
+    -DDECKGEN=$<TARGET_FILE:test_equilibrium_3d> -DCEMV=$<TARGET_FILE:test_flux_map_qa>
+    -DWORK=${CMAKE_BINARY_DIR}/cemv-integer-deck
+    -P ${CMAKE_SOURCE_DIR}/test/check_cemv_integer_deck.cmake)
+set_tests_properties(flux_map_benchmark_integer_deck_field PROPERTIES TIMEOUT 60 LABELS fast
+    ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
 # gate A1 (docs/equilibrium-roadmap.md): label lane on an ALE mesh, one axis
 add_executable(test_label_ale_axisym test/test_label_ale_axisym.f90)
 target_link_libraries(test_label_ale_axisym PRIVATE milca_eulerian_test)
