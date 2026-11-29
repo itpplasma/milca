@@ -773,13 +773,16 @@ contains
         ! stationary points to the full pressure by Newton on g = 0
         ! (sf_map_solve_stationary). A finite-pressure state that is a saddle
         ! of W (Mercier-unstable decks) is kept instead of being left along
-        ! its unstable directions. The pressure step halves on a failed stage.
+        ! its unstable directions. Each stage starts from the secant predictor
+        ! of the last two states and may take 25 Newton steps to 1e-6 (the
+        ! final one to the tolerance); the pressure
+        ! step halves on a failed stage and doubles (up to 1/4) after a fast one.
         type(sf_map_t), intent(inout) :: sf
         type(sf_map_report_t), intent(out) :: report
         integer, intent(out) :: status
         type(sf_map_report_t) :: stage
-        real(dp), allocatable :: p0(:), y0(:, :, :)
-        real(dp) :: scale, step, gref
+        real(dp), allocatable :: p0(:), y0(:, :, :), yprev(:, :, :)
+        real(dp) :: scale, step, gref, last_step, next, tol
         p0 = sf%pres
         sf%pres = 0
         call sf_map_solve(sf, tolerance, max_iterations, report, status, verbose=sf_verbose())
@@ -790,12 +793,23 @@ contains
             sf%pres = p0
             return
         end if
-        scale = 0; step = 0.25_dp
+        scale = 0; step = 0.125_dp; last_step = 0
+        yprev = sf%y
         do while (scale < 1)
             y0 = sf%y
-            sf%pres = min(1.0_dp, scale + step)*p0
-            call sf_map_solve_stationary(sf, tolerance, max_iterations, stage, status, &
+            next = min(1.0_dp, scale + step)
+            if (last_step > 0) sf%y = y0 + (next - scale)/last_step*(y0 - yprev)
+            sf%pres = next*p0
+            ! intermediate stages only have to stay on the branch
+            tol = merge(tolerance, max(tolerance, 1e-6_dp), next >= 1)
+            call sf_map_solve_stationary(sf, tol, min(max_iterations, 25), stage, status, &
                 reference_gradient=gref, verbose=sf_verbose())
+            if (status == SF_FOLDED .and. last_step > 0) then
+                ! the predictor folds: restart the stage from the last state
+                sf%y = y0
+                call sf_map_solve_stationary(sf, tol, min(max_iterations, 25), stage, &
+                    status, reference_gradient=gref, verbose=sf_verbose())
+            end if
             report%iterations = report%iterations + stage%iterations
             report%factorizations = report%factorizations + stage%factorizations
             report%lambda_solves = report%lambda_solves + stage%lambda_solves
@@ -806,16 +820,18 @@ contains
             report%factor_s = report%factor_s + stage%factor_s
             report%fold_s = report%fold_s + stage%fold_s
             print '(a,f8.5,a,i0,a,i0,a,i0,a,l2)', 'spline_fourier stationary: p scale', &
-                min(1.0_dp, scale + step), ' status ', status, '  Newton ', stage%iterations, &
+                next, ' status ', status, '  Newton ', stage%iterations, &
                 '  indefinite steps ', stage%indefinite_steps, '  indefinite', stage%indefinite
             if (status == SF_OK) then
-                scale = min(1.0_dp, scale + step)
+                yprev = y0; last_step = next - scale
+                scale = next
                 report%energy = stage%energy; report%gradient = stage%gradient
                 report%indefinite = stage%indefinite
+                if (stage%iterations <= 8) step = min(0.25_dp, 2*step)
             else
                 sf%y = y0
                 step = step/2
-                if (step < 1.0_dp/256) exit
+                if (step < 1.0_dp/1024) exit
             end if
         end do
         report%initial_gradient = gref
