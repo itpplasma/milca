@@ -14,8 +14,8 @@ program nested_equilibrium
     use milca_ideal_map_leaves, only: ideal_point_gradient_jets, &
         ideal_point_field_gradient_jets
     use milca_ideal_map, only: ideal_map_t, ideal_map_solve, ideal_map_solve_report_t, &
-        ideal_map_energy, ideal_map_reduce, ideal_map_prolong, ideal_map_prolong_correction, &
-        ideal_map_freeze, ideal_map_sensitivity, IDEAL_MAP_OK
+        ideal_map_energy, ideal_map_free_gradient, ideal_map_prolong, &
+        ideal_map_prolong_correction, ideal_map_freeze, ideal_map_sensitivity, IDEAL_MAP_OK
     use milca_map_3d_equilibrium, only: map_3d_coordinates, map_3d_sample
     use milca_map_3d_force, only: map_3d_force, map_3d_force_field
     use milca_flux_map_force, only: flux_map_force_t, flux_map_force_print
@@ -1824,6 +1824,7 @@ contains
                 status, winslow=.true., chart=map_chart)
         end if
         map%parallel_damping = parallel_damping
+        map%reshuffle_gauge = .not. stationary
     end subroutine
 
     subroutine resolve(local)
@@ -1851,8 +1852,8 @@ contains
         allocate (gradient(map%ndof), reduced(map%nred))
         call ideal_map_energy(map, map%x, energy, local, gradient)
         if (local /= 0) call fail('the energy met a folded map')
-        call ideal_map_reduce(map, gradient, reduced)
-        where (map%fixed) reduced = 0
+        call ideal_map_free_gradient(map, gradient, reduced, local)
+        if (local /= 0) call fail('the reshuffles of the map were not found')
         free_gradient = norm2(reduced)
     end function
 

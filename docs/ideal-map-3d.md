@@ -358,6 +358,62 @@ h), the theta-dependent family is not (slope independent of h, a force).
 Only the reshuffles may be projected out of a gradient norm, the wider family
 serves as a coarse space.
 
+Newton tail and the reshuffles (2026-11-29). Case: the CTH deck
+`benchmarks/flux-map-standard/cth/input.cth-iota` in `nested_equilibrium`
+(P3, 6 toroidal modes, position gauge, tolerance 1e-8), whose final level at
+24 boundary nodes takes 36 Newton steps with the gradient alternating between
+1e-6 and 1e-4 of the seed gradient g0.
+
+- The soft directions are reshuffles. Eigenvalues of H v = λ diag(H) v at the
+  last iterates on 12 nodes (2820 unknowns): 9.1e-7, 3.9e-5, 8.1e-5, 1.1e-4
+  against a largest of 6.3. The first two eigenvectors lie with 0.98 and 0.96
+  of their norm in the span of the reshuffles f = 1 − ρ² and ρ(1 − ρ²), are
+  94 % n = 0 and carry 3.5 % of their mass along B. Orthogonal to these two
+  reshuffles the lowest eigenvalue is 7.8e-5.
+- The slides along B are not the cause: with `parallel_damping = 0` the final
+  level takes 39 steps.
+- The Hessian is exact and the orbit is curved. Along a refused full step s,
+  W(ts) and g(ts).s follow the quadratic model to 1 % for t ≤ 1/16, while
+  W(ts) minus the model is +1.5e-11 and +9.1e-13 at t = 1 and 1/2 (∝ t⁴) and
+  |g(ts)|/g0 is 6.7e-4, 1.7e-4, 4.3e-5, 1.2e-5 at t = 1, 1/2, 1/4, 1/8
+  (∝ t²). A step along a reshuffle is the tangent of its orbit: it leaves the
+  orbit at second order and raises W at fourth order, here by up to 75 times
+  the predicted reduction. The energy test refuses it, the damping rises to
+  1e-7 to 1e-6, the size of the soft eigenvalue, and the solve moves along
+  the orbit in steps of 1e-4 m, about twelve of them on this level.
+- `reshuffle_gauge` (off by default, set by `nested_equilibrium` for the
+  minimising fixed-boundary solve) takes the reshuffles as a gauge: every
+  step is the minimiser of the damped model orthogonal to the reshuffles R
+  of its iterate, s − Z (RᵀZ)⁻¹ Rᵀ s with Z = (H + shift)⁻¹ R, and the
+  gradient is measured without its part along R (`ideal_map_free_gradient`).
+  Newton steps on 12, 16, 20 and 24 nodes (24: first level + final level):
+
+  | deck | without | with |
+  |---|---|---|
+  | CTH | 18, 23, 24, 18 + 36 | 13, 16, 22, 13 + 18 |
+  | QA | 16, 26, 30, 16 + 19 | 15, 23, 27, 15 + 13 |
+
+  The last projected gradients of the CTH final level are 4.5e-6, 2.0e-7 and
+  1.2e-10 of g0. The part of the gradient along R that remains is 2.7e-4 of
+  g0 on 12 nodes and 1.8e-6 on 24.
+- The gauge costs accuracy near the axis. Against the solution on 32 nodes
+  (P4, 8 modes), QA on 12, 16, 20, 24 nodes: axis max |dR| 7.7e-5, 1.4e-5,
+  2.3e-6, 2.6e-6 m without and 1.1e-4, 3.4e-5, 1.3e-5, 5.7e-6 m with the
+  gauge, |B| on s = 0.25 (relative rms) 1.2e-4, 1.8e-5, 1.2e-5, 8.0e-6 and
+  1.4e-4, 4.0e-5, 1.7e-5, 7.9e-6, s = 0.5 within 8 %. On CTH the distances of
+  both surfaces to VMEC++ (ns 201) change by at most 1.2 % on 12 and 24
+  nodes. The minimum of the
+  discrete W along the orbit is the more accurate state, and with the gauge
+  the end state depends on the start.
+- The reshuffles are relabellings only on a reference whose flux function
+  depends on ρ alone (`ideal_seed_3d_init`). On the Solov'ev reference of
+  the `continuation` test the gauge raises the exact-flux error from 1.5e-6
+  to 2.0e-4 while the direct solve falls from 52 to 13 Hessians.
+- Open: a step that follows the orbit and returns to the minimum of W along
+  it. One correction with the factor of the refused step, orthogonal to R,
+  takes the final level from 36 to 31 steps only, because the soft
+  eigenvalues above 7.8e-5 amplify it.
+
 Converged when the reduced free gradient falls by 1e-6 (tests; seed ladders
 stop at 1e-11 x the gradient of X0 = id). Element energy, gradient and
 Hessian blocks are OpenMP-parallel over cells. The report gives wall time for

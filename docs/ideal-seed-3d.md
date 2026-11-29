@@ -244,9 +244,10 @@ preserves its determinant and its product with the frozen density. Thus it
 preserves the physical field and energy in the continuum. These four exact
 identities supplement the initializer's existing five identities.
 
-Finite-element interpolation need not preserve this gauge exactly. Near-null
-phase directions are a possible source of slow damped Newton convergence;
-that explanation requires numerical evidence at the state under test. The
-proof alone establishes neither a discrete nullspace nor quadratic Newton
+Finite-element interpolation need not preserve this gauge exactly. On the CTH
+deck these phase directions are the two softest eigenvectors of the Hessian
+and the cause of the slow Newton tail
+([measurements](ideal-map-3d.md#solver), "Newton tail and the reshuffles").
+The proof alone establishes neither a discrete nullspace nor quadratic Newton
 convergence. The manufactured continuation test checks interior interpolation,
 retention of new harmonics and preservation of the physical wall.

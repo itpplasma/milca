@@ -75,7 +75,7 @@ module milca_ideal_map
     public :: ideal_map_solve_report_t, ideal_map_eliminate_omega
     public :: ideal_map_gauge_project, ideal_map_angle_enable, ideal_map_angle_rdof
     public :: ideal_map_angle_value, ideal_map_parallel_mass
-    public :: ideal_map_relabel_space, ideal_map_relabel_project
+    public :: ideal_map_relabel_space, ideal_map_relabel_project, ideal_map_free_gradient
     integer, parameter, public :: IDEAL_MAP_OK = 0, IDEAL_MAP_FOLDED = 1, &
         IDEAL_MAP_NOT_CONVERGED = 2, IDEAL_MAP_SOLVE_FAILED = 3, &
         IDEAL_MAP_BAD_INPUT = 4
@@ -135,6 +135,14 @@ module milca_ideal_map
         ! Position gauge instead of transversals + axis expansion + omega.
         logical :: position_gauge = .false.
         real(dp) :: initial_damping = 1.0e-6_dp
+        ! Position gauge, minimising solve: the reshuffles theta -> theta +
+        ! f(rho), f(1) = 0 (ideal_map_relabel_space with its defaults), are
+        ! relabellings of the continuum and soft directions of the discrete
+        ! Hessian. True: they are a gauge. Every Newton step is orthogonal
+        ! to the reshuffles of its iterate and the gradient is measured
+        ! without its part along them, a discretisation error and no force.
+        ! False: W is minimised along their orbit as well.
+        logical :: reshuffle_gauge = .false.
         ! Parallel-only Levenberg-Marquardt term (non-nested solve; 0: off).
         ! The trial matrix is H + kappa_k M_par + mu diag(H) with M_par from
         ! ideal_map_parallel_mass and kappa_k = parallel_damping
@@ -1086,6 +1094,29 @@ contains
         real(dp), intent(in) :: basis(:, :)
         real(dp), intent(inout) :: v(:)
         v = v - matmul(basis, matmul(v, basis))
+    end subroutine
+
+    subroutine ideal_map_free_gradient(map, gradient, gred, status, reshuffles)
+        ! The reduced gradient that the minimising ideal_map_solve drives to
+        ! zero, from the coefficient gradient at map%x: zero on the fixed
+        ! dofs and, with map%reshuffle_gauge, without its part along the
+        ! reshuffles of map%x. reshuffles: their basis (no columns without
+        ! the gauge).
+        type(ideal_map_t), intent(in) :: map
+        real(dp), intent(in) :: gradient(:)
+        real(dp), intent(out) :: gred(:)
+        integer, intent(out) :: status
+        real(dp), allocatable, intent(out), optional :: reshuffles(:, :)
+        real(dp), allocatable :: basis(:, :)
+        call ideal_map_reduce(map, gradient, gred)
+        where (map%fixed) gred = 0
+        status = IDEAL_MAP_OK
+        allocate (basis(map%nred, 0))
+        if (map%position_gauge .and. map%reshuffle_gauge) then
+            call ideal_map_relabel_space(map, map%x, basis, status)
+            if (status == IDEAL_MAP_OK) call ideal_map_relabel_project(basis, gred)
+        end if
+        if (present(reshuffles)) call move_alloc(basis, reshuffles)
     end subroutine
 
     subroutine ideal_map_prolong(fine, coarse, status)
@@ -2688,6 +2719,8 @@ contains
         real(dp), allocatable :: grad(:), gred(:), step(:), full(:), diag(:)
         real(dp), allocatable :: trial(:, :, :), rhs(:), shift(:), trial_angle(:)
         logical, allocatable :: omask(:), damped(:)
+        ! reshuffles of the iterate, left out of the minimisation
+        real(dp), allocatable :: reshuffle(:, :)
         real(dp) :: energy, trial_energy, g0, gnorm, mu, minjac, scale, alpha
         real(dp) :: cap_x, cap_w, t0, trial_minjac, prediction, damping_divisor
         integer :: it, i, k, tries, estatus
@@ -2723,8 +2756,8 @@ contains
         if (estatus /= IDEAL_MAP_OK) then
             status = IDEAL_MAP_FOLDED; return
         end if
-        call ideal_map_reduce(map, grad, gred)
-        where (map%fixed) gred = 0
+        call free_gradient()
+        if (estatus /= IDEAL_MAP_OK) return
         g0 = norm2(gred); gnorm = g0
         ginit = g0
         report%initial_gradient = g0
@@ -2797,6 +2830,7 @@ contains
                         mu = mu*10; cycle
                     end if
                     call sparse_solve(solver, rhs, step, sstatus)
+                    if (status_ok(sstatus)) call leave_out_reshuffles()
                     if (.not. status_ok(sstatus)) then
                         status = IDEAL_MAP_SOLVE_FAILED; call cleanup(); return
                     end if
@@ -2860,8 +2894,10 @@ contains
                 t0 = wall_seconds()
                 call ideal_map_energy(map, map%x, energy, estatus, grad, minjac)
                 report%energy_s = report%energy_s + wall_seconds() - t0
-                call ideal_map_reduce(map, grad, gred)
-                where (map%fixed) gred = 0
+                call free_gradient()
+                if (estatus /= IDEAL_MAP_OK) then
+                    status = IDEAL_MAP_SOLVE_FAILED; call cleanup(); return
+                end if
             end if
             gnorm = norm2(gred)
             report%energy = energy; report%gradient = gnorm/g0
@@ -2880,6 +2916,40 @@ contains
         if (gnorm <= tolerance*g0) status = IDEAL_MAP_OK
         call cleanup()
     contains
+        subroutine free_gradient()
+            ! gred from grad at map%x. The minimisation runs on the quotient
+            ! by the reshuffles (ideal_map_free_gradient).
+            if (seek_stationary .or. nested) then
+                call ideal_map_reduce(map, grad, gred)
+                where (map%fixed) gred = 0
+                estatus = IDEAL_MAP_OK
+                allocate (reshuffle(map%nred, 0))
+            else
+                call ideal_map_free_gradient(map, grad, gred, estatus, reshuffle)
+            end if
+        end subroutine
+
+        subroutine leave_out_reshuffles()
+            ! step <- minimiser of the damped model orthogonal to the
+            ! reshuffles R: step - Z (R^T Z)^-1 R^T step, Z = (H + shift)^-1 R.
+            ! A step along R is the tangent of a curved orbit: it leaves the
+            ! orbit at second order and raises W at fourth order, and the
+            ! damping that keeps W falling then shortens the step to a crawl.
+            real(dp), allocatable :: slide(:, :), small(:, :), w(:)
+            integer :: col, local
+            if (size(reshuffle, 2) == 0) return
+            allocate (slide(map%nred, size(reshuffle, 2)))
+            do col = 1, size(reshuffle, 2)
+                call sparse_solve(solver, reshuffle(:, col), slide(:, col), sstatus)
+                if (.not. status_ok(sstatus)) return
+            end do
+            small = matmul(transpose(reshuffle), slide)
+            call symmetric_eigen(small, w, local)
+            if (local /= IDEAL_MAP_OK .or. .not. w(1) > 0) error stop &
+                'ideal_map_solve: reshuffles dependent in a positive definite matrix'
+            step = step - matmul(slide, matmul(small, matmul(matmul(step, reshuffle), small)/w))
+        end subroutine
+
         subroutine stationary_line_search()
             ! Use the same pivoted Hessian factor for the Newton direction
             ! and every trial correction. A root can have negative curvature.
