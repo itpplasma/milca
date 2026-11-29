@@ -1576,6 +1576,33 @@ add_test(NAME equilibrium_nested_spline-fourier-tokamak COMMAND ${CMAKE_COMMAND}
     -P ${CMAKE_SOURCE_DIR}/test/check_nested_equilibrium.cmake)
 set_tests_properties(equilibrium_nested_spline-fourier-tokamak PROPERTIES
     ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
+# Spline-Fourier map in GVEC's lambda space on public decks at GVEC's
+# resolution (test/data/gvec-match/public, case.txt: elements degree mpol ntor
+# W_GVEC): W to 1e-10 relative and the axis to 5e-5 m. Both solvers stop on
+# the flat relabelling valley of this energy (docs/spline-fourier-map.md),
+# measured 3e-11 in W and 2e-5 m on the axis.
+add_executable(test_spline_fourier_gvec_app test/test_spline_fourier_gvec_app.f90)
+target_link_libraries(test_spline_fourier_gvec_app PRIVATE milca_io)
+foreach(case analytic_gs_elliptok tokamak_gvecrun qa_lowres li383_lowres w7x)
+    set(dir ${CMAKE_SOURCE_DIR}/test/data/gvec-match/public/${case})
+    file(STRINGS ${dir}/case.txt spec)
+    separate_arguments(spec UNIX_COMMAND "${spec}")
+    list(SUBLIST spec 0 4 resolution)
+    string(REPLACE ";" " " resolution "${resolution}")
+    list(GET spec 4 wgvec)
+    set(axis "")
+    if(EXISTS ${dir}/gvec_axis.txt)
+        set(axis ${dir}/gvec_axis.txt)
+    endif()
+    add_test(NAME equilibrium_nested_sf-gvec-${case} COMMAND ${CMAKE_COMMAND}
+        -DAPP=$<TARGET_FILE:nested_equilibrium> -DIMPORT=$<TARGET_FILE:milca_import>
+        -DCHECK=$<TARGET_FILE:test_spline_fourier_gvec_app> -DDECK=${dir}/input.${case}
+        "-DRESOLUTION=${resolution}" -DKEYS=${dir}/milca.keys -DWGVEC=${wgvec} -DTOLW=1e-10
+        -DAXIS=${axis} -DTOLAXIS=5e-5 -DWORK=${CMAKE_BINARY_DIR}/nested-sf-gvec-${case}
+        -P ${CMAKE_SOURCE_DIR}/test/check_spline_fourier_gvec_app.cmake)
+    set_tests_properties(equilibrium_nested_sf-gvec-${case} PROPERTIES
+        ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4 TIMEOUT 300)
+endforeach()
 # A run in a working directory without output/ still writes its result.
 add_test(NAME equilibrium_nested_fresh-directory COMMAND ${CMAKE_COMMAND}
     -DAPP=$<TARGET_FILE:nested_equilibrium>
