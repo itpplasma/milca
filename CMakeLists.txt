@@ -1612,6 +1612,25 @@ foreach(case analytic_gs_elliptok tokamak_gvecrun qa_lowres li383_lowres w7x)
     set_tests_properties(equilibrium_nested_sf-gvec-${case} PROPERTIES
         ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4 TIMEOUT 300)
 endforeach()
+# CEMV direction on the same decks: W to 1e-9 of GVEC's (measured 3e-10 on
+# QA, CEMV above, as both are upper bounds) and the axis (zero of u) to 5e-5 m.
+foreach(case qa_lowres)
+    set(dir ${CMAKE_SOURCE_DIR}/test/data/gvec-match/public/${case})
+    file(STRINGS ${dir}/case.txt spec)
+    separate_arguments(spec UNIX_COMMAND "${spec}")
+    list(SUBLIST spec 0 4 resolution)
+    string(REPLACE ";" " " resolution "${resolution}")
+    list(GET spec 4 wgvec)
+    add_test(NAME equilibrium_nested_sf-cemv-${case} COMMAND ${CMAKE_COMMAND}
+        -DAPP=$<TARGET_FILE:nested_equilibrium> -DIMPORT=$<TARGET_FILE:milca_import>
+        -DCHECK=$<TARGET_FILE:test_spline_fourier_gvec_app> -DDECK=${dir}/input.${case}
+        "-DRESOLUTION=${resolution}" -DKEYS=${dir}/milca.keys "-DEXTRA=direction = 'cemv',"
+        -DWGVEC=${wgvec} -DTOLW=1e-9 -DAXIS=${dir}/gvec_axis.txt -DTOLAXIS=5e-5
+        -DWORK=${CMAKE_BINARY_DIR}/nested-sf-cemv-${case}
+        -P ${CMAKE_SOURCE_DIR}/test/check_spline_fourier_gvec_app.cmake)
+    set_tests_properties(equilibrium_nested_sf-cemv-${case} PROPERTIES
+        ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4 TIMEOUT 300)
+endforeach()
 # A run in a working directory without output/ still writes its result.
 add_test(NAME equilibrium_nested_fresh-directory COMMAND ${CMAKE_COMMAND}
     -DAPP=$<TARGET_FILE:nested_equilibrium>
