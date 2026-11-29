@@ -43,6 +43,9 @@ case $k in
     cemv-L3) sf 16 4 10 8 "direction = 'cemv'," ;;
     cemv-L4) sf 24 4 12 10 "direction = 'cemv'," ;;
     cemv-REF) sf 32 5 14 12 "direction = 'cemv'," ;;
+    cemvs-L3) sf 16 4 10 8 "direction = 'cemv', cemv_chart = 'solved', stationary = .true.," ;;
+    cemvs-L4) sf 24 4 12 10 "direction = 'cemv', cemv_chart = 'solved', stationary = .true.," ;;
+    cemvs-REF) sf 32 5 14 12 "direction = 'cemv', cemv_chart = 'solved', stationary = .true.," ;;
     tri-24) milca "boundary_nodes = 24, degree = 3, map_ntor = 6," ;;
     tri-fine) milca "boundary_nodes = 32, degree = 4, map_ntor = 8," ;;
     tris-24) milca "boundary_nodes = 24, degree = 3, map_ntor = 6, stationary = .true.," ;;

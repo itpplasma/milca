@@ -651,8 +651,12 @@ contains
         integer :: rate, count0, count1, i, j, k, local
         call system_clock(count0, rate)
         if (cemv_chart == 'solved') then
-            call sf_map_solve(sf, tolerance, max_iterations, sf_report, solve_status, &
-                verbose=sf_verbose())
+            if (stationary) then
+                call sf_pressure_continuation(sf, sf_report, solve_status)
+            else
+                call sf_map_solve(sf, tolerance, max_iterations, sf_report, solve_status, &
+                    verbose=sf_verbose())
+            end if
             if (solve_status /= SF_OK) call fail('spline_fourier: the chart solve did not converge')
             print '(a,es24.15,a,i0)', 'cemv: chart = solved VMEC-direction map, W ', &
                 sf_report%energy, '  Newton ', sf_report%iterations
