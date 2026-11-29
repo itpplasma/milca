@@ -26,7 +26,7 @@ this namelist from GVEC, DESC, SPECTRE and VMEC inputs
 | `iota_values(:)`, `iota_slopes(:)`, `pressure_values(:)`, `pressure_slopes(:)`, `current_values(:)`, `current_slopes(:)` | values and s-derivatives at the knots of a piecewise cubic Hermite profile; pressure in Pa, current in A | 0 |
 | `boundary_nodes`, `degree` | disc mesh of the final level; `boundary_nodes = -1` chooses it by `mesh_tolerance` | -1, 3 |
 | `mesh_tolerance` | largest accepted `mesh_error` with `boundary_nodes = -1` | 1e-4 |
-| `ladder_nodes(:)`, `ladder_degree(:)` | coarser levels solved first; each corrects the next seed (`ideal_map_prolong_correction`) | none |
+| `ladder_nodes(:)`, `ladder_degree(:)` | coarser levels solved first; each corrects the next seed (`ideal_map_prolong_correction`); `ladder_nodes = 0` solves the final level directly | one level at `boundary_nodes/2` and `degree` when `boundary_nodes >= 24` and not `stationary` |
 | `angle_mpol` | poloidal modes of the boundary field-line angle; -1 pins the boundary angle | -1 |
 | `tolerance`, `max_iterations` | free reduced-gradient reduction and Newton limit per level | 1e-8, 200 |
 | `stationary` | solve for a stationary point at fixed boundary and prescribed rotational transform | false |

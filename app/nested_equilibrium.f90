@@ -152,7 +152,7 @@ program nested_equilibrium
     nfp = 1; mpol = 1; ntor = 0; phiedge = 1
     rbc = 0; rbs = 0; zbc = 0; zbs = 0; iota = 0; pressure = 0
     boundary_nodes = -1; degree = 3; tolerance = 1e-8_dp; max_iterations = 200
-    angle_mpol = -1; ladder_nodes = 0; ladder_degree = 0
+    angle_mpol = -1; ladder_nodes = -1; ladder_degree = 0
     parallel_damping = 1.0e-2_dp
     stationary = .false.
     prescribe_current = .false.; current = 0; max_current_iterations = 30
@@ -205,6 +205,16 @@ program nested_equilibrium
     use_bem = vacuum == 'bem' .or. (vacuum == 'auto' .and. ntor == 0 .and. map_ntor <= 0)
     if (free_boundary .and. use_bem .and. (ntor /= 0 .or. map_ntor > 0)) &
         error stop 'nested_equilibrium: vacuum = bem needs an axisymmetric deck'
+    ! Default ladder: one level at half the boundary nodes takes the damped,
+    ! indefinite first Newton steps at a quarter of the cost (QA 24-3: 46 s
+    ! instead of 64 s, surfaces within 2 um); ladder_nodes = 0 solves directly.
+    if (ladder_nodes(1) < 0) then
+        ladder_nodes = 0
+        if (boundary_nodes >= 24 .and. .not. stationary) then
+            ladder_nodes(1) = boundary_nodes/2; ladder_degree(1) = degree
+        end if
+    end if
+    where (ladder_nodes < 0) ladder_nodes = 0
     call run%open_resolved(unit)
     write (unit, nml=nested_input)
     call run%close_resolved(unit)
