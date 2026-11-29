@@ -242,11 +242,12 @@ map's toroidal modes `map_ntor` and `boundary_nodes`, with automatic
 resolution `fourier_error` and `mesh_error`, the final solve's wall seconds
 (`energy_seconds`, `hessian_seconds`, `factor_seconds`) and counts
 (`factorizations`, `indefinite_trials`, `analyses`), and the global attribute
-`converged`. A seed that is not admitted, a folded map met by a readback or a
-failed correction ends the run with exit status 0, `converged = "false"` and
-the global attribute `failure` giving the reason; invalid input stops with an
-error. Volume integrals use collapsed Gauss-Legendre on each triangle and
-the trapezoidal rule in phi; the mean area is int dV/R / (2 pi).
+`converged`. A seed that is not admitted, a folded map, a failed correction
+or a vanishing matched iota ends the run with exit status 1,
+`converged = "false"` and the global attribute `failure` giving the reason;
+invalid input stops with an error. Volume integrals use collapsed
+Gauss-Legendre on each triangle and the trapezoidal rule in phi; the mean
+area is int dV/R / (2 pi).
 
 These are candidate values: `mesh_error` and `fourier_error` estimate the
 truncation from two levels each; no bound is reported.

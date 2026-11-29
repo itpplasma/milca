@@ -394,11 +394,13 @@ program nested_equilibrium
             //'newton factor, slide system, exact blocks, map steps, newton solve', &
             (fb_prof_calls(venv), fb_prof_seconds(venv), venv=1, 13)
     end block
+    if (iota_vanishes) stop 1
 contains
 
     subroutine fail(reason)
         ! A state that cannot be solved or read back is a result, not a crash:
-        ! write converged = false with the reason and stop.
+        ! write converged = false with the reason. The exit status tells
+        ! scripts that there is no equilibrium.
         character(*), intent(in) :: reason
         print '(2a)', 'nested_equilibrium: ', reason
         call result%create(run)
@@ -406,7 +408,7 @@ contains
         call result%attribute('converged', 'false')
         call result%attribute('failure', reason)
         call result%close()
-        stop
+        stop 1
     end subroutine
 
     subroutine benchmark_export()
