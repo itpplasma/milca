@@ -45,6 +45,8 @@ case $k in
     cemv-REF) sf 32 5 14 12 "direction = 'cemv'," ;;
     tri-24) milca "boundary_nodes = 24, degree = 3, map_ntor = 6," ;;
     tri-fine) milca "boundary_nodes = 32, degree = 4, map_ntor = 8," ;;
+    tris-24) milca "boundary_nodes = 24, degree = 3, map_ntor = 6, stationary = .true.," ;;
+    tris-fine) milca "boundary_nodes = 32, degree = 4, map_ntor = 8, stationary = .true.," ;;
     vmecpp-101) $GUARD $GUARD_GIB $PY $S/benchmarks/cemv-vs-vmec/run_vmecpp.py "$deck" out \
         --ns 101 --mpol 8 --ntor 6 --ftol 1e-12 --threads 8 > run.log 2>&1 ;;
     vmecpp-201) $GUARD $GUARD_GIB $PY $S/benchmarks/cemv-vs-vmec/run_vmecpp.py "$deck" out \
