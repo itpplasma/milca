@@ -115,6 +115,12 @@ $-\tfrac12g^Td+\tfrac12\delta\,d^T\mathrm{diag}(H)d$ (`inertia_newton_t`).
 Stop at $|g|\le\mathrm{tol}\,|g_0|$, or after three steps inside the
 roundoff band of $W$ with $|g|\le\mathrm{tol}^{1/2}|g_0|$ (the valley).
 
+**Folds.** $J=R\,(R_\rho Z_\theta-R_\theta Z_\rho)$ is a polynomial of degree $3p-1$ in $\rho$ on each element (and $J/\rho$ on the first), so its values at $3p$ Chebyshev nodes give its Bernstein coefficients $\beta_j$ and
+
+$$\min_{\rho\in[\rho_{e-1},\rho_e]}J\ \ge\ \min_j\beta_j . \tag{19}$$
+
+`sf_map_fold_check` evaluates (19) on an angular grid twice as fine as the quadrature, halving an inconclusive segment by de Casteljau up to six times. A Newton trial that fails it is rejected and damped, a folded start fails, and a folded converged map ends the app with exit 1. A map positive at every Gauss point but folded between two of them is flagged (`spline_fourier_map_derivatives`). The check costs 0.3 s of a 17-step QA solve.
+
 ## Matching GVEC
 
 Same elements, degree, modes, quadrature and profiles; fixtures in
