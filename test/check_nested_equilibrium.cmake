@@ -7,7 +7,11 @@ else()
 endif()
 execute_process(COMMAND "${APP}" --config "${CONFIG}" WORKING_DIRECTORY "${WORK}"
     RESULT_VARIABLE status OUTPUT_VARIABLE output ERROR_VARIABLE errors)
-if(NOT status EQUAL 0)
+if(EXPECTED MATCHES "^failure")
+    if(NOT status EQUAL 1)
+        message(FATAL_ERROR "a reported failure must exit with status 1, got ${status}: ${output}${errors}")
+    endif()
+elseif(NOT status EQUAL 0)
     message(FATAL_ERROR "nested_equilibrium failed: ${output}${errors}")
 endif()
 # REFERENCE: the same equilibrium in another input; its result is the expected one
