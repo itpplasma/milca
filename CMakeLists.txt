@@ -554,6 +554,7 @@ target_sources(milca_mhd PRIVATE src/generated/milca_ideal_map_leaves.f90
     src/generated/milca_map_3d_readback_leaves.f90 src/mhd/ideal_seed.f90
     src/generated/milca_ideal_field_angle_leaves.f90
     src/generated/milca_spline_fourier_leaves.f90 src/mhd/spline_fourier_map.f90
+    src/mhd/spline_fourier_flux_map.f90
     src/generated/milca_ideal_seed_3d_leaves.f90
     src/generated/milca_winslow_seed_leaves.f90 src/mhd/winslow_seed.f90 src/mhd/ideal_seed_3d.f90
     src/mhd/map_3d_loop.f90 src/mhd/map_3d_force.f90 src/mhd/nested_seed_input.f90
@@ -569,6 +570,14 @@ set_tests_properties(spline_fourier_map_derivatives PROPERTIES
     ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
 milca_test_labels(spline_fourier_map_derivatives fast CLASSES mhd
     TARGETS test_spline_fourier_map)
+# CEMV on the spline-Fourier basis (docs/flux-map.md, "Spline-Fourier basis").
+add_executable(test_spline_fourier_flux_map test/test_spline_fourier_flux_map.f90)
+target_link_libraries(test_spline_fourier_flux_map PRIVATE milca)
+add_test(NAME spline_fourier_flux_map COMMAND test_spline_fourier_flux_map)
+set_tests_properties(spline_fourier_flux_map PROPERTIES
+    ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
+milca_test_labels(spline_fourier_flux_map fast CLASSES mhd
+    TARGETS test_spline_fourier_flux_map)
 add_executable(test_spline_fourier_gvec test/test_spline_fourier_gvec.f90)
 target_link_libraries(test_spline_fourier_gvec PRIVATE milca)
 foreach(case tokamak rotating_ellipse qa)
@@ -1601,6 +1610,25 @@ foreach(case analytic_gs_elliptok tokamak_gvecrun qa_lowres li383_lowres w7x)
         -DAXIS=${axis} -DTOLAXIS=5e-5 -DWORK=${CMAKE_BINARY_DIR}/nested-sf-gvec-${case}
         -P ${CMAKE_SOURCE_DIR}/test/check_spline_fourier_gvec_app.cmake)
     set_tests_properties(equilibrium_nested_sf-gvec-${case} PROPERTIES
+        ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4 TIMEOUT 300)
+endforeach()
+# CEMV direction on the same decks: W to 1e-9 of GVEC's (measured 3e-10 on
+# QA, CEMV above, as both are upper bounds) and the axis (zero of u) to 5e-5 m.
+foreach(case qa_lowres)
+    set(dir ${CMAKE_SOURCE_DIR}/test/data/gvec-match/public/${case})
+    file(STRINGS ${dir}/case.txt spec)
+    separate_arguments(spec UNIX_COMMAND "${spec}")
+    list(SUBLIST spec 0 4 resolution)
+    string(REPLACE ";" " " resolution "${resolution}")
+    list(GET spec 4 wgvec)
+    add_test(NAME equilibrium_nested_sf-cemv-${case} COMMAND ${CMAKE_COMMAND}
+        -DAPP=$<TARGET_FILE:nested_equilibrium> -DIMPORT=$<TARGET_FILE:milca_import>
+        -DCHECK=$<TARGET_FILE:test_spline_fourier_gvec_app> -DDECK=${dir}/input.${case}
+        "-DRESOLUTION=${resolution}" -DKEYS=${dir}/milca.keys "-DEXTRA=direction = 'cemv',"
+        -DWGVEC=${wgvec} -DTOLW=1e-9 -DAXIS=${dir}/gvec_axis.txt -DTOLAXIS=5e-5
+        -DWORK=${CMAKE_BINARY_DIR}/nested-sf-cemv-${case}
+        -P ${CMAKE_SOURCE_DIR}/test/check_spline_fourier_gvec_app.cmake)
+    set_tests_properties(equilibrium_nested_sf-cemv-${case} PROPERTIES
         ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4 TIMEOUT 300)
 endforeach()
 # A run in a working directory without output/ still writes its result.

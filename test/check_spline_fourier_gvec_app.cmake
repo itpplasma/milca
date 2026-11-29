@@ -1,6 +1,7 @@
 # Import DECK, solve it with spline_fourier at RESOLUTION "elements degree
 # mpol ntor" in GVEC's lambda space, and check W and the axis against GVEC
-# (test_spline_fourier_gvec_app). KEYS: extra namelist keys (optional file).
+# (test_spline_fourier_gvec_app). KEYS: extra namelist keys (optional file),
+# EXTRA: further keys (optional string, e.g. direction = 'cemv',).
 file(REMOVE_RECURSE "${WORK}")
 file(MAKE_DIRECTORY "${WORK}/output")
 execute_process(COMMAND "${IMPORT}" --format vmec "${DECK}" base.nml
@@ -22,7 +23,7 @@ file(READ "${WORK}/base.nml" nml)
 string(REPLACE "&nested_input" "&nested_input
   discretisation = 'spline_fourier', radial_elements = ${elements}, degree = ${degree},
   map_mpol = ${mpol}, map_ntor = ${ntor}, lambda_form = 'spline', tolerance = 1e-10,
-  max_iterations = 400, ${extra}" nml "${nml}")
+  max_iterations = 400, ${extra} ${EXTRA}" nml "${nml}")
 file(WRITE "${WORK}/case.nml" "${nml}")
 set(ENV{MILCA_NESTED_EXPORT} "${WORK}/out")
 execute_process(COMMAND "${APP}" --config case.nml WORKING_DIRECTORY "${WORK}"

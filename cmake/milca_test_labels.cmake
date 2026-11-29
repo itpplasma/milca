@@ -867,6 +867,8 @@ foreach(case analytic_gs_elliptok tokamak_gvecrun qa_lowres li383_lowres w7x)
     milca_test_labels(equilibrium_nested_sf-gvec-${case} fast CLASSES apps
         TARGETS nested_equilibrium milca_import test_spline_fourier_gvec_app)
 endforeach()
+milca_test_labels(equilibrium_nested_sf-cemv-qa_lowres fast CLASSES apps
+    TARGETS nested_equilibrium milca_import test_spline_fourier_gvec_app)
 milca_test_labels(equilibrium_nested_spline-fourier-tokamak fast CLASSES apps
     TARGETS nested_equilibrium test_nested_equilibrium_app)
 milca_test_labels(equilibrium_nested_fresh-directory fast CLASSES apps
