@@ -33,6 +33,11 @@ case $k in
     sf-L3) sf 16 4 10 8 ;;
     sf-L4) sf 24 4 12 10 ;;
     sf-REF) sf 32 5 14 12 ;;
+    sfs-L1) sf 8 3 6 6 "stationary = .true.," ;;
+    sfs-L2) sf 12 3 8 7 "stationary = .true.," ;;
+    sfs-L3) sf 16 4 10 8 "stationary = .true.," ;;
+    sfs-L4) sf 24 4 12 10 "stationary = .true.," ;;
+    sfs-REF) sf 32 5 14 12 "stationary = .true.," ;;
     cemv-L1) sf 8 3 6 6 "direction = 'cemv'," ;;
     cemv-L2) sf 12 3 8 7 "direction = 'cemv'," ;;
     cemv-L3) sf 16 4 10 8 "direction = 'cemv'," ;;
