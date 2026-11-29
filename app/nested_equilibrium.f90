@@ -31,6 +31,8 @@ program nested_equilibrium
     use milca_spline_fourier_map, only: sf_map_t, sf_map_init, sf_map_set_profiles, &
         sf_map_set_boundary, sf_map_initial, sf_map_solve, sf_map_report_t, sf_map_point, &
         sf_map_integrals, sf_map_centroid_axis, sf_map_fold_check, SF_OK, SF_FOLDED
+    use milca_spline_fourier_flux_map, only: sfu_map_t, sfu_report_t, sfu_init, sfu_start, &
+        sfu_solve, sfu_point, sfu_surface_point, sfu_energy, SFU_OK
     use milca_deck_chart, only: deck_axis_chart, deck_boundary_to_chart
     use milca_ideal_free_boundary, only: step_cap_fraction, fb_prof_seconds, fb_prof_calls, ideal_fb_t, ideal_fb_init, ideal_fb_solve, &
         ideal_fb_report_t, ideal_fb_drive_traces, ideal_fb_set_traces, &
@@ -148,6 +150,10 @@ program nested_equilibrium
     ! radial_elements, map_mpol poloidal modes, lambda_form 'spline' or
     ! 'harmonic' and angular_points (theta, phi per period; 0: 4 m + 1).
     character(16) :: discretisation, lambda_form
+    ! spline_fourier direction: 'vmec' (flux coordinates -> space) or 'cemv'
+    ! (space -> flux disc on the chart cemv_chart: 'initial', the start map,
+    ! or 'solved', the solved VMEC-direction map; docs/flux-map.md)
+    character(8) :: direction, cemv_chart
     integer :: radial_elements, map_mpol, angular_points(2)
     ! spline_fourier start axis as VMEC's RAXIS_CC, ZAXIS_CS (cos/sin(-n nfp phi));
     ! all zero: the boundary centroid
@@ -160,7 +166,7 @@ program nested_equilibrium
         pressure_slopes, current_values, current_slopes, map_ntor, fourier_tolerance, mesh_tolerance, &
         iota_nodes, iota_tolerance, free_boundary, mgrid_file, extcur, mgrid_degree, &
         coupling_margin, vacuum, chart, parallel_damping, discretisation, radial_elements, &
-        map_mpol, lambda_form, angular_points, raxis_cc, zaxis_cs
+        map_mpol, lambda_form, angular_points, raxis_cc, zaxis_cs, direction, cemv_chart
 
     nfp = 1; mpol = 1; ntor = 0; phiedge = 1
     rbc = 0; rbs = 0; zbc = 0; zbs = 0; iota = 0; pressure = 0
@@ -178,6 +184,7 @@ program nested_equilibrium
     iota_type = 'power_series'; pressure_type = 'power_series'; current_type = 'power_series'
     discretisation = 'triangle'; radial_elements = 8; map_mpol = -1; lambda_form = 'harmonic'
     angular_points = 0; raxis_cc = 0; zaxis_cs = 0
+    direction = 'vmec'; cemv_chart = 'initial'
     n_knots = 0; profile_knots = 0; iota_values = 0; iota_slopes = 0
     pressure_values = 0; pressure_slopes = 0; current_values = 0; current_slopes = 0
     call run%start('nested_equilibrium')
@@ -446,6 +453,11 @@ contains
         end if
         call sf_map_initial(sf, raxis_n(0:nt), zaxis_n(0:nt), status)
         if (status /= SF_OK) call fail('spline_fourier: initial map')
+        if (direction == 'cemv') then
+            call cemv_spline_fourier(sf, mp, nt)
+            return
+        end if
+        if (direction /= 'vmec') error stop 'nested_equilibrium: direction is vmec or cemv'
         call sf_map_solve(sf, tolerance, max_iterations, sf_report, solve_status, &
             verbose=sf_verbose())
         if (solve_status /= SF_OK) print '(a,i0)', 'spline_fourier: Newton status ', solve_status
@@ -488,6 +500,136 @@ contains
         call result%write('factor_seconds', sf_report%factor_s, 's', 'factorisation and solves')
         call result%close()
         call spline_fourier_export(sf, sf_report)
+    end subroutine
+
+    subroutine cemv_spline_fourier(sf, mp, nt)
+        ! CEMV on the spline-Fourier basis (milca_spline_fourier_flux_map): u
+        ! on the chart sf (the start map, or the solved VMEC-direction map
+        ! with cemv_chart = 'solved'), same elements, degree, modes and grid.
+        type(sf_map_t), intent(inout) :: sf
+        integer, intent(in) :: mp, nt
+        type(sf_map_t) :: basis
+        type(sf_map_report_t) :: sf_report
+        type(sfu_map_t) :: fm
+        type(sfu_report_t) :: report
+        real(dp) :: current_edge, energy, mag, t0, t1, inverse, rz(2), u(2), du(2, 3)
+        integer :: rate, count0, count1, i, j, k, local
+        call system_clock(count0, rate)
+        if (cemv_chart == 'solved') then
+            call sf_map_solve(sf, tolerance, max_iterations, sf_report, solve_status, &
+                verbose=sf_verbose())
+            if (solve_status /= SF_OK) call fail('spline_fourier: the chart solve did not converge')
+            print '(a,es24.15,a,i0)', 'cemv: chart = solved VMEC-direction map, W ', &
+                sf_report%energy, '  Newton ', sf_report%iterations
+        else if (cemv_chart /= 'initial') then
+            error stop 'nested_equilibrium: cemv_chart is initial or solved'
+        end if
+        call system_clock(count1)
+        t0 = real(count1 - count0, dp)/rate
+        call sf_map_init(basis, nfp, mp, nt, radial_elements, degree, angular_points(1), &
+            angular_points(2), 0, status)
+        if (status /= SF_OK) call fail('cemv: basis')
+        call sfu_init(fm, basis, sf, profile, phiedge, 1.0_dp, status)
+        if (status /= SFU_OK) call fail('cemv: chart')
+        call sfu_start(fm)
+        call sfu_solve(fm, tolerance, max_iterations, report, solve_status, verbose=sf_verbose())
+        call system_clock(count1)
+        t1 = real(count1 - count0, dp)/rate - t0
+        if (solve_status /= SFU_OK) print '(a,i0)', 'cemv: Newton status ', solve_status
+        call sfu_energy(fm, energy, status, magnetic=mag)
+        call sf_map_integrals(sf, volume, area, magnetic, kinetic, current_edge, status)
+        magnetic = mag; kinetic = mag - energy
+        ! inverse check on the solved chart: s(u(X(rho, theta, phi))) - rho^2
+        inverse = -1
+        if (cemv_chart == 'solved') then
+            inverse = 0
+            do k = 0, 7
+                do j = 0, 31
+                    do i = 1, 20
+                        call sfu_point(fm, i/20.0_dp, 2*pi*j/32, 2*pi*k/(8*nfp), u, du, local)
+                        inverse = max(inverse, abs(sum(u**2) - (i/20.0_dp)**2))
+                    end do
+                end do
+            end do
+        end if
+        raxis = 0
+        do k = 0, 63
+            call sfu_surface_point(fm, sf, 0.0_dp, 0.0_dp, 2*pi*k/(64*nfp), rz, local)
+            if (local /= SFU_OK) call fail('cemv: no zero of u (magnetic axis)')
+            raxis = raxis + rz(1)/64
+        end do
+        print '(a,i0,a,i0,a,i0,a,i0,a,i0,a,es24.15,a,f9.3,a,f9.3,a,es10.2)', 'cemv: elements ', &
+            radial_elements, '  degree ', degree, '  mpol ', mp, '  ntor ', nt, '  Newton ', &
+            report%iterations, '  W ', energy, '  chart s ', t0, '  solve s ', t1, &
+            '  max |s(u(X)) - rho^2| ', inverse
+        print '(a,f8.3,a,f8.3,a,f8.3)', 'cemv: seconds energy ', report%energy_s, '  Hessian ', &
+            report%hessian_s, '  factor ', report%factor_s
+        call result%create(run)
+        call result%attribute('physical_model', 'fixed-boundary nested ideal MHD, prescribed iota')
+        call result%attribute('discretisation', 'spline_fourier')
+        call result%attribute('direction', 'cemv')
+        call result%attribute('cemv_chart', trim(cemv_chart))
+        call result%attribute('converged', merge('true ', 'false', solve_status == SFU_OK))
+        call result%write('volume_p', volume, 'm^3', 'plasma volume')
+        call result%write('aminor_p', sqrt(area/pi), 'm', 'sqrt of mean cross-section area / pi')
+        call result%write('rmajor_p', volume/(2*pi*area), 'm', 'volume / (2 pi mean area)')
+        call result%write('raxis_cc', raxis, 'm', 'toroidal mean of the axis major radius')
+        call result%write('wb', magnetic/(4*pi**2), 'T^2 m^3', &
+            'VMEC normalisation int B^2/2 dV / (2 pi)^2 (mu0 = 1)')
+        call result%write('betatotal', kinetic/magnetic, '1', 'int p dV / int B^2/2 dV')
+        call result%write('energy', energy, 'T^2 m^3', 'int (B^2/2 - mu0 p) dV')
+        call result%write('force_residual', report%gradient/max(tiny(1.0_dp), &
+            report%initial_gradient), '1', 'relative gradient l2')
+        call result%write('iterations', real(report%iterations, dp), '1', 'Newton iterations')
+        call result%write('inverse_check', inverse, '1', &
+            'max |s(u(X(rho,theta,phi))) - rho^2| on the solved chart (-1: not computed)')
+        call result%write('solve_seconds', t1, 's', 'CEMV setup and Newton')
+        call result%write('chart_seconds', t0, 's', 'chart solve (cemv_chart = solved)')
+        call result%close()
+        call cemv_export(fm, sf, energy, report, t0 + t1)
+        if (solve_status /= SFU_OK) stop 1
+    end subroutine
+
+    subroutine cemv_export(fm, sf, energy, report, seconds)
+        ! MILCA_NESTED_EXPORT=DIR: axis, surfaces s = 0.25, 0.5 (angle = arg u,
+        ! the straight-field-line angle) and summary, as spline_fourier_export.
+        type(sfu_map_t), intent(in) :: fm
+        type(sf_map_t), intent(in) :: sf
+        real(dp), intent(in) :: energy, seconds
+        type(sfu_report_t), intent(in) :: report
+        character(512) :: dir
+        real(dp) :: phi, bf(3), rz(2)
+        integer :: length, uu, jj, q, l, st
+        call get_environment_variable('MILCA_NESTED_EXPORT', dir, length)
+        if (length == 0) return
+        call execute_command_line('mkdir -p '//trim(dir))
+        open (newunit=uu, file=trim(dir)//'/axis.txt', status='replace')
+        write (uu, '(a)') '# phi R Z'
+        do jj = 0, 63
+            phi = 2*pi*jj/(nfp*64)
+            call sfu_surface_point(fm, sf, 0.0_dp, 0.0_dp, phi, rz, st)
+            write (uu, '(3es24.16)') phi, rz
+        end do
+        close (uu)
+        do l = 1, 2
+            open (newunit=uu, file=trim(dir)//merge('/surface_s0.25.txt', '/surface_s0.50.txt', &
+                l == 1), status='replace')
+            write (uu, '(a)') '# phi angle R Z |B|'
+            do jj = 0, 63
+                phi = 2*pi*jj/(nfp*64)
+                do q = 0, 127
+                    call sfu_surface_point(fm, sf, 0.25_dp*l, 2*pi*q/128, phi, rz, st, bf)
+                    write (uu, '(5es24.16)') phi, 2*pi*q/128, rz, norm2(bf)
+                end do
+            end do
+            close (uu)
+        end do
+        open (newunit=uu, file=trim(dir)//'/summary.json', status='replace')
+        write (uu, '(a,es24.16,a,i0,a,i0,a,f10.3,3a)') '{"energy_T2m3": ', energy, &
+            ', "unknowns": ', count(.not. fm%fixed), ', "newton_steps": ', report%iterations, &
+            ', "time_s": ', seconds, ', "converged": ', trim(merge('true ', 'false', &
+            solve_status == SFU_OK)), '}'
+        close (uu)
     end subroutine
 
     logical function sf_verbose()
