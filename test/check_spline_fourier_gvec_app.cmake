@@ -1,0 +1,42 @@
+# Import DECK, solve it with spline_fourier at RESOLUTION "elements degree
+# mpol ntor" in GVEC's lambda space, and check W and the axis against GVEC
+# (test_spline_fourier_gvec_app). KEYS: extra namelist keys (optional file).
+file(REMOVE_RECURSE "${WORK}")
+file(MAKE_DIRECTORY "${WORK}/output")
+execute_process(COMMAND "${IMPORT}" --format vmec "${DECK}" base.nml
+    WORKING_DIRECTORY "${WORK}" RESULT_VARIABLE status OUTPUT_VARIABLE out ERROR_VARIABLE err)
+if(NOT status EQUAL 0)
+    message(FATAL_ERROR "milca_import failed: ${out}${err}")
+endif()
+separate_arguments(res UNIX_COMMAND "${RESOLUTION}")
+list(GET res 0 elements)
+list(GET res 1 degree)
+list(GET res 2 mpol)
+list(GET res 3 ntor)
+set(extra "")
+if(KEYS AND EXISTS "${KEYS}")
+    file(READ "${KEYS}" extra)
+    string(STRIP "${extra}" extra)
+endif()
+file(READ "${WORK}/base.nml" nml)
+string(REPLACE "&nested_input" "&nested_input
+  discretisation = 'spline_fourier', radial_elements = ${elements}, degree = ${degree},
+  map_mpol = ${mpol}, map_ntor = ${ntor}, lambda_form = 'spline', tolerance = 1e-10,
+  max_iterations = 400, ${extra}" nml "${nml}")
+file(WRITE "${WORK}/case.nml" "${nml}")
+set(ENV{MILCA_NESTED_EXPORT} "${WORK}/out")
+execute_process(COMMAND "${APP}" --config case.nml WORKING_DIRECTORY "${WORK}"
+    RESULT_VARIABLE status OUTPUT_VARIABLE out ERROR_VARIABLE err)
+if(NOT status EQUAL 0)
+    message(FATAL_ERROR "nested_equilibrium failed: ${out}${err}")
+endif()
+set(args "${WORK}/output/nested_equilibrium.nc" "${WGVEC}" "${TOLW}")
+if(AXIS)
+    list(APPEND args "${WORK}/out/axis.txt" "${AXIS}" "${TOLAXIS}")
+endif()
+execute_process(COMMAND "${CHECK}" ${args} RESULT_VARIABLE status OUTPUT_VARIABLE out
+    ERROR_VARIABLE err)
+if(NOT status EQUAL 0)
+    message(FATAL_ERROR "GVEC comparison failed: ${out}${err}")
+endif()
+message(STATUS "${out}")
