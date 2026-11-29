@@ -2280,29 +2280,46 @@ contains
         real(dp), intent(in) :: x(:, :, :)
         type(csr_matrix_t), intent(inout) :: matrix
         logical, intent(in), optional :: total
-        real(dp), allocatable :: blocks(:, :, :), full(:, :), half(:, :), v(:)
+        interface
+            subroutine dgemm(ta, tb, m, n, k, alpha, a, lda, b, ldb, beta, c, ldc)
+                import :: dp
+                character, intent(in) :: ta, tb
+                integer, intent(in) :: m, n, k, lda, ldb, ldc
+                real(dp), intent(in) :: alpha, beta, a(lda, *), b(ldb, *)
+                real(dp), intent(inout) :: c(ldc, *)
+            end subroutine
+        end interface
+        real(dp), allocatable :: blocks(:, :, :), full(:, :), half(:, :), rows(:, :), wrows(:, :)
+        real(dp), allocatable :: kg(:, :, :)
         real(dp) :: q(3), qd(3, 3), pos(3), d1(3, 3), d2(3, 3, 3), d3(3, 3, 3, 3)
         real(dp) :: dx(3, 3), bv(3), t(3), jac, weight, dphi, f
-        integer :: e, g, j, a, m, nl, nr, nh, i, nrank
+        integer :: e, g, j, a, b, m, nl, nr, nh, i, nrank, row, k, nm3
         logical :: all_components
         all_components = .false.
         if (present(total)) all_components = total
         nrank = merge(3, 1, all_components)
         nl = 3*map%nloc*map%nmode
+        nm3 = 3*map%nmode
         nr = 2*map%nloc*map%nmode + 2*map%npoly*map%nmode
         ! Columns of half: two per local node-mode, one per axis column.
         nh = map%nloc*map%nmode + 2*map%npoly*map%nmode
         dphi = 2*acos(-1.0_dp)/(map%nfp*map%nphi)
         allocate (blocks(nr + map%nangle, nr + map%nangle, map%cells))
         blocks = 0
-        !$omp parallel default(shared) private(e, g, j, a, m, i, q, qd, pos, d1, &
-        !$omp d2, d3, dx, bv, t, jac, weight, f, full, half, v)
-        allocate (full(nl, nl), half(nl, nr), v(nl))
+        !$omp parallel default(shared) private(e, g, j, a, b, m, i, q, qd, pos, d1, &
+        !$omp d2, d3, dx, bv, t, jac, weight, f, full, half, rows, wrows, row, k, kg)
+        allocate (full(nl, nl), half(nl, nr), rows(nrank*map%nphi, nm3), &
+            wrows(nrank*map%nphi, nm3), kg(nm3, nm3, map%nq))
         !$omp do schedule(static)
         do e = 1, map%cells
-            full = 0
-            do j = 1, map%nphi
-                do g = 1, map%nq
+            ! A displacement row is shape(a, g) trig(m, j) t_c(g, j), so the
+            ! planes are summed first: K_g[(c, m), (c', m')] = sum_j w
+            ! trig(m, j) t_c trig(m', j) t_c' (one DGEMM per quadrature point,
+            ! negative rule weights allowed), then full = sum_g shape shape' K_g.
+            do g = 1, map%nq
+                rows = 0; wrows = 0
+                row = 0
+                do j = 1, map%nphi
                     call point_jet(map, e, g, j, x, q, qd)
                     call map%chart%jet(q, pos, d1, d2, d3)
                     dx = matmul(d1, qd)
@@ -2310,9 +2327,12 @@ contains
                     jac = map%sigma*(dx(1, 1)*(dx(2, 2)*dx(3, 3) - dx(2, 3)*dx(3, 2)) &
                         - dx(1, 2)*(dx(2, 1)*dx(3, 3) - dx(2, 3)*dx(3, 1)) &
                         + dx(1, 3)*(dx(2, 1)*dx(3, 2) - dx(2, 2)*dx(3, 1)))
-                    if (.not. norm2(bv) > 0) cycle
+                    if (.not. norm2(bv) > 0) then
+                        row = row + nrank; cycle
+                    end if
                     weight = map%weight(g)*dphi*abs(jac)
                     do i = 1, nrank
+                        row = row + 1
                         ! (DH dq).b = dq.t with t = DH^T b; total: the rows
                         ! of DH (DH^T DH = sum of their outer products).
                         if (all_components) then
@@ -2320,19 +2340,29 @@ contains
                         else
                             t = matmul(transpose(d1), bv/norm2(bv))
                         end if
-                        do a = 1, map%nloc
-                            do m = 1, map%nmode
-                                f = map%shape(a, g)*map%trig(m, j)
-                                v(1 + 3*(m - 1) + 3*map%nmode*(a - 1): &
-                                    3*m + 3*map%nmode*(a - 1)) = f*t
-                            end do
-                        end do
-                        ! Rank-1 update without nl x nl temporaries.
-                        do a = 1, nl
-                            if (v(a) /= 0) full(:, a) = full(:, a) + (weight*v(a))*v
+                        do m = 1, map%nmode
+                            f = map%trig(m, j)
+                            rows(row, 3*m - 2:3*m) = f*t
+                            wrows(row, 3*m - 2:3*m) = (weight*f)*t
                         end do
                     end do
                 end do
+                call dgemm('T', 'N', nm3, nm3, row, 1.0_dp, rows, size(rows, 1), wrows, &
+                    size(rows, 1), 0.0_dp, kg(1, 1, g), nm3)
+            end do
+            do b = 1, map%nloc
+                do a = 1, map%nloc
+                    full(nm3*(a - 1) + 1:nm3*a, nm3*(b - 1) + 1:nm3*b) = 0
+                    do g = 1, map%nq
+                        full(nm3*(a - 1) + 1:nm3*a, nm3*(b - 1) + 1:nm3*b) = &
+                            full(nm3*(a - 1) + 1:nm3*a, nm3*(b - 1) + 1:nm3*b) &
+                            + (map%shape(a, g)*map%shape(b, g))*kg(:, :, g)
+                    end do
+                end do
+            end do
+            ! BLAS need not sum both triangles alike; the mass is symmetric.
+            do a = 1, nl
+                full(a + 1:, a) = full(a, a + 1:)
             end do
             do i = 1, nh
                 call hessian_reduce_half(map, e, i, full, half)
@@ -2345,7 +2375,7 @@ contains
             end do
         end do
         !$omp end do
-        deallocate (full, half, v)
+        deallocate (full, half, rows, wrows, kg)
         !$omp end parallel
         if (matrix%n /= map%nred .or. matrix%nloc /= nr + map%nangle) &
             call csr_build_pattern(map%nred, map%redconn, .false., matrix, &
