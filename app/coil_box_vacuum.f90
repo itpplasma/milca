@@ -56,6 +56,6 @@ program coil_box_vacuum
         ' residual= ', report%residual, ' div= ', report%divergence, &
         ' s= ', real(c1 - c0, dp)/rate
     if (err/sqrt(2*coil_mu0*ee) > max_error) error stop 'field error above max_error'
-    if (trace_lines > 0) call poincare(field, period, trace_lines, trace_periods, &
+    if (trace_lines > 0) call poincare(field, field, map, period, trace_lines, trace_periods, &
         trace_u0, trace_u1, trim(trace_file))
 end program coil_box_vacuum

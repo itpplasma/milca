@@ -30,7 +30,7 @@ module milca_nonnested_mapped
     public :: nn_map_function_i, nn_vector_field_i
     public :: nn_map_set_chart, nn_map_point
     public :: nn_mapped_cartesian_data, nn_mapped_cartesian_error
-    public :: nn_split_field_t
+    public :: nn_split_field_t, nn_map_position
 
     integer, parameter :: METRIC_MAPPED = 0, METRIC_MEAN = 1, METRIC_IDENTITY = 2
     real(dp), parameter :: pi = acos(-1.0_dp)
@@ -196,6 +196,30 @@ contains
         value(EQ_BPHI) = value(EQ_BPHI) + db(2)
         value(EQ_BZ) = value(EQ_BZ) + db(3)
         status = 0
+    end subroutine
+
+    subroutine nn_map_position(field, map, x, phi, y, status)
+        ! Physical (R, Z) at angle phi of the reference point x = (R, Z)
+        ! under the discrete map, the map the solve and nn_split_field_t use.
+        type(free_b_field_t), intent(in) :: field
+        type(nn_map_t), intent(in) :: map
+        real(dp), intent(in) :: x(2), phi
+        real(dp), intent(out) :: y(2)
+        integer, intent(out) :: status
+        real(dp), allocatable :: v0(:, :), g0(:, :)
+        real(dp) :: xi, eta, xr(2), pos(3), p1(3, 3), p2(3, 3), jw
+        integer :: t
+        y = 0
+        call nn_locate(field, [x, phi], t, xi, eta, status)
+        if (status /= 0) return
+        allocate (v0(3, field%fs%nl0), g0(2, field%fs%nl0))
+        call meridian_point_basis(field%fs, field%pb, 0, t, xi, eta, xr, v0, status, &
+            grad=g0)
+        if (status /= 0) return
+        call nn_map_point(map, field%fs%sp(0)%dof(:, t), v0(1, :), g0, x, phi, pos, &
+            p1, p2, jw, status)
+        if (status /= 0) return
+        y = [hypot(pos(1), pos(2)), pos(3)]
     end subroutine
 
     pure function solve3(a, b) result(x)

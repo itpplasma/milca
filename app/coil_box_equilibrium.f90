@@ -118,7 +118,7 @@ program coil_box_equilibrium
     if (2*coil_mu0*pmean/b2mean < beta_range(1) .or. &
         2*coil_mu0*pmean/b2mean > beta_range(2)) error stop '<beta> outside beta_range'
     if (trace_lines > 0) then
-        call poincare(total, period, trace_lines, trace_periods, trace_u0, trace_u1, &
+        call poincare(total, field, map, period, trace_lines, trace_periods, trace_u0, trace_u1, &
             trim(trace_file), distance)
         write (*, '(a,es11.3)') 'largest box / Biot-Savart section distance (m)= ', &
             distance

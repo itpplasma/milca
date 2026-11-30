@@ -11,7 +11,7 @@ module coil_box_setup
     use milca_island_diagnostics, only: island_trace_options_t, island_trace
     use milca_mhd_mesh, only: flux_mesh_t, flux_mesh_build
     use milca_equilibrium_nonnested, only: free_b_field_t, nn_build
-    use milca_nonnested_mapped, only: nn_map_t, nn_map_build, nn_map_point
+    use milca_nonnested_mapped, only: nn_map_t, nn_map_build, nn_map_point, nn_map_position
     use fortfem_meridian_feec_n, only: meridian_qgrad
     implicit none
     private
@@ -91,13 +91,17 @@ contains
         call map_jacobian_range(field, map, nphi)
     end subroutine
 
-    subroutine poincare(field, period, trace_lines, trace_periods, trace_u0, &
-                        trace_u1, trace_file, distance)
+    subroutine poincare(field, base, map, period, trace_lines, trace_periods, &
+                        trace_u0, trace_u1, trace_file, distance)
         ! Lines from the outboard ray theta = 0 of the reference section,
         ! traced period by period in the box field (reference coordinates,
-        ! written mapped to physical) and from the same physical start in the
-        ! closed-form Biot-Savart field. Section phi = 0 mod 2 pi / P.
+        ! written mapped to physical by the discrete map of the field, not
+        ! box_map, which it only approximates) and from the same physical
+        ! start in the closed-form Biot-Savart field. Section phi = 0 mod
+        ! 2 pi / P.
         class(equilibrium_field_t), intent(in) :: field
+        type(free_b_field_t), intent(in) :: base
+        type(nn_map_t), intent(in) :: map
         integer, intent(in) :: period, trace_lines, trace_periods
         real(dp), intent(in) :: trace_u0, trace_u1
         character(len=*), intent(in) :: trace_file
@@ -124,12 +128,20 @@ contains
             u = trace_u0 + (trace_u1 - trace_u0)*(i - 1)/max(1, trace_lines - 1)
             call ref_polar(u, 0.0_dp, x)
             if (kind == 2) then
-                call box_map(x, 0.0_dp, y)
+                call nn_map_position(base, map, x, 0.0_dp, y, st)
+                if (st /= 0) then
+                    last(kind, i) = -1
+                    cycle
+                end if
                 x = y
             end if
             do k = 0, trace_periods
                 if (kind == 1) then
-                    call box_map(x, 0.0_dp, y)
+                    call nn_map_position(base, map, x, 0.0_dp, y, st)
+                    if (st /= 0) then
+                        last(kind, i) = k - 1
+                        exit
+                    end if
                     path(:, k, kind, i) = y
                     call island_trace(field, x, 0.0_dp, 1.0_dp/period, opt, fin, st)
                 else
