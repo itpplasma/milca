@@ -1,12 +1,10 @@
 # Nested equilibrium from a boundary and profiles
 
 `nested_equilibrium --config FILE` solves the fixed-boundary nested 3D map
-equilibrium (the D8 boundary/profile lane, [ideal-seed-3d](ideal-seed-3d.md))
-for a boundary, a toroidal flux and prescribed profiles, or with
+equilibrium ([ideal-seed-3d](ideal-seed-3d.md)) for a boundary, a toroidal flux and prescribed profiles, or with
 `free_boundary` the free-boundary equilibrium in the field of coil groups
 ([free boundary](#free-boundary)), and writes the solved
-state's global quantities to `output/nested_equilibrium.nc`. It is the native
-entry for cross-code comparison with VMEC-class codes. `milca_import` writes
+state's global quantities to `output/nested_equilibrium.nc`. `milca_import` writes
 this namelist from GVEC, DESC, SPECTRE and VMEC inputs
 ([equilibrium-import](equilibrium-import.md)).
 
@@ -46,9 +44,9 @@ this namelist from GVEC, DESC, SPECTRE and VMEC inputs
 | `coupling_margin` | clearance of the coupling surface around the guess, in units of the minor radius | 0.5 |
 | `vacuum` | `auto`: `bem` for an axisymmetric deck, otherwise `shell`; `bem`: sheet current on the plasma boundary, no vacuum mesh (axisymmetric decks only); `shell`: vacuum shell between the plasma and the coupling surface | `auto` |
 
-A `hermite` profile is C1 and cubic on each knot interval; the iota integral
+A `hermite` profile is C1 and cubic on each knot interval, and the iota integral
 from the axis is exact on it. Any other profile form (VMEC's splines, sums of
-arctangents, pedestals) is passed as values and slopes at enough knots; the
+arctangents, pedestals) is passed as values and slopes at enough knots, and the
 interpolation error of that representation belongs to the converter.
 
 With a prescribed current, `iota` is the starting profile. Iota is the
@@ -60,9 +58,10 @@ the s_j:
     F_j(c) = I(s_j; x(c), c) - I_T(s_j) = 0,                                  (1)
 
 with x(c) the map in equilibrium and I(s) = (1/mu0) oint B . dl along the
-image of the reference circle s at phi = 0. The circle is cut at its
+image of the reference circle s at phi = 0. VMEC's toroidal current
+(`CURTOR`) has the opposite sign. The circle is cut at its
 crossings with the straight cell edges, which a quadratic gives exactly, and
-every arc lies in one cell, where Gauss-Legendre with 8 points converges
+every arc lies in one cell, where 8-point Gauss-Legendre converges
 spectrally (`milca_map_3d_loop`). The arcs depend only on the reference mesh
 and are built once per level.
 
@@ -95,14 +94,14 @@ on the axis, is therefore reported as a `failure` before the seed.
 The current is matched pointwise because the energy weighs iota with s near
 the axis: for a large-aspect-ratio circle the poloidal field energy is
 proportional to int s iota^2 ds. dW/dc_k = mu0 phiedge int I l_k ds (l_k the iota
-of c = e_k) holds on the discrete map (to 4e-5 against the loop integral on
-the circular case), but a Galerkin match of these weak currents fixes iota
-only in that weighted norm. On the circular case its iota on axis moved
-between 0.59 and 0.72 from mesh to mesh, and raising the polynomial degree on
-a fixed mesh changed the observables by 2e-2 to 3e-1 instead of less.
+of c = e_k) holds on the discrete map, but a Galerkin match of these weak
+currents fixes iota only in that weighted norm, so the axis iota is not
+determined and does not converge under mesh or degree refinement.
 
 With `iota_nodes = -1` the nodes start at 6 and are raised by 2 until the
-change of the observables, `iota_error`, is at most `iota_tolerance`.
+change of the observables, `iota_error`, is at most `iota_tolerance`. A
+ladder whose change does not shrink stops there: the mesh then limits the
+pointwise iota.
 
 The resolution is chosen by the change of the observables between levels:
 wb (relative), raxis/aminor_p and iota on axis and edge. With
@@ -133,21 +132,6 @@ chart. The volume, wb, raxis and ctor are evaluated through the chart jet.
 The deck chart takes a fixed boundary and prescribed iota, and
 `MILCA_NESTED_EXPORT` needs the cylindrical chart.
 
-Both charts on the helical ellipse of
-`examples/nested-equilibrium/helical-ellipse.nml` (nfp 5, 0.13 m x 0.16 m
-section on a 5 cm helix, 24 boundary nodes, degree 3, `angle_mpol = 4`):
-
-| Chart | `map_ntor` | raxis (m) | wb (T^2 m^3) | ctor (A) |
-|---|---|---|---|---|
-| cylindrical | 3 | 0.7834800 | 1.2632465e-3 | 30757 |
-| deck | 3 | 0.7834799 | 1.2632559e-3 | 30257 |
-| deck | 6 | 0.7834799 | 1.2632533e-3 | 30761 |
-| deck | 8 | 0.7834799 | 1.2632533e-3 | 30759 |
-
-The test `equilibrium_nested_deck-chart` checks the deck chart at 12 nodes
-against the cylindrical chart within the tolerances of
-`test_nested_equilibrium_app`.
-
 With `stationary = .true.`, the Newton step solves \(H d = -g\), where
 \(H\) is the undamped Hessian and \(g\) is the free energy gradient. The
 line search reduces \(\|H^{-1} g_{\mathrm{trial}}\|_2\) with \(H\) held
@@ -156,21 +140,12 @@ refinement transfers the solved geometry and field-line angle and retains
 the target level's boundary. The stopping tolerance is a fraction of the
 free-gradient norm of the uncorrected seed at that level.
 
-The cost grows steeply with the interior modes. For the rotating ellipse
-nfp = 5, R0 = 5, 16 boundary nodes, at 8 threads:
-
-| map_ntor | 2 | 4 | 8 | 12 | 16 |
-|---|---|---|---|---|---|
-| wall time (s) | 2.3 | 4.9 | 36 | 109 | 114 |
-| peak memory (GB) | 0.11 | 0.31 | 1.0 | 2.1 | 3.6 |
-
-Memory grows like map_ntor^2, about 14 GB at 32 and 58 GB at 64 modes on this
-mesh. The energy sees the map only at its
+The energy sees the map only at its
 quadrature points, so the continued start of a level can reach a stationary
-point that folds between them; the volume-integral points detect the fold,
+point that folds between them. The volume-integral points detect the fold,
 and that level is solved again from its Winslow seed. A level whose map still
-folds does not resolve the map: a fold on a plane of the energy's toroidal
-quadrature lies between in-plane points and raises the mesh, a fold only
+folds does not resolve the map. A fold on a plane of the energy's toroidal
+quadrature lies between in-plane points and raises the mesh, and a fold only
 between those planes raises the toroidal modes (the interior of a boundary
 with a large axis excursion needs more harmonics than the boundary). With
 that resolution fixed or at its limit the run ends with a `failure`.
@@ -186,7 +161,7 @@ The boundary must run counterclockwise in (R, Z) for increasing theta. A
 boundary given in an arbitrary poloidal angle (every VMEC input) needs
 `angle_mpol >= 0`: with the boundary angle pinned, the field lines on the wall
 are tied to that angle and the solve converges to a different, constrained
-state (on the circular test case the axis is then 8-20 mm off).
+state with a displaced axis.
 
 ## Free boundary
 
@@ -194,7 +169,7 @@ With `free_boundary` the plasma map of the
 [3D free boundary](free-boundary-nested-map-3d.md#10-free-boundary-decks-of-the-nested-equilibrium-app)
 is solved on the cylindrical chart with the per-n exterior. The vacuum field
 is sum_k `extcur(k)` b_k with b_k group k of the mgrid file at unit current
-(`mgrid_mode` 'S'; a raw grid 'R' is divided by `raw_coil_cur`). The grid is
+(`mgrid_mode` 'S', a raw grid 'R' is divided by `raw_coil_cur`). The grid is
 interpolated in (R, Z) by the tensor Lagrange polynomial of degree
 `mgrid_degree` (error O(h^(degree + 1))), and across its planes by the exact
 discrete Fourier series. The toroidal flux is positive: a deck with a negative
@@ -203,10 +178,10 @@ toroidal field reverses the signs of all `extcur` and of the current.
 An axisymmetric deck takes `vacuum = 'bem'` by default: the vacuum is the
 coil field plus a sheet current on the plasma boundary, whose energy is a
 boundary integral of the Grad-Shafranov single layer
-(theory/derivations/free-boundary-plasma-boundary-bem.md), solved by the
-inertia-controlled Newton. The coil flux is fitted by ring sources to the
-grid nodes inside Gamma_c, which only selects those nodes; the misfit is
-printed. An up-down symmetric deck holds the vertical position. The result
+([derivation](../theory/derivations/free-boundary-plasma-boundary-bem.md)),
+solved by the inertia-controlled Newton. The coil flux is fitted by ring
+sources to the grid nodes inside Gamma_c, which only selects those nodes, and
+the misfit is printed. An up-down symmetric deck holds the vertical position. The result
 records the vacuum used in the attribute `vacuum`.
 
 The coupling surface Gamma_c is an axisymmetric curve that keeps
@@ -219,7 +194,7 @@ is the ellipse inscribed in the mean bounding box of the sections.
 A prescribed current fixes the circulation c = mu0 I(1) of the vacuum field.
 Before the first free-boundary solve the interior of the guess is brought to
 fixed-boundary equilibrium with the current matched there, so that the
-plasma's edge current equals c from the start; the free-boundary current is
+plasma's edge current equals c from the start. The free-boundary current is
 then matched as in (1) and (2), with dx/dc from the slide-gauged KKT matrix of
 the free boundary (`ideal_fb_sensitivity`). With prescribed iota, c is set to
 mu0 times the solved edge current by secant steps. Further mesh and toroidal
@@ -229,8 +204,8 @@ is not used: the boundary nodes move freely.
 With `discretisation = 'spline_fourier'` the boundary slot of the
 spline-Fourier map is free and the exterior is a fit of point sources inside
 the plasma to the Neumann data of the coil field
-([spline-fourier-map](spline-fourier-map.md#free-boundary)); prescribed iota
-only, no Gamma_c. `vacuum_alpha` (default 0.6) scales the m > 0 boundary
+([spline-fourier-map](spline-fourier-map.md#free-boundary)), with prescribed
+iota only and no Gamma_c. `vacuum_alpha` (default 0.6) scales the m > 0 boundary
 coefficients to the source surface, `vacuum_sources = n_theta, n_h` sets the
 source lines and the degree of their toroidal strength (default from the
 source spacing (1 - vacuum_alpha) a and 2 ntor + 2), and
@@ -242,7 +217,7 @@ after import) runs with all `extcur` reversed, which is the same equilibrium.
 The free-boundary output adds `coupling_margin` (the smallest clearance used),
 `coil_closure` (a bound of the n = 0 closure of the coil traces, zero when no
 coil lies inside Gamma_c), `circulation` and `vacuum_f` (R B_phi of the coil
-field); `force_residual` is the free-boundary residual sqrt(merit/(sigma V)).
+field). `force_residual` is the free-boundary residual sqrt(merit/(sigma V)).
 
 ## Output
 
@@ -262,35 +237,10 @@ resolution `fourier_error` and `mesh_error`, the final solve's wall seconds
 (`factorizations`, `indefinite_trials`, `analyses`), and the global attribute
 `converged`. A seed that is not admitted, a folded map, a failed correction
 or a vanishing matched iota ends the run with exit status 1,
-`converged = "false"` and the global attribute `failure` giving the reason;
-invalid input stops with an error. Volume integrals use collapsed
-Gauss-Legendre on each triangle and the trapezoidal rule in phi; the mean
+`converged = "false"` and the global attribute `failure` giving the reason.
+Invalid input stops with an error. Volume integrals use collapsed
+Gauss-Legendre on each triangle and the trapezoidal rule in phi, and the mean
 area is int dV/R / (2 pi).
 
-These are candidate values: `mesh_error` and `fourier_error` estimate the
-truncation from two levels each; no bound is reported.
-
-## Checks
-
-`equilibrium_nested_circular-tokamak` solves
-`examples/nested-equilibrium/circular-tokamak.nml` (R0 = 3 m, a = 1 m,
-iota = 0.4 + 0.2 s, p = 0) and requires the exact volume 2 pi^2 R0 a^2 to 1e-4,
-the axis within 1.5 mm of 3.0366 m and `wb` within 2e-5 of 0.0750949; PARVMEC
-(ns = 101, mpol = 8) gives 3.03634 m and 0.0750949, GVEC gives 3.03683 m.
-`equilibrium_nested_circular-tokamak-current` prescribes I(s) = 340876 A * s on
-the same boundary, starting from iota = 0.3; PARVMEC with CURTOR = -340876 A and
-AC = 1 (its current sign convention is opposite) gives raxis 3.04266 m and wb
-0.0755050, MILCA 3.04281 m and 0.0755055 at 6 iota nodes (0.4 s); with
-`boundary_nodes = -1` the ladders stop at 24 boundary nodes and 8 iota nodes
-with 3.04281 m and 0.0755051 (1.1 s).
-`equilibrium_nested_qi-nfp2-current-free` (label slow) solves the boundary of
-`input.nfp2_QI` of the VMEX examples at zero net toroidal current. The matched
-iota is negative from an iota = 0.3 start; with 16 boundary nodes and 8
-iota nodes the toroidal levels 4 to 12 give fourier_error 0.19, 1.9e-2,
-6.4e-3, 4.4e-4 and 5.1e-5 (188 s at 8 threads). VMEC2000 at NTOR 6 gives
-raxis 0.98461 m, wb 2.276210e-3 and edge iota -0.44174; MILCA 0.98450 m,
-2.276223e-3 and -0.44229, a difference within VMEC2000's own truncation at six
-toroidal modes as estimated by the levels above. The iota nodes are fixed
-because on this mesh raising them from 10 to 30 changes the observables by
-2e-4 to 6e-4 without decreasing, the mesh's limit on pointwise iota; a ladder
-whose change does not shrink stops there.
+`mesh_error` and `fourier_error` estimate the truncation from two levels
+each and are not bounds.

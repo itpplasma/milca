@@ -1,11 +1,10 @@
 # Performance engineering
 
-Status: permanent workstream. Performance is designed and measured from the
-first executable, not postponed until feature completion.
+Performance is designed and measured from the first executable.
 
 ## Objective
 
-The useful final metric is not raw FLOP/s. It is approximately
+The metric is the total time to the requested result,
 
 \[
 T_{\rm result}(\epsilon_Q)
@@ -15,410 +14,242 @@ T_{\rm candidate}
 T_{\rm certificate}
 \]
 
-subject to the requested observable uncertainty and available memory.
+subject to the requested observable uncertainty \(\epsilon_Q\) and available
+memory, including all reported error bands and requested derivatives. The goal
+is to beat the best matched codes in this total.
 
-The project goal is to beat the best available matched codes in **total time
-to the requested result**, including all reported error bands and requested
-derivatives. This is a target, not an established speed claim. Record setup,
-candidate, reconstruction/residual, stability check, bound evaluation,
-derivative solves and postprocessing separately. Report cold single-use and
-amortized repeated-use costs; reuse only data with checked validity keys.
+Requirements for a benchmark report:
 
-Every benchmark report must also show the cost relative to solving alone.
-Record the primal-only solve and, when derivatives are requested, the primal
-plus requested derivative solves. Against each baseline, report the certified
-total, the extra time (total minus baseline), and the multiplier (total divided
-by baseline). Name the included outputs and separate certification from band
-and observable postprocessing. Use matched inputs, resolution, arithmetic,
-hardware and reuse conditions; retain raw trials and measurement variability.
-Measure solve-only initialization separately for first-result comparisons:
-certificate-specific setup belongs only in the certified total. Mark an
-unmeasured baseline unavailable rather than dividing a setup-inclusive total
-by a warm solve. An uncertified result with identical requested outputs is an
-additional useful baseline when available.
+- Setup, candidate, reconstruction and residual, stability check, bound
+  evaluation, derivative solves and postprocessing are timed separately. Cold
+  single-use and amortized repeated-use costs are both reported. Reused data
+  carries checked validity keys.
+- The baseline is the primal-only solve, and with derivatives the primal plus
+  requested derivative solves. Against each baseline the report gives the
+  certified total, the extra time (total minus baseline) and the multiplier
+  (total divided by baseline). Certification is separate from band and
+  observable postprocessing. Inputs, resolution, arithmetic, hardware and reuse
+  conditions are matched. Raw trials and their variability are kept.
+- Solve-only initialization is measured separately, and certificate-specific
+  setup belongs only in the certified total. An unmeasured baseline is marked
+  unavailable. An uncertified result with identical outputs is an additional
+  baseline.
+- The default observable radius is 1% of a declared physical scale with an
+  absolute floor near zero. Bound-evaluation roundoff receives 1% of that radius
+  after inverse or adjoint amplification. Achieved width is reported with time.
+  A tighter reference run is not a matched 1% comparison.
+- Every output keeps its bound and status. Tight goal bounds may guide
+  refinement while other outputs keep valid wider enclosures. Dropping bands or
+  relabelling norm errors as pointwise errors is not a speedup.
+- Stochastic cases state their sampling and confidence target.
 
-The default requested observable radius is 1% of a declared physical scale
-with an absolute floor near zero. Bound-evaluation roundoff initially receives
-1% of that radius after inverse/adjoint amplification. Measure achieved width
-as well as time; a tighter reference run is not a matched 1% comparison.
-
-Every reported output keeps its appropriate bound/status. Selected tight
-goal bounds may guide refinement, while other outputs retain valid wider
-enclosures. Do not save time by dropping bands or relabeling norm errors as
-pointwise errors.
-
-For stochastic cases, include the sampling/confidence target explicitly.
-
-Follow the [error-control strategy](error-control-strategy.md) and its
-fixed-input measurements (`benchmarks/error-control/baseline.csv` in `MILCA_DATA_DIR`). Target
-10–20% incremental overhead for always-on indicators and roughly 2–5 times
-solve-only total for large-run deterministic checks. A factor 100 may be
-acceptable on tiny strict reference cases, not as the production norm.
-Record estimator, certificate and total stages separately, including embedded
-diagnostics; very short solves require absolute timings as well as ratios.
-Defer complete residual certification to final/checkpoint outputs where its
-theorem permits. Compare loosened valid bounds by budget and efficiency index;
-report approximate-bound epsilon_b separately from loosening and probability.
-Cheaper probability or approximate evaluation is useful only if its named
-quantity, width and assumptions meet the requested scientific claim.
+Overhead targets follow the [error-control strategy](error-control-strategy.md):
+10–20% incremental overhead for always-on indicators and 2–5 times the
+solve-only total for large-run deterministic checks. A factor 100 is acceptable
+only on tiny strict reference cases. Very short solves need absolute timings as
+well as ratios. Complete residual certification is deferred to final or
+checkpoint outputs where its theorem permits. Loosened valid bounds are compared
+by budget and efficiency index, with the approximate-bound epsilon_b reported
+separately from loosening and probability. Estimator, certificate and total
+stages are timed separately, including embedded diagnostics. Cheaper
+probabilistic or approximate evaluation counts only if its named quantity,
+width and assumptions meet the requested scientific claim.
 
 A faster kernel that increases nonlinear iterations, memory pressure or
-certificate width may be an end-to-end regression.
+certificate width can be an end-to-end regression.
 
 ## Adaptive cost objective
 
-The long-range performance problem is not only to make one fixed model fast.
-It is to choose **where and when** expensive fidelity is worth paying for.
-
-For candidate local refinement \(k\), track an estimated observable benefit
-\(\eta_k\) and incremental cost \(C_k\). A useful controller score is
+For a candidate local refinement \(k\) with estimated observable benefit
+\(\eta_k\) and incremental cost \(C_k\), the controller score is
 
 \[
 \eta_k/C_k.
 \]
 
-Candidate actions may include mesh/time refinement, representation change,
-MHD/GK/FK promotion, microscopic/quantum microproblems, higher correlation
-order, richer radiation/chemistry, additional UQ samples or surrogate refresh.
-
-Measure promotion/demotion overhead, state-transfer cost, microprovider launch
-latency, cache/surrogate hit rate and the fraction of space-time spent at each
-fidelity. An adaptive method only wins if its total time/memory to the requested
-error target beats simply running the richer model everywhere.
-
-For temporal adaptation, include subcycling/multirate synchronization and event
-detection in the cost ledger. For spatial model patches, include repartitioning,
-halo/interface exchange and load imbalance.
-
-Multifidelity UQ reports cost per achieved uncertainty target, not merely
-samples/second.
-
-See [adaptive-multiscale-uq.md](adaptive-multiscale-uq.md).
+Candidate actions are mesh or time refinement, representation change,
+MHD/GK/FK promotion, microscopic or quantum microproblems, higher correlation
+order, richer radiation or chemistry, additional UQ samples and surrogate
+refresh. The cost ledger includes promotion and demotion, state transfer,
+microprovider launch latency, cache and surrogate hit rate, the space-time
+fraction at each fidelity, multirate synchronization, event detection,
+repartitioning, halo exchange and load imbalance. An adaptive method wins only
+if its total time and memory to the error target beat the richer model
+everywhere. Multifidelity UQ reports cost per achieved uncertainty target. See
+[adaptive-multiscale-uq.md](adaptive-multiscale-uq.md).
 
 ## Optimization order
 
-Always optimize in this order:
-
-1. mathematical model/representation;
-2. asymptotic algorithm;
-3. data movement and state count;
-4. parallel decomposition;
-5. kernel schedule;
+1. mathematical model and representation,
+2. asymptotic algorithm,
+3. data movement and state count,
+4. parallel decomposition,
+5. kernel schedule,
 6. instruction-level microoptimization.
 
-Do not attempt to rescue an intrinsically expensive architecture with CUDA.
+CUDA does not rescue an intrinsically expensive architecture. A hot feature
+first fixes the mathematically necessary state, the lowest work complexity,
+separable dimensions, transforms that make operators diagonal or sparse, bytes
+per memory level, reuse across species, modes, time steps and Newton
+iterations, and the number of full-state work vectors.
 
-Before implementing a hot feature, answer:
+## Roofline bound
 
-- What state is mathematically necessary?
-- What is the lowest plausible work complexity?
-- Which dimensions are separable?
-- Which transforms make operators diagonal/sparse?
-- What bytes must cross each memory level?
-- What can be reused across species, modes, timesteps or Newton iterations?
-- How many full-state work vectors are required?
-
-## Machine calibration
-
-For each representative machine record sustained, not advertised, quantities:
-
-- DRAM/HBM bandwidth;
-- cache/shared-memory bandwidth where measurable;
-- FP64/FMA throughput;
-- small dense/banded solve performance;
-- FFT throughput at actual sizes;
-- device/host and inter-GPU transfer;
-- MPI latency/bandwidth/allreduce.
-
-For a kernel with operation count \(F\) and unavoidable traffic \(B_{\min}\),
+Each representative machine is calibrated by sustained DRAM/HBM bandwidth,
+cache bandwidth, FP64/FMA throughput, small dense and banded solves, FFT at
+actual sizes, host-device and inter-GPU transfer, and MPI latency, bandwidth
+and allreduce. For a kernel with operation count \(F\) and unavoidable traffic
+\(B_{\min}\),
 
 \[
 t_{\rm lower}
 =
-\max(F/P_{\rm sustained},B_{\min}/BW_{\rm sustained}).
+\max(F/P_{\rm sustained},B_{\min}/BW_{\rm sustained}),
 \]
 
-Track efficiency relative to this bound where the model is meaningful.
+and efficiency is measured against \(t_{\rm lower}\).
 
-## Five benchmark levels
+## Benchmark levels
 
-### Microkernel
+| Level | Content |
+|---|---|
+| microkernel | basis evaluation, 3x3 transforms, angular coupling, radial solve, deposition, PIF factor, reduction |
+| operator | transport, collision, Maxwell block, Poisson solve, PIC deposit and gather |
+| residual/JVP/VJP | one complete application with realistic channel counts |
+| solve | nonlinear and Krylov iterations, preconditioner applications, work vectors, rebuild cost |
+| scientific case | time and memory to a physical observable and certificate target |
 
-Basis evaluation, 3x3 transforms, angular coupling, radial solve, deposition,
-PIF factor, reduction.
+A microkernel improvement is not an application improvement.
 
-### Operator
-
-Transport, collision, Maxwell block, Poisson solve, PIC deposit/gather.
-
-### Residual/JVP/VJP
-
-One complete application with realistic channel counts.
-
-### Solve
-
-Record nonlinear iterations, Krylov iterations, preconditioner applications,
-work-vector count and rebuild costs.
-
-### Scientific case
-
-Time and memory to a physical observable/certificate target.
-
-Never use a microkernel improvement as proof of an application improvement.
-
-## Performance contracts
-
-Hot operators should have a machine-readable conceptual contract containing:
-
-- input/output bytes;
-- scratch bytes;
-- dynamic allocations;
-- operation count where tractable;
-- unavoidable/estimated traffic;
-- synchronizations;
-- communication volume;
-- arithmetic intensity;
-- primal/JVP/VJP timings.
-
-For production hot paths, target zero per-call dynamic allocation and zero
+Hot operators carry a contract of input, output and scratch bytes, dynamic
+allocations, operation count, unavoidable and estimated traffic,
+synchronizations, communication volume, arithmetic intensity and primal, JVP
+and VJP timings. Production hot paths have zero per-call allocation and zero
 avoidable synchronization.
 
 ## Baselines
 
-Maintain a best-known Pareto frontier for fixed input, compiler and hardware:
+For fixed input, compiler and hardware, the best-known Pareto frontier
 
 \[
-(\text{time},\text{peak memory},\text{accuracy/certificate width}).
+(\text{time},\text{peak memory},\text{accuracy/certificate width})
 \]
 
-Compare to the best known result, not merely the parent commit, to prevent slow
-performance erosion.
+is the reference, not the parent commit. Percent-level regressions are gated
+only on dedicated runners with warmup, repetitions, median and dispersion, and
+alternating A/B order.
 
-Noisy benchmark machines do not gate percent-level regressions. Dedicated
-performance runners use warmup, repeated measurements, median/dispersion and
-alternating A/B order where thermal drift matters.
+External comparisons fix model, boundaries, normalization, observables, error
+type and width, precision, compiler, hardware and thread count. Candidate-only
+and certified totals are shown side by side. A competitor without a comparable
+certificate is reported with that gap and its independently validated
+accuracy, never as a matched certified ranking. Optimization workloads include
+the requested forward and adjoint results.
 
-External comparisons fix the model, boundaries, normalization, observables,
-requested error type/width, precision, compiler, hardware and thread count.
-Publish candidate-only and certified totals side by side. If a competitor
-cannot supply a comparable certificate, report that gap and its independently
-validated accuracy; do not infer a matched certified speed ranking. Include
-requested forward/adjoint results in optimization workload comparisons.
+## Certification benchmarks
 
-## Certification benchmarks before optimization
+The bounded Ornstein-Uhlenbeck laboratory has a known Gaussian profile and is a
+reference case, not the general checker. Its strict-certificate cost ratio does
+not predict general residual-based certification cost. Two upstream fixtures
+come first:
 
-The current bounded-OU laboratory checks against an explicitly known Gaussian
-profile. It is an independent reference/performance case, not the general
-production checker. Its 4096-cell strict certificate previously took about
-425 times the direct solve on the local Ryzen 5950X. Those cells achieved a
-radius near 3.37e-7, far tighter than a 1% request; the ratio cannot predict
-general residual-based certification cost.
+1. FortNum: strict reductions against floating-point centres with proved
+   aggregate error bounds, including cancellation, gradual underflow and
+   overflow failure, with exact independent value oracles.
+2. FortSym: one definition emitted as primal, JVP, VJP and enclosure leaves,
+   with independent value and derivative oracles and separately timed paths.
 
-Before expanding physics, retain two upstream native fixtures:
+`scripts/benchmark.sh` sweeps the Fokker-Planck laboratory (`benchmark_fp`) and
+the general damped-transport case over resolution and records requested and achieved
+radius, solver, certificate and acceptance costs and state bytes, with
+correctness validation outside the timed sections. The
+[transport certificate](general-transport.md) uses arbitrary
+represented-source residuals and the continuous inverse bound, including
+implicit tangents, cell bands and goal intervals. Interval reconstruction
+dominates its cost. Paired interval sine and cosine in FortNum, paired emission
+in FortSym and a cached Fourier basis share this work across state and tangent
+bands, and cache setup and owned bytes are reported with the cold and warm
+pipeline times.
+Strict exponential and reduction costs are profiled before optimization. Options
+at the owning library are batched range-reduced evaluation, proved
+approximation and rounding remainders, validated tables and controlled reduction
+trees. A GPU schedule needs its own reduction and rounding theorem and hardware
+measurements, since CPU speedups do not establish GPU support.
 
-1. FortNum: strict reductions versus FP centers with proved aggregate error
-   bounds, including cancellation, gradual underflow and explicit overflow
-   failure; preserve exact independent value oracles and raw timer samples.
-2. FortSym: one shared definition emitted as primal/JVP/VJP and enclosure
-   leaves, independent value/derivative oracles, and separately timed paths.
+## Profiling
 
-MILCA's `scripts/benchmark.sh` sweeps the FP and general damped-transport cases
-at several resolutions
-and records requested/achieved radius, solver/certificate/acceptance costs,
-state bytes and provenance. Correctness validation is outside timed sections.
-Run these as explicit audits, not noisy timing gates. The implemented transport
-certificate uses arbitrary represented-source residuals and the continuous
-inverse bound, including implicit tangents, cell bands and goal intervals.
-Its [measured ledger](general-transport.md) identifies interval reconstruction
-as the first dominant cost. Paired interval sine/cosine at FortNum, optional
-paired emission at FortSym and a private cached Fourier basis now share work
-across state/tangent bands. Cache setup and owned bytes are reported alongside
-direct and cached complete-pipeline samples; warm reuse is a separate result.
-Reference-profile evaluation stays in the benchmark suite.
-
-Profile strict exponential/reduction costs before optimizing them. At the
-owner, consider batched range-reduced evaluation, proved approximation and
-rounding remainders, reusable validated tables and controlled reduction trees.
-Choose schedules by measured total cost and accepted width. A proposed GPU
-schedule needs its own reduction/rounding theorem and hardware measurements;
-CPU speedups do not establish GPU support.
-
-## Continuous profiling
-
-The application always records a cheap hierarchical time ledger, including
-adaptive-controller and promotion/demotion work. Its entries include:
-
-- residual;
-  - spatial transport;
-  - velocity transport;
-  - collisions;
-  - fields;
-  - reactions;
-  - boundaries;
-- JVP/VJP;
-- preconditioner;
-- Krylov;
-- communication/reductions;
-- certificate;
-- adaptive indicators/controller;
-- state transfer/promotion/demotion;
-- microprovider/surrogate/UQ sampling;
-- I/O.
-
-Also record attributed memory:
+The application records a hierarchical time ledger: residual (spatial
+transport, velocity transport, collisions, fields, reactions, boundaries),
+JVP/VJP, preconditioner, Krylov, communication and reductions, certificate,
+adaptive indicators and controller, state transfer, microprovider, surrogate and
+UQ sampling, I/O. Memory is attributed as
 
 \[
 M_{\rm state}+M_{\rm residual}+M_{\rm Krylov}+M_{\rm geometry}
 +M_{\rm preconditioner}+M_{\rm scratch}.
 \]
 
-External profiling escalates only as needed:
+External profiling escalates from the internal ledger to compiler
+vectorization reports, perf and Nsight Systems, then counters and Nsight
+Compute, then assembly, PTX and SASS of the top kernels.
 
-1. internal ledger;
-2. compiler vectorization reports/perf/Nsight Systems;
-3. counters/Nsight Compute;
-4. assembly/PTX/SASS inspection for the true top kernels.
+## Kernel execution
 
-## CPU microoptimization
+- **CPU.** Caller-owned or fixed scratch, contiguous arrays, specialized common
+  orders with a generic fallback, explicit small contractions, SIMD tiles,
+  precomputed invariants when reuse beats traffic, no polymorphic dispatch in
+  inner loops. Fortran array syntax that creates hidden temporaries is avoided.
+  FortSym may emit several CSE and unrolling candidates because minimum FLOPs
+  can raise register pressure.
+- **Tensor and spline bases.** Span-local basis evaluation, precomputed 1D
+  tables, sum factorization, partial assembly, many-RHS batching. No stored 3D
+  basis matrix or global sparse operator where 1D factors and geometry
+  coefficients suffice. Geometry is recomputed or stored by a roofline decision.
+- **Fourier and angular.** Exact Fourier multipliers for derivatives.
+  Nonlinear products switch between direct convolution and pseudospectral FFT
+  at a measured crossover. Spherical-harmonic couplings use sparse Gaunt graphs
+  or transforms and store only allowed coefficients.
+- **Collisions.** Rosenbluth and radial operators that depend only on species,
+  grid and \(\ell\) are factored once and reused over spatial and mode
+  right-hand sides. Banded batched solves are benchmarked before generic sparse
+  solvers. Moment and conservation reductions are fused only when this reduces
+  traffic without register spill.
+- **Reactions, fronts, radiation.** Sparse reaction graphs, batched generated
+  rates and derivatives, reused local factorizations, cost per accepted macro
+  step. Radiation diffusion and moment blocks reuse the generic tensor and
+  sparse solvers. Shock and AMR workloads report cell-update throughput with refinement
+  overhead and conserved-flux error. Photon Monte Carlo reports efficiency with
+  its variance target.
+- **Rarefied and MD.** DSMC and MCC track collision search, accepted events,
+  migration and statistical efficiency. N-body references use pairwise, tree,
+  mesh or tiled algorithms and never store the interaction matrix by default.
+- **Particles.** SoA or AoSoA storage in large batches. PIC accounts for
+  sorting, deposition contention, charge-conserving current, gather locality
+  and migration buffers. PIF uses tiled particle-mode map/reduce, and direct
+  \(N_pN_k\) is compared with NUFFT at real sizes. Blobs and remapping must pay
+  for their reconstruction by lower particle count, noise or error. Monte Carlo
+  reports statistical efficiency.
+- **GPU.** State stays on device. HBM throughput, registers, spills,
+  occupancy, achieved compute, launches, synchronizations and transfer volume
+  are measured, and occupancy is never optimized in isolation. Shared memory
+  and fusion are used only when measured reuse pays. CUDA Graphs or persistent
+  kernels reduce launch overhead once the graph is stable, and asynchronous
+  staged loads overlap data movement with compute.
+- **Distributed.** Configuration-space decomposition with complete local
+  velocity state. Halo exchange overlaps local collision and reaction work.
+  Collectives are fused or pipelined. NUMA placement, first touch, binding and
+  huge pages matter at production scale.
 
-Hot CPU kernels should favor:
+## Solver cost
 
-- caller-owned or fixed scratch;
-- contiguous arrays and simple strides;
-- compile-time/specialized common orders;
-- explicit small contractions;
-- SIMD-friendly tiles;
-- precomputed invariants when reuse beats traffic;
-- no polymorphic dispatch in inner loops.
-
-Fortran array syntax is not automatically preferred when it creates hidden
-temporaries.
-
-Specialize common spline/order/harmonic cases but retain a generic fallback.
-FortSym may emit several CSE/unrolling candidates because minimum FLOPs may
-increase register pressure.
-
-## Tensor/spline execution
-
-For tensor-product bases:
-
-- span-local nonzero basis evaluation;
-- precomputed 1D tables;
-- sum factorization;
-- partial assembly;
-- many-RHS batching.
-
-Do not store a 3D basis matrix or global sparse operator when compact 1D factors
-and geometry coefficients suffice.
-
-Geometry itself is subject to a recompute-vs-store roofline decision. A cheap
-metric expression may be faster to recompute than to load repeatedly.
-
-## Fourier and angular execution
-
-Use exact Fourier multipliers for derivatives. Nonlinear products choose
-between sparse/direct convolution and FFT/pseudospectral evaluation at a
-measured crossover.
-
-Spherical-harmonic couplings use sparse Gaunt/angular graphs when sparse and
-transforms when dense enough. Store only allowed coefficients.
-
-## Collision execution
-
-Rosenbluth/radial operators that depend only on species/grid/\(\ell\) are
-factored once and reused over spatial/mode RHS.
-
-Benchmark specialized/banded batched solves before generic sparse machinery.
-Fuse low-order moment/conservation reductions only when doing so reduces total
-traffic without causing register spill.
-
-## Sparse reaction, front and radiation execution
-
-Large chemistry/internal-state networks should exploit sparse reaction graphs,
-batched generated rates/JVP/VJP and reused local factorizations. Performance is
-measured per accepted macro step/steady solve, not reactions per second alone.
-
-Shock/front and AMR workloads measure cell-update throughput together with
-refinement/repartition overhead and conserved-flux error. Radiation diffusion/
-moment blocks reuse generic tensor/sparse solvers; angular or photon-MC paths
-measure transport efficiency plus variance/error target.
-
-## Rarefied/MD execution
-
-DSMC/MCC paths track collision-search/binning cost, accepted events, migration
-and statistical efficiency. Direct N-body/MD references use pairwise/tree/
-mesh/tiled algorithms appropriate to the declared pair model and size; the
-logical interaction matrix is never stored by default.
-
-## Particle/PIC/PIF execution
-
-Particle kernels use SoA/AoSoA storage and large batches.
-
-PIC considers:
-
-- sorting/binning amortization;
-- deposition contention;
-- charge-conserving current kernels;
-- gather locality;
-- migration buffers.
-
-PIF/particle-in-basis uses tiled particle-mode map/reduce. Compare direct
-\(N_pN_k\) execution with NUFFT only at real sizes; do not assume a crossover.
-
-Blobs/remapping add reconstruction cost and must justify it through lower
-particle count/noise or better accuracy.
-
-Monte Carlo/QMC comparisons report statistical efficiency, not just
-particles/s.
-
-## GPU rules
-
-Keep state resident on device.
-
-Measure:
-
-- HBM throughput;
-- registers/thread;
-- spills/local memory;
-- occupancy;
-- achieved compute;
-- launch count;
-- synchronization;
-- transfer volume.
-
-Do not optimize occupancy as an isolated metric. Shared memory and fusion are
-used only when measured reuse pays.
-
-Once the kernel graph stabilizes, CUDA Graphs or persistent execution may
-reduce launch overhead. Asynchronous staged loads may overlap movement and
-compute.
-
-## Distributed execution
-
-Default decomposition is configuration space with complete local velocity state.
-
-Overlap spatial halo exchange with local collision/reaction work.
-
-Count and reduce MPI collectives aggressively: fuse dot products/norms or use
-pipelined methods when they improve actual solve time.
-
-NUMA placement, first touch, thread/rank binding and huge-page/TLB effects are
-production-scale concerns once state sizes justify them.
-
-## Solver performance
-
-Total steady cost behaves roughly as
+Steady cost scales as
 
 \[
 T\sim N_{\rm Newton}N_{\rm Krylov}T_{\rm JVP}
 \]
 
-plus preconditioning and field work.
-
-Therefore solver/preconditioner quality normally matters more than a small
-kernel speedup.
-
-Reduced physics is encouraged inside preconditioners:
+plus preconditioning and field work, so solver and preconditioner quality
+outweigh small kernel speedups. Reduced physics enters the preconditioner,
 
 \[
 P_{\rm FK}^{-1}
@@ -427,82 +258,57 @@ P_{\rm FK}^{-1}
 +
 \text{local collisions}
 +
-\text{reduced field solve}.
+\text{reduced field solve},
 \]
 
-This does not change the target FK residual.
+without changing the full-kinetic (FK) residual. Krylov memory is budgeted, and
+GMRES restart dimensions that multiply a large kinetic state beyond memory are
+excluded.
 
-Krylov memory is explicitly budgeted. Large default GMRES restart dimensions
-are forbidden when they multiply a huge kinetic state beyond practical memory.
+The candidate path may use lower precision, tensor cores or approximate
+factors when convergence and the final strict residual hold. Certification
+arithmetic follows its own rounding theorem. A faster low-precision
+preconditioner that adds iterations is not a gain.
 
-## Mixed precision
-
-The candidate path may use lower precision, tensor-core arithmetic or
-approximate factors when convergence and final strict residuals remain good.
-
-Certification arithmetic is separate and follows its rounding theorem.
-
-Measure end-to-end benefit; a faster low-precision preconditioner that causes
-many more iterations is not a win.
-
-## Derivative performance
-
-Record
+Derivative cost is tracked as
 
 \[
 T_{\rm JVP}/T_{\rm primal},\qquad
 T_{\rm VJP}/T_{\rm primal}
 \]
 
-and derivative scratch/state overhead.
-
-Batched JVPs are useful when several tangent directions share primal data.
-VJPs should recompute cheap tile-local intermediates rather than maintain
-large tapes.
-
-For optimization workloads, schedule selection considers the primal and
-adjoint together.
+with derivative scratch and state overhead. Batched JVPs share primal data.
+VJPs recompute cheap tile-local intermediates instead of keeping large tapes.
+Optimization workloads schedule primal and adjoint together.
 
 ## I/O
 
 Routine diagnostics reduce in situ. Full 6D distributions are deliberate
-checkpoints, not frequent plots.
-
-Chunk layouts follow state/tile structure. Use large buffered/asynchronous
-writes when supported. Do not checkpoint reconstructible caches/factors unless
-restart time justifies them.
-
-FortIO owns generic throughput improvements.
+checkpoints. Chunk layouts follow the state tiles, writes are large, buffered
+and asynchronous, and reconstructible caches are not checkpointed unless
+restart time justifies it.
 
 ## Upstream ownership
 
-If a controlled dependency is material in the profile, optimize it at the
-owning layer:
+A dependency that matters in the profile is optimized in its owning library:
 
-- FortFEM: tensor/matrix-free spatial actions;
-- FortNum: FFT/special functions/banded/verified numerics;
-- FortSparse: sparse/factor/preconditioner kernels;
-- FortSym: generated algebra/schedules;
-- FortAD: derivative transformations;
-- FortIO: I/O;
-- MILCA: state layout, physics composition, global scheduling.
+| Library | Owns |
+|---|---|
+| FortFEM | tensor and matrix-free spatial actions |
+| FortNum | FFT, special functions, banded and verified numerics |
+| FortSparse | sparse, factorization and preconditioner kernels |
+| FortSym | generated algebra and schedules |
+| FortAD | derivative transformations |
+| FortIO | I/O throughput |
+| MILCA | state layout, physics composition, global scheduling |
 
-New generic AMR, shock-capturing, DSMC/MD, radiation-transport or sparse
-reaction kernels belong in the numerical library that actually owns them once
-their reusable interface is demonstrated.
+Generic AMR, shock-capturing, DSMC/MD, radiation-transport and sparse reaction
+kernels move to their owning library once their reusable interface is
+demonstrated, with a focused reproducer and a recheck of the original MILCA
+case.
 
-Retain a focused reproducer and recheck the original MILCA case after upstream
-promotion.
+## Benchmark tiers
 
-## Performance CI
-
-Use three levels:
-
-1. **fast sentinels** — seconds; allocation/vectorization/gross regressions;
-2. **dedicated audits** — pinned hardware; realistic operators/solves;
-3. **science benchmarks** — physical device cases and certificate target.
-
-Normal development must remain fast; continuous performance awareness does not
-mean every commit waits for a large device run.
-
-Chris&AI
+1. fast sentinels: seconds, allocation, vectorization and gross regressions,
+2. dedicated audits: pinned hardware, realistic operators and solves,
+3. science benchmarks: physical device cases at their certificate target.

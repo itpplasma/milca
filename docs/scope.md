@@ -1,59 +1,55 @@
 # Scope and design principles
 
-This page summarizes the long-term scope of milca and the principles that
-shape its design. It describes intent, not implemented capability; for what
-runs today see the [README](../README.md) and the topic pages listed in the
-[documentation index](README.md). The canonical architecture is
-[DESIGN.md](../DESIGN.md) and the staged plan is [ROADMAP.md](../ROADMAP.md).
+The page states intent, not implemented capability. The architecture is
+[DESIGN.md](../DESIGN.md) and the staged plan is
+[ROADMAP.md](../ROADMAP.md).
 
 ## Aim
 
-milca is meant to become one plasma code in which equilibrium, stability,
-fluid, kinetic and microscopic models are configurations of shared operators
-rather than separate programs. Given a question and a required accuracy, the
-user (or eventually an adaptive controller) should be able to choose the
-cheapest model and discretization that answers it, with an explicit estimate
-of the remaining error.
+milca aims to be one plasma code in which equilibrium, stability, fluid, kinetic and
+microscopic models are configurations of shared operators. Given a question
+and a required accuracy, the user, or later an adaptive controller, chooses the
+cheapest model and discretization that answers it, with an explicit estimate of
+the remaining error.
 
 The deepest classical reference is the relativistic Maxwell–Lorentz
-many-particle system; relativistic Vlasov–Maxwell/Fokker–Planck kinetics is
-the highest continuum reference. A quantum branch covers degeneracy, exchange
-and quantum kinetic models for dense plasmas and reaches QED, with radiation
-collisions and pair plasmas; nuclear reactions, gravity, general relativity
-and dark matter are further branches (since 2026-11-15). Fusion
-plasmas are the main application; space, low-temperature, beam and laser
-plasmas are in the intended envelope where a classical or nonideal model
-applies. The full list is in the
+many-particle system. Relativistic Vlasov–Maxwell/Fokker–Planck kinetics is the
+highest continuum reference. A quantum branch covers degeneracy, exchange and
+quantum kinetic models for dense plasmas and extends to QED with radiation
+collisions and pair plasmas. Nuclear reactions, gravity, general relativity and
+dark matter are further branches. Fusion plasmas are the main application.
+Space, low-temperature, beam and laser plasmas are in the envelope where a
+classical or nonideal model applies. The full list is in the
 [capability catalogue](capability-catalogue.md).
 
 ## Principles
 
-[DESIGN.md](../DESIGN.md#non-negotiable-scientific-principles) states these
-in full. In short:
+[DESIGN.md](../DESIGN.md#non-negotiable-scientific-principles) states these in
+full.
 
-- One mathematical definition per operator. Pointwise kernels are written
-  once symbolically and generated as primal, JVP and VJP code with FortSym.
-- Differentiability from the start. Linear, nonlinear and eigenvalue solves
-  are differentiated implicitly at the equation level, not by differentiating
-  through iterations. FortAD and finite differences serve as independent
-  derivative checks. See [differentiability](differentiability.md).
+- One mathematical definition per operator. Pointwise kernels are written once
+  symbolically and generated as primal, JVP and VJP code with FortSym.
+- Differentiability from the start. Linear, nonlinear and eigenvalue solves are
+  differentiated implicitly at the equation level, not through iterations.
+  FortAD and finite differences are independent derivative checks. See
+  [differentiability](differentiability.md).
 - Explicit error. A result reports numerical, model-reduction, input and (for
   Monte Carlo) statistical errors separately, or states that a bound is
-  unavailable. The fast solver is untrusted; where possible a separate
-  interval-arithmetic checker encloses the answer. Lean is optional
-  assurance for selected theorems. See [certification](certification.md).
+  unavailable. The fast solver is untrusted, and where possible a separate
+  interval-arithmetic checker encloses the answer. Lean is optional assurance
+  for selected theorems. See [certification](certification.md).
 - Structure preservation. Reversible dynamics is written in Hamiltonian or
   Poisson form and dissipation in metric or metriplectic form, with the
   corresponding discrete conservation and positivity properties.
 - Stationary states first. Equilibria are solutions of a residual
-  `R(U; θ) = 0` of a named model; time evolution uses the same residual.
-  Imported equilibria (EQDSK, VMEC and others) are treated as candidates to be
-  evaluated or re-solved, and nested flux surfaces are an optional structure,
-  not an assumption. See [equilibria and inference](equilibria-inference.md).
-- Independent verification and reproducibility. Each case is to be tested
-  against analytic, manufactured or external references, and each result
-  file records its configuration and provenance. See
-  [interface and reproducibility](interface-reproducibility.md).
+  `R(U; θ) = 0` of a named model, and time evolution uses the same residual.
+  Imported equilibria (EQDSK, VMEC and others) are candidates to be evaluated or
+  re-solved. Nested flux surfaces are an optional structure, not an assumption.
+  See [equilibria and inference](equilibria-inference.md).
+- Independent verification and reproducibility. Each case is tested against
+  analytic, manufactured or external references, and each result file records
+  its configuration and provenance. See
+  interface and reproducibility.
 - Performance at matched accuracy. Speed is compared at the same model,
   observable, accuracy and claim strength. See [performance](performance.md).
 
@@ -66,54 +62,52 @@ model is chosen independently (prescribed, electrostatic, quasineutral
 electromagnetic, Darwin, full Maxwell). See [model family](model-family.md),
 [species models](species-models.md) and [moment models](moment-models.md).
 
-The numerical representation of a distribution is a separate choice: full-f
-or delta-f; grid, semi-Lagrangian, particle or hybrid carrier; PIC, PIF or
-particle-in-basis field coupling; deterministic quadrature, quasi-Monte Carlo
-or Monte Carlo sampling. See [representations](representations.md).
+The numerical representation of a distribution is a separate choice: full-f or
+delta-f, grid, semi-Lagrangian, particle or hybrid carrier, PIC, PIF or
+particle-in-basis field coupling, and deterministic quadrature, quasi-Monte
+Carlo or Monte Carlo sampling. See [representations](representations.md).
 
 Analysis type (spectra, forced response, continuation, bifurcation) and
-macroscopic transport are further axes; see [stability](stability.md) and
+macroscopic transport are further axes. See [stability](stability.md) and
 [transport and multiscale coupling](transport-multiscale.md). Adaptive
 refinement in space, phase space, model and correlation order with a common
-error budget is described in
-[adaptive multiscale and uncertainty](adaptive-multiscale-uq.md).
+error budget is in [adaptive multiscale and uncertainty](adaptive-multiscale-uq.md).
 
-## Planned progression
+## Progression
 
 The kinetic line is steady state first: 1X1V steady problems, then 0X3V
 collisions, 1X3V transport, drift kinetics for real devices, gyromoments and
-gyrokinetics, and global full kinetics. Small transient and turbulence
-examples (Hasegawa–Mima, Hasegawa–Wakatani, interchange) are to be built
-early on the same operators as test cases. Equilibrium and linear stability
-form a parallel line that currently receives most of the development effort.
-Details and ordering are in [ROADMAP.md](../ROADMAP.md).
+gyrokinetics, and global full kinetics. Small transient and turbulence examples
+(Hasegawa–Mima, Hasegawa–Wakatani, interchange) are built early on the same
+operators as test cases. Equilibrium and linear stability form a parallel line.
+Ordering is in [ROADMAP.md](../ROADMAP.md).
 
 ## Geometry and numerics
 
 Physical vectors are Cartesian, and computational coordinates are general
-smooth maps; no core model may require a global toroidal angle or nested
-flux surfaces. FortFEM provides the generic spatial discretizations (FEEC,
-B-splines, DG/HDG, boundary operators); milca provides the plasma physics.
+smooth maps. No core model requires a global toroidal angle or nested flux
+surfaces. FortFEM provides the generic spatial discretizations (FEEC,
+B-splines, DG/HDG, boundary operators), and milca provides the plasma physics.
 See [geometry](geometry.md), [numerics](numerics.md) and the
 [numerical-method catalogue](numerical-methods.md).
 
-Collision models are planned from Krook and Lorentz operators up to
-nonlinear and relativistic Landau operators, with the correct adjoint,
-nullspace and entropy structure; see [collisions](collisions.md).
+The planned collision models range from Krook and Lorentz operators to nonlinear and
+relativistic Landau operators, with the correct adjoint, nullspace and entropy
+structure. See [collisions](collisions.md).
 
 ## Boundaries
 
 Reactor neutronics, detailed material mechanics and line-by-line non-LTE
-radiation transfer are outside the scope and are left to external codes. QED,
-nuclear reactions, gravity and general relativity moved inside on 2026-11-15
+radiation transfer are outside the scope and left to external codes. QED,
+nuclear reactions, gravity and general relativity are inside
 ([QED and radiation](qed-radiation.md), [nuclear reactions](nuclear-reactions.md),
-[gravity](gravity.md)). Reconstruction and diagnostic inference
-belong to the separate TIAGO project, which is to consume milca models.
+[gravity](gravity.md)). Reconstruction and diagnostic inference belong to the
+separate TIAGO project, which consumes milca models.
 
 ## Software stack
 
-Scientific code and checkers are Fortran; no Python is needed to build, run
+Scientific code and checkers are Fortran, and no Python is needed to build, run
 or inspect results. The supporting libraries are FortSym, FortNum, FortFEM,
-FortSparse, FortIO, FortPlot, FortAD and FortArray, with external solver and
-accelerator libraries used behind replaceable interfaces. See
-[tooling](tooling.md) and [software engineering](software-engineering.md).
+FortSparse, FortIO, FortPlot, FortAD and FortArray. External solver and
+accelerator libraries sit behind replaceable interfaces. See
+[tooling](tooling.md) and software engineering.

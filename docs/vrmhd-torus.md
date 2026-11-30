@@ -1,12 +1,12 @@
 # Circular-torus flux-pumping case and its toroidal limits
 
-This case is the 3D part of RM-B8 and a physics case of RM7, after the straight
-cylinder, in [the MHD design](nonlinear-resistive-mhd.md). It asks whether
-plasma pressure helps a saturated m = 1, n = 1 mode keep the central safety
-factor `q0` near one (flux pumping) at Lundquist numbers `S = 1e6` to `1e7`.
-The helically symmetric cylinder of [vrmhd-cylinder.md](vrmhd-cylinder.md)
-cannot answer this, because the pressure effects that matter near `q0 = 1` are
-toroidal: Bussac stabilisation of the ideal internal kink and the
+The case asks whether plasma pressure helps a saturated m = 1, n = 1 mode keep
+the central safety factor `q0` near one (flux pumping) at Lundquist numbers
+`S = 1e6` to `1e7`. It is the toroidal continuation of the straight cylinder
+of [vrmhd-cylinder.md](vrmhd-cylinder.md) within
+[the MHD design](nonlinear-resistive-mhd.md). The helically symmetric cylinder
+cannot answer the question, because the pressure effects that matter near
+`q0 = 1` are toroidal: Bussac stabilisation of the ideal internal kink and the
 quasi-interchange come from the coupling of m = 1 to m = 2 through the
 toroidal metric and the Shafranov shift. Published context: 3D JOREK
 simulations of a tokamak with flux pumping (Zhang et al., Nucl. Fusion 65,
@@ -14,15 +14,11 @@ simulations of a tokamak with flux pumping (Zhang et al., Nucl. Fusion 65,
 stationary 1/1 state above a threshold in beta (Krebs et al., Phys. Plasmas
 24, 102511, 2017).
 
-The page also collects the analytic limits that a toroidal evolution has to
-meet before its pressure scans are trusted. The Bussac, Shafranov,
-geodesic-acoustic and Suydam reference values are computed by the test-side
-references of [linear-mhd-oracles.md](linear-mhd-oracles.md)
-(`test/support/rm_mhd_oracles.f90`, leaves in `gen/gen_rm_oracles.f90`) and
-checked against an independent evaluation in the tests `rm_oracle_bussac`,
-`rm_oracle_shafranov` and `rm_oracle_torus_closed`. The Grad-Shafranov column
-of the Shafranov table comes from that independent evaluation only. The
-proposed checks on an evolution are not registered yet.
+The analytic limits below are the references a toroidal evolution has to meet
+before its pressure scans are trusted. The Bussac, Shafranov,
+geodesic-acoustic and Suydam values are evaluated by the test-side references
+of [linear-mhd-oracles.md](linear-mhd-oracles.md)
+(`test/support/rm_mhd_oracles.f90`, leaves in `gen/gen_rm_oracles.f90`).
 
 ## Geometry, units and symmetry
 
@@ -67,20 +63,16 @@ In the torus the profiles are flux functions of the axisymmetric state:
 `p(psi_N)` and `FF'(psi_N)` of the cylinder state, with `F = R B_phi`, define a
 fixed-boundary Grad-Shafranov problem whose solution is the initial `n = 0`
 state (`vrmhd_torus_law` and `vrmhd_torus_equilibrium`). Its `q0` is reported,
-not rescaled to 0.9: on cubic elements of edge 0.05 it is 0.900 at
-`R0/a = 3`, `beta_p = 0.02`, 0.850 at `beta_p = 1` and 0.731 at `beta_p = 3`,
-and 0.895 at `R0/a = 10`, `beta_p = 1`, within 0.2 % of the values at edge 0.1.
-The pressure lowers `q0` at fixed `p(psi_N)` and `FF'(psi_N)`.
+not rescaled to 0.9. The pressure lowers `q0` at fixed `p(psi_N)` and
+`FF'(psi_N)`.
 
 The solve moves the axis flux away from the cylinder's, which scales
-`p - p_edge` at fixed `dp/dpsi` (by about 2 % at `R0/a = 3`). The edge
-pressure is scaled alike, so that `p(psi_N)` stays proportional to the
-cylinder profile, and `eta(axis) = 1/S` is taken at the temperature on the
-magnetic axis of the torus state (`vrmhd_torus_parameters`). Then
-`eta/eta(axis)` is the cylinder's on every surface, and at `p' -> 0` the
-loop voltage of the cylinder case drives `R J_phi = FF'` on every surface.
-Without the scaling, `eta` is 3 % above that value and the state is not
-Ohmic.
+`p - p_edge` at fixed `dp/dpsi`. The edge pressure is scaled alike, so that
+`p(psi_N)` stays proportional to the cylinder profile, and `eta(axis) = 1/S`
+is taken at the temperature on the magnetic axis of the torus state
+(`vrmhd_torus_parameters`). Then `eta/eta(axis)` is the cylinder's on every
+surface, and at `p' -> 0` the loop voltage of the cylinder case drives
+`R J_phi = FF'` on every surface. Without the scaling the state is not Ohmic.
 
 ## Closures and sources
 
@@ -110,40 +102,33 @@ beta_p(r) = 2 [<p>_r - p(r)]/B_theta(r)^2,
 l_i(r)    = 2 int_0^r B_theta^2 r' dr' / (r^2 B_theta(r)^2),
 ```
 
-with `<p>_r` the area average inside `r`. The axis shift `Delta(0)` of this
-formula was compared with the magnetic axis of a fixed-boundary
-Grad-Shafranov solve with the same `p(psi_N)` and `FF'(psi_N)`:
+with `<p>_r` the area average inside `r`. Axis shift of the formula and of an
+independent fixed-boundary Grad-Shafranov evaluation with the same `p(psi_N)`
+and `FF'(psi_N)`:
 
-| R0/a | beta_p | Delta(0)/a, formula | Grad-Shafranov | ratio | max abs dDelta/dr |
-|---|---|---|---|---|---|
-| 3 | 0.02 | 0.0744 | 0.0755 | 1.016 | 0.22 |
-| 3 | 0.3 | 0.0984 | 0.0993 | 1.009 | 0.30 |
-| 3 | 1 | 0.159 | 0.157 | 0.988 | 0.51 |
-| 3 | 3 | (0.331) | 0.289 | | 1.09 |
-| 5 | 0.02 | 0.0446 | 0.0449 | 1.006 | 0.13 |
-| 5 | 1 | 0.0952 | 0.0948 | 0.996 | 0.30 |
-| 5 | 3 | 0.198 | 0.188 | 0.949 | 0.65 |
-| 10 | 0.02 | 0.0223 | 0.0223 | 1.002 | 0.07 |
-| 10 | 1 | 0.0476 | 0.0476 | 0.999 | 0.15 |
-| 10 | 3 | 0.0992 | 0.0979 | 0.987 | 0.33 |
+| R0/a | beta_p | Delta(0)/a, formula | Grad-Shafranov | max abs dDelta/dr |
+|---|---|---|---|---|
+| 3 | 0.02 | 0.0744 | 0.0755 | 0.22 |
+| 3 | 0.3 | 0.0984 | 0.0993 | 0.30 |
+| 3 | 1 | 0.159 | 0.157 | 0.51 |
+| 3 | 3 | (0.331) | 0.289 | 1.09 |
+| 5 | 0.02 | 0.0446 | 0.0449 | 0.13 |
+| 5 | 1 | 0.0952 | 0.0948 | 0.30 |
+| 5 | 3 | 0.198 | 0.188 | 0.65 |
+| 10 | 0.02 | 0.0223 | 0.0223 | 0.07 |
+| 10 | 1 | 0.0476 | 0.0476 | 0.15 |
+| 10 | 3 | 0.0992 | 0.0979 | 0.33 |
 
-At `R0/a = 3`, `beta_p = 3` the shifted circles of the formula intersect
-(`|dDelta/dr| > 1`), so only the Grad-Shafranov value applies. Even at
-`beta_p = 0.02` the shift is not small, because `l_i(a)/2` drives it.
-The test `vrmhd_torus_shafranov` checks the axis of the `n = 0` state against
-the formula within 3 % where `max |dDelta/dr| <= 0.3`, and against the
-Grad-Shafranov column within 1 % elsewhere, at `R0/a = 3` (`beta_p = 0.02`, 1,
-3) and `R0/a = 10` (`beta_p = 1`), on cubic elements of edge 0.1. On edge 0.05
-the shifts are 0.0755, 0.1567, 0.2892 and 0.0475, within 0.25 % of the
-finite-difference column and within 2e-5 of the values at edge 0.1.
+Where `|dDelta/dr| > 1` the shifted circles intersect and only the
+Grad-Shafranov value applies (`R0/a = 3`, `beta_p = 3`). The formula is a
+reference within 3 % where `max |dDelta/dr| <= 0.3`. Even at `beta_p = 0.02` the shift is not small,
+because `l_i(a)/2` drives it.
 
 ## Steady Ohmic state
 
 Target: the stationary axisymmetric state driven by the loop voltage alone
-(`VRMHD_LOOP_VOLTAGE`, `Js = 0`), rung L2 and gate RM-B11 of
+(`VRMHD_LOOP_VOLTAGE`, `Js = 0`), rung L2 of
 [the model ladder](nonlinear-resistive-mhd.md#model-ladder-on-the-resistive-time-scale).
-It is not verified yet; the statements below are sourced or marked as our
-calculation.
 
 The flux-surface average of the parallel Ohm's law in steady state
 (Wesson Eqs. 4.4.6-4.4.9; Jardin, *Computational Methods in Plasma Physics*,
@@ -155,22 +140,21 @@ this holds on every surface with the same `V_psi` (Jardin Eq. 6.48). The
 poloidal current is then not a free profile: `F'` follows from this condition
 and `p'`.
 
-- No static state for `eta` constant on flux surfaces (our calculation, to be
-  retained as a FortSym identity; `mu0 = 1`). With `v = 0` and `Js = 0`,
-  Ohm's law reads `eta J = V_psi grad(phi) - grad(Phi_e)` with a
-  single-valued electrostatic potential `Phi_e`. Its toroidal part gives
-  `R J_phi = V_psi/eta`, a flux function, which at `p' != 0` contradicts the
-  Grad-Shafranov current `R J_phi = R^2 p' + FF'`. At `p' = 0` its poloidal
-  part, `eta F' B_pol = -grad(Phi_e)`, integrated once around a flux surface
-  in the poloidal direction gives `eta F'` times the toroidal current inside
-  the surface, which must vanish; then `F' = 0` and `R J_phi = FF' = 0`
-  against `V_psi/eta`. This agrees with Montgomery, Bates and Lewis
-  (Phys. Plasmas 4, 1080, 1997), who find static toroidal states only for
-  conductivities that are not constant on a magnetic surface, and with Bates
-  and Montgomery (Phys. Plasmas 5, 2649, 1998), whose stationary states
-  contain poloidal flows. The same loop integral applies to the straight
-  cylinder, which is why the cylinder case holds its poloidal current with a
-  source.
+- No static state for `eta` constant on flux surfaces (our calculation,
+  `mu0 = 1`). With `v = 0` and `Js = 0`, Ohm's law reads
+  `eta J = V_psi grad(phi) - grad(Phi_e)` with a single-valued electrostatic
+  potential `Phi_e`. Its toroidal part gives `R J_phi = V_psi/eta`, a flux
+  function, which at `p' != 0` contradicts the Grad-Shafranov current
+  `R J_phi = R^2 p' + FF'`. At `p' = 0` its poloidal part,
+  `eta F' B_pol = -grad(Phi_e)`, integrated once around a flux surface in the
+  poloidal direction gives `eta F'` times the toroidal current inside the
+  surface, which must vanish. Then `F' = 0` and `R J_phi = FF' = 0` against
+  `V_psi/eta`. This agrees with Montgomery, Bates and Lewis (Phys. Plasmas 4,
+  1080, 1997), who find static toroidal states only for conductivities that
+  are not constant on a magnetic surface, and with Bates and Montgomery
+  (Phys. Plasmas 5, 2649, 1998), whose stationary states contain poloidal
+  flows. The same loop integral applies to the straight cylinder, which is
+  why the cylinder case holds its poloidal current with a source.
 - Flow. In the stationary state the toroidal part of Ohm's law gives the
   velocity across the surfaces pointwise, `|v.grad psi| = |eta R J_phi -
   V_psi|` (Jardin Eq. 6.34 for surfaces at rest; Ferraro and Jardin,
@@ -183,66 +167,43 @@ and `p'`.
   `beta_p = 1`, `R0/a = 3`, `S = 1e6`.
 - Particle closure. Without a particle source or density diffusion the flux
   vanishes only for the pressure profile at which diffusion balances the
-  pinch (Jardin Eq. 6.69; the limiting profile of Grad and Hogan, Phys. Rev.
-  Lett. 24, 1337, 1970), which is reached on the particle time, longer than
+  pinch (Jardin Eq. 6.69, the limiting profile of Grad and Hogan, Phys. Rev.
+  Lett. 24, 1337, 1970). It is reached on the particle time, longer than
   the skin time by about `1/beta` (Jardin Eq. 6.70). The case therefore
   states its closure: `density_diffusion` as in the cylinder case, or a
-  source `Srho`. The stationary state is found by the Newton solve; an
-  evolution over a resistive time does not reach it.
-- Current-source switch. A prescribed source `Js = F' B_pol` that carries
-  the poloidal current, with `FF'(psi) = V_psi/eta(psi)`, keeps the
+  source `Srho`. The stationary state is found by the Newton solve, because
+  an evolution over a resistive time does not reach it.
+- Current source. A prescribed source `Js = F' B_pol` that carries the
+  poloidal current, with `FF'(psi) = V_psi/eta(psi)`, keeps the
   Grad-Shafranov state static at `p = 0` (convention
-  `VRMHD_LOOP_VOLTAGE_SOURCE` of [the section contract](vrmhd-section.md#driven-state-conventions));
-  with the heat source built on the surfaces that state has to stay static
-  to roundoff. The source has no counterpart in the surface-averaged theory
-  above, where the loop voltage alone drives the parallel current. It is not
-  on the main branch. It may serve as a regression of the lift of the
-  Grad-Shafranov state into the section until RM-B11 passes; it is not the
-  target, and whether it is kept afterwards is an open decision.
+  `VRMHD_LOOP_VOLTAGE_SOURCE` of [the section contract](vrmhd-section.md#driven-state-conventions)).
+  With the heat source built on the surfaces that state stays static to
+  roundoff. The source has no counterpart in the surface-averaged theory
+  above, where the loop voltage alone drives the parallel current.
 
 Lift and surface diagnostics. `vrmhd_torus_state` interpolates the
 Grad-Shafranov state into the rotation section (`rho = 1`, `v = 0`,
 `Te = Ti = p/2`). `vrmhd_torus_surfaces` measures a section state on its
 flux surfaces: the flux `psi = R A_phi`, `R J_phi` and `Te` are carried into
-the cubic space of the Grad-Shafranov mesh; the magnetic axis and `q` on it
-come from the Hessian of that flux; on a surface, `q` and the loop voltage
+the cubic space of the Grad-Shafranov mesh. The magnetic axis and `q` on it
+come from the Hessian of that flux. On a surface, `q` and the loop voltage
 `V_L = 2 pi <eta J.B>/<B.grad phi>` (Jardin Eq. 6.38) are contour integrals
 over rays out of the axis, with `B_phi` and `J_pol` evaluated in the
 section's own spaces. `V_L` is split into the part of `eta J_pol.B_pol` and
-the toroidal remainder. The test `vrmhd_torus_lift` (`R0/a = 3`,
-`beta_p = 1e-6`, edge 0.1, section degree 2) checks the lifted state against
-its source: `q` on the axis and at `psi_N = 0.1, 0.3, 0.5, 0.8` against the
-Grad-Shafranov `q` of a separate contour integration (`gs_level_coarea`)
-within `1e-3` (measured: `5e-6`), and the toroidal part of `V_L` against the
-applied voltage within `1e-3` (measured: `8e-5`). The poloidal part is 0.6 %
-to 1.5 % of the applied voltage on these surfaces: without a current source,
-the poloidal current of this state raises `V_L` above the applied voltage, so
-the state is not stationary, as argued above.
+the toroidal remainder. Without a current source the poloidal current of the
+lifted state raises `V_L` above the applied voltage, so that state is not
+stationary.
 
-Proposed checks (RM-B11, tolerances and their reasons in the ladder):
-
-- the loop voltage `2 pi eta <J.B>/(F <R^-2>)` of the stationary state equals
-  the applied voltage on every surface within `1e-3`;
-- profiles and flow agree with the surface-averaged model L0 and, at
-  `R0/a = 10`, with the large-aspect-ratio flow above;
-- started from the Grad-Shafranov state without the source, the axisymmetric
-  state drifts over `1e4 tau_A` by less than `1e-3` in `q0` and `1e-3 a` in
-  `Delta(0)`, and its flow is at most ten times the estimate above (carried
-  over from the earlier version of this page; the bounds are a choice
-  without a supporting estimate);
-- with uniform resistivity, viscosity and density, and squares of the
-  Hartmann number `H` and of the viscous Lundquist number `M` (both defined
-  in the ladder) of at most `1e-3`, the flow agrees within 1 % with the
-  explicit solution of Bates and Montgomery (1998) for a circular torus with
-  no-slip wall. There the current is `J = E0 R0 grad(phi)/eta`, with `E0` the
-  toroidal electric field at `R0`, the poloidal flux obeys a Grad-Shafranov
-  equation with constant right-hand side (their Eqs. 7 to 10), and the flow
-  follows from the Stokes balance `nu lap v = grad p - J x B` (their Eq. 11).
-  This tests the operator at `H << 1`, far from the `H` near `3e5` of the
-  case. The reference is evaluated by test-side code that is
-  independent of the residual. Their fluid is incompressible; the check has to
-  show that a high uniform background pressure brings the compressible
-  residual to that limit.
+Exact reference for the flow (Bates and Montgomery 1998): with uniform
+resistivity, viscosity and density in a circular torus with no-slip wall, the
+current is `J = E0 R0 grad(phi)/eta`, with `E0` the toroidal electric field at
+`R0`. The poloidal flux obeys a Grad-Shafranov equation with constant
+right-hand side (their Eqs. 7 to 10), and the flow follows from the Stokes
+balance `nu lap v = grad p - J x B` (their Eq. 11). It holds for squares of
+the Hartmann number `H` and of the viscous Lundquist number `M` (both defined
+in the ladder) small, far from the `H` near `3e5` of the case. Their fluid is
+incompressible, so the compressible residual reaches that limit only at high
+uniform background pressure.
 
 ## Bussac limit of the ideal internal kink
 
@@ -280,12 +241,8 @@ The inertia factor `f_in = 1 + 2 q^2 = 3` at `q = 1` (Bussac, p. 1641, writes
 makes the shift divergence-free. Because the shift is divergence-free, the
 compressional energy `Gamma p (div xi)^2` (`Gamma = 5/3` the adiabatic index)
 does not enter `delta W_T`, and compressible MHD with parallel flow has
-`f_in = 3`. MILCA's global ideal stability (docs/stability.md) confirms this
-rate on the Grad-Shafranov states of this case at `R0/a = 10`: with the radial
-mesh clustered at `q = 1`, the `n = 1` eigenvalue `omega^2` is `-3.17e-8` at
-`beta_p = 3` and `-4.47e-9` at `beta_p = 2` (PEST and Hamada charts within
-0.2 %), against `-3.2e-8` and `-4.5e-9` from the formula on the same `q`
-profiles. A layer derivation used earlier on this page gave twice the rate.
+`f_in = 3`. A layer derivation that omits `xi_phi` (`f_in = 1`) overstates the
+rate by `sqrt(3)`.
 
 Ohmic profile of this case (`s_B = 0.0188`, `b = 0.0378`, `c = 0.324`):
 `beta_p1,crit = 0.206`, a global `beta_p` of 0.88.
@@ -315,11 +272,8 @@ the threshold and resistive-kink scaling `S^(-1/3)` above it.
 The ideal threshold, rate and scaling of this case belong to MILCA's global
 ideal stability ([stability.md](stability.md)): the internal-kink spectrum on
 the Grad-Shafranov states of this case and the marginal `beta_p` from a
-pressure scan, compared with the large-aspect-ratio values above. Linear resistive runs are not used
-to locate the threshold. Proposed check on the evolution: in linear runs at
-`R0/a = 3` and `beta_p = 3`, the growth rate of the `n = 1` harmonic approaches
-the ideal rate as `S` rises from `1e6` to `1e8`, and below the
-threshold it follows the resistive scaling.
+pressure scan, compared with the large-aspect-ratio values above. Linear
+resistive runs do not locate the threshold.
 
 ## Geodesic acoustic mode
 
@@ -332,13 +286,10 @@ omega_GAM^2 = (2 Gamma p / (rho R0^2)) (1 + 1/(2 q^2))
 ```
 
 at `p`, `rho` and `q` of `r0` (Winsor, Johnson and Dawson, Phys. Fluids 11,
-2448, 1968). Proposed check: `n = 0`, ideal, `beta_0 = 1e-3`, a small `m = 0`
-flow at `t = 0`; the frequency of the local flow at `r0` over the first periods
-agrees within 5 % for `r0/R0 <= 0.05`, with the difference decreasing in
-`r0/R0`. The 5 % is a choice that covers finite-aspect-ratio corrections and
-phase mixing, not a derived bound.
+2448, 1968). It holds for `r0/R0 << 1`, and finite aspect ratio and phase
+mixing correct it.
 
-## Pressure check in the straight cylinder
+## Suydam limit in the straight cylinder
 
 The pressure terms that carry the toroidal limits above can be checked
 without toroidal geometry. In a straight cylinder, localized interchange modes
@@ -346,21 +297,18 @@ at a resonant surface are stable only if `D_S = -2 p' q^2/(r B_z^2 q'^2) < 1/4`
 (Suydam 1958, in the form of Freidberg, Rev. Mod. Phys. 54, 801, 1982,
 Eq. 5.99). The criterion is necessary, not sufficient, and modes near the
 threshold grow very weakly (Gupta et al., Phys. Plasmas 9, 3395, 2002), so a
-check brackets it. Proposed check, translation symmetry with Fourier harmonics
-in `z`: weak shear `r q'/q = 0.1` at a single resonant surface `q_s = 1.5`,
-`r_s = 0.5`, for `m/n = 3k/2k`, `k = 1` to 4. At `D_S = 0.15` no harmonic grows
-faster than `1e-5 per tau_A` over `1e4 tau_A` (a growth there is first checked
-against Newcomb's criterion), and at `D_S = 1` the harmonics grow. These values
-give `|p'| = 0.01 D_S` at `r_s`, a beta near 1 %.
+check brackets it, with Newcomb's criterion deciding stability below
+`D_S = 1/4`. With weak shear `r q'/q = 0.1` at a single
+resonant surface `q_s = 1.5`, `r_s = 0.5`, the pressure gradient is
+`|p'| = 0.01 D_S` at `r_s`, a beta near 1 %.
 
 ## Explicit step limit
 
-On a polar grid about the geometric centre, an explicit
-step for the ideal terms at `R0/a = 3`, `beta_p = 1` was measured at
-`0.021 tau_A`: the Shafranov shift puts the magnetic axis about `0.15 a` off the
-grid origin, where the poloidal field is about 0.05 and the poloidal spacing of
-that grid about a third of its radial spacing, so the poloidal Alfven rate is
-about 22 per `tau_A`.
+On a polar grid about the geometric centre the Shafranov shift puts the
+magnetic axis about `0.15 a` off the grid origin at `R0/a = 3`, `beta_p = 1`.
+There the poloidal field is about 0.05 and the poloidal spacing of that grid
+about a third of its radial spacing, so the poloidal Alfven rate there, about
+22 per `tau_A`, limits an explicit step for the ideal terms.
 
 ## Open questions
 

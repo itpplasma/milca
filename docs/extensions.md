@@ -1,8 +1,7 @@
 # Long-range physics extensions
 
-Status: scope map. These capabilities are admitted only when a concrete
-scientific case reaches them; this file is not an implementation checklist to
-complete before useful results.
+Capabilities below are admitted only when a concrete scientific case reaches
+them.
 
 ## Field reductions
 
@@ -38,10 +37,10 @@ to ray/quasilinear coupling and eventually full-wave kinetic response.
 
 Target applications include:
 
-- ECRH/ECCD;
-- ICRH;
-- LHCD;
-- generic wave-particle diffusion;
+- ECRH/ECCD
+- ICRH
+- LHCD
+- generic wave-particle diffusion
 - space-plasma resonant scattering.
 
 KAMEL/KiLCA/KIM provide valuable internal reference cases. Full-wave
@@ -77,18 +76,18 @@ R_{12}
 \]
 
 Fusion-product birth distributions become ordinary kinetic sources. Neutrons
-are initially an escaping energy/diagnostic channel; complete neutronics is
+are initially an escaping energy/diagnostic channel. Complete neutronics is
 outside scope.
 
 ## Relativistic electrons and radiation
 
 The FK parent already uses physical momentum. Add when demanded:
 
-- relativistic Beliaev--Budker collisions;
-- runaway acceleration;
-- synchrotron/cyclotron radiation;
-- bremsstrahlung;
-- radiation reaction;
+- relativistic Beliaev--Budker collisions
+- runaway acceleration
+- synchrotron/cyclotron radiation
+- bremsstrahlung
+- radiation reaction
 - distribution-aware emission.
 
 DREAM/CODE/CQL3D-like regimes are comparison targets, not named modes.
@@ -108,10 +107,10 @@ dissociation, MAR/MAD, photoionization and chemistry.
 
 Fidelity spans:
 
-1. tabulated local-field/Maxwellian effective rates;
-2. electron-energy or reduced Boltzmann/EEDF-derived rates;
-3. collisional-radiative/internal-state population equations;
-4. distribution-aware rate integrals;
+1. tabulated local-field/Maxwellian effective rates
+2. electron-energy or reduced Boltzmann/EEDF-derived rates
+3. collisional-radiative/internal-state population equations
+4. distribution-aware rate integrals
 5. differential kinetic reaction kernels.
 
 Large weakly ionized/reacting cases may contain hundreds of species/states and
@@ -119,8 +118,7 @@ thousands of reactions. Use generated sparse residual/JVP/VJP evaluation rather
 than a domain-specific chemistry solver. See
 [reacting and partially ionized plasmas](reacting-partially-ionized.md).
 
-ADAS/OPEN-ADAS, AMJUEL, HYDHEL and similar sources remain external data with
-version/hash provenance.
+ADAS/OPEN-ADAS, AMJUEL, HYDHEL and similar sources remain external data.
 
 ## Neutrals
 
@@ -137,7 +135,7 @@ Neutral transport supports:
 \]
 
 EIRENE is an early backend/oracle. A native deterministic solver is valuable
-for differentiability and rigorous intervals; MC histories remain valuable in
+for differentiability and rigorous intervals. MC histories remain valuable in
 long-mean-free-path and reaction-rich regimes.
 
 Hybrid deterministic/MC neutral regions are admissible only with explicit
@@ -189,8 +187,8 @@ choice:
 \text{external high-fidelity non-LTE spectral provider}.
 \]
 
-This is sufficient to make reduced radiation hydrodynamics an ordinary MILCA
-configuration for dense/thermal plasma where justified. Detailed line-by-line
+Reduced radiation hydrodynamics is thus an ordinary MILCA configuration for
+dense/thermal plasma where justified. Detailed line-by-line
 angle/frequency non-LTE transfer remains an external specialty provider until a
 prioritized case justifies internalizing a subset.
 
@@ -224,12 +222,12 @@ QMC/PIMC microscopic reference providers, and quantum-fluid/EOS closures.
 
 For ordinary stellar interiors, combine these closures with:
 
-- self-gravity;
-- compressible hydro/MHD;
-- radiation diffusion/multigroup transport;
-- thermal/electron conduction;
-- convection closures or resolved convection;
-- a generalized nuclear reaction network;
+- self-gravity
+- compressible hydro/MHD
+- radiation diffusion/multigroup transport
+- thermal/electron conduction
+- convection closures or resolved convection
+- a generalized nuclear reaction network
 - composition evolution and EOS/opacity data.
 
 Extend the existing reaction graph from fusion-device reactions to pp chains,
@@ -237,9 +235,8 @@ CNO, triple-alpha and larger burning networks only when a prioritized stellar
 case requires them. Neutrino transport, nuclear-density matter and
 late-stage weak-interaction networks are separate specialties.
 
-Main-sequence/solar and white-dwarf-like plasma physics are therefore within
-the intended physics envelope without requiring microscopic quantum resolution
-over a whole star.
+Main-sequence/solar and white-dwarf-like plasma physics are within the
+envelope without microscopic quantum resolution over a whole star.
 
 See [quantum-plasma.md](quantum-plasma.md).
 
@@ -272,16 +269,16 @@ D_{\rm syn}[U].
 
 Targets include:
 
-- interferometry;
-- Thomson scattering;
-- ECE;
-- CXRS/FIDA;
-- spectroscopy/bolometry;
-- magnetic/Mirnov probes;
-- neutron diagnostics;
-- fast-ion loss detectors;
-- reflectometry;
-- Langmuir probes;
+- interferometry
+- Thomson scattering
+- ECE
+- CXRS/FIDA
+- spectroscopy/bolometry
+- magnetic/Mirnov probes
+- neutron diagnostics
+- fast-ion loss detectors
+- reflectometry
+- Langmuir probes
 - IR heat flux.
 
 Instrument response, calibration and experimental noise are distinct from
@@ -291,11 +288,11 @@ numerical error.
 
 Once forward diagnostics and implicit adjoints exist, support:
 
-- profile/source inference;
-- equilibrium reconstruction;
-- wall/recycling parameter inference;
-- coil/stellarator/divertor optimization;
-- actuator optimization;
+- profile/source inference
+- equilibrium reconstruction
+- wall/recycling parameter inference
+- coil/stellarator/divertor optimization
+- actuator optimization
 - feedback-control design.
 
 Optimization convergence does not prove identifiability or a global optimum.
@@ -305,15 +302,15 @@ Certified gradients and verified parameter regions are later, stronger claims.
 
 Reuse the same physics hierarchy with:
 
-- gravity;
-- rotating-frame forces;
-- radiation pressure;
-- open/inflow/outflow boundaries;
-- CGL/six/ten-moment/Landau-fluid closures;
-- pickup-ion distributions;
-- charge exchange and ENA diagnostics;
-- photoionization;
-- mass loading;
+- gravity
+- rotating-frame forces
+- radiation pressure
+- open/inflow/outflow boundaries
+- CGL/six/ten-moment/Landau-fluid closures
+- pickup-ion distributions
+- charge exchange and ENA diagnostics
+- photoionization
+- mass loading
 - surface charging/photoelectrons.
 
 Dust is architecturally possible but low priority.
@@ -323,31 +320,29 @@ Dust is architecturally possible but low priority.
 The long-range goal is to choose model and numerical fidelity by its effect on
 the requested observable.
 
-Possible adaptation axes include:
+Adaptation axes:
 
-- MHD/gyrofluid/GK/FK by species or region;
-- full-f versus delta-f/control variate;
-- continuum versus particle/blob;
-- collision operator fidelity;
-- neutral fluid/deterministic/MC treatment;
-- atomic-rate fidelity;
+- MHD/gyrofluid/GK/FK by species or region
+- full-f versus delta-f/control variate
+- continuum versus particle/blob
+- collision operator fidelity
+- neutral fluid/deterministic/MC treatment
+- atomic-rate fidelity
 - field reduction.
 
 A switch is guaranteed only when state transfer, interface and model remainder
-bounds exist. Before that, adaptation is heuristic with explicit status.
+bounds exist. Without them adaptation is heuristic.
 
 ## Rare-event methods
 
-Wall losses, alpha confinement, escape times and tail observables deserve
-first-class support.
+Wall losses, alpha confinement, escape times and tail observables are
+first-class observables. Methods:
 
-Available methods may include:
-
-- deterministic phase-space quadrature;
-- discrepancy-controlled QMC;
-- randomized QMC;
-- Monte Carlo;
-- importance sampling;
+- deterministic phase-space quadrature
+- discrepancy-controlled QMC
+- randomized QMC
+- Monte Carlo
+- importance sampling
 - splitting/rare-event methods.
 
 The target certified alpha-loss observable is
@@ -363,12 +358,12 @@ grazing/ambiguous set.
 
 Do not silently absorb:
 
-- general relativity/GRMHD and neutron-star/nuclear-density matter;
+- general relativity/GRMHD and neutron-star/nuclear-density matter
 - general QED: quantized-radiation dynamics, pair creation/annihilation,
-  strong-field QED cascades and radiative QED corrections;
-- full reactor neutron transport/nuclear engineering;
-- comprehensive bulk solid mechanics/material microstructure;
-- comprehensive liquid/solid chemistry;
+  strong-field QED cascades and radiative QED corrections
+- full reactor neutron transport/nuclear engineering
+- comprehensive bulk solid mechanics/material microstructure
+- comprehensive liquid/solid chemistry
 - the highest-fidelity line-by-line angle/frequency non-LTE radiation-transfer
   discipline.
 
@@ -376,5 +371,3 @@ Reduced radiation hydrodynamics through grey/multigroup/moment closures,
 classical nonideal EOS/opacity models and conservative adjacent-media interfaces
 remain inside the MILCA envelope. External specialties may couple through narrow
 reusable provider interfaces.
-
-Chris&AI

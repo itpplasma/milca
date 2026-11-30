@@ -1,4 +1,4 @@
-!> Figures of the H1a correlation map (docs/figure-style.md). Display only:
+!> Figures of the H1a correlation map. Display only:
 !> every plotted value and band comes from the CSV/NetCDF data.
 module correlation_map_plots
     use, intrinsic :: iso_fortran_env, only: dp => real64

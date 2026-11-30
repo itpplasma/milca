@@ -1,4 +1,4 @@
-!> Presentation helpers shared by the gallery demos (docs/figure-style.md).
+!> Presentation helpers shared by the gallery demos.
 !> Display only: no physics, numerics or certificate logic lives here.
 module milca_demo_style
     use, intrinsic :: iso_fortran_env, only: dp => real64

@@ -25,11 +25,9 @@ its own current I, so the last step is
     t -> -t:  (n, m) -> (-n, m) for m > 0,  rbs, zbs -> -rbs, -zbs,  iota -> -iota,   (3)
     Phi -> |Phi|,  I = -sign(Phi) I_V.                                             (4)
 
-The current keeps its sign under (3) because it is physical. (4) matches the
-benchmark converter and the PARVMEC comparison of the
-[input page](nested-equilibrium-input.md). The kept modes are the smallest
-mpol and ntor whose dropped modes sum to at most half the geometry tolerance
-each, 1e-6 of the minor radius, and modes below 1e-12 of it go too. The sum
+The current keeps its sign under (3) because it is physical. The kept modes
+are the smallest mpol and ntor whose dropped modes sum to at most half the
+geometry tolerance each, 1e-6 of the minor radius, and modes below 1e-12 of it go too. The sum
 of the dropped |c| bounds the displacement of the boundary, so the decay of
 the spectrum sets the resolution. A boundary needing m > 64 or |n| > 256, the
 storage of `nested_input`, is refused.
@@ -82,55 +80,11 @@ winding more than once, boundaries whose spectrum over phi is not resolved
 within m <= 128, |n| <= 512 or needs more than the storage, SPECTRE slab or cylinder geometry,
 free boundary, a stepped pressure (not C1) or lconstraint other than 1 and 3,
 VMEC free-boundary decks (LFREEB true with an MGRID_FILE), VMEC profile types
-other than power_series, and VMEX &MIRROR (an open mirror).
-
-## Evidence
-
-CTest `equilibrium_import` (label fast) writes its fixtures and checks:
-
-- GVEC hmap 1 in INI, TOML and YAML spelling against (5) by hand, and that
-  the written namelist reads with `nested_equilibrium`'s declarations,
-- a clamped cubic B-spline against Cox-de Boor to 1e-14, a not-a-knot spline
-  through a line,
-- a Frenet circle R0 = 3 with a helical X1 mode: (6) and (2) give
-  rbc(0,1) = -0.5, rbc(-1,1) = -0.05, zbs(0,1) = -0.6 to 1e-12,
-- a G-frame with N tilted out of the phi planes: every raw grid point lies on
-  the imported surface to 1e-8 m,
-- a clockwise wout with cubic iotaf, presf: flipped boundary and exact
-  profiles,
-- DESC's DSHAPE input against the VMEC DSHAPE deck it came from, a 3-D DESC
-  boundary and the sign of its current,
-- SPECTRE interface currents and the flip, VSEQ, INDATA repeat counts, and
-  the refusals.
-
-On the benchmark inputs the importer agrees with the benchmark's VMEC
-converter on the VMEC twin of each case:
-
-| Case | Boundary distance (m) | Profiles |
-|---|---|---|
-| GVEC ellipstell_lowres, current_profile, bspline_profiles, advanced_control | <= 1.8e-15 | equal |
-| GVEC tilted_elliptok_hmap_RZ (boundary file) | 1.8e-11 | not compared |
-| GVEC wout of test-signgs-{neg,pos}-asym{F,T}, d23p4_tm | <= 1.6e-15 | wout profiles |
-| DESC DSHAPE, QSC_r2_5.5 | 1.8e-15, 5.5e-9 | equal, current sign included |
-
-The GVEC G-frame N2-63 boundary lies within 3.2e-7 m of the imported surface
-at every point of the file grid. Over phi it needs m <= 27 and |n| <= 142 for
-the default tolerance. The sum of |c| over the upper half of the toroidal
-spectrum, relative to the minor radius, against the fitted |n|:
-
-| Boundary | 32 | 64 | 128 | 256 |
-|---|---|---|---|---|
-| G-frame N2-63 | 1.3e-4 | 2.1e-5 | 3.5e-5 | 3.0e-6 |
-| G-frame N2-12 | 4.9e-2 | 4.7e-3 | 5.8e-4 | |
-| G-frame QH nfp 7 | 2.2e-1 | 5.9e-2 | 5.1e-3 | |
-| Frenet QH nfp 7 | 2.2e-1 | 5.8e-2 | 5.2e-3 | 8.6e-5 |
-
-The QH nfp 7 and N2-12 spectra decay, but need m above 128 and |n| of a few
-hundred: the strongly helical axis makes the surface nearly tangent to the phi
-planes (dphi/dzeta between 0.17 and 1.73 on the Frenet case), so they are
-refused. With `nested_equilibrium`'s memory growing like map_ntor^2
-([input page](nested-equilibrium-input.md)) such a solve would need several
-hundred GB.
+other than power_series, and VMEX &MIRROR (an open mirror). A strongly
+helical axis makes the surface nearly tangent to the phi planes, so its
+spectrum over phi decays only beyond m = 128 and |n| of a few hundred, and
+the memory of `nested_equilibrium` grows like map_ntor^2
+([input page](nested-equilibrium-input.md)).
 
 ## Open
 
@@ -143,13 +97,10 @@ hundred GB.
 
 - GVEC documentation ("Coordinate conventions", parameter list) and source
   (`src/hmap`, `src/vmec/vmec.F90`, `python/gvec/util/geometry.py`),
-  [itpplasma/gvec](https://github.com/itpplasma/gvec) 1ca0c4b30404b2f1cc2b76c918d8fb0bb95b7ef1,
-  MIT licence.
+  [itpplasma/gvec](https://github.com/itpplasma/gvec), MIT licence.
 - DESC `desc/input_reader.py`,
-  [itpplasma/DESC](https://github.com/itpplasma/DESC) de3529ef75693c49a04ba6aecf77b96528889bc6,
-  MIT licence.
+  [itpplasma/DESC](https://github.com/itpplasma/DESC), MIT licence.
 - SPECTRE `spectre/converters/vmec_helpers.py` and `tests/compare` inputs,
-  [krystophny/spectre](https://gitlab.com/krystophny/spectre) 0d8e45c4ed5ab807ec78b18222ce736b5084e2bd,
-  MIT licence.
+  [krystophny/spectre](https://gitlab.com/krystophny/spectre), MIT licence.
 - S. P. Hirshman and J. C. Whitson, Phys. Fluids 26, 3553 (1983), the DSHAPE
   case.

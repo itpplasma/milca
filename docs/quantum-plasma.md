@@ -1,44 +1,36 @@
 # Quantum plasma fundamentals and dense-matter bridge
 
-Status: canonical long-range scope. Quantum-plasma capabilities are reference,
-teaching and closure-validation branches unless a prioritized scientific case
-promotes them. They do not make every MILCA calculation quantum.
-
-The implemented microscopic cases, their claims, the measured findings and
-the remaining order are in
-[microscopic quantum experiments and validation](quantum-microscopic-validation.md):
-localized encounters, packet models, finite-N degeneracy, an interacting
-quantum cell, mean-field models, static screening, Wigner--Poisson and hybrid
-quantum encounters exist; the quantum BBGKY/cumulant hierarchy is the active
-path. Stellar structure remains outside the sequence.
+Quantum-plasma capabilities are reference, teaching and closure-validation
+branches. They do not make every calculation quantum. The microscopic quantum
+cases are in
+[microscopic quantum experiments and validation](quantum-microscopic-validation.md).
 
 ## Scope boundary
 
-MILCA extends beyond the purely classical hierarchy far enough to expose and
-test the quantum assumptions that matter in plasmas:
+MILCA extends beyond the classical hierarchy far enough to test the quantum
+assumptions that matter in plasmas:
 
-- Fermi--Dirac degeneracy and relativistic Fermi statistics;
-- quantum diffraction/exchange corrections to close encounters;
-- ideal and interacting electron gases;
-- Thomas--Fermi and Lindhard/RPA screening;
-- quantum hydrodynamic closures when derived;
-- Wigner kinetic equations and their classical limit;
-- Hartree/Hartree--Fock and reduced-density-matrix references;
-- quantum BBGKY/cumulant hierarchies;
-- quantum collision/dielectric closures including Pauli blocking;
+- Fermi--Dirac degeneracy and relativistic Fermi statistics,
+- quantum diffraction/exchange corrections to close encounters,
+- ideal and interacting electron gases,
+- Thomas--Fermi and Lindhard/RPA screening,
+- quantum hydrodynamic closures when derived,
+- Wigner kinetic equations and their classical limit,
+- Hartree/Hartree--Fock and reduced-density-matrix references,
+- quantum BBGKY/cumulant hierarchies,
+- quantum collision/dielectric closures including Pauli blocking,
 - equilibrium quantum many-body reference methods such as exact
-  diagonalization and quantum/path-integral Monte Carlo where practical;
+  diagonalization and quantum/path-integral Monte Carlo where practical,
 - DFT/TDDFT or equivalent orbital-density methods as microscopic
   quantum-matter providers/references.
 
-The deliberate fundamental boundary is **QED**. MILCA does not attempt a
-general quantum-field-theoretic electron/positron/photon solver. Pair creation,
-strong-field QED cascades, radiative QED corrections and fully dynamical
+The boundary is **QED**. MILCA has no general quantum-field-theoretic
+electron/positron/photon solver. Pair creation, strong-field QED cascades, radiative QED corrections and fully dynamical
 quantized radiation fields are external specialties.
 
 Relativistic Fermi equations of state, relativistic single-particle kinematics
-and controlled semirelativistic/Dirac-Coulomb references may still be used
-below that boundary when pair creation and quantum radiation are negligible.
+and semirelativistic/Dirac–Coulomb references apply below that boundary when
+pair creation and quantum radiation are negligible.
 
 ## Regime coordinates
 
@@ -85,12 +77,12 @@ Relativistic degeneracy is indicated by
 x_F=\frac{p_F}{m_ec}.
 \]
 
-This gives a clean regime map:
+Regime map:
 
-- \(\Theta\gg1,\Gamma\ll1\): classical ideal/weakly coupled plasma;
-- \(\Theta\gg1,\Gamma\gtrsim1\): classical strongly coupled plasma;
+- \(\Theta\gg1,\Gamma\ll1\): classical ideal/weakly coupled plasma,
+- \(\Theta\gg1,\Gamma\gtrsim1\): classical strongly coupled plasma,
 - \(\Theta\lesssim1,\Gamma_q\ll1\): ideal/weakly interacting degenerate Fermi
-  plasma;
+  plasma,
 - \(\Theta\lesssim1,\Gamma_q\gtrsim1\): correlated quantum plasma/warm dense
   matter.
 
@@ -131,8 +123,8 @@ This parallels the classical
 F_N\rightarrow(f_1,g_2,g_3,\ldots)
 \]
 
-hierarchy and should reuse generic low-rank/tensor/cumulant infrastructure
-where mathematically appropriate.
+hierarchy and reuses the generic low-rank, tensor and cumulant
+infrastructure.
 
 ## Wigner kinetic bridge
 
@@ -149,17 +141,13 @@ The required limiting test is
 \text{Wigner}\rightarrow\text{Vlasov}.
 \]
 
-This makes existing Eulerian, semi-Lagrangian, DG, spectral, tensor and
-physical-space FEM infrastructure directly relevant to quantum plasma
-fundamentals.
-
-Wigner functions may be negative. Positivity semantics from classical
-probability densities must not be copied blindly.
+The Eulerian, semi-Lagrangian, DG, spectral, tensor and physical-space FEM
+infrastructure therefore applies. Wigner functions may be negative, so the
+positivity semantics of classical densities do not carry over.
 
 ## Screening hierarchy
 
-A particularly useful common observable is static screening. In a general
-electron gas,
+Static screening is a common observable. In a general electron gas,
 
 \[
 k_s^2
@@ -173,7 +161,7 @@ gas gives Thomas--Fermi screening. The dynamic/nonlocal Lindhard/RPA response
 adds wave-number and frequency dependence and produces Friedel oscillatory
 structure beyond a simple exponential model.
 
-The verification sequence is therefore
+Verification sequence:
 
 \[
 \boxed{
@@ -192,17 +180,17 @@ The verification sequence is therefore
 ## Quantum collision hierarchy
 
 Quantum effects can matter in collisions even when the bulk distribution is
-nondegenerate. The hierarchy should distinguish:
+nondegenerate. The hierarchy distinguishes:
 
-- quantum-diffraction short-distance cutoff/cross sections;
-- exchange symmetry;
-- Pauli blocking;
-- Uehling--Uhlenbeck-like kinetic corrections;
-- quantum Lenard--Balescu/dielectric closures;
+- quantum-diffraction short-distance cutoff/cross sections,
+- exchange symmetry,
+- Pauli blocking,
+- Uehling--Uhlenbeck-like kinetic corrections,
+- quantum Lenard--Balescu/dielectric closures,
 - mean-force/correlated quantum closures.
 
-A hot tokamak may therefore be classically nondegenerate while still requiring
-quantum diffraction in the short-distance collision physics.
+A hot tokamak is classically nondegenerate but needs quantum diffraction in
+short-distance collisions.
 
 ## Numerical representations
 
@@ -220,72 +208,67 @@ Hartree, Hartree--Fock, Kohn--Sham DFT and time-dependent variants evolve
 ordinary 3D orbitals/densities. Finite elements, plane waves, spectral bases,
 finite differences and wavelets are legitimate representations.
 
-Initially these may be independent providers/oracles; internalize only the
-subset demanded by a plasma case.
+They enter as independent providers or oracles, and only the subset a plasma
+case needs is internalised.
 
 ### Quantum Monte Carlo and path integrals
 
 Variational/diffusion/path-integral Monte Carlo sample many-body configuration
 or imaginary-time path space. They are valuable equilibrium EOS,
 pair-correlation, structure-factor and free-energy references. Their
-statistical/sign-problem status is explicit.
+statistical and sign-problem status is explicit.
 
 ### Wigner continuum
 
-Use Eulerian, spectral, DG, semi-Lagrangian, tensor-product, sparse-grid or
-low-rank phase-space methods. This is the quantum branch most directly aligned
-with MILCA's Vlasov machinery.
+Eulerian, spectral, DG, semi-Lagrangian, tensor-product, sparse-grid or
+low-rank phase-space methods, shared with the Vlasov solvers.
 
 ### Quantum hydrodynamics and EOS closures
 
-At macroscopic scales use Fermi pressure, exchange/correlation and derived
-gradient/Bohm-like terms only under their declared closure assumptions. These
+At macroscopic scales Fermi pressure, exchange/correlation and derived
+gradient/Bohm-like terms enter only under their declared closure assumptions. These
 ordinary physical-space PDEs can use FEM/FEEC/FV/DG and can cover whole stars
 or devices without resolving microscopic quantum wavelengths.
 
 ## Adaptive classical--quantum coupling
 
-Quantum fidelity may be spatially and temporally local.
-
-In a hot nondegenerate plasma, most dynamics may remain classical while rare
+Quantum fidelity may be spatially and temporally local. In a hot
+nondegenerate plasma most dynamics stays classical while rare
 close encounters require quantum diffraction/scattering. An event-local
 two-body quantum microproblem can be used when its validity indicator is met,
 without promoting the entire plasma.
 
 Degeneracy and exchange are nonlocal in occupation space. If
-\(\Theta=T/T_F\lesssim O(1)\), pair-only promotion is generally inadequate;
-promote an appropriate region/species/model to Fermi/Wigner/HF/quantum kinetic.
+\(\Theta=T/T_F\lesssim O(1)\), pair-only promotion is generally inadequate, and
+an appropriate region, species or model is promoted to
+Fermi/Wigner/HF/quantum kinetic.
 
-Demotion back to a classical state is allowed only with a declared
-coarse-graining/decoherence/information-loss model and propagated uncertainty.
-Persistent phase/coherence information cannot be silently discarded.
+Demotion to a classical state needs a declared
+coarse-graining/decoherence/information-loss model and propagated uncertainty,
+so phase and coherence information is never silently discarded.
 
-Quantum model error should preferentially be estimated through asymptotic
-\(\hbar\)-expansions, classical-limit defects, richer-model residuals and sparse
-quantum reference calculations. Probabilistic model discrepancy is a fallback,
-not the default.
-
-See [adaptive-multiscale-uq.md](adaptive-multiscale-uq.md).
+Quantum model error is estimated through asymptotic \(\hbar\)-expansions,
+classical-limit defects, richer-model residuals and sparse quantum reference
+calculations, with probabilistic model discrepancy as fallback
+([adaptive-multiscale-uq.md](adaptive-multiscale-uq.md)).
 
 ## Expected computational scales
 
-The numbers below are planning scales, not performance claims.
+Planning estimates, not benchmarks:
 
 - direct real-space many-body wavefunction: roughly 2--few particles in 3D at
-  useful grid resolution;
-- exact diagonalization: tiny basis-dependent particle counts;
+  useful grid resolution,
+- exact diagonalization: tiny basis-dependent particle counts,
 - quantum/path-integral Monte Carlo: typically tens to thousands of particles
-  for microscopic equilibrium reference boxes, strongly problem dependent;
+  for microscopic equilibrium reference boxes, strongly problem dependent,
 - HF/DFT/TDDFT: microscopic cells with \(10^2\)--\(10^4\)-scale
   particles/orbitals are plausible targets depending on method, basis and
-  hardware;
-- Wigner: local 1X1P/2X2P demonstrations are easy; 3X3P has the same
+  hardware,
+- Wigner: local 1X1P/2X2P demonstrations are easy, while 3X3P has the same
   high-dimensional pressure as classical FK and needs structure, low rank,
-  reduced geometry or HPC;
+  reduced geometry or HPC,
 - quantum fluid/Fermi-EOS models: macroscopic domains up to whole-star scales,
   because microscopic quantum physics enters through closures.
-
-Do not turn these planning ranges into support claims before benchmarks exist.
 
 ## Stellar-interior connection
 
@@ -306,8 +289,8 @@ A low-cost whole-star model combines
 \text{nuclear reaction network}.
 \]
 
-Quantum plasma supplies the EOS/conductivity/screening corrections; it does
-not require a star-sized wavefunction.
+Quantum plasma supplies the EOS, conductivity and screening corrections,
+without a star-sized wavefunction.
 
 A staged EOS path is
 
@@ -324,44 +307,38 @@ A staged EOS path is
 This covers main-sequence/solar-interior and white-dwarf-like plasma physics
 within the non-QED/non-neutron-star regime. Neutron-star interiors require
 nuclear-density matter, strong-interaction physics, superfluidity/
-superconductivity and GR and remain outside MILCA's intended ownership.
+superconductivity and GR and are outside MILCA.
 
 General stellar burning may extend the reaction graph beyond D--T/DD/D3He to
 pp chains, CNO, triple-alpha and larger networks. Neutrino transport and
-advanced late-stage weak-interaction networks are separate high-energy
-specialties and need not be internalized merely to support ordinary stellar
-plasma fundamentals.
+late-stage weak-interaction networks are separate high-energy specialties and
+stay external.
 
-## Teaching/verification gallery
+## Teaching and verification gallery
 
-High-value examples are:
+Planned examples:
 
-1. Maxwell--Boltzmann versus Fermi--Dirac occupation;
-2. Fermi sphere and \(E_F\);
+1. Maxwell--Boltzmann versus Fermi--Dirac occupation,
+2. Fermi sphere and \(E_F\),
 3. classical thermal pressure versus nonrelativistic and relativistic
-   degeneracy pressure;
+   degeneracy pressure,
 4. the \((\Theta,\Gamma,x_F)\) regime diagram with tokamak, solar-core,
-   warm-dense and white-dwarf-like examples;
+   warm-dense and white-dwarf-like examples,
 5. Debye \(\rightarrow\) Thomas--Fermi \(\rightarrow\) Lindhard screening and
-   Friedel oscillations;
-6. Wigner evolution converging to Vlasov as \(\hbar\to0\);
-7. quantum-degenerate plasma oscillation/dispersion;
-8. Pauli blocking and quantum-diffraction effects on collision rates;
-9. a two-electron exchange/correlation reference;
+   Friedel oscillations,
+6. Wigner evolution converging to Vlasov as \(\hbar\to0\),
+7. quantum-degenerate plasma oscillation/dispersion,
+8. Pauli blocking and quantum-diffraction effects on collision rates,
+9. a two-electron exchange/correlation reference,
 10. a reduced stellar-structure example showing thermal-to-degeneracy-pressure
     crossover.
 
-These should use the same result/error/provenance contract as classical
+They use the result, error and provenance contract of the classical
 examples.
 
-## Relationship to the QED boundary
+## QED boundary
 
-The hierarchy intentionally stops before general quantum field theory. If the
-dominant physics requires creation/annihilation of particles, quantized
-electromagnetic radiation, strong-field nonlinear QED or radiative QED loop
-corrections, the problem is beyond MILCA's native fundamentals branch.
-
-The provider boundary may still pass QED-derived rates or closure data into a
-classical/quantum plasma calculation when that is scientifically useful.
-
-Chris&AI
+The hierarchy stops before quantum field theory. Problems dominated by particle
+creation and annihilation, quantised radiation, strong-field nonlinear QED or
+radiative loop corrections are outside the native branch. QED-derived rates or
+closure data may still enter through a provider.

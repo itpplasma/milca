@@ -1,7 +1,5 @@
 # Edge, reactions, neutrals and surfaces
 
-Status: long-range specification. No edge capability is implemented.
-
 ## Independent choices
 
 Edge/SOL/divertor calculations use the same species, bulk, field and time
@@ -9,8 +7,8 @@ operators as core calculations. Add independent choices for cross-field
 transport, neutral transport, reactions, radiation, sheath treatment and
 material surfaces. There is no separate `edge_mode` physics implementation.
 Geometry is physical Cartesian space with optional charts and field-line
-maps, as specified in [geometry](geometry.md). Nested surfaces are optional;
-open lines, islands, stochastic regions, separatrices and X-points are valid
+maps, as specified in [geometry](geometry.md). Nested surfaces are optional,
+and open lines, islands, stochastic regions, separatrices and X-points are valid
 physical domains. Field-line maps must terminate correctly at material walls.
 
 | Axis | Intended choices |
@@ -24,7 +22,7 @@ physical domains. Field-line maps must terminate correctly at material walls.
 | Surface | Conductor/dielectric; surface charge; absorption/reflection; recycling/pumping; sputtering/emission; reactive coverages |
 
 A prescribed turbulent transport closure and resolved turbulence must have a
-defined scale partition; adding both indiscriminately double-counts transport.
+defined scale partition, otherwise transport is double-counted.
 Their closure error is separate from numerical error. A fluid exhaust model
 and a kinetic sheath patch must exchange matching particle, charge, momentum,
 energy and electromagnetic boundary fluxes. Spatial model adaptation requires
@@ -37,11 +35,11 @@ appropriate mass/internal states. The same hierarchy also supports reacting
 heavy gas through reaction-diffusion and multispecies compressible flow before
 a kinetic/DSMC description is needed. A deterministic kinetic neutral equation
 uses streaming plus elastic, charge-exchange and reaction operators. It shares
-physical geometry, reconstruction, sources and output with charged species;
-it does not contain a Lorentz force.
+physical geometry, reconstruction, sources and output with charged species,
+without a Lorentz force.
 
-Use EIRENE initially as an optional coupling backend or independent oracle
-when a real exhaust benchmark needs it. It is not a mandatory dependency.
+EIRENE serves first as an optional coupling backend or independent oracle
+when an exhaust benchmark needs it, not as a mandatory dependency.
 A native deterministic Boltzmann neutral backend is a later certificate goal.
 The [public EIRENE repository](https://github.com/iterorganization/EIRENE)
 provides the implementation and database/manual entry points.
@@ -59,8 +57,8 @@ certainty.
 
 Explicit charge states `X^0,...,X^Z` form the parent representation. Each can
 have its own transport model. Coronal equilibrium, bundled charge states and
-other population reductions are declared closures with reconstruction rules;
-there is no requirement to evolve 75 full tungsten distributions.
+other population reductions are declared closures with reconstruction rules,
+so 75 full tungsten distributions need not be evolved.
 
 A reaction has reactants/products, stoichiometry, internal-state changes,
 rate or differential cross-section data, product distributions and reservoir
@@ -73,7 +71,7 @@ Check charge and nuclei conservation algebraically from every reaction record.
 Momentum and energy require the velocity-resolved products and internal
 energies as well. Stoichiometry alone cannot prove those balances.
 Charge exchange may leave each population's particle count unchanged while
-exchanging its velocity distribution; a zero net stoichiometric source must
+exchanging its velocity distribution, so a zero net stoichiometric source must
 not suppress its kinetic collision action.
 
 Hydrogen isotope benchmarks begin with atoms and ions. Introduce molecules,
@@ -95,8 +93,8 @@ OPEN-ADAS [ADF11](https://open.adas.ac.uk/adf11) supplies derived effective
 ionization, recombination, charge-exchange and radiated-power data classes.
 [ADF04](https://open.adas.ac.uk/adf04) supplies resolved level/rate collections
 whose included channels vary by file. Inspect the actual dataset comments.
-An effective Maxwellian rate is not an arbitrary-distribution cross section;
-it cannot generally be inverted uniquely to recover one. Differential product
+An effective Maxwellian rate is not an arbitrary-distribution cross section
+and cannot in general be inverted uniquely to recover one. Differential product
 kernels need additional data when the chosen source does not contain them.
 
 Support adapters for ADAS/OPEN-ADAS, AMJUEL, HYDHEL, H2VIBR and user data as
@@ -104,7 +102,7 @@ needed, subject to their distribution terms. Normalize records without
 silently changing their physical assumptions. Record dataset version/hash,
 source, units, validity range, isotope, interpolation/fit definition and
 uncertainty information for every run. Generate owned interpolation,
-quadrature and reaction kernels through fortsym; repair missing generic
+quadrature and reaction kernels through fortsym, and repair missing generic
 capabilities upstream. Keep bulk database assets outside the solver repository.
 
 For stationary targets, a distribution-aware rate can have the form
@@ -112,7 +110,7 @@ For stationary targets, a distribution-aware rate can have the form
 $$R=n_X\int f_e(\mathbf p)\sigma(E(\mathbf p))|\mathbf v(\mathbf p)|\,d^3p.$$
 
 For moving targets use the appropriate relative velocity and two-population
-integral; a relativistic process needs its derived flux/cross-section
+integral. A relativistic process needs its derived flux/cross-section
 convention. Non-Maxwellian electrons do not automatically justify evaluating
 a Maxwellian rate at their moment temperature.
 
@@ -129,7 +127,8 @@ traces, reservoir exchanges and material evolution. Use oriented physical
 normals: incidence has `v·n<0` for the outward plasma-domain normal, with
 incident flux weighted by `|v·n|`. Momentum distributions use the same physical
 measure as the plasma. The surface state can initially be a material label
-and fixed temperature; inventory, composition and temperature evolve later.
+and fixed temperature, with evolving inventory, composition and temperature
+added later.
 
 Introduce absorption, specular/diffuse reflection, neutralization, recycling,
 pumping, sputtering, secondary/thermionic/field/photoelectron emission,
@@ -160,7 +159,7 @@ A certificate encloses the solution of the stated reaction/table/surface
 model. Roundoff and interpolation/quadrature error can be bounded separately
 from physical data uncertainty. Missing experimental uncertainty is not zero
 uncertainty. A theorem robust over an input-data interval must establish its
-premises uniformly over that interval; a numerical band for one nominal table
+premises uniformly over that interval. A numerical band for one nominal table
 does not cover all physically plausible rates or surface yields.
 
 ## Benchmark progression
@@ -169,8 +168,8 @@ Start with an exactly balanced homogeneous reaction or neutral free-streaming
 case. Then add a slab recycling boundary, charge exchange, a sheath benchmark,
 a reduced transport/neutral coupling case, and finally a physical-device
 exhaust comparison. Each increment retains earlier limit curves and their
-whole enclosures in generated plots; statistical error bars use a different
-legend and cannot substitute for guaranteed bands.
+whole enclosures in generated plots. Statistical error bars use a different
+legend and never substitute for guaranteed bands.
 
 The broader weakly/partially ionized formulation is specified in
 [reacting-partially-ionized.md](reacting-partially-ionized.md), and radiation
@@ -184,5 +183,3 @@ does not assert identical equations or existing certified solutions.
 [XGC](https://xgc.pppl.gov/html/general_info.html) already provide important
 kinetic edge precedents. TCV-X21 is a planned experimental comparison whose
 measurement uncertainty remains distinct from numerical certification.
-
-Chris&AI
