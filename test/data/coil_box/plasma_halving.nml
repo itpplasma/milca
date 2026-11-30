@@ -1,0 +1,12 @@
+! Synthetic coil box heated past the source step that Newton converges:
+! the step from source fraction 0.5 to 0.75 fails, and the halved step to
+! 0.625 raises <beta> above its value 0.31 at fraction 0.5.
+&box
+ coils_file = 'coils.box', wall_file = 'wall.txt', extcur = 1.0e5,
+ period = 2, nring = 6, ncore = 8, nthmax = 128, order = 2, modes = 4, map_modes = 2
+/
+&plasma
+ axis_rc(0) = 3.0, source_peak = 1.0e6, source_width = 0.15, source_steps = 4,
+ source_halvings = 1, chi_perp = 1.0, chi_ratio = 1.0e3, g_par = 1.0, g_ratio = 1.0e3,
+ decades = 1, beta_range = 0.33, 0.5
+/
