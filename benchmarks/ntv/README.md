@@ -1,44 +1,38 @@
-# NTV torque and gradient benchmark
+# NTV torque and gradient kernel benchmark
 
-`lorentz-spectrum64.in` is a synthetic circular-field case with 64 perturbation
-harmonics, 129 poloidal points and 128 Legendre polynomials. It uses the full
-magnetic-drift weight, Boozer streaming and pitch-angle scattering. It is a
-kernel benchmark, not a full-collision or device validation case.
+Cost of the neoclassical toroidal viscosity (NTV) torque and its gradient on a
+synthetic circular-field case. The inputs use the full magnetic-drift weight,
+Boozer streaming and pitch-angle scattering. The case is a kernel benchmark,
+not a full-collision or device validation.
 
-Build and run the existing native driver:
+## Inputs
+
+`lorentz-spectrum1.in`, `lorentz-spectrum16.in` and `lorentz-spectrum64.in`
+have 1, 16 and 64 perturbation harmonics. `lorentz-spectrum64.in` has 129
+poloidal points and 128 Legendre polynomials.
+
+On the resolution line, the third entry switches the angle and pitch
+refinement solves (0 off, 1 on), and the final entry selects the local-stencil
+discretisation (6) instead of the default (0).
+
+## Output
+
+The driver computes the torque and its sensitivities to all perturbation
+amplitudes, the collision rate and the rotation. The amplitude gradient uses
+one torque adjoint solve instead of one tangent solve per amplitude, and the
+dense Schur products can use BLAS. It prints the torque kernel,
+the angle and pitch refinement differences, and the collision-rate and
+rotation derivatives. With refinement off the two refinement columns are zero,
+which is not an error bound. The registered `dk_ntv_*` tests check the
+operator and the derivatives independently. A time-to-accuracy statement for a
+device also needs convergence in angle, pitch and energy and the full
+collision model.
+
+## Commands
 
 ```sh
 cmake --preset cpu
-cmake --build --preset cpu --target test_dk_ntv -j 32
+cmake --build --preset cpu --target test_dk_ntv
 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 \
     /usr/bin/time -v ./build/test_dk_ntv kernel benchmarks/ntv/lorentz-spectrum64.in
 ```
-
-The driver computes torque and all perturbation-amplitude, collision-rate and
-rotation sensitivities. Its printed columns are the torque kernel, angle and
-pitch refinement differences, and the collision-rate and rotation derivatives.
-The two refinement columns are zero in this timing input because refinement
-solves are explicitly disabled. They are not zero error bounds. Change the
-third entry on the resolution line from 0 to 1 to include those solves.
-
-Compare revisions on the same machine, compiler, dependencies, thread counts
-and input. Warm each executable, alternate the revisions, retain repeated wall
-times and peak memory, and check the numerical outputs before comparing cost.
-The registered `dk_ntv_*` tests independently check the operator and derivatives;
-timing does not replace them. A device time-to-accuracy claim additionally
-requires convergence in angle, pitch and energy and the full collision model.
-
-`timings.csv`, `measurement.json` and `equivalence.json` are kept under the
-same path in an external data directory (`MILCA_DATA_DIR`). `timings.csv`
-retains the repeated local measurements; `measurement.json`
-records hardware, compiler, flags, baseline revision and scope. The `before`
-variant is the baseline, `after` replaces parameter-wise tangent solves by one
-torque adjoint, and `blas` also uses BLAS for the dense Schur products.
-`equivalence.json` compares each scalar output separately and the amplitude
-gradient in its maximum norm, so quantities with different units are not mixed.
-These arithmetic comparisons accompany the independent derivative tests; they
-are not discretization-error estimates.
-
-The spectrum inputs cover 1, 16 and 64 harmonics. To reproduce the local-stencil
-rows, change the final entry of the resolution line from 0 to 6. Keep the other
-entries fixed when comparing the two implementations of that discretization.
