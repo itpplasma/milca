@@ -70,6 +70,9 @@ module milca_spline_fourier_free_boundary
         ! refit the collocation matrix in every stiffness column (else use the
         ! factors of the unperturbed boundary)
         logical :: exact_columns = .true.
+        ! stiffness by central differences of the force instead of its
+        ! derivative (reference for the derivative)
+        logical :: differenced = .false.
         ! keep circulation fixed in the force (outer iteration on it), so the
         ! force is the gradient of a functional and its Jacobian symmetric
         logical :: hold_circulation = .false.
@@ -393,8 +396,8 @@ contains
     end subroutine
 
     subroutine vacuum_stiffness(self, map, h, status)
-        ! dF/dc by central differences in the boundary coefficients (the
-        ! circulation held), symmetrised. h(2 nmode, 2 nmode), rows and
+        ! dF/dc (the circulation held), symmetrised, by force_derivative or
+        ! central differences in the boundary coefficients. h(2 nmode, 2 nmode), rows and
         ! columns as force_vector.
         class(sf_vacuum_t), intent(inout) :: self
         type(sf_map_t), intent(in) :: map
@@ -413,6 +416,16 @@ contains
         end if
         h = 0
         self%rc = map%y(map%nbasis, :, SF_R); self%zs = map%y(map%nbasis, :, SF_Z)
+        if (.not. self%differenced) then
+            call force_derivative(self, map, h, status)
+            if (status /= SF_OK) return
+            do col = 1, 2*map%nmode
+                k = mod(col - 1, map%nmode) + 1; f = merge(SF_R, SF_Z, col <= map%nmode)
+                if (map%fixed(map%nbasis, k, f)) h(:, col) = 0
+            end do
+            call finish()
+            return
+        end if
         eps = self%fd_step*abs(self%rc(1))
         if (.not. self%exact_columns) call fit(self, .true., status)
         do col = 1, 2*map%nmode
@@ -426,12 +439,15 @@ contains
             if (status /= SF_OK) return
             h(:, col) = (fp - fm)/(2*eps)
         end do
-        self%asymmetry = maxval(abs(h - transpose(h)))/max(tiny(1.0_dp), maxval(abs(h)))
-        h = 0.5_dp*(h + transpose(h))
-        self%h_last = h
-        self%stiffness_calls = self%stiffness_calls + 1
-        status = SF_OK
+        call finish()
     contains
+        subroutine finish()
+            self%asymmetry = maxval(abs(h - transpose(h)))/max(tiny(1.0_dp), maxval(abs(h)))
+            h = 0.5_dp*(h + transpose(h))
+            self%h_last = h
+            self%stiffness_calls = self%stiffness_calls + 1
+            status = SF_OK
+        end subroutine
         subroutine shift(kk, ff, d)
             integer, intent(in) :: kk, ff
             real(dp), intent(in) :: d
@@ -441,6 +457,199 @@ contains
                 self%zs(kk) = self%zs(kk) + d
             end if
         end subroutine
+    end subroutine
+
+    subroutine force_derivative(vac, map, h, status)
+        ! h = dF/dc of force_vector (circulation held, sources fixed),
+        ! differentiated through the least-squares fit q = A^+ b:
+        !   dq = R^-1 Q^T (db - dA q) + R^-1 R^-T dA^T (b - A q).
+        ! The coil field gradient is a central difference, all other
+        ! derivatives are exact.
+        type(sf_vacuum_t), intent(inout) :: vac
+        type(sf_map_t), intent(in) :: map
+        real(dp), intent(out) :: h(:, :)
+        integer, intent(out) :: status
+        real(dp), allocatable :: xc(:, :), be(:, :), je(:, :, :), d(:, :), p(:, :), t(:, :)
+        real(dp), allocatable :: dn(:, :), vv(:, :), e(:, :), dq(:, :), qflat(:), work(:), &
+            strength(:)
+        real(dp), allocatable :: th(:), ph(:), btg(:, :), s0(:, :), kk(:, :), vw(:, :), dnp(:, :)
+        real(dp) :: xt(3), xp(3), nrm(3), nn, lw(1)
+        integer :: nc, ns, nl, npt, c, i, j, idx, info, lwork
+        nl = 2*map%nmode
+        call fit(vac, .true., status)
+        if (status /= SF_OK) return
+        status = SF_BAD_INPUT
+        nc = size(vac%tc); ns = vac%nst*vac%nb
+        qflat = reshape(vac%q, [ns])
+        strength = reshape(matmul(vac%q, transpose(vac%w)), [size(vac%ys, 2)])
+        allocate (xc(3, nc))
+        do c = 1, nc
+            call surface_point(vac, vac%tc(c), vac%pc(c), xc(:, c), xt, xp)
+        end do
+        call external_jacobian(vac, xc, be, je, status)
+        if (status /= 0) return
+        allocate (d(nc, nl), p(3*nc, ns), t(3*nc, ns), dn(3*nc, nl), vv(3*nc, nl))
+        !$omp parallel do default(shared) schedule(static) private(c, xt, xp, nrm, nn)
+        do c = 1, nc
+            block
+                real(dp) :: x(3), n(3), gred(3, ns), hn(3, ns), hu(3, 3), bf(3), r, &
+                    v(3, nl), dnl(3, nl), dnn(3, nl)
+                integer :: l
+                call surface_point(vac, vac%tc(c), vac%pc(c), x, xt, xp)
+                n = cross(xp, xt); nn = norm2(n); nrm = n/nn
+                call source_jets(vac, x, nrm, strength, gred, hn, hu)
+                bf = be(:, c) + matmul(gred, qflat)
+                r = -dot_product(bf, nrm)
+                p(3*c - 2:3*c, :) = r*gred; t(3*c - 2:3*c, :) = r*hn
+                call motions(vac, map, vac%tc(c), vac%pc(c), xt, xp, v, dnl)
+                do l = 1, nl
+                    dnn(:, l) = (dnl(:, l) - dot_product(nrm, dnl(:, l))*nrm)/nn
+                    d(c, l) = -dot_product(matmul(je(:, :, c) + hu, v(:, l)), nrm) &
+                        - dot_product(bf, dnn(:, l))
+                end do
+                dn(3*c - 2:3*c, :) = dnn; vv(3*c - 2:3*c, :) = v
+            end block
+        end do
+        !$omp end parallel do
+        ! R^-1 Q^T (db - dA q)
+        call dormqr('L', 'T', nc, nl, ns, vac%qr, nc, vac%tau, d, nc, lw, -1, info)
+        lwork = int(lw(1)); allocate (work(lwork))
+        call dormqr('L', 'T', nc, nl, ns, vac%qr, nc, vac%tau, d, nc, work, lwork, info)
+        if (info /= 0) return
+        dq = d(1:ns, :)
+        call dtrsm('L', 'U', 'N', 'N', ns, nl, 1.0_dp, vac%qr, nc, dq, ns)
+        ! R^-1 R^-T dA^T r
+        e = matmul(transpose(p), dn) + matmul(transpose(t), vv)
+        call dtrsm('L', 'U', 'T', 'N', ns, nl, 1.0_dp, vac%qr, nc, e, ns)
+        call dtrsm('L', 'U', 'N', 'N', ns, nl, 1.0_dp, vac%qr, nc, e, ns)
+        dq = dq + e
+        deallocate (p, t, dn, vv, d, xc, be, je)
+        ! force points
+        npt = map%ntheta*map%nphi
+        allocate (th(npt), ph(npt), xc(3, npt))
+        do j = 1, map%nphi
+            do i = 1, map%ntheta
+                idx = i + (j - 1)*map%ntheta
+                th(idx) = map%theta(i); ph(idx) = map%phi(j)
+                call surface_point(vac, th(idx), ph(idx), xc(:, idx), xt, xp)
+            end do
+        end do
+        call external_jacobian(vac, xc, be, je, status)
+        if (status /= 0) return
+        status = SF_BAD_INPUT
+        allocate (btg(npt, ns), s0(npt, nl), kk(npt, nl), vw(3*npt, nl), dnp(3*npt, nl))
+        !$omp parallel do default(shared) schedule(static) private(idx, xt, xp, nrm, nn)
+        do idx = 1, npt
+            block
+                real(dp) :: x(3), n(3), gred(3, ns), hn(3, ns), hu(3, 3), bf(3), bt(3), &
+                    v(3, nl), dnl(3, nl), w, dnn(3)
+                integer :: l
+                call surface_point(vac, th(idx), ph(idx), x, xt, xp)
+                n = cross(xp, xt); nn = norm2(n); nrm = n/nn
+                call source_jets(vac, x, nrm, strength, gred, hn, hu)
+                bf = be(:, idx) + matmul(gred, qflat)
+                bt = bf - dot_product(bf, nrm)*nrm
+                w = 4*pi**2/npt
+                btg(idx, :) = matmul(bt, gred)
+                call motions(vac, map, th(idx), ph(idx), xt, xp, v, dnl)
+                do l = 1, nl
+                    dnn = (dnl(:, l) - dot_product(nrm, dnl(:, l))*nrm)/nn
+                    s0(idx, l) = dot_product(bt, matmul(je(:, :, idx) + hu, v(:, l))) &
+                        - dot_product(bf, nrm)*dot_product(bt, dnn)
+                    kk(idx, l) = w*dot_product(v(:, l), n)
+                end do
+                vw(3*idx - 2:3*idx, :) = 0.5_dp*w*sum(bt**2)*v
+                dnp(3*idx - 2:3*idx, :) = dnl
+            end block
+        end do
+        !$omp end parallel do
+        s0 = s0 + matmul(btg, dq)
+        h = matmul(transpose(kk), s0) + matmul(transpose(vw), dnp)
+        if (.not. all(ieee_is_finite(h))) return
+        status = SF_OK
+    end subroutine
+
+    pure subroutine motions(vac, map, theta, phi, xt, xp, v, dn)
+        ! v(:, l) = dX/dc_l and dn(:, l) = d(X_phi x X_theta)/dc_l at
+        ! (theta, phi) for the R (l <= nmode) and Z coefficients.
+        type(sf_vacuum_t), intent(in) :: vac
+        type(sf_map_t), intent(in) :: map
+        real(dp), intent(in) :: theta, phi, xt(3), xp(3)
+        real(dp), intent(out) :: v(:, :), dn(:, :)
+        real(dp) :: er(3), ep(3), ez(3), a, ca, sa, vt(3), vp(3)
+        integer :: k
+        er = [cos(phi), sin(phi), 0.0_dp]; ep = [-sin(phi), cos(phi), 0.0_dp]
+        ez = [0.0_dp, 0.0_dp, 1.0_dp]
+        do k = 1, map%nmode
+            a = vac%m(k)*theta - vac%n(k)*vac%nfp*phi
+            ca = cos(a); sa = sin(a)
+            v(:, k) = ca*er
+            vt = -vac%m(k)*sa*er
+            vp = vac%n(k)*vac%nfp*sa*er + ca*ep
+            dn(:, k) = cross(vp, xt) + cross(xp, vt)
+            v(:, map%nmode + k) = sa*ez
+            vt = vac%m(k)*ca*ez
+            vp = -vac%n(k)*vac%nfp*ca*ez
+            dn(:, map%nmode + k) = cross(vp, xt) + cross(xp, vt)
+        end do
+    end subroutine
+
+    pure subroutine source_jets(vac, x, nrm, strength, gred, hn, hu)
+        ! For the strength basis (nst nb, as q): gred = grad u_s and
+        ! hn = (grad grad u_s) nrm at x; hu = grad grad u of the point
+        ! strengths of the fitted q.
+        type(sf_vacuum_t), intent(in) :: vac
+        real(dp), intent(in) :: x(3), nrm(3), strength(:)
+        real(dp), intent(out) :: gred(:, :), hn(:, :), hu(3, 3)
+        real(dp) :: gf(3, size(vac%ys, 2)), hf(3, size(vac%ys, 2)), y(3), dd(3), r, c, s, &
+            hess(3, 3)
+        integer :: j, p, i
+        gf = 0; hf = 0; hu = 0
+        do p = 0, vac%nfp - 1
+            c = cos(2*pi*p/vac%nfp); s = sin(2*pi*p/vac%nfp)
+            do j = 1, size(vac%ys, 2)
+                y = [c*vac%ys(1, j) - s*vac%ys(2, j), s*vac%ys(1, j) + c*vac%ys(2, j), vac%ys(3, j)]
+                dd = x - y; r = norm2(dd)
+                gf(:, j) = gf(:, j) - dd/(4*pi*r**3)
+                do i = 1, 3
+                    hess(:, i) = 3*dd*dd(i)/r**5
+                    hess(i, i) = hess(i, i) - 1/r**3
+                end do
+                hess = hess/(4*pi)
+                hf(:, j) = hf(:, j) + matmul(hess, nrm)
+                hu = hu + strength(j)*hess
+            end do
+        end do
+        do i = 1, 3
+            gred(i, :) = reshape(matmul(reshape(gf(i, :), [vac%nst, vac%nfine]), vac%w), &
+                [vac%nst*vac%nb])
+            hn(i, :) = reshape(matmul(reshape(hf(i, :), [vac%nst, vac%nfine]), vac%w), &
+                [vac%nst*vac%nb])
+        end do
+    end subroutine
+
+    subroutine external_jacobian(vac, x, be, je, status)
+        ! B_e at x(3, n) and je(a, i, k) = dB_e,a/dx_i by central differences.
+        type(sf_vacuum_t), intent(in) :: vac
+        real(dp), intent(in) :: x(:, :)
+        real(dp), allocatable, intent(out) :: be(:, :), je(:, :, :)
+        integer, intent(out) :: status
+        real(dp), allocatable :: xs(:, :), bp(:, :), bm(:, :)
+        real(dp) :: step
+        integer :: i
+        allocate (be(3, size(x, 2)), je(3, 3, size(x, 2)), bp(3, size(x, 2)), bm(3, size(x, 2)))
+        call external_total(vac, x, be, status)
+        if (status /= 0) return
+        step = vac%fd_step*abs(vac%rc(1))
+        do i = 1, 3
+            xs = x; xs(i, :) = x(i, :) + step
+            call external_total(vac, xs, bp, status)
+            if (status /= 0) return
+            xs(i, :) = x(i, :) - step
+            call external_total(vac, xs, bm, status)
+            if (status /= 0) return
+            je(:, i, :) = (bp - bm)/(2*step)
+        end do
     end subroutine
 
     subroutine sf_vacuum_circulation(map, circulation, status)
