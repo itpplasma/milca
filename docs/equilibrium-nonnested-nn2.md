@@ -400,8 +400,8 @@ $$B(x_q,\varphi_j) = P\,(\nabla\times A)_\mathrm{ref} + B_c(X(x_q,\varphi_j)),\q
 
 The wall condition $n\times A = 0$ is the former condition
 $n\times A_\mathrm{tot} = n\times A_c$ on the total potential, so the
-continuous problem is unchanged; only the discretisation of $B_c$, which
-gave a 0.44 % field error on W7-X at 14 modes, is gone. Field lines are
+continuous problem is unchanged and only the discretisation of $B_c$ is
+gone. Field lines are
 traced in the reference domain with the 2-form
 $(\nabla\times A)_\mathrm{ref} + P^{-1} B_c(X)$ (`nn_split_field_t`).
 Without heating and current, $p = 0$, $\Phi = 0$, $V = 0$ and $A = 0$
