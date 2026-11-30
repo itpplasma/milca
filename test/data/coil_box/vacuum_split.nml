@@ -1,11 +1,14 @@
 ! Synthetic coil box without heating: the plasma field vanishes, so lines
 ! traced in the box (closed-form coil field plus curl A) must follow the
-! closed-form Biot-Savart lines; both starts stay inside the wall.
+! closed-form Biot-Savart lines; both starts stay inside the wall, and the
+! magnetic axis is the same periodic point of both fields.
 &box
  coils_file = 'coils.box', wall_file = 'wall.txt', extcur = 1.0e5,
  period = 2, nring = 6, ncore = 8, nthmax = 128, order = 2, modes = 4, map_modes = 2,
  trace_lines = 2, trace_periods = 20, trace_u0 = 0.5, trace_u1 = 0.65,
- trace_file = '/dev/null', max_trace_distance = 1.0e-6
+ trace_file = '/dev/null', max_trace_distance = 1.0e-6,
+ island_turns(1) = 1, island_m(1) = 1, island_bracket(:, 1) = 2.9, 3.1,
+ max_island_distance = 1.0e-6
 /
 &plasma
  axis_rc(0) = 3.0, source_peak = 0.0, source_width = 0.15,
