@@ -555,6 +555,7 @@ target_sources(milca_mhd PRIVATE src/generated/milca_ideal_map_leaves.f90
     src/generated/milca_ideal_field_angle_leaves.f90
     src/generated/milca_spline_fourier_leaves.f90 src/mhd/spline_fourier_map.f90
     src/mhd/spline_fourier_flux_map.f90 src/mhd/spline_fourier_free_boundary.f90
+    src/generated/milca_mrx_beltrami_leaves.f90 src/mhd/mrx_beltrami.f90
     src/generated/milca_ideal_seed_3d_leaves.f90
     src/generated/milca_winslow_seed_leaves.f90 src/mhd/winslow_seed.f90 src/mhd/ideal_seed_3d.f90
     src/mhd/map_3d_loop.f90 src/mhd/map_3d_force.f90 src/mhd/nested_seed_input.f90
@@ -570,6 +571,18 @@ set_tests_properties(spline_fourier_map_derivatives PROPERTIES
     ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
 milca_test_labels(spline_fourier_map_derivatives fast CLASSES mhd
     TARGETS test_spline_fourier_map)
+# Relaxed region of the MRxMHD lane (docs/equilibrium-mrxmhd.md, gate M1).
+add_executable(test_mrx_beltrami test/test_mrx_beltrami.f90)
+target_link_libraries(test_mrx_beltrami PRIVATE milca)
+add_test(NAME mrx_beltrami_exact_field COMMAND test_mrx_beltrami)
+set_tests_properties(mrx_beltrami_exact_field PROPERTIES
+    ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
+milca_test_labels(mrx_beltrami_exact_field fast CLASSES mhd TARGETS test_mrx_beltrami)
+add_test(NAME mrx_beltrami_qa_biot_savart
+    COMMAND test_mrx_beltrami ${CMAKE_CURRENT_SOURCE_DIR}/benchmarks/nn1_qa)
+set_tests_properties(mrx_beltrami_qa_biot_savart PROPERTIES
+    ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
+milca_test_labels(mrx_beltrami_qa_biot_savart slow CLASSES mhd TARGETS test_mrx_beltrami)
 # CEMV on the spline-Fourier basis (docs/flux-map.md, "Spline-Fourier basis").
 add_executable(test_spline_fourier_flux_map test/test_spline_fourier_flux_map.f90)
 target_link_libraries(test_spline_fourier_flux_map PRIVATE milca)
@@ -1890,7 +1903,7 @@ if(MILCA_FORTSYM_BUILD)
         WILL_FAIL TRUE WORKING_DIRECTORY ${gs_check_dir}/wrong_weight)
     foreach(generator vrmhd_leaves gs_error grad_shafranov ideal_map ideal_gll ideal_xi
             ideal_response_error equilibrium_core curve_chart ideal_seed_3d map_3d_readback
-            ideal_field_angle spline_fourier_map nonnested islands metriplectic vacuum_shell fold_barrier
+            ideal_field_angle spline_fourier_map mrx_beltrami nonnested islands metriplectic vacuum_shell fold_barrier
             landreman nested_oracles winslow_seed eulerian_clebsch flux_map
             response_strip_jets
             response_fluid
@@ -2074,6 +2087,14 @@ if(MILCA_FORTSYM_BUILD)
         -DEXPECTED=${CMAKE_SOURCE_DIR}/src/generated/milca_spline_fourier_leaves.f90
         -DWORK=${CMAKE_BINARY_DIR}/spline-fourier-regeneration
         -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
+    add_test(NAME mrx_beltrami_leaves_regeneration COMMAND ${CMAKE_COMMAND}
+        -DGENERATOR=$<TARGET_FILE:gen_mrx_beltrami>
+        -DLEAF=milca_mrx_beltrami_leaves.f90
+        -DEXPECTED=${CMAKE_SOURCE_DIR}/src/generated/milca_mrx_beltrami_leaves.f90
+        -DWORK=${CMAKE_BINARY_DIR}/mrx-beltrami-regeneration
+        -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
+    milca_test_labels(mrx_beltrami_leaves_regeneration fast CLASSES mhd
+        TARGETS gen_mrx_beltrami)
     add_test(NAME ideal_map_leaves_regeneration COMMAND ${CMAKE_COMMAND}
         -DGENERATOR=$<TARGET_FILE:gen_ideal_map>
         -DLEAF=milca_ideal_map_leaves.f90

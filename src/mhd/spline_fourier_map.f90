@@ -33,6 +33,8 @@ module milca_spline_fourier_map
     public :: sf_map_fold_check
     public :: sf_map_centroid_axis, sf_map_solve_stationary
     public :: sf_boundary_force_t
+    ! Basis and transform helpers for the relaxed regions (milca_mrx_beltrami).
+    public :: radial_values, point_fields, analyse, synthesize
     integer, parameter, public :: SF_OK = 0, SF_BAD_INPUT = 1, SF_FOLDED = 2, &
         SF_NOT_CONVERGED = 3, SF_SINGULAR = 4
     integer, parameter, public :: SF_R = 1, SF_Z = 2, SF_LAMBDA = 3
