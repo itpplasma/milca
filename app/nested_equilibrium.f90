@@ -646,6 +646,8 @@ contains
         integer :: local, k
         call vacuum_setup(sf, coils, vac)
         vac%hold_circulation = .true.
+        ! the Schur complement is solved by LU: Newton takes the exact dF/dc
+        vac%symmetric = .false.
         call sfu_circulation(fm, sf, vac%circulation, local)
         if (local /= SFU_OK) call fail('cemv: wall circulation')
         do k = 1, 30
@@ -667,8 +669,9 @@ contains
             end if
             gamma_prev = gamma_old; f_prev = f_new
         end do
-        print '(a,es10.3,a,i0)', 'cemv free boundary: Neumann fit residual ', &
-            vac%fit_residual, ', sources ', size(vac%ys, 2)
+        print '(a,es10.3,a,i0,a,es10.3)', 'cemv free boundary: Neumann fit residual ', &
+            vac%fit_residual, ', sources ', size(vac%ys, 2), ', stiffness asymmetry ', &
+            vac%asymmetry
     end subroutine
 
     subroutine coil_alignment(sf, coils, align)
@@ -708,6 +711,9 @@ contains
                     verbose=sf_verbose())
             end if
             if (solve_status /= SF_OK) call fail('spline_fourier: the chart solve did not converge')
+            ! the free-boundary VMEC-direction map starts CEMV inside its Newton
+            ! region; from the fixed-boundary chart the soft edge modes of u stall it
+            if (free_boundary) call spline_fourier_free_boundary(sf, sf_report)
             print '(a,es24.15,a,i0)', 'cemv: chart = solved VMEC-direction map, W ', &
                 sf_report%energy, '  Newton ', sf_report%iterations
         else if (cemv_chart /= 'initial') then

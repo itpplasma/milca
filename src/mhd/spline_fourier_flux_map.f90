@@ -974,10 +974,11 @@ contains
                               verbose)
         ! Free boundary of the CEMV direction (F7): Newton on u and the
         ! boundary coefficients of the chart (moved by sfu_move_chart), with
-        ! the force and stiffness of boundary, through the Schur complement
-        ! on the chart coefficients.
-        ! A step is accepted when it lowers |g|; else it is damped by
-        ! (1 + delta) on the diagonals of H_uu and S.
+        ! the force and stiffness of boundary. Reduced Newton: the chart step
+        ! from the Schur complement S at u in equilibrium, then u re-solved
+        ! on the moved chart (the linear prediction of u leaves the region
+        ! where H_uu is positive definite). A step is accepted when it
+        ! lowers |g|; else S is damped by (1 + delta) on its diagonal.
         type(sfu_map_t), intent(inout) :: fm
         type(sf_map_t), intent(inout) :: chart
         class(sf_boundary_force_t), intent(inout) :: boundary
@@ -987,19 +988,20 @@ contains
         integer, intent(out) :: status
         logical, intent(in), optional :: verbose
         type(inertia_newton_t) :: opt
-        real(dp), allocatable :: ab(:, :), fac(:, :), diag(:), gu(:), gc(:), hcc(:, :), &
+        real(dp), allocatable :: ab(:, :), fac(:, :), gu(:), gc(:), hcc(:, :), &
             huc(:, :), kb(:, :), z(:, :), sc(:, :), rhs(:), du(:), dc(:), y0(:, :, :), c0(:, :, :)
         integer, allocatable :: ipiv(:), gidx(:), fidx(:)
         logical, allocatable :: cfixed(:)
-        real(dp), allocatable :: tg(:, :), sz(:, :), rz(:), wc(:, :)
+        real(dp), allocatable :: tg(:, :), sz(:, :), rz(:), wc(:, :), s0(:, :), r0(:)
+        type(sfu_report_t) :: inner
         real(dp) :: gnorm, gtrial, delta
-        integer :: n, kd, nc, nm, info, it, attempt, local, c, keep
+        integer :: n, kd, nc, nm, info, it, attempt, local, c, keep, where_failed
         logical :: talk, accepted
         talk = .false.
         if (present(verbose)) talk = verbose
         nm = fm%b%nmode; n = 2*fm%b%nbasis*nm; nc = 2*chart%nmode
         kd = (fm%b%degree + 1)*2*nm - 1
-        allocate (ab(kd + 1, n), fac(kd + 1, n), diag(n), gu(n), gc(nc), hcc(nc, nc), &
+        allocate (ab(kd + 1, n), fac(kd + 1, n), gu(n), gc(nc), hcc(nc, nc), &
             huc(n, nc), kb(nc, nc), z(n, nc + 1), sc(nc, nc), rhs(nc), du(n), dc(nc), &
             ipiv(nc), cfixed(nc), sz(nc, nc), rz(nc))
         ! the Z mode (0, 0) of the boundary is held (vertical position)
@@ -1036,30 +1038,29 @@ contains
                 return
             end if
             call residual(gnorm, local)
-            diag = ab(1, :)
+            ! u is at equilibrium on the current chart: H_uu is positive
+            ! definite and S the exact Jacobian of P^T (g_c + F) along it
+            fac = ab
+            call dpbtrf('L', n, kd, fac, kd + 1, info)
+            report%factorizations = report%factorizations + 1
+            if (info /= 0) then
+                status = SFU_SINGULAR
+                return
+            end if
+            z(:, 1:nc) = huc; z(:, nc + 1) = gu
+            call dpbtrs('L', n, kd, nc + 1, fac, kd + 1, z, n, info)
+            sc = hcc + kb - matmul(transpose(huc), z(:, 1:nc))
+            rhs = -gc + matmul(transpose(huc), z(:, nc + 1))
+            s0 = matmul(transpose(tg(:, 1:keep)), matmul(sc(fidx, fidx), tg(:, 1:keep)))
+            r0 = matmul(rhs(fidx), tg(:, 1:keep))
+            if (check_jacobian()) call schur_spectrum(s0)
             delta = 0
             accepted = .false.
             do attempt = 1, 60
-                fac = ab
-                fac(1, :) = diag*(1 + delta)
-                call dpbtrf('L', n, kd, fac, kd + 1, info)
-                report%factorizations = report%factorizations + 1
-                if (info /= 0) then
-                    if (talk) print '(a,i3,es12.4,a,i0)', '  trial ', attempt, delta, &
-                        ' H_uu not positive definite at ', info
-                    delta = next_delta(opt, delta)
-                    cycle
-                end if
-                z(:, 1:nc) = huc; z(:, nc + 1) = gu
-                call dpbtrs('L', n, kd, nc + 1, fac, kd + 1, z, n, info)
-                sc = hcc + kb - matmul(transpose(huc), z(:, 1:nc))
-                rhs = -gc + matmul(transpose(huc), z(:, nc + 1))
-                sz = matmul(transpose(tg(:, 1:keep)), matmul(sc(fidx, fidx), tg(:, 1:keep)))
-                rz = matmul(rhs(fidx), tg(:, 1:keep))
+                sz = s0; rz = r0
                 do c = 1, keep
-                    sz(c, c) = sz(c, c)*(1 + delta)
+                    sz(c, c) = s0(c, c)*(1 + delta)
                 end do
-                if (attempt == 1 .and. check_jacobian()) call schur_spectrum(sz)
                 call dgesv(keep, 1, sz, keep, ipiv, rz, keep, info)
                 if (info /= 0) then
                     if (talk) print '(a,i3,es12.4,a,i0)', '  trial ', attempt, delta, &
@@ -1072,14 +1073,26 @@ contains
                 du = -(z(:, nc + 1) + matmul(z(:, 1:nc), dc))
                 if (attempt == 1 .and. check_jacobian()) call jacobian_check()
                 y0 = fm%y; c0 = chart%y
-                call add_step(fm, du)
                 call sfu_move_chart(chart, wc, dc)
                 call sfu_set_chart(fm, chart, local)
-                gtrial = huge(1.0_dp)
-                if (local == SFU_OK) call residual(gtrial, local)
+                gtrial = huge(1.0_dp); where_failed = 0
+                if (local == SFU_OK) then
+                    ! u re-solved on the moved chart from the linear predictor,
+                    ! else from the old u
+                    call add_step(fm, du)
+                    call sfu_solve(fm, tolerance, max_iterations, inner, local)
+                    if (local /= SFU_OK .and. local /= SFU_NOT_CONVERGED) then
+                        fm%y = y0
+                        call sfu_solve(fm, tolerance, max_iterations, inner, local)
+                    end if
+                    report%factorizations = report%factorizations + inner%factorizations
+                    if (local == SFU_OK .or. local == SFU_NOT_CONVERGED) &
+                        call residual(gtrial, local)
+                end if
                 accepted = local == SFU_OK .and. gtrial < gnorm
-                if (talk) print '(a,i3,3es12.4,l2)', '  trial ', attempt, delta, gnorm, gtrial, &
-                    accepted
+                if (talk) print '(a,i3,3es12.4,l2,a,i0,a,i0,a,i0)', '  trial ', attempt, delta, &
+                    gnorm, gtrial, accepted, ' status ', local, ' at ', where_failed, &
+                    ', inner Newton ', inner%iterations
                 if (accepted) exit
                 fm%y = y0; chart%y = c0
                 call sfu_set_chart(fm, chart, local)
@@ -1113,27 +1126,50 @@ contains
                 ', lowest/highest ', w(1:min(3, size(w))), w(size(w))
         end subroutine
         subroutine jacobian_check()
-            ! J d against central differences of (g_u, P^T g_c) along d.
-            real(dp) :: ru(n, -1:1), rc(keep, -1:1), eps, dum
-            real(dp), allocatable :: ys(:, :, :), cs(:, :, :)
-            integer :: s, st
+            ! The chart rows of J d split into H_cu du, H_cc dc and K dc,
+            ! each against central differences of P^T g_c (P^T F for K).
+            real(dp) :: rc(keep, -1:1), eps, dum, fd(keep), pr(keep), fp(nc, -1:1)
+            real(dp), allocatable :: ys(:, :, :), cs(:, :, :), gch(:, :, :)
+            integer :: s, st, part
+            character(4), parameter :: names(3) = ['H_cu', 'H_cc', 'K   ']
             ys = fm%y; cs = chart%y
-            ru(:, 0) = gu; rc(:, 0) = matmul(gc(fidx), tg(:, 1:keep))
-            do s = -1, 1, 2
-                eps = s*1.0e-4_dp
-                call add_step(fm, eps*du)
-                call sfu_move_chart(chart, wc, eps*dc)
-                call sfu_set_chart(fm, chart, st)
-                call residual(dum, st)
-                ru(:, s) = gu; rc(:, s) = matmul(gc(fidx), tg(:, 1:keep))
-                fm%y = ys; chart%y = cs
-                call sfu_set_chart(fm, chart, st)
+            allocate (gch(chart%nbasis, chart%nmode, chart%nband))
+            do part = 1, 3
+                do s = -1, 1, 2
+                    eps = s*1.0e-4_dp
+                    if (part == 1) then
+                        call add_step(fm, eps*du)
+                    else
+                        call sfu_move_chart(chart, wc, eps*dc)
+                    end if
+                    call sfu_set_chart(fm, chart, st)
+                    if (part == 3) then
+                        gch = 0
+                        call boundary%force(chart, gch, st)
+                        fp(1:chart%nmode, s) = gch(chart%nbasis, :, 1)
+                        fp(chart%nmode + 1:, s) = gch(chart%nbasis, :, 2)
+                        rc(:, s) = matmul(fp(fidx, s), tg(:, 1:keep))
+                    else
+                        call residual(dum, st)
+                        call sfu_chart_terms(fm, chart, gc, st)
+                        rc(:, s) = matmul(gc(fidx), tg(:, 1:keep))
+                    end if
+                    fm%y = ys; chart%y = cs
+                    call sfu_set_chart(fm, chart, st)
+                end do
+                fd = (rc(:, 1) - rc(:, -1))/2.0e-4_dp
+                select case (part)
+                case (1)
+                    pr = matmul(matmul(transpose(huc(:, fidx)), du), tg(:, 1:keep))
+                case (2)
+                    pr = matmul(matmul(hcc(fidx, :), dc), tg(:, 1:keep))
+                case (3)
+                    pr = matmul(matmul(kb(fidx, :), dc), tg(:, 1:keep))
+                end select
+                print '(a,a,a,2es12.4)', '  J check ', names(part), ' |fd|, |pred - fd| ', &
+                    norm2(fd), norm2(pr - fd)
             end do
             call residual(dum, st)
-            print '(a,4es12.4)', '  J check |g_u|, |Jd_u+g_u|, |Pg_c|, |Jd_c+Pg_c| ', &
-                norm2(ru(:, 0)), norm2((ru(:, 1) - ru(:, -1))/2.0e-4_dp + ru(:, 0)), &
-                norm2(rc(:, 0)), norm2((rc(:, 1) - rc(:, -1))/2.0e-4_dp + rc(:, 0))
-            print '(a,2es12.4)', '  J check |du|, |dc| ', norm2(du), norm2(dc)
         end subroutine
         subroutine residual(norm, st)
             ! g_u and g_c + F at the current state; norm = |(g_u, g_c + F)|.
@@ -1143,8 +1179,10 @@ contains
             real(dp) :: energy
             integer :: slot, k, f
             allocate (g(fm%b%nbasis, nm, 2))
+            norm = huge(1.0_dp); where_failed = 1
             call sfu_energy(fm, energy, st, gradient=g)
             if (st /= SFU_OK) return
+            where_failed = 2
             report%energy = energy
             do slot = 1, fm%b%nbasis
                 do f = 1, 2
@@ -1155,6 +1193,7 @@ contains
             end do
             call sfu_chart_terms(fm, chart, gc, st)
             if (st /= SFU_OK) return
+            where_failed = 3
             allocate (gch(chart%nbasis, chart%nmode, chart%nband), source=0.0_dp)
             call boundary%force(chart, gch, k)
             if (k /= SF_OK) then
@@ -1163,6 +1202,7 @@ contains
             end if
             gc(1:chart%nmode) = gc(1:chart%nmode) + gch(chart%nbasis, :, 1)
             gc(chart%nmode + 1:) = gc(chart%nmode + 1:) + gch(chart%nbasis, :, 2)
+            where_failed = 0
             where (cfixed) gc = 0
             norm = sqrt(sum(gu**2) + sum(matmul(gc(fidx), tg(:, 1:keep))**2))
         end subroutine
