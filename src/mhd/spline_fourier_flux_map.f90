@@ -23,7 +23,8 @@ module milca_spline_fourier_flux_map
     use fortnum_bspline, only: bspline_workspace_t, bspline_init, bspline_set_knots, &
         bspline_eval_deriv
     use fortnum_status, only: fortnum_status_t, FORTNUM_OK
-    use milca_spline_fourier_map, only: sf_map_t, sf_map_point, SF_OK, sf_boundary_force_t
+    use milca_spline_fourier_map, only: sf_map_t, sf_map_point, SF_OK, sf_boundary_force_t, &
+        sf_gauge_basis
     use milca_flux_map_leaves, only: flux_map_energy_3d, flux_map_energy_3d_gradient, &
         flux_map_energy_3d_value, flux_map_energy_chart, flux_map_force_3d
     use milca_ideal_seed_3d, only: toroidal_profile_t
@@ -939,10 +940,11 @@ contains
         type(inertia_newton_t) :: opt
         real(dp), allocatable :: ab(:, :), fac(:, :), diag(:), gu(:), gc(:), hcc(:, :), &
             huc(:, :), kb(:, :), z(:, :), sc(:, :), rhs(:), du(:), dc(:), y0(:, :, :), c0(:, :, :)
-        integer, allocatable :: ipiv(:)
+        integer, allocatable :: ipiv(:), gidx(:), fidx(:)
         logical, allocatable :: cfixed(:)
+        real(dp), allocatable :: tg(:, :), sz(:, :), rz(:)
         real(dp) :: gnorm, gtrial, delta
-        integer :: n, kd, nc, nm, info, it, attempt, local, c
+        integer :: n, kd, nc, nm, info, it, attempt, local, c, keep
         logical :: talk, accepted
         talk = .false.
         if (present(verbose)) talk = verbose
@@ -950,9 +952,16 @@ contains
         kd = (fm%b%degree + 1)*2*nm - 1
         allocate (ab(kd + 1, n), fac(kd + 1, n), diag(n), gu(n), gc(nc), hcc(nc, nc), &
             huc(n, nc), kb(nc, nc), z(n, nc + 1), sc(nc, nc), rhs(nc), du(n), dc(nc), &
-            ipiv(nc), cfixed(nc))
+            ipiv(nc), cfixed(nc), sz(nc, nc), rz(nc))
         ! the Z mode (0, 0) of the boundary is held (vertical position)
         cfixed = .false.; cfixed(chart%nmode + 1) = .true.
+        chart%fixed(chart%nbasis, :, 1:2) = .false.
+        chart%fixed(chart%nbasis, 1, 2) = .true.
+        fidx = pack([(c, c = 1, nc)], .not. cfixed)
+        ! tangential relabelling of the boundary is a near-null direction: the
+        ! chart step lies in the complement P (sf_gauge_basis), and the norm
+        ! takes P^T g_c (docs/spline-fourier-map.md, free boundary)
+        call sf_gauge_basis(chart, tg, gidx, keep)
         call residual(gnorm, status)
         if (status /= SFU_OK) return
         report%initial_gradient = gnorm
@@ -992,19 +1001,20 @@ contains
                 call dpbtrs('L', n, kd, nc + 1, fac, kd + 1, z, n, info)
                 sc = hcc + kb - matmul(transpose(huc), z(:, 1:nc))
                 rhs = -gc + matmul(transpose(huc), z(:, nc + 1))
-                do c = 1, nc
-                    sc(c, c) = sc(c, c)*(1 + delta)
-                    if (cfixed(c)) then
-                        sc(c, :) = 0; sc(:, c) = 0; sc(c, c) = 1; rhs(c) = 0
-                    end if
+                sz = matmul(transpose(tg(:, 1:keep)), matmul(sc(fidx, fidx), tg(:, 1:keep)))
+                rz = matmul(rhs(fidx), tg(:, 1:keep))
+                do c = 1, keep
+                    sz(c, c) = sz(c, c)*(1 + delta)
                 end do
-                dc = rhs
-                call dgesv(nc, 1, sc, nc, ipiv, dc, nc, info)
+                call dgesv(keep, 1, sz, keep, ipiv, rz, keep, info)
                 if (info /= 0) then
                     delta = next_delta(opt, delta)
                     cycle
                 end if
+                dc = 0
+                dc(fidx) = matmul(tg(:, 1:keep), rz)
                 du = -(z(:, nc + 1) + matmul(z(:, 1:nc), dc))
+                if (attempt == 1 .and. check_jacobian()) call jacobian_check()
                 y0 = fm%y; c0 = chart%y
                 call add_step(fm, du)
                 chart%y(chart%nbasis, :, 1) = chart%y(chart%nbasis, :, 1) + dc(1:chart%nmode)
@@ -1025,11 +1035,42 @@ contains
                 return
             end if
             opt%delta_last = delta
-            gnorm = gtrial
+            call sf_gauge_basis(chart, tg, gidx, keep)
+            call residual(gnorm, local)
         end do
         report%iterations = max_iterations; report%gradient = gnorm
         status = merge(SFU_OK, SFU_NOT_CONVERGED, gnorm <= tolerance*report%initial_gradient)
     contains
+        logical function check_jacobian()
+            character(len=8) :: v
+            integer :: l
+            call get_environment_variable('MILCA_SFU_CHECK', v, l)
+            check_jacobian = l > 0
+        end function
+        subroutine jacobian_check()
+            ! J d against central differences of (g_u, P^T g_c) along d.
+            real(dp) :: ru(n, -1:1), rc(keep, -1:1), eps, dum
+            real(dp), allocatable :: ys(:, :, :), cs(:, :, :)
+            integer :: s, st
+            ys = fm%y; cs = chart%y
+            ru(:, 0) = gu; rc(:, 0) = matmul(gc(fidx), tg(:, 1:keep))
+            do s = -1, 1, 2
+                eps = s*1.0e-4_dp
+                call add_step(fm, eps*du)
+                chart%y(chart%nbasis, :, 1) = chart%y(chart%nbasis, :, 1) + eps*dc(1:chart%nmode)
+                chart%y(chart%nbasis, :, 2) = chart%y(chart%nbasis, :, 2) + eps*dc(chart%nmode + 1:)
+                call sfu_set_chart(fm, chart, st)
+                call residual(dum, st)
+                ru(:, s) = gu; rc(:, s) = matmul(gc(fidx), tg(:, 1:keep))
+                fm%y = ys; chart%y = cs
+                call sfu_set_chart(fm, chart, st)
+            end do
+            call residual(dum, st)
+            print '(a,4es12.4)', '  J check |g_u|, |Jd_u+g_u|, |Pg_c|, |Jd_c+Pg_c| ', &
+                norm2(ru(:, 0)), norm2((ru(:, 1) - ru(:, -1))/2.0e-4_dp + ru(:, 0)), &
+                norm2(rc(:, 0)), norm2((rc(:, 1) - rc(:, -1))/2.0e-4_dp + rc(:, 0))
+            print '(a,2es12.4)', '  J check |du|, |dc| ', norm2(du), norm2(dc)
+        end subroutine
         subroutine residual(norm, st)
             ! g_u and g_c + F at the current state; norm = |(g_u, g_c + F)|.
             real(dp), intent(out) :: norm
@@ -1059,7 +1100,7 @@ contains
             gc(1:chart%nmode) = gc(1:chart%nmode) + gch(chart%nbasis, :, 1)
             gc(chart%nmode + 1:) = gc(chart%nmode + 1:) + gch(chart%nbasis, :, 2)
             where (cfixed) gc = 0
-            norm = sqrt(sum(gu**2) + sum(gc**2))
+            norm = sqrt(sum(gu**2) + sum(matmul(gc(fidx), tg(:, 1:keep))**2))
         end subroutine
     end subroutine
 
