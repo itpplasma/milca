@@ -49,10 +49,12 @@ program test_spline_fourier_free_boundary
     ! exterior solutions on a rotating-ellipse torus (nfp 3):
     ! 1. dipoles inside the plasma: B_t = 0 (the potential cancels B_e);
     ! 2. no coils, unit circulation: oint B_t . dX/dtheta = 1 on every
-    !    plane, and B_t is tangential by construction.
-    use, intrinsic :: iso_fortran_env, only: dp => real64
+    !    plane, and B_t is tangential by construction;
+    ! and the derivative of the boundary force (dipoles plus circulation)
+    ! against central differences of the force.
+    use, intrinsic :: iso_fortran_env, only: dp => real64, int64
     use milca_spline_fourier_map, only: sf_map_t, sf_map_init, sf_map_set_boundary, &
-        sf_map_initial, SF_OK
+        sf_map_initial, SF_OK, SF_R, SF_Z
     use milca_spline_fourier_free_boundary, only: sf_vacuum_t, sf_vacuum_init, &
         sf_vacuum_field
     use sf_fb_test_fields, only: dipoles_t, no_field_t
@@ -121,6 +123,29 @@ program test_spline_fourier_free_boundary
         end do
         print '(a,4es12.4)', 'unit circulation - 1: ', circ - 1
         call check(maxval(abs(circ - 1)) < 1.0e-8_dp, 'circulation of the filament field')
+    end block
+    block
+        type(sf_vacuum_t) :: vac
+        real(dp), allocatable :: ha(:, :), hd(:, :)
+        integer(int64) :: c0, c1, c2, rate
+        map%fixed(map%nbasis, :, SF_R) = .false.
+        map%fixed(map%nbasis, 2:, SF_Z) = .false.
+        call sf_vacuum_init(vac, map, dip, axis, status, nsource=[24, 4])
+        vac%circulation = 0.5_dp
+        allocate (ha(2*map%nmode, 2*map%nmode), hd(2*map%nmode, 2*map%nmode))
+        call system_clock(c0, rate)
+        call vac%stiffness(map, ha, status)
+        call check(status == SF_OK, 'force derivative')
+        call system_clock(c1)
+        ! step small enough that the O(step^2) error is below the tolerance
+        vac%differenced = .true.; vac%fd_step = 3.0e-5_dp
+        call vac%stiffness(map, hd, status)
+        call check(status == SF_OK, 'differenced stiffness')
+        call system_clock(c2)
+        print '(a,es10.3,a,es10.3,a,2f8.3)', 'stiffness: derivative - differences ', &
+            maxval(abs(ha - hd))/maxval(abs(hd)), ', max |h| ', maxval(abs(hd)), &
+            ', s ', real(c1 - c0, dp)/rate, real(c2 - c1, dp)/rate
+        call check(maxval(abs(ha - hd)) < 1.0e-6_dp*maxval(abs(hd)), 'force derivative')
     end block
     if (.not. ok) error stop 1
 contains

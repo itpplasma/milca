@@ -182,8 +182,22 @@ $B_t$ is evaluated on the angular quadrature grid of the map.
 
 Newton (`sf_map_solve` with a boundary force):
 
-- Jacobian: the exact Hessian of $W$ plus $\partial F/\partial c$ by central
-  differences (each column refits $u$).
+- Jacobian: the exact Hessian of $W$ plus the derivative of the discrete
+  $F$. With $N=\partial_\varphi X\times\partial_\theta X$, $n=N/|N|$,
+  the fit $Aq\approx b$ ($A=QR$, $b=-B_e\cdot n$ at the collocation
+  points) and a boundary motion $\delta X$:
+
+  $$\begin{aligned}
+  \delta n&=(I-nn^T)\,\delta N/|N|,\\
+  \delta q&=R^{-1}Q^T(\delta b-\delta A\,q)+R^{-1}R^{-T}\delta A^T(b-Aq),\\
+  \delta B&=(\nabla B_e+\nabla\nabla u)\,\delta X+\nabla u(\delta q),\\
+  \delta F_c&=\sum w\Big[\big(B_t\cdot\delta B-(B\cdot n)\,B_t\cdot\delta n\big)\,
+  \partial_cX\cdot N+\tfrac12|B_t|^2\,\partial_cX\cdot\delta N\Big],
+  \end{aligned}\tag{F3}$$
+
+  $w$ the grid weight. $\nabla B_e$ is a central difference of the coil
+  field, the rest is exact. `differenced` switches to central differences
+  of $F$, each column refitting $u$.
 - $\Gamma_I$ is held during a solve, so that $F$ is a gradient, and then
   corrected by secant steps on $f(\Gamma_I)=\Gamma_\mathrm{plasma}-\Gamma_I$
   until $|f|\le\mathrm{tol}\,|\Gamma_I|$.
