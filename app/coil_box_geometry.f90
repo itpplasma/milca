@@ -15,7 +15,7 @@ module coil_box_geometry
     implicit none
     private
     public :: wall_read, wall_point, wall_centroid, star_quality, ref_polar, ref_centre
-    public :: box_map, box_potential, box_field, set_map_planes, box_coordinates
+    public :: box_map, box_potential, box_field, box_field_cyl, set_map_planes, box_coordinates
     public :: coils, weights, nfp
     public :: box_source, axis_rc, axis_zs, source_peak, source_width
 
@@ -262,5 +262,16 @@ contains
         real(dp), intent(in) :: x(3)
         real(dp), intent(out) :: b(3)
         call coil_set_b_cart(coils, weights, x, b)
+    end subroutine
+
+    subroutine box_field_cyl(x, v)
+        ! Closed-form segment field of the weighted coils, (B_R, B_phi, B_Z)
+        ! at x = (R, Z, phi).
+        real(dp), intent(in) :: x(3)
+        real(dp), intent(out) :: v(3)
+        real(dp) :: b(3), c, s
+        c = cos(x(3)); s = sin(x(3))
+        call coil_set_b_cart(coils, weights, [x(1)*c, x(1)*s, x(2)], b)
+        v = [b(1)*c + b(2)*s, -b(1)*s + b(2)*c, b(3)]
     end subroutine
 end module coil_box_geometry

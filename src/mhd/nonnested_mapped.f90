@@ -7,7 +7,7 @@ module milca_nonnested_mapped
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
     use fortfem_meridian_feec_n, only: meridian_feec_t, meridian_qpoint, &
-        meridian_qgrad, meridian_lagrange_nodes
+        meridian_qgrad, meridian_lagrange_nodes, meridian_point_basis
     use fortfem_meridian_fourier_scalar, only: meridian_fourier_tensor_t
     use fortfem_meridian_fourier_curl, only: meridian_fourier_mass, &
         meridian_fourier_curl_curl, meridian_fourier_curl, meridian_fourier_gradient
@@ -19,7 +19,9 @@ module milca_nonnested_mapped
         fortsparse_status_t, status_ok
     use fortnum_krylov, only: real_fgmres_operator, KRYLOV_OK
     use milca_equilibrium_nonnested, only: free_b_field_t, nn_factor_t, nn_factor, &
-        nn_factor_solve_real, nn_factor_free, nn_divergence
+        nn_factor_solve_real, nn_factor_free, nn_divergence, nn_point, nn_locate
+    use milca_equilibrium_state, only: equilibrium_field_t, EQ_BR, EQ_BPHI, EQ_BZ, &
+        EQ_VALUES
     implicit none
     private
     public :: map_metric_t, METRIC_IDENTITY, nn_harmonic_forms
@@ -28,6 +30,7 @@ module milca_nonnested_mapped
     public :: nn_map_function_i, nn_vector_field_i
     public :: nn_map_set_chart, nn_map_point
     public :: nn_mapped_cartesian_data, nn_mapped_cartesian_error
+    public :: nn_split_field_t, nn_map_position
 
     integer, parameter :: METRIC_MAPPED = 0, METRIC_MEAN = 1, METRIC_IDENTITY = 2
     real(dp), parameter :: pi = acos(-1.0_dp)
@@ -51,6 +54,18 @@ module milca_nonnested_mapped
         integer :: kind = METRIC_MAPPED, nphi_mean = 0, space = 2
     contains
         procedure :: tensor => metric_tensor
+    end type
+
+    type, extends(equilibrium_field_t) :: nn_split_field_t
+        ! The reference field of a mapped solve plus a fixed physical
+        ! background field, both as reference 2-form components at reference
+        ! points (R, Z, phi), like nn_point: lines traced in the reference
+        ! domain are the images of the physical lines of the total field.
+        type(free_b_field_t), pointer :: field => null()
+        type(nn_map_t), pointer :: map => null()
+        procedure(nn_vector_field_i), pointer, nopass :: background => null()
+    contains
+        procedure :: sample => split_sample
     end type
 
     type :: nn_mapped_report_t
@@ -118,6 +133,106 @@ contains
         type(nn_map_t), intent(out) :: map
         allocate (map%chart, source=chart)
     end subroutine
+
+    subroutine split_sample(field, points, values, statuses)
+        class(nn_split_field_t), intent(in) :: field
+        real(dp), intent(in) :: points(:, :)
+        real(dp), intent(out) :: values(:, :)
+        integer, intent(out) :: statuses(:)
+        integer :: i
+        values = 0; statuses = 1
+        if (size(points, 1) /= 3) return
+        if (size(values, 1) /= EQ_VALUES) return
+        if (size(values, 2) /= size(points, 2)) return
+        if (size(statuses) /= size(points, 2)) return
+        if (.not. associated(field%field) .or. .not. associated(field%map)) return
+        if (.not. associated(field%background)) return
+        if (size(points, 2) <= 16) then
+            do i = 1, size(points, 2)
+                call split_point(field, points(:, i), values(:, i), statuses(i))
+            end do
+            return
+        end if
+        !$omp parallel do default(shared) private(i) schedule(static)
+        do i = 1, size(points, 2)
+            call split_point(field, points(:, i), values(:, i), statuses(i))
+        end do
+        !$omp end parallel do
+    end subroutine
+
+    subroutine split_point(field, point, value, status)
+        ! value = nn_point + P^-1 B_bg(X(point)), with P = Q P2 the 2-form
+        ! Piola map to physical cylindrical components at the mapped point.
+        type(nn_split_field_t), intent(in) :: field
+        real(dp), intent(in) :: point(3)
+        real(dp), intent(out) :: value(EQ_VALUES)
+        integer, intent(out) :: status
+        real(dp), allocatable :: v0(:, :), g0(:, :)
+        real(dp) :: xi, eta, x(2), pos(3), p1(3, 3), p2(3, 3), jw, q(3, 3), pb(3, 3)
+        real(dp) :: bg(3), db(3), c, s
+        integer :: t, nl0
+        call nn_point(field%field, point, value, status)
+        if (status /= 0) return
+        status = 1
+        call nn_locate(field%field, point, t, xi, eta, status)
+        if (status /= 0) return
+        nl0 = field%field%fs%nl0
+        allocate (v0(3, nl0), g0(2, nl0))
+        call meridian_point_basis(field%field%fs, field%field%pb, 0, t, xi, eta, x, &
+            v0, status, grad=g0)
+        if (status /= 0) return
+        call nn_map_point(field%map, field%field%fs%sp(0)%dof(:, t), v0(1, :), g0, &
+            point(:2), point(3), pos, p1, p2, jw, status)
+        if (status /= 0) return
+        status = 1
+        if (.not. (jw > 0)) return
+        c = cos(point(3)); s = sin(point(3))
+        q = reshape([c, -s, 0.0_dp, s, c, 0.0_dp, 0.0_dp, 0.0_dp, 1.0_dp], [3, 3])
+        pb = matmul(q, p2)
+        call field%background([hypot(pos(1), pos(2)), pos(3), point(3)], bg)
+        db = solve3(pb, bg)
+        if (.not. all(ieee_is_finite(db))) return
+        value(EQ_BR) = value(EQ_BR) + db(1)
+        value(EQ_BPHI) = value(EQ_BPHI) + db(2)
+        value(EQ_BZ) = value(EQ_BZ) + db(3)
+        status = 0
+    end subroutine
+
+    subroutine nn_map_position(field, map, x, phi, y, status)
+        ! Physical (R, Z) at angle phi of the reference point x = (R, Z)
+        ! under the discrete map, the map the solve and nn_split_field_t use.
+        type(free_b_field_t), intent(in) :: field
+        type(nn_map_t), intent(in) :: map
+        real(dp), intent(in) :: x(2), phi
+        real(dp), intent(out) :: y(2)
+        integer, intent(out) :: status
+        real(dp), allocatable :: v0(:, :), g0(:, :)
+        real(dp) :: xi, eta, xr(2), pos(3), p1(3, 3), p2(3, 3), jw
+        integer :: t
+        y = 0
+        call nn_locate(field, [x, phi], t, xi, eta, status)
+        if (status /= 0) return
+        allocate (v0(3, field%fs%nl0), g0(2, field%fs%nl0))
+        call meridian_point_basis(field%fs, field%pb, 0, t, xi, eta, xr, v0, status, &
+            grad=g0)
+        if (status /= 0) return
+        call nn_map_point(map, field%fs%sp(0)%dof(:, t), v0(1, :), g0, x, phi, pos, &
+            p1, p2, jw, status)
+        if (status /= 0) return
+        y = [hypot(pos(1), pos(2)), pos(3)]
+    end subroutine
+
+    pure function solve3(a, b) result(x)
+        ! Cramer's rule for a 3 x 3 system.
+        real(dp), intent(in) :: a(3, 3), b(3)
+        real(dp) :: x(3), m(3, 3), d
+        integer :: k
+        d = det3(a)
+        do k = 1, 3
+            m = a; m(:, k) = b
+            x(k) = det3(m)/d
+        end do
+    end function
 
     pure subroutine nn_map_point(map, dofs, val, grad, x, phi, position, &
                                  p1, p2, jac, status)
