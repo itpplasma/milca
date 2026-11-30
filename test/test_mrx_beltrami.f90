@@ -5,7 +5,8 @@ program test_mrx_beltrami
     ! - mu = 3: psi = R J1(k R) cos(l Z), k^2 + l^2 = mu^2,
     !     B = grad psi x grad phi + mu psi grad phi
     !       = (l J1(kR) sin(lZ), mu J1(kR) cos(lZ), k J0(kR) cos(lZ)) in (R, phi, Z),
-    !   A = B/mu, in the flux surface psi = 0.42 around its axis (B.n = 0).
+    !   A = B/mu, in the flux surface psi = 0.42 around its axis (B.n = 0),
+    !   and in the annulus between psi = 0.48 and psi = 0.42;
     ! With the argument DATADIR (benchmarks/nn1_qa) also mu = 0 in the
     ! precise-QA boundary against the Biot-Savart field of its 16 coils
     ! (docs/nn1-qa-benchmark.md).
@@ -21,14 +22,15 @@ program test_mrx_beltrami
     integer, parameter :: degree = 3, msurf = 16
     type(coil_set_t) :: coils
     real(dp), allocatable :: currents(:), qa_bnd(:, :, :)
-    real(dp) :: lz, surf(4, 0:0, 0:msurf), ell(4, -1:1, 0:1), e(3), dmu, fd
+    real(dp) :: lz, surf(4, 0:0, 0:msurf), core(4, 0:0, 0:msurf), ell(4, -1:1, 0:1), e(3), dmu, fd
     integer :: qa_nfp = 0, qa_nb = 0, i
     character(256) :: datadir
     lz = sqrt(mu**2 - kr**2)
     ell = 0
     ell(1, 0, 0) = 1; ell(1, 0, 1) = 0.3_dp; ell(4, 0, 1) = 0.3_dp
     ell(1, 1, 1) = 0.06_dp; ell(4, 1, 1) = -0.06_dp
-    call flux_surface(surf)
+    call flux_surface(level, surf)
+    call flux_surface(0.48_dp, core)
 
     do i = 1, 3
         e(i) = case_error(2, 8, 4, 2**(i + 1), ell, 1, 0.0_dp, vacuum_a, vacuum_b)
@@ -51,6 +53,18 @@ program test_mrx_beltrami
         print '(a,i3,a,es10.3)', 'Beltrami, mpol ', 2 + 2*i, ': L2 error of B ', e(i)
     end do
     call check_fourier(e, 'Beltrami Fourier')
+
+    do i = 1, 3
+        ! a thin annulus: the error reaches the boundary truncation at 8 elements
+        e(i) = annulus_error(16, 2**i)
+        print '(a,i3,a,es10.3)', 'annulus, elements ', 2**i, ': L2 error of B ', e(i)
+    end do
+    call check_order(e, 'annulus radial order')
+    do i = 1, 3
+        e(i) = annulus_error(2 + 2*i, 32)
+        print '(a,i3,a,es10.3)', 'annulus, mpol ', 2 + 2*i, ': L2 error of B ', e(i)
+    end do
+    call check_fourier(e, 'annulus Fourier')
 
     call mu_tangent(fd, dmu)
     print '(a,2es14.6)', 'dy/dmu and central difference ', dmu, fd
@@ -113,9 +127,10 @@ contains
         a = a/mu
     end subroutine
 
-    subroutine flux_surface(bnd)
-        ! psi = level in polar form about the axis (R, Z) = (1, 0), where
+    subroutine flux_surface(psi, bnd)
+        ! psi in polar form about the axis (R, Z) = (1, 0), where
         ! d(R J1(kR))/dR = kR J0(kR) = 0, and its cos/sin coefficients.
+        real(dp), intent(in) :: psi
         real(dp), intent(out) :: bnd(4, 0:0, 0:msurf)
         integer, parameter :: nt = 512
         real(dp) :: t(nt), lo, hi, d, r(nt), z(nt)
@@ -125,7 +140,7 @@ contains
             lo = 0; hi = 0.9_dp
             do it = 1, 200
                 d = (lo + hi)/2
-                if ((1 + d*cos(t(j)))*bessel_j1(kr*(1 + d*cos(t(j))))*cos(lz*d*sin(t(j))) > level) then
+                if ((1 + d*cos(t(j)))*bessel_j1(kr*(1 + d*cos(t(j))))*cos(lz*d*sin(t(j))) > psi) then
                     lo = d
                 else
                     hi = d
@@ -161,6 +176,31 @@ contains
         call mrx_set_trace(reg, map, apot, status)
         if (status /= MRX_OK) error stop 'trace'
     end subroutine
+
+    real(dp) function annulus_error(mpol, nelem) result(err)
+        integer, intent(in) :: mpol, nelem
+        type(sf_map_t) :: map
+        type(mrx_region_t) :: reg
+        integer :: status, mc
+        mc = min(msurf, mpol)
+        call sf_map_init(map, 1, mpol, 0, nelem, degree, 0, 0, 0, status, annulus=.true.)
+        if (status /= SF_OK) error stop 'annulus map init'
+        call sf_map_set_boundary(map, surf(:, :, 0:mc), 0, status)
+        if (status /= SF_OK) error stop 'annulus outer'
+        call sf_map_set_boundary(map, core(:, :, 0:mc), 0, status, inner=.true.)
+        if (status /= SF_OK) error stop 'annulus inner'
+        call sf_map_initial(map, [0.0_dp], [0.0_dp], status)
+        if (status /= SF_OK) error stop 'annulus map'
+        call mrx_init(reg, map, status)
+        if (status /= MRX_OK) error stop 'annulus region'
+        call mrx_set_trace(reg, map, beltrami_a, status)
+        if (status /= MRX_OK) error stop 'annulus outer trace'
+        call mrx_set_trace(reg, map, beltrami_a, status, inner=.true.)
+        if (status /= MRX_OK) error stop 'annulus inner trace'
+        call mrx_solve(reg, mu, status)
+        if (status /= MRX_OK) error stop 'annulus solve'
+        err = l2_error(map, reg, beltrami_b)
+    end function
 
     real(dp) function case_error(nfp, mpol, ntor, nelem, bnd, nb, muv, apot, bfield) result(err)
         integer, intent(in) :: nfp, mpol, ntor, nelem, nb

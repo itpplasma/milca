@@ -104,6 +104,12 @@ contains
         end do
         reg%fixed(map%nbasis, :, 2) = .true.
         reg%fixed(map%nbasis, :, 1) = map%m == 0
+        if (map%annulus) then
+            ! Between two surfaces grad chi(theta, phi) is a gauge: it is fixed
+            ! on the inner one, so the outer A_phi(m = 0, n /= 0) is free.
+            reg%fixed(1, :, :) = .true.
+            reg%fixed(map%nbasis, :, 2) = map%m > 0 .or. map%n == 0
+        end if
         allocate (reg%tie(map%nmode))
         reg%tie = 0
         where (map%m > 0) reg%tie = -real(map%n*map%nfp, dp)/max(map%m, 1)
@@ -246,25 +252,34 @@ contains
         end do
     end subroutine
 
-    subroutine mrx_set_trace(reg, map, field, status)
+    subroutine mrx_set_trace(reg, map, field, status, inner)
         ! Boundary data at rho = 1 from a vector potential in cylindrical
         ! components: its trace A_theta = A . dX/dtheta, A_phi = A . dX/dphi
         ! on the cos modes gives B.n, the toroidal flux and the m = 0 gauges.
+        ! inner sets the whole trace at rho = 0 of an annulus, which fixes
+        ! the gauge, and with the outer trace the poloidal flux.
         type(mrx_region_t), intent(inout) :: reg
         type(sf_map_t), intent(in) :: map
         procedure(mrx_vector_field) :: field
         integer, intent(out) :: status
+        logical, intent(in), optional :: inner
         real(dp) :: grid(map%ntheta, map%nphi, 2), v(6), av(3), ph, rc, zs
         complex(dp) :: spec(-map%mpol:map%mpol, -map%ntor:map%ntor)
-        integer :: i, j, k, c
-        ! At rho = 1 only the last clamped B-spline is nonzero, so the
-        ! boundary coefficients give R, Z and their angular derivatives.
+        integer :: i, j, k, c, slot
+        status = MRX_BAD_INPUT
+        slot = reg%nbasis
+        if (present(inner)) then
+            if (inner .and. .not. map%annulus) return
+            if (inner) slot = 1
+        end if
+        ! At rho = 0 and 1 only the first and last clamped B-splines are
+        ! nonzero, so their coefficients give R, Z and the angular derivatives.
         do j = 1, map%nphi
             do i = 1, map%ntheta
                 v = 0
                 do k = 1, map%nmode
                     ph = map%m(k)*map%theta(i) - map%n(k)*map%nfp*map%phi(j)
-                    rc = map%y(map%nbasis, k, 1); zs = map%y(map%nbasis, k, 2)
+                    rc = map%y(slot, k, 1); zs = map%y(slot, k, 2)
                     v = v + [rc*cos(ph), -map%m(k)*rc*sin(ph), map%n(k)*map%nfp*rc*sin(ph), &
                              zs*sin(ph), map%m(k)*zs*cos(ph), -map%n(k)*map%nfp*zs*cos(ph)]
                 end do
@@ -276,11 +291,12 @@ contains
         do c = 1, 2
             call sf_analyse(map, grid(:, :, c), map%mpol, map%ntor, spec)
             do k = 1, reg%nmode
-                reg%y(reg%nbasis, k, c) = real(spec(map%m(k), map%n(k))) &
+                reg%y(slot, k, c) = real(spec(map%m(k), map%n(k))) &
                     *merge(1, 2, map%m(k) == 0 .and. map%n(k) == 0)/(map%ntheta*map%nphi)
             end do
         end do
-        reg%y(reg%nbasis, :, 2) = reg%y(reg%nbasis, :, 2) - reg%tie*reg%y(reg%nbasis, :, 1)
+        if (slot == reg%nbasis) &
+            reg%y(slot, :, 2) = reg%y(slot, :, 2) - reg%tie*reg%y(slot, :, 1)
         status = MRX_OK
     end subroutine
 

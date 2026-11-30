@@ -124,6 +124,9 @@ module milca_spline_fourier_map
         ! slots 1..naxis(m) are fixed by the axis conditions,
         ! c(1:naxis) = axis(1:naxis, 1:p+1-naxis, m) c(naxis+1:p+1)
         integer, allocatable :: naxis(:)
+        ! annulus: rho runs between two prescribed surfaces (slots 1 and
+        ! nbasis), without axis conditions (naxis = 0)
+        logical :: annulus = .false.
         real(dp), allocatable :: axis(:, :, :)
         real(dp), allocatable :: breaks(:), theta(:), phi(:)
         ! exp(i M theta_i), exp(-i N nfp phi_j) for |M| <= 2 mpol, |N| <= 2 ntor
@@ -196,13 +199,13 @@ contains
     end function
 
     subroutine sf_map_init(map, nfp, mpol, ntor, nelem, degree, ntheta, nphi, &
-                           ngauss, status, harmonic)
+                           ngauss, status, harmonic, annulus)
         !! Uniform elements in rho; ntheta, nphi <= 0 choose 4 mpol + 1 and
         !! 4 ntor + 1, ngauss <= 0 chooses degree + 3 points per element.
         type(sf_map_t), intent(out) :: map
         integer, intent(in) :: nfp, mpol, ntor, nelem, degree, ntheta, nphi, ngauss
         integer, intent(out) :: status
-        logical, intent(in), optional :: harmonic
+        logical, intent(in), optional :: harmonic, annulus
         type(bspline_workspace_t) :: ws
         type(fortnum_status_t) :: fstat
         real(dp), allocatable :: xg(:), wg(:), dv(:, :)
@@ -235,6 +238,8 @@ contains
         if (fstat%code /= FORTNUM_OK) return
         call axis_conditions(map, ws, status)
         if (status /= SF_OK) return
+        if (present(annulus)) map%annulus = annulus
+        if (map%annulus) map%naxis = 0
         status = SF_BAD_INPUT
         map%nrad = nelem*map%ngauss
         allocate (xg(map%ngauss), wg(map%ngauss), dv(0:1, map%nbasis))
@@ -273,6 +278,7 @@ contains
             map%fixed(1:map%naxis(min(map%m(k), degree + 1)), k, :) = .true.
         end do
         map%fixed(map%nbasis, :, SF_R:SF_Z) = .true.
+        if (map%annulus) map%fixed(1, :, SF_R:SF_Z) = .true.
         map%fixed(:, 1, SF_Z:SF_LAMBDA) = .true.
         if (present(harmonic)) map%harmonic = harmonic
         if (map%harmonic) then
@@ -517,31 +523,38 @@ contains
         end do
     end subroutine
 
-    subroutine sf_map_set_boundary(map, boundary, nb, status)
+    subroutine sf_map_set_boundary(map, boundary, nb, status, inner)
         !! boundary(1:4, -nb:nb, 0:mb) = (rc, rs, zc, zs) of cos/sin(m theta -
         !! n nfp phi); only the stellarator-symmetric rc and zs are admitted.
+        !! inner sets the surface rho = 0 of an annulus.
         type(sf_map_t), intent(inout) :: map
         integer, intent(in) :: nb
         real(dp), intent(in) :: boundary(:, -nb:, 0:)
         integer, intent(out) :: status
-        integer :: k, mb
+        logical, intent(in), optional :: inner
+        integer :: k, mb, slot
         status = SF_BAD_INPUT
         mb = ubound(boundary, 3)
         if (maxval(abs(boundary(2:3, :, :))) > 0) return
         if (mb > map%mpol .or. nb > map%ntor) return
-        map%y(map%nbasis, :, SF_R:SF_Z) = 0
+        slot = map%nbasis
+        if (present(inner)) then
+            if (inner .and. .not. map%annulus) return
+            if (inner) slot = 1
+        end if
+        map%y(slot, :, SF_R:SF_Z) = 0
         do k = 1, map%nmode
             if (map%m(k) > mb .or. abs(map%n(k)) > nb) cycle
             if (map%m(k) == 0) then
                 if (map%n(k) == 0) then
-                    map%y(map%nbasis, k, SF_R) = boundary(1, 0, 0)
+                    map%y(slot, k, SF_R) = boundary(1, 0, 0)
                 else
-                    map%y(map%nbasis, k, SF_R) = boundary(1, map%n(k), 0) + boundary(1, -map%n(k), 0)
-                    map%y(map%nbasis, k, SF_Z) = boundary(4, map%n(k), 0) - boundary(4, -map%n(k), 0)
+                    map%y(slot, k, SF_R) = boundary(1, map%n(k), 0) + boundary(1, -map%n(k), 0)
+                    map%y(slot, k, SF_Z) = boundary(4, map%n(k), 0) - boundary(4, -map%n(k), 0)
                 end if
             else
-                map%y(map%nbasis, k, SF_R) = boundary(1, map%n(k), map%m(k))
-                map%y(map%nbasis, k, SF_Z) = boundary(4, map%n(k), map%m(k))
+                map%y(slot, k, SF_R) = boundary(1, map%n(k), map%m(k))
+                map%y(slot, k, SF_Z) = boundary(4, map%n(k), map%m(k))
             end if
         end do
         status = SF_OK
@@ -551,7 +564,9 @@ contains
         !! Initial map: m = 0 modes (1 - rho^2) axis + rho^2 boundary, m > 0
         !! modes rho^m boundary, interpolated at the Greville abscissae and made
         !! regular by the axis conditions; lambda = 0. raxis(0:ntor) and
-        !! zaxis(0:ntor) are the cos and sin coefficients of the axis.
+        !! zaxis(0:ntor) are the cos and sin coefficients of the axis. An
+        !! annulus interpolates linearly between its two surfaces, which the
+        !! Greville interpolant represents exactly. The axis is not used.
         type(sf_map_t), intent(inout) :: map
         real(dp), intent(in) :: raxis(0:), zaxis(0:)
         integer, intent(out) :: status
@@ -570,6 +585,15 @@ contains
             if (fstat%code /= FORTNUM_OK) return
             colloc(b, :) = dv(0, :)
         end do
+        if (map%annulus) then
+            do b = 1, map%nbasis
+                map%y(b, :, SF_R:SF_Z) = (1 - greville(b))*map%y(1, :, SF_R:SF_Z) &
+                    + greville(b)*map%y(map%nbasis, :, SF_R:SF_Z)
+            end do
+            map%y(:, :, SF_LAMBDA) = 0
+            status = SF_OK
+            return
+        end if
         do k = 1, map%nmode
             boundary = map%y(map%nbasis, k, SF_R:SF_Z)
             axis = 0
