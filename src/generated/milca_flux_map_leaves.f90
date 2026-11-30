@@ -311,6 +311,1067 @@ end subroutine flux_map_energy_3d_gradient
 ! Generator revision: f7d51909b9311a796aa3572f7e98820a8d577ff6
 ! Regenerate with: gen_flux_map from pinned FortSym build
 
+pure elemental subroutine flux_map_energy_chart(x, y, x_s, x_t, x_f, y_s, y_t, y_f, q_r, q_rs, q_rt, &
+        q_rf, q_z, q_zs, q_zt, q_zf, tau, taup, taupp, gp, gpp, gppp, pres, pp, ppp, w, w_x, w_y, w_x_s, &
+        w_x_t, w_x_f, w_y_s, w_y_t, w_y_f, w_q_r, w_q_rs, w_q_rt, w_q_rf, w_q_z, w_q_zs, w_q_zt, w_q_zf, &
+        h_x_x, h_x_y, h_x_x_s, h_x_x_t, h_x_x_f, h_x_y_s, h_x_y_t, h_x_y_f, h_x_q_r, h_x_q_rs, h_x_q_rt, &
+        h_x_q_rf, h_x_q_z, h_x_q_zs, h_x_q_zt, h_x_q_zf, h_y_y, h_y_x_s, h_y_x_t, h_y_x_f, h_y_y_s, h_y_y_t, &
+        h_y_y_f, h_y_q_r, h_y_q_rs, h_y_q_rt, h_y_q_rf, h_y_q_z, h_y_q_zs, h_y_q_zt, h_y_q_zf, h_x_s_x_s, &
+        h_x_s_x_t, h_x_s_x_f, h_x_s_y_s, h_x_s_y_t, h_x_s_y_f, h_x_s_q_r, h_x_s_q_rs, h_x_s_q_rt, &
+        h_x_s_q_rf, h_x_s_q_z, h_x_s_q_zs, h_x_s_q_zt, h_x_s_q_zf, h_x_t_x_t, h_x_t_x_f, h_x_t_y_s, &
+        h_x_t_y_t, h_x_t_y_f, h_x_t_q_r, h_x_t_q_rs, h_x_t_q_rt, h_x_t_q_rf, h_x_t_q_z, h_x_t_q_zs, &
+        h_x_t_q_zt, h_x_t_q_zf, h_x_f_x_f, h_x_f_y_s, h_x_f_y_t, h_x_f_y_f, h_x_f_q_r, h_x_f_q_rs, &
+        h_x_f_q_rt, h_x_f_q_rf, h_x_f_q_z, h_x_f_q_zs, h_x_f_q_zt, h_x_f_q_zf, h_y_s_y_s, h_y_s_y_t, &
+        h_y_s_y_f, h_y_s_q_r, h_y_s_q_rs, h_y_s_q_rt, h_y_s_q_rf, h_y_s_q_z, h_y_s_q_zs, h_y_s_q_zt, &
+        h_y_s_q_zf, h_y_t_y_t, h_y_t_y_f, h_y_t_q_r, h_y_t_q_rs, h_y_t_q_rt, h_y_t_q_rf, h_y_t_q_z, &
+        h_y_t_q_zs, h_y_t_q_zt, h_y_t_q_zf, h_y_f_y_f, h_y_f_q_r, h_y_f_q_rs, h_y_f_q_rt, h_y_f_q_rf, &
+        h_y_f_q_z, h_y_f_q_zs, h_y_f_q_zt, h_y_f_q_zf, h_q_r_q_r, h_q_r_q_rs, h_q_r_q_rt, h_q_r_q_rf, &
+        h_q_r_q_z, h_q_r_q_zs, h_q_r_q_zt, h_q_r_q_zf, h_q_rs_q_rs, h_q_rs_q_rt, h_q_rs_q_rf, h_q_rs_q_z, &
+        h_q_rs_q_zs, h_q_rs_q_zt, h_q_rs_q_zf, h_q_rt_q_rt, h_q_rt_q_rf, h_q_rt_q_z, h_q_rt_q_zs, &
+        h_q_rt_q_zt, h_q_rt_q_zf, h_q_rf_q_rf, h_q_rf_q_z, h_q_rf_q_zs, h_q_rf_q_zt, h_q_rf_q_zf, h_q_z_q_z, &
+        h_q_z_q_zs, h_q_z_q_zt, h_q_z_q_zf, h_q_zs_q_zs, h_q_zs_q_zt, h_q_zs_q_zf, h_q_zt_q_zt, h_q_zt_q_zf, &
+        h_q_zf_q_zf)
+    use, intrinsic :: iso_fortran_env, only: dp => real64
+    implicit none
+    real(dp), intent(in) :: x, y, x_s, x_t, x_f, y_s, y_t, y_f, q_r, q_rs, q_rt, q_rf, q_z, q_zs, &
+        q_zt, q_zf, tau, taup, taupp, gp, gpp, gppp, pres, pp, ppp
+    real(dp), intent(out) :: w, w_x, w_y, w_x_s, w_x_t, w_x_f, w_y_s, w_y_t, w_y_f, w_q_r, w_q_rs, &
+        w_q_rt, w_q_rf, w_q_z, w_q_zs, w_q_zt, w_q_zf, h_x_x, h_x_y, h_x_x_s, h_x_x_t, h_x_x_f, h_x_y_s, &
+        h_x_y_t, h_x_y_f, h_x_q_r, h_x_q_rs, h_x_q_rt, h_x_q_rf, h_x_q_z, h_x_q_zs, h_x_q_zt, h_x_q_zf, &
+        h_y_y, h_y_x_s, h_y_x_t, h_y_x_f, h_y_y_s, h_y_y_t, h_y_y_f, h_y_q_r, h_y_q_rs, h_y_q_rt, h_y_q_rf, &
+        h_y_q_z, h_y_q_zs, h_y_q_zt, h_y_q_zf, h_x_s_x_s, h_x_s_x_t, h_x_s_x_f, h_x_s_y_s, h_x_s_y_t, &
+        h_x_s_y_f, h_x_s_q_r, h_x_s_q_rs, h_x_s_q_rt, h_x_s_q_rf, h_x_s_q_z, h_x_s_q_zs, h_x_s_q_zt, &
+        h_x_s_q_zf, h_x_t_x_t, h_x_t_x_f, h_x_t_y_s, h_x_t_y_t, h_x_t_y_f, h_x_t_q_r, h_x_t_q_rs, &
+        h_x_t_q_rt, h_x_t_q_rf, h_x_t_q_z, h_x_t_q_zs, h_x_t_q_zt, h_x_t_q_zf, h_x_f_x_f, h_x_f_y_s, &
+        h_x_f_y_t, h_x_f_y_f, h_x_f_q_r, h_x_f_q_rs, h_x_f_q_rt, h_x_f_q_rf, h_x_f_q_z, h_x_f_q_zs, &
+        h_x_f_q_zt, h_x_f_q_zf, h_y_s_y_s, h_y_s_y_t, h_y_s_y_f, h_y_s_q_r, h_y_s_q_rs, h_y_s_q_rt, &
+        h_y_s_q_rf, h_y_s_q_z, h_y_s_q_zs, h_y_s_q_zt, h_y_s_q_zf, h_y_t_y_t, h_y_t_y_f, h_y_t_q_r, &
+        h_y_t_q_rs, h_y_t_q_rt, h_y_t_q_rf, h_y_t_q_z, h_y_t_q_zs, h_y_t_q_zt, h_y_t_q_zf, h_y_f_y_f, &
+        h_y_f_q_r, h_y_f_q_rs, h_y_f_q_rt, h_y_f_q_rf, h_y_f_q_z, h_y_f_q_zs, h_y_f_q_zt, h_y_f_q_zf, &
+        h_q_r_q_r, h_q_r_q_rs, h_q_r_q_rt, h_q_r_q_rf, h_q_r_q_z, h_q_r_q_zs, h_q_r_q_zt, h_q_r_q_zf, &
+        h_q_rs_q_rs, h_q_rs_q_rt, h_q_rs_q_rf, h_q_rs_q_z, h_q_rs_q_zs, h_q_rs_q_zt, h_q_rs_q_zf, &
+        h_q_rt_q_rt, h_q_rt_q_rf, h_q_rt_q_z, h_q_rt_q_zs, h_q_rt_q_zt, h_q_rt_q_zf, h_q_rf_q_rf, &
+        h_q_rf_q_z, h_q_rf_q_zs, h_q_rf_q_zt, h_q_rf_q_zf, h_q_z_q_z, h_q_z_q_zs, h_q_z_q_zt, h_q_z_q_zf, &
+        h_q_zs_q_zs, h_q_zs_q_zt, h_q_zs_q_zf, h_q_zt_q_zt, h_q_zt_q_zf, h_q_zf_q_zf
+    real(dp) :: t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, &
+        t19, t20, t21, t22, t23, t24, t25, t26, t27, t28, t29, t30, t31, t32, t33, t34, t35, t36, t37, t38, &
+        t39, t40, t41, t42, t43, t44, t45, t46, t47, t48, t49, t50, t51, t52, t53, t54, t55, t56, t57, t58, &
+        t59, t60, t61, t62, t63, t64, t65, t66, t67, t68, t69, t70, t71, t72, t73, t74, t75, t76, t77, t78, &
+        t79, t80, t81, t82, t83, t84, t85, t86, t87, t88, t89, t90, t91, t92, t93, t94, t95, t96, t97, t98, &
+        t99, t100, t101, t102, t103, t104, t105, t106, t107, t108, t109, t110, t111, t112, t113, t114, t115, &
+        t116, t117, t118, t119, t120, t121, t122, t123, t124, t125, t126, t127, t128, t129, t130, t131, &
+        t132, t133, t134, t135, t136, t137, t138, t139, t140, t141, t142, t143, t144, t145, t146, t147, &
+        t148, t149, t150, t151, t152, t153, t154, t155, t156, t157, t158, t159, t160, t161, t162, t163, &
+        t164, t165, t166, t167, t168, t169, t170, t171, t172, t173, t174, t175, t176, t177, t178, t179, &
+        t180, t181, t182, t183, t184, t185, t186, t187, t188, t189, t190, t191, t192, t193, t194, t195, &
+        t196, t197, t198, t199, t200, t201, t202, t203, t204, t205, t206, t207, t208, t209, t210, t211, &
+        t212, t213, t214, t215, t216, t217, t218, t219, t220, t221, t222, t223, t224, t225, t226, t227, &
+        t228, t229, t230, t231, t232, t233, t234, t235, t236, t237, t238, t239, t240, t241, t242, t243, &
+        t244, t245, t246, t247, t248, t249, t250, t251, t252, t253, t254, t255, t256
+    real(dp) :: t257, t258, t259, t260, t261, t262, t263, t264, t265, t266, t267, t268, t269, t270, &
+        t271, t272, t273, t274, t275, t276, t277, t278, t279, t280, t281, t282, t283, t284, t285, t286, &
+        t287, t288, t289, t290, t291, t292, t293, t294, t295, t296, t297, t298, t299, t300, t301, t302, &
+        t303, t304, t305, t306, t307, t308, t309, t310, t311, t312, t313, t314, t315, t316, t317, t318, &
+        t319, t320, t321, t322, t323, t324, t325, t326, t327, t328, t329, t330, t331, t332, t333, t334, &
+        t335, t336, t337, t338, t339, t340, t341, t342, t343, t344, t345, t346, t347, t348, t349, t350, &
+        t351, t352, t353, t354, t355, t356, t357, t358, t359, t360, t361, t362, t363, t364, t365, t366, &
+        t367, t368, t369, t370, t371, t372, t373, t374, t375, t376, t377, t378, t379, t380, t381, t382, &
+        t383, t384, t385, t386, t387, t388, t389, t390, t391, t392, t393, t394, t395, t396, t397, t398, &
+        t399, t400, t401, t402, t403, t404, t405, t406, t407, t408, t409, t410, t411, t412, t413, t414, &
+        t415, t416, t417, t418
+
+    t1 = q_rs*q_zt - q_rt*q_zs
+    t2 = q_rs*x_t - q_rt*x_s
+    t3 = -q_zs*y_t + q_zt*y_s
+    t4 = q_rs*y_t - q_rt*y_s
+    t5 = -q_zs*x_t + q_zt*x_s
+    t6 = t2*t3/t1/t1 - t4*t5/t1/t1
+    t7 = x*t2/t1 + y*t4/t1
+    t8 = -q_rf*q_zt + q_rt*q_zf
+    t9 = q_rf*q_zs - q_rs*q_zf
+    t10 = x_s*t8 + x_t*t9
+    t11 = x_f + t10/t1
+    t12 = y_s*t8 + y_t*t9
+    t13 = y_f + t12/t1
+    t14 = t11*t4/q_r/t1 - t13*t2/q_r/t1
+    t15 = gp*t7*2/q_r + tau*t14
+    t16 = x*t5/t1 + y*t3/t1
+    t17 = -t11*t3/q_r/t1 + t13*t5/q_r/t1
+    t18 = -gp*t16*2/q_r + tau*t17
+    t19 = -pres + ((tau*t6)**2 + t15**2 + t18**2)/real(2, kind=kind(0.0_dp))
+    t20 = gp*t15*t2*1*2*2/q_r/t1 - gp*t18*t5*1*2*2/q_r/t1
+    t21 = t15*t7*1*2*2/q_r - t18*t16*1*2*2/q_r
+    t22 = tau*t6*t6*1*2 + t15*t14*1*2 + t18*t17*1*2
+    t23 = gpp*q_r*t1*t21/real(2, kind=kind(0.0_dp)) + gppp*0 - pp*q_r*t1*1 + ppp*0 + q_r*taup*t1* &
+        t22/real(2, kind=kind(0.0_dp)) + taupp*0
+    t24 = gp*t15*t4*1*2*2/q_r/t1 - gp*t18*t3*1*2*2/q_r/t1
+    t25 = -q_rt*t3*1/t1/t1 - q_zt*t4*1/t1/t1
+    t26 = q_rt*t13*1/q_r/t1 + t8*t4*1/q_r/t1/t1
+    t27 = -gp*q_rt*x*1*2/q_r/t1 + tau*t26
+    t28 = q_zt*t13*1/q_r/t1 - t8*t3*1/q_r/t1/t1
+    t29 = -gp*q_zt*x*1*2/q_r/t1 + tau*t28
+    t30 = tau*tau*t25*t6*2 + t27*t15*2 + t29*t18*2
+    t31 = q_rs*t3*1/t1/t1 + q_zs*t4*1/t1/t1
+    t32 = -q_rs*t13*1/q_r/t1 + t9*t4*1/q_r/t1/t1
+    t33 = gp*q_rs*x*1*2/q_r/t1 + tau*t32
+    t34 = -q_zs*t13*1/q_r/t1 - t9*t3*1/q_r/t1/t1
+    t35 = gp*q_zs*x*1*2/q_r/t1 + tau*t34
+    t36 = tau*tau*t31*t6*2 + t33*t15*2 + t35*t18*2
+    t37 = tau*t15*t4*1*2/q_r/t1 - tau*t18*t3*1*2/q_r/t1
+    t38 = q_rt*t5*1/t1/t1 + q_zt*t2*1/t1/t1
+    t39 = -q_rt*t11*1/q_r/t1 - t8*t2*1/q_r/t1/t1
+    t40 = -gp*q_rt*y*1*2/q_r/t1 + tau*t39
+    t41 = -q_zt*t11*1/q_r/t1 + t8*t5*1/q_r/t1/t1
+    t42 = -gp*q_zt*y*1*2/q_r/t1 + tau*t41
+    t43 = tau*tau*t38*t6*2 + t40*t15*2 + t42*t18*2
+    t44 = -q_rs*t5*1/t1/t1 - q_zs*t2*1/t1/t1
+    t45 = q_rs*t11*1/q_r/t1 - t9*t2*1/q_r/t1/t1
+    t46 = gp*q_rs*y*1*2/q_r/t1 + tau*t45
+    t47 = q_zs*t11*1/q_r/t1 + t9*t5*1/q_r/t1/t1
+    t48 = gp*q_zs*y*1*2/q_r/t1 + tau*t47
+    t49 = tau*tau*t44*t6*2 + t46*t15*2 + t48*t18*2
+    t50 = -tau*t15*t2*1*2/q_r/t1 + tau*t18*t5*1*2/q_r/t1
+    t51 = -t11*t4*1/q_r**2/t1 + t13*t2*1/q_r**2/t1
+    t52 = -gp*t7*1*2/q_r**2 + tau*t51
+    t53 = t11*t3*1/q_r**2/t1 - t13*t5*1/q_r**2/t1
+    t54 = gp*t16*1*2/q_r**2 + tau*t53
+    t55 = t52*t15*2 + t54*t18*2
+    t56 = -q_zt*t2*t3*1/t1**2/t1
+    t57 = q_zt*t4*t5*1/t1**2/t1
+    t58 = t56 - q_zt*t2*t3*1/t1**2/t1 + t57 + t57 + x_t*t3*1/t1/t1 - y_t*t5*1/t1/t1
+    t59 = -q_zt*x*t2*1/t1**2 - q_zt*y*t4*1/t1**2 + x*x_t*1/t1 + y*y_t*1/t1
+    t60 = -x_t*t13*1/q_r/t1
+    t61 = -q_zf*y_t*1/t1 - q_zt*t12*1/t1**2
+    t62 = -q_zf*x_t*1/t1 - q_zt*t10*1/t1**2
+    t63 = -q_zt*t11*t4*1/q_r/t1**2 + q_zt*t13*t2*1/q_r/t1**2 - x_t*t13*1/q_r/t1 + y_t*t11*1/q_r/t1 - &
+        t2*t61/q_r/t1 + t4*t62/q_r/t1
+    t64 = gp*t59*2/q_r + tau*t63
+    t65 = -q_zt*x*t5*1/t1**2 - q_zt*y*t3*1/t1**2
+    t66 = q_zt*t11*t3*1/q_r/t1**2 - q_zt*t13*t5*1/q_r/t1**2 - t62*t3/q_r/t1 + t61*t5/q_r/t1
+    t67 = -gp*t65*2/q_r + tau*t66
+    t68 = tau*tau*t58*t6*2 + t64*t15*2 + t67*t18*2
+    t69 = q_zs*t2*t3*1/t1**2/t1
+    t70 = -q_zs*t4*t5*1/t1**2/t1
+    t71 = t69 + t69 - q_zs*t4*t5*1/t1**2/t1 - q_zs*t4*t5*1/t1**2/t1 - x_s*t3*1/t1/t1 + y_s*t5*1/t1/ &
+        t1
+    t72 = q_zs*x*t2*1/t1**2 + q_zs*y*t4*1/t1**2 - x*x_s*1/t1 - y*y_s*1/t1
+    t73 = -y_s*t11*1/q_r/t1
+    t74 = q_zf*y_s*1/t1 + q_zs*t12*1/t1**2
+    t75 = q_zf*x_s*1/t1 + q_zs*t10*1/t1**2
+    t76 = q_zs*t11*t4*1/q_r/t1**2 - q_zs*t13*t2*1/q_r/t1**2 + x_s*t13*1/q_r/t1 - y_s*t11*1/q_r/t1 - &
+        t2*t74/q_r/t1 + t4*t75/q_r/t1
+    t77 = gp*t72*2/q_r + tau*t76
+    t78 = q_zs*x*t5*1/t1**2 + q_zs*y*t3*1/t1**2
+    t79 = -q_zs*t11*t3*1/q_r/t1**2 + q_zs*t13*t5*1/q_r/t1**2 - t75*t3/q_r/t1 + t74*t5/q_r/t1
+    t80 = -gp*t78*2/q_r + tau*t79
+    t81 = tau*tau*t71*t6*2 + t77*t15*2 + t80*t18*2
+    t82 = q_zs*y_t*1 - q_zt*y_s*1
+    t83 = q_zs*x_t*1 - q_zt*x_s*1
+    t84 = -t2*t82/q_r/t1/t1 + t4*t83/q_r/t1/t1
+    t85 = t5*t82/q_r/t1/t1 - t83*t3/q_r/t1/t1
+    t86 = tau*t15*t84*2 + tau*t18*t85*2
+    t87 = q_rt*t2*t3*1/t1**2/t1
+    t88 = -q_rt*t4*t5*1/t1**2/t1
+    t89 = t87 + t87 - q_rt*t4*t5*1/t1**2/t1 - q_rt*t4*t5*1/t1**2/t1 + x_t*t4*1/t1/t1 - y_t*t2*1/t1/ &
+        t1
+    t90 = q_rt*x*t2*1/t1**2 + q_rt*y*t4*1/t1**2
+    t91 = q_rf*x_t*1/t1 + q_rt*t10*1/t1**2
+    t92 = q_rf*y_t*1/t1 + q_rt*t12*1/t1**2
+    t93 = q_rt*t11*t4*1/q_r/t1**2 - q_rt*t13*t2*1/q_r/t1**2 + t91*t4/q_r/t1 - t92*t2/q_r/t1
+    t94 = gp*t90*2/q_r + tau*t93
+    t95 = q_rt*x*t5*1/t1**2 + q_rt*y*t3*1/t1**2 - x*x_t*1/t1 - y*y_t*1/t1
+    t96 = -q_rt*t11*t3*1/q_r/t1**2 + q_rt*t13*t5*1/q_r/t1**2 - x_t*t13*1/q_r/t1 + y_t*t11*1/q_r/t1 - &
+        t91*t3/q_r/t1 + t92*t5/q_r/t1
+    t97 = -gp*t95*2/q_r + tau*t96
+    t98 = tau*tau*t89*t6*2 + t94*t15*2 + t97*t18*2
+    t99 = -q_rs*t2*t3*1/t1**2/t1
+    t100 = q_rs*t4*t5*1/t1**2/t1
+    t101 = t99 - q_rs*t2*t3*1/t1**2/t1 + t100 + t100 - x_s*t4*1/t1/t1 + y_s*t2*1/t1/t1
+    t102 = -q_rs*x*t2*1/t1**2 - q_rs*y*t4*1/t1**2
+    t103 = -q_rf*x_s*1/t1 - q_rs*t10*1/t1**2
+    t104 = -q_rf*y_s*1/t1 - q_rs*t12*1/t1**2
+    t105 = -q_rs*t11*t4*1/q_r/t1**2 + q_rs*t13*t2*1/q_r/t1**2 + t103*t4/q_r/t1 - t104*t2/q_r/t1
+    t106 = gp*t102*2/q_r + tau*t105
+    t107 = -q_rs*x*t5*1/t1**2 - q_rs*y*t3*1/t1**2 + x*x_s*1/t1 + y*y_s*1/t1
+    t108 = q_rs*t11*t3*1/q_r/t1**2 - q_rs*t13*t5*1/q_r/t1**2 + x_s*t13*1/q_r/t1 - y_s*t11*1/q_r/t1 - &
+        t103*t3/q_r/t1 + t104*t5/q_r/t1
+    t109 = -gp*t107*2/q_r + tau*t108
+    t110 = tau*tau*t101*t6*2 + t106*t15*2 + t109*t18*2
+    t111 = -q_rs*y_t*1 + q_rt*y_s*1
+    t112 = -q_rs*x_t*1 + q_rt*x_s*1
+    t113 = -t2*t111/q_r/t1/t1 + t112*t4/q_r/t1/t1
+    t114 = -t112*t3/q_r/t1/t1 + t111*t5/q_r/t1/t1
+    t115 = tau*t15*t113*2 + tau*t18*t114*2
+    t116 = gp*t2*t7*1*1*2*2*2/q_r/q_r/t1 + gp*t5*t16*1*1*2*2*2/q_r/q_r/t1 + t15*t2*1*1*2*2/q_r/t1 - &
+        t18*t5*1*1*2*2/q_r/t1
+    t117 = gp*t2*t14*1*1*2*2/q_r/t1 - gp*t5*t17*1*1*2*2/q_r/t1
+    t118 = t7*t14*1*1*2*2/q_r - t16*t17*1*1*2*2/q_r
+    t119 = gpp*q_r*t1*(t7*t7*1*1*2*2*2/q_r/q_r + t16*t16*1*1*2*2*2/q_r/q_r)/real(2, &
+        kind=kind(0.0_dp)) + q_r*taup*t1*t118/real(2, kind=kind(0.0_dp))
+    t120 = pp*0
+    t121 = gpp*q_r*t1*t118/real(2, kind=kind(0.0_dp)) + q_r*taup*t1*(t14*t14*1*1*2 + t17*t17*1*1*2 + &
+        t6*t6*1*1*2)/real(2, kind=kind(0.0_dp))
+    t122 = gpp*(q_r*t116*t1/real(2, kind=kind(0.0_dp)) + x*t119*2) + gppp*q_r*x*t1*t21*1*2/real(2, &
+        kind=kind(0.0_dp)) + t120 - ppp*q_r*x*t1*1*1*2 + q_r*taupp*x*t1*t22*1*2/real(2, kind=kind(0.0_dp)) + &
+        taup*(q_r*t117*t1/real(2, kind=kind(0.0_dp)) + x*t121*2)
+    t123 = t23*1*2
+    t124 = gp*t4*t7*1*1*2*2*2/q_r/q_r/t1 + gp*t3*t16*1*1*2*2*2/q_r/q_r/t1 + t15*t4*1*1*2*2/q_r/t1 - &
+        t18*t3*1*1*2*2/q_r/t1
+    t125 = gp*t4*t14*1*1*2*2/q_r/t1 - gp*t3*t17*1*1*2*2/q_r/t1
+    t126 = gpp*q_r*t124*t1/real(2, kind=kind(0.0_dp)) + q_r*taup*t125*t1/real(2, kind=kind(0.0_dp))
+    t127 = -gp*q_rt*t15*1*1*2*2/q_r/t1
+    t128 = -gp*q_zt*t18*1*1*2*2/q_r/t1
+    t129 = tau*t25*t6*1*2
+    t130 = gpp*q_r*t1*(-q_rt*x*t15*1*1*2*2/q_r/t1 - q_zt*x*t18*1*1*2*2/q_r/t1 + t27*t7*1*2*2/q_r - &
+        t29*t16*1*2*2/q_r)/real(2, kind=kind(0.0_dp)) + q_r*taup*t1*(t129 + t129 + t27*t14*1*2 + t29*t17*1* &
+        2 + t15*t26*1*2 + t18*t28*1*2)/real(2, kind=kind(0.0_dp))
+    t131 = gp*q_rs*t15*1*1*2*2/q_r/t1
+    t132 = gp*q_zs*t18*1*1*2*2/q_r/t1
+    t133 = tau*t31*t6*1*2
+    t134 = gpp*q_r*t1*(q_rs*x*t15*1*1*2*2/q_r/t1 + q_zs*x*t18*1*1*2*2/q_r/t1 + t33*t7*1*2*2/q_r - &
+        t35*t16*1*2*2/q_r)/real(2, kind=kind(0.0_dp)) + q_r*taup*t1*(t133 + t133 + t33*t14*1*2 + t35*t17*1* &
+        2 + t15*t32*1*2 + t18*t34*1*2)/real(2, kind=kind(0.0_dp))
+    t135 = gpp*q_r*t1*(tau*t4*t7*1*1*2*2/q_r/q_r/t1 + tau*t3*t16*1*1*2*2/q_r/q_r/t1)/real(2, &
+        kind=kind(0.0_dp)) + q_r*taup*t1*(tau*t4*t14*1*1*2/q_r/t1 - tau*t3*t17*1*1*2/q_r/t1 + t15*t4*1*1*2/ &
+        q_r/t1 - t18*t3*1*1*2/q_r/t1)/real(2, kind=kind(0.0_dp))
+    t136 = tau*t38*t6*1*2
+    t137 = gpp*q_r*t1*(-q_rt*y*t15*1*1*2*2/q_r/t1 - q_zt*y*t18*1*1*2*2/q_r/t1 + t40*t7*1*2*2/q_r - &
+        t42*t16*1*2*2/q_r)/real(2, kind=kind(0.0_dp)) + q_r*taup*t1*(t136 + t136 + t40*t14*1*2 + t42*t17*1* &
+        2 + t15*t39*1*2 + t18*t41*1*2)/real(2, kind=kind(0.0_dp))
+    t138 = tau*t44*t6*1*2
+    t139 = gpp*q_r*t1*(q_rs*y*t15*1*1*2*2/q_r/t1 + q_zs*y*t18*1*1*2*2/q_r/t1 + t46*t7*1*2*2/q_r - &
+        t48*t16*1*2*2/q_r)/real(2, kind=kind(0.0_dp)) + q_r*taup*t1*(t138 + t138 + t46*t14*1*2 + t48*t17*1* &
+        2 + t15*t45*1*2 + t18*t47*1*2)/real(2, kind=kind(0.0_dp))
+    t140 = gpp*q_r*t1*(-tau*t2*t7*1*1*2*2/q_r/q_r/t1 - tau*t5*t16*1*1*2*2/q_r/q_r/t1)/real(2, &
+        kind=kind(0.0_dp)) + q_r*taup*t1*(-tau*t2*t14*1*1*2/q_r/t1 + tau*t5*t17*1*1*2/q_r/t1 - t15*t2*1*1*2/ &
+        q_r/t1 + t18*t5*1*1*2/q_r/t1)/real(2, kind=kind(0.0_dp))
+    t141 = gpp*q_r*t1*(-t15*t7*1*1*2*2/q_r**2 + t18*t16*1*1*2*2/q_r**2 + t52*t7*1*2*2/q_r - t54*t16* &
+        1*2*2/q_r)/real(2, kind=kind(0.0_dp)) + gpp*t1*t21*1/real(2, kind=kind(0.0_dp)) - pp*t1*1*1 + q_r* &
+        taup*t1*(t52*t14*1*2 + t54*t17*1*2 + t15*t51*1*2 + t18*t53*1*2)/real(2, kind=kind(0.0_dp)) + taup* &
+        t1*t22*1/real(2, kind=kind(0.0_dp))
+    t142 = tau*t58*t6*1*2
+    t143 = gpp*q_r*q_zt*t21*1/real(2, kind=kind(0.0_dp)) + gpp*q_r*t1*(t64*t7*1*2*2/q_r - t67*t16*1* &
+        2*2/q_r + t15*t59*1*2*2/q_r - t18*t65*1*2*2/q_r)/real(2, kind=kind(0.0_dp)) - pp*q_r*q_zt*1*1 + q_r* &
+        q_zt*taup*t22*1/real(2, kind=kind(0.0_dp)) + q_r*taup*t1*(t142 + t142 + t64*t14*1*2 + t67*t17*1*2 + &
+        t15*t63*1*2 + t18*t66*1*2)/real(2, kind=kind(0.0_dp))
+    t144 = tau*t71*t6*1*2
+    t145 = -gpp*q_r*q_zs*t21*1/real(2, kind=kind(0.0_dp)) + gpp*q_r*t1*(t77*t7*1*2*2/q_r - t80*t16* &
+        1*2*2/q_r + t15*t72*1*2*2/q_r - t18*t78*1*2*2/q_r)/real(2, kind=kind(0.0_dp)) + pp*q_r*q_zs*1*1 - &
+        q_r*q_zs*taup*t22*1/real(2, kind=kind(0.0_dp)) + q_r*taup*t1*(t144 + t144 + t77*t14*1*2 + t80*t17*1* &
+        2 + t15*t76*1*2 + t18*t79*1*2)/real(2, kind=kind(0.0_dp))
+    t146 = gpp*q_r*t1*(tau*t7*t84*1*2*2/q_r - tau*t16*t85*1*2*2/q_r)/real(2, kind=kind(0.0_dp)) + &
+        q_r*taup*t1*(tau*t84*t14*1*2 + tau*t85*t17*1*2 + t15*t84*1*2 + t18*t85*1*2)/real(2, &
+        kind=kind(0.0_dp))
+    t147 = tau*t89*t6*1*2
+    t148 = -gpp*q_r*q_rt*t21*1/real(2, kind=kind(0.0_dp)) + gpp*q_r*t1*(t94*t7*1*2*2/q_r - t97*t16* &
+        1*2*2/q_r + t15*t90*1*2*2/q_r - t18*t95*1*2*2/q_r)/real(2, kind=kind(0.0_dp)) + pp*q_r*q_rt*1*1 - &
+        q_r*q_rt*taup*t22*1/real(2, kind=kind(0.0_dp)) + q_r*taup*t1*(t147 + t147 + t94*t14*1*2 + t97*t17*1* &
+        2 + t15*t93*1*2 + t18*t96*1*2)/real(2, kind=kind(0.0_dp))
+    t149 = tau*t101*t6*1*2
+    t150 = gpp*q_r*q_rs*t21*1/real(2, kind=kind(0.0_dp)) + gpp*q_r*t1*(t106*t7*1*2*2/q_r - t109*t16* &
+        1*2*2/q_r + t15*t102*1*2*2/q_r - t18*t107*1*2*2/q_r)/real(2, kind=kind(0.0_dp)) - pp*q_r*q_rs*1*1 + &
+        q_r*q_rs*taup*t22*1/real(2, kind=kind(0.0_dp)) + q_r*taup*t1*(t149 + t149 + t106*t14*1*2 + t109*t17* &
+        1*2 + t15*t105*1*2 + t18*t108*1*2)/real(2, kind=kind(0.0_dp))
+    t151 = gpp*q_r*t1*(tau*t7*t113*1*2*2/q_r - tau*t16*t114*1*2*2/q_r)/real(2, kind=kind(0.0_dp)) + &
+        q_r*taup*t1*(tau*t113*t14*1*2 + tau*t114*t17*1*2 + t15*t113*1*2 + t18*t114*1*2)/real(2, &
+        kind=kind(0.0_dp))
+    t152 = q_rt*q_zt*t3*1*1/t1**2/t1
+    t153 = q_zt*q_zt*t4*1*1/t1**2/t1
+    t154 = -q_zt*t8*t4*1*1/q_r/t1**2/t1
+    t155 = q_zt*t8*t3*1*1/q_r/t1**2/t1
+    t156 = -q_rt*q_zs*t3*1*1/t1**2/t1
+    t157 = -q_zs*q_zt*t4*1*1/t1**2/t1
+    t158 = -gp*x*1*1*2/q_r/t1
+    t159 = q_zs*t8*t4*1*1/q_r/t1**2/t1
+    t160 = -y_s*t8*1*1/q_r/t1/t1
+    t161 = -gp*q_zs*q_zt*x*1*1*2/q_r/t1**2
+    t162 = q_zs*q_zt*t13*1*1/q_r/t1**2
+    t163 = -q_zs*t8*t3*1*1/q_r/t1**2/t1
+    t164 = -q_rt*q_rt*t3*1*1/t1**2/t1
+    t165 = -q_rt*q_zt*t4*1*1/t1**2/t1
+    t166 = q_rt*t8*t4*1*1/q_r/t1**2/t1
+    t167 = -q_rt*t8*t3*1*1/q_r/t1**2/t1
+    t168 = q_rs*q_rt*t3*1*1/t1**2/t1
+    t169 = q_rs*q_zt*t4*1*1/t1**2/t1
+    t170 = gp*q_rs*q_rt*x*1*1*2/q_r/t1**2
+    t171 = -q_rs*q_rt*t13*1*1/q_r/t1**2
+    t172 = -q_rs*t8*t4*1*1/q_r/t1**2/t1
+    t173 = q_rs*t8*t3*1*1/q_r/t1**2/t1
+    t174 = -q_rs*q_zt*t3*1*1/t1**2/t1
+    t175 = -q_zt*t9*t4*1*1/q_r/t1**2/t1
+    t176 = -t13*1*1/q_r/t1
+    t177 = q_zt*t9*t3*1*1/q_r/t1**2/t1
+    t178 = q_rs*q_zs*t3*1*1/t1**2/t1
+    t179 = q_zs*q_zs*t4*1*1/t1**2/t1
+    t180 = q_zs*t9*t4*1*1/q_r/t1**2/t1
+    t181 = -y_s*t9*1*1/q_r/t1/t1
+    t182 = -q_zs*t9*t3*1*1/q_r/t1**2/t1
+    t183 = q_rt*q_zs*t4*1*1/t1**2/t1
+    t184 = q_rt*t9*t4*1*1/q_r/t1**2/t1
+    t185 = -q_rt*t9*t3*1*1/q_r/t1**2/t1
+    t186 = -q_rs*q_rs*t3*1*1/t1**2/t1
+    t187 = -q_rs*q_zs*t4*1*1/t1**2/t1
+    t188 = -q_rs*t9*t4*1*1/q_r/t1**2/t1
+    t189 = q_rs*t9*t3*1*1/q_r/t1**2/t1
+    t190 = -q_rt*q_zt*t5*1*1/t1**2/t1
+    t191 = -q_zt*q_zt*t2*1*1/t1**2/t1
+    t192 = q_zt*t8*t2*1*1/q_r/t1**2/t1
+    t193 = -x_t*t8*1*1/q_r/t1/t1
+    t194 = -q_zt*t8*t5*1*1/q_r/t1**2/t1
+    t195 = q_rt*q_zs*t5*1*1/t1**2/t1
+    t196 = q_zs*q_zt*t2*1*1/t1**2/t1
+    t197 = -gp*y*1*1*2/q_r/t1
+    t198 = -q_zs*t8*t2*1*1/q_r/t1**2/t1
+    t199 = -t11*1*1/q_r/t1
+    t200 = -gp*q_zs*q_zt*y*1*1*2/q_r/t1**2
+    t201 = -q_zs*q_zt*t11*1*1/q_r/t1**2
+    t202 = q_zs*t8*t5*1*1/q_r/t1**2/t1
+    t203 = q_rt*q_rt*t5*1*1/t1**2/t1
+    t204 = q_rt*q_zt*t2*1*1/t1**2/t1
+    t205 = -q_rt*t8*t2*1*1/q_r/t1**2/t1
+    t206 = q_rt*t8*t5*1*1/q_r/t1**2/t1
+    t207 = -q_rs*q_rt*t5*1*1/t1**2/t1
+    t208 = -q_rs*q_zt*t2*1*1/t1**2/t1
+    t209 = gp*q_rs*q_rt*y*1*1*2/q_r/t1**2
+    t210 = q_rs*q_rt*t11*1*1/q_r/t1**2
+    t211 = q_rs*t8*t2*1*1/q_r/t1**2/t1
+    t212 = -q_rs*t8*t5*1*1/q_r/t1**2/t1
+    t213 = q_rs*q_zt*t5*1*1/t1**2/t1
+    t214 = q_zt*t9*t2*1*1/q_r/t1**2/t1
+    t215 = -x_t*t9*1*1/q_r/t1/t1
+    t216 = -q_zt*t9*t5*1*1/q_r/t1**2/t1
+    t217 = -q_rs*q_zs*t5*1*1/t1**2/t1
+    t218 = -q_zs*q_zs*t2*1*1/t1**2/t1
+    t219 = -q_zs*t9*t2*1*1/q_r/t1**2/t1
+    t220 = q_zs*t9*t5*1*1/q_r/t1**2/t1
+    t221 = -q_rt*q_zs*t2*1*1/t1**2/t1
+    t222 = -q_rt*t9*t2*1*1/q_r/t1**2/t1
+    t223 = q_rt*t9*t5*1*1/q_r/t1**2/t1
+    t224 = q_rs*q_rs*t5*1*1/t1**2/t1
+    t225 = q_rs*q_zs*t2*1*1/t1**2/t1
+    t226 = q_rs*t9*t2*1*1/q_r/t1**2/t1
+    t227 = -q_rs*t9*t5*1*1/q_r/t1**2/t1
+    t228 = t1*t55*1/real(2, kind=kind(0.0_dp))
+    t229 = x_t*t13*1*1/q_r**2/t1
+    t230 = y_s*t11*1*1/q_r**2/t1
+    t231 = q_r*q_zt*t68*1/real(2, kind=kind(0.0_dp))
+    t232 = q_zt*q_zt*t2*t3*2*1*1/t1**3/t1
+    t233 = -q_zt*q_zt*t4*t5*2*1*1/t1**3/t1
+    t234 = q_zt*q_zt*t2*t3*1*1/t1**2/t1**2
+    t235 = -q_zt*q_zt*t4*t5*1*1/t1**2/t1**2
+    t236 = -q_zt*x_t*t3*1*1/t1**2/t1
+    t237 = q_zt*y_t*t5*1*1/t1**2/t1
+    t238 = -q_zt*x*x_t*1*1/t1**2
+    t239 = -q_zt*y*y_t*1*1/t1**2
+    t240 = q_zt*x_t*t13*1*1/q_r/t1**2
+    t241 = -q_zt*y_t*t11*1*1/q_r/t1**2
+    t242 = q_zt*t2*t61*1/q_r/t1**2
+    t243 = -q_zt*t4*t62*1/q_r/t1**2
+    t244 = -x_t*t61*1/q_r/t1
+    t245 = y_t*t62*1/q_r/t1
+    t246 = q_zf*q_zt*y_t*1*1/t1**2
+    t247 = t246 + t246 + q_zt*q_zt*t12*2*1*1/t1**3
+    t248 = q_zf*q_zt*x_t*1*1/t1**2
+    t249 = t248 + t248 + q_zt*q_zt*t10*2*1*1/t1**3
+    t250 = q_zt*t62*t3*1/q_r/t1**2
+    t251 = -q_zt*t61*t5*1/q_r/t1**2
+    t252 = -q_zs*q_zt*t2*t3*2*1*1/t1**3/t1
+    t253 = q_zs*q_zt*t4*t5*2*1*1/t1**3/t1
+    t254 = -q_zs*q_zt*t2*t3*1*1/t1**2/t1**2
+    t255 = q_zs*q_zt*t4*t5*1*1/t1**2/t1**2
+    t256 = q_zs*x_t*t3*1*1/t1**2/t1
+    t257 = -q_zs*y_t*t5*1*1/t1**2/t1
+    t258 = q_zt*x_s*t3*1*1/t1**2/t1
+    t259 = -q_zt*y_s*t5*1*1/t1**2/t1
+    t260 = -q_zs*x_t*t13*1*1/q_r/t1**2
+    t261 = q_zt*y_s*t11*1*1/q_r/t1**2
+    t262 = -x_t*t74*1/q_r/t1
+    t263 = -y_s*t62*1/q_r/t1
+    t264 = -q_zf*q_zs*y_t*1*1/t1**2 - q_zf*q_zt*y_s*1*1/t1**2 - q_zs*q_zt*t12*2*1*1/t1**3
+    t265 = -q_zf*q_zs*x_t*1*1/t1**2 - q_zf*q_zt*x_s*1*1/t1**2 - q_zs*q_zt*t10*2*1*1/t1**3
+    t266 = q_zt*t2*t82*1/q_r/t1**2/t1
+    t267 = -q_zt*t4*t83*1/q_r/t1**2/t1
+    t268 = -x_t*t82*1/q_r/t1/t1
+    t269 = -q_zt*t5*t82*1/q_r/t1**2/t1
+    t270 = q_zt*t83*t3*1/q_r/t1**2/t1
+    t271 = -q_rt*q_zt*t2*t3*2*1*1/t1**3/t1
+    t272 = q_rt*q_zt*t4*t5*2*1*1/t1**3/t1
+    t273 = -q_rt*q_zt*t2*t3*1*1/t1**2/t1**2
+    t274 = q_rt*q_zt*t4*t5*1*1/t1**2/t1**2
+    t275 = q_rt*x_t*t3*1*1/t1**2/t1
+    t276 = -q_rt*y_t*t5*1*1/t1**2/t1
+    t277 = -q_zt*x_t*t4*1*1/t1**2/t1
+    t278 = q_zt*y_t*t2*1*1/t1**2/t1
+    t279 = -q_rt*x_t*t13*1*1/q_r/t1**2
+    t280 = -x_t*t92*1/q_r/t1
+    t281 = -q_rf*q_zt*x_t*1*1/t1**2 - q_rt*q_zf*x_t*1*1/t1**2 - q_rt*q_zt*t10*2*1*1/t1**3
+    t282 = -q_rf*q_zt*y_t*1*1/t1**2 - q_rt*q_zf*y_t*1*1/t1**2 - q_rt*q_zt*t12*2*1*1/t1**3
+    t283 = q_rs*q_zt*t2*t3*2*1*1/t1**3/t1
+    t284 = -q_rs*q_zt*t4*t5*2*1*1/t1**3/t1
+    t285 = q_rs*q_zt*t2*t3*1*1/t1**2/t1**2
+    t286 = -q_rs*q_zt*t4*t5*1*1/t1**2/t1**2
+    t287 = -q_rs*x_t*t3*1*1/t1**2/t1
+    t288 = q_rs*y_t*t5*1*1/t1**2/t1
+    t289 = q_zt*x_s*t4*1*1/t1**2/t1
+    t290 = -q_zt*y_s*t2*1*1/t1**2/t1
+    t291 = -t2*t3*1*1/t1**2/t1
+    t292 = t4*t5*1*1/t1**2/t1
+    t293 = q_rs*x_t*t13*1*1/q_r/t1**2
+    t294 = -x_t*t104*1/q_r/t1
+    t295 = q_rf*q_zt*x_s*1*1/t1**2 + q_rs*q_zf*x_t*1*1/t1**2 + q_rs*q_zt*t10*2*1*1/t1**3 - t10*1*1/ &
+        t1**2
+    t296 = q_rf*q_zt*y_s*1*1/t1**2 + q_rs*q_zf*y_t*1*1/t1**2 + q_rs*q_zt*t12*2*1*1/t1**3 - t12*1*1/ &
+        t1**2
+    t297 = -x_t*t111*1/q_r/t1/t1
+    t298 = -q_zt*t111*1/t1**2 - y_t*1*1/t1
+    t299 = -q_zt*t112*1/t1**2 - x_t*1*1/t1
+    t300 = -q_r*q_zs*t81*1/real(2, kind=kind(0.0_dp))
+    t301 = q_zs*q_zs*t2*t3*2*1*1/t1**3/t1
+    t302 = -q_zs*q_zs*t4*t5*2*1*1/t1**3/t1
+    t303 = q_zs*q_zs*t2*t3*1*1/t1**2/t1**2
+    t304 = -q_zs*q_zs*t4*t5*1*1/t1**2/t1**2
+    t305 = -q_zs*x_s*t3*1*1/t1**2/t1
+    t306 = q_zs*y_s*t5*1*1/t1**2/t1
+    t307 = -q_zs*x*x_s*1*1/t1**2
+    t308 = -q_zs*y*y_s*1*1/t1**2
+    t309 = q_zs*x_s*t13*1*1/q_r/t1**2
+    t310 = -q_zs*y_s*t11*1*1/q_r/t1**2
+    t311 = -q_zs*t2*t74*1/q_r/t1**2
+    t312 = q_zs*t4*t75*1/q_r/t1**2
+    t313 = x_s*t74*1/q_r/t1
+    t314 = -y_s*t75*1/q_r/t1
+    t315 = q_zf*q_zs*y_s*1*1/t1**2
+    t316 = t315 + t315 + q_zs*q_zs*t12*2*1*1/t1**3
+    t317 = q_zf*q_zs*x_s*1*1/t1**2
+    t318 = t317 + t317 + q_zs*q_zs*t10*2*1*1/t1**3
+    t319 = -q_zs*t75*t3*1/q_r/t1**2
+    t320 = q_zs*t74*t5*1/q_r/t1**2
+    t321 = -q_zs*t2*t82*1/q_r/t1**2/t1
+    t322 = q_zs*t4*t83*1/q_r/t1**2/t1
+    t323 = -y_s*t83*1/q_r/t1/t1
+    t324 = q_zs*t5*t82*1/q_r/t1**2/t1
+    t325 = -q_zs*t83*t3*1/q_r/t1**2/t1
+    t326 = q_rt*q_zs*t2*t3*2*1*1/t1**3/t1
+    t327 = -q_rt*q_zs*t4*t5*2*1*1/t1**3/t1
+    t328 = q_rt*q_zs*t2*t3*1*1/t1**2/t1**2
+    t329 = -q_rt*q_zs*t4*t5*1*1/t1**2/t1**2
+    t330 = -q_rt*x_s*t3*1*1/t1**2/t1
+    t331 = q_rt*y_s*t5*1*1/t1**2/t1
+    t332 = q_zs*x_t*t4*1*1/t1**2/t1
+    t333 = -q_zs*y_t*t2*1*1/t1**2/t1
+    t334 = t2*t3*1*1/t1**2/t1
+    t335 = -t4*t5*1*1/t1**2/t1
+    t336 = -q_rt*y_s*t11*1*1/q_r/t1**2
+    t337 = -y_s*t91*1/q_r/t1
+    t338 = q_rf*q_zs*x_t*1*1/t1**2 + q_rt*q_zf*x_s*1*1/t1**2 + q_rt*q_zs*t10*2*1*1/t1**3 + t10*1*1/ &
+        t1**2
+    t339 = q_rf*q_zs*y_t*1*1/t1**2 + q_rt*q_zf*y_s*1*1/t1**2 + q_rt*q_zs*t12*2*1*1/t1**3 + t12*1*1/ &
+        t1**2
+    t340 = -q_rs*q_zs*t2*t3*2*1*1/t1**3/t1
+    t341 = q_rs*q_zs*t4*t5*2*1*1/t1**3/t1
+    t342 = -q_rs*q_zs*t2*t3*1*1/t1**2/t1**2
+    t343 = q_rs*q_zs*t4*t5*1*1/t1**2/t1**2
+    t344 = q_rs*x_s*t3*1*1/t1**2/t1
+    t345 = -q_rs*y_s*t5*1*1/t1**2/t1
+    t346 = -q_zs*x_s*t4*1*1/t1**2/t1
+    t347 = q_zs*y_s*t2*1*1/t1**2/t1
+    t348 = q_rs*y_s*t11*1*1/q_r/t1**2
+    t349 = -y_s*t103*1/q_r/t1
+    t350 = -q_rf*q_zs*x_s*1*1/t1**2 - q_rs*q_zf*x_s*1*1/t1**2 - q_rs*q_zs*t10*2*1*1/t1**3
+    t351 = -q_rf*q_zs*y_s*1*1/t1**2 - q_rs*q_zf*y_s*1*1/t1**2 - q_rs*q_zs*t12*2*1*1/t1**3
+    t352 = -y_s*t112*1/q_r/t1/t1
+    t353 = q_zs*t111*1/t1**2 + y_s*1*1/t1
+    t354 = q_zs*t112*1/t1**2 + x_s*1*1/t1
+    t355 = -q_rt*t2*t82*1/q_r/t1**2/t1
+    t356 = q_rt*t4*t83*1/q_r/t1**2/t1
+    t357 = q_rt*t5*t82*1/q_r/t1**2/t1
+    t358 = -q_rt*t83*t3*1/q_r/t1**2/t1
+    t359 = q_rs*t2*t82*1/q_r/t1**2/t1
+    t360 = -q_rs*t4*t83*1/q_r/t1**2/t1
+    t361 = -q_rs*t5*t82*1/q_r/t1**2/t1
+    t362 = q_rs*t83*t3*1/q_r/t1**2/t1
+    t363 = -q_r*q_rt*t98*1/real(2, kind=kind(0.0_dp))
+    t364 = q_rt*q_rt*t2*t3*2*1*1/t1**3/t1
+    t365 = -q_rt*q_rt*t4*t5*2*1*1/t1**3/t1
+    t366 = q_rt*q_rt*t2*t3*1*1/t1**2/t1**2
+    t367 = -q_rt*q_rt*t4*t5*1*1/t1**2/t1**2
+    t368 = q_rt*x_t*t4*1*1/t1**2/t1
+    t369 = -q_rt*y_t*t2*1*1/t1**2/t1
+    t370 = q_rt*t91*t4*1/q_r/t1**2
+    t371 = -q_rt*t92*t2*1/q_r/t1**2
+    t372 = q_rf*q_rt*x_t*1*1/t1**2
+    t373 = t372 + t372 + q_rt*q_rt*t10*2*1*1/t1**3
+    t374 = q_rf*q_rt*y_t*1*1/t1**2
+    t375 = t374 + t374 + q_rt*q_rt*t12*2*1*1/t1**3
+    t376 = -q_rt*x*x_t*1*1/t1**2
+    t377 = -q_rt*y*y_t*1*1/t1**2
+    t378 = q_rt*y_t*t11*1*1/q_r/t1**2
+    t379 = -q_rt*t91*t3*1/q_r/t1**2
+    t380 = q_rt*t92*t5*1/q_r/t1**2
+    t381 = y_t*t91*1/q_r/t1
+    t382 = -q_rs*q_rt*t2*t3*2*1*1/t1**3/t1
+    t383 = q_rs*q_rt*t4*t5*2*1*1/t1**3/t1
+    t384 = -q_rs*q_rt*t2*t3*1*1/t1**2/t1**2
+    t385 = q_rs*q_rt*t4*t5*1*1/t1**2/t1**2
+    t386 = -q_rs*x_t*t4*1*1/t1**2/t1
+    t387 = q_rs*y_t*t2*1*1/t1**2/t1
+    t388 = -q_rt*x_s*t4*1*1/t1**2/t1
+    t389 = q_rt*y_s*t2*1*1/t1**2/t1
+    t390 = -q_rf*q_rs*x_t*1*1/t1**2 - q_rf*q_rt*x_s*1*1/t1**2 - q_rs*q_rt*t10*2*1*1/t1**3
+    t391 = -q_rf*q_rs*y_t*1*1/t1**2 - q_rf*q_rt*y_s*1*1/t1**2 - q_rs*q_rt*t12*2*1*1/t1**3
+    t392 = -q_rt*t2*t111*1/q_r/t1**2/t1
+    t393 = q_rt*t112*t4*1/q_r/t1**2/t1
+    t394 = -q_rt*t112*t3*1/q_r/t1**2/t1
+    t395 = q_rt*t111*t5*1/q_r/t1**2/t1
+    t396 = q_r*q_rs*t110*1/real(2, kind=kind(0.0_dp))
+    t397 = q_rs*q_rs*t2*t3*2*1*1/t1**3/t1
+    t398 = -q_rs*q_rs*t4*t5*2*1*1/t1**3/t1
+    t399 = q_rs*q_rs*t2*t3*1*1/t1**2/t1**2
+    t400 = -q_rs*q_rs*t4*t5*1*1/t1**2/t1**2
+    t401 = q_rs*x_s*t4*1*1/t1**2/t1
+    t402 = -q_rs*y_s*t2*1*1/t1**2/t1
+    t403 = -q_rs*t103*t4*1/q_r/t1**2
+    t404 = q_rs*t104*t2*1/q_r/t1**2
+    t405 = q_rf*q_rs*x_s*1*1/t1**2
+    t406 = t405 + t405 + q_rs*q_rs*t10*2*1*1/t1**3
+    t407 = q_rf*q_rs*y_s*1*1/t1**2
+    t408 = t407 + t407 + q_rs*q_rs*t12*2*1*1/t1**3
+    t409 = -q_rs*x*x_s*1*1/t1**2
+    t410 = -q_rs*y*y_s*1*1/t1**2
+    t411 = -q_rs*x_s*t13*1*1/q_r/t1**2
+    t412 = q_rs*t103*t3*1/q_r/t1**2
+    t413 = -q_rs*t104*t5*1/q_r/t1**2
+    t414 = x_s*t104*1/q_r/t1
+    t415 = q_rs*t2*t111*1/q_r/t1**2/t1
+    t416 = -q_rs*t112*t4*1/q_r/t1**2/t1
+    t417 = q_rs*t112*t3*1/q_r/t1**2/t1
+    t418 = -q_rs*t111*t5*1/q_r/t1**2/t1
+    w = q_r*t19*t1
+    w_x = q_r*t20*t1/real(2, kind=kind(0.0_dp)) + x*t23*2
+    w_y = q_r*t24*t1/real(2, kind=kind(0.0_dp)) + y*t23*2
+    w_x_s = q_r*t1*t30/real(2, kind=kind(0.0_dp))
+    w_x_t = q_r*t1*t36/real(2, kind=kind(0.0_dp))
+    w_x_f = q_r*t1*t37/real(2, kind=kind(0.0_dp))
+    w_y_s = q_r*t1*t43/real(2, kind=kind(0.0_dp))
+    w_y_t = q_r*t1*t49/real(2, kind=kind(0.0_dp))
+    w_y_f = q_r*t1*t50/real(2, kind=kind(0.0_dp))
+    w_q_r = q_r*t1*t55/real(2, kind=kind(0.0_dp)) + t19*t1*1
+    w_q_rs = q_r*q_zt*t19*1 + q_r*t1*t68/real(2, kind=kind(0.0_dp))
+    w_q_rt = -q_r*q_zs*t19*1 + q_r*t1*t81/real(2, kind=kind(0.0_dp))
+    w_q_rf = q_r*t1*t86/real(2, kind=kind(0.0_dp))
+    w_q_z = 0
+    w_q_zs = -q_r*q_rt*t19*1 + q_r*t1*t98/real(2, kind=kind(0.0_dp))
+    w_q_zt = q_r*q_rs*t19*1 + q_r*t1*t110/real(2, kind=kind(0.0_dp))
+    w_q_zf = q_r*t1*t115/real(2, kind=kind(0.0_dp))
+    h_x_x = q_r*(gp*gp*t2*t2*1*1*2*2*2/q_r/q_r/t1/t1 + gp*gp*t5*t5*1*1*2*2*2/q_r/q_r/t1/t1)*t1/ &
+        real(2, kind=kind(0.0_dp)) + x*(gpp*q_r*t116*t1/real(2, kind=kind(0.0_dp)) + q_r*taup*t117*t1/ &
+        real(2, kind=kind(0.0_dp)))*2 + x*t122*2 + t123
+    h_x_y = q_r*(gp*gp*t2*t4*1*1*2*2*2/q_r/q_r/t1/t1 + gp*gp*t5*t3*1*1*2*2*2/q_r/q_r/t1/t1)*t1/ &
+        real(2, kind=kind(0.0_dp)) + x*t126*2 + y*t122*2
+    h_x_x_s = q_r*(t127 - gp*q_zt*t18*1*1*2*2/q_r/t1 + gp*t27*t2*1*2*2/q_r/t1 - gp*t29*t5*1*2*2/q_r/ &
+        t1)*t1/real(2, kind=kind(0.0_dp)) + x*t130*2
+    h_x_x_t = q_r*(t131 + t132 + gp*t33*t2*1*2*2/q_r/t1 - gp*t35*t5*1*2*2/q_r/t1)*t1/real(2, &
+        kind=kind(0.0_dp)) + x*t134*2
+    h_x_x_f = q_r*(gp*tau*t2*t4*1*1*2*2/q_r/q_r/t1/t1 + gp*tau*t5*t3*1*1*2*2/q_r/q_r/t1/t1)*t1/ &
+        real(2, kind=kind(0.0_dp)) + x*t135*2
+    h_x_y_s = q_r*(gp*t40*t2*1*2*2/q_r/t1 - gp*t42*t5*1*2*2/q_r/t1)*t1/real(2, kind=kind(0.0_dp)) + &
+        x*t137*2
+    h_x_y_t = q_r*(gp*t46*t2*1*2*2/q_r/t1 - gp*t48*t5*1*2*2/q_r/t1)*t1/real(2, kind=kind(0.0_dp)) + &
+        x*t139*2
+    h_x_y_f = q_r*(-gp*tau*t2*t2*1*1*2*2/q_r/q_r/t1/t1 - gp*tau*t5*t5*1*1*2*2/q_r/q_r/t1/t1)*t1/ &
+        real(2, kind=kind(0.0_dp)) + x*t140*2
+    h_x_q_r = q_r*(-gp*t15*t2*1*1*2*2/q_r**2/t1 + gp*t18*t5*1*1*2*2/q_r**2/t1 + gp*t52*t2*1*2*2/q_r/ &
+        t1 - gp*t54*t5*1*2*2/q_r/t1)*t1/real(2, kind=kind(0.0_dp)) + x*t141*2 + t20*t1*1/real(2, &
+        kind=kind(0.0_dp))
+    h_x_q_rs = q_r*q_zt*t20*1/real(2, kind=kind(0.0_dp)) + q_r*(-gp*q_zt*t15*t2*1*1*2*2/q_r/t1**2 + &
+        gp*q_zt*t18*t5*1*1*2*2/q_r/t1**2 + gp*x_t*t15*1*1*2*2/q_r/t1 + gp*t64*t2*1*2*2/q_r/t1 - gp*t67*t5*1* &
+        2*2/q_r/t1)*t1/real(2, kind=kind(0.0_dp)) + x*t143*2
+    h_x_q_rt = -q_r*q_zs*t20*1/real(2, kind=kind(0.0_dp)) + q_r*(gp*q_zs*t15*t2*1*1*2*2/q_r/t1**2 - &
+        gp*q_zs*t18*t5*1*1*2*2/q_r/t1**2 - gp*x_s*t15*1*1*2*2/q_r/t1 + gp*t77*t2*1*2*2/q_r/t1 - gp*t80*t5*1* &
+        2*2/q_r/t1)*t1/real(2, kind=kind(0.0_dp)) + x*t145*2
+    h_x_q_rf = q_r*(gp*tau*t2*t84*1*2*2/q_r/t1 - gp*tau*t5*t85*1*2*2/q_r/t1)*t1/real(2, &
+        kind=kind(0.0_dp)) + x*t146*2
+    h_x_q_z = 0
+    h_x_q_zs = -q_r*q_rt*t20*1/real(2, kind=kind(0.0_dp)) + q_r*(gp*q_rt*t15*t2*1*1*2*2/q_r/t1**2 - &
+        gp*q_rt*t18*t5*1*1*2*2/q_r/t1**2 + gp*x_t*t18*1*1*2*2/q_r/t1 + gp*t94*t2*1*2*2/q_r/t1 - gp*t97*t5*1* &
+        2*2/q_r/t1)*t1/real(2, kind=kind(0.0_dp)) + x*t148*2
+    h_x_q_zt = q_r*q_rs*t20*1/real(2, kind=kind(0.0_dp)) + q_r*(-gp*q_rs*t15*t2*1*1*2*2/q_r/t1**2 + &
+        gp*q_rs*t18*t5*1*1*2*2/q_r/t1**2 - gp*x_s*t18*1*1*2*2/q_r/t1 + gp*t106*t2*1*2*2/q_r/t1 - gp*t109*t5* &
+        1*2*2/q_r/t1)*t1/real(2, kind=kind(0.0_dp)) + x*t150*2
+    h_x_q_zf = q_r*(gp*tau*t2*t113*1*2*2/q_r/t1 - gp*tau*t5*t114*1*2*2/q_r/t1)*t1/real(2, &
+        kind=kind(0.0_dp)) + x*t151*2
+    h_y_y = q_r*(gp*gp*t4*t4*1*1*2*2*2/q_r/q_r/t1/t1 + gp*gp*t3*t3*1*1*2*2*2/q_r/q_r/t1/t1)*t1/ &
+        real(2, kind=kind(0.0_dp)) + y*t126*2 + y*(gpp*(q_r*t124*t1/real(2, kind=kind(0.0_dp)) + y*t119*2) + &
+        gppp*q_r*y*t1*t21*1*2/real(2, kind=kind(0.0_dp)) + t120 - ppp*q_r*y*t1*1*1*2 + q_r*taupp*y*t1*t22*1* &
+        2/real(2, kind=kind(0.0_dp)) + taup*(q_r*t125*t1/real(2, kind=kind(0.0_dp)) + y*t121*2))*2 + t123
+    h_y_x_s = q_r*(gp*t27*t4*1*2*2/q_r/t1 - gp*t29*t3*1*2*2/q_r/t1)*t1/real(2, kind=kind(0.0_dp)) + &
+        y*t130*2
+    h_y_x_t = q_r*(gp*t33*t4*1*2*2/q_r/t1 - gp*t35*t3*1*2*2/q_r/t1)*t1/real(2, kind=kind(0.0_dp)) + &
+        y*t134*2
+    h_y_x_f = q_r*(gp*tau*t4*t4*1*1*2*2/q_r/q_r/t1/t1 + gp*tau*t3*t3*1*1*2*2/q_r/q_r/t1/t1)*t1/ &
+        real(2, kind=kind(0.0_dp)) + y*t135*2
+    h_y_y_s = q_r*(t127 - gp*q_zt*t18*1*1*2*2/q_r/t1 + gp*t40*t4*1*2*2/q_r/t1 - gp*t42*t3*1*2*2/q_r/ &
+        t1)*t1/real(2, kind=kind(0.0_dp)) + y*t137*2
+    h_y_y_t = q_r*(t131 + t132 + gp*t46*t4*1*2*2/q_r/t1 - gp*t48*t3*1*2*2/q_r/t1)*t1/real(2, &
+        kind=kind(0.0_dp)) + y*t139*2
+    h_y_y_f = q_r*(-gp*tau*t2*t4*1*1*2*2/q_r/q_r/t1/t1 - gp*tau*t5*t3*1*1*2*2/q_r/q_r/t1/t1)*t1/ &
+        real(2, kind=kind(0.0_dp)) + y*t140*2
+    h_y_q_r = q_r*(-gp*t15*t4*1*1*2*2/q_r**2/t1 + gp*t18*t3*1*1*2*2/q_r**2/t1 + gp*t52*t4*1*2*2/q_r/ &
+        t1 - gp*t54*t3*1*2*2/q_r/t1)*t1/real(2, kind=kind(0.0_dp)) + y*t141*2 + t24*t1*1/real(2, &
+        kind=kind(0.0_dp))
+    h_y_q_rs = q_r*q_zt*t24*1/real(2, kind=kind(0.0_dp)) + q_r*(-gp*q_zt*t15*t4*1*1*2*2/q_r/t1**2 + &
+        gp*q_zt*t18*t3*1*1*2*2/q_r/t1**2 + gp*y_t*t15*1*1*2*2/q_r/t1 + gp*t64*t4*1*2*2/q_r/t1 - gp*t67*t3*1* &
+        2*2/q_r/t1)*t1/real(2, kind=kind(0.0_dp)) + y*t143*2
+    h_y_q_rt = -q_r*q_zs*t24*1/real(2, kind=kind(0.0_dp)) + q_r*(gp*q_zs*t15*t4*1*1*2*2/q_r/t1**2 - &
+        gp*q_zs*t18*t3*1*1*2*2/q_r/t1**2 - gp*y_s*t15*1*1*2*2/q_r/t1 + gp*t77*t4*1*2*2/q_r/t1 - gp*t80*t3*1* &
+        2*2/q_r/t1)*t1/real(2, kind=kind(0.0_dp)) + y*t145*2
+    h_y_q_rf = q_r*(gp*tau*t4*t84*1*2*2/q_r/t1 - gp*tau*t3*t85*1*2*2/q_r/t1)*t1/real(2, &
+        kind=kind(0.0_dp)) + y*t146*2
+    h_y_q_z = 0
+    h_y_q_zs = -q_r*q_rt*t24*1/real(2, kind=kind(0.0_dp)) + q_r*(gp*q_rt*t15*t4*1*1*2*2/q_r/t1**2 - &
+        gp*q_rt*t18*t3*1*1*2*2/q_r/t1**2 + gp*y_t*t18*1*1*2*2/q_r/t1 + gp*t94*t4*1*2*2/q_r/t1 - gp*t97*t3*1* &
+        2*2/q_r/t1)*t1/real(2, kind=kind(0.0_dp)) + y*t148*2
+    h_y_q_zt = q_r*q_rs*t24*1/real(2, kind=kind(0.0_dp)) + q_r*(-gp*q_rs*t15*t4*1*1*2*2/q_r/t1**2 + &
+        gp*q_rs*t18*t3*1*1*2*2/q_r/t1**2 - gp*y_s*t18*1*1*2*2/q_r/t1 + gp*t106*t4*1*2*2/q_r/t1 - gp*t109*t3* &
+        1*2*2/q_r/t1)*t1/real(2, kind=kind(0.0_dp)) + y*t150*2
+    h_y_q_zf = q_r*(gp*tau*t4*t113*1*2*2/q_r/t1 - gp*tau*t3*t114*1*2*2/q_r/t1)*t1/real(2, &
+        kind=kind(0.0_dp)) + y*t151*2
+    h_x_s_x_s = q_r*t1*(tau*tau*t25*t25*2 + t27*t27*2 + t29*t29*2)/real(2, kind=kind(0.0_dp))
+    h_x_s_x_t = q_r*t1*(tau*tau*t31*t25*2 + t33*t27*2 + t35*t29*2)/real(2, kind=kind(0.0_dp))
+    h_x_s_x_f = q_r*t1*(tau*t27*t4*1*2/q_r/t1 - tau*t29*t3*1*2/q_r/t1)/real(2, kind=kind(0.0_dp))
+    h_x_s_y_s = q_r*t1*(tau*tau*(q_rt*q_zt*1*1/t1/t1 - q_rt*q_zt*1*1/t1/t1)*t6*2 + tau*tau*t38*t25* &
+        2 + tau*t15*(q_rt*t8*1*1/q_r/t1/t1 - q_rt*t8*1*1/q_r/t1/t1)*2 + tau*t18*(-q_zt*t8*1*1/q_r/t1/t1 + &
+        q_zt*t8*1*1/q_r/t1/t1)*2 + t27*t40*2 + t29*t42*2)/real(2, kind=kind(0.0_dp))
+    h_x_s_y_t = q_r*t1*(tau*tau*(-q_rs*q_zt*1*1/t1/t1 + q_rt*q_zs*1*1/t1/t1)*t6*2 + tau*tau*t44*t25* &
+        2 + tau*t15*(q_rs*t8*1*1/q_r/t1/t1 + q_rt*t9*1*1/q_r/t1/t1)*2 + tau*t18*(q_zs*t8*1*1/q_r/t1/t1 + &
+        q_zt*t9*1*1/q_r/t1/t1)*2 + t46*t27*2 + t48*t29*2)/real(2, kind=kind(0.0_dp))
+    h_x_s_y_f = q_r*t1*(q_rt*tau*t15*1*1*2/q_r/t1 + q_zt*tau*t18*1*1*2/q_r/t1 - tau*t27*t2*1*2/q_r/ &
+        t1 + tau*t29*t5*1*2/q_r/t1)/real(2, kind=kind(0.0_dp))
+    h_x_s_q_r = q_r*t1*((gp*q_rt*x*1*1*2/q_r**2/t1 + tau*(-q_rt*t13*1*1/q_r**2/t1 - t8*t4*1*1/ &
+        q_r**2/t1/t1))*t15*2 + t27*t52*2 + (gp*q_zt*x*1*1*2/q_r**2/t1 + tau*(-q_zt*t13*1*1/q_r**2/t1 + t8* &
+        t3*1*1/q_r**2/t1/t1))*t18*2 + t29*t54*2)/real(2, kind=kind(0.0_dp)) + t1*t30*1/real(2, &
+        kind=kind(0.0_dp))
+    h_x_s_q_rs = q_r*q_zt*t30*1/real(2, kind=kind(0.0_dp)) + q_r*t1*(tau*tau*(t152 + t152 + t153 + &
+        t153 - q_zt*y_t*1*1/t1/t1)*t6*2 + tau*tau*t25*t58*2 + (gp*q_rt*q_zt*x*1*1*2/q_r/t1**2 + tau*(-q_rt* &
+        q_zt*t13*1*1/q_r/t1**2 + q_rt*t61*1/q_r/t1 - q_zt*t8*t4*1*1/q_r/t1**2/t1 - q_zt*t8*t4*1*1/q_r/t1**2/ &
+        t1 + y_t*t8*1*1/q_r/t1/t1))*t15*2 + t27*t64*2 + (gp*q_zt*q_zt*x*1*1*2/q_r/t1**2 + tau*(-q_zt*q_zt* &
+        t13*1*1/q_r/t1**2 + t155 + t155 + q_zt*t61*1/q_r/t1))*t18*2 + t29*t67*2)/real(2, kind=kind(0.0_dp))
+    h_x_s_q_rt = -q_r*q_zs*t30*1/real(2, kind=kind(0.0_dp)) + q_r*t1*(tau*tau*(t156 - q_rt*q_zs*t3* &
+        1*1/t1**2/t1 - q_zs*q_zt*t4*1*1/t1**2/t1 - q_zs*q_zt*t4*1*1/t1**2/t1 + q_zt*y_s*1*1/t1/t1 - t3*1*1/ &
+        t1/t1)*t6*2 + tau*tau*t25*t71*2 + (-gp*q_rt*q_zs*x*1*1*2/q_r/t1**2 - gp*x*1*1*2/q_r/t1 + tau*(q_rt* &
+        q_zs*t13*1*1/q_r/t1**2 + q_rt*t74*1/q_r/t1 + q_zf*t4*1*1/q_r/t1/t1 + t159 + t159 - y_s*t8*1*1/q_r/ &
+        t1/t1 + t13*1*1/q_r/t1))*t15*2 + t27*t77*2 + (t161 + tau*(-q_zf*t3*1*1/q_r/t1/t1 + t162 - q_zs*t8* &
+        t3*1*1/q_r/t1**2/t1 - q_zs*t8*t3*1*1/q_r/t1**2/t1 + q_zt*t74*1/q_r/t1))*t18*2 + t29*t80*2)/real(2, &
+        kind=kind(0.0_dp))
+    h_x_s_q_rf = q_r*t1*(tau*t27*t84*2 + tau*t29*t85*2 + tau*t15*(q_rt*t82*1/q_r/t1/t1 - q_zt*t4*1* &
+        1/q_r/t1/t1)*2 + tau*t18*(q_zt*t3*1*1/q_r/t1/t1 + q_zt*t82*1/q_r/t1/t1)*2)/real(2, kind=kind(0.0_dp) &
+        )
+    h_x_s_q_z = 0
+    h_x_s_q_zs = -q_r*q_rt*t30*1/real(2, kind=kind(0.0_dp)) + q_r*t1*(tau*tau*(t164 - q_rt*q_rt*t3* &
+        1*1/t1**2/t1 - q_rt*q_zt*t4*1*1/t1**2/t1 - q_rt*q_zt*t4*1*1/t1**2/t1 + q_rt*y_t*1*1/t1/t1)*t6*2 + &
+        tau*tau*t89*t25*2 + (-gp*q_rt*q_rt*x*1*1*2/q_r/t1**2 + tau*(q_rt*q_rt*t13*1*1/q_r/t1**2 + t166 + &
+        t166 + q_rt*t92*1/q_r/t1))*t15*2 + (-gp*q_rt*q_zt*x*1*1*2/q_r/t1**2 + tau*(q_rt*q_zt*t13*1*1/q_r/ &
+        t1**2 - q_rt*t8*t3*1*1/q_r/t1**2/t1 - q_rt*t8*t3*1*1/q_r/t1**2/t1 + q_zt*t92*1/q_r/t1 + y_t*t8*1*1/ &
+        q_r/t1/t1))*t18*2 + t27*t94*2 + t29*t97*2)/real(2, kind=kind(0.0_dp))
+    h_x_s_q_zt = q_r*q_rs*t30*1/real(2, kind=kind(0.0_dp)) + q_r*t1*(tau*tau*(t168 + t168 + t169 + &
+        t169 - q_rt*y_s*1*1/t1/t1 - t4*1*1/t1/t1)*t6*2 + tau*tau*t101*t25*2 + (t170 + tau*(-q_rf*t4*1*1/q_r/ &
+        t1/t1 - q_rs*q_rt*t13*1*1/q_r/t1**2 - q_rs*t8*t4*1*1/q_r/t1**2/t1 - q_rs*t8*t4*1*1/q_r/t1**2/t1 + &
+        q_rt*t104*1/q_r/t1))*t15*2 + (gp*q_rs*q_zt*x*1*1*2/q_r/t1**2 - gp*x*1*1*2/q_r/t1 + tau*(q_rf*t3*1*1/ &
+        q_r/t1/t1 - q_rs*q_zt*t13*1*1/q_r/t1**2 + t173 + t173 + q_zt*t104*1/q_r/t1 - y_s*t8*1*1/q_r/t1/t1 + &
+        t13*1*1/q_r/t1))*t18*2 + t27*t106*2 + t29*t109*2)/real(2, kind=kind(0.0_dp))
+    h_x_s_q_zf = q_r*t1*(tau*t27*t113*2 + tau*t29*t114*2 + tau*t15*(q_rt*t4*1*1/q_r/t1/t1 + q_rt* &
+        t111*1/q_r/t1/t1)*2 + tau*t18*(-q_rt*t3*1*1/q_r/t1/t1 + q_zt*t111*1/q_r/t1/t1)*2)/real(2, &
+        kind=kind(0.0_dp))
+    h_x_t_x_t = q_r*t1*(tau*tau*t31*t31*2 + t33*t33*2 + t35*t35*2)/real(2, kind=kind(0.0_dp))
+    h_x_t_x_f = q_r*t1*(tau*t33*t4*1*2/q_r/t1 - tau*t35*t3*1*2/q_r/t1)/real(2, kind=kind(0.0_dp))
+    h_x_t_y_s = q_r*t1*(tau*tau*(q_rs*q_zt*1*1/t1/t1 - q_rt*q_zs*1*1/t1/t1)*t6*2 + tau*tau*t31*t38* &
+        2 + tau*t15*(-q_rs*t8*1*1/q_r/t1/t1 - q_rt*t9*1*1/q_r/t1/t1)*2 + tau*t18*(-q_zs*t8*1*1/q_r/t1/t1 - &
+        q_zt*t9*1*1/q_r/t1/t1)*2 + t33*t40*2 + t35*t42*2)/real(2, kind=kind(0.0_dp))
+    h_x_t_y_t = q_r*t1*(tau*tau*(q_rs*q_zs*1*1/t1/t1 - q_rs*q_zs*1*1/t1/t1)*t6*2 + tau*tau*t44*t31* &
+        2 + tau*t15*(-q_rs*t9*1*1/q_r/t1/t1 + q_rs*t9*1*1/q_r/t1/t1)*2 + tau*t18*(q_zs*t9*1*1/q_r/t1/t1 - &
+        q_zs*t9*1*1/q_r/t1/t1)*2 + t33*t46*2 + t35*t48*2)/real(2, kind=kind(0.0_dp))
+    h_x_t_y_f = q_r*t1*(-q_rs*tau*t15*1*1*2/q_r/t1 - q_zs*tau*t18*1*1*2/q_r/t1 - tau*t33*t2*1*2/q_r/ &
+        t1 + tau*t35*t5*1*2/q_r/t1)/real(2, kind=kind(0.0_dp))
+    h_x_t_q_r = q_r*t1*((-gp*q_rs*x*1*1*2/q_r**2/t1 + tau*(q_rs*t13*1*1/q_r**2/t1 - t9*t4*1*1/ &
+        q_r**2/t1/t1))*t15*2 + t33*t52*2 + (-gp*q_zs*x*1*1*2/q_r**2/t1 + tau*(q_zs*t13*1*1/q_r**2/t1 + t9* &
+        t3*1*1/q_r**2/t1/t1))*t18*2 + t35*t54*2)/real(2, kind=kind(0.0_dp)) + t1*t36*1/real(2, &
+        kind=kind(0.0_dp))
+    h_x_t_q_rs = q_r*q_zt*t36*1/real(2, kind=kind(0.0_dp)) + q_r*t1*(tau*tau*(t174 - q_rs*q_zt*t3*1* &
+        1/t1**2/t1 - q_zs*q_zt*t4*1*1/t1**2/t1 - q_zs*q_zt*t4*1*1/t1**2/t1 + q_zs*y_t*1*1/t1/t1 + t3*1*1/t1/ &
+        t1)*t6*2 + tau*tau*t31*t58*2 + (-gp*q_rs*q_zt*x*1*1*2/q_r/t1**2 + gp*x*1*1*2/q_r/t1 + tau*(q_rs* &
+        q_zt*t13*1*1/q_r/t1**2 - q_rs*t61*1/q_r/t1 - q_zf*t4*1*1/q_r/t1/t1 - q_zt*t9*t4*1*1/q_r/t1**2/t1 - &
+        q_zt*t9*t4*1*1/q_r/t1**2/t1 + y_t*t9*1*1/q_r/t1/t1 - t13*1*1/q_r/t1))*t15*2 + t33*t64*2 + (t161 + &
+        tau*(q_zf*t3*1*1/q_r/t1/t1 + t162 - q_zs*t61*1/q_r/t1 + t177 + t177))*t18*2 + t35*t67*2)/real(2, &
+        kind=kind(0.0_dp))
+    h_x_t_q_rt = -q_r*q_zs*t36*1/real(2, kind=kind(0.0_dp)) + q_r*t1*(tau*tau*(t178 + t178 + t179 + &
+        t179 - q_zs*y_s*1*1/t1/t1)*t6*2 + tau*tau*t31*t71*2 + (gp*q_rs*q_zs*x*1*1*2/q_r/t1**2 + tau*(-q_rs* &
+        q_zs*t13*1*1/q_r/t1**2 - q_rs*t74*1/q_r/t1 + t180 + t180 - y_s*t9*1*1/q_r/t1/t1))*t15*2 + t33*t77* &
+        2 + (gp*q_zs*q_zs*x*1*1*2/q_r/t1**2 + tau*(-q_zs*q_zs*t13*1*1/q_r/t1**2 - q_zs*t9*t3*1*1/q_r/t1**2/ &
+        t1 - q_zs*t9*t3*1*1/q_r/t1**2/t1 - q_zs*t74*1/q_r/t1))*t18*2 + t35*t80*2)/real(2, kind=kind(0.0_dp))
+    h_x_t_q_rf = q_r*t1*(tau*t33*t84*2 + tau*t35*t85*2 + tau*t15*(-q_rs*t82*1/q_r/t1/t1 + q_zs*t4*1* &
+        1/q_r/t1/t1)*2 + tau*t18*(-q_zs*t3*1*1/q_r/t1/t1 - q_zs*t82*1/q_r/t1/t1)*2)/real(2, &
+        kind=kind(0.0_dp))
+    h_x_t_q_z = 0
+    h_x_t_q_zs = -q_r*q_rt*t36*1/real(2, kind=kind(0.0_dp)) + q_r*t1*(tau*tau*(t168 + t168 - q_rs* &
+        y_t*1*1/t1/t1 + t183 + t183 + t4*1*1/t1/t1)*t6*2 + tau*tau*t31*t89*2 + (t170 + tau*(q_rf*t4*1*1/q_r/ &
+        t1/t1 - q_rs*q_rt*t13*1*1/q_r/t1**2 - q_rs*t92*1/q_r/t1 + t184 + t184))*t15*2 + t33*t94*2 + (gp* &
+        q_rt*q_zs*x*1*1*2/q_r/t1**2 + gp*x*1*1*2/q_r/t1 + tau*(-q_rf*t3*1*1/q_r/t1/t1 - q_rt*q_zs*t13*1*1/ &
+        q_r/t1**2 - q_rt*t9*t3*1*1/q_r/t1**2/t1 - q_rt*t9*t3*1*1/q_r/t1**2/t1 - q_zs*t92*1/q_r/t1 + y_t*t9* &
+        1*1/q_r/t1/t1 - t13*1*1/q_r/t1))*t18*2 + t35*t97*2)/real(2, kind=kind(0.0_dp))
+    h_x_t_q_zt = q_r*q_rs*t36*1/real(2, kind=kind(0.0_dp)) + q_r*t1*(tau*tau*(t186 - q_rs*q_rs*t3*1* &
+        1/t1**2/t1 - q_rs*q_zs*t4*1*1/t1**2/t1 - q_rs*q_zs*t4*1*1/t1**2/t1 + q_rs*y_s*1*1/t1/t1)*t6*2 + tau* &
+        tau*t101*t31*2 + (-gp*q_rs*q_rs*x*1*1*2/q_r/t1**2 + tau*(q_rs*q_rs*t13*1*1/q_r/t1**2 - q_rs*t9*t4*1* &
+        1/q_r/t1**2/t1 - q_rs*t9*t4*1*1/q_r/t1**2/t1 - q_rs*t104*1/q_r/t1))*t15*2 + (-gp*q_rs*q_zs*x*1*1*2/ &
+        q_r/t1**2 + tau*(q_rs*q_zs*t13*1*1/q_r/t1**2 + t189 + t189 - q_zs*t104*1/q_r/t1 - y_s*t9*1*1/q_r/t1/ &
+        t1))*t18*2 + t33*t106*2 + t35*t109*2)/real(2, kind=kind(0.0_dp))
+    h_x_t_q_zf = q_r*t1*(tau*t33*t113*2 + tau*t35*t114*2 + tau*t15*(-q_rs*t4*1*1/q_r/t1/t1 - q_rs* &
+        t111*1/q_r/t1/t1)*2 + tau*t18*(q_rs*t3*1*1/q_r/t1/t1 - q_zs*t111*1/q_r/t1/t1)*2)/real(2, &
+        kind=kind(0.0_dp))
+    h_x_f_x_f = q_r*t1*(tau*tau*t4*t4*1*1*2/q_r/q_r/t1/t1 + tau*tau*t3*t3*1*1*2/q_r/q_r/t1/t1)/ &
+        real(2, kind=kind(0.0_dp))
+    h_x_f_y_s = q_r*t1*(-q_rt*tau*t15*1*1*2/q_r/t1 - q_zt*tau*t18*1*1*2/q_r/t1 + tau*t40*t4*1*2/q_r/ &
+        t1 - tau*t42*t3*1*2/q_r/t1)/real(2, kind=kind(0.0_dp))
+    h_x_f_y_t = q_r*t1*(q_rs*tau*t15*1*1*2/q_r/t1 + q_zs*tau*t18*1*1*2/q_r/t1 + tau*t46*t4*1*2/q_r/ &
+        t1 - tau*t48*t3*1*2/q_r/t1)/real(2, kind=kind(0.0_dp))
+    h_x_f_y_f = q_r*t1*(-tau*tau*t2*t4*1*1*2/q_r/q_r/t1/t1 - tau*tau*t5*t3*1*1*2/q_r/q_r/t1/t1)/ &
+        real(2, kind=kind(0.0_dp))
+    h_x_f_q_r = q_r*t1*(-tau*t15*t4*1*1*2/q_r**2/t1 + tau*t18*t3*1*1*2/q_r**2/t1 + tau*t52*t4*1*2/ &
+        q_r/t1 - tau*t54*t3*1*2/q_r/t1)/real(2, kind=kind(0.0_dp)) + t1*t37*1/real(2, kind=kind(0.0_dp))
+    h_x_f_q_rs = q_r*q_zt*t37*1/real(2, kind=kind(0.0_dp)) + q_r*t1*(-q_zt*tau*t15*t4*1*1*2/q_r/ &
+        t1**2 + q_zt*tau*t18*t3*1*1*2/q_r/t1**2 + tau*y_t*t15*1*1*2/q_r/t1 + tau*t64*t4*1*2/q_r/t1 - tau* &
+        t67*t3*1*2/q_r/t1)/real(2, kind=kind(0.0_dp))
+    h_x_f_q_rt = -q_r*q_zs*t37*1/real(2, kind=kind(0.0_dp)) + q_r*t1*(q_zs*tau*t15*t4*1*1*2/q_r/ &
+        t1**2 - q_zs*tau*t18*t3*1*1*2/q_r/t1**2 - tau*y_s*t15*1*1*2/q_r/t1 + tau*t77*t4*1*2/q_r/t1 - tau* &
+        t80*t3*1*2/q_r/t1)/real(2, kind=kind(0.0_dp))
+    h_x_f_q_rf = q_r*t1*(tau*tau*t4*t84*1*2/q_r/t1 - tau*tau*t3*t85*1*2/q_r/t1)/real(2, &
+        kind=kind(0.0_dp))
+    h_x_f_q_z = 0
+    h_x_f_q_zs = -q_r*q_rt*t37*1/real(2, kind=kind(0.0_dp)) + q_r*t1*(q_rt*tau*t15*t4*1*1*2/q_r/ &
+        t1**2 - q_rt*tau*t18*t3*1*1*2/q_r/t1**2 + tau*y_t*t18*1*1*2/q_r/t1 + tau*t94*t4*1*2/q_r/t1 - tau* &
+        t97*t3*1*2/q_r/t1)/real(2, kind=kind(0.0_dp))
+    h_x_f_q_zt = q_r*q_rs*t37*1/real(2, kind=kind(0.0_dp)) + q_r*t1*(-q_rs*tau*t15*t4*1*1*2/q_r/ &
+        t1**2 + q_rs*tau*t18*t3*1*1*2/q_r/t1**2 - tau*y_s*t18*1*1*2/q_r/t1 + tau*t106*t4*1*2/q_r/t1 - tau* &
+        t109*t3*1*2/q_r/t1)/real(2, kind=kind(0.0_dp))
+    h_x_f_q_zf = q_r*t1*(tau*tau*t4*t113*1*2/q_r/t1 - tau*tau*t3*t114*1*2/q_r/t1)/real(2, &
+        kind=kind(0.0_dp))
+    h_y_s_y_s = q_r*t1*(tau*tau*t38*t38*2 + t40*t40*2 + t42*t42*2)/real(2, kind=kind(0.0_dp))
+    h_y_s_y_t = q_r*t1*(tau*tau*t44*t38*2 + t46*t40*2 + t48*t42*2)/real(2, kind=kind(0.0_dp))
+    h_y_s_y_f = q_r*t1*(-tau*t40*t2*1*2/q_r/t1 + tau*t42*t5*1*2/q_r/t1)/real(2, kind=kind(0.0_dp))
+    h_y_s_q_r = q_r*t1*((gp*q_rt*y*1*1*2/q_r**2/t1 + tau*(q_rt*t11*1*1/q_r**2/t1 + t8*t2*1*1/q_r**2/ &
+        t1/t1))*t15*2 + t40*t52*2 + (gp*q_zt*y*1*1*2/q_r**2/t1 + tau*(q_zt*t11*1*1/q_r**2/t1 - t8*t5*1*1/ &
+        q_r**2/t1/t1))*t18*2 + t42*t54*2)/real(2, kind=kind(0.0_dp)) + t1*t43*1/real(2, kind=kind(0.0_dp))
+    h_y_s_q_rs = q_r*q_zt*t43*1/real(2, kind=kind(0.0_dp)) + q_r*t1*(tau*tau*(t190 - q_rt*q_zt*t5*1* &
+        1/t1**2/t1 - q_zt*q_zt*t2*1*1/t1**2/t1 - q_zt*q_zt*t2*1*1/t1**2/t1 + q_zt*x_t*1*1/t1/t1)*t6*2 + tau* &
+        tau*t38*t58*2 + (gp*q_rt*q_zt*y*1*1*2/q_r/t1**2 + tau*(q_rt*q_zt*t11*1*1/q_r/t1**2 - q_rt*t62*1/q_r/ &
+        t1 + t192 + t192 - x_t*t8*1*1/q_r/t1/t1))*t15*2 + t40*t64*2 + (gp*q_zt*q_zt*y*1*1*2/q_r/t1**2 + tau* &
+        (q_zt*q_zt*t11*1*1/q_r/t1**2 - q_zt*t8*t5*1*1/q_r/t1**2/t1 - q_zt*t8*t5*1*1/q_r/t1**2/t1 - q_zt*t62* &
+        1/q_r/t1))*t18*2 + t42*t67*2)/real(2, kind=kind(0.0_dp))
+    h_y_s_q_rt = -q_r*q_zs*t43*1/real(2, kind=kind(0.0_dp)) + q_r*t1*(tau*tau*(t195 + t195 + t196 + &
+        t196 - q_zt*x_s*1*1/t1/t1 + t5*1*1/t1/t1)*t6*2 + tau*tau*t38*t71*2 + (-gp*q_rt*q_zs*y*1*1*2/q_r/ &
+        t1**2 - gp*y*1*1*2/q_r/t1 + tau*(-q_rt*q_zs*t11*1*1/q_r/t1**2 - q_rt*t75*1/q_r/t1 - q_zf*t2*1*1/q_r/ &
+        t1/t1 - q_zs*t8*t2*1*1/q_r/t1**2/t1 - q_zs*t8*t2*1*1/q_r/t1**2/t1 + x_s*t8*1*1/q_r/t1/t1 - t11*1*1/ &
+        q_r/t1))*t15*2 + t40*t77*2 + (t200 + tau*(q_zf*t5*1*1/q_r/t1/t1 - q_zs*q_zt*t11*1*1/q_r/t1**2 + &
+        t202 + t202 - q_zt*t75*1/q_r/t1))*t18*2 + t42*t80*2)/real(2, kind=kind(0.0_dp))
+    h_y_s_q_rf = q_r*t1*(tau*t40*t84*2 + tau*t42*t85*2 + tau*t15*(-q_rt*t83*1/q_r/t1/t1 + q_zt*t2*1* &
+        1/q_r/t1/t1)*2 + tau*t18*(-q_zt*t5*1*1/q_r/t1/t1 - q_zt*t83*1/q_r/t1/t1)*2)/real(2, &
+        kind=kind(0.0_dp))
+    h_y_s_q_z = 0
+    h_y_s_q_zs = -q_r*q_rt*t43*1/real(2, kind=kind(0.0_dp)) + q_r*t1*(tau*tau*(t203 + t203 + t204 + &
+        t204 - q_rt*x_t*1*1/t1/t1)*t6*2 + tau*tau*t89*t38*2 + (-gp*q_rt*q_rt*y*1*1*2/q_r/t1**2 + tau*(-q_rt* &
+        q_rt*t11*1*1/q_r/t1**2 - q_rt*t8*t2*1*1/q_r/t1**2/t1 - q_rt*t8*t2*1*1/q_r/t1**2/t1 - q_rt*t91*1/q_r/ &
+        t1))*t15*2 + (-gp*q_rt*q_zt*y*1*1*2/q_r/t1**2 + tau*(-q_rt*q_zt*t11*1*1/q_r/t1**2 + t206 + t206 - &
+        q_zt*t91*1/q_r/t1 - x_t*t8*1*1/q_r/t1/t1))*t18*2 + t40*t94*2 + t42*t97*2)/real(2, kind=kind(0.0_dp))
+    h_y_s_q_zt = q_r*q_rs*t43*1/real(2, kind=kind(0.0_dp)) + q_r*t1*(tau*tau*(t207 - q_rs*q_rt*t5*1* &
+        1/t1**2/t1 - q_rs*q_zt*t2*1*1/t1**2/t1 - q_rs*q_zt*t2*1*1/t1**2/t1 + q_rt*x_s*1*1/t1/t1 + t2*1*1/t1/ &
+        t1)*t6*2 + tau*tau*t101*t38*2 + (t209 + tau*(q_rf*t2*1*1/q_r/t1/t1 + t210 + t211 + t211 - q_rt*t103* &
+        1/q_r/t1))*t15*2 + (gp*q_rs*q_zt*y*1*1*2/q_r/t1**2 - gp*y*1*1*2/q_r/t1 + tau*(-q_rf*t5*1*1/q_r/t1/ &
+        t1 + q_rs*q_zt*t11*1*1/q_r/t1**2 - q_rs*t8*t5*1*1/q_r/t1**2/t1 - q_rs*t8*t5*1*1/q_r/t1**2/t1 - q_zt* &
+        t103*1/q_r/t1 + x_s*t8*1*1/q_r/t1/t1 - t11*1*1/q_r/t1))*t18*2 + t40*t106*2 + t42*t109*2)/real(2, &
+        kind=kind(0.0_dp))
+    h_y_s_q_zf = q_r*t1*(tau*t40*t113*2 + tau*t42*t114*2 + tau*t15*(-q_rt*t2*1*1/q_r/t1/t1 - q_rt* &
+        t112*1/q_r/t1/t1)*2 + tau*t18*(q_rt*t5*1*1/q_r/t1/t1 - q_zt*t112*1/q_r/t1/t1)*2)/real(2, &
+        kind=kind(0.0_dp))
+    h_y_t_y_t = q_r*t1*(tau*tau*t44*t44*2 + t46*t46*2 + t48*t48*2)/real(2, kind=kind(0.0_dp))
+    h_y_t_y_f = q_r*t1*(-tau*t46*t2*1*2/q_r/t1 + tau*t48*t5*1*2/q_r/t1)/real(2, kind=kind(0.0_dp))
+    h_y_t_q_r = q_r*t1*((-gp*q_rs*y*1*1*2/q_r**2/t1 + tau*(-q_rs*t11*1*1/q_r**2/t1 + t9*t2*1*1/ &
+        q_r**2/t1/t1))*t15*2 + t46*t52*2 + (-gp*q_zs*y*1*1*2/q_r**2/t1 + tau*(-q_zs*t11*1*1/q_r**2/t1 - t9* &
+        t5*1*1/q_r**2/t1/t1))*t18*2 + t48*t54*2)/real(2, kind=kind(0.0_dp)) + t1*t49*1/real(2, &
+        kind=kind(0.0_dp))
+    h_y_t_q_rs = q_r*q_zt*t49*1/real(2, kind=kind(0.0_dp)) + q_r*t1*(tau*tau*(t213 + t213 + t196 + &
+        t196 - q_zs*x_t*1*1/t1/t1 - t5*1*1/t1/t1)*t6*2 + tau*tau*t44*t58*2 + (-gp*q_rs*q_zt*y*1*1*2/q_r/ &
+        t1**2 + gp*y*1*1*2/q_r/t1 + tau*(-q_rs*q_zt*t11*1*1/q_r/t1**2 + q_rs*t62*1/q_r/t1 + q_zf*t2*1*1/q_r/ &
+        t1/t1 + t214 + t214 - x_t*t9*1*1/q_r/t1/t1 + t11*1*1/q_r/t1))*t15*2 + t46*t64*2 + (t200 + tau*(- &
+        q_zf*t5*1*1/q_r/t1/t1 - q_zs*q_zt*t11*1*1/q_r/t1**2 + q_zs*t62*1/q_r/t1 - q_zt*t9*t5*1*1/q_r/t1**2/ &
+        t1 - q_zt*t9*t5*1*1/q_r/t1**2/t1))*t18*2 + t48*t67*2)/real(2, kind=kind(0.0_dp))
+    h_y_t_q_rt = -q_r*q_zs*t49*1/real(2, kind=kind(0.0_dp)) + q_r*t1*(tau*tau*(t217 - q_rs*q_zs*t5* &
+        1*1/t1**2/t1 - q_zs*q_zs*t2*1*1/t1**2/t1 - q_zs*q_zs*t2*1*1/t1**2/t1 + q_zs*x_s*1*1/t1/t1)*t6*2 + &
+        tau*tau*t44*t71*2 + (gp*q_rs*q_zs*y*1*1*2/q_r/t1**2 + tau*(q_rs*q_zs*t11*1*1/q_r/t1**2 + q_rs*t75*1/ &
+        q_r/t1 - q_zs*t9*t2*1*1/q_r/t1**2/t1 - q_zs*t9*t2*1*1/q_r/t1**2/t1 + x_s*t9*1*1/q_r/t1/t1))*t15*2 + &
+        t46*t77*2 + (gp*q_zs*q_zs*y*1*1*2/q_r/t1**2 + tau*(q_zs*q_zs*t11*1*1/q_r/t1**2 + t220 + t220 + q_zs* &
+        t75*1/q_r/t1))*t18*2 + t48*t80*2)/real(2, kind=kind(0.0_dp))
+    h_y_t_q_rf = q_r*t1*(tau*t46*t84*2 + tau*t48*t85*2 + tau*t15*(q_rs*t83*1/q_r/t1/t1 - q_zs*t2*1* &
+        1/q_r/t1/t1)*2 + tau*t18*(q_zs*t5*1*1/q_r/t1/t1 + q_zs*t83*1/q_r/t1/t1)*2)/real(2, kind=kind(0.0_dp) &
+        )
+    h_y_t_q_z = 0
+    h_y_t_q_zs = -q_r*q_rt*t49*1/real(2, kind=kind(0.0_dp)) + q_r*t1*(tau*tau*(t207 - q_rs*q_rt*t5* &
+        1*1/t1**2/t1 + q_rs*x_t*1*1/t1/t1 - q_rt*q_zs*t2*1*1/t1**2/t1 - q_rt*q_zs*t2*1*1/t1**2/t1 - t2*1*1/ &
+        t1/t1)*t6*2 + tau*tau*t44*t89*2 + (t209 + tau*(-q_rf*t2*1*1/q_r/t1/t1 + t210 + q_rs*t91*1/q_r/t1 - &
+        q_rt*t9*t2*1*1/q_r/t1**2/t1 - q_rt*t9*t2*1*1/q_r/t1**2/t1))*t15*2 + t46*t94*2 + (gp*q_rt*q_zs*y*1*1* &
+        2/q_r/t1**2 + gp*y*1*1*2/q_r/t1 + tau*(q_rf*t5*1*1/q_r/t1/t1 + q_rt*q_zs*t11*1*1/q_r/t1**2 + t223 + &
+        t223 + q_zs*t91*1/q_r/t1 - x_t*t9*1*1/q_r/t1/t1 + t11*1*1/q_r/t1))*t18*2 + t48*t97*2)/real(2, &
+        kind=kind(0.0_dp))
+    h_y_t_q_zt = q_r*q_rs*t49*1/real(2, kind=kind(0.0_dp)) + q_r*t1*(tau*tau*(t224 + t224 + t225 + &
+        t225 - q_rs*x_s*1*1/t1/t1)*t6*2 + tau*tau*t101*t44*2 + (-gp*q_rs*q_rs*y*1*1*2/q_r/t1**2 + tau*(- &
+        q_rs*q_rs*t11*1*1/q_r/t1**2 + t226 + t226 + q_rs*t103*1/q_r/t1))*t15*2 + (-gp*q_rs*q_zs*y*1*1*2/q_r/ &
+        t1**2 + tau*(-q_rs*q_zs*t11*1*1/q_r/t1**2 - q_rs*t9*t5*1*1/q_r/t1**2/t1 - q_rs*t9*t5*1*1/q_r/t1**2/ &
+        t1 + q_zs*t103*1/q_r/t1 + x_s*t9*1*1/q_r/t1/t1))*t18*2 + t46*t106*2 + t48*t109*2)/real(2, &
+        kind=kind(0.0_dp))
+    h_y_t_q_zf = q_r*t1*(tau*t46*t113*2 + tau*t48*t114*2 + tau*t15*(q_rs*t2*1*1/q_r/t1/t1 + q_rs* &
+        t112*1/q_r/t1/t1)*2 + tau*t18*(-q_rs*t5*1*1/q_r/t1/t1 + q_zs*t112*1/q_r/t1/t1)*2)/real(2, &
+        kind=kind(0.0_dp))
+    h_y_f_y_f = q_r*t1*(tau*tau*t2*t2*1*1*2/q_r/q_r/t1/t1 + tau*tau*t5*t5*1*1*2/q_r/q_r/t1/t1)/ &
+        real(2, kind=kind(0.0_dp))
+    h_y_f_q_r = q_r*t1*(tau*t15*t2*1*1*2/q_r**2/t1 - tau*t18*t5*1*1*2/q_r**2/t1 - tau*t52*t2*1*2/ &
+        q_r/t1 + tau*t54*t5*1*2/q_r/t1)/real(2, kind=kind(0.0_dp)) + t1*t50*1/real(2, kind=kind(0.0_dp))
+    h_y_f_q_rs = q_r*q_zt*t50*1/real(2, kind=kind(0.0_dp)) + q_r*t1*(q_zt*tau*t15*t2*1*1*2/q_r/ &
+        t1**2 - q_zt*tau*t18*t5*1*1*2/q_r/t1**2 - tau*x_t*t15*1*1*2/q_r/t1 - tau*t64*t2*1*2/q_r/t1 + tau* &
+        t67*t5*1*2/q_r/t1)/real(2, kind=kind(0.0_dp))
+    h_y_f_q_rt = -q_r*q_zs*t50*1/real(2, kind=kind(0.0_dp)) + q_r*t1*(-q_zs*tau*t15*t2*1*1*2/q_r/ &
+        t1**2 + q_zs*tau*t18*t5*1*1*2/q_r/t1**2 + tau*x_s*t15*1*1*2/q_r/t1 - tau*t77*t2*1*2/q_r/t1 + tau* &
+        t80*t5*1*2/q_r/t1)/real(2, kind=kind(0.0_dp))
+    h_y_f_q_rf = q_r*t1*(-tau*tau*t2*t84*1*2/q_r/t1 + tau*tau*t5*t85*1*2/q_r/t1)/real(2, &
+        kind=kind(0.0_dp))
+    h_y_f_q_z = 0
+    h_y_f_q_zs = -q_r*q_rt*t50*1/real(2, kind=kind(0.0_dp)) + q_r*t1*(-q_rt*tau*t15*t2*1*1*2/q_r/ &
+        t1**2 + q_rt*tau*t18*t5*1*1*2/q_r/t1**2 - tau*x_t*t18*1*1*2/q_r/t1 - tau*t94*t2*1*2/q_r/t1 + tau* &
+        t97*t5*1*2/q_r/t1)/real(2, kind=kind(0.0_dp))
+    h_y_f_q_zt = q_r*q_rs*t50*1/real(2, kind=kind(0.0_dp)) + q_r*t1*(q_rs*tau*t15*t2*1*1*2/q_r/ &
+        t1**2 - q_rs*tau*t18*t5*1*1*2/q_r/t1**2 + tau*x_s*t18*1*1*2/q_r/t1 - tau*t106*t2*1*2/q_r/t1 + tau* &
+        t109*t5*1*2/q_r/t1)/real(2, kind=kind(0.0_dp))
+    h_y_f_q_zf = q_r*t1*(-tau*tau*t2*t113*1*2/q_r/t1 + tau*tau*t5*t114*1*2/q_r/t1)/real(2, &
+        kind=kind(0.0_dp))
+    h_q_r_q_r = q_r*t1*((gp*t7*2*1*1*2/q_r**3 + tau*(t11*t4*2*1*1/q_r**3/t1 - t13*t2*2*1*1/q_r**3/ &
+        t1))*t15*2 + (-gp*t16*2*1*1*2/q_r**3 + tau*(-t11*t3*2*1*1/q_r**3/t1 + t13*t5*2*1*1/q_r**3/t1))*t18* &
+        2 + t52*t52*2 + t54*t54*2)/real(2, kind=kind(0.0_dp)) + t228 + t228
+    h_q_r_q_rs = q_r*q_zt*t55*1/real(2, kind=kind(0.0_dp)) + q_r*t1*((-gp*t59*1*2/q_r**2 + tau* &
+        (q_zt*t11*t4*1*1/q_r**2/t1**2 - q_zt*t13*t2*1*1/q_r**2/t1**2 + t229 - y_t*t11*1*1/q_r**2/t1 + t2* &
+        t61*1/q_r**2/t1 - t4*t62*1/q_r**2/t1))*t15*2 + (gp*t65*1*2/q_r**2 + tau*(-q_zt*t11*t3*1*1/q_r**2/ &
+        t1**2 + q_zt*t13*t5*1*1/q_r**2/t1**2 + t62*t3*1/q_r**2/t1 - t61*t5*1/q_r**2/t1))*t18*2 + t52*t64*2 + &
+        t54*t67*2)/real(2, kind=kind(0.0_dp)) + q_zt*t19*1*1 + t1*t68*1/real(2, kind=kind(0.0_dp))
+    h_q_r_q_rt = -q_r*q_zs*t55*1/real(2, kind=kind(0.0_dp)) + q_r*t1*((-gp*t72*1*2/q_r**2 + tau*(- &
+        q_zs*t11*t4*1*1/q_r**2/t1**2 + q_zs*t13*t2*1*1/q_r**2/t1**2 - x_s*t13*1*1/q_r**2/t1 + t230 + t2*t74* &
+        1/q_r**2/t1 - t4*t75*1/q_r**2/t1))*t15*2 + (gp*t78*1*2/q_r**2 + tau*(q_zs*t11*t3*1*1/q_r**2/t1**2 - &
+        q_zs*t13*t5*1*1/q_r**2/t1**2 + t75*t3*1/q_r**2/t1 - t74*t5*1/q_r**2/t1))*t18*2 + t52*t77*2 + t54* &
+        t80*2)/real(2, kind=kind(0.0_dp)) - q_zs*t19*1*1 + t1*t81*1/real(2, kind=kind(0.0_dp))
+    h_q_r_q_rf = q_r*t1*(tau*t52*t84*2 + tau*t54*t85*2 + tau*t15*(t2*t82*1/q_r**2/t1/t1 - t4*t83*1/ &
+        q_r**2/t1/t1)*2 + tau*t18*(-t5*t82*1/q_r**2/t1/t1 + t83*t3*1/q_r**2/t1/t1)*2)/real(2, &
+        kind=kind(0.0_dp)) + t1*t86*1/real(2, kind=kind(0.0_dp))
+    h_q_r_q_z = 0
+    h_q_r_q_zs = -q_r*q_rt*t55*1/real(2, kind=kind(0.0_dp)) + q_r*t1*((-gp*t90*1*2/q_r**2 + tau*(- &
+        q_rt*t11*t4*1*1/q_r**2/t1**2 + q_rt*t13*t2*1*1/q_r**2/t1**2 - t91*t4*1/q_r**2/t1 + t92*t2*1/q_r**2/ &
+        t1))*t15*2 + (gp*t95*1*2/q_r**2 + tau*(q_rt*t11*t3*1*1/q_r**2/t1**2 - q_rt*t13*t5*1*1/q_r**2/t1**2 + &
+        t229 - y_t*t11*1*1/q_r**2/t1 + t91*t3*1/q_r**2/t1 - t92*t5*1/q_r**2/t1))*t18*2 + t52*t94*2 + t54* &
+        t97*2)/real(2, kind=kind(0.0_dp)) - q_rt*t19*1*1 + t1*t98*1/real(2, kind=kind(0.0_dp))
+    h_q_r_q_zt = q_r*q_rs*t55*1/real(2, kind=kind(0.0_dp)) + q_r*t1*((-gp*t102*1*2/q_r**2 + tau* &
+        (q_rs*t11*t4*1*1/q_r**2/t1**2 - q_rs*t13*t2*1*1/q_r**2/t1**2 - t103*t4*1/q_r**2/t1 + t104*t2*1/ &
+        q_r**2/t1))*t15*2 + (gp*t107*1*2/q_r**2 + tau*(-q_rs*t11*t3*1*1/q_r**2/t1**2 + q_rs*t13*t5*1*1/ &
+        q_r**2/t1**2 - x_s*t13*1*1/q_r**2/t1 + t230 + t103*t3*1/q_r**2/t1 - t104*t5*1/q_r**2/t1))*t18*2 + &
+        t52*t106*2 + t54*t109*2)/real(2, kind=kind(0.0_dp)) + q_rs*t19*1*1 + t1*t110*1/real(2, &
+        kind=kind(0.0_dp))
+    h_q_r_q_zf = q_r*t1*(tau*t52*t113*2 + tau*t54*t114*2 + tau*t15*(t2*t111*1/q_r**2/t1/t1 - t112* &
+        t4*1/q_r**2/t1/t1)*2 + tau*t18*(t112*t3*1/q_r**2/t1/t1 - t111*t5*1/q_r**2/t1/t1)*2)/real(2, &
+        kind=kind(0.0_dp)) + t1*t115*1/real(2, kind=kind(0.0_dp))
+    h_q_rs_q_rs = t231 + t231 + q_r*t1*(tau*tau*(t232 + t232 - q_zt*q_zt*t4*t5*2*1*1/t1**3/t1 - &
+        q_zt*q_zt*t4*t5*2*1*1/t1**3/t1 + t234 + t234 - q_zt*q_zt*t4*t5*1*1/t1**2/t1**2 - q_zt*q_zt*t4*t5*1* &
+        1/t1**2/t1**2 - q_zt*x_t*t3*1*1/t1**2/t1 - q_zt*x_t*t3*1*1/t1**2/t1 - q_zt*x_t*t3*1*1/t1**2/t1 - &
+        q_zt*x_t*t3*1*1/t1**2/t1 + t237 + t237 + t237 + t237)*t6*2 + tau*tau*t58*t58*2 + (gp*(q_zt*q_zt*x* &
+        t2*2*1*1/t1**3 + q_zt*q_zt*y*t4*2*1*1/t1**3 - q_zt*x*x_t*1*1/t1**2 - q_zt*x*x_t*1*1/t1**2 - q_zt*y* &
+        y_t*1*1/t1**2 - q_zt*y*y_t*1*1/t1**2)*2/q_r + tau*(q_zt*q_zt*t11*t4*2*1*1/q_r/t1**3 - q_zt*q_zt*t13* &
+        t2*2*1*1/q_r/t1**3 + t240 + t240 - q_zt*y_t*t11*1*1/q_r/t1**2 - q_zt*y_t*t11*1*1/q_r/t1**2 + t242 + &
+        t242 - q_zt*t4*t62*1/q_r/t1**2 - q_zt*t4*t62*1/q_r/t1**2 - x_t*t61*1/q_r/t1 - x_t*t61*1/q_r/t1 + &
+        t245 + t245 - t2*t247/q_r/t1 + t4*t249/q_r/t1))*t15*2 + (-gp*(q_zt*q_zt*x*t5*2*1*1/t1**3 + q_zt* &
+        q_zt*y*t3*2*1*1/t1**3)*2/q_r + tau*(-q_zt*q_zt*t11*t3*2*1*1/q_r/t1**3 + q_zt*q_zt*t13*t5*2*1*1/q_r/ &
+        t1**3 + t250 + t250 - q_zt*t61*t5*1/q_r/t1**2 - q_zt*t61*t5*1/q_r/t1**2 - t249*t3/q_r/t1 + t247*t5/ &
+        q_r/t1))*t18*2 + t64*t64*2 + t67*t67*2)/real(2, kind=kind(0.0_dp))
+    h_q_rs_q_rt = -q_r*q_zs*t68*1/real(2, kind=kind(0.0_dp)) + q_r*q_zt*t81*1/real(2, &
+        kind=kind(0.0_dp)) + q_r*t1*(tau*tau*(t252 - q_zs*q_zt*t2*t3*2*1*1/t1**3/t1 + t253 + t253 - q_zs* &
+        q_zt*t2*t3*1*1/t1**2/t1**2 - q_zs*q_zt*t2*t3*1*1/t1**2/t1**2 + t255 + t255 + t256 + t256 - q_zs*y_t* &
+        t5*1*1/t1**2/t1 - q_zs*y_t*t5*1*1/t1**2/t1 + t258 + t258 - q_zt*y_s*t5*1*1/t1**2/t1 - q_zt*y_s*t5*1* &
+        1/t1**2/t1)*t6*2 + tau*tau*t71*t58*2 + (gp*(-q_zs*q_zt*x*t2*2*1*1/t1**3 - q_zs*q_zt*y*t4*2*1*1/ &
+        t1**3 + q_zs*x*x_t*1*1/t1**2 + q_zs*y*y_t*1*1/t1**2 + q_zt*x*x_s*1*1/t1**2 + q_zt*y*y_s*1*1/t1**2)* &
+        2/q_r + tau*(-q_zs*q_zt*t11*t4*2*1*1/q_r/t1**3 + q_zs*q_zt*t13*t2*2*1*1/q_r/t1**3 - q_zs*x_t*t13*1* &
+        1/q_r/t1**2 + q_zs*y_t*t11*1*1/q_r/t1**2 - q_zs*t2*t61*1/q_r/t1**2 + q_zs*t4*t62*1/q_r/t1**2 - q_zt* &
+        x_s*t13*1*1/q_r/t1**2 + t261 + q_zt*t2*t74*1/q_r/t1**2 - q_zt*t4*t75*1/q_r/t1**2 + x_s*t61*1/q_r/ &
+        t1 - x_t*t74*1/q_r/t1 - y_s*t62*1/q_r/t1 + y_t*t75*1/q_r/t1 - t2*t264/q_r/t1 + t4*t265/q_r/t1))*t15* &
+        2 + (-gp*(-q_zs*q_zt*x*t5*2*1*1/t1**3 - q_zs*q_zt*y*t3*2*1*1/t1**3)*2/q_r + tau*(q_zs*q_zt*t11*t3*2* &
+        1*1/q_r/t1**3 - q_zs*q_zt*t13*t5*2*1*1/q_r/t1**3 - q_zs*t62*t3*1/q_r/t1**2 + q_zs*t61*t5*1/q_r/ &
+        t1**2 + q_zt*t75*t3*1/q_r/t1**2 - q_zt*t74*t5*1/q_r/t1**2 - t265*t3/q_r/t1 + t264*t5/q_r/t1))*t18* &
+        2 + t77*t64*2 + t80*t67*2)/real(2, kind=kind(0.0_dp))
+    h_q_rs_q_rf = q_r*q_zt*t86*1/real(2, kind=kind(0.0_dp)) + q_r*t1*(tau*t64*t84*2 + tau*t67*t85* &
+        2 + tau*t15*(t266 + t266 - q_zt*t4*t83*1/q_r/t1**2/t1 - q_zt*t4*t83*1/q_r/t1**2/t1 - x_t*t82*1/q_r/ &
+        t1/t1 + y_t*t83*1/q_r/t1/t1)*2 + tau*t18*(t269 - q_zt*t5*t82*1/q_r/t1**2/t1 + t270 + t270)*2)/ &
+        real(2, kind=kind(0.0_dp))
+    h_q_rs_q_z = 0
+    h_q_rs_q_zs = -q_r*q_rt*t68*1/real(2, kind=kind(0.0_dp)) + q_r*q_zt*t98*1/real(2, &
+        kind=kind(0.0_dp)) + q_r*t1*(tau*tau*(t271 - q_rt*q_zt*t2*t3*2*1*1/t1**3/t1 + t272 + t272 - q_rt* &
+        q_zt*t2*t3*1*1/t1**2/t1**2 - q_rt*q_zt*t2*t3*1*1/t1**2/t1**2 + t274 + t274 + t275 + t275 - q_rt*y_t* &
+        t5*1*1/t1**2/t1 - q_rt*y_t*t5*1*1/t1**2/t1 - q_zt*x_t*t4*1*1/t1**2/t1 - q_zt*x_t*t4*1*1/t1**2/t1 + &
+        t278 + t278 + x_t*y_t*1*1/t1/t1 - x_t*y_t*1*1/t1/t1)*t6*2 + tau*tau*t89*t58*2 + (gp*(-q_rt*q_zt*x* &
+        t2*2*1*1/t1**3 - q_rt*q_zt*y*t4*2*1*1/t1**3 + q_rt*x*x_t*1*1/t1**2 + q_rt*y*y_t*1*1/t1**2)*2/q_r + &
+        tau*(-q_rt*q_zt*t11*t4*2*1*1/q_r/t1**3 + q_rt*q_zt*t13*t2*2*1*1/q_r/t1**3 - q_rt*x_t*t13*1*1/q_r/ &
+        t1**2 + q_rt*y_t*t11*1*1/q_r/t1**2 - q_rt*t2*t61*1/q_r/t1**2 + q_rt*t4*t62*1/q_r/t1**2 - q_zt*t91* &
+        t4*1/q_r/t1**2 + q_zt*t92*t2*1/q_r/t1**2 - x_t*t92*1/q_r/t1 + y_t*t91*1/q_r/t1 + t281*t4/q_r/t1 - &
+        t282*t2/q_r/t1))*t15*2 + (-gp*(-q_rt*q_zt*x*t5*2*1*1/t1**3 - q_rt*q_zt*y*t3*2*1*1/t1**3 + q_zt*x* &
+        x_t*1*1/t1**2 + q_zt*y*y_t*1*1/t1**2)*2/q_r + tau*(q_rt*q_zt*t11*t3*2*1*1/q_r/t1**3 - q_rt*q_zt*t13* &
+        t5*2*1*1/q_r/t1**3 - q_rt*t62*t3*1/q_r/t1**2 + q_rt*t61*t5*1/q_r/t1**2 + t240 - q_zt*y_t*t11*1*1/ &
+        q_r/t1**2 + q_zt*t91*t3*1/q_r/t1**2 - q_zt*t92*t5*1/q_r/t1**2 - x_t*t61*1/q_r/t1 + y_t*t62*1/q_r/ &
+        t1 - t281*t3/q_r/t1 + t282*t5/q_r/t1))*t18*2 + t94*t64*2 + t97*t67*2)/real(2, kind=kind(0.0_dp))
+    h_q_rs_q_zt = q_r*q_rs*t68*1/real(2, kind=kind(0.0_dp)) + q_r*q_zt*t110*1/real(2, &
+        kind=kind(0.0_dp)) + q_r*t1*(tau*tau*(t283 + t283 - q_rs*q_zt*t4*t5*2*1*1/t1**3/t1 - q_rs*q_zt*t4* &
+        t5*2*1*1/t1**3/t1 + t285 + t285 - q_rs*q_zt*t4*t5*1*1/t1**2/t1**2 - q_rs*q_zt*t4*t5*1*1/t1**2/ &
+        t1**2 - q_rs*x_t*t3*1*1/t1**2/t1 - q_rs*x_t*t3*1*1/t1**2/t1 + t288 + t288 + t289 + t289 - q_zt*y_s* &
+        t2*1*1/t1**2/t1 - q_zt*y_s*t2*1*1/t1**2/t1 - x_s*y_t*1*1/t1/t1 + x_t*y_s*1*1/t1/t1 - t2*t3*1*1/ &
+        t1**2/t1 - t2*t3*1*1/t1**2/t1 + t292 + t292)*t6*2 + tau*tau*t101*t58*2 + (gp*(q_rs*q_zt*x*t2*2*1*1/ &
+        t1**3 + q_rs*q_zt*y*t4*2*1*1/t1**3 - q_rs*x*x_t*1*1/t1**2 - q_rs*y*y_t*1*1/t1**2 - x*t2*1*1/t1**2 - &
+        y*t4*1*1/t1**2)*2/q_r + tau*(q_rs*q_zt*t11*t4*2*1*1/q_r/t1**3 - q_rs*q_zt*t13*t2*2*1*1/q_r/t1**3 + &
+        t293 - q_rs*y_t*t11*1*1/q_r/t1**2 + q_rs*t2*t61*1/q_r/t1**2 - q_rs*t4*t62*1/q_r/t1**2 - q_zt*t103* &
+        t4*1/q_r/t1**2 + q_zt*t104*t2*1/q_r/t1**2 - x_t*t104*1/q_r/t1 + y_t*t103*1/q_r/t1 - t11*t4*1*1/q_r/ &
+        t1**2 + t13*t2*1*1/q_r/t1**2 + t295*t4/q_r/t1 - t296*t2/q_r/t1))*t15*2 + (-gp*(q_rs*q_zt*x*t5*2*1*1/ &
+        t1**3 + q_rs*q_zt*y*t3*2*1*1/t1**3 - q_zt*x*x_s*1*1/t1**2 - q_zt*y*y_s*1*1/t1**2 - x*t5*1*1/t1**2 - &
+        y*t3*1*1/t1**2)*2/q_r + tau*(-q_rs*q_zt*t11*t3*2*1*1/q_r/t1**3 + q_rs*q_zt*t13*t5*2*1*1/q_r/t1**3 + &
+        q_rs*t62*t3*1/q_r/t1**2 - q_rs*t61*t5*1/q_r/t1**2 - q_zt*x_s*t13*1*1/q_r/t1**2 + t261 + q_zt*t103* &
+        t3*1/q_r/t1**2 - q_zt*t104*t5*1/q_r/t1**2 + x_s*t61*1/q_r/t1 - y_s*t62*1/q_r/t1 + t11*t3*1*1/q_r/ &
+        t1**2 - t13*t5*1*1/q_r/t1**2 - t295*t3/q_r/t1 + t296*t5/q_r/t1))*t18*2 + t106*t64*2 + t109*t67*2)/ &
+        real(2, kind=kind(0.0_dp)) + q_r*t19*1*1
+    h_q_rs_q_zf = q_r*q_zt*t115*1/real(2, kind=kind(0.0_dp)) + q_r*t1*(tau*t64*t113*2 + tau*t67* &
+        t114*2 + tau*t15*(q_zt*t2*t111*1/q_r/t1**2/t1 - q_zt*t112*t4*1/q_r/t1**2/t1 - x_t*t111*1/q_r/t1/t1 + &
+        y_t*t112*1/q_r/t1/t1 - t2*t298/q_r/t1 + t4*t299/q_r/t1)*2 + tau*t18*(q_zt*t112*t3*1/q_r/t1**2/t1 - &
+        q_zt*t111*t5*1/q_r/t1**2/t1 + t5*t298/q_r/t1 - t3*t299/q_r/t1)*2)/real(2, kind=kind(0.0_dp))
+    h_q_rt_q_rt = t300 - q_r*q_zs*t81*1/real(2, kind=kind(0.0_dp)) + q_r*t1*(tau*tau*(t301 + t301 - &
+        q_zs*q_zs*t4*t5*2*1*1/t1**3/t1 - q_zs*q_zs*t4*t5*2*1*1/t1**3/t1 + t303 + t303 - q_zs*q_zs*t4*t5*1*1/ &
+        t1**2/t1**2 - q_zs*q_zs*t4*t5*1*1/t1**2/t1**2 - q_zs*x_s*t3*1*1/t1**2/t1 - q_zs*x_s*t3*1*1/t1**2/ &
+        t1 - q_zs*x_s*t3*1*1/t1**2/t1 - q_zs*x_s*t3*1*1/t1**2/t1 + t306 + t306 + t306 + t306)*t6*2 + tau* &
+        tau*t71*t71*2 + (gp*(q_zs*q_zs*x*t2*2*1*1/t1**3 + q_zs*q_zs*y*t4*2*1*1/t1**3 - q_zs*x*x_s*1*1/ &
+        t1**2 - q_zs*x*x_s*1*1/t1**2 - q_zs*y*y_s*1*1/t1**2 - q_zs*y*y_s*1*1/t1**2)*2/q_r + tau*(q_zs*q_zs* &
+        t11*t4*2*1*1/q_r/t1**3 - q_zs*q_zs*t13*t2*2*1*1/q_r/t1**3 + t309 + t309 - q_zs*y_s*t11*1*1/q_r/ &
+        t1**2 - q_zs*y_s*t11*1*1/q_r/t1**2 - q_zs*t2*t74*1/q_r/t1**2 - q_zs*t2*t74*1/q_r/t1**2 + t312 + &
+        t312 + t313 + t313 - y_s*t75*1/q_r/t1 - y_s*t75*1/q_r/t1 - t2*t316/q_r/t1 + t4*t318/q_r/t1))*t15*2 + &
+        (-gp*(q_zs*q_zs*x*t5*2*1*1/t1**3 + q_zs*q_zs*y*t3*2*1*1/t1**3)*2/q_r + tau*(-q_zs*q_zs*t11*t3*2*1*1/ &
+        q_r/t1**3 + q_zs*q_zs*t13*t5*2*1*1/q_r/t1**3 - q_zs*t75*t3*1/q_r/t1**2 - q_zs*t75*t3*1/q_r/t1**2 + &
+        t320 + t320 - t318*t3/q_r/t1 + t316*t5/q_r/t1))*t18*2 + t77*t77*2 + t80*t80*2)/real(2, &
+        kind=kind(0.0_dp))
+    h_q_rt_q_rf = -q_r*q_zs*t86*1/real(2, kind=kind(0.0_dp)) + q_r*t1*(tau*t77*t84*2 + tau*t80*t85* &
+        2 + tau*t15*(t321 - q_zs*t2*t82*1/q_r/t1**2/t1 + t322 + t322 + x_s*t82*1/q_r/t1/t1 - y_s*t83*1/q_r/ &
+        t1/t1)*2 + tau*t18*(t324 + t324 - q_zs*t83*t3*1/q_r/t1**2/t1 - q_zs*t83*t3*1/q_r/t1**2/t1)*2)/ &
+        real(2, kind=kind(0.0_dp))
+    h_q_rt_q_z = 0
+    h_q_rt_q_zs = -q_r*q_rt*t81*1/real(2, kind=kind(0.0_dp)) - q_r*q_zs*t98*1/real(2, &
+        kind=kind(0.0_dp)) + q_r*t1*(tau*tau*(t326 + t326 - q_rt*q_zs*t4*t5*2*1*1/t1**3/t1 - q_rt*q_zs*t4* &
+        t5*2*1*1/t1**3/t1 + t328 + t328 - q_rt*q_zs*t4*t5*1*1/t1**2/t1**2 - q_rt*q_zs*t4*t5*1*1/t1**2/ &
+        t1**2 - q_rt*x_s*t3*1*1/t1**2/t1 - q_rt*x_s*t3*1*1/t1**2/t1 + t331 + t331 + t332 + t332 - q_zs*y_t* &
+        t2*1*1/t1**2/t1 - q_zs*y_t*t2*1*1/t1**2/t1 + x_s*y_t*1*1/t1/t1 - x_t*y_s*1*1/t1/t1 + t334 + t334 - &
+        t4*t5*1*1/t1**2/t1 - t4*t5*1*1/t1**2/t1)*t6*2 + tau*tau*t89*t71*2 + (gp*(q_rt*q_zs*x*t2*2*1*1/ &
+        t1**3 + q_rt*q_zs*y*t4*2*1*1/t1**3 - q_rt*x*x_s*1*1/t1**2 - q_rt*y*y_s*1*1/t1**2 + x*t2*1*1/t1**2 + &
+        y*t4*1*1/t1**2)*2/q_r + tau*(q_rt*q_zs*t11*t4*2*1*1/q_r/t1**3 - q_rt*q_zs*t13*t2*2*1*1/q_r/t1**3 + &
+        q_rt*x_s*t13*1*1/q_r/t1**2 - q_rt*y_s*t11*1*1/q_r/t1**2 - q_rt*t2*t74*1/q_r/t1**2 + q_rt*t4*t75*1/ &
+        q_r/t1**2 + q_zs*t91*t4*1/q_r/t1**2 - q_zs*t92*t2*1/q_r/t1**2 + x_s*t92*1/q_r/t1 - y_s*t91*1/q_r/ &
+        t1 + t11*t4*1*1/q_r/t1**2 - t13*t2*1*1/q_r/t1**2 + t338*t4/q_r/t1 - t339*t2/q_r/t1))*t15*2 + (-gp* &
+        (q_rt*q_zs*x*t5*2*1*1/t1**3 + q_rt*q_zs*y*t3*2*1*1/t1**3 - q_zs*x*x_t*1*1/t1**2 - q_zs*y*y_t*1*1/ &
+        t1**2 + x*t5*1*1/t1**2 + y*t3*1*1/t1**2)*2/q_r + tau*(-q_rt*q_zs*t11*t3*2*1*1/q_r/t1**3 + q_rt*q_zs* &
+        t13*t5*2*1*1/q_r/t1**3 - q_rt*t75*t3*1/q_r/t1**2 + q_rt*t74*t5*1/q_r/t1**2 - q_zs*x_t*t13*1*1/q_r/ &
+        t1**2 + q_zs*y_t*t11*1*1/q_r/t1**2 - q_zs*t91*t3*1/q_r/t1**2 + q_zs*t92*t5*1/q_r/t1**2 - x_t*t74*1/ &
+        q_r/t1 + y_t*t75*1/q_r/t1 - t11*t3*1*1/q_r/t1**2 + t13*t5*1*1/q_r/t1**2 - t338*t3/q_r/t1 + t339*t5/ &
+        q_r/t1))*t18*2 + t94*t77*2 + t97*t80*2)/real(2, kind=kind(0.0_dp)) - q_r*t19*1*1
+    h_q_rt_q_zt = q_r*q_rs*t81*1/real(2, kind=kind(0.0_dp)) - q_r*q_zs*t110*1/real(2, &
+        kind=kind(0.0_dp)) + q_r*t1*(tau*tau*(t340 - q_rs*q_zs*t2*t3*2*1*1/t1**3/t1 + t341 + t341 - q_rs* &
+        q_zs*t2*t3*1*1/t1**2/t1**2 - q_rs*q_zs*t2*t3*1*1/t1**2/t1**2 + t343 + t343 + t344 + t344 - q_rs*y_s* &
+        t5*1*1/t1**2/t1 - q_rs*y_s*t5*1*1/t1**2/t1 - q_zs*x_s*t4*1*1/t1**2/t1 - q_zs*x_s*t4*1*1/t1**2/t1 + &
+        t347 + t347 + x_s*y_s*1*1/t1/t1 - x_s*y_s*1*1/t1/t1)*t6*2 + tau*tau*t101*t71*2 + (gp*(-q_rs*q_zs*x* &
+        t2*2*1*1/t1**3 - q_rs*q_zs*y*t4*2*1*1/t1**3 + q_rs*x*x_s*1*1/t1**2 + q_rs*y*y_s*1*1/t1**2)*2/q_r + &
+        tau*(-q_rs*q_zs*t11*t4*2*1*1/q_r/t1**3 + q_rs*q_zs*t13*t2*2*1*1/q_r/t1**3 - q_rs*x_s*t13*1*1/q_r/ &
+        t1**2 + t348 + q_rs*t2*t74*1/q_r/t1**2 - q_rs*t4*t75*1/q_r/t1**2 + q_zs*t103*t4*1/q_r/t1**2 - q_zs* &
+        t104*t2*1/q_r/t1**2 + x_s*t104*1/q_r/t1 - y_s*t103*1/q_r/t1 + t350*t4/q_r/t1 - t351*t2/q_r/t1))*t15* &
+        2 + (-gp*(-q_rs*q_zs*x*t5*2*1*1/t1**3 - q_rs*q_zs*y*t3*2*1*1/t1**3 + q_zs*x*x_s*1*1/t1**2 + q_zs*y* &
+        y_s*1*1/t1**2)*2/q_r + tau*(q_rs*q_zs*t11*t3*2*1*1/q_r/t1**3 - q_rs*q_zs*t13*t5*2*1*1/q_r/t1**3 + &
+        q_rs*t75*t3*1/q_r/t1**2 - q_rs*t74*t5*1/q_r/t1**2 + q_zs*x_s*t13*1*1/q_r/t1**2 - q_zs*y_s*t11*1*1/ &
+        q_r/t1**2 - q_zs*t103*t3*1/q_r/t1**2 + q_zs*t104*t5*1/q_r/t1**2 + x_s*t74*1/q_r/t1 - y_s*t75*1/q_r/ &
+        t1 - t350*t3/q_r/t1 + t351*t5/q_r/t1))*t18*2 + t106*t77*2 + t109*t80*2)/real(2, kind=kind(0.0_dp))
+    h_q_rt_q_zf = -q_r*q_zs*t115*1/real(2, kind=kind(0.0_dp)) + q_r*t1*(tau*t77*t113*2 + tau*t80* &
+        t114*2 + tau*t15*(-q_zs*t2*t111*1/q_r/t1**2/t1 + q_zs*t112*t4*1/q_r/t1**2/t1 + x_s*t111*1/q_r/t1/ &
+        t1 - y_s*t112*1/q_r/t1/t1 - t2*t353/q_r/t1 + t4*t354/q_r/t1)*2 + tau*t18*(-q_zs*t112*t3*1/q_r/t1**2/ &
+        t1 + q_zs*t111*t5*1/q_r/t1**2/t1 + t5*t353/q_r/t1 - t3*t354/q_r/t1)*2)/real(2, kind=kind(0.0_dp))
+    h_q_rf_q_rf = q_r*t1*(tau*tau*t84*t84*2 + tau*tau*t85*t85*2)/real(2, kind=kind(0.0_dp))
+    h_q_rf_q_z = 0
+    h_q_rf_q_zs = -q_r*q_rt*t86*1/real(2, kind=kind(0.0_dp)) + q_r*t1*(tau*t94*t84*2 + tau*t97*t85* &
+        2 + tau*t15*(t355 - q_rt*t2*t82*1/q_r/t1**2/t1 + t356 + t356 + x_t*t4*1*1/q_r/t1/t1 - y_t*t2*1*1/ &
+        q_r/t1/t1)*2 + tau*t18*(t357 + t357 - q_rt*t83*t3*1/q_r/t1**2/t1 - q_rt*t83*t3*1/q_r/t1**2/t1 - x_t* &
+        t3*1*1/q_r/t1/t1 - x_t*t82*1/q_r/t1/t1 + y_t*t5*1*1/q_r/t1/t1 + y_t*t83*1/q_r/t1/t1)*2)/real(2, &
+        kind=kind(0.0_dp))
+    h_q_rf_q_zt = q_r*q_rs*t86*1/real(2, kind=kind(0.0_dp)) + q_r*t1*(tau*t106*t84*2 + tau*t109*t85* &
+        2 + tau*t15*(t359 + t359 - q_rs*t4*t83*1/q_r/t1**2/t1 - q_rs*t4*t83*1/q_r/t1**2/t1 - x_s*t4*1*1/q_r/ &
+        t1/t1 + y_s*t2*1*1/q_r/t1/t1)*2 + tau*t18*(t361 - q_rs*t5*t82*1/q_r/t1**2/t1 + t362 + t362 + x_s*t3* &
+        1*1/q_r/t1/t1 + x_s*t82*1/q_r/t1/t1 - y_s*t5*1*1/q_r/t1/t1 - y_s*t83*1/q_r/t1/t1)*2)/real(2, &
+        kind=kind(0.0_dp))
+    h_q_rf_q_zf = q_r*t1*(tau*tau*t113*t84*2 + tau*tau*t114*t85*2)/real(2, kind=kind(0.0_dp))
+    h_q_z_q_z = 0
+    h_q_z_q_zs = 0
+    h_q_z_q_zt = 0
+    h_q_z_q_zf = 0
+    h_q_zs_q_zs = t363 - q_r*q_rt*t98*1/real(2, kind=kind(0.0_dp)) + q_r*t1*(tau*tau*(t364 + t364 - &
+        q_rt*q_rt*t4*t5*2*1*1/t1**3/t1 - q_rt*q_rt*t4*t5*2*1*1/t1**3/t1 + t366 + t366 - q_rt*q_rt*t4*t5*1*1/ &
+        t1**2/t1**2 - q_rt*q_rt*t4*t5*1*1/t1**2/t1**2 + t368 + t368 + t368 + t368 - q_rt*y_t*t2*1*1/t1**2/ &
+        t1 - q_rt*y_t*t2*1*1/t1**2/t1 - q_rt*y_t*t2*1*1/t1**2/t1 - q_rt*y_t*t2*1*1/t1**2/t1)*t6*2 + tau*tau* &
+        t89*t89*2 + (gp*(q_rt*q_rt*x*t2*2*1*1/t1**3 + q_rt*q_rt*y*t4*2*1*1/t1**3)*2/q_r + tau*(q_rt*q_rt* &
+        t11*t4*2*1*1/q_r/t1**3 - q_rt*q_rt*t13*t2*2*1*1/q_r/t1**3 + t370 + t370 - q_rt*t92*t2*1/q_r/t1**2 - &
+        q_rt*t92*t2*1/q_r/t1**2 + t373*t4/q_r/t1 - t375*t2/q_r/t1))*t15*2 + (-gp*(q_rt*q_rt*x*t5*2*1*1/ &
+        t1**3 + q_rt*q_rt*y*t3*2*1*1/t1**3 - q_rt*x*x_t*1*1/t1**2 - q_rt*x*x_t*1*1/t1**2 - q_rt*y*y_t*1*1/ &
+        t1**2 - q_rt*y*y_t*1*1/t1**2)*2/q_r + tau*(-q_rt*q_rt*t11*t3*2*1*1/q_r/t1**3 + q_rt*q_rt*t13*t5*2*1* &
+        1/q_r/t1**3 - q_rt*x_t*t13*1*1/q_r/t1**2 - q_rt*x_t*t13*1*1/q_r/t1**2 + t378 + t378 - q_rt*t91*t3*1/ &
+        q_r/t1**2 - q_rt*t91*t3*1/q_r/t1**2 + t380 + t380 - x_t*t92*1/q_r/t1 - x_t*t92*1/q_r/t1 + t381 + &
+        t381 - t373*t3/q_r/t1 + t375*t5/q_r/t1))*t18*2 + t94*t94*2 + t97*t97*2)/real(2, kind=kind(0.0_dp))
+    h_q_zs_q_zt = q_r*q_rs*t98*1/real(2, kind=kind(0.0_dp)) - q_r*q_rt*t110*1/real(2, &
+        kind=kind(0.0_dp)) + q_r*t1*(tau*tau*(t382 - q_rs*q_rt*t2*t3*2*1*1/t1**3/t1 + t383 + t383 - q_rs* &
+        q_rt*t2*t3*1*1/t1**2/t1**2 - q_rs*q_rt*t2*t3*1*1/t1**2/t1**2 + t385 + t385 - q_rs*x_t*t4*1*1/t1**2/ &
+        t1 - q_rs*x_t*t4*1*1/t1**2/t1 + t387 + t387 - q_rt*x_s*t4*1*1/t1**2/t1 - q_rt*x_s*t4*1*1/t1**2/t1 + &
+        t389 + t389)*t6*2 + tau*tau*t101*t89*2 + (gp*(-q_rs*q_rt*x*t2*2*1*1/t1**3 - q_rs*q_rt*y*t4*2*1*1/ &
+        t1**3)*2/q_r + tau*(-q_rs*q_rt*t11*t4*2*1*1/q_r/t1**3 + q_rs*q_rt*t13*t2*2*1*1/q_r/t1**3 - q_rs*t91* &
+        t4*1/q_r/t1**2 + q_rs*t92*t2*1/q_r/t1**2 + q_rt*t103*t4*1/q_r/t1**2 - q_rt*t104*t2*1/q_r/t1**2 + &
+        t390*t4/q_r/t1 - t391*t2/q_r/t1))*t15*2 + (-gp*(-q_rs*q_rt*x*t5*2*1*1/t1**3 - q_rs*q_rt*y*t3*2*1*1/ &
+        t1**3 + q_rs*x*x_t*1*1/t1**2 + q_rs*y*y_t*1*1/t1**2 + q_rt*x*x_s*1*1/t1**2 + q_rt*y*y_s*1*1/t1**2)* &
+        2/q_r + tau*(q_rs*q_rt*t11*t3*2*1*1/q_r/t1**3 - q_rs*q_rt*t13*t5*2*1*1/q_r/t1**3 + t293 - q_rs*y_t* &
+        t11*1*1/q_r/t1**2 + q_rs*t91*t3*1/q_r/t1**2 - q_rs*t92*t5*1/q_r/t1**2 + q_rt*x_s*t13*1*1/q_r/t1**2 - &
+        q_rt*y_s*t11*1*1/q_r/t1**2 - q_rt*t103*t3*1/q_r/t1**2 + q_rt*t104*t5*1/q_r/t1**2 + x_s*t92*1/q_r/ &
+        t1 - x_t*t104*1/q_r/t1 - y_s*t91*1/q_r/t1 + y_t*t103*1/q_r/t1 - t390*t3/q_r/t1 + t391*t5/q_r/t1))* &
+        t18*2 + t106*t94*2 + t109*t97*2)/real(2, kind=kind(0.0_dp))
+    h_q_zs_q_zf = -q_r*q_rt*t115*1/real(2, kind=kind(0.0_dp)) + q_r*t1*(tau*t94*t113*2 + tau*t97* &
+        t114*2 + tau*t15*(t392 - q_rt*t2*t111*1/q_r/t1**2/t1 + t393 + t393)*2 + tau*t18*(t394 - q_rt*t112* &
+        t3*1/q_r/t1**2/t1 + t395 + t395 - x_t*t111*1/q_r/t1/t1 + y_t*t112*1/q_r/t1/t1)*2)/real(2, &
+        kind=kind(0.0_dp))
+    h_q_zt_q_zt = t396 + t396 + q_r*t1*(tau*tau*(t397 + t397 - q_rs*q_rs*t4*t5*2*1*1/t1**3/t1 - &
+        q_rs*q_rs*t4*t5*2*1*1/t1**3/t1 + t399 + t399 - q_rs*q_rs*t4*t5*1*1/t1**2/t1**2 - q_rs*q_rs*t4*t5*1* &
+        1/t1**2/t1**2 + t401 + t401 + t401 + t401 - q_rs*y_s*t2*1*1/t1**2/t1 - q_rs*y_s*t2*1*1/t1**2/t1 - &
+        q_rs*y_s*t2*1*1/t1**2/t1 - q_rs*y_s*t2*1*1/t1**2/t1)*t6*2 + tau*tau*t101*t101*2 + (gp*(q_rs*q_rs*x* &
+        t2*2*1*1/t1**3 + q_rs*q_rs*y*t4*2*1*1/t1**3)*2/q_r + tau*(q_rs*q_rs*t11*t4*2*1*1/q_r/t1**3 - q_rs* &
+        q_rs*t13*t2*2*1*1/q_r/t1**3 - q_rs*t103*t4*1/q_r/t1**2 - q_rs*t103*t4*1/q_r/t1**2 + t404 + t404 + &
+        t406*t4/q_r/t1 - t408*t2/q_r/t1))*t15*2 + (-gp*(q_rs*q_rs*x*t5*2*1*1/t1**3 + q_rs*q_rs*y*t3*2*1*1/ &
+        t1**3 - q_rs*x*x_s*1*1/t1**2 - q_rs*x*x_s*1*1/t1**2 - q_rs*y*y_s*1*1/t1**2 - q_rs*y*y_s*1*1/t1**2)* &
+        2/q_r + tau*(-q_rs*q_rs*t11*t3*2*1*1/q_r/t1**3 + q_rs*q_rs*t13*t5*2*1*1/q_r/t1**3 - q_rs*x_s*t13*1* &
+        1/q_r/t1**2 - q_rs*x_s*t13*1*1/q_r/t1**2 + t348 + t348 + t412 + t412 - q_rs*t104*t5*1/q_r/t1**2 - &
+        q_rs*t104*t5*1/q_r/t1**2 + t414 + t414 - y_s*t103*1/q_r/t1 - y_s*t103*1/q_r/t1 - t406*t3/q_r/t1 + &
+        t408*t5/q_r/t1))*t18*2 + t106*t106*2 + t109*t109*2)/real(2, kind=kind(0.0_dp))
+    h_q_zt_q_zf = q_r*q_rs*t115*1/real(2, kind=kind(0.0_dp)) + q_r*t1*(tau*t106*t113*2 + tau*t109* &
+        t114*2 + tau*t15*(t415 + t415 - q_rs*t112*t4*1/q_r/t1**2/t1 - q_rs*t112*t4*1/q_r/t1**2/t1)*2 + tau* &
+        t18*(t417 + t417 - q_rs*t111*t5*1/q_r/t1**2/t1 - q_rs*t111*t5*1/q_r/t1**2/t1 + x_s*t111*1/q_r/t1/ &
+        t1 - y_s*t112*1/q_r/t1/t1)*2)/real(2, kind=kind(0.0_dp))
+    h_q_zf_q_zf = q_r*t1*(tau*tau*t113*t113*2 + tau*tau*t114*t114*2)/real(2, kind=kind(0.0_dp))
+
+end subroutine flux_map_energy_chart
+
+! Generated by fortsym. Do not edit.
+! Generator: gen_flux_map
+! Generator revision: f7d51909b9311a796aa3572f7e98820a8d577ff6
+! Regenerate with: gen_flux_map from pinned FortSym build
+
 pure elemental subroutine flux_map_force_3d(r, x, y, x_r, x_f, x_z, x_rr, x_rf, x_rz, x_ff, x_fz, &
         x_zz, y_r, y_f, y_z, y_rr, y_rf, y_rz, y_ff, y_fz, y_zz, tau, taup, gp, gpp, pp, b_r, b_f, b_z, j_r, &
         j_f, j_z, f_r, f_f, f_z, m_r, m_f, m_z, jac)

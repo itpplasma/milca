@@ -6,12 +6,18 @@ program test_spline_fourier_flux_map
     ! 2. the Hessian action against central differences of the gradient;
     ! 3. Newton from u = rho e^(i theta) converges, |u| = 1 on the wall, and
     !    the energy agrees with the VMEC-direction spline-Fourier map of the
-    !    same resolution (both are upper bounds of the same minimum).
+    !    same resolution (both are upper bounds of the same minimum);
+    ! 4. the derivatives in the last-slot chart coefficients (free boundary):
+    !    dW/dc, d2W/du dc and d2W/dc2 against central differences;
+    ! 5. the circulation of the solved field at the wall agrees with the
+    !    VMEC-direction map's.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_spline_fourier_map, only: sf_map_t, sf_map_init, sf_map_set_profiles, &
         sf_map_set_boundary, sf_map_initial, sf_map_solve, sf_map_report_t, SF_OK
     use milca_spline_fourier_flux_map, only: sfu_map_t, sfu_report_t, sfu_init, sfu_start, &
-        sfu_energy, sfu_hessian, sfu_solve, sfu_dof, sfu_point, SFU_OK
+        sfu_energy, sfu_hessian, sfu_solve, sfu_dof, sfu_point, sfu_set_chart, &
+        sfu_chart_terms, sfu_circulation, SFU_OK
+    use milca_spline_fourier_free_boundary, only: sf_vacuum_circulation
     use milca_ideal_seed_3d, only: toroidal_profile_t
     implicit none
     type(sf_map_t) :: chart, basis, vmec
@@ -19,7 +25,7 @@ program test_spline_fourier_flux_map
     type(toroidal_profile_t) :: profile
     type(sf_map_report_t) :: vreport
     type(sfu_report_t) :: report
-    real(dp) :: bnd(4, -1:1, 0:1), h, wv, wc, sgn
+    real(dp) :: bnd(4, -1:1, 0:1), h, wv, wc, sgn, gc, gv
     real(dp), allocatable :: y0(:, :, :)
     integer :: status, failures
     failures = 0
@@ -48,6 +54,7 @@ program test_spline_fourier_flux_map
     call perturb()
     call check_gradient()
     call check_hessian()
+    call check_chart()
     fm%y = y0
     call sfu_solve(fm, 1e-11_dp, 100, report, status)
     wc = report%energy
@@ -56,6 +63,11 @@ program test_spline_fourier_flux_map
     call verdict('Newton status (0: converged)', real(status, dp), 0.0_dp)
     call verdict('max ||u| - 1| on the wall', wall_defect(), 1e-13_dp)
     call verdict('|W_CEMV/W_VMEC - 1|', abs(wc/wv - 1), 1e-5_dp)
+    call sfu_circulation(fm, chart, gc, status)
+    call sf_vacuum_circulation(vmec, gv, status)
+    print '(a,2es20.12)', 'wall circulation CEMV, VMEC direction ', gc, gv
+    ! B at the wall carries the field error, which W sees only squared
+    call verdict('|Gamma_CEMV/Gamma_VMEC - 1|', abs(gc/gv - 1), 1e-3_dp)
     if (failures > 0) error stop 'CEMV spline-Fourier consistency'
 contains
     real(dp) function psi_sign() result(sg)
@@ -159,6 +171,54 @@ contains
         ! fixed unknowns carry unit rows and a zero direction
         call verdict('Hessian action against central differences, relative', &
             norm2(hv - fd)/norm2(fd), 1e-6_dp)
+    end subroutine
+
+    subroutine check_chart()
+        real(dp), allocatable :: gc(:), hcc(:, :), huc(:, :), dcv(:), gcp(:), gcm(:), fdu(:), &
+            c0(:, :)
+        real(dp) :: gp(fm%b%nbasis, fm%b%nmode, 2), gm(fm%b%nbasis, fm%b%nmode, 2)
+        real(dp) :: w, wp, wm, w2p, w2m, fd
+        integer :: nc, nm, nb, c, slot, k, f, n
+        nm = chart%nmode; nb = chart%nbasis; nc = 2*nm
+        n = 2*fm%b%nbasis*fm%b%nmode
+        allocate (gc(nc), hcc(nc, nc), huc(n, nc), gcp(nc), gcm(nc), fdu(n))
+        c0 = chart%y(nb, :, 1:2)
+        dcv = [(0.02_dp*cos(1.7_dp*c), c = 1, nc)]
+        call sfu_chart_terms(fm, chart, gc, status, hcc, huc)
+        if (status /= SFU_OK) error stop 'chart terms'
+        call move_chart(c0, dcv, h); call sfu_energy(fm, wp, status, gradient=gp)
+        call sfu_chart_terms(fm, chart, gcp, status)
+        call move_chart(c0, dcv, -h); call sfu_energy(fm, wm, status, gradient=gm)
+        call sfu_chart_terms(fm, chart, gcm, status)
+        call move_chart(c0, dcv, 2*h); call sfu_energy(fm, w2p, status)
+        call move_chart(c0, dcv, -2*h); call sfu_energy(fm, w2m, status)
+        call move_chart(c0, dcv, 0.0_dp); call sfu_energy(fm, w, status)
+        fd = (8*(wp - wm) - (w2p - w2m))/(12*h)
+        call verdict('dW/dc against central differences, relative', &
+            abs(dot_product(gc, dcv) - fd)/abs(fd), 1e-7_dp)
+        do slot = 1, fm%b%nbasis
+            do f = 1, 2
+                do k = 1, fm%b%nmode
+                    fdu(sfu_dof(fm, slot, k, f)) = merge(0.0_dp, &
+                        (gp(slot, k, f) - gm(slot, k, f))/(2*h), fm%fixed(slot, k, f))
+                end do
+            end do
+        end do
+        call verdict('d2W/du dc against central differences, relative', &
+            norm2(matmul(huc, dcv) - fdu)/norm2(fdu), 1e-6_dp)
+        call verdict('d2W/dc2 against central differences, relative', &
+            norm2(matmul(hcc, dcv) - (gcp - gcm)/(2*h))/norm2((gcp - gcm)/(2*h)), 1e-6_dp)
+    end subroutine
+
+    subroutine move_chart(c0, dcv, t)
+        ! Last-slot chart coefficients c0 + t dcv (R modes, then Z modes).
+        real(dp), intent(in) :: c0(:, :), dcv(:), t
+        integer :: nm, nb
+        nm = chart%nmode; nb = chart%nbasis
+        chart%y(nb, :, 1) = c0(:, 1) + t*dcv(1:nm)
+        chart%y(nb, :, 2) = c0(:, 2) + t*dcv(nm + 1:)
+        call sfu_set_chart(fm, chart, status)
+        if (status /= SFU_OK) error stop 'moved chart'
     end subroutine
 
     subroutine verdict(label, value, tolerance)
