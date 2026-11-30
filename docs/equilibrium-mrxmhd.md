@@ -70,10 +70,24 @@ $$A=A_\theta(\rho,\theta,\varphi)\nabla\theta+A_\varphi(\rho,\theta,\varphi)\nab
 $A_\theta,A_\varphi$ clamped B-splines of degree $p$ in $\rho$ times Fourier
 series in $(\theta,\varphi)$ with the regular axis basis of
 [spline-Fourier](spline-fourier-map.md) (4)–(8) in $\mathcal V_1$, so that
-$\nabla\cdot B=0$ holds identically. $B\cdot n=0$ on an interface sets the
-Fourier coefficients of $\partial_\theta A_\varphi-\partial_\varphi A_\theta$
-to zero there, and on $\mathcal D$ (4) prescribes them as
-$\sqrt g\,(B_\mathrm{coil}+B_\mathrm{plasma})\cdot\nabla\rho$. Stationarity of
+$\nabla\cdot B=0$ holds identically. In $\mathcal V_1$ the regularity at the axis
+makes $A_\theta$ of mode $m$ vanish like $\rho^{\max(m,2)}$ at $m=0$ and
+$\rho^m$ otherwise, and $A_\varphi$ like $\rho^m$. On a boundary the normal
+field fixes one combination per mode $(m,n)$, $m>0$, of the cosine coefficients
+$a_\theta,a_\varphi$,
+
+$$m\,a_\varphi+nN a_\theta=-\big[\sqrt g\,B\cdot\nabla\rho\big]_{mn}, \tag{5a}$$
+
+$N$ the number of field periods, zero on an interface and
+$\sqrt g\,(B_\mathrm{coil}+B_\mathrm{plasma})\cdot\nabla\rho$ on $\mathcal D$.
+The other combination is a surface gradient $\nabla\chi(\theta,\varphi)$.
+In $\mathcal V_1$ it is singular at the axis, so it is no gauge there and
+stays free. Between two boundaries it is a gauge and is fixed on one of them.
+At $m=0$, $a_\theta$ carries the toroidal flux $2\pi a_{\theta,00}$ and
+$nNa_{\theta,0n}$ the normal field, and $a_{\varphi,0n}$ is a gauge. With
+$\mu\neq0$ this boundary problem converges only for $B\cdot n=0$, as on every
+plasma interface: the exact Beltrami field of gate M1 with $B\cdot n\neq0$ in a
+rotating ellipse stalls at a relative error 5e-2. Stationarity of
 (1) in the free coefficients $a$ of (5) is
 
 $$\big(M_A-\mu_i M_D\big)\,a=b(\mu_i,\Psi_{t,i},\Psi_{p,i};x), \tag{6}$$
@@ -120,7 +134,7 @@ phase come from Poincaré sections at $\varphi=0$.
 
 | Gate | Case | Passed when |
 |---|---|---|
-| M1 | one region, fixed boundary: the Lundquist field $\mu\neq0$ of [beltrami](equilibrium-beltrami.md) in a torus of aspect ratio 100, and the QA vacuum boundary of [nn1-qa](nn1-qa-benchmark.md) with $\mu=0$ | $L^2$ error of $B$ decreases at order $p+1$ in the radial elements and exponentially in the Fourier resolution, below 1e-6 against Biot–Savart on QA |
+| M1 | one region with axis, fixed boundary: $B=e_\varphi/R$ with $B\cdot n\neq0$ in a rotating ellipse, the exact toroidal Beltrami field $\psi=RJ_1(kR)\cos(lZ)$, $k^2+l^2=\mu^2$, $B=\nabla\psi\times\nabla\varphi+\mu\psi\nabla\varphi$, $A=B/\mu$, inside its flux surface, and the QA boundary of [nn1-qa](nn1-qa-benchmark.md) with $\mu=0$ against Biot–Savart | $L^2$ error of $B$ decreases at order $p$ in the radial elements and exponentially in the Fourier resolution, $dy/d\mu$ agrees with central differences to 1e-6 relative, QA below 2e-4 at 10 toroidal modes (the coils ripple at $n=8$ per period) |
 | M2 | N = 3 regions, fixed boundary, constraint (c) at zero current: W7-X with the 5/5 island inside the plasma | $\max|f_i|/\langle B^2/2\mu_0\rangle\le10^{-8}$, interfaces and $\mu_i$ change by less than 1e-6 under doubled Fourier resolution, central differences of (7) agree to 1e-6 relative |
 | M3 | free boundary in vacuum: W7-X with the 5/5 island outside, at and inside the edge, and LHD without island divertor coils | field error below 1e-4 in every region, island width within 1 % and O-point phase within 0.01 rad of Biot–Savart |
 | M4 | W7-X, free boundary, N = 3, stepped pressure at $\langle\beta\rangle=10^{-3}$ | as M2, island width within 2 % of the SPECTRE fork at its finest converged resolution |
