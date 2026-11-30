@@ -8,14 +8,15 @@ module coil_box_setup
     use milca_makegrid_circuits, only: makegrid_circuits_read
     use milca_coils_3d, only: coil_mu0
     use milca_equilibrium_state, only: equilibrium_field_t, EQ_BR, EQ_BPHI, EQ_BZ
-    use milca_island_diagnostics, only: island_trace_options_t, island_trace
+    use milca_island_diagnostics, only: island_trace_options_t, island_trace, &
+        island_point_t, island_width_t, island_periodic_point, island_width
     use milca_mhd_mesh, only: flux_mesh_t, flux_mesh_build
     use milca_equilibrium_nonnested, only: free_b_field_t, nn_build
     use milca_nonnested_mapped, only: nn_map_t, nn_map_build, nn_map_point, nn_map_position
     use fortfem_meridian_feec_n, only: meridian_qgrad
     implicit none
     private
-    public :: box_build, poincare, map_jacobian_range, coil_field_t
+    public :: box_build, poincare, island_chains, map_jacobian_range, coil_field_t
 
     type, extends(equilibrium_field_t) :: coil_field_t
         ! Closed-form segment field of the box coils at (R, Z, phi).
@@ -211,4 +212,101 @@ contains
         write (*, '(a,2es11.3,a,i0,a,3f9.4)') 'map Jacobian min/max= ', jmin, jmax, &
             ' failed points= ', bad, ' min at (R,Z,phi)= ', xmin
     end subroutine
+    subroutine island_chains(field, base, map, turns, m, n, bracket, reach, distance)
+        ! Periodic points of the chains closing after turns(k) toroidal turns,
+        ! seeded on Z = 0 of the section phi = 0 (the symmetry line of a
+        ! stellarator-symmetric box) inside bracket(:, k) (physical R, m), in
+        ! the box field (reference coordinates, written mapped to physical)
+        ! and in the closed-form Biot-Savart field. A point with residue in
+        ! (0, 1) is an O-point; with reach(k) > 0 its libration width is
+        ! measured on the ray from the section centre through it, reach(k)
+        ! (m) to either side.
+        class(equilibrium_field_t), intent(in) :: field
+        type(free_b_field_t), intent(in) :: base
+        type(nn_map_t), intent(in) :: map
+        integer, intent(in) :: turns(:), m(:), n(:)
+        real(dp), intent(in) :: bracket(:, :), reach(:)
+        ! Largest distance (m) between the box and Biot-Savart points.
+        real(dp), intent(out) :: distance
+        type(coil_field_t) :: cq
+        type(island_trace_options_t) :: opt
+        real(dp) :: c(2), cp(2), pts(2, 2)
+        integer :: k, st
+        distance = 0
+        c = ref_centre()
+        call nn_map_position(base, map, c, 0.0_dp, cp, st)
+        if (st /= 0) error stop 'island_chains: section centre'
+        write (*, '(a)') 'chain field kind R Z (m) residue closure width (m)'
+        do k = 1, size(turns)
+            if (turns(k) < 1) cycle
+            call chain(field, [reference_r(bracket(1, k)), reference_r(bracket(2, k))], &
+                c, .true., pts(:, 1))
+            call chain(cq, bracket(:, k), cp, .false., pts(:, 2))
+            distance = max(distance, norm2(pts(:, 1) - pts(:, 2)))
+        end do
+    contains
+        subroutine chain(f, b, centre, mapped, x)
+            class(equilibrium_field_t), intent(in) :: f
+            real(dp), intent(in) :: b(2), centre(2)
+            logical, intent(in) :: mapped
+            real(dp), intent(out) :: x(2)
+            type(island_point_t) :: pt
+            type(island_width_t) :: wd
+            real(dp) :: s, dir(2), e(2, 2), y(2), w
+            integer :: j, st
+            character(5) :: name
+            name = merge('box  ', 'coils', mapped)
+            call island_periodic_point(f, [sum(b)/2, 0.0_dp], 0.0_dp, turns(k), centre, &
+                m(k), n(k), opt, pt, symmetry_bracket=b)
+            if (pt%status /= 0) then
+                write (*, '(i5,1x,a,a,i0)') k, name, ' no periodic point, status ', pt%status
+                error stop 'island_chains: periodic point'
+            end if
+            x = pt%x
+            if (mapped) call nn_map_position(base, map, pt%x, 0.0_dp, x, st)
+            w = -1
+            if (pt%residue > 0 .and. pt%residue < 1 .and. reach(k) > 0) then
+                s = norm2(pt%x - centre); dir = (pt%x - centre)/s
+                call island_width(f, [s - reach(k), s + reach(k)], s, centre, dir, 0.0_dp, &
+                    real(32*turns(k), dp), m(k), n(k), opt, section_r, 'R (m)', wd)
+                if (wd%status == 0) then
+                    do j = 1, 2
+                        y = centre + wd%edge(j)*dir
+                        e(:, j) = y
+                        if (mapped) call nn_map_position(base, map, y, 0.0_dp, e(:, j), st)
+                    end do
+                    w = norm2(e(:, 2) - e(:, 1))
+                end if
+            end if
+            write (*, '(i5,1x,a,1x,a,2f12.6,2es11.3,f10.5)') k, name, &
+                merge('O', 'X', pt%residue > 0 .and. pt%residue < 1), x, pt%residue, &
+                pt%closure, w
+        end subroutine
+        function reference_r(r) result(u)
+            ! Reference R on Z = 0 that the map takes to physical R on Z = 0,
+            ! by bisection between the inboard and outboard wall points.
+            real(dp), intent(in) :: r
+            real(dp) :: u, a, b, y(2)
+            integer :: i, st
+            call ref_polar(1.0_dp, acos(-1.0_dp), y); a = y(1)
+            call ref_polar(1.0_dp, 0.0_dp, y); b = y(1)
+            do i = 1, 60
+                u = (a + b)/2
+                call nn_map_position(base, map, [u, 0.0_dp], 0.0_dp, y, st)
+                if (st /= 0) error stop 'island_chains: bracket outside the box'
+                if (y(1) < r) then
+                    a = u
+                else
+                    b = u
+                end if
+            end do
+        end function
+    end subroutine
+
+    pure function section_r(x) result(r)
+        real(dp), intent(in) :: x(2)
+        real(dp) :: r
+        r = x(1)
+    end function
+
 end module coil_box_setup
