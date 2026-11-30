@@ -1612,7 +1612,8 @@ set_tests_properties(equilibrium_nested_spline-fourier-w7x-standard PROPERTIES
 # measured 3e-11 in W and 2e-5 m on the axis.
 add_executable(test_spline_fourier_gvec_app test/test_spline_fourier_gvec_app.f90)
 target_link_libraries(test_spline_fourier_gvec_app PRIVATE milca_io)
-foreach(case analytic_gs_elliptok tokamak_gvecrun qa_lowres li383_lowres w7x)
+foreach(case analytic_gs_elliptok tokamak_gvecrun qa_lowres li383_lowres w7x qh_reactor_lowres
+        label_qa)
     set(dir ${CMAKE_SOURCE_DIR}/test/data/gvec-match/public/${case})
     file(STRINGS ${dir}/case.txt spec)
     separate_arguments(spec UNIX_COMMAND "${spec}")
