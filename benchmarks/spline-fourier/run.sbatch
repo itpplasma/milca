@@ -33,13 +33,23 @@ case $k in
     sf-L3) sf 16 4 10 8 ;;
     sf-L4) sf 24 4 12 10 ;;
     sf-REF) sf 32 5 14 12 ;;
+    sfs-L1) sf 8 3 6 6 "stationary = .true.," ;;
+    sfs-L2) sf 12 3 8 7 "stationary = .true.," ;;
+    sfs-L3) sf 16 4 10 8 "stationary = .true.," ;;
+    sfs-L4) sf 24 4 12 10 "stationary = .true.," ;;
+    sfs-REF) sf 32 5 14 12 "stationary = .true.," ;;
     cemv-L1) sf 8 3 6 6 "direction = 'cemv'," ;;
     cemv-L2) sf 12 3 8 7 "direction = 'cemv'," ;;
     cemv-L3) sf 16 4 10 8 "direction = 'cemv'," ;;
     cemv-L4) sf 24 4 12 10 "direction = 'cemv'," ;;
     cemv-REF) sf 32 5 14 12 "direction = 'cemv'," ;;
+    cemvs-L3) sf 16 4 10 8 "direction = 'cemv', cemv_chart = 'solved', stationary = .true.," ;;
+    cemvs-L4) sf 24 4 12 10 "direction = 'cemv', cemv_chart = 'solved', stationary = .true.," ;;
+    cemvs-REF) sf 32 5 14 12 "direction = 'cemv', cemv_chart = 'solved', stationary = .true.," ;;
     tri-24) milca "boundary_nodes = 24, degree = 3, map_ntor = 6," ;;
     tri-fine) milca "boundary_nodes = 32, degree = 4, map_ntor = 8," ;;
+    tris-24) milca "boundary_nodes = 24, degree = 3, map_ntor = 6, stationary = .true.," ;;
+    tris-fine) milca "boundary_nodes = 32, degree = 4, map_ntor = 8, stationary = .true.," ;;
     vmecpp-101) $GUARD $GUARD_GIB $PY $S/benchmarks/cemv-vs-vmec/run_vmecpp.py "$deck" out \
         --ns 101 --mpol 8 --ntor 6 --ftol 1e-12 --threads 8 > run.log 2>&1 ;;
     vmecpp-201) $GUARD $GUARD_GIB $PY $S/benchmarks/cemv-vs-vmec/run_vmecpp.py "$deck" out \
