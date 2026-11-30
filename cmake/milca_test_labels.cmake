@@ -523,6 +523,8 @@ milca_test_labels(gs_response_3d_ideal_error_contract fast CLASSES apps mhd
     TARGETS gs_response_3d)
 milca_test_labels(mhd_shield_torus_nrad_convergence fast CLASSES mhd
     TARGETS test_mhd_shield_torus)
+milca_test_labels(flux_mesh_coarse_wall fast CLASSES mhd
+    TARGETS test_flux_mesh_coarse_wall)
 milca_test_labels(flux_mesh_axis_interpolation_order fast CLASSES mhd
     TARGETS test_flux_mesh_axis)
 milca_test_labels(mhd_closure_tearing_delta_prime slow CLASSES mhd

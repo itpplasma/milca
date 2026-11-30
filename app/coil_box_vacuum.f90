@@ -15,14 +15,14 @@ program coil_box_vacuum
     character(len=512) :: coils_file = '', wall_file = '', arg
     real(dp) :: extcur(64) = 0, tolerance = 1.0e-10_dp
     integer :: period = 1, nring = 8, ncore = 8, nthmax = 256, order = 2, modes = 4
-    integer :: map_modes = 8, nphi = 0, nphi_error = 0
+    integer :: map_modes = 8, nphi = 0, nphi_error = 0, nth_wall = 0
     integer :: trace_lines = 0, trace_periods = 100
     real(dp) :: trace_u0 = 0.5_dp, trace_u1 = 0.95_dp
     character(len=512) :: trace_file = 'poincare.txt'
     ! A test gate: stop with an error if the L2 field error exceeds it.
     real(dp) :: max_error = huge(1.0_dp)
     namelist /box/ coils_file, wall_file, extcur, period, nring, ncore, nthmax, &
-        order, modes, map_modes, nphi, nphi_error, tolerance, trace_lines, &
+        order, modes, map_modes, nphi, nphi_error, nth_wall, tolerance, trace_lines, &
         trace_periods, trace_u0, trace_u1, trace_file, max_error
     type(free_b_field_t), target :: field
     type(nn_map_t), target :: map
@@ -40,7 +40,7 @@ program coil_box_vacuum
     call system_clock(c0, rate)
 
     call box_build(trim(coils_file), trim(wall_file), extcur, period, nring, ncore, &
-        nthmax, order, modes, map_modes, nphi, field, map)
+        nthmax, order, modes, map_modes, nphi, field, map, nth_wall=nth_wall)
     call nn_mapped_cartesian_data(field, map, nphi, box_potential, data, st)
     if (st /= 0) error stop 'data (map Jacobian not positive?)'
     call nn_mapped_solve(field, map, nphi, data, tolerance, report, st)

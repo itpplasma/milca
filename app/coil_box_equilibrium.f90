@@ -25,7 +25,7 @@ program coil_box_equilibrium
     character(len=512) :: coils_file = '', wall_file = '', arg
     real(dp) :: extcur(64) = 0, tolerance = 1.0e-10_dp
     integer :: period = 1, nring = 8, ncore = 8, nthmax = 256, order = 2, modes = 4
-    integer :: map_modes = 8, nphi = 0, nphi_error = 0
+    integer :: map_modes = 8, nphi = 0, nphi_error = 0, nth_wall = 0
     integer :: trace_lines = 0, trace_periods = 100
     real(dp) :: trace_u0 = 0.5_dp, trace_u1 = 0.95_dp, max_error = huge(1.0_dp)
     ! A test gate on the largest distance (m) between the box and the
@@ -33,7 +33,7 @@ program coil_box_equilibrium
     real(dp) :: max_trace_distance = huge(1.0_dp)
     character(len=512) :: trace_file = 'poincare.txt'
     namelist /box/ coils_file, wall_file, extcur, period, nring, ncore, nthmax, &
-        order, modes, map_modes, nphi, nphi_error, tolerance, trace_lines, &
+        order, modes, map_modes, nphi, nphi_error, nth_wall, tolerance, trace_lines, &
         trace_periods, trace_u0, trace_u1, trace_file, max_error, max_trace_distance
     real(dp) :: chi_perp = 1, chi_ratio = 1.0e4_dp, g_par = 1, g_ratio = 1.0e4_dp
     real(dp) :: decades = 1, newton_tolerance = 1.0e-10_dp
@@ -74,7 +74,7 @@ program coil_box_equilibrium
     if (nphi == 0) nphi = 4*modes + 4
     call system_clock(c0, rate)
     call box_build(trim(coils_file), trim(wall_file), extcur, period, nring, ncore, &
-        nthmax, order, modes, map_modes, nphi, field, map, split=.true.)
+        nthmax, order, modes, map_modes, nphi, field, map, split=.true., nth_wall=nth_wall)
     lay = nc_layout(field)
     allocate (x(lay%n))
     x = 0
