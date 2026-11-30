@@ -23,9 +23,7 @@ that owns the proposed change. In particular:
 - docs/reacting-partially-ionized.md before low-temperature, reacting-gas,
   EEDF, dielectric/electrode or large-chemistry work;
 - docs/radiation.md before adding opacity, diffusion/moment or photon transport;
-- docs/software-engineering.md before nontrivial architecture/refactoring work;
 - docs/equilibria-inference.md before equilibrium/import/reconstruction work;
-- docs/interface-reproducibility.md before configuration, I/O, UX or cluster-facing work;
 - docs/representations.md for Eulerian/semi-Lagrangian/particle/blob,
   full-f/delta-f, PIC/PIF and deterministic/QMC/MC choices;
 - docs/student-laboratory.md for early priorities;
@@ -138,7 +136,6 @@ the scientific implementation.
 
 ## Software-engineering rules
 
-The full policy is [docs/software-engineering.md](docs/software-engineering.md).
 These rules are hard constraints:
 
 - **KISS:** implement the simplest complete design for the current vertical

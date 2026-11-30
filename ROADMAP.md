@@ -1,10 +1,11 @@
-# MILCA roadmap — active work first
+# MILCA roadmap
 
-Status: 2026-11-20. **This is the only active priority list.** Issues not listed here are
+**This is the only active priority list.** Issues not listed here are
 backlog, not instructions to implement. Physics specifications and long-range
-scope remain in [DESIGN.md](DESIGN.md), [the capability catalogue](docs/capability-catalogue.md),
+scope are in [DESIGN.md](DESIGN.md), [the capability catalogue](docs/capability-catalogue.md),
 [the model graph](docs/model-graph.md), and the
 [previous detailed milestone plan](https://github.com/itpplasma/milca/blob/94caec95e474bd23640278c5e03b50204943f369/ROADMAP.md).
+Each item below names the document that holds its mathematics.
 
 ## Mission and division of work
 
@@ -12,7 +13,7 @@ MILCA is the group's fast-moving, independently verifiable **physics and numeric
 laboratory**, not a requirement that everyone use one executable. Established
 specialized codes (GORILLA, SIMPLE, NEO-2, MARS, BEAMS3D, VMEC++, etc.) are
 independent products, competitors, consumers and scientific comparators.
-Improve them through focused, independently evidenced upstream PRs; their
+Improve them through focused, independently evidenced upstream PRs. Their
 maintainers decide adoption and review. Do not transfer MILCA implementations
 into comparator codes just to obtain agreement.
 
@@ -22,21 +23,24 @@ features or raw runtime alone. Keep the group's human effort on physics.
 
 ## Current work (ordered by priority)
 
-| Priority | Work package and next gate | Tracked work |
+| Priority | Work package and next gate | Mathematics |
 |---|---|---|
-| **P0** | **Restore trustworthy gates:** finish the adaptive NTV mesh error/size-limit defects (refinement and band joins are capped since #372 and #382; the initial mesh of an energy can still exceed the limit); investigate open nightly and equilibrium timeout failures. Do not accept an accuracy or resource claim when its gate was bypassed. | [#363](https://github.com/itpplasma/milca/issues/363), [#362](https://github.com/itpplasma/milca/issues/362), [#259](https://github.com/itpplasma/milca/issues/259), [#145](https://github.com/itpplasma/milca/issues/145) |
-| **P1a** | **NTV/neoclassical physics:** converge device-case observables (data outside the repository) with explicit model/convention match, resolution, error and cost; focus on unresolved resonant-ion discrepancies. Finish the currently exercised collision/source work: the energy-coupled kernel with finite orbit width on the hp orbit-class mesh (stacked branches `ntv/a01` to `ntv/a05`) and the torque density in real space. | [#233](https://github.com/itpplasma/milca/issues/233), [#197](https://github.com/itpplasma/milca/issues/197), [#198](https://github.com/itpplasma/milca/issues/198), [#369](https://github.com/itpplasma/milca/issues/369) |
-| **P1d** | **Drift-kinetic transport at NEO-2 feature parity, helical core first (Chris, 2026-11-19):** local 3D transport, bootstrap current and conductivity on general 3D surfaces without stellarator symmetry, the prescribed in-surface potential drive with local parallel current, helical-core geometry, quasineutral Phi_1, then the rest of the tracker in dependency order. Each slice is checked against an analytic limit, a published result or SFINCS. | [#198](https://github.com/itpplasma/milca/issues/198), [#194](https://github.com/itpplasma/milca/issues/194), [#220](https://github.com/itpplasma/milca/issues/220), [#221](https://github.com/itpplasma/milca/issues/221), [#222](https://github.com/itpplasma/milca/issues/222), [#224](https://github.com/itpplasma/milca/issues/224) |
-| **P1b** | **3D equilibrium, nested and with islands, fixed and free boundary:** one residual and one state for every topology, in at most the time of the fastest comparator at the same accuracy: the VMEC implementations, GVEC and DESC on nested cases, SPECTRE and SIESTA on island cases. Gates E1 to E10 of the [P1b procedure](#p1b-procedure). Next, by the [equilibrium roadmap](docs/equilibrium-roadmap.md) (P0–P6): finish the verification of the 3D flux map, compare it head to head with the Lagrangian map (its inverse) against VMEC++, choose the ideal core from that, then couple it to models without imposed surfaces, first in axisymmetry against Grad–Shafranov. Every equilibrium provides its Jacobian and kinetic-energy mass to P1e. | [plan](docs/equilibrium-roadmap.md), [benchmark](https://github.com/itpplasma/benchmark_vmec), [free-boundary plan](docs/free-boundary-ale.md), [islands](docs/island-equilibrium.md) |
-| **P1c** | **Drift-wave turbulence for the resonant-layer response:** spectra, correlation scales and transport coefficients at one rational surface ([drift-turbulence.md](docs/drift-turbulence.md)). The linear fluid roots (stage L), Hasegawa-Wakatani turbulence with its saturated-flux benchmark (stage HW) and the homogeneous two-dimensional step of the drift-Alfven model (stage DA) are in; next is stage DA beyond the homogeneous periodic box. | [#371](https://github.com/itpplasma/milca/pull/371), [#379](https://github.com/itpplasma/milca/pull/379), [#383](https://github.com/itpplasma/milca/pull/383) |
-| **P1e** | **Global 3D MHD stability with and without islands:** a fixed- and free-boundary stability capability for 3D equilibria with nested surfaces, islands and stochastic regions that matches or exceeds the published capabilities of CAS3D, CASTOR3D, TERPSICHORE and DCON (unstable global modes, marginal points, stable spectra, wall and vacuum response), with certified errors, derivatives with respect to equilibrium and design parameters, and cost per observable at accepted accuracy as the figure of merit. States with islands use the Jacobian of the same equilibrium residual under a declared constraint class ([islands](docs/stability.md#stability-of-equilibria-with-islands)). Built under the procedure below; each rung starts when the P1b gate of its equilibrium has passed, as listed in [stages](docs/stability.md#stages). | [specification](docs/stability.md#global-3d-ideal-mhd-stability-p1e) |
-| **P1f** | **Visco-resistive MHD on the resistive time scale:** how the q profile of a driven tokamak core evolves and which stationary states it reaches, on the ladder of symmetry reductions of the one visco-resistive residual. Each rung is run as time evolution, Newton steady state and spectrum, and checked against its parent and a published reference. Order: the source-free axisymmetric torus (L2, gate RM-B11: uniform loop voltage, steady state with flows, the low-Hartmann-number flow of Bates and Montgomery 1998); the loop-voltage ledger of the helical cylinder (L1, RM-B13); the surface-averaged background (L0, RM-B12); the torus with n = 0, 1 (L4). The few-harmonic rung L3 and the mean-field closure LM wait for L4. Resistive spectra are the Jacobian eigenproblem of P1e. | [model ladder](docs/nonlinear-resistive-mhd.md#model-ladder-on-the-resistive-time-scale), [torus case](docs/vrmhd-torus.md#steady-ohmic-state) |
-| **P1g** | **Radiation collisions and QED (started 2026-11-15):** relaxation and power balance of a hot magnetized electron-ion plasma with radiation at p-¹¹B and D-³He conditions and at runaway energies. Order: tree-level QED kernels (electron-ion and electron-electron bremsstrahlung, Møller, Compton, pair creation and annihilation) generated by FortSym and checked against closed forms; relativistic bremsstrahlung loss rates against published fits; radiation friction, then the full radiation collision operator with a declared photon distribution and the measured defect of the friction-only reduction; thermal pair balance against Svensson (1982); the p-¹¹B and D-³He power balance with synchrotron wall reflection through a declared reflection coefficient. | [QED and radiation](docs/qed-radiation.md#first-slice-p1g) |
+| **P0** | **Trustworthy gates:** the initial adaptive NTV mesh of an energy must respect the size limit, and nightly and equilibrium timeout failures are investigated. No accuracy or resource claim is accepted when its gate was bypassed. | [drift kinetics](docs/drift-kinetics.md) |
+| **P1a** | **NTV/neoclassical physics:** converge device-case observables (data outside the repository) with explicit model/convention match, resolution, error and cost, focused on unresolved resonant-ion discrepancies. Finish the energy-coupled kernel with finite orbit width on the hp orbit-class mesh and the torque density in real space. | [drift kinetics](docs/drift-kinetics.md), [collisions](docs/collisions.md) |
+| **P1d** | **Drift-kinetic transport at NEO-2 feature parity, helical core first:** local 3D transport, bootstrap current and conductivity on general 3D surfaces without stellarator symmetry, the prescribed in-surface potential drive with local parallel current, helical-core geometry, quasineutral Phi_1, then the rest in dependency order. Each slice is checked against an analytic limit, a published result or SFINCS. | [drift kinetics](docs/drift-kinetics.md), [extensions](docs/drift-kinetics-extensions.md) |
+| **P1b** | **3D equilibrium, nested and with islands, fixed and free boundary:** one residual and one state for every topology, in at most the time of the fastest comparator at the same accuracy (VMEC implementations, GVEC and DESC on nested cases, SPECTRE and SIESTA on island cases). Gates E1 to E12 of the [P1b procedure](#p1b-procedure). Order by the [equilibrium roadmap](docs/equilibrium-roadmap.md) (P0–P6): verify the 3D flux map, compare it head to head with the Lagrangian map (its inverse) against VMEC++, choose the ideal core from that, then couple it to models without imposed surfaces, first in axisymmetry against Grad–Shafranov. Every equilibrium provides its Jacobian and kinetic-energy mass to P1e. | [equilibrium roadmap](docs/equilibrium-roadmap.md), [free boundary](docs/free-boundary-ale.md), [islands](docs/island-equilibrium.md), [benchmark](https://github.com/itpplasma/benchmark_vmec) |
+| **P1c** | **Drift-wave turbulence for the resonant-layer response:** spectra, correlation scales and transport coefficients at one rational surface. Next: stage DA beyond the homogeneous periodic box. | [drift turbulence](docs/drift-turbulence.md) |
+| **P1e** | **Global 3D MHD stability with and without islands:** fixed- and free-boundary stability of 3D equilibria with nested surfaces, islands and stochastic regions that matches or exceeds the published capabilities of CAS3D, CASTOR3D, TERPSICHORE and DCON (unstable global modes, marginal points, stable spectra, wall and vacuum response), with certified errors, derivatives with respect to equilibrium and design parameters, and cost per observable at accepted accuracy as figure of merit. States with islands use the Jacobian of the same equilibrium residual under a declared constraint class. Each rung starts when the P1b gate of its equilibrium has passed. | [specification](docs/stability.md#global-3d-ideal-mhd-stability-p1e), [islands](docs/stability.md#stability-of-equilibria-with-islands), [stages](docs/stability.md#stages) |
+| **P1f** | **Visco-resistive MHD on the resistive time scale:** how the q profile of a driven tokamak core evolves and which stationary states it reaches, on the ladder of symmetry reductions of the one visco-resistive residual. Each rung runs as time evolution, Newton steady state and spectrum, checked against its parent and a published reference. Order: source-free axisymmetric torus (L2, gate RM-B11), loop-voltage ledger of the helical cylinder (L1, RM-B13), surface-averaged background (L0, RM-B12), torus with n = 0, 1 (L4). L3 and the mean-field closure LM wait for L4. Resistive spectra are the Jacobian eigenproblem of P1e. | [model ladder](docs/nonlinear-resistive-mhd.md#model-ladder-on-the-resistive-time-scale), [torus](docs/vrmhd-torus.md#steady-ohmic-state) |
+| **P1g** | **Radiation collisions and QED:** relaxation and power balance of a hot magnetized electron-ion plasma with radiation at p-¹¹B and D-³He conditions and at runaway energies. Order and gate in the [first slice](#p1g-first-slice). | [QED and radiation](docs/qed-radiation.md#first-slice) |
 
-P1g started on 2026-11-15; its gate is in [its first slice](docs/qed-radiation.md#first-slice-p1g).
-P1d is active since 2026-11-19. P1a to P1c and P1f are **existing active campaigns**, not a proposal to restart them. Each
-campaign closes a specific observable-level verification gate before adding
-adjacent scope. Document unresolved discrepancies explicitly.
+Each campaign closes a specific observable-level verification gate before
+adding adjacent scope. Unresolved discrepancies are documented explicitly.
+
+### P0 and P1a open work
+
+- Drift-kinetic transport: a finite-width counterpart of the collisional f_10 source, trapped rows of the hp mesh aligned with the conserved-pitch levels across the precession-reversal resonance, and solver conditioning checked before the x = 0 density-conservation condensation moves into the pitch-element NTV solver ([lessons](docs/lessons/drift-kinetic-transport.md)).
+- Collision interface: model selection and batch apply first, jvp and certificate-bound actions when a capability needs them. A small Fortran descriptor becomes the single source of capability reporting at the first executable collision stage. Hirshman-Sigmar and Sugama are later named choices, not prerequisites for nonlinear Landau. Novelty of the certified full-orbit relativistic collision hierarchy is an open prior-art question ([collisions](docs/collisions.md)).
 
 ### P1b procedure
 
@@ -50,16 +54,16 @@ runs every code on the test inputs of all their repositories, plus the island
 cases below. Accuracy is the deviation of physical outputs (volume, magnetic
 energy, axis, iota profile, B on the boundary, island width and phase) from a
 resolution-converged MILCA reference of the same case, with each comparator's
-deviation from it recorded; residuals of different codes are not compared.
+deviation from it recorded. Residuals of different codes are not compared.
 Time is wall time including setup, on the same node and thread count. A case
 MILCA cannot take is classified as unsupported input, conversion failure,
 solver failure or timeout. G-gates are those of
 [islands](docs/island-equilibrium.md#verification-ladder-before-machines).
 
 E1 to E5 and E11 (nested) and E6 to E10 and E12 (islands) are two chains,
-each in order. E4 needs only E2, E11 needs E1, and E12 needs E7 and E11. A failed gate is recorded with its cause, not relaxed, and the
-existing convergence gates of the non-nested (NN1, NN2), island and Beltrami
-lanes stay.
+each in order. E4 needs only E2, E11 needs E1, and E12 needs E7 and E11. A
+failed gate is recorded with its cause, not relaxed, and the convergence gates
+of the non-nested (NN1, NN2), island and Beltrami lanes stay.
 
 | Gate | Case | Comparators | Passed when |
 |---|---|---|---|
@@ -69,66 +73,161 @@ lanes stay.
 | E4 | nested free boundary: finite pressure from a displaced seed, a stellarator with coil currents, then the coil currents reconstructed | VMEC++ with refined mgrid, GVEC with coils; Biot-Savart and virtual casing | Newton converges without stalls; the vacuum-field error converges with the plasma mesh; G8 |
 | E5 | every free-boundary deck of the benchmark | VMEC++, VMEX, PARVMEC | as E1 |
 | E6 | islands, fixed boundary: classical stellarator with 1/2 and 3/5 islands; the fixed-boundary QA vacuum case of SPECTRE's paper | SIESTA, SPECTRE | G7; O- and X-points within the estimated error |
-| E7 | ideal limit and current constraint with islands: the ideal-limit sequence of [islands](docs/island-equilibrium.md#execution-order-and-status-9-november-2026), prescribed I(s) | SIESTA; SPEC with prescribed current (Baillod et al., J. Plasma Phys. 87, 905870403, 2021) | residual floor reported along the sequence; island observables within the estimated error |
+| E7 | ideal limit and current constraint with islands: the ideal-limit sequence of [islands](docs/island-equilibrium.md#execution-order), prescribed I(s) | SIESTA; SPEC with prescribed current (Baillod et al., J. Plasma Phys. 87, 905870403, 2021) | residual floor reported along the sequence; island observables within the estimated error |
 | E8 | islands, free boundary: classical stellarator at finite beta | SPECTRE | G8 and G7 |
 | E9 | island divertor and stochastic edge: LHD n = 1 resonant perturbation; the stochastic edge of the CFQS stellarator | SPECTRE on closed field lines; HINT and PIES published results | G10 for LHD; CFQS against published HINT field-line plots; open-field-line cases by internal convergence only |
 | E10 | machine resolution: matrix-free actions, mode-block preconditioning, hp refinement at islands | SPECTRE, SIESTA | time and memory at matched island observables at most those of the fastest comparator |
 | E11 | profiles as the frozen flux form (0, chi'(s), Phi'(s)) with chi'^2 + Phi'^2 > 0 instead of iota and Phi: axisymmetric reversed-field pinch through its reversal surface Phi' = 0, then a single-helical-axis pinch state | VMEC2000 with LRFP (poloidal-flux label); SPEC for the helical state | as E1; reversal surface and helical axis within the estimated error |
 | E12 | n = 0 resonance: tokamak with iota through zero, where every n = 0 displacement is resonant; inertia of the constrained Hessian at the iota = 0 surface under refinement, then the state with n = 0 islands (ideal current sheet and relaxed) | PARVMEC (nested state); SPEC | inertia reported under refinement; island observables as E6 |
 
+Every new equilibrium gate includes a realistic B_phi/B_pol >= 10, a
+low-shear case and degree >= 3, removes null directions by constraints from
+the first version, and states a cause only with the run that isolates it
+([lane audit](docs/equilibrium-lane-audit.md)).
+
+### P1b open work
+
+Ideal core and formulation choice:
+
+- Flux map against Lagrangian map: the decisive comparison for the ideal formulation, with the Lagrangian map's cost above VMEC++ in 3D fixed boundary and its shell folds on strongly shaped decks as the weaknesses to address. A shared treatment of stiff parameters (continuation driver, merit function tolerating the curved constraint) serves label formulation, flux map and NN2. Untested: enrichment V1 + span{f_k(chi_h) h} for constrained A, frozen-map relabelling ([lane audit](docs/equilibrium-lane-audit.md), [free boundary](docs/free-boundary-ale.md)).
+- Flux map (CEMV) ([flux map](docs/flux-map.md)):
+  - a rule for the solver mode (minimise or stationary) per run, since minimising W can leave the target branch,
+  - the cause of the negative Hessian eigenvalues of the sheared Landreman case that grow with toroidal resolution (pressure-driven instability unbounded in n or a pressure-term defect), with the Mercier criterion of the two analytic states,
+  - the force-balance floor of the Landreman family beyond 4 cells,
+  - eta_B parity with VMEC++ at degree 3 or 4, including the rise near the CTH axis,
+  - gauge rows for the soft k(s) directions that keep the 3D factorisation sparse,
+  - a toroidal basis with local support or a Krylov solver before time comparisons with VMEC++,
+  - a stable 3D projection of B_phi (candidate: commuting projection in mixed form),
+  - section meshes whose correspondence does not slide with phi, with a certificate between planes,
+  - QH against a third code, QA and QH axis at degree 3 on more planes, Hessian of W equal to the ideal delta W at gamma = 0,
+  - QI decks, a non-symmetric equilibrium, free boundary and region coupling,
+  - Lagrangian VMEC mode: Newton step limit and map folding at fine resolution, degree-3 energy order 4 instead of 6,
+  - a literature search on prior work on the direct map before publication.
+- Regions at separatrices and X-lines: the flux map ends at a chosen good surface s = s_i inside each separatrix, and NN2, Beltrami or vacuum fills the layer, X-lines, open field lines and chaotic volumes. Interface conditions (B.n = 0, continuous tangential A, balance of p + B^2/2, a transport-flux law) are derived from the variation of the shared interface, with s_i an unknown that the mesh follows. Open: choice of s_i and a review of NN2 against these needs. Diverted axisymmetric tokamaks stay in the Grad-Shafranov lane ([flux map](docs/flux-map.md), [label plan](docs/eulerian-label-plan.md)).
+- Ideal map N1: Newton-Krylov with the per-n L4 preconditioner and the identity Hessian = L4_n, the prescribed-q GS linearisation identity at N = 0, a current-constrained f(chi), 3D and free-boundary cases with a map-to-core adapter and the D3 gate, convergence of the shaped P3 nested-seed ladder (candidate: nested omega solve), the cause of the shaped P6 exact-flux ladder staying below order 6.6, order k + 1 with margin in the P2 seed-return gate ([ideal map](docs/ideal-map-3d.md)).
+- GLL carrier (p = 6–8, five-patch O-grid) stays a candidate. Next gate: a constraint-compatible coupled preconditioner with an omega Schur complement, then a matched-error comparison against the 3D L case on the same node ([GLL](docs/ideal-map-gll.md)).
+- Spline-Fourier map: periodic B-splines in theta and phi, resolution ladders and error control, prescribed current, free boundary in the CEMV direction, the QA benchmark against the triangle mode and VMEC++, the cause of the fixed offset to VMEC++ on the Solov'ev free-boundary deck, and the MFS source fit on the CTH-like deck ([spline-Fourier](docs/spline-fourier-map.md)).
+- Eulerian 3D gates G1 (vacuum torus, mesh-independent AMS count), G2a and G2 (Solov'ev against the spline GS solver), G3 (low-beta stellarator against VMEC++ and GVEC), L5 (QA free boundary against VMEC++). G2 and G3 decide the inf-sup option ([Eulerian 3D](docs/eulerian-3d.md)).
+- Initializer and oracles: iota profiles through zero, the current-prescribed Landreman-Paul QA in the iota-driven D8 consumer, the sheared family as D8 case with pressure and iota in the receiving solver's flux coordinate, the D8 accuracy ladder to the 1 % default radius, the near-null phase directions as cause of slow Newton convergence, a solved-case regression gate with independent 3D readback, integrated sensitivities and quadrature bounds ([seed](docs/ideal-seed-3d.md), [oracles](docs/nested-oracles.md)).
+- Nested comparison: the full matched-accuracy gate, nonzero toroidal modes in the common-core map adapter, face currents in the comparator force norm, independent D7 readback of iota and toroidal flux, a QA current-driven nested initializer, GVEC and DESC references of the prescribed-iota QA deck ([nested](benchmarks/nested/README.md), [label QA](benchmarks/label-qa/README.md)).
+- Device decks: the ATF triangle-mode end state that differs from sf-REF, and an extended reference ladder for QH beta 5 %, NCSX, ARIES-CS and heliotron beta 10 % before they gate accuracy ([devices](benchmarks/devices/README.md)).
+- Harness: D8 cross-lane transfers, common D7 oracle comparisons, free-B reductions and D5 identities ([harness](docs/equilibrium-harness.md)).
+
+Non-nested and island lanes:
+
+- NN2: first pressure transport or weak field-line constraints with tangent/adjoint semantics, coupled to the D3 equation with conserved flux and helicity. Gates: offset-start finite-pressure island, pressure flattening, Landreman closed-form finite-pressure 3D. M3/M4/M6 remain required ([non-nested](docs/equilibrium-nonnested.md)).
+- NN2 ideal limit: chi_par/chi_perp from 1e3 to 1e9 on fixed mesh ladders with extrapolated island observables and rates. Finite-pressure islands require monotone flattening and width above the critical width. Fall back to an asymptotic-preserving form if refinement fails near 1e12. Open: a field-aware anisotropy estimator, the inf-sup analysis of the saddle system, a phi-aliasing bound ([NN2](docs/equilibrium-nonnested-nn2.md)).
+- Driven cylindrical island: O/X classification and phase, width exponent 0.5 ± 0.05 and a prefactor gate over the amplitude ladder, registered only after mesh, Fourier and current-regularisation ladders fix the reference limit. Open: the cause of the NN2 sign reversal on the original profile ([driven island](docs/island-driven-cylinder.md)).
+- Current-sheet lane: stage 3 (tokamak + RMP, sheet currents against per-n shielding at rate O(delta-iota)), stage 4 (one low-order rational in a stellarator), stage 5 (Newton-MR on the map Hessian), the general triangle × Fourier lane with duplicated interface nodes, and registered fold diagnostics ([current sheet](docs/current-sheet-equilibrium.md)).
+- Island seed: equation-level tangent of the seed and the root derivative dr_mn = -d iota / iota' ([island seed](docs/island-seed.md)).
+- Mapped NN1: a matrix-free M2(K) apply by FFT in phi, then NN2 with the same K, NN3 from the N4 shell or an N1 map, and a fixed-boundary rotating-ellipse comparison with SPEC/SPECTRE ([mapped NN1](docs/nn1-mapped-3d.md)).
+- Matrix-free Newton-MR for the symmetric indefinite Beltrami closure and for the map lane after a matrix-free action ([Newton-MR](docs/nonnested-newton-mr.md)). The projected force stays a diagnostic until a Leray Schur solve or the potential form makes it usable as residual ([force](docs/nonnested-force.md)).
+- Metriplectic relaxation: Hiptmair-Xu preconditioning of the H(curl) block, parallel mass and preconditioner solves, mapped phi-dependent metric and finite pressure, relaxation on the reduced energy for the FB3D saddle, the helical Chandrasekhar-Kendall branch ([metriplectic](docs/metriplectic-relaxation.md)).
+- W7-X coil box: finer rings and more modes per period to resolve the thin stochastic bands ([coil box](benchmarks/coil-box-w7x/README.md)).
+- Error estimators at a small fraction of the solve cost for NN1, NN2, D3 and Ampere sheet solves, with the equilibrated estimator's global serial factorisation replaced by a local or parallel path ([benchmarks](docs/benchmarks.md)).
+
+Free boundary (new work on the moving spline mesh of [free-boundary-ale.md](docs/free-boundary-ale.md), the N4 map-lane free boundary is not extended):
+
+- Exterior: chart-free 3D Calderon operators on curved panels, the 3D slide gauge on all modes, merit acceptance in one frozen scaling, a discrete Kantorovich certificate, 3D frozen reference input, the Landreman eps > 0 benchmark, the figure-8 curve chart, and a bound on A_h + S_h > 0 with sparse inertia of S_red ([theory](docs/free-boundary-theory.md), [exterior](docs/nonnested-exterior-operators.md), [chart surface](docs/free-boundary-chart-surface.md)).
+- Coils and decks: FortSym-generated segment Biot-Savart with shape derivatives, strong scaling of the circuit trace build, aliasing and clearance at stellarator coil distances, an inverse API with adjoint and Gauss-Newton loop, the EXTCUR sign convention, robust Newton on the synthetic nfp = 3 case, the side carrying the axis and volume difference to VMEC++ on the synthetic tokamak, and a Gamma_c following the sections for DIII-D, CTH-like and NCSX ([nested map 3D](docs/free-boundary-nested-map-3d.md)).
+- Exact Solov'ev: boundary error on coarse meshes worse than VMEC at equal time, a non-monotone mesh error, the shell vacuum, the folded map on the CTH-like deck ([exact](benchmarks/free-boundary-exact/README.md), [spline-Fourier](benchmarks/free-boundary-sf/README.md)).
+- Landreman free-boundary return tests need 3D frozen data and the all-mode slide gauge. An independent curved-integral accuracy check precedes further BEM panel pairs ([ideal free boundary](docs/ideal-free-boundary.md)).
+- The pressure-jump surface current sheet becomes an interface term in the Grad-Shafranov free-boundary solver, and comparisons with p(1) ≠ 0 state their edge model ([lessons](docs/lessons/free-boundary-equilibrium.md)).
+
+Grad-Shafranov and inputs:
+
+- Up-down asymmetric, X-point and beta-limit analytic gates, a certified audit at a few tens of percent of the solve, free-boundary application with mesh refit and inverse problem, shape derivatives ([Grad-Shafranov](docs/grad-shafranov.md)).
+- Imported EQDSK states are re-solved natively and compared. Reading and convention defects are fixed in libneo. MRX is the performance target of the non-nested branch. Force-balance families, Boozer/Hamada tests and posterior sampling beyond Laplace mixtures wait for a concrete need ([inference](docs/equilibria-inference.md)).
+
+Performance:
+
+- GPU: FortSparse factorisation cost first, then the complete map element action resident on the GPU, batched GS cut-quadrature, FortSparse CUDA SPD kernels for eligible GS blocks and an FP32 preconditioner with FP64 refinement. Acceptance: setup + Newton + residual + estimator time at matched 1–3 % accuracy with unchanged claim strength, and a GPU equilibrium passing the FP64 D3/Repin pipeline ([GPU plan](benchmarks/equilibrium-gpu/README.md)). No GPU speed claim before setup-inclusive and repeated-solve costs at equal error ([CUDA GS](benchmarks/gs-cuda-solve/README.md)).
+- Mixed precision (GMRES-IR) in the production GS solve ([CPU precision](benchmarks/cpu-precision/README.md)).
+
+### P1c open work
+
+- Drift turbulence: stage DA with warm gyrofluid ions and the sound wave, then the single-helicity sheared slab (step 2a) and the 3D shear-periodic slab (step 2b) with a conservative non-periodic radial discretisation, then stage K (kinetic local dispersion as quasilinear provider). Linear spectrum precedes each nonlinear run. Target: one saturated 256² HW run to 10³ time units within minutes on one node ([drift turbulence](docs/drift-turbulence.md)).
+- Moment-model ladder: Hasegawa-Mima, Hasegawa-Wakatani, interchange/blob, minimal ITG gyrofluid, electromagnetic drift-Alfven, Scott/Kendl-compatible gyrofluid, each with a linear benchmark and an exact invariant ledger before turbulence ([moment models](docs/moment-models.md)).
+- Kinetic layer: the KIM electromagnetic versus electrostatic difference in the constant-psi Delta, the ideal limit, comparison with MEPHIT's kinetic hybrid and a device case, then the toroidal KL2 response ([kinetic layer](docs/kinetic-layer-response.md)).
+- Coupled comparisons hold the background fixed while changing response feedback, then allow bulk relaxation separately ([coupling](docs/coupling.md)).
+
 ### P1e procedure
 
 1. **Clean room.** All P1e work follows "Source provenance (strict)" in
-   [AGENTS.md](AGENTS.md): fresh sessions, publications and licensed
-   open-source code only, a declaration in every pull request.
+   [AGENTS.md](AGENTS.md).
 2. **Specification first.** Extend [docs/stability.md](docs/stability.md)
    with a capability matrix of the four reference codes taken from their
-   publications, the model hierarchy to be covered, the target observables
-   and their acceptance tolerances. Freeze the tolerances before measuring an
-   implementation.
-3. **Shared base.** Pointwise mathematics is generated by FortSym; spaces and
+   publications, the model hierarchy, the target observables and their
+   acceptance tolerances. Tolerances are frozen before an implementation is
+   measured.
+3. **Shared base.** Pointwise mathematics is generated by FortSym. Spaces and
    assembly use FortFEM, factorization and inertia FortSparse, generic
    numerics FortNum and derivatives FortAD. Generic gaps are repaired in the
    owning library. The MILCA-owned ideal-MHD energy derivation that replaces
-   the pinned external generator (see AGENTS.md) comes first.
+   the pinned external generator comes first.
 4. **Verification ladder.** Analytic and asymptotic limits first, then
    published tokamak and stellarator results. Open-source TERPSICHORE and
-   DCON/GPEC serve as running comparators; closed codes enter through
-   published results only. Each rung is a frozen gate, and discrepancies are
-   recorded rather than fitted.
+   DCON/GPEC are running comparators, closed codes enter through published
+   results only. Each rung is a frozen gate, and discrepancies are recorded
+   rather than fitted.
 5. **Performance.** Measured on the clusters at accepted accuracy, with the
-   CPU path as reference and CUDA optional; generic speedups go to the owning
+   CPU path as reference and CUDA optional. Generic speedups go to the owning
    library.
 6. **Sources.** Each capability lists the publications and open-source
    repositories (commit and licence) it was built and validated from.
 
+### P1e open work
+
+- Displacement energy D5: xi jets on the shared axisymmetric core and the per-n basis compared with the pulled-back map Hessian, then the gauge complement, the n = 0 prescribed-q Schur reduction and D6 vacuum/surface terms before any external-kink threshold. The strip-current response operator is identified with this operator ([ideal xi](docs/ideal-xi.md)).
+- S0 spectrum: general displacement spaces and gauge complements, vacuum/surface assembly, coupled-poloidal toroidal spectra, toroidal DCON comparison, continuous spectral certification. The global KS3 lift and D6 boundary terms precede free-boundary thresholds. Fixed-wall kink acceptance: CTest gates of at most 60 s and below 1 % relative growth-rate error against the cylinder ([S0](docs/s0-spectrum.md)).
+- Free-boundary stability against DCON on a device state with a matched equilibrium, and the second unstable pair of the bent-cylinder kink checked on an exact toroidal equilibrium ([ideal free boundary](docs/ideal-free-boundary.md)).
+- The unit-sheet normalization of the GS response calibration needs refined sampling and controls before it enters a qualified coupled response ([qualification](docs/response-qualification.md)).
+- Ballooning beta estimate: a WebAssembly target-toolchain benchmark before any real-time claim. The P1e ideal cylinder and energy-principle solvers are its later comparators ([ballooning](docs/ballooning-beta.md)).
+
+### P1f open work
+
+- RM-B11 on the circular torus: loop voltage 2π eta ⟨J·B⟩/(F⟨R⁻²⟩) equal to the applied voltage on every surface within 1e-3, agreement with L0 and with the large-aspect-ratio flow at R0/a = 10, drift below 1e-3 over 1e4 tau_A from the GS state, agreement within 1 % with Bates-Montgomery (1998) at low Hartmann number by independent test-side code. Shafranov, lift, Bussac internal-kink, Winsor GAM and Suydam checks as specified. Whether the loop-voltage source switch stays after RM-B11 is open ([torus](docs/vrmhd-torus.md)).
+- L1 helical cylinder with the loop-voltage ledger RM-B13 ([cylinder](docs/vrmhd-cylinder.md)).
+- Wall-slab island RM-B5: refinement, critical-point checks, ledgers and regime checks before a rate comparison with the Rutherford slope 1.22 eta Delta' ([island benchmark](docs/vrmhd-island-benchmark.md)).
+- H(div) velocity (design study): mixed family (k, k+1, k+1) with facet terms for tangential jumps and weak no-slip, adopted only after it passes the unchanged spectral, energy, nullspace and damping gates. Facet assembly goes to FortFEM ([section](docs/vrmhd-section.md)).
+
+### P1g first slice
+
+1. Tree-level QED kernels (e-i and e-e bremsstrahlung, Møller, Compton, pair creation and annihilation) generated by FortSym and checked against closed forms to rounding.
+2. Relativistic bremsstrahlung loss rates by direct integration, against published fits within their stated accuracy.
+3. Radiation friction, then the full radiation collision operator with a declared photon distribution and the measured defect of the friction-only reduction.
+4. Thermal pair balance against Svensson (1982), optically thick end first.
+5. p-¹¹B and D-³He power balance from published reactivities against bremsstrahlung and synchrotron losses with a declared wall reflection coefficient.
+
+Every step after 2 reports its defect against its parent. Open: electron
+temperatures below the ion temperature in the p-¹¹B balance
+([QED](docs/qed-radiation.md#first-slice)).
+
 ## Next work (start small, after a P0 gate is stable)
 
-1. **P1d — First independent Monte Carlo/continuum check:**
-   [#366](https://github.com/itpplasma/milca/issues/366). Use a common
-   Lorentz or Ornstein–Uhlenbeck collision model, an analytic limit, a MILCA
+1. **P1d — first independent Monte Carlo/continuum check:** a common Lorentz
+   or Ornstein–Uhlenbeck collision model, an analytic limit, a MILCA
    continuum implementation and an *independent* GORILLA_APPLETS stochastic
-   implementation. Converge mesh, timestep and sample count; compare the same
-   weak observable with deterministic and statistical errors kept separate.
-   Do not assume test-particle trajectories implement a full linearized
-   multispecies Landau operator.
-2. **P2 — Evidence-to-fix automation:** make a failed analytic, cross-method or
-   cross-code case produce a minimal reproducer, discrepancy classification,
+   implementation, which is not rewritten with MILCA kernels. Converge mesh,
+   timestep and sample count and compare the same weak observable with
+   discretisation error, stochastic uncertainty and model mismatch kept
+   separate. Test-particle trajectories are not assumed to implement a full
+   linearized multispecies Landau operator ([benchmarks](docs/benchmarks.md)).
+2. **P2 — evidence-to-fix automation:** a failed analytic, cross-method or
+   cross-code case produces a minimal reproducer, discrepancy classification,
    evidence record, targeted test and optionally a proposed upstream PR.
    Reuse the [benchmark atlas](docs/benchmarks.md), fo and Fortyard's
-   [testing-at-scale design](https://github.com/lazy-fortran/fortyard/blob/main/doc/testing-at-scale.md);
-   avoid a new universal verification framework.
-3. **P2 — Expand comparisons only where physics needs them:** NTV regime limits
-   [#232](https://github.com/itpplasma/milca/issues/232), established transport
-   codes [#227](https://github.com/itpplasma/milca/issues/227)–[#235](https://github.com/itpplasma/milca/issues/235),
-   collision hierarchy [#188](https://github.com/itpplasma/milca/issues/188),
-   and native-field orbit coupling [#331](https://github.com/itpplasma/milca/issues/331).
-   Promote each independently validated slice on scientific demand.
+   [testing-at-scale design](https://github.com/lazy-fortran/fortyard/blob/main/doc/testing-at-scale.md),
+   without a new universal verification framework.
+3. **P2 — comparisons only where physics needs them:** NTV regime limits,
+   established transport codes, the collision hierarchy and native-field
+   orbit coupling. Each independently validated slice is promoted on
+   scientific demand.
 4. **After P1g, in this order:** nuclear reaction rates N3-N4 for D-T, D-³He
-   and p-¹¹B ([nuclear reactions](docs/nuclear-reactions.md)); electron-positron
-   plasmas, with positronium formation and the positron species in the kinetic
-   models ([pair plasmas](docs/pair-plasmas.md)); the real-time
-   QED reference in Fock space (Q0, [QED](docs/qed-radiation.md)); the
+   and p-¹¹B ([nuclear reactions](docs/nuclear-reactions.md)), electron-positron
+   plasmas with positronium formation and the positron species in the kinetic
+   models ([pair plasmas](docs/pair-plasmas.md)), the real-time
+   QED reference in Fock space (Q0, [QED](docs/qed-radiation.md)), the
    self-gravitating many-body slice G2-G3 on the shared fast-multipole code,
    then the dark-matter hypotheses (cold, warm, self-interacting, fuzzy,
    QUMOND), post-Newtonian dynamics, cosmology and general relativity
@@ -136,9 +235,35 @@ lanes stay.
    a later, separate inverse code for Bayesian comparison of dark-matter and
    gravity hypotheses with observations.
 
+## Verification atlas and certification
+
+- Every applicable reduction with an analytic or semi-analytic answer becomes a permanent atlas case with executable configuration, plotted against the general model's limiting case with both bands. Atlas and cross-code comparisons carry equal weight. Reference leaves are FortSym-generated Fortran with FortNum verified operations, no Python postprocessor ([benchmarks](docs/benchmarks.md)).
+- Atlas order: R0 with characteristic/Poisson cases, harmonic collisions B0-B3, circular/helical fields P0/P1/G0, exact nonlinear equilibria, Coulomb references C0-C6, neoclassical asymptotes with device geometry, reduced/transient responses. Geometry ladder: slab, cylinder, circular torus, shaped analytic tokamak, classical helical field, device. The JSON catalogue gets a Fortran reader when R0 needs it. Null fields forbid promotion. Every island or stochastic case declares its topology analysis first, and the first Zhang-Zhu-Hegna case reproduces a published case verbatim ([benchmarks](docs/benchmarks.md)).
+- Test-field and frozen-background limits stay in the atlas ([coupling](docs/coupling.md)).
+- Certification targets useful certified-continuous results. Lean is optional and downstream, with small reusable theorems and a small trusted core, never the HPC solver. Certificate gates for unknown solutions: bounded reflecting Fokker-Planck with compatible sources, then general nonlinear self-consistent VPFP after a local inverse/existence argument ([certification](docs/certification.md), [steady laboratory](docs/steady-laboratory.md)).
+- Next bounded FP case: the weighted OU problem with constitutive-defect estimator and weighted Poincaré constant. Equilibrated-flux estimators, continuous goal adjoints and Onsager certificates follow ([adjoints](docs/adjoints-structure.md)).
+- Certificate cost: lower the certified-total factor of general transport, add solve-only and uncertified baselines with identical sampling, and compare Bernstein and strict-box evaluators by cost and achieved width ([general transport](docs/general-transport.md), [streaming](docs/streaming-comparison.md), [Fermi gas](docs/fermi-gas.md)). Solve, certificate and plotting time are measured separately ([gallery](docs/chapter-gallery.md)).
+- Benchmark sources are pinned before activation: a PETSc version with its exact equations, the smallest LeanCert operations for R0, archived NEO-2/CQL3D/COGENT/KAMEL cases, an equilibrium input and production benchmark for the device envelope ([references](docs/references.md)).
+
+## Shared numerics and upstream repairs
+
+Each item is repaired in the owning library with a reproducer and then pinned.
+
+- **FortNum:** complex digamma/trigamma, Riccati-Bessel recurrences, classical deflection quadrature and backward recurrence for legendre_q at large l ([hybrid encounter](docs/hybrid-encounter.md)), time-series statistics ([correlation hierarchy](docs/correlation-hierarchy.md)), the GLL rule and associated Legendre recurrence ([Coulomb encounter](docs/coulomb-encounter.md)), the plasma dispersion function and graded Gauss rules ([screening](docs/screening-wigner.md)), the Newton-Krylov driver and a CG negative-curvature return ([GLL](docs/ideal-map-gll.md)), Meurant-Tichy CG bounds for SPD subsolves ([adjoints](docs/adjoints-structure.md)).
+- **FortFEM:** generic P3 triangle Hessians ([Grad-Shafranov](docs/grad-shafranov.md)), curved-panel Calderon operators and near-pair quadrature cost ([free boundary](docs/free-boundary-nested-map-3d.md)), allocation-free point evaluation and commuting seed projection ([non-nested](docs/equilibrium-nonnested.md)), Fourier-block divergence ([force](docs/nonnested-force.md)), matrix-free M2(K) by FFT ([mapped NN1](docs/nn1-mapped-3d.md)), scratch-free meridian curl-curl and a Hiptmair-Xu preconditioner per mode ([Newton-MR](docs/nonnested-newton-mr.md)), batched multi-field gather, constraint-aware p-multigrid and setup cost ([GLL](docs/ideal-map-gll.md)), facet assembly ([section](docs/vrmhd-section.md)), sum factorization and partial assembly when a workload needs them ([references](docs/references.md)).
+- **FortSparse:** parallel csc_matvec ([mapped NN1](docs/nn1-mapped-3d.md)), reusable workspace for complex CSC matvec ([S0](docs/s0-spectrum.md)), factorisation cost, LDLT for full Newton sequences and an FP32 preconditioner with FP64 refinement ([GPU plan](benchmarks/equilibrium-gpu/README.md)).
+- **FortSym:** the sqrt(3*one) folding defect ([correlation hierarchy](docs/correlation-hierarchy.md)), complex-arithmetic code generation ([packet models](docs/packet-models.md)), transcendental enclosure emission and AD-to-DAG integration ([references](docs/references.md)).
+- **fortplot:** fill-between and error-bar semantics, clipping at the axes, text annotations, log ranges below 1e-25 and missing TeX glyphs ([gallery](docs/chapter-gallery.md)).
+
+## Interfaces and portability
+
+- Results: in-file groups for input, provenance, state and certificates, a schema generated from the Fortran definitions, a validate/resolve/inspect CLI, hashes of external inputs, hardware/runtime records, derivative and ledger variables. An optional Python server and TypeScript frontend follow a stable schema.
+- Compilers: gfortran, ifx, nvfortran and LLVM Flang, each supported only when the tests compile and run with it. Releases support offline pinned cluster builds.
+- Browser (WASM) builds are unverified until the dependency ports exist ([ballooning](docs/ballooning-beta.md), [edge density limit](docs/edge-density-limit.md)).
+
 ## Verification and integration rules
 
-These habits make a landing informative; none of them is a gate. MILCA lands
+These habits make a landing informative, none of them is a gate. MILCA lands
 fast and finds the remaining errors when it is applied in depth.
 
 1. **Different evidence, not duplicate implementations:** challenge a result by
@@ -147,7 +272,7 @@ fast and finds the remaining errors when it is applied in depth.
    continuum, established codes and ultimately observations as applicable.
    Shared equations, generated kernels, inputs and historical derivations are
    *correlated evidence*. Record exactly which physical models intersect.
-2. **A test must be able to fail:** use failing-before/passing-after
+2. **A test must be able to fail:** failing-before/passing-after
    reproducers, convergence and resolution sweeps, mutation/counterexample
    searches, boundary and sign checks. A golden record or two solvers using
    the same symbolic expression is not independent truth.
@@ -162,7 +287,7 @@ fast and finds the remaining errors when it is applied in depth.
    No agent may alter production code *and* silently redefine its authoritative
    benchmark or mathematical acceptance condition.
 5. **Review scientific risk, not lines or AI authorship:** automatically
-   integrate low-risk, well-tested mechanical changes; audit samples. Demand
+   integrate low-risk, well-tested mechanical changes and audit samples. Demand
    independently checkable evidence for numerical changes. Escalate new physics,
    unresolved high-impact result changes, reference/oracle changes and
    publication claims. External maintainers always choose their own process.
@@ -171,35 +296,35 @@ fast and finds the remaining errors when it is applied in depth.
    device tests in a resource-limited background queue, and complete
    evidence for published claims. A passing cached result is valid only for its
    correctly identified full input/toolchain closure. Track stale and failed
-   tests; repair the test harness rather than silently relaxing the gate.
+   tests and repair the test harness rather than silently relaxing the gate.
 
 ## Admission and delivery
 
 Implement the **smallest complete scientific slice** with a named question and
 an explicit mathematical model, and land it. Independent oracles, convergence
 and error status, certificates and time/memory at matched accuracy are added as
-the slice is applied; record what is missing rather than waiting for it. Keep
+the slice is applied. Record what is missing rather than waiting for it. Keep
 derivations, reference inputs, reproducible commands and provenance.
 
 Generic numerics belong in FortNum/FortSparse/FortFEM/FortSym/FortIO and
 interchange in libneo as defined in [AGENTS.md](AGENTS.md). Maintain independent
-specialized reference implementations; do not require established codes to
+specialized reference implementations. Established codes are not required to
 depend on MILCA.
 
-## Planned, not started: differentiable stellarator neoclassics (2026-11-16)
+## Differentiable stellarator neoclassics (planned, not started)
 
-A plan only; no work starts from this section until it is moved into the
-current table. It builds on the 3D monoenergetic coefficients, the
-Sugama-Nishimura thermal coefficients and the bootstrap coefficient in
+No work starts from this section until it moves into the current table. It
+builds on the 3D monoenergetic coefficients, the Sugama-Nishimura thermal
+coefficients and the bootstrap coefficient in
 [drift-kinetics.md](docs/drift-kinetics.md).
 
 1. **Derivatives everywhere.** JVP and VJP for `mono_coefficients_3d`, the
    thermal coefficients and the bootstrap current, with respect to the field
    spectrum, iota, I/G, collisionality and the profiles, checked against finite
-   differences. Today only the axisymmetric `mono_coefficients_jvp` exists.
-2. **All benchmarks.** The published ICNTS values; collisionality below 1e-3;
-   MONKES and DKES on stellarator and further published configurations; NEO-2;
-   BOOTSJ, NCLASS and PENTA as the bootstrap models in use, so that the
+   differences, extending the axisymmetric `mono_coefficients_jvp`.
+2. **All benchmarks.** The published ICNTS values, collisionality below 1e-3,
+   MONKES and DKES on stellarator and further published configurations, NEO-2,
+   and BOOTSJ, NCLASS and PENTA as the bootstrap models in use, so that the
    differences from them are known.
 3. **A model equivalent to NEO** (effective ripple and 1/nu transport of the
    TU Graz NEO code), with better numerics and full differentiability,
@@ -209,20 +334,28 @@ Sugama-Nishimura thermal coefficients and the bootstrap coefficient in
    differentiability, benchmarked against rabe.
 5. **Drop-in use.** An optional bootstrap provider for THRIFT next to BOOTSJ,
    DKES, NCLASS and PENTA, agreed with the THRIFT developers, so that THRIFT
-   users can switch models without writing code; values only on that path,
+   users can switch models without writing code. Values only on that path,
    derivatives through TIAGO and optimisation.
 
 No upstream pull requests to NEO or rabe for now.
 
 ## Future, not active
 
-All other roadmap families (comprehensive 3D kinetic
-response, gyrokinetics, edge/neutrals, reactor integration, generalized orbit
-framework, turbulence beyond the drift-turbulence branch above, radiation transport beyond P1g, microscopic/quantum extensions and broad
-multifidelity automation) remain **future capability choices**, even where
-pieces already run. Their requirements and milestone detail remain in the
-[previous staged plan](https://github.com/itpplasma/milca/blob/94caec95e474bd23640278c5e03b50204943f369/ROADMAP.md) and domain
-specifications. Start one only when a live physics question and available
-verification evidence justify moving it into the current table.
+All other families (comprehensive 3D kinetic response, gyrokinetics,
+edge/neutrals, reactor integration, generalized orbit framework, turbulence
+beyond P1c, radiation transport beyond P1g, microscopic/quantum extensions and
+broad multifidelity automation) are **future capability choices**, even where
+pieces already run. Their requirements are in the
+[previous staged plan](https://github.com/itpplasma/milca/blob/94caec95e474bd23640278c5e03b50204943f369/ROADMAP.md)
+and the domain specifications. One starts only when a live physics question
+and available verification evidence justify moving it into the current table.
+Their next steps:
 
-Chris&AI
+- **Transport:** the closure-fidelity ladder from empirical to fully coupled, with an ASTRA-like equilibrium/transport alternation early (first instance: rung L0 of P1f). KAMEL's profiles → response → quasilinear tensor → balance pattern reproduced in memory with QL-Balance/KAMEL as independent oracles. Turbulence spectra along orbits start from a prescribed spectrum and an analytic resonance limit. Goal-oriented adjoints later steer refinement and fidelity, and multifidelity UQ keeps model-error status separate ([transport](docs/transport-multiscale.md)).
+- **Species and moments:** gyrofluid/Landau-fluid and gyromoment branches, kinetic electrons against prescribed ions first. Adaptive model selection stays a labelled heuristic until proven observable-error bounds exist ([species](docs/species-models.md)).
+- **Representations and PIC:** a periodic 1X1V electrostatic teaching PIC with tested conservation, variational/geometric PIC with FEEC spaces for long-range fields, direct PIF against NUFFT, generated primal/JVP/VJP from the first implementation. Ladder: free streaming, single-mode Poisson, short self-consistent Vlasov-Poisson. A generic particle runtime is extracted only after repeated independent consumers ([representations](docs/representations.md), [streaming](docs/streaming-comparison.md)).
+- **Microscopic classical:** C3/C4 and the Debye-volume scan Lambda = 100 to 10000 at L = 4 lambda_D with separate mean-response, fluctuation and estimator gates, then self-consistent BGY-Kirkwood and the second YBG equation, S(k, omega) and dielectric response, microscopic collision coefficients (M6), a few particles in a magnetic field (M1), relativistic/Darwin/retarded interactions (M2) on demand ([many-body](docs/microscopic-many-body.md), [correlation hierarchy](docs/correlation-hierarchy.md)). Open per case: OCP quiet start, near/far split VJP, PME self-force estimate and ensemble-mean sensitivities ([OCP](docs/ocp-microscopic.md)), a rigorous Ewald remainder and trajectory sensitivities ([classical pair](docs/classical-pair.md)), force, time and stability budgets for a certified cloud ([cloud](docs/microscopic-cloud.md)).
+- **Quantum:** angle-local exchange and an exact energy-exchange kernel in the hybrid Monte Carlo, a Yukawa-consistent hybrid ([hybrid encounter](docs/hybrid-encounter.md)), a rigorous continuum bound and enclosed eigenvectors for the Coulomb encounter ([Coulomb](docs/coulomb-encounter.md)), adaptive packet spawning with a goal-oriented estimator ([packets](docs/packet-models.md)), a static local-field correction and RPA/HF comparison with screening error control at 10–20 % ([screening](docs/screening-wigner.md)), a cusp remainder, ensemble RDMs and a better contact estimator ([correlations](docs/quantum-classical-correlations.md)), an SI-input tangent API and cheaper Fermi certificates ([Fermi gas](docs/fermi-gas.md)), GHF, thermal UHF, RPAx and a proved spectral gap ([mean-field cell](docs/mean-field-cell.md)), per-degree scaling of the canonical recursion ([fermion ensemble](docs/fermion-ensemble.md)), symmetries and QMC/PIMC comparison ([jellium](docs/jellium-cell.md)), matrix-free evolution and a Hamiltonian-defect ledger ([evolution](docs/quantum-evolution.md)), the 7/19/27-state Fock reference with explicit error status ([Fock](docs/quantum-fock.md)).
+- **Radiation:** native reduced rungs R0-R4, with the non-LTE spectral problem R5 behind a provider interface and R4 angular transport native only for a focused case ([radiation](docs/radiation.md)).
+- **Edge density limit:** substitution check of the equilibrium density, the fold of the hot branch, scans in power, impurity fraction and transport length, an L_Z(T) fit to an identified dataset, then a 1D edge heat equation and radiation-zone/thermo-resistive island coupling on shared operators ([edge density limit](docs/edge-density-limit.md)).
+- **Reacting and partially ionized plasmas:** ladder from a homogeneous reaction network through swarm coefficients, a drift-diffusion front, dielectric charging, neutral-flow coupling and kinetic versus reduced EEDF to a cross-domain case, with photoionization first as a nonlocal reduced source ([reacting plasmas](docs/reacting-partially-ionized.md)).

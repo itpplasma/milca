@@ -1,22 +1,17 @@
 # milca documentation
 
-Pages are grouped by topic. Pages that describe implemented code name the
-modules, applications and tests involved; design and scope pages say so in
-their opening status line. Start with the [README](../README.md) for an
-overview and [scope and design principles](scope.md) for the long-term aims.
+Overview: [README](../README.md). Long-term aims:
+[scope and design principles](scope.md).
 
 ## Project-level documents
 
 - [Scope and design principles](scope.md)
-- [Graph of plasma models](model-graph.md): every model, its reductions and status
+- [Graph of plasma models](model-graph.md): every model and its reductions
 - [Model ladder plan](model-ladder-plan.md): implementation and checks of every rung, from speculative unified theories to trivial models
 - [DESIGN.md](../DESIGN.md): canonical architecture
-- [ROADMAP.md](../ROADMAP.md): active priorities and verification rules
-- [Software engineering policy](software-engineering.md),
-  [tooling and development workflow](tooling.md),
-  [figure style](figure-style.md), [literature policy](literature-policy.md)
-- [Lessons learned](lessons/README.md) from earlier campaigns, per physics area
-- [Configuration, I/O and reproducibility](interface-reproducibility.md)
+- [ROADMAP.md](../ROADMAP.md): plan and priorities
+- [Tooling and development workflow](tooling.md)
+- [Lessons](lessons/) per physics area
 
 ## Kinetic laboratory (1D–1V)
 
@@ -31,7 +26,7 @@ overview and [scope and design principles](scope.md) for the long-term aims.
   [cold electron slab](slab-oscillation.md),
   [electromagnetic wave at a plasma edge](em-slab-reflection.md)
 - [Student laboratory](student-laboratory.md),
-  [runnable demonstrations](demonstrations.md),
+  runnable demonstrations,
   [animation and figure gallery](chapter-gallery.md)
 
 ## Axisymmetric equilibrium
@@ -43,7 +38,7 @@ overview and [scope and design principles](scope.md) for the long-term aims.
 
 ## Three-dimensional equilibrium
 
-- [Common equilibrium core](equilibrium-core.md) (design) and
+- [Common equilibrium core](equilibrium-core.md) and
   [verification harness](equilibrium-harness.md)
 - [Ideal frozen-in map equilibrium](ideal-map-3d.md),
   [boundary and profile initializer](ideal-seed-3d.md),
@@ -54,11 +49,12 @@ overview and [scope and design principles](scope.md) for the long-term aims.
   [circuit currents as parameters](free-boundary-nested-map-3d.md),
   [chart-backed coupling surface](free-boundary-chart-surface.md)
 - [Exact nested 3D references (Landreman, Issan et al.)](nested-oracles.md)
-- [Current sheets at rational surfaces (weak ideal, class b)](current-sheet-equilibrium.md) (design)
+- [Equilibrium representations: method limits](equilibrium-lane-audit.md)
+- [Current sheets at rational surfaces (weak ideal, class b)](current-sheet-equilibrium.md)
 
 ## Non-nested equilibrium and islands
 
-- [Equilibria with islands](island-equilibrium.md) (design)
+- [Equilibria with islands](island-equilibrium.md)
 - [NN1: vacuum and Solov'ev on the FEEC complex](equilibrium-nonnested.md),
   [mapped 3D domains](nn1-mapped-3d.md) and their [matrix-free Newton-MR solve](nonnested-newton-mr.md),
   [quasi-axisymmetric vacuum benchmark](nn1-qa-benchmark.md)
@@ -66,7 +62,7 @@ overview and [scope and design principles](scope.md) for the long-term aims.
   [frozen fitted profiles](nonnested-profiles.md)
 - [Taylor (Beltrami) closure](equilibrium-beltrami.md),
   [metriplectic relaxation](metriplectic-relaxation.md)
-- [Relaxation comparators and adopted algorithms](relaxation-comparators.md) (design),
+- [Relaxation comparators and adopted algorithms](relaxation-comparators.md),
   [energy-criterion island seeding](island-seed.md),
   [projected force, harmonic deflation and residual floor](nonnested-force.md)
 - [G6 sample readback](g6-readback.md),
@@ -74,15 +70,15 @@ overview and [scope and design principles](scope.md) for the long-term aims.
 
 ## Stability and response
 
-- [Stability, response and bifurcation](stability.md) (specification)
+- [Stability, response and bifurcation](stability.md)
 - [Ideal displacement energy](ideal-xi.md),
   [S0 physical-mass spectrum](s0-spectrum.md)
 - [Linear per-n MHD response](mhd-linear-response.md),
-  [unified response operator family](response-unified.md) (design)
+  [unified response operator family](response-unified.md)
 - [Strip jets and preconditioning](response-strip-jets.md),
   [response calibration and qualification](response-qualification.md)
-- [Drift kinetics: neoclassical transport and NTV](drift-kinetics.md) (design)
-- [Drift-wave turbulence: spectra and transport coefficients](drift-turbulence.md) (design)
+- [Drift kinetics: neoclassical transport and NTV](drift-kinetics.md)
+- [Drift-wave turbulence: spectra and transport coefficients](drift-turbulence.md)
 
 ## Microscopic classical and quantum references
 
@@ -123,7 +119,7 @@ overview and [scope and design principles](scope.md) for the long-term aims.
 - [Analytical benchmark atlas](benchmarks.md),
   [theory map](theory-map.md), [references](references.md)
 
-## Long-range scope (design only)
+## Long-range scope
 
 - [Capability catalogue](capability-catalogue.md),
   [model family](model-family.md), [species models](species-models.md),

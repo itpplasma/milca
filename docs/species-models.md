@@ -1,12 +1,9 @@
 # Species models and hybrid coupling
 
-Status: canonical species-model policy. Only the first 1X1V laboratory is
-implemented.
-
 ## Independent species model selection
 
 Each population selects its physical model independently, subject to compatible
-field and collision/reaction coupling.
+field and collision or reaction coupling.
 
 | Model | State | Retained physics |
 |---|---|---|
@@ -27,22 +24,20 @@ space, measure, Hamiltonian, fields, closure and observable mapping.
 A separate bulk MHD/multi-fluid model may aggregate explicitly owned
 populations. Bulk ownership is not another per-species label.
 
-## Representation is separate
+## Representation
 
 For any kinetic/reduced distribution state, also select the representation
 described in [representations.md](representations.md):
 
-- full-f, delta-f or control variate;
-- Eulerian, semi-Lagrangian, particles or blobs;
-- PIC/PIF/particle-in-basis if particles source fields;
-- deterministic/QMC/MC sampling where applicable.
+- full-f, delta-f or control variate
+- Eulerian, semi-Lagrangian, particles or blobs
+- PIC/PIF/particle-in-basis if particles source fields
+- deterministic/QMC/MC sampling where applicable
 
 Thus "GK particles" and "GK continuum" are two representations of a named GK
 model, not two unrelated physical models.
 
-## Intended mixed configurations
-
-Examples include:
+## Mixed configurations
 
 \[
 e:{\rm DK},\quad D/T:{\rm GK},\quad \alpha:{\rm FK},
@@ -70,10 +65,10 @@ fail before solving.
 
 Species model and coupling role are independent. A population may be:
 
-- active and field-sourcing;
-- test/passive but evolved;
-- fixed reservoir;
-- part of a bulk model.
+- active and field-sourcing
+- test/passive but evolved
+- fixed reservoir
+- part of a bulk model
 
 The role determines whether it evolves, sources fields and feels induced
 response. Test-particle status does not imply DK/FK/PIC and vice versa.
@@ -91,7 +86,7 @@ residual. Keep those cases distinct.
 
 ## Mixed collision pairs
 
-For representations/models \(A,B\), a useful schematic is
+For models \(A,B\),
 
 \[
 C_{ab}^{A\leftarrow B}
@@ -100,8 +95,7 @@ P_a\,Q_{ab}[L_a u_a,L_b u_b],
 \]
 
 where \(L\) lifts to a named parent phase space and \(P\) projects the collision
-action back. This notation is only a design pattern: each actual lift/projection
-must be derived and checked.
+action back. Each actual lift and projection must be derived and checked.
 
 Reduced-space collisions must account for phase-space measure, location shifts,
 polarization/magnetization where relevant and pairwise momentum/energy
@@ -114,11 +108,9 @@ distribution of the same shape.
 
 ## Fixed-ion electron branch
 
-A useful early case evolves electron kinetics against prescribed ions.
+Electron kinetics against prescribed ions distinguishes
 
-Distinguish:
-
-1. a fixed neutralizing charge/current background;
+1. a fixed neutralizing charge/current background
 2. a prescribed physical ion distribution used in electron-ion collisions.
 
 They are not interchangeable.
@@ -136,9 +128,9 @@ internal invariant that must vanish.
 
 ## Gyrofluid and gyromoments
 
-Gyrofluid/Landau-fluid and gyromoment species are explicit priority branches.
-A low-order state should, where possible, arise from the same parent
-gyrokinetic moment hierarchy that supports later higher-order calculations.
+A low-order gyrofluid, Landau-fluid or gyromoment state arises, where possible,
+from the parent gyrokinetic moment hierarchy that also supports higher-order
+calculations.
 
 Changing retained moments is a model change until a controlled tail/closure
 remainder exists. The same species can be compared at several moment counts,
@@ -173,26 +165,17 @@ observables, not a theorem that either is closer to physical reality.
 
 A rigorous reduction bridge additionally needs:
 
-- ordering bounds;
-- regularity;
-- lift/projection control;
-- initial/boundary layer control where relevant;
-- field and collision reduction error;
-- stability over the domain/time of interest.
+- ordering bounds
+- regularity
+- lift/projection control
+- initial/boundary layer control where relevant
+- field and collision reduction error
+- stability over the domain/time of interest
 
 Only then may numerical and model errors be combined into a guaranteed total
 observable bound.
 
-## Adaptive species fidelity
-
-Long term, fidelity may vary by population and region. The target is the
-cheapest supported model whose total proven observable error is below the
-request.
-
-Before that theorem infrastructure exists, adaptive model selection is an
-experimental heuristic and must be labeled accordingly.
+## Model switching
 
 State transfer during a model switch requires conservative projection and a
-measured/bounded switching defect. It is not merely changing an enum.
-
-Chris&AI
+measured or bounded switching defect.

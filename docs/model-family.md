@@ -1,8 +1,5 @@
 # One mathematical engine, selectable plasma models
 
-Status: canonical long-range model map. The implemented code is still only the
-first 1X1V slice.
-
 ## Principle
 
 MILCA changes state space, ordering, closure, representation or coupling while
@@ -71,13 +68,13 @@ populations contribute to bulk density, inertia, pressure, current and energy.
 
 The intended bulk branch includes:
 
-- static ideal equilibrium;
-- ideal linear response and eigenmodes;
-- resistive response;
-- Hall/XMHD;
-- multi-fluid;
-- kinetic-MHD with active kinetic species;
-- spatially hybrid MHD/kinetic layers;
+- static ideal equilibrium
+- ideal linear response and eigenmodes
+- resistive response
+- Hall/XMHD
+- multi-fluid
+- kinetic-MHD with active kinetic species
+- spatially hybrid MHD/kinetic layers
 - nonlinear extended-MHD applications when a real target demands them.
 
 Ideal/resistive/MHD field equations are low-frequency/quasineutral reductions
@@ -118,17 +115,17 @@ Internal progression is:
 \]
 
 Nested flux surfaces are exploited where they exist but are not required by the
-general physical-space model. The 3D solution classes (smooth ideal; weak ideal
-with current sheets in broken/interface FEEC spaces; resistive stationary;
+general physical-space model. The 3D solution classes (smooth ideal, weak ideal
+with current sheets in broken/interface FEEC spaces, resistive stationary,
 MRxMHD relaxed) are defined in
 [equilibria-inference.md](equilibria-inference.md#solution-space-contract), and
 the roadmap dispatch table maps physics/topology to the cheapest valid
 representation. MRX and the Zhang--Zhu--Hegna resistive solver are
-non-nested comparators; HINT/PIES-like nonnested full-pressure methods and
+non-nested comparators. HINT/PIES-like nonnested full-pressure methods and
 SPEC/SPECTRE relaxed-region models have different physical constraints. None is
-an alternate file reader for one identical problem; compare codes only within
+an alternate file reader for one identical problem. Codes are compared only within
 a matched model lane ([benchmarks](benchmarks.md)). Flowing and
-anisotropic/tensor-pressure equilibria (CGL, then kinetic-MHD; ANIMEC as
+anisotropic/tensor-pressure equilibria (CGL, then kinetic-MHD, with ANIMEC as
 comparator) are separate model entries, not options of the isotropic static
 solver.
 
@@ -169,8 +166,8 @@ The closure, ordering and free-energy structure matter as much as the number of
 moments. Increasing \(N\) without controlling recurrence, streaming and
 truncated tails is not a convergence theorem.
 
-Scott/GEM and Kendl TIFF/T3FF are important structural/reference landmarks;
-their exact assumptions must be matched before comparison.
+Scott/GEM and Kendl TIFF/T3FF are important structural/reference landmarks.
+Their exact assumptions must be matched before comparison.
 
 ## DK, GK and FK
 
@@ -189,16 +186,16 @@ representations as described in [representations.md](representations.md).
 
 Representation and coupling are independent. A population may:
 
-- evolve;
-- source fields;
+- evolve
+- source fields
 - feel induced response.
 
 This separates:
 
-- passive diagnostics/test particles;
-- prescribed reservoirs;
-- active species;
-- fixed bulk + induced plasma response;
+- passive diagnostics/test particles
+- prescribed reservoirs
+- active species
+- fixed bulk + induced plasma response
 - fully evolving coupled systems.
 
 Likewise fields are decomposed into background, external drive and induced
@@ -284,7 +281,7 @@ gyromoment, DK, GK or FK state may expose a linearized generalized eigenproblem,
 forced response, nonmodal growth, continuation/bifurcation and nonlinear
 stability analysis when its equations support them.
 
-The linearized action is the same \(R_Uv\) used by Newton and tangents; the
+The linearized action is the same \(R_Uv\) used by Newton and tangents. The
 adjoint action \(R_U^\dagger v\) enables resolvent/optimal-growth analysis.
 See [stability.md](stability.md).
 
@@ -333,7 +330,7 @@ representation. Depending on regime, a species/system may use:
 
 Exact many-body wavefunctions/QMC/PIMC are microscopic reference consumers,
 not replacements for macroscopic fluid or kinetic models. Wigner is a
-continuum phase-space model and can be Eulerian or semi-Lagrangian; orbital
+continuum phase-space model and can be Eulerian or semi-Lagrangian. Orbital
 methods use ordinary 3D meshes/bases.
 
 The classical limit and the QED boundary are explicit. See
@@ -343,9 +340,9 @@ The classical limit and the QED boundary are explicit. See
 
 To attribute a difference to physics, freeze as much as possible:
 
-- geometry and physical inputs;
-- normalization and source/boundary data;
-- observable definition;
+- geometry and physical inputs
+- normalization and source/boundary data
+- observable definition
 - numerical error target.
 
 Then change one model assumption or one inseparable group of terms. If two
@@ -378,30 +375,28 @@ Refinement may then be ranked by
 \]
 
 This becomes a guarantee only after the corresponding stability and remainder
-bounds exist. Refinement may be local in space, phase space, species and time;
-if the local-ordering/locality assumptions fail, promote a larger region or the
+bounds exist. Refinement may be local in space, phase space, species and time.
+If the local-ordering/locality assumptions fail, promote a larger region or the
 global model. See [adaptive-multiscale-uq.md](adaptive-multiscale-uq.md).
 
-## Complete catalogue versus implemented family
+## Catalogue and implemented family
 
-The exhaustive plasma design envelope below the QED boundary is maintained in
-[capability-catalogue.md](capability-catalogue.md). It is intentionally broader
-than the active implementation path. Numerical options are catalogued in
-[numerical-methods.md](numerical-methods.md). Neither document is a backlog;
-the roadmap chooses vertical slices by value and leverage.
+The plasma design envelope below the QED boundary is in
+[capability-catalogue.md](capability-catalogue.md), broader than the
+implementation path. Numerical options are catalogued in
+[numerical-methods.md](numerical-methods.md). Neither document is a backlog.
+The roadmap chooses vertical slices by value and leverage.
 
 ## Admission discipline
 
 A new model is implemented only when a concrete case needs it. It must have:
 
-- a complete equation/closure/coupling statement;
-- a limiting or structural oracle;
-- an external reference where available;
-- differentiability semantics;
-- certification status;
+- a complete equation/closure/coupling statement
+- a limiting or structural oracle
+- an external reference where available
+- differentiability semantics
+- certification status
 - performance target.
 
 No model becomes production merely because the generic architecture could
 represent it.
-
-Chris&AI

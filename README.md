@@ -10,9 +10,8 @@ axisymmetric and three-dimensional MHD equilibria.
 
 <a href="https://fortran-lang.org/"><img src="https://raw.githubusercontent.com/fortran-lang/assets/cc6fafc67918ea2daef46b965dcec67ed19ef585/powered_by_fortran/wide/powered_by_Fortran_wide.svg" alt="Powered by Fortran" width="240"></a>
 
-This is research software under active development: interfaces, inputs and
-outputs change frequently. Numerical kernels and their derivatives are
-generated with [FortSym](https://github.com/lazy-fortran/fortsym); generated
+Numerical kernels and their derivatives are
+generated with [FortSym](https://github.com/lazy-fortran/fortsym). Generated
 sources are included, so ordinary builds do not require FortSym. Error bounds
 use interval arithmetic from [FortNum](https://github.com/lazy-fortran/fortnum).
 Priorities are in [ROADMAP.md](ROADMAP.md), verification cases in
@@ -31,7 +30,8 @@ cmake --build --preset cpu
 ctest --preset cpu -R '^characteristic_and_steady_oracles$'
 ```
 
-Select tests by name or model class; do not run the full suite. For example:
+Tests are selected by name or model class rather than run as the full suite,
+for example:
 
 ```sh
 ctest --test-dir build -j 32 -L equilibrium -LE slow
@@ -79,4 +79,4 @@ The numerical libraries are [FortFEM](https://github.com/lazy-fortran/fortfem),
 FortNum. Coil readers and field utilities come from
 [libneo](https://github.com/itpplasma/libneo).
 
-MIT license; see [LICENSE](LICENSE).
+MIT license, see [LICENSE](LICENSE).

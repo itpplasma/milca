@@ -1,29 +1,23 @@
 # Transport and multiscale coupling
 
-Status: canonical transport and multiscale specification. MILCA implements
-the flux-shell toroidal momentum balance below.
+## Macro balance
 
-## Principle
-
-Transport is a **macro evolution problem** whose closure can range from an
-empirical coefficient to the direct flux of a global nonlinear kinetic solve.
-MILCA should support this entire ladder without forcing all microphysics into a
-scalar diffusion coefficient.
-
-For transported macro variables \(u_a\),
+Transport is a macro evolution problem whose closure ranges from an empirical
+coefficient to the direct flux of a global nonlinear kinetic solve. For
+transported macro variables \(u_a\),
 
 \[
 \partial_t u_a + \nabla\cdot\Gamma_a = S_a.
 \]
 
-The transport state may contain, as demanded by the chosen model,
+The transport state may contain
 
 \[
 n_s,\ T_s,\ \text{rotation/momentum},\ j_\parallel,\ \psi,\
 n_Z,\ \text{fast-particle moments},\ldots
 \]
 
-and their 1D, 2D or 3D spatial dependence.
+with 1D, 2D or 3D spatial dependence.
 
 ## Flux-shell toroidal momentum balance
 
@@ -103,8 +97,8 @@ E_r=\frac{\hat{\mathbf e}_r\cdot\nabla p_a}{q_a n_a}
 where \(\hat{\mathbf e}_r\) is the outward unit normal, \(\mathbf B\) the
 magnetic field and \(E_r\) the electric field along the normal. This model
 neglects radial inertia, viscous forces and collisional friction.
-Use the same toroidal direction for the momentum ledger and the rotation
-given to `ntv_omega_te_from_rotation`. It returns
+The momentum ledger and the rotation given to `ntv_omega_te_from_rotation`
+use the same toroidal direction. It returns
 \(\Omega_{tE}=d\Phi/d\psi_{\rm pol}\), with electrostatic potential \(\Phi\)
 and poloidal flux per radian \(\psi_{\rm pol}\) in the native convention.
 The outward field is \(E_r=-\Omega_{tE}\hat{\mathbf e}_r\cdot\nabla\psi_{\rm pol}\).
@@ -112,18 +106,18 @@ The outward field is \(E_r=-\Omega_{tE}\hat{\mathbf e}_r\cdot\nabla\psi_{\rm pol
 
 `toroidal_momentum_step` in `milca_toroidal_momentum` takes \(N\) shell
 inventories, \(N+1\) face fluxes and \(N\) torques in inside-to-outside order.
-The face flux and torque averages
-are supplied by the caller. Equation (4) integrates exact averages without
-time discretization error. Start-of-step inputs give a forward Euler step and require the
-stability limit of the chosen flux closure. The FortSym definition supplies
-the value, Jacobian-vector and transpose-Jacobian-vector products. The
-interval overload encloses the discrete update for enclosed inputs. Errors
-from calculating the averages, from the closure and from the geometry enter
-through the input enclosures.
+The caller supplies the face flux and torque averages. Equation (4)
+integrates exact averages without time discretization error. Start-of-step
+inputs give a forward Euler step and require the stability limit of the
+chosen flux closure. The FortSym definition supplies the value,
+Jacobian-vector and transpose-Jacobian-vector products. The interval overload
+encloses the discrete update for enclosed inputs. Errors from calculating the
+averages, from the closure and from the geometry enter through the input
+enclosures.
 
 ## Transport dimensionality
 
-Transport dimensionality is independent of the microphysics model:
+Transport dimensionality is independent of the microphysics model.
 
 | Level | Meaning |
 |---|---|
@@ -134,16 +128,15 @@ Transport dimensionality is independent of the microphysics model:
 | 3D | full configuration-space macro transport |
 | 5D/6D | direct GK/FK evolution with no separate macro closure |
 
-The 2D coordinates are not hard-coded. They may be \((R,Z)\),
-\((\rho,\theta)\), or another mapped pair. Three-dimensional transport must not
-assume flux surfaces and is important for stellarators, RMPs, islands,
-stochastic fields and edge/divertor geometry.
+The 2D coordinates may be \((R,Z)\), \((\rho,\theta)\) or another mapped
+pair. Three-dimensional transport does not assume flux surfaces, which
+matters for stellarators, RMPs, islands, stochastic fields and
+edge/divertor geometry.
 
 ## Closure-provider contract
 
-The core abstraction is not a scalar diffusion-coefficient getter. A
-microphysics provider maps the macro state and geometry to whatever closure
-data it can justify:
+A microphysics provider maps the macro state and geometry to the closure data
+it can justify:
 
 \[
 \mathcal M[U]
@@ -158,7 +151,7 @@ D_U\Gamma,\
 \}.
 \]
 
-A provider need only supply the supported subset. Examples:
+A provider supplies only the supported subset. Examples are
 
 - prescribed \(D,\chi,V\);
 - neoclassical Onsager matrix;
@@ -172,8 +165,6 @@ The transport solver consumes a mathematically declared closure, not a
 code-specific file format.
 
 ## Closure-fidelity ladder
-
-The intended progression is
 
 \[
 \text{empirical/prescribed}
@@ -197,9 +188,7 @@ A local Fick-like law
 \Gamma=-D\nabla n + Vn
 \]
 
-is the cheapest member, not the universal interface.
-
-A nonlocal model may instead use
+is the cheapest member. A nonlocal model uses
 
 \[
 \Gamma(x)=\int K(x,x';U)X(x')\,dx',
@@ -207,14 +196,12 @@ A nonlocal model may instead use
 
 where \(X\) denotes thermodynamic forces or profile perturbations.
 
-## Traditional integrated modelling as an early mode
+## Equilibrium-transport alternation
 
-MILCA should support the historically successful equilibrium/transport
-separation directly. Here "equilibrium" means a selected stationary forward
-state; it may be a native Grad--Shafranov/general-MHD solve or, early on, a
-validated imported candidate. The transport architecture must not assume that
-the state owns nested flux surfaces unless the selected 1D/1.5D representation
-explicitly requires them:
+"Equilibrium" means a selected stationary forward state, either a native
+Grad--Shafranov/general-MHD solve or a validated imported candidate. Nested
+flux surfaces are assumed only where the selected 1D/1.5D representation
+requires them:
 
 \[
 \text{equilibrium}
@@ -226,7 +213,7 @@ explicitly requires them:
 \text{new equilibrium}.
 \]
 
-Fidelity can then increase continuously:
+Fidelity increases as
 
 \[
 \text{frozen equilibrium}
@@ -238,23 +225,17 @@ Fidelity can then increase continuously:
 \text{dynamic MHD/kinetic evolution}.
 \]
 
-This cheap mode is important for scenarios, scans, control and teaching and
-should not be delayed until global GK/FK exists.
-
-ASTRA-like 1D/1.5D transport is therefore a valid MILCA configuration, not an
-external workflow concept.
-
-The first planned 1.5D instance is the resistive background of a tokamak
-core: surface-averaged evolution of q, pressure and density under the
-visco-resistive Ohm's law with a Grad-Shafranov constraint, rung L0 of
+ASTRA-like 1D/1.5D transport is one MILCA configuration. The resistive
+tokamak-core background, rung L0 of
 [the resistive model ladder](nonlinear-resistive-mhd.md#l0-surface-averaged-background),
-which states its equations, sources and gates. Its mean-field extension
-(rung LM there) is a closure provider under the contract above and is a
-hypothesis until checked.
+is such a 1.5D instance: surface-averaged evolution of q, pressure and
+density under the visco-resistive Ohm's law with a Grad-Shafranov constraint.
+Its mean-field extension (rung LM there) is a closure provider under the
+contract above and remains a hypothesis.
 
-## KAMEL/QL-Balance heritage
+## KAMEL/QL-Balance pattern
 
-The current KAMEL repository already provides a concrete internal example:
+KAMEL implements
 
 \[
 \text{profiles}
@@ -263,35 +244,27 @@ The current KAMEL repository already provides a concrete internal example:
 \rightarrow
 \text{quasilinear transport tensor}
 \rightarrow
-\text{QL-Balance profile evolution}.
+\text{QL-Balance profile evolution},
 \]
 
-MILCA should first reproduce this pattern in memory through common state and
-closure interfaces, preserving QL-Balance/KAMEL as independent regression
-oracles.
-
-Then generalize beyond one-dimensional profiles and beyond one response model.
+and serves as an independent regression oracle for the same pattern in MILCA.
 
 ## Stability-to-transport coupling
 
-A linear microstability solve can provide
+A linear microstability solve provides
 
 \[
 \{\gamma_k,\omega_k,\xi_k\}
 \]
 
-plus a saturation rule and cross-phases to produce transport.
-
-The closure should retain richer information than \(D,\chi\) whenever useful.
-At minimum, support complex mode structures and cross-spectral quantities
-needed for particle, heat, momentum and electromagnetic transport.
-
-This connects [stability](stability.md) directly to transport and lets the same
-linearized operator serve both science and integrated modelling.
+which, with a saturation rule and cross-phases, yields transport. The closure
+retains complex mode structures and the cross-spectral quantities needed for
+particle, heat, momentum and electromagnetic transport. The same linearized
+operator thus serves [stability](stability.md) and transport.
 
 ## Electromagnetic spectrum/cross-spectrum closure
 
-A turbulence provider may return spectral statistics such as
+A turbulence provider may return
 
 \[
 C_{\alpha\beta}(x,k,\omega)
@@ -303,45 +276,30 @@ C_{\alpha\beta}(x,k,\omega)
 \]
 
 with \(A_\alpha\) drawn from the selected fluctuating field/distribution
-variables.
-
-Cross-spectra and phases matter. A scalar power spectrum is insufficient for
-fluxes such as \(\langle\tilde n\tilde v_E\rangle\).
-
-Possible providers include:
-
-- linear modes + saturation model;
-- nonlinear local flux tube;
-- sparse samples from a global simulation;
-- a global nonlinear gyrofluid/GK/FK state.
-
-The consumer sees one closure contract with declared statistical/temporal
+variables. A scalar power spectrum is insufficient for fluxes such as
+\(\langle\tilde n\tilde v_E\rangle\), which depend on cross-phases.
+Providers include linear modes with a saturation model, nonlinear local flux
+tubes, sparse samples from a global simulation and a global nonlinear
+gyrofluid/GK/FK state. The closure declares its statistical/temporal
 averaging and uncertainty.
 
 ## Global orbit transport
 
-Guiding-center/full-orbit transport provides an important intermediate regime
-between local 1D coefficients and global 5D/6D turbulence.
-
-A GORILLA-like orbit engine can accumulate transition probabilities, response
-kernels or direct particle/energy/momentum transfer between macro cells:
+Guiding-center/full-orbit transport lies between local 1D coefficients and
+global 5D/6D turbulence. An orbit engine accumulates transition probabilities,
+response kernels or direct particle/energy/momentum transfer between macro
+cells,
 
 \[
-K(x,x';E,\mu,\ldots)
+K(x,x';E,\mu,\ldots),
 \]
 
-or an equivalent conservative transport operator.
-
-This is especially important for 2D/3D stellarator, RMP, island, stochastic and
-finite-orbit-width transport where a radial local coefficient is inadequate.
-
-The public GORILLA code is currently an orbit/characteristic engine; MILCA
-should treat richer global-transport/spectrum coupling as a planned extension,
-not claim it as existing public GORILLA functionality.
+or an equivalent conservative transport operator. A radial local coefficient is
+inadequate for 2D/3D stellarator, RMP, island, stochastic and
+finite-orbit-width transport. The public GORILLA code is an
+orbit/characteristic engine without global-transport/spectrum coupling.
 
 ## Turbulence spectrum along global orbits
-
-A particularly valuable multiscale mode is
 
 \[
 \text{local/global turbulence statistics}
@@ -351,7 +309,7 @@ A particularly valuable multiscale mode is
 \text{2D/3D macro transport}.
 \]
 
-Schematically, for action variables \(J\),
+For action variables \(J\),
 
 \[
 D^{ij}(J)
@@ -361,66 +319,39 @@ D^{ij}(J)
 C(k,\omega),
 \]
 
-where \(\mathcal R\) is computed using the actual global orbit/geometry.
-
-This preserves geometry and resonance information that is lost when
-microturbulence is collapsed immediately into a radial scalar diffusivity.
-
-The first implementation should start with a simple prescribed spectrum and an
-analytic orbit/resonance limit before consuming turbulence generated elsewhere.
+where \(\mathcal R\) is computed on the actual global orbit/geometry. This
+retains geometry and resonance information lost when microturbulence is
+collapsed into a radial scalar diffusivity.
 
 ## Coupling-strength ladder
 
-MILCA should support progressively tighter coupling:
+- **C0, offline/table closure.** Precomputed coefficients/tables feed transport.
+- **C1, in-memory loose coupling.** At macro step \(n\),
+  \(U_n\rightarrow \mathcal M[U_n]\rightarrow U_{n+1}\).
+- **C2, iterated self-consistent closure.** Macro state and micro closure are
+  iterated to convergence at each macro step or steady transport solve.
+- **C3, separated-timescale multiscale.** Fast local/global microproblems are
+  embedded in slow macro transport.
+- **C4, sparse global-micro sampling.** Global nonlinear microphysics is
+  sampled where the macro solver or an adjoint error indicator requires it.
+  Interpolants/surrogates carry explicit validity and error status.
+- **C5, fully coupled evolution.** When scale separation or locality fails,
+  the global nonlinear model is evolved directly.
 
-### C0 — offline/table closure
-Precomputed coefficients/tables feed transport.
+TRINITY and Tango are precedents for C3/C4, GENE-X full-f global evolution for
+C5.
 
-### C1 — in-memory loose coupling
-At macro step \(n\),
+## Locality and timescale separation
 
-\[
-U_n\rightarrow \mathcal M[U_n]\rightarrow U_{n+1}.
-\]
-
-### C2 — iterated self-consistent closure
-Macro state and micro closure are iterated to convergence at each macro step or
-steady transport solve.
-
-### C3 — separated-timescale multiscale
-Fast local/global microproblems are embedded in slow macro transport, using
-spatial/time scale separation.
-
-### C4 — sparse global-micro sampling
-Global nonlinear microphysics is sampled only where/when the macro solver or
-adjoint error indicator requires it; interpolation/surrogates carry explicit
-validity/error status.
-
-### C5 — fully coupled evolution
-When scale separation/locality fails, evolve the global nonlinear model
-directly.
-
-TRINITY- and Tango-like strategies are conceptual precedents for C3/C4.
-GENE-X-like full-f global evolution is a reference for the C5 end of the
-spectrum. These are comparison architectures, not code modes.
-
-## Locality and timescale are separate questions
-
-True multiscale modelling must distinguish:
-
-1. whether the fast and slow timescales separate;
-2. whether the microphysics is spatially local.
-
-A transport calculation may exploit
+Timescale separation and spatial locality are independent. A transport
+calculation may exploit
 
 \[
 \tau_{\rm micro}\ll\tau_{\rm transport}
 \]
 
-while still using **global** gyrokinetic/orbit microphysics rather than local
-flux tubes.
-
-Thus the hierarchy is two-dimensional:
+with global gyrokinetic/orbit microphysics rather than local flux tubes. The
+hierarchy is two-dimensional:
 
 \[
 \text{local}\leftrightarrow\text{nonlocal/global},
@@ -428,15 +359,10 @@ Thus the hierarchy is two-dimensional:
 \text{loose}\leftrightarrow\text{fully coupled}.
 \]
 
-Do not hard-wire multiscale to mean local flux tubes.
+## Space-time adaptive microphysics
 
-## Local and temporal adaptive microphysics
-
-Microphysics fidelity need not be fixed for the whole macro domain or macro
-step. The transport controller may request richer closure evaluations only on
-selected cells/patches, phase-space regions and time intervals.
-
-A microprovider can be activated because
+Richer closure evaluations may be requested only on selected cells/patches,
+phase-space regions and time intervals, triggered when
 
 - an adjoint-weighted closure defect is large;
 - a surrogate/interpolant leaves its validity domain;
@@ -446,71 +372,49 @@ A microprovider can be activated because
 
 The microproblem may be neoclassical DK, GK/FK turbulence, global orbits,
 Maxwell--Lorentz particles, Wigner/HF/QMC, detailed radiation or
-state-resolved chemistry.
-
-Local timestepping/subcycling/multirate integration is allowed when exchange
-conservation and coupling error are controlled. When a transient event ends,
-the rich model may be demoted only through a defined projection/reconstruction
-with explicit information-loss error.
-
-Cache or surrogate reuse requires a validity key in state/parameter/model
-space and an uncertainty envelope. If the error indicator says locality or
-timescale separation has failed, enlarge the microdomain or move toward C5
-fully coupled evolution.
-
-This is the generalization of C3/C4 from "run a microcode sometimes" to a
-space-time adaptive heterogeneous multiscale method. See
-[adaptive-multiscale-uq.md](adaptive-multiscale-uq.md).
+state-resolved chemistry. Local timestepping/subcycling/multirate integration
+requires controlled exchange conservation and coupling error. Demotion of a
+rich model uses a defined projection/reconstruction with explicit
+information-loss error. Cache or surrogate reuse requires a validity key in
+state/parameter/model space and an uncertainty envelope. If locality or
+timescale separation fails, the microdomain grows or the coupling moves toward
+C5. See [adaptive-multiscale-uq.md](adaptive-multiscale-uq.md).
 
 ## Differentiable coupled transport
 
-A closure provider should expose, when available,
+A closure provider exposes, when available,
 
 \[
 D_U\Gamma\,v
 \quad\text{and/or}\quad
-D_U\Gamma^\dagger w.
+D_U\Gamma^\dagger w,
 \]
 
-Then the macro transport balance can be solved implicitly:
+so that the macro balance is solved implicitly,
 
 \[
-R_{\rm tr}(U,\mathcal M[U])=0
+R_{\rm tr}(U,\mathcal M[U])=0,
 \]
 
-rather than by fragile explicit profile iteration.
+instead of by explicit profile iteration. Symbolic closures generate these
+derivatives directly. Expensive microphysics supplies them from
+tangent/adjoint solves, validated secants or a surrogate with an explicit
+error/validity envelope. Adjoints identify the closure evaluations that matter
+most to a requested observable and hence where expensive microphysics is
+recomputed.
 
-For cheap symbolic closures these derivatives are generated directly. For
-expensive nonlinear microphysics they may come from tangent/adjoint solves,
-validated secants or a surrogate with an explicit error/validity envelope.
+## Conservation
 
-Adjoints also determine which closure evaluations matter most to a requested
-observable and therefore where expensive microphysics should be recomputed.
+Every transport model declares conservation of particles/nuclei, charge,
+momentum, energy and, where relevant, current/flux. Internal micro-to-macro
+transfers cancel in the total ledger. Sources, sinks, radiation and walls are
+explicit ports. Reference problems are exact diffusion/advection/source
+problems in 1D, separable 2D/3D manufactured cases and Onsager/neoclassical
+limits.
 
-## Verification and conservation
+## Error decomposition
 
-Every transport model declares conservation of:
-
-- particles/nuclei;
-- charge;
-- momentum;
-- energy;
-- current/flux where relevant.
-
-Internal micro-to-macro transfers cancel in the total ledger. Sources, sinks,
-radiation and walls are explicit ports.
-
-Verification starts with exact diffusion/advection/source problems in 1D,
-then separable 2D/3D manufactured cases, Onsager/neoclassical limits, and
-cross-code integrated cases.
-
-The first 2D/3D transport implementation should use the same FortFEM mapped
-spaces as the rest of MILCA rather than introduce an independent transport mesh
-stack.
-
-## Certification
-
-Transport certificates separate:
+Transport certificates separate
 
 - macro discretization/time error;
 - closure-provider numerical error;
@@ -519,14 +423,5 @@ Transport certificates separate:
 - statistical error for sampled microphysics;
 - equilibrium/geometry uncertainty.
 
-A quasilinear coefficient with a tiny numerical error is not a rigorous
-turbulence-model error bound.
-
-Goal-oriented adjoints should eventually drive where and **when** to refine the
-macro grid/time step, recompute microphysics, increase spectrum resolution,
-promote correlation/quantum/radiation fidelity or replace a cheap closure by a
-richer one. Multifidelity/MLMC/control-variate UQ should spend many samples on
-cheap closures and sparse samples on expensive corrections while retaining
-separate deterministic model-error status.
-
-Chris&AI
+A quasilinear coefficient with a tiny numerical error is not a turbulence-model
+error bound.
