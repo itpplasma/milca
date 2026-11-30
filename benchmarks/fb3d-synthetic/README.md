@@ -1,7 +1,7 @@
 # Synthetic nfp = 3 free boundary: MILCA against VMEC++
 
-A public synthetic case for the 3D free boundary on the curve chart
-(decision 19, step a to b). No device data are involved.
+A public synthetic case for the 3D free boundary on the curve chart, with no
+device data.
 
 - `make_coils.py` writes 24 planar circular modular coils (8 per period,
   radius 0.30 m) centred on the helical axis R = 1 + 0.15 cos 3phi,
@@ -10,11 +10,11 @@ A public synthetic case for the 3D free boundary on the curve chart
   on the makegrid response table of the same coils file, and writes `wout.nc`,
   `iota.dat` and `timing.json`.
 - `fb3d_synthetic` (app/fb3d_synthetic.f90) reads the same coils file through
-  libneo, builds the helical curve chart, the coupling surface traces, the
-  field-period R2 exterior and solves the free-boundary residual. The frozen
+  libneo, builds the helical curve chart, the coupling surface traces and the
+  field-period R2 exterior, and solves the free-boundary residual. The frozen
   iota profile is VMEC++'s `iota.dat` and the toroidal flux is phiedge.
 - `compare.py` measures the distance between the two boundaries and |B| at the
-  foot points. `vacuum_reference.py` is the independent beta = 0 oracle: the
+  foot points. `vacuum_reference.py` is the independent beta = 0 reference: the
   coil-field flux surface that encloses phiedge, from Biot-Savart field-line
   tracing, compared on the phi = 0 symmetry plane with both codes.
 
@@ -30,8 +30,6 @@ python iota_sign.py --wout vmec/wout.nc
 `iota_sign.py` traces the coil field in the chart coordinates of
 `chart_frame.py` for many turns and prints the rotation number about the
 vacuum axis in the chart frame and in the (R, Z) plane. Its sign is the
-`sign` argument of `fb3d_synthetic` for a positive iota table, which is -1 for
-these coils. `vacuum_reference.py --outboard-R` reuses the oracle radius of an
+`sign` argument of `fb3d_synthetic` for a positive iota table, -1 for these
+coils. `vacuum_reference.py --outboard-R` reuses the reference radius of an
 earlier run instead of repeating the bisection.
-
-The results and their limits are recorded in the pull request, not here.
