@@ -73,12 +73,17 @@ module milca_mhd_mesh
 
 contains
 
-    subroutine flux_mesh_build(u, n_core, nth_max, geo, map, fm, status)
+    subroutine flux_mesh_build(u, n_core, nth_max, geo, map, fm, status, nth_wall)
+        !! With nth_wall, the outer rings halve towards the boundary until it
+        !! has at most nth_wall edges (coarsening strips: three cells per
+        !! outer edge), so a smooth outer region need not keep the inner
+        !! angular resolution.
         real(dp), intent(in) :: u(:)
         integer, intent(in) :: n_core, nth_max, geo
         procedure(polar_map_i) :: map
         type(flux_mesh_t), intent(out) :: fm
         integer, intent(out) :: status
+        integer, intent(in), optional :: nth_wall
 
         type(mesh_2d_t) :: topo
         integer :: nr, j, i, nv, nt, ratio, a, b, c, t, ne
@@ -101,6 +106,16 @@ contains
                 2.0_dp*pi*u(j)/fm%nth(j - 1) > 1.5_dp*(u(j) - u(j - 1))) &
                 fm%nth(j) = 2*fm%nth(j - 1)
         end do
+        if (present(nth_wall)) then
+            if (nth_wall < n_core) return
+            fm%nth(nr) = min(fm%nth(nr), nth_wall)
+            do while (fm%nth(nr) > nth_wall)
+                fm%nth(nr) = fm%nth(nr)/2
+            end do
+            do j = nr - 1, 2, -1
+                fm%nth(j) = min(fm%nth(j), 2*fm%nth(j + 1))
+            end do
+        end if
         nv = 1
         do j = 1, nr
             fm%vfirst(j) = nv + 1
@@ -138,6 +153,23 @@ contains
         end do
         fm%tlast(1) = t
         do j = 2, nr
+            if (fm%nth(j) < fm%nth(j - 1)) then
+                ! Coarsening: outer edge i over inner edges 2i - 1 and 2i.
+                do i = 1, fm%nth(j)
+                    a = vid(fm, j, i)
+                    b = vid(fm, j, i + 1)
+                    c = vid(fm, j - 1, 2*i)
+                    t = t + 1
+                    topo%triangles(:, t) = [a, b, c]
+                    fm%ring_tri(fm%roff(j) + i) = t
+                    t = t + 1
+                    topo%triangles(:, t) = [vid(fm, j - 1, 2*i - 1), a, c]
+                    t = t + 1
+                    topo%triangles(:, t) = [c, b, vid(fm, j - 1, 2*i + 1)]
+                end do
+                fm%tlast(j) = t
+                cycle
+            end if
             ratio = fm%nth(j)/fm%nth(j - 1)
             do i = 1, fm%nth(j - 1)
                 if (ratio == 1) then
@@ -403,6 +435,9 @@ contains
             if (j == 1) then
                 nin = fm%nth(1)
                 per = 1
+            else if (fm%nth(j) < fm%nth(j - 1)) then
+                nin = fm%nth(j)
+                per = 3
             else
                 nin = fm%nth(j - 1)
                 per = 2 + fm%nth(j)/fm%nth(j - 1) - 1

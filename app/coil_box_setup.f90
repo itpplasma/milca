@@ -40,7 +40,8 @@ contains
     end subroutine
 
     subroutine box_build(coils_file, wall_file, extcur, period, nring, ncore, &
-                         nthmax, order, modes, map_modes, nphi, field, map, split)
+                         nthmax, order, modes, map_modes, nphi, field, map, split, &
+                         nth_wall)
         ! F = R B_phi of the coils on the mean wall at phi = 0 is the
         ! reference harmonic F/R e_phi; the coil potential carries the rest.
         ! With split the field carries no coil part (F = 0): the caller adds
@@ -51,11 +52,13 @@ contains
         type(free_b_field_t), intent(out) :: field
         type(nn_map_t), intent(out) :: map
         logical, intent(in), optional :: split
+        ! Outer rings coarsened towards the wall to at most nth_wall edges.
+        integer, intent(in), optional :: nth_wall
         type(flux_mesh_t) :: fm
         integer, allocatable :: circuit(:)
         real(dp), allocatable :: turns(:), rings(:)
         real(dp) :: fvac, b(3), p(2), scale, quality
-        integer :: st, ncircuit, j
+        integer :: st, ncircuit, j, nw
         call makegrid_circuits_read(coils_file, coils, circuit, turns, ncircuit, st)
         if (st /= 0) error stop 'coils'
         allocate (weights(size(circuit)))
@@ -68,7 +71,13 @@ contains
         if (quality <= 0) error stop 'wall not star-shaped about its centroids'
         allocate (rings(nring))
         rings = [(real(j, dp)/nring, j=1, nring)]
-        call flux_mesh_build(rings, ncore, nthmax, 2, ref_polar, fm, st)
+        nw = 0
+        if (present(nth_wall)) nw = nth_wall
+        if (nw > 0) then
+            call flux_mesh_build(rings, ncore, nthmax, 2, ref_polar, fm, st, nw)
+        else
+            call flux_mesh_build(rings, ncore, nthmax, 2, ref_polar, fm, st)
+        end if
         if (st /= 0) error stop 'mesh'
         fvac = 0; scale = 0
         do j = 0, 63
