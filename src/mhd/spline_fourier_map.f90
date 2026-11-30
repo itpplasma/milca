@@ -1548,6 +1548,7 @@ contains
         end do
         gv(idx) = matmul(transpose(tmat), gv(idx))
         if (present(border)) border(idx, :) = matmul(transpose(tmat), border(idx, :))
+    end subroutine
 
     subroutine sf_map_solve_stationary(map, tolerance, max_iterations, report, status, &
                                        reference_gradient, verbose)
