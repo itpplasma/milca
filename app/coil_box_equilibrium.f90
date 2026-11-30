@@ -4,8 +4,10 @@ program coil_box_equilibrium
     !! p = 0 on the wall, zero net toroidal current, continuation in
     !! chi_par/chi_perp and g_par/g_perp. Islands are not imposed; they
     !! follow from the coils and the plasma response. B is the closed-form
-    !! coil field plus curl A of the plasma currents, A with zero wall trace
-    !! (the projected-coil wall condition of the total field, unchanged).
+    !! coil field plus curl A of the plasma currents. The wall is either a
+    !! conductor for the plasma field (zero tangential trace of A) or, with
+    !! free_boundary, transparent: A couples to the decaying exterior field
+    !! of the plasma currents through the 3D Steklov map of the wall.
     !! Usage: coil_box_equilibrium input.nml   (namelists /box/, /plasma/)
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use coil_box_geometry
@@ -16,6 +18,8 @@ program coil_box_equilibrium
     use milca_nonnested_mapped, only: nn_map_t, nn_map_point, nn_split_field_t
     use milca_nonnested_coupled, only: nc_problem_t, nc_layout_t, nc_report_t, &
         nc_layout, nc_continue, nc_solve, nc_store, nc_background
+    use milca_nonnested_exterior, only: nn_exterior_t, nn_attach_exterior_mapped
+    use fortfem_parametric_bem_high_order, only: bem_pair_options_t, bem_pair_report_t
     use fortfem_meridian_feec_n, only: meridian_qgrad
     implicit none
     character(len=512) :: coils_file = '', wall_file = '', arg
@@ -42,9 +46,16 @@ program coil_box_equilibrium
     ! Net toroidal plasma current (A), held by the loop voltage; its profile
     ! follows the parallel conductivity (Ohmic), not a bootstrap closure.
     real(dp) :: plasma_current = 0
+    ! Free boundary: wall panels per field period and pair quadrature degree.
+    logical :: free_boundary = .false.
+    integer :: bem_nphi = 0, bem_degree = 10, bem_max_degree = 40
     namelist /plasma/ axis_rc, axis_zs, source_peak, source_width, chi_perp, &
         chi_ratio, g_par, g_ratio, decades, newton_tolerance, beta_range, &
-        source_steps, plasma_current
+        source_steps, plasma_current, free_boundary, bem_nphi, bem_degree, &
+        bem_max_degree
+    type(nn_exterior_t) :: exterior
+    type(bem_pair_options_t) :: bem_options
+    type(bem_pair_report_t) :: bem_report
     type(free_b_field_t), target :: field
     type(nn_map_t), target :: map
     type(nc_problem_t) :: problem
@@ -76,6 +87,17 @@ program coil_box_equilibrium
     call nc_background(field, problem, box_field_cyl, st)
     if (st /= 0) error stop 'coil field at the quadrature points'
     total%field => field; total%map => map; total%background => box_field_cyl
+    if (free_boundary) then
+        if (bem_nphi == 0) bem_nphi = 2*modes + 2
+        bem_options%maximum_degree = bem_max_degree
+        call nn_attach_exterior_mapped(field, problem, map, bem_nphi, bem_degree, &
+            bem_options, exterior, bem_report, st)
+        write (*, '(a,i0,a,i0,a,i0,a,3f9.1)') 'free boundary status ', st, ' panels ', &
+            exterior%panels, ' trace dofs ', exterior%trace_dofs, &
+            ' assembly/DtN/coupling s ', exterior%assembly_seconds, &
+            exterior%dtn_seconds, exterior%coupling_seconds
+        if (st /= 0) error stop 'free-boundary exterior'
+    end if
     if (source_steps < 1) error stop 'source_steps'
     peak = source_peak
     source_peak = peak/source_steps

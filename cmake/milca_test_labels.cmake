@@ -32,8 +32,10 @@ milca_test_labels(nonnested_exterior_frozen_sphere_oracle fast CLASSES mhd
     TARGETS test_nonnested_exterior_operators)
 milca_test_labels(nonnested_exterior_3d_vacuum_pilot slow CLASSES mhd
     TARGETS test_nonnested_exterior)
+milca_test_labels(nonnested_exterior_mapped_period fast CLASSES mhd
+    TARGETS test_nonnested_exterior_mapped)
 foreach(k 2 3)
-    foreach(case fixed floating voltage exterior period mapped background)
+    foreach(case fixed floating voltage exterior period mapped background mapped_exterior)
         milca_test_labels(nonnested_actions_${case}_p${k} fast CLASSES mhd
             TARGETS test_nonnested_actions)
     endforeach()

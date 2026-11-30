@@ -105,3 +105,30 @@ Electric potential, loop voltage and signed-current equations remain live,
 including when a frozen fit is allocated. Nonzero frozen pressure drive is
 covered by a separate forced control and excludes this reduction. This is an
 algebraic subspace of the declared model, not a vacuum-collar support law.
+
+## Mapped wall of field period P
+
+The wall $\Gamma$ is the image of the outer ring of the reference mesh under
+the discrete map $X$. On a boundary edge the V0 trace of the map is a
+polynomial of degree $k_0$ in the edge parameter $s$, so
+
+$$X(s,\varphi) = x_\mathrm{ref}(s) + \sum_{i=0}^{k_0} L_i(s)\sum_b d_{ib}\,t_b(P\varphi) \tag{X1}$$
+
+is exact with $L_i$ the Lagrange basis on $s_i = i/k_0$ and $t_b$ the real
+Fourier blocks of the map. The flux of a reference 2-form through a
+reference surface equals that of its physical image, so the normal moments
+are taken on the reference wall:
+
+$$T_{d,(b,j)} = \int_{\Gamma_\mathrm{ref}} \psi_d\, t_b(P\varphi)\, n\cdot v_j \, dS . \tag{X2}$$
+
+$S$ is block circulant over the $P$ sectors, $S_{rs} = B_{s-r}$. A
+$P$-periodic trace has equal sector values $u_r = u_0$, on which $S$ acts as
+$S_0 = \sum_s B_s$. With $T_1$ the moments of one sector (the full-turn
+moments accumulated on the sector-zero dofs, divided by $P$),
+
+$$E_\mathrm{ext} = \tfrac12 (Ta)^T S^{-1} (Ta) = \tfrac{P}{2} (T_1a)^T S_0^{-1} (T_1 a),\qquad
+H = \frac{P\,T_1^T S_0^{-1} T_1}{2\pi} . \tag{X3}$$
+
+With the coil field as a background (curl free inside and outside $\Gamma$),
+it cancels from $n\cdot B$ and $n\times H$ on $\Gamma$, so the exterior
+carries no coil drive. `nn_attach_exterior_mapped` builds (X1) to (X3).

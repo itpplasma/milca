@@ -190,9 +190,9 @@ contains
             message = 'Declare exactly one pressure source hook (zero source is explicit)'
             if (associated(problem%source) .eqv. associated(problem%source_3d)) return
         end if
-        message = 'A mapped domain excludes frozen fits, floating conductors and the exterior'
+        message = 'A mapped domain excludes frozen fits and floating conductors'
         if (associated(problem%map) .and. (allocated(problem%fitted) .or. &
-            allocated(problem%floating) .or. allocated(problem%coil_drive))) return
+            allocated(problem%floating))) return
         message = 'Declare at most one parallel conductivity shape hook'
         if (associated(problem%g_par_shape) .and. associated(problem%g_par_shape_3d)) &
             return
