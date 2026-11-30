@@ -89,6 +89,8 @@ program coil_box_equilibrium
     total%field => field; total%map => map; total%background => box_field_cyl
     if (free_boundary) then
         if (bem_nphi == 0) bem_nphi = 2*modes + 2
+        ! The trace samples toroidal harmonics up to modes without aliasing.
+        if (bem_nphi <= 2*modes) error stop 'bem_nphi must exceed 2*modes'
         bem_options%maximum_degree = bem_max_degree
         call nn_attach_exterior_mapped(field, problem, map, bem_nphi, bem_degree, &
             bem_options, exterior, bem_report, st)
