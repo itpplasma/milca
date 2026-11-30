@@ -132,6 +132,12 @@ program test_nonnested_actions
         call require(status == 0, 'background field')
     case ('exterior')
         call attach_exterior()
+    case ('mapped_exterior')
+        ! The free-boundary Schur block on a mapped domain.
+        call nn_map_build(field%fs, 2, 8, warp, map, status)
+        call require(status == 0, 'map')
+        problem%map => map
+        call attach_exterior()
     case ('floating')
         allocate (problem%floating(lay%n0)); problem%floating = .false.
         first = 0
