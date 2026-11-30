@@ -1,21 +1,61 @@
 # Synthetic Taylor/SPEC comparison
 
-These public inputs describe a single fixed-boundary plasma volume with
-constant pressure zero, mu=1.1, toroidal flux 1, R0=6 and minor radius 1.
-`axis.sp` is axisymmetric. `helical.sp` has nfp=2 and
+A single fixed-boundary plasma volume with zero pressure, mu = 1.1, toroidal
+flux 1, R0 = 6 and minor radius 1, solved as a Beltrami field by the FEEC
+non-nested solver and by SPEC. `axis.sp` is axisymmetric. `helical.sp` has
+nfp = 2 and
 
     R = 6 + cos(theta) + 0.1 cos(theta - 2 phi),
     Z =     sin(theta) - 0.1 sin(theta - 2 phi).
 
 The FEEC map is the corresponding affine deformation of each reference
 section. The magnetic 2-form is pushed forward with its contravariant Piola
-map. No nested magnetic surfaces are assumed in the solve.
+map. The solve assumes no nested magnetic surfaces.
 
-From the MILCA worktree, with `out` on a storage filesystem:
+## Reference code
+
+SPEC (github.com/PrincetonUniversity/SPEC at
+b23a2408fc3f1dfbc14896e16d73a57f7d1d9e88), unmodified. GCC 16 needs
+`-std=legacy` for its FORMAT descriptors. Each SPEC run uses one OpenMP thread.
+The Python tools only run SPEC, extract its native grid and reduce sample
+arrays. All FEEC solves, field evaluations and residuals are Fortran.
+
+## Resolutions and samples
+
+- SPEC ladder: `(Mpol, Lrad) = (4,8), (6,10), (8,12)`, Ntor = 0 for the
+  axisymmetric case and Ntor = Mpol/2 for the helical case, Ndiscrete = 12/8/6
+  (SPEC `src/preset.f90:1292`).
+- FEEC ladder: P2 meshes with 2/4/8 radial rings, and for the helical case
+  toroidal modes n = 0:2, 0:4 and 0:6 at four rings.
+- Diagnostic grid: 192 poloidal and 96 toroidal points (one toroidal point for
+  the axisymmetric case), radial indices 3/7/11 (r = 3/16, 7/16, 11/16), fixed
+  across resolutions and away from FEEC facets (checked before assembly).
+  This gives 24 axisymmetric and 192 helical sample points.
+- `extract_spec_grid.py` multiplies the native grid's B^phi by R to obtain the
+  physical B_phi (SPEC `src/sphdf5.f90:662-666`).
+
+## Comparison quantities
+
+- Component errors of B, each normalised by the RMS of the full vector, so
+  that nearly zero components stay meaningful.
+- The error of |B|.
+- The sampled element-curl residual, by finite differences wholly inside each
+  selected element, without facet jumps. SPEC's `Lcheck=1` residual uses
+  curvilinear component norms and is not comparable to it.
+
+`analyze.py` reports reference, mesh and mode refinement differences
+separately. They are observed uncertainty diagnostics, not error bounds, and
+do not establish P3 convergence on general geometry. The P2/P3 manufactured and
+Lundquist order tests use an exact affine square section, specified in
+[the closure contract](../../docs/equilibrium-beltrami.md).
+
+## Reproduction
+
+From the MILCA checkout, with `spec` the SPEC source and `out` an output
+directory:
 
 ```sh
-out=/mnt/storage/kin6d-v2beltrami
-cmake -S ~/code/SPEC -B "$out/spec-build" -G Ninja \
+cmake -S "$spec" -B "$out/spec-build" -G Ninja \
   -DCMAKE_BUILD_TYPE=Release -DCMAKE_Fortran_FLAGS=-std=legacy
 cmake --build "$out/spec-build" --target xspec -j 2
 python3 benchmarks/beltrami/run_spec.py \
@@ -28,35 +68,3 @@ ctest --test-dir "$out/build" -j 4 --output-on-failure \
   -R '^nonnested_beltrami_'
 python3 benchmarks/beltrami/analyze.py "$out/spec-ladder"
 ```
-
-SPEC was tested at b23a2408fc3f1dfbc14896e16d73a57f7d1d9e88. GCC 16 needs
-`-std=legacy` for SPEC's existing FORMAT descriptors. No SPEC source changes
-are needed. The run script records the executable SHA256, retains native
-HDF5 files and logs, and uses one OpenMP thread for each SPEC run. The optional
-Python tools only run the external code, extract its native grid and reduce
-sample arrays. All FEEC solves, field evaluations and residuals are Fortran.
-
-The SPEC ladder uses `(Mpol,Lrad)=(4,8),(6,10),(8,12)`, with Ntor=0 for the
-axisymmetric case and Ntor=Mpol/2 for the helical case. The diagnostic grid is fixed at 192 poloidal and 96 toroidal points (one
-toroidal point for the axisymmetric case). SPEC Ndiscrete is 12/8/6 on
-the three resolutions (SPEC `src/preset.f90:1292`). The sampled angular indices and
-radial indices 3/7/11 (r=3/16, 7/16, 11/16) are fixed across resolutions
-and avoid FEEC facets. The native comparison checks this before assembly.
-There are 24 axisymmetric and 192 helical sample points.
-`extract_spec_grid.py` multiplies the native grid's B^phi by R to obtain the
-physical B_phi; see SPEC `src/sphdf5.f90:662-666` at the revision above.
-
-The FEEC P2 mesh ladder has 2/4/8 radial rings, and the helical mode ladder
-retains n=0:2, 0:4 and 0:6 at four rings. Reported component errors use the
-common full-vector RMS scale so nearly zero components remain meaningful.
-The magnitude error is separate. The sampled element-curl residual uses
-finite differences wholly inside each selected element. It does not include
-facet jumps. SPEC's native `Lcheck=1` residual is retained in each run log;
-its curvilinear component norms differ from the FEEC element-curl norm.
-
-`analyze.py` reports the reference, mesh and mode refinement differences
-separately. They are observed uncertainty diagnostics, not rigorous error
-bounds or additive certified bars. They do not establish arbitrary-geometry
-P3 convergence. The P2/P3 manufactured and Lundquist order tests instead use
-an exact affine square section, as specified in
-[the closure contract](../../docs/equilibrium-beltrami.md).

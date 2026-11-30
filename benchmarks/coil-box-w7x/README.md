@@ -1,13 +1,30 @@
 # W7-X coil box from public coils
 
-The coil-box apps (`coil_box_vacuum`, NN1; `coil_box_equilibrium`, NN2) on
-W7-X with the MAKEGRID coils of VMEC++'s test data
-(github.com/proximafusion/vmecpp at 8ae32bc4387a9af5cfac22de05d5ca175847b127,
-MIT licence, `src/vmecpp/cpp/vmecpp_large_cpp_tests/test_data/coils.w7x`):
-50 non-planar coils at -13.4 kA, planar coils off (standard configuration).
-The wall is the boundary of simsopt's `input.W7-X_standard_configuration`
-(github.com/itpplasma/simsopt at 631cbe7361927a4800691645b5cc86a9abeab95c, MIT
-licence) offset by 0.20 m along its normal:
+The coil-box apps `coil_box_vacuum` (NN1) and `coil_box_equilibrium` (NN2) on
+W7-X, compared with direct Biot-Savart field-line tracing of the same coils.
+
+## Inputs
+
+- Coils: MAKEGRID file `src/vmecpp/cpp/vmecpp_large_cpp_tests/test_data/coils.w7x`
+  of VMEC++ (github.com/proximafusion/vmecpp at
+  8ae32bc4387a9af5cfac22de05d5ca175847b127, MIT licence). The 50 non-planar
+  coils carry -13.4 kA and the planar coils are off (standard configuration).
+- Wall: the boundary of simsopt's `input.W7-X_standard_configuration`
+  (github.com/itpplasma/simsopt at 631cbe7361927a4800691645b5cc86a9abeab95c,
+  MIT licence) offset by 0.20 m along its normal.
+
+## Comparison quantities
+
+- Relative L2 error of the box field against Biot-Savart.
+- Major radius of the 5/5 island O-point at phi = 0.
+- Poincare sections: `poincare.txt` holds the traced lines in the box field
+  and, from the same starts, in Biot-Savart.
+
+## Reproduction
+
+`R` is the run root holding `coils.w7x`, `wall.txt`, `build/` and
+`mem_guard.sh`. `run.sbatch` takes `KIND(vac|eq) MODES [SOURCE U0 U1 PERIODS
+RINGS ORDER]`.
 
 ```bash
 python make_wall.py input.W7-X_standard_configuration 0.20 wall.txt
@@ -17,15 +34,8 @@ python plot_poincare.py box.png input.W7-X_standard_configuration $R/out/vac-m14
 python island_centre.py $R/out/vac-m14/poincare.txt box
 ```
 
-`poincare.txt` holds the traced lines in the box field and, from the same
-starts, in direct Biot-Savart. Results (29 November 2026, aCluster, 64 cores):
+## Limitation
 
-| run | field error (L2) vs Biot-Savart | 5/5 O-point R at phi = 0 | wall | memory |
-|---|---:|---:|---:|---:|
-| Biot-Savart | | 6.2371 m | | |
-| NN1, 10 / 12 / 14 modes per period, 12 rings | 0.84 / 0.58 / 0.44 % | 6.2373 m (10, 14) | 113-210 s | 16-30 GB |
-| NN2, 10 modes, p_max 17.1 kPa, beta 0.17 % | | 6.2386 m | 98 min | 83 GB |
-
-The box field breaks the surfaces between the last closed surface and the
-island chain into thin stochastic bands that Biot-Savart does not show; finer
-rings and modes are open.
+At the resolved mode and ring numbers the box field breaks the surfaces
+between the last closed surface and the island chain into thin stochastic
+bands that Biot-Savart does not show.
