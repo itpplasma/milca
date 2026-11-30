@@ -228,13 +228,15 @@ x_\varphi\big|_{R,Z}&=x_\varphi+\big[(Z_\varphi R_\theta-R_\varphi Z_\theta)x_\r
 
 and the same for $y$. $v$ is the 1-jet of $u$ in chart coordinates and
 $q=(R,R_\rho,R_\theta,R_\varphi,Z,\dots,Z_\varphi)$ the chart jet. A
-last-slot coefficient enters the chart jet linearly through the last
-B-spline $B_N(\rho)$, which is nonzero on the last element only, so
+step of $c$ moves the whole chart with the radial profile
+$W_c(\rho)=\sum_s w_{s,c}B_s(\rho)$, $w_{s,c}$ the interpolant of
+$\rho^{\max(m,1)}$ ($\rho^2$ for $m=0$) at the Greville abscissae, $w=1$ on
+the last slot and $0$ on the axis slots, so
 
-$$\partial_c q=\big(B_N,B_N',B_N\partial_\theta,B_N\partial_\varphi\big)\,e_c(\theta,\varphi) \tag{F6}$$
+$$\partial_c q=\big(W_c,W_c',W_c\partial_\theta,W_c\partial_\varphi\big)\,e_c(\theta,\varphi), \tag{F6}$$
 
-on the radial points of that element, $e_c$ the angular basis function
-of $c$. The leaf `flux_map_energy_chart` gives $\tilde w$ with its gradient
+$e_c$ the angular basis function of $c$. A step of the last slot alone
+shears the last element, and $H_{uu}$ turns indefinite after one step. The leaf `flux_map_energy_chart` gives $\tilde w$ with its gradient
 and Hessian in $(v,q)$. Newton solves
 
 $$\begin{pmatrix}H_{uu}&H_{uc}\\H_{cu}&H_{cc}+K\end{pmatrix}

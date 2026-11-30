@@ -16,7 +16,7 @@ program test_spline_fourier_flux_map
         sf_map_set_boundary, sf_map_initial, sf_map_solve, sf_map_report_t, SF_OK
     use milca_spline_fourier_flux_map, only: sfu_map_t, sfu_report_t, sfu_init, sfu_start, &
         sfu_energy, sfu_hessian, sfu_solve, sfu_dof, sfu_point, sfu_set_chart, &
-        sfu_chart_terms, sfu_circulation, SFU_OK
+        sfu_chart_terms, sfu_circulation, sfu_chart_weights, sfu_move_chart, SFU_OK
     use milca_spline_fourier_free_boundary, only: sf_vacuum_circulation
     use milca_ideal_seed_3d, only: toroidal_profile_t
     implicit none
@@ -175,14 +175,14 @@ contains
 
     subroutine check_chart()
         real(dp), allocatable :: gc(:), hcc(:, :), huc(:, :), dcv(:), gcp(:), gcm(:), fdu(:), &
-            c0(:, :)
+            c0(:, :, :)
         real(dp) :: gp(fm%b%nbasis, fm%b%nmode, 2), gm(fm%b%nbasis, fm%b%nmode, 2)
         real(dp) :: w, wp, wm, w2p, w2m, fd
         integer :: nc, nm, nb, c, slot, k, f, n
         nm = chart%nmode; nb = chart%nbasis; nc = 2*nm
         n = 2*fm%b%nbasis*fm%b%nmode
         allocate (gc(nc), hcc(nc, nc), huc(n, nc), gcp(nc), gcm(nc), fdu(n))
-        c0 = chart%y(nb, :, 1:2)
+        c0 = chart%y
         dcv = [(0.02_dp*cos(1.7_dp*c), c = 1, nc)]
         call sfu_chart_terms(fm, chart, gc, status, hcc, huc)
         if (status /= SFU_OK) error stop 'chart terms'
@@ -211,12 +211,12 @@ contains
     end subroutine
 
     subroutine move_chart(c0, dcv, t)
-        ! Last-slot chart coefficients c0 + t dcv (R modes, then Z modes).
-        real(dp), intent(in) :: c0(:, :), dcv(:), t
-        integer :: nm, nb
-        nm = chart%nmode; nb = chart%nbasis
-        chart%y(nb, :, 1) = c0(:, 1) + t*dcv(1:nm)
-        chart%y(nb, :, 2) = c0(:, 2) + t*dcv(nm + 1:)
+        ! Chart c0 moved by the boundary step t dcv (R modes, then Z modes).
+        real(dp), intent(in) :: c0(:, :, :), dcv(:), t
+        real(dp) :: w(chart%nbasis, chart%nmode)
+        chart%y = c0
+        call sfu_chart_weights(chart, w)
+        call sfu_move_chart(chart, w, t*dcv)
         call sfu_set_chart(fm, chart, status)
         if (status /= SFU_OK) error stop 'moved chart'
     end subroutine

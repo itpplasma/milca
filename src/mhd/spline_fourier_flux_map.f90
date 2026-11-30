@@ -35,6 +35,7 @@ module milca_spline_fourier_flux_map
     public :: sfu_map_t, sfu_report_t, sfu_init, sfu_start, sfu_energy, sfu_hessian
     public :: sfu_solve, sfu_point, sfu_label_at, sfu_axis, sfu_surface_point, sfu_dof
     public :: sfu_profiles, sfu_set_chart, sfu_chart_terms, sfu_solve_free, sfu_circulation
+    public :: sfu_chart_weights, sfu_move_chart
     integer, parameter, public :: SFU_OK = 0, SFU_BAD_INPUT = 1, SFU_FOLDED = 2, &
         SFU_SINGULAR = 3, SFU_NOT_CONVERGED = 4, SFU_NOT_FOUND = 5
 
@@ -798,61 +799,108 @@ contains
         end function
     end subroutine
 
+    subroutine sfu_chart_weights(chart, w)
+        ! Radial profile w(:, k) of a boundary displacement of mode k across
+        ! the chart: the interpolant of rho^m (rho^2 for m = 0) at the
+        ! Greville abscissae, w = 1 on the boundary slot, zero on the axis
+        ! slots, the profile of the start map (sf_map_start_from_boundary).
+        ! Moving only the boundary slot would shear the last element and
+        ! leave H_uu indefinite after the first step.
+        type(sf_map_t), intent(in) :: chart
+        real(dp), intent(out) :: w(:, :)
+        type(bspline_workspace_t) :: ws
+        type(fortnum_status_t) :: fstat
+        real(dp) :: colloc(chart%nbasis, chart%nbasis), dv(0:0, chart%nbasis), g(chart%nbasis)
+        integer :: piv(chart%nbasis), b, k, p, info
+        p = chart%degree
+        call bspline_init(ws, p + 1, chart%nelem + 1, fstat)
+        call bspline_set_knots(ws, chart%breaks, fstat)
+        do b = 1, chart%nbasis
+            g(b) = sum(ws%knots(b + 1:b + p))/p
+            call bspline_eval_deriv(ws, g(b), 0, dv, fstat)
+            colloc(b, :) = dv(0, :)
+        end do
+        do k = 1, chart%nmode
+            w(:, k) = g**max(chart%m(k), 1)
+            if (chart%m(k) == 0) w(:, k) = g**2
+        end do
+        call dgesv(chart%nbasis, chart%nmode, colloc, chart%nbasis, piv, w, chart%nbasis, info)
+        do k = 1, chart%nmode
+            w(1:chart%naxis(min(chart%m(k), p + 1)), k) = 0
+        end do
+        w(chart%nbasis, :) = 1
+    end subroutine
+
+    subroutine sfu_move_chart(chart, w, dc)
+        ! Boundary step dc (R modes, then Z modes) spread over the chart by w.
+        type(sf_map_t), intent(inout) :: chart
+        real(dp), intent(in) :: w(:, :), dc(:)
+        integer :: k
+        do k = 1, chart%nmode
+            chart%y(:, k, 1) = chart%y(:, k, 1) + w(:, k)*dc(k)
+            chart%y(:, k, 2) = chart%y(:, k, 2) + w(:, k)*dc(chart%nmode + k)
+        end do
+    end subroutine
+
     subroutine sfu_chart_terms(fm, chart, gc, status, hcc, huc)
-        ! Derivatives of W in the last-slot coefficients c of the chart (R
-        ! modes, then Z modes, F6): gc = dW/dc, hcc = d2W/dc2 and huc =
-        ! d2W/du dc over the packed coefficients of u (zero on the fixed ones).
-        ! The chart jets of fm must be those of chart.
+        ! Derivatives of W in the boundary coefficients c of the chart (R
+        ! modes, then Z modes, F6), the chart moving by sfu_move_chart: gc =
+        ! dW/dc, hcc = d2W/dc2 and huc = d2W/du dc over the packed
+        ! coefficients of u (zero on the fixed ones). The chart jets of fm
+        ! must be those of chart.
         type(sfu_map_t), intent(in) :: fm
         type(sf_map_t), intent(in) :: chart
         real(dp), intent(out) :: gc(:)
         integer, intent(out) :: status
         real(dp), intent(out), optional :: hcc(:, :), huc(:, :)
         type(sf_map_t) :: moved
-        real(dp), allocatable :: dq(:, :, :, :, :), gpc(:, :, :, :), cols(:, :, :, :)
+        real(dp), allocatable :: dq(:, :, :, :, :), gpc(:, :, :, :), cols(:, :, :, :), w(:, :)
         real(dp) :: lv(fm%b%ntheta, fm%b%nphi, nl), bw(0:1), gq(8), hlq(nl, 8), hqq(8, 8)
         real(dp) :: x(3), bb(3), jac, v(10), weight, step, m8(8, 2*chart%nmode)
-        integer :: nc, nb, ng, r0, r, rr, i, j, c, k, f, slot, local
+        integer :: nc, nr, r, i, j, c, k, f, slot, local
+        logical :: bad
         status = SFU_BAD_INPUT
-        nc = 2*chart%nmode; nb = chart%nbasis; ng = fm%b%ngauss
-        r0 = (fm%b%nelem - 1)*ng
-        allocate (dq(fm%b%ntheta, fm%b%nphi, ng, 8, nc))
+        nc = 2*chart%nmode; nr = fm%b%nelem*fm%b%ngauss
+        allocate (dq(fm%b%ntheta, fm%b%nphi, nr, 8, nc), w(chart%nbasis, chart%nmode))
+        call sfu_chart_weights(chart, w)
         ! the chart jet is linear in c: exact up to rounding for any step; a
         ! small one keeps a strongly shaped chart from folding
-        step = 1.0e-4_dp*maxval(abs(chart%y(nb, :, 1)))
-        moved = chart
+        step = 1.0e-4_dp*maxval(abs(chart%y(chart%nbasis, :, 1)))
+        bad = .false.
+        !$omp parallel do default(shared) private(c, k, f, moved, r, i, j, x, bb, jac, v, local) &
+        !$omp schedule(dynamic)
         do c = 1, nc
             k = mod(c - 1, chart%nmode) + 1; f = merge(1, 2, c <= chart%nmode)
-            moved%y(nb, k, f) = chart%y(nb, k, f) + step
-            do rr = 1, ng
-                r = r0 + rr
+            moved = chart
+            moved%y(:, k, f) = chart%y(:, k, f) + step*w(:, k)
+            do r = 1, nr
                 do j = 1, fm%b%nphi
                     do i = 1, fm%b%ntheta
                         call sf_map_point(moved, fm%b%rho(r), fm%b%theta(i), fm%b%phi(j), x, &
                             bb, jac, local, v)
-                        if (local /= SF_OK) return
-                        dq(i, j, rr, :, c) = (v(1:8) - fm%chart(i, j, r, :))/step
+                        if (local /= SF_OK) bad = .true.
+                        dq(i, j, r, :, c) = (v(1:8) - fm%chart(i, j, r, :))/step
                     end do
                 end do
             end do
-            moved%y(nb, k, f) = chart%y(nb, k, f)
         end do
+        !$omp end parallel do
+        if (bad) return
         gc = 0
         if (present(hcc)) hcc = 0
         allocate (gpc(fm%b%ntheta, fm%b%nphi, nl, nc), &
             cols(fm%b%nbasis, fm%b%nmode, 2, nc), source=0.0_dp)
-        do rr = 1, ng
-            r = r0 + rr
+        do r = 1, nr
             call point_values(fm, r, lv, bw)
             weight = fm%b%wrad(r)*4*pi**2/(fm%b%ntheta*fm%b%nphi)
             do j = 1, fm%b%nphi
                 do i = 1, fm%b%ntheta
                     call chart_kernel(fm, r, i, j, lv(i, j, :), bw, gq, hlq, hqq)
-                    gc = gc + weight*matmul(gq, dq(i, j, rr, :, :))
+                    gc = gc + weight*matmul(gq, dq(i, j, r, :, :))
                     if (.not. present(hcc)) cycle
-                    m8 = matmul(hqq, dq(i, j, rr, :, :))
-                    hcc = hcc + weight*matmul(transpose(dq(i, j, rr, :, :)), m8)
-                    gpc(i, j, :, :) = matmul(hlq, dq(i, j, rr, :, :))
+                    m8 = matmul(hqq, dq(i, j, r, :, :))
+                    hcc = hcc + weight*matmul(transpose(dq(i, j, r, :, :)), m8)
+                    gpc(i, j, :, :) = matmul(hlq, dq(i, j, r, :, :))
                 end do
             end do
             if (.not. present(huc)) cycle
@@ -924,9 +972,10 @@ contains
 
     subroutine sfu_solve_free(fm, chart, boundary, tolerance, max_iterations, report, status, &
                               verbose)
-        ! Free boundary of the CEMV direction (F7): Newton on u and the last
-        ! slot of the chart, the boundary force and stiffness of boundary on
-        ! the chart, through the Schur complement on the chart coefficients.
+        ! Free boundary of the CEMV direction (F7): Newton on u and the
+        ! boundary coefficients of the chart (moved by sfu_move_chart), with
+        ! the force and stiffness of boundary, through the Schur complement
+        ! on the chart coefficients.
         ! A step is accepted when it lowers |g|; else it is damped by
         ! (1 + delta) on the diagonals of H_uu and S.
         type(sfu_map_t), intent(inout) :: fm
@@ -942,7 +991,7 @@ contains
             huc(:, :), kb(:, :), z(:, :), sc(:, :), rhs(:), du(:), dc(:), y0(:, :, :), c0(:, :, :)
         integer, allocatable :: ipiv(:), gidx(:), fidx(:)
         logical, allocatable :: cfixed(:)
-        real(dp), allocatable :: tg(:, :), sz(:, :), rz(:)
+        real(dp), allocatable :: tg(:, :), sz(:, :), rz(:), wc(:, :)
         real(dp) :: gnorm, gtrial, delta
         integer :: n, kd, nc, nm, info, it, attempt, local, c, keep
         logical :: talk, accepted
@@ -958,6 +1007,8 @@ contains
         chart%fixed(chart%nbasis, :, 1:2) = .false.
         chart%fixed(chart%nbasis, 1, 2) = .true.
         fidx = pack([(c, c = 1, nc)], .not. cfixed)
+        allocate (wc(chart%nbasis, chart%nmode))
+        call sfu_chart_weights(chart, wc)
         ! tangential relabelling of the boundary is a near-null direction: the
         ! chart step lies in the complement P (sf_gauge_basis), and the norm
         ! takes P^T g_c (docs/spline-fourier-map.md, free boundary)
@@ -994,6 +1045,8 @@ contains
                 call dpbtrf('L', n, kd, fac, kd + 1, info)
                 report%factorizations = report%factorizations + 1
                 if (info /= 0) then
+                    if (talk) print '(a,i3,es12.4,a,i0)', '  trial ', attempt, delta, &
+                        ' H_uu not positive definite at ', info
                     delta = next_delta(opt, delta)
                     cycle
                 end if
@@ -1006,8 +1059,11 @@ contains
                 do c = 1, keep
                     sz(c, c) = sz(c, c)*(1 + delta)
                 end do
+                if (attempt == 1 .and. check_jacobian()) call schur_spectrum(sz)
                 call dgesv(keep, 1, sz, keep, ipiv, rz, keep, info)
                 if (info /= 0) then
+                    if (talk) print '(a,i3,es12.4,a,i0)', '  trial ', attempt, delta, &
+                        ' Schur complement singular at ', info
                     delta = next_delta(opt, delta)
                     cycle
                 end if
@@ -1017,8 +1073,7 @@ contains
                 if (attempt == 1 .and. check_jacobian()) call jacobian_check()
                 y0 = fm%y; c0 = chart%y
                 call add_step(fm, du)
-                chart%y(chart%nbasis, :, 1) = chart%y(chart%nbasis, :, 1) + dc(1:chart%nmode)
-                chart%y(chart%nbasis, :, 2) = chart%y(chart%nbasis, :, 2) + dc(chart%nmode + 1:)
+                call sfu_move_chart(chart, wc, dc)
                 call sfu_set_chart(fm, chart, local)
                 gtrial = huge(1.0_dp)
                 if (local == SFU_OK) call residual(gtrial, local)
@@ -1047,6 +1102,16 @@ contains
             call get_environment_variable('MILCA_SFU_CHECK', v, l)
             check_jacobian = l > 0
         end function
+        subroutine schur_spectrum(a)
+            real(dp), intent(in) :: a(:, :)
+            real(dp) :: w(size(a, 1)), b(size(a, 1), size(a, 2)), work(64*size(a, 1))
+            integer :: inf
+            b = 0.5_dp*(a + transpose(a))
+            call dsyev('N', 'U', size(a, 1), b, size(a, 1), w, work, size(work), inf)
+            print '(a,i0,a,es10.2,a,4es11.3)', '  Schur P^T S P: ', count(w < 0), &
+                ' negative, asymmetry ', maxval(abs(a - transpose(a)))/maxval(abs(a)), &
+                ', lowest/highest ', w(1:min(3, size(w))), w(size(w))
+        end subroutine
         subroutine jacobian_check()
             ! J d against central differences of (g_u, P^T g_c) along d.
             real(dp) :: ru(n, -1:1), rc(keep, -1:1), eps, dum
@@ -1057,8 +1122,7 @@ contains
             do s = -1, 1, 2
                 eps = s*1.0e-4_dp
                 call add_step(fm, eps*du)
-                chart%y(chart%nbasis, :, 1) = chart%y(chart%nbasis, :, 1) + eps*dc(1:chart%nmode)
-                chart%y(chart%nbasis, :, 2) = chart%y(chart%nbasis, :, 2) + eps*dc(chart%nmode + 1:)
+                call sfu_move_chart(chart, wc, eps*dc)
                 call sfu_set_chart(fm, chart, st)
                 call residual(dum, st)
                 ru(:, s) = gu; rc(:, s) = matmul(gc(fidx), tg(:, 1:keep))
