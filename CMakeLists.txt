@@ -361,7 +361,7 @@ option(MILCA_BUILD_GLL_SPIKE "Build the axisymmetric matrix-free GLL map experim
 # symmetry #263 #265 and polar quadrature at point singularities #267, on
 # block sides and vertices #268, the KKT Newton with inertia and the
 # parameter continuation #288).
-set(MILCA_FORTFEM_REVISION "189298b19ba0781a3f62e3e5d1e56c3678742d84")
+set(MILCA_FORTFEM_REVISION "5633912618e8538e184dff601cb224333d93d20d")
 FetchContent_Declare(fortfem
     GIT_REPOSITORY https://github.com/lazy-fortran/fortfem.git
     GIT_TAG ${MILCA_FORTFEM_REVISION})
@@ -2933,6 +2933,11 @@ add_test(NAME coil_box_equilibrium_synthetic COMMAND coil_box_equilibrium plasma
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/test/data/coil_box)
 set_tests_properties(coil_box_equilibrium_synthetic PROPERTIES TIMEOUT 900 PROCESSORS 4
     ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
+# Without heating the box lines must follow closed-form Biot-Savart.
+add_test(NAME coil_box_equilibrium_vacuum_split COMMAND coil_box_equilibrium vacuum_split.nml
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/test/data/coil_box)
+set_tests_properties(coil_box_equilibrium_vacuum_split PROPERTIES TIMEOUT 300 PROCESSORS 4
+    ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
 
 # L4 (first stage): per-n FEEC complex, toroidal-mode BEM and their magnetic
 # coupling from FortFEM; flux-aligned meshes and the per-n Ampere operator
@@ -3416,7 +3421,7 @@ set_tests_properties(nonnested_exterior_3d_vacuum_pilot PROPERTIES TIMEOUT 600
 add_executable(test_nonnested_actions test/test_nonnested_actions.f90)
 target_link_libraries(test_nonnested_actions PRIVATE milca_nn_solovev_test)
 foreach(k 2 3)
-    foreach(case fixed floating voltage exterior period mapped)
+    foreach(case fixed floating voltage exterior period mapped background)
         add_test(NAME nonnested_actions_${case}_p${k}
             COMMAND test_nonnested_actions ${case} ${k})
         set_tests_properties(nonnested_actions_${case}_p${k} PROPERTIES

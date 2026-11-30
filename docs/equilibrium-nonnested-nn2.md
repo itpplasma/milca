@@ -796,6 +796,39 @@ through `nt_solve(..., estimate_error=.true.)`. It verifies equality with the
 separately timed estimator. The production efficiency index is unavailable
 without a true-error oracle; these timings retain the practical claim.
 
+## Exact coil field in the coil box
+
+The coil box (`coil_box_equilibrium`) splits the field into the coil field
+and the field of the plasma currents:
+
+$$B = B_c + \nabla\times A,\qquad \nabla\times B_c = 0 \text{ in } \Omega, \tag{C1}$$
+
+with $B_c$ the closed-form field of the straight coil segments
+(`coil_set_b_cart`) and $F_\mathrm{vac} = 0$. For $\delta A$ with zero
+tangential trace,
+
+$$\langle\nabla\times\delta A, B_c\rangle = \langle\delta A, \nabla\times B_c\rangle + \oint_{\partial\Omega}(n\times\delta A)\cdot B_c = 0, \tag{C2}$$
+
+so Ampere's law keeps its operator and $B_c$ enters only the closures,
+evaluated at the physical quadrature points:
+
+$$B(x_q,\varphi_j) = P\,(\nabla\times A)_\mathrm{ref} + B_c(X(x_q,\varphi_j)),\qquad P = Q P_2 . \tag{C3}$$
+
+The wall condition $n\times A = 0$ is the former condition
+$n\times A_\mathrm{tot} = n\times A_c$ on the total potential, so the
+continuous problem is unchanged; only the discretisation of $B_c$, which
+gave a 0.44 % field error on W7-X at 14 modes, is gone. Field lines are
+traced in the reference domain with the 2-form
+$(\nabla\times A)_\mathrm{ref} + P^{-1} B_c(X)$ (`nn_split_field_t`).
+Without heating and current, $p = 0$, $\Phi = 0$, $V = 0$ and $A = 0$
+exactly, so $B = B_c$.
+
+Evidence: `nonnested_actions_background_p{2,3}` checks residual, assembled
+Jacobian, JVP and VJP with a background field to roundoff (dropping it from
+one kernel gives a JVP error of 2e-4); on the synthetic box without heating,
+`coil_box_equilibrium_vacuum_split` traces two lines for 20 periods within
+4e-8 m of closed-form Biot-Savart.
+
 ## Frozen-current field (E3.5 level 2)
 
 `milca_frozen_current` computes the field of a prescribed current density

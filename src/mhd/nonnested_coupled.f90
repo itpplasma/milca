@@ -47,7 +47,7 @@ module milca_nonnested_coupled
         meridian_fourier_identity_forms, meridian_fourier_curl_curl, &
         meridian_fourier_gradient_coupling
     use milca_nonnested_mapped, only: nn_map_t, nn_map_point, map_metric_t, &
-        nn_harmonic_forms
+        nn_harmonic_forms, nn_vector_field_i
     use fortsparse, only: csc_t, csc_matvec, csc_from_triplet, csc_matmul, &
         csc_transpose, sparse_solver_t, sparse_factor, sparse_solve, sparse_destroy, &
         fortsparse_status_t, status_ok, FORTSPARSE_BACKEND_NATIVE, FORTSPARSE_ORDER_AMD, &
@@ -73,7 +73,7 @@ module milca_nonnested_coupled
     public :: nc_problem_t, nc_layout_t, nc_report_t, nc_layout, nc_residual
     public :: nc_jacobian, nc_solve, nc_fixed, nc_store, nc_reduce
     public :: nc_scalar3_i, nc_continue, nc_validate, nc_jvp, nc_vjp, nc_trig
-    public :: nc_source_data, nc_factor_reduced
+    public :: nc_source_data, nc_factor_reduced, nc_background
     public :: nc_tangent_t, nc_tangent_factor, nc_tangent_solve, nc_tangent_free
 
     abstract interface
@@ -107,6 +107,12 @@ module milca_nonnested_coupled
         ! 2-forms; currents, fluxes and data are physical at the mapped
         ! point. The map must outlive the problem and share the field period.
         type(nn_map_t), pointer :: map => null()
+        ! Optional fixed physical field (B_R, B_phi, B_Z) at the phi samples,
+        ! quadrature points and triangles of the solve, filled by
+        ! nc_background. It is curl free in the domain (e.g. the exact coil
+        ! field), so it adds to B in the closures and drops out of Ampere's
+        ! law; A then carries only the field of the plasma currents.
+        real(dp), allocatable :: background(:, :, :, :) ! (3, nphi, nq, ntri)
     end type
 
     ! Global index of local entry j of block b of a space is offset +
@@ -300,6 +306,10 @@ contains
         ops%nphi = 4*modes + 1
         if (problem%nphi > 0) ops%nphi = problem%nphi
         if (ops%nphi < 2*modes + 1) return
+        if (allocated(problem%background)) then
+            if (any(shape(problem%background) /= [3, ops%nphi, field%fs%nq, &
+                field%fs%mm%topology%n_triangles])) return
+        end if
         if (allocated(problem%floating)) then
             if (size(problem%floating) /= field%fs%n0) return
             if (any(problem%floating .and. .not. field%fs%sp(0)%bnd)) return
@@ -934,6 +944,53 @@ contains
         status = 0
     end subroutine
 
+    subroutine nc_background(field, problem, sample, status)
+        ! Tabulate a fixed physical field at the physical points of the
+        ! solve (phi samples of problem%nphi, or 4 N + 1, per quadrature
+        ! point and triangle). The field must be curl free in the domain.
+        type(free_b_field_t), intent(in) :: field
+        type(nc_problem_t), intent(inout) :: problem
+        procedure(nn_vector_field_i) :: sample
+        integer, intent(out) :: status
+        real(dp), allocatable :: table(:, :, :, :)
+        real(dp) :: val(field%fs%nl0), grad(2, field%fs%nl0), xq(2), wq, phi
+        real(dp) :: pb(3, 3), pq(3, 3), jw, xp(2)
+        integer :: nphi, nq, nt, t, q, j, st
+        if (allocated(problem%background)) deallocate (problem%background)
+        nphi = 4*ubound(field%b, 2) + 1
+        if (problem%nphi > 0) nphi = problem%nphi
+        nq = field%fs%nq; nt = field%fs%mm%topology%n_triangles
+        allocate (table(3, nphi, nq, nt))
+        status = 0
+        !$omp parallel do default(shared) private(t, q, j, val, grad, xq, wq, &
+        !$omp phi, pb, pq, jw, xp, st) reduction(max:status) schedule(dynamic, 4)
+        do t = 1, nt
+            do q = 1, nq
+                call meridian_qgrad(field%fs, t, q, xq, wq, val, grad, st)
+                if (st /= 0) then
+                    status = max(status, 1)
+                    cycle
+                end if
+                do j = 1, nphi
+                    phi = 2*acos(-1.0_dp)*(j - 1)/(nphi*field%period)
+                    call point_frame(field, problem, t, val, grad, xq, phi, pb, &
+                        pq, jw, xp, st)
+                    if (st /= 0) then
+                        status = max(status, 1)
+                        cycle
+                    end if
+                    call sample([xp, phi], table(:, j, q, t))
+                end do
+            end do
+        end do
+        !$omp end parallel do
+        if (status /= 0) return
+        status = ISLAND_BAD_DATA
+        if (.not. all(ieee_is_finite(table))) return
+        call move_alloc(table, problem%background)
+        status = 0
+    end subroutine
+
     pure integer function local_rows(field, lay) result(nr)
         type(free_b_field_t), intent(in) :: field
         type(nc_layout_t), intent(in) :: lay
@@ -1042,6 +1099,8 @@ contains
                 bq = matmul(bm, tr)
                 bq(2) = bq(2) + field%f_vac/rr
                 bq = matmul(pb, bq)
+                if (allocated(problem%background)) &
+                    bq = bq + problem%background(:, j, q, t)
                 ephi = x(lay%iv)/(two_pi*xp(1))
                 call point_data(problem, xp, phi, bq, src, gpar, &
                     source_flux, drive, status)
@@ -1729,6 +1788,8 @@ contains
                     xp, status)
                 if (status /= 0) return
                 u(1:3, j) = matmul(pb, u(1:3, j)); u(4:6, j) = matmul(pq, u(4:6, j))
+                if (allocated(problem%background)) &
+                    u(1:3, j) = u(1:3, j) + problem%background(:, j, q, t)
                 u(7:9, j) = matmul(pq, u(7:9, j)); u(10, j) = u(10, j)*xq(1)/xp(1)
                 ! Physical weights of J (Ampere, Phi and loop rows) and q.
                 wj = jw*matmul(pq, w(7:9, j))
@@ -1961,6 +2022,8 @@ contains
                     xp, status)
                 if (status /= 0) return
                 call to_physical(u(:, j)); call to_physical(du(:, j))
+                if (allocated(problem%background)) &
+                    u(1:3, j) = u(1:3, j) + problem%background(:, j, q, t)
                 call point_data(problem, xp, phi, u(:3, j), src, gpar, &
                     source_flux, drive, status)
                 if (status /= 0) return
