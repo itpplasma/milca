@@ -31,7 +31,7 @@ module milca_spline_fourier_map
     public :: sf_map_hessian, sf_map_eliminate_lambda, sf_map_solve, sf_map_point
     public :: sf_map_dof, sf_map_report_t, sf_map_axis_rows, sf_map_integrals
     public :: sf_map_fold_check
-    public :: sf_map_centroid_axis
+    public :: sf_map_centroid_axis, sf_map_solve_stationary
     public :: sf_boundary_force_t
     integer, parameter, public :: SF_OK = 0, SF_BAD_INPUT = 1, SF_FOLDED = 2, &
         SF_NOT_CONVERGED = 3, SF_SINGULAR = 4
@@ -86,6 +86,21 @@ module milca_spline_fourier_map
             character, intent(in) :: uplo
             integer, intent(in) :: n, kd, nrhs, ldab, ldb
             real(dp), intent(in) :: ab(ldab, *)
+            real(dp), intent(inout) :: b(ldb, *)
+            integer, intent(out) :: info
+        end subroutine
+        subroutine dgbtrf(m, n, kl, ku, ab, ldab, ipiv, info)
+            import :: dp
+            integer, intent(in) :: m, n, kl, ku, ldab
+            real(dp), intent(inout) :: ab(ldab, *)
+            integer, intent(out) :: ipiv(*), info
+        end subroutine
+        subroutine dgbtrs(trans, n, kl, ku, nrhs, ab, ldab, ipiv, b, ldb, info)
+            import :: dp
+            character, intent(in) :: trans
+            integer, intent(in) :: n, kl, ku, nrhs, ldab, ldb
+            real(dp), intent(in) :: ab(ldab, *)
+            integer, intent(in) :: ipiv(*)
             real(dp), intent(inout) :: b(ldb, *)
             integer, intent(out) :: info
         end subroutine
@@ -148,6 +163,10 @@ module milca_spline_fourier_map
         integer :: iterations = 0, factorizations = 0, lambda_solves = 0
         ! Newton trials rejected because the map folds between quadrature points
         integer :: folded_trials = 0
+        ! stationary solve: Newton steps taken on an indefinite Hessian, and
+        ! whether the Hessian at the returned state is indefinite (no Cholesky)
+        integer :: indefinite_steps = 0
+        logical :: indefinite = .false.
         real(dp) :: energy = 0, gradient = 0, initial_gradient = 0, damping = 0
         real(dp) :: energy_s = 0, hessian_s = 0, factor_s = 0, fold_s = 0
     end type
@@ -1529,6 +1548,170 @@ contains
         end do
         gv(idx) = matmul(transpose(tmat), gv(idx))
         if (present(border)) border(idx, :) = matmul(transpose(tmat), border(idx, :))
+    end subroutine
+
+    subroutine sf_map_solve_stationary(map, tolerance, max_iterations, report, status, &
+                                       reference_gradient, verbose)
+        ! Newton on the stationarity g = 0 of the reduced energy, for states
+        ! that are saddles of W (an ideal-unstable equilibrium, e.g. Mercier-
+        ! unstable at finite pressure). A minimiser leaves such a state along
+        ! its unstable directions once the resolution admits them; this keeps
+        ! the branch. The step solves H d = -g, by band Cholesky while H is
+        ! positive definite and by band LU otherwise, with a backtracking line
+        ! search on |g| and the fold check. Converged when |g| <= tolerance
+        ! g_ref, g_ref the initial gradient or reference_gradient. Needs the
+        ! harmonic lambda: the spline lambda leaves the relabelling direction
+        ! with zero curvature, and an undamped step along it is undefined.
+        type(sf_map_t), intent(inout) :: map
+        real(dp), intent(in) :: tolerance
+        integer, intent(in) :: max_iterations
+        type(sf_map_report_t), intent(out) :: report
+        integer, intent(out) :: status
+        real(dp), intent(in), optional :: reference_gradient
+        logical, intent(in), optional :: verbose
+        real(dp), allocatable :: ab(:, :), fac(:, :), lu(:, :), g(:, :, :), gv(:), d(:)
+        real(dp), allocatable :: y0(:, :, :), border(:, :), corner(:, :), schur(:, :)
+        real(dp), allocatable :: ay(:, :), dl(:), dl0(:)
+        integer, allocatable :: ipiv(:), jpiv(:)
+        real(dp) :: energy, trial, gnorm, gtrial, gref, t, t0, bound
+        integer :: n, kd, info, it, slot, k, f, ls, local, nm, i, j
+        logical :: talk, accepted, folded, spd
+        talk = .false.
+        if (present(verbose)) talk = verbose
+        nm = map%nmode
+        n = map%nbasis*map%nband*nm
+        kd = (map%degree + 1)*map%nband*nm - 1
+        allocate (ab(kd + 1, n), g(map%nbasis, nm, 3), gv(n), d(n))
+        if (map%harmonic) allocate (border(n, nm), corner(nm, nm), schur(nm, nm), &
+            ay(n, nm), dl(nm), dl0(nm), jpiv(nm))
+        status = SF_BAD_INPUT
+        if (.not. map%harmonic) return
+        call sf_map_fold_check(map, folded, bound)
+        status = SF_FOLDED
+        if (folded) return
+        t0 = wall_seconds()
+        call sf_map_eliminate_lambda(map, status)
+        report%lambda_solves = 1
+        if (status /= SF_OK) return
+        call sf_map_energy(map, energy, status, gradient=g)
+        report%energy_s = report%energy_s + wall_seconds() - t0
+        if (status /= SF_OK) return
+        gnorm = norm2(g)
+        report%initial_gradient = gnorm
+        gref = gnorm
+        if (present(reference_gradient)) gref = reference_gradient
+        do it = 1, max_iterations
+            report%iterations = it - 1
+            report%energy = energy; report%gradient = gnorm
+            if (talk) print '(a,i4,es24.15,es11.3,l2)', 'spline-Fourier stationary ', it - 1, &
+                energy, gnorm/max(tiny(1.0_dp), gref), report%indefinite
+            if (gnorm <= tolerance*gref) then
+                status = SF_OK
+                return
+            end if
+            t0 = wall_seconds()
+            if (map%harmonic) then
+                call sf_map_hessian(map, ab, .false., border, corner)
+            else
+                call sf_map_hessian(map, ab, .false.)
+            end if
+            report%hessian_s = report%hessian_s + wall_seconds() - t0
+            do slot = 1, map%nbasis
+                do f = 1, map%nband
+                    do k = 1, nm
+                        gv(sf_map_dof(map, slot, k, f)) = g(slot, k, f)
+                    end do
+                end do
+            end do
+            t0 = wall_seconds()
+            fac = ab
+            call dpbtrf('L', n, kd, fac, kd + 1, info)
+            report%factorizations = report%factorizations + 1
+            spd = info == 0
+            d = -gv
+            if (spd) then
+                call dpbtrs('L', n, kd, 1, fac, kd + 1, d, n, info)
+                if (map%harmonic) then
+                    ay = border
+                    call dpbtrs('L', n, kd, nm, fac, kd + 1, ay, n, info)
+                end if
+            else
+                deallocate (fac)
+                if (.not. allocated(lu)) allocate (lu(3*kd + 1, n), ipiv(n))
+                lu = 0
+                do j = 1, n
+                    do i = j, min(n, j + kd)
+                        lu(2*kd + 1 + i - j, j) = ab(1 + i - j, j)
+                        lu(2*kd + 1 + j - i, i) = ab(1 + i - j, j)
+                    end do
+                end do
+                call dgbtrf(n, n, kd, kd, lu, 3*kd + 1, ipiv, info)
+                report%factorizations = report%factorizations + 1
+                if (info == 0) call dgbtrs('N', n, kd, kd, 1, lu, 3*kd + 1, ipiv, d, n, info)
+                if (info == 0 .and. map%harmonic) then
+                    ay = border
+                    call dgbtrs('N', n, kd, kd, nm, lu, 3*kd + 1, ipiv, ay, n, info)
+                end if
+                report%indefinite_steps = report%indefinite_steps + 1
+            end if
+            if (info == 0 .and. map%harmonic) then
+                ! [A B; B^T C] (dX, dl) = (-g, 0): S dl = -B^T d, dX = d - A^-1 B dl
+                schur = corner - matmul(transpose(border), ay)
+                dl = -matmul(transpose(border), d)
+                call dgesv(nm, 1, schur, nm, jpiv, dl, nm, info)
+                if (info == 0) d = d - matmul(ay, dl)
+            end if
+            report%factor_s = report%factor_s + wall_seconds() - t0
+            report%indefinite = .not. spd
+            if (info /= 0) then
+                status = SF_SINGULAR
+                return
+            end if
+            y0 = map%y
+            t = 1
+            accepted = .false.
+            do ls = 1, 30
+                map%y = y0
+                call add_step(map, t*d)
+                if (map%harmonic) map%y(1, 2:, SF_LAMBDA) = map%y(1, 2:, SF_LAMBDA) &
+                    + t*dl(2:)
+                t0 = wall_seconds()
+                call sf_map_eliminate_lambda(map, local)
+                report%lambda_solves = report%lambda_solves + 1
+                gtrial = huge(1.0_dp)
+                if (local == SF_OK) then
+                    call sf_map_energy(map, trial, local, gradient=g)
+                    if (local == SF_OK) gtrial = norm2(g)
+                end if
+                report%energy_s = report%energy_s + wall_seconds() - t0
+                if (local == SF_OK) then
+                    t0 = wall_seconds()
+                    call sf_map_fold_check(map, folded, bound)
+                    report%fold_s = report%fold_s + wall_seconds() - t0
+                    if (folded) then
+                        local = SF_FOLDED
+                        report%folded_trials = report%folded_trials + 1
+                    end if
+                end if
+                if (talk) print '(a,i3,3es12.4)', '  line search ', ls, t, energy - trial, &
+                    gtrial/max(tiny(1.0_dp), gref)
+                accepted = local == SF_OK .and. gtrial <= (1 - 1e-4_dp*t)*gnorm
+                if (accepted) exit
+                t = t/2
+            end do
+            if (.not. accepted) then
+                map%y = y0
+                call sf_map_eliminate_lambda(map, local)
+                call sf_map_energy(map, energy, local, gradient=g)
+                status = SF_NOT_CONVERGED
+                return
+            end if
+            report%damping = t
+            energy = trial; gnorm = gtrial
+        end do
+        report%iterations = max_iterations
+        report%energy = energy; report%gradient = gnorm
+        status = merge(SF_OK, SF_NOT_CONVERGED, gnorm <= tolerance*gref)
     end subroutine
 
     pure real(dp) function next_delta(opt, delta) result(next)

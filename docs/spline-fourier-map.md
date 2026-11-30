@@ -208,6 +208,29 @@ Newton (`sf_map_solve` with a boundary force):
   complement. Without the restriction Newton stalls.
 - A step is accepted when it lowers that norm.
 
+## Stationary solve
+
+A minimiser leaves a smooth nested state that is a saddle of $W$ (a
+Mercier-unstable deck once the resolution admits the unstable directions).
+`stationary = .true.` follows the branch of stationary points instead:
+
+1. minimise at $p=0$;
+2. raise $p\to\sigma p$ in steps $\Delta\sigma\le1/4$ (first $1/8$), each
+   started from the secant predictor of the last two states;
+3. at each $\sigma$, Newton on $\nabla W=0$: $H\,d=-g$ by band Cholesky
+   while $H$ is positive definite and by band LU otherwise, line search on
+   $\lvert g\rvert$ and the fold check; intermediate stages to
+   $\lvert g\rvert\le10^{-6}g_0$ in at most 25 steps, the last to the
+   tolerance;
+4. a failed stage halves $\Delta\sigma$, a stage of at most 8 steps doubles it.
+
+`hessian_indefinite` and `indefinite_steps` report whether the returned state
+and the path were saddles. The stationary solve needs the harmonic
+$\lambda$: the spline $\lambda$ leaves the relabelling direction with zero
+curvature, and the undamped step along it is undefined. The triangle mode
+takes the same continuation (`tri_pressure_continuation`). It is limited to
+a fixed boundary.
+
 ## Reference solutions
 
 - GVEC traces of a tokamak, a rotating ellipse and QA, step by step.
