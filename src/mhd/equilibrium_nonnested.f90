@@ -26,7 +26,7 @@ module milca_equilibrium_nonnested
     private
     public :: free_b_field_t, nn_report_t, nn_build, nn_solve, nn_export
     public :: nn_linear_solve, nn_divergence, nn_point, nn_vacuum_mode, nn_riesz
-    public :: nn_velocity, nn_fourier_value
+    public :: nn_velocity, nn_fourier_value, nn_locate
     public :: nn_factor_t, nn_factor, nn_factor_solve, nn_factor_solve_real
     public :: nn_factor_free
     public :: NN_SOLVER_DIRECT, NN_SOLVER_HX
@@ -373,7 +373,7 @@ contains
         real(dp), target :: v2s(3, nstack), v0s(3, nstack)
         real(dp), allocatable, target :: v2h(:, :), v0h(:, :)
         real(dp), pointer, contiguous :: v2(:, :), v0(:, :)
-        real(dp) :: u, theta, xi, eta, radius, x(2), b(3), psi
+        real(dp) :: xi, eta, radius, x(2), b(3), psi
         complex(dp) :: bn(3), phase
         integer :: t, n, j, n2, nl0
         value = 0; status = 1
@@ -389,13 +389,7 @@ contains
             allocate (v0h(3, nl0)); v0 => v0h
         end if
         if (.not. allocated(field%b)) return
-        if (.not. all(ieee_is_finite(point))) return
-        call field%coordinates(field%centre, field%radial_scale, point(:2), &
-            u, theta)
-        if (field%mesh%tlast(1) == 0) then
-            if (u <= field%mesh%u(1)) return
-        end if
-        call flux_mesh_locate(field%mesh, point(:2), u, theta, t, xi, eta, status)
+        call nn_locate(field, point, t, xi, eta, status)
         if (status /= 0) return
         call meridian_point_basis(field%fs, field%pb, 2, t, xi, eta, x, v2, status)
         if (status /= 0) return
@@ -433,6 +427,25 @@ contains
                     value(EQ_P))
             end if
         end if
+    end subroutine
+
+    subroutine nn_locate(field, point, t, xi, eta, status)
+        ! Triangle t and reference point (xi, eta) of the reference mesh at
+        ! the meridional point (R, Z) = point(:2).
+        type(free_b_field_t), intent(in) :: field
+        real(dp), intent(in) :: point(:)
+        integer, intent(out) :: t
+        real(dp), intent(out) :: xi, eta
+        integer, intent(out) :: status
+        real(dp) :: u, theta
+        t = 0; xi = 0; eta = 0; status = 1
+        if (.not. all(ieee_is_finite(point))) return
+        call field%coordinates(field%centre, field%radial_scale, point(:2), &
+            u, theta)
+        if (field%mesh%tlast(1) == 0) then
+            if (u <= field%mesh%u(1)) return
+        end if
+        call flux_mesh_locate(field%mesh, point(:2), u, theta, t, xi, eta, status)
     end subroutine
 
     pure real(dp) function nn_fourier_value(v, n0, dof, basis, phi) result(f)

@@ -7,25 +7,50 @@ module coil_box_setup
     use coil_box_geometry
     use milca_makegrid_circuits, only: makegrid_circuits_read
     use milca_coils_3d, only: coil_mu0
-    use milca_coil_quadrature_field, only: coil_quadrature_field_t, coil_quadrature_init
+    use milca_equilibrium_state, only: equilibrium_field_t, EQ_BR, EQ_BPHI, EQ_BZ
     use milca_island_diagnostics, only: island_trace_options_t, island_trace
     use milca_mhd_mesh, only: flux_mesh_t, flux_mesh_build
     use milca_equilibrium_nonnested, only: free_b_field_t, nn_build
-    use milca_nonnested_mapped, only: nn_map_t, nn_map_build, nn_map_point
+    use milca_nonnested_mapped, only: nn_map_t, nn_map_build, nn_map_point, nn_map_position
     use fortfem_meridian_feec_n, only: meridian_qgrad
     implicit none
     private
-    public :: box_build, poincare, map_jacobian_range
+    public :: box_build, poincare, map_jacobian_range, coil_field_t
+
+    type, extends(equilibrium_field_t) :: coil_field_t
+        ! Closed-form segment field of the box coils at (R, Z, phi).
+    contains
+        procedure :: sample => coil_sample
+    end type
 contains
+    subroutine coil_sample(field, points, values, statuses)
+        class(coil_field_t), intent(in) :: field
+        real(dp), intent(in) :: points(:, :)
+        real(dp), intent(out) :: values(:, :)
+        integer, intent(out) :: statuses(:)
+        real(dp) :: v(3)
+        integer :: i
+        values = 0; statuses = 1
+        if (size(points, 1) /= 3) return
+        do i = 1, size(points, 2)
+            call box_field_cyl(points(:, i), v)
+            values(EQ_BR, i) = v(1); values(EQ_BPHI, i) = v(2); values(EQ_BZ, i) = v(3)
+            statuses(i) = 0
+        end do
+    end subroutine
+
     subroutine box_build(coils_file, wall_file, extcur, period, nring, ncore, &
-                         nthmax, order, modes, map_modes, nphi, field, map)
+                         nthmax, order, modes, map_modes, nphi, field, map, split)
         ! F = R B_phi of the coils on the mean wall at phi = 0 is the
         ! reference harmonic F/R e_phi; the coil potential carries the rest.
+        ! With split the field carries no coil part (F = 0): the caller adds
+        ! the exact coil field (box_field_cyl) to the plasma field.
         character(len=*), intent(in) :: coils_file, wall_file
         real(dp), intent(in) :: extcur(:)
         integer, intent(in) :: period, nring, ncore, nthmax, order, modes, map_modes, nphi
         type(free_b_field_t), intent(out) :: field
         type(nn_map_t), intent(out) :: map
+        logical, intent(in), optional :: split
         type(flux_mesh_t) :: fm
         integer, allocatable :: circuit(:)
         real(dp), allocatable :: turns(:), rings(:)
@@ -52,6 +77,9 @@ contains
             fvac = fvac + p(1)*b(2)/64
             scale = scale + norm2(p - ref_centre())/64
         end do
+        if (present(split)) then
+            if (split) fvac = 0
+        end if
         call nn_build(fm, order, modes, ref_centre(), scale, fvac, coil_mu0, field, st)
         if (st /= 0) error stop 'field'
         field%period = period
@@ -63,17 +91,24 @@ contains
         call map_jacobian_range(field, map, nphi)
     end subroutine
 
-    subroutine poincare(field, period, trace_lines, trace_periods, trace_u0, &
-                        trace_u1, trace_file)
+    subroutine poincare(field, base, map, period, trace_lines, trace_periods, &
+                        trace_u0, trace_u1, trace_file, distance)
         ! Lines from the outboard ray theta = 0 of the reference section,
         ! traced period by period in the box field (reference coordinates,
-        ! written mapped to physical) and from the same physical start in the
-        ! direct Biot-Savart field. Section phi = 0 mod 2 pi / P.
-        type(free_b_field_t), intent(in) :: field
+        ! written mapped to physical by the discrete map of the field, not
+        ! box_map, which it only approximates) and from the same physical
+        ! start in the closed-form Biot-Savart field. Section phi = 0 mod
+        ! 2 pi / P.
+        class(equilibrium_field_t), intent(in) :: field
+        type(free_b_field_t), intent(in) :: base
+        type(nn_map_t), intent(in) :: map
         integer, intent(in) :: period, trace_lines, trace_periods
         real(dp), intent(in) :: trace_u0, trace_u1
         character(len=*), intent(in) :: trace_file
-        type(coil_quadrature_field_t) :: cq
+        ! Largest distance (m) between the box and Biot-Savart section points
+        ! over the periods that both lines of a start reached.
+        real(dp), intent(out), optional :: distance
+        type(coil_field_t) :: cq
         type(island_trace_options_t) :: opt
         ! Section points of each line in the box (kind 1) and in the direct
         ! field (kind 2), -1 after a failed trace, and the period of failure.
@@ -81,8 +116,6 @@ contains
         integer, allocatable :: last(:, :)
         real(dp) :: x(2), y(2), u, fin(2)
         integer :: unit, i, k, st, task, kind
-        call coil_quadrature_init(cq, coils, weights, 4, 0.0_dp, st)
-        if (st /= 0) error stop 'coil quadrature field'
         allocate (path(2, 0:trace_periods, 2, trace_lines), last(2, trace_lines))
         path = -1
         last = trace_periods
@@ -95,12 +128,20 @@ contains
             u = trace_u0 + (trace_u1 - trace_u0)*(i - 1)/max(1, trace_lines - 1)
             call ref_polar(u, 0.0_dp, x)
             if (kind == 2) then
-                call box_map(x, 0.0_dp, y)
+                call nn_map_position(base, map, x, 0.0_dp, y, st)
+                if (st /= 0) then
+                    last(kind, i) = -1
+                    cycle
+                end if
                 x = y
             end if
             do k = 0, trace_periods
                 if (kind == 1) then
-                    call box_map(x, 0.0_dp, y)
+                    call nn_map_position(base, map, x, 0.0_dp, y, st)
+                    if (st /= 0) then
+                        last(kind, i) = k - 1
+                        exit
+                    end if
                     path(:, k, kind, i) = y
                     call island_trace(field, x, 0.0_dp, 1.0_dp/period, opt, fin, st)
                 else
@@ -115,6 +156,14 @@ contains
             end do
         end do
         !$omp end parallel do
+        if (present(distance)) then
+            distance = 0
+            do i = 1, trace_lines
+                do k = 0, minval(last(:, i))
+                    distance = max(distance, norm2(path(:, k, 1, i) - path(:, k, 2, i)))
+                end do
+            end do
+        end if
         open (newunit=unit, file=trim(trace_file), status='replace', action='write')
         write (unit, '(a)') '# line period R_box Z_box R_biot_savart Z_biot_savart (m), phi = 0'
         do i = 1, trace_lines

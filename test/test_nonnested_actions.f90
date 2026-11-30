@@ -30,6 +30,14 @@ contains
         d = matmul(transpose(q), x - [6.2_dp, 0.0_dp])
         y = [6.2_dp, 0.0_dp] + matmul(q, [1.15_dp*d(1), 0.87_dp*d(2)])
     end subroutine
+    subroutine background_field(x, v)
+        ! A smooth physical field (B_R, B_phi, B_Z) at x = (R, Z, phi), of
+        ! the size of the plasma field, so that a kernel that omits it fails.
+        real(dp), intent(in) :: x(3)
+        real(dp), intent(out) :: v(3)
+        v = [0.03_dp*x(2) + 0.01_dp*sin(x(3)), 0.4_dp*6.2_dp/x(1), &
+            -0.02_dp*(x(1) - 6.2_dp) + 0.01_dp*cos(2*x(3))]
+    end subroutine
     function conductivity(x, phi) result(value)
         real(dp), intent(in) :: x(2), phi
         real(dp) :: value
@@ -42,7 +50,8 @@ program test_nonnested_actions
     ! These forced/incompatible data do not claim to be an equilibrium.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use nn_solovev_fixture, only: r0, minor, ftor, pp, mapping, exact
-    use nn_action_data, only: zero_source, bad_source, negative_shape, conductivity, warp
+    use nn_action_data, only: zero_source, bad_source, negative_shape, conductivity, &
+        warp, background_field
     use milca_nonnested_mapped, only: nn_map_t, nn_map_build
     use milca_mhd_mesh, only: flux_mesh_t, flux_mesh_build
     use fortfem_meridian_feec_n, only: meridian_lagrange_nodes
@@ -50,7 +59,7 @@ program test_nonnested_actions
         status_ok
     use milca_equilibrium_nonnested, only: free_b_field_t, nn_build
     use milca_nonnested_coupled, only: nc_problem_t, nc_layout_t, nc_layout, &
-        nc_fixed, nc_reduce, nc_residual, nc_jacobian, nc_jvp, nc_vjp
+        nc_fixed, nc_reduce, nc_residual, nc_jacobian, nc_jvp, nc_vjp, nc_background
     use milca_nonnested_exterior, only: nn_exterior_t, nn_attach_exterior_operators
     use milca_island_closure, only: ISLAND_INVALID, ISLAND_UNSUPPORTED, &
         ISLAND_NULL_FIELD, ISLAND_BAD_DATA
@@ -113,6 +122,14 @@ program test_nonnested_actions
         call nn_map_build(field%fs, 2, 8, warp, map, status)
         call require(status == 0, 'map')
         problem%map => map
+    case ('background')
+        ! A fixed physical field added at the mapped points of every kernel
+        ! (residual, assembled Jacobian, JVP and VJP).
+        call nn_map_build(field%fs, 2, 8, warp, map, status)
+        call require(status == 0, 'map')
+        problem%map => map
+        call nc_background(field, problem, background_field, status)
+        call require(status == 0, 'background field')
     case ('exterior')
         call attach_exterior()
     case ('floating')
