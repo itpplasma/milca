@@ -414,9 +414,10 @@ optimization. Planned scope is not implemented functionality.
 - Integrate continuously: push every commit, open a ready pull request as
   soon as its tests pass and queue it with `gh pr merge --auto` at once.
   Nothing stays local and nothing waits for runs.
-- The repository holds code, tests and the mathematics in docs, from which
-  FortSym generates the kernels. No results, benchmark tables, status notes,
-  evidence logs or process documentation.
+- The repository holds code, tests, the mathematics from which FortSym
+  generates the kernels, and the plan and strategy (ROADMAP.md). No results,
+  benchmark tables, run records, dates, status notes, evidence logs or
+  process bookkeeping.
 - Never touch protected faepop* or faepcr* hosts without an explicit user
   request naming the host.
 - Keep generated images, movies, PDFs and large benchmark data out of source
