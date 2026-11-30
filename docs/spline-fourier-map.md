@@ -109,6 +109,19 @@ $$S=C-B^TA^{-1}B,\qquad S\,\delta l=-B^TA^{-1}(-g_X),\qquad \delta X=-A^{-1}(g_X
 
 $n_\mathrm{mode}$ extra band solves per factorisation.
 
+**Curved valley.** The relabelling (16) composes the map with $\psi$, so it is nonlinear in the coefficients and its valley is curved there. An exact trust-region step (Moré–Sorensen on the band Hessian) on the tokamak deck ran with shifts $\mu=10^{-6}$ to $10^{-5}$ and ended almost every step on the boundary. Doubling the scaled radius beyond about $10^{-2}$ gave ratios of actual to predicted decrease between $-10$ and $-0.4$. Negative curvature does not limit the step: the quadratic model holds only in a small region along the valley. In GVEC's space Newton therefore needs 31 to 202 steps on the public decks at L1, and 98 to 180 at L2.
+
+**Floor of the harmonic $\lambda$.** Its space lacks the radial freedom of $\lambda$, so its minimum lies above the spline-$\lambda$ one, at 9 to 27 Newton steps:
+
+| deck | $W_\mathrm{harm}/W_\mathrm{spline}-1$, L1 | L2 |
+|---|---|---|
+| qa_lowres | $1.2\times10^{-11}$ | $-7\times10^{-12}$ (valley) |
+| qh_reactor_lowres | $1.0\times10^{-8}$ | $7.3\times10^{-10}$ |
+| li383_lowres | $3.9\times10^{-6}$ | $7.9\times10^{-7}$ |
+| w7x | $1.6\times10^{-6}$ | $6.5\times10^{-6}$ |
+
+The floor falls by 5 to 14 times from L1 to L2 on li383 and QH. On W7-X, $W$ in GVEC's space itself moves by $6.5\times10^{-6}$ from L1 to L2, so L2 does not yet resolve it, and GVEC's L2 run folds.
+
 **Newton.** $(H+\delta\,\mathrm{diag}H_{XX})d=-g$, $\delta$ raised on a failed
 Cholesky or a rejected ratio test with the predicted decrease
 $-\tfrac12g^Td+\tfrac12\delta\,d^T\mathrm{diag}(H)d$ (`inertia_newton_t`).
@@ -176,6 +189,8 @@ on aCluster, 8 threads):
 | `qa_lowres` | 8, 3, 6, 6 | 2.6e-11 | 3.8 µm | 51, 7.0 | 24759, 35.1 |
 | `li383_lowres` | 8, 3, 6, 6 | 2.0e-11 | 2.1 µm | 67, 9.3 | 43112, 60.3 |
 | `w7x` (GVEC's example) | 8, 3, 6, 6 | 1.8e-11 | 21 µm | 202, 26.5 | 110071, 140.5 |
+| `qh_reactor_lowres` | 8, 3, 6, 6 | −2.0e-11 | 26 µm | 109, 25.6 | 95262, 140.4 |
+| `label_qa` | 8, 3, 6, 6 | −2.8e-11 | 2.3 µm | 98, 28.0 | 24717, 35.2 |
 
 `analytic_gs_elliptok` uses GVEC's grid type 4 and $\lambda$ degree 4, MILCA a uniform grid
 and degree 5. With the harmonic $\lambda$ the same decks take 9 to 19 Newton steps and
