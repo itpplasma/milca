@@ -1,10 +1,10 @@
 # Numerical foundation
 
-Status: canonical numerical architecture. FortFEM already contains substantial
-tensor-product spline/FEEC machinery, but MILCA does not yet have the final
-matrix-free/tiled production backend described here.
+Numerical architecture and its forward plan. The matrix-free/tiled
+production backend described here is the target. FortFEM's assembled
+tensor-product spline/FEEC machinery is the reference.
 
-## Ownership
+## Library split
 
 FortFEM owns generic spatial mathematics. MILCA owns plasma-specific equations,
 constitutive laws and composition.
@@ -12,18 +12,18 @@ constitutive laws and composition.
 The preferred high-order kinetic path in this document is not the only
 admissible numerical family. Shock/front, rarefied, stochastic, radiation, microscopic many-body and
 quantum-plasma regimes may require different methods. The complete option
-map is [the numerical-method catalogue](numerical-methods.md); implement only
+map is [the numerical-method catalogue](numerical-methods.md). Implement only
 the method families demanded by prioritized vertical slices.
 
 The intended spatial stack includes:
 
-- mapped tensor-product B-splines/NURBS;
-- FEEC-compatible \(H^1\), \(H({\rm curl})\), \(H({\rm div})\), \(L^2\) spaces;
-- DG/HDG and broken spaces;
-- Fourier directions where genuinely periodic;
-- multipatch/mortar coupling;
-- FCI parallel operators;
-- cut/unstructured fallback where geometry requires it;
+- mapped tensor-product B-splines/NURBS
+- FEEC-compatible \(H^1\), \(H({\rm curl})\), \(H({\rm div})\), \(L^2\) spaces
+- DG/HDG and broken spaces
+- Fourier directions where genuinely periodic
+- multipatch/mortar coupling
+- FCI parallel operators
+- cut/unstructured fallback where geometry requires it
 - FEM/BEM/DtN/PML boundary machinery.
 
 Do not reimplement generic spatial kernels in MILCA.
@@ -57,24 +57,23 @@ pairwise execution should use tiled/reduced interactions where possible, but
 the physical \(N\)-body model is distinct from mean-field FK plus a collision
 operator.
 
-
 ## Quantum numerical reuse
 
 Quantum-plasma models reuse rather than replace the existing numerical stack:
 
 - Wigner kinetics uses Eulerian/semi-Lagrangian/DG/spectral/tensor phase-space
-  methods analogous to Vlasov;
+  methods analogous to Vlasov
 - Hartree/HF/DFT/TDDFT-like references use ordinary 3D FEM/spectral/finite-
-  difference orbital and Poisson/Maxwell solvers;
-- reduced density matrices/cumulants may use tensor/low-rank representations;
-- QMC/PIMC uses stochastic microscopic configuration/path-space sampling;
+  difference orbital and Poisson/Maxwell solvers
+- reduced density matrices/cumulants may use tensor/low-rank representations
+- QMC/PIMC uses stochastic microscopic configuration/path-space sampling
 - Fermi/quantum-fluid/EOS closures use ordinary macroscopic FEM/FV/DG.
 
 Exact many-body wavefunctions remain tiny-\(N\) references. See
 [quantum-plasma.md](quantum-plasma.md) and
 [numerical-methods.md](numerical-methods.md).
 
-## Prefer structured tensor geometry
+## Structured tensor geometry
 
 "General 3D geometry" does not mean tetrahedralize everything.
 
@@ -112,12 +111,12 @@ family for convenience.
 The existing assembled FortFEM spline path is a reference. The production hot
 path should add:
 
-1. span-local basis evaluation returning only nonzero basis functions;
-2. no allocation inside basis/quadrature application;
-3. precomputed 1D basis/derivative tables;
-4. sum factorization;
-5. partial assembly of compact geometry/Hodge factors;
-6. matrix-free operator application;
+1. span-local basis evaluation returning only nonzero basis functions
+2. no allocation inside basis/quadrature application
+3. precomputed 1D basis/derivative tables
+4. sum factorization
+5. partial assembly of compact geometry/Hodge factors
+6. matrix-free operator application
 7. native many-RHS batching.
 
 In 3D, never construct a full basis-by-quadrature tensor when three 1D
@@ -161,7 +160,7 @@ A local magnetic frame or restricted \(m\) is a later optimization requiring
 its own geometry/derivative/certificate treatment.
 
 Fourier modes are used where a true periodic coordinate exists. Derivatives in
-that direction are diagonal; nonlinear products use measured direct-convolution
+that direction are diagonal, and nonlinear products use measured direct-convolution
 versus FFT/pseudospectral crossovers.
 
 This representation is not mandatory for every regime. Beam/ring/loss-cone or
@@ -185,12 +184,12 @@ The particle representation follows [representations.md](representations.md).
 
 The generic hot patterns are:
 
-- particle push;
-- particle-field projection/gather;
-- local PIC deposition;
-- particle-mode PIF reduction;
-- sorting/binning/migration;
-- wall intersection;
+- particle push
+- particle-field projection/gather
+- local PIC deposition
+- particle-mode PIF reduction
+- sorting/binning/migration
+- wall intersection
 - stochastic event processing.
 
 PIF and other particle-in-basis couplings should use tiled reductions rather
@@ -203,7 +202,7 @@ and charge continuity of the selected model.
 Particles and continuum must be able to coexist without duplicating common
 field, geometry, diagnostic or source machinery.
 
-## KeOps/FlashAttention-style indexed execution
+## Indexed execution in the KeOps/FlashAttention style
 
 A logical operator
 
@@ -217,10 +216,10 @@ reduces. The full \(i\times j\) object is never written to global memory.
 
 The same execution pattern applies to:
 
-- PIF;
-- boundary/pairwise kernels;
-- some collision/reaction integrals;
-- quadrature residuals;
+- PIF
+- boundary/pairwise kernels
+- some collision/reaction integrals
+- quadrature residuals
 - sparse graph interactions.
 
 Do not replace a superior \(O(N)\) or separable physical algorithm by a
@@ -234,7 +233,7 @@ Use tiled AoSoA-like layouts so both spatial and velocity kernels can process
 contiguous small blocks. When another orientation is essential, transpose a
 bounded tile into scratch instead of maintaining a second full-state copy.
 
-Local metadata may use 32-bit indices where safe; global identity/counts use
+Local metadata may use 32-bit indices where safe, while global identity/counts use
 wider types when needed.
 
 Resolution adaptation should initially use a small set of patch/block classes
@@ -252,7 +251,7 @@ resolution if it can be verified against both parent and limit models.
 Relevant limits include quasineutral/Debye, collisional fluid, drift/gyro,
 stiff-reaction and radiation-diffusion limits.
 
-The time integrator does not define the physical model; a reduced target
+The time integrator does not define the physical model. A reduced target
 equation and a reduced preconditioner for a fuller target remain distinct.
 
 ## Matrix-free nonlinear solves
@@ -290,7 +289,7 @@ Change this only when memory or scaling data demonstrate the need.
 
 Start halo exchange, compute local collision/reaction work while communication
 is in flight, then complete spatial transport. Count global reductions
-explicitly; they can dominate Krylov scaling.
+explicitly, because they can dominate Krylov scaling.
 
 ## GPU residency
 
@@ -298,7 +297,7 @@ Once accelerated, the production state remains on device across residual/JVP
 applications. CPU orchestration must not cause host/device ping-pong.
 
 Use large batched kernels, not one launch per element/mode/species. Kernel
-fusion is tuned against register pressure and occupancy; maximum fusion and
+fusion is tuned against register pressure and occupancy, and maximum fusion and
 maximum occupancy are not objectives by themselves.
 
 CUDA graphs, persistent kernels and asynchronous staged loads are later
@@ -320,7 +319,7 @@ The default safety pattern is
 \text{rigorous final check}.
 \]
 
-Mixed precision does not weaken the mathematical target; it only changes how
+Mixed precision does not weaken the mathematical target. It only changes how
 the candidate is obtained.
 
 ## Adaptivity
@@ -371,5 +370,3 @@ For a hot mathematical operator, retain when appropriate:
 They must agree under independent tests. The slow path is valuable for
 certification, debugging and cross-checking and should not be deleted simply
 because a faster backend exists.
-
-Chris&AI

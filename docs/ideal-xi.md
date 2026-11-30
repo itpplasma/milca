@@ -1,11 +1,12 @@
-# Displacement energy: first D5 increment
+# Displacement energy
 
-[V] `milca_ideal_xi` evaluates the plasma-volume second variation of the
-map lane's existing fixed-pressure (`gamma=0`) frozen-in energy. It accepts
-physical displacement gradients, without constructing a global matrix.
-It does not yet supply a global stability eigenproblem or a continuous bound.
+`milca_ideal_xi` evaluates the plasma-volume second variation of the
+map lane's fixed-pressure (`gamma=0`) frozen-in energy. It takes physical
+displacement gradients and builds no global matrix. It supplies neither a global
+stability eigenproblem nor a continuous bound. An external-kink threshold also
+needs the vacuum and surface terms.
 
-[V] Both map and xi generators use `milca_symbolic_ideal:frozen_energy`:
+Both map and xi generators use `milca_symbolic_ideal:frozen_energy`:
 
 \[
 w(F)=\frac{|F B|^2}{2\mu_0\det F}-p\det F,\qquad \det F>0.
@@ -13,10 +14,10 @@ w(F)=\frac{|F B|^2}{2\mu_0\det F}-p\det F,\qquad \det F>0.
 
 Here the reference coordinates are physical Cartesian coordinates, so the
 reference map is the identity, B is the reference magnetic field, and p is
-frozen pressure. This is the map lane's pressure constraint; an adiabatic
-compressional energy requires a separate, derived model increment.
+frozen pressure. This is the map lane's pressure constraint. An adiabatic
+compressional energy is a separate model.
 
-[V] For A = grad xi and C = grad eta, the local Hessian is
+For A = grad xi and C = grad eta, the local Hessian is
 
 \[
 \begin{split}
@@ -29,15 +30,14 @@ L_4(A,C)={}&\frac{(AB)\cdot(CB)}{\mu_0}
 \end{split}
 \]
 
-[V] `gen/gen_ideal_xi.f90` differentiates the retained energy twice, sets
-F=I, and proves all 81 coefficients against this independently written xi
-formula using FortSym's exact native zero test. A further exact test checks
-the contraction. UNKNOWN and probe evidence fail. Production leaves are
-emitted from the differentiated energy, together with JVP/VJP in B, p, mu0
-and both gradients, in FP64 and FP32. FP64 is the default consumer kind;
-the two schedules share one implementation include.
+`gen/gen_ideal_xi.f90` differentiates the retained energy twice, sets
+F=I, and proves all 81 coefficients equal to this independently written
+formula with FortSym's exact zero test. A further exact test checks the
+contraction. UNKNOWN and probe results fail. Production leaves, with JVP/VJP in
+B, p, mu0 and both gradients, are emitted from the differentiated energy in FP64
+and FP32 from one implementation include. FP64 is the default kind.
 
-[V] `xi_gradient_n(n,R,xi,dr,dz,A,status)` constructs the physical gradient
+`xi_gradient_n(n,R,xi,dr,dz,A,status)` constructs the physical gradient
 for amplitudes proportional to exp(+i n phi), with local orthonormal
 components ordered **(R, phi, Z)** and gradient columns **(R, phi, Z)**.
 The toroidal column is
@@ -48,14 +48,13 @@ A_{:,\phi}=R^{-1}(in\xi_R-\xi_\phi,
                          in\xi_Z)^T.
 \]
 
-[V] The two basis-rotation terms are essential. The public constructor
-rejects R<=0 and nonfinite inputs or jets; regularity at the cylindrical
-axis is not implemented here.
-These are components in a local orthonormal frame of a physical tensor;
-the magnetic field order differs from the core evaluator's (R,Z,phi).
-A future core sampler must reorder it explicitly.
+The two basis-rotation terms are essential. The constructor rejects R<=0 and
+nonfinite inputs or jets, and regularity at the cylindrical axis is not
+handled. The components are taken in a local orthonormal frame. This order
+differs from the core evaluator's (R,Z,phi), so a core sampler must reorder
+explicitly.
 
-[V] `xi_bilinear(B,p,mu0,A,C)` extends L4 sesquilinearly, conjugating C.
+`xi_bilinear(B,p,mu0,A,C)` extends L4 sesquilinearly, conjugating C.
 `xi_volume_energy` reduces caller-supplied physical volume weights times
 L4(A,A)/2 with OpenMP, fixed-size stack scratch, and no allocation in its
 quadrature loop. For one complex Fourier amplitude its output is
@@ -64,61 +63,46 @@ quadrature loop. For one complex Fourier amplitude its output is
 \delta W_{n,\mathrm{complex}}=\tfrac12\int L_4(A,A^*)\,dV.
 \]
 
-[V] Weights include the toroidal integration period. For the physical
+Weights include the toroidal integration period. For the physical
 perturbation Re[xi_n exp(i n phi)] with nonzero n, the real-mode energy is
 one half of that complex-amplitude result. For n=0 with real coefficients,
-the result is already the physical energy. Callers must use the same
-convention for inertia. The volume consumer rejects negative weights,
-nonpositive mu0 and nonfinite inputs. Reports always say `candidate`, bound `unavailable`;
-no equilibrium residual, quadrature or discretization bound is implied.
+the result is already the physical energy. Inertia uses the same convention.
+The volume consumer rejects negative weights, nonpositive mu0 and nonfinite
+inputs. Results are candidates without equilibrium-residual, quadrature or
+discretization bounds.
 
-[V] The batch work is O(Nq), with fixed-size scratch per thread and no
-global Hessian storage. This is the performance/memory contract for the
-first correctness increment; no optimized throughput is claimed.
+The batch work is O(Nq), with fixed-size scratch per thread and no global
+Hessian storage.
 
-[V] The native test compares all coefficients with the existing emitted map
-Hessian, checks an independent tensor contraction, Hermitian pairing,
-JVP/VJP duality and central differences, both kinds, Cartesian finite
-differences of the cylindrical frame, and the n=1 translation null jet.
+The native test compares all coefficients with the emitted map Hessian and
+checks an independent tensor contraction, Hermitian pairing, JVP/VJP duality
+and central differences in both kinds, Cartesian finite differences of the
+cylindrical frame and the n=1 translation null jet.
 The screw-pinch rigid helical translation gives the raw map plasma Hessian
 q^2 (mu0=1, q=k Bz), matching the plasma piece used by the existing external
 kink test. An axial shear-Alfven jet checks k^2 Bz^2/mu0 and the factor 1/2.
-These analytic limits take priority over future code comparisons.
-
-[H] Next increment: evaluate these jets on the shared axisymmetric core
-state and actual per-n FE trial/test basis, transform reference derivatives
-into physical derivatives, and compare the assembled action with the map
-Hessian pulled back to the same displacement basis. Retain the Fourier
-pairing and residual-dependent chart acceleration terms explicitly. Then
-handle the gauge complement and the n=0 prescribed-q Schur reduction;
-include D6 vacuum/surface terms before making an external-kink threshold
-claim. The existing strip-current response operator is not yet identified
-with this displacement operator. Rigorous spectral and state bounds remain
-unavailable until their stability and discretization premises are checked.
+These analytic limits take priority over code comparisons.
 
 ## Frozen-in energy and batched form
 
-[V] `gen/milca_symbolic_ideal.f90` defines the frozen-in energy density
+`gen/milca_symbolic_ideal.f90` defines the frozen-in energy density
 \(w(F)=|Fb|^2/(2\mu_0 J)-pJ\), \(J=\sigma\det F\), from
 [ideal-map-3d.md](ideal-map-3d.md). The map, xi, GLL and current-sheet
-generators use it; their checked-in leaves are reproduced byte for byte.
+generators use it.
 The adiabatic extension and the Eulerian delta-W form used for global
 stability are in `gen/gen_ideal_dw.f90`
 ([stability.md](stability.md#global-3d-ideal-mhd-stability-p1e)).
-
-Regenerate with the pinned FortSym build and run
-`ctest --test-dir build -R 'ideal_(xi|dw|mhd)' --output-on-failure`.
 
 `xi_bilinear_batch(n,inputs,outputs)` has FP64, FP32 and
 FP32-input/FP64-output overloads over the generated elemental leaves. Its SoA
 input columns are B(3), p, mu, A(3,3), C(3,3) (column-major), then 23 tangent
 entries and one cotangent. The 25 output columns are value, JVP and VJP(23).
 
-The optional `ideal_mhd_batch_mixed_refinement` test uses FortNum's stage policy,
+The `ideal_mhd_batch_mixed_refinement` test uses FortNum's stage policy,
 precision storage and defect correction on a manufactured transverse Alfvén
-mode. The strict FP64 residual uses the generated KS3 action; the independent
-coefficient is B^2 k^2/mu. For this condition-one operator, relative state error
-equals relative residual, so the regression gate follows the 1e-6 stopping test.
+mode. The strict FP64 residual uses the generated KS3 action with independent
+coefficient B^2 k^2/mu. For this condition-one operator the relative state error
+equals the relative residual, so the gate follows the 1e-6 stopping test.
 FP16/BF16 store candidate coefficients, with FP32 compute and FP64 corrections
-and residuals. This limiting-case test does not admit mixed precision for the
-full constrained equilibrium or S0 solver.
+and residuals. This limiting case does not admit mixed precision for the full
+constrained equilibrium or S0 solver.

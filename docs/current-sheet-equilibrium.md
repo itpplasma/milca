@@ -1,13 +1,11 @@
 # Ideal equilibria with current sheets at rational surfaces (class b)
 
-Status: design, stage 0 (2026-10-28). Nothing on this page is implemented
-unless a module or test is named. This page owns the formulation of ROADMAP
-R12 item 6 (weak ideal MHD, class (b) of the
-[solution-space contract](equilibria-inference.md#solution-space-contract))
-in the frozen-in map lane. The plasma energy and its discretization are owned
-by [ideal-map-3d.md](ideal-map-3d.md); the plasma–vacuum interface by
-[free-boundary-theory.md](free-boundary-theory.md); the linear per-n response
-with shielding sheets by [mhd-linear-response.md](mhd-linear-response.md).
+Formulation of weak ideal MHD equilibria, class (b) of the
+[solution-space contract](equilibria-inference.md#solution-space-contract),
+in the frozen-in map lane. The plasma energy and its discretization are in
+[ideal-map-3d.md](ideal-map-3d.md), the plasma–vacuum interface in
+[free-boundary-theory.md](free-boundary-theory.md), the linear per-n response
+with shielding sheets in [mhd-linear-response.md](mhd-linear-response.md).
 
 ## 1. Problem
 
@@ -41,7 +39,7 @@ all exact consequences of this definition:
    X(S). The toroidal and poloidal fluxes enclosed by every label surface equal
    their reference values for every admissible map. Hence ι(s1) is fixed by b,
    and so is the label s1* of every rational surface. Placing an interface at
-   a rational label is therefore preserved exactly by ideal motion; no
+   a rational label is therefore preserved exactly by ideal motion. No
    tracking or remeshing is needed.
 2. **B·n = 0 on interfaces is built in** whenever b is tangent to the label
    surfaces (b¹ = 0). It holds on both sides, for every map.
@@ -60,12 +58,12 @@ all exact consequences of this definition:
    S. Stationarity enforces [[p + B²/2]] = 0 weakly on S, exactly as the
    plasma boundary map equations do at the plasma–vacuum interface
    ([free-boundary-theory.md](free-boundary-theory.md)). Nothing has to be
-   added to the energy; the pressure jump of a sheet is allowed and balanced.
+   added to the energy. The pressure jump of a sheet is allowed and balanced.
 
 The interface-aware current is J = curl B on each side plus K δ_S, which is
 the class (b) "J = curl B in an interface-aware sense".
 
-## 3. Evaluation of the key idea: continuous ι does not work
+## 3. Failure of continuous ι
 
 The idea "interface at the rational label, C⁰ map, smooth elsewhere" fails
 when the frozen ι is continuous through the rational. The linear ideal
@@ -79,22 +77,10 @@ attained. Discrete C⁰ solutions form a layer of width ~h, and their error
 decreases like h^(1/2) independently of the element order and of interface
 alignment.
 
-Indicative values from an unretained scratch prototype of the linear slab
-problem of §5.1 (P2 elements, L2 relative errors of ξ and of the field
-(ψ, ψ'/k) against the oracle). The retained evidence is the stage-2 floor and
-linear_* tests of the slab map (§8, §9), which supersede this table:
-
-| ι at rational | mesh | 8 | 32 | 128 | 256 | rate (field) |
-|---|---|---|---|---|---|---|
-| continuous | node at the rational | 1.1e-2 | 4.1e-3 | 2.0e-3 | 1.4e-3 | 0.5 |
-| continuous | rational inside an element | 1.1e-2 | 3.3e-3 | 1.6e-3 | 1.2e-3 | 0.5 |
-| jump Δ+ = 0.2, Δ− = 0.05 | node at the interface | 1.0e-2 | 1.6e-3 | 1.4e-4 | 3.7e-5 | 1.9 (ξ: 2.9) |
-| same | interface inside an element | 1.4e-2 | 7.1e-3 | 3.4e-3 | 2.3e-3 | 0.5 (ξ: 1.1) |
-
 A broken (double-valued) normal displacement at the rational would represent
 the linear step exactly, but it opens a gap or an overlap of plasma at finite
-amplitude; it is admissible for the linear response only (that is what the
-existing per-n response does with its shielding sheets).
+amplitude. It is admissible for the linear response only, as in the
+shielding sheets of the per-n response.
 
 ## 4. Formulation adopted: interfaces with a frozen ι jump
 
@@ -108,7 +94,7 @@ surface. In the map lane this is a property of the frozen data:
   ι(σ−) < n/m < ι(σ+) (or reversed). No surface is exactly resonant. The jump
   is an equilibrium sheet current K₀ = n × [[B₀]] already in the unperturbed
   state, balanced by [[p + B₀²/2]] = 0 (a pressure jump is allowed).
-- Away from interfaces b, p are smooth; at the interface b may jump in its
+- Away from interfaces b, p are smooth. At the interface b may jump in its
   tangential components (b¹ = 0 on both sides, so div b = 0 holds).
 - The normal displacement is continuous across σ and the tangential
   displacement may jump (sliding interface). With mesh faces on σ the exact
@@ -116,14 +102,13 @@ surface. In the map lane this is a property of the frozen data:
   elements of order k converge at their design order (k + 1 for the map in
   L2, k for B).
 
-**Why sliding is needed.** In the slab of §5.1 the linear solution has
+**Need for sliding.** In the slab of §5.1 the linear solution has
 ξ_y = −ξ'/k on each side (incompressible), and [[F²ξ']] = 0 gives
 [[ξ']] ≠ 0 whenever |F(σ+)| ≠ |F(σ−)|. A C⁰ map then has to absorb the
 tangential jump in a layer at the element scale, which costs compression
 energy B_z²(∇·ξ)²: the same non-closed-constraint mechanism as §3, with the
 same h^(1/2) field error. Only the symmetric jump (|F(σ+)| = |F(σ−)|, no
-tangential jump) converges at design order with a plain C⁰ map. Stage 2
-measures both (see [§9](#9-implementation-status)).
+tangential jump) converges at design order with a plain C⁰ map (§8).
 
 **Sliding-interface map.** Each region has its own Lagrangian map in a
 chart in which the interface labels are fixed surfaces, and the interface
@@ -133,8 +118,8 @@ chart H_G blending the unknown interface surfaces G (Fourier) and the
 outer boundary, q continuous inside each region, the interface value of the
 normal chart coordinate pinned on both sides and the tangential values of q
 independent on the two sides. Normal continuity and B·n = 0 are exact for
-every state; the two sides share the interface as a set, so no gap or
-overlap opens at finite amplitude; [[p + B²/2]] = 0 stays the natural
+every state. The two sides share the interface as a set, so no gap or
+overlap opens at finite amplitude. [[p + B²/2]] = 0 stays the natural
 condition of W, now also with respect to the interface-shape unknowns G.
 
 The jump size Δι is a model input, like the pressure profile. Two limits make
@@ -142,9 +127,9 @@ it physically interpretable:
 
 - **Classical shielding limit.** As Δι → 0 the solution outside a layer of
   width O(Δι) converges to the singular continuous-ι ideal solution, and the
-  sheet current converges to the classical ideal shielding current (§5;
-  in the symmetric slab K1/B_y(a) is exactly independent of Δ, otherwise
-  the deviation is O(Δ)).
+  sheet current converges to the classical ideal shielding current (§5). In the symmetric
+  slab K1/B_y(a) is exactly independent of Δ, otherwise the deviation is
+  O(Δ).
 - **Finite amplitude.** The linear layer has |∂ξ_n/∂s1| ≈ C/(Δ a), which
   suggests that the admissible amplitude shrinks with the jump. This is a
   linear estimate, not a nonlinear bound. Nonlinear existence for a given
@@ -155,9 +140,9 @@ Pfirsch–Schlüter current is finite, of order p'/(mΔι), because mι − n is
 bounded away from zero on both sides. To approach the Δι → 0 limit with
 bounded currents use p' = 0 in a neighbourhood of the interface, or put the
 pressure gradient into a pressure jump at the interface balanced by [[B²]].
-Both are frozen-data choices; the solver is unchanged.
+Both are frozen-data choices, and the solver is unchanged.
 
-**What the map lane needs.** The existing P_k continuous Lagrange map is
+**Discrete requirements.** The existing P_k continuous Lagrange map is
 C⁰ with broken derivatives across every element face, which is enough only
 for interfaces without tangential slip. Required changes:
 
@@ -171,10 +156,10 @@ for interfaces without tangential slip. Required changes:
    label value, so that the jump is sharp under curved-geometry approximation;
 3. a sheet-current diagnostic: traces of B from both sides of interface
    faces, K = n × [[B]], resolved in the Fourier harmonics of the rational;
-4. gauges: the transversal direction ∇χ/|∇χ| is continuous across χ_σ; the
+4. gauges: the transversal direction ∇χ/|∇χ| is continuous across χ_σ, and the
    ω (toroidal relabelling) moments are taken per region.
 
-## 5. Analytic references (stage 1)
+## 5. Analytic references
 
 ### 5.1 Slab (Hahm & Kulsrud 1985 geometry, with jump)
 
@@ -201,19 +186,19 @@ a scalar linear equation. The Lagrangian field perturbation is
 sheet-current perturbation is K1_z = [[B_Ly]] = −[[B_y ξ']] cos ky.
 
 - Hahm–Kulsrud (Δ± = 0): ψ(0) = 0, ψ = ψa sinh(k|x|)/sinh(ka) for symmetric
-  walls δ+ = −δ− = −δ, ξ steps by ±a ψa'(0)/(k B0) at 0;
-  the Lagrangian jump [[B_Ly]] vanishes (B_y(0) = 0) and the sheet current
+  walls δ+ = −δ− = −δ, ξ steps by ±a ψa'(0)/(k B0) at 0.
+  The Lagrangian jump [[B_Ly]] vanishes (B_y(0) = 0), and the sheet current
   is carried by the Eulerian jump [[B1y]] = 2 k B0 δ/sinh(ka) (cos ky
   amplitude).
 - Symmetric jump Δ+ = Δ− = Δ, symmetric walls: ξ0 = 0, ψ(0) = 0 on both sides,
   K1 = 2 k B0 (1 + Δ) δ/sinh(ka) — the Hahm–Kulsrud sheet current (with the
-  wall value B_y(a) = B0(1 + Δ)): K1/B_y(a) is independent of Δ; ξ is
+  wall value B_y(a) = B0(1 + Δ)): K1/B_y(a) is independent of Δ, and ξ is
   continuous and joins the step over a layer of width Δ a.
 - General walls: as Δ± → 0 at fixed ratio,
   ξ0 → k a (Δ+δ+ + Δ−δ−)/((Δ+ + Δ−) sinh ka) and ψ(0±) = O(Δ), so the
   shielding condition ψ(0) = 0 is recovered at rate O(Δ). The interface
   position inside the step depends on how the jump is split between the
-  sides; the field outside the layer does not.
+  sides, the field outside the layer does not.
 
 ### 5.2 Screw pinch with a resonant wall perturbation
 
@@ -245,127 +230,77 @@ Wronskian I_m K_m' − I_m' K_m = −1/x.
 Loizu et al. ([Phys. Plasmas 22, 022501, 2015](https://doi.org/10.1063/1.4906888):
 slab Hahm–Kulsrud with SPEC, ideal limit, δ-function and 1/x currents;
 [090704](https://doi.org/10.1063/1.4931094): nonlinear existence with
-discontinuous ι) are published literature. Under the
-[source policy](literature-policy.md#benchmark-sources) they are context for a
-matched-model comparison, not an oracle. SPEC solves MRxMHD with a finite
-number of Taylor regions; only its ideal limit (many interfaces, μ → ideal)
-matches this model. Their tables were not accessible from the development
-environment (no network route to the publishers or arXiv), so no published
-number is transcribed here yet; the stage-1 tests use only §5.1–5.2.
+discontinuous ι) are context for a matched-model comparison, not an oracle
+. SPEC solves MRxMHD
+with a finite number of Taylor regions. Only its ideal limit (many
+interfaces, μ → ideal) matches this model.
 
 ## 6. Composition
 
 - **Fixed and free boundary.** Interior interfaces and the plasma boundary
   are the same kind of object: a material label surface with B·n = 0 and the
   natural traction [[p + B²/2]] = 0. The free-boundary coupling
-  (shell potential, Steklov map, coils) is untouched; RMP coils enter as the
+  (shell potential, Steklov map, coils) is untouched. RMP coils enter as the
   n ≠ 0 exterior drive. A tokamak RMP case puts interfaces at the q = m/n
   labels with frozen jumps.
 - **Linear per-n response.** In the small-amplitude limit the map-lane sheet
   current must agree with the shielding sheets of
   [mhd-linear-response.md](mhd-linear-response.md) as Δι → 0 (rate O(Δι),
-  §5). This is the stage-3 cross-check.
+  §5).
 - **FEEC non-nested lane.** Its Eulerian A ∈ H(curl) on a fixed mesh cannot
-  hold a moving sheet. It does not represent class (b) states; a map-lane
+  hold a moving sheet. It does not represent class (b) states. A map-lane
   class (b) state can be its initial guess or comparator, but NN results are
   class (c) or regularized states and are labelled so.
-- **Island seeding (PR #125) and resistive lanes** change topology; they are
+- **Island seeding and resistive lanes** change topology. They are
   a different model class and are not compared with class (b) except in
   limits stated per case.
 
 ## 7. Proven, assumed, open
 
-Proven on this page (exact or elementary): items 1–5 of §2; the C⁰
-non-closure argument of §3 and its tangential analogue in §4; the slab and screw-pinch linear solutions and
-their Δ → 0 limits (§5.1, §5.2; derivations to be checked by the stage-1
-tests).
+Proven on this page (exact or elementary): items 1–5 of §2, the C⁰
+non-closure argument of §3 and its tangential analogue in §4, the slab and
+screw-pinch linear solutions and
+their Δ → 0 limits (§5.1, §5.2).
 
 Assumed: existence of nonlinear minimizers with Δι > 0 at the amplitudes
-used (supported by Loizu et al. and by the stage-2 continuation, not proven
-here); the interface condition
-for curved interfaces in 3D (it follows from item 5, but its discrete
-consistency is to be measured).
+used (supported by Loizu et al. and by the slab and pinch continuation, not
+proven here), and the interface condition for curved interfaces in 3D,
+which follows from item 5 but whose discrete consistency is unmeasured.
 
 Open, with the known obstruction:
 
 - **Many rationals in 3D.** A stellarator boundary drives every rational in
   the ι range. Only rationals resolved by the Fourier set (|m| ≤ M) can be
   forced, but their number grows like M². Interfaces are placed at the
-  low-order rationals with significant resonant forcing; higher ones need
+  low-order rationals with significant resonant forcing. Higher ones need
   p' = 0 locally, or the h-convergence holds at fixed M only. Convergence
   in M remains open.
 - **Close rationals.** Two interfaces closer than their layers Δι-width
-  interact; the element size between them bounds the resolution.
-- **Choice of Δι.** It is a model parameter. Reporting results at several Δι
-  and the extrapolation Δι → 0 with the derived rate is the honest output.
-- **Islands.** The map preserves topology by construction; island formation
-  is outside class (b) (no assumption is made, it is a model property).
+  interact, and the element size between them bounds the resolution.
+- **Choice of Δι.** It is a model parameter. Results are reported at several
+  Δι with the extrapolation Δι → 0 at the derived rate.
+- **Islands.** The map preserves topology by construction, so island formation
+  is outside class (b) as a model property.
 
-## 8. Verification plan
+## 8. Discrete convergence and code
 
-| Stage | Case | Evidence |
-|---|---|---|
-| 1 | slab §5.1, screw pinch §5.2 | oracle module, FortSym pointwise leaves, interface conditions and limits as tests |
-| 2 | slab, nonlinear frozen-in map, sliding interface at σ | design-order convergence of ξ, B and K1 against §5.1 (linear limit by δ-differences), self-convergence at finite δ; floors for the C⁰ map with an asymmetric jump, the jump inside an element and continuous ι |
-| 3 | tokamak + RMP | sheet currents at q = m/n vs the per-n response as Δι → 0 |
-| 4 | stellarator with one low-order rational | small-resolution convergence; SPEC/SPECTRE ideal-limit comparison only where assumptions match |
-| 5 | Newton-MR on the symmetric map Hessian | iteration counts and identical end points |
+Oracles of §5.1–5.2: `src/mhd/current_sheet_oracles.f90`, test
+`test/test_current_sheet_oracles.f90`. Nonlinear frozen-in map of §4 for the
+slab and the helical screw pinch: `src/mhd/sheet_slab_map.f90`
+(`milca_sheet_slab_map`), with pointwise energy, gradient and Hessian leaves
+from `gen/gen_current_sheet.f90`, tests `test/test_sheet_slab_map.f90` and
+`test/test_sheet_pinch_map.f90`. The linear limit is the central difference in
+the wall amplitude against the oracles.
 
-## 9. Implementation status
-
-Stage 0 (this page). Stage 1: `src/mhd/current_sheet_oracles.f90` with
-`test/test_current_sheet_oracles.f90` (§5.1, §5.2).
-
-Stage 2: `src/mhd/sheet_slab_map.f90` (`milca_sheet_slab_map`), the
-nonlinear frozen-in map of §4 for the slab and the helical screw pinch,
-with pointwise energy, gradient and Hessian leaves from
-`gen/gen_current_sheet.f90`; tests `test/test_sheet_slab_map.f90` and
-`test/test_sheet_pinch_map.f90`. All values below are candidate
-diagnostics (no enclosure). The linear limit is the central difference in
-the wall amplitude (±2e-5) against the stage-1 oracles; L2 errors are
-relative, K1 is the sheet-current amplitude. The solves at amplitude
-2e-5 stop at the roundoff floor of the gradient sums (|g| <= 5e-14,
-<= 1.3e-9 |g0|; status 5, accepted by the tests only below 1e-8 |g0|).
-
-Slab, jump (Δ+, Δ−) = (0.6, 0.4) with pressure jump, sliding interface
-(`current_sheet_slab_map_linear_*`):
-
-| P | ne | L2(ξ) | L2(B) | K1 | orders ξ, B, K1 (finest) |
-|---|---|---|---|---|---|
-| 2 | 8/16/32/64 | 2.46e-3 … 4.96e-6 | 1.10e-2 … 1.76e-4 | 1.20e-1 … 3.00e-3 | 3.02, 2.00, 1.91 |
-| 3 | 8 … 128 | 2.18e-4 … 8.45e-9 | 9.27e-4 … 3.58e-7 | 2.10e-2 … 1.43e-5 | 3.85, 2.94, 2.87 |
-
-Floors (`current_sheet_slab_map_floor`, P2, 8 … 64 elements, L2(B) and its
-finest order). These replace the §3 prototype table:
-
-| case | L2(B) at 64 | order |
-|---|---|---|
-| sliding interface (reference) | 1.76e-4 | 2.00 |
-| C0 map, interface node, asymmetric jump | 5.16e-3 | 0.51 |
-| C0 map, interface inside an element (shift 0.37) | 4.03e-3 | 0.58 |
-| continuous ι (Hahm–Kulsrud), sliding | 1.09e-2 | 0.51 |
-| C0 map, symmetric jump 0.5/0.5 (`_symmetric`) | 1.73e-4 | 2.00 |
-
-The symmetric jump needs no slip (ξ0 = 0), so the C0 map converges at
-design order there; an asymmetric jump without sliding, or continuous ι,
-gives the h^(1/2) floor of §3 in the field, independent of interface
-alignment.
-
-Double limit h ~ Δ → 0 (`_shielding_limit`, P3, ne = 64 … 512, jumps
-(Δ, Δ/2), Δ = 0.4 … 0.05): the map K1 follows the oracle to within 5% of
-the oracle's distance to the continuous-ι shielding current, which falls
-at rates 1.17, 1.16, 1.13 (O(Δ)).
-
-Finite amplitude (`_nonlinear`, slab P2, wall amplitude 0.1, 6 modes,
-8 … 128 elements): self-convergence orders 1.90 (K1) and 3.99 (W);
-K1 differs from the linear value by 2.3%. Screw pinch (m, n) = (2, 1),
-jump 0.5, wall amplitude 0.05 by continuation, 16 … 128 elements: K1 order
-2.05, W orders 3.20 then 3.69 (rising toward 2k = 4; gated > 3.5 and
-rising); nonlinear/linear K1 − 1 = −3.6e-3. Pinch linear limit
-(`current_sheet_pinch_map_linear_*`): P2 finest orders 3.04, 2.00, 1.89,
-P3 3.81, 2.90, 2.85 (ξ_r, B, K).
-
-Not done: the margin, profile and spectrum diagnostics are unregistered
-study modes; the wall amplitude at which a map folds is not gated.
-
-Chris&AI
+- With a sliding interface and an asymmetric ι jump, ξ, B and the sheet
+  current K1 converge at design order (k + 1, k, k) for P2 and P3, in the slab
+  and in the pinch.
+- A C⁰ map with an asymmetric jump, a C⁰ map with the interface inside an
+  element, and continuous ι (Hahm–Kulsrud) even with sliding all give the h^(1/2) field floor
+  of §3, independent of interface alignment.
+- The symmetric jump needs no slip (ξ0 = 0), so the C⁰ map converges at
+  design order there.
+- In the double limit h ~ Δ → 0 the map K1 follows the oracle, whose distance
+  to the continuous-ι shielding current falls as O(Δ).
+- At finite wall amplitude the slab and pinch self-converge at design order
+  in K1, and the energy W at order approaching 2k.

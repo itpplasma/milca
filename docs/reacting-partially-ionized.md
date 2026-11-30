@@ -1,14 +1,9 @@
 # Reacting and partially ionized plasma models
 
-Status: canonical cross-domain scope. These capabilities serve fusion edge,
-industrial/low-temperature, atmospheric and planetary plasmas through one
-species/reaction/transport framework.
-
-## Principle
-
-Weakly and partially ionized plasmas are not a separate MILCA application.
-They are configurations in which charged species, neutral gas, internal states,
-reactions, fields and surfaces have comparable importance.
+Fusion edge, industrial and low-temperature, atmospheric and planetary plasmas
+share one species, reaction and transport framework. Weakly and partially
+ionized plasmas are configurations in which charged species, neutral gas,
+internal states, reactions, fields and surfaces have comparable importance.
 
 The reusable state may contain
 
@@ -28,7 +23,7 @@ Each population chooses the cheapest adequate closure.
 
 ## Electron hierarchy
 
-Low-temperature electron kinetics needs an explicit reduced path:
+Low-temperature electron kinetics uses the reduced path
 
 \[
 \text{local-field/tabulated mobility/rates}
@@ -51,8 +46,8 @@ K_r[f_e]
 \int f_e(\mathbf v)\,\sigma_r(E)\,v\,d^3v
 \]
 
-or the corresponding reduced-energy/angular form. The same cross-section data
-must be usable by the reduced Boltzmann and FK paths.
+or the corresponding reduced-energy/angular form. The reduced Boltzmann and FK
+paths use the same cross-section data.
 
 ## Heavy-particle/neutral hierarchy
 
@@ -80,24 +75,23 @@ codes.
 Sparse reaction networks may include atoms, ions, molecules, negative ions,
 metastables and vibrational/rotational/electronic states.
 
-Possible reductions include:
+Reductions are
 
-- explicit state-to-state kinetics;
-- grouped levels;
-- collisional-radiative quasi-steady closures;
-- effective vibrational/rotational temperatures;
-- LTE where justified.
+- explicit state-to-state kinetics
+- grouped levels
+- collisional-radiative quasi-steady closures
+- effective vibrational/rotational temperatures
+- LTE where justified
 
 Reaction records carry thresholds, internal energies, product distributions,
 units, validity ranges and source provenance.
 
-FortSym-generated sparse residual/JVP/VJP evaluation is the preferred owned
-implementation for large networks; generic sparse linear algebra belongs
-upstream.
+Large networks use FortSym-generated sparse residual/JVP/VJP evaluation, and
+generic sparse linear algebra belongs upstream.
 
 ## Drift-diffusion and ionization fronts
 
-A cheap charged-fluid branch has the generic form
+The charged-fluid branch has the form
 
 \[
 \partial_t n_s+\nabla\cdot
@@ -107,26 +101,24 @@ A cheap charged-fluid branch has the generic form
 \]
 
 with mobility/drift supplied by the selected field/transport closure and
-Poisson/Maxwell coupling as appropriate.
+Poisson/Maxwell coupling.
 
-This supports ionization fronts and streamer-like problems when combined with
-reaction and photon/source terms. Front resolution requires AMR or an
-equivalent adaptive/shock/front-capable spatial method; a uniform fine mesh is
-not the architecture.
-
-Photoionization may begin as a nonlocal reduced source and later use the common
-radiation transport hierarchy.
+With reaction and photon source terms it describes ionization fronts and
+streamer-like problems. Front resolution requires AMR or an equivalent
+adaptive, front-capable spatial method rather than a uniform fine mesh.
+Photoionization is a nonlocal reduced source or uses the common radiation
+transport hierarchy.
 
 ## Partial-ionization electrodynamics
 
-Reduced one-/multi-fluid models may include, when derived for the selected
+Reduced one- and multi-fluid models may include, when derived for the selected
 regime,
 
-- ion-neutral friction;
-- ambipolar diffusion;
-- Hall/Pedersen conductivity;
-- anisotropic resistivity;
-- neutral-wind/electrodynamic coupling.
+- ion-neutral friction
+- ambipolar diffusion
+- Hall/Pedersen conductivity
+- anisotropic resistivity
+- neutral-wind/electrodynamic coupling
 
 These are closures of the common species equations. They do not replace the
 kinetic charged/neutral path and must expose their reduction assumptions.
@@ -148,15 +140,15 @@ units and uncertainty metadata.
 
 ## Electrodes, dielectrics and surfaces
 
-Extend the common surface operator with:
+The common surface operator covers
 
-- conducting/floating electrodes;
-- dielectric permittivity and conductivity;
-- evolving surface charge;
-- secondary-electron emission;
-- thermionic, field and photo-emission;
-- adsorption/desorption and surface reaction coverages;
-- sputtering, deposition and etching yields.
+- conducting/floating electrodes
+- dielectric permittivity and conductivity
+- evolving surface charge
+- secondary-electron emission
+- thermionic, field and photo-emission
+- adsorption/desorption and surface reaction coverages
+- sputtering, deposition and etching yields
 
 A dielectric surface may evolve
 
@@ -169,8 +161,8 @@ J^{\rm plasma}_n-J^{\rm material}_n
 with the field boundary condition using the same surface charge.
 
 Incoming energy-angle-resolved fluxes are passed to surface chemistry through a
-generic interface. Detailed solid chemistry/morphology can remain an external
-provider.
+generic interface. Detailed solid chemistry and morphology are external
+providers.
 
 ## Adjacent-media coupling
 
@@ -181,19 +173,15 @@ The interface exchanges declared particle/species fluxes, current, heat,
 potential and reaction products. External media return boundary state and
 fluxes with their own numerical/model uncertainty.
 
-## Generic validation ladder
+## Validation ladder
 
-Start from simple reusable cases:
+1. homogeneous reaction network with exact equilibrium and relaxation
+2. electron swarm or reduced-Boltzmann coefficient benchmark
+3. 1D drift-diffusion/Poisson front
+4. dielectric surface charging
+5. neutral-flow/reaction coupling
+6. kinetic-electron versus reduced-EEDF comparison
+7. cross-domain physical case
 
-1. homogeneous reaction network with exact equilibrium/relaxation;
-2. electron swarm or reduced-Boltzmann coefficient benchmark;
-3. 1D drift-diffusion/Poisson front;
-4. dielectric surface charging;
-5. neutral-flow/reaction coupling;
-6. kinetic-electron versus reduced-EEDF comparison;
-7. cross-domain physical case.
-
-Application-specific databases and geometries enter only after the primitive
-works.
-
-Chris&AI
+Application-specific databases and geometries enter after these primitives
+work.

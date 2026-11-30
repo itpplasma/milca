@@ -1,18 +1,17 @@
 # Kinetic layer response to resonant perturbations (KL)
 
-Status: plan and first stage, 2026-11-15. The linear response of a magnetised plasma to a
-static helical perturbation near its resonant surface, with the ion Larmor radius treated by
-integral kernels instead of an expansion, first in a straight periodic cylinder and then in
+The linear response of a magnetised plasma to a static helical perturbation near its
+resonant surface, with the ion Larmor radius treated by integral kernels instead of an expansion, first in a straight periodic cylinder and then in
 the torus. The cylinder model is that of Markl, Kasilov and Albert (J. Plasma Phys., accepted
-2026; the code KIM in KAMEL), which also outlines the toroidal extension.
+2026, the code KIM in KAMEL), which also outlines the toroidal extension.
 
 ## Stages
 
-1. **KL0, susceptibility functions** of the Ornstein-Uhlenbeck collision model (this page,
-   `milca_ou_susceptibility`).
+1. **KL0, susceptibility functions** of the Ornstein-Uhlenbeck collision model
+   (`milca_ou_susceptibility`).
 2. **KL1, cylinder response**: charge and current kernels in radial wavenumber with the
-   gyroaverage, Poisson solve, shielding current. Compared with KIM (integral and second-order
-   Larmor-radius runs) on device data outside the repository.
+   gyroaverage, Poisson solve, shielding current. Reference: KIM (integral and second-order
+   Larmor-radius forms).
 3. **KL2, toroidal response**: ions in canonical action-angle variables with the effective
    toroidal radius psi* (resonances of bounce, transit and precession frequencies), electrons
    from the drift-kinetic operator with the misalignment-field source, the finite-orbit kernel
@@ -38,23 +37,22 @@ correlation. Hence
 
 with (a, b) a standard normal pair of correlation exp(-t). Substituting s = exp(-t), each power
 s^j of the moment polynomial gives a Kummer integral M(1, p + j + 1, x1^2)/(p + j),
-p = x1^2 - i x2. This sum is used for |x1| < 3; above, where its terms cancel like x1^(k + l),
+p = x1^2 - i x2. This sum is used for |x1| < 3. Above, where its terms cancel like x1^(k + l),
 the time integral is evaluated directly on adaptive Gauss-Legendre panels with the moments
 computed from mu (no cancellation). The singular point is x1 = x2 = 0 (no damping).
 
 The integral part of the collision operator, nu phi(u) (u^2 - 1) <u^2 - 1, f> for energy and
-nu phi(u) u <u, f> for momentum, is a rank-one source; the conserving functions follow from the
+nu phi(u) u <u, f> for momentum, is a rank-one source. The conserving functions follow from the
 Woodbury identity on I (`ou_conserving`). Particles are conserved by L itself.
 
-Checks (`ou_susceptibility`):
+References (`ou_susceptibility`):
 - an independent solution of the same equation in Hermite functions, where L is diagonal and u
-  tridiagonal, for all four conservation models at x1 from 0.05 to 12 and x2 from -5 to 400,
-  within 2e-12 times the condition number of the conserving correction;
-- the collisionless limit -i Z(x2/(sqrt(2) x1))/(sqrt(2) x1) of I^{00} at x1 = 3000;
-- the collisional limit x1 = 0 in closed form, and symmetry I^{kl} = I^{lk};
-- the closed forms of KiLCA (calc_Imn_array). On a grid of 24 points they agree to 1e-12 or
-  better except at small x1 with large x2, where the KiLCA forms lose up to 6e-9 and the
-  Hermite solution agrees with this module to 2e-12.
+  tridiagonal, for all four conservation models, to a tolerance scaled by the condition number
+  of the conserving correction,
+- the collisionless limit -i Z(x2/(sqrt(2) x1))/(sqrt(2) x1) of I^{00} for large x1,
+- the collisional limit x1 = 0 in closed form, and symmetry I^{kl} = I^{lk},
+- the closed forms of KiLCA (calc_Imn_array). These lose accuracy at small x1 with large x2 by
+  cancellation.
 
 ## KL1: cylinder response (`milca_kinetic_layer_cylinder`)
 
@@ -77,25 +75,22 @@ F(I^a, I^b) = I^a (S0 (A1 + A2 (1 - b+)) + A2 bx S1) + A2 S0 I^b/2:
 | j_par-B_r | -(1/lambda_D^2) v_T^4/(omega_c nu c) F(I11, I13) |
 
 The susceptibility indices follow from moment counting: the output moment
-supplies k, the source (u_par for B_r and the u_par^2 of the energy factor of the
-A2 drive) supplies l. KIM uses I^{21} in place of I^{03} for rho-B_r; the two
-are equal for the energy-conserving operator (checked numerically), not for
+supplies k, and the source (u_par for B_r and the u_par^2 of the energy factor of the
+A2 drive) supplies l. KIM uses I^{21} in place of I^{03} for rho-B_r. The two
+are equal for the energy-conserving operator (numerically), not for
 the bare Ornstein-Uhlenbeck operator. G_B = exp(-rho_T^2 (k - k')^2/2) is the
 gyroaverage of the Boltzmann term at the particle position (Eq. 2.41 of the
-paper); KIM sets it to 1 (`boltzmann_gyroaverage = .false.`). Poisson's
+paper). KIM sets it to 1 (`boltzmann_gyroaverage = .false.`). Poisson's
 equation (4 pi K^rhoPhi - diag(k_l^2)) Phi = -4 pi B_r K^rhoB(:, 0) is solved for
 a radially constant B_r, and j_par = K^jPhi Phi + B_r K^jB(:, 0).
 
-Checks (`kinetic_layer_cylinder`): the overflow-free Bessel products against the
-direct ones; the local rho-Phi core against the second-order Larmor-radius form
-(Eq. 2.66) with an O(b^2) remainder; diagonal kernels on a uniform background;
+References (`kinetic_layer_cylinder`): the overflow-free Bessel products against the
+direct ones, the local rho-Phi core against the second-order Larmor-radius form
+(Eq. 2.66) with an O(b^2) remainder, diagonal kernels on a uniform background,
 and the ideal limit Phi = -i E_r B_r/(k_par B0) far from the resonance, whose
-remaining deviation is the ion Larmor-radius correction (rho_i k_s)^2 (3.4e-3 at
-k_s = 0.12/cm, 3.4e-5 at 0.012/cm).
+remaining deviation is the ion Larmor-radius correction (rho_i k_s)^2.
 
-`kl_cylinder` solves one window from a text background. Its comparison with the
-window background that KIM writes for a device pedestal case runs against data
-outside the repository.
+`kl_cylinder` solves one window from a text background.
 
 `milca_kinetic_layer_window` builds the window from radial profiles (n_e, T_e,
 T_i, q, E_r against the effective radius): cubic splines of the profiles, the
@@ -103,21 +98,19 @@ cylinder force balance du/dr = -2 r u/(q^2 R0^2 + r^2) - 8 pi dp/dr for
 u = B0^2 from the vacuum value at the first radius, the geometry k_par, k_s,
 omega_E and B0 of that true equilibrium, and the periodic continuation of
 profiles and geometry as functions (`fortnum_periodize`), so that the core of
-the window is the true background; integrating the force balance through the
+the window is the true background. Integrating the force balance through the
 blended profiles would add the artificial pressure gradient of the
-transition bands to B0. Collision frequencies follow KIM after KAMEL#399.
-`kl_profiles` runs the whole chain from profile files. Checks
+transition bands to B0. Collision frequencies follow KIM.
+`kl_profiles` runs the whole chain from profile files. References
 (`kinetic_layer_window`): closed-form B0 and wavenumbers for constant q
 without pressure, the given profiles on the core, continuity at the window
-edge and the diamagnetic drop 8 pi Delta p of B0^2. The comparison with KIM on
-a device case runs against data outside the repository. Next: the kinetic
-layer closure of the per-n torus response and a device demonstration case.
+edge and the diamagnetic drop 8 pi Delta p of B0^2.
 
-## KL closure: the kinetic layer in the per-n torus response (plan)
+## KL closure: the kinetic layer in the per-n torus response
 
 The per-n FEEC response (`mhd_ampere_n`, `mhd_response_n`) represents each
 rational surface by two edge sheets whose amplitudes follow from linear
-constraints (`layer_closure_t`); the resistive closure L5 sets the net layer
+constraints (`layer_closure_t`). The resistive closure L5 sets the net layer
 current to Delta_layer times the reconnected flux A (`resistive_closure`).
 The kinetic closure uses the same constraints with Delta from the cylinder
 response of the rational surface, built from the flux-surface profiles mapped
@@ -132,30 +125,29 @@ amplitude). With div B = 0 and the jump of B_theta across the sheet,
 where K = I_par/(2 pi r_s) is the shielding current per unit length of the
 cylinder response for the resonant B^r_m (constant psi), converted to SI.
 The orientation of the toroidal field and of the poloidal harmonic enter the
-sign of Delta. The ideal limit (|Delta| large) does not fix it; the energy
+sign of Delta. The ideal limit (|Delta| large) does not fix it. The energy
 balance does: the electromagnetic torque on the layer, proportional to
 Im(Delta) |A|^2, must brake the plasma rotation relative to the static field,
 with the sign that L5's resistive-inertial layer has at the same rotation.
-Checks before landing, in this order:
 
-1. Cylinder, end to end (done): KIM's electromagnetic run type solves
+Acceptance checks, in order:
+
+1. Cylinder, end to end: KIM's electromagnetic run type solves
    Poisson's and Ampere's laws together with the kinetic current for a
-   prescribed B^r at the outer boundary. On a device case outside the
-   repository, the jump of d(r B^r)/dr across the layer in that run equals
-   -2 i k_s I_par/(c r_s B^r) from its own current, which fixes sign and
-   normalisation of Delta without orientation conventions (it required the
-   fix of KIM's Ampere operator, itpplasma/KAMEL#414). The constant-psi Delta
-   from the electrostatic current (B^r uniform across the layer) differs from
-   the electromagnetic one. The electromagnetic run uses KIM's non-periodic
-   kernels, the electrostatic branch its periodic ones; the difference between
-   the two KIM branches is open.
+   prescribed B^r at the outer boundary. The jump of d(r B^r)/dr across the
+   layer then equals -2 i k_s I_par/(c r_s B^r) from its own current, which
+   fixes sign and normalisation of Delta without orientation conventions. The
+   constant-psi Delta from the electrostatic current (B^r uniform across the
+   layer) differs from the electromagnetic one. The electromagnetic run uses
+   KIM's non-periodic kernels, the electrostatic branch its periodic ones.
+   The difference between the two KIM branches is open.
    `milca_kinetic_layer_delta` (`kl_delta`) returns Delta and I_par per gauss
    for the profiles of one rational surface.
-2. Cylinder to torus (implemented as `closure = 'kinetic'` of
-   `gs_response_3d`): the closure itself is the L5 matching with a
+2. Cylinder to torus (`closure = 'kinetic'` of `gs_response_3d`): the
+   closure itself is the L5 matching with a
    prescribed complex Delta, which the L5 suite checks against the cylinder
-   boundary-value problem at large aspect ratio. New are the orientation and
-   the radial scale of Delta:
+   boundary-value problem at large aspect ratio. The cylinder Delta enters
+   through its orientation and radial scale:
    - MILCA expands a per-n field as e^{i (n zeta - m theta_s)} with theta_s
      counter-clockwise in (R, Z) and (R, phi, Z) right handed
      (`milca_vacuum_surfaces`). The cylinder (r, theta, z) of the kinetic
@@ -173,10 +165,10 @@ Checks before landing, in this order:
      resistive-inertial layer of L5 with gamma = -i (0 - n Omega), n Omega =
      omega_E (`test_kinetic_layer_delta`), so KIM's and MILCA's conventions
      agree.
-   On the A = 10 test torus the solution meets the matching condition to
-   1e-14 (`gs_response_3d_kinetic_closure`).
+   `gs_response_3d_kinetic_closure` checks the matching condition on a test
+   torus.
 3. Ideal limit (shielding grows with |Delta|) and the comparison with
-   MEPHIT's kinetic hybrid on a device case; a device demonstration case.
+   MEPHIT's kinetic hybrid, then a device demonstration case.
 
 ## Layers matched to a toroidal outer solution (KIM-1L)
 
@@ -189,9 +181,9 @@ region given by its tearing matrix E (dimensionless) and coil drive C
 
 with Delta_j and sigma_j = I_par/B^r of `kl_delta` at r_j. E and C come from
 a toroidal ideal outer solution (GPEC/DCON or the per-n response of
-`gs_response_3d`). Checks (`test_kinetic_layer_match`): a vacuum cylinder
+`gs_response_3d`). References (`test_kinetic_layer_match`): a vacuum cylinder
 (E = -2|m|) returns the single-surface torque of `klt_torque`, with a
 difference falling as R0^-2 because `klt_torque` approximates the binormal
-wavenumber by m s/r_s; |Delta| -> infinity removes flux and torque;
+wavenumber by m s/r_s. |Delta| -> infinity removes flux and torque.
 Delta = 0 passes psi = -E^{-1} C, and a purely reactive layer carries no
 torque.

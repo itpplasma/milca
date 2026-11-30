@@ -1,14 +1,9 @@
 # Moment models: fluid, gyrofluid, Landau-fluid and gyromoments
 
-Status: design specification. No production gyrofluid/gyromoment branch is yet
-implemented in MILCA.
-
 ## Role in the hierarchy
 
-Moment models are not separate lightweight codes. They are controlled reduced
-states sitting between bulk fluid descriptions and kinetic distributions.
-
-The intended hierarchy is
+Moment models are controlled reduced states between bulk fluid descriptions and
+kinetic distributions:
 
 \[
 {\rm MHD/fluid}
@@ -23,9 +18,6 @@ The intended hierarchy is
 \rightarrow
 {\rm FK}.
 \]
-
-The first useful turbulence demonstrations are low-dimensional, but their
-operators and free-energy structure must be compatible with the later hierarchy.
 
 ## Parent structure
 
@@ -61,15 +53,15 @@ p_\parallel,\qquad p_\perp
 
 and CGL/six/ten-moment closures.
 
-A ten-moment pressure tensor does not close itself; the third moment or a
-nonlocal closure remains a physical model choice.
+A ten-moment pressure tensor does not close itself. The third moment or a
+nonlocal closure is a physical model choice.
 
 Braginskii, CGL and Landau-fluid closures are not a monotone accuracy ladder.
 Their assumptions differ.
 
 ## Gyrofluid
 
-Gyrofluid models should retain a declared subset of gyrocenter moments together
+A gyrofluid model retains a declared subset of gyrocenter moments together
 with the consistent polarization, magnetization, FLR and field couplings of
 their ordering.
 
@@ -78,39 +70,39 @@ ledger. Scott's GEM work is an important reference for deriving coupled terms
 from free-energy consistency. Kendl's TIFF/T3FF are useful full-f/full-k
 gyrofluid comparison cases when their assumptions match.
 
-"Full-k" or "full-f" in a reference model does not mean full kinetic; it names
+"Full-k" or "full-f" in a reference model does not mean full kinetic. It names
 particular retained nonlinear/FLR amplitudes within a gyrofluid ordering.
 
 ## Landau-fluid closure
 
 Hammett--Perkins-type closures approximate collisionless phase mixing and
-Landau response through rational/nonlocal moment closures. They are especially
-valuable because they bridge cheap fluid dynamics and kinetic linear response.
+Landau response through rational or nonlocal moment closures. They bridge fluid
+dynamics and kinetic linear response.
 
 A Landau-fluid closure must declare:
 
-- the response function/rational approximation;
-- parallel geometry and boundary realization;
-- retained moments;
-- collision treatment;
-- free-energy/damping interpretation.
+- the response function/rational approximation
+- parallel geometry and boundary realization
+- retained moments
+- collision treatment
+- free-energy/damping interpretation
 
 Landau damping represented by closure is not Coulomb entropy production.
 On open SOL field lines, a periodic Fourier closure is not automatically valid.
 
 ## Gyromoment hierarchy
 
-The gyromoment branch should make the retained index set explicit and
-configurable. Increasing moments is useful only if the numerics also control:
+The gyromoment branch makes the retained index set explicit and configurable.
+Increasing moments helps only if the numerics also control
 
-- streaming recurrence/reflection from the truncation;
-- collision coupling;
-- phase-space measure;
-- nonlinear products;
-- moment-tail reconstruction.
+- streaming recurrence/reflection from the truncation
+- collision coupling
+- phase-space measure
+- nonlinear products
+- moment-tail reconstruction
 
-The hierarchy is valuable because the same calculation can be repeated at
-increasing moment count while holding geometry and physical inputs fixed.
+The same calculation can be repeated at increasing moment count with geometry
+and physical inputs fixed.
 
 A successful finite hierarchy is a certified solution of that finite model.
 Calling it GK requires a separate tail/closure remainder argument or convergence
@@ -118,13 +110,13 @@ evidence with the correct status.
 
 ## Hamiltonian, metric and open-system structure
 
-For a closed reversible moment system, seek
+A closed reversible moment system has the form
 
 \[
 \dot U=J(U)\nabla H(U),\qquad J^\dagger=-J.
 \]
 
-For collisional/dissipative pieces,
+Collisional and dissipative pieces have the form
 
 \[
 \dot U=M(U)\nabla S(U)
@@ -141,71 +133,64 @@ established for the semi-discrete form.
 
 ## Numerical machinery
 
-The lowest-dimensional slab models may use Fourier actions directly. General
-geometry should use the common FortFEM/FCI infrastructure.
+The lowest-dimensional slab models use Fourier actions directly. General geometry
+uses the common FortFEM/FCI infrastructure.
 
 Reusable primitives include:
 
-- perpendicular Laplacian/Helmholtz solves;
-- Poisson brackets;
-- parallel derivative/FCI actions;
-- gyroaverage/FLR operators;
-- moment coupling matrices;
-- closures;
-- electromagnetic field blocks.
+- perpendicular Laplacian/Helmholtz solves
+- Poisson brackets
+- parallel derivative/FCI actions
+- gyroaverage/FLR operators
+- moment coupling matrices
+- closures
+- electromagnetic field blocks
 
 All continuous project-owned local leaves are FortSym-generated with
 primal/JVP/VJP.
 
-The same matrix-free/tensor performance rules as the kinetic code apply. Small
-moment count should produce compact dense/tensor blocks rather than forcing a
-general sparse representation.
+Small moment counts give compact dense or tensor blocks instead of a general
+sparse representation.
 
-## Early turbulence ladder
+## Turbulence ladder
 
-The first demonstration sequence is:
+1. Hasegawa--Mima
+2. Hasegawa--Wakatani
+3. interchange/blob
+4. minimal ITG gyrofluid
+5. electromagnetic drift-Alfvén
+6. a Scott/Kendl-compatible gyrofluid case
 
-1. Hasegawa--Mima;
-2. Hasegawa--Wakatani;
-3. interchange/blob;
-4. minimal ITG gyrofluid;
-5. electromagnetic drift-Alfvén;
-6. a Scott/Kendl-compatible gyrofluid case.
-
-Each begins with a linear dispersion/growth benchmark and an exact
-semi-discrete invariant/source/sink ledger before nonlinear turbulence.
-
-These cases are deliberately cheap enough for student use and aggressive
-profiling. They do not displace the direct steady kinetic research spine.
+Each case starts with a linear dispersion or growth benchmark and an exact
+semi-discrete invariant, source and sink ledger before nonlinear turbulence.
+The cases are cheap enough for students and profiling, and their operators and
+free-energy structure stay compatible with the full hierarchy. They do not
+displace the direct steady kinetic spine.
 
 ## Link to GK
 
-The scientifically valuable bridge is not simply that "gyrofluid resembles
-GK". For common physical observables and inputs, retain a sequence
+For common physical observables and inputs, a sequence
 
 \[
 N_{\rm moments}=N_1<N_2<\cdots
 \]
 
-and compare to a gyrokinetic reference. Record numerical error separately from
-moment truncation/model discrepancy.
+is compared with a gyrokinetic reference. Numerical error is recorded separately
+from moment truncation and model discrepancy.
+The adjoint of the higher-fidelity problem can weight the unresolved moment
+defect and select the moments that matter for the requested observable.
 
-Eventually the adjoint of the higher-fidelity problem can weight the unresolved
-moment defect and guide which moments matter to the requested observable.
+## Acceptance
 
-## Validation
+- analytic wave and instability limits
+- exact low-moment invariant identities
+- Scott/GEM or Kendl TIFF/T3FF overlap where the equations match
+- gyromoment/GK cross-comparison
+- collision and entropy limits
+- adjoint pairing
+- performance scaling with moment count
 
-Required evidence includes:
-
-- analytic wave/instability limits;
-- exact low-moment invariant identities;
-- Scott/GEM or Kendl TIFF/T3FF overlap when exact equations match;
-- gyromoment/GK cross-comparison;
-- collision/entropy limits;
-- adjoint pairing;
-- performance scaling with moment count.
+## External references
 
 A named external code is an oracle only for the overlapping model, not for the
 entire gyrofluid category.
-
-Chris&AI

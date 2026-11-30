@@ -1,14 +1,11 @@
 # milca design
 
-Status: canonical architecture, 2026-10-05.
-
 ## Non-negotiable scientific principles
 
 These are **project invariants, not scope items**. YAGNI applies to features,
-models, algorithms and abstractions; it does not permit a vertical slice to
-drop these properties merely to ship sooner. A slice may implement the
-smallest useful instance of a principle, but must preserve the contract needed
-to strengthen it later.
+models, algorithms and abstractions, not to these properties. A vertical slice
+may implement the smallest useful instance of a principle but preserves the
+contract needed to strengthen it later.
 
 1. **One mathematical truth / DRY.** Each physical operator, convention,
    configuration meaning and conservation law has one authoritative production
@@ -21,8 +18,8 @@ to strengthen it later.
    incidental iterations. Nonsmooth events and unavailable derivatives are
    explicit, never silently approximated.
 3. **Error control and certification by construction.** A numerical answer is
-   incomplete without an error/status contract. The fast solver is untrusted;
-   strict residuals, independent checks and interval/ball or other rigorous
+   incomplete without an error/status contract. The fast solver is untrusted.
+   Strict residuals, independent checks and interval/ball or other rigorous
    bounds are developed wherever the mathematics permits. Numerical error,
    model-reduction error, input/reconstruction uncertainty and stochastic
    sampling error remain distinct.
@@ -76,8 +73,8 @@ observable is acceptable.
 The full design space is recorded in the capability and numerical-method
 catalogues. They prevent architectural dead ends but do not determine
 implementation order. Quantum plasma fundamentals are included where they
-clarify or supply plasma closures. Since 2026-11-15 QED, nuclear reactions,
-gravity and general relativity are inside the scope as well
+clarify or supply plasma closures. QED, nuclear reactions, gravity and general
+relativity are inside the scope
 ([QED and radiation](docs/qed-radiation.md),
 [nuclear reactions](docs/nuclear-reactions.md), [gravity](docs/gravity.md)).
 
@@ -106,8 +103,7 @@ slice and extract a seam when a real second implementation/consumer, testing
 boundary or costly external dependency demonstrates it. This keeps details
 swappable without freezing hypothetical interfaces prematurely.
 
-The repository-wide KISS/YAGNI/DRY/SRP/DIP/ISP and related rules are specified
-in [software-engineering.md](docs/software-engineering.md).
+The repository-wide KISS/YAGNI/DRY/SRP/DIP/ISP rules are in AGENTS.md.
 
 ## Microscopic classical parent
 
@@ -156,9 +152,9 @@ fusion collision/correlation validation normally does not require a
 self-radiation model.
 
 This parent is a declared classical reference with an explicit self-field
-prescription, not an already implemented singular point-charge solver. Early
-teaching cases use nonrelativistic instantaneous Coulomb in a stated regime;
-retardation and self-force are not prerequisites for collective examples.
+prescription, not a singular point-charge solver. Early teaching cases use
+nonrelativistic instantaneous Coulomb in a stated regime. Retardation and
+self-force are not prerequisites for collective examples.
 
 The corresponding statistical reduction is
 
@@ -177,7 +173,7 @@ F_N
 \]
 
 See [microscopic relativistic many-body reference](docs/microscopic-many-body.md).
-BBGKY supplies the unclosed marginal hierarchy; the displayed reductions are
+BBGKY supplies the unclosed marginal hierarchy. The displayed reductions are
 different limits/closures rather than a sequence of collision operators.
 Collective polarization and waves already occur in mean field. Pairwise
 microscopic forces can generate higher connected correlations without a
@@ -207,17 +203,19 @@ Thomas--Fermi/Lindhard/RPA response, quantum hydrodynamic closures, Wigner
 kinetics, Hartree/Hartree--Fock/DFT-like orbital references, quantum
 BBGKY/cumulants and quantum collision/dielectric closures.
 
-The numerical representation is independent of the word "quantum": exact
-many-body wavefunctions/density matrices are tiny-\(N\) references; orbital
-methods live on ordinary 3D meshes; Wigner models reuse phase-space
-Eulerian/semi-Lagrangian/DG/spectral machinery; quantum-fluid/EOS closures use
-ordinary FEM/FV/DG on macroscopic domains.
+The numerical representation is independent of the word "quantum":
 
-The native fundamentals branch reaches **QED** (since 2026-11-15): quantized
-electron, positron and photon fields in a box as the microscopic reference,
-tree-level and one-loop cross sections, QED kinetics, radiation reaction,
-radiation collisions and pair plasmas; the existing classical and quantum
-models are to be derived from it as reductions. See [QED and radiation](docs/qed-radiation.md).
+- exact many-body wavefunctions/density matrices are tiny-\(N\) references,
+- orbital methods live on ordinary 3D meshes,
+- Wigner models reuse phase-space Eulerian/semi-Lagrangian/DG/spectral
+  machinery,
+- quantum-fluid/EOS closures use ordinary FEM/FV/DG on macroscopic domains.
+
+The native fundamentals branch reaches **QED**: quantized electron, positron
+and photon fields in a box as the microscopic reference, tree-level and
+one-loop cross sections, QED kinetics, radiation reaction, radiation
+collisions and pair plasmas. The classical and quantum models are to be
+derived from it as reductions. See [QED and radiation](docs/qed-radiation.md).
 
 See [quantum plasma fundamentals](docs/quantum-plasma.md).
 
@@ -249,10 +247,10 @@ J^\dagger=-J,\quad M_d^\dagger=M_d\succeq0.
 \]
 
 Claims of Hamiltonian, Poisson, symplectic, metriplectic, entropy or free-energy
-structure require the corresponding discrete identities and degeneracies;
-the notation is not decorative. Open-system sources, radiation, reactions,
-walls and reservoirs carry an explicit exchange ledger instead of being forced
-into an ordinary least-action principle.
+structure require the corresponding discrete identities and degeneracies.
+Open-system sources, radiation, reactions, walls and reservoirs carry an
+explicit exchange ledger instead of being forced into an ordinary
+least-action principle.
 
 ## Equilibria and stationary states
 
@@ -265,15 +263,15 @@ R(U;\theta)=0,
 not a special file type and not necessarily a unique mapping
 \(\theta\mapsto U\). If two distinct stationary solutions exist, MILCA stores
 and treats them as two equilibria. Their initial states, continuation histories,
-external inputs and solution identifiers are provenance; MILCA does not need a
-general probabilistic branch framework.
+external inputs and solution identifiers are provenance. No general
+probabilistic branch framework is needed.
 
 Axisymmetric MHD must acquire a native Grad--Shafranov path for fixed and free
 boundary problems. EQDSK/gEQDSK input is an interchange representation: import,
 normalize conventions, evaluate physical and equation residuals, optionally
 re-solve with the native Grad--Shafranov model, and certify the named result.
 A free-boundary re-solve also requires the external coil/current or equivalent
-boundary data; an EQDSK file alone does not reconstruct all of that physics.
+boundary data, which an EQDSK file alone does not contain.
 
 In three dimensions, global nested flux surfaces are an optional cheap
 representation, not the equilibrium ontology. VMEC/DESC/GVEC-like states are
@@ -287,10 +285,10 @@ SPEC/SPECTRE-like relaxed-region models are benchmark/model precedents, each
 with its own physical assumptions.
 
 Topology/history is specified by the physical model rather than by a universal
-switch. Ideal evolution preserves its frozen-in constraints; MRxMHD-like
-relaxation retains a different finite invariant set; resistive/XMHD evolution
-may reconnect. A stationary result records which model, constraints, initial
-state and continuation/evolution path selected it.
+switch. Ideal evolution preserves its frozen-in constraints, MRxMHD-like
+relaxation retains a different finite invariant set, and resistive/XMHD
+evolution may reconnect. A stationary result records which model,
+constraints, initial state and continuation/evolution path selected it.
 
 The same architecture extends beyond MHD. DK/GK/FK equilibria are stationary
 solutions of their corresponding equations, and source/collision/wall-balanced
@@ -403,9 +401,9 @@ The microscopic interaction model is another independent axis:
 
 The microscopic reference is not restricted to strongly coupled plasmas: small
 weakly coupled boxes also validate Debye shielding, dielectric response and
-collision closures. Direct (N^2), FMM/Ewald/P3M and field-mediated Maxwell
-paths accelerate the same physical particles; macro-particles/blobs change the
-finite-(N) microscopic model unless explicitly declared. Fully quantum
+collision closures. Direct \(N^2\), FMM/Ewald/P3M and field-mediated Maxwell
+paths accelerate the same physical particles. Macro-particles/blobs change the
+finite-\(N\) microscopic model unless explicitly declared. Fully quantum
 many-body physics remains outside the classical core.
 
 ### Ionization, chemistry and neutral matter
@@ -437,9 +435,9 @@ Radiation is a state/closure axis:
 \text{external high-fidelity non-LTE spectral provider}.
 \]
 
-Reduced radiation transport is native MILCA physics; implementing the entire
-line-by-line non-LTE transfer discipline is not a prerequisite for the common
-plasma engine. See [radiation](docs/radiation.md).
+Reduced radiation transport is native MILCA physics. Line-by-line non-LTE
+transfer is an external provider, not a prerequisite for the common plasma
+engine. See [radiation](docs/radiation.md).
 
 ### Coupling roles
 
@@ -622,7 +620,7 @@ guards against accidental dependence on a conventional toroidal angle.
 
 FortFEM owns generic spatial spaces/maps/operators. Compatible FEEC spaces are
 preferred for Maxwell/MHD fields. Tensor-product B-splines/NURBS, Fourier,
-DG/HDG and multipatch mortars form the high-performance regular path;
+DG/HDG and multipatch mortars form the high-performance regular path, and
 cut/unstructured methods handle regions that need them.
 
 For continuum FK a strong reference representation is
@@ -664,7 +662,7 @@ energetic tails, when transfer and conservation defects are controlled.
 ## Differentiability
 
 Each continuous project-owned operator has one retained symbolic mathematical
-definition whenever practical. FortSym generates primal, JVP and VJP; HVP is
+definition whenever practical. FortSym generates primal, JVP and VJP. HVP is
 added for a concrete consumer. FortAD and independent directional/analytic
 checks validate derivatives but do not define the production path.
 
@@ -700,13 +698,13 @@ uncertainty.
 
 For a MILCA state defined by \(R(U,\theta)=0\), TIAGO should be able to
 consume matrix-free actions for the composed diagnostic map without knowing
-Newton/Krylov details or the internal state layout. The VMEC++ reconstruction
-already implemented in TIAGO is a retained provider/reference path; MILCA is a
-planned provider, not a reverse dependency.
+Newton/Krylov details or the internal state layout. TIAGO's VMEC++
+reconstruction stays a provider/reference path. MILCA is a planned provider
+to TIAGO, not a reverse dependency.
 
 If several MILCA equilibria are compatible with the same measurements, TIAGO
 may fit each separately and, when useful, report a finite mixture of local
-Laplace approximations. The equilibria remain distinct physical solutions; do
+Laplace approximations. The equilibria remain distinct physical solutions. Do
 not average topologically or physically distinct states into a fictitious
 equilibrium merely to obtain one mean and covariance.
 
@@ -720,29 +718,28 @@ numerical certificates exist.
 Certification is available from the first supported case and covers every
 reported scientific output. Each result states its pointwise, cellwise,
 observable, norm, weak or statistical claim and any unavailable/failed bound.
-Norm bounds are not pointwise plot bands; particle measures need declared
+Norm bounds are not pointwise plot bands. Particle measures need declared
 observable or reconstructed-field claims.
 
 The practical default targets a 1% observable radius relative to a declared
 physical scale and absolute floor. Initially, bound evaluation receives 1%
 of that radius after stability or adjoint amplification. Workhorse arithmetic
-uses fast centers and proved aggregate roundoff/remainder bounds; strict
+uses fast centers and proved aggregate roundoff/remainder bounds. Strict
 outward arithmetic supplies audits and fallback. Both modes enclose the true
 quantity under stated hypotheses. Tight last-bit endpoints are unnecessary.
 
 General certificates check a continuous residual, reconstruction, boundaries
 and truncation against a proved stability/inverse bound. Known solutions are
-independent benchmark oracles. The first general case is implemented for
-independently supplied Fourier/P1 periodic damped transport, followed by planned
-forced FP with continuous flux/stability control. The manufactured Poisson/FP
-laboratory is reference evidence,
+independent benchmark oracles. The first general case is independently
+supplied Fourier/P1 periodic damped transport, then forced FP with continuous
+flux/stability control. The manufactured Poisson/FP laboratory is a reference,
 not a general nonlinear certificate.
 
 Result components remain separate:
 
-- numerical discretization/algebraic error;
-- model/reduction error;
-- physical-input/data uncertainty;
+- numerical discretization/algebraic error,
+- model/reduction error,
+- physical-input/data uncertainty,
 - stochastic sampling/confidence error.
 
 For SPD/coercive operators, residual/energy bounds and equilibrated fluxes are
@@ -766,16 +763,16 @@ registers/cache/shared memory.
 
 Production design targets:
 
-- no per-call allocation in hot kernels;
-- one canonical large-state layout plus bounded scratch;
-- tile/block resolution classes rather than maximally ragged state;
-- factor/geometry reuse;
-- batched radial/sparse/angular solves;
-- direct-vs-FFT and sparse-vs-transform crossovers selected by measurement;
-- configuration-space distributed ownership by default;
-- overlapped communication and local collision work;
-- bounded-Krylov memory;
-- reduced-model preconditioners and control variates;
+- no per-call allocation in hot kernels,
+- one canonical large-state layout plus bounded scratch,
+- tile/block resolution classes rather than maximally ragged state,
+- factor/geometry reuse,
+- batched radial/sparse/angular solves,
+- direct-vs-FFT and sparse-vs-transform crossovers selected by measurement,
+- configuration-space distributed ownership by default,
+- overlapped communication and local collision work,
+- bounded-Krylov memory,
+- reduced-model preconditioners and control variates,
 - GPU-resident state when accelerators are used.
 
 Fast candidate arithmetic may use mixed precision or relaxed execution when the
@@ -783,7 +780,7 @@ certifier remains independent and its arithmetic theorem accounts for its own
 execution. The performance goal is the fastest measured total result time at
 matched model and requested accuracy, including every reported band and
 requested derivative. Upstream verified-arithmetic and generated-kernel
-benchmarks precede optimization and broader physics; external comparisons are
+benchmarks precede optimization and broader physics. External comparisons are
 required before claiming that this goal is achieved.
 
 ## Physical scope
@@ -828,18 +825,17 @@ The command-line/Fortran path remains sufficient on a cluster. Optional Python
 may provide notebook/server orchestration and TypeScript may provide a browser
 front end, including scheduler submission and post-processing. Neither is a
 scientific runtime dependency. Build/test support targets GNU, Intel LLVM,
-NVIDIA and LLVM Flang families; compiler-specific optimization and strict
+NVIDIA and LLVM Flang families. Compiler-specific optimization and strict
 certifier flags are target-local, never hard-coded globally.
 
-See [configuration, UX, I/O and reproducibility](docs/interface-reproducibility.md).
+See configuration, UX, I/O and reproducibility.
 
 ## Immediate implementation boundary and prioritization
 
-The implemented 1X1V slice remains the authoritative first rung. Its compact
-Fourier representation must not dictate the future 6D layout. The current
-high-value path remains self-consistent 1X1V/representation comparisons, the
-0X3V collision laboratory, early stability/gyrofluid work and cheap integrated
-transport.
+The 1X1V slice is the first rung. Its compact Fourier representation must not
+dictate the future 6D layout. The high-value path is self-consistent
+1X1V/representation comparisons, the 0X3V collision laboratory, early
+stability/gyrofluid work and cheap integrated transport.
 
 The broader catalogue is **not an implementation queue**. At each planning
 cycle choose the vertical slice with the strongest combination of scientific
@@ -851,5 +847,3 @@ repositories. If a generic particle engine, reaction runtime, radiation
 transport primitive or indexed-kernel scheduler acquires multiple independent
 consumers, extract the stable generic layer upstream only after the abstraction
 is demonstrated.
-
-Chris&AI

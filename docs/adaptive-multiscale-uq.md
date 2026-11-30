@@ -1,19 +1,14 @@
 # Adaptive multiscale, multifidelity and uncertainty architecture
 
-Status: canonical long-range vision. This document defines the common
-error-driven adaptation policy across numerical resolution, physical model,
-representation, correlation order, quantum/classical fidelity, multiphysics
-coupling and uncertainty. It is not an instruction to implement a universal
-controller before concrete vertical slices exist.
+Long-range strategy for error-driven adaptation across numerical resolution,
+physical model, representation, correlation order, quantum/classical fidelity,
+multiphysics coupling and uncertainty.
 
 ## Objective
 
-MILCA should eventually solve only as much physics, correlation, quantum
-mechanics, numerical resolution and stochastic detail as the requested
-observable actually requires.
-
-For observable \(Q\) with requested tolerance \(\varepsilon_Q\), the long-range
-objective is
+MILCA is to solve only as much physics, correlation, quantum mechanics, numerical
+resolution and stochastic detail as the requested observable requires. For
+observable \(Q\) with requested tolerance \(\varepsilon_Q\) the objective is
 
 \[
 \boxed{
@@ -39,7 +34,7 @@ where configuration \(\mathcal C\) includes **local and temporal** choices of
 The smallest physical scale must not automatically dictate the global mesh,
 global timestep or global model.
 
-## Adaptation is local in more than physical space
+## Adaptive regions beyond physical space
 
 An adaptive region may be a subset of
 
@@ -53,10 +48,8 @@ An adaptive region may be a subset of
 - time interval/event window;
 - parameter/uncertainty space.
 
-A refinement can therefore be local in **space, time, phase space, species,
-physics and stochastic sample space simultaneously**.
-
-Examples include:
+A refinement can be local in **space, time, phase space, species, physics and
+stochastic sample space simultaneously**. Examples:
 
 - MHD globally with a transient GK/FK resonant patch;
 - fluid neutrals except for a rarefied kinetic boundary layer;
@@ -91,8 +84,8 @@ For an observable, maintain conceptually distinct contributions such as
 +\Delta Q_{\rm stochastic}.
 \]
 
-This sum is bookkeeping, not a rule for arithmetic combination. Each component
-retains its semantics and dependencies.
+The sum is bookkeeping, not a rule for arithmetic combination. Each component
+keeps its semantics and dependencies.
 
 ### Deterministic bounded uncertainty
 
@@ -161,7 +154,7 @@ Then
 is the leading observable-specific model correction. With a checked stability
 constant and nonlinear remainder this can become a certified model-error bound.
 
-This pattern should apply to
+The pattern is to apply to
 
 - MHD \(\leftrightarrow\) kinetic-MHD/GK/FK;
 - DK/GK \(\leftrightarrow\) FK;
@@ -173,8 +166,8 @@ This pattern should apply to
 - diffusion/moment radiation \(\leftrightarrow\) angular transport;
 - reduced \(\leftrightarrow\) state-resolved chemistry.
 
-A cheap model may therefore remain the state carrier while a richer model is
-used only as an error oracle.
+A cheap model can remain the state carrier while a richer model serves only as
+an error oracle.
 
 ## Analytical asymptotics and numerical enrichment
 
@@ -197,15 +190,12 @@ retain the actual asymptotic parameter and, where possible, a bound
 \le C\epsilon^{p+1}.
 \]
 
-Combine analytical estimates with sparse numerical enriched solves. Neither is
-universally superior:
+Analytical estimates and sparse enriched numerical solves complement each
+other:
 
-- analysis can prove scaling and safe limits far outside directly affordable
-  simulations;
-- enriched numerics can estimate constants, detect breakdown and cover
+- analysis proves scaling and safe limits far outside affordable simulations;
+- enriched numerics estimate constants, detect breakdown and cover
   geometries/closures where a theorem is unavailable.
-
-The controller may use both.
 
 ## Correlation-order adaptivity
 
@@ -286,15 +276,13 @@ Possible hierarchy:
 Overlap subtraction/matching must avoid double counting and carry an interface
 error estimate.
 
-This is how sub-Debye or quantum encounter scales can remain local rather than
-forcing the global electromagnetic mesh to resolve them.
+Sub-Debye and quantum encounter scales thus stay local instead of forcing the
+global electromagnetic mesh to resolve them.
 
 ## Spatial and temporal model promotion
 
-Every fidelity axis should eventually support **promotion and demotion in
-space and time** where the governing assumptions permit it.
-
-A local model map may look schematically like
+Every fidelity axis is to support **promotion and demotion in space and time** where
+the governing assumptions permit it. A schematic local model map is
 
 \[
 {\rm MHD}
@@ -321,12 +309,10 @@ Temporal adaptivity is equally important:
 Use local timestepping, subcycling, multirate or event-driven integration when
 their coupling error is controlled.
 
-Promotion/demotion should use hysteresis or comparable safeguards to prevent
-model thrashing.
+Promotion and demotion use hysteresis or comparable safeguards against model
+thrashing.
 
 ## State transfer and interface obligations
-
-A model switch is not just a change of array type.
 
 Every promotion/demotion interface declares
 
@@ -393,9 +379,7 @@ surrogate uncertainty matters to \(Q\).
 
 ## Multilevel/multifidelity UQ
 
-Use the hierarchy itself to reduce UQ cost.
-
-For nested fidelities,
+The fidelity hierarchy reduces UQ cost. For nested fidelities,
 
 \[
 Q_L
@@ -411,7 +395,7 @@ sample cheap levels frequently and expensive corrections sparsely. This
 includes control-variate, multilevel Monte Carlo and multifidelity/QMC
 patterns.
 
-Examples include
+Examples:
 
 - coarse/fine mesh;
 - MHD/GK/FK;
@@ -460,28 +444,22 @@ k^\star
 
 subject to compatibility, stability, memory and coupling constraints.
 
-This score is a planning/controller abstraction, not a theorem. Competing
-refinements can interact nonlinearly, so periodically recompute indicators
-after promotion.
+This score is a controller heuristic, not a theorem. Competing refinements
+interact nonlinearly, so indicators are recomputed after promotion.
 
 ## Termination criterion
 
-The adaptive calculation stops refining when the requested observable error
-budget closes with its declared semantics.
-
-A result should record not only \(Q\) and its uncertainty but also the final
-space-time/phase-space model map and dominant residual uncertainty
-contributions.
-
-If no affordable configuration closes the tolerance, return the best candidate
-with an explicit unmet-tolerance/certification-failed status; do not silently
-relax the user's requested accuracy.
+Refinement stops when the requested observable error budget closes with its
+declared semantics. A result records \(Q\), its uncertainty, the final
+space-time/phase-space model map and the dominant residual uncertainty
+contributions. If no affordable configuration closes the tolerance, the best
+candidate is returned with an unmet-tolerance status. The requested accuracy is
+never relaxed silently.
 
 ## Initial development strategy
 
-Do **not** begin by implementing the universal controller.
-
-Grow the architecture through concrete vertical slices:
+The architecture grows through concrete vertical slices before any universal
+controller:
 
 1. ordinary \(h/p/\Delta t\) refinement with certified/estimated observable
    contribution;
@@ -493,6 +471,4 @@ Grow the architecture through concrete vertical slices:
 7. one classical close-encounter \(\to\) quantum microproblem;
 8. one multilevel/multifidelity UQ example.
 
-Only then extract a generic refinement scheduler from repeated real patterns.
-
-Chris&AI
+A generic refinement scheduler is extracted only from repeated real patterns.

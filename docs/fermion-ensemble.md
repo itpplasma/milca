@@ -1,10 +1,10 @@
 # Finite-N ideal fermion ensembles (Q3)
 
 `milca_fermion_ensemble` is a microscopic statistical reference for
-noninteracting spin-1/2 fermions at fixed particle number. It shows where the
-same-spin exchange hole, Fermi pressure and degenerate occupations come from
-without any Coulomb interaction. It does not claim that ideal electrons form a
-self-consistent plasma. The relativistic homogeneous EOS (Q8) extends
+noninteracting spin-1/2 fermions at fixed particle number. It isolates the
+same-spin exchange hole, Fermi pressure and degenerate occupations without
+Coulomb interaction. Ideal electrons are not a self-consistent plasma. The
+relativistic homogeneous EOS is in
 [fermi-gas.md](fermi-gas.md#relativistic-extension).
 
 ## Model
@@ -43,17 +43,12 @@ only the scaling: every reported quantity is independent of it.
   `<n_a n_b> = (y_a*n_b - y_b*n_a)/(y_a - y_b)`.
 
 The textbook alternating recursion
-`Z_N = (1/N) sum_k (-1)**(k+1) Z_1(k b) Z_(N-k)` is provided only as a
-binary128 cross-check (`power_sum_recursion`), together with its cancellation
-factor `max sum|terms|/|k Z_k|`. Measured factors:
-
-| Theta | Cancellation factor | Consequence |
-| --- | --- | --- |
-| 1 to 4 | 1.1 to 2.6 | Agrees with the production sums to about 1e-13 |
-| 0.25, N=33 | 3e27 | Loses most of binary128 |
-| 0.05 | 1e34 to 5e36 | lnZ wrong by hundreds |
-
-Production code therefore never uses the alternating recursion.
+`Z_N = (1/N) sum_k (-1)**(k+1) Z_1(k b) Z_(N-k)` is only a binary128
+cross-check (`power_sum_recursion`), with cancellation factor
+`max sum|terms|/|k Z_k|`. The factor is O(1) for Theta >= 1 and grows by
+tens of orders of magnitude in the degenerate regime (Theta <= 0.25), where
+the alternating cancellation exhausts binary128 and lnZ becomes wrong.
+Production code never uses it.
 
 ## Certification
 
@@ -90,24 +85,14 @@ dp/dTheta
 B/(n EF) = n dP/dn|_T/(n EF) = 5p/3 - (2/3) Theta dp/dTheta
 ```
 
-The status of each output is as follows.
-
-| Output | Status |
+| Output | Kind |
 | --- | --- |
 | lnZ, E, Var(E), occupations, EOS | `certified-model`: an enclosure of the named finite-N ideal model, not of a physical plasma |
 | Pair correlation and density matrix (below) | Floating-point candidates |
 | Pair-correlation truncation term | A bound in exact arithmetic on the shells omitted at `tolerance` |
 
-Measured EOS enclosure widths for N=33 per spin:
-
-| Theta | e, p | Derivatives |
-| --- | --- | --- |
-| 0.05 | 3e-9 | 4e-6 |
-| 1 | 2e-11 | 7e-9 |
-| 10 | 1.8e-8 | 5e-6 |
-
-The widest bounds at the extremes come from interval dependency in the
-signed jets.
+Enclosures widen at both temperature extremes through interval dependency in
+the signed jets.
 
 ## Observables
 
@@ -118,7 +103,7 @@ g(r) = [N(N-1) - sum_{i/=j} <n_i n_j> sin(qr)/(qr)] / N**2
 ```
 
 Here q is the orbital momentum difference. Pauli exclusion gives `g(0)=0` at
-every temperature; this is exactly the sum rule `sum_{i/=j}<n_i n_j> = N(N-1)`,
+every temperature, which is exactly the sum rule `sum_{i/=j}<n_i n_j> = N(N-1)`,
 and the test checks it. In a closed-shell ground state `g -> 1` at large r. At
 T>0 a canonical offset of `1-1/N` remains, which is a real finite-N effect.
 
@@ -145,45 +130,22 @@ The other observables are:
 - **Remainder check**: the open trap enclosure contains a closed trap with a
   much larger cutoff.
 - **Cold thermodynamic-limit hole** `1 - 9[(sin x - x cos x)/x**3]**2` with
-  `x = kF*r`. The maximum deviation falls from 3.0e-3 at N=33 to 2.1e-3 at
-  N=251 and 8.6e-5 at N=1021, all per spin. This is convergence, not equality.
-- **Grand-canonical Fermi gas** at Theta=1. The energy difference
-  `e_N - e_TL` is -4.6e-3, -1.2e-3 and -6.1e-4 for N = 33, 123 and 251 per
-  spin, roughly `1/N`. Canonical occupations of N=123 match Fermi–Dirac to
-  8e-4.
-- **Classical limits**: e=3Theta/2 within 1% at Theta=10. The Boltzmann box
-  gives e=3Theta/2 and p=Theta to 1e-9. Fermion pressure exceeds the
-  classical pressure.
+  `x = kF*r`, approached as N grows (convergence, not equality).
+- **Grand-canonical Fermi gas** at Theta=1: `e_N - e_TL` decays roughly like
+  `1/N`, and canonical occupations approach Fermi–Dirac.
+- **Classical limits**: e=3Theta/2 at large Theta. The Boltzmann box gives
+  e=3Theta/2 and p=Theta. Fermion pressure exceeds the classical pressure.
 - **Finite differences** of independent solves for:
-  - `de/dTheta`;
-  - `P=2E/(3V)` from `dlnZ/db`;
+  - `de/dTheta`
+  - `P=2E/(3V)` from `dlnZ/db`
   - the bulk modulus, by rescaling the box at fixed `kB*T`.
 
-## Evidence
-
-`fermion_ensemble_demo` writes the following to `output/`:
-
-- `fermion-exchange-hole.{csv,png}`: N=123 at Theta = 0, 0.25, 1, 2, compared
-  with the grand-canonical, T=0 analytic, Boltzmann and classical g=1 curves;
-  the second panel shows the finite-size deviation g_N - g_inf.
-- `fermion-occupations.{csv,png}`: canonical occupations compared with
-  Fermi–Dirac and Maxwell–Boltzmann on a log axis (tails visible).
-- `fermion-eos-scan.{csv,png}` and `fermion-eos-limit.csv`: the pressure and
-  heat-capacity scan for Theta from 0.05 to 10; the lower panels plot the
-  size-scan indicators |e_N - e_inf| and |C_N - C_inf| against N.
-- `fermion-size-scan.csv`: finite-N differences and the recursion
-  cancellation.
-
-The full demo takes about 25 s.
-
-## Limits and open items
+## Limits
 
 - **Exponent range**: the binary64 range with one constant shift is about
   `exp(0.11 N/Theta)` cold and `exp(N/e)` hot. Cold, large-N states return
-  `candidate-range-failed`; per-degree scaling would remove this limit.
-- **Cost**: N=123 at Theta=10 takes 14 s, because the interval recursion is
-  `O(orbitals * N)`.
-- **Pair-correlation cost** is `O(occupied orbitals**2)`, so the demo stops at
-  Theta=2.
+  `candidate-range-failed`. Per-degree scaling would remove this limit.
+- **Cost**: the interval recursion is `O(orbitals * N)`, and the pair
+  correlation is `O(occupied orbitals**2)`.
 - **Not modeled**: interaction, spin polarization beyond fixed `N_up`,
   `N_down`, and trap pair correlations.

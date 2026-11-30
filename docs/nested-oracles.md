@@ -1,22 +1,22 @@
 # Exact nested three-dimensional equilibrium references
 
-[V] `milca_nested_oracles` evaluates both families in
+`milca_nested_oracles` evaluates both families of
 [Landreman, arXiv:2609.26742v1](https://arxiv.org/html/2609.26742v1) and their
-extensions in [Issan et al., arXiv:2610.07304v1](https://arxiv.org/html/2610.07304v1).
-The common parameter `tau=0` selects Landreman; nonzero `tau` selects Issan.
-The retained source is `gen/gen_nested_oracles.f90`, with checked-in output in
+extensions by [Issan et al., arXiv:2610.07304v1](https://arxiv.org/html/2610.07304v1).
+The parameter `tau=0` selects Landreman and nonzero `tau` selects Issan.
+The generator is `gen/gen_nested_oracles.f90` and its output is
 `src/generated/milca_nested_oracle_leaves.f90`. All vectors and spatial
-derivatives are Cartesian. Units have mu0=1. These are ideal-MHD references,
-not kinetic equilibria or a new equilibrium solver.
+derivatives are Cartesian, with mu0=1. These are ideal-MHD references, not
+kinetic equilibria.
 
-[V] The four inputs in `examples/nested-oracles/` select genuinely 3D cases:
-eps=0.5 for the integer-transform family and eps=1.2 for the sheared family.
-Both have two field periods. The Issan inputs use tau=0.4. The eps=0
-axisymmetric limit remains available for reduction checks.
+The inputs in `examples/nested-oracles/` select genuinely 3D cases with two
+field periods: eps=0.5 for the integer-transform family, eps=1.2 for the
+sheared family and tau=0.4 for the Issan variants. The eps=0 axisymmetric
+limit serves reduction checks.
 
 ## Domain and mathematical definition
 
-[V] For family 1, let a=sqrt(1+eps), b=sqrt(1-eps),
+For family 1, let a=sqrt(1+eps), b=sqrt(1-eps),
 Omega²=1-tau², s=x²/a²+y²/b² and
 F²=s(2-s)-4z²-4 tau s z. The domain requires 0<=eps<1, |tau|<1, F>0,
 and 0<delta<(1-Omega² eps)²/4. The fields are
@@ -32,10 +32,10 @@ and 0<delta<(1-Omega² eps)²/4. The fields are
  \qquad p=p_a-2\psi/\Omega^2.
 \]
 
-[V] The generator derives J=curl B, grad p and grad B. Its surface map is
+The generator derives J=curl B, grad p and grad B. The surface map is
 Issan (10), with u=-Omega² eps/2+rho cos(theta), v=rho sin(theta).
 Thus psi=rho², and the positive volume density is
-rho ab/Omega³. The supplied pressure is p_a=p_boundary+2 delta/Omega².
+rho ab/Omega³. The axis pressure is p_a=p_boundary+2 delta/Omega².
 The exact averages are
 
 \[
@@ -45,9 +45,9 @@ The exact averages are
  \quad \beta=2\langle p\rangle/\langle B^2\rangle,\quad\iota=2.
 \]
 
-[V] Family 2 requires eps>=0, lambda>0, delta<1/2 and
+Family 2 requires eps>=0, lambda>0, delta<1/2 and
 S>asin(sqrt(2 delta)). Its physical domain is the connected torus around
-sigma=S, |lambda z|<pi/2. It excludes the focal segment x=0,
+sigma=S, |lambda z|<pi/2, excluding the focal segment x=0,
 |y|<=sqrt(eps). Define omega=x+i y,
 K=conj(omega) sqrt(1+eps/conj(omega)²), with the square root having positive
 real part, and Xi=omega K+pi/2-S+i tau. Then
@@ -59,13 +59,12 @@ real part, and Xi=omega K+pi/2-S+i tau. Then
  p=p_a-\psi/\lambda^2.
 \]
 
-[V] The emitted real implementation evaluates the same branch continuously
-around the torus, including x=0 outside the focal segment. It uses a real
-square root of 1+eps/conj(omega)² before multiplying by conj(omega), avoiding
-an inconsistent principal square root of K². The independent test evaluates
-the complex formula directly.
+The real implementation evaluates the same branch continuously around the
+torus, including x=0 outside the focal segment. It takes the real square root
+of 1+eps/conj(omega)² before multiplying by conj(omega), because the principal
+square root of K² selects an inconsistent branch.
 
-[V] The inverse elliptic map uses X=-rho cos(theta), Y=rho sin(theta),
+The inverse elliptic map uses X=-rho cos(theta), Y=rho sin(theta),
 nu=eps sin(2t)/2+tau, and
 
 \[
@@ -74,16 +73,16 @@ nu=eps sin(2t)/2+tau, and
  h=\sqrt{4\sigma^2+\epsilon^2},\quad G=(h+\epsilon\cos2t)/2.
 \]
 
-[V] The position is (sqrt((h-eps)/2) cos t,
+The position is (sqrt((h-eps)/2) cos t,
 sqrt((h+eps)/2) sin t, -asin(Y)/lambda), psi=rho²/2, and the positive
 volume density is rho G/[lambda h sqrt((cosh²nu-rho²)(1-Y²))].
-Volume averages use radial Gauss and periodic angular quadrature of generated
-fields and this density. They are E1 evaluations, with doubled-resolution
-differences reported separately from any rigorous error bound.
+Volume averages use radial Gauss and periodic angular quadrature of the
+generated fields and this density. They are E1 evaluations: doubled-resolution
+differences are indicators, not error bounds.
 
-## Exact symbolic proof and independent checks
+## Exact symbolic proof
 
-[V] The family-1 proof is factored through the cylindrical field before its
+The family-1 proof is factored through the cylindrical field before its
 constant horizontal stretch. FortSym proves the cylindrical divergence and
 all three tension components exactly. They give
 (B0·grad)B0=(-Omega² R,0,-4 Omega² z-2 tau). The constant stretch preserves
@@ -91,8 +90,8 @@ divergence and commutes with the horizontal part of this affine vector field.
 Consequently (B·grad)B=-grad Q. Since p is a constant minus Q+|B|²/2,
 J cross B=grad p follows from the vector identity for magnetic tension.
 
-[V] For family 2, use the Wirtinger derivatives K_omega=0 and
-K_conj(omega)=conj(omega)/K. FortSym checks the following four identities,
+For family 2, use the Wirtinger derivatives K_omega=0 and
+K_conj(omega)=conj(omega)/K. FortSym proves the four identities below,
 with the integration constant allowed to be complex:
 
 \[
@@ -101,178 +100,113 @@ with the integration constant allowed to be complex:
  WW_{\omega\omega}-(W_\omega)^2=1/4.
 \]
 
-[V] The first identity cancels the horizontal divergence against partial_z Bz.
+The first identity cancels the horizontal divergence against partial_z Bz.
 Using the remaining identities in B·grad gives horizontal tension
-(grad_x+i grad_y)(|W|²/2), and vertical tension
+(grad_x+i grad_y)(|W|²/2) and vertical tension
 -sin(lambda z) cos(lambda z)/lambda. Thus tension=-grad Q for
 Q=-|W|²/2+sin²(lambda z)/(2 lambda²), and
 Q+|B|²/2=psi/lambda² establishes force balance. The proof requires no
 stellarator symmetry and therefore admits the Issan complex phase.
 
-[V] These are exact, factored symbolic proofs; the generator refuses UNKNOWN
-and accepts no randomized probe. They are not a claim that FortSym reduced
-the entire expanded Cartesian residual. The retained independent test checks
-the emitted real fields against complex formulas, checks their currents and
-pressure gradients with five-point spatial differences, checks the map
-Jacobian with spatial differences, and integrates volumes by a distinct
-height-integral formula. Tests include both signs of coordinate quadrants,
-both families, symmetry and broken symmetry. Generated parameter JVP/VJP
-pairings, independent directional differences and interval containment are
-also checked.
+These are exact factored proofs. The generator refuses UNKNOWN and accepts no
+randomized probe. FortSym does not reduce the full expanded Cartesian
+residual. The independent test checks the emitted real fields against the
+complex formulas, currents, pressure gradients and map Jacobian by five-point
+spatial differences, and volumes by a distinct height-integral formula, for
+both families, both coordinate-quadrant signs, and symmetric and broken
+symmetry. It also checks generated parameter JVP/VJP pairings against
+directional differences and interval containment.
+
+## Paper-to-generator correspondence
+
+The integer family follows Issan (4)--(7) and the sheared family Issan
+(15)--(21). In the integer field the generated factors
+`(1+eps)/sqrt(1-eps**2)` and `(1-eps)/sqrt(1-eps**2)` equal a/b and b/a on the
+admitted domain. In the sheared field, replacing the symbolic phase by
+Re(omega K)-S absorbs the pi/2 in Xi: sin(Xi)=cos(phase+i nu) and
+cos(Xi)=-sin(phase+i nu). Expanding these two identities gives the real field.
+Setting tau=0 gives the Landreman definitions. The surface inversion solves
+Issan (19) on the principal branch, and the generated
+`rhs=2 G sqrt((1-Y**2)/(cosh(nu)**2-rho**2))` is (21), since
+`2 G=h+eps cos(2t)` and `rho**2=2 psi`.
 
 ## Error and derivative contracts
 
-[V] Floating field values are accompanied by strict outward interval leaves
-for psi, p, B, J, grad p and grad B. `point_enclosure` encloses evaluation at
-the exact stored Cartesian coordinates and parameters, including outward
-formation of the axis pressure. It does not enclose the surface map's rounded
-coordinates, an approximate Fourier boundary, a numerical equilibrium, or
-parameter uncertainty. The selected component units differ; `field_rows` in
-the result identifies every row.
+Floating field values come with strict outward interval leaves for psi, p, B,
+J, grad p and grad B. `point_enclosure` encloses evaluation at the exact stored
+Cartesian coordinates and parameters, including outward formation of the axis
+pressure. It does not enclose the surface map's rounded coordinates, an
+approximate Fourier boundary, a numerical equilibrium or parameter
+uncertainty. `field_rows` identifies the units of every row.
 
-[V] Smooth field, surface and flux-density leaves expose generated JVP/VJP.
-Integrated flux/profile sensitivities and validated quadrature bounds remain
-unavailable. A general continuous equilibrium existence or error
-certificate is unavailable here; no numerical equilibrium is promoted by an
-exact-reference comparison alone.
+Smooth field, surface and flux-density leaves expose generated JVP/VJP.
+Integrated flux and profile sensitivities, validated quadrature bounds and a
+continuous equilibrium existence or error certificate are unavailable. An
+exact-reference comparison alone does not promote a numerical equilibrium.
 
-[V] The off-axis transform of family 2 is the ratio of poloidal and toroidal
-flux derivatives, integrated by FortNum from generated densities. Six exact
-FortSym identities verify the flux formulas. `rotation` retains its transit
-count argument for callers, but the result has no finite-transit bias. The
-exporter reports axis/edge values and the change under tighter quadrature
-tolerance. Off-axis iota is E1, not a closed-form E0 scalar; differences and
-quadrature estimates are indicators, not certificates. An independent
-finite-transit ODE check retains Landreman (54)/Issan (21) and distinguishes
-its endpoint bias from quadrature error. The independent on-axis check uses
-the published 2.28690 value at eps=2, S=1.
+The off-axis transform of family 2 is the ratio of poloidal and toroidal flux
+derivatives, integrated by FortNum from generated densities. Six exact FortSym
+identities verify the flux formulas. `rotation` keeps its transit-count
+argument, but the result has no finite-transit bias. Off-axis iota is E1, not a
+closed-form E0 scalar. An independent finite-transit ODE check uses
+Landreman (54)/Issan (21) and separates its endpoint bias from quadrature
+error. The on-axis reference is the published 2.28690 at eps=2, S=1.
 
-## Boundary interchange and execution
+## Boundary and profile interchange
 
-[V] For the integer-transform family, the exporter also writes
-`output/input.nested_equilibrium`. This input matches the exact toroidal flux,
-constant transform and pressure profile, in addition to the boundary. The
-generated formula gives Phi(psi)=pi ab psi/Omega², hence VMEC's normalized
-toroidal-flux coordinate is s=psi/delta. The pressure coefficients are the
-generated axis and edge pressures, with `PRES_SCALE=1/(4 pi 10^-7)` converting
-the oracle's mu0=1 pressure to pascals while retaining B in tesla and lengths
-in metres. `NCURR=0` prescribes iota=2. The existing boundary-consumer test
-independently integrates B dot dS using finite-difference surface tangents
-and checks pressure against the Cartesian oracle.
+For the integer-transform family the exporter writes
+`output/input.nested_equilibrium` with the exact boundary, toroidal flux,
+constant transform and pressure profile. The generated formula gives
+Phi(psi)=pi ab psi/Omega², hence VMEC's normalized toroidal-flux coordinate is
+s=psi/delta. The pressure coefficients are the generated axis and edge
+pressures. `PRES_SCALE=1/(4 pi 10^-7)` converts the mu0=1 pressure to pascals
+with B in tesla and lengths in metres. `NCURR=0` prescribes iota=2.
 
-[V] The suggested radial iteration settings in that file are starting inputs,
-not convergence evidence. The Fourier boundary still has a sampled truncation
-indicator rather than a continuous bound. For either family, `flux` supplies
-Phi(psi), and `profiles` supplies psi(s), Phi(s), iota(s) and p(s), with
-s=Phi(psi)/Phi(delta). The sheared exporter still writes geometry only;
-connecting these matched profiles to its external equilibrium input remains
-open. MILCA's own map seed takes them through `milca_nested_seed_input`
-(`src/mhd/nested_seed_input.f90`): `nested_seed_boundary` projects the exact
-boundary onto the seed's Fourier convention and `nested_seed_profile` returns
-Phi(delta) together with iota(s) and p(s) as monomials in s. These are exact for
-the integer family, while the sheared family is fitted by least squares on
-Chebyshev nodes, and the fit is rejected when its deviation on a staggered
-check set exceeds the requested tolerance (degree 12 reaches 4e-13 for the
-example case, `ideal_seed_3d_nested_input`).
-A matched input, a successful reader and an exact-field evaluation do
-not establish that a numerical equilibrium has converged.
+For either family `flux` supplies Phi(psi), and `profiles` supplies psi(s),
+Phi(s), iota(s) and p(s), with s=Phi(psi)/Phi(delta). The sheared exporter
+writes geometry only. `milca_nested_seed_input`
+(`src/mhd/nested_seed_input.f90`) feeds MILCA's map seed:
+`nested_seed_boundary` projects the exact boundary onto the seed's Fourier
+convention and `nested_seed_profile` returns Phi(delta) with iota(s) and p(s)
+as monomials in s. These are exact for the integer family. The sheared family
+is fitted by least squares on Chebyshev nodes, and the fit is rejected when
+its deviation on a staggered check set exceeds the requested tolerance.
 
-[V] Build `nested_oracle_export`, then run, for example:
-
-```sh
-mkdir -p /tmp/issan-sheared
-cd /tmp/issan-sheared
-OMP_NUM_THREADS=8 OPENBLAS_NUM_THREADS=1 \
-  /path/to/build/nested_oracle_export \
-  --config /path/to/examples/nested-oracles/issan-sheared.nml
-```
-
-[V] Results retain literal/resolved namelist, revisions, compiler information,
-field evaluation intervals, volume/iota refinement indicators, boundary
-coefficients and a sampled boundary error in `output/nested_oracle_export.nc`.
 `output/input.nested_oracle` is a geometry-only VMEC namelist with
 RBC/RBS/ZBC/ZBS(n,m), NFP=2, and LASYM selected by tau. The convention is
 cos(m theta-n NFP phi), positive geometric Cartesian phi and clockwise
 poloidal theta. For the integer family the material poloidal angle is
-2 phi-theta; this removes its two-turn winding and makes the eps=0 boundary
-independent of phi. Without this conversion the physical surface is correct
-but the transform in the exported poloidal coordinate is shifted by two.
-The material chart parameter t is converted to geometric phi
-by a bracketed solve before projection. Truncation is checked on a denser,
-staggered grid against a requested 1% of the declared minor scale; this is
-explicitly a sampled indicator.
+2 phi-theta. This removes the two-turn winding and makes the eps=0 boundary
+independent of phi. Without it the transform in the exported poloidal
+coordinate is shifted by two. The material chart parameter t is converted to
+geometric phi by a bracketed solve before projection. Truncation is a sampled
+indicator on a denser staggered grid against 1% of the declared minor scale,
+not a continuous bound.
 
-[V] The namelist is the boundary interchange for VMEC++ and DESC's VMEC-input
-reader; GVEC provides `pygvec convert-params --vmec input.nested_oracle`.
-The latter converter also handles its differing angle conventions. Preserve
-all four coefficient sets for tau!=0. The files supply geometry: a matched
-external equilibrium run must additionally supply the toroidal flux and
-pressure/iota profiles in that solver's flux coordinate. The exporter does
-not silently substitute dummy profiles. Time-to-accuracy comparisons require
-those matched constraints and a solved external state.
+The namelist is read by VMEC++, DESC's VMEC-input reader and GVEC
+(`pygvec convert-params --vmec input.nested_oracle`, which also converts the
+angle conventions). All four coefficient sets are needed for tau!=0. A matched
+external equilibrium also needs the toroidal flux and the pressure and iota
+profiles in that solver's flux coordinate. The exporter never substitutes
+dummy profiles. `test/external/check_nested_boundary_consumers.py` checks the
+installed `vmecpp`, `desc` or `gvec` readers, which are not MILCA runtime
+dependencies.
 
-[V] `equilibrium_nested_boundary_input_1/2` reconstruct the exported namelists
-with a separate Fortran consumer and compare physical boundary positions.
-`equilibrium_nested_oracle_batch` checks thread invariance. The same executable
-with a larger sample count reports wall time for 1/2/4/8 threads, without
-allocation inside the point loop. `equilibrium_nested_oracle_regeneration`
-reruns the exact proofs and compares regenerated leaves.
+## Use in the equilibrium and stability paths
 
-[V] For stability analysis `milca_nested_flux` presents the sheared family
-as a flux-coordinate equilibrium of `milca_ideal_flux`
-([stability.md](stability.md#landremans-sheared-exact-equilibrium)). The
-generated leaf `nested_sheared_chart` supplies the first and second
-derivatives of the surface map in (rho, theta, t); psi', iota and the
-stream-function jets follow from the exact B on that chart. The leaf
-`nested_sheared_axis_well` supplies the volume and toroidal-flux densities
-per unit label and their second rho-derivatives, which give the near-axis
-magnetic well.
+`milca_nested_flux` presents the sheared family as a flux-coordinate
+equilibrium of `milca_ideal_flux`
+([stability.md](stability.md#landremans-sheared-exact-equilibrium)). The leaf
+`nested_sheared_chart` supplies the first and second derivatives of the
+surface map in (rho, theta, t). psi', iota and the stream-function jets follow
+from the exact B on that chart. The leaf `nested_sheared_axis_well` supplies
+the volume and toroidal-flux densities per unit label and their second
+rho-derivatives, which give the near-axis magnetic well.
 
-[V] The oracles themselves do not enter a solve. The boundary/toroidal-profile
-initializer `ideal_seed_3d_init` and the frozen-form pullback and physical
-readback `map_3d_equilibrium` (docs/ideal-seed-3d.md) supply the 3D map path.
-The integer family is admitted as the D8 cases `landreman_3d_nested` and
-`issan_3d_nonsymmetric`; only boundary, toroidal flux and profiles enter the
-initializer, and the oracle fields enter diagnostics only.
-
-## Admission of solved-case regression tests
-
-[V] The paper-to-generator check uses Issan (4)--(7) for the integer family
-and (15)--(21) for the sheared family. In the integer field, the generated
-factors `(1+eps)/sqrt(1-eps**2)` and `(1-eps)/sqrt(1-eps**2)` equal a/b and
-b/a on the admitted domain. In the sheared field, replacing the symbolic
-phase by Re(omega K)-S absorbs the pi/2 in Xi: sin(Xi)=cos(phase+i nu) and
-cos(Xi)=-sin(phase+i nu). Expanding these two identities gives the retained
-real field. Setting tau=0 gives the corresponding Landreman definitions.
-The surface inversion solves Issan (19) on the principal branch, and the
-generated `rhs=2 G sqrt((1-Y**2)/(cosh(nu)**2-rho**2))` is (21), since
-`2 G=h+eps cos(2t)` and `rho**2=2 psi`. No equation discrepancy was found in
-these implemented definitions. The eight exact FortSym lemmas and the
-independent complex-formula test check different parts of this argument.
-
-[V] Exact-oracle tests are not fixed-boundary equilibrium solves. The
-integer family is admitted through D8 (`equilibrium_d8_landreman_3d_integer`,
-`equilibrium_d8_issan_3d_integer`, `equilibrium_d8_landreman_3d_p3`); its
-accuracy ladder is open. The recorded sampled errors and the one refinement
-step are in docs/ideal-seed-3d.md; they are candidate diagnostics, not volume
-norms or bounds. Matched sheared-family profiles come from
-`nested_seed_profile`, but that family is not admitted as a D8 case. The legacy axisymmetric `map_equilibrium` still returns
-`EQ_UNAVAILABLE` for `ntor/=0`; 3D states use `map_3d_equilibrium`.
-
-[H] A solved-case gate needs an admitted reference/chart pullback, an
-independent 3D field/surface/iota readback and a compatible force diagnostic,
-followed by a small native convergence ladder. Extending those scientific
-contracts is solver work. A boundary export, oracle interpolation, or an
-axisymmetric reduction must not be counted as that solve. The sheared family
-also needs pressure and iota tabulated in the receiving solver's toroidal
-flux coordinate; the existing geometry-only export does not supply them.
-
-
-[V] Optional installed-reader verification is retained in
-`test/external/check_nested_boundary_consumers.py`. Run it with `vmecpp`,
-`desc` or `gvec` and the exported input path, using that code's environment.
-It records installed versions, checks nonsymmetric coefficient preservation,
-and for DESC compares physical positions against the Fortran-produced NetCDF
-points. These optional external readers are not MILCA runtime dependencies.
-
-Chris&AI
+The oracles do not enter a solve. `ideal_seed_3d_init` and
+`map_3d_equilibrium` ([ideal-seed-3d.md](ideal-seed-3d.md)) supply the 3D map
+path. The integer family enters as the D8 cases `landreman_3d_nested` and
+`issan_3d_nonsymmetric`. Only boundary, toroidal flux and profiles enter the
+initializer, and the oracle fields enter diagnostics only. The sheared family
+is not a D8 case. The axisymmetric `map_equilibrium` returns `EQ_UNAVAILABLE`
+for `ntor/=0`.

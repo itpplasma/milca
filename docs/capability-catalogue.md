@@ -1,8 +1,8 @@
 # Plasma-physics capability catalogue
 
-Status: canonical long-range scope map, 2026-10-05. This document describes
-the **available design space MILCA intends to cover**, not implementation order
-and not a promise that every Cartesian product is meaningful.
+Long-range scope map: the design space MILCA intends to cover. It sets no
+implementation order, and not every Cartesian product of the axes is
+meaningful.
 
 ## Product goal
 
@@ -11,20 +11,20 @@ self-gravitating matter**, with a classical production hierarchy,
 quantum-fundamentals/dense-plasma extensions, QED and radiation collisions,
 nuclear reactions, and gravity, general relativity and dark matter, across
 
-- magnetic and inertial/magnetized fusion regimes;
-- Solar, heliospheric, magnetospheric and planetary plasmas;
-- industrial/low-temperature/reacting plasmas;
-- beam, accelerator and laser plasmas;
-- atmospheric and terrestrial discharges;
-- dusty, non-neutral, ultracold and other laboratory plasmas;
+- magnetic and inertial/magnetized fusion regimes
+- Solar, heliospheric, magnetospheric and planetary plasmas
+- industrial/low-temperature/reacting plasmas
+- beam, accelerator and laser plasmas
+- atmospheric and terrestrial discharges
+- dusty, non-neutral, ultracold and other laboratory plasmas
 - high-energy-density, strongly coupled and quantum-degenerate plasma regimes
-  through appropriate classical, quantum-statistical or nonideal models;
+  through appropriate classical, quantum-statistical or nonideal models
 - ordinary stellar-interior and white-dwarf-like plasma physics through
   macroscopic gravity/EOS/radiation/transport/nuclear closures.
 
 Breadth comes from a reusable set of species, field, collision, reaction,
 radiation, surface, transport, stability and numerical primitives. Application
-names select configurations and validation cases; they do not define new solver
+names select configurations and validation cases and do not define new solver
 architectures.
 
 The catalogue is deliberately broader than the active roadmap. The roadmap
@@ -69,13 +69,13 @@ abrupt "quantum is external" boundary.
 
 The quantum branch includes:
 
-- finite-\(T\) ideal and interacting Fermi gases;
-- Thomas--Fermi and Lindhard/RPA screening;
-- exchange, diffraction and Pauli-blocked collision physics;
-- Wigner kinetic and quantum-fluid reductions;
-- Hartree/HF/DFT/TDDFT-like orbital references;
-- quantum BBGKY/reduced density matrices/cumulants;
-- QMC/PIMC/exact microscopic equilibrium references where practical;
+- finite-\(T\) ideal and interacting Fermi gases
+- Thomas--Fermi and Lindhard/RPA screening
+- exchange, diffraction and Pauli-blocked collision physics
+- Wigner kinetic and quantum-fluid reductions
+- Hartree/HF/DFT/TDDFT-like orbital references
+- quantum BBGKY/reduced density matrices/cumulants
+- QMC/PIMC/exact microscopic equilibrium references where practical
 - relativistic degeneracy/EOS below the QED regime.
 
 The numerical method is orthogonal to the physics: quantum states may use tiny
@@ -119,8 +119,8 @@ asymptotics, adjoint weighting and sparse enriched microproblems provide the
 error evidence.
 
 This means, for example, that an MHD calculation may contain temporary GK/FK
-patches; a classical microscopic calculation may contain rare quantum
-close-encounter microproblems; and a low-order correlation model may activate
+patches, a classical microscopic calculation may contain rare quantum
+close-encounter microproblems, and a low-order correlation model may activate
 \(g_3\) only in regions/times where the omitted-correlation defect matters.
 
 Local promotion is optional and must never be fabricated when no consistent
@@ -161,12 +161,12 @@ couple to the bulk with explicit population ownership.
 
 For any compatible kinetic state:
 
-- full-f, delta-f or control-variate formulation;
-- Eulerian/spectral/DG/discrete-velocity continuum;
-- semi-Lagrangian/characteristic;
-- particles, PIC, PIF, particle-in-FE;
-- finite blobs/remapped particles;
-- deterministic quadrature, QMC or Monte Carlo initialization;
+- full-f, delta-f or control-variate formulation
+- Eulerian/spectral/DG/discrete-velocity continuum
+- semi-Lagrangian/characteristic
+- particles, PIC, PIF, particle-in-FE
+- finite blobs/remapped particles
+- deterministic quadrature, QMC or Monte Carlo initialization
 - hybrid continuum/particle representations.
 
 Physical-particle relativistic Maxwell--Lorentz representations provide
@@ -210,24 +210,24 @@ use the same field infrastructure.
 
 A higher interaction model is admitted only with a regime statement and
 verification target. Quantum many-body/statistical reference models are
-available through the separate quantum branch; general QED is the native
+available through the separate quantum branch. General QED is the native
 fundamental boundary.
 
 ### Ionization, chemistry and internal states
 
 The same reaction graph supports:
 
-- charge-state evolution;
-- ionization/recombination/attachment/detachment;
-- excitation/de-excitation and metastables;
-- molecular dissociation/association;
-- charge exchange;
-- vibrational/rotational/electronic internal states;
-- collisional-radiative reductions;
+- charge-state evolution
+- ionization/recombination/attachment/detachment
+- excitation/de-excitation and metastables
+- molecular dissociation/association
+- charge exchange
+- vibrational/rotational/electronic internal states
+- collisional-radiative reductions
 - distribution-dependent and differential reaction kernels.
 
 Sparse networks may contain hundreds of species/states and thousands of
-reactions. Chemistry is data-driven; no domain-specific chemistry solver is
+reactions. Chemistry is data-driven, and no domain-specific chemistry solver is
 hard-coded.
 
 ### Matter/ionization regime
@@ -276,18 +276,18 @@ See [radiation](radiation.md).
 
 One surface/interface contract covers:
 
-- absorbing/reflecting/recycling/pumping walls;
-- kinetic sheaths;
-- conducting electrodes and circuits;
-- dielectrics and evolving surface charge;
-- secondary, thermionic, field and photo-emission;
-- sputtering, implantation, desorption;
-- reactive surface coverages, deposition and etching;
-- finite conducting bodies/spacecraft/moons;
+- absorbing/reflecting/recycling/pumping walls
+- kinetic sheaths
+- conducting electrodes and circuits
+- dielectrics and evolving surface charge
+- secondary, thermionic, field and photo-emission
+- sputtering, implantation, desorption
+- reactive surface coverages, deposition and etching
+- finite conducting bodies/spacecraft/moons
 - coupling to an external liquid/solid/material backend.
 
-Detailed bulk solid/liquid chemistry and mechanics stay outside the plasma core;
-the interface exchanges conserved fluxes and state variables.
+Detailed bulk solid/liquid chemistry and mechanics stay outside the plasma core.
+The interface exchanges conserved fluxes and state variables.
 
 ### External forces and frames
 
@@ -360,14 +360,14 @@ pickup ions and beam/accelerator populations when assumptions match.
 
 Every compatible model may be consumed as:
 
-- equilibrium or open-system stationary state;
-- linear initial-value problem;
-- eigenvalue/spectral stability problem;
-- forced response/resolvent;
-- transient/nonmodal amplification;
-- continuation and bifurcation;
-- nonlinear finite-amplitude stability/saturation;
-- transient evolution;
+- equilibrium or open-system stationary state
+- linear initial-value problem
+- eigenvalue/spectral stability problem
+- forced response/resolvent
+- transient/nonmodal amplification
+- continuation and bifurcation
+- nonlinear finite-amplitude stability/saturation
+- transient evolution
 - statistically stationary/turbulent state.
 
 Reconnection, shocks, edge transitions, disruptions and other named phenomena
@@ -403,10 +403,10 @@ Spatial locality and timescale separation are independent assumptions.
 
 MILCA should support
 
-- prescribed quasilinear diffusion;
-- ray/eikonal transport;
-- wave-kinetic/statistical-spectrum evolution;
-- full-wave Maxwell/kinetic response;
+- prescribed quasilinear diffusion
+- ray/eikonal transport
+- wave-kinetic/statistical-spectrum evolution
+- full-wave Maxwell/kinetic response
 - self-consistent nonlinear field evolution.
 
 Wave spectra can be external reservoirs or evolved states. Cross-spectra and
@@ -417,20 +417,20 @@ phase information are first-class when transport depends on them.
 The catalogue should be able to compose, without new solver families:
 
 - fusion core, edge/divertor, energetic particles, stability, RF and reactor
-  scenario transport;
+  scenario transport
 - solar wind/corona, magnetospheres, ionospheres, shocks, reconnection and
-  energetic particles;
-- semiconductor/plasma-processing reactors;
-- Hall/ion/MPD thrusters and plasma sources;
-- arcs, torches and circuit-breaker plasmas;
-- atmospheric streamers/lightning-like discharges;
-- plasma medicine/catalysis/combustion assistance;
-- laser/beam/wakefield and non-neutral plasmas;
-- dusty/complex and ultracold classical plasmas;
+  energetic particles
+- semiconductor/plasma-processing reactors
+- Hall/ion/MPD thrusters and plasma sources
+- arcs, torches and circuit-breaker plasmas
+- atmospheric streamers/lightning-like discharges
+- plasma medicine/catalysis/combustion assistance
+- laser/beam/wakefield and non-neutral plasmas
+- dusty/complex and ultracold classical plasmas
 - classical HEDP/Z-pinch/magnetized-target/ICF-like regimes to the extent that
   the chosen EOS, opacity and radiation closures remain valid.
 
-These examples test coverage; they do not receive dedicated core modes.
+These examples test coverage and do not receive dedicated core modes.
 
 ## Deliberate outer boundary
 
@@ -438,25 +438,22 @@ MILCA may couple to but does not initially own:
 
 - the dense matter of neutron-star interiors (compact-object plasmas such as
   pulsar magnetospheres and accretion flows are inside, through the QED and
-  gravity branches);
-- complete reactor neutronics and nuclear engineering;
-- detailed bulk solid mechanics/material microstructure;
-- comprehensive liquid/solid chemistry;
+  gravity branches)
+- complete reactor neutronics and nuclear engineering
+- detailed bulk solid mechanics/material microstructure
+- comprehensive liquid/solid chemistry
 - highest-fidelity line-by-line, angle- and frequency-resolved non-LTE
   radiative transfer.
 
 Narrow reusable interfaces may be added when a concrete plasma application
 needs them. General QED (quantized radiation, pair creation and annihilation,
 strong-field QED, radiative corrections) and gravity with general relativity
-were on this list until 2026-11-15 and are now native branches:
-[QED and radiation](qed-radiation.md), [gravity](gravity.md).
+are native branches: [QED and radiation](qed-radiation.md), [gravity](gravity.md).
 
 ## Catalogue versus priorities
 
 This document is a **capability catalogue, not a backlog**. New work is chosen
 by the prioritization rules in [ROADMAP.md](../ROADMAP.md). A capability should
 be implemented only when a vertical slice demonstrates scientific value and
-clarifies the abstraction. The catalogue prevents architectural dead ends; it
+clarifies the abstraction. The catalogue prevents architectural dead ends but
 does not justify speculative framework construction.
-
-Chris&AI

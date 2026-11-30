@@ -1,10 +1,8 @@
 # Solar System plasma scope
 
-Status: long-range application map. No space-plasma solver is implemented.
-
 ## Physical scope and reuse
 
-The intended envelope includes solar atmosphere/corona, solar wind and
+The scope includes solar atmosphere/corona, solar wind and
 heliosphere, planetary magnetospheres, ionospheres/exospheres, comet/moon
 plumes and dusty/embedded-body environments. It uses classical or
 special-relativistic electromagnetic kinetics, fluid/MHD reductions,
@@ -17,9 +15,9 @@ without a second plasma architecture. Cartesian boxes, spherical shells and
 body-conforming meshes are chart choices. [Geometry](geometry.md),
 [coupling roles](coupling.md), [model family](model-family.md) and
 [reaction/surface physics](edge-physics.md) retain the same contracts.
-Global calculations still require their own affordable discretization,
-consistent closures and certificate theorems; geometric generality alone does
-not make global full kinetics practical.
+Global calculations still need their own affordable discretization,
+consistent closures and certificate theorems, because geometric generality
+alone does not make global full kinetics practical.
 
 | Application | Possible supported configuration, once derived |
 |---|---|
@@ -34,7 +32,7 @@ not make global full kinetics practical.
 
 Species model, active/test/reservoir role and field self-consistency remain
 independent choices subject to compatibility. Collisionless `C=0` is an
-important configuration; phase mixing, sharp beams and instability can still
+important configuration, though phase mixing, sharp beams and instability can
 make its computation and certification difficult.
 
 ## Forces and frames
@@ -73,11 +71,11 @@ tails and regularity.
 Space fluid closures extend through isotropic MHD, anisotropic/CGL,
 Landau-fluid/nonlocal heat flux and kinetic species. CGL double-adiabatic
 invariants require their collisionless magnetized ordering and neglected
-heat-flux assumptions; they are not exact invariants of arbitrary FK states.
+heat-flux assumptions and are not exact invariants of arbitrary FK states.
 Coronal Spitzer conduction, optically thin radiation and prescribed heating
 are distinct constitutive/source choices. Photospheric/chromospheric or other
 optically thick work may move up the common radiation hierarchy through
-opacity, diffusion and multigroup/moment transport; highest-fidelity non-LTE
+opacity, diffusion and multigroup/moment transport. Highest-fidelity non-LTE
 spectral transfer remains a provider boundary. No Maxwellian reference is
 structurally mandatory for the FK state.
 
@@ -86,8 +84,8 @@ bi-Maxwellians, kappa distributions and pickup shells. Positivity, normalization
 regularity and momentum-tail integrability are explicit input obligations.
 Sharp anisotropy may require many harmonics. Add rotated/adaptive angular or
 alternative velocity representations only when measured accuracy/performance
-requires them, with a reconstruction/certificate path; there is no claim that
-spherical harmonics are optimal for every distribution.
+requires them, with a reconstruction/certificate path. Spherical harmonics
+need not be optimal for every distribution.
 
 ## Wave, neutral and surface interactions
 
@@ -109,10 +107,10 @@ Planetary bodies and spacecraft use the same surface operator for absorption,
 reflection, charging, photo/secondary emission, sputtering and desorption.
 Capacitance/current conventions and the external electrical reservoir must
 be defined. Dust/grain charging, finite embedded bodies and radiation pressure are common
-particle/surface/force capabilities admitted when a real case needs them; if charge is `q=Z e`, its evolution uses `e dot Z=I`, with
-consistent current units. They do not justify a speculative particle framework.
+particle/surface/force capabilities admitted when a real case needs them. For
+charge `q=Z e` the evolution is `e dot Z=I`, with consistent current units.
 
-## Spatial hybrids and evidence
+## Spatial hybrids and references
 
 Long-range targets include MHD globally with kinetic bow-shock/reconnection
 patches, and fluid solar wind with kinetic minorities/neutrals. Interfaces
@@ -121,8 +119,8 @@ flux balances. Model switching needs a controlled reduction and interface
 error estimate. Kinetic patch existence does not certify a whole global model.
 
 The permanent atlas should cover Parker wind and spiral in their specified
-reduced equations; Harris/force-free sheets; linear whistler, Alfvén/KAW,
-Weibel, mirror/firehose and ion-cyclotron problems; and pickup-ion motion.
+reduced equations, Harris and force-free sheets, linear whistler, Alfvén/KAW,
+Weibel, mirror/firehose and ion-cyclotron problems, and pickup-ion motion.
 GEM reconnection, Orszag–Tang, Brio–Wu and collisionless-shock comparisons are
 standard numerical families, not automatically analytic truth or certified
 weak solutions. Shock/instability cases need a norm, solution concept and
@@ -135,8 +133,6 @@ Each promoted capability generates candidate/reference bands and an earlier
 limit overlay. Numerical, data/model and statistical uncertainties retain
 separate labels. The cheapest supported model is selected only with evidence
 that it answers the requested observable to the stated tolerance.
-
-Chris&AI
 
 See [reacting and partially ionized plasmas](reacting-partially-ionized.md),
 [radiation](radiation.md), and the [capability catalogue](capability-catalogue.md)
