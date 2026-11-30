@@ -1,12 +1,20 @@
-"""Wall for the W7-X coil box: the boundary of the public W7-X standard
-configuration (VMEC input) offset by d along its normal, Fourier-fitted as
-rows "n m rc zs" of cos/sin(m theta - n P phi)."""
+"""Wall for a coil box: a boundary offset by d along its normal, Fourier-fitted
+as rows "n m rc zs" of cos/sin(m theta - n P phi). The boundary is a VMEC
+input (RBC, ZBS) or a FOCUS plasma.boundary (rows n m rbc rbs zbc zbs of
+the same angle), both stellarator symmetric.
+Usage: python make_wall.py BOUNDARY D OUT [P]   (P = 5 for VMEC inputs)"""
 import re, sys, numpy as np
 src, d, out = sys.argv[1], float(sys.argv[2]), sys.argv[3]
-P = 5
+P = int(sys.argv[4]) if len(sys.argv) > 4 else 5
 txt = open(src).read()
-rbc = {(int(a), int(b)): float(v) for a, b, v in re.findall(r"RBC\(\s*(-?\d+)\s*,\s*(-?\d+)\s*\)\s*=\s*([-+0-9.eE]+)", txt, re.I)}
-zbs = {(int(a), int(b)): float(v) for a, b, v in re.findall(r"ZBS\(\s*(-?\d+)\s*,\s*(-?\d+)\s*\)\s*=\s*([-+0-9.eE]+)", txt, re.I)}
+if txt.lstrip().startswith("# bmn"):
+    rows = [l.split() for l in txt.splitlines() if l.strip() and not l.lstrip().startswith("#")]
+    P = int(rows[0][1])
+    rbc = {(int(r[0]), int(r[1])): float(r[2]) for r in rows[1:]}
+    zbs = {(int(r[0]), int(r[1])): float(r[5]) for r in rows[1:]}
+else:
+    rbc = {(int(a), int(b)): float(v) for a, b, v in re.findall(r"RBC\(\s*(-?\d+)\s*,\s*(-?\d+)\s*\)\s*=\s*([-+0-9.eE]+)", txt, re.I)}
+    zbs = {(int(a), int(b)): float(v) for a, b, v in re.findall(r"ZBS\(\s*(-?\d+)\s*,\s*(-?\d+)\s*\)\s*=\s*([-+0-9.eE]+)", txt, re.I)}
 nt, nz = 256, 128
 th = 2*np.pi*np.arange(nt)/nt; ph = 2*np.pi*np.arange(nz)/(nz*P)
 T, F = np.meshgrid(th, ph, indexing="ij")
