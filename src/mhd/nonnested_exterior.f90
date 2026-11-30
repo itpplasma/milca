@@ -7,7 +7,9 @@ module milca_nonnested_exterior
     use fortfem_parametric_laplace_bem_3d, only: bem_surface_t, bem_operators_t, &
                                    bem_exterior_dtn_t, build_exterior_dtn, assignment(=)
     use fortfem_parametric_bem_high_order, only: bem_pair_options_t, &
-                                           bem_pair_report_t, assemble_parametric_bem_p2
+        bem_pair_report_t, assemble_parametric_bem_p2, assemble_parametric_bem_p2_circulant
+    use fortfem_bem_circulant, only: bem_circulant_t, circulant_matrix_t, &
+        build_circulant_exterior_dtn
     use fortfem_triangle_duffy_quadrature, only: triangle_duffy_quadrature
     use fortfem_generated_bem_frame, only: bem_frame
     use fortfem_meridian_feec_n, only: meridian_qpoint, meridian_point_basis
@@ -19,13 +21,14 @@ module milca_nonnested_exterior
     use milca_triangle_basis, only: triangle_basis_jet
     use milca_mhd_mesh, only: flux_mesh_ring_edge, flux_mesh_geometry
     use milca_equilibrium_nonnested, only: free_b_field_t
+    use milca_nonnested_mapped, only: nn_map_t
     use milca_nonnested_coupled, only: nc_problem_t, nc_layout_t, nc_layout, nc_trig, &
         nc_validate
     use milca_coils_3d, only: coil_set_t, coil_set_b_cart
     implicit none
     private
     public :: nn_exterior_t, nn_attach_exterior, nn_exterior_trace
-    public :: nn_attach_exterior_operators
+    public :: nn_attach_exterior_operators, nn_attach_exterior_mapped
     real(dp), parameter :: pi = acos(-1.0_dp)
     type :: nn_exterior_t
         type(bem_exterior_dtn_t) :: dtn
@@ -40,6 +43,12 @@ module milca_nonnested_exterior
         real(dp), allocatable :: edge(:, :, :), parameters(:, :, :)
         integer, allocatable :: panel_edge(:), triangles(:)
         integer :: order = 0
+        ! With a map: (R, Z) displacement of the wall at the k0 + 1 equispaced
+        ! nodes of each boundary edge, per real Fourier block of the map
+        ! (0, cos n P phi, sin n P phi), exact for the V0 trace of degree k0.
+        logical :: mapped = .false.
+        integer :: k0 = 0, map_modes = 0, map_period = 1
+        real(dp), allocatable :: disp(:, :, :, :) ! (2, 0:k0, 0:2 map_modes, edge)
     contains
         procedure :: evaluate => surface_evaluate
     end type
@@ -78,18 +87,73 @@ contains
             qd(:2, k) = matmul(self%edge(:, :, e), dw(:self%order))*deriv(1, k)
             qd(3, k) = deriv(2, k)
         end do
+        if (self%mapped) call displace(self, e, p, q, qd, deriv)
         call chart%jet(q, x, d1, d2, d3)
         a = matmul(d1, qd(:, 1)); b = matmul(d1, qd(:, 2)); status = 0
     end subroutine
 
-    subroutine make_surface(field, nphi, surface, faces, status)
+    pure subroutine displace(self, e, p, q, qd, deriv)
+        ! Adds the map displacement u(s, phi) of edge e to the reference
+        ! point q = (R, Z, phi) and its parameter derivatives qd.
+        class(coupling_surface_t), intent(in) :: self
+        integer, intent(in) :: e
+        real(dp), intent(in) :: p(2), deriv(2, 2)
+        real(dp), intent(inout) :: q(3), qd(3, 2)
+        real(dp) :: l(0:self%k0), dl(0:self%k0), tr(0:2*self%map_modes)
+        real(dp) :: dtr(0:2*self%map_modes), c(2), cp(2), u(2), us(2), up(2), a
+        integer :: i, n, k
+        call lagrange_equispaced(self%k0, p(1), l, dl)
+        tr(0) = 1; dtr(0) = 0
+        do n = 1, self%map_modes
+            a = n*self%map_period*p(2)
+            tr(2*n - 1) = cos(a); tr(2*n) = sin(a)
+            dtr(2*n - 1) = -n*self%map_period*sin(a); dtr(2*n) = n*self%map_period*cos(a)
+        end do
+        u = 0; us = 0; up = 0
+        do i = 0, self%k0
+            c = matmul(self%disp(:, i, :, e), tr); cp = matmul(self%disp(:, i, :, e), dtr)
+            u = u + l(i)*c; us = us + dl(i)*c; up = up + l(i)*cp
+        end do
+        q(:2) = q(:2) + u
+        do k = 1, 2
+            qd(:2, k) = qd(:2, k) + us*deriv(1, k) + up*deriv(2, k)
+        end do
+    end subroutine
+
+    pure subroutine lagrange_equispaced(k, s, l, dl)
+        ! Lagrange basis on the nodes i/k, i = 0..k, and its derivative.
+        integer, intent(in) :: k
+        real(dp), intent(in) :: s
+        real(dp), intent(out) :: l(0:k), dl(0:k)
+        real(dp) :: t
+        integer :: i, j, m
+        do i = 0, k
+            l(i) = 1; dl(i) = 0
+            do j = 0, k
+                if (j == i) cycle
+                l(i) = l(i)*(s - real(j, dp)/k)/(real(i - j, dp)/k)
+                t = 1/(real(i - j, dp)/k)
+                do m = 0, k
+                    if (m == i .or. m == j) cycle
+                    t = t*(s - real(m, dp)/k)/(real(i - m, dp)/k)
+                end do
+                dl(i) = dl(i) + t
+            end do
+        end do
+    end subroutine
+
+    subroutine make_surface(field, nphi, surface, faces, status, map)
+        ! The outer ring edges swept through nphi planes of the full turn;
+        ! with map, the wall follows the discrete map of the box.
         type(free_b_field_t), intent(in) :: field
         integer, intent(in) :: nphi
         type(coupling_surface_t), intent(out) :: surface
         integer, allocatable, intent(out) :: faces(:, :)
         integer, intent(out) :: status
+        type(nn_map_t), intent(in), optional :: map
         real(dp) :: p0, p1, th0, th1, x(2), jac(2, 2)
-        integer :: ne, nf, e, j, p, i, t, after, next, ids(4), order
+        real(dp), allocatable :: v0(:, :)
+        integer :: ne, nf, e, j, p, i, t, after, next, ids(4), order, b, k0
         status = 1
         order = field%mesh%mm%geo_order
         if (order < 2 .or. order > 3 .or. nphi < 4) return
@@ -107,6 +171,26 @@ contains
                 surface%edge(:, i, e) = x
             end do
         end do
+        if (present(map)) then
+            if (.not. allocated(map%d) .or. allocated(map%chart)) return
+            k0 = field%fs%k0
+            surface%mapped = .true.; surface%k0 = k0
+            surface%map_modes = map%modes; surface%map_period = map%period
+            allocate (surface%disp(2, 0:k0, 0:2*map%modes, ne), v0(3, field%fs%nl0))
+            do e = 1, ne
+                t = surface%triangles(e)
+                do i = 0, k0
+                    call meridian_point_basis(field%fs, field%pb, 0, t, &
+                        real(i, dp)/k0, 0.0_dp, x, v0, status)
+                    if (status /= 0) return
+                    do b = 0, 2*map%modes
+                        surface%disp(:, i, b, e) = matmul(v0(1, :), &
+                            map%d(field%fs%sp(0)%dof(:, t), :, b))
+                    end do
+                end do
+            end do
+            status = 1
+        end if
         p = 0
         do j = 1, nphi
             after = mod(j, nphi) + 1
@@ -207,6 +291,87 @@ contains
         status = 0
     end subroutine
 
+    subroutine nn_attach_exterior_mapped(field, problem, map, nphi, degree, options, &
+                                         exterior, report, status)
+        ! Free boundary of the field of the plasma currents in a mapped box
+        ! of field period P, the coil field being a separate background
+        ! (problem%background): it cancels from both interface conditions, so
+        ! the exterior carries no coil drive. The wall is the image of the
+        ! outer ring under the discrete map, nphi planes per period. For a
+        ! P-periodic trace only harmonic k = 0 of the block-circulant Steklov
+        ! map enters, S0 = sum_s S(s), and the full-turn energy is P times the
+        ! sector energy: H = P T1^T S0^-1 T1/(2 pi), T1 the sector moments.
+        type(free_b_field_t), intent(in) :: field
+        type(nc_problem_t), intent(inout) :: problem
+        type(nn_map_t), intent(in) :: map
+        integer, intent(in) :: nphi, degree
+        type(bem_pair_options_t), intent(in) :: options
+        type(nn_exterior_t), intent(out) :: exterior
+        type(bem_pair_report_t), intent(out) :: report
+        integer, intent(out) :: status
+        type(coupling_surface_t) :: wall, reference
+        type(bem_circulant_t) :: op
+        type(circulant_matrix_t) :: steklov
+        type(csc_t) :: curl
+        type(nc_layout_t) :: lay
+        real(dp), allocatable :: moment(:, :), normal(:, :), s0(:, :), drive(:), zero(:)
+        integer, allocatable :: faces(:, :), td(:, :), fd(:, :), rows(:)
+        integer :: per, j, p, n, r
+        integer(int64) :: tick0, tick1, rate
+        status = 1; report = bem_pair_report_t()
+        if (.not. allocated(field%b)) return
+        if (allocated(problem%coil_drive) .or. allocated(problem%floating)) return
+        if (problem%closure%drive /= 'I_phi' .or. abs(problem%current) > 0) return
+        if (nphi <= 2*ubound(field%b, 2) .or. degree < 2) return
+        per = field%period
+        if (map%period /= per) return
+        call make_surface(field, per*nphi, wall, faces, status, map)
+        if (status /= 0) return
+        call make_surface(field, per*nphi, reference, faces, status)
+        if (status /= 0) return
+        call system_clock(tick0, rate)
+        call assemble_parametric_bem_p2_circulant(wall, faces, per, options, op, &
+            td, fd, report, status)
+        call system_clock(tick1)
+        exterior%assembly_seconds = real(tick1 - tick0, dp)/rate
+        if (status /= 0) return
+        call system_clock(tick0)
+        call build_circulant_exterior_dtn(op, steklov, status)
+        if (status /= 0) return
+        s0 = sum(steklov%blocks, dim=3)
+        call system_clock(tick1)
+        exterior%dtn_seconds = real(tick1 - tick0, dp)/rate
+        n = size(s0, 1)
+        exterior%panels = size(faces, 2); exterior%trace_dofs = n
+        allocate (rows(maxval(steklov%row_dofs)))
+        do r = 1, size(steklov%row_dofs, 2)
+            rows(steklov%row_dofs(:, r)) = [(j, j=1, n)]
+        end do
+        call system_clock(tick0)
+        lay = nc_layout(field)
+        call trace_moments(field, reference, td, degree=degree, moment=moment, &
+            coil_normal=drive, status=status, rows=rows)
+        if (status /= 0) return
+        moment = moment/per
+        call meridian_fourier_curl(field%fs, lay%modes, curl, status, per)
+        if (status /= 0) return
+        allocate (normal(n, lay%na)); normal = 0
+        !$omp parallel do default(shared) private(j, p) schedule(static)
+        do j = 1, lay%na
+            do p = curl%col_ptr(j), curl%col_ptr(j + 1) - 1
+                normal(:, j) = normal(:, j) + curl%val(p)*moment(:, curl%row_idx(p))
+            end do
+        end do
+        !$omp end parallel do
+        deallocate (moment)
+        allocate (zero(lay%na)); zero = 0
+        call nn_attach_exterior_operators(field, problem, s0/per, normal, &
+            drive, zero, exterior, status)
+        if (status /= 0) return
+        call system_clock(tick1)
+        exterior%coupling_seconds = real(tick1 - tick0, dp)/rate
+    end subroutine
+
     subroutine nn_attach_exterior_operators(field, problem, steklov, normal, &
             coil_normal, volume_drive, exterior, status)
         ! Existing PR47 Schur composition, factored from nn_attach_exterior.
@@ -304,22 +469,28 @@ contains
     end subroutine
 
     subroutine trace_moments(field, surface, td, coils, currents, degree, &
-                             moment, coil_normal, status)
+                             moment, coil_normal, status, rows)
+        ! T = int psi_row tr_bk(P phi) n . b_j dS on the reference surface:
+        ! the flux of a reference 2-form is that of its physical image. With
+        ! rows, trace dof d accumulates into row rows(d) (the sector-zero
+        ! copy of a P-periodic trace); the caller divides by the copies.
         type(free_b_field_t), intent(in) :: field
         type(coupling_surface_t), intent(in) :: surface
         integer, intent(in) :: td(:, :), degree
-        type(coil_set_t), intent(in) :: coils
-        real(dp), intent(in) :: currents(:)
+        type(coil_set_t), intent(in), optional :: coils
+        real(dp), intent(in), optional :: currents(:)
         real(dp), allocatable, intent(out) :: moment(:, :), coil_normal(:)
         integer, intent(out) :: status
+        integer, intent(in), optional :: rows(:)
         real(dp), allocatable :: xi(:), eta(:), weights(:)
         real(dp) :: local(6, field%fs%sp(2)%nloc, 0:2*ubound(field%b, 2)), drive(6)
-        integer :: p, a, j, bk, row, col, t, ierr, failure, nb2, nl
+        integer :: p, a, j, bk, row, col, t, ierr, failure, nb2, nl, nrow
         call triangle_duffy_quadrature(degree, xi, eta, weights, status)
         if (status /= 0) return
         nb2 = field%fs%sp(2)%ndof; nl = field%fs%sp(2)%nloc
-        allocate (moment(maxval(td), nb2*(2*ubound(field%b, 2) + 1)), &
-                  coil_normal(maxval(td)))
+        nrow = maxval(td)
+        if (present(rows)) nrow = maxval(rows)
+        allocate (moment(nrow, nb2*(2*ubound(field%b, 2) + 1)), coil_normal(nrow))
         moment = 0; coil_normal = 0; failure = 0
         !$omp parallel do default(shared) private(p, a, j, bk, row, col, t, ierr, &
         !$omp& local, drive) schedule(static) reduction(max:failure)
@@ -330,6 +501,7 @@ contains
             t = surface%triangles(surface%panel_edge(p))
             do a = 1, 6
                 row = td(a, p)
+                if (present(rows)) row = rows(row)
                 !$omp atomic update
                 coil_normal(row) = coil_normal(row) + drive(a)
                 do bk = 0, 2*ubound(field%b, 2)
@@ -368,10 +540,12 @@ contains
                 call frame(rz, par(2), unused, rot)
                 ncy = matmul(transpose(rot), normal)
                 call triangle_basis_jet([xi(q), eta(q)], v, grad)
-                call real_modes(ubound(field%b, 2), par(2), tr)
-                call coil_set_b_cart(coils, currents, x, bc)
+                call real_modes(ubound(field%b, 2), field%period*par(2), tr)
                 w = weights(q)*jacobian
-                drive = drive + w*v*dot_product(normal, bc)
+                if (present(coils)) then
+                    call coil_set_b_cart(coils, currents, x, bc)
+                    drive = drive + w*v*dot_product(normal, bc)
+                end if
                 do bk = 0, ubound(tr, 1)
                     do j = 1, nl
                         do i = 1, 6
