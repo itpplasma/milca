@@ -226,7 +226,8 @@ contains
         type(nn_map_t), intent(in) :: map
         integer, intent(in) :: turns(:), m(:), n(:)
         real(dp), intent(in) :: bracket(:, :), reach(:)
-        ! Largest distance (m) between the box and Biot-Savart points.
+        ! Largest distance (m) between the box and Biot-Savart points found
+        ! in both fields; huge when a chain is missing in either.
         real(dp), intent(out) :: distance
         type(coil_field_t) :: cq
         type(island_trace_options_t) :: opt
@@ -242,7 +243,11 @@ contains
             call chain(field, [reference_r(bracket(1, k)), reference_r(bracket(2, k))], &
                 c, .true., pts(:, 1))
             call chain(cq, bracket(:, k), cp, .false., pts(:, 2))
-            distance = max(distance, norm2(pts(:, 1) - pts(:, 2)))
+            if (all(abs(pts) < huge(1.0_dp))) then
+                distance = max(distance, norm2(pts(:, 1) - pts(:, 2)))
+            else
+                distance = huge(1.0_dp)
+            end if
         end do
     contains
         subroutine chain(f, b, centre, mapped, x)
@@ -260,7 +265,8 @@ contains
                 m(k), n(k), opt, pt, symmetry_bracket=b)
             if (pt%status /= 0) then
                 write (*, '(i5,1x,a,a,i0)') k, name, ' no periodic point, status ', pt%status
-                error stop 'island_chains: periodic point'
+                x = huge(1.0_dp)
+                return
             end if
             x = pt%x
             if (mapped) call nn_map_position(base, map, pt%x, 0.0_dp, x, st)
