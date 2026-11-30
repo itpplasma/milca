@@ -42,7 +42,9 @@ program coil_box_equilibrium
     ! Continuation in the source: the anisotropy continuation runs at
     ! source_peak/source_steps, then each step adds that amount and is
     ! solved by Newton from the previous state at the target anisotropy.
-    integer :: source_steps = 1
+    ! A step that fails is retried from the last converged state with half
+    ! the increment, at most source_halvings times in a row.
+    integer :: source_steps = 1, source_halvings = 3
     ! Net toroidal plasma current (A), held by the loop voltage; its profile
     ! follows the parallel conductivity (Ohmic), not a bootstrap closure.
     real(dp) :: plasma_current = 0
@@ -51,8 +53,8 @@ program coil_box_equilibrium
     integer :: bem_nphi = 0, bem_degree = 10, bem_max_degree = 40
     namelist /plasma/ axis_rc, axis_zs, source_peak, source_width, chi_perp, &
         chi_ratio, g_par, g_ratio, decades, newton_tolerance, beta_range, &
-        source_steps, plasma_current, free_boundary, bem_nphi, bem_degree, &
-        bem_max_degree
+        source_steps, source_halvings, plasma_current, free_boundary, bem_nphi, &
+        bem_degree, bem_max_degree
     type(nn_exterior_t) :: exterior
     type(bem_pair_options_t) :: bem_options
     type(bem_pair_report_t) :: bem_report
@@ -64,7 +66,8 @@ program coil_box_equilibrium
     type(nn_split_field_t) :: total
     real(dp), allocatable :: x(:), x_last(:)
     real(dp) :: pmax, pmean, b2mean, volume, peak, distance
-    integer :: unit, st, c0, c1, rate, step
+    real(dp) :: fraction, increment, trial
+    integer :: unit, st, c0, c1, rate, halvings
 
     call get_command_argument(1, arg)
     open (newunit=unit, file=trim(arg), status='old', action='read')
@@ -115,26 +118,34 @@ program coil_box_equilibrium
     write (*, '(a,*(es9.1))') 'last stage backward errors ', &
         report%history(:report%newton_steps)
     if (st /= 0) error stop 'coupled solve'
-    do step = 2, source_steps
-        source_peak = peak*step/source_steps
+    fraction = 1.0_dp/source_steps; increment = fraction; halvings = 0
+    do while (fraction < 1 - 1.0e-12_dp)
+        trial = min(1.0_dp, fraction + increment)
+        source_peak = peak*trial
         x_last = x
         report_last = report
         call nc_solve(field, problem, x, report, st, tol=newton_tolerance)
-        write (*, '(a,i0,a,i0,a,i0,a,es9.2,a,a)') 'source step ', step, &
+        write (*, '(a,f7.4,a,i0,a,i0,a,es9.2,a,a)') 'source fraction ', trial, &
             ' Newton steps ', report%newton_steps, ' status ', st, &
             ' divergence ', report%divergence, ' ', trim(report%message)
-        if (st /= 0) then
-            ! Keep the last converged state: its source fraction is reported
-            ! and the moments and traces below describe it.
-            x = x_last
-            report = report_last
-            source_peak = peak*(step - 1)/source_steps
-            call nc_store(field, x, st)
-            if (st /= 0) error stop 'store of the last converged state'
-            write (*, '(a,f6.3,a)') 'reached source fraction ', &
-                real(step - 1, dp)/source_steps, ' (later steps not converged)'
+        if (st == 0) then
+            fraction = trial; halvings = 0
+            cycle
+        end if
+        ! Keep the last converged state: its source fraction is reported
+        ! and the moments and traces below describe it.
+        x = x_last
+        report = report_last
+        source_peak = peak*fraction
+        call nc_store(field, x, st)
+        if (st /= 0) error stop 'store of the last converged state'
+        halvings = halvings + 1
+        if (halvings > source_halvings) then
+            write (*, '(a,f7.4,a)') 'reached source fraction ', fraction, &
+                ' (later steps not converged)'
             exit
         end if
+        increment = increment/2
     end do
     call moments(field, total, map, nphi, pmax, pmean, b2mean, volume)
     call system_clock(c1)
