@@ -16,7 +16,7 @@ cat > case.nml <<NML
  axis_rc(0:4) = 3.6732573, 0.041773373, 0.00057400333, -0.00010690666, 1.157575e-05,
  axis_zs(0:4) = 0.0, -0.04380819, -0.00022247881, 4.6674663e-05, -5.2995405e-06,
  source_peak = $src, source_width = 0.2, chi_perp = 1.0, chi_ratio = 1.0e4,
- g_par = 1.0, g_ratio = 1.0e4, decades = 1, source_steps = 2
+ g_par = 1.0, g_ratio = 1.0e4, decades = 1
 /
 NML
 if [ $kind = vac ]; then exe=coil_box_vacuum; else exe=coil_box_equilibrium; fi
