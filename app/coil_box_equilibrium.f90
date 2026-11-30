@@ -96,6 +96,10 @@ program coil_box_equilibrium
             exterior%panels, ' trace dofs ', exterior%trace_dofs, &
             ' assembly/DtN/coupling s ', exterior%assembly_seconds, &
             exterior%dtn_seconds, exterior%coupling_seconds
+        write (*, '(a,i0,a,i0,a,i0,a,es9.2)') 'BEM pairs accepted ', &
+            bem_report%accepted_pairs, ' failed ', bem_report%failed_pairs, &
+            ' max degree ', bem_report%maximum_degree_used, ' error ratio ', &
+            bem_report%error_ratio
         if (st /= 0) error stop 'free-boundary exterior'
     end if
     if (source_steps < 1) error stop 'source_steps'
