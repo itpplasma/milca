@@ -40,6 +40,7 @@ program milca_mrxmhd
     real(dp), allocatable :: pts(:, :), orb(:, :), fx(:, :, :), fb(:, :, :), fj(:, :)
     integer :: norb, il
     real(dp) :: t0, t1, jerr
+    integer(8) :: w0, w1, wrate
     if (command_argument_count() < 1) error stop 'usage: milca_mrxmhd INPUT.toml [mpol ntor nelem degree]'
     call get_command_argument(1, path)
     call import_spectre_mrx(trim(path), d, message)
@@ -88,6 +89,7 @@ program milca_mrxmhd
     psi_p = d%phiedge*(d%pflux(:nreg) - [0.0_dp, d%pflux(:nreg - 1)])
     zero = [(0.0_dp, i=1, nreg)]
     call cpu_time(t0)
+    call system_clock(w0, wrate)
     if (d%freebound) then
         if (d%lconstraint /= 3) error stop 'free boundary needs lconstraint 3'
         ! b^rho on the computational boundary: vns per map mode (m = 0 combines +-n)
@@ -137,7 +139,9 @@ program milca_mrxmhd
     print '(a,es10.3)', 'Jacobian against central differences, max rel. ', jerr
     call mrx_eq_solve(eq, 1e-10_dp, 20, iterations, status, verbose=.true.)
     call cpu_time(t1)
-    print '(a,i0,a,i0,a,f8.1,a)', 'status ', status, '  iterations ', iterations, '  cpu ', t1 - t0, ' s'
+    call system_clock(w1)
+    print '(a,i0,a,i0,a,f8.1,a,f8.2,a)', 'status ', status, '  iterations ', iterations, '  cpu ', t1 - t0, &
+        ' s  wall (setup and solve) ', real(w1 - w0, dp)/wrate, ' s'
     print '(a,3f9.2)', 'wall s: assembly, factorisation, Jacobian columns ', eq%t_assemble, &
         eq%t_factor, eq%t_jacobian
     print '(a,*(es14.6))', 'mu     ', eq%mu
