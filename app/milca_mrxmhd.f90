@@ -26,7 +26,7 @@ program milca_mrxmhd
     real(dp), allocatable :: raxis(:), zaxis(:), bnd(:, :, :), bn(:)
     integer :: mpol, ntor, nelem, degree, i, status, iterations, u, k, nb, mb, nperiod, l, ip, nreg
     real(dp), allocatable :: pts(:, :), orb(:, :), fx(:, :, :), fb(:, :, :), fj(:, :)
-    integer :: norb
+    integer :: norb, il
     real(dp) :: t0, t1, jerr
     if (command_argument_count() < 1) error stop 'usage: milca_mrxmhd INPUT.toml [mpol ntor nelem degree]'
     call get_command_argument(1, path)
@@ -161,6 +161,19 @@ program milca_mrxmhd
                         '  theta/pi ', orb(2, ip)/acos(-1.0_dp), '  rho ', orb(1, ip), '  R ', orb(3, ip), &
                         '  Z ', orb(4, ip), '  residue ', orb(5, ip)
                 end do
+                ! lines through and around each orbit, region code 10 + i
+                open (newunit=u, file=trim(path)//'.poincare', status='old', position='append', action='write')
+                do ip = 1, norb
+                    do il = -3, 3
+                        call mrx_eq_poincare(eq, i, orb(1, ip) + 0.005_dp*il, orb(2, ip), nperiod, &
+                                             4*ntor + 16, pts, status)
+                        if (status /= MRX_EQ_OK) cycle
+                        do k = 1, nperiod
+                            write (u, '(2i4,4es18.9)') 10 + i, 10*ip + il, pts(:, k)
+                        end do
+                    end do
+                end do
+                close (u)
             end do
         end do
     end if
