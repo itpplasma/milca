@@ -47,6 +47,8 @@ module milca_mrx_equilibrium
         ! per interface: pointwise max |f|/<B^2/2> and its (theta, phi)
         real(dp), allocatable :: force_at(:, :)
         real(dp), allocatable :: scale(:), cscale(:)
+        ! wall seconds: region assembly, region factorisation, Jacobian columns
+        real(dp) :: t_assemble = 0, t_factor = 0, t_jacobian = 0
     end type
 contains
     subroutine mrx_eq_init(eq, nfp, mpol, ntor, nelem, degree, x, raxis, zaxis, mu, pres, &
@@ -115,16 +117,21 @@ contains
         type(mrx_equilibrium_t), intent(inout) :: eq
         integer, intent(out) :: status
         integer :: i
+        real(dp) :: t0
         do i = 1, eq%nreg
             call surface_map(eq, i, eq%x(:, :, max(i - 1, 1)), eq%x(:, :, i), eq%map(i), status)
             if (status /= MRX_EQ_OK) return
+            t0 = wall()
             call mrx_init(eq%reg(i), eq%map(i), status)
+            eq%t_assemble = eq%t_assemble + wall() - t0
             if (status /= MRX_OK) then
                 status = MRX_EQ_BAD_INPUT
                 return
             end if
             call mrx_set_fluxes(eq%reg(i), eq%psi_t(i), eq%psi_p(i))
+            t0 = wall()
             call mrx_solve(eq%reg(i), eq%mu(i), status)
+            eq%t_factor = eq%t_factor + wall() - t0
             if (status /= MRX_OK) then
                 status = MRX_EQ_FAILED
                 return
@@ -155,6 +162,12 @@ contains
         call sf_map_initial(map, ra, za, status)
         status = merge(MRX_EQ_OK, MRX_EQ_BAD_INPUT, status == SF_OK)
     end subroutine
+
+    real(dp) function wall()
+        integer(8) :: count, rate
+        call system_clock(count, rate)
+        wall = real(count, dp)/rate
+    end function
 
     pure integer function nunk(eq)
         ! unknowns per interface: the cos coefficients of the displacement xi
@@ -248,37 +261,52 @@ contains
         integer, intent(out) :: status
         type(sf_map_t) :: dmap
         real(dp), allocatable :: r(:), dy(:, :, :), dx(:, :), zero(:, :)
-        integer :: j, c, side, ireg, o
-        allocate (dx(eq%nmode, 2), zero(eq%nmode, 2), dy(eq%map(1)%nbasis, eq%nmode, 2))
-        zero = 0
+        integer :: j, c, side, ireg, o, st, fail
+        real(dp) :: t0
+        t0 = wall()
         jac = 0
+        fail = MRX_EQ_OK
+        ! The columns are independent: every thread solves with the shared
+        ! read-only LU factors.
         do j = 1, eq%nreg - 1
             o = (j - 1)*nunk(eq)
+            !$omp parallel do schedule(dynamic) default(shared) &
+            !$omp private(c, side, ireg, dmap, r, dy, dx, zero, st) reduction(max:fail)
             do c = 1, nunk(eq)
+                if (.not. allocated(dx)) allocate (dx(eq%nmode, 2), zero(eq%nmode, 2), &
+                                                   dy(eq%map(1)%nbasis, eq%nmode, 2))
+                zero = 0
                 call direction(eq, j, c, dx)
                 ! region j has interface j outside, region j + 1 inside
                 do side = 0, 1
                     ireg = j + side
                     dmap = eq%map(ireg)
                     if (side == 0) then
-                        call surface_map(eq, ireg, zero, dx, dmap, status, linear=.true.)
+                        call surface_map(eq, ireg, zero, dx, dmap, st, linear=.true.)
                     else
-                        call surface_map(eq, ireg, dx, zero, dmap, status, linear=.true.)
+                        call surface_map(eq, ireg, dx, zero, dmap, st, linear=.true.)
                     end if
-                    if (status /= MRX_EQ_OK) return
+                    if (st /= MRX_EQ_OK) then
+                        fail = max(fail, st)
+                        exit
+                    end if
                     allocate (r(eq%reg(ireg)%ndof))
                     call mrx_shape_action(eq%reg(ireg), eq%map(ireg), dmap%y, r)
-                    call mrx_response(eq%reg(ireg), r, dy, status)
+                    call mrx_response(eq%reg(ireg), r, dy, st)
                     deallocate (r)
-                    if (status /= MRX_OK) then
-                        status = MRX_EQ_FAILED
-                        return
+                    if (st /= MRX_OK) then
+                        fail = max(fail, MRX_EQ_FAILED)
+                        exit
                     end if
-                    call region_column(eq, ireg, dmap%y, dy, j, dx, jac(:, o + c), status)
-                    if (status /= MRX_EQ_OK) return
+                    call region_column(eq, ireg, dmap%y, dy, j, dx, jac(:, o + c), st)
+                    if (st /= MRX_EQ_OK) fail = max(fail, st)
                 end do
             end do
+            !$omp end parallel do
         end do
+        status = fail
+        eq%t_jacobian = eq%t_jacobian + wall() - t0
+        if (status /= MRX_EQ_OK) return
         if (eq%current) call constraint_columns(eq, jac, status)
     end subroutine
 

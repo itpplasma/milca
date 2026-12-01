@@ -72,11 +72,14 @@ program milca_mrxmhd
     if (status /= MRX_EQ_OK) error stop 'initial state'
     print '(a,i0,a,i0,a,i0,a,i0,a,i0)', 'regions ', d%nvol, '  mpol ', mpol, '  ntor ', ntor, &
         '  elements ', nelem, '  degree ', degree
-    call mrx_eq_check(eq, max(1, eq%nmode/7), 1e-6_dp, jerr, status)
+    ! six columns spread over the interfaces and the constraint unknowns
+    call mrx_eq_check(eq, max(1, (eq%nreg*eq%nmode)/6), 1e-6_dp, jerr, status)
     print '(a,es10.3)', 'Jacobian against central differences, max rel. ', jerr
     call mrx_eq_solve(eq, 1e-10_dp, 20, iterations, status, verbose=.true.)
     call cpu_time(t1)
     print '(a,i0,a,i0,a,f8.1,a)', 'status ', status, '  iterations ', iterations, '  cpu ', t1 - t0, ' s'
+    print '(a,3f9.2)', 'wall s: assembly, factorisation, Jacobian columns ', eq%t_assemble, &
+        eq%t_factor, eq%t_jacobian
     print '(a,*(es14.6))', 'mu     ', eq%mu
     print '(a,*(es14.6))', 'psi_t  ', eq%psi_t
     print '(a,*(es14.6))', 'psi_p  ', eq%psi_p
