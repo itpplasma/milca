@@ -145,6 +145,7 @@ program milca_mrxmhd
     print '(a,3f9.2)', 'wall s: assembly, factorisation, Jacobian columns ', eq%t_assemble, &
         eq%t_factor, eq%t_jacobian
     print '(a,*(l2))', 'Cholesky factor per region ', [(eq%reg(i)%cholesky, i=1, nreg)]
+    if (eq%blend) print '(a)', 'axis region: rho^m map folds, edge-linear profile used'
     do i = 1, nreg
         jmin = huge(1.0_dp); jmax = -huge(1.0_dp)
         allocate (fx(eq%map(i)%ntheta, eq%map(i)%nphi, 3), fb(eq%map(i)%ntheta, eq%map(i)%nphi, 3), &
