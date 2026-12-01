@@ -44,6 +44,8 @@ module milca_mrx_equilibrium
         ! pointwise max |f|/<B^2/2> after the last evaluation; <B^2/2> and the
         ! circulation unit per surface are frozen at the initial state
         real(dp) :: force = 0
+        ! per interface: pointwise max |f|/<B^2/2> and its (theta, phi)
+        real(dp), allocatable :: force_at(:, :)
         real(dp), allocatable :: scale(:), cscale(:)
     end type
 contains
@@ -209,6 +211,9 @@ contains
         end associate
         dy = 0
         eq%force = 0
+        if (allocated(eq%force_at)) deallocate (eq%force_at)
+        allocate (eq%force_at(3, max(eq%nreg - 1, 1)))
+        eq%force_at = 0
         do j = 1, eq%nreg - 1
             o = (j - 1)*nunk(eq)
             call mrx_surface_field_jvp(eq%reg(j), eq%map(j), 1.0_dp, dy, dy, b1, db, status)
@@ -217,6 +222,9 @@ contains
             if (status /= MRX_OK) return
             f = (eq%pres(j + 1) + sum(b2**2, 3)/2 - eq%pres(j) - sum(b1**2, 3)/2)/eq%scale(j)
             eq%force = max(eq%force, maxval(abs(f)))
+            associate (l => maxloc(abs(f)))
+                eq%force_at(:, j) = [maxval(abs(f)), eq%map(1)%theta(l(1)), eq%map(1)%phi(l(2))]
+            end associate
             call project(eq%map(1), f, .true., res(o + 1:o + eq%nmode))
         end do
         if (eq%current) then

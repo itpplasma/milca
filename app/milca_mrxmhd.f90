@@ -85,6 +85,10 @@ program milca_mrxmhd
     print '(a,*(es14.6))', 'circulation inside  ', c_out
     print '(a,*(es14.6))', 'circulation outside ', c_in
     print '(a,es10.3)', 'pointwise max |[[p + B^2/2]]|/<B^2/2> ', eq%force
+    do i = 1, d%nvol - 1
+        print '(a,i2,a,es10.3,a,f7.4,a,f7.4)', 'interface ', i, '  pointwise max ', eq%force_at(1, i), &
+            '  at theta/pi ', eq%force_at(2, i)/acos(-1.0_dp), '  phi nfp/pi ', eq%force_at(3, i)*d%nfp/acos(-1.0_dp)
+    end do
     open (newunit=u, file=trim(path)//'.mrx', status='replace', action='write')
     write (u, '(a)') '# interface m n rbc zbs (cos/sin(m theta - n nfp phi))'
     do i = 1, d%nvol
