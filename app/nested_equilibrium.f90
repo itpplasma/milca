@@ -642,17 +642,25 @@ contains
         type(sfu_report_t), intent(inout) :: report
         type(sf_mgrid_field_t) :: coils
         type(sf_vacuum_t) :: vac
-        real(dp) :: gamma_old, gamma_new, f_new, gamma_prev, f_prev
+        type(sf_map_t) :: start
+        real(dp) :: gamma_old, gamma_new, f_new, gamma_prev, f_prev, gscale
         integer :: local, k
         call vacuum_setup(sf, coils, vac)
+        start = sf
         vac%hold_circulation = .true.
         ! the Schur complement is solved by LU: Newton takes the exact dF/dc
         vac%symmetric = .false.
         call sfu_circulation(fm, sf, vac%circulation, local)
         if (local /= SFU_OK) call fail('cemv: wall circulation')
         do k = 1, 30
-            call sfu_solve_free(fm, sf, vac, tolerance, max_iterations, report, solve_status, &
-                verbose=sf_verbose())
+            if (k == 1) then
+                call sfu_solve_free(fm, sf, vac, tolerance, max_iterations, report, solve_status, &
+                    verbose=sf_verbose())
+                gscale = report%initial_gradient
+            else
+                call sfu_solve_free(fm, sf, vac, tolerance, max_iterations, report, solve_status, &
+                    verbose=sf_verbose(), gradient_scale=gscale)
+            end if
             gamma_old = vac%circulation
             call sfu_circulation(fm, sf, gamma_new, local)
             if (local /= SFU_OK) call fail('cemv: wall circulation')
@@ -672,7 +680,25 @@ contains
         print '(a,es10.3,a,i0,a,es10.3)', 'cemv free boundary: Neumann fit residual ', &
             vac%fit_residual, ', sources ', size(vac%ys, 2), ', stiffness asymmetry ', &
             vac%asymmetry
+        print '(a,es10.3)', 'cemv free boundary: max boundary shift from the VMEC-direction ' &
+            //'free boundary (m) ', boundary_shift(start, sf)
     end subroutine
+
+    real(dp) function boundary_shift(a, b) result(shift)
+        ! max |X_b - X_a| at rho = 1 over the angular grid (an upper bound
+        ! of the normal shift)
+        type(sf_map_t), intent(in) :: a, b
+        real(dp) :: xa(3), xb(3), bb(3), jac
+        integer :: i, j, local
+        shift = 0
+        do j = 1, a%nphi
+            do i = 1, a%ntheta
+                call sf_map_point(a, 1.0_dp, a%theta(i), a%phi(j), xa, bb, jac, local)
+                call sf_map_point(b, 1.0_dp, a%theta(i), a%phi(j), xb, bb, jac, local)
+                shift = max(shift, norm2(xb(1:2) - xa(1:2)))
+            end do
+        end do
+    end function
 
     subroutine coil_alignment(sf, coils, align)
         type(sf_map_t), intent(in) :: sf

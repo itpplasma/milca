@@ -50,8 +50,8 @@ program test_spline_fourier_free_boundary
     ! 1. dipoles inside the plasma: B_t = 0 (the potential cancels B_e);
     ! 2. no coils, unit circulation: oint B_t . dX/dtheta = 1 on every
     !    plane, and B_t is tangential by construction;
-    ! and the derivative of the boundary force (dipoles plus circulation)
-    ! against central differences of the force.
+    ! and the derivative of the boundary force (dipoles plus circulation),
+    ! unsymmetrised, against central differences of the force.
     use, intrinsic :: iso_fortran_env, only: dp => real64, int64
     use milca_spline_fourier_map, only: sf_map_t, sf_map_init, sf_map_set_boundary, &
         sf_map_initial, SF_OK, SF_R, SF_Z
@@ -132,6 +132,8 @@ program test_spline_fourier_free_boundary
         map%fixed(map%nbasis, 2:, SF_Z) = .false.
         call sf_vacuum_init(vac, map, dip, axis, status, nsource=[24, 4])
         vac%circulation = 0.5_dp
+        ! unsymmetrised: the asymmetric part of dF/dc is checked as well
+        vac%symmetric = .false.
         allocate (ha(2*map%nmode, 2*map%nmode), hd(2*map%nmode, 2*map%nmode))
         call system_clock(c0, rate)
         call vac%stiffness(map, ha, status)
