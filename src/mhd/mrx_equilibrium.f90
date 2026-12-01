@@ -14,9 +14,6 @@ module milca_mrx_equilibrium
     ! toroidal current, averaged over phi) prescribed just inside every
     ! surface and just outside every interface.
     use, intrinsic :: iso_fortran_env, only: dp => real64
-    use fortnum_bspline, only: bspline_workspace_t, bspline_init, bspline_set_knots, &
-        bspline_eval_deriv
-    use fortnum_status, only: fortnum_status_t, FORTNUM_OK
     use milca_spline_fourier_map, only: sf_map_t, sf_map_init, sf_map_initial, SF_OK, &
         sf_analyse => analyse, sf_synthesize => synthesize
     use milca_mrx_beltrami, only: mrx_region_t, mrx_init, mrx_solve, mrx_set_fluxes, &
@@ -65,7 +62,7 @@ module milca_mrx_equilibrium
         ! sin and cos coefficients rsaxis, zcaxis, and the sin modes of the
         ! displacement and force
         logical :: asym = .false.
-        ! axis-region map with the edge-linear profile (axis_region_map),
+        ! axis-region map with the edge-linear profile of sf_map_initial,
         ! chosen at init when the rho^m map folds
         logical :: blend = .false.
         real(dp), allocatable :: rsaxis(:), zcaxis(:)
@@ -231,11 +228,7 @@ contains
         map%y = 0
         map%y(map%nbasis, :, 1:2) = outer(:, 1:2)
         if (i > 1) map%y(1, :, 1:2) = inner(:, 1:2)
-        if (i == 1 .and. eq%blend) then
-            call axis_region_map(map, ra, za, status)
-        else
-            call sf_map_initial(map, ra, za, status)
-        end if
+        call sf_map_initial(map, ra, za, status, edge_linear=i == 1 .and. eq%blend)
         status = merge(MRX_EQ_OK, MRX_EQ_BAD_INPUT, status == SF_OK)
         if (.not. eq%asym .or. .not. present(ga) .or. status /= MRX_EQ_OK) return
         allocate (ga(map%nbasis, map%nmode, 2))
@@ -263,65 +256,6 @@ contains
         end associate
         folded = jmin*jmax <= 0
     end function
-
-    subroutine axis_region_map(map, raxis, zaxis, status)
-        ! Map of the axis region from its outer surface: m = 0 modes
-        ! (1 - rho^2) axis + rho^2 X, m > 0 modes f_m(rho) X with
-        ! f_m = rho^m exp((m - 1)(1 - rho)), interpolated at the Greville
-        ! abscissae and made regular by the axis conditions on the first
-        ! slots. f_m ~ rho^m at the axis and f_m'(1) = 1 at the edge, where
-        ! rho^m pushes the high-m shaping into a thin layer that folds for
-        ! strongly shaped sections (W7-X standard configuration).
-        type(sf_map_t), intent(inout) :: map
-        real(dp), intent(in) :: raxis(0:), zaxis(0:)
-        integer, intent(out) :: status
-        type(bspline_workspace_t) :: ws
-        type(fortnum_status_t) :: fstat
-        real(dp) :: colloc(map%nbasis, map%nbasis), rhs(map%nbasis, 2*map%nmode)
-        real(dp) :: dv(0:0, map%nbasis), greville(map%nbasis), boundary(2), axis(2)
-        integer :: piv(map%nbasis), b, k, f, info, p
-        interface
-            subroutine dgesv(n, nrhs, a, lda, ipiv, bb, ldb, info)
-                import :: dp
-                integer, intent(in) :: n, nrhs, lda, ldb
-                real(dp), intent(inout) :: a(lda, *), bb(ldb, *)
-                integer, intent(out) :: ipiv(*), info
-            end subroutine
-        end interface
-        status = SF_OK + 1
-        p = map%degree
-        call bspline_init(ws, p + 1, map%nelem + 1, fstat)
-        call bspline_set_knots(ws, map%breaks, fstat)
-        do b = 1, map%nbasis
-            greville(b) = sum(ws%knots(b + 1:b + p))/p
-            call bspline_eval_deriv(ws, greville(b), 0, dv, fstat)
-            if (fstat%code /= FORTNUM_OK) return
-            colloc(b, :) = dv(0, :)
-        end do
-        do k = 1, map%nmode
-            boundary = map%y(map%nbasis, k, 1:2)
-            axis = 0
-            if (map%m(k) == 0 .and. map%n(k) <= ubound(raxis, 1)) axis = [raxis(map%n(k)), zaxis(map%n(k))]
-            do f = 1, 2
-                if (map%m(k) == 0) then
-                    rhs(:, f + 2*(k - 1)) = (1 - greville**2)*axis(f) + greville**2*boundary(f)
-                else
-                    rhs(:, f + 2*(k - 1)) = greville**map%m(k)*exp((map%m(k) - 1)*(1 - greville))*boundary(f)
-                end if
-            end do
-        end do
-        call dgesv(map%nbasis, 2*map%nmode, colloc, map%nbasis, piv, rhs, map%nbasis, info)
-        if (info /= 0) return
-        do k = 1, map%nmode
-            do f = 1, 2
-                map%y(:, k, f) = rhs(:, f + 2*(k - 1))
-            end do
-            map%y(1:map%naxis(min(map%m(k), p + 1)), k, :) = 0
-        end do
-        map%y(:, :, 3) = 0
-        map%y(:, 1, 2) = 0
-        status = SF_OK
-    end subroutine
 
     function map_derivative(eq, map, ga) result(d)
         ! dmap(slot, mode, :) of mrx_shape_action from a linear map and its ga

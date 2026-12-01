@@ -581,22 +581,29 @@ contains
         status = SF_OK
     end subroutine
 
-    subroutine sf_map_initial(map, raxis, zaxis, status)
+    subroutine sf_map_initial(map, raxis, zaxis, status, edge_linear)
         !! Initial map: m = 0 modes (1 - rho^2) axis + rho^2 boundary, m > 0
         !! modes rho^m boundary, interpolated at the Greville abscissae and made
-        !! regular by the axis conditions; lambda = 0. raxis(0:ntor) and
+        !! regular by the axis conditions; lambda = 0. edge_linear uses
+        !! rho^m exp((m - 1)(1 - rho)) instead, ~ rho^m at the axis with slope 1
+        !! at the edge, where rho^m pushes high-m shaping into a thin layer
+        !! that folds for strongly shaped sections. raxis(0:ntor) and
         !! zaxis(0:ntor) are the cos and sin coefficients of the axis. An
         !! annulus interpolates linearly between its two surfaces, which the
         !! Greville interpolant represents exactly. The axis is not used.
         type(sf_map_t), intent(inout) :: map
         real(dp), intent(in) :: raxis(0:), zaxis(0:)
         integer, intent(out) :: status
+        logical, intent(in), optional :: edge_linear
         type(bspline_workspace_t) :: ws
         type(fortnum_status_t) :: fstat
         real(dp) :: colloc(map%nbasis, map%nbasis), rhs(map%nbasis, 2*map%nmode)
         real(dp) :: dv(0:0, map%nbasis), greville(map%nbasis), boundary(2), axis(2)
         integer :: piv(map%nbasis), b, k, f, info, p
+        logical :: edge
         status = SF_BAD_INPUT
+        edge = .false.
+        if (present(edge_linear)) edge = edge_linear
         p = map%degree
         call bspline_init(ws, p + 1, map%nelem + 1, fstat)
         call bspline_set_knots(ws, map%breaks, fstat)
@@ -623,6 +630,8 @@ contains
             do f = 1, 2
                 if (map%m(k) == 0) then
                     rhs(:, f + 2*(k - 1)) = (1 - greville**2)*axis(f) + greville**2*boundary(f)
+                else if (edge) then
+                    rhs(:, f + 2*(k - 1)) = greville**map%m(k)*exp((map%m(k) - 1)*(1 - greville))*boundary(f)
                 else
                     rhs(:, f + 2*(k - 1)) = greville**map%m(k)*boundary(f)
                 end if
