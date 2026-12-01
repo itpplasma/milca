@@ -270,9 +270,17 @@ in the nested modes, in priority order:
 - U2, boundaries without stellarator symmetry (error fields, tilted coils,
   RMP) in the GVEC and CEMV modes and in the exteriors;
 - U3, adiabatic pressure (`GAMMA` ≠ 0) in the GVEC mode;
-- U4, anisotropic pressure $p_\parallel(s,|B|)$, $p_\perp$ from the
-  parallel force balance (ANIMEC model), for fast ions and ICRH; the energy
-  principle keeps its variational form;
+- U4, anisotropic pressure, $\nabla\cdot\mathsf P = J\times B$ with
+  $\mathsf P = p_\perp\mathsf I + (p_\parallel - p_\perp)bb$, for fast ions
+  and ICRH. Parallel balance holds for $p_\parallel = F(\text{label}, B)$,
+  $p_\perp = p_\parallel - B\,\partial_B F$. Nested modes: label $s$
+  (ANIMEC model), variational. NN2: label the transported temperature $T$,
+  nearly constant along lines at large χ∥/χ⊥ (island surfaces inside
+  islands, flat in stochastic regions), $J_\perp = B\times(\nabla\cdot\mathsf P)/B^2$
+  and $J_\parallel$ from $\nabla\cdot J = 0$ as now; then kinetic $p_\parallel$,
+  $p_\perp$ from an orbit code with the parallel part projected out.
+  MRxMHD: $p_\parallel(B)$ per relaxed region. Firehose and mirror limits
+  are checked in every model;
 - U5, self-consistent bootstrap and driven currents by iteration with a
   kinetic code (NEO-2), and slow current diffusion between equilibria;
 - U6, equilibria with flow (toroidal rotation), lowest priority for
@@ -282,6 +290,20 @@ in the nested modes, in priority order:
 
 Islands and stochastic regions at finite β stay with NN2 and the MRxMHD
 regions, and their coupling to the nested core is P4.
+
+**Order.** By need, not by item letter:
+1. Free boundary and islands for LHD and W7-X: island chains, widths and
+   footprints in NN2 with the width fix, the β effect on them, the exterior
+   field of the nested modes in the edge.
+2. TIAGO coupling of the nested modes (GVEC, CEMV) and of NN2 with
+   gradients: the implicit tangent and adjoint of D1 on the free-boundary
+   Newton, island width and position as differentiable observables
+   (periodic-orbit sensitivities), one provider interface.
+3. X2 in the GVEC and CEMV modes, then one comparison of X1, X2, the
+   triangle-mode exteriors and VMEC++ on the same decks.
+4. U1 and U2 (prescribed current, no stellarator symmetry).
+5. Wall mesh, diagnostics, limiter condition, sheath condition in NN2.
+6. X2 in the triangle mode, U3, U4, then walls with currents, X3, U5–U7.
 
 **Abandoned:** the (χ, g) label solvers with axis unknowns
 ([eulerian-label-plan.md](eulerian-label-plan.md)), the frozen-map
