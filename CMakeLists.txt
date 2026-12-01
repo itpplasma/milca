@@ -2924,7 +2924,8 @@ if(MILCA_DATA_DIR AND EXISTS
 endif()
 
 # K-C1/L3: 3D polyline coils, per-n Fourier projection, vacuum b_mn (L3).
-target_sources(milca_equilibrium PRIVATE src/equilibrium/coils_3d.f90)
+target_sources(milca_equilibrium PRIVATE src/equilibrium/coils_3d.f90
+    src/equilibrium/coil_jet_field.f90)
 target_sources(milca_equilibrium PRIVATE src/equilibrium/makegrid_circuits.f90)
 target_link_libraries(milca_equilibrium PUBLIC milca_libneo_coils)
 target_sources(milca_mhd PRIVATE src/mhd/vacuum_surfaces.f90)
@@ -3286,7 +3287,8 @@ set_tests_properties(nonnested_transport_anisotropy_pollution
     nonnested_transport_anisotropy_correction PROPERTIES TIMEOUT 60
     PROCESSORS 4 ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
 
-target_sources(milca_mhd PRIVATE src/mhd/island_diagnostics.f90)
+target_sources(milca_mhd PRIVATE src/mhd/island_diagnostics.f90
+    src/mhd/island_sensitivity.f90)
 target_sources(milca_equilibrium PRIVATE src/generated/milca_island_leaves.f90
     src/equilibrium/coil_quadrature_field.f90)
 add_executable(test_island_diagnostics test/test_island_diagnostics.f90)
@@ -3330,6 +3332,13 @@ endforeach()
 set_tests_properties(island_coarse_feec_map island_coarse_feec_map_p2 PROPERTIES TIMEOUT 300 PROCESSORS 4
     ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
 target_link_libraries(milca_nn_vacuum_test PUBLIC milca)
+add_executable(test_island_orbit_derivative test/test_island_orbit_derivative.f90)
+target_link_libraries(test_island_orbit_derivative PRIVATE milca_nn_vacuum_test)
+foreach(case pendulum coil scan)
+    add_test(NAME island_orbit_derivative_${case}
+        COMMAND test_island_orbit_derivative ${case})
+    set_tests_properties(island_orbit_derivative_${case} PROPERTIES TIMEOUT 120)
+endforeach()
 
 add_executable(nn1_spec_case test/nn1_spec_case.f90)
 target_link_libraries(nn1_spec_case PRIVATE milca)
