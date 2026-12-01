@@ -517,7 +517,9 @@ contains
         real(dp), allocatable :: res(:), trial(:), jac(:, :), step(:, :), x0(:, :, :)
         real(dp), allocatable :: mu0(:), pp0(:), dirs(:, :, :, :)
         integer, allocatable :: piv(:)
-        real(dp) :: norm0, t, pt0
+        real(dp) :: norm0, t, pt0, lambda
+        real(dp), allocatable :: j0(:, :), a(:, :)
+        logical :: accepted
         integer :: n, it, info, j, ls, o
         interface
             subroutine dgesv(n, nrhs, a, lda, ipiv, b, ldb, info)
@@ -548,6 +550,7 @@ contains
             end if
             call mrx_eq_jacobian(eq, jac, status)
             if (status /= MRX_EQ_OK) return
+            j0 = jac
             step(:, 1) = -res
             call dgesv(n, 1, jac, n, piv, step, n, info)
             if (info /= 0) then
@@ -562,35 +565,34 @@ contains
                     call direction(eq, j, o, dirs(:, :, o, j))
                 end do
             end do
+            ! Newton with backtracking down to 1/128 of the step
             t = 1
-            do ls = 1, 20
-                do j = 1, eq%nreg - 1
-                    o = (j - 1)*nunk(eq)
-                    eq%x(:, 1, j) = x0(:, 1, j) + t*matmul(dirs(:, 1, :, j), step(o + 1:o + nunk(eq), 1))
-                    eq%x(:, 2, j) = x0(:, 2, j) + t*matmul(dirs(:, 2, :, j), step(o + 1:o + nunk(eq), 1))
-                end do
-                if (eq%current) then
-                    o = (eq%nreg - 1)*nunk(eq)
-                    eq%mu = mu0 + t*step(o + 1:o + eq%nreg, 1)
-                    eq%psi_p(2:) = pp0(2:) + t*step(o + eq%nreg + 1:n, 1)
-                    if (eq%vacuum) then
-                        eq%mu(eq%nreg) = 0
-                        eq%psi_t(eq%nreg) = pt0 + t*step(o + eq%nreg, 1)
-                    end if
-                end if
-                call rebuild(eq, status)
-                if (status == MRX_EQ_OK) call mrx_eq_residual(eq, trial, status)
-                if (present(verbose)) then
-                    if (verbose .and. ls > 1 .or. verbose .and. status /= MRX_EQ_OK) &
-                        print '(a,es9.2,a,i2,a,es10.3,a,es10.3)', '   line search t ', t, '  status ', status, &
-                        '  |res| ', merge(norm2(trial), -1.0_dp, status == MRX_EQ_OK), '  from ', norm0
-                end if
-                if (status == MRX_EQ_OK) then
-                    if (norm2(trial) < norm0) exit
-                end if
+            accepted = .false.
+            do ls = 1, 8
+                call try_step(t*step(:, 1))
+                if (accepted) exit
                 t = t/2
             end do
-            if (status /= MRX_EQ_OK .or. .not. norm2(trial) < norm0) then
+            ! Levenberg-Marquardt where Newton fails, as near a resonant interface
+            ! whose deformation barely changes the force: (J^T J + lambda diag) s = -J^T r
+            lambda = 1e-6_dp
+            do ls = 1, 14
+                if (accepted) exit
+                a = matmul(transpose(j0), j0)
+                do j = 1, n
+                    a(j, j) = a(j, j)*(1 + lambda)
+                end do
+                step(:, 1) = -matmul(transpose(j0), res)
+                call dgesv(n, 1, a, n, piv, step, n, info)
+                if (info /= 0) exit
+                call try_step(step(:, 1))
+                if (present(verbose)) then
+                    if (verbose) print '(a,es9.2,a,es10.3)', '   Levenberg-Marquardt lambda ', lambda, &
+                        '  |res| ', merge(norm2(trial), -1.0_dp, status == MRX_EQ_OK)
+                end if
+                lambda = lambda*10
+            end do
+            if (.not. accepted) then
                 status = MRX_EQ_NOT_CONVERGED
                 return
             end if
@@ -598,6 +600,30 @@ contains
             iterations = it
         end do
         status = MRX_EQ_NOT_CONVERGED
+    contains
+        subroutine try_step(dz)
+            ! state at x0 + dz; accepted when |res| decreases
+            real(dp), intent(in) :: dz(:)
+            integer :: jj, oo
+            do jj = 1, eq%nreg - 1
+                oo = (jj - 1)*nunk(eq)
+                eq%x(:, 1, jj) = x0(:, 1, jj) + matmul(dirs(:, 1, :, jj), dz(oo + 1:oo + nunk(eq)))
+                eq%x(:, 2, jj) = x0(:, 2, jj) + matmul(dirs(:, 2, :, jj), dz(oo + 1:oo + nunk(eq)))
+            end do
+            if (eq%current) then
+                oo = (eq%nreg - 1)*nunk(eq)
+                eq%mu = mu0 + dz(oo + 1:oo + eq%nreg)
+                eq%psi_p(2:) = pp0(2:) + dz(oo + eq%nreg + 1:n)
+                if (eq%vacuum) then
+                    eq%mu(eq%nreg) = 0
+                    eq%psi_t(eq%nreg) = pt0 + dz(oo + eq%nreg)
+                end if
+            end if
+            call rebuild(eq, status)
+            if (status == MRX_EQ_OK) call mrx_eq_residual(eq, trial, status)
+            accepted = status == MRX_EQ_OK
+            if (accepted) accepted = norm2(trial) < norm0
+        end subroutine
     end subroutine
 
     subroutine mrx_eq_poincare(eq, ireg, rho0, theta0, nperiod, nstep, pts, status)
