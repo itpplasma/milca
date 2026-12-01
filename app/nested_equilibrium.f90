@@ -36,7 +36,8 @@ program nested_equilibrium
     use milca_spline_fourier_free_boundary, only: sf_vacuum_t, sf_vacuum_init, sf_mgrid_field_t, &
         sf_vacuum_circulation, sf_external_field_t
     use milca_spline_fourier_flux_map, only: sfu_map_t, sfu_report_t, sfu_init, sfu_start, &
-        sfu_solve, sfu_point, sfu_surface_point, sfu_energy, SFU_OK
+        sfu_solve, sfu_point, sfu_surface_point, sfu_energy, sfu_solve_free, sfu_circulation, &
+        SFU_OK, SFU_NOT_CONVERGED
     use milca_deck_chart, only: deck_axis_chart, deck_boundary_to_chart
     use milca_ideal_free_boundary, only: step_cap_fraction, fb_prof_seconds, fb_prof_calls, ideal_fb_t, ideal_fb_init, ideal_fb_solve, &
         ideal_fb_report_t, ideal_fb_drive_traces, ideal_fb_set_traces, &
@@ -453,8 +454,8 @@ contains
         if (prescribe_current .or. chart /= 'cylindrical') &
             error stop 'nested_equilibrium: spline_fourier needs prescribed iota and the ' &
             //'cylindrical chart'
-        if (free_boundary .and. direction /= 'vmec') &
-            error stop 'nested_equilibrium: spline_fourier free_boundary needs direction vmec'
+        if (free_boundary .and. direction == 'cemv' .and. cemv_chart /= 'solved') &
+            error stop 'nested_equilibrium: CEMV free_boundary needs cemv_chart = solved'
         if (lambda_form /= 'spline' .and. lambda_form /= 'harmonic') &
             error stop 'nested_equilibrium: lambda_form is spline or harmonic'
         if (stationary .and. lambda_form /= 'harmonic') &
@@ -550,40 +551,11 @@ contains
         ! (milca_spline_fourier_free_boundary).
         type(sf_map_t), intent(inout) :: sf
         type(sf_map_report_t), intent(inout) :: sf_report
-        type(mgrid_t) :: grid
         type(sf_mgrid_field_t) :: coils
         type(sf_vacuum_t) :: vac
-        real(dp), allocatable :: axis(:, :)
-        real(dp) :: x(3), b(3), jac, phi, gamma_old, gscale, align, gamma_new, f_new
-        real(dp) :: gamma_prev, f_prev
-        integer :: local, k, nax
-        call mgrid_read(trim(mgrid_file), grid, local, message)
-        if (local /= 0) call fail('mgrid: '//trim(message))
-        if (mod(nfp, grid%nfp) /= 0) call fail('mgrid: the field periods of the grid do not divide nfp')
-        call mgrid_basis_init(coils%basis, grid%b, grid%nfp, grid%rmin, grid%rmax, &
-            grid%zmin, grid%zmax, grid%unit_scale(), mgrid_degree, local)
-        if (local /= 0) call fail('mgrid: invalid grid or mgrid_degree (1, 3 or 5)')
-        coils%extcur = extcur(:grid%nextcur)
-        ! the import may reverse B (theta flip for a negative toroidal flux);
-        ! B -> -B with all coil currents reversed is the same equilibrium
-        call coil_alignment(sf, coils, align)
-        print '(a,f8.4)', 'spline_fourier free boundary: mean B . B_coil / |B| |B_coil| at the edge ', &
-            align
-        if (align < 0) coils%extcur = -coils%extcur
-        nax = 64*nfp
-        allocate (axis(3, nax))
-        do k = 1, nax
-            phi = 2*pi*(k - 1)/nax
-            call sf_map_point(sf, 0.0_dp, 0.0_dp, phi, x, b, jac, local)
-            axis(:, k) = [x(1)*cos(phi), x(1)*sin(phi), x(2)]
-        end do
-        if (vacuum_sources(1) > 0) then
-            call sf_vacuum_init(vac, sf, coils, axis, local, alpha=vacuum_alpha, &
-                nsource=vacuum_sources)
-        else
-            call sf_vacuum_init(vac, sf, coils, axis, local, alpha=vacuum_alpha)
-        end if
-        if (local /= SF_OK) call fail('spline_fourier: free-boundary vacuum setup')
+        real(dp) :: gamma_old, gscale, gamma_new, f_new, gamma_prev, f_prev
+        integer :: local, k
+        call vacuum_setup(sf, coils, vac)
         vac%stiffness_every = max(1, vacuum_stiffness_every)
         sf%fixed(sf%nbasis, :, SF_R:SF_Z) = .false.
         sf%fixed(sf%nbasis, 1, SF_Z) = .true.
@@ -620,6 +592,113 @@ contains
             vac%fit_residual, ', sources ', size(vac%ys, 2), ', stiffness asymmetry ', vac%asymmetry
         if (solve_status == SF_FOLDED) call fail('spline_fourier: the free-boundary map folds')
     end subroutine
+
+    subroutine vacuum_setup(sf, coils, vac)
+        ! The coil groups of mgrid_file at extcur and the exterior of the
+        ! boundary of sf, with the plasma current on a filament along its axis.
+        type(sf_map_t), intent(in) :: sf
+        type(sf_mgrid_field_t), intent(out) :: coils
+        type(sf_vacuum_t), intent(out) :: vac
+        type(mgrid_t) :: grid
+        real(dp), allocatable :: axis(:, :)
+        real(dp) :: x(3), b(3), jac, phi, align
+        integer :: local, k, nax
+        call mgrid_read(trim(mgrid_file), grid, local, message)
+        if (local /= 0) call fail('mgrid: '//trim(message))
+        if (mod(nfp, grid%nfp) /= 0) call fail('mgrid: the field periods of the grid do not divide nfp')
+        call mgrid_basis_init(coils%basis, grid%b, grid%nfp, grid%rmin, grid%rmax, &
+            grid%zmin, grid%zmax, grid%unit_scale(), mgrid_degree, local)
+        if (local /= 0) call fail('mgrid: invalid grid or mgrid_degree (1, 3 or 5)')
+        coils%extcur = extcur(:grid%nextcur)
+        ! the import may reverse B (theta flip for a negative toroidal flux);
+        ! B -> -B with all coil currents reversed is the same equilibrium
+        call coil_alignment(sf, coils, align)
+        print '(a,f8.4)', 'spline_fourier free boundary: mean B . B_coil / |B| |B_coil| at the edge ', &
+            align
+        if (align < 0) coils%extcur = -coils%extcur
+        nax = 64*nfp
+        allocate (axis(3, nax))
+        do k = 1, nax
+            phi = 2*pi*(k - 1)/nax
+            call sf_map_point(sf, 0.0_dp, 0.0_dp, phi, x, b, jac, local)
+            axis(:, k) = [x(1)*cos(phi), x(1)*sin(phi), x(2)]
+        end do
+        if (vacuum_sources(1) > 0) then
+            call sf_vacuum_init(vac, sf, coils, axis, local, alpha=vacuum_alpha, &
+                nsource=vacuum_sources)
+        else
+            call sf_vacuum_init(vac, sf, coils, axis, local, alpha=vacuum_alpha)
+        end if
+        if (local /= SF_OK) call fail('spline_fourier: free-boundary vacuum setup')
+        vac%stiffness_every = max(1, vacuum_stiffness_every)
+    end subroutine
+
+    subroutine cemv_free_boundary(fm, sf, report)
+        ! CEMV with the last slot of the chart sf free (sfu_solve_free), the
+        ! exterior of vacuum_setup, the plasma current held per solve and
+        ! corrected by secant steps as in spline_fourier_free_boundary.
+        type(sfu_map_t), intent(inout) :: fm
+        type(sf_map_t), intent(inout) :: sf
+        type(sfu_report_t), intent(inout) :: report
+        type(sf_mgrid_field_t) :: coils
+        type(sf_vacuum_t) :: vac
+        type(sf_map_t) :: start
+        real(dp) :: gamma_old, gamma_new, f_new, gamma_prev, f_prev, gscale
+        integer :: local, k
+        call vacuum_setup(sf, coils, vac)
+        start = sf
+        vac%hold_circulation = .true.
+        ! the Schur complement is solved by LU: Newton takes the exact dF/dc
+        vac%symmetric = .false.
+        call sfu_circulation(fm, sf, vac%circulation, local)
+        if (local /= SFU_OK) call fail('cemv: wall circulation')
+        do k = 1, 30
+            if (k == 1) then
+                call sfu_solve_free(fm, sf, vac, tolerance, max_iterations, report, solve_status, &
+                    verbose=sf_verbose())
+                gscale = report%initial_gradient
+            else
+                call sfu_solve_free(fm, sf, vac, tolerance, max_iterations, report, solve_status, &
+                    verbose=sf_verbose(), gradient_scale=gscale)
+            end if
+            gamma_old = vac%circulation
+            call sfu_circulation(fm, sf, gamma_new, local)
+            if (local /= SFU_OK) call fail('cemv: wall circulation')
+            f_new = gamma_new - gamma_old
+            print '(a,i0,a,i0,a,i0,a,f9.2,a,es20.12,es10.2)', 'cemv free boundary: status ', &
+                solve_status, ', Newton ', report%iterations, ', vacuum fits ', vac%solves, &
+                ', vacuum s ', vac%field_seconds, ', circulation T m ', gamma_new, f_new/gamma_old
+            if (solve_status /= SFU_OK .and. solve_status /= SFU_NOT_CONVERGED) exit
+            if (abs(f_new) <= tolerance*abs(gamma_old)) exit
+            if (k == 1 .or. f_new == f_prev) then
+                vac%circulation = gamma_new
+            else
+                vac%circulation = gamma_old - f_new*(gamma_old - gamma_prev)/(f_new - f_prev)
+            end if
+            gamma_prev = gamma_old; f_prev = f_new
+        end do
+        print '(a,es10.3,a,i0,a,es10.3)', 'cemv free boundary: Neumann fit residual ', &
+            vac%fit_residual, ', sources ', size(vac%ys, 2), ', stiffness asymmetry ', &
+            vac%asymmetry
+        print '(a,es10.3)', 'cemv free boundary: max boundary shift from the VMEC-direction ' &
+            //'free boundary (m) ', boundary_shift(start, sf)
+    end subroutine
+
+    real(dp) function boundary_shift(a, b) result(shift)
+        ! max |X_b - X_a| at rho = 1 over the angular grid (an upper bound
+        ! of the normal shift)
+        type(sf_map_t), intent(in) :: a, b
+        real(dp) :: xa(3), xb(3), bb(3), jac
+        integer :: i, j, local
+        shift = 0
+        do j = 1, a%nphi
+            do i = 1, a%ntheta
+                call sf_map_point(a, 1.0_dp, a%theta(i), a%phi(j), xa, bb, jac, local)
+                call sf_map_point(b, 1.0_dp, a%theta(i), a%phi(j), xb, bb, jac, local)
+                shift = max(shift, norm2(xb(1:2) - xa(1:2)))
+            end do
+        end do
+    end function
 
     subroutine coil_alignment(sf, coils, align)
         type(sf_map_t), intent(in) :: sf
@@ -658,6 +737,9 @@ contains
                     verbose=sf_verbose())
             end if
             if (solve_status /= SF_OK) call fail('spline_fourier: the chart solve did not converge')
+            ! the free-boundary VMEC-direction map starts CEMV inside its Newton
+            ! region; from the fixed-boundary chart the soft edge modes of u stall it
+            if (free_boundary) call spline_fourier_free_boundary(sf, sf_report)
             print '(a,es24.15,a,i0)', 'cemv: chart = solved VMEC-direction map, W ', &
                 sf_report%energy, '  Newton ', sf_report%iterations
         else if (cemv_chart /= 'initial') then
@@ -672,6 +754,7 @@ contains
         if (status /= SFU_OK) call fail('cemv: chart')
         call sfu_start(fm)
         call sfu_solve(fm, tolerance, max_iterations, report, solve_status, verbose=sf_verbose())
+        if (free_boundary .and. solve_status == SFU_OK) call cemv_free_boundary(fm, sf, report)
         call system_clock(count1)
         t1 = real(count1 - count0, dp)/rate - t0
         if (solve_status /= SFU_OK) print '(a,i0)', 'cemv: Newton status ', solve_status

@@ -17,6 +17,7 @@ program gen_flux_map
     use fortsym_expr, only: expr_t, sym, operator(+), operator(-), operator(*), &
         operator(/), operator(**)
     use fortsym_diff, only: diff
+    use fortsym_subs, only: subs_many
     use fortsym_engine, only: engine_result_t, VERDICT_TRUE
     use fortsym_engine_native, only: native_engine_t, make_native_engine
     use milca_gen_support, only: leaf_writer_t, fortsym_revision
@@ -34,6 +35,12 @@ program gen_flux_map
     type(expr_t) :: xp, yp, v8(8), rot8(8), g8(8), h8(36), c3(3), gs3(3), b3(3), dens3, turn8
     character(4), parameter :: vn8(8) = ['x   ', 'y   ', 'x_r ', 'x_p ', 'x_z ', 'y_r ', 'y_p ', 'y_z ']
     character(16) :: gn8(8), hn8(36)
+    ! 3D kernel on a moving chart
+    type(expr_t) :: vc(16), cq(8), cu(8), gc(3, 2), ddc, densc, gcc(16), hcc(136)
+    character(5), parameter :: vnc(16) = ['x    ', 'y    ', 'x_s  ', 'x_t  ', 'x_f  ', &
+        'y_s  ', 'y_t  ', 'y_f  ', 'q_r  ', 'q_rs ', 'q_rt ', 'q_rf ', 'q_z  ', 'q_zs ', &
+        'q_zt ', 'q_zf ']
+    character(16) :: gnc(16), hnc(136)
     ! force balance
     type(expr_t) :: xf, yf, x2(3, 3), y2(3, 3), xc(3), yc(3), sc(3), bf(3), jf(3), ff(3), mf(3), &
         ppr, divb, b2
@@ -124,6 +131,48 @@ program gen_flux_map
         ['r    ', 'x    ', 'y    ', 'x_r  ', 'x_p  ', 'x_z  ', 'y_r  ', 'y_p  ', 'y_z  ', 'tau  ', &
         'taup ', 'taupp', 'gp   ', 'gpp  ', 'gppp ', 'pres ', 'pp   ', 'ppp  '], &
         ['w               ', gn8], [dens3, g8])
+    ! 3D kernel on a chart q(rho, theta, phi) = (R, Z) that is itself
+    ! unknown (free boundary of the CEMV direction), per unit d rho d theta
+    ! d phi up to the orientation sign of the chart. Variables: u = (x, y)
+    ! and its chart derivatives (x_s, x_t, x_f) = (x_rho, x_theta, x_phi),
+    ! the chart jet (q_r, q_rs, q_rt, q_rf) = (R, R_rho, R_theta, R_phi) and
+    ! the same for Z. With d = R_rho Z_theta - R_theta Z_rho,
+    !   x_R = (Z_theta x_s - Z_rho x_t)/d,  x_Z = (R_rho x_t - R_theta x_s)/d,
+    !   x_phi|_(R, Z) = x_f + [(Z_phi R_theta - R_phi Z_theta) x_s
+    !                   + (R_phi Z_rho - Z_phi R_rho) x_t]/d,
+    ! and w = d * dens3 at r = R with these gradients (x_p = x_phi|/R).
+    do i = 1, 8
+        cu(i) = sym(trim(vnc(i)))
+        cq(i) = sym(trim(vnc(8 + i)))
+    end do
+    vc = [cu, cq]
+    ddc = cq(2)*cq(7) - cq(3)*cq(6)
+    do j = 1, 2
+        k = 3 + 3*(j - 1)
+        gc(1, j) = (cq(7)*cu(k) - cq(6)*cu(k + 1))/ddc
+        gc(3, j) = (cq(2)*cu(k + 1) - cq(3)*cu(k))/ddc
+        gc(2, j) = (cu(k + 2) + ((cq(8)*cq(3) - cq(4)*cq(7))*cu(k) &
+            + (cq(4)*cq(6) - cq(8)*cq(2))*cu(k + 1))/ddc)/cq(1)
+    end do
+    densc = ddc*substitute8(dens3, [cu(1), cu(2), gc(1, 1), gc(2, 1), gc(3, 1), &
+        gc(1, 2), gc(2, 2), gc(3, 2)], cq(1))
+    do i = 1, 16
+        gcc(i) = derivative16(densc, i)
+        gnc(i) = 'w_'//trim(vnc(i))
+    end do
+    k = 0
+    do i = 1, 16
+        do j = i, 16
+            k = k + 1
+            hcc(k) = derivative16(gcc(i), j)
+            hnc(k) = 'h_'//trim(vnc(i))//'_'//trim(vnc(j))
+        end do
+    end do
+    proof = engine%zero_test(derivative16(gcc(1), 9) - derivative16(gcc(9), 1))
+    if (proof%verdict /= VERDICT_TRUE) error stop 'chart Hessian symmetry unproved'
+    call w%emit('flux_map_energy_chart', &
+        [vnc, 'tau  ', 'taup ', 'taupp', 'gp   ', 'gpp  ', 'gppp ', 'pres ', 'pp   ', 'ppp  '], &
+        ['w               ', gnc, hnc], [densc, gcc, hcc])
     ! Force balance of the 3D field, independent of the energy: from the
     ! 2-jet of u = (x, y) in the cylindrical coordinates (R, phi, Z)
     ! (coordinate derivatives x_r, x_f = dx/dphi, x_z, x_rr, x_rf, ...),
@@ -254,5 +303,24 @@ contains
         d = d + 2*v8(i)*(diff(e, tau)*taup + diff(e, taup)*taupp + diff(e, gp)*gpp &
                          + diff(e, gpp)*gppp + diff(e, pres)*pp + diff(e, pp)*ppp)
     end function derivative8
+
+    function substitute8(e, values, rv) result(d)
+        !! e with the 3D variables v8 and r replaced.
+        type(expr_t), intent(in) :: e, values(8), rv
+        type(expr_t) :: d
+        d = subs_many(e, [v8, r], [values, rv])
+    end function substitute8
+
+    function derivative16(e, i) result(d)
+        !! d e/d vc_i with every profile a function of s = x^2 + y^2.
+        type(expr_t), intent(in) :: e
+        integer, intent(in) :: i
+        type(expr_t) :: d
+
+        d = diff(e, vc(i))
+        if (i > 2) return
+        d = d + 2*vc(i)*(diff(e, tau)*taup + diff(e, taup)*taupp + diff(e, gp)*gpp &
+                         + diff(e, gpp)*gppp + diff(e, pres)*pp + diff(e, pp)*ppp)
+    end function derivative16
 
 end program gen_flux_map
