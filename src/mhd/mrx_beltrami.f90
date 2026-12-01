@@ -236,6 +236,12 @@ contains
         real(dp), intent(inout) :: band(:, :)
         integer :: a, aa, q, qq, k, kk, row, col
         real(dp) :: pk, pkk
+        logical :: nonzero(4, 4)
+        do qq = 1, 4
+            do q = 1, 4
+                nonzero(q, qq) = maxval(abs(t(:, :, q, qq))) > 0
+            end do
+        end do
         do qq = 1, 4
             do aa = 0, reg%degree
                 do kk = 1, reg%nmode
@@ -243,6 +249,8 @@ contains
                     if (abs(pkk) <= 0) cycle
                     col = dof(reg, e + aa, kk, (qq + 1)/2)
                     do q = 1, 4
+                        ! the helicity matrix couples 4 of the 16 blocks
+                        if (.not. nonzero(q, qq)) cycle
                         do a = 0, reg%degree
                             do k = 1, reg%nmode
                                 row = dof(reg, e + a, k, (q + 1)/2)
