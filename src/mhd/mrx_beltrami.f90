@@ -47,9 +47,14 @@ module milca_mrx_beltrami
         real(dp), allocatable :: y(:, :, :), dy(:, :, :)
         ! lower symmetric band of K_B and K_H, kb(1 + i - j, j) = K(i, j), i >= j
         real(dp), allocatable :: kb(:, :), kh(:, :)
-        ! LU factor of T^T (K_B + mu K_H) T with the fixed rows, from mrx_solve
+        ! factor of T^T (K_B + mu K_H) T with the fixed rows, from mrx_solve:
+        ! band Cholesky (lower, kd + 1 rows) where it is positive definite, as
+        ! for small mu, otherwise band LU with pivots
         real(dp), allocatable :: ab(:, :)
         integer, allocatable :: ipiv(:)
+        logical :: cholesky = .false.
+        ! sign of the definite matrix: -1 for a clockwise theta (J < 0)
+        real(dp) :: ksign = 1
     end type
 
     abstract interface
@@ -67,6 +72,21 @@ module milca_mrx_beltrami
             integer, intent(in) :: m, n, kl, ku, ldab
             real(dp), intent(inout) :: ab(ldab, *)
             integer, intent(out) :: ipiv(*), info
+        end subroutine
+        subroutine dpbtrf(uplo, n, kd, ab, ldab, info)
+            import :: dp
+            character, intent(in) :: uplo
+            integer, intent(in) :: n, kd, ldab
+            real(dp), intent(inout) :: ab(ldab, *)
+            integer, intent(out) :: info
+        end subroutine
+        subroutine dpbtrs(uplo, n, kd, nrhs, ab, ldab, b, ldb, info)
+            import :: dp
+            character, intent(in) :: uplo
+            integer, intent(in) :: n, kd, nrhs, ldab, ldb
+            real(dp), intent(in) :: ab(ldab, *)
+            real(dp), intent(inout) :: b(ldb, *)
+            integer, intent(out) :: info
         end subroutine
         subroutine dgbtrs(trans, n, kl, ku, nrhs, ab, ldab, ipiv, b, ldb, info)
             import :: dp
@@ -322,7 +342,7 @@ contains
         type(mrx_region_t), intent(inout) :: reg
         real(dp), intent(in) :: mu
         integer, intent(out) :: status
-        real(dp), allocatable :: rhs(:, :), y0(:)
+        real(dp), allocatable :: rhs(:, :), y0(:), lower(:, :)
         logical, allocatable :: fix(:)
         real(dp) :: val
         integer :: n, kd, i, j, k, it, ip, info
@@ -361,12 +381,33 @@ contains
                 end do
             end do
             where (fix) rhs(:, 1) = y0
-            status = MRX_SINGULAR
-            call dgbtrf(n, n, kd, kd, ab, 3*kd + 1, reg%ipiv, info)
-            if (info /= 0) return
-            call dgbtrs('N', n, kd, kd, 1, ab, 3*kd + 1, reg%ipiv, rhs, n, info)
-            if (info /= 0) return
         end associate
+        status = MRX_SINGULAR
+        ! Cholesky on the lower band first: half the work of LU and blocked.
+        ! The energy matrix carries 1/J, so it is negative definite for a
+        ! clockwise poloidal angle (J < 0): factor -K then.
+        lower = reg%ab(2*kd + 1:3*kd + 1, :)
+        reg%ksign = 1
+        do i = 1, n
+            if (.not. fix(i)) then
+                reg%ksign = sign(1.0_dp, lower(1, i))
+                exit
+            end if
+        end do
+        where (spread(.not. fix, 1, kd + 1)) lower = reg%ksign*lower
+        call dpbtrf('L', n, kd, lower, kd + 1, info)
+        reg%cholesky = info == 0
+        if (reg%cholesky) then
+            call move_alloc(lower, reg%ab)
+            where (.not. fix) rhs(:, 1) = reg%ksign*rhs(:, 1)
+            call dpbtrs('L', n, kd, 1, reg%ab, kd + 1, rhs, n, info)
+        else
+            deallocate (lower)
+            call dgbtrf(n, n, kd, kd, reg%ab, 3*kd + 1, reg%ipiv, info)
+            if (info /= 0) return
+            call dgbtrs('N', n, kd, kd, 1, reg%ab, 3*kd + 1, reg%ipiv, rhs, n, info)
+        end if
+        if (info /= 0) return
         call unpack_dofs(reg, rhs(:, 1), reg%y)
         reg%y(reg%nbasis, :, 2) = reg%y(reg%nbasis, :, 2) + reg%tie*reg%y(reg%nbasis, :, 1)
         reg%mu = mu
@@ -392,8 +433,13 @@ contains
             rhs(it, 1) = rhs(it, 1) + reg%tie(k)*rhs(ip, 1)
         end do
         where (pack_flags(reg, reg%fixed)) rhs(:, 1) = 0
-        call dgbtrs('N', reg%ndof, reg%kd, reg%kd, 1, reg%ab, 3*reg%kd + 1, reg%ipiv, &
-                    rhs, reg%ndof, info)
+        if (reg%cholesky) then
+            rhs(:, 1) = reg%ksign*rhs(:, 1)
+            call dpbtrs('L', reg%ndof, reg%kd, 1, reg%ab, reg%kd + 1, rhs, reg%ndof, info)
+        else
+            call dgbtrs('N', reg%ndof, reg%kd, reg%kd, 1, reg%ab, 3*reg%kd + 1, reg%ipiv, &
+                        rhs, reg%ndof, info)
+        end if
         if (info /= 0) return
         call unpack_dofs(reg, rhs(:, 1), dy)
         dy(reg%nbasis, :, 2) = dy(reg%nbasis, :, 2) + reg%tie*dy(reg%nbasis, :, 1)
