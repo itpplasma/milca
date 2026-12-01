@@ -10,14 +10,14 @@ module milca_mrx_beltrami
     ! B.n, the toroidal flux and the gauge. Stationarity in the free
     ! coefficients is curl B = mu B, and dy/dmu solves with the same factor.
     use, intrinsic :: iso_fortran_env, only: dp => real64
-    use milca_spline_fourier_map, only: sf_map_t, &
+    use milca_spline_fourier_map, only: sf_map_t, sf_map_radial_basis, SF_OK, &
         sf_radial_values => radial_values, sf_point_fields => point_fields, &
         sf_analyse => analyse, sf_synthesize => synthesize
     use milca_mrx_beltrami_leaves, only: mrx_point_hessian, mrx_point_field
     implicit none
     private
     public :: mrx_region_t, mrx_init, mrx_set_trace, mrx_solve, mrx_field_grid
-    public :: mrx_integrals, mrx_vector_field
+    public :: mrx_integrals, mrx_vector_field, mrx_surface_field
     integer, parameter, public :: MRX_OK = 0, MRX_BAD_INPUT = 1, MRX_SINGULAR = 2
     real(dp), parameter :: pi = acos(-1.0_dp)
     ! Local variables v = (A_theta, A_theta_rho, A_theta_phi, A_phi, A_phi_rho,
@@ -441,17 +441,49 @@ contains
         type(sf_map_t), intent(in) :: map
         integer, intent(in) :: r
         real(dp), intent(out) :: x(:, :, :), b(:, :, :), jac(:, :)
+        call field_on_grid(reg, map, map%elem(r), map%psi(:, :, :, r), x, b, jac)
+    end subroutine
+
+    subroutine mrx_surface_field(reg, map, rho, x, b, jac, status)
+        ! As mrx_field_grid on the surface rho, e.g. an interface at 0 or 1.
+        type(mrx_region_t), intent(in) :: reg
+        type(sf_map_t), intent(in) :: map
+        real(dp), intent(in) :: rho
+        real(dp), intent(out) :: x(:, :, :), b(:, :, :), jac(:, :)
+        integer, intent(out) :: status
+        real(dp) :: psi(0:map%degree, 0:1, 0:map%mpol)
+        integer :: e
+        call sf_map_radial_basis(map, rho, e, psi, status)
+        if (status /= SF_OK) then
+            status = MRX_BAD_INPUT
+            return
+        end if
+        call field_on_grid(reg, map, e, psi, x, b, jac)
+        status = MRX_OK
+    end subroutine
+
+    subroutine field_on_grid(reg, map, e, psi, x, b, jac)
+        type(mrx_region_t), intent(in) :: reg
+        type(sf_map_t), intent(in) :: map
+        integer, intent(in) :: e
+        real(dp), intent(in) :: psi(0:, 0:, 0:)
+        real(dp), intent(out) :: x(:, :, :), b(:, :, :), jac(:, :)
         real(dp) :: a(map%nmode, 0:1, 3), u(map%ntheta, map%nphi, 10)
         real(dp) :: v(map%ntheta, map%nphi, 6), rad, h(map%ntheta, map%nphi, 21)
         complex(dp) :: coef(map%nmode), grid(map%ntheta, map%nphi)
-        integer :: i, k, e, c
-        e = map%elem(r)
-        call sf_radial_values(map, r, map%y, a)
+        integer :: i, k, c, d, f
+        do f = 1, 3
+            do d = 0, 1
+                do k = 1, map%nmode
+                    a(k, d, f) = sum(psi(:, d, map%m(k))*map%y(e:e + map%degree, k, f))
+                end do
+            end do
+        end do
         call sf_point_fields(map, a, u)
         do i = 1, 6
             c = vcomp(i)
             do k = 1, map%nmode
-                rad = sum(map%psi(:, vrho(i), reg%meff(k, c), r)*reg%y(e:e + reg%degree, k, c))
+                rad = sum(psi(:, vrho(i), reg%meff(k, c))*reg%y(e:e + reg%degree, k, c))
                 coef(k) = rad*form_factor(map, vform(i), k)
             end do
             call sf_synthesize(map, coef, grid)

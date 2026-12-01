@@ -34,7 +34,7 @@ module milca_spline_fourier_map
     public :: sf_map_centroid_axis, sf_map_solve_stationary
     public :: sf_boundary_force_t, sf_gauge_basis
     ! Basis and transform helpers for the relaxed regions (milca_mrx_beltrami).
-    public :: radial_values, point_fields, analyse, synthesize
+    public :: radial_values, point_fields, analyse, synthesize, sf_map_radial_basis
     integer, parameter, public :: SF_OK = 0, SF_BAD_INPUT = 1, SF_FOLDED = 2, &
         SF_NOT_CONVERGED = 3, SF_SINGULAR = 4
     integer, parameter, public :: SF_R = 1, SF_Z = 2, SF_LAMBDA = 3
@@ -504,6 +504,27 @@ contains
                 end do
             end do
         end do
+    end subroutine
+
+    subroutine sf_map_radial_basis(map, rho, e, psi, status)
+        ! Regular basis at any rho in [0, 1], like map%psi at a quadrature
+        ! point: psi(a, d, m) for slot e + a of element e.
+        type(sf_map_t), intent(in) :: map
+        real(dp), intent(in) :: rho
+        integer, intent(out) :: e, status
+        real(dp), intent(out) :: psi(0:, 0:, 0:)
+        type(bspline_workspace_t) :: ws
+        type(fortnum_status_t) :: fstat
+        real(dp) :: dv(0:1, map%nbasis)
+        status = SF_BAD_INPUT
+        if (rho < 0 .or. rho > 1) return
+        call bspline_init(ws, map%degree + 1, map%nelem + 1, fstat)
+        call bspline_set_knots(ws, map%breaks, fstat)
+        call bspline_eval_deriv(ws, rho, 1, dv, fstat)
+        if (fstat%code /= FORTNUM_OK) return
+        e = min(map%nelem, 1 + count(map%breaks(1:map%nelem - 1) <= rho))
+        call regular_basis(map, e, dv, psi)
+        status = SF_OK
     end subroutine
 
     subroutine sf_map_set_profiles(map, profile, phiedge)
