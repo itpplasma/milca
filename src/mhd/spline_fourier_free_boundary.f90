@@ -22,7 +22,7 @@ module milca_spline_fourier_free_boundary
         SF_OK, SF_BAD_INPUT, SF_R, SF_Z
     implicit none
     private
-    public :: sf_external_field_t, sf_vacuum_t, sf_vacuum_init, sf_vacuum_field
+    public :: sf_external_field_t, sf_vacuum_t, sf_vacuum_init, sf_vacuum_field, sf_vacuum_export
     public :: sf_vacuum_circulation, sf_mgrid_field_t
     real(dp), parameter :: pi = acos(-1.0_dp), mu0_si = 4.0e-7_dp*pi
 
@@ -293,6 +293,40 @@ contains
         vac%q = reshape(rhs(1:ns), [vac%nst, vac%nb])
         vac%solves = vac%solves + 1
         status = SF_OK
+    end subroutine
+
+    subroutine sf_vacuum_export(vac, dir, status)
+        ! dir/sources.txt: the point sources of one period (x, y, z in m,
+        ! strength in T m^2) and dir/boundary.txt: |B_t| (T) of the exterior
+        ! field on a 64 x 32 grid of Gamma over one period.
+        type(sf_vacuum_t), intent(inout) :: vac
+        character(*), intent(in) :: dir
+        integer, intent(out) :: status
+        integer, parameter :: nt = 64, np = 32
+        real(dp) :: th(nt*np), ph(nt*np), bt(3, nt*np), x(3, nt*np)
+        real(dp), allocatable :: strength(:)
+        integer :: u, i, j, k
+        do j = 1, np
+            do i = 1, nt
+                th(i + (j - 1)*nt) = 2*pi*(i - 1)/nt
+                ph(i + (j - 1)*nt) = 2*pi*(j - 1)/(np*vac%nfp)
+            end do
+        end do
+        call sf_vacuum_field(vac, th, ph, bt, status, xout=x)
+        if (status /= SF_OK) return
+        strength = reshape(matmul(vac%q, transpose(vac%w)), [size(vac%ys, 2)])
+        open (newunit=u, file=trim(dir)//'/sources.txt', status='replace')
+        write (u, '(a)') '# x y z (m) strength (T m^2), one field period'
+        do k = 1, size(vac%ys, 2)
+            write (u, '(4es18.9)') vac%ys(:, k), strength(k)
+        end do
+        close (u)
+        open (newunit=u, file=trim(dir)//'/boundary.txt', status='replace')
+        write (u, '(a)') '# theta phi x y z (m) |B_t| (T), one field period'
+        do k = 1, nt*np
+            write (u, '(6es18.9)') th(k), ph(k), x(:, k), norm2(bt(:, k))
+        end do
+        close (u)
     end subroutine
 
     subroutine sf_vacuum_field(vac, theta, phi, bt, status, xout, normal, refactor)
