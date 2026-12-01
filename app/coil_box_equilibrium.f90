@@ -172,7 +172,7 @@ program coil_box_equilibrium
         if (distance > max_trace_distance) error stop 'trace distance'
     end if
     if (any(island_turns > 0)) then
-        call island_chains(total, field, map, island_turns, island_m, island_n, &
+        call island_chains(total, field, map, period, island_turns, island_m, island_n, &
             island_bracket, island_reach, distance)
         write (*, '(a,es11.3)') 'largest box / Biot-Savart periodic-point distance (m)= ', &
             distance
