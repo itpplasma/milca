@@ -39,7 +39,7 @@ program milca_mrxmhd
     integer :: mpol, ntor, nelem, degree, i, status, iterations, u, k, nb, mb, nperiod, l, ip, nreg
     real(dp), allocatable :: pts(:, :), orb(:, :), fx(:, :, :), fb(:, :, :), fj(:, :)
     integer :: norb, il
-    real(dp) :: t0, t1, jerr
+    real(dp) :: t0, t1, jerr, jmin, jmax
     integer(8) :: w0, w1, wrate
     if (command_argument_count() < 1) error stop 'usage: milca_mrxmhd INPUT.toml [mpol ntor nelem degree]'
     call get_command_argument(1, path)
@@ -144,6 +144,19 @@ program milca_mrxmhd
         ' s  wall (setup and solve) ', real(w1 - w0, dp)/wrate, ' s'
     print '(a,3f9.2)', 'wall s: assembly, factorisation, Jacobian columns ', eq%t_assemble, &
         eq%t_factor, eq%t_jacobian
+    print '(a,*(l2))', 'Cholesky factor per region ', [(eq%reg(i)%cholesky, i=1, nreg)]
+    do i = 1, nreg
+        jmin = huge(1.0_dp); jmax = -huge(1.0_dp)
+        allocate (fx(eq%map(i)%ntheta, eq%map(i)%nphi, 3), fb(eq%map(i)%ntheta, eq%map(i)%nphi, 3), &
+                  fj(eq%map(i)%ntheta, eq%map(i)%nphi))
+        do k = 1, eq%map(i)%nrad
+            call mrx_field_grid(eq%reg(i), eq%map(i), k, fx, fb, fj)
+            jmin = min(jmin, minval(fj)); jmax = max(jmax, maxval(fj))
+        end do
+        deallocate (fx, fb, fj)
+        print '(a,i2,a,2es11.3,a)', 'region ', i, '  Jacobian min, max ', jmin, jmax, &
+            merge('  (folded)', '          ', jmin*jmax <= 0)
+    end do
     print '(a,*(es14.6))', 'mu     ', eq%mu
     print '(a,*(es14.6))', 'psi_t  ', eq%psi_t
     print '(a,*(es14.6))', 'psi_p  ', eq%psi_p
