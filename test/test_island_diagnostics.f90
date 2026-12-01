@@ -10,6 +10,10 @@ module island_diagnostic_fixture
     type, extends(equilibrium_field_t) :: pendulum_t
         real(dp) :: eps = 1.0e-3_dp, alpha = 0.6_dp
         logical :: zero_toroidal = .false.
+        ! R -> R + shift sin(periods phi): the section maps at phi = 2 pi k /
+        ! periods are unchanged, the centre leaves the surfaces in between
+        real(dp) :: shift = 0
+        integer :: periods = 1
     contains
         procedure :: sample
     end type
@@ -19,20 +23,24 @@ contains
         real(dp), intent(in) :: points(:, :)
         real(dp), intent(out) :: values(:, :)
         integer, intent(out) :: statuses(:)
-        real(dp) :: x, z, r, theta, phi, vr, vt
+        real(dp) :: x, z, r, theta, phi, vr, vt, rs
         integer :: j
         values = 0; statuses = 0
         do j = 1, size(points, 2)
-            x = points(1, j) - centre(1); z = points(2, j)
+            phi = points(3, j)
+            rs = points(1, j) - field%shift*sin(field%periods*phi)
+            x = rs - centre(1); z = points(2, j)
             r = sqrt(x*x + z*z)
             if (r < 0.2_dp .or. r > 1.3_dp) then
                 statuses(j) = 1
                 cycle
             end if
-            theta = atan2(z, x); phi = points(3, j)
+            theta = atan2(z, x)
             vr = -2*field%eps*sin(2*theta - phi - field%alpha)/r
             vt = 0.5_dp + shear*(r*r/2 - is)
-            values(EQ_BR, j) = (vr*cos(theta) - r*vt*sin(theta))/points(1, j)
+            ! dR/dphi = R B_R/B_phi: the unshifted velocity plus d shift/d phi
+            values(EQ_BR, j) = (vr*cos(theta) - r*vt*sin(theta) + field%shift*field%periods* &
+                cos(field%periods*phi))/points(1, j)
             values(EQ_BZ, j) = (vr*sin(theta) + r*vt*cos(theta))/points(1, j)
             if (.not. field%zero_toroidal) values(EQ_BPHI, j) = 1
         end do
@@ -96,6 +104,19 @@ program test_island_diagnostics
         if (abs(width%label_width - 2*delta) > 2*width%scan_error) &
             error stop 'declared radial label'
     end do
+    ! Shifted geometry, shift 1 m > island radius 0.71 m: sampled on the 4
+    ! sections per turn the width is that of the unshifted pendulum.
+    field%eps = eps(1); field%shift = 1; field%periods = 4
+    opt%section_periods = 4
+    theta = field%alpha/2
+    call island_width(field, [r - 0.18_dp, r + 0.18_dp], r, centre, &
+                      [cos(theta), sin(theta)], 0.0_dp, 64.0_dp, 2, 1, opt, &
+                      action_label, 'I = r^2/2 [m^2]', width, scans=16)
+    print '(a,i0,2es13.5)', 'shifted axis: status, width, unshifted width ', width%status, &
+        width%metres, widths(1)
+    if (width%status /= 0) error stop 'shifted-axis width diagnostic'
+    if (abs(width%metres - widths(1)) > 2*width%scan_error) error stop 'shifted-axis width'
+    field%shift = 0; field%periods = 1; opt%section_periods = 0
     exponent = log(widths(1)/widths(3))/log(eps(1)/eps(3))
     print '(a,f10.6)', 'pendulum width exponent ', exponent
     if (abs(exponent - 0.5_dp) > 0.05_dp) error stop 'pendulum scaling'

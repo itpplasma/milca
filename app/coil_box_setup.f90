@@ -212,7 +212,7 @@ contains
         write (*, '(a,2es11.3,a,i0,a,3f9.4)') 'map Jacobian min/max= ', jmin, jmax, &
             ' failed points= ', bad, ' min at (R,Z,phi)= ', xmin
     end subroutine
-    subroutine island_chains(field, base, map, turns, m, n, bracket, reach, distance)
+    subroutine island_chains(field, base, map, period, turns, m, n, bracket, reach, distance)
         ! Periodic points of the chains closing after turns(k) toroidal turns,
         ! seeded on Z = 0 of the section phi = 0 (the symmetry line of a
         ! stellarator-symmetric box) inside bracket(:, k) (physical R, m), in
@@ -224,7 +224,7 @@ contains
         class(equilibrium_field_t), intent(in) :: field
         type(free_b_field_t), intent(in) :: base
         type(nn_map_t), intent(in) :: map
-        integer, intent(in) :: turns(:), m(:), n(:)
+        integer, intent(in) :: period, turns(:), m(:), n(:)
         real(dp), intent(in) :: bracket(:, :), reach(:)
         ! Largest distance (m) between the box and Biot-Savart points found
         ! in both fields; huge when a chain is missing in either.
@@ -234,6 +234,8 @@ contains
         real(dp) :: c(2), cp(2), pts(2, 2)
         integer :: k, st
         distance = 0
+        ! the axis moves with phi: the libration test samples the sections
+        opt%section_periods = period
         c = ref_centre()
         call nn_map_position(base, map, c, 0.0_dp, cp, st)
         if (st /= 0) error stop 'island_chains: section centre'
@@ -257,6 +259,7 @@ contains
             real(dp), intent(out) :: x(2)
             type(island_point_t) :: pt
             type(island_width_t) :: wd
+            logical :: tried
             real(dp) :: s, dir(2), e(2, 2), y(2), w
             integer :: j, st
             character(5) :: name
@@ -271,7 +274,8 @@ contains
             x = pt%x
             if (mapped) call nn_map_position(base, map, pt%x, 0.0_dp, x, st)
             w = -1
-            if (pt%residue > 0 .and. pt%residue < 1 .and. reach(k) > 0) then
+            tried = pt%residue > 0 .and. pt%residue < 1 .and. reach(k) > 0
+            if (tried) then
                 s = norm2(pt%x - centre); dir = (pt%x - centre)/s
                 call island_width(f, [s - reach(k), s + reach(k)], s, centre, dir, 0.0_dp, &
                     real(32*turns(k), dp), m(k), n(k), opt, section_r, 'R (m)', wd)
@@ -287,6 +291,8 @@ contains
             write (*, '(i5,1x,a,1x,a,2f12.6,2es11.3,f10.5)') k, name, &
                 merge('O', 'X', pt%residue > 0 .and. pt%residue < 1), x, pt%residue, &
                 pt%closure, w
+            if (w < 0 .and. tried) write (*, '(i5,1x,a,a,i0)') k, name, &
+                ' width status ', wd%status
         end subroutine
         function reference_r(r) result(u)
             ! Reference R on Z = 0 that the map takes to physical R on Z = 0,
