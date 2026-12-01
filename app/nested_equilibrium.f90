@@ -131,6 +131,9 @@ program nested_equilibrium
     ! per period; 0: from the source spacing (1 - vacuum_alpha) a)
     real(dp) :: vacuum_alpha
     integer :: vacuum_sources(2)
+    ! > 0: the sources are refined by 3/2 per direction until the relative
+    ! Neumann misfit on the start boundary is at most vacuum_tolerance
+    real(dp) :: vacuum_tolerance
     ! Newton steps per recomputation of the exterior stiffness
     integer :: vacuum_stiffness_every
     type(ideal_fb_t) :: fb
@@ -179,7 +182,7 @@ program nested_equilibrium
         current_type, n_knots, profile_knots, iota_values, iota_slopes, pressure_values, &
         pressure_slopes, current_values, current_slopes, map_ntor, fourier_tolerance, mesh_tolerance, &
         iota_nodes, iota_tolerance, free_boundary, mgrid_file, extcur, mgrid_degree, &
-        vacuum_alpha, vacuum_sources, vacuum_stiffness_every, &
+        vacuum_alpha, vacuum_sources, vacuum_tolerance, vacuum_stiffness_every, &
         coupling_margin, vacuum, chart, parallel_damping, discretisation, radial_elements, &
         map_mpol, lambda_form, angular_points, raxis_cc, zaxis_cs, direction, cemv_chart, &
         deck_raxis_cc, deck_zaxis_cs
@@ -196,7 +199,7 @@ program nested_equilibrium
     mesh_tolerance = 1e-4_dp
     iota_nodes = -1; iota_tolerance = 1e-4_dp
     free_boundary = .false.; mgrid_file = ''; extcur = 0; mgrid_degree = 5
-    vacuum_alpha = 0.6_dp; vacuum_sources = 0; vacuum_stiffness_every = 1
+    vacuum_alpha = 0.6_dp; vacuum_sources = 0; vacuum_tolerance = 0; vacuum_stiffness_every = 1
     coupling_margin = 0.5_dp; vacuum = 'auto'; chart = 'cylindrical'
     iota_type = 'power_series'; pressure_type = 'power_series'; current_type = 'power_series'
     discretisation = 'triangle'; radial_elements = 8; map_mpol = -1; lambda_form = 'harmonic'
@@ -554,43 +557,48 @@ contains
         type(sf_mgrid_field_t) :: coils
         type(sf_vacuum_t) :: vac
         real(dp) :: gamma_old, gscale, gamma_new, f_new, gamma_prev, f_prev
-        integer :: local, k
-        call vacuum_setup(sf, coils, vac)
-        vac%stiffness_every = max(1, vacuum_stiffness_every)
-        sf%fixed(sf%nbasis, :, SF_R:SF_Z) = .false.
-        sf%fixed(sf%nbasis, 1, SF_Z) = .true.
-        ! Newton at a held plasma current, then the next current by secant
-        ! steps on the solution's current, until they agree to the tolerance
-        vac%hold_circulation = .true.
-        call sf_vacuum_circulation(sf, vac%circulation, local)
-        do k = 1, 30
-            if (k == 1) then
-                call sf_map_solve(sf, tolerance, max_iterations, sf_report, solve_status, &
-                    verbose=sf_verbose(), boundary=vac)
-                gscale = sf_report%initial_gradient
-            else
-                call sf_map_solve(sf, tolerance, max_iterations, sf_report, solve_status, &
-                    verbose=sf_verbose(), boundary=vac, gradient_scale=gscale)
-            end if
-            ! secant on f(Gamma) = Gamma_plasma(Gamma) - Gamma
-            gamma_old = vac%circulation
-            call sf_vacuum_circulation(sf, gamma_new, local)
-            f_new = gamma_new - gamma_old
-            print '(a,i0,a,i0,a,i0,a,f9.2,a,es20.12,es10.2)', 'spline_fourier free boundary: status ', &
-                solve_status, ', Newton ', sf_report%iterations, ', vacuum fits ', vac%solves, &
-                ', vacuum s ', vac%field_seconds, ', circulation T m ', gamma_new, f_new/gamma_old
-            if (solve_status /= SF_OK .and. solve_status /= SF_NOT_CONVERGED) exit
-            if (abs(f_new) <= tolerance*abs(gamma_old)) exit
-            if (k == 1 .or. f_new == f_prev) then
-                vac%circulation = gamma_new
-            else
-                vac%circulation = gamma_old - f_new*(gamma_old - gamma_prev)/(f_new - f_prev)
-            end if
-            gamma_prev = gamma_old; f_prev = f_new
+        integer :: local, k, pass
+        ! with vacuum_tolerance, the sources are refined on the solved
+        ! boundary and the solve repeated until its misfit is within it
+        do pass = 1, 3
+            call vacuum_setup(sf, coils, vac)
+            vac%stiffness_every = max(1, vacuum_stiffness_every)
+            sf%fixed(sf%nbasis, :, SF_R:SF_Z) = .false.
+            sf%fixed(sf%nbasis, 1, SF_Z) = .true.
+            ! Newton at a held plasma current, then the next current by secant
+            ! steps on the solution's current, until they agree to the tolerance
+            vac%hold_circulation = .true.
+            call sf_vacuum_circulation(sf, vac%circulation, local)
+            do k = 1, 30
+                if (k == 1) then
+                    call sf_map_solve(sf, tolerance, max_iterations, sf_report, solve_status, &
+                        verbose=sf_verbose(), boundary=vac)
+                    gscale = sf_report%initial_gradient
+                else
+                    call sf_map_solve(sf, tolerance, max_iterations, sf_report, solve_status, &
+                        verbose=sf_verbose(), boundary=vac, gradient_scale=gscale)
+                end if
+                ! secant on f(Gamma) = Gamma_plasma(Gamma) - Gamma
+                gamma_old = vac%circulation
+                call sf_vacuum_circulation(sf, gamma_new, local)
+                f_new = gamma_new - gamma_old
+                print '(a,i0,a,i0,a,i0,a,f9.2,a,es20.12,es10.2)', 'spline_fourier free boundary: status ', &
+                    solve_status, ', Newton ', sf_report%iterations, ', vacuum fits ', vac%solves, &
+                    ', vacuum s ', vac%field_seconds, ', circulation T m ', gamma_new, f_new/gamma_old
+                if (solve_status /= SF_OK .and. solve_status /= SF_NOT_CONVERGED) exit
+                if (abs(f_new) <= tolerance*abs(gamma_old)) exit
+                if (k == 1 .or. f_new == f_prev) then
+                    vac%circulation = gamma_new
+                else
+                    vac%circulation = gamma_old - f_new*(gamma_old - gamma_prev)/(f_new - f_prev)
+                end if
+                gamma_prev = gamma_old; f_prev = f_new
+            end do
+            print '(a,es10.3,a,i0,a,es10.3)', 'spline_fourier free boundary: Neumann fit residual ', &
+                vac%fit_residual, ', sources ', size(vac%ys, 2), ', stiffness asymmetry ', vac%asymmetry
+            if (solve_status == SF_FOLDED) call fail('spline_fourier: the free-boundary map folds')
+            if (.not. vacuum_tolerance > 0 .or. vac%fit_residual <= vacuum_tolerance) exit
         end do
-        print '(a,es10.3,a,i0,a,es10.3)', 'spline_fourier free boundary: Neumann fit residual ', &
-            vac%fit_residual, ', sources ', size(vac%ys, 2), ', stiffness asymmetry ', vac%asymmetry
-        if (solve_status == SF_FOLDED) call fail('spline_fourier: the free-boundary map folds')
     end subroutine
 
     subroutine vacuum_setup(sf, coils, vac)
@@ -602,7 +610,8 @@ contains
         type(mgrid_t) :: grid
         real(dp), allocatable :: axis(:, :)
         real(dp) :: x(3), b(3), jac, phi, align
-        integer :: local, k, nax
+        real(dp), allocatable :: g(:, :, :)
+        integer :: local, k, nax, ns(2), level
         call mgrid_read(trim(mgrid_file), grid, local, message)
         if (local /= 0) call fail('mgrid: '//trim(message))
         if (mod(nfp, grid%nfp) /= 0) call fail('mgrid: the field periods of the grid do not divide nfp')
@@ -631,6 +640,23 @@ contains
         end if
         if (local /= SF_OK) call fail('spline_fourier: free-boundary vacuum setup')
         vac%stiffness_every = max(1, vacuum_stiffness_every)
+        if (.not. vacuum_tolerance > 0) return
+        allocate (g(sf%nbasis, sf%nmode, sf%nband))
+        do level = 0, 8
+            g = 0
+            call vac%force(sf, g, local)
+            if (local /= SF_OK) call fail('spline_fourier: free-boundary vacuum fit')
+            print '(a,2i5,a,es10.3)', 'spline_fourier free boundary: sources ', vac%nst, &
+                (vac%nb - 1)/2, ', Neumann misfit ', vac%fit_residual
+            if (vac%fit_residual <= vacuum_tolerance) return
+            ns = [ceiling(1.5_dp*vac%nst), ceiling(1.5_dp*max(1, (vac%nb - 1)/2))]
+            if (all(sf%n == 0)) ns(2) = 0
+            vac = sf_vacuum_t()
+            call sf_vacuum_init(vac, sf, coils, axis, local, alpha=vacuum_alpha, nsource=ns)
+            if (local /= SF_OK) call fail('spline_fourier: free-boundary vacuum setup')
+            vac%stiffness_every = max(1, vacuum_stiffness_every)
+        end do
+        call fail('spline_fourier: vacuum_tolerance not reached with 8 refinements')
     end subroutine
 
     subroutine cemv_free_boundary(fm, sf, report)
@@ -644,44 +670,49 @@ contains
         type(sf_vacuum_t) :: vac
         type(sf_map_t) :: start
         real(dp) :: gamma_old, gamma_new, f_new, gamma_prev, f_prev, gscale
-        integer :: local, k
-        call vacuum_setup(sf, coils, vac)
+        integer :: local, k, pass
+        ! with vacuum_tolerance, the sources are refined on the solved
+        ! boundary and the solve repeated until its misfit is within it
         start = sf
-        vac%hold_circulation = .true.
-        ! the Schur complement is solved by LU: Newton takes the exact dF/dc
-        vac%symmetric = .false.
-        call sfu_circulation(fm, sf, vac%circulation, local)
-        if (local /= SFU_OK) call fail('cemv: wall circulation')
-        do k = 1, 30
-            if (k == 1) then
-                call sfu_solve_free(fm, sf, vac, tolerance, max_iterations, report, solve_status, &
-                    verbose=sf_verbose())
-                gscale = report%initial_gradient
-            else
-                call sfu_solve_free(fm, sf, vac, tolerance, max_iterations, report, solve_status, &
-                    verbose=sf_verbose(), gradient_scale=gscale)
-            end if
-            gamma_old = vac%circulation
-            call sfu_circulation(fm, sf, gamma_new, local)
+        do pass = 1, 3
+            call vacuum_setup(sf, coils, vac)
+            vac%hold_circulation = .true.
+            ! the Schur complement is solved by LU: Newton takes the exact dF/dc
+            vac%symmetric = .false.
+            call sfu_circulation(fm, sf, vac%circulation, local)
             if (local /= SFU_OK) call fail('cemv: wall circulation')
-            f_new = gamma_new - gamma_old
-            print '(a,i0,a,i0,a,i0,a,f9.2,a,es20.12,es10.2)', 'cemv free boundary: status ', &
-                solve_status, ', Newton ', report%iterations, ', vacuum fits ', vac%solves, &
-                ', vacuum s ', vac%field_seconds, ', circulation T m ', gamma_new, f_new/gamma_old
-            if (solve_status /= SFU_OK .and. solve_status /= SFU_NOT_CONVERGED) exit
-            if (abs(f_new) <= tolerance*abs(gamma_old)) exit
-            if (k == 1 .or. f_new == f_prev) then
-                vac%circulation = gamma_new
-            else
-                vac%circulation = gamma_old - f_new*(gamma_old - gamma_prev)/(f_new - f_prev)
-            end if
-            gamma_prev = gamma_old; f_prev = f_new
+            do k = 1, 30
+                if (k == 1) then
+                    call sfu_solve_free(fm, sf, vac, tolerance, max_iterations, report, solve_status, &
+                        verbose=sf_verbose())
+                    gscale = report%initial_gradient
+                else
+                    call sfu_solve_free(fm, sf, vac, tolerance, max_iterations, report, solve_status, &
+                        verbose=sf_verbose(), gradient_scale=gscale)
+                end if
+                gamma_old = vac%circulation
+                call sfu_circulation(fm, sf, gamma_new, local)
+                if (local /= SFU_OK) call fail('cemv: wall circulation')
+                f_new = gamma_new - gamma_old
+                print '(a,i0,a,i0,a,i0,a,f9.2,a,es20.12,es10.2)', 'cemv free boundary: status ', &
+                    solve_status, ', Newton ', report%iterations, ', vacuum fits ', vac%solves, &
+                    ', vacuum s ', vac%field_seconds, ', circulation T m ', gamma_new, f_new/gamma_old
+                if (solve_status /= SFU_OK .and. solve_status /= SFU_NOT_CONVERGED) exit
+                if (abs(f_new) <= tolerance*abs(gamma_old)) exit
+                if (k == 1 .or. f_new == f_prev) then
+                    vac%circulation = gamma_new
+                else
+                    vac%circulation = gamma_old - f_new*(gamma_old - gamma_prev)/(f_new - f_prev)
+                end if
+                gamma_prev = gamma_old; f_prev = f_new
+            end do
+            print '(a,es10.3,a,i0,a,es10.3)', 'cemv free boundary: Neumann fit residual ', &
+                vac%fit_residual, ', sources ', size(vac%ys, 2), ', stiffness asymmetry ', &
+                vac%asymmetry
+            print '(a,es10.3)', 'cemv free boundary: max boundary shift from the VMEC-direction ' &
+                //'free boundary (m) ', boundary_shift(start, sf)
+            if (.not. vacuum_tolerance > 0 .or. vac%fit_residual <= vacuum_tolerance) exit
         end do
-        print '(a,es10.3,a,i0,a,es10.3)', 'cemv free boundary: Neumann fit residual ', &
-            vac%fit_residual, ', sources ', size(vac%ys, 2), ', stiffness asymmetry ', &
-            vac%asymmetry
-        print '(a,es10.3)', 'cemv free boundary: max boundary shift from the VMEC-direction ' &
-            //'free boundary (m) ', boundary_shift(start, sf)
     end subroutine
 
     real(dp) function boundary_shift(a, b) result(shift)

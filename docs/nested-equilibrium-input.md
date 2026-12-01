@@ -208,7 +208,11 @@ the plasma to the Neumann data of the coil field
 iota only and no Gamma_c. `vacuum_alpha` (default 0.6) scales the m > 0 boundary
 coefficients to the source surface, `vacuum_sources = n_theta, n_h` sets the
 source lines and the degree of their toroidal strength (default from the
-source spacing (1 - vacuum_alpha) a and 2 ntor + 2), and
+source spacing (1 - vacuum_alpha) a and 2 ntor + 2), `vacuum_tolerance`
+(default 0: off) the largest relative Neumann misfit of the source fit on
+the solved boundary (the sources are refined by 3/2 per direction until the
+fit meets it, and the solve is repeated from the solution while the moved
+boundary does not), and
 `vacuum_stiffness_every` (default 1) the Newton steps per recomputation of
 the exterior stiffness (2 n_mode refits each). A deck whose plasma field
 is reversed against the coil field at the edge (a negative toroidal flux
