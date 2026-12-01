@@ -1,17 +1,22 @@
 program milca_mrxmhd
     ! Multi-region relaxed equilibrium from a SPECTRE input
     ! (docs/equilibrium-mrxmhd.md):
-    !     milca_mrxmhd INPUT.toml [mpol ntor nelem degree nperiod]
+    !     milca_mrxmhd INPUT.toml [mpol ntor nelem degree nperiod [COILS CURRENTS]]
     ! Stellarator-symmetric surfaces, lconstraint 0 (mu and fluxes given) or
     ! 3 at zero current. Free boundary (lfreebound 1) adds the vacuum region
     ! up to the computational boundary with SPECTRE's vns, curtor and curpol. The interfaces of the input start
     ! Newton. Writes the Newton history, mu, the poloidal fluxes and the force
     ! residual to standard output and the interfaces to INPUT.toml.mrx. With
     ! nperiod > 0 also a Poincare section at phi = 0 (8 lines per region over
-    ! nperiod field periods) to INPUT.toml.poincare.
+    ! nperiod field periods) to INPUT.toml.poincare. With a coil table and
+    ! currents (milca_coils_3d formats) a free-boundary solve takes the normal
+    ! field and the poloidal current on the computational boundary from the
+    ! coils and drops stellarator symmetry, which the input's vns assumes.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_import_desc_spectre, only: spectre_mrx_t, import_spectre_mrx
     use milca_mrx_beltrami, only: mrx_field_grid
+    use milca_mrx_coils, only: mrx_coil_boundary
+    use milca_coils_3d, only: coil_set_t, coil_set_read, coil_read_currents
     use milca_spline_fourier_map, only: sf_map_t, sf_map_init, sf_map_set_boundary, &
         sf_map_centroid_axis, SF_OK
     use milca_mrx_equilibrium, only: mrx_equilibrium_t, mrx_eq_init, mrx_eq_solve, &
@@ -23,7 +28,10 @@ program milca_mrxmhd
     character(len=:), allocatable :: message
     character(512) :: path, arg
     real(dp), allocatable :: x(:, :, :), psi_t(:), psi_p(:), zero(:), c_out(:), c_in(:)
-    real(dp), allocatable :: raxis(:), zaxis(:), bnd(:, :, :), bn(:)
+    real(dp), allocatable :: raxis(:), zaxis(:), bnd(:, :, :), bn(:), bnc(:), xa(:, :, :), currents(:)
+    type(coil_set_t) :: coils
+    logical :: use_coils
+    real(dp) :: c_phi
     integer :: mpol, ntor, nelem, degree, i, status, iterations, u, k, nb, mb, nperiod, l, ip, nreg
     real(dp), allocatable :: pts(:, :), orb(:, :), fx(:, :, :), fb(:, :, :), fj(:, :)
     integer :: norb, il
@@ -38,6 +46,7 @@ program milca_mrxmhd
     if (command_argument_count() >= 4) call int_arg(4, nelem)
     if (command_argument_count() >= 5) call int_arg(5, degree)
     if (command_argument_count() >= 6) call int_arg(6, nperiod)
+    use_coils = command_argument_count() >= 8
     mpol = min(mpol, d%mpol); ntor = min(ntor, d%ntor)
     if (d%lconstraint /= 0 .and. d%lconstraint /= 3) error stop 'lconstraint other than 0 or 3'
     if (d%lconstraint == 3 .and. maxval(abs([d%ivolume, d%isurf])) > 1e-10_dp) &
@@ -78,9 +87,28 @@ program milca_mrxmhd
                 bn(k) = d%vns(scratch%n(k), scratch%m(k))
             end if
         end do
-        call mrx_eq_init(eq, d%nfp, mpol, ntor, nelem, degree, x, raxis, zaxis, [d%mu(:d%nvol), 0.0_dp], &
-                         [d%pressure(:d%nvol), 0.0_dp], psi_t, psi_p, status, c_out=zero, c_in=zero, &
-                         bn=bn, c_phi=d%curpol)
+        if (use_coils) then
+            call get_command_argument(7, arg)
+            call coil_set_read(coils, trim(arg), status)
+            if (status /= 0) error stop 'coil table'
+            allocate (currents(coils%ncoil))
+            call get_command_argument(8, arg)
+            call coil_read_currents(trim(arg), coils%ncoil, currents, status)
+            if (status /= 0) error stop 'coil currents'
+            allocate (xa(scratch%nmode, 4, nreg), bnc(scratch%nmode))
+            xa = 0
+            xa(:, 1:2, :) = x
+            call mrx_coil_boundary(scratch, xa(:, :, nreg), coils, currents, bn, bnc, c_phi)
+            print '(a,es12.4,a,es12.4,a,es12.4)', 'coils: toroidal circulation ', c_phi, &
+                ' (input curpol ', d%curpol, ')  max |vnc|/max |vns| ', maxval(abs(bnc))/maxval(abs(bn))
+            call mrx_eq_init(eq, d%nfp, mpol, ntor, nelem, degree, xa, raxis, zaxis, [d%mu(:d%nvol), 0.0_dp], &
+                             [d%pressure(:d%nvol), 0.0_dp], psi_t, psi_p, status, c_out=zero, c_in=zero, &
+                             bn=bn, c_phi=c_phi, rsaxis=0*raxis, zcaxis=0*zaxis, bnc=bnc)
+        else
+            call mrx_eq_init(eq, d%nfp, mpol, ntor, nelem, degree, x, raxis, zaxis, [d%mu(:d%nvol), 0.0_dp], &
+                             [d%pressure(:d%nvol), 0.0_dp], psi_t, psi_p, status, c_out=zero, c_in=zero, &
+                             bn=bn, c_phi=d%curpol)
+        end if
     else if (d%lconstraint == 3) then
         call mrx_eq_init(eq, d%nfp, mpol, ntor, nelem, degree, x, raxis, zaxis, d%mu(:d%nvol), &
                          d%pressure(:d%nvol), psi_t, psi_p, status, c_out=zero, c_in=zero)
@@ -112,10 +140,10 @@ program milca_mrxmhd
             '  at theta/pi ', eq%force_at(2, i)/acos(-1.0_dp), '  phi nfp/pi ', eq%force_at(3, i)*d%nfp/acos(-1.0_dp)
     end do
     open (newunit=u, file=trim(path)//'.mrx', status='replace', action='write')
-    write (u, '(a)') '# interface m n rbc zbs (cos/sin(m theta - n nfp phi))'
+    write (u, '(a)') '# interface m n rbc zbs [rbs zbc] (cos/sin(m theta - n nfp phi))'
     do i = 1, nreg
         do k = 1, eq%nmode
-            write (u, '(3i5,2es24.16)') i, eq%map(1)%m(k), eq%map(1)%n(k), eq%x(k, :, i)
+            write (u, '(3i5,*(es24.16))') i, eq%map(1)%m(k), eq%map(1)%n(k), eq%x(k, :, i)
         end do
     end do
     close (u)

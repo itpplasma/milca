@@ -11,17 +11,18 @@ program test_mrx_free_boundary
     !     test_mrx_free_boundary DATADIR
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_spline_fourier_map, only: sf_map_t, sf_map_init, sf_map_set_boundary, &
-        sf_map_centroid_axis, sf_map_initial, SF_OK, analyse
+        sf_map_centroid_axis, sf_map_initial, SF_OK
     use milca_mrx_beltrami, only: mrx_region_t, mrx_init, mrx_set_trace, mrx_field_grid, &
         mrx_vector_field, MRX_OK
     use milca_mrx_equilibrium, only: mrx_equilibrium_t, mrx_eq_init, mrx_eq_solve, mrx_eq_check, &
         MRX_EQ_OK
     use milca_coils_3d, only: coil_set_t, coil_set_from_polylines, coil_set_a_cart, coil_set_b_cart
+    use milca_mrx_coils, only: mrx_coil_boundary
     implicit none
     real(dp), parameter :: pi = acos(-1.0_dp), widen = 1.25_dp
     integer, parameter :: mpol = 6, ntor = 4, nelem = 6, degree = 3
     type(coil_set_t) :: coils
-    real(dp), allocatable :: currents(:), bnd(:, :, :), x(:, :, :), bn(:), err(:)
+    real(dp), allocatable :: currents(:), bnd(:, :, :), x(:, :, :), bn(:), bnc(:), err(:)
     type(sf_map_t) :: mp, md
     type(mrx_equilibrium_t) :: eq
     real(dp) :: raxis(0:ntor), zaxis(0:ntor), psi_plasma, psi_total, c_phi, jerr
@@ -35,7 +36,8 @@ program test_mrx_free_boundary
     call sf_map_centroid_axis(mp, raxis, zaxis)
     psi_plasma = toroidal_flux(mp)
     psi_total = toroidal_flux(md)
-    call normal_field(md, bn, c_phi)
+    allocate (bn(md%nmode), bnc(md%nmode))
+    call mrx_coil_boundary(md, md%y(md%nbasis, :, 1:2), coils, currents, bn, bnc, c_phi)
     print '(a,3es14.6)', 'coil toroidal flux in the boundary, in D, circulation on D ', &
         psi_plasma, psi_total, c_phi
     allocate (x(mp%nmode, 2, 2))
@@ -116,44 +118,6 @@ contains
         psi = 2*pi*reg%y(reg%nbasis, 1, 1)
     end function
 
-    subroutine normal_field(map, b, cphi)
-        ! b^rho = B . (dX/dtheta x dX/dphi) of the coils on rho = 1 as sin
-        ! coefficients per mode, and oint B . dX/dphi dphi averaged over theta
-        type(sf_map_t), intent(in) :: map
-        real(dp), allocatable, intent(out) :: b(:)
-        real(dp), intent(out) :: cphi
-        real(dp) :: g(map%ntheta, map%nphi), xt(3), xp(3), bc(3), r, z, rt, zt, rp, zp, ph
-        complex(dp) :: spec(-map%mpol:map%mpol, -map%ntor:map%ntor)
-        integer :: i, j, k
-        cphi = 0
-        do j = 1, map%nphi
-            do i = 1, map%ntheta
-                r = 0; z = 0; rt = 0; zt = 0; rp = 0; zp = 0
-                do k = 1, map%nmode
-                    ph = map%m(k)*map%theta(i) - map%n(k)*map%nfp*map%phi(j)
-                    r = r + map%y(map%nbasis, k, 1)*cos(ph)
-                    z = z + map%y(map%nbasis, k, 2)*sin(ph)
-                    rt = rt - map%m(k)*map%y(map%nbasis, k, 1)*sin(ph)
-                    zt = zt + map%m(k)*map%y(map%nbasis, k, 2)*cos(ph)
-                    rp = rp + map%n(k)*map%nfp*map%y(map%nbasis, k, 1)*sin(ph)
-                    zp = zp - map%n(k)*map%nfp*map%y(map%nbasis, k, 2)*cos(ph)
-                end do
-                call coil_b([r, map%phi(j), z], bc)
-                ! (R, phi, Z) components: dX/dtheta = (rt, 0, zt), dX/dphi = (rp, r, zp)
-                xt = [rt, 0.0_dp, zt]; xp = [rp, r, zp]
-                g(i, j) = bc(1)*(xt(2)*xp(3) - xt(3)*xp(2)) + bc(2)*(xt(3)*xp(1) - xt(1)*xp(3)) &
-                    + bc(3)*(xt(1)*xp(2) - xt(2)*xp(1))
-                cphi = cphi + 2*pi*(bc(1)*rp + bc(2)*r + bc(3)*zp)/(map%ntheta*map%nphi)
-            end do
-        end do
-        ! the (R, phi, Z) frame is right-handed, dX/dtheta x dX/dphi as in b^rho
-        call analyse(map, g, map%mpol, map%ntor, spec)
-        allocate (b(map%nmode))
-        b(1) = 0
-        do k = 2, map%nmode
-            b(k) = aimag(spec(map%m(k), map%n(k)))*2/(map%ntheta*map%nphi)
-        end do
-    end subroutine
 
     function region_errors(e) result(er)
         ! rms of |B - B_coils|/|B_coils| on the quadrature grid of each region
