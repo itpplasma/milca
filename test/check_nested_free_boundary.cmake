@@ -5,7 +5,9 @@
 # 1e-4, edge iota 1e-3). The exterior Steklov-Poincare coupling is exact,
 # so the equilibrium does not depend on where Gamma_c lies.
 # With VACUA (for example "bem;shell") the solves run at the first margin
-# with each vacuum instead, and must give the same equilibrium.
+# with each vacuum instead, and must give the same equilibrium. The first
+# solve exports its surfaces (MILCA_NESTED_EXPORT), and the exported s = 1
+# surface must enclose the solved volume.
 file(MAKE_DIRECTORY "${WORK}")
 execute_process(COMMAND "${MGRID}" tokamak "${WORK}/mgrid_tokamak.nc"
     RESULT_VARIABLE status OUTPUT_VARIABLE output ERROR_VARIABLE errors)
@@ -32,6 +34,12 @@ foreach(case ${cases})
     file(WRITE "${WORK}/margin-${margin}/input.nml" "${text}")
     file(CREATE_LINK "${WORK}/mgrid_tokamak.nc" "${WORK}/margin-${margin}/mgrid_tokamak.nc"
         COPY_ON_ERROR)
+    if(values STREQUAL "")
+        file(REMOVE_RECURSE "${WORK}/margin-${margin}/export")
+        set(ENV{MILCA_NESTED_EXPORT} "${WORK}/margin-${margin}/export")
+    else()
+        unset(ENV{MILCA_NESTED_EXPORT})
+    endif()
     execute_process(COMMAND "${APP}" --config input.nml
         WORKING_DIRECTORY "${WORK}/margin-${margin}"
         RESULT_VARIABLE status OUTPUT_VARIABLE output ERROR_VARIABLE errors)
@@ -50,6 +58,14 @@ foreach(case ${cases})
             message(FATAL_ERROR "no converged result: ${check_output}${errors}")
         endif()
         message(STATUS "margin ${margin}: raxis, wb, volume, iota edge ${values}")
+        execute_process(COMMAND "${CHECK}"
+            "${WORK}/margin-${margin}/output/nested_equilibrium.nc" boundary
+            "${WORK}/margin-${margin}/export/surface_s1.00.txt"
+            RESULT_VARIABLE status OUTPUT_VARIABLE check_output ERROR_VARIABLE errors)
+        if(NOT status EQUAL 0)
+            message(FATAL_ERROR "exported boundary check failed: ${check_output}${errors}")
+        endif()
+        message(STATUS "${check_output}")
     else()
         separate_arguments(expected UNIX_COMMAND "${values}")
         execute_process(COMMAND "${CHECK}"

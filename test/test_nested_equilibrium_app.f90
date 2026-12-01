@@ -6,6 +6,8 @@ program test_nested_equilibrium_app
     ! result must instead report converged = false and a failure reason, which
     ! contains the word given as WB (when given). With RAXIS a .nc file, the
     ! expected values are that result's (the same equilibrium solved otherwise).
+    ! With RAXIS = boundary and WB the exported surface_s1.00.txt, the volume
+    ! enclosed by that surface must be the result's volume_p to 1e-3.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use netcdf, only: nf90_open, nf90_close, nf90_inq_varid, nf90_get_var, &
         nf90_get_att, NF90_NOWRITE, NF90_NOERR, NF90_GLOBAL
@@ -17,6 +19,11 @@ program test_nested_equilibrium_app
     logical :: check_iota
     integer :: ncid, k
     call get_command_argument(1, path)
+    call get_command_argument(2, arg)
+    if (trim(arg) == 'boundary') then
+        call check_boundary()
+        stop
+    end if
     expected = -1
     check_iota = command_argument_count() >= 5
     call get_command_argument(2, arg)
@@ -61,6 +68,47 @@ program test_nested_equilibrium_app
     if (check_iota .and. abs(iota_edge - expected(4)) > 1e-3_dp) error stop 'edge iota'
     print '(a)', 'PASS nested equilibrium'
 contains
+    subroutine check_boundary()
+        ! Pappus by plane: V = int dphi int R dR dZ, polygon moments in each of
+        ! the equally spaced planes of one period
+        real(dp), parameter :: pi = acos(-1.0_dp)
+        real(dp) :: row(5), first(5), last(5), moment, total
+        integer :: u, io, planes
+        call get_command_argument(3, arg)
+        if (nf90_open(trim(path), NF90_NOWRITE, ncid) /= NF90_NOERR) error stop 'open result'
+        volume = scalar('volume_p')
+        if (nf90_close(ncid) /= NF90_NOERR) error stop 'close result'
+        open (newunit=u, file=trim(arg), status='old', action='read', iostat=io)
+        if (io /= 0) error stop 'no exported boundary'
+        read (u, *)
+        total = 0; planes = 0
+        read (u, *, iostat=io) first
+        if (io /= 0) error stop 'empty boundary'
+        do
+            moment = 0; last = first
+            do
+                read (u, *, iostat=io) row
+                if (io /= 0) exit
+                if (abs(row(1) - first(1)) > 1e-12_dp) exit
+                moment = moment + edge(last, row); last = row
+            end do
+            total = total + moment + edge(last, first); planes = planes + 1
+            if (io /= 0) exit
+            first = row
+        end do
+        close (u)
+        total = 2*pi*abs(total)/planes
+        print '(a,2es16.8)', 'volume of the exported boundary, volume_p: ', total, volume
+        if (abs(total/volume - 1) > 1e-3_dp) error stop 'exported boundary volume'
+        print '(a)', 'PASS exported boundary'
+    end subroutine
+
+    real(dp) function edge(a, b)
+        ! int R dR dZ of the polygon: contribution of the edge a -> b
+        real(dp), intent(in) :: a(5), b(5)
+        edge = (a(3) + b(3))*(a(3)*b(4) - b(3)*a(4))/6
+    end function
+
     real(dp) function scalar(name)
         character(*), intent(in) :: name
         integer :: varid
