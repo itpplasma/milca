@@ -14,6 +14,8 @@ module island_diagnostic_fixture
         ! periods are unchanged, the centre leaves the surfaces in between
         real(dp) :: shift = 0
         integer :: periods = 1
+        ! Z -> -Z: the same islands with the poloidal rotation reversed
+        logical :: mirror = .false.
     contains
         procedure :: sample
     end type
@@ -29,7 +31,7 @@ contains
         do j = 1, size(points, 2)
             phi = points(3, j)
             rs = points(1, j) - field%shift*sin(field%periods*phi)
-            x = rs - centre(1); z = points(2, j)
+            x = rs - centre(1); z = merge(-points(2, j), points(2, j), field%mirror)
             r = sqrt(x*x + z*z)
             if (r < 0.2_dp .or. r > 1.3_dp) then
                 statuses(j) = 1
@@ -42,6 +44,7 @@ contains
             values(EQ_BR, j) = (vr*cos(theta) - r*vt*sin(theta) + field%shift*field%periods* &
                 cos(field%periods*phi))/points(1, j)
             values(EQ_BZ, j) = (vr*sin(theta) + r*vt*cos(theta))/points(1, j)
+            if (field%mirror) values(EQ_BZ, j) = -values(EQ_BZ, j)
             if (.not. field%zero_toroidal) values(EQ_BPHI, j) = 1
         end do
     end subroutine
@@ -116,6 +119,18 @@ program test_island_diagnostics
         width%metres, widths(1)
     if (width%status /= 0) error stop 'shifted-axis width diagnostic'
     if (abs(width%metres - widths(1)) > 2*width%scan_error) error stop 'shifted-axis width'
+    ! Mirrored in Z (rotation against phi), same shift: the chain sits at
+    ! -alpha/2 and the width is unchanged.
+    field%mirror = .true.
+    theta = -field%alpha/2
+    call island_width(field, [r - 0.18_dp, r + 0.18_dp], r, centre, &
+                      [cos(theta), sin(theta)], 0.0_dp, 64.0_dp, 2, 1, opt, &
+                      action_label, 'I = r^2/2 [m^2]', width, scans=16)
+    print '(a,i0,2es13.5)', 'mirrored: status, width, unshifted width ', width%status, &
+        width%metres, widths(1)
+    if (width%status /= 0) error stop 'mirrored width diagnostic'
+    if (abs(width%metres - widths(1)) > 2*width%scan_error) error stop 'mirrored width'
+    field%mirror = .false.
     field%shift = 0; field%periods = 1; opt%section_periods = 0
     exponent = log(widths(1)/widths(3))/log(eps(1)/eps(3))
     print '(a,f10.6)', 'pendulum width exponent ', exponent
