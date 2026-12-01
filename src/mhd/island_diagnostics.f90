@@ -392,9 +392,23 @@ contains
         type(island_width_t), intent(out) :: report
         integer, intent(in), optional :: scans
         type(island_trace_options_t) :: tights(3)
-        real(dp) :: edges(2, 3), widths(3)
-        integer :: lev, i, j, statuses(2, 3), count
+        real(dp) :: edges(2, 3), widths(3), x0(2), x1(2), dtheta
+        integer :: lev, i, j, statuses(2, 3), count, nn, st
         report = island_width_t(); report%radial_label = label_name
+        ! mtheta - n phi with theta advancing against phi needs -n: the sense
+        ! is that of one section step of the inside point
+        nn = n
+        if (opt%section_periods > 0) then
+            x0 = origin + inside*direction
+            call island_trace(field, x0, phi0, 1.0_dp/opt%section_periods, opt, x1, st)
+            if (st /= 0) then
+                report%status = st
+                return
+            end if
+            dtheta = atan2(x1(2) - origin(2), x1(1) - origin(1)) &
+                     - atan2(x0(2) - origin(2), x0(1) - origin(1))
+            if (atan2(sin(dtheta), cos(dtheta)) < 0) nn = -n
+        end if
         count = 12
         if (present(scans)) count = scans
         if (len_trim(label_name) == 0 .or. count < 1 .or. count > 24) return
@@ -414,7 +428,7 @@ contains
             lev = 3 - (i - 1)/2
             j = 1 + mod(i - 1, 2)
             call island_libration_edge(field, outside(j), inside, origin, &
-                        direction, phi0, turns*merge(2, 1, lev == 3), m, n, &
+                        direction, phi0, turns*merge(2, 1, lev == 3), m, nn, &
                         tights(lev), edges(j, lev), statuses(j, lev), scans=count)
         end do
         !$omp end parallel do
