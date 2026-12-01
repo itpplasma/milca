@@ -7,7 +7,7 @@ program test_spline_fourier_flux_map
     ! 3. Newton from u = rho e^(i theta) converges, |u| = 1 on the wall, and
     !    the energy agrees with the VMEC-direction spline-Fourier map of the
     !    same resolution (both are upper bounds of the same minimum);
-    ! 4. the derivatives in the last-slot chart coefficients (free boundary):
+    ! 4. the derivatives in the boundary coefficients of the chart (free boundary):
     !    dW/dc, d2W/du dc and d2W/dc2 against central differences;
     ! 5. the circulation of the solved field at the wall agrees with the
     !    VMEC-direction map's.
@@ -207,7 +207,7 @@ contains
         call verdict('d2W/du dc against central differences, relative', &
             norm2(matmul(huc, dcv) - fdu)/norm2(fdu), 1e-6_dp)
         call verdict('d2W/dc2 against central differences, relative', &
-            norm2(matmul(hcc, dcv) - (gcp - gcm)/(2*h))/norm2((gcp - gcm)/(2*h)), 1e-6_dp)
+            norm2(matmul(hcc, dcv) - (gcp - gcm)/(2*h))/norm2((gcp - gcm)/(2*h)), 1e-7_dp)
     end subroutine
 
     subroutine move_chart(c0, dcv, t)
