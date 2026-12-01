@@ -14,7 +14,7 @@ program test_mrx_beltrami
     use milca_spline_fourier_map, only: sf_map_t, sf_map_init, sf_map_set_boundary, &
         sf_map_centroid_axis, sf_map_initial, SF_OK
     use milca_mrx_beltrami, only: mrx_region_t, mrx_init, mrx_set_trace, mrx_solve, &
-        mrx_field_grid, mrx_vector_field, MRX_OK
+        mrx_field_grid, mrx_vector_field, mrx_interface_force, mrx_surface_field, MRX_OK
     use milca_coils_3d, only: coil_set_t, coil_set_from_polylines, coil_set_a_cart, &
         coil_set_b_cart
     implicit none
@@ -65,6 +65,14 @@ program test_mrx_beltrami
         print '(a,i3,a,es10.3)', 'annulus, mpol ', 2 + 2*i, ': L2 error of B ', e(i)
     end do
     call check_fourier(e, 'annulus Fourier')
+
+    do i = 1, 3
+        e(i) = interface_force(4 + 2*i, 16)
+        print '(a,i3,a,es10.3)', 'two regions, mpol ', 4 + 2*i, ': max |[[B^2/2]]|/<B^2/2> ', e(i)
+    end do
+    ! a pointwise surface quantity: geometric, about a factor 2 per mode
+    if (.not. (e(2) < e(1) .and. e(3) < e(2) .and. e(3) < 0.1_dp*e(1))) &
+        error stop 'interface force Fourier'
 
     call mu_tangent(fd, dmu)
     print '(a,2es14.6)', 'dy/dmu and central difference ', dmu, fd
@@ -177,10 +185,32 @@ contains
         if (status /= MRX_OK) error stop 'trace'
     end subroutine
 
-    real(dp) function annulus_error(mpol, nelem) result(err)
+    real(dp) function interface_force(mpol, nelem) result(err)
+        ! Core psi >= 0.48 and annulus 0.48 >= psi >= 0.42 of the same exact
+        ! field: B is continuous across the interface, so [[B^2/2]] = 0.
         integer, intent(in) :: mpol, nelem
-        type(sf_map_t) :: map
-        type(mrx_region_t) :: reg
+        type(sf_map_t) :: map1, map2
+        type(mrx_region_t) :: reg1, reg2
+        real(dp), allocatable :: f(:, :), x(:, :, :), b(:, :, :), jac(:, :)
+        integer :: status
+        call region(map1, reg1, 1, mpol, 0, nelem, core, 0, beltrami_a)
+        call mrx_solve(reg1, mu, status)
+        if (status /= MRX_OK) error stop 'core solve'
+        call annulus(map2, reg2, mpol, nelem)
+        call mrx_solve(reg2, mu, status)
+        if (status /= MRX_OK) error stop 'annulus solve'
+        allocate (f(map1%ntheta, map1%nphi), x(map1%ntheta, map1%nphi, 3))
+        allocate (b(map1%ntheta, map1%nphi, 3), jac(map1%ntheta, map1%nphi))
+        call mrx_interface_force(reg1, map1, reg2, map2, 0.0_dp, 0.0_dp, f, status)
+        if (status /= MRX_OK) error stop 'interface force'
+        call mrx_surface_field(reg1, map1, 1.0_dp, x, b, jac, status)
+        err = maxval(abs(f))/(sum(b**2)/(2*size(jac)))
+    end function
+
+    subroutine annulus(map, reg, mpol, nelem)
+        type(sf_map_t), intent(out) :: map
+        type(mrx_region_t), intent(out) :: reg
+        integer, intent(in) :: mpol, nelem
         integer :: status, mc
         mc = min(msurf, mpol)
         call sf_map_init(map, 1, mpol, 0, nelem, degree, 0, 0, 0, status, annulus=.true.)
@@ -197,6 +227,14 @@ contains
         if (status /= MRX_OK) error stop 'annulus outer trace'
         call mrx_set_trace(reg, map, beltrami_a, status, inner=.true.)
         if (status /= MRX_OK) error stop 'annulus inner trace'
+    end subroutine
+
+    real(dp) function annulus_error(mpol, nelem) result(err)
+        integer, intent(in) :: mpol, nelem
+        type(sf_map_t) :: map
+        type(mrx_region_t) :: reg
+        integer :: status
+        call annulus(map, reg, mpol, nelem)
         call mrx_solve(reg, mu, status)
         if (status /= MRX_OK) error stop 'annulus solve'
         err = l2_error(map, reg, beltrami_b)

@@ -17,7 +17,7 @@ module milca_mrx_beltrami
     implicit none
     private
     public :: mrx_region_t, mrx_init, mrx_set_trace, mrx_solve, mrx_field_grid
-    public :: mrx_integrals, mrx_vector_field, mrx_surface_field
+    public :: mrx_integrals, mrx_vector_field, mrx_surface_field, mrx_interface_force
     integer, parameter, public :: MRX_OK = 0, MRX_BAD_INPUT = 1, MRX_SINGULAR = 2
     real(dp), parameter :: pi = acos(-1.0_dp)
     ! Local variables v = (A_theta, A_theta_rho, A_theta_phi, A_phi, A_phi_rho,
@@ -460,6 +460,28 @@ contains
         end if
         call field_on_grid(reg, map, e, psi, x, b, jac)
         status = MRX_OK
+    end subroutine
+
+    subroutine mrx_interface_force(inner, map_in, outer, map_out, p_in, p_out, f, status)
+        ! f = [[p + B^2/2]] = p_out + B_out^2/2 - p_in - B_in^2/2 on the angular
+        ! grid of the interface, which is rho = 1 of map_in and rho = 0 of the
+        ! annulus map_out (same surface coefficients and grid).
+        type(mrx_region_t), intent(in) :: inner, outer
+        type(sf_map_t), intent(in) :: map_in, map_out
+        real(dp), intent(in) :: p_in, p_out
+        real(dp), intent(out) :: f(:, :)
+        integer, intent(out) :: status
+        real(dp), dimension(map_in%ntheta, map_in%nphi, 3) :: x1, b1, x2, b2
+        real(dp), dimension(map_in%ntheta, map_in%nphi) :: j1, j2
+        status = MRX_BAD_INPUT
+        if (.not. map_out%annulus .or. map_out%ntheta /= map_in%ntheta &
+            .or. map_out%nphi /= map_in%nphi) return
+        if (maxval(abs(map_out%y(1, :, 1:2) - map_in%y(map_in%nbasis, :, 1:2))) > 0) return
+        call mrx_surface_field(inner, map_in, 1.0_dp, x1, b1, j1, status)
+        if (status /= MRX_OK) return
+        call mrx_surface_field(outer, map_out, 0.0_dp, x2, b2, j2, status)
+        if (status /= MRX_OK) return
+        f = p_out + sum(b2**2, 3)/2 - p_in - sum(b1**2, 3)/2
     end subroutine
 
     subroutine field_on_grid(reg, map, e, psi, x, b, jac)
