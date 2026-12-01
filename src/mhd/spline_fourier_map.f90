@@ -32,7 +32,7 @@ module milca_spline_fourier_map
     public :: sf_map_dof, sf_map_report_t, sf_map_axis_rows, sf_map_integrals
     public :: sf_map_fold_check
     public :: sf_map_centroid_axis, sf_map_solve_stationary
-    public :: sf_boundary_force_t
+    public :: sf_boundary_force_t, sf_gauge_basis
     ! Basis and transform helpers for the relaxed regions (milca_mrx_beltrami).
     public :: radial_values, point_fields, analyse, synthesize
     integer, parameter, public :: SF_OK = 0, SF_BAD_INPUT = 1, SF_FOLDED = 2, &
@@ -1268,7 +1268,7 @@ contains
         if (status /= SF_OK) return
         gnorm = norm2(g)
         if (present(boundary)) then
-            call gauge_basis(map, tgauge, gidx, keep)
+            call sf_gauge_basis(map, tgauge, gidx, keep)
             gnorm = gauge_norm(map, g, tgauge, gidx, keep)
         end if
         report%initial_gradient = gnorm
@@ -1398,7 +1398,7 @@ contains
                 opt%roundoff_band*epsilon(1.0_dp)*abs(energy))
             energy = trial; gnorm = gtrial
             if (present(boundary)) then
-                call gauge_basis(map, tgauge, gidx, keep)
+                call sf_gauge_basis(map, tgauge, gidx, keep)
                 gnorm = gauge_norm(map, g, tgauge, gidx, keep)
             end if
             report%damping = delta
@@ -1414,7 +1414,7 @@ contains
         status = merge(SF_OK, SF_NOT_CONVERGED, gnorm <= tolerance*report%initial_gradient)
     end subroutine
 
-    subroutine gauge_basis(map, tmat, idx, keep)
+    subroutine sf_gauge_basis(map, tmat, idx, keep)
         ! Free boundary: a tangential relabelling theta -> theta + eta of the
         ! boundary leaves the shape unchanged and is a near-null direction of
         ! the Hessian. The step of the boundary coefficients is restricted to

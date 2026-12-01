@@ -208,6 +208,47 @@ Newton (`sf_map_solve` with a boundary force):
   complement. Without the restriction Newton stalls.
 - A step is accepted when it lowers that norm.
 
+### CEMV direction
+
+The CEMV map $u=(x,y)$ lives on a chart $q(\rho,\theta,\varphi)=(R,Z)$, a
+spline-Fourier map whose last slot is $\Gamma$. With the boundary free, the
+last-slot coefficients $c$ of the chart are unknowns next to those of $u$,
+and the exterior (F1)–(F3) acts on them unchanged. Per point the energy
+density in chart coordinates is
+
+$$\tilde w(v,q)=\sigma\,d\,\Big(\tfrac12|B|^2-\mu_0p\Big)R,\qquad
+d=R_\rho Z_\theta-R_\theta Z_\rho, \tag{F4}$$
+
+$\sigma=\operatorname{sign}d$, with $B$ from the cylindrical gradient of $u$,
+
+$$\begin{aligned}
+x_R&=(Z_\theta x_\rho-Z_\rho x_\theta)/d,\qquad x_Z=(R_\rho x_\theta-R_\theta x_\rho)/d,\\
+x_\varphi\big|_{R,Z}&=x_\varphi+\big[(Z_\varphi R_\theta-R_\varphi Z_\theta)x_\rho+(R_\varphi Z_\rho-Z_\varphi R_\rho)x_\theta\big]/d,
+\end{aligned}\tag{F5}$$
+
+and the same for $y$. $v$ is the 1-jet of $u$ in chart coordinates and
+$q=(R,R_\rho,R_\theta,R_\varphi,Z,\dots,Z_\varphi)$ the chart jet. A
+step of $c$ moves the whole chart with the radial profile
+$W_c(\rho)=\sum_s w_{s,c}B_s(\rho)$, $w_{s,c}$ the interpolant of
+$\rho^{\max(m,1)}$ ($\rho^2$ for $m=0$) at the Greville abscissae, $w=1$ on
+the last slot and $0$ on the axis slots, so
+
+$$\partial_c q=\big(W_c,W_c',W_c\partial_\theta,W_c\partial_\varphi\big)\,e_c(\theta,\varphi), \tag{F6}$$
+
+$e_c$ the angular basis function of $c$. A step of the last slot alone
+shears the last element, and $H_{uu}$ turns indefinite after one step. The leaf `flux_map_energy_chart` gives $\tilde w$ with its gradient
+and Hessian in $(v,q)$. Newton solves
+
+$$\begin{pmatrix}H_{uu}&H_{uc}\\H_{cu}&H_{cc}+K\end{pmatrix}
+\begin{pmatrix}\delta u\\\delta c\end{pmatrix}=-\begin{pmatrix}g_u\\g_c+F\end{pmatrix}, \tag{F7}$$
+
+$H_{uu}$ the banded Hessian of the fixed-chart CEMV, $K$ the exterior
+stiffness (F3), through the Schur complement
+$S=H_{cc}+K-H_{cu}H_{uu}^{-1}H_{uc}$:
+$S\,\delta c=-(g_c+F)+H_{cu}H_{uu}^{-1}g_u$, then
+$\delta u=-H_{uu}^{-1}(g_u+H_{uc}\delta c)$. Column $c$ of $H_{uc}$ is the
+assembly of $\partial_v\partial_q\tilde w\,\partial_cq$ like a gradient.
+
 ## Stationary solve
 
 A minimiser leaves a smooth nested state that is a saddle of $W$ (a

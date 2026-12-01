@@ -23,9 +23,10 @@ module milca_spline_fourier_flux_map
     use fortnum_bspline, only: bspline_workspace_t, bspline_init, bspline_set_knots, &
         bspline_eval_deriv
     use fortnum_status, only: fortnum_status_t, FORTNUM_OK
-    use milca_spline_fourier_map, only: sf_map_t, sf_map_point, SF_OK
+    use milca_spline_fourier_map, only: sf_map_t, sf_map_point, SF_OK, sf_boundary_force_t, &
+        sf_gauge_basis
     use milca_flux_map_leaves, only: flux_map_energy_3d, flux_map_energy_3d_gradient, &
-        flux_map_energy_3d_value
+        flux_map_energy_3d_value, flux_map_energy_chart, flux_map_force_3d
     use milca_ideal_seed_3d, only: toroidal_profile_t
     use milca_inertia_newton, only: inertia_newton_t, inertia_newton_accept
     implicit none
@@ -33,7 +34,8 @@ module milca_spline_fourier_flux_map
 
     public :: sfu_map_t, sfu_report_t, sfu_init, sfu_start, sfu_energy, sfu_hessian
     public :: sfu_solve, sfu_point, sfu_label_at, sfu_axis, sfu_surface_point, sfu_dof
-    public :: sfu_profiles
+    public :: sfu_profiles, sfu_set_chart, sfu_chart_terms, sfu_solve_free, sfu_circulation
+    public :: sfu_chart_weights, sfu_move_chart
     integer, parameter, public :: SFU_OK = 0, SFU_BAD_INPUT = 1, SFU_FOLDED = 2, &
         SFU_SINGULAR = 3, SFU_NOT_CONVERGED = 4, SFU_NOT_FOUND = 5
 
@@ -55,6 +57,12 @@ module milca_spline_fourier_flux_map
             integer, intent(in) :: n, kd, ldab
             real(dp), intent(inout) :: ab(ldab, *)
             integer, intent(out) :: info
+        end subroutine
+        subroutine dgesv(n, nrhs, a, lda, ipiv, b, ldb, info)
+            import :: dp
+            integer, intent(in) :: n, nrhs, lda, ldb
+            real(dp), intent(inout) :: a(lda, *), b(ldb, *)
+            integer, intent(out) :: ipiv(*), info
         end subroutine
         subroutine dpbtrs(uplo, n, kd, nrhs, ab, ldab, b, ldb, info)
             import :: dp
@@ -105,8 +113,7 @@ contains
         type(toroidal_profile_t), intent(in) :: profile
         real(dp), intent(in) :: phiedge, sign
         integer, intent(out) :: status
-        real(dp) :: x(3), bb(3), jac, v(10)
-        integer :: r, i, j, k, local, nb, nm
+        integer :: k, local, nb, nm
         status = SFU_BAD_INPUT
         if (chart%nelem /= basis%nelem .or. chart%degree /= basis%degree .or. &
             chart%ntheta /= basis%ntheta .or. chart%nphi /= basis%nphi .or. &
@@ -115,16 +122,8 @@ contains
         fm%profile = profile; fm%phiedge = phiedge; fm%sign = sign
         nb = basis%nbasis; nm = basis%nmode
         allocate (fm%chart(basis%ntheta, basis%nphi, basis%nrad, 8))
-        do r = 1, basis%nrad
-            do j = 1, basis%nphi
-                do i = 1, basis%ntheta
-                    call sf_map_point(chart, basis%rho(r), basis%theta(i), basis%phi(j), x, bb, &
-                        jac, local, v)
-                    if (local /= SF_OK) return
-                    fm%chart(i, j, r, :) = v(1:8)
-                end do
-            end do
-        end do
+        call sfu_set_chart(fm, chart, local)
+        if (local /= SFU_OK) return
         allocate (fm%y(nb, nm, 2), source=0.0_dp)
         allocate (fm%fixed(nb, nm, 2), source=.false.)
         do k = 1, nm
@@ -288,9 +287,7 @@ contains
         th = fm%b%theta(i) + lv(9)
         cs = cos(th); sn = sin(th)
         tt = 1 + lv(10); tp = lv(11)
-        ! reference variables (x, y, x_rho, x_theta, x_phi, y_rho, y_theta, y_phi)
-        rr = [lv(1) + b*cs, lv(5) + b*sn, lv(2) + bp*cs, lv(3) - b*sn*tt, lv(4) - b*sn*tp, &
-              lv(6) + bp*sn, lv(7) + b*cs*tt, lv(8) + b*cs*tp]
+        call reference_jet(fm, i, lv, bw, rr, jl)
         ! chart: (u_R, u_phi/R, u_Z) = T (u_rho, u_theta, u_phi)
         dd = q(2)*q(7) - q(3)*q(6)
         jac = abs(dd)
@@ -336,12 +333,6 @@ contains
         if (order >= 2) hr = matmul(transpose(a), matmul(h8, a))*jac
         w = w*jac
         ! reference variables in the local ones; T_theta, T_phi enter linearly
-        jl = 0
-        jl(1, 1) = 1; jl(3, 2) = 1; jl(4, 3) = 1; jl(5, 4) = 1
-        jl(2, 5) = 1; jl(6, 6) = 1; jl(7, 7) = 1; jl(8, 8) = 1
-        jl(:, 9) = [-b*sn, b*cs, -bp*sn, -b*cs*tt, -b*cs*tp, bp*cs, -b*sn*tt, -b*sn*tp]
-        jl(4, 10) = -b*sn; jl(7, 10) = b*cs
-        jl(5, 11) = -b*sn; jl(8, 11) = b*cs
         g = matmul(transpose(jl), gr)
         if (order < 2) return
         h = matmul(transpose(jl), matmul(hr, jl))
@@ -356,6 +347,98 @@ contains
                 h(8 + m, 8 + n) = h(8 + m, 8 + n) + sum(gr*d2(:, m, n))
             end do
         end do
+    end subroutine
+
+    subroutine reference_jet(fm, i, lv, bw, rr, jl)
+        ! rr = (x, y, x_rho, x_theta, x_phi, y_rho, y_theta, y_phi) of u at a
+        ! point from the local variables lv, the wall term B_N (cos, sin)
+        ! (theta + T) included, and jl = d rr/d lv.
+        type(sfu_map_t), intent(in) :: fm
+        integer, intent(in) :: i
+        real(dp), intent(in) :: lv(nl), bw(0:1)
+        real(dp), intent(out) :: rr(8), jl(8, nl)
+        real(dp) :: b, bp, th, cs, sn, tt, tp
+        b = bw(0); bp = bw(1)
+        th = fm%b%theta(i) + lv(9)
+        cs = cos(th); sn = sin(th)
+        tt = 1 + lv(10); tp = lv(11)
+        rr = [lv(1) + b*cs, lv(5) + b*sn, lv(2) + bp*cs, lv(3) - b*sn*tt, lv(4) - b*sn*tp, &
+              lv(6) + bp*sn, lv(7) + b*cs*tt, lv(8) + b*cs*tp]
+        jl = 0
+        jl(1, 1) = 1; jl(3, 2) = 1; jl(4, 3) = 1; jl(5, 4) = 1
+        jl(2, 5) = 1; jl(6, 6) = 1; jl(7, 7) = 1; jl(8, 8) = 1
+        jl(:, 9) = [-b*sn, b*cs, -bp*sn, -b*cs*tt, -b*cs*tp, bp*cs, -b*sn*tt, -b*sn*tp]
+        jl(4, 10) = -b*sn; jl(7, 10) = b*cs
+        jl(5, 11) = -b*sn; jl(8, 11) = b*cs
+    end subroutine
+
+    subroutine chart_kernel(fm, r, i, j, lv, bw, gq, hlq, hqq)
+        ! Derivatives of the energy density per d rho d theta d phi in the
+        ! chart jet q (F4, F5): gq = dw/dq, hlq = d2w/dlv dq, hqq = d2w/dq2.
+        type(sfu_map_t), intent(in) :: fm
+        integer, intent(in) :: r, i, j
+        real(dp), intent(in) :: lv(nl), bw(0:1)
+        real(dp), intent(out) :: gq(8), hlq(nl, 8), hqq(8, 8)
+        real(dp) :: rr(8), q(8), jl(8, nl), tau(3), gp(3), pr(3), s, w, sg
+        real(dp) :: g16(16), h16v(136), h16(16, 16)
+        integer :: m, n, k
+        q = fm%chart(i, j, r, :)
+        call reference_jet(fm, i, lv, bw, rr, jl)
+        s = rr(1)**2 + rr(2)**2
+        call sfu_profiles(fm, s, tau, gp, pr)
+        call flux_map_energy_chart(rr(1), rr(2), rr(3), rr(4), rr(5), rr(6), rr(7), rr(8), q(1), q(2), q(3), q(4), q(5), &
+            q(6), q(7), q(8), tau(1), tau(2), tau(3), gp(1), gp(2), gp(3), pr(1), pr(2), pr(3), w, &
+            g16(1), g16(2), g16(3), g16(4), g16(5), g16(6), g16(7), g16(8), g16(9), g16(10), &
+            g16(11), g16(12), g16(13), g16(14), g16(15), g16(16), h16v(1), h16v(2), h16v(3), &
+            h16v(4), h16v(5), h16v(6), h16v(7), h16v(8), h16v(9), h16v(10), h16v(11), h16v(12), &
+            h16v(13), h16v(14), h16v(15), h16v(16), h16v(17), h16v(18), h16v(19), h16v(20), &
+            h16v(21), h16v(22), h16v(23), h16v(24), h16v(25), h16v(26), h16v(27), h16v(28), &
+            h16v(29), h16v(30), h16v(31), h16v(32), h16v(33), h16v(34), h16v(35), h16v(36), &
+            h16v(37), h16v(38), h16v(39), h16v(40), h16v(41), h16v(42), h16v(43), h16v(44), &
+            h16v(45), h16v(46), h16v(47), h16v(48), h16v(49), h16v(50), h16v(51), h16v(52), &
+            h16v(53), h16v(54), h16v(55), h16v(56), h16v(57), h16v(58), h16v(59), h16v(60), &
+            h16v(61), h16v(62), h16v(63), h16v(64), h16v(65), h16v(66), h16v(67), h16v(68), &
+            h16v(69), h16v(70), h16v(71), h16v(72), h16v(73), h16v(74), h16v(75), h16v(76), &
+            h16v(77), h16v(78), h16v(79), h16v(80), h16v(81), h16v(82), h16v(83), h16v(84), &
+            h16v(85), h16v(86), h16v(87), h16v(88), h16v(89), h16v(90), h16v(91), h16v(92), &
+            h16v(93), h16v(94), h16v(95), h16v(96), h16v(97), h16v(98), h16v(99), h16v(100), &
+            h16v(101), h16v(102), h16v(103), h16v(104), h16v(105), h16v(106), h16v(107), h16v(108), &
+            h16v(109), h16v(110), h16v(111), h16v(112), h16v(113), h16v(114), h16v(115), h16v(116), &
+            h16v(117), h16v(118), h16v(119), h16v(120), h16v(121), h16v(122), h16v(123), h16v(124), &
+            h16v(125), h16v(126), h16v(127), h16v(128), h16v(129), h16v(130), h16v(131), h16v(132), &
+            h16v(133), h16v(134), h16v(135), h16v(136))
+        k = 0
+        do m = 1, 16
+            do n = m, 16
+                k = k + 1
+                h16(m, n) = h16v(k); h16(n, m) = h16v(k)
+            end do
+        end do
+        sg = sign(1.0_dp, q(2)*q(7) - q(3)*q(6))
+        gq = sg*g16(9:16)
+        hlq = sg*matmul(transpose(jl), h16(1:8, 9:16))
+        hqq = sg*h16(9:16, 9:16)
+    end subroutine
+
+    subroutine sfu_set_chart(fm, chart, status)
+        ! Chart jets at the quadrature points from the spline-Fourier map chart.
+        type(sfu_map_t), intent(inout) :: fm
+        type(sf_map_t), intent(in) :: chart
+        integer, intent(out) :: status
+        real(dp) :: x(3), bb(3), jac, v(10)
+        integer :: r, i, j, local
+        status = SFU_BAD_INPUT
+        do r = 1, fm%b%nrad
+            do j = 1, fm%b%nphi
+                do i = 1, fm%b%ntheta
+                    call sf_map_point(chart, fm%b%rho(r), fm%b%theta(i), fm%b%phi(j), x, bb, &
+                        jac, local, v)
+                    if (local /= SF_OK) return
+                    fm%chart(i, j, r, :) = v(1:8)
+                end do
+            end do
+        end do
+        status = SFU_OK
     end subroutine
 
     subroutine oriented_jacobian(fm, r, i, j, lv, bw, det)
@@ -385,18 +468,16 @@ contains
         real(dp), intent(out), optional :: gradient(:, :, :), magnetic
         real(dp) :: lv(fm%b%ntheta, fm%b%nphi, nl), gp(fm%b%ntheta, fm%b%nphi, nl), bw(0:1)
         real(dp) :: w, jac, gl(nl), hl(nl, nl), weight, wsum, psum, jmin, det, s, tau(3), gq(3), pr(3)
-        complex(dp) :: spec(-fm%b%mpol:fm%b%mpol, -fm%b%ntor:fm%b%ntor), t(fm%b%ntheta, &
-            -fm%b%ntor:fm%b%ntor)
-        integer :: r, i, j, l, k, aa, e, color, ee, nb, p, order
+        integer :: r, i, j, color, ee, p, order
         logical :: want
         want = present(gradient)
         order = merge(1, 0, want)
         if (want) gradient = 0
-        nb = fm%b%nbasis; p = fm%b%degree
+        p = fm%b%degree
         wsum = 0; psum = 0; jmin = huge(1.0_dp)
         do color = 0, p
             !$omp parallel do schedule(dynamic) default(shared) &
-            !$omp private(ee, r, lv, gp, bw, w, jac, gl, hl, weight, det, i, j, l, k, aa, e, spec, t, &
+            !$omp private(ee, r, lv, gp, bw, w, jac, gl, hl, weight, det, i, j, &
             !$omp s, tau, gq, pr) reduction(+:wsum, psum) reduction(min:jmin)
             do ee = 1, fm%b%nelem
                 if (mod(ee, p + 1) /= color) cycle
@@ -418,29 +499,7 @@ contains
                             end if
                         end do
                     end do
-                    if (.not. want) cycle
-                    e = fm%b%elem(r)
-                    do l = 1, nl
-                        if (lfield(l) == 3 .and. bw(0) == 0 .and. bw(1) == 0) cycle
-                        t = matmul(cmplx(gp(:, :, l), 0, dp), fm%b%eph(:, -fm%b%ntor:fm%b%ntor))
-                        spec = matmul(transpose(fm%b%eth(:, -fm%b%mpol:fm%b%mpol)), t)
-                        do k = 1, fm%b%nmode
-                            if (lfield(l) == 1) then
-                                s = real(factor(fm, l, k)*spec(fm%b%m(k), fm%b%n(k)))
-                            else
-                                s = aimag(factor(fm, l, k)*spec(fm%b%m(k), fm%b%n(k)))
-                            end if
-                            if (lfield(l) == 3) then
-                                gradient(nb, k, 2) = gradient(nb, k, 2) + weight*s
-                                cycle
-                            end if
-                            do aa = 0, p
-                                if (e + aa >= nb) cycle
-                                gradient(e + aa, k, lfield(l)) = gradient(e + aa, k, lfield(l)) &
-                                    + weight*fm%b%psi(aa, lrho(l), fm%b%m(k), r)*s
-                            end do
-                        end do
-                    end do
+                    if (want) call assemble(fm, r, bw, weight, gp, gradient)
                 end do
             end do
             !$omp end parallel do
@@ -451,6 +510,42 @@ contains
         if (want) where (fm%fixed) gradient = 0
         status = SFU_OK
         if (.not. (jmin > 0) .or. .not. ieee_is_finite(energy)) status = SFU_FOLDED
+    end subroutine
+
+    subroutine assemble(fm, r, bw, weight, gp, gradient)
+        ! Adds weight times the projection of gp(i, j, l), a derivative in the
+        ! local variables at the grid of radial point r, onto the coefficients.
+        type(sfu_map_t), intent(in) :: fm
+        integer, intent(in) :: r
+        real(dp), intent(in) :: bw(0:1), weight, gp(:, :, :)
+        real(dp), intent(inout) :: gradient(:, :, :)
+        complex(dp) :: spec(-fm%b%mpol:fm%b%mpol, -fm%b%ntor:fm%b%ntor), t(fm%b%ntheta, &
+            -fm%b%ntor:fm%b%ntor)
+        real(dp) :: s
+        integer :: l, k, aa, e, nb, p
+        nb = fm%b%nbasis; p = fm%b%degree
+        e = fm%b%elem(r)
+        do l = 1, nl
+            if (lfield(l) == 3 .and. bw(0) == 0 .and. bw(1) == 0) cycle
+            t = matmul(cmplx(gp(:, :, l), 0, dp), fm%b%eph(:, -fm%b%ntor:fm%b%ntor))
+            spec = matmul(transpose(fm%b%eth(:, -fm%b%mpol:fm%b%mpol)), t)
+            do k = 1, fm%b%nmode
+                if (lfield(l) == 1) then
+                    s = real(factor(fm, l, k)*spec(fm%b%m(k), fm%b%n(k)))
+                else
+                    s = aimag(factor(fm, l, k)*spec(fm%b%m(k), fm%b%n(k)))
+                end if
+                if (lfield(l) == 3) then
+                    gradient(nb, k, 2) = gradient(nb, k, 2) + weight*s
+                    cycle
+                end if
+                do aa = 0, p
+                    if (e + aa >= nb) cycle
+                    gradient(e + aa, k, lfield(l)) = gradient(e + aa, k, lfield(l)) &
+                        + weight*fm%b%psi(aa, lrho(l), fm%b%m(k), r)*s
+                end do
+            end do
+        end do
     end subroutine
 
     subroutine sfu_hessian(fm, ab)
@@ -465,7 +560,7 @@ contains
         real(dp) :: bw(0:1), w, jac, gl(nl), hl(nl, nl), weight, va(fm%b%nmode), vb(fm%b%nmode)
         complex(dp), allocatable :: hm(:, :), t(:, :)
         complex(dp) :: fa(fm%b%nmode, nl)
-        integer :: r, i, j, l, ll, e, ee, color, nb, p, nm, kd, c, cc, aa, bb, k, kk, g, row, ng
+        integer :: r, i, j, l, ll, e, ee, color, nb, p, nm, kd, c, cc, aa, bb, k, kk, g, ng
         logical :: wall
         nb = fm%b%nbasis; p = fm%b%degree; nm = fm%b%nmode
         kd = (p + 1)*2*nm - 1
@@ -702,6 +797,364 @@ contains
                 end do
             end do
         end function
+    end subroutine
+
+    subroutine sfu_chart_weights(chart, w)
+        ! Radial profile w(:, k) of a boundary displacement of mode k across
+        ! the chart: the interpolant of rho^m (rho^2 for m = 0) at the
+        ! Greville abscissae, w = 1 on the boundary slot, zero on the axis
+        ! slots, the profile of the start map (sf_map_start_from_boundary).
+        ! Moving only the boundary slot would shear the last element and
+        ! leave H_uu indefinite after the first step.
+        type(sf_map_t), intent(in) :: chart
+        real(dp), intent(out) :: w(:, :)
+        type(bspline_workspace_t) :: ws
+        type(fortnum_status_t) :: fstat
+        real(dp) :: colloc(chart%nbasis, chart%nbasis), dv(0:0, chart%nbasis), g(chart%nbasis)
+        integer :: piv(chart%nbasis), b, k, p, info
+        p = chart%degree
+        call bspline_init(ws, p + 1, chart%nelem + 1, fstat)
+        call bspline_set_knots(ws, chart%breaks, fstat)
+        do b = 1, chart%nbasis
+            g(b) = sum(ws%knots(b + 1:b + p))/p
+            call bspline_eval_deriv(ws, g(b), 0, dv, fstat)
+            colloc(b, :) = dv(0, :)
+        end do
+        do k = 1, chart%nmode
+            w(:, k) = g**max(chart%m(k), 1)
+            if (chart%m(k) == 0) w(:, k) = g**2
+        end do
+        call dgesv(chart%nbasis, chart%nmode, colloc, chart%nbasis, piv, w, chart%nbasis, info)
+        do k = 1, chart%nmode
+            w(1:chart%naxis(min(chart%m(k), p + 1)), k) = 0
+        end do
+        w(chart%nbasis, :) = 1
+    end subroutine
+
+    subroutine sfu_move_chart(chart, w, dc)
+        ! Boundary step dc (R modes, then Z modes) spread over the chart by w.
+        type(sf_map_t), intent(inout) :: chart
+        real(dp), intent(in) :: w(:, :), dc(:)
+        integer :: k
+        do k = 1, chart%nmode
+            chart%y(:, k, 1) = chart%y(:, k, 1) + w(:, k)*dc(k)
+            chart%y(:, k, 2) = chart%y(:, k, 2) + w(:, k)*dc(chart%nmode + k)
+        end do
+    end subroutine
+
+    subroutine sfu_chart_terms(fm, chart, gc, status, hcc, huc)
+        ! Derivatives of W in the boundary coefficients c of the chart (R
+        ! modes, then Z modes, F6), the chart moving by sfu_move_chart: gc =
+        ! dW/dc, hcc = d2W/dc2 and huc = d2W/du dc over the packed
+        ! coefficients of u (zero on the fixed ones). The chart jets of fm
+        ! must be those of chart.
+        type(sfu_map_t), intent(in) :: fm
+        type(sf_map_t), intent(in) :: chart
+        real(dp), intent(out) :: gc(:)
+        integer, intent(out) :: status
+        real(dp), intent(out), optional :: hcc(:, :), huc(:, :)
+        type(sf_map_t) :: moved
+        real(dp), allocatable :: dq(:, :, :, :, :), gpc(:, :, :, :), cols(:, :, :, :), w(:, :)
+        real(dp) :: lv(fm%b%ntheta, fm%b%nphi, nl), bw(0:1), gq(8), hlq(nl, 8), hqq(8, 8)
+        real(dp) :: x(3), bb(3), jac, v(10), weight, step, m8(8, 2*chart%nmode)
+        integer :: nc, nr, r, i, j, c, k, f, slot, local
+        logical :: bad
+        status = SFU_BAD_INPUT
+        nc = 2*chart%nmode; nr = fm%b%nelem*fm%b%ngauss
+        allocate (dq(fm%b%ntheta, fm%b%nphi, nr, 8, nc), w(chart%nbasis, chart%nmode))
+        call sfu_chart_weights(chart, w)
+        ! the chart jet is linear in c: exact up to rounding for any step; a
+        ! small one keeps a strongly shaped chart from folding
+        step = 1.0e-4_dp*maxval(abs(chart%y(chart%nbasis, :, 1)))
+        bad = .false.
+        !$omp parallel do default(shared) private(c, k, f, moved, r, i, j, x, bb, jac, v, local) &
+        !$omp schedule(dynamic)
+        do c = 1, nc
+            k = mod(c - 1, chart%nmode) + 1; f = merge(1, 2, c <= chart%nmode)
+            moved = chart
+            moved%y(:, k, f) = chart%y(:, k, f) + step*w(:, k)
+            do r = 1, nr
+                do j = 1, fm%b%nphi
+                    do i = 1, fm%b%ntheta
+                        call sf_map_point(moved, fm%b%rho(r), fm%b%theta(i), fm%b%phi(j), x, &
+                            bb, jac, local, v)
+                        if (local /= SF_OK) bad = .true.
+                        dq(i, j, r, :, c) = (v(1:8) - fm%chart(i, j, r, :))/step
+                    end do
+                end do
+            end do
+        end do
+        !$omp end parallel do
+        if (bad) return
+        gc = 0
+        if (present(hcc)) hcc = 0
+        allocate (gpc(fm%b%ntheta, fm%b%nphi, nl, nc), &
+            cols(fm%b%nbasis, fm%b%nmode, 2, nc), source=0.0_dp)
+        do r = 1, nr
+            call point_values(fm, r, lv, bw)
+            weight = fm%b%wrad(r)*4*pi**2/(fm%b%ntheta*fm%b%nphi)
+            do j = 1, fm%b%nphi
+                do i = 1, fm%b%ntheta
+                    call chart_kernel(fm, r, i, j, lv(i, j, :), bw, gq, hlq, hqq)
+                    gc = gc + weight*matmul(gq, dq(i, j, r, :, :))
+                    if (.not. present(hcc)) cycle
+                    m8 = matmul(hqq, dq(i, j, r, :, :))
+                    hcc = hcc + weight*matmul(transpose(dq(i, j, r, :, :)), m8)
+                    gpc(i, j, :, :) = matmul(hlq, dq(i, j, r, :, :))
+                end do
+            end do
+            if (.not. present(huc)) cycle
+            !$omp parallel do default(shared) private(c) schedule(dynamic)
+            do c = 1, nc
+                call assemble(fm, r, bw, weight, gpc(:, :, :, c), cols(:, :, :, c))
+            end do
+            !$omp end parallel do
+        end do
+        status = SFU_OK
+        if (.not. (present(hcc) .and. present(huc))) return
+        huc = 0
+        do c = 1, nc
+            do slot = 1, fm%b%nbasis
+                do f = 1, 2
+                    do k = 1, fm%b%nmode
+                        if (.not. fm%fixed(slot, k, f)) huc(sfu_dof(fm, slot, k, f), c) = &
+                            cols(slot, k, f, c)
+                    end do
+                end do
+            end do
+        end do
+        hcc = (hcc + transpose(hcc))/2
+        status = SFU_OK
+    end subroutine
+
+    subroutine sfu_circulation(fm, chart, gamma, status)
+        ! Circulation of the plasma field at rho = 1, oint B . X_theta d theta,
+        ! mean over the planes of the grid; B = -[tau grad x X grad y +
+        ! psi' grad phi X grad s] from the force-balance leaf (its B needs
+        ! only the 1-jet of u).
+        type(sfu_map_t), intent(in) :: fm
+        type(sf_map_t), intent(in) :: chart
+        real(dp), intent(out) :: gamma
+        integer, intent(out) :: status
+        real(dp) :: x(3), bb(3), jac, v(10), u(2), du(2, 3), gx(3), gy(3), dd, s, z6(6)
+        real(dp) :: tau(3), gp(3), pr(3), b(3), jn(3), fn(3), mn(3), jj
+        integer :: i, j, local
+        status = SFU_BAD_INPUT
+        gamma = 0; z6 = 0
+        do j = 1, fm%b%nphi
+            do i = 1, fm%b%ntheta
+                call sf_map_point(chart, 1.0_dp, fm%b%theta(i), fm%b%phi(j), x, bb, jac, local, v)
+                if (local /= SF_OK) return
+                call sfu_point(fm, 1.0_dp, fm%b%theta(i), fm%b%phi(j), u, du, local)
+                if (local /= SFU_OK) return
+                ! (d/dR, d/dphi at fixed R, Z, d/dZ) of x and y (F5)
+                dd = v(2)*v(7) - v(3)*v(6)
+                gx = gradient(du(1, :)); gy = gradient(du(2, :))
+                s = u(1)**2 + u(2)**2
+                call sfu_profiles(fm, s, tau, gp, pr)
+                call flux_map_force_3d(v(1), u(1), u(2), gx(1), gx(2), gx(3), z6(1), z6(2), &
+                    z6(3), z6(4), z6(5), z6(6), gy(1), gy(2), gy(3), z6(1), z6(2), z6(3), z6(4), &
+                    z6(5), z6(6), tau(1), tau(2), gp(1), gp(2), pr(2), b(1), b(2), b(3), jn(1), &
+                    jn(2), jn(3), fn(1), fn(2), fn(3), mn(1), mn(2), mn(3), jj)
+                gamma = gamma + (b(1)*v(3) + b(3)*v(7))*2*pi/(fm%b%ntheta*fm%b%nphi)
+            end do
+        end do
+        status = SFU_OK
+    contains
+        function gradient(d) result(g)
+            real(dp), intent(in) :: d(3)
+            real(dp) :: g(3)
+            g(1) = (v(7)*d(1) - v(6)*d(2))/dd
+            g(3) = (v(2)*d(2) - v(3)*d(1))/dd
+            g(2) = d(3) + ((v(8)*v(3) - v(4)*v(7))*d(1) + (v(4)*v(6) - v(8)*v(2))*d(2))/dd
+        end function
+    end subroutine
+
+    subroutine sfu_solve_free(fm, chart, boundary, tolerance, max_iterations, report, status, &
+                              verbose, gradient_scale)
+        ! Free boundary of the CEMV direction (F7): Newton on u and the
+        ! boundary coefficients of the chart (moved by sfu_move_chart), with
+        ! the force and stiffness of boundary. Reduced Newton: the chart step
+        ! from the Schur complement S at u in equilibrium, then u re-solved
+        ! on the moved chart (the linear prediction of u leaves the region
+        ! where H_uu is positive definite). A step is accepted when it
+        ! lowers |g|; else S is damped by (1 + delta) on its diagonal.
+        type(sfu_map_t), intent(inout) :: fm
+        type(sf_map_t), intent(inout) :: chart
+        class(sf_boundary_force_t), intent(inout) :: boundary
+        real(dp), intent(in) :: tolerance
+        integer, intent(in) :: max_iterations
+        type(sfu_report_t), intent(out) :: report
+        integer, intent(out) :: status
+        logical, intent(in), optional :: verbose
+        ! |g| that the tolerance refers to (default: the initial |g|)
+        real(dp), intent(in), optional :: gradient_scale
+        type(inertia_newton_t) :: opt
+        real(dp), allocatable :: ab(:, :), fac(:, :), gu(:), gc(:), hcc(:, :), &
+            huc(:, :), kb(:, :), z(:, :), sc(:, :), rhs(:), du(:), dc(:), y0(:, :, :), c0(:, :, :)
+        integer, allocatable :: ipiv(:), gidx(:), fidx(:)
+        logical, allocatable :: cfixed(:)
+        real(dp), allocatable :: tg(:, :), sz(:, :), rz(:), wc(:, :), s0(:, :), r0(:)
+        type(sfu_report_t) :: inner
+        real(dp) :: gnorm, gtrial, delta, gold
+        integer :: stalled
+        logical :: floor
+        integer :: n, kd, nc, nm, info, it, attempt, local, c, keep
+        logical :: talk, accepted
+        talk = .false.
+        if (present(verbose)) talk = verbose
+        nm = fm%b%nmode; n = 2*fm%b%nbasis*nm; nc = 2*chart%nmode
+        kd = (fm%b%degree + 1)*2*nm - 1
+        allocate (ab(kd + 1, n), fac(kd + 1, n), gu(n), gc(nc), hcc(nc, nc), &
+            huc(n, nc), kb(nc, nc), z(n, nc + 1), sc(nc, nc), rhs(nc), du(n), dc(nc), &
+            ipiv(nc), cfixed(nc), sz(nc, nc), rz(nc))
+        ! the Z mode (0, 0) of the boundary is held (vertical position)
+        cfixed = .false.; cfixed(chart%nmode + 1) = .true.
+        chart%fixed(chart%nbasis, :, 1:2) = .false.
+        chart%fixed(chart%nbasis, 1, 2) = .true.
+        fidx = pack([(c, c = 1, nc)], .not. cfixed)
+        allocate (wc(chart%nbasis, chart%nmode))
+        call sfu_chart_weights(chart, wc)
+        ! tangential relabelling of the boundary is a near-null direction: the
+        ! chart step lies in the complement P (sf_gauge_basis), and the norm
+        ! takes P^T g_c (docs/spline-fourier-map.md, free boundary)
+        call sf_gauge_basis(chart, tg, gidx, keep)
+        call residual(gnorm, status)
+        if (status /= SFU_OK) return
+        report%initial_gradient = gnorm
+        if (present(gradient_scale)) report%initial_gradient = gradient_scale
+        stalled = 0
+        do it = 1, max_iterations
+            report%iterations = it - 1; report%gradient = gnorm
+            if (talk) print '(a,i4,2es11.3)', 'CEMV free-boundary Newton ', it - 1, &
+                gnorm/max(tiny(1.0_dp), report%initial_gradient), opt%delta_last
+            if (gnorm <= tolerance*report%initial_gradient) then
+                status = SFU_OK
+                return
+            end if
+            call sfu_hessian(fm, ab)
+            call sfu_chart_terms(fm, chart, gc, local, hcc, huc)
+            if (local /= SFU_OK) then
+                status = local
+                return
+            end if
+            call boundary%stiffness(chart, kb, local)
+            if (local /= SF_OK) then
+                status = SFU_BAD_INPUT
+                return
+            end if
+            call residual(gnorm, local)
+            ! u is at equilibrium on the current chart: H_uu is positive
+            ! definite and S the exact Jacobian of P^T (g_c + F) along it
+            fac = ab
+            call dpbtrf('L', n, kd, fac, kd + 1, info)
+            report%factorizations = report%factorizations + 1
+            if (info /= 0) then
+                status = SFU_SINGULAR
+                return
+            end if
+            z(:, 1:nc) = huc; z(:, nc + 1) = gu
+            call dpbtrs('L', n, kd, nc + 1, fac, kd + 1, z, n, info)
+            sc = hcc + kb - matmul(transpose(huc), z(:, 1:nc))
+            rhs = -gc + matmul(transpose(huc), z(:, nc + 1))
+            s0 = matmul(transpose(tg(:, 1:keep)), matmul(sc(fidx, fidx), tg(:, 1:keep)))
+            r0 = matmul(rhs(fidx), tg(:, 1:keep))
+            delta = 0
+            accepted = .false.
+            ! at the rounding floor a rejected step ends the solve
+            floor = gnorm <= sqrt(tolerance)*report%initial_gradient
+            do attempt = 1, merge(4, 60, floor)
+                sz = s0; rz = r0
+                do c = 1, keep
+                    sz(c, c) = s0(c, c)*(1 + delta)
+                end do
+                call dgesv(keep, 1, sz, keep, ipiv, rz, keep, info)
+                if (info /= 0) then
+                    if (talk) print '(a,i3,es12.4,a,i0)', '  trial ', attempt, delta, &
+                        ' Schur complement singular at ', info
+                    delta = next_delta(opt, delta)
+                    cycle
+                end if
+                dc = 0
+                dc(fidx) = matmul(tg(:, 1:keep), rz)
+                du = -(z(:, nc + 1) + matmul(z(:, 1:nc), dc))
+                y0 = fm%y; c0 = chart%y
+                call sfu_move_chart(chart, wc, dc)
+                call sfu_set_chart(fm, chart, local)
+                gtrial = huge(1.0_dp)
+                if (local == SFU_OK) then
+                    ! u re-solved on the moved chart from the linear predictor,
+                    ! else from the old u
+                    call add_step(fm, du)
+                    call sfu_solve(fm, tolerance, max_iterations, inner, local)
+                    if (local /= SFU_OK .and. local /= SFU_NOT_CONVERGED) then
+                        fm%y = y0
+                        call sfu_solve(fm, tolerance, max_iterations, inner, local)
+                    end if
+                    report%factorizations = report%factorizations + inner%factorizations
+                    if (local == SFU_OK .or. local == SFU_NOT_CONVERGED) &
+                        call residual(gtrial, local)
+                end if
+                accepted = local == SFU_OK .and. gtrial < gnorm
+                if (talk) print '(a,i3,3es12.4,l2,a,i0,a,i0)', '  trial ', attempt, delta, &
+                    gnorm, gtrial, accepted, ' status ', local, ', inner Newton ', inner%iterations
+                if (accepted) exit
+                fm%y = y0; chart%y = c0
+                call sfu_set_chart(fm, chart, local)
+                delta = next_delta(opt, delta)
+            end do
+            if (.not. accepted) then
+                status = merge(SFU_OK, SFU_NOT_CONVERGED, floor)
+                return
+            end if
+            opt%delta_last = delta
+            gold = gnorm
+            call sf_gauge_basis(chart, tg, gidx, keep)
+            call residual(gnorm, local)
+            ! rounding floor of the differenced chart jets
+            stalled = merge(stalled + 1, 0, gnorm > 0.5_dp*gold .and. &
+                gnorm <= sqrt(tolerance)*report%initial_gradient)
+            if (stalled >= 3) then
+                report%iterations = it; report%gradient = gnorm
+                status = SFU_OK
+                return
+            end if
+        end do
+        report%iterations = max_iterations; report%gradient = gnorm
+        status = merge(SFU_OK, SFU_NOT_CONVERGED, gnorm <= tolerance*report%initial_gradient)
+    contains
+        subroutine residual(norm, st)
+            ! g_u and g_c + F at the current state; norm = |(g_u, g_c + F)|.
+            real(dp), intent(out) :: norm
+            integer, intent(out) :: st
+            real(dp), allocatable :: g(:, :, :), gch(:, :, :)
+            real(dp) :: energy
+            integer :: slot, k, f
+            allocate (g(fm%b%nbasis, nm, 2))
+            norm = huge(1.0_dp)
+            call sfu_energy(fm, energy, st, gradient=g)
+            if (st /= SFU_OK) return
+            report%energy = energy
+            do slot = 1, fm%b%nbasis
+                do f = 1, 2
+                    do k = 1, nm
+                        gu(sfu_dof(fm, slot, k, f)) = g(slot, k, f)
+                    end do
+                end do
+            end do
+            call sfu_chart_terms(fm, chart, gc, st)
+            if (st /= SFU_OK) return
+            allocate (gch(chart%nbasis, chart%nmode, chart%nband), source=0.0_dp)
+            call boundary%force(chart, gch, k)
+            if (k /= SF_OK) then
+                st = SFU_BAD_INPUT
+                return
+            end if
+            gc(1:chart%nmode) = gc(1:chart%nmode) + gch(chart%nbasis, :, 1)
+            gc(chart%nmode + 1:) = gc(chart%nmode + 1:) + gch(chart%nbasis, :, 2)
+            where (cfixed) gc = 0
+            norm = sqrt(sum(gu**2) + sum(matmul(gc(fidx), tg(:, 1:keep))**2))
+        end subroutine
     end subroutine
 
     pure real(dp) function next_delta(opt, delta) result(next)

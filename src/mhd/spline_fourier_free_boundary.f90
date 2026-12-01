@@ -76,6 +76,9 @@ module milca_spline_fourier_free_boundary
         ! keep circulation fixed in the force (outer iteration on it), so the
         ! force is the gradient of a functional and its Jacobian symmetric
         logical :: hold_circulation = .false.
+        ! symmetrise the stiffness (for a Cholesky factor); the discrete
+        ! force is a gradient only up to the fit error
+        logical :: symmetric = .true.
     contains
         procedure :: force => vacuum_force
         procedure :: stiffness => vacuum_stiffness
@@ -443,7 +446,7 @@ contains
     contains
         subroutine finish()
             self%asymmetry = maxval(abs(h - transpose(h)))/max(tiny(1.0_dp), maxval(abs(h)))
-            h = 0.5_dp*(h + transpose(h))
+            if (self%symmetric) h = 0.5_dp*(h + transpose(h))
             self%h_last = h
             self%stiffness_calls = self%stiffness_calls + 1
             status = SF_OK
