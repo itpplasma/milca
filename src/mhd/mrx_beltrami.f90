@@ -595,13 +595,16 @@ contains
     end subroutine
 
     subroutine mrx_integrals(reg, energy, helicity)
-        ! int B^2/2 dV = y^T K_B y/2 and int A.B dV = -y^T K_H y.
+        ! int B^2/2 dV = y^T K_B y/2 and int A.B dV = -y^T K_H y for a
+        ! counterclockwise theta. A clockwise theta (J < 0) turns the discrete
+        ! functional into -W, with the same stationary point, so both carry
+        ! the sign ksign of the definite matrix found by mrx_solve.
         type(mrx_region_t), intent(in) :: reg
         real(dp), intent(out) :: energy, helicity
         real(dp) :: y(reg%ndof)
         y = pack_dofs(reg, reg%y)
-        energy = dot_product(y, band_product(reg%kb, reg%kd, y))/2
-        helicity = -dot_product(y, band_product(reg%kh, reg%kd, y))
+        energy = reg%ksign*dot_product(y, band_product(reg%kb, reg%kd, y))/2
+        helicity = -reg%ksign*dot_product(y, band_product(reg%kh, reg%kd, y))
     end subroutine
 
     function pack_dofs(reg, c) result(x)
