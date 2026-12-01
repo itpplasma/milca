@@ -519,8 +519,8 @@ contains
         integer, allocatable :: piv(:)
         real(dp) :: norm0, t, pt0, lambda
         real(dp), allocatable :: j0(:, :), a(:, :)
-        logical :: accepted
-        integer :: n, it, info, j, ls, o
+        logical :: accepted, lm_used
+        integer :: n, it, info, j, ls, o, stall
         interface
             subroutine dgesv(n, nrhs, a, lda, ipiv, b, ldb, info)
                 import :: dp
@@ -532,6 +532,9 @@ contains
         n = nsize(eq)
         allocate (res(n), trial(n), jac(n, n), step(n, 1), piv(n))
         iterations = 0
+        lambda = 1e-6_dp
+        lm_used = .false.
+        stall = 0
         if (eq%current) then
             call constraint_solve(eq, tol, max_iter, status)
             if (status /= MRX_EQ_OK) return
@@ -565,17 +568,19 @@ contains
                     call direction(eq, j, o, dirs(:, :, o, j))
                 end do
             end do
-            ! Newton with backtracking down to 1/128 of the step
+            ! Newton with backtracking down to 1/128 of the step, 1/8 once
+            ! Levenberg-Marquardt has been needed
             t = 1
             accepted = .false.
-            do ls = 1, 8
+            do ls = 1, merge(4, 8, lm_used)
                 call try_step(t*step(:, 1))
                 if (accepted) exit
                 t = t/2
             end do
             ! Levenberg-Marquardt where Newton fails, as near a resonant interface
-            ! whose deformation barely changes the force: (J^T J + lambda diag) s = -J^T r
-            lambda = 1e-6_dp
+            ! whose deformation barely changes the force: (J^T J + lambda diag) s
+            ! = -J^T r, lambda kept between iterations and lowered after success
+            if (.not. accepted) lm_used = .true.
             do ls = 1, 14
                 if (accepted) exit
                 a = matmul(transpose(j0), j0)
@@ -590,14 +595,27 @@ contains
                     if (verbose) print '(a,es9.2,a,es10.3)', '   Levenberg-Marquardt lambda ', lambda, &
                         '  |res| ', merge(norm2(trial), -1.0_dp, status == MRX_EQ_OK)
                 end if
-                lambda = lambda*10
+                if (accepted) then
+                    lambda = max(lambda/10, 1e-12_dp)
+                else
+                    lambda = lambda*10
+                end if
             end do
             if (.not. accepted) then
                 status = MRX_EQ_NOT_CONVERGED
                 return
             end if
+            ! a plateau: three steps that each remove less than 1 % of |res|
+            stall = merge(stall + 1, 0, norm2(trial) > 0.99_dp*norm0)
             res = trial
             iterations = it
+            if (stall >= 3) then
+                if (present(verbose)) then
+                    if (verbose) print '(a,es10.3)', 'mrx newton stalled at max resolved ', maxval(abs(res))
+                end if
+                status = MRX_EQ_NOT_CONVERGED
+                return
+            end if
         end do
         status = MRX_EQ_NOT_CONVERGED
     contains
