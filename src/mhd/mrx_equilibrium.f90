@@ -486,6 +486,11 @@ contains
                 end if
                 call rebuild(eq, status)
                 if (status == MRX_EQ_OK) call mrx_eq_residual(eq, trial, status)
+                if (present(verbose)) then
+                    if (verbose .and. ls > 1 .or. verbose .and. status /= MRX_EQ_OK) &
+                        print '(a,es9.2,a,i2,a,es10.3,a,es10.3)', '   line search t ', t, '  status ', status, &
+                        '  |res| ', merge(norm2(trial), -1.0_dp, status == MRX_EQ_OK), '  from ', norm0
+                end if
                 if (status == MRX_EQ_OK) then
                     if (norm2(trial) < norm0) exit
                 end if
