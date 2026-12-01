@@ -28,6 +28,11 @@ module milca_island_diagnostics
         ! Nonzero selects the legacy fixed Cash-Karp schedule, per turn.
         ! This is useful for explicit step ladders, not tolerance control.
         integer :: fixed_steps = 0
+        ! P > 0: the helical phase of a span is sampled on the sections
+        ! phi0 + 2 pi k / P only, where the section centre lies inside the
+        ! surfaces even when the axis moves with phi (needs |iota|/P < 1/2);
+        ! 0: along the whole line.
+        integer :: section_periods = 0
     end type
 
     type :: island_point_t
@@ -99,6 +104,23 @@ contains
                     call accumulate(phi + h, finish)
                     if (abs(turns) > 1 .and. hi - lo > 2*pi) exit
                 end if
+            end do
+        else if (present(span) .and. opt%section_periods > 0) then
+            count = nint(abs(turns)*opt%section_periods)
+            if (count < 1 .or. abs(count - abs(turns)*opt%section_periods) > 1.0e-9_dp) return
+            problem%rhs => rhs
+            problem%rtol = opt%rtol; problem%atol = opt%atol
+            problem%hmax = opt%max_step; problem%max_steps = opt%max_steps
+            h = 2*pi*turns/count
+            do j = 1, count
+                problem%t0 = phi0 + h*(j - 1); problem%t1 = phi0 + h*j
+                problem%y0 = finish
+                call ode_integrate(problem, work, sol, stat)
+                if (stat%code /= 0) fault = 2
+                if (fault /= 0) exit
+                finish = sol%y(:, size(sol%t))
+                call accumulate(problem%t1, finish)
+                if (abs(turns) > 1 .and. hi - lo > 2*pi) exit
             end do
         else
             problem%rhs => rhs
