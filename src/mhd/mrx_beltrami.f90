@@ -1,18 +1,23 @@
 module milca_mrx_beltrami
     ! One relaxed region on a spline-Fourier map (docs/equilibrium-mrxmhd.md).
     ! A = A_theta grad theta + A_phi grad phi, each a regular B-spline basis in
-    ! rho times cos(m theta - n nfp phi) (stellarator symmetry). The discrete
-    ! Taylor functional W = int B^2/2 dV - (mu/2) int A.B dV is quadratic in
-    ! the coefficients y, W = y^T (K_B + mu K_H) y/2, its point Hessian is a
-    ! FortSym leaf and its angular sums are 2D transforms of that Hessian
-    ! (docs/spline-fourier-map.md (12)-(13)), so K is banded in rho with p + 1
-    ! slot blocks. The tangential trace of A at rho = 1 is prescribed: it fixes
-    ! B.n, the toroidal flux and the gauge. Stationarity in the free
-    ! coefficients is curl B = mu B, and dy/dmu solves with the same factor.
+    ! rho times cos(m theta - n nfp phi), and without stellarator symmetry also
+    ! times sin(...). The discrete Taylor functional W = int B^2/2 dV -
+    ! (mu/2) int A.B dV is quadratic in the coefficients y, W = y^T (K_B + mu
+    ! K_H) y/2, its point Hessian is a FortSym leaf and its angular sums are 2D
+    ! transforms of that Hessian (docs/spline-fourier-map.md (12)-(13)), so K
+    ! is banded in rho with p + 1 slot blocks. The tangential trace of A at
+    ! rho = 1 is prescribed: it fixes B.n, the toroidal flux and the gauge.
+    ! Stationarity in the free coefficients is curl B = mu B, and dy/dmu solves
+    ! with the same factor.
+    !
+    ! Components c = 1..nc: A_theta and A_phi of the cos coefficients (c = 1, 2)
+    ! and, without stellarator symmetry (nc = 4), of the sin coefficients (3, 4).
+    ! The map is the stellarator-symmetric R cos, Z sin of the spline-Fourier
+    ! map plus, for nc = 4, the R sin, Z cos coefficients ga of the region.
     use, intrinsic :: iso_fortran_env, only: dp => real64
-    use milca_spline_fourier_map, only: sf_map_t, sf_map_radial_basis, SF_OK, &
-        sf_radial_values => radial_values, sf_point_fields => point_fields, &
-        sf_analyse => analyse, sf_synthesize => synthesize
+    use milca_spline_fourier_map, only: sf_map_t, sf_map_radial_basis, sf_map_initial, SF_OK, &
+        sf_point_fields => point_fields, sf_analyse => analyse, sf_synthesize => synthesize
     use milca_mrx_beltrami_leaves, only: mrx_point_hessian, mrx_point_field, &
         mrx_point_hessian_jvp, mrx_point_field_jvp
     implicit none
@@ -20,36 +25,39 @@ module milca_mrx_beltrami
     public :: mrx_region_t, mrx_init, mrx_set_trace, mrx_solve, mrx_field_grid
     public :: mrx_integrals, mrx_vector_field, mrx_surface_field, mrx_interface_force
     public :: mrx_set_fluxes, mrx_shape_action, mrx_response, mrx_surface_field_jvp
-    public :: mrx_flux_response, mrx_point_b, mrx_set_normal
+    public :: mrx_flux_response, mrx_point_b, mrx_set_normal, mrx_asym_map
     integer, parameter, public :: MRX_OK = 0, MRX_BAD_INPUT = 1, MRX_SINGULAR = 2
     real(dp), parameter :: pi = acos(-1.0_dp)
     ! Local variables v = (A_theta, A_theta_rho, A_theta_phi, A_phi, A_phi_rho,
-    ! A_phi_theta): component, rho derivative and angular form. Form 0 is
-    ! cos(m theta - n nfp phi), 1 is n nfp sin(...), 2 is -m sin(...).
-    integer, parameter :: vcomp(6) = [1, 1, 1, 2, 2, 2], vrho(6) = [0, 1, 0, 0, 1, 0]
+    ! A_phi_theta): field, rho derivative and angular form. Of a cos
+    ! coefficient form 0 is cos(m theta - n nfp phi), 1 is n nfp sin(...), 2 is
+    ! -m sin(...); of a sin coefficient 0 is sin, 1 is -n nfp cos, 2 is m cos.
+    integer, parameter :: vfield(6) = [1, 1, 1, 2, 2, 2], vrho(6) = [0, 1, 0, 0, 1, 0]
     integer, parameter :: vform(6) = [0, 0, 1, 0, 0, 2]
 
     type :: mrx_region_t
-        integer :: nmode = 0, nbasis = 0, degree = 0, ndof = 0, kd = 0
+        integer :: nmode = 0, nbasis = 0, degree = 0, ndof = 0, kd = 0, nc = 2
         real(dp) :: mu = 0
-        ! meff(k, c): poloidal number whose axis conditions hold for mode k of
-        ! component c. A_phi is regular like a scalar, A_theta = A . e_theta
+        ! meff(k, f): poloidal number whose axis conditions hold for mode k of
+        ! field f. A_phi is regular like a scalar, A_theta = A . e_theta
         ! carries rho^2 at m = 0 (docs/spline-fourier-map.md (4)).
         integer, allocatable :: meff(:, :)
         logical, allocatable :: fixed(:, :, :)
-        ! Boundary slot: B.n fixes m A_phi + n nfp A_theta for m > 0, so
-        ! A_phi = y(nbasis, k, 2) + tie(k) A_theta with A_theta free there.
-        ! The surface gradients grad chi(theta, phi), m > 0, are not a gauge in
-        ! the regular A_rho = 0 space, they are part of the solution. m = 0
-        ! traces (toroidal flux, regular gauges) are fixed.
+        ! Boundary slot: B.n fixes m A_phi + n nfp A_theta for m > 0 in each
+        ! parity, so A_phi = y(nbasis, k, c_phi) + tie(k) A_theta with A_theta
+        ! free there. The surface gradients grad chi(theta, phi), m > 0, are not
+        ! a gauge in the regular A_rho = 0 space, they are part of the solution.
+        ! m = 0 traces (toroidal flux, regular gauges) are fixed.
         real(dp), allocatable :: tie(:)
         ! y(slot, mode, component) and dy/dmu in the regular basis of the map
         real(dp), allocatable :: y(:, :, :), dy(:, :, :)
+        ! R sin and Z cos coefficients of the map (slot, mode, 1:2), nc = 4 only
+        real(dp), allocatable :: ga(:, :, :)
         ! lower symmetric band of K_B and K_H, kb(1 + i - j, j) = K(i, j), i >= j
         real(dp), allocatable :: kb(:, :), kh(:, :)
         ! factor of T^T (K_B + mu K_H) T with the fixed rows, from mrx_solve:
-        ! band Cholesky (lower, kd + 1 rows) where it is positive definite, as
-        ! for small mu, otherwise band LU with pivots
+        ! band Cholesky (lower, kd + 1 rows) where it is definite, as for small
+        ! mu, otherwise band LU with pivots
         real(dp), allocatable :: ab(:, :)
         integer, allocatable :: ipiv(:)
         logical :: cholesky = .false.
@@ -102,40 +110,86 @@ contains
     pure integer function dof(reg, slot, mode, comp)
         type(mrx_region_t), intent(in) :: reg
         integer, intent(in) :: slot, mode, comp
-        dof = ((slot - 1)*2 + comp - 1)*reg%nmode + mode
+        dof = ((slot - 1)*reg%nc + comp - 1)*reg%nmode + mode
     end function
 
-    subroutine mrx_init(reg, map, status)
-        ! Basis and matrices on the fixed geometry of map (R, Z of map%y).
+    pure integer function cfield(c)
+        ! 1 for A_theta, 2 for A_phi
+        integer, intent(in) :: c
+        cfield = 1 + mod(c - 1, 2)
+    end function
+
+    pure integer function cpar(c)
+        ! 1 for cos, 2 for sin coefficients
+        integer, intent(in) :: c
+        cpar = 1 + (c - 1)/2
+    end function
+
+    pure integer function vtrig(v, par)
+        ! 0: cos, 1: sin of the phase, for local variable v of parity par
+        integer, intent(in) :: v, par
+        vtrig = min(vform(v), 1)
+        if (par == 2) vtrig = 1 - vtrig
+    end function
+
+    pure real(dp) function vfactor(map, v, par, k) result(f)
+        type(sf_map_t), intent(in) :: map
+        integer, intent(in) :: v, par, k
+        select case (vform(v))
+        case (0)
+            f = 1
+        case (1)
+            f = map%n(k)*map%nfp
+        case default
+            f = -map%m(k)
+        end select
+        if (par == 2 .and. vform(v) > 0) f = -f
+    end function
+
+    subroutine mrx_init(reg, map, status, ga)
+        ! Basis and matrices on the fixed geometry of map (R cos, Z sin of
+        ! map%y) and, without stellarator symmetry, ga (R sin, Z cos).
         type(mrx_region_t), intent(out) :: reg
         type(sf_map_t), intent(in) :: map
         integer, intent(out) :: status
+        real(dp), intent(in), optional :: ga(:, :, :)
         integer :: k, c, p
         status = MRX_BAD_INPUT
         p = map%degree
         if (map%mpol < 2 .or. map%nbasis <= p + 1) return
+        if (present(ga)) then
+            if (any(shape(ga) /= [map%nbasis, map%nmode, 2])) return
+            reg%nc = 4
+            reg%ga = ga
+        end if
         reg%nmode = map%nmode; reg%nbasis = map%nbasis; reg%degree = p
-        reg%ndof = 2*map%nbasis*map%nmode
-        reg%kd = 2*(p + 1)*map%nmode - 1
-        allocate (reg%meff(map%nmode, 2), reg%fixed(map%nbasis, map%nmode, 2))
-        allocate (reg%y(map%nbasis, map%nmode, 2), reg%dy(map%nbasis, map%nmode, 2))
+        reg%ndof = reg%nc*map%nbasis*map%nmode
+        reg%kd = reg%nc*(p + 1)*map%nmode - 1
+        allocate (reg%meff(map%nmode, 2), reg%fixed(map%nbasis, map%nmode, reg%nc))
+        allocate (reg%y(map%nbasis, map%nmode, reg%nc), reg%dy(map%nbasis, map%nmode, reg%nc))
         reg%y = 0; reg%dy = 0
         reg%meff(:, 2) = map%m
         reg%meff(:, 1) = merge(2, map%m, map%m == 0)
         reg%fixed = .false.
-        do c = 1, 2
+        do c = 1, reg%nc
             do k = 1, map%nmode
-                reg%fixed(1:map%naxis(min(reg%meff(k, c), p + 1)), k, c) = .true.
+                reg%fixed(1:map%naxis(min(reg%meff(k, cfield(c)), p + 1)), k, c) = .true.
             end do
+            ! per parity: A_phi tied or a gauge, A_theta at m = 0 fixed by B.n
+            if (cfield(c) == 2) then
+                reg%fixed(map%nbasis, :, c) = .true.
+            else
+                reg%fixed(map%nbasis, :, c) = map%m == 0
+            end if
+            if (map%annulus) then
+                ! Between two surfaces grad chi(theta, phi) is a gauge: it is
+                ! fixed on the inner one, so the outer A_phi(m = 0, n /= 0) is free.
+                reg%fixed(1, :, c) = .true.
+                if (cfield(c) == 2) reg%fixed(map%nbasis, :, c) = map%m > 0 .or. map%n == 0
+            end if
         end do
-        reg%fixed(map%nbasis, :, 2) = .true.
-        reg%fixed(map%nbasis, :, 1) = map%m == 0
-        if (map%annulus) then
-            ! Between two surfaces grad chi(theta, phi) is a gauge: it is fixed
-            ! on the inner one, so the outer A_phi(m = 0, n /= 0) is free.
-            reg%fixed(1, :, :) = .true.
-            reg%fixed(map%nbasis, :, 2) = map%m > 0 .or. map%n == 0
-        end if
+        ! sin(0) = 0: the sin coefficients have no (0, 0) mode
+        if (reg%nc == 4) reg%fixed(:, 1, 3:4) = .true.
         allocate (reg%tie(map%nmode))
         reg%tie = 0
         where (map%m > 0) reg%tie = -real(map%n*map%nfp, dp)/max(map%m, 1)
@@ -143,37 +197,62 @@ contains
         status = MRX_OK
     end subroutine
 
+    subroutine mrx_asym_map(map, outer, inner, axis_rs, axis_zc, ga, status)
+        ! R sin, Z cos coefficients ga(slot, mode, 1:2) of the region map from
+        ! those of its surfaces (outer(mode, 1:2), inner for an annulus) and the
+        ! axis (sin and cos coefficients in n), interpolated as the R cos, Z sin
+        ! part of the map. Z cos has the parity of R cos and R sin that of
+        ! Z sin, so sf_map_initial interpolates them in swapped slots.
+        type(sf_map_t), intent(in) :: map
+        real(dp), intent(in) :: outer(:, :), inner(:, :), axis_rs(0:), axis_zc(0:)
+        real(dp), intent(out) :: ga(:, :, :)
+        integer, intent(out) :: status
+        type(sf_map_t) :: s
+        s = map
+        s%y = 0
+        s%y(s%nbasis, :, 1) = outer(:, 2)
+        s%y(s%nbasis, :, 2) = outer(:, 1)
+        if (map%annulus) then
+            s%y(1, :, 1) = inner(:, 2)
+            s%y(1, :, 2) = inner(:, 1)
+        end if
+        call sf_map_initial(s, axis_zc, axis_rs, status)
+        status = merge(MRX_OK, MRX_BAD_INPUT, status == SF_OK)
+        ga(:, :, 1) = s%y(:, :, 2)
+        ga(:, :, 2) = s%y(:, :, 1)
+    end subroutine
+
     subroutine assemble(reg, map)
         type(mrx_region_t), intent(inout) :: reg
         type(sf_map_t), intent(in) :: map
-        real(dp), allocatable :: a(:, :, :), u(:, :, :), h0(:, :, :), h1(:, :, :)
+        real(dp), allocatable :: u(:, :, :), h0(:, :, :), h1(:, :, :)
         real(dp), allocatable :: t(:, :, :, :), jac(:, :)
         real(dp) :: weight
-        integer :: color, e, g, r, p
+        integer :: color, e, g, r, p, nq
         p = map%degree
+        nq = 2*reg%nc
         allocate (reg%kb(reg%kd + 1, reg%ndof), reg%kh(reg%kd + 1, reg%ndof))
         reg%kb = 0; reg%kh = 0
         ! Elements of one colour share no slot, so they add without races.
         do color = 0, p
-            !$omp parallel do schedule(dynamic) private(g, r, a, u, h0, h1, t, jac, weight)
+            !$omp parallel do schedule(dynamic) private(g, r, u, h0, h1, t, jac, weight)
             do e = 1 + color, map%nelem, p + 1
-                allocate (a(map%nmode, 0:1, 3), u(map%ntheta, map%nphi, 10))
+                allocate (u(map%ntheta, map%nphi, 10))
                 allocate (h0(map%ntheta, map%nphi, 21), h1(map%ntheta, map%nphi, 21))
-                allocate (jac(map%ntheta, map%nphi), t(map%nmode, map%nmode, 4, 4))
+                allocate (jac(map%ntheta, map%nphi), t(map%nmode, map%nmode, nq, nq))
                 do g = 1, map%ngauss
                     r = g + map%ngauss*(e - 1)
-                    call sf_radial_values(map, r, map%y, a)
-                    call sf_point_fields(map, a, u)
+                    call map_fields(reg, map, e, map%psi(:, :, :, r), u)
                     call point_hessian(u, 0.0_dp, jac, h0)
                     call point_hessian(u, 1.0_dp, jac, h1)
                     h1 = h1 - h0
                     weight = map%wrad(r)*4*pi**2/(map%ntheta*map%nphi)
-                    call angular_blocks(map, h0, t)
+                    call angular_blocks(map, reg%nc/2, h0, t)
                     call add_band(reg, map, r, e, weight, t, reg%kb)
-                    call angular_blocks(map, h1, t)
+                    call angular_blocks(map, reg%nc/2, h1, t)
                     call add_band(reg, map, r, e, weight, t, reg%kh)
                 end do
-                deallocate (a, u, h0, h1, jac, t)
+                deallocate (u, h0, h1, jac, t)
             end do
             !$omp end parallel do
         end do
@@ -189,18 +268,19 @@ contains
             h(:, :, 17), h(:, :, 18), h(:, :, 19), h(:, :, 20), h(:, :, 21))
     end subroutine
 
-    subroutine angular_blocks(map, h, t)
+    subroutine angular_blocks(map, npar, h, t)
         ! t(k, k', q, q') = sum_ij sum_{v in q, v' in q'} h_vv' f_v,k f_v',k' over
         ! the angular grid, q = 2 (component - 1) + rho derivative + 1. With the
         ! transform H(M, N) of h_vv', products of cos/sin of the phases
         ! (k + k') and (k - k') are exact for the grid sums
         ! (docs/spline-fourier-map.md (12)-(13)).
         type(sf_map_t), intent(in) :: map
+        integer, intent(in) :: npar
         real(dp), intent(in) :: h(:, :, :)
         real(dp), intent(out) :: t(:, :, :, :)
         complex(dp) :: spec(-2*map%mpol:2*map%mpol, -2*map%ntor:2*map%ntor), sd, ss
         real(dp) :: ai, aj, val
-        integer :: i, j, k, kk, q, qq, ti, tj
+        integer :: i, j, k, kk, q, qq, ti, tj, pi_, pj
         t = 0
         do j = 1, 6
             do i = 1, 6
@@ -208,45 +288,38 @@ contains
                     if (maxval(abs(hij)) <= 0) cycle
                     call sf_analyse(map, hij, 2*map%mpol, 2*map%ntor, spec)
                 end associate
-                q = 2*(vcomp(i) - 1) + vrho(i) + 1
-                qq = 2*(vcomp(j) - 1) + vrho(j) + 1
-                ti = min(vform(i), 1); tj = min(vform(j), 1)
-                do kk = 1, map%nmode
-                    aj = form_factor(map, vform(j), kk)
-                    if (abs(aj) <= 0) cycle
-                    do k = 1, map%nmode
-                        ai = form_factor(map, vform(i), k)
-                        if (abs(ai) <= 0) cycle
-                        sd = spec(map%m(k) - map%m(kk), map%n(k) - map%n(kk))
-                        ss = spec(map%m(k) + map%m(kk), map%n(k) + map%n(kk))
-                        if (ti == 0 .and. tj == 0) then
-                            val = real(sd) + real(ss)
-                        else if (ti == 1 .and. tj == 1) then
-                            val = real(sd) - real(ss)
-                        else if (ti == 1) then
-                            val = aimag(ss) + aimag(sd)
-                        else
-                            val = aimag(ss) - aimag(sd)
-                        end if
-                        t(k, kk, q, qq) = t(k, kk, q, qq) + 0.5_dp*ai*aj*val
+                do pj = 1, npar
+                    do pi_ = 1, npar
+                        q = 2*(vfield(i) + 2*(pi_ - 1) - 1) + vrho(i) + 1
+                        qq = 2*(vfield(j) + 2*(pj - 1) - 1) + vrho(j) + 1
+                        ti = vtrig(i, pi_); tj = vtrig(j, pj)
+                        do kk = 1, map%nmode
+                            aj = vfactor(map, j, pj, kk)
+                            if (abs(aj) <= 0) cycle
+                            if (tj == 1 .and. kk == 1) cycle
+                            do k = 1, map%nmode
+                                ai = vfactor(map, i, pi_, k)
+                                if (abs(ai) <= 0) cycle
+                                if (ti == 1 .and. k == 1) cycle
+                                sd = spec(map%m(k) - map%m(kk), map%n(k) - map%n(kk))
+                                ss = spec(map%m(k) + map%m(kk), map%n(k) + map%n(kk))
+                                if (ti == 0 .and. tj == 0) then
+                                    val = real(sd) + real(ss)
+                                else if (ti == 1 .and. tj == 1) then
+                                    val = real(sd) - real(ss)
+                                else if (ti == 1) then
+                                    val = aimag(ss) + aimag(sd)
+                                else
+                                    val = aimag(ss) - aimag(sd)
+                                end if
+                                t(k, kk, q, qq) = t(k, kk, q, qq) + 0.5_dp*ai*aj*val
+                            end do
+                        end do
                     end do
                 end do
             end do
         end do
     end subroutine
-
-    pure real(dp) function form_factor(map, form, k) result(f)
-        type(sf_map_t), intent(in) :: map
-        integer, intent(in) :: form, k
-        select case (form)
-        case (0)
-            f = 1
-        case (1)
-            f = map%n(k)*map%nfp
-        case default
-            f = -map%m(k)
-        end select
-    end function
 
     subroutine add_band(reg, map, r, e, weight, t, band)
         type(mrx_region_t), intent(in) :: reg
@@ -254,28 +327,29 @@ contains
         integer, intent(in) :: r, e
         real(dp), intent(in) :: weight, t(:, :, :, :)
         real(dp), intent(inout) :: band(:, :)
-        integer :: a, aa, q, qq, k, kk, row, col
+        integer :: a, aa, q, qq, k, kk, row, col, nq
         real(dp) :: pk, pkk
-        logical :: nonzero(4, 4)
-        do qq = 1, 4
-            do q = 1, 4
+        logical :: nonzero(2*reg%nc, 2*reg%nc)
+        nq = 2*reg%nc
+        do qq = 1, nq
+            do q = 1, nq
                 nonzero(q, qq) = maxval(abs(t(:, :, q, qq))) > 0
             end do
         end do
-        do qq = 1, 4
+        do qq = 1, nq
             do aa = 0, reg%degree
                 do kk = 1, reg%nmode
-                    pkk = map%psi(aa, mod(qq - 1, 2), reg%meff(kk, (qq + 1)/2), r)
+                    pkk = map%psi(aa, mod(qq - 1, 2), reg%meff(kk, cfield((qq + 1)/2)), r)
                     if (abs(pkk) <= 0) cycle
                     col = dof(reg, e + aa, kk, (qq + 1)/2)
-                    do q = 1, 4
-                        ! the helicity matrix couples 4 of the 16 blocks
+                    do q = 1, nq
+                        ! the helicity matrix couples a quarter of the blocks
                         if (.not. nonzero(q, qq)) cycle
                         do a = 0, reg%degree
                             do k = 1, reg%nmode
                                 row = dof(reg, e + a, k, (q + 1)/2)
                                 if (row < col) cycle
-                                pk = map%psi(a, mod(q - 1, 2), reg%meff(k, (q + 1)/2), r)
+                                pk = map%psi(a, mod(q - 1, 2), reg%meff(k, cfield((q + 1)/2)), r)
                                 band(1 + row - col, col) = band(1 + row - col, col) &
                                     + weight*pk*pkk*t(k, kk, q, qq)
                             end do
@@ -289,17 +363,17 @@ contains
     subroutine mrx_set_trace(reg, map, field, status, inner)
         ! Boundary data at rho = 1 from a vector potential in cylindrical
         ! components: its trace A_theta = A . dX/dtheta, A_phi = A . dX/dphi
-        ! on the cos modes gives B.n, the toroidal flux and the m = 0 gauges.
-        ! inner sets the whole trace at rho = 0 of an annulus, which fixes
-        ! the gauge, and with the outer trace the poloidal flux.
+        ! on the cos (and sin) modes gives B.n, the toroidal flux and the m = 0
+        ! gauges. inner sets the whole trace at rho = 0 of an annulus, which
+        ! fixes the gauge, and with the outer trace the poloidal flux.
         type(mrx_region_t), intent(inout) :: reg
         type(sf_map_t), intent(in) :: map
         procedure(mrx_vector_field) :: field
         integer, intent(out) :: status
         logical, intent(in), optional :: inner
-        real(dp) :: grid(map%ntheta, map%nphi, 2), v(6), av(3), ph, rc, zs
+        real(dp) :: grid(map%ntheta, map%nphi, 2), v(6), av(3), ph, rc, zs, rs, zc, cs, sn
         complex(dp) :: spec(-map%mpol:map%mpol, -map%ntor:map%ntor)
-        integer :: i, j, k, c, slot
+        integer :: i, j, k, f, slot, par
         status = MRX_BAD_INPUT
         slot = reg%nbasis
         if (present(inner)) then
@@ -313,24 +387,35 @@ contains
                 v = 0
                 do k = 1, map%nmode
                     ph = map%m(k)*map%theta(i) - map%n(k)*map%nfp*map%phi(j)
+                    cs = cos(ph); sn = sin(ph)
                     rc = map%y(slot, k, 1); zs = map%y(slot, k, 2)
-                    v = v + [rc*cos(ph), -map%m(k)*rc*sin(ph), map%n(k)*map%nfp*rc*sin(ph), &
-                             zs*sin(ph), map%m(k)*zs*cos(ph), -map%n(k)*map%nfp*zs*cos(ph)]
+                    v = v + [rc*cs, -map%m(k)*rc*sn, map%n(k)*map%nfp*rc*sn, &
+                             zs*sn, map%m(k)*zs*cs, -map%n(k)*map%nfp*zs*cs]
+                    if (reg%nc == 4) then
+                        rs = reg%ga(slot, k, 1); zc = reg%ga(slot, k, 2)
+                        v = v + [rs*sn, map%m(k)*rs*cs, -map%n(k)*map%nfp*rs*cs, &
+                                 zc*cs, -map%m(k)*zc*sn, map%n(k)*map%nfp*zc*sn]
+                    end if
                 end do
                 call field([v(1), map%phi(j), v(4)], av)
                 grid(i, j, 1) = av(1)*v(2) + av(3)*v(5)
                 grid(i, j, 2) = av(1)*v(3) + av(3)*v(6) + av(2)*v(1)
             end do
         end do
-        do c = 1, 2
-            call sf_analyse(map, grid(:, :, c), map%mpol, map%ntor, spec)
+        do f = 1, 2
+            call sf_analyse(map, grid(:, :, f), map%mpol, map%ntor, spec)
             do k = 1, reg%nmode
-                reg%y(slot, k, c) = real(spec(map%m(k), map%n(k))) &
+                reg%y(slot, k, f) = real(spec(map%m(k), map%n(k))) &
                     *merge(1, 2, map%m(k) == 0 .and. map%n(k) == 0)/(map%ntheta*map%nphi)
+                if (reg%nc == 4 .and. k > 1) &
+                    reg%y(slot, k, f + 2) = aimag(spec(map%m(k), map%n(k)))*2/(map%ntheta*map%nphi)
             end do
         end do
-        if (slot == reg%nbasis) &
-            reg%y(slot, :, 2) = reg%y(slot, :, 2) - reg%tie*reg%y(slot, :, 1)
+        if (slot == reg%nbasis) then
+            do par = 1, reg%nc/2
+                reg%y(slot, :, 2*par) = reg%y(slot, :, 2*par) - reg%tie*reg%y(slot, :, 2*par - 1)
+            end do
+        end if
         status = MRX_OK
     end subroutine
 
@@ -345,7 +430,7 @@ contains
         real(dp), allocatable :: rhs(:, :), y0(:), lower(:, :)
         logical, allocatable :: fix(:)
         real(dp) :: val
-        integer :: n, kd, i, j, k, it, ip, info
+        integer :: n, kd, i, j, k, it, ip, info, par
         n = reg%ndof; kd = reg%kd
         if (allocated(reg%ab)) deallocate (reg%ab, reg%ipiv)
         allocate (reg%ab(3*kd + 1, n), reg%ipiv(n), rhs(n, 1), y0(n), fix(n))
@@ -362,18 +447,20 @@ contains
                 end do
             end do
             ! The tied pairs lie in the last slot, so T^T K T keeps the band.
-            do k = 1, reg%nmode
-                if (abs(reg%tie(k)) <= 0) cycle
-                it = dof(reg, reg%nbasis, k, 1); ip = dof(reg, reg%nbasis, k, 2)
-                do i = max(1, ip - kd), n
-                    ab(2*kd + 1 + i - it, it) = ab(2*kd + 1 + i - it, it) &
-                        + reg%tie(k)*ab(2*kd + 1 + i - ip, ip)
+            do par = 1, reg%nc/2
+                do k = 1, reg%nmode
+                    if (abs(reg%tie(k)) <= 0) cycle
+                    it = dof(reg, reg%nbasis, k, 2*par - 1); ip = dof(reg, reg%nbasis, k, 2*par)
+                    do i = max(1, ip - kd), n
+                        ab(2*kd + 1 + i - it, it) = ab(2*kd + 1 + i - it, it) &
+                            + reg%tie(k)*ab(2*kd + 1 + i - ip, ip)
+                    end do
+                    do j = max(1, ip - kd), n
+                        ab(2*kd + 1 + it - j, j) = ab(2*kd + 1 + it - j, j) &
+                            + reg%tie(k)*ab(2*kd + 1 + ip - j, j)
+                    end do
+                    rhs(it, 1) = rhs(it, 1) + reg%tie(k)*rhs(ip, 1)
                 end do
-                do j = max(1, ip - kd), n
-                    ab(2*kd + 1 + it - j, j) = ab(2*kd + 1 + it - j, j) &
-                        + reg%tie(k)*ab(2*kd + 1 + ip - j, j)
-                end do
-                rhs(it, 1) = rhs(it, 1) + reg%tie(k)*rhs(ip, 1)
             end do
             do j = 1, n
                 do i = max(1, j - kd), min(n, j + kd)
@@ -409,7 +496,10 @@ contains
         end if
         if (info /= 0) return
         call unpack_dofs(reg, rhs(:, 1), reg%y)
-        reg%y(reg%nbasis, :, 2) = reg%y(reg%nbasis, :, 2) + reg%tie*reg%y(reg%nbasis, :, 1)
+        do par = 1, reg%nc/2
+            reg%y(reg%nbasis, :, 2*par) = reg%y(reg%nbasis, :, 2*par) &
+                + reg%tie*reg%y(reg%nbasis, :, 2*par - 1)
+        end do
         reg%mu = mu
         call mrx_response(reg, band_product(reg%kh, kd, pack_dofs(reg, reg%y)), reg%dy, status)
     end subroutine
@@ -423,14 +513,16 @@ contains
         real(dp), intent(out) :: dy(:, :, :)
         integer, intent(out) :: status
         real(dp) :: rhs(reg%ndof, 1)
-        integer :: k, it, ip, info
+        integer :: k, it, ip, info, par
         status = MRX_SINGULAR
         if (.not. allocated(reg%ab)) return
         rhs(:, 1) = -r
-        do k = 1, reg%nmode
-            if (abs(reg%tie(k)) <= 0) cycle
-            it = dof(reg, reg%nbasis, k, 1); ip = dof(reg, reg%nbasis, k, 2)
-            rhs(it, 1) = rhs(it, 1) + reg%tie(k)*rhs(ip, 1)
+        do par = 1, reg%nc/2
+            do k = 1, reg%nmode
+                if (abs(reg%tie(k)) <= 0) cycle
+                it = dof(reg, reg%nbasis, k, 2*par - 1); ip = dof(reg, reg%nbasis, k, 2*par)
+                rhs(it, 1) = rhs(it, 1) + reg%tie(k)*rhs(ip, 1)
+            end do
         end do
         where (pack_flags(reg, reg%fixed)) rhs(:, 1) = 0
         if (reg%cholesky) then
@@ -442,7 +534,9 @@ contains
         end if
         if (info /= 0) return
         call unpack_dofs(reg, rhs(:, 1), dy)
-        dy(reg%nbasis, :, 2) = dy(reg%nbasis, :, 2) + reg%tie*dy(reg%nbasis, :, 1)
+        do par = 1, reg%nc/2
+            dy(reg%nbasis, :, 2*par) = dy(reg%nbasis, :, 2*par) + reg%tie*dy(reg%nbasis, :, 2*par - 1)
+        end do
         status = MRX_OK
     end subroutine
 
@@ -458,14 +552,17 @@ contains
         reg%y(reg%nbasis, 1, 2) = -psi_p/(2*pi)
     end subroutine
 
-    subroutine mrx_set_normal(reg, map, bn)
+    subroutine mrx_set_normal(reg, map, bn, bnc)
         ! Normal field on the outer surface, b^rho = sqrt(g) B . grad rho =
-        ! sum_k bn(k) sin(m_k theta - n_k nfp phi): m A_phi + n nfp A_theta =
-        ! -bn for m > 0 (the tied pair), A_theta = -bn/(n nfp) for m = 0.
+        ! sum_k bn(k) sin(m_k theta - n_k nfp phi) + bnc(k) cos(...). With A =
+        ! (a cos + s sin)(grad theta, grad phi): b^rho has sin coefficients
+        ! -(m a_phi + n nfp a_theta) and cos coefficients m s_phi + n nfp
+        ! s_theta, which fix the tied A_phi for m > 0 and A_theta for m = 0.
         ! The (0, 0) traces (fluxes) are left as they are.
         type(mrx_region_t), intent(inout) :: reg
         type(sf_map_t), intent(in) :: map
         real(dp), intent(in) :: bn(:)
+        real(dp), intent(in), optional :: bnc(:)
         integer :: k
         do k = 2, reg%nmode
             if (map%m(k) > 0) then
@@ -474,6 +571,14 @@ contains
             else
                 reg%y(reg%nbasis, k, 1) = -bn(k)/(map%n(k)*map%nfp)
                 reg%y(reg%nbasis, k, 2) = 0
+            end if
+            if (reg%nc < 4 .or. .not. present(bnc)) cycle
+            if (map%m(k) > 0) then
+                reg%y(reg%nbasis, k, 3) = 0
+                reg%y(reg%nbasis, k, 4) = bnc(k)/map%m(k)
+            else
+                reg%y(reg%nbasis, k, 3) = bnc(k)/(map%n(k)*map%nfp)
+                reg%y(reg%nbasis, k, 4) = 0
             end if
         end do
     end subroutine
@@ -485,7 +590,7 @@ contains
         real(dp), intent(in) :: dpsi_t, dpsi_p
         real(dp), intent(out) :: dy(:, :, :)
         integer, intent(out) :: status
-        real(dp) :: d0(reg%nbasis, reg%nmode, 2), x(reg%ndof)
+        real(dp) :: d0(reg%nbasis, reg%nmode, reg%nc), x(reg%ndof)
         d0 = 0
         d0(reg%nbasis, 1, 1) = dpsi_t/(2*pi)
         d0(reg%nbasis, 1, 2) = -dpsi_p/(2*pi)
@@ -497,30 +602,27 @@ contains
 
     subroutine mrx_shape_action(reg, map, dmap, r)
         ! r = (dK/dX . dX) y: the change of the equations at fixed y when the
-        ! map coefficients change by dmap(slot, mode, R:Z), from the tangent of
-        ! the point Hessian, summed on the quadrature grid.
+        ! map coefficients change by dmap(slot, mode, :) (R cos, Z sin and, for
+        ! nc = 4, R sin, Z cos), from the tangent of the point Hessian, summed
+        ! on the quadrature grid.
         type(mrx_region_t), intent(in) :: reg
         type(sf_map_t), intent(in) :: map
         real(dp), intent(in) :: dmap(:, :, :)
         real(dp), intent(out) :: r(:)
-        real(dp), allocatable :: a(:, :, :), da(:, :, :), u(:, :, :), du(:, :, :)
-        real(dp), allocatable :: v(:, :, :), dh(:, :, :), djac(:, :), g(:, :), dm3(:, :, :)
+        real(dp), allocatable :: u(:, :, :), du(:, :, :)
+        real(dp), allocatable :: v(:, :, :), dh(:, :, :), djac(:, :), g(:, :)
         complex(dp), allocatable :: spec(:, :)
-        real(dp) :: c(reg%nbasis, reg%nmode, 2), weight, val
-        integer :: rr, e, i, j, k, aa, cc
-        allocate (a(map%nmode, 0:1, 3), da(map%nmode, 0:1, 3), u(map%ntheta, map%nphi, 10))
+        real(dp) :: c(reg%nbasis, reg%nmode, reg%nc), weight, val
+        integer :: rr, e, i, j, k, aa, cc, par
+        allocate (u(map%ntheta, map%nphi, 10))
         allocate (du(map%ntheta, map%nphi, 10), v(map%ntheta, map%nphi, 6))
         allocate (dh(map%ntheta, map%nphi, 21), djac(map%ntheta, map%nphi), g(map%ntheta, map%nphi))
-        allocate (spec(-map%mpol:map%mpol, -map%ntor:map%ntor), dm3(map%nbasis, map%nmode, 3))
-        dm3 = 0
-        dm3(:, :, 1:2) = dmap(:, :, 1:2)
+        allocate (spec(-map%mpol:map%mpol, -map%ntor:map%ntor))
         c = 0
         do rr = 1, map%nrad
             e = map%elem(rr)
-            call sf_radial_values(map, rr, map%y, a)
-            call sf_point_fields(map, a, u)
-            call sf_radial_values(map, rr, dm3, da)
-            call sf_point_fields(map, da, du)
+            call map_fields(reg, map, e, map%psi(:, :, :, rr), u)
+            call map_fields(reg, map, e, map%psi(:, :, :, rr), du, dmap)
             call local_fields(reg, map, e, map%psi(:, :, :, rr), reg%y, v)
             call mrx_point_hessian_jvp(u(:, :, 1), u(:, :, 2), u(:, :, 3), u(:, :, 4), &
                 u(:, :, 5), u(:, :, 6), u(:, :, 7), u(:, :, 8), reg%mu, du(:, :, 1), du(:, :, 2), &
@@ -536,17 +638,19 @@ contains
                     g = g + dh(:, :, min(i, j) + max(i, j)*(max(i, j) - 1)/2)*v(:, :, j)
                 end do
                 call sf_analyse(map, g, map%mpol, map%ntor, spec)
-                cc = vcomp(i)
-                do k = 1, reg%nmode
-                    val = form_factor(map, vform(i), k)
-                    if (vform(i) == 0) then
-                        val = val*real(spec(map%m(k), map%n(k)))
-                    else
-                        val = val*aimag(spec(map%m(k), map%n(k)))
-                    end if
-                    do aa = 0, reg%degree
-                        c(e + aa, k, cc) = c(e + aa, k, cc) &
-                            + weight*map%psi(aa, vrho(i), reg%meff(k, cc), rr)*val
+                do par = 1, reg%nc/2
+                    cc = vfield(i) + 2*(par - 1)
+                    do k = 1, reg%nmode
+                        val = vfactor(map, i, par, k)
+                        if (vtrig(i, par) == 0) then
+                            val = val*real(spec(map%m(k), map%n(k)))
+                        else
+                            val = val*aimag(spec(map%m(k), map%n(k)))
+                        end if
+                        do aa = 0, reg%degree
+                            c(e + aa, k, cc) = c(e + aa, k, cc) &
+                                + weight*map%psi(aa, vrho(i), reg%meff(k, vfield(i)), rr)*val
+                        end do
                     end do
                 end do
             end do
@@ -564,34 +668,71 @@ contains
         real(dp), intent(out) :: v(:, :, :)
         complex(dp) :: coef(map%nmode), grid(map%ntheta, map%nphi)
         real(dp) :: rad
-        integer :: i, k, c
+        integer :: i, k, c, par
+        v = 0
         do i = 1, 6
-            c = vcomp(i)
-            do k = 1, map%nmode
-                rad = sum(psi(:, vrho(i), reg%meff(k, c))*y(e:e + reg%degree, k, c))
-                coef(k) = rad*form_factor(map, vform(i), k)
+            do par = 1, reg%nc/2
+                c = vfield(i) + 2*(par - 1)
+                do k = 1, map%nmode
+                    rad = sum(psi(:, vrho(i), reg%meff(k, vfield(i)))*y(e:e + reg%degree, k, c))
+                    coef(k) = rad*vfactor(map, i, par, k)
+                end do
+                call sf_synthesize(map, coef, grid)
+                v(:, :, i) = v(:, :, i) + merge(real(grid), aimag(grid), vtrig(i, par) == 0)
             end do
-            call sf_synthesize(map, coef, grid)
-            v(:, :, i) = merge(real(grid), aimag(grid), vform(i) == 0)
         end do
     end subroutine
 
-    subroutine map_fields(map, e, psi, y, u)
-        ! u(i, j, :) the ten local variables of the map with coefficients y.
+    subroutine map_fields(reg, map, e, psi, u, ycoef)
+        ! u(i, j, :) the ten local variables of the region map (the first
+        ! eight: R, R_rho, R_theta, R_phi, Z, ...) on the angular grid, of the
+        ! map itself or, with ycoef(slot, mode, :), of the coefficients ycoef
+        ! (R cos, Z sin and, for nc = 4, R sin, Z cos).
+        type(mrx_region_t), intent(in) :: reg
         type(sf_map_t), intent(in) :: map
         integer, intent(in) :: e
-        real(dp), intent(in) :: psi(0:, 0:, 0:), y(:, :, :)
+        real(dp), intent(in) :: psi(0:, 0:, 0:)
         real(dp), intent(out) :: u(:, :, :)
-        real(dp) :: a(map%nmode, 0:1, 3)
-        integer :: k, d, f
-        do f = 1, 3
-            do d = 0, 1
-                do k = 1, map%nmode
-                    a(k, d, f) = sum(psi(:, d, map%m(k))*y(e:e + map%degree, k, f))
+        real(dp), intent(in), optional :: ycoef(:, :, :)
+        real(dp) :: a(map%nmode, 0:1, 3), rs(map%nmode, 0:1), zc(map%nmode, 0:1)
+        complex(dp) :: coef(map%nmode), grid(map%ntheta, map%nphi), fac(map%nmode)
+        integer :: k, d, f, w
+        a = 0; rs = 0; zc = 0
+        do d = 0, 1
+            do k = 1, map%nmode
+                do f = 1, 2
+                    if (present(ycoef)) then
+                        a(k, d, f) = sum(psi(:, d, map%m(k))*ycoef(e:e + map%degree, k, f))
+                    else
+                        a(k, d, f) = sum(psi(:, d, map%m(k))*map%y(e:e + map%degree, k, f))
+                    end if
                 end do
+                if (reg%nc < 4) cycle
+                if (present(ycoef)) then
+                    rs(k, d) = sum(psi(:, d, map%m(k))*ycoef(e:e + map%degree, k, 3))
+                    zc(k, d) = sum(psi(:, d, map%m(k))*ycoef(e:e + map%degree, k, 4))
+                else
+                    rs(k, d) = sum(psi(:, d, map%m(k))*reg%ga(e:e + map%degree, k, 1))
+                    zc(k, d) = sum(psi(:, d, map%m(k))*reg%ga(e:e + map%degree, k, 2))
+                end if
             end do
         end do
         call sf_point_fields(map, a, u)
+        if (reg%nc < 4) return
+        ! R sin: Im of the series, Z cos: Re; derivatives as for the symmetric part
+        do w = 1, 8
+            d = merge(1, 0, w == 2 .or. w == 6)
+            fac = 1
+            if (w == 3 .or. w == 7) fac = cmplx(0, map%m, dp)
+            if (w == 4 .or. w == 8) fac = cmplx(0, -map%n*map%nfp, dp)
+            if (w <= 4) then
+                coef = rs(:, d)*fac
+            else
+                coef = zc(:, d)*fac
+            end if
+            call sf_synthesize(map, coef, grid)
+            u(:, :, w) = u(:, :, w) + merge(aimag(grid), real(grid), w <= 4)
+        end do
     end subroutine
 
     subroutine mrx_integrals(reg, energy, helicity)
@@ -612,7 +753,7 @@ contains
         real(dp), intent(in) :: c(:, :, :)
         real(dp) :: x(reg%ndof)
         integer :: s, k, j
-        do j = 1, 2
+        do j = 1, reg%nc
             do k = 1, reg%nmode
                 do s = 1, reg%nbasis
                     x(dof(reg, s, k, j)) = c(s, k, j)
@@ -626,7 +767,7 @@ contains
         logical, intent(in) :: f(:, :, :)
         logical :: x(reg%ndof)
         integer :: s, k, j
-        do j = 1, 2
+        do j = 1, reg%nc
             do k = 1, reg%nmode
                 do s = 1, reg%nbasis
                     x(dof(reg, s, k, j)) = f(s, k, j)
@@ -640,7 +781,7 @@ contains
         real(dp), intent(in) :: x(:)
         real(dp), intent(out) :: c(:, :, :)
         integer :: s, k, j
-        do j = 1, 2
+        do j = 1, reg%nc
             do k = 1, reg%nmode
                 do s = 1, reg%nbasis
                     c(s, k, j) = x(dof(reg, s, k, j))
@@ -724,7 +865,7 @@ contains
         real(dp), intent(out) :: x(:, :, :), b(:, :, :), jac(:, :)
         real(dp) :: u(map%ntheta, map%nphi, 10), v(map%ntheta, map%nphi, 6)
         real(dp) :: h(map%ntheta, map%nphi, 21)
-        call map_fields(map, e, psi, map%y, u)
+        call map_fields(reg, map, e, psi, u)
         call local_fields(reg, map, e, psi, reg%y, v)
         call mrx_point_field(u(:, :, 1), u(:, :, 2), u(:, :, 3), u(:, :, 4), u(:, :, 5), &
             u(:, :, 6), u(:, :, 7), u(:, :, 8), v(:, :, 1), v(:, :, 2), v(:, :, 3), &
@@ -745,6 +886,7 @@ contains
         real(dp), intent(out) :: b(3), rz(2)
         integer, intent(out) :: status
         real(dp) :: psi(0:map%degree, 0:1, 0:map%mpol), at(0:1), ap(0:1), ph, cs, sn, f(0:1)
+        real(dp) :: st(0:1), sp(0:1), nn
         integer :: e, k
         call sf_map_radial_basis(map, rho, e, psi, status)
         if (status /= SF_OK) then
@@ -755,30 +897,42 @@ contains
         do k = 1, map%nmode
             ph = map%m(k)*theta - map%n(k)*map%nfp*phi
             cs = cos(ph); sn = sin(ph)
+            nn = map%n(k)*map%nfp
             at(0) = sum(psi(:, 0, reg%meff(k, 1))*reg%y(e:e + reg%degree, k, 1))
             at(1) = sum(psi(:, 1, reg%meff(k, 1))*reg%y(e:e + reg%degree, k, 1))
             ap(0) = sum(psi(:, 0, reg%meff(k, 2))*reg%y(e:e + reg%degree, k, 2))
             ap(1) = sum(psi(:, 1, reg%meff(k, 2))*reg%y(e:e + reg%degree, k, 2))
             ! b^rho = d_theta A_phi - d_phi A_theta, b^theta = -d_rho A_phi, b^phi = d_rho A_theta
-            b(1) = b(1) - map%m(k)*ap(0)*sn - map%n(k)*map%nfp*at(0)*sn
+            b(1) = b(1) - map%m(k)*ap(0)*sn - nn*at(0)*sn
             b(2) = b(2) - ap(1)*cs
             b(3) = b(3) + at(1)*cs
             f(0) = sum(psi(:, 0, map%m(k))*map%y(e:e + map%degree, k, 1))
             f(1) = sum(psi(:, 0, map%m(k))*map%y(e:e + map%degree, k, 2))
             rz = rz + [f(0)*cs, f(1)*sn]
+            if (reg%nc < 4) cycle
+            st(0) = sum(psi(:, 0, reg%meff(k, 1))*reg%y(e:e + reg%degree, k, 3))
+            st(1) = sum(psi(:, 1, reg%meff(k, 1))*reg%y(e:e + reg%degree, k, 3))
+            sp(0) = sum(psi(:, 0, reg%meff(k, 2))*reg%y(e:e + reg%degree, k, 4))
+            sp(1) = sum(psi(:, 1, reg%meff(k, 2))*reg%y(e:e + reg%degree, k, 4))
+            b(1) = b(1) + map%m(k)*sp(0)*cs + nn*st(0)*cs
+            b(2) = b(2) - sp(1)*sn
+            b(3) = b(3) + st(1)*sn
+            f(0) = sum(psi(:, 0, map%m(k))*reg%ga(e:e + map%degree, k, 1))
+            f(1) = sum(psi(:, 0, map%m(k))*reg%ga(e:e + map%degree, k, 2))
+            rz = rz + [f(0)*sn, f(1)*cs]
         end do
         status = MRX_OK
     end subroutine
 
     subroutine mrx_surface_field_jvp(reg, map, rho, dmap, dy, b, db, status)
         ! B on the surface rho and its change db when the map coefficients
-        ! change by dmap(slot, mode, R:Z) and the potential by dy.
+        ! change by dmap(slot, mode, :) and the potential by dy.
         type(mrx_region_t), intent(in) :: reg
         type(sf_map_t), intent(in) :: map
         real(dp), intent(in) :: rho, dmap(:, :, :), dy(:, :, :)
         real(dp), intent(out) :: b(:, :, :), db(:, :, :)
         integer, intent(out) :: status
-        real(dp) :: psi(0:map%degree, 0:1, 0:map%mpol), dm3(map%nbasis, map%nmode, 3)
+        real(dp) :: psi(0:map%degree, 0:1, 0:map%mpol)
         real(dp), dimension(map%ntheta, map%nphi, 10) :: u, du
         real(dp), dimension(map%ntheta, map%nphi, 6) :: v, dv
         integer :: e
@@ -787,10 +941,8 @@ contains
             status = MRX_BAD_INPUT
             return
         end if
-        dm3 = 0
-        dm3(:, :, 1:2) = dmap(:, :, 1:2)
-        call map_fields(map, e, psi, map%y, u)
-        call map_fields(map, e, psi, dm3, du)
+        call map_fields(reg, map, e, psi, u)
+        call map_fields(reg, map, e, psi, du, dmap)
         call local_fields(reg, map, e, psi, reg%y, v)
         call local_fields(reg, map, e, psi, dy, dv)
         call mrx_point_field_jvp(u(:, :, 1), u(:, :, 2), u(:, :, 3), u(:, :, 4), u(:, :, 5), &

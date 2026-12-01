@@ -15,11 +15,11 @@ program test_mrx_beltrami
         sf_map_centroid_axis, sf_map_initial, SF_OK
     use milca_mrx_beltrami, only: mrx_region_t, mrx_init, mrx_set_trace, mrx_solve, &
         mrx_field_grid, mrx_vector_field, mrx_interface_force, mrx_surface_field, MRX_OK, &
-        mrx_set_fluxes, mrx_shape_action, mrx_response
+        mrx_set_fluxes, mrx_shape_action, mrx_response, mrx_asym_map
     use milca_coils_3d, only: coil_set_t, coil_set_from_polylines, coil_set_a_cart, &
         coil_set_b_cart
     implicit none
-    real(dp), parameter :: mu = 3, kr = 2.404825557695773_dp, level = 0.42_dp
+    real(dp), parameter :: mu = 3, kr = 2.404825557695773_dp, level = 0.42_dp, z0 = 0.1_dp
     integer, parameter :: degree = 3, msurf = 16
     type(coil_set_t) :: coils
     real(dp), allocatable :: currents(:), qa_bnd(:, :, :)
@@ -74,6 +74,18 @@ program test_mrx_beltrami
     ! a pointwise surface quantity: geometric, about a factor 2 per mode
     if (.not. (e(2) < e(1) .and. e(3) < e(2) .and. e(3) < 0.1_dp*e(1))) &
         error stop 'interface force Fourier'
+
+    ! without stellarator symmetry: an up-shifted, tilted rotating ellipse
+    do i = 1, 3
+        e(i) = asym_vacuum_error(8, 4, 2**(i + 1))
+        print '(a,i3,a,es10.3)', 'asymmetric vacuum, elements ', 2**(i + 1), ': L2 error of B ', e(i)
+    end do
+    call check_order(e, 'asymmetric vacuum radial order')
+    do i = 1, 3
+        e(i) = asym_beltrami_error(2 + 2*i, 32)
+        print '(a,i3,a,es10.3)', 'shifted Beltrami, mpol ', 2 + 2*i, ': L2 error of B ', e(i)
+    end do
+    call check_fourier(e, 'shifted Beltrami Fourier')
 
     call shape_tangent(fd, dmu)
     print '(a,2es14.6)', 'dy/dR_out and central difference ', dmu, fd
@@ -284,6 +296,72 @@ contains
         end do
         err = sqrt(num/den)
     end function
+
+    real(dp) function asym_vacuum_error(mpol, ntor, nelem) result(err)
+        ! B = e_phi/R in the rotating ellipse of the symmetric test plus
+        ! R sin and Z cos terms: Z00 = 0.05, (1, 1): 0.03 R sin, 0.02 Z cos.
+        integer, intent(in) :: mpol, ntor, nelem
+        type(sf_map_t) :: map
+        type(mrx_region_t) :: reg
+        real(dp), allocatable :: outer(:, :), ga(:, :, :)
+        real(dp) :: ra(0:ntor), za(0:ntor)
+        integer :: status, k
+        call sf_map_init(map, 2, mpol, ntor, nelem, degree, 0, 0, 0, status)
+        call sf_map_set_boundary(map, ell, 1, status)
+        call sf_map_centroid_axis(map, ra, za)
+        call sf_map_initial(map, ra, za, status)
+        allocate (outer(map%nmode, 2), ga(map%nbasis, map%nmode, 2))
+        outer = 0
+        outer(1, 2) = 0.05_dp
+        do k = 1, map%nmode
+            if (map%m(k) == 1 .and. map%n(k) == 1) outer(k, :) = [0.03_dp, 0.02_dp]
+        end do
+        call mrx_asym_map(map, outer, outer, [(0.0_dp, k=0, ntor)], [0.05_dp, (0.0_dp, k=1, ntor)], &
+                          ga, status)
+        if (status /= MRX_OK) error stop 'asymmetric map'
+        call mrx_init(reg, map, status, ga=ga)
+        if (status /= MRX_OK) error stop 'asymmetric region'
+        call mrx_set_trace(reg, map, vacuum_a, status)
+        call mrx_solve(reg, 0.0_dp, status)
+        if (status /= MRX_OK) error stop 'asymmetric solve'
+        err = l2_error(map, reg, vacuum_b)
+    end function
+
+    real(dp) function asym_beltrami_error(mpol, nelem) result(err)
+        ! The exact field shifted up by z0 = 0.1 inside its flux surface psi = 0.42:
+        ! the same surface coefficients plus Z00 = z0, the axis at (1, z0).
+        integer, intent(in) :: mpol, nelem
+        type(sf_map_t) :: map
+        type(mrx_region_t) :: reg
+        real(dp), allocatable :: outer(:, :), ga(:, :, :)
+        integer :: status, mc
+        mc = min(msurf, mpol)
+        call sf_map_init(map, 1, mpol, 0, nelem, degree, 0, 0, 0, status)
+        call sf_map_set_boundary(map, surf(:, :, 0:mc), 0, status)
+        call sf_map_initial(map, [1.0_dp], [0.0_dp], status)
+        allocate (outer(map%nmode, 2), ga(map%nbasis, map%nmode, 2))
+        outer = 0
+        outer(1, 2) = z0
+        call mrx_asym_map(map, outer, outer, [0.0_dp], [z0], ga, status)
+        call mrx_init(reg, map, status, ga=ga)
+        if (status /= MRX_OK) error stop 'shifted region'
+        call mrx_set_trace(reg, map, shifted_a, status)
+        call mrx_solve(reg, mu, status)
+        if (status /= MRX_OK) error stop 'shifted solve'
+        err = l2_error(map, reg, shifted_b)
+    end function
+
+    subroutine shifted_b(x, b)
+        real(dp), intent(in) :: x(3)
+        real(dp), intent(out) :: b(3)
+        call beltrami_b([x(1), x(2), x(3) - z0], b)
+    end subroutine
+
+    subroutine shifted_a(x, a)
+        real(dp), intent(in) :: x(3)
+        real(dp), intent(out) :: a(3)
+        call beltrami_a([x(1), x(2), x(3) - z0], a)
+    end subroutine
 
     subroutine shape_tangent(fd, dmu)
         ! The largest coefficient of dy/dX for the outer m = 2 cos coefficient of
