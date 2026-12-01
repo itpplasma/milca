@@ -433,7 +433,7 @@ program nested_equilibrium
         'final solve: trials whose damped Hessian was not positive definite')
     call result%write('analyses', real(report%analyses, dp), '1', 'final solve: symbolic analyses')
     call result%close()
-    if (.not. free_boundary) call benchmark_export()
+    call benchmark_export()
 
     block
         integer :: venv
@@ -1065,13 +1065,16 @@ contains
         ! Diagnostic for cross-code benchmarks (benchmarks/cemv-vs-vmec): with
         ! MILCA_NESTED_EXPORT=DIR the sizes, the force balance J X B - grad p
         ! on the measure of the flux map (milca_map_3d_force) are printed and
-        ! axis.txt, surface_s0.25.txt, surface_s0.50.txt, summary.json are
-        ! written to DIR in the layout of benchmarks/label-qa/compare.py (64
-        ! cylindrical planes of one period, 128 reference angles).
+        ! axis.txt, surface_s0.25.txt, surface_s0.50.txt, surface_s1.00.txt,
+        ! summary.json are written to DIR in the layout of
+        ! benchmarks/label-qa/compare.py (64 cylindrical planes of one period,
+        ! 128 reference angles).
         integer, parameter :: nout = 64, nray = 128
+        real(dp), parameter :: levels(3) = [0.25_dp, 0.5_dp, 1.0_dp]
+        character(4), parameter :: names(3) = ['0.25', '0.50', '1.00']
         character(512) :: dir
         type(flux_map_force_t) :: force
-        real(dp) :: centre(2), y(2), xi(2), point(3), values(EQ_VALUES), level, orientation
+        real(dp) :: centre(2), direction(2), xi(2), point(3), values(EQ_VALUES), level, orientation
         real(dp) :: rays(2, nray)
         integer :: cells(nray)
         integer :: length, u, j, q, l, local, cell
@@ -1105,14 +1108,17 @@ contains
             write (u, '(3es24.16)') point(3), point(1), point(2)
         end do
         close (u)
-        do l = 1, 2
-            level = 0.25_dp*l
-            open (newunit=u, file=trim(dir)//merge('/surface_s0.25.txt', '/surface_s0.50.txt', &
-                l == 1), status='replace')
+        do l = 1, 3
+            level = levels(l)
+            open (newunit=u, file=trim(dir)//'/surface_s'//names(l)//'.txt', status='replace')
             write (u, '(a)') '# phi angle R Z |B|'
             do q = 1, nray
-                y = centre + sqrt(level)*seed%axes*[cos(2*pi*(q - 1)/nray), sin(2*pi*(q - 1)/nray)]
-                call locate(y, cells(q), rays(:, q))
+                direction = seed%axes*[cos(2*pi*(q - 1)/nray), sin(2*pi*(q - 1)/nray)]
+                if (l < 3) then
+                    call locate(centre + sqrt(level)*direction, cells(q), rays(:, q))
+                else
+                    call mesh_edge(direction, cells(q), rays(:, q))
+                end if
                 if (cells(q) == 0) error stop 'benchmark export: surface point'
             end do
             do j = 0, nout - 1
@@ -1132,6 +1138,34 @@ contains
             ', "unknowns": ', count(.not. map%fixed), ', "newton_steps": ', &
             max(newton_total, report%iterations), ', "converged": ', trim(merge('true ', 'false', converged)), '}'
         close (u)
+    end subroutine
+
+    subroutine mesh_edge(direction, cell, xi)
+        ! The point of the reference mesh boundary on the ray from the centre
+        ! along direction. The s = 1 surface is the image of the mesh boundary,
+        ! which leaves the reference ellipse between the boundary nodes.
+        real(dp), intent(in) :: direction(2)
+        integer, intent(out) :: cell
+        real(dp), intent(out) :: xi(2)
+        real(dp) :: inside, outside, t, xi_t(2)
+        integer :: k, cell_t
+        inside = 0.5_dp; outside = 2
+        call locate(seed%centre + inside*direction, cell, xi)
+        if (cell == 0) return
+        call locate(seed%centre + outside*direction, cell_t, xi_t)
+        if (cell_t /= 0) then
+            cell = 0
+            return
+        end if
+        do k = 1, 60
+            t = (inside + outside)/2
+            call locate(seed%centre + t*direction, cell_t, xi_t)
+            if (cell_t == 0) then
+                outside = t
+            else
+                inside = t; cell = cell_t; xi = xi_t
+            end if
+        end do
     end subroutine
 
     real(dp) function benchmark_field_orientation() result(orientation)
