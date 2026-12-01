@@ -573,6 +573,7 @@ target_sources(milca_mhd PRIVATE src/generated/milca_ideal_map_leaves.f90
     src/equilibrium/spline_ale.f90 src/equilibrium/label_ale.f90 src/equilibrium/label_ale_3d.f90
     src/equilibrium/label_ale_multi.f90)
 set_source_files_properties(src/generated/milca_ideal_map_leaves.f90
+    src/generated/milca_mrx_beltrami_leaves.f90
     PROPERTIES COMPILE_OPTIONS "-Wno-unused-dummy-argument")
 # Spline-Fourier map (docs/spline-fourier-map.md) against GVEC sub-steps.
 add_executable(test_spline_fourier_map test/test_spline_fourier_map.f90)
@@ -2507,6 +2508,9 @@ target_link_libraries(milca_importers PUBLIC fortnum fortio::fortio)
 target_compile_options(milca_importers PRIVATE -Wall -Wextra)
 add_executable(milca_import app/milca_import.f90)
 target_link_libraries(milca_import PRIVATE milca_importers)
+# Multi-region relaxed equilibrium from a SPECTRE input (docs/equilibrium-mrxmhd.md).
+add_executable(milca_mrxmhd app/milca_mrxmhd.f90)
+target_link_libraries(milca_mrxmhd PRIVATE milca milca_importers)
 add_executable(test_equilibrium_import test/test_equilibrium_import.f90)
 target_link_libraries(test_equilibrium_import PRIVATE milca_importers)
 add_test(NAME equilibrium_import COMMAND test_equilibrium_import

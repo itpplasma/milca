@@ -2,10 +2,12 @@ module milca_mrx_equilibrium
     ! Multi-region relaxed equilibrium (docs/equilibrium-mrxmhd.md): N
     ! Beltrami regions on spline-Fourier maps, region 1 around a fixed axis
     ! curve, region i > 1 the annulus between interfaces i - 1 and i, the
-    ! outermost surface fixed. Newton on the interface coefficients x solves
-    !   f_i = [[p + B^2/2]] = 0 (cos modes),  g_i = 0 (sin modes, angle),
-    ! with the exact Jacobian: every column is the response of the regions
-    ! next to the perturbation from their kept LU factors.
+    ! outermost surface fixed. Newton solves f_i = [[p + B^2/2]] = 0 on the
+    ! cos modes. Each interface moves along (Z_theta, -R_theta) in every
+    ! plane phi, by xi_i = sum_k xi_ik cos(m_k theta - n_k nfp phi), so the
+    ! poloidal angle of the start is kept and no angle condition is needed.
+    ! The Jacobian is exact: every column is the response of the regions next
+    ! to the perturbation from their kept LU factors.
     ! Constraints per region: (a) mu, toroidal and poloidal flux given; (c)
     ! toroidal flux given, mu and the poloidal flux (i > 1) unknown, with the
     ! circulation C = oint B . dX/dtheta dtheta (mu0 times the enclosed
@@ -16,11 +18,10 @@ module milca_mrx_equilibrium
         sf_analyse => analyse, sf_synthesize => synthesize
     use milca_mrx_beltrami, only: mrx_region_t, mrx_init, mrx_solve, mrx_set_fluxes, &
         mrx_shape_action, mrx_response, mrx_surface_field_jvp, mrx_flux_response, MRX_OK
-    use milca_mrx_beltrami_leaves, only: mrx_angle, mrx_angle_jvp
     implicit none
     private
     public :: mrx_equilibrium_t, mrx_eq_init, mrx_eq_residual, mrx_eq_jacobian, mrx_eq_solve
-    public :: mrx_eq_circulations
+    public :: mrx_eq_circulations, mrx_eq_check
     integer, parameter, public :: MRX_EQ_OK = 0, MRX_EQ_BAD_INPUT = 1, MRX_EQ_FAILED = 2, &
         MRX_EQ_NOT_CONVERGED = 3
     real(dp), parameter :: pi = acos(-1.0_dp)
@@ -153,10 +154,28 @@ contains
     end subroutine
 
     pure integer function nunk(eq)
-        ! unknowns per interface: R cos modes and Z sin modes without (0, 0)
+        ! unknowns per interface: the cos coefficients of the displacement xi
         type(mrx_equilibrium_t), intent(in) :: eq
-        nunk = 2*eq%nmode - 1
+        nunk = eq%nmode
     end function
+
+    subroutine direction(eq, j, k, dx)
+        ! dx(:, R:Z): the coefficients of the displacement cos(m_k theta -
+        ! n_k nfp phi) (Z_theta, -R_theta) of interface j
+        type(mrx_equilibrium_t), intent(in) :: eq
+        integer, intent(in) :: j, k
+        real(dp), intent(out) :: dx(:, :)
+        real(dp), dimension(eq%map(1)%ntheta, eq%map(1)%nphi) :: rt, zt, c
+        complex(dp) :: e(eq%nmode), grid(eq%map(1)%ntheta, eq%map(1)%nphi)
+        call tangent(eq%map(1), eq%x(:, :, j), rt, zt)
+        e = 0
+        e(k) = 1
+        call sf_synthesize(eq%map(1), e, grid)
+        c = real(grid)
+        call project(eq%map(1), c*zt, .true., dx(:, 1))
+        dx(1, 2) = 0
+        call project(eq%map(1), -c*rt, .false., dx(2:, 2))
+    end subroutine
 
     pure integer function nsize(eq)
         ! interface unknowns, then mu_1..mu_N and psi_p,2..psi_p,N for (c)
@@ -175,17 +194,17 @@ contains
     end function
 
     subroutine mrx_eq_residual(eq, res, status)
-        ! res = (f_i cos coefficients in units of <B^2/2>, g_i sin
-        ! coefficients) per interface, then for (c) the circulation misfits.
+        ! res = f_i cos coefficients in units of <B^2/2> per interface, then
+        ! for (c) the circulation misfits.
         type(mrx_equilibrium_t), intent(inout) :: eq
         real(dp), intent(out) :: res(:)
         integer, intent(out) :: status
-        real(dp), allocatable :: b1(:, :, :), b2(:, :, :), db(:, :, :), g(:, :), dy(:, :, :)
+        real(dp), allocatable :: b1(:, :, :), b2(:, :, :), db(:, :, :), dy(:, :, :)
         real(dp), allocatable :: f(:, :)
         integer :: j, o
         associate (m => eq%map(1))
             allocate (b1(m%ntheta, m%nphi, 3), b2(m%ntheta, m%nphi, 3), db(m%ntheta, m%nphi, 3))
-            allocate (f(m%ntheta, m%nphi), g(m%ntheta, m%nphi), dy(m%nbasis, m%nmode, 2))
+            allocate (f(m%ntheta, m%nphi), dy(m%nbasis, m%nmode, 2))
         end associate
         dy = 0
         eq%force = 0
@@ -198,8 +217,6 @@ contains
             f = (eq%pres(j + 1) + sum(b2**2, 3)/2 - eq%pres(j) - sum(b1**2, 3)/2)/eq%scale(j)
             eq%force = max(eq%force, maxval(abs(f)))
             call project(eq%map(1), f, .true., res(o + 1:o + eq%nmode))
-            call angle(eq%map(1), eq%x(:, :, j), eq%x(:, :, j)*0, g)
-            call project(eq%map(1), g, .false., res(o + eq%nmode + 1:o + nunk(eq)))
         end do
         if (eq%current) then
             do j = 1, eq%nreg
@@ -215,27 +232,21 @@ contains
 
     subroutine mrx_eq_jacobian(eq, jac, status)
         ! jac(:, c) = d res/d unknown c, exact: interface columns from the
-        ! shape response of the two neighbouring regions and the tangent of the
-        ! angle condition, mu and psi_p columns from the region's own response.
+        ! shape response of the two neighbouring regions, mu and psi_p columns
+        ! from the region's own response.
         type(mrx_equilibrium_t), intent(inout) :: eq
         real(dp), intent(out) :: jac(:, :)
         integer, intent(out) :: status
         type(sf_map_t) :: dmap
-        real(dp), allocatable :: r(:), dy(:, :, :), dx(:, :), g(:, :), zero(:, :)
-        integer :: j, c, comp, k, side, ireg, o, col
-        associate (m => eq%map(1))
-            allocate (g(m%ntheta, m%nphi), dx(eq%nmode, 2), zero(eq%nmode, 2))
-            allocate (dy(m%nbasis, m%nmode, 2))
-        end associate
+        real(dp), allocatable :: r(:), dy(:, :, :), dx(:, :), zero(:, :)
+        integer :: j, c, side, ireg, o
+        allocate (dx(eq%nmode, 2), zero(eq%nmode, 2), dy(eq%map(1)%nbasis, eq%nmode, 2))
         zero = 0
         jac = 0
         do j = 1, eq%nreg - 1
             o = (j - 1)*nunk(eq)
             do c = 1, nunk(eq)
-                comp = merge(1, 2, c <= eq%nmode)
-                k = merge(c, c - eq%nmode + 1, c <= eq%nmode)
-                dx = 0
-                dx(k, comp) = 1
+                call direction(eq, j, c, dx)
                 ! region j has interface j outside, region j + 1 inside
                 do side = 0, 1
                     ireg = j + side
@@ -257,27 +268,9 @@ contains
                     call region_column(eq, ireg, dmap%y, dy, j, dx, jac(:, o + c), status)
                     if (status /= MRX_EQ_OK) return
                 end do
-                call angle(eq%map(1), eq%x(:, :, j), dx, g)
-                call project(eq%map(1), g, .false., jac(o + eq%nmode + 1:o + nunk(eq), o + c))
             end do
         end do
-        if (.not. eq%current) return
-        do ireg = 1, eq%nreg
-            dmap = eq%map(ireg)
-            dmap%y = 0
-            col = (eq%nreg - 1)*nunk(eq) + ireg
-            call region_column(eq, ireg, dmap%y, eq%reg(ireg)%dy, 0, zero, jac(:, col), status)
-            if (status /= MRX_EQ_OK) return
-            if (ireg == 1) cycle
-            call mrx_flux_response(eq%reg(ireg), 0.0_dp, 1.0_dp, dy, status)
-            if (status /= MRX_OK) then
-                status = MRX_EQ_FAILED
-                return
-            end if
-            col = (eq%nreg - 1)*nunk(eq) + eq%nreg + ireg - 1
-            call region_column(eq, ireg, dmap%y, dy, 0, zero, jac(:, col), status)
-            if (status /= MRX_EQ_OK) return
-        end do
+        if (eq%current) call constraint_columns(eq, jac, status)
     end subroutine
 
     subroutine region_column(eq, ireg, dmap, dy, moved, dx, col, status)
@@ -321,6 +314,61 @@ contains
             end if
         end do
         status = MRX_EQ_OK
+    end subroutine
+
+    subroutine mrx_eq_check(eq, stride, h, err, status)
+        ! max over every stride-th column of |J_c - (res(+h) - res(-h))/2h| /
+        ! max |J_c|: the central-difference check of the exact Jacobian.
+        type(mrx_equilibrium_t), intent(inout) :: eq
+        integer, intent(in) :: stride
+        real(dp), intent(in) :: h
+        real(dp), intent(out) :: err
+        integer, intent(out) :: status
+        type(mrx_equilibrium_t) :: tmp
+        real(dp), allocatable :: jac(:, :), rp(:), rm(:)
+        integer :: n, c, sgn
+        n = nsize(eq)
+        allocate (jac(n, n), rp(n), rm(n))
+        call mrx_eq_jacobian(eq, jac, status)
+        if (status /= MRX_EQ_OK) return
+        err = 0
+        do c = 1, n, stride
+            do sgn = -1, 1, 2
+                tmp = eq
+                call perturb(tmp, c, sgn*h)
+                call rebuild(tmp, status)
+                if (status /= MRX_EQ_OK) return
+                if (sgn < 0) then
+                    call mrx_eq_residual(tmp, rm, status)
+                else
+                    call mrx_eq_residual(tmp, rp, status)
+                end if
+            end do
+            if (maxval(abs(jac(:, c))) > 0) &
+                err = max(err, maxval(abs((rp - rm)/(2*h) - jac(:, c)))/maxval(abs(jac(:, c))))
+        end do
+        call rebuild(eq, status)
+    end subroutine
+
+    subroutine perturb(eq, c, h)
+        ! unknown c += h
+        type(mrx_equilibrium_t), intent(inout) :: eq
+        integer, intent(in) :: c
+        real(dp), intent(in) :: h
+        real(dp) :: dx(eq%nmode, 2)
+        integer :: j, o
+        if (c <= (eq%nreg - 1)*nunk(eq)) then
+            j = (c - 1)/nunk(eq) + 1
+            call direction(eq, j, c - (j - 1)*nunk(eq), dx)
+            eq%x(:, :, j) = eq%x(:, :, j) + h*dx
+            return
+        end if
+        o = c - (eq%nreg - 1)*nunk(eq)
+        if (o <= eq%nreg) then
+            eq%mu(o) = eq%mu(o) + h
+        else
+            eq%psi_p(o - eq%nreg + 1) = eq%psi_p(o - eq%nreg + 1) + h
+        end if
     end subroutine
 
     subroutine mrx_eq_circulations(eq, c_out, c_in, status)
@@ -368,7 +416,7 @@ contains
         integer, intent(out) :: iterations, status
         logical, intent(in), optional :: verbose
         real(dp), allocatable :: res(:), trial(:), jac(:, :), step(:, :), x0(:, :, :)
-        real(dp), allocatable :: mu0(:), pp0(:)
+        real(dp), allocatable :: mu0(:), pp0(:), dirs(:, :, :, :)
         integer, allocatable :: piv(:)
         real(dp) :: norm0, t
         integer :: n, it, info, j, ls, o
@@ -383,12 +431,17 @@ contains
         n = nsize(eq)
         allocate (res(n), trial(n), jac(n, n), step(n, 1), piv(n))
         iterations = 0
+        if (eq%current) then
+            call constraint_solve(eq, tol, max_iter, status)
+            if (status /= MRX_EQ_OK) return
+        end if
         call mrx_eq_residual(eq, res, status)
         if (status /= MRX_EQ_OK) return
         do it = 1, max_iter
             if (present(verbose)) then
-                if (verbose) print '(a,i3,a,es10.3,a,es10.3)', 'mrx newton ', it - 1, &
-                    '  max resolved ', maxval(abs(res)), '  pointwise max|f|/<B^2/2> ', eq%force
+                if (verbose) print '(a,i3,a,2es10.3,a,es10.3)', 'mrx newton ', it - 1, &
+                    '  max resolved force, circulation ', part_norms(eq, res), &
+                    '  pointwise max|f|/<B^2/2> ', eq%force
             end if
             if (maxval(abs(res)) <= tol) then
                 status = MRX_EQ_OK
@@ -404,12 +457,18 @@ contains
             end if
             norm0 = norm2(res)
             x0 = eq%x; mu0 = eq%mu; pp0 = eq%psi_p
+            if (.not. allocated(dirs)) allocate (dirs(eq%nmode, 2, nunk(eq), max(eq%nreg - 1, 1)))
+            do j = 1, eq%nreg - 1
+                do o = 1, nunk(eq)
+                    call direction(eq, j, o, dirs(:, :, o, j))
+                end do
+            end do
             t = 1
             do ls = 1, 20
                 do j = 1, eq%nreg - 1
                     o = (j - 1)*nunk(eq)
-                    eq%x(:, 1, j) = x0(:, 1, j) + t*step(o + 1:o + eq%nmode, 1)
-                    eq%x(2:, 2, j) = x0(2:, 2, j) + t*step(o + eq%nmode + 1:o + nunk(eq), 1)
+                    eq%x(:, 1, j) = x0(:, 1, j) + t*matmul(dirs(:, 1, :, j), step(o + 1:o + nunk(eq), 1))
+                    eq%x(:, 2, j) = x0(:, 2, j) + t*matmul(dirs(:, 2, :, j), step(o + 1:o + nunk(eq), 1))
                 end do
                 if (eq%current) then
                     o = (eq%nreg - 1)*nunk(eq)
@@ -433,20 +492,89 @@ contains
         status = MRX_EQ_NOT_CONVERGED
     end subroutine
 
-    subroutine angle(map, x, dx, g)
-        ! g = R_theta R_w + Z_theta Z_w on the grid, R_w, Z_w weighted by m^2
-        ! (spectral condensation), or its tangent along dx when dx /= 0.
-        type(sf_map_t), intent(in) :: map
-        real(dp), intent(in) :: x(:, :), dx(:, :)
-        real(dp), intent(out) :: g(:, :)
-        real(dp), dimension(map%ntheta, map%nphi) :: rt, zt, rw, zw, drt, dzt, drw, dzw
-        call surface_series(map, x, rt, zt, rw, zw)
-        if (.not. maxval(abs(dx)) > 0) then
-            call mrx_angle(rt, zt, rw, zw, g)
-        else
-            call surface_series(map, dx, drt, dzt, drw, dzw)
-            call mrx_angle_jvp(rt, zt, rw, zw, drt, dzt, drw, dzw, g)
-        end if
+    function part_norms(eq, res) result(p)
+        ! max |res| over the force and circulation rows
+        type(mrx_equilibrium_t), intent(in) :: eq
+        real(dp), intent(in) :: res(:)
+        real(dp) :: p(2)
+        integer :: n
+        n = (eq%nreg - 1)*nunk(eq)
+        p = 0
+        if (n > 0) p(1) = maxval(abs(res(:n)))
+        if (eq%current) p(2) = maxval(abs(res(n + 1:)))
+    end function
+
+    subroutine constraint_solve(eq, tol, max_iter, status)
+        ! (c) at fixed interfaces: Newton on the circulations in mu and psi_p,
+        ! as SPECTRE does inside every force evaluation; it starts the full
+        ! Newton from fields that carry the prescribed currents.
+        type(mrx_equilibrium_t), intent(inout) :: eq
+        real(dp), intent(in) :: tol
+        integer, intent(in) :: max_iter
+        integer, intent(out) :: status
+        real(dp), allocatable :: res(:), jac(:, :), a(:, :), step(:, :)
+        integer, allocatable :: piv(:)
+        integer :: n, nc, o, it, info
+        interface
+            subroutine dgesv(n, nrhs, a, lda, ipiv, b, ldb, info)
+                import :: dp
+                integer, intent(in) :: n, nrhs, lda, ldb
+                real(dp), intent(inout) :: a(lda, *), b(ldb, *)
+                integer, intent(out) :: ipiv(*), info
+            end subroutine
+        end interface
+        n = nsize(eq)
+        o = (eq%nreg - 1)*nunk(eq)
+        nc = n - o
+        allocate (res(n), jac(n, n), a(nc, nc), step(nc, 1), piv(nc))
+        do it = 1, max_iter
+            call mrx_eq_residual(eq, res, status)
+            if (status /= MRX_EQ_OK) return
+            if (maxval(abs(res(o + 1:))) <= tol) return
+            call constraint_columns(eq, jac, status)
+            if (status /= MRX_EQ_OK) return
+            a = jac(o + 1:, o + 1:)
+            step(:, 1) = -res(o + 1:)
+            call dgesv(nc, 1, a, nc, piv, step, nc, info)
+            if (info /= 0) then
+                status = MRX_EQ_FAILED
+                return
+            end if
+            eq%mu = eq%mu + step(1:eq%nreg, 1)
+            eq%psi_p(2:) = eq%psi_p(2:) + step(eq%nreg + 1:, 1)
+            call rebuild(eq, status)
+            if (status /= MRX_EQ_OK) return
+        end do
+        status = MRX_EQ_NOT_CONVERGED
+    end subroutine
+
+    subroutine constraint_columns(eq, jac, status)
+        ! the mu and psi_p columns of the Jacobian
+        type(mrx_equilibrium_t), intent(inout) :: eq
+        real(dp), intent(inout) :: jac(:, :)
+        integer, intent(out) :: status
+        type(sf_map_t) :: dmap
+        real(dp), allocatable :: dy(:, :, :), zero(:, :)
+        integer :: ireg, col
+        allocate (dy(eq%map(1)%nbasis, eq%nmode, 2), zero(eq%nmode, 2))
+        zero = 0
+        jac(:, (eq%nreg - 1)*nunk(eq) + 1:) = 0
+        do ireg = 1, eq%nreg
+            dmap = eq%map(ireg)
+            dmap%y = 0
+            col = (eq%nreg - 1)*nunk(eq) + ireg
+            call region_column(eq, ireg, dmap%y, eq%reg(ireg)%dy, 0, zero, jac(:, col), status)
+            if (status /= MRX_EQ_OK) return
+            if (ireg == 1) cycle
+            call mrx_flux_response(eq%reg(ireg), 0.0_dp, 1.0_dp, dy, status)
+            if (status /= MRX_OK) then
+                status = MRX_EQ_FAILED
+                return
+            end if
+            col = (eq%nreg - 1)*nunk(eq) + eq%nreg + ireg - 1
+            call region_column(eq, ireg, dmap%y, dy, 0, zero, jac(:, col), status)
+            if (status /= MRX_EQ_OK) return
+        end do
     end subroutine
 
     subroutine tangent(map, x, rt, zt)
@@ -454,14 +582,6 @@ contains
         type(sf_map_t), intent(in) :: map
         real(dp), intent(in) :: x(:, :)
         real(dp), intent(out) :: rt(:, :), zt(:, :)
-        real(dp), dimension(map%ntheta, map%nphi) :: rw, zw
-        call surface_series(map, x, rt, zt, rw, zw)
-    end subroutine
-
-    subroutine surface_series(map, x, rt, zt, rw, zw)
-        type(sf_map_t), intent(in) :: map
-        real(dp), intent(in) :: x(:, :)
-        real(dp), intent(out) :: rt(:, :), zt(:, :), rw(:, :), zw(:, :)
         complex(dp) :: c(map%nmode), grid(map%ntheta, map%nphi)
         c = cmplx(0, map%m, dp)*x(:, 1)
         call sf_synthesize(map, c, grid)
@@ -469,12 +589,6 @@ contains
         c = cmplx(map%m, 0, dp)*x(:, 2)
         call sf_synthesize(map, c, grid)
         zt = real(grid)
-        c = cmplx(map%m**2, 0, dp)*x(:, 1)
-        call sf_synthesize(map, c, grid)
-        rw = real(grid)
-        c = cmplx(map%m**2, 0, dp)*x(:, 2)
-        call sf_synthesize(map, c, grid)
-        zw = aimag(grid)
     end subroutine
 
     subroutine project(map, f, cosine, coef)

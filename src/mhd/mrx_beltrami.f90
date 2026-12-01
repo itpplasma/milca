@@ -388,7 +388,7 @@ contains
                     rhs, reg%ndof, info)
         if (info /= 0) return
         call unpack_dofs(reg, rhs(:, 1), dy)
-        dy(reg%nbasis, :, 2) = reg%tie*dy(reg%nbasis, :, 1)
+        dy(reg%nbasis, :, 2) = dy(reg%nbasis, :, 2) + reg%tie*dy(reg%nbasis, :, 1)
         status = MRX_OK
     end subroutine
 

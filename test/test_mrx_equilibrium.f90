@@ -3,14 +3,14 @@ program test_mrx_equilibrium
     ! field psi = R J1(k R) cos(l Z), k^2 + l^2 = mu^2, mu = 3, inside the
     ! fixed surface psi = 0.42. With the fluxes of the surface psi = 0.48 and
     ! no pressure, the interface in force balance is that flux surface. Newton
-    ! starts from a deformed interface; the Jacobian is checked against
-    ! central differences of the residual.
+    ! starts from a deformed interface. Every Jacobian column is checked
+    ! against central differences of the residual.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_spline_fourier_map, only: sf_map_t, sf_map_init, sf_map_set_boundary, &
         sf_map_initial, SF_OK, synthesize
     use milca_mrx_beltrami, only: mrx_region_t, mrx_init, mrx_set_trace, MRX_OK
     use milca_mrx_equilibrium, only: mrx_equilibrium_t, mrx_eq_init, mrx_eq_residual, &
-        mrx_eq_jacobian, mrx_eq_solve, mrx_eq_circulations, MRX_EQ_OK
+        mrx_eq_solve, mrx_eq_circulations, mrx_eq_check, MRX_EQ_OK
     implicit none
     real(dp), parameter :: mu = 3, kr = 2.404825557695773_dp, pi = acos(-1.0_dp)
     integer, parameter :: mpol = 8, nelem = 8, degree = 3, msurf = 16
@@ -32,7 +32,7 @@ program test_mrx_equilibrium
     call mrx_eq_init(eq, 1, mpol, 0, nelem, degree, x, [1.0_dp], [0.0_dp], [mu, mu], &
                      [0.0_dp, 0.0_dp], psi_t, psi_p, status)
     if (status /= MRX_EQ_OK) error stop 'init'
-    call check_jacobian()
+    call check_jacobian(eq)
     call mrx_eq_solve(eq, 1e-12_dp, 10, iterations, status, verbose=.true.)
     if (status /= MRX_EQ_OK) error stop 'newton'
     if (iterations > 6) error stop 'newton is not quadratic'
@@ -40,6 +40,14 @@ program test_mrx_equilibrium
     if (.not. interface_psi_error() < 1e-4_dp) error stop 'interface is not the flux surface'
     call current_constraint()
 contains
+    subroutine check_jacobian(e)
+        type(mrx_equilibrium_t), intent(inout) :: e
+        real(dp) :: err
+        call mrx_eq_check(e, 1, 1e-6_dp, err, status)
+        print '(a,es10.3)', 'Jacobian against central differences, max rel. ', err
+        if (.not. err < 1e-6_dp) error stop 'jacobian'
+    end subroutine
+
     subroutine current_constraint()
         ! Constraint (c): the circulations of the solution above are the
         ! targets; mu and psi_p start wrong and are recovered with the interface.
@@ -51,7 +59,7 @@ contains
         call mrx_eq_init(eq2, 1, mpol, 0, nelem, degree, x, [1.0_dp], [0.0_dp], [2.8_dp, 3.2_dp], &
                          [0.0_dp, 0.0_dp], psi_t, [0.0_dp, 0.9_dp*pp_ref], status, c_out=c_out, c_in=c_in)
         if (status /= MRX_EQ_OK) error stop 'init (c)'
-        call check_jacobian_c(eq2)
+        call check_jacobian(eq2)
         call mrx_eq_solve(eq2, 1e-12_dp, 15, iterations, status, verbose=.true.)
         if (status /= MRX_EQ_OK) error stop 'newton (c)'
         print '(a,3es13.5)', 'mu and psi_p recovered: ', eq2%mu - mu_ref, eq2%psi_p(2) - pp_ref
@@ -59,85 +67,9 @@ contains
         if (.not. abs(eq2%psi_p(2) - pp_ref) < 1e-8_dp*abs(pp_ref)) error stop 'psi_p'
     end subroutine
 
-    subroutine check_jacobian_c(e2)
-        ! mu and psi_p columns against central differences
-        type(mrx_equilibrium_t), intent(inout) :: e2
-        type(mrx_equilibrium_t) :: tmp
-        real(dp), allocatable :: jac(:, :), rp(:), rm(:)
-        real(dp), parameter :: h = 1e-6_dp
-        real(dp) :: err, mu1(2), pp1(2)
-        integer :: n, c, base
-        n = 2*e2%nmode - 1 + 3
-        base = 2*e2%nmode - 1
-        allocate (jac(n, n), rp(n), rm(n))
-        call mrx_eq_jacobian(e2, jac, status)
-        err = 0
-        do c = base + 1, n
-            mu1 = e2%mu; pp1 = e2%psi_p
-            if (c <= base + 2) then
-                mu1(c - base) = mu1(c - base) + h
-            else
-                pp1(2) = pp1(2) + h
-            end if
-            call reinit_c(tmp, e2, mu1, pp1, rp)
-            mu1 = e2%mu; pp1 = e2%psi_p
-            if (c <= base + 2) then
-                mu1(c - base) = mu1(c - base) - h
-            else
-                pp1(2) = pp1(2) - h
-            end if
-            call reinit_c(tmp, e2, mu1, pp1, rm)
-            err = max(err, maxval(abs((rp - rm)/(2*h) - jac(:, c)))/maxval(abs(jac(:, c))))
-        end do
-        print '(a,es10.3)', 'mu, psi_p columns against central differences, max rel. ', err
-        if (.not. err < 1e-6_dp) error stop 'jacobian (c)'
-    end subroutine
 
-    subroutine reinit_c(tmp, e2, mu1, pp1, res)
-        type(mrx_equilibrium_t), intent(inout) :: tmp
-        type(mrx_equilibrium_t), intent(in) :: e2
-        real(dp), intent(in) :: mu1(:), pp1(:)
-        real(dp), intent(out) :: res(:)
-        call mrx_eq_init(tmp, 1, mpol, 0, nelem, degree, e2%x, [1.0_dp], [0.0_dp], mu1, &
-                         [0.0_dp, 0.0_dp], psi_t, pp1, status, c_out=e2%c_out, c_in=e2%c_in)
-        tmp%scale = e2%scale; tmp%cscale = e2%cscale
-        call mrx_eq_residual(tmp, res, status)
-    end subroutine
 
-    subroutine check_jacobian()
-        real(dp), allocatable :: jac(:, :), rp(:), rm(:), x0(:, :, :)
-        real(dp), parameter :: h = 1e-6_dp
-        integer :: n, c, k
-        real(dp) :: err
-        type(mrx_equilibrium_t) :: tmp
-        n = 2*eq%nmode - 1
-        allocate (jac(n, n), rp(n), rm(n))
-        call mrx_eq_jacobian(eq, jac, status)
-        if (status /= MRX_EQ_OK) error stop 'jacobian'
-        err = 0
-        do c = 1, n, 3
-            k = merge(c, c - eq%nmode + 1, c <= eq%nmode)
-            x0 = eq%x
-            x0(k, merge(1, 2, c <= eq%nmode), 1) = x0(k, merge(1, 2, c <= eq%nmode), 1) + h
-            call reinit(tmp, x0, rp)
-            x0(k, merge(1, 2, c <= eq%nmode), 1) = x0(k, merge(1, 2, c <= eq%nmode), 1) - 2*h
-            call reinit(tmp, x0, rm)
-            err = max(err, maxval(abs((rp - rm)/(2*h) - jac(:, c)))/maxval(abs(jac)))
-        end do
-        print '(a,es10.3)', 'Jacobian against central differences, max rel. ', err
-        if (.not. err < 1e-6_dp) error stop 'jacobian'
-    end subroutine
 
-    subroutine reinit(tmp, xx, res)
-        ! residual at xx with the force scale of eq
-        type(mrx_equilibrium_t), intent(inout) :: tmp
-        real(dp), intent(in) :: xx(:, :, :)
-        real(dp), intent(out) :: res(:)
-        call mrx_eq_init(tmp, 1, mpol, 0, nelem, degree, xx, [1.0_dp], [0.0_dp], [mu, mu], &
-                         [0.0_dp, 0.0_dp], psi_t, psi_p, status)
-        tmp%scale = eq%scale
-        call mrx_eq_residual(tmp, res, status)
-    end subroutine
 
     real(dp) function interface_psi_error() result(err)
         ! psi of the exact field on the converged interface

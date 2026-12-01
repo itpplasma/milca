@@ -78,6 +78,11 @@ program test_mrx_beltrami
     call shape_tangent(fd, dmu)
     print '(a,2es14.6)', 'dy/dR_out and central difference ', dmu, fd
     if (.not. abs(dmu - fd) <= 1e-6_dp*abs(fd)) error stop 'dy/dX'
+    do i = 1, 2
+        call shape_tangent_3d(i, fd, dmu)
+        print '(a,i2,2es11.3)', 'rotating ellipse annulus, max |dy/dX|, max rel. deviation ', i, dmu, fd
+        if (.not. fd <= 1e-6_dp) error stop 'dy/dX in 3D'
+    end do
 
     call mu_tangent(fd, dmu)
     print '(a,2es14.6)', 'dy/dmu and central difference ', dmu, fd
@@ -317,6 +322,54 @@ contains
             y(j) = reg%y(loc(1), loc(2), loc(3))
         end do
         fd = (y(-2) - 8*y(-1) + 8*y(1) - y(2))/(12*h)
+    end subroutine
+
+    subroutine shape_tangent_3d(which, fd, dmu)
+        ! As shape_tangent for the annulus between two rotating ellipses (two
+        ! field periods), moving the outer R coefficient of (m, n) = (1, 1)
+        ! (which = 1) or (1, 0) (which = 2).
+        integer, intent(in) :: which
+        real(dp), intent(out) :: fd, dmu
+        real(dp), parameter :: h = 1e-4_dp
+        type(sf_map_t) :: map, dmap
+        type(mrx_region_t) :: reg
+        real(dp), allocatable :: r(:), dy(:, :, :)
+        real(dp) :: inner(4, -1:1, 0:1)
+        real(dp), allocatable :: yy(:, :, :, :)
+        integer :: status, j, k
+        inner = ell
+        inner(:, :, 1) = 0.5_dp*ell(:, :, 1)
+        call sf_map_init(map, 2, 3, 2, 4, degree, 0, 0, 0, status, annulus=.true.)
+        call sf_map_set_boundary(map, ell, 1, status)
+        call sf_map_set_boundary(map, inner, 1, status, inner=.true.)
+        call sf_map_initial(map, [0.0_dp], [0.0_dp], status)
+        do k = 1, map%nmode
+            if (map%m(k) == 1 .and. map%n(k) == merge(1, 0, which == 1)) exit
+        end do
+        call mrx_init(reg, map, status)
+        call mrx_set_fluxes(reg, 0.1_dp, 0.05_dp)
+        call mrx_solve(reg, 0.5_dp, status)
+        dmap = map
+        dmap%y(:, :, 1:2) = 0
+        dmap%y(map%nbasis, k, 1) = 1
+        call sf_map_initial(dmap, [0.0_dp], [0.0_dp], status)
+        allocate (r(reg%ndof), dy(reg%nbasis, reg%nmode, 2))
+        call mrx_shape_action(reg, map, dmap%y, r)
+        call mrx_response(reg, r, dy, status)
+        allocate (yy(reg%nbasis, reg%nmode, 2, -2:2))
+        do j = -2, 2
+            dmap = map
+            dmap%y(map%nbasis, k, 1) = map%y(map%nbasis, k, 1) + j*h
+            call sf_map_initial(dmap, [0.0_dp], [0.0_dp], status)
+            call mrx_init(reg, dmap, status)
+            call mrx_set_fluxes(reg, 0.1_dp, 0.05_dp)
+            call mrx_solve(reg, 0.5_dp, status)
+            yy(:, :, :, j) = reg%y
+        end do
+        ! whole response: max deviation relative to max |dy|
+        fd = maxval(abs((yy(:, :, :, -2) - 8*yy(:, :, :, -1) + 8*yy(:, :, :, 1) - yy(:, :, :, 2))/(12*h) &
+                        - dy))/maxval(abs(dy))
+        dmu = maxval(abs(dy))
     end subroutine
 
     subroutine mu_tangent(fd, dmu)

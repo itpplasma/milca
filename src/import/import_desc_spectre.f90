@@ -20,8 +20,19 @@ module milca_import_desc_spectre
         boundary_reserve
     implicit none
     private
-    public :: import_desc, import_spectre
+    public :: import_desc, import_spectre, spectre_mrx_t, import_spectre_mrx
     real(dp), parameter :: pi = acos(-1.0_dp), mu0 = 4e-7_dp*pi
+
+    ! SPECTRE's relaxed-volume input for the MRxMHD lane
+    ! (docs/equilibrium-mrxmhd.md): stellarator-symmetric surfaces
+    ! surf(1:2, -ntor:ntor, 0:mpol, i) = (rbc, zbs) of interface i = 1..nvol,
+    ! the last the boundary, and the volume data as SPECTRE stores them.
+    type :: spectre_mrx_t
+        integer :: nfp = 1, nvol = 0, mpol = 0, ntor = 0, lconstraint = -1
+        real(dp) :: phiedge = 1
+        real(dp), allocatable :: surf(:, :, :, :)
+        real(dp), allocatable :: tflux(:), pflux(:), mu(:), pressure(:), ivolume(:), isurf(:)
+    end type
 
 contains
 
@@ -261,6 +272,74 @@ contains
                 end if
             end block
             i = i + 1
+        end do
+    end subroutine
+
+    subroutine import_spectre_mrx(path, d, message)
+        ! message is empty on success, otherwise the reason for refusing.
+        character(*), intent(in) :: path
+        type(spectre_mrx_t), intent(out) :: d
+        character(len=:), allocatable, intent(out) :: message
+        type(kv_store_t) :: p
+        integer, allocatable :: m(:), n(:)
+        real(dp), allocatable :: v(:)
+        character(len=:), allocatable :: prefix
+        character(16) :: label
+        character(3), parameter :: names(4) = ['rbc', 'zbs', 'rbs', 'zbc']
+        integer :: i, f, k
+        logical :: ok
+        message = ''
+        call read_toml(path, p, ok)
+        if (.not. ok) then
+            message = 'cannot read '//trim(path)
+            return
+        end if
+        if (p%int('physics_igeometry', 3) /= 3) message = 'igeometry other than 3'
+        if (p%int('physics_lfreebound', 0) /= 0) message = 'free boundary'
+        if (len(message) > 0) return
+        d%nfp = p%int('physics_nfp', 1)
+        d%nvol = p%int('physics_nvol', 1)
+        d%mpol = p%int('physics_mpol', 0)
+        d%ntor = p%int('physics_ntor', 0)
+        d%lconstraint = p%int('physics_lconstraint', -1)
+        d%phiedge = p%real('physics_phiedge', 1.0_dp)
+        call p%reals('physics_tflux', d%tflux, ok)
+        call p%reals('physics_pflux', d%pflux, ok)
+        if (.not. ok) d%pflux = [(0.0_dp, i=1, d%nvol)]
+        call p%reals('physics_mu', d%mu, ok)
+        if (.not. ok) d%mu = [(0.0_dp, i=1, d%nvol)]
+        call p%reals('physics_pressure', d%pressure, ok)
+        if (.not. ok) d%pressure = [(0.0_dp, i=1, d%nvol)]
+        d%pressure = p%real('physics_pscale', 1.0_dp)*d%pressure
+        call p%reals('physics_ivolume', d%ivolume, ok)
+        if (.not. ok) d%ivolume = [(0.0_dp, i=1, d%nvol)]
+        call p%reals('physics_isurf', d%isurf, ok)
+        if (.not. ok) d%isurf = [(0.0_dp, i=1, d%nvol)]
+        if (size(d%tflux) < d%nvol .or. size(d%pflux) < d%nvol .or. size(d%mu) < d%nvol) then
+            message = 'tflux, pflux or mu shorter than nvol'
+            return
+        end if
+        allocate (d%surf(2, -d%ntor:d%ntor, 0:d%mpol, d%nvol))
+        d%surf = 0
+        do i = 1, d%nvol
+            write (label, '(i0)') i
+            prefix = 'physics_allrzrz_interface_'//trim(label)//'_'
+            if (i == d%nvol) prefix = 'physics_'
+            do f = 1, 4
+                call p%modes(prefix//names(f), m, n, v)
+                if (f == 1 .and. size(v) == 0) then
+                    message = 'no surface '//prefix
+                    return
+                end if
+                do k = 1, size(v)
+                    if (m(k) < 0 .or. m(k) > d%mpol .or. abs(n(k)) > d%ntor) cycle
+                    if (f > 2) then
+                        if (abs(v(k)) > 0) message = 'stellarator-asymmetric surface'
+                        cycle
+                    end if
+                    d%surf(f, n(k), m(k), i) = v(k)
+                end do
+            end do
         end do
     end subroutine
 
