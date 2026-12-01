@@ -25,7 +25,7 @@ module milca_mrx_beltrami
     public :: mrx_region_t, mrx_init, mrx_set_trace, mrx_solve, mrx_field_grid
     public :: mrx_integrals, mrx_vector_field, mrx_surface_field, mrx_interface_force
     public :: mrx_set_fluxes, mrx_shape_action, mrx_response, mrx_surface_field_jvp
-    public :: mrx_flux_response, mrx_point_b, mrx_set_normal, mrx_asym_map
+    public :: mrx_flux_response, mrx_point_b, mrx_set_normal, mrx_asym_map, mrx_point_field_at
     integer, parameter, public :: MRX_OK = 0, MRX_BAD_INPUT = 1, MRX_SINGULAR = 2
     real(dp), parameter :: pi = acos(-1.0_dp)
     ! Local variables v = (A_theta, A_theta_rho, A_theta_phi, A_phi, A_phi_rho,
@@ -921,6 +921,52 @@ contains
             f(1) = sum(psi(:, 0, map%m(k))*reg%ga(e:e + map%degree, k, 2))
             rz = rz + [f(0)*sn, f(1)*cs]
         end do
+        status = MRX_OK
+    end subroutine
+
+    subroutine mrx_point_field_at(reg, map, rho, theta, phi, bcyl, u8, status)
+        ! Cylindrical (B_R, B_phi, B_Z) and the map variables u8 = (R, R_rho,
+        ! R_theta, R_phi, Z, Z_rho, Z_theta, Z_phi) at a point of the region.
+        type(mrx_region_t), intent(in) :: reg
+        type(sf_map_t), intent(in) :: map
+        real(dp), intent(in) :: rho, theta, phi
+        real(dp), intent(out) :: bcyl(3), u8(8)
+        integer, intent(out) :: status
+        real(dp) :: psi(0:map%degree, 0:1, 0:map%mpol), v(6), ph, cs, sn, mm, nn, a(0:1, 4), g(0:1, 4)
+        integer :: e, k, c, f
+        call sf_map_radial_basis(map, rho, e, psi, status)
+        if (status /= SF_OK) then
+            status = MRX_BAD_INPUT
+            return
+        end if
+        u8 = 0; v = 0
+        do k = 1, map%nmode
+            ph = map%m(k)*theta - map%n(k)*map%nfp*phi
+            cs = cos(ph); sn = sin(ph)
+            mm = map%m(k); nn = map%n(k)*map%nfp
+            do f = 1, 2
+                g(0, f) = sum(psi(:, 0, map%m(k))*map%y(e:e + map%degree, k, f))
+                g(1, f) = sum(psi(:, 1, map%m(k))*map%y(e:e + map%degree, k, f))
+            end do
+            u8 = u8 + [g(0, 1)*cs, g(1, 1)*cs, -mm*g(0, 1)*sn, nn*g(0, 1)*sn, &
+                       g(0, 2)*sn, g(1, 2)*sn, mm*g(0, 2)*cs, -nn*g(0, 2)*cs]
+            do c = 1, reg%nc
+                a(0, c) = sum(psi(:, 0, reg%meff(k, cfield(c)))*reg%y(e:e + reg%degree, k, c))
+                a(1, c) = sum(psi(:, 1, reg%meff(k, cfield(c)))*reg%y(e:e + reg%degree, k, c))
+            end do
+            ! v = (A_theta, A_theta_rho, A_theta_phi, A_phi, A_phi_rho, A_phi_theta)
+            v = v + [a(0, 1)*cs, a(1, 1)*cs, nn*a(0, 1)*sn, a(0, 2)*cs, a(1, 2)*cs, -mm*a(0, 2)*sn]
+            if (reg%nc < 4) cycle
+            do f = 1, 2
+                g(0, f + 2) = sum(psi(:, 0, map%m(k))*reg%ga(e:e + map%degree, k, f))
+                g(1, f + 2) = sum(psi(:, 1, map%m(k))*reg%ga(e:e + map%degree, k, f))
+            end do
+            u8 = u8 + [g(0, 3)*sn, g(1, 3)*sn, mm*g(0, 3)*cs, -nn*g(0, 3)*cs, &
+                       g(0, 4)*cs, g(1, 4)*cs, -mm*g(0, 4)*sn, nn*g(0, 4)*sn]
+            v = v + [a(0, 3)*sn, a(1, 3)*sn, -nn*a(0, 3)*cs, a(0, 4)*sn, a(1, 4)*sn, mm*a(0, 4)*cs]
+        end do
+        call mrx_point_field(u8(1), u8(2), u8(3), u8(4), u8(5), u8(6), u8(7), u8(8), &
+                             v(1), v(2), v(3), v(4), v(5), v(6), bcyl(1), bcyl(2), bcyl(3))
         status = MRX_OK
     end subroutine
 

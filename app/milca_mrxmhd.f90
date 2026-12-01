@@ -2,6 +2,7 @@ program milca_mrxmhd
     ! Multi-region relaxed equilibrium from a SPECTRE input
     ! (docs/equilibrium-mrxmhd.md):
     !     milca_mrxmhd INPUT.toml [mpol ntor nelem degree nperiod [COILS CURRENTS]]
+    !                  [points=FILE]
     ! Stellarator-symmetric surfaces, lconstraint 0 (mu and fluxes given) or
     ! 3 at zero current. Free boundary (lfreebound 1) adds the vacuum region
     ! up to the computational boundary with SPECTRE's vns, curtor and curpol. The interfaces of the input start
@@ -12,9 +13,10 @@ program milca_mrxmhd
     ! currents (milca_coils_3d formats) a free-boundary solve takes the normal
     ! field and the poloidal current on the computational boundary from the
     ! coils and drops stellarator symmetry, which the input's vns assumes.
+    ! points=FILE (columns phi R Z) writes B_R B_phi B_Z there to FILE.B.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_import_desc_spectre, only: spectre_mrx_t, import_spectre_mrx
-    use milca_mrx_beltrami, only: mrx_field_grid
+    use milca_mrx_beltrami, only: mrx_field_grid, mrx_point_field_at
     use milca_mrx_coils, only: mrx_coil_boundary
     use milca_coils_3d, only: coil_set_t, coil_set_read, coil_read_currents
     use milca_spline_fourier_map, only: sf_map_t, sf_map_init, sf_map_set_boundary, &
@@ -32,6 +34,7 @@ program milca_mrxmhd
     real(dp), allocatable :: raxis(:), zaxis(:), bnd(:, :, :), bn(:), bnc(:), xa(:, :, :), currents(:)
     type(coil_set_t) :: coils
     logical :: use_coils
+    character(len=:), allocatable :: points_file
     real(dp) :: c_phi
     integer :: mpol, ntor, nelem, degree, i, status, iterations, u, k, nb, mb, nperiod, l, ip, nreg
     real(dp), allocatable :: pts(:, :), orb(:, :), fx(:, :, :), fb(:, :, :), fj(:, :)
@@ -47,7 +50,16 @@ program milca_mrxmhd
     if (command_argument_count() >= 4) call int_arg(4, nelem)
     if (command_argument_count() >= 5) call int_arg(5, degree)
     if (command_argument_count() >= 6) call int_arg(6, nperiod)
-    use_coils = command_argument_count() >= 8
+    use_coils = .false.
+    points_file = ''
+    do i = 7, command_argument_count()
+        call get_command_argument(i, arg)
+        if (index(arg, 'points=') == 1) then
+            points_file = trim(arg(8:))
+        else if (i == 7 .and. command_argument_count() >= 8) then
+            use_coils = .true.
+        end if
+    end do
     mpol = min(mpol, d%mpol); ntor = min(ntor, d%ntor)
     if (d%lconstraint /= 0 .and. d%lconstraint /= 3) error stop 'lconstraint other than 0 or 3'
     if (d%lconstraint == 3 .and. maxval(abs([d%ivolume, d%isurf])) > 1e-10_dp) &
@@ -165,6 +177,7 @@ program milca_mrxmhd
         deallocate (fx, fb, fj)
     end do
     close (u)
+    if (len(points_file) > 0) call field_at_points(points_file)
     if (status /= MRX_EQ_OK) error stop 'not converged'
     if (nperiod > 0) then
         allocate (pts(4, nperiod))
@@ -222,6 +235,65 @@ program milca_mrxmhd
         end do
     end if
 contains
+    subroutine field_at_points(file)
+        ! B at the points (phi R Z) of file: the region and (rho, theta) of each
+        ! point by Newton on (R, Z)(rho, theta) at its phi, regions in turn
+        character(*), intent(in) :: file
+        real(dp) :: p(3), y(2), bc(3), u8(8), det, dr(2)
+        integer :: uin, uout, ios, ir, it, found, npt, nmiss, iseed
+        open (newunit=uin, file=file, status='old', action='read')
+        open (newunit=uout, file=file//'.B', status='replace', action='write')
+        write (uout, '(a)') '# phi R Z B_R B_phi B_Z (rad, m, m, T, T, T); milca_mrxmhd'
+        npt = 0; nmiss = 0
+        do
+            read (uin, '(a)', iostat=ios) arg
+            if (ios /= 0) exit
+            if (arg(1:1) == '#' .or. len_trim(arg) == 0) cycle
+            read (arg, *) p
+            found = 0
+            regions: do ir = 1, eq%nreg
+                do iseed = 0, 15
+                    y = [0.5_dp, atan2(p(3) - zaxis_at(p(1)), p(2) - raxis_at(p(1))) &
+                         + 2*acos(-1.0_dp)*iseed/16]
+                    do it = 1, 60
+                        call mrx_point_field_at(eq%reg(ir), eq%map(ir), min(max(y(1), 0.0_dp), 1.0_dp), &
+                                                y(2), p(1), bc, u8, status)
+                        dr = [u8(1) - p(2), u8(5) - p(3)]
+                        det = u8(2)*u8(7) - u8(3)*u8(6)
+                        if (abs(det) <= 0) exit
+                        y = y - [u8(7)*dr(1) - u8(3)*dr(2), -u8(6)*dr(1) + u8(2)*dr(2)]/det
+                        if (norm2(dr) < 1e-12_dp) exit
+                    end do
+                    if (y(1) >= -1e-9_dp .and. y(1) <= 1 + 1e-9_dp .and. norm2(dr) < 1e-9_dp) then
+                        found = ir
+                        exit regions
+                    end if
+                end do
+            end do regions
+            npt = npt + 1
+            if (found == 0) then
+                nmiss = nmiss + 1
+                write (uout, '(6es24.15)') p, huge(1.0_dp), huge(1.0_dp), huge(1.0_dp)
+            else
+                write (uout, '(6es24.15)') p, bc
+            end if
+        end do
+        close (uin); close (uout)
+        print '(a,i0,a,i0,a)', 'field at ', npt, ' points (', nmiss, ' not located)'
+    end subroutine
+
+    real(dp) function raxis_at(phi)
+        real(dp), intent(in) :: phi
+        integer :: n
+        raxis_at = sum([(raxis(n)*cos(n*d%nfp*phi), n=0, ntor)])
+    end function
+
+    real(dp) function zaxis_at(phi)
+        real(dp), intent(in) :: phi
+        integer :: n
+        zaxis_at = -sum([(zaxis(n)*sin(n*d%nfp*phi), n=0, ntor)])
+    end function
+
     subroutine int_arg(i, v)
         integer, intent(in) :: i
         integer, intent(out) :: v
