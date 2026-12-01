@@ -1,3 +1,12 @@
+# TIAGO's inference core links fortinfer (NUTS, PSIS), built on MILCA's fortnum.
+if(NOT TARGET fortinfer)
+    include(FetchContent)
+    set(MILCA_FORTINFER_REVISION "1173d6cbcb63cf4d2d13dfe2165b4288752a2c10")
+    FetchContent_Declare(fortinfer
+        GIT_REPOSITORY https://github.com/lazy-fortran/fortinfer.git
+        GIT_TAG ${MILCA_FORTINFER_REVISION})
+    FetchContent_MakeAvailable(fortinfer)
+endif()
 include("${MILCA_TIAGO_SOURCE_DIR}/cmake/TiagoInferenceCore.cmake")
 add_library(milca_tiago_island STATIC "${CMAKE_CURRENT_LIST_DIR}/island_mse_posterior.f90")
 target_link_libraries(milca_tiago_island PUBLIC
