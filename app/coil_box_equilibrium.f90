@@ -11,7 +11,7 @@ program coil_box_equilibrium
     !! Usage: coil_box_equilibrium input.nml   (namelists /box/, /plasma/)
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use coil_box_geometry
-    use coil_box_setup, only: box_build, poincare, island_chains
+    use coil_box_setup, only: box_build, poincare, island_chains, section
     use milca_coils_3d, only: coil_mu0
     use milca_equilibrium_nonnested, only: free_b_field_t, nn_fourier_value
     use milca_equilibrium_state, only: EQ_VALUES, EQ_BR, EQ_BZ, EQ_BPHI
@@ -31,7 +31,7 @@ program coil_box_equilibrium
     ! A test gate on the largest distance (m) between the box and the
     ! Biot-Savart section points; meaningful only without plasma current.
     real(dp) :: max_trace_distance = huge(1.0_dp)
-    character(len=512) :: trace_file = 'poincare.txt'
+    character(len=512) :: trace_file = 'poincare.txt', section_file = ''
     ! Island chains (see island_chains): toroidal turns to closure (0: off),
     ! helical numbers m, n of the phase, bracket in physical R on Z = 0 at
     ! phi = 0, width reach (m, 0: no width); a test gate on the largest
@@ -41,7 +41,7 @@ program coil_box_equilibrium
     real(dp) :: max_island_distance = huge(1.0_dp)
     namelist /box/ coils_file, wall_file, extcur, period, nring, ncore, nthmax, &
         order, modes, map_modes, nphi, nphi_error, nth_wall, tolerance, trace_lines, &
-        trace_periods, trace_u0, trace_u1, trace_file, max_error, max_trace_distance, &
+        trace_periods, trace_u0, trace_u1, trace_file, section_file, max_error, max_trace_distance, &
         island_turns, island_m, island_n, island_bracket, island_reach, max_island_distance
     real(dp) :: chi_perp = 1, chi_ratio = 1.0e4_dp, g_par = 1, g_ratio = 1.0e4_dp
     real(dp) :: decades = 1, newton_tolerance = 1.0e-10_dp
@@ -171,6 +171,7 @@ program coil_box_equilibrium
             distance
         if (distance > max_trace_distance) error stop 'trace distance'
     end if
+    if (len_trim(section_file) > 0) call section(total, field, map, trim(section_file))
     if (any(island_turns > 0)) then
         call island_chains(total, field, map, period, island_turns, island_m, island_n, &
             island_bracket, island_reach, distance)

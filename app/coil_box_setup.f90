@@ -7,7 +7,8 @@ module coil_box_setup
     use coil_box_geometry
     use milca_makegrid_circuits, only: makegrid_circuits_read
     use milca_coils_3d, only: coil_mu0
-    use milca_equilibrium_state, only: equilibrium_field_t, EQ_BR, EQ_BPHI, EQ_BZ
+    use milca_equilibrium_state, only: equilibrium_field_t, EQ_BR, EQ_BPHI, EQ_BZ, EQ_P, &
+        EQ_VALUES
     use milca_island_diagnostics, only: island_trace_options_t, island_trace, &
         island_point_t, island_width_t, island_periodic_point, island_width
     use milca_mhd_mesh, only: flux_mesh_t, flux_mesh_build
@@ -16,7 +17,7 @@ module coil_box_setup
     use fortfem_meridian_feec_n, only: meridian_qgrad
     implicit none
     private
-    public :: box_build, poincare, island_chains, map_jacobian_range, coil_field_t
+    public :: box_build, poincare, island_chains, map_jacobian_range, coil_field_t, section
 
     type, extends(equilibrium_field_t) :: coil_field_t
         ! Closed-form segment field of the box coils at (R, Z, phi).
@@ -212,6 +213,34 @@ contains
         write (*, '(a,2es11.3,a,i0,a,3f9.4)') 'map Jacobian min/max= ', jmin, jmax, &
             ' failed points= ', bad, ' min at (R,Z,phi)= ', xmin
     end subroutine
+    subroutine section(field, base, map, file)
+        ! Pressure and |B| of the box field on phi = 0, on a polar grid of the
+        ! reference section mapped to physical (R, Z): file with columns R Z
+        ! (m) p (Pa) |B| (T).
+        class(equilibrium_field_t), intent(in) :: field
+        type(free_b_field_t), intent(in) :: base
+        type(nn_map_t), intent(in) :: map
+        character(*), intent(in) :: file
+        integer, parameter :: nu = 120, nt = 256
+        real(dp) :: x(2), y(2), pt(3, 1), val(EQ_VALUES, 1)
+        integer :: i, j, unit, st(1), local
+        open (newunit=unit, file=file, status='replace')
+        write (unit, '(a)') '# R Z (m) p (Pa) |B| (T), phi = 0'
+        do j = 0, nt - 1
+            do i = 1, nu
+                call ref_polar((i - 0.5_dp)/nu, 2*acos(-1.0_dp)*j/nt, x)
+                pt(:, 1) = [x, 0.0_dp]
+                call field%sample(pt, val, st)
+                if (st(1) /= 0) cycle
+                call nn_map_position(base, map, x, 0.0_dp, y, local)
+                if (local /= 0) cycle
+                write (unit, '(4es16.7)') y, val(EQ_P, 1), &
+                    norm2([val(EQ_BR, 1), val(EQ_BZ, 1), val(EQ_BPHI, 1)])
+            end do
+        end do
+        close (unit)
+    end subroutine
+
     subroutine island_chains(field, base, map, period, turns, m, n, bracket, reach, distance)
         ! Periodic points of the chains closing after turns(k) toroidal turns,
         ! seeded on Z = 0 of the section phi = 0 (the symmetry line of a
