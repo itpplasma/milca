@@ -39,7 +39,26 @@ program test_mrx_equilibrium
     print '(a,es10.3)', 'max |psi - 0.48| on the interface ', interface_psi_error()
     if (.not. interface_psi_error() < 1e-4_dp) error stop 'interface is not the flux surface'
     call current_constraint()
+    call pressure_jump()
 contains
+    subroutine pressure_jump()
+        ! mu0 p = 0.02 in the core and 0 outside, about 4 % of B^2/2 at the
+        ! interface: the interface moves outward until B_out^2 - B_in^2 = 2 p.
+        type(mrx_equilibrium_t) :: eq3
+        real(dp) :: r0
+        call mrx_eq_init(eq3, 1, mpol, 0, nelem, degree, eq%x, [1.0_dp], [0.0_dp], [mu, mu], &
+                         [0.02_dp, 0.0_dp], psi_t, psi_p, status)
+        if (status /= MRX_EQ_OK) error stop 'init (p)'
+        call check_jacobian(eq3)
+        call mrx_eq_solve(eq3, 1e-12_dp, 10, iterations, status, verbose=.true.)
+        if (status /= MRX_EQ_OK) error stop 'newton (p)'
+        if (iterations > 6) error stop 'newton (p) is not quadratic'
+        r0 = sum(eq%x(:, 1, 1))
+        print '(a,es11.3)', 'outboard midplane shift of the interface (m) ', sum(eq3%x(:, 1, 1)) - r0
+        if (.not. sum(eq3%x(:, 1, 1)) > r0) error stop 'pressure did not push the interface outward'
+    end subroutine
+
+
     subroutine check_jacobian(e)
         type(mrx_equilibrium_t), intent(inout) :: e
         real(dp) :: err
