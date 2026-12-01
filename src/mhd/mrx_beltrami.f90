@@ -20,6 +20,7 @@ module milca_mrx_beltrami
     public :: mrx_region_t, mrx_init, mrx_set_trace, mrx_solve, mrx_field_grid
     public :: mrx_integrals, mrx_vector_field, mrx_surface_field, mrx_interface_force
     public :: mrx_set_fluxes, mrx_shape_action, mrx_response, mrx_surface_field_jvp
+    public :: mrx_flux_response
     integer, parameter, public :: MRX_OK = 0, MRX_BAD_INPUT = 1, MRX_SINGULAR = 2
     real(dp), parameter :: pi = acos(-1.0_dp)
     ! Local variables v = (A_theta, A_theta_rho, A_theta_phi, A_phi, A_phi_rho,
@@ -401,6 +402,23 @@ contains
         reg%y(1, :, :) = 0
         reg%y(reg%nbasis, 1, 1) = psi_t/(2*pi)
         reg%y(reg%nbasis, 1, 2) = -psi_p/(2*pi)
+    end subroutine
+
+    subroutine mrx_flux_response(reg, dpsi_t, dpsi_p, dy, status)
+        ! dy/d(psi_t, psi_p) . (dpsi_t, dpsi_p): the fixed boundary values move
+        ! and the free coefficients respond through the kept factor.
+        type(mrx_region_t), intent(in) :: reg
+        real(dp), intent(in) :: dpsi_t, dpsi_p
+        real(dp), intent(out) :: dy(:, :, :)
+        integer, intent(out) :: status
+        real(dp) :: d0(reg%nbasis, reg%nmode, 2), x(reg%ndof)
+        d0 = 0
+        d0(reg%nbasis, 1, 1) = dpsi_t/(2*pi)
+        d0(reg%nbasis, 1, 2) = -dpsi_p/(2*pi)
+        x = pack_dofs(reg, d0)
+        call mrx_response(reg, band_product(reg%kb, reg%kd, x) &
+                          + reg%mu*band_product(reg%kh, reg%kd, x), dy, status)
+        dy = dy + d0
     end subroutine
 
     subroutine mrx_shape_action(reg, map, dmap, r)

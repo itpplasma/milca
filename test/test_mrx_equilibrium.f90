@@ -10,7 +10,7 @@ program test_mrx_equilibrium
         sf_map_initial, SF_OK, synthesize
     use milca_mrx_beltrami, only: mrx_region_t, mrx_init, mrx_set_trace, MRX_OK
     use milca_mrx_equilibrium, only: mrx_equilibrium_t, mrx_eq_init, mrx_eq_residual, &
-        mrx_eq_jacobian, mrx_eq_solve, MRX_EQ_OK
+        mrx_eq_jacobian, mrx_eq_solve, mrx_eq_circulations, MRX_EQ_OK
     implicit none
     real(dp), parameter :: mu = 3, kr = 2.404825557695773_dp, pi = acos(-1.0_dp)
     integer, parameter :: mpol = 8, nelem = 8, degree = 3, msurf = 16
@@ -38,7 +38,72 @@ program test_mrx_equilibrium
     if (iterations > 6) error stop 'newton is not quadratic'
     print '(a,es10.3)', 'max |psi - 0.48| on the interface ', interface_psi_error()
     if (.not. interface_psi_error() < 1e-4_dp) error stop 'interface is not the flux surface'
+    call current_constraint()
 contains
+    subroutine current_constraint()
+        ! Constraint (c): the circulations of the solution above are the
+        ! targets; mu and psi_p start wrong and are recovered with the interface.
+        type(mrx_equilibrium_t) :: eq2
+        real(dp) :: c_out(2), c_in(2), mu_ref(2), pp_ref
+        mu_ref = eq%mu; pp_ref = eq%psi_p(2)
+        call mrx_eq_circulations(eq, c_out, c_in, status)
+        print '(a,4es13.5)', 'circulations ', c_out, c_in
+        call mrx_eq_init(eq2, 1, mpol, 0, nelem, degree, x, [1.0_dp], [0.0_dp], [2.8_dp, 3.2_dp], &
+                         [0.0_dp, 0.0_dp], psi_t, [0.0_dp, 0.9_dp*pp_ref], status, c_out=c_out, c_in=c_in)
+        if (status /= MRX_EQ_OK) error stop 'init (c)'
+        call check_jacobian_c(eq2)
+        call mrx_eq_solve(eq2, 1e-12_dp, 15, iterations, status, verbose=.true.)
+        if (status /= MRX_EQ_OK) error stop 'newton (c)'
+        print '(a,3es13.5)', 'mu and psi_p recovered: ', eq2%mu - mu_ref, eq2%psi_p(2) - pp_ref
+        if (.not. maxval(abs(eq2%mu - mu_ref)) < 1e-8_dp) error stop 'mu'
+        if (.not. abs(eq2%psi_p(2) - pp_ref) < 1e-8_dp*abs(pp_ref)) error stop 'psi_p'
+    end subroutine
+
+    subroutine check_jacobian_c(e2)
+        ! mu and psi_p columns against central differences
+        type(mrx_equilibrium_t), intent(inout) :: e2
+        type(mrx_equilibrium_t) :: tmp
+        real(dp), allocatable :: jac(:, :), rp(:), rm(:)
+        real(dp), parameter :: h = 1e-6_dp
+        real(dp) :: err, mu1(2), pp1(2)
+        integer :: n, c, base
+        n = 2*e2%nmode - 1 + 3
+        base = 2*e2%nmode - 1
+        allocate (jac(n, n), rp(n), rm(n))
+        call mrx_eq_jacobian(e2, jac, status)
+        err = 0
+        do c = base + 1, n
+            mu1 = e2%mu; pp1 = e2%psi_p
+            if (c <= base + 2) then
+                mu1(c - base) = mu1(c - base) + h
+            else
+                pp1(2) = pp1(2) + h
+            end if
+            call reinit_c(tmp, e2, mu1, pp1, rp)
+            mu1 = e2%mu; pp1 = e2%psi_p
+            if (c <= base + 2) then
+                mu1(c - base) = mu1(c - base) - h
+            else
+                pp1(2) = pp1(2) - h
+            end if
+            call reinit_c(tmp, e2, mu1, pp1, rm)
+            err = max(err, maxval(abs((rp - rm)/(2*h) - jac(:, c)))/maxval(abs(jac(:, c))))
+        end do
+        print '(a,es10.3)', 'mu, psi_p columns against central differences, max rel. ', err
+        if (.not. err < 1e-6_dp) error stop 'jacobian (c)'
+    end subroutine
+
+    subroutine reinit_c(tmp, e2, mu1, pp1, res)
+        type(mrx_equilibrium_t), intent(inout) :: tmp
+        type(mrx_equilibrium_t), intent(in) :: e2
+        real(dp), intent(in) :: mu1(:), pp1(:)
+        real(dp), intent(out) :: res(:)
+        call mrx_eq_init(tmp, 1, mpol, 0, nelem, degree, e2%x, [1.0_dp], [0.0_dp], mu1, &
+                         [0.0_dp, 0.0_dp], psi_t, pp1, status, c_out=e2%c_out, c_in=e2%c_in)
+        tmp%scale = e2%scale; tmp%cscale = e2%cscale
+        call mrx_eq_residual(tmp, res, status)
+    end subroutine
+
     subroutine check_jacobian()
         real(dp), allocatable :: jac(:, :), rp(:), rm(:), x0(:, :, :)
         real(dp), parameter :: h = 1e-6_dp
