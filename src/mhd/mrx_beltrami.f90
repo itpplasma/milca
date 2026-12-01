@@ -20,7 +20,7 @@ module milca_mrx_beltrami
     public :: mrx_region_t, mrx_init, mrx_set_trace, mrx_solve, mrx_field_grid
     public :: mrx_integrals, mrx_vector_field, mrx_surface_field, mrx_interface_force
     public :: mrx_set_fluxes, mrx_shape_action, mrx_response, mrx_surface_field_jvp
-    public :: mrx_flux_response
+    public :: mrx_flux_response, mrx_point_b
     integer, parameter, public :: MRX_OK = 0, MRX_BAD_INPUT = 1, MRX_SINGULAR = 2
     real(dp), parameter :: pi = acos(-1.0_dp)
     ! Local variables v = (A_theta, A_theta_rho, A_theta_phi, A_phi, A_phi_rho,
@@ -656,6 +656,41 @@ contains
         x(:, :, 1) = u(:, :, 1)
         x(:, :, 2) = spread(map%phi, 1, map%ntheta)
         x(:, :, 3) = u(:, :, 5)
+    end subroutine
+
+    subroutine mrx_point_b(reg, map, rho, theta, phi, b, rz, status)
+        ! b = (b^rho, b^theta, b^phi) = curl A in (rho, theta, phi), the flux
+        ! density per d theta d phi (B^i = b^i / (sigma J)), and rz = (R, Z) at
+        ! a point of the region. Field lines obey d(rho, theta)/dphi = b/b^phi.
+        type(mrx_region_t), intent(in) :: reg
+        type(sf_map_t), intent(in) :: map
+        real(dp), intent(in) :: rho, theta, phi
+        real(dp), intent(out) :: b(3), rz(2)
+        integer, intent(out) :: status
+        real(dp) :: psi(0:map%degree, 0:1, 0:map%mpol), at(0:1), ap(0:1), ph, cs, sn, f(0:1)
+        integer :: e, k
+        call sf_map_radial_basis(map, rho, e, psi, status)
+        if (status /= SF_OK) then
+            status = MRX_BAD_INPUT
+            return
+        end if
+        b = 0; rz = 0
+        do k = 1, map%nmode
+            ph = map%m(k)*theta - map%n(k)*map%nfp*phi
+            cs = cos(ph); sn = sin(ph)
+            at(0) = sum(psi(:, 0, reg%meff(k, 1))*reg%y(e:e + reg%degree, k, 1))
+            at(1) = sum(psi(:, 1, reg%meff(k, 1))*reg%y(e:e + reg%degree, k, 1))
+            ap(0) = sum(psi(:, 0, reg%meff(k, 2))*reg%y(e:e + reg%degree, k, 2))
+            ap(1) = sum(psi(:, 1, reg%meff(k, 2))*reg%y(e:e + reg%degree, k, 2))
+            ! b^rho = d_theta A_phi - d_phi A_theta, b^theta = -d_rho A_phi, b^phi = d_rho A_theta
+            b(1) = b(1) - map%m(k)*ap(0)*sn - map%n(k)*map%nfp*at(0)*sn
+            b(2) = b(2) - ap(1)*cs
+            b(3) = b(3) + at(1)*cs
+            f(0) = sum(psi(:, 0, map%m(k))*map%y(e:e + map%degree, k, 1))
+            f(1) = sum(psi(:, 0, map%m(k))*map%y(e:e + map%degree, k, 2))
+            rz = rz + [f(0)*cs, f(1)*sn]
+        end do
+        status = MRX_OK
     end subroutine
 
     subroutine mrx_surface_field_jvp(reg, map, rho, dmap, dy, b, db, status)

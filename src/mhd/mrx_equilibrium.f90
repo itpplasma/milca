@@ -17,11 +17,12 @@ module milca_mrx_equilibrium
     use milca_spline_fourier_map, only: sf_map_t, sf_map_init, sf_map_initial, SF_OK, &
         sf_analyse => analyse, sf_synthesize => synthesize
     use milca_mrx_beltrami, only: mrx_region_t, mrx_init, mrx_solve, mrx_set_fluxes, &
-        mrx_shape_action, mrx_response, mrx_surface_field_jvp, mrx_flux_response, MRX_OK
+        mrx_shape_action, mrx_response, mrx_surface_field_jvp, mrx_flux_response, mrx_point_b, &
+        MRX_OK
     implicit none
     private
     public :: mrx_equilibrium_t, mrx_eq_init, mrx_eq_residual, mrx_eq_jacobian, mrx_eq_solve
-    public :: mrx_eq_circulations, mrx_eq_check
+    public :: mrx_eq_circulations, mrx_eq_check, mrx_eq_poincare
     integer, parameter, public :: MRX_EQ_OK = 0, MRX_EQ_BAD_INPUT = 1, MRX_EQ_FAILED = 2, &
         MRX_EQ_NOT_CONVERGED = 3
     real(dp), parameter :: pi = acos(-1.0_dp)
@@ -490,6 +491,48 @@ contains
             iterations = it
         end do
         status = MRX_EQ_NOT_CONVERGED
+    end subroutine
+
+    subroutine mrx_eq_poincare(eq, ireg, rho0, theta0, nperiod, nstep, pts, status)
+        ! Field line of region ireg from (rho0, theta0) at phi = 0: RK4 in phi
+        ! on d(rho, theta)/dphi = (b^rho, b^theta)/b^phi with nstep steps per
+        ! field period. pts(:, k) = (R, Z, rho, theta) after k periods, the
+        ! section phi = 0 by the field-period symmetry. Lines stay in their
+        ! region (B.n = 0 on the interfaces).
+        type(mrx_equilibrium_t), intent(in) :: eq
+        integer, intent(in) :: ireg, nperiod, nstep
+        real(dp), intent(in) :: rho0, theta0
+        real(dp), intent(out) :: pts(:, :)
+        integer, intent(out) :: status
+        real(dp) :: y(2), k1(2), k2(2), k3(2), k4(2), h, phi, b(3), rz(2)
+        integer :: ip, is
+        y = [rho0, theta0]
+        h = 2*pi/(eq%map(ireg)%nfp*nstep)
+        do ip = 1, nperiod
+            phi = 0
+            do is = 1, nstep
+                call rhs(phi, y, k1)
+                call rhs(phi + h/2, y + h/2*k1, k2)
+                call rhs(phi + h/2, y + h/2*k2, k3)
+                call rhs(phi + h, y + h*k3, k4)
+                if (status /= MRX_OK) return
+                y = y + h/6*(k1 + 2*k2 + 2*k3 + k4)
+                phi = phi + h
+            end do
+            call mrx_point_b(eq%reg(ireg), eq%map(ireg), min(max(y(1), 0.0_dp), 1.0_dp), y(2), &
+                             0.0_dp, b, rz, status)
+            if (status /= MRX_OK) return
+            pts(:, ip) = [rz, y(1), modulo(y(2), 2*pi)]
+        end do
+        status = MRX_EQ_OK
+    contains
+        subroutine rhs(ph, yy, dy)
+            real(dp), intent(in) :: ph, yy(2)
+            real(dp), intent(out) :: dy(2)
+            call mrx_point_b(eq%reg(ireg), eq%map(ireg), min(max(yy(1), 0.0_dp), 1.0_dp), yy(2), &
+                             ph, b, rz, status)
+            dy = b(1:2)/b(3)
+        end subroutine
     end subroutine
 
     function part_norms(eq, res) result(p)

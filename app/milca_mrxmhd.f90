@@ -1,17 +1,19 @@
 program milca_mrxmhd
     ! Multi-region relaxed equilibrium from a SPECTRE input
     ! (docs/equilibrium-mrxmhd.md):
-    !     milca_mrxmhd INPUT.toml [mpol ntor nelem degree]
+    !     milca_mrxmhd INPUT.toml [mpol ntor nelem degree nperiod]
     ! Fixed boundary, stellarator-symmetric surfaces, lconstraint 0 (mu and
     ! fluxes given) or 3 at zero current. The interfaces of the input start
     ! Newton. Writes the Newton history, mu, the poloidal fluxes and the force
-    ! residual to standard output and the interfaces to INPUT.toml.mrx.
+    ! residual to standard output and the interfaces to INPUT.toml.mrx. With
+    ! nperiod > 0 also a Poincare section at phi = 0 (8 lines per region over
+    ! nperiod field periods) to INPUT.toml.poincare.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_import_desc_spectre, only: spectre_mrx_t, import_spectre_mrx
     use milca_spline_fourier_map, only: sf_map_t, sf_map_init, sf_map_set_boundary, &
         sf_map_centroid_axis, SF_OK
     use milca_mrx_equilibrium, only: mrx_equilibrium_t, mrx_eq_init, mrx_eq_solve, &
-        mrx_eq_circulations, mrx_eq_check, MRX_EQ_OK
+        mrx_eq_circulations, mrx_eq_check, mrx_eq_poincare, MRX_EQ_OK
     implicit none
     type(spectre_mrx_t) :: d
     type(sf_map_t) :: scratch
@@ -20,17 +22,19 @@ program milca_mrxmhd
     character(512) :: path, arg
     real(dp), allocatable :: x(:, :, :), psi_t(:), psi_p(:), zero(:), c_out(:), c_in(:)
     real(dp), allocatable :: raxis(:), zaxis(:), bnd(:, :, :)
-    integer :: mpol, ntor, nelem, degree, i, status, iterations, u, k, nb, mb
+    integer :: mpol, ntor, nelem, degree, i, status, iterations, u, k, nb, mb, nperiod, l, ip
+    real(dp), allocatable :: pts(:, :)
     real(dp) :: t0, t1, jerr
     if (command_argument_count() < 1) error stop 'usage: milca_mrxmhd INPUT.toml [mpol ntor nelem degree]'
     call get_command_argument(1, path)
     call import_spectre_mrx(trim(path), d, message)
     if (len(message) > 0) error stop message
-    mpol = d%mpol; ntor = d%ntor; nelem = 8; degree = 3
+    mpol = d%mpol; ntor = d%ntor; nelem = 8; degree = 3; nperiod = 0
     if (command_argument_count() >= 2) call int_arg(2, mpol)
     if (command_argument_count() >= 3) call int_arg(3, ntor)
     if (command_argument_count() >= 4) call int_arg(4, nelem)
     if (command_argument_count() >= 5) call int_arg(5, degree)
+    if (command_argument_count() >= 6) call int_arg(6, nperiod)
     mpol = min(mpol, d%mpol); ntor = min(ntor, d%ntor)
     if (d%lconstraint /= 0 .and. d%lconstraint /= 3) error stop 'lconstraint other than 0 or 3'
     if (d%lconstraint == 3 .and. maxval(abs([d%ivolume, d%isurf])) > 1e-10_dp) &
@@ -89,6 +93,21 @@ program milca_mrxmhd
     end do
     close (u)
     if (status /= MRX_EQ_OK) error stop 'not converged'
+    if (nperiod > 0) then
+        allocate (pts(4, nperiod))
+        open (newunit=u, file=trim(path)//'.poincare', status='replace', action='write')
+        write (u, '(a)') '# region line R Z rho theta at phi = 0, one point per field period'
+        do i = 1, d%nvol
+            do l = 1, 8
+                call mrx_eq_poincare(eq, i, (l - 0.5_dp)/8, 0.0_dp, nperiod, 4*ntor + 16, pts, status)
+                if (status /= MRX_EQ_OK) cycle
+                do ip = 1, nperiod
+                    write (u, '(2i4,4es18.9)') i, l, pts(:, ip)
+                end do
+            end do
+        end do
+        close (u)
+    end if
 contains
     subroutine int_arg(i, v)
         integer, intent(in) :: i
