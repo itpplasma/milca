@@ -26,10 +26,14 @@ module milca_import_desc_spectre
     ! SPECTRE's relaxed-volume input for the MRxMHD lane
     ! (docs/equilibrium-mrxmhd.md): stellarator-symmetric surfaces
     ! surf(1:2, -ntor:ntor, 0:mpol, i) = (rbc, zbs) of interface i = 1..nvol,
-    ! the last the boundary, and the volume data as SPECTRE stores them.
+    ! the last the plasma boundary, and the volume data as SPECTRE stores
+    ! them. Free boundary adds the computational boundary as surface nvol + 1
+    ! (rwc, zws), its normal field vns(-ntor:ntor, 0:mpol), curtor and curpol.
     type :: spectre_mrx_t
         integer :: nfp = 1, nvol = 0, mpol = 0, ntor = 0, lconstraint = -1
-        real(dp) :: phiedge = 1
+        logical :: freebound = .false.
+        real(dp) :: phiedge = 1, curtor = 0, curpol = 0
+        real(dp), allocatable :: vns(:, :)
         real(dp), allocatable :: surf(:, :, :, :)
         real(dp), allocatable :: tflux(:), pflux(:), mu(:), pressure(:), ivolume(:), isurf(:)
     end type
@@ -286,6 +290,7 @@ contains
         character(len=:), allocatable :: prefix
         character(16) :: label
         character(3), parameter :: names(4) = ['rbc', 'zbs', 'rbs', 'zbc']
+        character(3), parameter :: wall(4) = ['rwc', 'zws', 'rws', 'zwc']
         integer :: i, f, k
         logical :: ok
         message = ''
@@ -295,8 +300,10 @@ contains
             return
         end if
         if (p%int('physics_igeometry', 3) /= 3) message = 'igeometry other than 3'
-        if (p%int('physics_lfreebound', 0) /= 0) message = 'free boundary'
         if (len(message) > 0) return
+        d%freebound = p%int('physics_lfreebound', 0) /= 0
+        d%curtor = p%real('physics_curtor', 0.0_dp)
+        d%curpol = p%real('physics_curpol', 0.0_dp)
         d%nfp = p%int('physics_nfp', 1)
         d%nvol = p%int('physics_nvol', 1)
         d%mpol = p%int('physics_mpol', 0)
@@ -315,18 +322,32 @@ contains
         if (.not. ok) d%ivolume = [(0.0_dp, i=1, d%nvol)]
         call p%reals('physics_isurf', d%isurf, ok)
         if (.not. ok) d%isurf = [(0.0_dp, i=1, d%nvol)]
-        if (size(d%tflux) < d%nvol .or. size(d%pflux) < d%nvol .or. size(d%mu) < d%nvol) then
+        if (size(d%tflux) < d%nvol + merge(1, 0, d%freebound) .or. size(d%pflux) < d%nvol &
+            .or. size(d%mu) < d%nvol) then
             message = 'tflux, pflux or mu shorter than nvol'
             return
         end if
-        allocate (d%surf(2, -d%ntor:d%ntor, 0:d%mpol, d%nvol))
-        d%surf = 0
-        do i = 1, d%nvol
+        allocate (d%surf(2, -d%ntor:d%ntor, 0:d%mpol, d%nvol + merge(1, 0, d%freebound)))
+        allocate (d%vns(-d%ntor:d%ntor, 0:d%mpol))
+        d%surf = 0; d%vns = 0
+        if (d%freebound) then
+            call p%modes('physics_vns', m, n, v)
+            do k = 1, size(v)
+                if (m(k) < 0 .or. m(k) > d%mpol .or. abs(n(k)) > d%ntor) cycle
+                d%vns(n(k), m(k)) = v(k)
+            end do
+        end if
+        do i = 1, size(d%surf, 4)
             write (label, '(i0)') i
             prefix = 'physics_allrzrz_interface_'//trim(label)//'_'
-            if (i == d%nvol) prefix = 'physics_'
+            if (i == d%nvol .and. .not. d%freebound) prefix = 'physics_'
+            if (i == d%nvol + 1) prefix = 'physics_'
             do f = 1, 4
-                call p%modes(prefix//names(f), m, n, v)
+                if (i == d%nvol + 1) then
+                    call p%modes(prefix//wall(f), m, n, v)
+                else
+                    call p%modes(prefix//names(f), m, n, v)
+                end if
                 if (f == 1 .and. size(v) == 0) then
                     message = 'no surface '//prefix
                     return

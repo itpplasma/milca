@@ -20,7 +20,7 @@ module milca_mrx_beltrami
     public :: mrx_region_t, mrx_init, mrx_set_trace, mrx_solve, mrx_field_grid
     public :: mrx_integrals, mrx_vector_field, mrx_surface_field, mrx_interface_force
     public :: mrx_set_fluxes, mrx_shape_action, mrx_response, mrx_surface_field_jvp
-    public :: mrx_flux_response, mrx_point_b
+    public :: mrx_flux_response, mrx_point_b, mrx_set_normal
     integer, parameter, public :: MRX_OK = 0, MRX_BAD_INPUT = 1, MRX_SINGULAR = 2
     real(dp), parameter :: pi = acos(-1.0_dp)
     ! Local variables v = (A_theta, A_theta_rho, A_theta_phi, A_phi, A_phi_rho,
@@ -402,6 +402,26 @@ contains
         reg%y(1, :, :) = 0
         reg%y(reg%nbasis, 1, 1) = psi_t/(2*pi)
         reg%y(reg%nbasis, 1, 2) = -psi_p/(2*pi)
+    end subroutine
+
+    subroutine mrx_set_normal(reg, map, bn)
+        ! Normal field on the outer surface, b^rho = sqrt(g) B . grad rho =
+        ! sum_k bn(k) sin(m_k theta - n_k nfp phi): m A_phi + n nfp A_theta =
+        ! -bn for m > 0 (the tied pair), A_theta = -bn/(n nfp) for m = 0.
+        ! The (0, 0) traces (fluxes) are left as they are.
+        type(mrx_region_t), intent(inout) :: reg
+        type(sf_map_t), intent(in) :: map
+        real(dp), intent(in) :: bn(:)
+        integer :: k
+        do k = 2, reg%nmode
+            if (map%m(k) > 0) then
+                reg%y(reg%nbasis, k, 1) = 0
+                reg%y(reg%nbasis, k, 2) = -bn(k)/map%m(k)
+            else
+                reg%y(reg%nbasis, k, 1) = -bn(k)/(map%n(k)*map%nfp)
+                reg%y(reg%nbasis, k, 2) = 0
+            end if
+        end do
     end subroutine
 
     subroutine mrx_flux_response(reg, dpsi_t, dpsi_p, dy, status)

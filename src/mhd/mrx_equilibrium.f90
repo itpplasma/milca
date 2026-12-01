@@ -18,7 +18,7 @@ module milca_mrx_equilibrium
         sf_analyse => analyse, sf_synthesize => synthesize
     use milca_mrx_beltrami, only: mrx_region_t, mrx_init, mrx_solve, mrx_set_fluxes, &
         mrx_shape_action, mrx_response, mrx_surface_field_jvp, mrx_flux_response, mrx_point_b, &
-        MRX_OK
+        mrx_set_normal, MRX_OK
     implicit none
     private
     public :: mrx_equilibrium_t, mrx_eq_init, mrx_eq_residual, mrx_eq_jacobian, mrx_eq_solve
@@ -47,18 +47,30 @@ module milca_mrx_equilibrium
         ! per interface: pointwise max |f|/<B^2/2> and its (theta, phi)
         real(dp), allocatable :: force_at(:, :)
         real(dp), allocatable :: scale(:), cscale(:)
+        real(dp) :: cphiscale = 1
+        ! free boundary: region nreg is the vacuum between the plasma boundary
+        ! and the fixed computational boundary x(:, :, nreg), with mu = 0, the
+        ! normal field bn (sin coefficients of b^rho) on that boundary and its
+        ! toroidal flux unknown in place of mu. Its rows are the poloidal
+        ! circulation at the computational boundary (c_out(nreg), mu0 I_tor)
+        ! and, in place of c_in(nreg), the toroidal circulation
+        ! oint B . dX/dphi dphi there (c_phi, mu0 I_pol of the coils).
+        logical :: vacuum = .false.
+        real(dp), allocatable :: bn(:)
+        real(dp) :: c_phi = 0
         ! wall seconds: region assembly, region factorisation, Jacobian columns
         real(dp) :: t_assemble = 0, t_factor = 0, t_jacobian = 0
     end type
 contains
     subroutine mrx_eq_init(eq, nfp, mpol, ntor, nelem, degree, x, raxis, zaxis, mu, pres, &
-                           psi_t, psi_p, status, c_out, c_in)
+                           psi_t, psi_p, status, c_out, c_in, bn, c_phi)
         ! With c_out and c_in constraint (c), mu and psi_p are start values.
+        ! With bn and c_phi (and c_out, c_in) the last region is the vacuum.
         type(mrx_equilibrium_t), intent(out) :: eq
         integer, intent(in) :: nfp, mpol, ntor, nelem, degree
         real(dp), intent(in) :: x(:, :, :), raxis(0:), zaxis(0:), mu(:), pres(:), psi_t(:), psi_p(:)
         integer, intent(out) :: status
-        real(dp), intent(in), optional :: c_out(:), c_in(:)
+        real(dp), intent(in), optional :: c_out(:), c_in(:), bn(:), c_phi
         integer :: i
         status = MRX_EQ_BAD_INPUT
         eq%nreg = size(x, 3)
@@ -68,6 +80,12 @@ contains
             if (size(c_out) /= eq%nreg .or. size(c_in) /= eq%nreg) return
             eq%current = .true.
             eq%c_out = c_out; eq%c_in = c_in
+        end if
+        if (present(bn) .neqv. present(c_phi)) return
+        if (present(bn)) then
+            if (.not. eq%current .or. eq%nreg < 2) return
+            eq%vacuum = .true.
+            eq%bn = bn; eq%c_phi = c_phi
         end if
         allocate (eq%map(eq%nreg), eq%reg(eq%nreg))
         do i = 1, eq%nreg
@@ -82,6 +100,12 @@ contains
         if (size(x, 1) /= eq%nmode .or. size(x, 2) /= 2) then
             status = MRX_EQ_BAD_INPUT
             return
+        end if
+        if (eq%vacuum) then
+            if (size(eq%bn) /= eq%nmode) then
+                status = MRX_EQ_BAD_INPUT
+                return
+            end if
         end if
         eq%x = x
         eq%raxis = raxis; eq%zaxis = zaxis
@@ -109,6 +133,8 @@ contains
             call tangent(eq%map(1), eq%x(:, :, j), rt, zt)
             eq%cscale(j) = 2*pi*sqrt(2*eq%scale(j))*sum(sqrt(rt**2 + zt**2))/size(rt)
         end do
+        ! toroidal circulation unit: 2 pi R0 |B|
+        eq%cphiscale = 2*pi*eq%x(1, 1, eq%nreg)*sqrt(2*eq%scale(eq%nreg))
         status = MRX_EQ_OK
     end subroutine
 
@@ -129,8 +155,9 @@ contains
                 return
             end if
             call mrx_set_fluxes(eq%reg(i), eq%psi_t(i), eq%psi_p(i))
+            if (eq%vacuum .and. i == eq%nreg) call mrx_set_normal(eq%reg(i), eq%map(i), eq%bn)
             t0 = wall()
-            call mrx_solve(eq%reg(i), eq%mu(i), status)
+            call mrx_solve(eq%reg(i), merge(0.0_dp, eq%mu(i), eq%vacuum .and. i == eq%nreg), status)
             eq%t_factor = eq%t_factor + wall() - t0
             if (status /= MRX_OK) then
                 status = MRX_EQ_FAILED
@@ -245,6 +272,10 @@ contains
                 call mrx_surface_field_jvp(eq%reg(j), eq%map(j), 1.0_dp, dy, dy, b1, db, status)
                 res(crow(eq, j, .false.)) = (circulation(eq, j, b1) - eq%c_out(j))/eq%cscale(j)
                 if (j == 1) cycle
+                if (eq%vacuum .and. j == eq%nreg) then
+                    res(crow(eq, j, .true.)) = (circulation_phi(eq, j, b1) - eq%c_phi)/eq%cphiscale
+                    cycle
+                end if
                 call mrx_surface_field_jvp(eq%reg(j), eq%map(j), 0.0_dp, dy, dy, b1, db, status)
                 res(crow(eq, j, .true.)) = (circulation(eq, j - 1, b1) - eq%c_in(j))/eq%cscale(j - 1)
             end do
@@ -341,7 +372,16 @@ contains
                              .true., tmp)
                 col(o + 1:o + eq%nmode) = col(o + 1:o + eq%nmode) + tmp
             end if
-            if (eq%current) then
+            if (eq%current .and. eq%vacuum .and. ireg == eq%nreg) then
+                ! vacuum: poloidal and toroidal circulation at the fixed outer surface
+                if (iface == ireg) then
+                    call tangent(eq%map(1), eq%x(:, :, iface), rt, zt)
+                    dc = 2*pi*sum(db(:, :, 1)*rt + db(:, :, 3)*zt)/size(rt)/eq%cscale(iface)
+                    col(crow(eq, ireg, .false.)) = col(crow(eq, ireg, .false.)) + dc
+                    col(crow(eq, ireg, .true.)) = col(crow(eq, ireg, .true.)) &
+                        + circulation_phi(eq, iface, db)/eq%cphiscale
+                end if
+            else if (eq%current) then
                 call tangent(eq%map(1), eq%x(:, :, iface), rt, zt)
                 drt = 0; dzt = 0
                 if (iface == moved) call tangent(eq%map(1), dx, drt, dzt)
@@ -401,7 +441,9 @@ contains
             return
         end if
         o = c - (eq%nreg - 1)*nunk(eq)
-        if (o <= eq%nreg) then
+        if (eq%vacuum .and. o == eq%nreg) then
+            eq%psi_t(o) = eq%psi_t(o) + h
+        else if (o <= eq%nreg) then
             eq%mu(o) = eq%mu(o) + h
         else
             eq%psi_p(o - eq%nreg + 1) = eq%psi_p(o - eq%nreg + 1) + h
@@ -432,6 +474,26 @@ contains
         status = MRX_EQ_OK
     end subroutine
 
+    real(dp) function circulation_phi(eq, iface, b) result(c)
+        ! oint B . dX/dphi dphi averaged over theta on surface iface,
+        ! dX/dphi = R_phi e_R + R e_phi + Z_phi e_Z
+        type(mrx_equilibrium_t), intent(in) :: eq
+        integer, intent(in) :: iface
+        real(dp), intent(in) :: b(:, :, :)
+        real(dp) :: r(size(b, 1), size(b, 2)), rp(size(b, 1), size(b, 2)), zp(size(b, 1), size(b, 2))
+        complex(dp) :: c1(eq%nmode), grid(size(b, 1), size(b, 2))
+        c1 = eq%x(:, 1, iface)
+        call sf_synthesize(eq%map(1), c1, grid)
+        r = real(grid)
+        c1 = cmplx(0, -eq%map(1)%n*eq%map(1)%nfp, dp)*eq%x(:, 1, iface)
+        call sf_synthesize(eq%map(1), c1, grid)
+        rp = real(grid)
+        c1 = cmplx(-eq%map(1)%n*eq%map(1)%nfp, 0, dp)*eq%x(:, 2, iface)
+        call sf_synthesize(eq%map(1), c1, grid)
+        zp = real(grid)
+        c = 2*pi*sum(b(:, :, 1)*rp + b(:, :, 2)*r + b(:, :, 3)*zp)/size(r)
+    end function
+
     real(dp) function circulation(eq, iface, b) result(c)
         ! oint B . dX/dtheta dtheta averaged over phi on surface iface
         type(mrx_equilibrium_t), intent(in) :: eq
@@ -455,7 +517,7 @@ contains
         real(dp), allocatable :: res(:), trial(:), jac(:, :), step(:, :), x0(:, :, :)
         real(dp), allocatable :: mu0(:), pp0(:), dirs(:, :, :, :)
         integer, allocatable :: piv(:)
-        real(dp) :: norm0, t
+        real(dp) :: norm0, t, pt0
         integer :: n, it, info, j, ls, o
         interface
             subroutine dgesv(n, nrhs, a, lda, ipiv, b, ldb, info)
@@ -493,7 +555,7 @@ contains
                 return
             end if
             norm0 = norm2(res)
-            x0 = eq%x; mu0 = eq%mu; pp0 = eq%psi_p
+            x0 = eq%x; mu0 = eq%mu; pp0 = eq%psi_p; pt0 = eq%psi_t(eq%nreg)
             if (.not. allocated(dirs)) allocate (dirs(eq%nmode, 2, nunk(eq), max(eq%nreg - 1, 1)))
             do j = 1, eq%nreg - 1
                 do o = 1, nunk(eq)
@@ -511,6 +573,10 @@ contains
                     o = (eq%nreg - 1)*nunk(eq)
                     eq%mu = mu0 + t*step(o + 1:o + eq%nreg, 1)
                     eq%psi_p(2:) = pp0(2:) + t*step(o + eq%nreg + 1:n, 1)
+                    if (eq%vacuum) then
+                        eq%mu(eq%nreg) = 0
+                        eq%psi_t(eq%nreg) = pt0 + t*step(o + eq%nreg, 1)
+                    end if
                 end if
                 call rebuild(eq, status)
                 if (status == MRX_EQ_OK) call mrx_eq_residual(eq, trial, status)
@@ -705,6 +771,10 @@ contains
             end if
             eq%mu = eq%mu + step(1:eq%nreg, 1)
             eq%psi_p(2:) = eq%psi_p(2:) + step(eq%nreg + 1:, 1)
+            if (eq%vacuum) then
+                eq%psi_t(eq%nreg) = eq%psi_t(eq%nreg) + eq%mu(eq%nreg)
+                eq%mu(eq%nreg) = 0
+            end if
             call rebuild(eq, status)
             if (status /= MRX_EQ_OK) return
         end do
@@ -726,7 +796,16 @@ contains
             dmap = eq%map(ireg)
             dmap%y = 0
             col = (eq%nreg - 1)*nunk(eq) + ireg
-            call region_column(eq, ireg, dmap%y, eq%reg(ireg)%dy, 0, zero, jac(:, col), status)
+            if (eq%vacuum .and. ireg == eq%nreg) then
+                call mrx_flux_response(eq%reg(ireg), 1.0_dp, 0.0_dp, dy, status)
+                if (status /= MRX_OK) then
+                    status = MRX_EQ_FAILED
+                    return
+                end if
+                call region_column(eq, ireg, dmap%y, dy, 0, zero, jac(:, col), status)
+            else
+                call region_column(eq, ireg, dmap%y, eq%reg(ireg)%dy, 0, zero, jac(:, col), status)
+            end if
             if (status /= MRX_EQ_OK) return
             if (ireg == 1) cycle
             call mrx_flux_response(eq%reg(ireg), 0.0_dp, 1.0_dp, dy, status)

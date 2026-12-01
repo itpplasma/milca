@@ -2,14 +2,16 @@ program milca_mrxmhd
     ! Multi-region relaxed equilibrium from a SPECTRE input
     ! (docs/equilibrium-mrxmhd.md):
     !     milca_mrxmhd INPUT.toml [mpol ntor nelem degree nperiod]
-    ! Fixed boundary, stellarator-symmetric surfaces, lconstraint 0 (mu and
-    ! fluxes given) or 3 at zero current. The interfaces of the input start
+    ! Stellarator-symmetric surfaces, lconstraint 0 (mu and fluxes given) or
+    ! 3 at zero current. Free boundary (lfreebound 1) adds the vacuum region
+    ! up to the computational boundary with SPECTRE's vns, curtor and curpol. The interfaces of the input start
     ! Newton. Writes the Newton history, mu, the poloidal fluxes and the force
     ! residual to standard output and the interfaces to INPUT.toml.mrx. With
     ! nperiod > 0 also a Poincare section at phi = 0 (8 lines per region over
     ! nperiod field periods) to INPUT.toml.poincare.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_import_desc_spectre, only: spectre_mrx_t, import_spectre_mrx
+    use milca_mrx_beltrami, only: mrx_field_grid
     use milca_spline_fourier_map, only: sf_map_t, sf_map_init, sf_map_set_boundary, &
         sf_map_centroid_axis, SF_OK
     use milca_mrx_equilibrium, only: mrx_equilibrium_t, mrx_eq_init, mrx_eq_solve, &
@@ -21,9 +23,9 @@ program milca_mrxmhd
     character(len=:), allocatable :: message
     character(512) :: path, arg
     real(dp), allocatable :: x(:, :, :), psi_t(:), psi_p(:), zero(:), c_out(:), c_in(:)
-    real(dp), allocatable :: raxis(:), zaxis(:), bnd(:, :, :)
-    integer :: mpol, ntor, nelem, degree, i, status, iterations, u, k, nb, mb, nperiod, l, ip
-    real(dp), allocatable :: pts(:, :), orb(:, :)
+    real(dp), allocatable :: raxis(:), zaxis(:), bnd(:, :, :), bn(:)
+    integer :: mpol, ntor, nelem, degree, i, status, iterations, u, k, nb, mb, nperiod, l, ip, nreg
+    real(dp), allocatable :: pts(:, :), orb(:, :), fx(:, :, :), fb(:, :, :), fj(:, :)
     integer :: norb
     real(dp) :: t0, t1, jerr
     if (command_argument_count() < 1) error stop 'usage: milca_mrxmhd INPUT.toml [mpol ntor nelem degree]'
@@ -42,10 +44,11 @@ program milca_mrxmhd
         error stop 'lconstraint 3 with nonzero current: sign convention not verified'
     call sf_map_init(scratch, d%nfp, mpol, ntor, 4, degree, 0, 0, 0, status)
     if (status /= SF_OK) error stop 'resolution'
-    allocate (x(scratch%nmode, 2, d%nvol))
+    nreg = d%nvol + merge(1, 0, d%freebound)
+    allocate (x(scratch%nmode, 2, nreg))
     nb = ntor; mb = mpol
     allocate (bnd(4, -nb:nb, 0:mb))
-    do i = 1, d%nvol
+    do i = 1, nreg
         bnd = 0
         bnd(1, :, :) = d%surf(1, -nb:nb, 0:mb, i)
         bnd(4, :, :) = d%surf(2, -nb:nb, 0:mb, i)
@@ -58,11 +61,27 @@ program milca_mrxmhd
         end if
     end do
     ! SPECTRE's tflux and pflux are cumulative and normalised by phiedge
-    psi_t = d%phiedge*(d%tflux(:d%nvol) - [0.0_dp, d%tflux(:d%nvol - 1)])
-    psi_p = d%phiedge*(d%pflux(:d%nvol) - [0.0_dp, d%pflux(:d%nvol - 1)])
-    zero = [(0.0_dp, i=1, d%nvol)]
+    psi_t = d%phiedge*(d%tflux(:nreg) - [0.0_dp, d%tflux(:nreg - 1)])
+    if (size(d%pflux) < nreg) d%pflux = [d%pflux, (0.0_dp, i=size(d%pflux) + 1, nreg)]
+    psi_p = d%phiedge*(d%pflux(:nreg) - [0.0_dp, d%pflux(:nreg - 1)])
+    zero = [(0.0_dp, i=1, nreg)]
     call cpu_time(t0)
-    if (d%lconstraint == 3) then
+    if (d%freebound) then
+        if (d%lconstraint /= 3) error stop 'free boundary needs lconstraint 3'
+        ! b^rho on the computational boundary: vns per map mode (m = 0 combines +-n)
+        allocate (bn(scratch%nmode))
+        do k = 1, scratch%nmode
+            if (scratch%m(k) == 0) then
+                bn(k) = 0
+                if (scratch%n(k) > 0) bn(k) = d%vns(scratch%n(k), 0) - d%vns(-scratch%n(k), 0)
+            else
+                bn(k) = d%vns(scratch%n(k), scratch%m(k))
+            end if
+        end do
+        call mrx_eq_init(eq, d%nfp, mpol, ntor, nelem, degree, x, raxis, zaxis, [d%mu(:d%nvol), 0.0_dp], &
+                         [d%pressure(:d%nvol), 0.0_dp], psi_t, psi_p, status, c_out=zero, c_in=zero, &
+                         bn=bn, c_phi=d%curpol)
+    else if (d%lconstraint == 3) then
         call mrx_eq_init(eq, d%nfp, mpol, ntor, nelem, degree, x, raxis, zaxis, d%mu(:d%nvol), &
                          d%pressure(:d%nvol), psi_t, psi_p, status, c_out=zero, c_in=zero)
     else
@@ -70,7 +89,7 @@ program milca_mrxmhd
                          d%pressure(:d%nvol), psi_t, psi_p, status)
     end if
     if (status /= MRX_EQ_OK) error stop 'initial state'
-    print '(a,i0,a,i0,a,i0,a,i0,a,i0)', 'regions ', d%nvol, '  mpol ', mpol, '  ntor ', ntor, &
+    print '(a,i0,a,i0,a,i0,a,i0,a,i0)', 'regions ', nreg, '  mpol ', mpol, '  ntor ', ntor, &
         '  elements ', nelem, '  degree ', degree
     ! six columns spread over the interfaces and the constraint unknowns
     call mrx_eq_check(eq, max(1, (eq%nreg*eq%nmode)/6), 1e-6_dp, jerr, status)
@@ -83,21 +102,38 @@ program milca_mrxmhd
     print '(a,*(es14.6))', 'mu     ', eq%mu
     print '(a,*(es14.6))', 'psi_t  ', eq%psi_t
     print '(a,*(es14.6))', 'psi_p  ', eq%psi_p
-    allocate (c_out(d%nvol), c_in(d%nvol))
+    allocate (c_out(nreg), c_in(nreg))
     call mrx_eq_circulations(eq, c_out, c_in, status)
     print '(a,*(es14.6))', 'circulation inside  ', c_out
     print '(a,*(es14.6))', 'circulation outside ', c_in
     print '(a,es10.3)', 'pointwise max |[[p + B^2/2]]|/<B^2/2> ', eq%force
-    do i = 1, d%nvol - 1
+    do i = 1, nreg - 1
         print '(a,i2,a,es10.3,a,f7.4,a,f7.4)', 'interface ', i, '  pointwise max ', eq%force_at(1, i), &
             '  at theta/pi ', eq%force_at(2, i)/acos(-1.0_dp), '  phi nfp/pi ', eq%force_at(3, i)*d%nfp/acos(-1.0_dp)
     end do
     open (newunit=u, file=trim(path)//'.mrx', status='replace', action='write')
     write (u, '(a)') '# interface m n rbc zbs (cos/sin(m theta - n nfp phi))'
-    do i = 1, d%nvol
+    do i = 1, nreg
         do k = 1, eq%nmode
             write (u, '(3i5,2es24.16)') i, eq%map(1)%m(k), eq%map(1)%n(k), eq%x(k, :, i)
         end do
+    end do
+    close (u)
+    ! B on every third radial quadrature point of every region, for comparisons
+    open (newunit=u, file=trim(path)//'.field', status='replace', action='write')
+    write (u, '(a)') '# region R phi Z B_R B_phi B_Z'
+    do i = 1, nreg
+        allocate (fx(eq%map(i)%ntheta, eq%map(i)%nphi, 3), fb(eq%map(i)%ntheta, eq%map(i)%nphi, 3), &
+                  fj(eq%map(i)%ntheta, eq%map(i)%nphi))
+        do k = 2, eq%map(i)%nrad, 3
+            call mrx_field_grid(eq%reg(i), eq%map(i), k, fx, fb, fj)
+            do ip = 1, eq%map(i)%nphi
+                do l = 1, eq%map(i)%ntheta
+                    write (u, '(i3,6es18.9)') i, fx(l, ip, :), fb(l, ip, :)
+                end do
+            end do
+        end do
+        deallocate (fx, fb, fj)
     end do
     close (u)
     if (status /= MRX_EQ_OK) error stop 'not converged'
@@ -105,7 +141,7 @@ program milca_mrxmhd
         allocate (pts(4, nperiod))
         open (newunit=u, file=trim(path)//'.poincare', status='replace', action='write')
         write (u, '(a)') '# region line R Z rho theta at phi = 0, one point per field period'
-        do i = 1, d%nvol
+        do i = 1, nreg
             do l = 1, 8
                 call mrx_eq_poincare(eq, i, (l - 0.5_dp)/8, 0.0_dp, nperiod, 4*ntor + 16, pts, status)
                 if (status /= MRX_EQ_OK) cycle
@@ -117,7 +153,7 @@ program milca_mrxmhd
         close (u)
         ! periodic orbits of one turn on the symmetry lines theta = 0 and pi
         allocate (orb(5, 40))
-        do i = 1, d%nvol
+        do i = 1, nreg
             do l = 0, 1
                 call mrx_eq_periodic_orbits(eq, i, l*acos(-1.0_dp), 200, 4*ntor + 16, orb, norb, status)
                 do ip = 1, norb
