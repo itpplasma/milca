@@ -210,6 +210,79 @@ slice is exact axisymmetric Solov'ev boundary/profile fitting with
 coordinate-route agreement. The track is inactive until admitted under
 [ROADMAP.md](../ROADMAP.md).
 
+**X. Exterior, walls and divertors.** One exterior interface for the
+nested modes (triangle, GVEC, CEMV): given the boundary Γ and the coil
+field, it returns the vacuum field
+$B = B_\text{coil} + I_p h + \nabla u$ outside Γ, the boundary force
+$\int_\Gamma \tfrac12|B_t|^2\,\partial_c X\cdot n\,dA$ and its exact
+derivative. $h$ carries the circulation of the plasma current, and $u$ is
+single valued, harmonic and decaying. Three implementations:
+- X1, point sources inside Γ (method of fundamental solutions): the
+  setting for smooth boundaries and fast scans. It refines the sources to
+  `vacuum_tolerance`. Open: zero net charge, dipole and current-loop
+  sources, a kernel (Gaussian-process) error estimate.
+- X2, boundary integral equation on Γ, the default: the direct formulation
+  $(\tfrac12 I + D)u = S\,g$, Nyström on the $(\theta,\varphi)$ grid,
+  partition-of-unity polar quadrature of the singular kernels (Malhotra et
+  al. 2019, 2020, implemented from the papers), block-circulant over field
+  periods and stellarator parity, dense LU up to about $3\cdot10^4$ points,
+  fast multipoles with GMRES above. The shape derivative is one extra
+  right-hand side per mode on the same factorisation, checked against
+  differences.
+- X3, Galerkin BEM for walls and vessels (non-smooth panels): pairs
+  classified by distance over size (Gauss far, adaptive subdivision near,
+  analytic or Sauter–Schwab for touching pairs), elongated panels subdivided
+  along the long side, per-period block-circulant assembly, hierarchical
+  compression with ACA and H-LU reused across Newton steps. It serves the
+  coil box (NN2) and two-surface exteriors.
+
+X2 gives the triangle mode a 3D exterior on its boundary nodes and replaces
+the vacuum shell and coupling surface, which fold on helical boundaries.
+Gates for each: an exact exterior field (dipoles inside Γ), Solov'ev and
+CTH-like free boundaries against each other and VMEC++, the boundary shift
+against the misfit.
+
+Walls and divertors share one public wall/target surface mesh (component
+labels, field-period symmetry). Uses by mode:
+- nested modes: clearance and contact, a limiter or divertor-gap condition
+  on the enclosed flux (Γ touches the limiter, or keeps a gap to the
+  separatrix or island X-line), and field-line diagnostics in the exterior
+  field (connection length, strike lines, footprints of the edge islands);
+- ideal wall: $B\cdot n = 0$ on the wall W, the shell between Γ and W with
+  the toroidal and poloidal vacuum fluxes held (two harmonic fields), image
+  sources in X1, a second surface in X2 and X3;
+- resistive thin wall: a current potential on W with circuit equations,
+  quasi-static evolution of free-boundary equilibria;
+- NN1: the box is the real wall;
+- NN2: the box is the real wall and target, with the sheath heat condition
+  $q_\parallel = \gamma\,n\,T\,c_s\,(b\cdot n)$ for heat-flux footprints;
+  particles and neutrals later.
+
+Order: X1 finished, X2 in the GVEC and CEMV modes, X2 in the triangle mode,
+wall mesh with diagnostics and the limiter condition, sheath condition in
+NN2, ideal wall, resistive wall, X3.
+
+**U. Physics coverage of a general stellarator equilibrium code.** Missing
+in the nested modes, in priority order:
+- U1, prescribed toroidal current in the GVEC and CEMV modes (today
+  prescribed ι only; the triangle mode has `prescribe_current`), including
+  zero net current;
+- U2, boundaries without stellarator symmetry (error fields, tilted coils,
+  RMP) in the GVEC and CEMV modes and in the exteriors;
+- U3, adiabatic pressure (`GAMMA` ≠ 0) in the GVEC mode;
+- U4, anisotropic pressure $p_\parallel(s,|B|)$, $p_\perp$ from the
+  parallel force balance (ANIMEC model), for fast ions and ICRH; the energy
+  principle keeps its variational form;
+- U5, self-consistent bootstrap and driven currents by iteration with a
+  kinetic code (NEO-2), and slow current diffusion between equilibria;
+- U6, equilibria with flow (toroidal rotation), lowest priority for
+  stellarators;
+- U7, interfaces: VMEC wout and Boozer output for stability, transport and
+  orbit codes.
+
+Islands and stochastic regions at finite β stay with NN2 and the MRxMHD
+regions, and their coupling to the nested core is P4.
+
 **Abandoned:** the (χ, g) label solvers with axis unknowns
 ([eulerian-label-plan.md](eulerian-label-plan.md)), the frozen-map
 relabelling (B1–B6, R1), meshes that follow the magnetic axis, gate C as
