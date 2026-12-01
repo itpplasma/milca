@@ -13,11 +13,13 @@ module milca_mrx_beltrami
     use milca_spline_fourier_map, only: sf_map_t, sf_map_radial_basis, SF_OK, &
         sf_radial_values => radial_values, sf_point_fields => point_fields, &
         sf_analyse => analyse, sf_synthesize => synthesize
-    use milca_mrx_beltrami_leaves, only: mrx_point_hessian, mrx_point_field
+    use milca_mrx_beltrami_leaves, only: mrx_point_hessian, mrx_point_field, &
+        mrx_point_hessian_jvp, mrx_point_field_jvp
     implicit none
     private
     public :: mrx_region_t, mrx_init, mrx_set_trace, mrx_solve, mrx_field_grid
     public :: mrx_integrals, mrx_vector_field, mrx_surface_field, mrx_interface_force
+    public :: mrx_set_fluxes, mrx_shape_action, mrx_response, mrx_surface_field_jvp
     integer, parameter, public :: MRX_OK = 0, MRX_BAD_INPUT = 1, MRX_SINGULAR = 2
     real(dp), parameter :: pi = acos(-1.0_dp)
     ! Local variables v = (A_theta, A_theta_rho, A_theta_phi, A_phi, A_phi_rho,
@@ -44,6 +46,9 @@ module milca_mrx_beltrami
         real(dp), allocatable :: y(:, :, :), dy(:, :, :)
         ! lower symmetric band of K_B and K_H, kb(1 + i - j, j) = K(i, j), i >= j
         real(dp), allocatable :: kb(:, :), kh(:, :)
+        ! LU factor of T^T (K_B + mu K_H) T with the fixed rows, from mrx_solve
+        real(dp), allocatable :: ab(:, :)
+        integer, allocatable :: ipiv(:)
     end type
 
     abstract interface
@@ -303,66 +308,198 @@ contains
     subroutine mrx_solve(reg, mu, status)
         ! (K_B + mu K_H) y = 0 in the free rows, with the axis slots and the
         ! fixed boundary values imposed and the tied boundary A_phi eliminated
-        ! (T^T K T), then dy/dmu = -(T^T K T)^-1 T^T K_H y with the same factor.
+        ! (T^T K T). The factor is kept for mrx_response, which gives
+        ! dy/dmu = -(T^T K T)^-1 T^T K_H y.
         type(mrx_region_t), intent(inout) :: reg
         real(dp), intent(in) :: mu
         integer, intent(out) :: status
-        real(dp), allocatable :: ab(:, :), rhs(:, :), y0(:)
-        integer, allocatable :: ipiv(:)
+        real(dp), allocatable :: rhs(:, :), y0(:)
         logical, allocatable :: fix(:)
         real(dp) :: val
         integer :: n, kd, i, j, k, it, ip, info
         n = reg%ndof; kd = reg%kd
-        allocate (ab(3*kd + 1, n), rhs(n, 1), y0(n), ipiv(n), fix(n))
-        fix = pack_flags(reg, reg%fixed)
-        y0 = merge(pack_dofs(reg, reg%y), 0.0_dp, fix)
-        rhs(:, 1) = -band_product(reg%kb, kd, y0) - mu*band_product(reg%kh, kd, y0)
-        ab = 0
-        do j = 1, n
-            do i = j, min(n, j + kd)
-                val = reg%kb(1 + i - j, j) + mu*reg%kh(1 + i - j, j)
-                ab(2*kd + 1 + i - j, j) = val
-                ab(2*kd + 1 + j - i, i) = val
+        if (allocated(reg%ab)) deallocate (reg%ab, reg%ipiv)
+        allocate (reg%ab(3*kd + 1, n), reg%ipiv(n), rhs(n, 1), y0(n), fix(n))
+        associate (ab => reg%ab)
+            fix = pack_flags(reg, reg%fixed)
+            y0 = merge(pack_dofs(reg, reg%y), 0.0_dp, fix)
+            rhs(:, 1) = -band_product(reg%kb, kd, y0) - mu*band_product(reg%kh, kd, y0)
+            ab = 0
+            do j = 1, n
+                do i = j, min(n, j + kd)
+                    val = reg%kb(1 + i - j, j) + mu*reg%kh(1 + i - j, j)
+                    ab(2*kd + 1 + i - j, j) = val
+                    ab(2*kd + 1 + j - i, i) = val
+                end do
             end do
-        end do
-        ! The tied pairs lie in the last slot, so T^T K T keeps the band.
-        do k = 1, reg%nmode
-            if (abs(reg%tie(k)) <= 0) cycle
-            it = dof(reg, reg%nbasis, k, 1); ip = dof(reg, reg%nbasis, k, 2)
-            do i = max(1, ip - kd), n
-                ab(2*kd + 1 + i - it, it) = ab(2*kd + 1 + i - it, it) + reg%tie(k)*ab(2*kd + 1 + i - ip, ip)
+            ! The tied pairs lie in the last slot, so T^T K T keeps the band.
+            do k = 1, reg%nmode
+                if (abs(reg%tie(k)) <= 0) cycle
+                it = dof(reg, reg%nbasis, k, 1); ip = dof(reg, reg%nbasis, k, 2)
+                do i = max(1, ip - kd), n
+                    ab(2*kd + 1 + i - it, it) = ab(2*kd + 1 + i - it, it) &
+                        + reg%tie(k)*ab(2*kd + 1 + i - ip, ip)
+                end do
+                do j = max(1, ip - kd), n
+                    ab(2*kd + 1 + it - j, j) = ab(2*kd + 1 + it - j, j) &
+                        + reg%tie(k)*ab(2*kd + 1 + ip - j, j)
+                end do
+                rhs(it, 1) = rhs(it, 1) + reg%tie(k)*rhs(ip, 1)
             end do
-            do j = max(1, ip - kd), n
-                ab(2*kd + 1 + it - j, j) = ab(2*kd + 1 + it - j, j) + reg%tie(k)*ab(2*kd + 1 + ip - j, j)
+            do j = 1, n
+                do i = max(1, j - kd), min(n, j + kd)
+                    if (fix(i) .or. fix(j)) ab(2*kd + 1 + i - j, j) = merge(1.0_dp, 0.0_dp, i == j)
+                end do
             end do
-            rhs(it, 1) = rhs(it, 1) + reg%tie(k)*rhs(ip, 1)
-        end do
-        do j = 1, n
-            do i = max(1, j - kd), min(n, j + kd)
-                if (fix(i) .or. fix(j)) ab(2*kd + 1 + i - j, j) = merge(1.0_dp, 0.0_dp, i == j)
-            end do
-        end do
-        where (fix) rhs(:, 1) = y0
-        status = MRX_SINGULAR
-        call dgbtrf(n, n, kd, kd, ab, 3*kd + 1, ipiv, info)
-        if (info /= 0) return
-        call dgbtrs('N', n, kd, kd, 1, ab, 3*kd + 1, ipiv, rhs, n, info)
-        if (info /= 0) return
+            where (fix) rhs(:, 1) = y0
+            status = MRX_SINGULAR
+            call dgbtrf(n, n, kd, kd, ab, 3*kd + 1, reg%ipiv, info)
+            if (info /= 0) return
+            call dgbtrs('N', n, kd, kd, 1, ab, 3*kd + 1, reg%ipiv, rhs, n, info)
+            if (info /= 0) return
+        end associate
         call unpack_dofs(reg, rhs(:, 1), reg%y)
         reg%y(reg%nbasis, :, 2) = reg%y(reg%nbasis, :, 2) + reg%tie*reg%y(reg%nbasis, :, 1)
         reg%mu = mu
-        rhs(:, 1) = -band_product(reg%kh, kd, pack_dofs(reg, reg%y))
+        call mrx_response(reg, band_product(reg%kh, kd, pack_dofs(reg, reg%y)), reg%dy, status)
+    end subroutine
+
+    subroutine mrx_response(reg, r, dy, status)
+        ! dy = -(T^T K T)^-1 T^T r in the free rows, zero in the fixed ones and
+        ! tied through the boundary slot: the response of y to a perturbation
+        ! r = (dK) y of the equations (shape: mrx_shape_action, mu: K_H y).
+        type(mrx_region_t), intent(in) :: reg
+        real(dp), intent(in) :: r(:)
+        real(dp), intent(out) :: dy(:, :, :)
+        integer, intent(out) :: status
+        real(dp) :: rhs(reg%ndof, 1)
+        integer :: k, it, ip, info
+        status = MRX_SINGULAR
+        if (.not. allocated(reg%ab)) return
+        rhs(:, 1) = -r
         do k = 1, reg%nmode
             if (abs(reg%tie(k)) <= 0) cycle
             it = dof(reg, reg%nbasis, k, 1); ip = dof(reg, reg%nbasis, k, 2)
             rhs(it, 1) = rhs(it, 1) + reg%tie(k)*rhs(ip, 1)
         end do
-        where (fix) rhs(:, 1) = 0
-        call dgbtrs('N', n, kd, kd, 1, ab, 3*kd + 1, ipiv, rhs, n, info)
+        where (pack_flags(reg, reg%fixed)) rhs(:, 1) = 0
+        call dgbtrs('N', reg%ndof, reg%kd, reg%kd, 1, reg%ab, 3*reg%kd + 1, reg%ipiv, &
+                    rhs, reg%ndof, info)
         if (info /= 0) return
-        call unpack_dofs(reg, rhs(:, 1), reg%dy)
-        reg%dy(reg%nbasis, :, 2) = reg%tie*reg%dy(reg%nbasis, :, 1)
+        call unpack_dofs(reg, rhs(:, 1), dy)
+        dy(reg%nbasis, :, 2) = reg%tie*dy(reg%nbasis, :, 1)
         status = MRX_OK
+    end subroutine
+
+    subroutine mrx_set_fluxes(reg, psi_t, psi_p)
+        ! Boundary data of a region bounded by interfaces (B.n = 0): toroidal
+        ! flux psi_t = 2 pi [A_theta,00], poloidal flux psi_p = -2 pi [A_phi,00]
+        ! across the region, all other traces and the inner gauge zero.
+        type(mrx_region_t), intent(inout) :: reg
+        real(dp), intent(in) :: psi_t, psi_p
+        reg%y(reg%nbasis, :, :) = 0
+        reg%y(1, :, :) = 0
+        reg%y(reg%nbasis, 1, 1) = psi_t/(2*pi)
+        reg%y(reg%nbasis, 1, 2) = -psi_p/(2*pi)
+    end subroutine
+
+    subroutine mrx_shape_action(reg, map, dmap, r)
+        ! r = (dK/dX . dX) y: the change of the equations at fixed y when the
+        ! map coefficients change by dmap(slot, mode, R:Z), from the tangent of
+        ! the point Hessian, summed on the quadrature grid.
+        type(mrx_region_t), intent(in) :: reg
+        type(sf_map_t), intent(in) :: map
+        real(dp), intent(in) :: dmap(:, :, :)
+        real(dp), intent(out) :: r(:)
+        real(dp), allocatable :: a(:, :, :), da(:, :, :), u(:, :, :), du(:, :, :)
+        real(dp), allocatable :: v(:, :, :), dh(:, :, :), djac(:, :), g(:, :), dm3(:, :, :)
+        complex(dp), allocatable :: spec(:, :)
+        real(dp) :: c(reg%nbasis, reg%nmode, 2), weight, val
+        integer :: rr, e, i, j, k, aa, cc
+        allocate (a(map%nmode, 0:1, 3), da(map%nmode, 0:1, 3), u(map%ntheta, map%nphi, 10))
+        allocate (du(map%ntheta, map%nphi, 10), v(map%ntheta, map%nphi, 6))
+        allocate (dh(map%ntheta, map%nphi, 21), djac(map%ntheta, map%nphi), g(map%ntheta, map%nphi))
+        allocate (spec(-map%mpol:map%mpol, -map%ntor:map%ntor), dm3(map%nbasis, map%nmode, 3))
+        dm3 = 0
+        dm3(:, :, 1:2) = dmap(:, :, 1:2)
+        c = 0
+        do rr = 1, map%nrad
+            e = map%elem(rr)
+            call sf_radial_values(map, rr, map%y, a)
+            call sf_point_fields(map, a, u)
+            call sf_radial_values(map, rr, dm3, da)
+            call sf_point_fields(map, da, du)
+            call local_fields(reg, map, e, map%psi(:, :, :, rr), reg%y, v)
+            call mrx_point_hessian_jvp(u(:, :, 1), u(:, :, 2), u(:, :, 3), u(:, :, 4), &
+                u(:, :, 5), u(:, :, 6), u(:, :, 7), u(:, :, 8), reg%mu, du(:, :, 1), du(:, :, 2), &
+                du(:, :, 3), du(:, :, 4), du(:, :, 5), du(:, :, 6), du(:, :, 7), du(:, :, 8), &
+                0.0_dp, djac, dh(:, :, 1), dh(:, :, 2), dh(:, :, 3), dh(:, :, 4), dh(:, :, 5), &
+                dh(:, :, 6), dh(:, :, 7), dh(:, :, 8), dh(:, :, 9), dh(:, :, 10), dh(:, :, 11), &
+                dh(:, :, 12), dh(:, :, 13), dh(:, :, 14), dh(:, :, 15), dh(:, :, 16), &
+                dh(:, :, 17), dh(:, :, 18), dh(:, :, 19), dh(:, :, 20), dh(:, :, 21))
+            weight = map%wrad(rr)*4*pi**2/(map%ntheta*map%nphi)
+            do i = 1, 6
+                g = 0
+                do j = 1, 6
+                    g = g + dh(:, :, min(i, j) + max(i, j)*(max(i, j) - 1)/2)*v(:, :, j)
+                end do
+                call sf_analyse(map, g, map%mpol, map%ntor, spec)
+                cc = vcomp(i)
+                do k = 1, reg%nmode
+                    val = form_factor(map, vform(i), k)
+                    if (vform(i) == 0) then
+                        val = val*real(spec(map%m(k), map%n(k)))
+                    else
+                        val = val*aimag(spec(map%m(k), map%n(k)))
+                    end if
+                    do aa = 0, reg%degree
+                        c(e + aa, k, cc) = c(e + aa, k, cc) &
+                            + weight*map%psi(aa, vrho(i), reg%meff(k, cc), rr)*val
+                    end do
+                end do
+            end do
+        end do
+        r = pack_dofs(reg, c)
+    end subroutine
+
+    subroutine local_fields(reg, map, e, psi, y, v)
+        ! v(i, j, :) the six local variables of the potential with
+        ! coefficients y on the angular grid.
+        type(mrx_region_t), intent(in) :: reg
+        type(sf_map_t), intent(in) :: map
+        integer, intent(in) :: e
+        real(dp), intent(in) :: psi(0:, 0:, 0:), y(:, :, :)
+        real(dp), intent(out) :: v(:, :, :)
+        complex(dp) :: coef(map%nmode), grid(map%ntheta, map%nphi)
+        real(dp) :: rad
+        integer :: i, k, c
+        do i = 1, 6
+            c = vcomp(i)
+            do k = 1, map%nmode
+                rad = sum(psi(:, vrho(i), reg%meff(k, c))*y(e:e + reg%degree, k, c))
+                coef(k) = rad*form_factor(map, vform(i), k)
+            end do
+            call sf_synthesize(map, coef, grid)
+            v(:, :, i) = merge(real(grid), aimag(grid), vform(i) == 0)
+        end do
+    end subroutine
+
+    subroutine map_fields(map, e, psi, y, u)
+        ! u(i, j, :) the ten local variables of the map with coefficients y.
+        type(sf_map_t), intent(in) :: map
+        integer, intent(in) :: e
+        real(dp), intent(in) :: psi(0:, 0:, 0:), y(:, :, :)
+        real(dp), intent(out) :: u(:, :, :)
+        real(dp) :: a(map%nmode, 0:1, 3)
+        integer :: k, d, f
+        do f = 1, 3
+            do d = 0, 1
+                do k = 1, map%nmode
+                    a(k, d, f) = sum(psi(:, d, map%m(k))*y(e:e + map%degree, k, f))
+                end do
+            end do
+        end do
+        call sf_point_fields(map, a, u)
     end subroutine
 
     subroutine mrx_integrals(reg, energy, helicity)
@@ -490,27 +627,10 @@ contains
         integer, intent(in) :: e
         real(dp), intent(in) :: psi(0:, 0:, 0:)
         real(dp), intent(out) :: x(:, :, :), b(:, :, :), jac(:, :)
-        real(dp) :: a(map%nmode, 0:1, 3), u(map%ntheta, map%nphi, 10)
-        real(dp) :: v(map%ntheta, map%nphi, 6), rad, h(map%ntheta, map%nphi, 21)
-        complex(dp) :: coef(map%nmode), grid(map%ntheta, map%nphi)
-        integer :: i, k, c, d, f
-        do f = 1, 3
-            do d = 0, 1
-                do k = 1, map%nmode
-                    a(k, d, f) = sum(psi(:, d, map%m(k))*map%y(e:e + map%degree, k, f))
-                end do
-            end do
-        end do
-        call sf_point_fields(map, a, u)
-        do i = 1, 6
-            c = vcomp(i)
-            do k = 1, map%nmode
-                rad = sum(psi(:, vrho(i), reg%meff(k, c))*reg%y(e:e + reg%degree, k, c))
-                coef(k) = rad*form_factor(map, vform(i), k)
-            end do
-            call sf_synthesize(map, coef, grid)
-            v(:, :, i) = merge(real(grid), aimag(grid), vform(i) == 0)
-        end do
+        real(dp) :: u(map%ntheta, map%nphi, 10), v(map%ntheta, map%nphi, 6)
+        real(dp) :: h(map%ntheta, map%nphi, 21)
+        call map_fields(map, e, psi, map%y, u)
+        call local_fields(reg, map, e, psi, reg%y, v)
         call mrx_point_field(u(:, :, 1), u(:, :, 2), u(:, :, 3), u(:, :, 4), u(:, :, 5), &
             u(:, :, 6), u(:, :, 7), u(:, :, 8), v(:, :, 1), v(:, :, 2), v(:, :, 3), &
             v(:, :, 4), v(:, :, 5), v(:, :, 6), b(:, :, 1), b(:, :, 2), b(:, :, 3))
@@ -518,5 +638,40 @@ contains
         x(:, :, 1) = u(:, :, 1)
         x(:, :, 2) = spread(map%phi, 1, map%ntheta)
         x(:, :, 3) = u(:, :, 5)
+    end subroutine
+
+    subroutine mrx_surface_field_jvp(reg, map, rho, dmap, dy, b, db, status)
+        ! B on the surface rho and its change db when the map coefficients
+        ! change by dmap(slot, mode, R:Z) and the potential by dy.
+        type(mrx_region_t), intent(in) :: reg
+        type(sf_map_t), intent(in) :: map
+        real(dp), intent(in) :: rho, dmap(:, :, :), dy(:, :, :)
+        real(dp), intent(out) :: b(:, :, :), db(:, :, :)
+        integer, intent(out) :: status
+        real(dp) :: psi(0:map%degree, 0:1, 0:map%mpol), dm3(map%nbasis, map%nmode, 3)
+        real(dp), dimension(map%ntheta, map%nphi, 10) :: u, du
+        real(dp), dimension(map%ntheta, map%nphi, 6) :: v, dv
+        integer :: e
+        call sf_map_radial_basis(map, rho, e, psi, status)
+        if (status /= SF_OK) then
+            status = MRX_BAD_INPUT
+            return
+        end if
+        dm3 = 0
+        dm3(:, :, 1:2) = dmap(:, :, 1:2)
+        call map_fields(map, e, psi, map%y, u)
+        call map_fields(map, e, psi, dm3, du)
+        call local_fields(reg, map, e, psi, reg%y, v)
+        call local_fields(reg, map, e, psi, dy, dv)
+        call mrx_point_field_jvp(u(:, :, 1), u(:, :, 2), u(:, :, 3), u(:, :, 4), u(:, :, 5), &
+            u(:, :, 6), u(:, :, 7), u(:, :, 8), v(:, :, 1), v(:, :, 2), v(:, :, 3), &
+            v(:, :, 4), v(:, :, 5), v(:, :, 6), du(:, :, 1), du(:, :, 2), du(:, :, 3), &
+            du(:, :, 4), du(:, :, 5), du(:, :, 6), du(:, :, 7), du(:, :, 8), dv(:, :, 1), &
+            dv(:, :, 2), dv(:, :, 3), dv(:, :, 4), dv(:, :, 5), dv(:, :, 6), &
+            db(:, :, 1), db(:, :, 2), db(:, :, 3))
+        call mrx_point_field(u(:, :, 1), u(:, :, 2), u(:, :, 3), u(:, :, 4), u(:, :, 5), &
+            u(:, :, 6), u(:, :, 7), u(:, :, 8), v(:, :, 1), v(:, :, 2), v(:, :, 3), &
+            v(:, :, 4), v(:, :, 5), v(:, :, 6), b(:, :, 1), b(:, :, 2), b(:, :, 3))
+        status = MRX_OK
     end subroutine
 end module milca_mrx_beltrami

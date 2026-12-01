@@ -76,10 +76,16 @@ program gen_mrx_beltrami
     call w%line('module milca_mrx_beltrami_leaves')
     call w%line('implicit none')
     call w%line('contains')
+    ! _jvp: shape derivatives for the interface Jacobian (equilibrium-mrxmhd.md (7)).
     call w%emit('mrx_point_hessian', [character(4) :: unames, 'mu'], &
-        [character(4) :: 'jac', hn], [jac, h])
+        [character(4) :: 'jac', hn], [jac, h], ad=.true.)
     call w%emit('mrx_point_field', [character(4) :: unames, vnames], &
-        [character(4) :: 'br', 'bp', 'bz'], [(field(k), k=1, 3)])
+        [character(4) :: 'br', 'bp', 'bz'], [(field(k), k=1, 3)], ad=.true.)
+    ! Angle condition of an interface (spectral condensation): the tangential
+    ! derivative of its spectral width, g = R_theta R_w + Z_theta Z_w, with
+    ! R_w, Z_w the series weighted by m^2.
+    call w%emit('mrx_angle', [character(4) :: 'rt', 'zt', 'rw', 'zw'], ['g'], &
+        [sym('rt')*sym('rw') + sym('zt')*sym('zw')], ad=.true.)
     call w%line('end module milca_mrx_beltrami_leaves')
     call w%close()
 end program gen_mrx_beltrami

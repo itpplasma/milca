@@ -14,7 +14,8 @@ program test_mrx_beltrami
     use milca_spline_fourier_map, only: sf_map_t, sf_map_init, sf_map_set_boundary, &
         sf_map_centroid_axis, sf_map_initial, SF_OK
     use milca_mrx_beltrami, only: mrx_region_t, mrx_init, mrx_set_trace, mrx_solve, &
-        mrx_field_grid, mrx_vector_field, mrx_interface_force, mrx_surface_field, MRX_OK
+        mrx_field_grid, mrx_vector_field, mrx_interface_force, mrx_surface_field, MRX_OK, &
+        mrx_set_fluxes, mrx_shape_action, mrx_response
     use milca_coils_3d, only: coil_set_t, coil_set_from_polylines, coil_set_a_cart, &
         coil_set_b_cart
     implicit none
@@ -73,6 +74,10 @@ program test_mrx_beltrami
     ! a pointwise surface quantity: geometric, about a factor 2 per mode
     if (.not. (e(2) < e(1) .and. e(3) < e(2) .and. e(3) < 0.1_dp*e(1))) &
         error stop 'interface force Fourier'
+
+    call shape_tangent(fd, dmu)
+    print '(a,2es14.6)', 'dy/dR_out and central difference ', dmu, fd
+    if (.not. abs(dmu - fd) <= 1e-6_dp*abs(fd)) error stop 'dy/dX'
 
     call mu_tangent(fd, dmu)
     print '(a,2es14.6)', 'dy/dmu and central difference ', dmu, fd
@@ -274,6 +279,45 @@ contains
         end do
         err = sqrt(num/den)
     end function
+
+    subroutine shape_tangent(fd, dmu)
+        ! The largest coefficient of dy/dX for the outer m = 2 cos coefficient of
+        ! R of the annulus, at fixed fluxes, against fourth-order differences.
+        real(dp), intent(out) :: fd, dmu
+        real(dp), parameter :: h = 1e-4_dp
+        type(sf_map_t) :: map, dmap
+        type(mrx_region_t) :: reg
+        real(dp), allocatable :: r(:), dy(:, :, :)
+        real(dp) :: psi_t, psi_p, y(-2:2)
+        integer :: status, loc(3), j, k
+        call annulus(map, reg, 6, 4)
+        psi_t = 2*acos(-1.0_dp)*(reg%y(reg%nbasis, 1, 1) - reg%y(1, 1, 1))
+        psi_p = -2*acos(-1.0_dp)*(reg%y(reg%nbasis, 1, 2) - reg%y(1, 1, 2))
+        k = 3
+        dmap = map
+        dmap%y(:, :, 1:2) = 0
+        dmap%y(map%nbasis, k, 1) = 1
+        call sf_map_initial(dmap, [0.0_dp], [0.0_dp], status)
+        call mrx_set_fluxes(reg, psi_t, psi_p)
+        call mrx_solve(reg, mu, status)
+        allocate (r(reg%ndof), dy(reg%nbasis, reg%nmode, 2))
+        call mrx_shape_action(reg, map, dmap%y, r)
+        call mrx_response(reg, r, dy, status)
+        if (status /= MRX_OK) error stop 'shape response'
+        loc = maxloc(abs(dy))
+        dmu = dy(loc(1), loc(2), loc(3))
+        do j = -2, 2
+            dmap = map
+            dmap%y(map%nbasis, k, 1) = map%y(map%nbasis, k, 1) + j*h
+            call sf_map_initial(dmap, [0.0_dp], [0.0_dp], status)
+            call mrx_init(reg, dmap, status)
+            call mrx_set_fluxes(reg, psi_t, psi_p)
+            call mrx_solve(reg, mu, status)
+            if (status /= MRX_OK) error stop 'solve'
+            y(j) = reg%y(loc(1), loc(2), loc(3))
+        end do
+        fd = (y(-2) - 8*y(-1) + 8*y(1) - y(2))/(12*h)
+    end subroutine
 
     subroutine mu_tangent(fd, dmu)
         ! The largest coefficient of dy/dmu at fixed boundary data against
