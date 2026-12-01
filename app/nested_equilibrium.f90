@@ -33,7 +33,7 @@ program nested_equilibrium
         sf_map_solve_stationary, &
         sf_map_integrals, sf_map_centroid_axis, sf_map_fold_check, SF_OK, SF_FOLDED, SF_R, SF_Z, &
         SF_NOT_CONVERGED
-    use milca_spline_fourier_free_boundary, only: sf_vacuum_t, sf_vacuum_init, sf_mgrid_field_t, &
+    use milca_spline_fourier_free_boundary, only: sf_vacuum_t, sf_vacuum_init, sf_mgrid_field_t, sf_vacuum_export, &
         sf_vacuum_circulation, sf_external_field_t
     use milca_spline_fourier_flux_map, only: sfu_map_t, sfu_report_t, sfu_init, sfu_start, &
         sfu_solve, sfu_point, sfu_surface_point, sfu_energy, sfu_solve_free, sfu_circulation, &
@@ -597,6 +597,7 @@ contains
             print '(a,es10.3,a,i0,a,es10.3)', 'spline_fourier free boundary: Neumann fit residual ', &
                 vac%fit_residual, ', sources ', size(vac%ys, 2), ', stiffness asymmetry ', vac%asymmetry
             if (solve_status == SF_FOLDED) call fail('spline_fourier: the free-boundary map folds')
+            call export_vacuum(vac)
             if (.not. vacuum_tolerance > 0 .or. vac%fit_residual <= vacuum_tolerance) exit
         end do
     end subroutine
@@ -709,10 +710,24 @@ contains
             print '(a,es10.3,a,i0,a,es10.3)', 'cemv free boundary: Neumann fit residual ', &
                 vac%fit_residual, ', sources ', size(vac%ys, 2), ', stiffness asymmetry ', &
                 vac%asymmetry
+            call export_vacuum(vac)
             print '(a,es10.3)', 'cemv free boundary: max boundary shift from the VMEC-direction ' &
                 //'free boundary (m) ', boundary_shift(start, sf)
             if (.not. vacuum_tolerance > 0 .or. vac%fit_residual <= vacuum_tolerance) exit
         end do
+    end subroutine
+
+    subroutine export_vacuum(vac)
+        ! MILCA_NESTED_EXPORT=DIR: the exterior's sources and boundary field
+        ! (sf_vacuum_export)
+        type(sf_vacuum_t), intent(inout) :: vac
+        character(512) :: dir
+        integer :: length, local
+        call get_environment_variable('MILCA_NESTED_EXPORT', dir, length)
+        if (length == 0) return
+        call execute_command_line('mkdir -p '//trim(dir))
+        call sf_vacuum_export(vac, trim(dir), local)
+        if (local /= SF_OK) print '(a,i0)', 'free boundary: vacuum export failed, status ', local
     end subroutine
 
     real(dp) function boundary_shift(a, b) result(shift)
