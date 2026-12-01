@@ -895,6 +895,17 @@ contains
             end do
             close (uu)
         end do
+        ! coordinate lines on phi = 0: rho = |u| and the straight-field-line
+        ! angle arg u
+        open (newunit=uu, file=trim(dir)//'/grid_phi0.txt', status='replace')
+        write (uu, '(a)') '# rho angle R Z'
+        do jj = 1, 20
+            do q = 0, 255
+                call sfu_surface_point(fm, sf, (jj/20.0_dp)**2, 2*pi*q/256, 0.0_dp, rz, st)
+                if (st == SFU_OK) write (uu, '(4es24.16)') jj/20.0_dp, 2*pi*q/256, rz
+            end do
+        end do
+        close (uu)
         open (newunit=uu, file=trim(dir)//'/summary.json', status='replace')
         write (uu, '(a,es24.16,a,i0,a,i0,a,f10.3,3a)') '{"energy_T2m3": ', energy, &
             ', "unknowns": ', count(.not. fm%fixed), ', "newton_steps": ', report%iterations, &
@@ -1018,6 +1029,16 @@ contains
             end do
             close (u)
         end do
+        ! coordinate lines on phi = 0: rho = sqrt(s) and the map's angle
+        open (newunit=u, file=trim(dir)//'/grid_phi0.txt', status='replace')
+        write (u, '(a)') '# rho angle R Z'
+        do j = 1, 20
+            do q = 0, 255
+                call sf_map_point(sf, j/20.0_dp, 2*pi*q/256, 0.0_dp, x, b, jac, local)
+                write (u, '(4es24.16)') j/20.0_dp, 2*pi*q/256, x(1), x(2)
+            end do
+        end do
+        close (u)
         open (newunit=u, file=trim(dir)//'/summary.json', status='replace')
         write (u, '(a,es24.16,a,i0,a,i0,3a)') '{"energy_T2m3": ', magnetic - kinetic, &
             ', "unknowns": ', count(.not. sf%fixed), ', "newton_steps": ', &
