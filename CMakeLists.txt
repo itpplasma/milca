@@ -596,6 +596,13 @@ add_test(NAME mrx_equilibrium_two_regions COMMAND test_mrx_equilibrium)
 set_tests_properties(mrx_equilibrium_two_regions PROPERTIES
     ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
 milca_test_labels(mrx_equilibrium_two_regions fast CLASSES mhd TARGETS test_mrx_equilibrium)
+add_executable(test_mrx_free_boundary test/test_mrx_free_boundary.f90)
+target_link_libraries(test_mrx_free_boundary PRIVATE milca)
+add_test(NAME mrx_free_boundary_qa_vacuum
+    COMMAND test_mrx_free_boundary ${CMAKE_CURRENT_SOURCE_DIR}/benchmarks/nn1_qa)
+set_tests_properties(mrx_free_boundary_qa_vacuum PROPERTIES
+    ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
+milca_test_labels(mrx_free_boundary_qa_vacuum slow CLASSES mhd TARGETS test_mrx_free_boundary)
 add_test(NAME mrx_beltrami_qa_biot_savart
     COMMAND test_mrx_beltrami ${CMAKE_CURRENT_SOURCE_DIR}/benchmarks/nn1_qa)
 set_tests_properties(mrx_beltrami_qa_biot_savart PROPERTIES
