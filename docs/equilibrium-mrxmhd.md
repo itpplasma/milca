@@ -60,7 +60,12 @@ from $\mathcal I_{i-1}$ to $\mathcal I_i$, $\varphi$ the geometric toroidal
 angle. $R,Z$ are interpolated linearly in $\rho$ between the Fourier
 coefficients of the two interfaces, and in $\mathcal V_1$ as
 $X_\mathrm{axis}+\rho^m(X_{1,m}-X_\mathrm{axis})$ per poloidal mode $m$
-([spline-Fourier](spline-fourier-map.md), initial map). The axis coefficients
+([spline-Fourier](spline-fourier-map.md), initial map). If that map folds
+(certified check of $J$ at the start, as on the W7-X standard boundary for
+$\rho>0.9$), $\rho^m$ is replaced by $f_m(\rho)=\rho^m e^{(m-1)(1-\rho)}$
+for $m>0$. $f_m$ keeps the axis behaviour $\rho^m$ and has $f_m'(1)=1$, so the
+shaping is spread inward instead of into an edge layer, and the region then
+needs about twice as many radial elements. The axis coefficients
 are the centroid of $\mathcal I_1$ in every toroidal plane (SPECTRE
 `lrzaxis` 1), not unknowns. The interior map carries no degrees of freedom
 and no field-line angle. The vector potential is
