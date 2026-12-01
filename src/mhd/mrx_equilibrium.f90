@@ -18,7 +18,7 @@ module milca_mrx_equilibrium
         sf_analyse => analyse, sf_synthesize => synthesize
     use milca_mrx_beltrami, only: mrx_region_t, mrx_init, mrx_solve, mrx_set_fluxes, &
         mrx_shape_action, mrx_response, mrx_surface_field_jvp, mrx_flux_response, mrx_point_b, &
-        mrx_set_normal, MRX_OK
+        mrx_set_normal, mrx_asym_map, MRX_OK
     implicit none
     private
     public :: mrx_equilibrium_t, mrx_eq_init, mrx_eq_residual, mrx_eq_jacobian, mrx_eq_solve
@@ -39,7 +39,7 @@ module milca_mrx_equilibrium
         real(dp), allocatable :: c_out(:), c_in(:)
         ! fixed axis curve of region 1 (cos R, sin Z coefficients in n)
         real(dp), allocatable :: raxis(:), zaxis(:)
-        ! surfaces x(mode, R:Z, i), i = 1..nreg; x(:, :, nreg) is fixed
+        ! surfaces x(mode, R cos:Z sin[:R sin:Z cos], i), i = 1..nreg; x(:, :, nreg) is fixed
         real(dp), allocatable :: x(:, :, :)
         ! pointwise max |f|/<B^2/2> after the last evaluation; <B^2/2> and the
         ! circulation unit per surface are frozen at the initial state
@@ -56,21 +56,28 @@ module milca_mrx_equilibrium
         ! and, in place of c_in(nreg), the toroidal circulation
         ! oint B . dX/dphi dphi there (c_phi, mu0 I_pol of the coils).
         logical :: vacuum = .false.
-        real(dp), allocatable :: bn(:)
+        real(dp), allocatable :: bn(:), bnc(:)
+        ! without stellarator symmetry: x(:, 3:4, :) = R sin, Z cos, the axis
+        ! sin and cos coefficients rsaxis, zcaxis, and the sin modes of the
+        ! displacement and force
+        logical :: asym = .false.
+        real(dp), allocatable :: rsaxis(:), zcaxis(:)
         real(dp) :: c_phi = 0
         ! wall seconds: region assembly, region factorisation, Jacobian columns
         real(dp) :: t_assemble = 0, t_factor = 0, t_jacobian = 0
     end type
 contains
     subroutine mrx_eq_init(eq, nfp, mpol, ntor, nelem, degree, x, raxis, zaxis, mu, pres, &
-                           psi_t, psi_p, status, c_out, c_in, bn, c_phi)
+                           psi_t, psi_p, status, c_out, c_in, bn, c_phi, rsaxis, zcaxis, bnc)
         ! With c_out and c_in constraint (c), mu and psi_p are start values.
         ! With bn and c_phi (and c_out, c_in) the last region is the vacuum.
+        ! x(:, 4, :) (R sin, Z cos in 3:4) is the case without stellarator
+        ! symmetry, with the axis rsaxis, zcaxis and the cos part bnc of bn.
         type(mrx_equilibrium_t), intent(out) :: eq
         integer, intent(in) :: nfp, mpol, ntor, nelem, degree
         real(dp), intent(in) :: x(:, :, :), raxis(0:), zaxis(0:), mu(:), pres(:), psi_t(:), psi_p(:)
         integer, intent(out) :: status
-        real(dp), intent(in), optional :: c_out(:), c_in(:), bn(:), c_phi
+        real(dp), intent(in), optional :: c_out(:), c_in(:), bn(:), c_phi, rsaxis(0:), zcaxis(0:), bnc(:)
         integer :: i
         status = MRX_EQ_BAD_INPUT
         eq%nreg = size(x, 3)
@@ -97,7 +104,18 @@ contains
             end if
         end do
         eq%nmode = eq%map(1)%nmode
-        if (size(x, 1) /= eq%nmode .or. size(x, 2) /= 2) then
+        eq%asym = size(x, 2) == 4
+        if (eq%asym) then
+            eq%rsaxis = [(0.0_dp, i=0, ntor)]; eq%zcaxis = eq%rsaxis
+            if (present(rsaxis)) eq%rsaxis = rsaxis
+            if (present(zcaxis)) eq%zcaxis = zcaxis
+            if (present(bnc)) then
+                eq%bnc = bnc
+            else if (present(bn)) then
+                eq%bnc = 0*bn
+            end if
+        end if
+        if (size(x, 1) /= eq%nmode .or. (size(x, 2) /= 2 .and. size(x, 2) /= 4)) then
             status = MRX_EQ_BAD_INPUT
             return
         end if
@@ -144,18 +162,29 @@ contains
         integer, intent(out) :: status
         integer :: i
         real(dp) :: t0
+        real(dp), allocatable :: ga(:, :, :)
         do i = 1, eq%nreg
-            call surface_map(eq, i, eq%x(:, :, max(i - 1, 1)), eq%x(:, :, i), eq%map(i), status)
+            call surface_map(eq, i, eq%x(:, :, max(i - 1, 1)), eq%x(:, :, i), eq%map(i), status, ga=ga)
             if (status /= MRX_EQ_OK) return
             t0 = wall()
-            call mrx_init(eq%reg(i), eq%map(i), status)
+            if (eq%asym) then
+                call mrx_init(eq%reg(i), eq%map(i), status, ga=ga)
+            else
+                call mrx_init(eq%reg(i), eq%map(i), status)
+            end if
             eq%t_assemble = eq%t_assemble + wall() - t0
             if (status /= MRX_OK) then
                 status = MRX_EQ_BAD_INPUT
                 return
             end if
             call mrx_set_fluxes(eq%reg(i), eq%psi_t(i), eq%psi_p(i))
-            if (eq%vacuum .and. i == eq%nreg) call mrx_set_normal(eq%reg(i), eq%map(i), eq%bn)
+            if (eq%vacuum .and. i == eq%nreg) then
+                if (eq%asym) then
+                    call mrx_set_normal(eq%reg(i), eq%map(i), eq%bn, eq%bnc)
+                else
+                    call mrx_set_normal(eq%reg(i), eq%map(i), eq%bn)
+                end if
+            end if
             t0 = wall()
             call mrx_solve(eq%reg(i), merge(0.0_dp, eq%mu(i), eq%vacuum .and. i == eq%nreg), status)
             eq%t_factor = eq%t_factor + wall() - t0
@@ -167,28 +196,51 @@ contains
         status = MRX_EQ_OK
     end subroutine
 
-    subroutine surface_map(eq, i, inner, outer, map, status, linear)
-        ! Map of region i from its surfaces. The map is linear in them, so
-        ! linear (zero axis) gives its derivative along (inner, outer).
+    subroutine surface_map(eq, i, inner, outer, map, status, linear, ga)
+        ! Map of region i from its surfaces (and its R sin, Z cos part ga
+        ! without stellarator symmetry). The map is linear in them, so linear
+        ! (zero axis) gives its derivative along (inner, outer).
         type(mrx_equilibrium_t), intent(in) :: eq
         integer, intent(in) :: i
         real(dp), intent(in) :: inner(:, :), outer(:, :)
         type(sf_map_t), intent(inout) :: map
         integer, intent(out) :: status
         logical, intent(in), optional :: linear
+        real(dp), allocatable, intent(out), optional :: ga(:, :, :)
         real(dp) :: ra(0:size(eq%raxis) - 1), za(0:size(eq%zaxis) - 1)
+        real(dp), allocatable :: rsa(:), zca(:)
+        logical :: lin
+        lin = .false.
+        if (present(linear)) lin = linear
         ra = eq%raxis; za = eq%zaxis
-        if (present(linear)) then
-            if (linear) then
-                ra = 0; za = 0
-            end if
+        if (lin) then
+            ra = 0; za = 0
         end if
         map%y = 0
-        map%y(map%nbasis, :, 1:2) = outer
-        if (i > 1) map%y(1, :, 1:2) = inner
+        map%y(map%nbasis, :, 1:2) = outer(:, 1:2)
+        if (i > 1) map%y(1, :, 1:2) = inner(:, 1:2)
         call sf_map_initial(map, ra, za, status)
         status = merge(MRX_EQ_OK, MRX_EQ_BAD_INPUT, status == SF_OK)
+        if (.not. eq%asym .or. .not. present(ga) .or. status /= MRX_EQ_OK) return
+        allocate (ga(map%nbasis, map%nmode, 2))
+        rsa = eq%rsaxis; zca = eq%zcaxis
+        if (lin) then
+            rsa = 0; zca = 0
+        end if
+        call mrx_asym_map(map, outer(:, 3:4), inner(:, 3:4), rsa, zca, ga, status)
+        status = merge(MRX_EQ_OK, MRX_EQ_BAD_INPUT, status == MRX_OK)
     end subroutine
+
+    function map_derivative(eq, map, ga) result(d)
+        ! dmap(slot, mode, :) of mrx_shape_action from a linear map and its ga
+        type(mrx_equilibrium_t), intent(in) :: eq
+        type(sf_map_t), intent(in) :: map
+        real(dp), allocatable, intent(in) :: ga(:, :, :)
+        real(dp), allocatable :: d(:, :, :)
+        allocate (d(map%nbasis, map%nmode, merge(4, 2, eq%asym)))
+        d(:, :, 1:2) = map%y(:, :, 1:2)
+        if (eq%asym) d(:, :, 3:4) = ga
+    end function
 
     real(dp) function wall()
         integer(8) :: count, rate
@@ -197,14 +249,16 @@ contains
     end function
 
     pure integer function nunk(eq)
-        ! unknowns per interface: the cos coefficients of the displacement xi
+        ! unknowns per interface: the cos (and sin, but (0, 0)) coefficients
+        ! of the displacement xi
         type(mrx_equilibrium_t), intent(in) :: eq
-        nunk = eq%nmode
+        nunk = merge(2*eq%nmode - 1, eq%nmode, eq%asym)
     end function
 
     subroutine direction(eq, j, k, dx)
-        ! dx(:, R:Z): the coefficients of the displacement cos(m_k theta -
-        ! n_k nfp phi) (Z_theta, -R_theta) of interface j
+        ! dx(:, :): the surface coefficients of the displacement
+        ! cos(m_k theta - n_k nfp phi) (Z_theta, -R_theta) of interface j, or
+        ! for k > nmode without stellarator symmetry sin(...) of mode k - nmode + 1
         type(mrx_equilibrium_t), intent(in) :: eq
         integer, intent(in) :: j, k
         real(dp), intent(out) :: dx(:, :)
@@ -212,12 +266,19 @@ contains
         complex(dp) :: e(eq%nmode), grid(eq%map(1)%ntheta, eq%map(1)%nphi)
         call tangent(eq%map(1), eq%x(:, :, j), rt, zt)
         e = 0
-        e(k) = 1
+        if (k <= eq%nmode) then
+            e(k) = 1
+        else
+            e(k - eq%nmode + 1) = 1
+        end if
         call sf_synthesize(eq%map(1), e, grid)
-        c = real(grid)
+        c = merge(real(grid), aimag(grid), k <= eq%nmode)
+        dx = 0
         call project(eq%map(1), c*zt, .true., dx(:, 1))
-        dx(1, 2) = 0
         call project(eq%map(1), -c*rt, .false., dx(2:, 2))
+        if (.not. eq%asym) return
+        call project(eq%map(1), c*zt, .false., dx(2:, 3))
+        call project(eq%map(1), -c*rt, .true., dx(:, 4))
     end subroutine
 
     pure integer function nsize(eq)
@@ -266,6 +327,7 @@ contains
                 eq%force_at(:, j) = [maxval(abs(f)), eq%map(1)%theta(l(1)), eq%map(1)%phi(l(2))]
             end associate
             call project(eq%map(1), f, .true., res(o + 1:o + eq%nmode))
+            if (eq%asym) call project(eq%map(1), f, .false., res(o + eq%nmode + 1:o + nunk(eq)))
         end do
         if (eq%current) then
             do j = 1, eq%nreg
@@ -291,7 +353,7 @@ contains
         real(dp), intent(out) :: jac(:, :)
         integer, intent(out) :: status
         type(sf_map_t) :: dmap
-        real(dp), allocatable :: r(:), dy(:, :, :), dx(:, :), zero(:, :)
+        real(dp), allocatable :: r(:), dy(:, :, :), dx(:, :), zero(:, :), dga(:, :, :), dm(:, :, :)
         integer :: j, c, side, ireg, o, st, fail
         real(dp) :: t0
         t0 = wall()
@@ -302,10 +364,10 @@ contains
         do j = 1, eq%nreg - 1
             o = (j - 1)*nunk(eq)
             !$omp parallel do schedule(dynamic) default(shared) &
-            !$omp private(c, side, ireg, dmap, r, dy, dx, zero, st) reduction(max:fail)
+            !$omp private(c, side, ireg, dmap, r, dy, dx, zero, st, dga, dm) reduction(max:fail)
             do c = 1, nunk(eq)
-                if (.not. allocated(dx)) allocate (dx(eq%nmode, 2), zero(eq%nmode, 2), &
-                                                   dy(eq%map(1)%nbasis, eq%nmode, 2))
+                if (.not. allocated(dx)) allocate (dx(eq%nmode, size(eq%x, 2)), &
+                    zero(eq%nmode, size(eq%x, 2)), dy(eq%map(1)%nbasis, eq%nmode, eq%reg(1)%nc))
                 zero = 0
                 call direction(eq, j, c, dx)
                 ! region j has interface j outside, region j + 1 inside
@@ -313,23 +375,24 @@ contains
                     ireg = j + side
                     dmap = eq%map(ireg)
                     if (side == 0) then
-                        call surface_map(eq, ireg, zero, dx, dmap, st, linear=.true.)
+                        call surface_map(eq, ireg, zero, dx, dmap, st, linear=.true., ga=dga)
                     else
-                        call surface_map(eq, ireg, dx, zero, dmap, st, linear=.true.)
+                        call surface_map(eq, ireg, dx, zero, dmap, st, linear=.true., ga=dga)
                     end if
+                    dm = map_derivative(eq, dmap, dga)
                     if (st /= MRX_EQ_OK) then
                         fail = max(fail, st)
                         exit
                     end if
                     allocate (r(eq%reg(ireg)%ndof))
-                    call mrx_shape_action(eq%reg(ireg), eq%map(ireg), dmap%y, r)
+                    call mrx_shape_action(eq%reg(ireg), eq%map(ireg), dm, r)
                     call mrx_response(eq%reg(ireg), r, dy, st)
                     deallocate (r)
                     if (st /= MRX_OK) then
                         fail = max(fail, MRX_EQ_FAILED)
                         exit
                     end if
-                    call region_column(eq, ireg, dmap%y, dy, j, dx, jac(:, o + c), st)
+                    call region_column(eq, ireg, dm, dy, j, dx, jac(:, o + c), st)
                     if (st /= MRX_EQ_OK) fail = max(fail, st)
                 end do
             end do
@@ -371,6 +434,11 @@ contains
                 call project(eq%map(1), merge(-1, 1, iface == ireg)*sum(b*db, 3)/eq%scale(iface), &
                              .true., tmp)
                 col(o + 1:o + eq%nmode) = col(o + 1:o + eq%nmode) + tmp
+                if (eq%asym) then
+                    call project(eq%map(1), merge(-1, 1, iface == ireg)*sum(b*db, 3)/eq%scale(iface), &
+                                 .false., tmp(2:))
+                    col(o + eq%nmode + 1:o + nunk(eq)) = col(o + eq%nmode + 1:o + nunk(eq)) + tmp(2:)
+                end if
             end if
             if (eq%current .and. eq%vacuum .and. ireg == eq%nreg) then
                 ! vacuum: poloidal and toroidal circulation at the fixed outer surface
@@ -432,7 +500,7 @@ contains
         type(mrx_equilibrium_t), intent(inout) :: eq
         integer, intent(in) :: c
         real(dp), intent(in) :: h
-        real(dp) :: dx(eq%nmode, 2)
+        real(dp) :: dx(eq%nmode, size(eq%x, 2))
         integer :: j, o
         if (c <= (eq%nreg - 1)*nunk(eq)) then
             j = (c - 1)/nunk(eq) + 1
@@ -491,6 +559,18 @@ contains
         c1 = cmplx(-eq%map(1)%n*eq%map(1)%nfp, 0, dp)*eq%x(:, 2, iface)
         call sf_synthesize(eq%map(1), c1, grid)
         zp = real(grid)
+        if (eq%asym) then
+            ! R sin: R = Im, R_phi = -nN rs cos; Z cos: Z = Re, Z_phi = nN zc sin
+            c1 = eq%x(:, 3, iface)
+            call sf_synthesize(eq%map(1), c1, grid)
+            r = r + aimag(grid)
+            c1 = cmplx(0, -eq%map(1)%n*eq%map(1)%nfp, dp)*eq%x(:, 3, iface)
+            call sf_synthesize(eq%map(1), c1, grid)
+            rp = rp + aimag(grid)
+            c1 = cmplx(0, -eq%map(1)%n*eq%map(1)%nfp, dp)*eq%x(:, 4, iface)
+            call sf_synthesize(eq%map(1), c1, grid)
+            zp = zp + real(grid)
+        end if
         c = 2*pi*sum(b(:, :, 1)*rp + b(:, :, 2)*r + b(:, :, 3)*zp)/size(r)
     end function
 
@@ -562,7 +642,7 @@ contains
             end if
             norm0 = norm2(res)
             x0 = eq%x; mu0 = eq%mu; pp0 = eq%psi_p; pt0 = eq%psi_t(eq%nreg)
-            if (.not. allocated(dirs)) allocate (dirs(eq%nmode, 2, nunk(eq), max(eq%nreg - 1, 1)))
+            if (.not. allocated(dirs)) allocate (dirs(eq%nmode, size(eq%x, 2), nunk(eq), max(eq%nreg - 1, 1)))
             do j = 1, eq%nreg - 1
                 do o = 1, nunk(eq)
                     call direction(eq, j, o, dirs(:, :, o, j))
@@ -622,11 +702,12 @@ contains
         subroutine try_step(dz)
             ! state at x0 + dz; accepted when |res| decreases
             real(dp), intent(in) :: dz(:)
-            integer :: jj, oo
+            integer :: jj, oo, ff
             do jj = 1, eq%nreg - 1
                 oo = (jj - 1)*nunk(eq)
-                eq%x(:, 1, jj) = x0(:, 1, jj) + matmul(dirs(:, 1, :, jj), dz(oo + 1:oo + nunk(eq)))
-                eq%x(:, 2, jj) = x0(:, 2, jj) + matmul(dirs(:, 2, :, jj), dz(oo + 1:oo + nunk(eq)))
+                do ff = 1, size(eq%x, 2)
+                    eq%x(:, ff, jj) = x0(:, ff, jj) + matmul(dirs(:, ff, :, jj), dz(oo + 1:oo + nunk(eq)))
+                end do
             end do
             if (eq%current) then
                 oo = (eq%nreg - 1)*nunk(eq)
@@ -830,15 +911,14 @@ contains
         type(mrx_equilibrium_t), intent(inout) :: eq
         real(dp), intent(inout) :: jac(:, :)
         integer, intent(out) :: status
-        type(sf_map_t) :: dmap
-        real(dp), allocatable :: dy(:, :, :), zero(:, :)
+        real(dp), allocatable :: dy(:, :, :), zero(:, :), dm(:, :, :)
         integer :: ireg, col
-        allocate (dy(eq%map(1)%nbasis, eq%nmode, 2), zero(eq%nmode, 2))
+        allocate (dy(eq%map(1)%nbasis, eq%nmode, eq%reg(1)%nc), zero(eq%nmode, size(eq%x, 2)))
+        allocate (dm(eq%map(1)%nbasis, eq%nmode, merge(4, 2, eq%asym)))
+        dm = 0
         zero = 0
         jac(:, (eq%nreg - 1)*nunk(eq) + 1:) = 0
         do ireg = 1, eq%nreg
-            dmap = eq%map(ireg)
-            dmap%y = 0
             col = (eq%nreg - 1)*nunk(eq) + ireg
             if (eq%vacuum .and. ireg == eq%nreg) then
                 call mrx_flux_response(eq%reg(ireg), 1.0_dp, 0.0_dp, dy, status)
@@ -846,9 +926,9 @@ contains
                     status = MRX_EQ_FAILED
                     return
                 end if
-                call region_column(eq, ireg, dmap%y, dy, 0, zero, jac(:, col), status)
+                call region_column(eq, ireg, dm, dy, 0, zero, jac(:, col), status)
             else
-                call region_column(eq, ireg, dmap%y, eq%reg(ireg)%dy, 0, zero, jac(:, col), status)
+                call region_column(eq, ireg, dm, eq%reg(ireg)%dy, 0, zero, jac(:, col), status)
             end if
             if (status /= MRX_EQ_OK) return
             if (ireg == 1) cycle
@@ -858,7 +938,7 @@ contains
                 return
             end if
             col = (eq%nreg - 1)*nunk(eq) + eq%nreg + ireg - 1
-            call region_column(eq, ireg, dmap%y, dy, 0, zero, jac(:, col), status)
+            call region_column(eq, ireg, dm, dy, 0, zero, jac(:, col), status)
             if (status /= MRX_EQ_OK) return
         end do
     end subroutine
@@ -875,6 +955,14 @@ contains
         c = cmplx(map%m, 0, dp)*x(:, 2)
         call sf_synthesize(map, c, grid)
         zt = real(grid)
+        if (size(x, 2) < 4) return
+        ! R sin: R_theta = sum m rs cos; Z cos: Z_theta = -sum m zc sin
+        c = cmplx(0, map%m, dp)*x(:, 3)
+        call sf_synthesize(map, c, grid)
+        rt = rt + aimag(grid)
+        c = cmplx(0, map%m, dp)*x(:, 4)
+        call sf_synthesize(map, c, grid)
+        zt = zt + real(grid)
     end subroutine
 
     subroutine project(map, f, cosine, coef)

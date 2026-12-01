@@ -40,7 +40,42 @@ program test_mrx_equilibrium
     if (.not. interface_psi_error() < 1e-4_dp) error stop 'interface is not the flux surface'
     call current_constraint()
     call pressure_jump()
+    call shifted()
 contains
+    subroutine shifted()
+        ! The same two regions shifted up by z0 = 0.1 (Z cos (0, 0) = z0, axis
+        ! at (1, z0)): without stellarator symmetry the interface must land on
+        ! the shifted flux surface psi(R, Z - z0) = 0.48.
+        type(mrx_equilibrium_t) :: eq4
+        real(dp), allocatable :: xa(:, :, :)
+        real(dp), parameter :: z0 = 0.1_dp
+        complex(dp) :: c(1 + mpol), grid(4*mpol + 1, 1)
+        real(dp) :: r(4*mpol + 1), z(4*mpol + 1), err
+        allocate (xa(1 + mpol, 4, 2))
+        xa = 0
+        xa(:, 1:2, :) = x
+        xa(1, 4, :) = z0
+        call mrx_eq_init(eq4, 1, mpol, 0, nelem, degree, xa, [1.0_dp], [0.0_dp], [mu, mu], &
+                         [0.0_dp, 0.0_dp], psi_t, psi_p, status, rsaxis=[0.0_dp], zcaxis=[z0])
+        if (status /= MRX_EQ_OK) error stop 'init (shifted)'
+        call check_jacobian(eq4)
+        call mrx_eq_solve(eq4, 1e-12_dp, 10, iterations, status, verbose=.true.)
+        if (status /= MRX_EQ_OK) error stop 'newton (shifted)'
+        c = eq4%x(:, 1, 1)
+        call synthesize(eq4%map(1), c, grid)
+        r = real(grid(:, 1))
+        c = eq4%x(:, 2, 1)
+        call synthesize(eq4%map(1), c, grid)
+        z = aimag(grid(:, 1))
+        c = eq4%x(:, 4, 1)
+        call synthesize(eq4%map(1), c, grid)
+        z = z + real(grid(:, 1))
+        err = maxval(abs(r*bessel_j1(kr*r)*cos(lz*(z - z0)) - 0.48_dp))
+        print '(a,es10.3)', 'shifted: max |psi - 0.48| on the interface ', err
+        if (.not. err < 1e-4_dp) error stop 'shifted interface'
+    end subroutine
+
+
     subroutine pressure_jump()
         ! mu0 p = 0.02 in the core and 0 outside, about 4 % of B^2/2 at the
         ! interface: the interface moves outward until B_out^2 - B_in^2 = 2 p.
