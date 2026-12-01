@@ -14,11 +14,11 @@ module milca_mrx_equilibrium
     ! toroidal current, averaged over phi) prescribed just inside every
     ! surface and just outside every interface.
     use, intrinsic :: iso_fortran_env, only: dp => real64
-    use milca_spline_fourier_map, only: sf_map_t, sf_map_init, sf_map_initial, SF_OK, &
+    use milca_spline_fourier_map, only: sf_map_t, sf_map_init, sf_map_initial, sf_map_fold_check, SF_OK, &
         sf_analyse => analyse, sf_synthesize => synthesize
     use milca_mrx_beltrami, only: mrx_region_t, mrx_init, mrx_solve, mrx_set_fluxes, &
         mrx_shape_action, mrx_response, mrx_surface_field_jvp, mrx_flux_response, mrx_point_b, &
-        mrx_set_normal, mrx_asym_map, mrx_field_grid, MRX_OK
+        mrx_set_normal, mrx_asym_map, MRX_OK
     implicit none
     private
     public :: mrx_equilibrium_t, mrx_eq_init, mrx_eq_residual, mrx_eq_jacobian, mrx_eq_solve
@@ -132,13 +132,11 @@ contains
         eq%x = x
         eq%raxis = raxis; eq%zaxis = zaxis
         eq%mu = mu; eq%pres = pres; eq%psi_t = psi_t; eq%psi_p = psi_p
+        call surface_map(eq, 1, eq%x(:, :, 1), eq%x(:, :, 1), eq%map(1), status)
+        if (status /= MRX_EQ_OK) return
+        eq%blend = folded(eq%map(1))
         call rebuild(eq, status)
         if (status /= MRX_EQ_OK) return
-        if (folded(eq)) then
-            eq%blend = .true.
-            call rebuild(eq, status)
-            if (status /= MRX_EQ_OK) return
-        end if
         call freeze_scale(eq, status)
     end subroutine
 
@@ -240,21 +238,19 @@ contains
         status = merge(MRX_EQ_OK, MRX_EQ_BAD_INPUT, status == MRX_OK)
     end subroutine
 
-    logical function folded(eq)
-        ! sign change of the Jacobian of the axis-region map on its grid
-        type(mrx_equilibrium_t), intent(in) :: eq
-        real(dp), allocatable :: fx(:, :, :), fb(:, :, :), fj(:, :)
-        real(dp) :: jmin, jmax
-        integer :: k
-        associate (m => eq%map(1))
-            allocate (fx(m%ntheta, m%nphi, 3), fb(m%ntheta, m%nphi, 3), fj(m%ntheta, m%nphi))
-            jmin = huge(1.0_dp); jmax = -huge(1.0_dp)
-            do k = 1, m%nrad
-                call mrx_field_grid(eq%reg(1), m, k, fx, fb, fj)
-                jmin = min(jmin, minval(fj)); jmax = max(jmax, maxval(fj))
-            end do
-        end associate
-        folded = jmin*jmax <= 0
+    logical function folded(map)
+        ! certified sign change of the Jacobian of the stellarator-symmetric
+        ! part of map: sf_map_fold_check tests J > 0, and Z -> -Z flips the
+        ! sign of J for clockwise theta
+        type(sf_map_t), intent(in) :: map
+        type(sf_map_t) :: flip
+        logical :: positive, negative
+        real(dp) :: bound
+        call sf_map_fold_check(map, positive, bound)
+        flip = map
+        flip%y(:, :, 2) = -flip%y(:, :, 2)
+        call sf_map_fold_check(flip, negative, bound)
+        folded = positive .and. negative
     end function
 
     function map_derivative(eq, map, ga) result(d)
