@@ -22,7 +22,7 @@ module milca_mrx_equilibrium
     implicit none
     private
     public :: mrx_equilibrium_t, mrx_eq_init, mrx_eq_residual, mrx_eq_jacobian, mrx_eq_solve
-    public :: mrx_eq_circulations, mrx_eq_check, mrx_eq_poincare
+    public :: mrx_eq_circulations, mrx_eq_check, mrx_eq_poincare, mrx_eq_periodic_orbits
     integer, parameter, public :: MRX_EQ_OK = 0, MRX_EQ_BAD_INPUT = 1, MRX_EQ_FAILED = 2, &
         MRX_EQ_NOT_CONVERGED = 3
     real(dp), parameter :: pi = acos(-1.0_dp)
@@ -504,35 +504,114 @@ contains
         real(dp), intent(in) :: rho0, theta0
         real(dp), intent(out) :: pts(:, :)
         integer, intent(out) :: status
-        real(dp) :: y(2), k1(2), k2(2), k3(2), k4(2), h, phi, b(3), rz(2)
-        integer :: ip, is
+        real(dp) :: y(2), b(3), rz(2)
+        integer :: ip
         y = [rho0, theta0]
-        h = 2*pi/(eq%map(ireg)%nfp*nstep)
         do ip = 1, nperiod
-            phi = 0
-            do is = 1, nstep
-                call rhs(phi, y, k1)
-                call rhs(phi + h/2, y + h/2*k1, k2)
-                call rhs(phi + h/2, y + h/2*k2, k3)
-                call rhs(phi + h, y + h*k3, k4)
-                if (status /= MRX_OK) return
-                y = y + h/6*(k1 + 2*k2 + 2*k3 + k4)
-                phi = phi + h
-            end do
+            call follow(eq, ireg, y, 0.0_dp, 2*pi/eq%map(ireg)%nfp, nstep, status)
+            if (status /= MRX_OK) return
             call mrx_point_b(eq%reg(ireg), eq%map(ireg), min(max(y(1), 0.0_dp), 1.0_dp), y(2), &
                              0.0_dp, b, rz, status)
             if (status /= MRX_OK) return
             pts(:, ip) = [rz, y(1), modulo(y(2), 2*pi)]
         end do
         status = MRX_EQ_OK
+    end subroutine
+
+    subroutine follow(eq, ireg, y, phi0, phi1, nstep, status)
+        ! y = (rho, theta) from phi0 to phi1 in nstep RK4 steps
+        type(mrx_equilibrium_t), intent(in) :: eq
+        integer, intent(in) :: ireg, nstep
+        real(dp), intent(inout) :: y(2)
+        real(dp), intent(in) :: phi0, phi1
+        integer, intent(out) :: status
+        real(dp) :: k1(2), k2(2), k3(2), k4(2), h, phi, b(3), rz(2)
+        integer :: is
+        h = (phi1 - phi0)/nstep
+        phi = phi0
+        status = MRX_OK
+        do is = 1, nstep
+            call rhs(phi, y, k1)
+            call rhs(phi + h/2, y + h/2*k1, k2)
+            call rhs(phi + h/2, y + h/2*k2, k3)
+            call rhs(phi + h, y + h*k3, k4)
+            if (status /= MRX_OK) return
+            y = y + h/6*(k1 + 2*k2 + 2*k3 + k4)
+            phi = phi + h
+        end do
     contains
         subroutine rhs(ph, yy, dy)
             real(dp), intent(in) :: ph, yy(2)
             real(dp), intent(out) :: dy(2)
+            integer :: st
             call mrx_point_b(eq%reg(ireg), eq%map(ireg), min(max(yy(1), 0.0_dp), 1.0_dp), yy(2), &
-                             ph, b, rz, status)
+                             ph, b, rz, st)
+            if (st /= MRX_OK) status = st
             dy = b(1:2)/b(3)
         end subroutine
+    end subroutine
+
+    subroutine mrx_eq_periodic_orbits(eq, ireg, theta0, nscan, nstep, orbits, norb, status)
+        ! Periodic orbits of one toroidal turn through the symmetry line
+        ! theta = theta0 (0 or pi) at phi = 0 of region ireg. Stellarator
+        ! symmetry maps (rho, theta, phi) to (rho, -theta, -phi), so an orbit
+        ! started on a symmetry line closes iff it meets one at phi = pi:
+        ! the roots of sin(theta(pi) - theta0) in rho, bracketed on nscan
+        ! points and refined by bisection. orbits(:, i) = (rho, theta0, R, Z,
+        ! residue), Greene's residue (2 - tr M)/4 of the full-turn tangent map
+        ! M by central differences: 0 < residue < 1 for an O-point, < 0 for an X-point.
+        type(mrx_equilibrium_t), intent(in) :: eq
+        integer, intent(in) :: ireg, nscan, nstep
+        real(dp), intent(in) :: theta0
+        real(dp), intent(out) :: orbits(:, :)
+        integer, intent(out) :: norb, status
+        real(dp) :: g(nscan), rho(nscan), a, c, ga, gc, mid, gm, mm(2, 2), y(2), b(3), rz(2)
+        real(dp), parameter :: h = 1e-6_dp
+        integer :: i, it, j
+        norb = 0
+        rho = [((i - 0.5_dp)/nscan, i=1, nscan)]
+        do i = 1, nscan
+            g(i) = half_turn(rho(i))
+            if (status /= MRX_OK) return
+        end do
+        do i = 1, nscan - 1
+            if (g(i)*g(i + 1) > 0 .or. norb == size(orbits, 2)) cycle
+            ! sin changes sign also where theta(pi) - theta0 jumps by 2 pi between lines
+            if (abs(g(i) - g(i + 1)) > 1) cycle
+            a = rho(i); c = rho(i + 1); ga = g(i); gc = g(i + 1)
+            do it = 1, 60
+                mid = (a + c)/2
+                gm = half_turn(mid)
+                if (gm*ga <= 0) then
+                    c = mid; gc = gm
+                else
+                    a = mid; ga = gm
+                end if
+            end do
+            mid = (a + c)/2
+            do j = 1, 2
+                y = [mid, theta0]
+                y(j) = y(j) + h
+                call follow(eq, ireg, y, 0.0_dp, 2*pi, nstep*eq%map(ireg)%nfp, status)
+                mm(:, j) = y
+                y = [mid, theta0]
+                y(j) = y(j) - h
+                call follow(eq, ireg, y, 0.0_dp, 2*pi, nstep*eq%map(ireg)%nfp, status)
+                mm(:, j) = (mm(:, j) - y)/(2*h)
+            end do
+            call mrx_point_b(eq%reg(ireg), eq%map(ireg), mid, theta0, 0.0_dp, b, rz, status)
+            norb = norb + 1
+            orbits(:, norb) = [mid, theta0, rz, (2 - mm(1, 1) - mm(2, 2))/4]
+        end do
+        status = MRX_EQ_OK
+    contains
+        real(dp) function half_turn(r0) result(gg)
+            real(dp), intent(in) :: r0
+            real(dp) :: yy(2)
+            yy = [r0, theta0]
+            call follow(eq, ireg, yy, 0.0_dp, pi, nstep*eq%map(ireg)%nfp/2, status)
+            gg = sin(yy(2) - theta0)
+        end function
     end subroutine
 
     function part_norms(eq, res) result(p)
