@@ -814,13 +814,16 @@ contains
     end subroutine
 
     subroutine cemv_export(fm, sf, energy, report, seconds)
-        ! MILCA_NESTED_EXPORT=DIR: axis, surfaces s = 0.25, 0.5 (angle = arg u,
-        ! the straight-field-line angle) and summary, as spline_fourier_export.
+        ! MILCA_NESTED_EXPORT=DIR: axis, surfaces s = 0.25, 0.5, 1 (angle =
+        ! arg u, the straight-field-line angle) and summary, as
+        ! spline_fourier_export.
         type(sfu_map_t), intent(in) :: fm
         type(sf_map_t), intent(in) :: sf
         real(dp), intent(in) :: energy, seconds
         type(sfu_report_t), intent(in) :: report
         character(512) :: dir
+        character(4), parameter :: levels(3) = ['0.25', '0.50', '1.00']
+        real(dp), parameter :: svals(3) = [0.25_dp, 0.5_dp, 1.0_dp]
         real(dp) :: phi, bf(3), rz(2)
         integer :: length, uu, jj, q, l, st
         call get_environment_variable('MILCA_NESTED_EXPORT', dir, length)
@@ -834,14 +837,13 @@ contains
             write (uu, '(3es24.16)') phi, rz
         end do
         close (uu)
-        do l = 1, 2
-            open (newunit=uu, file=trim(dir)//merge('/surface_s0.25.txt', '/surface_s0.50.txt', &
-                l == 1), status='replace')
+        do l = 1, 3
+            open (newunit=uu, file=trim(dir)//'/surface_s'//levels(l)//'.txt', status='replace')
             write (uu, '(a)') '# phi angle R Z |B|'
             do jj = 0, 63
                 phi = 2*pi*jj/(nfp*64)
                 do q = 0, 127
-                    call sfu_surface_point(fm, sf, 0.25_dp*l, 2*pi*q/128, phi, rz, st, bf)
+                    call sfu_surface_point(fm, sf, svals(l), 2*pi*q/128, phi, rz, st, bf)
                     write (uu, '(5es24.16)') phi, 2*pi*q/128, rz, norm2(bf)
                 end do
             end do
