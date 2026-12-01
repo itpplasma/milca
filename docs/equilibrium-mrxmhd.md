@@ -99,12 +99,22 @@ generator of the project, from (1).
 
 ## Interface solve and derivatives
 
-The residual vector stacks, for every interface, the Fourier coefficients of
-$f_i$ and of an angle condition $g_i=0$ that fixes the poloidal
-parametrisation of $\mathcal I_i$ (spectral condensation [SP26 §2]), and the
-constraint residuals $c_i$ of (b)–(d). The unknowns are $x$, $\mu_i$ and
-$\Psi_{p,i}$ as the constraint set requires. Every Jacobian column needs the
-response of $a$,
+Each interface moves transversally in every plane $\varphi$,
+
+$$\delta(R,Z)_i=\xi_i(\theta,\varphi)\,(Z_\theta,-R_\theta)_i,\qquad \xi_i=\sum_k\xi_{ik}\cos(m_k\theta-n_kN\varphi), \tag{6a}$$
+
+with the directions of the current Newton iterate, so the poloidal angle of
+the input is kept and no angle condition enters. Spectral condensation
+[SP26 §2] stalled Newton on VMEC-parametrised W7-X interfaces, because the
+input angle violates it far more than the force balance is violated. The
+residual stacks the cosine coefficients of $f_i/\langle B^2/2\rangle$ per
+interface and, for (c), the circulations
+$C=\oint B\cdot\partial_\theta X\,d\theta$ (averaged over $\varphi$, $\mu_0$
+times the enclosed toroidal current) just inside every surface and just
+outside every interface against their targets. The unknowns are $\xi$,
+$\mu_i$ and $\Psi_{p,i}$ ($i>1$) as the constraint set requires. With (c) the
+circulations are first solved at fixed interfaces, as SPECTRE does in every
+force evaluation. Every Jacobian column needs the response of $a$,
 
 $$\big(M_A-\mu_i M_D\big)\frac{da}{dy}=\frac{\partial b}{\partial y}-\Big(\frac{\partial M_A}{\partial y}-\mu_i\frac{\partial M_D}{\partial y}\Big)a,\qquad y\in\{x,\Psi_{p,i}\}, \tag{7}$$
 
@@ -113,7 +123,9 @@ factorisation of (6) per region serves all columns. The shape derivatives
 $\partial M/\partial x$ come from the same generated integrands as (6), and
 the transpose of the same factor gives the adjoint for sensitivities of island
 observables. Newton on this system replaces SPECTRE's least-squares force
-minimisation.
+minimisation. It stops on the resolved coefficients. The pointwise
+$\max|f_i|/\langle B^2/2\rangle$ also contains the harmonics beyond the
+resolution and is the discretisation error of the balance.
 
 ## Input and output
 
@@ -135,7 +147,7 @@ phase come from Poincaré sections at $\varphi=0$.
 | Gate | Case | Passed when |
 |---|---|---|
 | M1 | one region with axis, fixed boundary: $B=e_\varphi/R$ with $B\cdot n\neq0$ in a rotating ellipse, the exact toroidal Beltrami field $\psi=RJ_1(kR)\cos(lZ)$, $k^2+l^2=\mu^2$, $B=\nabla\psi\times\nabla\varphi+\mu\psi\nabla\varphi$, $A=B/\mu$, inside its flux surface, and the QA boundary of [nn1-qa](nn1-qa-benchmark.md) with $\mu=0$ against Biot–Savart | $L^2$ error of $B$ decreases at order $p$ in the radial elements and exponentially in the Fourier resolution, $dy/d\mu$ agrees with central differences to 1e-6 relative, QA below 2e-4 at 10 toroidal modes (the coils ripple at $n=8$ per period) |
-| M2 | N = 3 regions, fixed boundary, constraint (c) at zero current: W7-X with the 5/5 island inside the plasma | $\max|f_i|/\langle B^2/2\mu_0\rangle\le10^{-8}$, interfaces and $\mu_i$ change by less than 1e-6 under doubled Fourier resolution, central differences of (7) agree to 1e-6 relative |
+| M2 | N = 3 regions, fixed boundary, constraint (c) at zero current: W7-X with the 5/5 island inside the plasma | resolved coefficients of $f_i/\langle B^2/2\mu_0\rangle$ at most $10^{-8}$, interfaces and $\mu_i$ change by less than 1e-6 under doubled Fourier resolution, central differences of (7) agree to 1e-6 relative |
 | M3 | free boundary in vacuum: W7-X with the 5/5 island outside, at and inside the edge, and LHD without island divertor coils | field error below 1e-4 in every region, island width within 1 % and O-point phase within 0.01 rad of Biot–Savart |
 | M4 | W7-X, free boundary, N = 3, stepped pressure at $\langle\beta\rangle=10^{-3}$ | as M2, island width within 2 % of the SPECTRE fork at its finest converged resolution |
 | M5 | LHD with island divertor coils, full torus | as M3 in vacuum and M4 at finite pressure, wall time and peak memory at most those of the SPECTRE fork at the same island width |
