@@ -20,7 +20,8 @@ program milca_mrxmhd
     use milca_spline_fourier_map, only: sf_map_t, sf_map_init, sf_map_set_boundary, &
         sf_map_centroid_axis, SF_OK
     use milca_mrx_equilibrium, only: mrx_equilibrium_t, mrx_eq_init, mrx_eq_solve, &
-        mrx_eq_circulations, mrx_eq_check, mrx_eq_poincare, mrx_eq_periodic_orbits, MRX_EQ_OK
+        mrx_eq_circulations, mrx_eq_check, mrx_eq_poincare, mrx_eq_periodic_orbits, &
+        mrx_eq_fixed_points, MRX_EQ_OK
     implicit none
     type(spectre_mrx_t) :: d
     type(sf_map_t) :: scratch
@@ -179,6 +180,21 @@ program milca_mrxmhd
             end do
         end do
         close (u)
+        if (eq%asym) then
+            ! no symmetry lines: Newton on the 1- and 2-turn maps from seeds
+            allocate (orb(5, 40))
+            do i = 1, nreg
+                do l = 1, 2
+                    call mrx_eq_fixed_points(eq, i, l, 4*ntor + 16, orb, norb, status)
+                    do ip = 1, norb
+                        print '(a,i2,a,i2,a,f8.5,a,f9.6,a,f9.6,a,f10.6,a,es11.3)', 'fixed point region ', i, &
+                            '  turns ', l, '  theta/pi ', orb(2, ip)/acos(-1.0_dp), '  rho ', orb(1, ip), &
+                            '  R ', orb(3, ip), '  Z ', orb(4, ip), '  residue ', orb(5, ip)
+                    end do
+                end do
+            end do
+            deallocate (orb)
+        end if
         ! periodic orbits of one turn on the symmetry lines theta = 0 and pi
         allocate (orb(5, 40))
         do i = 1, nreg

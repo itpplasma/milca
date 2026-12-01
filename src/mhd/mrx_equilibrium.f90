@@ -23,6 +23,7 @@ module milca_mrx_equilibrium
     private
     public :: mrx_equilibrium_t, mrx_eq_init, mrx_eq_residual, mrx_eq_jacobian, mrx_eq_solve
     public :: mrx_eq_circulations, mrx_eq_check, mrx_eq_poincare, mrx_eq_periodic_orbits
+    public :: mrx_eq_fixed_points
     integer, parameter, public :: MRX_EQ_OK = 0, MRX_EQ_BAD_INPUT = 1, MRX_EQ_FAILED = 2, &
         MRX_EQ_NOT_CONVERGED = 3
     real(dp), parameter :: pi = acos(-1.0_dp)
@@ -844,6 +845,70 @@ contains
             call follow(eq, ireg, yy, 0.0_dp, pi, nstep*eq%map(ireg)%nfp/2, status)
             gg = sin(yy(2) - theta0)
         end function
+    end subroutine
+
+    subroutine mrx_eq_fixed_points(eq, ireg, nturn, nstep, orbits, norb, status)
+        ! Periodic orbits of nturn toroidal turns in region ireg without
+        ! assuming stellarator symmetry: Newton on P(y) - y - (0, 2 pi q) for the
+        ! nturn-turn map P in y = (rho, theta) at phi = 0, q the nearest integer
+        ! of the theta advance, the tangent map by central differences, from a
+        ! 9 x 8 grid of seeds; duplicates within 1e-6 are dropped.
+        ! orbits(:, i) = (rho, theta, R, Z, residue), Greene's residue
+        ! (2 - tr M)/4: 0 < residue < 1 for an O-point, < 0 for an X-point.
+        type(mrx_equilibrium_t), intent(in) :: eq
+        integer, intent(in) :: ireg, nturn, nstep
+        real(dp), intent(out) :: orbits(:, :)
+        integer, intent(out) :: norb, status
+        real(dp), parameter :: h = 1e-6_dp
+        real(dp) :: y(2), f(2), mm(2, 2), yp(2), ym(2), dy(2), det, q, b(3), rz(2)
+        integer :: is, it_, j, i, ok
+        norb = 0
+        status = MRX_EQ_OK
+        do is = 0, 71
+            y = [0.1_dp*(mod(is, 9) + 1), 2*pi*(is/9)/8.0_dp]
+            ok = 0
+            do it_ = 1, 30
+                call turn_map(y, f)
+                if (status /= MRX_OK) exit
+                q = 2*pi*nint((f(2) - y(2))/(2*pi))
+                f = f - y - [0.0_dp, q]
+                do j = 1, 2
+                    yp = y; yp(j) = yp(j) + h
+                    ym = y; ym(j) = ym(j) - h
+                    call turn_map(yp, yp)
+                    call turn_map(ym, ym)
+                    mm(:, j) = (yp - ym)/(2*h)
+                end do
+                ! Newton on (M - 1) dy = -f
+                mm(1, 1) = mm(1, 1) - 1; mm(2, 2) = mm(2, 2) - 1
+                det = mm(1, 1)*mm(2, 2) - mm(1, 2)*mm(2, 1)
+                if (abs(det) <= 0) exit
+                dy = -[mm(2, 2)*f(1) - mm(1, 2)*f(2), -mm(2, 1)*f(1) + mm(1, 1)*f(2)]/det
+                y = y + dy
+                if (y(1) <= 0 .or. y(1) >= 1) exit
+                if (norm2(dy) < 1e-11_dp) then
+                    ok = 1
+                    exit
+                end if
+            end do
+            if (ok == 0) cycle
+            y(2) = modulo(y(2), 2*pi)
+            if (any([(abs(orbits(1, i) - y(1)) + abs(modulo(orbits(2, i) - y(2) + pi, 2*pi) - pi) &
+                      < 1e-6_dp, i=1, norb)])) cycle
+            if (norb == size(orbits, 2)) exit
+            mm(1, 1) = mm(1, 1) + 1; mm(2, 2) = mm(2, 2) + 1
+            call mrx_point_b(eq%reg(ireg), eq%map(ireg), y(1), y(2), 0.0_dp, b, rz, status)
+            norb = norb + 1
+            orbits(:, norb) = [y, rz, (2 - mm(1, 1) - mm(2, 2))/4]
+        end do
+        status = MRX_EQ_OK
+    contains
+        subroutine turn_map(y0, y1)
+            real(dp), intent(in) :: y0(2)
+            real(dp), intent(out) :: y1(2)
+            y1 = y0
+            call follow(eq, ireg, y1, 0.0_dp, 2*pi*nturn, nstep*eq%map(ireg)%nfp*nturn, status)
+        end subroutine
     end subroutine
 
     function part_norms(eq, res) result(p)
