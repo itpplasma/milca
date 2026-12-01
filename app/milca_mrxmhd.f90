@@ -290,7 +290,7 @@ contains
             npt = npt + 1
             if (found == 0) then
                 nmiss = nmiss + 1
-                write (uout, '(6es24.15)') p, huge(1.0_dp), huge(1.0_dp), huge(1.0_dp)
+                write (uout, '(3es24.15,a)') p, '  nan nan nan'
             else
                 write (uout, '(6es24.15)') p, bc
             end if
