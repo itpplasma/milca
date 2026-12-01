@@ -24,7 +24,7 @@ module milca_spline_fourier_flux_map
         bspline_eval_deriv
     use fortnum_status, only: fortnum_status_t, FORTNUM_OK
     use milca_spline_fourier_map, only: sf_map_t, sf_map_point, SF_OK, sf_boundary_force_t, &
-        sf_gauge_basis
+        sf_gauge_basis, radial_values
     use milca_flux_map_leaves, only: flux_map_energy_3d, flux_map_energy_3d_gradient, &
         flux_map_energy_3d_value, flux_map_energy_chart, flux_map_force_3d
     use milca_ideal_seed_3d, only: toroidal_profile_t
@@ -853,39 +853,41 @@ contains
         real(dp), intent(out) :: gc(:)
         integer, intent(out) :: status
         real(dp), intent(out), optional :: hcc(:, :), huc(:, :)
-        type(sf_map_t) :: moved
-        real(dp), allocatable :: dq(:, :, :, :, :), gpc(:, :, :, :), cols(:, :, :, :), w(:, :)
+        real(dp), allocatable :: dq(:, :, :, :, :), gpc(:, :, :, :), cols(:, :, :, :), w(:, :), &
+            yw(:, :, :), a(:, :, :)
         real(dp) :: lv(fm%b%ntheta, fm%b%nphi, nl), bw(0:1), gq(8), hlq(nl, 8), hqq(8, 8)
-        real(dp) :: x(3), bb(3), jac, v(10), weight, step, m8(8, 2*chart%nmode)
-        integer :: nc, nr, r, i, j, c, k, f, slot, local
-        logical :: bad
+        real(dp) :: weight, m8(8, 2*chart%nmode), ph, cs, sn, tm, tn
+        integer :: nc, nr, r, i, j, c, k, f, slot
         status = SFU_BAD_INPUT
         nc = 2*chart%nmode; nr = fm%b%nelem*fm%b%ngauss
-        allocate (dq(fm%b%ntheta, fm%b%nphi, nr, 8, nc), w(chart%nbasis, chart%nmode))
+        allocate (dq(fm%b%ntheta, fm%b%nphi, nr, 8, nc), w(chart%nbasis, chart%nmode), &
+            yw(chart%nbasis, chart%nmode, 3), a(chart%nmode, 0:1, 3))
         call sfu_chart_weights(chart, w)
-        ! the chart jet is linear in c: exact up to rounding for any step; a
-        ! small one keeps a strongly shaped chart from folding
-        step = 1.0e-4_dp*maxval(abs(chart%y(chart%nbasis, :, 1)))
-        bad = .false.
-        !$omp parallel do default(shared) private(c, k, f, moved, r, i, j, x, bb, jac, v, local) &
-        !$omp schedule(dynamic)
-        do c = 1, nc
-            k = mod(c - 1, chart%nmode) + 1; f = merge(1, 2, c <= chart%nmode)
-            moved = chart
-            moved%y(:, k, f) = chart%y(:, k, f) + step*w(:, k)
-            do r = 1, nr
-                do j = 1, fm%b%nphi
-                    do i = 1, fm%b%ntheta
-                        call sf_map_point(moved, fm%b%rho(r), fm%b%theta(i), fm%b%phi(j), x, &
-                            bb, jac, local, v)
-                        if (local /= SF_OK) bad = .true.
-                        dq(i, j, r, :, c) = (v(1:8) - fm%chart(i, j, r, :))/step
+        ! the chart moves by W_k(rho) e_c(theta, phi) (F6): its jet is the
+        ! radial table of W_k times the angular basis and its derivatives
+        if (size(chart%rho) /= nr) return
+        if (maxval(abs(chart%rho - fm%b%rho)) > 0) return
+        yw = 0; yw(:, :, 1) = w
+        do r = 1, nr
+            call radial_values(chart, r, yw, a)
+            do j = 1, fm%b%nphi
+                do i = 1, fm%b%ntheta
+                    do c = 1, nc
+                        k = mod(c - 1, chart%nmode) + 1
+                        ph = chart%m(k)*fm%b%theta(i) - chart%n(k)*chart%nfp*fm%b%phi(j)
+                        cs = cos(ph); sn = sin(ph)
+                        tm = chart%m(k)*a(k, 0, 1); tn = chart%n(k)*chart%nfp*a(k, 0, 1)
+                        if (c <= chart%nmode) then
+                            dq(i, j, r, :, c) = [a(k, 0, 1)*cs, a(k, 1, 1)*cs, -tm*sn, tn*sn, &
+                                0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp]
+                        else
+                            dq(i, j, r, :, c) = [0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, &
+                                a(k, 0, 1)*sn, a(k, 1, 1)*sn, tm*cs, -tn*cs]
+                        end if
                     end do
                 end do
             end do
         end do
-        !$omp end parallel do
-        if (bad) return
         gc = 0
         if (present(hcc)) hcc = 0
         allocate (gpc(fm%b%ntheta, fm%b%nphi, nl, nc), &
