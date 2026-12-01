@@ -114,7 +114,13 @@ times the enclosed toroidal current) just inside every surface and just
 outside every interface against their targets. The unknowns are $\xi$,
 $\mu_i$ and $\Psi_{p,i}$ ($i>1$) as the constraint set requires. With (c) the
 circulations are first solved at fixed interfaces, as SPECTRE does in every
-force evaluation. Every Jacobian column needs the response of $a$,
+force evaluation. In free boundary $\mathcal V_{N+1}$ has $\mu=0$, its outer
+trace from the coil normal field on $\mathcal D$ (SPECTRE's `vns`), and its
+toroidal flux in place of $\mu$ as unknown. Its rows are the poloidal
+circulation at $\mathcal D$ ($\mu_0 I_\mathrm{tor}$, `curtor`) and the toroidal
+circulation $\oint B\cdot\partial_\varphi X\,d\varphi$ ($\mu_0 I_\mathrm{pol}$,
+`curpol`). The poloidal circulation is constant across the current-free
+vacuum, so its value outside $\mathcal I_N$ needs no row. Every Jacobian column needs the response of $a$,
 
 $$\big(M_A-\mu_i M_D\big)\frac{da}{dy}=\frac{\partial b}{\partial y}-\Big(\frac{\partial M_A}{\partial y}-\mu_i\frac{\partial M_D}{\partial y}\Big)a,\qquad y\in\{x,\Psi_{p,i}\}, \tag{7}$$
 
@@ -123,7 +129,9 @@ factorisation of (6) per region serves all columns. The shape derivatives
 $\partial M/\partial x$ come from the same generated integrands as (6), and
 the transpose of the same factor gives the adjoint for sensitivities of island
 observables. Newton on this system replaces SPECTRE's least-squares force
-minimisation. It stops on the resolved coefficients. The pointwise
+minimisation. Where its line search fails, as next to an
+interface close to a rational surface, Levenberg–Marquardt steps
+$(J^TJ+\lambda\,\mathrm{diag}\,J^TJ)\,s=-J^Tr$ follow. It stops on the resolved coefficients. The pointwise
 $\max|f_i|/\langle B^2/2\rangle$ also contains the harmonics beyond the
 resolution and is the discretisation error of the balance.
 
