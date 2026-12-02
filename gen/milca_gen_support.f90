@@ -8,15 +8,15 @@ module milca_gen_support
     use fortsym_engine, only: engine_result_t
     use fortsym_engine_native, only: native_engine_t, make_native_engine
     use fortsym_string, only: str_t, str, chars
-    use fortsym_kernel, only: kernel_spec_t, emit_kernel
-    use fortsym_kernel_ir, only: kernel_ir_t, lower_kernel_ir
-    use fortsym_kernel_emit, only: kernel_emit_spec_t, emit_fortran_batch_ir
+    use fortsym_kernel, only: kernel_spec_t, emit_kernel, emit_kernel_batch, batch_layout_t
+    use fortgen_batch_layout, only: GROUP_INPUT, GROUP_OUTPUT
+    use fortgen_string, only: fg_str => str
     use fortsym_rigorous_emit, only: rigorous_kernel_spec_t, rigorous_runtime_t, &
                                      interval_runtime, emit_rigorous_kernel
     implicit none
     private
     include 'milca_fortsym_revision.inc'
-    public :: fortsym_revision, leaf_writer_t
+    public :: fortsym_revision, leaf_writer_t, batch_layout_t, GROUP_INPUT, GROUP_OUTPUT
 
     !> Writes one generated leaf module in the current FortSym context; the
     !> writer owns the output unit and the leaf conventions.
@@ -33,6 +33,7 @@ module milca_gen_support
         procedure :: close => writer_close
         procedure :: emit => writer_emit
         procedure :: emit_batch => writer_emit_batch
+        procedure :: emit_grouped => writer_emit_grouped
     end type
 contains
     subroutine writer_open(w, generator, path)
@@ -131,45 +132,81 @@ contains
                                         rigorous=.true.)
     end subroutine
 
-    !> Emit `<name>_batch_mod`: a `declare simd` leaf and a batched host driver
-    !> over rank-one arrays (FortSym FY1, SIMD mode). `uniform` names the
-    !> arguments that are scalars across the batch. The driver opens no thread
-    !> team: the consumer calls it from inside an element-parallel region, so
+    !> Emit `<name>_batch_mod` with `<name>_batch(batch_n, varying..., outputs...,
+    !> uniforms...)` over rank-one arrays; `uniform` names the arguments that
+    !> are scalars across the batch. The loop evaluates the leaf's statements
+    !> in place, so no call is left in it. The kernel opens no thread team:
+    !> the consumer calls it from inside an element-parallel region, so
     !> threading stays at the element level.
     subroutine writer_emit_batch(w, name, args, outputs, roots, uniform, precision)
         class(leaf_writer_t), intent(inout) :: w
         character(*), intent(in) :: name, args(:), outputs(:), uniform(:)
         integer, intent(in), optional :: precision
         type(expr_t), intent(in) :: roots(:)
-        type(kernel_ir_t) :: ir
-        type(kernel_emit_spec_t) :: spec
+        type(batch_layout_t) :: layout
+        integer :: j, g, n_groups
+
+        n_groups = size(outputs) + count([(.not. any(uniform == args(j)), &
+            j = 1, size(args))])
+        allocate (layout%names(n_groups), layout%roles(n_groups), layout%widths(n_groups))
+        allocate (layout%arg_group(size(args)), layout%arg_column(size(args)), &
+            layout%output_group(size(outputs)), layout%output_column(size(outputs)))
+        layout%widths = 0
+        layout%arg_group = 0
+        layout%arg_column = 1
+        layout%output_column = 1
+        g = 0
+        do j = 1, size(args)
+            if (any(uniform == args(j))) cycle
+            g = g + 1
+            layout%names(g) = fg_str(trim(args(j)))
+            layout%roles(g) = GROUP_INPUT
+            layout%arg_group(j) = g
+        end do
+        do j = 1, size(outputs)
+            g = g + 1
+            layout%names(g) = fg_str(trim(outputs(j)))
+            layout%roles(g) = GROUP_OUTPUT
+            layout%output_group(j) = g
+        end do
+        call w%emit_grouped(name, args, outputs, roots, layout, precision, &
+            module_name=name//'_batch_mod')
+    end subroutine
+
+    !> Emit `<name>_batch(batch_n, groups..., uniforms...)` over the group
+    !> arrays of `layout`, one row per point, with the leaf's statements in
+    !> the loop (FortSym emit_kernel_batch). Inside a module when
+    !> `module_name` is given, otherwise as a module procedure of the open
+    !> leaf module.
+    subroutine writer_emit_grouped(w, name, args, outputs, roots, layout, precision, &
+                                   module_name)
+        class(leaf_writer_t), intent(inout) :: w
+        character(*), intent(in) :: name, args(:), outputs(:)
+        type(expr_t), intent(in) :: roots(:)
+        type(batch_layout_t), intent(in) :: layout
+        integer, intent(in), optional :: precision
+        character(*), intent(in), optional :: module_name
+        type(kernel_spec_t) :: spec
         type(str_t) :: source
         logical :: ok
         character(:), allocatable :: message
         integer :: j
 
-        call lower_kernel_ir(roots, ir, ok, message)
-        if (.not. ok) error stop message
         spec%name = str(name)
         spec%generator = str(w%generator)
         spec%generator_revision = str(fortsym_revision)
         spec%regenerate_command = str(w%generator//' from pinned FortSym build')
         spec%pure_procedure = .true.
         if (present(precision)) spec%precision = precision
-        spec%batch_threaded = .false.
-        spec%batch_deterministic = .false.
-        allocate (spec%args(size(args)), spec%outputs(size(outputs)), &
-                  spec%uniform(size(uniform)))
+        if (present(module_name)) spec%module_name = str(module_name)
+        allocate (spec%args(size(args)), spec%outputs(size(outputs)))
         do j = 1, size(args)
             spec%args(j) = str(trim(args(j)))
         end do
         do j = 1, size(outputs)
             spec%outputs(j) = str(trim(outputs(j)))
         end do
-        do j = 1, size(uniform)
-            spec%uniform(j) = str(trim(uniform(j)))
-        end do
-        source = emit_fortran_batch_ir(ir, spec, ok, message)
+        source = emit_kernel_batch(roots, spec, layout, ok, message)
         if (.not. ok) error stop message
         write (w%unit, '(a)') chars(source)
     end subroutine

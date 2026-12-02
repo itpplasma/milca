@@ -198,7 +198,7 @@ contains
         real(dp) :: dx(np), da(np), slope(np)
         integer :: q, i, first
         if (law%normalized) then
-            call gs_normalized_flux_jets_batch(np, psi, law%axis, x_work, dx, da)
+            call gs_normalized_flux_jets_batch(np, psi, x_work, dx, da, law%axis)
         else
             x_work = psi; dx = 1; da = 0
         end if
@@ -217,16 +217,16 @@ contains
             end if
         end do
         x_work = x_work - law%knots(first)
-        call gs_cubic_slope_batch(np, x_work, law%pp(1, first), law%pp(2, first), &
-                                  law%pp(3, first), law%pp(4, first), pp, slope)
+        call gs_cubic_slope_batch(np, x_work, pp, slope, law%pp(1, first), &
+                                  law%pp(2, first), law%pp(3, first), law%pp(4, first))
         if (derivatives) then
             do q = 1, np
                 dpp(q) = slope(q)*dx(q)
                 app(q) = slope(q)*da(q)
             end do
         end if
-        call gs_cubic_slope_batch(np, x_work, law%ff(1, first), law%ff(2, first), &
-                                  law%ff(3, first), law%ff(4, first), ff, slope)
+        call gs_cubic_slope_batch(np, x_work, ff, slope, law%ff(1, first), &
+                                  law%ff(2, first), law%ff(3, first), law%ff(4, first))
         if (derivatives) then
             do q = 1, np
                 dff(q) = slope(q)*dx(q)

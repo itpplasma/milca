@@ -1745,7 +1745,7 @@ if(MILCA_CHECK_LEAN)
         TIMEOUT 300 PROCESSORS 2)
 endif()
 set(MILCA_FORTSYM_BUILD "" CACHE PATH "Optional FortSym build tree for regeneration")
-set(MILCA_FORTSYM_REVISION "f7d51909b9311a796aa3572f7e98820a8d577ff6")
+set(MILCA_FORTSYM_REVISION "88fdf6081a39c6947ce945cb643fc4cb5e1b5dc5")
 if(MILCA_FORTSYM_BUILD)
     file(STRINGS "${MILCA_FORTSYM_BUILD}/CMakeCache.txt" fortsym_source
         REGEX "^CMAKE_HOME_DIRECTORY:INTERNAL=")
@@ -1762,10 +1762,13 @@ if(MILCA_FORTSYM_BUILD)
         ${CMAKE_BINARY_DIR}/gen_include/milca_fortsym_revision.inc @ONLY)
     add_library(milca_gen_support STATIC gen/milca_gen_support.f90
         gen/milca_symbolic_physics.f90 gen/milca_symbolic_ideal.f90)
+    # FortSym's batch layout is a FortGen type.
     target_include_directories(milca_gen_support PUBLIC
-        ${MILCA_FORTSYM_BUILD}/include ${CMAKE_BINARY_DIR}/gen_include)
+        ${MILCA_FORTSYM_BUILD}/include ${MILCA_FORTSYM_BUILD}/_deps/fortgen-build/include
+        ${CMAKE_BINARY_DIR}/gen_include)
     target_link_libraries(milca_gen_support PUBLIC
-        ${MILCA_FORTSYM_BUILD}/lib/libfortsym${CMAKE_SHARED_LIBRARY_SUFFIX})
+        ${MILCA_FORTSYM_BUILD}/lib/libfortsym${CMAKE_SHARED_LIBRARY_SUFFIX}
+        ${MILCA_FORTSYM_BUILD}/lib/libfortgen${CMAKE_SHARED_LIBRARY_SUFFIX})
     add_executable(test_gs_p1_current_identities test/test_gs_p1_current_identities.f90)
     target_link_libraries(test_gs_p1_current_identities PRIVATE milca_gen_support)
     add_test(NAME grad_shafranov_p1_exact_current_antiderivatives
