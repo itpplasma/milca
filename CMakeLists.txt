@@ -139,9 +139,12 @@ foreach(gate boundary derivatives harmonic gauge solve)
     set_tests_properties(vrmhd_stationary_${gate} PROPERTIES LABELS rm2
         PROCESSORS 8 ENVIRONMENT "OMP_NUM_THREADS=8;OPENBLAS_NUM_THREADS=1")
 endforeach()
+# Measured alone: 2 threads cost at most 15 % wall against 8.
 set_tests_properties(vrmhd_stationary_gauge PROPERTIES
     TIMEOUT 1800
-    ENVIRONMENT "OMP_NUM_THREADS=8;OPENBLAS_NUM_THREADS=8")
+    ENVIRONMENT "OMP_NUM_THREADS=2;OPENBLAS_NUM_THREADS=8")
+set_tests_properties(vrmhd_stationary_solve PROPERTIES PROCESSORS 2
+    ENVIRONMENT "OMP_NUM_THREADS=2;OPENBLAS_NUM_THREADS=1")
 add_test(NAME vrmhd_section_manufactured_consistency COMMAND test_vrmhd_mms)
 set_tests_properties(vrmhd_section_manufactured_consistency PROPERTIES LABELS rm2
     ENVIRONMENT "OMP_NUM_THREADS=1;OPENBLAS_NUM_THREADS=1")
@@ -252,11 +255,15 @@ foreach(gate exactness reduction decoupling manufactured)
         ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
 endforeach()
 add_test(NAME vrmhd_harmonics_spectra_fine COMMAND test_vrmhd_harmonics spectra_fine)
-set_tests_properties(vrmhd_harmonics_spectra_fine PROPERTIES PROCESSORS 8
-    TIMEOUT 3600 ENVIRONMENT "OMP_NUM_THREADS=8;OPENBLAS_NUM_THREADS=1")
+set_tests_properties(vrmhd_harmonics_spectra_fine PROPERTIES PROCESSORS 2
+    TIMEOUT 3600 ENVIRONMENT "OMP_NUM_THREADS=2;OPENBLAS_NUM_THREADS=1")
 add_test(NAME vrmhd_harmonics_helical COMMAND test_vrmhd_harmonics helical)
-set_tests_properties(vrmhd_harmonics_helical PROPERTIES PROCESSORS 4 TIMEOUT 900
-    LABELS rm3b ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
+set_tests_properties(vrmhd_harmonics_helical PROPERTIES PROCESSORS 2 TIMEOUT 900
+    LABELS rm3b ENVIRONMENT "OMP_NUM_THREADS=2;OPENBLAS_NUM_THREADS=1")
+# Measured alone: 2 threads cost at most 15 % wall against 8 or 4.
+set_tests_properties(vrmhd_harmonics_spectra vrmhd_harmonics_mixed_manufactured
+    vrmhd_harmonics_mixed_decoupling PROPERTIES PROCESSORS 2
+    ENVIRONMENT "OMP_NUM_THREADS=2;OPENBLAS_NUM_THREADS=1")
 foreach(family equal mixed)
     add_test(NAME vrmhd_fourier_nonlinear_manufactured_${family}
         COMMAND test_vrmhd_harmonics nonlinear_${family})
@@ -4012,6 +4019,21 @@ include(cmake/milca_estimator_benchmark.cmake)
 
 include(cmake/milca_stack_targets.cmake)
 milca_stack_targets()
+
+# gfortran contracts a*b + c into FMAs where the target has them (arm64, not
+# generic x86-64). That breaks the error-free transformations of the exact
+# mesh predicates, whose Delaunay hull merge then never terminates, and moves
+# roundoff-limited test results. All targets compute as on CI and as the layer
+# libraries already do.
+get_property(milca_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
+foreach(target IN LISTS milca_targets)
+    get_target_property(type ${target} TYPE)
+    if(type MATCHES "^(STATIC_LIBRARY|SHARED_LIBRARY|OBJECT_LIBRARY|EXECUTABLE)$"
+            AND NOT target IN_LIST MILCA_LAYER_LIBRARIES)
+        target_compile_options(${target} PRIVATE
+            $<$<COMPILE_LANGUAGE:Fortran,C>:-fno-fast-math;-ffp-contract=off>)
+    endif()
+endforeach()
 
 # Must follow the last add_executable: wraps test commands of all targets.
 include(cmake/milca_test_output_cap.cmake)
