@@ -20,7 +20,9 @@ program gen_flux_map
     use fortsym_subs, only: subs_many
     use fortsym_engine, only: engine_result_t, VERDICT_TRUE
     use fortsym_engine_native, only: native_engine_t, make_native_engine
-    use milca_gen_support, only: leaf_writer_t, fortsym_revision
+    use milca_gen_support, only: leaf_writer_t, fortsym_revision, batch_layout_t, &
+        GROUP_INPUT, GROUP_OUTPUT
+    use fortgen_string, only: fg_str => str
     implicit none
     type(leaf_writer_t) :: w
     type(native_engine_t) :: engine
@@ -120,17 +122,22 @@ program gen_flux_map
     if (proof%verdict /= VERDICT_TRUE) error stop '3D Hessian symmetry unproved'
     proof = engine%zero_test(derivative8(g8(1), 4) - derivative8(g8(4), 1))
     if (proof%verdict /= VERDICT_TRUE) error stop '3D Hessian symmetry unproved'
-    call w%emit('flux_map_energy_3d', &
+    ! Batch kernels over the points of a quadrature batch: jet(n, 9) holds
+    ! (r, x, y, x_r, x_p, x_z, y_r, y_p, y_z), prof(n, 9) the profile values
+    ! and s derivatives (tau, taup, taupp, gp, gpp, gppp, pres, pp, ppp), and
+    ! the outputs are val(n), grad(n, 8) and the upper triangle hess(n, 36).
+    call w%emit_grouped('flux_map_energy_3d', &
         ['r    ', 'x    ', 'y    ', 'x_r  ', 'x_p  ', 'x_z  ', 'y_r  ', 'y_p  ', 'y_z  ', 'tau  ', &
         'taup ', 'taupp', 'gp   ', 'gpp  ', 'gppp ', 'pres ', 'pp   ', 'ppp  '], &
-        ['w               ', gn8, hn8], [dens3, g8, h8])
-    call w%emit('flux_map_energy_3d_value', &
+        ['w               ', gn8, hn8], [dens3, g8, h8], &
+        energy_layout(9, [(k, k = 1, 9)], 8, 36))
+    call w%emit_grouped('flux_map_energy_3d_value', &
         ['r   ', 'x   ', 'y   ', 'x_r ', 'x_p ', 'x_z ', 'y_r ', 'y_p ', 'y_z ', 'tau ', &
-        'gp  ', 'pres'], [character(16) :: 'w'], [dens3])
-    call w%emit('flux_map_energy_3d_gradient', &
+        'gp  ', 'pres'], [character(16) :: 'w'], [dens3], energy_layout(9, [1, 4, 7], 0, 0))
+    call w%emit_grouped('flux_map_energy_3d_gradient', &
         ['r    ', 'x    ', 'y    ', 'x_r  ', 'x_p  ', 'x_z  ', 'y_r  ', 'y_p  ', 'y_z  ', 'tau  ', &
         'taup ', 'taupp', 'gp   ', 'gpp  ', 'gppp ', 'pres ', 'pp   ', 'ppp  '], &
-        ['w               ', gn8], [dens3, g8])
+        ['w               ', gn8], [dens3, g8], energy_layout(9, [(k, k = 1, 9)], 8, 0))
     ! 3D kernel on a chart q(rho, theta, phi) = (R, Z) that is itself
     ! unknown (free boundary of the CEMV direction), per unit d rho d theta
     ! d phi up to the orientation sign of the chart. Variables: u = (x, y)
@@ -170,9 +177,12 @@ program gen_flux_map
     end do
     proof = engine%zero_test(derivative16(gcc(1), 9) - derivative16(gcc(9), 1))
     if (proof%verdict /= VERDICT_TRUE) error stop 'chart Hessian symmetry unproved'
-    call w%emit('flux_map_energy_chart', &
+    ! jet(n, 16) holds (x, y, x_s, x_t, x_f, y_s, y_t, y_f) and the chart jet
+    ! (q_r, q_rs, q_rt, q_rf, q_z, q_zs, q_zt, q_zf).
+    call w%emit_grouped('flux_map_energy_chart', &
         [vnc, 'tau  ', 'taup ', 'taupp', 'gp   ', 'gpp  ', 'gppp ', 'pres ', 'pp   ', 'ppp  '], &
-        ['w               ', gnc, hnc], [densc, gcc, hcc])
+        ['w               ', gnc, hnc], [densc, gcc, hcc], &
+        energy_layout(16, [(k, k = 1, 9)], 16, 136))
     ! Force balance of the 3D field, independent of the energy: from the
     ! 2-jet of u = (x, y) in the cylindrical coordinates (R, phi, Z)
     ! (coordinate derivatives x_r, x_f = dx/dphi, x_z, x_rr, x_rf, ...),
@@ -229,6 +239,43 @@ program gen_flux_map
     print '(a)', '[V] FortSym tangency, rotation invariance of the kernels (axisymmetric and 3D), Hessian symmetry, div B = 0 and F . B = 0 of the force-balance leaf, the gauge moment proved; flux-map leaves generated'
 
 contains
+
+    function energy_layout(njet, prof_columns, ngrad, nhess) result(layout)
+        !! Groups jet(n, njet), prof(n, 9), val(n), grad(n, ngrad) and
+        !! hess(n, nhess) of an energy kernel whose arguments are the jet
+        !! followed by profile values in prof_columns.
+        integer, intent(in) :: njet, prof_columns(:), ngrad, nhess
+        type(batch_layout_t) :: layout
+        integer :: k, nout
+
+        layout%names = [fg_str('jet'), fg_str('prof'), fg_str('val')]
+        layout%roles = [GROUP_INPUT, GROUP_INPUT, GROUP_OUTPUT]
+        layout%widths = [njet, 9, 0]
+        if (ngrad > 0) then
+            layout%names = [layout%names, fg_str('grad')]
+            layout%roles = [layout%roles, GROUP_OUTPUT]
+            layout%widths = [layout%widths, ngrad]
+        end if
+        if (nhess > 0) then
+            layout%names = [layout%names, fg_str('hess')]
+            layout%roles = [layout%roles, GROUP_OUTPUT]
+            layout%widths = [layout%widths, nhess]
+        end if
+        layout%arg_group = [(1, k = 1, njet), (2, k = 1, size(prof_columns))]
+        layout%arg_column = [(k, k = 1, njet), prof_columns]
+        nout = 1 + ngrad + nhess
+        allocate (layout%output_group(nout), layout%output_column(nout))
+        layout%output_group(1) = 3
+        layout%output_column(1) = 1
+        do k = 1, ngrad
+            layout%output_group(1 + k) = 4
+            layout%output_column(1 + k) = k
+        end do
+        do k = 1, nhess
+            layout%output_group(1 + ngrad + k) = 5
+            layout%output_column(1 + ngrad + k) = k
+        end do
+    end function energy_layout
 
     subroutine derivatives(e, name)
         !! Gradient and Hessian of e in v with their names; proves that e is

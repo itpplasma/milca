@@ -142,7 +142,6 @@ contains
                 call gs_cpu_fp64_batch( &
                     count, &
                     x(first:last, 1), &
-                    1.0_dp, &
                     x(first:last, 2), &
                     x(first:last, 3), &
                     x(first:last, 4), &
@@ -151,7 +150,7 @@ contains
                     x(first:last, 7), &
                     y(first:last, 1), &
                     y(first:last, 2), &
-                    y(first:last, 3))
+                    y(first:last, 3), 1.0_dp)
             else
                 call map_cpu_fp64_batch( &
                     count, &
@@ -168,8 +167,6 @@ contains
                     x(first:last, 11), &
                     x(first:last, 12), &
                     x(first:last, 13), &
-                    1.0_dp, &
-                    1.0_dp, &
                     y(first:last, 1), &
                     y(first:last, 2), &
                     y(first:last, 3), &
@@ -214,7 +211,7 @@ contains
                     y(first:last, 42), &
                     y(first:last, 43), &
                     y(first:last, 44), &
-                    y(first:last, 45))
+                    y(first:last, 45), 1.0_dp, 1.0_dp)
             end if
         end do
         !$omp end parallel do
@@ -228,7 +225,6 @@ contains
                 call gs_cpu_fp32_batch( &
                     count, &
                     xs(first:last, 1), &
-                    1.0_sp, &
                     xs(first:last, 2), &
                     xs(first:last, 3), &
                     xs(first:last, 4), &
@@ -237,7 +233,7 @@ contains
                     xs(first:last, 7), &
                     ys(first:last, 1), &
                     ys(first:last, 2), &
-                    ys(first:last, 3))
+                    ys(first:last, 3), 1.0_sp)
             else
                 call map_cpu_fp32_batch( &
                     count, &
@@ -254,8 +250,6 @@ contains
                     xs(first:last, 11), &
                     xs(first:last, 12), &
                     xs(first:last, 13), &
-                    1.0_sp, &
-                    1.0_sp, &
                     ys(first:last, 1), &
                     ys(first:last, 2), &
                     ys(first:last, 3), &
@@ -300,7 +294,7 @@ contains
                     ys(first:last, 42), &
                     ys(first:last, 43), &
                     ys(first:last, 44), &
-                    ys(first:last, 45))
+                    ys(first:last, 45), 1.0_sp, 1.0_sp)
             end if
         end do
         !$omp end parallel do
@@ -325,7 +319,6 @@ contains
                 call gs_cpu_fp32_batch( &
                     count, &
                     tile_x(:count, 1), &
-                    1.0_sp, &
                     tile_x(:count, 2), &
                     tile_x(:count, 3), &
                     tile_x(:count, 4), &
@@ -334,7 +327,7 @@ contains
                     tile_x(:count, 7), &
                     tile_y(:count, 1), &
                     tile_y(:count, 2), &
-                    tile_y(:count, 3))
+                    tile_y(:count, 3), 1.0_sp)
             else
                 call map_cpu_fp32_batch( &
                     count, &
@@ -351,8 +344,6 @@ contains
                     tile_x(:count, 11), &
                     tile_x(:count, 12), &
                     tile_x(:count, 13), &
-                    1.0_sp, &
-                    1.0_sp, &
                     tile_y(:count, 1), &
                     tile_y(:count, 2), &
                     tile_y(:count, 3), &
@@ -397,7 +388,7 @@ contains
                     tile_y(:count, 42), &
                     tile_y(:count, 43), &
                     tile_y(:count, 44), &
-                    tile_y(:count, 45))
+                    tile_y(:count, 45), 1.0_sp, 1.0_sp)
             end if
             do column = 1, ny
                 if (format == 1) then

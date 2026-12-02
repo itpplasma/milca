@@ -19,7 +19,7 @@ module milca_flux_map_3d
     !! Unknowns z(1:2 n0 nt), section index fastest: z((k-1) n0 + i) = x_ik
     !! (interior function) or Theta_ik (wall function), z(n0 nt + (k-1) n0 + i)
     !! = y_ik (interior; unused and fixed for wall functions). Kernel:
-    !! generated leaf flux_map_energy_3d. B enters pointwise: every per-cell
+    !! generated leaf flux_map_energy_3d_batch. B enters pointwise: every per-cell
     !! projection tried in 3D was unstable (docs/flux-map.md).
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use fortfem_spline_eval, only: spline_quadrature_t, spline_cell_xi_basis
@@ -33,8 +33,8 @@ module milca_flux_map_3d
     use fortfem_constrained_newton, only: newton_constraints_t, newton_report_t, &
         newton_constraints_init
     use milca_flux_map, only: flux_map_profiles, flux_map_newton, flux_map_gauge_row
-    use milca_flux_map_leaves, only: flux_map_energy_3d, flux_map_energy_3d_value, &
-        flux_map_energy_3d_gradient, flux_map_gauge_moment
+    use milca_flux_map_leaves, only: flux_map_energy_3d_batch, &
+        flux_map_energy_3d_value_batch, flux_map_energy_3d_gradient_batch, flux_map_gauge_moment
     implicit none
     private
 
@@ -311,7 +311,10 @@ contains
                                  ax(:), ay(:), bx(:), by(:), lam(:), mw(:, :), gsec(:, :), &
                                  hs(:, :), lm(:), ltab(:, :, :), mloc(:), turn(:), &
                                  trial_jets(:, :), weighted_jets(:, :), &
-                                 label_basis(:, :), label_weighted(:, :), label_product(:, :)
+                                 label_basis(:, :), label_weighted(:, :), label_product(:, :), &
+                                 jet(:, :), prof(:, :), val(:), grad(:, :), hess(:, :), &
+                                 st_sm(:, :), st_wt(:), st_sig(:), st_th(:), st_gsig(:, :), &
+                                 st_gth(:, :), st_sx(:, :, :, :), st_lam(:, :), st_mw(:, :, :)
         integer, allocatable :: ix(:), iy(:), idx(:), rows(:), cols(:)
         logical, allocatable :: is_w(:)
         real(dp) :: lt(fm%nt, 2), ht(fm%nt, 2), sk(2, fm%nt), gk(2, 2, fm%nt), sm(2), f(2, 2), &
@@ -319,7 +322,7 @@ contains
                     tau(3), gp(3), pr(3), w, wg(8), wh(36), h8(8, 8), ref, shift, k11, k12, &
                     vm(3), et(3), c3(3), gs(3), bv(3), bx3(3), ferr(2), sn, cs
         integer :: n0, nt, ntot, nqt, cell, q, p, m, i, j, k, a, b, c1, nloc, nsec, nl, &
-                   nz, blk, la, lb, nlmax, ia, ib, ng, nb, pair, label_rows, first, last
+                   nz, blk, la, lb, nlmax, ia, ib, ng, nb, pair, label_rows, first, last, npt, pt
         integer, parameter :: xjet(3) = [1, 3, 5], yjet(3) = [2, 6, 8]
         real(dp), pointer, contiguous :: v0(:, :, :)
         integer, pointer, contiguous :: d0(:)
@@ -427,6 +430,12 @@ contains
             nl = nsec*nt
             if (allocated(sx)) deallocate (sx, gsec, hs, idx, gloc)
             allocate (sx(8, nsec, 2), gsec(nsec, 2), hs(8, nsec), idx(nl), gloc(nl))
+            npt = quad%points_per_cell*nqt
+            if (allocated(jet)) deallocate (jet, prof, val, grad, hess, st_sm, st_wt, st_sig, &
+                st_th, st_gsig, st_gth, st_sx, st_lam, st_mw)
+            allocate (jet(npt, 9), prof(npt, 9), val(npt), grad(npt, 8), hess(npt, 36), &
+                st_sm(2, npt), st_wt(npt), st_sig(npt), st_th(npt), st_gsig(3, npt), &
+                st_gth(3, npt), st_sx(8, nsec, 2, npt), st_lam(nloc, npt), st_mw(3, nloc, npt))
             if (present(hessian)) then
                 if (allocated(am)) deallocate (am, blocks)
                 allocate (am(nsec, nsec, nqt, 4), blocks(nsec, nsec, nb))
@@ -506,23 +515,55 @@ contains
                     end if
                     s = u(1)**2 + u(2)**2
                     call profiles(s, tau, gp, pr)
-                    if (present(hessian)) then
-                        call flux_map_energy_3d(sm(1), u(1), u(2), u(3), u(4), u(5), u(6), u(7), &
-                            u(8), tau(1), tau(2), tau(3), gp(1), gp(2), gp(3), pr(1), pr(2), pr(3), &
-                            w, wg(1), wg(2), wg(3), wg(4), wg(5), wg(6), wg(7), wg(8), wh(1), &
-                            wh(2), wh(3), wh(4), wh(5), wh(6), wh(7), wh(8), wh(9), wh(10), &
-                            wh(11), wh(12), wh(13), wh(14), wh(15), wh(16), wh(17), wh(18), &
-                            wh(19), wh(20), wh(21), wh(22), wh(23), wh(24), wh(25), wh(26), &
-                            wh(27), wh(28), wh(29), wh(30), wh(31), wh(32), wh(33), wh(34), &
-                            wh(35), wh(36))
-                    else if (derivs) then
-                        call flux_map_energy_3d_gradient(sm(1), u(1), u(2), u(3), u(4), &
-                            u(5), u(6), u(7), u(8), tau(1), tau(2), tau(3), gp(1), gp(2), gp(3), &
-                            pr(1), pr(2), pr(3), w, wg(1), wg(2), wg(3), wg(4), wg(5), wg(6), wg(7), wg(8))
-                    else
-                        call flux_map_energy_3d_value(sm(1), u(1), u(2), u(3), u(4), &
-                            u(5), u(6), u(7), u(8), tau(1), gp(1), pr(1), w)
+                    pt = (q - 1)*nqt + m
+                    jet(pt, 1) = sm(1)
+                    jet(pt, 2:9) = u
+                    prof(pt, 1:3) = tau
+                    prof(pt, 4:6) = gp
+                    prof(pt, 7:9) = pr
+                    st_sm(:, pt) = sm
+                    st_wt(pt) = wt
+                    st_sig(pt) = sig
+                    st_th(pt) = th
+                    st_gsig(:, pt) = gsig
+                    st_gth(:, pt) = gth
+                    if (derivs .or. ng > 0) then
+                        st_sx(:, :, :, pt) = sx
+                        st_lam(:, pt) = lam
+                        st_mw(:, :, pt) = mw
                     end if
+                end do
+            end do
+            ! The generated energy kernel runs once over all points of the cell.
+            if (present(hessian)) then
+                call flux_map_energy_3d_batch(npt, jet, prof, val, grad, hess)
+            else if (derivs) then
+                call flux_map_energy_3d_gradient_batch(npt, jet, prof, val, grad)
+            else
+                call flux_map_energy_3d_value_batch(npt, jet, prof, val)
+            end if
+            do q = 1, quad%points_per_cell
+                do m = 1, nqt
+                    pt = (q - 1)*nqt + m
+                    t = (m - 1)/real(nqt, dp)
+                    lt = ltab(:, :, m)
+                    sm = st_sm(:, pt)
+                    wt = st_wt(pt)
+                    u = jet(pt, 2:9)
+                    tau = prof(pt, 1:3)
+                    gp = prof(pt, 4:6)
+                    sig = st_sig(pt)
+                    th = st_th(pt)
+                    gsig = st_gsig(:, pt)
+                    gth = st_gth(:, pt)
+                    if (derivs .or. ng > 0) then
+                        sx = st_sx(:, :, :, pt)
+                        lam = st_lam(:, pt)
+                        mw = st_mw(:, :, pt)
+                    end if
+                    w = val(pt)
+                    if (derivs) wg = grad(pt, :)
+                    if (present(hessian)) wh = hess(pt, :)
                     energy = energy + wt*w
                     if (ng > 0) then
                         ! the wall functions of plane 1
