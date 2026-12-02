@@ -380,6 +380,47 @@ spatial error of the field exceeds the content of the omitted harmonics
 n >= 2. Three modes at P3 bring the field-pitch error below the angle
 uncertainty of the fit.
 
+### Island orbit derivatives
+
+`milca_island_sensitivity` differentiates an N-turn periodic orbit
+$z^* = M(z^*;\kappa)$, $z = (R, Z)$, and its residue $r$ with respect to
+parameters $\kappa_p$ of B. The field supplies its (R, Z) jet to second
+order (`field_jet_t`), and each parameter a tangent field
+$\partial B/\partial\kappa_p$ with its first derivatives. Along the orbit of
+$f = R\,(B_R, B_Z)/B_\phi$, with $A = D_z f$ and $\phi$ as time,
+
+$$\Phi' = A\Phi,\qquad H_{ijk}' = A_{il}H_{ljk} + \partial_{lm}f_i\,\Phi_{lj}\Phi_{mk}, \tag{I1}$$
+
+$$s_p' = A s_p + \partial_{\kappa_p}f,\qquad G_p' = A G_p + \left(\partial_{lm}f\,s_{p,m} + D_z\partial_{\kappa_p}f\right)\Phi, \tag{I2}$$
+
+from $\Phi = I$ and $H = s = G = 0$ give $DM = \Phi$, $D^2M = H$,
+$\partial_\kappa M = s$ and $\partial_\kappa DM = G$ after N turns. Then
+
+$$(DM - I)\,\frac{dz^*}{d\kappa_p} = -s_p, \tag{I3}$$
+
+$$\frac{d\,DM}{d\kappa_p} = G_p + H\,\frac{dz^*}{d\kappa_p},\qquad \frac{dr}{d\kappa_p} = -\frac14\operatorname{tr}\frac{d\,DM}{d\kappa_p}. \tag{I4}$$
+
+The chain rule from the B jet to the f jet and the coil-segment jet are
+FortSym leaves. Newton with the variational $DM$ finds $z^*$ and is not
+differentiated. On a fixed-step schedule the Cash--Karp steps of the
+augmented system are the exact derivatives of the discrete map; adaptive
+steps give those of the continuous map within the tolerances. A parabolic
+orbit, $\det(DM - I) = 0$, has no tangent. `coil_jet_field_t`, the
+straight-segment coil field plus $F/R$, is linear in the currents and $F$,
+so its tangents are the same type with unit weight.
+
+- Pendulum oracle (2 turns): $dz^*/d\alpha$, $dz^*/d\varepsilon = 0$ and
+  $dr/d\varepsilon$ at the O- and X-points agree with the closed forms to
+  $10^{-10}$.
+- NN1 filament, O- and X-point, current and $F$: central differences of
+  re-solved orbits converge as $h^2$ to a relative error of $10^{-9}$ for
+  $z^*$ and $10^{-9}$ to $10^{-8}$ for $r$. $I\partial_I + F\partial_F$
+  vanishes to $10^{-13}$, as scaling B leaves the field lines unchanged.
+
+The finite-time libration width has no derivative. FEEC fields do not
+provide the jet: their tangential components jump across faces, which
+adds saltation terms to (I1) and (I2).
+
 ## Exact coil field in the coil box
 
 The coil box (`coil_box_equilibrium`) splits the field into the coil field

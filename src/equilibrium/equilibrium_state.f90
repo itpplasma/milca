@@ -15,7 +15,7 @@ module milca_equilibrium_state
     implicit none
     private
     public :: equilibrium_field_t, labelled_field_t, equilibrium_state_t
-    public :: flux_labelled_field_t
+    public :: flux_labelled_field_t, field_jet_t
 
     ! Rows of the batched point evaluation values(EQ_VALUES, n): cylindrical
     ! B components (R, Z, phi), pressure, absolute poloidal flux and its
@@ -23,6 +23,9 @@ module milca_equilibrium_state
     integer, parameter, public :: EQ_BR = 1, EQ_BZ = 2, EQ_BPHI = 3, EQ_P = 4, &
         EQ_PSI = 5, EQ_PSI_R = 6, EQ_PSI_Z = 7, EQ_VALUES = 7
     integer, parameter, public :: EQ_GAUGE_AXIS = 1, EQ_GAUGE_BOUNDARY = 2
+    ! Columns of a field jet: value, d/dR, d/dZ, d2/dR2, d2/dRdZ, d2/dZ2.
+    integer, parameter, public :: EQ_JET_R = 2, EQ_JET_Z = 3, EQ_JET_RR = 4, &
+        EQ_JET_RZ = 5, EQ_JET_ZZ = 6, EQ_JET = 6
     ! Status of a label primitive the lane does not provide.
     integer, parameter, public :: EQ_UNAVAILABLE = -1
 
@@ -30,6 +33,13 @@ module milca_equilibrium_state
     type, abstract :: equilibrium_field_t
     contains
         procedure(field_sample), deferred :: sample
+    end type
+
+    ! A field with its (R, Z) derivatives to second order at fixed phi, for
+    ! the variational equations of the field-line map.
+    type, abstract, extends(equilibrium_field_t) :: field_jet_t
+    contains
+        procedure(field_jet), deferred :: jet
     end type
 
     ! A field with the label primitives of the D7 readback of axisymmetric
@@ -70,6 +80,16 @@ module milca_equilibrium_state
             real(dp), intent(in) :: points(:, :)
             real(dp), intent(out) :: values(:, :)
             integer, intent(out) :: statuses(:)
+        end subroutine
+
+        ! jet(:, 1) = (B_R, B_Z, B_phi) at point = (R, Z, phi), the other
+        ! columns its derivatives (EQ_JET_*); status /= 0 outside the domain.
+        subroutine field_jet(field, point, jet, status)
+            import :: field_jet_t, dp, EQ_JET
+            class(field_jet_t), intent(in) :: field
+            real(dp), intent(in) :: point(3)
+            real(dp), intent(out) :: jet(3, EQ_JET)
+            integer, intent(out) :: status
         end subroutine
 
         subroutine field_label_axis(field, axis, psi_axis, status)

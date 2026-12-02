@@ -1,6 +1,7 @@
 program gen_nonnested
     use fortsym_expr, only: expr_t, sym, num, sqrt, pi_expr, operator(+), &
         operator(-), operator(*), operator(/), operator(**)
+    use fortsym_products, only: jvp
     use milca_gen_support, only: leaf_writer_t, fortsym_revision
     implicit none
     type(leaf_writer_t) :: w
@@ -38,6 +39,7 @@ program gen_nonnested
     velocity = [r*br/(b0 + bp), r*bz/(b0 + bp)]
     call w%emit('fieldline_velocity', ['r ', 'br', 'bz', 'bp', 'b0'], &
         ['vr', 'vz'], velocity, ad=.true.)
+    call emit_fieldline_jets()
     gauge = [r*bz/n, 0 - r*br/n]
     call w%emit('vacuum_gauge', ['r ', 'br', 'bz', 'n '], ['ar', 'az'], &
         gauge, ad=.true.)
@@ -176,6 +178,58 @@ program gen_nonnested
     call w%line('end module milca_nonnested_leaves')
     call w%close()
 contains
+    subroutine emit_fieldline_jets()
+        ! Chain rule of fieldline_velocity as JVPs in the jet symbols: the
+        ! (R, Z) derivatives of B to second order give those of the velocity,
+        ! and a tangent field dB with its first derivatives gives the
+        ! parameter derivative of the velocity and of its gradient.
+        character(*), parameter :: c(3) = ['r', 'z', 'p'], ax(2) = ['r', 'z']
+        character(*), parameter :: hx(3) = ['rr', 'rz', 'zz']
+        type(expr_t) :: b(3), d1(3, 2), d2(3, 3), tb(3), td(3, 2), e(2)
+        type(expr_t) :: g(2, 2), h(2, 3), t(2), tg(2, 2)
+        character(8) :: args(20)
+        integer :: i, a, k, pair(2, 3)
+        pair = reshape([1, 1, 1, 2, 2, 2], [2, 3])
+        b = [br, bz, bp]
+        args(:5) = [character(8) :: 'r', 'br', 'bz', 'bp', 'b0']
+        do i = 1, 3
+            do a = 1, 2
+                args(5 + 3*(a - 1) + i) = 'b'//c(i)//'_'//ax(a)
+                d1(i, a) = sym(trim(args(5 + 3*(a - 1) + i)))
+                td(i, a) = sym('d'//trim(args(5 + 3*(a - 1) + i)))
+            end do
+            do k = 1, 3
+                args(11 + 3*(k - 1) + i) = 'b'//c(i)//'_'//hx(k)
+                d2(i, k) = sym(trim(args(11 + 3*(k - 1) + i)))
+            end do
+            tb(i) = sym('db'//c(i))
+        end do
+        e = [num(1), num(0)]
+        do a = 1, 2
+            g(:, a) = jvp(velocity, [r, b], [e(a), d1(:, a)])
+        end do
+        do k = 1, 3
+            h(:, k) = jvp(g(:, pair(1, k)), [r, b, d1(:, pair(1, k))], &
+                [e(pair(2, k)), d1(:, pair(2, k)), d2(:, k)])
+        end do
+        t = jvp(velocity, b, tb)
+        do a = 1, 2
+            tg(:, a) = jvp(t, [r, b, tb], [e(a), d1(:, a), td(:, a)])
+        end do
+        call w%emit('fieldline_jet', args, [character(8) :: 'vr', 'vz', &
+            'vr_r', 'vz_r', 'vr_z', 'vz_z', 'vr_rr', 'vz_rr', 'vr_rz', 'vz_rz', &
+            'vr_zz', 'vz_zz'], [velocity, g(:, 1), g(:, 2), h(:, 1), h(:, 2), &
+            h(:, 3)])
+        do i = 1, 3
+            args(11 + i) = 'db'//c(i)
+            do a = 1, 2
+                args(14 + 3*(a - 1) + i) = 'db'//c(i)//'_'//ax(a)
+            end do
+        end do
+        call w%emit('fieldline_tangent_jet', args, [character(8) :: 'dvr', &
+            'dvz', 'dvr_r', 'dvz_r', 'dvr_z', 'dvz_z'], [t, tg(:, 1), tg(:, 2)])
+    end subroutine
+
     function cross(a, b) result(c)
         type(expr_t), intent(in) :: a(3), b(3)
         type(expr_t) :: c(3)
