@@ -96,6 +96,13 @@ module milca_spline_fourier_flux_map
         real(dp) :: energy_s = 0, hessian_s = 0, factor_s = 0
     end type
 
+    type :: kernel_work_t
+        ! Batch-kernel columns over the points of one plane grid, and cos, sin
+        ! of theta + T there. One per thread, reused for every radial point.
+        real(dp), allocatable :: jet(:, :), prof(:, :), val(:), grad(:, :), hess(:, :), &
+            cs(:), sn(:)
+    end type
+
 contains
 
     pure integer function sfu_dof(fm, slot, mode, field) result(dof)
@@ -271,7 +278,7 @@ contains
         end do
     end subroutine
 
-    subroutine point_kernels(fm, r, lv, bw, order, w, jac, g, h)
+    subroutine point_kernels(fm, r, lv, bw, order, work, w, jac, g, h)
         ! Energy density per d rho d theta d phi at the angle points (i, j) of
         ! radial point r, and its first (order >= 1) and second (order 2)
         ! derivatives in the local variables. The generated energy kernel runs
@@ -280,39 +287,46 @@ contains
         type(sfu_map_t), intent(in) :: fm
         integer, intent(in) :: r, order
         real(dp), intent(in) :: lv(:, :, :), bw(0:1)
+        type(kernel_work_t), intent(inout) :: work
         real(dp), intent(out) :: w(:, :), jac(:, :), g(:, :, :)
         real(dp), intent(out), optional :: h(:, :, :, :)
-        real(dp), allocatable :: jet(:, :), prof(:, :), val(:), grad(:, :), hess(:, :)
-        real(dp) :: rr(8), q(8), a(8, 8), g8(8), h8(8, 8), gr(8), hr(8, 8), jl(8, nl)
+        real(dp) :: rr(8), q(8), a(8, 8), g8(8), h8(8, 8), gr(8), hr(8, 8), jl(8, nl), lp(nl)
         real(dp) :: d2(8, 3, 3), tau(3), gp(3), pr(3), s, cs, sn, th, b, bp, dd, tt, tp
         integer :: n, p, i, j, m, k, nt
         nt = size(lv, 1)
         n = nt*size(lv, 2)
-        allocate (jet(n, 9), prof(n, 9), val(n), grad(n, 8), hess(n, 36))
+        call kernel_work_size(work, n, 9, 8, merge(36, 0, order >= 2))
         do j = 1, size(lv, 2)
             do i = 1, nt
                 p = i + (j - 1)*nt
                 q = fm%chart(i, j, r, :)
-                call reference_jet(fm, i, lv(i, j, :), bw, rr, jl)
+                lp = lv(i, j, :)
+                th = fm%b%theta(i) + lp(9)
+                work%cs(p) = cos(th); work%sn(p) = sin(th)
+                call reference_jet(lp, bw, work%cs(p), work%sn(p), rr, jl)
                 call chart_transform(q, a, dd)
                 g8 = matmul(a, rr)
                 s = g8(1)**2 + g8(2)**2
                 call sfu_profiles(fm, s, tau, gp, pr)
-                jet(p, 1) = q(1)
-                jet(p, 2:9) = g8
-                prof(p, 1:3) = tau
-                prof(p, 4:6) = gp
-                prof(p, 7:9) = pr
+                work%jet(p, 1) = q(1)
+                work%jet(p, 2:9) = g8
+                work%prof(p, 1:3) = tau
+                work%prof(p, 4:6) = gp
+                work%prof(p, 7:9) = pr
             end do
         end do
         select case (order)
         case (0)
-            call flux_map_energy_3d_value_batch(n, jet, prof, val)
+            call flux_map_energy_3d_value_batch(n, work%jet, work%prof, work%val)
         case (1)
-            call flux_map_energy_3d_gradient_batch(n, jet, prof, val, grad)
+            call flux_map_energy_3d_gradient_batch(n, work%jet, work%prof, work%val, work%grad)
         case default
-            call flux_map_energy_3d_batch(n, jet, prof, val, grad, hess)
+            call flux_map_energy_3d_batch(n, work%jet, work%prof, work%val, work%grad, work%hess)
         end select
+        if (order == 0) then
+            g = 0
+            if (present(h)) h = 0
+        end if
         b = bw(0); bp = bw(1)
         do j = 1, size(lv, 2)
             do i = 1, nt
@@ -320,14 +334,12 @@ contains
                 q = fm%chart(i, j, r, :)
                 call chart_transform(q, a, dd)
                 jac(i, j) = abs(dd)
-                w(i, j) = val(p)*jac(i, j)
-                if (order == 0) then
-                    g(i, j, :) = 0
-                    if (present(h)) h(i, j, :, :) = 0
-                    cycle
-                end if
-                call reference_jet(fm, i, lv(i, j, :), bw, rr, jl)
-                gr = grad(p, :)
+                w(i, j) = work%val(p)*jac(i, j)
+                if (order == 0) cycle
+                lp = lv(i, j, :)
+                cs = work%cs(p); sn = work%sn(p)
+                call reference_jet(lp, bw, cs, sn, rr, jl)
+                gr = work%grad(p, :)
                 ! to the reference variables (linear, the chart is fixed)
                 gr = matmul(transpose(a), gr)*jac(i, j)
                 ! reference variables in the local ones; T_theta, T_phi enter linearly
@@ -335,16 +347,14 @@ contains
                 if (order < 2) cycle
                 k = 0
                 do m = 1, 8
-                    h8(m, m:8) = hess(p, k + 1:k + 9 - m)
-                    h8(m:8, m) = hess(p, k + 1:k + 9 - m)
+                    h8(m, m:8) = work%hess(p, k + 1:k + 9 - m)
+                    h8(m:8, m) = work%hess(p, k + 1:k + 9 - m)
                     k = k + 9 - m
                 end do
                 hr = matmul(transpose(a), matmul(h8, a))*jac(i, j)
                 h(i, j, :, :) = matmul(transpose(jl), matmul(hr, jl))
                 ! second derivatives of the reference variables in (T, T_theta, T_phi)
-                th = fm%b%theta(i) + lv(i, j, 9)
-                cs = cos(th); sn = sin(th)
-                tt = 1 + lv(i, j, 10); tp = lv(i, j, 11)
+                tt = 1 + lp(10); tp = lp(11)
                 d2 = 0
                 d2(:, 1, 1) = [-b*cs, -b*sn, -bp*cs, b*sn*tt, b*sn*tp, -bp*sn, -b*cs*tt, -b*cs*tp]
                 d2(4, 1, 2) = -b*cs; d2(7, 1, 2) = -b*sn
@@ -357,6 +367,19 @@ contains
                 end do
             end do
         end do
+    end subroutine
+
+    subroutine kernel_work_size(work, n, njet, ngrad, nhess)
+        ! Reallocates work only when the point count or a column count changes.
+        type(kernel_work_t), intent(inout) :: work
+        integer, intent(in) :: n, njet, ngrad, nhess
+        if (allocated(work%jet)) then
+            if (size(work%jet, 1) == n .and. size(work%jet, 2) == njet .and. &
+                size(work%grad, 2) == ngrad .and. size(work%hess, 2) >= nhess) return
+            deallocate (work%jet, work%prof, work%val, work%grad, work%hess, work%cs, work%sn)
+        end if
+        allocate (work%jet(n, njet), work%prof(n, 9), work%val(n), work%grad(n, ngrad), &
+            work%hess(n, nhess), work%cs(n), work%sn(n))
     end subroutine
 
     pure subroutine chart_transform(q, a, dd)
@@ -373,18 +396,15 @@ contains
         a(6:8, 6:8) = a(3:5, 3:5)
     end subroutine
 
-    subroutine reference_jet(fm, i, lv, bw, rr, jl)
+    pure subroutine reference_jet(lv, bw, cs, sn, rr, jl)
         ! rr = (x, y, x_rho, x_theta, x_phi, y_rho, y_theta, y_phi) of u at a
         ! point from the local variables lv, the wall term B_N (cos, sin)
-        ! (theta + T) included, and jl = d rr/d lv.
-        type(sfu_map_t), intent(in) :: fm
-        integer, intent(in) :: i
-        real(dp), intent(in) :: lv(nl), bw(0:1)
+        ! (theta + T) included with cs, sn = cos, sin(theta + T), and
+        ! jl = d rr/d lv.
+        real(dp), intent(in) :: lv(nl), bw(0:1), cs, sn
         real(dp), intent(out) :: rr(8), jl(8, nl)
-        real(dp) :: b, bp, th, cs, sn, tt, tp
+        real(dp) :: b, bp, tt, tp
         b = bw(0); bp = bw(1)
-        th = fm%b%theta(i) + lv(9)
-        cs = cos(th); sn = sin(th)
         tt = 1 + lv(10); tp = lv(11)
         rr = [lv(1) + b*cs, lv(5) + b*sn, lv(2) + bp*cs, lv(3) - b*sn*tt, lv(4) - b*sn*tp, &
               lv(6) + bp*sn, lv(7) + b*cs*tt, lv(8) + b*cs*tp]
@@ -396,7 +416,7 @@ contains
         jl(5, 11) = -b*sn; jl(8, 11) = b*cs
     end subroutine
 
-    subroutine chart_kernels(fm, r, lv, bw, gq, hlq, hqq)
+    subroutine chart_kernels(fm, r, lv, bw, work, gq, hlq, hqq)
         ! Derivatives of the energy density per d rho d theta d phi in the
         ! chart jet q (F4, F5) at the angle points (i, j) of radial point r:
         ! gq = dw/dq, hlq = d2w/dlv dq, hqq = d2w/dq2. The generated chart
@@ -404,40 +424,44 @@ contains
         type(sfu_map_t), intent(in) :: fm
         integer, intent(in) :: r
         real(dp), intent(in) :: lv(:, :, :), bw(0:1)
+        type(kernel_work_t), intent(inout) :: work
         real(dp), intent(out) :: gq(:, :, :), hlq(:, :, :, :), hqq(:, :, :, :)
-        real(dp), allocatable :: jet(:, :), prof(:, :), val(:), grad(:, :), hess(:, :)
-        real(dp) :: rr(8), q(8), jl(8, nl), tau(3), gp(3), pr(3), s, sg, h16(16, 16)
+        real(dp) :: rr(8), q(8), jl(8, nl), lp(nl), tau(3), gp(3), pr(3), s, sg, th, h16(16, 16)
         integer :: n, p, i, j, m, k, nt
         nt = size(lv, 1)
         n = nt*size(lv, 2)
-        allocate (jet(n, 16), prof(n, 9), val(n), grad(n, 16), hess(n, 136))
+        call kernel_work_size(work, n, 16, 16, 136)
         do j = 1, size(lv, 2)
             do i = 1, nt
                 p = i + (j - 1)*nt
-                call reference_jet(fm, i, lv(i, j, :), bw, rr, jl)
+                lp = lv(i, j, :)
+                th = fm%b%theta(i) + lp(9)
+                work%cs(p) = cos(th); work%sn(p) = sin(th)
+                call reference_jet(lp, bw, work%cs(p), work%sn(p), rr, jl)
                 s = rr(1)**2 + rr(2)**2
                 call sfu_profiles(fm, s, tau, gp, pr)
-                jet(p, 1:8) = rr
-                jet(p, 9:16) = fm%chart(i, j, r, :)
-                prof(p, 1:3) = tau
-                prof(p, 4:6) = gp
-                prof(p, 7:9) = pr
+                work%jet(p, 1:8) = rr
+                work%jet(p, 9:16) = fm%chart(i, j, r, :)
+                work%prof(p, 1:3) = tau
+                work%prof(p, 4:6) = gp
+                work%prof(p, 7:9) = pr
             end do
         end do
-        call flux_map_energy_chart_batch(n, jet, prof, val, grad, hess)
+        call flux_map_energy_chart_batch(n, work%jet, work%prof, work%val, work%grad, work%hess)
         do j = 1, size(lv, 2)
             do i = 1, nt
                 p = i + (j - 1)*nt
                 q = fm%chart(i, j, r, :)
-                call reference_jet(fm, i, lv(i, j, :), bw, rr, jl)
+                lp = lv(i, j, :)
+                call reference_jet(lp, bw, work%cs(p), work%sn(p), rr, jl)
                 k = 0
                 do m = 1, 16
-                    h16(m, m:16) = hess(p, k + 1:k + 17 - m)
-                    h16(m:16, m) = hess(p, k + 1:k + 17 - m)
+                    h16(m, m:16) = work%hess(p, k + 1:k + 17 - m)
+                    h16(m:16, m) = work%hess(p, k + 1:k + 17 - m)
                     k = k + 17 - m
                 end do
                 sg = sign(1.0_dp, q(2)*q(7) - q(3)*q(6))
-                gq(i, j, :) = sg*grad(p, 9:16)
+                gq(i, j, :) = sg*work%grad(p, 9:16)
                 hlq(i, j, :, :) = sg*matmul(transpose(jl), h16(1:8, 9:16))
                 hqq(i, j, :, :) = sg*h16(9:16, 9:16)
             end do
@@ -485,49 +509,79 @@ contains
     subroutine sfu_energy(fm, energy, status, gradient, magnetic)
         ! W over the torus and its gradient in the regular coefficients (zero
         ! on the fixed ones). status SFU_FOLDED when u reverses orientation at
-        ! a quadrature point.
+        ! a quadrature point. Radial points run in parallel and each thread
+        ! sums its own gradient, because colouring the elements keeps only
+        ! nelem/(p + 1) threads busy. Points are taken in colour order with
+        ! one energy sum per colour, so that one thread reproduces the
+        ! coloured sums bit for bit.
         type(sfu_map_t), intent(inout) :: fm
         real(dp), intent(out) :: energy
         integer, intent(out) :: status
         real(dp), intent(out), optional :: gradient(:, :, :), magnetic
         real(dp) :: lv(fm%b%ntheta, fm%b%nphi, nl), gp(fm%b%ntheta, fm%b%nphi, nl), bw(0:1)
-        real(dp) :: w(fm%b%ntheta, fm%b%nphi), jac(fm%b%ntheta, fm%b%nphi)
+        real(dp), allocatable :: w(:, :), jac(:, :), gsum(:, :, :)
         real(dp) :: weight, wsum, psum, jmin, det, s, tau(3), gq(3), pr(3)
-        integer :: r, i, j, color, ee, p, order
+        real(dp) :: wc(0:fm%b%degree), pc(0:fm%b%degree)
+        integer :: rs(fm%b%nelem*fm%b%ngauss), r, i, j, k, c, ee, p, order
         logical :: want
-        want = present(gradient)
-        order = merge(1, 0, want)
-        if (want) gradient = 0
         p = fm%b%degree
-        wsum = 0; psum = 0; jmin = huge(1.0_dp)
-        do color = 0, p
-            !$omp parallel do schedule(dynamic) default(shared) &
-            !$omp private(ee, r, lv, gp, bw, w, jac, weight, det, i, j, &
-            !$omp s, tau, gq, pr) reduction(+:wsum, psum) reduction(min:jmin)
+        k = 0
+        do c = 0, p
             do ee = 1, fm%b%nelem
-                if (mod(ee, p + 1) /= color) cycle
+                if (mod(ee, p + 1) /= c) cycle
                 do r = (ee - 1)*fm%b%ngauss + 1, ee*fm%b%ngauss
-                    call point_values(fm, r, lv, bw)
-                    weight = fm%b%wrad(r)*4*pi**2/(fm%b%ntheta*fm%b%nphi)
-                    call point_kernels(fm, r, lv, bw, order, w, jac, gp)
-                    do j = 1, fm%b%nphi
-                        do i = 1, fm%b%ntheta
-                            wsum = wsum + weight*w(i, j)
-                            call oriented_jacobian(fm, r, i, j, lv(i, j, :), bw, det)
-                            jmin = min(jmin, det)
-                            if (present(magnetic)) then
-                                s = (lv(i, j, 1) + bw(0)*cos(fm%b%theta(i) + lv(i, j, 9)))**2 &
-                                    + (lv(i, j, 5) + bw(0)*sin(fm%b%theta(i) + lv(i, j, 9)))**2
-                                call sfu_profiles(fm, s, tau, gq, pr)
-                                psum = psum + weight*pr(1)*jac(i, j)*fm%chart(i, j, r, 1)
-                            end if
-                        end do
-                    end do
-                    if (want) call assemble(fm, r, bw, weight, gp, gradient)
+                    k = k + 1
+                    rs(k) = r
                 end do
             end do
-            !$omp end parallel do
         end do
+        want = present(gradient)
+        order = merge(1, 0, want)
+        if (want) then
+            allocate (gsum, mold=gradient)
+        else
+            allocate (gsum(0, 0, 0))
+        end if
+        gsum = 0
+        wc = 0; pc = 0; jmin = huge(1.0_dp)
+        !$omp parallel default(shared) &
+        !$omp private(r, c, lv, gp, bw, w, jac, weight, det, i, j, &
+        !$omp s, tau, gq, pr) reduction(+:wc, pc, gsum) reduction(min:jmin)
+        block
+            type(kernel_work_t) :: work
+            allocate (w(fm%b%ntheta, fm%b%nphi), jac(fm%b%ntheta, fm%b%nphi))
+            !$omp do schedule(dynamic)
+            do k = 1, size(rs)
+                r = rs(k)
+                c = mod((r - 1)/fm%b%ngauss + 1, p + 1)
+                call point_values(fm, r, lv, bw)
+                weight = fm%b%wrad(r)*4*pi**2/(fm%b%ntheta*fm%b%nphi)
+                call point_kernels(fm, r, lv, bw, order, work, w, jac, gp)
+                do j = 1, fm%b%nphi
+                    do i = 1, fm%b%ntheta
+                        wc(c) = wc(c) + weight*w(i, j)
+                        call oriented_jacobian(fm, r, i, j, lv(i, j, :), bw, det)
+                        jmin = min(jmin, det)
+                        if (present(magnetic)) then
+                            s = (lv(i, j, 1) + bw(0)*cos(fm%b%theta(i) + lv(i, j, 9)))**2 &
+                                + (lv(i, j, 5) + bw(0)*sin(fm%b%theta(i) + lv(i, j, 9)))**2
+                            call sfu_profiles(fm, s, tau, gq, pr)
+                            pc(c) = pc(c) + weight*pr(1)*jac(i, j)*fm%chart(i, j, r, 1)
+                        end if
+                    end do
+                end do
+                if (want) call assemble(fm, r, bw, weight, gp, gsum)
+            end do
+            !$omp end do
+            deallocate (w, jac)
+        end block
+        !$omp end parallel
+        wsum = 0; psum = 0
+        do c = 0, p
+            wsum = wsum + wc(c)
+            psum = psum + pc(c)
+        end do
+        if (want) gradient = gsum
         energy = wsum
         if (present(magnetic)) magnetic = wsum + psum
         fm%min_jacobian = jmin
@@ -600,55 +654,60 @@ contains
         do color = 0, p
             !$omp parallel default(shared) private(ee, r, lv, hp, gc, bw, w, jac, gl, weight, &
             !$omp hm, t, i, j, l, ll, e, c, cc, aa, bb, k, kk, va, vb, wall)
-            allocate (lv(fm%b%ntheta, fm%b%nphi, nl), hp(fm%b%ntheta, fm%b%nphi, nl, nl))
-            allocate (w(fm%b%ntheta, fm%b%nphi), jac(fm%b%ntheta, fm%b%nphi), &
-                gl(fm%b%ntheta, fm%b%nphi, nl))
-            allocate (gc(nm, nm, 5, 5), hm(-2*fm%b%mpol:2*fm%b%mpol, -2*fm%b%ntor:2*fm%b%ntor))
-            allocate (t(fm%b%ntheta, -2*fm%b%ntor:2*fm%b%ntor))
-            !$omp do schedule(dynamic)
-            do ee = 1, fm%b%nelem
-                if (mod(ee, p + 1) /= color) cycle
-                do r = (ee - 1)*fm%b%ngauss + 1, ee*fm%b%ngauss
-                    call point_values(fm, r, lv, bw)
-                    wall = bw(0) /= 0 .or. bw(1) /= 0
-                    weight = fm%b%wrad(r)*4*pi**2/(fm%b%ntheta*fm%b%nphi)
-                    call point_kernels(fm, r, lv, bw, 2, w, jac, gl, hp)
-                    hp = weight*hp
-                    gc = 0
-                    do ll = 1, nl
-                        if (lfield(ll) == 3 .and. .not. wall) cycle
-                        do l = 1, ll
-                            if (lfield(l) == 3 .and. .not. wall) cycle
-                            t = matmul(cmplx(hp(:, :, l, ll), 0, dp), fm%b%eph)
-                            hm = matmul(transpose(fm%b%eth), t)
-                            call add_pair(l, ll, hm, gc)
+            block
+                type(kernel_work_t) :: work
+                allocate (lv(fm%b%ntheta, fm%b%nphi, nl), hp(fm%b%ntheta, fm%b%nphi, nl, nl))
+                allocate (w(fm%b%ntheta, fm%b%nphi), jac(fm%b%ntheta, fm%b%nphi), &
+                    gl(fm%b%ntheta, fm%b%nphi, nl))
+                allocate (gc(nm, nm, 5, 5), hm(-2*fm%b%mpol:2*fm%b%mpol, -2*fm%b%ntor:2*fm%b%ntor))
+                allocate (t(fm%b%ntheta, -2*fm%b%ntor:2*fm%b%ntor))
+                !$omp do schedule(dynamic)
+                do ee = 1, fm%b%nelem
+                    if (mod(ee, p + 1) /= color) cycle
+                    do r = (ee - 1)*fm%b%ngauss + 1, ee*fm%b%ngauss
+                        call point_values(fm, r, lv, bw)
+                        wall = bw(0) /= 0 .or. bw(1) /= 0
+                        weight = fm%b%wrad(r)*4*pi**2/(fm%b%ntheta*fm%b%nphi)
+                        call point_kernels(fm, r, lv, bw, 2, work, w, jac, gl, hp)
+                        hp = weight*hp
+                        gc = 0
+                        do ll = 1, nl
+                            if (lfield(ll) == 3 .and. .not. wall) cycle
+                            do l = 1, ll
+                                if (lfield(l) == 3 .and. .not. wall) cycle
+                                t = matmul(cmplx(hp(:, :, l, ll), 0, dp), fm%b%eph)
+                                hm = matmul(transpose(fm%b%eth), t)
+                                call add_pair(l, ll, hm, gc)
+                            end do
                         end do
-                    end do
-                    e = fm%b%elem(r)
-                    do cc = 1, 5
-                        if (cc == 5 .and. .not. wall) cycle
-                        do c = 1, 5
-                            if (c == 5 .and. .not. wall) cycle
-                            do bb = 0, merge(0, p, cc == 5)
-                                if (cc /= 5 .and. e + bb >= nb) cycle
-                                do kk = 1, nm
-                                    vb(kk) = merge(1.0_dp, fm%b%psi(bb, crho(cc), fm%b%m(kk), r), cc == 5)
-                                end do
-                                do aa = 0, merge(0, p, c == 5)
-                                    if (c /= 5 .and. e + aa >= nb) cycle
-                                    do k = 1, nm
-                                        va(k) = merge(1.0_dp, fm%b%psi(aa, crho(c), fm%b%m(k), r), c == 5)
+                        e = fm%b%elem(r)
+                        do cc = 1, 5
+                            if (cc == 5 .and. .not. wall) cycle
+                            do c = 1, 5
+                                if (c == 5 .and. .not. wall) cycle
+                                do bb = 0, merge(0, p, cc == 5)
+                                    if (cc /= 5 .and. e + bb >= nb) cycle
+                                    do kk = 1, nm
+                                        vb(kk) = merge(1.0_dp, fm%b%psi(bb, crho(cc), fm%b%m(kk), r), &
+                                            cc == 5)
                                     end do
-                                    call scatter(slot_of(c, e + aa), field_of(c), &
-                                        slot_of(cc, e + bb), field_of(cc), va, vb, gc(:, :, c, cc))
+                                    do aa = 0, merge(0, p, c == 5)
+                                        if (c /= 5 .and. e + aa >= nb) cycle
+                                        do k = 1, nm
+                                            va(k) = merge(1.0_dp, fm%b%psi(aa, crho(c), fm%b%m(k), r), &
+                                                c == 5)
+                                        end do
+                                        call scatter(slot_of(c, e + aa), field_of(c), &
+                                            slot_of(cc, e + bb), field_of(cc), va, vb, gc(:, :, c, cc))
+                                    end do
                                 end do
                             end do
                         end do
                     end do
                 end do
-            end do
-            !$omp end do
-            deallocate (lv, hp, gc, hm, t, w, jac, gl)
+                !$omp end do
+                deallocate (lv, hp, gc, hm, t, w, jac, gl)
+            end block
             !$omp end parallel
         end do
         do g = 1, ng
@@ -880,6 +939,7 @@ contains
             yw(:, :, :), a(:, :, :)
         real(dp) :: lv(fm%b%ntheta, fm%b%nphi, nl), bw(0:1)
         real(dp), allocatable :: gq(:, :, :), hlq(:, :, :, :), hqq(:, :, :, :)
+        type(kernel_work_t) :: work
         real(dp) :: weight, m8(8, 2*chart%nmode), ph, cs, sn, tm, tn
         integer :: nc, nr, r, i, j, c, k, f, slot
         status = SFU_BAD_INPUT
@@ -921,7 +981,7 @@ contains
         do r = 1, nr
             call point_values(fm, r, lv, bw)
             weight = fm%b%wrad(r)*4*pi**2/(fm%b%ntheta*fm%b%nphi)
-            call chart_kernels(fm, r, lv, bw, gq, hlq, hqq)
+            call chart_kernels(fm, r, lv, bw, work, gq, hlq, hqq)
             do j = 1, fm%b%nphi
                 do i = 1, fm%b%ntheta
                     gc = gc + weight*matmul(gq(i, j, :), dq(i, j, r, :, :))
