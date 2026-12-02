@@ -592,6 +592,10 @@ milca_test_labels(island_direct_coil_split fast CLASSES mhd
     TARGETS test_island_direct_coil_split)
 milca_test_labels(island_vacuum_seed_p3 fast CLASSES mhd
     TARGETS test_island_vacuum_oracle)
+foreach(case pendulum coil scan)
+    milca_test_labels(island_orbit_derivative_${case} fast CLASSES mhd
+        TARGETS test_island_orbit_derivative)
+endforeach()
 milca_test_labels(island_coarse_feec_map slow CLASSES mhd
     TARGETS test_island_vacuum_oracle)
 milca_test_labels(island_coarse_feec_map_p2 slow CLASSES mhd

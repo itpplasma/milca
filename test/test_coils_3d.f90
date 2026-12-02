@@ -210,30 +210,50 @@ contains
 
     subroutine test_curl_a()
         ! The closed-form A and B are independent formulas; curl A = B links them.
+        ! Limit per point: the stencil truncation (curl_2h - curl_h)/15
+        ! (Richardson, fourth order) plus its rounding 3 gamma S/h, from the
+        ! weights 18/12 per derivative, two derivatives per component and the
+        ! sum S of the nseg segment terms |A_s|, gamma = (nseg + 10) 2^-53.
         type(coil_set_t) :: set
-        real(dp) :: w(9), p(3), h, g(3, 3), ap(3), am(3), ap2(3), am2(3), b(3), curla(3)
-        real(dp), parameter :: e(3, 3) = reshape([1, 0, 0, 0, 1, 0, 0, 0, 1], [3, 3])
-        integer :: i, trial
-        real(dp) :: err
+        real(dp) :: w(9), p(3), h, b(3), curla(3), coarse(3), terms, limit, ratio
+        integer :: trial, seg
         call tilted_coil_set(set, 9)
         w = 1.0e4_dp
         h = 2.5e-4_dp
-        err = 0
+        ratio = 0
         do trial = 1, 4
             p = [6.1_dp + 0.4_dp*trial, 1.7_dp - 0.5_dp*trial, 0.8_dp + 0.3_dp*trial]
-            do i = 1, 3
-                call coil_set_a_cart(set, w, p + h*e(:, i), ap)
-                call coil_set_a_cart(set, w, p - h*e(:, i), am)
-                call coil_set_a_cart(set, w, p + 2*h*e(:, i), ap2)
-                call coil_set_a_cart(set, w, p - 2*h*e(:, i), am2)
-                g(:, i) = (8*(ap - am) - (ap2 - am2))/(12*h) ! fourth order
-            end do
-            curla = [g(3, 2) - g(2, 3), g(1, 3) - g(3, 1), g(2, 1) - g(1, 2)]
+            curla = stencil_curl(set, w, p, h)
+            coarse = stencil_curl(set, w, p, 2*h)
             call coil_set_b_cart(set, w, p, b)
-            err = max(err, norm2(curla - b)/norm2(b))
+            terms = 0
+            do seg = 1, set%nseg
+                terms = terms + w(1)*norm2(segment_a(set%a(:, seg), set%l(:, seg), p))
+            end do
+            limit = norm2(coarse - curla)/15 &
+                    + 3*(set%nseg + 10)*epsilon(1.0_dp)/2*terms/h
+            print '(a,i0,3es11.3)', '  curl A point, error, limit, |B| (T): ', &
+                trial, norm2(curla - b), limit, norm2(b)
+            ratio = max(ratio, norm2(curla - b)/limit)
         end do
-        call check('|curl A - B| / |B|', err, 1.0e-10_dp)
+        call check('|curl A - B| / stencil limit', ratio, 1.0_dp)
     end subroutine
+
+    function stencil_curl(set, w, p, step) result(curl)
+        type(coil_set_t), intent(in) :: set
+        real(dp), intent(in) :: w(:), p(3), step
+        real(dp) :: curl(3), g(3, 3), ap(3), am(3), ap2(3), am2(3)
+        real(dp), parameter :: e(3, 3) = reshape([1, 0, 0, 0, 1, 0, 0, 0, 1], [3, 3])
+        integer :: i
+        do i = 1, 3
+            call coil_set_a_cart(set, w, p + step*e(:, i), ap)
+            call coil_set_a_cart(set, w, p - step*e(:, i), am)
+            call coil_set_a_cart(set, w, p + 2*step*e(:, i), ap2)
+            call coil_set_a_cart(set, w, p - 2*step*e(:, i), am2)
+            g(:, i) = (8*(ap - am) - (ap2 - am2))/(12*step)
+        end do
+        curl = [g(3, 2) - g(2, 3), g(1, 3) - g(3, 1), g(2, 1) - g(1, 2)]
+    end function
 
     subroutine tilted_coil_set(set, ncopy)
         !! ncopy exact 40-degree rotated copies of one nonplanar loop near R = 8.
