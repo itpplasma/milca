@@ -156,13 +156,17 @@ contains
         type(collop_species_t) :: sp(1)
         type(collop_grid_t) :: grid
         type(ntv_surface_t) :: sf
-        real(dp) :: lnl(1, 1), d2(1, 1, 3, 3), d3(1, 1, 3, 3), b(nt, nz), want(3, 3), &
-                    scale(3)
+        real(dp) :: lnl(1, 1), d2(1, 1, 3, 3), d3(1, 1, 3, 3), shifted(1, 1, 3, 3), &
+                    b(nt, nz), want(3, 3), scale(3), spread
         integer :: its, st, i, j
         call plasma(1e-3_dp, sp, lnl, grid)
+        ! chi = theta - nper zeta = 2 pi (i - j)/nt on this grid (nt = nz,
+        ! nper = 1). One sample per chi keeps b bit-equal along each diagonal:
+        ! d11 of the quasi-helical field responds to a symmetry breaking at
+        ! the rounding level of separately rounded cos arguments.
         do j = 1, nz
             do i = 1, nt
-                b(i, j) = 1 - eps*cos(2*pi*(i - 1)/nt - nper*2*pi*(j - 1)/(nz*nper))
+                b(i, j) = 1 - eps*cos(2*pi*modulo(i - j, nt)/nt)
             end do
         end do
         call ntv_surface_coefficients(b, nper, 1/iota, ig, kappa, sp, lnl, grid, &
@@ -186,8 +190,24 @@ contains
                 want(i, j) = scale(i)*scale(j)*d2(1, 1, i, j)
             end do
         end do
+        ! Both problems are then equal up to the rounding of their solves.
+        ! A one-point shift of the zeta grid, an exact symmetry, reorders the
+        ! 3D solve, and its spread measures that rounding; the factor 10
+        ! covers the 2D solve and a single-sample estimate.
+        call ntv_surface_coefficients(cshift(b, 1, 2), nper, 1/iota, ig, kappa, sp, lnl, &
+                                      grid, COLLOP_FULL, n_leg, shifted, its, st)
+        ok = st == NTV_OK
+        if (.not. ok) return
+        spread = epsilon(1.0_dp)
+        do j = 1, 3
+            do i = 1, 3
+                spread = max(spread, abs(shifted(1, 1, i, j) - d3(1, 1, i, j)) &
+                             /sqrt(abs(want(i, i)*want(j, j))))
+            end do
+        end do
+        print '(a,es10.2)', 'zeta-shift spread of the 3D solve ', spread
         ok = matrix_close('quasi-helical against the isomorphic tokamak', d3(1, 1, :, :), &
-                             want, 1e-10_dp)
+                             want, 10*spread)
     end function quasisymmetric
 
     logical function monoenergetic(electric) result(ok)
