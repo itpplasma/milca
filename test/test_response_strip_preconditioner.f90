@@ -13,7 +13,7 @@ program test_response_strip_preconditioner
     type(toroidal_strip_t) :: strip
     type(toroidal_strip_work_t) :: work
     type(strip_preconditioner_t) :: pc
-    type(toroidal_strip_status_t) :: st, baseline
+    type(toroidal_strip_status_t) :: st, baseline, probe
     type(response_fluid_equilibrium_t), allocatable :: eq(:, :)
     real(dp), allocatable :: radial(:), radius(:, :), inverse(:, :, :, :)
     real(dp), allocatable :: scale(:, :, :)
@@ -21,6 +21,7 @@ program test_response_strip_preconditioner
     complex(dp), allocatable :: seed(:, :, :), adj(:, :, :), pre(:, :, :), padj(:, :, :)
     complex(dp) :: gamma
     real(dp) :: eta, err, pairing, setup_s, solve_s, apply_s, solve_tol, amplitude
+    real(dp) :: gain, rounding, limit
     integer(int64) :: tick, tock, rate
     integer :: nr, nt, level, info, i, j, a, repeat, count, forward_iterations, n
     character(16) :: command
@@ -62,25 +63,38 @@ program test_response_strip_preconditioner
         call system_clock(tock)
         solve_s = real(tock - tick, dp)/rate
         err = maxval(abs(x - exact))/maxval(abs(exact))
-        print '(a,2i4,a,2es11.3,a,es11.3,a,i5,a,es11.3)', &
+        ! x - exact = A^-1 (r - d), r the FGMRES residual and d the rounding
+        ! of the action on the analytic state u. The linearity defect
+        ! z = A(u + v) - A(v) - A(u), v of the size of u, is rounding of the
+        ! action alone, independent of the oracle. Its gain |A^-1 z|/|z|
+        ! (solved to 1e-3) amplifies |r| + |z|; the factor 10 covers what a
+        ! single direction misses of the norm of A^-1.
+        call generic(pre)
+        pre = maxval(abs(exact))*pre
+        call toroidal_strip_action(strip, work, gamma, exact + pre, adj, .true.)
+        call toroidal_strip_action(strip, work, gamma, pre, padj, .true.)
+        seed = adj - padj - ax
+        rounding = norm2(abs(seed/scale))
+        pre = 0
+        call strip_preconditioned_solve(pc, strip, work, seed, pre, &
+                                        1.0e-3_dp, 1000, min(240, 6*nr*nt), probe)
+        call check(probe%info == 0, 'rounding drive solve')
+        gain = maxval(abs(pre))/norm2(abs(seed/scale))
+        limit = 10*gain*(st%residual*norm2(abs(rhs/scale)) + rounding) &
+            /maxval(abs(exact))
+        print '(a,2i4,a,2es11.3,a,es11.3,a,i5,a,2es11.3)', &
             'grid=', nr, nt, ' eta/mu0,gamma=', eta/mu0, abs(gamma), &
-            ' residual=', st%residual, ' iterations=', st%iterations, ' error=', err
+            ' residual=', st%residual, ' iterations=', st%iterations, &
+            ' error,limit=', err, limit
         print '(a,3es11.3,a,i0)', 'setup,solve,bytes=', setup_s, solve_s, &
             real(strip_preconditioner_bytes(pc), dp), ' info=', st%info
         call check(st%info == 0, 'FGMRES converges')
         call check(st%residual < 2.0e-10_dp, 'independent full equation residual')
-        call check(err < 2.0e-5_dp, 'independent analytic forced state')
+        call check(err < limit, 'independent analytic forced state')
         forward_iterations = st%iterations
         call check(.not. st%certified, 'candidate, inverse bound unavailable')
         if (command == 'oracles' .or. command == 'negative') then
-            do j = 1, nt
-                do i = 1, nr
-                    do a = 1, 6
-                        seed(a, i, j) = cmplx(sin(real(7*a + 3*i + j, dp)), &
-                            cos(real(2*a + i + 5*j, dp)), dp)
-                    end do
-                end do
-            end do
+            call generic(seed)
             call strip_preconditioner_apply(pc, seed, pre, info)
             call check(info == 0, 'preconditioner action')
             call strip_preconditioner_apply(pc, exact, padj, info, .true.)
@@ -159,6 +173,18 @@ program test_response_strip_preconditioner
             seed, adj, pre, padj)
     end do
 contains
+    subroutine generic(v)
+        complex(dp), intent(out) :: v(:, :, :)
+        integer :: a, i, j
+        do j = 1, size(v, 3)
+            do i = 1, size(v, 2)
+                do a = 1, 6
+                    v(a, i, j) = cmplx(sin(real(7*a + 3*i + j, dp)), &
+                        cos(real(2*a + i + 5*j, dp)), dp)
+                end do
+            end do
+        end do
+    end subroutine
     subroutine check(ok, label)
         logical, intent(in) :: ok
         character(*), intent(in) :: label
