@@ -695,13 +695,13 @@ contains
                 end do
             else
                 if (need_jacobian) then
-                    call gs_source_tangents_batch(np, scr%batch%r(:np), mu0, &
+                    call gs_source_tangents_batch(np, scr%batch%r(:np), &
                         scr%batch%pp(:np), scr%batch%ff(:np), scr%batch%dpp(:np), &
                         scr%batch%dff(:np), scr%batch%app(:np), scr%batch%aff(:np), &
-                        scr%batch%f(:np), scr%batch%df(:np), scr%batch%af(:np))
+                        scr%batch%f(:np), scr%batch%df(:np), scr%batch%af(:np), mu0)
                 else
-                    call gs_source_batch(np, scr%batch%r(:np), mu0, scr%batch%pp(:np), &
-                                         scr%batch%ff(:np), scr%batch%f(:np))
+                    call gs_source_batch(np, scr%batch%r(:np), scr%batch%pp(:np), &
+                                         scr%batch%ff(:np), scr%batch%f(:np), mu0)
                 end if
             end if
             if (present(forcing)) then
