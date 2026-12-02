@@ -1,6 +1,7 @@
 program gen_islands
     use fortsym_expr, only: expr_t, sym, sqrt, atan2, log, operator(+), &
                             operator(-), operator(*), operator(/), operator(**)
+    use fortsym_diff, only: diff
     use milca_gen_support, only: leaf_writer_t, fortsym_revision
     implicit none
     type(leaf_writer_t) :: w
@@ -45,6 +46,7 @@ program gen_islands
     call w%emit('segment_field', &
         ['cx    ', 'cy    ', 'cz    ', 'cross2', 'n1    ', 'n2    ', 'dot1  ', 'dot2  '], &
         ['bx', 'by', 'bz'], [f*cx, f*cy, f*cz], ad=.true.)
+    call emit_segment_jet()
     ! Integral of 1/distance along a finite straight segment; coefficient
     ! multiplies mu0 I/(4 pi) times the oriented unit segment vector.
     r1 = sym('r1'); r2 = sym('r2'); len = sym('len')
@@ -62,4 +64,41 @@ program gen_islands
                 [q, (q0/q)**2, log(q/(q0 + qc))/(2*qc)], ad=.true.)
     call w%line('end module')
     call w%close()
+contains
+    subroutine emit_segment_jet()
+        ! Cylindrical (R, Z, phi) components of segment_field at
+        ! (R cos phi, R sin phi, Z), cp = cos phi, sp = sin phi, a the
+        ! segment start, with their (R, Z) derivatives to second order at
+        ! fixed phi; then the jet of the vacuum toroidal field F/R.
+        type(expr_t) :: rr, zz, cp, sp, p(3), cart(3), cyl(3), out(18)
+        integer :: i
+        rr = sym('r'); zz = sym('z'); cp = sym('cp'); sp = sym('sp')
+        p = [rr*cp - sym('ax'), rr*sp - sym('ay'), zz - sym('az')]
+        cx = ly*p(3) - lz*p(2); cy = lz*p(1) - lx*p(3); cz = lx*p(2) - ly*p(1)
+        c2 = cx*cx + cy*cy + cz*cz
+        n1 = sqrt(p(1)*p(1) + p(2)*p(2) + p(3)*p(3))
+        n2 = sqrt((p(1) - lx)**2 + (p(2) - ly)**2 + (p(3) - lz)**2)
+        t1 = lx*p(1) + ly*p(2) + lz*p(3)
+        t2 = lx*(p(1) - lx) + ly*(p(2) - ly) + lz*(p(3) - lz)
+        f = (t1/n1 - t2/n2)/c2
+        cart = [f*cx, f*cy, f*cz]
+        cyl = [cp*cart(1) + sp*cart(2), cart(3), cp*cart(2) - sp*cart(1)]
+        do i = 1, 3
+            out(i) = cyl(i)
+            out(3 + i) = diff(cyl(i), rr)
+            out(6 + i) = diff(cyl(i), zz)
+            out(9 + i) = diff(out(3 + i), rr)
+            out(12 + i) = diff(out(3 + i), zz)
+            out(15 + i) = diff(out(6 + i), zz)
+        end do
+        call w%emit('segment_field_jet', ['r ', 'z ', 'cp', 'sp', 'ax', 'ay', &
+            'az', 'lx', 'ly', 'lz'], ['br   ', 'bz   ', 'bp   ', 'br_r ', &
+            'bz_r ', 'bp_r ', 'br_z ', 'bz_z ', 'bp_z ', 'br_rr', 'bz_rr', &
+            'bp_rr', 'br_rz', 'bz_rz', 'bp_rz', 'br_zz', 'bz_zz', 'bp_zz'], out)
+        out(1) = sym('f')/rr
+        out(2) = diff(out(1), rr)
+        out(3) = diff(out(2), rr)
+        call w%emit('toroidal_vacuum_jet', ['r', 'f'], ['bp   ', 'bp_r ', &
+            'bp_rr'], out(:3))
+    end subroutine
 end program

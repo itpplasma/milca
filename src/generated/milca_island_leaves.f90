@@ -351,6 +351,182 @@ end subroutine segment_field_vjp
 ! Generator revision: f7d51909b9311a796aa3572f7e98820a8d577ff6
 ! Regenerate with: gen_islands from pinned FortSym build
 
+pure elemental subroutine segment_field_jet(r, z, cp, sp, ax, ay, az, lx, ly, lz, br, bz, bp, br_r, &
+        bz_r, bp_r, br_z, bz_z, bp_z, br_rr, bz_rr, bp_rr, br_rz, bz_rz, bp_rz, br_zz, bz_zz, bp_zz)
+    use, intrinsic :: iso_fortran_env, only: dp => real64
+    implicit none
+    real(dp), intent(in) :: r, z, cp, sp, ax, ay, az, lx, ly, lz
+    real(dp), intent(out) :: br, bz, bp, br_r, bz_r, bp_r, br_z, bz_z, bp_z, br_rr, bz_rr, bp_rr, &
+        br_rz, bz_rz, bp_rz, br_zz, bz_zz, bp_zz
+    real(dp) :: t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, &
+        t19, t20, t21, t22, t23, t24, t25, t26, t27, t28, t29, t30, t31, t32, t33, t34, t35, t36, t37, t38, &
+        t39, t40, t41, t42, t43, t44, t45, t46, t47, t48, t49, t50, t51, t52, t53, t54, t55, t56, t57, t58, &
+        t59, t60, t61, t62, t63, t64, t65, t66, t67, t68, t69, t70, t71, t72, t73, t74, t75, t76, t77, t78, &
+        t79, t80, t81, t82, t83, t84, t85, t86, t87
+
+    t1 = -az
+    t2 = z - az
+    t3 = -ax
+    t4 = cp*r
+    t5 = t3 + t4
+    t6 = -lx*t2 + lz*t5
+    t7 = -ay
+    t8 = r*sp
+    t9 = t7 + t8
+    t10 = lx*t9 - ly*t5
+    t11 = ly*t2 - lz*t9
+    t12 = t6*t6 + t10*t10 + t11*t11
+    t13 = z - az - lz
+    t14 = t3 + t4 - lx
+    t15 = t7 - ly + t8
+    t16 = sqrt(t13**2 + t14**2 + t15**2)
+    t17 = lx*t14 + ly*t15 + lz*t13
+    t18 = sqrt(t2*t2 + t5*t5 + t9*t9)
+    t19 = lx*t5 + ly*t9 + lz*t2
+    t20 = -t17/t16 + t19/t18
+    t21 = cp*lz*t6*1
+    t22 = -lz*sp*t11*1
+    t23 = -cp*ly*1 + lx*sp*1
+    t24 = t23*t10
+    t25 = t21 + t21 - lz*sp*t11*1 - lz*sp*t11*1 + t24 + t24
+    t26 = t16*2
+    t27 = cp*t14*1*2 + sp*t15*1*2
+    t28 = cp*lx*1 + ly*sp*1
+    t29 = t18*2
+    t30 = cp*t5*1
+    t31 = sp*t9*1
+    t32 = t30 + t30 + t31 + t31
+    t33 = t27*t17/t16**2/t26 - t28/t16 - t32*t19/t18**2/t29 + t28/t18
+    t34 = -lx*t6*1
+    t35 = ly*t11*1
+    t36 = t34 - lx*t6*1 + t35 + t35
+    t37 = t2*1
+    t38 = t37 + t37
+    t39 = -lz*1/t16 + lz*1/t18 + t13*t17*1*2/t16**2/t26 - t19*t38/t18**2/t29
+    t40 = cp*lz*sp*t25*t20*1/t12**2
+    t41 = -cp*lz*sp*t25*t20*1/t12**2
+    t42 = -cp*lz*sp*t33*1/t12
+    t43 = cp*lz*sp*t33*1/t12
+    t44 = cp*cp*lz*lz*1*1
+    t45 = lz*lz*sp*sp*1*1
+    t46 = t23*t23
+    t47 = t44 + t44 + t45 + t45 + t46 + t46
+    t48 = -cp*t25*t11*t33/t12**2
+    t49 = t28*t27/t16**2/t26
+    t50 = cp*cp*1*1
+    t51 = sp*sp*1*1
+    t52 = -t28*t32/t18**2/t29
+    t53 = -t27*t27*t17*2/t16**3/t26/t26 - t27*t27*t17*2/t16**2/t26**2/t26 + (cp*cp*1*1*2 + sp*sp*1* &
+        1*2)*t17/t16**2/t26 + t49 + t49 + t32*t32*t19*2/t18**3/t29/t29 + t32*t32*t19*2/t18**2/t29**2/t29 - &
+        (t50 + t50 + t51 + t51)*t19/t18**2/t29 - t28*t32/t18**2/t29 - t28*t32/t18**2/t29
+    t54 = -sp*t25*t6*t33/t12**2
+    t55 = -t23*t25*t20/t12**2
+    t56 = -t25*t10*t33/t12**2
+    t57 = t23*t33/t12
+    t58 = -cp*cp*lz*t25*t20*1/t12**2
+    t59 = cp*cp*lz*t33*1/t12
+    t60 = -cp*t25*t6*t33/t12**2
+    t61 = -lz*sp*sp*t25*t20*1/t12**2
+    t62 = lz*sp*sp*t33*1/t12
+    t63 = sp*t25*t11*t33/t12**2
+    t64 = -cp*lx*lz*1*1
+    t65 = -ly*lz*sp*1*1
+    t66 = t64 - cp*lx*lz*1*1 - ly*lz*sp*1*1 - ly*lz*sp*1*1
+    t67 = lz*t27*1/t16**2/t26 - lz*t32*1/t18**2/t29 - t13*t27*t17*2*1*2/t16**3/t26/t26 - t13*t27* &
+        t17*1*2*2/t16**2/t26**2/t26 + t13*t28*1*2/t16**2/t26 + t32*t19*t38*2/t18**3/t29/t29 + t32*t19*t38*2/ &
+        t18**2/t29**2/t29 - t28*t38/t18**2/t29
+    t68 = -cp*ly*t36*t20*1/t12**2
+    t69 = cp*ly*t39*1/t12
+    t70 = lx*lx*1*1
+    t71 = ly*ly*1*1
+    t72 = t70 + t70 + t71 + t71
+    t73 = -cp*t36*t11*t39/t12**2
+    t74 = lz*t13*1*1*2/t16**2/t26
+    t75 = -lz*t38*1/t18**2/t29
+    t76 = 1*1
+    t77 = t74 + t74 - lz*t38*1/t18**2/t29 - lz*t38*1/t18**2/t29 - t13*t13*t17*2*1*1*2*2/t16**3/t26/ &
+        t26 - t13*t13*t17*1*1*2*2*2/t16**2/t26**2/t26 + t17*1*1*2/t16**2/t26 + t19*t38*t38*2/t18**3/t29/ &
+        t29 + t19*t38*t38*2/t18**2/t29**2/t29 - t19*(t76 + t76)/t18**2/t29
+    t78 = lx*sp*t36*t20*1/t12**2
+    t79 = -lx*sp*t39*1/t12
+    t80 = -sp*t6*t36*t39/t12**2
+    t81 = -t10*t36*t39/t12**2
+    t82 = cp*lx*t36*t20*1/t12**2
+    t83 = -cp*lx*t39*1/t12
+    t84 = -cp*t6*t36*t39/t12**2
+    t85 = ly*sp*t36*t20*1/t12**2
+    t86 = -ly*sp*t39*1/t12
+    t87 = sp*t36*t11*t39/t12**2
+    br = cp*t11*t20/t12 + sp*t6*t20/t12
+    bz = t10*t20/t12
+    bp = cp*t6*t20/t12 - sp*t11*t20/t12
+    br_r = -cp*lz*sp*t20*1/t12 + cp*lz*sp*t20*1/t12 - cp*t25*t11*t20/t12**2 + cp*t11*t33/t12 - sp* &
+        t25*t6*t20/t12**2 + sp*t6*t33/t12
+    bz_r = -t25*t10*t20/t12**2 + t23*t20/t12 + t10*t33/t12
+    bp_r = cp*cp*lz*t20*1/t12 - cp*t25*t6*t20/t12**2 + cp*t6*t33/t12 + lz*sp*sp*t20*1/t12 + sp*t25* &
+        t11*t20/t12**2 - sp*t11*t33/t12
+    br_z = cp*ly*t20*1/t12 - cp*t36*t11*t20/t12**2 + cp*t11*t39/t12 - lx*sp*t20*1/t12 - sp*t6*t36* &
+        t20/t12**2 + sp*t6*t39/t12
+    bz_z = -t10*t36*t20/t12**2 + t10*t39/t12
+    bp_z = -cp*lx*t20*1/t12 - cp*t6*t36*t20/t12**2 + cp*t6*t39/t12 - ly*sp*t20*1/t12 + sp*t36*t11* &
+        t20/t12**2 - sp*t11*t39/t12
+    br_rr = t40 + t40 - cp*lz*sp*t25*t20*1/t12**2 - cp*lz*sp*t25*t20*1/t12**2 - cp*lz*sp*t33*1/t12 - &
+        cp*lz*sp*t33*1/t12 + t43 + t43 + cp*t25*t25*t11*t20*2/t12**3 - cp*t47*t11*t20/t12**2 - cp*t25*t11* &
+        t33/t12**2 - cp*t25*t11*t33/t12**2 + cp*t11*t53/t12 + sp*t25*t25*t6*t20*2/t12**3 - sp*t47*t6*t20/ &
+        t12**2 - sp*t25*t6*t33/t12**2 - sp*t25*t6*t33/t12**2 + sp*t6*t53/t12
+    bz_rr = t25*t25*t10*t20*2/t12**3 - t47*t10*t20/t12**2 - t23*t25*t20/t12**2 - t23*t25*t20/ &
+        t12**2 - t25*t10*t33/t12**2 - t25*t10*t33/t12**2 + t57 + t57 + t10*t53/t12
+    bp_rr = t58 - cp*cp*lz*t25*t20*1/t12**2 + t59 + t59 + cp*t25*t25*t6*t20*2/t12**3 - cp*t47*t6* &
+        t20/t12**2 - cp*t25*t6*t33/t12**2 - cp*t25*t6*t33/t12**2 + cp*t6*t53/t12 - lz*sp*sp*t25*t20*1/ &
+        t12**2 - lz*sp*sp*t25*t20*1/t12**2 + t62 + t62 - sp*t25*t25*t11*t20*2/t12**3 + sp*t47*t11*t20/ &
+        t12**2 + t63 + t63 - sp*t11*t53/t12
+    br_rz = -cp*ly*t25*t20*1/t12**2 + cp*ly*t33*1/t12 + cp*lz*sp*t36*t20*1/t12**2 - cp*lz*sp*t36* &
+        t20*1/t12**2 - cp*lz*sp*t39*1/t12 + cp*lz*sp*t39*1/t12 + cp*t25*t36*t11*t20*2/t12**3 - cp*t66*t11* &
+        t20/t12**2 - cp*t25*t11*t39/t12**2 - cp*t36*t11*t33/t12**2 + cp*t11*t67/t12 + lx*sp*t25*t20*1/ &
+        t12**2 - lx*sp*t33*1/t12 + sp*t25*t6*t36*t20*2/t12**3 - sp*t66*t6*t20/t12**2 - sp*t25*t6*t39/ &
+        t12**2 - sp*t6*t36*t33/t12**2 + sp*t6*t67/t12
+    bz_rz = t25*t10*t36*t20*2/t12**3 - t66*t10*t20/t12**2 - t23*t36*t20/t12**2 - t25*t10*t39/ &
+        t12**2 - t10*t36*t33/t12**2 + t23*t39/t12 + t10*t67/t12
+    bp_rz = -cp*cp*lz*t36*t20*1/t12**2 + cp*cp*lz*t39*1/t12 + cp*lx*t25*t20*1/t12**2 - cp*lx*t33*1/ &
+        t12 + cp*t25*t6*t36*t20*2/t12**3 - cp*t66*t6*t20/t12**2 - cp*t25*t6*t39/t12**2 - cp*t6*t36*t33/ &
+        t12**2 + cp*t6*t67/t12 + ly*sp*t25*t20*1/t12**2 - ly*sp*t33*1/t12 - lz*sp*sp*t36*t20*1/t12**2 + lz* &
+        sp*sp*t39*1/t12 - sp*t25*t36*t11*t20*2/t12**3 + sp*t66*t11*t20/t12**2 + sp*t25*t11*t39/t12**2 + sp* &
+        t36*t11*t33/t12**2 - sp*t11*t67/t12
+    br_zz = t68 - cp*ly*t36*t20*1/t12**2 + t69 + t69 + cp*t36*t36*t11*t20*2/t12**3 - cp*t72*t11*t20/ &
+        t12**2 - cp*t36*t11*t39/t12**2 - cp*t36*t11*t39/t12**2 + cp*t11*t77/t12 + t78 + t78 - lx*sp*t39*1/ &
+        t12 - lx*sp*t39*1/t12 + sp*t6*t36*t36*t20*2/t12**3 - sp*t72*t6*t20/t12**2 - sp*t6*t36*t39/t12**2 - &
+        sp*t6*t36*t39/t12**2 + sp*t6*t77/t12
+    bz_zz = t10*t36*t36*t20*2/t12**3 - t72*t10*t20/t12**2 - t10*t36*t39/t12**2 - t10*t36*t39/ &
+        t12**2 + t10*t77/t12
+    bp_zz = t82 + t82 - cp*lx*t39*1/t12 - cp*lx*t39*1/t12 + cp*t6*t36*t36*t20*2/t12**3 - cp*t72*t6* &
+        t20/t12**2 - cp*t6*t36*t39/t12**2 - cp*t6*t36*t39/t12**2 + cp*t6*t77/t12 + t85 + t85 - ly*sp*t39*1/ &
+        t12 - ly*sp*t39*1/t12 - sp*t36*t36*t11*t20*2/t12**3 + sp*t72*t11*t20/t12**2 + t87 + t87 - sp*t11* &
+        t77/t12
+
+end subroutine segment_field_jet
+
+! Generated by fortsym. Do not edit.
+! Generator: gen_islands
+! Generator revision: f7d51909b9311a796aa3572f7e98820a8d577ff6
+! Regenerate with: gen_islands from pinned FortSym build
+
+pure elemental subroutine toroidal_vacuum_jet(r, f, bp, bp_r, bp_rr)
+    use, intrinsic :: iso_fortran_env, only: dp => real64
+    implicit none
+    real(dp), intent(in) :: r, f
+    real(dp), intent(out) :: bp, bp_r, bp_rr
+
+    bp = f/r
+    bp_r = -f*1/r**2
+    bp_rr = f*2*1*1/r**3
+
+end subroutine toroidal_vacuum_jet
+
+! Generated by fortsym. Do not edit.
+! Generator: gen_islands
+! Generator revision: f7d51909b9311a796aa3572f7e98820a8d577ff6
+! Regenerate with: gen_islands from pinned FortSym build
+
 pure elemental subroutine segment_potential(r1, r2, len, value)
     use, intrinsic :: iso_fortran_env, only: dp => real64
     implicit none
