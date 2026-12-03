@@ -2,7 +2,8 @@
 
 <a href="https://cloud.tugraz.at/index.php/s/cMDgzfagwJnEyiq/download?path=%2F&amp;files=milca.png"><img src="https://cloud.tugraz.at/index.php/s/cMDgzfagwJnEyiq/download?path=%2F&amp;files=milca_small.png" alt="MILCA" width="420"></a>
 
-MILCA is an experimental Fortran laboratory for plasma physics models and
+MILCA (Multiphysics Integrated Laboratory for Certified Approximations) is an
+experimental Fortran laboratory for plasma physics models and
 algorithms. Models and numerical methods are prototyped, verified with
 symbolic derivations, error bounds and cross-code benchmarks, and made fast.
 Current work covers drift-kinetic and neoclassical transport and
