@@ -81,9 +81,10 @@ program coil_box_equilibrium
     type(nc_layout_t) :: lay
     type(nc_report_t) :: report, report_last
     type(nn_split_field_t) :: total
-    real(dp), allocatable :: x(:), x_last(:), wall_grid(:, :)
+    real(dp), allocatable :: x(:), x_last(:), x_prev(:), wall_grid(:, :)
     real(dp) :: pmax, pmean, b2mean, volume, peak, distance
-    real(dp) :: fraction, increment, trial
+    real(dp) :: fraction, increment, trial, f_prev
+    logical :: have_prev
     integer :: unit, st, c0, c1, rate, halvings, steps_done
 
     call get_command_argument(1, arg)
@@ -160,16 +161,32 @@ program coil_box_equilibrium
     end do
     increment = fraction; halvings = 0
     if (fraction < 1 - 1.0e-12_dp) call report_state(fraction, 1)
+    have_prev = .false.
     do while (fraction < 1 - 1.0e-12_dp)
         trial = min(1.0_dp, fraction + increment)
         source_peak = peak*trial
         x_last = x
         report_last = report
-        call nc_solve(field, problem, x, report, st, tol=newton_tolerance)
+        ! The Newton basin at the target anisotropy shrinks like 1/chi_ratio,
+        ! so the seed is the secant prediction from the last two states.
+        if (have_prev) x = x_last + (trial - fraction)/(fraction - f_prev)*(x_last - x_prev)
+        call nc_solve(field, problem, x, report, st, tol=newton_tolerance, max_steps=12)
         write (*, '(a,f7.4,a,i0,a,i0,a,es9.2,a,a)') 'source fraction ', trial, &
             ' Newton steps ', report%newton_steps, ' status ', st, &
             ' divergence ', report%divergence, ' ', trim(report%message)
+        if (st /= 0) then
+            ! Outside the basin: walk the anisotropy again from zero.
+            x = 0
+            call nc_store(field, x, st)
+            if (st /= 0) error stop 'store of the zero state'
+            call nc_continue(field, problem, x, report, st, tol=newton_tolerance, &
+                decades=decades)
+            write (*, '(a,f7.4,a,i0,a,i0,a,i0)') 'source fraction ', trial, &
+                ' anisotropy continuation stages ', report%stages, ' steps ', &
+                report%total_steps, ' status ', st
+        end if
         if (st == 0) then
+            x_prev = x_last; f_prev = fraction; have_prev = .true.
             fraction = trial; halvings = 0
             steps_done = steps_done + 1
             if (fraction < 1 - 1.0e-12_dp) call report_state(fraction, steps_done)
