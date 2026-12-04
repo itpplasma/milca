@@ -60,24 +60,13 @@ module milca_ideal_fb_nystrom
     use fortfem_toroidal_nystrom, only: toroidal_nystrom_periodic_derivative
     use fortfem_toroidal_mode_nystrom, only: toroidal_mode_nystrom_t, &
         toroidal_mode_nystrom_build, toroidal_mode_nystrom_exterior_neumann, &
-        toroidal_mode_nystrom_shape_derivatives, TMNYS_OK, TMNYS_SINGLE_LAYER, &
-        TMNYS_DOUBLE_LAYER
+        toroidal_mode_nystrom_shape_derivatives, toroidal_mode_nystrom_solve, TMNYS_OK, &
+        TMNYS_SINGLE_LAYER, TMNYS_DOUBLE_LAYER
     use milca_fb_nystrom_flux_leaves, only: fb_ring_flux_jet, fb_flux_node_terms
     implicit none
     private
     public :: fb_nystrom_t, fb_nystrom_setup, fb_nystrom_points, fb_nystrom_update
     public :: fb_nystrom_stiffness, fb_nystrom_set_flux, fb_nystrom_energy
-    interface
-        subroutine dgetrs(trans, n, nrhs, a, lda, ipiv, b, ldb, info)
-            import :: dp
-            character, intent(in) :: trans
-            integer, intent(in) :: n, nrhs, lda, ldb
-            real(dp), intent(in) :: a(lda, *)
-            integer, intent(in) :: ipiv(*)
-            real(dp), intent(inout) :: b(ldb, *)
-            integer, intent(out) :: info
-        end subroutine dgetrs
-    end interface
     real(dp), parameter :: pi = acos(-1.0_dp), mu0_si = 4.0e-7_dp*pi
 
     type :: fb_nystrom_t
@@ -529,7 +518,7 @@ contains
         real(dp), allocatable :: rz(:, :), d(:, :), tg(:, :), g(:), b(:), v(:), a(:), &
             sa(:), node(:, :), gs(:, :), gk(:, :), grz(:, :), w(:, :), hs(:, :, :, :), &
             hk(:, :, :, :), jrs(:, :, :), jls(:, :, :), jrk(:, :, :), jlk(:, :, :), &
-            jb(:, :), jg(:, :), t(:, :), r(:, :), h(:, :), ext(:, :)
+            jb(:, :), jg(:, :), t(:, :), r(:, :), h(:, :), ext(:, :), m(:, :), w1(:, :)
         real(dp) :: hh, e, scale
         integer :: nt, nb, i, k, c, n2, st
         status = 1
@@ -562,13 +551,14 @@ contains
         !$omp end parallel do
         b = node(1, :); g = node(16, :)
         e = sum(node(31, :))
-        allocate (v(nt), a(nt))
+        allocate (v(nt), a(nt), w1(nt, 1))
         call toroidal_mode_nystrom_exterior_neumann(op, g, v, st)
         if (st /= TMNYS_OK) return
         v = -v
-        a = b
-        call dgetrs('T', nt, 1, op%factors, nt, op%pivots, a, nt, st)
-        if (st /= 0) return
+        call toroidal_mode_nystrom_solve(op, reshape(b, [nt, 1]), w1, st, &
+            transposed=.true.)
+        if (st /= TMNYS_OK) return
+        a = w1(:, 1)
         scale = 1/(mu0*x2%nfp)
         energy = scale*(0.5_dp*dot_product(b, v) + e)
         status = 0
@@ -627,9 +617,10 @@ contains
                 h = h + 0.5_dp*(matmul(transpose(jg), jl) + matmul(transpose(jl), jg))
             end associate
             t = jb + reshape(jlk, [nt, n2])
-            r = reshape(jrs, [nt, n2]) + matmul(op%single, jg) + reshape(jrk, [nt, n2])
-            call dgetrs('N', nt, n2, op%factors, nt, op%pivots, r, nt, st)
-            if (st /= 0) return
+            m = reshape(jrs, [nt, n2]) + matmul(op%single, jg) + reshape(jrk, [nt, n2])
+            allocate (r(nt, n2))
+            call toroidal_mode_nystrom_solve(op, m, r, st)
+            if (st /= TMNYS_OK) return
             r = matmul(transpose(t), r)
             h = h + 0.5_dp*(r + transpose(r))
             hess = scale*chain_hessian(h)
@@ -646,9 +637,9 @@ contains
                 associate (s => x2%flux_source(:, j))
                     xx = 1 + ((p(1) - s(1))**2 + (p(2) - s(2))**2)/(2*p(1)*s(1))
                     call fb_ring_flux_jet(p(1), p(2), s(1), s(2), &
-                        toroidal_q(1, 0, xx), toroidal_q_derivative(1, 0, xx), unit(1), &
-                        unit(2), unit(3), unit(4), unit(5), unit(6), unit(7), unit(8), &
-                        unit(9), unit(10))
+                        toroidal_q(1, 0, xx), toroidal_q_derivative(1, 0, xx), &
+                        unit(1), unit(2), unit(3), unit(4), unit(5), unit(6), unit(7), &
+                        unit(8), unit(9), unit(10))
                 end associate
                 jet = jet + x2%flux_weight(j)*unit
             end do
