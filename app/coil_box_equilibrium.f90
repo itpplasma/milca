@@ -75,7 +75,7 @@ program coil_box_equilibrium
     real(dp), allocatable :: x(:), x_last(:)
     real(dp) :: pmax, pmean, b2mean, volume, peak, distance
     real(dp) :: fraction, increment, trial
-    integer :: unit, st, c0, c1, rate, halvings
+    integer :: unit, st, c0, c1, rate, halvings, steps_done
 
     call get_command_argument(1, arg)
     open (newunit=unit, file=trim(arg), status='old', action='read')
@@ -116,6 +116,7 @@ program coil_box_equilibrium
         if (st /= 0) error stop 'free-boundary exterior'
     end if
     if (source_steps < 1) error stop 'source_steps'
+    steps_done = 1
     peak = source_peak
     source_peak = peak/source_steps
     call nc_continue(field, problem, x, report, st, tol=newton_tolerance, &
@@ -127,6 +128,7 @@ program coil_box_equilibrium
         report%history(:report%newton_steps)
     if (st /= 0) error stop 'coupled solve'
     fraction = 1.0_dp/source_steps; increment = fraction; halvings = 0
+    if (source_steps > 1) call report_state(fraction, 1)
     do while (fraction < 1 - 1.0e-12_dp)
         trial = min(1.0_dp, fraction + increment)
         source_peak = peak*trial
@@ -138,6 +140,8 @@ program coil_box_equilibrium
             ' divergence ', report%divergence, ' ', trim(report%message)
         if (st == 0) then
             fraction = trial; halvings = 0
+            steps_done = steps_done + 1
+            if (fraction < 1 - 1.0e-12_dp) call report_state(fraction, steps_done)
             cycle
         end if
         ! Keep the last converged state: its source fraction is reported
@@ -180,6 +184,22 @@ program coil_box_equilibrium
         if (distance > max_island_distance) error stop 'island distance'
     end if
 contains
+    subroutine report_state(f, k)
+        ! Every converged state of the source continuation is an equilibrium
+        ! of its own <beta>, so a ladder of them comes from one run.
+        real(dp), intent(in) :: f
+        integer, intent(in) :: k
+        character(len=600) :: name
+        call moments(field, total, map, nphi, pmax, pmean, b2mean, volume)
+        write (*, '(a,f7.4,a,es11.3,a,es11.3,a,es11.3,a,es11.3)') 'state source fraction ', f, &
+            ' p_max (Pa)= ', pmax, ' <p>= ', pmean, ' <beta>= ', 2*coil_mu0*pmean/b2mean, &
+            ' volume (m^3)= ', volume
+        if (len_trim(section_file) > 0) then
+            write (name, '(a,a,i0)') trim(section_file), '.state', k
+            call section(total, field, map, trim(name))
+        end if
+    end subroutine
+
     subroutine moments(field, total, map, nphi, pmax, pmean, b2mean, volume)
         ! Physical-volume means of p and |B|^2 and the largest p at the
         ! quadrature points of nphi planes of one period.
