@@ -368,8 +368,9 @@ option(MILCA_BUILD_GLL_SPIKE "Build the axisymmetric matrix-free GLL map experim
 # symmetry #263 #265 and polar quadrature at point singularities #267, on
 # block sides and vertices #268, the KKT Newton with inertia and the
 # parameter continuation #288, the toroidal Nystrom operators #176-#178,
-# their toroidal-mode reduction #180 and its exact shape derivatives #182).
-set(MILCA_FORTFEM_REVISION "16d9dc7f1f3ae21c35d2c273920017851151688a")
+# their toroidal-mode reduction #180, its exact shape derivatives #182 and
+# its transposed solve #183, kernels from FortSym main #184).
+set(MILCA_FORTFEM_REVISION "637dddb40fcdafa52fe730b11a59cf1e744a7787")
 FetchContent_Declare(fortfem
     GIT_REPOSITORY https://github.com/lazy-fortran/fortfem.git
     GIT_TAG ${MILCA_FORTFEM_REVISION})
