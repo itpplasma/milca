@@ -2,6 +2,8 @@ program gen_islands
     use fortsym_expr, only: expr_t, sym, sqrt, atan2, log, operator(+), &
                             operator(-), operator(*), operator(/), operator(**)
     use fortsym_diff, only: diff
+    use fortsym_subs, only: subs_many
+    use fortsym_engine, only: engine_result_t, VERDICT_TRUE
     use milca_gen_support, only: leaf_writer_t, fortsym_revision
     implicit none
     type(leaf_writer_t) :: w
@@ -48,6 +50,7 @@ program gen_islands
         ['bx', 'by', 'bz'], [f*cx, f*cy, f*cz], ad=.true.)
     call emit_segment_jet()
     call emit_segment_hessians()
+    call emit_cylindrical_to_cartesian()
     ! Integral of 1/distance along a finite straight segment; coefficient
     ! multiplies mu0 I/(4 pi) times the oriented unit segment vector.
     r1 = sym('r1'); r2 = sym('r2'); len = sym('len')
@@ -66,6 +69,128 @@ program gen_islands
     call w%line('end module')
     call w%close()
 contains
+    subroutine emit_cylindrical_to_cartesian()
+        ! Cartesian field b = Q(phi) B_cyl(R, phi, Z) at (x, y, z) and its
+        ! first and second derivatives in (x, y, z) from the cylindrical
+        ! components c = (cr, cp, cz) of B_cyl and their derivatives in
+        ! (R, phi, Z) to second order. B_cyl is its second-order Taylor polynomial about the
+        ! point, which has the same value, gradient and Hessian there, so the
+        ! chain rule is done by diff and the point substituted afterwards.
+        ! Symmetric pairs in the order xx, xy, xz, yy, yz, zz (and rr, rp, ..).
+        ! Proof: divergence, curl, grad div and the vector Laplacian agree with
+        ! their textbook cylindrical forms for every jet.
+        character(len=1), parameter :: cy(3) = ['r', 'p', 'z'], ca(3) = ['x', 'y', 'z']
+        character(len=2), parameter :: cpair(6) = ['rr', 'rp', 'rz', 'pp', 'pz', 'zz']
+        character(len=2), parameter :: xpair(6) = ['xx', 'xy', 'xz', 'yy', 'yz', 'zz']
+        integer, parameter :: first(6) = [1, 1, 1, 2, 2, 3], second(6) = [1, 2, 3, 2, 3, 3]
+        type(expr_t) :: v(3), pt(3), du(3), b0(3), d1(3, 3), d2(3, 3, 3), bc(3)
+        type(expr_t) :: cart(3), jac(3, 3), hes(3, 3, 3), rr, cp, sp, out(30)
+        type(expr_t) :: cdiv, grad_div(3), lap(3), cyl_lap(3), cyl_curl(3), t(3)
+        character(len=8) :: args(33), names(30)
+        integer :: a, c, k, i, l
+        v = [sym('xv'), sym('yv'), sym('zv')]
+        pt = [x, y, z]
+        do a = 1, 3
+            args(a) = ca(a)
+            args(3 + a) = 'c'//cy(a)
+            b0(a) = sym(trim(args(3 + a)))
+            do c = 1, 3
+                args(6 + 3*(a - 1) + c) = 'c'//cy(a)//'_'//cy(c)
+                d1(a, c) = sym(trim(args(6 + 3*(a - 1) + c)))
+            end do
+            do k = 1, 6
+                args(15 + 6*(a - 1) + k) = 'c'//cy(a)//'_'//cpair(k)
+                d2(a, first(k), second(k)) = sym(trim(args(15 + 6*(a - 1) + k)))
+                d2(a, second(k), first(k)) = d2(a, first(k), second(k))
+            end do
+        end do
+        rr = sqrt(v(1)*v(1) + v(2)*v(2))
+        du = [rr - sqrt(x*x + y*y), atan2(v(2), v(1)) - atan2(y, x), v(3) - z]
+        do a = 1, 3
+            bc(a) = b0(a)
+            do c = 1, 3
+                bc(a) = bc(a) + d1(a, c)*du(c)
+                do l = 1, 3
+                    bc(a) = bc(a) + d2(a, c, l)*du(c)*du(l)/2
+                end do
+            end do
+        end do
+        cart = [(v(1)*bc(1) - v(2)*bc(2))/rr, (v(2)*bc(1) + v(1)*bc(2))/rr, bc(3)]
+        do a = 1, 3
+            do i = 1, 3
+                jac(a, i) = diff(cart(a), v(i))
+                do l = i, 3
+                    hes(a, i, l) = at_point(diff(jac(a, i), v(l)))
+                    hes(a, l, i) = hes(a, i, l)
+                end do
+            end do
+            cart(a) = at_point(cart(a))
+            do i = 1, 3
+                jac(a, i) = at_point(jac(a, i))
+            end do
+        end do
+        rr = sqrt(x*x + y*y); cp = x/rr; sp = y/rr
+        ! b and j: (R, phi, Z) components of curl b, and div b
+        cdiv = d1(1, 1) + b0(1)/rr + d1(2, 2)/rr + d1(3, 3)
+        call prove(jac(1, 1) + jac(2, 2) + jac(3, 3) - cdiv, 'divergence')
+        cyl_curl = [d1(3, 2)/rr - d1(2, 3), d1(1, 3) - d1(3, 1), &
+            d1(2, 1) + b0(2)/rr - d1(1, 2)/rr]
+        t = [jac(3, 2) - jac(2, 3), jac(1, 3) - jac(3, 1), jac(2, 1) - jac(1, 2)]
+        call prove(cp*t(1) + sp*t(2) - cyl_curl(1), 'curl R')
+        call prove(cp*t(2) - sp*t(1) - cyl_curl(2), 'curl phi')
+        call prove(t(3) - cyl_curl(3), 'curl Z')
+        ! h: grad div b and the vector Laplacian of b
+        grad_div(1) = d2(1, 1, 1) + d1(1, 1)/rr - b0(1)/rr**2 + d2(2, 2, 1)/rr &
+            - d1(2, 2)/rr**2 + d2(3, 3, 1)
+        grad_div(2) = (d2(1, 1, 2) + d1(1, 2)/rr + d2(2, 2, 2)/rr + d2(3, 3, 2))/rr
+        grad_div(3) = d2(1, 1, 3) + d1(1, 3)/rr + d2(2, 2, 3)/rr + d2(3, 3, 3)
+        do a = 1, 3
+            cyl_lap(a) = d2(a, 1, 1) + d1(a, 1)/rr + d2(a, 2, 2)/rr**2 + d2(a, 3, 3)
+            t(a) = hes(1, 1, a) + hes(2, 2, a) + hes(3, 3, a)
+            lap(a) = hes(a, 1, 1) + hes(a, 2, 2) + hes(a, 3, 3)
+        end do
+        cyl_lap(1) = cyl_lap(1) - b0(1)/rr**2 - 2*d1(2, 2)/rr**2
+        cyl_lap(2) = cyl_lap(2) - b0(2)/rr**2 + 2*d1(1, 2)/rr**2
+        call prove(cp*t(1) + sp*t(2) - grad_div(1), 'grad div R')
+        call prove(cp*t(2) - sp*t(1) - grad_div(2), 'grad div phi')
+        call prove(t(3) - grad_div(3), 'grad div Z')
+        call prove(cp*lap(1) + sp*lap(2) - cyl_lap(1), 'vector Laplacian R')
+        call prove(cp*lap(2) - sp*lap(1) - cyl_lap(2), 'vector Laplacian phi')
+        call prove(lap(3) - cyl_lap(3), 'vector Laplacian Z')
+        do a = 1, 3
+            out(a) = cart(a)
+            names(a) = 'b'//ca(a)
+            do i = 1, 3
+                out(3 + 3*(a - 1) + i) = jac(a, i)
+                names(3 + 3*(a - 1) + i) = 'b'//ca(a)//'_'//ca(i)
+            end do
+            do k = 1, 6
+                out(12 + 6*(a - 1) + k) = hes(a, first(k), second(k))
+                names(12 + 6*(a - 1) + k) = 'b'//ca(a)//'_'//xpair(k)
+            end do
+        end do
+        call w%emit('cylindrical_field_jacobian', args(:15), names(:12), out(:12))
+        call w%emit('cylindrical_field_hessian', args, names, out)
+    end subroutine
+
+    function at_point(e) result(r)
+        ! e at v = pt; simplified so that the vanishing Taylor offsets cancel
+        type(expr_t), intent(in) :: e
+        type(expr_t) :: r
+        type(engine_result_t) :: s
+        s = w%engine%simplify(subs_many(e, [sym('xv'), sym('yv'), sym('zv')], [x, y, z]))
+        if (.not. s%ok) error stop 'simplify failed'
+        r = s%value
+    end function
+
+    subroutine prove(e, label)
+        type(expr_t), intent(in) :: e
+        character(*), intent(in) :: label
+        type(engine_result_t) :: verdict
+        verdict = w%engine%zero_test(e)
+        if (verdict%verdict /= VERDICT_TRUE) error stop 'unproved: '//label
+    end subroutine
+
     subroutine emit_segment_hessians()
         ! Cartesian field of the segment 0 -> (lx, ly, lz) at (x, y, z) and
         ! its first and second derivatives in (x, y, z), symmetric pairs in
