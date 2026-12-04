@@ -16,7 +16,8 @@ module milca_spline_fourier_free_boundary
     ! int (|B_t|^2 - |B_in|^2 - 2 p)/2 (dX/dc . n) dA.
     use, intrinsic :: iso_fortran_env, only: dp => real64, int64
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
-    use milca_coils_3d, only: coil_set_t, coil_set_from_polylines, coil_set_b_cart
+    use milca_coils_3d, only: coil_set_t, coil_set_from_polylines, coil_set_b_cart, &
+        coil_set_b_jacobian
     use milca_ideal_fb_mgrid, only: mgrid_basis_t
     use milca_spline_fourier_map, only: sf_map_t, sf_map_point, sf_boundary_force_t, &
         SF_OK, SF_BAD_INPUT, SF_R, SF_Z
@@ -29,6 +30,7 @@ module milca_spline_fourier_free_boundary
     type, abstract :: sf_external_field_t
     contains
         procedure(external_field), deferred :: field
+        procedure(external_field_jacobian), deferred :: field_jacobian
     end type
     abstract interface
         subroutine external_field(self, x, b, status)
@@ -39,6 +41,15 @@ module milca_spline_fourier_free_boundary
             real(dp), intent(out) :: b(:, :)
             integer, intent(out) :: status
         end subroutine
+        subroutine external_field_jacobian(self, x, b, j, status)
+            ! field and its exact Cartesian gradient j(a, i, k) = dB_a/dx_i
+            ! (T/m) at x(:, k).
+            import :: sf_external_field_t, dp
+            class(sf_external_field_t), intent(in) :: self
+            real(dp), intent(in) :: x(:, :)
+            real(dp), intent(out) :: b(:, :), j(:, :, :)
+            integer, intent(out) :: status
+        end subroutine
     end interface
 
     ! Coil groups of an mgrid file at the currents extcur (A).
@@ -47,6 +58,7 @@ module milca_spline_fourier_free_boundary
         real(dp), allocatable :: extcur(:)
     contains
         procedure :: field => mgrid_field
+        procedure :: field_jacobian => mgrid_field_jacobian
     end type
 
     type, extends(sf_boundary_force_t) :: sf_vacuum_t
@@ -110,6 +122,55 @@ contains
             end do
             b(:, k) = [cyl(1)*cos(phi) - cyl(2)*sin(phi), cyl(1)*sin(phi) + cyl(2)*cos(phi), cyl(3)]
         end do
+    end subroutine
+
+    subroutine mgrid_field_jacobian(self, x, b, j, status)
+        ! mgrid_field and its exact gradient: the derivative weights of the
+        ! same Lagrange stencil in (R, Z), the derivative of the
+        ! trigonometric interpolant in phi, and of the rotation Q(phi) from
+        ! cylindrical to Cartesian, b = Q B_cyl.
+        class(sf_mgrid_field_t), intent(in) :: self
+        real(dp), intent(in) :: x(:, :)
+        real(dp), intent(out) :: b(:, :), j(:, :, :)
+        integer, intent(out) :: status
+        real(dp), allocatable :: rz(:, :), bc(:, :, :, :), bs(:, :, :, :)
+        real(dp), allocatable :: dc(:, :, :, :, :), ds(:, :, :, :, :)
+        real(dp) :: phi, r, cp, sp, cyl(3), d(3, 3), q(3, 3), dq(3, 3), m(3, 3)
+        real(dp) :: ang, w, ca, sa
+        integer :: k, h, g, nh, ng
+        nh = (self%basis%kp - 1)/2; ng = self%basis%ngroup
+        allocate (rz(2, size(x, 2)), bc(3, 0:nh, ng, size(x, 2)), bs(3, 0:nh, ng, size(x, 2)))
+        allocate (dc(3, 2, 0:nh, ng, size(x, 2)), ds(3, 2, 0:nh, ng, size(x, 2)))
+        rz(1, :) = hypot(x(1, :), x(2, :)); rz(2, :) = x(3, :)
+        call self%basis%sample_gradient(rz, self%basis%nfp, nh, bc, bs, dc, ds, status)
+        if (status /= 0) return
+        !$omp parallel do default(shared) schedule(static) &
+        !$omp private(k, h, g, phi, r, cp, sp, cyl, d, q, dq, m, ang, w, ca, sa)
+        do k = 1, size(x, 2)
+            phi = atan2(x(2, k), x(1, k)); r = rz(1, k)
+            cp = cos(phi); sp = sin(phi)
+            ! cyl = B_cyl, d(:, c) = dB_cyl/d(R, phi, Z)_c
+            cyl = 0; d = 0
+            do g = 1, ng
+                do h = 0, nh
+                    w = h*self%basis%nfp; ang = w*phi
+                    ca = self%extcur(g)*cos(ang); sa = self%extcur(g)*sin(ang)
+                    cyl = cyl + bc(:, h, g, k)*ca + bs(:, h, g, k)*sa
+                    d(:, 1) = d(:, 1) + dc(:, 1, h, g, k)*ca + ds(:, 1, h, g, k)*sa
+                    d(:, 2) = d(:, 2) + w*(bs(:, h, g, k)*ca - bc(:, h, g, k)*sa)
+                    d(:, 3) = d(:, 3) + dc(:, 2, h, g, k)*ca + ds(:, 2, h, g, k)*sa
+                end do
+            end do
+            q = reshape([cp, sp, 0.0_dp, -sp, cp, 0.0_dp, 0.0_dp, 0.0_dp, 1.0_dp], [3, 3])
+            dq = reshape([-sp, cp, 0.0_dp, -cp, -sp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp], [3, 3])
+            ! m(c, i) = d(R, phi, Z)_c/dx_i
+            m = reshape([cp, -sp/r, 0.0_dp, sp, cp/r, 0.0_dp, 0.0_dp, 0.0_dp, 1.0_dp], [3, 3])
+            d = matmul(q, d)
+            d(:, 2) = d(:, 2) + matmul(dq, cyl)
+            b(:, k) = matmul(q, cyl)
+            j(:, :, k) = matmul(d, m)
+        end do
+        !$omp end parallel do
     end subroutine
 
     pure subroutine surface_point(vac, theta, phi, x, xt, xp)
@@ -666,27 +727,25 @@ contains
     end subroutine
 
     subroutine external_jacobian(vac, x, be, je, status)
-        ! B_e at x(3, n) and je(a, i, k) = dB_e,a/dx_i by central differences.
+        ! B_e at x(3, n) and its exact gradient je(a, i, k) = dB_e,a/dx_i.
         type(sf_vacuum_t), intent(in) :: vac
         real(dp), intent(in) :: x(:, :)
         real(dp), allocatable, intent(out) :: be(:, :), je(:, :, :)
         integer, intent(out) :: status
-        real(dp), allocatable :: xs(:, :), bp(:, :), bm(:, :)
-        real(dp) :: step
-        integer :: i
-        allocate (be(3, size(x, 2)), je(3, 3, size(x, 2)), bp(3, size(x, 2)), bm(3, size(x, 2)))
-        call external_total(vac, x, be, status)
+        real(dp) :: bi(3), ji(3, 3)
+        integer :: k
+        allocate (be(3, size(x, 2)), je(3, 3, size(x, 2)))
+        call vac%external%field_jacobian(x, be, je, status)
         if (status /= 0) return
-        step = vac%fd_step*abs(vac%rc(1))
-        do i = 1, 3
-            xs = x; xs(i, :) = x(i, :) + step
-            call external_total(vac, xs, bp, status)
-            if (status /= 0) return
-            xs(i, :) = x(i, :) - step
-            call external_total(vac, xs, bm, status)
-            if (status /= 0) return
-            je(:, i, :) = (bp - bm)/(2*step)
+        if (vac%circulation == 0) return
+        !$omp parallel do default(shared) private(k, bi, ji) schedule(static)
+        do k = 1, size(x, 2)
+            ! a current I along +phi has the circulation -mu0 I along theta
+            call coil_set_b_jacobian(vac%filament, [-vac%circulation/mu0_si], x(:, k), bi, ji)
+            be(:, k) = be(:, k) + bi
+            je(:, :, k) = je(:, :, k) + ji
         end do
+        !$omp end parallel do
     end subroutine
 
     subroutine sf_vacuum_circulation(map, circulation, status)

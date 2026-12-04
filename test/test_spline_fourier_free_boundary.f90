@@ -10,10 +10,12 @@ module sf_fb_test_fields
         real(dp) :: r0 = 1, mz = 1
     contains
         procedure :: field => dipole_field
+        procedure :: field_jacobian => dipole_jacobian
     end type
     type, extends(sf_external_field_t) :: no_field_t
     contains
         procedure :: field => zero_field
+        procedure :: field_jacobian => zero_jacobian
     end type
 contains
     subroutine dipole_field(self, x, b, status)
@@ -33,6 +35,38 @@ contains
             end do
         end do
         status = 0
+    end subroutine
+    subroutine dipole_jacobian(self, x, b, j, status)
+        class(dipoles_t), intent(in) :: self
+        real(dp), intent(in) :: x(:, :)
+        real(dp), intent(out) :: b(:, :), j(:, :, :)
+        integer, intent(out) :: status
+        real(dp) :: c(3), r(3), d, m(3), mr
+        integer :: k, s, a, i
+        m = [0.0_dp, 0.0_dp, self%mz]
+        b = 0; j = 0
+        do k = 1, size(x, 2)
+            do s = 0, self%nfp - 1
+                c = self%r0*[cos(2*acos(-1.0_dp)*s/self%nfp), sin(2*acos(-1.0_dp)*s/self%nfp), 0.0_dp]
+                r = x(:, k) - c; d = norm2(r); mr = dot_product(m, r)
+                b(:, k) = b(:, k) + 1.0e-7_dp*(3*mr*r/d**5 - m/d**3)
+                do i = 1, 3
+                    do a = 1, 3
+                        j(a, i, k) = j(a, i, k) + 1.0e-7_dp*(3*(m(i)*r(a) + m(a)*r(i) &
+                            + merge(mr, 0.0_dp, a == i))/d**5 - 15*mr*r(a)*r(i)/d**7)
+                    end do
+                end do
+            end do
+        end do
+        status = 0
+    end subroutine
+    subroutine zero_jacobian(self, x, b, j, status)
+        class(no_field_t), intent(in) :: self
+        real(dp), intent(in) :: x(:, :)
+        real(dp), intent(out) :: b(:, :), j(:, :, :)
+        integer, intent(out) :: status
+        b = 0; j = 0; status = 0
+        if (.false.) b = x
     end subroutine
     subroutine zero_field(self, x, b, status)
         class(no_field_t), intent(in) :: self
@@ -147,7 +181,8 @@ program test_spline_fourier_free_boundary
         print '(a,es10.3,a,es10.3,a,2f8.3)', 'stiffness: derivative - differences ', &
             maxval(abs(ha - hd))/maxval(abs(hd)), ', max |h| ', maxval(abs(hd)), &
             ', s ', real(c1 - c0, dp)/rate, real(c2 - c1, dp)/rate
-        call check(maxval(abs(ha - hd)) < 1.0e-6_dp*maxval(abs(hd)), 'force derivative')
+        ! 3.4e-7 with the coil-field gradient by differences, 1.3e-7 exact
+        call check(maxval(abs(ha - hd)) < 2.5e-7_dp*maxval(abs(hd)), 'force derivative')
     end block
     if (.not. ok) error stop 1
 contains

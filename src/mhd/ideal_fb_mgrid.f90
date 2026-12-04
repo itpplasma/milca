@@ -15,7 +15,7 @@ module milca_ideal_fb_mgrid
     !! above the grid's Nyquist index kp/2 are not resolved and are zero.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
-    use fortnum_polynomial, only: lagrange_weights
+    use fortnum_polynomial, only: lagrange_weights, lagrange_deriv_weights
     use milca_ideal_free_boundary, only: ideal_fb_field_basis_t, IDEAL_FB_OK, &
         IDEAL_FB_BAD_INPUT
     implicit none
@@ -31,6 +31,7 @@ module milca_ideal_fb_mgrid
     contains
         procedure :: nfield => mgrid_nfield
         procedure :: sample => mgrid_sample
+        procedure :: sample_gradient => mgrid_sample_gradient
     end type
 
 contains
@@ -71,23 +72,56 @@ contains
         !! Harmonics n = k nfp, k = 0..ntor, of every group field at each
         !! meridional point (the basis contract). The plasma's nfp must be a
         !! multiple of the grid's, so n is a grid harmonic l = n/nfp_grid.
-        !! Points are independent (OpenMP over points).
         class(mgrid_basis_t), intent(in) :: self
         real(dp), intent(in) :: rz(:, :)
         integer, intent(in) :: nfp, ntor
         real(dp), intent(out) :: bcos(:, 0:, :, :), bsin(:, 0:, :, :)
         integer, intent(out) :: status
+        call harmonics(self, rz, nfp, ntor, bcos, bsin, status)
+    end subroutine
+
+    subroutine mgrid_sample_gradient(self, rz, nfp, ntor, bcos, bsin, dcos, dsin, status)
+        !! mgrid_sample and the exact (R, Z) derivatives of the same
+        !! interpolant, dcos(:, d, k, g, q) = d bcos(:, k, g, q)/d(R, Z)_d.
+        class(mgrid_basis_t), intent(in) :: self
+        real(dp), intent(in) :: rz(:, :)
+        integer, intent(in) :: nfp, ntor
+        real(dp), intent(out) :: bcos(:, 0:, :, :), bsin(:, 0:, :, :)
+        real(dp), intent(out) :: dcos(:, :, 0:, :, :), dsin(:, :, 0:, :, :)
+        integer, intent(out) :: status
+        status = IDEAL_FB_BAD_INPUT
+        if (any(shape(dcos) /= [3, 2, ntor + 1, self%ngroup, size(rz, 2)])) return
+        if (any(shape(dsin) /= shape(dcos))) return
+        call harmonics(self, rz, nfp, ntor, bcos, bsin, status, dcos, dsin)
+    end subroutine
+
+    subroutine harmonics(self, rz, nfp, ntor, bcos, bsin, status, dcos, dsin)
+        ! Tensor Lagrange interpolant per plane, then the discrete Fourier
+        ! weights across the planes; with dcos, dsin also its (R, Z)
+        ! derivatives from the derivative weights of the same stencil.
+        ! Points are independent (OpenMP over points).
+        class(mgrid_basis_t), intent(in) :: self
+        real(dp), intent(in) :: rz(:, :)
+        integer, intent(in) :: nfp, ntor
+        real(dp), intent(out) :: bcos(:, 0:, :, :), bsin(:, 0:, :, :)
+        integer, intent(out) :: status
+        real(dp), intent(out), optional :: dcos(:, :, 0:, :, :), dsin(:, :, 0:, :, :)
         real(dp), allocatable :: ck(:, :), sk(:, :)
         real(dp) :: plane(3, self%kp, self%ngroup), wr(self%degree + 1)
-        real(dp) :: wz(self%degree + 1), x, y, dr, dz
+        real(dp) :: wz(self%degree + 1), x, y, dr, dz, nodes(self%degree + 1)
+        real(dp) :: pr(3, self%kp, self%ngroup), pz(3, self%kp, self%ngroup)
+        real(dp) :: vr(self%degree + 1), vz(self%degree + 1)
         integer :: q, k, l, g, i0, j0, a, c, np, harmonic, failed
+        logical :: jet
         status = IDEAL_FB_BAD_INPUT
         if (size(rz, 1) /= 2 .or. nfp < 1 .or. ntor < 0) return
         if (mod(nfp, self%nfp) /= 0 .and. self%kp > 1) return
         if (size(bcos, 1) /= 3 .or. ubound(bcos, 2) /= ntor) return
         if (size(bcos, 3) /= self%ngroup .or. size(bcos, 4) /= size(rz, 2)) return
         if (any(shape(bsin) /= shape(bcos))) return
+        jet = present(dcos)
         np = self%degree + 1
+        nodes = [(real(a, dp), a=0, np - 1)]
         dr = (self%rmax - self%rmin)/(self%ir - 1)
         dz = (self%zmax - self%zmin)/(self%jz - 1)
         ! Discrete Fourier weights of grid harmonic l = k nfp/nfp_grid over
@@ -106,8 +140,8 @@ contains
         end do
         failed = 0
         !$omp parallel do default(none) schedule(static) &
-        !$omp shared(self, rz, ntor, np, dr, dz, ck, sk, bcos, bsin) &
-        !$omp private(q, k, l, g, i0, j0, a, c, x, y, wr, wz, plane) &
+        !$omp shared(self, rz, ntor, np, dr, dz, ck, sk, bcos, bsin, dcos, dsin, jet, nodes) &
+        !$omp private(q, k, l, g, i0, j0, a, c, x, y, wr, wz, vr, vz, plane, pr, pz) &
         !$omp reduction(+:failed)
         do q = 1, size(rz, 2)
             bcos(:, :, :, q) = 0; bsin(:, :, :, q) = 0
@@ -121,8 +155,8 @@ contains
             end if
             i0 = min(max(int(x) - (np/2 - 1), 0), self%ir - np)
             j0 = min(max(int(y) - (np/2 - 1), 0), self%jz - np)
-            call lagrange_weights(np, x - i0, [(real(a, dp), a=0, np - 1)], wr)
-            call lagrange_weights(np, y - j0, [(real(a, dp), a=0, np - 1)], wz)
+            call lagrange_weights(np, x - i0, nodes, wr)
+            call lagrange_weights(np, y - j0, nodes, wz)
             plane = 0
             do g = 1, self%ngroup
                 do l = 1, self%kp
@@ -138,6 +172,32 @@ contains
                 do k = 0, ntor
                     bcos(:, k, g, q) = matmul(plane(:, :, g), ck(:, k))
                     bsin(:, k, g, q) = matmul(plane(:, :, g), sk(:, k))
+                end do
+            end do
+            if (.not. jet) cycle
+            ! d/dR = (1/dR) d/dx on the same stencil, likewise in Z
+            call lagrange_deriv_weights(np, x - i0, nodes, vr)
+            call lagrange_deriv_weights(np, y - j0, nodes, vz)
+            vr = vr/dr; vz = vz/dz
+            pr = 0; pz = 0
+            do g = 1, self%ngroup
+                do l = 1, self%kp
+                    do c = 1, np
+                        do a = 1, np
+                            pr(:, l, g) = pr(:, l, g) + vr(a)*wz(c) &
+                                *self%b(:, i0 + a, j0 + c, l, g)
+                            pz(:, l, g) = pz(:, l, g) + wr(a)*vz(c) &
+                                *self%b(:, i0 + a, j0 + c, l, g)
+                        end do
+                    end do
+                end do
+            end do
+            do g = 1, self%ngroup
+                do k = 0, ntor
+                    dcos(:, 1, k, g, q) = matmul(pr(:, :, g), ck(:, k))
+                    dcos(:, 2, k, g, q) = matmul(pz(:, :, g), ck(:, k))
+                    dsin(:, 1, k, g, q) = matmul(pr(:, :, g), sk(:, k))
+                    dsin(:, 2, k, g, q) = matmul(pz(:, :, g), sk(:, k))
                 end do
             end do
         end do

@@ -20,6 +20,7 @@ program test_coils_3d
     call test_div_curl()
     call test_segment_potential()
     call test_curl_a()
+    call test_b_jacobian()
     call test_selection_and_synthesis()
     if (failures > 0) then
         print '(a,i0,a)', 'test_coils_3d: ', failures, ' failure(s)'
@@ -253,6 +254,53 @@ contains
             g(:, i) = (8*(ap - am) - (ap2 - am2))/(12*step)
         end do
         curl = [g(3, 2) - g(2, 3), g(1, 3) - g(3, 1), g(2, 1) - g(1, 2)]
+    end function
+
+    subroutine test_b_jacobian()
+        ! Exact gradient of the coil field against central differences, and
+        ! the vacuum identities div B = 0 and curl B = 0 of the closed loops
+        ! to rounding of the segment sum. Step 3e-6 m: the difference error
+        ! is 5e-9 at 1e-5 m (truncation) and 2e-9 at 1e-6 m (rounding of
+        ! the cancelling segment sum), 1e-9 here.
+        type(coil_set_t) :: set
+        real(dp) :: w(9), p(3), h, b(3), bj(3), jac(3, 3), fd(3, 3), bp(3), bm(3)
+        real(dp) :: js(3, 3), terms, fd_err, div_err, curl_err
+        integer :: trial, i, k, s
+        call tilted_coil_set(set, 9)
+        w = [(1.0e4_dp*(1 + 0.1_dp*k), k=1, 9)]
+        h = 3.0e-6_dp
+        fd_err = 0; div_err = 0; curl_err = 0
+        do trial = 1, 6
+            p = [6.1_dp + 0.4_dp*trial, 1.7_dp - 0.5_dp*trial, 0.8_dp + 0.3_dp*trial]
+            call coil_set_b_jacobian(set, w, p, bj, jac)
+            call coil_set_b_cart(set, w, p, b)
+            fd_err = max(fd_err, norm2(bj - b)/norm2(b))
+            do i = 1, 3
+                call coil_set_b_cart(set, w, p + h*unit(i), bp)
+                call coil_set_b_cart(set, w, p - h*unit(i), bm)
+                fd(:, i) = (bp - bm)/(2*h)
+            end do
+            fd_err = max(fd_err, maxval(abs(jac - fd))/maxval(abs(fd)))
+            terms = 0
+            do k = 1, set%ncoil
+                do s = set%first(k), set%first(k + 1) - 1
+                    call segment_b_jacobian(set%a(:, s), set%l(:, s), p, b, js)
+                    terms = terms + w(k)*maxval(abs(js))
+                end do
+            end do
+            div_err = max(div_err, abs(jac(1, 1) + jac(2, 2) + jac(3, 3))/terms)
+            curl_err = max(curl_err, maxval(abs(jac - transpose(jac)))/terms)
+        end do
+        call check('coil field Jacobian vs central differences (relative)', fd_err, &
+                   1.0e-8_dp)
+        call check('div B from the Jacobian / sum of segment terms', div_err, 1.0e-14_dp)
+        call check('curl B from the Jacobian / sum of segment terms', curl_err, 1.0e-14_dp)
+    end subroutine
+
+    pure function unit(i) result(e)
+        integer, intent(in) :: i
+        real(dp) :: e(3)
+        e = 0; e(i) = 1
     end function
 
     subroutine tilted_coil_set(set, ncopy)
