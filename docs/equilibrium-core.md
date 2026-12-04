@@ -371,7 +371,11 @@ written as the D6 layer, which M4 reuses for `gs_coupling`.
 Not novel: GS FEM-BEM coupling on a fixed curve (CEDRES++, FEEQS), the
 frozen-in energy over maps (Kruskal–Kulsrud, VMEC, GVEC, DESC), per-n toroidal
 Green's functions (VACUUM), δW (Bernstein et al.), FEEC magnetic relaxation in
-physical space (MRX), the Maxwell-stress weak form, Newton–Krylov.
+physical space (MRX), the Maxwell-stress weak form, Newton–Krylov, the
+second-kind boundary integral exterior on the plasma boundary (NESTOR: Merkel,
+J. Comput. Phys. 66 (1986) 83, low order; BIEST: Malhotra et al., J. Comput.
+Phys. 397 (2019) 108791 and Plasma Phys. Control. Fusion 62 (2020) 024004,
+high order), which the roadmap's X2 follows.
 
 New in combination, subject to a literature check, and with no performance
 claim against MRX or VMEC++/GVEC/DESC without time-to-accuracy measurements:
@@ -385,10 +389,6 @@ claim against MRX or VMEC++/GVEC/DESC without time-to-accuracy measurements:
    boundaries is unproven.
 3. The discrete identity between nonlinear map Hessian and per-n linear ideal
    operator, used as preconditioner and consistency test.
-4. 3D free boundary through a fixed Γ_c FEM shell with per-n exact exterior
-   instead of virtual casing on the moving plasma boundary (NESTOR, BIEST).
-   The conditioning advantage is a hypothesis until NL-3a passes offset-start
-   return tests.
 
 ## Open mathematical questions
 
