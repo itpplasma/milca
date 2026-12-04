@@ -20,6 +20,9 @@ module milca_mrx_equilibrium
     use milca_mrx_beltrami, only: mrx_region_t, mrx_init, mrx_solve, mrx_set_fluxes, &
         mrx_shape_action, mrx_response, mrx_surface_field_jvp, mrx_flux_response, mrx_point_b, mrx_point_b_jacobian, &
         mrx_set_normal, mrx_asym_map, MRX_OK
+    use milca_spline_fourier_free_boundary, only: sf_external_field_t
+    use milca_mrx_exterior, only: mrx_exterior_t, mrx_exterior_init, mrx_exterior_pressure, &
+        MRX_EXT_OK
     implicit none
     private
     public :: mrx_equilibrium_t, mrx_eq_init, mrx_eq_residual, mrx_eq_jacobian, mrx_eq_solve
@@ -68,14 +71,26 @@ module milca_mrx_equilibrium
         logical :: blend = .false.
         real(dp), allocatable :: rsaxis(:), zcaxis(:)
         real(dp) :: c_phi = 0
+        ! free boundary with the boundary-integral exterior (X2) instead of
+        ! the vacuum region: surface nreg is the plasma boundary, an unknown
+        ! interface with B^2/2 of the exterior field outside, from coils and the
+        ! poloidal circulation c_ext of the exterior; x2_step is the step of the
+        ! central differences of its force
+        logical :: exterior = .false.
+        type(mrx_exterior_t) :: ext
+        real(dp) :: x2_step = 1.0e-5_dp
         ! wall seconds: region assembly, region factorisation, Jacobian columns
         real(dp) :: t_assemble = 0, t_factor = 0, t_jacobian = 0
     end type
 contains
     subroutine mrx_eq_init(eq, nfp, mpol, ntor, nelem, degree, x, raxis, zaxis, mu, pres, &
-                           psi_t, psi_p, status, c_out, c_in, bn, c_phi, rsaxis, zcaxis, bnc)
+                           psi_t, psi_p, status, c_out, c_in, bn, c_phi, rsaxis, zcaxis, bnc, &
+                           external, c_ext, x2_grid)
         ! With c_out and c_in constraint (c), mu and psi_p are start values.
         ! With bn and c_phi (and c_out, c_in) the last region is the vacuum.
+        ! With external (the coil field) the outermost surface is a free
+        ! boundary in the X2 exterior with poloidal circulation c_ext
+        ! (default 0) on the Nystrom grid x2_grid (default automatic).
         ! x(:, 4, :) (R sin, Z cos in 3:4) is the case without stellarator
         ! symmetry, with the axis rsaxis, zcaxis and the cos part bnc of bn.
         type(mrx_equilibrium_t), intent(out) :: eq
@@ -83,6 +98,10 @@ contains
         real(dp), intent(in) :: x(:, :, :), raxis(0:), zaxis(0:), mu(:), pres(:), psi_t(:), psi_p(:)
         integer, intent(out) :: status
         real(dp), intent(in), optional :: c_out(:), c_in(:), bn(:), c_phi, rsaxis(0:), zcaxis(0:), bnc(:)
+        class(sf_external_field_t), intent(in), optional :: external
+        real(dp), intent(in), optional :: c_ext
+        integer, intent(in), optional :: x2_grid(2)
+        real(dp) :: cext
         integer :: i
         status = MRX_EQ_BAD_INPUT
         eq%nreg = size(x, 3)
@@ -98,6 +117,10 @@ contains
             if (.not. eq%current .or. eq%nreg < 2) return
             eq%vacuum = .true.
             eq%bn = bn; eq%c_phi = c_phi
+        end if
+        if (present(external)) then
+            if (eq%vacuum) return
+            eq%exterior = .true.
         end if
         allocate (eq%map(eq%nreg), eq%reg(eq%nreg))
         do i = 1, eq%nreg
@@ -132,6 +155,21 @@ contains
         end if
         eq%x = x
         eq%raxis = raxis; eq%zaxis = zaxis
+        if (eq%exterior) then
+            cext = 0
+            if (present(c_ext)) cext = c_ext
+            if (eq%asym) then
+                call mrx_exterior_init(eq%ext, nfp, external, cext, raxis, zaxis, status, &
+                                       eq%rsaxis, eq%zcaxis, grid=x2_grid)
+            else
+                call mrx_exterior_init(eq%ext, nfp, external, cext, raxis, zaxis, status, &
+                                       grid=x2_grid)
+            end if
+            if (status /= MRX_EXT_OK) then
+                status = MRX_EQ_BAD_INPUT
+                return
+            end if
+        end if
         eq%mu = mu; eq%pres = pres; eq%psi_t = psi_t; eq%psi_p = psi_p
         call surface_map(eq, 1, eq%x(:, :, 1), eq%x(:, :, 1), eq%map(1), status)
         if (status /= MRX_EQ_OK) return
@@ -304,10 +342,17 @@ contains
         call project(eq%map(1), -c*rt, .true., dx(:, 4))
     end subroutine
 
+    pure integer function nif(eq)
+        ! interfaces that move: all surfaces but the outermost, which is
+        ! the plasma boundary in the X2 exterior
+        type(mrx_equilibrium_t), intent(in) :: eq
+        nif = eq%nreg - merge(0, 1, eq%exterior)
+    end function
+
     pure integer function nsize(eq)
         ! interface unknowns, then mu_1..mu_N and psi_p,2..psi_p,N for (c)
         type(mrx_equilibrium_t), intent(in) :: eq
-        nsize = (eq%nreg - 1)*nunk(eq)
+        nsize = nif(eq)*nunk(eq)
         if (eq%current) nsize = nsize + 2*eq%nreg - 1
     end function
 
@@ -316,8 +361,8 @@ contains
         type(mrx_equilibrium_t), intent(in) :: eq
         integer, intent(in) :: i
         logical, intent(in) :: inner
-        crow = (eq%nreg - 1)*nunk(eq) + i
-        if (inner) crow = (eq%nreg - 1)*nunk(eq) + eq%nreg + i - 1
+        crow = nif(eq)*nunk(eq) + i
+        if (inner) crow = nif(eq)*nunk(eq) + eq%nreg + i - 1
     end function
 
     subroutine mrx_eq_residual(eq, res, status)
@@ -336,7 +381,7 @@ contains
         dy = 0
         eq%force = 0
         if (allocated(eq%force_at)) deallocate (eq%force_at)
-        allocate (eq%force_at(3, max(eq%nreg - 1, 1)))
+        allocate (eq%force_at(3, max(nif(eq), 1)))
         eq%force_at = 0
         do j = 1, eq%nreg - 1
             o = (j - 1)*nunk(eq)
@@ -352,6 +397,24 @@ contains
             call project(eq%map(1), f, .true., res(o + 1:o + eq%nmode))
             if (eq%asym) call project(eq%map(1), f, .false., res(o + eq%nmode + 1:o + nunk(eq)))
         end do
+        if (eq%exterior) then
+            j = eq%nreg
+            o = (j - 1)*nunk(eq)
+            call mrx_surface_field_jvp(eq%reg(j), eq%map(j), 1.0_dp, dy, dy, b1, db, status)
+            if (status /= MRX_OK) return
+            call mrx_exterior_pressure(eq%ext, eq%map(1), eq%x(:, :, j), f, status)
+            if (status /= MRX_EXT_OK) then
+                status = MRX_EQ_FAILED
+                return
+            end if
+            f = (f - eq%pres(j) - sum(b1**2, 3)/2)/eq%scale(j)
+            eq%force = max(eq%force, maxval(abs(f)))
+            associate (l => maxloc(abs(f)))
+                eq%force_at(:, j) = [maxval(abs(f)), eq%map(1)%theta(l(1)), eq%map(1)%phi(l(2))]
+            end associate
+            call project(eq%map(1), f, .true., res(o + 1:o + eq%nmode))
+            if (eq%asym) call project(eq%map(1), f, .false., res(o + eq%nmode + 1:o + nunk(eq)))
+        end if
         if (eq%current) then
             do j = 1, eq%nreg
                 call mrx_surface_field_jvp(eq%reg(j), eq%map(j), 1.0_dp, dy, dy, b1, db, status)
@@ -384,7 +447,7 @@ contains
         fail = MRX_EQ_OK
         ! The columns are independent: every thread solves with the shared
         ! read-only LU factors.
-        do j = 1, eq%nreg - 1
+        do j = 1, nif(eq)
             o = (j - 1)*nunk(eq)
             !$omp parallel do schedule(dynamic) default(shared) &
             !$omp private(c, side, ireg, dmap, r, dy, dx, zero, st, dga, dm) reduction(max:fail)
@@ -396,6 +459,7 @@ contains
                 ! region j has interface j outside, region j + 1 inside
                 do side = 0, 1
                     ireg = j + side
+                    if (ireg > eq%nreg) exit
                     dmap = eq%map(ireg)
                     if (side == 0) then
                         call surface_map(eq, ireg, zero, dx, dmap, st, linear=.true., ga=dga)
@@ -422,9 +486,46 @@ contains
             !$omp end parallel do
         end do
         status = fail
+        if (status == MRX_EQ_OK .and. eq%exterior) call exterior_columns(eq, jac, status)
         eq%t_jacobian = eq%t_jacobian + wall() - t0
         if (status /= MRX_EQ_OK) return
         if (eq%current) call constraint_columns(eq, jac, status)
+    end subroutine
+
+    subroutine exterior_columns(eq, jac, status)
+        ! Exterior part of the plasma-boundary columns: central differences of
+        ! the projected B^2/2 of the X2 field; the Nystrom assembly inside is
+        ! threaded.
+        type(mrx_equilibrium_t), intent(inout) :: eq
+        real(dp), intent(inout) :: jac(:, :)
+        integer, intent(out) :: status
+        real(dp), allocatable :: dx(:, :), xs(:, :), e(:, :), fp(:), fm(:)
+        integer :: c, o, sgn
+        o = (eq%nreg - 1)*nunk(eq)
+        allocate (dx(eq%nmode, size(eq%x, 2)), e(eq%map(1)%ntheta, eq%map(1)%nphi))
+        allocate (fp(nunk(eq)), fm(nunk(eq)))
+        do c = 1, nunk(eq)
+            call direction(eq, eq%nreg, c, dx)
+            do sgn = -1, 1, 2
+                xs = eq%x(:, :, eq%nreg) + sgn*eq%x2_step*dx
+                call mrx_exterior_pressure(eq%ext, eq%map(1), xs, e, status)
+                if (status /= MRX_EXT_OK) then
+                    status = MRX_EQ_FAILED
+                    return
+                end if
+                e = e/eq%scale(eq%nreg)
+                if (sgn < 0) then
+                    call project(eq%map(1), e, .true., fm(1:eq%nmode))
+                    if (eq%asym) call project(eq%map(1), e, .false., fm(eq%nmode + 1:))
+                else
+                    call project(eq%map(1), e, .true., fp(1:eq%nmode))
+                    if (eq%asym) call project(eq%map(1), e, .false., fp(eq%nmode + 1:))
+                end if
+            end do
+            jac(o + 1:o + nunk(eq), o + c) = jac(o + 1:o + nunk(eq), o + c) &
+                + (fp - fm)/(2*eq%x2_step)
+        end do
+        status = MRX_EQ_OK
     end subroutine
 
     subroutine region_column(eq, ireg, dmap, dy, moved, dx, col, status)
@@ -451,7 +552,7 @@ contains
             rho = merge(1.0_dp, 0.0_dp, iface == ireg)
             call mrx_surface_field_jvp(eq%reg(ireg), eq%map(ireg), rho, dmap, dy, b, db, status)
             if (status /= MRX_OK) return
-            if (iface <= eq%nreg - 1) then
+            if (iface <= nif(eq)) then
                 ! B^2/2 outside the interface counts +, inside -
                 o = (iface - 1)*nunk(eq)
                 call project(eq%map(1), merge(-1, 1, iface == ireg)*sum(b*db, 3)/eq%scale(iface), &
@@ -525,13 +626,13 @@ contains
         real(dp), intent(in) :: h
         real(dp) :: dx(eq%nmode, size(eq%x, 2))
         integer :: j, o
-        if (c <= (eq%nreg - 1)*nunk(eq)) then
+        if (c <= nif(eq)*nunk(eq)) then
             j = (c - 1)/nunk(eq) + 1
             call direction(eq, j, c - (j - 1)*nunk(eq), dx)
             eq%x(:, :, j) = eq%x(:, :, j) + h*dx
             return
         end if
-        o = c - (eq%nreg - 1)*nunk(eq)
+        o = c - nif(eq)*nunk(eq)
         if (eq%vacuum .and. o == eq%nreg) then
             eq%psi_t(o) = eq%psi_t(o) + h
         else if (o <= eq%nreg) then
@@ -665,8 +766,8 @@ contains
             end if
             norm0 = norm2(res)
             x0 = eq%x; mu0 = eq%mu; pp0 = eq%psi_p; pt0 = eq%psi_t(eq%nreg)
-            if (.not. allocated(dirs)) allocate (dirs(eq%nmode, size(eq%x, 2), nunk(eq), max(eq%nreg - 1, 1)))
-            do j = 1, eq%nreg - 1
+            if (.not. allocated(dirs)) allocate (dirs(eq%nmode, size(eq%x, 2), nunk(eq), max(nif(eq), 1)))
+            do j = 1, nif(eq)
                 do o = 1, nunk(eq)
                     call direction(eq, j, o, dirs(:, :, o, j))
                 end do
@@ -726,14 +827,14 @@ contains
             ! state at x0 + dz; accepted when |res| decreases
             real(dp), intent(in) :: dz(:)
             integer :: jj, oo, ff
-            do jj = 1, eq%nreg - 1
+            do jj = 1, nif(eq)
                 oo = (jj - 1)*nunk(eq)
                 do ff = 1, size(eq%x, 2)
                     eq%x(:, ff, jj) = x0(:, ff, jj) + matmul(dirs(:, ff, :, jj), dz(oo + 1:oo + nunk(eq)))
                 end do
             end do
             if (eq%current) then
-                oo = (eq%nreg - 1)*nunk(eq)
+                oo = nif(eq)*nunk(eq)
                 eq%mu = mu0 + dz(oo + 1:oo + eq%nreg)
                 eq%psi_p(2:) = pp0(2:) + dz(oo + eq%nreg + 1:n)
                 if (eq%vacuum) then
@@ -979,7 +1080,7 @@ contains
         real(dp), intent(in) :: res(:)
         real(dp) :: p(2)
         integer :: n
-        n = (eq%nreg - 1)*nunk(eq)
+        n = nif(eq)*nunk(eq)
         p = 0
         if (n > 0) p(1) = maxval(abs(res(:n)))
         if (eq%current) p(2) = maxval(abs(res(n + 1:)))
@@ -1005,7 +1106,7 @@ contains
             end subroutine
         end interface
         n = nsize(eq)
-        o = (eq%nreg - 1)*nunk(eq)
+        o = nif(eq)*nunk(eq)
         nc = n - o
         allocate (res(n), jac(n, n), a(nc, nc), step(nc, 1), piv(nc))
         do it = 1, max_iter
@@ -1044,9 +1145,9 @@ contains
         allocate (dm(eq%map(1)%nbasis, eq%nmode, merge(4, 2, eq%asym)))
         dm = 0
         zero = 0
-        jac(:, (eq%nreg - 1)*nunk(eq) + 1:) = 0
+        jac(:, nif(eq)*nunk(eq) + 1:) = 0
         do ireg = 1, eq%nreg
-            col = (eq%nreg - 1)*nunk(eq) + ireg
+            col = nif(eq)*nunk(eq) + ireg
             if (eq%vacuum .and. ireg == eq%nreg) then
                 call mrx_flux_response(eq%reg(ireg), 1.0_dp, 0.0_dp, dy, status)
                 if (status /= MRX_OK) then
@@ -1064,7 +1165,7 @@ contains
                 status = MRX_EQ_FAILED
                 return
             end if
-            col = (eq%nreg - 1)*nunk(eq) + eq%nreg + ireg - 1
+            col = nif(eq)*nunk(eq) + eq%nreg + ireg - 1
             call region_column(eq, ireg, dm, dy, 0, zero, jac(:, col), status)
             if (status /= MRX_EQ_OK) return
         end do
