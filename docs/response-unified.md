@@ -380,8 +380,13 @@ The caller supplies the equilibrium pressure gradient and Cartesian Hessian.
 There are no rational denominators, fitted exponents or single-helicity
 kernels.
 
-The isolated strip prescribes tangential A and normal displacement on both
-rings and retains the other four equations there. FortNum GMRES solves the
+The isolated strip prescribes the traces `A_t`, `Phi` and `xi.N` on both
+rings, which in this gauge is `N x E1` and the normal displacement. They
+replace the tangential and toroidal Ohm rows and the normal momentum row.
+Resistive Ohm's law is second order in `(A_R, A_Z)` and needs two conditions
+per ring, the grad-div pressure term one more. With `A_t` alone every
+harmonic kept a homogeneous solution (issue 560). The other three equations
+remain active on the rings. FortNum GMRES solves the
 resulting linear equation with caller-supplied equation scales. The
 perturbation JVP is the same linear action, and the storage VJP composes the
 generated point VJPs with transposed spatial actions. Its pairing is the

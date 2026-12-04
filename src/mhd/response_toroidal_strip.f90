@@ -367,9 +367,11 @@ contains
     subroutine toroidal_strip_action(s, work, gamma, x, y, boundary)
         !! x = (A_R,A_Z,xi_R,xi_phi,xi_Z,Phi), y = (Ohm_R,Ohm_Z,
         !! momentum_R,momentum_phi,momentum_Z,Ohm_phi).
-        !! boundary replaces only A_t and xi_normal on the two rings;
-        !! the other four equations remain active there. These are prescribed
-        !! traces for the isolated strip, not an outer-response interface.
+        !! boundary replaces the tangential and toroidal Ohm rows and the
+        !! normal momentum row on both rings by the traces A_t, Phi and
+        !! xi_normal, i.e. n x E and xi.n (gauge A_phi = 0, n /= 0). The other
+        !! three equations remain active there. These are prescribed traces
+        !! for the isolated strip, not an outer-response interface.
         type(toroidal_strip_t), intent(in) :: s
         type(toroidal_strip_work_t), intent(inout) :: work
         complex(dp), intent(in) :: gamma, x(6, s%nr, s%nt)
@@ -412,6 +414,9 @@ contains
                     y(2, i, j) = -nz*x(1, i, j) + nr*x(2, i, j)
                     y(3, i, j) = nr*x(3, i, j) + nz*x(5, i, j)
                     y(5, i, j) = -nz*res%momentum(1) + nr*res%momentum(3)
+                    ! Resistive Ohm is second order in (A_R, A_Z): with A_t
+                    ! alone each harmonic keeps a homogeneous solution.
+                    y(6, i, j) = x(6, i, j)
                 end if
             end do
         end do
@@ -523,6 +528,8 @@ contains
                     adj(2, i, j) = nr*seed(2, i, j)
                     adj(3, i, j) = nr*seed(3, i, j)
                     adj(5, i, j) = nz*seed(3, i, j)
+                    res%ohm(2) = 0.0_dp
+                    adj(6, i, j) = seed(6, i, j)
                 end if
                 call response_fluid_adjoint(s%eq(i, j), gamma, res, jet)
                 adj(1, i, j) = adj(1, i, j) + jet%a(1)
@@ -536,7 +543,8 @@ contains
             end do
         end do
         !$omp end parallel do
-        call scalar_gradient_vjp(s, work%gp, adj(6, :, :))
+        call scalar_gradient_vjp(s, work%gp, work%divergence)
+        adj(6, :, :) = adj(6, :, :) + work%divergence
         call scalar_gradient_vjp(s, work%gd, work%divergence)
         do a = 1, 3
             work%gradient(a, a, :, :) = work%gradient(a, a, :, :) + work%divergence

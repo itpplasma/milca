@@ -46,7 +46,7 @@ program test_response_strip_devcase_preconditioner
                     eq(i, j)%p, norm2(eq(i, j)%gp))
                 scale(:, i, j) = [ohm_scale, ohm_scale, &
                     momentum_scale, momentum_scale, momentum_scale, ohm_scale]
-                if (i == 1 .or. i == nr) scale(2:3, i, j) = 1
+                if (i == 1 .or. i == nr) scale([2, 3, 6], i, j) = 1
             end do
         end do
         call check(minval(eq%p) > 0, 'full device case pressure retained')
@@ -55,10 +55,11 @@ program test_response_strip_devcase_preconditioner
         call strip_preconditioner_init(pc, strip, work, gamma, inverse, scale, info)
         call check(info == 0, 'device case radial band factors')
         ! Independent exact solution: A=xi=0, Phi=exp(i*n*phi).
-        ! Only -grad Phi is nonzero, in the toroidal Ohm row. The map,
+        ! Only -grad Phi and the Phi trace are nonzero. The map,
         ! pressure and magnetic field may be arbitrary represented backgrounds.
         rhs = 0
         rhs(6, :, :) = cmplx(0.0_dp, -real(n, dp), dp)/radius
+        rhs(6, [1, nr], :) = 1
         x = 0
         call strip_preconditioned_solve(pc, strip, work, rhs, x, &
             2.0e-10_dp, 1500, 600, st)
