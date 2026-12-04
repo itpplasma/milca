@@ -7,6 +7,8 @@ program test_gs_variational_identities
     use fortsym_string, only: str_t, chars
     use fortsym_dialect, only: dialect, DIA_FORTRAN
     use fortsym_diff, only: diff
+    use fortsym_subs, only: subs
+    use fortsym_eval, only: collect_free_symbols
     use fortsym_engine_native, only: native_engine_t, make_native_engine
     use fortsym_check, only: suite_t, suite_begin, check_identity, suite_end
     implicit none
@@ -98,6 +100,9 @@ contains
         type(str_t), allocatable :: lines(:)
         logical :: good
         character(:), allocatable :: message,rhs,text
+        type(str_t), allocatable :: names(:)
+        type(expr_t) :: value
+        logical :: substituted
         integer :: n,k,first,last
         call logical_lines(trim(source_path),lines,n,good,message)
         if (.not. good) error stop 'Cannot read actual source'
@@ -121,6 +126,21 @@ contains
             print *, message
             error stop 1
         end if
+        ! Replace the routine's temporaries by the values assigned to them.
+        do
+            call collect_free_symbols(e,names)
+            substituted=.false.
+            do k=1,size(names)
+                call find_assignment(lines(first:last),last-first+1,chars(names(k)), &
+                    rhs,good,message)
+                if (.not. good) cycle
+                value=parse_expr_in(arena,rhs,dialect(DIA_FORTRAN),good,message)
+                if (.not. good) error stop 'Actual source temporary unparsable'
+                e=subs(e,sym(arena,chars(names(k))),value)
+                substituted=.true.
+            end do
+            if (.not. substituted) exit
+        end do
     end function
     function parsed(text) result(e)
         character(*), intent(in) :: text

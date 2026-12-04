@@ -1,5 +1,5 @@
 program gen_response_strip_jets
-    use fortsym_expr, only: expr_t, sym, operator(+), operator(-), &
+    use fortsym_expr, only: expr_t, sym, num, operator(+), operator(-), &
         operator(*), operator(/), operator(**)
     use fortsym_products, only: jvp, vjp
     use fortsym_eval, only: collect_free_symbols
@@ -7,7 +7,7 @@ program gen_response_strip_jets
     use fortsym_string, only: str_t, str, chars
     implicit none
     type(expr_t) :: r, depth, sg, pr, pz, prr, prz, pzz, f, fx, px, pxx
-    type(expr_t) :: b(3), db(3, 3), gp(3), hp(3, 3), current(3), invmu
+    type(expr_t) :: b(3), db(3, 3), gp(3), hp(3, 3), current(3), invmu, zero
     type(expr_t) :: u, ray, c, s, a, h, ht, htt, q, ru, rt, ruu, rut, rtt
     type(expr_t) :: xt(2), hxt(2), jac(2, 2), inv(2, 2), hh(2, 3)
     type(expr_t), allocatable :: vars(:)
@@ -25,15 +25,16 @@ program gen_response_strip_jets
     prz = variable('prz'); pzz = variable('pzz')
     f = variable('f'); fx = variable('fx'); px = variable('px'); pxx = variable('pxx')
     invmu = variable('invmu')
+    zero = num(0)
     b = [sg*pz/r, f/r, -sg*pr/r]
     db(1, :) = [sg*(prz/r - pz/r**2), -f/r**2, sg*pzz/r]
     db(2, :) = [fx*pr/(depth*r) - f/r**2, sg*pz/r**2, fx*pz/(depth*r)]
-    db(3, :) = [-sg*(prr/r - pr/r**2), r - r, -sg*prz/r]
-    gp = [px*pr/depth, r - r, px*pz/depth]
-    hp(1, :) = [pxx*(pr/depth)**2 + px*prr/depth, r - r, &
+    db(3, :) = [-sg*(prr/r - pr/r**2), zero, -sg*prz/r]
+    gp = [px*pr/depth, zero, px*pz/depth]
+    hp(1, :) = [pxx*(pr/depth)**2 + px*prr/depth, zero, &
         pxx*pr*pz/depth**2 + px*prz/depth]
-    hp(2, :) = [r - r, gp(1)/r, r - r]
-    hp(3, :) = [hp(1, 3), r - r, pxx*(pz/depth)**2 + px*pzz/depth]
+    hp(2, :) = [zero, gp(1)/r, zero]
+    hp(3, :) = [hp(1, 3), zero, pxx*(pz/depth)**2 + px*pzz/depth]
     current = [db(3, 2) - db(2, 3), db(1, 3) - db(3, 1), db(2, 1) - db(1, 2)]
     do k = 1, 3
         current(k) = invmu*current(k)
@@ -150,32 +151,51 @@ contains
 
     subroutine write_source(source)
         character(*), intent(in) :: source
-        character(:), allocatable :: line
+        character(:), allocatable :: line, statement
         integer :: first, next, cut, k, statement_indent
-        logical :: continuing
-        ! FortSym emits at 100 columns. Wrap at token boundaries before the
-        ! project formatter; changing layout never changes the expressions.
+        ! FortSym emits at 100 columns. Join its continuation lines and wrap
+        ! each statement once at 80, preferring a space or a comma; changing
+        ! layout never changes the expressions.
         first = 1
-        continuing = .false.
+        statement = ''
         statement_indent = 0
         do while (first <= len(source))
             next = index(source(first:), new_line('a'))
             if (next == 0) next = len(source) - first + 2
             line = source(first:first + next - 2)
-            if (continuing) then
-                line = repeat(' ', statement_indent + 4)//trim(adjustl(line))
-            else
+            first = first + next
+            if (len(statement) == 0) then
                 statement_indent = len(line) - len_trim(adjustl(line))
+                statement = trim(line)
+            else
+                statement = statement//trim(adjustl(line))
             end if
-            continuing = .false.
-            if (len_trim(line) > 0) continuing = line(len_trim(line):) == '&'
+            if (len(statement) > 0) then
+                if (statement(len(statement):) == '&' .and. &
+                    index(adjustl(statement), '!') /= 1) then
+                    statement = trim(statement(:len(statement) - 1))
+                    ! FortSym also breaks after * / and (, written unspaced.
+                    if (index('*/(', statement(len(statement):)) == 0) &
+                        statement = statement//' '
+                    cycle
+                end if
+            end if
+            line = statement
+            statement = ''
             do while (len_trim(line) > 80)
                 if (index(adjustl(line), '!') == 1) exit
                 cut = 0
-                do k = 1, 78
+                do k = statement_indent + 8, 78
                     if (line(k:k) == ',' .or. line(k:k) == ' ') cut = k
                 end do
-                if (cut <= 8) error stop 'cannot wrap generated Fortran token'
+                if (cut == 0) then
+                    ! After a binary * or /, never inside **.
+                    do k = statement_indent + 8, 78
+                        if ((line(k:k) == '*' .and. line(k + 1:k + 1) /= '*' .and. &
+                            line(k - 1:k - 1) /= '*') .or. line(k:k) == '/') cut = k
+                    end do
+                end if
+                if (cut == 0) error stop 'cannot wrap generated Fortran token'
                 write (unit, '(a)') '    '//trim(line(:cut))//' &'
                 line = repeat(' ', statement_indent + 4)// &
                     trim(adjustl(line(cut + 1:)))
@@ -185,7 +205,6 @@ contains
             else
                 write (unit, '(a)') '    '//line
             end if
-            first = first + next
         end do
     end subroutine write_source
 end program gen_response_strip_jets

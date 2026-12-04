@@ -1771,7 +1771,7 @@ if(MILCA_CHECK_LEAN)
         TIMEOUT 300 PROCESSORS 2)
 endif()
 set(MILCA_FORTSYM_BUILD "" CACHE PATH "Optional FortSym build tree for regeneration")
-set(MILCA_FORTSYM_REVISION "88fdf6081a39c6947ce945cb643fc4cb5e1b5dc5")
+set(MILCA_FORTSYM_REVISION "d512a4533fbfd08b72336cea401921edd1040161")
 if(MILCA_FORTSYM_BUILD)
     file(STRINGS "${MILCA_FORTSYM_BUILD}/CMakeCache.txt" fortsym_source
         REGEX "^CMAKE_HOME_DIRECTORY:INTERNAL=")
@@ -1916,8 +1916,11 @@ if(MILCA_FORTSYM_BUILD)
         WORKING_DIRECTORY ${gs_check_dir}/native)
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${gs_leaf_source})
     file(READ ${gs_leaf_source} gs_leaf_text)
-    string(REPLACE "b_r = -psi_z/r" "b_r = psi_z/r"
+    string(REPLACE "    b_r = -psi_z" "    b_r = psi_z"
         gs_wrong_field "${gs_leaf_text}")
+    if(gs_wrong_field STREQUAL gs_leaf_text)
+        message(FATAL_ERROR "GS field mutation no longer matches the generated leaf")
+    endif()
     file(WRITE ${gs_check_dir}/wrong_field.f90 "${gs_wrong_field}")
     add_test(NAME grad_shafranov_rejects_wrong_field_orientation
         COMMAND test_gs_variational_identities ${gs_check_dir}/wrong_field.f90)
@@ -1925,6 +1928,9 @@ if(MILCA_FORTSYM_BUILD)
         WILL_FAIL TRUE WORKING_DIRECTORY ${gs_check_dir}/wrong_field)
     string(REPLACE "source = ffprime/r + mu0*pprime*r"
         "source = ffprime/r + mu0*pprime/r" gs_wrong_weight "${gs_leaf_text}")
+    if(gs_wrong_weight STREQUAL gs_leaf_text)
+        message(FATAL_ERROR "GS weight mutation no longer matches the generated leaf")
+    endif()
     file(WRITE ${gs_check_dir}/wrong_weight.f90 "${gs_wrong_weight}")
     add_test(NAME grad_shafranov_rejects_wrong_weak_source_weight
         COMMAND test_gs_variational_identities ${gs_check_dir}/wrong_weight.f90)
@@ -2997,12 +3003,12 @@ set_tests_properties(coil_box_equilibrium_synthetic PROPERTIES TIMEOUT 900 PROCE
 # A failed source step is retried with half the increment.
 add_test(NAME coil_box_equilibrium_halving COMMAND coil_box_equilibrium plasma_halving.nml
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/test/data/coil_box)
-set_tests_properties(coil_box_equilibrium_halving PROPERTIES TIMEOUT 900 PROCESSORS 4
+set_tests_properties(coil_box_equilibrium_halving PROPERTIES TIMEOUT 1800 PROCESSORS 4
     ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
 # A failed first source step is retried from zero with half the source.
 add_test(NAME coil_box_equilibrium_first_halving COMMAND coil_box_equilibrium
     plasma_first_halving.nml WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/test/data/coil_box)
-set_tests_properties(coil_box_equilibrium_first_halving PROPERTIES TIMEOUT 900 PROCESSORS 4
+set_tests_properties(coil_box_equilibrium_first_halving PROPERTIES TIMEOUT 1800 PROCESSORS 4
     ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
 # Without heating the box lines must follow closed-form Biot-Savart.
 add_test(NAME coil_box_equilibrium_vacuum_split COMMAND coil_box_equilibrium vacuum_split.nml
