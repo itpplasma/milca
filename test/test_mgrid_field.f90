@@ -177,7 +177,8 @@ contains
         real(dp), parameter :: h = 1.0e-5_dp
         real(dp) :: x(3, npoint*4), b(3, npoint*4), j(3, 3, npoint*4), bv(3, npoint*4)
         real(dp) :: bp(3, npoint*4), bm(3, npoint*4), fd(3, 3, npoint*4), e(3), phi
-        real(dp) :: err, value_err, div, curl
+        real(dp) :: err, value_err, div, curl, hs(3, 3, 3, npoint*4), b2(3, npoint*4)
+        real(dp) :: j2(3, 3, npoint*4), jp(3, 3, npoint*4), jm(3, 3, npoint*4), err2, same
         integer :: st, q, s, i, k
         call synthetic(grid, 32, 'S', 1.0_dp)
         call mgrid_basis_init(field%basis, grid%b, nfp, grid%rmin, grid%rmax, grid%zmin, &
@@ -214,6 +215,22 @@ contains
         if (value_err > 1.0e-14_dp) error stop 'field_jacobian field differs from field'
         if (err > 1.0e-8_dp) error stop 'field Jacobian against differences'
         if (max(div, curl) > 1.0e-4_dp*maxval(abs(fd))) error stop 'field Jacobian div/curl'
+        ! second derivatives against central differences of the exact Jacobian
+        call field%field_jacobian(x, b2, j2, st, hs)
+        if (st /= 0) error stop 'field second derivatives'
+        same = max(maxval(abs(b2 - b))/maxval(abs(b)), maxval(abs(j2 - j))/maxval(abs(j)))
+        err2 = 0
+        do i = 1, 3
+            e = 0; e(i) = h
+            call field%field_jacobian(x + spread(e, 2, size(x, 2)), bp, jp, st)
+            call field%field_jacobian(x - spread(e, 2, size(x, 2)), bm, jm, st)
+            err2 = max(err2, maxval(abs(hs(:, :, i, :) - (jp - jm)/(2*h))))
+        end do
+        err2 = err2/maxval(abs(hs))
+        print '(a,es10.3,a,es10.3)', 'field second derivatives: vs differences ', err2, &
+            ', B and dB/dx vs first order ', same
+        if (same > 0) error stop 'field_jacobian changes with the second derivatives'
+        if (err2 > 1.0e-7_dp) error stop 'field second derivatives against differences'
     end subroutine
 
     subroutine coil_detection()

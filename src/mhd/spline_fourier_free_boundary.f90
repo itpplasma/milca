@@ -41,14 +41,16 @@ module milca_spline_fourier_free_boundary
             real(dp), intent(out) :: b(:, :)
             integer, intent(out) :: status
         end subroutine
-        subroutine external_field_jacobian(self, x, b, j, status)
+        subroutine external_field_jacobian(self, x, b, j, status, h)
             ! field and its exact Cartesian gradient j(a, i, k) = dB_a/dx_i
-            ! (T/m) at x(:, k).
+            ! (T/m) at x(:, k); optionally h(a, i, l, k) = d2B_a/dx_i dx_l
+            ! (T/m^2).
             import :: sf_external_field_t, dp
             class(sf_external_field_t), intent(in) :: self
             real(dp), intent(in) :: x(:, :)
             real(dp), intent(out) :: b(:, :), j(:, :, :)
             integer, intent(out) :: status
+            real(dp), intent(out), optional :: h(:, :, :, :)
         end subroutine
     end interface
 
@@ -124,51 +126,108 @@ contains
         end do
     end subroutine
 
-    subroutine mgrid_field_jacobian(self, x, b, j, status)
-        ! mgrid_field and its exact gradient: the derivative weights of the
-        ! same Lagrange stencil in (R, Z), the derivative of the
-        ! trigonometric interpolant in phi, and of the rotation Q(phi) from
-        ! cylindrical to Cartesian, b = Q B_cyl.
+    subroutine mgrid_field_jacobian(self, x, b, j, status, h)
+        ! mgrid_field and its exact first and second derivatives: the
+        ! derivative weights of the same Lagrange stencil in (R, Z), the
+        ! derivatives of the trigonometric interpolant in phi, and of
+        ! b = Q(phi) B_cyl(u), u = (R, phi, Z), by the chain rule
+        !     j = G M,  h(:, i, l) = sum_ce K(:, c, e) M(c, i) M(e, l)
+        !                            + sum_c G(:, c) dM(c, i, l),
+        ! G = d(Q B_cyl)/du, K = d2(Q B_cyl)/du2, M = du/dx.
         class(sf_mgrid_field_t), intent(in) :: self
         real(dp), intent(in) :: x(:, :)
         real(dp), intent(out) :: b(:, :), j(:, :, :)
         integer, intent(out) :: status
+        real(dp), intent(out), optional :: h(:, :, :, :)
         real(dp), allocatable :: rz(:, :), bc(:, :, :, :), bs(:, :, :, :)
         real(dp), allocatable :: dc(:, :, :, :, :), ds(:, :, :, :, :)
-        real(dp) :: phi, r, cp, sp, cyl(3), d(3, 3), q(3, 3), dq(3, 3), m(3, 3)
+        real(dp), allocatable :: d2c(:, :, :, :, :), d2s(:, :, :, :, :)
+        real(dp) :: phi, r, cp, sp, cyl(3), d(3, 3), d2(3, 3, 3), q(3, 3), dq(3, 3)
+        real(dp) :: ddq(3, 3), m(3, 3), dm(3, 3, 3), kk(3, 3, 3), t(3), u(3)
         real(dp) :: ang, w, ca, sa
-        integer :: k, h, g, nh, ng
-        nh = (self%basis%kp - 1)/2; ng = self%basis%ngroup
-        allocate (rz(2, size(x, 2)), bc(3, 0:nh, ng, size(x, 2)), bs(3, 0:nh, ng, size(x, 2)))
-        allocate (dc(3, 2, 0:nh, ng, size(x, 2)), ds(3, 2, 0:nh, ng, size(x, 2)))
+        integer :: k, hh, g, nh, ng, n, c, e, i, l
+        logical :: second
+        nh = (self%basis%kp - 1)/2; ng = self%basis%ngroup; n = size(x, 2)
+        second = present(h)
+        allocate (rz(2, n), bc(3, 0:nh, ng, n), bs(3, 0:nh, ng, n))
+        allocate (dc(3, 2, 0:nh, ng, n), ds(3, 2, 0:nh, ng, n))
         rz(1, :) = hypot(x(1, :), x(2, :)); rz(2, :) = x(3, :)
-        call self%basis%sample_gradient(rz, self%basis%nfp, nh, bc, bs, dc, ds, status)
+        if (second) then
+            allocate (d2c(3, 3, 0:nh, ng, n), d2s(3, 3, 0:nh, ng, n))
+            call self%basis%sample_gradient(rz, self%basis%nfp, nh, bc, bs, dc, ds, &
+                status, d2c, d2s)
+        else
+            call self%basis%sample_gradient(rz, self%basis%nfp, nh, bc, bs, dc, ds, status)
+        end if
         if (status /= 0) return
         !$omp parallel do default(shared) schedule(static) &
-        !$omp private(k, h, g, phi, r, cp, sp, cyl, d, q, dq, m, ang, w, ca, sa)
-        do k = 1, size(x, 2)
+        !$omp private(k, hh, g, c, e, i, l, phi, r, cp, sp, cyl, d, d2, q, dq, ddq, m, &
+        !$omp dm, kk, t, u, ang, w, ca, sa)
+        do k = 1, n
             phi = atan2(x(2, k), x(1, k)); r = rz(1, k)
             cp = cos(phi); sp = sin(phi)
-            ! cyl = B_cyl, d(:, c) = dB_cyl/d(R, phi, Z)_c
-            cyl = 0; d = 0
+            ! cyl = B_cyl, d(:, c) = dB_cyl/du_c, d2(:, c, e) = d2B_cyl/du_c du_e
+            cyl = 0; d = 0; d2 = 0
             do g = 1, ng
-                do h = 0, nh
-                    w = h*self%basis%nfp; ang = w*phi
+                do hh = 0, nh
+                    w = hh*self%basis%nfp; ang = w*phi
                     ca = self%extcur(g)*cos(ang); sa = self%extcur(g)*sin(ang)
-                    cyl = cyl + bc(:, h, g, k)*ca + bs(:, h, g, k)*sa
-                    d(:, 1) = d(:, 1) + dc(:, 1, h, g, k)*ca + ds(:, 1, h, g, k)*sa
-                    d(:, 2) = d(:, 2) + w*(bs(:, h, g, k)*ca - bc(:, h, g, k)*sa)
-                    d(:, 3) = d(:, 3) + dc(:, 2, h, g, k)*ca + ds(:, 2, h, g, k)*sa
+                    cyl = cyl + bc(:, hh, g, k)*ca + bs(:, hh, g, k)*sa
+                    d(:, 1) = d(:, 1) + dc(:, 1, hh, g, k)*ca + ds(:, 1, hh, g, k)*sa
+                    d(:, 2) = d(:, 2) + w*(bs(:, hh, g, k)*ca - bc(:, hh, g, k)*sa)
+                    d(:, 3) = d(:, 3) + dc(:, 2, hh, g, k)*ca + ds(:, 2, hh, g, k)*sa
+                    if (.not. second) cycle
+                    d2(:, 1, 1) = d2(:, 1, 1) + d2c(:, 1, hh, g, k)*ca + d2s(:, 1, hh, g, k)*sa
+                    d2(:, 1, 3) = d2(:, 1, 3) + d2c(:, 2, hh, g, k)*ca + d2s(:, 2, hh, g, k)*sa
+                    d2(:, 3, 3) = d2(:, 3, 3) + d2c(:, 3, hh, g, k)*ca + d2s(:, 3, hh, g, k)*sa
+                    d2(:, 1, 2) = d2(:, 1, 2) + w*(ds(:, 1, hh, g, k)*ca - dc(:, 1, hh, g, k)*sa)
+                    d2(:, 3, 2) = d2(:, 3, 2) + w*(ds(:, 2, hh, g, k)*ca - dc(:, 2, hh, g, k)*sa)
+                    d2(:, 2, 2) = d2(:, 2, 2) - w**2*(bc(:, hh, g, k)*ca + bs(:, hh, g, k)*sa)
                 end do
             end do
             q = reshape([cp, sp, 0.0_dp, -sp, cp, 0.0_dp, 0.0_dp, 0.0_dp, 1.0_dp], [3, 3])
             dq = reshape([-sp, cp, 0.0_dp, -cp, -sp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp], [3, 3])
-            ! m(c, i) = d(R, phi, Z)_c/dx_i
+            ! m(c, i) = du_c/dx_i
             m = reshape([cp, -sp/r, 0.0_dp, sp, cp/r, 0.0_dp, 0.0_dp, 0.0_dp, 1.0_dp], [3, 3])
+            b(:, k) = matmul(q, cyl)
+            ! G = Q d + Q' B_cyl in the phi column; d becomes G
+            if (second) then
+                ddq = reshape([-cp, -sp, 0.0_dp, sp, -cp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp], &
+                    [3, 3])
+                d2(:, 2, 1) = d2(:, 1, 2); d2(:, 3, 1) = d2(:, 1, 3)
+                d2(:, 2, 3) = d2(:, 3, 2)
+                do e = 1, 3
+                    do c = 1, 3
+                        kk(:, c, e) = matmul(q, d2(:, c, e))
+                        if (e == 2) kk(:, c, e) = kk(:, c, e) + matmul(dq, d(:, c))
+                        if (c == 2) kk(:, c, e) = kk(:, c, e) + matmul(dq, d(:, e))
+                    end do
+                end do
+                kk(:, 2, 2) = kk(:, 2, 2) + matmul(ddq, cyl)
+            end if
             d = matmul(q, d)
             d(:, 2) = d(:, 2) + matmul(dq, cyl)
-            b(:, k) = matmul(q, cyl)
             j(:, :, k) = matmul(d, m)
+            if (.not. second) cycle
+            ! dm(c, i, l) = d2u_c/dx_i dx_l, t = r grad phi, u = grad R
+            t = [-sp, cp, 0.0_dp]; u = [cp, sp, 0.0_dp]
+            do l = 1, 3
+                do i = 1, 3
+                    dm(1, i, l) = t(i)*t(l)/r
+                    dm(2, i, l) = -(u(i)*t(l) + t(i)*u(l))/r**2
+                    dm(3, i, l) = 0
+                end do
+            end do
+            do l = 1, 3
+                do i = 1, 3
+                    h(:, i, l, k) = matmul(d, dm(:, i, l))
+                    do e = 1, 3
+                        do c = 1, 3
+                            h(:, i, l, k) = h(:, i, l, k) + kk(:, c, e)*m(c, i)*m(e, l)
+                        end do
+                    end do
+                end do
+            end do
         end do
         !$omp end parallel do
     end subroutine
