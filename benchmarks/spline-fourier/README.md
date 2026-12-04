@@ -2,7 +2,7 @@
 
 Accuracy against cost of the spline-Fourier map
 ([docs/spline-fourier-map.md](../../docs/spline-fourier-map.md)) on public
-fixed-boundary decks with prescribed iota, compared with the triangle mode of
+fixed-boundary decks with prescribed iota, compared with the triangle-Fourier mode of
 `nested_equilibrium`, VMEC++ and GVEC at matched resolution.
 
 | run | discretisation |
