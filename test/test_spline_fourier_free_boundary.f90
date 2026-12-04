@@ -36,13 +36,17 @@ contains
         end do
         status = 0
     end subroutine
-    subroutine dipole_jacobian(self, x, b, j, status)
+    subroutine dipole_jacobian(self, x, b, j, status, h)
         class(dipoles_t), intent(in) :: self
         real(dp), intent(in) :: x(:, :)
         real(dp), intent(out) :: b(:, :), j(:, :, :)
         integer, intent(out) :: status
+        real(dp), intent(out), optional :: h(:, :, :, :)
         real(dp) :: c(3), r(3), d, m(3), mr
         integer :: k, s, a, i
+        ! second derivatives not provided
+        status = 1
+        if (present(h)) return
         m = [0.0_dp, 0.0_dp, self%mz]
         b = 0; j = 0
         do k = 1, size(x, 2)
@@ -60,12 +64,14 @@ contains
         end do
         status = 0
     end subroutine
-    subroutine zero_jacobian(self, x, b, j, status)
+    subroutine zero_jacobian(self, x, b, j, status, h)
         class(no_field_t), intent(in) :: self
         real(dp), intent(in) :: x(:, :)
         real(dp), intent(out) :: b(:, :), j(:, :, :)
         integer, intent(out) :: status
+        real(dp), intent(out), optional :: h(:, :, :, :)
         b = 0; j = 0; status = 0
+        if (present(h)) h = 0
         if (.false.) b = x
     end subroutine
     subroutine zero_field(self, x, b, status)

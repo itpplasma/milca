@@ -18,7 +18,8 @@ module milca_coils_3d
     !! the distance to the nearest coil.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_island_leaves, only: segment_geometry, segment_field, segment_potential, &
-        segment_geometry_jvp, segment_field_jvp
+        segment_geometry_jvp, segment_field_jvp, segment_field_hessian, &
+        segment_potential_hessian
     implicit none
     private
 
@@ -39,6 +40,7 @@ module milca_coils_3d
     public :: coil_read_currents
     public :: coil_set_b_cart, coil_set_modes, coil_synthesis, segment_b
     public :: coil_set_b_jacobian, segment_b_jacobian
+    public :: coil_set_a_jacobian, segment_a_jacobian
     public :: coil_set_a_cart, segment_a
 
 contains
@@ -61,11 +63,14 @@ contains
         b = coil_mu0/(4*pi)*b
     end function
 
-    pure subroutine segment_b_jacobian(a, l, p, b, jac)
+    pure subroutine segment_b_jacobian(a, l, p, b, jac, hess)
         !! segment_b at p and jac(c, i) = dB_c/dp_i (T/m per ampere), the
-        !! generated tangents of the geometry and field leaves along e_i.
+        !! generated tangents of the geometry and field leaves along e_i;
+        !! with hess(c, i, k) = d2B_c/dp_i dp_k (T/m^2 per ampere) from the
+        !! generated second-order leaf.
         real(dp), intent(in) :: a(3), l(3), p(3)
         real(dp), intent(out) :: b(3), jac(3, 3)
+        real(dp), intent(out), optional :: hess(3, 3, 3)
         real(dp), parameter :: e(3, 3) = reshape([1, 0, 0, 0, 1, 0, 0, 0, 1], [3, 3])
         real(dp) :: r1(3), c(3), c2, len2, n1, n2, t1, t2
         real(dp), dimension(3) :: dcx, dcy, dcz, dc2, dlen2, dn1, dn2, dt1, dt2
@@ -75,6 +80,14 @@ contains
             c(1), c(2), c(3), c2, len2, n1, n2, t1, t2)
         if (c2 <= 1.0e-24_dp*len2*len2 .or. n1 <= 0.0_dp .or. n2 <= 0.0_dp) then
             b = 0; jac = 0 ! on the supporting line, as in segment_b
+            if (present(hess)) hess = 0
+            return
+        end if
+        if (present(hess)) then
+            call field_hessian(r1, l, b, jac, hess)
+            b = coil_mu0/(4*pi)*b
+            jac = coil_mu0/(4*pi)*jac
+            hess = coil_mu0/(4*pi)*hess
             return
         end if
         call segment_field(c(1), c(2), c(3), c2, n1, n2, t1, t2, b(1), b(2), b(3))
@@ -85,6 +98,61 @@ contains
             dc2, dn1, dn2, dt1, dt2, jac(1, :), jac(2, :), jac(3, :))
         b = coil_mu0/(4*pi)*b
         jac = coil_mu0/(4*pi)*jac
+    end subroutine
+
+    pure subroutine field_hessian(r, l, b, jac, hess)
+        real(dp), intent(in) :: r(3), l(3)
+        real(dp), intent(out) :: b(3), jac(3, 3), hess(3, 3, 3)
+        real(dp) :: h(6, 3)
+        call segment_field_hessian(r(1), r(2), r(3), l(1), l(2), l(3), b(1), b(2), &
+            b(3), jac(1, 1), jac(1, 2), jac(1, 3), jac(2, 1), jac(2, 2), jac(2, 3), &
+            jac(3, 1), jac(3, 2), jac(3, 3), h(1, 1), h(2, 1), h(3, 1), h(4, 1), &
+            h(5, 1), h(6, 1), h(1, 2), h(2, 2), h(3, 2), h(4, 2), h(5, 2), h(6, 2), &
+            h(1, 3), h(2, 3), h(3, 3), h(4, 3), h(5, 3), h(6, 3))
+        hess = unpack_pairs(h)
+    end subroutine
+
+    pure function unpack_pairs(h) result(hess)
+        ! h(xx, xy, xz, yy, yz, zz; c) to the symmetric hess(c, i, k)
+        real(dp), intent(in) :: h(:, :)
+        real(dp) :: hess(size(h, 2), 3, 3)
+        integer, parameter :: pair(3, 3) = reshape([1, 2, 3, 2, 4, 5, 3, 5, 6], [3, 3])
+        integer :: i, k
+        do k = 1, 3
+            do i = 1, 3
+                hess(:, i, k) = h(pair(i, k), :)
+            end do
+        end do
+    end function
+
+    pure subroutine segment_a_jacobian(a, l, p, av, jac, hess)
+        !! segment_a at p, jac(c, i) = dA_c/dp_i and optionally
+        !! hess(c, i, k) = d2A_c/dp_i dp_k, from the generated derivatives of
+        !! the potential coefficient (A is along l).
+        real(dp), intent(in) :: a(3), l(3), p(3)
+        real(dp), intent(out) :: av(3), jac(3, 3)
+        real(dp), intent(out), optional :: hess(3, 3, 3)
+        real(dp) :: r1(3), len, f, g(3), h(6, 1), e(3), hs(1, 3, 3)
+        integer :: i
+        r1 = p - a
+        len = norm2(l)
+        if (norm2(r1) + norm2(r1 - l) - len <= 1.0e-12_dp*len) then
+            av = 0; jac = 0 ! on the segment, as in segment_a
+            if (present(hess)) hess = 0
+            return
+        end if
+        call segment_potential_hessian(r1(1), r1(2), r1(3), l(1), l(2), l(3), f, &
+            g(1), g(2), g(3), h(1, 1), h(2, 1), h(3, 1), h(4, 1), h(5, 1), h(6, 1))
+        e = coil_mu0/(4*pi)*l/len
+        av = e*f
+        do i = 1, 3
+            jac(:, i) = e*g(i)
+        end do
+        if (.not. present(hess)) return
+        hs = unpack_pairs(h)
+        do i = 1, 3
+            hess(i, :, :) = e(i)*hs(1, :, :)
+        end do
     end subroutine
 
     pure function segment_a(a, l, p) result(av)
@@ -269,19 +337,53 @@ contains
         end do
     end subroutine
 
-    subroutine coil_set_b_jacobian(set, weights, p, b, jac)
-        !! coil_set_b_cart at p and its exact gradient jac(c, i) = dB_c/dp_i (T/m).
+    subroutine coil_set_b_jacobian(set, weights, p, b, jac, hess)
+        !! coil_set_b_cart at p, its exact gradient jac(c, i) = dB_c/dp_i (T/m)
+        !! and optionally hess(c, i, k) = d2B_c/dp_i dp_k (T/m^2).
         type(coil_set_t), intent(in) :: set
         real(dp), intent(in) :: weights(:), p(3)
         real(dp), intent(out) :: b(3), jac(3, 3)
-        real(dp) :: bs(3), js(3, 3)
+        real(dp), intent(out), optional :: hess(3, 3, 3)
+        real(dp) :: bs(3), js(3, 3), hs(3, 3, 3)
         integer :: k, s
         b = 0; jac = 0
+        if (present(hess)) hess = 0
         do k = 1, set%ncoil
             if (abs(weights(k)) <= 0.0_dp) cycle
             do s = set%first(k), set%first(k + 1) - 1
-                call segment_b_jacobian(set%a(:, s), set%l(:, s), p, bs, js)
+                if (present(hess)) then
+                    call segment_b_jacobian(set%a(:, s), set%l(:, s), p, bs, js, hs)
+                    hess = hess + weights(k)*hs
+                else
+                    call segment_b_jacobian(set%a(:, s), set%l(:, s), p, bs, js)
+                end if
                 b = b + weights(k)*bs
+                jac = jac + weights(k)*js
+            end do
+        end do
+    end subroutine
+
+    subroutine coil_set_a_jacobian(set, weights, p, av, jac, hess)
+        !! coil_set_a_cart at p, jac(c, i) = dA_c/dp_i (T) and optionally
+        !! hess(c, i, k) = d2A_c/dp_i dp_k (T/m).
+        type(coil_set_t), intent(in) :: set
+        real(dp), intent(in) :: weights(:), p(3)
+        real(dp), intent(out) :: av(3), jac(3, 3)
+        real(dp), intent(out), optional :: hess(3, 3, 3)
+        real(dp) :: as(3), js(3, 3), hs(3, 3, 3)
+        integer :: k, s
+        av = 0; jac = 0
+        if (present(hess)) hess = 0
+        do k = 1, set%ncoil
+            if (abs(weights(k)) <= 0.0_dp) cycle
+            do s = set%first(k), set%first(k + 1) - 1
+                if (present(hess)) then
+                    call segment_a_jacobian(set%a(:, s), set%l(:, s), p, as, js, hs)
+                    hess = hess + weights(k)*hs
+                else
+                    call segment_a_jacobian(set%a(:, s), set%l(:, s), p, as, js)
+                end if
+                av = av + weights(k)*as
                 jac = jac + weights(k)*js
             end do
         end do

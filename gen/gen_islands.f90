@@ -47,6 +47,7 @@ program gen_islands
         ['cx    ', 'cy    ', 'cz    ', 'cross2', 'n1    ', 'n2    ', 'dot1  ', 'dot2  '], &
         ['bx', 'by', 'bz'], [f*cx, f*cy, f*cz], ad=.true.)
     call emit_segment_jet()
+    call emit_segment_hessians()
     ! Integral of 1/distance along a finite straight segment; coefficient
     ! multiplies mu0 I/(4 pi) times the oriented unit segment vector.
     r1 = sym('r1'); r2 = sym('r2'); len = sym('len')
@@ -65,6 +66,59 @@ program gen_islands
     call w%line('end module')
     call w%close()
 contains
+    subroutine emit_segment_hessians()
+        ! Cartesian field of the segment 0 -> (lx, ly, lz) at (x, y, z) and
+        ! its first and second derivatives in (x, y, z), symmetric pairs in
+        ! the order xx, xy, xz, yy, yz, zz; then the same for the potential
+        ! coefficient of segment_potential. The caller keeps the domain
+        ! guard of segment_b.
+        type(expr_t) :: p(3), val(3), out(30), g(3), pot
+        character(len=8) :: names(30)
+        character(len=1), parameter :: comp(3) = ['x', 'y', 'z']
+        character(len=2), parameter :: pair(6) = ['xx', 'xy', 'xz', 'yy', 'yz', 'zz']
+        integer, parameter :: first(6) = [1, 1, 1, 2, 2, 3], second(6) = [1, 2, 3, 2, 3, 3]
+        integer :: c, i, k
+        p = [x, y, z]
+        cx = ly*z - lz*y; cy = lz*x - lx*z; cz = lx*y - ly*x
+        c2 = cx*cx + cy*cy + cz*cz
+        n1 = sqrt(x*x + y*y + z*z)
+        n2 = sqrt((x - lx)**2 + (y - ly)**2 + (z - lz)**2)
+        t1 = lx*x + ly*y + lz*z
+        t2 = lx*(x - lx) + ly*(y - ly) + lz*(z - lz)
+        f = (t1/n1 - t2/n2)/c2
+        val = [f*cx, f*cy, f*cz]
+        do c = 1, 3
+            out(c) = val(c)
+            names(c) = 'b'//comp(c)
+            do i = 1, 3
+                g(i) = diff(val(c), p(i))
+                out(3 + 3*(c - 1) + i) = g(i)
+                names(3 + 3*(c - 1) + i) = 'b'//comp(c)//'_'//comp(i)
+            end do
+            do k = 1, 6
+                out(12 + 6*(c - 1) + k) = diff(g(first(k)), p(second(k)))
+                names(12 + 6*(c - 1) + k) = 'b'//comp(c)//'_'//pair(k)
+            end do
+        end do
+        call w%emit('segment_field_hessian', ['x ', 'y ', 'z ', 'lx', 'ly', 'lz'], &
+            names, out)
+        pot = log((n1 + n2 + sqrt(lx*lx + ly*ly + lz*lz)) &
+            /(n1 + n2 - sqrt(lx*lx + ly*ly + lz*lz)))
+        out(1) = pot
+        names(1) = 'f'
+        do i = 1, 3
+            g(i) = diff(pot, p(i))
+            out(1 + i) = g(i)
+            names(1 + i) = 'f_'//comp(i)
+        end do
+        do k = 1, 6
+            out(4 + k) = diff(g(first(k)), p(second(k)))
+            names(4 + k) = 'f_'//pair(k)
+        end do
+        call w%emit('segment_potential_hessian', ['x ', 'y ', 'z ', 'lx', 'ly', 'lz'], &
+            names(:10), out(:10))
+    end subroutine
+
     subroutine emit_segment_jet()
         ! Cylindrical (R, Z, phi) components of segment_field at
         ! (R cos phi, R sin phi, Z), cp = cos phi, sp = sin phi, a the
