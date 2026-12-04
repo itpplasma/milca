@@ -136,6 +136,11 @@ program nested_equilibrium
     real(dp) :: vacuum_tolerance
     ! Newton steps per recomputation of the exterior stiffness
     integer :: vacuum_stiffness_every
+    ! exterior field of the force: 'sources' (point sources) or 'nystrom'
+    ! (boundary integral equation on a uniform grid of the boundary,
+    ! vacuum_nystrom_grid = theta, phi per period; 0: default)
+    character(16) :: vacuum_method
+    integer :: vacuum_nystrom_grid(2)
     type(ideal_fb_t) :: fb
     type(ideal_fb_report_t) :: fb_report
     type(mgrid_basis_t) :: coil_basis
@@ -183,7 +188,7 @@ program nested_equilibrium
         pressure_slopes, current_values, current_slopes, map_ntor, fourier_tolerance, mesh_tolerance, &
         iota_nodes, iota_tolerance, free_boundary, mgrid_file, extcur, mgrid_degree, &
         vacuum_alpha, vacuum_sources, vacuum_tolerance, vacuum_stiffness_every, &
-        coupling_margin, vacuum, chart, parallel_damping, discretisation, radial_elements, &
+        vacuum_method, vacuum_nystrom_grid, coupling_margin, vacuum, chart, parallel_damping, discretisation, radial_elements, &
         map_mpol, lambda_form, angular_points, raxis_cc, zaxis_cs, direction, cemv_chart, &
         deck_raxis_cc, deck_zaxis_cs
 
@@ -200,6 +205,7 @@ program nested_equilibrium
     iota_nodes = -1; iota_tolerance = 1e-4_dp
     free_boundary = .false.; mgrid_file = ''; extcur = 0; mgrid_degree = 5
     vacuum_alpha = 0.6_dp; vacuum_sources = 0; vacuum_tolerance = 0; vacuum_stiffness_every = 1
+    vacuum_method = 'sources'; vacuum_nystrom_grid = 0
     coupling_margin = 0.5_dp; vacuum = 'auto'; chart = 'cylindrical'
     iota_type = 'power_series'; pressure_type = 'power_series'; current_type = 'power_series'
     discretisation = 'triangle'; radial_elements = 8; map_mpol = -1; lambda_form = 'harmonic'
@@ -641,6 +647,14 @@ contains
         end if
         if (local /= SF_OK) call fail('spline_fourier: free-boundary vacuum setup')
         vac%stiffness_every = max(1, vacuum_stiffness_every)
+        select case (trim(vacuum_method))
+        case ('sources')
+        case ('nystrom')
+            vac%nystrom = .true.; vac%nystrom_grid = vacuum_nystrom_grid
+            return
+        case default
+            call fail('vacuum_method must be sources or nystrom')
+        end select
         if (.not. vacuum_tolerance > 0) return
         allocate (g(sf%nbasis, sf%nmode, sf%nband))
         do level = 0, 8
