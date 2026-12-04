@@ -13,6 +13,7 @@ module mrx_exterior_test_fields
         real(dp), allocatable :: q(:), y(:, :)
     contains
         procedure :: field => test_field
+        procedure :: field_jacobian => test_field_jacobian
     end type
 contains
     subroutine test_field(self, x, b, status)
@@ -32,6 +33,60 @@ contains
             end do
         end do
         status = 0
+    end subroutine
+
+    subroutine test_field_jacobian(self, x, b, j, status, h)
+        ! with t = (-x2, x1, 0), P = (x1, x2, 0), rho2 = |P|^2 and d the
+        ! distance vector of a charge, r = |d|:
+        !   d(t/rho2) = dt/rho2 - 2 t P/rho2^2,
+        !   d(d/r^3)  = I/r^3 - 3 d d/r^5,
+        ! and their derivatives for h
+        class(test_field_t), intent(in) :: self
+        real(dp), intent(in) :: x(:, :)
+        real(dp), intent(out) :: b(:, :), j(:, :, :)
+        integer, intent(out) :: status
+        real(dp), intent(out), optional :: h(:, :, :, :)
+        real(dp) :: d(3), t(3), p(3), dt(3, 3), eye(3, 3), r, rho2, c
+        integer :: k, jj, s, a, i, l
+        eye = reshape([1, 0, 0, 0, 1, 0, 0, 0, 1], [3, 3])
+        dt = 0; dt(1, 2) = -1; dt(2, 1) = 1
+        call test_field(self, x, b, status)
+        j = 0
+        if (present(h)) h = 0
+        do k = 1, size(x, 2)
+            t = [-x(2, k), x(1, k), 0.0_dp]; p = [x(1, k), x(2, k), 0.0_dp]
+            rho2 = x(1, k)**2 + x(2, k)**2
+            do i = 1, 3
+                j(:, i, k) = self%b0r0*(dt(:, i)/rho2 - 2*t*p(i)/rho2**2)
+            end do
+            if (present(h)) then
+                do l = 1, 3
+                    do i = 1, 3
+                        h(:, i, l, k) = self%b0r0*(-2*(dt(:, i)*p(l) + dt(:, l)*p(i) &
+                            + t*eye(i, l)*merge(1, 0, i < 3))/rho2**2 + 8*t*p(i)*p(l)/rho2**3)
+                    end do
+                end do
+            end if
+            do jj = 1, size(self%q)
+                do s = 0, self%nfp - 1
+                    d = x(:, k) - rotated(self, jj, s)
+                    r = norm2(d); c = self%q(jj)/(4*pi)
+                    do i = 1, 3
+                        j(:, i, k) = j(:, i, k) + c*(eye(:, i)/r**3 - 3*d*d(i)/r**5)
+                    end do
+                    if (.not. present(h)) cycle
+                    do l = 1, 3
+                        do i = 1, 3
+                            do a = 1, 3
+                                h(a, i, l, k) = h(a, i, l, k) + c*(-3*(eye(a, i)*d(l) &
+                                    + eye(a, l)*d(i) + eye(i, l)*d(a))/r**5 &
+                                    + 15*d(a)*d(i)*d(l)/r**7)
+                            end do
+                        end do
+                    end do
+                end do
+            end do
+        end do
     end subroutine
 
     real(dp) function potential(self, x) result(w)
@@ -64,6 +119,9 @@ program test_mrx_exterior
     ! - invariance: adding the charges to a toroidal field leaves B^2/2 on
     !   the map grid unchanged;
     ! - resampling of a trigonometric polynomial to the map grid is exact;
+    ! - the exact derivative of B^2/2 on the map grid along boundary changes
+    !   and the second derivative of the test field agree with central
+    !   differences;
     ! - the plasma-boundary columns of the free-boundary Jacobian agree with
     !   central differences of the residual.
     use, intrinsic :: iso_fortran_env, only: dp => real64
@@ -71,7 +129,8 @@ program test_mrx_exterior
     use milca_spline_fourier_map, only: sf_map_t, sf_map_init, sf_map_set_boundary, &
         sf_map_centroid_axis, SF_OK
     use milca_mrx_exterior, only: mrx_exterior_t, mrx_exterior_init, mrx_exterior_field, &
-        mrx_exterior_pressure, mrx_exterior_resample, mrx_exterior_grid, MRX_EXT_OK
+        mrx_exterior_pressure, mrx_exterior_pressure_jvp, mrx_exterior_resample, &
+        mrx_exterior_grid, MRX_EXT_OK
     use milca_mrx_equilibrium, only: mrx_equilibrium_t, mrx_eq_init, mrx_eq_check, MRX_EQ_OK
     implicit none
     integer, parameter :: nfp = 2, mpol = 3, ntor = 2
@@ -154,6 +213,7 @@ program test_mrx_exterior
     if (.not. err < 1e-6_dp) error stop 'invariance'
 
     call resample_check()
+    call derivative_check()
     call jacobian_check()
 contains
     function theta_tangent(i, j) result(t)
@@ -196,6 +256,54 @@ contains
         trig = 1 + cos(2*th - 3*nfp*ph) + sin(5*th + 4*nfp*ph)
     end function
 
+    subroutine derivative_check()
+        ! B^2/2 with coils, charges and filament (c = 0.4) along three boundary
+        ! changes: one R mode, one Z mode and all modes together
+        real(dp), parameter :: step = 1e-5_dp
+        real(dp) :: dx(mp%nmode, 2, 3), e(mp%ntheta, mp%nphi), de(mp%ntheta, mp%nphi, 3)
+        real(dp) :: ep(mp%ntheta, mp%nphi), em(mp%ntheta, mp%nphi), herr
+        real(dp) :: p(3, 2), bb(3, 2), jp(3, 3, 2), jm(3, 3, 2), hh(3, 3, 3, 2)
+        integer :: c, kk, l
+        dx = 0
+        dx(2, 1, 1) = 0.1_dp
+        dx(3, 2, 2) = 0.1_dp
+        do kk = 1, mp%nmode
+            dx(kk, :, 3) = 0.05_dp*[cos(1.0_dp*kk), sin(2.0_dp*kk)]
+        end do
+        call mrx_exterior_init(ext, nfp, both, 0.4_dp, raxis, zaxis, status, grid=[32, 48])
+        if (status /= MRX_EXT_OK) error stop 'init (derivative)'
+        call mrx_exterior_pressure_jvp(ext, mp, x, dx, e, de, status)
+        if (status /= MRX_EXT_OK) error stop 'pressure derivative'
+        err = 0
+        do c = 1, 3
+            call mrx_exterior_pressure(ext, mp, x + step*dx(:, :, c), ep, status)
+            if (status /= MRX_EXT_OK) error stop 'pressure (+)'
+            call mrx_exterior_pressure(ext, mp, x - step*dx(:, :, c), em, status)
+            if (status /= MRX_EXT_OK) error stop 'pressure (-)'
+            err = max(err, maxval(abs(de(:, :, c) - (ep - em)/(2*step))) &
+                      /maxval(abs(de(:, :, c))))
+        end do
+        print '(a,es10.3)', 'dB^2/2 against central differences    ', err
+        if (.not. err < 1e-8_dp) error stop 'exterior derivative'
+        ! second derivative of the test field
+        p(:, 1) = [3.6_dp, 0.4_dp, 0.3_dp]; p(:, 2) = [-0.5_dp, 2.4_dp, -0.6_dp]
+        call both%field_jacobian(p, bb, jp, status, hh)
+        herr = 0
+        do l = 1, 3
+            call both%field_jacobian(p + step*spread(eye3(l), 2, 2), bb, jp, status)
+            call both%field_jacobian(p - step*spread(eye3(l), 2, 2), bb, jm, status)
+            herr = max(herr, maxval(abs(hh(:, :, l, :) - (jp - jm)/(2*step)))/maxval(abs(hh)))
+        end do
+        print '(a,es10.3)', 'test-field Hessian against differences ', herr
+        if (.not. herr < 1e-8_dp) error stop 'test-field hessian'
+    end subroutine
+
+    function eye3(l) result(v)
+        integer, intent(in) :: l
+        real(dp) :: v(3)
+        v = 0; v(l) = 1
+    end function
+
     subroutine jacobian_check()
         ! one region with mu = 0.3, pressure and a toroidal current outside
         type(mrx_equilibrium_t) :: eq
@@ -207,6 +315,6 @@ contains
         call mrx_eq_check(eq, 1, 1e-6_dp, jerr, status)
         if (status /= MRX_EQ_OK) error stop 'jacobian'
         print '(a,es10.3)', 'free-boundary Jacobian against central differences ', jerr
-        if (.not. jerr < 1e-5_dp) error stop 'free-boundary jacobian'
+        if (.not. jerr < 1e-7_dp) error stop 'free-boundary jacobian'
     end subroutine
 end program test_mrx_exterior

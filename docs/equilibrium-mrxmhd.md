@@ -88,9 +88,18 @@ interpolated to the angular grid of the regions through its Fourier
 coefficients up to $(2M,2N_t)$, $M$, $N_t$ the poloidal and toroidal
 resolution. $\mathcal I_N$ is then an unknown interface like the others, with
 $c$ given; under (c) its inner circulation stays a constraint, and the sheet
-current on $\mathcal I_N$ is $(c-C_N)/\mu_0$. The exterior part of its
-Jacobian columns is the central difference of (11) at step $10^{-5}$ of
-(6a); the interior part is exact as for every interface.
+current on $\mathcal I_N$ is $(c-C_N)/\mu_0$. Its Jacobian columns are
+exact. Along a displacement $\delta X$ of the grid points, with $A$ the area
+normal,
+
+$$\delta n=\frac{\delta A-n\,(n\cdot\delta A)}{|A|},\qquad
+\delta g=-(\nabla B_e\,\delta X)\cdot n-B_e\cdot\delta n,\qquad
+\big(\tfrac12-K\big)\delta u=\delta K\,u-\delta S\,g-S\,\delta g, \tag{12}$$
+
+$\delta S$, $\delta K$ the shape derivatives of the discrete operators and
+$\nabla B_e$ the exact coil and filament gradients, including the change of
+the scale of $b_I$. All directions of (6a) share one factorisation of
+$\tfrac12-K$; the interior part is exact as for every interface.
 
 ## Discretisation
 
