@@ -68,7 +68,7 @@ inside the plasma, and the single-valued Phi (E6c).
   enclosed flux. A complementarity condition (contact or not) between solves,
   not inside Newton.
 - Literature: coil-only free boundary is the stellarator standard (VMEC with
-  NESTOR [N], DESC [A], SPEC through virtual casing [N]). Axisymmetric codes
+  NESTOR [R], DESC [A], SPEC through virtual casing [R]). Axisymmetric codes
   carry passive circuits with prescribed currents (FreeGSNKE [A], FEEQS.M and
   CEDRES++ [A], TokaMaker [A]).
 
@@ -167,8 +167,8 @@ inside the plasma, and the single-valued Phi (E6c).
 
 ## 7. Sources
 
-[A] abstract or documentation read, [N] not read (confirm before a claim
-rests on it).
+[R] paper read, [A] abstract or documentation read, [N] not read (confirm
+before a claim rests on it).
 
 - Lao et al., Nucl. Fusion 25 (1985) 1611 (EFIT) [N].
 - Moret et al., Fusion Eng. Des. 91 (2015) 1 (LIUQE) [A].
@@ -178,7 +178,7 @@ rests on it).
   Kwak et al., Nucl. Fusion 62 (2022) 126069 [A]; von Nessi and Hole, Plasma
   Phys. Control. Fusion 56 (2014) 114011 [A].
 - Hirshman, van Rij and Merkel, Comput. Phys. Commun. 43 (1986) 143 (VMEC);
-  Merkel, J. Comput. Phys. 66 (1986) 83 (NESTOR) [N].
+  Merkel, J. Comput. Phys. 66 (1986) 83 (NESTOR) [R].
 - Conlin et al., arXiv:2412.05680 (DESC free boundary) [A].
 - Pentland et al., Phys. Scr. 100 (2025) 025608, arXiv:2407.12432
   (FreeGSNKE) [A]; Amorisco et al., Phys. Plasmas 31 (2024) 042517 [N].
@@ -201,4 +201,7 @@ rests on it).
   P1a.107 (JOREK-CARIDDI) [A].
 - Krebs et al., arXiv:1908.02387 and arXiv:2011.04523 (wall-force
   benchmark) [A].
-- Malhotra et al., Plasma Phys. Control. Fusion 62 (2020) 024004 (BIEST) [N].
+- Malhotra et al., J. Comput. Phys. 397 (2019) 108791 [R]; Plasma Phys.
+  Control. Fusion 62 (2020) 024004 (BIEST) [R].
+- Hudson et al., Plasma Phys. Control. Fusion 62 (2020) 084002 (free-boundary
+  SPEC) [R].

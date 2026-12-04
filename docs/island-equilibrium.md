@@ -140,8 +140,10 @@ stationary solution.
   §§1.2, 2, 3.3–3.5: unchanged MRxMHD equations, revised force, trust region and island examples.
 - **E05:** Drevlak, Monticello & Reiman, NF 45, 731–740 (2005),
   [10.1088/0029-5515/45/7/022](https://doi.org/10.1088/0029-5515/45/7/022).
-  Virtual-casing reconstruction role checked against the
-  [EXTENDER documentation](https://princetonuniversity.github.io/STELLOPT/EXTENDER.html) and B17.
+  p. 734: surface currents -n×B/µ0 and surface charges -n·B on the boundary,
+  adaptive integration near the target, and inside the total field minus the
+  coil field, as in the
+  [EXTENDER documentation](https://princetonuniversity.github.io/STELLOPT/EXTENDER.html).
 - **B17:** Lore et al., IEEE TPS 46 (2018),
   [10.1109/TPS.2017.2780624](https://doi.org/10.1109/TPS.2017.2780624).
   Magnetic-field modelling section and Figs. 4–5: BMW volume-current A and EXTENDER alternatives.
