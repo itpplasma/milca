@@ -17,7 +17,8 @@ module milca_coils_3d
     !! The DFT aliases n -> n + k Nphi; the error is exp(-Nphi d / R) with d
     !! the distance to the nearest coil.
     use, intrinsic :: iso_fortran_env, only: dp => real64
-    use milca_island_leaves, only: segment_geometry, segment_field, segment_potential
+    use milca_island_leaves, only: segment_geometry, segment_field, segment_potential, &
+        segment_geometry_jvp, segment_field_jvp
     implicit none
     private
 
@@ -37,6 +38,7 @@ module milca_coils_3d
     public :: coil_set_from_polylines, coil_set_read, coil_set_rotated_copy
     public :: coil_read_currents
     public :: coil_set_b_cart, coil_set_modes, coil_synthesis, segment_b
+    public :: coil_set_b_jacobian, segment_b_jacobian
     public :: coil_set_a_cart, segment_a
 
 contains
@@ -58,6 +60,32 @@ contains
         call segment_field(c(1), c(2), c(3), c2, n1, n2, t1, t2, b(1), b(2), b(3))
         b = coil_mu0/(4*pi)*b
     end function
+
+    pure subroutine segment_b_jacobian(a, l, p, b, jac)
+        !! segment_b at p and jac(c, i) = dB_c/dp_i (T/m per ampere), the
+        !! generated tangents of the geometry and field leaves along e_i.
+        real(dp), intent(in) :: a(3), l(3), p(3)
+        real(dp), intent(out) :: b(3), jac(3, 3)
+        real(dp), parameter :: e(3, 3) = reshape([1, 0, 0, 0, 1, 0, 0, 0, 1], [3, 3])
+        real(dp) :: r1(3), c(3), c2, len2, n1, n2, t1, t2
+        real(dp), dimension(3) :: dcx, dcy, dcz, dc2, dlen2, dn1, dn2, dt1, dt2
+
+        r1 = p - a
+        call segment_geometry(r1(1), r1(2), r1(3), l(1), l(2), l(3), &
+            c(1), c(2), c(3), c2, len2, n1, n2, t1, t2)
+        if (c2 <= 1.0e-24_dp*len2*len2 .or. n1 <= 0.0_dp .or. n2 <= 0.0_dp) then
+            b = 0; jac = 0 ! on the supporting line, as in segment_b
+            return
+        end if
+        call segment_field(c(1), c(2), c(3), c2, n1, n2, t1, t2, b(1), b(2), b(3))
+        call segment_geometry_jvp(r1(1), r1(2), r1(3), l(1), l(2), l(3), e(1, :), &
+            e(2, :), e(3, :), 0.0_dp, 0.0_dp, 0.0_dp, dcx, dcy, dcz, dc2, dlen2, dn1, &
+            dn2, dt1, dt2)
+        call segment_field_jvp(c(1), c(2), c(3), c2, n1, n2, t1, t2, dcx, dcy, dcz, &
+            dc2, dn1, dn2, dt1, dt2, jac(1, :), jac(2, :), jac(3, :))
+        b = coil_mu0/(4*pi)*b
+        jac = coil_mu0/(4*pi)*jac
+    end subroutine
 
     pure function segment_a(a, l, p) result(av)
         !! Vector potential in T m per ampere of the segment a -> a + l at p
@@ -237,6 +265,24 @@ contains
             if (abs(weights(k)) <= 0.0_dp) cycle
             do s = set%first(k), set%first(k + 1) - 1
                 b = b + weights(k)*segment_b(set%a(:, s), set%l(:, s), p)
+            end do
+        end do
+    end subroutine
+
+    subroutine coil_set_b_jacobian(set, weights, p, b, jac)
+        !! coil_set_b_cart at p and its exact gradient jac(c, i) = dB_c/dp_i (T/m).
+        type(coil_set_t), intent(in) :: set
+        real(dp), intent(in) :: weights(:), p(3)
+        real(dp), intent(out) :: b(3), jac(3, 3)
+        real(dp) :: bs(3), js(3, 3)
+        integer :: k, s
+        b = 0; jac = 0
+        do k = 1, set%ncoil
+            if (abs(weights(k)) <= 0.0_dp) cycle
+            do s = set%first(k), set%first(k + 1) - 1
+                call segment_b_jacobian(set%a(:, s), set%l(:, s), p, bs, js)
+                b = b + weights(k)*bs
+                jac = jac + weights(k)*js
             end do
         end do
     end subroutine

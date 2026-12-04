@@ -9,10 +9,12 @@ program test_mgrid_field
     ! the nodes with the error falling as h^(p+1) for p = 3 and 5, the raw
     ! mode scaling by raw_coil_cur, unresolved harmonics zero, and rejection
     ! of points outside the grid; no coil found in the vacuum field and a
-    ! current sheet found where it is.
+    ! current sheet found where it is; the Cartesian field gradient against
+    ! central differences of the field.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_mgrid_file, only: mgrid_t, mgrid_read, mgrid_write
     use milca_ideal_fb_mgrid, only: mgrid_basis_t, mgrid_basis_init, mgrid_current_nodes
+    use milca_spline_fourier_free_boundary, only: sf_mgrid_field_t
     implicit none
     real(dp), parameter :: pi = acos(-1.0_dp), r0 = 1.5_dp
     integer, parameter :: nfp = 3, kp = 8, npoint = 40, ntor = 3
@@ -46,6 +48,7 @@ program test_mgrid_field
         error stop 'interpolation error'
     call raw_mode_and_bounds()
     call coil_detection()
+    call field_jacobian_check()
     print '(a)', 'mgrid field basis: order, harmonics, scaling and bounds verified'
 contains
     pure real(dp) function frac(x)
@@ -161,6 +164,56 @@ contains
         end do
         call mgrid_write(path, grid, st)
         if (st /= 0) error stop 'mgrid write'
+    end subroutine
+
+    subroutine field_jacobian_check()
+        ! Gradient of the interpolated Cartesian field (degree 5, 32^2 nodes,
+        ! all groups at distinct currents) against central differences with
+        ! step 1e-5 m, at points off the node lines by more than the step
+        ! (1e-9 of max |dB/dx|). div B and curl B of the interpolant are at
+        ! its error (5e-5), not at rounding.
+        type(mgrid_t) :: grid
+        type(sf_mgrid_field_t) :: field
+        real(dp), parameter :: h = 1.0e-5_dp
+        real(dp) :: x(3, npoint*4), b(3, npoint*4), j(3, 3, npoint*4), bv(3, npoint*4)
+        real(dp) :: bp(3, npoint*4), bm(3, npoint*4), fd(3, 3, npoint*4), e(3), phi
+        real(dp) :: err, value_err, div, curl
+        integer :: st, q, s, i, k
+        call synthetic(grid, 32, 'S', 1.0_dp)
+        call mgrid_basis_init(field%basis, grid%b, nfp, grid%rmin, grid%rmax, grid%zmin, &
+            grid%zmax, grid%unit_scale(), 5, st)
+        if (st /= 0) error stop 'basis init'
+        field%extcur = [0.7_dp, -1.3_dp, 2.1_dp]
+        do q = 1, npoint
+            do s = 1, 4
+                phi = 2*pi*(s - 0.43_dp + 0.31_dp*frac(0.3819660113_dp*q))/(4*nfp)
+                x(:, s + 4*(q - 1)) = [points(1, q)*cos(phi), points(1, q)*sin(phi), &
+                    points(2, q)]
+            end do
+        end do
+        call field%field_jacobian(x, b, j, st)
+        if (st /= 0) error stop 'field jacobian'
+        call field%field(x, bv, st)
+        if (st /= 0) error stop 'field'
+        value_err = maxval(abs(b - bv))/maxval(abs(bv))
+        do i = 1, 3
+            e = 0; e(i) = h
+            call field%field(x + spread(e, 2, size(x, 2)), bp, st)
+            call field%field(x - spread(e, 2, size(x, 2)), bm, st)
+            fd(:, i, :) = (bp - bm)/(2*h)
+        end do
+        err = maxval(abs(j - fd))/maxval(abs(fd))
+        div = 0; curl = 0
+        do k = 1, size(x, 2)
+            div = max(div, abs(j(1, 1, k) + j(2, 2, k) + j(3, 3, k)))
+            curl = max(curl, maxval(abs(j(:, :, k) - transpose(j(:, :, k)))))
+        end do
+        print '(a,es10.3,a,es10.3,a,2es10.3)', 'field Jacobian: value ', value_err, &
+            ', vs differences ', err, ', div/curl over max |J| ', &
+            div/maxval(abs(fd)), curl/maxval(abs(fd))
+        if (value_err > 1.0e-14_dp) error stop 'field_jacobian field differs from field'
+        if (err > 1.0e-8_dp) error stop 'field Jacobian against differences'
+        if (max(div, curl) > 1.0e-4_dp*maxval(abs(fd))) error stop 'field Jacobian div/curl'
     end subroutine
 
     subroutine coil_detection()
