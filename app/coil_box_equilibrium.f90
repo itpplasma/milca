@@ -58,10 +58,12 @@ program coil_box_equilibrium
     real(dp) :: plasma_current = 0
     ! Free boundary: wall panels per field period and pair quadrature degree.
     logical :: free_boundary = .false.
+    ! Poincare traces of every intermediate state (trace_file.stateK).
+    logical :: trace_states = .false.
     integer :: bem_nphi = 0, bem_degree = 10, bem_max_degree = 40
     namelist /plasma/ axis_rc, axis_zs, source_peak, source_width, chi_perp, &
         chi_ratio, g_par, g_ratio, decades, newton_tolerance, beta_range, &
-        source_steps, source_halvings, plasma_current, free_boundary, bem_nphi, &
+        source_steps, source_halvings, plasma_current, free_boundary, trace_states, bem_nphi, &
         bem_degree, bem_max_degree
     type(nn_exterior_t) :: exterior
     type(bem_pair_options_t) :: bem_options
@@ -209,6 +211,11 @@ contains
         if (len_trim(section_file) > 0) then
             write (name, '(a,a,i0)') trim(section_file), '.state', k
             call section(total, field, map, trim(name))
+        end if
+        if (trace_states .and. trace_lines > 0) then
+            write (name, '(a,a,i0)') trim(trace_file), '.state', k
+            call poincare(total, field, map, period, trace_lines, trace_periods, trace_u0, &
+                trace_u1, trim(name), distance)
         end if
     end subroutine
 
