@@ -160,9 +160,13 @@ contains
                     scale(3)
         integer :: its, st, i, j
         call plasma(1e-3_dp, sp, lnl, grid)
+        ! chi = theta - nper zeta = 2 pi (i - j)/nt on this grid (nt = nz,
+        ! nper = 1). One sample per chi keeps b bit-equal along each line of
+        ! constant chi: separately rounded cos arguments break the symmetry
+        ! at the last bit, and d11 responds to that breaking.
         do j = 1, nz
             do i = 1, nt
-                b(i, j) = 1 - eps*cos(2*pi*(i - 1)/nt - nper*2*pi*(j - 1)/(nz*nper))
+                b(i, j) = 1 - eps*cos(2*pi*modulo(i - j, nt)/nt)
             end do
         end do
         call ntv_surface_coefficients(b, nper, 1/iota, ig, kappa, sp, lnl, grid, &
