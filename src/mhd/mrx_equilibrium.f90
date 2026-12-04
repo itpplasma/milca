@@ -22,7 +22,7 @@ module milca_mrx_equilibrium
         mrx_set_normal, mrx_asym_map, MRX_OK
     use milca_spline_fourier_free_boundary, only: sf_external_field_t
     use milca_mrx_exterior, only: mrx_exterior_t, mrx_exterior_init, mrx_exterior_pressure, &
-        MRX_EXT_OK
+        mrx_exterior_pressure_jvp, MRX_EXT_OK
     implicit none
     private
     public :: mrx_equilibrium_t, mrx_eq_init, mrx_eq_residual, mrx_eq_jacobian, mrx_eq_solve
@@ -74,11 +74,9 @@ module milca_mrx_equilibrium
         ! free boundary with the boundary-integral exterior (X2) instead of
         ! the vacuum region: surface nreg is the plasma boundary, an unknown
         ! interface with B^2/2 of the exterior field outside, from coils and the
-        ! poloidal circulation c_ext of the exterior; x2_step is the step of the
-        ! central differences of its force
+        ! poloidal circulation c_ext of the exterior
         logical :: exterior = .false.
         type(mrx_exterior_t) :: ext
-        real(dp) :: x2_step = 1.0e-5_dp
         ! wall seconds: region assembly, region factorisation, Jacobian columns
         real(dp) :: t_assemble = 0, t_factor = 0, t_jacobian = 0
     end type
@@ -493,37 +491,30 @@ contains
     end subroutine
 
     subroutine exterior_columns(eq, jac, status)
-        ! Exterior part of the plasma-boundary columns: central differences of
-        ! the projected B^2/2 of the X2 field; the Nystrom assembly inside is
-        ! threaded.
+        ! Exterior part of the plasma-boundary columns: the exact derivative of
+        ! the projected B^2/2 of the X2 field along all directions at once.
         type(mrx_equilibrium_t), intent(inout) :: eq
         real(dp), intent(inout) :: jac(:, :)
         integer, intent(out) :: status
-        real(dp), allocatable :: dx(:, :), xs(:, :), e(:, :), fp(:), fm(:)
-        integer :: c, o, sgn
-        o = (eq%nreg - 1)*nunk(eq)
-        allocate (dx(eq%nmode, size(eq%x, 2)), e(eq%map(1)%ntheta, eq%map(1)%nphi))
-        allocate (fp(nunk(eq)), fm(nunk(eq)))
-        do c = 1, nunk(eq)
-            call direction(eq, eq%nreg, c, dx)
-            do sgn = -1, 1, 2
-                xs = eq%x(:, :, eq%nreg) + sgn*eq%x2_step*dx
-                call mrx_exterior_pressure(eq%ext, eq%map(1), xs, e, status)
-                if (status /= MRX_EXT_OK) then
-                    status = MRX_EQ_FAILED
-                    return
-                end if
-                e = e/eq%scale(eq%nreg)
-                if (sgn < 0) then
-                    call project(eq%map(1), e, .true., fm(1:eq%nmode))
-                    if (eq%asym) call project(eq%map(1), e, .false., fm(eq%nmode + 1:))
-                else
-                    call project(eq%map(1), e, .true., fp(1:eq%nmode))
-                    if (eq%asym) call project(eq%map(1), e, .false., fp(eq%nmode + 1:))
-                end if
-            end do
-            jac(o + 1:o + nunk(eq), o + c) = jac(o + 1:o + nunk(eq), o + c) &
-                + (fp - fm)/(2*eq%x2_step)
+        real(dp), allocatable :: dx(:, :, :), e(:, :), de(:, :, :), col(:)
+        integer :: c, o, nu
+        o = (eq%nreg - 1)*nunk(eq); nu = nunk(eq)
+        allocate (dx(eq%nmode, size(eq%x, 2), nu), col(nu))
+        allocate (e(eq%map(1)%ntheta, eq%map(1)%nphi))
+        allocate (de(eq%map(1)%ntheta, eq%map(1)%nphi, nu))
+        do c = 1, nu
+            call direction(eq, eq%nreg, c, dx(:, :, c))
+        end do
+        call mrx_exterior_pressure_jvp(eq%ext, eq%map(1), eq%x(:, :, eq%nreg), dx, e, de, status)
+        if (status /= MRX_EXT_OK) then
+            status = MRX_EQ_FAILED
+            return
+        end if
+        do c = 1, nu
+            de(:, :, c) = de(:, :, c)/eq%scale(eq%nreg)
+            call project(eq%map(1), de(:, :, c), .true., col(1:eq%nmode))
+            if (eq%asym) call project(eq%map(1), de(:, :, c), .false., col(eq%nmode + 1:))
+            jac(o + 1:o + nu, o + c) = jac(o + 1:o + nu, o + c) + col
         end do
         status = MRX_EQ_OK
     end subroutine
