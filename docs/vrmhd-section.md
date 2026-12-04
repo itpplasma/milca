@@ -794,8 +794,7 @@ velocity. Directions below an energy floor of `1e-10` times the larger of
 the largest null energy and the largest velocity-mass entry count as mixed.
 Extra eigenvalues in a supercell include entropy and gauge cell
 patterns and folded Fourier branches, so not every extra eigenvalue is
-spectral pollution. `vrmhd_pairing_study` writes the table and
-[plot_vrmhd_pairings.py](plot_vrmhd_pairings.py) plots it.
+spectral pollution. `vrmhd_pairing_study` writes the table.
 
 ### Literature and scope of the compatibility conditions
 

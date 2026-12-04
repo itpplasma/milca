@@ -1,9 +1,9 @@
 module milca_ideal_seed_3d
-    ! Fixed-boundary seed only: no exact interior equilibrium is used.
-    ! Boundary convention: R,Z = sum C_mn cos(m theta-n*nfp*phi)
-    !                                  + S_mn sin(m theta-n*nfp*phi).
-    ! The reference disk is (Rref-2,Zref)=(u,v), s=u^2+v^2. Profiles use
-    ! normalized TOROIDAL flux, unlike ideal_seed's poloidal-flux profiles.
+    !! Fixed-boundary seed only: no exact interior equilibrium is used.
+    !! Boundary convention: R,Z = sum C_mn cos(m theta-n*nfp*phi)
+    !!                                  + S_mn sin(m theta-n*nfp*phi).
+    !! The reference disk is (Rref-2,Zref)=(u,v), s=u^2+v^2. Profiles use
+    !! normalized TOROIDAL flux, unlike ideal_seed's poloidal-flux profiles.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
     use milca_ideal_map, only: ideal_map_t, ideal_frozen_t, ideal_map_init, &
@@ -96,10 +96,10 @@ contains
 
     pure subroutine hermite_profile_evaluate(knots, values, slopes, s, value, primitive, &
             cumulative, slope, curvature)
-        ! Value, optional integral from 0, and s derivatives of the piecewise
-        ! cubic. At an interior knot use the piece to its right. Outside the
-        ! knot interval continue the end pieces. cumulative(k) is the known
-        ! integral up to knots(k).
+        !! Value, optional integral from 0, and s derivatives of the piecewise
+        !! cubic. At an interior knot use the piece to its right. Outside the
+        !! knot interval continue the end pieces. cumulative(k) is the known
+        !! integral up to knots(k).
         real(dp), intent(in) :: knots(:), values(:), slopes(:), s
         real(dp), intent(out) :: value
         real(dp), intent(in), optional :: cumulative(:)
@@ -170,7 +170,7 @@ contains
     end subroutine
 
     subroutine shift_iota(profile, delta)
-        ! iota -> iota + delta in either representation
+        !! iota -> iota + delta in either representation
         class(toroidal_profile_t), intent(inout) :: profile
         real(dp), intent(in) :: delta
         if (allocated(profile%iota_values)) then
@@ -182,8 +182,8 @@ contains
     end subroutine
 
     logical function profile_valid(profile)
-        ! one representation per quantity, finite, and Hermite knots strictly
-        ! increasing from 0 to 1
+        !! one representation per quantity, finite, and Hermite knots strictly
+        !! increasing from 0 to 1
         class(toroidal_profile_t), intent(in) :: profile
         profile_valid = .false.
         if (allocated(profile%iota_values)) then
@@ -259,11 +259,11 @@ contains
 
     subroutine ideal_seed_boundary_coefficients(point, coefficients, values, axis, &
             centre, axes)
-        ! Harmonic extension: rho^m exp(i m theta)=(u+i v)^m is regular
-        ! at the axis. Mode sums and their storage are orchestration; the
-        ! complex recurrence and real Fourier conversion are generated.
-        ! An axis (the m = 0 layout of the coefficients) replaces the
-        ! boundary's m = 0 curve at the centre: m = 0 + (1 - s)(axis - m = 0).
+        !! Harmonic extension: rho^m exp(i m theta)=(u+i v)^m is regular
+        !! at the axis. Mode sums and their storage are orchestration; the
+        !! complex recurrence and real Fourier conversion are generated.
+        !! An axis (the m = 0 layout of the coefficients) replaces the
+        !! boundary's m = 0 curve at the centre: m = 0 + (1 - s)(axis - m = 0).
         real(dp), intent(in) :: point(2), coefficients(:, :, 0:)
         real(dp), intent(out) :: values(:, :)
         real(dp), intent(in), optional :: axis(:, :)
@@ -421,19 +421,19 @@ contains
     end subroutine
 
     subroutine ideal_seed_angle_tables(map, flux, centre, axes)
-        ! seed_angle_tables on a reference ellipse (free boundary): u, v are the
-        ! ellipse coordinates; the increments (grad chi in u, v and the b3
-        ! density) are pulled back like the frozen field (seed_disc_pullback).
+        !! seed_angle_tables on a reference ellipse (free boundary): u, v are the
+        !! ellipse coordinates; the increments (grad chi in u, v and the b3
+        !! density) are pulled back like the frozen field (seed_disc_pullback).
         type(ideal_map_t), intent(inout) :: map
         real(dp), intent(in) :: flux, centre(2), axes(2)
         call seed_angle_tables(map, flux, centre, axes)
     end subroutine
 
     subroutine seed_angle_tables(map, flux, centre, axes)
-        ! Reference harmonics (u + i v)^m and the frozen-form increments of a
-        ! unit eta_t and eta_p, pulled back to master coordinates like the
-        ! frozen density itself (ideal_map_freeze). Without centre and axes the
-        ! reference is the unit disk about (2, 0).
+        !! Reference harmonics (u + i v)^m and the frozen-form increments of a
+        !! unit eta_t and eta_p, pulled back to master coordinates like the
+        !! frozen density itself (ideal_map_freeze). Without centre and axes the
+        !! reference is the unit disk about (2, 0).
         type(ideal_map_t), intent(inout) :: map
         real(dp), intent(in) :: flux
         real(dp), intent(in), optional :: centre(2), axes(2)
@@ -472,7 +472,7 @@ contains
     end subroutine
 
     pure subroutine harmonics(u, v, power)
-        ! power(:, m) = (Re, Im) (u + i v)^m, m = 0..ubound.
+        !! power(:, m) = (Re, Im) (u + i v)^m, m = 0..ubound.
         real(dp), intent(in) :: u, v
         real(dp), intent(out) :: power(:, 0:)
         integer :: m
@@ -484,9 +484,9 @@ contains
     end subroutine
 
     subroutine ideal_seed_3d_angle_density(map, seed, point, phi, dcg, db3)
-        ! Field-angle increment of the frozen data at a reference point and
-        ! toroidal angle phi-hat: chi gradient += dcg, b3 += db3 (zero without
-        ! field angle). Add it to toroidal_seed_t%evaluate when sampling B.
+        !! Field-angle increment of the frozen data at a reference point and
+        !! toroidal angle phi-hat: chi gradient += dcg, b3 += db3 (zero without
+        !! field angle). Add it to toroidal_seed_t%evaluate when sampling B.
         type(ideal_map_t), intent(in) :: map
         type(toroidal_seed_t), intent(in) :: seed
         real(dp), intent(in) :: point(2), phi

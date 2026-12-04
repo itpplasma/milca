@@ -1,0 +1,9 @@
+#!/bin/sh
+# System packages of the documentation build (pages.yml runs this before
+# fo doc): the build tools of ci.yml and the packages in apt-packages.
+set -eu
+sudo=
+[ "$(id -u)" = 0 ] || sudo=sudo
+$sudo apt-get update -qq
+grep -v '^#' "$(dirname "$0")/apt-packages" |
+    xargs $sudo apt-get install -y -qq --no-install-recommends cmake ninja-build > /dev/null

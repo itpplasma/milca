@@ -114,8 +114,9 @@ contains
         end if
     end subroutine
 
-    !> cos(ky) amplitude of the sheet-current perturbation K1_z = [[B_Ly]]
-    !> = -[[psi']]/k at x = 0 (Lagrangian; Eulerian [[B1y]] when continuous).
+    !> cos(ky) amplitude of the sheet-current perturbation K1_z = jump(B_Ly)
+    !> = -jump(psi')/k at x = 0 (Lagrangian; Eulerian jump(B1y) when continuous),
+    !> jump(f) the difference of f across the sheet.
     real(dp) function slab_sheet_current(s) result(k1)
         class(slab_sheet_t), intent(in) :: s
         real(dp) :: psi, dpp, dpm, xi, dxi
@@ -234,8 +235,9 @@ contains
         end if
     end subroutine
 
-    !> cos-phase amplitudes of [[B_L theta]] and [[B_L z]] at r = sigma
-    !> (K = r x [[B_L]]); Eulerian [[B1]] in the continuous case.
+    !> cos-phase amplitudes of jump(B_L theta) and jump(B_L z) at r = sigma
+    !> (K = r x jump(B_L)), jump(f) the difference of f across the sheet;
+    !> Eulerian jump(B1) in the continuous case.
     subroutine pinch_sheet_current(s, jtheta, jz)
         class(pinch_sheet_t), intent(in) :: s
         real(dp), intent(out) :: jtheta, jz

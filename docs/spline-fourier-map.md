@@ -126,7 +126,7 @@ $$\min_{\rho\in[\rho_{e-1},\rho_e]}J\ \ge\ \min_j\beta_j . \tag{19}$$
 
 ## GVEC conventions
 
-GVEC's $\zeta=-\varphi$, so a GVEC mode $(m,n_G)$ is $(m,-n_G/N)$ here, an
+GVEC's $\zeta=-\varphi$, so a GVEC Fourier mode $(m,n_G)$ is $(m,-n_G/N)$ here, an
 $m=0$ sine coefficient changes sign, and $\iota=-\iota_\mathrm{GVEC}$. GVEC's
 $W$ is $\mu_0$ times the energy, equal to $W$ here. With the same elements,
 degree, modes, quadrature and profiles, quadrature, basis values, profiles,
@@ -268,7 +268,7 @@ Mercier-unstable deck once the resolution admits the unstable directions).
 `hessian_indefinite` and `indefinite_steps` report whether the returned state
 and the path were saddles. The stationary solve needs the harmonic
 $\lambda$: the spline $\lambda$ leaves the relabelling direction with zero
-curvature, and the undamped step along it is undefined. The triangle mode
+curvature, and the undamped step along it is undefined. The triangle-Fourier mode
 takes the same continuation (`tri_pressure_continuation`). It is limited to
 a fixed boundary.
 

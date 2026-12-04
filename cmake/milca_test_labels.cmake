@@ -1212,3 +1212,5 @@ foreach(test eulerian_clebsch_landreman_newton_gate_e4 label_ale_3d_gate_a1
         set_tests_properties(${test} PROPERTIES LABELS "${labels}")
     endif()
 endforeach()
+milca_test_labels(doc_solovev fast CLASSES equilibrium apps TARGETS doc_solovev)
+milca_test_labels(doc_spline_fourier fast CLASSES mhd apps TARGETS doc_spline_fourier)

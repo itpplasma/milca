@@ -1334,6 +1334,15 @@ foreach(example quantum_reference classical_pair coulomb_encounter jellium_cell)
     add_executable(${example}_demo app/${example}_demo.f90)
     target_link_libraries(${example}_demo PRIVATE milca fortplot)
 endforeach()
+# Programs of the documentation site (ford.md, fo_doc_examples). Each writes
+# its figures to the working directory; the test keeps them from rotting.
+foreach(example solovev spline_fourier)
+    add_executable(doc_${example} examples/doc/${example}.f90)
+    target_link_libraries(doc_${example} PRIVATE milca fortplot)
+    add_test(NAME doc_${example} COMMAND doc_${example}
+        WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/doc-media)
+endforeach()
+file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/doc-media)
 # Presentation-only palette and number formatting for the gallery demos.
 add_library(milca_demo_style app/demo_style.f90)
 target_compile_options(milca_demo_style PRIVATE -Wall -Wextra)
