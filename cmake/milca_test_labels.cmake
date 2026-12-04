@@ -668,6 +668,8 @@ milca_test_labels(coil_box_equilibrium_synthetic slow CLASSES apps mhd
     TARGETS coil_box_equilibrium)
 milca_test_labels(coil_box_equilibrium_halving slow CLASSES apps mhd
     TARGETS coil_box_equilibrium)
+milca_test_labels(coil_box_equilibrium_first_halving slow CLASSES apps mhd
+    TARGETS coil_box_equilibrium)
 milca_test_labels(coil_box_equilibrium_vacuum_split fast CLASSES apps mhd
     TARGETS coil_box_equilibrium)
 foreach(mapped_case point_oracles cartesian_identity cartesian_quadrature cartesian_vacuum)

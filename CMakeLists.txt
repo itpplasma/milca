@@ -2980,6 +2980,11 @@ add_test(NAME coil_box_equilibrium_halving COMMAND coil_box_equilibrium plasma_h
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/test/data/coil_box)
 set_tests_properties(coil_box_equilibrium_halving PROPERTIES TIMEOUT 900 PROCESSORS 4
     ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
+# A failed first source step is retried from zero with half the source.
+add_test(NAME coil_box_equilibrium_first_halving COMMAND coil_box_equilibrium
+    plasma_first_halving.nml WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/test/data/coil_box)
+set_tests_properties(coil_box_equilibrium_first_halving PROPERTIES TIMEOUT 900 PROCESSORS 4
+    ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
 # Without heating the box lines must follow closed-form Biot-Savart.
 add_test(NAME coil_box_equilibrium_vacuum_split COMMAND coil_box_equilibrium vacuum_split.nml
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/test/data/coil_box)

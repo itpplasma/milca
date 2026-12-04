@@ -1,0 +1,13 @@
+! Synthetic coil box heated in one source step past what the anisotropy
+! continuation converges from zero: the first step at the full source and
+! at half of it fail, the one at a quarter converges, and the ramp from
+! there raises <beta> to 0.39 (fraction 0.625).
+&box
+ coils_file = 'coils.box', wall_file = 'wall.txt', extcur = 1.0e5,
+ period = 2, nring = 6, ncore = 8, nthmax = 128, order = 2, modes = 4, map_modes = 2
+/
+&plasma
+ axis_rc(0) = 3.0, source_peak = 1.0e6, source_width = 0.15, source_steps = 1,
+ source_halvings = 2, chi_perp = 1.0, chi_ratio = 1.0e3, g_par = 1.0, g_ratio = 1.0e3,
+ decades = 1, beta_range = 0.3, 0.45
+/
