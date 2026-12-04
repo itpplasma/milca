@@ -56,7 +56,8 @@ program test_ntv_orbit_geometry
     real(dp), parameter :: md = 3.3435837768e-27_dp, me = 9.1093837015e-31_dp, &
         s_star = 0.45_dp, b_ref = 2.3_dp, kev = 1.602176634e-16_dp
     type(boozer_file_t), target :: bf
-    character(32) :: check, file
+    character(32) :: check
+    character(64) :: file
     real(dp) :: factor
     integer :: status
     logical :: ok
@@ -69,8 +70,9 @@ program test_ntv_orbit_geometry
         if (status == 0) check = 'thin'
         if (status /= 0) factor = 1e-3_dp
     end if
-    file = 'ntv_orbit_geometry.bc'
-    if (trim(check) == 'liouville') file = 'ntv_orbit_liouville.bc'
+    ! One file per check: ctest runs the checks, and test_ntv_device, in
+    ! parallel in the same directory.
+    file = 'ntv_orbit_geometry_'//trim(check)//'.bc'
     call write_file(trim(file), trim(check) == 'liouville')
     call load_boozer_file(trim(file), bf, status)
     if (status /= BOOZER_OK) error stop 'cannot read the test file'
@@ -187,8 +189,8 @@ contains
 
         ! The drive taken along the orbit from a perturbation file whose m = 3
         ! amplitude at s* equals the operator's: the same kernel for thin orbits.
-        call write_pert('ntv_orbit_pert.bc')
-        call load_boozer_file('ntv_orbit_pert.bc', pert, status)
+        call write_pert(trim(file)//'.pert')
+        call load_boozer_file(trim(file)//'.pert', pert, status)
         if (status /= BOOZER_OK) error stop 'cannot read the perturbation file'
         call hp_orbit_perturbation(g, pert, 3, b_ref)
         op_g%c = [cmplx(1e-3_dp*b_ref*s_star**1.5_dp, 0.0_dp, dp)/b_ref]
