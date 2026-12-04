@@ -9,7 +9,7 @@ module milca_ideal_fb_nested
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
     use milca_grad_shafranov, only: gs_state_t, initialize_gs
     use milca_ideal_free_boundary, only: ideal_fb_t, ideal_fb_field_basis_t, &
-        ideal_fb_bem_settle, &
+        ideal_fb_bem_settle, ideal_fb_nystrom_settle, &
         ideal_fb_solve_shell_map, ideal_fb_solve_vacuum, ideal_fb_solve_multipliers, &
         IDEAL_FB_OK, IDEAL_FB_BAD_INPUT, IDEAL_FB_FOLDED
     use milca_ideal_seed_3d, only: ideal_seed_boundary_coefficients
@@ -469,6 +469,10 @@ contains
         integer :: k
         if (allocated(fb%bem)) then
             call ideal_fb_bem_settle(fb, status)
+            return
+        end if
+        if (allocated(fb%x2)) then
+            call ideal_fb_nystrom_settle(fb, status)
             return
         end if
         do k = 1, fb%ns
