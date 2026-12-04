@@ -118,17 +118,29 @@ program coil_box_equilibrium
     if (source_steps < 1) error stop 'source_steps'
     steps_done = 1
     peak = source_peak
-    source_peak = peak/source_steps
-    call nc_continue(field, problem, x, report, st, tol=newton_tolerance, &
-        decades=decades)
-    write (*, '(a,i0,a,i0,a,i0,a,es9.2,a,a)') 'source step 1 Newton stages ', &
-        report%stages, ' steps ', report%total_steps, ' status ', st, &
-        ' divergence ', report%divergence, ' ', trim(report%message)
-    write (*, '(a,*(es9.1))') 'last stage backward errors ', &
-        report%history(:report%newton_steps)
-    if (st /= 0) error stop 'coupled solve'
-    fraction = 1.0_dp/source_steps; increment = fraction; halvings = 0
-    if (source_steps > 1) call report_state(fraction, 1)
+    fraction = 1.0_dp/source_steps; halvings = 0
+    do
+        ! The anisotropy continuation starts from the isotropic problem, whose
+        ! Newton iteration converges only linearly at high source; a failed
+        ! first step is retried from zero at half the source.
+        source_peak = peak*fraction
+        x = 0
+        call nc_store(field, x, st)
+        if (st /= 0) error stop 'store of the zero state'
+        call nc_continue(field, problem, x, report, st, tol=newton_tolerance, &
+            decades=decades)
+        write (*, '(a,f7.4,a,i0,a,i0,a,i0,a,es9.2,a,a)') 'source step 1 fraction ', &
+            fraction, ' Newton stages ', report%stages, ' steps ', report%total_steps, &
+            ' status ', st, ' divergence ', report%divergence, ' ', trim(report%message)
+        write (*, '(a,*(es9.1))') 'last stage backward errors ', &
+            report%history(:report%newton_steps)
+        if (st == 0) exit
+        halvings = halvings + 1
+        if (halvings > source_halvings) error stop 'coupled solve'
+        fraction = fraction/2
+    end do
+    increment = fraction; halvings = 0
+    if (fraction < 1 - 1.0e-12_dp) call report_state(fraction, 1)
     do while (fraction < 1 - 1.0e-12_dp)
         trial = min(1.0_dp, fraction + increment)
         source_peak = peak*trial
