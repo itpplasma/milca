@@ -24,6 +24,7 @@ module milca_spline_fourier_free_boundary
     use milca_coils_3d, only: coil_set_t, coil_set_from_polylines, coil_set_b_cart, &
         coil_set_b_jacobian
     use milca_ideal_fb_mgrid, only: mgrid_basis_t
+    use milca_island_leaves, only: cylindrical_field_jacobian, cylindrical_field_hessian
     use milca_spline_fourier_map, only: sf_map_t, sf_map_point, sf_boundary_force_t, &
         SF_OK, SF_BAD_INPUT, SF_R, SF_Z
     use fortfem_toroidal_nystrom, only: toroidal_nystrom_t, toroidal_nystrom_build, &
@@ -142,12 +143,10 @@ contains
 
     subroutine mgrid_field_jacobian(self, x, b, j, status, h)
         ! mgrid_field and its exact first and second derivatives: the
-        ! derivative weights of the same Lagrange stencil in (R, Z), the
-        ! derivatives of the trigonometric interpolant in phi, and of
-        ! b = Q(phi) B_cyl(u), u = (R, phi, Z), by the chain rule
-        !     j = G M,  h(:, i, l) = sum_ce K(:, c, e) M(c, i) M(e, l)
-        !                            + sum_c G(:, c) dM(c, i, l),
-        ! G = d(Q B_cyl)/du, K = d2(Q B_cyl)/du2, M = du/dx.
+        ! derivative weights of the same Lagrange stencil in (R, Z) and the
+        ! derivatives of the trigonometric interpolant in phi give the jet of
+        ! B_cyl(R, phi, Z). The generated leaves map it to b = Q(phi) B_cyl
+        ! and its Cartesian derivatives.
         class(sf_mgrid_field_t), intent(in) :: self
         real(dp), intent(in) :: x(:, :)
         real(dp), intent(out) :: b(:, :), j(:, :, :)
@@ -156,10 +155,9 @@ contains
         real(dp), allocatable :: rz(:, :), bc(:, :, :, :), bs(:, :, :, :)
         real(dp), allocatable :: dc(:, :, :, :, :), ds(:, :, :, :, :)
         real(dp), allocatable :: d2c(:, :, :, :, :), d2s(:, :, :, :, :)
-        real(dp) :: phi, r, cp, sp, cyl(3), d(3, 3), d2(3, 3, 3), q(3, 3), dq(3, 3)
-        real(dp) :: ddq(3, 3), m(3, 3), dm(3, 3, 3), kk(3, 3, 3), t(3), u(3)
+        real(dp) :: phi, cyl(3), d(3, 3), d2(3, 3, 3), hs(3, 6)
         real(dp) :: ang, w, ca, sa
-        integer :: k, hh, g, nh, ng, n, c, e, i, l
+        integer :: k, hh, g, nh, ng, n, a
         logical :: second
         nh = (self%basis%kp - 1)/2; ng = self%basis%ngroup; n = size(x, 2)
         second = present(h)
@@ -175,12 +173,11 @@ contains
         end if
         if (status /= 0) return
         !$omp parallel do default(shared) schedule(static) &
-        !$omp private(k, hh, g, c, e, i, l, phi, r, cp, sp, cyl, d, d2, q, dq, ddq, m, &
-        !$omp dm, kk, t, u, ang, w, ca, sa)
+        !$omp private(k, hh, g, a, phi, cyl, d, d2, hs, ang, w, ca, sa)
         do k = 1, n
-            phi = atan2(x(2, k), x(1, k)); r = rz(1, k)
-            cp = cos(phi); sp = sin(phi)
-            ! cyl = B_cyl, d(:, c) = dB_cyl/du_c, d2(:, c, e) = d2B_cyl/du_c du_e
+            phi = atan2(x(2, k), x(1, k))
+            ! cyl = B_cyl, d(:, c) = dB_cyl/du_c, d2(:, c, e) = d2B_cyl/du_c du_e,
+            ! u = (R, phi, Z)
             cyl = 0; d = 0; d2 = 0
             do g = 1, ng
                 do hh = 0, nh
@@ -195,52 +192,33 @@ contains
                     d2(:, 1, 3) = d2(:, 1, 3) + d2c(:, 2, hh, g, k)*ca + d2s(:, 2, hh, g, k)*sa
                     d2(:, 3, 3) = d2(:, 3, 3) + d2c(:, 3, hh, g, k)*ca + d2s(:, 3, hh, g, k)*sa
                     d2(:, 1, 2) = d2(:, 1, 2) + w*(ds(:, 1, hh, g, k)*ca - dc(:, 1, hh, g, k)*sa)
-                    d2(:, 3, 2) = d2(:, 3, 2) + w*(ds(:, 2, hh, g, k)*ca - dc(:, 2, hh, g, k)*sa)
+                    d2(:, 2, 3) = d2(:, 2, 3) + w*(ds(:, 2, hh, g, k)*ca - dc(:, 2, hh, g, k)*sa)
                     d2(:, 2, 2) = d2(:, 2, 2) - w**2*(bc(:, hh, g, k)*ca + bs(:, hh, g, k)*sa)
                 end do
             end do
-            q = reshape([cp, sp, 0.0_dp, -sp, cp, 0.0_dp, 0.0_dp, 0.0_dp, 1.0_dp], [3, 3])
-            dq = reshape([-sp, cp, 0.0_dp, -cp, -sp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp], [3, 3])
-            ! m(c, i) = du_c/dx_i
-            m = reshape([cp, -sp/r, 0.0_dp, sp, cp/r, 0.0_dp, 0.0_dp, 0.0_dp, 1.0_dp], [3, 3])
-            b(:, k) = matmul(q, cyl)
-            ! G = Q d + Q' B_cyl in the phi column; d becomes G
-            if (second) then
-                ddq = reshape([-cp, -sp, 0.0_dp, sp, -cp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp], &
-                    [3, 3])
-                d2(:, 2, 1) = d2(:, 1, 2); d2(:, 3, 1) = d2(:, 1, 3)
-                d2(:, 2, 3) = d2(:, 3, 2)
-                do e = 1, 3
-                    do c = 1, 3
-                        kk(:, c, e) = matmul(q, d2(:, c, e))
-                        if (e == 2) kk(:, c, e) = kk(:, c, e) + matmul(dq, d(:, c))
-                        if (c == 2) kk(:, c, e) = kk(:, c, e) + matmul(dq, d(:, e))
-                    end do
-                end do
-                kk(:, 2, 2) = kk(:, 2, 2) + matmul(ddq, cyl)
+            if (.not. second) then
+                call cylindrical_field_jacobian(x(1, k), x(2, k), x(3, k), cyl(1), cyl(2), &
+                    cyl(3), d(1, 1), d(1, 2), d(1, 3), d(2, 1), d(2, 2), d(2, 3), d(3, 1), &
+                    d(3, 2), d(3, 3), b(1, k), b(2, k), b(3, k), j(1, 1, k), j(1, 2, k), &
+                    j(1, 3, k), j(2, 1, k), j(2, 2, k), j(2, 3, k), j(3, 1, k), j(3, 2, k), &
+                    j(3, 3, k))
+                cycle
             end if
-            d = matmul(q, d)
-            d(:, 2) = d(:, 2) + matmul(dq, cyl)
-            j(:, :, k) = matmul(d, m)
-            if (.not. second) cycle
-            ! dm(c, i, l) = d2u_c/dx_i dx_l, t = r grad phi, u = grad R
-            t = [-sp, cp, 0.0_dp]; u = [cp, sp, 0.0_dp]
-            do l = 1, 3
-                do i = 1, 3
-                    dm(1, i, l) = t(i)*t(l)/r
-                    dm(2, i, l) = -(u(i)*t(l) + t(i)*u(l))/r**2
-                    dm(3, i, l) = 0
-                end do
-            end do
-            do l = 1, 3
-                do i = 1, 3
-                    h(:, i, l, k) = matmul(d, dm(:, i, l))
-                    do e = 1, 3
-                        do c = 1, 3
-                            h(:, i, l, k) = h(:, i, l, k) + kk(:, c, e)*m(c, i)*m(e, l)
-                        end do
-                    end do
-                end do
+            call cylindrical_field_hessian(x(1, k), x(2, k), x(3, k), cyl(1), cyl(2), &
+                cyl(3), d(1, 1), d(1, 2), d(1, 3), d(2, 1), d(2, 2), d(2, 3), d(3, 1), &
+                d(3, 2), d(3, 3), d2(1, 1, 1), d2(1, 1, 2), d2(1, 1, 3), d2(1, 2, 2), &
+                d2(1, 2, 3), d2(1, 3, 3), d2(2, 1, 1), d2(2, 1, 2), d2(2, 1, 3), &
+                d2(2, 2, 2), d2(2, 2, 3), d2(2, 3, 3), d2(3, 1, 1), d2(3, 1, 2), &
+                d2(3, 1, 3), d2(3, 2, 2), d2(3, 2, 3), d2(3, 3, 3), b(1, k), b(2, k), &
+                b(3, k), j(1, 1, k), j(1, 2, k), j(1, 3, k), j(2, 1, k), j(2, 2, k), &
+                j(2, 3, k), j(3, 1, k), j(3, 2, k), j(3, 3, k), hs(1, 1), hs(1, 2), &
+                hs(1, 3), hs(1, 4), hs(1, 5), hs(1, 6), hs(2, 1), hs(2, 2), hs(2, 3), &
+                hs(2, 4), hs(2, 5), hs(2, 6), hs(3, 1), hs(3, 2), hs(3, 3), hs(3, 4), &
+                hs(3, 5), hs(3, 6))
+            ! symmetric pairs xx, xy, xz, yy, yz, zz
+            do a = 1, 3
+                h(a, :, :, k) = reshape([hs(a, 1), hs(a, 2), hs(a, 3), hs(a, 2), hs(a, 4), &
+                    hs(a, 5), hs(a, 3), hs(a, 5), hs(a, 6)], [3, 3])
             end do
         end do
         !$omp end parallel do
