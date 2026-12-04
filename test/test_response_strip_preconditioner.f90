@@ -69,7 +69,9 @@ program test_response_strip_preconditioner
             real(strip_preconditioner_bytes(pc), dp), ' info=', st%info
         call check(st%info == 0, 'FGMRES converges')
         call check(st%residual < 2.0e-10_dp, 'independent full equation residual')
-        call check(err < 2.0e-5_dp, 'independent analytic forced state')
+        ! Prescribed n x E and xi.n leave no homogeneous solution, so the
+        ! inverse stays O(10) under refinement and the error at the residual.
+        call check(err < 50*solve_tol, 'independent analytic forced state')
         forward_iterations = st%iterations
         call check(.not. st%certified, 'candidate, inverse bound unavailable')
         if (command == 'oracles' .or. command == 'negative') then
@@ -240,6 +242,7 @@ contains
                     rhs(2, i, j) = cmplx(-sq*state(1) + cq*state(2), kind=dp)
                     rhs(3, i, j) = cmplx(cq*state(3) + sq*state(5), kind=dp)
                     rhs(5, i, j) = cmplx(-sq*mom(1) + cq*mom(3), kind=dp)
+                    rhs(6, i, j) = cmplx(state(6), kind=dp)
                 end if
             end do
         end do
