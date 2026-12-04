@@ -21,6 +21,7 @@ program test_coils_3d
     call test_segment_potential()
     call test_curl_a()
     call test_b_jacobian()
+    call test_second_derivatives()
     call test_selection_and_synthesis()
     if (failures > 0) then
         print '(a,i0,a)', 'test_coils_3d: ', failures, ' failure(s)'
@@ -295,6 +296,54 @@ contains
                    1.0e-8_dp)
         call check('div B from the Jacobian / sum of segment terms', div_err, 1.0e-14_dp)
         call check('curl B from the Jacobian / sum of segment terms', curl_err, 1.0e-14_dp)
+    end subroutine
+
+    subroutine test_second_derivatives()
+        ! d2B/dx2 and d2A/dx2 against central differences of the exact
+        ! Jacobians (step 1e-5 m), the Hessian path's B and dB/dx against
+        ! the first-order path, and the closed-loop identities: curl A = B
+        ! and curl dA/dx = dB/dx, div B = 0 differentiated once.
+        type(coil_set_t) :: set
+        real(dp) :: w(9), p(3), h, b(3), jb(3, 3), hb(3, 3, 3), b1(3), jb1(3, 3)
+        real(dp) :: av(3), ja(3, 3), ha(3, 3, 3), jp(3, 3), jm(3, 3), bc(3)
+        real(dp) :: fdb, fda, path, curl, curl_j, div_j, curla(3), curlja(3, 3)
+        integer :: trial, i
+        call tilted_coil_set(set, 9)
+        w = [(1.0e4_dp*(1 + 0.1_dp*i), i=1, 9)]
+        h = 1.0e-5_dp
+        fdb = 0; fda = 0; path = 0; curl = 0; curl_j = 0; div_j = 0
+        do trial = 1, 6
+            p = [6.1_dp + 0.4_dp*trial, 1.7_dp - 0.5_dp*trial, 0.8_dp + 0.3_dp*trial]
+            call coil_set_b_jacobian(set, w, p, b, jb, hb)
+            call coil_set_b_jacobian(set, w, p, b1, jb1)
+            path = max(path, maxval(abs(b - b1))/maxval(abs(b1)), &
+                maxval(abs(jb - jb1))/maxval(abs(jb1)))
+            call coil_set_a_jacobian(set, w, p, av, ja, ha)
+            do i = 1, 3
+                call coil_set_b_jacobian(set, w, p + h*unit(i), b1, jp)
+                call coil_set_b_jacobian(set, w, p - h*unit(i), b1, jm)
+                fdb = max(fdb, maxval(abs(hb(:, :, i) - (jp - jm)/(2*h)))/maxval(abs(hb)))
+                call coil_set_a_jacobian(set, w, p + h*unit(i), b1, jp)
+                call coil_set_a_jacobian(set, w, p - h*unit(i), b1, jm)
+                fda = max(fda, maxval(abs(ha(:, :, i) - (jp - jm)/(2*h)))/maxval(abs(ha)))
+                ! d/dx_i of div B
+                div_j = max(div_j, abs(hb(1, 1, i) + hb(2, 2, i) + hb(3, 3, i)) &
+                    /maxval(abs(hb)))
+                ! curl of dA/dx_i against dB/dx_i
+                curlja(:, i) = [ha(3, 2, i) - ha(2, 3, i), ha(1, 3, i) - ha(3, 1, i), &
+                    ha(2, 1, i) - ha(1, 2, i)]
+            end do
+            curla = [ja(3, 2) - ja(2, 3), ja(1, 3) - ja(3, 1), ja(2, 1) - ja(1, 2)]
+            call coil_set_b_cart(set, w, p, bc)
+            curl = max(curl, maxval(abs(curla - bc))/maxval(abs(bc)))
+            curl_j = max(curl_j, maxval(abs(curlja - jb))/maxval(abs(jb)))
+        end do
+        call check('d2B/dx2 vs differences of dB/dx (relative)', fdb, 1.0e-7_dp)
+        call check('d2A/dx2 vs differences of dA/dx (relative)', fda, 1.0e-7_dp)
+        call check('B, dB/dx of the second-order leaf vs first order', path, 1.0e-13_dp)
+        call check('curl A - B from dA/dx (relative)', curl, 1.0e-13_dp)
+        call check('curl dA/dx - dB/dx (relative)', curl_j, 1.0e-13_dp)
+        call check('grad div B from d2B/dx2 (relative)', div_j, 1.0e-13_dp)
     end subroutine
 
     pure function unit(i) result(e)
