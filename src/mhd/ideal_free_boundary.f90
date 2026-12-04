@@ -93,7 +93,8 @@ module milca_ideal_free_boundary
     use milca_equilibrium_boundary_3d, only: gamma_c_3d_t, gamma_c_3d_energy, &
         assignment(=)
     use milca_ideal_fb_nystrom, only: fb_nystrom_t, fb_nystrom_setup, &
-        fb_nystrom_points, fb_nystrom_update, fb_nystrom_stiffness
+        fb_nystrom_points, fb_nystrom_update, fb_nystrom_stiffness, &
+        fb_nystrom_set_flux, fb_nystrom_energy
     implicit none
     ! largest node displacement of one free-boundary Newton step, relative
     ! to the plasma extent
@@ -305,6 +306,10 @@ module milca_ideal_free_boundary
         ! the coil field is coils (unit-current fields) at coil_currents.
         type(fb_nystrom_t), allocatable :: x2
         integer, allocatable :: x2_chain(:)
+        ! axisymmetric X2 with the coil flux psi_c: the vacuum is the exterior
+        ! energy of fb_nystrom_energy with the toroidal-field term (exact
+        ! gradient and Hessian) instead of the boundary force
+        type(fb_coil_flux_t), allocatable :: x2_flux
         class(ideal_fb_field_basis_t), allocatable :: coils
         real(dp), allocatable :: coil_currents(:)
     end type
@@ -5974,14 +5979,16 @@ contains
     end subroutine bem_hessian
 
     subroutine ideal_fb_init_nystrom(fb, mesh, chart, field, nfp, ntor, coils, &
-            currents, circulation, status, mu0, nphi, quadrature_order, grid)
+            currents, circulation, status, mu0, nphi, quadrature_order, grid, coil_flux)
         ! Plasma with the vacuum on its boundary by the boundary integral
         ! equation (milca_ideal_fb_nystrom): mesh is the plasma region alone,
         ! coils the unit-current fields of the circuits at currents (A),
         ! circulation the vacuum circulation (T m), grid the Nystrom grid
         ! (theta, phi per period; 0 default). Cylindrical chart only. The
         ! unknowns are the plasma map alone (position gauge); the field is
-        ! computed at the first ideal_fb_nystrom_settle.
+        ! computed at the first ideal_fb_nystrom_settle. coil_flux (ntor = 0)
+        ! the coil flux psi_c fitted to the coils: the vacuum is then the
+        ! exterior energy (fb%f_vac sets its toroidal-field term).
         type(ideal_fb_t), intent(out) :: fb
         type(gs_state_t), intent(in) :: mesh
         class(ideal_chart_t), intent(in) :: chart
@@ -5992,6 +5999,7 @@ contains
         integer, intent(out) :: status
         real(dp), intent(in), optional :: mu0
         integer, intent(in), optional :: nphi, quadrature_order, grid(2)
+        type(fb_coil_flux_t), intent(in), optional :: coil_flux
         integer :: st
         status = IDEAL_FB_BAD_INPUT
         select type (chart)
@@ -6021,6 +6029,7 @@ contains
         allocate (fb%x2)
         if (present(grid)) fb%x2%nt = grid(1)
         if (present(grid)) fb%x2%np = grid(2)
+        if (present(coil_flux) .and. ntor == 0) fb%x2_flux = coil_flux
         fb%ns = 0; fb%ncell = 0; fb%nt = 0
         fb%np = 2*fb%nmode*fb%plasma%nodes; fb%nx = 0; fb%nf = 0
         fb%n = fb%np
@@ -6051,6 +6060,15 @@ contains
             call fb_nystrom_setup(x2, size(fb%x2_chain), fb%order, fb%nfp, fb%ntor, x, &
                 fb%plasma%x(1:2, :, fb%plasma%axis_node), st, [x2%nt, x2%np])
             if (st /= 0) return
+        end if
+        if (allocated(fb%x2_flux)) then
+            ! the energy needs the grid and the axis ring only
+            if (.not. x2%ready) call fb_nystrom_set_flux(x2, fb%x2_flux%source, &
+                fb%x2_flux%coef, fb%plasma%x(1:2, 1, fb%plasma%axis_node), &
+                fb%circulation)
+            x2%ready = .true.
+            status = IDEAL_FB_OK
+            return
         end if
         call fb_nystrom_points(x2, x, rz, cart)
         allocate (b(3, fb%coils%nfield(), size(cart, 2)), bc(3, size(cart, 2)))
@@ -6106,6 +6124,11 @@ contains
         if (present(lagrangian)) lagrangian = wp
         if (present(min_jacobian)) min_jacobian = minp
         if (status /= IDEAL_FB_OK) return
+        if (allocated(fb%x2_flux)) then
+            call exterior_energy()
+            if (allocated(fb%shift)) grad = grad - fb%shift
+            return
+        end if
         if (fb%x2%ready .and. all(fb%x2%state == fb%plasma%x(1:2, :, fb%x2_chain))) then
             call add_force(fb%x2)
         else
@@ -6130,6 +6153,25 @@ contains
             if (present(lagrangian)) lagrangian = wp + x%energy
             if (.not. all(ieee_is_finite(x%force))) status = IDEAL_FB_BEM_FAILED
         end subroutine
+
+        subroutine exterior_energy()
+            real(dp) :: et, ev
+            real(dp), allocatable :: gv(:, :)
+            allocate (gv(2, size(fb%x2_chain)))
+            call toroidal_energy(fb, et, grad)
+            call fb_nystrom_energy(fb%x2, fb%plasma%x(1:2, :, fb%x2_chain), fb%mu0, &
+                ev, st, gv)
+            if (st /= 0 .or. .not. ieee_is_finite(ev)) then
+                status = IDEAL_FB_BEM_FAILED; return
+            end if
+            do b = 1, size(fb%x2_chain)
+                do c = 1, 2
+                    a = pidx(fb, c, 1, fb%x2_chain(b))
+                    grad(a) = grad(a) + gv(c, b)
+                end do
+            end do
+            if (present(lagrangian)) lagrangian = wp + et + ev
+        end subroutine
     end subroutine nystrom_gradient
 
     subroutine nystrom_hessian(fb, rowptr, colidx, val)
@@ -6138,15 +6180,21 @@ contains
         type(ideal_fb_t), intent(in) :: fb
         integer, allocatable, intent(out) :: rowptr(:), colidx(:)
         real(dp), allocatable, intent(out) :: val(:)
-        type(csr_matrix_t) :: hp
+        type(csr_matrix_t) :: hp, ht
         type(fb_nystrom_t) :: x2
         real(dp), allocatable :: h(:, :), cv(:)
         integer, allocatable :: ci(:), cj(:), rows(:)
-        integer :: i, j, p, cnt, nd, st, b, m, c
+        real(dp) :: ev
+        integer :: i, j, p, cnt, nd, st, b, m, c, nt
         call plasma_hessian(fb, hp)
         nd = 2*fb%nmode*size(fb%x2_chain)
         allocate (h(nd, nd), rows(nd))
-        if (fb%x2%ready .and. all(fb%x2%state == fb%plasma%x(1:2, :, fb%x2_chain))) then
+        if (allocated(fb%x2_flux)) then
+            call toroidal_hessian(fb, ht)
+            call fb_nystrom_energy(fb%x2, fb%plasma%x(1:2, :, fb%x2_chain), fb%mu0, &
+                ev, st, hess=h)
+        else if (fb%x2%ready .and. &
+                all(fb%x2%state == fb%plasma%x(1:2, :, fb%x2_chain))) then
             call fb_nystrom_stiffness(fb%x2, fb%mu0, h, st)
         else
             call nystrom_current(fb, x2, st)
@@ -6161,13 +6209,20 @@ contains
                 end do
             end do
         end do
-        allocate (ci(size(hp%val) + nd*nd), cj(size(hp%val) + nd*nd), &
-            cv(size(hp%val) + nd*nd))
+        nt = 0
+        if (allocated(ht%val)) nt = size(ht%val)
+        allocate (ci(size(hp%val) + nt + nd*nd), cj(size(hp%val) + nt + nd*nd), &
+            cv(size(hp%val) + nt + nd*nd))
         cnt = 0
         do i = 1, fb%np
             do p = hp%rowptr(i), hp%rowptr(i + 1) - 1
                 cnt = cnt + 1
                 ci(cnt) = i; cj(cnt) = hp%colidx(p); cv(cnt) = hp%val(p)
+            end do
+            if (nt == 0) cycle
+            do p = ht%rowptr(i), ht%rowptr(i + 1) - 1
+                cnt = cnt + 1
+                ci(cnt) = i; cj(cnt) = ht%colidx(p); cv(cnt) = ht%val(p)
             end do
         end do
         do j = 1, nd

@@ -1400,7 +1400,8 @@ contains
                 print '(a,f6.3)', 'coils split off: coupling margin', margin_wide
             end block
         end if
-        if (use_bem .or. split_coils .or. split_env()) then
+        if (use_bem .or. split_coils .or. split_env() .or. &
+            (use_x2 .and. ntor == 0)) then
             ! the fit holds on the coil-free region inside fit_curve
             call fb_nested_coil_flux(coil_basis, extcur(:grid%nextcur), fb_centre, &
                 fit_curve, coil_flux, bem_f_vac, bem_f_spread, local)
@@ -1703,8 +1704,16 @@ contains
         call fb_nested_plasma_mesh(mesh, fb_centre, fb_axes, nodes, degree, local)
         if (local /= 0) call fail('the plasma mesh failed')
         ncur = coil_basis%nfield()
-        call ideal_fb_init_nystrom(next, mesh, cylinder, seed, nfp, ntor_level, coil_basis, &
-            extcur(:ncur), circulation, local, nphi=max(1, 4*ntor_level + 1))
+        ! axisymmetric: the exterior energy with the fitted coil flux
+        if (ntor == 0) then
+            call ideal_fb_init_nystrom(next, mesh, cylinder, seed, nfp, ntor_level, &
+                coil_basis, extcur(:ncur), circulation, local, nphi=1, &
+                coil_flux=coil_flux)
+        else
+            call ideal_fb_init_nystrom(next, mesh, cylinder, seed, nfp, ntor_level, &
+                coil_basis, extcur(:ncur), circulation, local, &
+                nphi=max(1, 4*ntor_level + 1))
+        end if
         if (local /= IDEAL_FB_OK) call fail('the free-boundary set-up failed')
         ! R B_phi of the coils at the reference centre
         allocate (bc(3, 0:0, ncur, 1), bs(3, 0:0, ncur, 1))

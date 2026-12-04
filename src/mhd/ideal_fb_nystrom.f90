@@ -25,18 +25,59 @@ module milca_ideal_fb_nystrom
     ! pressure. The stiffness dF_d/dx_e takes df from exterior_nystrom_response
     ! (smooth motion P_K phi_e, one Neumann back-substitution per column) and
     ! dN_h from the chain motion phi_e.
-    ! The exterior energy itself is not evaluated: it changes along the path
-    ! of the solve by the trapezoidal integral of F (energy), enough for the
-    ! step acceptance of the inertia-controlled Newton.
+    ! In 3D the exterior energy itself is not evaluated: it changes along the
+    ! path of the solve by the trapezoidal integral of F (energy), enough for
+    ! the step acceptance of the inertia-controlled Newton.
+    !
+    ! Axisymmetric exterior energy (fb_nystrom_energy). With the poloidal
+    ! flux psi of the coils and of a ring on the axis carrying the plasma
+    ! current (B_e = grad psi x grad phi + F grad phi), and B = B_e + grad u
+    ! outside Gamma_p, minus the exterior magnetic energy is up to a
+    ! constant
+    !     L_v = (1/mu0) [-1/2 oint u g dA + 1/2 int_P |B_e|^2 dV],
+    !     1/2 int_P |B_e,pol|^2 dV = pi oint (psi/R) d_n psi dl + const,
+    ! g = -B_e . n = d_n u, since psi is GS-harmonic in P off the ring; the
+    ! F^2 part is the plasma's toroidal_energy. Its shape derivative is the
+    ! pressure f = |B|^2/2 of the force above. On the grid of the Fourier
+    ! projection (nt points, h = 2 pi/nt, X' = D X spectral):
+    !     L_v = (1/mu0) [1/2 b . v + sum_i e_i],  A v = S g,  A = 1/2 - K,
+    ! b_i = 2 pi h R_i l_i g_i, e_i = pi h (psi/R)(R l d_n psi) at node i
+    ! (gen/gen_fb_nystrom_flux.f90), S and K the toroidal-mode operators at
+    ! n = 0 (u = -v). With a = A^-T b and the stationary form
+    !     Phi = 1/2 [b . v + a . (S g - A v)],
+    ! the gradient is grad Phi at fixed (v, a), and the Hessian
+    !     H = Phi_xx + 1/2 [T^T A^-1 R + R^T A^-T T],
+    !     T = J_b + d(K^T a)/dx,  R = d(S g)/dx|_g + S J_g + d(K v)/dx|_v,
+    ! with the exact derivatives of S and K from FortFEM. Chain node
+    ! coefficients enter through the linear projection only; the chain
+    ! modes the projection drops (the zig-zag of the nodes) see no vacuum.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_exterior_nystrom, only: exterior_nystrom_t, exterior_nystrom_points, &
         exterior_nystrom_solve, exterior_nystrom_response, EXTN_OK
     use milca_coils_3d, only: coil_set_t, coil_set_from_polylines, coil_set_b_cart
     use fortnum_quadrature, only: gauss_legendre
+    use fortnum_special_toroidal, only: toroidal_q, toroidal_q_derivative
+    use fortfem_toroidal_nystrom, only: toroidal_nystrom_periodic_derivative
+    use fortfem_toroidal_mode_nystrom, only: toroidal_mode_nystrom_t, &
+        toroidal_mode_nystrom_build, toroidal_mode_nystrom_exterior_neumann, &
+        toroidal_mode_nystrom_shape_derivatives, TMNYS_OK, TMNYS_SINGLE_LAYER, &
+        TMNYS_DOUBLE_LAYER
+    use milca_fb_nystrom_flux_leaves, only: fb_ring_flux_jet, fb_flux_node_terms
     implicit none
     private
     public :: fb_nystrom_t, fb_nystrom_setup, fb_nystrom_points, fb_nystrom_update
-    public :: fb_nystrom_stiffness
+    public :: fb_nystrom_stiffness, fb_nystrom_set_flux, fb_nystrom_energy
+    interface
+        subroutine dgetrs(trans, n, nrhs, a, lda, ipiv, b, ldb, info)
+            import :: dp
+            character, intent(in) :: trans
+            integer, intent(in) :: n, nrhs, lda, ldb
+            real(dp), intent(in) :: a(lda, *)
+            integer, intent(in) :: ipiv(*)
+            real(dp), intent(inout) :: b(ldb, *)
+            integer, intent(out) :: info
+        end subroutine dgetrs
+    end interface
     real(dp), parameter :: pi = acos(-1.0_dp), mu0_si = 4.0e-7_dp*pi
 
     type :: fb_nystrom_t
@@ -64,6 +105,9 @@ module milca_ideal_fb_nystrom
         ! returns to gets its energy back instead of a new path integral
         real(dp), allocatable :: visited(:, :, :, :), visited_energy(:)
         integer :: nvisited = 0
+        ! ring sources (R, Z) of psi (Wb/rad) = sum flux_weight G(., source);
+        ! allocated: the axisymmetric exterior energy is available
+        real(dp), allocatable :: flux_source(:, :), flux_weight(:)
     end type
 
 contains
@@ -454,5 +498,196 @@ contains
             mm = mod((d - 1)/2, x2%nmode) + 1
             bb = (d - 1)/(2*x2%nmode) + 1
         end subroutine
+    end subroutine
+    subroutine fb_nystrom_set_flux(x2, sources, weights, axis, circulation)
+        ! psi of the axisymmetric exterior energy: the rings sources(2, :)
+        ! with weights (Wb/rad, psi = sum weights G) and the axis ring at
+        ! axis = (R, Z) carrying the plasma current (circulation in T m,
+        ! counter-clockwise in (R, Z), -mu0 I_phi: weight -circulation).
+        type(fb_nystrom_t), intent(inout) :: x2
+        real(dp), intent(in) :: sources(:, :), weights(:), axis(2), circulation
+        integer :: n
+        n = size(weights)
+        if (allocated(x2%flux_source)) deallocate (x2%flux_source, x2%flux_weight)
+        allocate (x2%flux_source(2, n + 1), x2%flux_weight(n + 1))
+        x2%flux_source(:, 1:n) = sources(:, 1:n)
+        x2%flux_weight(1:n) = weights
+        x2%flux_source(:, n + 1) = axis
+        x2%flux_weight(n + 1) = -circulation
+    end subroutine
+
+    subroutine fb_nystrom_energy(x2, x, mu0, energy, status, grad, hess)
+        ! L_v per field period at the chain node coefficients x(2, 1, nb)
+        ! (axisymmetric), its gradient grad(2, nb) and Hessian hess(d, e),
+        ! d = c + 2 (b - 1), in the node coefficients.
+        type(fb_nystrom_t), intent(in) :: x2
+        real(dp), intent(in) :: x(:, :, :), mu0
+        real(dp), intent(out) :: energy
+        integer, intent(out) :: status
+        real(dp), intent(out), optional :: grad(:, :), hess(:, :)
+        type(toroidal_mode_nystrom_t) :: op
+        real(dp), allocatable :: rz(:, :), d(:, :), tg(:, :), g(:), b(:), v(:), a(:), &
+            sa(:), node(:, :), gs(:, :), gk(:, :), grz(:, :), w(:, :), hs(:, :, :, :), &
+            hk(:, :, :, :), jrs(:, :, :), jls(:, :, :), jrk(:, :, :), jlk(:, :, :), &
+            jb(:, :), jg(:, :), t(:, :), r(:, :), h(:, :), ext(:, :)
+        real(dp) :: hh, e, scale
+        integer :: nt, nb, i, k, c, n2, st
+        status = 1
+        energy = 0
+        nt = x2%nt; nb = x2%nb; n2 = 2*nt
+        if (.not. allocated(x2%flux_source) .or. x2%nmode /= 1 .or. x2%np /= 1) return
+        if (any(shape(x) /= [2, 1, nb])) return
+        if (present(grad)) then
+            if (any(shape(grad) /= [2, nb])) return
+        end if
+        if (present(hess)) then
+            if (any(shape(hess) /= [2*nb, 2*nb])) return
+        end if
+        allocate (rz(2, nt))
+        do c = 1, 2
+            rz(c, :) = matmul(x2%interp, x(c, 1, :))
+        end do
+        call toroidal_mode_nystrom_build(op, rz, 0, st)
+        if (st /= TMNYS_OK) return
+        hh = 2*pi/nt
+        d = toroidal_nystrom_periodic_derivative(nt)
+        tg = transpose(matmul(d, transpose(rz)))
+        ! node(1:45, i): b, g, e with their gradients (4) and Hessians (10) in
+        ! (R, Z, R', Z') at grid point i
+        allocate (node(45, nt), g(nt), b(nt))
+        !$omp parallel do default(shared) private(i) schedule(static)
+        do i = 1, nt
+            call node_terms(rz(:, i), tg(:, i), node(:, i))
+        end do
+        !$omp end parallel do
+        b = node(1, :); g = node(16, :)
+        e = sum(node(31, :))
+        allocate (v(nt), a(nt))
+        call toroidal_mode_nystrom_exterior_neumann(op, g, v, st)
+        if (st /= TMNYS_OK) return
+        v = -v
+        a = b
+        call dgetrs('T', nt, 1, op%factors, nt, op%pivots, a, nt, st)
+        if (st /= 0) return
+        scale = 1/(mu0*x2%nfp)
+        energy = scale*(0.5_dp*dot_product(b, v) + e)
+        status = 0
+        if (.not. (present(grad) .or. present(hess))) return
+        sa = matmul(transpose(op%single), a)
+        allocate (gs(2, nt), gk(2, nt), hs(2, nt, 2, nt), hk(2, nt, 2, nt), &
+            jrs(nt, 2, nt), jls(nt, 2, nt), jrk(nt, 2, nt), jlk(nt, 2, nt))
+        status = 1
+        if (present(hess)) then
+            call toroidal_mode_nystrom_shape_derivatives(op, TMNYS_SINGLE_LAYER, a, g, &
+                gs, hs, jrs, jls, st)
+            if (st /= TMNYS_OK) return
+            call toroidal_mode_nystrom_shape_derivatives(op, TMNYS_DOUBLE_LAYER, a, v, &
+                gk, hk, jrk, jlk, st)
+        else
+            call toroidal_mode_nystrom_shape_derivatives(op, TMNYS_SINGLE_LAYER, a, g, &
+                grad=gs, status=st)
+            if (st /= TMNYS_OK) return
+            call toroidal_mode_nystrom_shape_derivatives(op, TMNYS_DOUBLE_LAYER, a, v, &
+                grad=gk, status=st)
+        end if
+        if (st /= TMNYS_OK) return
+        ! ext(:, 4 (i - 1) + q) = d(R, Z, R', Z')_q at i/d rz
+        allocate (ext(n2, 4*nt), source=0.0_dp)
+        do i = 1, nt
+            do c = 1, 2
+                ext(c + 2*(i - 1), 4*(i - 1) + c) = 1
+                do k = 1, nt
+                    ext(c + 2*(k - 1), 4*(i - 1) + 2 + c) = d(i, k)
+                end do
+            end do
+        end do
+        ! node gradients weighted by 1/2 v (b), 1/2 S^T a (g) and 1 (e)
+        allocate (w(4, nt))
+        do i = 1, nt
+            w(:, i) = 0.5_dp*v(i)*node(2:5, i) + 0.5_dp*sa(i)*node(17:20, i) &
+                + node(32:35, i)
+        end do
+        grz = reshape(matmul(ext, reshape(w, [4*nt])), [2, nt]) + 0.5_dp*(gs + gk)
+        if (present(grad)) grad = scale*matmul(grz, x2%interp)
+        if (present(hess)) then
+            allocate (jb(nt, n2), jg(nt, n2))
+            do i = 1, nt
+                jb(i, :) = matmul(ext(:, 4*i - 3:4*i), node(2:5, i))
+                jg(i, :) = matmul(ext(:, 4*i - 3:4*i), node(17:20, i))
+            end do
+            h = 0.5_dp*reshape(hs + hk, [n2, n2])
+            do i = 1, nt
+                associate (ei => ext(:, 4*i - 3:4*i))
+                    h = h + matmul(ei, matmul(0.5_dp*v(i)*sym4(node(6:15, i)) &
+                        + 0.5_dp*sa(i)*sym4(node(21:30, i)) + sym4(node(36:45, i)), &
+                        transpose(ei)))
+                end associate
+            end do
+            associate (jl => reshape(jls, [nt, n2]))
+                h = h + 0.5_dp*(matmul(transpose(jg), jl) + matmul(transpose(jl), jg))
+            end associate
+            t = jb + reshape(jlk, [nt, n2])
+            r = reshape(jrs, [nt, n2]) + matmul(op%single, jg) + reshape(jrk, [nt, n2])
+            call dgetrs('N', nt, n2, op%factors, nt, op%pivots, r, nt, st)
+            if (st /= 0) return
+            r = matmul(transpose(t), r)
+            h = h + 0.5_dp*(r + transpose(r))
+            hess = scale*chain_hessian(h)
+        end if
+        status = 0
+    contains
+        subroutine node_terms(p, tp, out)
+            real(dp), intent(in) :: p(2), tp(2)
+            real(dp), intent(out) :: out(45)
+            real(dp) :: jet(10), unit(10), xx
+            integer :: j
+            jet = 0
+            do j = 1, size(x2%flux_weight)
+                associate (s => x2%flux_source(:, j))
+                    xx = 1 + ((p(1) - s(1))**2 + (p(2) - s(2))**2)/(2*p(1)*s(1))
+                    call fb_ring_flux_jet(p(1), p(2), s(1), s(2), &
+                        toroidal_q(1, 0, xx), toroidal_q_derivative(1, 0, xx), unit(1), &
+                        unit(2), unit(3), unit(4), unit(5), unit(6), unit(7), unit(8), &
+                        unit(9), unit(10))
+                end associate
+                jet = jet + x2%flux_weight(j)*unit
+            end do
+            call fb_flux_node_terms(p(1), p(2), tp(1), tp(2), jet(1), jet(2), jet(3), &
+                jet(4), jet(5), jet(6), jet(7), jet(8), jet(9), jet(10), &
+                op%orientation, hh, out(1), out(2), out(3), out(4), out(5), out(6), &
+                out(7), out(8), out(9), out(10), out(11), out(12), out(13), out(14), &
+                out(15), out(16), out(17), out(18), out(19), out(20), out(21), &
+                out(22), out(23), out(24), out(25), out(26), out(27), out(28), &
+                out(29), out(30), out(31), out(32), out(33), out(34), out(35), &
+                out(36), out(37), out(38), out(39), out(40), out(41), out(42), &
+                out(43), out(44), out(45))
+        end subroutine
+
+        pure function sym4(u) result(m)
+            ! the upper triangle u(j (j - 1)/2 + i), i <= j, as a full 4 x 4
+            real(dp), intent(in) :: u(10)
+            real(dp) :: m(4, 4)
+            integer :: ii, jj
+            do jj = 1, 4
+                do ii = 1, jj
+                    m(ii, jj) = u(jj*(jj - 1)/2 + ii); m(jj, ii) = m(ii, jj)
+                end do
+            end do
+        end function
+
+        function chain_hessian(hg) result(hc)
+            ! (P x I2)^T hg (P x I2), P = x2%interp
+            real(dp), intent(in) :: hg(:, :)
+            real(dp) :: hc(2*nb, 2*nb)
+            real(dp), allocatable :: pp(:, :)
+            integer :: cc, bb
+            allocate (pp(n2, 2*nb), source=0.0_dp)
+            do bb = 1, nb
+                do cc = 1, 2
+                    pp(cc:n2:2, cc + 2*(bb - 1)) = x2%interp(:, bb)
+                end do
+            end do
+            hc = matmul(transpose(pp), matmul(hg, pp))
+        end function
     end subroutine
 end module

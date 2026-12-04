@@ -185,6 +185,10 @@ program test_ideal_free_boundary
         ideal_fb_bem_settle, ideal_fb_init_nystrom, ideal_fb_nystrom_settle
     use milca_exterior_nystrom, only: exterior_nystrom_t, exterior_nystrom_points, &
         exterior_nystrom_solve
+    use milca_ideal_fb_nystrom, only: fb_nystrom_energy
+    use milca_fb_nystrom_flux_leaves, only: fb_ring_flux_jet
+    use fortnum_special_toroidal, only: toroidal_q, toroidal_q_derivative
+    use fortfem_axisymmetric_gs_kernel, only: gs_green_hessian
     use fortfem_toroidal_mode_kernel, only: tm_green_gradient
     use milca_ideal_seed_3d, only: toroidal_seed_t, ideal_seed_3d_angle_density
     use milca_ideal_fb_bem, only: fb_coil_flux_t, fb_coil_flux_fit, fb_coil_flux_value
@@ -1333,9 +1337,12 @@ contains
         ! 2. the circulation of the plasma-current filament around Gamma_p;
         ! 3. the boundary force against the sheet-current vacuum on Gamma_p
         !    (ideal_fb_init_bem, same coils, current and boundary nodes);
-        ! 4. the Newton matrix against central differences of the gradient,
-        !    axisymmetric and with an n = 1 boundary (nfp = 3).
-        type(ideal_fb_t) :: fb, x2
+        ! 4. the axisymmetric exterior energy with psi_c (coil_flux): its
+        !    ring flux against the elliptic Green function, its gradient and
+        !    Hessian against differences, its gradient against the force;
+        ! 5. the Newton matrix against central differences of the gradient,
+        !    axisymmetric (force and energy) and with an n = 1 boundary.
+        type(ideal_fb_t) :: fb, x2, x3
         type(gs_state_t) :: mesh
         type(cylindrical_chart_t) :: chart
         type(simple_field_t) :: field
@@ -1343,7 +1350,7 @@ contains
         type(ring_coils_t) :: coils
         type(exterior_nystrom_t) :: ext
         real(dp), allocatable :: contour(:, :), g(:), gb(:), du(:), rz(:, :), &
-            cart(:, :), be(:, :)
+            cart(:, :), be(:, :), g3(:)
         real(dp) :: err, loop, gg, grad4(4), y(3), d(3), c, s, bmax
         integer :: i, j, k, p, st, nchain, nt, np
         nchain = 12
@@ -1482,8 +1489,40 @@ contains
             ! in the sheet-current vacuum and on Gamma_p here)
             if (err > 5.0e-3_dp) error stop 'nystrom Newton matrix against the sheet current'
         end block
-        ! 4. Newton matrix, axisymmetric and n = 1
+        ! 4. exterior energy with psi_c = the ring coils, same state
+        call ring_flux_check()
+        call ideal_fb_init_nystrom(x3, mesh, chart, field, 1, 0, coils, [1.0_dp], &
+            circulation, st, mu0=mu0, coil_flux=coil)
+        if (st /= IDEAL_FB_OK) error stop 'nystrom energy init'
+        x3%f_vac = f_vac
+        call ideal_fb_step(x3, du(:x3%n), 1.0_dp)
+        call ideal_fb_nystrom_settle(x3, st)
+        if (st /= IDEAL_FB_OK) error stop 'nystrom energy settle'
+        call energy_derivative_check(x3)
+        allocate (g3(x3%n))
+        call ideal_fb_gradient(x3, g3, st)
+        if (st /= IDEAL_FB_OK) error stop 'nystrom energy gradient'
+        err = 0; c = 0
+        do k = 1, size(x3%x2_chain)
+            do i = 1, 2
+                p = 2*(x3%x2_chain(k) - 1) + i
+                err = max(err, abs(g3(p) - g(p)))
+                c = max(c, abs(g3(p) - gb(p)))
+            end do
+        end do
+        print '(a,2es9.2)', &
+            'nystrom energy gradient - force, - sheet current (/ force)', &
+            err/maxval(abs(x2%x2%force)), c/maxval(abs(x2%x2%force))
+        ! measured 9.9e-7 and 1.2e-5 (the force path samples the coils by
+        ! Biot-Savart and the axis ring as a polygon)
+        if (err > 1.0e-5_dp*maxval(abs(x2%x2%force))) &
+            error stop 'nystrom energy gradient against the force'
+        if (c > 5.0e-5_dp*maxval(abs(x2%x2%force))) &
+            error stop 'nystrom energy gradient against the sheet current'
+        ! 5. Newton matrix, axisymmetric and n = 1
         call nystrom_hessian_check(x2, 'n = 0')
+        ! measured 1.5e-9
+        call nystrom_hessian_check(x3, 'energy n = 0', 1.0e-7_dp)
         call ideal_fb_init_nystrom(x2, mesh, chart, field, 3, 1, coils, [1.0_dp], &
             circulation, st, mu0=mu0, grid=[36, 16])
         if (st /= IDEAL_FB_OK) error stop 'nystrom init, n = 1'
@@ -1502,9 +1541,105 @@ contains
         print '(a)', 'nystrom ok'
     end subroutine nystrom_checks
 
-    subroutine nystrom_hessian_check(w, label)
+    subroutine ring_flux_check()
+        ! The generated ring flux jet (Q_{1/2} with the Legendre equation)
+        ! against the elliptic-integral Green function: values, gradients and
+        ! Hessians, and the third derivatives against differences of them.
+        real(dp) :: jet(10), d3(4), gv, gr(4), gh(4, 4), ghp(4, 4), ghm(4, 4)
+        real(dp) :: err, err3, scale, h, pts(2, 3)
+        integer :: k
+        pts = reshape([3.4_dp, 0.5_dp, 2.6_dp, -0.7_dp, 3.05_dp, 0.05_dp], [2, 3])
+        err = 0; err3 = 0; h = 1.0e-4_dp
+        do k = 1, 3
+            call ring_jet(pts(:, k), jet)
+            call gs_green_hessian(pts(1, k), pts(2, k), pf(1, 1), pf(2, 1), gv, gr, gh)
+            scale = maxval(abs([gv, gr(1:2), gh(1, 1), gh(1, 2), gh(2, 2)]))
+            err = max(err, maxval(abs(jet(1:6) - [gv, gr(1:2), gh(1, 1), gh(1, 2), &
+                gh(2, 2)]))/scale)
+            ! (rrr, rrz, rzz) from d/dR, zzz from d/dZ of the Hessian
+            call gs_green_hessian(pts(1, k) + h, pts(2, k), pf(1, 1), pf(2, 1), &
+                gv, gr, ghp)
+            call gs_green_hessian(pts(1, k) - h, pts(2, k), pf(1, 1), pf(2, 1), &
+                gv, gr, ghm)
+            d3(1:3) = [ghp(1, 1) - ghm(1, 1), ghp(1, 2) - ghm(1, 2), &
+                ghp(2, 2) - ghm(2, 2)]/(2*h)
+            call gs_green_hessian(pts(1, k), pts(2, k) + h, pf(1, 1), pf(2, 1), &
+                gv, gr, ghp)
+            call gs_green_hessian(pts(1, k), pts(2, k) - h, pf(1, 1), pf(2, 1), &
+                gv, gr, ghm)
+            d3(4) = (ghp(2, 2) - ghm(2, 2))/(2*h)
+            err3 = max(err3, maxval(abs(jet(7:10) - d3))/maxval(abs(jet(7:10))))
+        end do
+        print '(a,2es9.2)', 'nystrom ring flux jet - elliptic Green function '// &
+            '(order <= 2, order 3 by differences)', err, err3
+        ! measured 1.6e-14 and 4.0e-9
+        if (err > 1.0e-12_dp) error stop 'nystrom ring flux jet'
+        if (err3 > 1.0e-6_dp) error stop 'nystrom ring flux jet, third derivatives'
+    end subroutine ring_flux_check
+
+    subroutine ring_jet(p, out)
+        ! generated jet of the first ring coil's G at p
+        real(dp), intent(in) :: p(2)
+        real(dp), intent(out) :: out(10)
+        real(dp) :: x
+        x = 1 + ((p(1) - pf(1, 1))**2 + (p(2) - pf(2, 1))**2)/(2*p(1)*pf(1, 1))
+        call fb_ring_flux_jet(p(1), p(2), pf(1, 1), pf(2, 1), toroidal_q(1, 0, x), &
+            toroidal_q_derivative(1, 0, x), out(1), out(2), out(3), out(4), out(5), &
+            out(6), out(7), out(8), out(9), out(10))
+    end subroutine ring_jet
+
+    subroutine energy_derivative_check(w)
+        ! fb_nystrom_energy in the chain node coefficients: the gradient
+        ! against Richardson-extrapolated central differences of E, the
+        ! Hessian against those of the gradient.
+        type(ideal_fb_t), intent(in) :: w
+        real(dp), allocatable :: x0(:, :, :), v(:, :, :), gr(:, :), hs(:, :), gp(:, :), &
+            gm(:, :), hv(:), fd(:)
+        real(dp) :: e0, d1, d2, h, errg, errh
+        integer :: nb, st, k, c
+        nb = size(w%x2_chain)
+        x0 = w%plasma%x(1:2, :, w%x2_chain)
+        allocate (v(2, 1, nb), gr(2, nb), hs(2*nb, 2*nb), gp(2, nb), gm(2, nb))
+        do k = 1, nb
+            do c = 1, 2
+                v(c, 1, k) = 0.01_dp*cos(0.37_dp*(c + 2*k))
+            end do
+        end do
+        call fb_nystrom_energy(w%x2, x0, mu0, e0, st, gr, hs)
+        if (st /= 0) error stop 'nystrom energy'
+        h = 1.0e-1_dp
+        d1 = (shifted_energy(w, x0, v, h) - shifted_energy(w, x0, v, -h))/(2*h)
+        d2 = (shifted_energy(w, x0, v, h/2) - shifted_energy(w, x0, v, -h/2))/h
+        errg = abs((4*d2 - d1)/3 - sum(gr*v(:, 1, :)))/abs(sum(gr*v(:, 1, :)))
+        hv = matmul(hs, reshape(v, [2*nb]))
+        e0 = shifted_energy(w, x0, v, h, gp); e0 = shifted_energy(w, x0, v, -h, gm)
+        fd = reshape(gp - gm, [2*nb])/(2*h)
+        e0 = shifted_energy(w, x0, v, h/2, gp); e0 = shifted_energy(w, x0, v, -h/2, gm)
+        fd = (4*reshape(gp - gm, [2*nb])/h - fd)/3
+        e0 = shifted_energy(w, x0, v, 0.0_dp)
+        errh = maxval(abs(fd - hv))/maxval(abs(hv))
+        print '(a,es9.2,a,es9.2,a,es10.3)', 'nystrom energy: gradient - fd ', errg, &
+            ', Hessian - fd ', errh, ', E (J) ', e0
+        ! measured 2.9e-10 and 3.8e-10 (steps of 1 mm)
+        if (errg > 1.0e-8_dp) error stop 'nystrom energy gradient'
+        if (errh > 1.0e-7_dp) error stop 'nystrom energy Hessian'
+    end subroutine energy_derivative_check
+
+    function shifted_energy(w, x0, v, sh, g) result(e)
+        ! fb_nystrom_energy at x0 + sh v (and its gradient g)
+        type(ideal_fb_t), intent(in) :: w
+        real(dp), intent(in) :: x0(:, :, :), v(:, :, :), sh
+        real(dp), intent(out), optional :: g(:, :)
+        real(dp) :: e
+        integer :: s1
+        call fb_nystrom_energy(w%x2, x0 + sh*v, mu0, e, s1, g)
+        if (s1 /= 0) error stop 'nystrom energy, perturbed'
+    end function shifted_energy
+
+    subroutine nystrom_hessian_check(w, label, tolerance)
         type(ideal_fb_t), intent(inout) :: w
         character(*), intent(in) :: label
+        real(dp), intent(in), optional :: tolerance
         integer, allocatable :: rowptr(:), colidx(:)
         real(dp), allocatable :: val(:), v(:), hv(:), gp(:), gm(:)
         real(dp) :: h, err
@@ -1534,8 +1669,13 @@ contains
         err = maxval(abs(gp - hv))/maxval(abs(hv))
         print '(a,a,a,es9.2)', 'nystrom ', label, ': |Hv - fd|/|Hv|', err
         ! measured 3.1e-5 (n = 0) and 8.1e-4 (n = 1): the stiffness is the
-        ! shape derivative of the continuous force
-        if (err > 2.0e-3_dp) error stop 'nystrom Newton matrix'
+        ! shape derivative of the continuous force; with the exterior energy
+        ! the matrix is its exact Hessian (tolerance: the difference error)
+        if (present(tolerance)) then
+            if (err > tolerance) error stop 'nystrom Newton matrix'
+        else if (err > 2.0e-3_dp) then
+            error stop 'nystrom Newton matrix'
+        end if
         call check_symmetry(rowptr, colidx, val)
     end subroutine
 
