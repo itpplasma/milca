@@ -3,8 +3,19 @@ module ideal_fb_test_field
     ! about (3.05, 0), F = 6 T m, pressure linear in the label.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_ideal_map, only: ideal_frozen_t
+    use milca_ideal_free_boundary, only: ideal_fb_field_basis_t, IDEAL_FB_OK
+    use fortfem_axisymmetric_gs_kernel, only: gs_green_gradient
     implicit none
     private
+    ! Axisymmetric coils: rings (R, Z, current in A) and the toroidal field
+    ! f/R, one field at unit current.
+    type, extends(ideal_fb_field_basis_t), public :: ring_coils_t
+        real(dp), allocatable :: rings(:, :)
+        real(dp) :: f = 0, mu0 = 1
+    contains
+        procedure :: nfield => ring_nfield
+        procedure :: sample => ring_sample
+    end type
     type, extends(ideal_frozen_t), public :: screw_field_t
         real(dp) :: major = 20, pitch = 0.5_dp
     contains
@@ -25,6 +36,35 @@ module ideal_fb_test_field
         procedure :: evaluate => simple_evaluate
     end type
 contains
+    integer function ring_nfield(self)
+        class(ring_coils_t), intent(in) :: self
+        ring_nfield = 1
+    end function
+
+    subroutine ring_sample(self, rz, nfp, ntor, bcos, bsin, status)
+        class(ring_coils_t), intent(in) :: self
+        real(dp), intent(in) :: rz(:, :)
+        integer, intent(in) :: nfp, ntor
+        real(dp), intent(out) :: bcos(:, 0:, :, :), bsin(:, 0:, :, :)
+        integer, intent(out) :: status
+        real(dp) :: g, gg(4)
+        integer :: q, k
+        bcos = 0; bsin = 0
+        do q = 1, size(rz, 2)
+            bcos(2, 0, 1, q) = self%f/rz(1, q)
+            do k = 1, size(self%rings, 2)
+                call gs_green_gradient(rz(1, q), rz(2, q), self%rings(1, k), &
+                    self%rings(2, k), g, gg)
+                bcos(1, 0, 1, q) = bcos(1, 0, 1, q) &
+                    - self%mu0*self%rings(3, k)*gg(2)/rz(1, q)
+                bcos(3, 0, 1, q) = bcos(3, 0, 1, q) &
+                    + self%mu0*self%rings(3, k)*gg(1)/rz(1, q)
+            end do
+        end do
+        status = IDEAL_FB_OK
+        if (nfp < 1 .or. ntor < 0) status = IDEAL_FB_OK + 1
+    end subroutine
+
     subroutine screw_evaluate(field, point, chi, chi_gradient, b3, pressure)
         class(screw_field_t), intent(in) :: field
         real(dp), intent(in) :: point(2)
@@ -114,6 +154,10 @@ program test_ideal_free_boundary
     !                    radial stretch) vanish to discretisation accuracy and
     !                    converge under refinement, while a relabelling slide
     !                    has O(1) moments (the gauge fixes labels, not shape)
+    !   nystrom          vacuum on Gamma_p by the boundary integral equation:
+    !                    exact exterior fields, the filament circulation, the
+    !                    force against the sheet-current vacuum and the Newton
+    !                    matrix against differences (N = 0, 1)
     !   vertical         slide-gauged Newton matrix against differences of the
     !                    gradient (N = 0, 1), and quadratic return of the gauged
     !                    Newton step to a manufactured displaced Solov'ev state
@@ -137,7 +181,11 @@ program test_ideal_free_boundary
     use milca_inertia_newton, only: inertia_watchdog_t, inertia_watchdog_start, &
         inertia_watchdog_check, WATCHDOG_IDLE, WATCHDOG_COMMIT, WATCHDOG_RESTORE
     use milca_ideal_free_boundary, only: ideal_fb_init_fixed, ideal_fb_fixed_mode
-    use milca_ideal_free_boundary, only: ideal_fb_init_bem, ideal_fb_enable_angle
+    use milca_ideal_free_boundary, only: ideal_fb_init_bem, ideal_fb_enable_angle, &
+        ideal_fb_bem_settle, ideal_fb_init_nystrom, ideal_fb_nystrom_settle
+    use milca_exterior_nystrom, only: exterior_nystrom_t, exterior_nystrom_points, &
+        exterior_nystrom_solve
+    use fortfem_toroidal_mode_kernel, only: tm_green_gradient
     use milca_ideal_seed_3d, only: toroidal_seed_t, ideal_seed_3d_angle_density
     use milca_ideal_fb_bem, only: fb_coil_flux_t, fb_coil_flux_fit, fb_coil_flux_value
     use milca_ideal_fb_nested, only: fb_nested_plasma_mesh, fb_nested_transfer
@@ -168,7 +216,7 @@ program test_ideal_free_boundary
     use fortnum_eigen, only: eigen_options_t, EIGEN_OK, EIGEN_NEAREST
     use fortsparse, only: csc_z_t, csc_from_triplet, fortsparse_status_t, FORTSPARSE_OK
     use ideal_fb_test_field, only: simple_field_t, screw_field_t, solovev_field_t, &
-        pinch_field_t
+        pinch_field_t, ring_coils_t
     implicit none
     real(dp), parameter :: pi = acos(-1.0_dp), mu0 = 4.0e-7_dp*pi
     ! Gamma_c ellipse, PF filaments (R, Z, A) and the inner current filament.
@@ -204,6 +252,8 @@ program test_ideal_free_boundary
         call bem_checks()
     case ('bem_angle')
         call bem_angle_checks()
+    case ('nystrom')
+        call nystrom_checks()
     case ('transfer')
         call transfer_checks()
     case ('watchdog')
@@ -1274,6 +1324,221 @@ contains
         if (fitted%misfit > 1.0e-8_dp .or. worst > 1.0e-6_dp) error stop 'coil flux fit'
         print '(a)', 'bem ok'
     end subroutine
+
+    subroutine nystrom_checks()
+        ! Vacuum on Gamma_p by the boundary integral equation (X2):
+        ! 1. exact exterior fields: the field of ring sources (n = 0, np = 1)
+        !    or of point sources (3D grid, nfp = 3) inside Gamma is cancelled
+        !    by the exterior solution, so B = 0 on Gamma;
+        ! 2. the circulation of the plasma-current filament around Gamma_p;
+        ! 3. the boundary force against the sheet-current vacuum on Gamma_p
+        !    (ideal_fb_init_bem, same coils, current and boundary nodes);
+        ! 4. the Newton matrix against central differences of the gradient,
+        !    axisymmetric and with an n = 1 boundary (nfp = 3).
+        type(ideal_fb_t) :: fb, x2
+        type(gs_state_t) :: mesh
+        type(cylindrical_chart_t) :: chart
+        type(simple_field_t) :: field
+        type(fb_coil_flux_t) :: coil
+        type(ring_coils_t) :: coils
+        type(exterior_nystrom_t) :: ext
+        real(dp), allocatable :: contour(:, :), g(:), gb(:), du(:), rz(:, :), &
+            cart(:, :), be(:, :)
+        real(dp) :: err, loop, gg, grad4(4), y(3), d(3), c, s, bmax
+        integer :: i, j, k, p, st, nchain, nt, np
+        nchain = 12
+        allocate (contour(2, nchain))
+        do j = 1, nchain
+            contour(:, j) = [3.05_dp + 0.6_dp*cos(2*pi*(j - 1)/nchain), &
+                0.9_dp*sin(2*pi*(j - 1)/nchain)]
+        end do
+        call initialize_gs(mesh, contour, 0.5_dp*(2*pi*0.6_dp/nchain)**2, st, 3, &
+            curved=.true., geometry_only=.true.)
+        if (st /= 0) error stop 'nystrom mesh'
+        coils%rings = pf; coils%f = f_vac; coils%mu0 = mu0
+
+        ! 1. exact fields on a shaped section: rings at n = 0, points in 3D
+        nt = 48
+        allocate (rz(2, nt*24), cart(3, nt*24), be(3, nt*24))
+        do i = 1, nt
+            c = 2*pi*(i - 1)/nt
+            rz(:, i) = [3.05_dp + 0.6_dp*cos(c + 0.3_dp*sin(c)), 0.9_dp*sin(c)]
+        end do
+        call exterior_nystrom_points(rz(:, :nt), nt, 1, 1, cart(:, :nt))
+        do k = 1, nt
+            call tm_green_gradient(0, rz(1, k), rz(2, k), 3.1_dp, 0.1_dp, gg, grad4)
+            be(:, k) = [grad4(1), 0.0_dp, grad4(2)]
+        end do
+        bmax = maxval(norm2(be(:, :nt), dim=1))
+        call exterior_nystrom_solve(ext, rz(:, :nt), nt, 1, 1, be(:, :nt), st)
+        if (st /= 0) error stop 'nystrom exact field, rings'
+        err = maxval(norm2(ext%b, dim=1))/bmax
+        print '(a,es9.2)', 'nystrom ring sources inside: |B|/|B_e| on Gamma', err
+        if (err > 1.0e-6_dp) error stop 'nystrom exact field, rings'
+        np = 24
+        do j = 1, np
+            c = 2*pi*(j - 1)/(np*3)
+            do i = 1, nt
+                s = 2*pi*(i - 1)/nt
+                k = i + (j - 1)*nt
+                rz(:, k) = [3.05_dp + 0.6_dp*cos(s) + 0.1_dp*cos(s - 3*c), &
+                    0.9_dp*sin(s) - 0.1_dp*sin(s - 3*c)]
+            end do
+        end do
+        call exterior_nystrom_points(rz, nt, np, 3, cart)
+        be = 0
+        do k = 1, nt*np
+            do p = 0, 2
+                c = cos(2*pi*p/3); s = sin(2*pi*p/3)
+                y = [c*3.1_dp, s*3.1_dp, 0.1_dp]
+                d = cart(:, k) - y
+                be(:, k) = be(:, k) - d/norm2(d)**3
+            end do
+        end do
+        bmax = maxval(norm2(be, dim=1))
+        call exterior_nystrom_solve(ext, rz, nt, np, 3, be, st)
+        if (st /= 0) error stop 'nystrom exact field, points'
+        err = maxval(norm2(ext%b, dim=1))/bmax
+        print '(a,es9.2)', 'nystrom point sources inside: |B|/|B_e| on Gamma', err
+        if (err > 6.0e-3_dp) error stop 'nystrom exact field, points'
+
+        ! 2. circulation of the filament field around Gamma_p, no coils
+        call ideal_fb_init_nystrom(x2, mesh, chart, field, 1, 0, coils, [0.0_dp], &
+            circulation, st, mu0=mu0)
+        if (st /= IDEAL_FB_OK) error stop 'nystrom init'
+        call ideal_fb_nystrom_settle(x2, st)
+        if (st /= IDEAL_FB_OK) error stop 'nystrom settle'
+        associate (e => x2%x2%ext)
+            loop = sum(e%b(1, :)*e%xt(1, :) + e%b(3, :)*e%xt(3, :))*2*pi/e%nt
+        end associate
+        print '(a,2es13.5)', 'nystrom circulation around Gamma_p / prescribed', &
+            loop, circulation
+        if (abs(abs(loop) - abs(circulation)) > 1.0e-8_dp*abs(circulation)) &
+            error stop 'nystrom circulation'
+
+        ! 3. against the sheet current on Gamma_p: the force on the chain
+        !    nodes and the reduced Newton matrix (sheet current settled)
+        coil%source = pf(1:2, :)
+        coil%coef = mu0*pf(3, :)
+        call ideal_fb_init_bem(fb, mesh, chart, field, 1, f_vac, circulation, coil, 2, &
+            st, mu0=mu0)
+        if (st /= IDEAL_FB_OK) error stop 'bem init'
+        call ideal_fb_init_nystrom(x2, mesh, chart, field, 1, 0, coils, [1.0_dp], &
+            circulation, st, mu0=mu0)
+        if (st /= IDEAL_FB_OK) error stop 'nystrom init'
+        allocate (du(fb%n), g(x2%n), gb(fb%n))
+        du = 0
+        do k = 1, x2%plasma%nodes
+            associate (q => x2%plasma%x(1:2, 1, k))
+                du(2*k - 1) = 0.03_dp*(q(1) - 3.05_dp)*q(2)
+                du(2*k) = 0.02_dp + 0.04_dp*(q(1) - 3.05_dp)**2
+            end associate
+        end do
+        call ideal_fb_step(fb, du, 1.0_dp)
+        call ideal_fb_bem_settle(fb, st)
+        call ideal_fb_gradient(fb, gb, st)
+        if (st /= IDEAL_FB_OK) error stop 'bem gradient'
+        call ideal_fb_step(x2, du(:x2%n), 1.0_dp)
+        call ideal_fb_nystrom_settle(x2, st)
+        call ideal_fb_gradient(x2, g, st)
+        if (st /= IDEAL_FB_OK) error stop 'nystrom gradient'
+        err = 0
+        do k = 1, size(x2%x2_chain)
+            do i = 1, 2
+                p = 2*(x2%x2_chain(k) - 1) + i
+                err = max(err, abs(g(p) - gb(p)))
+            end do
+        end do
+        err = err/maxval(abs(x2%x2%force))
+        print '(a,es9.2)', 'nystrom - sheet current gradient on Gamma_p / force', err
+        ! measured 1.1e-5
+        if (err > 5.0e-5_dp) error stop 'nystrom force against the sheet current'
+
+        block
+            real(dp), allocatable :: vv(:), hb(:), hx(:), gp1(:), gm1(:), val1(:)
+            integer, allocatable :: rp1(:), ci1(:)
+            integer :: ii, qq
+            allocate (vv(fb%n), hb(x2%n), hx(x2%n), gp1(fb%n), gm1(fb%n))
+            vv = 0
+            do ii = 1, x2%n
+                vv(ii) = cos(0.37_dp*ii)
+            end do
+            call ideal_fb_step(fb, vv, 1.0e-6_dp); call ideal_fb_bem_settle(fb, st)
+            call ideal_fb_gradient(fb, gp1, st)
+            call ideal_fb_step(fb, vv, -2.0e-6_dp); call ideal_fb_bem_settle(fb, st)
+            call ideal_fb_gradient(fb, gm1, st)
+            call ideal_fb_step(fb, vv, 1.0e-6_dp); call ideal_fb_bem_settle(fb, st)
+            hb = (gp1(:x2%n) - gm1(:x2%n))/2.0e-6_dp
+            call ideal_fb_hessian(x2, rp1, ci1, val1)
+            hx = 0
+            do ii = 1, x2%n
+                do qq = rp1(ii), rp1(ii + 1) - 1
+                    hx(ii) = hx(ii) + val1(qq)*vv(ci1(qq))
+                end do
+            end do
+            err = maxval(abs(hb - hx))/maxval(abs(hb))
+            print '(a,es9.2)', 'nystrom - sheet current reduced Newton matrix', err
+            ! measured 1.6e-3 (the toroidal-field energy sits inside the plasma
+            ! in the sheet-current vacuum and on Gamma_p here)
+            if (err > 5.0e-3_dp) error stop 'nystrom Newton matrix against the sheet current'
+        end block
+        ! 4. Newton matrix, axisymmetric and n = 1
+        call nystrom_hessian_check(x2, 'n = 0')
+        call ideal_fb_init_nystrom(x2, mesh, chart, field, 3, 1, coils, [1.0_dp], &
+            circulation, st, mu0=mu0, grid=[36, 16])
+        if (st /= IDEAL_FB_OK) error stop 'nystrom init, n = 1'
+        deallocate (du)
+        allocate (du(x2%n))
+        do k = 1, x2%plasma%nodes
+            associate (q => x2%plasma%x(1:2, 1, k))
+                du(6*k - 5:6*k) = [0.02_dp*(q(1) - 3.05_dp)*q(2), 0.01_dp, &
+                    0.01_dp*q(2), 0.0_dp, 0.0_dp, 0.01_dp*(q(1) - 3.05_dp)]
+            end associate
+        end do
+        call ideal_fb_step(x2, du, 1.0_dp)
+        call ideal_fb_nystrom_settle(x2, st)
+        if (st /= IDEAL_FB_OK) error stop 'nystrom settle, n = 1'
+        call nystrom_hessian_check(x2, 'n = 1')
+        print '(a)', 'nystrom ok'
+    end subroutine nystrom_checks
+
+    subroutine nystrom_hessian_check(w, label)
+        type(ideal_fb_t), intent(inout) :: w
+        character(*), intent(in) :: label
+        integer, allocatable :: rowptr(:), colidx(:)
+        real(dp), allocatable :: val(:), v(:), hv(:), gp(:), gm(:)
+        real(dp) :: h, err
+        integer :: st
+        integer :: i1, q1
+        allocate (v(w%n), hv(w%n), gp(w%n), gm(w%n))
+        v = 0
+        do i1 = 1, size(w%x2_chain)
+            do q1 = 1, 2*w%nmode
+                v(2*w%nmode*(w%x2_chain(i1) - 1) + q1) = cos(0.71_dp*(i1 + 7*q1))
+            end do
+        end do
+        call ideal_fb_hessian(w, rowptr, colidx, val)
+        hv = 0
+        do i1 = 1, w%n
+            do q1 = rowptr(i1), rowptr(i1 + 1) - 1
+                hv(i1) = hv(i1) + val(q1)*v(colidx(q1))
+            end do
+        end do
+        h = 1.0e-6_dp
+        call ideal_fb_step(w, v, h)
+        call ideal_fb_gradient(w, gp, st)
+        call ideal_fb_step(w, v, -2*h)
+        call ideal_fb_gradient(w, gm, st)
+        call ideal_fb_step(w, v, h)
+        gp = (gp - gm)/(2*h)
+        err = maxval(abs(gp - hv))/maxval(abs(hv))
+        print '(a,a,a,es9.2)', 'nystrom ', label, ': |Hv - fd|/|Hv|', err
+        ! measured 3.1e-5 (n = 0) and 8.1e-4 (n = 1): the stiffness is the
+        ! shape derivative of the continuous force
+        if (err > 2.0e-3_dp) error stop 'nystrom Newton matrix'
+        call check_symmetry(rowptr, colidx, val)
+    end subroutine
+
 
     subroutine bem_angle_checks()
         ! Field-angle relabelling in the vacuum-on-Gamma_p solve: the Lagrangian

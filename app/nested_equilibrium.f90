@@ -42,7 +42,8 @@ program nested_equilibrium
     use milca_ideal_free_boundary, only: step_cap_fraction, fb_prof_seconds, fb_prof_calls, ideal_fb_t, ideal_fb_init, ideal_fb_solve, &
         ideal_fb_report_t, ideal_fb_drive_traces, ideal_fb_set_traces, &
         ideal_fb_gradient, ideal_fb_sensitivity, IDEAL_FB_OK, IDEAL_FB_FOLDED, &
-        ideal_fb_init_bem, ideal_fb_bem_settle, ideal_fb_fix_vertical, ideal_fb_set_coil_split, ideal_fb_enable_angle, &
+        ideal_fb_init_bem, ideal_fb_bem_settle, ideal_fb_fix_vertical, &
+        ideal_fb_init_nystrom, ideal_fb_nystrom_settle, ideal_fb_set_coil_split, ideal_fb_enable_angle, &
         ideal_fb_solve_shell_map, ideal_fb_solve_vacuum, ideal_fb_solve_multipliers, &
         ideal_fb_hessian, ideal_fb_step
     use milca_ideal_fb_bem, only: fb_coil_flux_t
@@ -159,10 +160,11 @@ program nested_equilibrium
     real(dp) :: fb_centre(2), fb_axes(2), circulation, coil_closure
     real(dp), allocatable :: fb_curve(:), fit_curve(:)
     ! Vacuum of the free boundary: 'bem' (sheet current on Gamma_p, no vacuum
-    ! mesh; axisymmetric decks), 'shell' (shell to Gamma_c) or 'auto' (bem for
-    ! axisymmetric decks, otherwise shell).
+    ! mesh; axisymmetric decks), 'shell' (shell to Gamma_c), 'nystrom' (boundary
+    ! integral equation on Gamma_p, no vacuum mesh, any deck) or 'auto' (bem
+    ! for axisymmetric decks, otherwise shell).
     character(8) :: vacuum
-    logical :: use_bem = .false., split_coils = .false.
+    logical :: use_bem = .false., split_coils = .false., use_x2 = .false.
     type(fb_coil_flux_t) :: coil_flux
     real(dp) :: bem_f_vac, bem_f_spread
     ! Discretisation: 'triangle' (the map on a disc mesh) or 'spline_fourier'
@@ -242,7 +244,9 @@ program nested_equilibrium
     if (free_boundary .and. .not. coupling_margin > 0) &
         error stop 'nested_equilibrium: coupling_margin must be positive'
     if (vacuum /= 'auto' .and. vacuum /= 'shell' .and. vacuum /= 'bem' .and. &
-        vacuum /= 'split') error stop 'nested_equilibrium: vacuum is auto, bem, shell or split'
+        vacuum /= 'split' .and. vacuum /= 'nystrom') &
+        error stop 'nested_equilibrium: vacuum is auto, bem, shell, split or nystrom'
+    use_x2 = vacuum == 'nystrom'
     split_coils = vacuum == 'split'
     if (free_boundary .and. split_coils .and. (ntor /= 0 .or. map_ntor > 0)) &
         error stop 'nested_equilibrium: vacuum = split needs an axisymmetric deck'
@@ -392,7 +396,11 @@ program nested_equilibrium
     call result%write('betatotal', kinetic/magnetic, '1', 'int p dV / int B^2/2 dV')
     call result%write('ctor', ctor, 'A', 'enclosed toroidal current at the edge')
     if (free_boundary) then
-        call result%attribute('vacuum', merge('bem  ', 'shell', use_bem))
+        if (use_x2) then
+            call result%attribute('vacuum', 'nystrom')
+        else
+            call result%attribute('vacuum', merge('bem  ', 'shell', use_bem))
+        end if
         call result%write('coupling_margin', margin_used, '1', &
             'clearance of the coupling surface around the guess / minor radius')
         call result%write('coil_closure', coil_closure, 'T m', &
@@ -1424,6 +1432,8 @@ contains
         if (use_bem) then
             call set_bem_orders(nodes)
             call bem_level(nodes, next)
+        else if (use_x2) then
+            call x2_level(nodes, next)
         else
             call shell_level(nodes, next)
         end if
@@ -1455,7 +1465,7 @@ contains
             if (local /= IDEAL_FB_OK) &
                 call fail('the free-boundary seed is not admitted')
             call state_store(next)
-            if (split_env() .and. .not. use_bem) call split_check(next)
+            if (split_env() .and. .not. (use_bem .or. use_x2)) call split_check(next)
         end if
         fb = next
         call fb_solve(max(tolerance, level_tolerance))
@@ -1682,6 +1692,30 @@ contains
         print '(a,es12.4,a,i0)', 'F_vac (T m)', next%f_vac, ', unknowns ', next%n
     end subroutine
 
+    subroutine x2_level(nodes, next)
+        ! boundary integral equation on Gamma_p: the plasma mesh alone, the
+        ! coil groups at extcur; an up-down symmetric axisymmetric deck holds
+        ! the vertical position like VMEC with lasym = F
+        integer, intent(in) :: nodes
+        type(ideal_fb_t), intent(out) :: next
+        real(dp), allocatable :: bc(:, :, :, :), bs(:, :, :, :)
+        integer :: local, ncur
+        call fb_nested_plasma_mesh(mesh, fb_centre, fb_axes, nodes, degree, local)
+        if (local /= 0) call fail('the plasma mesh failed')
+        ncur = coil_basis%nfield()
+        call ideal_fb_init_nystrom(next, mesh, cylinder, seed, nfp, ntor_level, coil_basis, &
+            extcur(:ncur), circulation, local, nphi=max(1, 4*ntor_level + 1))
+        if (local /= IDEAL_FB_OK) call fail('the free-boundary set-up failed')
+        ! R B_phi of the coils at the reference centre
+        allocate (bc(3, 0:0, ncur, 1), bs(3, 0:0, ncur, 1))
+        call coil_basis%sample(reshape(fb_centre, [2, 1]), nfp, 0, bc, bs, local)
+        if (local /= IDEAL_FB_OK) call fail('the coil field does not cover the plasma')
+        next%f_vac = fb_centre(1)*sum(extcur(:ncur)*bc(2, 0, :, 1))
+        if (ntor_level == 0 .and. .not. any(abs(boundary(2:3, :, :)) > 0)) &
+            call ideal_fb_fix_vertical(next)
+        print '(a,es12.4,a,i0)', 'F_vac (T m)', next%f_vac, ', unknowns ', next%n
+    end subroutine
+
     subroutine interior_equilibrium(target)
         ! The seed's interior in fixed-boundary equilibrium (position gauge,
         ! Gamma_p held), with a prescribed current matched there by the
@@ -1766,6 +1800,12 @@ contains
             target%circulation = circulation
             call ideal_fb_bem_settle(target, local)
             if (local /= IDEAL_FB_OK) call fail('the sheet current is not finite')
+            return
+        end if
+        if (use_x2) then
+            target%circulation = circulation
+            call ideal_fb_nystrom_settle(target, local)
+            if (local /= IDEAL_FB_OK) call fail('the boundary integral equation failed')
             return
         end if
         d = circulation*filament_drive; l = circulation*filament_load; f = 0
