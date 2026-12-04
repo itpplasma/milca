@@ -53,6 +53,45 @@ $\mathcal I_N$ [F20 §II]. $B_\mathrm{plasma}=0$ in the vacuum gates M1–M3.
 $B_\mathrm{coil}\cdot n$ is evaluated at the quadrature points of
 $\mathcal D$ and enters at the resolution of the field basis.
 
+### Boundary-integral exterior (X2)
+
+Alternatively $\mathcal I_N$ is free in the unbounded exterior $\mathcal E$
+([roadmap](equilibrium-roadmap.md) X2), without $\mathcal D$. In $\mathcal E$
+the plasma field $B-B_\mathrm{coil}$ is curl- and divergence-free and decays.
+The first cohomology of $\mathcal E$ is spanned by the poloidal loop on
+$\mathcal I_N$, so
+
+$$B=B_e+\nabla u,\qquad B_e=B_\mathrm{coil}+c\,b_I,\qquad c=\mu_0I_\mathrm{tor}, \tag{8}$$
+
+$b_I$ the field of a closed filament along the axis, inside $\mathcal I_N$,
+scaled to $\oint b_I\cdot\partial_\theta X\,d\theta=1$ on $\mathcal I_N$, and
+$u$ harmonic, single valued and $O(1/r)$. $B\cdot n=0$ on $\mathcal I_N$, $n$
+out of the plasma, gives the exterior Neumann problem, which Green's identity
+turns into the direct boundary integral equation with the single- and
+double-layer operators $S$, $K$:
+
+$$\partial_nu=g=-B_e\cdot n,\qquad\big(\tfrac12-K\big)u=-S\,g \quad\text{on }\mathcal I_N. \tag{9}$$
+
+On $\mathcal I_N$ the exterior field is tangential,
+
+$$B=B_e-(B_e\cdot n)\,n+\nabla_su, \tag{10}$$
+
+and (3) at $\mathcal I_N$ with $p_{N+1}=0$ reads
+
+$$f_N=\frac{|B|^2_\mathcal E}{2\mu_0}-p_N-\frac{|B|^2_N}{2\mu_0}=0. \tag{11}$$
+
+$S$, $K$ and $\nabla_s$ come from FortFEM's Nyström discretisation with
+partition-of-unity polar quadrature [M19, M20] on a uniform grid of one field
+period, $n_\theta\ge\max(48,4M+1)$ and $n_\varphi N=n_\theta R_0/a$ (about
+equal spacing), summed over the periods. $|B|^2_\mathcal E/2$ is
+interpolated to the angular grid of the regions through its Fourier
+coefficients up to $(2M,2N_t)$, $M$, $N_t$ the poloidal and toroidal
+resolution. $\mathcal I_N$ is then an unknown interface like the others, with
+$c$ given; under (c) its inner circulation stays a constraint, and the sheet
+current on $\mathcal I_N$ is $(c-C_N)/\mu_0$. The exterior part of its
+Jacobian columns is the central difference of (11) at step $10^{-5}$ of
+(6a); the interior part is exact as for every interface.
+
 ## Discretisation
 
 In $\mathcal V_i$ the coordinates are $(\rho,\theta,\varphi)$, $\rho\in[0,1]$
@@ -200,6 +239,13 @@ No error enclosure is claimed.
 - SPECTRE, [spectre-eq/spectre](https://gitlab.com/spectre-eq/spectre) commit
   f4745f7 and the fork [krystophny/spectre](https://gitlab.com/krystophny/spectre)
   commit 5e0e706, MIT licence: input format, constraint conventions, comparator.
+- **M19:** Malhotra et al., J. Comput. Phys. 397, 108791 (2019),
+  [10.1016/j.jcp.2019.06.067](https://doi.org/10.1016/j.jcp.2019.06.067):
+  Taylor states in stellarators, high-order boundary integral solver.
+- **M20:** Malhotra et al., PPCF 62, 024004 (2020),
+  [10.1088/1361-6587/ab57f4](https://doi.org/10.1088/1361-6587/ab57f4):
+  high-order singular quadrature on toroidal surfaces, as implemented in
+  FortFEM's toroidal Nyström module.
 - GVEC, [itpplasma/gvec](https://github.com/itpplasma/gvec), MIT licence:
   spline-Fourier representation, through [spline-Fourier](spline-fourier-map.md).
 - simsopt, [hiddenSymmetries/simsopt](https://github.com/hiddenSymmetries/simsopt)

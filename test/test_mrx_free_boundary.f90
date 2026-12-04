@@ -7,8 +7,12 @@ program test_mrx_free_boundary
     ! coil toroidal flux through the published boundary and the coil toroidal
     ! circulation on D. The published boundary is not a flux surface of these
     ! coils, so Newton moves it. With zero current the field in both regions is
-    ! the coil field, the oracle.
-    !     test_mrx_free_boundary DATADIR
+    ! the coil field, the oracle. With x2 the plasma boundary is free in the
+    ! boundary-integral exterior instead (docs/equilibrium-mrxmhd.md (8)-(11)):
+    ! one region of mu = 0 and no pressure, Newton moves the published
+    ! boundary to the coil flux surface of the same toroidal flux, and the
+    ! exterior field on it is the coil field.
+    !     test_mrx_free_boundary DATADIR [x2]
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_spline_fourier_map, only: sf_map_t, sf_map_init, sf_map_set_boundary, &
         sf_map_centroid_axis, sf_map_initial, SF_OK
@@ -18,6 +22,8 @@ program test_mrx_free_boundary
         MRX_EQ_OK
     use milca_coils_3d, only: coil_set_t, coil_set_from_polylines, coil_set_a_cart, coil_set_b_cart
     use milca_mrx_coils, only: mrx_coil_boundary
+    use milca_mrx_exterior, only: mrx_coil_field_t, mrx_exterior_grid, mrx_exterior_field, &
+        MRX_EXT_OK
     implicit none
     real(dp), parameter :: pi = acos(-1.0_dp), widen = 1.25_dp
     integer, parameter :: mpol = 6, ntor = 4, nelem = 6, degree = 3
@@ -27,9 +33,14 @@ program test_mrx_free_boundary
     type(mrx_equilibrium_t) :: eq
     real(dp) :: raxis(0:ntor), zaxis(0:ntor), psi_plasma, psi_total, c_phi, jerr
     integer :: nfp, nb, status, iterations, i
-    character(256) :: datadir
+    character(256) :: datadir, mode
     call get_command_argument(1, datadir)
+    call get_command_argument(2, mode)
     call qa_load(trim(datadir))
+    if (mode == 'x2') then
+        call exterior_case()
+        stop
+    end if
     ! plasma boundary map and the computational boundary D
     call surface_map(mp, bnd, 1.0_dp)
     call surface_map(md, bnd, widen)
@@ -60,6 +71,45 @@ program test_mrx_free_boundary
         maxval(abs(eq%x(:, :, 1) - x(:, :, 1)))
     if (.not. maxval(err) < 5e-3_dp) error stop 'field error against Biot-Savart'
 contains
+    subroutine exterior_case()
+        type(mrx_coil_field_t) :: field
+        real(dp), allocatable :: pts(:, :), b(:, :), bc(:, :)
+        real(dp) :: xx(mpol*(2*ntor + 1) + ntor + 1, 2, 1), moved
+        integer :: nt, np, k
+        call surface_map(mp, bnd, 1.0_dp)
+        call sf_map_centroid_axis(mp, raxis, zaxis)
+        psi_plasma = toroidal_flux(mp)
+        field%coils = coils
+        field%currents = currents
+        xx(:, :, 1) = mp%y(mp%nbasis, :, 1:2)
+        call mrx_eq_init(eq, nfp, mpol, ntor, nelem, degree, xx, raxis, zaxis, [0.0_dp], [0.0_dp], &
+                         [psi_plasma], [0.0_dp], status, external=field, x2_grid=[32, 96])
+        if (status /= MRX_EQ_OK) error stop 'init (x2)'
+        call mrx_eq_check(eq, 7, 1e-6_dp, jerr, status)
+        print '(a,es10.3)', 'X2 Jacobian against central differences, max rel. ', jerr
+        if (.not. jerr < 1e-5_dp) error stop 'jacobian (x2)'
+        err = region_errors(eq)
+        print '(a,es11.3)', 'X2: field error at the published boundary ', err
+        call mrx_eq_solve(eq, 1e-10_dp, 20, iterations, status, verbose=.true.)
+        if (status /= MRX_EQ_OK) error stop 'newton (x2)'
+        err = region_errors(eq)
+        moved = maxval(abs(eq%x(:, :, 1) - xx(:, :, 1)))
+        print '(a,es11.3,a,es11.3)', 'X2: field error after Newton ', err, &
+            '  boundary moved by ', moved
+        if (.not. maxval(err) < 5e-3_dp) error stop 'field error against Biot-Savart (x2)'
+        ! exterior field on the solved boundary against the coil field
+        call mrx_exterior_grid(eq%ext, eq%map(1), eq%x(:, :, 1), nt, np)
+        allocate (pts(3, nt*np), b(3, nt*np), bc(3, nt*np))
+        call mrx_exterior_field(eq%ext, eq%map(1), eq%x(:, :, 1), pts, b, status)
+        if (status /= MRX_EXT_OK) error stop 'exterior field (x2)'
+        do k = 1, nt*np
+            call coil_set_b_cart(coils, currents, pts(:, k), bc(:, k))
+        end do
+        jerr = sqrt(sum((b - bc)**2)/sum(bc**2))
+        print '(a,es11.3)', 'X2: exterior field against Biot-Savart (rms rel.) ', jerr
+        if (.not. jerr < 5e-3_dp) error stop 'exterior field against Biot-Savart (x2)'
+    end subroutine
+
     subroutine qa_load(dir)
         character(*), intent(in) :: dir
         integer :: u, c, k, npt, ncoil, ntab
