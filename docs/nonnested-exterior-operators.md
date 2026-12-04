@@ -122,3 +122,37 @@ H = \frac{P\,T_1^T S_0^{-1} T_1}{2\pi} . \tag{X3}$$
 With the coil field as a background (curl free inside and outside $\Gamma$),
 it cancels from $n\cdot B$ and $n\times H$ on $\Gamma$, so the exterior
 carries no coil drive. `nn_attach_exterior_mapped` builds (X1) to (X3).
+
+## Nystrom exterior of the smooth wall
+
+`nn_attach_exterior_nystrom` replaces the panel map (X3) by the high-order
+Nystrom discretisation of FortFEM (`fortfem_toroidal_nystrom`, after Malhotra
+et al., J. Comput. Phys. 397 (2019) 108791) on the smooth wall $X(\theta,
+\varphi)$, sampled on the uniform grid $\theta_i = 2\pi(i-1)/n_t$,
+$\varphi_j = 2\pi(j-1)/(n_p P)$ of one period. $\theta$ is the polar angle of
+the outer ring of the mesh, which the box map keeps on the wall. For the
+decaying exterior potential with $\partial_n u = g$ ($n$ out of the plasma),
+$(\tfrac12 - K)u = -Sg$, so $u = -Ag$ with $A = (\tfrac12-K)^{-1}S$ and
+
+$$\int_\mathrm{ext}|\nabla u|^2\,dV = -\oint u\,\partial_n u\,dS = \oint g\,Ag\,dS . \tag{N1}$$
+
+With $f = J g$ the normal flux of $\mathrm{curl}\,A$ per $d\theta\,d\varphi$
+($J$ the area element) and the trapezoidal rule of the $P$ periods,
+
+$$\oint g\,Ag\,dS = P h_\theta h_\varphi\, f^T A J^{-1} f,\qquad
+H = \frac{P h_\theta h_\varphi}{2\pi}\,\mathrm{sym}\left(F^T A J^{-1} F\right). \tag{N2}$$
+
+A quadratic form equals that of its symmetric part, so (N2) is the exact
+energy of the discretisation and $H$ its exact Hessian. $f$ is the pullback of
+the reference 2-form on the reference ring, a piecewise polynomial in
+$\theta$ whose point values are only first-order accurate. $F$ therefore holds
+its $L^2$ projection onto the trigonometric polynomials of degree below
+$n_t/2$,
+
+$$f(\theta_i) = \int_0^{2\pi} f(\theta)\,D(\theta_i-\theta)\,d\theta,\qquad
+D(x) = \frac{1}{2\pi}\Big(1 + 2\sum_{m=1}^{\lfloor (n_t-1)/2\rfloor}\cos mx\Big), \tag{N3}$$
+
+integrated exactly per ring edge. In $\varphi$ the trace is a trigonometric
+polynomial of degree modes $P$, sampled exactly for $n_p > 2\,$modes. The
+Nystrom rule converges fast only for a grid about isotropic in arc length,
+$n_p P \approx 2\pi R_0 n_t/L_\theta$ with $L_\theta$ the wall perimeter.

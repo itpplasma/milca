@@ -7,7 +7,9 @@ program coil_box_equilibrium
     !! coil field plus curl A of the plasma currents. The wall is either a
     !! conductor for the plasma field (zero tangential trace of A) or, with
     !! free_boundary, transparent: A couples to the decaying exterior field
-    !! of the plasma currents through the 3D Steklov map of the wall.
+    !! of the plasma currents through the 3D Steklov map of the wall, by
+    !! Galerkin panels (exterior = 'panels') or by the high-order Nystrom
+    !! method on the smooth Fourier wall (exterior = 'nystrom').
     !! Usage: coil_box_equilibrium input.nml   (namelists /box/, /plasma/)
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use coil_box_geometry
@@ -18,7 +20,8 @@ program coil_box_equilibrium
     use milca_nonnested_mapped, only: nn_map_t, nn_map_point, nn_split_field_t
     use milca_nonnested_coupled, only: nc_problem_t, nc_layout_t, nc_report_t, &
         nc_layout, nc_continue, nc_solve, nc_store, nc_background
-    use milca_nonnested_exterior, only: nn_exterior_t, nn_attach_exterior_mapped
+    use milca_nonnested_exterior, only: nn_exterior_t, nn_attach_exterior_mapped, &
+        nn_attach_exterior_nystrom
     use fortfem_parametric_bem_high_order, only: bem_pair_options_t, bem_pair_report_t
     use fortfem_meridian_feec_n, only: meridian_qgrad
     implicit none
@@ -61,11 +64,15 @@ program coil_box_equilibrium
     ! Poincare traces of every intermediate state (trace_file.stateK).
     logical :: trace_states = .false.
     integer :: bem_nphi = 0, bem_degree = 10, bem_max_degree = 40
+    ! Nystrom grid of one period: nystrom_nt points in theta, nystrom_np in
+    ! phi (0: about isotropic in arc length on the mean wall).
+    character(len=16) :: exterior = 'panels'
+    integer :: nystrom_nt = 48, nystrom_np = 0
     namelist /plasma/ axis_rc, axis_zs, source_peak, source_width, chi_perp, &
         chi_ratio, g_par, g_ratio, decades, newton_tolerance, beta_range, &
         source_steps, source_halvings, plasma_current, free_boundary, trace_states, bem_nphi, &
-        bem_degree, bem_max_degree
-    type(nn_exterior_t) :: exterior
+        bem_degree, bem_max_degree, exterior, nystrom_nt, nystrom_np
+    type(nn_exterior_t) :: exterior_map
     type(bem_pair_options_t) :: bem_options
     type(bem_pair_report_t) :: bem_report
     type(free_b_field_t), target :: field
@@ -74,7 +81,7 @@ program coil_box_equilibrium
     type(nc_layout_t) :: lay
     type(nc_report_t) :: report, report_last
     type(nn_split_field_t) :: total
-    real(dp), allocatable :: x(:), x_last(:)
+    real(dp), allocatable :: x(:), x_last(:), wall_grid(:, :)
     real(dp) :: pmax, pmean, b2mean, volume, peak, distance
     real(dp) :: fraction, increment, trial
     integer :: unit, st, c0, c1, rate, halvings, steps_done
@@ -100,17 +107,27 @@ program coil_box_equilibrium
     call nc_background(field, problem, box_field_cyl, st)
     if (st /= 0) error stop 'coil field at the quadrature points'
     total%field => field; total%map => map; total%background => box_field_cyl
-    if (free_boundary) then
+    if (free_boundary .and. exterior == 'nystrom') then
+        if (nystrom_np == 0) nystrom_np = isotropic_np(nystrom_nt)
+        call nystrom_wall(nystrom_nt, nystrom_np, wall_grid)
+        call nn_attach_exterior_nystrom(field, problem, wall_grid, nystrom_nt, &
+            nystrom_np, exterior_map, st)
+        write (*, '(a,i0,a,i0,a,i0,a,2f9.1)') 'free boundary (Nystrom) status ', st, &
+            ' grid ', nystrom_nt, ' x ', nystrom_np, ' assembly/coupling s ', &
+            exterior_map%assembly_seconds, exterior_map%dtn_seconds
+        if (st /= 0) error stop 'free-boundary exterior'
+    else if (free_boundary) then
+        if (exterior /= 'panels') error stop 'exterior must be panels or nystrom'
         if (bem_nphi == 0) bem_nphi = 2*modes + 2
         ! The trace samples toroidal harmonics up to modes without aliasing.
         if (bem_nphi <= 2*modes) error stop 'bem_nphi must exceed 2*modes'
         bem_options%maximum_degree = bem_max_degree
         call nn_attach_exterior_mapped(field, problem, map, bem_nphi, bem_degree, &
-            bem_options, exterior, bem_report, st)
+            bem_options, exterior_map, bem_report, st)
         write (*, '(a,i0,a,i0,a,i0,a,3f9.1)') 'free boundary status ', st, ' panels ', &
-            exterior%panels, ' trace dofs ', exterior%trace_dofs, &
-            ' assembly/DtN/coupling s ', exterior%assembly_seconds, &
-            exterior%dtn_seconds, exterior%coupling_seconds
+            exterior_map%panels, ' trace dofs ', exterior_map%trace_dofs, &
+            ' assembly/DtN/coupling s ', exterior_map%assembly_seconds, &
+            exterior_map%dtn_seconds, exterior_map%coupling_seconds
         write (*, '(a,i0,a,i0,a,i0,a,es9.2)') 'BEM pairs accepted ', &
             bem_report%accepted_pairs, ' failed ', bem_report%failed_pairs, &
             ' max degree ', bem_report%maximum_degree_used, ' error ratio ', &
@@ -198,6 +215,38 @@ program coil_box_equilibrium
         if (distance > max_island_distance) error stop 'island distance'
     end if
 contains
+    integer function isotropic_np(nt) result(np)
+        ! Grid spacing about equal in arc length on the mean wall: np P
+        ! points per turn of length 2 pi R0 for nt along its perimeter.
+        integer, intent(in) :: nt
+        real(dp) :: perimeter, p(2), q(2), c(2)
+        integer :: k
+        perimeter = 0; c = ref_centre()
+        do k = 0, 255
+            call ref_polar(1.0_dp, 2*acos(-1.0_dp)*k/256, p)
+            call ref_polar(1.0_dp, 2*acos(-1.0_dp)*(k + 1)/256, q)
+            perimeter = perimeter + norm2(q - p)
+        end do
+        np = max(2*modes + 1, ceiling(nt*2*acos(-1.0_dp)*c(1)/(perimeter*period)))
+    end function
+
+    subroutine nystrom_wall(nt, np, x)
+        ! The Fourier wall on the grid of one period; theta is the polar
+        ! angle of the reference ring (box_map keeps it on the wall).
+        integer, intent(in) :: nt, np
+        real(dp), allocatable, intent(out) :: x(:, :)
+        real(dp) :: rz(2), phi
+        integer :: i, j
+        allocate (x(3, nt*np))
+        do j = 1, np
+            phi = 2*acos(-1.0_dp)*(j - 1)/(np*period)
+            do i = 1, nt
+                rz = wall_point(2*acos(-1.0_dp)*(i - 1)/nt, phi, .false.)
+                x(:, i + (j - 1)*nt) = [rz(1)*cos(phi), rz(1)*sin(phi), rz(2)]
+            end do
+        end do
+    end subroutine
+
     subroutine report_state(f, k)
         ! Every converged state of the source continuation is an equilibrium
         ! of its own <beta>, so a ladder of them comes from one run.
