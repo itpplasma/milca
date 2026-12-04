@@ -1,12 +1,12 @@
-# milca documentation
+# Design specifications
 
-Overview: [README](../README.md). Long-term aims:
-[scope and design principles](scope.md).
+One specification per model or method: equations, sources, checks and
+status. User documentation: <https://itpplasma.github.io/milca/>.
 
 ## Project-level documents
 
 - [Scope and design principles](scope.md)
-- [Graph of plasma models](model-graph.md): every model and its reductions
+- [Graph of plasma models](https://itpplasma.github.io/milca/page/user/model-graph.html): every model and its reductions
 - [Model ladder plan](model-ladder-plan.md): implementation and checks of every rung, from speculative unified theories to trivial models
 - [DESIGN.md](../DESIGN.md): canonical architecture
 - [ROADMAP.md](../ROADMAP.md): plan and priorities
@@ -26,7 +26,6 @@ Overview: [README](../README.md). Long-term aims:
   [cold electron slab](slab-oscillation.md),
   [electromagnetic wave at a plasma edge](em-slab-reflection.md)
 - [Student laboratory](student-laboratory.md),
-  runnable demonstrations,
   [animation and figure gallery](chapter-gallery.md)
 
 ## Axisymmetric equilibrium
@@ -137,4 +136,3 @@ Overview: [README](../README.md). Long-term aims:
   [electron-positron plasmas](pair-plasmas.md),
   [quantum plasma](quantum-plasma.md),
   [space plasmas](space-plasmas.md), [extensions](extensions.md)
-- [Programme estimates](programme-estimates.md)

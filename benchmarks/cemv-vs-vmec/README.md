@@ -1,6 +1,6 @@
 # Fixed-boundary equilibrium benchmark
 
-MILCA's VMEC mode maps flux coordinates to physical space. Its CEMV mode
+MILCA's Lagrangian map (spline-Fourier and triangle-Fourier modes) maps flux coordinates to physical space. Its CEMV mode
 maps physical space back to flux coordinates. Both are compared with stock
 [VMEC2000](https://github.com/ORNL-Fusion/VMEC2000) on the same boundary,
 toroidal flux, rotational transform and pressure. A converged reference for

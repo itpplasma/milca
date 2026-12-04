@@ -1,17 +1,17 @@
 module milca_spline_fourier_map
-    ! Fixed-boundary nested equilibrium on a spline-Fourier map
-    ! (docs/spline-fourier-map.md). The discretisation follows GVEC's
-    ! representation: R, Z and lambda are clamped B-splines of degree p in
-    ! rho = sqrt(s) times Fourier series in (theta, phi) with stellarator
-    ! symmetry, regular at the axis through derivative conditions on the
-    ! first p + 1 spline coefficients of each mode. The energy is the frozen
-    ! energy of the map lane, w = |DX b|^2/(2 mu0 J) - p J, with
-    !     b = (Phi'/2 pi) [(iota - lambda_phi) e_theta + (1 + lambda_theta) e_phi],
-    ! summed by tensor-product quadrature (Gauss in rho, uniform in angle).
-    ! Newton uses the exact Hessian of that discrete sum. Its angular part is
-    ! a 2D discrete Fourier transform of the point Hessian, so it is block
-    ! banded in rho with p + 1 blocks, and band Cholesky factors it. lambda
-    ! enters w quadratically and is minimised exactly after every step.
+    !! Fixed-boundary nested equilibrium on a spline-Fourier map
+    !! (docs/spline-fourier-map.md). The discretisation follows GVEC's
+    !! representation: R, Z and lambda are clamped B-splines of degree p in
+    !! rho = sqrt(s) times Fourier series in (theta, phi) with stellarator
+    !! symmetry, regular at the axis through derivative conditions on the
+    !! first p + 1 spline coefficients of each mode. The energy is the frozen
+    !! energy of the map lane, w = |DX b|^2/(2 mu0 J) - p J, with
+    !!     b = (Phi'/2 pi) [(iota - lambda_phi) e_theta + (1 + lambda_theta) e_phi],
+    !! summed by tensor-product quadrature (Gauss in rho, uniform in angle).
+    !! Newton uses the exact Hessian of that discrete sum. Its angular part is
+    !! a 2D discrete Fourier transform of the point Hessian, so it is block
+    !! banded in rho with p + 1 blocks, and band Cholesky factors it. lambda
+    !! enters w quadratically and is minimised exactly after every step.
     use, intrinsic :: iso_fortran_env, only: dp => real64, int64
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
     use fortnum_bspline, only: bspline_workspace_t, bspline_init, bspline_set_knots, &
@@ -197,8 +197,8 @@ contains
 
     subroutine sf_map_init(map, nfp, mpol, ntor, nelem, degree, ntheta, nphi, &
                            ngauss, status, harmonic)
-        ! Uniform elements in rho; ntheta, nphi <= 0 choose 4 mpol + 1 and
-        ! 4 ntor + 1, ngauss <= 0 chooses degree + 3 points per element.
+        !! Uniform elements in rho; ntheta, nphi <= 0 choose 4 mpol + 1 and
+        !! 4 ntor + 1, ngauss <= 0 chooses degree + 3 points per element.
         type(sf_map_t), intent(out) :: map
         integer, intent(in) :: nfp, mpol, ntor, nelem, degree, ntheta, nphi, ngauss
         integer, intent(out) :: status
@@ -290,11 +290,11 @@ contains
     end subroutine
 
     subroutine axis_conditions(map, ws, status)
-        ! A mode f_m(rho) e^(i m theta) is smooth on the disc when f_m is rho^m
-        ! times an even polynomial: d^j f_m/drho^j = 0 at rho = 0 for j < m and
-        ! for j > m with j - m odd, j <= p. Clamped B-splines have
-        ! d^j B_i(0) = 0 for i > j + 1, so these rows touch the first p + 1
-        ! coefficients only; the first nd of them are solved for the others.
+        !! A mode f_m(rho) e^(i m theta) is smooth on the disc when f_m is rho^m
+        !! times an even polynomial: d^j f_m/drho^j = 0 at rho = 0 for j < m and
+        !! for j > m with j - m odd, j <= p. Clamped B-splines have
+        !! d^j B_i(0) = 0 for i > j + 1, so these rows touch the first p + 1
+        !! coefficients only; the first nd of them are solved for the others.
         type(sf_map_t), intent(inout) :: map
         type(bspline_workspace_t), intent(in) :: ws
         integer, intent(out) :: status
@@ -329,9 +329,9 @@ contains
     end subroutine
 
     subroutine fold_tables(map, ws, status)
-        ! J = R (R_rho Z_theta - R_theta Z_rho) is a polynomial of degree 3p - 1
-        ! in rho on each element (J/rho on the first, where J vanishes on the
-        ! axis), so its values at 3p nodes give its Bernstein coefficients.
+        !! J = R (R_rho Z_theta - R_theta Z_rho) is a polynomial of degree 3p - 1
+        !! in rho on each element (J/rho on the first, where J vanishes on the
+        !! axis), so its values at 3p nodes give its Bernstein coefficients.
         type(sf_map_t), intent(inout) :: map
         type(bspline_workspace_t), intent(in) :: ws
         integer, intent(out) :: status
@@ -383,12 +383,12 @@ contains
     end subroutine
 
     subroutine sf_map_fold_check(map, folded, bound)
-        ! folded: J <= 0 somewhere on the radial segments through a grid twice
-        ! as fine in angle as the quadrature. Per element and angle, the
-        ! Bernstein coefficients of J (J/rho on the first element) bound its
-        ! minimum from below; an inconclusive segment is halved by de
-        ! Casteljau up to 6 times, and counts as folded after that.
-        ! bound: the smallest certified lower bound relative to max |J|.
+        !! folded: J <= 0 somewhere on the radial segments through a grid twice
+        !! as fine in angle as the quadrature. Per element and angle, the
+        !! Bernstein coefficients of J (J/rho on the first element) bound its
+        !! minimum from below; an inconclusive segment is halved by de
+        !! Casteljau up to 6 times, and counts as folded after that.
+        !! bound: the smallest certified lower bound relative to max |J|.
         type(sf_map_t), intent(in) :: map
         logical, intent(out) :: folded
         real(dp), intent(out) :: bound
@@ -440,8 +440,8 @@ contains
     end subroutine
 
     recursive real(dp) function certified_minimum(coef, depth) result(low)
-        ! A lower bound of the Bernstein polynomial on [0, 1] that is positive
-        ! when the polynomial is, refined by halving where it is not.
+        !! A lower bound of the Bernstein polynomial on [0, 1] that is positive
+        !! when the polynomial is, refined by halving where it is not.
         real(dp), intent(in) :: coef(:)
         integer, intent(in) :: depth
         real(dp) :: left(size(coef)), right(size(coef)), w(size(coef))
@@ -461,7 +461,7 @@ contains
     end function
 
     pure subroutine sf_map_axis_rows(map, mm, nd, e)
-        ! Axis conditions of poloidal number mm: c(1:nd) = e c(nd+1:p+1).
+        !! Axis conditions of poloidal number mm: c(1:nd) = e c(nd+1:p+1).
         type(sf_map_t), intent(in) :: map
         integer, intent(in) :: mm
         integer, intent(out) :: nd
@@ -475,9 +475,9 @@ contains
     end subroutine
 
     pure subroutine regular_basis(map, e, dv, psi)
-        ! psi(a, d, m): the basis of slot e + a in the regular coordinates,
-        ! B_s + sum_j axis(j, s - nd) B_j for a free slot s <= p + 1, B_s beyond,
-        ! and zero on the fixed slots.
+        !! psi(a, d, m): the basis of slot e + a in the regular coordinates,
+        !! B_s + sum_j axis(j, s - nd) B_j for a free slot s <= p + 1, B_s beyond,
+        !! and zero on the fixed slots.
         type(sf_map_t), intent(in) :: map
         integer, intent(in) :: e
         real(dp), intent(in) :: dv(0:, :)
@@ -501,8 +501,8 @@ contains
     end subroutine
 
     subroutine sf_map_set_profiles(map, profile, phiedge)
-        ! Phi = phiedge rho^2, so Phi'/(2 pi) = phiedge rho/pi; profile is in
-        ! s = rho^2 with mu0 p.
+        !! Phi = phiedge rho^2, so Phi'/(2 pi) = phiedge rho/pi; profile is in
+        !! s = rho^2 with mu0 p.
         type(sf_map_t), intent(inout) :: map
         type(toroidal_profile_t), intent(in) :: profile
         real(dp), intent(in) :: phiedge
@@ -518,8 +518,8 @@ contains
     end subroutine
 
     subroutine sf_map_set_boundary(map, boundary, nb, status)
-        ! boundary(1:4, -nb:nb, 0:mb) = (rc, rs, zc, zs) of cos/sin(m theta -
-        ! n nfp phi); only the stellarator-symmetric rc and zs are admitted.
+        !! boundary(1:4, -nb:nb, 0:mb) = (rc, rs, zc, zs) of cos/sin(m theta -
+        !! n nfp phi); only the stellarator-symmetric rc and zs are admitted.
         type(sf_map_t), intent(inout) :: map
         integer, intent(in) :: nb
         real(dp), intent(in) :: boundary(:, -nb:, 0:)
@@ -548,10 +548,10 @@ contains
     end subroutine
 
     subroutine sf_map_initial(map, raxis, zaxis, status)
-        ! Initial map: m = 0 modes (1 - rho^2) axis + rho^2 boundary, m > 0
-        ! modes rho^m boundary, interpolated at the Greville abscissae and made
-        ! regular by the axis conditions; lambda = 0. raxis(0:ntor) and
-        ! zaxis(0:ntor) are the cos and sin coefficients of the axis.
+        !! Initial map: m = 0 modes (1 - rho^2) axis + rho^2 boundary, m > 0
+        !! modes rho^m boundary, interpolated at the Greville abscissae and made
+        !! regular by the axis conditions; lambda = 0. raxis(0:ntor) and
+        !! zaxis(0:ntor) are the cos and sin coefficients of the axis.
         type(sf_map_t), intent(inout) :: map
         real(dp), intent(in) :: raxis(0:), zaxis(0:)
         integer, intent(out) :: status
@@ -599,9 +599,9 @@ contains
     end subroutine
 
     subroutine sf_map_centroid_axis(map, raxis, zaxis)
-        ! Start axis: the area centroid of the boundary cross-section in
-        ! 4 ntor + 1 planes of a period, as cos/sin(-n nfp phi) coefficients.
-        ! The boundary's m = 0 curve can lie outside a strongly shaped section.
+        !! Start axis: the area centroid of the boundary cross-section in
+        !! 4 ntor + 1 planes of a period, as cos/sin(-n nfp phi) coefficients.
+        !! The boundary's m = 0 curve can lie outside a strongly shaped section.
         type(sf_map_t), intent(in) :: map
         real(dp), intent(out) :: raxis(0:map%ntor), zaxis(0:map%ntor)
         integer, parameter :: nt = 512
@@ -639,7 +639,7 @@ contains
     end subroutine
 
     subroutine sf_map_full(map, c)
-        ! Spline coefficients c(slot, mode, field) of the regular state.
+        !! Spline coefficients c(slot, mode, field) of the regular state.
         type(sf_map_t), intent(in) :: map
         real(dp), intent(out) :: c(:, :, :)
         integer :: k, nd, mc, p
@@ -658,8 +658,8 @@ contains
     end subroutine
 
     subroutine sf_map_set_full(map, c)
-        ! Regular state from spline coefficients that satisfy the axis
-        ! conditions (the fixed slots are implied by the free ones).
+        !! Regular state from spline coefficients that satisfy the axis
+        !! conditions (the fixed slots are implied by the free ones).
         type(sf_map_t), intent(inout) :: map
         real(dp), intent(in) :: c(:, :, :)
         integer :: k
@@ -671,7 +671,7 @@ contains
     end subroutine
 
     subroutine radial_values(map, r, y, a)
-        ! a(k, d, f): d-th rho derivative of mode k of field f at radial point r.
+        !! a(k, d, f): d-th rho derivative of mode k of field f at radial point r.
         type(sf_map_t), intent(in) :: map
         integer, intent(in) :: r
         real(dp), intent(in) :: y(:, :, :)
@@ -694,7 +694,7 @@ contains
     end subroutine
 
     pure complex(dp) function factor(map, u, k) result(c)
-        ! (i m)^dtheta (-i n nfp)^dphi of local variable u and mode k.
+        !! (i m)^dtheta (-i n nfp)^dphi of local variable u and mode k.
         type(sf_map_t), intent(in) :: map
         integer, intent(in) :: u, k
         c = (1, 0)
@@ -703,7 +703,7 @@ contains
     end function
 
     subroutine synthesize(map, coef, grid)
-        ! grid(i, j) = sum_k coef(k) exp(i (m theta_i - n nfp phi_j)).
+        !! grid(i, j) = sum_k coef(k) exp(i (m theta_i - n nfp phi_j)).
         type(sf_map_t), intent(in) :: map
         complex(dp), intent(in) :: coef(:)
         complex(dp), intent(out) :: grid(:, :)
@@ -718,7 +718,7 @@ contains
     end subroutine
 
     subroutine analyse(map, grid, mmax, nmax, spec)
-        ! spec(M, N) = sum_ij grid(i, j) exp(i (M theta_i - N nfp phi_j)).
+        !! spec(M, N) = sum_ij grid(i, j) exp(i (M theta_i - N nfp phi_j)).
         type(sf_map_t), intent(in) :: map
         real(dp), intent(in) :: grid(:, :)
         integer, intent(in) :: mmax, nmax
@@ -729,7 +729,7 @@ contains
     end subroutine
 
     subroutine point_fields(map, a, v)
-        ! v(i, j, u): the ten local variables on the angular grid.
+        !! v(i, j, u): the ten local variables on the angular grid.
         type(sf_map_t), intent(in) :: map
         real(dp), intent(in) :: a(:, 0:, :)
         real(dp), intent(out) :: v(:, :, :)
@@ -749,9 +749,9 @@ contains
     end subroutine
 
     subroutine sf_map_energy(map, energy, status, gradient, magnetic, min_jacobian)
-        ! Energy W = int (B^2/2 - mu0 p) dV over the torus (mu0 = 1 units) and
-        ! its gradient with respect to the regular coefficients (zero on the
-        ! fixed ones). magnetic: the B^2/2 part.
+        !! Energy W = int (B^2/2 - mu0 p) dV over the torus (mu0 = 1 units) and
+        !! its gradient with respect to the regular coefficients (zero on the
+        !! fixed ones). magnetic: the B^2/2 part.
         type(sf_map_t), intent(in) :: map
         real(dp), intent(out) :: energy
         integer, intent(out) :: status
@@ -834,18 +834,18 @@ contains
     end subroutine
 
     subroutine sf_map_hessian(map, ab, lambda_only, border, corner)
-        ! Exact Hessian of the discrete energy in LAPACK lower band storage,
-        ! ab(1 + g - g', g') for g >= g'. Unknowns are ordered slot-major:
-        ! g = sf_map_dof (all fields) or (slot - 1) nmode + mode (lambda only).
-        ! Fixed coefficients get unit rows. Per radial point, the angular part
-        !     sum_ij h(i,j) f_k(i,j) f_k'(i,j)
-        !         = 2 Re[A_k A_k' H(k + k') + A_k conj(A_k') H(k - k')]
-        ! with f_k = Re/Im(F_k e^(i phi_k)), A_k = F_k/2 (cos) or F_k/(2i) (sin)
-        ! and H the 2D discrete transform of h (point_classes). Radial points
-        ! run in parallel within a colour of elements p + 1 apart, and the
-        ! points of one element scatter under its lock. Harmonic lambda: ab holds the
-        ! R, Z block, border(g, k) the R, Z - lambda block and corner(k, k')
-        ! the lambda block (lambda_only: corner alone).
+        !! Exact Hessian of the discrete energy in LAPACK lower band storage,
+        !! ab(1 + g - g', g') for g >= g'. Unknowns are ordered slot-major:
+        !! g = sf_map_dof (all fields) or (slot - 1) nmode + mode (lambda only).
+        !! Fixed coefficients get unit rows. Per radial point, the angular part
+        !!     sum_ij h(i,j) f_k(i,j) f_k'(i,j)
+        !!         = 2 Re[A_k A_k' H(k + k') + A_k conj(A_k') H(k - k')]
+        !! with f_k = Re/Im(F_k e^(i phi_k)), A_k = F_k/2 (cos) or F_k/(2i) (sin)
+        !! and H the 2D discrete transform of h (point_classes). Radial points
+        !! run in parallel within a colour of elements p + 1 apart, and the
+        !! points of one element scatter under its lock. Harmonic lambda: ab holds the
+        !! R, Z block, border(g, k) the R, Z - lambda block and corner(k, k')
+        !! the lambda block (lambda_only: corner alone).
         type(sf_map_t), intent(in) :: map
         real(dp), intent(out) :: ab(:, :)
         logical, intent(in) :: lambda_only
@@ -949,9 +949,9 @@ contains
         end do
     contains
         subroutine add_block(slot, slot2, f, ff, va, vb, gcc)
-            ! Rows (slot, f), columns (slot2, ff), slot >= slot2, lower part.
-            ! Arguments, not host association: the callers' locals are
-            ! OpenMP-private.
+            !! Rows (slot, f), columns (slot2, ff), slot >= slot2, lower part.
+            !! Arguments, not host association: the callers' locals are
+            !! OpenMP-private.
             integer, intent(in) :: slot, slot2, f, ff
             real(dp), intent(in) :: va(:), vb(:), gcc(:, :)
             integer :: k0, kk, row0, col
@@ -968,7 +968,7 @@ contains
         end subroutine
 
         subroutine harmonic_blocks(r, e, gc)
-            ! R, Z band, border and corner of one radial point.
+            !! R, Z band, border and corner of one radial point.
             integer, intent(in) :: r, e
             real(dp), intent(in) :: gc(:, :, :, :)
             integer :: k, kk, aa, bb, c, cc, row
@@ -1033,12 +1033,12 @@ contains
     end function
 
     subroutine point_classes(map, r, sel, tth, tph, gc, work)
-        ! gc(k, k', c, c'): the weighted angular sums of one radial point,
-        ! summed over the local variables of the classes c, c'. With
-        ! A_u(k) = a_u(k) i^q_u, a_u real, and H the transform of h_uu',
-        !     sum_ij h f_k f_k' = 2 a_u(k) a_u'(k') [Re(i^(q+q') H(k + k'))
-        !                                          + Re(i^(q-q') H(k - k'))].
-        ! H for all pairs is two dgemm, theta then phi, with one transpose.
+        !! gc(k, k', c, c'): the weighted angular sums of one radial point,
+        !! summed over the local variables of the classes c, c'. With
+        !! A_u(k) = a_u(k) i^q_u, a_u real, and H the transform of h_uu',
+        !!     sum_ij h f_k f_k' = 2 a_u(k) a_u'(k') [Re(i^(q+q') H(k + k'))
+        !!                                          + Re(i^(q-q') H(k - k'))].
+        !! H for all pairs is two dgemm, theta then phi, with one transpose.
         type(sf_map_t), intent(in) :: map
         integer, intent(in) :: r, sel(:)
         real(dp), intent(in) :: tth(:, :), tph(:, :)
@@ -1133,7 +1133,7 @@ contains
         end do
     contains
         pure subroutine lookup(m0, n0, re, im)
-            ! H(M, N') of pair p; H(-K) = conj(H(K)).
+            !! H(M, N') of pair p; H(-K) = conj(H(K)).
             integer, intent(in) :: m0, n0
             real(dp), intent(out) :: re, im
             integer :: mc, ms2, nc, nsn
@@ -1151,7 +1151,7 @@ contains
         end subroutine
 
         pure real(dp) function pick(sq, re, im)
-            ! Re(i^sq (re + i im))
+            !! Re(i^sq (re + i im))
             integer, intent(in) :: sq
             real(dp), intent(in) :: re, im
             select case (sq)
@@ -1164,8 +1164,8 @@ contains
     end subroutine
 
     subroutine sf_map_eliminate_lambda(map, status)
-        ! W is quadratic in lambda at fixed R, Z: one Newton step on lambda is
-        ! its exact minimiser (two steps remove the roundoff of the first).
+        !! W is quadratic in lambda at fixed R, Z: one Newton step on lambda is
+        !! its exact minimiser (two steps remove the roundoff of the first).
         type(sf_map_t), intent(inout) :: map
         integer, intent(out) :: status
         real(dp), allocatable :: ab(:, :), g(:, :, :), rhs(:), corner(:, :)
@@ -1216,18 +1216,18 @@ contains
 
     subroutine sf_map_solve(map, tolerance, max_iterations, report, status, verbose, &
                             boundary, gradient_scale)
-        ! Newton with lambda at its exact minimum before every step, so the
-        ! joint step on the gradient (g_X, 0) is the Newton step of the
-        ! reduced energy min_lambda W. The step solves (H + delta diag(H_XX))
-        ! d = -g: band Cholesky of the R, Z (and spline lambda) block, and for
-        ! harmonic lambda the Schur complement of its border. delta follows
-        ! the inertia_newton_t policy (raised on a failed factor or a rejected
-        ! ratio test, or a trial that folds by sf_map_fold_check). Converged when |g| <= tolerance |g_0|, or when three
-        ! successive steps change W by less than its roundoff band while
-        ! |g| <= sqrt(tolerance) |g_0|. With boundary (free boundary) the
-        ! gradient carries the exterior force on the unfixed boundary
-        ! coefficients, the Hessian its approximate derivative, and a step is
-        ! accepted when it lowers |g| (the exterior energy is not evaluated).
+        !! Newton with lambda at its exact minimum before every step, so the
+        !! joint step on the gradient (g_X, 0) is the Newton step of the
+        !! reduced energy min_lambda W. The step solves (H + delta diag(H_XX))
+        !! d = -g: band Cholesky of the R, Z (and spline lambda) block, and for
+        !! harmonic lambda the Schur complement of its border. delta follows
+        !! the inertia_newton_t policy (raised on a failed factor or a rejected
+        !! ratio test, or a trial that folds by sf_map_fold_check). Converged when |g| <= tolerance |g_0|, or when three
+        !! successive steps change W by less than its roundoff band while
+        !! |g| <= sqrt(tolerance) |g_0|. With boundary (free boundary) the
+        !! gradient carries the exterior force on the unfixed boundary
+        !! coefficients, the Hessian its approximate derivative, and a step is
+        !! accepted when it lowers |g| (the exterior energy is not evaluated).
         type(sf_map_t), intent(inout) :: map
         real(dp), intent(in) :: tolerance
         integer, intent(in) :: max_iterations
@@ -1415,15 +1415,15 @@ contains
     end subroutine
 
     subroutine sf_gauge_basis(map, tmat, idx, keep)
-        ! Free boundary: a tangential relabelling theta -> theta + eta of the
-        ! boundary leaves the shape unchanged and is a near-null direction of
-        ! the Hessian. The step of the boundary coefficients is restricted to
-        ! the complement of these directions at the current boundary,
-        !     int (dR R_theta + dZ Z_theta) sin(m theta - n nfp phi) = 0,
-        ! one row per sin mode: d_B = P z with P the null space of the rows.
-        ! The band (rows and columns of the boundary dofs idx), gv and border
-        ! are transformed to z (gauge_band); tmat = [P, 0] maps z back, the
-        ! last nf - keep z are unit rows.
+        !! Free boundary: a tangential relabelling theta -> theta + eta of the
+        !! boundary leaves the shape unchanged and is a near-null direction of
+        !! the Hessian. The step of the boundary coefficients is restricted to
+        !! the complement of these directions at the current boundary,
+        !!     int (dR R_theta + dZ Z_theta) sin(m theta - n nfp phi) = 0,
+        !! one row per sin mode: d_B = P z with P the null space of the rows.
+        !! The band (rows and columns of the boundary dofs idx), gv and border
+        !! are transformed to z (gauge_band); tmat = [P, 0] maps z back, the
+        !! last nf - keep z are unit rows.
         type(sf_map_t), intent(in) :: map
         real(dp), allocatable, intent(out) :: tmat(:, :)
         integer, allocatable, intent(out) :: idx(:)
@@ -1482,7 +1482,7 @@ contains
     end subroutine
 
     real(dp) function gauge_norm(map, g, tmat, idx, keep) result(gn)
-        ! |g| with the boundary part replaced by its components P^T g_B.
+        !! |g| with the boundary part replaced by its components P^T g_B.
         type(sf_map_t), intent(in) :: map
         real(dp), intent(in) :: g(:, :, :), tmat(:, :)
         integer, intent(in) :: idx(:), keep
@@ -1497,7 +1497,7 @@ contains
     end function
 
     subroutine gauge_band(ab, gv, kd, tmat, idx, keep, border)
-        ! Band, gradient and border in the variables z of gauge_basis.
+        !! Band, gradient and border in the variables z of gauge_basis.
         real(dp), intent(inout) :: ab(:, :), gv(:)
         integer, intent(in) :: kd, idx(:), keep
         real(dp), intent(in) :: tmat(:, :)
@@ -1554,16 +1554,16 @@ contains
 
     subroutine sf_map_solve_stationary(map, tolerance, max_iterations, report, status, &
                                        reference_gradient, verbose)
-        ! Newton on the stationarity g = 0 of the reduced energy, for states
-        ! that are saddles of W (an ideal-unstable equilibrium, e.g. Mercier-
-        ! unstable at finite pressure). A minimiser leaves such a state along
-        ! its unstable directions once the resolution admits them; this keeps
-        ! the branch. The step solves H d = -g, by band Cholesky while H is
-        ! positive definite and by band LU otherwise, with a backtracking line
-        ! search on |g| and the fold check. Converged when |g| <= tolerance
-        ! g_ref, g_ref the initial gradient or reference_gradient. Needs the
-        ! harmonic lambda: the spline lambda leaves the relabelling direction
-        ! with zero curvature, and an undamped step along it is undefined.
+        !! Newton on the stationarity g = 0 of the reduced energy, for states
+        !! that are saddles of W (an ideal-unstable equilibrium, e.g. Mercier-
+        !! unstable at finite pressure). A minimiser leaves such a state along
+        !! its unstable directions once the resolution admits them; this keeps
+        !! the branch. The step solves H d = -g, by band Cholesky while H is
+        !! positive definite and by band LU otherwise, with a backtracking line
+        !! search on |g| and the fold check. Converged when |g| <= tolerance
+        !! g_ref, g_ref the initial gradient or reference_gradient. Needs the
+        !! harmonic lambda: the spline lambda leaves the relabelling direction
+        !! with zero curvature, and an undamped step along it is undefined.
         type(sf_map_t), intent(inout) :: map
         real(dp), intent(in) :: tolerance
         integer, intent(in) :: max_iterations
@@ -1742,8 +1742,8 @@ contains
     end subroutine
 
     subroutine sf_map_point(map, rho, theta, phi, x, b, jac, status, v)
-        ! x = (R, Z, lambda), cylindrical b = (B_R, B_phi, B_Z) and J at a point;
-        ! v: the local variables (R, R_rho, R_theta, R_phi, Z, ..., lambda_phi).
+        !! x = (R, Z, lambda), cylindrical b = (B_R, B_phi, B_Z) and J at a point;
+        !! v: the local variables (R, R_rho, R_theta, R_phi, Z, ..., lambda_phi).
         type(sf_map_t), intent(in) :: map
         real(dp), intent(in) :: rho, theta, phi
         real(dp), intent(out) :: x(3), b(3), jac
@@ -1805,10 +1805,10 @@ contains
     end subroutine
 
     subroutine sf_map_integrals(map, volume, area, magnetic, kinetic, current, status)
-        ! Volume, toroidal mean of the cross-section area, int B^2/2 dV,
-        ! int mu0 p dV (mu0 = 1 units) by the energy quadrature, and the
-        ! enclosed toroidal current (1/mu0_SI) oint B . e_theta dtheta at
-        ! rho = 1, phi = 0 on 8 ntheta points.
+        !! Volume, toroidal mean of the cross-section area, int B^2/2 dV,
+        !! int mu0 p dV (mu0 = 1 units) by the energy quadrature, and the
+        !! enclosed toroidal current (1/mu0_SI) oint B . e_theta dtheta at
+        !! rho = 1, phi = 0 on 8 ntheta points.
         type(sf_map_t), intent(in) :: map
         real(dp), intent(out) :: volume, area, magnetic, kinetic, current
         integer, intent(out) :: status

@@ -335,7 +335,7 @@ Oracles (`test_flux_map_force`):
 
     2πB₀R₀ (R₀ − √(R₀² − r²)) = sΦ,   θ* = 2 atan(√((R₀ − r)/(R₀ + r)) tan(θ/2)).
 
-### Wall layer of the Lagrangian map in VMEC mode
+### Wall layer of the Lagrangian map
 
 The energy does not penalise tangential sliding of the labels at the pinned
 wall. The part of the boundary field-line angle above `angle_mpol` (the
@@ -343,7 +343,7 @@ field angle of [ideal-seed-3d.md](ideal-seed-3d.md)) therefore goes into a
 shear layer one cell wide at the wall, a perpendicular sheet current, which
 costs energy only through its volume. Energy and self-convergence at fixed
 `angle_mpol` do not show it, the outer bands of η_B do. The outer η_B is
-therefore a convergence criterion of VMEC mode and `angle_mpol` belongs to
+therefore a convergence criterion of the Lagrangian map and `angle_mpol` belongs to
 the refinement ladder (QA needs `angle_mpol = 8`, the importer default).
 Analysis: [force residuals as error measures](https://github.com/itpplasma/writeups/blob/main/theory/force_residual_measures.md).
 
@@ -395,26 +395,26 @@ solve uses R B_φ = 3 · 100^s from the polar start. `nc_continue`
 
 `direction = 'cemv'` with `discretisation = 'spline_fourier'` in
 [nested_equilibrium](nested-equilibrium-input.md) solves the flux map on the
-basis of the GVEC mode ([spline-fourier-map.md](spline-fourier-map.md)),
+basis of the spline-Fourier mode ([spline-fourier-map.md](spline-fourier-map.md)),
 module `milca_spline_fourier_flux_map`. A fixed chart
-$q(\rho,\theta,\varphi)=(R,Z)$, by default the start map of the GVEC mode
+$q(\rho,\theta,\varphi)=(R,Z)$, by default the start map of the spline-Fourier mode
 (`cemv_chart = 'initial'`) or its solution (`'solved'`), carries
 
 $$x=\sum_{i<N}\sum_k c^x_{ik}\psi_i(\rho)\cos(m_k\theta-n_kN_\mathrm{fp}\varphi)+B_N(\rho)\cos\Theta,\qquad y=\sum_{i<N}\sum_k c^y_{ik}\psi_i(\rho)\sin(\dots)+B_N(\rho)\sin\Theta, \tag{S1}$$
 
 $$\Theta=\theta+\sum_k t_k\sin(m_k\theta-n_kN_\mathrm{fp}\varphi), \tag{S2}$$
 
-with $\psi_i$ the axis-regular B-splines of the GVEC mode and $B_N$ the last
+with $\psi_i$ the axis-regular B-splines of the spline-Fourier mode and $B_N$ the last
 one, so $|u|=1$ at every wall point (section 2) and stellarator symmetry
 removes the rotation gauge. The energy density is the leaf
 `flux_map_energy_3d` with $(u_R,u_\varphi/R,u_Z)$ from the chart Jacobian,
 times $|R_\rho Z_\theta-R_\theta Z_\rho|$. The Hessian is exact (the wall
 term enters through $\Theta$ nonlinearly), its angular part a 2D transform
 per radial point, block banded in $\rho$ with $t$ on the last slot. Newton
-and damping are those of the GVEC mode. The orientation of $\psi'$ is
+and damping are those of the spline-Fourier mode. The orientation of $\psi'$ is
 fixed by the energy: the opposite sign is the case with $-\iota$ and gives a
 lower $W$. Test: `spline_fourier_flux_map` (gradient and Hessian against
-differences, wall, $W$ against the VMEC direction).
+differences, wall, $W$ against the Lagrangian direction).
 
 ## 7. Separatrix singularity and the model per region
 

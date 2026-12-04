@@ -3,7 +3,7 @@
 The spline-Fourier mode of `nested_equilibrium` (`discretisation =
 'spline_fourier'`) with `free_boundary`
 ([docs/spline-fourier-map.md](../../docs/spline-fourier-map.md#free-boundary)),
-compared with VMEC++ in free boundary and with the triangle mode.
+compared with VMEC++ in free boundary and with the triangle-Fourier mode.
 
 ## Inputs
 
@@ -22,7 +22,7 @@ code runs that deck (`input.cth_iota`).
 | run | discretisation |
 |---|---|
 | `sf-L1` ... `sf-L4` | (elements, degree, m, n) = (8, 3, 6, n), (12, 4, 8, n), (16, 4, 10, n), (24, 5, 12, n) |
-| `tri-24`, `tri-32`, `tri-48` | triangle mode with 24, 32, 48 boundary nodes, degree 3 |
+| `tri-24`, `tri-32`, `tri-48` | triangle-Fourier mode with 24, 32, 48 boundary nodes, degree 3 |
 | `vmecpp-NS` | VMEC++ free boundary, multigrid to ns NS |
 
 ## Comparison quantities
@@ -37,7 +37,7 @@ volume, the magnetic axis R_axis and the enclosed toroidal current I.
   bilinear field (`mgrid_degree = 1`) is markedly less accurate than the
   default degree 5. Moving the source surface from alpha = 0.6 to 0.45 has an
   order of magnitude smaller effect.
-- The triangle mode approaches the spline-Fourier mode as its boundary mesh
+- The triangle-Fourier mode approaches the spline-Fourier mode as its boundary mesh
   is refined.
 - On the CTH-like deck the default sources leave about 9 % of the Neumann
   data unfitted.
