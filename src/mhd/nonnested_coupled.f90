@@ -38,7 +38,7 @@ module milca_nonnested_coupled
     ! Phi = 0 (a nonzero g_perp forbids grad Phi perpendicular to b), and
     ! g_par = g0 w/w_ref with w = R J.B/B_phi so that J.B = g_par V B_phi/
     ! (2 pi R) with V = 2 pi w_ref/g0 (the Pfirsch-Schlueter current included).
-    use, intrinsic :: iso_fortran_env, only: dp => real64
+    use, intrinsic :: iso_fortran_env, only: dp => real64, int64
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_value, &
         ieee_quiet_nan
     use fortfem_meridian_feec_n, only: meridian_qpoint, meridian_qgrad, &
@@ -470,8 +470,10 @@ contains
         real(dp), allocatable :: b(:), rl(:, :), jb(:, :, :), jd(:, :, :)
         real(dp), allocatable :: vals(:), bvals(:)
         integer, allocatable :: rows(:), cols(:), brows(:), bcols(:)
-        integer, allocatable :: ob(:), od(:)
-        integer :: t, t0, t1, nt, nr, n2, nd, ierr, failure, count, bcount, nc, k
+        ! Triplet counts exceed huge(0) at order 4 (n = 947605).
+        integer(int64), allocatable :: ob(:), od(:)
+        integer(int64) :: count, bcount
+        integer :: t, t0, t1, nt, nr, n2, nd, ierr, failure, nc, k
         status = 1
         lay = nc_layout(field)
         if (size(x) /= lay%n) return
@@ -1311,10 +1313,11 @@ contains
         real(dp), intent(in) :: jb(:, :), jd(:, :)
         integer, intent(inout) :: rows(:), cols(:), brows(:), bcols(:)
         real(dp), intent(inout) :: vals(:), bvals(:)
-        integer, intent(in) :: count, bcount
+        integer(int64), intent(in) :: count, bcount
         integer :: grow(size(jb, 1)), gcol(size(jd, 2)), bcol(size(jb, 2))
         real(dp) :: srow(size(jb, 1)), scol(size(jb, 2))
-        integer :: i, j, n2, bk, c
+        integer(int64) :: c
+        integer :: i, j, n2, bk
         call local_maps(field, lay, t, grow, srow, gcol)
         n2 = field%fs%sp(2)%nloc
         do bk = 0, lay%nb - 1
@@ -1353,7 +1356,7 @@ contains
         real(dp), intent(in) :: factor
         integer, allocatable, intent(inout) :: rows(:), cols(:)
         real(dp), allocatable, intent(inout) :: vals(:)
-        integer, intent(inout) :: count
+        integer(int64), intent(inout) :: count
         integer :: j, p
         call reserve(rows, cols, vals, count + a%nnz)
         do j = 1, a%ncol
@@ -1368,14 +1371,15 @@ contains
     subroutine reserve(rows, cols, vals, need)
         integer, allocatable, intent(inout) :: rows(:), cols(:)
         real(dp), allocatable, intent(inout) :: vals(:)
-        integer, intent(in) :: need
+        integer(int64), intent(in) :: need
         integer, allocatable :: ri(:), ci(:)
         real(dp), allocatable :: vi(:)
-        integer :: n
-        if (need <= size(rows)) return
-        n = max(need, 2*size(rows))
+        integer(int64) :: n
+        if (need <= size(rows, kind=int64)) return
+        n = max(need, 2*size(rows, kind=int64))
         allocate (ri(n), ci(n), vi(n))
-        ri(:size(rows)) = rows; ci(:size(cols)) = cols; vi(:size(vals)) = vals
+        ri(:size(rows, kind=int64)) = rows; ci(:size(cols, kind=int64)) = cols
+        vi(:size(vals, kind=int64)) = vals
         call move_alloc(ri, rows); call move_alloc(ci, cols)
         call move_alloc(vi, vals)
     end subroutine
