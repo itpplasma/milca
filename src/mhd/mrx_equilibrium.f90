@@ -14,6 +14,7 @@ module milca_mrx_equilibrium
     ! toroidal current, averaged over phi) prescribed just inside every
     ! surface and just outside every interface.
     use, intrinsic :: iso_fortran_env, only: dp => real64
+    use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan
     use milca_spline_fourier_map, only: sf_map_t, sf_map_init, sf_map_initial, sf_map_fold_check, SF_OK, &
         sf_analyse => analyse, sf_synthesize => synthesize
     use milca_mrx_beltrami, only: mrx_region_t, mrx_init, mrx_solve, mrx_set_fluxes, &
@@ -854,24 +855,29 @@ contains
         ! symmetry maps (rho, theta, phi) to (rho, -theta, -phi), so an orbit
         ! started on a symmetry line closes iff it meets one at phi = pi:
         ! the roots of sin(theta(pi) - theta0) in rho, bracketed on nscan
-        ! points and refined by bisection. orbits(:, i) = (rho, theta0, R, Z,
-        ! residue), Greene's residue (2 - tr M)/4 of the full-turn tangent map
-        ! M: 0 < residue < 1 for an O-point, < 0 for an X-point.
+        ! points and refined by bisection. A sign change also occurs where
+        ! theta(pi) is not continuous in rho, as for lines that pass the
+        ! coordinate origin of the axis region when the magnetic axis is off
+        ! it, so a root counts only if the full turn returns to it within
+        ! closure_tol. orbits(:, i) = (rho, theta0, R, Z, residue), Greene's
+        ! residue (2 - tr M)/4 of the full-turn tangent map M: 0 < residue < 1
+        ! for an O-point, < 0 for an X-point.
         type(mrx_equilibrium_t), intent(in) :: eq
         integer, intent(in) :: ireg, nscan, nstep
         real(dp), intent(in) :: theta0
         real(dp), intent(out) :: orbits(:, :)
         integer, intent(out) :: norb, status
+        real(dp), parameter :: closure_tol = 1e-5_dp
         real(dp) :: g(nscan), rho(nscan), a, c, ga, gc, mid, gm, mm(2, 2), y(2), b(3), rz(2)
-        integer :: i, it
+        integer :: i, it, st
         norb = 0
         rho = [((i - 0.5_dp)/nscan, i=1, nscan)]
         do i = 1, nscan
             g(i) = half_turn(rho(i))
-            if (status /= MRX_OK) return
         end do
         do i = 1, nscan - 1
-            if (g(i)*g(i + 1) > 0 .or. norb == size(orbits, 2)) cycle
+            ! not also NaN, where a line failed
+            if (.not. g(i)*g(i + 1) <= 0 .or. norb == size(orbits, 2)) cycle
             ! sin changes sign also where theta(pi) - theta0 jumps by 2 pi between lines
             if (abs(g(i) - g(i + 1)) > 1) cycle
             a = rho(i); c = rho(i + 1); ga = g(i); gc = g(i + 1)
@@ -887,19 +893,26 @@ contains
             mid = (a + c)/2
             y = [mid, theta0]
             mm = reshape([1, 0, 0, 1], [2, 2])
-            call follow(eq, ireg, y, 0.0_dp, 2*pi, nstep*eq%map(ireg)%nfp, status, mm)
-            call mrx_point_b(eq%reg(ireg), eq%map(ireg), mid, theta0, 0.0_dp, b, rz, status)
+            call follow(eq, ireg, y, 0.0_dp, 2*pi, nstep*eq%map(ireg)%nfp, st, mm)
+            if (st /= MRX_OK) cycle
+            if (.not. abs(y(1) - mid) + abs(sin(y(2) - theta0)) < closure_tol) cycle
+            if (.not. abs(mm(1, 1) + mm(2, 2)) < huge(1.0_dp)) cycle
+            call mrx_point_b(eq%reg(ireg), eq%map(ireg), mid, theta0, 0.0_dp, b, rz, st)
+            if (st /= MRX_OK) cycle
             norb = norb + 1
             orbits(:, norb) = [mid, theta0, rz, (2 - mm(1, 1) - mm(2, 2))/4]
         end do
         status = MRX_EQ_OK
     contains
         real(dp) function half_turn(r0) result(gg)
+            ! NaN where the line fails
             real(dp), intent(in) :: r0
             real(dp) :: yy(2)
+            integer :: sh
             yy = [r0, theta0]
-            call follow(eq, ireg, yy, 0.0_dp, pi, nstep*eq%map(ireg)%nfp/2, status)
+            call follow(eq, ireg, yy, 0.0_dp, pi, nstep*eq%map(ireg)%nfp/2, sh)
             gg = sin(yy(2) - theta0)
+            if (sh /= MRX_OK) gg = ieee_value(gg, ieee_quiet_nan)
         end function
     end subroutine
 

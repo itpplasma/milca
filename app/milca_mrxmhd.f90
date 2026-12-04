@@ -2,7 +2,7 @@ program milca_mrxmhd
     ! Multi-region relaxed equilibrium from a SPECTRE input
     ! (docs/equilibrium-mrxmhd.md):
     !     milca_mrxmhd INPUT.toml [mpol ntor nelem degree nperiod [COILS CURRENTS]]
-    !                  [points=FILE]
+    !                  [points=FILE] [steps=N]
     ! Stellarator-symmetric surfaces, lconstraint 0 (mu and fluxes given) or
     ! 3 at zero current. Free boundary (lfreebound 1) adds the vacuum region
     ! up to the computational boundary with SPECTRE's vns, curtor and curpol. The interfaces of the input start
@@ -14,6 +14,8 @@ program milca_mrxmhd
     ! field and the poloidal current on the computational boundary from the
     ! coils and drops stellarator symmetry, which the input's vns assumes.
     ! points=FILE (columns phi R Z) writes B_R B_phi B_Z there to FILE.B.
+    ! steps=N: RK4 steps per field period of the field-line map (default
+    ! 128), the same at every resolution so that residues compare.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_import_desc_spectre, only: spectre_mrx_t, import_spectre_mrx
     use milca_mrx_beltrami, only: mrx_field_grid, mrx_point_field_at
@@ -38,7 +40,7 @@ program milca_mrxmhd
     real(dp) :: c_phi
     integer :: mpol, ntor, nelem, degree, i, status, iterations, u, k, nb, mb, nperiod, l, ip, nreg
     real(dp), allocatable :: pts(:, :), orb(:, :), fx(:, :, :), fb(:, :, :), fj(:, :)
-    integer :: norb, il
+    integer :: norb, il, nstep
     real(dp) :: t0, t1, jerr, jmin, jmax
     integer(8) :: w0, w1, wrate
     if (command_argument_count() < 1) error stop 'usage: milca_mrxmhd INPUT.toml [mpol ntor nelem degree]'
@@ -53,10 +55,13 @@ program milca_mrxmhd
     if (command_argument_count() >= 6) call int_arg(6, nperiod)
     use_coils = .false.
     points_file = ''
+    nstep = 128
     do i = 7, command_argument_count()
         call get_command_argument(i, arg)
         if (index(arg, 'points=') == 1) then
             points_file = trim(arg(8:))
+        else if (index(arg, 'steps=') == 1) then
+            read (arg(7:), *) nstep
         else if (i == 7 .and. command_argument_count() >= 8) then
             use_coils = .true.
         end if
@@ -203,7 +208,7 @@ program milca_mrxmhd
         write (u, '(a)') '# region line R Z rho theta at phi = 0, one point per field period'
         do i = 1, nreg
             do l = 1, 8
-                call mrx_eq_poincare(eq, i, (l - 0.5_dp)/8, 0.0_dp, nperiod, 4*ntor + 16, pts, status)
+                call mrx_eq_poincare(eq, i, (l - 0.5_dp)/8, 0.0_dp, nperiod, nstep, pts, status)
                 if (status /= MRX_EQ_OK) cycle
                 do ip = 1, nperiod
                     write (u, '(2i4,4es18.9)') i, l, pts(:, ip)
@@ -216,7 +221,7 @@ program milca_mrxmhd
             allocate (orb(5, 40))
             do i = 1, nreg
                 do l = 1, 2
-                    call mrx_eq_fixed_points(eq, i, l, 4*ntor + 16, orb, norb, status)
+                    call mrx_eq_fixed_points(eq, i, l, nstep, orb, norb, status)
                     do ip = 1, norb
                         print '(a,i2,a,i2,a,f8.5,a,f9.6,a,f9.6,a,f10.6,a,es11.3)', 'fixed point region ', i, &
                             '  turns ', l, '  theta/pi ', orb(2, ip)/acos(-1.0_dp), '  rho ', orb(1, ip), &
@@ -230,7 +235,7 @@ program milca_mrxmhd
         allocate (orb(5, 40))
         do i = 1, nreg
             do l = 0, 1
-                call mrx_eq_periodic_orbits(eq, i, l*acos(-1.0_dp), 200, 4*ntor + 16, orb, norb, status)
+                call mrx_eq_periodic_orbits(eq, i, l*acos(-1.0_dp), 200, nstep, orb, norb, status)
                 do ip = 1, norb
                     print '(a,i2,a,f8.5,a,f9.6,a,f9.6,a,f10.6,a,es11.3)', 'periodic orbit region ', i, &
                         '  theta/pi ', orb(2, ip)/acos(-1.0_dp), '  rho ', orb(1, ip), '  R ', orb(3, ip), &
@@ -241,7 +246,7 @@ program milca_mrxmhd
                 do ip = 1, norb
                     do il = -3, 3
                         call mrx_eq_poincare(eq, i, orb(1, ip) + 0.005_dp*il, orb(2, ip), nperiod, &
-                                             4*ntor + 16, pts, status)
+                                             nstep, pts, status)
                         if (status /= MRX_EQ_OK) cycle
                         do k = 1, nperiod
                             write (u, '(2i4,4es18.9)') 10 + i, 10*ip + il, pts(:, k)
