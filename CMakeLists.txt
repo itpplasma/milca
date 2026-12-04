@@ -36,7 +36,7 @@ set(CMAKE_Fortran_MODULE_DIRECTORY ${CMAKE_BINARY_DIR}/modules)
 include_directories(${CMAKE_Fortran_MODULE_DIRECTORY})
 # Dependency pins: one source used by FetchContent and by result provenance.
 set(MILCA_FORTPLOT_REVISION "1645fa41c11b5786c71bc27e5b41dae7c7bbba23")
-set(MILCA_FORTNUM_REVISION "debf7ccbc50c50a66c9794a5776b05f12f3ebe30")
+set(MILCA_FORTNUM_REVISION "c07da15f18961f32b05b2d968852dcc5315a4472")
 set(MILCA_FORTIO_REVISION 32a486e1efa507503b456fe49be4b21e32832459)
 set(FORTPLOT_BUILD_FORTARRAY_ADAPTER OFF CACHE BOOL "" FORCE)
 FetchContent_Declare(fortplot
@@ -367,7 +367,8 @@ option(MILCA_BUILD_GLL_SPIKE "Build the axisymmetric matrix-free GLL map experim
 # t-node #259, PCG projections #261, sparse mode coupling #262, stellarator
 # symmetry #263 #265 and polar quadrature at point singularities #267, on
 # block sides and vertices #268, the KKT Newton with inertia and the
-# parameter continuation #288).
+# parameter continuation #288, the toroidal Nystrom operators #176-#178,
+# their toroidal-mode reduction #180 and its exact shape derivatives #182).
 set(MILCA_FORTFEM_REVISION "16d9dc7f1f3ae21c35d2c273920017851151688a")
 FetchContent_Declare(fortfem
     GIT_REPOSITORY https://github.com/lazy-fortran/fortfem.git
@@ -620,10 +621,13 @@ foreach(case tokamak rotating_ellipse qa)
 endforeach()
 # N4: 3D free boundary of the map lane (Gamma_c shell, per-n exterior).
 target_sources(milca_mhd PRIVATE src/generated/milca_vacuum_shell_leaves.f90
-    src/generated/milca_fold_barrier_leaves.f90 src/mhd/ideal_free_boundary.f90
-    src/mhd/ideal_fb_bem.f90 src/mhd/inertia_newton.f90)
+    src/generated/milca_fold_barrier_leaves.f90
+    src/generated/milca_fb_nystrom_flux_leaves.f90 src/mhd/ideal_free_boundary.f90
+    src/mhd/ideal_fb_bem.f90 src/mhd/inertia_newton.f90 src/mhd/exterior_nystrom.f90
+    src/mhd/ideal_fb_nystrom.f90)
 set_source_files_properties(src/generated/milca_vacuum_shell_leaves.f90
     src/generated/milca_fold_barrier_leaves.f90
+    src/generated/milca_fb_nystrom_flux_leaves.f90
     PROPERTIES COMPILE_OPTIONS "-Wno-unused-dummy-argument")
 target_sources(milca_equilibrium PRIVATE
     src/generated/milca_nested_oracle_leaves.f90 src/equilibrium/nested_oracles.f90)
@@ -719,6 +723,9 @@ milca_test_labels(ideal_fb_bem_derivatives fast CLASSES mhd
     TARGETS test_ideal_free_boundary)
 add_test(NAME ideal_fb_bem_angle COMMAND test_ideal_free_boundary bem_angle)
 milca_test_labels(ideal_fb_bem_angle fast CLASSES mhd
+    TARGETS test_ideal_free_boundary)
+add_test(NAME ideal_fb_nystrom COMMAND test_ideal_free_boundary nystrom)
+milca_test_labels(ideal_fb_nystrom fast CLASSES mhd
     TARGETS test_ideal_free_boundary)
 add_test(NAME ideal_fb_vertical_newton COMMAND test_ideal_free_boundary vertical)
 add_executable(test_field_shell test/test_field_shell.f90)
@@ -1925,6 +1932,7 @@ if(MILCA_FORTSYM_BUILD)
     foreach(generator vrmhd_leaves gs_error grad_shafranov ideal_map ideal_gll ideal_xi
             ideal_response_error equilibrium_core curve_chart ideal_seed_3d map_3d_readback
             ideal_field_angle spline_fourier_map mrx_beltrami nonnested islands metriplectic vacuum_shell fold_barrier
+            fb_nystrom_flux
             landreman nested_oracles winslow_seed eulerian_clebsch flux_map
             response_strip_jets
             response_fluid
@@ -1939,6 +1947,14 @@ if(MILCA_FORTSYM_BUILD)
         add_executable(gen_${generator} gen/gen_${generator}.f90)
         target_link_libraries(gen_${generator} PRIVATE milca_gen_support)
     endforeach()
+    add_test(NAME fb_nystrom_flux_leaf_regeneration COMMAND ${CMAKE_COMMAND}
+        -DGENERATOR=$<TARGET_FILE:gen_fb_nystrom_flux>
+        -DEXPECTED=${CMAKE_SOURCE_DIR}/src/generated/milca_fb_nystrom_flux_leaves.f90
+        -DWORK=${CMAKE_BINARY_DIR}/fb-nystrom-flux-regeneration
+        -DLEAF=milca_fb_nystrom_flux_leaves.f90
+        -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
+    milca_test_labels(fb_nystrom_flux_leaf_regeneration fast CLASSES mhd
+        TARGETS gen_fb_nystrom_flux)
     add_test(NAME eulerian_clebsch_leaf_regeneration COMMAND ${CMAKE_COMMAND}
         -DGENERATOR=$<TARGET_FILE:gen_eulerian_clebsch>
         -DEXPECTED=${CMAKE_SOURCE_DIR}/src/generated/milca_eulerian_clebsch_leaves.f90
@@ -3043,6 +3059,8 @@ add_library(milca_feec_n
     ${fortfem_SOURCE_DIR}/src/assembly/assembly_meridian_fourier_apply.f90
     ${fortfem_SOURCE_DIR}/src/bem/toroidal_mode_kernel.f90
     ${fortfem_SOURCE_DIR}/src/bem/toroidal_mode_boundary_operators_2d.f90
+    ${fortfem_SOURCE_DIR}/src/generated/fortfem_toroidal_mode_nystrom_products.f90
+    ${fortfem_SOURCE_DIR}/src/bem/toroidal_mode_nystrom.f90
     ${fortfem_SOURCE_DIR}/src/bem/meridian_magnetic_coupling.f90)
 target_link_libraries(milca_feec_n PUBLIC
     milca_spatial milca_fft milca_sparse_direct fortsparse fortnum_lapack77)
@@ -3936,7 +3954,8 @@ set_tests_properties(equilibrium_nested_free-boundary-tokamak PROPERTIES
     TIMEOUT 600 PROCESSORS 4 ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
 milca_test_labels(equilibrium_nested_free-boundary-tokamak fast CLASSES mhd
     TARGETS nested_equilibrium test_nested_equilibrium_app test_mgrid_field)
-# The same deck with the vacuum on Gamma_p and with the shell to Gamma_c:
+# The same deck with the vacuum on Gamma_p (sheet current and boundary
+# integral equation) and with the shell to Gamma_c:
 # two discretisations of one exterior give one equilibrium.
 add_test(NAME equilibrium_nested_free-boundary-tokamak-vacua COMMAND ${CMAKE_COMMAND}
     -DAPP=$<TARGET_FILE:nested_equilibrium>
@@ -3944,7 +3963,7 @@ add_test(NAME equilibrium_nested_free-boundary-tokamak-vacua COMMAND ${CMAKE_COM
     -DMGRID=$<TARGET_FILE:test_mgrid_field>
     -DCONFIG=${CMAKE_SOURCE_DIR}/examples/nested-equilibrium/free-boundary-tokamak.nml
     -DWORK=${CMAKE_BINARY_DIR}/nested-equilibrium-free-boundary-tokamak-vacua
-    "-DVACUA=bem;shell"
+    "-DVACUA=bem;shell;nystrom"
     -P ${CMAKE_SOURCE_DIR}/test/check_nested_free_boundary.cmake)
 set_tests_properties(equilibrium_nested_free-boundary-tokamak-vacua PROPERTIES
     TIMEOUT 900 PROCESSORS 4 ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
