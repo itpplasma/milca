@@ -90,6 +90,7 @@ program test_response_toroidal_strip
                     rhs(2, i, j) = -sn*x(1, i, j) + c*x(2, i, j)
                     rhs(3, i, j) = c*x(3, i, j) + sn*x(5, i, j)
                     rhs(5, i, j) = -sn*mom(1) + c*mom(3)
+                    rhs(6, i, j) = x(6, i, j)
                 end if
             end do
         end do
