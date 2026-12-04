@@ -84,8 +84,10 @@ program test_spline_fourier_free_boundary
     ! 1. dipoles inside the plasma: B_t = 0 (the potential cancels B_e);
     ! 2. no coils, unit circulation: oint B_t . dX/dtheta = 1 on every
     !    plane, and B_t is tangential by construction;
-    ! and the derivative of the boundary force (dipoles plus circulation),
-    ! unsymmetrised, against central differences of the force.
+    ! the derivative of the boundary force (dipoles plus circulation),
+    ! unsymmetrised, against central differences of the force; and the
+    ! boundary-integral (nystrom) force against the point-source force and
+    ! between two of its grids.
     use, intrinsic :: iso_fortran_env, only: dp => real64, int64
     use milca_spline_fourier_map, only: sf_map_t, sf_map_init, sf_map_set_boundary, &
         sf_map_initial, SF_OK, SF_R, SF_Z
@@ -183,6 +185,71 @@ program test_spline_fourier_free_boundary
             ', s ', real(c1 - c0, dp)/rate, real(c2 - c1, dp)/rate
         ! 3.4e-7 with the coil-field gradient by differences, 1.3e-7 exact
         call check(maxval(abs(ha - hd)) < 2.5e-7_dp*maxval(abs(hd)), 'force derivative')
+    end block
+    block
+        ! the point-source force integrates on the map grid, which must
+        ! resolve |B_t|^2: the same boundary with 64 x 64 points per period
+        type(sf_vacuum_t) :: src, x2
+        type(sf_map_t) :: fine
+        real(dp), allocatable :: gs(:, :, :), g1(:, :, :), g2(:, :, :)
+        real(dp) :: dsrc, dgrid
+        call sf_map_init(fine, nfp, 1, 1, 4, 3, 64, 64, 0, status)
+        call sf_map_set_boundary(fine, bnd, 1, status)
+        call sf_map_initial(fine, raxis, zaxis, status)
+        fine%fixed = map%fixed
+        call sf_vacuum_init(src, fine, dip, axis, status, nsource=[64, 16])
+        call check(status == 0, 'vacuum init, fine sources')
+        call sf_vacuum_init(x2, map, dip, axis, status)
+        call check(status == 0, 'vacuum init, nystrom')
+        src%circulation = 0.5_dp; src%hold_circulation = .true.
+        x2%circulation = 0.5_dp; x2%hold_circulation = .true.; x2%nystrom = .true.
+        allocate (gs, g1, g2, mold=map%y)
+        gs = 0; g1 = 0; g2 = 0
+        call src%force(fine, gs, status)
+        call check(status == SF_OK, 'point-source force')
+        x2%nystrom_grid = [48, 54]
+        call x2%force(map, g1, status)
+        call check(status == SF_OK, 'nystrom force, 48 x 54')
+        x2%nystrom_grid = [64, 72]
+        call x2%force(map, g2, status)
+        call check(status == SF_OK, 'nystrom force, 64 x 72')
+        dsrc = maxval(abs(g2 - gs))/maxval(abs(gs))
+        dgrid = maxval(abs(g2 - g1))/maxval(abs(g2))
+        print '(a,es10.3,a,es10.3)', 'nystrom force: - point sources ', dsrc, &
+            ', 48 x 54 - 64 x 72 ', dgrid
+        ! measured 1.0e-6 and 3.3e-7
+        call check(dsrc < 1.0e-5_dp, 'nystrom force against point sources')
+        call check(dgrid < 1.0e-5_dp, 'nystrom force converged in the grid')
+        ! exact stiffness of the nystrom force against its central differences
+        block
+            real(dp), allocatable :: hx(:, :), hd(:, :), gp(:, :, :), gm(:, :, :)
+            real(dp) :: eps
+            integer :: col, kk, ff
+            x2%nystrom_grid = [32, 36]; x2%symmetric = .false.
+            allocate (hx(2*map%nmode, 2*map%nmode), hd(2*map%nmode, 2*map%nmode))
+            allocate (gp, gm, mold=map%y)
+            call x2%stiffness(map, hx, status)
+            call check(status == SF_OK, 'nystrom stiffness')
+            eps = 1.0e-5_dp; hd = 0
+            do col = 1, 2*map%nmode
+                kk = mod(col - 1, map%nmode) + 1; ff = merge(SF_R, SF_Z, col <= map%nmode)
+                if (map%fixed(map%nbasis, kk, ff)) cycle
+                map%y(map%nbasis, kk, ff) = map%y(map%nbasis, kk, ff) + eps
+                gp = 0; call x2%force(map, gp, status)
+                map%y(map%nbasis, kk, ff) = map%y(map%nbasis, kk, ff) - 2*eps
+                gm = 0; call x2%force(map, gm, status)
+                map%y(map%nbasis, kk, ff) = map%y(map%nbasis, kk, ff) + eps
+                hd(1:map%nmode, col) = (gp(map%nbasis, :, SF_R) - gm(map%nbasis, :, SF_R))/(2*eps)
+                hd(map%nmode + 1:, col) = (gp(map%nbasis, :, SF_Z) - gm(map%nbasis, :, SF_Z))/(2*eps)
+            end do
+            do col = 1, 2*map%nmode
+                kk = mod(col - 1, map%nmode) + 1; ff = merge(SF_R, SF_Z, col <= map%nmode)
+                if (map%fixed(map%nbasis, kk, ff)) hd(col, :) = 0
+            end do
+            print '(a,es10.3)', 'nystrom stiffness: exact - differences ', &
+                maxval(abs(hx - hd))/maxval(abs(hd))
+            call check(maxval(abs(hx - hd)) < 1.0e-8_dp*maxval(abs(hd)), 'nystrom stiffness')
+        end block
     end block
     if (.not. ok) error stop 1
 contains

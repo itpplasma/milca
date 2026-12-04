@@ -8,7 +8,12 @@ module milca_spline_fourier_free_boundary
     ! du/dn = -B_e . n on Gamma. u is a sum of point sources on a surface
     ! inside the plasma (method of fundamental solutions), repeated over the
     ! field periods, with strengths fitted to the Neumann data in least
-    ! squares on a collocation grid of Gamma. Boundary force on the
+    ! squares on a collocation grid of Gamma. With nystrom, u solves the
+    ! boundary integral equation (1/2 - K) u = -S du/dn on a uniform grid of
+    ! Gamma (FortFEM toroidal Nystrom), the force is integrated on that grid
+    ! and the stiffness is its exact derivative (the shape derivative of the
+    ! discrete operators, of the coil field and of the grid geometry). Boundary
+    ! force on the
     ! coefficients c of the boundary slot: the shape derivative of minus the
     ! exterior magnetic energy at fixed coil currents,
     !     F_c = int |B_t|^2/2 (dX/dc . n) dA,
@@ -21,6 +26,10 @@ module milca_spline_fourier_free_boundary
     use milca_ideal_fb_mgrid, only: mgrid_basis_t
     use milca_spline_fourier_map, only: sf_map_t, sf_map_point, sf_boundary_force_t, &
         SF_OK, SF_BAD_INPUT, SF_R, SF_Z
+    use fortfem_toroidal_nystrom, only: toroidal_nystrom_t, toroidal_nystrom_build, &
+        toroidal_nystrom_exterior_neumann, toroidal_nystrom_surface_gradient, TNYS_OK, &
+        toroidal_nystrom_operator_jvp_many, toroidal_nystrom_solve_many, &
+        toroidal_nystrom_surface_gradient_jvp
     implicit none
     private
     public :: sf_external_field_t, sf_vacuum_t, sf_vacuum_init, sf_vacuum_field, sf_vacuum_export
@@ -91,6 +100,11 @@ module milca_spline_fourier_free_boundary
         ! symmetrise the stiffness (for a Cholesky factor); the discrete
         ! force is a gradient only up to the fit error
         logical :: symmetric = .true.
+        ! boundary integral equation instead of point sources for the field
+        ! of the force, on nystrom_grid = (theta, phi per period) points
+        ! (default max(48, map grid) and the phi points of equal spacing)
+        logical :: nystrom = .false.
+        integer :: nystrom_grid(2) = 0
     contains
         procedure :: force => vacuum_force
         procedure :: stiffness => vacuum_stiffness
@@ -448,6 +462,10 @@ contains
         real(dp), allocatable :: th(:), ph(:), bt(:, :), nrm(:, :), half(:)
         real(dp) :: a, nr
         integer :: i, j, k, idx, npt
+        if (vac%nystrom) then
+            call nystrom_force_vector(vac, map, fvec, status)
+            return
+        end if
         npt = map%ntheta*map%nphi
         allocate (th(npt), ph(npt), bt(3, npt), nrm(3, npt), half(npt))
         do j = 1, map%nphi
@@ -469,6 +487,182 @@ contains
             end do
         end do
         if (.not. all(ieee_is_finite(fvec))) status = SF_BAD_INPUT
+    end subroutine
+
+    subroutine nystrom_force_vector(vac, map, fvec, status)
+        ! force_vector with B_t from the boundary integral equation on a
+        ! uniform grid of Gamma, theta_i = 2 pi (i - 1)/nt, phi_j = 2 pi
+        ! (j - 1)/(np nfp): B_t = B_e,t + grad_s u, du/dn = -B_e . n.
+        type(sf_vacuum_t), intent(inout) :: vac
+        type(sf_map_t), intent(in) :: map
+        real(dp), intent(out) :: fvec(:)
+        integer, intent(out) :: status
+        type(toroidal_nystrom_t) :: op
+        real(dp), allocatable :: x(:, :), nrm(:, :), be(:, :), g(:), u(:), gs(:, :), bt(:, :)
+        real(dp), allocatable :: th(:), ph(:)
+        real(dp) :: xt(3), xp(3), nh(3), a, nr, half
+        integer :: nt, np, npt, i, j, k, idx, st
+        integer(int64) :: t0, t1, rate
+        call system_clock(t0, rate)
+        status = SF_BAD_INPUT
+        call nystrom_grid(vac, map, nt, np)
+        npt = nt*np
+        allocate (x(3, npt), nrm(3, npt), be(3, npt), g(npt), u(npt), gs(3, npt), bt(3, npt))
+        allocate (th(npt), ph(npt))
+        do j = 1, np
+            do i = 1, nt
+                idx = i + (j - 1)*nt
+                th(idx) = 2*pi*(i - 1)/nt; ph(idx) = 2*pi*(j - 1)/(np*vac%nfp)
+                call surface_point(vac, th(idx), ph(idx), x(:, idx), xt, xp)
+                nrm(:, idx) = cross(xp, xt)
+            end do
+        end do
+        call toroidal_nystrom_build(op, x, nt, np, vac%nfp, st)
+        if (st /= TNYS_OK) return
+        call external_total(vac, x, be, st)
+        if (st /= 0) return
+        do idx = 1, npt
+            nh = nrm(:, idx)/norm2(nrm(:, idx))
+            g(idx) = -dot_product(be(:, idx), nh)
+            bt(:, idx) = be(:, idx) + g(idx)*nh
+        end do
+        call toroidal_nystrom_exterior_neumann(op, g, u, st)
+        if (st /= TNYS_OK) return
+        call toroidal_nystrom_surface_gradient(op, u, gs, st)
+        if (st /= TNYS_OK) return
+        bt = bt + gs
+        fvec = 0
+        do idx = 1, npt
+            half = 0.5_dp*sum(bt(:, idx)**2)*4*pi**2/npt
+            nr = nrm(1, idx)*cos(ph(idx)) + nrm(2, idx)*sin(ph(idx))
+            do k = 1, map%nmode
+                a = map%m(k)*th(idx) - map%n(k)*map%nfp*ph(idx)
+                fvec(k) = fvec(k) + half*cos(a)*nr
+                fvec(map%nmode + k) = fvec(map%nmode + k) + half*sin(a)*nrm(3, idx)
+            end do
+        end do
+        vac%solves = vac%solves + 1
+        call system_clock(t1)
+        vac%field_seconds = vac%field_seconds + real(t1 - t0, dp)/rate
+        status = SF_OK
+        if (.not. all(ieee_is_finite(fvec))) status = SF_BAD_INPUT
+    end subroutine
+
+    subroutine nystrom_grid(vac, map, nt, np)
+        ! the grid of the boundary-integral force: about equal spacing in
+        ! theta and phi, np nfp = nt R0/a
+        type(sf_vacuum_t), intent(in) :: vac
+        type(sf_map_t), intent(in) :: map
+        integer, intent(out) :: nt, np
+        real(dp) :: minor
+        minor = sqrt(sum(merge(vac%rc**2 + vac%zs**2, 0.0_dp, vac%m == 1))/2)
+        nt = max(48, map%ntheta)
+        np = max(map%nphi, ceiling(nt*vac%rc(1)/(minor*map%nfp)))
+        if (vac%nystrom_grid(1) > 0) nt = vac%nystrom_grid(1)
+        if (vac%nystrom_grid(2) > 0) np = vac%nystrom_grid(2)
+    end subroutine
+
+    subroutine nystrom_stiffness(vac, map, h, status)
+        ! h(:, c) = dF/dc of nystrom_force_vector, exact: along the boundary
+        ! displacement dX = dX/dc the area normal, the coil field (its
+        ! Jacobian), the Neumann data g = -B_e . n, the potential u from
+        !   du = (1/2 - K)^-1 (dK u - dS g - S dg)
+        ! (shape derivative of the discrete operators), its surface gradient
+        ! and the force integrand change; the circulation is held.
+        type(sf_vacuum_t), intent(inout) :: vac
+        type(sf_map_t), intent(in) :: map
+        real(dp), intent(out) :: h(:, :)
+        integer, intent(out) :: status
+        type(toroidal_nystrom_t) :: op
+        real(dp), allocatable :: x(:, :), xt(:, :), xp(:, :), nrm(:, :), nh(:, :), be(:, :)
+        real(dp), allocatable :: je(:, :, :), g(:), u(:), gs(:, :), bt(:, :), th(:), ph(:)
+        real(dp), allocatable :: dx(:, :, :), dg(:, :), da(:, :, :), du(:, :), dgs(:, :)
+        real(dp), allocatable :: sv(:, :), kw(:, :), dhalf(:), dnrm(:, :, :), half(:)
+        real(dp) :: dxt(3), dxp(3), dnh(3), dbe(3), ca, sa, cp, sp, w, ar, nr, dnr, ln
+        integer :: nt, np, npt, i, j, k, idx, st, col, mm, nn, row, ncol
+        logical :: is_r
+        status = SF_BAD_INPUT
+        call nystrom_grid(vac, map, nt, np)
+        npt = nt*np
+        allocate (x(3, npt), xt(3, npt), xp(3, npt), nrm(3, npt), nh(3, npt), g(npt))
+        allocate (u(npt), gs(3, npt), bt(3, npt), th(npt), ph(npt), half(npt))
+        do j = 1, np
+            do i = 1, nt
+                idx = i + (j - 1)*nt
+                th(idx) = 2*pi*(i - 1)/nt; ph(idx) = 2*pi*(j - 1)/(np*vac%nfp)
+                call surface_point(vac, th(idx), ph(idx), x(:, idx), xt(:, idx), xp(:, idx))
+                nrm(:, idx) = cross(xp(:, idx), xt(:, idx))
+                nh(:, idx) = nrm(:, idx)/norm2(nrm(:, idx))
+            end do
+        end do
+        call toroidal_nystrom_build(op, x, nt, np, vac%nfp, st)
+        if (st /= TNYS_OK) return
+        call external_jacobian(vac, x, be, je, st)
+        if (st /= 0) return
+        g = -sum(be*nh, dim=1)
+        call toroidal_nystrom_exterior_neumann(op, g, u, st)
+        if (st /= TNYS_OK) return
+        call toroidal_nystrom_surface_gradient(op, u, gs, st)
+        if (st /= TNYS_OK) return
+        do idx = 1, npt
+            bt(:, idx) = be(:, idx) + g(idx)*nh(:, idx) + gs(:, idx)
+        end do
+        w = 4*pi**2/npt
+        half = 0.5_dp*sum(bt**2, dim=1)*w
+        ncol = 2*map%nmode
+        allocate (dx(3, npt, ncol), dg(npt, ncol), da(3, npt, ncol), dnrm(3, npt, ncol))
+        allocate (du(npt, ncol), sv(npt, ncol), kw(npt, ncol), dgs(3, npt), dhalf(npt))
+        do col = 1, ncol
+            k = mod(col - 1, map%nmode) + 1; is_r = col <= map%nmode
+            mm = map%m(k); nn = map%n(k)
+            do idx = 1, npt
+                ar = mm*th(idx) - nn*map%nfp*ph(idx)
+                ca = cos(ar); sa = sin(ar); cp = cos(ph(idx)); sp = sin(ph(idx))
+                if (is_r) then
+                    dx(:, idx, col) = ca*[cp, sp, 0.0_dp]
+                    dxt = -mm*sa*[cp, sp, 0.0_dp]
+                    dxp = nn*map%nfp*sa*[cp, sp, 0.0_dp] + ca*[-sp, cp, 0.0_dp]
+                else
+                    dx(:, idx, col) = [0.0_dp, 0.0_dp, sa]
+                    dxt = [0.0_dp, 0.0_dp, mm*ca]
+                    dxp = [0.0_dp, 0.0_dp, -nn*map%nfp*ca]
+                end if
+                dnrm(:, idx, col) = cross(dxp, xt(:, idx)) + cross(xp(:, idx), dxt)
+                ln = norm2(nrm(:, idx))
+                dnh = (dnrm(:, idx, col) - &
+                       nh(:, idx)*dot_product(nh(:, idx), dnrm(:, idx, col)))/ln
+                dbe = matmul(je(:, :, idx), dx(:, idx, col))
+                dg(idx, col) = -dot_product(dbe, nh(:, idx)) - dot_product(be(:, idx), dnh)
+                da(:, idx, col) = dbe + dg(idx, col)*nh(:, idx) + g(idx)*dnh
+            end do
+        end do
+        ! all boundary modes at once: one gathered operator derivative and
+        ! one multi-column solve
+        call toroidal_nystrom_operator_jvp_many(op, dx, g, u, sv, kw, st)
+        if (st /= TNYS_OK) return
+        kw = kw - sv - matmul(op%single, dg)
+        call toroidal_nystrom_solve_many(op, kw, du, st)
+        if (st /= TNYS_OK) return
+        h = 0
+        do col = 1, ncol
+            call toroidal_nystrom_surface_gradient_jvp(op, u, du(:, col), dx(:, :, col), &
+                                                       dgs, st)
+            if (st /= TNYS_OK) return
+            dhalf = sum(bt*(da(:, :, col) + dgs), dim=1)*w
+            do idx = 1, npt
+                cp = cos(ph(idx)); sp = sin(ph(idx))
+                nr = nrm(1, idx)*cp + nrm(2, idx)*sp
+                dnr = dnrm(1, idx, col)*cp + dnrm(2, idx, col)*sp
+                do row = 1, map%nmode
+                    ar = map%m(row)*th(idx) - map%n(row)*map%nfp*ph(idx)
+                    h(row, col) = h(row, col) + cos(ar)*(dhalf(idx)*nr + half(idx)*dnr)
+                    h(map%nmode + row, col) = h(map%nmode + row, col) + &
+                        sin(ar)*(dhalf(idx)*nrm(3, idx) + half(idx)*dnrm(3, idx, col))
+                end do
+            end do
+        end do
+        if (.not. all(ieee_is_finite(h))) return
+        status = SF_OK
     end subroutine
 
     subroutine vacuum_force(self, map, gradient, status)
@@ -514,6 +708,16 @@ contains
         end if
         h = 0
         self%rc = map%y(map%nbasis, :, SF_R); self%zs = map%y(map%nbasis, :, SF_Z)
+        if (self%nystrom) then
+            call nystrom_stiffness(self, map, h, status)
+            if (status /= SF_OK) return
+            do col = 1, 2*map%nmode
+                k = mod(col - 1, map%nmode) + 1; f = merge(SF_R, SF_Z, col <= map%nmode)
+                if (map%fixed(map%nbasis, k, f)) h(:, col) = 0
+            end do
+            call finish()
+            return
+        end if
         if (.not. self%differenced) then
             call force_derivative(self, map, h, status)
             if (status /= SF_OK) return
