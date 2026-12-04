@@ -508,19 +508,20 @@ contains
 
     subroutine sf_map_radial_basis(map, rho, e, psi, status)
         ! Regular basis at any rho in [0, 1], like map%psi at a quadrature
-        ! point: psi(a, d, m) for slot e + a of element e.
+        ! point: psi(a, d, m) for slot e + a of element e, radial derivatives
+        ! d up to the extent of psi.
         type(sf_map_t), intent(in) :: map
         real(dp), intent(in) :: rho
         integer, intent(out) :: e, status
         real(dp), intent(out) :: psi(0:, 0:, 0:)
         type(bspline_workspace_t) :: ws
         type(fortnum_status_t) :: fstat
-        real(dp) :: dv(0:1, map%nbasis)
+        real(dp) :: dv(0:size(psi, 2) - 1, map%nbasis)
         status = SF_BAD_INPUT
         if (rho < 0 .or. rho > 1) return
         call bspline_init(ws, map%degree + 1, map%nelem + 1, fstat)
         call bspline_set_knots(ws, map%breaks, fstat)
-        call bspline_eval_deriv(ws, rho, 1, dv, fstat)
+        call bspline_eval_deriv(ws, rho, size(psi, 2) - 1, dv, fstat)
         if (fstat%code /= FORTNUM_OK) return
         e = min(map%nelem, 1 + count(map%breaks(1:map%nelem - 1) <= rho))
         call regular_basis(map, e, dv, psi)

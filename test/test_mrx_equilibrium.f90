@@ -10,7 +10,7 @@ program test_mrx_equilibrium
         sf_map_initial, SF_OK, synthesize
     use milca_mrx_beltrami, only: mrx_region_t, mrx_init, mrx_set_trace, MRX_OK
     use milca_mrx_equilibrium, only: mrx_equilibrium_t, mrx_eq_init, mrx_eq_residual, &
-        mrx_eq_solve, mrx_eq_circulations, mrx_eq_check, MRX_EQ_OK
+        mrx_eq_solve, mrx_eq_circulations, mrx_eq_check, mrx_eq_poincare, MRX_EQ_OK
     implicit none
     real(dp), parameter :: mu = 3, kr = 2.404825557695773_dp, pi = acos(-1.0_dp)
     integer, parameter :: mpol = 8, nelem = 8, degree = 3, msurf = 16
@@ -38,6 +38,7 @@ program test_mrx_equilibrium
     if (iterations > 6) error stop 'newton is not quadratic'
     print '(a,es10.3)', 'max |psi - 0.48| on the interface ', interface_psi_error()
     if (.not. interface_psi_error() < 1e-4_dp) error stop 'interface is not the flux surface'
+    call tangent_map()
     call current_constraint()
     call pressure_jump()
     call shifted()
@@ -93,6 +94,30 @@ contains
         if (.not. sum(eq3%x(:, 1, 1)) > r0) error stop 'pressure did not push the interface outward'
     end subroutine
 
+
+    subroutine tangent_map()
+        ! Exact tangent of the RK4 field-line map (Greene's residue uses its
+        ! trace) against central differences of the same discrete map, for
+        ! a line in each region.
+        real(dp), parameter :: h = 1e-6_dp, y0(2) = [0.6_dp, 0.4_dp]
+        real(dp) :: m(2, 2), fd(2, 2), pp(4, 3), pm(4, 3), y(2), err
+        integer :: j, ireg
+        do ireg = 1, 2
+            call mrx_eq_poincare(eq, ireg, y0(1), y0(2), 3, 40, pp, status, m)
+            if (status /= MRX_EQ_OK) error stop 'poincare'
+            do j = 1, 2
+                y = y0; y(j) = y(j) + h
+                call mrx_eq_poincare(eq, ireg, y(1), y(2), 3, 40, pp, status)
+                y = y0; y(j) = y(j) - h
+                call mrx_eq_poincare(eq, ireg, y(1), y(2), 3, 40, pm, status)
+                fd(:, j) = (pp(3:4, 3) - pm(3:4, 3))/(2*h)
+            end do
+            err = maxval(abs(m - fd))/maxval(abs(m))
+            print '(a,i0,a,es10.3,a,4es11.3)', 'region ', ireg, &
+                ': tangent map against central differences, max rel. ', err, '  M ', m
+            if (.not. err < 1e-7_dp) error stop 'tangent map'
+        end do
+    end subroutine
 
     subroutine check_jacobian(e)
         type(mrx_equilibrium_t), intent(inout) :: e

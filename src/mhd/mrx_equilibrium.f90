@@ -17,7 +17,7 @@ module milca_mrx_equilibrium
     use milca_spline_fourier_map, only: sf_map_t, sf_map_init, sf_map_initial, sf_map_fold_check, SF_OK, &
         sf_analyse => analyse, sf_synthesize => synthesize
     use milca_mrx_beltrami, only: mrx_region_t, mrx_init, mrx_solve, mrx_set_fluxes, &
-        mrx_shape_action, mrx_response, mrx_surface_field_jvp, mrx_flux_response, mrx_point_b, &
+        mrx_shape_action, mrx_response, mrx_surface_field_jvp, mrx_flux_response, mrx_point_b, mrx_point_b_jacobian, &
         mrx_set_normal, mrx_asym_map, MRX_OK
     implicit none
     private
@@ -747,22 +747,25 @@ contains
         end subroutine
     end subroutine
 
-    subroutine mrx_eq_poincare(eq, ireg, rho0, theta0, nperiod, nstep, pts, status)
+    subroutine mrx_eq_poincare(eq, ireg, rho0, theta0, nperiod, nstep, pts, status, tangent)
         ! Field line of region ireg from (rho0, theta0) at phi = 0: RK4 in phi
         ! on d(rho, theta)/dphi = (b^rho, b^theta)/b^phi with nstep steps per
         ! field period. pts(:, k) = (R, Z, rho, theta) after k periods, the
         ! section phi = 0 by the field-period symmetry. Lines stay in their
-        ! region (B.n = 0 on the interfaces).
+        ! region (B.n = 0 on the interfaces). tangent: the exact Jacobian of
+        ! the last (rho, theta) with respect to (rho0, theta0).
         type(mrx_equilibrium_t), intent(in) :: eq
         integer, intent(in) :: ireg, nperiod, nstep
         real(dp), intent(in) :: rho0, theta0
         real(dp), intent(out) :: pts(:, :)
         integer, intent(out) :: status
+        real(dp), intent(out), optional :: tangent(2, 2)
         real(dp) :: y(2), b(3), rz(2)
         integer :: ip
         y = [rho0, theta0]
+        if (present(tangent)) tangent = reshape([1, 0, 0, 1], [2, 2])
         do ip = 1, nperiod
-            call follow(eq, ireg, y, 0.0_dp, 2*pi/eq%map(ireg)%nfp, nstep, status)
+            call follow(eq, ireg, y, 0.0_dp, 2*pi/eq%map(ireg)%nfp, nstep, status, tangent)
             if (status /= MRX_OK) return
             call mrx_point_b(eq%reg(ireg), eq%map(ireg), min(max(y(1), 0.0_dp), 1.0_dp), y(2), &
                              0.0_dp, b, rz, status)
@@ -772,18 +775,42 @@ contains
         status = MRX_EQ_OK
     end subroutine
 
-    subroutine follow(eq, ireg, y, phi0, phi1, nstep, status)
-        ! y = (rho, theta) from phi0 to phi1 in nstep RK4 steps
+    subroutine follow(eq, ireg, y, phi0, phi1, nstep, status, tangent)
+        ! y = (rho, theta) from phi0 to phi1 in nstep RK4 steps. With tangent,
+        ! also tangent <- D tangent for the Jacobian D of this discrete map,
+        ! exact by differentiating every RK4 stage.
         type(mrx_equilibrium_t), intent(in) :: eq
         integer, intent(in) :: ireg, nstep
         real(dp), intent(inout) :: y(2)
         real(dp), intent(in) :: phi0, phi1
         integer, intent(out) :: status
+        real(dp), intent(inout), optional :: tangent(2, 2)
         real(dp) :: k1(2), k2(2), k3(2), k4(2), h, phi, b(3), rz(2)
+        real(dp) :: j1(2, 2), j2(2, 2), j3(2, 2), j4(2, 2), m(2, 2)
+        real(dp) :: l1(2, 2), l2(2, 2), l3(2, 2), l4(2, 2)
         integer :: is
         h = (phi1 - phi0)/nstep
         phi = phi0
         status = MRX_OK
+        if (present(tangent)) then
+            m = tangent
+            do is = 1, nstep
+                call rhs_jacobian(phi, y, k1, j1)
+                l1 = matmul(j1, m)
+                call rhs_jacobian(phi + h/2, y + h/2*k1, k2, j2)
+                l2 = matmul(j2, m + h/2*l1)
+                call rhs_jacobian(phi + h/2, y + h/2*k2, k3, j3)
+                l3 = matmul(j3, m + h/2*l2)
+                call rhs_jacobian(phi + h, y + h*k3, k4, j4)
+                l4 = matmul(j4, m + h*l3)
+                if (status /= MRX_OK) return
+                y = y + h/6*(k1 + 2*k2 + 2*k3 + k4)
+                m = m + h/6*(l1 + 2*l2 + 2*l3 + l4)
+                phi = phi + h
+            end do
+            tangent = m
+            return
+        end if
         do is = 1, nstep
             call rhs(phi, y, k1)
             call rhs(phi + h/2, y + h/2*k1, k2)
@@ -794,6 +821,22 @@ contains
             phi = phi + h
         end do
     contains
+        subroutine rhs_jacobian(ph, yy, dy, jac)
+            ! dy = b(1:2)/b^phi and jac = d dy / d yy; the clamp of rho to
+            ! [0, 1] makes the rho column vanish outside.
+            real(dp), intent(in) :: ph, yy(2)
+            real(dp), intent(out) :: dy(2), jac(2, 2)
+            real(dp) :: db(3, 2)
+            integer :: st, j
+            call mrx_point_b_jacobian(eq%reg(ireg), eq%map(ireg), min(max(yy(1), 0.0_dp), 1.0_dp), &
+                                      yy(2), ph, b, db, st)
+            if (st /= MRX_OK) status = st
+            dy = b(1:2)/b(3)
+            do j = 1, 2
+                jac(:, j) = (db(1:2, j) - dy*db(3, j))/b(3)
+            end do
+            if (yy(1) < 0 .or. yy(1) > 1) jac(:, 1) = 0
+        end subroutine
         subroutine rhs(ph, yy, dy)
             real(dp), intent(in) :: ph, yy(2)
             real(dp), intent(out) :: dy(2)
@@ -813,15 +856,14 @@ contains
         ! the roots of sin(theta(pi) - theta0) in rho, bracketed on nscan
         ! points and refined by bisection. orbits(:, i) = (rho, theta0, R, Z,
         ! residue), Greene's residue (2 - tr M)/4 of the full-turn tangent map
-        ! M by central differences: 0 < residue < 1 for an O-point, < 0 for an X-point.
+        ! M: 0 < residue < 1 for an O-point, < 0 for an X-point.
         type(mrx_equilibrium_t), intent(in) :: eq
         integer, intent(in) :: ireg, nscan, nstep
         real(dp), intent(in) :: theta0
         real(dp), intent(out) :: orbits(:, :)
         integer, intent(out) :: norb, status
         real(dp) :: g(nscan), rho(nscan), a, c, ga, gc, mid, gm, mm(2, 2), y(2), b(3), rz(2)
-        real(dp), parameter :: h = 1e-6_dp
-        integer :: i, it, j
+        integer :: i, it
         norb = 0
         rho = [((i - 0.5_dp)/nscan, i=1, nscan)]
         do i = 1, nscan
@@ -843,16 +885,9 @@ contains
                 end if
             end do
             mid = (a + c)/2
-            do j = 1, 2
-                y = [mid, theta0]
-                y(j) = y(j) + h
-                call follow(eq, ireg, y, 0.0_dp, 2*pi, nstep*eq%map(ireg)%nfp, status)
-                mm(:, j) = y
-                y = [mid, theta0]
-                y(j) = y(j) - h
-                call follow(eq, ireg, y, 0.0_dp, 2*pi, nstep*eq%map(ireg)%nfp, status)
-                mm(:, j) = (mm(:, j) - y)/(2*h)
-            end do
+            y = [mid, theta0]
+            mm = reshape([1, 0, 0, 1], [2, 2])
+            call follow(eq, ireg, y, 0.0_dp, 2*pi, nstep*eq%map(ireg)%nfp, status, mm)
             call mrx_point_b(eq%reg(ireg), eq%map(ireg), mid, theta0, 0.0_dp, b, rz, status)
             norb = norb + 1
             orbits(:, norb) = [mid, theta0, rz, (2 - mm(1, 1) - mm(2, 2))/4]
@@ -872,7 +907,7 @@ contains
         ! Periodic orbits of nturn toroidal turns in region ireg without
         ! assuming stellarator symmetry: Newton on P(y) - y - (0, 2 pi q) for the
         ! nturn-turn map P in y = (rho, theta) at phi = 0, q the nearest integer
-        ! of the theta advance, the tangent map by central differences, from a
+        ! of the theta advance and the exact tangent map M, from a
         ! 9 x 8 grid of seeds; duplicates within 1e-6 are dropped.
         ! orbits(:, i) = (rho, theta, R, Z, residue), Greene's residue
         ! (2 - tr M)/4: 0 < residue < 1 for an O-point, < 0 for an X-point.
@@ -880,26 +915,18 @@ contains
         integer, intent(in) :: ireg, nturn, nstep
         real(dp), intent(out) :: orbits(:, :)
         integer, intent(out) :: norb, status
-        real(dp), parameter :: h = 1e-6_dp
-        real(dp) :: y(2), f(2), mm(2, 2), yp(2), ym(2), dy(2), det, q, b(3), rz(2)
-        integer :: is, it_, j, i, ok
+        real(dp) :: y(2), f(2), mm(2, 2), dy(2), det, q, b(3), rz(2)
+        integer :: is, it_, i, ok
         norb = 0
         status = MRX_EQ_OK
         do is = 0, 71
             y = [0.1_dp*(mod(is, 9) + 1), 2*pi*(is/9)/8.0_dp]
             ok = 0
             do it_ = 1, 30
-                call turn_map(y, f)
+                call turn_map(y, f, mm)
                 if (status /= MRX_OK) exit
                 q = 2*pi*nint((f(2) - y(2))/(2*pi))
                 f = f - y - [0.0_dp, q]
-                do j = 1, 2
-                    yp = y; yp(j) = yp(j) + h
-                    ym = y; ym(j) = ym(j) - h
-                    call turn_map(yp, yp)
-                    call turn_map(ym, ym)
-                    mm(:, j) = (yp - ym)/(2*h)
-                end do
                 ! Newton on (M - 1) dy = -f
                 mm(1, 1) = mm(1, 1) - 1; mm(2, 2) = mm(2, 2) - 1
                 det = mm(1, 1)*mm(2, 2) - mm(1, 2)*mm(2, 1)
@@ -924,11 +951,12 @@ contains
         end do
         status = MRX_EQ_OK
     contains
-        subroutine turn_map(y0, y1)
+        subroutine turn_map(y0, y1, m)
             real(dp), intent(in) :: y0(2)
-            real(dp), intent(out) :: y1(2)
+            real(dp), intent(out) :: y1(2), m(2, 2)
             y1 = y0
-            call follow(eq, ireg, y1, 0.0_dp, 2*pi*nturn, nstep*eq%map(ireg)%nfp*nturn, status)
+            m = reshape([1, 0, 0, 1], [2, 2])
+            call follow(eq, ireg, y1, 0.0_dp, 2*pi*nturn, nstep*eq%map(ireg)%nfp*nturn, status, m)
         end subroutine
     end subroutine
 

@@ -25,7 +25,7 @@ module milca_mrx_beltrami
     public :: mrx_region_t, mrx_init, mrx_set_trace, mrx_solve, mrx_field_grid
     public :: mrx_integrals, mrx_vector_field, mrx_surface_field, mrx_interface_force
     public :: mrx_set_fluxes, mrx_shape_action, mrx_response, mrx_surface_field_jvp
-    public :: mrx_flux_response, mrx_point_b, mrx_set_normal, mrx_asym_map, mrx_point_field_at
+    public :: mrx_flux_response, mrx_point_b, mrx_point_b_jacobian, mrx_set_normal, mrx_asym_map, mrx_point_field_at
     integer, parameter, public :: MRX_OK = 0, MRX_BAD_INPUT = 1, MRX_SINGULAR = 2
     real(dp), parameter :: pi = acos(-1.0_dp)
     ! Local variables v = (A_theta, A_theta_rho, A_theta_phi, A_phi, A_phi_rho,
@@ -920,6 +920,50 @@ contains
             f(0) = sum(psi(:, 0, map%m(k))*reg%ga(e:e + map%degree, k, 1))
             f(1) = sum(psi(:, 0, map%m(k))*reg%ga(e:e + map%degree, k, 2))
             rz = rz + [f(0)*sn, f(1)*cs]
+        end do
+        status = MRX_OK
+    end subroutine
+
+    subroutine mrx_point_b_jacobian(reg, map, rho, theta, phi, b, db, status)
+        ! b of mrx_point_b and db(:, j) = d b / d (rho, theta)_j, exact for
+        ! the discrete field: the radial basis to second order and the
+        ! Fourier factors differentiated in theta.
+        type(mrx_region_t), intent(in) :: reg
+        type(sf_map_t), intent(in) :: map
+        real(dp), intent(in) :: rho, theta, phi
+        real(dp), intent(out) :: b(3), db(3, 2)
+        integer, intent(out) :: status
+        real(dp) :: psi(0:map%degree, 0:2, 0:map%mpol), at(0:2), ap(0:2), st(0:2), sp(0:2)
+        real(dp) :: ph, cs, sn, nn, mk
+        integer :: e, k, d
+        call sf_map_radial_basis(map, rho, e, psi, status)
+        if (status /= SF_OK) then
+            status = MRX_BAD_INPUT
+            return
+        end if
+        b = 0; db = 0
+        st = 0; sp = 0
+        do k = 1, map%nmode
+            mk = map%m(k)
+            ph = mk*theta - map%n(k)*map%nfp*phi
+            cs = cos(ph); sn = sin(ph)
+            nn = map%n(k)*map%nfp
+            do d = 0, 2
+                at(d) = sum(psi(:, d, reg%meff(k, 1))*reg%y(e:e + reg%degree, k, 1))
+                ap(d) = sum(psi(:, d, reg%meff(k, 2))*reg%y(e:e + reg%degree, k, 2))
+                if (reg%nc < 4) cycle
+                st(d) = sum(psi(:, d, reg%meff(k, 1))*reg%y(e:e + reg%degree, k, 3))
+                sp(d) = sum(psi(:, d, reg%meff(k, 2))*reg%y(e:e + reg%degree, k, 4))
+            end do
+            b(1) = b(1) - (mk*ap(0) + nn*at(0))*sn + (mk*sp(0) + nn*st(0))*cs
+            b(2) = b(2) - ap(1)*cs - sp(1)*sn
+            b(3) = b(3) + at(1)*cs + st(1)*sn
+            db(1, 1) = db(1, 1) - (mk*ap(1) + nn*at(1))*sn + (mk*sp(1) + nn*st(1))*cs
+            db(2, 1) = db(2, 1) - ap(2)*cs - sp(2)*sn
+            db(3, 1) = db(3, 1) + at(2)*cs + st(2)*sn
+            db(1, 2) = db(1, 2) - mk*((mk*ap(0) + nn*at(0))*cs + (mk*sp(0) + nn*st(0))*sn)
+            db(2, 2) = db(2, 2) + mk*(ap(1)*sn - sp(1)*cs)
+            db(3, 2) = db(3, 2) + mk*(-at(1)*sn + st(1)*cs)
         end do
         status = MRX_OK
     end subroutine
