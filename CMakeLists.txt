@@ -368,7 +368,7 @@ option(MILCA_BUILD_GLL_SPIKE "Build the axisymmetric matrix-free GLL map experim
 # symmetry #263 #265 and polar quadrature at point singularities #267, on
 # block sides and vertices #268, the KKT Newton with inertia and the
 # parameter continuation #288).
-set(MILCA_FORTFEM_REVISION "fe2c0b34e03fa5517b112b69a3494f9d30127872")
+set(MILCA_FORTFEM_REVISION "6fe16842086f5b90051ee557c9a7d278709d9e36")
 FetchContent_Declare(fortfem
     GIT_REPOSITORY https://github.com/lazy-fortran/fortfem.git
     GIT_TAG ${MILCA_FORTFEM_REVISION})
@@ -399,6 +399,8 @@ add_library(milca_spatial ${MILCA_TRIANGLE_SOURCES}
     ${fortfem_SOURCE_DIR}/src/bem/axisymmetric_gs_boundary_operators_2d.f90
     ${fortfem_SOURCE_DIR}/src/generated/fortfem_gs_single_layer_shape_products.f90
     ${fortfem_SOURCE_DIR}/src/bem/axisymmetric_gs_single_layer_shape_2d.f90
+    ${fortfem_SOURCE_DIR}/src/generated/fortfem_toroidal_nystrom_products.f90
+    ${fortfem_SOURCE_DIR}/src/bem/toroidal_nystrom_laplace.f90
     ${fortfem_SOURCE_DIR}/src/estimators/bem_residual_energy.f90
     ${fortfem_SOURCE_DIR}/src/generated/fortfem_nurbs_geometry_products.f90
     ${fortfem_SOURCE_DIR}/src/elements/bspline_feec.f90
@@ -3477,6 +3479,11 @@ target_link_libraries(test_nonnested_exterior_mapped PRIVATE milca_nn_solovev_te
 add_test(NAME nonnested_exterior_mapped_period COMMAND test_nonnested_exterior_mapped)
 set_tests_properties(nonnested_exterior_mapped_period PROPERTIES TIMEOUT 600 PROCESSORS 4
     ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
+add_executable(test_nonnested_exterior_nystrom test/test_nonnested_exterior_nystrom.f90)
+target_link_libraries(test_nonnested_exterior_nystrom PRIVATE milca_nn_solovev_test)
+add_test(NAME nonnested_exterior_nystrom COMMAND test_nonnested_exterior_nystrom)
+set_tests_properties(nonnested_exterior_nystrom PROPERTIES TIMEOUT 900 PROCESSORS 8
+    ENVIRONMENT "OMP_NUM_THREADS=8;OPENBLAS_NUM_THREADS=1")
 add_test(NAME nonnested_exterior_frozen_sphere_oracle
     COMMAND test_nonnested_exterior_operators)
 set_tests_properties(nonnested_exterior_frozen_sphere_oracle PROPERTIES

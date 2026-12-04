@@ -11,10 +11,13 @@ module milca_nonnested_exterior
     use fortfem_bem_circulant, only: bem_circulant_t, circulant_matrix_t, &
         build_circulant_exterior_dtn
     use fortfem_triangle_duffy_quadrature, only: triangle_duffy_quadrature
+    use fortfem_toroidal_nystrom, only: toroidal_nystrom_t, toroidal_nystrom_build, &
+        toroidal_nystrom_exterior_neumann, TNYS_OK
     use fortfem_generated_bem_frame, only: bem_frame
     use fortfem_meridian_feec_n, only: meridian_qpoint, meridian_point_basis
     use fortfem_meridian_fourier_curl, only: meridian_fourier_curl
     use fortnum_linalg, only: dense_solve
+    use fortnum_quadrature, only: gauss_legendre_ab
     use fortsparse, only: csc_t, csc_matvec, csc_transpose, csc_from_triplet, &
                           fortsparse_status_t, status_ok
     use milca_equilibrium_chart, only: cylindrical_chart_t
@@ -29,6 +32,7 @@ module milca_nonnested_exterior
     private
     public :: nn_exterior_t, nn_attach_exterior, nn_exterior_trace
     public :: nn_attach_exterior_operators, nn_attach_exterior_mapped
+    public :: nn_attach_exterior_nystrom
     real(dp), parameter :: pi = acos(-1.0_dp)
     type :: nn_exterior_t
         type(bem_exterior_dtn_t) :: dtn
@@ -73,14 +77,25 @@ contains
         real(dp), intent(in) :: uv(2)
         real(dp), intent(out) :: x(3), a(3), b(3)
         integer, intent(out) :: status
-        type(cylindrical_chart_t) :: chart
-        real(dp) :: p(2), deriv(2, 2), q(3), qd(3, 2), w(0:3), dw(0:3)
-        real(dp) :: d1(3, 3), d2(3, 3, 3), d3(3, 3, 3, 3)
-        integer :: e, k
-        e = self%panel_edge(panel)
+        real(dp) :: p(2), deriv(2, 2)
         deriv(:, 1) = self%parameters(:, 2, panel) - self%parameters(:, 1, panel)
         deriv(:, 2) = self%parameters(:, 3, panel) - self%parameters(:, 1, panel)
         p = self%parameters(:, 1, panel) + matmul(deriv, uv)
+        call edge_point(self, self%panel_edge(panel), p, deriv, x, a, b)
+        status = 0
+    end subroutine
+
+    pure subroutine edge_point(self, e, p, deriv, x, a, b)
+        ! Cartesian point x of edge e at p = (s, phi) and the derivatives
+        ! a, b along the parameter directions deriv(:, 1), deriv(:, 2).
+        class(coupling_surface_t), intent(in) :: self
+        integer, intent(in) :: e
+        real(dp), intent(in) :: p(2), deriv(2, 2)
+        real(dp), intent(out) :: x(3), a(3), b(3)
+        type(cylindrical_chart_t) :: chart
+        real(dp) :: q(3), qd(3, 2), w(0:3), dw(0:3)
+        real(dp) :: d1(3, 3), d2(3, 3, 3), d3(3, 3, 3, 3)
+        integer :: k
         call edge_basis(self%order, p(1), w(:self%order), dw(:self%order))
         q(:2) = matmul(self%edge(:, :, e), w(:self%order)); q(3) = p(2)
         do k = 1, 2
@@ -89,7 +104,7 @@ contains
         end do
         if (self%mapped) call displace(self, e, p, q, qd, deriv)
         call chart%jet(q, x, d1, d2, d3)
-        a = matmul(d1, qd(:, 1)); b = matmul(d1, qd(:, 2)); status = 0
+        a = matmul(d1, qd(:, 1)); b = matmul(d1, qd(:, 2))
     end subroutine
 
     pure subroutine displace(self, e, p, q, qd, deriv)
@@ -372,6 +387,171 @@ contains
         exterior%coupling_seconds = real(tick1 - tick0, dp)/rate
     end subroutine
 
+    subroutine nn_attach_exterior_nystrom(field, problem, wall, nt, np, exterior, &
+                                          status, order)
+        ! The free boundary of nn_attach_exterior_mapped with the exterior of
+        ! the smooth wall by the high-order Nystrom method of FortFEM.
+        ! wall(3, nt np) is the wall on the grid of one field period P,
+        ! point i + (j - 1) nt at theta_i = 2 pi (i - 1)/nt, the polar angle
+        ! of the outer ring of the mesh, and phi_j = 2 pi (j - 1)/(np P).
+        ! With f the normal flux of curl A per d theta d phi, J the area
+        ! element and A = (1/2 - K)^-1 S the exterior Neumann-to-Dirichlet
+        ! map (u = -A du/dn), the full-turn energy integral of |grad u|^2 is
+        ! P h_t h_z f^T A J^-1 f, so H = P h_t h_z sym(F^T A J^-1 F)/(2 pi).
+        type(free_b_field_t), intent(in) :: field
+        type(nc_problem_t), intent(inout) :: problem
+        real(dp), intent(in) :: wall(:, :)
+        integer, intent(in) :: nt, np
+        type(nn_exterior_t), intent(out) :: exterior
+        integer, intent(out) :: status
+        integer, intent(in), optional :: order
+        type(coupling_surface_t) :: reference
+        type(toroidal_nystrom_t) :: op
+        type(csc_t) :: curl
+        type(nc_layout_t) :: lay
+        real(dp), allocatable :: g(:, :), tr(:, :), normal(:, :), column(:), u(:, :)
+        real(dp), allocatable :: h(:, :), zero(:)
+        integer, allocatable :: faces(:, :), ids(:), slot(:)
+        logical, allocatable :: mask(:), touched(:)
+        integer :: per, j, p, n, count, failure, st, nb2, r, bk, d, l
+        integer(int64) :: tick0, tick1, rate
+        call admissible(field, problem, status)
+        if (status /= 0) return
+        status = 1
+        per = field%period
+        if (size(wall, 1) /= 3 .or. size(wall, 2) /= nt*np) return
+        ! np P points per turn resolve the toroidal harmonics n P, n <= modes.
+        if (np <= 2*ubound(field%b, 2)) return
+        call make_surface(field, 4, reference, faces, status)
+        if (status /= 0) return
+        call system_clock(tick0, rate)
+        call toroidal_nystrom_build(op, wall, nt, np, per, status, order=order)
+        call system_clock(tick1)
+        exterior%assembly_seconds = real(tick1 - tick0, dp)/rate
+        if (status /= TNYS_OK) return
+        call system_clock(tick0)
+        lay = nc_layout(field); n = nt*np; nb2 = field%fs%sp(2)%ndof
+        call ring_flux(field, reference, nt, g, status)
+        if (status /= 0) return
+        call meridian_fourier_curl(field%fs, lay%modes, curl, status, per)
+        if (status /= 0) return
+        allocate (tr(0:2*lay%modes, np))
+        do j = 1, np
+            call real_modes(lay%modes, 2*pi*(j - 1)/np, tr(:, j))
+        end do
+        ! Normal flux of curl of each A dof on the grid; only the tangential
+        ! boundary dofs carry one, the other columns are checked to vanish.
+        mask = boundary_mask(field)
+        ids = pack([(j, j=1, lay%na)], mask); count = size(ids)
+        if (count < 1) return
+        allocate (slot(lay%na), touched(nb2)); slot = 0
+        slot(ids) = [(j, j=1, count)]
+        touched = any(g /= 0, dim=1)
+        allocate (normal(n, count), column(n)); failure = 0
+        !$omp parallel do default(shared) private(j, p, r, bk, d, l, column) &
+        !$omp& schedule(dynamic, 64) reduction(max:failure)
+        do j = 1, lay%na
+            column = 0
+            do p = curl%col_ptr(j), curl%col_ptr(j + 1) - 1
+                r = curl%row_idx(p); bk = (r - 1)/nb2; d = r - bk*nb2
+                if (.not. touched(d)) cycle
+                do l = 1, np
+                    column((l - 1)*nt + 1:l*nt) = column((l - 1)*nt + 1:l*nt) &
+                        + curl%val(p)*tr(bk, l)*g(:, d)
+                end do
+            end do
+            if (slot(j) > 0) then
+                normal(:, slot(j)) = column
+            else if (maxval(abs(column)) > 1.0e-10_dp) then
+                failure = 1
+            end if
+        end do
+        !$omp end parallel do
+        status = failure
+        if (status /= 0) return
+        count = size(ids)
+        allocate (u(n, count)); failure = 0
+        !$omp parallel do default(shared) private(j, st) schedule(dynamic) &
+        !$omp& reduction(max:failure)
+        do j = 1, count
+            call toroidal_nystrom_exterior_neumann(op, normal(:, j)/op%jac, u(:, j), st)
+            failure = max(failure, st)
+        end do
+        !$omp end parallel do
+        status = failure
+        if (status /= 0) return
+        h = -per*op%ht*op%hz*matmul(transpose(normal), u)/(2*pi)
+        h = (h + transpose(h))/2
+        call system_clock(tick1)
+        exterior%dtn_seconds = real(tick1 - tick0, dp)/rate
+        exterior%trace_dofs = n; exterior%normal_map = normal
+        exterior%magnetic_dofs = ids
+        allocate (zero(lay%na)); zero = 0
+        call attach_energy(field, ids, h, zero(:count), zero, problem, status)
+    end subroutine
+
+    subroutine ring_flux(field, surface, nt, g, status)
+        ! g(i, d): normal flux per d theta d phi of 2-form basis d at
+        ! theta_i, the same on every plane (times the Fourier block of the
+        ! dof). The trace is piecewise
+        ! polynomial in theta, so its point values are only first-order
+        ! accurate; the grid takes its L2 projection onto the trigonometric
+        ! polynomials of degree below nt/2 in theta,
+        !     f(theta_i) = int f(theta) D(theta_i - theta) d theta,
+        ! D the Dirichlet kernel; in phi the trace is sampled exactly (np >
+        ! 2 modes). The reference ring is axisymmetric (the flux of a
+        ! reference 2-form is that of its image), so the projection is done
+        ! once at phi = 0; ring edge e spans theta in 2 pi [e - 1, e]/ne
+        ! linearly in its parameter s.
+        type(free_b_field_t), intent(in) :: field
+        type(coupling_surface_t), intent(in) :: surface
+        integer, intent(in) :: nt
+        real(dp), allocatable, intent(out) :: g(:, :)
+        integer, intent(out) :: status
+        real(dp), parameter :: identity(2, 2) = &
+            reshape([1.0_dp, 0.0_dp, 0.0_dp, 1.0_dp], [2, 2])
+        real(dp), allocatable :: xg(:), wg(:)
+        real(dp) :: basis(3, field%fs%sp(2)%nloc)
+        real(dp) :: x(3), a(3), b(3), normal(3), ncy(3), rz(2), rot(3, 3)
+        real(dp) :: jacobian, theta, kernel(nt)
+        integer :: ne, nb2, ng, i, m, e, q, t, l, d, failure, ierr
+        nb2 = field%fs%sp(2)%ndof; ne = size(surface%triangles)
+        ! The kernel turns by pi nt/ne over an edge, the trace has degree order.
+        ng = surface%order + 8 + 2*((nt + ne - 1)/ne)
+        allocate (xg(ng), wg(ng))
+        call gauss_legendre_ab(ng, 0.0_dp, 1.0_dp, xg, wg)
+        allocate (g(nt, nb2)); g = 0; failure = 0
+        do e = 1, ne
+            t = surface%triangles(e)
+            do q = 1, ng
+                call meridian_point_basis(field%fs, field%pb, 2, t, xg(q), 0.0_dp, &
+                    rz, basis, ierr)
+                failure = max(failure, ierr)
+                if (ierr /= 0) cycle
+                call edge_point(surface, e, [xg(q), 0.0_dp], identity, x, a, b)
+                call bem_frame(a(1), a(2), a(3), b(1), b(2), b(3), &
+                               jacobian, normal(1), normal(2), normal(3))
+                call frame(rz, 0.0_dp, x, rot)
+                ncy = matmul(transpose(rot), normal)
+                theta = 2*pi*(e - 1 + xg(q))/ne
+                do i = 1, nt
+                    kernel(i) = 1
+                    do m = 1, (nt - 1)/2
+                        kernel(i) = kernel(i) + 2*cos(m*(2*pi*(i - 1)/nt - theta))
+                    end do
+                end do
+                ! f d theta = jacobian v d s and D = kernel/(2 pi)
+                kernel = kernel*wg(q)*jacobian/(2*pi)
+                do l = 1, field%fs%sp(2)%nloc
+                    d = field%fs%sp(2)%dof(l, t)
+                    g(:, d) = g(:, d) + kernel*dot_product(ncy, basis(:, l)) &
+                        *field%fs%sp(2)%sgn(l, t)
+                end do
+            end do
+        end do
+        status = failure
+    end subroutine
+
     subroutine nn_attach_exterior_operators(field, problem, steklov, normal, &
             coil_normal, volume_drive, exterior, status)
         ! Existing PR47 Schur composition, factored from nn_attach_exterior.
@@ -386,12 +566,45 @@ contains
         type(nn_exterior_t), intent(inout) :: exterior
         integer, intent(out) :: status
         type(nc_layout_t) :: lay
-        type(fortsparse_status_t) :: sparse_status
         real(dp), allocatable :: rhs(:, :), solution(:, :), h(:, :), drive(:)
-        integer, allocatable :: ids(:), rows(:), cols(:)
-        logical, allocatable :: mask(:)
+        integer, allocatable :: ids(:)
+        integer :: n, count
+        call admissible(field, problem, status)
+        if (status /= 0) return
+        status = 1
+        lay = nc_layout(field); n = size(steklov, 1)
+        if (n < 1 .or. size(steklov, 2) /= n) return
+        if (any(shape(normal) /= [n, lay%na])) return
+        if (size(coil_normal) /= n .or. size(volume_drive) /= lay%na) return
+        if (.not. all(ieee_is_finite(steklov))) return
+        if (.not. all(ieee_is_finite(normal))) return
+        if (.not. all(ieee_is_finite(coil_normal))) return
+        if (.not. all(ieee_is_finite(volume_drive))) return
+        if (maxval(abs(steklov - transpose(steklov))) &
+            > 1.0e-11_dp*max(1.0_dp, maxval(abs(steklov)))) return
+        call boundary_columns(field, normal, ids, status)
+        if (status /= 0) return
+        count = size(ids)
+        allocate (rhs(n, count + 1), solution(n, count + 1))
+        rhs(:, :count) = normal(:, ids); rhs(:, count + 1) = coil_normal
+        call dense_solve(steklov, rhs, solution, status)
+        if (status /= 0) return
+        exterior%normal_map = normal(:, ids); exterior%magnetic_dofs = ids
+        exterior%potential_map = solution; exterior%coil_normal = coil_normal
+        exterior%trace_dofs = n
+        ! Exactly one full-turn/phi-mean conversion; not a fitted multiplier.
+        h = matmul(transpose(exterior%normal_map), solution(:, :count))/(2*pi)
+        drive = matmul(transpose(exterior%normal_map), solution(:, count + 1))/(2*pi)
+        call attach_energy(field, ids, h, drive, volume_drive, problem, status)
+    end subroutine
+
+    subroutine admissible(field, problem, status)
+        ! The exterior response is a single-valued scalar gradient: zero net
+        ! toroidal current, no floating conductors, one attachment.
+        type(free_b_field_t), intent(in) :: field
+        type(nc_problem_t), intent(in) :: problem
+        integer, intent(out) :: status
         character(160) :: message
-        integer :: n, count, i, j, k
         call nc_validate(problem, status, message)
         if (status /= 0) return
         status = 1
@@ -403,37 +616,57 @@ contains
         if (allocated(problem%floating)) return
         if (problem%closure%drive /= 'I_phi') return
         if (abs(problem%current) > 0) return
-        lay = nc_layout(field); n = size(steklov, 1)
-        if (n < 1 .or. size(steklov, 2) /= n) return
-        if (any(shape(normal) /= [n, lay%na])) return
-        if (size(coil_normal) /= n .or. size(volume_drive) /= lay%na) return
-        if (.not. all(ieee_is_finite(steklov))) return
-        if (.not. all(ieee_is_finite(normal))) return
-        if (.not. all(ieee_is_finite(coil_normal))) return
-        if (.not. all(ieee_is_finite(volume_drive))) return
-        if (maxval(abs(steklov - transpose(steklov))) &
-            > 1.0e-11_dp*max(1.0_dp, maxval(abs(steklov)))) return
-        ! curl A has a normal trace determined solely by tangential A.
-        allocate (mask(lay%na))
-        do j = 0, lay%nb - 1
-            mask(j*lay%na1 + 1:(j + 1)*lay%na1) = field%fs%sp(1)%bnd
-        end do
+        status = 0
+    end subroutine
+
+    subroutine boundary_columns(field, normal, ids, status)
+        ! curl A has a normal trace determined solely by tangential A: the
+        ! columns of the other dofs vanish, the rest are returned.
+        type(free_b_field_t), intent(in) :: field
+        real(dp), intent(in) :: normal(:, :)
+        integer, allocatable, intent(out) :: ids(:)
+        integer, intent(out) :: status
+        type(nc_layout_t) :: lay
+        logical, allocatable :: mask(:)
+        integer :: j
+        status = 1
+        lay = nc_layout(field)
+        mask = boundary_mask(field)
         do j = 1, lay%na
             if (mask(j)) cycle
             if (maxval(abs(normal(:, j))) > 1.e-10_dp) return
         end do
-        ids = pack([(j, j=1, lay%na)], mask); count = size(ids)
-        if (count < 1) return
-        allocate (rhs(n, count + 1), solution(n, count + 1))
-        rhs(:, :count) = normal(:, ids); rhs(:, count + 1) = coil_normal
-        call dense_solve(steklov, rhs, solution, status)
-        if (status /= 0) return
-        exterior%normal_map = normal(:, ids); exterior%magnetic_dofs = ids
-        exterior%potential_map = solution; exterior%coil_normal = coil_normal
-        exterior%trace_dofs = n
-        ! Exactly one full-turn/phi-mean conversion; not a fitted multiplier.
-        h = matmul(transpose(exterior%normal_map), solution(:, :count))/(2*pi)
-        drive = matmul(transpose(exterior%normal_map), solution(:, count + 1))/(2*pi)
+        ids = pack([(j, j=1, lay%na)], mask)
+        if (size(ids) < 1) return
+        status = 0
+    end subroutine
+
+    function boundary_mask(field) result(mask)
+        ! The tangential boundary dofs of A in every Fourier block.
+        type(free_b_field_t), intent(in) :: field
+        logical, allocatable :: mask(:)
+        type(nc_layout_t) :: lay
+        integer :: j
+        lay = nc_layout(field)
+        allocate (mask(lay%na))
+        do j = 0, lay%nb - 1
+            mask(j*lay%na1 + 1:(j + 1)*lay%na1) = field%fs%sp(1)%bnd
+        end do
+    end function
+
+    subroutine attach_energy(field, ids, h, drive, volume_drive, problem, status)
+        ! problem%exterior = H on the boundary columns ids, problem%coil_drive
+        ! = volume_drive + drive there.
+        type(free_b_field_t), intent(in) :: field
+        integer, intent(in) :: ids(:)
+        real(dp), intent(in) :: h(:, :), drive(:), volume_drive(:)
+        type(nc_problem_t), intent(inout) :: problem
+        integer, intent(out) :: status
+        type(nc_layout_t) :: lay
+        type(fortsparse_status_t) :: sparse_status
+        integer, allocatable :: rows(:), cols(:)
+        integer :: count, i, j, k
+        lay = nc_layout(field); count = size(ids)
         allocate (rows(count*count), cols(count*count)); k = 0
         do j = 1, count
             do i = 1, count
