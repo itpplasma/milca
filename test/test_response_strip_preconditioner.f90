@@ -70,7 +70,7 @@ program test_response_strip_preconditioner
         call check(st%info == 0, 'FGMRES converges')
         call check(st%residual < 2.0e-10_dp, 'independent full equation residual')
         ! Prescribed n x E and xi.n leave no homogeneous solution, so the
-        ! inverse stays O(10) under refinement and the error at the residual.
+        ! inverse stays bounded under refinement and the error at the residual.
         call check(err < 50*solve_tol, 'independent analytic forced state')
         forward_iterations = st%iterations
         call check(.not. st%certified, 'candidate, inverse bound unavailable')
