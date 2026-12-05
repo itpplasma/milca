@@ -567,7 +567,7 @@ target_sources(milca_mhd PRIVATE src/generated/milca_ideal_map_leaves.f90
     src/generated/milca_spline_fourier_leaves.f90 src/mhd/spline_fourier_map.f90
     src/mhd/spline_fourier_flux_map.f90 src/mhd/spline_fourier_free_boundary.f90
     src/generated/milca_mrx_beltrami_leaves.f90 src/mhd/mrx_beltrami.f90 src/mhd/mrx_equilibrium.f90
-    src/mhd/mrx_coils.f90
+    src/mhd/mrx_coils.f90 src/mhd/mrx_exterior.f90
     src/generated/milca_ideal_seed_3d_leaves.f90
     src/generated/milca_winslow_seed_leaves.f90 src/mhd/winslow_seed.f90 src/mhd/ideal_seed_3d.f90
     src/mhd/map_3d_loop.f90 src/mhd/map_3d_force.f90 src/mhd/nested_seed_input.f90
@@ -604,6 +604,18 @@ add_test(NAME mrx_free_boundary_qa_vacuum
 set_tests_properties(mrx_free_boundary_qa_vacuum PROPERTIES
     ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
 milca_test_labels(mrx_free_boundary_qa_vacuum slow CLASSES mhd TARGETS test_mrx_free_boundary)
+add_test(NAME mrx_free_boundary_qa_x2
+    COMMAND test_mrx_free_boundary ${CMAKE_CURRENT_SOURCE_DIR}/benchmarks/nn1_qa x2)
+set_tests_properties(mrx_free_boundary_qa_x2 PROPERTIES
+    ENVIRONMENT "OMP_NUM_THREADS=8;OPENBLAS_NUM_THREADS=8" PROCESSORS 8)
+milca_test_labels(mrx_free_boundary_qa_x2 slow CLASSES mhd TARGETS test_mrx_free_boundary)
+# X2 exterior of the plasma boundary (docs/equilibrium-mrxmhd.md (8)-(11)).
+add_executable(test_mrx_exterior test/test_mrx_exterior.f90)
+target_link_libraries(test_mrx_exterior PRIVATE milca)
+add_test(NAME mrx_exterior_exact_field COMMAND test_mrx_exterior)
+set_tests_properties(mrx_exterior_exact_field PROPERTIES
+    ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
+milca_test_labels(mrx_exterior_exact_field fast CLASSES mhd TARGETS test_mrx_exterior)
 add_test(NAME mrx_beltrami_qa_biot_savart
     COMMAND test_mrx_beltrami ${CMAKE_CURRENT_SOURCE_DIR}/benchmarks/nn1_qa)
 set_tests_properties(mrx_beltrami_qa_biot_savart PROPERTIES
