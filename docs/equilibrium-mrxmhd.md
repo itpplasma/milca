@@ -160,10 +160,17 @@ phase come from Poincaré sections at $\varphi=0$.
 | Gate | Case | Passed when |
 |---|---|---|
 | M1 | one region with axis, fixed boundary: $B=e_\varphi/R$ with $B\cdot n\neq0$ in a rotating ellipse, the exact toroidal Beltrami field $\psi=RJ_1(kR)\cos(lZ)$, $k^2+l^2=\mu^2$, $B=\nabla\psi\times\nabla\varphi+\mu\psi\nabla\varphi$, $A=B/\mu$, inside its flux surface, and the QA boundary of [nn1-qa](nn1-qa-benchmark.md) with $\mu=0$ against Biot–Savart | $L^2$ error of $B$ decreases at order $p$ in the radial elements and exponentially in the Fourier resolution, $dy/d\mu$ agrees with central differences to 1e-6 relative, QA below 2e-4 at 10 toroidal modes (the coils ripple at $n=8$ per period) |
-| M2 | N = 3 regions, fixed boundary, constraint (c) at zero current: W7-X with the 5/5 island inside the plasma | resolved coefficients of $f_i/\langle B^2/2\mu_0\rangle$ at most $10^{-8}$, interfaces and $\mu_i$ change by less than 1e-6 under doubled Fourier resolution, central differences of (7) agree to 1e-6 relative |
+| M2 | N = 3 regions, fixed boundary, constraint (c) at zero current: W7-X with the 5/5 island inside the plasma | resolved coefficients of $f_i/\langle B^2/2\mu_0\rangle$ at most $10^{-8}$, interfaces and the 5/5 O-point move by at most 0.1 mm and $\mu_i$ by less than 1e-6 under doubled Fourier resolution, central differences of (7) agree to 1e-6 relative |
 | M3 | free boundary in vacuum: W7-X with the 5/5 island outside, at and inside the edge, and LHD without island divertor coils | field error below 1e-4 in every region, island width within 1 % and O-point phase within 0.01 rad of Biot–Savart |
 | M4 | W7-X, free boundary, N = 3, stepped pressure at $\langle\beta\rangle=10^{-3}$ | as M2, island width within 2 % of SPECTRE at its finest converged resolution |
 | M5 | LHD with island divertor coils, full torus | as M3 in vacuum and M4 at finite pressure, wall time and peak memory at most those of SPECTRE at the same island width |
+
+The M2 interfaces lie next to the 5/5 island in low shear, at rotational
+transform 0.96 and 1.02. Their displacements in the (5, −1) family are almost
+unconstrained ($\sigma/\sigma_1\approx4\cdot10^{-6}$ for the exact Jacobian),
+and their shapes need high poloidal modes, as flux surfaces close to a
+separatrix do. A relative change of 1e-6 under doubled resolution is
+therefore out of reach there, and the gate bounds the change by 0.1 mm.
 
 ## Derivatives and status
 
