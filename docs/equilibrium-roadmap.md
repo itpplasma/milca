@@ -258,9 +258,13 @@ labels, field-period symmetry). Uses by mode:
   $q_\parallel = \gamma\,n\,T\,c_s\,(b\cdot n)$ for heat-flux footprints;
   particles and neutrals later.
 
-Order: X1 finished, X2 in the spline-Fourier and CEMV modes, X2 in the triangle-Fourier mode,
-wall mesh with diagnostics and the limiter condition, sheath condition in
-NN2, ideal wall, resistive wall, X3.
+Done: X1, X2 in the spline-Fourier and CEMV modes (#552), in the
+triangle-Fourier mode (#555, #563, exact energy, gradient and Hessian for
+axisymmetric decks) and for the NN2 coil box (#554). Order of the rest: the
+exact exterior Hessian for 3D triangle-Fourier decks (today an approximate
+stiffness), X2 for the MRxMHD free boundary (#553), wall mesh with
+diagnostics and the limiter condition, sheath condition in NN2, ideal wall,
+resistive wall, X3.
 
 **U. Physics coverage of a general stellarator equilibrium code.** Missing
 in the nested modes, in priority order:
@@ -299,11 +303,11 @@ regions, and their coupling to the nested core is P4.
    gradients: the implicit tangent and adjoint of D1 on the free-boundary
    Newton, island width and position as differentiable observables
    (periodic-orbit sensitivities), one provider interface.
-3. X2 in the spline-Fourier and CEMV modes, then one comparison of X1, X2, the
-   triangle-Fourier exteriors and VMEC++ on the same decks.
+3. One comparison of X1, X2, the triangle-Fourier exteriors and VMEC++ on
+   the same decks.
 4. U1 and U2 (prescribed current, no stellarator symmetry).
 5. Wall mesh, diagnostics, limiter condition, sheath condition in NN2.
-6. X2 in the triangle-Fourier mode, U3, U4, then walls with currents, X3, U5–U7.
+6. U3, U4, then walls with currents, X3, U5–U7.
 
 **Abandoned:** the (χ, g) label solvers with axis unknowns
 ([eulerian-label-plan.md](eulerian-label-plan.md)), the frozen-map
