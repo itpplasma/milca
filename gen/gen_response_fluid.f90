@@ -202,42 +202,60 @@ contains
 
     subroutine write_source(source)
         character(*), intent(in) :: source
-        character(:), allocatable :: line
+        character(:), allocatable :: line, statement
         integer :: first, next, cut, k, statement_indent
-        logical :: continuing
-        ! FortSym emits at 100 columns. Wrap at token boundaries before the
-        ! project formatter; changing layout never changes the expressions.
+        ! FortSym emits at 100 columns. Join its continuation lines and wrap
+        ! each statement once at 80, preferring a space or a comma; changing
+        ! layout never changes the expressions.
         first = 1
-        continuing = .false.
+        statement = ''
         statement_indent = 0
         do while (first <= len(source))
             next = index(source(first:), new_line('a'))
             if (next == 0) next = len(source) - first + 2
             line = source(first:first + next - 2)
-            if (continuing) then
-                line = repeat(' ', statement_indent + 4)//trim(adjustl(line))
-            else
+            first = first + next
+            if (len(statement) == 0) then
                 statement_indent = len(line) - len_trim(adjustl(line))
+                statement = trim(line)
+            else
+                statement = statement//trim(adjustl(line))
             end if
-            continuing = .false.
-            if (len_trim(line) > 0) continuing = line(len_trim(line):) == '&'
+            if (len(statement) > 0) then
+                if (statement(len(statement):) == '&' .and. &
+                    index(adjustl(statement), '!') /= 1) then
+                    statement = trim(statement(:len(statement) - 1))
+                    ! FortSym also breaks after * / and (, written unspaced.
+                    if (index('*/(', statement(len(statement):)) == 0) &
+                        statement = statement//' '
+                    cycle
+                end if
+            end if
+            line = statement
+            statement = ''
             do while (len_trim(line) > 80)
                 if (index(adjustl(line), '!') == 1) exit
                 cut = 0
-                do k = 1, 78
+                do k = statement_indent + 8, 78
                     if (line(k:k) == ',' .or. line(k:k) == ' ') cut = k
                 end do
-                if (cut <= 8) error stop 'cannot wrap generated Fortran token'
+                if (cut == 0) then
+                    ! After a binary * or /, never inside **.
+                    do k = statement_indent + 8, 78
+                        if ((line(k:k) == '*' .and. line(k + 1:k + 1) /= '*' .and. &
+                            line(k - 1:k - 1) /= '*') .or. line(k:k) == '/') cut = k
+                    end do
+                end if
+                if (cut == 0) error stop 'cannot wrap generated Fortran token'
                 write (unit, '(a)') '    '//trim(line(:cut))//' &'
                 line = repeat(' ', statement_indent + 4)// &
-                       trim(adjustl(line(cut + 1:)))
+                    trim(adjustl(line(cut + 1:)))
             end do
             if (len_trim(line) == 0) then
                 write (unit, '(a)') ''
             else
                 write (unit, '(a)') '    '//line
             end if
-            first = first + next
         end do
     end subroutine write_source
 end program gen_response_fluid

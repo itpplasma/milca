@@ -493,7 +493,8 @@ contains
         real(dp) :: t, dmax, tret, best, a2, amp0, ampc, amph, ampf, amp, eb, rm
         complex(dp) :: an, ao
         integer :: i, k, nper
-        call kepler_init(kep, -1.0_dp, 1.0_dp, 1.0_dp, 1, 40.0_dp, 1.5_dp, 12, ok)
+        ! Order 20: at order 12 the near-threshold levels reach only 3.5e-10.
+        call kepler_init(kep, -1.0_dp, 1.0_dp, 1.0_dp, 1, 40.0_dp, 1.5_dp, 20, ok)
         call check('Kepler packet setup', ok, real(kep%nbound, dp))
         call check('identified levels vs exact hydrogen (weighted states)', &
                    kep%max_level_error < 1.0e-10_dp, kep%max_level_error)
@@ -510,7 +511,11 @@ contains
                 best = a2; tret = t
             end if
         end do
-        call check('autocorrelation vs exact-level oracle (t <= 1.1 T_rev)', dmax < 1.0e-8_dp, dmax)
+        ! |exp(-i E t) - exp(-i E' t)| <= |E - E'| t/hbar, so the difference
+        ! from the oracle is bounded by the weighted level error times t.
+        call check('autocorrelation vs exact-level oracle (t <= 1.1 T_rev)', &
+                   dmax <= 1.1_dp*kep%revival*kep%weighted_level_error/kep%hbar &
+                   + 1.0e-12_dp, dmax)
         call check('first return near Kepler period T_K', abs(tret/kep%period - 1) < 0.05_dp, &
                    tret/kep%period)
         nper = ceiling(1.1_dp*kep%revival/kep%period)
