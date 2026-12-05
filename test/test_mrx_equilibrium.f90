@@ -36,13 +36,40 @@ program test_mrx_equilibrium
     call mrx_eq_solve(eq, 1e-12_dp, 10, iterations, status, verbose=.true.)
     if (status /= MRX_EQ_OK) error stop 'newton'
     if (iterations > 6) error stop 'newton is not quadratic'
-    print '(a,es10.3)', 'max |psi - 0.48| on the interface ', interface_psi_error()
-    if (.not. interface_psi_error() < 1e-4_dp) error stop 'interface is not the flux surface'
+    print '(a,es10.3)', 'max |psi - 0.48| on the interface ', interface_psi_error(eq)
+    if (.not. interface_psi_error(eq) < 1e-4_dp) error stop 'interface is not the flux surface'
     call tangent_map()
     call current_constraint()
     call pressure_jump()
     call shifted()
+    call interface_resolution()
 contains
+    subroutine interface_resolution()
+        ! Interface displacement resolved to m <= 6, below the field
+        ! resolution mpol = 8: 7 unknowns per interface, the exact Jacobian
+        ! (also its sin rows without stellarator symmetry), quadratic Newton,
+        ! and the interface on the flux surface psi = 0.48.
+        type(mrx_equilibrium_t) :: eq6
+        real(dp), allocatable :: xa(:, :, :)
+        call mrx_eq_init(eq6, 1, mpol, 0, nelem, degree, x, [1.0_dp], [0.0_dp], [mu, mu], &
+                         [0.0_dp, 0.0_dp], psi_t, psi_p, status, mint=6)
+        if (status /= MRX_EQ_OK) error stop 'init (mint)'
+        if (size(eq6%kmode) /= 7) error stop 'interface modes (mint)'
+        call check_jacobian(eq6)
+        call mrx_eq_solve(eq6, 1e-12_dp, 10, iterations, status, verbose=.true.)
+        if (status /= MRX_EQ_OK) error stop 'newton (mint)'
+        if (iterations > 6) error stop 'newton (mint) is not quadratic'
+        print '(a,es10.3)', 'mint 6: max |psi - 0.48| on the interface ', interface_psi_error(eq6)
+        if (.not. interface_psi_error(eq6) < 1e-4_dp) error stop 'interface (mint) is not the flux surface'
+        allocate (xa(1 + mpol, 4, 2))
+        xa = 0
+        xa(:, 1:2, :) = x
+        call mrx_eq_init(eq6, 1, mpol, 0, nelem, degree, xa, [1.0_dp], [0.0_dp], [mu, mu], &
+                         [0.0_dp, 0.0_dp], psi_t, psi_p, status, rsaxis=[0.0_dp], zcaxis=[0.0_dp], mint=6)
+        if (status /= MRX_EQ_OK) error stop 'init (mint, asym)'
+        call check_jacobian(eq6)
+    end subroutine
+
     subroutine shifted()
         ! The same two regions shifted up by z0 = 0.1 (Z cos (0, 0) = z0, axis
         ! at (1, z0)): without stellarator symmetry the interface must land on
@@ -150,15 +177,16 @@ contains
 
 
 
-    real(dp) function interface_psi_error() result(err)
+    real(dp) function interface_psi_error(e) result(err)
         ! psi of the exact field on the converged interface
-        complex(dp) :: c(eq%nmode), grid(eq%map(1)%ntheta, eq%map(1)%nphi)
-        real(dp) :: r(eq%map(1)%ntheta), z(eq%map(1)%ntheta)
-        c = eq%x(:, 1, 1)
-        call synthesize(eq%map(1), c, grid)
+        type(mrx_equilibrium_t), intent(in) :: e
+        complex(dp) :: c(e%nmode), grid(e%map(1)%ntheta, e%map(1)%nphi)
+        real(dp) :: r(e%map(1)%ntheta), z(e%map(1)%ntheta)
+        c = e%x(:, 1, 1)
+        call synthesize(e%map(1), c, grid)
         r = real(grid(:, 1))
-        c = eq%x(:, 2, 1)
-        call synthesize(eq%map(1), c, grid)
+        c = e%x(:, 2, 1)
+        call synthesize(e%map(1), c, grid)
         z = aimag(grid(:, 1))
         err = maxval(abs(r*bessel_j1(kr*r)*cos(lz*z) - 0.48_dp))
     end function

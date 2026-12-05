@@ -70,19 +70,26 @@ module milca_mrx_equilibrium
         real(dp) :: c_phi = 0
         ! wall seconds: region assembly, region factorisation, Jacobian columns
         real(dp) :: t_assemble = 0, t_factor = 0, t_jacobian = 0
+        ! modes of the interface displacement and of the force rows: m <= mint
+        ! of mrx_eq_init, all modes by default. Below the field resolution the
+        ! interfaces have no modes at the field truncation, whose stiffness
+        ! the truncated field underestimates.
+        integer, allocatable :: kmode(:)
     end type
 contains
     subroutine mrx_eq_init(eq, nfp, mpol, ntor, nelem, degree, x, raxis, zaxis, mu, pres, &
-                           psi_t, psi_p, status, c_out, c_in, bn, c_phi, rsaxis, zcaxis, bnc)
+                           psi_t, psi_p, status, c_out, c_in, bn, c_phi, rsaxis, zcaxis, bnc, mint)
         ! With c_out and c_in constraint (c), mu and psi_p are start values.
         ! With bn and c_phi (and c_out, c_in) the last region is the vacuum.
         ! x(:, 4, :) (R sin, Z cos in 3:4) is the case without stellarator
         ! symmetry, with the axis rsaxis, zcaxis and the cos part bnc of bn.
+        ! mint: poloidal resolution of the interface displacement (default mpol).
         type(mrx_equilibrium_t), intent(out) :: eq
         integer, intent(in) :: nfp, mpol, ntor, nelem, degree
         real(dp), intent(in) :: x(:, :, :), raxis(0:), zaxis(0:), mu(:), pres(:), psi_t(:), psi_p(:)
         integer, intent(out) :: status
         real(dp), intent(in), optional :: c_out(:), c_in(:), bn(:), c_phi, rsaxis(0:), zcaxis(0:), bnc(:)
+        integer, intent(in), optional :: mint
         integer :: i
         status = MRX_EQ_BAD_INPUT
         eq%nreg = size(x, 3)
@@ -109,6 +116,11 @@ contains
             end if
         end do
         eq%nmode = eq%map(1)%nmode
+        eq%kmode = [(i, i=1, eq%nmode)]
+        if (present(mint)) then
+            if (mint < 0 .or. mint > mpol) return
+            eq%kmode = pack(eq%kmode, eq%map(1)%m <= mint)
+        end if
         eq%asym = size(x, 2) == 4
         if (eq%asym) then
             eq%rsaxis = [(0.0_dp, i=0, ntor)]; eq%zcaxis = eq%rsaxis
@@ -275,27 +287,30 @@ contains
         ! unknowns per interface: the cos (and sin, but (0, 0)) coefficients
         ! of the displacement xi
         type(mrx_equilibrium_t), intent(in) :: eq
-        nunk = merge(2*eq%nmode - 1, eq%nmode, eq%asym)
+        nunk = merge(2*size(eq%kmode) - 1, size(eq%kmode), eq%asym)
     end function
 
     subroutine direction(eq, j, k, dx)
         ! dx(:, :): the surface coefficients of the displacement
-        ! cos(m_k theta - n_k nfp phi) (Z_theta, -R_theta) of interface j, or
-        ! for k > nmode without stellarator symmetry sin(...) of mode k - nmode + 1
+        ! cos(m theta - n nfp phi) (Z_theta, -R_theta) of interface j for mode
+        ! kmode(k), or for k > size(kmode) without stellarator symmetry sin(...)
+        ! of mode kmode(k - size(kmode) + 1)
         type(mrx_equilibrium_t), intent(in) :: eq
         integer, intent(in) :: j, k
         real(dp), intent(out) :: dx(:, :)
         real(dp), dimension(eq%map(1)%ntheta, eq%map(1)%nphi) :: rt, zt, c
+        integer :: nk
         complex(dp) :: e(eq%nmode), grid(eq%map(1)%ntheta, eq%map(1)%nphi)
         call tangent(eq%map(1), eq%x(:, :, j), rt, zt)
         e = 0
-        if (k <= eq%nmode) then
-            e(k) = 1
+        nk = size(eq%kmode)
+        if (k <= nk) then
+            e(eq%kmode(k)) = 1
         else
-            e(k - eq%nmode + 1) = 1
+            e(eq%kmode(k - nk + 1)) = 1
         end if
         call sf_synthesize(eq%map(1), e, grid)
-        c = merge(real(grid), aimag(grid), k <= eq%nmode)
+        c = merge(real(grid), aimag(grid), k <= nk)
         dx = 0
         call project(eq%map(1), c*zt, .true., dx(:, 1))
         call project(eq%map(1), -c*rt, .false., dx(2:, 2))
@@ -349,8 +364,7 @@ contains
             associate (l => maxloc(abs(f)))
                 eq%force_at(:, j) = [maxval(abs(f)), eq%map(1)%theta(l(1)), eq%map(1)%phi(l(2))]
             end associate
-            call project(eq%map(1), f, .true., res(o + 1:o + eq%nmode))
-            if (eq%asym) call project(eq%map(1), f, .false., res(o + eq%nmode + 1:o + nunk(eq)))
+            call force_rows(eq, f, res(o + 1:o + nunk(eq)))
         end do
         if (eq%current) then
             do j = 1, eq%nreg
@@ -441,7 +455,7 @@ contains
         real(dp) :: rho, dc
         integer :: iface, o
         associate (m => eq%map(1))
-            allocate (b(m%ntheta, m%nphi, 3), db(m%ntheta, m%nphi, 3), tmp(eq%nmode))
+            allocate (b(m%ntheta, m%nphi, 3), db(m%ntheta, m%nphi, 3), tmp(nunk(eq)))
             allocate (rt(m%ntheta, m%nphi), zt(m%ntheta, m%nphi), drt(m%ntheta, m%nphi), &
                       dzt(m%ntheta, m%nphi))
         end associate
@@ -454,14 +468,8 @@ contains
             if (iface <= eq%nreg - 1) then
                 ! B^2/2 outside the interface counts +, inside -
                 o = (iface - 1)*nunk(eq)
-                call project(eq%map(1), merge(-1, 1, iface == ireg)*sum(b*db, 3)/eq%scale(iface), &
-                             .true., tmp)
-                col(o + 1:o + eq%nmode) = col(o + 1:o + eq%nmode) + tmp
-                if (eq%asym) then
-                    call project(eq%map(1), merge(-1, 1, iface == ireg)*sum(b*db, 3)/eq%scale(iface), &
-                                 .false., tmp(2:))
-                    col(o + eq%nmode + 1:o + nunk(eq)) = col(o + eq%nmode + 1:o + nunk(eq)) + tmp(2:)
-                end if
+                call force_rows(eq, merge(-1, 1, iface == ireg)*sum(b*db, 3)/eq%scale(iface), tmp)
+                col(o + 1:o + nunk(eq)) = col(o + 1:o + nunk(eq)) + tmp
             end if
             if (eq%current .and. eq%vacuum .and. ireg == eq%nreg) then
                 ! vacuum: poloidal and toroidal circulation at the fixed outer surface
@@ -1090,6 +1098,22 @@ contains
         c = cmplx(0, map%m, dp)*x(:, 4)
         call sf_synthesize(map, c, grid)
         zt = zt + real(grid)
+    end subroutine
+
+    subroutine force_rows(eq, f, rows)
+        ! rows of a force f on the grid: cos coefficients of the modes kmode,
+        ! then without stellarator symmetry sin coefficients of kmode(2:)
+        type(mrx_equilibrium_t), intent(in) :: eq
+        real(dp), intent(in) :: f(:, :)
+        real(dp), intent(out) :: rows(:)
+        real(dp) :: coef(eq%nmode)
+        integer :: nk
+        nk = size(eq%kmode)
+        call project(eq%map(1), f, .true., coef)
+        rows(:nk) = coef(eq%kmode)
+        if (.not. eq%asym) return
+        call project(eq%map(1), f, .false., coef(2:))
+        rows(nk + 1:2*nk - 1) = coef(eq%kmode(2:))
     end subroutine
 
     subroutine project(map, f, cosine, coef)
