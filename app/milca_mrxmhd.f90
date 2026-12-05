@@ -1,0 +1,326 @@
+program milca_mrxmhd
+    ! Multi-region relaxed equilibrium from a SPECTRE input
+    ! (docs/equilibrium-mrxmhd.md):
+    !     milca_mrxmhd INPUT.toml [mpol ntor nelem degree nperiod [COILS CURRENTS]]
+    !                  [points=FILE] [steps=N]
+    ! Stellarator-symmetric surfaces, lconstraint 0 (mu and fluxes given) or
+    ! 3 at zero current. Free boundary (lfreebound 1) adds the vacuum region
+    ! up to the computational boundary with SPECTRE's vns, curtor and curpol. The interfaces of the input start
+    ! Newton. Writes the Newton history, mu, the poloidal fluxes and the force
+    ! residual to standard output and the interfaces to INPUT.toml.mrx. With
+    ! nperiod > 0 also a Poincare section at phi = 0 (8 lines per region over
+    ! nperiod field periods) to INPUT.toml.poincare. With a coil table and
+    ! currents (milca_coils_3d formats) a free-boundary solve takes the normal
+    ! field and the poloidal current on the computational boundary from the
+    ! coils and drops stellarator symmetry, which the input's vns assumes.
+    ! points=FILE (columns phi R Z) writes B_R B_phi B_Z there to FILE.B.
+    ! steps=N: RK4 steps per field period of the field-line map (default
+    ! 128), the same at every resolution so that residues compare.
+    use, intrinsic :: iso_fortran_env, only: dp => real64
+    use milca_import_desc_spectre, only: spectre_mrx_t, import_spectre_mrx
+    use milca_mrx_beltrami, only: mrx_field_grid, mrx_point_field_at
+    use milca_mrx_coils, only: mrx_coil_boundary
+    use milca_coils_3d, only: coil_set_t, coil_set_read, coil_read_currents
+    use milca_spline_fourier_map, only: sf_map_t, sf_map_init, sf_map_set_boundary, &
+        sf_map_centroid_axis, SF_OK
+    use milca_mrx_equilibrium, only: mrx_equilibrium_t, mrx_eq_init, mrx_eq_solve, &
+        mrx_eq_circulations, mrx_eq_check, mrx_eq_poincare, mrx_eq_periodic_orbits, &
+        mrx_eq_fixed_points, MRX_EQ_OK
+    implicit none
+    type(spectre_mrx_t) :: d
+    type(sf_map_t) :: scratch
+    type(mrx_equilibrium_t) :: eq
+    character(len=:), allocatable :: message
+    character(512) :: path, arg
+    real(dp), allocatable :: x(:, :, :), psi_t(:), psi_p(:), zero(:), c_out(:), c_in(:)
+    real(dp), allocatable :: raxis(:), zaxis(:), bnd(:, :, :), bn(:), bnc(:), xa(:, :, :), currents(:)
+    type(coil_set_t) :: coils
+    logical :: use_coils
+    character(len=:), allocatable :: points_file
+    real(dp) :: c_phi
+    integer :: mpol, ntor, nelem, degree, i, status, iterations, u, k, nb, mb, nperiod, l, ip, nreg
+    real(dp), allocatable :: pts(:, :), orb(:, :), fx(:, :, :), fb(:, :, :), fj(:, :)
+    integer :: norb, il, nstep
+    real(dp) :: t0, t1, jerr, jmin, jmax
+    integer(8) :: w0, w1, wrate
+    if (command_argument_count() < 1) error stop 'usage: milca_mrxmhd INPUT.toml [mpol ntor nelem degree]'
+    call get_command_argument(1, path)
+    call import_spectre_mrx(trim(path), d, message)
+    if (len(message) > 0) error stop message
+    mpol = d%mpol; ntor = d%ntor; nelem = 8; degree = 3; nperiod = 0
+    if (command_argument_count() >= 2) call int_arg(2, mpol)
+    if (command_argument_count() >= 3) call int_arg(3, ntor)
+    if (command_argument_count() >= 4) call int_arg(4, nelem)
+    if (command_argument_count() >= 5) call int_arg(5, degree)
+    if (command_argument_count() >= 6) call int_arg(6, nperiod)
+    use_coils = .false.
+    points_file = ''
+    nstep = 128
+    do i = 7, command_argument_count()
+        call get_command_argument(i, arg)
+        if (index(arg, 'points=') == 1) then
+            points_file = trim(arg(8:))
+        else if (index(arg, 'steps=') == 1) then
+            read (arg(7:), *) nstep
+        else if (i == 7 .and. command_argument_count() >= 8) then
+            use_coils = .true.
+        end if
+    end do
+    mpol = min(mpol, d%mpol); ntor = min(ntor, d%ntor)
+    if (d%lconstraint /= 0 .and. d%lconstraint /= 3) error stop 'lconstraint other than 0 or 3'
+    if (d%lconstraint == 3 .and. maxval(abs([d%ivolume, d%isurf])) > 1e-10_dp) &
+        error stop 'lconstraint 3 with nonzero current: sign convention not verified'
+    call sf_map_init(scratch, d%nfp, mpol, ntor, 4, degree, 0, 0, 0, status)
+    if (status /= SF_OK) error stop 'resolution'
+    nreg = d%nvol + merge(1, 0, d%freebound)
+    allocate (x(scratch%nmode, 2, nreg))
+    nb = ntor; mb = mpol
+    allocate (bnd(4, -nb:nb, 0:mb))
+    do i = 1, nreg
+        bnd = 0
+        bnd(1, :, :) = d%surf(1, -nb:nb, 0:mb, i)
+        bnd(4, :, :) = d%surf(2, -nb:nb, 0:mb, i)
+        call sf_map_set_boundary(scratch, bnd, nb, status)
+        if (status /= SF_OK) error stop 'surface'
+        x(:, :, i) = scratch%y(scratch%nbasis, :, 1:2)
+        if (i == 1) then
+            allocate (raxis(0:ntor), zaxis(0:ntor))
+            call sf_map_centroid_axis(scratch, raxis, zaxis)
+        end if
+    end do
+    ! SPECTRE's tflux and pflux are cumulative and normalised by phiedge
+    psi_t = d%phiedge*(d%tflux(:nreg) - [0.0_dp, d%tflux(:nreg - 1)])
+    if (size(d%pflux) < nreg) d%pflux = [d%pflux, (0.0_dp, i=size(d%pflux) + 1, nreg)]
+    psi_p = d%phiedge*(d%pflux(:nreg) - [0.0_dp, d%pflux(:nreg - 1)])
+    zero = [(0.0_dp, i=1, nreg)]
+    call cpu_time(t0)
+    call system_clock(w0, wrate)
+    if (d%freebound) then
+        if (d%lconstraint /= 3) error stop 'free boundary needs lconstraint 3'
+        ! b^rho on the computational boundary: vns per map mode (m = 0 combines +-n)
+        allocate (bn(scratch%nmode))
+        do k = 1, scratch%nmode
+            if (scratch%m(k) == 0) then
+                bn(k) = 0
+                if (scratch%n(k) > 0) bn(k) = d%vns(scratch%n(k), 0) - d%vns(-scratch%n(k), 0)
+            else
+                bn(k) = d%vns(scratch%n(k), scratch%m(k))
+            end if
+        end do
+        if (use_coils) then
+            call get_command_argument(7, arg)
+            call coil_set_read(coils, trim(arg), status)
+            if (status /= 0) error stop 'coil table'
+            allocate (currents(coils%ncoil))
+            call get_command_argument(8, arg)
+            call coil_read_currents(trim(arg), coils%ncoil, currents, status)
+            if (status /= 0) error stop 'coil currents'
+            allocate (xa(scratch%nmode, 4, nreg), bnc(scratch%nmode))
+            xa = 0
+            xa(:, 1:2, :) = x
+            call mrx_coil_boundary(scratch, xa(:, :, nreg), coils, currents, bn, bnc, c_phi)
+            print '(a,es12.4,a,es12.4,a,es12.4)', 'coils: toroidal circulation ', c_phi, &
+                ' (input curpol ', d%curpol, ')  max |vnc|/max |vns| ', maxval(abs(bnc))/maxval(abs(bn))
+            call mrx_eq_init(eq, d%nfp, mpol, ntor, nelem, degree, xa, raxis, zaxis, [d%mu(:d%nvol), 0.0_dp], &
+                             [d%pressure(:d%nvol), 0.0_dp], psi_t, psi_p, status, c_out=zero, c_in=zero, &
+                             bn=bn, c_phi=c_phi, rsaxis=0*raxis, zcaxis=0*zaxis, bnc=bnc)
+        else
+            call mrx_eq_init(eq, d%nfp, mpol, ntor, nelem, degree, x, raxis, zaxis, [d%mu(:d%nvol), 0.0_dp], &
+                             [d%pressure(:d%nvol), 0.0_dp], psi_t, psi_p, status, c_out=zero, c_in=zero, &
+                             bn=bn, c_phi=d%curpol)
+        end if
+    else if (d%lconstraint == 3) then
+        call mrx_eq_init(eq, d%nfp, mpol, ntor, nelem, degree, x, raxis, zaxis, d%mu(:d%nvol), &
+                         d%pressure(:d%nvol), psi_t, psi_p, status, c_out=zero, c_in=zero)
+    else
+        call mrx_eq_init(eq, d%nfp, mpol, ntor, nelem, degree, x, raxis, zaxis, d%mu(:d%nvol), &
+                         d%pressure(:d%nvol), psi_t, psi_p, status)
+    end if
+    if (status /= MRX_EQ_OK) error stop 'initial state'
+    print '(a,i0,a,i0,a,i0,a,i0,a,i0)', 'regions ', nreg, '  mpol ', mpol, '  ntor ', ntor, &
+        '  elements ', nelem, '  degree ', degree
+    ! three columns spread over the interfaces and the constraint unknowns
+    call mrx_eq_check(eq, max(1, (eq%nreg*eq%nmode)/3), 1e-6_dp, jerr, status)
+    print '(a,es10.3)', 'Jacobian against central differences, max rel. ', jerr
+    call mrx_eq_solve(eq, 1e-10_dp, 20, iterations, status, verbose=.true.)
+    call cpu_time(t1)
+    call system_clock(w1)
+    print '(a,i0,a,i0,a,f8.1,a,f8.2,a)', 'status ', status, '  iterations ', iterations, '  cpu ', t1 - t0, &
+        ' s  wall (setup and solve) ', real(w1 - w0, dp)/wrate, ' s'
+    print '(a,3f9.2)', 'wall s: assembly, factorisation, Jacobian columns ', eq%t_assemble, &
+        eq%t_factor, eq%t_jacobian
+    print '(a,*(l2))', 'Cholesky factor per region ', [(eq%reg(i)%cholesky, i=1, nreg)]
+    if (eq%blend) print '(a)', 'axis region: rho^m map folds, edge-linear profile used'
+    do i = 1, nreg
+        jmin = huge(1.0_dp); jmax = -huge(1.0_dp)
+        allocate (fx(eq%map(i)%ntheta, eq%map(i)%nphi, 3), fb(eq%map(i)%ntheta, eq%map(i)%nphi, 3), &
+                  fj(eq%map(i)%ntheta, eq%map(i)%nphi))
+        do k = 1, eq%map(i)%nrad
+            call mrx_field_grid(eq%reg(i), eq%map(i), k, fx, fb, fj)
+            jmin = min(jmin, minval(fj)); jmax = max(jmax, maxval(fj))
+        end do
+        deallocate (fx, fb, fj)
+        print '(a,i2,a,2es11.3,a)', 'region ', i, '  Jacobian min, max ', jmin, jmax, &
+            merge('  (folded)', '          ', jmin*jmax <= 0)
+    end do
+    print '(a,*(es14.6))', 'mu     ', eq%mu
+    print '(a,*(es14.6))', 'psi_t  ', eq%psi_t
+    print '(a,*(es14.6))', 'psi_p  ', eq%psi_p
+    allocate (c_out(nreg), c_in(nreg))
+    call mrx_eq_circulations(eq, c_out, c_in, status)
+    print '(a,*(es14.6))', 'circulation inside  ', c_out
+    print '(a,*(es14.6))', 'circulation outside ', c_in
+    print '(a,es10.3)', 'pointwise max |[[p + B^2/2]]|/<B^2/2> ', eq%force
+    do i = 1, nreg - 1
+        print '(a,i2,a,es10.3,a,f7.4,a,f7.4)', 'interface ', i, '  pointwise max ', eq%force_at(1, i), &
+            '  at theta/pi ', eq%force_at(2, i)/acos(-1.0_dp), '  phi nfp/pi ', eq%force_at(3, i)*d%nfp/acos(-1.0_dp)
+    end do
+    open (newunit=u, file=trim(path)//'.mrx', status='replace', action='write')
+    write (u, '(a)') '# interface m n rbc zbs [rbs zbc] (cos/sin(m theta - n nfp phi))'
+    do i = 1, nreg
+        do k = 1, eq%nmode
+            write (u, '(3i5,*(es24.16))') i, eq%map(1)%m(k), eq%map(1)%n(k), eq%x(k, :, i)
+        end do
+    end do
+    close (u)
+    ! B on every third radial quadrature point of every region, for comparisons
+    open (newunit=u, file=trim(path)//'.field', status='replace', action='write')
+    write (u, '(a)') '# region R phi Z B_R B_phi B_Z'
+    do i = 1, nreg
+        allocate (fx(eq%map(i)%ntheta, eq%map(i)%nphi, 3), fb(eq%map(i)%ntheta, eq%map(i)%nphi, 3), &
+                  fj(eq%map(i)%ntheta, eq%map(i)%nphi))
+        do k = 2, eq%map(i)%nrad, 3
+            call mrx_field_grid(eq%reg(i), eq%map(i), k, fx, fb, fj)
+            do ip = 1, eq%map(i)%nphi
+                do l = 1, eq%map(i)%ntheta
+                    write (u, '(i3,6es18.9)') i, fx(l, ip, :), fb(l, ip, :)
+                end do
+            end do
+        end do
+        deallocate (fx, fb, fj)
+    end do
+    close (u)
+    if (len(points_file) > 0) call field_at_points(points_file)
+    if (status /= MRX_EQ_OK) error stop 'not converged'
+    if (nperiod > 0) then
+        allocate (pts(4, nperiod))
+        open (newunit=u, file=trim(path)//'.poincare', status='replace', action='write')
+        write (u, '(a)') '# region line R Z rho theta at phi = 0, one point per field period'
+        do i = 1, nreg
+            do l = 1, 8
+                call mrx_eq_poincare(eq, i, (l - 0.5_dp)/8, 0.0_dp, nperiod, nstep, pts, status)
+                if (status /= MRX_EQ_OK) cycle
+                do ip = 1, nperiod
+                    write (u, '(2i4,4es18.9)') i, l, pts(:, ip)
+                end do
+            end do
+        end do
+        close (u)
+        if (eq%asym) then
+            ! no symmetry lines: Newton on the 1- and 2-turn maps from seeds
+            allocate (orb(5, 40))
+            do i = 1, nreg
+                do l = 1, 2
+                    call mrx_eq_fixed_points(eq, i, l, nstep, orb, norb, status)
+                    do ip = 1, norb
+                        print '(a,i2,a,i2,a,f8.5,a,f9.6,a,f9.6,a,f10.6,a,es11.3)', 'fixed point region ', i, &
+                            '  turns ', l, '  theta/pi ', orb(2, ip)/acos(-1.0_dp), '  rho ', orb(1, ip), &
+                            '  R ', orb(3, ip), '  Z ', orb(4, ip), '  residue ', orb(5, ip)
+                    end do
+                end do
+            end do
+            deallocate (orb)
+        end if
+        ! periodic orbits of one turn on the symmetry lines theta = 0 and pi
+        allocate (orb(5, 40))
+        do i = 1, nreg
+            do l = 0, 1
+                call mrx_eq_periodic_orbits(eq, i, l*acos(-1.0_dp), 200, nstep, orb, norb, status)
+                do ip = 1, norb
+                    print '(a,i2,a,f8.5,a,f9.6,a,f9.6,a,f10.6,a,es11.3)', 'periodic orbit region ', i, &
+                        '  theta/pi ', orb(2, ip)/acos(-1.0_dp), '  rho ', orb(1, ip), '  R ', orb(3, ip), &
+                        '  Z ', orb(4, ip), '  residue ', orb(5, ip)
+                end do
+                ! lines through and around each orbit, region code 10 + i
+                open (newunit=u, file=trim(path)//'.poincare', status='old', position='append', action='write')
+                do ip = 1, norb
+                    do il = -3, 3
+                        call mrx_eq_poincare(eq, i, orb(1, ip) + 0.005_dp*il, orb(2, ip), nperiod, &
+                                             nstep, pts, status)
+                        if (status /= MRX_EQ_OK) cycle
+                        do k = 1, nperiod
+                            write (u, '(2i4,4es18.9)') 10 + i, 10*ip + il, pts(:, k)
+                        end do
+                    end do
+                end do
+                close (u)
+            end do
+        end do
+    end if
+contains
+    subroutine field_at_points(file)
+        ! B at the points (phi R Z) of file: the region and (rho, theta) of each
+        ! point by Newton on (R, Z)(rho, theta) at its phi, regions in turn
+        character(*), intent(in) :: file
+        real(dp) :: p(3), y(2), bc(3), u8(8), det, dr(2)
+        integer :: uin, uout, ios, ir, it, found, npt, nmiss, iseed
+        open (newunit=uin, file=file, status='old', action='read')
+        open (newunit=uout, file=file//'.B', status='replace', action='write')
+        write (uout, '(a)') '# phi R Z B_R B_phi B_Z (rad, m, m, T, T, T); milca_mrxmhd'
+        npt = 0; nmiss = 0
+        do
+            read (uin, '(a)', iostat=ios) arg
+            if (ios /= 0) exit
+            if (arg(1:1) == '#' .or. len_trim(arg) == 0) cycle
+            read (arg, *) p
+            found = 0
+            regions: do ir = 1, eq%nreg
+                do iseed = 0, 15
+                    y = [0.5_dp, atan2(p(3) - zaxis_at(p(1)), p(2) - raxis_at(p(1))) &
+                         + 2*acos(-1.0_dp)*iseed/16]
+                    do it = 1, 60
+                        call mrx_point_field_at(eq%reg(ir), eq%map(ir), min(max(y(1), 0.0_dp), 1.0_dp), &
+                                                y(2), p(1), bc, u8, status)
+                        dr = [u8(1) - p(2), u8(5) - p(3)]
+                        det = u8(2)*u8(7) - u8(3)*u8(6)
+                        if (abs(det) <= 0) exit
+                        y = y - [u8(7)*dr(1) - u8(3)*dr(2), -u8(6)*dr(1) + u8(2)*dr(2)]/det
+                        if (norm2(dr) < 1e-12_dp) exit
+                    end do
+                    if (y(1) >= -1e-9_dp .and. y(1) <= 1 + 1e-9_dp .and. norm2(dr) < 1e-9_dp) then
+                        found = ir
+                        exit regions
+                    end if
+                end do
+            end do regions
+            npt = npt + 1
+            if (found == 0) then
+                nmiss = nmiss + 1
+                write (uout, '(3es24.15,a)') p, '  nan nan nan'
+            else
+                write (uout, '(6es24.15)') p, bc
+            end if
+        end do
+        close (uin); close (uout)
+        print '(a,i0,a,i0,a)', 'field at ', npt, ' points (', nmiss, ' not located)'
+    end subroutine
+
+    real(dp) function raxis_at(phi)
+        real(dp), intent(in) :: phi
+        integer :: n
+        raxis_at = sum([(raxis(n)*cos(n*d%nfp*phi), n=0, ntor)])
+    end function
+
+    real(dp) function zaxis_at(phi)
+        real(dp), intent(in) :: phi
+        integer :: n
+        zaxis_at = -sum([(zaxis(n)*sin(n*d%nfp*phi), n=0, ntor)])
+    end function
+
+    subroutine int_arg(i, v)
+        integer, intent(in) :: i
+        integer, intent(out) :: v
+        call get_command_argument(i, arg)
+        read (arg, *) v
+    end subroutine
+end program milca_mrxmhd

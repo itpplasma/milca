@@ -566,13 +566,15 @@ target_sources(milca_mhd PRIVATE src/generated/milca_ideal_map_leaves.f90
     src/generated/milca_ideal_field_angle_leaves.f90
     src/generated/milca_spline_fourier_leaves.f90 src/mhd/spline_fourier_map.f90
     src/mhd/spline_fourier_flux_map.f90 src/mhd/spline_fourier_free_boundary.f90
-    src/generated/milca_mrx_beltrami_leaves.f90 src/mhd/mrx_beltrami.f90
+    src/generated/milca_mrx_beltrami_leaves.f90 src/mhd/mrx_beltrami.f90 src/mhd/mrx_equilibrium.f90
+    src/mhd/mrx_coils.f90
     src/generated/milca_ideal_seed_3d_leaves.f90
     src/generated/milca_winslow_seed_leaves.f90 src/mhd/winslow_seed.f90 src/mhd/ideal_seed_3d.f90
     src/mhd/map_3d_loop.f90 src/mhd/map_3d_force.f90 src/mhd/nested_seed_input.f90
     src/equilibrium/spline_ale.f90 src/equilibrium/label_ale.f90 src/equilibrium/label_ale_3d.f90
     src/equilibrium/label_ale_multi.f90)
 set_source_files_properties(src/generated/milca_ideal_map_leaves.f90
+    src/generated/milca_mrx_beltrami_leaves.f90
     PROPERTIES COMPILE_OPTIONS "-Wno-unused-dummy-argument")
 # Spline-Fourier map (docs/spline-fourier-map.md) against GVEC sub-steps.
 add_executable(test_spline_fourier_map test/test_spline_fourier_map.f90)
@@ -589,6 +591,19 @@ add_test(NAME mrx_beltrami_exact_field COMMAND test_mrx_beltrami)
 set_tests_properties(mrx_beltrami_exact_field PROPERTIES
     ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
 milca_test_labels(mrx_beltrami_exact_field fast CLASSES mhd TARGETS test_mrx_beltrami)
+add_executable(test_mrx_equilibrium test/test_mrx_equilibrium.f90)
+target_link_libraries(test_mrx_equilibrium PRIVATE milca)
+add_test(NAME mrx_equilibrium_two_regions COMMAND test_mrx_equilibrium)
+set_tests_properties(mrx_equilibrium_two_regions PROPERTIES
+    ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
+milca_test_labels(mrx_equilibrium_two_regions fast CLASSES mhd TARGETS test_mrx_equilibrium)
+add_executable(test_mrx_free_boundary test/test_mrx_free_boundary.f90)
+target_link_libraries(test_mrx_free_boundary PRIVATE milca)
+add_test(NAME mrx_free_boundary_qa_vacuum
+    COMMAND test_mrx_free_boundary ${CMAKE_CURRENT_SOURCE_DIR}/benchmarks/nn1_qa)
+set_tests_properties(mrx_free_boundary_qa_vacuum PROPERTIES
+    ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
+milca_test_labels(mrx_free_boundary_qa_vacuum slow CLASSES mhd TARGETS test_mrx_free_boundary)
 add_test(NAME mrx_beltrami_qa_biot_savart
     COMMAND test_mrx_beltrami ${CMAKE_CURRENT_SOURCE_DIR}/benchmarks/nn1_qa)
 set_tests_properties(mrx_beltrami_qa_biot_savart PROPERTIES
@@ -2501,6 +2516,9 @@ target_link_libraries(milca_importers PUBLIC fortnum fortio::fortio)
 target_compile_options(milca_importers PRIVATE -Wall -Wextra)
 add_executable(milca_import app/milca_import.f90)
 target_link_libraries(milca_import PRIVATE milca_importers)
+# Multi-region relaxed equilibrium from a SPECTRE input (docs/equilibrium-mrxmhd.md).
+add_executable(milca_mrxmhd app/milca_mrxmhd.f90)
+target_link_libraries(milca_mrxmhd PRIVATE milca milca_importers)
 add_executable(test_equilibrium_import test/test_equilibrium_import.f90)
 target_link_libraries(test_equilibrium_import PRIVATE milca_importers)
 add_test(NAME equilibrium_import COMMAND test_equilibrium_import
