@@ -2,7 +2,7 @@ program milca_mrxmhd
     ! Multi-region relaxed equilibrium from a SPECTRE input
     ! (docs/equilibrium-mrxmhd.md):
     !     milca_mrxmhd INPUT.toml [mpol ntor nelem degree nperiod [COILS CURRENTS]]
-    !                  [points=FILE] [steps=N]
+    !                  [points=FILE] [steps=N] [mint=K]
     ! Stellarator-symmetric surfaces, lconstraint 0 (mu and fluxes given) or
     ! 3 at zero current. Free boundary (lfreebound 1) adds the vacuum region
     ! up to the computational boundary with SPECTRE's vns, curtor and curpol. The interfaces of the input start
@@ -16,6 +16,7 @@ program milca_mrxmhd
     ! points=FILE (columns phi R Z) writes B_R B_phi B_Z there to FILE.B.
     ! steps=N: RK4 steps per field period of the field-line map (default
     ! 128), the same at every resolution so that residues compare.
+    ! mint=K: interface displacement modes m <= K < mpol (default mpol).
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_import_desc_spectre, only: spectre_mrx_t, import_spectre_mrx
     use milca_mrx_beltrami, only: mrx_field_grid, mrx_point_field_at
@@ -40,7 +41,7 @@ program milca_mrxmhd
     real(dp) :: c_phi
     integer :: mpol, ntor, nelem, degree, i, status, iterations, u, k, nb, mb, nperiod, l, ip, nreg
     real(dp), allocatable :: pts(:, :), orb(:, :), fx(:, :, :), fb(:, :, :), fj(:, :)
-    integer :: norb, il, nstep
+    integer :: norb, il, nstep, mint
     real(dp) :: t0, t1, jerr, jmin, jmax
     integer(8) :: w0, w1, wrate
     if (command_argument_count() < 1) error stop 'usage: milca_mrxmhd INPUT.toml [mpol ntor nelem degree]'
@@ -56,12 +57,15 @@ program milca_mrxmhd
     use_coils = .false.
     points_file = ''
     nstep = 128
+    mint = -1
     do i = 7, command_argument_count()
         call get_command_argument(i, arg)
         if (index(arg, 'points=') == 1) then
             points_file = trim(arg(8:))
         else if (index(arg, 'steps=') == 1) then
             read (arg(7:), *) nstep
+        else if (index(arg, 'mint=') == 1) then
+            read (arg(6:), *) mint
         else if (i == 7 .and. command_argument_count() >= 8) then
             use_coils = .true.
         end if
@@ -123,18 +127,21 @@ program milca_mrxmhd
                 ' (input curpol ', d%curpol, ')  max |vnc|/max |vns| ', maxval(abs(bnc))/maxval(abs(bn))
             call mrx_eq_init(eq, d%nfp, mpol, ntor, nelem, degree, xa, raxis, zaxis, [d%mu(:d%nvol), 0.0_dp], &
                              [d%pressure(:d%nvol), 0.0_dp], psi_t, psi_p, status, c_out=zero, c_in=zero, &
-                             bn=bn, c_phi=c_phi, rsaxis=0*raxis, zcaxis=0*zaxis, bnc=bnc)
+                             bn=bn, c_phi=c_phi, rsaxis=0*raxis, zcaxis=0*zaxis, bnc=bnc, &
+                             mint=merge(mint, mpol, mint >= 0))
         else
             call mrx_eq_init(eq, d%nfp, mpol, ntor, nelem, degree, x, raxis, zaxis, [d%mu(:d%nvol), 0.0_dp], &
                              [d%pressure(:d%nvol), 0.0_dp], psi_t, psi_p, status, c_out=zero, c_in=zero, &
-                             bn=bn, c_phi=d%curpol)
+                             bn=bn, c_phi=d%curpol, mint=merge(mint, mpol, mint >= 0))
         end if
     else if (d%lconstraint == 3) then
         call mrx_eq_init(eq, d%nfp, mpol, ntor, nelem, degree, x, raxis, zaxis, d%mu(:d%nvol), &
-                         d%pressure(:d%nvol), psi_t, psi_p, status, c_out=zero, c_in=zero)
+                         d%pressure(:d%nvol), psi_t, psi_p, status, c_out=zero, c_in=zero, &
+                         mint=merge(mint, mpol, mint >= 0))
     else
         call mrx_eq_init(eq, d%nfp, mpol, ntor, nelem, degree, x, raxis, zaxis, d%mu(:d%nvol), &
-                         d%pressure(:d%nvol), psi_t, psi_p, status)
+                         d%pressure(:d%nvol), psi_t, psi_p, status, &
+                         mint=merge(mint, mpol, mint >= 0))
     end if
     if (status /= MRX_EQ_OK) error stop 'initial state'
     print '(a,i0,a,i0,a,i0,a,i0,a,i0)', 'regions ', nreg, '  mpol ', mpol, '  ntor ', ntor, &
