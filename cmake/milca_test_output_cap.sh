@@ -8,9 +8,13 @@
 # LIMIT_BYTES of the merged stdout/stderr and the last 200 lines, and reports
 # how much was omitted. COMMAND replaces this shell (exec), so CTest sees its
 # own exit status, signals and timeouts unchanged.
+# The filter reads a FIFO rather than a process substitution, whose /dev/fd
+# path sandboxes may deny.
 limit=$1
 shift
-exec "$@" > >(LC_ALL=C awk -v limit="$limit" -v keep=200 '
+dir=$(mktemp -d "${TMPDIR:-/tmp}/milca-cap.XXXXXX") || exit 1
+mkfifo "$dir/out" || exit 1
+LC_ALL=C awk -v limit="$limit" -v keep=200 '
 {
     len = length($0) + 1
     if (kept + len <= limit) {
@@ -27,4 +31,7 @@ END {
     first = n > keep ? n - keep + 1 : 1
     printf "[milca test output cap: %d bytes (%d lines) beyond the first %d bytes; the last %d lines follow]\n", omitted, n, kept, n - first + 1
     for (i = first; i <= n; i++) print tail[i % keep]
-}') 2>&1
+}' < "$dir/out" &
+exec 3> "$dir/out"
+rm -rf "$dir"
+exec "$@" >&3 2>&1 3>&-
