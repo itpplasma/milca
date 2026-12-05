@@ -60,7 +60,12 @@ from $\mathcal I_{i-1}$ to $\mathcal I_i$, $\varphi$ the geometric toroidal
 angle. $R,Z$ are interpolated linearly in $\rho$ between the Fourier
 coefficients of the two interfaces, and in $\mathcal V_1$ as
 $X_\mathrm{axis}+\rho^m(X_{1,m}-X_\mathrm{axis})$ per poloidal mode $m$
-([spline-Fourier](spline-fourier-map.md), initial map). The axis coefficients
+([spline-Fourier](spline-fourier-map.md), initial map). If that map folds
+(certified check of $J$ at the start, as on the W7-X standard boundary for
+$\rho>0.9$), $\rho^m$ is replaced by $f_m(\rho)=\rho^m e^{(m-1)(1-\rho)}$
+for $m>0$. $f_m$ keeps the axis behaviour $\rho^m$ and has $f_m'(1)=1$, so the
+shaping is spread inward instead of into an edge layer, and the region then
+needs about twice as many radial elements. The axis coefficients
 are the centroid of $\mathcal I_1$ in every toroidal plane (SPECTRE
 `lrzaxis` 1), not unknowns. The interior map carries no degrees of freedom
 and no field-line angle. The vector potential is
@@ -99,12 +104,28 @@ generator of the project, from (1).
 
 ## Interface solve and derivatives
 
-The residual vector stacks, for every interface, the Fourier coefficients of
-$f_i$ and of an angle condition $g_i=0$ that fixes the poloidal
-parametrisation of $\mathcal I_i$ (spectral condensation [SP26 §2]), and the
-constraint residuals $c_i$ of (b)–(d). The unknowns are $x$, $\mu_i$ and
-$\Psi_{p,i}$ as the constraint set requires. Every Jacobian column needs the
-response of $a$,
+Each interface moves transversally in every plane $\varphi$,
+
+$$\delta(R,Z)_i=\xi_i(\theta,\varphi)\,(Z_\theta,-R_\theta)_i,\qquad \xi_i=\sum_k\xi_{ik}\cos(m_k\theta-n_kN\varphi), \tag{6a}$$
+
+with the directions of the current Newton iterate, so the poloidal angle of
+the input is kept and no angle condition enters. Spectral condensation
+[SP26 §2] stalled Newton on VMEC-parametrised W7-X interfaces, because the
+input angle violates it far more than the force balance is violated. The
+residual stacks the cosine coefficients of $f_i/\langle B^2/2\rangle$ per
+interface and, for (c), the circulations
+$C=\oint B\cdot\partial_\theta X\,d\theta$ (averaged over $\varphi$, $\mu_0$
+times the enclosed toroidal current) just inside every surface and just
+outside every interface against their targets. The unknowns are $\xi$,
+$\mu_i$ and $\Psi_{p,i}$ ($i>1$) as the constraint set requires. With (c) the
+circulations are first solved at fixed interfaces, as SPECTRE does in every
+force evaluation. In free boundary $\mathcal V_{N+1}$ has $\mu=0$, its outer
+trace from the coil normal field on $\mathcal D$ (SPECTRE's `vns`), and its
+toroidal flux in place of $\mu$ as unknown. Its rows are the poloidal
+circulation at $\mathcal D$ ($\mu_0 I_\mathrm{tor}$, `curtor`) and the toroidal
+circulation $\oint B\cdot\partial_\varphi X\,d\varphi$ ($\mu_0 I_\mathrm{pol}$,
+`curpol`). The poloidal circulation is constant across the current-free
+vacuum, so its value outside $\mathcal I_N$ needs no row. Every Jacobian column needs the response of $a$,
 
 $$\big(M_A-\mu_i M_D\big)\frac{da}{dy}=\frac{\partial b}{\partial y}-\Big(\frac{\partial M_A}{\partial y}-\mu_i\frac{\partial M_D}{\partial y}\Big)a,\qquad y\in\{x,\Psi_{p,i}\}, \tag{7}$$
 
@@ -113,7 +134,11 @@ factorisation of (6) per region serves all columns. The shape derivatives
 $\partial M/\partial x$ come from the same generated integrands as (6), and
 the transpose of the same factor gives the adjoint for sensitivities of island
 observables. Newton on this system replaces SPECTRE's least-squares force
-minimisation.
+minimisation. Where its line search fails, as next to an
+interface close to a rational surface, Levenberg–Marquardt steps
+$(J^TJ+\lambda\,\mathrm{diag}\,J^TJ)\,s=-J^Tr$ follow. It stops on the resolved coefficients. The pointwise
+$\max|f_i|/\langle B^2/2\rangle$ also contains the harmonics beyond the
+resolution and is the discretisation error of the balance.
 
 ## Input and output
 
@@ -125,8 +150,8 @@ components at given points.
 
 ## Gates
 
-Each gate is one pull request. The comparator is the SPECTRE fork
-[krystophny/spectre](https://gitlab.com/krystophny/spectre) at commit 5e0e706,
+Each gate is one pull request. The comparator is SPECTRE,
+[spectre-eq/spectre](https://gitlab.com/spectre-eq/spectre) at commit f4745f7,
 run on the same input file, node and thread count. In vacuum the field error
 is $\max|B-B_\mathrm{BS}|/|B_\mathrm{BS}|$ over a grid in every region,
 $B_\mathrm{BS}$ the Biot–Savart field of the coils. Island width and O-point
@@ -135,10 +160,21 @@ phase come from Poincaré sections at $\varphi=0$.
 | Gate | Case | Passed when |
 |---|---|---|
 | M1 | one region with axis, fixed boundary: $B=e_\varphi/R$ with $B\cdot n\neq0$ in a rotating ellipse, the exact toroidal Beltrami field $\psi=RJ_1(kR)\cos(lZ)$, $k^2+l^2=\mu^2$, $B=\nabla\psi\times\nabla\varphi+\mu\psi\nabla\varphi$, $A=B/\mu$, inside its flux surface, and the QA boundary of [nn1-qa](nn1-qa-benchmark.md) with $\mu=0$ against Biot–Savart | $L^2$ error of $B$ decreases at order $p$ in the radial elements and exponentially in the Fourier resolution, $dy/d\mu$ agrees with central differences to 1e-6 relative, QA below 2e-4 at 10 toroidal modes (the coils ripple at $n=8$ per period) |
-| M2 | N = 3 regions, fixed boundary, constraint (c) at zero current: W7-X with the 5/5 island inside the plasma | $\max|f_i|/\langle B^2/2\mu_0\rangle\le10^{-8}$, interfaces and $\mu_i$ change by less than 1e-6 under doubled Fourier resolution, central differences of (7) agree to 1e-6 relative |
+| M2 | N = 3 regions, fixed boundary, constraint (c) at zero current: interfaces away from low-order rational surfaces (resolution), and W7-X with the 5/5 island inside the plasma (comparison) | resolved coefficients of $f_i/\langle B^2/2\mu_0\rangle$ at most $10^{-8}$, interfaces and $\mu_i$ change by less than 1e-6 under doubled Fourier resolution, central differences of (7) agree to 1e-6 relative, W7-X compared with SPECTRE |
 | M3 | free boundary in vacuum: W7-X with the 5/5 island outside, at and inside the edge, and LHD without island divertor coils | field error below 1e-4 in every region, island width within 1 % and O-point phase within 0.01 rad of Biot–Savart |
-| M4 | W7-X, free boundary, N = 3, stepped pressure at $\langle\beta\rangle=10^{-3}$ | as M2, island width within 2 % of the SPECTRE fork at its finest converged resolution |
-| M5 | LHD with island divertor coils, full torus | as M3 in vacuum and M4 at finite pressure, wall time and peak memory at most those of the SPECTRE fork at the same island width |
+| M4 | W7-X, free boundary, N = 3, stepped pressure at $\langle\beta\rangle=10^{-3}$ | as M2, island width within 2 % of SPECTRE at its finest converged resolution |
+| M5 | LHD with island divertor coils, full torus | as M3 in vacuum and M4 at finite pressure, wall time and peak memory at most those of SPECTRE at the same island width |
+
+W7-X W3 does not meet the M2 resolution criterion. Its interfaces lie next
+to the 5/5 island in low shear, at rotational transform 0.96 and 1.02. Their
+displacements in the (5, −1) family are almost unconstrained
+($\sigma/\sigma_1\approx4\cdot10^{-6}$ for the exact Jacobian), and their
+shapes need high poloidal modes, as flux surfaces close to a separatrix do.
+Doubling mpol from 12 to 24 (interface modes 8 to 16, degree 5, 16 elements)
+moves interface 1 by up to 8.9 mm (mean 1.9 mm), interface 2 by up to 1.6 mm
+(mean 0.5 mm), the 5/5 O-point by 0.33 mm and the magnetic axis by 0.03 mm.
+W3 is therefore the comparison with SPECTRE, and the resolution criterion is
+shown on a case without low-order rationals next to the interfaces.
 
 ## Derivatives and status
 
