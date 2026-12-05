@@ -6,14 +6,13 @@ program gen_beliaev_budker
     ! r = gamma gamma' - u.u', w^2 = r^2 - 1, momenta u = p/(m c), and the
     ! test-particle coefficients on a cold background (f' = delta(u')),
     ! D^ij = U^ij(u,0)/2 and A^i = -(1/2) d U^ij/d u'_j at u' = 0, per Gamma n.
-    use fortsym, only: expr_t, sym, num, sqrt, diff, subs, engine_result_t, &
+    use fortsym, only: expr_t, sym, num, sqrt, diff, subs, &
         operator(+), operator(-), operator(*), operator(/), operator(**)
     use milca_gen_support, only: leaf_writer_t, fortsym_revision
     implicit none
     type(leaf_writer_t) :: w
     type(expr_t) :: u(3), v(3), gu, gv, r, w2, kernel(3, 3), cold_d(6), cold_a(3), full(6)
     type(expr_t) :: zero, s
-    type(engine_result_t) :: res
     integer :: i, j, k
 
     u = [sym('ux'), sym('uy'), sym('uz')]
@@ -40,9 +39,7 @@ program gen_beliaev_budker
     do i = 1, 3
         s = zero
         do j = 1, 3
-            res = diff(kernel(i, j), v(j))
-            if (.not. res%ok) error stop 'gen_beliaev_budker: derivative refused'
-            s = s + res%value
+            s = s + diff(kernel(i, j), v(j))
         end do
         cold_a(i) = -at_rest(s)/2
     end do
@@ -74,13 +71,10 @@ contains
     function at_rest(e) result(out)
         type(expr_t), intent(in) :: e
         type(expr_t) :: out
-        type(engine_result_t) :: sub
         integer :: m
         out = e
         do m = 1, 3
-            sub = subs(out, v(m), zero)
-            if (.not. sub%ok) error stop 'gen_beliaev_budker: substitution refused'
-            out = sub%value
+            out = subs(out, v(m), zero)
         end do
     end function at_rest
 
