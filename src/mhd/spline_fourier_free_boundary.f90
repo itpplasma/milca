@@ -126,9 +126,16 @@ module milca_spline_fourier_free_boundary
         ! the same boundary (every Newton step) reuses it
         type(toroidal_nystrom_t) :: op_last
         real(dp), allocatable :: op_rc(:), op_zs(:)
+        ! bordered (sf_boundary_force_t): the circulation in units of
+        ! circulation_scale is a Newton unknown with the constraint that it
+        ! equals the circulation of the plasma field on Gamma
+        real(dp) :: circulation_scale = 1
     contains
         procedure :: force => vacuum_force
         procedure :: stiffness => vacuum_stiffness
+        procedure :: parameter_terms => vacuum_circulation_terms
+        procedure :: constraint => vacuum_circulation_misfit
+        procedure :: shift_parameter => vacuum_circulation_shift
     end type
 contains
     subroutine mgrid_field(self, x, b, status)
@@ -938,6 +945,49 @@ contains
         end do
     end subroutine
 
+    subroutine vacuum_circulation_terms(self, map, fp, status)
+        ! dF/dp, p = circulation/circulation_scale, by central differences:
+        ! the force is quadratic in the circulation, so they are exact up to
+        ! roundoff
+        class(sf_vacuum_t), intent(inout) :: self
+        type(sf_map_t), intent(in) :: map
+        real(dp), intent(out) :: fp(:, :, :)
+        integer, intent(out) :: status
+        real(dp) :: fplus(2*map%nmode), fminus(2*map%nmode), c0, h
+        integer :: k
+        fp = 0
+        self%rc = map%y(map%nbasis, :, SF_R); self%zs = map%y(map%nbasis, :, SF_Z)
+        c0 = self%circulation; h = 1.0e-3_dp*self%circulation_scale
+        self%circulation = c0 + h
+        call force_vector(self, map, fplus, .true., status)
+        self%circulation = c0 - h
+        if (status == SF_OK) call force_vector(self, map, fminus, .true., status)
+        self%circulation = c0
+        if (status /= SF_OK) return
+        do k = 1, map%nmode
+            if (.not. map%fixed(map%nbasis, k, SF_R)) fp(map%nbasis, k, SF_R) = &
+                (fplus(k) - fminus(k))*self%circulation_scale/(2*h)
+            if (.not. map%fixed(map%nbasis, k, SF_Z)) fp(map%nbasis, k, SF_Z) = &
+                (fplus(map%nmode + k) - fminus(map%nmode + k))*self%circulation_scale/(2*h)
+        end do
+    end subroutine
+
+    subroutine vacuum_circulation_misfit(self, map, c, status)
+        ! (circulation of the plasma field on Gamma - circulation)/scale
+        class(sf_vacuum_t), intent(inout) :: self
+        type(sf_map_t), intent(in) :: map
+        real(dp), intent(out) :: c
+        integer, intent(out) :: status
+        call sf_vacuum_circulation(map, c, status)
+        c = (c - self%circulation)/self%circulation_scale
+    end subroutine
+
+    subroutine vacuum_circulation_shift(self, dp_)
+        class(sf_vacuum_t), intent(inout) :: self
+        real(dp), intent(in) :: dp_
+        self%circulation = self%circulation + dp_*self%circulation_scale
+    end subroutine
+
     subroutine vacuum_stiffness(self, map, h, status)
         ! dF/dc (the circulation held), symmetrised, by force_derivative or
         ! central differences in the boundary coefficients. h(2 nmode, 2 nmode), rows and
@@ -1213,23 +1263,27 @@ contains
         !$omp end parallel do
     end subroutine
 
-    subroutine sf_vacuum_circulation(map, circulation, status)
+    subroutine sf_vacuum_circulation(map, circulation, status, scale)
         ! oint B . dX/dtheta dtheta at rho = 1 (T m), mean over the planes of
-        ! the quadrature grid.
+        ! the quadrature grid; scale the same of |B . dX/dtheta|, finite also
+        ! at zero net current
         type(sf_map_t), intent(in) :: map
         real(dp), intent(out) :: circulation
         integer, intent(out) :: status
-        real(dp) :: x(3), b(3), jac, v(10)
+        real(dp), intent(out), optional :: scale
+        real(dp) :: x(3), b(3), jac, v(10), absum
         integer :: i, j, local
-        circulation = 0; status = SF_OK
+        circulation = 0; absum = 0; status = SF_OK
         do j = 1, map%nphi
             do i = 1, map%ntheta
                 call sf_map_point(map, 1.0_dp, map%theta(i), map%phi(j), x, b, jac, local, v)
                 if (local /= SF_OK) status = local
                 circulation = circulation + (b(1)*v(3) + b(3)*v(7))
+                absum = absum + abs(b(1)*v(3) + b(3)*v(7))
             end do
         end do
         circulation = circulation*2*pi/(map%ntheta*map%nphi)
+        if (present(scale)) scale = absum*2*pi/(map%ntheta*map%nphi)
     end subroutine
 
     pure function cross(a, b) result(c)
