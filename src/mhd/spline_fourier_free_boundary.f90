@@ -1009,7 +1009,12 @@ contains
         end if
         h = 0
         self%rc = map%y(map%nbasis, :, SF_R); self%zs = map%y(map%nbasis, :, SF_Z)
-        if (self%nystrom .and. .not. all(map%n == 0)) then
+        block
+            integer :: lfd
+            call get_environment_variable('MILCA_SF_FDSTIFF', length=lfd)
+            if (lfd > 0) self%differenced = .true.
+        end block
+        if (self%nystrom .and. .not. all(map%n == 0) .and. .not. self%differenced) then
             call nystrom_stiffness(self, map, h, status)
             if (status /= SF_OK) return
             do col = 1, 2*map%nmode

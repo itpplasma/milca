@@ -1304,7 +1304,7 @@ contains
         status = SF_OK
     end subroutine
 
-    subroutine sf_map_solve(map, tolerance, max_iterations, report, status, verbose, &
+    recursive subroutine sf_map_solve(map, tolerance, max_iterations, report, status, verbose, &
                             boundary, gradient_scale)
         !! Newton with lambda at its exact minimum before every step, so the
         !! joint step on the gradient (g_X, 0) is the Newton step of the
@@ -1351,6 +1351,12 @@ contains
         ! Powell dogleg trust region on |g|^2 (MILCA_SF_DOGLEG): Newton step,
         ! Cauchy step along -J^T g, radius from actual/predicted decrease
         logical :: dl_mode
+        ! nonlinear elimination (MILCA_SF_NESTED): Newton on the boundary,
+        ! the interior solved exactly at every trial boundary
+        logical :: nested
+        type(sf_map_report_t) :: inner_report
+        logical, allocatable :: fixed_keep(:, :, :)
+        integer :: inner_status
         ! relabelling gauge of the surfaces next to the boundary (slots
         ! nbasis - ngs .. nbasis - 1), one block per slot
         real(dp), allocatable :: tgi(:, :, :)
@@ -1394,6 +1400,8 @@ contains
             integer :: lenv
             call get_environment_variable('MILCA_SF_DOGLEG', length=lenv)
             dl_mode = lenv > 0 .and. present(boundary)
+            call get_environment_variable('MILCA_SF_NESTED', length=lenv)
+            nested = lenv > 0 .and. present(boundary)
         end block
         block
             character(8) :: vv
@@ -1595,10 +1603,21 @@ contains
                     call boundary%shift_parameter(dpar)
                 end if
                 alpha = 1
-                do backtrack = 1, merge(12, 1, present(boundary) .and. delta == 0)
+                do backtrack = 1, merge(12, 1, present(boundary) .and. (delta == 0 .or. nested))
                     map%y = y0
                     call add_step(map, alpha*d)
                     if (map%harmonic) map%y(1, 2:, SF_LAMBDA) = map%y(1, 2:, SF_LAMBDA) + alpha*dl(2:)
+                    if (nested) then
+                        ! the boundary part of the step, then the interior at
+                        ! that boundary: the relabelling valley of the interior
+                        ! is left to the fixed-boundary solve, where the
+                        ! boundary pins it
+                        fixed_keep = map%fixed
+                        map%fixed(map%nbasis, :, SF_R:SF_Z) = .true.
+                        call sf_map_solve(map, tolerance, 60, inner_report, inner_status, &
+                            gradient_scale=report%initial_gradient)
+                        map%fixed = fixed_keep
+                    end if
                     t0 = wall_seconds()
                     call sf_map_eliminate_lambda(map, local)
                     report%lambda_solves = report%lambda_solves + 1
