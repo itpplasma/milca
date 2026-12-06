@@ -140,6 +140,8 @@ program nested_equilibrium
     ! > 0: the free boundary is solved at map_mpol - 4, - 8, ... down to
     ! free_mpol_start first, and each level starts from the one below
     integer :: free_mpol_start
+    ! the plasma current of the free boundary as a Newton unknown
+    logical :: free_bordered
     ! exterior field of the force: 'sources' (point sources) or 'nystrom'
     ! (boundary integral equation on a uniform grid of the boundary,
     ! vacuum_nystrom_grid = theta, phi per period; 0: default)
@@ -192,7 +194,7 @@ program nested_equilibrium
         current_type, n_knots, profile_knots, iota_values, iota_slopes, pressure_values, &
         pressure_slopes, current_values, current_slopes, map_ntor, fourier_tolerance, mesh_tolerance, &
         iota_nodes, iota_tolerance, free_boundary, mgrid_file, extcur, mgrid_degree, &
-        vacuum_alpha, vacuum_sources, vacuum_tolerance, vacuum_stiffness_every, free_mpol_start, &
+        vacuum_alpha, vacuum_sources, vacuum_tolerance, vacuum_stiffness_every, free_mpol_start, free_bordered, &
         vacuum_method, vacuum_nystrom_grid, coupling_margin, vacuum, chart, parallel_damping, discretisation, radial_elements, &
         map_mpol, lambda_form, angular_points, raxis_cc, zaxis_cs, direction, cemv_chart, &
         deck_raxis_cc, deck_zaxis_cs
@@ -210,6 +212,7 @@ program nested_equilibrium
     iota_nodes = -1; iota_tolerance = 1e-4_dp
     free_boundary = .false.; mgrid_file = ''; extcur = 0; mgrid_degree = 5
     vacuum_alpha = 0.6_dp; vacuum_sources = 0; vacuum_tolerance = 0; vacuum_stiffness_every = 1; free_mpol_start = 6
+    free_bordered = .true.
     vacuum_method = 'sources'; vacuum_nystrom_grid = 0
     coupling_margin = 0.5_dp; vacuum = 'auto'; chart = 'cylindrical'
     iota_type = 'power_series'; pressure_type = 'power_series'; current_type = 'power_series'
@@ -573,10 +576,17 @@ contains
         type(sf_map_report_t), intent(inout) :: sf_report
         type(sf_mgrid_field_t) :: coils
         type(sf_vacuum_t) :: vac
-        real(dp) :: gamma_old, gscale, gamma_new, f_new, gamma_prev, f_prev, tol_pass
+        real(dp) :: gamma_old, gscale, gamma_new, f_new, gamma_prev, f_prev, tol_pass, gamma_scale
         integer :: local, k, pass
-        if (free_mpol_start > 0 .and. sf%mpol > free_mpol_start) &
+        logical :: warm
+        type(sf_map_report_t) :: inner
+        warm = free_mpol_start > 0 .and. sf%mpol > free_mpol_start
+        if (warm) then
             call free_boundary_start(sf, sf_report)
+            ! the interior at the coarse boundary, the higher modes included
+            call sf_map_solve(sf, tolerance, max_iterations, inner, local, verbose=sf_verbose(), &
+                gradient_scale=sf_report%initial_gradient)
+        end if
         ! with vacuum_tolerance, the sources are refined on the solved
         ! boundary and the solve repeated until its misfit is within it
         do pass = 1, 3
@@ -587,15 +597,28 @@ contains
             ! Newton at a held plasma current, then the next current by secant
             ! steps on the solution's current, until they agree to the tolerance
             vac%hold_circulation = .true.
-            call sf_vacuum_circulation(sf, vac%circulation, local)
+            call sf_vacuum_circulation(sf, vac%circulation, local, gamma_scale)
+            ! the circulation as a Newton unknown (bordered system) instead of
+            ! secant passes, each a Newton solve of its own
+            vac%bordered = free_bordered
+            vac%circulation_scale = max(tiny(1.0_dp), gamma_scale)
             tol_pass = tolerance
             do k = 1, 30
                 if (k == 1) then
-                    call relaxed_free_solve(sf, vac, sf_report, gscale)
+                    solve_status = SF_NOT_CONVERGED
+                    if (warm) then
+                        ! from the coarse free boundary plain Newton takes 7
+                        ! steps at mpol 10 instead of 16 relaxed ones, but
+                        ! stalls on some decks: 8 steps, else the relaxation
+                        gscale = sf_report%initial_gradient
+                        call sf_map_solve(sf, tolerance, 8, sf_report, solve_status, &
+                            verbose=sf_verbose(), boundary=vac, gradient_scale=gscale)
+                    end if
+                    if (solve_status /= SF_OK) call relaxed_free_solve(sf, vac, sf_report, gscale)
                 else
                     ! the next secant step moves the state by about the
                     ! current misfit, so a tighter gradient is wasted
-                    tol_pass = max(tolerance, 1e-2_dp*abs(f_new/gamma_old))
+                    tol_pass = max(tolerance, 1e-2_dp*abs(f_new/gamma_scale))
                     call sf_map_solve(sf, tol_pass, max_iterations, sf_report, solve_status, &
                         verbose=sf_verbose(), boundary=vac, gradient_scale=gscale)
                 end if
@@ -605,9 +628,9 @@ contains
                 f_new = gamma_new - gamma_old
                 print '(a,i0,a,i0,a,i0,a,f9.2,a,es20.12,es10.2)', 'spline_fourier free boundary: status ', &
                     solve_status, ', Newton ', sf_report%iterations, ', vacuum fits ', vac%solves, &
-                    ', vacuum s ', vac%field_seconds, ', circulation T m ', gamma_new, f_new/gamma_old
+                    ', vacuum s ', vac%field_seconds, ', circulation T m ', gamma_new, f_new/gamma_scale
                 if (solve_status /= SF_OK .and. solve_status /= SF_NOT_CONVERGED) exit
-                if (abs(f_new) <= tolerance*abs(gamma_old) .and. tol_pass <= tolerance) exit
+                if (abs(f_new) <= tolerance*gamma_scale .and. tol_pass <= tolerance) exit
                 if (k == 1 .or. f_new == f_prev) then
                     vac%circulation = gamma_new
                 else
