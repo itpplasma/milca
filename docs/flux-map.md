@@ -13,7 +13,10 @@ section 4.
 l'envers. VMEC solves for the map from flux coordinates to physical space,
 CEMV for the map from physical space to flux coordinates. The section is
 discretised by splines on a disc O-grid, the toroidal direction by a
-trigonometric basis. Comparisons are written "CEMV vs VMEC".
+trigonometric basis. Section 6 gives the alternative spline-Fourier
+discretisation on a chart. Comparisons are written "CEMV vs VMEC". History
+of both directions in stellarator design and their trade-offs for
+optimisation: [equilibrium-map-history.md](equilibrium-map-history.md).
 
 ## 1. Formulation
 
@@ -136,6 +139,12 @@ field from B_φ/B_pol of order one avoids this (section 5).
 At the same error of B, the pointwise force residual grows with the guide
 field: a first-order current J_h times a strong toroidal field. The part
 along B×∇s grows most.
+
+The spline-Fourier basis (section 6) uses pointwise B without projection.
+On QA (B_φ/B_pol ≈ R/(ι a) ≈ 14) its W and s = 0.5 surface agree with the
+Lagrangian direction on the same basis to 10⁻¹⁵ and 0.06 µm, so locking
+does not limit the energy there. Its force residual is not
+measured: `milca_flux_map_force` evaluates the O-grid map only.
 
 ## 4. Discretisation and code
 
