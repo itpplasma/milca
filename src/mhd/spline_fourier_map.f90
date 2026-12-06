@@ -1456,7 +1456,9 @@ contains
             do attempt = 1, 60
                 t0 = wall_seconds()
                 fac = ab
-                fac(1, :) = diag*(1 + delta)
+                ! the shift scales |diag|: the exterior stiffness can make a
+                ! boundary diagonal negative, and diag (1 + delta) keeps it so
+                fac(1, :) = diag + delta*abs(diag)
                 call dpbtrf('L', n, kd, fac, kd + 1, info)
                 report%factorizations = report%factorizations + 1
                 if (info == 0 .and. map%harmonic) then
@@ -1481,7 +1483,7 @@ contains
                     cycle
                 end if
                 ! model decrease with the undamped H: -g.d/2 + delta d.diag.d/2
-                predicted = -0.5_dp*dot_product(gv, d) + 0.5_dp*delta*sum(diag*d**2)
+                predicted = -0.5_dp*dot_product(gv, d) + 0.5_dp*delta*sum(abs(diag)*d**2)
                 if (present(boundary)) d(gidx) = matmul(tgauge, d(gidx))
                 y0 = map%y
                 if (bord) then
