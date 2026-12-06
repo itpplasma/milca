@@ -10,7 +10,7 @@ module milca_gs_direct
         sparse_destroy, sparse_solve_block, sparse_factor_stats, &
         sparse_factor_stats_t, sparse_options_t, fortsparse_status_t, status_ok, &
         FORTSPARSE_BACKEND_UNAVAILABLE, &
-        FORTSPARSE_BACKEND_NATIVE, FORTSPARSE_SYM_SPD, FORTSPARSE_SYM_INDEFINITE, &
+        FORTSPARSE_BACKEND_NATIVE, FORTSPARSE_SYM_SPD, FORTSPARSE_TRIANGLE_LOWER, FORTSPARSE_SYM_INDEFINITE, &
         FORTSPARSE_ORDER_AMD, FORTSPARSE_ORDER_ND
     implicit none
     private
@@ -98,6 +98,7 @@ contains
         direct%solver%options%device = -1
         if (present(device)) direct%solver%options%device = device
         direct%solver%options%symmetry = FORTSPARSE_SYM_SPD
+        direct%solver%options%triangle = FORTSPARSE_TRIANGLE_LOWER
         if (present(symmetry)) direct%solver%options%symmetry = symmetry
         if (present(ordering)) direct%solver%options%ordering = ordering
         ! Record the requested CPU thread budget for the retained factor.
