@@ -5,6 +5,18 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
     set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
 endif()
 project(milca LANGUAGES Fortran C)
+# Release builds take the fastest code for the host: its vector units and the
+# fast-math reassociation, except finite-math-only, which would remove the
+# ieee_is_finite checks of folded maps and failed solves. The dependencies
+# built here (FortFEM, FortNum, FortSparse) inherit the flags; the MILCA layer
+# libraries keep -fno-fast-math -ffp-contract=off, under which ten fast tests
+# with roundoff-level and solver-path checks pass.
+option(MILCA_FAST "native vector units and fast math in Release builds" ON)
+if(MILCA_FAST)
+    set(milca_fast_flags "-march=native -fno-math-errno -fno-trapping-math -fno-signed-zeros -fassociative-math -freciprocal-math -ffp-contract=fast")
+    string(APPEND CMAKE_Fortran_FLAGS_RELEASE " ${milca_fast_flags} -fno-protect-parens")
+    string(APPEND CMAKE_C_FLAGS_RELEASE " ${milca_fast_flags}")
+endif()
 
 # gfortran < 13 mis-optimizes an allocatable left-hand side of `x = matmul(...)`
 # at -O1 and above: the inlined matmul does not reallocate x and writes past
