@@ -22,8 +22,7 @@ module milca_spline_fourier_map
         sf_point_hessian, sf_point_field
     use milca_ideal_seed_3d, only: toroidal_profile_t
     use milca_inertia_newton, only: inertia_newton_t, inertia_newton_accept
-    use omp_lib, only: omp_lock_kind, omp_init_lock, omp_set_lock, omp_unset_lock, &
-        omp_destroy_lock
+    use omp_lib, only: omp_get_max_threads
     implicit none
     private
     public :: sf_map_t, sf_map_init, sf_map_set_profiles, sf_map_set_boundary
@@ -899,21 +898,22 @@ contains
         !!     sum_ij h(i,j) f_k(i,j) f_k'(i,j)
         !!         = 2 Re[A_k A_k' H(k + k') + A_k conj(A_k') H(k - k')]
         !! with f_k = Re/Im(F_k e^(i phi_k)), A_k = F_k/2 (cos) or F_k/(2i) (sin)
-        !! and H the 2D discrete transform of h (point_classes). Radial points
-        !! run in parallel within a colour of elements p + 1 apart, and the
-        !! points of one element scatter under its lock. Harmonic lambda: ab holds the
-        !! R, Z block, border(g, k) the R, Z - lambda block and corner(k, k')
-        !! the lambda block (lambda_only: corner alone).
+        !! and H the 2D discrete transform of h (point_classes). A batch of
+        !! radial points forms its classes in parallel, then each thread adds
+        !! whole mode columns kk of all its points: every target column of ab,
+        !! border and corner belongs to one mode, so no two threads share one.
+        !! Harmonic lambda: ab holds the R, Z block, border(g, k) the
+        !! R, Z - lambda block and corner(k, k') the lambda block (lambda_only:
+        !! corner alone).
         type(sf_map_t), intent(in) :: map
         real(dp), intent(out) :: ab(:, :)
         logical, intent(in) :: lambda_only
         real(dp), intent(out), optional :: border(:, :), corner(:, :)
-        real(dp), allocatable :: gc(:, :, :, :), tth(:, :), tph(:, :), work(:)
-        integer, allocatable :: sel(:), pts(:)
-        integer(omp_lock_kind), allocatable :: locks(:)
-        real(dp) :: va(map%nmode), vb(map%nmode)
-        integer :: r, i, u, c, cc, k, kk, aa, bb, e, color, nv, kd, row, ee, npt, ip
-        integer :: ulo, f, ff, slot, mm, nn, mt, ntt
+        real(dp), allocatable :: gcb(:, :, :, :, :), vab(:, :, :, :), tth(:, :), tph(:, :)
+        real(dp), allocatable :: work(:)
+        integer, allocatable :: sel(:)
+        integer :: r, i, u, k, kk, nv, kd, row, nb, nbat, r0, ib, f, flo, fhi
+        integer :: ulo, slot, mm, nn, mt, ntt, aa, c
         nv = merge(1, map%nband, lambda_only)*map%nmode
         kd = (map%degree + 1)*nv - 1
         if (.not. (map%harmonic .and. lambda_only)) ab = 0
@@ -923,6 +923,8 @@ contains
         end if
         ulo = merge(9, 1, lambda_only)
         sel = [(u, u=ulo, 10)]
+        ! fields in the band: R, Z (harmonic), lambda alone, or all three
+        flo = merge(3, 1, lambda_only); fhi = merge(2, 3, map%harmonic)
         ! cos/sin(M theta_i), M = 0..2 mpol, and cos/sin(N nfp phi_j), |N| <= 2 ntor
         mt = 2*map%mpol + 1; ntt = 4*map%ntor + 1
         allocate (tth(2*mt, map%ntheta), tph(2*ntt, map%nphi))
@@ -933,57 +935,34 @@ contains
             tph(1 + nn + 2*map%ntor, :) = cos(nn*map%nfp*map%phi)
             tph(ntt + 1 + nn + 2*map%ntor, :) = sin(nn*map%nfp*map%phi)
         end do
-        allocate (locks(map%nelem), pts(map%nrad))
-        do ee = 1, map%nelem
-            call omp_init_lock(locks(ee))
-        end do
-        do color = 0, map%degree
-            ! all radial points of this colour's elements in parallel; points
-            ! of one element share its slots, so their scatter takes its lock
-            npt = 0
-            do r = 1, map%nrad
-                if (mod(map%elem(r), map%degree + 1) == color) then
-                    npt = npt + 1
-                    pts(npt) = r
-                end if
-            end do
-            !$omp parallel default(shared) private(ip, r, e, gc, work, va, vb, c, cc, f, ff, aa, bb, &
-            !$omp k, kk)
-            allocate (gc(map%nmode, map%nmode, 5, 5), work(point_work_size(map, size(sel))))
+        nb = min(map%nrad, omp_get_max_threads())
+        allocate (gcb(map%nmode, map%nmode, 5, 5, nb), vab(map%nmode, 0:map%degree, 5, nb))
+        do r0 = 1, map%nrad, nb
+            nbat = min(nb, map%nrad - r0 + 1)
+            !$omp parallel default(shared) private(ib, r, work, kk, aa, c, k)
+            allocate (work(point_work_size(map, size(sel))))
             !$omp do schedule(dynamic)
-            do ip = 1, npt
-                r = pts(ip)
-                call point_classes(map, r, sel, tth, tph, gc, work)
-                e = map%elem(r)
-                call omp_set_lock(locks(e))
-                if (map%harmonic) then
-                    call harmonic_blocks(r, e, gc)
-                else
-                    do cc = merge(5, 1, lambda_only), 5
-                        do c = merge(5, 1, lambda_only), 5
-                            f = cfield(c); ff = cfield(cc)
-                            do bb = 0, map%degree
-                                do kk = 1, map%nmode
-                                    vb(kk) = map%psi(bb, crho(cc), map%m(kk), r)
-                                end do
-                                do aa = bb, map%degree
-                                    do k = 1, map%nmode
-                                        va(k) = map%psi(aa, crho(c), map%m(k), r)
-                                    end do
-                                    call add_block(e + aa, e + bb, f, ff, va, vb, gc(:, :, c, cc))
-                                end do
-                            end do
+            do ib = 1, nbat
+                r = r0 + ib - 1
+                call point_classes(map, r, sel, tth, tph, gcb(:, :, :, :, ib), work)
+                do c = 1, 5
+                    do aa = 0, map%degree
+                        do k = 1, map%nmode
+                            vab(k, aa, c, ib) = map%psi(aa, crho(c), map%m(k), r)
                         end do
                     end do
-                end if
-                call omp_unset_lock(locks(e))
+                end do
             end do
             !$omp end do
-            deallocate (gc, work)
+            deallocate (work)
+            !$omp do schedule(dynamic)
+            do kk = 1, map%nmode
+                do ib = 1, nbat
+                    call add_column(r0 + ib - 1, kk, gcb(:, :, :, :, ib), vab(:, :, :, ib))
+                end do
+            end do
+            !$omp end do
             !$omp end parallel
-        end do
-        do ee = 1, map%nelem
-            call omp_destroy_lock(locks(ee))
         end do
         if (map%harmonic) then
             corner(1, :) = 0; corner(:, 1) = 0; corner(1, 1) = 1
@@ -1006,64 +985,58 @@ contains
             end do
         end do
     contains
-        subroutine add_block(slot, slot2, f, ff, va, vb, gcc)
-            !! Rows (slot, f), columns (slot2, ff), slot >= slot2, lower part.
+        subroutine add_column(r, kk, gc, va)
+            !! All columns of mode kk that radial point r adds to: band columns
+            !! (slot e + bb, kk, ff) below the diagonal, border and corner
+            !! column kk. The class sums over cc are formed once per column,
+            !! so each band entry is read and written once per point.
             !! Arguments, not host association: the callers' locals are
             !! OpenMP-private.
-            integer, intent(in) :: slot, slot2, f, ff
-            real(dp), intent(in) :: va(:), vb(:), gcc(:, :)
-            integer :: k0, kk, row0, col
-            ! rows of one (slot, field) are contiguous in the band column
-            row0 = index_of(slot, 1, f)
-            do kk = 1, map%nmode
-                col = index_of(slot2, kk, ff)
-                k0 = max(1, col - row0 + 1)
-                if (k0 > map%nmode) cycle
-                ab(1 + row0 + k0 - 1 - col:row0 + map%nmode - col, col) = &
-                    ab(1 + row0 + k0 - 1 - col:row0 + map%nmode - col, col) &
-                    + vb(kk)*va(k0:)*gcc(k0:, kk)
-            end do
-        end subroutine
-
-        subroutine harmonic_blocks(r, e, gc)
-            !! R, Z band, border and corner of one radial point.
-            integer, intent(in) :: r, e
-            real(dp), intent(in) :: gc(:, :, :, :)
-            integer :: k, kk, aa, bb, c, cc, row
-            real(dp) :: local(map%nmode, map%nmode), va(map%nmode), vb(map%nmode)
-            do kk = 1, map%nmode
-                vb(kk) = map%rpow(map%m(kk), r)
-            end do
-            do k = 1, map%nmode
-                do kk = 1, map%nmode
-                    local(k, kk) = map%rpow(map%m(k), r)*vb(kk)*gc(k, kk, 5, 5)
+            integer, intent(in) :: r, kk
+            real(dp), intent(in) :: gc(:, :, :, :), va(:, 0:, :)
+            integer, parameter :: cfirst(3) = [1, 3, 5], clast(3) = [2, 4, 5]
+            real(dp) :: t(map%nmode, 5), vb, rk(map%nmode)
+            integer :: e, ff, f, bb, aa, c, cc, col, row0, k0, k, lo, hi
+            e = map%elem(r)
+            if (map%harmonic) then
+                do k = 1, map%nmode
+                    rk(k) = map%rpow(map%m(k), r)
                 end do
-            end do
-            !$omp critical (sf_corner)
-            corner = corner + local
-            !$omp end critical (sf_corner)
-            if (lambda_only) return
-            do c = 1, 4
-                do aa = 0, map%degree
-                    do k = 1, map%nmode
-                        va(k) = map%psi(aa, crho(c), map%m(k), r)
-                        row = index_of(e + aa, k, cfield(c))
-                        border(row, :) = border(row, :) + va(k)*vb*gc(k, :, c, 5)
+                corner(:, kk) = corner(:, kk) + rk*rk(kk)*gc(:, kk, 5, 5)
+                if (lambda_only) return
+                do c = 1, 4
+                    do aa = 0, map%degree
+                        row0 = index_of(e + aa, 1, cfield(c))
+                        border(row0:row0 + map%nmode - 1, kk) = &
+                            border(row0:row0 + map%nmode - 1, kk) &
+                            + rk(kk)*va(:, aa, c)*gc(:, kk, c, 5)
                     end do
                 end do
-            end do
-            do cc = 1, 4
-                do c = 1, 4
-                    do bb = 0, map%degree
-                        do kk = 1, map%nmode
-                            vb(kk) = map%psi(bb, crho(cc), map%m(kk), r)
+            end if
+            do ff = flo, fhi
+                do bb = 0, map%degree
+                    col = index_of(e + bb, kk, ff)
+                    t = 0
+                    do cc = cfirst(ff), clast(ff)
+                        vb = map%psi(bb, crho(cc), map%m(kk), r)
+                        do c = cfirst(flo), clast(fhi)
+                            t(:, c) = t(:, c) + vb*gc(:, kk, c, cc)
                         end do
-                        do aa = bb, map%degree
-                            do k = 1, map%nmode
-                                va(k) = map%psi(aa, crho(c), map%m(k), r)
-                            end do
-                            call add_block(e + aa, e + bb, cfield(c), cfield(cc), va, vb, &
-                                gc(:, :, c, cc))
+                    end do
+                    do aa = bb, map%degree
+                        do f = flo, fhi
+                            row0 = index_of(e + aa, 1, f)
+                            k0 = max(1, col - row0 + 1)
+                            if (k0 > map%nmode) cycle
+                            lo = 1 + row0 + k0 - 1 - col; hi = row0 + map%nmode - col
+                            if (cfirst(f) == clast(f)) then
+                                ab(lo:hi, col) = ab(lo:hi, col) &
+                                    + va(k0:, aa, cfirst(f))*t(k0:, cfirst(f))
+                            else
+                                ab(lo:hi, col) = ab(lo:hi, col) &
+                                    + va(k0:, aa, cfirst(f))*t(k0:, cfirst(f)) &
+                                    + va(k0:, aa, clast(f))*t(k0:, clast(f))
+                            end if
                         end do
                     end do
                 end do
@@ -1107,7 +1080,6 @@ contains
         real(dp) :: re, im
         real(dp) :: pa(-2*map%ntor:2*map%ntor, -2*map%mpol:2*map%mpol)
         real(dp) :: pb(-2*map%ntor:2*map%ntor, -2*map%mpol:2*map%mpol)
-        real(dp) :: gt(map%nmode, map%nmode)
         integer :: first(0:map%mpol), nlo, nhi
         integer :: qu(10), nsel, np, mt, ntt, i, j, pu, puu, u, uu, p, k, kk, c, cc
         integer :: o, mm, nn
@@ -1160,11 +1132,13 @@ contains
         do mm = map%mpol, 0, -1
             first(mm) = merge(1, 1 + map%ntor + 1 + (mm - 1)*(2*map%ntor + 1), mm == 0)
         end do
+        ! every ordered pair (u, u') adds its own block: the transpose of
+        ! pair (u, u') is pair (u', u) at the conjugate H, so no block is
+        ! transposed and every sum runs down contiguous columns
         gc = 0
-        p = 0
         do puu = 1, nsel
-            do pu = 1, puu
-                p = p + 1
+            do pu = 1, nsel
+                p = min(pu, puu) + max(pu, puu)*(max(pu, puu) - 1)/2
                 u = sel(pu); uu = sel(puu)
                 c = uclass(u); cc = uclass(uu)
                 ! pa(N, M) = Re(i^(q+q') H(M, N)), pb(N, M) = Re(i^(q-q') H(M, N))
@@ -1180,13 +1154,12 @@ contains
                     do mm = 0, map%mpol
                         k = first(mm)
                         nlo = map%n(k); nhi = map%ntor
-                        gt(k:k + nhi - nlo, kk) = 2*weight*ar(kk, uu)*ar(k:k + nhi - nlo, u) &
+                        gc(k:k + nhi - nlo, kk, c, cc) = gc(k:k + nhi - nlo, kk, c, cc) &
+                            + 2*weight*ar(kk, uu)*ar(k:k + nhi - nlo, u) &
                             *(pa(nlo + map%n(kk):nhi + map%n(kk), mm + map%m(kk)) &
                             + pb(nlo - map%n(kk):nhi - map%n(kk), mm - map%m(kk)))
                     end do
                 end do
-                gc(:, :, c, cc) = gc(:, :, c, cc) + gt
-                if (pu /= puu) gc(:, :, cc, c) = gc(:, :, cc, c) + transpose(gt)
             end do
         end do
     contains
