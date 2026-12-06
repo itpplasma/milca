@@ -95,6 +95,10 @@ program nested_equilibrium
     real(dp) :: rbc(-nmax:nmax, 0:mmax), rbs(-nmax:nmax, 0:mmax)
     real(dp) :: zbc(-nmax:nmax, 0:mmax), zbs(-nmax:nmax, 0:mmax)
     real(dp) :: iota(0:kmax), pressure(0:kmax), current(0:kmax)
+    ! spline_fourier free boundary, power-series iota: when nonzero, the free
+    ! boundary is solved at iota_start first and continued to iota, for a deck
+    ! whose boundary belongs to iota_start rather than to iota
+    real(dp) :: iota_start(0:kmax)
     character(16) :: iota_type, pressure_type, current_type
     integer :: n_knots
     real(dp) :: profile_knots(knot_max), iota_values(knot_max), iota_slopes(knot_max)
@@ -193,14 +197,14 @@ program nested_equilibrium
         current_tolerance, iota_type, pressure_type, &
         current_type, n_knots, profile_knots, iota_values, iota_slopes, pressure_values, &
         pressure_slopes, current_values, current_slopes, map_ntor, fourier_tolerance, mesh_tolerance, &
-        iota_nodes, iota_tolerance, free_boundary, mgrid_file, extcur, mgrid_degree, &
+        iota_nodes, iota_tolerance, free_boundary, iota_start, mgrid_file, extcur, mgrid_degree, &
         vacuum_alpha, vacuum_sources, vacuum_tolerance, vacuum_stiffness_every, free_mpol_start, free_bordered, &
         vacuum_method, vacuum_nystrom_grid, coupling_margin, vacuum, chart, parallel_damping, discretisation, radial_elements, &
         map_mpol, lambda_form, angular_points, raxis_cc, zaxis_cs, direction, cemv_chart, &
         deck_raxis_cc, deck_zaxis_cs
 
     nfp = 1; mpol = 1; ntor = 0; phiedge = 1
-    rbc = 0; rbs = 0; zbc = 0; zbs = 0; iota = 0; pressure = 0
+    rbc = 0; rbs = 0; zbc = 0; zbs = 0; iota = 0; pressure = 0; iota_start = 0
     boundary_nodes = -1; degree = 3; tolerance = 1e-8_dp; max_iterations = 200
     angle_mpol = -1; ladder_nodes = -1; ladder_degree = 0
     parallel_damping = 1.0e-2_dp
@@ -472,7 +476,7 @@ contains
         type(sf_map_t) :: sf
         type(sf_map_report_t) :: sf_report
         real(dp) :: raxis_n(0:nmax), zaxis_n(0:nmax), current_edge, x(3), b(3), jac, fold_bound
-        logical :: folded_map
+        logical :: folded_map, continued
         integer :: mp, nt, k
         if (prescribe_current .or. chart /= 'cylindrical') &
             error stop 'nested_equilibrium: spline_fourier needs prescribed iota and the ' &
@@ -513,6 +517,8 @@ contains
             return
         end if
         if (direction /= 'vmec') error stop 'nested_equilibrium: direction is vmec or cemv'
+        continued = free_boundary .and. any(iota_start /= 0) .and. iota_type == 'power_series'
+        if (continued) call set_iota_mix(sf, 0.0_dp)
         if (stationary) then
             call sf_pressure_continuation(sf, sf_report, solve_status)
         else
@@ -521,7 +527,11 @@ contains
         end if
         if (solve_status /= SF_OK) print '(a,i0)', 'spline_fourier: Newton status ', solve_status
         if (solve_status == SF_FOLDED) call fail('spline_fourier: the start map folds')
-        if (free_boundary) call spline_fourier_free_boundary(sf, sf_report)
+        if (continued) then
+            call free_iota_continuation(sf, sf_report)
+        else if (free_boundary) then
+            call spline_fourier_free_boundary(sf, sf_report)
+        end if
         call sf_map_fold_check(sf, folded_map, fold_bound)
         if (folded_map) call fail('spline_fourier: the solved map folds between the quadrature' &
             //' points; raise radial_elements, map_mpol or map_ntor')
@@ -567,6 +577,54 @@ contains
         call spline_fourier_export(sf, sf_report)
     end subroutine
 
+    subroutine set_iota_mix(sf, t)
+        ! iota = (1 - t) iota_start + t iota on the map
+        type(sf_map_t), intent(inout) :: sf
+        real(dp), intent(in) :: t
+        type(toroidal_profile_t) :: mixed
+        integer :: last_k
+        last_k = max(last(iota), last(iota_start))
+        mixed = profile
+        mixed%iota = (1 - t)*iota_start(0:last_k) + t*iota(0:last_k)
+        call sf_map_set_profiles(sf, mixed, phiedge)
+    end subroutine
+
+    subroutine free_iota_continuation(sf, sf_report)
+        ! The free boundary at iota_start, then at iota by stages t in (0, 1],
+        ! each from the solved map of the one before; a stage that fails is
+        ! repeated from the one before with half the step.
+        type(sf_map_t), intent(inout) :: sf
+        type(sf_map_report_t), intent(inout) :: sf_report
+        real(dp), allocatable :: ykeep(:, :, :)
+        logical, allocatable :: fkeep(:, :, :)
+        real(dp) :: t, tn, dt
+        integer :: full
+        call spline_fourier_free_boundary(sf, sf_report)
+        if (solve_status /= SF_OK) return
+        ! a stage that stalls is cheaper repeated with half the step
+        full = max_iterations; max_iterations = min(full, 40)
+        t = 0; dt = 0.25_dp
+        do while (t < 1)
+            tn = min(1.0_dp, t + dt)
+            ykeep = sf%y; fkeep = sf%fixed
+            call set_iota_mix(sf, tn)
+            call spline_fourier_free_boundary(sf, sf_report)
+            print '(a,f7.4,a,i0)', 'spline_fourier free boundary: iota continuation t ', tn, &
+                ', status ', solve_status
+            if (solve_status == SF_OK) then
+                t = tn; dt = min(2*dt, 0.5_dp)
+            else
+                sf%y = ykeep; sf%fixed = fkeep; dt = dt/2
+                if (dt < 1.0_dp/64) exit
+            end if
+        end do
+        max_iterations = full
+        if (t < 1) then
+            call set_iota_mix(sf, t)
+            print '(a,f7.4)', 'spline_fourier free boundary: iota continuation stopped at t ', t
+        end if
+    end subroutine
+
     recursive subroutine spline_fourier_free_boundary(sf, sf_report)
         ! From the fixed-boundary solution of the deck's boundary: the coil
         ! groups of mgrid_file at extcur, the plasma current on a filament
@@ -594,6 +652,17 @@ contains
             vac%stiffness_every = max(1, vacuum_stiffness_every)
             sf%fixed(sf%nbasis, :, SF_R:SF_Z) = .false.
             sf%fixed(sf%nbasis, 1, SF_Z) = .true.
+            block
+                character(8) :: v
+                integer :: lenv, cut, kk
+                call get_environment_variable('MILCA_SF_BCUT', v, lenv)
+                if (lenv > 0) then
+                    read (v, *) cut
+                    do kk = 1, sf%nmode
+                        if (sf%m(kk) > sf%mpol - cut) sf%fixed(sf%nbasis, kk, SF_R:SF_Z) = .true.
+                    end do
+                end if
+            end block
             ! Newton at a held plasma current, then the next current by secant
             ! steps on the solution's current, until they agree to the tolerance
             vac%hold_circulation = .true.
@@ -614,6 +683,16 @@ contains
                         call sf_map_solve(sf, tolerance, 8, sf_report, solve_status, &
                             verbose=sf_verbose(), boundary=vac, gradient_scale=gscale)
                     end if
+                    block
+                        integer :: ld
+                        call get_environment_variable('MILCA_SF_DOGLEG', length=ld)
+                        if (ld > 0 .and. solve_status /= SF_OK) then
+                            ! the trust region needs no relaxation cycles
+                            gscale = sf_report%initial_gradient
+                            call sf_map_solve(sf, tolerance, max_iterations, sf_report, solve_status, &
+                                verbose=sf_verbose(), boundary=vac, gradient_scale=gscale)
+                        end if
+                    end block
                     if (solve_status /= SF_OK) call relaxed_free_solve(sf, vac, sf_report, gscale)
                 else
                     ! the next secant step moves the state by about the
