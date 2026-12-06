@@ -406,6 +406,8 @@ contains
         integer :: e, k, kk, q, i, j, f, d
         folded = .false.
         bound = huge(1.0_dp)
+        !$omp parallel do default(shared) schedule(dynamic) private(e, k, kk, q, i, j, f, d, &
+        !$omp a, jv, u, coef, scale, low, c, tt, grid) reduction(min:bound) reduction(.or.:folded)
         do e = 1, map%nelem
             do k = 1, map%nfold
                 do f = 1, 2
@@ -443,6 +445,7 @@ contains
                 end do
             end do
         end do
+        !$omp end parallel do
     end subroutine
 
     recursive real(dp) function certified_minimum(coef, depth) result(low)
@@ -1396,7 +1399,8 @@ contains
                     ! S dl = B^T A^-1 g_X with S = C - B^T A^-1 B; dX = -A^-1 (g_X + B dl)
                     ay = border
                     call dpbtrs('L', n, kd, nm, fac, kd + 1, ay, n, info)
-                    schur = corner - matmul(transpose(border), ay)
+                    schur = corner
+                    call dgemm('T', 'N', nm, nm, n, -1.0_dp, border, n, ay, n, 1.0_dp, schur, nm)
                     dl = matmul(transpose(border), -d)
                     call dposv('L', nm, 1, schur, nm, dl, nm, info)
                     if (info == 0) d = d - matmul(ay, dl)
@@ -1494,10 +1498,11 @@ contains
         real(dp), allocatable, intent(out) :: tmat(:, :)
         integer, allocatable, intent(out) :: idx(:)
         integer, intent(out) :: keep
-        real(dp), allocatable :: c(:, :), sv(:), u(:, :), vt(:, :), work(:)
+        real(dp), allocatable :: c(:, :), sv(:), vt(:, :), work(:)
         real(dp), allocatable :: tcos(:, :), tsin(:, :), rt(:), zt(:), b(:, :)
         real(dp) :: a, lw(1)
-        integer :: nm, nf, k, i, it, ip, info, rank, l, npt, q
+        integer :: nm, nf, k, i, it, ip, info, l, npt, q, rank
+        integer, allocatable :: jpvt(:)
         integer, allocatable :: field(:), mode(:)
         nm = map%nmode
         allocate (field(2*nm), mode(2*nm))
@@ -1535,15 +1540,22 @@ contains
             end if
         end do
         c = matmul(transpose(tsin), b)/npt
-        allocate (sv(min(nm, nf)), u(nm, nm), vt(nf, nf))
-        call dgesvd('N', 'A', nm, nf, c, nm, sv, u, nm, vt, nf, lw, -1, info)
-        allocate (work(int(lw(1))))
-        call dgesvd('N', 'A', nm, nf, c, nm, sv, u, nm, vt, nf, work, size(work), info)
-        rank = count(sv > 1.0e-10_dp*maxval(sv))
+        ! null space of c: pivoted QR of c^T, the rank from |R_ii| > 1e-10
+        ! |R_11| and the trailing columns of Q
+        allocate (sv(nm), vt(nf, nf), jpvt(nm))
+        vt = 0; vt(:, 1:nm) = transpose(c); jpvt = 0
+        call dgeqp3(nf, nm, vt, nf, jpvt, sv, lw, -1, info)
+        allocate (work(max(int(lw(1)), 4*nf)))
+        call dgeqp3(nf, nm, vt, nf, jpvt, sv, work, size(work), info)
+        rank = 0
+        do i = 1, min(nm, nf)
+            if (abs(vt(i, i)) > 1.0e-10_dp*abs(vt(1, 1))) rank = rank + 1
+        end do
+        call dorgqr(nf, nf, min(nm, nf), vt, nf, sv, work, size(work), info)
+        keep = nf - rank
         allocate (tmat(nf, nf))
         tmat = 0
-        tmat(:, 1:nf - rank) = transpose(vt(rank + 1:nf, :))
-        keep = nf - rank
+        tmat(:, 1:keep) = vt(:, rank + 1:nf)
     end subroutine
 
     real(dp) function gauge_norm(map, g, tmat, idx, keep) result(gn)
@@ -1723,7 +1735,8 @@ contains
             end if
             if (info == 0 .and. map%harmonic) then
                 ! [A B; B^T C] (dX, dl) = (-g, 0): S dl = -B^T d, dX = d - A^-1 B dl
-                schur = corner - matmul(transpose(border), ay)
+                schur = corner
+                call dgemm('T', 'N', nm, nm, n, -1.0_dp, border, n, ay, n, 1.0_dp, schur, nm)
                 dl = -matmul(transpose(border), d)
                 call dgesv(nm, 1, schur, nm, jpiv, dl, nm, info)
                 if (info == 0) d = d - matmul(ay, dl)

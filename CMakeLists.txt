@@ -36,7 +36,7 @@ set(CMAKE_Fortran_MODULE_DIRECTORY ${CMAKE_BINARY_DIR}/modules)
 include_directories(${CMAKE_Fortran_MODULE_DIRECTORY})
 # Dependency pins: one source used by FetchContent and by result provenance.
 set(MILCA_FORTPLOT_REVISION "1645fa41c11b5786c71bc27e5b41dae7c7bbba23")
-set(MILCA_FORTNUM_REVISION "c07da15f18961f32b05b2d968852dcc5315a4472")
+set(MILCA_FORTNUM_REVISION "3872e2cf9053869bfe50d87a0485555f491dba36")
 set(MILCA_FORTIO_REVISION 32a486e1efa507503b456fe49be4b21e32832459)
 set(FORTPLOT_BUILD_FORTARRAY_ADAPTER OFF CACHE BOOL "" FORCE)
 FetchContent_Declare(fortplot
@@ -370,8 +370,9 @@ option(MILCA_BUILD_GLL_SPIKE "Build the axisymmetric matrix-free GLL map experim
 # parameter continuation #288, the toroidal Nystrom operators #176-#178,
 # their toroidal-mode reduction #180, its exact shape derivatives #182 and
 # its transposed solve #183, kernels from FortSym main #184 and the
-# expression-valued facade #185, batched shape-derivative directions #186).
-set(MILCA_FORTFEM_REVISION "074699b10f5e9727cb8c04f6b8ebe8e8423d9d8b")
+# expression-valued facade #185, batched shape-derivative directions #186,
+# period derivative in the shape tangents #187, polar geometry cached #188).
+set(MILCA_FORTFEM_REVISION "16c1917c6fed1574414c23ada880422d29c51abb")
 FetchContent_Declare(fortfem
     GIT_REPOSITORY https://github.com/lazy-fortran/fortfem.git
     GIT_TAG ${MILCA_FORTFEM_REVISION})
