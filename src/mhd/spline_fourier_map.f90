@@ -172,10 +172,18 @@ module milca_spline_fourier_map
     ! exterior force on the free boundary coefficients to the energy
     ! gradient, stiffness returns an approximation of its derivative,
     ! h(2 nmode, 2 nmode) over the R then Z coefficients of the last slot.
+    ! bordered: a scalar parameter p of the force (the plasma current) is a
+    ! Newton unknown with the constraint c(map, p) = 0, dc/dp = -1;
+    ! parameter_terms gives dF/dp shaped as the gradient, constraint c and
+    ! shift_parameter p <- p + dp.
     type, abstract :: sf_boundary_force_t
+        logical :: bordered = .false.
     contains
         procedure(boundary_force), deferred :: force
         procedure(boundary_stiffness), deferred :: stiffness
+        procedure :: parameter_terms => no_parameter_terms
+        procedure :: constraint => no_constraint
+        procedure :: shift_parameter => no_shift_parameter
     end type
 
     type :: sf_map_report_t
@@ -206,6 +214,27 @@ module milca_spline_fourier_map
         end subroutine
     end interface
 contains
+    subroutine no_parameter_terms(self, map, fp, status)
+        class(sf_boundary_force_t), intent(inout) :: self
+        type(sf_map_t), intent(in) :: map
+        real(dp), intent(out) :: fp(:, :, :)
+        integer, intent(out) :: status
+        fp = 0; status = SF_BAD_INPUT
+    end subroutine
+
+    subroutine no_constraint(self, map, c, status)
+        class(sf_boundary_force_t), intent(inout) :: self
+        type(sf_map_t), intent(in) :: map
+        real(dp), intent(out) :: c
+        integer, intent(out) :: status
+        c = 0; status = SF_BAD_INPUT
+    end subroutine
+
+    subroutine no_shift_parameter(self, dp_)
+        class(sf_boundary_force_t), intent(inout) :: self
+        real(dp), intent(in) :: dp_
+    end subroutine
+
     pure integer function sf_map_dof(map, slot, mode, field) result(dof)
         type(sf_map_t), intent(in) :: map
         integer, intent(in) :: slot, mode, field
@@ -1287,11 +1316,15 @@ contains
         real(dp), allocatable :: ab(:, :), fac(:, :), diag(:), g(:, :, :), gv(:), d(:)
         real(dp), allocatable :: y0(:, :, :), border(:, :), corner(:, :), schur(:, :)
         real(dp), allocatable :: ay(:, :), dl(:), hb(:, :), tgauge(:, :)
-        real(dp), allocatable :: kz(:, :), d0(:), dl0(:), r(:), rl(:), dprev(:)
-        real(dp) :: change
+        real(dp), allocatable :: kz(:, :)
         integer, allocatable :: gidx(:), hpos(:)
-        integer :: keep, refine
+        integer :: keep
         real(dp) :: energy, trial, gnorm, gtrial, delta, predicted, t0, bound, gprev
+        ! bordered parameter: dF/dp (fp, ev), its solve e, el, constraint c,
+        ! weight wp = |dF/dp| of c in the merit sqrt(|g|^2 + (wp c)^2)
+        real(dp), allocatable :: fp(:, :, :), ev(:), e(:), el(:)
+        real(dp) :: cnow, ctrial, wp, dpar, gd, ge, merit, mtrial
+        logical :: bord
         integer :: n, kd, info, it, slot, k, f, attempt, local, stalled, nm, i, j, gi, gj
         logical :: talk, accepted, folded
         talk = .false.
@@ -1303,6 +1336,7 @@ contains
         allocate (gv(n), d(n))
         if (map%harmonic) allocate (border(n, nm), corner(nm, nm), schur(nm, nm), &
             ay(n, nm), dl(nm))
+        if (.not. map%harmonic) allocate (dl(1))
         call sf_map_fold_check(map, folded, bound)
         status = SF_FOLDED
         if (folded) return
@@ -1321,6 +1355,13 @@ contains
         end if
         report%initial_gradient = gnorm
         if (present(gradient_scale)) report%initial_gradient = gradient_scale
+        bord = .false.; cnow = 0; wp = 0; dpar = 0
+        if (present(boundary)) bord = boundary%bordered
+        if (bord) then
+            call boundary%constraint(map, cnow, status)
+            if (status /= SF_OK) return
+            allocate (fp, mold=g); allocate (ev(n), e(n), el(size(dl)))
+        end if
         delta = 0
         stalled = 0
         do it = 1, max_iterations
@@ -1328,7 +1369,7 @@ contains
             report%energy = energy; report%gradient = gnorm
             if (talk) print '(a,i4,es24.15,2es11.3)', 'spline-Fourier Newton ', it - 1, &
                 energy, gnorm/max(tiny(1.0_dp), report%initial_gradient), delta
-            if (gnorm <= tolerance*report%initial_gradient) then
+            if (gnorm <= tolerance*report%initial_gradient .and. abs(cnow) <= tolerance) then
                 status = SF_OK
                 return
             end if
@@ -1384,6 +1425,27 @@ contains
                 end if
                 diag = ab(1, :)
             end if
+            if (bord) then
+                ! dF/dp changes slowly with the map: once per solve, the merit
+                ! test guards the steps it makes inexact
+                if (it == 1) then
+                    call boundary%parameter_terms(map, fp, local)
+                    if (local /= SF_OK) then
+                        status = local
+                        return
+                    end if
+                end if
+                wp = gauge_norm(map, fp, tgauge, gidx, keep)
+                do slot = 1, map%nbasis
+                    do f = 1, map%nband
+                        do k = 1, nm
+                            ev(sf_map_dof(map, slot, k, f)) = fp(slot, k, f)
+                        end do
+                    end do
+                end do
+                ev(gidx) = matmul(transpose(tgauge), ev(gidx))
+            end if
+            merit = sqrt(gnorm**2 + (wp*cnow)**2)
             delta = 0
             ! free boundary: after a damped step start at a third of its
             ! shift, and after a rejected decrease return to that shift
@@ -1397,48 +1459,19 @@ contains
                 fac(1, :) = diag*(1 + delta)
                 call dpbtrf('L', n, kd, fac, kd + 1, info)
                 report%factorizations = report%factorizations + 1
-                d = -gv
-                if (info == 0) call dpbtrs('L', n, kd, 1, fac, kd + 1, d, n, info)
                 if (info == 0 .and. map%harmonic) then
-                    ! S dl = B^T A^-1 g_X with S = C - B^T A^-1 B; dX = -A^-1 (g_X + B dl)
+                    ! S = C - B^T A^-1 B of the harmonic lambda border
                     ay = border
                     call dpbtrs('L', n, kd, nm, fac, kd + 1, ay, n, info)
                     schur = corner
                     call dgemm('T', 'N', nm, nm, n, -1.0_dp, border, n, ay, n, 1.0_dp, schur, nm)
-                    call dpotrf('L', nm, schur, nm, info)
-                    if (info == 0) then
-                        dl = matmul(transpose(border), -d)
-                        call dpotrs('L', nm, 1, schur, nm, dl, nm, info)
-                        d = d - matmul(ay, dl)
-                    end if
+                    if (info == 0) call dpotrf('L', nm, schur, nm, info)
                 end if
-                ! (M + K) x = b by x <- M^-1 (b - K x), M the factored
-                ! symmetric part and K the antisymmetric exterior rest
-                if (info == 0 .and. allocated(kz)) then
-                    d0 = d
-                    if (map%harmonic) dl0 = dl
-                    ! the sweeps contract by |M^-1 K|, about 3e-3 on the
-                    ! CTH-like deck; a growing correction means they diverge
-                    change = huge(1.0_dp)
-                    do refine = 1, 3
-                        dprev = d
-                        r = [(0.0_dp, i=1, n)]
-                        r(gidx) = -matmul(kz, d(gidx))
-                        call dpbtrs('L', n, kd, 1, fac, kd + 1, r, n, info)
-                        if (map%harmonic) then
-                            rl = matmul(transpose(border), -r)
-                            call dpotrs('L', nm, 1, schur, nm, rl, nm, info)
-                            r = r - matmul(ay, rl)
-                            dl = dl0 + rl
-                        end if
-                        d = d0 + r
-                        if (norm2(d - dprev) >= change) then
-                            d = d0
-                            if (map%harmonic) dl = dl0
-                            exit
-                        end if
-                        change = norm2(d - dprev)
-                    end do
+                d = -gv
+                if (info == 0) call solve_into(d, dl, info)
+                if (info == 0 .and. bord) then
+                    e = ev
+                    call solve_into(e, el, info)
                 end if
                 report%factor_s = report%factor_s + wall_seconds() - t0
                 if (info /= 0) then
@@ -1451,6 +1484,16 @@ contains
                 predicted = -0.5_dp*dot_product(gv, d) + 0.5_dp*delta*sum(diag*d**2)
                 if (present(boundary)) d(gidx) = matmul(tgauge, d(gidx))
                 y0 = map%y
+                if (bord) then
+                    ! dx = d - e dp, c + c_x.dx - dp = 0
+                    e(gidx) = matmul(tgauge, e(gidx))
+                    gd = constraint_slope(d, dl); ge = constraint_slope(e, el)
+                    map%y = y0
+                    dpar = (cnow + gd)/(1 + ge)
+                    d = d - dpar*e
+                    if (map%harmonic) dl = dl - dpar*el
+                    call boundary%shift_parameter(dpar)
+                end if
                 call add_step(map, d)
                 if (map%harmonic) map%y(1, 2:, SF_LAMBDA) = map%y(1, 2:, SF_LAMBDA) + dl(2:)
                 t0 = wall_seconds()
@@ -1476,8 +1519,11 @@ contains
                         report%folded_trials = report%folded_trials + 1
                     end if
                 end if
+                ctrial = 0
+                if (local == SF_OK .and. bord) call boundary%constraint(map, ctrial, local)
+                mtrial = sqrt(gtrial**2 + (wp*ctrial)**2)
                 if (local == SF_OK .and. present(boundary)) then
-                    accepted = gtrial < gnorm
+                    accepted = mtrial < merit
                 else if (local == SF_OK) then
                     accepted = inertia_newton_accept(opt, energy, trial, predicted, gnorm, gtrial)
                 end if
@@ -1485,6 +1531,7 @@ contains
                     energy - trial, gtrial, accepted
                 if (accepted) exit
                 map%y = y0
+                if (bord) call boundary%shift_parameter(-dpar)
                 delta = raised_delta(delta)
             end do
             if (.not. accepted) then
@@ -1499,7 +1546,7 @@ contains
             stalled = merge(stalled + 1, 0, max(energy - trial, predicted) <= &
                 opt%roundoff_band*epsilon(1.0_dp)*abs(energy))
             gprev = gnorm
-            energy = trial; gnorm = gtrial
+            energy = trial; gnorm = gtrial; cnow = ctrial
             if (present(boundary)) then
                 call sf_gauge_basis(map, tgauge, gidx, keep)
                 gnorm = gauge_norm(map, g, tgauge, gidx, keep)
@@ -1508,7 +1555,8 @@ contains
             ! free boundary: |g| stalls at the roundoff floor of the exterior
             ! force (about 1e-9 of |g_0| on the axisymmetric Solov'ev deck)
             if (present(boundary)) stalled = merge(stalled + 1, 0, gtrial > 0.9_dp*gprev)
-            if (stalled >= 3 .and. gnorm <= sqrt(tolerance)*report%initial_gradient) then
+            if (stalled >= 3 .and. gnorm <= sqrt(tolerance)*report%initial_gradient .and. &
+                abs(cnow) <= sqrt(tolerance)) then
                 report%iterations = it; report%energy = energy; report%gradient = gnorm
                 status = SF_OK
                 return
@@ -1516,8 +1564,68 @@ contains
         end do
         report%iterations = max_iterations
         report%energy = energy; report%gradient = gnorm
-        status = merge(SF_OK, SF_NOT_CONVERGED, gnorm <= tolerance*report%initial_gradient)
+        status = merge(SF_OK, SF_NOT_CONVERGED, gnorm <= tolerance*report%initial_gradient &
+            .and. abs(cnow) <= tolerance)
     contains
+        subroutine solve_into(x, xl, info_)
+            ! x <- (H + delta diag)^-1 x on the factor, with the harmonic
+            ! lambda border (xl) and the refinement by the antisymmetric
+            ! exterior part K: x <- M^-1 (b - K x)
+            real(dp), intent(inout) :: x(:)
+            real(dp), intent(inout) :: xl(:)
+            integer, intent(out) :: info_
+            real(dp), allocatable :: x0(:), xl0(:), rr(:), rrl(:), xprev(:)
+            real(dp) :: chg
+            integer :: sweep
+            call dpbtrs('L', n, kd, 1, fac, kd + 1, x, n, info_)
+            if (info_ /= 0) return
+            if (map%harmonic) then
+                ! S xl = -B^T A^-1 b, x = A^-1 (b - B xl)
+                xl = matmul(transpose(border), -x)
+                call dpotrs('L', nm, 1, schur, nm, xl, nm, info_)
+                x = x - matmul(ay, xl)
+            end if
+            if (.not. allocated(kz)) return
+            x0 = x
+            if (map%harmonic) xl0 = xl
+            ! the sweeps contract by |M^-1 K|, about 3e-3 on the CTH-like
+            ! deck; a growing correction means they diverge
+            chg = huge(1.0_dp)
+            do sweep = 1, 3
+                xprev = x
+                rr = [(0.0_dp, i=1, n)]
+                rr(gidx) = -matmul(kz, x(gidx))
+                call dpbtrs('L', n, kd, 1, fac, kd + 1, rr, n, info_)
+                if (map%harmonic) then
+                    rrl = matmul(transpose(border), -rr)
+                    call dpotrs('L', nm, 1, schur, nm, rrl, nm, info_)
+                    rr = rr - matmul(ay, rrl)
+                    xl = xl0 + rrl
+                end if
+                x = x0 + rr
+                if (norm2(x - xprev) >= chg) then
+                    x = x0
+                    if (map%harmonic) xl = xl0
+                    exit
+                end if
+                chg = norm2(x - xprev)
+            end do
+        end subroutine
+
+        real(dp) function constraint_slope(x, xl) result(slope)
+            ! c_x . x by a difference along the step x (lambda eliminated)
+            real(dp), intent(in) :: x(:), xl(:)
+            real(dp) :: h, cs
+            integer :: st
+            h = 1.0e-6_dp/max(tiny(1.0_dp), maxval(abs(x)))
+            map%y = y0
+            call add_step(map, h*x)
+            if (map%harmonic) map%y(1, 2:, SF_LAMBDA) = map%y(1, 2:, SF_LAMBDA) + h*xl(2:)
+            call sf_map_eliminate_lambda(map, st)
+            call boundary%constraint(map, cs, st)
+            slope = (cs - cnow)/h
+        end function
+
         real(dp) function raised_delta(d) result(next)
             real(dp), intent(in) :: d
             next = next_delta(opt, d)
