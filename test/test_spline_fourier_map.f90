@@ -27,7 +27,8 @@ program test_spline_fourier_map
     real(dp) :: h, wsolved(2)
     integer :: status, failures, pass
     failures = 0
-    h = 1e-6_dp
+    ! Richardson differences: O(h^4) truncation, roundoff ~ eps W/(h |g.d|)
+    h = 1e-5_dp
     do pass = 1, 2
         call setup(pass == 2)
         print '(a)', merge('harmonic lambda', 'spline lambda  ', pass == 2)

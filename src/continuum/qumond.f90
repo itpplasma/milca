@@ -20,7 +20,7 @@ module milca_qumond
     use fortnum_quadrature, only: gauss_legendre
     use fortsparse, only: csc_t, csc_from_triplet, sparse_solver_t, sparse_factor, &
                           sparse_solve, sparse_destroy, fortsparse_status_t, status_ok, &
-                          FORTSPARSE_BACKEND_NATIVE, FORTSPARSE_SYM_SPD
+                          FORTSPARSE_BACKEND_NATIVE, FORTSPARSE_SYM_SPD, FORTSPARSE_TRIANGLE_LOWER
     implicit none
     private
     public :: qumond_t, qumond_field_t, mass_density
@@ -219,6 +219,7 @@ contains
         solver%backend_id = FORTSPARSE_BACKEND_NATIVE
         solver%refine = .false.
         solver%options%symmetry = FORTSPARSE_SYM_SPD
+        solver%options%triangle = FORTSPARSE_TRIANGLE_LOWER
         call sparse_factor(solver, matrix, status)
         ok = status_ok(status)
     end subroutine factor
