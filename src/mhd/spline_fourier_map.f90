@@ -1378,6 +1378,11 @@ contains
                 diag = ab(1, :)
             end if
             delta = 0
+            ! free boundary: after a damped step start at a third of its
+            ! shift, and after a rejected decrease return to that shift
+            ! before raising it (raising from the rejected value made the
+            ! shift oscillate for 30 steps on the CTH-like deck)
+            if (present(boundary)) delta = opt%delta_last/3
             accepted = .false.
             do attempt = 1, 60
                 t0 = wall_seconds()
@@ -1400,7 +1405,7 @@ contains
                 if (info /= 0) then
                     if (talk) print '(a,i3,es12.4,a,i0)', '  trial ', attempt, delta, &
                         ' not positive definite at ', info
-                    delta = next_delta(opt, delta)
+                    delta = raised_delta(delta)
                     cycle
                 end if
                 ! model decrease with the undamped H: -g.d/2 + delta d.diag.d/2
@@ -1441,7 +1446,7 @@ contains
                     energy - trial, gtrial, accepted
                 if (accepted) exit
                 map%y = y0
-                delta = next_delta(opt, delta)
+                delta = raised_delta(delta)
             end do
             if (.not. accepted) then
                 call sf_map_energy(map, energy, status, gradient=g)
@@ -1467,6 +1472,12 @@ contains
         report%iterations = max_iterations
         report%energy = energy; report%gradient = gnorm
         status = merge(SF_OK, SF_NOT_CONVERGED, gnorm <= tolerance*report%initial_gradient)
+    contains
+        real(dp) function raised_delta(d) result(next)
+            real(dp), intent(in) :: d
+            next = next_delta(opt, d)
+            if (present(boundary) .and. d < opt%delta_last) next = opt%delta_last
+        end function
     end subroutine
 
     subroutine sf_gauge_basis(map, tmat, idx, keep)
@@ -1484,8 +1495,9 @@ contains
         integer, allocatable, intent(out) :: idx(:)
         integer, intent(out) :: keep
         real(dp), allocatable :: c(:, :), sv(:), u(:, :), vt(:, :), work(:)
-        real(dp) :: rt, zt, a, wq, lw(1)
-        integer :: nm, nf, k, j, i, it, ip, info, rank, l
+        real(dp), allocatable :: tcos(:, :), tsin(:, :), rt(:), zt(:), b(:, :)
+        real(dp) :: a, lw(1)
+        integer :: nm, nf, k, i, it, ip, info, rank, l, npt, q
         integer, allocatable :: field(:), mode(:)
         nm = map%nmode
         allocate (field(2*nm), mode(2*nm))
@@ -1500,31 +1512,29 @@ contains
         do i = 1, nf
             idx(i) = sf_map_dof(map, map%nbasis, mode(i), field(i))
         end do
-        c = 0
-        wq = 1.0_dp/(map%ntheta*map%nphi)
+        ! the mode functions tabulated on the map grid: one product instead
+        ! of trigonometric calls per point, mode and coefficient
+        npt = map%ntheta*map%nphi
+        allocate (tcos(npt, nm), tsin(npt, nm), rt(npt), zt(npt), b(npt, nf))
         do ip = 1, map%nphi
             do it = 1, map%ntheta
-                rt = 0; zt = 0
+                q = it + (ip - 1)*map%ntheta
                 do k = 1, nm
                     a = map%m(k)*map%theta(it) - map%n(k)*map%nfp*map%phi(ip)
-                    rt = rt - map%y(map%nbasis, k, SF_R)*map%m(k)*sin(a)
-                    zt = zt + map%y(map%nbasis, k, SF_Z)*map%m(k)*cos(a)
-                end do
-                do j = 1, nm
-                    a = map%m(j)*map%theta(it) - map%n(j)*map%nfp*map%phi(ip)
-                    do i = 1, nf
-                        k = mode(i)
-                        if (field(i) == SF_R) then
-                            c(j, i) = c(j, i) + wq*sin(a)*rt*cos(map%m(k)*map%theta(it) &
-                                - map%n(k)*map%nfp*map%phi(ip))
-                        else
-                            c(j, i) = c(j, i) + wq*sin(a)*zt*sin(map%m(k)*map%theta(it) &
-                                - map%n(k)*map%nfp*map%phi(ip))
-                        end if
-                    end do
+                    tcos(q, k) = cos(a); tsin(q, k) = sin(a)
                 end do
             end do
         end do
+        rt = -matmul(tsin, map%y(map%nbasis, :, SF_R)*map%m)
+        zt = matmul(tcos, map%y(map%nbasis, :, SF_Z)*map%m)
+        do i = 1, nf
+            if (field(i) == SF_R) then
+                b(:, i) = rt*tcos(:, mode(i))
+            else
+                b(:, i) = zt*tsin(:, mode(i))
+            end if
+        end do
+        c = matmul(transpose(tsin), b)/npt
         allocate (sv(min(nm, nf)), u(nm, nm), vt(nf, nf))
         call dgesvd('N', 'A', nm, nf, c, nm, sv, u, nm, vt, nf, lw, -1, info)
         allocate (work(int(lw(1))))

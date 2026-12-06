@@ -30,12 +30,21 @@ module milca_spline_fourier_free_boundary
     use fortfem_toroidal_nystrom, only: toroidal_nystrom_t, toroidal_nystrom_build, &
         toroidal_nystrom_exterior_neumann, toroidal_nystrom_surface_gradient, TNYS_OK, &
         toroidal_nystrom_operator_jvp_many, toroidal_nystrom_solve_many, &
-        toroidal_nystrom_surface_gradient_jvp
+        toroidal_nystrom_surface_gradient_jvp_many
     implicit none
     private
     public :: sf_external_field_t, sf_vacuum_t, sf_vacuum_init, sf_vacuum_field, sf_vacuum_export
     public :: sf_vacuum_circulation, sf_mgrid_field_t
     real(dp), parameter :: pi = acos(-1.0_dp), mu0_si = 4.0e-7_dp*pi
+    interface
+        subroutine dgemm(transa, transb, m, n, k, alpha, a, lda, b, ldb, beta, c, ldc)
+            import :: dp
+            character, intent(in) :: transa, transb
+            integer, intent(in) :: m, n, k, lda, ldb, ldc
+            real(dp), intent(in) :: alpha, beta, a(lda, *), b(ldb, *)
+            real(dp), intent(inout) :: c(ldc, *)
+        end subroutine dgemm
+    end interface
 
     type, abstract :: sf_external_field_t
     contains
@@ -105,7 +114,7 @@ module milca_spline_fourier_free_boundary
         logical :: symmetric = .true.
         ! boundary integral equation instead of point sources for the field
         ! of the force, on nystrom_grid = (theta, phi per period) points
-        ! (default max(48, map grid) and the phi points of equal spacing)
+        ! (default max(24, map grid) and the phi points of equal spacing)
         logical :: nystrom = .false.
         integer :: nystrom_grid(2) = 0
     contains
@@ -587,13 +596,15 @@ contains
 
     subroutine nystrom_grid(vac, map, nt, np)
         ! the grid of the boundary-integral force: about equal spacing in
-        ! theta and phi, np nfp = nt R0/a
+        ! theta and phi, np nfp = nt R0/a. The map grid resolves the force:
+        ! on the CTH-like deck the boundary of 24 x 25 is 0.03 mm from that of
+        ! 64 x 66; 24 is the least nt of the default stencil.
         type(sf_vacuum_t), intent(in) :: vac
         type(sf_map_t), intent(in) :: map
         integer, intent(out) :: nt, np
         real(dp) :: minor
         minor = sqrt(sum(merge(vac%rc**2 + vac%zs**2, 0.0_dp, vac%m == 1))/2)
-        nt = max(48, map%ntheta)
+        nt = max(24, map%ntheta)
         np = max(map%nphi, ceiling(nt*vac%rc(1)/(minor*map%nfp)))
         if (vac%nystrom_grid(1) > 0) nt = vac%nystrom_grid(1)
         if (vac%nystrom_grid(2) > 0) np = vac%nystrom_grid(2)
@@ -613,9 +624,10 @@ contains
         type(toroidal_nystrom_t) :: op
         real(dp), allocatable :: x(:, :), xt(:, :), xp(:, :), nrm(:, :), nh(:, :), be(:, :)
         real(dp), allocatable :: je(:, :, :), g(:), u(:), gs(:, :), bt(:, :), th(:), ph(:)
-        real(dp), allocatable :: dx(:, :, :), dg(:, :), da(:, :, :), du(:, :), dgs(:, :)
+        real(dp), allocatable :: dx(:, :, :), dg(:, :), da(:, :, :), du(:, :), dgs(:, :, :)
         real(dp), allocatable :: sv(:, :), kw(:, :), dhalf(:), dnrm(:, :, :), half(:)
-        real(dp) :: dxt(3), dxp(3), dnh(3), dbe(3), ca, sa, cp, sp, w, ar, nr, dnr, ln
+        real(dp), allocatable :: tc(:, :), ts(:, :), pr(:, :), pz(:, :), nrr(:), hr(:, :), hz(:, :)
+        real(dp) :: dxt(3), dxp(3), dnh(3), dbe(3), ca, sa, cp, sp, w, ar, dnr, ln
         integer :: nt, np, npt, i, j, k, idx, st, col, mm, nn, row, ncol
         logical :: is_r
         status = SF_BAD_INPUT
@@ -648,7 +660,7 @@ contains
         half = 0.5_dp*sum(bt**2, dim=1)*w
         ncol = 2*map%nmode
         allocate (dx(3, npt, ncol), dg(npt, ncol), da(3, npt, ncol), dnrm(3, npt, ncol))
-        allocate (du(npt, ncol), sv(npt, ncol), kw(npt, ncol), dgs(3, npt), dhalf(npt))
+        allocate (du(npt, ncol), sv(npt, ncol), kw(npt, ncol), dgs(3, npt, ncol), dhalf(npt))
         do col = 1, ncol
             k = mod(col - 1, map%nmode) + 1; is_r = col <= map%nmode
             mm = map%m(k); nn = map%n(k)
@@ -677,27 +689,37 @@ contains
         ! one multi-column solve
         call toroidal_nystrom_operator_jvp_many(op, dx, g, u, sv, kw, st)
         if (st /= TNYS_OK) return
-        kw = kw - sv - matmul(op%single, dg)
+        kw = kw - sv
+        call dgemm('N', 'N', npt, ncol, npt, -1.0_dp, op%single, npt, dg, npt, 1.0_dp, kw, npt)
         call toroidal_nystrom_solve_many(op, kw, du, st)
         if (st /= TNYS_OK) return
-        h = 0
-        do col = 1, ncol
-            call toroidal_nystrom_surface_gradient_jvp(op, u, du(:, col), dx(:, :, col), &
-                                                       dgs, st)
-            if (st /= TNYS_OK) return
-            dhalf = sum(bt*(da(:, :, col) + dgs), dim=1)*w
-            do idx = 1, npt
-                cp = cos(ph(idx)); sp = sin(ph(idx))
-                nr = nrm(1, idx)*cp + nrm(2, idx)*sp
-                dnr = dnrm(1, idx, col)*cp + dnrm(2, idx, col)*sp
-                do row = 1, map%nmode
-                    ar = map%m(row)*th(idx) - map%n(row)*map%nfp*ph(idx)
-                    h(row, col) = h(row, col) + cos(ar)*(dhalf(idx)*nr + half(idx)*dnr)
-                    h(map%nmode + row, col) = h(map%nmode + row, col) + &
-                        sin(ar)*(dhalf(idx)*nrm(3, idx) + half(idx)*dnrm(3, idx, col))
-                end do
+        call toroidal_nystrom_surface_gradient_jvp_many(op, u, du, dx, dgs, st)
+        if (st /= TNYS_OK) return
+        ! h = basis^T (dhalf n + half dn) per field: tabulated mode functions
+        ! and one product instead of trigonometric calls per entry
+        allocate (tc(npt, map%nmode), ts(npt, map%nmode), pr(npt, ncol), pz(npt, ncol))
+        allocate (nrr(npt), hr(map%nmode, ncol), hz(map%nmode, ncol))
+        do idx = 1, npt
+            nrr(idx) = nrm(1, idx)*cos(ph(idx)) + nrm(2, idx)*sin(ph(idx))
+            do row = 1, map%nmode
+                ar = map%m(row)*th(idx) - map%n(row)*map%nfp*ph(idx)
+                tc(idx, row) = cos(ar); ts(idx, row) = sin(ar)
             end do
         end do
+        do col = 1, ncol
+            dhalf = sum(bt*(da(:, :, col) + dgs(:, :, col)), dim=1)*w
+            do idx = 1, npt
+                cp = cos(ph(idx)); sp = sin(ph(idx))
+                dnr = dnrm(1, idx, col)*cp + dnrm(2, idx, col)*sp
+                pr(idx, col) = dhalf(idx)*nrr(idx) + half(idx)*dnr
+                pz(idx, col) = dhalf(idx)*nrm(3, idx) + half(idx)*dnrm(3, idx, col)
+            end do
+        end do
+        call dgemm('T', 'N', map%nmode, ncol, npt, 1.0_dp, tc, npt, pr, npt, 0.0_dp, hr, &
+                   map%nmode)
+        call dgemm('T', 'N', map%nmode, ncol, npt, 1.0_dp, ts, npt, pz, npt, 0.0_dp, hz, &
+                   map%nmode)
+        h(1:map%nmode, :) = hr; h(map%nmode + 1:, :) = hz
         if (.not. all(ieee_is_finite(h))) return
         status = SF_OK
     end subroutine
