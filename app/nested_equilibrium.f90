@@ -585,9 +585,7 @@ contains
             call sf_vacuum_circulation(sf, vac%circulation, local)
             do k = 1, 30
                 if (k == 1) then
-                    call sf_map_solve(sf, tolerance, max_iterations, sf_report, solve_status, &
-                        verbose=sf_verbose(), boundary=vac)
-                    gscale = sf_report%initial_gradient
+                    call relaxed_free_solve(sf, vac, sf_report, gscale)
                 else
                     call sf_map_solve(sf, tolerance, max_iterations, sf_report, solve_status, &
                         verbose=sf_verbose(), boundary=vac, gradient_scale=gscale)
@@ -614,6 +612,38 @@ contains
             call export_vacuum(vac)
             if (.not. vacuum_tolerance > 0 .or. vac%fit_residual <= vacuum_tolerance) exit
         end do
+    end subroutine
+
+    subroutine relaxed_free_solve(sf, vac, sf_report, gscale)
+        ! The first free-boundary solve from the fixed-boundary state: four
+        ! free-boundary Newton steps, then the interior relaxed at the new
+        ! boundary, until converged. The surfaces next to the boundary relabel
+        ! with little curvature, and a free-boundary Newton step in these
+        ! directions overshoots (95 damped steps on the CTH-like deck at L2,
+        ! 32 with the relaxation).
+        type(sf_map_t), intent(inout) :: sf
+        type(sf_vacuum_t), intent(inout) :: vac
+        type(sf_map_report_t), intent(inout) :: sf_report
+        real(dp), intent(out) :: gscale
+        integer, parameter :: free_steps = 4
+        logical, allocatable :: free(:, :, :)
+        type(sf_map_report_t) :: inner
+        integer :: cycle_, steps, local
+        gscale = -1; steps = 0
+        do cycle_ = 1, max(1, max_iterations/free_steps)
+            call sf_map_solve(sf, tolerance, free_steps, sf_report, solve_status, &
+                verbose=sf_verbose(), boundary=vac)
+            if (gscale < 0) gscale = sf_report%initial_gradient
+            steps = steps + sf_report%iterations
+            if (solve_status /= SF_OK .and. solve_status /= SF_NOT_CONVERGED) exit
+            if (sf_report%gradient <= tolerance*gscale) exit
+            free = sf%fixed
+            sf%fixed(sf%nbasis, :, SF_R:SF_Z) = .true.
+            call sf_map_solve(sf, tolerance, max_iterations, inner, local, verbose=sf_verbose())
+            sf%fixed = free
+        end do
+        if (sf_report%gradient <= tolerance*gscale) solve_status = SF_OK
+        sf_report%iterations = steps
     end subroutine
 
     subroutine vacuum_setup(sf, coils, vac)

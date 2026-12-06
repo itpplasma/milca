@@ -31,6 +31,8 @@ module milca_spline_fourier_free_boundary
         toroidal_nystrom_exterior_neumann, toroidal_nystrom_surface_gradient, TNYS_OK, &
         toroidal_nystrom_operator_jvp_many, toroidal_nystrom_solve_many, &
         toroidal_nystrom_surface_gradient_jvp_many
+    use fortfem_toroidal_mode_nystrom, only: toroidal_mode_nystrom_t, toroidal_mode_nystrom_build, &
+        toroidal_mode_nystrom_exterior_neumann, toroidal_mode_nystrom_surface_gradient, TMNYS_OK
     implicit none
     private
     public :: sf_external_field_t, sf_vacuum_t, sf_vacuum_init, sf_vacuum_field, sf_vacuum_export
@@ -117,6 +119,10 @@ module milca_spline_fourier_free_boundary
         ! (default max(24, map grid) and the phi points of equal spacing)
         logical :: nystrom = .false.
         integer :: nystrom_grid(2) = 0
+        ! the operator of the last force and its boundary: the stiffness at
+        ! the same boundary (every Newton step) reuses it
+        type(toroidal_nystrom_t) :: op_last
+        real(dp), allocatable :: op_rc(:), op_zs(:)
     contains
         procedure :: force => vacuum_force
         procedure :: stiffness => vacuum_stiffness
@@ -549,6 +555,10 @@ contains
         real(dp) :: xt(3), xp(3), nh(3), a, nr, half
         integer :: nt, np, npt, i, j, k, idx, st
         integer(int64) :: t0, t1, rate
+        if (all(map%n == 0)) then
+            call axisymmetric_force_vector(vac, map, fvec, status)
+            return
+        end if
         call system_clock(t0, rate)
         status = SF_BAD_INPUT
         call nystrom_grid(vac, map, nt, np)
@@ -585,6 +595,64 @@ contains
                 a = map%m(k)*th(idx) - map%n(k)*map%nfp*ph(idx)
                 fvec(k) = fvec(k) + half*cos(a)*nr
                 fvec(map%nmode + k) = fvec(map%nmode + k) + half*sin(a)*nrm(3, idx)
+            end do
+        end do
+        vac%op_last = op; vac%op_rc = vac%rc; vac%op_zs = vac%zs
+        vac%solves = vac%solves + 1
+        call system_clock(t1)
+        vac%field_seconds = vac%field_seconds + real(t1 - t0, dp)/rate
+        status = SF_OK
+        if (.not. all(ieee_is_finite(fvec))) status = SF_BAD_INPUT
+    end subroutine
+
+    subroutine axisymmetric_force_vector(vac, map, fvec, status)
+        ! nystrom_force_vector of an axisymmetric boundary on the meridional
+        ! curve at phi = 0: the n = 0 reduction of the boundary integral
+        ! equation (FortFEM toroidal_mode_nystrom), spectral in theta.
+        type(sf_vacuum_t), intent(inout) :: vac
+        type(sf_map_t), intent(in) :: map
+        real(dp), intent(out) :: fvec(:)
+        integer, intent(out) :: status
+        type(toroidal_mode_nystrom_t) :: op
+        real(dp), allocatable :: x(:, :), xt(:, :), xp(:, :), be(:, :), rz(:, :), g(:), u(:)
+        real(dp), allocatable :: gr(:, :), th(:)
+        real(dp) :: bt(3), nh(3), nrm(3), half
+        integer :: nt, i, k, st
+        integer(int64) :: t0, t1, rate
+        call system_clock(t0, rate)
+        status = SF_BAD_INPUT
+        ! the log-split product rule converges spectrally: 4 points per
+        ! boundary harmonic of the force integrand
+        nt = 2*max(32, 2*map%ntheta)
+        if (vac%nystrom_grid(1) > 0) nt = 2*((vac%nystrom_grid(1) + 1)/2)
+        allocate (x(3, nt), xt(3, nt), xp(3, nt), be(3, nt), rz(2, nt), g(nt), u(nt))
+        allocate (gr(2, nt), th(nt))
+        do i = 1, nt
+            th(i) = 2*pi*(i - 1)/nt
+            call surface_point(vac, th(i), 0.0_dp, x(:, i), xt(:, i), xp(:, i))
+            rz(:, i) = [x(1, i), x(3, i)]
+        end do
+        call toroidal_mode_nystrom_build(op, rz, 0, st)
+        if (st /= TMNYS_OK) return
+        call external_total(vac, x, be, st)
+        if (st /= 0) return
+        ! at phi = 0 the cylindrical (R, Z) components are (x, z)
+        do i = 1, nt
+            g(i) = -(be(1, i)*op%normal(1, i) + be(3, i)*op%normal(2, i))
+        end do
+        call toroidal_mode_nystrom_exterior_neumann(op, g, u, st)
+        if (st /= TMNYS_OK) return
+        call toroidal_mode_nystrom_surface_gradient(op, u, gr, st)
+        if (st /= TMNYS_OK) return
+        fvec = 0
+        do i = 1, nt
+            nh = [op%normal(1, i), 0.0_dp, op%normal(2, i)]
+            bt = be(:, i) + g(i)*nh + [gr(1, i), 0.0_dp, gr(2, i)]
+            nrm = cross(xp(:, i), xt(:, i))
+            half = 0.5_dp*sum(bt**2)*4*pi**2/nt
+            do k = 1, map%nmode
+                fvec(k) = fvec(k) + half*cos(map%m(k)*th(i))*nrm(1)
+                fvec(map%nmode + k) = fvec(map%nmode + k) + half*sin(map%m(k)*th(i))*nrm(3)
             end do
         end do
         vac%solves = vac%solves + 1
@@ -644,8 +712,18 @@ contains
                 nh(:, idx) = nrm(:, idx)/norm2(nrm(:, idx))
             end do
         end do
-        call toroidal_nystrom_build(op, x, nt, np, vac%nfp, st)
-        if (st /= TNYS_OK) return
+        if (allocated(vac%op_rc)) then
+            if (all(vac%op_rc == vac%rc) .and. all(vac%op_zs == vac%zs) .and. &
+                vac%op_last%n1 == npt) then
+                op = vac%op_last
+            else
+                call toroidal_nystrom_build(op, x, nt, np, vac%nfp, st)
+                if (st /= TNYS_OK) return
+            end if
+        else
+            call toroidal_nystrom_build(op, x, nt, np, vac%nfp, st)
+            if (st /= TNYS_OK) return
+        end if
         call external_jacobian(vac, x, be, je, st)
         if (st /= 0) return
         g = -sum(be*nh, dim=1)
@@ -767,7 +845,7 @@ contains
         end if
         h = 0
         self%rc = map%y(map%nbasis, :, SF_R); self%zs = map%y(map%nbasis, :, SF_Z)
-        if (self%nystrom) then
+        if (self%nystrom .and. .not. all(map%n == 0)) then
             call nystrom_stiffness(self, map, h, status)
             if (status /= SF_OK) return
             do col = 1, 2*map%nmode
@@ -777,7 +855,8 @@ contains
             call finish()
             return
         end if
-        if (.not. self%differenced) then
+        ! the axisymmetric boundary-integral force takes central differences
+        if (.not. self%differenced .and. .not. self%nystrom) then
             call force_derivative(self, map, h, status)
             if (status /= SF_OK) return
             do col = 1, 2*map%nmode
@@ -788,7 +867,7 @@ contains
             return
         end if
         eps = self%fd_step*abs(self%rc(1))
-        if (.not. self%exact_columns) call fit(self, .true., status)
+        if (.not. self%exact_columns .and. .not. self%nystrom) call fit(self, .true., status)
         do col = 1, 2*map%nmode
             k = mod(col - 1, map%nmode) + 1; f = merge(SF_R, SF_Z, col <= map%nmode)
             if (map%fixed(map%nbasis, k, f)) cycle
