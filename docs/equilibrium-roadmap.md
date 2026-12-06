@@ -53,11 +53,13 @@ quadrature points and winding one of the wall angle.
 **P0. Open items of the 3D flux map.**
 - QH against a third code.
 - The unprojected force-balance residual J×B − ∇p (J = ∇×B_h from the second
-  derivatives of the map, `milca_flux_map_force`) on the standard decks is
-  far above that of VMEC++, grows with the guide field at fixed B error, and
-  does not converge in the edge layer s > 0.9 on QA. This decides the
+  derivatives of the map, `milca_flux_map_force`) of the O-grid CEMV on the
+  standard decks is far above that of VMEC++, grows with the guide field at
+  fixed B error, and does not converge in the edge layer s > 0.9 on QA. This decides the
   standing CEMV–VMEC benchmark below. On Solov'ev, B converges at order p
-  and the force residual at order p − 1.
+  and the force residual at order p − 1. The same residual of the
+  spline-Fourier CEMV, against the guide field and for s > 0.9, is not
+  measured yet.
 - The sheared Landreman family stops converging beyond 4 cells at every
   degree. Plane resolution and the pressure-driven saddle are not separated.
 - A mesh without symmetry costs the minimiser up to three times the Newton

@@ -45,4 +45,7 @@ Specific to the flux map: a mesh fixed in physical space (no chart or shell
 folds, shared with A-based regions), a gauge reduced to θ* → θ* + k(s) where an
 inverse map can relabel the poloidal angle by an arbitrary function, and a
 polynomial energy density (the inverse map divides by the Jacobian). Its own
-costs: guide-field locking, the exact wall condition.
+costs: guide-field locking, the exact wall condition, and for optimisation an
+inversion per point for surface targets. The spline-Fourier CEMV gives up the
+fixed mesh: it lives on a chart whose boundary coefficients move
+([history and trade-offs](equilibrium-map-history.md)).

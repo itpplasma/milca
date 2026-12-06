@@ -48,6 +48,8 @@ status. User documentation: <https://itpplasma.github.io/milca/>.
   [circuit currents as parameters](free-boundary-nested-map-3d.md),
   [chart-backed coupling surface](free-boundary-chart-surface.md)
 - [Exact nested 3D references (Landreman, Issan et al.)](nested-oracles.md)
+- [CEMV, the direct flux map](flux-map.md) and the
+  [history of direct and inverse maps in stellarator design](equilibrium-map-history.md)
 - [Equilibrium representations: method limits](equilibrium-lane-audit.md)
 - [Current sheets at rational surfaces (weak ideal, class b)](current-sheet-equilibrium.md)
 
