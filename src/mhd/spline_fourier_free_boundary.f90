@@ -30,9 +30,11 @@ module milca_spline_fourier_free_boundary
     use fortfem_toroidal_nystrom, only: toroidal_nystrom_t, toroidal_nystrom_build, &
         toroidal_nystrom_exterior_neumann, toroidal_nystrom_surface_gradient, TNYS_OK, &
         toroidal_nystrom_operator_jvp_many, toroidal_nystrom_solve_many, &
-        toroidal_nystrom_surface_gradient_jvp_many
+        toroidal_nystrom_surface_gradient_jvp_many, toroidal_nystrom_periodic_derivative
     use fortfem_toroidal_mode_nystrom, only: toroidal_mode_nystrom_t, toroidal_mode_nystrom_build, &
-        toroidal_mode_nystrom_exterior_neumann, toroidal_mode_nystrom_surface_gradient, TMNYS_OK
+        toroidal_mode_nystrom_exterior_neumann, toroidal_mode_nystrom_surface_gradient, TMNYS_OK, &
+        toroidal_mode_nystrom_shape_derivatives, toroidal_mode_nystrom_solve, &
+        TMNYS_SINGLE_LAYER, TMNYS_DOUBLE_LAYER
     implicit none
     private
     public :: sf_external_field_t, sf_vacuum_t, sf_vacuum_init, sf_vacuum_field, sf_vacuum_export
@@ -111,9 +113,10 @@ module milca_spline_fourier_free_boundary
         ! keep circulation fixed in the force (outer iteration on it), so the
         ! force is the gradient of a functional and its Jacobian symmetric
         logical :: hold_circulation = .false.
-        ! symmetrise the stiffness (for a Cholesky factor); the discrete
-        ! force is a gradient only up to the fit error
-        logical :: symmetric = .true.
+        ! symmetrise the stiffness here; sf_map_solve factors its symmetric
+        ! part and adds the antisymmetric rest (the discrete force is a
+        ! gradient only up to the fit error) by refinement
+        logical :: symmetric = .false.
         ! boundary integral equation instead of point sources for the field
         ! of the force, on nystrom_grid = (theta, phi per period) points
         ! (default max(24, map grid) and the phi points of equal spacing)
@@ -621,10 +624,7 @@ contains
         integer(int64) :: t0, t1, rate
         call system_clock(t0, rate)
         status = SF_BAD_INPUT
-        ! the log-split product rule converges spectrally: 4 points per
-        ! boundary harmonic of the force integrand
-        nt = 2*max(32, 2*map%ntheta)
-        if (vac%nystrom_grid(1) > 0) nt = 2*((vac%nystrom_grid(1) + 1)/2)
+        nt = axisymmetric_points(vac, map)
         allocate (x(3, nt), xt(3, nt), xp(3, nt), be(3, nt), rz(2, nt), g(nt), u(nt))
         allocate (gr(2, nt), th(nt))
         do i = 1, nt
@@ -660,6 +660,120 @@ contains
         vac%field_seconds = vac%field_seconds + real(t1 - t0, dp)/rate
         status = SF_OK
         if (.not. all(ieee_is_finite(fvec))) status = SF_BAD_INPUT
+    end subroutine
+
+    integer function axisymmetric_points(vac, map) result(nt)
+        ! the log-split product rule converges spectrally: 4 points per
+        ! boundary harmonic of the force integrand
+        type(sf_vacuum_t), intent(in) :: vac
+        type(sf_map_t), intent(in) :: map
+        nt = 2*max(32, 2*map%ntheta)
+        if (vac%nystrom_grid(1) > 0) nt = 2*((vac%nystrom_grid(1) + 1)/2)
+    end function
+
+    subroutine axisymmetric_stiffness(vac, map, h, status)
+        ! h(:, c) = dF/dc of axisymmetric_force_vector, exact: with the shape
+        ! derivatives of the assembled S and K (FortFEM
+        ! toroidal_mode_nystrom_shape_derivatives) and A = 1/2 - K,
+        !   A du = dK u - dS g - S dg,
+        ! then the meridional gradient u_theta t/|t|^2 and the force integrand
+        ! change as in nystrom_stiffness; the circulation is held.
+        type(sf_vacuum_t), intent(inout) :: vac
+        type(sf_map_t), intent(in) :: map
+        real(dp), intent(out) :: h(:, :)
+        integer, intent(out) :: status
+        type(toroidal_mode_nystrom_t) :: op
+        real(dp), allocatable :: x(:, :), xt(:, :), xp(:, :), be(:, :), je(:, :, :), rz(:, :)
+        real(dp), allocatable :: g(:), u(:), th(:), d(:, :), ut(:), jk(:, :, :), js(:, :, :)
+        real(dp), allocatable :: dxm(:, :), dgm(:, :), rhs(:, :), du(:, :), dut(:, :)
+        real(dp), allocatable :: tc(:, :), ts(:, :), pr(:, :), pz(:, :), cosm(:), sinm(:)
+        real(dp) :: nh(3), dnh(3), nrm(3), dnrm(3), dx(3), dxt(3), dxp(3), dbe(3), bt(3), dbt(3)
+        real(dp) :: t(2), dt(2), l2, gr(2), dgr(2), half, dhalf, w, ca, sa
+        integer :: nt, i, k, col, ncol, st, mm, nm
+        logical :: is_r
+        status = SF_BAD_INPUT
+        nm = map%nmode; ncol = 2*nm
+        nt = axisymmetric_points(vac, map)
+        allocate (x(3, nt), xt(3, nt), xp(3, nt), rz(2, nt), g(nt), u(nt), th(nt))
+        do i = 1, nt
+            th(i) = 2*pi*(i - 1)/nt
+            call surface_point(vac, th(i), 0.0_dp, x(:, i), xt(:, i), xp(:, i))
+            rz(:, i) = [x(1, i), x(3, i)]
+        end do
+        call toroidal_mode_nystrom_build(op, rz, 0, st)
+        if (st /= TMNYS_OK) return
+        call external_jacobian(vac, x, be, je, st)
+        if (st /= 0) return
+        do i = 1, nt
+            g(i) = -(be(1, i)*op%normal(1, i) + be(3, i)*op%normal(2, i))
+        end do
+        call toroidal_mode_nystrom_exterior_neumann(op, g, u, st)
+        if (st /= TMNYS_OK) return
+        d = toroidal_nystrom_periodic_derivative(nt)
+        ut = matmul(d, u)
+        allocate (jk(nt, 2, nt), js(nt, 2, nt))
+        call toroidal_mode_nystrom_shape_derivatives(op, TMNYS_DOUBLE_LAYER, u, u, &
+            jac_right=jk, status=st)
+        if (st /= TMNYS_OK) return
+        call toroidal_mode_nystrom_shape_derivatives(op, TMNYS_SINGLE_LAYER, g, g, &
+            jac_right=js, status=st)
+        if (st /= TMNYS_OK) return
+        allocate (dxm(2*nt, ncol), dgm(nt, ncol))
+        do col = 1, ncol
+            do i = 1, nt
+                call motion(col, i)
+                dxm(2*i - 1, col) = dx(1); dxm(2*i, col) = dx(3)
+                dgm(i, col) = -(dbe(1)*nh(1) + dbe(3)*nh(3) + be(1, i)*dnh(1) + be(3, i)*dnh(3))
+            end do
+        end do
+        rhs = matmul(reshape(jk - js, [nt, 2*nt]), dxm) - matmul(op%single, dgm)
+        allocate (du(nt, ncol))
+        call toroidal_mode_nystrom_solve(op, rhs, du, st)
+        if (st /= TMNYS_OK) return
+        dut = matmul(d, du)
+        w = 4*pi**2/nt
+        allocate (tc(nt, nm), ts(nt, nm), pr(nt, ncol), pz(nt, ncol))
+        do i = 1, nt
+            tc(i, :) = cos(map%m*th(i)); ts(i, :) = sin(map%m*th(i))
+        end do
+        do col = 1, ncol
+            do i = 1, nt
+                call motion(col, i)
+                l2 = sum(t**2)
+                gr = ut(i)*t/l2
+                dgr = dut(i, col)*t/l2 + ut(i)*(dt/l2 - 2*t*dot_product(t, dt)/l2**2)
+                bt = be(:, i) + g(i)*nh + [gr(1), 0.0_dp, gr(2)]
+                dbt = dbe + dgm(i, col)*nh + g(i)*dnh + [dgr(1), 0.0_dp, dgr(2)]
+                nrm = cross(xp(:, i), xt(:, i))
+                dnrm = cross(dxp, xt(:, i)) + cross(xp(:, i), dxt)
+                half = 0.5_dp*sum(bt**2)*w; dhalf = dot_product(bt, dbt)*w
+                pr(i, col) = dhalf*nrm(1) + half*dnrm(1)
+                pz(i, col) = dhalf*nrm(3) + half*dnrm(3)
+            end do
+        end do
+        h(1:nm, :) = matmul(transpose(tc), pr); h(nm + 1:, :) = matmul(transpose(ts), pz)
+        vac%solves = vac%solves + 1
+        if (.not. all(ieee_is_finite(h))) return
+        status = SF_OK
+    contains
+        subroutine motion(c, ii)
+            ! boundary motion of coefficient c at point ii (phi = 0, n = 0):
+            ! dX, dX/dtheta, dX/dphi, the unit normal and the coil field
+            integer, intent(in) :: c, ii
+            real(dp) :: l
+            k = mod(c - 1, nm) + 1; is_r = c <= nm; mm = map%m(k)
+            ca = cos(mm*th(ii)); sa = sin(mm*th(ii))
+            if (is_r) then
+                dx = [ca, 0.0_dp, 0.0_dp]; dxt = [-mm*sa, 0.0_dp, 0.0_dp]; dxp = [0.0_dp, ca, 0.0_dp]
+            else
+                dx = [0.0_dp, 0.0_dp, sa]; dxt = [0.0_dp, 0.0_dp, mm*ca]; dxp = 0
+            end if
+            t = op%tangent(:, ii); dt = [dxt(1), dxt(3)]
+            l = norm2(t)
+            nh = [op%normal(1, ii), 0.0_dp, op%normal(2, ii)]
+            dnh = op%orientation*[dt(2), 0.0_dp, -dt(1)]/l - nh*dot_product(t, dt)/l**2
+            dbe = matmul(je(:, :, ii), dx)
+        end subroutine
     end subroutine
 
     subroutine nystrom_grid(vac, map, nt, np)
@@ -855,7 +969,16 @@ contains
             call finish()
             return
         end if
-        ! the axisymmetric boundary-integral force takes central differences
+        if (self%nystrom .and. .not. self%differenced) then
+            call axisymmetric_stiffness(self, map, h, status)
+            if (status /= SF_OK) return
+            do col = 1, 2*map%nmode
+                k = mod(col - 1, map%nmode) + 1; f = merge(SF_R, SF_Z, col <= map%nmode)
+                if (map%fixed(map%nbasis, k, f)) h(:, col) = 0
+            end do
+            call finish()
+            return
+        end if
         if (.not. self%differenced .and. .not. self%nystrom) then
             call force_derivative(self, map, h, status)
             if (status /= SF_OK) return
