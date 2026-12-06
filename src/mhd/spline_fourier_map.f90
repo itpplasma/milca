@@ -105,6 +105,21 @@ module milca_spline_fourier_map
             real(dp), intent(inout) :: b(ldb, *)
             integer, intent(out) :: info
         end subroutine
+        subroutine dgetrf(m, n, a, lda, ipiv, info)
+            import :: dp
+            integer, intent(in) :: m, n, lda
+            real(dp), intent(inout) :: a(lda, *)
+            integer, intent(out) :: ipiv(*), info
+        end subroutine
+        subroutine dgetrs(trans, n, nrhs, a, lda, ipiv, b, ldb, info)
+            import :: dp
+            character, intent(in) :: trans
+            integer, intent(in) :: n, nrhs, lda, ldb
+            real(dp), intent(in) :: a(lda, *)
+            integer, intent(in) :: ipiv(*)
+            real(dp), intent(inout) :: b(ldb, *)
+            integer, intent(out) :: info
+        end subroutine
         subroutine dgbtrf(m, n, kl, ku, ab, ldab, ipiv, info)
             import :: dp
             integer, intent(in) :: m, n, kl, ku, ldab
@@ -1325,6 +1340,24 @@ contains
         real(dp), allocatable :: fp(:, :, :), ev(:), e(:), el(:)
         real(dp) :: cnow, ctrial, wp, dpar, gd, ge, merit, mtrial
         logical :: bord
+        ! free boundary: with fixed coil currents the equilibrium is a saddle
+        ! and H indefinite; the undamped Newton step (band LU) descends the
+        ! merit |g| and is taken with backtracking before any damping
+        real(dp), allocatable :: lu(:, :)
+        integer, allocatable :: ipiv(:), jpiv(:)
+        logical :: use_lu, newton_tried
+        real(dp) :: alpha
+        integer :: backtrack
+        ! Powell dogleg trust region on |g|^2 (MILCA_SF_DOGLEG): Newton step,
+        ! Cauchy step along -J^T g, radius from actual/predicted decrease
+        logical :: dl_mode
+        ! relabelling gauge of the surfaces next to the boundary (slots
+        ! nbasis - ngs .. nbasis - 1), one block per slot
+        real(dp), allocatable :: tgi(:, :, :)
+        integer, allocatable :: gidxi(:, :), keepi(:)
+        integer :: ngs
+        real(dp), allocatable :: dn(:), sdir(:), pc(:), stp(:), rv(:), cchol(:, :)
+        real(dp) :: radius, pred, actual, rho, acoef, tau, aa, bb, cc
         integer :: n, kd, info, it, slot, k, f, attempt, local, stalled, nm, i, j, gi, gj
         logical :: talk, accepted, folded
         talk = .false.
@@ -1351,11 +1384,27 @@ contains
         gnorm = norm2(g)
         if (present(boundary)) then
             call sf_gauge_basis(map, tgauge, gidx, keep)
-            gnorm = gauge_norm(map, g, tgauge, gidx, keep)
+            call interior_gauges()
+            gnorm = gauge_all(g)
         end if
         report%initial_gradient = gnorm
         if (present(gradient_scale)) report%initial_gradient = gradient_scale
         bord = .false.; cnow = 0; wp = 0; dpar = 0
+        block
+            integer :: lenv
+            call get_environment_variable('MILCA_SF_DOGLEG', length=lenv)
+            dl_mode = lenv > 0 .and. present(boundary)
+        end block
+        block
+            character(8) :: vv
+            integer :: lv
+            ngs = 0
+            call get_environment_variable('MILCA_SF_GAUGE_SLOTS', vv, lv)
+            if (lv > 0) read (vv, *) ngs
+            ngs = max(0, min(ngs - 1, map%nbasis - 3))
+            if (.not. present(boundary)) ngs = 0
+        end block
+        radius = -1
         if (present(boundary)) bord = boundary%bordered
         if (bord) then
             call boundary%constraint(map, cnow, status)
@@ -1423,6 +1472,13 @@ contains
                 else
                     call gauge_band(ab, gv, kd, tgauge, gidx, keep)
                 end if
+                do slot = 1, ngs
+                    if (map%harmonic) then
+                        call gauge_band(ab, gv, kd, tgi(:, :, slot), gidxi(:, slot), keepi(slot), border)
+                    else
+                        call gauge_band(ab, gv, kd, tgi(:, :, slot), gidxi(:, slot), keepi(slot))
+                    end if
+                end do
                 diag = ab(1, :)
             end if
             if (bord) then
@@ -1435,7 +1491,7 @@ contains
                         return
                     end if
                 end if
-                wp = gauge_norm(map, fp, tgauge, gidx, keep)
+                wp = gauge_all(fp)
                 do slot = 1, map%nbasis
                     do f = 1, map%nband
                         do k = 1, nm
@@ -1444,6 +1500,9 @@ contains
                     end do
                 end do
                 ev(gidx) = matmul(transpose(tgauge), ev(gidx))
+                do slot = 1, ngs
+                    ev(gidxi(:, slot)) = matmul(transpose(tgi(:, :, slot)), ev(gidxi(:, slot)))
+                end do
             end if
             merit = sqrt(gnorm**2 + (wp*cnow)**2)
             delta = 0
@@ -1453,21 +1512,47 @@ contains
             ! shift oscillate for 30 steps on the CTH-like deck)
             if (present(boundary)) delta = opt%delta_last/3
             accepted = .false.
-            do attempt = 1, 60
+            newton_tried = .false.
+            if (dl_mode) call dogleg_step()
+            do attempt = 1, merge(0, 60, dl_mode)
                 t0 = wall_seconds()
+                use_lu = .false.
+                if (present(boundary) .and. .not. newton_tried) delta = 0
                 fac = ab
                 ! the shift scales |diag|: the exterior stiffness can make a
                 ! boundary diagonal negative, and diag (1 + delta) keeps it so
                 fac(1, :) = diag + delta*abs(diag)
                 call dpbtrf('L', n, kd, fac, kd + 1, info)
                 report%factorizations = report%factorizations + 1
+                if (info /= 0 .and. present(boundary) .and. delta == 0) then
+                    use_lu = .true.
+                    if (.not. allocated(lu)) allocate (lu(3*kd + 1, n), ipiv(n), jpiv(nm))
+                    lu = 0
+                    do j = 1, n
+                        do i = j, min(n, j + kd)
+                            lu(2*kd + 1 + i - j, j) = ab(1 + i - j, j)
+                            lu(2*kd + 1 + j - i, i) = ab(1 + i - j, j)
+                        end do
+                    end do
+                    call dgbtrf(n, n, kd, kd, lu, 3*kd + 1, ipiv, info)
+                end if
                 if (info == 0 .and. map%harmonic) then
                     ! S = C - B^T A^-1 B of the harmonic lambda border
                     ay = border
-                    call dpbtrs('L', n, kd, nm, fac, kd + 1, ay, n, info)
+                    if (use_lu) then
+                        call dgbtrs('N', n, kd, kd, nm, lu, 3*kd + 1, ipiv, ay, n, info)
+                    else
+                        call dpbtrs('L', n, kd, nm, fac, kd + 1, ay, n, info)
+                    end if
                     schur = corner
                     call dgemm('T', 'N', nm, nm, n, -1.0_dp, border, n, ay, n, 1.0_dp, schur, nm)
-                    if (info == 0) call dpotrf('L', nm, schur, nm, info)
+                    if (info == 0) then
+                        if (use_lu) then
+                            call dgetrf(nm, nm, schur, nm, jpiv, info)
+                        else
+                            call dpotrf('L', nm, schur, nm, info)
+                        end if
+                    end if
                 end if
                 d = -gv
                 if (info == 0) call solve_into(d, dl, info)
@@ -1484,11 +1569,24 @@ contains
                 end if
                 ! model decrease with the undamped H: -g.d/2 + delta d.diag.d/2
                 predicted = -0.5_dp*dot_product(gv, d) + 0.5_dp*delta*sum(abs(diag)*d**2)
-                if (present(boundary)) d(gidx) = matmul(tgauge, d(gidx))
+                if (present(boundary)) call gauge_back(d)
                 y0 = map%y
+                block
+                    integer :: lenv, sl, kk
+                    call get_environment_variable('MILCA_SF_JSTEP', length=lenv)
+                    if (lenv > 0 .and. attempt == 1) then
+                        do sl = map%nbasis - 2, map%nbasis
+                            kk = maxloc(abs([(d(sf_map_dof(map, sl, k, 1)), k=1, nm)]), 1)
+                            print *, 'jstep slot', sl, 'max|dR|', maxval(abs([(d(sf_map_dof(map, sl, k, 1)), k=1, nm)])), &
+                                'at m,n', map%m(kk), map%n(kk), 'max|dZ|', maxval(abs([(d(sf_map_dof(map, sl, k, 2)), k=1, nm)])), &
+                                'at m,n', map%m(maxloc(abs([(d(sf_map_dof(map, sl, k, 2)), k=1, nm)]), 1)), &
+                                map%n(maxloc(abs([(d(sf_map_dof(map, sl, k, 2)), k=1, nm)]), 1))
+                        end do
+                    end if
+                end block
                 if (bord) then
                     ! dx = d - e dp, c + c_x.dx - dp = 0
-                    e(gidx) = matmul(tgauge, e(gidx))
+                    call gauge_back(e)
                     gd = constraint_slope(d, dl); ge = constraint_slope(e, el)
                     map%y = y0
                     dpar = (cnow + gd)/(1 + ge)
@@ -1496,44 +1594,56 @@ contains
                     if (map%harmonic) dl = dl - dpar*el
                     call boundary%shift_parameter(dpar)
                 end if
-                call add_step(map, d)
-                if (map%harmonic) map%y(1, 2:, SF_LAMBDA) = map%y(1, 2:, SF_LAMBDA) + dl(2:)
-                t0 = wall_seconds()
-                call sf_map_eliminate_lambda(map, local)
-                report%lambda_solves = report%lambda_solves + 1
-                trial = huge(1.0_dp); gtrial = huge(1.0_dp)
-                if (local == SF_OK) then
-                    call sf_map_energy(map, trial, local, gradient=g)
-                    if (local == SF_OK .and. present(boundary)) &
-                        call boundary%force(map, g, local)
-                    if (local == SF_OK) gtrial = norm2(g)
-                    if (local == SF_OK .and. present(boundary)) &
-                        gtrial = gauge_norm(map, g, tgauge, gidx, keep)
-                end if
-                report%energy_s = report%energy_s + wall_seconds() - t0
-                ! a map that folds between the quadrature points is no candidate
-                if (local == SF_OK) then
+                alpha = 1
+                do backtrack = 1, merge(12, 1, present(boundary) .and. delta == 0)
+                    map%y = y0
+                    call add_step(map, alpha*d)
+                    if (map%harmonic) map%y(1, 2:, SF_LAMBDA) = map%y(1, 2:, SF_LAMBDA) + alpha*dl(2:)
                     t0 = wall_seconds()
-                    call sf_map_fold_check(map, folded, bound)
-                    report%fold_s = report%fold_s + wall_seconds() - t0
-                    if (folded) then
-                        local = SF_FOLDED
-                        report%folded_trials = report%folded_trials + 1
+                    call sf_map_eliminate_lambda(map, local)
+                    report%lambda_solves = report%lambda_solves + 1
+                    trial = huge(1.0_dp); gtrial = huge(1.0_dp)
+                    if (local == SF_OK) then
+                        call sf_map_energy(map, trial, local, gradient=g)
+                        if (local == SF_OK .and. present(boundary)) &
+                            call boundary%force(map, g, local)
+                        if (local == SF_OK) gtrial = norm2(g)
+                        if (local == SF_OK .and. present(boundary)) &
+                            gtrial = gauge_all(g)
                     end if
-                end if
-                ctrial = 0
-                if (local == SF_OK .and. bord) call boundary%constraint(map, ctrial, local)
-                mtrial = sqrt(gtrial**2 + (wp*ctrial)**2)
-                if (local == SF_OK .and. present(boundary)) then
-                    accepted = mtrial < merit
-                else if (local == SF_OK) then
-                    accepted = inertia_newton_accept(opt, energy, trial, predicted, gnorm, gtrial)
-                end if
-                if (talk) print '(a,i3,4es12.4,l2)', '  trial ', attempt, delta, predicted, &
-                    energy - trial, gtrial, accepted
+                    report%energy_s = report%energy_s + wall_seconds() - t0
+                    ! a map that folds between the quadrature points is no candidate
+                    if (local == SF_OK) then
+                        t0 = wall_seconds()
+                        call sf_map_fold_check(map, folded, bound)
+                        report%fold_s = report%fold_s + wall_seconds() - t0
+                        if (folded) then
+                            local = SF_FOLDED
+                            report%folded_trials = report%folded_trials + 1
+                        end if
+                    end if
+                    ctrial = 0
+                    if (local == SF_OK .and. bord) call boundary%constraint(map, ctrial, local)
+                    mtrial = sqrt(gtrial**2 + (wp*ctrial)**2)
+                    if (local == SF_OK .and. present(boundary)) then
+                        accepted = mtrial < merit
+                    else if (local == SF_OK) then
+                        accepted = inertia_newton_accept(opt, energy, trial, predicted, gnorm, gtrial)
+                    end if
+                    if (talk) print '(a,i3,4es12.4,l2)', '  trial ', attempt, delta, predicted, &
+                        energy - trial, gtrial, accepted
+                    if (accepted) exit
+                    alpha = alpha/2
+                    if (bord) call boundary%shift_parameter(-alpha*dpar)
+                end do
                 if (accepted) exit
                 map%y = y0
-                if (bord) call boundary%shift_parameter(-dpar)
+                if (bord) call boundary%shift_parameter(-alpha*dpar)
+                if (present(boundary) .and. .not. newton_tried) then
+                    newton_tried = .true.
+                    delta = opt%delta_last/3
+                    cycle
+                end if
                 delta = raised_delta(delta)
             end do
             if (.not. accepted) then
@@ -1551,7 +1661,8 @@ contains
             energy = trial; gnorm = gtrial; cnow = ctrial
             if (present(boundary)) then
                 call sf_gauge_basis(map, tgauge, gidx, keep)
-                gnorm = gauge_norm(map, g, tgauge, gidx, keep)
+                call interior_gauges()
+                gnorm = gauge_all(g)
             end if
             report%damping = delta
             ! free boundary: |g| stalls at the roundoff floor of the exterior
@@ -1579,12 +1690,12 @@ contains
             real(dp), allocatable :: x0(:), xl0(:), rr(:), rrl(:), xprev(:)
             real(dp) :: chg
             integer :: sweep
-            call dpbtrs('L', n, kd, 1, fac, kd + 1, x, n, info_)
+            call back_solve(x, info_)
             if (info_ /= 0) return
             if (map%harmonic) then
                 ! S xl = -B^T A^-1 b, x = A^-1 (b - B xl)
                 xl = matmul(transpose(border), -x)
-                call dpotrs('L', nm, 1, schur, nm, xl, nm, info_)
+                call schur_solve(xl, info_)
                 x = x - matmul(ay, xl)
             end if
             if (.not. allocated(kz)) return
@@ -1597,10 +1708,10 @@ contains
                 xprev = x
                 rr = [(0.0_dp, i=1, n)]
                 rr(gidx) = -matmul(kz, x(gidx))
-                call dpbtrs('L', n, kd, 1, fac, kd + 1, rr, n, info_)
+                call back_solve(rr, info_)
                 if (map%harmonic) then
                     rrl = matmul(transpose(border), -rr)
-                    call dpotrs('L', nm, 1, schur, nm, rrl, nm, info_)
+                    call schur_solve(rrl, info_)
                     rr = rr - matmul(ay, rrl)
                     xl = xl0 + rrl
                 end if
@@ -1612,6 +1723,338 @@ contains
                 end if
                 chg = norm2(x - xprev)
             end do
+        end subroutine
+
+        subroutine interior_gauges()
+            ! the relabelling blocks of the slots inside the boundary
+            real(dp), allocatable :: tq(:, :)
+            integer, allocatable :: iq(:)
+            integer :: sq, kq, lv
+            character(8) :: vv
+            ngs = 0
+            call get_environment_variable('MILCA_SF_GAUGE_SLOTS', vv, lv)
+            if (lv > 0) read (vv, *) ngs
+            ngs = max(0, min(ngs - 1, map%nbasis - 3))
+            if (.not. present(boundary)) ngs = 0
+            if (ngs == 0) return
+            if (allocated(tgi)) deallocate (tgi, gidxi, keepi)
+            do sq = 1, ngs
+                call sf_gauge_basis(map, tq, iq, kq, map%nbasis - sq)
+                if (.not. allocated(tgi)) allocate (tgi(size(iq), size(iq), ngs), &
+                    gidxi(size(iq), ngs), keepi(ngs))
+                tgi(:, :, sq) = tq; gidxi(:, sq) = iq; keepi(sq) = kq
+            end do
+        end subroutine
+
+        subroutine gauge_back(x)
+            ! z (gauge variables) -> map coefficients
+            real(dp), intent(inout) :: x(:)
+            integer :: sq
+            x(gidx) = matmul(tgauge, x(gidx))
+            do sq = 1, ngs
+                x(gidxi(:, sq)) = matmul(tgi(:, :, sq), x(gidxi(:, sq)))
+            end do
+        end subroutine
+
+        subroutine gauge_mask(x)
+            ! zero the dropped (relabelling) gauge variables
+            real(dp), intent(inout) :: x(:)
+            integer :: sq
+            x(gidx(keep + 1:)) = 0
+            do sq = 1, ngs
+                x(gidxi(keepi(sq) + 1:, sq)) = 0
+            end do
+        end subroutine
+
+        real(dp) function gauge_all(gg) result(gn)
+            ! |g| without the relabelling components of the gauged slots
+            real(dp), intent(in) :: gg(:, :, :)
+            real(dp), allocatable :: gvv(:)
+            integer :: sl, ff, kk3
+            allocate (gvv(n))
+            do sl = 1, map%nbasis
+                do ff = 1, map%nband
+                    do kk3 = 1, nm
+                        gvv(sf_map_dof(map, sl, kk3, ff)) = gg(sl, kk3, ff)
+                    end do
+                end do
+            end do
+            gvv(gidx) = matmul(transpose(tgauge), gvv(gidx))
+            do sl = 1, ngs
+                gvv(gidxi(:, sl)) = matmul(transpose(tgi(:, :, sl)), gvv(gidxi(:, sl)))
+            end do
+            call gauge_mask(gvv)
+            gn = norm2(gvv)
+            if (map%nband < 3) gn = sqrt(gn**2 + sum(gg(:, :, 3)**2))
+        end function
+
+        subroutine dogleg_step()
+            ! one trust-region step on |g|^2 in the gauge variables, lambda
+            ! eliminated: J x = A x - B C^-1 B^T x + K x
+            integer :: tries, info_
+            rv = gv
+            if (present(boundary)) call gauge_mask(rv)
+            if (map%harmonic) then
+                cchol = corner
+                call dpotrf('L', nm, cchol, nm, info_)
+            end if
+            ! Newton step on the undamped matrix, band LU if indefinite
+            use_lu = .false.
+            fac = ab
+            call dpbtrf('L', n, kd, fac, kd + 1, info_)
+            report%factorizations = report%factorizations + 1
+            if (info_ /= 0) then
+                use_lu = .true.
+                if (.not. allocated(lu)) allocate (lu(3*kd + 1, n), ipiv(n), jpiv(nm))
+                lu = 0
+                do j = 1, n
+                    do i = j, min(n, j + kd)
+                        lu(2*kd + 1 + i - j, j) = ab(1 + i - j, j)
+                        lu(2*kd + 1 + j - i, i) = ab(1 + i - j, j)
+                    end do
+                end do
+                call dgbtrf(n, n, kd, kd, lu, 3*kd + 1, ipiv, info_)
+            end if
+            if (info_ == 0 .and. map%harmonic) then
+                ay = border
+                if (use_lu) then
+                    call dgbtrs('N', n, kd, kd, nm, lu, 3*kd + 1, ipiv, ay, n, info_)
+                else
+                    call dpbtrs('L', n, kd, nm, fac, kd + 1, ay, n, info_)
+                end if
+                schur = corner
+                call dgemm('T', 'N', nm, nm, n, -1.0_dp, border, n, ay, n, 1.0_dp, schur, nm)
+                if (info_ == 0) then
+                    if (use_lu) then
+                        call dgetrf(nm, nm, schur, nm, jpiv, info_)
+                    else
+                        call dpotrf('L', nm, schur, nm, info_)
+                    end if
+                end if
+            end if
+            block
+                integer :: lnull, it2, sl, kk2, f2, ix(6)
+                real(dp), allocatable :: v(:), av(:)
+                call get_environment_variable('MILCA_SF_NULL', length=lnull)
+                if (lnull > 0 .and. info_ == 0) then
+                    v = [(sin(1.3_dp*i + 0.7_dp), i=1, n)]
+                    if (present(boundary)) v(gidx(keep + 1:)) = 0
+                    do it2 = 1, 12
+                        v = v/norm2(v)
+                        call solve_into(v, dl, info_)
+                        if (present(boundary)) v(gidx(keep + 1:)) = 0
+                    end do
+                    v = v/norm2(v); av = jmul(v, .false.)
+                    print *, 'null: |J v| =', norm2(av), ' |J| ~', norm2(jmul(rv/norm2(rv), .false.))
+                    block
+                        integer :: q, sl2
+                        real(dp) :: thq, r_t, z_t, dr, dz, tan2, nor2, lt
+                        do sl2 = map%nbasis - 3, map%nbasis
+                            tan2 = 0; nor2 = 0
+                            do q = 0, 63
+                                thq = 2*pi*q/64; r_t = 0; z_t = 0; dr = 0; dz = 0
+                                do kk2 = 1, nm
+                                    if (map%n(kk2) /= 0) cycle
+                                    r_t = r_t - map%m(kk2)*sin(map%m(kk2)*thq)*map%y(sl2, kk2, SF_R)
+                                    z_t = z_t + map%m(kk2)*cos(map%m(kk2)*thq)*map%y(sl2, kk2, SF_Z)
+                                    dr = dr + cos(map%m(kk2)*thq)*v(sf_map_dof(map, sl2, kk2, SF_R))
+                                    dz = dz + sin(map%m(kk2)*thq)*v(sf_map_dof(map, sl2, kk2, SF_Z))
+                                end do
+                                lt = sqrt(r_t**2 + z_t**2)
+                                tan2 = tan2 + ((dr*r_t + dz*z_t)/lt)**2; nor2 = nor2 + ((dr*z_t - dz*r_t)/lt)**2
+                            end do
+                            print '(a,i3,a,es10.3,a,es10.3)', '  null slot ', sl2, ' rms tangential ', &
+                                sqrt(tan2/64), ' rms normal ', sqrt(nor2/64)
+                        end do
+                    end block
+                    av = abs(v)
+                    do kk2 = 1, 6
+                        ix(kk2) = maxloc(av, 1); av(ix(kk2)) = 0
+                        ! decode dof = (slot-1)*nband*nm + (field-1)*nm + mode
+                        sl = (ix(kk2) - 1)/(map%nband*nm) + 1
+                        f2 = mod((ix(kk2) - 1)/nm, map%nband) + 1
+                        print '(a,i3,a,i2,a,2i4,a,es11.3)', '  null comp slot ', sl, ' field ', f2, ' m,n ', &
+                            map%m(mod(ix(kk2) - 1, nm) + 1), map%n(mod(ix(kk2) - 1, nm) + 1), ' v ', v(ix(kk2))
+                    end do
+                end if
+            end block
+            dn = -rv
+            if (info_ == 0) call solve_into(dn, dl, info_)
+            if (info_ /= 0) dn = 0
+            block
+                integer :: lst, kk5, ix5, sl5, f5
+                real(dp), allocatable :: w5(:)
+                call get_environment_variable('MILCA_SF_JSTEP', length=lst)
+                if (lst > 0) then
+                    w5 = abs(dn)
+                    do sl5 = 1, map%nbasis
+                        do kk5 = 1, nm
+                            w5(sf_map_dof(map, sl5, kk5, SF_LAMBDA)) = 0
+                        end do
+                    end do
+                    print *, 'newton |geo| ', gnorm2(dn), ' |r| ', norm2(rv)
+                    do kk5 = 1, 6
+                        ix5 = maxloc(w5, 1); w5(ix5) = 0
+                        sl5 = (ix5 - 1)/(map%nband*nm) + 1; f5 = mod((ix5 - 1)/nm, map%nband) + 1
+                        print '(a,i3,a,i2,a,2i4,a,es11.3)', '  newton comp slot ', sl5, ' field ', f5, ' m,n ', &
+                            map%m(mod(ix5 - 1, nm) + 1), map%n(mod(ix5 - 1, nm) + 1), ' d ', dn(ix5)
+                    end do
+                end if
+            end block
+            block
+                integer :: ljc, q6, st6
+                real(dp) :: e6, ee6
+                real(dp), allocatable :: g6(:, :, :), x6(:), gv6(:), jd(:)
+                call get_environment_variable('MILCA_SF_JCHECK', length=ljc)
+                if (ljc > 0 .and. info_ == 0) then
+                    jd = jmul(dn, .false.)
+                    do q6 = 2, 6
+                        e6 = 10.0_dp**(-q6)
+                        x6 = e6*dn
+                        if (present(boundary)) call gauge_back(x6)
+                        y0 = map%y
+                        call add_step(map, x6)
+                        call sf_map_eliminate_lambda(map, st6)
+                        allocate (g6, mold=g)
+                        call sf_map_energy(map, ee6, st6, gradient=g6)
+                        call boundary%force(map, g6, st6)
+                        gv6 = gvec_gauge(g6)
+                        print '(a,es9.1,a,es11.3)', '  jcheck eps ', e6, ' |g(e) - g - e J d|/(e |J d|) ', &
+                            norm2(gv6 - rv - e6*jd)/(e6*norm2(jd))
+                        deallocate (g6)
+                        map%y = y0
+                    end do
+                    call sf_map_eliminate_lambda(map, st6)
+                end if
+            end block
+            sdir = jmul(rv, .true.)
+            acoef = dot_product(sdir, sdir)/max(tiny(1.0_dp), norm2(jmul(sdir, .false.))**2)
+            pc = -acoef*sdir
+            if (radius < 0) radius = merge(gnorm2(dn), gnorm2(pc), info_ == 0)
+            do tries = 1, 40
+                ! the trust region bounds the geometry (R, Z); lambda is
+                ! eliminated after the step and its null modes are harmless
+                if (info_ == 0 .and. gnorm2(dn) <= radius) then
+                    stp = dn
+                else if (gnorm2(pc) >= radius .or. info_ /= 0) then
+                    stp = -radius*sdir/max(tiny(1.0_dp), gnorm2(sdir))
+                else
+                    aa = gdot(dn - pc, dn - pc); bb = 2*gdot(pc, dn - pc)
+                    cc = gdot(pc, pc) - radius**2
+                    tau = (-bb + sqrt(max(0.0_dp, bb**2 - 4*aa*cc)))/(2*aa)
+                    stp = pc + tau*(dn - pc)
+                end if
+                pred = dot_product(rv, rv) - norm2(rv + jmul(stp, .false.))**2
+                d = stp
+                if (present(boundary)) call gauge_back(d)
+                y0 = map%y
+                call add_step(map, d)
+                call sf_map_eliminate_lambda(map, local)
+                report%lambda_solves = report%lambda_solves + 1
+                gtrial = huge(1.0_dp)
+                if (local == SF_OK) then
+                    call sf_map_energy(map, trial, local, gradient=g)
+                    if (local == SF_OK) call boundary%force(map, g, local)
+                    if (local == SF_OK) gtrial = gauge_all(g)
+                end if
+                if (local == SF_OK) then
+                    call sf_map_fold_check(map, folded, bound)
+                    if (folded) local = SF_FOLDED
+                end if
+                actual = gnorm**2 - gtrial**2
+                rho = merge(actual/max(tiny(1.0_dp), pred), -1.0_dp, local == SF_OK)
+                if (talk) print '(a,i3,4es12.4)', '  dogleg ', tries, radius, gnorm2(stp), rho, gtrial
+                if (local == SF_OK .and. rho > 1.0e-4_dp) then
+                    accepted = .true.; ctrial = 0; mtrial = gtrial
+                    if (rho > 0.75_dp .and. gnorm2(stp) > 0.99_dp*radius) radius = 2*radius
+                    if (rho < 0.25_dp) radius = radius/4
+                    exit
+                end if
+                map%y = y0
+                radius = gnorm2(stp)/4
+            end do
+        end subroutine
+
+        function gvec_gauge(gg) result(gvv)
+            ! the gradient in the gauge variables, dropped components zero
+            real(dp), intent(in) :: gg(:, :, :)
+            real(dp) :: gvv(n)
+            integer :: sl, ff, kk3
+            do sl = 1, map%nbasis
+                do ff = 1, map%nband
+                    do kk3 = 1, nm
+                        gvv(sf_map_dof(map, sl, kk3, ff)) = gg(sl, kk3, ff)
+                    end do
+                end do
+            end do
+            gvv(gidx) = matmul(transpose(tgauge), gvv(gidx))
+            do sl = 1, ngs
+                gvv(gidxi(:, sl)) = matmul(transpose(tgi(:, :, sl)), gvv(gidxi(:, sl)))
+            end do
+            call gauge_mask(gvv)
+        end function
+
+        real(dp) function gdot(x, y)
+            ! dot product over the R, Z unknowns
+            real(dp), intent(in) :: x(:), y(:)
+            integer :: sl, kk4
+            gdot = 0
+            do sl = 1, map%nbasis
+                do kk4 = 1, nm
+                    gdot = gdot + x(sf_map_dof(map, sl, kk4, SF_R))*y(sf_map_dof(map, sl, kk4, SF_R)) &
+                        + x(sf_map_dof(map, sl, kk4, SF_Z))*y(sf_map_dof(map, sl, kk4, SF_Z))
+                end do
+            end do
+        end function
+
+        real(dp) function gnorm2(x)
+            real(dp), intent(in) :: x(:)
+            gnorm2 = sqrt(max(0.0_dp, gdot(x, x)))
+        end function
+
+        function jmul(x, transposed) result(y)
+            ! J x or J^T x: the gauge-transformed band A, the harmonic lambda
+            ! eliminated (- B C^-1 B^T) and the antisymmetric exterior part
+            real(dp), intent(in) :: x(:)
+            logical, intent(in) :: transposed
+            real(dp) :: y(size(x))
+            real(dp), allocatable :: w(:)
+            integer :: ii, jj, info2
+            y = 0
+            do jj = 1, n
+                y(jj) = y(jj) + ab(1, jj)*x(jj)
+                do ii = jj + 1, min(n, jj + kd)
+                    y(ii) = y(ii) + ab(1 + ii - jj, jj)*x(jj)
+                    y(jj) = y(jj) + ab(1 + ii - jj, jj)*x(ii)
+                end do
+            end do
+            if (map%harmonic) then
+                w = matmul(transpose(border), x)
+                call dpotrs('L', nm, 1, cchol, nm, w, nm, info2)
+                y = y - matmul(border, w)
+            end if
+            if (allocated(kz)) y(gidx) = y(gidx) + merge(-1.0_dp, 1.0_dp, transposed)*matmul(kz, x(gidx))
+            if (present(boundary)) call gauge_mask(y)
+        end function
+
+        subroutine back_solve(x, info_)
+            real(dp), intent(inout) :: x(:)
+            integer, intent(out) :: info_
+            if (use_lu) then
+                call dgbtrs('N', n, kd, kd, 1, lu, 3*kd + 1, ipiv, x, n, info_)
+            else
+                call dpbtrs('L', n, kd, 1, fac, kd + 1, x, n, info_)
+            end if
+        end subroutine
+
+        subroutine schur_solve(x, info_)
+            real(dp), intent(inout) :: x(:)
+            integer, intent(out) :: info_
+            if (use_lu) then
+                call dgetrs('N', nm, 1, schur, nm, jpiv, x, nm, info_)
+            else
+                call dpotrs('L', nm, 1, schur, nm, x, nm, info_)
+            end if
         end subroutine
 
         real(dp) function constraint_slope(x, xl) result(slope)
@@ -1635,7 +2078,7 @@ contains
         end function
     end subroutine
 
-    subroutine sf_gauge_basis(map, tmat, idx, keep)
+    subroutine sf_gauge_basis(map, tmat, idx, keep, slot)
         !! Free boundary: a tangential relabelling theta -> theta + eta of the
         !! boundary leaves the shape unchanged and is a near-null direction of
         !! the Hessian. The step of the boundary coefficients is restricted to
@@ -1649,24 +2092,30 @@ contains
         real(dp), allocatable, intent(out) :: tmat(:, :)
         integer, allocatable, intent(out) :: idx(:)
         integer, intent(out) :: keep
+        ! slot of the relabelled surface (default the boundary)
+        integer, intent(in), optional :: slot
         real(dp), allocatable :: c(:, :), sv(:), vt(:, :), work(:)
         real(dp), allocatable :: tcos(:, :), tsin(:, :), rt(:), zt(:), b(:, :)
         real(dp) :: a, lw(1)
         integer :: nm, nf, k, i, it, ip, info, l, npt, q, rank
         integer, allocatable :: jpvt(:)
         integer, allocatable :: field(:), mode(:)
+        integer :: sl
         nm = map%nmode
+        sl = map%nbasis
+        if (present(slot)) sl = slot
         allocate (field(2*nm), mode(2*nm))
         nf = 0
         do l = 1, 2
             do k = 1, nm
-                if (map%fixed(map%nbasis, k, l)) cycle
+                if (map%fixed(sl, k, l) .and. sl == map%nbasis) cycle
+                if (sl /= map%nbasis .and. l == SF_Z .and. k == 1) cycle
                 nf = nf + 1; field(nf) = l; mode(nf) = k
             end do
         end do
         allocate (idx(nf), c(nm, nf))
         do i = 1, nf
-            idx(i) = sf_map_dof(map, map%nbasis, mode(i), field(i))
+            idx(i) = sf_map_dof(map, sl, mode(i), field(i))
         end do
         ! the mode functions tabulated on the map grid: one product instead
         ! of trigonometric calls per point, mode and coefficient
@@ -1681,8 +2130,8 @@ contains
                 end do
             end do
         end do
-        rt = -matmul(tsin, map%y(map%nbasis, :, SF_R)*map%m)
-        zt = matmul(tcos, map%y(map%nbasis, :, SF_Z)*map%m)
+        rt = -matmul(tsin, map%y(sl, :, SF_R)*map%m)
+        zt = matmul(tcos, map%y(sl, :, SF_Z)*map%m)
         do i = 1, nf
             if (field(i) == SF_R) then
                 b(:, i) = rt*tcos(:, mode(i))
