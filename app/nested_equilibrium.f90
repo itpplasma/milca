@@ -629,17 +629,33 @@ contains
         logical, allocatable :: free(:, :, :)
         type(sf_map_report_t) :: inner
         integer :: cycle_, steps, local
-        gscale = -1; steps = 0
+        real(dp) :: glast
+        gscale = -1; steps = 0; glast = huge(1.0_dp)
         do cycle_ = 1, max(1, max_iterations/free_steps)
-            call sf_map_solve(sf, tolerance, free_steps, sf_report, solve_status, &
-                verbose=sf_verbose(), boundary=vac)
-            if (gscale < 0) gscale = sf_report%initial_gradient
+            if (gscale < 0) then
+                call sf_map_solve(sf, tolerance, free_steps, sf_report, solve_status, &
+                    verbose=sf_verbose(), boundary=vac)
+                gscale = sf_report%initial_gradient
+            else
+                call sf_map_solve(sf, tolerance, free_steps, sf_report, solve_status, &
+                    verbose=sf_verbose(), boundary=vac, gradient_scale=gscale)
+            end if
             steps = steps + sf_report%iterations
-            if (solve_status /= SF_OK .and. solve_status /= SF_NOT_CONVERGED) exit
+            if (solve_status /= SF_NOT_CONVERGED) exit
             if (sf_report%gradient <= tolerance*gscale) exit
+            ! at the roundoff floor of the exterior force a cycle stops gaining
+            if (sf_report%gradient <= sqrt(tolerance)*gscale .and. &
+                sf_report%gradient > 0.5_dp*glast) then
+                solve_status = SF_OK
+                exit
+            end if
+            glast = sf_report%gradient
             free = sf%fixed
             sf%fixed(sf%nbasis, :, SF_R:SF_Z) = .true.
-            call sf_map_solve(sf, tolerance, max_iterations, inner, local, verbose=sf_verbose())
+            ! the free-boundary scale: an interior already relaxed to roundoff
+            ! must not be driven 1e-10 below its own tiny gradient
+            call sf_map_solve(sf, tolerance, max_iterations, inner, local, verbose=sf_verbose(), &
+                gradient_scale=gscale)
             sf%fixed = free
         end do
         if (sf_report%gradient <= tolerance*gscale) solve_status = SF_OK
