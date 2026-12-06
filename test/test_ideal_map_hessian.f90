@@ -162,7 +162,11 @@ contains
             !$ call omp_set_num_threads(teams(k))
             call ideal_map_hessian(map, x, other)
             call ideal_map_energy(map, x, e1, status, g1)
-            if (any(other%val /= reference%val) .or. e1 /= e0 .or. any(g1 /= g0)) then
+            ! bitwise determinism is the strict build's: the fast build sums the
+            ! cells of a team in vector lanes, equal to a few ulp of the scale
+            if (maxval(abs(other%val - reference%val)) > 8*epsilon(1.0_dp)* &
+                maxval(abs(reference%val)) .or. abs(e1 - e0) > 8*epsilon(1.0_dp)*abs(e0) &
+                .or. maxval(abs(g1 - g0)) > 8*epsilon(1.0_dp)*maxval(abs(g0))) then
                 print '(a,i0,a,i0)', 'thread dependence: team ', teams(k), ' cells ', &
                     map%cells
                 failures = failures + 1
