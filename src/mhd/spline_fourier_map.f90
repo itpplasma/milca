@@ -1301,7 +1301,7 @@ contains
         real(dp), allocatable :: ay(:, :), dl(:), hb(:, :), tgauge(:, :)
         integer, allocatable :: gidx(:)
         integer :: keep
-        real(dp) :: energy, trial, gnorm, gtrial, delta, predicted, t0, bound
+        real(dp) :: energy, trial, gnorm, gtrial, delta, predicted, t0, bound, gprev
         integer :: n, kd, info, it, slot, k, f, attempt, local, stalled, nm, i, j, gi, gj
         logical :: talk, accepted, folded
         talk = .false.
@@ -1455,18 +1455,24 @@ contains
             if (.not. accepted) then
                 call sf_map_energy(map, energy, status, gradient=g)
                 status = SF_NOT_CONVERGED
+                ! free boundary at the roundoff floor of its gradient
+                if (present(boundary) .and. gnorm <= sqrt(tolerance)*report%initial_gradient) &
+                    status = SF_OK
                 return
             end if
             opt%delta_last = delta
             stalled = merge(stalled + 1, 0, max(energy - trial, predicted) <= &
                 opt%roundoff_band*epsilon(1.0_dp)*abs(energy))
+            gprev = gnorm
             energy = trial; gnorm = gtrial
             if (present(boundary)) then
                 call sf_gauge_basis(map, tgauge, gidx, keep)
                 gnorm = gauge_norm(map, g, tgauge, gidx, keep)
             end if
             report%damping = delta
-            if (present(boundary)) stalled = 0
+            ! free boundary: |g| stalls at the roundoff floor of the exterior
+            ! force (about 1e-9 of |g_0| on the axisymmetric Solov'ev deck)
+            if (present(boundary)) stalled = merge(stalled + 1, 0, gtrial > 0.9_dp*gprev)
             if (stalled >= 3 .and. gnorm <= sqrt(tolerance)*report%initial_gradient) then
                 report%iterations = it; report%energy = energy; report%gradient = gnorm
                 status = SF_OK
