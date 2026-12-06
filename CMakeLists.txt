@@ -5,6 +5,18 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
     set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
 endif()
 project(milca LANGUAGES Fortran C)
+# Release builds take the fastest code for the host: its vector units and the
+# fast-math reassociation, except finite-math-only, which would remove the
+# ieee_is_finite checks of folded maps and failed solves. The dependencies
+# built here (FortFEM, FortNum, FortSparse) inherit the flags. Strict IEEE
+# arithmetic is kept only where results rest on it: exact predicates, level
+# geometry, certified bounds and the test oracles (see below).
+option(MILCA_FAST "native vector units and fast math in Release builds" ON)
+if(MILCA_FAST)
+    set(milca_fast_flags "-march=native -fno-math-errno -fno-trapping-math -fno-signed-zeros -fassociative-math -freciprocal-math -ffp-contract=fast")
+    string(APPEND CMAKE_Fortran_FLAGS_RELEASE " ${milca_fast_flags} -fno-protect-parens")
+    string(APPEND CMAKE_C_FLAGS_RELEASE " ${milca_fast_flags}")
+endif()
 
 # gfortran < 13 mis-optimizes an allocatable left-hand side of `x = matmul(...)`
 # at -O1 and above: the inlined matmul does not reallocate x and writes past
@@ -69,7 +81,6 @@ target_link_libraries(milca_intervals INTERFACE fortnum)
 add_library(milca_ode
     ${fortnum_SOURCE_DIR}/src/ode/fortnum_ode_geometric.f90)
 target_link_libraries(milca_ode PUBLIC fortnum)
-target_compile_options(milca_ode PRIVATE -fno-fast-math -ffp-contract=off)
 # MAKEGRID coils reader with circuit groups (itpplasma/libneo#469) and the ten-column
 # Boozer .bc reader (itpplasma/libneo#509) from libneo main.
 # Only its two dependency-free modules are compiled; libneo itself is not configured.
@@ -1335,8 +1346,7 @@ set_tests_properties(grad_shafranov_p2_reference_rejects_curved_metadata PROPERT
 
 target_link_libraries(gold_hoyle_demo PRIVATE milca milca_io)
 foreach(layer IN LISTS MILCA_LAYER_LIBRARIES)
-    target_compile_options(${layer} PRIVATE -Wall -Wextra -fno-fast-math
-        -ffp-contract=off -frecursive)
+    target_compile_options(${layer} PRIVATE -Wall -Wextra -frecursive)
 endforeach()
 add_executable(milca_demo app/milca_demo.f90)
 find_package(OpenMP COMPONENTS Fortran)
@@ -2559,7 +2569,6 @@ add_library(milca_fft
     ${fortnum_SOURCE_DIR}/src/fft/fortnum_fft8_kernel.f90
     ${fortnum_SOURCE_DIR}/src/fft/fortnum_fft.f90)
 target_link_libraries(milca_fft PUBLIC milca_ode)
-target_compile_options(milca_fft PRIVATE -fno-fast-math -ffp-contract=off)
 target_sources(milca_quantum PRIVATE
     src/generated/milca_screening_leaves.f90 src/quantum/screening_hierarchy.f90)
 # Wigner-Poisson is a phase-space continuum solver sharing the streaming leaves.
@@ -4090,20 +4099,43 @@ include(cmake/milca_estimator_benchmark.cmake)
 include(cmake/milca_stack_targets.cmake)
 milca_stack_targets()
 
-# gfortran contracts a*b + c into FMAs where the target has them (arm64, not
-# generic x86-64). That breaks the error-free transformations of the exact
-# mesh predicates, whose Delaunay hull merge then never terminates, and moves
-# roundoff-limited test results. All targets compute as on CI and as the layer
-# libraries already do.
-get_property(milca_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
-foreach(target IN LISTS milca_targets)
-    get_target_property(type ${target} TYPE)
-    if(type MATCHES "^(STATIC_LIBRARY|SHARED_LIBRARY|OBJECT_LIBRARY|EXECUTABLE)$"
-            AND NOT target IN_LIST MILCA_LAYER_LIBRARIES)
-        target_compile_options(${target} PRIVATE
-            $<$<COMPILE_LANGUAGE:Fortran,C>:-fno-fast-math;-ffp-contract=off>)
+# The exact mesh predicates are error-free transformations: a contracted FMA
+# or a reassociated sum breaks them and the Delaunay hull merge never
+# terminates. The level geometry of triangles decides its crossings by
+# cancellation (constant-q GS fails in fast arithmetic). These sources compute
+# in strict IEEE arithmetic.
+set_source_files_properties(${MILCA_TRIANGLE_SOURCES}
+    ${fortfem_SOURCE_DIR}/src/generated/fortfem_triangle_level_geometry.f90
+    ${fortfem_SOURCE_DIR}/src/triangulation/robust_predicates.f90
+    ${fortfem_SOURCE_DIR}/src/triangulation/geometric_predicates.f90
+    ${fortfem_SOURCE_DIR}/src/triangulation/point_location.f90
+    ${fortfem_SOURCE_DIR}/src/triangulation/bowyer_watson.f90
+    ${fortfem_SOURCE_DIR}/src/triangulation/constrained_delaunay.f90
+    ${fortfem_SOURCE_DIR}/src/triangulation/mesh_refinement.f90
+    PROPERTIES COMPILE_OPTIONS "-fno-fast-math;-ffp-contract=off")
+# Certified bounds rest on IEEE rounding: every source that uses an interval,
+# ball, validated or certificate module of FortNum, or sets the rounding mode,
+# computes in strict arithmetic (found by scanning, so new ones are covered).
+file(GLOB_RECURSE milca_scanned_sources CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/src/*.f90)
+set(milca_strict_sources)
+foreach(source IN LISTS milca_scanned_sources)
+    file(STRINGS ${source} milca_verified_use LIMIT_COUNT 1 REGEX
+        "fortnum_(interval|ball|verified|validated|ode_residual_certificate|bernstein|idual|cdual|taylor_series|sampled_norm|cfft_rigorous|fseries)|ieee_set_rounding_mode")
+    if(milca_verified_use)
+        list(APPEND milca_strict_sources ${source})
     endif()
 endforeach()
+# Near-threshold Coulomb levels (E ~ -3e-4 at n = 40) amplify the roundoff of
+# the radial DVR Hamiltonian: in fast arithmetic they reach only 2e-10 at any
+# order, 1e-10 is required.
+list(APPEND milca_strict_sources ${CMAKE_CURRENT_SOURCE_DIR}/src/quantum/coulomb_kepler.f90
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/pairs/radial_dvr.f90)
+# The test oracles are references: they compute in strict arithmetic too,
+# while the product code under test keeps the fast flags.
+file(GLOB_RECURSE milca_test_sources CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/test/*.f90)
+set_property(SOURCE ${milca_strict_sources} ${milca_test_sources} APPEND PROPERTY COMPILE_OPTIONS
+    -fno-fast-math -ffp-contract=off)
+
 
 # Must follow the last add_executable: wraps test commands of all targets.
 include(cmake/milca_test_output_cap.cmake)

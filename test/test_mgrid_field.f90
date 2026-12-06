@@ -229,7 +229,9 @@ contains
         err2 = err2/maxval(abs(hs))
         print '(a,es10.3,a,es10.3)', 'field second derivatives: vs differences ', err2, &
             ', B and dB/dx vs first order ', same
-        if (same > 0) error stop 'field_jacobian changes with the second derivatives'
+        ! the same formulas on both paths, compiled into different instruction
+        ! sequences: equal to a few ulp
+        if (same > 4*epsilon(1.0_dp)) error stop 'field_jacobian changes with the second derivatives'
         if (err2 > 1.0e-7_dp) error stop 'field second derivatives against differences'
     end subroutine
 

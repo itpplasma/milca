@@ -84,7 +84,7 @@ module milca_ideal_free_boundary
         FORTSPARSE_BACKEND_NATIVE, FORTSPARSE_SYM_GENERAL, &
         csc_normalize_symmetric_raw, &
         FORTSPARSE_ORDER_AMD, FORTSPARSE_LU_SUPERNODAL, &
-        FORTSPARSE_SYM_INDEFINITE, sparse_inertia, FORTSPARSE_INERTIA_RELIABLE
+        FORTSPARSE_SYM_INDEFINITE, FORTSPARSE_TRIANGLE_LOWER, sparse_inertia, FORTSPARSE_INERTIA_RELIABLE
     use milca_ideal_fb_bem, only: fb_bem_seconds, fb_bem_calls, fb_bem_t, fb_coil_flux_t, fb_bem_setup, &
         fb_bem_replan, fb_bem_terms, fb_bem_exact, fb_coil_flux_value
     use milca_inertia_newton, only: inertia_newton_t, inertia_newton_factor, &
@@ -4175,6 +4175,7 @@ contains
         !$omp end parallel do
         solver%backend_id = FORTSPARSE_BACKEND_NATIVE
         solver%options%symmetry = FORTSPARSE_SYM_INDEFINITE
+        solver%options%triangle = FORTSPARSE_TRIANGLE_LOWER
         solver%options%ordering = FORTSPARSE_ORDER_AMD
         call sparse_factor(solver, nr, nr, size(values), rows, cols, scaled, sst)
         if (status_ok(sst)) then
@@ -4392,6 +4393,7 @@ contains
         status = IDEAL_FB_SOLVE_FAILED
         solver%backend_id = FORTSPARSE_BACKEND_NATIVE
         solver%options%symmetry = FORTSPARSE_SYM_INDEFINITE
+        solver%options%triangle = FORTSPARSE_TRIANGLE_LOWER
         solver%options%ordering = FORTSPARSE_ORDER_AMD
         call sparse_factor(solver, n, n, size(shifted), pattern%rowptr, &
             pattern%colidx, shifted, sst)

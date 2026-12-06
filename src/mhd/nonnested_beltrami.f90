@@ -16,7 +16,7 @@ module milca_nonnested_beltrami
         sparse_destroy, sparse_inertia, sparse_factor_stats, &
         sparse_factor_stats_t, &
         fortsparse_status_t, status_ok, FORTSPARSE_BACKEND_NATIVE, &
-        FORTSPARSE_SYM_INDEFINITE, FORTSPARSE_INERTIA_RELIABLE, &
+        FORTSPARSE_SYM_INDEFINITE, FORTSPARSE_TRIANGLE_LOWER, FORTSPARSE_INERTIA_RELIABLE, &
         FORTSPARSE_ORDER_AMD, FORTSPARSE_ORDER_ND, native_ordering_available, &
         FORTSPARSE_SINGULAR
     use fortnum_eigen, only: lanczos, eigen_options_t, eigen_stats_t, &
@@ -339,6 +339,7 @@ contains
         solver%backend_id = FORTSPARSE_BACKEND_NATIVE
         solver%refine = .true.
         solver%options%symmetry = FORTSPARSE_SYM_INDEFINITE
+        solver%options%triangle = FORTSPARSE_TRIANGLE_LOWER
         ! ND fills 8-9x less than AMD on 3-D mode-coupled systems (classical
         ! stellarator vacuum, 15k-44k unknowns); AMD remains the fallback.
         if (native_ordering_available(FORTSPARSE_ORDER_ND)) then

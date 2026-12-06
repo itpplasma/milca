@@ -22,7 +22,7 @@ module milca_inertia_newton
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
     use fortsparse, only: sparse_solver_t, sparse_refactor, sparse_solve, &
         fortsparse_status_t, status_ok, FORTSPARSE_BACKEND_NATIVE, &
-        FORTSPARSE_SYM_INDEFINITE, FORTSPARSE_ORDER_AMD, sparse_inertia, &
+        FORTSPARSE_SYM_INDEFINITE, FORTSPARSE_TRIANGLE_LOWER, FORTSPARSE_ORDER_AMD, sparse_inertia, &
         FORTSPARSE_INERTIA_RELIABLE, FORTSPARSE_INERTIA_UNCERTAIN, csc_normalize_symmetric_raw
     implicit none
     private
@@ -113,6 +113,7 @@ contains
             ! reuses its ordering and symbolic analysis
             solver%backend_id = FORTSPARSE_BACKEND_NATIVE
             solver%options%symmetry = FORTSPARSE_SYM_INDEFINITE
+            solver%options%triangle = FORTSPARSE_TRIANGLE_LOWER
             solver%options%ordering = FORTSPARSE_ORDER_AMD
             call sparse_refactor(solver, n, n, size(scaled), rowptr, colidx, scaled, sst)
             factored = status_ok(sst)
