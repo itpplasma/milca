@@ -61,6 +61,21 @@ module milca_spline_fourier_map
             real(dp), intent(inout) :: a(lda, *), b(ldb, *)
             integer, intent(out) :: info
         end subroutine
+        subroutine dpotrf(uplo, n, a, lda, info)
+            import :: dp
+            character, intent(in) :: uplo
+            integer, intent(in) :: n, lda
+            real(dp), intent(inout) :: a(lda, *)
+            integer, intent(out) :: info
+        end subroutine
+        subroutine dpotrs(uplo, n, nrhs, a, lda, b, ldb, info)
+            import :: dp
+            character, intent(in) :: uplo
+            integer, intent(in) :: n, nrhs, lda, ldb
+            real(dp), intent(in) :: a(lda, *)
+            real(dp), intent(inout) :: b(ldb, *)
+            integer, intent(out) :: info
+        end subroutine
         subroutine dgemm(ta, tb, m, n, k, alpha, a, lda, b, ldb, beta, c, ldc)
             import :: dp
             character, intent(in) :: ta, tb
@@ -1272,8 +1287,10 @@ contains
         real(dp), allocatable :: ab(:, :), fac(:, :), diag(:), g(:, :, :), gv(:), d(:)
         real(dp), allocatable :: y0(:, :, :), border(:, :), corner(:, :), schur(:, :)
         real(dp), allocatable :: ay(:, :), dl(:), hb(:, :), tgauge(:, :)
-        integer, allocatable :: gidx(:)
-        integer :: keep
+        real(dp), allocatable :: kz(:, :), d0(:), dl0(:), r(:), rl(:), dprev(:)
+        real(dp) :: change
+        integer, allocatable :: gidx(:), hpos(:)
+        integer :: keep, refine
         real(dp) :: energy, trial, gnorm, gtrial, delta, predicted, t0, bound, gprev
         integer :: n, kd, info, it, slot, k, f, attempt, local, stalled, nm, i, j, gi, gj
         logical :: talk, accepted, folded
@@ -1332,9 +1349,23 @@ contains
                     gj = sf_map_dof(map, map%nbasis, mod(j - 1, nm) + 1, merge(SF_R, SF_Z, j <= nm))
                     do i = 1, 2*nm
                         gi = sf_map_dof(map, map%nbasis, mod(i - 1, nm) + 1, merge(SF_R, SF_Z, i <= nm))
-                        if (gi >= gj) ab(1 + gi - gj, gj) = ab(1 + gi - gj, gj) + hb(i, j)
+                        if (gi >= gj) ab(1 + gi - gj, gj) = ab(1 + gi - gj, gj) &
+                            + 0.5_dp*(hb(i, j) + hb(j, i))
                     end do
                 end do
+                ! the discrete exterior force is a gradient only up to its
+                ! quadrature error: the antisymmetric rest of its exact
+                ! Jacobian, in the gauge variables, enters by refinement
+                if (.not. allocated(hpos)) then
+                    allocate (hpos(n)); hpos = 0
+                    do i = 1, 2*nm
+                        hpos(sf_map_dof(map, map%nbasis, mod(i - 1, nm) + 1, &
+                            merge(SF_R, SF_Z, i <= nm))) = i
+                    end do
+                end if
+                kz = 0.5_dp*(hb(hpos(gidx), hpos(gidx)) - transpose(hb(hpos(gidx), hpos(gidx))))
+                kz = matmul(transpose(tgauge), matmul(kz, tgauge))
+                kz(keep + 1:, :) = 0; kz(:, keep + 1:) = 0
             end if
             report%hessian_s = report%hessian_s + wall_seconds() - t0
             diag = ab(1, :)
@@ -1374,9 +1405,40 @@ contains
                     call dpbtrs('L', n, kd, nm, fac, kd + 1, ay, n, info)
                     schur = corner
                     call dgemm('T', 'N', nm, nm, n, -1.0_dp, border, n, ay, n, 1.0_dp, schur, nm)
-                    dl = matmul(transpose(border), -d)
-                    call dposv('L', nm, 1, schur, nm, dl, nm, info)
-                    if (info == 0) d = d - matmul(ay, dl)
+                    call dpotrf('L', nm, schur, nm, info)
+                    if (info == 0) then
+                        dl = matmul(transpose(border), -d)
+                        call dpotrs('L', nm, 1, schur, nm, dl, nm, info)
+                        d = d - matmul(ay, dl)
+                    end if
+                end if
+                ! (M + K) x = b by x <- M^-1 (b - K x), M the factored
+                ! symmetric part and K the antisymmetric exterior rest
+                if (info == 0 .and. allocated(kz)) then
+                    d0 = d
+                    if (map%harmonic) dl0 = dl
+                    ! the sweeps contract by |M^-1 K|, about 3e-3 on the
+                    ! CTH-like deck; a growing correction means they diverge
+                    change = huge(1.0_dp)
+                    do refine = 1, 3
+                        dprev = d
+                        r = [(0.0_dp, i=1, n)]
+                        r(gidx) = -matmul(kz, d(gidx))
+                        call dpbtrs('L', n, kd, 1, fac, kd + 1, r, n, info)
+                        if (map%harmonic) then
+                            rl = matmul(transpose(border), -r)
+                            call dpotrs('L', nm, 1, schur, nm, rl, nm, info)
+                            r = r - matmul(ay, rl)
+                            dl = dl0 + rl
+                        end if
+                        d = d0 + r
+                        if (norm2(d - dprev) >= change) then
+                            d = d0
+                            if (map%harmonic) dl = dl0
+                            exit
+                        end if
+                        change = norm2(d - dprev)
+                    end do
                 end if
                 report%factor_s = report%factor_s + wall_seconds() - t0
                 if (info /= 0) then

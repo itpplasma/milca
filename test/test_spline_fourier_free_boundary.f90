@@ -93,7 +93,8 @@ program test_spline_fourier_free_boundary
     ! the derivative of the boundary force (dipoles plus circulation),
     ! unsymmetrised, against central differences of the force; and the
     ! boundary-integral (nystrom) force against the point-source force and
-    ! between two of its grids.
+    ! between two of its grids; the exact stiffness of the axisymmetric
+    ! boundary-integral force against its differences.
     use, intrinsic :: iso_fortran_env, only: dp => real64, int64
     use milca_spline_fourier_map, only: sf_map_t, sf_map_init, sf_map_set_boundary, &
         sf_map_initial, SF_OK, SF_R, SF_Z
@@ -256,6 +257,51 @@ program test_spline_fourier_free_boundary
                 maxval(abs(hx - hd))/maxval(abs(hd))
             call check(maxval(abs(hx - hd)) < 1.0e-8_dp*maxval(abs(hd)), 'nystrom stiffness')
         end block
+    end block
+    block
+        ! exact stiffness of the axisymmetric (n = 0) boundary-integral force
+        ! against its central differences
+        type(sf_map_t) :: ax
+        type(sf_vacuum_t) :: va
+        real(dp) :: bax(4, 0:0, 0:2), eps
+        real(dp), allocatable :: hx(:, :), hd(:, :), gp(:, :, :), gm(:, :, :)
+        integer :: col, kk, ff
+        bax = 0
+        bax(1, 0, 0) = 1; bax(1, 0, 1) = 0.3_dp; bax(4, 0, 1) = 0.4_dp
+        bax(1, 0, 2) = 0.03_dp; bax(4, 0, 2) = 0.02_dp
+        call sf_map_init(ax, nfp, 2, 0, 4, 3, 0, 0, 0, status)
+        call check(status == SF_OK, 'axisymmetric map init')
+        call sf_map_set_boundary(ax, bax, 0, status)
+        call sf_map_initial(ax, raxis(0:0), zaxis(0:0), status)
+        call check(status == SF_OK, 'axisymmetric initial map')
+        ax%fixed(ax%nbasis, :, SF_R) = .false.; ax%fixed(ax%nbasis, 2:, SF_Z) = .false.
+        call sf_vacuum_init(va, ax, dip, axis, status)
+        call check(status == 0, 'vacuum init, axisymmetric')
+        va%circulation = 0.5_dp; va%hold_circulation = .true.; va%nystrom = .true.
+        va%symmetric = .false.
+        allocate (hx(2*ax%nmode, 2*ax%nmode), hd(2*ax%nmode, 2*ax%nmode))
+        allocate (gp, gm, mold=ax%y)
+        call va%stiffness(ax, hx, status)
+        call check(status == SF_OK, 'axisymmetric stiffness')
+        eps = 1.0e-5_dp; hd = 0
+        do col = 1, 2*ax%nmode
+            kk = mod(col - 1, ax%nmode) + 1; ff = merge(SF_R, SF_Z, col <= ax%nmode)
+            if (ax%fixed(ax%nbasis, kk, ff)) cycle
+            ax%y(ax%nbasis, kk, ff) = ax%y(ax%nbasis, kk, ff) + eps
+            gp = 0; call va%force(ax, gp, status)
+            ax%y(ax%nbasis, kk, ff) = ax%y(ax%nbasis, kk, ff) - 2*eps
+            gm = 0; call va%force(ax, gm, status)
+            ax%y(ax%nbasis, kk, ff) = ax%y(ax%nbasis, kk, ff) + eps
+            hd(1:ax%nmode, col) = (gp(ax%nbasis, :, SF_R) - gm(ax%nbasis, :, SF_R))/(2*eps)
+            hd(ax%nmode + 1:, col) = (gp(ax%nbasis, :, SF_Z) - gm(ax%nbasis, :, SF_Z))/(2*eps)
+        end do
+        do col = 1, 2*ax%nmode
+            kk = mod(col - 1, ax%nmode) + 1; ff = merge(SF_R, SF_Z, col <= ax%nmode)
+            if (ax%fixed(ax%nbasis, kk, ff)) hd(col, :) = 0
+        end do
+        print '(a,es10.3)', 'axisymmetric stiffness: exact - differences ', &
+            maxval(abs(hx - hd))/maxval(abs(hd))
+        call check(maxval(abs(hx - hd)) < 1.0e-7_dp*maxval(abs(hd)), 'axisymmetric stiffness')
     end block
     if (.not. ok) error stop 1
 contains
