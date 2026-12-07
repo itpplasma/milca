@@ -53,8 +53,16 @@ contains
         end do
         rewind (unit)
         allocate (character(longest) :: lines(count))
+        ! a binary file (a DESC .h5 given as text) counts differently in the
+        ! two passes and fails here instead of stopping the program
         do count = 1, size(lines)
-            read (unit, '(a)') lines(count)
+            read (unit, '(a)', iostat=ios) lines(count)
+            if (ios /= 0) then
+                close (unit)
+                deallocate (lines)
+                allocate (character(1) :: lines(0))
+                return
+            end if
         end do
         close (unit)
         ok = .true.
