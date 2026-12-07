@@ -95,6 +95,8 @@ tokamak and a prescribed current, are in
 | `direction` | `spline_fourier`: `vmec`, the map from flux coordinates to space, or `cemv`, the inverse map from space to the flux disc (CEMV, [flux-map](https://github.com/itpplasma/milca/blob/main/docs/flux-map.md)) | `vmec` |
 | `cemv_chart` | `direction = 'cemv'`: chart of the inverse map, `initial` (the start map) or `solved` (the solved map from flux coordinates; required with `free_boundary`) | `initial` |
 | `deck_raxis_cc(n)`, `deck_zaxis_cs(n)` | `spline_fourier`: axis guess of an imported deck, used when `raxis_cc` is zero | 0 |
+| `free_closure` | `spline_fourier` free boundary: `pressure` (pressure balance), `flux_surface` (the coil-field flux surface enclosing `phiedge`, vacuum only) or `auto` (`flux_surface` for zero pressure and zero prescribed current, else `pressure`) | `auto` |
+| `vacuum_method` | `spline_fourier` free boundary: `nystrom` (boundary integral equation) or `sources` (point sources) | `nystrom` |
 | `vacuum_alpha` | `spline_fourier` free boundary: exterior sources on the boundary with its m > 0 coefficients scaled by this factor | 0.6 |
 | `vacuum_sources(2)` | `spline_fourier` free boundary: sources in theta and in phi per period; 0 chooses them from the spacing (1 - `vacuum_alpha`) a | 0, 0 |
 | `vacuum_tolerance` | `spline_fourier` free boundary: > 0 refines the sources by 3/2 per direction until the relative Neumann misfit on the start boundary is at most this | 0 |

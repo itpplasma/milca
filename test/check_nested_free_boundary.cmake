@@ -5,7 +5,9 @@
 # 1e-4, edge iota 1e-3). The exterior Steklov-Poincare coupling is exact,
 # so the equilibrium does not depend on where Gamma_c lies.
 # With VACUA (for example "bem;shell") the solves run at the first margin
-# with each vacuum instead, and must give the same equilibrium. The first
+# with each vacuum instead, and must give the same equilibrium. SETTINGS
+# (namelist settings separated by ";") runs one solve per entry instead, for
+# example two discretisations of the same deck. The first
 # solve exports its surfaces (MILCA_NESTED_EXPORT), and the exported s = 1
 # surface must enclose the solved volume.
 file(MAKE_DIRECTORY "${WORK}")
@@ -16,13 +18,20 @@ if(NOT status EQUAL 0)
 endif()
 file(READ "${CONFIG}" deck)
 set(values "")
-if(DEFINED VACUA)
+if(DEFINED SETTINGS)
+    set(cases ${SETTINGS})
+elseif(DEFINED VACUA)
     set(cases ${VACUA})
 else()
     set(cases 0.6 0.3)
 endif()
+set(index 0)
 foreach(case ${cases})
-    if(DEFINED VACUA)
+    math(EXPR index "${index} + 1")
+    if(DEFINED SETTINGS)
+        set(margin "setting-${index}")
+        set(setting "${case}")
+    elseif(DEFINED VACUA)
         set(margin "0.6-${case}")
         set(setting "coupling_margin = 0.6, vacuum = '${case}'")
     else()

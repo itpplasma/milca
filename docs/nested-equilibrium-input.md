@@ -176,10 +176,14 @@ levels start from the solved map interpolated to the new mesh. `angle_mpol`
 is not used: the boundary nodes move freely.
 
 With `discretisation = 'spline_fourier'` the boundary slot of the
-spline-Fourier map is free and the exterior is a fit of point sources inside
-the plasma to the Neumann data of the coil field
-([spline-fourier-map](spline-fourier-map.md#free-boundary)), with prescribed
-iota only and no Gamma_c. `vacuum_alpha` (default 0.6) scales the m > 0 boundary
+spline-Fourier map is free, without Gamma_c, and the exterior field solves the
+boundary integral equation (`vacuum_method = 'nystrom'`, the default) or is a
+fit of point sources inside the plasma to the Neumann data of the coil field
+(`vacuum_method = 'sources'`,
+[spline-fourier-map](spline-fourier-map.md#free-boundary)). `free_closure =
+'auto'` (the default) takes the flux-surface closure for zero pressure and zero
+prescribed current and pressure balance otherwise. With point sources,
+`vacuum_alpha` (default 0.6) scales the m > 0 boundary
 coefficients to the source surface, `vacuum_sources = n_theta, n_h` sets the
 source lines and the degree of their toroidal strength (default from the
 source spacing (1 - vacuum_alpha) a and 2 ntor + 2), `vacuum_tolerance`

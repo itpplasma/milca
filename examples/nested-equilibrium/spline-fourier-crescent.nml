@@ -1,0 +1,14 @@
+! Crescent tokamak section, star-shaped about no point (an ellipse of
+! half-width 0.3 m bent by 1.7 rad around a unit circle, m <= 6): the start
+! map folds about every axis, so it starts from the crescent's m >= 2
+! harmonics at half amplitude (shape continuation).
+&nested_input
+  nfp = 1, mpol = 6, ntor = 0
+  rbc(0,0) = 2.39798, rbc(0,1) = 0.20392, rbc(0,2) = 0.56348, rbc(0,3) = 0.09016, rbc(0,4) = 0.03758, rbc(0,5) = 0.00578, rbc(0,6) = 0.00094,
+  zbs(0,1) = 1.15553, zbs(0,2) = 0.19887, zbs(0,3) = 0.1703, zbs(0,4) = 0.02653, zbs(0,5) = 0.00655, zbs(0,6) = 0.001
+  phiedge = 1.0
+  iota = 0.5, 0.2
+  discretisation = 'spline_fourier', radial_elements = 8, degree = 3
+  angular_points = 25, 1
+  tolerance = 1e-10
+/

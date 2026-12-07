@@ -635,7 +635,7 @@ contains
         status = SF_OK
     end subroutine
 
-    subroutine sf_map_initial(map, raxis, zaxis, status, edge_linear)
+    subroutine sf_map_initial(map, raxis, zaxis, status, edge_linear, straight)
         !! Initial map: m = 0 modes (1 - rho^2) axis + rho^2 boundary, m > 0
         !! modes rho^m boundary, interpolated at the Greville abscissae and made
         !! regular by the axis conditions; lambda = 0. edge_linear uses
@@ -645,19 +645,25 @@ contains
         !! zaxis(0:ntor) are the cos and sin coefficients of the axis. An
         !! annulus interpolates linearly between its two surfaces, which the
         !! Greville interpolant represents exactly. The axis is not used.
+        !! straight interpolates x_axis + rho (x_boundary - x_axis) in every
+        !! mode, whose Jacobian rho (x_b - x_axis) x x_b' is positive for a
+        !! section star-shaped about the axis, regular only outside the first
+        !! elements (precise QH and W7-X of DESC fold with rho^m).
         type(sf_map_t), intent(inout) :: map
         real(dp), intent(in) :: raxis(0:), zaxis(0:)
         integer, intent(out) :: status
-        logical, intent(in), optional :: edge_linear
+        logical, intent(in), optional :: edge_linear, straight
         type(bspline_workspace_t) :: ws
         type(fortnum_status_t) :: fstat
         real(dp) :: colloc(map%nbasis, map%nbasis), rhs(map%nbasis, 2*map%nmode)
         real(dp) :: dv(0:0, map%nbasis), greville(map%nbasis), boundary(2), axis(2)
         integer :: piv(map%nbasis), b, k, f, info, p
-        logical :: edge
+        logical :: edge, line
         status = SF_BAD_INPUT
         edge = .false.
         if (present(edge_linear)) edge = edge_linear
+        line = .false.
+        if (present(straight)) line = straight
         p = map%degree
         call bspline_init(ws, p + 1, map%nelem + 1, fstat)
         call bspline_set_knots(ws, map%breaks, fstat)
@@ -682,7 +688,9 @@ contains
             if (map%m(k) == 0 .and. map%n(k) <= ubound(raxis, 1)) &
                 axis = [raxis(map%n(k)), zaxis(map%n(k))]
             do f = 1, 2
-                if (map%m(k) == 0) then
+                if (line) then
+                    rhs(:, f + 2*(k - 1)) = (1 - greville)*axis(f) + greville*boundary(f)
+                else if (map%m(k) == 0) then
                     rhs(:, f + 2*(k - 1)) = (1 - greville**2)*axis(f) + greville**2*boundary(f)
                 else if (edge) then
                     rhs(:, f + 2*(k - 1)) = greville**map%m(k)*exp((map%m(k) - 1)*(1 - greville))*boundary(f)

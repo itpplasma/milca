@@ -1688,6 +1688,33 @@ add_test(NAME equilibrium_nested_spline-fourier-tokamak-current COMMAND ${CMAKE_
     -P ${CMAKE_SOURCE_DIR}/test/check_nested_equilibrium.cmake)
 set_tests_properties(equilibrium_nested_spline-fourier-tokamak-current PROPERTIES
     ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
+# The spline-Fourier free boundary at its defaults (Nystrom exterior,
+# pressure balance, prescribed current) against the triangle-Fourier lane on
+# the same deck: one equilibrium.
+add_test(NAME equilibrium_nested_free-boundary-tokamak-spline-fourier COMMAND ${CMAKE_COMMAND}
+    -DAPP=$<TARGET_FILE:nested_equilibrium>
+    -DCHECK=$<TARGET_FILE:test_nested_equilibrium_app>
+    -DMGRID=$<TARGET_FILE:test_mgrid_field>
+    -DCONFIG=${CMAKE_SOURCE_DIR}/examples/nested-equilibrium/free-boundary-tokamak.nml
+    -DWORK=${CMAKE_BINARY_DIR}/nested-equilibrium-free-boundary-tokamak-spline-fourier
+    "-DSETTINGS=coupling_margin = 0.6;discretisation = \"spline_fourier\", map_mpol = 6, radial_elements = 8"
+    -P ${CMAKE_SOURCE_DIR}/test/check_nested_free_boundary.cmake)
+set_tests_properties(equilibrium_nested_free-boundary-tokamak-spline-fourier PROPERTIES
+    TIMEOUT 600 PROCESSORS 4 ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
+milca_test_labels(equilibrium_nested_free-boundary-tokamak-spline-fourier fast CLASSES mhd
+    TARGETS nested_equilibrium test_nested_equilibrium_app test_mgrid_field)
+# Crescent section star-shaped about no point: the start map folds about
+# every axis and starts by shape continuation. raxis and wb of the same deck
+# at 16 elements, 49 angles and map_mpol 10, and the exact volume.
+add_test(NAME equilibrium_nested_spline-fourier-crescent COMMAND ${CMAKE_COMMAND}
+    -DAPP=$<TARGET_FILE:nested_equilibrium>
+    -DCHECK=$<TARGET_FILE:test_nested_equilibrium_app>
+    -DCONFIG=${CMAKE_SOURCE_DIR}/examples/nested-equilibrium/spline-fourier-crescent.nml
+    -DWORK=${CMAKE_BINARY_DIR}/nested-equilibrium-spline-fourier-crescent
+    "-DEXPECTED=2.99115 0.1375545 27.153301"
+    -P ${CMAKE_SOURCE_DIR}/test/check_nested_equilibrium.cmake)
+set_tests_properties(equilibrium_nested_spline-fourier-crescent PROPERTIES
+    ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
 # W7-X standard configuration: the start map folds about the section
 # centroid, so the deck's axis starts it. Against VMEC++ (ns 201, mpol 12,
 # ntor 8) on the same deck: raxis, wb and the volume.
