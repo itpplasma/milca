@@ -28,6 +28,7 @@ program nested_equilibrium
     use fortnum_polynomial, only: lagrange_weights, lagrange_deriv_weights
     use milca_ideal_seed_3d_leaves, only: seed_hermite_profile_jvp
     use milca_equilibrium_chart, only: ideal_chart_t, cylindrical_chart_t, curve_chart_t
+    use milca_spline_fourier_map, only: sf_map_enclosed_current
     use milca_spline_fourier_map, only: sf_relaxed_status
     use milca_spline_fourier_map, only: sf_map_t, sf_map_init, sf_map_set_profiles, &
         sf_map_set_boundary, sf_map_initial, sf_map_solve, sf_map_report_t, sf_map_point, &
@@ -484,9 +485,8 @@ contains
         real(dp) :: raxis_n(0:nmax), zaxis_n(0:nmax), current_edge, x(3), b(3), jac, fold_bound
         logical :: folded_map
         integer :: mp, nt, k
-        if (prescribe_current .or. chart /= 'cylindrical') &
-            error stop 'nested_equilibrium: spline_fourier needs prescribed iota and the ' &
-            //'cylindrical chart'
+        if (chart /= 'cylindrical') &
+            error stop 'nested_equilibrium: spline_fourier needs the cylindrical chart'
         if (free_boundary .and. direction == 'cemv' .and. cemv_chart /= 'solved') &
             error stop 'nested_equilibrium: CEMV free_boundary needs cemv_chart = solved'
         if (lambda_form /= 'spline' .and. lambda_form /= 'harmonic') &
@@ -531,9 +531,11 @@ contains
         end if
         if (solve_status /= SF_OK) print '(a,i0)', 'spline_fourier: Newton status ', solve_status
         if (solve_status == SF_FOLDED) call fail('spline_fourier: the start map folds')
+        if (prescribe_current) call sf_match_current(sf, sf_report, .false.)
         select case (merge(free_closure, 'none            ', free_boundary))
         case ('pressure')
             call spline_fourier_free_boundary(sf, sf_report)
+            if (prescribe_current) call sf_match_current(sf, sf_report, .true.)
         case ('flux_surface')
             call spline_fourier_flux_surface(sf, sf_report)
         case ('none')
@@ -550,10 +552,21 @@ contains
             call sf_map_point(sf, 0.0_dp, 0.0_dp, 2*pi*k/(64*nfp), x, b, jac, status)
             raxis = raxis + x(1)/64
         end do
+        call profile%evaluate(0.0_dp, iota_axis, p_axis, unused)
+        call profile%evaluate(1.0_dp, iota_edge, unused, unused)
         call result%create(run)
         call result%attribute('physical_model', trim(merge('free-boundary ', 'fixed-boundary', &
-            free_boundary))//' nested ideal MHD, prescribed iota')
+            free_boundary))//' nested ideal MHD, prescribed '//trim(merge('current', 'iota   ', &
+            prescribe_current)))
         call result%attribute('discretisation', 'spline_fourier')
+        if (prescribe_current) then
+            call result%write('current_error', current_error, '1', &
+                'largest iota change of the last Newton step on the prescribed current')
+            call result%write('current_iterations', real(current_iterations, dp), '1', &
+                'iota updates to match the prescribed current')
+            call result%write('iota_nodes', real(iota_level, dp), '1', &
+                'Chebyshev-Gauss surfaces of the polynomial iota matched to the current')
+        end if
         call result%attribute('converged', merge('true ', 'false', solve_status == SF_OK))
         call result%write('volume_p', volume, 'm^3', 'plasma volume')
         call result%write('aminor_p', sqrt(area/pi), 'm', 'sqrt of mean cross-section area / pi')
@@ -2759,6 +2772,86 @@ contains
             values(j) = map_3d_loop_integral(map, seed, loops(j), local)/mu0
             if (local /= 0) call fail('the current readback met a folded map')
         end do
+    end subroutine
+
+    subroutine sf_match_current(sf, sf_report, free)
+        ! Prescribed enclosed toroidal current on the spline-Fourier map:
+        ! iota is the polynomial through its values c_j at the Chebyshev-Gauss
+        ! surfaces s_j (iota_nodes, 6 if not given), and F_j(c) = I(s_j) -
+        ! I_target(s_j) = 0 is solved by Broyden's method on the map in
+        ! equilibrium, from the exact fixed-map Jacobian diag(dI_j/diota_j)
+        ! (sf_map_enclosed_current). Every step solves the map again, with the
+        ! free boundary when free.
+        type(sf_map_t), intent(inout) :: sf
+        type(sf_map_report_t), intent(inout) :: sf_report
+        logical, intent(in) :: free
+        real(dp), allocatable :: s(:), c(:), target(:), measured(:), slope(:), g(:), g_old(:)
+        real(dp), allocatable :: jac(:, :), step(:, :), dc(:)
+        real(dp) :: unused1, unused2, error
+        integer :: n, j, k, info, local, start_mpol
+        integer, allocatable :: pivot(:)
+        n = merge(6, iota_nodes, iota_nodes < 2)
+        s = iota_surfaces(n)
+        allocate (c(n), target(n), measured(n), slope(n), g(n), g_old(n), jac(n, n), step(n, 1), &
+            dc(n), pivot(n))
+        do j = 1, n
+            target(j) = current_target(s(j))
+            call profile%evaluate(s(j), c(j), unused1, unused2)
+        end do
+        call set_iota(c)
+        call sf_map_set_profiles(sf, profile, phiedge)
+        error = huge(1.0_dp)
+        do k = 0, max_current_iterations
+            if (k > 0) then
+                if (free) then
+                    ! warm from the last free boundary: no coarse start again
+                    start_mpol = free_mpol_start; free_mpol_start = 0
+                    call spline_fourier_free_boundary(sf, sf_report)
+                    free_mpol_start = start_mpol
+                else
+                    call sf_map_solve(sf, tolerance, max_iterations, sf_report, solve_status, &
+                        verbose=sf_verbose())
+                    if (solve_status == SF_FOLDED) call fail('spline_fourier: the map folds ' &
+                        //'with the iota of the prescribed current')
+                end if
+            end if
+            do j = 1, n
+                call sf_map_enclosed_current(sf, sqrt(s(j)), measured(j), slope(j), local)
+                if (local /= SF_OK) call fail('spline_fourier: enclosed current')
+            end do
+            g = measured - target
+            if (k == 0) then
+                jac = 0
+                do j = 1, n
+                    jac(j, j) = slope(j)
+                end do
+            else
+                ! Broyden's update from the last step dc
+                jac = jac + matmul(reshape(g - g_old - matmul(jac, dc), [n, 1]), &
+                    reshape(dc, [1, n]))/dot_product(dc, dc)
+            end if
+            current_iterations = k
+            current_error = error
+            if (error <= current_tolerance) exit
+            step(:, 1) = -g
+            block
+                real(dp) :: a(n, n)
+                a = jac
+                call dgesv(n, 1, a, n, pivot, step, n, info)
+            end block
+            if (info /= 0) call fail('spline_fourier: the current Jacobian is singular')
+            dc = step(:, 1)
+            error = maxval(abs(dc))
+            print '(a,i3,a,es10.3,a,es10.3)', 'spline_fourier current iteration ', k, &
+                ': largest current misfit (A) ', maxval(abs(g)), ', iota increment ', error
+            g_old = g
+            c = c + dc
+            call set_iota(c)
+            call sf_map_set_profiles(sf, profile, phiedge)
+        end do
+        if (error > current_tolerance) print '(a)', 'spline_fourier: the prescribed current ' &
+            //'is not matched within max_current_iterations'
+        iota_level = n
     end subroutine
 
     subroutine set_iota(c)

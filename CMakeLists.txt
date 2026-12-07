@@ -1669,6 +1669,18 @@ add_test(NAME equilibrium_nested_spline-fourier-tokamak COMMAND ${CMAKE_COMMAND}
     -P ${CMAKE_SOURCE_DIR}/test/check_nested_equilibrium.cmake)
 set_tests_properties(equilibrium_nested_spline-fourier-tokamak PROPERTIES
     ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
+# Prescribed current on the spline-Fourier map: the circular tokamak of
+# circular-tokamak-current against the triangle-Fourier result (raxis, wb) and
+# the exact volume 2 pi^2 R a^2.
+add_test(NAME equilibrium_nested_spline-fourier-tokamak-current COMMAND ${CMAKE_COMMAND}
+    -DAPP=$<TARGET_FILE:nested_equilibrium>
+    -DCHECK=$<TARGET_FILE:test_nested_equilibrium_app>
+    -DCONFIG=${CMAKE_SOURCE_DIR}/examples/nested-equilibrium/spline-fourier-tokamak-current.nml
+    -DWORK=${CMAKE_BINARY_DIR}/nested-equilibrium-spline-fourier-tokamak-current
+    "-DEXPECTED=3.04266 0.0755050 59.217626"
+    -P ${CMAKE_SOURCE_DIR}/test/check_nested_equilibrium.cmake)
+set_tests_properties(equilibrium_nested_spline-fourier-tokamak-current PROPERTIES
+    ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
 # W7-X standard configuration: the start map folds about the section
 # centroid, so the deck's axis starts it. Against VMEC++ (ns 201, mpol 12,
 # ntor 8) on the same deck: raxis, wb and the volume.
