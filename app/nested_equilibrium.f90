@@ -2930,10 +2930,12 @@ contains
         logical, intent(in) :: free
         real(dp), allocatable :: s(:), c(:), target(:), measured(:), slope(:), g(:), g_old(:)
         real(dp), allocatable :: jac(:, :), step(:, :), dc(:)
-        real(dp) :: unused1, unused2, error
+        real(dp) :: unused1, unused2, error, full_tolerance
         integer :: n, j, k, info, local, start_mpol
         integer, allocatable :: pivot(:)
+        logical :: inexact
         n = merge(6, iota_nodes, iota_nodes < 2)
+        full_tolerance = tolerance; inexact = .false.
         s = iota_surfaces(n)
         allocate (c(n), target(n), measured(n), slope(n), g(n), g_old(n), jac(n, n), step(n, 1), &
             dc(n), pivot(n))
@@ -2947,9 +2949,15 @@ contains
         do k = 0, max_current_iterations
             if (k > 0) then
                 if (free) then
-                    ! warm from the last free boundary: no coarse start again
+                    ! warm from the last free boundary: no coarse start again.
+                    ! The solve is only as tight as the current misfit asks
+                    ! (1e-2 of it, at most 1e-4), and a full one ends the loop.
                     start_mpol = free_mpol_start; free_mpol_start = 0
+                    tolerance = max(full_tolerance, min(1e-4_dp, &
+                        1e-2_dp*maxval(abs(g_old))/max(maxval(abs(target)), 1.0_dp)))
+                    inexact = tolerance > full_tolerance
                     call spline_fourier_free_boundary(sf, sf_report)
+                    tolerance = full_tolerance
                     free_mpol_start = start_mpol
                 else
                     call sf_map_solve(sf, tolerance, max_iterations, sf_report, solve_status, &
@@ -2975,7 +2983,7 @@ contains
             end if
             current_iterations = k
             current_error = error
-            if (error <= current_tolerance) exit
+            if (error <= current_tolerance .and. .not. inexact) exit
             step(:, 1) = -g
             block
                 real(dp) :: a(n, n)
