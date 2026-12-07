@@ -130,7 +130,8 @@ status. User documentation: <https://itpplasma.github.io/milca/>.
   [adaptive multiscale and uncertainty](adaptive-multiscale-uq.md),
   [time-dependent extension](transients.md)
 - [Equilibria, imported candidates and inference](equilibria-inference.md),
-  [real-device applicability](devices.md)
+  [real-device applicability](devices.md),
+  [public equilibria and coil sets](public-configurations.md)
 - [Edge physics](edge-physics.md),
   [reacting and partially ionized plasmas](reacting-partially-ionized.md),
   [radiation](radiation.md), [QED and radiation collisions](qed-radiation.md),

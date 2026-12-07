@@ -1,0 +1,65 @@
+# Public equilibria and coil sets
+
+`benchmarks/configurations/fetch.py` downloads the files below into
+`benchmarks/configurations/data/` (or `$MILCA_CONFIGURATIONS`) and checks each
+against the size and checksum in `manifest.json`. The data directory is
+ignored by git. The files keep their upstream licences and are not
+redistributed with MILCA.
+
+```sh
+benchmarks/configurations/fetch.py --list          # cases, sizes, licences
+benchmarks/configurations/fetch.py hsx w7x         # named cases
+benchmarks/configurations/fetch.py                 # everything below 1 GB
+```
+
+## Configurations
+
+A free-boundary run needs the boundary (or a start) together with coils or an
+`mgrid`. "Case" is the argument of `fetch.py`.
+
+| Configuration | Boundary or equilibrium | Coils or vacuum field | Case |
+|---|---|---|---|
+| precise QA (nfp 2) | VMEC input [S], DESC equilibrium [D] | simsopt tutorial stage-two coils [S], DESC helical coils [D] | `precise-qa` |
+| precise QH (nfp 4) | reactor-scale VMEC input [S], DESC equilibrium [D] | none | `precise-qh` |
+| QH configurations of Wiedman et al. | boundaries | coils [Z3] | `qh-coils` |
+| W7-X (nfp 5) | VMEC input [S], DESC equilibrium [D], vacuum free-boundary VMEC++ input [P] | `mgrid` with 7 coil groups [V] | `w7x` |
+| NCSX c09r00 (nfp 3) | VMEC input [S], free-boundary VMEC input [V], DESC equilibrium [D] | MAKEGRID coils [T], simsopt coils [S], `mgrid` low [S] and full [V] resolution | `ncsx` |
+| HSX (nfp 4) | VMEC equilibrium [Z1], DESC equilibrium [D] | MAKEGRID coils `hsx.coils` [Z1] | `hsx` |
+| CTH-like (nfp 5) | free-boundary VMEC input [V] | `mgrid` [V] | `cth-like` |
+| DIII-D | free-boundary VMEC input [T] | `mgrid` of the E and F coils [T] | `diii-d` |
+| Solov'ev tokamak | free-boundary VMEC output [D] | `mgrid` [D] | `solovev` |
+| STELLOPT coil test (nfp 4, R ≈ 12 m) | free-boundary VMEC input [T] | MAKEGRID coils [T] | `stellopt-coil-opt` |
+| QUASR samples | surfaces and coils of three QUASR devices [S] | in the same files | `quasr` |
+| QUASR database | QA and QH surfaces | coils of every device [Z6], 12.7 GB, fetched only by name | `quasr` |
+| CSX | configurations | coils [Z4] | `csx` |
+| Augmented-Lagrangian coil sets | boundaries | coils [Z2] | `auglag-coils` |
+| Single-stage stellarators | configurations | coils [Z5] | `single-stage` |
+| ATF, ESTELL, WISTELL-A, ARIES-CS, model heliotron (nfp 19) | DESC fixed-boundary equilibria [D] | none | `atf`, `estell`, `wistell-a`, `aries-cs`, `heliotron` |
+
+LHD has no public coil set in any of the sources searched (simsopt, STELLOPT,
+DESC, VMEC++, vmecpp-validation, Zenodo). The NIFS LHD data repository
+(https://www-lhd.nifs.ac.jp/pub/Repository_en.html) serves shot data under its
+own terms of use. The `heliotron` case is the 19-period model heliotron of the
+VMEC literature, not LHD.
+
+The precise-QA tutorial coils come from the stage-two example
+`examples/2_Intermediate/stage_two_optimization.py` of simsopt (4 coils per
+half period, Fourier order 5). They approximate the published boundary but do
+not reproduce it, so their flux surface of the same toroidal flux is the
+free-boundary reference, not the published boundary.
+
+## Sources
+
+| Key | Source | Version | Licence |
+|---|---|---|---|
+| S | simsopt, https://github.com/hiddenSymmetries/simsopt | 05258a65d5673ae66475fa7eef951bca0e6d123b | MIT |
+| D | DESC, https://github.com/PlasmaControl/DESC | 7502abe5f90ab04e2555b687222ace6369b8a6cf | MIT |
+| T | STELLOPT, https://github.com/PrincetonUniversity/STELLOPT | 7db5c70deacf8fd9a153f7266e062a898faa3f29 | MIT |
+| P | VMEC++, https://github.com/proximafusion/vmecpp | 61e74e11 | MIT |
+| V | vmecpp-validation, https://github.com/proximafusion/vmecpp-validation | a6faac5e8ae233aafad813c15295815eaf581fb7 | MIT |
+| Z1 | Geiger et al., "The HSX stellarator: History, Design, Construction and Operation -- data and supporting codes" | doi:10.5281/zenodo.20834749 | CC-BY-4.0 |
+| Z2 | Gil, Li, Stratton et al., "Coilsets and Scripts from Augmented Lagrangian Methods for Stellarator Coils" | doi:10.5281/zenodo.18497939 | CC-BY-4.0 |
+| Z3 | Wiedman, Buller, Landreman et al., data for "Coil Optimization for Quasi-helically Symmetric Stellarator Configurations" | doi:10.5281/zenodo.10211349 | CC-BY-4.0 |
+| Z4 | data for "Integrating Novel Stellarator Single-Stage Optimization Algorithms to Design the Columbia Stellarator Experiment" | doi:10.5281/zenodo.13864609 | CC-BY-4.0 |
+| Z5 | "Data for: Single-shot Single-stage Stellarators" | doi:10.5281/zenodo.24418301 | CC-BY-4.0 |
+| Z6 | Giuliani, "QUASR: the QUAsisymmetric Stellarator Repository" | doi:10.5281/zenodo.13717741 | MIT |
