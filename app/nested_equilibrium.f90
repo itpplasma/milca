@@ -646,6 +646,10 @@ contains
                 print '(a,i0,a,i0,a,i0,a,f9.2,a,es20.12,es10.2)', 'spline_fourier free boundary: status ', &
                     solve_status, ', Newton ', sf_report%iterations, ', vacuum fits ', vac%solves, &
                     ', vacuum s ', vac%field_seconds, ', circulation T m ', gamma_new, f_new/gamma_scale
+                if (sf_report%boundary_step > 0) print '(a,es10.3,a,es10.3,a,es10.3)', &
+                    'spline_fourier free boundary: last Newton correction of the boundary (m) ', &
+                    sf_report%boundary_step, ', Levenberg shift ', sf_report%boundary_step_damping, &
+                    ', h ', boundary_newton_h(sf_report)
                 if (solve_status /= SF_OK .and. solve_status /= SF_NOT_CONVERGED) exit
                 if (abs(f_new) <= tolerance*gamma_scale .and. tol_pass <= tolerance) exit
                 if (k == 1 .or. f_new == f_prev) then
@@ -821,6 +825,17 @@ contains
         end do
         close (unit)
     end subroutine
+
+    pure real(dp) function boundary_newton_h(report) result(h)
+        ! Computed Kantorovich estimate 2 |dx_k|/|dx_(k-1)| of the last two
+        ! boundary corrections, below 1/2 inside the region of quadratic
+        ! convergence. -1: fewer than two full Newton steps in the last solve.
+        type(sf_map_report_t), intent(in) :: report
+        h = -1
+        if (report%boundary_step_previous > 0 .and. report%boundary_step_damping == 0 .and. &
+            report%boundary_step_previous_damping == 0) &
+            h = 2*report%boundary_step/report%boundary_step_previous
+    end function
 
     subroutine vacuum_setup(sf, coils, vac)
         ! The coil groups of mgrid_file at extcur and the exterior of the
@@ -1268,10 +1283,11 @@ contains
         end do
         close (u)
         open (newunit=u, file=trim(dir)//'/summary.json', status='replace')
-        write (u, '(a,es24.16,a,i0,a,i0,3a)') '{"energy_T2m3": ', magnetic - kinetic, &
+        write (u, '(a,es24.16,a,i0,a,i0,2a,2(a,es10.3),a)') '{"energy_T2m3": ', magnetic - kinetic, &
             ', "unknowns": ', count(.not. sf%fixed), ', "newton_steps": ', &
             sf_report%iterations, ', "converged": ', trim(merge('true ', 'false', &
-            solve_status == SF_OK)), '}'
+            solve_status == SF_OK)), ', "boundary_correction_m": ', sf_report%boundary_step, &
+            ', "newton_h": ', boundary_newton_h(sf_report), '}'
         close (u)
     end subroutine
 

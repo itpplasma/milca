@@ -208,6 +208,44 @@ Newton (`sf_map_solve` with a boundary force):
   complement. Without the restriction Newton stalls.
 - A step is accepted when it lowers that norm.
 
+### Convergence statement of the pressure-balance Newton
+
+The run prints, and `summary.json` holds as `boundary_correction_m` and
+`newton_h`, the largest displacement of the boundary along its section normal
+in the last accepted Newton step and $h=2|\delta x_k|/|\delta x_{k-1}|$ of the
+last two steps ($-1$ unless both were full Newton steps). With $h<\frac12$ the
+solve is inside the region of quadratic convergence and the boundary of the
+discrete problem is within about twice the correction. Both numbers are
+estimates, and they hold at any pressure.
+
+They do not include the discretisation. A defect $\epsilon_B$ of the resolved
+pressure balance moves the softest boundary mode by
+$\epsilon_B\,k/(k_\parallel^2(1+\coth ka))$
+([derivation](resonant-boundary-certificate.md), equation (7a)). On the QA
+coils (2400 m per unit $\epsilon_B$ in the mode (5,2)) the solve ends with a
+correction of $1.0\times10^{-9}$ m and $h=0.05$, while the boundary is 0.70 mm
+from the traced flux surface, 0.28 mm of it in that mode:
+
+| changed from map modes 10, 6, 8 radial elements, $101^2$ field grid of degree 5 | (5,2) amplitude (mm) | max (mm) |
+|---|---|---|
+| nothing | 0.276 | 0.70 |
+| field grid $201^2$ | 0.276 | 0.70 |
+| field grid degree 3 | 0.278 | 0.70 |
+| 12 radial elements | 0.274 | 0.69 |
+| $\iota$ raised by $10^{-4}$ | 0.275 | 0.70 |
+| toroidal map modes 8 | 0.276 | 0.67 |
+| exterior grid $100\times60$ | 0.325 | 0.79 |
+| poloidal map modes 12 | 0.208 | 0.57 |
+| map modes 14, 8 | 0.142 | 0.41 |
+
+The error is the poloidal resolution of the pressure balance, map modes and
+the exterior grid that follows them, of $1.2\times10^{-7}$ to
+$6\times10^{-8}$ in $\epsilon_B$, times the amplification. It is a floor of the
+pressure-balance form at these mode numbers, not a defect of the field, the
+radial resolution or the profile. The flux-surface closure below leaves
+0.009 mm in the same mode. The shares of the map truncation and of the
+exterior grid are not separated.
+
 ### Flux-surface closure for vacuum fields
 
 With `free_closure = 'flux_surface'` and zero pressure the boundary is not
