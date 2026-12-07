@@ -85,6 +85,8 @@ milca_test_labels(s0_gs_kink_equilibrium_refinement fast CLASSES mhd
 milca_test_labels(s0_cylinder_oracle_limits fast CLASSES mhd TARGETS test_s0_gs_kink)
 milca_test_labels(real_value_identity_edge_cases fast CLASSES core
     TARGETS test_real_identity)
+milca_test_labels(resonant_surface_certificate fast CLASSES core
+    TARGETS test_resonant_surface_certificate)
 milca_test_labels(gs_mirror_mesh fast CLASSES equilibrium
     TARGETS test_gs_mirror_mesh)
 milca_test_labels(grad_shafranov_analytic_and_derivative_oracles fast CLASSES equilibrium
@@ -560,6 +562,10 @@ endif()
 if(TARGET check_homma_derivations)
     milca_test_labels(check_homma_derivations fast CLASSES classical
         TARGETS check_homma_derivations)
+endif()
+if(TARGET check_resonant_boundary)
+    milca_test_labels(resonant_boundary_exact_identities fast CLASSES equilibrium
+        TARGETS check_resonant_boundary)
 endif()
 milca_test_labels(mhd_resistive_layer_rotation slow CLASSES mhd
     TARGETS test_mhd_closure)

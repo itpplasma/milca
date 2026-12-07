@@ -74,6 +74,24 @@ the discretisation, the vacuum Schur-complement step (FB-D2, Haynsworth with
 a nonsingular pivot), or any check that a computed KKT matrix satisfies the
 hypotheses (full row rank of `M`, a valid kernel basis, symmetric `H`).
 
+`NewtonCertificate.lean` proves the abstract lemmas of
+`docs/resonant-boundary-certificate.md` in real normed spaces:
+
+- `error_le_residual_div`: if `σ‖v‖ ≤ ‖J v‖` then `‖v‖ ≤ ‖J v‖/σ`.
+- `residual_gap`: with a Taylor remainder bounded by `K/2 ‖xs - x‖²` and
+  `2K‖F x‖ ≤ σ²`, a zero `xs` of `F` lies within
+  `(σ - √(σ² - 2K‖F x‖))/K` of `x` or beyond `(σ + √(σ² - 2K‖F x‖))/K`.
+- `error_le_two_residual_div`: a zero within `σ/K` lies within `2‖F x‖/σ`.
+- `newton_certificate`: if `x ↦ x - A (F x)` with injective `A` contracts
+  with factor `q < 1` on the closed ball of radius `r` about `x₀` and
+  `‖A (F x₀)‖ ≤ (1 - q) r`, then `F` has exactly one zero in that ball, within
+  `‖A (F x₀)‖/(1 - q)` of `x₀` (Banach fixed point, complete space).
+
+`tests/NewtonCertificate.lean` applies the last one to `x² = 2` at `7/5`.
+The hypotheses are premises: the lemmas do not bound `σ`, `K` or the
+contraction factor of any computed equilibrium, and they do not include the
+sharper Kantorovich constant `h ≤ 1/2`.
+
 ## Reproduce
 
 The package pins Lean `4.33.0`, mathlib commit
