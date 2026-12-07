@@ -12,10 +12,12 @@
 !! Usage: dk_surface_impurity INPUT
 !! Prints per surface: s, status, q, B0 [T], dpsi/ds [T m^2], <|grad s|> [1/m],
 !! then per species: Z, <Gamma.grad s>/n [1/s] coupled and prescribed, and
-!! <B u_par> [T m/s] coupled and prescribed. The radial velocity of circular
-!! surfaces is <Gamma.grad s>/(n <|grad s|>).
+!! <B u_par> [T m/s] coupled and prescribed; NaN where the coupled solve does
+!! not converge. The radial velocity of circular surfaces is
+!! <Gamma.grad s>/(n <|grad s|>).
 program dk_surface_impurity
     use, intrinsic :: iso_fortran_env, only: dp => real64, error_unit
+    use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan
     use milca_boozer_file, only: boozer_file_t, boozer_surface_t, load_boozer_file, &
         boozer_surface, boozer_average, BOOZER_OK
     use milca_dk_surface_device, only: dk_surface_input_t, dk_surface_read_input, &
@@ -99,9 +101,8 @@ contains
         if (st == SURFACE_OK) call surface_fluxes(d, q, ig, sp, ln_n, ln_t, 0.0_dp, 0.0_dp, &
             particle, energy, flow, st)
         if (st /= SURFACE_OK) then
-            print '(a,f12.8,a)', 'surface ', inp%s(i), ' coupled solve failed'
-            failed = 1
-            return
+            particle = ieee_value(1.0_dp, ieee_quiet_nan)
+            flow = particle
         end if
         ! prescribed: background h1 of Homma's distorted Maxwellian, test-particle rows
         mean_b2 = size(b)/sum(1/b**2)
