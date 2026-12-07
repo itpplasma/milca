@@ -140,7 +140,12 @@ is sum_k `extcur(k)` b_k with b_k group k of the mgrid file at unit current
 (`mgrid_mode` 'S', a raw grid 'R' is divided by `raw_coil_cur`). The grid is
 interpolated in (R, Z) by the tensor Lagrange polynomial of degree
 `mgrid_degree` (error O(h^(degree + 1))), and across its planes by the exact
-discrete Fourier series. The toroidal flux is positive: a deck with a negative
+discrete Fourier series for the per-n exterior. The spline-Fourier free
+boundary interpolates the planes locally by the same Lagrange degree, periodic
+over the field period (error O(h^(degree + 1)) in B, O(h^degree) in its
+gradient and O(h^(degree - 1)) in its second derivatives, with jumps of these
+orders where the stencil moves). The Fourier series at fixed (R, Z) does not
+converge on a circle that passes a coil. The toroidal flux is positive: a deck with a negative
 toroidal field reverses the signs of all `extcur` and of the current.
 
 An axisymmetric deck takes `vacuum = 'bem'` by default: the vacuum is the
