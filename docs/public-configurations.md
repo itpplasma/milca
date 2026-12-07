@@ -49,6 +49,13 @@ toroidal flux of the published boundary lies within 0.8 mm of that boundary
 (field-line tracing, 2500 transits). This traced surface, not the published
 boundary, is the free-boundary reference.
 
+The HSX coil set closes flux surfaces up to a toroidal flux of about
+0.040 Wb (field-line tracing with the coils fitted at Fourier order 40, all 48
+coils at the file's current). The bundled VMEC equilibrium encloses 0.0495 Wb,
+beyond the last closed surface of this coil field, so a free-boundary
+benchmark prescribes a smaller flux. At 0.0249 Wb the vacuum iota is
+1.042 on axis and 1.064 at the edge.
+
 ## Sources
 
 | Key | Source | Version | Licence |
