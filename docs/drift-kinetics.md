@@ -395,6 +395,55 @@ Sources: [SFINCS](https://github.com/landreman/sfincs) (BSD 2-Clause),
 parallel-field term), `geometry.F90` (`load_bcdat_file`, the \(E_\parallel\)
 profile). NEO-2-QL has the corresponding misaligned-potential drive.
 
+### Prescribed partner perturbation and impurity transport
+
+`surface_transport(..., prescribed=h, d_prescribed=m)` takes a given
+perturbation \(h_b(i,l,k)\) of species \(b\), \(f_b = F_b(1+\sum_l h_{b,l}
+P_l(\xi))\) at the speed nodes, and applies it to every other species \(a\)
+through the field-particle part of the full operator,
+\(C_{ab}[F_a, F_b h_b]\), as a source. The species couple otherwise only
+through `model`, which must not be `COLLOP_FULL`. `m` holds the moments of the
+response in the units of \(h\); `surface_prescribed_fluxes` converts them as
+`surface_fluxes` does (\(\Gamma = -2 n s m_1\), \(\langle bu_\parallel\rangle =
+2 m_3\)). `solution` returns the responses \(h\) of the standard drives.
+
+The Pfirsch–Schlüter background of Homma et al. (2016), Eqs. 16, 17 and 27,
+is such a perturbation. With \(\langle Bu_\parallel\rangle = \langle
+Bq_\parallel\rangle = 0\), \(I\,d/d\psi_{\rm pol} = Gq\,d/d\psi\) and
+\(P = 1 - b^2/\langle b^2\rangle\):
+
+\[
+u_\parallel = -\frac{GqT}{ZeB}P\Big(f_1+\frac52 f_2\Big),\qquad
+q_\parallel = -\frac52 nT\frac{GqT}{ZeB}Pf_2,\qquad
+h_1 = -\frac{2x}{v_t}\frac{GqT}{ZeB}P\,(f_1 + x^2 f_2),
+\]
+
+with \(f_1, f_2\) the forces of `dk_surface_force_point` and \(x = v/v_t\)
+(`dk_surface_ps_point`; the generator checks that the flow and heat-flux
+moments of \(h_1\) return \(u_\parallel\) and \(q_\parallel\)).
+`dk_surface_impurity INPUT` (input of `dk_surface_profile`, species 1 the
+background) prints per surface the impurity flux \(\langle\Gamma\cdot\nabla
+s\rangle/n\) and \(\langle Bu_\parallel\rangle\) for the coupled full operator
+and for the prescribed Homma background with test-particle rows. The
+classical flux of the perpendicular friction and thermal force is not part
+of either.
+
+Checks (`test_dk_surface_prescribed`):
+
+- `consistency`: the deuterium solution of a coupled full-operator run with
+  trace W4+, applied as prescribed perturbation with test-particle rows,
+  reproduces the W response of the coupled run to \(4\times10^{-8}\).
+- `ps_flow`: continuity fixes the Pfirsch–Schlüter part
+  \(u - b\langle bu\rangle/\langle b^2\rangle\) of the deuterium flow for any
+  collisionality; it equals \(u_\parallel\) above to \(4\times10^{-9}\) on 8
+  speed elements of order 6 (\(2\times10^{-3}\) on 4 elements of order 4,
+  the lumped-moment error of the coarse grid).
+
+Open: the coupled run of deuterium with trace tungsten converges only on some
+speed grids (FGMRES), and its impurity flux varies by 10 % between them.
+
+Sources: Y. Homma et al., Nucl. Fusion 56, 036009 (2016), Eqs. 12–17, 27.
+
 ### Isotropic part at zero speed
 
 The speed basis sets the solution to zero at \(x = 0\), exact for \(l\ge1\) by
