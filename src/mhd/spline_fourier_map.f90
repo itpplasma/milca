@@ -26,6 +26,7 @@ module milca_spline_fourier_map
     implicit none
     private
     public :: sf_map_t, sf_map_init, sf_map_set_profiles, sf_map_set_boundary
+    public :: sf_relaxed_status
     public :: sf_map_initial, sf_map_full, sf_map_set_full, sf_map_energy
     public :: sf_map_hessian, sf_map_eliminate_lambda, sf_map_solve, sf_map_point
     public :: sf_map_dof, sf_map_report_t, sf_map_axis_rows, sf_map_integrals
@@ -806,6 +807,18 @@ contains
         c = (1, 0)
         if (utheta(u) == 1) c = c*cmplx(0, map%m(k), dp)
         if (uphi(u) == 1) c = c*cmplx(0, -map%n(k)*map%nfp, dp)
+    end function
+
+    pure integer function sf_relaxed_status(status, report, tolerance, gradient_scale) result(final)
+        !! Status of a solve that was cut off at a step limit and may already
+        !! be converged on the scale gradient_scale. A solve that failed
+        !! (folded, singular, bad input) returns an empty report and keeps
+        !! its status.
+        integer, intent(in) :: status
+        type(sf_map_report_t), intent(in) :: report
+        real(dp), intent(in) :: tolerance, gradient_scale
+        final = status
+        if (status == SF_NOT_CONVERGED .and. report%gradient <= tolerance*gradient_scale) final = SF_OK
     end function
 
     pure function boundary_normal_step(map, y0) result(step)

@@ -51,6 +51,7 @@ program test_mgrid_field
     call coil_detection()
     call field_jacobian_check()
     call coil_passage()
+    call few_planes()
     print '(a)', 'mgrid field basis: order, harmonics, scaling and bounds verified'
 contains
     pure real(dp) function frac(x)
@@ -290,6 +291,49 @@ contains
         real(dp) :: dx, dy
         dx = x(1) - wire_r*cos(wire_phi); dy = x(2) - wire_r*sin(wire_phi)
         b = [-dy, dx, 0.0_dp]/(dx*dx + dy*dy)
+    end subroutine
+
+    subroutine few_planes()
+        ! An axisymmetric field on one plane and on three planes: the
+        ! interpolation in phi has the degree the planes allow, so the field
+        ! and its gradient do not depend on phi.
+        type(mgrid_t) :: grid
+        type(sf_mgrid_field_t) :: field
+        real(dp) :: x(3, 3), b(3, 3), j(3, 3, 3), r, phi, want(3)
+        integer :: planes, i, jj, l, st
+        do planes = 1, 3, 2
+            grid%ir = 33; grid%jz = 33; grid%kp = planes; grid%nfp = 1; grid%nextcur = 1
+            grid%rmin = 1.0_dp; grid%rmax = 2.0_dp; grid%zmin = -0.5_dp; grid%zmax = 0.5_dp
+            grid%mode = 'S'; grid%raw_coil_cur = [1.0_dp]
+            if (allocated(grid%b)) deallocate (grid%b)
+            allocate (grid%b(3, 33, 33, planes, 1))
+            do l = 1, planes
+                do jj = 1, 33
+                    do i = 1, 33
+                        r = grid%rmin + (i - 1)/32.0_dp
+                        ! B = (z/R, 1/R, log R)
+                        grid%b(:, i, jj, l, 1) = [(grid%zmin + (jj - 1)/32.0_dp)/r, 1/r, log(r)]
+                    end do
+                end do
+            end do
+            call mgrid_basis_init(field%basis, grid%b, 1, grid%rmin, grid%rmax, grid%zmin, &
+                grid%zmax, grid%unit_scale(), 5, st)
+            if (st /= 0) error stop 'few planes: basis init'
+            field%extcur = [1.0_dp]
+            do i = 1, 3
+                phi = 0.3_dp + 2.0_dp*i
+                x(:, i) = [1.47_dp*cos(phi), 1.47_dp*sin(phi), 0.13_dp]
+            end do
+            call field%field_jacobian(x, b, j, st)
+            if (st /= 0) error stop 'few planes: field'
+            do i = 1, 3
+                phi = 0.3_dp + 2.0_dp*i
+                want = [0.13_dp/1.47_dp*cos(phi) - sin(phi)/1.47_dp, &
+                    0.13_dp/1.47_dp*sin(phi) + cos(phi)/1.47_dp, log(1.47_dp)]
+                if (maxval(abs(b(:, i) - want)) > 1.0e-8_dp) error stop 'few planes: field depends on phi'
+            end do
+        end do
+        print '(a)', 'few planes: axisymmetric field on 1 and 3 planes reproduced'
     end subroutine
 
     subroutine coil_detection()

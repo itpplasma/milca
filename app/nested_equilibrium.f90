@@ -28,6 +28,7 @@ program nested_equilibrium
     use fortnum_polynomial, only: lagrange_weights, lagrange_deriv_weights
     use milca_ideal_seed_3d_leaves, only: seed_hermite_profile_jvp
     use milca_equilibrium_chart, only: ideal_chart_t, cylindrical_chart_t, curve_chart_t
+    use milca_spline_fourier_map, only: sf_relaxed_status
     use milca_spline_fourier_map, only: sf_map_t, sf_map_init, sf_map_set_profiles, &
         sf_map_set_boundary, sf_map_initial, sf_map_solve, sf_map_report_t, sf_map_point, &
         sf_map_solve_stationary, &
@@ -726,7 +727,9 @@ contains
                 gradient_scale=gscale)
             sf%fixed = free
         end do
-        if (sf_report%gradient <= tolerance*gscale) solve_status = SF_OK
+        ! only a solve that ran to its step limit carries a gradient; a failed
+        ! one returns its status with an empty report
+        solve_status = sf_relaxed_status(solve_status, sf_report, tolerance, gscale)
         sf_report%iterations = steps
     end subroutine
 

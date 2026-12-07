@@ -246,6 +246,20 @@ radial resolution or the profile. The flux-surface closure below leaves
 0.009 mm in the same mode. The shares of the map truncation and of the
 exterior grid are not separated.
 
+At finite pressure, on the exact Solov'ev free boundary of
+`benchmarks/free-boundary-exact` (beta 1.7 %, start 0.22 m from the exact
+boundary $\psi=\psi_b$, 8 radial elements), the distance is
+$(\psi-\psi_b)/|\nabla\psi|$:
+
+| poloidal map modes | last correction (m) | $h$ | max distance (mm) | rms (mm) | wall time, 8 threads |
+|---|---|---|---|---|---|
+| 8 | $4.4\times10^{-10}$ | 0.06 | 17.4 | 6.2 | 1.6 s |
+| 12 | $7.9\times10^{-10}$ | 0.01 | 0.98 | 0.39 | 2.2 s |
+
+The correction certifies the discrete solve in both runs. The distance to the
+exact boundary is the discretisation, and only the change between the two
+resolutions shows it.
+
 ### Flux-surface closure for vacuum fields
 
 With `free_closure = 'flux_surface'` and zero pressure the boundary is not

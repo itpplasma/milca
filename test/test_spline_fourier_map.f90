@@ -15,6 +15,8 @@ program test_spline_fourier_map
     !    lambda, from a perturbed map where the Hessian is indefinite reaches
     !    the minimiser's state.
     use, intrinsic :: iso_fortran_env, only: dp => real64
+    use milca_spline_fourier_map, only: sf_relaxed_status, sf_map_report_t, SF_BAD_INPUT, &
+        SF_NOT_CONVERGED, SF_FOLDED
     use milca_spline_fourier_map, only: sf_map_t, sf_map_init, sf_map_set_profiles, &
         sf_map_set_boundary, sf_map_initial, sf_map_energy, sf_map_hessian, sf_map_dof, &
         sf_map_eliminate_lambda, sf_map_point, sf_map_solve, sf_map_report_t, SF_OK, &
@@ -58,8 +60,25 @@ program test_spline_fourier_map
         call check_hessian(.false.)
     end do
     call check_fold()
+    call check_relaxed_status()
     if (failures > 0) error stop 'spline-Fourier map consistency'
 contains
+
+    subroutine check_relaxed_status()
+        ! A failed solve returns an empty report (gradient 0); it must not
+        ! count as converged. A solve cut off at its step limit does when its
+        ! gradient is within the tolerance of the given scale.
+        type(sf_map_report_t) :: report
+        if (sf_relaxed_status(SF_BAD_INPUT, report, 1.0e-10_dp, 1.0_dp) /= SF_BAD_INPUT .or. &
+            sf_relaxed_status(SF_FOLDED, report, 1.0e-10_dp, 1.0_dp) /= SF_FOLDED) &
+            error stop 'relaxed status: a failed solve counts as converged'
+        report%gradient = 1.0e-11_dp
+        if (sf_relaxed_status(SF_NOT_CONVERGED, report, 1.0e-10_dp, 1.0_dp) /= SF_OK) &
+            error stop 'relaxed status: converged on the scale'
+        report%gradient = 1.0e-9_dp
+        if (sf_relaxed_status(SF_NOT_CONVERGED, report, 1.0e-10_dp, 1.0_dp) /= SF_NOT_CONVERGED) &
+            error stop 'relaxed status: not converged'
+    end subroutine
     subroutine check_fold()
         ! Circle R = 3 + f cos theta, Z = f sin theta with f = rho + A psi_s:
         ! J = R f f', which folds where f' < 0. Two Gauss points per element;
