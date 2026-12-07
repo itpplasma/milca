@@ -28,6 +28,7 @@ module milca_spline_fourier_map
     public :: sf_map_t, sf_map_init, sf_map_set_profiles, sf_map_set_boundary
     public :: sf_relaxed_status
     public :: sf_map_initial, sf_map_full, sf_map_set_full, sf_map_energy
+    public :: sf_map_enclosed_current
     public :: sf_map_hessian, sf_map_eliminate_lambda, sf_map_solve, sf_map_point
     public :: sf_map_dof, sf_map_report_t, sf_map_axis_rows, sf_map_integrals
     public :: sf_map_fold_check
@@ -2115,6 +2116,36 @@ contains
             current = current + (b(1)*u(3) + b(3)*u(7))*2*pi/(8*map%ntheta)
         end do
         current = current/mu0_si
+    end subroutine
+
+    subroutine sf_map_enclosed_current(map, rho, current, slope, status)
+        !! Enclosed toroidal current (1/mu0_SI) oint B . e_theta dtheta on the
+        !! surface rho at phi = 0 on 8 ntheta points, and its derivative in
+        !! iota(rho) at fixed map. B is affine in iota on a fixed map, so the
+        !! derivative is the current with iota + 1 less the current.
+        type(sf_map_t), intent(in) :: map
+        real(dp), intent(in) :: rho
+        real(dp), intent(out) :: current, slope
+        integer, intent(out) :: status
+        real(dp), parameter :: mu0_si = 4.0e-7_dp*pi
+        real(dp) :: x(3), b(3), b1(3), j1, u(10), t, iota, unused1, unused2, phip
+        integer :: i, local
+        current = 0; slope = 0
+        status = SF_BAD_INPUT
+        if (.not. (rho > 0 .and. rho <= 1)) return
+        status = SF_OK
+        call map%profile%evaluate(rho**2, iota, unused1, unused2)
+        phip = map%phiedge*rho/pi
+        do i = 1, 8*map%ntheta
+            t = 2*pi*(i - 0.5_dp)/(8*map%ntheta)
+            call sf_map_point(map, rho, t, 0.0_dp, x, b, j1, local, u)
+            if (local /= SF_OK) status = local
+            call sf_point_field(u(1), u(2), u(3), u(4), u(5), u(6), u(7), u(8), u(9), u(10), &
+                phip, (iota + 1)*phip, 0.0_dp, map%mu0, b1(1), b1(2), b1(3))
+            current = current + (b(1)*u(3) + b(3)*u(7))*2*pi/(8*map%ntheta)
+            slope = slope + ((b1(1) - b(1))*u(3) + (b1(3) - b(3))*u(7))*2*pi/(8*map%ntheta)
+        end do
+        current = current/mu0_si; slope = slope/mu0_si
     end subroutine
 
     real(dp) function wall_seconds()

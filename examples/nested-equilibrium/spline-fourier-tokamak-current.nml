@@ -1,0 +1,7 @@
+&nested_input
+  discretisation = 'spline_fourier', map_mpol = 8, radial_elements = 12,
+  nfp = 1, mpol = 1, ntor = 0, phiedge = 1.0,
+  rbc(0,0) = 3.0, rbc(0,1) = 1.0, zbs(0,1) = 1.0,
+  iota(0) = 0.3, prescribe_current = .true., current(1) = 340876.0,
+  tolerance = 1e-8
+/
