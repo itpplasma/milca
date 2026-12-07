@@ -9,6 +9,12 @@ if rg -q 'sorryAx' <<<"$bordered"; then
     echo "ERROR: bordering lemmas depend on sorry" >&2
     exit 1
 fi
+newton=$(lake env lean tests/NewtonCertificate.lean)
+printf '%s\n' "$newton"
+if rg -q 'sorryAx' <<<"$newton"; then
+    echo "ERROR: Newton certificate lemmas depend on sorry" >&2
+    exit 1
+fi
 if [[ $# -gt 0 ]]; then
     mkdir -p ../output
     # Run from the repository root so output/formal_krook_certificate.nc
