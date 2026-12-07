@@ -46,7 +46,8 @@ status. User documentation: <https://itpplasma.github.io/milca/>.
   [formulation and proof obligations](free-boundary-theory.md),
   [map-lane free boundary](ideal-free-boundary.md),
   [circuit currents as parameters](free-boundary-nested-map-3d.md),
-  [chart-backed coupling surface](free-boundary-chart-surface.md)
+  [chart-backed coupling surface](free-boundary-chart-surface.md),
+  [convergence bounds near a rational edge transform](resonant-boundary-certificate.md)
 - [Exact nested 3D references (Landreman, Issan et al.)](nested-oracles.md)
 - [CEMV, the direct flux map](flux-map.md) and the
   [history of direct and inverse maps in stellarator design](equilibrium-map-history.md)
