@@ -2,9 +2,9 @@
 !> cylindrical grid over one field period (variables ir, jz, kp, nfp,
 !> nextcur, rmin, rmax, zmin, zmax, mgrid_mode, raw_coil_cur and
 !> br_NNN, bp_NNN, bz_NNN of shape (phi, zee, rad) per group NNN).
-!> mgrid_mode 'S' stores fields per unit EXTCUR, 'R' fields at the currents
-!> raw_coil_cur, so a group scales by EXTCUR/raw_coil_cur. A file without
-!> mgrid_mode is read as 'S'.
+!> A group scales by EXTCUR in every mgrid_mode, as in VMEC2000 and VMEC++,
+!> which read mgrid_mode and raw_coil_cur but never apply raw_coil_cur. A
+!> file without mgrid_mode is read as 'S'.
 module milca_mgrid_file
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use netcdf, only: nf90_open, nf90_create, nf90_close, nf90_inq_varid, &
@@ -31,11 +31,12 @@ contains
 
     function mgrid_unit_scale(self) result(scale)
         !! Factor per group that turns the stored field into the field per
-        !! unit EXTCUR.
+        !! unit EXTCUR, 1 in every mode: the raw grids of the CTH-like and
+        !! W7-X decks (raw_coil_cur 96 and 108) give 0.66 T and 2.4 T on axis
+        !! at their EXTCUR only without a division by raw_coil_cur.
         class(mgrid_t), intent(in) :: self
         real(dp) :: scale(self%nextcur)
         scale = 1
-        if (self%mode == 'R' .or. self%mode == 'r') scale = 1/self%raw_coil_cur
     end function
 
     subroutine mgrid_read(path, grid, status, message)

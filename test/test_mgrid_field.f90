@@ -6,8 +6,8 @@ program test_mgrid_field
     !   3: Phi = Z (R0/R)^N cos(N phi)        (N = nfp, grid harmonic 1)
     !      + Z (R0/R)^(2N) sin(2 N phi)/2     (grid harmonic 2)
     ! Checks: file round trip, harmonics against the exact ones at points off
-    ! the nodes with the error falling as h^(p+1) for p = 3 and 5, the raw
-    ! mode scaling by raw_coil_cur, unresolved harmonics zero, and rejection
+    ! the nodes with the error falling as h^(p+1) for p = 3 and 5, a raw
+    ! grid scaled by EXTCUR alone, unresolved harmonics zero, and rejection
     ! of points outside the grid; no coil found in the vacuum field and a
     ! current sheet found where it is; the Cartesian field gradient against
     ! central differences of the field.
@@ -369,7 +369,8 @@ contains
     end subroutine
 
     subroutine raw_mode_and_bounds()
-        ! raw grids store the field at raw_coil_cur; the basis is per unit EXTCUR
+        ! VMEC2000 and VMEC++ multiply every grid by EXTCUR and never divide
+        ! by raw_coil_cur, also in mode 'R'
         type(mgrid_t) :: grid, back
         type(mgrid_basis_t) :: scaled, raw
         real(dp) :: c1(3, 0:ntor, 3, npoint), s1(3, 0:ntor, 3, npoint)
@@ -381,6 +382,7 @@ contains
         call mgrid_basis_init(scaled, grid%b, nfp, grid%rmin, grid%rmax, grid%zmin, &
             grid%zmax, grid%unit_scale(), 5, st)
         call synthetic(grid, 32, 'R', 2.5_dp)
+        grid%b = grid%b/2.5_dp
         call mgrid_write('mgrid_synthetic_raw.nc', grid, st)
         call mgrid_read('mgrid_synthetic_raw.nc', back, st, message)
         if (st /= 0 .or. back%mode /= 'R') error stop 'raw mode read'

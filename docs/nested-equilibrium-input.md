@@ -137,7 +137,8 @@ With `free_boundary` the plasma map of the
 [3D free boundary](free-boundary-nested-map-3d.md#10-free-boundary-decks-of-the-nested-equilibrium-app)
 is solved on the cylindrical chart with the per-n exterior. The vacuum field
 is sum_k `extcur(k)` b_k with b_k group k of the mgrid file at unit current
-(`mgrid_mode` 'S', a raw grid 'R' is divided by `raw_coil_cur`). The grid is
+in every `mgrid_mode`, as in VMEC2000 and VMEC++ (`raw_coil_cur` is
+not applied). The grid is
 interpolated in (R, Z) by the tensor Lagrange polynomial of degree
 `mgrid_degree` (error O(h^(degree + 1))), and across its planes by the exact
 discrete Fourier series for the per-n exterior. The spline-Fourier free
