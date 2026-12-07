@@ -22,11 +22,13 @@ A free-boundary run needs the boundary (or a start) together with coils or an
 | precise QA (nfp 2) | VMEC input [S], DESC equilibrium [D] | simsopt tutorial stage-two coils [S], DESC helical coils [D] | `precise-qa` |
 | precise QH (nfp 4) | reactor-scale VMEC input [S], DESC equilibrium [D] | none | `precise-qh` |
 | QH configurations of Wiedman et al. | boundaries | coils [Z3] | `qh-coils` |
-| W7-X (nfp 5) | VMEC input [S], DESC equilibrium [D], vacuum free-boundary VMEC++ input [P] | `mgrid` with 7 coil groups [V] | `w7x` |
+| W7-X (nfp 5) | VMEC input [S], DESC equilibrium [D], vacuum free-boundary VMEC++ input [P] | MAKEGRID coils [P2], `mgrid` with 7 coil groups [V] | `w7x` |
 | NCSX c09r00 (nfp 3) | VMEC input [S], free-boundary VMEC input [V], DESC equilibrium [D] | MAKEGRID coils [T], simsopt coils [S], `mgrid` low [S] and full [V] resolution | `ncsx` |
-| HSX (nfp 4) | VMEC equilibrium [Z1], DESC equilibrium [D] | MAKEGRID coils `hsx.coils` [Z1] | `hsx` |
-| CTH-like (nfp 5) | free-boundary VMEC input [V] | `mgrid` [V] | `cth-like` |
-| DIII-D | free-boundary VMEC input [T] | `mgrid` of the E and F coils [T] | `diii-d` |
+| HSX (nfp 4) | VMEC equilibrium [Z1], DESC equilibrium [D] | MAKEGRID coils `hsx.coils` [Z1, F] | `hsx` |
+| CTH-like (nfp 5) | free-boundary VMEC input [V, P2] | MAKEGRID coils [P2], `mgrid` [V] | `cth-like` |
+| DIII-D | free-boundary VMEC input [T] | `mgrid` of the E and F coils [T], RMP coils [F] | `diii-d` |
+| LHD (nfp 10) | boundary [F] | helical and poloidal-field coils [F] | `lhd` |
+| rotating ellipse | | coils [F] | `rotating-ellipse` |
 | Solov'ev tokamak | free-boundary VMEC output [D] | `mgrid` [D] | `solovev` |
 | STELLOPT coil test (nfp 4, R ≈ 12 m) | free-boundary VMEC input [T] | MAKEGRID coils [T] | `stellopt-coil-opt` |
 | QUASR samples | surfaces and coils of three QUASR devices [S] | in the same files | `quasr` |
@@ -36,10 +38,8 @@ A free-boundary run needs the boundary (or a start) together with coils or an
 | Single-stage stellarators | configurations | coils [Z5] | `single-stage` |
 | ATF, ESTELL, WISTELL-A, ARIES-CS, model heliotron (nfp 19) | DESC fixed-boundary equilibria [D] | none | `atf`, `estell`, `wistell-a`, `aries-cs`, `heliotron` |
 
-LHD has no public coil set in any of the sources searched (simsopt, STELLOPT,
-DESC, VMEC++, vmecpp-validation, Zenodo). The NIFS LHD data repository
-(https://www-lhd.nifs.ac.jp/pub/Repository_en.html) serves shot data under its
-own terms of use. The `heliotron` case is the 19-period model heliotron of the
+The FOCUS coil sets are GPL-3.0 data: they are downloaded for use and not
+redistributed. The `heliotron` case is the 19-period model heliotron of the
 VMEC literature, not LHD.
 
 The precise-QA tutorial coils come from the stage-two example
@@ -63,6 +63,8 @@ benchmark prescribes a smaller flux. At 0.0249 Wb the vacuum iota is
 | S | simsopt, https://github.com/hiddenSymmetries/simsopt | 05258a65d5673ae66475fa7eef951bca0e6d123b | MIT |
 | D | DESC, https://github.com/PlasmaControl/DESC | 7502abe5f90ab04e2555b687222ace6369b8a6cf | MIT |
 | T | STELLOPT, https://github.com/PrincetonUniversity/STELLOPT | 7db5c70deacf8fd9a153f7266e062a898faa3f29 | MIT |
+| F | FOCUS, https://github.com/PrincetonUniversity/FOCUS (Zhu et al., Nucl. Fusion 58, 016008 (2018)) | e4bb49b0632c650e326616912e274feb7781a60d | GPL-3.0 |
+| P2 | VMEC++ test data, `src/vmecpp/cpp/vmecpp_large_cpp_tests/test_data/` | 61e74e1131ef92f8f55fb62a830ad20a1ef95672 | MIT |
 | P | VMEC++, https://github.com/proximafusion/vmecpp | 61e74e11 | MIT |
 | V | vmecpp-validation, https://github.com/proximafusion/vmecpp-validation | a6faac5e8ae233aafad813c15295815eaf581fb7 | MIT |
 | Z1 | Geiger et al., "The HSX stellarator: History, Design, Construction and Operation -- data and supporting codes" | doi:10.5281/zenodo.20834749 | CC-BY-4.0 |
