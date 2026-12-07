@@ -134,7 +134,53 @@ contains
         call writer%emit('dk_surface_torque_point', &
             [character(10) :: 'particle', 'q', 'z', 'elementary'], &
             [character(7) :: 'current', 'torque'], [charge*gamma, charge*gamma/q], ad=.true.)
+        ! Moments m1..m3 of a response h in the unknowns' own units (f = F h):
+        ! the drive responses are h/(scale f1), so the same fluxes with f1 =
+        ! 1/scale and no other force.
+        call writer%emit('dk_surface_prescribed_flux_point', &
+            [character(11) :: 'q', 'i_over_g', 'density', 'temperature', 'm1', 'm2', 'm3'], &
+            [character(8) :: 'particle', 'energy', 'flow'], &
+            [-2*density*scale*sym('m1'), -2*density*temperature*scale*sym('m2'), &
+            2*sym('m3')], ad=.true.)
+        call pfirsch_schlueter_point(q, density, temperature, z, elementary, f1, f2)
     end subroutine surface_observables
+
+    !> Pfirsch-Schlueter flow and heat flux with <B u_par> = <B q_par> = 0
+    !> (Homma et al., Nucl. Fusion 56, 036009 (2016), Eqs. 16, 17), with
+    !> I d/dpsi_pol = G q d/dpsi_t in Boozer form and P = 1 - b^2/<b^2>:
+    !>   u_par = -(G q T/(Z e B)) P (f1 + 5 f2/2),
+    !>   q_par = -(5/2) n T (G q T/(Z e B)) P f2,
+    !> and the P_1 coefficient h1(x), f = F (1 + h1 xi), of the distorted
+    !> Maxwellian that carries them, x = v/v_t, v_t = sqrt(2 T/m):
+    !>   h1 = (2 x/v_t) (u_par - (1 - 2 x^2/5) q_par/(n T)).
+    !> Checked: the flow and heat-flux moments of h1 return u_par and q_par.
+    subroutine pfirsch_schlueter_point(q, density, temperature, z, elementary, f1, f2)
+        type(expr_t), intent(in) :: q, density, temperature, z, elementary, f1, f2
+        type(expr_t) :: g, b0, field, mean_b2, speed, vt, amplitude, u_par, q_par, h1, &
+            c1, c3, flow, heat
+        g = sym('g_cov'); b0 = sym('b0'); field = sym('b'); mean_b2 = sym('mean_b2')
+        speed = sym('x'); vt = sym('vt')
+        amplitude = g*q*temperature*(1 - field*field/mean_b2)/(z*elementary*b0*field)
+        u_par = -amplitude*(f1 + 5*f2/2)
+        q_par = -5*density*temperature*amplitude*f2/2
+        h1 = 2*speed/vt*(u_par - (1 - 2*speed*speed/5)*q_par/(density*temperature))
+        ! h1 = c1 x + c3 x^3. With int_0^oo x^p exp(-x^2) dx = 3 sqrt(pi)/8,
+        ! 15 sqrt(pi)/16, 105 sqrt(pi)/32 for p = 4, 6, 8:
+        !   u_par = (4 v_t/(3 sqrt(pi))) int x^3 h1 exp(-x^2) dx = v_t (c1/2 + 5 c3/4),
+        !   q_par = n T (4 v_t/(3 sqrt(pi))) int (x^2 - 5/2) x^3 h1 exp(-x^2) dx
+        !         = n T v_t (5/4) c3.
+        c3 = diff(diff(diff(h1, speed), speed), speed)/6
+        c1 = diff(h1, speed) - 3*c3*speed*speed
+        flow = vt*(c1/2 + 5*c3/4) - u_par
+        heat = density*temperature*vt*5*c3/4 - q_par
+        call exact_zero(flow)
+        call exact_zero(heat)
+        call exact_zero(h1 + 2*speed*amplitude*(f1 + speed*speed*f2)/vt)
+        call writer%emit('dk_surface_ps_point', &
+            [character(11) :: 'g_cov', 'q', 'density', 'temperature', 'z', 'elementary', &
+            'b0', 'b', 'mean_b2', 'f1', 'f2', 'x', 'vt'], &
+            [character(5) :: 'u_par', 'q_par', 'h1'], [u_par, q_par, h1], ad=.true.)
+    end subroutine pfirsch_schlueter_point
 
     subroutine verify_surface_moments()
         type(expr_t) :: pitch, one, integrand, value, expected
