@@ -88,6 +88,19 @@ With $\mathbf k\cdot\mathbf B\propto m\iota-n$ the stiffness of the boundary
 mode scales like $(m\iota-n)^2$, and a force residual $g_{mn}$ hides a
 displacement $\propto|g_{mn}|/(m\iota-n)^2$. Toroidal geometry is open.
 
+With $k_\parallel=\mathbf k\cdot\mathbf B/B$, a relative defect $\epsilon_B$ of the
+field strength in the pressure balance, $[\mathbf B\cdot\delta\mathbf B]=\epsilon_BB^2$,
+and a relative normal field $\epsilon_n=b/(|\mathbf N|B)$ in (6) displace the mode by
+
+$$
+\xi_{\rm force}=\frac{k}{k_\parallel^2\,(1+\coth ka)}\,\epsilon_B,\qquad
+\xi_{\rm flux}=\frac{\epsilon_n}{k_\parallel}. \tag{7a}
+$$
+
+For $ka\gg1$ the force form amplifies $k/(2k_\parallel)$ times more. The
+estimates below use $k=m/a$ and $k_\parallel=(m\iota-n)/R$ with minor and major
+radius $a$, $R$.
+
 **Exact reduction.** In canonical coordinates $(\psi,\theta,\zeta)$ of a field
 with $B^\zeta\neq0$ the field lines obey $d\theta/d\zeta=\partial_\psi\chi$,
 $d\psi/d\zeta=-\partial_\theta\chi$ with a Hamiltonian $\chi(\psi,\theta,\zeta)$.
@@ -231,12 +244,41 @@ Figure `resonant-boundary-estimate.png` ([recipe](../benchmarks/resonant-boundar
 - The normal field falls by a third from 8 to 16 poloidal modes while the rms boundary error grows by a factor 1.8. The estimated rms is 2 to 9 % below the measured one.
 - $\omega$ of (11) is not evaluated for this geometry, so these are estimates, not certified radii.
 
+Force form (7a) for the softest boundary mode of two vacuum cases, with
+VMEC's own final edge pressure mismatch DEL-BSQ (mean
+$|B^2_{\rm in}-B^2_{\rm vac}|/B^2$ on its grid) at a force residual of $10^{-11}$:
+
+| Case | mode, $m\iota-n$ | $\xi_{\rm flux}/\epsilon_n$ | $\xi_{\rm force}/\epsilon_B$ | $\epsilon_B$ for 1 mm | DEL-BSQ |
+|---|---|---|---|---|---|
+| QA | (5,2), 0.079 | 13 m | 2400 m | $4\times10^{-7}$ | $1.7\times10^{-4}$ to $6.0\times10^{-4}$ |
+| HSX | (4,4), 0.253 | 4.8 m | 480 m | $2\times10^{-6}$ | $5.5\times10^{-4}$ to $2.5\times10^{-3}$ |
+
+HSX coil field (four field periods, 48 coils, edge $\iota=1.0633$, traced
+surface as reference) and free-boundary VMEC2000 boundaries with 8 to 16
+poloidal modes:
+
+- Every boundary is 1.7 to 1.8 mm rms and 5.2 to 5.5 mm at most from the traced surface, with 2.2 to 2.3 mm in the mode (4,4). By (7a) this is $\epsilon_B=5\times10^{-6}$.
+- The estimate (4) gives 1.61 mm rms and 4.96 mm at most for 8 modes (measured 1.73 and 5.47) and 1.52 and 4.70 mm for 16 (measured 1.67 and 5.40). The rms of the difference is 0.18 and 0.19 mm.
+- On the 8-mode boundary the field strength of VMEC and of the coils agree within $10^{-5}$ in every mode with $m\le6$ and at most two toroidal periods, and differ by up to $1.3\times10^{-3}$ in the unresolved coil ripple, 12 periods per field period. A 2.3 mm error is invisible in the resolved pressure balance.
+- The (4,4) amplitude of 2.34 mm stays within 1 % for 72 instead of 36 toroidal planes (2.34), a vacuum update every iteration instead of every sixth (2.32) and a $101^2$ instead of a $201^2$ field grid (2.34).
+- A fixed-boundary solve on the traced surface gives the edge $\iota=1.0631$, against 1.0633 traced and 1.0650 of the free-boundary solves. The interior solve is accurate, and the edge $\iota$ error follows the boundary error.
+
+The QA drift and the HSX bias have the same structure: a defect of
+$10^{-6}$ or less in the resolved pressure balance, two to three orders below
+DEL-BSQ, times the amplification (7a) of the softest mode. They differ in the
+defect. In QA it changes with the mode numbers. In HSX it changed with no
+numerical parameter varied.
+
 ## Convergence criterion
 
 1. Evaluate the residual independently of the solver: $b=\mathbf B\cdot\mathbf N$ of the coil field on the boundary, on a finer grid and mode set than the solve.
 2. Solve (4). $\max|w|$ is the estimated boundary error in metres.
 3. Refine until $\max|w|$ is below the requested accuracy. It cannot fall below the floor.
 4. Where a bound $\omega$ exists, so far for (9) only: if $h=\omega\eta\le\frac14$, report the radius (12). Otherwise report the estimate as uncertified.
+
+For a vacuum case, adding $w$ to the boundary is one Newton step of (1) in the
+flux form. It leaves 0.02 to 0.15 mm rms of 0.48 to 0.86 mm (QA) and 0.18 mm
+of 1.73 mm (HSX).
 
 ## Open
 
@@ -245,6 +287,7 @@ Figure `resonant-boundary-estimate.png` ([recipe](../benchmarks/resonant-boundar
 - (7) in toroidal geometry, and the Hessian of a spline-Fourier map lane.
 - Finite pressure. The Pfirsch–Schlüter current solves a magnetic differential equation with the same divisor, and resonant pressure-driven currents open islands (Reiman and Boozer 1984). The amplification of a residual is not derived here.
 - The growth of the VMEC++ boundary error with the poloidal mode number.
+- The source of the HSX defect. Not excluded: a soft mode whose stiffness in toroidal geometry is near zero or negative, so that the flux surface is not the state an energy descent settles in, and the poloidal part of the vacuum solve.
 - The basin of Newton's method around an existing surface, which (12) bounds from below only, and the stall of MILCA's free-boundary Newton on the QA case.
 - Interval evaluation of $\eta$ and $\omega$.
 
@@ -253,3 +296,5 @@ Figure `resonant-boundary-estimate.png` ([recipe](../benchmarks/resonant-boundar
 - A. H. Reiman and A. H. Boozer, Island formation and destruction of flux surfaces in three-dimensional MHD equilibria, Princeton Plasma Physics Laboratory report PPPL-2062 (1984).
 - Coils of the QA case and Biot-Savart field: [simsopt](https://github.com/hiddenSymmetries/simsopt) (MIT), commit 05258a65d5673ae66475fa7eef951bca0e6d123b, `examples/1_Simple/inputs/biot_savart_opt.json`.
 - VMEC++: [proximafusion/vmecpp](https://github.com/proximafusion/vmecpp) (MIT).
+- HSX coils: `hsx.coils` of [doi:10.5281/zenodo.20834749](https://doi.org/10.5281/zenodo.20834749), fitted with simsopt `load_coils_from_makegrid_file(order=40, ppp=20)`.
+- VMEC2000: [hiddenSymmetries/VMEC2000](https://github.com/hiddenSymmetries/VMEC2000) (MIT), with cubic instead of linear interpolation of the field grid.
