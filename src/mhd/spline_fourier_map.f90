@@ -1902,21 +1902,41 @@ contains
             if (info_ /= 0) dn = 0
             block
                 integer :: lst, kk5, ix5, sl5, f5
-                real(dp), allocatable :: w5(:)
+                real(dp), allocatable :: w5(:), dfull(:)
                 call get_environment_variable('MILCA_SF_JSTEP', length=lst)
                 if (lst > 0) then
-                    w5 = abs(dn)
-                    do sl5 = 1, map%nbasis
-                        do kk5 = 1, nm
-                            w5(sf_map_dof(map, sl5, kk5, SF_LAMBDA)) = 0
+                    ! dn is in the gauge-reduced coordinates when the boundary moves
+                    w5 = dn
+                    if (present(boundary)) call gauge_back(w5)
+                    dfull = w5
+                    w5 = abs(w5)
+                    ! lambda is an unknown only when it is not eliminated (nband = 3)
+                    if (map%nband >= SF_LAMBDA) then
+                        do sl5 = 1, map%nbasis
+                            do kk5 = 1, nm
+                                w5(sf_map_dof(map, sl5, kk5, SF_LAMBDA)) = 0
+                            end do
                         end do
-                    end do
+                    end if
                     print *, 'newton |geo| ', gnorm2(dn), ' |r| ', norm2(rv)
+                    block
+                        integer :: u5, k5
+                        open (newunit=u5, file='newton_step.dat', status='replace')
+                        write (u5, *) map%nbasis, nm, map%nfp
+                        do sl5 = 1, map%nbasis
+                            do k5 = 1, nm
+                                write (u5, '(4i5,4es24.15)') sl5, k5, map%m(k5), map%n(k5), &
+                                    map%y(sl5, k5, SF_R), map%y(sl5, k5, SF_Z), &
+                                    dfull(sf_map_dof(map, sl5, k5, SF_R)), dfull(sf_map_dof(map, sl5, k5, SF_Z))
+                            end do
+                        end do
+                        close (u5)
+                    end block
                     do kk5 = 1, 6
                         ix5 = maxloc(w5, 1); w5(ix5) = 0
                         sl5 = (ix5 - 1)/(map%nband*nm) + 1; f5 = mod((ix5 - 1)/nm, map%nband) + 1
                         print '(a,i3,a,i2,a,2i4,a,es11.3)', '  newton comp slot ', sl5, ' field ', f5, ' m,n ', &
-                            map%m(mod(ix5 - 1, nm) + 1), map%n(mod(ix5 - 1, nm) + 1), ' d ', dn(ix5)
+                            map%m(mod(ix5 - 1, nm) + 1), map%n(mod(ix5 - 1, nm) + 1), ' d ', dfull(ix5)
                     end do
                 end if
             end block
