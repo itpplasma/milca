@@ -34,7 +34,7 @@ program nested_equilibrium
         sf_map_integrals, sf_map_centroid_axis, sf_map_fold_check, SF_OK, SF_FOLDED, SF_R, SF_Z, &
         SF_NOT_CONVERGED
     use milca_flux_surface_boundary, only: flux_surface_boundary, flux_surface_report_t, &
-        flux_surface_toroidal_flux, flux_surface_mgrid_t, flux_surface_mgrid_init, FS_OK
+        flux_surface_toroidal_flux, FS_OK
     use milca_spline_fourier_free_boundary, only: sf_vacuum_t, sf_vacuum_init, sf_mgrid_field_t, sf_vacuum_export, &
         sf_vacuum_circulation, sf_external_field_t
     use milca_spline_fourier_flux_map, only: sfu_map_t, sfu_report_t, sfu_init, sfu_start, &
@@ -733,7 +733,7 @@ contains
         ! boundary by construction, and only pressure balance closes it.
         type(sf_map_t), intent(inout) :: sf
         type(sf_map_report_t), intent(inout) :: sf_report
-        type(flux_surface_mgrid_t) :: coils
+        type(sf_mgrid_field_t) :: coils
         type(mgrid_t) :: grid
         type(flux_surface_report_t) :: closure
         real(dp), allocatable :: r(:, :), z(:, :), cs(:, :), sn(:, :)
@@ -744,10 +744,12 @@ contains
         call mgrid_read(trim(mgrid_file), grid, local, message)
         if (local /= 0) call fail('mgrid: '//trim(message))
         if (mod(nfp, grid%nfp) /= 0) call fail('mgrid: the field periods of the grid do not divide nfp')
-        call flux_surface_mgrid_init(coils, grid%b, grid%nfp, grid%rmin, grid%rmax, grid%zmin, grid%zmax, &
-            grid%unit_scale()*extcur(:grid%nextcur), mgrid_degree)
+        call mgrid_basis_init(coils%basis, grid%b, grid%nfp, grid%rmin, grid%rmax, &
+            grid%zmin, grid%zmax, grid%unit_scale(), mgrid_degree, local)
+        if (local /= 0) call fail('mgrid: invalid grid or mgrid_degree (1, 3 or 5)')
+        coils%extcur = extcur(:grid%nextcur)
         call coil_alignment(sf, coils, align)
-        if (align < 0) coils%b = -coils%b
+        if (align < 0) coils%extcur = -coils%extcur
         ! displacement modes beyond the map's, on a grid that holds their products
         mc = max(16, sf%mpol + 6); nc = max(8, sf%ntor + 2)
         if (all(flux_surface_modes > 0)) then
@@ -811,6 +813,7 @@ contains
         integer :: length, unit, i, j
         call get_environment_variable('MILCA_NESTED_EXPORT', dir, length)
         if (length == 0) return
+        call execute_command_line('mkdir -p '//trim(dir))
         open (newunit=unit, file=trim(dir)//'/flux_surface_remainder.txt', status='replace', action='write')
         write (unit, '(a)') '# theta phi dR dZ (m): flux surface minus the boundary held by the map'
         do j = 1, size(dr, 2)
