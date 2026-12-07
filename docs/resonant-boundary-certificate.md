@@ -262,12 +262,13 @@ poloidal modes:
 - On the 8-mode boundary the field strength of VMEC and of the coils agree within $10^{-5}$ in every mode with $m\le6$ and at most two toroidal periods, and differ by up to $1.3\times10^{-3}$ in the unresolved coil ripple, 12 periods per field period. A 2.3 mm error is invisible in the resolved pressure balance.
 - The (4,4) amplitude of 2.34 mm stays within 1 % for 72 instead of 36 toroidal planes (2.34), a vacuum update every iteration instead of every sixth (2.32) and a $101^2$ instead of a $201^2$ field grid (2.34).
 - A fixed-boundary solve on the traced surface gives the edge $\iota=1.0631$, against 1.0633 traced and 1.0650 of the free-boundary solves. The interior solve is accurate, and the edge $\iota$ error follows the boundary error.
+- The defect sits in the vacuum field. On the traced surface the (4,4) part of $(B_{\rm coil}^2-B_{\rm in}^2)/2\langle B^2\rangle$ of the fixed-boundary interior is $3\times10^{-8}$ (ns 201), and that of NESTOR's vacuum field, three iterations after the vacuum solve starts on the traced surface (boundary within 0.52 mm of it), is $1.2\times10^{-5}$. By (7a) the vacuum defect alone gives about 6 mm in (4,4), the interior less than 0.1 mm. NESTOR's $B^2$ also misses the coil ripple by $1.6\times10^{-3}$ rms there (modes (2,48), (3,36), (2,40)), so its vacuum field does not resolve the ripple; which part of NESTOR puts the error into (4,4) is not separated.
 
-The QA drift and the HSX bias have the same structure: a defect of
-$10^{-6}$ or less in the resolved pressure balance, two to three orders below
-DEL-BSQ, times the amplification (7a) of the softest mode. They differ in the
-defect. In QA it changes with the mode numbers. In HSX it changed with no
-numerical parameter varied.
+The QA drift and the HSX bias have the same structure: a small defect in the
+resolved pressure balance, two to three orders below DEL-BSQ, times the
+amplification (7a) of the softest mode. They differ in the defect. In QA it
+changes with the mode numbers. In HSX it changed with no numerical parameter
+varied and is located in NESTOR's vacuum field.
 
 ## Convergence criterion
 
@@ -287,7 +288,7 @@ of 1.73 mm (HSX).
 - (7) in toroidal geometry, and the Hessian of a spline-Fourier map lane.
 - Finite pressure. The Pfirsch–Schlüter current solves a magnetic differential equation with the same divisor, and resonant pressure-driven currents open islands (Reiman and Boozer 1984). The amplification of a residual is not derived here.
 - The growth of the VMEC++ boundary error with the poloidal mode number.
-- The source of the HSX defect. Not excluded: a soft mode whose stiffness in toroidal geometry is near zero or negative, so that the flux surface is not the state an energy descent settles in, and the poloidal part of the vacuum solve.
+- Which part of NESTOR puts the HSX defect into (4,4), and whether VMEC returns to the same boundary from a start on the other side of the traced surface: from the traced surface minus the measured error, VMEC2000 did not converge in 50 min.
 - The basin of Newton's method around an existing surface, which (12) bounds from below only, and the stall of MILCA's free-boundary Newton on the QA case.
 - Interval evaluation of $\eta$ and $\omega$.
 
