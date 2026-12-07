@@ -33,6 +33,8 @@ program nested_equilibrium
         sf_map_solve_stationary, &
         sf_map_integrals, sf_map_centroid_axis, sf_map_fold_check, SF_OK, SF_FOLDED, SF_R, SF_Z, &
         SF_NOT_CONVERGED
+    use milca_flux_surface_boundary, only: flux_surface_boundary, flux_surface_report_t, &
+        flux_surface_toroidal_flux, flux_surface_mgrid_t, flux_surface_mgrid_init, FS_OK
     use milca_spline_fourier_free_boundary, only: sf_vacuum_t, sf_vacuum_init, sf_mgrid_field_t, sf_vacuum_export, &
         sf_vacuum_circulation, sf_external_field_t
     use milca_spline_fourier_flux_map, only: sfu_map_t, sfu_report_t, sfu_init, sfu_start, &
@@ -146,6 +148,12 @@ program nested_equilibrium
     ! (boundary integral equation on a uniform grid of the boundary,
     ! vacuum_nystrom_grid = theta, phi per period; 0: default)
     character(16) :: vacuum_method
+    ! spline_fourier free boundary closed by pressure balance ('pressure') or, for
+    ! a vacuum field, by B.n = 0 of the coil field at the toroidal flux phiedge
+    ! ('flux_surface', milca_flux_surface_boundary)
+    character(16) :: free_closure
+    ! poloidal and toroidal displacement modes of the flux_surface closure (0: from the map)
+    integer :: flux_surface_modes(2)
     integer :: vacuum_nystrom_grid(2)
     type(ideal_fb_t) :: fb
     type(ideal_fb_report_t) :: fb_report
@@ -194,7 +202,7 @@ program nested_equilibrium
         current_type, n_knots, profile_knots, iota_values, iota_slopes, pressure_values, &
         pressure_slopes, current_values, current_slopes, map_ntor, fourier_tolerance, mesh_tolerance, &
         iota_nodes, iota_tolerance, free_boundary, mgrid_file, extcur, mgrid_degree, &
-        vacuum_alpha, vacuum_sources, vacuum_tolerance, vacuum_stiffness_every, free_mpol_start, free_bordered, &
+        vacuum_alpha, vacuum_sources, vacuum_tolerance, vacuum_stiffness_every, free_mpol_start, free_bordered, free_closure, flux_surface_modes, &
         vacuum_method, vacuum_nystrom_grid, coupling_margin, vacuum, chart, parallel_damping, discretisation, radial_elements, &
         map_mpol, lambda_form, angular_points, raxis_cc, zaxis_cs, direction, cemv_chart, &
         deck_raxis_cc, deck_zaxis_cs
@@ -213,6 +221,7 @@ program nested_equilibrium
     free_boundary = .false.; mgrid_file = ''; extcur = 0; mgrid_degree = 5
     vacuum_alpha = 0.6_dp; vacuum_sources = 0; vacuum_tolerance = 0; vacuum_stiffness_every = 1; free_mpol_start = 6
     free_bordered = .true.
+    free_closure = 'pressure'; flux_surface_modes = 0
     vacuum_method = 'sources'; vacuum_nystrom_grid = 0
     coupling_margin = 0.5_dp; vacuum = 'auto'; chart = 'cylindrical'
     iota_type = 'power_series'; pressure_type = 'power_series'; current_type = 'power_series'
@@ -521,7 +530,15 @@ contains
         end if
         if (solve_status /= SF_OK) print '(a,i0)', 'spline_fourier: Newton status ', solve_status
         if (solve_status == SF_FOLDED) call fail('spline_fourier: the start map folds')
-        if (free_boundary) call spline_fourier_free_boundary(sf, sf_report)
+        select case (merge(free_closure, 'none            ', free_boundary))
+        case ('pressure')
+            call spline_fourier_free_boundary(sf, sf_report)
+        case ('flux_surface')
+            call spline_fourier_flux_surface(sf, sf_report)
+        case ('none')
+        case default
+            call fail('free_closure must be pressure or flux_surface')
+        end select
         call sf_map_fold_check(sf, folded_map, fold_bound)
         if (folded_map) call fail('spline_fourier: the solved map folds between the quadrature' &
             //' points; raise radial_elements, map_mpol or map_ntor')
@@ -707,6 +724,102 @@ contains
         end do
         if (sf_report%gradient <= tolerance*gscale) solve_status = SF_OK
         sf_report%iterations = steps
+    end subroutine
+
+    subroutine spline_fourier_flux_surface(sf, sf_report)
+        ! Vacuum free boundary: the boundary becomes the flux surface of the
+        ! coil field that encloses phiedge, then the interior is solved at it.
+        ! With pressure or current the exterior field is tangent to every
+        ! boundary by construction, and only pressure balance closes it.
+        type(sf_map_t), intent(inout) :: sf
+        type(sf_map_report_t), intent(inout) :: sf_report
+        type(flux_surface_mgrid_t) :: coils
+        type(mgrid_t) :: grid
+        type(flux_surface_report_t) :: closure
+        real(dp), allocatable :: r(:, :), z(:, :), cs(:, :), sn(:, :)
+        real(dp) :: align, flux, loss, weight
+        integer :: local, mc, nc, nt, np, k
+        if (any(pressure /= 0) .or. any(pressure_values /= 0)) &
+            call fail('free_closure = flux_surface needs zero pressure')
+        call mgrid_read(trim(mgrid_file), grid, local, message)
+        if (local /= 0) call fail('mgrid: '//trim(message))
+        if (mod(nfp, grid%nfp) /= 0) call fail('mgrid: the field periods of the grid do not divide nfp')
+        call flux_surface_mgrid_init(coils, grid%b, grid%nfp, grid%rmin, grid%rmax, grid%zmin, grid%zmax, &
+            grid%unit_scale()*extcur(:grid%nextcur), mgrid_degree)
+        call coil_alignment(sf, coils, align)
+        if (align < 0) coils%b = -coils%b
+        ! displacement modes beyond the map's, on a grid that holds their products
+        mc = max(16, sf%mpol + 6); nc = max(8, sf%ntor + 2)
+        if (all(flux_surface_modes > 0)) then
+            mc = flux_surface_modes(1); nc = flux_surface_modes(2)
+        end if
+        nt = 4*mc; np = 4*nc
+        allocate (r(nt, np), z(nt, np), cs(nt, np), sn(nt, np))
+        r = 0; z = 0
+        do k = 1, sf%nmode
+            call flux_surface_mode(sf%m(k), sf%n(k), cs, sn)
+            r = r + sf%y(sf%nbasis, k, SF_R)*cs
+            z = z + sf%y(sf%nbasis, k, SF_Z)*sn
+        end do
+        call flux_surface_toroidal_flux(coils, nfp, r, z, flux, local)
+        if (local /= 0) call fail('flux_surface: the start boundary sections are not star-shaped')
+        call flux_surface_boundary(coils, nfp, mc, nc, sign(phiedge, flux), r, z, closure, &
+            tolerance=1.0e-8_dp)
+        print '(a,i0,a,i0,a,es9.2,a,es9.2)', 'flux-surface closure: status ', closure%status, &
+            ', Newton steps ', closure%iterations, ', last correction (m) ', closure%correction, &
+            ', h ', closure%h
+        print '(a,es9.2,a,es9.2,a,es13.6)', 'flux-surface closure: rms B.n/|B| ', &
+            closure%normal_field_start, ' -> ', closure%normal_field, ', toroidal flux (Wb) ', closure%flux
+        if (closure%status /= FS_OK) call fail('flux_surface: the boundary Newton did not converge')
+        loss = 0
+        do k = 1, sf%nmode
+            call flux_surface_mode(sf%m(k), sf%n(k), cs, sn)
+            weight = merge(1.0_dp, 2.0_dp, k == 1)/(nt*np)
+            sf%y(sf%nbasis, k, SF_R) = weight*sum(r*cs)
+            sf%y(sf%nbasis, k, SF_Z) = weight*sum(z*sn)
+            r = r - sf%y(sf%nbasis, k, SF_R)*cs
+            z = z - sf%y(sf%nbasis, k, SF_Z)*sn
+        end do
+        loss = maxval(hypot(r, z))
+        print '(a,es9.2)', 'flux-surface closure: largest distance left out by the map modes (m) ', loss
+        call flux_surface_export(r, z)
+        ! same gradient scale as the solve at the deck's boundary
+        weight = sf_report%initial_gradient
+        call sf_map_solve(sf, tolerance, max_iterations, sf_report, solve_status, verbose=sf_verbose(), &
+            gradient_scale=weight)
+        if (solve_status /= SF_OK) print '(a,i0)', 'spline_fourier: Newton status ', solve_status
+    end subroutine
+
+    subroutine flux_surface_mode(m, n, cs, sn)
+        ! cos, sin(m theta_i - n nfp phi_j), theta_i = 2 pi (i - 1)/nt, phi_j = 2 pi (j - 1)/(nfp np)
+        integer, intent(in) :: m, n
+        real(dp), intent(out) :: cs(:, :), sn(:, :)
+        real(dp) :: angle
+        integer :: i, j
+        do j = 1, size(cs, 2)
+            do i = 1, size(cs, 1)
+                angle = 2*pi*(m*real(i - 1, dp)/size(cs, 1) - n*real(j - 1, dp)/size(cs, 2))
+                cs(i, j) = cos(angle); sn(i, j) = sin(angle)
+            end do
+        end do
+    end subroutine
+
+    subroutine flux_surface_export(dr, dz)
+        ! MILCA_NESTED_EXPORT=DIR: the part of the flux surface outside the map modes
+        real(dp), intent(in) :: dr(:, :), dz(:, :)
+        character(512) :: dir
+        integer :: length, unit, i, j
+        call get_environment_variable('MILCA_NESTED_EXPORT', dir, length)
+        if (length == 0) return
+        open (newunit=unit, file=trim(dir)//'/flux_surface_remainder.txt', status='replace', action='write')
+        write (unit, '(a)') '# theta phi dR dZ (m): flux surface minus the boundary held by the map'
+        do j = 1, size(dr, 2)
+            do i = 1, size(dr, 1)
+                write (unit, '(4es24.15)') 2*pi*(i - 1)/size(dr, 1), 2*pi*(j - 1)/(nfp*size(dr, 2)), &
+                    dr(i, j), dz(i, j)
+            end do
+        end do
+        close (unit)
     end subroutine
 
     subroutine vacuum_setup(sf, coils, vac)
