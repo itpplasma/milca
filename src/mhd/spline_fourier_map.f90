@@ -26,6 +26,7 @@ module milca_spline_fourier_map
     implicit none
     private
     public :: sf_map_t, sf_map_init, sf_map_set_profiles, sf_map_set_boundary
+    public :: sf_relaxed_status
     public :: sf_map_initial, sf_map_full, sf_map_set_full, sf_map_energy
     public :: sf_map_hessian, sf_map_eliminate_lambda, sf_map_solve, sf_map_point
     public :: sf_map_dof, sf_map_report_t, sf_map_axis_rows, sf_map_integrals
@@ -196,6 +197,11 @@ module milca_spline_fourier_map
         logical :: indefinite = .false.
         real(dp) :: energy = 0, gradient = 0, initial_gradient = 0, damping = 0
         real(dp) :: energy_s = 0, hessian_s = 0, factor_s = 0, fold_s = 0
+        ! free boundary: largest displacement of the boundary along its
+        ! section normal in the last and the last but one accepted Newton
+        ! step (m), and the Levenberg shifts of these steps (0: full Newton)
+        real(dp) :: boundary_step = 0, boundary_step_previous = 0
+        real(dp) :: boundary_step_damping = 0, boundary_step_previous_damping = 0
     end type
     abstract interface
         subroutine boundary_force(self, map, gradient, status)
@@ -801,6 +807,41 @@ contains
         c = (1, 0)
         if (utheta(u) == 1) c = c*cmplx(0, map%m(k), dp)
         if (uphi(u) == 1) c = c*cmplx(0, -map%n(k)*map%nfp, dp)
+    end function
+
+    pure integer function sf_relaxed_status(status, report, tolerance, gradient_scale) result(final)
+        !! Status of a solve that was cut off at a step limit and may already
+        !! be converged on the scale gradient_scale. A solve that failed
+        !! (folded, singular, bad input) returns an empty report and keeps
+        !! its status.
+        integer, intent(in) :: status
+        type(sf_map_report_t), intent(in) :: report
+        real(dp), intent(in) :: tolerance, gradient_scale
+        final = status
+        if (status == SF_NOT_CONVERGED .and. report%gradient <= tolerance*gradient_scale) final = SF_OK
+    end function
+
+    pure function boundary_normal_step(map, y0) result(step)
+        !! Largest change of the boundary from the coefficients y0 to map%y,
+        !! along the normal of the section curve of y0, on the map's angle grid (m).
+        type(sf_map_t), intent(in) :: map
+        real(dp), intent(in) :: y0(:, :, :)
+        real(dp) :: step, phase, dr, dz, rt, zt
+        integer :: i, j, k
+        step = 0
+        do j = 1, map%nphi
+            do i = 1, map%ntheta
+                dr = 0; dz = 0; rt = 0; zt = 0
+                do k = 1, map%nmode
+                    phase = map%m(k)*map%theta(i) - map%n(k)*map%nfp*map%phi(j)
+                    dr = dr + (map%y(map%nbasis, k, SF_R) - y0(map%nbasis, k, SF_R))*cos(phase)
+                    dz = dz + (map%y(map%nbasis, k, SF_Z) - y0(map%nbasis, k, SF_Z))*sin(phase)
+                    rt = rt - map%m(k)*y0(map%nbasis, k, SF_R)*sin(phase)
+                    zt = zt + map%m(k)*y0(map%nbasis, k, SF_Z)*cos(phase)
+                end do
+                step = max(step, abs(dr*zt - dz*rt)/hypot(rt, zt))
+            end do
+        end do
     end function
 
     subroutine synthesize(map, coef, grid)
@@ -1545,6 +1586,12 @@ contains
                 return
             end if
             opt%delta_last = delta
+            if (present(boundary)) then
+                report%boundary_step_previous = report%boundary_step
+                report%boundary_step_previous_damping = report%boundary_step_damping
+                report%boundary_step = boundary_normal_step(map, y0)
+                report%boundary_step_damping = delta
+            end if
             stalled = merge(stalled + 1, 0, max(energy - trial, predicted) <= &
                 opt%roundoff_band*epsilon(1.0_dp)*abs(energy))
             gprev = gnorm
