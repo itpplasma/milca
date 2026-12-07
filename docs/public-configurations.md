@@ -44,9 +44,10 @@ VMEC literature, not LHD.
 
 The precise-QA tutorial coils come from the stage-two example
 `examples/2_Intermediate/stage_two_optimization.py` of simsopt (4 coils per
-half period, Fourier order 5). They approximate the published boundary but do
-not reproduce it, so their flux surface of the same toroidal flux is the
-free-boundary reference, not the published boundary.
+half period, Fourier order 5). Their vacuum flux surface that encloses the
+toroidal flux of the published boundary lies within 0.8 mm of that boundary
+(field-line tracing, 2500 transits). This traced surface, not the published
+boundary, is the free-boundary reference.
 
 ## Sources
 
