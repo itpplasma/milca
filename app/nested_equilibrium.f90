@@ -223,8 +223,8 @@ program nested_equilibrium
     free_boundary = .false.; mgrid_file = ''; extcur = 0; mgrid_degree = 5
     vacuum_alpha = 0.6_dp; vacuum_sources = 0; vacuum_tolerance = 0; vacuum_stiffness_every = 1; free_mpol_start = 6
     free_bordered = .true.
-    free_closure = 'pressure'; flux_surface_modes = 0
-    vacuum_method = 'sources'; vacuum_nystrom_grid = 0
+    free_closure = 'auto'; flux_surface_modes = 0
+    vacuum_method = 'nystrom'; vacuum_nystrom_grid = 0
     coupling_margin = 0.5_dp; vacuum = 'auto'; chart = 'cylindrical'
     iota_type = 'power_series'; pressure_type = 'power_series'; current_type = 'power_series'
     discretisation = 'triangle'; radial_elements = 8; map_mpol = -1; lambda_form = 'harmonic'
@@ -507,16 +507,36 @@ contains
         end if
         call sf_map_initial(sf, raxis_n(0:nt), zaxis_n(0:nt), status)
         if (status /= SF_OK) call fail('spline_fourier: initial map')
-        if (maxval(abs(raxis_cc)) == 0 .and. maxval(abs(deck_raxis_cc)) > 0) then
-            ! strongly shaped sections (W7-X bean) fold about the centroid axis
+        if (maxval(abs(raxis_cc)) == 0) then
+            ! strongly shaped sections (W7-X bean) fold about the centroid
+            ! axis: the deck's axis, else the axis that maximises the
+            ! smallest section Jacobian (VMEC's guess), else straight lines
+            ! from that axis
             call sf_map_fold_check(sf, folded_map, fold_bound)
-            if (folded_map) then
+            if (folded_map .and. maxval(abs(deck_raxis_cc)) > 0) then
                 print '(a)', 'spline_fourier: start map folds about the centroid axis; ' &
                     //'taking the axis of the deck'
                 raxis_n(0:nt) = deck_raxis_cc(0:nt); zaxis_n(0:nt) = deck_zaxis_cs(0:nt)
                 call sf_map_initial(sf, raxis_n(0:nt), zaxis_n(0:nt), status)
                 if (status /= SF_OK) call fail('spline_fourier: initial map')
+                call sf_map_fold_check(sf, folded_map, fold_bound)
             end if
+            if (folded_map) then
+                print '(a)', 'spline_fourier: start map folds; taking the axis of largest ' &
+                    //'smallest section Jacobian'
+                call sf_guess_axis(sf, nt, raxis_n(0:nt), zaxis_n(0:nt))
+                call sf_map_initial(sf, raxis_n(0:nt), zaxis_n(0:nt), status)
+                if (status /= SF_OK) call fail('spline_fourier: initial map')
+                call sf_map_fold_check(sf, folded_map, fold_bound)
+            end if
+            if (folded_map) then
+                print '(a)', 'spline_fourier: start map folds; straight from the axis'
+                call sf_map_initial(sf, raxis_n(0:nt), zaxis_n(0:nt), status, straight=.true.)
+                if (status /= SF_OK) call fail('spline_fourier: initial map')
+                call sf_map_fold_check(sf, folded_map, fold_bound)
+            end if
+            ! a section star-shaped about no point (ARIES-CS crescent)
+            if (folded_map) call sf_shape_continuation(sf, raxis_n(0:nt), zaxis_n(0:nt))
         end if
         if (direction == 'cemv') then
             call cemv_spline_fourier(sf, mp, nt)
@@ -532,12 +552,19 @@ contains
         if (solve_status /= SF_OK) print '(a,i0)', 'spline_fourier: Newton status ', solve_status
         if (solve_status == SF_FOLDED) call fail('spline_fourier: the start map folds')
         if (prescribe_current) call sf_match_current(sf, sf_report, .false.)
+        ! auto: without pressure and current the field inside is the coil
+        ! field, so the boundary is its flux surface (B . n = 0), which near a
+        ! rational edge iota is far stiffer than pressure balance
+        ! (docs/resonant-boundary-certificate.md)
+        if (free_closure == 'auto') free_closure = merge('flux_surface', 'pressure    ', &
+            vacuum_deck())
         select case (merge(free_closure, 'none            ', free_boundary))
         case ('pressure')
             call spline_fourier_free_boundary(sf, sf_report)
             if (prescribe_current) call sf_match_current(sf, sf_report, .true.)
         case ('flux_surface')
             call spline_fourier_flux_surface(sf, sf_report)
+            if (prescribe_current) call sf_match_current(sf, sf_report, .false.)
         case ('none')
         case default
             call fail('free_closure must be pressure or flux_surface')
@@ -2773,6 +2800,122 @@ contains
             if (local /= 0) call fail('the current readback met a folded map')
         end do
     end subroutine
+
+    subroutine sf_shape_continuation(sf, raxis_n, zaxis_n)
+        ! The m >= 2 boundary harmonics scaled by t, from the largest
+        ! t = 2^-k whose straight start does not fold, to t = 1 in steps that
+        ! carry the interior along with the rho^m map of the boundary change
+        ! and are halved when the map folds, each solved to 1e-4 of its
+        ! gradient. Stops the run when no t > 2^-8 starts.
+        type(sf_map_t), intent(inout) :: sf
+        real(dp), intent(in) :: raxis_n(0:), zaxis_n(0:)
+        real(dp) :: axis_r(0:ubound(raxis_n, 1)), axis_z(0:ubound(raxis_n, 1))
+        type(sf_map_t) :: change, saved
+        type(sf_map_report_t) :: report
+        real(dp), allocatable :: target(:, :), weight(:)
+        real(dp) :: t, dt, bound
+        integer :: k, local, steps
+        logical :: folded
+        target = sf%y(sf%nbasis, :, SF_R:SF_Z)
+        weight = merge(1.0_dp, 0.0_dp, sf%m < 2)
+        t = 1
+        do k = 1, 8
+            t = t/2
+            sf%y(sf%nbasis, :, SF_R) = target(:, 1)*(weight + t*(1 - weight))
+            sf%y(sf%nbasis, :, SF_Z) = target(:, 2)*(weight + t*(1 - weight))
+            call sf_guess_axis(sf, size(axis_r) - 1, axis_r, axis_z)
+            call sf_map_initial(sf, axis_r, axis_z, local, straight=.true.)
+            call sf_map_fold_check(sf, folded, bound)
+            if (.not. folded) exit
+        end do
+        if (folded) call fail('spline_fourier: no shape continuation starts unfolded')
+        print '(a,es9.2)', 'spline_fourier: shape continuation from m >= 2 harmonics times ', t
+        call sf_map_solve(sf, 1e-4_dp, 40, report, local, verbose=sf_verbose())
+        dt = t; steps = 0
+        do while (t < 1 .and. steps < 64)
+            steps = steps + 1
+            dt = min(dt, 1 - t)
+            saved = sf
+            change = sf
+            change%y(change%nbasis, :, SF_R) = dt*target(:, 1)*(1 - weight)
+            change%y(change%nbasis, :, SF_Z) = dt*target(:, 2)*(1 - weight)
+            call sf_map_initial(change, 0*raxis_n, 0*zaxis_n, local)
+            sf%y(:, :, SF_R:SF_Z) = sf%y(:, :, SF_R:SF_Z) + change%y(:, :, SF_R:SF_Z)
+            call sf_map_fold_check(sf, folded, bound)
+            if (.not. folded) then
+                call sf_map_solve(sf, 1e-4_dp, 40, report, local, verbose=sf_verbose())
+                folded = local == SF_FOLDED
+            end if
+            if (folded) then
+                sf = saved
+                dt = dt/2
+                if (dt < 1e-3_dp) call fail('spline_fourier: the shape continuation folds')
+                cycle
+            end if
+            t = t + dt
+            dt = min(2*dt, 0.25_dp)
+            print '(a,f6.3,a,i0)', 'spline_fourier: shape continuation t = ', t, ', Newton ', &
+                report%iterations
+        end do
+    end subroutine
+
+    subroutine sf_guess_axis(sf, nt, raxis_n, zaxis_n)
+        ! Per plane the point x0 that maximises min_theta (x_b - x0) x x_b',
+        ! the Jacobian of the straight interpolation from x0 to the boundary
+        ! x_b, on a 41 x 41 grid over the section and a 21 x 21 grid around
+        ! the best node, then the cos and sin(-n nfp phi) coefficients of the axis.
+        type(sf_map_t), intent(in) :: sf
+        integer, intent(in) :: nt
+        real(dp), intent(out) :: raxis_n(0:nt), zaxis_n(0:nt)
+        integer, parameter :: ntheta = 128, ngrid = 41, nfine = 21
+        real(dp) :: rb(ntheta), zb(ntheta), rt(ntheta), zt(ntheta), x(3), b(3), jac
+        real(dp) :: r0(4*nt + 4), z0(4*nt + 4), phi, lo(2), hi(2), best, c(2), h(2), worst, orient
+        integer :: np, i, j, k, a, local
+        np = 4*nt + 4
+        do j = 1, np
+            phi = 2*pi*(j - 1)/(nfp*np)
+            do i = 1, ntheta
+                call sf_map_point(sf, 1.0_dp, 2*pi*(i - 1)/ntheta, phi, x, b, jac, local)
+                rb(i) = x(1); zb(i) = x(2)
+            end do
+            rt = (cshift(rb, 1) - cshift(rb, -1))*ntheta/(4*pi)
+            zt = (cshift(zb, 1) - cshift(zb, -1))*ntheta/(4*pi)
+            orient = sign(1.0_dp, sum(rb*zt - zb*rt))
+            lo = [minval(rb), minval(zb)]; hi = [maxval(rb), maxval(zb)]
+            best = -huge(1.0_dp); c = 0.5_dp*(lo + hi)
+            h = (hi - lo)/(ngrid - 1)
+            do a = 1, 2
+                k = merge(ngrid, nfine, a == 1)
+                block
+                    real(dp) :: base(2), trial(2)
+                    integer :: p, q
+                    base = merge(lo, c - h*(k - 1)/2, a == 1)
+                    do p = 0, k - 1
+                        do q = 0, k - 1
+                            trial = base + h*[p, q]
+                            worst = orient*minval((rb - trial(1))*zt - (zb - trial(2))*rt)
+                            if (worst > best) then
+                                best = worst; c = trial
+                            end if
+                        end do
+                    end do
+                end block
+                h = 2*h/(nfine - 1)
+            end do
+            r0(j) = c(1); z0(j) = c(2)
+        end do
+        do k = 0, nt
+            raxis_n(k) = 2*sum(r0*cos(k*2*pi*[(j - 1, j = 1, np)]/np))/np
+            zaxis_n(k) = -2*sum(z0*sin(k*2*pi*[(j - 1, j = 1, np)]/np))/np
+        end do
+        raxis_n(0) = raxis_n(0)/2; zaxis_n(0) = 0
+    end subroutine
+
+    logical function vacuum_deck()
+        ! zero pressure and a prescribed current that vanishes everywhere
+        vacuum_deck = all(pressure == 0) .and. all(pressure_values == 0) .and. &
+            prescribe_current .and. all(current == 0) .and. all(current_values == 0)
+    end function
 
     subroutine sf_match_current(sf, sf_report, free)
         ! Prescribed enclosed toroidal current on the spline-Fourier map:

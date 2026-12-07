@@ -55,7 +55,7 @@ $$\operatorname{supp}\psi_{s,m}=\operatorname{supp}B_s\cup\bigcup_{j<s}\operator
 
 The axis conditions keep the band width of the Hessian.
 
-**Initial map.** $m=0$: $(1-\rho^2)X_\mathrm{axis}+\rho^2X_b$, $m>0$: $\rho^mX_b$, interpolated at the Greville abscissae and projected by (6), $\lambda=0$. The start axis is the area centroid of the boundary section in $4n_\mathrm{max}+1$ planes.
+**Initial map.** $m=0$: $(1-\rho^2)X_\mathrm{axis}+\rho^2X_b$, $m>0$: $\rho^mX_b$, interpolated at the Greville abscissae and projected by (6), $\lambda=0$. The start axis is the area centroid of the boundary section in $4n_\mathrm{max}+1$ planes. A map that folds about it starts in turn from the deck's axis, from the axis $X_0$ that maximises $\min_\theta (X_b-X_0)\times\partial_\theta X_b$ per plane (VMEC's guess), and from the straight map $X_0+\rho(X_b-X_0)$ in every mode, which cannot fold for a section star-shaped about $X_0$. A section star-shaped about no point (ARIES-CS at $\varphi=0$) starts from its $m\ge2$ boundary harmonics scaled by $t=2^{-k}$, the largest whose straight map does not fold, and $t$ rises to 1 in steps of the $\rho^m$ map of the boundary change, each solved to $10^{-4}$ of its gradient.
 
 **Quadrature.** $p+3$ Gauss points per element, $n_\theta\times n_\varphi$ uniform points per period at half-step offsets:
 
