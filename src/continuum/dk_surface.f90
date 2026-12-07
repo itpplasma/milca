@@ -25,12 +25,12 @@ module milca_dk_surface
     use milca_dk_mono, only: mono_factor_t, mono_surface_point, mono_factor_rates, &
         mono_solve, mono_coupling, mono_surface_operators, MONO_OK
     use milca_dk_ntv, only: ntv_collision_rows, NTV_OK
-    use milca_dk_collop, only: collop_species_t, collop_grid_t, collop_moments
+    use milca_dk_collop, only: collop_species_t, collop_grid_t, collop_moments, COLLOP_FULL
     use milca_dk_mono_leaves, only: dk_surface_electric_scale, dk_surface_force_point, &
-        dk_surface_flux_point, dk_surface_torque_point
+        dk_surface_flux_point, dk_surface_torque_point, dk_surface_prescribed_flux_point
     implicit none
     private
-    public :: surface_transport, surface_fluxes
+    public :: surface_transport, surface_fluxes, surface_prescribed_fluxes
     public :: surface_full_exb_t, surface_full_exb_setup, surface_full_exb_apply
     integer, parameter, public :: SURFACE_OK = 0, SURFACE_BAD_INPUT = 1, &
         SURFACE_SINGULAR = 2, SURFACE_NO_CONVERGENCE = 3
@@ -233,6 +233,32 @@ contains
         status = SURFACE_OK
     end subroutine surface_fluxes
 
+    !> SI fluxes of species responses in the units of their unknowns (f = F h),
+    !> such as d_prescribed of surface_transport: <Gamma.grad psi_t>, the
+    !> kinetic-energy flux and <b u_parallel>, as surface_fluxes.
+    subroutine surface_prescribed_fluxes(m, q, i_over_g, species, particle_flux, &
+            energy_flux, parallel_flow, status)
+        real(dp), intent(in) :: m(:, :), q, i_over_g
+        type(collop_species_t), intent(in) :: species(:)
+        real(dp), intent(out) :: particle_flux(:), energy_flux(:), parallel_flow(:)
+        integer, intent(out) :: status
+        integer :: a, ns
+        status = SURFACE_BAD_INPUT
+        ns = size(species)
+        particle_flux = 0
+        energy_flux = 0
+        parallel_flow = 0
+        if (any(shape(m) /= [3, ns]) .or. size(particle_flux) /= ns .or. &
+            size(energy_flux) /= ns .or. size(parallel_flow) /= ns) return
+        if (.not. all(ieee_is_finite([q, i_over_g])) .or. .not. all(ieee_is_finite(m))) return
+        if (q == 0 .or. q + i_over_g == 0) return
+        do a = 1, ns
+            call dk_surface_prescribed_flux_point(q, i_over_g, species(a)%n, species(a)%t, &
+                m(1, a), m(2, a), m(3, a), particle_flux(a), energy_flux(a), parallel_flow(a))
+        end do
+        status = SURFACE_OK
+    end subroutine surface_prescribed_fluxes
+
     !> Arguments and d as in ntv_surface_coefficients; iterations the FGMRES
     !> iterations summed over the 3 n_s drives and requested tangents.
     !> electric_rate = Phi'_t G/(G+iota I) in 1/s selects incompressible
@@ -265,9 +291,21 @@ contains
     !> isotropic x = 0 node of the collision rows, which makes the collisions
     !> conserve density exactly; false sets h_0(0) = 0 as the NTV energy
     !> solvers do.
+    !>
+    !> prescribed(i, l, k, sb) is a given perturbation h of species sb (f = F
+    !> (1 + sum_l h_l P_l), node k of the speed grid without x = 0; degree 0
+    !> only with condense_isotropic false, since the field rows do not carry
+    !> the condensed x = 0 node). It acts on every other species a through the field-particle part
+    !> of the full operator, C_a[F_a, F_sb h], as a source; d_prescribed(:, a)
+    !> holds the moments of the response of a in the units of h
+    !> (surface_prescribed_fluxes). The species themselves couple only through
+    !> model, which must not be COLLOP_FULL, so that a prescribed partner is
+    !> not counted twice. solution(i, l, m, sb, jf) returns the response h to
+    !> drive jf of species sb on all unknowns m (units of d).
     subroutine surface_transport(b, nper, q, i_over_g, kappa, species, lnlambda, grid, &
             model, n_leg, d, iterations, status, electric_rate, d_drate, full_local_electric, &
-            phi1, d_phi, flow_local, flow_local_phi, condense_isotropic)
+            phi1, d_phi, flow_local, flow_local_phi, condense_isotropic, prescribed, &
+            d_prescribed, solution)
         real(dp), intent(in) :: b(:, :), q, i_over_g, kappa
         integer, intent(in) :: nper, n_leg
         type(collop_species_t), intent(in) :: species(:)
@@ -283,6 +321,8 @@ contains
         real(dp), intent(out), optional :: d_phi(:, :, :, :), flow_local(:, :, :, :), &
             flow_local_phi(:, :, :, :)
         logical, intent(in), optional :: condense_isotropic
+        real(dp), intent(in), optional :: prescribed(:, 0:, :, :)
+        real(dp), intent(out), optional :: d_prescribed(:, :), solution(:, 0:, :, :, :)
         type(mono_factor_t) :: geo
         type(mono_factor_t), allocatable :: modes(:)
         type(surface_full_exb_t) :: full_exb
@@ -291,7 +331,9 @@ contains
             rinv(:), rhs(:, :, :), x(:, :, :), radial(:), measure(:), bv(:), &
             electric_unit(:), electric_rows(:), dx(:, :, :), d_par(:, :), b_par(:), &
             b_drift(:), d_perp(:, :), dphi(:), xg(:, :, :, :, :), eps(:), epar(:), &
-            pitch_a(:, :), pitch_b(:, :), d2(:, :), m1(:, :), unused(:, :), unused_v(:)
+            pitch_a(:, :), pitch_b(:, :), d2(:, :), m1(:, :), unused(:, :), unused_v(:), &
+            field_rows(:, :, :, :, :), full_rows(:, :, :, :, :), full_ratio(:, :), &
+            unused_d3(:), unused_d4(:), unused_d6(:), unused_vt(:), unused_tz(:)
         real(dp) :: j0, rate
         integer :: n, lmax, ns, nx, nm, a, sb, jf, k, l, st, its
         logical :: full, condense
@@ -321,6 +363,17 @@ contains
             if (any(shape(flow_local_phi) /= [size(b), ns, ns, 3])) return
             flow_local_phi = 0
         end if
+        if (present(d_prescribed)) then
+            if (.not. present(prescribed)) return
+            if (any(shape(d_prescribed) /= [3, ns])) return
+            d_prescribed = 0
+        end if
+        if (present(prescribed)) then
+            if (model == COLLOP_FULL .or. size(prescribed, 1) /= size(b) .or. &
+                size(prescribed, 3) /= grid%n - 1 .or. size(prescribed, 4) /= ns) return
+            if (.not. all(ieee_is_finite(prescribed))) return
+            if (condense .and. any(prescribed(:, 0, :, :) /= 0)) return
+        end if
         rate = 0
         full = .false.
         if (present(full_local_electric)) full = full_local_electric
@@ -336,6 +389,13 @@ contains
             call mono_surface_point(b, nper, q, i_over_g, kappa, n_leg, geo, st)
         end if
         if (st /= MONO_OK) return
+        if (present(prescribed)) then
+            if (size(prescribed, 2) /= geo%lmax + 1) return
+        end if
+        if (present(solution)) then
+            if (any(shape(solution) /= [geo%n, geo%lmax + 1, (grid%n - 1)*ns, ns, 3])) return
+            solution = 0
+        end if
         if (full .and. (rate /= 0 .or. present(d_drate))) then
             call surface_full_exb_setup(b, nper, q, i_over_g, grid, n_leg, full_exb, st)
             if (st /= SURFACE_OK) return
@@ -403,6 +463,7 @@ contains
                     d(a, sb, :, jf) = moments(x, a)
                     if (present(flow_local)) flow_local(:, a, sb, jf) = local_flow(x, a)
                 end do
+                if (present(solution)) solution(:, :, :, sb, jf) = x
                 if (allocated(xg)) xg(:, :, :, sb, jf) = x
                 if (.not. present(d_drate)) cycle
                 if (full) then
@@ -424,6 +485,45 @@ contains
                 end do
             end do
         end do
+        if (present(prescribed)) then
+            ! Field-particle rows of the full operator, in the row scaling of
+            ! coll (the test-particle rows set it for every model).
+            call ntv_collision_rows(species, lnlambda, grid, COLLOP_FULL, n_leg, full_rows, &
+                full_ratio, unused_d3, unused_d4, unused_d6, unused_vt, unused_tz, st, &
+                field=field_rows, condense_isotropic=condense)
+            if (st /= NTV_OK) then
+                status = SURFACE_SINGULAR
+                return
+            end if
+            if (maxval(abs(full_ratio - ratio)) > 1e-12_dp*maxval(abs(ratio))) then
+                status = SURFACE_BAD_INPUT
+                return
+            end if
+            rhs = 0
+            do a = 1, ns
+                do sb = 1, ns
+                    if (sb == a) cycle
+                    do l = merge(1, 0, condense), lmax
+                        do k = 1, nx
+                            rhs(:, l, (a - 1)*nx + k) = rhs(:, l, (a - 1)*nx + k) &
+                                + ratio(k, a)*matmul(prescribed(:, l, :, sb), &
+                                field_rows(k, :, a, sb, l))
+                        end do
+                    end do
+                end do
+            end do
+            call solve(rhs, x, its, st)
+            iterations = iterations + its
+            if (st /= SURFACE_OK) then
+                status = st
+                return
+            end if
+            if (present(d_prescribed)) then
+                do a = 1, ns
+                    d_prescribed(:, a) = moments(x, a)
+                end do
+            end if
+        end if
         if (present(phi1) .and. (present(d_phi) .or. present(flow_local_phi))) then
             call mono_surface_operators(b, nper, q, i_over_g, d_par, b_par, b_drift, st, d_perp)
             if (st /= MONO_OK) then
