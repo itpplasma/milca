@@ -139,88 +139,143 @@ module milca_spline_fourier_free_boundary
     end type
 contains
     subroutine mgrid_field(self, x, b, status)
-        ! The trigonometric interpolant across the planes of the grid
-        ! (mgrid_sample) summed at phi, cylindrical to Cartesian.
+        ! The local interpolant of the grid (mgrid_local_jet) at x,
+        ! cylindrical to Cartesian.
         class(sf_mgrid_field_t), intent(in) :: self
         real(dp), intent(in) :: x(:, :)
         real(dp), intent(out) :: b(:, :)
         integer, intent(out) :: status
-        real(dp), allocatable :: rz(:, :), bc(:, :, :, :), bs(:, :, :, :)
-        real(dp) :: phi, cyl(3), ang
-        integer :: k, h, g, nh, ng
-        nh = (self%basis%kp - 1)/2; ng = self%basis%ngroup
-        allocate (rz(2, size(x, 2)), bc(3, 0:nh, ng, size(x, 2)), bs(3, 0:nh, ng, size(x, 2)))
-        rz(1, :) = hypot(x(1, :), x(2, :)); rz(2, :) = x(3, :)
-        call self%basis%sample(rz, self%basis%nfp, nh, bc, bs, status)
-        if (status /= 0) return
+        real(dp) :: phi, cyl(3), d(3, 3), d2(3, 3, 3)
+        integer :: k, local
+        status = 0
         do k = 1, size(x, 2)
             phi = atan2(x(2, k), x(1, k))
-            cyl = 0
-            do g = 1, ng
-                do h = 0, nh
-                    ang = h*self%basis%nfp*phi
-                    cyl = cyl + self%extcur(g)*(bc(:, h, g, k)*cos(ang) + bs(:, h, g, k)*sin(ang))
-                end do
-            end do
+            call mgrid_local_jet(self, hypot(x(1, k), x(2, k)), phi, x(3, k), 0, cyl, d, d2, local)
+            if (local /= 0) status = local
             b(:, k) = [cyl(1)*cos(phi) - cyl(2)*sin(phi), cyl(1)*sin(phi) + cyl(2)*cos(phi), cyl(3)]
         end do
     end subroutine
 
+    pure subroutine mgrid_local_jet(self, r, phi, z, order, cyl, d, d2, status)
+        ! B_cyl = (B_R, B_phi, B_Z) and its derivatives up to order (0, 1 or
+        ! 2) in u = (R, phi, Z): d(:, c) = dB_cyl/du_c, d2(:, c, e) =
+        ! d2B_cyl/du_c du_e for c <= e. Tensor Lagrange polynomial of degree p
+        ! = basis%degree on the (p + 1)^3 nodes around the point, periodic in
+        ! phi over the field period of the grid. Errors O(h^(p+1)) in B,
+        ! O(h^p) in d and O(h^(p-1)) in d2, with jumps of these orders where
+        ! the stencil moves. A toroidal Fourier series at fixed (R, Z) is
+        ! not used: it does not converge on circles that pass a coil.
+        class(sf_mgrid_field_t), intent(in) :: self
+        real(dp), intent(in) :: r, phi, z
+        integer, intent(in) :: order
+        real(dp), intent(out) :: cyl(3), d(3, 3), d2(3, 3, 3)
+        integer, intent(out) :: status
+        ! derivative orders in (R, Z, phi) of the ten jet entries
+        integer, parameter :: jet(3, 10) = reshape([0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 1, 0, &
+            2, 0, 0, 1, 0, 1, 1, 1, 0, 0, 0, 2, 0, 1, 1, 0, 2, 0], [3, 10])
+        integer, parameter :: last(0:2) = [1, 4, 10]
+        real(dp) :: t(3), step(3), w(0:5, 0:2, 3), node(3), acc(3, 10), period, factor
+        integer :: n(3), i0(3), p, a, e, f, l, g, q
+        p = self%basis%degree
+        n = [self%basis%ir, self%basis%jz, self%basis%kp]
+        period = 2*pi/self%basis%nfp
+        status = 0
+        cyl = 0; d = 0; d2 = 0
+        if (.not. (r >= self%basis%rmin .and. r <= self%basis%rmax .and. z >= self%basis%zmin &
+                   .and. z <= self%basis%zmax)) then
+            status = 1
+            return
+        end if
+        step = [(self%basis%rmax - self%basis%rmin)/(n(1) - 1), &
+                (self%basis%zmax - self%basis%zmin)/(n(2) - 1), period/n(3)]
+        t = [(r - self%basis%rmin)/step(1), (z - self%basis%zmin)/step(2), modulo(phi, period)/step(3)]
+        i0 = floor(t) - (p - 1)/2
+        i0(1:2) = max(0, min(n(1:2) - 1 - p, i0(1:2)))
+        do a = 1, 3
+            call lagrange_jet(p, t(a) - i0(a), w(0:p, :, a))
+            w(0:p, 1, a) = w(0:p, 1, a)/step(a)
+            w(0:p, 2, a) = w(0:p, 2, a)/step(a)**2
+        end do
+        acc = 0
+        do l = 0, min(p, n(3) - 1)
+            do f = 0, p
+                do e = 0, p
+                    node = 0
+                    do g = 1, self%basis%ngroup
+                        node = node + self%extcur(g)*self%basis%b(:, i0(1) + e + 1, i0(2) + f + 1, &
+                            modulo(i0(3) + l, n(3)) + 1, g)
+                    end do
+                    do q = 1, last(order)
+                        factor = w(e, jet(1, q), 1)*w(f, jet(2, q), 2)*w(l, jet(3, q), 3)
+                        acc(:, q) = acc(:, q) + factor*node
+                    end do
+                end do
+            end do
+        end do
+        cyl = acc(:, 1)
+        d(:, 1) = acc(:, 2); d(:, 2) = acc(:, 3); d(:, 3) = acc(:, 4)
+        d2(:, 1, 1) = acc(:, 5); d2(:, 1, 2) = acc(:, 6); d2(:, 1, 3) = acc(:, 7)
+        d2(:, 2, 2) = acc(:, 8); d2(:, 2, 3) = acc(:, 9); d2(:, 3, 3) = acc(:, 10)
+    end subroutine
+
+    pure subroutine lagrange_jet(p, t, w)
+        ! Lagrange polynomials on the nodes 0..p at t and their first and
+        ! second derivatives.
+        integer, intent(in) :: p
+        real(dp), intent(in) :: t
+        real(dp), intent(out) :: w(0:p, 0:2)
+        real(dp) :: prod
+        integer :: e, f, g, q
+        w = 0
+        do e = 0, p
+            w(e, 0) = 1
+            do f = 0, p
+                if (f /= e) w(e, 0) = w(e, 0)*(t - f)/(e - f)
+            end do
+            do g = 0, p
+                if (g == e) cycle
+                prod = 1.0_dp/(e - g)
+                do f = 0, p
+                    if (f /= e .and. f /= g) prod = prod*(t - f)/(e - f)
+                end do
+                w(e, 1) = w(e, 1) + prod
+                do q = 0, p
+                    if (q == e .or. q == g) cycle
+                    prod = 1.0_dp/((e - g)*(e - q))
+                    do f = 0, p
+                        if (f /= e .and. f /= g .and. f /= q) prod = prod*(t - f)/(e - f)
+                    end do
+                    w(e, 2) = w(e, 2) + prod
+                end do
+            end do
+        end do
+    end subroutine
+
     subroutine mgrid_field_jacobian(self, x, b, j, status, h)
-        ! mgrid_field and its exact first and second derivatives: the
-        ! derivative weights of the same Lagrange stencil in (R, Z) and the
-        ! derivatives of the trigonometric interpolant in phi give the jet of
-        ! B_cyl(R, phi, Z). The generated leaves map it to b = Q(phi) B_cyl
-        ! and its Cartesian derivatives.
+        ! mgrid_field and the exact first and second derivatives of the same
+        ! local interpolant (mgrid_local_jet): the jet of B_cyl(R, phi, Z).
+        ! The generated leaves map it to b = Q(phi) B_cyl and its Cartesian
+        ! derivatives.
         class(sf_mgrid_field_t), intent(in) :: self
         real(dp), intent(in) :: x(:, :)
         real(dp), intent(out) :: b(:, :), j(:, :, :)
         integer, intent(out) :: status
         real(dp), intent(out), optional :: h(:, :, :, :)
-        real(dp), allocatable :: rz(:, :), bc(:, :, :, :), bs(:, :, :, :)
-        real(dp), allocatable :: dc(:, :, :, :, :), ds(:, :, :, :, :)
-        real(dp), allocatable :: d2c(:, :, :, :, :), d2s(:, :, :, :, :)
         real(dp) :: phi, cyl(3), d(3, 3), d2(3, 3, 3), hs(3, 6)
-        real(dp) :: ang, w, ca, sa
-        integer :: k, hh, g, nh, ng, n, a
+        integer :: k, n, a, local
         logical :: second
-        nh = (self%basis%kp - 1)/2; ng = self%basis%ngroup; n = size(x, 2)
+        n = size(x, 2)
         second = present(h)
-        allocate (rz(2, n), bc(3, 0:nh, ng, n), bs(3, 0:nh, ng, n))
-        allocate (dc(3, 2, 0:nh, ng, n), ds(3, 2, 0:nh, ng, n))
-        rz(1, :) = hypot(x(1, :), x(2, :)); rz(2, :) = x(3, :)
-        if (second) then
-            allocate (d2c(3, 3, 0:nh, ng, n), d2s(3, 3, 0:nh, ng, n))
-            call self%basis%sample_gradient(rz, self%basis%nfp, nh, bc, bs, dc, ds, &
-                status, d2c, d2s)
-        else
-            call self%basis%sample_gradient(rz, self%basis%nfp, nh, bc, bs, dc, ds, status)
-        end if
-        if (status /= 0) return
+        status = 0
         !$omp parallel do default(shared) schedule(static) &
-        !$omp private(k, hh, g, a, phi, cyl, d, d2, hs, ang, w, ca, sa)
+        !$omp private(k, a, phi, cyl, d, d2, hs, local) reduction(max: status)
         do k = 1, n
             phi = atan2(x(2, k), x(1, k))
             ! cyl = B_cyl, d(:, c) = dB_cyl/du_c, d2(:, c, e) = d2B_cyl/du_c du_e,
             ! u = (R, phi, Z)
-            cyl = 0; d = 0; d2 = 0
-            do g = 1, ng
-                do hh = 0, nh
-                    w = hh*self%basis%nfp; ang = w*phi
-                    ca = self%extcur(g)*cos(ang); sa = self%extcur(g)*sin(ang)
-                    cyl = cyl + bc(:, hh, g, k)*ca + bs(:, hh, g, k)*sa
-                    d(:, 1) = d(:, 1) + dc(:, 1, hh, g, k)*ca + ds(:, 1, hh, g, k)*sa
-                    d(:, 2) = d(:, 2) + w*(bs(:, hh, g, k)*ca - bc(:, hh, g, k)*sa)
-                    d(:, 3) = d(:, 3) + dc(:, 2, hh, g, k)*ca + ds(:, 2, hh, g, k)*sa
-                    if (.not. second) cycle
-                    d2(:, 1, 1) = d2(:, 1, 1) + d2c(:, 1, hh, g, k)*ca + d2s(:, 1, hh, g, k)*sa
-                    d2(:, 1, 3) = d2(:, 1, 3) + d2c(:, 2, hh, g, k)*ca + d2s(:, 2, hh, g, k)*sa
-                    d2(:, 3, 3) = d2(:, 3, 3) + d2c(:, 3, hh, g, k)*ca + d2s(:, 3, hh, g, k)*sa
-                    d2(:, 1, 2) = d2(:, 1, 2) + w*(ds(:, 1, hh, g, k)*ca - dc(:, 1, hh, g, k)*sa)
-                    d2(:, 2, 3) = d2(:, 2, 3) + w*(ds(:, 2, hh, g, k)*ca - dc(:, 2, hh, g, k)*sa)
-                    d2(:, 2, 2) = d2(:, 2, 2) - w**2*(bc(:, hh, g, k)*ca + bs(:, hh, g, k)*sa)
-                end do
-            end do
+            call mgrid_local_jet(self, hypot(x(1, k), x(2, k)), phi, x(3, k), merge(2, 1, second), &
+                cyl, d, d2, local)
+            status = max(status, local)
             if (.not. second) then
                 call cylindrical_field_jacobian(x(1, k), x(2, k), x(3, k), cyl(1), cyl(2), &
                     cyl(3), d(1, 1), d(1, 2), d(1, 3), d(2, 1), d(2, 2), d(2, 3), d(3, 1), &

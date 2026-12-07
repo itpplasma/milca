@@ -317,7 +317,14 @@ axisymmetric Γ_c.
   across the kp planes by their exact discrete Fourier series, so that the
   harmonics n = k nfp of `sample` are those of the trigonometric interpolant.
   Test `ideal_fb_mgrid_field` checks the order against analytic harmonic
-  fields on synthetic grids.
+  fields on synthetic grids. The series at fixed (R, Z) converges only if the
+  circle through the point stays clear of the coils. `sf_mgrid_field_t`, the
+  point evaluation of the spline-Fourier free boundary, therefore interpolates
+  the planes locally: tensor Lagrange of the same degree in (R, Z, φ), periodic
+  over the field period, with the exact first and second derivatives of that
+  polynomial (errors O(h^6), O(h^5), O(h^4) at degree 5, and jumps of these
+  orders where the stencil moves). The test places a wire 12 mm from the
+  circle: the local field is within 4e-7, the series was 79 % off.
 - Γ_c. An axisymmetric curve r(α) about the centre that keeps the clearance
   `coupling_margin` × a from every section of the guess, stays in the grid and
   avoids the coils inside it. Coils are the grid nodes where curl B exceeds

@@ -17,6 +17,7 @@ program test_mgrid_field
     use milca_spline_fourier_free_boundary, only: sf_mgrid_field_t
     implicit none
     real(dp), parameter :: pi = acos(-1.0_dp), r0 = 1.5_dp
+    real(dp), parameter :: wire_r = 1.5_dp, wire_phi = 2*pi*17.5_dp/72
     integer, parameter :: nfp = 3, kp = 8, npoint = 40, ntor = 3
     real(dp) :: points(2, npoint), error(2, 2), ratio
     integer :: q, degree, level
@@ -49,6 +50,7 @@ program test_mgrid_field
     call raw_mode_and_bounds()
     call coil_detection()
     call field_jacobian_check()
+    call coil_passage()
     print '(a)', 'mgrid field basis: order, harmonics, scaling and bounds verified'
 contains
     pure real(dp) function frac(x)
@@ -70,20 +72,23 @@ contains
             u1*cos(n*phi) + u2*sin(2*n*phi)]
     end subroutine
 
-    subroutine synthetic(grid, nr, mode, raw)
+    subroutine synthetic(grid, nr, mode, raw, planes)
         type(mgrid_t), intent(out) :: grid
         integer, intent(in) :: nr
         character, intent(in) :: mode
         real(dp), intent(in) :: raw
+        integer, intent(in), optional :: planes
         real(dp) :: r, z, phi
-        integer :: i, j, l
-        grid%ir = nr; grid%jz = nr; grid%kp = kp; grid%nfp = nfp; grid%nextcur = 3
+        integer :: i, j, l, np
+        np = kp
+        if (present(planes)) np = planes
+        grid%ir = nr; grid%jz = nr; grid%kp = np; grid%nfp = nfp; grid%nextcur = 3
         grid%rmin = 0.9_dp; grid%rmax = 2.1_dp; grid%zmin = -0.6_dp; grid%zmax = 0.6_dp
         grid%mode = mode
-        allocate (grid%raw_coil_cur(3), grid%b(3, nr, nr, kp, 3))
+        allocate (grid%raw_coil_cur(3), grid%b(3, nr, nr, np, 3))
         grid%raw_coil_cur = raw
-        do l = 1, kp
-            phi = 2*pi*(l - 1)/(nfp*kp)
+        do l = 1, np
+            phi = 2*pi*(l - 1)/(nfp*np)
             do j = 1, nr
                 z = grid%zmin + (j - 1)*(grid%zmax - grid%zmin)/(nr - 1)
                 do i = 1, nr
@@ -168,6 +173,7 @@ contains
 
     subroutine field_jacobian_check()
         ! Gradient of the interpolated Cartesian field (degree 5, 32^2 nodes,
+        ! 96 planes for the local interpolation in phi,
         ! all groups at distinct currents) against central differences with
         ! step 1e-5 m, at points off the node lines by more than the step
         ! (1e-9 of max |dB/dx|). div B and curl B of the interpolant are at
@@ -180,7 +186,7 @@ contains
         real(dp) :: err, value_err, div, curl, hs(3, 3, 3, npoint*4), b2(3, npoint*4)
         real(dp) :: j2(3, 3, npoint*4), jp(3, 3, npoint*4), jm(3, 3, npoint*4), err2, same
         integer :: st, q, s, i, k
-        call synthetic(grid, 32, 'S', 1.0_dp)
+        call synthetic(grid, 32, 'S', 1.0_dp, planes=96)
         call mgrid_basis_init(field%basis, grid%b, nfp, grid%rmin, grid%rmax, grid%zmin, &
             grid%zmax, grid%unit_scale(), 5, st)
         if (st /= 0) error stop 'basis init'
@@ -233,6 +239,57 @@ contains
         ! sequences: equal to a few ulp
         if (same > 4*epsilon(1.0_dp)) error stop 'field_jacobian changes with the second derivatives'
         if (err2 > 1.0e-7_dp) error stop 'field second derivatives against differences'
+    end subroutine
+
+    subroutine coil_passage()
+        ! Field of a straight wire along Z at R = 1.5 m, between two planes.
+        ! The circle through the points, R = 1.512 m, passes it at 12 mm, so
+        ! the toroidal Fourier series at fixed (R, Z) does not converge. The
+        ! interpolant must be local in phi (degree 5, 41^2 nodes, 72 planes).
+        integer, parameter :: nr = 41, np = 72
+        type(mgrid_t) :: grid
+        type(sf_mgrid_field_t) :: field
+        real(dp) :: x(3, 5), b(3, 5), want(3, 5), r, phi, err
+        integer :: i, j, l, st
+        grid%ir = nr; grid%jz = nr; grid%kp = np; grid%nfp = 1; grid%nextcur = 1
+        grid%rmin = 1.0_dp; grid%rmax = 2.0_dp; grid%zmin = -0.5_dp; grid%zmax = 0.5_dp
+        grid%mode = 'S'
+        allocate (grid%raw_coil_cur(1), grid%b(3, nr, nr, np, 1))
+        grid%raw_coil_cur = 1
+        do l = 1, np
+            phi = 2*pi*(l - 1)/np
+            do i = 1, nr
+                r = grid%rmin + (i - 1)*(grid%rmax - grid%rmin)/(nr - 1)
+                call wire([r*cos(phi), r*sin(phi), 0.0_dp], want(:, 1))
+                do j = 1, nr
+                    grid%b(:, i, j, l, 1) = [want(1, 1)*cos(phi) + want(2, 1)*sin(phi), &
+                        -want(1, 1)*sin(phi) + want(2, 1)*cos(phi), 0.0_dp]
+                end do
+            end do
+        end do
+        call mgrid_basis_init(field%basis, grid%b, 1, grid%rmin, grid%rmax, grid%zmin, &
+            grid%zmax, grid%unit_scale(), 5, st)
+        if (st /= 0) error stop 'coil passage: basis init'
+        field%extcur = [1.0_dp]
+        do i = 1, 5
+            phi = wire_phi + 0.7_dp + 0.9_dp*i
+            x(:, i) = [1.512_dp*cos(phi), 1.512_dp*sin(phi), 0.1_dp]
+            call wire(x(:, i), want(:, i))
+        end do
+        call field%field(x, b, st)
+        if (st /= 0) error stop 'coil passage: field'
+        err = maxval(abs(b - want))/maxval(abs(want))
+        print '(a,es10.3)', 'coil passage at 12 mm: field error ', err
+        if (err > 1.0e-5_dp) error stop 'coil passage: the field is polluted along phi'
+    end subroutine
+
+    pure subroutine wire(x, b)
+        ! B = z x (x - x_w)/|x - x_w|^2 in the plane of a wire along Z
+        real(dp), intent(in) :: x(3)
+        real(dp), intent(out) :: b(3)
+        real(dp) :: dx, dy
+        dx = x(1) - wire_r*cos(wire_phi); dy = x(2) - wire_r*sin(wire_phi)
+        b = [-dy, dx, 0.0_dp]/(dx*dx + dy*dy)
     end subroutine
 
     subroutine coil_detection()
