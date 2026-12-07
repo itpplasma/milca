@@ -2933,12 +2933,16 @@ contains
         logical, intent(in) :: free
         real(dp), allocatable :: s(:), c(:), target(:), measured(:), slope(:), g(:), g_old(:)
         real(dp), allocatable :: jac(:, :), step(:, :), dc(:)
-        real(dp) :: unused1, unused2, error, full_tolerance
+        real(dp) :: unused1, unused2, error, full_tolerance, scale
         integer :: n, j, k, info, local, start_mpol
         integer, allocatable :: pivot(:)
         logical :: inexact
         n = merge(6, iota_nodes, iota_nodes < 2)
         full_tolerance = tolerance; inexact = .false.
+        ! the gradient scale of the cold solve: a warm one starts near
+        ! equilibrium, and relative to its own small gradient the free
+        ! boundary that follows chased the roundoff floor (CTH-like deck)
+        scale = sf_report%initial_gradient
         s = iota_surfaces(n)
         allocate (c(n), target(n), measured(n), slope(n), g(n), g_old(n), jac(n, n), step(n, 1), &
             dc(n), pivot(n))
@@ -2964,7 +2968,7 @@ contains
                     free_mpol_start = start_mpol
                 else
                     call sf_map_solve(sf, tolerance, max_iterations, sf_report, solve_status, &
-                        verbose=sf_verbose())
+                        verbose=sf_verbose(), gradient_scale=scale)
                     if (solve_status == SF_FOLDED) call fail('spline_fourier: the map folds ' &
                         //'with the iota of the prescribed current')
                 end if
