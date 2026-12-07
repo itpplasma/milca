@@ -326,5 +326,69 @@
   "md5": "129b9e6e4a5a7106bd114551d1c80dea",
   "size": 12688330726,
   "licence": "MIT"
+ },
+ {
+  "case": "lhd",
+  "content": "coils (FOCUS: 2 helical, 3 poloidal-field pairs)",
+  "url": "https://raw.githubusercontent.com/PrincetonUniversity/FOCUS/e4bb49b0632c650e326616912e274feb7781a60d/examples/lhd/coils.lhd",
+  "sha256": "2691ba9bc4dc220db4ab397c943a6cdd8505fddb692233e8526c1e69e31ac387",
+  "size": 268755,
+  "licence": "GPL-3.0"
+ },
+ {
+  "case": "lhd",
+  "content": "boundary (FOCUS format)",
+  "url": "https://raw.githubusercontent.com/PrincetonUniversity/FOCUS/e4bb49b0632c650e326616912e274feb7781a60d/examples/lhd/plasma.boundary",
+  "sha256": "60f64653b9ff2aa087a4c1c1d206b39dfd974e74f29172fa3feb296a0bdba88b",
+  "size": 4582,
+  "licence": "GPL-3.0"
+ },
+ {
+  "case": "hsx",
+  "content": "coils (FOCUS MAKEGRID file)",
+  "url": "https://raw.githubusercontent.com/PrincetonUniversity/FOCUS/e4bb49b0632c650e326616912e274feb7781a60d/examples/hsx/coils.hsx",
+  "sha256": "2dd61d05e7a9baacc0e2d1e78edfbd4859224141d3562db529aa3640c8a70ab7",
+  "size": 1719690,
+  "licence": "GPL-3.0"
+ },
+ {
+  "case": "diii-d",
+  "content": "RMP coils (FOCUS)",
+  "url": "https://raw.githubusercontent.com/PrincetonUniversity/FOCUS/e4bb49b0632c650e326616912e274feb7781a60d/examples/d3d_RMP/coils.d3d",
+  "sha256": "73e2057a2c98f74f1b5558d982a41aac1f597152b7bad83c0234f041888bc9b9",
+  "size": 135778,
+  "licence": "GPL-3.0"
+ },
+ {
+  "case": "rotating-ellipse",
+  "content": "coils (FOCUS)",
+  "url": "https://raw.githubusercontent.com/PrincetonUniversity/FOCUS/e4bb49b0632c650e326616912e274feb7781a60d/examples/rotating_ellipse/coils.ellipse",
+  "sha256": "1f01529e40124cf727d852a451367a7d27a0730f8a6d130cc5013ef9a072ffb6",
+  "size": 192328,
+  "licence": "GPL-3.0"
+ },
+ {
+  "case": "w7x",
+  "content": "coils (MAKEGRID file)",
+  "url": "https://raw.githubusercontent.com/proximafusion/vmecpp/61e74e1131ef92f8f55fb62a830ad20a1ef95672/src/vmecpp/cpp/vmecpp_large_cpp_tests/test_data/coils.w7x",
+  "sha256": "a1810c5f12e7ac37114b1593f5df0ef559ca7f6b82a592645d90851f28efcc3d",
+  "size": 519761,
+  "licence": "MIT"
+ },
+ {
+  "case": "cth-like",
+  "content": "coils (MAKEGRID file)",
+  "url": "https://raw.githubusercontent.com/proximafusion/vmecpp/61e74e1131ef92f8f55fb62a830ad20a1ef95672/src/vmecpp/cpp/vmecpp_large_cpp_tests/test_data/coils.cth_like",
+  "sha256": "bb9f2dc51d54d2c2388948f4346cd5c25574e79e083570b3751476e13598c2be",
+  "size": 10891,
+  "licence": "MIT"
+ },
+ {
+  "case": "cth-like",
+  "content": "free-boundary VMEC input",
+  "url": "https://raw.githubusercontent.com/proximafusion/vmecpp/61e74e1131ef92f8f55fb62a830ad20a1ef95672/src/vmecpp/cpp/vmecpp_large_cpp_tests/test_data/input.cth_like_free_bdy",
+  "sha256": "7ce855f30262892782783329159881db6064f6e3f3d3c708ef070bb6d3a3297e",
+  "size": 5769,
+  "licence": "MIT"
  }
 ]
