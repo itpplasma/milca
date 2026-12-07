@@ -274,7 +274,7 @@ $$
 
 for the normal displacement $w$ by Fourier least squares on a grid of four
 points per mode. `flux_surface_modes` sets the poloidal and toroidal mode
-numbers of $w$ (default: 6 and 2 above the map's, at least 16 and 8). The run
+numbers of $w$ (default: 8 and 6 above the map's, at least 24 and 16). The run
 prints the last Newton correction in metres and $h=2|w_k|/|w_{k-1}|$, which is
 below $\frac12$ inside the Kantorovich region. Both are estimates.
 

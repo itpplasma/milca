@@ -797,8 +797,11 @@ contains
         coils%extcur = extcur(:grid%nextcur)
         call coil_alignment(sf, coils, align)
         if (align < 0) coils%extcur = -coils%extcur
-        ! displacement modes beyond the map's, on a grid that holds their products
-        mc = max(16, sf%mpol + 6); nc = max(8, sf%ntor + 2)
+        ! displacement modes beyond the map's, on a grid that holds their
+        ! products: with 16 and 8 the HSX closure kept rms B.n/|B| = 1.7e-3
+        ! and missed the traced surface by 1.6 mm, with 24 and 16 1.4e-4 and
+        ! 0.25 mm at the same cost
+        mc = max(24, sf%mpol + 8); nc = max(16, sf%ntor + 6)
         if (all(flux_surface_modes > 0)) then
             mc = flux_surface_modes(1); nc = flux_surface_modes(2)
         end if
