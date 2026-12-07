@@ -175,7 +175,7 @@ contains
             2, 0, 0, 1, 0, 1, 1, 1, 0, 0, 0, 2, 0, 1, 1, 0, 2, 0], [3, 10])
         integer, parameter :: last(0:2) = [1, 4, 10]
         real(dp) :: t(3), step(3), w(0:5, 0:2, 3), node(3), acc(3, 10), period, factor
-        integer :: n(3), i0(3), p, a, e, f, l, g, q
+        integer :: n(3), i0(3), p, pp, a, e, f, l, g, q
         p = self%basis%degree
         n = [self%basis%ir, self%basis%jz, self%basis%kp]
         period = 2*pi/self%basis%nfp
@@ -191,13 +191,21 @@ contains
         t = [(r - self%basis%rmin)/step(1), (z - self%basis%zmin)/step(2), modulo(phi, period)/step(3)]
         i0 = floor(t) - (p - 1)/2
         i0(1:2) = max(0, min(n(1:2) - 1 - p, i0(1:2)))
-        do a = 1, 3
+        ! fewer planes than p + 1 (one for an axisymmetric grid): their degree
+        pp = min(p, n(3) - 1)
+        i0(3) = floor(t(3)) - (pp - 1)/2
+        if (pp == 0) i0(3) = 0
+        w = 0
+        do a = 1, 2
             call lagrange_jet(p, t(a) - i0(a), w(0:p, :, a))
-            w(0:p, 1, a) = w(0:p, 1, a)/step(a)
-            w(0:p, 2, a) = w(0:p, 2, a)/step(a)**2
+        end do
+        call lagrange_jet(pp, t(3) - i0(3), w(0:pp, :, 3))
+        do a = 1, 3
+            w(:, 1, a) = w(:, 1, a)/step(a)
+            w(:, 2, a) = w(:, 2, a)/step(a)**2
         end do
         acc = 0
-        do l = 0, min(p, n(3) - 1)
+        do l = 0, pp
             do f = 0, p
                 do e = 0, p
                     node = 0
