@@ -1,0 +1,330 @@
+[
+ {
+  "case": "precise-qa",
+  "content": "boundary (VMEC input)",
+  "url": "https://raw.githubusercontent.com/hiddenSymmetries/simsopt/05258a65d5673ae66475fa7eef951bca0e6d123b/tests/test_files/input.LandremanPaul2021_QA",
+  "sha256": "4c6ba4bc391a69b5b6a5e84ff82df9b0ce92e20c42f2a47f89a9283fd5bc3458",
+  "size": 6628,
+  "licence": "MIT"
+ },
+ {
+  "case": "precise-qa",
+  "content": "coils (simsopt tutorial stage-two fit)",
+  "url": "https://raw.githubusercontent.com/hiddenSymmetries/simsopt/05258a65d5673ae66475fa7eef951bca0e6d123b/examples/1_Simple/inputs/biot_savart_opt.json",
+  "sha256": "e7e6705385f6d000605d5b911038b9116116a75d6dbf3cb587e26263d44db928",
+  "size": 169516,
+  "licence": "MIT"
+ },
+ {
+  "case": "precise-qh",
+  "content": "boundary (VMEC input)",
+  "url": "https://raw.githubusercontent.com/hiddenSymmetries/simsopt/05258a65d5673ae66475fa7eef951bca0e6d123b/tests/test_files/input.LandremanPaul2021_QH_reactorScale_lowres",
+  "sha256": "f1611722b94ac7d40e30c7f51be273d0db50de19bd3ba4cc04bbd512d3169e0d",
+  "size": 9437,
+  "licence": "MIT"
+ },
+ {
+  "case": "ncsx",
+  "content": "boundary (VMEC input)",
+  "url": "https://raw.githubusercontent.com/hiddenSymmetries/simsopt/05258a65d5673ae66475fa7eef951bca0e6d123b/tests/test_files/input.NCSX_c09r00_halfTeslaTF",
+  "sha256": "32b5609d02643d05b30c353ba5ab0a9b3ef6c486a8122f141a3c14e01748c956",
+  "size": 15440,
+  "licence": "MIT"
+ },
+ {
+  "case": "ncsx",
+  "content": "mgrid, low resolution",
+  "url": "https://raw.githubusercontent.com/hiddenSymmetries/simsopt/05258a65d5673ae66475fa7eef951bca0e6d123b/tests/test_files/mgrid_ncsx_lowres_test.nc",
+  "sha256": "2097238a4164ebacc785d1b7949ca6974486654514ae1d438ef627f20f4096c1",
+  "size": 24008,
+  "licence": "MIT"
+ },
+ {
+  "case": "w7x",
+  "content": "boundary (VMEC input)",
+  "url": "https://raw.githubusercontent.com/hiddenSymmetries/simsopt/05258a65d5673ae66475fa7eef951bca0e6d123b/tests/test_files/input.W7-X_standard_configuration",
+  "sha256": "b438c6cc9c759116d4732bec7eff43c4bec62769e0f7f39a1d71f39784fa7e30",
+  "size": 27499,
+  "licence": "MIT"
+ },
+ {
+  "case": "quasr",
+  "content": "surface and coils",
+  "url": "https://raw.githubusercontent.com/hiddenSymmetries/simsopt/05258a65d5673ae66475fa7eef951bca0e6d123b/tests/test_files/serial0000952.json",
+  "sha256": "8bf9b7a83ebf7b7ff20275b857937f4da91672ba9012c51ea481dbb5eb730934",
+  "size": 93645,
+  "licence": "MIT"
+ },
+ {
+  "case": "quasr",
+  "content": "surface and coils",
+  "url": "https://raw.githubusercontent.com/hiddenSymmetries/simsopt/05258a65d5673ae66475fa7eef951bca0e6d123b/tests/test_files/serial2680021.json",
+  "sha256": "ef9c88744bc8246f3099731abfd6de2560b5981f55a89ad250fd9ba1ae5a1eea",
+  "size": 344528,
+  "licence": "MIT"
+ },
+ {
+  "case": "quasr",
+  "content": "surface and coils",
+  "url": "https://raw.githubusercontent.com/hiddenSymmetries/simsopt/05258a65d5673ae66475fa7eef951bca0e6d123b/examples/1_Simple/inputs/serial2228222.json",
+  "sha256": "83ad1426feacc00849ec46ab1a07bf932a670dba3a6ba9658577b5ae16ada62f",
+  "size": 336970,
+  "licence": "MIT"
+ },
+ {
+  "case": "ncsx",
+  "content": "surface and coils (simsopt)",
+  "url": "https://raw.githubusercontent.com/hiddenSymmetries/simsopt/05258a65d5673ae66475fa7eef951bca0e6d123b/examples/2_Intermediate/inputs/input_ncsx/ncsx_init.json",
+  "sha256": "e4d3dbd85d2719f2cea86af4e2bab98056ef21579acb9f44d33855db97687c09",
+  "size": 802867,
+  "licence": "MIT"
+ },
+ {
+  "case": "ncsx",
+  "content": "coils (MAKEGRID)",
+  "url": "https://raw.githubusercontent.com/PrincetonUniversity/STELLOPT/7db5c70deacf8fd9a153f7266e062a898faa3f29/BENCHMARKS/FIELDLINES_TEST/coils.NCSX",
+  "sha256": "3c429da06f4c062887a497a16e2d2bd10f0ecb0b8858c252698631f3853da428",
+  "size": 1689524,
+  "licence": "MIT"
+ },
+ {
+  "case": "stellopt-coil-opt",
+  "content": "coils (MAKEGRID), 4 periods",
+  "url": "https://raw.githubusercontent.com/PrincetonUniversity/STELLOPT/7db5c70deacf8fd9a153f7266e062a898faa3f29/BENCHMARKS/STELLOPT_TEST/COIL_OPT_FREE/coils.COIL_OPT_FREE",
+  "sha256": "c68565a4400c037865fea8d306ad87b9f4d68f03bf2512aed17aeb7370ca99a5",
+  "size": 456521,
+  "licence": "MIT"
+ },
+ {
+  "case": "stellopt-coil-opt",
+  "content": "free-boundary VMEC input",
+  "url": "https://raw.githubusercontent.com/PrincetonUniversity/STELLOPT/7db5c70deacf8fd9a153f7266e062a898faa3f29/BENCHMARKS/STELLOPT_TEST/COIL_OPT_FREE/input.COIL_OPT_FREE",
+  "sha256": "7fa656b22c10caca77032c0dac721bb4a68ea4d868de3ed2517fa63754b72856",
+  "size": 38836,
+  "licence": "MIT"
+ },
+ {
+  "case": "diii-d",
+  "content": "free-boundary VMEC input",
+  "url": "https://raw.githubusercontent.com/PrincetonUniversity/STELLOPT/7db5c70deacf8fd9a153f7266e062a898faa3f29/BENCHMARKS/VMEC_TEST/input.DIII-D",
+  "sha256": "3ae83e803de7407646723e577b19d5872fad7fb7cb86fa418a859d9deb13c1f7",
+  "size": 2266,
+  "licence": "MIT"
+ },
+ {
+  "case": "diii-d",
+  "content": "mgrid (E and F coils)",
+  "url": "https://raw.githubusercontent.com/PrincetonUniversity/STELLOPT/7db5c70deacf8fd9a153f7266e062a898faa3f29/BENCHMARKS/VMEC_TEST/mgrid_d3d_ef.nc",
+  "sha256": "08f705d326de264a6cd925b9e8ccafb73de25d93a9916369f7ed387bf109e7e0",
+  "size": 12769072,
+  "licence": "MIT"
+ },
+ {
+  "case": "precise-qa",
+  "content": "helical coils (DESC)",
+  "url": "https://raw.githubusercontent.com/PlasmaControl/DESC/7502abe5f90ab04e2555b687222ace6369b8a6cf/tests/inputs/precise_QA_helical_coils.h5",
+  "sha256": "cfff5f5f9be06480bc9c3aa56c7008337e45b3127319e3aa06093faf307ed8a1",
+  "size": 597216,
+  "licence": "MIT"
+ },
+ {
+  "case": "solovev",
+  "content": "mgrid",
+  "url": "https://raw.githubusercontent.com/PlasmaControl/DESC/7502abe5f90ab04e2555b687222ace6369b8a6cf/tests/inputs/mgrid_solovev.nc",
+  "sha256": "5ef4dcff3728d8aac36e87aeb2e21c1f474b24641b86930afcd904ee0cd0331b",
+  "size": 12607884,
+  "licence": "MIT"
+ },
+ {
+  "case": "solovev",
+  "content": "free-boundary VMEC output",
+  "url": "https://raw.githubusercontent.com/PlasmaControl/DESC/7502abe5f90ab04e2555b687222ace6369b8a6cf/tests/inputs/wout_solovev_freeb.nc",
+  "sha256": "7e85ea0efc2257f24147e9583df754e03b0bfb6329d7ab761cb3c5c0d7b39cc8",
+  "size": 5650620,
+  "licence": "MIT"
+ },
+ {
+  "case": "w7x",
+  "content": "fixed-boundary DESC equilibrium",
+  "url": "https://raw.githubusercontent.com/PlasmaControl/DESC/7502abe5f90ab04e2555b687222ace6369b8a6cf/desc/examples/W7-X_output.h5",
+  "sha256": "3516d82f2282ca816aaa7f58ab3d4f023da4ed646b3036a1e2f053e772663a30",
+  "size": 990499,
+  "licence": "MIT"
+ },
+ {
+  "case": "hsx",
+  "content": "fixed-boundary DESC equilibrium",
+  "url": "https://raw.githubusercontent.com/PlasmaControl/DESC/7502abe5f90ab04e2555b687222ace6369b8a6cf/desc/examples/HSX_output.h5",
+  "sha256": "e1b64e89753a75a3d792ebb8e2570ae502a93b4c0ecf33638dbfd14a40c84b9e",
+  "size": 746448,
+  "licence": "MIT"
+ },
+ {
+  "case": "ncsx",
+  "content": "fixed-boundary DESC equilibrium",
+  "url": "https://raw.githubusercontent.com/PlasmaControl/DESC/7502abe5f90ab04e2555b687222ace6369b8a6cf/desc/examples/NCSX_output.h5",
+  "sha256": "6cb7ff7fe9cdbfde0de3e7082f6911193b77b186bac27d4f8d911b3ad76eb9c9",
+  "size": 1098830,
+  "licence": "MIT"
+ },
+ {
+  "case": "atf",
+  "content": "fixed-boundary DESC equilibrium",
+  "url": "https://raw.githubusercontent.com/PlasmaControl/DESC/7502abe5f90ab04e2555b687222ace6369b8a6cf/desc/examples/ATF_output.h5",
+  "sha256": "1b22c1870effe9503bc732963fb04dfd17c15022c3b252e9a7816d9d7cfa624d",
+  "size": 686578,
+  "licence": "MIT"
+ },
+ {
+  "case": "estell",
+  "content": "fixed-boundary DESC equilibrium",
+  "url": "https://raw.githubusercontent.com/PlasmaControl/DESC/7502abe5f90ab04e2555b687222ace6369b8a6cf/desc/examples/ESTELL_output.h5",
+  "sha256": "39843c9ae111fe60ff8e8dd4d87a662ba0e004e5eabb48530ab4bc50568aa124",
+  "size": 466676,
+  "licence": "MIT"
+ },
+ {
+  "case": "wistell-a",
+  "content": "fixed-boundary DESC equilibrium",
+  "url": "https://raw.githubusercontent.com/PlasmaControl/DESC/7502abe5f90ab04e2555b687222ace6369b8a6cf/desc/examples/WISTELL-A_output.h5",
+  "sha256": "bc49fd55d9b50a08ee6793440d9491d63296a2eb0c49e6bdb287b445f067920f",
+  "size": 720322,
+  "licence": "MIT"
+ },
+ {
+  "case": "aries-cs",
+  "content": "fixed-boundary DESC equilibrium",
+  "url": "https://raw.githubusercontent.com/PlasmaControl/DESC/7502abe5f90ab04e2555b687222ace6369b8a6cf/desc/examples/ARIES-CS_output.h5",
+  "sha256": "d120e70c3be22f4710949d71011249dafd1d6d7da87752894cfa04f1584ad4cf",
+  "size": 1092901,
+  "licence": "MIT"
+ },
+ {
+  "case": "heliotron",
+  "content": "fixed-boundary DESC equilibrium",
+  "url": "https://raw.githubusercontent.com/PlasmaControl/DESC/7502abe5f90ab04e2555b687222ace6369b8a6cf/desc/examples/HELIOTRON_output.h5",
+  "sha256": "305cbba9c82c32dff7cb4954367c20f0428f6ff216f5d1f53c3038870ca06dfe",
+  "size": 467439,
+  "licence": "MIT"
+ },
+ {
+  "case": "precise-qa",
+  "content": "fixed-boundary DESC equilibrium",
+  "url": "https://raw.githubusercontent.com/PlasmaControl/DESC/7502abe5f90ab04e2555b687222ace6369b8a6cf/desc/examples/precise_QA_output.h5",
+  "sha256": "92d2a2b74064eda89c110bc6c0688115b5220ca7fe87555df63e12a22317f7d9",
+  "size": 1095068,
+  "licence": "MIT"
+ },
+ {
+  "case": "precise-qh",
+  "content": "fixed-boundary DESC equilibrium",
+  "url": "https://raw.githubusercontent.com/PlasmaControl/DESC/7502abe5f90ab04e2555b687222ace6369b8a6cf/desc/examples/precise_QH_output.h5",
+  "sha256": "bfa29242187c57df70c47edafa32e99ab289b02a91a576e81a11b16be427f9c4",
+  "size": 1095314,
+  "licence": "MIT"
+ },
+ {
+  "case": "w7x",
+  "content": "free-boundary VMEC++ input (vacuum)",
+  "url": "https://raw.githubusercontent.com/proximafusion/vmecpp/61e74e11/examples/data/w7x_free_bdy_vac.json",
+  "sha256": "87594b3f5beb38dd8f942abdff5da7530854fcbaa3f4d2f8f1cee27857ef7cff",
+  "size": 10586,
+  "licence": "MIT"
+ },
+ {
+  "case": "w7x",
+  "content": "free-boundary VMEC input template",
+  "url": "https://raw.githubusercontent.com/proximafusion/vmecpp-validation/a6faac5e8ae233aafad813c15295815eaf581fb7/data/indata_templates/w7x.txt",
+  "sha256": "0e4d5692b00d50fa42c9a78a0a46c82b929ceeb438b998e1454ccf566ca63f58",
+  "size": 26672,
+  "licence": "MIT"
+ },
+ {
+  "case": "ncsx",
+  "content": "free-boundary VMEC input template",
+  "url": "https://raw.githubusercontent.com/proximafusion/vmecpp-validation/a6faac5e8ae233aafad813c15295815eaf581fb7/data/indata_templates/ncsx.txt",
+  "sha256": "cd8ec9288fe72e1c4a88552158407f3945f602c4b6875fe9828cecefcc90d0d9",
+  "size": 12702,
+  "licence": "MIT"
+ },
+ {
+  "case": "cth-like",
+  "content": "free-boundary VMEC input template",
+  "url": "https://raw.githubusercontent.com/proximafusion/vmecpp-validation/a6faac5e8ae233aafad813c15295815eaf581fb7/data/indata_templates/cth_like.txt",
+  "sha256": "4b96300b224d5b7550671d566e96dc87d062302caa177d991cb99de9e83bfbf9",
+  "size": 3747,
+  "licence": "MIT"
+ },
+ {
+  "case": "w7x",
+  "content": "mgrid",
+  "url": "https://media.githubusercontent.com/media/proximafusion/vmecpp-validation/a6faac5e8ae233aafad813c15295815eaf581fb7/data/mgrid_files/mgrid_w7x.nc",
+  "sha256": "e35f45e0f44592fba241198a5f5643bf2ecbf984fe2dcccbdf681a02638e2b24",
+  "size": 177100680,
+  "licence": "MIT"
+ },
+ {
+  "case": "cth-like",
+  "content": "mgrid",
+  "url": "https://media.githubusercontent.com/media/proximafusion/vmecpp-validation/a6faac5e8ae233aafad813c15295815eaf581fb7/data/mgrid_files/mgrid_cth_like.nc",
+  "sha256": "0de81f03a132715b5d1d23a5c6dd40fb954f5040f0db69a4e1544af06dd3f7da",
+  "size": 84054768,
+  "licence": "MIT"
+ },
+ {
+  "case": "ncsx",
+  "content": "mgrid",
+  "url": "https://media.githubusercontent.com/media/proximafusion/vmecpp-validation/a6faac5e8ae233aafad813c15295815eaf581fb7/data/mgrid_files/mgrid_ncsx.nc",
+  "sha256": "275c7dd1ec0a3cd56189e2ef47175e7f7d7d32f0800f37c40bfd0b42c9f7bea9",
+  "size": 698133472,
+  "licence": "MIT"
+ },
+ {
+  "case": "hsx",
+  "content": "coils (hsx.coils), VMEC equilibrium",
+  "url": "https://zenodo.org/records/20834749/files/2026_HSX_overview_paper_data_and_codes.zip",
+  "md5": "67b10ba0f7ba13fdeadee0c357e44677",
+  "size": 37588615,
+  "licence": "CC-BY-4.0"
+ },
+ {
+  "case": "qh-coils",
+  "content": "QH boundaries and coil sets",
+  "url": "https://zenodo.org/records/10211349/files/2023-11-24_QH_coil_optimization_paper.zip",
+  "md5": "39a6d04305f06fe6dd2eca344a528596",
+  "size": 84194060,
+  "licence": "CC-BY-4.0"
+ },
+ {
+  "case": "csx",
+  "content": "Columbia Stellarator eXperiment configurations and coils",
+  "url": "https://zenodo.org/records/13864609/files/configurations.zip",
+  "md5": "c43e64f77ee7fd9425b1ecc197dc4800",
+  "size": 114430409,
+  "licence": "CC-BY-4.0"
+ },
+ {
+  "case": "auglag-coils",
+  "content": "optimised coil sets",
+  "url": "https://zenodo.org/records/18497939/files/zenodo_repository_auglag.zip",
+  "md5": "27d6adaba7519992e8732b934866bb56",
+  "size": 481722439,
+  "licence": "CC-BY-4.0"
+ },
+ {
+  "case": "single-stage",
+  "content": "single-stage configurations and coils",
+  "url": "https://zenodo.org/records/24418301/files/zenodo_qss.zip",
+  "md5": "4d67e8e13720a6d29dfea0b00dd77baf",
+  "size": 299917064,
+  "licence": "CC-BY-4.0"
+ },
+ {
+  "case": "quasr",
+  "content": "QUASR database, surfaces and coils",
+  "url": "https://zenodo.org/records/13717741/files/QUASR_08072024.tar.gz",
+  "md5": "129b9e6e4a5a7106bd114551d1c80dea",
+  "size": 12688330726,
+  "licence": "MIT"
+ }
+]
