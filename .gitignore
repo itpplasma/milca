@@ -31,3 +31,6 @@ __pycache__/
 *.apng
 .sloptools/artifacts/
 .claude/
+
+# Public configurations fetched by benchmarks/configurations/fetch.py; not redistributed
+/benchmarks/configurations/data/
