@@ -59,7 +59,9 @@ end module flux_surface_test_field
 program test_flux_surface_boundary
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_flux_surface_boundary, only: flux_surface_boundary, flux_surface_report_t, &
-        flux_surface_toroidal_flux, flux_surface_mgrid_t, flux_surface_mgrid_init, FS_OK
+        flux_surface_toroidal_flux, FS_OK
+    use milca_spline_fourier_free_boundary, only: sf_mgrid_field_t
+    use milca_ideal_fb_mgrid, only: mgrid_basis_init
     use flux_surface_test_field, only: helical_field_t, r0, shift, nfp
     implicit none
     integer, parameter :: nt = 64, np = 32
@@ -106,7 +108,7 @@ contains
     subroutine tabulated_field()
         integer, parameter :: ir = 49, jz = 49, kp = 24
         real(dp), parameter :: rmin = 0.7_dp, rmax = 1.3_dp, zmin = -0.3_dp, zmax = 0.3_dp
-        type(flux_surface_mgrid_t) :: table
+        type(sf_mgrid_field_t) :: table
         real(dp), allocatable :: b(:, :, :, :, :)
         real(dp) :: x(3, 1), bx(3, 1), exact(3, 1), ph, rr
         integer :: i, j, l, status
@@ -123,7 +125,9 @@ contains
                 end do
             end do
         end do
-        call flux_surface_mgrid_init(table, b, nfp, rmin, rmax, zmin, zmax, [2.0_dp], 5)
+        call mgrid_basis_init(table%basis, b, nfp, rmin, rmax, zmin, zmax, [1.0_dp], 5, status)
+        call check(status == 0, 'mgrid basis')
+        table%extcur = [2.0_dp]
         do i = 1, 5
             ph = 0.37_dp + 1.1_dp*i
             x(:, 1) = [(1.05_dp + 0.031_dp*i)*cos(ph), (1.05_dp + 0.031_dp*i)*sin(ph), 0.21_dp - 0.07_dp*i]

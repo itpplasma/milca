@@ -16,7 +16,6 @@ module milca_flux_surface_boundary
     use milca_spline_fourier_free_boundary, only: sf_external_field_t
     implicit none
     private
-    public :: flux_surface_mgrid_t, flux_surface_mgrid_init
     public :: flux_surface_report_t, flux_surface_boundary, flux_surface_toroidal_flux
     public :: FS_OK, FS_NOT_CONVERGED, FS_NOT_CONTRACTING, FS_NOT_STAR_SHAPED, FS_SOLVE_FAILED, &
         FS_FIELD_FAILED
@@ -24,19 +23,6 @@ module milca_flux_surface_boundary
     integer, parameter :: FS_OK = 0, FS_NOT_CONVERGED = 1, FS_NOT_CONTRACTING = 2, &
         FS_NOT_STAR_SHAPED = 3, FS_SOLVE_FAILED = 4, FS_FIELD_FAILED = 5
     real(dp), parameter :: pi = acos(-1.0_dp)
-
-    !> Coil field of an mgrid by local Lagrange interpolation of degree p in R, Z
-    !> and phi. Local in phi because the toroidal Fourier series of a modular-coil
-    !> field at fixed (R, Z) does not converge where the circle passes a coil.
-    type, extends(sf_external_field_t) :: flux_surface_mgrid_t
-        integer :: nfp = 1, degree = 5
-        real(dp) :: rmin = 0, rmax = 0, zmin = 0, zmax = 0
-        !> (B_R, B_phi, B_Z)(R_i, Z_j, phi_l) at the deck's coil currents (T)
-        real(dp), allocatable :: b(:, :, :, :)
-    contains
-        procedure :: field => mgrid_local_field
-        procedure :: field_jacobian => mgrid_local_jacobian
-    end type flux_surface_mgrid_t
 
     type :: flux_surface_report_t
         integer :: status = FS_NOT_CONVERGED
@@ -52,86 +38,6 @@ module milca_flux_surface_boundary
     end type flux_surface_report_t
 
 contains
-
-    !> b(3, ir, jz, kp, ngroup) as in the mgrid file, current(k) the factor of group k.
-    subroutine flux_surface_mgrid_init(coils, b, nfp, rmin, rmax, zmin, zmax, current, degree)
-        type(flux_surface_mgrid_t), intent(out) :: coils
-        real(dp), intent(in) :: b(:, :, :, :, :), rmin, rmax, zmin, zmax, current(:)
-        integer, intent(in) :: nfp, degree
-        integer :: k
-
-        coils%nfp = nfp; coils%degree = degree
-        coils%rmin = rmin; coils%rmax = rmax; coils%zmin = zmin; coils%zmax = zmax
-        allocate (coils%b(3, size(b, 2), size(b, 3), size(b, 4)))
-        coils%b = 0
-        do k = 1, size(b, 5)
-            coils%b = coils%b + current(k)*b(:, :, :, :, k)
-        end do
-    end subroutine flux_surface_mgrid_init
-
-    subroutine mgrid_local_field(self, x, b, status)
-        class(flux_surface_mgrid_t), intent(in) :: self
-        real(dp), intent(in) :: x(:, :)
-        real(dp), intent(out) :: b(:, :)
-        integer, intent(out) :: status
-        real(dp) :: r, phi, t(3), w(0:self%degree, 3), c(3), period
-        integer :: n(3), i0(3), i, a, e, f, l, p
-
-        p = self%degree
-        n = [size(self%b, 2), size(self%b, 3), size(self%b, 4)]
-        period = 2*pi/self%nfp
-        status = 0
-        do i = 1, size(x, 2)
-            r = hypot(x(1, i), x(2, i))
-            phi = modulo(atan2(x(2, i), x(1, i)), period)
-            if (r < self%rmin .or. r > self%rmax .or. x(3, i) < self%zmin .or. x(3, i) > self%zmax) status = 1
-            t = [(r - self%rmin)/(self%rmax - self%rmin)*(n(1) - 1), &
-                 (x(3, i) - self%zmin)/(self%zmax - self%zmin)*(n(2) - 1), phi/period*n(3)]
-            i0 = floor(t) - (p - 1)/2
-            i0(1:2) = max(0, min(n(1:2) - 1 - p, i0(1:2)))
-            do a = 1, 3
-                call lagrange_uniform(p, t(a) - i0(a), w(:, a))
-            end do
-            c = 0
-            do l = 0, p
-                do f = 0, p
-                    do e = 0, p
-                        c = c + w(e, 1)*w(f, 2)*w(l, 3)*self%b(:, i0(1) + e + 1, i0(2) + f + 1, modulo(i0(3) + l, n(3)) + 1)
-                    end do
-                end do
-            end do
-            phi = atan2(x(2, i), x(1, i))
-            b(:, i) = [c(1)*cos(phi) - c(2)*sin(phi), c(1)*sin(phi) + c(2)*cos(phi), c(3)]
-        end do
-    end subroutine mgrid_local_field
-
-    subroutine mgrid_local_jacobian(self, x, b, j, status, h)
-        class(flux_surface_mgrid_t), intent(in) :: self
-        real(dp), intent(in) :: x(:, :)
-        real(dp), intent(out) :: b(:, :), j(:, :, :)
-        integer, intent(out) :: status
-        real(dp), intent(out), optional :: h(:, :, :, :)
-        ! the flux-surface closure needs no field gradient
-        call self%field(x, b, status)
-        j = 0
-        if (present(h)) h = 0
-        status = 1
-    end subroutine mgrid_local_jacobian
-
-    !> Lagrange weights on the nodes 0..p at the point t.
-    pure subroutine lagrange_uniform(p, t, w)
-        integer, intent(in) :: p
-        real(dp), intent(in) :: t
-        real(dp), intent(out) :: w(0:p)
-        integer :: e, f
-
-        do e = 0, p
-            w(e) = 1
-            do f = 0, p
-                if (f /= e) w(e) = w(e)*(t - f)/(e - f)
-            end do
-        end do
-    end subroutine lagrange_uniform
 
     !> Newton iteration on (r, z), shape (ntheta, nphi) with even ntheta and nphi,
     !> displacement modes cos, sin(m theta - k nfp phi), m <= mpol, |k| <= ntor.
