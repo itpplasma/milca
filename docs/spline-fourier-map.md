@@ -229,6 +229,49 @@ Newton (`sf_map_solve` with a boundary force):
   through the truncation of the relabelled spectrum.
 - A step is accepted when it lowers that norm.
 
+### Vacuum energy and its exact Hessian
+
+The trust-region solve (`free_solver = trust`) minimises $W+e$ with
+$e=V-E$ (`sf_vacuum_energy`) at fixed coil currents and $\Gamma_I$. On the
+uniform $n_\theta\times n_\varphi$ grid of a period with weight $w$, at each
+node $X$, $N=\partial_\varphi X\times\partial_\theta X$, $g=-B_e\cdot N/|N|$
+and $G=g|N|$:
+
+$$E=\frac w2\sum_iu_iG_i,\qquad (\tfrac12-K)\,u=-S\,g, \tag{F4}$$
+
+$S$, $K$ the Nyström single- and double-layer matrices (FortFEM toroidal
+Nyström), and $V=\frac12\int|B_e|^2\,w_c(d)\,dV$ over
+$X=A(\varphi)+s(\Gamma-A)$, $A$ the centre curve, $d$ the in-plane distance
+to $A$ and $w_c$ a $C^\infty$ step from $d=c$ to $5c$, on 64 Gauss points
+in $s$. With the adjoint $v$ of the Lagrangian
+$L=\frac w2\sum uG+v^T(-Sg-(\tfrac12-K)u)$ and boundary coefficients $x$:
+
+$$\begin{aligned}
+(\tfrac12-K)^Tv&=\tfrac w2\,G,\qquad
+\dot u_c=(\tfrac12-K)^{-1}(\dot K_c u-\dot S_c g-S\dot g_c),\\
+\frac{\partial E}{\partial x_c}&=v^T(\tfrac12-K)\,\dot u_c+\tfrac w2\,u^T\dot G_c,\\
+\frac{\partial^2E}{\partial x_c\partial x_e}&=v^T\ddot K_{ce}u-v^T\ddot S_{ce}g
+-(\dot S_c^Tv)^T\dot g_e-(\dot S_e^Tv)^T\dot g_c
++\sum_i\big(\tfrac w2u_i\ddot G_{i,ce}-(S^Tv)_i\,\ddot g_{i,ce}\big)\\
+&\quad+P_c^T\dot u_e+P_e^T\dot u_c,\qquad P_c=\tfrac w2\dot G_c+\dot K_c^Tv,
+\end{aligned}\tag{F5}$$
+
+dots the derivatives along $\partial X/\partial x_c$ (no $\ddot u$ term:
+$L$ is linear in $u$). $\dot S$, $\dot K$, $\dot S^T v$, $\dot K^T v$ and the
+contractions $v^T\ddot S g$, $v^T\ddot K u$ are FortFEM's operator shape
+derivatives; $g$, $G$ and the integrand of $V$ are generated with their
+first and second derivatives in the local variables
+$(R,R_\theta,R_\varphi,Z,Z_\theta,Z_\varphi)$ of each node
+(`gen/gen_sf_vacuum.f90`, $B_e$ entering by its second-order jet). The trust
+region takes (F5) minus the Hessian of $V$ as the boundary block of its model
+Hessian. The coil field is the tensor B-spline of the mgrid
+(`sf_mgrid_field_t`), $C^{p-1}$ in $(R,\varphi,Z)$, so $E-V$ is twice
+continuously differentiable in $x$. Tests: the remainder
+$|e(x+h\delta)-e-h\nabla e\cdot\delta-\frac{h^2}2\delta^T\nabla^2e\,\delta|$
+falls as $h^{3.00}$ for $h=10^{-2}\ldots10^{-4}$ m with outside dipoles and
+with their field from a coarse mgrid, and (F5) agrees with central
+differences of the exact gradient to $1.4\times10^{-9}$.
+
 ### Convergence statement of the pressure-balance Newton
 
 The run prints, and `summary.json` holds as `boundary_correction_m` and
