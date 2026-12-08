@@ -48,7 +48,7 @@ set(CMAKE_Fortran_MODULE_DIRECTORY ${CMAKE_BINARY_DIR}/modules)
 include_directories(${CMAKE_Fortran_MODULE_DIRECTORY})
 # Dependency pins: one source used by FetchContent and by result provenance.
 set(MILCA_FORTPLOT_REVISION "1645fa41c11b5786c71bc27e5b41dae7c7bbba23")
-set(MILCA_FORTNUM_REVISION "3872e2cf9053869bfe50d87a0485555f491dba36")
+set(MILCA_FORTNUM_REVISION "d49627401b74f554962934d68dd3def9648962b2")
 set(MILCA_FORTIO_REVISION 32a486e1efa507503b456fe49be4b21e32832459)
 set(MILCA_FORTOPT_REVISION "499d51c67e734869167f31f0bfa0dfe6653048cb")
 set(FORTPLOT_BUILD_FORTARRAY_ADAPTER OFF CACHE BOOL "" FORCE)
@@ -388,8 +388,9 @@ option(MILCA_BUILD_GLL_SPIKE "Build the axisymmetric matrix-free GLL map experim
 # their toroidal-mode reduction #180, its exact shape derivatives #182 and
 # its transposed solve #183, kernels from FortSym main #184 and the
 # expression-valued facade #185, batched shape-derivative directions #186,
-# period derivative in the shape tangents #187, polar geometry cached #188).
-set(MILCA_FORTFEM_REVISION "16c1917c6fed1574414c23ada880422d29c51abb")
+# period derivative in the shape tangents #187, polar geometry cached #188,
+# second shape derivatives and transposed shape products #189).
+set(MILCA_FORTFEM_REVISION "a4d65c6d0b80e540cf772b2996555ecb94f24df9")
 FetchContent_Declare(fortfem
     GIT_REPOSITORY https://github.com/lazy-fortran/fortfem.git
     GIT_TAG ${MILCA_FORTFEM_REVISION})
@@ -588,8 +589,8 @@ target_sources(milca_mhd PRIVATE src/generated/milca_ideal_map_leaves.f90
     src/generated/milca_map_3d_readback_leaves.f90 src/mhd/ideal_seed.f90
     src/generated/milca_ideal_field_angle_leaves.f90
     src/generated/milca_spline_fourier_leaves.f90 src/mhd/spline_fourier_map.f90
-    src/mhd/spline_fourier_flux_map.f90 src/mhd/spline_fourier_free_boundary.f90
-    src/mhd/spline_fourier_trust.f90
+    src/mhd/spline_fourier_flux_map.f90 src/generated/milca_sf_vacuum_leaves.f90
+    src/mhd/spline_fourier_free_boundary.f90 src/mhd/spline_fourier_trust.f90
     src/mhd/flux_surface_boundary.f90
     src/generated/milca_mrx_beltrami_leaves.f90 src/mhd/mrx_beltrami.f90 src/mhd/mrx_equilibrium.f90
     src/mhd/mrx_coils.f90
@@ -2056,7 +2057,7 @@ if(MILCA_FORTSYM_BUILD)
     foreach(generator vrmhd_leaves gs_error grad_shafranov ideal_map ideal_gll ideal_xi
             ideal_response_error equilibrium_core curve_chart ideal_seed_3d map_3d_readback
             ideal_field_angle spline_fourier_map mrx_beltrami nonnested islands metriplectic vacuum_shell fold_barrier
-            fb_nystrom_flux
+            fb_nystrom_flux sf_vacuum
             landreman nested_oracles winslow_seed eulerian_clebsch flux_map
             response_strip_jets
             response_fluid
@@ -2079,6 +2080,14 @@ if(MILCA_FORTSYM_BUILD)
         -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
     milca_test_labels(fb_nystrom_flux_leaf_regeneration fast CLASSES mhd
         TARGETS gen_fb_nystrom_flux)
+    add_test(NAME sf_vacuum_leaf_regeneration COMMAND ${CMAKE_COMMAND}
+        -DGENERATOR=$<TARGET_FILE:gen_sf_vacuum>
+        -DEXPECTED=${CMAKE_SOURCE_DIR}/src/generated/milca_sf_vacuum_leaves.f90
+        -DWORK=${CMAKE_BINARY_DIR}/sf-vacuum-regeneration
+        -DLEAF=milca_sf_vacuum_leaves.f90
+        -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
+    milca_test_labels(sf_vacuum_leaf_regeneration fast CLASSES mhd
+        TARGETS gen_sf_vacuum)
     add_test(NAME eulerian_clebsch_leaf_regeneration COMMAND ${CMAKE_COMMAND}
         -DGENERATOR=$<TARGET_FILE:gen_eulerian_clebsch>
         -DEXPECTED=${CMAKE_SOURCE_DIR}/src/generated/milca_eulerian_clebsch_leaves.f90

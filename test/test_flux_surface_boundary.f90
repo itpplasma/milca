@@ -81,7 +81,7 @@ program test_flux_surface_boundary
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_flux_surface_boundary, only: flux_surface_boundary, flux_surface_report_t, &
         flux_surface_toroidal_flux, flux_surface_problem_t, flux_surface_problem_init, FS_OK
-    use milca_spline_fourier_free_boundary, only: sf_mgrid_field_t
+    use milca_spline_fourier_free_boundary, only: sf_mgrid_field_t, sf_mgrid_field_set_currents
     use milca_ideal_fb_mgrid, only: mgrid_basis_init
     use flux_surface_test_field, only: helical_field_t, r0, shift, nfp
     implicit none
@@ -212,7 +212,8 @@ contains
         end do
         call mgrid_basis_init(table%basis, b, nfp, rmin, rmax, zmin, zmax, [1.0_dp], 5, status)
         call check(status == 0, 'mgrid basis')
-        table%extcur = [2.0_dp]
+        call sf_mgrid_field_set_currents(table, [2.0_dp], status)
+        call check(status == 0, 'mgrid interpolant')
         do i = 1, 5
             ph = 0.37_dp + 1.1_dp*i
             x(:, 1) = [(1.05_dp + 0.031_dp*i)*cos(ph), (1.05_dp + 0.031_dp*i)*sin(ph), 0.21_dp - 0.07_dp*i]
