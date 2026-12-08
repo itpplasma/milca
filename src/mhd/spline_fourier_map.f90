@@ -1380,7 +1380,7 @@ contains
         ! bordered parameter: dF/dp (fp, ev), its solve e, el, constraint c,
         ! weight wp = |dF/dp| of c in the merit sqrt(|g|^2 + (wp c)^2)
         real(dp), allocatable :: fp(:, :, :), ev(:), e(:), el(:)
-        real(dp) :: cnow, ctrial, wp, dpar, gd, ge, merit, mtrial
+        real(dp) :: cnow, ctrial, wp, dpar, gd, ge, merit, mtrial, pfix
         logical :: bord
         integer :: n, kd, info, it, slot, k, f, attempt, local, stalled, nm, i, j, gi, gj
         logical :: talk, accepted, folded
@@ -1405,6 +1405,18 @@ contains
         if (status == SF_OK .and. present(boundary)) call boundary%force(map, g, status)
         report%energy_s = report%energy_s + wall_seconds() - t0
         if (status /= SF_OK) return
+        ! bordered: p solved from c = c(x) - p = 0 at the start as in every trial
+        if (status == SF_OK .and. present(boundary)) then
+            if (boundary%bordered) then
+                call boundary%constraint(map, pfix, status)
+                if (status == SF_OK .and. pfix /= 0) then
+                    call boundary%shift_parameter(pfix)
+                    call sf_map_energy(map, energy, status, gradient=g)
+                    if (status == SF_OK) call boundary%force(map, g, status)
+                end if
+                if (status /= SF_OK) return
+            end if
+        end if
         gnorm = norm2(g)
         if (present(boundary)) then
             if (.not. allocated(map%gauge_ref)) call sf_map_set_gauge(map)
@@ -1559,6 +1571,17 @@ contains
                 t0 = wall_seconds()
                 call sf_map_eliminate_lambda(map, local)
                 report%lambda_solves = report%lambda_solves + 1
+                ! c = c(x) - p is solved for p at the trial map, so the step
+                ! vanishes with the shift and the merit is |g| on c = 0. The
+                ! linear dp tends to c instead, and where that correction
+                ! alone raises the merit no shift is accepted (CTH-like deck
+                ! at zero current from its own boundary: 63 Newton steps
+                ! rejected after 60 trials each).
+                pfix = 0
+                if (local == SF_OK .and. bord) then
+                    call boundary%constraint(map, pfix, local)
+                    if (local == SF_OK) call boundary%shift_parameter(pfix)
+                end if
                 trial = huge(1.0_dp); gtrial = huge(1.0_dp)
                 if (local == SF_OK) then
                     call sf_map_energy(map, trial, local, gradient=g)
@@ -1591,7 +1614,7 @@ contains
                     energy - trial, gtrial, accepted
                 if (accepted) exit
                 map%y = y0
-                if (bord) call boundary%shift_parameter(-dpar)
+                if (bord) call boundary%shift_parameter(-dpar - pfix)
                 delta = raised_delta(delta)
             end do
             if (.not. accepted) then
@@ -1627,12 +1650,18 @@ contains
                     call sf_map_fold_check(map, folded, bound)
                     local = SF_FOLDED
                     if (.not. folded) call sf_map_eliminate_lambda(map, local)
+                    pfix = 0
+                    if (local == SF_OK .and. bord) then
+                        call boundary%constraint(map, pfix, local)
+                        if (local == SF_OK) call boundary%shift_parameter(pfix)
+                    end if
                     if (local == SF_OK) then
                         call sf_map_energy(map, energy, local, gradient=g)
                         if (local == SF_OK) call boundary%force(map, g, local)
                     end if
                     if (local /= SF_OK) then
                         map%y = y0
+                        if (bord) call boundary%shift_parameter(-pfix)
                         call sf_map_eliminate_lambda(map, local)
                         call sf_map_energy(map, energy, local, gradient=g)
                         call boundary%force(map, g, local)
