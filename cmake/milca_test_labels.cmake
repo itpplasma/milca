@@ -896,7 +896,7 @@ milca_test_labels(equilibrium_nested_spline-fourier-tokamak fast CLASSES apps
     TARGETS nested_equilibrium test_nested_equilibrium_app)
 milca_test_labels(equilibrium_nested_spline-fourier-w7x-standard fast CLASSES apps
     TARGETS nested_equilibrium test_nested_equilibrium_app)
-foreach(name crescent crescent-axis)
+foreach(name crescent crescent-axis saddle saddle-stationary)
     milca_test_labels(equilibrium_nested_spline-fourier-${name} fast CLASSES apps
         TARGETS nested_equilibrium test_nested_equilibrium_app)
 endforeach()
