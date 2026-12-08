@@ -198,6 +198,7 @@ module milca_spline_fourier_map
         procedure :: constraint => no_constraint
         procedure :: shift_parameter => no_shift_parameter
         procedure :: energy => no_boundary_energy
+        procedure :: energy_hessian => no_boundary_energy_hessian
         procedure :: rebase => no_rebase
     end type
 
@@ -263,6 +264,16 @@ contains
         real(dp), intent(out), optional :: gradient(:)
         value = 0; status = SF_BAD_INPUT
         if (present(gradient)) gradient = 0
+    end subroutine
+
+    subroutine no_boundary_energy_hessian(self, map, h, status)
+        !! the exact Hessian of energy, rows and columns as its gradient; not
+        !! provided by default
+        class(sf_boundary_force_t), intent(inout) :: self
+        type(sf_map_t), intent(in) :: map
+        real(dp), intent(out) :: h(:, :)
+        integer, intent(out) :: status
+        h = 0; status = SF_BAD_INPUT
     end subroutine
 
     subroutine no_rebase(self, map)

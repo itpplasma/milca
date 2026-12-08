@@ -40,7 +40,7 @@ program nested_equilibrium
     use milca_spline_fourier_trust, only: sf_trust_solve, sf_slice_boundary
     use fortopt_trust_region, only: trust_region_options_t, trust_region_result_t, TR_CONVERGED
     use milca_spline_fourier_free_boundary, only: sf_vacuum_t, sf_vacuum_init, sf_mgrid_field_t, sf_vacuum_export, &
-        sf_vacuum_circulation, sf_external_field_t
+        sf_vacuum_circulation, sf_external_field_t, sf_mgrid_field_set_currents
     use milca_spline_fourier_start, only: sf_map_harmonic_start
     use milca_spline_fourier_flux_map, only: sfu_map_t, sfu_report_t, sfu_init, sfu_start, &
         sfu_solve, sfu_point, sfu_surface_point, sfu_energy, sfu_solve_free, sfu_circulation, &
@@ -854,9 +854,10 @@ contains
         call mgrid_basis_init(coils%basis, grid%b, grid%nfp, grid%rmin, grid%rmax, &
             grid%zmin, grid%zmax, grid%unit_scale(), mgrid_degree, local)
         if (local /= 0) call fail('mgrid: invalid grid or mgrid_degree (1, 3 or 5)')
-        coils%extcur = extcur(:grid%nextcur)
+        call sf_mgrid_field_set_currents(coils, extcur(:grid%nextcur), local)
+        if (local /= 0) call fail('mgrid: interpolant')
         call coil_alignment(sf, coils, align)
-        if (align < 0) coils%extcur = -coils%extcur
+        if (align < 0) call sf_mgrid_field_set_currents(coils, -coils%extcur, local)
         ! displacement modes beyond the map's, on a grid that holds their
         ! products: with 16 and 8 the HSX closure kept rms B.n/|B| = 1.7e-3
         ! and missed the traced surface by 1.6 mm, with 24 and 16 1.4e-4 and
@@ -1001,13 +1002,14 @@ contains
         call mgrid_basis_init(coils%basis, grid%b, grid%nfp, grid%rmin, grid%rmax, &
             grid%zmin, grid%zmax, grid%unit_scale(), mgrid_degree, local)
         if (local /= 0) call fail('mgrid: invalid grid or mgrid_degree (1, 3 or 5)')
-        coils%extcur = extcur(:grid%nextcur)
+        call sf_mgrid_field_set_currents(coils, extcur(:grid%nextcur), local)
+        if (local /= 0) call fail('mgrid: interpolant')
         ! the import may reverse B (theta flip for a negative toroidal flux);
         ! B -> -B with all coil currents reversed is the same equilibrium
         call coil_alignment(sf, coils, align)
         print '(a,f8.4)', 'spline_fourier free boundary: mean B . B_coil / |B| |B_coil| at the edge ', &
             align
-        if (align < 0) coils%extcur = -coils%extcur
+        if (align < 0) call sf_mgrid_field_set_currents(coils, -coils%extcur, local)
         nax = 64*nfp
         allocate (axis(3, nax))
         do k = 1, nax
