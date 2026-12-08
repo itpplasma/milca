@@ -24,6 +24,7 @@ module milca_spline_fourier_free_boundary
     use milca_coils_3d, only: coil_set_t, coil_set_from_polylines, coil_set_b_cart, &
         coil_set_b_jacobian
     use milca_ideal_fb_mgrid, only: mgrid_basis_t
+    use fortnum_quadrature, only: gauss_legendre
     use milca_island_leaves, only: cylindrical_field_jacobian, cylindrical_field_hessian
     use milca_spline_fourier_map, only: sf_map_t, sf_map_point, sf_boundary_force_t, &
         SF_OK, SF_BAD_INPUT, SF_R, SF_Z
@@ -39,6 +40,7 @@ module milca_spline_fourier_free_boundary
     private
     public :: sf_external_field_t, sf_vacuum_t, sf_vacuum_init, sf_vacuum_field, sf_vacuum_export
     public :: sf_vacuum_circulation, sf_mgrid_field_t
+    public :: sf_vacuum_energy
     real(dp), parameter :: pi = acos(-1.0_dp), mu0_si = 4.0e-7_dp*pi
     interface
         subroutine dgemm(transa, transb, m, n, k, alpha, a, lda, b, ldb, beta, c, ldc)
@@ -130,6 +132,12 @@ module milca_spline_fourier_free_boundary
         ! circulation_scale is a Newton unknown with the constraint that it
         ! equals the circulation of the plasma field on Gamma
         real(dp) :: circulation_scale = 1
+        ! smooth centre curve of the vacuum volume term, R = sum ar(n) cos(n
+        ! nfp phi), Z = sum az(n) sin(n nfp phi) fitted to the filament, and
+        ! the core radius about it inside which the term is cut off
+        ! (sf_vacuum_energy)
+        real(dp), allocatable :: ar(:), az(:)
+        real(dp) :: core = 0
     contains
         procedure :: force => vacuum_force
         procedure :: stiffness => vacuum_stiffness
@@ -403,6 +411,8 @@ contains
         call coil_set_from_polylines(vac%filament, [size(axis_points, 2)], axis_points, &
                                      status=status)
         if (status /= 0) return
+        call fit_centre(vac, axis_points)
+        vac%core = 0.1_dp*minor
         status = SF_OK
     end subroutine
 
@@ -984,6 +994,284 @@ contains
                    map%nmode)
         h(1:map%nmode, :) = hr; h(map%nmode + 1:, :) = hz
         if (.not. all(ieee_is_finite(h))) return
+        status = SF_OK
+    end subroutine
+
+    subroutine swept_volume(vac, map, nt, np, vol, status, gradient)
+        ! V = 1/2 int |B_e|^2 w(d) dV over X = A(phi) + s (Gamma - A), with
+        ! cylindrical Jacobian R s (R_s Z_theta - R_theta Z_s) on 64 Gauss
+        ! points in s (force and energy gradient agree to 1.7e-5 on 24 x 27
+        ! points, against 1.9e-3 with 16) and the nt x np grid of a period,
+        ! and its exact gradient over the boundary coefficients. d is the
+        ! distance to the centre curve in the plane of the point, and w a
+        ! C-infinity step from d = core to 5 core.
+        type(sf_vacuum_t), intent(in) :: vac
+        type(sf_map_t), intent(in) :: map
+        integer, intent(in) :: nt, np
+        real(dp), intent(out) :: vol
+        integer, intent(out) :: status
+        real(dp), intent(out), optional :: gradient(:)
+        integer, parameter :: ns = 64
+        real(dp) :: sx(ns), sw(ns), ra, za, rg, zg, rgt, zgt, rs, zs_, dd, jj, f, fr, fz, s
+        real(dp) :: ph, a, d, gd(3), t, wt, dwt, b2, orient, wa, e1, e2, rap, zap, rr, zz
+        real(dp), allocatable :: tc(:, :), ts(:, :), xq(:, :), be(:, :), je(:, :, :)
+        real(dp), allocatable :: geo(:, :), ca(:), cb(:), cc(:), ce(:)
+        integer :: i, j, q, k, idx, npt, st
+        status = SF_BAD_INPUT
+        npt = nt*np
+        call gauss_legendre(ns, sx, sw)
+        sx = 0.5_dp*(sx + 1); sw = 0.5_dp*sw
+        allocate (tc(npt, map%nmode), ts(npt, map%nmode), geo(10, npt), xq(3, ns*npt))
+        do j = 1, np
+            ph = 2*pi*(j - 1)/(np*vac%nfp)
+            call centre_at(vac, ph, ra, za, rap, zap)
+            do i = 1, nt
+                idx = i + (j - 1)*nt
+                do k = 1, map%nmode
+                    a = map%m(k)*2*pi*(i - 1)/nt - map%n(k)*map%nfp*ph
+                    tc(idx, k) = cos(a); ts(idx, k) = sin(a)
+                end do
+                rg = sum(vac%rc*tc(idx, :)); zg = sum(vac%zs*ts(idx, :))
+                rgt = -sum(map%m*vac%rc*ts(idx, :)); zgt = sum(map%m*vac%zs*tc(idx, :))
+                geo(:, idx) = [ra, za, rg, zg, rgt, zgt, cos(ph), sin(ph), rap, zap]
+                do q = 1, ns
+                    s = sx(q)
+                    xq(:, q + (idx - 1)*ns) = [(ra + s*(rg - ra))*cos(ph), &
+                        (ra + s*(rg - ra))*sin(ph), za + s*(zg - za)]
+                end do
+            end do
+        end do
+        ! the cut-off band must lie inside the plasma, or V is no longer the
+        ! true integral up to a constant
+        do idx = 1, npt
+            if (hypot(geo(3, idx) - geo(1, idx), geo(4, idx) - geo(2, idx)) <= 5*vac%core) return
+        end do
+        call external_jacobian(vac, xq, be, je, st)
+        if (st /= 0) return
+        wa = 4*pi**2/npt
+        allocate (ca(npt), cb(npt), cc(npt), ce(npt))
+        ca = 0; cb = 0; cc = 0; ce = 0; vol = 0
+        orient = 0
+        do idx = 1, npt
+            orient = orient + geo(5, idx)*(geo(4, idx) - geo(2, idx)) &
+                - geo(6, idx)*(geo(3, idx) - geo(1, idx))
+        end do
+        orient = sign(1.0_dp, -orient)
+        do idx = 1, npt
+            ra = geo(1, idx); za = geo(2, idx); rg = geo(3, idx); zg = geo(4, idx)
+            rap = geo(9, idx); zap = geo(10, idx)
+            rgt = geo(5, idx); zgt = geo(6, idx)
+            rs = rg - ra; zs_ = zg - za
+            dd = orient*(rs*zgt - rgt*zs_)
+            do q = 1, ns
+                s = sx(q); k = q + (idx - 1)*ns
+                ! in-plane distance to the centre curve and its gradient
+                rr = ra + s*rs; zz = za + s*zs_
+                d = hypot(rr - ra, zz - za)
+                gd = [(rr - ra)/d, -((rr - ra)*rap + (zz - za)*zap)/(d*rr), (zz - za)/d]
+                gd = [gd(1)*geo(7, idx) - gd(2)*geo(8, idx), gd(1)*geo(8, idx) + gd(2)*geo(7, idx), &
+                    gd(3)]
+                t = (d - vac%core)/(4*vac%core)
+                ! C-infinity step, so the Gauss rule in s converges spectrally
+                if (t <= 0) then
+                    wt = 0; dwt = 0
+                else if (t >= 1) then
+                    wt = 1; dwt = 0
+                else
+                    e1 = exp(-1/t); e2 = exp(-1/(1 - t))
+                    wt = e1/(e1 + e2)
+                    dwt = e1*e2*(1/t**2 + 1/(1 - t)**2)/(e1 + e2)**2/(4*vac%core)
+                end if
+                b2 = 0.5_dp*sum(be(:, k)**2)
+                f = b2*wt
+                gd = matmul(be(:, k), je(:, :, k))*wt + b2*dwt*gd
+                fr = gd(1)*geo(7, idx) + gd(2)*geo(8, idx); fz = gd(3)
+                jj = (ra + s*rs)*s*dd
+                vol = vol + sw(q)*wa*f*jj
+                if (.not. present(gradient)) cycle
+                ! dV/dR_k = sum (A cos + m B sin), dV/dZ_k = sum (C sin + m E cos)
+                ca(idx) = ca(idx) + sw(q)*wa*(fr*s*jj + f*s*s*dd + orient*f*(ra + s*rs)*s*zgt)
+                cb(idx) = cb(idx) + sw(q)*wa*orient*f*(ra + s*rs)*s*zs_
+                cc(idx) = cc(idx) + sw(q)*wa*(fz*s*jj - orient*f*(ra + s*rs)*s*rgt)
+                ce(idx) = ce(idx) + sw(q)*wa*orient*f*(ra + s*rs)*s*rs
+            end do
+        end do
+        if (present(gradient)) then
+            do k = 1, map%nmode
+                gradient(k) = sum(ca*tc(:, k)) + map%m(k)*sum(cb*ts(:, k))
+                gradient(map%nmode + k) = sum(cc*ts(:, k)) + map%m(k)*sum(ce*tc(:, k))
+            end do
+        end if
+        status = SF_OK
+        if (.not. ieee_is_finite(vol)) status = SF_BAD_INPUT
+    end subroutine
+
+    subroutine fit_centre(vac, axis_points)
+        ! least-squares Fourier fit of the filament polyline in cylindrical
+        ! coordinates, harmonics n nfp up to a quarter of its points per period
+        type(sf_vacuum_t), intent(inout) :: vac
+        real(dp), intent(in) :: axis_points(:, :)
+        real(dp), allocatable :: ac(:, :), as(:, :), r(:), z(:), ph(:)
+        integer :: k, n, nh, np_
+        np_ = size(axis_points, 2)
+        nh = max(0, min(16, np_/(4*vac%nfp)))
+        allocate (ac(np_, 0:nh), as(np_, nh), r(np_), z(np_), ph(np_))
+        do k = 1, np_
+            ph(k) = atan2(axis_points(2, k), axis_points(1, k))
+            r(k) = hypot(axis_points(1, k), axis_points(2, k)); z(k) = axis_points(3, k)
+            do n = 0, nh
+                ac(k, n) = cos(n*vac%nfp*ph(k))
+                if (n > 0) as(k, n) = sin(n*vac%nfp*ph(k))
+            end do
+        end do
+        allocate (vac%ar(0:nh), vac%az(0:nh))
+        vac%ar(:) = lstsq(ac, r); vac%az = 0
+        if (nh > 0) vac%az(1:) = lstsq(as, z)
+    contains
+        function lstsq(a, b) result(c)
+            real(dp), intent(in) :: a(:, :), b(:)
+            real(dp) :: c(size(a, 2)), m(size(a, 2), size(a, 2)), rhs(size(a, 2)), f
+            integer :: i, j, nn
+            m = matmul(transpose(a), a); rhs = matmul(transpose(a), b); nn = size(a, 2)
+            do j = 1, nn
+                do i = j + 1, nn
+                    f = m(i, j)/m(j, j); m(i, :) = m(i, :) - f*m(j, :); rhs(i) = rhs(i) - f*rhs(j)
+                end do
+            end do
+            do i = nn, 1, -1
+                c(i) = (rhs(i) - dot_product(m(i, i + 1:), c(i + 1:)))/m(i, i)
+            end do
+        end function
+    end subroutine
+
+    pure subroutine centre_at(vac, phi, r, z, rp, zp)
+        ! the centre curve and its phi derivatives
+        type(sf_vacuum_t), intent(in) :: vac
+        real(dp), intent(in) :: phi
+        real(dp), intent(out) :: r, z, rp, zp
+        integer :: n
+        r = 0; z = 0; rp = 0; zp = 0
+        do n = 0, ubound(vac%ar, 1)
+            r = r + vac%ar(n)*cos(n*vac%nfp*phi); rp = rp - n*vac%nfp*vac%ar(n)*sin(n*vac%nfp*phi)
+            z = z + vac%az(n)*sin(n*vac%nfp*phi); zp = zp + n*vac%nfp*vac%az(n)*cos(n*vac%nfp*phi)
+        end do
+    end subroutine
+
+    subroutine sf_vacuum_energy(vac, map, value, status, gradient)
+        ! Vacuum energy at fixed coil currents and circulation, up to a
+        ! constant: W_v = 1/2 int_ext |B_e + grad u|^2 = W_inf + E - V with
+        !     E = -1/2 oint u B_e . n dA,    V = 1/2 int_plasma |B_e|^2 dV,
+        ! u the exterior Neumann potential (du/dn = -B_e . n) of the Nystrom
+        ! solve on the uniform grid of Gamma. V is cut off around the filament
+        ! (sf_vacuum_t%core) and swept from the filament to Gamma, X = A(phi)
+        ! + s (Gamma - A), s on Gauss points: a signed integral, exact for any
+        ! Gamma that winds once around the filament, and a function of Gamma
+        ! only. value = E - V and its exact gradient over the boundary R
+        ! (1:nmode) and Z (nmode+1:2 nmode) coefficients, E by the adjoint of
+        ! (1/2 - K) u = -S g. The free-boundary functional is W_p - value.
+        type(sf_vacuum_t), intent(inout) :: vac
+        type(sf_map_t), intent(in) :: map
+        real(dp), intent(out) :: value
+        integer, intent(out) :: status
+        real(dp), intent(out), optional :: gradient(:)
+        interface
+            subroutine dgetrs(trans, n, nrhs, a, lda, ipiv, b, ldb, info)
+                import :: dp
+                character, intent(in) :: trans
+                integer, intent(in) :: n, nrhs, lda, ldb
+                real(dp), intent(in) :: a(lda, *)
+                integer, intent(in) :: ipiv(*)
+                real(dp), intent(inout) :: b(ldb, *)
+                integer, intent(out) :: info
+            end subroutine
+        end interface
+        type(toroidal_nystrom_t) :: op
+        real(dp), allocatable :: x(:, :), xt(:, :), xp(:, :), nrm(:, :), nh(:, :), be(:, :)
+        real(dp), allocatable :: je(:, :, :), g(:), u(:), ln(:), th(:), ph(:), v(:, :)
+        real(dp), allocatable :: dx(:, :, :), dg(:, :), dln(:, :), sv(:, :), kw(:, :), gv(:)
+        real(dp) :: vol, dxt(3), dxp(3), dnrm(3), dnh(3), dbe(3), ca, sa, cp, sp, w, ar
+        integer :: nt, np, npt, i, j, idx, st, col, k, mm, nn, ncol, info
+        logical :: is_r
+        status = SF_BAD_INPUT
+        vac%rc = map%y(map%nbasis, :, SF_R); vac%zs = map%y(map%nbasis, :, SF_Z)
+        call nystrom_grid(vac, map, nt, np)
+        npt = nt*np
+        allocate (x(3, npt), xt(3, npt), xp(3, npt), nrm(3, npt), nh(3, npt), g(npt), u(npt))
+        allocate (ln(npt), th(npt), ph(npt))
+        do j = 1, np
+            do i = 1, nt
+                idx = i + (j - 1)*nt
+                th(idx) = 2*pi*(i - 1)/nt; ph(idx) = 2*pi*(j - 1)/(np*vac%nfp)
+                call surface_point(vac, th(idx), ph(idx), x(:, idx), xt(:, idx), xp(:, idx))
+                nrm(:, idx) = cross(xp(:, idx), xt(:, idx))
+                ln(idx) = norm2(nrm(:, idx)); nh(:, idx) = nrm(:, idx)/ln(idx)
+            end do
+        end do
+        call toroidal_nystrom_build(op, x, nt, np, vac%nfp, st)
+        if (st /= TNYS_OK) return
+        call external_jacobian(vac, x, be, je, st)
+        if (st /= 0) return
+        g = -sum(be*nh, dim=1)
+        call toroidal_nystrom_exterior_neumann(op, g, u, st)
+        if (st /= TNYS_OK) return
+        w = 4*pi**2/npt
+        value = 0.5_dp*w*sum(u*g*ln)
+        vac%solves = vac%solves + 1
+        if (present(gradient)) then
+            allocate (gv(2*map%nmode))
+            call swept_volume(vac, map, nt, np, vol, st, gv)
+        else
+            call swept_volume(vac, map, nt, np, vol, st)
+        end if
+        if (st /= SF_OK) return
+        value = value - vol
+        status = SF_OK
+        if (.not. present(gradient)) return
+        ! dE = 1/2 w sum (du g |N| + u dg |N| + u g d|N|), du from
+        ! (1/2 - K) du = dK u - dS g - S dg: one transposed solve for
+        ! v = (1/2 - K)^-T (w g |N|/2)
+        status = SF_BAD_INPUT
+        allocate (v(npt, 1))
+        v(:, 1) = 0.5_dp*w*g*ln
+        call dgetrs('T', npt, 1, op%factors, npt, op%pivots, v, npt, info)
+        if (info /= 0) return
+        ncol = 2*map%nmode
+        allocate (dx(3, npt, ncol), dg(npt, ncol), dln(npt, ncol), sv(npt, ncol), kw(npt, ncol))
+        do col = 1, ncol
+            k = mod(col - 1, map%nmode) + 1; is_r = col <= map%nmode
+            mm = map%m(k); nn = map%n(k)
+            do idx = 1, npt
+                ar = mm*th(idx) - nn*map%nfp*ph(idx)
+                ca = cos(ar); sa = sin(ar); cp = cos(ph(idx)); sp = sin(ph(idx))
+                if (is_r) then
+                    dx(:, idx, col) = ca*[cp, sp, 0.0_dp]
+                    dxt = -mm*sa*[cp, sp, 0.0_dp]
+                    dxp = nn*map%nfp*sa*[cp, sp, 0.0_dp] + ca*[-sp, cp, 0.0_dp]
+                else
+                    dx(:, idx, col) = [0.0_dp, 0.0_dp, sa]
+                    dxt = [0.0_dp, 0.0_dp, mm*ca]
+                    dxp = [0.0_dp, 0.0_dp, -nn*map%nfp*ca]
+                end if
+                dnrm = cross(dxp, xt(:, idx)) + cross(xp(:, idx), dxt)
+                dln(idx, col) = dot_product(nh(:, idx), dnrm)
+                dnh = (dnrm - nh(:, idx)*dln(idx, col))/ln(idx)
+                dbe = matmul(je(:, :, idx), dx(:, idx, col))
+                dg(idx, col) = -dot_product(dbe, nh(:, idx)) - dot_product(be(:, idx), dnh)
+            end do
+        end do
+        call toroidal_nystrom_operator_jvp_many(op, dx, g, u, sv, kw, st)
+        if (st /= TNYS_OK) return
+        kw = kw - sv
+        call dgemm('N', 'N', npt, ncol, npt, -1.0_dp, op%single, npt, dg, npt, 1.0_dp, kw, npt)
+        do col = 1, ncol
+            gradient(col) = dot_product(v(:, 1), kw(:, col)) &
+                + 0.5_dp*w*sum(u*(dg(:, col)*ln + g*dln(:, col))) - gv(col)
+        end do
+        do col = 1, ncol
+            k = mod(col - 1, map%nmode) + 1
+            if (map%fixed(map%nbasis, k, merge(SF_R, SF_Z, col <= map%nmode))) gradient(col) = 0
+        end do
+        if (.not. all(ieee_is_finite(gradient))) return
         status = SF_OK
     end subroutine
 
