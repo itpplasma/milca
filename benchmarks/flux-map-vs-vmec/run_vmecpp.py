@@ -52,8 +52,11 @@ vin = vmecpp.VmecInput.from_file(a.deck)
 # the boundary of the deck, truncated or padded to MPOL, NTOR
 vin.rbc = vmecpp.VmecInput.resize_2d_coeff(vin.rbc, a.mpol, a.ntor)
 vin.zbs = vmecpp.VmecInput.resize_2d_coeff(vin.zbs, a.mpol, a.ntor)
+if vin.lasym:
+    vin.rbs = vmecpp.VmecInput.resize_2d_coeff(vin.rbs, a.mpol, a.ntor)
+    vin.zbc = vmecpp.VmecInput.resize_2d_coeff(vin.zbc, a.mpol, a.ntor)
 vin.mpol, vin.ntor = a.mpol, a.ntor
-for name in ("raxis_c", "zaxis_s"):
+for name in ("raxis_c", "zaxis_s") + (("raxis_s", "zaxis_c") if vin.lasym else ()):
     v = np.zeros(a.ntor + 1)
     old = np.array(getattr(vin, name))
     v[: min(len(old), a.ntor + 1)] = old[: a.ntor + 1]

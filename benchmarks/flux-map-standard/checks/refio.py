@@ -32,7 +32,8 @@ def _word(text, key, default):
 
 class Deck:
     """The parts of a VMEC INDATA deck that fix the prescribed-iota problem:
-    NFP, PHIEDGE, iota(s) and p(s) as power series in s, boundary RBC/ZBS."""
+    NFP, PHIEDGE, iota(s) and p(s) as power series in s, boundary RBC/ZBS
+    (and RBS/ZBC without stellarator symmetry)."""
 
     def __init__(self, path):
         t = pathlib.Path(path).read_text()
@@ -63,8 +64,8 @@ class Deck:
         sp = _numbers(t, "SPRES_PED")
         if sp and sp[0] < 1.0:
             raise SystemExit("SPRES_PED < 1 not supported")
-        self.rbc, self.zbs = {}, {}
-        for key, tab in (("RBC", self.rbc), ("ZBS", self.zbs)):
+        self.rbc, self.zbs, self.rbs, self.zbc = {}, {}, {}, {}
+        for key, tab in (("RBC", self.rbc), ("ZBS", self.zbs), ("RBS", self.rbs), ("ZBC", self.zbc)):
             for n, m, v in re.findall(rf"(?i){key}\(\s*([-+]?\d+)\s*,\s*([-+]?\d+)\s*\)\s*=\s*([-+]?\d*\.?\d+(?:[eEdD][-+]?\d+)?)", t):
                 tab[(int(m), int(n))] = float(v.replace("d", "e").replace("D", "e"))
 
@@ -76,8 +77,11 @@ class Deck:
 
     def boundary(self, theta, phi):
         """R, Z of the deck boundary at VMEC theta and cylindrical phi."""
-        r = sum(v * np.cos(m * theta - n * self.nfp * phi) for (m, n), v in self.rbc.items())
-        z = sum(v * np.sin(m * theta - n * self.nfp * phi) for (m, n), v in self.zbs.items())
+        a = lambda m, n: m * theta - n * self.nfp * phi
+        r = sum(v * np.cos(a(m, n)) for (m, n), v in self.rbc.items())
+        r = r + sum(v * np.sin(a(m, n)) for (m, n), v in self.rbs.items())
+        z = sum(v * np.sin(a(m, n)) for (m, n), v in self.zbs.items())
+        z = z + sum(v * np.cos(a(m, n)) for (m, n), v in self.zbc.items())
         return r, z
 
 
@@ -120,7 +124,9 @@ def orientation(deck, surface):
         best.append((d, sz))
     best.sort()
     print(f"boundary check: distance {best[0][0]:.2e} m (sign {best[0][1]:+d}), other sign {best[1][0]:.2e} m", flush=True)
-    if best[0][0] > 1e-6:
+    # a code that truncates the boundary (low M, N) misses it by its
+    # truncation; the sign is still the one that is clearly closer
+    if best[0][0] > 1e-6 and best[0][0] > 0.2 * best[1][0]:
         raise SystemExit("no orientation reproduces the deck boundary")
     return best[0][1], best[0][0]
 

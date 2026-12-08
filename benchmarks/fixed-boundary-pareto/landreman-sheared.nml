@@ -1,0 +1,4 @@
+&nested_oracle
+ family = 2, eps = 0.6, tau = 0, saxis = 2.4, lam = 1.6, delta = 0.2,
+ mpol = 10, ntor = 6, profile_degree = 12, profile_tolerance = 1e-7
+/
