@@ -29,7 +29,7 @@ python $R compare surface.npz m8n8/wout_case.nc
 ```
 
 For precise QA use `$C/precise-qa/biot_savart_opt.json`, nfp 2, start
-R = 1.30059 m (toroidal flux 0.0250761 Wb, the flux of the published boundary)
+R = 1.30059 m (toroidal flux -0.0250761 Wb along +phi, the flux of the published boundary)
 and the box 0.55 1.45 -0.45 0.45.
 
 `trace`, `fit` and `mgrid` need simsopt and take minutes; `compare` needs
