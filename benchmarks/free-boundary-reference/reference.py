@@ -154,7 +154,8 @@ def cmd_flux(a):
                 pts.append(c + u*(p - c) + u*v*(q - p)); w.append(wu*wv*J*u)
     pts = np.array(pts)
     _, Bp, _ = cyl_field(bs, pts[:, 0], np.zeros(len(pts)), pts[:, 1])
-    print(f'toroidal flux {abs(Bp @ np.array(w)):.8f} Wb')
+    # signed along +phi: VMEC needs PHIEDGE with the sign of B_phi
+    print(f'toroidal flux {Bp @ np.array(w):.8f} Wb')
 
 
 def cmd_inputs(a):
@@ -171,7 +172,7 @@ def cmd_inputs(a):
              f' PHIEDGE = {a.phiedge!r}', ' GAMMA = 0.0', ' PRES_SCALE = 0.0', ' AM = 0.0',
              ' NCURR = 1', ' CURTOR = 0.0', ' AC = 0.0', ' LASYM = F']
     lines += [f' RBC({n},{m}) = {r!r}' for m, n, r, _ in keep]
-    lines += [f' ZBS({n},{m}) = {zz!r}' for m, n, _, zz in keep if m > 0]
+    lines += [f' ZBS({n},{m}) = {zz!r}' for m, n, _, zz in keep if m > 0 or n > 0]
     lines.append('/')
     open(os.path.join(a.dir, 'input.case'), 'w').write('\n'.join(lines) + '\n')
     j = dict(lasym=False, nfp=a.nfp, mpol=a.mpol, ntor=a.ntor, ntheta=0, nzeta=a.nzeta,
