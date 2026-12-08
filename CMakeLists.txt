@@ -621,6 +621,16 @@ set_tests_properties(spline_fourier_start PROPERTIES
     ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
 milca_test_labels(spline_fourier_start fast CLASSES mhd
     TARGETS test_spline_fourier_start)
+# A known saddle (docs/spline-fourier-map.md#unstable-decks): the minimiser
+# reports no minimum, the stationary solve returns the axisymmetric
+# equilibrium with the inertia of the dense reduced Hessian.
+add_executable(test_spline_fourier_saddle test/test_spline_fourier_saddle.f90)
+target_link_libraries(test_spline_fourier_saddle PRIVATE milca)
+add_test(NAME spline_fourier_saddle COMMAND test_spline_fourier_saddle)
+set_tests_properties(spline_fourier_saddle PROPERTIES
+    ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
+milca_test_labels(spline_fourier_saddle fast CLASSES mhd
+    TARGETS test_spline_fourier_saddle)
 # Relaxed region of the MRxMHD lane (docs/equilibrium-mrxmhd.md, gate M1).
 add_executable(test_mrx_beltrami test/test_mrx_beltrami.f90)
 target_link_libraries(test_mrx_beltrami PRIVATE milca)
@@ -1746,6 +1756,28 @@ add_test(NAME equilibrium_nested_spline-fourier-crescent-axis COMMAND ${CMAKE_CO
     -P ${CMAKE_SOURCE_DIR}/test/check_nested_equilibrium.cmake)
 set_tests_properties(equilibrium_nested_spline-fourier-crescent-axis PROPERTIES
     ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
+# A known saddle: the minimiser stops with "no minimum, 2 negative
+# directions", and the stationary solve returns the axisymmetric equilibrium
+# (raxis and wb of the same deck with map_ntor = 0, and the exact volume).
+add_test(NAME equilibrium_nested_spline-fourier-saddle COMMAND ${CMAKE_COMMAND}
+    -DAPP=$<TARGET_FILE:nested_equilibrium>
+    -DCHECK=$<TARGET_FILE:test_nested_equilibrium_app>
+    -DCONFIG=${CMAKE_SOURCE_DIR}/examples/nested-equilibrium/spline-fourier-saddle.nml
+    -DWORK=${CMAKE_BINARY_DIR}/nested-equilibrium-spline-fourier-saddle
+    "-DEXPECTED=failure 'no minimum, 2 negative directions'"
+    -P ${CMAKE_SOURCE_DIR}/test/check_nested_equilibrium.cmake)
+add_test(NAME equilibrium_nested_spline-fourier-saddle-stationary COMMAND ${CMAKE_COMMAND}
+    -DAPP=$<TARGET_FILE:nested_equilibrium>
+    -DCHECK=$<TARGET_FILE:test_nested_equilibrium_app>
+    -DCONFIG=${CMAKE_SOURCE_DIR}/examples/nested-equilibrium/spline-fourier-saddle.nml
+    -DWORK=${CMAKE_BINARY_DIR}/nested-equilibrium-spline-fourier-saddle-stationary
+    "-DSETTINGS=stationary = .true.,"
+    "-DEXPECTED=1.01367869 0.324945488 1.77652879"
+    -P ${CMAKE_SOURCE_DIR}/test/check_nested_equilibrium.cmake)
+foreach(name saddle saddle-stationary)
+    set_tests_properties(equilibrium_nested_spline-fourier-${name} PROPERTIES
+        ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
+endforeach()
 # W7-X standard configuration: the start map folds about the section
 # centroid, so the deck's axis starts it. Against VMEC++ (ns 201, mpol 12,
 # ntor 8) on the same deck: raxis, wb and the volume.

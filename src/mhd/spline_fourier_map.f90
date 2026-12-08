@@ -23,6 +23,9 @@ module milca_spline_fourier_map
         sf_point_barrier_hessian
     use milca_ideal_seed_3d, only: toroidal_profile_t
     use milca_inertia_newton, only: inertia_newton_t, inertia_newton_accept
+    use fortsparse, only: sparse_solver_t, sparse_refactor, sparse_solve, sparse_inertia, &
+        fortsparse_status_t, status_ok, FORTSPARSE_BACKEND_NATIVE, FORTSPARSE_SYM_INDEFINITE, &
+        FORTSPARSE_TRIANGLE_LOWER, FORTSPARSE_ORDER_NATURAL, FORTSPARSE_INERTIA_RELIABLE
     use omp_lib, only: omp_get_max_threads
     implicit none
     private
@@ -33,14 +36,14 @@ module milca_spline_fourier_map
     public :: sf_map_hessian, sf_map_eliminate_lambda, sf_map_solve, sf_map_point
     public :: sf_map_dof, sf_map_report_t, sf_map_axis_rows, sf_map_integrals
     public :: sf_map_fold_check, sf_map_barrier_points
-    public :: sf_map_centroid_axis, sf_map_solve_stationary
+    public :: sf_map_centroid_axis, sf_map_solve_stationary, sf_map_inertia
     public :: sf_boundary_force_t, sf_gauge_basis
     public :: sf_map_mode_weights, sf_map_compose, sf_map_set_gauge, sf_gauge_retract
     public :: sf_gauge_quality, gauge_band
     ! Basis and transform helpers for the relaxed regions (milca_mrx_beltrami).
     public :: radial_values, point_fields, analyse, synthesize, sf_map_radial_basis
     integer, parameter, public :: SF_OK = 0, SF_BAD_INPUT = 1, SF_FOLDED = 2, &
-        SF_NOT_CONVERGED = 3, SF_SINGULAR = 4
+        SF_NOT_CONVERGED = 3, SF_SINGULAR = 4, SF_NO_MINIMUM = 5
     integer, parameter, public :: SF_R = 1, SF_Z = 2, SF_LAMBDA = 3
     real(dp), parameter :: pi = acos(-1.0_dp)
     ! Local variables u of the point leaves and their (field, rho derivative,
@@ -109,21 +112,6 @@ module milca_spline_fourier_map
             character, intent(in) :: uplo
             integer, intent(in) :: n, kd, nrhs, ldab, ldb
             real(dp), intent(in) :: ab(ldab, *)
-            real(dp), intent(inout) :: b(ldb, *)
-            integer, intent(out) :: info
-        end subroutine
-        subroutine dgbtrf(m, n, kl, ku, ab, ldab, ipiv, info)
-            import :: dp
-            integer, intent(in) :: m, n, kl, ku, ldab
-            real(dp), intent(inout) :: ab(ldab, *)
-            integer, intent(out) :: ipiv(*), info
-        end subroutine
-        subroutine dgbtrs(trans, n, kl, ku, nrhs, ab, ldab, ipiv, b, ldb, info)
-            import :: dp
-            character, intent(in) :: trans
-            integer, intent(in) :: n, kl, ku, nrhs, ldab, ldb
-            real(dp), intent(in) :: ab(ldab, *)
-            integer, intent(in) :: ipiv(*)
             real(dp), intent(inout) :: b(ldb, *)
             integer, intent(out) :: info
         end subroutine
@@ -211,6 +199,12 @@ module milca_spline_fourier_map
         ! whether the Hessian at the returned state is indefinite (no Cholesky)
         integer :: indefinite_steps = 0
         logical :: indefinite = .false.
+        ! negative eigenvalues of the exact Hessian of min_lambda W at the
+        ! returned state (-1: not computed), and whether the inertia count is
+        ! reliable (every pivot above its rounding threshold). fold_limited:
+        ! the last Newton step on a positive definite Hessian folded the map.
+        integer :: negative = -1
+        logical :: inertia_reliable = .false., fold_limited = .false.
         real(dp) :: energy = 0, gradient = 0, initial_gradient = 0, damping = 0
         real(dp) :: energy_s = 0, hessian_s = 0, factor_s = 0, fold_s = 0
         ! free boundary: largest displacement of the boundary along its
@@ -218,6 +212,17 @@ module milca_spline_fourier_map
         ! step (m), and the Levenberg shifts of these steps (0: full Newton)
         real(dp) :: boundary_step = 0, boundary_step_previous = 0
         real(dp) :: boundary_step_damping = 0, boundary_step_previous_damping = 0
+    end type
+    ! Symmetric indefinite factor P^T D K D P = L B L^T (FortSparse
+    ! Bunch-Kaufman LDL^T, 1x1 and 2x2 pivots) of the exact Hessian K, the
+    ! band and for the harmonic lambda its border and corner, with the
+    ! congruence scaling D; inertia (negative, zero, positive) of B.
+    type :: indefinite_factor_t
+        type(sparse_solver_t) :: solver
+        real(dp), allocatable :: scale(:)
+        integer :: n = 0, nl = 0
+        integer :: inertia(3) = -1
+        logical :: reliable = .false.
     end type
     abstract interface
         subroutine boundary_force(self, map, gradient, status)
@@ -1475,7 +1480,16 @@ contains
         !! the inertia_newton_t policy (raised on a failed factor or a rejected
         !! ratio test, or a trial that folds by sf_map_fold_check). Converged when |g| <= tolerance |g_0|, or when three
         !! successive steps change W by less than its roundoff band while
-        !! |g| <= sqrt(tolerance) |g_0|. With boundary (free boundary) the
+        !! |g| <= sqrt(tolerance) |g_0|. A stationary state is a minimum only
+        !! where the Hessian is positive definite (Nocedal and Wright, Theorem
+        !! 2.4): its Cholesky factor at delta = 0 in the last step certifies
+        !! that, and where that factor failed the inertia of the exact Hessian
+        !! at the returned state decides (sf_map_inertia); k > 0 negative
+        !! directions end with SF_NO_MINIMUM. Three steps inside the roundoff
+        !! band of W with |g| above that bound end the same way, with the
+        !! inertia there, instead of raising the shift without end; with k = 0
+        !! when the undamped Newton step folds (report%fold_limited), else
+        !! with SF_NOT_CONVERGED. With boundary (free boundary) the
         !! gradient carries the exterior force on the unfixed boundary
         !! coefficients, the Hessian its approximate derivative, and a step is
         !! accepted when it lowers |g| (the exterior energy is not evaluated).
@@ -1503,7 +1517,11 @@ contains
         logical :: bord
         integer :: n, kd, info, it, slot, k, f, attempt, local, stalled, nm, i, j, gi, gj
         logical :: talk, accepted, folded
+        ! fixed boundary: the delta = 0 factor of this and of the last accepted
+        ! step failed, and the delta = 0 trial of this step folded
+        logical :: indefinite_now, last_indefinite, newton_folded
         talk = .false.
+        indefinite_now = .false.; last_indefinite = .false.; newton_folded = .false.
         if (present(verbose)) talk = verbose
         nm = map%nmode
         n = map%nbasis*map%nband*nm
@@ -1560,8 +1578,10 @@ contains
                 energy, gnorm/max(tiny(1.0_dp), report%initial_gradient), delta
             if (gnorm <= tolerance*report%initial_gradient .and. abs(cnow) <= tolerance) then
                 status = SF_OK
+                call second_order()
                 return
             end if
+            indefinite_now = .false.; newton_folded = .false.
             t0 = wall_seconds()
             if (map%harmonic) then
                 call sf_map_hessian(map, ab, .false., border, corner)
@@ -1666,6 +1686,7 @@ contains
                 end if
                 report%factor_s = report%factor_s + wall_seconds() - t0
                 if (info /= 0) then
+                    if (.not. delta > 0) indefinite_now = .true.
                     if (talk) print '(a,i3,es12.4,a,i0)', '  trial ', attempt, delta, &
                         ' not positive definite at ', info
                     delta = raised_delta(delta)
@@ -1721,6 +1742,9 @@ contains
                         report%folded_trials = report%folded_trials + 1
                     end if
                 end if
+                ! the undamped Newton step leaves the unfolded maps (J <= 0 at a
+                ! quadrature point or between them)
+                if (local /= SF_OK .and. .not. delta > 0) newton_folded = .true.
                 ctrial = 0
                 if (local == SF_OK .and. bord) call boundary%constraint(map, ctrial, local)
                 mtrial = sqrt(gtrial**2 + (wp*ctrial)**2)
@@ -1742,9 +1766,13 @@ contains
                 ! free boundary at the roundoff floor of its gradient
                 if (present(boundary) .and. gnorm <= sqrt(tolerance)*report%initial_gradient) &
                     status = SF_OK
+                report%fold_limited = newton_folded
+                if (.not. present(boundary)) call no_minimum()
                 return
             end if
             opt%delta_last = delta
+            last_indefinite = indefinite_now
+            report%fold_limited = newton_folded
             if (present(boundary)) then
                 report%boundary_step_previous = report%boundary_step
                 report%boundary_step_previous_damping = report%boundary_step_damping
@@ -1800,6 +1828,13 @@ contains
                 abs(cnow) <= sqrt(tolerance)) then
                 report%iterations = it; report%energy = energy; report%gradient = gnorm
                 status = SF_OK
+                call second_order()
+                return
+            end if
+            ! W no longer resolves the steps while |g| is far from zero
+            if (stalled >= 3 .and. .not. present(boundary)) then
+                report%iterations = it; report%energy = energy; report%gradient = gnorm
+                call no_minimum()
                 return
             end if
         end do
@@ -1807,7 +1842,32 @@ contains
         report%energy = energy; report%gradient = gnorm
         status = merge(SF_OK, SF_NOT_CONVERGED, gnorm <= tolerance*report%initial_gradient &
             .and. abs(cnow) <= tolerance)
+        if (status == SF_OK) call second_order()
     contains
+        subroutine second_order()
+            ! fixed boundary: the last step's delta = 0 Cholesky factor, else
+            ! the inertia at the returned state
+            integer :: zero, local_
+            if (present(boundary)) return
+            if (it > 1 .and. .not. last_indefinite) then
+                report%negative = 0; report%inertia_reliable = .true.
+                return
+            end if
+            if (it == 1) return
+            call sf_map_inertia(map, report%negative, zero, report%inertia_reliable, local_)
+            if (report%negative > 0) status = SF_NO_MINIMUM
+        end subroutine
+
+        subroutine no_minimum()
+            ! the minimiser cannot proceed: the inertia at the current state
+            ! tells a saddle (k > 0) or a minimum beyond a fold (k = 0 and the
+            ! undamped Newton step folds) from a plain failure
+            integer :: zero, local_
+            call sf_map_inertia(map, report%negative, zero, report%inertia_reliable, local_)
+            status = SF_NOT_CONVERGED
+            if (report%negative > 0 .or. report%fold_limited) status = SF_NO_MINIMUM
+        end subroutine
+
         subroutine solve_into(x, xl, info_)
             ! x <- (H + delta diag)^-1 x on the factor, with the harmonic
             ! lambda border (xl) and the refinement by the antisymmetric
@@ -2232,17 +2292,26 @@ contains
     end subroutine
 
     subroutine sf_map_solve_stationary(map, tolerance, max_iterations, report, status, &
-                                       reference_gradient, verbose)
-        !! Newton on the stationarity g = 0 of the reduced energy, for states
-        !! that are saddles of W (an ideal-unstable equilibrium, e.g. Mercier-
-        !! unstable at finite pressure). A minimiser leaves such a state along
-        !! its unstable directions once the resolution admits them; this keeps
-        !! the branch. The step solves H d = -g, by band Cholesky while H is
-        !! positive definite and by band LU otherwise, with a backtracking line
-        !! search on |g| and the fold check. Converged when |g| <= tolerance
-        !! g_ref, g_ref the initial gradient or reference_gradient. Needs the
-        !! harmonic lambda: the spline lambda leaves the relabelling direction
-        !! with zero curvature, and an undamped step along it is undefined.
+                                       reference_gradient, verbose, pressure_rate, tangent)
+        !! Newton on the stationarity g = 0 of the reduced energy min_lambda W,
+        !! for states that are saddles of W (an ideal-unstable equilibrium,
+        !! e.g. Mercier-unstable at finite pressure). A minimiser leaves such a
+        !! state along its unstable directions once the resolution admits
+        !! them; this keeps the branch. The step solves the bordered system
+        !! K (d, d_lambda) = (-g, 0) with the symmetric indefinite factor of
+        !! the exact Hessian (Bunch-Kaufman LDL^T), whose inertia gives the
+        !! number of negative directions. d is a descent direction of the merit
+        !! |g|^2/2, whose gradient is H g, so a backtracking line search with
+        !! the sufficient decrease |g(t)| <= (1 - 1e-4 t) |g| and the fold
+        !! check globalises it (Nocedal and Wright, sec. 11.2). Converged when
+        !! |g| <= tolerance g_ref, g_ref the initial gradient or
+        !! reference_gradient; report%negative is then the inertia at the
+        !! returned state. With pressure_rate (dp/ds at the radial points of a
+        !! pressure p = s p_rate), tangent is the exact tangent dy/ds of the
+        !! branch g(y(s), s) = 0 there: g is affine in p, so dg/ds = g(y; p_rate)
+        !! - g(y; 0) holds exactly, and K dy/ds = -(dg/ds, 0). Needs the harmonic
+        !! lambda: the spline lambda leaves the relabelling direction with zero
+        !! curvature, and an undamped step along it is undefined.
         type(sf_map_t), intent(inout) :: map
         real(dp), intent(in) :: tolerance
         integer, intent(in) :: max_iterations
@@ -2250,23 +2319,24 @@ contains
         integer, intent(out) :: status
         real(dp), intent(in), optional :: reference_gradient
         logical, intent(in), optional :: verbose
-        real(dp), allocatable :: ab(:, :), fac(:, :), lu(:, :), g(:, :, :), gv(:), d(:)
-        real(dp), allocatable :: y0(:, :, :), border(:, :), corner(:, :), schur(:, :)
-        real(dp), allocatable :: ay(:, :), dl(:), dl0(:)
-        integer, allocatable :: ipiv(:), jpiv(:)
+        real(dp), intent(in), optional :: pressure_rate(:)
+        real(dp), intent(out), optional :: tangent(:, :, :)
+        type(indefinite_factor_t) :: fac
+        real(dp), allocatable :: ab(:, :), g(:, :, :), gv(:), d(:)
+        real(dp), allocatable :: y0(:, :, :), border(:, :), corner(:, :), dl(:)
         real(dp) :: energy, trial, gnorm, gtrial, gref, t, t0, bound
-        integer :: n, kd, info, it, slot, k, f, ls, local, nm, i, j
-        logical :: talk, accepted, folded, spd
+        integer :: n, kd, it, ls, local, nm
+        logical :: talk, accepted, folded
         talk = .false.
         if (present(verbose)) talk = verbose
         nm = map%nmode
         n = map%nbasis*map%nband*nm
         kd = (map%degree + 1)*map%nband*nm - 1
-        allocate (ab(kd + 1, n), g(map%nbasis, nm, 3), gv(n), d(n))
-        if (map%harmonic) allocate (border(n, nm), corner(nm, nm), schur(nm, nm), &
-            ay(n, nm), dl(nm), dl0(nm), jpiv(nm))
         status = SF_BAD_INPUT
         if (.not. map%harmonic) return
+        if (present(tangent) .neqv. present(pressure_rate)) return
+        allocate (ab(kd + 1, n), g(map%nbasis, nm, 3), gv(n), d(n), border(n, nm), &
+            corner(nm, nm), dl(nm))
         call sf_map_fold_check(map, folded, bound)
         status = SF_FOLDED
         if (folded) return
@@ -2281,82 +2351,30 @@ contains
         report%initial_gradient = gnorm
         gref = gnorm
         if (present(reference_gradient)) gref = reference_gradient
-        do it = 1, max_iterations
+        do it = 1, max_iterations + 1
             report%iterations = it - 1
             report%energy = energy; report%gradient = gnorm
-            if (talk) print '(a,i4,es24.15,es11.3,l2)', 'spline-Fourier stationary ', it - 1, &
-                energy, gnorm/max(tiny(1.0_dp), gref), report%indefinite
+            call factor_here(status)
+            if (status /= SF_OK) return
+            if (talk) print '(a,i4,es24.15,es11.3,a,i0)', 'spline-Fourier stationary ', it - 1, &
+                energy, gnorm/max(tiny(1.0_dp), gref), ', negative directions ', report%negative
             if (gnorm <= tolerance*gref) then
-                status = SF_OK
+                if (present(tangent)) call branch_tangent(status)
                 return
             end if
+            if (it > max_iterations) exit
+            if (report%negative > 0) report%indefinite_steps = report%indefinite_steps + 1
             t0 = wall_seconds()
-            if (map%harmonic) then
-                call sf_map_hessian(map, ab, .false., border, corner)
-            else
-                call sf_map_hessian(map, ab, .false.)
-            end if
-            report%hessian_s = report%hessian_s + wall_seconds() - t0
-            do slot = 1, map%nbasis
-                do f = 1, map%nband
-                    do k = 1, nm
-                        gv(sf_map_dof(map, slot, k, f)) = g(slot, k, f)
-                    end do
-                end do
-            end do
-            t0 = wall_seconds()
-            fac = ab
-            call dpbtrf('L', n, kd, fac, kd + 1, info)
-            report%factorizations = report%factorizations + 1
-            spd = info == 0
-            d = -gv
-            if (spd) then
-                call dpbtrs('L', n, kd, 1, fac, kd + 1, d, n, info)
-                if (map%harmonic) then
-                    ay = border
-                    call dpbtrs('L', n, kd, nm, fac, kd + 1, ay, n, info)
-                end if
-            else
-                deallocate (fac)
-                if (.not. allocated(lu)) allocate (lu(3*kd + 1, n), ipiv(n))
-                lu = 0
-                do j = 1, n
-                    do i = j, min(n, j + kd)
-                        lu(2*kd + 1 + i - j, j) = ab(1 + i - j, j)
-                        lu(2*kd + 1 + j - i, i) = ab(1 + i - j, j)
-                    end do
-                end do
-                call dgbtrf(n, n, kd, kd, lu, 3*kd + 1, ipiv, info)
-                report%factorizations = report%factorizations + 1
-                if (info == 0) call dgbtrs('N', n, kd, kd, 1, lu, 3*kd + 1, ipiv, d, n, info)
-                if (info == 0 .and. map%harmonic) then
-                    ay = border
-                    call dgbtrs('N', n, kd, kd, nm, lu, 3*kd + 1, ipiv, ay, n, info)
-                end if
-                report%indefinite_steps = report%indefinite_steps + 1
-            end if
-            if (info == 0 .and. map%harmonic) then
-                ! [A B; B^T C] (dX, dl) = (-g, 0): S dl = -B^T d, dX = d - A^-1 B dl
-                schur = corner
-                call dgemm('T', 'N', nm, nm, n, -1.0_dp, border, n, ay, n, 1.0_dp, schur, nm)
-                dl = -matmul(transpose(border), d)
-                call dgesv(nm, 1, schur, nm, jpiv, dl, nm, info)
-                if (info == 0) d = d - matmul(ay, dl)
-            end if
+            call indefinite_solve(fac, -gv, d, dl, status)
             report%factor_s = report%factor_s + wall_seconds() - t0
-            report%indefinite = .not. spd
-            if (info /= 0) then
-                status = SF_SINGULAR
-                return
-            end if
+            if (status /= SF_OK) return
             y0 = map%y
             t = 1
             accepted = .false.
             do ls = 1, 30
                 map%y = y0
                 call add_step(map, t*d)
-                if (map%harmonic) map%y(1, 2:, SF_LAMBDA) = map%y(1, 2:, SF_LAMBDA) &
-                    + t*dl(2:)
+                map%y(1, 2:, SF_LAMBDA) = map%y(1, 2:, SF_LAMBDA) + t*dl(2:)
                 t0 = wall_seconds()
                 call sf_map_eliminate_lambda(map, local)
                 report%lambda_solves = report%lambda_solves + 1
@@ -2391,9 +2409,202 @@ contains
             report%damping = t
             energy = trial; gnorm = gtrial
         end do
-        report%iterations = max_iterations
-        report%energy = energy; report%gradient = gnorm
-        status = merge(SF_OK, SF_NOT_CONVERGED, gnorm <= tolerance*gref)
+        status = SF_NOT_CONVERGED
+    contains
+        subroutine factor_here(st)
+            ! exact Hessian at the current state, its indefinite factor and
+            ! inertia, and the gradient in the band order
+            integer, intent(out) :: st
+            integer :: slot, k, f
+            t0 = wall_seconds()
+            call sf_map_hessian(map, ab, .false., border, corner)
+            report%hessian_s = report%hessian_s + wall_seconds() - t0
+            t0 = wall_seconds()
+            call indefinite_factor(map, ab, fac, st, border, corner)
+            report%factorizations = report%factorizations + 1
+            report%factor_s = report%factor_s + wall_seconds() - t0
+            report%negative = fac%inertia(1)
+            report%inertia_reliable = fac%reliable
+            report%indefinite = fac%inertia(1) > 0
+            do slot = 1, map%nbasis
+                do f = 1, map%nband
+                    do k = 1, nm
+                        gv(sf_map_dof(map, slot, k, f)) = g(slot, k, f)
+                    end do
+                end do
+            end do
+        end subroutine
+
+        subroutine branch_tangent(st)
+            integer, intent(out) :: st
+            real(dp), allocatable :: pres(:), g1(:, :, :), rate(:), tv(:), tl(:)
+            real(dp) :: unused
+            integer :: slot, k, f
+            pres = map%pres
+            allocate (g1, mold=g)
+            map%pres = pressure_rate
+            call sf_map_energy(map, unused, st, gradient=g1)
+            map%pres = 0
+            if (st == SF_OK) call sf_map_energy(map, unused, st, gradient=g)
+            map%pres = pres
+            if (st /= SF_OK) return
+            allocate (rate(n), tv(n), tl(nm))
+            do slot = 1, map%nbasis
+                do f = 1, map%nband
+                    do k = 1, nm
+                        rate(sf_map_dof(map, slot, k, f)) = g1(slot, k, f) - g(slot, k, f)
+                    end do
+                end do
+            end do
+            call indefinite_solve(fac, -rate, tv, tl, st)
+            if (st /= SF_OK) return
+            tangent = 0
+            do slot = 1, map%nbasis
+                do f = 1, map%nband
+                    do k = 1, nm
+                        if (.not. map%fixed(slot, k, f)) &
+                            tangent(slot, k, f) = tv(sf_map_dof(map, slot, k, f))
+                    end do
+                end do
+            end do
+            tangent(1, 2:, SF_LAMBDA) = tl(2:)
+        end subroutine
+    end subroutine
+
+    subroutine indefinite_factor(map, ab, fac, status, border, corner)
+        !! Factor K = [A B; B^T C] (A the band ab, B, C the harmonic lambda
+        !! border and corner) as P^T D K D P = L B L^T by the sparse
+        !! Bunch-Kaufman LDL^T of FortSparse in natural order, which keeps the
+        !! band and fills the lambda rows. D = diag(max_j |K_ij|)^(-1/2) is a
+        !! congruence, so B has the inertia of K (Sylvester). The fixed rows
+        !! of A and C are unit rows and add positive pivots only. status
+        !! SF_SINGULAR when a pivot is exactly zero or the factor fails; the
+        !! inertia is kept then.
+        type(sf_map_t), intent(in) :: map
+        real(dp), intent(in) :: ab(:, :)
+        type(indefinite_factor_t), intent(inout) :: fac
+        integer, intent(out) :: status
+        real(dp), intent(in), optional :: border(:, :), corner(:, :)
+        type(fortsparse_status_t) :: sst, ist
+        integer, allocatable :: colptr(:), rowidx(:)
+        real(dp), allocatable :: val(:)
+        integer(int64) :: signs(3)
+        integer :: n, nl, nn, kd, i, j, k, p, nz, reliability
+        status = SF_SINGULAR
+        n = size(ab, 2); kd = size(ab, 1) - 1
+        nl = 0
+        if (map%harmonic) nl = map%nmode
+        nn = n + nl
+        fac%n = n; fac%nl = nl; fac%inertia = -1; fac%reliable = .false.
+        if (allocated(fac%scale)) deallocate (fac%scale)
+        allocate (fac%scale(nn))
+        fac%scale = 0
+        do j = 1, n
+            do i = j, min(n, j + kd)
+                fac%scale(i) = max(fac%scale(i), abs(ab(1 + i - j, j)))
+                fac%scale(j) = max(fac%scale(j), abs(ab(1 + i - j, j)))
+            end do
+        end do
+        do k = 1, nl
+            fac%scale(n + k) = max(maxval(abs(border(:, k))), maxval(abs(corner(:, k))))
+            fac%scale(1:n) = max(fac%scale(1:n), abs(border(:, k)))
+        end do
+        if (any(.not. fac%scale > 0)) return
+        fac%scale = 1/sqrt(fac%scale)
+        nz = nl*(nl + 1)/2
+        do j = 1, n
+            nz = nz + min(n, j + kd) - j + 1 + nl
+        end do
+        allocate (colptr(nn + 1), rowidx(nz), val(nz))
+        colptr(1) = 1
+        p = 0
+        do j = 1, n
+            do i = j, min(n, j + kd)
+                p = p + 1
+                rowidx(p) = i
+                val(p) = ab(1 + i - j, j)*fac%scale(i)*fac%scale(j)
+            end do
+            do k = 1, nl
+                p = p + 1
+                rowidx(p) = n + k
+                val(p) = border(j, k)*fac%scale(n + k)*fac%scale(j)
+            end do
+            colptr(j + 1) = p + 1
+        end do
+        do k = 1, nl
+            do i = k, nl
+                p = p + 1
+                rowidx(p) = n + i
+                val(p) = corner(i, k)*fac%scale(n + i)*fac%scale(n + k)
+            end do
+            colptr(n + k + 1) = p + 1
+        end do
+        fac%solver%backend_id = FORTSPARSE_BACKEND_NATIVE
+        fac%solver%options%symmetry = FORTSPARSE_SYM_INDEFINITE
+        fac%solver%options%triangle = FORTSPARSE_TRIANGLE_LOWER
+        fac%solver%options%ordering = FORTSPARSE_ORDER_NATURAL
+        call sparse_refactor(fac%solver, nn, nn, nz, colptr, rowidx, val, sst)
+        call sparse_inertia(fac%solver, signs(1), signs(2), signs(3), reliability, ist)
+        if (status_ok(ist)) then
+            fac%inertia = int(signs)
+            fac%reliable = reliability == FORTSPARSE_INERTIA_RELIABLE
+        end if
+        if (.not. status_ok(sst) .or. .not. status_ok(ist)) return
+        if (fac%inertia(2) > 0) return
+        status = SF_OK
+    end subroutine
+
+    subroutine indefinite_solve(fac, b, x, xl, status)
+        !! K (x, xl) = (b, 0) on the factor of indefinite_factor; xl the lambda
+        !! part (harmonic lambda only)
+        type(indefinite_factor_t), intent(inout) :: fac
+        real(dp), intent(in) :: b(:)
+        real(dp), intent(out) :: x(:), xl(:)
+        integer, intent(out) :: status
+        type(fortsparse_status_t) :: sst
+        real(dp) :: rhs(fac%n + fac%nl), sol(fac%n + fac%nl)
+        status = SF_SINGULAR
+        rhs = 0
+        rhs(1:fac%n) = fac%scale(1:fac%n)*b
+        call sparse_solve(fac%solver, rhs, sol, sst)
+        if (.not. status_ok(sst)) return
+        sol = fac%scale*sol
+        if (.not. all(ieee_is_finite(sol))) return
+        x = sol(1:fac%n)
+        if (fac%nl > 0) xl = sol(fac%n + 1:)
+        status = SF_OK
+    end subroutine
+
+    subroutine sf_map_inertia(map, negative, zero, reliable, status)
+        !! Inertia of the exact Hessian of the reduced energy min_lambda W
+        !! over the free R, Z coefficients at map (lambda at its minimum). With
+        !! K = [A B; B^T C] the Hessian of W and C = H_lambda,lambda positive
+        !! definite (checked by Cholesky), Haynsworth's inertia additivity
+        !!     In(K) = In(C) + In(A - B C^-1 B^T)
+        !! gives the negative and zero counts of the reduced Hessian as those
+        !! of K. The axis and boundary conditions are eliminated by the
+        !! regular basis, so the count is the one on the constraint null space.
+        type(sf_map_t), intent(in) :: map
+        integer, intent(out) :: negative, zero
+        logical, intent(out) :: reliable
+        integer, intent(out) :: status
+        type(indefinite_factor_t) :: fac
+        real(dp), allocatable :: ab(:, :), border(:, :), corner(:, :), c(:, :)
+        integer :: n, kd, info
+        negative = -1; zero = -1; reliable = .false.
+        status = SF_BAD_INPUT
+        if (.not. map%harmonic) return
+        n = map%nbasis*map%nband*map%nmode
+        kd = (map%degree + 1)*map%nband*map%nmode - 1
+        allocate (ab(kd + 1, n), border(n, map%nmode), corner(map%nmode, map%nmode))
+        call sf_map_hessian(map, ab, .false., border, corner)
+        c = corner
+        call dpotrf('L', map%nmode, c, map%nmode, info)
+        status = SF_SINGULAR
+        if (info /= 0) return
+        call indefinite_factor(map, ab, fac, status, border, corner)
+        negative = fac%inertia(1); zero = fac%inertia(2); reliable = fac%reliable
+        if (negative < 0) status = SF_SINGULAR
     end subroutine
 
     pure real(dp) function next_delta(opt, delta) result(next)
