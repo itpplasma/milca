@@ -223,6 +223,21 @@ Newton (`sf_map_solve` with a boundary force):
   through the truncation of the relabelled spectrum.
 - A step is accepted when it lowers that norm.
 
+With `free_solver = 'trust'` the boundary minimises $W+e$ instead, $e=V-E$
+the exterior energy at fixed coil currents and circulation up to a constant,
+
+$$E=-\tfrac12\oint_\Gamma u\,B_e\cdot n\,dA,\qquad V=\tfrac12\int_S|B_e|^2\,dV,\qquad X=P+s(\Gamma-P),\quad P=A+\tfrac12(\Gamma_0-A),$$
+
+$S$ the shell swept from $P$ to $\Gamma$ in each plane, $A$ the centre curve of
+the filament and $\Gamma_0$ the boundary at the start of the solve. The part of
+the plasma inside $P$, where the filament field is singular, adds a constant
+to $V$ and is never formed, so the integrand over $S$ is smooth and 16 Gauss
+points in $s$ resolve it. A cut-off band around the filament in a volume swept
+from the filament moves with $\Gamma$, and its quadrature error entered the
+gradient at a level that no grid refinement removed. The gradient of $e$ is
+exact for the discrete $V$ and agrees with the force (F2) as the grid is
+refined.
+
 ### Convergence statement of the pressure-balance Newton
 
 The run prints, and `summary.json` holds as `boundary_correction_m` and
