@@ -48,7 +48,9 @@ The spline-Fourier modes take stellarator-symmetric decks only, so
 `issan_sheared` runs on the triangle map, VMEC++, DESC and GVEC. DESC and
 GVEC take the boundary orientation, flux sign and axis guess from a VMEC++
 wout of the deck and then start from their own initial guess
-([checks](../flux-map-standard/checks/)).
+([checks](../flux-map-standard/checks/)). Without a converged VMEC++ run, a
+300-iteration VMEC++ run at ns 16 supplies these conventions
+(`conventions_wout.py`).
 
 ## Measures
 

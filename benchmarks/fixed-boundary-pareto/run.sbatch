@@ -18,7 +18,8 @@ D=$B/decks/$c; W=$B/runs/$c/$k
 deck=$(ls "$D"/input.* | head -1)
 rm -rf "$W"; mkdir -p "$W/out"; cd "$W"
 { hostname; lscpu | grep -m1 'Model name'; git -C "$S" rev-parse HEAD; } > host.txt
-timed() { $PYV "$H/timed.py" "$W/timing.json" "$W/run.log" -- "$GUARD" "$GUARD_GIB" "$@"; }
+# the guard polls every few seconds, so it stays outside the timed command
+timed() { "$GUARD" "$GUARD_GIB" $PYV "$H/timed.py" "$W/timing.json" "$W/run.log" -- "$@" > guard.log 2>&1; }
 
 milca() {  # namelist keys for nested_input
     $X/milca_import --format vmec "$deck" nested.nml > import.log 2>&1 || return 3
@@ -40,6 +41,8 @@ wout() {  # converged VMEC++ wout of the case (conventions and boundary of DESC,
     for v in V3 V4 V2 V1; do
         [ -f "$B/runs/$c/vmecpp-$v/out/wout.nc" ] && { echo "$B/runs/$c/vmecpp-$v/out/wout.nc"; return; }
     done
+    $PYV "$H/conventions_wout.py" "$deck" "$W/conventions_wout.nc" > conventions.log 2>&1 \
+        && echo "$W/conventions_wout.nc"
 }
 
 case $k in
