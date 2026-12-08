@@ -87,16 +87,17 @@ def main():
             d = meta[c][s]['dmin_over_a']
             ax.set_title(f'{c}, {s} (filament {d:.2f} a from S)', fontsize=9)
             ax.spines[['top', 'right']].set_visible(False)
-            ax.set_ylim(1e-12, 10)
+            ax.set_ylim(1e-15, 10)
             if i == len(SETS) - 1:
                 ax.set_xlabel('setup + solve [s]')
             if j == 0:
                 ax.set_ylabel(r'max $|B_t|$ / $B_{\rm ref}$')
-    threads = sorted({int(q['threads']) for q in runs if not math.isnan(q['threads'])})
-    fig.suptitle(f'Exterior Neumann problem, error against wall time ({threads} threads, one exclusive node per ladder)',
-                 fontsize=10)
-    axs[0, 0].legend(frameon=False, fontsize=7, loc='lower left')
-    fig.tight_layout()
+    threads = ', '.join(str(t) for t in sorted({int(q['threads']) for q in runs if not math.isnan(q['threads'])}))
+    fig.suptitle(f'Exterior Neumann problem: error against wall time on {threads} threads, '
+                 'all methods of a surface on one node', fontsize=10)
+    handles = {h.get_label(): h for ax in axs.flat for h in ax.get_lines() if not h.get_label().startswith('_')}
+    fig.legend(handles.values(), handles.keys(), frameon=False, fontsize=8, loc='lower center', ncol=5)
+    fig.tight_layout(rect=(0, 0.04, 1, 1))
     fig.savefig(out + '.png', dpi=150)
     open(out + '-fronts.txt', 'w').write('\n'.join(fronts) + '\n')
     with open(out + '-budget.md', 'w') as f:

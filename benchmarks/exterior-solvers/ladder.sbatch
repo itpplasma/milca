@@ -19,7 +19,7 @@ mapfile -t blocks < <(lscpu -p=CPU,CORE,CACHE | grep -v '^#' | python3 -c "
 import sys
 l3 = {}
 for line in sys.stdin:
-    cpu, core, cache = line.strip().split(',')
+    f = line.strip().split(','); cpu, core, cache = f[0], f[1], f[-1]
     l3.setdefault(cache.split(':')[-1], {}).setdefault(core, cpu)
 groups = [list(c.values()) for c in l3.values()]
 if min(map(len, groups)) >= 8:
