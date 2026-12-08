@@ -126,6 +126,12 @@ $$\min_{\rho\in[\rho_{e-1},\rho_e]}J\ \ge\ \min_j\beta_j . \tag{19}$$
 
 `sf_map_fold_check` evaluates (19) on an angular grid twice as fine as the quadrature, halving an inconclusive segment by de Casteljau up to six times. A Newton trial that fails it is rejected and damped, a folded start fails, and a folded converged map ends the app with exit 1. A map positive at every Gauss point but folded between two of them is flagged.
 
+**Fold barrier.** $W$ is singular only where $J$ vanishes at a quadrature point, while (19) also covers $\rho=1$ and the angles between quadrature points, so a minimisation of the free boundary can run into a fold there at finite energy. The trust-region solve (`sf_trust_solve`) therefore follows the minimisers of
+
+$$F+\mu B,\qquad B=\sum_q w_q\,(-\log J_q), \tag{20}$$
+
+with $F$ the free-boundary energy and $q$ the points of (19), the $3p$ Chebyshev nodes and the outer end of every element on its angular grid, $w_q$ the element width over $3p+1$ times the angular weight. Stage $k$ starts with $\mu_k|\nabla B|=t_k|\nabla F|$ and ends at $|\nabla(F+\mu_kB)|\le t_k|\nabla F|$, both gradients taken at the start, with $t_1=10^{-1}$ and $t_{k+1}=\min(t_k/10,\,t_k^{3/2})$. The last stage has $\mu=0$, so the returned state minimises $F$ itself. $B$ is finite wherever (19) passes, and $-\log J$ with its exact gradient and Hessian comes from `gen/gen_spline_fourier_map.f90`.
+
 ## GVEC conventions
 
 GVEC's $\zeta=-\varphi$, so a GVEC Fourier mode $(m,n_G)$ is $(m,-n_G/N)$ here, an
@@ -475,6 +481,8 @@ a fixed boundary.
 - GVEC, github.com/itpplasma/gvec at 5fff2dbda36d0048e587c85ea678a6488b68373d,
   MIT licence: `docs/user/theory.md` (representation, axis conditions,
   quadrature) and the trace fixtures of the matching cases.
+- J. Nocedal and S. J. Wright, Numerical Optimization, 2nd ed., Springer
+  (2006), ch. 19: the log-barrier path (20) with a decreasing barrier weight.
 - simsopt, github.com/itpplasma/simsopt at 631cbe7361927a4800691645b5cc86a9abeab95c, MIT
   licence: `tests/test_files/input.W7-X_standard_configuration` and
   `input.W7-X_without_coil_ripple_beta0p05_d23p4_tm` with its reference wout.
