@@ -827,9 +827,11 @@ contains
         type(sf_mgrid_field_t) :: coils
         type(mgrid_t) :: grid
         type(flux_surface_report_t) :: closure
-        real(dp), allocatable :: r(:, :), z(:, :), cs(:, :), sn(:, :)
-        real(dp) :: align, flux, loss, weight
+        type(sf_map_t) :: change
+        real(dp), allocatable :: r(:, :), z(:, :), rb(:, :), zb(:, :), cs(:, :), sn(:, :)
+        real(dp) :: align, flux, loss, weight, rc, zs, bound, axis_r(0:sf%ntor), axis_z(0:sf%ntor)
         integer :: local, mc, nc, nt, np, k
+        logical :: folded
         if (any(pressure /= 0) .or. any(pressure_values /= 0)) &
             call fail('free_closure = flux_surface needs zero pressure')
         call mgrid_read(trim(mgrid_file), grid, local, message)
@@ -859,26 +861,45 @@ contains
         end do
         call flux_surface_toroidal_flux(coils, nfp, r, z, flux, local)
         if (local /= 0) call fail('flux_surface: the start boundary sections are not star-shaped')
-        call flux_surface_boundary(coils, nfp, mc, nc, sign(phiedge, flux), r, z, closure, &
-            tolerance=1.0e-8_dp)
-        print '(a,i0,a,i0,a,es9.2,a,es9.2)', 'flux-surface closure: status ', closure%status, &
-            ', Newton steps ', closure%iterations, ', last correction (m) ', closure%correction, &
-            ', h ', closure%h
+        call flux_surface_boundary(coils, nfp, mc, nc, sign(phiedge, flux), r, z, closure)
+        print '(a,i0,a,i0,a,i0,a,es9.2)', 'flux-surface closure: status ', closure%status, &
+            ', trust-region steps ', closure%iterations, ' (rejected ', closure%rejected, &
+            '), last correction (m) ', closure%correction
         print '(a,es9.2,a,es9.2,a,es13.6)', 'flux-surface closure: rms B.n/|B| ', &
             closure%normal_field_start, ' -> ', closure%normal_field, ', toroidal flux (Wb) ', closure%flux
-        if (closure%status /= FS_OK) call fail('flux_surface: the boundary Newton did not converge')
-        loss = 0
+        if (closure%status /= FS_OK) call fail('flux_surface: the closure did not converge')
+        ! the interior follows the boundary change with the rho^m map of
+        ! sf_map_initial, as in the shape continuation, and starts again from
+        ! the new boundary where that folds (CTH-like start 6 cm off)
+        rb = r; zb = z
+        change = sf
         do k = 1, sf%nmode
             call flux_surface_mode(sf%m(k), sf%n(k), cs, sn)
             weight = merge(1.0_dp, 2.0_dp, k == 1)/(nt*np)
-            sf%y(sf%nbasis, k, SF_R) = weight*sum(r*cs)
-            sf%y(sf%nbasis, k, SF_Z) = weight*sum(z*sn)
-            r = r - sf%y(sf%nbasis, k, SF_R)*cs
-            z = z - sf%y(sf%nbasis, k, SF_Z)*sn
+            rc = weight*sum(r*cs); zs = weight*sum(z*sn)
+            change%y(sf%nbasis, k, SF_R) = rc - sf%y(sf%nbasis, k, SF_R)
+            change%y(sf%nbasis, k, SF_Z) = zs - sf%y(sf%nbasis, k, SF_Z)
+            r = r - rc*cs
+            z = z - zs*sn
         end do
+        axis_r = 0; axis_z = 0
+        call sf_map_initial(change, axis_r, axis_z, local)
+        if (local /= SF_OK) call fail('flux_surface: initial map')
+        sf%y(:, :, SF_R:SF_Z) = sf%y(:, :, SF_R:SF_Z) + change%y(:, :, SF_R:SF_Z)
+        call sf_map_fold_check(sf, folded, bound)
+        if (folded) then
+            call sf_map_centroid_axis(sf, axis_r, axis_z)
+            call sf_map_initial(sf, axis_r, axis_z, local)
+            if (local /= SF_OK) call fail('flux_surface: initial map')
+            call sf_map_fold_check(sf, folded, bound)
+            if (folded) then
+                call sf_map_initial(sf, axis_r, axis_z, local, straight=.true.)
+                if (local /= SF_OK) call fail('flux_surface: initial map')
+            end if
+        end if
         loss = maxval(hypot(r, z))
         print '(a,es9.2)', 'flux-surface closure: largest distance left out by the map modes (m) ', loss
-        call flux_surface_export(r, z)
+        call flux_surface_export(rb, zb, r, z)
         ! same gradient scale as the solve at the deck's boundary
         weight = sf_report%initial_gradient
         call sf_map_solve(sf, tolerance, max_iterations, sf_report, solve_status, verbose=sf_verbose(), &
@@ -900,14 +921,23 @@ contains
         end do
     end subroutine
 
-    subroutine flux_surface_export(dr, dz)
-        ! MILCA_NESTED_EXPORT=DIR: the part of the flux surface outside the map modes
-        real(dp), intent(in) :: dr(:, :), dz(:, :)
+    subroutine flux_surface_export(r, z, dr, dz)
+        ! MILCA_NESTED_EXPORT=DIR: the flux surface, and its part outside the map modes
+        real(dp), intent(in) :: r(:, :), z(:, :), dr(:, :), dz(:, :)
         character(512) :: dir
         integer :: length, unit, i, j
         call get_environment_variable('MILCA_NESTED_EXPORT', dir, length)
         if (length == 0) return
         call execute_command_line('mkdir -p '//trim(dir))
+        open (newunit=unit, file=trim(dir)//'/flux_surface.txt', status='replace', action='write')
+        write (unit, '(a)') '# phi theta R Z (m): the flux surface of the closure'
+        do j = 1, size(r, 2)
+            do i = 1, size(r, 1)
+                write (unit, '(4es24.15)') 2*pi*(j - 1)/(nfp*size(r, 2)), 2*pi*(i - 1)/size(r, 1), &
+                    r(i, j), z(i, j)
+            end do
+        end do
+        close (unit)
         open (newunit=unit, file=trim(dir)//'/flux_surface_remainder.txt', status='replace', action='write')
         write (unit, '(a)') '# theta phi dR dZ (m): flux surface minus the boundary held by the map'
         do j = 1, size(dr, 2)

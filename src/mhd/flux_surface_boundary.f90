@@ -2,160 +2,319 @@
 !> (docs/resonant-boundary-certificate.md, equations (2) to (4)).
 !>
 !> The boundary is sampled as R(theta_i, phi_j), Z(theta_i, phi_j) on a uniform
-!> grid over one field period. With N = x_theta x x_phi and the exterior field
-!> B = B^theta x_theta + B^phi x_phi + (B.N) N/|N|^2, one Newton step of
-!> B.N = 0 at prescribed enclosed toroidal flux solves
-!>   d_theta(|N| B^theta w) + d_phi(|N| B^phi w) = B.N,   delta Phi(w) = Phi_0 - Phi
-!> for the displacement w along N/|N| by Fourier least squares and moves every
-!> point in its poloidal plane. The Jacobian has the singular values
-!> Phi' |m iota - n|, against (m iota - n)^2 for pressure balance.
-!> The report carries the last Newton correction in metres and the computed
-!> Kantorovich estimate h = 2 |w_{k+1}|/|w_k|. Both are estimates, not enclosures.
+!> grid over one field period. Each point moves on the ray from the centroid c_j
+!> of its start section through its start position x_0,
+!>   (R, Z) = x_0 + w e,   e = (x_0 - c_j)/|x_0 - c_j|,   w = sum_k c_k {cos, sin}(m theta - k nfp phi),
+!> so sections stay star-shaped about c_j while w > -|x_0 - c_j|, and the points keep
+!> the smooth angular distribution of the start. The coefficients c minimise |F|^2,
+!>   F_ij = B.N/(sum |B|^2 |N|^2)_0^(1/2),   F_last = (Phi - Phi_0)/|Phi_0|,
+!> N = x_theta x x_phi from spectral derivatives, Phi the enclosed toroidal flux
+!> and the subscript 0 the start, by the trust-region Levenberg-Marquardt method
+!> of fortopt with the exact Jacobian
+!>   d(B.N) = (grad B dx).N + B.(dx_theta x x_phi + x_theta x dx_phi)
+!> and the exact first variation of the discrete flux integral, both from the
+!> field gradient of sf_external_field_t%field_jacobian. A trial on which a
+!> section is not star-shaped or leaves the field grid is rejected.
+!> The report carries the largest change of w in the last accepted step.
 module milca_flux_surface_boundary
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_spline_fourier_free_boundary, only: sf_external_field_t
+    use fortopt_residual_problem, only: residual_problem_t, OPT_OK, OPT_DOMAIN, OPT_FAILED
+    use fortopt_levenberg_marquardt, only: levenberg_marquardt, lm_options_t, lm_result_t, &
+        TR_CONVERGED, TR_START_FAILED, TR_EVALUATION_FAILED
     implicit none
     private
     public :: flux_surface_report_t, flux_surface_boundary, flux_surface_toroidal_flux
-    public :: FS_OK, FS_NOT_CONVERGED, FS_NOT_CONTRACTING, FS_NOT_STAR_SHAPED, FS_SOLVE_FAILED, &
-        FS_FIELD_FAILED
+    public :: flux_surface_problem_t, flux_surface_problem_init
+    public :: FS_OK, FS_NOT_CONVERGED, FS_NOT_STAR_SHAPED, FS_SOLVE_FAILED, FS_FIELD_FAILED
 
-    integer, parameter :: FS_OK = 0, FS_NOT_CONVERGED = 1, FS_NOT_CONTRACTING = 2, &
-        FS_NOT_STAR_SHAPED = 3, FS_SOLVE_FAILED = 4, FS_FIELD_FAILED = 5
+    integer, parameter :: FS_OK = 0, FS_NOT_CONVERGED = 1, FS_NOT_STAR_SHAPED = 3, &
+        FS_SOLVE_FAILED = 4, FS_FIELD_FAILED = 5
+    integer, parameter :: nrho = 16
     real(dp), parameter :: pi = acos(-1.0_dp)
 
     type :: flux_surface_report_t
         integer :: status = FS_NOT_CONVERGED
-        integer :: iterations = 0
-        !> largest |w| of the last Newton step (m)
+        !> trust-region iterations and rejected trial steps
+        integer :: iterations = 0, rejected = 0
+        !> largest change of w in the last accepted step (m)
         real(dp) :: correction = huge(1.0_dp)
-        !> 2 |w_k|/|w_{k-1}| of the last two steps; below 1/2 inside the Kantorovich region
-        real(dp) :: h = huge(1.0_dp)
         !> rms of B.n/|B| on the start and on the final boundary
         real(dp) :: normal_field_start = 0.0_dp, normal_field = 0.0_dp
         !> enclosed toroidal flux of the field on the final boundary
         real(dp) :: flux = 0.0_dp
     end type flux_surface_report_t
 
+    !> F(c) and its Jacobian; c are the coefficients of w
+    type, extends(residual_problem_t) :: flux_surface_problem_t
+        class(sf_external_field_t), pointer :: field => null()
+        integer :: nfp = 1, nt = 0, np = 0, nb = 0
+        real(dp) :: target_flux = 0.0_dp, normal_scale = 1.0_dp
+        real(dp), allocatable :: r0(:, :), z0(:, :), er(:, :), ez(:, :), w(:, :)
+        real(dp), allocatable :: basis(:, :, :), dth(:, :), dph(:, :)
+        !> of the last residual call: 0, 1 a section not star-shaped, 2 field failed
+        integer :: info = 0
+        real(dp) :: flux = 0.0_dp, normal_field = 0.0_dp, correction = huge(1.0_dp)
+    contains
+        procedure :: residual_count => problem_residual_count
+        procedure :: residual => problem_residual
+        procedure :: jacobian => problem_jacobian
+        procedure :: accepted => problem_accepted
+    end type flux_surface_problem_t
+
 contains
 
-    !> Newton iteration on (r, z), shape (ntheta, nphi) with even ntheta and nphi,
+    !> Closure on (r, z), shape (ntheta, nphi) with even ntheta and nphi,
     !> displacement modes cos, sin(m theta - k nfp phi), m <= mpol, |k| <= ntor.
+    !> tolerance: More's relative reduction and step tolerance (default 1e-10).
     subroutine flux_surface_boundary(field, nfp, mpol, ntor, target_flux, r, z, report, tolerance, max_iterations)
-        class(sf_external_field_t), intent(in) :: field
+        class(sf_external_field_t), intent(in), target :: field
         integer, intent(in) :: nfp, mpol, ntor
         real(dp), intent(in) :: target_flux
         real(dp), intent(inout) :: r(:, :), z(:, :)
         type(flux_surface_report_t), intent(out) :: report
         real(dp), intent(in), optional :: tolerance
         integer, intent(in), optional :: max_iterations
-        real(dp), allocatable :: dth(:, :), dph(:, :), a(:, :), rhs(:, :), basis(:, :, :), work(:)
-        real(dp), allocatable :: rt(:, :), zt(:, :), rp(:, :), zp(:, :), bn(:, :), ct(:, :), cp(:, :)
-        real(dp), allocatable :: slide(:, :), fluxw(:, :), b(:, :), w(:, :), nr(:, :), nz(:, :)
-        real(dp) :: tol, flux, weight, previous, lwork(1), n3(3), norm, bt, bp, gtt, gtp, gpp, det, orient
-        integer :: nt, np, nb, itmax, it, i, j, k, col, info, rows
-        interface
-            subroutine dgels(trans, m, n, nrhs, a, lda, b, ldb, work, lwork, info)
-                import :: dp
-                character, intent(in) :: trans
-                integer, intent(in) :: m, n, nrhs, lda, ldb, lwork
-                real(dp), intent(inout) :: a(lda, *), b(ldb, *)
-                real(dp), intent(out) :: work(*)
-                integer, intent(out) :: info
-            end subroutine dgels
-        end interface
+        type(flux_surface_problem_t) :: problem
+        type(lm_options_t) :: options
+        type(lm_result_t) :: result
+        real(dp), allocatable :: c(:), f(:)
+        integer :: status
+
+        call flux_surface_problem_init(problem, field, nfp, mpol, ntor, target_flux, r, z)
+        allocate (c(problem%nb), f(problem%residual_count()))
+        c = 0
+        call problem%residual(c, f, status)
+        report%normal_field_start = problem%normal_field
+        if (status /= OPT_OK) then
+            report%status = merge(FS_NOT_STAR_SHAPED, FS_FIELD_FAILED, problem%info == 1)
+            return
+        end if
+        options%reduction_tolerance = 1.0e-10_dp
+        if (present(tolerance)) options%reduction_tolerance = tolerance
+        options%step_tolerance = options%reduction_tolerance
+        options%max_iterations = 100
+        if (present(max_iterations)) options%max_iterations = max_iterations
+        call levenberg_marquardt(problem, c, options, result)
+        report%iterations = result%iterations
+        report%rejected = result%rejected
+        report%correction = problem%correction
+        call problem%residual(c, f, status)
+        r = problem%r0 + problem%w*problem%er
+        z = problem%z0 + problem%w*problem%ez
+        report%normal_field = problem%normal_field
+        report%flux = problem%flux
+        if (result%status == TR_CONVERGED) then
+            report%status = FS_OK
+        else if (result%status == TR_EVALUATION_FAILED .or. result%status == TR_START_FAILED) then
+            report%status = FS_SOLVE_FAILED
+        else
+            report%status = FS_NOT_CONVERGED
+        end if
+    end subroutine flux_surface_boundary
+
+    !> The residual problem at the start boundary (r, z); field must outlive it.
+    subroutine flux_surface_problem_init(problem, field, nfp, mpol, ntor, target_flux, r, z)
+        type(flux_surface_problem_t), intent(out) :: problem
+        class(sf_external_field_t), intent(in), target :: field
+        integer, intent(in) :: nfp, mpol, ntor
+        real(dp), intent(in) :: target_flux, r(:, :), z(:, :)
+        real(dp), allocatable :: rt(:, :), zt(:, :), rp(:, :), zp(:, :), b(:, :), rho(:, :)
+        real(dp) :: n3(3)
+        integer :: nt, np, i, j, status
 
         nt = size(r, 1); np = size(r, 2)
-        tol = 1.0e-9_dp; if (present(tolerance)) tol = tolerance
-        itmax = 20; if (present(max_iterations)) itmax = max_iterations
-        nb = 2*(mpol*(2*ntor + 1) + ntor) + 1
-        rows = nt*np + 1
-        allocate (dth(nt, nt), dph(np, np), a(rows, nb), rhs(rows, 1), basis(nt, np, nb))
-        allocate (rt(nt, np), zt(nt, np), rp(nt, np), zp(nt, np), bn(nt, np), ct(nt, np), cp(nt, np))
-        allocate (slide(nt, np), fluxw(nt, np), b(3, nt*np), w(nt, np), nr(nt, np), nz(nt, np))
-        call fourier_derivative(nt, 1.0_dp, dth)
-        call fourier_derivative(np, real(nfp, dp), dph)
-        call displacement_basis(nt, np, mpol, ntor, basis)
-        previous = huge(1.0_dp)
-        do it = 1, itmax + 1
-            call flux_surface_toroidal_flux(field, nfp, r, z, flux, info)
-            if (info /= 0) then
-                report%status = merge(FS_NOT_STAR_SHAPED, FS_FIELD_FAILED, info == 1)
-                return
-            end if
-            rt = matmul(dth, r); zt = matmul(dth, z)
-            rp = matmul(r, transpose(dph)); zp = matmul(z, transpose(dph))
-            call sample(field, nfp, r, z, b, info)
-            if (info /= 0) then
-                report%status = FS_FIELD_FAILED
-                return
-            end if
-            orient = sign(1.0_dp, sum(r*zt - z*rt))
+        problem%field => field
+        problem%nfp = nfp; problem%nt = nt; problem%np = np
+        problem%nb = 2*(mpol*(2*ntor + 1) + ntor) + 1
+        problem%target_flux = target_flux
+        allocate (problem%dth(nt, nt), problem%dph(np, np), problem%basis(nt, np, problem%nb))
+        allocate (b(3, nt*np))
+        call fourier_derivative(nt, 1.0_dp, problem%dth)
+        call fourier_derivative(np, real(nfp, dp), problem%dph)
+        call displacement_basis(nt, np, mpol, ntor, problem%basis)
+        problem%r0 = r; problem%z0 = z
+        allocate (problem%er(nt, np), problem%ez(nt, np), problem%w(nt, np))
+        problem%w = 0
+        do j = 1, np
+            problem%er(:, j) = r(:, j) - sum(r(:, j))/nt
+            problem%ez(:, j) = z(:, j) - sum(z(:, j))/nt
+        end do
+        rho = hypot(problem%er, problem%ez)
+        problem%er = problem%er/rho
+        problem%ez = problem%ez/rho
+        call tangents(problem, r, z, rt, zt, rp, zp)
+        call sample(field, nfp, r, z, b, status)
+        problem%normal_scale = 1
+        if (status == 0) then
+            problem%normal_scale = 0
             do j = 1, np
                 do i = 1, nt
-                    k = i + (j - 1)*nt
-                    ! cylindrical components of N = x_theta x x_phi, x_theta = (R_t, 0, Z_t), x_phi = (R_p, R, Z_p)
-                    n3 = [-zt(i, j)*r(i, j), zt(i, j)*rp(i, j) - rt(i, j)*zp(i, j), rt(i, j)*r(i, j)]
-                    norm = norm2(n3)
-                    bn(i, j) = dot_product(b(:, k), n3)
-                    gtt = rt(i, j)**2 + zt(i, j)**2
-                    gtp = rt(i, j)*rp(i, j) + zt(i, j)*zp(i, j)
-                    gpp = rp(i, j)**2 + r(i, j)**2 + zp(i, j)**2
-                    bt = b(1, k)*rt(i, j) + b(3, k)*zt(i, j)
-                    bp = b(1, k)*rp(i, j) + b(2, k)*r(i, j) + b(3, k)*zp(i, j)
-                    det = gtt*gpp - gtp**2
-                    ct(i, j) = norm*(gpp*bt - gtp*bp)/det
-                    cp(i, j) = norm*(gtt*bp - gtp*bt)/det
-                    ! outward unit normal of the section curve, and metres along it per metre along N/|N|
-                    nr(i, j) = orient*zt(i, j)/sqrt(gtt); nz(i, j) = -orient*rt(i, j)/sqrt(gtt)
-                    slide(i, j) = norm/(n3(1)*nr(i, j) + n3(3)*nz(i, j))
-                    ! change of the section area times B_phi per unit w
-                    fluxw(i, j) = b(2, k)*slide(i, j)*sqrt(gtt)*2*pi/(nt*np)
-                    w(i, j) = bn(i, j)/(norm*norm2(b(:, k)))
+                    n3 = normal(r(i, j), rt(i, j), zt(i, j), rp(i, j), zp(i, j))
+                    problem%normal_scale = problem%normal_scale + &
+                        sum(b(:, i + (j - 1)*nt)**2)*sum(n3**2)
                 end do
             end do
-            report%normal_field = sqrt(sum(w**2)/(nt*np))
-            if (it == 1) report%normal_field_start = report%normal_field
-            report%flux = flux
-            if (it > itmax) exit
-            do col = 1, nb
-                a(1:nt*np, col) = reshape(matmul(dth, ct*basis(:, :, col)) &
-                    + matmul(cp*basis(:, :, col), transpose(dph)), [nt*np])
-                a(rows, col) = sum(fluxw*basis(:, :, col))
+            problem%normal_scale = sqrt(problem%normal_scale)
+        end if
+    end subroutine flux_surface_problem_init
+
+    integer function problem_residual_count(self)
+        class(flux_surface_problem_t), intent(inout) :: self
+        problem_residual_count = self%nt*self%np + 1
+    end function problem_residual_count
+
+    subroutine problem_residual(self, x, f, status)
+        class(flux_surface_problem_t), intent(inout) :: self
+        real(dp), intent(in) :: x(:)
+        real(dp), intent(out) :: f(:)
+        integer, intent(out) :: status
+        real(dp), allocatable :: r(:, :), z(:, :), rt(:, :), zt(:, :), rp(:, :), zp(:, :), b(:, :)
+        real(dp) :: n3(3), ratio
+        integer :: nt, np, i, j, k, info
+
+        nt = self%nt; np = self%np
+        call boundary(self, x, r, z)
+        f = 0
+        call flux_surface_toroidal_flux(self%field, self%nfp, r, z, self%flux, self%info)
+        status = OPT_DOMAIN
+        if (self%info /= 0) return
+        allocate (b(3, nt*np))
+        call sample(self%field, self%nfp, r, z, b, info)
+        if (info /= 0) then
+            self%info = 2
+            return
+        end if
+        call tangents(self, r, z, rt, zt, rp, zp)
+        ratio = 0
+        do j = 1, np
+            do i = 1, nt
+                k = i + (j - 1)*nt
+                n3 = normal(r(i, j), rt(i, j), zt(i, j), rp(i, j), zp(i, j))
+                f(k) = dot_product(b(:, k), n3)/self%normal_scale
+                ratio = ratio + (dot_product(b(:, k), n3)/(norm2(b(:, k))*norm2(n3)))**2
             end do
-            rhs(1:nt*np, 1) = reshape(bn, [nt*np])
-            ! the weighted flux row fixes the step to the neighbouring flux surface
-            weight = 1.0e4_dp*sqrt(sum(a(1:nt*np, :)**2)/nb)/max(norm2(a(rows, :)), tiny(1.0_dp))
-            a(rows, :) = weight*a(rows, :)
-            rhs(rows, 1) = weight*(target_flux - flux)
-            call dgels('N', rows, nb, 1, a, rows, rhs, rows, lwork, -1, info)
-            allocate (work(int(lwork(1))))
-            call dgels('N', rows, nb, 1, a, rows, rhs, rows, work, size(work), info)
-            deallocate (work)
-            if (info /= 0) then
-                report%status = FS_SOLVE_FAILED
-                return
-            end if
-            w = 0
-            do col = 1, nb
-                w = w + rhs(col, 1)*basis(:, :, col)
-            end do
-            r = r + w*slide*nr
-            z = z + w*slide*nz
-            report%iterations = it
-            report%correction = maxval(abs(w))
-            report%h = 2*report%correction/previous
-            if (report%correction <= tol) then
-                report%status = FS_OK
-            else if (it > 2 .and. report%h >= 2.0_dp) then
-                report%status = FS_NOT_CONTRACTING
-                return
-            end if
-            ! one more pass evaluates the final boundary without a step
-            if (report%status == FS_OK) itmax = it
-            previous = report%correction
         end do
-    end subroutine flux_surface_boundary
+        self%normal_field = sqrt(ratio/(nt*np))
+        f(nt*np + 1) = (self%flux - self%target_flux)/abs(self%target_flux)
+        status = OPT_OK
+    end subroutine problem_residual
+
+    !> dF/dc at the point of the last residual call
+    subroutine problem_jacobian(self, x, jac, status)
+        class(flux_surface_problem_t), intent(inout) :: self
+        real(dp), intent(in) :: x(:)
+        real(dp), intent(out) :: jac(:, :)
+        integer, intent(out) :: status
+        real(dp), allocatable :: r(:, :), z(:, :), rt(:, :), zt(:, :), rp(:, :), zp(:, :)
+        real(dp), allocatable :: pts(:, :), b(:, :), gb(:, :, :), gr(:, :), gz(:, :)
+        real(dp), allocatable :: cr(:, :), cz(:, :), crt(:, :), czt(:, :), crp(:, :), czp(:, :)
+        real(dp), allocatable :: dr(:, :), dz(:, :)
+        real(dp) :: phi, bc(3), dbr(3), dbz(3), n3(3), u(3), v(3)
+        integer :: nt, np, i, j, k, col
+
+        nt = self%nt; np = self%np
+        call boundary(self, x, r, z)
+        call tangents(self, r, z, rt, zt, rp, zp)
+        allocate (pts(3, nt*np), b(3, nt*np), gb(3, 3, nt*np))
+        allocate (cr(nt, np), cz(nt, np), crt(nt, np), czt(nt, np), crp(nt, np), czp(nt, np))
+        do j = 1, np
+            phi = 2*pi*(j - 1)/(self%nfp*np)
+            do i = 1, nt
+                pts(:, i + (j - 1)*nt) = [r(i, j)*cos(phi), r(i, j)*sin(phi), z(i, j)]
+            end do
+        end do
+        call self%field%field_jacobian(pts, b, gb, status)
+        if (status /= 0) then
+            status = OPT_FAILED
+            return
+        end if
+        ! d(B.N) = cr dR + cz dZ + crt dR_theta + czt dZ_theta + crp dR_phi + czp dZ_phi with
+        ! dx_theta = (dR_theta, 0, dZ_theta) and dx_phi = (dR_phi, dR, dZ_phi)
+        do j = 1, np
+            phi = 2*pi*(j - 1)/(self%nfp*np)
+            do i = 1, nt
+                k = i + (j - 1)*nt
+                call cylindrical_jet(phi, b(:, k), gb(:, :, k), bc, dbr, dbz)
+                n3 = normal(r(i, j), rt(i, j), zt(i, j), rp(i, j), zp(i, j))
+                u = cross([rp(i, j), r(i, j), zp(i, j)], bc)
+                v = cross(bc, [rt(i, j), 0.0_dp, zt(i, j)])
+                cr(i, j) = dot_product(dbr, n3) + v(2); cz(i, j) = dot_product(dbz, n3)
+                crt(i, j) = u(1); czt(i, j) = u(3)
+                crp(i, j) = v(1); czp(i, j) = v(3)
+            end do
+        end do
+        call flux_gradient(self%field, self%nfp, r, z, gr, gz, status)
+        if (status /= 0) then
+            status = OPT_FAILED
+            return
+        end if
+        !$omp parallel do default(shared) private(col, dr, dz) schedule(dynamic)
+        do col = 1, self%nb
+            dr = self%basis(:, :, col)*self%er
+            dz = self%basis(:, :, col)*self%ez
+            jac(1:nt*np, col) = reshape(cr*dr + cz*dz + crt*matmul(self%dth, dr) &
+                + czt*matmul(self%dth, dz) + crp*matmul(dr, transpose(self%dph)) &
+                + czp*matmul(dz, transpose(self%dph)), [nt*np])/self%normal_scale
+            jac(nt*np + 1, col) = sum(gr*dr + gz*dz)/abs(self%target_flux)
+        end do
+        !$omp end parallel do
+        status = OPT_OK
+    end subroutine problem_jacobian
+
+    subroutine problem_accepted(self, x)
+        class(flux_surface_problem_t), intent(inout) :: self
+        real(dp), intent(in) :: x(:)
+        real(dp), allocatable :: w(:, :)
+        w = reshape(matmul(reshape(self%basis, [self%nt*self%np, self%nb]), x), [self%nt, self%np])
+        self%correction = maxval(abs(w - self%w))
+        self%w = w
+    end subroutine problem_accepted
+
+    subroutine boundary(self, x, r, z)
+        type(flux_surface_problem_t), intent(in) :: self
+        real(dp), intent(in) :: x(:)
+        real(dp), allocatable, intent(out) :: r(:, :), z(:, :)
+        real(dp), allocatable :: w(:, :)
+        w = reshape(matmul(reshape(self%basis, [self%nt*self%np, self%nb]), x), [self%nt, self%np])
+        r = self%r0 + w*self%er
+        z = self%z0 + w*self%ez
+    end subroutine boundary
+
+    subroutine tangents(self, r, z, rt, zt, rp, zp)
+        type(flux_surface_problem_t), intent(in) :: self
+        real(dp), intent(in) :: r(:, :), z(:, :)
+        real(dp), allocatable, intent(out) :: rt(:, :), zt(:, :), rp(:, :), zp(:, :)
+        rt = matmul(self%dth, r); zt = matmul(self%dth, z)
+        rp = matmul(r, transpose(self%dph)); zp = matmul(z, transpose(self%dph))
+    end subroutine tangents
+
+    !> cylindrical components of N = x_theta x x_phi, x_theta = (R_t, 0, Z_t), x_phi = (R_p, R, Z_p)
+    pure function normal(r, rt, zt, rp, zp) result(n3)
+        real(dp), intent(in) :: r, rt, zt, rp, zp
+        real(dp) :: n3(3)
+        n3 = [-zt*r, zt*rp - rt*zp, rt*r]
+    end function normal
+
+    !> right-handed (R, phi, Z)
+    pure function cross(a, c) result(v)
+        real(dp), intent(in) :: a(3), c(3)
+        real(dp) :: v(3)
+        v = [a(2)*c(3) - a(3)*c(2), a(3)*c(1) - a(1)*c(3), a(1)*c(2) - a(2)*c(1)]
+    end function cross
+
+    !> B_cyl and its derivatives along R and Z at fixed phi from the Cartesian
+    !> field b and gradient g(a, i) = dB_a/dx_i
+    pure subroutine cylindrical_jet(phi, b, g, bc, dbr, dbz)
+        real(dp), intent(in) :: phi, b(3), g(3, 3)
+        real(dp), intent(out) :: bc(3), dbr(3), dbz(3)
+        real(dp) :: c, s, gr(3)
+        c = cos(phi); s = sin(phi)
+        gr = g(:, 1)*c + g(:, 2)*s
+        bc = [c*b(1) + s*b(2), -s*b(1) + c*b(2), b(3)]
+        dbr = [c*gr(1) + s*gr(2), -s*gr(1) + c*gr(2), gr(3)]
+        dbz = [c*g(1, 3) + s*g(2, 3), -s*g(1, 3) + c*g(2, 3), g(3, 3)]
+    end subroutine cylindrical_jet
 
     !> Toroidal flux of the field through the sections phi_j, averaged over the planes.
     !> Each section must be star-shaped about its centroid (info = 1 otherwise; 2: field failed).
@@ -165,7 +324,6 @@ contains
         real(dp), intent(in) :: r(:, :), z(:, :)
         real(dp), intent(out) :: flux
         integer, intent(out) :: info
-        integer, parameter :: nrho = 16
         real(dp) :: rho(nrho), wrho(nrho), r0, z0, jac, orient
         real(dp), allocatable :: rq(:), pq(:), zq(:), b(:, :), dth(:, :), rt(:), zt(:)
         integer :: nt, np, i, j, q, status
@@ -198,6 +356,63 @@ contains
             end do
         end do
     end subroutine flux_surface_toroidal_flux
+
+    !> Gradient (gr, gz) = dPhi/d(R_ij, Z_ij) of flux_surface_toroidal_flux: through the
+    !> Jacobian of the star map, the centroid and the field at the quadrature points.
+    subroutine flux_gradient(field, nfp, r, z, gr, gz, status)
+        class(sf_external_field_t), intent(in) :: field
+        integer, intent(in) :: nfp
+        real(dp), intent(in) :: r(:, :), z(:, :)
+        real(dp), allocatable, intent(out) :: gr(:, :), gz(:, :)
+        integer, intent(out) :: status
+        real(dp) :: rho(nrho), wrho(nrho), r0, z0, orient, phi, c, s, weight, bphi, dbr, dbz
+        real(dp), allocatable :: x(:, :), b(:, :), g(:, :, :), dth(:, :), rt(:), zt(:), jac(:), u(:)
+        real(dp), allocatable :: hr(:, :), hz(:, :)
+        integer :: nt, np, i, j, q, k
+
+        nt = size(r, 1); np = size(r, 2)
+        call gauss_legendre(nrho, rho, wrho)
+        allocate (x(3, nt*nrho), b(3, nt*nrho), g(3, 3, nt*nrho), dth(nt, nt), rt(nt), zt(nt), &
+            jac(nt), u(nt), hr(nt, nrho), hz(nt, nrho), gr(nt, np), gz(nt, np))
+        call fourier_derivative(nt, 1.0_dp, dth)
+        do j = 1, np
+            r0 = sum(r(:, j))/nt; z0 = sum(z(:, j))/nt
+            rt = matmul(dth, r(:, j)); zt = matmul(dth, z(:, j))
+            orient = sign(1.0_dp, sum((r(:, j) - r0)*zt - (z(:, j) - z0)*rt))
+            jac = orient*((r(:, j) - r0)*zt - (z(:, j) - z0)*rt)
+            phi = 2*pi*(j - 1)/(nfp*np)
+            c = cos(phi); s = sin(phi)
+            do q = 1, nrho
+                do i = 1, nt
+                    x(:, i + (q - 1)*nt) = [(r0 + rho(q)*(r(i, j) - r0))*c, &
+                        (r0 + rho(q)*(r(i, j) - r0))*s, z0 + rho(q)*(z(i, j) - z0)]
+                end do
+            end do
+            call field%field_jacobian(x, b, g, status)
+            if (status /= 0) return
+            ! Phi_j = sum_i u_i jac_i; hr, hz: the field part per quadrature point
+            u = 0
+            do q = 1, nrho
+                weight = wrho(q)*rho(q)*2*pi/(nt*np)
+                do i = 1, nt
+                    k = i + (q - 1)*nt
+                    bphi = -s*b(1, k) + c*b(2, k)
+                    dbr = -s*(g(1, 1, k)*c + g(1, 2, k)*s) + c*(g(2, 1, k)*c + g(2, 2, k)*s)
+                    dbz = -s*g(1, 3, k) + c*g(2, 3, k)
+                    u(i) = u(i) + weight*bphi
+                    hr(i, q) = weight*jac(i)*dbr
+                    hz(i, q) = weight*jac(i)*dbz
+                end do
+            end do
+            gr(:, j) = orient*(u*zt - sum(u*zt)/nt - matmul(transpose(dth), u*(z(:, j) - z0)))
+            gz(:, j) = orient*(matmul(transpose(dth), u*(r(:, j) - r0)) - u*rt + sum(u*rt)/nt)
+            ! x_qi = centroid + rho_q (x_i - centroid)
+            do q = 1, nrho
+                gr(:, j) = gr(:, j) + rho(q)*hr(:, q) + (1 - rho(q))*sum(hr(:, q))/nt
+                gz(:, j) = gz(:, j) + rho(q)*hz(:, q) + (1 - rho(q))*sum(hz(:, q))/nt
+            end do
+        end do
+    end subroutine flux_gradient
 
     subroutine sample(field, nfp, r, z, b, status)
         class(sf_external_field_t), intent(in) :: field
