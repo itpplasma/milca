@@ -595,6 +595,7 @@ target_sources(milca_mhd PRIVATE src/generated/milca_ideal_map_leaves.f90
     src/mhd/mrx_coils.f90
     src/generated/milca_ideal_seed_3d_leaves.f90
     src/generated/milca_winslow_seed_leaves.f90 src/mhd/winslow_seed.f90 src/mhd/ideal_seed_3d.f90
+    src/mhd/spline_fourier_start.f90
     src/mhd/map_3d_loop.f90 src/mhd/map_3d_force.f90 src/mhd/nested_seed_input.f90
     src/equilibrium/spline_ale.f90 src/equilibrium/label_ale.f90 src/equilibrium/label_ale_3d.f90
     src/equilibrium/label_ale_multi.f90)
@@ -609,6 +610,17 @@ set_tests_properties(spline_fourier_map_derivatives PROPERTIES
     ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
 milca_test_labels(spline_fourier_map_derivatives fast CLASSES mhd
     TARGETS test_spline_fourier_map)
+# Harmonic start map of sections star-shaped about no point
+# (docs/spline-fourier-map.md#derivation): a synthetic crescent and the public
+# ARIES-CS-like deck n3are (simsopt tests/test_files) pass the fold check.
+add_executable(test_spline_fourier_start test/test_spline_fourier_start.f90)
+target_link_libraries(test_spline_fourier_start PRIVATE milca milca_importers)
+add_test(NAME spline_fourier_start COMMAND test_spline_fourier_start
+    ${CMAKE_SOURCE_DIR}/test/data/spline-fourier-start/input.n3are_R7.75B5.7_lowres)
+set_tests_properties(spline_fourier_start PROPERTIES
+    ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
+milca_test_labels(spline_fourier_start fast CLASSES mhd
+    TARGETS test_spline_fourier_start)
 # Relaxed region of the MRxMHD lane (docs/equilibrium-mrxmhd.md, gate M1).
 add_executable(test_mrx_beltrami test/test_mrx_beltrami.f90)
 target_link_libraries(test_mrx_beltrami PRIVATE milca)
@@ -1712,8 +1724,8 @@ set_tests_properties(equilibrium_nested_free-boundary-tokamak-spline-fourier PRO
 milca_test_labels(equilibrium_nested_free-boundary-tokamak-spline-fourier fast CLASSES mhd
     TARGETS nested_equilibrium test_nested_equilibrium_app test_mgrid_field)
 # Crescent section star-shaped about no point: the start map folds about
-# every axis and starts by shape continuation. raxis and wb of the same deck
-# at 16 elements, 49 angles and map_mpol 10, and the exact volume.
+# every axis and starts from the harmonic map of the section. raxis and wb of
+# the same deck at 16 elements, 49 angles and map_mpol 10, and the exact volume.
 add_test(NAME equilibrium_nested_spline-fourier-crescent COMMAND ${CMAKE_COMMAND}
     -DAPP=$<TARGET_FILE:nested_equilibrium>
     -DCHECK=$<TARGET_FILE:test_nested_equilibrium_app>
@@ -1722,6 +1734,17 @@ add_test(NAME equilibrium_nested_spline-fourier-crescent COMMAND ${CMAKE_COMMAND
     "-DEXPECTED=2.99115 0.1375545 27.153301"
     -P ${CMAKE_SOURCE_DIR}/test/check_nested_equilibrium.cmake)
 set_tests_properties(equilibrium_nested_spline-fourier-crescent PROPERTIES
+    ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
+# The same with an axis given: its start folds, so the harmonic map starts.
+add_test(NAME equilibrium_nested_spline-fourier-crescent-axis COMMAND ${CMAKE_COMMAND}
+    -DAPP=$<TARGET_FILE:nested_equilibrium>
+    -DCHECK=$<TARGET_FILE:test_nested_equilibrium_app>
+    -DCONFIG=${CMAKE_SOURCE_DIR}/examples/nested-equilibrium/spline-fourier-crescent.nml
+    -DWORK=${CMAKE_BINARY_DIR}/nested-equilibrium-spline-fourier-crescent-axis
+    "-DSETTINGS=raxis_cc(0) = 2.4,"
+    "-DEXPECTED=2.99115 0.1375545 27.153301"
+    -P ${CMAKE_SOURCE_DIR}/test/check_nested_equilibrium.cmake)
+set_tests_properties(equilibrium_nested_spline-fourier-crescent-axis PROPERTIES
     ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
 # W7-X standard configuration: the start map folds about the section
 # centroid, so the deck's axis starts it. Against VMEC++ (ns 201, mpol 12,

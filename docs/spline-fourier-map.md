@@ -57,7 +57,15 @@ $$\operatorname{supp}\psi_{s,m}=\operatorname{supp}B_s\cup\bigcup_{j<s}\operator
 
 The axis conditions keep the band width of the Hessian.
 
-**Initial map.** $m=0$: $(1-\rho^2)X_\mathrm{axis}+\rho^2X_b$, $m>0$: $\rho^mX_b$, interpolated at the Greville abscissae and projected by (6), $\lambda=0$. The start axis is the area centroid of the boundary section in $4n_\mathrm{max}+1$ planes. A map that folds about it starts in turn from the deck's axis, from the axis $X_0$ that maximises $\min_\theta (X_b-X_0)\times\partial_\theta X_b$ per plane (VMEC's guess), and from the straight map $X_0+\rho(X_b-X_0)$ in every mode, which cannot fold for a section star-shaped about $X_0$. A section star-shaped about no point (ARIES-CS at $\varphi=0$) starts from its $m\ge2$ boundary harmonics scaled by $t=2^{-k}$, the largest whose straight map does not fold, and $t$ rises to 1 in steps of the $\rho^m$ map of the boundary change, each solved to $10^{-4}$ of its gradient.
+**Initial map.** $m=0$: $(1-\rho^2)X_\mathrm{axis}+\rho^2X_b$, $m>0$: $\rho^mX_b$, interpolated at the Greville abscissae and projected by (6), $\lambda=0$. The start axis is the area centroid of the boundary section in $4n_\mathrm{max}+1$ planes. A map that folds about it starts in turn from the deck's axis, from the axis $X_0$ that maximises $\min_\theta (X_b-X_0)\times\partial_\theta X_b$ per plane (VMEC's guess), and from the straight map $X_0+\rho(X_b-X_0)$ in every mode, which cannot fold for a section star-shaped about $X_0$. A section star-shaped about no point (ARIES-CS at $\varphi=0$), and a given axis whose start folds, start from the harmonic map (`milca_spline_fourier_start`). In every plane $\varphi_j$ of the quadrature the section $\Omega_j$ is the image of the unit disc under the Winslow map $X_j$, whose inverse $y_j$ solves
+
+$$\Delta y_j=0\ \text{in}\ \Omega_j,\qquad y_j\big(X_b(\theta,\varphi_j)\big)=(\cos\theta,\sin\theta). \tag{7a}$$
+
+The disc is convex and $\Omega_j$ is a Jordan domain, so $y_j$ is a diffeomorphism (Radó–Kneser–Choquet after a conformal map of the disc onto $\Omega_j$), and $X_j=y_j^{-1}$ has $J>0$ whether or not $\Omega_j$ is star-shaped. $X_j$ is the minimiser of $\int|DX|^2/\det DX\,dy$ on cubic triangles with $\max(16,2m_\mathrm{max})$ boundary vertices (`milca_winslow_seed`), each plane started from its neighbour and the planes beyond the middle one given by stellarator symmetry. Its samples at $(\rho_r,\theta_i,\varphi_j)$ give the mode amplitudes $a_k(\rho_r)$ by the discrete transform, and per mode
+
+$$\min_{y}\sum_rw_r\Big(\sum_sy_s\psi_{s,m_k}(\rho_r)-a_k(\rho_r)\Big)^2 \tag{7b}$$
+
+over the free slots of (7), the boundary slot held, with $\lambda=0$. The projection converges to $X_j$ with the resolution, so it can fold only below a resolution that resolves $X_j$, and (19) decides. With 8 elements and $m\le6$ the certified bound of $J/\max J$ is 0.32 on n3are and 0.26 on a crescent of half-width 0.3 m bent by $\pm1.8$ rad.
 
 **Quadrature.** $p+3$ Gauss points per element, $n_\theta\times n_\varphi$ uniform points per period at half-step offsets:
 
@@ -477,4 +485,5 @@ a fixed boundary.
   quadrature) and the trace fixtures of the matching cases.
 - simsopt, github.com/itpplasma/simsopt at 631cbe7361927a4800691645b5cc86a9abeab95c, MIT
   licence: `tests/test_files/input.W7-X_standard_configuration` and
-  `input.W7-X_without_coil_ripple_beta0p05_d23p4_tm` with its reference wout.
+  `input.W7-X_without_coil_ripple_beta0p05_d23p4_tm` with its reference wout,
+  and `input.n3are_R7.75B5.7_lowres` (ARIES-CS-like, the harmonic start).
