@@ -9,6 +9,7 @@
 | Spatial FE/FEEC/IGA/DG/FCI/BEM mathematics | FortFEM |
 | Generic shock/front FV/AMR, rarefied/DSMC/MD or radiation-transport primitives | existing generic library where suitable, otherwise a new upstream library once a concrete reusable implementation is required |
 | Generic numerics and rigorous arithmetic | FortNum |
+| Generic optimizers | FortOpt |
 | Sparse algebra/factors | FortSparse |
 | Independent/source AD tooling | FortAD |
 | Scientific I/O and NetCDF-4/HDF5 subset | FortIO |

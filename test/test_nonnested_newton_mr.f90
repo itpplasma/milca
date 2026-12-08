@@ -79,7 +79,7 @@ program test_nonnested_newton_mr
         nn_mapped_solve, nn_mapped_error, nn_mapped_report_t, map_metric_t
     use milca_nonnested_newton_mr, only: nn_mr_options_t, nn_mr_report_t, &
         nn_mapped_solve_mr, NN_MR_PC_NONE, NN_MR_PC_JACOBI, NN_MR_PC_LUMPED
-    use fortnum_newton_mr, only: NEWTON_MR_FORCING_FIXED
+    use fortopt_newton_mr, only: NEWTON_MR_FORCING_FIXED
     use fortfem_meridian_fourier_curl, only: meridian_fourier_curl_curl
     use fortfem_meridian_fourier_apply, only: meridian_fourier_op_t, &
         meridian_fourier_op_init, meridian_fourier_curl_curl_apply

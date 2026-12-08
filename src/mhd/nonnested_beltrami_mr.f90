@@ -62,7 +62,7 @@ submodule(milca_nonnested_beltrami) milca_nonnested_beltrami_mr
     use fortfem_meridian_fourier_curl, only: meridian_fourier_mass
     use fortnum_krylov, only: real_linear_operator_t, real_minres, KRYLOV_OK, &
         KRYLOV_STAGNATION
-    use fortnum_newton_mr, only: newton_mr_problem_t, newton_mr_report_t, &
+    use fortopt_newton_mr, only: newton_mr_problem_t, newton_mr_report_t, &
         newton_mr_options_t, newton_mr_solve, NEWTON_MR_OK
     use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan
     use milca_equilibrium_nonnested, only: nn_factor_t, nn_factor, &
