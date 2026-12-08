@@ -848,15 +848,16 @@ contains
 
     subroutine nystrom_grid(vac, map, nt, np)
         ! the grid of the boundary-integral force: about equal spacing in
-        ! theta and phi, np nfp = nt R0/a. The map grid resolves the force:
-        ! on the CTH-like deck the boundary of 24 x 25 is 0.03 mm from that of
-        ! 64 x 66; 24 is the least nt of the default stencil.
+        ! theta and phi, np nfp = nt R0/a, and 2 mpol + 8 points in theta,
+        ! Nyquist of the boundary modes with a margin: on the CTH-like deck at
+        ! 43 kA and map mpol 16, 40 x 30 moves the boundary by 0.16 mm against
+        ! 65 x 49 at 0.44 of the time; 24 is the least nt of the default stencil.
         type(sf_vacuum_t), intent(in) :: vac
         type(sf_map_t), intent(in) :: map
         integer, intent(out) :: nt, np
         real(dp) :: minor
         minor = sqrt(sum(merge(vac%rc**2 + vac%zs**2, 0.0_dp, vac%m == 1))/2)
-        nt = max(24, map%ntheta)
+        nt = max(24, 2*map%mpol + 8)
         np = max(map%nphi, ceiling(nt*vac%rc(1)/(minor*map%nfp)))
         if (vac%nystrom_grid(1) > 0) nt = vac%nystrom_grid(1)
         if (vac%nystrom_grid(2) > 0) np = vac%nystrom_grid(2)
