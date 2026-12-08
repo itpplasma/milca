@@ -3,8 +3,8 @@
 Opt-in path, item 1 of the
 [relaxation comparators](relaxation-comparators.md#algorithms-to-adopt).
 Problem type in `src/mhd/nonnested_newton_mr.f90`
-(`milca_nonnested_newton_mr`). MINRES (`real_minres`, `fortnum_krylov`) and
-the Newton-MR driver (`fortnum_newton_mr`) are FortNum's.
+(`milca_nonnested_newton_mr`). MINRES (`real_minres`, `fortnum_krylov`) is
+FortNum's and the Newton-MR driver (`fortopt_newton_mr`) is FortOpt's.
 
 ## Problem
 
