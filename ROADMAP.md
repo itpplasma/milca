@@ -80,9 +80,20 @@ of the non-nested (NN1, NN2), island and Beltrami lanes stay.
 | E11 | profiles as the frozen flux form (0, chi'(s), Phi'(s)) with chi'^2 + Phi'^2 > 0 instead of iota and Phi: axisymmetric reversed-field pinch through its reversal surface Phi' = 0, then a single-helical-axis pinch state | VMEC2000 with LRFP (poloidal-flux label); SPEC for the helical state | as E1; reversal surface and helical axis within the estimated error |
 | E12 | n = 0 resonance: tokamak with iota through zero, where every n = 0 displacement is resonant; inertia of the constrained Hessian at the iota = 0 surface under refinement, then the state with n = 0 islands (ideal current sheet and relaxed) | PARVMEC (nested state); SPEC | inertia reported under refinement; island observables as E6 |
 
+| E13 | inertia of the constrained energy Hessian as a stability statement: an analytic Mercier-unstable state, tokamak internal and external kinks with known thresholds, a stellarator against published CAS3D or TERPSICHORE growth rates | CAS3D, TERPSICHORE, DCON (published results) | inertia under refinement separates resolved low-n modes (count fixed) from the high-n continuum (count grows); no spurious unstable or missing modes on the known cases |
+
 Every new equilibrium gate includes a realistic B_phi/B_pol >= 10, a
 low-shear case and degree >= 3, removes null directions by constraints from
 the first version, and states a cause only with the run that isolates it.
+
+Every equilibrium carries a certificate ([equilibrium
+roadmap](docs/equilibrium-roadmap.md#equilibrium-certificate)): residual,
+the change under one refinement step, the inertia of the exact energy
+Hessian, Mercier and ballooning flags, and on request the comparison with the
+non-nested lane. Only a result that passes all of them is reported as a
+stable converged equilibrium. A deck without a stable equilibrium is reported
+as such, with the number of unstable directions, and is compared with other
+codes only at matched resolution, never in an accuracy or speed gate.
 
 ### P1b open work
 
@@ -109,7 +120,9 @@ Ideal core and formulation choice:
 - Eulerian 3D (A, chi): gates G1 (vacuum torus, `vacuum_torus_3d_gate_g1`) and G2a (Solov'ev with fixed labels, `eulerian_solovev_labels_gate_g2a`) have tests. Open: a mesh-independent AMS iteration count in G1, G2 (Solov'ev against the spline GS solver), G3 (low-beta stellarator against VMEC++ and GVEC) and a QA free boundary against VMEC++. G2 and G3 decide the inf-sup option ([Eulerian 3D](docs/eulerian-3d.md)).
 - Initializer and oracles: iota profiles through zero, the current-prescribed Landreman-Paul QA in the iota-driven D8 consumer, the sheared family as D8 case with pressure and iota in the receiving solver's flux coordinate, the D8 accuracy ladder to the 1 % default radius, the near-null phase directions as cause of slow Newton convergence, a solved-case regression gate with independent 3D readback, integrated sensitivities and quadrature bounds ([seed](docs/ideal-seed-3d.md), [oracles](docs/nested-oracles.md)).
 - Nested comparison: the full matched-accuracy gate, nonzero toroidal modes in the common-core map adapter, face currents in the comparator force norm, independent D7 readback of iota and toroidal flux, a QA current-driven nested initializer, GVEC and DESC references of the prescribed-iota QA deck ([nested](benchmarks/nested/README.md), [label QA](benchmarks/label-qa/README.md)).
-- Device decks: the ATF triangle-Fourier end state that differs from sf-REF, and an extended reference ladder for QH beta 5 %, NCSX, ARIES-CS and heliotron beta 10 % before they gate accuracy ([devices](benchmarks/devices/README.md)).
+- Device decks: the ATF triangle-Fourier end state that differs from sf-REF, and an extended reference ladder for QH beta 5 % before it gates accuracy ([devices](benchmarks/devices/README.md)). Heliotron beta 10 % is Mercier-unstable on 95 % of its surfaces and has no energy minimum: each refinement admits more helical modes and lowers W. NCSX is Mercier-unstable beyond s ≈ 0.45. Both leave the accuracy gates and become test cases of the stationary solve with inertia. ARIES-CS-like (n3are) has crescent sections that are star-shaped about no point, so every straight-line start folds: a start map that cannot fold by construction (the per-plane harmonic map of the triangle mode, projected onto the spline-Fourier basis), with the fold test also when the user gives an axis. The deck reader honours MPOL and NTOR or rejects decks with coefficients beyond them (li383 lists modes to m = 6, |n| = 4 under MPOL = 4, NTOR = 3, and the extra coefficients move its boundary by up to 24 mm).
+- Unstable decks: the minimiser stops with the diagnosis "no minimum, k negative directions" instead of growing its shift. The stationary solve finds the nested saddle by a symmetric indefinite factorisation that reports the inertia, Newton on zero gradient with a gradient-norm merit and an exact tangent predictor in the pressure continuation.
+- Fixed-boundary time-to-accuracy ladder against VMEC++, DESC and GVEC on the stable cases (W7-X standard, precise QA and QH, the exact cases where they are stable), run on aCluster with wall time measured inside the memory guard.
 - Harness: D8 cross-lane transfers, common D7 oracle comparisons, free-B reductions and D5 identities ([harness](docs/equilibrium-harness.md)).
 
 Non-nested and island lanes:
@@ -127,6 +140,9 @@ Non-nested and island lanes:
 - Error estimators at a small fraction of the solve cost for NN1, NN2, D3 and Ampere sheet solves, with the equilibrated estimator's global serial factorisation replaced by a local or parallel path ([benchmarks](docs/benchmarks.md)).
 
 Free boundary (exterior interface X of the [equilibrium roadmap](docs/equilibrium-roadmap.md)):
+
+- Ground truth first: the vacuum flux surface that encloses phiedge, traced in the coil field, and manufactured cases whose coil field reproduces a known boundary. The VMEC/VMEC++ free boundary is biased at the mm level at every resolution and is a comparator, not a reference.
+- Spline-Fourier free boundary in order: the flux-surface closure (trust-region Levenberg-Marquardt with the exact Jacobian) gives the vacuum surface, its transfer into the slice angle gives the map boundary, and the energy trust region (fold barrier with the barrier parameter driven to zero, exact vacuum Hessian) starts from there, with continuation in pressure from the vacuum surface. Open: the energy minimum at zero pressure must reproduce the closure surface to the truncation of the map modes (the harmonic lambda is the suspected bias), the moving centre curve of the vacuum term, the Legendre transform for prescribed current as default, and time below VMEC++ at better accuracy on every free-boundary deck.
 
 - Exterior: chart-free 3D Calderon operators on curved panels, the 3D slide gauge on all modes, merit acceptance in one frozen scaling, a discrete Kantorovich certificate, 3D frozen reference input, the Landreman eps > 0 benchmark, the figure-8 curve chart, and a bound on A_h + S_h > 0 with sparse inertia of S_red ([theory](docs/free-boundary-theory.md), [exterior](docs/nonnested-exterior-operators.md), [chart surface](docs/free-boundary-chart-surface.md)).
 - Coils and decks: FortSym-generated segment Biot-Savart with shape derivatives, strong scaling of the circuit trace build, aliasing and clearance at stellarator coil distances, an inverse API with adjoint and Gauss-Newton loop, the EXTCUR sign convention, robust Newton on the synthetic nfp = 3 case, the side carrying the axis and volume difference to VMEC++ on the synthetic tokamak, and a Gamma_c following the sections for DIII-D, CTH-like and NCSX ([nested map 3D](docs/free-boundary-nested-map-3d.md)).

@@ -322,6 +322,35 @@ ideal model and parity with VMEC 35 %, NN2 and island benchmarks 20 %,
 stability and reconstruction interfaces 10 %. Until P3 the ideal share goes
 to P0–P2.
 
+## Equilibrium certificate
+
+A force-balance residual of zero holds at minima and at saddles of the
+energy W alike, and a truncated basis can hide unstable modes, so a
+converged residual at one resolution does not show that a device can sit in
+that state. Every equilibrium therefore reports:
+
+| Check | Content | Fails when |
+|---|---|---|
+| residual | force balance or projected gradient of W | above the tolerance |
+| refinement | observables after one refinement step of the map | they move by more than the stated error |
+| inertia | number of negative eigenvalues of the exact Hessian of W on the constraint null space (gauge and slice rows removed), with free boundary including the vacuum term | nonzero |
+| refinement of the inertia | the count after one refinement step | it grows (unstable high-n continuum) |
+| Mercier, ballooning | the local criteria on every surface | violated on any surface |
+| surfaces (on request) | the same state in the non-nested lane | islands or stochastic regions wider than the stated error |
+
+Only a result that passes every check is reported as a stable converged
+equilibrium. A state with negative directions is reported as an unstable
+equilibrium with their number. It is the input of stability analysis, not a
+prediction of the operating state. The state a device reaches there, with
+pressure flattened where the plasma is unstable or with islands, is a
+separate result of the relaxed and non-nested lanes and is labelled as a
+model.
+
+The inertia becomes a stability statement only after gate E13: discrete
+energy Hessians in inverse coordinates can carry spurious unstable modes or
+miss real ones (spectral pollution), so the count is checked on cases with
+known stability boundaries first.
+
 ## Harmonic section meshes
 
 The section mesh of the flux map is the harmonic boundary-conforming map of
