@@ -4,7 +4,7 @@
 #   qa, hsx   zero-beta, zero-current: the flux surface of the coil field
 #             (free-boundary-reference/reference.py), its mgrid and VMEC input
 #   solovev   exact axisymmetric finite-beta case (free-boundary-exact)
-# and the MILCA build. From the run root:
+# and the MILCA build at MILCA_SHA. From the run root, which holds these scripts:
 #   sbatch --export=ALL,MILCA_SHA=<sha>,PY=<python with simsopt, netCDF4> fb_prep.sbatch
 set -euo pipefail
 cd "$SLURM_SUBMIT_DIR"
@@ -39,7 +39,6 @@ case_inputs hsx "$C/hsx/hsx.coils" 4 1.50 1.0635 "0.75 1.65 -0.40 0.40" "6 8 12 
 mkdir -p "$R/cases/solovev"
 "$PY" "$S/benchmarks/free-boundary-exact/solovev_exact.py" "$R/cases/solovev" > "$R/cases/solovev/gen.log"
 wait $build
-cp "$S/benchmarks/exterior-solvers/fb_distance.py" "$R/"
 { echo "milca $(git -C "$S" rev-parse HEAD)"; "$PY" -c "import vmecpp, simsopt; print('vmecpp', vmecpp.__version__ if hasattr(vmecpp, '__version__') else '?', 'simsopt', simsopt.__version__)"
   sha256sum "$R/build/nested_equilibrium" "$R"/cases/*/mgrid*.nc; } > "$R/provenance-$CL.txt"
 cat "$R/provenance-$CL.txt"

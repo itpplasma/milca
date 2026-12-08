@@ -29,6 +29,8 @@ def result_points(path, nfp):
     else:
         import netCDF4
         w = netCDF4.Dataset(path)
+        if 'xm' not in w.variables:
+            sys.exit(f'{path} holds no boundary: the run stopped before its output')
         xm, xn, rc, zs = w['xm'][:], w['xn'][:], w['rmnc'][-1], w['zmns'][-1]
     th, ph = np.meshgrid(2*np.pi*np.arange(256)/256, 2*np.pi*np.arange(32)/(32*nfp))
     a = np.multiply.outer(th.ravel(), xm) - np.multiply.outer(ph.ravel(), xn)

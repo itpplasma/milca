@@ -23,25 +23,36 @@ else
     truth=$D/surface.npz; ln -s "$D/mgrid.nc" .
     cp "$D/m$mp/input.case" input.case 2>/dev/null || cp "$D/m12/input.case" input.case
 fi
-[ $variant = ns201 ] && sed -i -E 's/^ *NS_ARRAY *=.*/ NS_ARRAY = 16 51 101 201/; s/^ *FTOL_ARRAY *=.*/ FTOL_ARRAY = 1e-11 1e-11 1e-11 1e-11/; s/^ *NITER_ARRAY *=.*/ NITER_ARRAY = 100000 100000 100000 100000/' input.case
+# the radial ladder of the variant on every case; the Solov'ev deck holds
+# NS_ARRAY, FTOL_ARRAY and NITER_ARRAY on one line
+if [ $code != milca ]; then
+    ns='16 51 101'; [ $variant = ns201 ] && ns='16 51 101 201'
+    k=$(wc -w <<< "$ns")
+    sed -i -E "/^ *NS_ARRAY *=/I c\\ NS_ARRAY = $ns, FTOL_ARRAY = $(yes 1e-11 | head -$k | xargs), NITER_ARRAY = $(yes 100000 | head -$k | xargs)
+/^ *(FTOL|NITER)_ARRAY *=/Id" input.case
+fi
+# wall time inside the guard, which polls every 5 s
 GUARD="$R/mem_guard.sh 110"
-t0=$(date +%s.%N)
+TIME="/usr/bin/time -f %e -o $W/time.txt"
 case $code in
 vmec2000)
-    OMP_NUM_THREADS=1 $GUARD timeout 20000 "$XVMEC" input.case > run.log 2>&1; rc=$?
+    OMP_NUM_THREADS=1 $GUARD $TIME timeout 20000 "$XVMEC" input.case > run.log 2>&1; rc=$?
     out=wout_case.nc ;;
 vmecpp)
-    $GUARD timeout 20000 "$PY" -c "import vmecpp; o = vmecpp.run(vmecpp.VmecInput.from_file('input.case'), max_threads=8, verbose=False); o.wout.save('wout_vmecpp.nc')" > run.log 2>&1; rc=$?
+    $GUARD $TIME timeout 20000 "$PY" -c "import vmecpp; o = vmecpp.run(vmecpp.VmecInput.from_file('input.case'), max_threads=8, verbose=False); o.wout.save('wout_vmecpp.nc')" > run.log 2>&1; rc=$?
     out=wout_vmecpp.nc ;;
 milca)
     "$R/build/milca_import" --format vmec input.case nested.nml > import.log 2>&1
     closure=pressure; [ ${variant%%-*} = flux ] && closure=flux_surface
     ntor=$(awk -F= '/^ *NTOR/ {print $2+0}' input.case)
     sed -i "s|^&nested_input|\&nested_input\n  discretisation = 'spline_fourier', radial_elements = 8, degree = 3, map_mpol = $mp, map_ntor = $ntor, tolerance = 1e-10, max_iterations = 400, vacuum_method = '${variant#*-}', free_closure = '$closure',|" nested.nml
-    MILCA_NESTED_EXPORT=$W/out $GUARD timeout 20000 "$R/build/nested_equilibrium" --config nested.nml > run.log 2>&1; rc=$?
+    MILCA_NESTED_EXPORT=$W/out $GUARD $TIME timeout 20000 "$R/build/nested_equilibrium" --config nested.nml > run.log 2>&1; rc=$?
     out=out/surface_s1.00.txt ;;
 esac
-t1=$(date +%s.%N)
 d=$("$PY" "$R/fb_distance.py" "$truth" "$out" 2>&1 | tail -1)
-echo "$c $code $variant m$mp exit $rc wall $(awk -v a=$t0 -v b=$t1 'BEGIN {printf "%.1f", b - a}') s node $(hostname -s) # $d" > done.txt
+# the closure's own surface, before the map modes truncate it
+[ -f out/flux_surface.txt ] && d="$d, closure $("$PY" "$R/fb_distance.py" "$truth" out/flux_surface.txt 2>&1 | tail -1)"
+# the code's own error when it left no boundary (VMEC2000 exits 0 then)
+case $d in max*) ;; *) d="$d, $(grep -E -i 'error|wrong|equal zero|bad|abort|not converge|did not|nested_equilibrium:' run.log | tail -1 | cut -c1-200)" ;; esac
+echo "$c $code $variant m$mp exit $rc wall $(tail -1 time.txt 2>/dev/null) s node $(hostname -s) # $d" > done.txt
 cat done.txt
