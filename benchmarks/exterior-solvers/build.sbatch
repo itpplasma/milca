@@ -39,13 +39,20 @@ cp /usr/include/fftw3.h "$S/fftw/"
     /usr/lib/x86_64-linux-gnu/libfftw3.so.3 -L"$MILCA_ENV/lib" -lopenblas \
     -Wl,-rpath,"$MILCA_ENV/lib" > logs/biest-$SLURM_JOB_ID.log 2>&1
 
-# NESTOR: VMEC++ main and the fade branch, each its own build of vmecpp_core
+# NESTOR: VMEC++ main and the fade branch, each its own build of vmecpp_core.
+# The toolchain ships libz.so.1 without headers: a private prefix with the
+# node's zlib headers and the toolchain's library, also for VMEC++'s HDF5
+# sub-build (it reads CMAKE_PREFIX_PATH from the environment)
+mkdir -p "$S/zlib/include" "$S/zlib/lib"
+cp /usr/include/zlib.h /usr/include/zconf.h "$S/zlib/include/"
+ln -sf "$MILCA_ENV/lib/libz.so.1" "$S/zlib/lib/libz.so"
+export CMAKE_PREFIX_PATH=$S/zlib:$MILCA_ENV
 nestor() { # name repo sha binary
     local v=$S/$1
     git clone -q "$2" "$v"
     git -C "$v" checkout -q "$3"
     cmake -S "$v" -B "$v-build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF \
-        -DCMAKE_C_COMPILER="$CC" -DCMAKE_CXX_COMPILER="$CXX" -DCMAKE_PREFIX_PATH="$MILCA_ENV" \
+        -DCMAKE_C_COMPILER="$CC" -DCMAKE_CXX_COMPILER="$CXX" -DZLIB_ROOT="$S/zlib" \
         > logs/$1-configure-$SLURM_JOB_ID.log 2>&1
     ninja -C "$v-build" -j "$J" vmecpp_core > logs/$1-ninja-$SLURM_JOB_ID.log 2>&1
     "$CXX" -std=c++20 -O2 -fopenmp -DEIGEN_DONT_PARALLELIZE -DEIGEN_MAX_ALIGN_BYTES=32 \
