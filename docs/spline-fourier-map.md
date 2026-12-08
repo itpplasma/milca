@@ -279,21 +279,34 @@ resolutions shows it.
 
 With `free_closure = 'flux_surface'` and zero pressure the boundary is not
 closed by pressure balance. It is the flux surface of the coil field that
-encloses `phiedge`, found by Newton's method on $\mathbf B\cdot\mathbf N=0$
-([derivation](resonant-boundary-certificate.md), equations (2) to (4)), and the
-interior is then solved at that boundary. The step solves
+encloses `phiedge` ([derivation](resonant-boundary-certificate.md), equations
+(2) to (4)), and the interior is then solved at that boundary. Each boundary
+point moves by $w$ on the ray from the centroid of its start section through
+its start position, so the sections stay star-shaped and the points keep the
+angles of the start. The Fourier coefficients of $w$ minimise
 
 $$
-\partial_\theta\big(|\mathbf N|B^\theta w\big)+\partial_\varphi\big(|\mathbf N|B^\varphi w\big)=\mathbf B\cdot\mathbf N,\qquad\delta\Phi(w)=\Phi_0-\Phi
+\frac{\sum_{ij}(\mathbf B\cdot\mathbf N)_{ij}^2}{\sum_{ij}\big(|\mathbf B|^2|\mathbf N|^2\big)_{0,ij}}+\Big(\frac{\Phi-\Phi_0}{\Phi_0}\Big)^2
 $$
 
-for the normal displacement $w$ by Fourier least squares on a grid of four
-points per mode. `flux_surface_modes` sets the poloidal and toroidal mode
+on a grid of four points per mode, with $\mathbf N=\mathbf x_\theta\times\mathbf x_\varphi$ from
+spectral derivatives, $\Phi$ the enclosed toroidal flux and the subscript 0 the
+start boundary. The minimiser is the trust-region Levenberg–Marquardt method of
+fortopt (Moré 1978) with the exact Jacobian
+
+$$
+\delta(\mathbf B\cdot\mathbf N)=(\nabla\mathbf B\,\delta\mathbf x)\cdot\mathbf N+\mathbf B\cdot(\delta\mathbf x_\theta\times\mathbf x_\varphi+\mathbf x_\theta\times\delta\mathbf x_\varphi)
+$$
+
+and the exact first variation of the discrete flux integral. A trial step on
+which a section is not star-shaped or leaves the field grid is rejected and the
+trust region shrinks. Where the interior of the deck folds under the new
+boundary, the map starts again from it about the centroid axis. `flux_surface_modes` sets the poloidal and toroidal mode
 numbers of $w$ (default: 8 and 6 above the map's, at least 24 and 16). The run
-prints the last Newton correction in metres and $h=2|w_k|/|w_{k-1}|$, which is
-below $\frac12$ inside the Kantorovich region. Both are estimates.
+prints the trust-region steps, the rejected ones and the last change of $w$ in
+metres.
 
-- The Jacobian of this step has the singular values $\Phi'|m\iota-n|$. Pressure balance has $(m\iota-n)^2$.
+- On the flux surface the Jacobian has the singular values $\Phi'|m\iota-n|$. Pressure balance has $(m\iota-n)^2$.
 - With pressure or plasma current the exterior field is tangent to every boundary by construction, so $\mathbf B\cdot\mathbf N=0$ closes nothing and pressure balance remains the closure. The deck is refused.
 - The coil field is interpolated locally in $R$, $Z$ and $\varphi$ (degree `mgrid_degree`). At fixed $(R,Z)$ the toroidal Fourier series of a modular-coil field does not converge where the circle passes a coil: for the QA coils below, 36 planes and harmonics up to 17 give a field wrong by up to 30 % on the boundary.
 - The toroidal flux is integrated over sections that must be star-shaped about their centroid.
@@ -301,13 +314,13 @@ below $\frac12$ inside the Kantorovich region. Both are estimates.
 Distance of the boundary from the field-line-traced flux surface, in the
 poloidal planes, 8 radial elements of degree 3:
 
-| Case | map modes | closure modes | max (mm) | rms (mm) | Newton steps, $h$ | wall time |
+| Case | map modes | closure modes | max (mm) | rms (mm) | trust-region steps (rejected) | wall time |
 |---|---|---|---|---|---|---|
-| QA (Landreman–Paul coils, edge $\iota=0.4157$) | 10, 6 | 16, 8 | 0.20 | 0.05 | 6, 0.15 | 8 s, 8 threads |
-| HSX (edge $\iota=1.0633$) | 12, 10 | 18, 12 | 0.75 | 0.26 | 9, 0.46 | 26 s, 8 threads |
-| HSX | 12, 12 | 20, 16 | 0.12 | 0.04 | 5, 0.12 | 48 s, 16 threads |
+| QA (Landreman–Paul coils, edge $\iota=0.4157$) | 10, 6 | 24, 16 | 0.23 | 0.04 | 5 (1) | 9 s, 8 threads |
+| HSX (edge $\iota=1.0633$) | 12, 10 | 24, 16 | 0.19 | 0.06 | 3 (0) | 22 s, 8 threads |
+| HSX | 12, 12 | 20, 16 | 0.10 | 0.03 | 3 (0) | 30 s, 16 threads |
 
-The map modes leave out 0.17, 0.23 and 0.09 mm of the flux surface. Free-boundary
+The map modes leave out 0.55, 0.26 and 0.11 mm of the flux surface. Free-boundary
 VMEC2000 boundaries of the same fields are 0.75 to 2.3 mm (QA) and 5.2 to 5.5 mm
 (HSX) from the traced surface.
 
