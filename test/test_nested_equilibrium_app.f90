@@ -5,7 +5,8 @@ program test_nested_equilibrium_app
     ! 1e-4 and the edge iota (when given) to 1e-3. With RAXIS = failure the
     ! result must instead report converged = false and a failure reason, which
     ! contains the word given as WB (when given). With RAXIS a .nc file, the
-    ! expected values are that result's (the same equilibrium solved otherwise).
+    ! expected values are that result's (the same equilibrium solved otherwise),
+    ! and an optional third argument scales all four tolerances.
     ! With RAXIS = boundary and WB the exported surface_s1.00.txt, the volume
     ! enclosed by that surface must be the result's volume_p to 1e-3.
     use, intrinsic :: iso_fortran_env, only: dp => real64
@@ -15,7 +16,7 @@ program test_nested_equilibrium_app
     character(256) :: path, arg
     character(8) :: converged
     character(256) :: failure
-    real(dp) :: volume, raxis, wb, iota_edge, expected(4)
+    real(dp) :: volume, raxis, wb, iota_edge, expected(4), scale
     logical :: check_iota
     integer :: ncid, k
     call get_command_argument(1, path)
@@ -24,7 +25,7 @@ program test_nested_equilibrium_app
         call check_boundary()
         stop
     end if
-    expected = -1
+    expected = -1; scale = 1
     check_iota = command_argument_count() >= 5
     call get_command_argument(2, arg)
     if (len_trim(arg) > 3 .and. index(arg, '.nc') == len_trim(arg) - 2) then
@@ -35,6 +36,9 @@ program test_nested_equilibrium_app
         expected = [scalar('raxis_cc'), scalar('wb'), scalar('volume_p'), scalar('iotaf_edge')]
         if (nf90_close(ncid) /= NF90_NOERR) error stop 'close reference'
         check_iota = .true.
+        if (command_argument_count() >= 3) then
+            call get_command_argument(3, arg); read (arg, *) scale
+        end if
     else if (trim(arg) /= 'failure') then
         do k = 2, min(command_argument_count(), 5)
             call get_command_argument(k, arg); read (arg, *) expected(k - 1)
@@ -62,10 +66,10 @@ program test_nested_equilibrium_app
     if (nf90_close(ncid) /= NF90_NOERR) error stop 'close result'
     print '(a,4es16.8)', 'volume, raxis, wb, iota edge: ', volume, raxis, wb, iota_edge
     if (trim(converged) /= 'true') error stop 'not converged'
-    if (abs(raxis - expected(1)) > 1.5e-3_dp) error stop 'axis'
-    if (abs(wb/expected(2) - 1) > 2e-5_dp) error stop 'magnetic energy'
-    if (expected(3) > 0 .and. abs(volume/expected(3) - 1) > 1e-4_dp) error stop 'volume'
-    if (check_iota .and. abs(iota_edge - expected(4)) > 1e-3_dp) error stop 'edge iota'
+    if (abs(raxis - expected(1)) > scale*1.5e-3_dp) error stop 'axis'
+    if (abs(wb/expected(2) - 1) > scale*2e-5_dp) error stop 'magnetic energy'
+    if (expected(3) > 0 .and. abs(volume/expected(3) - 1) > scale*1e-4_dp) error stop 'volume'
+    if (check_iota .and. abs(iota_edge - expected(4)) > scale*1e-3_dp) error stop 'edge iota'
     print '(a)', 'PASS nested equilibrium'
 contains
     subroutine check_boundary()

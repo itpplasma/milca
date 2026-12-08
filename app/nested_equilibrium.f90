@@ -32,7 +32,7 @@ program nested_equilibrium
     use milca_spline_fourier_map, only: sf_relaxed_status
     use milca_spline_fourier_map, only: sf_map_t, sf_map_init, sf_map_set_profiles, &
         sf_map_set_boundary, sf_map_initial, sf_map_solve, sf_map_report_t, sf_map_point, &
-        sf_map_solve_stationary, &
+        sf_map_solve_stationary, sf_map_energy, sf_map_eliminate_lambda, &
         sf_map_integrals, sf_map_centroid_axis, sf_map_fold_check, SF_OK, SF_FOLDED, SF_R, SF_Z, &
         SF_NOT_CONVERGED
     use milca_flux_surface_boundary, only: flux_surface_boundary, flux_surface_report_t, &
@@ -150,8 +150,14 @@ program nested_equilibrium
     logical :: free_bordered
     ! 'trust': each free-boundary solve is one trust-region Newton (fortopt)
     ! on the energy W - W_v at fixed coil currents and circulation; 'newton':
-    ! the Levenberg Newton with relaxation cycles
+    ! the Levenberg Newton with relaxation cycles.
     character(len=8) :: free_solver
+    ! prescribe_current with spline_fourier and free_solver = 'trust':
+    ! 'legendre' eliminates iota with lambda (Legendre transform W_I), so the
+    ! fixed and the free boundary are each one trust-region solve, without the
+    ! iota loop and the circulation passes; 'iota_loop' matches the current
+    ! by the iota loop, which free_solver = 'newton' always runs
+    character(len=16) :: current_method
     ! with free_solver = 'trust': 'slice' fixes the boundary angle on the
     ! gauge slice of least spectral width (Riemannian trust region),
     ! 'frozen' freezes the gauge of each minimisation's start boundary
@@ -217,7 +223,7 @@ program nested_equilibrium
         pressure_slopes, current_values, current_slopes, map_ntor, fourier_tolerance, mesh_tolerance, &
         iota_nodes, iota_tolerance, free_boundary, mgrid_file, extcur, mgrid_degree, &
         vacuum_alpha, vacuum_sources, vacuum_tolerance, vacuum_stiffness_every, free_mpol_start, free_bordered, free_solver, free_angle, free_closure, flux_surface_modes, &
-        vacuum_method, vacuum_nystrom_grid, coupling_margin, vacuum, chart, parallel_damping, discretisation, radial_elements, &
+        current_method, vacuum_method, vacuum_nystrom_grid, coupling_margin, vacuum, chart, parallel_damping, discretisation, radial_elements, &
         map_mpol, lambda_form, angular_points, raxis_cc, zaxis_cs, direction, direct_chart, &
         deck_raxis_cc, deck_zaxis_cs
 
@@ -235,6 +241,7 @@ program nested_equilibrium
     free_boundary = .false.; mgrid_file = ''; extcur = 0; mgrid_degree = 5
     vacuum_alpha = 0.6_dp; vacuum_sources = 0; vacuum_tolerance = 0; vacuum_stiffness_every = 1; free_mpol_start = 6
     free_bordered = .true.; free_solver = 'newton'; free_angle = 'slice'
+    current_method = 'legendre'
     free_closure = 'auto'; flux_surface_modes = 0
     vacuum_method = 'nystrom'; vacuum_nystrom_grid = 0
     coupling_margin = 0.5_dp; vacuum = 'auto'; chart = 'cylindrical'
@@ -266,6 +273,8 @@ program nested_equilibrium
     if (.not. iota_tolerance > 0) error stop 'nested_equilibrium: iota_tolerance'
     if (iota_nodes > iota_nodes_max .or. (iota_nodes >= 0 .and. iota_nodes < 2)) &
         error stop 'nested_equilibrium: iota_nodes from 2 to 32, or -1'
+    if (current_method /= 'legendre' .and. current_method /= 'iota_loop') &
+        error stop 'nested_equilibrium: current_method is legendre or iota_loop'
     if (stationary .and. (free_boundary .or. prescribe_current)) &
         error stop 'nested_equilibrium: stationary requires a fixed boundary and prescribed iota'
     if (free_boundary .and. len_trim(mgrid_file) == 0) &
@@ -495,7 +504,7 @@ contains
         type(sf_map_t) :: sf
         type(sf_map_report_t) :: sf_report
         real(dp) :: raxis_n(0:nmax), zaxis_n(0:nmax), current_edge, x(3), b(3), jac, fold_bound
-        logical :: folded_map
+        logical :: folded_map, legendre
         integer :: mp, nt, k
         if (chart /= 'cylindrical') &
             error stop 'nested_equilibrium: spline_fourier needs the cylindrical chart'
@@ -558,7 +567,16 @@ contains
             call direct_spline_fourier(sf, mp, nt)
             return
         end if
-        if (stationary) then
+        legendre = prescribe_current .and. free_solver == 'trust' .and. current_method == 'legendre'
+        if (legendre .and. lambda_form /= 'harmonic') call fail('spline_fourier: the' &
+            //' prescribed current with free_solver = trust needs lambda_form = harmonic')
+        if (legendre) then
+            allocate (sf%current_target(sf%nrad))
+            do k = 1, sf%nrad
+                sf%current_target(k) = current_target(sf%rho(k)**2)
+            end do
+            call trust_map_solve(sf, sf_report, solve_status, tolerance, -1.0_dp)
+        else if (stationary) then
             call sf_pressure_continuation(sf, sf_report, solve_status)
         else
             call sf_map_solve(sf, tolerance, max_iterations, sf_report, solve_status, &
@@ -566,7 +584,7 @@ contains
         end if
         if (solve_status /= SF_OK) print '(a,i0)', 'spline_fourier: Newton status ', solve_status
         if (solve_status == SF_FOLDED) call fail('spline_fourier: the start map folds')
-        if (prescribe_current) call sf_match_current(sf, sf_report, .false.)
+        if (prescribe_current .and. .not. legendre) call sf_match_current(sf, sf_report, .false.)
         ! auto: without pressure and current the field inside is the coil
         ! field, so the boundary is its flux surface (B . n = 0), which near a
         ! rational edge iota is far stiffer than pressure balance
@@ -579,21 +597,24 @@ contains
             ! the interior and its iota in equilibrium there
             if (free_solver == 'trust') then
                 call spline_fourier_flux_surface(sf, sf_report)
-                if (prescribe_current) call sf_match_current(sf, sf_report, .false.)
+                if (prescribe_current .and. .not. legendre) call sf_match_current(sf, sf_report, .false.)
             end if
             call spline_fourier_free_boundary(sf, sf_report)
-            if (prescribe_current) call sf_match_current(sf, sf_report, .true.)
+            if (prescribe_current .and. .not. legendre) call sf_match_current(sf, sf_report, .true.)
         case ('flux_surface')
             ! with pressure or current the exterior field is tangent to every
             ! boundary by construction, and only pressure balance closes it
             if (any(pressure /= 0) .or. any(pressure_values /= 0)) &
                 call fail('free_closure = flux_surface needs zero pressure')
             call spline_fourier_flux_surface(sf, sf_report)
-            if (prescribe_current) call sf_match_current(sf, sf_report, .false.)
+            if (prescribe_current .and. .not. legendre) &
+                call sf_match_current(sf, sf_report, .false.)
         case ('none')
         case default
             call fail('free_closure must be pressure or flux_surface')
         end select
+        ! the solved iota, interpolated between the radial points (current_iota)
+        if (legendre) profile = sf%profile
         call sf_map_fold_check(sf, folded_map, fold_bound)
         if (folded_map) call fail('spline_fourier: the solved map folds between the quadrature' &
             //' points; raise radial_elements, map_mpol or map_ntor')
@@ -611,7 +632,7 @@ contains
             free_boundary))//' nested ideal MHD, prescribed '//trim(merge('current', 'iota   ', &
             prescribe_current)))
         call result%attribute('discretisation', 'spline_fourier')
-        if (prescribe_current) then
+        if (prescribe_current .and. .not. legendre) then
             call result%write('current_error', current_error, '1', &
                 'largest iota change of the last Newton step on the prescribed current')
             call result%write('current_iterations', real(current_iterations, dp), '1', &
@@ -681,6 +702,9 @@ contains
             ! steps on the solution's current, until they agree to the tolerance
             vac%hold_circulation = .true.
             call sf_vacuum_circulation(sf, vac%circulation, local, gamma_scale)
+            ! prescribed current with iota eliminated: the circulation is the
+            ! edge current (circulation mu0 I, as sf_map_enclosed_current)
+            if (allocated(sf%current_target)) vac%circulation = mu0*current_target(1.0_dp)
             ! the circulation as a Newton unknown (bordered system) instead of
             ! secant passes, each a Newton solve of its own
             vac%bordered = free_bordered .and. free_solver /= 'trust'
@@ -690,7 +714,7 @@ contains
                 if (free_solver == 'trust') then
                     if (k == 1) gscale = sf_report%initial_gradient
                     if (k > 1) tol_pass = max(tolerance, 1e-2_dp*abs(f_new/gamma_scale))
-                    call trust_free_solve(sf, vac, sf_report, solve_status, tol_pass, gscale)
+                    call trust_map_solve(sf, sf_report, solve_status, tol_pass, gscale, vac)
                 else if (k == 1) then
                     solve_status = SF_NOT_CONVERGED
                     if (warm) then
@@ -721,6 +745,7 @@ contains
                     sf_report%boundary_step, ', Levenberg shift ', sf_report%boundary_step_damping, &
                     ', h ', boundary_newton_h(sf_report)
                 if (solve_status /= SF_OK .and. solve_status /= SF_NOT_CONVERGED) exit
+                if (allocated(sf%current_target)) exit
                 if (abs(f_new) <= tolerance*gamma_scale .and. tol_pass <= tolerance) exit
                 if (k == 1 .or. f_new == f_prev) then
                     vac%circulation = gamma_new
@@ -737,21 +762,37 @@ contains
         end do
     end subroutine
 
-    subroutine trust_free_solve(sf, vac, sf_report, status, tol, gscale)
-        ! one trust-region Newton on W - W_v at the held circulation, to
-        ! |g| <= tol gscale (the fixed-boundary start's gradient scale)
+    subroutine trust_map_solve(sf, sf_report, status, tol, gscale, vac)
+        ! one trust-region Newton on W - W_v at the held circulation, or with
+        ! no vac on W at the fixed boundary, to |g| <= tol gscale (gscale < 0:
+        ! the start's gradient, the scale of the fixed-boundary solve)
         type(sf_map_t), intent(inout) :: sf
-        type(sf_vacuum_t), intent(inout) :: vac
         type(sf_map_report_t), intent(inout) :: sf_report
         integer, intent(out) :: status
         real(dp), intent(in) :: tol, gscale
+        type(sf_vacuum_t), intent(inout), optional :: vac
         type(trust_region_options_t) :: opt
         type(trust_region_result_t) :: res
+        real(dp), allocatable :: g(:, :, :)
+        real(dp) :: energy
         opt%gradient_tolerance = tol*gscale
+        if (gscale < 0) then
+            call sf_map_eliminate_lambda(sf, status)
+            if (status /= SF_OK) return
+            allocate (g(sf%nbasis, sf%nmode, 3))
+            call sf_map_energy(sf, energy, status, gradient=g)
+            if (status /= SF_OK) return
+            sf_report%initial_gradient = norm2(g)
+            opt%gradient_tolerance = tol*norm2(g)
+        end if
         opt%relative_tolerance = 0
         opt%max_iterations = max_iterations
         opt%verbose = sf_verbose()
-        call sf_trust_solve(sf, vac, opt, res, status, slice=free_angle == 'slice')
+        if (present(vac)) then
+            call sf_trust_solve(sf, vac, opt, res, status, slice=free_angle == 'slice')
+        else
+            call sf_trust_solve(sf, options=opt, result=res, status=status)
+        end if
         if (status /= SF_OK) return
         status = merge(SF_OK, SF_NOT_CONVERGED, res%status == TR_CONVERGED)
         sf_report%iterations = res%iterations
