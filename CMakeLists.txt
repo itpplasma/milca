@@ -3532,6 +3532,18 @@ if(Python3_FOUND AND MILCA_DATA_DIR
     set_tests_properties(nn1_spec_case_smoke PROPERTIES TIMEOUT 300
         ENVIRONMENT "OMP_NUM_THREADS=4")
 endif()
+if(Python3_FOUND)
+    execute_process(COMMAND ${Python3_EXECUTABLE} -c "import numpy"
+        RESULT_VARIABLE milca_numpy_status OUTPUT_QUIET ERROR_QUIET)
+    if(milca_numpy_status EQUAL 0)
+        add_test(NAME free_boundary_reference_inputs
+            COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_SOURCE_DIR}/test/check_free_boundary_reference_inputs.py
+                ${CMAKE_SOURCE_DIR}/benchmarks/free-boundary-reference/reference.py
+                ${CMAKE_CURRENT_BINARY_DIR}/free_boundary_reference_inputs)
+        milca_test_labels(free_boundary_reference_inputs fast CLASSES mhd)
+    endif()
+endif()
 
 add_executable(test_nonnested_vacuum test/test_nonnested_vacuum.f90)
 target_link_libraries(test_nonnested_vacuum PRIVATE milca_nn_vacuum_test)
