@@ -1,5 +1,5 @@
 program test_eulerian_clebsch_doublet_fit
-    !! Gate E2a of docs/eulerian-label-plan.md: approximation property of the
+    !! Gate E2a of docs/eulerian-label-plan.md at ea0fea7e: approximation property of the
     !! direct Clebsch representation across a separatrix. Solov'ev doublet
     !! (test/support/solovev_doublet.f90, R0 = 1, f = f0): magnetic
     !! axes O1, O2 at (1, +-y0), X-point at (1, 0). With the label fixed to

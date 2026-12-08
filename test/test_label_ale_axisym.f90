@@ -1,5 +1,5 @@
 program test_label_ale_axisym
-    !! Gate A1 of docs/equilibrium-roadmap.md: the axisymmetric Solov'ev
+    !! Gate A1 of docs/equilibrium-roadmap.md at 4f81e8b3: the axisymmetric Solov'ev
     !! equilibrium from the label lane on an ALE mesh. The O-grid starts with
     !! its core block off the magnetic axis (offset dR, dZ in units of the
     !! minor radius, default 0.1, 0.05); labels start 5 % off the exact ones

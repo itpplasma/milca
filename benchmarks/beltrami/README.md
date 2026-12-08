@@ -62,7 +62,7 @@ python3 benchmarks/beltrami/run_spec.py \
   "$out/spec-build/build/bin/xspec" "$out/spec-ladder"
 cmake --preset cpu -B "$out/build" -DMILCA_BUILD_EXTRAS=OFF \
   -DMILCA_BELTRAMI_SPEC_SAMPLES="$out/spec-ladder"
-cmake --build "$out/build" --target test_nonnested_beltrami_spec \
+cmake --build "$out/build" --target test_nonnested_beltrami_vs_spec \
   test_nonnested_beltrami test_nonnested_beltrami_pairing -j 4
 ctest --test-dir "$out/build" -j 4 --output-on-failure \
   -R '^nonnested_beltrami_'

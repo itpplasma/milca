@@ -1,5 +1,5 @@
 program test_eulerian_clebsch_free_boundary
-    !! Gate E6a of docs/eulerian-label-plan.md: the axisymmetric label lane
+    !! Gate E6a of docs/eulerian-label-plan.md at ea0fea7e: the axisymmetric label lane
     !! with a free plasma boundary Gamma_p, coupled to a vacuum shell up to a
     !! fixed surface Gamma_c and to the exterior through the Steklov-Poincare
     !! map on Gamma_c (FortFEM BEM, milca_gs_spline vacuum terms).

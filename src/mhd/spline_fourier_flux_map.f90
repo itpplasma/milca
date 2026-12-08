@@ -1,11 +1,11 @@
 module milca_spline_fourier_flux_map
-    ! CEMV (the flux map u: space -> flux disc, docs/flux-map.md) on the
-    ! spline-Fourier basis of the GVEC mode (docs/spline-fourier-map.md).
+    ! The direct flux map u: space -> flux disc (docs/flux-map.md) on the
+    ! spline-Fourier basis of the inverse map (docs/spline-fourier-map.md).
     ! A fixed chart q(rho, theta, phi) = (R, Z) of the plasma section (any
     ! non-folding spline-Fourier map) carries the unknown u = (x, y): clamped
     ! B-splines in rho times Fourier series in (theta, phi), x cosine and y
     ! sine (stellarator symmetry), regular at rho = 0 by the axis conditions
-    ! of the GVEC mode. The chart is a mesh: rho = 0 need not be the magnetic
+    ! of the inverse map. The chart is a mesh: rho = 0 need not be the magnetic
     ! axis, which is the zero of u. The wall carries an angle,
     !     u = u_int + B_N(rho) (cos Theta, sin Theta),  Theta = theta + t,
     ! with B_N the last B-spline and t a sine series, so |u| = 1 holds at every
@@ -804,7 +804,7 @@ contains
         do it = 1, max_iterations
             report%iterations = it - 1
             report%energy = energy; report%gradient = gnorm
-            if (talk) print '(a,i4,es24.15,2es11.3)', 'CEMV spline-Fourier Newton ', it - 1, &
+            if (talk) print '(a,i4,es24.15,2es11.3)', 'direct map spline-Fourier Newton ', it - 1, &
                 energy, gnorm/max(tiny(1.0_dp), report%initial_gradient), opt%delta_last
             if (gnorm <= tolerance*report%initial_gradient) then
                 status = SFU_OK
@@ -1029,7 +1029,7 @@ contains
 
     subroutine sfu_solve_free(fm, chart, boundary, tolerance, max_iterations, report, status, &
                               verbose, gradient_scale)
-        ! Free boundary of the CEMV direction (F7): Newton on u and the
+        ! Free boundary of the direct map (F7): Newton on u and the
         ! boundary coefficients of the chart (moved by sfu_move_chart), with
         ! the force and stiffness of boundary. Reduced Newton: the chart step
         ! from the Schur complement S at u in equilibrium, then u re-solved
@@ -1084,7 +1084,7 @@ contains
         stalled = 0
         do it = 1, max_iterations
             report%iterations = it - 1; report%gradient = gnorm
-            if (talk) print '(a,i4,2es11.3)', 'CEMV free-boundary Newton ', it - 1, &
+            if (talk) print '(a,i4,2es11.3)', 'direct map free-boundary Newton ', it - 1, &
                 gnorm/max(tiny(1.0_dp), report%initial_gradient), opt%delta_last
             if (gnorm <= tolerance*report%initial_gradient) then
                 status = SFU_OK

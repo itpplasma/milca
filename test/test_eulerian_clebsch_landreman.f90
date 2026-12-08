@@ -1,5 +1,5 @@
 program test_eulerian_clebsch_landreman
-    !! Gate E4a of docs/eulerian-label-plan.md: the 3D label lane on an exact
+    !! Gate E4a of docs/eulerian-label-plan.md at ea0fea7e: the 3D label lane on an exact
     !! nested 3D equilibrium (Landreman integer family, docs/nested-oracles.md:
     !! two field periods, psi = rho^2, iota = 2). The section of every
     !! toroidal plane phi_k is meshed by an O-grid centred on the exact axis

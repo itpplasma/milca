@@ -1,5 +1,5 @@
 module beltrami_mr_fixture
-    ! The synthetic helical Taylor case of test_nonnested_beltrami_spec
+    ! The synthetic helical Taylor case of test_nonnested_beltrami_vs_spec
     ! (R0 = 6, unit circular section, rotating elliptic deformation of
     ! amplitude epsilon in 2 phi, toroidal flux 1, closed wall), without
     ! the external SPEC samples, and a peak-memory probe.

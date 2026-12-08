@@ -1,5 +1,5 @@
 program test_eulerian_clebsch_free_boundary_3d
-    !! Gate E6b of docs/eulerian-label-plan.md: a three-dimensional free
+    !! Gate E6b of docs/eulerian-label-plan.md at ea0fea7e: a three-dimensional free
     !! boundary. The 3D label lane (E4: chi, g per toroidal plane, the axis
     !! curve X_k, the multipliers mu_k) inside a moving plasma boundary Gamma_p,
     !! a vacuum shell between Gamma_p and a fixed conducting wall Gamma_c, and

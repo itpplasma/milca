@@ -1,5 +1,5 @@
 program test_label_ale_doublet
-    !! Gate A2a of docs/equilibrium-roadmap.md: two magnetic axes on an ALE
+    !! Gate A2a of docs/equilibrium-roadmap.md at 4f81e8b3: two magnetic axes on an ALE
     !! mesh. The exact up-down symmetric Solov'ev doublet (support module
     !! solovev_doublet: psi = psi_O + s chi, Delta* psi = R^2, f = f0) on
     !! FortFEM's separatrix-aligned doublet layout (18 blocks, X a vertex,

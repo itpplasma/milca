@@ -3,7 +3,7 @@
 Question: which discrete formulation solves 3D ideal-MHD equilibria with
 nested or several regions in Eulerian unknowns on FortFEM's spline de Rham
 complex, with no gauge in the physics and no material map
-([free-boundary-ale.md](free-boundary-ale.md))?
+([ideal-map-3d.md](ideal-map-3d.md))?
 
 ## 1. Model
 
@@ -142,16 +142,17 @@ therefore has no stable discrete pairing on a mesh that is not aligned with
 Clebsch representation B = ∇χ×∇α that satisfies (5) identically, or separate
 test spaces for (4) and (5) (Petrov–Galerkin, loses the symmetric Hessian).
 
-The plan that replaces the multiplier by a direct Clebsch representation is
-[eulerian-label-plan.md](eulerian-label-plan.md).
+The direct Clebsch representation that replaced the multiplier, the label
+plan (`docs/eulerian-label-plan.md` at ea0fea7e), is superseded by the
+[direct flux map](flux-map.md).
 
 ## 6. Wall and exterior
 
 W_wall depends on A only through B·n = ∇_s×(n×A) on Γ_c (the surface curl
 of FortFEM's `spline_derham_surface`), so it is gauge invariant. The
 exterior vacuum enters through a 3D Steklov–Poincaré or BEM operator on
-B·n. The coil split enters through the coil fluxes
-([free-boundary-ale.md](free-boundary-ale.md)), with a fast multipole method
+B·n. The coil split enters through the coil fluxes (item X of the
+[equilibrium roadmap](equilibrium-roadmap.md)), with a fast multipole method
 for the far field. The surface has two loop
 classes (toroidal, poloidal), and their fluxes are the two numbers of the wall.
 

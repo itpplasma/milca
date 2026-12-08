@@ -1,5 +1,5 @@
 module milca_eulerian_clebsch
-    !! Axisymmetric label lane (docs/eulerian-label-plan.md): energy
+    !! Axisymmetric label lane (docs/eulerian-label-plan.md at ea0fea7e): energy
     !! W = 2 pi int w dR dZ of the direct Clebsch representation with the
     !! label chi and g in V0 of a spline section, given profiles F(chi),
     !! G(chi), p(chi) and the winding form about a given axis. Returns W, its

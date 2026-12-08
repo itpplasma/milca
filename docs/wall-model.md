@@ -2,8 +2,7 @@
 
 One model of the conductors outside the plasma for every MILCA application
 that needs them: free-boundary equilibrium
-([free-boundary-ale.md](free-boundary-ale.md), [eulerian-label-plan.md](eulerian-label-plan.md)
-E6), equilibrium reconstruction (TIAGO), linear stability with walls
+([free-boundary-theory.md](free-boundary-theory.md)), equilibrium reconstruction (TIAGO), linear stability with walls
 ([stability.md](stability.md), P1e) and time-dependent free-boundary
 evolution.
 
@@ -129,7 +128,7 @@ inside the plasma, and the single-valued Phi (E6c).
 - Dense blocks (coil and wall mutual inductances, BEM single layers, the
   exterior map) belong to FortFEM. Above a few thousand unknowns they are
   compressed (hierarchical matrices / HODLR, as ThinCurr [A] and the
-  JOREK-STARWALL work [A]) or summed by FMM (F6 of free-boundary-ale.md).
+  JOREK-STARWALL work [A]) or summed by FMM.
 - The W2 stream function lives in the spline trace space of Gamma_w
   (FortFEM surface splines) with the hole currents as extra unknowns. The
   magnetic energy (1/2) int int K(x).K(y)/(4 pi |x - y|) and the dissipation

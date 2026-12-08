@@ -2,8 +2,9 @@
 title: Nested 3D equilibrium
 ---
 
-The unknown is the map from flux coordinates \((s,\theta,\varphi)\) to
-cylindrical \((R,Z,\varphi)\), with \(s\) the normalised toroidal flux.
+The unknown is the inverse map, from flux coordinates \((s,\theta,\varphi)\)
+to cylindrical \((R,Z,\varphi)\), with \(s\) the normalised toroidal flux, as
+in VMEC (Hirshman and Whitson 1983) and GVEC.
 It minimises the ideal-MHD energy at frozen fluxes,
 
 $$
@@ -18,11 +19,11 @@ available:
 | Mode | `discretisation` | Section | Toroidal | Boundary | Prescribed |
 |---|---|---|---|---|---|
 | triangle-Fourier | `'triangle'` | curved P2/P3 triangles on a disc | Fourier | fixed or free | \(\iota\) or \(I\) |
-| spline-Fourier | `'spline_fourier'` | B-splines in \(\rho=\sqrt s\) times Fourier in \(\theta\) | Fourier | fixed or free | \(\iota\) |
+| spline-Fourier | `'spline_fourier'` | B-splines in \(\rho=\sqrt s\) times Fourier in \(\theta\) | Fourier | fixed or free | \(\iota\) or \(I\) |
 
-With `discretisation = 'spline_fourier'` and `direction = 'cemv'` the unknown is
-the inverse map, from space to flux coordinates (CEMV, Code d'Équilibre par
-Moments Variationnels).
+With `discretisation = 'spline_fourier'` and `direction = 'direct'` the unknown
+is the direct map, from space to flux coordinates, with a prescribed
+\(\iota\) only ([flux-map](https://github.com/itpplasma/milca/blob/main/docs/flux-map.md)).
 
 ## Spline-Fourier example
 
@@ -92,8 +93,8 @@ tokamak and a prescribed current, are in
 | `mgrid_degree` | interpolation degree of the mgrid in (R, Z), 1, 3 or 5 | 5 |
 | `coupling_margin` | clearance of the coupling surface around the guess, in units of the minor radius | 0.5 |
 | `vacuum` | `auto`: `bem` for an axisymmetric deck, otherwise `shell`; `bem`: sheet current on the plasma boundary, no vacuum mesh (axisymmetric decks only); `shell`: vacuum shell between the plasma and the coupling surface | `auto` |
-| `direction` | `spline_fourier`: `vmec`, the map from flux coordinates to space, or `cemv`, the inverse map from space to the flux disc (CEMV, [flux-map](https://github.com/itpplasma/milca/blob/main/docs/flux-map.md)) | `vmec` |
-| `cemv_chart` | `direction = 'cemv'`: chart of the inverse map, `initial` (the start map) or `solved` (the solved map from flux coordinates; required with `free_boundary`) | `initial` |
+| `direction` | `spline_fourier`: `inverse`, the map from flux coordinates to space, or `direct`, the map from space to the flux disc ([flux-map](https://github.com/itpplasma/milca/blob/main/docs/flux-map.md)), which refuses `prescribe_current` | `inverse` |
+| `direct_chart` | `direction = 'direct'`: chart of the direct map, `initial` (the start map) or `solved` (the solved inverse map; required with `free_boundary`) | `initial` |
 | `deck_raxis_cc(n)`, `deck_zaxis_cs(n)` | `spline_fourier`: axis guess of an imported deck, used when `raxis_cc` is zero | 0 |
 | `free_closure` | `spline_fourier` free boundary: `pressure` (pressure balance), `flux_surface` (the coil-field flux surface enclosing `phiedge`, vacuum only) or `auto` (`flux_surface` for zero pressure and zero prescribed current, else `pressure`) | `auto` |
 | `vacuum_method` | `spline_fourier` free boundary: `nystrom` (boundary integral equation) or `sources` (point sources) | `nystrom` |

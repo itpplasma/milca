@@ -1,16 +1,17 @@
 program test_spline_fourier_flux_map
-    ! CEMV on the spline-Fourier basis (milca_spline_fourier_flux_map) on the
-    ! rotating ellipse of test_spline_fourier_map (nfp 3, mpol 3, ntor 2,
-    ! 4 elements, degree 3), chart = the initial map:
+    ! The direct flux map on the spline-Fourier basis
+    ! (milca_spline_fourier_flux_map) on the rotating ellipse of
+    ! test_spline_fourier_map (nfp 3, mpol 3, ntor 2, 4 elements, degree 3),
+    ! chart = the initial map:
     ! 1. the gradient against central differences of W at a generic state;
     ! 2. the Hessian action against central differences of the gradient;
     ! 3. Newton from u = rho e^(i theta) converges, |u| = 1 on the wall, and
-    !    the energy agrees with the VMEC-direction spline-Fourier map of the
+    !    the energy agrees with the spline-Fourier inverse map of the
     !    same resolution (both are upper bounds of the same minimum);
     ! 4. the derivatives in the boundary coefficients of the chart (free boundary):
     !    dW/dc, d2W/du dc and d2W/dc2 against central differences;
     ! 5. the circulation of the solved field at the wall agrees with the
-    !    VMEC-direction map's.
+    !    inverse map's.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_spline_fourier_map, only: sf_map_t, sf_map_init, sf_map_set_profiles, &
         sf_map_set_boundary, sf_map_initial, sf_map_solve, sf_map_report_t, SF_OK, &
@@ -21,7 +22,7 @@ program test_spline_fourier_flux_map
     use milca_spline_fourier_free_boundary, only: sf_vacuum_circulation
     use milca_ideal_seed_3d, only: toroidal_profile_t
     implicit none
-    type(sf_map_t) :: chart, basis, vmec
+    type(sf_map_t) :: chart, basis, inverse
     type(sfu_map_t) :: fm
     type(toroidal_profile_t) :: profile
     type(sf_map_report_t) :: vreport
@@ -41,11 +42,11 @@ program test_spline_fourier_flux_map
     bnd(1, -1, 1) = 0.3_dp; bnd(4, -1, 1) = -0.3_dp
     call sf_map_set_boundary(chart, bnd, 1, status)
     call sf_map_initial(chart, [5.0_dp, 0.0_dp, 0.0_dp], [0.0_dp, 0.0_dp, 0.0_dp], status)
-    vmec = chart
-    call sf_map_solve(vmec, 1e-11_dp, 200, vreport, status)
-    if (status /= SF_OK) error stop 'VMEC-direction reference'
+    inverse = chart
+    call sf_map_solve(inverse, 1e-11_dp, 200, vreport, status)
+    if (status /= SF_OK) error stop 'inverse map reference'
     wv = vreport%energy
-    print '(a,es24.15,a,i0)', 'VMEC-direction spline-Fourier W ', wv, ', Newton ', vreport%iterations
+    print '(a,es24.15,a,i0)', 'inverse map spline-Fourier W ', wv, ', Newton ', vreport%iterations
     call sf_map_init(basis, 3, 3, 2, 4, 3, 0, 0, 0, status)
     sgn = psi_sign()
     call sfu_init(fm, basis, chart, profile, 1.0_dp, sgn, status)
@@ -59,21 +60,21 @@ program test_spline_fourier_flux_map
     fm%y = y0
     call sfu_solve(fm, 1e-11_dp, 100, report, status)
     wc = report%energy
-    print '(a,es24.15,a,i0,a,es10.2)', 'CEMV spline-Fourier W ', wc, ', Newton ', &
+    print '(a,es24.15,a,i0,a,es10.2)', 'direct map spline-Fourier W ', wc, ', Newton ', &
         report%iterations, ', |g|/|g0| ', report%gradient/report%initial_gradient
     call verdict('Newton status (0: converged)', real(status, dp), 0.0_dp)
     call verdict('max ||u| - 1| on the wall', wall_defect(), 1e-13_dp)
-    call verdict('|W_CEMV/W_VMEC - 1|', abs(wc/wv - 1), 1e-5_dp)
+    call verdict('|W_direct/W_inverse - 1|', abs(wc/wv - 1), 1e-5_dp)
     call sfu_circulation(fm, chart, gc, status)
-    call sf_vacuum_circulation(vmec, gv, status)
-    print '(a,2es20.12)', 'wall circulation CEMV, VMEC direction ', gc, gv
+    call sf_vacuum_circulation(inverse, gv, status)
+    print '(a,2es20.12)', 'wall circulation direct, inverse map ', gc, gv
     ! B at the wall carries the field error, which W sees only squared
-    call verdict('|Gamma_CEMV/Gamma_VMEC - 1|', abs(gc/gv - 1), 1e-3_dp)
-    if (failures > 0) error stop 'CEMV spline-Fourier consistency'
+    call verdict('|Gamma_direct/Gamma_inverse - 1|', abs(gc/gv - 1), 1e-3_dp)
+    if (failures > 0) error stop 'direct map spline-Fourier consistency'
 contains
     real(dp) function psi_sign() result(sg)
         ! With tau = Phi'/pi and psi' = iota Phi'/(2 pi) the leaf's field has
-        ! the transform of the VMEC-direction map in the counterclockwise
+        ! the transform of the inverse map in the counterclockwise
         ! chart. The opposite sign solves the case with -iota: its W is 0.9 %
         ! below the reference, which check 3 would flag.
         sg = 1

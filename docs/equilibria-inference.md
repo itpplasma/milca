@@ -150,9 +150,10 @@ collisionless equilibrium.
 
 ## Physics-exact families as forward models
 
-The [exact-force-balance and coordinate-consistency plan](exact-force-balance-coordinate-plan.md)
-asks whether an analytic or certified coefficient family can enforce interior
-ideal-MHD force balance identically while boundary, coil, profile and
+The exact-force-balance question (D2 of the
+[equilibrium roadmap](equilibrium-roadmap.md)) is whether an analytic or
+certified coefficient family can enforce interior ideal-MHD force balance
+identically while boundary, coil, profile and
 measurement inputs are imperfect targets. A converged finite-element/Newton
 residual is not a pointwise-exact equilibrium, and a fixed-profile analytic
 family may lack the freedom to reproduce measured data. The fit defect is

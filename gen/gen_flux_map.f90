@@ -139,7 +139,7 @@ program gen_flux_map
         'taup ', 'taupp', 'gp   ', 'gpp  ', 'gppp ', 'pres ', 'pp   ', 'ppp  '], &
         ['w               ', gn8], [dens3, g8], energy_layout(9, [(k, k = 1, 9)], 8, 0))
     ! 3D kernel on a chart q(rho, theta, phi) = (R, Z) that is itself
-    ! unknown (free boundary of the CEMV direction), per unit d rho d theta
+    ! unknown (free boundary of the direct map), per unit d rho d theta
     ! d phi up to the orientation sign of the chart. Variables: u = (x, y)
     ! and its chart derivatives (x_s, x_t, x_f) = (x_rho, x_theta, x_phi),
     ! the chart jet (q_r, q_rs, q_rt, q_rf) = (R, R_rho, R_theta, R_phi) and

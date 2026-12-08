@@ -1,5 +1,5 @@
 """Device campaign table: max distance (mm) of the s = 0.5 surface of every
-run from sf-REF (the finest GVEC-mode run), energy deviation, wall time.
+run from sf-REF (the finest spline-Fourier inverse-map run), energy deviation, wall time.
 DESC references (raw/desc-ref/<case>/wout.nc of the first run root, written
 by prep_desc.py) are exported on the fly.
 Usage: python dev_compare.py RUNROOT [RUNROOT ...] > table.json"""
@@ -8,10 +8,10 @@ import numpy as np
 here = pathlib.Path(sys.argv[1])
 bench = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(bench / "label-qa"))
-sys.path.insert(0, str(bench / "cemv-vs-vmec"))
+sys.path.insert(0, str(bench / "flux-map-vs-vmec"))
 from compare import curve_distance, plane_of, planes
 from export_wout import export_wout
-CODES = ["sf-L1", "sf-L2", "sf-L3", "sf-L4", "sf-REF", "cemv-L2", "cemv-L4", "tri-24", "tri-fine", "vmecpp-101", "vmecpp-201", "desc"]
+CODES = ["sf-L1", "sf-L2", "sf-L3", "sf-L4", "sf-REF", "direct-L2", "direct-L4", "tri-24", "tri-fine", "vmecpp-101", "vmecpp-201", "desc"]
 def surf(d):
     p = d / "surface_s0.50.txt"
     return planes(np.loadtxt(p)) if p.exists() else None

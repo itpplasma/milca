@@ -2,7 +2,7 @@
 
 Every nested mode of `nested_equilibrium` against VMEC++ on 21 public
 fixed-boundary decks, with the runner of [spline-fourier](../spline-fourier/README.md)
-(codes `sf-L1` ... `sf-REF`, `cemv-L2`, `cemv-L4`, `tri-24`, `tri-fine`,
+(codes `sf-L1` ... `sf-REF`, `direct-L2`, `direct-L4`, `tri-24`, `tri-fine`,
 `vmecpp-101`, `vmecpp-201`).
 
 ## Decks
@@ -48,7 +48,7 @@ files.
 mkdir -p $A/raw/vmec $A/raw/desc
 python prep_desc.py $A/raw/desc/HSX_output.h5 $A/raw/descin/desc_hsx      # DESC env
 python prep_vmec.py $A/raw/descin/desc_hsx/input.desc_hsx.desc $A/decks/desc_hsx
-B=$A bash ../spline-fourier/plan.sh sf-L1 sf-L2 sf-L3 sf-L4 sf-REF cemv-L2 cemv-L4 \
+B=$A bash ../spline-fourier/plan.sh sf-L1 sf-L2 sf-L3 sf-L4 sf-REF direct-L2 direct-L4 \
     tri-24 tri-fine vmecpp-101 vmecpp-201
 python dev_compare.py $A [$A2 ...] > table.json    # later run roots replace a code's run
 python dev_plot.py table.json devices.png CASE=LABEL ...

@@ -226,7 +226,7 @@ program test_flux_map_qa
                 c%fm%negative_eigenvalues
             call flux_map3d_force(c%fm, c%derham, c%quad, profiles, c%base, c%fm%z, 10, force, st)
             if (st /= 0) error stop 'force balance'
-            call flux_map_force_print(force, 'CEMV')
+            call flux_map_force_print(force, 'flux map')
             call force_dump()
             call wall_misfit()
             allocate (winding(nt), least_step(nt))
@@ -238,7 +238,7 @@ program test_flux_map_qa
                 minval(winding), maxval(winding), '  least step of the wall angle / mean step', &
                 minval(least_step), '  jump of B^2/2 at the block interfaces (relative rms)', jump
             deallocate (winding, least_step)
-            if (solve_status /= 0) error stop 'CEMV Newton did not converge'
+            if (solve_status /= 0) error stop 'flux map Newton did not converge'
             if (vlen > 0) call vmec_check(energy)
         end associate
         if (sheared .and. istage == 1 .and. nstages > 1) axis_seed = c
@@ -782,7 +782,7 @@ contains
         real(dp), intent(out) :: tau(3), gp(3), p(3)
 
         call deck_profiles(s, tau, gp, p)
-        ! CEMV uses counterclockwise labels in (R, Z) and signed toroidal flux.
+        ! The flux map uses counterclockwise labels in (R, Z) and signed toroidal flux.
         tau = -tau
         gp = -deck_angle_sense*gp
     end subroutine profiles

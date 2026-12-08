@@ -1,6 +1,8 @@
 # Spline-Fourier map equilibrium
 
-The discretisation follows GVEC's representation of a fixed-boundary
+The unknown is the inverse map from flux coordinates to space, as in VMEC
+(Hirshman and Whitson 1983), `direction = 'inverse'` (the default). The
+discretisation follows GVEC's representation of a fixed-boundary
 equilibrium: $R$, $Z$ and the field-line angle $\lambda$ are B-splines in
 $\rho=\sqrt{s}$ times Fourier series in the angles, regular at the magnetic
 axis ([GVEC](https://github.com/itpplasma/gvec), MIT licence, its
@@ -11,9 +13,9 @@ Module `milca_spline_fourier_map`, mode `discretisation = 'spline_fourier'` of
 
 ## Question
 
-Find the fixed-boundary ideal equilibrium with prescribed $\iota(s)$ and
-$p(s)$ as the minimiser of the frozen-flux energy of the map lane
-([ideal-map-3d](ideal-map-3d.md)), on a tensor-product basis whose Hessian is
+Find the ideal equilibrium with prescribed $p(s)$ and $\iota(s)$, or the
+enclosed toroidal current (`prescribe_current`), as the minimiser of the
+frozen-flux energy of the map lane ([ideal-map-3d](ideal-map-3d.md)), on a tensor-product basis whose Hessian is
 block banded in $\rho$.
 
 ## Model
@@ -309,9 +311,9 @@ The map modes leave out 0.17, 0.23 and 0.09 mm of the flux surface. Free-boundar
 VMEC2000 boundaries of the same fields are 0.75 to 2.3 mm (QA) and 5.2 to 5.5 mm
 (HSX) from the traced surface.
 
-### CEMV direction
+### Direct map
 
-The CEMV map $u=(x,y)$ lives on a chart $q(\rho,\theta,\varphi)=(R,Z)$, a
+The direct flux map $u=(x,y)$ ([flux-map.md](flux-map.md), `direction = 'direct'`) lives on a chart $q(\rho,\theta,\varphi)=(R,Z)$, a
 spline-Fourier map whose last slot is $\Gamma$. With the boundary free, the
 last-slot coefficients $c$ of the chart are unknowns next to those of $u$,
 and the exterior (F1)–(F3) acts on them unchanged. Per point the energy
@@ -343,7 +345,7 @@ and Hessian in $(v,q)$. Newton solves
 $$\begin{pmatrix}H_{uu}&H_{uc}\\H_{cu}&H_{cc}+K\end{pmatrix}
 \begin{pmatrix}\delta u\\\delta c\end{pmatrix}=-\begin{pmatrix}g_u\\g_c+F\end{pmatrix}, \tag{F7}$$
 
-$H_{uu}$ the banded Hessian of the fixed-chart CEMV, $K$ the exterior
+$H_{uu}$ the banded Hessian of the fixed-chart direct map, $K$ the exterior
 stiffness (F3), through the Schur complement
 $S=H_{cc}+K-H_{cu}H_{uu}^{-1}H_{uc}$:
 $S\,\delta c=-(g_c+F)+H_{cu}H_{uu}^{-1}g_u$, then
@@ -387,6 +389,9 @@ a fixed boundary.
 
 ## Sources
 
+- S. P. Hirshman and J. C. Whitson, Phys. Fluids 26, 3553 (1983),
+  [doi:10.1063/1.864116](https://doi.org/10.1063/1.864116): the inverse map
+  with Fourier moments in the angles.
 - GVEC, github.com/itpplasma/gvec at 5fff2dbda36d0048e587c85ea678a6488b68373d,
   MIT licence: `docs/user/theory.md` (representation, axis conditions,
   quadrature) and the trace fixtures of the matching cases.

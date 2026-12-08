@@ -16,7 +16,7 @@ equations.
 ## Standing rules
 
 - A cause enters a plan only with the run that isolates it, otherwise as a
-  hypothesis ([audit](equilibrium-lane-audit.md)).
+  hypothesis.
 - Gates include a realistic B_φ/B_pol (≥ 10), a low-shear case and degree
   ≥ 3.
 - Null directions are removed by constraints from the first version.
@@ -53,12 +53,12 @@ quadrature points and winding one of the wall angle.
 **P0. Open items of the 3D flux map.**
 - QH against a third code.
 - The unprojected force-balance residual J×B − ∇p (J = ∇×B_h from the second
-  derivatives of the map, `milca_flux_map_force`) of the O-grid CEMV on the
+  derivatives of the map, `milca_flux_map_force`) of the O-grid flux map on the
   standard decks is far above that of VMEC++, grows with the guide field at
   fixed B error, and does not converge in the edge layer s > 0.9 on QA. This decides the
-  standing CEMV–VMEC benchmark below. On Solov'ev, B converges at order p
+  standing benchmark of the flux map against VMEC below. On Solov'ev, B converges at order p
   and the force residual at order p − 1. The same residual of the
-  spline-Fourier CEMV, against the guide field and for s > 0.9, is not
+  spline-Fourier direct map, against the guide field and for s > 0.9, is not
   measured yet.
 - The sheared Landreman family stops converging beyond 4 cells at every
   degree. Plane resolution and the pressure-driven saddle are not separated.
@@ -110,13 +110,13 @@ error on H1–H3 becomes the core, recorded here with the tables of P1 and P2.
 The other is kept as cross-check with parity fixes. Until P3 neither map is
 reference only.
 
-**Later: both directions as modes of one stack.** Direction (Lagrangian map X:
-flux disc → space, CEMV mode u: space → flux disc) and section
+**Later: both directions as modes of one stack.** Direction (inverse map X:
+flux disc → space, direct map u: space → flux disc) and section
 discretisation (splines on the harmonic disc O-grid, curved triangles P_k)
 are independent axes. Two of the four combinations exist, in separate code.
 Target layering, with duplication only where the physics differs:
 - one FortSym energy leaf per direction (pointwise density of the map's jet
-  with generated derivatives): w(u, ∇u, R) for CEMV, |DX b|²/(2J) − pJ for
+  with generated derivatives): w(u, ∇u, R) for the direct map, |DX b|²/(2J) − pJ for
   the Lagrangian map;
 - basis jets per space from FortFEM (spline O-grid or triangles, times a
   trigonometric nodal or Fourier toroidal basis);
@@ -128,12 +128,12 @@ Target layering, with duplication only where the physics differs:
 
 Features wanted in both: curve chart, 3D free boundary and matrix-free
 preconditioners of the Lagrangian map; harmonic meshes, LDLᵀ inertia, exact
-wall condition and VMEC state check of CEMV. To settle before any code:
-whether CEMV on C0 triangles locks at a strong guide field (as C0 Lagrange
-quadrilaterals did, [flux-map.md](flux-map.md) section 3), whether the VMEC
-mode keeps its orders on the spline O-grid, how much of the free boundary
+wall condition and VMEC state check of the direct map. To settle before any
+code: whether the direct map on C0 triangles locks at a strong guide field (as C0 Lagrange
+quadrilaterals did, [flux-map.md](flux-map.md) section 3), whether the inverse
+map keeps its orders on the spline O-grid, how much of the free boundary
 depends on triangles, and whether one assembly generic over spaces is as fast
-as the specialised paths. A standing benchmark CEMV against VMEC (both
+as the specialised paths. A standing benchmark of the direct map against VMEC (both
 converged below their difference, same independent force-balance residual,
 time at matched accuracy including setup) belongs with P1.
 
@@ -195,7 +195,7 @@ Whether TIAGO's free-boundary derivatives are finite differences is
 unchecked.
 
 **D2. Exploratory: exact-force-balance solution families and Boozer/Hamada
-consistency** ([research plan](exact-force-balance-coordinate-plan.md)). Can
+consistency**. Can
 an analytic or nonlinear representation satisfy interior ideal-MHD force
 balance by identity while the fit error lies in boundary, profile, coil or
 diagnostic data? Separate (E0) exact restricted Grad–Shafranov/Trefftz
@@ -213,7 +213,7 @@ coordinate-route agreement. The track is inactive until admitted under
 [ROADMAP.md](../ROADMAP.md).
 
 **X. Exterior, walls and divertors.** One exterior interface for the
-nested modes (triangle-Fourier, spline-Fourier, CEMV): given the boundary Γ and the coil
+nested modes (triangle-Fourier, spline-Fourier inverse and direct map): given the boundary Γ and the coil
 field, it returns the vacuum field
 $B = B_\text{coil} + I_p h + \nabla u$ outside Γ, the boundary force
 $\int_\Gamma \tfrac12|B_t|^2\,\partial_c X\cdot n\,dA$ and its exact
@@ -260,7 +260,7 @@ labels, field-period symmetry). Uses by mode:
   $q_\parallel = \gamma\,n\,T\,c_s\,(b\cdot n)$ for heat-flux footprints;
   particles and neutrals later.
 
-Done: X1, X2 in the spline-Fourier and CEMV modes (#552), in the
+Done: X1, X2 in the spline-Fourier inverse and direct map (#552), in the
 triangle-Fourier mode (#555, #563, exact energy, gradient and Hessian for
 axisymmetric decks) and for the NN2 coil box (#554). Order of the rest: the
 exact exterior Hessian for 3D triangle-Fourier decks (today an approximate
@@ -270,11 +270,11 @@ resistive wall, X3.
 
 **U. Physics coverage of a general stellarator equilibrium code.** Missing
 in the nested modes, in priority order:
-- U1, prescribed toroidal current in the GVEC and CEMV modes (today
-  prescribed ι only; the triangle-Fourier mode has `prescribe_current`), including
-  zero net current;
+- U1, prescribed toroidal current in the spline-Fourier direct map (today
+  prescribed ι only, `prescribe_current` is refused). The triangle-Fourier
+  mode and the spline-Fourier inverse map have `prescribe_current`;
 - U2, boundaries without stellarator symmetry (error fields, tilted coils,
-  RMP) in the GVEC and CEMV modes and in the exteriors;
+  RMP) in the spline-Fourier inverse and direct map and in the exteriors;
 - U3, adiabatic pressure (`GAMMA` ≠ 0) in the spline-Fourier mode;
 - U4, anisotropic pressure, $\nabla\cdot\mathsf P = J\times B$ with
   $\mathsf P = p_\perp\mathsf I + (p_\parallel - p_\perp)bb$, for fast ions
@@ -301,7 +301,7 @@ regions, and their coupling to the nested core is P4.
 1. Free boundary and islands for LHD and W7-X: island chains, widths and
    footprints in NN2 with the width fix, the β effect on them, the exterior
    field of the nested modes in the edge.
-2. TIAGO coupling of the nested modes (spline-Fourier, CEMV) and of NN2 with
+2. TIAGO coupling of the nested modes (spline-Fourier inverse and direct map) and of NN2 with
    gradients: the implicit tangent and adjoint of D1 on the free-boundary
    Newton, island width and position as differentiable observables
    (periodic-orbit sensitivities), one provider interface.
@@ -312,7 +312,7 @@ regions, and their coupling to the nested core is P4.
 6. U3, U4, then walls with currents, X3, U5–U7.
 
 **Abandoned:** the (χ, g) label solvers with axis unknowns
-([eulerian-label-plan.md](eulerian-label-plan.md)), the frozen-map
+(`docs/eulerian-label-plan.md` at ea0fea7e), the frozen-map
 relabelling (B1–B6, R1), meshes that follow the magnetic axis, gate C as
 formulated, and constraining k(s) beyond the disc rotation (it moves the
 solution).

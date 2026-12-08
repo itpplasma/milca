@@ -1,22 +1,26 @@
-# Cartesian flux map: the ideal model as a map into the flux disc
+# Direct flux map: the ideal model as a map into the flux disc
 
 One of the two discretisations of the ideal model in
-[equilibrium-roadmap.md](equilibrium-roadmap.md). The other is its inverse,
-the Lagrangian map. The unknown is the map from physical space to a model
-torus in which the field is fixed by the profiles alone. Its polar form,
-the pair (χ, g) with axis unknowns of
-[eulerian-label-plan.md](eulerian-label-plan.md), is superseded. What is
-specific to this direction of the map: [audit](equilibrium-lane-audit.md),
-section 4.
+[equilibrium-roadmap.md](equilibrium-roadmap.md). The unknown is the direct
+map u from physical space to a model torus in which the field is fixed by
+the profiles alone. The other discretisation, the Lagrangian map, solves for
+the inverse map X from flux coordinates to space, the unknown of VMEC
+(Hirshman and Whitson 1983), GVEC and DESC. The direct map is the inverse
+of VMEC's unknown. Its polar form, the pair (χ, g) with axis unknowns of
+the label plan (`docs/eulerian-label-plan.md` at ea0fea7e), is superseded.
 
-**Name: CEMV**, *Code d'Équilibre par Moments Variationnels*, VMEC à
-l'envers. VMEC solves for the map from flux coordinates to physical space,
-CEMV for the map from physical space to flux coordinates. The section is
-discretised by splines on a disc O-grid, the toroidal direction by a
-trigonometric basis. Section 6 gives the alternative spline-Fourier
-discretisation on a chart. Comparisons are written "CEMV vs VMEC". History
-of both directions in stellarator design and their trade-offs for
-optimisation: [equilibrium-map-history.md](equilibrium-map-history.md).
+The section is discretised by splines on a disc O-grid, the toroidal
+direction by a trigonometric basis. Section 6 gives the spline-Fourier
+discretisation on a chart, `direction = 'direct'` of `nested_equilibrium`.
+
+Against the inverse map, the direct map has a mesh fixed in physical space
+(no chart or shell folds), a gauge reduced to θ* → θ* + k(s) where the
+inverse map can relabel the poloidal angle by any function, and an energy
+density polynomial in u and ∇u where the inverse map divides by the
+Jacobian. Its costs are guide-field locking (section 3), the exact wall
+condition (section 2) and one inversion of u per point for surface targets.
+The spline-Fourier discretisation gives up the fixed mesh: u lives on a
+chart, whose boundary coefficients move in free boundary.
 
 ## 1. Formulation
 
@@ -142,7 +146,7 @@ along B×∇s grows most.
 
 The spline-Fourier basis (section 6) uses pointwise B without projection.
 On QA (B_φ/B_pol ≈ R/(ι a) ≈ 14) its W and s = 0.5 surface agree with the
-Lagrangian direction on the same basis to 10⁻¹⁵ and 0.06 µm, so locking
+inverse map on the same basis to 10⁻¹⁵ and 0.06 µm, so locking
 does not limit the energy there. Its force residual is not
 measured: `milca_flux_map_force` evaluates the O-grid map only.
 
@@ -231,7 +235,7 @@ flux label and pressure surfaces.
 
 Let $D$ be the unit disc, $s=\psi_L/\delta$ the normalized toroidal flux,
 and $\varphi$ the geometric toroidal angle. Here $\psi_L$ is Landreman's
-positive flux label with boundary value $\delta$. Write the inverse map
+positive flux label with boundary value $\delta$. Write the flux map
 $u=(u_1,u_2)$ in the counterclockwise straight-field-line angle, where
 the rotational transform is $-2$. Equation (24) of Landreman uses a
 clockwise angle and gives $+2$. Rotating the disc by $2\varphi$ gives
@@ -402,12 +406,12 @@ solve uses R B_φ = 3 · 100^s from the polar start. `nc_continue`
 
 ## 6. Spline-Fourier basis
 
-`direction = 'cemv'` with `discretisation = 'spline_fourier'` in
+`direction = 'direct'` with `discretisation = 'spline_fourier'` in
 [nested_equilibrium](nested-equilibrium-input.md) solves the flux map on the
 basis of the spline-Fourier mode ([spline-fourier-map.md](spline-fourier-map.md)),
 module `milca_spline_fourier_flux_map`. A fixed chart
 $q(\rho,\theta,\varphi)=(R,Z)$, by default the start map of the spline-Fourier mode
-(`cemv_chart = 'initial'`) or its solution (`'solved'`), carries
+(`direct_chart = 'initial'`) or its solution (`'solved'`), carries
 
 $$x=\sum_{i<N}\sum_k c^x_{ik}\psi_i(\rho)\cos(m_k\theta-n_kN_\mathrm{fp}\varphi)+B_N(\rho)\cos\Theta,\qquad y=\sum_{i<N}\sum_k c^y_{ik}\psi_i(\rho)\sin(\dots)+B_N(\rho)\sin\Theta, \tag{S1}$$
 
@@ -422,8 +426,15 @@ term enters through $\Theta$ nonlinearly), its angular part a 2D transform
 per radial point, block banded in $\rho$ with $t$ on the last slot. Newton
 and damping are those of the spline-Fourier mode. The orientation of $\psi'$ is
 fixed by the energy: the opposite sign is the case with $-\iota$ and gives a
-lower $W$. Test: `spline_fourier_flux_map` (gradient and Hessian against
-differences, wall, $W$ against the Lagrangian direction).
+lower $W$. The direct map takes a prescribed $\iota$ only, and
+`nested_equilibrium` refuses `prescribe_current` with it. With
+`free_boundary` the chart is the solved free-boundary inverse map
+(`direct_chart = 'solved'`) and its last slot moves
+([spline-fourier-map.md](spline-fourier-map.md), direct map section). Tests:
+`spline_fourier_flux_map` (gradient and Hessian against differences, wall,
+chart-boundary derivatives, $W$ and wall circulation against the inverse
+map) and `equilibrium_nested_sf-direct-vs-gvec-qa_lowres` ($W$ within
+$10^{-9}$ of GVEC's, axis within $5\cdot10^{-5}$ m).
 
 ## 7. Separatrix singularity and the model per region
 
@@ -436,8 +447,8 @@ log|ψ − ψ_X|. For the flux map
 - det ∇u → 0 like 1/log along the whole separatrix, while B (a diverging
   profile times a vanishing determinant) and A stay smooth.
 
-The inverse map of VMEC has the same singularity. In the (χ, g) form
-([label plan](eulerian-label-plan.md)) B converges at order 1/2
+The inverse map of VMEC has the same singularity. In the (χ, g) form of
+the label plan B converges at order 1/2
 near a separatrix on an unaligned mesh, and at order p on an aligned mesh
 graded towards it with fixed labels.
 
@@ -481,15 +492,41 @@ model is strong exactly where the map is singular.
   tangential trace of A (fluxes), balance of p + B²/2, and a transport-flux
   law where NN2 meets the map. Its position is an unknown and the mesh
   follows it. The conditions are to be derived from the variation of the
-  shared interface (label plan, section 7).
+  shared interface.
 - In axisymmetry the combination reduces to Grad–Shafranov. The flux map
   adds something there only when q or ι is prescribed instead of f.
 - Alternatives: the aligned mesh graded up to the separatrix (fixed labels
   only), and the analytic form of the map at an X-line built into the
   discretisation (Reiman, Pomphrey and Boozer 1989).
 
+## 8. Measured results
+
+Decks: QA of Landreman and Paul (edge ι ≈ 0.42, aspect ratio 6), QH, li383
+(NCSX-like) and a CTH-like deck from VMEC++. Spline-Fourier levels L1 to L4
+and REF have (elements, degree, m, n) = (8, 3, 6, 6), (12, 3, 8, 7),
+(16, 4, 10, 8), (24, 4, 12, 10) and (32, 5, 14, 12). Results of pull
+requests [#475](https://github.com/itpplasma/milca/pull/475),
+[#507](https://github.com/itpplasma/milca/pull/507) and
+[#526](https://github.com/itpplasma/milca/pull/526):
+
+| Case | Discretisation | Result |
+|---|---|---|
+| QA, li383, CTH-like | O-grid | s = 0.5 surface 0.015, 0.31 and 0.35 mm from the finest of a VMEC++ ladder whose own coarsest and finest levels differ by 0.019, 1.20 and 0.53 mm |
+| QA, REF | spline-Fourier | W equal to MILCA's inverse map on the same basis to 10⁻¹⁵, s = 0.5 surface to 0.06 µm (QH: 2 · 10⁻¹³ and 5 µm) |
+| QA, L1 | spline-Fourier | W within 3.1 · 10⁻¹⁰ of GVEC at its level L1, axis within 2 µm |
+| li383, W7-X, L4 | spline-Fourier | VMEC++, GVEC, the inverse and the direct map do not agree with each other |
+| CTH-like, L1, free boundary | spline-Fourier | boundary within 0.54 mm and W within 8 · 10⁻⁶ of MILCA's inverse map |
+| QA and others, force residual | O-grid | above VMEC++, growing with the guide field at fixed B error, not converging for s > 0.9 on QA |
+
+Not measured: the force residual of the spline-Fourier direct map, the cost
+at matched accuracy against VMEC++ (P0 and P1 of the
+[roadmap](equilibrium-roadmap.md)), and the cost of surface targets (Boozer
+spectrum, effective ripple) through the inversion of u.
+
 ## Sources
 
+- S. P. Hirshman and J. C. Whitson, Phys. Fluids 26, 3553 (1983),
+  [doi:10.1063/1.864116](https://doi.org/10.1063/1.864116): the inverse map.
 - Kruskal and Kulsrud, Phys. Fluids 1, 265 (1958): the Clebsch form with a
   single-valued part and multivalued angles and the variational principle.
 - Elguedj, Bazilevs, Calo and Hughes, B-bar and F-bar projection methods for
@@ -506,8 +543,7 @@ model is strong exactly where the map is singular.
   optimization, Math. Programming Study 16 (1982): relaxed steps. Nocedal
   and Wright, Numerical Optimization (2nd ed., Springer 2006): inertia of a
   KKT matrix. Bibliographic details of these three unconfirmed.
-- Reiman, Pomphrey and Boozer (1989): analytic form of the map at an X-line
-  (cited in [eulerian-label-plan.md](eulerian-label-plan.md)).
+- Reiman, Pomphrey and Boozer (1989): analytic form of the map at an X-line.
 - The exact vacuum state of `test_flux_map_force` and
   curl(∇s×∇φ) = −Δ*s ∇φ are derived here.
 - Reference data: VMEC++ (benchmarks/label-qa,

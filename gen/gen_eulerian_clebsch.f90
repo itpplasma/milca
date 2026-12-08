@@ -1,6 +1,6 @@
 program gen_eulerian_clebsch
     ! Axisymmetric energy density of the direct Clebsch representation
-    ! (docs/eulerian-label-plan.md, (2)-(5)), per unit dR dZ dphi:
+    ! (docs/eulerian-label-plan.md at ea0fea7e, (2)-(5)), per unit dR dZ dphi:
     !
     !   A = g grad chi + F(chi) grad theta + G(chi) grad phi,
     !   B_phi = g_Z chi_R - g_R chi_Z - F'(chi) (chi_R theta_Z - chi_Z theta_R),

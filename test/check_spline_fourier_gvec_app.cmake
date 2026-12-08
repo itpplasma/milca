@@ -1,7 +1,9 @@
 # Import DECK, solve it with spline_fourier at RESOLUTION "elements degree
 # mpol ntor" in GVEC's lambda space, and check W and the axis against GVEC
 # (test_spline_fourier_gvec_app). KEYS: extra namelist keys (optional file),
-# EXTRA: further keys (optional string, e.g. direction = 'cemv',).
+# EXTRA: further keys (optional string, e.g. direction = 'direct',).
+# REJECT: keys (optional string) that the app must refuse with an error stop
+# naming the first key.
 file(REMOVE_RECURSE "${WORK}")
 file(MAKE_DIRECTORY "${WORK}/output")
 execute_process(COMMAND "${IMPORT}" --format vmec "${DECK}" base.nml
@@ -25,6 +27,16 @@ string(REPLACE "&nested_input" "&nested_input
   map_mpol = ${mpol}, map_ntor = ${ntor}, lambda_form = 'spline', tolerance = 1e-10,
   max_iterations = 400, ${extra} ${EXTRA}" nml "${nml}")
 file(WRITE "${WORK}/case.nml" "${nml}")
+if(REJECT)
+    string(REPLACE "max_iterations = 400," "max_iterations = 400, ${REJECT}" rejected "${nml}")
+    file(WRITE "${WORK}/rejected.nml" "${rejected}")
+    execute_process(COMMAND "${APP}" --config rejected.nml WORKING_DIRECTORY "${WORK}"
+        RESULT_VARIABLE status OUTPUT_VARIABLE out ERROR_VARIABLE err)
+    string(REGEX MATCH "^[a-z_]+" key "${REJECT}")
+    if(status EQUAL 0 OR NOT "${out}${err}" MATCHES "nested_equilibrium: .*${key}")
+        message(FATAL_ERROR "nested_equilibrium accepted ${REJECT}: ${out}${err}")
+    endif()
+endif()
 set(ENV{MILCA_NESTED_EXPORT} "${WORK}/out")
 execute_process(COMMAND "${APP}" --config case.nml WORKING_DIRECTORY "${WORK}"
     RESULT_VARIABLE status OUTPUT_VARIABLE out ERROR_VARIABLE err)

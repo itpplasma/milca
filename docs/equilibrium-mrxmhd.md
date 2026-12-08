@@ -5,9 +5,10 @@
 Find stepped-pressure equilibria with islands and chaotic regions in fixed and
 free boundary: N relaxed regions separated by ideal interfaces, each region a
 Beltrami field at constant pressure, the interfaces in total-pressure balance.
-The solver reads and writes SPECTRE [SP26] input files, so that it replaces
-SPECTRE on the same cases, and uses exact derivatives, so that the interface
-Newton iteration and its sensitivities come from one source.
+The model is that of SPEC and SPECTRE [SP26]. The solver reads and writes
+SPECTRE input files, so that both codes run the same cases, and uses exact
+derivatives, so that the interface Newton iteration and its sensitivities
+come from one source.
 
 ## Model
 
@@ -133,8 +134,8 @@ and $\partial b/\partial\mu_i+M_Da$ as the right-hand side for $y=\mu_i$. One
 factorisation of (6) per region serves all columns. The shape derivatives
 $\partial M/\partial x$ come from the same generated integrands as (6), and
 the transpose of the same factor gives the adjoint for sensitivities of island
-observables. Newton on this system replaces SPECTRE's least-squares force
-minimisation. Where its line search fails, as next to an
+observables. The system is solved by Newton, where SPECTRE minimises the
+force by least squares. Where its line search fails, as next to an
 interface close to a rational surface, Levenberg–Marquardt steps
 $(J^TJ+\lambda\,\mathrm{diag}\,J^TJ)\,s=-J^Tr$ follow. It stops on the resolved coefficients. The pointwise
 $\max|f_i|/\langle B^2/2\rangle$ also contains the harmonics beyond the

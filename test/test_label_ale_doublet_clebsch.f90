@@ -1,5 +1,5 @@
 program test_label_ale_doublet_clebsch
-    !! Gate E2 (separatrix part) of docs/eulerian-label-plan.md: Newton for
+    !! Gate E2 (separatrix part) of docs/eulerian-label-plan.md at ea0fea7e: Newton for
     !! the exact Solov'ev doublet in the direct-Clebsch form
     !!
     !!   A = g grad chi + sum_j F_j(chi) h_j + G(chi) grad phi,

@@ -1,5 +1,5 @@
 program test_label_ale_qa
-    !! The 3D label lane on a real stellarator (docs/equilibrium-roadmap.md,
+    !! The 3D label lane on a real stellarator (docs/equilibrium-roadmap.md at 4f81e8b3,
     !! step 4): Landreman–Paul QA, fixed boundary, p = 0, the rotational
     !! transform of the current-free state prescribed
     !! (benchmarks/label-qa/input.landreman-paul-qa-iota). chi = s
