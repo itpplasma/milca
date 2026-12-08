@@ -37,6 +37,8 @@ program nested_equilibrium
         SF_NOT_CONVERGED
     use milca_flux_surface_boundary, only: flux_surface_boundary, flux_surface_report_t, &
         flux_surface_toroidal_flux, FS_OK
+    use milca_spline_fourier_trust, only: sf_trust_solve
+    use fortopt_trust_region, only: trust_region_options_t, trust_region_result_t, TR_CONVERGED
     use milca_spline_fourier_free_boundary, only: sf_vacuum_t, sf_vacuum_init, sf_mgrid_field_t, sf_vacuum_export, &
         sf_vacuum_circulation, sf_external_field_t
     use milca_spline_fourier_flux_map, only: sfu_map_t, sfu_report_t, sfu_init, sfu_start, &
@@ -146,6 +148,10 @@ program nested_equilibrium
     integer :: free_mpol_start
     ! the plasma current of the free boundary as a Newton unknown
     logical :: free_bordered
+    ! 'trust': each free-boundary solve is one trust-region Newton (fortopt)
+    ! on the energy W - W_v at fixed coil currents and circulation; 'newton':
+    ! the Levenberg Newton with relaxation cycles
+    character(len=8) :: free_solver
     ! exterior field of the force: 'sources' (point sources) or 'nystrom'
     ! (boundary integral equation on a uniform grid of the boundary,
     ! vacuum_nystrom_grid = theta, phi per period; 0: default)
@@ -206,7 +212,7 @@ program nested_equilibrium
         current_type, n_knots, profile_knots, iota_values, iota_slopes, pressure_values, &
         pressure_slopes, current_values, current_slopes, map_ntor, fourier_tolerance, mesh_tolerance, &
         iota_nodes, iota_tolerance, free_boundary, mgrid_file, extcur, mgrid_degree, &
-        vacuum_alpha, vacuum_sources, vacuum_tolerance, vacuum_stiffness_every, free_mpol_start, free_bordered, free_closure, flux_surface_modes, &
+        vacuum_alpha, vacuum_sources, vacuum_tolerance, vacuum_stiffness_every, free_mpol_start, free_bordered, free_solver, free_closure, flux_surface_modes, &
         vacuum_method, vacuum_nystrom_grid, coupling_margin, vacuum, chart, parallel_damping, discretisation, radial_elements, &
         map_mpol, lambda_form, angular_points, raxis_cc, zaxis_cs, direction, direct_chart, &
         deck_raxis_cc, deck_zaxis_cs
@@ -224,7 +230,7 @@ program nested_equilibrium
     iota_nodes = -1; iota_tolerance = 1e-4_dp
     free_boundary = .false.; mgrid_file = ''; extcur = 0; mgrid_degree = 5
     vacuum_alpha = 0.6_dp; vacuum_sources = 0; vacuum_tolerance = 0; vacuum_stiffness_every = 1; free_mpol_start = 6
-    free_bordered = .true.
+    free_bordered = .true.; free_solver = 'newton'
     free_closure = 'auto'; flux_surface_modes = 0
     vacuum_method = 'nystrom'; vacuum_nystrom_grid = 0
     coupling_margin = 0.5_dp; vacuum = 'auto'; chart = 'cylindrical'
@@ -663,11 +669,15 @@ contains
             call sf_vacuum_circulation(sf, vac%circulation, local, gamma_scale)
             ! the circulation as a Newton unknown (bordered system) instead of
             ! secant passes, each a Newton solve of its own
-            vac%bordered = free_bordered
+            vac%bordered = free_bordered .and. free_solver /= 'trust'
             vac%circulation_scale = max(tiny(1.0_dp), gamma_scale)
             tol_pass = tolerance
             do k = 1, 30
-                if (k == 1) then
+                if (free_solver == 'trust') then
+                    if (k == 1) gscale = sf_report%initial_gradient
+                    if (k > 1) tol_pass = max(tolerance, 1e-2_dp*abs(f_new/gamma_scale))
+                    call trust_free_solve(sf, vac, sf_report, solve_status, tol_pass, gscale)
+                else if (k == 1) then
                     solve_status = SF_NOT_CONVERGED
                     if (warm) then
                         ! from the coarse free boundary plain Newton takes 7
@@ -711,6 +721,31 @@ contains
             call export_vacuum(vac)
             if (.not. vacuum_tolerance > 0 .or. vac%fit_residual <= vacuum_tolerance) exit
         end do
+    end subroutine
+
+    subroutine trust_free_solve(sf, vac, sf_report, status, tol, gscale)
+        ! one trust-region Newton on W - W_v at the held circulation, to
+        ! |g| <= tol gscale (the fixed-boundary start's gradient scale)
+        type(sf_map_t), intent(inout) :: sf
+        type(sf_vacuum_t), intent(inout) :: vac
+        type(sf_map_report_t), intent(inout) :: sf_report
+        integer, intent(out) :: status
+        real(dp), intent(in) :: tol, gscale
+        type(trust_region_options_t) :: opt
+        type(trust_region_result_t) :: res
+        opt%gradient_tolerance = tol*gscale
+        opt%relative_tolerance = 0
+        opt%max_iterations = max_iterations
+        opt%verbose = sf_verbose()
+        call sf_trust_solve(sf, vac, opt, res, status)
+        if (status /= SF_OK) return
+        status = merge(SF_OK, SF_NOT_CONVERGED, res%status == TR_CONVERGED)
+        sf_report%iterations = res%iterations
+        sf_report%gradient = res%gradient_norm
+        sf_report%factorizations = res%factorizations
+        if (sf_verbose()) print '(a,i0,a,i0,a,i0,a,i0,a,i0)', 'trust region: status ', res%status, &
+            ', iterations ', res%iterations, ', evaluations ', res%evaluations, ', gradients ', &
+            res%gradients, ', rejected ', res%rejected
     end subroutine
 
     recursive subroutine free_boundary_start(sf, sf_report)
