@@ -19,13 +19,15 @@ module milca_coils_3d
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_island_leaves, only: segment_geometry, segment_field, segment_potential, &
         segment_geometry_jvp, segment_field_jvp, segment_field_hessian, &
-        segment_potential_hessian
+        segment_potential_hessian, segment_field_outer, segment_field_outer_jvp, &
+        segment_field_hessian_outer
     implicit none
     private
 
     real(dp), parameter, public :: coil_mu0 = 4.0e-7_dp*3.14159265358979323846_dp
     real(dp), parameter :: pi = 3.14159265358979323846_dp
     integer, parameter, public :: coil_name_len = 32
+    integer, parameter, public :: segment_on = 0, segment_outer = 1, segment_inner = 2
 
     type, public :: coil_set_t
         integer :: ncoil = 0
@@ -41,25 +43,53 @@ module milca_coils_3d
     public :: coil_set_b_cart, coil_set_modes, coil_synthesis, segment_b
     public :: coil_set_b_jacobian, segment_b_jacobian
     public :: coil_set_a_jacobian, segment_a_jacobian
-    public :: coil_set_a_cart, segment_a
+    public :: coil_set_a_cart, segment_a, segment_region
 
 contains
 
+    pure integer function segment_region(r1, l) result(region)
+        !! Where p = a + r1 lies for the segment a -> a + l, r2 = r1 - l:
+        !! segment_on on the segment, where its field is singular;
+        !! segment_outer outside the ball over the segment (r1.r2 >= 0),
+        !! where the *_outer leaves hold the field without cancellation;
+        !! segment_inner inside it, where segment_field and
+        !! segment_field_hessian do.
+        real(dp), intent(in) :: r1(3), l(3)
+        real(dp) :: c(3), c2, len2, n1, n2, t1, t2
+        call segment_geometry(r1(1), r1(2), r1(3), l(1), l(2), l(3), &
+            c(1), c(2), c(3), c2, len2, n1, n2, t1, t2)
+        if (n1 <= 0.0_dp .or. n2 <= 0.0_dp) then
+            region = segment_on
+        else if (dot_product(r1, r1 - l) >= 0.0_dp) then
+            region = segment_outer
+        else if (c2 <= 1.0e-24_dp*len2*len2) then
+            region = segment_on
+        else
+            region = segment_inner
+        end if
+    end function
+
     pure function segment_b(a, l, p) result(b)
         !! Field in T per ampere of the straight segment a -> a + l at p:
-        !! B = mu0/(4 pi) (l x r1)/|l x r1|^2 (l.r1/|r1| - l.r2/|r2|).
+        !! B = mu0/(4 pi) (l x r1)/|l x r1|^2 (l.r1/|r1| - l.r2/|r2|)
+        !!   = mu0/(4 pi) (l x r1) (|r1| + |r2|)/(|r1| |r2| (|r1| |r2| + r1.r2)),
+        !! the second form outside the ball over the segment (segment_region).
         real(dp), intent(in) :: a(3), l(3), p(3)
         real(dp) :: b(3)
         real(dp) :: r1(3), c(3), c2, len2, n1, n2, t1, t2
 
         r1 = p - a
-        call segment_geometry(r1(1), r1(2), r1(3), l(1), l(2), l(3), &
-            c(1), c(2), c(3), c2, len2, n1, n2, t1, t2)
-        if (c2 <= 1.0e-24_dp*len2*len2 .or. n1 <= 0.0_dp .or. n2 <= 0.0_dp) then
-            b = 0     ! on the supporting line: field of the segment is zero or singular
+        select case (segment_region(r1, l))
+        case (segment_outer)
+            call segment_field_outer(r1(1), r1(2), r1(3), l(1), l(2), l(3), b(1), b(2), b(3))
+        case (segment_inner)
+            call segment_geometry(r1(1), r1(2), r1(3), l(1), l(2), l(3), &
+                c(1), c(2), c(3), c2, len2, n1, n2, t1, t2)
+            call segment_field(c(1), c(2), c(3), c2, n1, n2, t1, t2, b(1), b(2), b(3))
+        case default
+            b = 0 ! on the segment: singular
             return
-        end if
-        call segment_field(c(1), c(2), c(3), c2, n1, n2, t1, t2, b(1), b(2), b(3))
+        end select
         b = coil_mu0/(4*pi)*b
     end function
 
@@ -74,41 +104,58 @@ contains
         real(dp), parameter :: e(3, 3) = reshape([1, 0, 0, 0, 1, 0, 0, 0, 1], [3, 3])
         real(dp) :: r1(3), c(3), c2, len2, n1, n2, t1, t2
         real(dp), dimension(3) :: dcx, dcy, dcz, dc2, dlen2, dn1, dn2, dt1, dt2
+        integer :: region
 
         r1 = p - a
-        call segment_geometry(r1(1), r1(2), r1(3), l(1), l(2), l(3), &
-            c(1), c(2), c(3), c2, len2, n1, n2, t1, t2)
-        if (c2 <= 1.0e-24_dp*len2*len2 .or. n1 <= 0.0_dp .or. n2 <= 0.0_dp) then
-            b = 0; jac = 0 ! on the supporting line, as in segment_b
+        region = segment_region(r1, l)
+        if (region == segment_on) then
+            b = 0; jac = 0 ! as in segment_b
             if (present(hess)) hess = 0
             return
         end if
         if (present(hess)) then
-            call field_hessian(r1, l, b, jac, hess)
+            call field_hessian(r1, l, region == segment_outer, b, jac, hess)
             b = coil_mu0/(4*pi)*b
             jac = coil_mu0/(4*pi)*jac
             hess = coil_mu0/(4*pi)*hess
             return
         end if
-        call segment_field(c(1), c(2), c(3), c2, n1, n2, t1, t2, b(1), b(2), b(3))
-        call segment_geometry_jvp(r1(1), r1(2), r1(3), l(1), l(2), l(3), e(1, :), &
-            e(2, :), e(3, :), 0.0_dp, 0.0_dp, 0.0_dp, dcx, dcy, dcz, dc2, dlen2, dn1, &
-            dn2, dt1, dt2)
-        call segment_field_jvp(c(1), c(2), c(3), c2, n1, n2, t1, t2, dcx, dcy, dcz, &
-            dc2, dn1, dn2, dt1, dt2, jac(1, :), jac(2, :), jac(3, :))
+        if (region == segment_outer) then
+            call segment_field_outer(r1(1), r1(2), r1(3), l(1), l(2), l(3), b(1), b(2), b(3))
+            call segment_field_outer_jvp(r1(1), r1(2), r1(3), l(1), l(2), l(3), e(1, :), &
+                e(2, :), e(3, :), 0.0_dp, 0.0_dp, 0.0_dp, jac(1, :), jac(2, :), jac(3, :))
+        else
+            call segment_geometry(r1(1), r1(2), r1(3), l(1), l(2), l(3), &
+                c(1), c(2), c(3), c2, len2, n1, n2, t1, t2)
+            call segment_field(c(1), c(2), c(3), c2, n1, n2, t1, t2, b(1), b(2), b(3))
+            call segment_geometry_jvp(r1(1), r1(2), r1(3), l(1), l(2), l(3), e(1, :), &
+                e(2, :), e(3, :), 0.0_dp, 0.0_dp, 0.0_dp, dcx, dcy, dcz, dc2, dlen2, dn1, &
+                dn2, dt1, dt2)
+            call segment_field_jvp(c(1), c(2), c(3), c2, n1, n2, t1, t2, dcx, dcy, dcz, &
+                dc2, dn1, dn2, dt1, dt2, jac(1, :), jac(2, :), jac(3, :))
+        end if
         b = coil_mu0/(4*pi)*b
         jac = coil_mu0/(4*pi)*jac
     end subroutine
 
-    pure subroutine field_hessian(r, l, b, jac, hess)
+    pure subroutine field_hessian(r, l, outer, b, jac, hess)
         real(dp), intent(in) :: r(3), l(3)
+        logical, intent(in) :: outer
         real(dp), intent(out) :: b(3), jac(3, 3), hess(3, 3, 3)
         real(dp) :: h(6, 3)
-        call segment_field_hessian(r(1), r(2), r(3), l(1), l(2), l(3), b(1), b(2), &
-            b(3), jac(1, 1), jac(1, 2), jac(1, 3), jac(2, 1), jac(2, 2), jac(2, 3), &
-            jac(3, 1), jac(3, 2), jac(3, 3), h(1, 1), h(2, 1), h(3, 1), h(4, 1), &
-            h(5, 1), h(6, 1), h(1, 2), h(2, 2), h(3, 2), h(4, 2), h(5, 2), h(6, 2), &
-            h(1, 3), h(2, 3), h(3, 3), h(4, 3), h(5, 3), h(6, 3))
+        if (outer) then
+            call segment_field_hessian_outer(r(1), r(2), r(3), l(1), l(2), l(3), b(1), &
+                b(2), b(3), jac(1, 1), jac(1, 2), jac(1, 3), jac(2, 1), jac(2, 2), &
+                jac(2, 3), jac(3, 1), jac(3, 2), jac(3, 3), h(1, 1), h(2, 1), h(3, 1), &
+                h(4, 1), h(5, 1), h(6, 1), h(1, 2), h(2, 2), h(3, 2), h(4, 2), h(5, 2), &
+                h(6, 2), h(1, 3), h(2, 3), h(3, 3), h(4, 3), h(5, 3), h(6, 3))
+        else
+            call segment_field_hessian(r(1), r(2), r(3), l(1), l(2), l(3), b(1), b(2), &
+                b(3), jac(1, 1), jac(1, 2), jac(1, 3), jac(2, 1), jac(2, 2), jac(2, 3), &
+                jac(3, 1), jac(3, 2), jac(3, 3), h(1, 1), h(2, 1), h(3, 1), h(4, 1), &
+                h(5, 1), h(6, 1), h(1, 2), h(2, 2), h(3, 2), h(4, 2), h(5, 2), h(6, 2), &
+                h(1, 3), h(2, 3), h(3, 3), h(4, 3), h(5, 3), h(6, 3))
+        end if
         hess = unpack_pairs(h)
     end subroutine
 

@@ -10,7 +10,7 @@ program gen_islands
     type(expr_t) :: a, b, c, d, x, y, z, lx, ly, lz, r3
     type(expr_t) :: m, n, phi
     type(expr_t) :: r, q0, qc, q, y1, y2, jp
-    type(expr_t) :: r1, r2, len, cx, cy, cz, c2, n1, n2, f, t1, t2
+    type(expr_t) :: r1, r2, len, cx, cy, cz, c2, n1, n2, f, t1, t2, out1(3)
     a = sym('a'); b = sym('b')
     c = sym('c'); d = sym('d')
     x = sym('x'); y = sym('y'); z = sym('z')
@@ -48,8 +48,19 @@ program gen_islands
     call w%emit('segment_field', &
         ['cx    ', 'cy    ', 'cz    ', 'cross2', 'n1    ', 'n2    ', 'dot1  ', 'dot2  '], &
         ['bx', 'by', 'bz'], [f*cx, f*cy, f*cz], ad=.true.)
-    call emit_segment_jet()
-    call emit_segment_hessians()
+    call prove_segment_forms()
+    call w%emit('segment_field_outer', ['x ', 'y ', 'z ', 'lx', 'ly', 'lz'], &
+        ['bx', 'by', 'bz'], segment_b_expr([x, y, z], .true.), ad=.true.)
+    call emit_segment_jet('segment_field_jet', .false.)
+    call emit_segment_jet('segment_field_jet_outer', .true.)
+    out1(1) = sym('f')/sym('r')
+    out1(2) = diff(out1(1), sym('r'))
+    out1(3) = diff(out1(2), sym('r'))
+    call w%emit('toroidal_vacuum_jet', ['r', 'f'], ['bp   ', 'bp_r ', &
+        'bp_rr'], out1)
+    call emit_field_hessian('segment_field_hessian', .false.)
+    call emit_field_hessian('segment_field_hessian_outer', .true.)
+    call emit_potential_hessian()
     call emit_cylindrical_to_cartesian()
     ! Integral of 1/distance along a finite straight segment; coefficient
     ! multiplies mu0 I/(4 pi) times the oriented unit segment vector.
@@ -191,27 +202,61 @@ contains
         if (verdict%verdict /= VERDICT_TRUE) error stop 'unproved: '//label
     end subroutine
 
-    subroutine emit_segment_hessians()
+    function segment_b_expr(p, outer) result(val)
+        ! Field of the segment 0 -> l at p in units of mu0/(4 pi), c f with
+        ! c = l x p, r1 = p, r2 = p - l. Inside the ball over the segment
+        ! (r1.r2 < 0) f = (t1/n1 - t2/n2)/|c|^2 adds two positive terms.
+        ! Outside it the two terms cancel towards the supporting line and in
+        ! the far field, and f = (n1 + n2)/(n1 n2 (n1 n2 + r1.r2)) has no
+        ! difference and no division by |c|^2 (prove_segment_forms).
+        type(expr_t), intent(in) :: p(3)
+        logical, intent(in) :: outer
+        type(expr_t) :: val(3), ax, ay, az, a2, m1, m2, s1, s2, d12, g
+        ax = ly*p(3) - lz*p(2); ay = lz*p(1) - lx*p(3); az = lx*p(2) - ly*p(1)
+        m1 = sqrt(p(1)*p(1) + p(2)*p(2) + p(3)*p(3))
+        m2 = sqrt((p(1) - lx)**2 + (p(2) - ly)**2 + (p(3) - lz)**2)
+        if (outer) then
+            d12 = p(1)*(p(1) - lx) + p(2)*(p(2) - ly) + p(3)*(p(3) - lz)
+            g = (m1 + m2)/(m1*m2*(m1*m2 + d12))
+        else
+            a2 = ax*ax + ay*ay + az*az
+            s1 = lx*p(1) + ly*p(2) + lz*p(3)
+            s2 = lx*(p(1) - lx) + ly*(p(2) - ly) + lz*(p(3) - lz)
+            g = (s1/m1 - s2/m2)/a2
+        end if
+        val = [g*ax, g*ay, g*az]
+    end function
+
+    subroutine prove_segment_forms()
+        ! With n1^2 = r1.r1, n2^2 = r2.r2 and d = r1.r2: t1 = n1^2 - d,
+        ! t2 = d - n2^2 and |c|^2 = n1^2 n2^2 - d^2 (Lagrange), so
+        ! (t1/n1 - t2/n2)/|c|^2 = (n1 + n2)(n1 n2 - d)/(n1 n2 |c|^2)
+        !                       = (n1 + n2)/(n1 n2 (n1 n2 + d)).
+        type(expr_t) :: q1, q2, d
+        q1 = x*x + y*y + z*z
+        q2 = (x - lx)**2 + (y - ly)**2 + (z - lz)**2
+        d = x*(x - lx) + y*(y - ly) + z*(z - lz)
+        call prove(lx*x + ly*y + lz*z - (q1 - d), 'segment t1')
+        call prove(lx*(x - lx) + ly*(y - ly) + lz*(z - lz) - (d - q2), 'segment t2')
+        call prove((ly*z - lz*y)**2 + (lz*x - lx*z)**2 + (lx*y - ly*x)**2 &
+            - (q1*q2 - d*d), 'segment Lagrange identity')
+    end subroutine
+
+    subroutine emit_field_hessian(name, outer)
         ! Cartesian field of the segment 0 -> (lx, ly, lz) at (x, y, z) and
         ! its first and second derivatives in (x, y, z), symmetric pairs in
-        ! the order xx, xy, xz, yy, yz, zz; then the same for the potential
-        ! coefficient of segment_potential. The caller keeps the domain
-        ! guard of segment_b.
-        type(expr_t) :: p(3), val(3), out(30), g(3), pot
+        ! the order xx, xy, xz, yy, yz, zz, in the form of segment_b_expr.
+        ! The caller keeps the domain guard of segment_b.
+        character(*), intent(in) :: name
+        logical, intent(in) :: outer
+        type(expr_t) :: p(3), val(3), out(30), g(3)
         character(len=8) :: names(30)
         character(len=1), parameter :: comp(3) = ['x', 'y', 'z']
         character(len=2), parameter :: pair(6) = ['xx', 'xy', 'xz', 'yy', 'yz', 'zz']
         integer, parameter :: first(6) = [1, 1, 1, 2, 2, 3], second(6) = [1, 2, 3, 2, 3, 3]
         integer :: c, i, k
         p = [x, y, z]
-        cx = ly*z - lz*y; cy = lz*x - lx*z; cz = lx*y - ly*x
-        c2 = cx*cx + cy*cy + cz*cz
-        n1 = sqrt(x*x + y*y + z*z)
-        n2 = sqrt((x - lx)**2 + (y - ly)**2 + (z - lz)**2)
-        t1 = lx*x + ly*y + lz*z
-        t2 = lx*(x - lx) + ly*(y - ly) + lz*(z - lz)
-        f = (t1/n1 - t2/n2)/c2
-        val = [f*cx, f*cy, f*cz]
+        val = segment_b_expr(p, outer)
         do c = 1, 3
             out(c) = val(c)
             names(c) = 'b'//comp(c)
@@ -225,8 +270,21 @@ contains
                 names(12 + 6*(c - 1) + k) = 'b'//comp(c)//'_'//pair(k)
             end do
         end do
-        call w%emit('segment_field_hessian', ['x ', 'y ', 'z ', 'lx', 'ly', 'lz'], &
-            names, out)
+        call w%emit(name, ['x ', 'y ', 'z ', 'lx', 'ly', 'lz'], names, out)
+    end subroutine
+
+    subroutine emit_potential_hessian()
+        ! Potential coefficient of segment_potential and its first and second
+        ! derivatives in (x, y, z), pairs as in emit_field_hessian.
+        type(expr_t) :: p(3), out(10), g(3), pot
+        character(len=8) :: names(10)
+        character(len=1), parameter :: comp(3) = ['x', 'y', 'z']
+        character(len=2), parameter :: pair(6) = ['xx', 'xy', 'xz', 'yy', 'yz', 'zz']
+        integer, parameter :: first(6) = [1, 1, 1, 2, 2, 3], second(6) = [1, 2, 3, 2, 3, 3]
+        integer :: i, k
+        p = [x, y, z]
+        n1 = sqrt(x*x + y*y + z*z)
+        n2 = sqrt((x - lx)**2 + (y - ly)**2 + (z - lz)**2)
         pot = log((n1 + n2 + sqrt(lx*lx + ly*ly + lz*lz)) &
             /(n1 + n2 - sqrt(lx*lx + ly*ly + lz*lz)))
         out(1) = pot
@@ -241,26 +299,21 @@ contains
             names(4 + k) = 'f_'//pair(k)
         end do
         call w%emit('segment_potential_hessian', ['x ', 'y ', 'z ', 'lx', 'ly', 'lz'], &
-            names(:10), out(:10))
+            names, out)
     end subroutine
 
-    subroutine emit_segment_jet()
-        ! Cylindrical (R, Z, phi) components of segment_field at
+    subroutine emit_segment_jet(name, outer)
+        ! Cylindrical (R, Z, phi) components of the segment field at
         ! (R cos phi, R sin phi, Z), cp = cos phi, sp = sin phi, a the
-        ! segment start, with their (R, Z) derivatives to second order at
-        ! fixed phi; then the jet of the vacuum toroidal field F/R.
+        ! segment start, in the form of segment_b_expr, with their (R, Z)
+        ! derivatives to second order at fixed phi.
+        character(*), intent(in) :: name
+        logical, intent(in) :: outer
         type(expr_t) :: rr, zz, cp, sp, p(3), cart(3), cyl(3), out(18)
         integer :: i
         rr = sym('r'); zz = sym('z'); cp = sym('cp'); sp = sym('sp')
         p = [rr*cp - sym('ax'), rr*sp - sym('ay'), zz - sym('az')]
-        cx = ly*p(3) - lz*p(2); cy = lz*p(1) - lx*p(3); cz = lx*p(2) - ly*p(1)
-        c2 = cx*cx + cy*cy + cz*cz
-        n1 = sqrt(p(1)*p(1) + p(2)*p(2) + p(3)*p(3))
-        n2 = sqrt((p(1) - lx)**2 + (p(2) - ly)**2 + (p(3) - lz)**2)
-        t1 = lx*p(1) + ly*p(2) + lz*p(3)
-        t2 = lx*(p(1) - lx) + ly*(p(2) - ly) + lz*(p(3) - lz)
-        f = (t1/n1 - t2/n2)/c2
-        cart = [f*cx, f*cy, f*cz]
+        cart = segment_b_expr(p, outer)
         cyl = [cp*cart(1) + sp*cart(2), cart(3), cp*cart(2) - sp*cart(1)]
         do i = 1, 3
             out(i) = cyl(i)
@@ -270,14 +323,9 @@ contains
             out(12 + i) = diff(out(3 + i), zz)
             out(15 + i) = diff(out(6 + i), zz)
         end do
-        call w%emit('segment_field_jet', ['r ', 'z ', 'cp', 'sp', 'ax', 'ay', &
+        call w%emit(name, ['r ', 'z ', 'cp', 'sp', 'ax', 'ay', &
             'az', 'lx', 'ly', 'lz'], ['br   ', 'bz   ', 'bp   ', 'br_r ', &
             'bz_r ', 'bp_r ', 'br_z ', 'bz_z ', 'bp_z ', 'br_rr', 'bz_rr', &
             'bp_rr', 'br_rz', 'bz_rz', 'bp_rz', 'br_zz', 'bz_zz', 'bp_zz'], out)
-        out(1) = sym('f')/rr
-        out(2) = diff(out(1), rr)
-        out(3) = diff(out(2), rr)
-        call w%emit('toroidal_vacuum_jet', ['r', 'f'], ['bp   ', 'bp_r ', &
-            'bp_rr'], out(:3))
     end subroutine
 end program
