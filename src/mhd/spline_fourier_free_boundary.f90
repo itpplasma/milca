@@ -162,12 +162,15 @@ contains
         real(dp) :: phi, cyl(3), d(3, 3), d2(3, 3, 3)
         integer :: k, local
         status = 0
+        !$omp parallel do default(shared) schedule(static) private(k, phi, cyl, d, d2, local) &
+        !$omp reduction(max: status)
         do k = 1, size(x, 2)
             phi = atan2(x(2, k), x(1, k))
             call mgrid_local_jet(self, hypot(x(1, k), x(2, k)), phi, x(3, k), 0, cyl, d, d2, local)
-            if (local /= 0) status = local
+            status = max(status, local)
             b(:, k) = [cyl(1)*cos(phi) - cyl(2)*sin(phi), cyl(1)*sin(phi) + cyl(2)*cos(phi), cyl(3)]
         end do
+        !$omp end parallel do
     end subroutine
 
     pure subroutine mgrid_local_jet(self, r, phi, z, order, cyl, d, d2, status)
