@@ -5,6 +5,13 @@ if(FRESH)
 else()
     file(MAKE_DIRECTORY "${WORK}/output")
 endif()
+# SETTINGS: namelist settings added to the deck
+if(DEFINED SETTINGS)
+    file(READ "${CONFIG}" deck)
+    string(REPLACE "&nested_input" "&nested_input\n  ${SETTINGS}" deck "${deck}")
+    file(WRITE "${WORK}/settings.nml" "${deck}")
+    set(CONFIG "${WORK}/settings.nml")
+endif()
 execute_process(COMMAND "${APP}" --config "${CONFIG}" WORKING_DIRECTORY "${WORK}"
     RESULT_VARIABLE status OUTPUT_VARIABLE output ERROR_VARIABLE errors)
 if(EXPECTED MATCHES "^failure")

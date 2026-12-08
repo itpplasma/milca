@@ -41,6 +41,7 @@ program nested_equilibrium
     use fortopt_trust_region, only: trust_region_options_t, trust_region_result_t, TR_CONVERGED
     use milca_spline_fourier_free_boundary, only: sf_vacuum_t, sf_vacuum_init, sf_mgrid_field_t, sf_vacuum_export, &
         sf_vacuum_circulation, sf_external_field_t
+    use milca_spline_fourier_start, only: sf_map_harmonic_start
     use milca_spline_fourier_flux_map, only: sfu_map_t, sfu_report_t, sfu_init, sfu_start, &
         sfu_solve, sfu_point, sfu_surface_point, sfu_energy, sfu_solve_free, sfu_circulation, &
         SFU_OK, SFU_NOT_CONVERGED
@@ -205,7 +206,8 @@ program nested_equilibrium
     character(8) :: direction, direct_chart
     integer :: radial_elements, map_mpol, angular_points(2)
     ! spline_fourier start axis as VMEC's RAXIS_CC, ZAXIS_CS (cos/sin(-n nfp phi));
-    ! all zero: the boundary centroid
+    ! all zero: the boundary centroid. A start that folds about a given axis
+    ! is replaced by the harmonic start map, which has no axis.
     real(dp) :: raxis_cc(0:nmax), zaxis_cs(0:nmax)
     ! axis guess of an imported deck: the start axis when the centroid axis folds
     real(dp) :: deck_raxis_cc(0:nmax), deck_zaxis_cs(0:nmax)
@@ -523,13 +525,16 @@ contains
         end if
         call sf_map_initial(sf, raxis_n(0:nt), zaxis_n(0:nt), status)
         if (status /= SF_OK) call fail('spline_fourier: initial map')
-        if (maxval(abs(raxis_cc)) == 0) then
+        call sf_map_fold_check(sf, folded_map, fold_bound)
+        if (folded_map .and. maxval(abs(raxis_cc)) > 0) then
+            print '(a)', 'spline_fourier: start map folds about the given axis'
+            call sf_harmonic_start(sf)
+        else if (folded_map) then
             ! strongly shaped sections (W7-X bean) fold about the centroid
             ! axis: the deck's axis, else the axis that maximises the
             ! smallest section Jacobian (VMEC's guess), else straight lines
             ! from that axis
-            call sf_map_fold_check(sf, folded_map, fold_bound)
-            if (folded_map .and. maxval(abs(deck_raxis_cc)) > 0) then
+            if (maxval(abs(deck_raxis_cc)) > 0) then
                 print '(a)', 'spline_fourier: start map folds about the centroid axis; ' &
                     //'taking the axis of the deck'
                 raxis_n(0:nt) = deck_raxis_cc(0:nt); zaxis_n(0:nt) = deck_zaxis_cs(0:nt)
@@ -552,7 +557,7 @@ contains
                 call sf_map_fold_check(sf, folded_map, fold_bound)
             end if
             ! a section star-shaped about no point (ARIES-CS crescent)
-            if (folded_map) call sf_shape_continuation(sf, raxis_n(0:nt), zaxis_n(0:nt))
+            if (folded_map) call sf_harmonic_start(sf)
         end if
         if (direction == 'direct') then
             call direct_spline_fourier(sf, mp, nt)
@@ -896,8 +901,8 @@ contains
         call sf_slice_boundary(sf, r, z, rc, zs, dn, local)
         if (local /= SF_OK) call fail('flux_surface: no slice angle on the closed surface')
         ! the interior follows the boundary change with the rho^m map of
-        ! sf_map_initial, as in the shape continuation, and starts again from
-        ! the new boundary where that folds (CTH-like start 6 cm off)
+        ! sf_map_initial and starts again from the new boundary where that
+        ! folds (CTH-like start 6 cm off)
         change = sf
         change%y(sf%nbasis, :, SF_R) = rc - sf%y(sf%nbasis, :, SF_R)
         change%y(sf%nbasis, :, SF_Z) = zs - sf%y(sf%nbasis, :, SF_Z)
@@ -2899,62 +2904,22 @@ contains
         end do
     end subroutine
 
-    subroutine sf_shape_continuation(sf, raxis_n, zaxis_n)
-        ! The m >= 2 boundary harmonics scaled by t, from the largest
-        ! t = 2^-k whose straight start does not fold, to t = 1 in steps that
-        ! carry the interior along with the rho^m map of the boundary change
-        ! and are halved when the map folds, each solved to 1e-4 of its
-        ! gradient. Stops the run when no t > 2^-8 starts.
+    subroutine sf_harmonic_start(sf)
+        ! the projected per-plane Winslow map, which needs no axis and folds
+        ! only through the projection (milca_spline_fourier_start)
         type(sf_map_t), intent(inout) :: sf
-        real(dp), intent(in) :: raxis_n(0:), zaxis_n(0:)
-        real(dp) :: axis_r(0:ubound(raxis_n, 1)), axis_z(0:ubound(raxis_n, 1))
-        type(sf_map_t) :: change, saved
-        type(sf_map_report_t) :: report
-        real(dp), allocatable :: target(:, :), weight(:)
-        real(dp) :: t, dt, bound
-        integer :: k, local, steps
+        real(dp) :: bound
+        integer :: local, count0, count1, rate
         logical :: folded
-        target = sf%y(sf%nbasis, :, SF_R:SF_Z)
-        weight = merge(1.0_dp, 0.0_dp, sf%m < 2)
-        t = 1
-        do k = 1, 8
-            t = t/2
-            sf%y(sf%nbasis, :, SF_R) = target(:, 1)*(weight + t*(1 - weight))
-            sf%y(sf%nbasis, :, SF_Z) = target(:, 2)*(weight + t*(1 - weight))
-            call sf_guess_axis(sf, size(axis_r) - 1, axis_r, axis_z)
-            call sf_map_initial(sf, axis_r, axis_z, local, straight=.true.)
-            call sf_map_fold_check(sf, folded, bound)
-            if (.not. folded) exit
-        end do
-        if (folded) call fail('spline_fourier: no shape continuation starts unfolded')
-        print '(a,es9.2)', 'spline_fourier: shape continuation from m >= 2 harmonics times ', t
-        call sf_map_solve(sf, 1e-4_dp, 40, report, local, verbose=sf_verbose())
-        dt = t; steps = 0
-        do while (t < 1 .and. steps < 64)
-            steps = steps + 1
-            dt = min(dt, 1 - t)
-            saved = sf
-            change = sf
-            change%y(change%nbasis, :, SF_R) = dt*target(:, 1)*(1 - weight)
-            change%y(change%nbasis, :, SF_Z) = dt*target(:, 2)*(1 - weight)
-            call sf_map_initial(change, 0*raxis_n, 0*zaxis_n, local)
-            sf%y(:, :, SF_R:SF_Z) = sf%y(:, :, SF_R:SF_Z) + change%y(:, :, SF_R:SF_Z)
-            call sf_map_fold_check(sf, folded, bound)
-            if (.not. folded) then
-                call sf_map_solve(sf, 1e-4_dp, 40, report, local, verbose=sf_verbose())
-                folded = local == SF_FOLDED
-            end if
-            if (folded) then
-                sf = saved
-                dt = dt/2
-                if (dt < 1e-3_dp) call fail('spline_fourier: the shape continuation folds')
-                cycle
-            end if
-            t = t + dt
-            dt = min(2*dt, 0.25_dp)
-            print '(a,f6.3,a,i0)', 'spline_fourier: shape continuation t = ', t, ', Newton ', &
-                report%iterations
-        end do
+        call system_clock(count0, rate)
+        call sf_map_harmonic_start(sf, local)
+        if (local /= SF_OK) call fail('spline_fourier: a section has no harmonic map')
+        call sf_map_fold_check(sf, folded, bound)
+        call system_clock(count1)
+        print '(a,f7.2,a,es9.2)', 'spline_fourier: harmonic start map of every section in ', &
+            real(count1 - count0, dp)/rate, ' s, Jacobian bound ', bound
+        if (folded) call fail('spline_fourier: the projected harmonic start map folds; raise ' &
+            //'radial_elements, map_mpol or map_ntor')
     end subroutine
 
     subroutine sf_guess_axis(sf, nt, raxis_n, zaxis_n)

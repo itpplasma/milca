@@ -24,14 +24,21 @@ module milca_winslow_seed
         fortsparse_status_t, status_ok, FORTSPARSE_BACKEND_NATIVE, FORTSPARSE_SYM_GENERAL, FORTSPARSE_ORDER_AMD
     implicit none
     private
-    public :: winslow_seed, winslow_plane_energy, WINSLOW_OK, WINSLOW_FAILED, &
-        WINSLOW_NOT_SIMPLE
+    public :: winslow_seed, winslow_plane_energy, winslow_disc_init, winslow_disc_solve, &
+        WINSLOW_OK, WINSLOW_FAILED, WINSLOW_NOT_SIMPLE
 
     ! WINSLOW_NOT_SIMPLE: a section boundary is not a simple closed polygon,
     ! so no injective map exists
     integer, parameter :: WINSLOW_OK = 0, WINSLOW_FAILED = 1, WINSLOW_NOT_SIMPLE = 2
 
-    type :: plane_t
+    ! The disc mesh of a plane (reference nodes, cells, boundary flags) and
+    ! the tables of its Winslow energy, shared by every plane of a map.
+    type, public :: winslow_disc_t
+        private
+        integer :: nloc = 0, cells = 0, nodes = 0
+        integer, allocatable :: conn(:, :)
+        real(dp), allocatable :: reference(:, :)
+        logical, allocatable :: boundary(:)
         ! reference gradients dny(2, nloc, nq, cells) and weights wq(nq, cells)
         real(dp), allocatable :: dny(:, :, :, :), wq(:, :)
         integer :: nq = 0
@@ -54,33 +61,19 @@ contains
         type(ideal_map_t), intent(inout) :: map
         integer, intent(out) :: status
         real(dp), intent(in), optional :: tolerance
-        type(plane_t) :: plane
+        type(winslow_disc_t) :: plane
         real(dp), allocatable :: planes(:, :, :), normal(:, :), rhs(:, :)
-        real(dp) :: tol, orientation, area
         integer :: j, m, a, info, plane_status(map%nphi)
         integer, allocatable :: pivot(:)
         status = WINSLOW_FAILED
-        tol = 1e-10_dp
-        if (present(tolerance)) tol = tolerance
-        call plane_setup(map, plane)
+        call winslow_disc_init(plane, map%reference, map%conn, map%boundary)
         allocate (planes(2, map%nodes, map%nphi))
-        !$omp parallel do default(shared) private(a, area, orientation) schedule(static) if(map%nphi > 1)
+        !$omp parallel do default(shared) private(a) schedule(static) if(map%nphi > 1)
         do j = 1, map%nphi
-            associate (x => planes(:, :, j))
-                do a = 1, map%nodes
-                    x(:, a) = matmul(map%x(1:2, :, a), map%trig(:, j))
-                end do
-                area = ring_area(plane, x)
-                if (.not. abs(area) > 0 .or. .not. ring_simple(plane, x)) then
-                    plane_status(j) = WINSLOW_NOT_SIMPLE
-                    cycle
-                end if
-                ! a clockwise boundary has det A < 0: solve the reflected plane
-                orientation = sign(1.0_dp, area)
-                x(2, :) = orientation*x(2, :)
-                call plane_solve(map, plane, x, tol, plane_status(j))
-                x(2, :) = orientation*x(2, :)
-            end associate
+            do a = 1, map%nodes
+                planes(:, a, j) = matmul(map%x(1:2, :, a), map%trig(:, j))
+            end do
+            call winslow_disc_solve(plane, planes(:, :, j), plane_status(j), tolerance)
         end do
         !$omp end parallel do
         do j = 1, map%nphi
@@ -108,38 +101,75 @@ contains
         status = WINSLOW_OK
     end subroutine
 
+    subroutine winslow_disc_init(disc, reference, conn, boundary)
+        ! Disc mesh of reference nodes reference(2, nodes), cells conn(nloc,
+        ! cells) of the Lagrange triangle of degree p and boundary flags
+        type(winslow_disc_t), intent(out) :: disc
+        real(dp), intent(in) :: reference(:, :)
+        integer, intent(in) :: conn(:, :)
+        logical, intent(in) :: boundary(:)
+        call plane_setup(disc, reference, conn, boundary)
+    end subroutine
+
+    subroutine winslow_disc_solve(disc, x, status, tolerance)
+        ! The Winslow map x(2, nodes) of one plane with the boundary nodes as
+        ! given; the interior is the start, folded or not. status as
+        ! winslow_seed.
+        type(winslow_disc_t), intent(in) :: disc
+        real(dp), intent(inout) :: x(:, :)
+        integer, intent(out) :: status
+        real(dp), intent(in), optional :: tolerance
+        real(dp) :: area, orientation, tol
+        tol = 1e-10_dp
+        if (present(tolerance)) tol = tolerance
+        area = ring_area(disc, x)
+        if (.not. abs(area) > 0 .or. .not. ring_simple(disc, x)) then
+            status = WINSLOW_NOT_SIMPLE
+            return
+        end if
+        ! a clockwise boundary has det A < 0: solve the reflected plane
+        orientation = sign(1.0_dp, area)
+        x(2, :) = orientation*x(2, :)
+        call plane_solve(disc, x, tol, status)
+        x(2, :) = orientation*x(2, :)
+    end subroutine
+
     subroutine winslow_plane_energy(map, x, eps, energy, min_det)
         ! E and the smallest determinant of A of plane coordinates x(2, nodes)
         type(ideal_map_t), intent(in) :: map
         real(dp), intent(in) :: x(:, :), eps
         real(dp), intent(out) :: energy, min_det
-        type(plane_t) :: plane
-        call plane_setup(map, plane)
-        call plane_energy(map, plane, x, eps, energy, min_det)
+        type(winslow_disc_t) :: plane
+        call plane_setup(plane, map%reference, map%conn, map%boundary)
+        call plane_energy(plane, x, eps, energy, min_det)
     end subroutine
 
-    subroutine plane_setup(map, plane)
+    subroutine plane_setup(plane, reference, conn, boundary)
         ! The energy grows like 1/det A, so its quadrature weights must be
         ! positive: a negative weight (the centroid of the map's symmetric
         ! degree-7 rule) rewards a vanishing determinant there, the energy is
         ! unbounded below and the untangling diverges. The plane therefore
         ! takes a collapsed Gauss-Legendre rule of the map's degree, 2 p + 1.
-        type(ideal_map_t), intent(in) :: map
-        type(plane_t), intent(out) :: plane
-        real(dp) :: jr(2, 2), inv(2, 2), det, shape(map%nloc), dshape(2, map%nloc)
+        type(winslow_disc_t), intent(out) :: plane
+        real(dp), intent(in) :: reference(:, :)
+        integer, intent(in) :: conn(:, :)
+        logical, intent(in) :: boundary(:)
+        real(dp) :: jr(2, 2), inv(2, 2), det, shape(size(conn, 1)), dshape(2, size(conn, 1))
         real(dp), allocatable :: qxi(:), qeta(:), qw(:)
         integer :: e, g, a, b, k, l, n, row, nnz, p, info
         integer, allocatable :: count(:), mark(:), cols(:, :)
-        p = nint((sqrt(8.0_dp*map%nloc + 1) - 3)/2)
+        plane%nloc = size(conn, 1); plane%cells = size(conn, 2); plane%nodes = size(reference, 2)
+        plane%conn = conn; plane%reference = reference; plane%boundary = boundary
+        p = nint((sqrt(8.0_dp*plane%nloc + 1) - 3)/2)
         call triangle_duffy_quadrature(max(7, 2*p + 1), qxi, qeta, qw, info)
         if (info /= 0) error stop 'winslow_seed: plane quadrature'
         plane%nq = size(qw)
-        allocate (plane%dny(2, map%nloc, plane%nq, map%cells), plane%wq(plane%nq, map%cells))
+        allocate (plane%dny(2, plane%nloc, plane%nq, plane%cells), plane%wq(plane%nq, plane%cells))
         do g = 1, plane%nq
             call triangle_basis_jet([qxi(g), qeta(g)], shape, dshape)
-            do e = 1, map%cells
+            do e = 1, plane%cells
                 ! jr(i, r) = dy_i/dxi_r
-                jr = matmul(map%reference(:, map%conn(:, e)), transpose(dshape))
+                jr = matmul(plane%reference(:, plane%conn(:, e)), transpose(dshape))
                 det = jr(1, 1)*jr(2, 2) - jr(1, 2)*jr(2, 1)
                 inv = reshape([jr(2, 2), -jr(2, 1), -jr(1, 2), jr(1, 1)], [2, 2])/det
                 ! dN/dy = jr^-t dN/dxi
@@ -148,12 +178,12 @@ contains
             end do
         end do
         plane%area = sum(plane%wq)
-        call setup_ring(map, plane)
-        allocate (plane%dof(2, map%nodes))
+        call setup_ring(plane)
+        allocate (plane%dof(2, plane%nodes))
         plane%dof = 0
         n = 0
-        do a = 1, map%nodes
-            if (map%boundary(a)) cycle
+        do a = 1, plane%nodes
+            if (plane%boundary(a)) cycle
             do k = 1, 2
                 n = n + 1
                 plane%dof(k, a) = n
@@ -161,16 +191,16 @@ contains
         end do
         plane%n = n
         ! CSR pattern of the node pairs sharing a cell, both components
-        allocate (count(n), mark(n), cols(n, 2*map%nloc*12))
+        allocate (count(n), mark(n), cols(n, 2*plane%nloc*12))
         count = 0; mark = 0
-        do e = 1, map%cells
-            do a = 1, map%nloc
+        do e = 1, plane%cells
+            do a = 1, plane%nloc
                 do k = 1, 2
-                    row = plane%dof(k, map%conn(a, e))
+                    row = plane%dof(k, plane%conn(a, e))
                     if (row == 0) cycle
-                    do b = 1, map%nloc
+                    do b = 1, plane%nloc
                         do l = 1, 2
-                            call add(row, plane%dof(l, map%conn(b, e)))
+                            call add(row, plane%dof(l, plane%conn(b, e)))
                         end do
                     end do
                 end do
@@ -211,27 +241,25 @@ contains
         end do
     end subroutine
 
-    subroutine cell_jet(map, plane, x, e, g, amat)
+    subroutine cell_jet(plane, x, e, g, amat)
         ! A(k, i) = dX_k/dy_i at quadrature point g of cell e
-        type(ideal_map_t), intent(in) :: map
-        type(plane_t), intent(in) :: plane
+        type(winslow_disc_t), intent(in) :: plane
         real(dp), intent(in) :: x(:, :)
         integer, intent(in) :: e, g
         real(dp), intent(out) :: amat(2, 2)
-        amat = matmul(x(:, map%conn(:, e)), transpose(plane%dny(:, :, g, e)))
+        amat = matmul(x(:, plane%conn(:, e)), transpose(plane%dny(:, :, g, e)))
     end subroutine
 
-    subroutine plane_energy(map, plane, x, eps, energy, min_det)
-        type(ideal_map_t), intent(in) :: map
-        type(plane_t), intent(in) :: plane
+    subroutine plane_energy(plane, x, eps, energy, min_det)
+        type(winslow_disc_t), intent(in) :: plane
         real(dp), intent(in) :: x(:, :), eps
         real(dp), intent(out) :: energy, min_det
         real(dp) :: amat(2, 2), w, det
         integer :: e, g
         energy = 0; min_det = huge(1.0_dp)
-        do e = 1, map%cells
+        do e = 1, plane%cells
             do g = 1, plane%nq
-                call cell_jet(map, plane, x, e, g, amat)
+                call cell_jet(plane, x, e, g, amat)
                 if (amat(1, 1)*amat(2, 2) - amat(1, 2)*amat(2, 1) < 0) then
                     call winslow_folded_density(amat(1, 1), amat(2, 1), amat(1, 2), &
                         amat(2, 2), eps, w, det)
@@ -246,10 +274,9 @@ contains
         if (eps <= 0 .and. min_det <= 0) energy = huge(1.0_dp)
     end subroutine
 
-    subroutine plane_assemble(map, plane, x, eps, gradient, values)
+    subroutine plane_assemble(plane, x, eps, gradient, values)
         ! gradient(n) and CSR values of the Hessian with respect to the unknowns
-        type(ideal_map_t), intent(in) :: map
-        type(plane_t), intent(in) :: plane
+        type(winslow_disc_t), intent(in) :: plane
         real(dp), intent(in) :: x(:, :), eps
         real(dp), intent(out) :: gradient(:), values(:)
         real(dp) :: amat(2, 2), gp(4), hp(10), h(4, 4), wgt
@@ -257,9 +284,9 @@ contains
         integer, parameter :: packed(4, 4) = reshape([1, 2, 4, 7, 2, 3, 5, 8, 4, 5, 6, 9, &
             7, 8, 9, 10], [4, 4])
         gradient = 0; values = 0
-        do e = 1, map%cells
+        do e = 1, plane%cells
             do g = 1, plane%nq
-                call cell_jet(map, plane, x, e, g, amat)
+                call cell_jet(plane, x, e, g, amat)
                 if (amat(1, 1)*amat(2, 2) - amat(1, 2)*amat(2, 1) < 0) then
                     call winslow_folded_gradient(amat(1, 1), amat(2, 1), amat(1, 2), &
                         amat(2, 2), eps, gp(1), gp(2), gp(3), gp(4))
@@ -279,16 +306,16 @@ contains
                     end do
                 end do
                 wgt = plane%wq(g, e)
-                do a = 1, map%nloc
+                do a = 1, plane%nloc
                     do k = 1, 2
-                        row = plane%dof(k, map%conn(a, e))
+                        row = plane%dof(k, plane%conn(a, e))
                         if (row == 0) cycle
                         ! p = k + 2 (i - 1) indexes A(k, i)
                         gradient(row) = gradient(row) + wgt*(gp(k)*plane%dny(1, a, g, e) &
                             + gp(k + 2)*plane%dny(2, a, g, e))
-                        do b = 1, map%nloc
+                        do b = 1, plane%nloc
                             do l = 1, 2
-                                col = plane%dof(l, map%conn(b, e))
+                                col = plane%dof(l, plane%conn(b, e))
                                 if (col == 0) cycle
                                 idx = locate(row, col)
                                 do i = 1, 2
@@ -321,11 +348,10 @@ contains
         end function
     end subroutine
 
-    subroutine plane_solve(map, plane, x, tol, status)
+    subroutine plane_solve(plane, x, tol, status)
         ! Newton on E_eps with eps continuation to 0, Levenberg-Marquardt
         ! damping and an energy-decrease line search
-        type(ideal_map_t), intent(in) :: map
-        type(plane_t), intent(in) :: plane
+        type(winslow_disc_t), intent(in) :: plane
         real(dp), intent(inout) :: x(:, :)
         real(dp), intent(in) :: tol
         integer, intent(out) :: status
@@ -339,7 +365,7 @@ contains
         status = WINSLOW_FAILED
         allocate (gradient(plane%n), trial_gradient(plane%n), values(size(plane%colidx)), step(plane%n), &
             trial(size(x, 1), size(x, 2)), diag(plane%n), scratch(size(plane%colidx)))
-        call plane_energy(map, plane, x, 0.0_dp, energy, min_det)
+        call plane_energy(plane, x, 0.0_dp, energy, min_det)
         ! the determinant scale of the plane: its area per reference area,
         ! positive for an admitted boundary
         scale = ring_area(plane, x)/plane%area
@@ -348,12 +374,12 @@ contains
         do
             ! every continuation level starts from the same damping
             mu = 1e-6_dp
-            call plane_energy(map, plane, x, eps, energy, min_det)
+            call plane_energy(plane, x, eps, energy, min_det)
             if (.not. ieee_is_finite(energy)) return
             ! gradient scale: energy per length of the section
             g0 = energy/sqrt(scale*plane%area)
             do it = 1, max_newton
-                call plane_assemble(map, plane, x, eps, gradient, values)
+                call plane_assemble(plane, x, eps, gradient, values)
                 if (.not. all(ieee_is_finite(gradient))) return
                 if (.not. all(ieee_is_finite(values))) return
                 if (norm2(gradient) <= tol*g0) exit
@@ -372,13 +398,13 @@ contains
                                 if (row > 0) trial(k, a) = x(k, a) + step(row)
                             end do
                         end do
-                        call plane_energy(map, plane, trial, eps, trial_energy, trial_det)
+                        call plane_energy(plane, trial, eps, trial_energy, trial_det)
                         ! below the roundoff of the energy sum a step is judged by
                         ! the gradient norm
                         roundoff = trial_energy < huge(1.0_dp) .and. &
                             abs(trial_energy - energy) <= 1e3_dp*epsilon(1.0_dp)*abs(energy)
                         if (roundoff) then
-                            call plane_assemble(map, plane, trial, eps, trial_gradient, scratch)
+                            call plane_assemble(plane, trial, eps, trial_gradient, scratch)
                             roundoff = norm2(trial_gradient) < norm2(gradient)
                         end if
                         if (trial_energy < energy .or. roundoff) then
@@ -397,7 +423,7 @@ contains
             if (min_det > 0) then
                 t = eps
                 eps = 0
-                call plane_energy(map, plane, x, eps, energy, min_det)
+                call plane_energy(plane, x, eps, energy, min_det)
                 if (energy < huge(1.0_dp)) cycle
                 eps = t
             end if
@@ -406,7 +432,7 @@ contains
         end do
         if (min_det <= 0) return
         if (.not. all(ieee_is_finite(x))) return
-        call plane_assemble(map, plane, x, 0.0_dp, gradient, values)
+        call plane_assemble(plane, x, 0.0_dp, gradient, values)
         if (norm2(gradient) > tol*g0) return
         status = WINSLOW_OK
     contains
@@ -422,23 +448,22 @@ contains
         end function
     end subroutine
 
-    subroutine setup_ring(map, plane)
+    subroutine setup_ring(plane)
         ! the reference disk is convex, so its boundary nodes are ordered by
         ! their angle about the boundary centroid
-        type(ideal_map_t), intent(in) :: map
-        type(plane_t), intent(inout) :: plane
+        type(winslow_disc_t), intent(inout) :: plane
         real(dp), allocatable :: angle(:)
         real(dp) :: centre(2), t
         integer :: a, i, j, n, k
-        n = count(map%boundary)
+        n = count(plane%boundary)
         allocate (plane%ring(n), angle(n))
-        plane%ring = pack([(a, a=1, map%nodes)], map%boundary)
+        plane%ring = pack([(a, a=1, plane%nodes)], plane%boundary)
         do i = 1, 2
-            centre(i) = sum(map%reference(i, plane%ring))/n
+            centre(i) = sum(plane%reference(i, plane%ring))/n
         end do
         do i = 1, n
             a = plane%ring(i)
-            angle(i) = atan2(map%reference(2, a) - centre(2), map%reference(1, a) - centre(1))
+            angle(i) = atan2(plane%reference(2, a) - centre(2), plane%reference(1, a) - centre(1))
         end do
         do i = 2, n
             t = angle(i); k = plane%ring(i); j = i - 1
@@ -452,7 +477,7 @@ contains
 
     real(dp) function ring_area(plane, x) result(area)
         ! signed area enclosed by the boundary polygon (shoelace)
-        type(plane_t), intent(in) :: plane
+        type(winslow_disc_t), intent(in) :: plane
         real(dp), intent(in) :: x(:, :)
         integer :: i, a, b
         area = 0
@@ -466,7 +491,7 @@ contains
     logical function ring_simple(plane, x) result(simple)
         ! no two non-adjacent edges of the boundary polygon meet; a sampled
         ! test of the Jordan property, not a certificate for the curve
-        type(plane_t), intent(in) :: plane
+        type(winslow_disc_t), intent(in) :: plane
         real(dp), intent(in) :: x(:, :)
         real(dp) :: p(2), q(2), r(2), u(2)
         integer :: i, k, n
@@ -510,7 +535,7 @@ contains
 
     subroutine damped_solve(plane, values, diag, mu, rhs, step, status)
         ! (H + mu max|diag| I) step = rhs by sparse LU
-        type(plane_t), intent(in) :: plane
+        type(winslow_disc_t), intent(in) :: plane
         real(dp), intent(in) :: values(:), diag(:), mu, rhs(:)
         real(dp), intent(out) :: step(:)
         integer, intent(out) :: status
