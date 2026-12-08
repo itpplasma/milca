@@ -145,6 +145,7 @@ module milca_spline_fourier_free_boundary
         procedure :: constraint => vacuum_circulation_misfit
         procedure :: shift_parameter => vacuum_circulation_shift
         procedure :: energy => vacuum_boundary_energy
+        procedure :: rebase => vacuum_rebase
     end type
 contains
     subroutine mgrid_field(self, x, b, status)
@@ -413,7 +414,9 @@ contains
                                      status=status)
         if (status /= 0) return
         call fit_centre(vac, axis_points)
-        vac%core = 0.1_dp*minor
+        ! a tenth of the closest approach of Gamma to the centre curve: the
+        ! cut-off band ends at half of it
+        vac%core = 0.1_dp*closest_approach(vac, map)
         status = SF_OK
     end subroutine
 
@@ -1145,6 +1148,28 @@ contains
         end function
     end subroutine
 
+    real(dp) function closest_approach(vac, map) result(dmin)
+        ! smallest in-plane distance of Gamma to the centre curve on a 64 x 64
+        ! grid of a period
+        type(sf_vacuum_t), intent(in) :: vac
+        type(sf_map_t), intent(in) :: map
+        real(dp) :: ph, ra, za, rap, zap, a, rg, zg
+        integer :: i, j, k
+        dmin = huge(1.0_dp)
+        do j = 1, 64
+            ph = 2*pi*(j - 1)/(64*vac%nfp)
+            call centre_at(vac, ph, ra, za, rap, zap)
+            do i = 1, 64
+                rg = 0; zg = 0
+                do k = 1, map%nmode
+                    a = map%m(k)*2*pi*(i - 1)/64 - map%n(k)*map%nfp*ph
+                    rg = rg + vac%rc(k)*cos(a); zg = zg + vac%zs(k)*sin(a)
+                end do
+                dmin = min(dmin, hypot(rg - ra, zg - za))
+            end do
+        end do
+    end function
+
     pure subroutine centre_at(vac, phi, r, z, rp, zp)
         ! the centre curve and its phi derivatives
         type(sf_vacuum_t), intent(in) :: vac
@@ -1274,6 +1299,16 @@ contains
         end do
         if (.not. all(ieee_is_finite(gradient))) return
         status = SF_OK
+    end subroutine
+
+    subroutine vacuum_rebase(self, map)
+        ! the core of the volume term from the boundary of map: within one
+        ! minimisation V changes only by a constant while the band stays
+        ! inside the plasma
+        class(sf_vacuum_t), intent(inout) :: self
+        type(sf_map_t), intent(in) :: map
+        self%rc = map%y(map%nbasis, :, SF_R); self%zs = map%y(map%nbasis, :, SF_Z)
+        self%core = 0.1_dp*closest_approach(self, map)
     end subroutine
 
     subroutine vacuum_boundary_energy(self, map, value, status, gradient)
