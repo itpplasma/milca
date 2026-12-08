@@ -37,7 +37,7 @@ program nested_equilibrium
         SF_NOT_CONVERGED
     use milca_flux_surface_boundary, only: flux_surface_boundary, flux_surface_report_t, &
         flux_surface_toroidal_flux, flux_surface_resample, FS_OK
-    use milca_spline_fourier_trust, only: sf_trust_solve, sf_slice_boundary
+    use milca_spline_fourier_trust, only: sf_trust_solve, sf_slice_boundary, sf_trust_tangent
     use fortopt_trust_region, only: trust_region_options_t, trust_region_result_t, TR_CONVERGED
     use milca_spline_fourier_free_boundary, only: sf_vacuum_t, sf_vacuum_init, sf_mgrid_field_t, sf_vacuum_export, &
         sf_vacuum_circulation, sf_external_field_t, sf_mgrid_field_set_currents
@@ -174,6 +174,12 @@ program nested_equilibrium
     ! = 'trust'): 'flux_surface', the vacuum flux surface with the interior in
     ! equilibrium there, or 'deck', the deck's boundary
     character(16) :: free_start
+    ! free_solver = 'trust' at finite pressure from the vacuum flux surface
+    ! (free_start = 'flux_surface'): the minimum at zero pressure first, then
+    ! the pressure scale from 0 to 1 by the exact tangent predictor and the
+    ! trust region as corrector (free_pressure_continuation); .false.: one
+    ! solve at the full pressure
+    logical :: free_continuation
     ! poloidal and toroidal displacement modes of the flux_surface closure (0: from the map)
     integer :: flux_surface_modes(2)
     integer :: vacuum_nystrom_grid(2)
@@ -226,7 +232,7 @@ program nested_equilibrium
         current_type, n_knots, profile_knots, iota_values, iota_slopes, pressure_values, &
         pressure_slopes, current_values, current_slopes, map_ntor, fourier_tolerance, mesh_tolerance, &
         iota_nodes, iota_tolerance, free_boundary, mgrid_file, extcur, mgrid_degree, &
-        vacuum_alpha, vacuum_sources, vacuum_tolerance, vacuum_stiffness_every, free_mpol_start, free_bordered, free_solver, free_angle, free_closure, free_start, flux_surface_modes, &
+        vacuum_alpha, vacuum_sources, vacuum_tolerance, vacuum_stiffness_every, free_mpol_start, free_bordered, free_solver, free_angle, free_closure, free_start, free_continuation, flux_surface_modes, &
         current_method, vacuum_method, vacuum_nystrom_grid, coupling_margin, vacuum, chart, parallel_damping, discretisation, radial_elements, &
         map_mpol, lambda_form, angular_points, raxis_cc, zaxis_cs, direction, direct_chart, &
         deck_raxis_cc, deck_zaxis_cs
@@ -246,7 +252,8 @@ program nested_equilibrium
     vacuum_alpha = 0.6_dp; vacuum_sources = 0; vacuum_tolerance = 0; vacuum_stiffness_every = 1; free_mpol_start = 6
     free_bordered = .true.; free_solver = 'newton'; free_angle = 'slice'
     current_method = 'legendre'
-    free_closure = 'auto'; free_start = 'flux_surface'; flux_surface_modes = 0
+    free_closure = 'auto'; free_start = 'flux_surface'; free_continuation = .true.
+    flux_surface_modes = 0
     vacuum_method = 'nystrom'; vacuum_nystrom_grid = 0
     coupling_margin = 0.5_dp; vacuum = 'auto'; chart = 'cylindrical'
     iota_type = 'power_series'; pressure_type = 'power_series'; current_type = 'power_series'
@@ -726,7 +733,12 @@ contains
                 if (free_solver == 'trust') then
                     if (k == 1) gscale = sf_report%initial_gradient
                     if (k > 1) tol_pass = max(tolerance, 1e-2_dp*abs(f_new/gamma_scale))
-                    call trust_map_solve(sf, sf_report, solve_status, tol_pass, gscale, vac)
+                    if (k == 1 .and. free_continuation .and. free_start == 'flux_surface' &
+                        .and. any(sf%pres /= 0)) then
+                        call free_pressure_continuation(sf, sf_report, vac, solve_status, gscale)
+                    else
+                        call trust_map_solve(sf, sf_report, solve_status, tol_pass, gscale, vac)
+                    end if
                 else if (k == 1) then
                     solve_status = SF_NOT_CONVERGED
                     if (warm) then
@@ -813,6 +825,67 @@ contains
         if (sf_verbose()) print '(a,i0,a,i0,a,i0,a,i0,a,i0)', 'trust region: status ', res%status, &
             ', iterations ', res%iterations, ', evaluations ', res%evaluations, ', gradients ', &
             res%gradients, ', rejected ', res%rejected
+    end subroutine
+
+    subroutine free_pressure_continuation(sf, sf_report, vac, status, gscale)
+        ! The energy minimum at zero pressure from the start (the vacuum flux
+        ! surface or the deck's boundary), then the pressure scale lambda from
+        ! 0 to 1: the predictor y + dlambda dy/dlambda with the exact tangent
+        ! (sf_trust_tangent), the trust region at the new pressure as
+        ! corrector, to 1e-6 of the gradient scale before the last step.
+        ! dlambda starts at 1/4, doubles after a corrector of at most 8 steps
+        ! (up to 1/2) and halves after a failed one. A state whose Hessian is
+        ! not positive definite on the slice ends the continuation: no minimum
+        ! is left to follow, and the state keeps its pressure scale.
+        type(sf_map_t), intent(inout) :: sf
+        type(sf_map_report_t), intent(inout) :: sf_report
+        type(sf_vacuum_t), intent(inout) :: vac
+        integer, intent(out) :: status
+        real(dp), intent(in) :: gscale
+        type(sf_map_report_t) :: stage
+        real(dp), allocatable :: p1(:), y0(:, :, :), dy(:, :, :)
+        real(dp) :: lam, dlam, next, bound
+        integer :: local, steps
+        logical :: positive, folded
+        p1 = sf%pres
+        sf%pres = 0
+        call trust_map_solve(sf, sf_report, status, tolerance, gscale, vac)
+        steps = sf_report%iterations
+        print '(a,i0,a,i0)', 'pressure continuation: lambda 0 status ', status, ', trust steps ', &
+            sf_report%iterations
+        lam = 0; dlam = 0.25_dp
+        do while (status == SF_OK .and. lam < 1)
+            call sf_trust_tangent(sf, p1, dy, positive, local, vac, slice=free_angle == 'slice')
+            if (local /= SF_OK) call fail('pressure continuation: no tangent')
+            if (.not. positive) then
+                print '(a,f8.5,a)', 'pressure continuation: at lambda', lam, ' the Hessian is not' &
+                    //' positive definite on the slice: no minimum to follow, the continuation stops'
+                status = SF_NOT_CONVERGED
+                exit
+            end if
+            y0 = sf%y
+            next = min(1.0_dp, lam + dlam)
+            sf%y(:, :, SF_R:SF_Z) = y0(:, :, SF_R:SF_Z) + (next - lam)*dy(:, :, SF_R:SF_Z)
+            call sf_map_fold_check(sf, folded, bound)
+            if (folded) sf%y = y0
+            sf%pres = next*p1
+            call trust_map_solve(sf, stage, local, merge(tolerance, max(tolerance, 1e-6_dp), &
+                next >= 1), gscale, vac)
+            steps = steps + stage%iterations
+            print '(a,f8.5,a,i0,a,i0,a,l2)', 'pressure continuation: lambda', next, ' status ', &
+                local, ', trust steps ', stage%iterations, ', predictor folded', folded
+            if (local == SF_OK) then
+                lam = next
+                sf_report%gradient = stage%gradient
+                if (stage%iterations <= 8) dlam = min(0.5_dp, 2*dlam)
+            else
+                sf%y = y0; sf%pres = lam*p1
+                dlam = dlam/2
+                if (dlam < 1.0_dp/64) status = SF_NOT_CONVERGED
+            end if
+        end do
+        sf_report%iterations = steps
+        if (lam < 1) print '(a,f8.5)', 'pressure continuation: ended at the pressure scale', lam
     end subroutine
 
     recursive subroutine free_boundary_start(sf, sf_report)
