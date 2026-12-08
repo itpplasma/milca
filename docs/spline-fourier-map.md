@@ -206,6 +206,19 @@ Newton (`sf_map_solve` with a boundary force):
   $\int(\delta R\,R_\theta+\delta Z\,Z_\theta)\sin(m\theta-nN_\mathrm{fp}\varphi)=0$
   for every sine mode, and the convergence norm uses the gradient in that
   complement. Without the restriction Newton stalls.
+- Angle remap: the steps move the boundary normal to itself, which
+  bunches its points where it moves far (CTH-like deck at zero current from
+  its own boundary: $|x_\theta|$ fell to $2.5\times10^{-4}$ against a mean
+  of 0.15, then the edge folded). The boundary at the first free-boundary
+  solve is the reference $x_0$. When min/max of $|x_\theta|/|x_{0,\theta}|$
+  falls below 1/2 at an accepted state, $\theta$ is remapped in every plane
+  so that the arc length grows like that of $x_0$, $s(\theta_\mathrm{old})=
+  s_0(\theta)$, and the shift $\eta=\theta_\mathrm{old}-\theta$ is composed
+  through all slots with the radial profile of the start map
+  (`sf_gauge_retract`). Relabelling is no exact symmetry of the harmonic
+  $\lambda$, so it happens at accepted states only. Equal arc length as the
+  target instead of $x_0$ moved the QA and HSX boundaries by up to 9 mm
+  through the truncation of the relabelled spectrum.
 - A step is accepted when it lowers that norm.
 
 ### Convergence statement of the pressure-balance Newton
