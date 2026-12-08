@@ -13,10 +13,11 @@ module milca_spline_fourier_trust
     !! over lambda plus the symmetric part of the boundary stiffness.
     !!
     !! slice: the boundary coefficients are free and the angle is fixed by
-    !! the gauge slice of least spectral width, c_j = dM/d eta_j = 0 for the
+    !! the stationarity of the spectral width, c_j = dM/d eta_j = 0 for the
     !! relabelling theta -> theta + eta_j sin(alpha_j), M = sum m^4 (R^2 +
-    !! Z^2). The Riemannian trust region of fortopt moves on that slice: every
-    !! trial point is retracted onto it by relabelling (retract), so the
+    !! Z^2), with linear polar rows for the m = 0 relabellings. The Riemannian
+    !! trust region of fortopt moves on that slice: every trial point is
+    !! projected back onto it by Gauss-Newton on c (retract), so the
     !! relabelling freedom is gone without weight, penalty or bias.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use fortopt_smooth_problem, only: OPT_OK, OPT_DOMAIN, OPT_FAILED
