@@ -1,3 +1,80 @@
+module sf_map_test_force
+    use, intrinsic :: iso_fortran_env, only: dp => real64
+    use milca_spline_fourier_map, only: sf_map_t, sf_boundary_force_t, SF_OK, SF_R, SF_Z
+    implicit none
+    ! Boundary force -g0 + kappa (y - y0) + (a p + b p^2) on the R(m 1, n 0)
+    ! coefficient, with the bordered parameter p and c = 1 - p. From p = 0 at
+    ! the balanced start, the correction dp = c alone raises the merit
+    ! sqrt(|g|^2 + (a c)^2) from a to |a + b| when b > 0.
+    type, extends(sf_boundary_force_t) :: spring_t
+        real(dp), allocatable :: g0(:, :), y0(:, :)
+        real(dp) :: kappa = 0, a = 0, b = 0, p = 0
+        integer :: k1 = 0
+    contains
+        procedure :: force => spring_force
+        procedure :: stiffness => spring_stiffness
+        procedure :: parameter_terms => spring_parameter
+        procedure :: constraint => spring_constraint
+        procedure :: shift_parameter => spring_shift
+    end type
+contains
+    subroutine spring_force(self, map, gradient, status)
+        class(spring_t), intent(inout) :: self
+        type(sf_map_t), intent(in) :: map
+        real(dp), intent(inout) :: gradient(:, :, :)
+        integer, intent(out) :: status
+        integer :: f
+        do f = SF_R, SF_Z
+            where (.not. map%fixed(map%nbasis, :, f)) gradient(map%nbasis, :, f) = &
+                gradient(map%nbasis, :, f) - self%g0(:, f) &
+                + self%kappa*(map%y(map%nbasis, :, f) - self%y0(:, f))
+        end do
+        gradient(map%nbasis, self%k1, SF_R) = gradient(map%nbasis, self%k1, SF_R) &
+            + self%a*self%p + self%b*self%p**2
+        status = SF_OK
+    end subroutine
+
+    subroutine spring_stiffness(self, map, h, status)
+        class(spring_t), intent(inout) :: self
+        type(sf_map_t), intent(in) :: map
+        real(dp), intent(out) :: h(:, :)
+        integer, intent(out) :: status
+        integer :: i
+        h = 0
+        do i = 1, 2*map%nmode
+            if (.not. map%fixed(map%nbasis, mod(i - 1, map%nmode) + 1, merge(SF_R, SF_Z, &
+                i <= map%nmode))) h(i, i) = self%kappa
+        end do
+        status = SF_OK
+    end subroutine
+
+    subroutine spring_parameter(self, map, fp, status)
+        class(spring_t), intent(inout) :: self
+        type(sf_map_t), intent(in) :: map
+        real(dp), intent(out) :: fp(:, :, :)
+        integer, intent(out) :: status
+        fp = 0
+        fp(map%nbasis, self%k1, SF_R) = self%a + 2*self%b*self%p
+        status = SF_OK
+    end subroutine
+
+    subroutine spring_constraint(self, map, c, status)
+        class(spring_t), intent(inout) :: self
+        type(sf_map_t), intent(in) :: map
+        real(dp), intent(out) :: c
+        integer, intent(out) :: status
+        c = 1 - self%p
+        status = SF_OK
+        if (.false.) c = map%y(1, 1, 1)
+    end subroutine
+
+    subroutine spring_shift(self, dp_)
+        class(spring_t), intent(inout) :: self
+        real(dp), intent(in) :: dp_
+        self%p = self%p + dp_
+    end subroutine
+end module
+
 program test_spline_fourier_map
     ! Internal consistency of the spline-Fourier map on a rotating ellipse
     ! (nfp 3, mpol 3, ntor 2, 4 elements, degree 3) at a generic state, for
@@ -14,7 +91,9 @@ program test_spline_fourier_map
     ! 7. the stationary Newton (band LU on indefinite Hessians), harmonic
     !    lambda, from a perturbed map where the Hessian is indefinite reaches
     !    the minimiser's state;
-    ! 8. the free-boundary angle remap restores the reference spacing.
+    ! 8. the free-boundary angle remap restores the reference spacing;
+    ! 9. the free-boundary Newton converges with a bordered parameter whose
+    !    own correction raises the merit.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_spline_fourier_map, only: sf_relaxed_status, sf_map_report_t, SF_BAD_INPUT, &
         SF_NOT_CONVERGED, SF_FOLDED
@@ -24,6 +103,7 @@ program test_spline_fourier_map
         SF_LAMBDA, sf_map_fold_check, sf_map_solve_stationary, sf_map_compose, sf_map_set_gauge, &
         sf_gauge_retract, sf_gauge_quality
     use milca_ideal_seed_3d, only: toroidal_profile_t
+    use sf_map_test_force, only: spring_t
     implicit none
     real(dp), parameter :: pi = acos(-1.0_dp)
     type(sf_map_t) :: map, probe, fm
@@ -64,6 +144,7 @@ program test_spline_fourier_map
     call check_fold()
     call check_relaxed_status()
     call check_relabel()
+    call check_bordered()
     if (failures > 0) error stop 'spline-Fourier map consistency'
 contains
 
@@ -201,6 +282,41 @@ contains
         real(dp) :: xx(2)
         xx = [sum(rc*cos(mp%m*t - mp%n*mp%nfp*ph)), sum(zs*sin(mp%m*t - mp%n*mp%nfp*ph))]
     end function
+
+    subroutine check_bordered()
+        ! From the solved map, balanced by the spring force at p = 0, the
+        ! bordered free-boundary Newton must reach c = 1 - p = 0 and a zero
+        ! force (spring_t): the Levenberg shift has to damp the parameter
+        ! step with the map step, since dp = c alone is rejected.
+        type(spring_t) :: spring
+        type(sf_map_report_t) :: report
+        real(dp), allocatable :: g(:, :, :), ab(:, :), border(:, :), corner(:, :)
+        real(dp) :: w
+        integer :: k, n, kd
+        call setup(.true.)
+        call sf_map_solve(map, 1e-12_dp, 100, report, status)
+        map%fixed(map%nbasis, :, 1:2) = .false.
+        map%fixed(map%nbasis, 1, 2) = .true.
+        allocate (g(map%nbasis, map%nmode, 3))
+        call sf_map_energy(map, w, status, gradient=g)
+        spring%g0 = g(map%nbasis, :, 1:2); spring%y0 = map%y(map%nbasis, :, 1:2)
+        ! ten times the largest plasma stiffness of the boundary coefficients
+        n = map%nbasis*map%nband*map%nmode; kd = (map%degree + 1)*map%nband*map%nmode - 1
+        allocate (ab(kd + 1, n), border(n, map%nmode), corner(map%nmode, map%nmode))
+        call sf_map_hessian(map, ab, .false., border, corner)
+        spring%kappa = 10*maxval(abs(ab(1, n - map%nband*map%nmode + 1:)))
+        do k = 1, map%nmode
+            if (map%m(k) == 1 .and. map%n(k) == 0) spring%k1 = k
+        end do
+        spring%a = 1e-4_dp*spring%kappa; spring%b = 3*spring%a
+        spring%bordered = .true.
+        call sf_map_solve(map, 1e-8_dp, 60, report, status, boundary=spring, &
+            gradient_scale=spring%a)
+        print '(a,i0,a,i0,a,es10.2)', '  bordered: status ', status, ', Newton ', &
+            report%iterations, ', 1 - p ', 1 - spring%p
+        call verdict('bordered Newton status (0: converged)', real(status, dp), 0.0_dp)
+        call verdict('bordered: |1 - p|', abs(1 - spring%p), 1e-8_dp)
+    end subroutine
 
     subroutine verdict(label, value, tolerance)
         character(*), intent(in) :: label
