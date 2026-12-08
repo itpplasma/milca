@@ -25,6 +25,16 @@ its own current I, so the last step is
     t -> -t:  (n, m) -> (-n, m) for m > 0,  rbs, zbs -> -rbs, -zbs,  iota -> -iota,   (3)
     Phi -> |Phi|,  I = -sign(Phi) I_V.                                             (4)
 
+A VMEC `&INDATA` boundary is read as VMEC's `readin.f` reads it: only
+0 <= m <= MPOL - 1 and |n| <= NTOR enter (defaults MPOL = 6, NTOR = 0), in
+free boundary further m <= MFILTER_FBDY when it exceeds 1 and
+|n| <= NFILTER_FBDY when it is positive. Listed coefficients outside that range
+are ignored with a note, as VMEC, VMEC++ and DESC ignore them. A list
+`RBC(n,m) = a, b, ...` fills RBC(n,m), RBC(n+1,m), ... as a Fortran namelist
+does, the obsolete RAXIS and ZAXIS replace RAXIS_CC and ZAXIS_CS where nonzero,
+the axis keeps n <= NTOR, and array sections such as `RBC(0:1,1)` are refused.
+The `mpol` of `nested_input` is the largest m kept, one below VMEC's MPOL.
+
 The current keeps its sign under (3) because it is physical. The kept modes
 are the smallest mpol and ntor whose dropped modes sum to at most half the
 geometry tolerance each, 1e-6 of the minor radius, and modes below 1e-12 of it go too. The sum
