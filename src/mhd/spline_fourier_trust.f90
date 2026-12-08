@@ -226,7 +226,11 @@ contains
         nt = size(r, 1); np = size(r, 2); nm = map%nmode; ne = 2*nt
         th = 2*pi*[(i - 1, i=1, nt)]/nt
         allocate (yr(ne, np), yz(ne, np), tr(ne, np), tz(ne, np))
-        options%relative_tolerance = 1.0e-12_dp
+        ! absolute on the width scaled to one: each stage starts near the
+        ! last minimum, and a tolerance relative to its start gradient fell
+        ! below the roundoff of the gradient, a few 1e-12, and stalled
+        options%gradient_tolerance = 1.0e-10_dp
+        options%relative_tolerance = 0
         options%max_iterations = 100
         failed = 0
         !$omp parallel do default(shared) private(plane, result, eta, f, st, l) &
