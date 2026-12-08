@@ -74,7 +74,9 @@ status, reason = "converged", ""
 try:
     res = vmecpp.run(vin, max_threads=a.threads, verbose=False)
 except Exception as e:  # the failure mode is the result
-    status, reason = "failed", str(e).strip().splitlines()[-1][:300]
+    # the message of VMEC++ also carries the input as JSON; keep the rest
+    lines = [ln for ln in str(e).strip().splitlines() if not ln.lstrip().startswith("{")]
+    status, reason = "failed", " | ".join(lines)[:600]
 dt = time.perf_counter() - t0
 peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
 peak_mb = peak / (1024**2 if sys.platform == "darwin" else 1024)
