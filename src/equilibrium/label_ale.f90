@@ -1,6 +1,6 @@
 module milca_label_ale
     !! Axisymmetric label lane on an ALE mesh, one magnetic axis (step A1 of
-    !! docs/equilibrium-roadmap.md). Staggered:
+    !! docs/equilibrium-roadmap.md at 4f81e8b3). Staggered:
     !!
     !! 1. physics Newton in (chi, g, X, mu):
     !!      grad W + mu [N(X); 0] = 0,  grad chi_h(X) = 0,  chi_h(X) = 0,

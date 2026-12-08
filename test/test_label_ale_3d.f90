@@ -1,5 +1,5 @@
 program test_label_ale_3d
-    !! Gate A1-3D of docs/equilibrium-roadmap.md: the 3D label lane on the
+    !! Gate A1-3D of docs/equilibrium-roadmap.md at 4f81e8b3: the 3D label lane on the
     !! ALE mesh (milca_label_ale_3d) on the exact sheared Landreman family of
     !! gate E4 (eps 0.6, two field periods, magnetic shear). Unlike E4 no
     !! exact information enters the solve except the profiles: the planes are

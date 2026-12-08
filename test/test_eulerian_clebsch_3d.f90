@@ -1,5 +1,5 @@
 program test_eulerian_clebsch_3d
-    !! Gates E3 and E3b of docs/eulerian-label-plan.md: gate E1 through the
+    !! Gates E3 and E3b of docs/eulerian-label-plan.md at ea0fea7e: gate E1 through the
     !! 3D label lane. chi and g are node values on nt = 2M + 1 toroidal
     !! planes of the section x trigonometric-nodal complex (M = 1), the
     !! energy comes from the 3D FortSym leaf clebsch_energy_3d in physical

@@ -1,5 +1,5 @@
 program test_eulerian_clebsch_doublet_aligned
-    !! Gate E2b of docs/eulerian-label-plan.md: gate E2a on a mesh aligned with
+    !! Gate E2b of docs/eulerian-label-plan.md at ea0fea7e: gate E2a on a mesh aligned with
     !! the separatrix. The exact Solov'ev doublet (test/support/solovev_doublet)
     !! is meshed by FortFEM's layout_doublet (18 blocks, X a vertex of valence
     !! 8, the separatrix lobes as block sides), with knots graded algebraically

@@ -1,5 +1,5 @@
 program test_label_e5_unaligned
-    !! Gate E5u of docs/eulerian-label-plan.md: can the direct Clebsch label
+    !! Gate E5u of docs/eulerian-label-plan.md at ea0fea7e: can the direct Clebsch label
     !! lane carry a separatrix (island chain, doublet) on a mesh NOT aligned
     !! with it, with only the O- and X-points as tracked points? Case: the
     !! Solov'ev doublet of E2a (two O-points, one X-point, one separatrix;

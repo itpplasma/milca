@@ -633,7 +633,8 @@ add_test(NAME mrx_beltrami_qa_biot_savart
 set_tests_properties(mrx_beltrami_qa_biot_savart PROPERTIES
     ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
 milca_test_labels(mrx_beltrami_qa_biot_savart slow CLASSES mhd TARGETS test_mrx_beltrami)
-# CEMV on the spline-Fourier basis (docs/flux-map.md, "Spline-Fourier basis").
+# The direct flux map on the spline-Fourier basis (docs/flux-map.md,
+# "Spline-Fourier basis").
 add_executable(test_spline_fourier_flux_map test/test_spline_fourier_flux_map.f90)
 target_link_libraries(test_spline_fourier_flux_map PRIVATE milca)
 add_test(NAME spline_fourier_flux_map COMMAND test_spline_fourier_flux_map)
@@ -1062,12 +1063,12 @@ add_test(NAME flux_map_benchmark_wall_toroidal_interpolation COMMAND test_flux_m
     "${CMAKE_SOURCE_DIR}/benchmarks/flux-map-standard/li383/input.li383-iota" unused wall)
 set_tests_properties(flux_map_benchmark_wall_toroidal_interpolation PROPERTIES TIMEOUT 20)
 add_test(NAME flux_map_benchmark_integer_deck_field COMMAND ${CMAKE_COMMAND}
-    -DDECKGEN=$<TARGET_FILE:test_equilibrium_3d> -DCEMV=$<TARGET_FILE:test_flux_map_qa>
-    -DWORK=${CMAKE_BINARY_DIR}/cemv-integer-deck
-    -P ${CMAKE_SOURCE_DIR}/test/check_cemv_integer_deck.cmake)
+    -DDECKGEN=$<TARGET_FILE:test_equilibrium_3d> -DFLUX_MAP=$<TARGET_FILE:test_flux_map_qa>
+    -DWORK=${CMAKE_BINARY_DIR}/flux-map-integer-deck
+    -P ${CMAKE_SOURCE_DIR}/test/check_flux_map_integer_deck.cmake)
 set_tests_properties(flux_map_benchmark_integer_deck_field PROPERTIES TIMEOUT 60 LABELS fast
     ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
-# gate A1 (docs/equilibrium-roadmap.md): label lane on an ALE mesh, one axis
+# gate A1 (docs/equilibrium-roadmap.md at 4f81e8b3): label lane on an ALE mesh, one axis
 add_executable(test_label_ale_axisym test/test_label_ale_axisym.f90)
 target_link_libraries(test_label_ale_axisym PRIVATE milca_eulerian_test)
 add_test(NAME label_ale_axisym_gate_a1 COMMAND test_label_ale_axisym)
@@ -1733,7 +1734,7 @@ add_test(NAME equilibrium_nested_spline-fourier-w7x-standard COMMAND ${CMAKE_COM
     -P ${CMAKE_SOURCE_DIR}/test/check_nested_equilibrium.cmake)
 set_tests_properties(equilibrium_nested_spline-fourier-w7x-standard PROPERTIES
     ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
-# Spline-Fourier map in GVEC's lambda space on public decks at GVEC's
+# Spline-Fourier inverse map in GVEC's lambda space on public decks at GVEC's
 # resolution (test/data/gvec-match/public, case.txt: elements degree mpol ntor
 # W_GVEC): W to 1e-10 relative and the axis to 5e-5 m. Both solvers stop on
 # the flat relabelling valley of this energy (docs/spline-fourier-map.md),
@@ -1752,17 +1753,19 @@ foreach(case analytic_gs_elliptok tokamak_gvecrun qa_lowres li383_lowres w7x qh_
     if(EXISTS ${dir}/gvec_axis.txt)
         set(axis ${dir}/gvec_axis.txt)
     endif()
-    add_test(NAME equilibrium_nested_sf-gvec-${case} COMMAND ${CMAKE_COMMAND}
+    add_test(NAME equilibrium_nested_sf-inverse-vs-gvec-${case} COMMAND ${CMAKE_COMMAND}
         -DAPP=$<TARGET_FILE:nested_equilibrium> -DIMPORT=$<TARGET_FILE:milca_import>
         -DCHECK=$<TARGET_FILE:test_spline_fourier_gvec_app> -DDECK=${dir}/input.${case}
         "-DRESOLUTION=${resolution}" -DKEYS=${dir}/milca.keys -DWGVEC=${wgvec} -DTOLW=1e-10
-        -DAXIS=${axis} -DTOLAXIS=5e-5 -DWORK=${CMAKE_BINARY_DIR}/nested-sf-gvec-${case}
+        -DAXIS=${axis} -DTOLAXIS=5e-5 -DWORK=${CMAKE_BINARY_DIR}/nested-sf-inverse-vs-gvec-${case}
         -P ${CMAKE_SOURCE_DIR}/test/check_spline_fourier_gvec_app.cmake)
-    set_tests_properties(equilibrium_nested_sf-gvec-${case} PROPERTIES
+    set_tests_properties(equilibrium_nested_sf-inverse-vs-gvec-${case} PROPERTIES
         ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4 TIMEOUT 300)
 endforeach()
-# CEMV direction on the same decks: W to 1e-9 of GVEC's (measured 3e-10 on
-# QA, CEMV above, as both are upper bounds) and the axis (zero of u) to 5e-5 m.
+# Direct flux map on the same decks: W to 1e-9 of GVEC's (measured 3e-10 on
+# QA, the direct map above, as both are upper bounds) and the axis (zero of u)
+# to 5e-5 m. The direct map takes a prescribed iota only, so the app must
+# refuse prescribe_current (REJECT).
 foreach(case qa_lowres)
     set(dir ${CMAKE_SOURCE_DIR}/test/data/gvec-match/public/${case})
     file(STRINGS ${dir}/case.txt spec)
@@ -1770,14 +1773,15 @@ foreach(case qa_lowres)
     list(SUBLIST spec 0 4 resolution)
     string(REPLACE ";" " " resolution "${resolution}")
     list(GET spec 4 wgvec)
-    add_test(NAME equilibrium_nested_sf-cemv-${case} COMMAND ${CMAKE_COMMAND}
+    add_test(NAME equilibrium_nested_sf-direct-vs-gvec-${case} COMMAND ${CMAKE_COMMAND}
         -DAPP=$<TARGET_FILE:nested_equilibrium> -DIMPORT=$<TARGET_FILE:milca_import>
         -DCHECK=$<TARGET_FILE:test_spline_fourier_gvec_app> -DDECK=${dir}/input.${case}
-        "-DRESOLUTION=${resolution}" -DKEYS=${dir}/milca.keys "-DEXTRA=direction = 'cemv',"
+        "-DRESOLUTION=${resolution}" -DKEYS=${dir}/milca.keys "-DEXTRA=direction = 'direct',"
+        "-DREJECT=prescribe_current = .true.,"
         -DWGVEC=${wgvec} -DTOLW=1e-9 -DAXIS=${dir}/gvec_axis.txt -DTOLAXIS=5e-5
-        -DWORK=${CMAKE_BINARY_DIR}/nested-sf-cemv-${case}
+        -DWORK=${CMAKE_BINARY_DIR}/nested-sf-direct-vs-gvec-${case}
         -P ${CMAKE_SOURCE_DIR}/test/check_spline_fourier_gvec_app.cmake)
-    set_tests_properties(equilibrium_nested_sf-cemv-${case} PROPERTIES
+    set_tests_properties(equilibrium_nested_sf-direct-vs-gvec-${case} PROPERTIES
         ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4 TIMEOUT 300)
 endforeach()
 # A run in a working directory without output/ still writes its result.
@@ -3739,8 +3743,8 @@ target_sources(milca_mhd PRIVATE src/mhd/nonnested_mapped.f90
     src/generated/milca_metriplectic_leaves.f90)
 set_source_files_properties(src/generated/milca_metriplectic_leaves.f90
     PROPERTIES COMPILE_OPTIONS "-Wno-unused-dummy-argument")
-add_executable(test_nonnested_beltrami_spec test/test_nonnested_beltrami_spec.f90)
-target_link_libraries(test_nonnested_beltrami_spec PRIVATE milca)
+add_executable(test_nonnested_beltrami_vs_spec test/test_nonnested_beltrami_vs_spec.f90)
+target_link_libraries(test_nonnested_beltrami_vs_spec PRIVATE milca)
 set(MILCA_BELTRAMI_SPEC_SAMPLES "" CACHE PATH "Optional native SPEC sample directory")
 if(MILCA_BELTRAMI_SPEC_SAMPLES)
     foreach(case axis helical)
@@ -3752,22 +3756,22 @@ if(MILCA_BELTRAMI_SPEC_SAMPLES)
             set(modes 2)
         endif()
         foreach(rings 2 4 8)
-            add_test(NAME nonnested_beltrami_spec_${case}_${rings}
-                COMMAND test_nonnested_beltrami_spec
+            add_test(NAME nonnested_beltrami_vs_spec_${case}_${rings}
+                COMMAND test_nonnested_beltrami_vs_spec
                 ${MILCA_BELTRAMI_SPEC_SAMPLES}/${case}.samples
                 ${helical_amplitude} ${rings} 2 ${modes}
                 ${MILCA_BELTRAMI_SPEC_SAMPLES}/candidate_${case}_${rings}_${modes}.dat)
-            set_tests_properties(nonnested_beltrami_spec_${case}_${rings}
+            set_tests_properties(nonnested_beltrami_vs_spec_${case}_${rings}
                 PROPERTIES TIMEOUT 900 PROCESSORS 4
                 ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
         endforeach()
     endforeach()
     foreach(modes 4 6)
-        add_test(NAME nonnested_beltrami_spec_modes_${modes}
-            COMMAND test_nonnested_beltrami_spec
+        add_test(NAME nonnested_beltrami_vs_spec_modes_${modes}
+            COMMAND test_nonnested_beltrami_vs_spec
             ${MILCA_BELTRAMI_SPEC_SAMPLES}/helical.samples 0.1 4 2 ${modes}
             ${MILCA_BELTRAMI_SPEC_SAMPLES}/candidate_helical_4_${modes}.dat)
-        set_tests_properties(nonnested_beltrami_spec_modes_${modes} PROPERTIES
+        set_tests_properties(nonnested_beltrami_vs_spec_modes_${modes} PROPERTIES
             TIMEOUT 900 PROCESSORS 4
             ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
     endforeach()

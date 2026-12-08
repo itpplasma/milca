@@ -1,6 +1,6 @@
-"""Figure of the free-boundary benchmark (README.md): sections of the GVEC
-mode (spline-Fourier) and VMEC++ on the Solov'ev and CTH-like decks, and the
-boundary distance from the finest GVEC-mode run against wall time.
+"""Figure of the free-boundary benchmark (README.md): sections of the
+spline-Fourier inverse map and VMEC++ on the Solov'ev and CTH-like decks, and the
+boundary distance from the finest inverse-map run against wall time.
 Usage: python fb_plot.py RUNROOT OUT.png"""
 import pathlib, re, sys
 import numpy as np
@@ -41,7 +41,7 @@ for i, (case, title, phis) in enumerate(CASES):
                 a.plot(np.append(rows[:, 2], rows[0, 2]), np.append(rows[:, 3], rows[0, 3]),
                        ls, color=colors[j], lw=1.2 if ls == "-" else 1.0)
     a.set_aspect("equal"); a.set_xlabel("R / m"); a.set_ylabel("Z / m")
-    a.set_title(f"{title}\n— GVEC mode {sf}, -- VMEC++ {vm}", fontsize=9)
+    a.set_title(f"{title}\n— inverse map {sf}, -- VMEC++ {vm}", fontsize=9)
 a = ax[2]
 for case, title, _ in CASES:
     ref = finest(case, "sf-L")
@@ -56,8 +56,8 @@ for case, title, _ in CASES:
             pts.append((wall(f"{case}/{name}"), d * 1e3))
         if pts:
             pts.sort(); x, y = zip(*pts)
-            a.loglog(x, y, marker, label=f"{title.split(',')[0]}: {'GVEC mode' if prefix == 'sf-L' else 'VMEC++'}")
+            a.loglog(x, y, marker, label=f"{title.split(',')[0]}: {'inverse map' if prefix == 'sf-L' else 'VMEC++'}")
 a.xaxis.set_minor_formatter(matplotlib.ticker.NullFormatter())
-a.set_xlabel("wall time / s (8 cores)"); a.set_ylabel("max boundary distance from finest GVEC mode / mm")
+a.set_xlabel("wall time / s (8 cores)"); a.set_ylabel("max boundary distance from finest inverse map / mm")
 a.legend(fontsize=8); a.grid(True, which="both", alpha=0.3)
 fig.tight_layout(); fig.savefig(sys.argv[2], dpi=150)

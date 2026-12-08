@@ -1,5 +1,5 @@
 program test_eulerian_clebsch_landreman_newton
-    !! Gate E4 of docs/eulerian-label-plan.md: a nonaxisymmetric equilibrium
+    !! Gate E4 of docs/eulerian-label-plan.md at ea0fea7e: a nonaxisymmetric equilibrium
     !! of the 3D label lane by Newton, with the labels chi, g and the magnetic
     !! axis curve (one point X_k per toroidal plane) as unknowns, on the exact
     !! sheared Landreman family (docs/nested-oracles.md, two field periods,

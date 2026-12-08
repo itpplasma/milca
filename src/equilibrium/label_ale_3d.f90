@@ -1,6 +1,6 @@
 module milca_label_ale_3d
     !! 3D label lane on an ALE mesh, one magnetic axis (step A1 of
-    !! docs/equilibrium-roadmap.md, the per-plane form of milca_label_ale).
+    !! docs/equilibrium-roadmap.md at 4f81e8b3, the per-plane form of milca_label_ale).
     !!
     !! nt planes phi_k = 2 pi (k - 1)/nt carry O-grids of the same topology,
     !! fitted to the wall curve of each plane, with the core block centred on

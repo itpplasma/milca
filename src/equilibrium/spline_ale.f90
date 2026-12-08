@@ -1,5 +1,5 @@
 module milca_spline_ale
-    !! ALE mesh of a C0 spline section (docs/equilibrium-roadmap.md): the mesh
+    !! ALE mesh of a C0 spline section (docs/equilibrium-roadmap.md at 4f81e8b3): the mesh
     !! moves by its own equation, never as a physical unknown.
     !!
     !! - spline_winslow: the block maps minimise the Winslow energy

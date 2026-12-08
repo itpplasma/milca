@@ -4,7 +4,7 @@ With --iota-from, NCURR = 1 decks get the iota of WOUT fitted by a degree-7
 power series in s and NCURR = 0 (the MILCA deck is written next to OUT)."""
 import argparse, json, pathlib, sys, time
 import numpy as np, netCDF4, vmecpp
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "cemv-vs-vmec"))
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "flux-map-vs-vmec"))
 from export_wout import export_wout
 ap = argparse.ArgumentParser()
 ap.add_argument("deck"); ap.add_argument("out"); ap.add_argument("ns", type=int)

@@ -1,6 +1,6 @@
 module milca_label_ale_multi
     !! Axisymmetric label lane on an ALE mesh with several magnetic axes
-    !! (step A2 of docs/equilibrium-roadmap.md), in the Grad-Shafranov form
+    !! (step A2 of docs/equilibrium-roadmap.md at 4f81e8b3), in the Grad-Shafranov form
     !! of the label: psi = psi_O + s chi with the flux scale s given, the
     !! poloidal current f(chi) prescribed (R B_phi = f), so that
     !!

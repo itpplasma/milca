@@ -703,16 +703,16 @@ milca_test_labels(nonnested_relax_vacuum_island slow CLASSES mhd
 # are configured only when MILCA_BELTRAMI_SPEC_SAMPLES is set, so that executable
 # is recorded for milca_check_mhd directly instead of through a test.
 set_property(GLOBAL APPEND PROPERTY MILCA_CHECK_TARGETS_mhd
-    test_nonnested_beltrami_spec)
+    test_nonnested_beltrami_vs_spec)
 foreach(case axis helical)
     foreach(rings 2 4 8)
-        milca_test_labels(nonnested_beltrami_spec_${case}_${rings} slow CLASSES mhd
-            TARGETS test_nonnested_beltrami_spec)
+        milca_test_labels(nonnested_beltrami_vs_spec_${case}_${rings} slow CLASSES mhd
+            TARGETS test_nonnested_beltrami_vs_spec)
     endforeach()
 endforeach()
 foreach(modes 4 6)
-    milca_test_labels(nonnested_beltrami_spec_modes_${modes} slow CLASSES mhd
-        TARGETS test_nonnested_beltrami_spec)
+    milca_test_labels(nonnested_beltrami_vs_spec_modes_${modes} slow CLASSES mhd
+        TARGETS test_nonnested_beltrami_vs_spec)
 endforeach()
 milca_test_labels(nonnested_beltrami_pairing fast CLASSES mhd
     TARGETS test_nonnested_beltrami_pairing)
@@ -887,10 +887,10 @@ milca_test_labels(equilibrium_nested_deck-chart fast CLASSES apps
     TARGETS nested_equilibrium test_nested_equilibrium_app)
 foreach(case analytic_gs_elliptok tokamak_gvecrun qa_lowres li383_lowres w7x qh_reactor_lowres
         label_qa)
-    milca_test_labels(equilibrium_nested_sf-gvec-${case} fast CLASSES apps
+    milca_test_labels(equilibrium_nested_sf-inverse-vs-gvec-${case} fast CLASSES apps
         TARGETS nested_equilibrium milca_import test_spline_fourier_gvec_app)
 endforeach()
-milca_test_labels(equilibrium_nested_sf-cemv-qa_lowres fast CLASSES apps
+milca_test_labels(equilibrium_nested_sf-direct-vs-gvec-qa_lowres fast CLASSES apps
     TARGETS nested_equilibrium milca_import test_spline_fourier_gvec_app)
 milca_test_labels(equilibrium_nested_spline-fourier-tokamak fast CLASSES apps
     TARGETS nested_equilibrium test_nested_equilibrium_app)

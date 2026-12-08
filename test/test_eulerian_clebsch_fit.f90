@@ -1,5 +1,5 @@
 program test_eulerian_clebsch_fit
-    !! Gate E0 of docs/eulerian-label-plan.md: approximation property of the
+    !! Gate E0 of docs/eulerian-label-plan.md at ea0fea7e: approximation property of the
     !! direct Clebsch representation with fixed discrete labels chi_h = Pi0
     !! chi. The exact Solov'ev field is fitted in L2 by
     !!
