@@ -8,7 +8,10 @@ program gen_spline_fourier_map
     ! definition of the map lane, gen/milca_symbolic_ideal.f90). The rotation
     ! about the Z axis leaves w unchanged, so DH is taken at phi = 0.
     ! Local variables u = (R, R_rho, R_theta, R_phi, Z, Z_rho, Z_theta, Z_phi,
-    ! lambda_theta, lambda_phi).
+    ! lambda_theta, lambda_phi). With a prescribed current chip is an unknown
+    ! next to lambda (Legendre transform in iota): dw/dchip is Ampere's
+    ! integrand B . X_theta/mu0, and w is a positive semidefinite quadratic
+    ! form in (lambda_theta, lambda_phi, chip).
     ! The fold barrier density beta = -log J (spline_fourier_trust) depends on
     ! v = (R, R_rho, R_theta, Z_rho, Z_theta) only and is emitted over these.
     use fortsym_expr, only: expr_t, sym, num, log, operator(+), operator(-), &
@@ -31,7 +34,8 @@ program gen_spline_fourier_map
     type(expr_t) :: u(10), phip, chip, p, mu0, sigma, cyl(3, 3), q(3, 3), d(3, 3)
     type(expr_t) :: b(3), jac, density, g(10), h(55), field(3), b2
     type(expr_t) :: v(5), jb, barrier, gb(5), hb(15)
-    character(4) :: gn(10), hn(55), gbn(5), hbn(15)
+    type(expr_t) :: gc, hc(10), hcc, vc(3), db(3, 3), dx(3, 3)
+    character(4) :: gn(10), hn(55), gbn(5), hbn(15), hcn(10)
     integer :: i, j, k, n
     engine = make_native_engine()
     do i = 1, 10
@@ -65,9 +69,37 @@ program gen_spline_fourier_map
     proof = engine%zero_test(((chip - phip*u(10))*(1 + u(9)) + phip*(1 + u(9))*u(10)) &
         - chip*(1 + u(9)))
     if (proof%verdict /= VERDICT_TRUE) error stop 'spline-Fourier field-line angle unproved'
+    ! Ampere: dw/dchip = (DX b) . (DX e_theta)/(mu0 J) = B . X_theta/mu0, so
+    ! the chip derivative of W on a surface is 2 pi/mu0 oint B . X_theta dtheta.
+    gc = diff(density, chip)
+    proof = engine%zero_test(gc - (field(1)*d(1, 2) + field(2)*d(2, 2) + field(3)*d(3, 2)) &
+        /(mu0*jac))
+    if (proof%verdict /= VERDICT_TRUE) error stop 'spline-Fourier Ampere integrand unproved'
+    ! Convexity in v = (lambda_theta, lambda_phi, chip): b is affine in v, so
+    ! d2w/dv_i dv_j = (DX db/dv_i) . (DX db/dv_j)/(mu0 J) is a Gram matrix,
+    ! positive semidefinite where J > 0, and |X_theta|^2/(mu0 J) for chip.
+    vc = [u(9), u(10), chip]
+    db = num(0)
+    db(3, 1) = phip; db(2, 2) = -phip; db(2, 3) = num(1)
+    do j = 1, 3
+        do i = 1, 3
+            dx(i, j) = d(i, 1)*db(1, j) + d(i, 2)*db(2, j) + d(i, 3)*db(3, j)
+        end do
+    end do
+    do j = 1, 3
+        do i = 1, 3
+            proof = engine%zero_test(diff(diff(density, vc(i)), vc(j)) &
+                - (dx(1, i)*dx(1, j) + dx(2, i)*dx(2, j) + dx(3, i)*dx(3, j))/(mu0*jac))
+            if (proof%verdict /= VERDICT_TRUE) &
+                error stop 'spline-Fourier (lambda, chip) Gram form unproved'
+        end do
+    end do
     do i = 1, 10
         g(i) = diff(density, u(i))
+        hc(i) = diff(gc, u(i))
+        write (hcn(i), '(a,i2.2)') 'c', i
     end do
+    hcc = diff(gc, chip)
     n = 0
     do j = 1, 10
         do i = 1, j
@@ -109,6 +141,7 @@ program gen_spline_fourier_map
     call w%line('! chart; u = (r, rr, rt, rp, z, zr, zt, zp, lt, lp) are R, Z and their')
     call w%line('! (rho, theta, phi) derivatives and the angle derivatives of lambda.')
     call w%line('! g(i) = dw/du_i; h(i + j(j-1)/2) = d2w/du_i du_j, i <= j.')
+    call w%line('! gc = dw/dchip = B . X_theta/mu0; c(i) = d2w/dchip du_i; hcc = d2w/dchip2.')
     call w%line('! Fold barrier b = -log J over v = (r, rr, rt, zr, zt): gb(i) = db/dv_i,')
     call w%line('! hb(i + j(j-1)/2) = d2b/dv_i dv_j, i <= j.')
     call w%line('module milca_spline_fourier_leaves')
@@ -120,6 +153,9 @@ program gen_spline_fourier_map
         [character(4) :: 'w', 'jac', gn], [density, jac, g])
     call w%emit('sf_point_hessian', [character(4) :: names, params], &
         [character(4) :: 'w', 'jac', gn, hn], [density, jac, g, h])
+    call w%emit('sf_point_chip_gradient', [character(4) :: names, params], ['gc'], [gc])
+    call w%emit('sf_point_chip_hessian', [character(4) :: names, params], &
+        [character(4) :: 'gc', hcn, 'hcc'], [gc, hc, hcc])
     ! Cylindrical (B_R, B_phi, B_Z) = DX b / J at phi = 0.
     call w%emit('sf_point_field', [character(4) :: names, params], &
         [character(4) :: 'br', 'bp', 'bz'], [(field(k)/jac, k=1, 3)])

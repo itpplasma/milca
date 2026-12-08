@@ -297,6 +297,16 @@ in the nested modes, in priority order:
 Islands and stochastic regions at finite β stay with NN2 and the MRxMHD
 regions, and their coupling to the nested core is P4.
 
+**Profile constraint of the nested modes.** Free-boundary and device cases
+prescribe the enclosed toroidal current $I(\rho)$ and eliminate ι by the
+Legendre transform $W_I$, the default with `free_solver = 'trust'`
+([spline-fourier-map.md](spline-fourier-map.md#prescribed-current)).
+Prescribed ι, or the frozen flux pair $(\Phi', \chi')$ of toroidal and
+poloidal flux derivatives, serves verification, sequences at frozen flux and
+reconstruction from motional Stark effect (MSE) data. The inertia of the
+[certificate](#equilibrium-certificate) always comes from the Hessian of $W$
+at frozen ι.
+
 **Order.** By need, not by item letter:
 1. Free boundary and islands for LHD and W7-X: island chains, widths and
    footprints in NN2 with the width fix, the β effect on them, the exterior
