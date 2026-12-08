@@ -1,0 +1,110 @@
+#!/usr/bin/env python3
+"""Pareto fronts of the exterior benchmark: error against wall time.
+
+plot_exterior.py META.json OUT_PREFIX LADDER.txt [...]
+
+Errors are divided by B_ref of the filament set (meta.json). Writes
+OUT_PREFIX.png (fronts, one panel per surface and filament set),
+OUT_PREFIX-fronts.txt (all front points) and OUT_PREFIX-budget.md (smallest
+error per method within wall-time budgets, with condition number and peak
+memory of that run, and the off-surface errors where the method gives them).
+"""
+import json
+import math
+import sys
+
+import matplotlib
+matplotlib.use('Agg')
+import matplotlib.pyplot as plt
+
+COL = {'sources': '#7fb2ec', 'nystrom': '#2a78d6', 'biest': '#2ca02c', 'nestor': '#eb6834',
+       'nestor-fade': '#b8860b'}
+LAB = {'sources': 'point sources (MILCA)', 'nystrom': 'Nyström (MILCA/FortFEM)', 'biest': 'BIEST',
+       'nestor': 'NESTOR (VMEC++)', 'nestor-fade': 'NESTOR + fade (VMEC++ branch)'}
+CASES = ('ell', 'qa', 'hsx')
+SETS = ('loops-far', 'loops-near', 'helix')
+BUDGETS = (0.1, 1.0, 10.0, 100.0)
+
+
+def value(w, key):
+    if key not in w:
+        return math.nan
+    try:
+        return float(w[w.index(key) + 1])
+    except ValueError:
+        return math.nan
+
+
+def main():
+    meta = json.load(open(sys.argv[1]))
+    out = sys.argv[2]
+    runs = []
+    for path in sys.argv[3:]:
+        for line in open(path):
+            w = line.split()
+            if len(w) < 4 or 'err_max' not in w:
+                continue
+            c, s, method = w[0], w[1], w[2]
+            if method == 'nestor' and 'fade' in path:
+                method = 'nestor-fade'
+            bref = meta[c][s]['bref']
+            runs.append(dict(case=c, set=s, method=method, err=value(w, 'err_max')/bref,
+                             rms=value(w, 'err_rms')/bref, off05=value(w, 'off05')/bref,
+                             off25=value(w, 'off25')/bref, cond=value(w, 'cond'),
+                             time=value(w, 'time'), rss=value(w, 'rss'),
+                             threads=value(w, 'threads'),
+                             params=' '.join(w[3:w.index('err_max')])))
+    fig, axs = plt.subplots(len(SETS), len(CASES), figsize=(11, 9.5), sharex=True, sharey=True)
+    fronts, table = [], []
+    for i, s in enumerate(SETS):
+        for j, c in enumerate(CASES):
+            ax = axs[i, j]
+            for m in COL:
+                r = sorted((q for q in runs if q['case'] == c and q['set'] == s and q['method'] == m
+                            and q['err'] > 0 and q['time'] > 0), key=lambda q: q['time'])
+                if not r:
+                    continue
+                ax.loglog([q['time'] for q in r], [q['err'] for q in r], '.', color=COL[m],
+                          alpha=0.2, ms=3)
+                front, best = [], math.inf
+                for q in r:
+                    if q['err'] < best:
+                        front.append(q)
+                        best = q['err']
+                ax.loglog([q['time'] for q in front], [q['err'] for q in front], '-o', color=COL[m],
+                          ms=3, label=LAB[m])
+                fronts += [f"{c} {s} {m} {q['time']:.4f} {q['err']:.3e} {q['params']}" for q in front]
+                row = [c, s, LAB[m]]
+                for b in BUDGETS:
+                    ok = [q for q in front if q['time'] <= b]
+                    if ok:
+                        q = ok[-1]
+                        extra = f", off {q['off05']:.1e}/{q['off25']:.1e}" if not math.isnan(q['off05']) else ''
+                        row.append(f"{q['err']:.1e} (cond {q['cond']:.0e}, {q['rss']:.0f} MB{extra})")
+                    else:
+                        row.append('-')
+                table.append(row)
+            d = meta[c][s]['dmin_over_a']
+            ax.set_title(f'{c}, {s} (filament {d:.2f} a from S)', fontsize=9)
+            ax.spines[['top', 'right']].set_visible(False)
+            ax.set_ylim(1e-12, 10)
+            if i == len(SETS) - 1:
+                ax.set_xlabel('setup + solve [s]')
+            if j == 0:
+                ax.set_ylabel(r'max $|B_t|$ / $B_{\rm ref}$')
+    threads = sorted({int(q['threads']) for q in runs if not math.isnan(q['threads'])})
+    fig.suptitle(f'Exterior Neumann problem, error against wall time ({threads} threads, one exclusive node per ladder)',
+                 fontsize=10)
+    axs[0, 0].legend(frameon=False, fontsize=7, loc='lower left')
+    fig.tight_layout()
+    fig.savefig(out + '.png', dpi=150)
+    open(out + '-fronts.txt', 'w').write('\n'.join(fronts) + '\n')
+    with open(out + '-budget.md', 'w') as f:
+        f.write('| surface | set | method | ' + ' | '.join(f'<= {b:g} s' for b in BUDGETS) + ' |\n')
+        f.write('|---|---|---|' + '---|'*len(BUDGETS) + '\n')
+        for row in table:
+            f.write('| ' + ' | '.join(row) + ' |\n')
+
+
+if __name__ == '__main__':
+    main()
