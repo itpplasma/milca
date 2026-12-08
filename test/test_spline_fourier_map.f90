@@ -124,7 +124,10 @@ program test_spline_fourier_map
     !    ends where its gradient vanishes, quadratically;
     ! 11. on the gauge slice of least spectral width (Riemannian trust region
     !    with retraction) it ends on the slice, c = 0, where the gradient is
-    !    normal to it: g = -A^T mu with the multipliers fitted here.
+    !    normal to it: g = -A^T mu with the multipliers fitted here;
+    ! 12. a torus of circles about a helical axis, sampled in a distorted
+    !    angle, comes back from sf_slice_boundary as its exact modes in the
+    !    uniform angle, which minimises the width, on the slice c = 0.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_spline_fourier_map, only: sf_relaxed_status, sf_map_report_t, SF_BAD_INPUT, &
         SF_NOT_CONVERGED, SF_FOLDED
@@ -136,7 +139,8 @@ program test_spline_fourier_map
         sf_gauge_retract, sf_gauge_quality
     use milca_ideal_seed_3d, only: toroidal_profile_t
     use sf_map_test_force, only: spring_t
-    use milca_spline_fourier_trust, only: sf_trust_solve, sf_trust_problem_t, sf_trust_init
+    use milca_spline_fourier_trust, only: sf_trust_solve, sf_trust_problem_t, sf_trust_init, &
+        sf_slice_boundary
     use fortopt_trust_region, only: trust_region_options_t, trust_region_result_t, TR_CONVERGED
     implicit none
     real(dp), parameter :: pi = acos(-1.0_dp)
@@ -181,8 +185,57 @@ program test_spline_fourier_map
     call check_bordered()
     call check_trust()
     call check_slice()
+    call check_slice_boundary()
     if (failures > 0) error stop 'spline-Fourier map consistency'
 contains
+
+    subroutine check_slice_boundary()
+        ! R = 5 + d cos(3 phi) + a cos(t), Z = d sin(3 phi) + a sin(t): every
+        ! plane is a circle, whose width int |x_tt|^2 = a^2 int (eta_tt^2 +
+        ! (1 + eta_t)^4) is least at the uniform angle t (Jensen), with the
+        ! origin fixed by R_1s = Z_1c. Sampled at t = s + 0.2 sin(s) + 0.1
+        ! sin(2 s - 3 phi) + 0.1 sin(3 phi), the map modes in the sample angle
+        ! s are off by about 0.1 a.
+        real(dp), parameter :: a = 1, d = 0.3_dp
+        type(spring_t), target :: spring
+        type(sf_trust_problem_t) :: prob
+        real(dp), allocatable :: r(:, :), z(:, :), rc(:), zs(:), dn(:, :), x(:), c(:), rex(:), zex(:)
+        real(dp) :: s, phi, t
+        integer :: i, j, k, nt, np
+        call setup(.true.)
+        nt = 32; np = 16
+        allocate (r(nt, np), z(nt, np))
+        do j = 1, np
+            phi = 2*pi*(j - 1)/(3*np)
+            do i = 1, nt
+                s = 2*pi*(i - 1)/nt
+                t = s + 0.2_dp*sin(s) + 0.1_dp*sin(2*s - 3*phi) + 0.1_dp*sin(3*phi)
+                r(i, j) = 5 + d*cos(3*phi) + a*cos(t)
+                z(i, j) = d*sin(3*phi) + a*sin(t)
+            end do
+        end do
+        call sf_slice_boundary(map, r, z, rc, zs, dn, status)
+        allocate (rex(map%nmode), zex(map%nmode))
+        rex = 0; zex = 0
+        do k = 1, map%nmode
+            if (map%m(k) == 0 .and. map%n(k) == 0) rex(k) = 5
+            if (map%m(k) == 0 .and. map%n(k) == 1) then
+                rex(k) = d; zex(k) = -d
+            end if
+            if (map%m(k) == 1 .and. map%n(k) == 0) then
+                rex(k) = a; zex(k) = a
+            end if
+        end do
+        map%y(map%nbasis, :, 1) = rc; map%y(map%nbasis, :, 2) = zs
+        call sf_trust_init(prob, map, spring, x, status, slice=.true.)
+        allocate (c(prob%constraint_count()))
+        call prob%constraints(x, c, status)
+        print '(a,es10.2,a,es10.2,a,es10.2)', '  slice boundary: largest mode error ', &
+            maxval(abs([rc - rex, zs - zex])), ', normal remainder ', maxval(abs(dn)), ', |c| ', norm2(c)
+        call verdict('slice boundary: largest mode error over a', maxval(abs([rc - rex, zs - zex]))/a, 1e-9_dp)
+        call verdict('slice boundary: largest normal remainder over a', maxval(abs(dn))/a, 1e-9_dp)
+        call verdict('slice boundary: |c|', norm2(c), 1e-9_dp)
+    end subroutine
 
     subroutine check_relaxed_status()
         ! A failed solve returns an empty report (gradient 0); it must not
