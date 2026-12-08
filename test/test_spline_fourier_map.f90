@@ -132,7 +132,10 @@ program test_spline_fourier_map
     !    angle, comes back from sf_slice_boundary as its exact modes in the
     !    uniform angle, which minimises the width, on the slice c = 0;
     ! 13. a shaped section, whose relabelling stages end at the roundoff of
-    !    the width gradient, gives the same boundary from two sample angles.
+    !    the width gradient, gives the same boundary from two sample angles;
+    ! 14. prescribed current (check_current): Ampere at every radial point
+    !    after the joint (lambda, chip) elimination, Taylor remainders of W_I,
+    !    and the fixed-boundary trust-region solve of W_I.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_spline_fourier_map, only: sf_relaxed_status, sf_map_report_t, SF_BAD_INPUT, &
         SF_NOT_CONVERGED, SF_FOLDED
@@ -141,14 +144,15 @@ program test_spline_fourier_map
         sf_map_eliminate_lambda, sf_map_point, sf_map_solve, sf_map_report_t, SF_OK, &
         SF_LAMBDA, sf_map_fold_check, sf_map_solve_stationary, sf_map_compose, sf_map_set_gauge, &
         sf_gauge_basis, &
-        sf_gauge_retract, sf_gauge_quality, sf_map_barrier_points
+        sf_gauge_retract, sf_gauge_quality, sf_map_barrier_points, sf_map_enclosed_current, &
+        sf_map_border_width
     use milca_ideal_seed_3d, only: toroidal_profile_t
     use sf_map_test_force, only: spring_t
     use milca_spline_fourier_trust, only: sf_trust_solve, sf_trust_problem_t, sf_trust_init, &
         sf_slice_boundary
     use fortopt_trust_region, only: trust_region_options_t, trust_region_result_t, TR_CONVERGED
     implicit none
-    real(dp), parameter :: pi = acos(-1.0_dp)
+    real(dp), parameter :: pi = acos(-1.0_dp), mu0_si = 4e-7_dp*pi
     type(sf_map_t) :: map, probe, fm
     real(dp), allocatable :: fold_y0(:, :, :)
     real(dp) :: h, wsolved(2)
@@ -193,6 +197,7 @@ program test_spline_fourier_map
     call check_slice()
     call check_slice_boundary()
     call check_slice_boundary_shaped()
+    call check_current()
     if (failures > 0) error stop 'spline-Fourier map consistency'
 contains
 
@@ -595,6 +600,197 @@ contains
         call verdict('slice: |g + A^T mu| over its start value', gres/gres0, 1e-9_dp)
     end subroutine
 
+    subroutine check_current()
+        ! Prescribed current I(s) = 5e4 s (2 - s) A, harmonic lambda, 64 angles
+        ! in theta:
+        ! a. after the joint (lambda, chip) elimination at the start map the
+        !    enclosed current of sf_map_enclosed_current (Ampere's integral by
+        !    point evaluation on 8 x 64 angles), averaged over the planes of the
+        !    map grid, is the target at every radial point. At the perturbed
+        !    map the trapezoidal sum in theta converges slowly (misfit 6e-3,
+        !    9e-5, 2e-6, 7e-9 at 64, 128, 192, 256 angles);
+        ! b. at the perturbed map the Taylor remainders of W_I in (R, Z,
+        !    lambda, chip) and of the reduced W_I(x) = min over (lambda, chip)
+        !    fall as h^3 with the gradient and the Hessian (band, border and
+        !    corner). The third-order term of R, Z near the axis hides an error
+        !    of the lambda and chip blocks there, so they are also tested
+        !    alone: along (lambda, chip) W_I is quadratic and the remainder is
+        !    roundoff (corner), and the mixed second difference along x and
+        !    chip, W(x + c) - W(x) - W(c) + W(0) = h^2 x^T B c + O(h^3),
+        !    Richardson-extrapolated, gives the chip border: relative error
+        !    8e-4, 2e-4, 7e-5 at h = 2e-4, 1e-4, 5e-5 (truncation), then 5e-5
+        !    and 6e-5 (roundoff), where a border wrong by 1 % gives 1e-2;
+        ! c. with the current of a prescribed-iota minimiser as target, the
+        !    fixed-boundary trust-region solve of W_I and Newton on it return
+        !    that minimiser and its iota.
+        real(dp), allocatable :: g(:, :, :), gc(:), d(:, :, :), dc(:), y0(:, :, :), chip0(:)
+        real(dp), allocatable :: dl(:, :, :)
+        real(dp) :: w, e, r2(3), r1(3), hs(3), slope, q
+        type(sf_map_t) :: start
+        type(sf_map_report_t) :: report
+        type(trust_region_options_t) :: opt
+        type(trust_region_result_t) :: res
+        integer :: r, k
+        call setup(.true., 64)
+        allocate (map%current_target(map%nrad))
+        map%current_target = 5e4_dp*map%rho**2*(2 - map%rho**2)
+        call sf_map_eliminate_lambda(map, status)
+        call verdict('current: joint elimination status', real(status, dp), 0.0_dp)
+        allocate (g(map%nbasis, map%nmode, 3), gc(map%nrad))
+        call sf_map_energy(map, w, status, gradient=g, gchip=gc)
+        call verdict('current: |dW_I/dchip| / |wrad 2 pi mu0 I|', &
+            maxval(abs(gc))/maxval(abs(map%wrad*2*pi*mu0_si*map%current_target)), 1e-12_dp)
+        call verdict('current: |dW_I/dlambda| / |dW_I/dx|', &
+            maxval(abs(g(:, :, SF_LAMBDA)))/maxval(abs(g(:, :, 1:2))), 1e-12_dp)
+        call sf_map_enclosed_current(map, map%rho(map%nrad), e, slope, status)
+        print '(a,es10.2)', '  current: I(rho_r) - I_r in the plane phi = 0 alone, last point, '// &
+            'relative ', (e - map%current_target(map%nrad))/map%current_target(map%nrad)
+        call verdict('current: max_r |I(rho_r) - I_r| / max |I|, mean over the planes', &
+            current_misfit(map), 1e-13_dp)
+        ! b. full variables: direction in R, Z, lambda and chip
+        call perturb()
+        call sf_map_eliminate_lambda(map, status)
+        call sf_map_energy(map, w, status, gradient=g, gchip=gc)
+        d = direction(.false.)
+        dc = [(0.1_dp*cos(0.9_dp*r), r=1, map%nrad)]
+        allocate (dl, mold=d)
+        hs = 2e-4_dp*[1.0_dp, 0.5_dp, 0.25_dp]
+        do k = 1, 3
+            probe = map
+            probe%y = map%y + hs(k)*d; probe%chip = map%chip + hs(k)*dc
+            call sf_map_energy(probe, e, status)
+            r1(k) = e - w - hs(k)*(sum(g*d) + sum(gc*dc))
+            r2(k) = r1(k) - 0.5_dp*hs(k)**2*quadratic(d, dc, .false.)
+        end do
+        print '(a,3es10.2,a,2f6.2)', '  current: W_I(R, Z, lambda, chip) remainders with H ', r2, &
+            ', orders ', log(r2(1:2)/r2(2:3))/log(2.0_dp)
+        print '(a,2f6.2)', '  current: orders without H ', log(r1(1:2)/r1(2:3))/log(2.0_dp)
+        call verdict('current: |order of the Taylor remainder of W_I - 3|', &
+            maxval(abs(log(r2(1:2)/r2(2:3))/log(2.0_dp) - 3)), 0.1_dp)
+        ! the corner: lambda and chip alone
+        dl = 0; dl(1, :, SF_LAMBDA) = d(1, :, SF_LAMBDA)
+        q = quadratic(dl, dc, .false.)
+        e = shifted(hs(1)*dl, hs(1)*dc) - w - hs(1)*(sum(g*dl) + sum(gc*dc))
+        call verdict('current: (lambda, chip) remainder with H / its quadratic term', &
+            abs(e - 0.5_dp*hs(1)**2*q)/abs(0.5_dp*hs(1)**2*q), 1e-8_dp)
+        ! the chip border: x^T B c
+        d(:, :, SF_LAMBDA) = 0
+        do k = 1, 2
+            r1(k) = shifted(0.25_dp*hs(k)*d, 0.25_dp*hs(k)*dc) - shifted(0.25_dp*hs(k)*d, 0*dc) &
+                - shifted(0*d, 0.25_dp*hs(k)*dc) + w
+        end do
+        q = 0.5_dp*(quadratic(d, dc, .false.) - quadratic(d, 0*dc, .false.) &
+            - quadratic(0*d, dc, .false.))
+        call verdict('current: Richardson x^T B c of the mixed difference / x^T B c - 1', &
+            abs((8*r1(2) - r1(1))/(0.25_dp*hs(1))**2/q - 1), 2e-4_dp)
+        ! reduced: R, Z only, lambda and chip eliminated at every point
+        do k = 1, 3
+            probe = map
+            probe%y = map%y + hs(k)*d
+            call sf_map_eliminate_lambda(probe, status)
+            call sf_map_energy(probe, e, status)
+            r1(k) = e - w - hs(k)*sum(g*d)
+            r2(k) = r1(k) - 0.5_dp*hs(k)**2*quadratic(d, dc, .true.)
+        end do
+        print '(a,3es10.2,a,2f6.2)', '  current: reduced W_I(R, Z) remainders with H ', r2, &
+            ', orders ', log(r2(1:2)/r2(2:3))/log(2.0_dp)
+        print '(a,2f6.2)', '  current: orders without H ', log(r1(1:2)/r1(2:3))/log(2.0_dp)
+        call verdict('current: |order of the Taylor remainder of reduced W_I - 3|', &
+            maxval(abs(log(r2(1:2)/r2(2:3))/log(2.0_dp) - 3)), 0.1_dp)
+        ! c. the current of the prescribed-iota minimiser, from dW/dchip
+        call setup(.true., 64)
+        start = map
+        call sf_map_solve(map, 1e-12_dp, 100, report, status)
+        y0 = map%y; chip0 = map%chip
+        call sf_map_energy(map, w, status, gchip=gc)
+        map = start
+        map%current_target = gc/(map%wrad*2*pi*mu0_si/map%mu0)
+        map%chip = 0.5_dp*map%chip
+        start = map
+        opt%relative_tolerance = 1e-12_dp
+        call sf_trust_solve(map, options=opt, result=res, status=status)
+        print '(a,i0,a,i0,a,i0,a,2es10.2)', '  current: trust region status ', res%status, &
+            ', iterations ', res%iterations, ', rejected ', res%rejected, &
+            ', |iota - iota_0|, |y - y_0| ', maxval(abs(map%chip - chip0)/map%phip), &
+            maxval(abs(map%y(:, :, 1:2) - y0(:, :, 1:2)))
+        call verdict('current: trust status (0: converged)', real(res%status, dp), 0.0_dp)
+        call verdict('current: trust |iota - iota of the prescribed-iota minimiser|', &
+            maxval(abs(map%chip - chip0)/map%phip), 1e-9_dp)
+        call verdict('current: trust |y_RZ - y_RZ of the prescribed-iota minimiser|', &
+            maxval(abs(map%y(:, :, 1:2) - y0(:, :, 1:2))), 1e-9_dp)
+        call verdict('current: trust, max_r |I(rho_r) - I_r| / max |I|', current_misfit(map), &
+            1e-9_dp)
+        map = start
+        call sf_map_solve(map, 1e-12_dp, 100, report, status)
+        print '(a,i0,a,i0,a,es10.2)', '  current: Newton status ', status, ', steps ', &
+            report%iterations, ', |iota - iota_0| ', maxval(abs(map%chip - chip0)/map%phip)
+        call verdict('current: Newton status (0: converged)', real(status, dp), 0.0_dp)
+        call verdict('current: Newton |iota - iota of the prescribed-iota minimiser|', &
+            maxval(abs(map%chip - chip0)/map%phip), 1e-9_dp)
+    end subroutine
+
+    real(dp) function shifted(dy, dchip) result(e)
+        ! W_I at the map's y + dy, chip + dchip
+        real(dp), intent(in) :: dy(:, :, :), dchip(:)
+        probe = map
+        probe%y = map%y + dy; probe%chip = map%chip + dchip
+        call sf_map_energy(probe, e, status)
+    end function
+
+    real(dp) function current_misfit(mp) result(e)
+        ! max_r |I(rho_r) - I_r| / max |I|, I(rho_r) the mean of
+        ! sf_map_enclosed_current over the planes of the map grid
+        type(sf_map_t), intent(in) :: mp
+        real(dp) :: c, slope, mean
+        integer :: r, j, st
+        e = 0
+        do r = 1, mp%nrad
+            mean = 0
+            do j = 1, mp%nphi
+                call sf_map_enclosed_current(mp, mp%rho(r), c, slope, st, phi=mp%phi(j))
+                mean = mean + c/mp%nphi
+            end do
+            e = max(e, abs(mean - mp%current_target(r)))
+        end do
+        e = e/maxval(abs(mp%current_target))
+    end function
+
+    real(dp) function quadratic(d, dc, reduced) result(q)
+        ! d^T H d of the band ab, border B and corner C in (R, Z; lambda, chip),
+        ! or with reduced the Schur form x^T (A - B C^-1 B^T) x of R, Z alone
+        real(dp), intent(in) :: d(:, :, :), dc(:)
+        logical, intent(in) :: reduced
+        real(dp), allocatable :: ab(:, :), border(:, :), corner(:, :), x(:), ax(:), l(:), t(:)
+        integer :: n, kd, nb, slot, k, f, row, col, info
+        n = map%nbasis*map%nband*map%nmode; kd = (map%degree + 1)*map%nband*map%nmode - 1
+        nb = sf_map_border_width(map)
+        allocate (ab(kd + 1, n), border(n, nb), corner(nb, nb), x(n), ax(n))
+        call sf_map_hessian(map, ab, .false., border, corner)
+        do slot = 1, map%nbasis
+            do f = 1, map%nband
+                do k = 1, map%nmode
+                    x(sf_map_dof(map, slot, k, f)) = d(slot, k, f)
+                end do
+            end do
+        end do
+        ax = 0
+        do col = 1, n
+            do row = col, min(n, col + kd)
+                ax(row) = ax(row) + ab(1 + row - col, col)*x(col)
+                if (row /= col) ax(col) = ax(col) + ab(1 + row - col, col)*x(row)
+            end do
+        end do
+        t = matmul(transpose(border), x)
+        if (reduced) then
+            l = t
+            call dposv('L', nb, 1, corner, nb, l, nb, info)
+            q = dot_product(x, ax) - dot_product(t, l)
+        else
+            l = [d(1, :, SF_LAMBDA), dc]
+            q = dot_product(x, ax) + 2*dot_product(t, l) + dot_product(l, matmul(corner, l))
+        end if
+    end function
+
     real(dp) function residual(prob, x) result(gres)
         ! min over mu of |g + A^T mu|, g the gradient of W + e at x
         type(sf_trust_problem_t), intent(inout) :: prob
@@ -644,11 +840,15 @@ contains
         if (.not. value <= tolerance) failures = failures + 1
     end subroutine
 
-    subroutine setup(harmonic)
+    subroutine setup(harmonic, ntheta)
         logical, intent(in) :: harmonic
+        integer, intent(in), optional :: ntheta
         type(toroidal_profile_t) :: profile
         real(dp) :: bnd(4, -1:1, 0:1)
-        call sf_map_init(map, 3, 3, 2, 4, 3, 0, 0, 0, status, harmonic=harmonic)
+        integer :: nth
+        nth = 0
+        if (present(ntheta)) nth = ntheta
+        call sf_map_init(map, 3, 3, 2, 4, 3, nth, 0, 0, status, harmonic=harmonic)
         if (status /= SF_OK) error stop 'init'
         profile%iota = [0.4_dp, 0.05_dp]
         profile%pressure = [1e-3_dp, -2e-3_dp, 1e-3_dp]
