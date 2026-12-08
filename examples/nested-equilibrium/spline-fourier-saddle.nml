@@ -1,0 +1,16 @@
+! Circular tokamak with iota = -2 on every surface and a pressure gradient:
+! every (m, n) = (1, 2) displacement has k.B = 0 on every surface, so the
+! pressure drive is not opposed by field-line bending. The axisymmetric
+! equilibrium is stationary for the 3D map by symmetry and has two negative
+! directions at this resolution. The minimiser stops with "no minimum, 2
+! negative directions", and stationary = .true. returns that equilibrium.
+&nested_input
+  nfp = 1, mpol = 1, ntor = 0
+  rbc(0,0) = 1.0, rbc(0,1) = 0.3, zbs(0,1) = 0.3
+  phiedge = 1.0
+  iota = -2.0
+  pressure = 1.0e5, -1.0e5
+  discretisation = 'spline_fourier', radial_elements = 8, degree = 3
+  map_mpol = 4, map_ntor = 2
+  tolerance = 1e-10
+/
