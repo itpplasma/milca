@@ -1,0 +1,606 @@
+module milca_spline_fourier_trust
+    !! The free-boundary equilibrium as one smooth minimisation for the
+    !! trust-region Newton of fortopt (Nocedal and Wright, Algorithm 4.1 with
+    !! the More-Sorensen subproblem):
+    !!     F(x) = min_lambda W(x, lambda) + e(x),
+    !! W the plasma energy of the spline-Fourier map with the harmonic lambda
+    !! eliminated exactly, e the boundary term of sf_boundary_force_t%energy
+    !! (V - E for the Nystrom vacuum at fixed coil currents and circulation).
+    !! x holds the R, Z coefficients in the band order of sf_map_dof, the
+    !! boundary slot as gauge variables z of a frozen reference boundary,
+    !! y_b = y_ref + P z, P the null space of the relabelling rows there
+    !! (sf_gauge_basis). The model Hessian is the exact Hessian of W reduced
+    !! over lambda plus the symmetric part of the boundary stiffness.
+    use, intrinsic :: iso_fortran_env, only: dp => real64
+    use fortopt_smooth_problem, only: OPT_OK, OPT_DOMAIN, OPT_FAILED
+    use fortopt_constrained_problem, only: constrained_problem_t
+    use fortopt_equality_trust_region, only: equality_trust_region, &
+        equality_trust_region_options_t, equality_trust_region_result_t
+    use fortopt_trust_region, only: trust_region_newton, trust_region_options_t, &
+        trust_region_result_t, TR_CONVERGED
+    use milca_spline_fourier_map, only: sf_map_t, sf_boundary_force_t, sf_map_dof, &
+        sf_map_energy, sf_map_hessian, sf_map_eliminate_lambda, sf_map_fold_check, &
+        sf_gauge_basis, gauge_band, SF_OK, SF_R, SF_Z, SF_BAD_INPUT, sf_map_set_gauge, &
+        sf_gauge_retract, sf_gauge_quality
+    implicit none
+    private
+    public :: sf_trust_problem_t, sf_trust_init, sf_trust_solve
+
+    type, extends(constrained_problem_t) :: sf_trust_problem_t
+        type(sf_map_t) :: map
+        class(sf_boundary_force_t), pointer :: boundary => null()
+        integer :: n = 0, kd = 0, nm = 0, keep = 0
+        ! print the stage at which an evaluation fails
+        logical :: talk = .false.
+        ! condensed: the boundary coefficients are free and the angle is fixed
+        ! by the constraints of spectral condensation (constraint_*); else
+        ! the frozen gauge
+        logical :: condensed = .false.
+        ! map grid tables of the boundary modes, the weights m^4 of the
+        ! spectral width and its scale at the start
+        real(dp), allocatable :: tc(:, :), ts(:, :)
+        real(dp) :: width0 = 1
+        ! frozen gauge basis tgauge = [P, 0], boundary dofs gidx and their
+        ! reference values yref
+        real(dp), allocatable :: tgauge(:, :), yref(:)
+        integer, allocatable :: gidx(:)
+        ! model: band ab (gauge variables), lambda border and corner, the
+        ! corner's Cholesky factor; factor of B + shift D with its Schur
+        ! complement; D = |diag ab|
+        real(dp), allocatable :: ab(:, :), border(:, :), corner(:, :), cfac(:, :)
+        real(dp), allocatable :: fac(:, :), ay(:, :), schur(:, :), d(:)
+    contains
+        procedure :: evaluate => trust_evaluate
+        procedure :: hessian => trust_hessian
+        procedure :: factor => trust_factor
+        procedure :: solve => trust_solve
+        procedure :: apply => trust_apply
+        procedure :: scaling => trust_scaling
+        procedure :: constraint_count => condensation_count
+        procedure :: constraints => condensation
+        procedure :: constraint_jacobian => condensation_jacobian
+        procedure :: constraint_curvature => condensation_curvature
+    end type
+
+    interface
+        subroutine dpbtrf(uplo, n, kd, ab, ldab, info)
+            import :: dp
+            character, intent(in) :: uplo
+            integer, intent(in) :: n, kd, ldab
+            real(dp), intent(inout) :: ab(ldab, *)
+            integer, intent(out) :: info
+        end subroutine
+        subroutine dpbtrs(uplo, n, kd, nrhs, ab, ldab, b, ldb, info)
+            import :: dp
+            character, intent(in) :: uplo
+            integer, intent(in) :: n, kd, nrhs, ldab, ldb
+            real(dp), intent(in) :: ab(ldab, *)
+            real(dp), intent(inout) :: b(ldb, *)
+            integer, intent(out) :: info
+        end subroutine
+        subroutine dpotrf(uplo, n, a, lda, info)
+            import :: dp
+            character, intent(in) :: uplo
+            integer, intent(in) :: n, lda
+            real(dp), intent(inout) :: a(lda, *)
+            integer, intent(out) :: info
+        end subroutine
+        subroutine dpotrs(uplo, n, nrhs, a, lda, b, ldb, info)
+            import :: dp
+            character, intent(in) :: uplo
+            integer, intent(in) :: n, nrhs, lda, ldb
+            real(dp), intent(in) :: a(lda, *)
+            real(dp), intent(inout) :: b(ldb, *)
+            integer, intent(out) :: info
+        end subroutine
+    end interface
+
+contains
+
+    subroutine sf_trust_init(problem, map, boundary, x, status, condensed, normal)
+        !! The problem at the free boundary of map (harmonic lambda), the
+        !! gauge frozen at its boundary or, condensed, the boundary free with
+        !! the condensation constraints, and the start vector x.
+        type(sf_trust_problem_t), intent(out) :: problem
+        type(sf_map_t), intent(in) :: map
+        class(sf_boundary_force_t), target, intent(in) :: boundary
+        real(dp), allocatable, intent(out) :: x(:)
+        integer, intent(out) :: status
+        logical, intent(in), optional :: condensed
+        ! normal: the boundary moves along the in-plane normal of its start,
+        ! X_b = X_0 + xi n_0 with xi = sum xi_k cos(m theta - n nfp phi):
+        ! no tangential (relabelling) freedom, no gauge or constraint
+        logical, intent(in), optional :: normal
+        integer :: slot, f, k, it, ip, q, i
+        real(dp) :: a
+        status = SF_BAD_INPUT
+        if (.not. map%harmonic) return
+        problem%map = map
+        problem%boundary => boundary
+        problem%nm = map%nmode
+        problem%n = map%nbasis*map%nband*map%nmode
+        problem%kd = (map%degree + 1)*map%nband*map%nmode - 1
+        call sf_gauge_basis(problem%map, problem%tgauge, problem%gidx, problem%keep)
+        if (present(condensed)) problem%condensed = condensed
+        if (present(normal)) then
+            if (normal) call normal_variables(problem)
+        end if
+        if (problem%condensed) then
+            ! all boundary coefficients free: the identity in place of the gauge
+            problem%keep = size(problem%gidx)
+            problem%tgauge = 0
+            do i = 1, problem%keep
+                problem%tgauge(i, i) = 1
+            end do
+            allocate (problem%tc(map%ntheta*map%nphi, map%nmode), problem%ts(map%ntheta*map%nphi, map%nmode))
+            do ip = 1, map%nphi
+                do it = 1, map%ntheta
+                    q = it + (ip - 1)*map%ntheta
+                    do k = 1, map%nmode
+                        a = map%m(k)*map%theta(it) - map%n(k)*map%nfp*map%phi(ip)
+                        problem%tc(q, k) = cos(a); problem%ts(q, k) = sin(a)
+                    end do
+                end do
+            end do
+            problem%width0 = max(sum(real(map%m, dp)**4*(map%y(map%nbasis, :, SF_R)**2 &
+                + map%y(map%nbasis, :, SF_Z)**2)), tiny(1.0_dp))
+        end if
+        allocate (x(problem%n))
+        do slot = 1, map%nbasis
+            do f = 1, map%nband
+                do k = 1, map%nmode
+                    x(sf_map_dof(map, slot, k, f)) = map%y(slot, k, f)
+                end do
+            end do
+        end do
+        problem%yref = x(problem%gidx)
+        x(problem%gidx) = 0
+        allocate (problem%ab(problem%kd + 1, problem%n), problem%fac(problem%kd + 1, problem%n))
+        allocate (problem%border(problem%n, problem%nm), problem%corner(problem%nm, problem%nm))
+        allocate (problem%cfac(problem%nm, problem%nm), problem%schur(problem%nm, problem%nm))
+        allocate (problem%ay(problem%n, problem%nm), problem%d(problem%n))
+        status = SF_OK
+    end subroutine
+
+    subroutine sf_trust_solve(map, boundary, options, result, status, restarts, condense, normal)
+        !! Trust-region Newton from map; map holds the solution on return.
+        !! condense: the boundary angle is fixed by the constraints of
+        !! spectral condensation and the trust-region SQP solves them with the
+        !! equilibrium (fortopt_equality_trust_region); else the gauge is
+        !! frozen at the start boundary. A run that ends unconverged after
+        !! accepted steps is restarted with the boundary term rebased, after
+        !! the angle is remapped to the reference density when, with the
+        !! frozen gauge, the spacing fell below half of the reference's;
+        !! restarts counts them.
+        type(sf_map_t), intent(inout) :: map
+        class(sf_boundary_force_t), target, intent(inout) :: boundary
+        type(trust_region_options_t), intent(in) :: options
+        type(trust_region_result_t), intent(out) :: result
+        integer, intent(out) :: status
+        integer, intent(out), optional :: restarts
+        logical, intent(in), optional :: condense, normal
+        type(sf_trust_problem_t) :: problem
+        type(trust_region_result_t) :: part
+        type(equality_trust_region_options_t) :: eopt
+        type(equality_trust_region_result_t) :: epart
+        real(dp), allocatable :: x(:)
+        real(dp) :: quality
+        logical :: condensed, normal_
+        integer :: run, iterations, evaluations, gradients, rejected
+        if (.not. allocated(map%gauge_ref)) call sf_map_set_gauge(map)
+        condensed = .false.
+        if (present(condense)) condensed = condense
+        normal_ = .false.
+        if (present(normal)) normal_ = normal
+        iterations = 0; evaluations = 0; gradients = 0; rejected = 0
+        if (present(restarts)) restarts = 0
+        eopt%gradient_tolerance = options%gradient_tolerance
+        eopt%relative_tolerance = options%relative_tolerance
+        eopt%constraint_tolerance = 1.0e-10_dp
+        eopt%max_iterations = options%max_iterations
+        eopt%verbose = options%verbose
+        do run = 1, 20
+            call boundary%rebase(map)
+            call sf_trust_init(problem, map, boundary, x, status, condensed, normal_)
+            if (status /= SF_OK) return
+            problem%talk = options%verbose
+            if (condensed) then
+                call equality_trust_region(problem, x, eopt, epart)
+                part%status = epart%status; part%iterations = epart%iterations
+                part%evaluations = epart%evaluations; part%gradients = epart%gradients
+                part%rejected = epart%rejected; part%f = epart%f
+                part%gradient_norm = epart%gradient_norm; part%factorizations = epart%factorizations
+            else
+                call trust_region_newton(problem, x, options, part)
+            end if
+            call to_map(problem, x)
+            call sf_map_eliminate_lambda(problem%map, status)
+            map = problem%map
+            iterations = iterations + part%iterations; evaluations = evaluations + part%evaluations
+            gradients = gradients + part%gradients; rejected = rejected + part%rejected
+            if (part%status == TR_CONVERGED) exit
+            quality = sf_gauge_quality(map)
+            if (options%verbose) print '(a,i0,a,i0,a,f7.3)', '  trust region: run ', run, &
+                ' status ', part%status, ', spacing quality ', quality
+            ! a run without an accepted step is not repeated
+            if (part%rejected >= part%iterations) exit
+            if (.not. (condensed .or. normal_) .and. quality < 0.5_dp) then
+                call sf_gauge_retract(map)
+                call sf_map_eliminate_lambda(map, status)
+                if (status /= SF_OK) exit
+            end if
+            if (present(restarts)) restarts = restarts + 1
+        end do
+        result = part
+        result%iterations = iterations; result%evaluations = evaluations
+        result%gradients = gradients; result%rejected = rejected
+    end subroutine
+
+    subroutine to_map(self, x)
+        ! band entries to the coefficients, the boundary through the gauge
+        class(sf_trust_problem_t), intent(inout) :: self
+        real(dp), intent(in) :: x(:)
+        real(dp) :: yb(size(self%gidx))
+        integer :: slot, f, k, i, q
+        yb = self%yref + matmul(self%tgauge(:, 1:self%keep), x(self%gidx(1:self%keep)))
+        do slot = 1, self%map%nbasis
+            do f = 1, self%map%nband
+                do k = 1, self%map%nmode
+                    self%map%y(slot, k, f) = x(sf_map_dof(self%map, slot, k, f))
+                end do
+            end do
+        end do
+        do i = 1, size(self%gidx)
+            q = self%gidx(i) - 1
+            k = mod(q, self%nm) + 1
+            f = mod(q/self%nm, self%map%nband) + 1
+            slot = q/(self%nm*self%map%nband) + 1
+            self%map%y(slot, k, f) = yb(i)
+        end do
+    end subroutine
+
+    subroutine trust_evaluate(self, x, f, status, g)
+        class(sf_trust_problem_t), intent(inout) :: self
+        real(dp), intent(in) :: x(:)
+        real(dp), intent(out) :: f
+        integer, intent(out) :: status
+        real(dp), intent(out), optional :: g(:)
+        real(dp), allocatable :: gy(:, :, :), ge(:)
+        real(dp) :: w, e, bound, worst(4)
+        logical :: folded
+        integer :: st, slot, fl, k, i, q
+        call to_map(self, x)
+        f = huge(1.0_dp)
+        status = OPT_DOMAIN
+        call sf_map_fold_check(self%map, folded, bound, worst)
+        if (folded) then
+            if (self%talk) print '(a,3i4,es11.3,a,i0)', '  trust region: the trial map folds, element, ' &
+                //'theta, phi, bound ', nint(worst(1:3)), worst(4), ' of elements ', self%map%nelem
+            return
+        end if
+        call sf_map_eliminate_lambda(self%map, st)
+        if (st /= SF_OK) then
+            if (self%talk) print '(a,i0)', '  trust region: lambda elimination status ', st
+            return
+        end if
+        if (present(g)) then
+            allocate (gy(self%map%nbasis, self%nm, 3), ge(2*self%nm))
+            call sf_map_energy(self%map, w, st, gradient=gy)
+            if (st /= SF_OK) return
+            call self%boundary%energy(self%map, e, st, gradient=ge)
+        else
+            call sf_map_energy(self%map, w, st)
+            if (st /= SF_OK) return
+            call self%boundary%energy(self%map, e, st)
+        end if
+        if (st /= SF_OK) then
+            if (self%talk) print '(a,i0)', '  trust region: energy or boundary term status ', st
+            return
+        end if
+        f = w + e
+        status = OPT_OK
+        if (.not. present(g)) return
+        do slot = 1, self%map%nbasis
+            do fl = 1, self%map%nband
+                do k = 1, self%nm
+                    g(sf_map_dof(self%map, slot, k, fl)) = gy(slot, k, fl)
+                end do
+            end do
+        end do
+        do i = 1, size(self%gidx)
+            q = self%gidx(i) - 1
+            k = mod(q, self%nm) + 1
+            fl = mod(q/self%nm, self%map%nband) + 1
+            g(self%gidx(i)) = g(self%gidx(i)) + ge(merge(k, self%nm + k, fl == SF_R))
+        end do
+        g(self%gidx) = matmul(transpose(self%tgauge), g(self%gidx))
+    end subroutine
+
+    subroutine trust_hessian(self, x, status)
+        class(sf_trust_problem_t), intent(inout) :: self
+        real(dp), intent(in) :: x(:)
+        integer, intent(out) :: status
+        real(dp), allocatable :: hb(:, :), gdummy(:)
+        integer :: st, i, j, gi, gj, info
+        call to_map(self, x)
+        status = OPT_FAILED
+        call sf_map_eliminate_lambda(self%map, st)
+        if (st /= SF_OK) return
+        call sf_map_hessian(self%map, self%ab, .false., self%border, self%corner)
+        allocate (hb(2*self%nm, 2*self%nm))
+        call self%boundary%stiffness(self%map, hb, st)
+        if (st /= SF_OK) return
+        do j = 1, 2*self%nm
+            gj = sf_map_dof(self%map, self%map%nbasis, mod(j - 1, self%nm) + 1, &
+                merge(SF_R, SF_Z, j <= self%nm))
+            do i = 1, 2*self%nm
+                gi = sf_map_dof(self%map, self%map%nbasis, mod(i - 1, self%nm) + 1, &
+                    merge(SF_R, SF_Z, i <= self%nm))
+                if (gi >= gj) self%ab(1 + gi - gj, gj) = self%ab(1 + gi - gj, gj) &
+                    + 0.5_dp*(hb(i, j) + hb(j, i))
+            end do
+        end do
+        allocate (gdummy(self%n)); gdummy = 0
+        call gauge_band(self%ab, gdummy, self%kd, self%tgauge, self%gidx, self%keep, self%border)
+        self%cfac = self%corner
+        call dpotrf('L', self%nm, self%cfac, self%nm, info)
+        if (info /= 0) return
+        self%d = abs(self%ab(1, :))
+        self%d = max(self%d, 1.0e-12_dp*maxval(self%d), tiny(1.0_dp))
+        status = OPT_OK
+        call hessian_check(self, x)
+    end subroutine
+
+    subroutine hessian_check(self, x)
+        ! temporary: B v against (g(x + h v) - g(x - h v))/2h, interior and
+        ! boundary rows apart, MILCA_TR_HESSCHECK set
+        class(sf_trust_problem_t), intent(inout) :: self
+        real(dp), intent(in) :: x(:)
+        real(dp), allocatable :: v(:), bv(:), gp(:), gm(:), fd(:)
+        real(dp) :: f, h
+        logical, allocatable :: bnd(:)
+        integer :: i, st, length
+        call get_environment_variable('MILCA_TR_HESSCHECK', length=length)
+        if (length == 0) return
+        allocate (v(self%n), bv(self%n), gp(self%n), gm(self%n), bnd(self%n))
+        bnd = .false.; bnd(self%gidx) = .true.
+        do i = 1, self%n
+            v(i) = cos(1.3_dp*i)/sqrt(self%d(i))
+        end do
+        do i = 1, self%n
+            if (self%ab(1, i) == 1 .and. all(self%ab(2:, i) == 0)) v(i) = 0
+        end do
+        call self%apply(v, bv)
+        h = 1.0e-5_dp/maxval(abs(v))
+        call self%evaluate(x + h*v, f, st, gp)
+        call self%evaluate(x - h*v, f, st, gm)
+        fd = (gp - gm)/(2*h)
+        print '(a,2es11.3,a,2es11.3)', '  hessian check interior |Bv - fd|, |fd| ', &
+            norm2(pack(bv - fd, .not. bnd)), norm2(pack(fd, .not. bnd)), '  boundary ', &
+            norm2(pack(bv - fd, bnd)), norm2(pack(fd, bnd))
+        call to_map(self, x)
+    end subroutine
+
+    subroutine trust_factor(self, shift, positive, status)
+        ! B + shift D through the joint band and lambda system: positive
+        ! definite exactly when the band factor and the Schur complement are
+        class(sf_trust_problem_t), intent(inout) :: self
+        real(dp), intent(in) :: shift
+        logical, intent(out) :: positive
+        integer, intent(out) :: status
+        integer :: info, nm
+        nm = self%nm
+        status = OPT_OK
+        self%fac = self%ab
+        self%fac(1, :) = self%fac(1, :) + shift*self%d
+        positive = .false.
+        call dpbtrf('L', self%n, self%kd, self%fac, self%kd + 1, info)
+        if (info /= 0) return
+        self%ay = self%border
+        call dpbtrs('L', self%n, self%kd, nm, self%fac, self%kd + 1, self%ay, self%n, info)
+        if (info /= 0) return
+        self%schur = self%corner - matmul(transpose(self%border), self%ay)
+        call dpotrf('L', nm, self%schur, nm, info)
+        positive = info == 0
+    end subroutine
+
+    subroutine trust_solve(self, rhs, status)
+        ! (B + shift D)^-1 rhs: the joint system with no lambda right-hand side
+        class(sf_trust_problem_t), intent(inout) :: self
+        real(dp), intent(inout) :: rhs(:)
+        integer, intent(out) :: status
+        real(dp) :: xl(self%nm)
+        integer :: info
+        call dpbtrs('L', self%n, self%kd, 1, self%fac, self%kd + 1, rhs, self%n, info)
+        xl = -matmul(transpose(self%border), rhs)
+        call dpotrs('L', self%nm, 1, self%schur, self%nm, xl, self%nm, info)
+        rhs = rhs - matmul(self%ay, xl)
+        status = merge(OPT_OK, OPT_FAILED, info == 0)
+    end subroutine
+
+    subroutine trust_apply(self, v, bv)
+        ! B v = A v - C^-1 terms of the lambda border (reduced Hessian)
+        class(sf_trust_problem_t), intent(inout) :: self
+        real(dp), intent(in) :: v(:)
+        real(dp), intent(out) :: bv(:)
+        real(dp) :: t(self%nm)
+        integer :: col, row, info
+        bv = 0
+        do col = 1, self%n
+            do row = col, min(self%n, col + self%kd)
+                bv(row) = bv(row) + self%ab(1 + row - col, col)*v(col)
+                if (row /= col) bv(col) = bv(col) + self%ab(1 + row - col, col)*v(row)
+            end do
+        end do
+        t = matmul(transpose(self%border), v)
+        call dpotrs('L', self%nm, 1, self%cfac, self%nm, t, self%nm, info)
+        bv = bv - matmul(self%border, t)
+    end subroutine
+
+    subroutine normal_variables(problem)
+        ! tgauge(:, k) = the R, Z coefficients (rows gidx) of cos(alpha_k) n_0,
+        ! n_0 = (Z_theta, -R_theta)/|.| the in-plane unit normal of the start
+        ! boundary, projected on the map modes on a grid twice the map's
+        type(sf_trust_problem_t), intent(inout) :: problem
+        real(dp), allocatable :: tq(:, :), nr(:), nz(:), cr(:, :), cz(:, :)
+        real(dp) :: th, ph, a, rt, zt, ln, wgt
+        integer :: nt, np, it, ip, q, k, l, i, nm, fl
+        nm = problem%nm
+        associate (map => problem%map)
+            nt = 2*map%ntheta; np = 2*map%nphi
+            allocate (nr(nt*np), nz(nt*np), cr(nm, nm), cz(nm, nm), tq(nt*np, nm))
+            do ip = 1, np
+                ph = 2*acos(-1.0_dp)*(ip - 1)/(np*map%nfp)
+                do it = 1, nt
+                    th = 2*acos(-1.0_dp)*(it - 1)/nt
+                    q = it + (ip - 1)*nt
+                    rt = 0; zt = 0
+                    do k = 1, nm
+                        a = map%m(k)*th - map%n(k)*map%nfp*ph
+                        tq(q, k) = a
+                        rt = rt - map%m(k)*map%y(map%nbasis, k, SF_R)*sin(a)
+                        zt = zt + map%m(k)*map%y(map%nbasis, k, SF_Z)*cos(a)
+                    end do
+                    ln = hypot(rt, zt)
+                    nr(q) = zt/ln; nz(q) = -rt/ln
+                end do
+            end do
+            ! cr(l, k): cos_l coefficient of cos_k n_R, cz(l, k): sin_l of cos_k n_Z
+            do k = 1, nm
+                do l = 1, nm
+                    wgt = merge(1.0_dp, 2.0_dp, map%m(l) == 0 .and. map%n(l) == 0)/(nt*np)
+                    cr(l, k) = wgt*sum(cos(tq(:, k))*nr*cos(tq(:, l)))
+                    cz(l, k) = wgt*sum(cos(tq(:, k))*nz*sin(tq(:, l)))
+                end do
+            end do
+            problem%keep = nm
+            problem%tgauge = 0
+            do i = 1, size(problem%gidx)
+                q = problem%gidx(i) - 1
+                l = mod(q, nm) + 1
+                fl = mod(q/nm, map%nband) + 1
+                if (fl == SF_R) then
+                    problem%tgauge(i, 1:nm) = cr(l, :)
+                else
+                    problem%tgauge(i, 1:nm) = cz(l, :)
+                end if
+            end do
+        end associate
+    end subroutine
+
+    integer function condensation_count(self) result(m)
+        ! one constraint per relabelling mode sin(m theta - n nfp phi), all
+        ! modes but (0, 0)
+        class(sf_trust_problem_t), intent(inout) :: self
+        m = merge(self%nm - 1, 0, self%condensed)
+    end function
+
+    subroutine condensation_fields(self, rt, zt, ha, hb, w)
+        ! on the map grid: R_theta, Z_theta of the boundary and the weighted
+        ! syntheses A = sum (2/npt) m^4 R_k cos, B = sum (2/npt) m^4 Z_k sin
+        class(sf_trust_problem_t), intent(in) :: self
+        real(dp), allocatable, intent(out) :: rt(:), zt(:), ha(:), hb(:), w(:)
+        real(dp), allocatable :: yr(:), yz(:)
+        integer :: npt
+        npt = size(self%tc, 1)
+        yr = self%map%y(self%map%nbasis, :, SF_R); yz = self%map%y(self%map%nbasis, :, SF_Z)
+        w = 2*real(self%map%m, dp)**4/(npt*self%width0)
+        rt = -matmul(self%ts, self%map%m*yr); zt = matmul(self%tc, self%map%m*yz)
+        ha = matmul(self%tc, w*yr); hb = matmul(self%ts, w*yz)
+    end subroutine
+
+    subroutine condensation(self, x, c, status)
+        ! c_j = dM/d eps of the spectral width M = sum m^4 (R^2 + Z^2)/M_0
+        ! under theta -> theta + eps sin(alpha_j): 2 sum_q sin alpha_j
+        ! (R_theta A + Z_theta B)
+        class(sf_trust_problem_t), intent(inout) :: self
+        real(dp), intent(in) :: x(:)
+        real(dp), intent(out) :: c(:)
+        integer, intent(out) :: status
+        real(dp), allocatable :: rt(:), zt(:), ha(:), hb(:), w(:)
+        call to_map(self, x)
+        call condensation_fields(self, rt, zt, ha, hb, w)
+        c = 2*matmul(transpose(self%ts(:, 2:)), rt*ha + zt*hb)
+        status = OPT_OK
+    end subroutine
+
+    subroutine condensation_jacobian(self, x, a, status)
+        class(sf_trust_problem_t), intent(inout) :: self
+        real(dp), intent(in) :: x(:)
+        real(dp), intent(out) :: a(:, :)
+        integer, intent(out) :: status
+        real(dp), allocatable :: rt(:), zt(:), ha(:), hb(:), w(:), dr(:, :), dz(:, :)
+        integer :: i, q, k, fl, l
+        call to_map(self, x)
+        call condensation_fields(self, rt, zt, ha, hb, w)
+        ! d(R_theta A)/dR_l = -m_l sin_l A + R_theta w_l cos_l, likewise for Z
+        allocate (dr(size(rt), self%nm), dz(size(rt), self%nm))
+        do l = 1, self%nm
+            dr(:, l) = -self%map%m(l)*self%ts(:, l)*ha + rt*w(l)*self%tc(:, l)
+            dz(:, l) = self%map%m(l)*self%tc(:, l)*hb + zt*w(l)*self%ts(:, l)
+        end do
+        dr = 2*matmul(transpose(self%ts(:, 2:)), dr)
+        dz = 2*matmul(transpose(self%ts(:, 2:)), dz)
+        a = 0
+        do i = 1, size(self%gidx)
+            q = self%gidx(i) - 1
+            k = mod(q, self%nm) + 1
+            fl = mod(q/self%nm, self%map%nband) + 1
+            if (fl == SF_R) then
+                a(:, self%gidx(i)) = dr(:, k)
+            else
+                a(:, self%gidx(i)) = dz(:, k)
+            end if
+        end do
+        status = OPT_OK
+    end subroutine
+
+    subroutine condensation_curvature(self, mu, status)
+        ! sum_j mu_j hess c_j on the boundary block of the band: with s(q) =
+        ! sum_j mu_j sin alpha_j, H_RR(l, l') = -2 sum s (m_l sin_l w_l' cos_l'
+        ! + m_l' sin_l' w_l cos_l) and H_ZZ(l, l') = 2 sum s (m_l cos_l w_l'
+        ! sin_l' + m_l' cos_l' w_l sin_l)
+        class(sf_trust_problem_t), intent(inout) :: self
+        real(dp), intent(in) :: mu(:)
+        integer, intent(out) :: status
+        real(dp), allocatable :: rt(:), zt(:), ha(:), hb(:), w(:), sm(:), p1(:, :), p2(:, :)
+        real(dp), allocatable :: hrr(:, :), hzz(:, :)
+        integer :: i, j, gi, gj, ki, kj, fi, fj, l
+        status = OPT_OK
+        if (.not. self%condensed) return
+        call get_environment_variable('MILCA_TR_NOCURV', length=i)
+        if (i > 0) return
+        call condensation_fields(self, rt, zt, ha, hb, w)
+        sm = matmul(self%ts(:, 2:), mu)
+        allocate (p1(size(sm), self%nm), p2(size(sm), self%nm))
+        do l = 1, self%nm
+            p1(:, l) = sm*self%map%m(l)*self%ts(:, l); p2(:, l) = w(l)*self%tc(:, l)
+        end do
+        hrr = -2*(matmul(transpose(p1), p2) + matmul(transpose(p2), p1))
+        do l = 1, self%nm
+            p1(:, l) = sm*self%map%m(l)*self%tc(:, l); p2(:, l) = w(l)*self%ts(:, l)
+        end do
+        hzz = 2*(matmul(transpose(p1), p2) + matmul(transpose(p2), p1))
+        do j = 1, size(self%gidx)
+            gj = self%gidx(j); kj = mod(gj - 1, self%nm) + 1
+            fj = mod((gj - 1)/self%nm, self%map%nband) + 1
+            do i = 1, size(self%gidx)
+                gi = self%gidx(i); ki = mod(gi - 1, self%nm) + 1
+                fi = mod((gi - 1)/self%nm, self%map%nband) + 1
+                if (gi < gj .or. fi /= fj) cycle
+                if (gi - gj > self%kd) cycle
+                if (fi == SF_R) then
+                    self%ab(1 + gi - gj, gj) = self%ab(1 + gi - gj, gj) + hrr(ki, kj)
+                else
+                    self%ab(1 + gi - gj, gj) = self%ab(1 + gi - gj, gj) + hzz(ki, kj)
+                end if
+            end do
+        end do
+    end subroutine
+
+    subroutine trust_scaling(self, d)
+        class(sf_trust_problem_t), intent(inout) :: self
+        real(dp), intent(out) :: d(:)
+        d = self%d
+    end subroutine
+end module

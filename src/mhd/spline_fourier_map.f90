@@ -192,6 +192,7 @@ module milca_spline_fourier_map
         procedure :: constraint => no_constraint
         procedure :: shift_parameter => no_shift_parameter
         procedure :: energy => no_boundary_energy
+        procedure :: rebase => no_rebase
     end type
 
     type :: sf_map_report_t
@@ -256,6 +257,13 @@ contains
         real(dp), intent(out), optional :: gradient(:)
         value = 0; status = SF_BAD_INPUT
         if (present(gradient)) gradient = 0
+    end subroutine
+
+    subroutine no_rebase(self, map)
+        !! adapt discretisation choices that must stay fixed within one
+        !! minimisation to the boundary of map (between minimisations)
+        class(sf_boundary_force_t), intent(inout) :: self
+        type(sf_map_t), intent(in) :: map
     end subroutine
 
     subroutine no_shift_parameter(self, dp_)
@@ -459,7 +467,7 @@ contains
         status = SF_OK
     end subroutine
 
-    subroutine sf_map_fold_check(map, folded, bound)
+    subroutine sf_map_fold_check(map, folded, bound, worst)
         !! folded: J <= 0 somewhere on the radial segments through a grid twice
         !! as fine in angle as the quadrature. Per element and angle, the
         !! Bernstein coefficients of J (J/rho on the first element) bound its
@@ -469,6 +477,8 @@ contains
         type(sf_map_t), intent(in) :: map
         logical, intent(out) :: folded
         real(dp), intent(out) :: bound
+        ! element, theta and phi index of the smallest bound, and that bound
+        real(dp), intent(out), optional :: worst(4)
         real(dp) :: a(map%nmode, 0:1, 3), jv(map%ftheta, map%fphi, map%nfold)
         real(dp) :: u(map%ftheta, map%fphi, 5), coef(map%nfold), scale, low
         complex(dp) :: c(0:map%mpol, -map%ntor:map%ntor), tt(0:map%mpol, map%fphi)
@@ -511,6 +521,12 @@ contains
                 do i = 1, map%ftheta
                     coef = matmul(map%fold_bern, jv(i, j, :))
                     low = certified_minimum(coef, 6)
+                    if (present(worst)) then
+                        !$omp critical (fold_worst)
+                        if (low/max(scale, tiny(1.0_dp)) < bound) worst = [real(e, dp), &
+                            real(i, dp), real(j, dp), low/max(scale, tiny(1.0_dp))]
+                        !$omp end critical (fold_worst)
+                    end if
                     bound = min(bound, low/max(scale, tiny(1.0_dp)))
                     if (.not. low > 0) folded = .true.
                 end do

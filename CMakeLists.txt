@@ -50,7 +50,7 @@ include_directories(${CMAKE_Fortran_MODULE_DIRECTORY})
 set(MILCA_FORTPLOT_REVISION "1645fa41c11b5786c71bc27e5b41dae7c7bbba23")
 set(MILCA_FORTNUM_REVISION "3872e2cf9053869bfe50d87a0485555f491dba36")
 set(MILCA_FORTIO_REVISION 32a486e1efa507503b456fe49be4b21e32832459)
-set(MILCA_FORTOPT_REVISION "a316766fffb4d7dd2cdf5f88186ccd0785c8ceac")
+set(MILCA_FORTOPT_REVISION "d4dc31d0cb69a1e6a4a7e1ba72cfd04263d2c113")
 set(FORTPLOT_BUILD_FORTARRAY_ADAPTER OFF CACHE BOOL "" FORCE)
 FetchContent_Declare(fortplot
     GIT_REPOSITORY https://github.com/lazy-fortran/fortplot.git
@@ -589,6 +589,7 @@ target_sources(milca_mhd PRIVATE src/generated/milca_ideal_map_leaves.f90
     src/generated/milca_ideal_field_angle_leaves.f90
     src/generated/milca_spline_fourier_leaves.f90 src/mhd/spline_fourier_map.f90
     src/mhd/spline_fourier_flux_map.f90 src/mhd/spline_fourier_free_boundary.f90
+    src/mhd/spline_fourier_trust.f90
     src/mhd/flux_surface_boundary.f90
     src/generated/milca_mrx_beltrami_leaves.f90 src/mhd/mrx_beltrami.f90 src/mhd/mrx_equilibrium.f90
     src/mhd/mrx_coils.f90
