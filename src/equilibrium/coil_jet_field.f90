@@ -5,10 +5,11 @@ module milca_coil_jet_field
     ! unit weight on that entry and zero elsewhere.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
-    use milca_coils_3d, only: coil_set_t, coil_mu0
+    use milca_coils_3d, only: coil_set_t, coil_mu0, segment_region, segment_on, &
+        segment_outer
     use milca_equilibrium_state, only: field_jet_t, EQ_BR, EQ_BZ, EQ_BPHI, &
         EQ_JET, EQ_JET_R, EQ_JET_RR
-    use milca_island_leaves, only: segment_geometry, segment_field_jet, &
+    use milca_island_leaves, only: segment_field_jet, segment_field_jet_outer, &
         toroidal_vacuum_jet
     implicit none
     private
@@ -29,8 +30,8 @@ contains
         real(dp), intent(in) :: point(3)
         real(dp), intent(out) :: jet(3, EQ_JET)
         integer, intent(out) :: status
-        real(dp) :: seg(3, EQ_JET), r1(3), c(3), c2, len2, n1, n2, t1, t2, cp, sp
-        integer :: k, s
+        real(dp) :: seg(3, EQ_JET), r1(3), cp, sp
+        integer :: k, s, region
         jet = 0; status = 1
         if (.not. allocated(field%currents)) return
         if (size(field%currents) /= field%coils%ncoil) return
@@ -41,15 +42,23 @@ contains
             do s = field%coils%first(k), field%coils%first(k + 1) - 1
                 associate (a => field%coils%a(:, s), l => field%coils%l(:, s))
                     r1 = [point(1)*cp, point(1)*sp, point(2)] - a
-                    call segment_geometry(r1(1), r1(2), r1(3), l(1), l(2), l(3), &
-                        c(1), c(2), c(3), c2, len2, n1, n2, t1, t2)
-                    ! The jet is singular on the supporting line.
-                    if (c2 <= 1.0e-24_dp*len2*len2 .or. n1 <= 0 .or. n2 <= 0) return
-                    call segment_field_jet(point(1), point(2), cp, sp, a(1), a(2), &
-                        a(3), l(1), l(2), l(3), seg(1, 1), seg(2, 1), seg(3, 1), &
-                        seg(1, 2), seg(2, 2), seg(3, 2), seg(1, 3), seg(2, 3), &
-                        seg(3, 3), seg(1, 4), seg(2, 4), seg(3, 4), seg(1, 5), &
-                        seg(2, 5), seg(3, 5), seg(1, 6), seg(2, 6), seg(3, 6))
+                    region = segment_region(r1, l)
+                    ! The jet is singular on the segment.
+                    if (region == segment_on) return
+                    if (region == segment_outer) then
+                        call segment_field_jet_outer(point(1), point(2), cp, sp, a(1), &
+                            a(2), a(3), l(1), l(2), l(3), seg(1, 1), seg(2, 1), &
+                            seg(3, 1), seg(1, 2), seg(2, 2), seg(3, 2), seg(1, 3), &
+                            seg(2, 3), seg(3, 3), seg(1, 4), seg(2, 4), seg(3, 4), &
+                            seg(1, 5), seg(2, 5), seg(3, 5), seg(1, 6), seg(2, 6), &
+                            seg(3, 6))
+                    else
+                        call segment_field_jet(point(1), point(2), cp, sp, a(1), a(2), &
+                            a(3), l(1), l(2), l(3), seg(1, 1), seg(2, 1), seg(3, 1), &
+                            seg(1, 2), seg(2, 2), seg(3, 2), seg(1, 3), seg(2, 3), &
+                            seg(3, 3), seg(1, 4), seg(2, 4), seg(3, 4), seg(1, 5), &
+                            seg(2, 5), seg(3, 5), seg(1, 6), seg(2, 6), seg(3, 6))
+                    end if
                 end associate
                 jet = jet + field%currents(k)*seg
             end do

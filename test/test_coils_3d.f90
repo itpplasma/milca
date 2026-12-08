@@ -22,6 +22,7 @@ program test_coils_3d
     call test_curl_a()
     call test_b_jacobian()
     call test_second_derivatives()
+    call test_segment_taylor()
     call test_selection_and_synthesis()
     if (failures > 0) then
         print '(a,i0,a)', 'test_coils_3d: ', failures, ' failure(s)'
@@ -96,7 +97,7 @@ contains
         ! t1 - t2 = lh.r1/|r1| - lh.r2/|r2| far away; the error is measured
         ! in units of their sum.
         real(dp) :: a(3), l(3), p(3), b(3), r1(3), r2(3), lh(3), c(3), bref(3)
-        real(dp) :: err, t1, t2
+        real(dp) :: err, t1, t2, jl(3, 3)
         integer :: trial
         err = 0
         do trial = 1, 200
@@ -116,8 +117,11 @@ contains
         end do
         call check('segment vs unit-vector form, 200 points (conditioning units)', &
                    err, 16.0_dp)
-        b = segment_b(a, l, a + 2.5_dp*l)
-        call check('segment field on the supporting line', norm2(b), 0.0_dp)
+        ! past the end on the supporting line B vanishes to the rounding of
+        ! the point and dB/dx does not
+        call segment_b_jacobian(a, l, a + 2.5_dp*l, b, jl)
+        call check('segment field on the supporting line / (|dB/dx| |r1| eps)', &
+            norm2(b)/(norm2(jl)*norm2(2.5_dp*l)*epsilon(1.0_dp)), 4.0_dp)
     end subroutine
 
     subroutine test_segment_domain()
@@ -344,6 +348,39 @@ contains
         call check('curl A - B from dA/dx (relative)', curl, 1.0e-13_dp)
         call check('curl dA/dx - dB/dx (relative)', curl_j, 1.0e-13_dp)
         call check('grad div B from d2B/dx2 (relative)', div_j, 1.0e-13_dp)
+    end subroutine
+
+    subroutine test_segment_taylor()
+        ! Taylor remainder r(t) = |B(p + t v) - B - t J v - t^2/2 H[v, v]| of
+        ! one segment of length L at t = 2e-3 and 1e-3 of the distance s to
+        ! the nearer end: log2 r(t)/r(t/2) = 3 when J and H are the
+        ! derivatives of B. Points past the end at rho from the supporting
+        ! line, where l.r1/|r1| - l.r2/|r2| cancels to (rho/s)^2, on it, and
+        ! one off it.
+        real(dp), parameter :: len = 0.036_dp, l(3) = [len, 0.0_dp, 0.0_dp]
+        real(dp), parameter :: q(3, 5) = reshape([4.0_dp, 1.0e-3_dp, 5.0e-4_dp, &
+            4.0_dp, 1.0e-5_dp, 5.0e-6_dp, 14.0_dp, 1.0e-4_dp, 5.0e-5_dp, &
+            4.0_dp, 0.0_dp, 0.0_dp, 0.5_dp, 1.0_dp, 0.3_dp], [3, 5])
+        real(dp) :: p(3), v(3, 2), b(3), j(3, 3), h(3, 3, 3), r(2), t, worst
+        integer :: k, d, m
+        v(:, 1) = [0.48_dp, -0.6_dp, 0.64_dp]
+        v(:, 2) = [-0.36_dp, 0.48_dp, 0.8_dp]
+        worst = 0
+        do k = 1, size(q, 2)
+            p = len*q(:, k)
+            call segment_b_jacobian([0.0_dp, 0.0_dp, 0.0_dp], l, p, b, j, h)
+            do d = 1, 2
+                do m = 1, 2
+                    t = 2.0e-3_dp*min(norm2(p), norm2(p - l))/m
+                    r(m) = norm2(segment_b([0.0_dp, 0.0_dp, 0.0_dp], l, p + t*v(:, d)) &
+                        - b - t*matmul(j, v(:, d)) &
+                        - t**2/2*matmul(reshape(h, [3, 9]), [v(:, d)*v(1, d), &
+                        v(:, d)*v(2, d), v(:, d)*v(3, d)]))
+                end do
+                worst = max(worst, abs(log(r(1)/r(2))/log(2.0_dp) - 3))
+            end do
+        end do
+        call check('segment field Taylor remainder order - 3', worst, 0.05_dp)
     end subroutine
 
     pure function unit(i) result(e)
