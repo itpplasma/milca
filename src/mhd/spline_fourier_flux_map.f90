@@ -24,7 +24,8 @@ module milca_spline_fourier_flux_map
         bspline_eval_deriv
     use fortnum_status, only: fortnum_status_t, FORTNUM_OK
     use milca_spline_fourier_map, only: sf_map_t, sf_map_point, SF_OK, sf_boundary_force_t, &
-        sf_gauge_basis, radial_values
+        sf_gauge_basis, radial_values, sf_map_mode_weights, sf_map_set_gauge, sf_gauge_retract, &
+        sf_gauge_quality
     use milca_flux_map_leaves, only: flux_map_energy_3d_batch, &
         flux_map_energy_3d_gradient_batch, flux_map_energy_3d_value_batch, &
         flux_map_energy_chart_batch, flux_map_force_3d
@@ -36,7 +37,7 @@ module milca_spline_fourier_flux_map
     public :: sfu_map_t, sfu_report_t, sfu_init, sfu_start, sfu_energy, sfu_hessian
     public :: sfu_solve, sfu_point, sfu_label_at, sfu_axis, sfu_surface_point, sfu_dof
     public :: sfu_profiles, sfu_set_chart, sfu_chart_terms, sfu_solve_free, sfu_circulation
-    public :: sfu_chart_weights, sfu_move_chart
+    public :: sfu_move_chart
     integer, parameter, public :: SFU_OK = 0, SFU_BAD_INPUT = 1, SFU_FOLDED = 2, &
         SFU_SINGULAR = 3, SFU_NOT_CONVERGED = 4, SFU_NOT_FOUND = 5
 
@@ -881,38 +882,6 @@ contains
         end function
     end subroutine
 
-    subroutine sfu_chart_weights(chart, w)
-        ! Radial profile w(:, k) of a boundary displacement of mode k across
-        ! the chart: the interpolant of rho^m (rho^2 for m = 0) at the
-        ! Greville abscissae, w = 1 on the boundary slot, zero on the axis
-        ! slots, the profile of the start map (sf_map_start_from_boundary).
-        ! Moving only the boundary slot would shear the last element and
-        ! leave H_uu indefinite after the first step.
-        type(sf_map_t), intent(in) :: chart
-        real(dp), intent(out) :: w(:, :)
-        type(bspline_workspace_t) :: ws
-        type(fortnum_status_t) :: fstat
-        real(dp) :: colloc(chart%nbasis, chart%nbasis), dv(0:0, chart%nbasis), g(chart%nbasis)
-        integer :: piv(chart%nbasis), b, k, p, info
-        p = chart%degree
-        call bspline_init(ws, p + 1, chart%nelem + 1, fstat)
-        call bspline_set_knots(ws, chart%breaks, fstat)
-        do b = 1, chart%nbasis
-            g(b) = sum(ws%knots(b + 1:b + p))/p
-            call bspline_eval_deriv(ws, g(b), 0, dv, fstat)
-            colloc(b, :) = dv(0, :)
-        end do
-        do k = 1, chart%nmode
-            w(:, k) = g**max(chart%m(k), 1)
-            if (chart%m(k) == 0) w(:, k) = g**2
-        end do
-        call dgesv(chart%nbasis, chart%nmode, colloc, chart%nbasis, piv, w, chart%nbasis, info)
-        do k = 1, chart%nmode
-            w(1:chart%naxis(min(chart%m(k), p + 1)), k) = 0
-        end do
-        w(chart%nbasis, :) = 1
-    end subroutine
-
     subroutine sfu_move_chart(chart, w, dc)
         ! Boundary step dc (R modes, then Z modes) spread over the chart by w.
         type(sf_map_t), intent(inout) :: chart
@@ -946,7 +915,7 @@ contains
         nc = 2*chart%nmode; nr = fm%b%nelem*fm%b%ngauss
         allocate (dq(fm%b%ntheta, fm%b%nphi, nr, 8, nc), w(chart%nbasis, chart%nmode), &
             yw(chart%nbasis, chart%nmode, 3), a(chart%nmode, 0:1, 3))
-        call sfu_chart_weights(chart, w)
+        call sf_map_mode_weights(chart, w)
         ! the chart moves by W_k(rho) e_c(theta, phi) (F6): its jet is the
         ! radial table of W_k times the angular basis and its derivatives
         if (size(chart%rho) /= nr) return
@@ -1102,10 +1071,11 @@ contains
         chart%fixed(chart%nbasis, 1, 2) = .true.
         fidx = pack([(c, c = 1, nc)], .not. cfixed)
         allocate (wc(chart%nbasis, chart%nmode))
-        call sfu_chart_weights(chart, wc)
+        call sf_map_mode_weights(chart, wc)
         ! tangential relabelling of the boundary is a near-null direction: the
         ! chart step lies in the complement P (sf_gauge_basis), and the norm
         ! takes P^T g_c (docs/spline-fourier-map.md, free boundary)
+        if (.not. allocated(chart%gauge_ref)) call sf_map_set_gauge(chart)
         call sf_gauge_basis(chart, tg, gidx, keep)
         call residual(gnorm, status)
         if (status /= SFU_OK) return
@@ -1197,6 +1167,16 @@ contains
             end if
             opt%delta_last = delta
             gold = gnorm
+            ! remap the chart's angle as in sf_map_solve
+            if (sf_gauge_quality(chart) < 0.5_dp) then
+                c0 = chart%y
+                call sf_gauge_retract(chart)
+                call sfu_set_chart(fm, chart, local)
+                if (local /= SFU_OK) then
+                    chart%y = c0
+                    call sfu_set_chart(fm, chart, local)
+                end if
+            end if
             call sf_gauge_basis(chart, tg, gidx, keep)
             call residual(gnorm, local)
             ! rounding floor of the differenced chart jets

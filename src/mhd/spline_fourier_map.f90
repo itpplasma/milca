@@ -34,6 +34,8 @@ module milca_spline_fourier_map
     public :: sf_map_fold_check
     public :: sf_map_centroid_axis, sf_map_solve_stationary
     public :: sf_boundary_force_t, sf_gauge_basis
+    public :: sf_map_mode_weights, sf_map_compose, sf_map_set_gauge, sf_gauge_retract
+    public :: sf_gauge_quality
     ! Basis and transform helpers for the relaxed regions (milca_mrx_beltrami).
     public :: radial_values, point_fields, analyse, synthesize, sf_map_radial_basis
     integer, parameter, public :: SF_OK = 0, SF_BAD_INPUT = 1, SF_FOLDED = 2, &
@@ -168,6 +170,9 @@ module milca_spline_fourier_map
         ! coefficients y(slot, mode, field) of the regular basis; fixed(...)
         real(dp), allocatable :: y(:, :, :)
         logical, allocatable :: fixed(:, :, :)
+        ! free boundary: R, Z coefficients of the boundary whose arc-length
+        ! density the angle keeps (sf_map_set_gauge, sf_gauge_retract)
+        real(dp), allocatable :: gauge_ref(:, :)
     end type
 
     ! Free boundary (milca_spline_fourier_free_boundary): force adds the
@@ -190,6 +195,8 @@ module milca_spline_fourier_map
 
     type :: sf_map_report_t
         integer :: iterations = 0, factorizations = 0, lambda_solves = 0
+        ! free boundary: remaps of the angle to the reference density
+        integer :: remaps = 0
         ! Newton trials rejected because the map folds between quadrature points
         integer :: folded_trials = 0
         ! stationary solve: Newton steps taken on an indefinite Hessian, and
@@ -1400,6 +1407,7 @@ contains
         if (status /= SF_OK) return
         gnorm = norm2(g)
         if (present(boundary)) then
+            if (.not. allocated(map%gauge_ref)) call sf_map_set_gauge(map)
             call sf_gauge_basis(map, tgauge, gidx, keep)
             gnorm = gauge_norm(map, g, tgauge, gidx, keep)
         end if
@@ -1605,7 +1613,34 @@ contains
                 opt%roundoff_band*epsilon(1.0_dp)*abs(energy))
             gprev = gnorm
             energy = trial; gnorm = gtrial; cnow = ctrial
+            ! the step moves the boundary normal to itself, which bunches its
+            ! points where it moves far (CTH-like deck at zero current from
+            ! its own boundary: |x_theta| 2.5e-4 against a mean of 0.15, then
+            ! a fold). When the spacing relative to the reference has drifted
+            ! by a factor 2, the angle is remapped to the reference density.
+            ! Relabelling is no exact symmetry of the harmonic lambda, so it
+            ! happens at accepted states only, not in every trial.
             if (present(boundary)) then
+                if (sf_gauge_quality(map) < 0.5_dp) then
+                    y0 = map%y
+                    call sf_gauge_retract(map)
+                    call sf_map_fold_check(map, folded, bound)
+                    local = SF_FOLDED
+                    if (.not. folded) call sf_map_eliminate_lambda(map, local)
+                    if (local == SF_OK) then
+                        call sf_map_energy(map, energy, local, gradient=g)
+                        if (local == SF_OK) call boundary%force(map, g, local)
+                    end if
+                    if (local /= SF_OK) then
+                        map%y = y0
+                        call sf_map_eliminate_lambda(map, local)
+                        call sf_map_energy(map, energy, local, gradient=g)
+                        call boundary%force(map, g, local)
+                    end if
+                    if (bord) call boundary%constraint(map, cnow, local)
+                    report%remaps = report%remaps + 1
+                    if (talk) print '(a,f7.3)', '  angle remapped, spacing quality ', sf_gauge_quality(map)
+                end if
                 call sf_gauge_basis(map, tgauge, gidx, keep)
                 gnorm = gauge_norm(map, g, tgauge, gidx, keep)
             end if
@@ -1764,6 +1799,218 @@ contains
         tmat = 0
         tmat(:, 1:keep) = vt(:, rank + 1:nf)
     end subroutine
+
+    subroutine sf_map_mode_weights(map, w)
+        !! Radial profile w(:, k) of a displacement of boundary mode k across
+        !! the map: the interpolant of rho^m (rho^2 for m = 0) at the
+        !! Greville abscissae, 1 on the boundary slot, 0 on the axis slots,
+        !! the profile of the start map. Moving only the boundary slot would
+        !! shear the last element.
+        type(sf_map_t), intent(in) :: map
+        real(dp), intent(out) :: w(:, :)
+        type(bspline_workspace_t) :: ws
+        type(fortnum_status_t) :: fstat
+        real(dp) :: colloc(map%nbasis, map%nbasis), dv(0:0, map%nbasis), g(map%nbasis)
+        integer :: piv(map%nbasis), b, k, p, info
+        p = map%degree
+        call bspline_init(ws, p + 1, map%nelem + 1, fstat)
+        call bspline_set_knots(ws, map%breaks, fstat)
+        do b = 1, map%nbasis
+            g(b) = sum(ws%knots(b + 1:b + p))/p
+            call bspline_eval_deriv(ws, g(b), 0, dv, fstat)
+            colloc(b, :) = dv(0, :)
+        end do
+        do k = 1, map%nmode
+            w(:, k) = g**max(map%m(k), 1)
+            if (map%m(k) == 0) w(:, k) = g**2
+        end do
+        call dgesv(map%nbasis, map%nmode, colloc, map%nbasis, piv, w, map%nbasis, info)
+        do k = 1, map%nmode
+            w(1:map%naxis(min(map%m(k), p + 1)), k) = 0
+        end do
+        w(map%nbasis, :) = 1
+    end subroutine
+
+    subroutine sf_map_compose(map, eta)
+        !! Relabel theta -> theta + eta_s in every slot s, eta_s = sum_k
+        !! w(s, k) eta(k) sin(m_k theta - n_k nfp phi) with w of
+        !! sf_map_mode_weights. R and Z are resampled on the map grid and
+        !! projected on the modes, as a difference, so that eta = 0 changes
+        !! nothing. A spline lambda becomes lambda(theta + eta_s) + eta_s, so
+        !! that theta + lambda is unchanged; a harmonic lambda is left to the
+        !! caller's elimination.
+        type(sf_map_t), intent(inout) :: map
+        real(dp), intent(in) :: eta(:)
+        real(dp), allocatable :: w(:, :), tcos(:, :), tsin(:, :), es(:), dv(:, :)
+        real(dp) :: a, f
+        integer :: npt, it, ip, q, k, b, nm
+        nm = map%nmode
+        npt = map%ntheta*map%nphi
+        allocate (w(map%nbasis, nm), tcos(npt, nm), tsin(npt, nm), es(npt), dv(npt, 3))
+        call sf_map_mode_weights(map, w)
+        call grid_tables(map, tcos, tsin)
+        do b = 1, map%nbasis
+            es = matmul(tsin, w(b, :)*eta)
+            if (maxval(abs(es)) == 0) cycle
+            dv = 0
+            do ip = 1, map%nphi
+                do it = 1, map%ntheta
+                    q = it + (ip - 1)*map%ntheta
+                    do k = 1, nm
+                        a = map%m(k)*(map%theta(it) + es(q)) - map%n(k)*map%nfp*map%phi(ip)
+                        dv(q, 1) = dv(q, 1) + map%y(b, k, SF_R)*(cos(a) - tcos(q, k))
+                        dv(q, 2) = dv(q, 2) + map%y(b, k, SF_Z)*(sin(a) - tsin(q, k))
+                        dv(q, 3) = dv(q, 3) + map%y(b, k, SF_LAMBDA)*(sin(a) - tsin(q, k))
+                    end do
+                end do
+            end do
+            if (map%harmonic) then
+                dv(:, 3) = 0
+            else
+                dv(:, 3) = dv(:, 3) + es
+            end if
+            do k = 1, nm
+                f = merge(1.0_dp, 2.0_dp, k == 1)/npt
+                map%y(b, k, SF_R) = map%y(b, k, SF_R) + f*dot_product(dv(:, 1), tcos(:, k))
+                if (k == 1) cycle
+                map%y(b, k, SF_Z) = map%y(b, k, SF_Z) + f*dot_product(dv(:, 2), tsin(:, k))
+                map%y(b, k, SF_LAMBDA) = map%y(b, k, SF_LAMBDA) + f*dot_product(dv(:, 3), tsin(:, k))
+            end do
+        end do
+    end subroutine
+
+    subroutine grid_tables(map, tcos, tsin)
+        !! cos and sin of every mode on the map grid, point q = it + (ip - 1) ntheta
+        type(sf_map_t), intent(in) :: map
+        real(dp), intent(out) :: tcos(:, :), tsin(:, :)
+        real(dp) :: a
+        integer :: it, ip, k, q
+        do ip = 1, map%nphi
+            do it = 1, map%ntheta
+                q = it + (ip - 1)*map%ntheta
+                do k = 1, map%nmode
+                    a = map%m(k)*map%theta(it) - map%n(k)*map%nfp*map%phi(ip)
+                    tcos(q, k) = cos(a); tsin(q, k) = sin(a)
+                end do
+            end do
+        end do
+    end subroutine
+
+    real(dp) function sf_gauge_quality(map) result(quality)
+        !! min/max over the boundary of |x_theta|/|x0_theta|, x0 the reference
+        !! of the angle (sf_map_set_gauge), on the map grid: 1 while the
+        !! spacing keeps the reference's proportions. 1 without a reference.
+        type(sf_map_t), intent(in) :: map
+        real(dp), allocatable :: tcos(:, :), tsin(:, :), v(:)
+        integer :: npt
+        quality = 1
+        if (.not. allocated(map%gauge_ref)) return
+        npt = map%ntheta*map%nphi
+        allocate (tcos(npt, map%nmode), tsin(npt, map%nmode))
+        call grid_tables(map, tcos, tsin)
+        v = hypot(matmul(tsin, map%y(map%nbasis, :, SF_R)*map%m), &
+            matmul(tcos, map%y(map%nbasis, :, SF_Z)*map%m)) &
+            /hypot(matmul(tsin, map%gauge_ref(:, 1)*map%m), matmul(tcos, map%gauge_ref(:, 2)*map%m))
+        quality = minval(v)/maxval(v)
+    end function
+
+    subroutine sf_map_set_gauge(map)
+        !! The current boundary becomes the reference of the angle
+        !! (sf_gauge_retract).
+        type(sf_map_t), intent(inout) :: map
+        map%gauge_ref = map%y(map%nbasis, :, SF_R:SF_Z)
+    end subroutine
+
+    subroutine sf_gauge_retract(map)
+        !! Free boundary: relabel theta so that in every plane of the map grid
+        !! the boundary's arc length from theta = 0 grows like that of the
+        !! reference (sf_map_set_gauge): theta_old(theta) solves
+        !! s(theta_old) = s0(theta), s and s0 the arc-length fractions of the
+        !! boundary and of the reference, both from their Fourier series, so
+        !! that eta = theta_old - theta vanishes to roundoff when the densities
+        !! agree. eta, fitted on the sin modes, is composed through all slots
+        !! (sf_map_compose). The Newton step moves the boundary normal to
+        !! itself (sf_gauge_basis), which bunches its points where it moves
+        !! far, and this keeps the start's spacing. No reference: no change.
+        type(sf_map_t), intent(inout) :: map
+        real(dp), allocatable :: tcos(:, :), tsin(:, :), eta(:), etaq(:), cur(:), ref(:)
+        real(dp) :: target, t
+        integer :: npt, ip, it, q, k, newton
+        if (.not. allocated(map%gauge_ref)) return
+        npt = map%ntheta*map%nphi
+        allocate (tcos(npt, map%nmode), tsin(npt, map%nmode), eta(map%nmode), etaq(npt))
+        call grid_tables(map, tcos, tsin)
+        do ip = 1, map%nphi
+            call arc_series(map, map%y(map%nbasis, :, SF_R), map%y(map%nbasis, :, SF_Z), &
+                map%phi(ip), cur)
+            call arc_series(map, map%gauge_ref(:, 1), map%gauge_ref(:, 2), map%phi(ip), ref)
+            do it = 1, map%ntheta
+                q = it + (ip - 1)*map%ntheta
+                target = arc_fraction(ref, map%theta(it))
+                ! Newton on s(t) = target, s' = |x_theta|/L > 0
+                t = map%theta(it)
+                do newton = 1, 30
+                    t = t - (arc_fraction(cur, t) - target)/arc_density(cur, t)
+                    if (abs(arc_fraction(cur, t) - target) <= 4*epsilon(1.0_dp)) exit
+                end do
+                etaq(q) = t - map%theta(it)
+            end do
+        end do
+        do k = 1, map%nmode
+            eta(k) = merge(0.0_dp, 2*dot_product(etaq, tsin(:, k))/npt, k == 1)
+        end do
+        call sf_map_compose(map, eta)
+    end subroutine
+
+    subroutine arc_series(map, rc, zs, phi, c)
+        !! Fourier coefficients c = [a_0, a_1, b_1, ..., a_K, b_K] of |x_theta|
+        !! of the surface (rc, zs) in the plane phi, K = 8 (mpol + 1).
+        type(sf_map_t), intent(in) :: map
+        real(dp), intent(in) :: rc(:), zs(:), phi
+        real(dp), allocatable, intent(out) :: c(:)
+        real(dp), allocatable :: v(:)
+        real(dp) :: t, a, rt, zt
+        integer :: na, nk, i, k
+        nk = 8*(map%mpol + 1); na = 2*nk + 2
+        allocate (v(na), c(0:2*nk))
+        do i = 1, na
+            t = 2*pi*(i - 1)/na
+            rt = 0; zt = 0
+            do k = 1, map%nmode
+                a = map%m(k)*t - map%n(k)*map%nfp*phi
+                rt = rt - map%m(k)*rc(k)*sin(a)
+                zt = zt + map%m(k)*zs(k)*cos(a)
+            end do
+            v(i) = hypot(rt, zt)
+        end do
+        c(0) = sum(v)/na
+        do k = 1, nk
+            c(2*k - 1) = 2*sum(v*cos(k*2*pi*[(i - 1, i=1, na)]/na))/na
+            c(2*k) = 2*sum(v*sin(k*2*pi*[(i - 1, i=1, na)]/na))/na
+        end do
+    end subroutine
+
+    pure real(dp) function arc_fraction(c, t) result(f)
+        !! int_0^t |x_theta| / int_0^2pi |x_theta| of the series c
+        real(dp), intent(in) :: c(0:), t
+        integer :: k
+        f = c(0)*t
+        do k = 1, size(c)/2
+            f = f + (c(2*k - 1)*sin(k*t) - c(2*k)*(cos(k*t) - 1))/k
+        end do
+        f = f/(2*pi*c(0))
+    end function
+
+    pure real(dp) function arc_density(c, t) result(f)
+        !! d arc_fraction / dt
+        real(dp), intent(in) :: c(0:), t
+        integer :: k
+        f = c(0)
+        do k = 1, size(c)/2
+            f = f + c(2*k - 1)*cos(k*t) + c(2*k)*sin(k*t)
+        end do
+        f = f/(2*pi*c(0))
+    end function
 
     real(dp) function gauge_norm(map, g, tmat, idx, keep) result(gn)
         !! |g| with the boundary part replaced by its components P^T g_B.

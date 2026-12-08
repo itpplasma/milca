@@ -13,10 +13,11 @@ program test_spline_fourier_flux_map
     !    VMEC-direction map's.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_spline_fourier_map, only: sf_map_t, sf_map_init, sf_map_set_profiles, &
-        sf_map_set_boundary, sf_map_initial, sf_map_solve, sf_map_report_t, SF_OK
+        sf_map_set_boundary, sf_map_initial, sf_map_solve, sf_map_report_t, SF_OK, &
+        sf_map_mode_weights
     use milca_spline_fourier_flux_map, only: sfu_map_t, sfu_report_t, sfu_init, sfu_start, &
         sfu_energy, sfu_hessian, sfu_solve, sfu_dof, sfu_point, sfu_set_chart, &
-        sfu_chart_terms, sfu_circulation, sfu_chart_weights, sfu_move_chart, SFU_OK
+        sfu_chart_terms, sfu_circulation, sfu_move_chart, SFU_OK
     use milca_spline_fourier_free_boundary, only: sf_vacuum_circulation
     use milca_ideal_seed_3d, only: toroidal_profile_t
     implicit none
@@ -215,7 +216,7 @@ contains
         real(dp), intent(in) :: c0(:, :, :), dcv(:), t
         real(dp) :: w(chart%nbasis, chart%nmode)
         chart%y = c0
-        call sfu_chart_weights(chart, w)
+        call sf_map_mode_weights(chart, w)
         call sfu_move_chart(chart, w, t*dcv)
         call sfu_set_chart(fm, chart, status)
         if (status /= SFU_OK) error stop 'moved chart'
