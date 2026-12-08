@@ -28,6 +28,7 @@ module milca_import_text
         procedure :: logical => kv_logical
         procedure :: reals => kv_reals
         procedure :: modes => kv_modes
+        procedure :: indexed => kv_indexed
     end type
 
 contains
@@ -284,18 +285,24 @@ contains
         call parse_reals(this%text(key, ''), values, ok)
     end subroutine
 
-    subroutine kv_modes(this, name, first, second, values)
-        ! every entry name(i,j) with its two integer indices
+    subroutine kv_modes(this, name, first, second, values, sequence, unread)
+        ! every entry name(i,j) with its two integer indices. With sequence, a
+        ! list name(i,j) = a, b, ... fills name(i,j), name(i+1,j), ... as a
+        ! Fortran namelist does (first index fastest). unread counts entries
+        ! of name whose indices are not two integers, such as sections.
         class(kv_store_t), intent(in) :: this
         character(*), intent(in) :: name
         integer, allocatable, intent(out) :: first(:), second(:)
         real(dp), allocatable, intent(out) :: values(:)
+        logical, intent(in), optional :: sequence
+        integer, intent(out), optional :: unread
         character(len=:), allocatable :: prefix, inner
-        integer :: at, comma, i, j, ios1, ios2
+        integer :: at, comma, i, j, ios1, ios2, q, count
         real(dp), allocatable :: parsed(:)
         logical :: ok
         prefix = normalize_key(name)//'('
         allocate (first(0), second(0), values(0))
+        if (present(unread)) unread = 0
         do at = 1, this%n
             associate (key => this%items(at)%key)
                 if (len(key) <= len(prefix)) cycle
@@ -303,15 +310,59 @@ contains
                 if (key(len(key):) /= ')') cycle
                 inner = key(len(prefix) + 1:len(key) - 1)
                 comma = index(inner, ',')
-                if (comma == 0) cycle
-                read (inner(:comma - 1), *, iostat=ios1) i
-                read (inner(comma + 1:), *, iostat=ios2) j
-                if (ios1 /= 0 .or. ios2 /= 0) cycle
+                ios1 = 1; ios2 = 1
+                if (comma > 0 .and. scan(inner, ':') == 0) then
+                    read (inner(:comma - 1), *, iostat=ios1) i
+                    read (inner(comma + 1:), *, iostat=ios2) j
+                end if
+                if (ios1 /= 0 .or. ios2 /= 0) then
+                    if (present(unread)) unread = unread + 1
+                    cycle
+                end if
                 call parse_reals(this%items(at)%value, parsed, ok)
                 if (.not. ok .or. size(parsed) < 1) cycle
-                first = [first, i]
-                second = [second, j]
-                values = [values, parsed(1)]
+                count = 1
+                if (present(sequence)) then
+                    if (sequence) count = size(parsed)
+                end if
+                first = [first, (i + q, q=0, count - 1)]
+                second = [second, (j, q=1, count)]
+                values = [values, parsed(:count)]
+            end associate
+        end do
+    end subroutine
+
+    subroutine kv_indexed(this, name, index, values, unread)
+        ! every entry name(i) as a Fortran namelist reads it: name(i) = a, b, ...
+        ! fills name(i), name(i+1), ...
+        class(kv_store_t), intent(in) :: this
+        character(*), intent(in) :: name
+        integer, allocatable, intent(out) :: index(:)
+        real(dp), allocatable, intent(out) :: values(:)
+        integer, intent(out) :: unread
+        character(len=:), allocatable :: prefix, inner
+        integer :: at, i, ios, q
+        real(dp), allocatable :: parsed(:)
+        logical :: ok
+        prefix = normalize_key(name)//'('
+        allocate (index(0), values(0))
+        unread = 0
+        do at = 1, this%n
+            associate (key => this%items(at)%key)
+                if (len(key) <= len(prefix)) cycle
+                if (key(:len(prefix)) /= prefix) cycle
+                if (key(len(key):) /= ')') cycle
+                inner = key(len(prefix) + 1:len(key) - 1)
+                ios = 1
+                if (scan(inner, ',:') == 0) read (inner, *, iostat=ios) i
+                if (ios /= 0) then
+                    unread = unread + 1
+                    cycle
+                end if
+                call parse_reals(this%items(at)%value, parsed, ok)
+                if (.not. ok .or. size(parsed) < 1) cycle
+                index = [index, (i + q, q=0, size(parsed) - 1)]
+                values = [values, parsed]
             end associate
         end do
     end subroutine
