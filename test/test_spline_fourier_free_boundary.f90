@@ -96,7 +96,7 @@ program test_spline_fourier_free_boundary
     ! between two of its grids; the exact stiffness of the axisymmetric
     ! boundary-integral force against its differences; the vacuum energy:
     ! its exact gradient against differences, and minus its boundary
-    ! gradient against the nystrom force.
+    ! gradient against the nystrom force, also with the filament off centre.
     use, intrinsic :: iso_fortran_env, only: dp => real64, int64
     use milca_spline_fourier_map, only: sf_map_t, sf_map_init, sf_map_set_boundary, &
         sf_map_initial, SF_OK, SF_R, SF_Z, sf_map_energy
@@ -348,9 +348,33 @@ program test_spline_fourier_free_boundary
         print '(a,es10.3,a,2es10.3)', 'vacuum energy: gradient - differences ', worst, &
             ', force + gradient (24 x 27, 48 x 54) ', dforce
         call check(worst < 1.0e-7_dp, 'vacuum energy: exact gradient')
-        ! measured 1.7e-5 and 2.4e-6
+        ! measured 1.7e-5 and 9.3e-7
         call check(dforce(1) < 5.0e-5_dp .and. dforce(2) < 0.3_dp*dforce(1), &
             'vacuum energy: force and minus the energy gradient converge together')
+        ! the filament 0.1 off the centre, 0.2 from Gamma: measured 6.2e-5
+        ! and 2.0e-6; a volume swept from the filament with a cut-off band
+        ! around it left 3.8e-5 on 48 x 54 and on 72 x 81
+        do level = 1, 2
+            block
+                type(sf_vacuum_t) :: vo
+                real(dp) :: off(3, size(axis, 2))
+                off = axis
+                off(1:2, :) = 1.1_dp*axis(1:2, :)
+                call sf_vacuum_init(vo, fm, outside, off, status)
+                call check(status == 0, 'vacuum init, filament off centre')
+                vo%circulation = 0.5_dp; vo%hold_circulation = .true.; vo%nystrom = .true.
+                vo%nystrom_grid = [24, 27]*level
+                call sf_vacuum_energy(vo, fm, e0, status, gradient=ge)
+                call check(status == SF_OK, 'vacuum energy, filament off centre')
+                gf = 0
+                call vo%force(fm, gf, status)
+                dforce(level) = max(maxval(abs(gf(fm%nbasis, :, SF_R) + ge(:fm%nmode))), &
+                    maxval(abs(gf(fm%nbasis, :, SF_Z) + ge(fm%nmode + 1:))))/maxval(abs(gf))
+            end block
+        end do
+        print '(a,2es10.3)', 'vacuum energy, filament off centre: force + gradient ', dforce
+        call check(dforce(2) < 5.0e-6_dp .and. dforce(2) < dforce(1), &
+            'vacuum energy: force and minus the energy gradient converge with the filament off centre')
     end block
     if (.not. ok) error stop 1
 contains

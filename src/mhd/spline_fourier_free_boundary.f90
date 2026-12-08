@@ -134,10 +134,10 @@ module milca_spline_fourier_free_boundary
         real(dp) :: circulation_scale = 1
         ! smooth centre curve of the vacuum volume term, R = sum ar(n) cos(n
         ! nfp phi), Z = sum az(n) sin(n nfp phi) fitted to the filament, and
-        ! the core radius about it inside which the term is cut off
+        ! the boundary Gamma_0 whose half way to it is the inner surface of
+        ! the volume term (swept_volume), both fixed between rebases
         ! (sf_vacuum_energy)
-        real(dp), allocatable :: ar(:), az(:)
-        real(dp) :: core = 0
+        real(dp), allocatable :: ar(:), az(:), inner_rc(:), inner_zs(:)
         ! the default Nystrom grid fixed by rebase: its point count follows
         ! the minor radius, and a jump within one minimisation would make the
         ! discrete energy discontinuous
@@ -421,9 +421,7 @@ contains
                                      status=status)
         if (status /= 0) return
         call fit_centre(vac, axis_points)
-        ! a tenth of the closest approach of Gamma to the centre curve: the
-        ! cut-off band ends at half of it
-        vac%core = 0.1_dp*closest_approach(vac, map)
+        vac%inner_rc = vac%rc; vac%inner_zs = vac%zs
         status = SF_OK
     end subroutine
 
@@ -1012,22 +1010,22 @@ contains
     end subroutine
 
     subroutine swept_volume(vac, map, nt, np, vol, status, gradient)
-        ! V = 1/2 int |B_e|^2 w(d) dV over X = A(phi) + s (Gamma - A), with
-        ! cylindrical Jacobian R s (R_s Z_theta - R_theta Z_s) on 64 Gauss
-        ! points in s (force and energy gradient agree to 1.7e-5 on 24 x 27
-        ! points, against 1.9e-3 with 16) and the nt x np grid of a period,
-        ! and its exact gradient over the boundary coefficients. d is the
-        ! distance to the centre curve in the plane of the point, and w a
-        ! C-infinity step from d = core to 5 core.
+        ! V up to a constant: 1/2 int |B_e|^2 dV over the shell between the
+        ! fixed inner surface P = A + (Gamma_0 - A)/2 of the last rebase and
+        ! Gamma, X = P + s (Gamma - P), with cylindrical Jacobian R (R_s Z_theta
+        ! - R_theta Z_s) on Gauss points in s and the nt x np grid of a period,
+        ! and its exact gradient over the boundary coefficients. The filament
+        ! lies inside P, so the integrand is smooth and the part inside P, a
+        ! constant, is never formed.
         type(sf_vacuum_t), intent(in) :: vac
         type(sf_map_t), intent(in) :: map
         integer, intent(in) :: nt, np
         real(dp), intent(out) :: vol
         integer, intent(out) :: status
         real(dp), intent(out), optional :: gradient(:)
-        integer, parameter :: ns = 64
-        real(dp) :: sx(ns), sw(ns), ra, za, rg, zg, rgt, zgt, rs, zs_, dd, jj, f, fr, fz, s
-        real(dp) :: ph, a, d, gd(3), t, wt, dwt, b2, orient, wa, e1, e2, rap, zap, rr, zz
+        integer, parameter :: ns = 16
+        real(dp) :: sx(ns), sw(ns), pr, pz, prt, pzt, rg, zg, rgt, zgt, dr, dz, tr, tz
+        real(dp) :: xr, jj, f, fr, fz, s, ph, a, gd(3), orient, wa, ra, za, rap, zap
         real(dp), allocatable :: tc(:, :), ts(:, :), xq(:, :), be(:, :), je(:, :, :)
         real(dp), allocatable :: geo(:, :), ca(:), cb(:), cc(:), ce(:)
         integer :: i, j, q, k, idx, npt, st
@@ -1045,69 +1043,53 @@ contains
                     a = map%m(k)*2*pi*(i - 1)/nt - map%n(k)*map%nfp*ph
                     tc(idx, k) = cos(a); ts(idx, k) = sin(a)
                 end do
+                pr = ra + 0.5_dp*(sum(vac%inner_rc*tc(idx, :)) - ra)
+                pz = za + 0.5_dp*(sum(vac%inner_zs*ts(idx, :)) - za)
+                prt = -0.5_dp*sum(map%m*vac%inner_rc*ts(idx, :))
+                pzt = 0.5_dp*sum(map%m*vac%inner_zs*tc(idx, :))
                 rg = sum(vac%rc*tc(idx, :)); zg = sum(vac%zs*ts(idx, :))
                 rgt = -sum(map%m*vac%rc*ts(idx, :)); zgt = sum(map%m*vac%zs*tc(idx, :))
-                geo(:, idx) = [ra, za, rg, zg, rgt, zgt, cos(ph), sin(ph), rap, zap]
+                ! Gamma beyond P on the ray from the centre curve through P,
+                ! so that the shell keeps clear of the filament
+                if ((rg - ra)*(pr - ra) + (zg - za)*(pz - za) <= (pr - ra)**2 + (pz - za)**2) return
+                geo(:, idx) = [pr, pz, prt, pzt, rg, zg, rgt, zgt, cos(ph), sin(ph)]
                 do q = 1, ns
                     s = sx(q)
-                    xq(:, q + (idx - 1)*ns) = [(ra + s*(rg - ra))*cos(ph), &
-                        (ra + s*(rg - ra))*sin(ph), za + s*(zg - za)]
+                    xq(:, q + (idx - 1)*ns) = [(pr + s*(rg - pr))*cos(ph), &
+                        (pr + s*(rg - pr))*sin(ph), pz + s*(zg - pz)]
                 end do
             end do
-        end do
-        ! the cut-off band must lie inside the plasma, or V is no longer the
-        ! true integral up to a constant
-        do idx = 1, npt
-            if (hypot(geo(3, idx) - geo(1, idx), geo(4, idx) - geo(2, idx)) <= 5*vac%core) return
         end do
         call external_jacobian(vac, xq, be, je, st)
         if (st /= 0) return
         wa = 4*pi**2/npt
-        allocate (ca(npt), cb(npt), cc(npt), ce(npt))
-        ca = 0; cb = 0; cc = 0; ce = 0; vol = 0
         orient = 0
         do idx = 1, npt
-            orient = orient + geo(5, idx)*(geo(4, idx) - geo(2, idx)) &
-                - geo(6, idx)*(geo(3, idx) - geo(1, idx))
+            orient = orient + (geo(5, idx) - geo(1, idx))*geo(8, idx) - geo(7, idx)*(geo(6, idx) - geo(2, idx))
         end do
-        orient = sign(1.0_dp, -orient)
+        orient = sign(1.0_dp, orient)
+        allocate (ca(npt), cb(npt), cc(npt), ce(npt))
+        ca = 0; cb = 0; cc = 0; ce = 0; vol = 0
         do idx = 1, npt
-            ra = geo(1, idx); za = geo(2, idx); rg = geo(3, idx); zg = geo(4, idx)
-            rap = geo(9, idx); zap = geo(10, idx)
-            rgt = geo(5, idx); zgt = geo(6, idx)
-            rs = rg - ra; zs_ = zg - za
-            dd = orient*(rs*zgt - rgt*zs_)
+            pr = geo(1, idx); pz = geo(2, idx); prt = geo(3, idx); pzt = geo(4, idx)
+            dr = geo(5, idx) - pr; dz = geo(6, idx) - pz
             do q = 1, ns
                 s = sx(q); k = q + (idx - 1)*ns
-                ! in-plane distance to the centre curve and its gradient
-                rr = ra + s*rs; zz = za + s*zs_
-                d = hypot(rr - ra, zz - za)
-                gd = [(rr - ra)/d, -((rr - ra)*rap + (zz - za)*zap)/(d*rr), (zz - za)/d]
-                gd = [gd(1)*geo(7, idx) - gd(2)*geo(8, idx), gd(1)*geo(8, idx) + gd(2)*geo(7, idx), &
-                    gd(3)]
-                t = (d - vac%core)/(4*vac%core)
-                ! C-infinity step, so the Gauss rule in s converges spectrally
-                if (t <= 0) then
-                    wt = 0; dwt = 0
-                else if (t >= 1) then
-                    wt = 1; dwt = 0
-                else
-                    e1 = exp(-1/t); e2 = exp(-1/(1 - t))
-                    wt = e1/(e1 + e2)
-                    dwt = e1*e2*(1/t**2 + 1/(1 - t)**2)/(e1 + e2)**2/(4*vac%core)
-                end if
-                b2 = 0.5_dp*sum(be(:, k)**2)
-                f = b2*wt
-                gd = matmul(be(:, k), je(:, :, k))*wt + b2*dwt*gd
-                fr = gd(1)*geo(7, idx) + gd(2)*geo(8, idx); fz = gd(3)
-                jj = (ra + s*rs)*s*dd
-                vol = vol + sw(q)*wa*f*jj
+                xr = pr + s*dr
+                tr = prt + s*(geo(7, idx) - prt); tz = pzt + s*(geo(8, idx) - pzt)
+                jj = orient*(dr*tz - tr*dz)
+                f = 0.5_dp*sum(be(:, k)**2)
+                gd = matmul(be(:, k), je(:, :, k))
+                fr = gd(1)*geo(9, idx) + gd(2)*geo(10, idx); fz = gd(3)
+                vol = vol + sw(q)*wa*f*xr*jj
                 if (.not. present(gradient)) cycle
-                ! dV/dR_k = sum (A cos + m B sin), dV/dZ_k = sum (C sin + m E cos)
-                ca(idx) = ca(idx) + sw(q)*wa*(fr*s*jj + f*s*s*dd + orient*f*(ra + s*rs)*s*zgt)
-                cb(idx) = cb(idx) + sw(q)*wa*orient*f*(ra + s*rs)*s*zs_
-                cc(idx) = cc(idx) + sw(q)*wa*(fz*s*jj - orient*f*(ra + s*rs)*s*rgt)
-                ce(idx) = ce(idx) + sw(q)*wa*orient*f*(ra + s*rs)*s*rs
+                ! with delta Gamma_R = cos, delta Gamma_R,theta = -m sin (and
+                ! sin, m cos for Z): X moves by s delta, R_s by delta and
+                ! R_theta by s delta_theta
+                ca(idx) = ca(idx) + sw(q)*wa*(fr*s*xr*jj + f*s*jj + orient*f*xr*tz)
+                cb(idx) = cb(idx) + sw(q)*wa*orient*f*xr*s*dz
+                cc(idx) = cc(idx) + sw(q)*wa*(fz*s*xr*jj - orient*f*xr*tr)
+                ce(idx) = ce(idx) + sw(q)*wa*orient*f*xr*s*dr
             end do
         end do
         if (present(gradient)) then
@@ -1158,28 +1140,6 @@ contains
         end function
     end subroutine
 
-    real(dp) function closest_approach(vac, map) result(dmin)
-        ! smallest in-plane distance of Gamma to the centre curve on a 64 x 64
-        ! grid of a period
-        type(sf_vacuum_t), intent(in) :: vac
-        type(sf_map_t), intent(in) :: map
-        real(dp) :: ph, ra, za, rap, zap, a, rg, zg
-        integer :: i, j, k
-        dmin = huge(1.0_dp)
-        do j = 1, 64
-            ph = 2*pi*(j - 1)/(64*vac%nfp)
-            call centre_at(vac, ph, ra, za, rap, zap)
-            do i = 1, 64
-                rg = 0; zg = 0
-                do k = 1, map%nmode
-                    a = map%m(k)*2*pi*(i - 1)/64 - map%n(k)*map%nfp*ph
-                    rg = rg + vac%rc(k)*cos(a); zg = zg + vac%zs(k)*sin(a)
-                end do
-                dmin = min(dmin, hypot(rg - ra, zg - za))
-            end do
-        end do
-    end function
-
     pure subroutine centre_at(vac, phi, r, z, rp, zp)
         ! the centre curve and its phi derivatives
         type(sf_vacuum_t), intent(in) :: vac
@@ -1198,11 +1158,10 @@ contains
         ! constant: W_v = 1/2 int_ext |B_e + grad u|^2 = W_inf + E - V with
         !     E = -1/2 oint u B_e . n dA,    V = 1/2 int_plasma |B_e|^2 dV,
         ! u the exterior Neumann potential (du/dn = -B_e . n) of the Nystrom
-        ! solve on the uniform grid of Gamma. V is cut off around the filament
-        ! (sf_vacuum_t%core) and swept from the filament to Gamma, X = A(phi)
-        ! + s (Gamma - A), s on Gauss points: a signed integral, exact for any
-        ! Gamma that winds once around the filament, and a function of Gamma
-        ! only. value = E - V and its exact gradient over the boundary R
+        ! solve on the uniform grid of Gamma. V is taken over the shell between
+        ! a fixed inner surface around the filament and Gamma (swept_volume):
+        ! a signed integral, a function of Gamma only, and the true V less a
+        ! constant. value = E - V and its exact gradient over the boundary R
         ! (1:nmode) and Z (nmode+1:2 nmode) coefficients, E by the adjoint of
         ! (1/2 - K) u = -S g. The free-boundary functional is W_p - value.
         type(sf_vacuum_t), intent(inout) :: vac
@@ -1312,15 +1271,15 @@ contains
     end subroutine
 
     subroutine vacuum_rebase(self, map)
-        ! the core of the volume term and the Nystrom grid from the boundary of
-        ! map, both fixed until the next rebase: within one minimisation V
-        ! changes only by a constant while the band stays inside the plasma,
-        ! and the discrete energy stays a smooth function
+        ! the inner surface of the volume term and the Nystrom grid from the
+        ! boundary of map, both fixed until the next rebase: within one
+        ! minimisation V changes only by a constant, and the discrete energy
+        ! stays a smooth function
         class(sf_vacuum_t), intent(inout) :: self
         type(sf_map_t), intent(in) :: map
         integer :: nt, np
         self%rc = map%y(map%nbasis, :, SF_R); self%zs = map%y(map%nbasis, :, SF_Z)
-        self%core = 0.1_dp*closest_approach(self, map)
+        self%inner_rc = self%rc; self%inner_zs = self%zs
         self%grid_run = 0
         call nystrom_grid(self, map, nt, np)
         self%grid_run = [nt, np]
