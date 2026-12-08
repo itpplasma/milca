@@ -113,15 +113,17 @@ program test_spline_fourier_map
     ! 5. Newton from the initial map converges, and both lambda forms reach
     !    the same energy up to their different discrete spaces;
     ! 6. the fold check flags a map that is positive at every Gauss point but
-    !    folds between two of them, and passes the unfolded map;
+    !    folds between two of them, and passes the unfolded map; the fold
+    !    barrier on the points of the fold check: its Taylor remainders with
+    !    the exact gradient and Hessian fall as h^2 and h^3;
     ! 7. the stationary Newton (band LU on indefinite Hessians), harmonic
     !    lambda, from a perturbed map where the Hessian is indefinite reaches
     !    the minimiser's state;
     ! 8. the free-boundary angle remap restores the reference spacing;
     ! 9. the free-boundary Newton converges with a bordered parameter whose
     !    own correction raises the merit;
-    ! 10. the free-boundary trust-region Newton (fortopt) on the energy W + e
-    !    ends where its gradient vanishes, quadratically;
+    ! 10. the free-boundary trust-region Newton (fortopt) on the energy W + e,
+    !    along the fold barrier path, ends where its gradient vanishes;
     ! 11. on the gauge slice of least spectral width (Riemannian trust region
     !    with retraction) it ends on the slice, c = 0, where the gradient is
     !    normal to it: g = -A^T mu with the multipliers fitted here;
@@ -138,7 +140,7 @@ program test_spline_fourier_map
         sf_map_eliminate_lambda, sf_map_point, sf_map_solve, sf_map_report_t, SF_OK, &
         SF_LAMBDA, sf_map_fold_check, sf_map_solve_stationary, sf_map_compose, sf_map_set_gauge, &
         sf_gauge_basis, &
-        sf_gauge_retract, sf_gauge_quality
+        sf_gauge_retract, sf_gauge_quality, sf_map_barrier_points
     use milca_ideal_seed_3d, only: toroidal_profile_t
     use sf_map_test_force, only: spring_t
     use milca_spline_fourier_trust, only: sf_trust_solve, sf_trust_problem_t, sf_trust_init, &
@@ -182,6 +184,7 @@ program test_spline_fourier_map
         call check_hessian(.false.)
     end do
     call check_fold()
+    call check_barrier()
     call check_relaxed_status()
     call check_relabel()
     call check_bordered()
@@ -358,6 +361,48 @@ contains
         end do
     end function
 
+    subroutine check_barrier()
+        ! B = sum_q w_q (-log J_q) on the points of the fold check, at a tenth
+        ! of the generic perturbation of the free-boundary map (the full one
+        ! folds between Gauss points): the remainders of its first- and
+        ! second-order Taylor models along a direction d fall by 2^2 and 2^3
+        ! when h halves.
+        type(sf_map_t) :: bm
+        real(dp), allocatable :: g(:, :, :), d(:, :, :), hd(:, :, :), y0(:, :, :)
+        real(dp) :: b0, bh, r1(4), r2(4), step, bound
+        logical :: folded
+        integer :: k
+        call setup(.true.)
+        map%fixed(map%nbasis, :, 1:2) = .false.
+        map%fixed(map%nbasis, 1, 2) = .true.
+        y0 = map%y
+        call perturb()
+        map%y = y0 + 0.1_dp*(map%y - y0)
+        call sf_map_fold_check(map, folded, bound)
+        if (folded) error stop 'barrier test: the state folds'
+        call sf_map_barrier_points(map, bm, status)
+        if (status /= SF_OK) error stop 'barrier points'
+        allocate (g(map%nbasis, map%nmode, 3))
+        call sf_map_energy(bm, b0, status, gradient=g)
+        if (status /= SF_OK) error stop 'barrier'
+        d = direction(.false.)
+        d(:, :, SF_LAMBDA) = 0
+        hd = hessian_action(bm, d, .false.)
+        do k = 1, 4
+            step = 1.0e-3_dp*0.5_dp**(k - 1)
+            bm%y = map%y + step*d
+            call sf_map_energy(bm, bh, status)
+            r1(k) = abs(bh - b0 - step*sum(g*d))
+            r2(k) = abs(bh - b0 - step*sum(g*d) - 0.5_dp*step**2*sum(d*hd))
+        end do
+        print '(a,3f7.3,a,3f7.3)', '  barrier Taylor orders: first', log(r1(1:3)/r1(2:4))/log(2.0_dp), &
+            ', second', log(r2(1:3)/r2(2:4))/log(2.0_dp)
+        call verdict('barrier: first-order remainder order - 2', &
+            abs(log(r1(3)/r1(4))/log(2.0_dp) - 2), 0.05_dp)
+        call verdict('barrier: second-order remainder order - 3', &
+            abs(log(r2(3)/r2(4))/log(2.0_dp) - 3), 0.1_dp)
+    end subroutine
+
     subroutine check_relabel()
         ! Free-boundary angle remap (sf_gauge_retract): at the reference it
         ! changes nothing; after theta -> theta + 0.3 sin theta through all
@@ -497,7 +542,9 @@ contains
             res%iterations, ', rejected ', res%rejected, ', |g| interior, P^T g boundary ', &
             ginterior, gboundary
         call verdict('trust: status (0: converged)', real(res%status, dp), 0.0_dp)
-        call verdict('trust: iterations above 6', real(res%iterations - 6, dp), 0.0_dp)
+        ! six stages of the fold barrier path and the last at mu = 0, from one
+        ! to two Newton steps each
+        call verdict('trust: iterations above 12', real(res%iterations - 12, dp), 0.0_dp)
         call verdict('trust: |g| interior and P^T g boundary over P^T g at the start', &
             max(ginterior, gboundary)/maxval(abs(gb0)), 1e-9_dp)
     end subroutine
@@ -678,7 +725,7 @@ contains
         real(dp) :: d(map%nbasis, map%nmode, 3), hd(map%nbasis, map%nmode, 3)
         real(dp) :: fd(map%nbasis, map%nmode, 3)
         d = direction(lambda_only)
-        hd = hessian_action(d, lambda_only)
+        hd = hessian_action(map, d, lambda_only)
         fd = (4*gradient_difference(d, h) - gradient_difference(d, 2*h))/3
         where (map%fixed) fd = 0
         if (lambda_only) fd(:, :, 1:2) = 0
@@ -691,33 +738,34 @@ contains
         end if
     end subroutine
 
-    function hessian_action(d, lambda_only) result(hy)
-        ! H d from the band (lower storage), border and corner.
+    function hessian_action(mp, d, lambda_only) result(hy)
+        ! H d from the band (lower storage), border and corner of mp.
+        type(sf_map_t), intent(in) :: mp
         real(dp), intent(in) :: d(:, :, :)
         logical, intent(in) :: lambda_only
-        real(dp) :: hy(map%nbasis, map%nmode, 3)
+        real(dp) :: hy(mp%nbasis, mp%nmode, 3)
         real(dp), allocatable :: ab(:, :), border(:, :), corner(:, :), x(:), y(:)
         integer :: nb, nv, n, kd, row, col, slot, k, f
-        nb = merge(1, map%nband, lambda_only .and. .not. map%harmonic)
-        nv = nb*map%nmode
-        n = map%nbasis*nv
-        kd = (map%degree + 1)*nv - 1
-        allocate (ab(kd + 1, n), x(n), y(n), border(n, map%nmode), corner(map%nmode, map%nmode))
+        nb = merge(1, mp%nband, lambda_only .and. .not. mp%harmonic)
+        nv = nb*mp%nmode
+        n = mp%nbasis*nv
+        kd = (mp%degree + 1)*nv - 1
+        allocate (ab(kd + 1, n), x(n), y(n), border(n, mp%nmode), corner(mp%nmode, mp%nmode))
         hy = 0
-        if (map%harmonic) then
-            call sf_map_hessian(map, ab, lambda_only, border, corner)
+        if (mp%harmonic) then
+            call sf_map_hessian(mp, ab, lambda_only, border, corner)
             if (lambda_only) then
                 hy(1, :, SF_LAMBDA) = matmul(corner, d(1, :, SF_LAMBDA))
                 hy(1, 1, SF_LAMBDA) = 0
                 return
             end if
         else
-            call sf_map_hessian(map, ab, lambda_only)
+            call sf_map_hessian(mp, ab, lambda_only)
         end if
-        do slot = 1, map%nbasis
+        do slot = 1, mp%nbasis
             do f = merge(3, 1, nb == 1), merge(3, nb, nb == 1)
-                do k = 1, map%nmode
-                    x(slot_index(nb, slot, k, f)) = d(slot, k, f)
+                do k = 1, mp%nmode
+                    x(slot_index(mp, nb, slot, k, f)) = d(slot, k, f)
                 end do
             end do
         end do
@@ -728,26 +776,27 @@ contains
                 if (row /= col) y(col) = y(col) + ab(1 + row - col, col)*x(row)
             end do
         end do
-        if (map%harmonic) y = y + matmul(border, d(1, :, SF_LAMBDA))
-        do slot = 1, map%nbasis
+        if (mp%harmonic) y = y + matmul(border, d(1, :, SF_LAMBDA))
+        do slot = 1, mp%nbasis
             do f = merge(3, 1, nb == 1), merge(3, nb, nb == 1)
-                do k = 1, map%nmode
-                    if (.not. map%fixed(slot, k, f)) hy(slot, k, f) = y(slot_index(nb, slot, k, f))
+                do k = 1, mp%nmode
+                    if (.not. mp%fixed(slot, k, f)) hy(slot, k, f) = y(slot_index(mp, nb, slot, k, f))
                 end do
             end do
         end do
-        if (map%harmonic) then
+        if (mp%harmonic) then
             hy(1, :, SF_LAMBDA) = matmul(transpose(border), x) + matmul(corner, d(1, :, SF_LAMBDA))
             hy(1, 1, SF_LAMBDA) = 0
         end if
     end function
 
-    integer function slot_index(nb, slot, k, f)
+    integer function slot_index(mp, nb, slot, k, f)
+        type(sf_map_t), intent(in) :: mp
         integer, intent(in) :: nb, slot, k, f
         if (nb == 1) then
-            slot_index = (slot - 1)*map%nmode + k
+            slot_index = (slot - 1)*mp%nmode + k
         else
-            slot_index = sf_map_dof(map, slot, k, f)
+            slot_index = sf_map_dof(mp, slot, k, f)
         end if
     end function
 
