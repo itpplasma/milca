@@ -380,6 +380,41 @@ iterates that converge rebase finitely often, and the convergence theorems of
 the trust region (Nocedal and Wright, Theorems 4.5, 4.6 and 4.9) hold for the
 last $F_c$.
 
+### Pressure continuation
+
+At finite pressure the energy solve from the vacuum flux surface
+(`free_solver = 'trust'`, `free_start = 'flux_surface'`, `free_continuation`,
+all defaults with the trust region) starts at zero pressure and follows the
+minimisers $x(\tau)$ of
+
+$$F(x;\tau)=W_I(x;\tau p)+e(x),\qquad \tau:0\to1. \tag{P1}$$
+
+$W_I$ is affine in $\tau$ at fixed $x$, and its minimisers in $(\lambda,\chi)$
+do not depend on $p$, so the derivative of the gradient is the exact difference
+
+$$g_\tau=\partial_\tau\nabla F=\nabla F(x;\tau+1)-\nabla F(x;\tau). \tag{P2}$$
+
+On the slice $c(x)=0$ with Jacobian $A$, least-squares multipliers $\mu$ and
+$K=\nabla^2F+\sum_j\mu_j\nabla^2c_j$, the derivative of the optimality
+conditions $\nabla F+A^T\mu=0$, $c=0$ gives the tangent
+
+$$\begin{pmatrix}K&A^T\\A&0\end{pmatrix}\begin{pmatrix}\dot x\\\dot\nu\end{pmatrix}=\begin{pmatrix}-g_\tau\\0\end{pmatrix},\qquad \dot x=-K_\rho^{-1}(g_\tau+A^T\dot\nu),\quad \dot\nu=-(AK_\rho^{-1}A^T)^{-1}AK_\rho^{-1}g_\tau, \tag{P3}$$
+
+$K_\rho=K+\rho A^TA$ with the least $\rho\in\{0,\rho_0,10\rho_0,\dots\}$ that
+makes it positive definite (`sf_trust_tangent`). $K_\rho\dot x=K\dot x$ for
+$A\dot x=0$, so $\rho$ does not change $\dot x$. If no $\rho$ up to $10^5\rho_0$
+does, $K$ has a negative or zero direction on the null space of $A$: the state
+is no strict minimum, and the continuation stops there with that diagnosis.
+Otherwise the predictor $x+\Delta\tau\,\dot x$ starts the trust region at
+$\tau+\Delta\tau$, solved to $10^{-6}$ of the gradient scale before the
+last step. $\Delta\tau$ starts at $\frac14$, doubles after a corrector of at
+most 8 steps (up to $\frac12$) and halves after a failed one.
+
+The predictor error is $O(\Delta\tau^2)$: on the spring boundary of
+`spline_fourier_map_derivatives` the remainder $|x(\tau+t)-x(\tau)-t\dot x|$
+falls as $t^{2.00}$ for $t=0.04$ to $0.01$, against $t^{1.00}$ for
+$|x(\tau+t)-x(\tau)|$.
+
 ### Convergence statement of the pressure-balance Newton
 
 The run prints, and `summary.json` holds as `boundary_correction_m` and
