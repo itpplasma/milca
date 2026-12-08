@@ -11,8 +11,19 @@ module milca_spline_fourier_trust
     !! y_b = y_ref + P z, P the null space of the relabelling rows there
     !! (sf_gauge_basis). The model Hessian is the exact Hessian of W reduced
     !! over lambda plus the symmetric part of the boundary stiffness.
+    !!
+    !! slice: the boundary coefficients are free and the angle is fixed by
+    !! the stationarity of the spectral width, c_j = dM/d eta_j = 0 for the
+    !! relabelling theta -> theta + eta_j sin(alpha_j), M = sum m^4 (R^2 +
+    !! Z^2), with linear polar rows for the m = 0 relabellings. The Riemannian
+    !! trust region of fortopt moves on that slice: every trial point is
+    !! projected back onto it by Gauss-Newton on c (retract), so the
+    !! relabelling freedom is gone without weight, penalty or bias.
     use, intrinsic :: iso_fortran_env, only: dp => real64
-    use fortopt_smooth_problem, only: smooth_problem_t, OPT_OK, OPT_DOMAIN, OPT_FAILED
+    use fortopt_smooth_problem, only: OPT_OK, OPT_DOMAIN, OPT_FAILED
+    use fortopt_constrained_problem, only: constrained_problem_t
+    use fortopt_equality_trust_region, only: equality_trust_region, &
+        equality_trust_region_options_t, equality_trust_region_result_t
     use fortopt_trust_region, only: trust_region_newton, trust_region_options_t, &
         trust_region_result_t, TR_CONVERGED
     use milca_spline_fourier_map, only: sf_map_t, sf_boundary_force_t, sf_map_dof, &
@@ -23,12 +34,17 @@ module milca_spline_fourier_trust
     private
     public :: sf_trust_problem_t, sf_trust_init, sf_trust_solve
 
-    type, extends(smooth_problem_t) :: sf_trust_problem_t
+    type, extends(constrained_problem_t) :: sf_trust_problem_t
         type(sf_map_t) :: map
         class(sf_boundary_force_t), pointer :: boundary => null()
         integer :: n = 0, kd = 0, nm = 0, keep = 0
         ! print the stage at which an evaluation fails
         logical :: talk = .false.
+        ! the gauge slice of least spectral width instead of the frozen gauge;
+        ! map grid tables of the modes, the spectral width at the start
+        logical :: slice = .false.
+        real(dp), allocatable :: tc(:, :), ts(:, :)
+        real(dp) :: width0 = 1, yref_r10 = 0, yref_z10 = 0
         ! frozen gauge basis tgauge = [P, 0], boundary dofs gidx and their
         ! reference values yref
         real(dp), allocatable :: tgauge(:, :), yref(:)
@@ -36,7 +52,7 @@ module milca_spline_fourier_trust
         ! model: band ab (gauge variables), lambda border and corner, the
         ! corner's Cholesky factor; factor of B + shift D with its Schur
         ! complement; D = |diag ab|
-        real(dp), allocatable :: ab(:, :), border(:, :), corner(:, :), cfac(:, :)
+        real(dp), allocatable :: ab(:, :), border(:, :), corner(:, :), cfac(:, :), ab_base(:, :)
         real(dp), allocatable :: fac(:, :), ay(:, :), schur(:, :), d(:)
     contains
         procedure :: evaluate => trust_evaluate
@@ -45,6 +61,11 @@ module milca_spline_fourier_trust
         procedure :: solve => trust_solve
         procedure :: apply => trust_apply
         procedure :: scaling => trust_scaling
+        procedure :: constraint_count => slice_count
+        procedure :: constraints => slice_constraints
+        procedure :: constraint_jacobian => slice_jacobian
+        procedure :: constraint_curvature => slice_curvature
+        procedure :: retract => slice_retract
     end type
 
     interface
@@ -70,6 +91,12 @@ module milca_spline_fourier_trust
             real(dp), intent(inout) :: a(lda, *)
             integer, intent(out) :: info
         end subroutine
+        subroutine dgesv(n, nrhs, a, lda, ipiv, b, ldb, info)
+            import :: dp
+            integer, intent(in) :: n, nrhs, lda, ldb
+            real(dp), intent(inout) :: a(lda, *), b(ldb, *)
+            integer, intent(out) :: ipiv(*), info
+        end subroutine
         subroutine dpotrs(uplo, n, nrhs, a, lda, b, ldb, info)
             import :: dp
             character, intent(in) :: uplo
@@ -82,15 +109,18 @@ module milca_spline_fourier_trust
 
 contains
 
-    subroutine sf_trust_init(problem, map, boundary, x, status)
+    subroutine sf_trust_init(problem, map, boundary, x, status, slice)
         !! The problem at the free boundary of map (harmonic lambda), the
-        !! gauge frozen at its boundary, and the start vector x.
+        !! gauge frozen at its boundary or, with slice, the boundary free on
+        !! the slice of least spectral width, and the start vector x.
         type(sf_trust_problem_t), intent(out) :: problem
         type(sf_map_t), intent(in) :: map
         class(sf_boundary_force_t), target, intent(in) :: boundary
         real(dp), allocatable, intent(out) :: x(:)
         integer, intent(out) :: status
-        integer :: slot, f, k
+        logical, intent(in), optional :: slice
+        integer :: slot, f, k, it, ip, q, i
+        real(dp) :: a
         status = SF_BAD_INPUT
         if (.not. map%harmonic) return
         problem%map = map
@@ -99,6 +129,34 @@ contains
         problem%n = map%nbasis*map%nband*map%nmode
         problem%kd = (map%degree + 1)*map%nband*map%nmode - 1
         call sf_gauge_basis(problem%map, problem%tgauge, problem%gidx, problem%keep)
+        if (present(slice)) problem%slice = slice
+        if (problem%slice) then
+            ! all boundary coefficients free: the identity in place of the gauge
+            problem%keep = size(problem%gidx)
+            problem%tgauge = 0
+            do i = 1, problem%keep
+                problem%tgauge(i, i) = 1
+            end do
+            allocate (problem%tc(map%ntheta*map%nphi, map%nmode), &
+                problem%ts(map%ntheta*map%nphi, map%nmode))
+            do ip = 1, map%nphi
+                do it = 1, map%ntheta
+                    q = it + (ip - 1)*map%ntheta
+                    do k = 1, map%nmode
+                        a = map%m(k)*map%theta(it) - map%n(k)*map%nfp*map%phi(ip)
+                        problem%tc(q, k) = cos(a); problem%ts(q, k) = sin(a)
+                    end do
+                end do
+            end do
+            problem%width0 = max(sum(real(map%m, dp)**4*(map%y(map%nbasis, :, SF_R)**2 &
+                + map%y(map%nbasis, :, SF_Z)**2)), tiny(1.0_dp))
+            do k = 1, map%nmode
+                if (map%m(k) == 1 .and. map%n(k) == 0) then
+                    problem%yref_r10 = map%y(map%nbasis, k, SF_R)
+                    problem%yref_z10 = map%y(map%nbasis, k, SF_Z)
+                end if
+            end do
+        end if
         allocate (x(problem%n))
         do slot = 1, map%nbasis
             do f = 1, map%nband
@@ -116,33 +174,53 @@ contains
         status = SF_OK
     end subroutine
 
-    subroutine sf_trust_solve(map, boundary, options, result, status, restarts)
+    subroutine sf_trust_solve(map, boundary, options, result, status, restarts, slice)
         !! Trust-region Newton from map; map holds the solution on return. A
         !! run that ends unconverged after accepted steps is restarted with
         !! the gauge frozen anew and the boundary term rebased, after the
         !! angle is remapped to the reference density (sf_gauge_retract) when
         !! the spacing fell below half of the reference's; restarts counts
-        !! them.
+        !! them. slice: the Riemannian trust region on the gauge slice of
+        !! least spectral width (no remap).
         type(sf_map_t), intent(inout) :: map
         class(sf_boundary_force_t), target, intent(inout) :: boundary
         type(trust_region_options_t), intent(in) :: options
         type(trust_region_result_t), intent(out) :: result
         integer, intent(out) :: status
         integer, intent(out), optional :: restarts
+        logical, intent(in), optional :: slice
         type(sf_trust_problem_t) :: problem
+        type(equality_trust_region_options_t) :: eopt
+        type(equality_trust_region_result_t) :: epart
+        logical :: on_slice
         type(trust_region_result_t) :: part
         real(dp), allocatable :: x(:)
         real(dp) :: quality
         integer :: run, iterations, evaluations, gradients, rejected
         if (.not. allocated(map%gauge_ref)) call sf_map_set_gauge(map)
+        on_slice = .false.
+        if (present(slice)) on_slice = slice
+        eopt%gradient_tolerance = options%gradient_tolerance
+        eopt%relative_tolerance = options%relative_tolerance
+        eopt%max_iterations = options%max_iterations
+        eopt%verbose = options%verbose
         iterations = 0; evaluations = 0; gradients = 0; rejected = 0
         if (present(restarts)) restarts = 0
         do run = 1, 20
             call boundary%rebase(map)
-            call sf_trust_init(problem, map, boundary, x, status)
+            call sf_trust_init(problem, map, boundary, x, status, on_slice)
             if (status /= SF_OK) return
             problem%talk = options%verbose
-            call trust_region_newton(problem, x, options, part)
+            if (on_slice) then
+                call equality_trust_region(problem, x, eopt, epart)
+                part%status = epart%status; part%iterations = epart%iterations
+                part%evaluations = epart%evaluations; part%gradients = epart%gradients
+                part%rejected = epart%rejected; part%f = epart%f
+                part%gradient_norm = epart%gradient_norm
+                part%factorizations = epart%factorizations
+            else
+                call trust_region_newton(problem, x, options, part)
+            end if
             call to_map(problem, x)
             call sf_map_eliminate_lambda(problem%map, status)
             map = problem%map
@@ -154,7 +232,7 @@ contains
                 ' status ', part%status, ', spacing quality ', quality
             ! a run without an accepted step is not repeated
             if (part%rejected >= part%iterations) exit
-            if (quality < 0.5_dp) then
+            if (.not. on_slice .and. quality < 0.5_dp) then
                 call sf_gauge_retract(map)
                 call sf_map_eliminate_lambda(map, status)
                 if (status /= SF_OK) exit
@@ -276,6 +354,7 @@ contains
         if (info /= 0) return
         self%d = abs(self%ab(1, :))
         self%d = max(self%d, 1.0e-12_dp*maxval(self%d), tiny(1.0_dp))
+        self%ab_base = self%ab
         status = OPT_OK
     end subroutine
 
@@ -333,6 +412,229 @@ contains
         t = matmul(transpose(self%border), v)
         call dpotrs('L', self%nm, 1, self%cfac, self%nm, t, self%nm, info)
         bv = bv - matmul(self%border, t)
+    end subroutine
+
+    integer function slice_count(self) result(m)
+        ! one constraint per relabelling mode sin(m theta - n nfp phi), all
+        ! modes but (0, 0)
+        class(sf_trust_problem_t), intent(inout) :: self
+        m = merge(self%nm - 1, 0, self%slice)
+    end function
+
+    subroutine slice_fields(self, rt, zt, ha, hb, w)
+        ! on the map grid: R_theta, Z_theta of the boundary and the weighted
+        ! syntheses A = sum (2/npt) m^4 R_k cos, B = sum (2/npt) m^4 Z_k sin
+        class(sf_trust_problem_t), intent(in) :: self
+        real(dp), allocatable, intent(out) :: rt(:), zt(:), ha(:), hb(:), w(:)
+        real(dp), allocatable :: yr(:), yz(:)
+        integer :: npt
+        npt = size(self%tc, 1)
+        yr = self%map%y(self%map%nbasis, :, SF_R); yz = self%map%y(self%map%nbasis, :, SF_Z)
+        w = 2*real(self%map%m, dp)**4/(npt*self%width0)
+        rt = -matmul(self%ts, self%map%m*yr); zt = matmul(self%tc, self%map%m*yz)
+        ha = matmul(self%tc, w*yr); hb = matmul(self%ts, w*yz)
+    end subroutine
+
+    subroutine slice_constraints(self, x, c, status)
+        class(sf_trust_problem_t), intent(inout) :: self
+        real(dp), intent(in) :: x(:)
+        real(dp), intent(out) :: c(:)
+        integer, intent(out) :: status
+        call to_map(self, x)
+        call slice_constraints_map(self, c)
+        status = OPT_OK
+    end subroutine
+
+    subroutine slice_constraints_map(self, c)
+        ! c_j = dM/d eps of the spectral width M = sum m^4 (R^2 + Z^2)/M_0
+        ! under theta -> theta + eps sin(alpha_j): 2 sum_q sin alpha_j
+        ! (R_theta A + Z_theta B)
+        ! For the m = 0 relabellings theta -> theta + eps sin(n nfp phi) M is
+        ! stationary to first order (they only rotate power within each m),
+        ! so their rows fix the angle origin per plane instead by the linear
+        ! polar condition of VMEC's m = 1 constraint, R_(1,n) - R_(1,-n) +
+        ! Z_(1,n) - Z_(1,-n) = 0, scaled by |R_(1,0)| + |Z_(1,0)|.
+        class(sf_trust_problem_t), intent(inout) :: self
+        real(dp), intent(out) :: c(:)
+        real(dp), allocatable :: rt(:), zt(:), ha(:), hb(:), w(:)
+        integer :: j, kp, km
+        real(dp) :: sc
+        call slice_fields(self, rt, zt, ha, hb, w)
+        c = 2*matmul(transpose(self%ts(:, 2:)), rt*ha + zt*hb)
+        sc = polar_scale(self)
+        do j = 2, self%nm
+            if (self%map%m(j) /= 0) cycle
+            call polar_modes(self, self%map%n(j), kp, km)
+            c(j - 1) = 0
+            if (kp > 0) c(j - 1) = c(j - 1) + (self%map%y(self%map%nbasis, kp, SF_R) &
+                + self%map%y(self%map%nbasis, kp, SF_Z))/sc
+            if (km > 0) c(j - 1) = c(j - 1) - (self%map%y(self%map%nbasis, km, SF_R) &
+                + self%map%y(self%map%nbasis, km, SF_Z))/sc
+        end do
+    end subroutine
+
+    real(dp) function polar_scale(self) result(sc)
+        class(sf_trust_problem_t), intent(in) :: self
+        integer :: k
+        sc = 0
+        do k = 1, self%nm
+            if (self%map%m(k) == 1 .and. self%map%n(k) == 0) sc = abs(self%yref_r10) + abs(self%yref_z10)
+        end do
+        sc = max(sc, tiny(1.0_dp))
+    end function
+
+    subroutine polar_modes(self, n, kp, km)
+        ! the modes (1, n) and (1, -n), 0 where absent
+        class(sf_trust_problem_t), intent(in) :: self
+        integer, intent(in) :: n
+        integer, intent(out) :: kp, km
+        integer :: k
+        kp = 0; km = 0
+        do k = 1, self%nm
+            if (self%map%m(k) /= 1) cycle
+            if (self%map%n(k) == n) kp = k
+            if (self%map%n(k) == -n) km = k
+        end do
+    end subroutine
+
+    subroutine slice_jacobian(self, x, a, status)
+        class(sf_trust_problem_t), intent(inout) :: self
+        real(dp), intent(in) :: x(:)
+        real(dp), intent(out) :: a(:, :)
+        integer, intent(out) :: status
+        call to_map(self, x)
+        call slice_jacobian_map(self, a)
+        status = OPT_OK
+    end subroutine
+
+    subroutine slice_jacobian_map(self, a)
+        class(sf_trust_problem_t), intent(inout) :: self
+        real(dp), intent(out) :: a(:, :)
+        real(dp), allocatable :: rt(:), zt(:), ha(:), hb(:), w(:), dr(:, :), dz(:, :)
+        integer :: i, q, k, fl, l, j, kp, km
+        call slice_fields(self, rt, zt, ha, hb, w)
+        ! d(R_theta A)/dR_l = -m_l sin_l A + R_theta w_l cos_l, likewise for Z
+        allocate (dr(size(rt), self%nm), dz(size(rt), self%nm))
+        do l = 1, self%nm
+            dr(:, l) = -self%map%m(l)*self%ts(:, l)*ha + rt*w(l)*self%tc(:, l)
+            dz(:, l) = self%map%m(l)*self%tc(:, l)*hb + zt*w(l)*self%ts(:, l)
+        end do
+        dr = 2*matmul(transpose(self%ts(:, 2:)), dr)
+        dz = 2*matmul(transpose(self%ts(:, 2:)), dz)
+        ! the polar rows (constant)
+        do j = 2, self%nm
+            if (self%map%m(j) /= 0) cycle
+            call polar_modes(self, self%map%n(j), kp, km)
+            dr(j - 1, :) = 0; dz(j - 1, :) = 0
+            if (kp > 0) then
+                dr(j - 1, kp) = 1/polar_scale(self); dz(j - 1, kp) = 1/polar_scale(self)
+            end if
+            if (km > 0) then
+                dr(j - 1, km) = -1/polar_scale(self); dz(j - 1, km) = -1/polar_scale(self)
+            end if
+        end do
+        a = 0
+        do i = 1, size(self%gidx)
+            q = self%gidx(i) - 1
+            k = mod(q, self%nm) + 1
+            fl = mod(q/self%nm, self%map%nband) + 1
+            if (fl == SF_R) then
+                a(:, self%gidx(i)) = dr(:, k)
+            else
+                a(:, self%gidx(i)) = dz(:, k)
+            end if
+        end do
+    end subroutine
+
+    subroutine slice_curvature(self, mu, rho, status)
+        ! The band becomes the Hessian's (ab_base) plus, on the boundary block,
+        ! sum_j mu_j hess c_j + rho A^T A: with s(q) =
+        ! sum_j mu_j sin alpha_j, H_RR(l, l') = -2 sum s (m_l sin_l w_l' cos_l'
+        ! + m_l' sin_l' w_l cos_l) and H_ZZ(l, l') = 2 sum s (m_l cos_l w_l'
+        ! sin_l' + m_l' cos_l' w_l sin_l)
+        class(sf_trust_problem_t), intent(inout) :: self
+        real(dp), intent(in) :: mu(:), rho
+        integer, intent(out) :: status
+        real(dp), allocatable :: rt(:), zt(:), ha(:), hb(:), w(:), sm(:), p1(:, :), p2(:, :)
+        real(dp), allocatable :: hrr(:, :), hzz(:, :), a(:, :), ata(:, :)
+        integer :: i, j, gi, gj, ki, kj, fi, fj, l
+        status = OPT_OK
+        if (.not. self%slice) return
+        self%ab = self%ab_base
+        allocate (a(self%nm - 1, self%n))
+        call slice_jacobian_map(self, a)
+        ata = rho*matmul(transpose(a(:, self%gidx)), a(:, self%gidx))
+        call slice_fields(self, rt, zt, ha, hb, w)
+        ! the polar rows are linear: no curvature
+        sm = matmul(self%ts(:, 2:), merge(0.0_dp, mu, self%map%m(2:) == 0))
+        allocate (p1(size(sm), self%nm), p2(size(sm), self%nm))
+        do l = 1, self%nm
+            p1(:, l) = sm*self%map%m(l)*self%ts(:, l); p2(:, l) = w(l)*self%tc(:, l)
+        end do
+        hrr = -2*(matmul(transpose(p1), p2) + matmul(transpose(p2), p1))
+        do l = 1, self%nm
+            p1(:, l) = sm*self%map%m(l)*self%tc(:, l); p2(:, l) = w(l)*self%ts(:, l)
+        end do
+        hzz = 2*(matmul(transpose(p1), p2) + matmul(transpose(p2), p1))
+        do j = 1, size(self%gidx)
+            gj = self%gidx(j); kj = mod(gj - 1, self%nm) + 1
+            fj = mod((gj - 1)/self%nm, self%map%nband) + 1
+            do i = 1, size(self%gidx)
+                gi = self%gidx(i); ki = mod(gi - 1, self%nm) + 1
+                fi = mod((gi - 1)/self%nm, self%map%nband) + 1
+                if (gi < gj .or. gi - gj > self%kd) cycle
+                self%ab(1 + gi - gj, gj) = self%ab(1 + gi - gj, gj) + ata(i, j)
+                if (fi /= fj) cycle
+                if (fi == SF_R) then
+                    self%ab(1 + gi - gj, gj) = self%ab(1 + gi - gj, gj) + hrr(ki, kj)
+                else
+                    self%ab(1 + gi - gj, gj) = self%ab(1 + gi - gj, gj) + hzz(ki, kj)
+                end if
+            end do
+        end do
+    end subroutine
+
+    subroutine slice_retract(self, x, status)
+        ! x onto the slice c = 0 by Gauss-Newton projection of the boundary
+        ! coefficients, y_b <- y_b - A_b^T (A_b A_b^T)^-1 c with the exact
+        ! Jacobian, each step shortened until |c| falls (Armijo); quadratic
+        ! near the slice, which makes it a retraction (Absil and Malick 2012)
+        class(sf_trust_problem_t), intent(inout) :: self
+        real(dp), intent(inout) :: x(:)
+        integer, intent(out) :: status
+        real(dp), allocatable :: c(:), ct(:), a(:, :), ab(:, :), s(:, :), z(:), step(:), xt(:)
+        real(dp) :: t
+        integer :: it, ls, m, nb, info
+        integer, allocatable :: piv(:)
+        status = OPT_OK
+        if (.not. self%slice) then
+            status = 3
+            return
+        end if
+        m = self%nm - 1; nb = size(self%gidx)
+        allocate (c(m), ct(m), a(m, self%n), ab(m, nb), s(m, m), z(m), step(nb), piv(m))
+        call slice_constraints(self, x, c, status)
+        do it = 1, 50
+            if (norm2(c) <= 1.0e-13_dp) exit
+            call slice_jacobian(self, x, a, status)
+            ab = a(:, self%gidx)
+            s = matmul(ab, transpose(ab)); z = c
+            call dgesv(m, 1, s, m, piv, z, m, info)
+            if (info /= 0) exit
+            step = -matmul(transpose(ab), z)
+            t = 1
+            do ls = 1, 30
+                xt = x
+                xt(self%gidx) = xt(self%gidx) + t*step
+                call slice_constraints(self, xt, ct, status)
+                if (norm2(ct) <= (1 - 1.0e-4_dp*t)*norm2(c)) exit
+                t = t/2
+            end do
+            if (ls > 30) exit
+            x = xt; c = ct
+        end do
+        call to_map(self, x)
+        status = merge(OPT_OK, OPT_FAILED, norm2(c) <= 1.0e-10_dp)
     end subroutine
 
     subroutine trust_scaling(self, d)
