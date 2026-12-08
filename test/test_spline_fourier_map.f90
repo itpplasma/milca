@@ -13,14 +13,16 @@ program test_spline_fourier_map
     !    folds between two of them, and passes the unfolded map;
     ! 7. the stationary Newton (band LU on indefinite Hessians), harmonic
     !    lambda, from a perturbed map where the Hessian is indefinite reaches
-    !    the minimiser's state.
+    !    the minimiser's state;
+    ! 8. the free-boundary angle remap restores the reference spacing.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_spline_fourier_map, only: sf_relaxed_status, sf_map_report_t, SF_BAD_INPUT, &
         SF_NOT_CONVERGED, SF_FOLDED
     use milca_spline_fourier_map, only: sf_map_t, sf_map_init, sf_map_set_profiles, &
         sf_map_set_boundary, sf_map_initial, sf_map_energy, sf_map_hessian, sf_map_dof, &
         sf_map_eliminate_lambda, sf_map_point, sf_map_solve, sf_map_report_t, SF_OK, &
-        SF_LAMBDA, sf_map_fold_check, sf_map_solve_stationary
+        SF_LAMBDA, sf_map_fold_check, sf_map_solve_stationary, sf_map_compose, sf_map_set_gauge, &
+        sf_gauge_retract, sf_gauge_quality
     use milca_ideal_seed_3d, only: toroidal_profile_t
     implicit none
     real(dp), parameter :: pi = acos(-1.0_dp)
@@ -61,6 +63,7 @@ program test_spline_fourier_map
     end do
     call check_fold()
     call check_relaxed_status()
+    call check_relabel()
     if (failures > 0) error stop 'spline-Fourier map consistency'
 contains
 
@@ -135,6 +138,68 @@ contains
             call sf_map_point(fm, k/4000.0_dp, 0.0_dp, 0.0_dp, x, b, jac, status)
             jm = min(jm, jac)
         end do
+    end function
+
+    subroutine check_relabel()
+        ! Free-boundary angle remap (sf_gauge_retract): at the reference it
+        ! changes nothing; after theta -> theta + 0.3 sin theta through all
+        ! slots (sf_map_compose) the spacing quality min/max |x_theta|/|x0_theta|
+        ! drops, and the retraction restores it to 1 within the fit, with
+        ! the boundary on its old curve within the truncation of map_mpol 3.
+        type(sf_map_t) :: rm
+        real(dp), allocatable :: eta(:), y0(:, :, :)
+        real(dp) :: bunched, restored
+        integer :: k
+        call setup(.true.)
+        rm = map
+        call sf_map_set_gauge(rm)
+        y0 = rm%y
+        call sf_gauge_retract(rm)
+        call verdict('remap at the reference: |dy|', maxval(abs(rm%y - y0)), 1e-13_dp)
+        allocate (eta(rm%nmode))
+        eta = 0
+        do k = 1, rm%nmode
+            if (rm%m(k) == 1 .and. rm%n(k) == 0) eta(k) = 0.3_dp
+        end do
+        call sf_map_compose(rm, eta)
+        bunched = sf_gauge_quality(rm)
+        call sf_gauge_retract(rm)
+        restored = sf_gauge_quality(rm)
+        print '(a,2f8.4)', '  remap: spacing quality bunched, restored: ', bunched, restored
+        call verdict('remap: quality of the bunched map below 0.8', bunched - 0.8_dp, 0.0_dp)
+        call verdict('remap: 1 - restored quality', 1 - restored, 2e-2_dp)
+        call verdict('remap: boundary distance from its old curve', curve_distance(rm, y0), 5e-3_dp)
+    end subroutine
+
+    real(dp) function curve_distance(mp, y0) result(dmax)
+        ! largest distance of the boundary of mp, on a 32 x 4 grid, from the
+        ! boundary y0 of the same modes in the same plane
+        type(sf_map_t), intent(in) :: mp
+        real(dp), intent(in) :: y0(:, :, :)
+        real(dp) :: t, phi, x(2), d
+        integer :: i, j, it
+        dmax = 0
+        do j = 1, 4
+            phi = 2*pi*(j - 1)/(4*mp%nfp)
+            do i = 1, 32
+                t = 2*pi*(i - 1)/32
+                x = surf(mp, mp%y(mp%nbasis, :, 1), mp%y(mp%nbasis, :, 2), t, phi)
+                d = huge(1.0_dp)
+                do it = 0, 3999
+                    d = min(d, norm2(x - surf(mp, y0(mp%nbasis, :, 1), y0(mp%nbasis, :, 2), &
+                        2*pi*it/4000, phi)))
+                end do
+                dmax = max(dmax, d)
+            end do
+        end do
+    end function
+
+    function surf(mp, rc, zs, t, ph) result(xx)
+        ! (R, Z) of the surface (rc, zs) of the map's modes at (theta, phi)
+        type(sf_map_t), intent(in) :: mp
+        real(dp), intent(in) :: rc(:), zs(:), t, ph
+        real(dp) :: xx(2)
+        xx = [sum(rc*cos(mp%m*t - mp%n*mp%nfp*ph)), sum(zs*sin(mp%m*t - mp%n*mp%nfp*ph))]
     end function
 
     subroutine verdict(label, value, tolerance)
