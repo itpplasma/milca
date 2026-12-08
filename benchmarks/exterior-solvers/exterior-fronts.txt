@@ -1,0 +1,619 @@
+ell loops-far sources 0.0073 3.210e-01 alpha nst nh 0.30 16 4 nsrc 2880 fitres 3.466E-01
+ell loops-far sources 0.0086 2.854e-01 alpha nst nh 0.50 16 4 nsrc 3520 fitres 3.287E-01
+ell loops-far sources 0.0092 2.789e-01 alpha nst nh 0.60 16 4 nsrc 4320 fitres 3.326E-01
+ell loops-far sources 0.0119 2.635e-01 alpha nst nh 0.30 24 4 nsrc 4320 fitres 3.049E-01
+ell loops-far sources 0.0135 2.538e-01 alpha nst nh 0.50 24 4 nsrc 5280 fitres 2.929E-01
+ell loops-far sources 0.0140 2.519e-01 alpha nst nh 0.60 24 4 nsrc 6480 fitres 2.880E-01
+ell loops-far sources 0.0172 1.687e-01 alpha nst nh 0.60 16 8 nsrc 5440 fitres 1.841E-01
+ell loops-far sources 0.0301 1.648e-01 alpha nst nh 0.60 16 12 nsrc 8000 fitres 1.780E-01
+ell loops-far sources 0.0311 9.099e-02 alpha nst nh 0.60 24 8 nsrc 8160 fitres 8.212E-02
+ell loops-far sources 0.0520 5.408e-02 alpha nst nh 0.60 32 8 nsrc 10880 fitres 5.378E-02
+ell loops-far sources 0.1102 3.925e-02 alpha nst nh 0.70 32 12 nsrc 16000 fitres 2.813E-02
+ell loops-far sources 0.1104 2.719e-02 alpha nst nh 0.60 32 12 nsrc 16000 fitres 2.412E-02
+ell loops-far sources 0.1994 2.513e-02 alpha nst nh 0.60 32 16 nsrc 21120 fitres 2.236E-02
+ell loops-far sources 0.2718 6.591e-03 alpha nst nh 0.60 48 12 nsrc 24000 fitres 9.171E-03
+ell loops-far sources 0.5044 2.653e-03 alpha nst nh 0.60 48 16 nsrc 31680 fitres 2.242E-03
+ell loops-far sources 0.9566 2.552e-03 alpha nst nh 0.70 64 16 nsrc 42240 fitres 1.729E-03
+ell loops-far sources 1.0446 1.829e-03 alpha nst nh 0.40 64 16 nsrc 42240 fitres 1.526E-03
+ell loops-far sources 2.3184 1.230e-03 alpha nst nh 0.80 64 24 nsrc 62720 fitres 5.317E-04
+ell loops-far sources 2.3272 4.443e-04 alpha nst nh 0.70 64 24 nsrc 62720 fitres 2.101E-04
+ell loops-far sources 2.4258 1.571e-04 alpha nst nh 0.60 64 24 nsrc 62720 fitres 1.121E-04
+ell loops-far sources 4.7447 1.517e-04 alpha nst nh 0.60 64 32 nsrc 83200 fitres 1.025E-04
+ell loops-far sources 5.8109 1.412e-04 alpha nst nh 0.80 96 24 nsrc 94080 fitres 6.691E-05
+ell loops-far sources 5.8400 1.105e-04 alpha nst nh 0.70 96 24 nsrc 94080 fitres 5.366E-05
+ell loops-far sources 5.8651 9.166e-05 alpha nst nh 0.60 96 24 nsrc 94080 fitres 4.520E-05
+ell loops-far sources 5.9838 7.863e-05 alpha nst nh 0.50 96 24 nsrc 94080 fitres 3.978E-05
+ell loops-far sources 6.2764 7.464e-05 alpha nst nh 0.40 96 24 nsrc 94080 fitres 5.083E-05
+ell loops-far sources 11.5559 1.222e-05 alpha nst nh 0.80 96 32 nsrc 124800 fitres 5.673E-06
+ell loops-far sources 11.6158 3.527e-06 alpha nst nh 0.70 96 32 nsrc 124800 fitres 1.748E-06
+ell loops-far sources 11.6754 2.821e-06 alpha nst nh 0.60 96 32 nsrc 124800 fitres 1.692E-06
+ell loops-far sources 30.6535 6.708e-07 alpha nst nh 0.70 96 48 nsrc 186240 fitres 5.630E-07
+ell loops-far nystrom 0.0092 2.257e-01 24 16 params 6.0 12 24 8
+ell loops-far nystrom 0.0117 2.209e-01 24 16 params 0.0 16 40 10
+ell loops-far nystrom 0.0144 8.830e-02 32 21 params 6.0 12 24 8
+ell loops-far nystrom 0.0204 8.583e-02 32 21 params 0.0 16 40 10
+ell loops-far nystrom 0.0741 1.863e-02 48 32 params 6.0 12 24 8
+ell loops-far nystrom 0.0883 1.678e-02 48 32 params 8.0 16 32 10
+ell loops-far nystrom 0.0928 1.670e-02 48 32 params 0.0 16 40 10
+ell loops-far nystrom 0.1271 1.584e-02 48 32 params 12.0 24 48 12
+ell loops-far nystrom 0.1763 5.223e-03 64 42 params 6.0 12 24 8
+ell loops-far nystrom 0.1908 4.146e-03 64 42 params 8.0 16 32 10
+ell loops-far nystrom 0.2003 4.145e-03 64 42 params 0.0 16 40 10
+ell loops-far nystrom 0.2677 3.664e-03 64 42 params 12.0 24 48 12
+ell loops-far nystrom 1.0358 2.528e-04 96 63 params 0.0 16 40 10
+ell loops-far nystrom 1.0411 2.504e-04 96 63 params 8.0 16 32 10
+ell loops-far nystrom 1.2489 1.652e-04 96 63 params 12.0 24 48 12
+ell loops-far nystrom 5.3022 3.772e-05 128 84 params 8.0 16 32 10
+ell loops-far nystrom 5.4353 3.713e-05 128 84 params 0.0 16 40 10
+ell loops-far nystrom 6.0854 1.922e-05 128 84 params 12.0 24 48 12
+ell loops-far nystrom 13.2437 6.612e-06 160 105 params 0.0 16 40 10
+ell loops-far nystrom 13.5486 2.459e-06 160 105 params 12.0 24 48 12
+ell loops-far biest 0.0135 3.562e-01 16 11 digits 4
+ell loops-far biest 0.0146 7.894e-02 32 21 digits 4
+ell loops-far biest 0.0344 7.894e-02 32 21 digits 6
+ell loops-far biest 0.0381 1.445e-02 48 32 digits 4
+ell loops-far biest 0.0741 2.229e-03 64 42 digits 4
+ell loops-far biest 0.1524 2.219e-03 64 42 digits 6
+ell loops-far biest 0.2485 2.219e-03 64 42 digits 8
+ell loops-far biest 0.3033 3.400e-05 96 63 digits 4
+ell loops-far biest 0.4020 3.339e-05 96 63 digits 6
+ell loops-far biest 0.8701 1.316e-05 128 84 digits 4
+ell loops-far biest 1.1478 1.141e-06 128 84 digits 6
+ell loops-far biest 1.4604 1.050e-06 128 84 digits 8
+ell loops-far biest 3.7484 1.048e-06 128 84 digits 10
+ell loops-far nestor 0.0067 1.925e-01 26 16 mpol 10 ntor 6
+ell loops-far nestor 0.0070 1.881e-01 30 16 mpol 12 ntor 6
+ell loops-far nestor 0.0085 1.472e-01 26 20 mpol 10 ntor 8
+ell loops-far nestor 0.0101 1.358e-01 30 20 mpol 12 ntor 8
+ell loops-far nestor 0.0143 9.414e-02 26 28 mpol 10 ntor 12
+ell loops-far nestor 0.0323 2.388e-02 38 28 mpol 16 ntor 12
+ell loops-far nestor 0.0483 2.206e-02 46 28 mpol 20 ntor 12
+ell loops-far nestor 0.0649 1.273e-02 54 28 mpol 24 ntor 12
+ell loops-far nestor 0.1074 8.012e-03 54 36 mpol 24 ntor 16
+ell loops-far nestor 0.2029 5.938e-03 70 36 mpol 32 ntor 16
+ell loops-far nestor 0.4332 5.097e-03 140 72 mpol 32 ntor 16
+ell loops-far nestor 0.5173 1.179e-03 70 52 mpol 32 ntor 24
+ell loops-far nestor 0.9648 1.783e-04 86 52 mpol 40 ntor 24
+ell loops-far nestor 2.3638 1.729e-04 86 68 mpol 40 ntor 32
+ell loops-far nestor 7.3548 1.090e-04 172 136 mpol 40 ntor 32
+ell loops-far nestor 24.0142 1.087e-04 172 200 mpol 40 ntor 48
+ell loops-far nestor-fade 0.0066 1.925e-01 26 16 mpol 10 ntor 6
+ell loops-far nestor-fade 0.0072 1.881e-01 30 16 mpol 12 ntor 6
+ell loops-far nestor-fade 0.0086 1.472e-01 26 20 mpol 10 ntor 8
+ell loops-far nestor-fade 0.0115 1.358e-01 30 20 mpol 12 ntor 8
+ell loops-far nestor-fade 0.0156 1.077e-01 38 20 mpol 16 ntor 8
+ell loops-far nestor-fade 0.0164 9.414e-02 26 28 mpol 10 ntor 12
+ell loops-far nestor-fade 0.0329 2.388e-02 38 28 mpol 16 ntor 12
+ell loops-far nestor-fade 0.0477 2.206e-02 46 28 mpol 20 ntor 12
+ell loops-far nestor-fade 0.0649 1.273e-02 54 28 mpol 24 ntor 12
+ell loops-far nestor-fade 0.1047 8.012e-03 54 36 mpol 24 ntor 16
+ell loops-far nestor-fade 0.1998 5.938e-03 70 36 mpol 32 ntor 16
+ell loops-far nestor-fade 0.4320 5.097e-03 140 72 mpol 32 ntor 16
+ell loops-far nestor-fade 0.5201 1.179e-03 70 52 mpol 32 ntor 24
+ell loops-far nestor-fade 0.9691 1.783e-04 86 52 mpol 40 ntor 24
+ell loops-far nestor-fade 2.3678 1.729e-04 86 68 mpol 40 ntor 32
+ell loops-far nestor-fade 7.3575 1.090e-04 172 136 mpol 40 ntor 32
+ell loops-far nestor-fade 24.0379 1.087e-04 172 200 mpol 40 ntor 48
+qa loops-far sources 0.0158 7.030e-01 alpha nst nh 0.30 16 8 nsrc 3232 fitres 7.109E-01
+qa loops-far sources 0.0200 4.067e-01 alpha nst nh 0.40 16 8 nsrc 3744 fitres 7.011E-01
+qa loops-far sources 0.0210 3.636e-01 alpha nst nh 0.50 16 8 nsrc 4512 fitres 6.986E-01
+qa loops-far sources 0.0252 3.611e-01 alpha nst nh 0.60 16 8 nsrc 5632 fitres 6.943E-01
+qa loops-far sources 0.0414 2.945e-01 alpha nst nh 0.60 16 12 nsrc 5632 fitres 5.470E-01
+qa loops-far sources 0.0530 2.931e-01 alpha nst nh 0.50 16 16 nsrc 4512 fitres 3.740E-01
+qa loops-far sources 0.2440 2.265e-01 alpha nst nh 0.60 32 16 nsrc 11264 fitres 3.746E-01
+qa loops-far sources 0.2473 2.256e-01 alpha nst nh 0.50 32 16 nsrc 9024 fitres 3.715E-01
+qa loops-far sources 1.3134 2.230e-01 alpha nst nh 0.80 48 24 nsrc 33696 fitres 2.234E-01
+qa loops-far sources 1.4192 1.621e-01 alpha nst nh 0.70 48 24 nsrc 22464 fitres 2.102E-01
+qa loops-far sources 2.4716 1.283e-01 alpha nst nh 0.70 48 32 nsrc 24960 fitres 9.904E-02
+qa loops-far sources 4.9175 7.299e-02 alpha nst nh 0.70 64 32 nsrc 33280 fitres 9.405E-02
+qa loops-far sources 36.0168 2.150e-02 alpha nst nh 0.70 96 48 nsrc 74496 fitres 1.838E-02
+qa loops-far nystrom 0.0335 2.559e-01 24 55 params 6.0 12 24 8
+qa loops-far nystrom 0.0416 2.524e-01 24 55 params 0.0 16 40 10
+qa loops-far nystrom 0.0993 1.159e-01 32 73 params 6.0 12 24 8
+qa loops-far nystrom 0.6465 5.596e-02 48 110 params 6.0 12 24 8
+qa loops-far nystrom 0.6520 5.416e-02 48 110 params 8.0 16 32 10
+qa loops-far nystrom 0.8086 5.339e-02 48 110 params 12.0 24 48 12
+qa loops-far nystrom 2.7509 1.198e-02 64 146 params 8.0 16 32 10
+qa loops-far nystrom 2.8294 1.194e-02 64 146 params 0.0 16 40 10
+qa loops-far nystrom 3.0058 1.189e-02 64 146 params 12.0 24 48 12
+qa loops-far nystrom 27.5969 3.336e-03 96 220 params 6.0 12 24 8
+qa loops-far nystrom 28.6859 2.898e-03 96 220 params 0.0 16 40 10
+qa loops-far nystrom 30.3131 2.883e-03 96 220 params 8.0 16 32 10
+qa loops-far nystrom 30.3774 2.630e-03 96 220 params 12.0 24 48 12
+qa loops-far nystrom 153.4862 4.491e-04 128 293 params 0.0 16 40 10
+qa loops-far nystrom 153.8562 3.555e-04 128 293 params 12.0 24 48 12
+qa loops-far biest 0.0325 2.419e-01 24 55 digits 4
+qa loops-far biest 0.0719 1.220e-01 32 73 digits 4
+qa loops-far biest 0.1872 4.967e-02 48 110 digits 4
+qa loops-far biest 0.5293 1.342e-02 64 146 digits 4
+qa loops-far biest 1.3891 1.341e-02 64 146 digits 6
+qa loops-far biest 2.0564 1.737e-03 96 220 digits 4
+qa loops-far biest 6.3430 1.482e-04 128 293 digits 4
+qa loops-far biest 9.1662 1.460e-04 128 293 digits 6
+qa loops-far nestor 0.0151 1.628e+00 26 28 mpol 10 ntor 12
+qa loops-far nestor 0.0273 2.849e-01 52 56 mpol 10 ntor 12
+qa loops-far nestor 0.0504 2.647e-01 26 52 mpol 10 ntor 24
+qa loops-far nestor 0.0943 1.291e-01 26 68 mpol 10 ntor 32
+qa loops-far nestor 0.1499 1.268e-01 30 68 mpol 12 ntor 32
+qa loops-far nestor 0.2706 1.050e-01 60 136 mpol 12 ntor 32
+qa loops-far nestor 0.5261 8.290e-02 76 136 mpol 16 ntor 32
+qa loops-far nestor 1.3847 7.366e-02 46 100 mpol 20 ntor 48
+qa loops-far nestor 2.5325 4.907e-02 54 100 mpol 24 ntor 48
+qa loops-far nestor 4.5702 4.723e-02 92 200 mpol 20 ntor 48
+qa loops-far nestor 6.1473 3.574e-02 54 132 mpol 24 ntor 64
+qa loops-far nestor 8.0302 2.543e-02 108 200 mpol 24 ntor 48
+qa loops-far nestor 11.2896 2.284e-02 70 132 mpol 32 ntor 64
+qa loops-far nestor 13.3452 1.742e-02 140 200 mpol 32 ntor 48
+qa loops-far nestor 39.0415 8.554e-03 140 264 mpol 32 ntor 64
+qa loops-far nestor 57.1582 7.546e-03 172 264 mpol 40 ntor 64
+qa loops-far nestor-fade 0.0145 2.810e-01 26 28 mpol 10 ntor 12
+qa loops-far nestor-fade 0.0501 2.469e-01 26 52 mpol 10 ntor 24
+qa loops-far nestor-fade 0.0914 1.282e-01 26 68 mpol 10 ntor 32
+qa loops-far nestor-fade 0.1504 1.281e-01 30 68 mpol 12 ntor 32
+qa loops-far nestor-fade 0.2128 1.182e-01 38 68 mpol 16 ntor 32
+qa loops-far nestor-fade 0.2688 1.050e-01 60 136 mpol 12 ntor 32
+qa loops-far nestor-fade 0.5203 8.290e-02 76 136 mpol 16 ntor 32
+qa loops-far nestor-fade 1.4015 7.425e-02 46 100 mpol 20 ntor 48
+qa loops-far nestor-fade 2.4508 3.613e-02 54 100 mpol 24 ntor 48
+qa loops-far nestor-fade 5.2134 2.774e-02 70 100 mpol 32 ntor 48
+qa loops-far nestor-fade 8.0953 2.540e-02 108 200 mpol 24 ntor 48
+qa loops-far nestor-fade 11.2555 1.460e-02 70 132 mpol 32 ntor 64
+qa loops-far nestor-fade 19.8864 1.401e-02 86 132 mpol 40 ntor 64
+qa loops-far nestor-fade 39.0987 8.545e-03 140 264 mpol 32 ntor 64
+qa loops-far nestor-fade 57.1990 4.508e-03 172 264 mpol 40 ntor 64
+hsx loops-far sources 0.0202 5.949e-01 alpha nst nh 0.30 16 8 nsrc 4992 fitres 9.068E-01
+hsx loops-far sources 0.0237 4.651e-01 alpha nst nh 0.40 16 8 nsrc 5824 fitres 9.082E-01
+hsx loops-far sources 0.0274 4.452e-01 alpha nst nh 0.60 16 8 nsrc 8768 fitres 8.429E-01
+hsx loops-far sources 0.0303 4.221e-01 alpha nst nh 0.70 16 8 nsrc 11648 fitres 7.937E-01
+hsx loops-far sources 0.0394 4.065e-01 alpha nst nh 0.80 16 8 nsrc 17472 fitres 7.450E-01
+hsx loops-far sources 0.0544 3.768e-01 alpha nst nh 0.80 16 12 nsrc 17472 fitres 6.046E-01
+hsx loops-far sources 0.0746 3.504e-01 alpha nst nh 0.80 16 16 nsrc 17472 fitres 4.680E-01
+hsx loops-far sources 0.1391 3.301e-01 alpha nst nh 0.70 24 16 nsrc 17472 fitres 4.455E-01
+hsx loops-far sources 0.1833 3.013e-01 alpha nst nh 0.80 24 16 nsrc 26208 fitres 4.334E-01
+hsx loops-far sources 0.2858 2.806e-01 alpha nst nh 0.60 24 24 nsrc 18816 fitres 3.696E-01
+hsx loops-far sources 0.2862 2.001e-01 alpha nst nh 0.70 24 24 nsrc 18816 fitres 2.536E-01
+hsx loops-far sources 0.3349 1.738e-01 alpha nst nh 0.80 24 24 nsrc 26208 fitres 2.638E-01
+hsx loops-far sources 0.5437 1.102e-01 alpha nst nh 0.70 24 32 nsrc 24960 fitres 1.559E-01
+hsx loops-far sources 1.0328 8.725e-02 alpha nst nh 0.70 32 32 nsrc 33280 fitres 1.237E-01
+hsx loops-far sources 2.3708 5.394e-02 alpha nst nh 0.70 32 48 nsrc 49664 fitres 6.117E-02
+hsx loops-far sources 6.0253 1.182e-02 alpha nst nh 0.70 48 48 nsrc 74496 fitres 2.200E-02
+hsx loops-far sources 35.8764 9.240e-03 alpha nst nh 0.80 96 48 nsrc 148992 fitres 1.578E-02
+hsx loops-far nystrom 0.0259 2.530e-01 24 46 params 6.0 12 24 8
+hsx loops-far nystrom 0.0360 2.477e-01 24 46 params 0.0 16 40 10
+hsx loops-far nystrom 0.0732 1.166e-01 32 61 params 6.0 12 24 8
+hsx loops-far nystrom 0.0926 1.142e-01 32 61 params 8.0 16 32 10
+hsx loops-far nystrom 0.0952 1.133e-01 32 61 params 0.0 16 40 10
+hsx loops-far nystrom 0.4549 2.511e-02 48 92 params 6.0 12 24 8
+hsx loops-far nystrom 0.5182 2.327e-02 48 92 params 0.0 16 40 10
+hsx loops-far nystrom 0.6388 2.244e-02 48 92 params 12.0 24 48 12
+hsx loops-far nystrom 1.7887 6.601e-03 64 123 params 6.0 12 24 8
+hsx loops-far nystrom 1.9305 5.194e-03 64 123 params 0.0 16 40 10
+hsx loops-far nystrom 2.0892 4.733e-03 64 123 params 12.0 24 48 12
+hsx loops-far nystrom 17.1919 5.301e-04 96 184 params 8.0 16 32 10
+hsx loops-far nystrom 17.6723 5.245e-04 96 184 params 0.0 16 40 10
+hsx loops-far nystrom 18.4837 4.015e-04 96 184 params 12.0 24 48 12
+hsx loops-far nystrom 93.7628 1.110e-04 128 245 params 0.0 16 40 10
+hsx loops-far nystrom 94.7370 4.018e-05 128 245 params 12.0 24 48 12
+hsx loops-far biest 0.0354 3.866e-01 16 31 digits 6
+hsx loops-far biest 0.0375 2.339e-01 24 46 digits 4
+hsx loops-far biest 0.0782 9.751e-02 32 61 digits 4
+hsx loops-far biest 0.2455 1.834e-02 48 92 digits 4
+hsx loops-far biest 0.6461 2.995e-03 64 123 digits 4
+hsx loops-far biest 1.9852 2.991e-03 64 123 digits 6
+hsx loops-far biest 2.7691 1.373e-04 96 184 digits 4
+hsx loops-far biest 8.3120 5.932e-05 128 245 digits 4
+hsx loops-far biest 12.1685 4.990e-06 128 245 digits 6
+hsx loops-far biest 16.5641 4.989e-06 128 245 digits 8
+hsx loops-far biest 40.9550 4.985e-06 128 245 digits 10
+hsx loops-far nestor 0.0157 5.854e-01 26 28 mpol 10 ntor 12
+hsx loops-far nestor 0.0323 2.864e-01 52 56 mpol 10 ntor 12
+hsx loops-far nestor 0.1120 1.578e-01 52 104 mpol 10 ntor 24
+hsx loops-far nestor 0.1525 1.327e-01 60 104 mpol 12 ntor 24
+hsx loops-far nestor 0.2078 1.152e-01 52 136 mpol 10 ntor 32
+hsx loops-far nestor 0.2913 8.114e-02 60 136 mpol 12 ntor 32
+hsx loops-far nestor 0.5457 6.168e-02 76 136 mpol 16 ntor 32
+hsx loops-far nestor 1.0638 5.768e-02 92 136 mpol 20 ntor 32
+hsx loops-far nestor 1.7490 5.532e-02 108 136 mpol 24 ntor 32
+hsx loops-far nestor 2.6688 2.788e-02 76 200 mpol 16 ntor 48
+hsx loops-far nestor 5.3243 1.433e-02 92 200 mpol 20 ntor 48
+hsx loops-far nestor 14.4966 1.202e-02 92 264 mpol 20 ntor 64
+hsx loops-far nestor 21.5945 6.199e-03 108 264 mpol 24 ntor 64
+hsx loops-far nestor-fade 0.0150 2.915e-01 26 28 mpol 10 ntor 12
+hsx loops-far nestor-fade 0.0326 2.561e-01 52 56 mpol 10 ntor 12
+hsx loops-far nestor-fade 0.0515 1.637e-01 26 52 mpol 10 ntor 24
+hsx loops-far nestor-fade 0.0968 1.020e-01 26 68 mpol 10 ntor 32
+hsx loops-far nestor-fade 0.1492 6.935e-02 30 68 mpol 12 ntor 32
+hsx loops-far nestor-fade 0.2096 6.744e-02 38 68 mpol 16 ntor 32
+hsx loops-far nestor-fade 0.5452 6.153e-02 76 136 mpol 16 ntor 32
+hsx loops-far nestor-fade 0.8709 3.078e-02 38 100 mpol 16 ntor 48
+hsx loops-far nestor-fade 1.5737 2.070e-02 46 100 mpol 20 ntor 48
+hsx loops-far nestor-fade 4.8080 1.399e-02 46 132 mpol 20 ntor 64
+hsx loops-far nestor-fade 8.2336 1.303e-02 108 200 mpol 24 ntor 48
+hsx loops-far nestor-fade 14.5092 1.199e-02 92 264 mpol 20 ntor 64
+hsx loops-far nestor-fade 21.6440 7.383e-03 108 264 mpol 24 ntor 64
+ell loops-near sources 0.0077 6.599e-01 alpha nst nh 0.40 16 4 nsrc 2880 fitres 7.530E-01
+ell loops-near sources 0.0079 6.487e-01 alpha nst nh 0.30 16 4 nsrc 2880 fitres 7.528E-01
+ell loops-near sources 0.0122 5.982e-01 alpha nst nh 0.40 24 4 nsrc 4320 fitres 7.100E-01
+ell loops-near sources 0.0130 5.973e-01 alpha nst nh 0.50 24 4 nsrc 5280 fitres 7.155E-01
+ell loops-near sources 0.0169 5.735e-01 alpha nst nh 0.40 16 8 nsrc 5440 fitres 6.158E-01
+ell loops-near sources 0.0171 5.484e-01 alpha nst nh 0.50 16 8 nsrc 5440 fitres 6.259E-01
+ell loops-near sources 0.0307 5.340e-01 alpha nst nh 0.50 16 12 nsrc 8000 fitres 5.976E-01
+ell loops-near sources 0.0314 5.065e-01 alpha nst nh 0.50 24 8 nsrc 8160 fitres 5.956E-01
+ell loops-near sources 0.0315 4.635e-01 alpha nst nh 0.60 24 8 nsrc 8160 fitres 6.036E-01
+ell loops-near sources 0.0520 3.930e-01 alpha nst nh 0.50 32 8 nsrc 10880 fitres 4.399E-01
+ell loops-near sources 0.0522 3.736e-01 alpha nst nh 0.60 32 8 nsrc 10880 fitres 4.382E-01
+ell loops-near sources 0.1099 3.475e-01 alpha nst nh 0.50 32 12 nsrc 16000 fitres 3.549E-01
+ell loops-near sources 0.1102 3.232e-01 alpha nst nh 0.60 32 12 nsrc 16000 fitres 3.510E-01
+ell loops-near sources 0.1160 3.125e-01 alpha nst nh 0.70 48 8 nsrc 17280 fitres 3.547E-01
+ell loops-near sources 0.1200 3.001e-01 alpha nst nh 0.50 48 8 nsrc 16320 fitres 3.594E-01
+ell loops-near sources 0.1201 2.920e-01 alpha nst nh 0.60 48 8 nsrc 16320 fitres 3.555E-01
+ell loops-near sources 0.2180 2.671e-01 alpha nst nh 0.50 64 8 nsrc 21760 fitres 3.391E-01
+ell loops-near sources 0.2712 1.810e-01 alpha nst nh 0.70 48 12 nsrc 24000 fitres 2.215E-01
+ell loops-near sources 0.5008 1.494e-01 alpha nst nh 0.70 48 16 nsrc 31680 fitres 1.757E-01
+ell loops-near sources 0.5132 1.428e-01 alpha nst nh 0.60 64 12 nsrc 32000 fitres 1.827E-01
+ell loops-near sources 0.5353 1.363e-01 alpha nst nh 0.70 64 12 nsrc 32000 fitres 1.767E-01
+ell loops-near sources 0.9572 1.022e-01 alpha nst nh 0.70 64 16 nsrc 42240 fitres 1.076E-01
+ell loops-near sources 2.3016 9.137e-02 alpha nst nh 0.60 64 24 nsrc 62720 fitres 8.477E-02
+ell loops-near sources 2.3255 8.371e-02 alpha nst nh 0.40 96 16 nsrc 63360 fitres 9.723E-02
+ell loops-near sources 2.3321 6.633e-02 alpha nst nh 0.50 96 16 nsrc 63360 fitres 8.842E-02
+ell loops-near sources 2.3354 6.532e-02 alpha nst nh 0.80 96 16 nsrc 63360 fitres 8.239E-02
+ell loops-near sources 2.3777 6.396e-02 alpha nst nh 0.60 96 16 nsrc 63360 fitres 8.455E-02
+ell loops-near sources 2.3936 6.261e-02 alpha nst nh 0.70 96 16 nsrc 63360 fitres 8.280E-02
+ell loops-near sources 5.8205 3.103e-02 alpha nst nh 0.80 96 24 nsrc 94080 fitres 2.320E-02
+ell loops-near sources 5.8408 2.674e-02 alpha nst nh 0.70 96 24 nsrc 94080 fitres 2.394E-02
+ell loops-near sources 11.5013 2.429e-02 alpha nst nh 0.60 96 32 nsrc 124800 fitres 1.819E-02
+ell loops-near sources 11.5782 1.140e-02 alpha nst nh 0.70 96 32 nsrc 124800 fitres 1.597E-02
+ell loops-near nystrom 0.0095 5.692e-01 24 16 params 6.0 12 24 8
+ell loops-near nystrom 0.0150 4.039e-01 32 21 params 6.0 12 24 8
+ell loops-near nystrom 0.0196 3.982e-01 32 21 params 8.0 16 32 10
+ell loops-near nystrom 0.0221 3.954e-01 32 21 params 0.0 16 40 10
+ell loops-near nystrom 0.0654 2.207e-01 48 32 params 6.0 12 24 8
+ell loops-near nystrom 0.1634 1.987e-01 64 42 params 6.0 12 24 8
+ell loops-near nystrom 0.9224 7.862e-02 96 63 params 6.0 12 24 8
+ell loops-near nystrom 0.9958 7.491e-02 96 63 params 8.0 16 32 10
+ell loops-near nystrom 1.1459 7.348e-02 96 63 params 12.0 24 48 12
+ell loops-near nystrom 5.1864 9.399e-03 128 84 params 6.0 12 24 8
+ell loops-near biest 0.0123 4.780e-01 16 11 digits 4
+ell loops-near biest 0.0270 3.892e-01 32 21 digits 4
+ell loops-near biest 0.0549 2.437e-01 48 32 digits 4
+ell loops-near biest 0.0714 2.076e-01 64 42 digits 4
+ell loops-near biest 0.2706 7.034e-02 96 63 digits 4
+ell loops-near biest 0.7657 1.468e-02 128 84 digits 4
+ell loops-near biest 2.4885 1.468e-02 128 84 digits 6
+ell loops-near nestor 0.0067 4.417e-01 26 16 mpol 10 ntor 6
+ell loops-near nestor 0.0085 3.632e-01 26 20 mpol 10 ntor 8
+ell loops-near nestor 0.0162 3.624e-01 26 28 mpol 10 ntor 12
+ell loops-near nestor 0.0434 3.411e-01 60 56 mpol 12 ntor 12
+ell loops-near nestor 0.0546 3.362e-01 38 36 mpol 16 ntor 16
+ell loops-near nestor 0.0671 1.891e-01 54 28 mpol 24 ntor 12
+ell loops-near nestor 0.1146 1.453e-01 54 36 mpol 24 ntor 16
+ell loops-near nestor 0.1944 1.405e-01 70 36 mpol 32 ntor 16
+ell loops-near nestor 0.3101 1.262e-01 86 36 mpol 40 ntor 16
+ell loops-near nestor 0.4338 1.259e-01 140 72 mpol 32 ntor 16
+ell loops-near nestor 0.8579 1.177e-01 86 52 mpol 40 ntor 24
+ell loops-near nestor 1.4285 1.050e-01 140 104 mpol 32 ntor 24
+ell loops-near nestor 2.7113 7.537e-02 172 104 mpol 40 ntor 24
+ell loops-near nestor 7.3128 7.340e-02 172 136 mpol 40 ntor 32
+ell loops-near nestor 27.0406 7.121e-02 172 200 mpol 40 ntor 48
+ell loops-near nestor-fade 0.0076 4.417e-01 26 16 mpol 10 ntor 6
+ell loops-near nestor-fade 0.0094 3.632e-01 26 20 mpol 10 ntor 8
+ell loops-near nestor-fade 0.0169 3.624e-01 26 28 mpol 10 ntor 12
+ell loops-near nestor-fade 0.0429 3.411e-01 60 56 mpol 12 ntor 12
+ell loops-near nestor-fade 0.0548 3.362e-01 38 36 mpol 16 ntor 16
+ell loops-near nestor-fade 0.0665 1.891e-01 54 28 mpol 24 ntor 12
+ell loops-near nestor-fade 0.1119 1.738e-01 70 28 mpol 32 ntor 12
+ell loops-near nestor-fade 0.1178 1.453e-01 54 36 mpol 24 ntor 16
+ell loops-near nestor-fade 0.1968 1.405e-01 70 36 mpol 32 ntor 16
+ell loops-near nestor-fade 0.3079 1.262e-01 86 36 mpol 40 ntor 16
+ell loops-near nestor-fade 0.4307 1.259e-01 140 72 mpol 32 ntor 16
+ell loops-near nestor-fade 0.8026 1.177e-01 86 52 mpol 40 ntor 24
+ell loops-near nestor-fade 1.4330 1.050e-01 140 104 mpol 32 ntor 24
+ell loops-near nestor-fade 2.7128 7.537e-02 172 104 mpol 40 ntor 24
+ell loops-near nestor-fade 7.3422 7.340e-02 172 136 mpol 40 ntor 32
+ell loops-near nestor-fade 27.0831 7.121e-02 172 200 mpol 40 ntor 48
+qa loops-near sources 0.0176 6.236e-01 alpha nst nh 0.30 16 8 nsrc 3232 fitres 9.139E-01
+qa loops-near sources 0.0197 3.001e-01 alpha nst nh 0.40 16 8 nsrc 3744 fitres 9.168E-01
+qa loops-near sources 0.0288 2.997e-01 alpha nst nh 0.70 16 8 nsrc 7488 fitres 8.958E-01
+qa loops-near sources 0.1416 2.529e-01 alpha nst nh 0.70 24 16 nsrc 11232 fitres 8.082E-01
+qa loops-near sources 0.2638 2.315e-01 alpha nst nh 0.70 32 16 nsrc 14976 fitres 7.693E-01
+qa loops-near sources 0.5588 2.071e-01 alpha nst nh 0.70 32 24 nsrc 14976 fitres 6.849E-01
+qa loops-near sources 1.3279 1.857e-01 alpha nst nh 0.80 48 24 nsrc 33696 fitres 5.651E-01
+qa loops-near nystrom 0.0313 4.506e-01 24 55 params 6.0 12 24 8
+qa loops-near nystrom 0.0963 4.365e-01 32 73 params 6.0 12 24 8
+qa loops-near nystrom 0.1167 4.363e-01 32 73 params 0.0 16 40 10
+qa loops-near nystrom 0.6047 3.972e-01 48 110 params 8.0 16 32 10
+qa loops-near nystrom 0.6619 3.970e-01 48 110 params 0.0 16 40 10
+qa loops-near nystrom 0.7061 3.957e-01 48 110 params 12.0 24 48 12
+qa loops-near nystrom 2.7073 2.318e-01 64 146 params 12.0 24 48 12
+qa loops-near nystrom 2.8342 2.318e-01 64 146 params 0.0 16 40 10
+qa loops-near nystrom 2.8610 2.312e-01 64 146 params 6.0 12 24 8
+qa loops-near nystrom 25.5581 1.065e-01 96 220 params 12.0 24 48 12
+qa loops-near nystrom 132.3738 2.559e-02 128 293 params 12.0 24 48 12
+qa loops-near nystrom 139.9584 2.513e-02 128 293 params 8.0 16 32 10
+qa loops-near nystrom 147.5764 2.464e-02 128 293 params 6.0 12 24 8
+qa loops-near biest 0.0280 2.905e-01 16 37 digits 4
+qa loops-near biest 0.4948 2.386e-01 64 146 digits 4
+qa loops-near biest 1.9275 1.001e-01 96 220 digits 4
+qa loops-near biest 5.8812 1.001e-01 96 220 digits 6
+qa loops-near biest 5.9258 2.615e-02 128 293 digits 4
+qa loops-near biest 18.2587 2.614e-02 128 293 digits 6
+qa loops-near nestor 0.0155 1.498e+00 26 28 mpol 10 ntor 12
+qa loops-near nestor 0.0243 6.033e-01 26 36 mpol 10 ntor 16
+qa loops-near nestor 0.0277 4.288e-01 52 56 mpol 10 ntor 12
+qa loops-near nestor 0.0483 3.847e-01 52 72 mpol 10 ntor 16
+qa loops-near nestor 0.8264 3.753e-01 38 100 mpol 16 ntor 48
+qa loops-near nestor 1.5002 3.492e-01 46 100 mpol 20 ntor 48
+qa loops-near nestor 2.7499 3.042e-01 38 132 mpol 16 ntor 64
+qa loops-near nestor 4.4577 3.023e-01 92 200 mpol 20 ntor 48
+qa loops-near nestor 8.0223 3.022e-01 108 200 mpol 24 ntor 48
+qa loops-near nestor 12.5926 2.455e-01 70 132 mpol 32 ntor 64
+qa loops-near nestor 14.3045 2.349e-01 92 264 mpol 20 ntor 64
+qa loops-near nestor 20.7090 2.345e-01 86 132 mpol 40 ntor 64
+qa loops-near nestor 38.9514 1.751e-01 140 264 mpol 32 ntor 64
+qa loops-near nestor-fade 0.0151 4.877e-01 26 28 mpol 10 ntor 12
+qa loops-near nestor-fade 0.0244 2.893e-01 26 36 mpol 10 ntor 16
+qa loops-near nestor-fade 12.5878 2.454e-01 70 132 mpol 32 ntor 64
+qa loops-near nestor-fade 14.3383 2.349e-01 92 264 mpol 20 ntor 64
+qa loops-near nestor-fade 20.7358 2.344e-01 86 132 mpol 40 ntor 64
+qa loops-near nestor-fade 38.9758 1.751e-01 140 264 mpol 32 ntor 64
+hsx loops-near sources 0.0227 4.707e-01 alpha nst nh 0.40 16 8 nsrc 5824 fitres 6.504E-01
+hsx loops-near sources 0.0245 4.303e-01 alpha nst nh 0.50 16 8 nsrc 6976 fitres 7.981E-01
+hsx loops-near sources 0.0582 3.304e-01 alpha nst nh 0.50 16 16 nsrc 8448 fitres 7.945E-01
+hsx loops-near sources 0.1233 2.374e-01 alpha nst nh 0.50 24 16 nsrc 12672 fitres 6.910E-01
+hsx loops-near sources 0.2821 2.017e-01 alpha nst nh 0.60 24 24 nsrc 18816 fitres 6.631E-01
+hsx loops-near sources 0.5411 1.942e-01 alpha nst nh 0.50 32 24 nsrc 25088 fitres 5.702E-01
+hsx loops-near sources 0.5601 1.554e-01 alpha nst nh 0.60 24 32 nsrc 24960 fitres 5.222E-01
+hsx loops-near sources 1.3300 1.163e-01 alpha nst nh 0.60 24 48 nsrc 37248 fitres 3.705E-01
+hsx loops-near sources 2.5330 1.059e-01 alpha nst nh 0.60 32 48 nsrc 49664 fitres 2.772E-01
+hsx loops-near sources 6.6493 8.595e-02 alpha nst nh 0.60 48 48 nsrc 74496 fitres 2.672E-01
+hsx loops-near nystrom 0.0261 4.330e-01 24 46 params 6.0 12 24 8
+hsx loops-near nystrom 0.0420 4.327e-01 24 46 params 0.0 16 40 10
+hsx loops-near nystrom 0.0746 3.724e-01 32 61 params 6.0 12 24 8
+hsx loops-near nystrom 0.0888 3.724e-01 32 61 params 8.0 16 32 10
+hsx loops-near nystrom 0.4825 3.163e-01 48 92 params 6.0 12 24 8
+hsx loops-near nystrom 0.5379 3.161e-01 48 92 params 8.0 16 32 10
+hsx loops-near nystrom 0.5469 3.160e-01 48 92 params 0.0 16 40 10
+hsx loops-near nystrom 0.6126 3.159e-01 48 92 params 12.0 24 48 12
+hsx loops-near nystrom 1.9458 1.998e-01 64 123 params 6.0 12 24 8
+hsx loops-near nystrom 2.0679 1.982e-01 64 123 params 12.0 24 48 12
+hsx loops-near nystrom 17.4137 8.946e-02 96 184 params 6.0 12 24 8
+hsx loops-near nystrom 17.6205 8.714e-02 96 184 params 12.0 24 48 12
+hsx loops-near nystrom 18.8933 8.698e-02 96 184 params 8.0 16 32 10
+hsx loops-near nystrom 19.0393 8.693e-02 96 184 params 0.0 16 40 10
+hsx loops-near nystrom 91.5776 4.956e-02 128 245 params 8.0 16 32 10
+hsx loops-near nystrom 93.5304 4.844e-02 128 245 params 12.0 24 48 12
+hsx loops-near biest 0.0278 5.127e-01 16 31 digits 4
+hsx loops-near biest 0.0367 5.127e-01 16 31 digits 6
+hsx loops-near biest 0.0568 4.322e-01 24 46 digits 4
+hsx loops-near biest 0.1257 3.700e-01 32 61 digits 4
+hsx loops-near biest 0.4158 3.121e-01 48 92 digits 4
+hsx loops-near biest 0.6112 1.907e-01 64 123 digits 4
+hsx loops-near biest 2.5876 8.207e-02 96 184 digits 4
+hsx loops-near biest 7.5284 4.097e-02 128 245 digits 4
+hsx loops-near biest 24.3368 4.097e-02 128 245 digits 6
+hsx loops-near nestor 0.0161 7.653e-01 26 28 mpol 10 ntor 12
+hsx loops-near nestor 0.0256 4.524e-01 26 36 mpol 10 ntor 16
+hsx loops-near nestor 0.0349 3.995e-01 30 36 mpol 12 ntor 16
+hsx loops-near nestor 0.0746 3.933e-01 30 52 mpol 12 ntor 24
+hsx loops-near nestor 0.1005 3.559e-01 26 68 mpol 10 ntor 32
+hsx loops-near nestor 0.1164 3.437e-01 52 104 mpol 10 ntor 24
+hsx loops-near nestor 0.1524 3.240e-01 60 104 mpol 12 ntor 24
+hsx loops-near nestor 0.5905 3.056e-01 76 136 mpol 16 ntor 32
+hsx loops-near nestor 1.0571 2.982e-01 92 136 mpol 20 ntor 32
+hsx loops-near nestor 4.6997 2.741e-01 46 132 mpol 20 ntor 64
+hsx loops-near nestor 6.8052 1.841e-01 54 132 mpol 24 ntor 64
+hsx loops-near nestor 12.6594 1.534e-01 70 132 mpol 32 ntor 64
+hsx loops-near nestor 59.8139 1.236e-01 172 264 mpol 40 ntor 64
+hsx loops-near nestor-fade 0.0162 5.684e-01 26 28 mpol 10 ntor 12
+hsx loops-near nestor-fade 0.0198 3.634e-01 30 28 mpol 12 ntor 12
+hsx loops-near nestor-fade 0.0966 3.603e-01 26 68 mpol 10 ntor 32
+hsx loops-near nestor-fade 0.1138 3.440e-01 52 104 mpol 10 ntor 24
+hsx loops-near nestor-fade 0.1486 3.242e-01 60 104 mpol 12 ntor 24
+hsx loops-near nestor-fade 0.5825 3.055e-01 76 136 mpol 16 ntor 32
+hsx loops-near nestor-fade 1.0532 2.982e-01 92 136 mpol 20 ntor 32
+hsx loops-near nestor-fade 1.4348 2.894e-01 46 100 mpol 20 ntor 48
+hsx loops-near nestor-fade 2.5709 2.300e-01 54 100 mpol 24 ntor 48
+hsx loops-near nestor-fade 5.1757 2.215e-01 70 100 mpol 32 ntor 48
+hsx loops-near nestor-fade 6.8126 1.844e-01 54 132 mpol 24 ntor 64
+hsx loops-near nestor-fade 12.6591 1.531e-01 70 132 mpol 32 ntor 64
+hsx loops-near nestor-fade 59.6644 1.236e-01 172 264 mpol 40 ntor 64
+ell helix sources 0.0149 1.061e-03 alpha nst nh 0.30 16 4 nsrc 2880 fitres 3.349E-03
+ell helix sources 0.0201 1.023e-03 alpha nst nh 0.30 24 4 nsrc 4320 fitres 3.350E-03
+ell helix sources 0.0248 2.777e-04 alpha nst nh 0.40 16 8 nsrc 5440 fitres 3.446E-04
+ell helix sources 0.0252 7.385e-05 alpha nst nh 0.30 16 8 nsrc 5440 fitres 1.077E-04
+ell helix sources 0.0396 7.018e-05 alpha nst nh 0.30 16 12 nsrc 8000 fitres 1.010E-04
+ell helix sources 0.0402 5.922e-06 alpha nst nh 0.40 24 8 nsrc 8160 fitres 1.328E-05
+ell helix sources 0.0405 3.362e-06 alpha nst nh 0.30 24 8 nsrc 8160 fitres 1.116E-05
+ell helix sources 0.0731 5.453e-07 alpha nst nh 0.30 24 12 nsrc 12000 fitres 7.201E-07
+ell helix sources 0.1200 5.043e-07 alpha nst nh 0.30 24 16 nsrc 15840 fitres 6.567E-07
+ell helix sources 0.1229 1.158e-08 alpha nst nh 0.30 32 12 nsrc 16000 fitres 3.807E-08
+ell helix sources 0.2176 4.013e-09 alpha nst nh 0.30 32 16 nsrc 21120 fitres 4.869E-09
+ell helix sources 0.5101 3.523e-09 alpha nst nh 0.30 32 24 nsrc 31360 fitres 4.246E-09
+ell helix sources 0.5196 3.078e-10 alpha nst nh 0.50 48 16 nsrc 31680 fitres 4.037E-10
+ell helix sources 0.5199 4.115e-11 alpha nst nh 0.30 48 16 nsrc 31680 fitres 1.284E-10
+ell helix sources 1.2465 2.133e-13 alpha nst nh 0.30 48 24 nsrc 47040 fitres 2.275E-13
+ell helix sources 2.2923 1.824e-13 alpha nst nh 0.30 48 32 nsrc 62400 fitres 1.872E-13
+ell helix sources 2.3089 1.017e-13 alpha nst nh 0.50 64 24 nsrc 62720 fitres 5.242E-14
+ell helix sources 2.3323 1.741e-14 alpha nst nh 0.30 64 24 nsrc 62720 fitres 7.410E-15
+ell helix sources 5.9189 1.625e-14 alpha nst nh 0.40 96 24 nsrc 94080 fitres 5.561E-15
+ell helix sources 5.9404 1.624e-14 alpha nst nh 0.30 96 24 nsrc 94080 fitres 6.923E-15
+ell helix sources 30.4181 1.576e-14 alpha nst nh 0.60 96 48 nsrc 186240 fitres 6.460E-15
+ell helix nystrom 0.0079 3.689e-03 24 16 params 6.0 12 24 8
+ell helix nystrom 0.0117 2.975e-03 24 16 params 0.0 16 40 10
+ell helix nystrom 0.0139 5.532e-04 32 21 params 6.0 12 24 8
+ell helix nystrom 0.0202 3.105e-04 32 21 params 8.0 16 32 10
+ell helix nystrom 0.0208 2.945e-04 32 21 params 0.0 16 40 10
+ell helix nystrom 0.0692 1.535e-04 48 32 params 6.0 12 24 8
+ell helix nystrom 0.0814 4.174e-05 48 32 params 0.0 16 40 10
+ell helix nystrom 0.0870 3.098e-05 48 32 params 8.0 16 32 10
+ell helix nystrom 0.1167 2.206e-05 48 32 params 12.0 24 48 12
+ell helix nystrom 0.1871 1.468e-05 64 42 params 8.0 16 32 10
+ell helix nystrom 0.1905 5.859e-06 64 42 params 0.0 16 40 10
+ell helix nystrom 0.2600 1.998e-06 64 42 params 12.0 24 48 12
+ell helix nystrom 0.9951 8.672e-07 96 63 params 0.0 16 40 10
+ell helix nystrom 1.0963 7.360e-08 96 63 params 12.0 24 48 12
+ell helix nystrom 5.4691 4.046e-08 128 84 params 12.0 24 48 12
+ell helix nystrom 13.7729 3.174e-08 160 105 params 12.0 24 48 12
+ell helix biest 0.0146 7.350e-03 16 11 digits 4
+ell helix biest 0.0190 1.600e-03 24 16 digits 4
+ell helix biest 0.0232 1.597e-03 24 16 digits 6
+ell helix biest 0.0278 9.466e-05 32 21 digits 4
+ell helix biest 0.0339 8.299e-05 32 21 digits 6
+ell helix biest 0.0525 1.515e-05 48 32 digits 4
+ell helix biest 0.0653 1.504e-06 48 32 digits 6
+ell helix biest 0.0925 1.436e-06 48 32 digits 8
+ell helix biest 0.1371 2.670e-07 64 42 digits 6
+ell helix biest 0.1886 1.602e-08 64 42 digits 8
+ell helix biest 0.6771 3.118e-09 96 63 digits 8
+ell helix biest 0.7809 4.832e-11 96 63 digits 10
+ell helix biest 0.9948 2.776e-12 96 63 digits 12
+ell helix biest 2.4951 2.612e-12 128 84 digits 12
+ell helix nestor 0.0064 3.039e-03 26 16 mpol 10 ntor 6
+ell helix nestor 0.0079 2.909e-03 30 16 mpol 12 ntor 6
+ell helix nestor 0.0091 1.308e-03 26 20 mpol 10 ntor 8
+ell helix nestor 0.0108 6.383e-04 30 20 mpol 12 ntor 8
+ell helix nestor 0.0160 5.136e-04 38 20 mpol 16 ntor 8
+ell helix nestor 0.0205 4.226e-04 30 28 mpol 12 ntor 12
+ell helix nestor 0.0310 8.588e-05 38 28 mpol 16 ntor 12
+ell helix nestor 0.0506 6.283e-05 38 36 mpol 16 ntor 16
+ell helix nestor 0.0676 3.696e-05 76 56 mpol 16 ntor 12
+ell helix nestor 0.0730 3.392e-05 46 36 mpol 20 ntor 16
+ell helix nestor 0.0976 1.447e-05 92 56 mpol 20 ntor 12
+ell helix nestor 0.1382 1.414e-05 108 56 mpol 24 ntor 12
+ell helix nestor 0.1668 3.878e-06 92 72 mpol 20 ntor 16
+ell helix nestor 0.2284 2.471e-06 108 72 mpol 24 ntor 16
+ell helix nestor 0.6249 5.549e-07 108 104 mpol 24 ntor 24
+ell helix nestor 4.1170 1.839e-07 140 136 mpol 32 ntor 32
+ell helix nestor 22.6071 3.637e-08 172 200 mpol 40 ntor 48
+ell helix nestor-fade 0.0066 3.019e-03 26 16 mpol 10 ntor 6
+ell helix nestor-fade 0.0079 2.896e-03 30 16 mpol 12 ntor 6
+ell helix nestor-fade 0.0094 1.307e-03 26 20 mpol 10 ntor 8
+ell helix nestor-fade 0.0113 6.374e-04 30 20 mpol 12 ntor 8
+ell helix nestor-fade 0.0158 5.131e-04 38 20 mpol 16 ntor 8
+ell helix nestor-fade 0.0220 4.226e-04 30 28 mpol 12 ntor 12
+ell helix nestor-fade 0.0308 8.588e-05 38 28 mpol 16 ntor 12
+ell helix nestor-fade 0.0509 6.283e-05 38 36 mpol 16 ntor 16
+ell helix nestor-fade 0.0666 3.696e-05 76 56 mpol 16 ntor 12
+ell helix nestor-fade 0.0714 3.392e-05 46 36 mpol 20 ntor 16
+ell helix nestor-fade 0.0970 1.447e-05 92 56 mpol 20 ntor 12
+ell helix nestor-fade 0.1350 1.414e-05 108 56 mpol 24 ntor 12
+ell helix nestor-fade 0.1659 3.878e-06 92 72 mpol 20 ntor 16
+ell helix nestor-fade 0.2291 2.471e-06 108 72 mpol 24 ntor 16
+ell helix nestor-fade 0.6252 5.549e-07 108 104 mpol 24 ntor 24
+ell helix nestor-fade 4.1199 1.839e-07 140 136 mpol 32 ntor 32
+ell helix nestor-fade 22.6075 3.637e-08 172 200 mpol 40 ntor 48
+qa helix sources 0.0217 4.485e-01 alpha nst nh 0.30 16 8 nsrc 3232 fitres 5.189E-02
+qa helix sources 0.0225 2.280e-01 alpha nst nh 0.40 16 8 nsrc 3744 fitres 7.041E-02
+qa helix sources 0.0787 1.625e-01 alpha nst nh 0.40 24 12 nsrc 5616 fitres 2.040E-02
+qa helix sources 0.0819 8.283e-02 alpha nst nh 0.50 24 12 nsrc 6768 fitres 4.090E-02
+qa helix sources 0.2312 7.591e-02 alpha nst nh 0.60 32 16 nsrc 11264 fitres 4.397E-02
+qa helix sources 1.2490 2.301e-02 alpha nst nh 0.60 48 24 nsrc 18816 fitres 9.536E-03
+qa helix sources 2.2714 2.150e-02 alpha nst nh 0.60 48 32 nsrc 24960 fitres 9.598E-03
+qa helix sources 4.4781 1.123e-02 alpha nst nh 0.60 64 32 nsrc 33280 fitres 2.026E-03
+qa helix sources 32.7096 3.718e-03 alpha nst nh 0.60 96 48 nsrc 74496 fitres 8.956E-05
+qa helix nystrom 0.0294 2.722e-01 24 55 params 6.0 12 24 8
+qa helix nystrom 0.0849 1.904e-01 32 73 params 6.0 12 24 8
+qa helix nystrom 0.1009 1.894e-01 32 73 params 8.0 16 32 10
+qa helix nystrom 0.5523 8.168e-02 48 110 params 6.0 12 24 8
+qa helix nystrom 0.5829 8.042e-02 48 110 params 8.0 16 32 10
+qa helix nystrom 2.4461 3.256e-02 64 146 params 6.0 12 24 8
+qa helix nystrom 2.5029 3.161e-02 64 146 params 8.0 16 32 10
+qa helix nystrom 24.8381 5.116e-03 96 220 params 6.0 12 24 8
+qa helix nystrom 24.9417 4.798e-03 96 220 params 8.0 16 32 10
+qa helix nystrom 25.4173 4.747e-03 96 220 params 12.0 24 48 12
+qa helix nystrom 130.2684 1.218e-03 128 293 params 6.0 12 24 8
+qa helix nystrom 130.4566 7.773e-04 128 293 params 12.0 24 48 12
+qa helix biest 0.0404 5.353e-01 16 37 digits 4
+qa helix biest 0.0535 3.511e-01 24 55 digits 4
+qa helix biest 0.1260 2.229e-01 32 73 digits 4
+qa helix biest 0.1965 2.229e-01 32 73 digits 6
+qa helix biest 0.2204 8.454e-02 48 110 digits 4
+qa helix biest 0.6228 3.073e-02 64 146 digits 4
+qa helix biest 1.6952 3.073e-02 64 146 digits 6
+qa helix biest 2.4091 3.879e-03 96 220 digits 4
+qa helix biest 7.2670 3.878e-03 96 220 digits 6
+qa helix biest 7.8477 4.766e-04 128 293 digits 4
+qa helix nestor 0.0150 2.102e+00 26 28 mpol 10 ntor 12
+qa helix nestor 0.0288 1.914e-01 52 56 mpol 10 ntor 12
+qa helix nestor 0.0455 1.885e-01 52 72 mpol 10 ntor 16
+qa helix nestor 0.0608 1.483e-01 60 72 mpol 12 ntor 16
+qa helix nestor 0.2188 9.468e-02 76 104 mpol 16 ntor 24
+qa helix nestor 0.9603 5.886e-02 92 136 mpol 20 ntor 32
+qa helix nestor 5.2148 5.865e-02 92 200 mpol 20 ntor 48
+qa helix nestor 6.7163 5.572e-02 54 132 mpol 24 ntor 64
+qa helix nestor 8.2054 3.591e-02 108 200 mpol 24 ntor 48
+qa helix nestor 14.3210 3.183e-02 140 200 mpol 32 ntor 48
+qa helix nestor 38.6784 1.307e-02 140 264 mpol 32 ntor 64
+qa helix nestor-fade 0.0159 2.564e-01 26 28 mpol 10 ntor 12
+qa helix nestor-fade 0.0251 2.523e-01 26 36 mpol 10 ntor 16
+qa helix nestor-fade 0.0283 1.854e-01 52 56 mpol 10 ntor 12
+qa helix nestor-fade 0.0578 1.511e-01 60 72 mpol 12 ntor 16
+qa helix nestor-fade 0.1111 1.403e-01 38 52 mpol 16 ntor 24
+qa helix nestor-fade 0.1736 8.970e-02 46 52 mpol 20 ntor 24
+qa helix nestor-fade 0.3230 5.871e-02 92 104 mpol 20 ntor 24
+qa helix nestor-fade 0.9470 5.868e-02 92 136 mpol 20 ntor 32
+qa helix nestor-fade 1.6619 3.577e-02 108 136 mpol 24 ntor 32
+qa helix nestor-fade 12.6119 3.025e-02 70 132 mpol 32 ntor 64
+qa helix nestor-fade 14.3132 1.306e-02 140 200 mpol 32 ntor 48
+qa helix nestor-fade 23.8044 1.238e-02 172 200 mpol 40 ntor 48
+qa helix nestor-fade 56.1997 8.928e-03 172 264 mpol 40 ntor 64
+hsx helix sources 0.0287 2.486e-01 alpha nst nh 0.50 16 8 nsrc 6976 fitres 2.782E-01
+hsx helix sources 0.0290 1.957e-01 alpha nst nh 0.40 16 8 nsrc 5824 fitres 1.232E-01
+hsx helix sources 0.0294 1.394e-01 alpha nst nh 0.30 16 8 nsrc 4992 fitres 4.011E-02
+hsx helix sources 0.0455 1.250e-01 alpha nst nh 0.50 24 8 nsrc 10464 fitres 1.059E-01
+hsx helix sources 0.0469 1.225e-01 alpha nst nh 0.40 24 8 nsrc 8736 fitres 3.285E-02
+hsx helix sources 0.0765 1.008e-01 alpha nst nh 0.50 24 12 nsrc 10464 fitres 1.318E-01
+hsx helix sources 0.1199 1.004e-01 alpha nst nh 0.50 24 16 nsrc 12672 fitres 1.222E-01
+hsx helix sources 0.1258 8.965e-02 alpha nst nh 0.50 32 12 nsrc 13952 fitres 6.177E-02
+hsx helix sources 0.1359 5.587e-02 alpha nst nh 0.30 32 12 nsrc 12800 fitres 2.786E-03
+hsx helix sources 0.1359 4.749e-02 alpha nst nh 0.40 32 12 nsrc 12800 fitres 1.277E-02
+hsx helix sources 0.2296 4.345e-02 alpha nst nh 0.30 32 16 nsrc 16896 fitres 1.571E-03
+hsx helix sources 0.5555 2.794e-02 alpha nst nh 0.50 48 16 nsrc 25344 fitres 5.169E-03
+hsx helix sources 0.5580 2.593e-02 alpha nst nh 0.40 48 16 nsrc 25344 fitres 6.526E-04
+hsx helix sources 1.3343 1.500e-02 alpha nst nh 0.40 48 24 nsrc 37632 fitres 1.708E-03
+hsx helix sources 1.4381 1.283e-02 alpha nst nh 0.60 48 24 nsrc 37632 fitres 3.469E-02
+hsx helix sources 2.6006 7.762e-03 alpha nst nh 0.50 64 24 nsrc 50176 fitres 2.435E-03
+hsx helix sources 2.7214 9.430e-04 alpha nst nh 0.40 64 24 nsrc 50176 fitres 1.150E-04
+hsx helix sources 36.5174 4.837e-04 alpha nst nh 0.60 96 48 nsrc 148992 fitres 4.916E-04
+hsx helix nystrom 0.0273 3.755e-01 24 46 params 6.0 12 24 8
+hsx helix nystrom 0.0757 2.595e-01 32 61 params 6.0 12 24 8
+hsx helix nystrom 0.4795 2.017e-01 48 92 params 6.0 12 24 8
+hsx helix nystrom 0.5263 2.013e-01 48 92 params 0.0 16 40 10
+hsx helix nystrom 0.5368 2.009e-01 48 92 params 8.0 16 32 10
+hsx helix nystrom 0.6155 2.003e-01 48 92 params 12.0 24 48 12
+hsx helix nystrom 1.9158 1.201e-01 64 123 params 6.0 12 24 8
+hsx helix nystrom 1.9866 1.189e-01 64 123 params 8.0 16 32 10
+hsx helix nystrom 2.0836 1.179e-01 64 123 params 12.0 24 48 12
+hsx helix nystrom 17.8311 3.778e-02 96 184 params 6.0 12 24 8
+hsx helix nystrom 17.9838 3.656e-02 96 184 params 0.0 16 40 10
+hsx helix nystrom 20.0746 3.554e-02 96 184 params 12.0 24 48 12
+hsx helix nystrom 93.3575 9.721e-03 128 245 params 8.0 16 32 10
+hsx helix nystrom 93.6735 8.975e-03 128 245 params 12.0 24 48 12
+hsx helix biest 0.0863 2.681e-01 24 46 digits 4
+hsx helix biest 0.1701 2.463e-01 32 61 digits 4
+hsx helix biest 0.3480 9.357e-02 48 92 digits 4
+hsx helix biest 0.9090 3.569e-02 64 123 digits 4
+hsx helix biest 2.2896 3.569e-02 64 123 digits 6
+hsx helix biest 3.6823 5.369e-03 96 184 digits 4
+hsx helix biest 9.6175 5.365e-03 96 184 digits 6
+hsx helix biest 10.5670 8.037e-04 128 245 digits 4
+hsx helix nestor 0.0157 3.888e+00 26 28 mpol 10 ntor 12
+hsx helix nestor 0.0325 1.589e+00 52 56 mpol 10 ntor 12
+hsx helix nestor 0.0536 1.360e+00 52 72 mpol 10 ntor 16
+hsx helix nestor 0.0689 2.423e-01 60 72 mpol 12 ntor 16
+hsx helix nestor 0.1154 2.408e-01 52 104 mpol 10 ntor 24
+hsx helix nestor 0.1530 2.248e-01 60 104 mpol 12 ntor 24
+hsx helix nestor 0.2425 1.706e-01 76 104 mpol 16 ntor 24
+hsx helix nestor 0.9548 1.400e-01 92 136 mpol 20 ntor 32
+hsx helix nestor 8.1805 1.042e-01 108 200 mpol 24 ntor 48
+hsx helix nestor 18.3177 1.029e-01 108 264 mpol 24 ntor 64
+hsx helix nestor 38.7137 5.935e-02 140 264 mpol 32 ntor 64
+hsx helix nestor-fade 0.0163 2.419e-01 26 28 mpol 10 ntor 12
+hsx helix nestor-fade 0.0265 2.188e-01 26 36 mpol 10 ntor 16
+hsx helix nestor-fade 0.0534 1.694e-01 38 36 mpol 16 ntor 16
+hsx helix nestor-fade 0.1795 1.626e-01 46 52 mpol 20 ntor 24
+hsx helix nestor-fade 0.3603 1.394e-01 92 104 mpol 20 ntor 24
+hsx helix nestor-fade 0.6295 1.384e-01 108 104 mpol 24 ntor 24
+hsx helix nestor-fade 1.8006 1.033e-01 108 136 mpol 24 ntor 32
+hsx helix nestor-fade 16.3414 9.169e-02 140 200 mpol 32 ntor 48
+hsx helix nestor-fade 38.7640 6.044e-02 140 264 mpol 32 ntor 64

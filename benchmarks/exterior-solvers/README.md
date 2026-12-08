@@ -5,9 +5,11 @@ of a free-boundary equilibrium: point sources and Nyström in MILCA, BIEST, and
 NESTOR in VMEC++ and VMEC2000, with virtual casing and the flux-surface
 closure for reference. Two tests have exact answers: the exterior Neumann
 problem alone (test E) and the full free-boundary solve (test F). Only public
-or synthetic inputs enter. Errors against wall time from the resolution
-ladders are open (see Open). The numbers below come from single runs at fixed
-resolution.
+or synthetic inputs enter. In test E, BIEST gives the smallest error within
+1 s on all three surfaces with the filaments 0.25 a from S, and within 100 s
+on `qa` and `hsx` it stays 18 and 8 times below the next method. Point sources
+are best within 100 s on `ell` with the far loops and the helix and on `hsx`
+with the helix. Test F is open.
 
 ## Problem
 
@@ -135,7 +137,76 @@ largest and the rms in-plane distance of its boundary from the exact one on
 
 Rows with different boundary conditions are not compared with each other.
 
-## Results at fixed resolution
+## Test E results
+
+Figure `exterior.png` (written by `plot_exterior.py`, not tracked): e of (6)
+against setup + solve time. Columns: surface, rows: filament set,
+d_f the distance of the filaments from S. Lines with markers join the runs on
+the front of each method, dots are the other runs, and the 141 runs with
+e > 10 lie above the panels. Each row has its own error range.
+
+The 2736 runs ran on one node per surface (two AMD EPYC 9455, 48 cores
+each). The longest took 198 s (BIEST, `hsx`, 128 x 245 nodes), so no run
+reached the 900 s cap.
+
+Best e within a wall-time budget, given as e on `ell`, `qa`, `hsx`. The full
+table with memory, condition numbers and e_h is
+[exterior-budget.md](exterior-budget.md), the front points are in
+[exterior-fronts.txt](exterior-fronts.txt).
+
+| set | method | <= 0.1 s | <= 1 s | <= 10 s | <= 100 s |
+|---|---|---|---|---|---|
+| `loops-far` | point sources | 5.4e-02, 2.9e-01, 3.5e-01 | 2.6e-03, 2.3e-01, 1.1e-01 | 7.5e-05, 7.3e-02, 1.2e-02 | 6.7e-07, 2.1e-02, 9.2e-03 |
+| `loops-far` | Nyström | 1.7e-02, 1.2e-01, 1.1e-01 | 3.7e-03, 5.3e-02, 2.2e-02 | 1.9e-05, 1.2e-02, 4.7e-03 | 2.5e-06, 2.6e-03, 4.0e-05 |
+| `loops-far` | BIEST | 2.2e-03, 1.2e-01, 9.8e-02 | 1.3e-05, 1.3e-02, 3.0e-03 | 1.0e-06, 1.5e-04, 5.9e-05 | 1.0e-06, 1.5e-04, 5.0e-06 |
+| `loops-far` | NESTOR | 1.3e-02, 1.3e-01, 2.9e-01 | 1.8e-04, 8.3e-02, 6.2e-02 | 1.1e-04, 2.5e-02, 1.4e-02 | 1.1e-04, 7.5e-03, 6.2e-03 |
+| `loops-far` | NESTOR + fade | 1.3e-02, 1.3e-01, 1.0e-01 | 1.8e-04, 8.3e-02, 3.1e-02 | 1.1e-04, 2.5e-02, 1.3e-02 | 1.1e-04, 4.5e-03, 7.4e-03 |
+| `loops-near` | point sources | 3.7e-01, 3.0e-01, 3.3e-01 | 1.0e-01, 2.1e-01, 1.6e-01 | 2.7e-02, 1.9e-01, 8.6e-02 | 1.1e-02, 1.9e-01, 8.6e-02 |
+| `loops-near` | Nyström | 2.2e-01, 4.4e-01, 3.7e-01 | 7.5e-02, 4.0e-01, 3.2e-01 | 9.4e-03, 2.3e-01, 2.0e-01 | 9.4e-03, 1.1e-01, 4.8e-02 |
+| `loops-near` | BIEST | 2.1e-01, 2.9e-01, 4.3e-01 | 1.5e-02, 2.4e-01, 1.9e-01 | 1.5e-02, 2.6e-02, 4.1e-02 | 1.5e-02, 2.6e-02, 4.1e-02 |
+| `loops-near` | NESTOR | 1.9e-01, 3.8e-01, 3.9e-01 | 1.2e-01, 3.8e-01, 3.1e-01 | 7.3e-02, 3.0e-01, 1.8e-01 | 7.1e-02, 1.8e-01, 1.2e-01 |
+| `loops-near` | NESTOR + fade | 1.9e-01, 2.9e-01, 3.6e-01 | 1.2e-01, 2.9e-01, 3.1e-01 | 7.3e-02, 2.9e-01, 1.8e-01 | 7.1e-02, 1.8e-01, 1.2e-01 |
+| `helix` | point sources | 5.5e-07, 8.3e-02, 1.0e-01 | 4.1e-11, 7.6e-02, 2.6e-02 | 1.6e-14, 1.1e-02, 9.4e-04 | 1.6e-14, 3.7e-03, 4.8e-04 |
+| `helix` | Nyström | 3.1e-05, 1.9e-01, 2.6e-01 | 8.7e-07, 8.0e-02, 2.0e-01 | 4.0e-08, 3.2e-02, 1.2e-01 | 3.2e-08, 4.7e-03, 9.0e-03 |
+| `helix` | BIEST | 1.4e-06, 3.5e-01, 2.7e-01 | 2.8e-12, 3.1e-02, 3.6e-02 | 2.6e-12, 4.8e-04, 5.4e-03 | 2.6e-12, 4.8e-04, 8.0e-04 |
+| `helix` | NESTOR | 1.4e-05, 1.5e-01, 2.4e-01 | 5.5e-07, 5.9e-02, 1.4e-01 | 1.8e-07, 3.6e-02, 1.0e-01 | 3.6e-08, 1.3e-02, 5.9e-02 |
+| `helix` | NESTOR + fade | 1.4e-05, 1.5e-01, 1.7e-01 | 5.5e-07, 5.9e-02, 1.4e-01 | 1.8e-07, 3.6e-02, 1.0e-01 | 3.6e-08, 8.9e-03, 6.0e-02 |
+
+- `loops-far` within 1 s: BIEST 1.3e-5, 1.3e-2, 3.0e-3, 4 to 14 times below
+  the next method.
+- `loops-far` within 100 s: `ell` point sources 6.7e-7 (BIEST 1.0e-6, Nyström
+  2.5e-6), `qa` BIEST 1.5e-4 (Nyström 2.6e-3), `hsx` BIEST 5.0e-6 (Nyström
+  4.0e-5). NESTOR reaches 1.1e-4, 7.5e-3 and 6.2e-3.
+- `helix`: point sources reach 1.6e-14 on `ell` within 10 s and 4.8e-4 on
+  `hsx` within 100 s (BIEST 2.6e-12 and 8.0e-4). On `qa` BIEST reaches 4.8e-4
+  (point sources 3.7e-3).
+- `loops-near` (d_f = 0.08 a): no run gets below 9.4e-3 (Nyström, `ell`).
+  BIEST is best within 100 s on `qa` and `hsx` with 2.6e-2 and 4.1e-2.
+- The `ell` fronts of BIEST and NESTOR end at the top of their ladders (128 x
+  84 nodes, mpol 40), not at a floor of the method.
+- NESTOR + fade: e within 1 % of NESTOR in all 156 runs on `ell`. On `qa` and
+  `hsx` NESTOR has e > 1 in 65 runs (up to 3.1e2), NESTOR + fade in none (at
+  most 0.8). The fronts move less, for example `qa`, `loops-far` within 100 s
+  from 7.5e-3 to 4.5e-3.
+- Peak memory at the top of the ladders on `ell`, `qa`, `hsx`: Nyström 9.5,
+  45 and 32 GB (160 x 105, 128 x 293 and 128 x 245 nodes, three dense n x n
+  matrices), BIEST 13, 29 and 48 GB (128 theta nodes, tolerance 1e-12),
+  NESTOR 12, 22 and 22 GB (mpol 40), point sources at most 2.7 GB.
+- Condition numbers: Nyström 5.1 to 17.7 in all 201 runs. Point sources 24
+  to 1.1e19, above 1/eps = 4.5e15 in 114 of 1332 runs, among them the `ell`,
+  `helix` runs with e = 1.6e-14. Point sources have e > 1 in 259 of 1332 runs (up to
+  1.3e8).
+- e_0.05a of the best `loops-far` runs within 100 s: BIEST 1.0e-8, 1.5e-7,
+  1.1e-7, point sources 1.8e-8, 3.1e-3, 1.8e-3.
+- 27 Nyström runs failed (9 per surface, exit code 1). FortFEM's
+  `toroidal_nystrom_build` rejects them as input: it needs 2 r0 + q <=
+  min(nt, nfp np), with r0 the radius of the polar patch in grid units, q
+  the Lagrange order, nt the theta nodes and np the phi nodes per period.
+  These are the rules (r0, q) = (8, 10) at nt = 24 and (12, 12) at nt = 24
+  and 32. The same rules run on the finer grids. The memory guard stopped no
+  job (node peaks 34, 93 and 87 GiB on `ell`, `qa`, `hsx`).
+
+## Test E at fixed resolution
 
 e on `loops-far` (nodes or unknowns in brackets):
 
@@ -146,8 +217,8 @@ e on `loops-far` (nodes or unknowns in brackets):
 | `hsx` | 2.1e-1 | 2.5e-1 | 4.3e-1 | 2.6 |
 
 e_0.05a of the same runs: point sources 1.1e-5 (`ell`), BIEST 2.3e-3,
-1.3e-1, 9.7e-2. On `qa` and `hsx` no method converges at these resolutions.
-The ladders reach about 2 to 3 times as many nodes per direction.
+1.3e-1, 9.7e-2. On `qa` and `hsx` these resolutions are too coarse for every
+method.
 
 Condition numbers, 1-norm estimates. For point sources that of the triangular
 factor R of the collocation matrix (whose singular values are the matrix's):
@@ -168,14 +239,14 @@ to 5.0e5. The fit then trades tangential error for normal error.
 | method | strength | limit |
 |---|---|---|
 | point sources | e 1.6e-4 on `ell`, `loops-far` with 3136 unknowns against 4.1e-3 for Nyström with 3072 nodes, B_p off S, shape derivative | condition number up to 4.4e10, e not monotone in nh (`qa`, `helix`) |
-| Nyström | condition number 5 to 18 on every grid tried, shape derivative | dense: three n x n matrices for n nodes, B_p off S not provided |
-| BIEST | B_p off S | no shape derivative, peak memory 0.27 to 1.4 GB at 48 x 32 nodes |
-| NESTOR | peak memory 16 to 27 MB at mpol 8 to 10 | B_t only on S, no shape derivative |
+| Nyström | condition number 5 to 18 on every grid tried, shape derivative | dense: three n x n matrices for n nodes (45 GB at 37504 nodes), B_p off S not provided |
+| BIEST | smallest e within 1 s on every surface for `loops-far`, B_p off S | no shape derivative, peak memory up to 48 GB at 128 x 245 nodes |
+| NESTOR | peak memory 16 to 27 MB at mpol 8 to 10 | B_t only on S, no shape derivative, e > 1 in 65 runs on `qa` and `hsx` without the fade change |
 
 ## Open
 
-- Error-against-time fronts and best e within 0.1, 1, 10 and 100 s for every
-  method, surface and set (`plot_exterior.py`).
+- Wall times are measured with five ladders sharing a node's memory
+  bandwidth. Times of single runs on an idle node are not measured.
 - Test F results.
 - VMEC++ with BIEST inside the free-boundary iteration (a VMEC++ fork whose
   BIEST build needs MKL): not run.
@@ -194,6 +265,7 @@ to 5.0e5. The fit then trades tangential error for normal error.
 | `biest_bench.cpp`, `nestor_bench.cc`, `exterior_common.hpp` | BIEST and NESTOR drivers |
 | `build.sbatch`, `ladder.sbatch`, `node.sh`, `ladder.sh`, `cases.txt` | builds and ladders of test E, one node per surface |
 | `plot_exterior.py` | fronts (`exterior.png`) and table of the best e within time budgets |
+| `exterior-fronts.txt`, `exterior-budget.md` | output of `plot_exterior.py` for the runs above (the figure is regenerated, not tracked) |
 | `fb_prep.sbatch`, `fb_run.sbatch`, `fb_runs.txt`, `fb_distance.py` | test F: inputs, MILCA build, one run per line of `fb_runs.txt` |
 
 ## Commands

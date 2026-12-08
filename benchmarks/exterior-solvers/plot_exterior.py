@@ -17,8 +17,11 @@ import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 
-COL = {'sources': '#7fb2ec', 'nystrom': '#2a78d6', 'biest': '#2ca02c', 'nestor': '#eb6834',
-       'nestor-fade': '#b8860b'}
+# Okabe-Ito colours, with markers and line styles so that grey prints separate the methods
+COL = {'sources': '#0072B2', 'nystrom': '#D55E00', 'biest': '#009E73', 'nestor': '#E69F00',
+       'nestor-fade': '#CC79A7'}
+STY = {'sources': ('o', '-'), 'nystrom': ('s', '-'), 'biest': ('^', '-'), 'nestor': ('v', '-'),
+       'nestor-fade': ('x', '--')}
 LAB = {'sources': 'point sources (MILCA)', 'nystrom': 'Nyström (MILCA/FortFEM)', 'biest': 'BIEST',
        'nestor': 'NESTOR (VMEC++)', 'nestor-fade': 'NESTOR + fade (VMEC++ branch)'}
 CASES = ('ell', 'qa', 'hsx')
@@ -54,7 +57,8 @@ def main():
                              time=value(w, 'time'), rss=value(w, 'rss'),
                              threads=value(w, 'threads'),
                              params=' '.join(w[3:w.index('err_max')])))
-    fig, axs = plt.subplots(len(SETS), len(CASES), figsize=(11, 9.5), sharex=True, sharey=True)
+    plt.rcParams.update({'font.size': 11})
+    fig, axs = plt.subplots(len(SETS), len(CASES), figsize=(7.5, 8.6), sharex=True, sharey='row')
     fronts, table = [], []
     for i, s in enumerate(SETS):
         for j, c in enumerate(CASES):
@@ -65,14 +69,14 @@ def main():
                 if not r:
                     continue
                 ax.loglog([q['time'] for q in r], [q['err'] for q in r], '.', color=COL[m],
-                          alpha=0.2, ms=3)
+                          alpha=0.15, ms=2)
                 front, best = [], math.inf
                 for q in r:
                     if q['err'] < best:
                         front.append(q)
                         best = q['err']
-                ax.loglog([q['time'] for q in front], [q['err'] for q in front], '-o', color=COL[m],
-                          ms=3, label=LAB[m])
+                ax.loglog([q['time'] for q in front], [q['err'] for q in front], color=COL[m],
+                          marker=STY[m][0], ls=STY[m][1], ms=4, lw=1.2, label=LAB[m])
                 fronts += [f"{c} {s} {m} {q['time']:.4f} {q['err']:.3e} {q['params']}" for q in front]
                 row = [c, s, LAB[m]]
                 for b in BUDGETS:
@@ -80,25 +84,33 @@ def main():
                     if ok:
                         q = ok[-1]
                         extra = f", off {q['off05']:.1e}/{q['off25']:.1e}" if not math.isnan(q['off05']) else ''
-                        row.append(f"{q['err']:.1e} (cond {q['cond']:.0e}, {q['rss']:.0f} MB{extra})")
+                        cond = f"cond {q['cond']:.0e}, " if not math.isnan(q['cond']) else ''
+                        row.append(f"{q['err']:.1e} ({cond}{q['rss']:.0f} MB{extra})")
                     else:
                         row.append('-')
                 table.append(row)
             d = meta[c][s]['dmin_over_a']
-            ax.set_title(f'{c}, {s} (filament {d:.2f} a from S)', fontsize=9)
+            if i == 0:
+                ax.set_title(c)
+            ax.text(0.04, 0.05, f'$d_f$ = {d:.2f} a', transform=ax.transAxes)
             ax.spines[['top', 'right']].set_visible(False)
-            ax.set_ylim(1e-15, 10)
+            # per-row error range: the 15 decades of the helix row would squeeze the loop fronts
+            lo = min(q['err'] for q in runs if q['set'] == s and q['err'] > 0)
+            lo = math.floor(math.log10(lo)) - 1
+            step = 2 if lo >= -10 else 4
+            ax.set_ylim(10.0**lo, 10)
+            ax.set_yticks([10.0**k for k in range(0, lo, -step)])
+            ax.set_xlim(3e-3, 3e2)
+            ax.set_xticks([1e-2, 1, 1e2])
+            ax.minorticks_off()
             if i == len(SETS) - 1:
                 ax.set_xlabel('setup + solve [s]')
             if j == 0:
-                ax.set_ylabel(r'max $|B_t|$ / $B_{\rm ref}$')
-    threads = ', '.join(str(t) for t in sorted({int(q['threads']) for q in runs if not math.isnan(q['threads'])}))
-    fig.suptitle(f'Exterior Neumann problem: error against wall time on {threads} threads, '
-                 'all methods of a surface on one node', fontsize=10)
+                ax.set_ylabel(f'{s}\n' + r'max $|B_t|$ / $B_{\rm ref}$')
     handles = {h.get_label(): h for ax in axs.flat for h in ax.get_lines() if not h.get_label().startswith('_')}
-    fig.legend(handles.values(), handles.keys(), frameon=False, fontsize=8, loc='lower center', ncol=5)
-    fig.tight_layout(rect=(0, 0.04, 1, 1))
-    fig.savefig(out + '.png', dpi=150)
+    fig.legend(handles.values(), handles.keys(), frameon=False, loc='lower center', ncol=2)
+    fig.tight_layout(rect=(0, 0.1, 1, 1))
+    fig.savefig(out + '.png', dpi=200)
     open(out + '-fronts.txt', 'w').write('\n'.join(fronts) + '\n')
     with open(out + '-budget.md', 'w') as f:
         f.write('| surface | set | method | ' + ' | '.join(f'<= {b:g} s' for b in BUDGETS) + ' |\n')
