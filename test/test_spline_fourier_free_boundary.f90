@@ -107,7 +107,8 @@ program test_spline_fourier_free_boundary
     ! its exact Hessian: symmetric, the derivative of the exact gradient,
     ! and the Taylor remainder of third order along a direction of the
     ! boundary coefficients, with the outside dipoles, with the filament off
-    ! centre and with their field interpolated from an mgrid table.
+    ! centre and with their field interpolated from an mgrid table; the rebase
+    ! of the vacuum term to a moved map.
     use, intrinsic :: iso_fortran_env, only: dp => real64, int64
     use milca_spline_fourier_map, only: sf_map_t, sf_map_init, sf_map_set_boundary, &
         sf_map_initial, SF_OK, SF_R, SF_Z, sf_map_energy
@@ -454,6 +455,77 @@ program test_spline_fourier_free_boundary
         vm%circulation = 0; vm%hold_circulation = .true.; vm%nystrom = .true.
         vm%nystrom_grid = [24, 27]
         call taylor_check(vm, fm, 'mgrid spline')
+    end block
+    block
+        ! rebase of the vacuum term (docs/spline-fourier-map.md, (R1) to
+        ! (R4)): the map shifted by 0.1 in R00 (axis and boundary) has t =
+        ! 4/3 < 3/2 against the start, so the rebase is due; at a shift of
+        ! 0.2 (t = 2/3) the shell of the start no longer exists, and after a
+        ! rebase there the energy and its exact gradient do. Between two
+        ! boundaries G1 and G2 valid for both bases the change of E - V is the
+        ! same in both up to the quadrature error, (R2), which falls with the
+        ! grid
+        type(sf_vacuum_t) :: base, moved
+        type(dipoles_t) :: outside
+        type(sf_map_t) :: fm, g1, g2
+        real(dp) :: e11, e12, e21, e22, de(2), e0, ep, em, eps, worst
+        real(dp), allocatable :: ge(:), gd(:)
+        integer :: level, col, kk, ff
+        fm = map
+        fm%fixed(fm%nbasis, :, 1:2) = .false.; fm%fixed(fm%nbasis, 1, SF_Z) = .true.
+        outside%nfp = nfp; outside%r0 = 2; outside%mz = 1.0e6_dp
+        g1 = fm; g1%y(:, 1, SF_R) = g1%y(:, 1, SF_R) + 0.1_dp
+        ! G2: the m = 1, n = 0 boundary coefficients of G1 raised by 3 %
+        g2 = g1
+        where (g2%m == 1 .and. g2%n == 0)
+            g2%y(g2%nbasis, :, SF_R) = 1.03_dp*g2%y(g2%nbasis, :, SF_R)
+            g2%y(g2%nbasis, :, SF_Z) = 1.03_dp*g2%y(g2%nbasis, :, SF_Z)
+        end where
+        do level = 1, 2
+            base = sf_vacuum_t()
+            call sf_vacuum_init(base, fm, outside, axis, status)
+            call check(status == 0, 'rebase: vacuum init')
+            base%circulation = 0.5_dp; base%hold_circulation = .true.; base%nystrom = .true.
+            base%nystrom_grid = [24, 27]*level
+            call base%rebase(fm)
+            call check(.not. base%rebase_due(fm), 'rebase: not due at the rebase boundary')
+            call check(base%rebase_due(g1), 'rebase: due at t = 4/3')
+            moved = base
+            call moved%rebase(g1)
+            call sf_vacuum_energy(base, g1, e11, status)
+            call sf_vacuum_energy(base, g2, e12, status)
+            call sf_vacuum_energy(moved, g1, e21, status)
+            call sf_vacuum_energy(moved, g2, e22, status)
+            call check(status == SF_OK, 'rebase: energies on both bases')
+            de(level) = abs((e22 - e21) - (e12 - e11))/abs(e12 - e11)
+        end do
+        print '(a,2es10.3)', 'rebase: change of E - V between two boundaries, base A - base B' &
+            //' over the change (24 x 27, 48 x 54) ', de
+        ! measured 1.3e-5 and 1.1e-7
+        call check(de(1) < 1.0e-4_dp .and. de(2) < 0.1_dp*de(1), &
+            'rebase: E - V changes by a constant up to the quadrature error')
+        g1%y(:, 1, SF_R) = g1%y(:, 1, SF_R) + 0.1_dp
+        call sf_vacuum_energy(base, g1, e0, status)
+        call check(status /= SF_OK, 'rebase: the shell of the start ends at t < 1')
+        moved%nystrom_grid = [24, 27]
+        call moved%rebase(g1)
+        allocate (ge(2*g1%nmode), gd(2*g1%nmode))
+        call sf_vacuum_energy(moved, g1, e0, status, gradient=ge)
+        call check(status == SF_OK, 'rebase: energy on the rebased shell')
+        eps = 1.0e-5_dp; gd = 0
+        do col = 1, 2*g1%nmode
+            kk = mod(col - 1, g1%nmode) + 1; ff = merge(SF_R, SF_Z, col <= g1%nmode)
+            if (g1%fixed(g1%nbasis, kk, ff)) cycle
+            g1%y(g1%nbasis, kk, ff) = g1%y(g1%nbasis, kk, ff) + eps
+            call sf_vacuum_energy(moved, g1, ep, status)
+            g1%y(g1%nbasis, kk, ff) = g1%y(g1%nbasis, kk, ff) - 2*eps
+            call sf_vacuum_energy(moved, g1, em, status)
+            g1%y(g1%nbasis, kk, ff) = g1%y(g1%nbasis, kk, ff) + eps
+            gd(col) = (ep - em)/(2*eps)
+        end do
+        worst = maxval(abs(ge - gd))/maxval(abs(gd))
+        print '(a,es10.3)', 'rebase: gradient - differences on the rebased shell ', worst
+        call check(worst < 1.0e-7_dp, 'rebase: exact gradient after the rebase')
     end block
     if (.not. ok) error stop 1
 contains

@@ -196,6 +196,7 @@ module milca_spline_fourier_map
         procedure :: energy => no_boundary_energy
         procedure :: energy_hessian => no_boundary_energy_hessian
         procedure :: rebase => no_rebase
+        procedure :: rebase_due => no_rebase_due
     end type
 
     type :: sf_map_report_t
@@ -291,10 +292,20 @@ contains
 
     subroutine no_rebase(self, map)
         !! adapt discretisation choices that must stay fixed within one
-        !! minimisation to the boundary of map (between minimisations)
+        !! minimisation to the boundary of map (between minimisations, or at
+        !! an accepted point where rebase_due holds); energy changes by a
+        !! constant in the continuum and by its discretisation error here
         class(sf_boundary_force_t), intent(inout) :: self
         type(sf_map_t), intent(in) :: map
     end subroutine
+
+    logical function no_rebase_due(self, map) result(due)
+        !! whether the boundary of map has moved so far from the last rebase
+        !! that the frozen choices must follow it
+        class(sf_boundary_force_t), intent(inout) :: self
+        type(sf_map_t), intent(in) :: map
+        due = .false.
+    end function
 
     subroutine no_shift_parameter(self, dp_)
         class(sf_boundary_force_t), intent(inout) :: self
