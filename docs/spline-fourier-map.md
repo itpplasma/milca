@@ -217,7 +217,7 @@ last slot ($\rho=1$) become unknowns, module
 $$B=B_e+\nabla u,\qquad B_e=B_\mathrm{coil}+\Gamma_I\,b_I,\qquad \partial_nu=-B_e\cdot n\ \text{on}\ \Gamma,\qquad u\to0, \tag{F1}$$
 
 $B_\mathrm{coil}=\sum_k\mathrm{EXTCUR}_k\,b_k$ the mgrid groups, $b_I$ the
-field of a closed filament along the start axis with circulation one around
+field of a closed filament along the magnetic axis with circulation one around
 $\Gamma$, and $\Gamma_I=\oint B\cdot\partial_\theta X\,d\theta$ the
 circulation of the plasma field at $\rho=1$ (mean over the planes). $b_I$ is
 curl free outside the plasma, so $B$ is the unique decaying exterior field
@@ -283,7 +283,7 @@ the exterior energy at fixed coil currents and circulation up to a constant,
 $$E=-\tfrac12\oint_\Gamma u\,B_e\cdot n\,dA,\qquad V=\tfrac12\int_S|B_e|^2\,dV,\qquad X=P+s(\Gamma-P),\quad P=A+\tfrac12(\Gamma_0-A),$$
 
 $S$ the shell swept from $P$ to $\Gamma$ in each plane, $A$ the centre curve of
-the filament and $\Gamma_0$ the boundary at the start of the solve. The part of
+the filament and $\Gamma_0$ the boundary at the last rebase (below). The part of
 the plasma inside $P$, where the filament field is singular, adds a constant
 to $V$ and is never formed, so the integrand over $S$ is smooth and 16 Gauss
 points in $s$ resolve it. A cut-off band around the filament in a volume swept
@@ -352,6 +352,43 @@ falls as $h^{3.00}$ for $h=10^{-2}\ldots10^{-4}$ m with outside dipoles,
 with the filament 0.1 off centre and with the dipole field from a coarse
 mgrid. The Hessian agrees with central differences of the exact gradient to
 $5\times10^{-8}$, and to $1.4\times10^{-9}$ without the filament.
+
+### Rebase of the vacuum term
+
+The trust region minimises $F_c=W+e_c$, where $e_c$ depends on choices $c$
+frozen between rebases: the filament, here the magnetic axis of the map, its
+centre curve $A$, the inner surface $P=A+\frac12(\Gamma_0-A)$ and the Nyström
+grid. With $W_v=\frac12\int_\mathrm{ext}|B_e+\nabla u|^2dV$, independent of $c$
+because the exterior field is unique, and $W_v=\frac12\int_{\mathbb R^3}|B_e|^2dV
++E-V$:
+
+$$e_c(\Gamma)=V_S-E=-W_v(\Gamma)+C(c),\qquad C(c)=\tfrac12\int_{\text{outside }P}|B_e|^2\,dV. \tag{R1}$$
+
+$C$ does not depend on $\Gamma$. A rebase $c\to c'$ at an accepted point $x_k$
+therefore changes the continuum energy by a constant, and the discrete one
+($e_{h,c}$) by the difference of two quadrature errors $\varepsilon_h$:
+
+$$e_{h,c'}(\Gamma)-e_{h,c}(\Gamma)=C(c')-C(c)+\varepsilon_h(c',\Gamma)-\varepsilon_h(c,\Gamma). \tag{R2}$$
+
+The offset $o$ keeps the value at the rebase point:
+
+$$F_{c'}(x)=W(x)+e_{h,c'}(\Gamma(x))+o',\qquad o'=o+e_{h,c}(\Gamma(x_k))-e_{h,c'}(\Gamma(x_k)),\qquad F_{c'}(x_k)=F_c(x_k). \tag{R3}$$
+
+$c'$ and $o'$ are constants of $F_{c'}$, so (F5), (V1) and (V2) with $c'$ in
+place of $c$ are its exact gradient and Hessian, and fortopt evaluates them at
+$x_k$ after the rebase (`rebase` hook) before the next model. By (R1) the
+gradients of all $e_{h,c}$ converge to $-\nabla W_v$ with the grid, and the
+accepted values $F(x_k)$ fall monotonically across rebases by (R3).
+
+A rebase is due when the boundary has moved a quarter of the way from
+$\Gamma_0$ to $A$ at some grid point $i$:
+
+$$t=\min_i\frac{(\Gamma_i-A_i)\cdot(P_i-A_i)}{|P_i-A_i|^2}<\frac32,\qquad t(\Gamma_0)=2,\qquad \text{the shell exists for } t>1. \tag{R4}$$
+
+Each rebase needs a displacement of at least $\frac14|\Gamma_0-A|$, so
+iterates that converge rebase finitely often, and the convergence theorems of
+the trust region (Nocedal and Wright, Theorems 4.5, 4.6 and 4.9) hold for the
+last $F_c$.
 
 ### Convergence statement of the pressure-balance Newton
 

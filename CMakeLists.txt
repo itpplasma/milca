@@ -50,7 +50,7 @@ include_directories(${CMAKE_Fortran_MODULE_DIRECTORY})
 set(MILCA_FORTPLOT_REVISION "1645fa41c11b5786c71bc27e5b41dae7c7bbba23")
 set(MILCA_FORTNUM_REVISION "d49627401b74f554962934d68dd3def9648962b2")
 set(MILCA_FORTIO_REVISION 32a486e1efa507503b456fe49be4b21e32832459)
-set(MILCA_FORTOPT_REVISION "499d51c67e734869167f31f0bfa0dfe6653048cb")
+set(MILCA_FORTOPT_REVISION "1189bfa871d720cd5633e4e7750b62863dcd13f2")
 set(FORTPLOT_BUILD_FORTARRAY_ADAPTER OFF CACHE BOOL "" FORCE)
 FetchContent_Declare(fortplot
     GIT_REPOSITORY https://github.com/lazy-fortran/fortplot.git
@@ -1748,6 +1748,23 @@ add_test(NAME equilibrium_nested_free-boundary-tokamak-spline-fourier COMMAND ${
 set_tests_properties(equilibrium_nested_free-boundary-tokamak-spline-fourier PROPERTIES
     TIMEOUT 600 PROCESSORS 4 ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
 milca_test_labels(equilibrium_nested_free-boundary-tokamak-spline-fourier fast CLASSES mhd
+    TARGETS nested_equilibrium test_nested_equilibrium_app test_mgrid_field)
+# The energy trust region from the deck boundary shifted by 0.15 m, past the
+# shell of the vacuum term fixed at the start: the vacuum term follows the
+# boundary (rebase at accepted steps) and the far start ends at the
+# equilibrium of the deck start.
+add_test(NAME equilibrium_nested_free-boundary-far-start COMMAND ${CMAKE_COMMAND}
+    -DAPP=$<TARGET_FILE:nested_equilibrium>
+    -DCHECK=$<TARGET_FILE:test_nested_equilibrium_app>
+    -DMGRID=$<TARGET_FILE:test_mgrid_field>
+    -DCONFIG=${CMAKE_SOURCE_DIR}/examples/nested-equilibrium/free-boundary-tokamak.nml
+    -DWORK=${CMAKE_BINARY_DIR}/nested-equilibrium-free-boundary-far-start
+    "-DSETTINGS=discretisation = 'spline_fourier', map_mpol = 4, radial_elements = 6, vacuum_nystrom_grid = 24, 48,"
+    "-DFROM=rbc(0,0) = 0.945" "-DTO=rbc(0,0) = 1.095" -DSCALE=0.1
+    -P ${CMAKE_SOURCE_DIR}/test/check_nested_far_start.cmake)
+set_tests_properties(equilibrium_nested_free-boundary-far-start PROPERTIES
+    TIMEOUT 900 PROCESSORS 4 ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
+milca_test_labels(equilibrium_nested_free-boundary-far-start slow CLASSES mhd
     TARGETS nested_equilibrium test_nested_equilibrium_app test_mgrid_field)
 # Crescent section star-shaped about no point: the start map folds about
 # every axis and starts from the harmonic map of the section. raxis and wb of
