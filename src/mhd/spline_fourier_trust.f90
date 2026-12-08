@@ -40,7 +40,7 @@ module milca_spline_fourier_trust
     use fortopt_equality_trust_region, only: equality_trust_region, &
         equality_trust_region_options_t, equality_trust_region_result_t
     use fortopt_trust_region, only: trust_region_newton, trust_region_options_t, &
-        trust_region_result_t, TR_CONVERGED
+        trust_region_result_t, TR_CONVERGED, TR_STALLED
     use fortopt_dense_problem, only: dense_problem_t
     use milca_spline_fourier_map, only: sf_map_t, sf_boundary_force_t, sf_map_dof, &
         sf_map_energy, sf_map_hessian, sf_map_eliminate_lambda, sf_map_fold_check, &
@@ -73,6 +73,9 @@ module milca_spline_fourier_trust
         real(dp), allocatable :: fac(:, :), ay(:, :), schur(:, :), d(:)
         ! fold barrier: its weight mu, the map on its points, its Hessian
         real(dp) :: mu = 0
+        ! added to F + mu B so that its value is continuous across the rebases
+        ! of the boundary term at accepted points (trust_rebase)
+        real(dp) :: offset = 0
         type(sf_map_t) :: bmap
         real(dp), allocatable :: bab(:, :), bborder(:, :), bcorner(:, :)
     contains
@@ -87,6 +90,7 @@ module milca_spline_fourier_trust
         procedure :: constraint_jacobian => slice_jacobian
         procedure :: constraint_curvature => slice_curvature
         procedure :: retract => slice_retract
+        procedure :: rebase => trust_rebase
     end type
 
     ! the spectral width of a relabelled plane of a sampled surface
@@ -288,7 +292,10 @@ contains
                 call trust_region_newton(plane, eta, options, result)
             end do
             call plane%evaluate(eta, f, st)
-            if (result%status /= TR_CONVERGED .or. st /= OPT_OK) failed = failed + 1
+            ! a stall leaves the gradient at its roundoff floor, which grows
+            ! with the harmonics: 9e-10 at nt = 96 on the QA boundary
+            if (.not. (result%status == TR_CONVERGED .or. (result%status == TR_STALLED &
+                .and. result%gradient_norm <= 1.0e-8_dp)) .or. st /= OPT_OK) failed = failed + 1
             yr(:, j) = plane%x(:, 1); yz(:, j) = plane%x(:, 2)
             tr(:, j) = plane%x(:, 3)*(1 + plane%et); tz(:, j) = plane%x(:, 4)*(1 + plane%et)
             deallocate (plane%ca, plane%sa, eta)
@@ -467,11 +474,12 @@ contains
         logical :: on_slice, converged, last, folded
         real(dp), allocatable :: x(:)
         real(dp) :: quality, gf, gb, target, t, bound
-        integer :: run, iterations, evaluations, gradients, rejected, factorizations
+        integer :: run, iterations, evaluations, gradients, rejected, factorizations, rebases
         if (present(boundary) .and. .not. allocated(map%gauge_ref)) call sf_map_set_gauge(map)
         on_slice = .false.
         if (present(slice)) on_slice = slice
         iterations = 0; evaluations = 0; gradients = 0; rejected = 0; factorizations = 0
+        rebases = 0
         if (present(restarts)) restarts = 0
         target = 0; gf = 0; gb = 1; t = 0.1_dp
         converged = .false.
@@ -520,7 +528,7 @@ contains
         result = part
         result%iterations = iterations; result%evaluations = evaluations
         result%gradients = gradients; result%rejected = rejected
-        result%factorizations = factorizations
+        result%factorizations = factorizations; result%rebases = rebases
         if (options%verbose) then
             call sf_map_fold_check(map, folded, bound)
             print '(a,es10.3)', 'trust region: fold check bound (min J over max |J|) at the end ', bound
@@ -542,13 +550,14 @@ contains
                 part%evaluations = epart%evaluations; part%gradients = epart%gradients
                 part%rejected = epart%rejected; part%f = epart%f
                 part%gradient_norm = epart%gradient_norm
-                part%factorizations = epart%factorizations
+                part%factorizations = epart%factorizations; part%rebases = epart%rebases
             else
                 call trust_region_newton(problem, x, sopt, part)
             end if
             iterations = iterations + part%iterations; evaluations = evaluations + part%evaluations
             gradients = gradients + part%gradients; rejected = rejected + part%rejected
             factorizations = factorizations + part%factorizations
+            rebases = rebases + part%rebases
         end subroutine
     end subroutine
 
@@ -622,6 +631,33 @@ contains
         end do
     end subroutine
 
+    subroutine trust_rebase(self, x, changed)
+        ! At an accepted x where the boundary has moved far from the last
+        ! rebase (rebase_due), the boundary term follows it (rebase) and the
+        ! offset takes up the change of F + mu B at x, so that the accepted
+        ! values stay monotone. fortopt then evaluates the gradient of the new
+        ! function at x, the exact one, since the rebased choices are constants
+        ! of it again.
+        class(sf_trust_problem_t), intent(inout) :: self
+        real(dp), intent(in) :: x(:)
+        logical, intent(out) :: changed
+        real(dp) :: f0, f1
+        integer :: st
+        changed = .false.
+        if (.not. associated(self%boundary)) return
+        call to_map(self, x)
+        if (.not. self%boundary%rebase_due(self%map)) return
+        call self%evaluate(x, f0, st)
+        if (st /= OPT_OK) return
+        call self%boundary%rebase(self%map)
+        changed = .true.
+        call self%evaluate(x, f1, st)
+        if (st /= OPT_OK) return
+        self%offset = self%offset + f0 - f1
+        if (self%talk) print '(a,es12.4)', '  trust region: boundary term rebased, offset ', &
+            self%offset
+    end subroutine
+
     subroutine trust_evaluate(self, x, f, status, g)
         class(sf_trust_problem_t), intent(inout) :: self
         real(dp), intent(in) :: x(:)
@@ -660,7 +696,7 @@ contains
             if (self%talk) print '(a,i0)', '  trust region: energy or boundary term status ', st
             return
         end if
-        f = w + e
+        f = w + e + self%offset
         if (self%mu > 0) then
             ! the barrier points lie on the segments the fold check passed
             self%bmap%y = self%map%y

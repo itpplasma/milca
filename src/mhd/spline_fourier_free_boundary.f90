@@ -163,6 +163,7 @@ module milca_spline_fourier_free_boundary
         procedure :: energy => vacuum_boundary_energy
         procedure :: energy_hessian => vacuum_energy_hessian
         procedure :: rebase => vacuum_rebase
+        procedure :: rebase_due => vacuum_rebase_due
     end type
 contains
     subroutine sf_mgrid_field_set_currents(self, extcur, status)
@@ -1589,19 +1590,69 @@ contains
     end subroutine
 
     subroutine vacuum_rebase(self, map)
-        ! the inner surface of the volume term and the Nystrom grid from the
-        ! boundary of map, both fixed until the next rebase: within one
-        ! minimisation V changes only by a constant, and the discrete energy
-        ! stays a smooth function
+        ! the filament on the magnetic axis of map, the centre curve fitted to
+        ! it, the inner surface of the volume term half way to the boundary of
+        ! map and the Nystrom grid, all fixed until the next rebase: within one
+        ! minimisation V changes only by a constant and the discrete energy
+        ! stays a smooth function. The exterior field B_e + grad u does not
+        ! depend on where the filament lies inside the plasma, so E - V
+        ! changes at a rebase by a constant in the continuum
+        ! (docs/spline-fourier-map.md, (R1) to (R4))
         class(sf_vacuum_t), intent(inout) :: self
         type(sf_map_t), intent(in) :: map
-        integer :: nt, np
+        real(dp), allocatable :: axis(:, :)
+        real(dp) :: x(3), b(3), jac, phi
+        integer :: nt, np, k, nax, st
         self%rc = map%y(map%nbasis, :, SF_R); self%zs = map%y(map%nbasis, :, SF_Z)
+        nax = 64*map%nfp
+        allocate (axis(3, nax))
+        do k = 1, nax
+            phi = 2*pi*(k - 1)/nax
+            call sf_map_point(map, 0.0_dp, 0.0_dp, phi, x, b, jac, st)
+            axis(:, k) = [x(1)*cos(phi), x(1)*sin(phi), x(2)]
+        end do
+        if (st == SF_OK .and. all(ieee_is_finite(axis))) then
+            call coil_set_from_polylines(self%filament, [nax], axis, status=st)
+            if (st == 0) then
+                if (allocated(self%ar)) deallocate (self%ar, self%az)
+                call fit_centre(self, axis)
+            end if
+        end if
         self%inner_rc = self%rc; self%inner_zs = self%zs
         self%grid_run = 0
         call nystrom_grid(self, map, nt, np)
         self%grid_run = [nt, np]
     end subroutine
+
+    logical function vacuum_rebase_due(self, map) result(due)
+        ! the boundary of map has moved a quarter of the way from the last
+        ! rebase boundary to the centre curve somewhere on the grid: the least
+        ! ratio t = (Gamma - A).(P - A)/|P - A|^2, 2 right after a rebase, falls
+        ! below 3/2, half way to t = 1, where the shell from P to Gamma ends
+        class(sf_vacuum_t), intent(inout) :: self
+        type(sf_map_t), intent(in) :: map
+        due = shell_ratio(self, map) < 1.5_dp
+    end function
+
+    real(dp) function shell_ratio(vac, map) result(t)
+        ! min over the grid of (Gamma - A).(P - A)/|P - A|^2 on the ray from
+        ! the centre curve A through the inner surface P (swept_volume)
+        type(sf_vacuum_t), intent(inout) :: vac
+        type(sf_map_t), intent(in) :: map
+        real(dp), allocatable :: ph(:), tc(:, :), ts(:, :), y(:, :), x(:, :)
+        real(dp) :: ra, za, rap, zap, pr, pz
+        integer :: nt, np, idx
+        vac%rc = map%y(map%nbasis, :, SF_R); vac%zs = map%y(map%nbasis, :, SF_Z)
+        call nystrom_grid(vac, map, nt, np)
+        call vacuum_points(vac, map, nt, np, ph, tc, ts, y, x)
+        t = huge(1.0_dp)
+        do idx = 1, nt*np
+            call centre_at(vac, ph(idx), ra, za, rap, zap)
+            pr = 0.5_dp*(dot_product(tc(idx, :), vac%inner_rc) - ra)
+            pz = 0.5_dp*(dot_product(ts(idx, :), vac%inner_zs) - za)
+            t = min(t, ((y(1, idx) - ra)*pr + (y(4, idx) - za)*pz)/(pr**2 + pz**2))
+        end do
+    end function
 
     subroutine vacuum_boundary_energy(self, map, value, status, gradient)
         ! e = V - E = -(W_v - W_inf): W_p + e is the free-boundary energy at
