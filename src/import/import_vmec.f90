@@ -9,7 +9,7 @@ module milca_import_vmec
     use milca_import_text, only: kv_store_t, read_namelist_group, namelist_groups, lower
     use milca_equilibrium_import, only: imported_equilibrium_t, import_note, import_refuse, &
         import_fail, IMPORT_OK, power_series_profile, spline_profile, boundary_reserve, &
-        import_profile_t
+        import_profile_t, int_text
     use netcdf, only: nf90_open, nf90_close, nf90_inq_varid, nf90_get_var, nf90_inquire_variable, &
         nf90_inquire_dimension, NF90_NOWRITE, NF90_NOERR
     implicit none
@@ -83,12 +83,12 @@ contains
         type(imported_equilibrium_t), intent(inout) :: eq
         type(kv_store_t) :: p
         integer, allocatable :: n(:), m(:)
-        real(dp), allocatable :: v(:), am(:), ai(:), ac(:), enclosed(:)
+        real(dp), allocatable :: v(:), am(:), ai(:), ac(:), enclosed(:), legacy(:)
         character(4), parameter :: fields(4) = ['rbc ', 'rbs ', 'zbc ', 'zbs ']
         character(5), parameter :: profiles(3) = ['pmass', 'piota', 'pcurr']
         character(len=:), allocatable :: kind
         integer, parameter :: sample_knots = 129
-        integer :: f, k
+        integer :: f, k, mpol, ntor, mtop, ntop, ignored, unread
         logical :: ok
         eq%source = path
         eq%format = 'VMEC'
@@ -136,10 +136,36 @@ contains
         end if
         eq%nfp = p%int('nfp', 1)
         eq%phiedge = p%real('phiedge', 1.0_dp)
+        ! VMEC (readin.f) keeps m = 0..MPOL-1 and |n| <= NTOR of the listed
+        ! boundary, in free boundary further m <= MFILTER_FBDY (if > 1) and
+        ! |n| <= NFILTER_FBDY (if > 0); VMEC++ and DESC truncate alike
+        mpol = p%int('mpol', 6)
+        ntor = p%int('ntor', 0)
+        if (mpol < 1 .or. ntor < 0) then
+            call import_refuse(eq, 'MPOL < 1 or NTOR < 0')
+            return
+        end if
+        mtop = mpol - 1; ntop = ntor
+        if (eq%free_boundary) then
+            if (p%int('mfilter_fbdy', -1) > 1) mtop = min(mtop, p%int('mfilter_fbdy', -1))
+            if (p%int('nfilter_fbdy', -1) > 0) ntop = min(ntop, p%int('nfilter_fbdy', -1))
+        end if
+        ignored = 0
         do f = 1, 4
-            call p%modes(trim(fields(f)), n, m, v)
+            call p%modes(trim(fields(f)), n, m, v, sequence=.true., unread=unread)
+            if (unread > 0) then
+                call import_refuse(eq, trim(fields(f))//' entry without two integer indices')
+                return
+            end if
             do k = 1, size(v)
-                if (m(k) < 0) cycle
+                if (m(k) < 0) then
+                    call import_refuse(eq, trim(fields(f))//' entry with m < 0')
+                    return
+                end if
+                if (m(k) > mtop .or. abs(n(k)) > ntop) then
+                    if (v(k) /= 0) ignored = ignored + 1
+                    cycle
+                end if
                 call boundary_reserve(eq, m(k), abs(n(k)))
                 select case (f)
                 case (1)
@@ -153,15 +179,26 @@ contains
                 end select
             end do
         end do
+        if (ignored > 0) call import_note(eq, int_text(ignored)//' boundary coefficients beyond m = '// &
+            int_text(mtop)//', |n| = '//int_text(ntop)//' ignored, as VMEC does')
         call boundary_reserve(eq, 1, 0)
         if (.not. p%logical('lasym', .false.)) then
             eq%rbs = 0; eq%zbc = 0
         end if
-        call coefficients('raxis_cc', eq%raxis_cc)
-        call coefficients('zaxis_cs', eq%zaxis_cs)
-        if (size(eq%zaxis_cs) < size(eq%raxis_cc)) eq%zaxis_cs = [eq%zaxis_cs, &
-            (0.0_dp, k=1, size(eq%raxis_cc) - size(eq%zaxis_cs))]
-        eq%zaxis_cs = eq%zaxis_cs(:size(eq%raxis_cc))
+        ! VMEC: obsolete RAXIS, ZAXIS override RAXIS_CC, ZAXIS_CS where nonzero,
+        ! ZAXIS_CS(0) = 0, and only n <= NTOR enters
+        unread = 0
+        call axis('raxis_cc', eq%raxis_cc)
+        call axis('zaxis_cs', eq%zaxis_cs)
+        call axis('raxis', legacy)
+        where (legacy /= 0) eq%raxis_cc = legacy
+        call axis('zaxis', legacy)
+        where (legacy /= 0) eq%zaxis_cs = legacy
+        eq%zaxis_cs(1) = 0
+        if (unread > 0) then
+            call import_refuse(eq, 'axis entry without one integer index')
+            return
+        end if
         call coefficients('am', am)
         call coefficients('ai', ai)
         call coefficients('ac', ac)
@@ -306,6 +343,29 @@ contains
                 end if
             end do
             c = c(:last)
+        end subroutine
+
+        subroutine axis(name, c)
+            ! name = a b ... and name(i) = a, b, ... for n = 0..NTOR, stored from 1
+            character(*), intent(in) :: name
+            real(dp), allocatable, intent(out) :: c(:)
+            real(dp), allocatable :: listed(:), values(:)
+            integer, allocatable :: at(:)
+            integer :: bad, j
+            logical :: parsed
+            allocate (c(ntor + 1))
+            c = 0
+            call p%reals(name, listed, parsed)
+            if (parsed) c(:min(ntor + 1, size(listed))) = listed(:min(ntor + 1, size(listed)))
+            call p%indexed(name, at, values, bad)
+            unread = unread + bad
+            do j = 1, size(at)
+                if (at(j) < 0) then
+                    unread = unread + 1
+                else if (at(j) <= ntor) then
+                    c(at(j) + 1) = values(j)
+                end if
+            end do
         end subroutine
 
         subroutine coefficients(name, c)

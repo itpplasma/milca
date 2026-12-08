@@ -4,7 +4,7 @@ program test_equilibrium_import
     ! from the source convention by hand or from published inputs.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_equilibrium_import, only: imported_equilibrium_t, import_write, profile_value, &
-        boundary_point, IMPORT_OK, IMPORT_UNSUPPORTED
+        boundary_point, mode_bounds, IMPORT_OK, IMPORT_UNSUPPORTED
     use milca_import_any, only: import_equilibrium
     use fortio_hdf5_writer, only: hdf5_writer_t
     use fortio_status, only: fortio_status_t
@@ -427,8 +427,9 @@ contains
 
     subroutine vmec_variants()
         type(imported_equilibrium_t), allocatable :: eq
+        integer :: mmax, nmax
         allocate (eq)
-        call write_text('input.member', [character(80) :: '&INDATA', ' NFP = 2, NCURR = 1,', &
+        call write_text('input.member', [character(80) :: '&INDATA', ' NFP = 2, NCURR = 1, NTOR = 1', &
             ' PHIEDGE = -2.0  CURTOR = 1.0E5', ' AC = 1.0 1.0', ' AM = 2*1.0E3', &
             ' AI = 0.1', ' AI =', ' RBC(0,0) = 5.0  RBC(0,1) = 1.0', ' ZBS(0,1) = 1.0', &
             ' RBC(1,1) = 0.1 ZBS(1,1) = 0.1', '/'])
@@ -449,7 +450,7 @@ contains
             ' AM = 5.0e4', ' RBC(0,0) = 5.0', ' RBC(0,1) = 0.5', ' ZBS(0,1) = 0.5', '/'])
         call import_equilibrium(path('input.adiabatic'), 'vmec', eq)
         call check(eq%status == IMPORT_UNSUPPORTED, 'VMEC GAMMA /= 0 refused')
-        call write_text('input.axis', [character(80) :: '&INDATA', ' NFP = 5', &
+        call write_text('input.axis', [character(80) :: '&INDATA', ' NFP = 5, NTOR = 1', &
             ' RAXIS_CC = 5.5 0.3', ' ZAXIS_CS = 0.0 -0.2', ' RBC(0,0) = 5.5', ' RBC(0,1) = 0.5', &
             ' ZBS(0,1) = 0.5', '/'])
         call import_equilibrium(path('input.axis'), 'vmec', eq)
@@ -457,6 +458,32 @@ contains
         if (eq%status == IMPORT_OK .and. size(eq%raxis_cc) == 2) &
             call check(all(eq%raxis_cc == [5.5_dp, 0.3_dp]) .and. &
             all(eq%zaxis_cs == [0.0_dp, -0.2_dp]), 'VMEC axis values')
+        ! VMEC keeps m < MPOL and |n| <= NTOR of the listed boundary (readin.f)
+        call write_text('input.range', [character(80) :: '&INDATA', ' MPOL = 2, NTOR = 1', &
+            ' RBC(0,0) = 5.0  RBC(0,1) = 1.0  ZBS(0,1) = 1.0', ' RBC(1,1) = 0.1  RBC(2,1) = 0.03', &
+            ' RBC(0,2) = 0.05  ZBS(-2,2) = 0.02', '/'])
+        call import_equilibrium(path('input.range'), 'vmec', eq)
+        call check(eq%status == IMPORT_OK, 'VMEC mode range: '//trim(eq%reason))
+        if (eq%status == IMPORT_OK) then
+            call mode_bounds(eq, mmax, nmax)
+            call check(mmax == 1 .and. nmax == 1 .and. near(eq%rbc(1, 1), 0.1_dp, 0.0_dp), &
+                'VMEC drops m >= MPOL and |n| > NTOR')
+        end if
+        ! a namelist list fills consecutive elements, first index fastest
+        call write_text('input.list', [character(80) :: '&INDATA', ' MPOL = 3, NTOR = 1', &
+            ' RBC(0,0) = 5.0', ' RBC(-1,1) = 0.0, 1.0, 0.1', ' ZBS(0,1) = 1.0', &
+            ' RAXIS_CC(1) = 0.3', ' RAXIS = 5.5', '/'])
+        call import_equilibrium(path('input.list'), 'vmec', eq)
+        call check(eq%status == IMPORT_OK, 'VMEC namelist list: '//trim(eq%reason))
+        if (eq%status == IMPORT_OK) then
+            call check(near(eq%rbc(0, 1), 1.0_dp, 0.0_dp) .and. near(eq%rbc(1, 1), 0.1_dp, 0.0_dp), &
+                'VMEC RBC(-1,1) = a, b, c fills n = -1, 0, 1')
+            call check(all(eq%raxis_cc == [5.5_dp, 0.3_dp]), 'VMEC indexed and obsolete axis')
+        end if
+        call write_text('input.section', [character(80) :: '&INDATA', ' MPOL = 2, NTOR = 1', &
+            ' RBC(0,0) = 5.0  ZBS(0,1) = 1.0', ' RBC(0:1,1) = 1.0, 0.1', '/'])
+        call import_equilibrium(path('input.section'), 'vmec', eq)
+        call check(eq%status == IMPORT_UNSUPPORTED, 'VMEC array section refused, not dropped')
         call write_text('input.mirror', [character(80) :: '&MIRROR', ' NS = 7', '/'])
         call import_equilibrium(path('input.mirror'), 'auto', eq)
         call check(eq%status == IMPORT_UNSUPPORTED, 'VMEX mirror refused')

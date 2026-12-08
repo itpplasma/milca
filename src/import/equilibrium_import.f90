@@ -19,7 +19,7 @@ module milca_equilibrium_import
         IMPORT_ERROR, IN_MMAX, IN_NMAX, MILCA_NMAX, MILCA_MMAX, boundary_reserve, mode_bounds, import_note, import_refuse, import_fail, &
         boundary_fit, boundary_point, boundary_area, profile_value, power_series_profile, &
         spline_profile, hermite_profile, hermite_value, import_normalize, import_write, &
-        orientation_flip
+        orientation_flip, int_text
     integer, parameter :: IMPORT_OK = 0, IMPORT_UNSUPPORTED = 3, IMPORT_ERROR = 1
     ! working limits; nested_equilibrium accepts m <= 64, |n| <= 32
     ! input-side limits of the readers that store foreign modes first

@@ -7,8 +7,8 @@
   TCON0 =  2.
   NFP =  3
   NCURR = 0
-  MPOL =  4
-  NTOR =  3
+  MPOL =  7  ! 4 upstream: the GVEC reference ran at m <= 6, |n| <= 6 and so read every listed mode
+  NTOR =  4  ! 3 upstream
   NS_ARRAY =    16
   NITER =  2500
   NSTEP =  200
