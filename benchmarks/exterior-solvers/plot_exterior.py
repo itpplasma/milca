@@ -113,6 +113,9 @@ def main():
     fig.savefig(out + '.png', dpi=200)
     open(out + '-fronts.txt', 'w').write('\n'.join(fronts) + '\n')
     with open(out + '-budget.md', 'w') as f:
+        f.write('Smallest e = max |B_t| / B_ref within each wall-time budget. In brackets: 1-norm '
+                'condition estimate (Nyström: 1/2 - D, point sources: R factor of the collocation '
+                'matrix), peak resident memory, and off = e_h at h = 0.05 a / 0.25 a.\n\n')
         f.write('| surface | set | method | ' + ' | '.join(f'<= {b:g} s' for b in BUDGETS) + ' |\n')
         f.write('|---|---|---|' + '---|'*len(BUDGETS) + '\n')
         for row in table:

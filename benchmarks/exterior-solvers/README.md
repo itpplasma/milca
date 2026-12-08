@@ -2,12 +2,12 @@
 
 Comparison of the methods that give the vacuum field on the plasma boundary S
 of a free-boundary equilibrium: point sources and Nyström in MILCA, BIEST, and
-NESTOR in VMEC++ and VMEC2000, with virtual casing and the flux-surface
-closure for reference. Two tests have exact answers: the exterior Neumann
-problem alone (test E) and the full free-boundary solve (test F). Only public
-or synthetic inputs enter. In test E, BIEST gives the smallest error within
-1 s on all three surfaces with the filaments 0.25 a from S, and within 100 s
-on `qa` and `hsx` it stays 18 and 8 times below the next method. Point sources
+NESTOR in VMEC++ and VMEC2000, with the flux-surface closure for reference. Two
+tests have exact answers: the exterior Neumann problem alone (test E) and the
+full free-boundary solve (test F). Only public or synthetic inputs enter. In
+test E with the far current loops, BIEST gives the smallest error within 1 s on
+all three surfaces, and within 100 s it reaches 1.5e-4 and 5.0e-6 on `qa` and
+`hsx` against 2.6e-3 and 4.0e-5 for the next method (Nyström). Point sources
 are best within 100 s on `ell` with the far loops and the helix and on `hsx`
 with the helix. Test F is open.
 
@@ -25,7 +25,8 @@ current, mu0 the vacuum permeability, G(x) = 1/(4 pi |x|). B_p solves
 A free-boundary code needs the tangential part B_t of B_c + B_p on S. MILCA
 and NESTOR write B_p = I b_A + grad u, with b_A the field of a unit current on
 a closed filament A inside V and u single-valued. Here A is the curve of the
-midpoints of the theta = 0 and theta = pi points of S in each plane phi. BIEST
+midpoints of the theta = 0 and theta = pi points of S (theta the poloidal
+angle) in each plane of constant toroidal angle phi. BIEST
 writes B_p = -grad S[sigma] + curl S[J], with S[f](x) = int_S G(x - y) f(y)
 dA(y), sigma a surface charge and J a divergence-free surface current with net
 toroidal current I.
@@ -38,7 +39,7 @@ toroidal current I.
 | Nyström | [FortFEM](https://github.com/lazy-fortran/fortfem) `toroidal_nystrom` in MILCA, `vacuum_method = 'nystrom'` | u at the nodes of a uniform (theta, phi) grid, (1/2 - D) u = -S_h g, dense LU | polar patch about each node | not in FortFEM | yes |
 | BIEST | [BIEST](https://github.com/dmalhotra/BIEST) 387eb4d6 with [SCTL](https://github.com/dmalhotra/SCTL) 2a01f724 (Apache-2.0), `ExtVacuumField` | sigma at the nodes of a uniform grid, GMRES | high-order singular quadrature | yes | no |
 | NESTOR | [VMEC++](https://github.com/proximafusion/vmecpp) 114bf38c (MIT) | Fourier coefficients of u, Galerkin | analytic subtraction of the singular part | no | no |
-| NESTOR with the fade fix | VMEC++ 68078b8f of [itpplasma/vmecpp](https://github.com/itpplasma/vmecpp) (114bf38c plus a change of the regularised integrals near points where the grid does not resolve the curvature of S) | as NESTOR | as NESTOR | no | no |
+| NESTOR + fade | VMEC++ 68078b8f of [itpplasma/vmecpp](https://github.com/itpplasma/vmecpp) (114bf38c plus a change of the regularised integrals near points where the grid does not resolve the curvature of S) | as NESTOR | as NESTOR | no | no |
 
 Point sources: y_j lie on the surface S_alpha whose Fourier coefficients with
 m > 0 are those of S times alpha, on `nst` lines theta = const, with
@@ -75,7 +76,7 @@ field: the image (x, -y, -z) of a filament carries the opposite current.
 
 Surfaces (`gen.py`), R = sum rc cos(m theta - n nfp phi), Z = sum zs
 sin(m theta - n nfp phi), with the modes m <= 8, |n| <= 6 of the source kept,
-R0 = rc(0, 0) and a = sqrt(sum_{m=1} (rc^2 + zs^2)/2):
+R0 = rc(0, 0) and a = sqrt(sum over the m = 1 modes of (rc^2 + zs^2)/2):
 
 | surface | source | nfp | R0 [m] | a [m] |
 |---|---|---|---|---|
@@ -90,7 +91,7 @@ the largest |B_f| on S (128 theta x 64 phi points per period):
 |---|---|---|---|---|
 | `loops-far` | 3 rings of radius 0.1 a per half period, +-100 kA each | 0 | 0.25, 0.25, 0.25 | 0.036, 0.097, 0.144 |
 | `loops-near` | the same rings moved towards S | 0 | 0.08, 0.08, 0.08 | 0.297, 0.437, 1.11 |
-| `helix` | R = R_A + 0.4 r_A cos(nfp phi), Z = Z_A + 0.4 r_A sin(nfp phi), (R_A, Z_A) the point of A and r_A the distance from it to the nearest point of S in the plane | 100 | 0.49, 0.21, 0.16 | 0.149, 0.372, 0.840 |
+| `helix` | R = R_A + 0.4 r_A cos(nfp phi), Z = Z_A + 0.4 r_A sin(nfp phi), (R_A, Z_A) the point of A and r_A the distance from it to the nearest point of S in the plane | 100 | 0.49, 0.21, 0.15 | 0.149, 0.372, 0.840 |
 
 Error measures:
 
@@ -101,14 +102,14 @@ The nodes in (6) are the method's own (point sources, which can be evaluated
 anywhere: 128 x 32 points per period), so a coarse method is sampled at fewer
 points. Wall time is setup plus solve without the evaluation of B_f, and
 memory the peak resident set size of the process. Each method runs its own
-ladder (`ladder.sh`):
+ladder (`ladder.sh`), and each run is stopped after 900 s:
 
 | method | ladder |
 |---|---|
 | point sources | alpha 0.3 to 0.8, nst 16 to 96, nh 4 to 48 |
-| Nyström | 24 to 160 theta nodes, phi nodes per period in the ratio R0/(nfp a), four polar rules, at most 40000 nodes |
+| Nyström | 24 to 160 theta nodes, phi nodes per period in the ratio R0/(nfp a), four polar rules (r0, nradial, nangle, q) = FortFEM's default (r0 from the grid, 16, 40, 10), (6, 12, 24, 8), (8, 16, 32, 10), (12, 24, 48, 12), at most 40000 nodes |
 | BIEST | 16 to 128 theta nodes, phi nodes as Nyström, quadrature and GMRES tolerance 1e-4 to 1e-12 |
-| NESTOR | mpol 10 to 40, ntor within a factor 2 of mpol R0/(nfp a), grid (2 mpol + 6) x (2 ntor + 4) or twice that |
+| NESTOR and NESTOR + fade | mpol 10 to 40, ntor within a factor 2 of mpol R0/(nfp a), grid (2 mpol + 6) x (2 ntor + 4) or twice that |
 
 All ladders of a surface run at the same time on one exclusive node, each on
 8 OpenMP threads pinned to 8 cores of its own L3 caches.
@@ -142,12 +143,13 @@ Rows with different boundary conditions are not compared with each other.
 Figure `exterior.png` (written by `plot_exterior.py`, not tracked): e of (6)
 against setup + solve time. Columns: surface, rows: filament set,
 d_f the distance of the filaments from S. Lines with markers join the runs on
-the front of each method, dots are the other runs, and the 141 runs with
-e > 10 lie above the panels. Each row has its own error range.
+the front of each method, dots in the method's colour are its other runs, and
+the 141 runs with e > 10 lie above the panels and are not shown. Each row has
+its own error range. NESTOR + fade (dashed) covers NESTOR where both agree.
 
-The 2736 runs ran on one node per surface (two AMD EPYC 9455, 48 cores
-each). The longest took 198 s (BIEST, `hsx`, 128 x 245 nodes), so no run
-reached the 900 s cap.
+The 2736 completed runs (failed runs not counted) ran on one node per surface
+(two AMD EPYC 9455, 48 cores each). The longest took 198 s (BIEST, `hsx`,
+128 x 245 nodes), so no run reached the 900 s limit.
 
 Best e within a wall-time budget, given as e on `ell`, `qa`, `hsx`. The full
 table with memory, condition numbers and e_h is
@@ -172,43 +174,45 @@ table with memory, condition numbers and e_h is
 | `helix` | NESTOR | 1.4e-05, 1.5e-01, 2.4e-01 | 5.5e-07, 5.9e-02, 1.4e-01 | 1.8e-07, 3.6e-02, 1.0e-01 | 3.6e-08, 1.3e-02, 5.9e-02 |
 | `helix` | NESTOR + fade | 1.4e-05, 1.5e-01, 1.7e-01 | 5.5e-07, 5.9e-02, 1.4e-01 | 1.8e-07, 3.6e-02, 1.0e-01 | 3.6e-08, 8.9e-03, 6.0e-02 |
 
-- `loops-far` within 1 s: BIEST 1.3e-5, 1.3e-2, 3.0e-3, 4 to 14 times below
-  the next method.
+- `loops-far` within 1 s: BIEST 1.3e-5, 1.3e-2, 3.0e-3, 4 to 14 times below the
+  next method.
 - `loops-far` within 100 s: `ell` point sources 6.7e-7 (BIEST 1.0e-6, Nyström
   2.5e-6), `qa` BIEST 1.5e-4 (Nyström 2.6e-3), `hsx` BIEST 5.0e-6 (Nyström
   4.0e-5). NESTOR reaches 1.1e-4, 7.5e-3 and 6.2e-3.
-- `helix`: point sources reach 1.6e-14 on `ell` within 10 s and 4.8e-4 on
-  `hsx` within 100 s (BIEST 2.6e-12 and 8.0e-4). On `qa` BIEST reaches 4.8e-4
-  (point sources 3.7e-3).
-- `loops-near` (d_f = 0.08 a): no run gets below 9.4e-3 (Nyström, `ell`).
-  BIEST is best within 100 s on `qa` and `hsx` with 2.6e-2 and 4.1e-2.
-- The `ell` fronts of BIEST and NESTOR end at the top of their ladders (128 x
-  84 nodes, mpol 40), not at a floor of the method.
+- `helix`: point sources reach 1.6e-14 on `ell` within 10 s and 4.8e-4 on `hsx`
+  within 100 s (BIEST 2.6e-12 and 8.0e-4). On `qa` BIEST reaches 4.8e-4 (point
+  sources 3.7e-3).
+- `loops-near` (d_f = 0.08 a): no run gets below 9.4e-3 (Nyström, `ell`). BIEST
+  is best within 100 s on `qa` and `hsx` with 2.6e-2 and 4.1e-2.
+- The `ell`, `loops-far` fronts of BIEST and NESTOR end at the top of their
+  ladders, where e still falls with resolution: BIEST stays at 1.0e-6 for
+  tolerances 1e-6 to 1e-12 at 128 x 84 nodes, against 3.3e-5 at 96 x 63, and
+  NESTOR falls from 5.1e-3 (mpol 24) to 8.3e-4 (mpol 32) and 1.1e-4 (mpol 40).
 - NESTOR + fade: e within 1 % of NESTOR in all 156 runs on `ell`. On `qa` and
   `hsx` NESTOR has e > 1 in 65 runs (up to 3.1e2), NESTOR + fade in none (at
-  most 0.8). The fronts move less, for example `qa`, `loops-far` within 100 s
-  from 7.5e-3 to 4.5e-3.
-- Peak memory at the top of the ladders on `ell`, `qa`, `hsx`: Nyström 9.5,
-  45 and 32 GB (160 x 105, 128 x 293 and 128 x 245 nodes, three dense n x n
-  matrices), BIEST 13, 29 and 48 GB (128 theta nodes, tolerance 1e-12),
-  NESTOR 12, 22 and 22 GB (mpol 40), point sources at most 2.7 GB.
-- Condition numbers: Nyström 5.1 to 17.7 in all 201 runs. Point sources 24
-  to 1.1e19, above 1/eps = 4.5e15 in 114 of 1332 runs, among them the `ell`,
-  `helix` runs with e = 1.6e-14. Point sources have e > 1 in 259 of 1332 runs (up to
-  1.3e8).
-- e_0.05a of the best `loops-far` runs within 100 s: BIEST 1.0e-8, 1.5e-7,
+  most 0.8). The best e within 100 s on `loops-far` changes from 7.5e-3 to
+  4.5e-3 on `qa` and from 6.2e-3 to 7.4e-3 on `hsx`.
+- Peak memory at the top of the ladders on `ell`, `qa`, `hsx`: Nyström 9.5, 45
+  and 32 GB (160 x 105, 128 x 293 and 128 x 245 nodes, three dense n x n
+  matrices), BIEST 13, 29 and 48 GB (128 theta nodes, tolerance 1e-12), NESTOR
+  12, 22 and 22 GB (mpol 40), point sources at most 2.7 GB.
+- Condition numbers: Nyström 5.1 to 17.7 in all 201 completed runs. Point
+  sources 24 to 1.1e19, above 1/eps = 4.5e15 in 114 of 1332 runs, among them
+  the `ell`, `helix` runs with e = 1.6e-14. Point sources have e > 1 in 259 of
+  1332 runs (up to 1.3e8).
+- e_0.05a of the best `loops-far` runs within 100 s on `ell`, `qa`, `hsx`: BIEST 1.0e-8, 1.5e-7,
   1.1e-7, point sources 1.8e-8, 3.1e-3, 1.8e-3.
-- 27 Nyström runs failed (9 per surface, exit code 1). FortFEM's
-  `toroidal_nystrom_build` rejects them as input: it needs 2 r0 + q <=
-  min(nt, nfp np), with r0 the radius of the polar patch in grid units, q
-  the Lagrange order, nt the theta nodes and np the phi nodes per period.
-  These are the rules (r0, q) = (8, 10) at nt = 24 and (12, 12) at nt = 24
-  and 32. The same rules run on the finer grids. The memory guard stopped no
-  job (node peaks 34, 93 and 87 GiB on `ell`, `qa`, `hsx`).
+- 27 Nyström runs failed (exit code 1). FortFEM's `toroidal_nystrom_build`
+  rejects them as input: it needs 2 r0 + q <= min(nt, nfp np), with r0 the
+  radius of the polar patch in grid units, q the Lagrange order, nt the theta
+  nodes and np the phi nodes per period. These are the rules (r0, q) = (8, 10)
+  at nt = 24 and (12, 12) at nt = 24 and 32, for each of the three filament
+  sets on each surface. The same rules run on the finer grids. The memory guard
+  stopped no job (node peaks 34, 93 and 87 GB on `ell`, `qa`, `hsx`).
 
 ## Test E at fixed resolution
 
-e on `loops-far` (nodes or unknowns in brackets):
+e on `loops-far` (nodes or unknowns of the first three methods in brackets):
 
 | surface | point sources, alpha 0.6, nst 64, nh 24 (3136) | Nyström, 64 x 48 (3072) | BIEST, 48 x 32, tolerance 1e-8 (1536) | NESTOR, mpol 8, ntor 4 on `ell`, mpol 10, ntor 8 otherwise |
 |---|---|---|---|---|
@@ -238,10 +242,10 @@ to 5.0e5. The fit then trades tangential error for normal error.
 
 | method | strength | limit |
 |---|---|---|
-| point sources | e 1.6e-4 on `ell`, `loops-far` with 3136 unknowns against 4.1e-3 for Nyström with 3072 nodes, B_p off S, shape derivative | condition number up to 4.4e10, e not monotone in nh (`qa`, `helix`) |
+| point sources | e 1.6e-4 on `ell`, `loops-far` with 3136 unknowns against 4.1e-3 for Nyström with 3072 nodes, B_p off S, shape derivative | condition number up to 1.1e19 in the ladders, e not monotone in nh (`qa`, `helix`) |
 | Nyström | condition number 5 to 18 on every grid tried, shape derivative | dense: three n x n matrices for n nodes (45 GB at 37504 nodes), B_p off S not provided |
 | BIEST | smallest e within 1 s on every surface for `loops-far`, B_p off S | no shape derivative, peak memory up to 48 GB at 128 x 245 nodes |
-| NESTOR | peak memory 16 to 27 MB at mpol 8 to 10 | B_t only on S, no shape derivative, e > 1 in 65 runs on `qa` and `hsx` without the fade change |
+| NESTOR | peak memory 20 MB at mpol 10, ntor 6 | B_t only on S, no shape derivative, e > 1 in 65 runs on `qa` and `hsx` without the fade change of NESTOR + fade |
 
 ## Open
 

@@ -1,3 +1,5 @@
+Smallest e = max |B_t| / B_ref within each wall-time budget. In brackets: 1-norm condition estimate (Nyström: 1/2 - D, point sources: R factor of the collocation matrix), peak resident memory, and off = e_h at h = 0.05 a / 0.25 a.
+
 | surface | set | method | <= 0.1 s | <= 1 s | <= 10 s | <= 100 s |
 |---|---|---|---|---|---|---|
 | ell | loops-far | point sources (MILCA) | 5.4e-02 (cond 5e+04, 19 MB, off 2.5e-02/1.0e-03) | 2.6e-03 (cond 8e+06, 163 MB, off 6.5e-04/3.3e-06) | 7.5e-05 (cond 4e+18, 722 MB, off 6.4e-05/2.9e-05) | 6.7e-07 (cond 5e+14, 2709 MB, off 1.8e-08/6.7e-12) |
