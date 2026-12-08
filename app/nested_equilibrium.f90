@@ -152,6 +152,10 @@ program nested_equilibrium
     ! on the energy W - W_v at fixed coil currents and circulation; 'newton':
     ! the Levenberg Newton with relaxation cycles
     character(len=8) :: free_solver
+    ! with free_solver = 'trust': 'slice' fixes the boundary angle on the
+    ! gauge slice of least spectral width (Riemannian trust region),
+    ! 'frozen' freezes the gauge of each minimisation's start boundary
+    character(len=8) :: free_angle
     ! exterior field of the force: 'sources' (point sources) or 'nystrom'
     ! (boundary integral equation on a uniform grid of the boundary,
     ! vacuum_nystrom_grid = theta, phi per period; 0: default)
@@ -212,7 +216,7 @@ program nested_equilibrium
         current_type, n_knots, profile_knots, iota_values, iota_slopes, pressure_values, &
         pressure_slopes, current_values, current_slopes, map_ntor, fourier_tolerance, mesh_tolerance, &
         iota_nodes, iota_tolerance, free_boundary, mgrid_file, extcur, mgrid_degree, &
-        vacuum_alpha, vacuum_sources, vacuum_tolerance, vacuum_stiffness_every, free_mpol_start, free_bordered, free_solver, free_closure, flux_surface_modes, &
+        vacuum_alpha, vacuum_sources, vacuum_tolerance, vacuum_stiffness_every, free_mpol_start, free_bordered, free_solver, free_angle, free_closure, flux_surface_modes, &
         vacuum_method, vacuum_nystrom_grid, coupling_margin, vacuum, chart, parallel_damping, discretisation, radial_elements, &
         map_mpol, lambda_form, angular_points, raxis_cc, zaxis_cs, direction, direct_chart, &
         deck_raxis_cc, deck_zaxis_cs
@@ -230,7 +234,7 @@ program nested_equilibrium
     iota_nodes = -1; iota_tolerance = 1e-4_dp
     free_boundary = .false.; mgrid_file = ''; extcur = 0; mgrid_degree = 5
     vacuum_alpha = 0.6_dp; vacuum_sources = 0; vacuum_tolerance = 0; vacuum_stiffness_every = 1; free_mpol_start = 6
-    free_bordered = .true.; free_solver = 'newton'
+    free_bordered = .true.; free_solver = 'newton'; free_angle = 'slice'
     free_closure = 'auto'; flux_surface_modes = 0
     vacuum_method = 'nystrom'; vacuum_nystrom_grid = 0
     coupling_margin = 0.5_dp; vacuum = 'auto'; chart = 'cylindrical'
@@ -737,7 +741,7 @@ contains
         opt%relative_tolerance = 0
         opt%max_iterations = max_iterations
         opt%verbose = sf_verbose()
-        call sf_trust_solve(sf, vac, opt, res, status)
+        call sf_trust_solve(sf, vac, opt, res, status, slice=free_angle == 'slice')
         if (status /= SF_OK) return
         status = merge(SF_OK, SF_NOT_CONVERGED, res%status == TR_CONVERGED)
         sf_report%iterations = res%iterations
