@@ -170,6 +170,10 @@ program nested_equilibrium
     ! a vacuum field, by B.n = 0 of the coil field at the toroidal flux phiedge
     ! ('flux_surface', milca_flux_surface_boundary)
     character(16) :: free_closure
+    ! start of the energy trust region (free_closure = 'pressure', free_solver
+    ! = 'trust'): 'flux_surface', the vacuum flux surface with the interior in
+    ! equilibrium there, or 'deck', the deck's boundary
+    character(16) :: free_start
     ! poloidal and toroidal displacement modes of the flux_surface closure (0: from the map)
     integer :: flux_surface_modes(2)
     integer :: vacuum_nystrom_grid(2)
@@ -222,7 +226,7 @@ program nested_equilibrium
         current_type, n_knots, profile_knots, iota_values, iota_slopes, pressure_values, &
         pressure_slopes, current_values, current_slopes, map_ntor, fourier_tolerance, mesh_tolerance, &
         iota_nodes, iota_tolerance, free_boundary, mgrid_file, extcur, mgrid_degree, &
-        vacuum_alpha, vacuum_sources, vacuum_tolerance, vacuum_stiffness_every, free_mpol_start, free_bordered, free_solver, free_angle, free_closure, flux_surface_modes, &
+        vacuum_alpha, vacuum_sources, vacuum_tolerance, vacuum_stiffness_every, free_mpol_start, free_bordered, free_solver, free_angle, free_closure, free_start, flux_surface_modes, &
         current_method, vacuum_method, vacuum_nystrom_grid, coupling_margin, vacuum, chart, parallel_damping, discretisation, radial_elements, &
         map_mpol, lambda_form, angular_points, raxis_cc, zaxis_cs, direction, direct_chart, &
         deck_raxis_cc, deck_zaxis_cs
@@ -242,7 +246,7 @@ program nested_equilibrium
     vacuum_alpha = 0.6_dp; vacuum_sources = 0; vacuum_tolerance = 0; vacuum_stiffness_every = 1; free_mpol_start = 6
     free_bordered = .true.; free_solver = 'newton'; free_angle = 'slice'
     current_method = 'legendre'
-    free_closure = 'auto'; flux_surface_modes = 0
+    free_closure = 'auto'; free_start = 'flux_surface'; flux_surface_modes = 0
     vacuum_method = 'nystrom'; vacuum_nystrom_grid = 0
     coupling_margin = 0.5_dp; vacuum = 'auto'; chart = 'cylindrical'
     iota_type = 'power_series'; pressure_type = 'power_series'; current_type = 'power_series'
@@ -593,10 +597,18 @@ contains
             vacuum_deck())
         select case (merge(free_closure, 'none            ', free_boundary))
         case ('pressure')
-            ! the energy trust region starts on the vacuum flux surface, with
-            ! the interior and its iota in equilibrium there
-            if (free_solver == 'trust') then
-                call spline_fourier_flux_surface(sf, sf_report)
+            if (free_start /= 'flux_surface' .and. free_start /= 'deck') &
+                call fail('free_start must be flux_surface or deck')
+            ! the energy trust region starts on the vacuum flux surface or on the
+            ! deck's boundary, in the slice angle, with the interior and its
+            ! iota in equilibrium there
+            if (free_solver == 'trust' .and. (free_start == 'flux_surface' .or. &
+                free_angle == 'slice')) then
+                if (free_start == 'flux_surface') then
+                    call spline_fourier_flux_surface(sf, sf_report)
+                else
+                    call deck_slice_start(sf, sf_report)
+                end if
                 if (prescribe_current .and. .not. legendre) call sf_match_current(sf, sf_report, .false.)
             end if
             call spline_fourier_free_boundary(sf, sf_report)
@@ -933,10 +945,44 @@ contains
         print '(a,es9.2,a,es9.2,a,es13.6)', 'flux-surface closure: rms B.n/|B| ', &
             closure%normal_field_start, ' -> ', closure%normal_field, ', toroidal flux (Wb) ', closure%flux
         if (closure%status /= FS_OK) call fail('flux_surface: the closure did not converge')
-        ! the closure's ray angle has a wide spectrum, the slice angle the
-        ! narrowest the map can hold
+        call slice_angle_start(sf, sf_report, r, z)
+    end subroutine
+
+    subroutine deck_slice_start(sf, sf_report)
+        ! free_start = 'deck' with the slice angle: the deck's boundary, sampled
+        ! on the grid of the closure's full modes, in the slice angle, and the
+        ! interior solved at it (the slice retraction alone relabels only the
+        ! boundary, and the map folds where the deck's angle is far from it)
+        type(sf_map_t), intent(inout) :: sf
+        type(sf_map_report_t), intent(inout) :: sf_report
+        real(dp), allocatable :: r(:, :), z(:, :), cs(:, :), sn(:, :)
+        integer :: k, nt, np
+        nt = 4*max(20, 2*sf%mpol + 4); np = 4*max(12, 2*sf%ntor + 4)
+        allocate (r(nt, np), z(nt, np), cs(nt, np), sn(nt, np))
+        r = 0; z = 0
+        do k = 1, sf%nmode
+            call flux_surface_mode(sf%m(k), sf%n(k), cs, sn)
+            r = r + sf%y(sf%nbasis, k, SF_R)*cs
+            z = z + sf%y(sf%nbasis, k, SF_Z)*sn
+        end do
+        call slice_angle_start(sf, sf_report, r, z)
+    end subroutine
+
+    subroutine slice_angle_start(sf, sf_report, r, z)
+        ! The closed surface sampled as (r, z) becomes the boundary of sf in the
+        ! slice angle of the trust region, and the interior is solved at it.
+        type(sf_map_t), intent(inout) :: sf
+        type(sf_map_report_t), intent(inout) :: sf_report
+        real(dp), intent(in) :: r(:, :), z(:, :)
+        type(sf_map_t) :: change
+        real(dp), allocatable :: dn(:, :), rc(:), zs(:)
+        real(dp) :: weight, bound, axis_r(0:sf%ntor), axis_z(0:sf%ntor)
+        integer :: local
+        logical :: folded
+        ! a sampled angle (the closure's ray angle) has a wide spectrum, the
+        ! slice angle the narrowest the map can hold
         call sf_slice_boundary(sf, r, z, rc, zs, dn, local)
-        if (local /= SF_OK) call fail('flux_surface: no slice angle on the closed surface')
+        if (local /= SF_OK) call fail('slice angle: none found on the start surface')
         ! the interior follows the boundary change with the rho^m map of
         ! sf_map_initial, as in the shape continuation, and starts again from
         ! the new boundary where that folds (CTH-like start 6 cm off)
@@ -945,20 +991,20 @@ contains
         change%y(sf%nbasis, :, SF_Z) = zs - sf%y(sf%nbasis, :, SF_Z)
         axis_r = 0; axis_z = 0
         call sf_map_initial(change, axis_r, axis_z, local)
-        if (local /= SF_OK) call fail('flux_surface: initial map')
+        if (local /= SF_OK) call fail('slice angle: initial map')
         sf%y(:, :, SF_R:SF_Z) = sf%y(:, :, SF_R:SF_Z) + change%y(:, :, SF_R:SF_Z)
         call sf_map_fold_check(sf, folded, bound)
         if (folded) then
             call sf_map_centroid_axis(sf, axis_r, axis_z)
             call sf_map_initial(sf, axis_r, axis_z, local)
-            if (local /= SF_OK) call fail('flux_surface: initial map')
+            if (local /= SF_OK) call fail('slice angle: initial map')
             call sf_map_fold_check(sf, folded, bound)
             if (folded) then
                 call sf_map_initial(sf, axis_r, axis_z, local, straight=.true.)
-                if (local /= SF_OK) call fail('flux_surface: initial map')
+                if (local /= SF_OK) call fail('slice angle: initial map')
             end if
         end if
-        print '(a,es9.2)', 'flux-surface closure: largest normal distance left out by the map modes (m) ', &
+        print '(a,es9.2)', 'slice angle: largest normal distance of the start surface left out by the map modes (m) ', &
             maxval(abs(dn))
         call flux_surface_export(r, z, dn)
         ! same gradient scale as the solve at the deck's boundary

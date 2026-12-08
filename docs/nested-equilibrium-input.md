@@ -182,7 +182,11 @@ fit of point sources inside the plasma to the Neumann data of the coil field
 (`vacuum_method = 'sources'`,
 [spline-fourier-map](spline-fourier-map.md#free-boundary)). `free_closure =
 'auto'` (the default) takes the flux-surface closure for zero pressure and zero
-prescribed current and pressure balance otherwise. With point sources,
+prescribed current and pressure balance otherwise. With pressure balance and
+`free_solver = 'trust'` the energy solve starts from the vacuum flux surface
+(`free_start = 'flux_surface'`, the default) or from the deck's boundary
+(`free_start = 'deck'`), each in the slice angle with the interior solved
+there. With point sources,
 `vacuum_alpha` (default 0.6) scales the m > 0 boundary
 coefficients to the source surface, `vacuum_sources = n_theta, n_h` sets the
 source lines and the degree of their toroidal strength (default from the
