@@ -302,9 +302,59 @@ and the exact first variation of the discrete flux integral. A trial step on
 which a section is not star-shaped or leaves the field grid is rejected and the
 trust region shrinks. Where the interior of the deck folds under the new
 boundary, the map starts again from it about the centroid axis. `flux_surface_modes` sets the poloidal and toroidal mode
-numbers of $w$ (default: 8 and 6 above the map's, at least 24 and 16). The run
-prints the trust-region steps, the rejected ones and the last change of $w$ in
-metres.
+numbers of $w$, by default $\max(20,2M+4)$ and $\max(12,2N+4)$ for map modes
+$M,N$. The far start is first solved with half of them, where its many steps
+are cheap, and the full modes take a few steps from there, since each step
+factors a dense Jacobian at a cost that grows as the cube of the modes. The run
+prints, for both stages, the trust-region steps, the rejected ones, the last
+change of $w$ in metres and the wall time with its share in the Jacobians.
+
+The closed surface keeps the angle of the start, which has a wide spectrum. It
+enters the map in the slice angle of the trust region (`free_solver = 'trust'`)
+instead. In every plane $\varphi_j$, with $X$ the trigonometric interpolant of
+the samples in $\theta$, the relabelling $\eta_j(\theta)$ of harmonics below
+the number of samples $n_\theta$ solves
+
+$$
+\min_{\eta_j}\ \frac12\int_0^{2\pi}\big|Y_{\theta\theta}\big|^2\,d\theta+\frac12\big(R_{1s}-Z_{1c}\big)^2,
+\qquad Y=X(\theta+\eta_j,\varphi_j),
+$$
+
+$$
+Y_{\theta\theta}=X_{uu}(1+\eta_\theta)^2+X_u\,\eta_{\theta\theta},\qquad u=\theta+\eta_j,
+$$
+
+where $\int|Y_{\theta\theta}|^2=\pi\sum m^4(R_m^2+Z_m^2)$ is the spectral width
+of the whole section and $R_{1s}$, $Z_{1c}$ are the $\sin\theta$ part of $R$ and
+the $\cos\theta$ part of $Z$. A rotation of the plane leaves the width
+unchanged. $R_{1s}=Z_{1c}$ in every plane is the polar condition
+$R_{1,n}-R_{1,-n}+Z_{1,n}-Z_{1,-n}=0$ of the slice for all $n$, so it holds
+exactly at the minimum. The minimiser is the trust-region Newton method of
+fortopt with the exact Hessian, the integral is the trapezoidal sum on
+$2n_\theta$ points, so that the composition does not alias, and the harmonics of
+$\eta_j$ are doubled from 4, each stage from the last, because the full set
+started from the sample angle ends in poorer local minima. The width of the map
+modes alone is no objective, since it drops when the spectrum moves past the
+map's modes. The map boundary is the projection of $Y$ on the map modes, and
+the run prints the largest part of $Y$ normal to the surface that the map modes
+leave out. Only the angle moves, so the boundary is the surface up to this
+truncation. It satisfies the slice conditions up to it, and the retraction of
+the trust region closes the remainder.
+
+With `free_solver = 'trust'` and `free_closure = 'pressure'` the closure is the
+start of the energy solve at any pressure: the boundary in the slice angle, the
+interior solved at it and, with a prescribed current, the iota that matches it.
+At zero pressure this start is the vacuum equilibrium up to the discretisation,
+and at finite pressure it is the vacuum end of a pressure continuation.
+
+- A torus of circles about a helical axis, sampled in an angle distorted in
+  $\theta$ and $\varphi$, comes back as its exact modes in the uniform angle,
+  which minimises the width of a circle, to $5\times10^{-11}$ of its radius and
+  on the slice, $|c|=4\times10^{-10}$; the modes in the sample angle are off by
+  $0.1$ of the radius (`spline_fourier_map_derivatives`).
+- The energy trust region from this start converges linearly on the zero-beta
+  free boundary: its model Hessian holds the derivative of the pressure-balance
+  force in place of the Hessian of the vacuum energy.
 
 - On the flux surface the Jacobian has the singular values $\Phi'|m\iota-n|$. Pressure balance has $(m\iota-n)^2$.
 - With pressure or plasma current the exterior field is tangent to every boundary by construction, so $\mathbf B\cdot\mathbf N=0$ closes nothing and pressure balance remains the closure. The deck is refused.
@@ -320,7 +370,9 @@ poloidal planes, 8 radial elements of degree 3:
 | HSX (edge $\iota=1.0633$) | 12, 10 | 24, 16 | 0.19 | 0.06 | 3 (0) | 22 s, 8 threads |
 | HSX | 12, 12 | 20, 16 | 0.10 | 0.03 | 3 (0) | 30 s, 16 threads |
 
-The map modes leave out 0.55, 0.26 and 0.11 mm of the flux surface. Free-boundary
+The table was measured with closure modes 24 and 16 and the boundary in the
+closure's start angle, before the slice angle, and has not been rerun. The map
+modes left out 0.55, 0.26 and 0.11 mm of the flux surface. Free-boundary
 VMEC2000 boundaries of the same fields are 0.75 to 2.3 mm (QA) and 5.2 to 5.5 mm
 (HSX) from the traced surface.
 
