@@ -127,7 +127,9 @@ program test_spline_fourier_map
     !    normal to it: g = -A^T mu with the multipliers fitted here;
     ! 12. a torus of circles about a helical axis, sampled in a distorted
     !    angle, comes back from sf_slice_boundary as its exact modes in the
-    !    uniform angle, which minimises the width, on the slice c = 0.
+    !    uniform angle, which minimises the width, on the slice c = 0;
+    ! 13. a shaped section, whose relabelling stages end at the roundoff of
+    !    the width gradient, gives the same boundary from two sample angles.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_spline_fourier_map, only: sf_relaxed_status, sf_map_report_t, SF_BAD_INPUT, &
         SF_NOT_CONVERGED, SF_FOLDED
@@ -186,8 +188,54 @@ program test_spline_fourier_map
     call check_trust()
     call check_slice()
     call check_slice_boundary()
+    call check_slice_boundary_shaped()
     if (failures > 0) error stop 'spline-Fourier map consistency'
 contains
+
+    subroutine check_slice_boundary_shaped()
+        ! A D-shaped section about a helical axis, sampled at t = s + 0.2
+        ! sin(s) + 0.1 sin(2 s - 3 phi) and at t = s - 0.15 sin(s) + 0.05
+        ! sin(3 s - 3 phi) + 0.05 sin(3 phi): its least-width angle is not t,
+        ! the transfer converges and lands on the same modes from both.
+        real(dp), allocatable :: rc(:, :), zs(:, :), rk(:), zk(:), dn(:, :)
+        integer :: sample
+        call setup(.true.)
+        allocate (rc(map%nmode, 2), zs(map%nmode, 2))
+        do sample = 1, 2
+            call sf_slice_boundary(map, shaped(sample, .true.), shaped(sample, .false.), rk, zk, dn, status)
+            call verdict('shaped slice boundary: status', real(status, dp), 0.0_dp)
+            rc(:, sample) = rk; zs(:, sample) = zk
+        end do
+        print '(a,es10.2)', '  shaped slice boundary: largest mode difference between the sample angles ', &
+            maxval(abs([rc(:, 1) - rc(:, 2), zs(:, 1) - zs(:, 2)]))
+        call verdict('shaped slice boundary: mode difference between the sample angles', &
+            maxval(abs([rc(:, 1) - rc(:, 2), zs(:, 1) - zs(:, 2)])), 1e-8_dp)
+    end subroutine
+
+    function shaped(sample, radial) result(v)
+        ! R (radial) or Z of the D-shaped section on 32 x 16 samples in the
+        ! sample angle of the given sample
+        integer, intent(in) :: sample
+        logical, intent(in) :: radial
+        real(dp) :: v(32, 16), s, phi, t
+        integer :: i, j
+        do j = 1, 16
+            phi = 2*pi*(j - 1)/(3*16)
+            do i = 1, 32
+                s = 2*pi*(i - 1)/32
+                if (sample == 1) then
+                    t = s + 0.2_dp*sin(s) + 0.1_dp*sin(2*s - 3*phi)
+                else
+                    t = s - 0.15_dp*sin(s) + 0.05_dp*sin(3*s - 3*phi) + 0.05_dp*sin(3*phi)
+                end if
+                if (radial) then
+                    v(i, j) = 5 + 0.3_dp*cos(3*phi) + cos(t) - 0.2_dp*cos(2*t)
+                else
+                    v(i, j) = 0.3_dp*sin(3*phi) + 1.3_dp*sin(t)
+                end if
+            end do
+        end do
+    end function
 
     subroutine check_slice_boundary()
         ! R = 5 + d cos(3 phi) + a cos(t), Z = d sin(3 phi) + a sin(t): every
