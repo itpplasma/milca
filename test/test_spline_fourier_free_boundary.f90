@@ -42,13 +42,12 @@ contains
         real(dp), intent(out) :: b(:, :), j(:, :, :)
         integer, intent(out) :: status
         real(dp), intent(out), optional :: h(:, :, :, :)
-        real(dp) :: c(3), r(3), d, m(3), mr
-        integer :: k, s, a, i
-        ! second derivatives not provided
-        status = 1
-        if (present(h)) return
+        real(dp) :: c(3), r(3), d, m(3), mr, e(3, 3)
+        integer :: k, s, a, i, l
+        e = reshape([1, 0, 0, 0, 1, 0, 0, 0, 1], [3, 3])
         m = [0.0_dp, 0.0_dp, self%mz]
         b = 0; j = 0
+        if (present(h)) h = 0
         do k = 1, size(x, 2)
             do s = 0, self%nfp - 1
                 c = self%r0*[cos(2*acos(-1.0_dp)*s/self%nfp), sin(2*acos(-1.0_dp)*s/self%nfp), 0.0_dp]
@@ -58,6 +57,14 @@ contains
                     do a = 1, 3
                         j(a, i, k) = j(a, i, k) + 1.0e-7_dp*(3*(m(i)*r(a) + m(a)*r(i) &
                             + merge(mr, 0.0_dp, a == i))/d**5 - 15*mr*r(a)*r(i)/d**7)
+                        if (.not. present(h)) cycle
+                        do l = 1, 3
+                            h(a, i, l, k) = h(a, i, l, k) + 1.0e-7_dp*(3*(m(i)*e(a, l) &
+                                + m(l)*e(a, i) + m(a)*e(i, l))/d**5 - 15*((m(i)*r(a) &
+                                + m(a)*r(i) + mr*e(a, i))*r(l) + m(l)*r(a)*r(i) &
+                                + mr*(e(a, l)*r(i) + r(a)*e(i, l)))/d**7 &
+                                + 105*mr*r(a)*r(i)*r(l)/d**9)
+                        end do
                     end do
                 end do
             end do
@@ -96,12 +103,16 @@ program test_spline_fourier_free_boundary
     ! between two of its grids; the exact stiffness of the axisymmetric
     ! boundary-integral force against its differences; the vacuum energy:
     ! its exact gradient against differences, and minus its boundary
-    ! gradient against the nystrom force.
+    ! gradient against the nystrom force; its exact Hessian: symmetric, the
+    ! derivative of the exact gradient, and the Taylor remainder of third
+    ! order along a direction of the boundary coefficients, with the outside
+    ! dipoles and with their field interpolated from an mgrid table.
     use, intrinsic :: iso_fortran_env, only: dp => real64, int64
     use milca_spline_fourier_map, only: sf_map_t, sf_map_init, sf_map_set_boundary, &
         sf_map_initial, SF_OK, SF_R, SF_Z, sf_map_energy
     use milca_spline_fourier_free_boundary, only: sf_vacuum_t, sf_vacuum_init, &
-        sf_vacuum_field, sf_vacuum_energy
+        sf_vacuum_field, sf_vacuum_energy, sf_mgrid_field_t, sf_mgrid_field_set_currents
+    use milca_ideal_fb_mgrid, only: mgrid_basis_init
     use sf_fb_test_fields, only: dipoles_t, no_field_t
     implicit none
     real(dp), parameter :: pi = acos(-1.0_dp)
@@ -351,9 +362,116 @@ program test_spline_fourier_free_boundary
         ! measured 1.7e-5 and 2.4e-6
         call check(dforce(1) < 5.0e-5_dp .and. dforce(2) < 0.3_dp*dforce(1), &
             'vacuum energy: force and minus the energy gradient converge together')
+        ! the exact Hessian on 24 x 27 points
+        ve%nystrom_grid = [24, 27]
+        block
+            real(dp), allocatable :: he(:, :), hd(:, :), gp(:), gm(:)
+            allocate (he(2*fm%nmode, 2*fm%nmode), hd(2*fm%nmode, 2*fm%nmode))
+            allocate (gp(2*fm%nmode), gm(2*fm%nmode))
+            call sf_vacuum_energy(ve, fm, e0, status, hessian=he)
+            call check(status == SF_OK, 'vacuum energy Hessian')
+            hd = 0
+            do col = 1, 2*fm%nmode
+                kk = mod(col - 1, fm%nmode) + 1; ff = merge(SF_R, SF_Z, col <= fm%nmode)
+                if (fm%fixed(fm%nbasis, kk, ff)) cycle
+                fm%y(fm%nbasis, kk, ff) = fm%y(fm%nbasis, kk, ff) + eps
+                call sf_vacuum_energy(ve, fm, ep, status, gradient=gp)
+                fm%y(fm%nbasis, kk, ff) = fm%y(fm%nbasis, kk, ff) - 2*eps
+                call sf_vacuum_energy(ve, fm, em, status, gradient=gm)
+                fm%y(fm%nbasis, kk, ff) = fm%y(fm%nbasis, kk, ff) + eps
+                hd(:, col) = (gp - gm)/(2*eps)
+            end do
+            worst = maxval(abs(he - hd))/maxval(abs(hd))
+            print '(a,es10.3)', 'vacuum energy: Hessian - differences of the gradient ', worst
+            call check(worst < 1.0e-7_dp, 'vacuum energy: Hessian is the derivative of the gradient')
+        end block
+        call taylor_check(ve, fm, 'outside dipoles')
+    end block
+    block
+        ! the outside dipoles tabulated on a coarse mgrid (one period, 11 x
+        ! 11 nodes, 8 planes) and interpolated by the spline, no filament:
+        ! the energy is smooth in Gamma (with the local interpolant the
+        ! second-order exponents fall to 2.7 and 2.5 at the small steps)
+        integer, parameter :: nr = 11, np = 8
+        type(sf_vacuum_t) :: vm
+        type(dipoles_t) :: outside
+        type(sf_mgrid_field_t) :: table
+        type(sf_map_t) :: fm
+        real(dp), allocatable :: bg(:, :, :, :, :)
+        real(dp) :: xg(3, 1), bx(3, 1), rr, zz, pp
+        integer :: l, jj
+        fm = map
+        fm%fixed(fm%nbasis, :, 1:2) = .false.; fm%fixed(fm%nbasis, 1, SF_Z) = .true.
+        outside%nfp = nfp; outside%r0 = 2; outside%mz = 1.0e6_dp
+        allocate (bg(3, nr, nr, np, 1))
+        do l = 1, np
+            pp = 2*pi*(l - 1)/(nfp*np)
+            do jj = 1, nr
+                zz = -0.5_dp + (jj - 1)/(nr - 1.0_dp)
+                do i = 1, nr
+                    rr = 0.5_dp + 1.1_dp*(i - 1)/(nr - 1)
+                    xg(:, 1) = [rr*cos(pp), rr*sin(pp), zz]
+                    call outside%field(xg, bx, status)
+                    bg(:, i, jj, l, 1) = [bx(1, 1)*cos(pp) + bx(2, 1)*sin(pp), &
+                        -bx(1, 1)*sin(pp) + bx(2, 1)*cos(pp), bx(3, 1)]
+                end do
+            end do
+        end do
+        call mgrid_basis_init(table%basis, bg, nfp, 0.5_dp, 1.6_dp, -0.5_dp, 0.5_dp, [1.0_dp], &
+            5, status)
+        call check(status == 0, 'mgrid table')
+        call sf_mgrid_field_set_currents(table, [1.0_dp], status)
+        call check(status == 0, 'mgrid spline')
+        call sf_vacuum_init(vm, fm, table, axis, status)
+        call check(status == 0, 'vacuum init, mgrid')
+        vm%circulation = 0; vm%hold_circulation = .true.; vm%nystrom = .true.
+        vm%nystrom_grid = [24, 27]
+        call taylor_check(vm, fm, 'mgrid spline')
     end block
     if (.not. ok) error stop 1
 contains
+    subroutine taylor_check(vac, fm, label)
+        ! E - V at c + h d against its exact gradient g and Hessian H, d a
+        ! fixed direction of the free coefficients with max |d| = 1 m:
+        ! r1 = |E(c + h d) - E(c) - h g.d| = O(h^2) and r2 = |r1 - h^2/2
+        ! d.H d| = O(h^3) for h = 1e-2 .. 1e-4 m; H symmetric to rounding
+        type(sf_vacuum_t), intent(inout) :: vac
+        type(sf_map_t), intent(inout) :: fm
+        character(*), intent(in) :: label
+        real(dp), allocatable :: g(:), h(:, :), d(:), y0(:, :, :)
+        real(dp) :: e0, e, hs(5), r1(5), r2(5), p1(4), p2(4), asym, lin, quad
+        integer :: col, kk, ff, q, st
+        allocate (g(2*fm%nmode), h(2*fm%nmode, 2*fm%nmode), d(2*fm%nmode))
+        call sf_vacuum_energy(vac, fm, e0, st, gradient=g, hessian=h)
+        call check(st == SF_OK, label//': energy Hessian')
+        asym = maxval(abs(h - transpose(h)))/maxval(abs(h))
+        do col = 1, 2*fm%nmode
+            kk = mod(col - 1, fm%nmode) + 1; ff = merge(SF_R, SF_Z, col <= fm%nmode)
+            d(col) = merge(0.0_dp, cos(1.7_dp*col + 0.3_dp), fm%fixed(fm%nbasis, kk, ff))
+        end do
+        d = d/maxval(abs(d))
+        lin = dot_product(g, d); quad = dot_product(d, matmul(h, d))
+        y0 = fm%y
+        do q = 1, 5
+            hs(q) = 1.0e-2_dp*10.0_dp**(-0.5_dp*(q - 1))
+            fm%y(fm%nbasis, :, SF_R) = y0(fm%nbasis, :, SF_R) + hs(q)*d(:fm%nmode)
+            fm%y(fm%nbasis, :, SF_Z) = y0(fm%nbasis, :, SF_Z) + hs(q)*d(fm%nmode + 1:)
+            call sf_vacuum_energy(vac, fm, e, st)
+            call check(st == SF_OK, label//': energy along the direction')
+            r1(q) = abs(e - e0 - hs(q)*lin)
+            r2(q) = abs(e - e0 - hs(q)*lin - 0.5_dp*hs(q)**2*quad)
+        end do
+        fm%y = y0
+        p1 = log(r1(:4)/r1(2:))/log(hs(:4)/hs(2:))
+        p2 = log(r2(:4)/r2(2:))/log(hs(:4)/hs(2:))
+        print '(2a,es23.15,a,es10.3,a,4f6.2,a,4f6.2,a,2es10.3)', label, ': E - V ', e0, &
+            ', |H - H^T|/|H| ', asym, ', Taylor exponents first order', p1, &
+            ', second order', p2, ', r2 at the ends', r2(1), r2(5)
+        call check(asym < 1.0e-12_dp, label//': Hessian symmetric')
+        call check(all(abs(p2 - 3) < 0.2_dp), label//': Taylor remainder of third order')
+        call check(all(abs(p1 - 2) < 0.2_dp), label//': first-order remainder of second order')
+    end subroutine
+
     subroutine tangent(t, p, xt)
         real(dp), intent(in) :: t, p
         real(dp), intent(out) :: xt(3)
