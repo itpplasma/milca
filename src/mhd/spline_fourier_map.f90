@@ -18,9 +18,10 @@ module milca_spline_fourier_map
         bspline_eval_deriv
     use fortnum_status, only: fortnum_status_t, FORTNUM_OK
     use fortnum_quadrature, only: gauss_legendre
+    use fortnum_polynomial, only: lagrange_weights, lagrange_deriv_weights
     use milca_spline_fourier_leaves, only: sf_point_energy, sf_point_gradient, &
         sf_point_hessian, sf_point_field, sf_point_barrier, sf_point_barrier_gradient, &
-        sf_point_barrier_hessian
+        sf_point_barrier_hessian, sf_point_chip_gradient, sf_point_chip_hessian
     use milca_ideal_seed_3d, only: toroidal_profile_t
     use milca_inertia_newton, only: inertia_newton_t, inertia_newton_accept
     use omp_lib, only: omp_get_max_threads
@@ -29,7 +30,7 @@ module milca_spline_fourier_map
     public :: sf_map_t, sf_map_init, sf_map_set_profiles, sf_map_set_boundary
     public :: sf_relaxed_status
     public :: sf_map_initial, sf_map_full, sf_map_set_full, sf_map_energy
-    public :: sf_map_enclosed_current
+    public :: sf_map_enclosed_current, sf_map_border_width
     public :: sf_map_hessian, sf_map_eliminate_lambda, sf_map_solve, sf_map_point
     public :: sf_map_dof, sf_map_report_t, sf_map_axis_rows, sf_map_integrals
     public :: sf_map_fold_check, sf_map_barrier_points
@@ -42,7 +43,7 @@ module milca_spline_fourier_map
     integer, parameter, public :: SF_OK = 0, SF_BAD_INPUT = 1, SF_FOLDED = 2, &
         SF_NOT_CONVERGED = 3, SF_SINGULAR = 4
     integer, parameter, public :: SF_R = 1, SF_Z = 2, SF_LAMBDA = 3
-    real(dp), parameter :: pi = acos(-1.0_dp)
+    real(dp), parameter :: pi = acos(-1.0_dp), mu0_si = 4.0e-7_dp*pi
     ! Local variables u of the point leaves and their (field, rho derivative,
     ! theta derivative, phi derivative).
     integer, parameter :: ufield(10) = [1, 1, 1, 1, 2, 2, 2, 2, 3, 3]
@@ -154,6 +155,13 @@ module milca_spline_fourier_map
         complex(dp), allocatable :: eth(:, :), eph(:, :)
         ! profiles at the radial points: Phi'/(2 pi), iota Phi'/(2 pi), mu0 p
         real(dp), allocatable :: phip(:), chip(:), pres(:)
+        ! prescribed current (allocated, harmonic lambda): the enclosed
+        ! toroidal current I_r (A, as sf_map_enclosed_current) at the radial
+        ! points. chip is then minimised with lambda in the Legendre transform
+        !     W_I = W - sum_r wrad_r 2 pi (mu0_SI/mu0) I_r chip_r,
+        ! stationary in chip_r where the current at rho_r is I_r, and profile
+        ! holds the iota of the minimiser (current_iota).
+        real(dp), allocatable :: current_target(:)
         type(toroidal_profile_t) :: profile
         real(dp) :: phiedge = 0
         ! harmonic: lambda = sum_k rho^m l_k sin(m theta - n nfp phi), its
@@ -287,6 +295,14 @@ contains
         class(sf_boundary_force_t), intent(inout) :: self
         real(dp), intent(in) :: dp_
     end subroutine
+
+    pure integer function sf_map_border_width(map) result(width)
+        !! Columns of the border of sf_map_hessian: the harmonic lambda modes,
+        !! then chip at the radial points with a prescribed current.
+        type(sf_map_t), intent(in) :: map
+        width = map%nmode
+        if (allocated(map%current_target)) width = width + map%nrad
+    end function
 
     pure integer function sf_map_dof(map, slot, mode, field) result(dof)
         type(sf_map_t), intent(in) :: map
@@ -583,6 +599,8 @@ contains
         status = SF_BAD_INPUT
         bmap = map
         bmap%barrier = .true.
+        ! B is geometric: the current term of W_I is not part of it
+        if (allocated(bmap%current_target)) deallocate (bmap%current_target)
         nb = map%nfold + 1
         bmap%ngauss = nb; bmap%nrad = map%nelem*nb
         deallocate (bmap%rho, bmap%wrad, bmap%elem, bmap%psi, bmap%rpow, bmap%phip, &
@@ -1011,29 +1029,28 @@ contains
         end do
     end subroutine
 
-    subroutine sf_map_energy(map, energy, status, gradient, magnetic, min_jacobian)
+    subroutine sf_map_energy(map, energy, status, gradient, magnetic, min_jacobian, gchip)
         !! Energy W = int (B^2/2 - mu0 p) dV over the torus (mu0 = 1 units) and
         !! its gradient with respect to the regular coefficients (zero on the
-        !! fixed ones). magnetic: the B^2/2 part.
+        !! fixed ones). magnetic: the B^2/2 part. With a prescribed current
+        !! the energy is W_I (sf_map_t%current_target) and gchip(r) = dW_I/dchip_r,
+        !! wrad_r 2 pi (oint B . X_theta dtheta - mu0_SI I_r)/mu0 on the mean
+        !! over the planes; without, gchip = dW/dchip.
         type(sf_map_t), intent(in) :: map
         real(dp), intent(out) :: energy
         integer, intent(out) :: status
-        real(dp), intent(out), optional :: gradient(:, :, :), magnetic, min_jacobian
+        real(dp), intent(out), optional :: gradient(:, :, :), magnetic, min_jacobian, gchip(:)
         real(dp) :: a(map%nmode, 0:1, 3), v(map%ntheta, map%nphi, 10)
-        real(dp) :: w(map%ntheta, map%nphi), jac(map%ntheta, map%nphi)
+        real(dp) :: w(map%ntheta, map%nphi), jac(map%ntheta, map%nphi), gc(map%ntheta, map%nphi)
         real(dp) :: gp(map%ntheta, map%nphi, 10), weight, wsum, psum, jmin
-        complex(dp) :: spec(0:map%mpol, -map%ntor:map%ntor)
-        complex(dp), allocatable :: full(:, :)
-        real(dp) :: s
-        integer :: r, i, j, u, k, aa, e, color, ee
+        integer :: r, i, j, color, ee
         logical :: want
         want = present(gradient)
         if (want) gradient = 0
         wsum = 0; psum = 0; jmin = huge(1.0_dp)
-        allocate (full(-map%mpol:map%mpol, -map%ntor:map%ntor))
         do color = 0, map%degree
             !$omp parallel do schedule(dynamic) default(shared) &
-            !$omp private(ee, r, a, v, w, jac, gp, weight, i, j, u, k, aa, e, spec, full, s) &
+            !$omp private(ee, r, a, v, w, jac, gp, gc, weight, i, j) &
             !$omp reduction(+:wsum, psum) reduction(min:jmin)
             do ee = 1, map%nelem
                 if (mod(ee, map%degree + 1) /= color) cycle
@@ -1066,43 +1083,96 @@ contains
                             v(:, :, 5), v(:, :, 6), v(:, :, 7), v(:, :, 8), v(:, :, 9), &
                             v(:, :, 10), map%phip(r), map%chip(r), map%pres(r), map%mu0, w, jac)
                     end if
+                    if (present(gchip)) then
+                        call sf_point_chip_gradient(v(:, :, 1), v(:, :, 2), v(:, :, 3), &
+                            v(:, :, 4), v(:, :, 5), v(:, :, 6), v(:, :, 7), v(:, :, 8), &
+                            v(:, :, 9), v(:, :, 10), map%phip(r), map%chip(r), map%pres(r), &
+                            map%mu0, gc)
+                        gchip(r) = weight*sum(gc)
+                    end if
                     wsum = wsum + weight*sum(w)
                     psum = psum - weight*map%pres(r)*sum(jac)
                     jmin = min(jmin, minval(jac))
-                    if (.not. want) cycle
-                    e = map%elem(r)
-                    do u = 1, 10
-                        if (map%barrier .and. .not. any(u == bvar)) cycle
-                        call analyse(map, gp(:, :, u), map%mpol, map%ntor, full)
-                        spec = full(0:map%mpol, :)
-                        do k = 1, map%nmode
-                            if (ufield(u) == SF_R) then
-                                s = real(factor(map, u, k)*spec(map%m(k), map%n(k)))
-                            else
-                                s = aimag(factor(map, u, k)*spec(map%m(k), map%n(k)))
-                            end if
-                            if (map%harmonic .and. ufield(u) == SF_LAMBDA) then
-                                !$omp atomic
-                                gradient(1, k, SF_LAMBDA) = gradient(1, k, SF_LAMBDA) &
-                                    + weight*map%rpow(map%m(k), r)*s
-                                cycle
-                            end if
-                            do aa = 0, map%degree
-                                gradient(e + aa, k, ufield(u)) = gradient(e + aa, k, ufield(u)) &
-                                    + weight*map%psi(aa, urho(u), map%m(k), r)*s
-                            end do
-                        end do
-                    end do
+                    if (want) call add_point_gradient(map, r, weight, gp, gradient)
                 end do
             end do
             !$omp end parallel do
         end do
         energy = wsum
+        if (allocated(map%current_target)) then
+            energy = energy - sum(current_weight(map)*map%chip)
+            if (present(gchip)) gchip = gchip - current_weight(map)
+        end if
         if (present(magnetic)) magnetic = wsum - psum
         if (present(min_jacobian)) min_jacobian = jmin
         if (want) where (map%fixed) gradient = 0
         status = SF_OK
         if (.not. (jmin > 0) .or. .not. ieee_is_finite(energy)) status = SF_FOLDED
+    end subroutine
+
+    pure function current_weight(map) result(c)
+        !! dW/dchip_r at the prescribed current: wrad_r 2 pi (mu0_SI/mu0) I_r
+        type(sf_map_t), intent(in) :: map
+        real(dp) :: c(map%nrad)
+        c = map%wrad*2*pi*(mu0_si/map%mu0)*map%current_target
+    end function
+
+    subroutine add_point_gradient(map, r, weight, gp, gradient)
+        !! gradient += weight times the angular sums of gp(i, j, u) against
+        !! the basis of local variable u of every coefficient at radial point r
+        type(sf_map_t), intent(in) :: map
+        integer, intent(in) :: r
+        real(dp), intent(in) :: weight, gp(:, :, :)
+        real(dp), intent(inout) :: gradient(:, :, :)
+        complex(dp) :: full(-map%mpol:map%mpol, -map%ntor:map%ntor)
+        real(dp) :: s
+        integer :: u, k, aa, e
+        e = map%elem(r)
+        do u = 1, 10
+            if (map%barrier .and. .not. any(u == bvar)) cycle
+            call analyse(map, gp(:, :, u), map%mpol, map%ntor, full)
+            do k = 1, map%nmode
+                if (ufield(u) == SF_R) then
+                    s = real(factor(map, u, k)*full(map%m(k), map%n(k)))
+                else
+                    s = aimag(factor(map, u, k)*full(map%m(k), map%n(k)))
+                end if
+                if (map%harmonic .and. ufield(u) == SF_LAMBDA) then
+                    !$omp atomic
+                    gradient(1, k, SF_LAMBDA) = gradient(1, k, SF_LAMBDA) &
+                        + weight*map%rpow(map%m(k), r)*s
+                    cycle
+                end if
+                do aa = 0, map%degree
+                    gradient(e + aa, k, ufield(u)) = gradient(e + aa, k, ufield(u)) &
+                        + weight*map%psi(aa, urho(u), map%m(k), r)*s
+                end do
+            end do
+        end do
+    end subroutine
+
+    subroutine chip_column(map, r, column, diagonal)
+        !! The derivative in chip_r of the energy gradient, column(slot, mode,
+        !! field) (unfixed entries), and d2W/dchip_r^2: the sums of
+        !! d2w/dchip du and d2w/dchip2 at radial point r.
+        type(sf_map_t), intent(in) :: map
+        integer, intent(in) :: r
+        real(dp), intent(out) :: column(:, :, :), diagonal
+        real(dp) :: a(map%nmode, 0:1, 3), v(map%ntheta, map%nphi, 10)
+        real(dp) :: hc(map%ntheta, map%nphi, 10), gc(map%ntheta, map%nphi), hcc(map%ntheta, map%nphi)
+        real(dp) :: weight
+        call radial_values(map, r, map%y, a)
+        call point_fields(map, a, v)
+        weight = map%wrad(r)*4*pi**2/(map%ntheta*map%nphi)
+        call sf_point_chip_hessian(v(:, :, 1), v(:, :, 2), v(:, :, 3), v(:, :, 4), v(:, :, 5), &
+            v(:, :, 6), v(:, :, 7), v(:, :, 8), v(:, :, 9), v(:, :, 10), map%phip(r), &
+            map%chip(r), map%pres(r), map%mu0, gc, hc(:, :, 1), hc(:, :, 2), hc(:, :, 3), &
+            hc(:, :, 4), hc(:, :, 5), hc(:, :, 6), hc(:, :, 7), hc(:, :, 8), hc(:, :, 9), &
+            hc(:, :, 10), hcc)
+        column = 0
+        call add_point_gradient(map, r, weight, hc, column)
+        where (map%fixed) column = 0
+        diagonal = weight*sum(hcc)
     end subroutine
 
     subroutine sf_map_hessian(map, ab, lambda_only, border, corner)
@@ -1119,7 +1189,10 @@ contains
         !! border and corner belongs to one mode, so no two threads share one.
         !! Harmonic lambda: ab holds the R, Z block, border(g, k) the
         !! R, Z - lambda block and corner(k, k') the lambda block (lambda_only:
-        !! corner alone).
+        !! corner alone). With a prescribed current chip at the radial points
+        !! follows lambda in border and corner (sf_map_border_width columns):
+        !! border(g, nmode + r) = d2W/dx_g dchip_r, the corner's chip block is
+        !! diagonal.
         type(sf_map_t), intent(in) :: map
         real(dp), intent(out) :: ab(:, :)
         logical, intent(in) :: lambda_only
@@ -1129,6 +1202,8 @@ contains
         integer, allocatable :: sel(:)
         integer :: r, i, u, k, kk, nv, kd, row, nb, nbat, r0, ib, f, flo, fhi
         integer :: ulo, slot, mm, nn, mt, ntt, aa, c
+        real(dp), allocatable :: column(:, :, :)
+        real(dp) :: diagonal
         nv = merge(1, map%nband, lambda_only)*map%nmode
         kd = (map%degree + 1)*nv - 1
         if (.not. (map%harmonic .and. lambda_only)) ab = 0
@@ -1180,6 +1255,27 @@ contains
             !$omp end do
             !$omp end parallel
         end do
+        if (allocated(map%current_target)) then
+            nn = map%nmode
+            allocate (column(map%nbasis, nn, 3))
+            !$omp parallel do schedule(dynamic) default(shared) &
+            !$omp private(r, column, diagonal, f, k, slot)
+            do r = 1, map%nrad
+                call chip_column(map, r, column, diagonal)
+                corner(nn + r, nn + r) = diagonal
+                corner(1:nn, nn + r) = column(1, :, SF_LAMBDA)
+                corner(nn + r, 1:nn) = column(1, :, SF_LAMBDA)
+                if (lambda_only) cycle
+                do f = SF_R, SF_Z
+                    do k = 1, nn
+                        do slot = 1, map%nbasis
+                            border(sf_map_dof(map, slot, k, f), nn + r) = column(slot, k, f)
+                        end do
+                    end do
+                end do
+            end do
+            !$omp end parallel do
+        end if
         if (map%harmonic) then
             corner(1, :) = 0; corner(:, 1) = 0; corner(1, 1) = 1
             if (lambda_only) return
@@ -1218,7 +1314,7 @@ contains
                 do k = 1, map%nmode
                     rk(k) = map%rpow(map%m(k), r)
                 end do
-                corner(:, kk) = corner(:, kk) + rk*rk(kk)*gc(:, kk, 5, 5)
+                corner(1:map%nmode, kk) = corner(1:map%nmode, kk) + rk*rk(kk)*gc(:, kk, 5, 5)
                 if (lambda_only) return
                 do c = 1, 4
                     do aa = 0, map%degree
@@ -1428,31 +1524,45 @@ contains
     subroutine sf_map_eliminate_lambda(map, status)
         !! W is quadratic in lambda at fixed R, Z: one Newton step on lambda is
         !! its exact minimiser (two steps remove the roundoff of the first).
+        !! With a prescribed current W_I is a positive definite quadratic in
+        !! (lambda, chip) (the Gram form of gen/gen_spline_fourier_map.f90),
+        !! minimised jointly in the same way.
         type(sf_map_t), intent(inout) :: map
         integer, intent(out) :: status
-        real(dp), allocatable :: ab(:, :), g(:, :, :), rhs(:), corner(:, :)
+        real(dp), allocatable :: ab(:, :), g(:, :, :), rhs(:), corner(:, :), gchip(:)
         real(dp) :: energy
-        integer :: n, kd, info, it, slot, k
-        n = map%nbasis*map%nmode
-        kd = (map%degree + 1)*map%nmode - 1
+        integer :: n, kd, info, it, slot, k, nm, nb
+        logical :: current
+        current = allocated(map%current_target)
+        status = SF_BAD_INPUT
+        if (current .and. .not. map%harmonic) return
+        nm = map%nmode; nb = sf_map_border_width(map)
+        n = map%nbasis*nm
+        kd = (map%degree + 1)*nm - 1
         if (map%harmonic) then
-            allocate (ab(1, 1), corner(map%nmode, map%nmode))
+            allocate (ab(1, 1), corner(nb, nb))
         else
             allocate (ab(kd + 1, n))
         end if
-        allocate (g(map%nbasis, map%nmode, 3), rhs(n))
+        allocate (g(map%nbasis, nm, 3), rhs(max(n, nb)), gchip(map%nrad))
         do it = 1, 2
-            call sf_map_energy(map, energy, status, gradient=g)
+            if (current) then
+                call sf_map_energy(map, energy, status, gradient=g, gchip=gchip)
+            else
+                call sf_map_energy(map, energy, status, gradient=g)
+            end if
             if (status /= SF_OK) return
             if (map%harmonic) then
                 call sf_map_hessian(map, ab, .true., corner=corner)
-                rhs(1:map%nmode) = -g(1, :, SF_LAMBDA)
-                call dposv('L', map%nmode, 1, corner, map%nmode, rhs, map%nmode, info)
+                rhs(1:nm) = -g(1, :, SF_LAMBDA)
+                if (current) rhs(nm + 1:nb) = -gchip
+                call dposv('L', nb, 1, corner, nb, rhs, nb, info)
                 if (info /= 0) then
                     status = SF_SINGULAR
                     return
                 end if
-                map%y(1, :, SF_LAMBDA) = map%y(1, :, SF_LAMBDA) + rhs(1:map%nmode)
+                map%y(1, :, SF_LAMBDA) = map%y(1, :, SF_LAMBDA) + rhs(1:nm)
+                if (current) map%chip = map%chip + rhs(nm + 1:nb)
                 cycle
             end if
             call sf_map_hessian(map, ab, .true.)
@@ -1473,7 +1583,38 @@ contains
                 end do
             end do
         end do
+        if (current) call current_iota(map)
         status = SF_OK
+    end subroutine
+
+    subroutine current_iota(map)
+        !! profile's iota from the eliminated chip, for sf_map_point and the
+        !! export: the cubic Hermite in s through iota_r = chip_r/phip_r at
+        !! the radial points, with the slopes of the polynomial in s through
+        !! the points of their element, continued to s = 0 and 1 by the first
+        !! and last element.
+        type(sf_map_t), intent(inout) :: map
+        real(dp) :: knots(map%nrad + 2), values(map%nrad + 2), slopes(map%nrad + 2)
+        real(dp) :: s(map%ngauss), iota(map%ngauss), wv(map%ngauss), wd(map%ngauss)
+        integer :: e, g, r0, ng
+        ng = map%ngauss
+        do e = 1, map%nelem
+            r0 = (e - 1)*ng
+            s = map%rho(r0 + 1:r0 + ng)**2
+            iota = map%chip(r0 + 1:r0 + ng)/map%phip(r0 + 1:r0 + ng)
+            do g = 1, ng
+                call lagrange_deriv_weights(ng, s(g), s, wd)
+                knots(1 + r0 + g) = s(g); values(1 + r0 + g) = iota(g)
+                slopes(1 + r0 + g) = dot_product(wd, iota)
+            end do
+            if (e /= 1 .and. e /= map%nelem) cycle
+            g = merge(1, map%nrad + 2, e == 1)
+            knots(g) = merge(0, 1, e == 1)
+            call lagrange_weights(ng, knots(g), s, wv)
+            call lagrange_deriv_weights(ng, knots(g), s, wd)
+            values(g) = dot_product(wv, iota); slopes(g) = dot_product(wd, iota)
+        end do
+        call map%profile%set_hermite_iota(knots, values, slopes)
     end subroutine
 
     subroutine sf_map_solve(map, tolerance, max_iterations, report, status, verbose, &
@@ -1512,17 +1653,17 @@ contains
         real(dp), allocatable :: fp(:, :, :), ev(:), e(:), el(:)
         real(dp) :: cnow, ctrial, wp, dpar, gd, ge, merit, mtrial, pfix
         logical :: bord
-        integer :: n, kd, info, it, slot, k, f, attempt, local, stalled, nm, i, j, gi, gj
+        integer :: n, kd, info, it, slot, k, f, attempt, local, stalled, nm, nb, i, j, gi, gj
         logical :: talk, accepted, folded
         talk = .false.
         if (present(verbose)) talk = verbose
-        nm = map%nmode
+        nm = map%nmode; nb = sf_map_border_width(map)
         n = map%nbasis*map%nband*nm
         kd = (map%degree + 1)*map%nband*nm - 1
         allocate (ab(kd + 1, n), fac(kd + 1, n), diag(n), g(map%nbasis, nm, 3))
         allocate (gv(n), d(n))
-        if (map%harmonic) allocate (border(n, nm), corner(nm, nm), schur(nm, nm), &
-            ay(n, nm), dl(nm))
+        if (map%harmonic) allocate (border(n, nb), corner(nb, nb), schur(nb, nb), &
+            ay(n, nb), dl(nb))
         if (.not. map%harmonic) allocate (dl(1))
         call sf_map_fold_check(map, folded, bound)
         status = SF_FOLDED
@@ -1664,10 +1805,10 @@ contains
                 if (info == 0 .and. map%harmonic) then
                     ! S = C - B^T A^-1 B of the harmonic lambda border
                     ay = border
-                    call dpbtrs('L', n, kd, nm, fac, kd + 1, ay, n, info)
+                    call dpbtrs('L', n, kd, nb, fac, kd + 1, ay, n, info)
                     schur = corner
-                    call dgemm('T', 'N', nm, nm, n, -1.0_dp, border, n, ay, n, 1.0_dp, schur, nm)
-                    if (info == 0) call dpotrf('L', nm, schur, nm, info)
+                    call dgemm('T', 'N', nb, nb, n, -1.0_dp, border, n, ay, n, 1.0_dp, schur, nb)
+                    if (info == 0) call dpotrf('L', nb, schur, nb, info)
                 end if
                 d = -gv
                 if (info == 0) call solve_into(d, dl, info)
@@ -1697,7 +1838,7 @@ contains
                     call boundary%shift_parameter(dpar)
                 end if
                 call add_step(map, d)
-                if (map%harmonic) map%y(1, 2:, SF_LAMBDA) = map%y(1, 2:, SF_LAMBDA) + dl(2:)
+                if (map%harmonic) map%y(1, 2:, SF_LAMBDA) = map%y(1, 2:, SF_LAMBDA) + dl(2:nm)
                 t0 = wall_seconds()
                 call sf_map_eliminate_lambda(map, local)
                 report%lambda_solves = report%lambda_solves + 1
@@ -1834,7 +1975,7 @@ contains
             if (map%harmonic) then
                 ! S xl = -B^T A^-1 b, x = A^-1 (b - B xl)
                 xl = matmul(transpose(border), -x)
-                call dpotrs('L', nm, 1, schur, nm, xl, nm, info_)
+                call dpotrs('L', nb, 1, schur, nb, xl, nb, info_)
                 x = x - matmul(ay, xl)
             end if
             if (.not. allocated(kz)) return
@@ -1850,7 +1991,7 @@ contains
                 call dpbtrs('L', n, kd, 1, fac, kd + 1, rr, n, info_)
                 if (map%harmonic) then
                     rrl = matmul(transpose(border), -rr)
-                    call dpotrs('L', nm, 1, schur, nm, rrl, nm, info_)
+                    call dpotrs('L', nb, 1, schur, nb, rrl, nb, info_)
                     rr = rr - matmul(ay, rrl)
                     xl = xl0 + rrl
                 end if
@@ -1872,7 +2013,7 @@ contains
             h = 1.0e-6_dp/max(tiny(1.0_dp), maxval(abs(x)))
             map%y = y0
             call add_step(map, h*x)
-            if (map%harmonic) map%y(1, 2:, SF_LAMBDA) = map%y(1, 2:, SF_LAMBDA) + h*xl(2:)
+            if (map%harmonic) map%y(1, 2:, SF_LAMBDA) = map%y(1, 2:, SF_LAMBDA) + h*xl(2:nm)
             call sf_map_eliminate_lambda(map, st)
             call boundary%constraint(map, cs, st)
             slope = (cs - cnow)/h
@@ -2277,7 +2418,8 @@ contains
         if (map%harmonic) allocate (border(n, nm), corner(nm, nm), schur(nm, nm), &
             ay(n, nm), dl(nm), dl0(nm), jpiv(nm))
         status = SF_BAD_INPUT
-        if (.not. map%harmonic) return
+        ! a prescribed current widens the border (sf_map_border_width)
+        if (.not. map%harmonic .or. allocated(map%current_target)) return
         call sf_map_fold_check(map, folded, bound)
         status = SF_FOLDED
         if (folded) return
@@ -2503,7 +2645,6 @@ contains
         type(sf_map_t), intent(in) :: map
         real(dp), intent(out) :: volume, area, magnetic, kinetic, current
         integer, intent(out) :: status
-        real(dp), parameter :: mu0_si = 4.0e-7_dp*pi
         real(dp) :: a(map%nmode, 0:1, 3), v(map%ntheta, map%nphi, 10)
         real(dp) :: w(map%ntheta, map%nphi), jac(map%ntheta, map%nphi), weight
         real(dp) :: x(3), b(3), j1, u(10), t
@@ -2532,17 +2673,17 @@ contains
         current = current/mu0_si
     end subroutine
 
-    subroutine sf_map_enclosed_current(map, rho, current, slope, status)
+    subroutine sf_map_enclosed_current(map, rho, current, slope, status, phi)
         !! Enclosed toroidal current (1/mu0_SI) oint B . e_theta dtheta on the
-        !! surface rho at phi = 0 on 8 ntheta points, and its derivative in
-        !! iota(rho) at fixed map. B is affine in iota on a fixed map, so the
-        !! derivative is the current with iota + 1 less the current.
+        !! surface rho in the plane phi (default 0) on 8 ntheta points, and its
+        !! derivative in iota(rho) at fixed map. B is affine in iota on a fixed
+        !! map, so the derivative is the current with iota + 1 less the current.
         type(sf_map_t), intent(in) :: map
         real(dp), intent(in) :: rho
         real(dp), intent(out) :: current, slope
         integer, intent(out) :: status
-        real(dp), parameter :: mu0_si = 4.0e-7_dp*pi
-        real(dp) :: x(3), b(3), b1(3), j1, u(10), t, iota, unused1, unused2, phip
+        real(dp), intent(in), optional :: phi
+        real(dp) :: x(3), b(3), b1(3), j1, u(10), t, iota, unused1, unused2, phip, plane
         integer :: i, local
         current = 0; slope = 0
         status = SF_BAD_INPUT
@@ -2550,9 +2691,11 @@ contains
         status = SF_OK
         call map%profile%evaluate(rho**2, iota, unused1, unused2)
         phip = map%phiedge*rho/pi
+        plane = 0
+        if (present(phi)) plane = phi
         do i = 1, 8*map%ntheta
             t = 2*pi*(i - 0.5_dp)/(8*map%ntheta)
-            call sf_map_point(map, rho, t, 0.0_dp, x, b, j1, local, u)
+            call sf_map_point(map, rho, t, plane, x, b, j1, local, u)
             if (local /= SF_OK) status = local
             call sf_point_field(u(1), u(2), u(3), u(4), u(5), u(6), u(7), u(8), u(9), u(10), &
                 phip, (iota + 1)*phip, 0.0_dp, map%mu0, b1(1), b1(2), b1(3))
