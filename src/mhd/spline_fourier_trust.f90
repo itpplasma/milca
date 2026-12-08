@@ -49,7 +49,7 @@ module milca_spline_fourier_trust
     implicit none
     private
     real(dp), parameter :: pi = acos(-1.0_dp)
-    public :: sf_trust_problem_t, sf_trust_init, sf_trust_solve, sf_slice_boundary
+    public :: sf_trust_problem_t, sf_trust_init, sf_trust_solve, sf_slice_boundary, sf_trust_tangent
 
     type, extends(constrained_problem_t) :: sf_trust_problem_t
         type(sf_map_t) :: map
@@ -559,6 +559,112 @@ contains
             factorizations = factorizations + part%factorizations
             rebases = rebases + part%rebases
         end subroutine
+    end subroutine
+
+    subroutine sf_trust_tangent(map, dpres, dy, positive, status, boundary, slice)
+        !! The tangent dy = d map%y/d lambda of the minimiser map of F(x;
+        !! lambda) = W_I(x; p + lambda dpres) + e(x) at lambda = 0, on the slice
+        !! with slice: with K the Hessian of the Lagrangian (the slice rows
+        !! curved by their least-squares multipliers mu) and A their Jacobian,
+        !!     K dx + A^T nu = -g_lambda,   A dx = 0,
+        !! g_lambda = dg/dlambda = g(p + dpres) - g(p), exact because W is
+        !! affine in the pressure at fixed x and the minimisers of lambda and chi
+        !! do not depend on it. The null-space solve takes m + 1 solves with the
+        !! factor of K + rho A^T A, which equals K on the null space of A.
+        !! positive: K is positive definite on that null space, a strict local
+        !! minimum; otherwise the state has a negative (or zero) direction there,
+        !! no minimum to follow, and dy is zero.
+        type(sf_map_t), intent(in) :: map
+        real(dp), intent(in) :: dpres(:)
+        real(dp), allocatable, intent(out) :: dy(:, :, :)
+        logical, intent(out) :: positive
+        integer, intent(out) :: status
+        class(sf_boundary_force_t), target, intent(inout), optional :: boundary
+        logical, intent(in), optional :: slice
+        type(sf_trust_problem_t) :: p
+        real(dp), allocatable :: x(:), g0(:), g1(:), a(:, :), mu(:), y(:), ay(:, :), s(:, :), nu(:)
+        real(dp) :: f, rho, rho0
+        integer :: m, st, k, j, info
+        integer, allocatable :: piv(:)
+        positive = .false.
+        call sf_trust_init(p, map, boundary, x, status, slice)
+        if (status /= SF_OK) return
+        status = SF_BAD_INPUT
+        allocate (g0(p%n), g1(p%n))
+        call p%evaluate(x, f, st, g0)
+        if (st /= OPT_OK) return
+        p%map%pres = map%pres + dpres
+        call p%evaluate(x, f, st, g1)
+        p%map%pres = map%pres
+        if (st /= OPT_OK) return
+        call p%hessian(x, st)
+        if (st /= OPT_OK) return
+        m = p%constraint_count()
+        allocate (a(m, p%n), mu(m))
+        if (m > 0) then
+            call p%constraint_jacobian(x, a, st)
+            s = matmul(a, transpose(a)); mu = -matmul(a, g0)
+            allocate (piv(m))
+            call dgesv(m, 1, s, m, piv, mu, m, info)
+            if (info /= 0) return
+            ! the least rho in 0, rho0, 10 rho0, ... whose K + rho A^T A is
+            ! positive definite, as in fortopt's equality trust region
+            rho = 0; rho0 = maxval(p%d)/max(maxval(sum(a**2, dim=2)), tiny(1.0_dp))
+            do k = 0, 6
+                call p%constraint_curvature(mu, rho, st)
+                call p%factor(0.0_dp, positive, st)
+                if (positive) exit
+                rho = merge(rho0, 10*rho, rho == 0)
+            end do
+        else
+            call p%factor(0.0_dp, positive, st)
+        end if
+        status = SF_OK
+        allocate (dy(map%nbasis, map%nmode, 3))
+        dy = 0
+        if (.not. positive) return
+        y = g0 - g1
+        call p%solve(y, st)
+        if (m > 0) then
+            allocate (ay(p%n, m), nu(m))
+            do j = 1, m
+                ay(:, j) = a(j, :)
+                call p%solve(ay(:, j), st)
+            end do
+            s = matmul(a, ay); nu = matmul(a, y)
+            call dgesv(m, 1, s, m, piv, nu, m, info)
+            if (info /= 0) then
+                status = SF_BAD_INPUT
+                return
+            end if
+            y = y - matmul(ay, nu)
+        end if
+        call step_to_map(p, y, dy)
+    end subroutine
+
+    subroutine step_to_map(self, dx, dy)
+        ! a step dx of the band unknowns to the map coefficients, the boundary
+        ! through the gauge basis
+        class(sf_trust_problem_t), intent(in) :: self
+        real(dp), intent(in) :: dx(:)
+        real(dp), intent(inout) :: dy(:, :, :)
+        real(dp) :: db(size(self%gidx))
+        integer :: slot, f, k, i, q
+        do slot = 1, self%map%nbasis
+            do f = 1, self%map%nband
+                do k = 1, self%map%nmode
+                    dy(slot, k, f) = dx(sf_map_dof(self%map, slot, k, f))
+                end do
+            end do
+        end do
+        db = matmul(self%tgauge(:, 1:self%keep), dx(self%gidx(1:self%keep)))
+        do i = 1, size(self%gidx)
+            q = self%gidx(i) - 1
+            k = mod(q, self%nm) + 1
+            f = mod(q/self%nm, self%map%nband) + 1
+            slot = q/(self%nm*self%map%nband) + 1
+            dy(slot, k, f) = db(i)
+        end do
     end subroutine
 
     subroutine start_forces(problem, x, gf, gb, status)

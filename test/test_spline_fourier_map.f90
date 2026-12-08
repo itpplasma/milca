@@ -149,7 +149,7 @@ program test_spline_fourier_map
     use milca_ideal_seed_3d, only: toroidal_profile_t
     use sf_map_test_force, only: spring_t
     use milca_spline_fourier_trust, only: sf_trust_solve, sf_trust_problem_t, sf_trust_init, &
-        sf_slice_boundary
+        sf_slice_boundary, sf_trust_tangent
     use fortopt_trust_region, only: trust_region_options_t, trust_region_result_t, TR_CONVERGED
     implicit none
     real(dp), parameter :: pi = acos(-1.0_dp), mu0_si = 4e-7_dp*pi
@@ -195,6 +195,7 @@ program test_spline_fourier_map
     call check_bordered()
     call check_trust()
     call check_slice()
+    call check_tangent()
     call check_slice_boundary()
     call check_slice_boundary_shaped()
     call check_current()
@@ -598,6 +599,62 @@ contains
         call verdict('slice: status (0: converged)', real(res%status, dp), 0.0_dp)
         call verdict('slice: |c|', norm2(c), 1e-10_dp)
         call verdict('slice: |g + A^T mu| over its start value', gres/gres0, 1e-9_dp)
+    end subroutine
+
+    subroutine check_tangent()
+        ! The spring of check_slice at the pressure (1 + t) p0: the exact
+        ! tangent dy of sf_trust_tangent at t = 0 predicts the minimiser y(t)
+        ! to second order, |y(t) - y(0) - t dy| = O(t^2), while |y(t) - y(0)|
+        ! = O(t). With the spring stiffness negative the Hessian has negative
+        ! directions on the slice and the tangent reports no minimum.
+        type(spring_t) :: spring
+        type(sf_map_report_t) :: report
+        type(trust_region_options_t) :: opt
+        type(trust_region_result_t) :: res
+        type(sf_map_t) :: base, moved
+        real(dp), allocatable :: g(:, :, :), ab(:, :), border(:, :), corner(:, :), dy(:, :, :), p0(:)
+        real(dp) :: w, t(3), r1(3), r2(3), e1(2), e2(2)
+        integer :: k, n, kd, q
+        logical :: positive
+        call setup(.true.)
+        call sf_map_solve(map, 1e-12_dp, 100, report, status)
+        map%fixed(map%nbasis, :, 1:2) = .false.
+        map%fixed(map%nbasis, 1, 2) = .true.
+        allocate (g(map%nbasis, map%nmode, 3))
+        call sf_map_energy(map, w, status, gradient=g)
+        spring%g0 = g(map%nbasis, :, 1:2); spring%y0 = map%y(map%nbasis, :, 1:2)
+        n = map%nbasis*map%nband*map%nmode; kd = (map%degree + 1)*map%nband*map%nmode - 1
+        allocate (ab(kd + 1, n), border(n, map%nmode), corner(map%nmode, map%nmode))
+        call sf_map_hessian(map, ab, .false., border, corner)
+        spring%kappa = 10*maxval(abs(ab(1, n - map%nband*map%nmode + 1:)))
+        do k = 1, map%nmode
+            if (map%m(k) == 1 .and. map%n(k) == 0) spring%k1 = k
+        end do
+        spring%a = 1e-2_dp*spring%kappa; spring%b = 0; spring%p = 1
+        opt%relative_tolerance = 1e-13_dp
+        call sf_trust_solve(map, spring, opt, res, status, slice=.true.)
+        base = map; p0 = map%pres
+        call sf_trust_tangent(base, p0, dy, positive, status, spring, slice=.true.)
+        call verdict('tangent: status (0: computed)', real(status, dp), 0.0_dp)
+        call verdict('tangent: positive definite on the slice (0: yes)', merge(0.0_dp, 1.0_dp, &
+            positive), 0.0_dp)
+        t = [0.04_dp, 0.02_dp, 0.01_dp]
+        do q = 1, 3
+            moved = base
+            moved%pres = (1 + t(q))*p0
+            call sf_trust_solve(moved, spring, opt, res, status, slice=.true.)
+            r1(q) = maxval(abs(moved%y(:, :, 1:2) - base%y(:, :, 1:2)))
+            r2(q) = maxval(abs(moved%y(:, :, 1:2) - base%y(:, :, 1:2) - t(q)*dy(:, :, 1:2)))
+        end do
+        e1 = log(r1(:2)/r1(2:))/log(2.0_dp); e2 = log(r2(:2)/r2(2:))/log(2.0_dp)
+        print '(a,2f6.2,a,2f6.2,a,3es10.2)', '  tangent: exponents of |y(t) - y(0)|', e1, &
+            ', of |y(t) - y(0) - t dy|', e2, ', remainders', r2
+        call verdict('tangent: |y(t) - y(0)| of first order', maxval(abs(e1 - 1)), 0.1_dp)
+        call verdict('tangent: |y(t) - y(0) - t dy| of second order', maxval(abs(e2 - 2)), 0.1_dp)
+        spring%kappa = -spring%kappa
+        call sf_trust_tangent(base, p0, dy, positive, status, spring, slice=.true.)
+        call verdict('tangent: negative spring, positive definite on the slice (1: no)', &
+            merge(0.0_dp, 1.0_dp, .not. positive), 0.0_dp)
     end subroutine
 
     subroutine check_current()
