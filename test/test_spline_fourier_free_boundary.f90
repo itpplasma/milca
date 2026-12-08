@@ -94,12 +94,14 @@ program test_spline_fourier_free_boundary
     ! unsymmetrised, against central differences of the force; and the
     ! boundary-integral (nystrom) force against the point-source force and
     ! between two of its grids; the exact stiffness of the axisymmetric
-    ! boundary-integral force against its differences.
+    ! boundary-integral force against its differences; the vacuum energy:
+    ! its exact gradient against differences, and minus its boundary
+    ! gradient against the nystrom force.
     use, intrinsic :: iso_fortran_env, only: dp => real64, int64
     use milca_spline_fourier_map, only: sf_map_t, sf_map_init, sf_map_set_boundary, &
-        sf_map_initial, SF_OK, SF_R, SF_Z
+        sf_map_initial, SF_OK, SF_R, SF_Z, sf_map_energy
     use milca_spline_fourier_free_boundary, only: sf_vacuum_t, sf_vacuum_init, &
-        sf_vacuum_field
+        sf_vacuum_field, sf_vacuum_energy
     use sf_fb_test_fields, only: dipoles_t, no_field_t
     implicit none
     real(dp), parameter :: pi = acos(-1.0_dp)
@@ -302,6 +304,53 @@ program test_spline_fourier_free_boundary
         print '(a,es10.3)', 'axisymmetric stiffness: exact - differences ', &
             maxval(abs(hx - hd))/maxval(abs(hd))
         call check(maxval(abs(hx - hd)) < 1.0e-7_dp*maxval(abs(hd)), 'axisymmetric stiffness')
+    end block
+    block
+        ! vacuum energy W_v - W_inf = E - V (sf_vacuum_energy) with coil-like
+        ! sources outside the plasma: its exact gradient against central
+        ! differences, and the force (oint |B_v|^2/2 n) against minus that
+        ! gradient on two Nystrom grids
+        type(sf_vacuum_t) :: ve
+        type(dipoles_t) :: outside
+        type(sf_map_t) :: fm
+        real(dp), allocatable :: ge(:), gd(:), gf(:, :, :)
+        real(dp) :: e0, ep, em, eps, worst, dforce(2)
+        integer :: col, kk, ff, level
+        fm = map
+        fm%fixed(fm%nbasis, :, 1:2) = .false.; fm%fixed(fm%nbasis, 1, SF_Z) = .true.
+        outside%nfp = nfp; outside%r0 = 2; outside%mz = 1.0e6_dp
+        call sf_vacuum_init(ve, fm, outside, axis, status)
+        call check(status == 0, 'vacuum init, energy')
+        ve%circulation = 0.5_dp; ve%hold_circulation = .true.; ve%nystrom = .true.
+        allocate (ge(2*fm%nmode), gd(2*fm%nmode))
+        allocate (gf, mold=fm%y)
+        do level = 1, 2
+            ve%nystrom_grid = [24, 27]*level
+            call sf_vacuum_energy(ve, fm, e0, status, gradient=ge)
+            call check(status == SF_OK, 'vacuum energy')
+            gf = 0
+            call ve%force(fm, gf, status)
+            dforce(level) = max(maxval(abs(gf(fm%nbasis, :, SF_R) + ge(:fm%nmode))), &
+                maxval(abs(gf(fm%nbasis, :, SF_Z) + ge(fm%nmode + 1:))))/maxval(abs(gf))
+        end do
+        eps = 1.0e-5_dp; gd = 0
+        do col = 1, 2*fm%nmode
+            kk = mod(col - 1, fm%nmode) + 1; ff = merge(SF_R, SF_Z, col <= fm%nmode)
+            if (fm%fixed(fm%nbasis, kk, ff)) cycle
+            fm%y(fm%nbasis, kk, ff) = fm%y(fm%nbasis, kk, ff) + eps
+            call sf_vacuum_energy(ve, fm, ep, status)
+            fm%y(fm%nbasis, kk, ff) = fm%y(fm%nbasis, kk, ff) - 2*eps
+            call sf_vacuum_energy(ve, fm, em, status)
+            fm%y(fm%nbasis, kk, ff) = fm%y(fm%nbasis, kk, ff) + eps
+            gd(col) = (ep - em)/(2*eps)
+        end do
+        worst = maxval(abs(ge - gd))/maxval(abs(gd))
+        print '(a,es10.3,a,2es10.3)', 'vacuum energy: gradient - differences ', worst, &
+            ', force + gradient (24 x 27, 48 x 54) ', dforce
+        call check(worst < 1.0e-7_dp, 'vacuum energy: exact gradient')
+        ! measured 1.7e-5 and 2.4e-6
+        call check(dforce(1) < 5.0e-5_dp .and. dforce(2) < 0.3_dp*dforce(1), &
+            'vacuum energy: force and minus the energy gradient converge together')
     end block
     if (.not. ok) error stop 1
 contains
