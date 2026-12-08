@@ -26,13 +26,15 @@ module milca_spline_fourier_trust
         equality_trust_region_options_t, equality_trust_region_result_t
     use fortopt_trust_region, only: trust_region_newton, trust_region_options_t, &
         trust_region_result_t, TR_CONVERGED
+    use fortopt_dense_problem, only: dense_problem_t
     use milca_spline_fourier_map, only: sf_map_t, sf_boundary_force_t, sf_map_dof, &
         sf_map_energy, sf_map_hessian, sf_map_eliminate_lambda, sf_map_fold_check, &
-        sf_gauge_basis, gauge_band, SF_OK, SF_R, SF_Z, SF_BAD_INPUT, sf_map_set_gauge, &
+        sf_gauge_basis, gauge_band, SF_OK, SF_R, SF_Z, SF_BAD_INPUT, SF_NOT_CONVERGED, sf_map_set_gauge, &
         sf_gauge_retract, sf_gauge_quality
     implicit none
     private
-    public :: sf_trust_problem_t, sf_trust_init, sf_trust_solve
+    real(dp), parameter :: pi = acos(-1.0_dp)
+    public :: sf_trust_problem_t, sf_trust_init, sf_trust_solve, sf_slice_boundary
 
     type, extends(constrained_problem_t) :: sf_trust_problem_t
         type(sf_map_t) :: map
@@ -66,6 +68,24 @@ module milca_spline_fourier_trust
         procedure :: constraint_jacobian => slice_jacobian
         procedure :: constraint_curvature => slice_curvature
         procedure :: retract => slice_retract
+    end type
+
+    ! the spectral width of a relabelled plane of a sampled surface
+    ! (sf_slice_boundary), f = |F|^2/2 with the residual F of plane_residual,
+    ! as a function of eta in plane_basis
+    type, extends(dense_problem_t) :: plane_width_t
+        ! quadrature points and harmonics of eta
+        integer :: nt = 0, me = 0
+        ! residual scales: the width at the start, |R_1c| + |Z_1s|
+        real(dp) :: scale = 1, pscale = 1
+        ! theta series of R (column 1) and Z (column 2) from the samples
+        real(dp), allocatable :: ca(:, :), sa(:, :)
+        ! of the last residual: F, X and its first four derivatives at
+        ! theta + eta (columns R, Z, R_u, Z_u, ...), the theta derivatives of eta
+        real(dp), allocatable :: f(:), x(:, :), et(:), ett(:)
+    contains
+        procedure :: evaluate => plane_evaluate
+        procedure :: dense_hessian => plane_hessian
     end type
 
     interface
@@ -172,6 +192,222 @@ contains
         allocate (problem%cfac(problem%nm, problem%nm), problem%schur(problem%nm, problem%nm))
         allocate (problem%ay(problem%n, problem%nm), problem%d(problem%n))
         status = SF_OK
+    end subroutine
+
+    subroutine sf_slice_boundary(map, r, z, rc, zs, dn, status)
+        !! The boundary coefficients rc, zs of map for the closed surface
+        !! sampled as (r, z)(theta_i, phi_j), theta_i = 2 pi (i - 1)/nt, phi_j =
+        !! 2 pi (j - 1)/(nfp np), near the slice of sf_trust_solve. In every
+        !! plane, with X the trigonometric interpolant of the samples in theta,
+        !! the relabelling eta(theta) below the harmonic nt minimises the
+        !! spectral width of Y = X(theta + eta), int |Y_theta theta|^2 = pi
+        !! sum m^4 (R^2 + Z^2) over all its modes, by the trust-region Newton
+        !! method of fortopt with the exact Hessian. The width is integrated on
+        !! 2 nt points, so that the composition does not alias. A rotation of
+        !! the plane leaves the width unchanged and is fixed by R_1s = Z_1c of
+        !! its m = 1 harmonic, which in every plane is the polar rows of the
+        !! slice. The
+        !! width of the map modes alone is no objective: it drops when the
+        !! spectrum moves past mpol. Only the angle moves, so the map modes
+        !! rc, zs keep the surface up to the truncation Y - y, whose part
+        !! normal to the surface is dn on the 2 nt x np grid, and they satisfy
+        !! the slice up to it, which the retraction of the trust region closes.
+        type(sf_map_t), intent(in) :: map
+        real(dp), intent(in) :: r(:, :), z(:, :)
+        real(dp), allocatable, intent(out) :: rc(:), zs(:), dn(:, :)
+        integer, intent(out) :: status
+        type(plane_width_t) :: plane
+        type(trust_region_options_t) :: options
+        type(trust_region_result_t) :: result
+        real(dp), allocatable :: cg(:, :), sg(:, :), w(:), yr(:, :), yz(:, :), tr(:, :), tz(:, :)
+        real(dp), allocatable :: eta(:)
+        real(dp) :: a, f, th(size(r, 1))
+        integer :: nt, np, nm, ne, i, j, k, l, st, failed
+        nt = size(r, 1); np = size(r, 2); nm = map%nmode; ne = 2*nt
+        th = 2*pi*[(i - 1, i=1, nt)]/nt
+        allocate (yr(ne, np), yz(ne, np), tr(ne, np), tz(ne, np))
+        options%relative_tolerance = 1.0e-12_dp
+        options%max_iterations = 100
+        failed = 0
+        !$omp parallel do default(shared) private(plane, result, eta, f, st, l) &
+        !$omp reduction(+:failed) schedule(dynamic)
+        do j = 1, np
+            plane%nt = ne
+            allocate (plane%ca(0:nt/2, 2), plane%sa(0:nt/2, 2))
+            do l = 0, nt/2
+                plane%ca(l, :) = merge(2.0_dp, 1.0_dp, l > 0 .and. l < nt/2)/nt &
+                    *[dot_product(cos(l*th), r(:, j)), dot_product(cos(l*th), z(:, j))]
+                plane%sa(l, :) = merge(0.0_dp, 2.0_dp/nt, l == nt/2) &
+                    *[dot_product(sin(l*th), r(:, j)), dot_product(sin(l*th), z(:, j))]
+            end do
+            plane%pscale = abs(plane%ca(1, 1)) + abs(plane%sa(1, 2))
+            ! harmonics of eta doubled from 4 to nt - 1, each stage from the
+            ! last: the width has local minima in which the full set started
+            ! from the sample angle can end
+            plane%me = 0
+            allocate (eta(1))
+            eta = 0
+            do while (plane%me < nt - 1)
+                plane%me = min(max(4, 2*plane%me), nt - 1)
+                eta = [eta, (0.0_dp, l=size(eta) + 1, 2*plane%me + 1)]
+                plane%scale = 1
+                call plane_residual(plane, eta, st)
+                plane%scale = max(norm2(plane%f(:2*ne)), tiny(1.0_dp))
+                if (allocated(plane%b)) deallocate (plane%b, plane%d)
+                call trust_region_newton(plane, eta, options, result)
+            end do
+            call plane%evaluate(eta, f, st)
+            if (result%status /= TR_CONVERGED .or. st /= OPT_OK) failed = failed + 1
+            yr(:, j) = plane%x(:, 1); yz(:, j) = plane%x(:, 2)
+            tr(:, j) = plane%x(:, 3)*(1 + plane%et); tz(:, j) = plane%x(:, 4)*(1 + plane%et)
+            deallocate (plane%ca, plane%sa, eta)
+        end do
+        !$omp end parallel do
+        allocate (cg(ne*np, nm), sg(ne*np, nm))
+        do j = 1, np
+            do i = 1, ne
+                do k = 1, nm
+                    a = 2*pi*(map%m(k)*real(i - 1, dp)/ne - map%n(k)*real(j - 1, dp)/np)
+                    cg(i + (j - 1)*ne, k) = cos(a); sg(i + (j - 1)*ne, k) = sin(a)
+                end do
+            end do
+        end do
+        w = merge(1.0_dp, 2.0_dp, [(k == 1, k=1, nm)])/(ne*np)
+        rc = w*matmul(transpose(cg), reshape(yr, [ne*np]))
+        zs = w*matmul(transpose(sg), reshape(yz, [ne*np]))
+        dn = ((yr - reshape(matmul(cg, rc), [ne, np]))*tz - (yz - reshape(matmul(sg, zs), [ne, np]))*tr) &
+            /hypot(tr, tz)
+        status = merge(SF_OK, SF_NOT_CONVERGED, failed == 0)
+    end subroutine
+
+    subroutine plane_basis(self, b, bt, btt)
+        ! 1, cos(m theta), sin(m theta), m = 1 .. me, and their derivatives
+        class(plane_width_t), intent(in) :: self
+        real(dp), allocatable, intent(out) :: b(:, :), bt(:, :), btt(:, :)
+        real(dp) :: th(self%nt)
+        integer :: i, m
+        th = 2*pi*[(i - 1, i=1, self%nt)]/self%nt
+        allocate (b(self%nt, 2*self%me + 1), bt(self%nt, 2*self%me + 1), btt(self%nt, 2*self%me + 1))
+        b(:, 1) = 1; bt(:, 1) = 0; btt(:, 1) = 0
+        do m = 1, self%me
+            b(:, 2*m) = cos(m*th); bt(:, 2*m) = -m*sin(m*th); btt(:, 2*m) = -m**2*cos(m*th)
+            b(:, 2*m + 1) = sin(m*th); bt(:, 2*m + 1) = m*cos(m*th); btt(:, 2*m + 1) = -m**2*sin(m*th)
+        end do
+    end subroutine
+
+    subroutine plane_residual(self, x, status)
+        ! F: Y_tt = X_uu (1 + eta_t)^2 + X_u eta_tt at u = theta + eta for R
+        ! and Z, then sum (Y_R sin theta - Y_Z cos theta) for R_1s = Z_1c
+        type(plane_width_t), intent(inout) :: self
+        real(dp), intent(in) :: x(:)
+        integer, intent(out) :: status
+        real(dp), allocatable :: b(:, :), bt(:, :), btt(:, :), eta(:)
+        real(dp) :: th(self%nt)
+        complex(dp) :: u, p
+        integer :: nt, i, l
+        nt = self%nt
+        th = 2*pi*[(i - 1, i=1, nt)]/nt
+        call plane_basis(self, b, bt, btt)
+        eta = matmul(b, x); self%et = matmul(bt, x); self%ett = matmul(btt, x)
+        status = OPT_DOMAIN
+        if (minval(self%et) <= -1) return
+        if (allocated(self%x)) deallocate (self%x)
+        allocate (self%x(nt, 10))
+        self%x = 0
+        do i = 1, nt
+            u = exp(cmplx(0.0_dp, th(i) + eta(i), dp))
+            p = 1
+            do l = 0, ubound(self%ca, 1)
+                self%x(i, 1:2) = self%x(i, 1:2) + self%ca(l, :)*p%re + self%sa(l, :)*p%im
+                self%x(i, 3:4) = self%x(i, 3:4) + l*(self%sa(l, :)*p%re - self%ca(l, :)*p%im)
+                self%x(i, 5:6) = self%x(i, 5:6) - l**2*(self%ca(l, :)*p%re + self%sa(l, :)*p%im)
+                self%x(i, 7:8) = self%x(i, 7:8) - l**3*(self%sa(l, :)*p%re - self%ca(l, :)*p%im)
+                self%x(i, 9:10) = self%x(i, 9:10) + l**4*(self%ca(l, :)*p%re + self%sa(l, :)*p%im)
+                p = p*u
+            end do
+        end do
+        if (allocated(self%f)) deallocate (self%f)
+        allocate (self%f(2*nt + 1))
+        self%f(1:nt) = (self%x(:, 5)*(1 + self%et)**2 + self%x(:, 3)*self%ett)/self%scale
+        self%f(nt + 1:2*nt) = (self%x(:, 6)*(1 + self%et)**2 + self%x(:, 4)*self%ett)/self%scale
+        self%f(2*nt + 1) = sum(self%x(:, 1)*sin(th) - self%x(:, 2)*cos(th))*2/(nt*self%pscale)
+        status = OPT_OK
+    end subroutine
+
+    subroutine plane_jacobian(self, jac)
+        ! dF at the last residual, for eta = s: d Y_tt = X_uuu (1 + eta_t)^2 s
+        ! + X_uu (2 (1 + eta_t) s_t + eta_tt s) + X_u s_tt, d Y = X_u s
+        type(plane_width_t), intent(in) :: self
+        real(dp), allocatable, intent(out) :: jac(:, :)
+        real(dp), allocatable :: b(:, :), bt(:, :), btt(:, :)
+        real(dp) :: th(self%nt), pe(self%nt)
+        integer :: nt, i, j, c
+        nt = self%nt
+        th = 2*pi*[(i - 1, i=1, nt)]/nt
+        pe = 1 + self%et
+        call plane_basis(self, b, bt, btt)
+        allocate (jac(2*nt + 1, size(b, 2)))
+        do j = 1, size(b, 2)
+            do c = 1, 2
+                jac((c - 1)*nt + 1:c*nt, j) = (self%x(:, 6 + c)*pe**2*b(:, j) + self%x(:, 4 + c) &
+                    *(2*pe*bt(:, j) + self%ett*b(:, j)) + self%x(:, 2 + c)*btt(:, j))/self%scale
+            end do
+            jac(2*nt + 1, j) = sum((self%x(:, 3)*sin(th) - self%x(:, 4)*cos(th))*b(:, j))*2/(nt*self%pscale)
+        end do
+    end subroutine
+
+    subroutine plane_evaluate(self, x, f, status, g)
+        class(plane_width_t), intent(inout) :: self
+        real(dp), intent(in) :: x(:)
+        real(dp), intent(out) :: f
+        integer, intent(out) :: status
+        real(dp), intent(out), optional :: g(:)
+        real(dp), allocatable :: jac(:, :)
+        f = huge(1.0_dp)
+        call plane_residual(self, x, status)
+        if (status /= OPT_OK) return
+        f = sum(self%f**2)/2
+        if (.not. present(g)) return
+        call plane_jacobian(self, jac)
+        g = matmul(transpose(jac), self%f)
+    end subroutine
+
+    subroutine plane_hessian(self, x, b, status)
+        ! J^T J + sum_k F_k hess F_k at x, with the second variation along
+        ! r, s: d2 Y_tt = X_uuuu (1 + eta_t)^2 r s + X_uuu (2 (1 + eta_t)
+        ! (r_t s + r s_t) + eta_tt r s) + X_uu (2 r_t s_t + r_tt s + r s_tt) and
+        ! d2 Y = X_uu r s
+        class(plane_width_t), intent(inout) :: self
+        real(dp), intent(in) :: x(:)
+        real(dp), intent(out) :: b(:, :)
+        integer, intent(out) :: status
+        real(dp), allocatable :: jac(:, :), bs(:, :), bt(:, :), btt(:, :), w2(:), w3(:), w4(:)
+        real(dp) :: th(self%nt), pe(self%nt)
+        integer :: nt, i, c
+        nt = self%nt
+        call plane_residual(self, x, status)
+        if (status /= OPT_OK) return
+        call plane_jacobian(self, jac)
+        b = matmul(transpose(jac), jac)
+        th = 2*pi*[(i - 1, i=1, nt)]/nt
+        pe = 1 + self%et
+        call plane_basis(self, bs, bt, btt)
+        do c = 1, 2
+            w4 = self%f((c - 1)*nt + 1:c*nt)/self%scale
+            w3 = w4*self%x(:, 6 + c)
+            w2 = w4*self%x(:, 4 + c)
+            w4 = w4*self%x(:, 8 + c)
+            b = b + weighted(bs, w4*pe**2 + w3*self%ett, bs) + 2*weighted(bt, w3*pe, bs) &
+                + 2*weighted(bs, w3*pe, bt) + 2*weighted(bt, w2, bt) + weighted(btt, w2, bs) + weighted(bs, w2, btt)
+        end do
+        b = b + weighted(bs, self%f(2*nt + 1)*2/(nt*self%pscale)*(self%x(:, 5)*sin(th) - self%x(:, 6)*cos(th)), bs)
+    contains
+        pure function weighted(p, v, q) result(m)
+            ! p^T diag(v) q
+            real(dp), intent(in) :: p(:, :), v(:), q(:, :)
+            real(dp) :: m(size(p, 2), size(q, 2))
+            m = matmul(transpose(p), spread(v, 2, size(q, 2))*q)
+        end function
     end subroutine
 
     subroutine sf_trust_solve(map, boundary, options, result, status, restarts, slice)

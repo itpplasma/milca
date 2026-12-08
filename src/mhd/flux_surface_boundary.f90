@@ -25,6 +25,7 @@ module milca_flux_surface_boundary
     implicit none
     private
     public :: flux_surface_report_t, flux_surface_boundary, flux_surface_toroidal_flux
+    public :: flux_surface_resample
     public :: flux_surface_problem_t, flux_surface_problem_init
     public :: FS_OK, FS_NOT_CONVERGED, FS_NOT_STAR_SHAPED, FS_SOLVE_FAILED, FS_FIELD_FAILED
 
@@ -43,6 +44,9 @@ module milca_flux_surface_boundary
         real(dp) :: normal_field_start = 0.0_dp, normal_field = 0.0_dp
         !> enclosed toroidal flux of the field on the final boundary
         real(dp) :: flux = 0.0_dp
+        !> wall time of the solve and of its Jacobians (s), the rest mostly the
+        !> QR factors of Levenberg-Marquardt
+        real(dp) :: seconds = 0.0_dp, jacobian_seconds = 0.0_dp
     end type flux_surface_report_t
 
     !> F(c) and its Jacobian; c are the coefficients of w
@@ -55,6 +59,7 @@ module milca_flux_surface_boundary
         !> of the last residual call: 0, 1 a section not star-shaped, 2 field failed
         integer :: info = 0
         real(dp) :: flux = 0.0_dp, normal_field = 0.0_dp, correction = huge(1.0_dp)
+        real(dp) :: jacobian_seconds = 0.0_dp
     contains
         procedure :: residual_count => problem_residual_count
         procedure :: residual => problem_residual
@@ -80,7 +85,9 @@ contains
         type(lm_result_t) :: result
         real(dp), allocatable :: c(:), f(:)
         integer :: status
+        integer(8) :: count0, count1, rate
 
+        call system_clock(count0, rate)
         call flux_surface_problem_init(problem, field, nfp, mpol, ntor, target_flux, r, z)
         allocate (c(problem%nb), f(problem%residual_count()))
         c = 0
@@ -104,6 +111,9 @@ contains
         z = problem%z0 + problem%w*problem%ez
         report%normal_field = problem%normal_field
         report%flux = problem%flux
+        call system_clock(count1)
+        report%seconds = real(count1 - count0, dp)/rate
+        report%jacobian_seconds = problem%jacobian_seconds
         if (result%status == TR_CONVERGED) then
             report%status = FS_OK
         else if (result%status == TR_EVALUATION_FAILED .or. result%status == TR_START_FAILED) then
@@ -212,7 +222,9 @@ contains
         real(dp), allocatable :: dr(:, :), dz(:, :)
         real(dp) :: phi, bc(3), dbr(3), dbz(3), n3(3), u(3), v(3)
         integer :: nt, np, i, j, k, col
+        integer(8) :: count0, count1, rate
 
+        call system_clock(count0, rate)
         nt = self%nt; np = self%np
         call boundary(self, x, r, z)
         call tangents(self, r, z, rt, zt, rp, zp)
@@ -259,6 +271,8 @@ contains
             jac(nt*np + 1, col) = sum(gr*dr + gz*dz)/abs(self%target_flux)
         end do
         !$omp end parallel do
+        call system_clock(count1)
+        self%jacobian_seconds = self%jacobian_seconds + real(count1 - count0, dp)/rate
         status = OPT_OK
     end subroutine problem_jacobian
 
@@ -453,6 +467,35 @@ contains
             b(3, i) = bx(3, i)
         end do
     end subroutine cylindrical_field
+
+    !> The trigonometric interpolant of f, sampled on a uniform (even) grid
+    !> over theta and one field period, on the uniform nt x np grid.
+    pure function flux_surface_resample(f, nt, np) result(g)
+        real(dp), intent(in) :: f(:, :)
+        integer, intent(in) :: nt, np
+        real(dp) :: g(nt, np), tt(nt, size(f, 1)), tp(np, size(f, 2))
+        tt = interpolation(size(f, 1), nt)
+        tp = interpolation(size(f, 2), np)
+        g = matmul(matmul(tt, f), transpose(tp))
+    end function flux_surface_resample
+
+    !> Rows: the interpolant on n uniform points of samples on n0 (even) uniform points.
+    pure function interpolation(n0, n) result(t)
+        integer, intent(in) :: n0, n
+        real(dp) :: t(n, n0), d
+        integer :: i, k, l
+
+        do k = 1, n0
+            do i = 1, n
+                d = 2*pi*(real(i - 1, dp)/n - real(k - 1, dp)/n0)
+                t(i, k) = 1 + cos(n0/2*d)
+                do l = 1, n0/2 - 1
+                    t(i, k) = t(i, k) + 2*cos(l*d)
+                end do
+                t(i, k) = t(i, k)/n0
+            end do
+        end do
+    end function interpolation
 
     !> Spectral derivative matrix on n (even) uniform points of a function with period 2 pi/scale.
     pure subroutine fourier_derivative(n, scale, d)
