@@ -19,6 +19,17 @@ module milca_spline_fourier_trust
     !! trust region of fortopt moves on that slice: every trial point is
     !! projected back onto it by Gauss-Newton on c (retract), so the
     !! relabelling freedom is gone without weight, penalty or bias.
+    !!
+    !! Fold barrier: the discrete energy is singular only where J vanishes at
+    !! a quadrature point, while the fold check rejects every map with J <= 0
+    !! on its finer point set (the radial segments through a grid twice as
+    !! fine in angle, up to rho = 1), so a minimisation could end on the edge
+    !! of the admissible set at a finite energy. The solve therefore follows
+    !! the path of F + mu B, B = sum_q w_q (-log J_q) over the points where
+    !! the fold check decides (sf_map_barrier_points), for decreasing mu
+    !! (Fiacco and McCormick; Nocedal and Wright, chapter 19), each stage
+    !! to a gradient of the barrier force's size, and ends with mu = 0, so
+    !! that the returned state minimises F itself.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use fortopt_smooth_problem, only: OPT_OK, OPT_DOMAIN, OPT_FAILED
     use fortopt_constrained_problem, only: constrained_problem_t
@@ -30,7 +41,7 @@ module milca_spline_fourier_trust
     use milca_spline_fourier_map, only: sf_map_t, sf_boundary_force_t, sf_map_dof, &
         sf_map_energy, sf_map_hessian, sf_map_eliminate_lambda, sf_map_fold_check, &
         sf_gauge_basis, gauge_band, SF_OK, SF_R, SF_Z, SF_BAD_INPUT, SF_NOT_CONVERGED, sf_map_set_gauge, &
-        sf_gauge_retract, sf_gauge_quality
+        sf_gauge_retract, sf_gauge_quality, sf_map_barrier_points
     implicit none
     private
     real(dp), parameter :: pi = acos(-1.0_dp)
@@ -56,6 +67,10 @@ module milca_spline_fourier_trust
         ! complement; D = |diag ab|
         real(dp), allocatable :: ab(:, :), border(:, :), corner(:, :), cfac(:, :), ab_base(:, :)
         real(dp), allocatable :: fac(:, :), ay(:, :), schur(:, :), d(:)
+        ! fold barrier: its weight mu, the map on its points, its Hessian
+        real(dp) :: mu = 0
+        type(sf_map_t) :: bmap
+        real(dp), allocatable :: bab(:, :), bborder(:, :), bcorner(:, :)
     contains
         procedure :: evaluate => trust_evaluate
         procedure :: hessian => trust_hessian
@@ -191,7 +206,7 @@ contains
         allocate (problem%border(problem%n, problem%nm), problem%corner(problem%nm, problem%nm))
         allocate (problem%cfac(problem%nm, problem%nm), problem%schur(problem%nm, problem%nm))
         allocate (problem%ay(problem%n, problem%nm), problem%d(problem%n))
-        status = SF_OK
+        call sf_map_barrier_points(problem%map, problem%bmap, status)
     end subroutine
 
     subroutine sf_slice_boundary(map, r, z, rc, zs, dn, status)
@@ -421,7 +436,11 @@ contains
         !! angle is remapped to the reference density (sf_gauge_retract) when
         !! the spacing fell below half of the reference's; restarts counts
         !! them. slice: the Riemannian trust region on the gauge slice of
-        !! least spectral width (no remap).
+        !! least spectral width (no remap). The runs follow the fold barrier
+        !! path: stage k at mu_k |grad B| = t_k |grad F| (both at the start)
+        !! to |grad| <= t_k |grad F|, with t_1 = 1/10 and t_k+1 = min(t_k/10,
+        !! t_k^(3/2)), a superlinear decrease of mu, and a last stage at mu = 0
+        !! to the requested tolerance. An unconverged stage is restarted.
         type(sf_map_t), intent(inout) :: map
         class(sf_boundary_force_t), target, intent(inout) :: boundary
         type(trust_region_options_t), intent(in) :: options
@@ -430,48 +449,54 @@ contains
         integer, intent(out), optional :: restarts
         logical, intent(in), optional :: slice
         type(sf_trust_problem_t) :: problem
-        type(equality_trust_region_options_t) :: eopt
-        type(equality_trust_region_result_t) :: epart
-        logical :: on_slice
+        type(trust_region_options_t) :: sopt
         type(trust_region_result_t) :: part
+        logical :: on_slice, converged, last, folded
         real(dp), allocatable :: x(:)
-        real(dp) :: quality
-        integer :: run, iterations, evaluations, gradients, rejected
+        real(dp) :: quality, gf, gb, target, t, bound
+        integer :: run, iterations, evaluations, gradients, rejected, factorizations
         if (.not. allocated(map%gauge_ref)) call sf_map_set_gauge(map)
         on_slice = .false.
         if (present(slice)) on_slice = slice
-        eopt%gradient_tolerance = options%gradient_tolerance
-        eopt%relative_tolerance = options%relative_tolerance
-        eopt%max_iterations = options%max_iterations
-        eopt%verbose = options%verbose
-        iterations = 0; evaluations = 0; gradients = 0; rejected = 0
+        iterations = 0; evaluations = 0; gradients = 0; rejected = 0; factorizations = 0
         if (present(restarts)) restarts = 0
-        do run = 1, 20
+        target = 0; gf = 0; gb = 1; t = 0.1_dp
+        converged = .false.
+        do run = 1, 40
             call boundary%rebase(map)
             call sf_trust_init(problem, map, boundary, x, status, on_slice)
             if (status /= SF_OK) return
             problem%talk = options%verbose
-            if (on_slice) then
-                call equality_trust_region(problem, x, eopt, epart)
-                part%status = epart%status; part%iterations = epart%iterations
-                part%evaluations = epart%evaluations; part%gradients = epart%gradients
-                part%rejected = epart%rejected; part%f = epart%f
-                part%gradient_norm = epart%gradient_norm
-                part%factorizations = epart%factorizations
-            else
-                call trust_region_newton(problem, x, options, part)
+            sopt = options
+            sopt%relative_tolerance = 0
+            if (run == 1) then
+                call start_forces(problem, x, gf, gb, status)
+                if (status /= SF_OK) return
+                target = max(options%gradient_tolerance, options%relative_tolerance*gf)
             end if
+            do
+                last = .not. t*gf > target
+                problem%mu = merge(0.0_dp, t*gf/gb, last)
+                sopt%gradient_tolerance = merge(target, t*gf, last)
+                call stage_solve()
+                if (part%status /= TR_CONVERGED) exit
+                converged = last
+                if (converged) exit
+                t = min(0.1_dp*t, t**1.5_dp)
+            end do
             call to_map(problem, x)
             call sf_map_eliminate_lambda(problem%map, status)
             map = problem%map
-            iterations = iterations + part%iterations; evaluations = evaluations + part%evaluations
-            gradients = gradients + part%gradients; rejected = rejected + part%rejected
-            if (part%status == TR_CONVERGED) exit
+            if (converged) exit
             quality = sf_gauge_quality(map)
             if (options%verbose) print '(a,i0,a,i0,a,f7.3)', '  trust region: run ', run, &
                 ' status ', part%status, ', spacing quality ', quality
-            ! a run without an accepted step is not repeated
-            if (part%rejected >= part%iterations) exit
+            ! a stage without an accepted step is not repeated: the path goes
+            ! on at the next barrier weight, the last stage ends the solve
+            if (part%rejected >= part%iterations) then
+                if (last) exit
+                t = min(0.1_dp*t, t**1.5_dp)
+            end if
             if (.not. on_slice .and. quality < 0.5_dp) then
                 call sf_gauge_retract(map)
                 call sf_map_eliminate_lambda(map, status)
@@ -482,7 +507,84 @@ contains
         result = part
         result%iterations = iterations; result%evaluations = evaluations
         result%gradients = gradients; result%rejected = rejected
+        result%factorizations = factorizations
+        if (options%verbose) then
+            call sf_map_fold_check(map, folded, bound)
+            print '(a,es10.3)', 'trust region: fold check bound (min J over max |J|) at the end ', bound
+        end if
+    contains
+        subroutine stage_solve()
+            ! one minimisation of F + mu B from x, to sopt
+            type(equality_trust_region_options_t) :: eopt
+            type(equality_trust_region_result_t) :: epart
+            if (options%verbose) print '(a,es10.3,a,es10.3)', 'trust region: barrier weight ', &
+                problem%mu, ', gradient tolerance ', sopt%gradient_tolerance
+            if (on_slice) then
+                eopt%gradient_tolerance = sopt%gradient_tolerance
+                eopt%relative_tolerance = 0
+                eopt%max_iterations = sopt%max_iterations
+                eopt%verbose = sopt%verbose
+                call equality_trust_region(problem, x, eopt, epart)
+                part%status = epart%status; part%iterations = epart%iterations
+                part%evaluations = epart%evaluations; part%gradients = epart%gradients
+                part%rejected = epart%rejected; part%f = epart%f
+                part%gradient_norm = epart%gradient_norm
+                part%factorizations = epart%factorizations
+            else
+                call trust_region_newton(problem, x, sopt, part)
+            end if
+            iterations = iterations + part%iterations; evaluations = evaluations + part%evaluations
+            gradients = gradients + part%gradients; rejected = rejected + part%rejected
+            factorizations = factorizations + part%factorizations
+        end subroutine
     end subroutine
+
+    subroutine start_forces(problem, x, gf, gb, status)
+        ! |grad F| and |grad B| at x, both projected on the tangent space of
+        ! the slice when there is one
+        type(sf_trust_problem_t), intent(inout) :: problem
+        real(dp), intent(inout) :: x(:)
+        real(dp), intent(out) :: gf, gb
+        integer, intent(out) :: status
+        real(dp), allocatable :: g0(:), g1(:)
+        real(dp) :: f
+        integer :: st
+        status = SF_BAD_INPUT
+        allocate (g0(size(x)), g1(size(x)))
+        if (problem%slice) then
+            call problem%retract(x, st)
+            if (st /= OPT_OK) return
+        end if
+        problem%mu = 0
+        call problem%evaluate(x, f, st, g0)
+        if (st /= OPT_OK) return
+        problem%mu = 1
+        call problem%evaluate(x, f, st, g1)
+        problem%mu = 0
+        if (st /= OPT_OK) return
+        g1 = g1 - g0
+        gf = norm2(tangential_part(problem, x, g0))
+        gb = max(norm2(tangential_part(problem, x, g1)), tiny(1.0_dp))
+        status = SF_OK
+    end subroutine
+
+    function tangential_part(problem, x, g) result(r)
+        ! g - A^T (A A^T)^-1 A g on the slice, g otherwise
+        type(sf_trust_problem_t), intent(inout) :: problem
+        real(dp), intent(in) :: x(:), g(:)
+        real(dp) :: r(size(g))
+        real(dp), allocatable :: a(:, :), s(:, :), y(:)
+        integer, allocatable :: piv(:)
+        integer :: m, st, info
+        r = g
+        m = problem%constraint_count()
+        if (m == 0) return
+        allocate (a(m, size(x)), s(m, m), y(m), piv(m))
+        call problem%constraint_jacobian(x, a, st)
+        s = matmul(a, transpose(a)); y = matmul(a, g)
+        call dgesv(m, 1, s, m, piv, y, m, info)
+        if (info == 0) r = g - matmul(transpose(a), y)
+    end function
 
     subroutine to_map(self, x)
         ! band entries to the coefficients, the boundary through the gauge
@@ -513,8 +615,8 @@ contains
         real(dp), intent(out) :: f
         integer, intent(out) :: status
         real(dp), intent(out), optional :: g(:)
-        real(dp), allocatable :: gy(:, :, :), ge(:)
-        real(dp) :: w, e, bound
+        real(dp), allocatable :: gy(:, :, :), ge(:), gb(:, :, :)
+        real(dp) :: w, e, bound, b
         logical :: folded
         integer :: st, slot, fl, k, i, q
         call to_map(self, x)
@@ -545,6 +647,19 @@ contains
             return
         end if
         f = w + e
+        if (self%mu > 0) then
+            ! the barrier points lie on the segments the fold check passed
+            self%bmap%y = self%map%y
+            if (present(g)) then
+                allocate (gb(self%map%nbasis, self%nm, 3))
+                call sf_map_energy(self%bmap, b, st, gradient=gb)
+                gy = gy + self%mu*gb
+            else
+                call sf_map_energy(self%bmap, b, st)
+            end if
+            if (st /= SF_OK) return
+            f = f + self%mu*b
+        end if
         status = OPT_OK
         if (.not. present(g)) return
         do slot = 1, self%map%nbasis
@@ -568,12 +683,29 @@ contains
         real(dp), intent(in) :: x(:)
         integer, intent(out) :: status
         real(dp), allocatable :: hb(:, :), gdummy(:)
-        integer :: st, i, j, gi, gj, info
+        integer :: st, i, j, gi, gj, info, f, k, slot
         call to_map(self, x)
         status = OPT_FAILED
         call sf_map_eliminate_lambda(self%map, st)
         if (st /= SF_OK) return
         call sf_map_hessian(self%map, self%ab, .false., self%border, self%corner)
+        if (self%mu > 0) then
+            if (.not. allocated(self%bab)) allocate (self%bab, mold=self%ab)
+            if (.not. allocated(self%bborder)) allocate (self%bborder, mold=self%border)
+            if (.not. allocated(self%bcorner)) allocate (self%bcorner, mold=self%corner)
+            self%bmap%y = self%map%y
+            call sf_map_hessian(self%bmap, self%bab, .false., self%bborder, self%bcorner)
+            self%ab = self%ab + self%mu*self%bab
+            ! the unit rows of the fixed coefficients stay unit rows
+            do f = 1, self%map%nband
+                do k = 1, self%nm
+                    do slot = 1, self%map%nbasis
+                        if (self%map%fixed(slot, k, f)) &
+                            self%ab(1, sf_map_dof(self%map, slot, k, f)) = 1
+                    end do
+                end do
+            end do
+        end if
         allocate (hb(2*self%nm, 2*self%nm))
         call self%boundary%stiffness(self%map, hb, st)
         if (st /= SF_OK) return

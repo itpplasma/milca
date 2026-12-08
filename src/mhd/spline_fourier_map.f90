@@ -19,7 +19,8 @@ module milca_spline_fourier_map
     use fortnum_status, only: fortnum_status_t, FORTNUM_OK
     use fortnum_quadrature, only: gauss_legendre
     use milca_spline_fourier_leaves, only: sf_point_energy, sf_point_gradient, &
-        sf_point_hessian, sf_point_field
+        sf_point_hessian, sf_point_field, sf_point_barrier, sf_point_barrier_gradient, &
+        sf_point_barrier_hessian
     use milca_ideal_seed_3d, only: toroidal_profile_t
     use milca_inertia_newton, only: inertia_newton_t, inertia_newton_accept
     use omp_lib, only: omp_get_max_threads
@@ -31,7 +32,7 @@ module milca_spline_fourier_map
     public :: sf_map_enclosed_current
     public :: sf_map_hessian, sf_map_eliminate_lambda, sf_map_solve, sf_map_point
     public :: sf_map_dof, sf_map_report_t, sf_map_axis_rows, sf_map_integrals
-    public :: sf_map_fold_check
+    public :: sf_map_fold_check, sf_map_barrier_points
     public :: sf_map_centroid_axis, sf_map_solve_stationary
     public :: sf_boundary_force_t, sf_gauge_basis
     public :: sf_map_mode_weights, sf_map_compose, sf_map_set_gauge, sf_gauge_retract
@@ -50,6 +51,8 @@ module milca_spline_fourier_map
     integer, parameter :: uphi(10) = [0, 0, 0, 1, 0, 0, 0, 1, 0, 1]
     ! Radial classes (field, rho derivative): (R,0) (R,1) (Z,0) (Z,1) (lambda,0).
     integer, parameter :: uclass(10) = [1, 2, 1, 1, 3, 4, 3, 3, 5, 5]
+    ! The local variables of the fold barrier: R, R_rho, R_theta, Z_rho, Z_theta.
+    integer, parameter :: bvar(5) = [1, 2, 3, 6, 7]
     integer, parameter :: cfield(5) = [1, 1, 2, 2, 3], crho(5) = [0, 1, 0, 1, 0]
     interface
         subroutine dgesv(n, nrhs, a, lda, ipiv, b, ldb, info)
@@ -167,6 +170,9 @@ module milca_spline_fourier_map
         integer :: nfold = 0, ftheta = 0, fphi = 0
         real(dp), allocatable :: fold_rho(:, :), fold_psi(:, :, :, :, :), fold_bern(:, :)
         complex(dp), allocatable :: fold_eth(:, :), fold_eph(:, :)
+        ! barrier: the points are those of sf_map_barrier_points and the
+        ! density is the fold barrier -log J in place of w
+        logical :: barrier = .false.
         ! coefficients y(slot, mode, field) of the regular basis; fixed(...)
         real(dp), allocatable :: y(:, :, :)
         logical, allocatable :: fixed(:, :, :)
@@ -547,6 +553,72 @@ contains
         end do
         low = min(certified_minimum(left, depth - 1), certified_minimum(right, depth - 1))
     end function
+
+    subroutine sf_map_barrier_points(map, bmap, status)
+        !! bmap: map with its quadrature replaced by the points where
+        !! sf_map_fold_check decides, the fold grid in angle times the nfold
+        !! Chebyshev nodes and the outer end of every element in rho, with
+        !! weights wrad = h/(nfold + 1), and the density by the fold barrier
+        !! -log J. sf_map_energy and sf_map_hessian of bmap (after bmap%y =
+        !! map%y) return B = sum_q w_q (-log J_q) and its exact derivatives;
+        !! B is finite wherever the fold check passes.
+        type(sf_map_t), intent(in) :: map
+        type(sf_map_t), intent(out) :: bmap
+        integer, intent(out) :: status
+        type(bspline_workspace_t) :: ws
+        type(fortnum_status_t) :: fstat
+        real(dp) :: dv(0:1, map%nbasis), h
+        integer :: e, k, r, nb, mm, nn
+        status = SF_BAD_INPUT
+        bmap = map
+        bmap%barrier = .true.
+        nb = map%nfold + 1
+        bmap%ngauss = nb; bmap%nrad = map%nelem*nb
+        deallocate (bmap%rho, bmap%wrad, bmap%elem, bmap%psi, bmap%rpow, bmap%phip, &
+            bmap%chip, bmap%pres, bmap%theta, bmap%phi, bmap%eth, bmap%eph)
+        allocate (bmap%rho(bmap%nrad), bmap%wrad(bmap%nrad), bmap%elem(bmap%nrad))
+        allocate (bmap%psi(0:map%degree, 0:1, 0:map%mpol, bmap%nrad))
+        call bspline_init(ws, map%degree + 1, map%nelem + 1, fstat)
+        if (fstat%code /= FORTNUM_OK) return
+        call bspline_set_knots(ws, map%breaks, fstat)
+        if (fstat%code /= FORTNUM_OK) return
+        do e = 1, map%nelem
+            h = map%breaks(e) - map%breaks(e - 1)
+            do k = 1, nb
+                r = k + nb*(e - 1)
+                bmap%elem(r) = e
+                bmap%wrad(r) = h/nb
+                if (k <= map%nfold) then
+                    bmap%rho(r) = map%fold_rho(k, e)
+                    bmap%psi(:, :, :, r) = map%fold_psi(:, :, :, k, e)
+                else
+                    bmap%rho(r) = map%breaks(e)
+                    call bspline_eval_deriv(ws, bmap%rho(r), 1, dv, fstat)
+                    if (fstat%code /= FORTNUM_OK) return
+                    call regular_basis(map, e, dv, bmap%psi(:, :, :, r))
+                end if
+            end do
+        end do
+        allocate (bmap%rpow(0:map%mpol, bmap%nrad))
+        do mm = 0, map%mpol
+            bmap%rpow(mm, :) = bmap%rho**mm
+        end do
+        allocate (bmap%phip(bmap%nrad), bmap%chip(bmap%nrad), bmap%pres(bmap%nrad))
+        bmap%phip = 0; bmap%chip = 0; bmap%pres = 0
+        bmap%ntheta = map%ftheta; bmap%nphi = map%fphi
+        allocate (bmap%theta(bmap%ntheta), bmap%phi(bmap%nphi))
+        bmap%theta = [(2*pi*(k - 1)/bmap%ntheta, k=1, bmap%ntheta)]
+        bmap%phi = [(2*pi*(k - 1)/(map%nfp*bmap%nphi), k=1, bmap%nphi)]
+        allocate (bmap%eth(bmap%ntheta, -2*map%mpol:2*map%mpol), &
+            bmap%eph(bmap%nphi, -2*map%ntor:2*map%ntor))
+        do mm = -2*map%mpol, 2*map%mpol
+            bmap%eth(:, mm) = exp(cmplx(0, mm*bmap%theta, dp))
+        end do
+        do nn = -2*map%ntor, 2*map%ntor
+            bmap%eph(:, nn) = exp(cmplx(0, -nn*map%nfp*bmap%phi, dp))
+        end do
+        status = SF_OK
+    end subroutine
 
     pure subroutine sf_map_axis_rows(map, mm, nd, e)
         !! Axis conditions of poloidal number mm: c(1:nd) = e c(nd+1:p+1).
@@ -958,7 +1030,15 @@ contains
                     call radial_values(map, r, map%y, a)
                     call point_fields(map, a, v)
                     weight = map%wrad(r)*4*pi**2/(map%ntheta*map%nphi)
-                    if (want) then
+                    if (map%barrier .and. want) then
+                        gp = 0
+                        call sf_point_barrier_gradient(v(:, :, 1), v(:, :, 2), v(:, :, 3), &
+                            v(:, :, 6), v(:, :, 7), w, jac, gp(:, :, 1), gp(:, :, 2), &
+                            gp(:, :, 3), gp(:, :, 6), gp(:, :, 7))
+                    else if (map%barrier) then
+                        call sf_point_barrier(v(:, :, 1), v(:, :, 2), v(:, :, 3), v(:, :, 6), &
+                            v(:, :, 7), w, jac)
+                    else if (want) then
                         do j = 1, map%nphi
                             do i = 1, map%ntheta
                                 call sf_point_gradient(v(i, j, 1), v(i, j, 2), v(i, j, 3), &
@@ -981,6 +1061,7 @@ contains
                     if (.not. want) cycle
                     e = map%elem(r)
                     do u = 1, 10
+                        if (map%barrier .and. .not. any(u == bvar)) cycle
                         call analyse(map, gp(:, :, u), map%mpol, map%ntor, full)
                         spec = full(0:map%mpol, :)
                         do k = 1, map%nmode
@@ -1046,6 +1127,7 @@ contains
         end if
         ulo = merge(9, 1, lambda_only)
         sel = [(u, u=ulo, 10)]
+        if (map%barrier) sel = bvar
         ! fields in the band: R, Z (harmonic), lambda alone, or all three
         flo = merge(3, 1, lambda_only); fhi = merge(2, 3, map%harmonic)
         ! cos/sin(M theta_i), M = 0..2 mpol, and cos/sin(N nfp phi_j), |N| <= 2 ntor
@@ -1200,6 +1282,7 @@ contains
         real(dp), intent(inout), target :: work(:)
         real(dp), pointer :: v(:, :, :), hp(:, :, :), u1(:, :, :), x(:, :, :), y(:, :)
         real(dp) :: a(map%nmode, 0:1, 3), h(55), w, jac, g(10), weight, ar(map%nmode, 10)
+        real(dp) :: gb(5), hb(15)
         real(dp) :: re, im
         real(dp) :: pa(-2*map%ntor:2*map%ntor, -2*map%mpol:2*map%mpol)
         real(dp) :: pb(-2*map%ntor:2*map%ntor, -2*map%mpol:2*map%mpol)
@@ -1219,16 +1302,30 @@ contains
         weight = map%wrad(r)*4*pi**2/(map%ntheta*map%nphi)
         do j = 1, map%nphi
             do i = 1, map%ntheta
-                call sf_point_hessian(v(i, j, 1), v(i, j, 2), v(i, j, 3), v(i, j, 4), &
-                    v(i, j, 5), v(i, j, 6), v(i, j, 7), v(i, j, 8), v(i, j, 9), &
-                    v(i, j, 10), map%phip(r), map%chip(r), map%pres(r), map%mu0, &
-                    w, jac, g(1), g(2), g(3), g(4), g(5), g(6), g(7), g(8), g(9), &
-                    g(10), h(1), h(2), h(3), h(4), h(5), h(6), h(7), h(8), h(9), h(10), &
-                    h(11), h(12), h(13), h(14), h(15), h(16), h(17), h(18), h(19), h(20), &
-                    h(21), h(22), h(23), h(24), h(25), h(26), h(27), h(28), h(29), h(30), &
-                    h(31), h(32), h(33), h(34), h(35), h(36), h(37), h(38), h(39), h(40), &
-                    h(41), h(42), h(43), h(44), h(45), h(46), h(47), h(48), h(49), h(50), &
-                    h(51), h(52), h(53), h(54), h(55))
+                if (map%barrier) then
+                    call sf_point_barrier_hessian(v(i, j, 1), v(i, j, 2), v(i, j, 3), &
+                        v(i, j, 6), v(i, j, 7), w, jac, gb(1), gb(2), gb(3), gb(4), gb(5), &
+                        hb(1), hb(2), hb(3), hb(4), hb(5), hb(6), hb(7), hb(8), hb(9), &
+                        hb(10), hb(11), hb(12), hb(13), hb(14), hb(15))
+                    p = 0
+                    do pu = 1, 5
+                        do puu = 1, pu
+                            p = p + 1
+                            h(bvar(puu) + bvar(pu)*(bvar(pu) - 1)/2) = hb(p)
+                        end do
+                    end do
+                else
+                    call sf_point_hessian(v(i, j, 1), v(i, j, 2), v(i, j, 3), v(i, j, 4), &
+                        v(i, j, 5), v(i, j, 6), v(i, j, 7), v(i, j, 8), v(i, j, 9), &
+                        v(i, j, 10), map%phip(r), map%chip(r), map%pres(r), map%mu0, &
+                        w, jac, g(1), g(2), g(3), g(4), g(5), g(6), g(7), g(8), g(9), &
+                        g(10), h(1), h(2), h(3), h(4), h(5), h(6), h(7), h(8), h(9), h(10), &
+                        h(11), h(12), h(13), h(14), h(15), h(16), h(17), h(18), h(19), h(20), &
+                        h(21), h(22), h(23), h(24), h(25), h(26), h(27), h(28), h(29), h(30), &
+                        h(31), h(32), h(33), h(34), h(35), h(36), h(37), h(38), h(39), h(40), &
+                        h(41), h(42), h(43), h(44), h(45), h(46), h(47), h(48), h(49), h(50), &
+                        h(51), h(52), h(53), h(54), h(55))
+                end if
                 p = 0
                 do puu = 1, nsel
                     do pu = 1, puu
