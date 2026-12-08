@@ -1,11 +1,13 @@
 """Errors of a free-boundary result against the exact Solov'ev reference.
 
-Usage: compare.py REFERENCE.json RESULT.nc [label]
+Usage: compare.py REFERENCE.json RESULT.nc [label [SURFACE]]
 
 RESULT is a VMEC wout file or MILCA's nested_equilibrium output. Reported:
 relative errors of volume, wb, betatotal, iota at the edge, the axis
-position, and for a wout the largest distance of the s = 1 surface from the
-exact boundary psi = psi_b (|psi - psi_b| / |grad psi|).
+position, and the largest distance of the s = 1 surface from the exact
+boundary psi = psi_b (|psi - psi_b| / |grad psi|): of a wout, or of MILCA's
+exported surface SURFACE (surface_s1.00.txt of MILCA_NESTED_EXPORT, columns
+phi theta R Z).
 """
 import json
 import sys
@@ -45,6 +47,9 @@ def main():
     }
     if "rmnc" in v:
         errs["boundary_m"] = boundary_distance(ref, v)
+    elif len(sys.argv) > 4:
+        pts = np.loadtxt(sys.argv[4])
+        errs["boundary_m"] = psi_distance(ref, pts[:, 2], pts[:, 3])
     line = f"{label:28s}" + "".join(
         f" {k} {val:9.2e}" if val is not None else f" {k} {'-':>9s}" for k, val in errs.items())
     print(line)
@@ -63,6 +68,10 @@ def boundary_distance(ref, v):
     th = np.linspace(0, 2 * np.pi, 721)
     r = (rmnc[None, :] * np.cos(np.outer(th, xm))).sum(1)
     z = (zmns[None, :] * np.sin(np.outer(th, xm))).sum(1)
+    return psi_distance(ref, r, z)
+
+
+def psi_distance(ref, r, z):
     a, b, r0 = ref["alpha"], ref["beta"], ref["raxis_cc"]
     psi = a * (r**2 - r0**2) ** 2 + b * r**2 * z**2
     dr = 4 * a * r * (r**2 - r0**2) + 2 * b * r * z**2
