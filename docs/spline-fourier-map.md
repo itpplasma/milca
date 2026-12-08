@@ -344,9 +344,12 @@ $v$ is linear in $x$, so the Hessian of $V_h$ in $x$ is (V2) summed with
 weights and contracted with $\partial v/\partial x$, without further terms.
 The generator proves (V2) against its symbolic second derivative.
 
-The coil field is the tensor B-spline of the mgrid (`sf_mgrid_field_t`),
-$C^{p-1}$ in $(R,\varphi,Z)$, so $E-V$ is twice continuously
-differentiable in $x$. Tests: the remainder
+The coil field is the tensor B-spline quasi-interpolant of the mgrid
+(`sf_mgrid_field_t`), $C^{p-1}$ in $(R,\varphi,Z)$, so $E-V$ is twice
+continuously differentiable in $x$. Each of its coefficients comes from 7
+nodes per direction. The B-spline through all nodes would carry every coil
+that crosses the grid along each grid line, decaying by a factor of 0.43 per
+node at $p=5$. Tests: the remainder
 $|e(x+h\delta)-e-h\nabla e\cdot\delta-\frac{h^2}2\delta^T\nabla^2e\,\delta|$
 falls as $h^{3.00}$ for $h=10^{-2}\ldots10^{-4}$ m with outside dipoles,
 with the filament 0.1 off centre and with the dipole field from a coarse

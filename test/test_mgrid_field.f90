@@ -250,9 +250,9 @@ contains
         ! Field of a straight wire along Z at R = 1.5 m, between two planes.
         ! The circle through the points, R = 1.512 m, passes it at 12 mm, so
         ! the toroidal Fourier series at fixed (R, Z) does not converge. The
-        ! local interpolant (degree 5, 41^2 nodes, 72 planes) stays exact
-        ! along phi; the spline carries the unresolved wire 18 planes along
-        ! phi (1.6e-4).
+        ! quasi-interpolant (degree 5, 41^2 nodes, 72 planes) stays exact
+        ! along phi; the interpolating spline carried the unresolved wire 18
+        ! planes along phi (1.6e-4).
         integer, parameter :: nr = 41, np = 72
         type(mgrid_t) :: grid
         type(sf_mgrid_field_t) :: field
@@ -279,7 +279,6 @@ contains
         if (st /= 0) error stop 'coil passage: basis init'
         call sf_mgrid_field_set_currents(field, [1.0_dp], st)
         if (st /= 0) error stop 'coil passage: interpolant'
-        field%local = .true.
         do i = 1, 5
             phi = wire_phi + 0.7_dp + 0.9_dp*i
             x(:, i) = [1.512_dp*cos(phi), 1.512_dp*sin(phi), 0.1_dp]
@@ -294,7 +293,8 @@ contains
 
     subroutine spline_nodes_and_continuity()
         ! Degree 5, 24^2 nodes, 30 planes, all groups at distinct currents:
-        ! the spline reproduces the summed node values, and the jump of its
+        ! the quasi-interpolant is within its approximation error of the
+        ! summed node values (measured 1.8e-6), and the jump of its
         ! Cartesian second derivatives across a node plane in R, phi and Z
         ! (points 2e-9 of a cell apart) is O(1e-9) of max |d2B/dx2|; that of
         ! the local interpolant is the change of its stencil.
@@ -351,7 +351,7 @@ contains
         end do
         print '(a,es10.3,a,2es10.3)', 'spline: node values ', node_err, &
             ', jump of d2B/dx2 across node planes (spline, local) ', jump
-        if (node_err > 1.0e-12_dp) error stop 'spline: node values'
+        if (node_err > 1.0e-5_dp) error stop 'spline: node values'
         if (jump(1) > 1.0e-7_dp) error stop 'spline: second derivatives jump'
         if (jump(2) < 1.0e3_dp*jump(1)) error stop 'spline: continuity check does not separate'
     end subroutine
