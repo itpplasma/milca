@@ -1,8 +1,8 @@
 module milca_gs_spline
     !! Grad-Shafranov energy on FortFEM's multipatch spline spaces
-    !! (docs/free-boundary-ale.md, section 0): the Eulerian unknown psi on
-    !! block-structured splines whose blocks follow the plasma boundary and
-    !! the separatrix, so that sources never cut a cell.
+    !! (docs/gs-free-boundary.md, spline O-grid solver): the Eulerian unknown
+    !! psi on block-structured splines whose blocks follow the plasma boundary
+    !! and the separatrix, so that sources never cut a cell.
     !!
     !! Weak form of Delta* psi = -R f in the (R, Z) plane, Delta* psi =
     !! R div(grad psi/R): the energy

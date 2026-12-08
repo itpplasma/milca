@@ -1,6 +1,6 @@
 module solovev_doublet
     !! Exact up-down symmetric Solov'ev doublet of the label-lane gates E2a and
-    !! E2b (docs/eulerian-label-plan.md): psi = R^4/8 + sum_k a_k psi_k with the
+    !! E2b (docs/eulerian-label-plan.md at ea0fea7e): psi = R^4/8 + sum_k a_k psi_k with the
     !! Cerfon-Freidberg homogeneous solutions (Phys. Plasmas 17, 032502
     !! (2010)), R0 = 1, f = f0. Magnetic axes O1, O2 at (1, +-y0), the X-point
     !! at (1, 0), label chi = (psi - psi_O)/(psi_X - psi_O): 0 at the axes, 1 on

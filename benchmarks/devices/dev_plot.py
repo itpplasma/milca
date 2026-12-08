@@ -1,5 +1,5 @@
 """Heat map of the device campaign (README.md): max distance of the s = 0.5
-surface from the finest GVEC-mode run (sf-REF), per deck and code; x: the run
+surface from the finest spline-Fourier inverse-map run (sf-REF), per deck and code; x: the run
 failed (exit code), blank: not run or not converged. Rows in the order of the
 CASE=LABEL arguments.
 Usage: python dev_plot.py table.json OUT.png [CASE=LABEL ...]"""
@@ -11,9 +11,9 @@ import matplotlib.pyplot as plt
 from matplotlib.colors import LogNorm
 t = json.load(open(sys.argv[1]))
 labels = dict(a.split("=", 1) for a in sys.argv[3:])
-codes = ["sf-L1", "sf-L2", "sf-L3", "sf-L4", "cemv-L2", "cemv-L4", "tri-24", "tri-fine",
+codes = ["sf-L1", "sf-L2", "sf-L3", "sf-L4", "direct-L2", "direct-L4", "tri-24", "tri-fine",
          "vmecpp-101", "vmecpp-201"]
-names = ["GVEC mode L1", "L2", "L3", "L4", "CEMV L2", "CEMV L4", "VMEC mode 24", "VMEC mode fine",
+names = ["inverse map L1", "L2", "L3", "L4", "direct map L2", "direct map L4", "triangle-Fourier 24", "triangle-Fourier fine",
          "VMEC++ ns 101", "VMEC++ ns 201"]
 cases = [c for c in labels if c in t] if labels else list(t)
 d = np.full((len(cases), len(codes)), np.nan)
@@ -33,5 +33,5 @@ for i in range(len(cases)):
                                          color="white" if d[i, j] < 0.03 else "black")
 ax.set_xticks(range(len(codes)), names, rotation=35, ha="right", fontsize=8)
 ax.set_yticks(range(len(cases)), [labels.get(c, c) for c in cases], fontsize=8)
-fig.colorbar(im, ax=ax, label="max distance of s = 0.5 from GVEC mode REF / mm")
+fig.colorbar(im, ax=ax, label="max distance of s = 0.5 from inverse map REF / mm")
 fig.tight_layout(); fig.savefig(sys.argv[2], dpi=150)

@@ -187,10 +187,12 @@ program nested_equilibrium
     ! radial_elements, map_mpol poloidal modes, lambda_form 'spline' or
     ! 'harmonic' and angular_points (theta, phi per period; 0: 4 m + 1).
     character(16) :: discretisation, lambda_form
-    ! spline_fourier direction: 'vmec' (flux coordinates -> space) or 'cemv'
-    ! (space -> flux disc on the chart cemv_chart: 'initial', the start map,
-    ! or 'solved', the solved VMEC-direction map; docs/flux-map.md)
-    character(8) :: direction, cemv_chart
+    ! spline_fourier direction: 'inverse', the inverse map X(rho, theta, phi)
+    ! from flux coordinates to space (docs/spline-fourier-map.md), or 'direct',
+    ! the direct flux map u from space to the flux disc on the chart
+    ! direct_chart: 'initial', the start map, or 'solved', the solved inverse
+    ! map (docs/flux-map.md)
+    character(8) :: direction, direct_chart
     integer :: radial_elements, map_mpol, angular_points(2)
     ! spline_fourier start axis as VMEC's RAXIS_CC, ZAXIS_CS (cos/sin(-n nfp phi));
     ! all zero: the boundary centroid
@@ -206,7 +208,7 @@ program nested_equilibrium
         iota_nodes, iota_tolerance, free_boundary, mgrid_file, extcur, mgrid_degree, &
         vacuum_alpha, vacuum_sources, vacuum_tolerance, vacuum_stiffness_every, free_mpol_start, free_bordered, free_closure, flux_surface_modes, &
         vacuum_method, vacuum_nystrom_grid, coupling_margin, vacuum, chart, parallel_damping, discretisation, radial_elements, &
-        map_mpol, lambda_form, angular_points, raxis_cc, zaxis_cs, direction, cemv_chart, &
+        map_mpol, lambda_form, angular_points, raxis_cc, zaxis_cs, direction, direct_chart, &
         deck_raxis_cc, deck_zaxis_cs
 
     nfp = 1; mpol = 1; ntor = 0; phiedge = 1
@@ -229,7 +231,7 @@ program nested_equilibrium
     iota_type = 'power_series'; pressure_type = 'power_series'; current_type = 'power_series'
     discretisation = 'triangle'; radial_elements = 8; map_mpol = -1; lambda_form = 'harmonic'
     angular_points = 0; raxis_cc = 0; zaxis_cs = 0; deck_raxis_cc = 0; deck_zaxis_cs = 0
-    direction = 'vmec'; cemv_chart = 'initial'
+    direction = 'inverse'; direct_chart = 'initial'
     n_knots = 0; profile_knots = 0; iota_values = 0; iota_slopes = 0
     pressure_values = 0; pressure_slopes = 0; current_values = 0; current_slopes = 0
     call run%start('nested_equilibrium')
@@ -478,8 +480,8 @@ program nested_equilibrium
 contains
 
     subroutine spline_fourier_equilibrium()
-        ! Fixed boundary, prescribed iota, cylindrical chart, stellarator
-        ! symmetry; map_ntor < 0 takes the boundary's ntor.
+        ! Cylindrical chart, stellarator symmetry; map_ntor < 0 takes the
+        ! boundary's ntor.
         type(sf_map_t) :: sf
         type(sf_map_report_t) :: sf_report
         real(dp) :: raxis_n(0:nmax), zaxis_n(0:nmax), current_edge, x(3), b(3), jac, fold_bound
@@ -487,8 +489,12 @@ contains
         integer :: mp, nt, k
         if (chart /= 'cylindrical') &
             error stop 'nested_equilibrium: spline_fourier needs the cylindrical chart'
-        if (free_boundary .and. direction == 'cemv' .and. cemv_chart /= 'solved') &
-            error stop 'nested_equilibrium: CEMV free_boundary needs cemv_chart = solved'
+        if (direction /= 'inverse' .and. direction /= 'direct') &
+            error stop 'nested_equilibrium: direction is inverse or direct'
+        if (direction == 'direct' .and. prescribe_current) &
+            error stop 'nested_equilibrium: direction = direct takes a prescribed iota, not prescribe_current'
+        if (free_boundary .and. direction == 'direct' .and. direct_chart /= 'solved') &
+            error stop 'nested_equilibrium: direct free_boundary needs direct_chart = solved'
         if (lambda_form /= 'spline' .and. lambda_form /= 'harmonic') &
             error stop 'nested_equilibrium: lambda_form is spline or harmonic'
         if (stationary .and. lambda_form /= 'harmonic') &
@@ -538,11 +544,10 @@ contains
             ! a section star-shaped about no point (ARIES-CS crescent)
             if (folded_map) call sf_shape_continuation(sf, raxis_n(0:nt), zaxis_n(0:nt))
         end if
-        if (direction == 'cemv') then
-            call cemv_spline_fourier(sf, mp, nt)
+        if (direction == 'direct') then
+            call direct_spline_fourier(sf, mp, nt)
             return
         end if
-        if (direction /= 'vmec') error stop 'nested_equilibrium: direction is vmec or cemv'
         if (stationary) then
             call sf_pressure_continuation(sf, sf_report, solve_status)
         else
@@ -952,10 +957,11 @@ contains
         call fail('spline_fourier: vacuum_tolerance not reached with 8 refinements')
     end subroutine
 
-    subroutine cemv_free_boundary(fm, sf, report)
-        ! CEMV with the last slot of the chart sf free (sfu_solve_free), the
-        ! exterior of vacuum_setup, the plasma current held per solve and
-        ! corrected by secant steps as in spline_fourier_free_boundary.
+    subroutine direct_free_boundary(fm, sf, report)
+        ! The direct map with the last slot of the chart sf free
+        ! (sfu_solve_free), the exterior of vacuum_setup, the plasma current
+        ! held per solve and corrected by secant steps as in
+        ! spline_fourier_free_boundary.
         type(sfu_map_t), intent(inout) :: fm
         type(sf_map_t), intent(inout) :: sf
         type(sfu_report_t), intent(inout) :: report
@@ -973,7 +979,7 @@ contains
             ! the Schur complement is solved by LU: Newton takes the exact dF/dc
             vac%symmetric = .false.
             call sfu_circulation(fm, sf, vac%circulation, local)
-            if (local /= SFU_OK) call fail('cemv: wall circulation')
+            if (local /= SFU_OK) call fail('direct: wall circulation')
             do k = 1, 30
                 if (k == 1) then
                     call sfu_solve_free(fm, sf, vac, tolerance, max_iterations, report, solve_status, &
@@ -985,9 +991,9 @@ contains
                 end if
                 gamma_old = vac%circulation
                 call sfu_circulation(fm, sf, gamma_new, local)
-                if (local /= SFU_OK) call fail('cemv: wall circulation')
+                if (local /= SFU_OK) call fail('direct: wall circulation')
                 f_new = gamma_new - gamma_old
-                print '(a,i0,a,i0,a,i0,a,f9.2,a,es20.12,es10.2)', 'cemv free boundary: status ', &
+                print '(a,i0,a,i0,a,i0,a,f9.2,a,es20.12,es10.2)', 'direct free boundary: status ', &
                     solve_status, ', Newton ', report%iterations, ', vacuum fits ', vac%solves, &
                     ', vacuum s ', vac%field_seconds, ', circulation T m ', gamma_new, f_new/gamma_old
                 if (solve_status /= SFU_OK .and. solve_status /= SFU_NOT_CONVERGED) exit
@@ -999,11 +1005,11 @@ contains
                 end if
                 gamma_prev = gamma_old; f_prev = f_new
             end do
-            print '(a,es10.3,a,i0,a,es10.3)', 'cemv free boundary: Neumann fit residual ', &
+            print '(a,es10.3,a,i0,a,es10.3)', 'direct free boundary: Neumann fit residual ', &
                 vac%fit_residual, ', sources ', size(vac%ys, 2), ', stiffness asymmetry ', &
                 vac%asymmetry
             call export_vacuum(vac)
-            print '(a,es10.3)', 'cemv free boundary: max boundary shift from the VMEC-direction ' &
+            print '(a,es10.3)', 'direct free boundary: max boundary shift from the inverse-map ' &
                 //'free boundary (m) ', boundary_shift(start, sf)
             if (.not. vacuum_tolerance > 0 .or. vac%fit_residual <= vacuum_tolerance) exit
         end do
@@ -1054,10 +1060,11 @@ contains
         align = sum(sum(bc*bp, dim=1)/(norm2(bc, dim=1)*norm2(bp, dim=1)))/sf%ntheta
     end subroutine
 
-    subroutine cemv_spline_fourier(sf, mp, nt)
-        ! CEMV on the spline-Fourier basis (milca_spline_fourier_flux_map): u
-        ! on the chart sf (the start map, or the solved VMEC-direction map
-        ! with cemv_chart = 'solved'), same elements, degree, modes and grid.
+    subroutine direct_spline_fourier(sf, mp, nt)
+        ! The direct flux map on the spline-Fourier basis
+        ! (milca_spline_fourier_flux_map): u on the chart sf (the start map, or
+        ! the solved inverse map with direct_chart = 'solved'), same elements,
+        ! degree, modes and grid.
         type(sf_map_t), intent(inout) :: sf
         integer, intent(in) :: mp, nt
         type(sf_map_t) :: basis
@@ -1067,7 +1074,7 @@ contains
         real(dp) :: current_edge, energy, mag, t0, t1, inverse, rz(2), u(2), du(2, 3)
         integer :: rate, count0, count1, i, j, k, local
         call system_clock(count0, rate)
-        if (cemv_chart == 'solved') then
+        if (direct_chart == 'solved') then
             if (stationary) then
                 call sf_pressure_continuation(sf, sf_report, solve_status)
             else
@@ -1075,33 +1082,33 @@ contains
                     verbose=sf_verbose())
             end if
             if (solve_status /= SF_OK) call fail('spline_fourier: the chart solve did not converge')
-            ! the free-boundary VMEC-direction map starts CEMV inside its Newton
+            ! the free-boundary inverse map starts the direct map inside its Newton
             ! region; from the fixed-boundary chart the soft edge modes of u stall it
             if (free_boundary) call spline_fourier_free_boundary(sf, sf_report)
-            print '(a,es24.15,a,i0)', 'cemv: chart = solved VMEC-direction map, W ', &
+            print '(a,es24.15,a,i0)', 'direct: chart = solved inverse map, W ', &
                 sf_report%energy, '  Newton ', sf_report%iterations
-        else if (cemv_chart /= 'initial') then
-            error stop 'nested_equilibrium: cemv_chart is initial or solved'
+        else if (direct_chart /= 'initial') then
+            error stop 'nested_equilibrium: direct_chart is initial or solved'
         end if
         call system_clock(count1)
         t0 = real(count1 - count0, dp)/rate
         call sf_map_init(basis, nfp, mp, nt, radial_elements, degree, angular_points(1), &
             angular_points(2), 0, status)
-        if (status /= SF_OK) call fail('cemv: basis')
+        if (status /= SF_OK) call fail('direct: basis')
         call sfu_init(fm, basis, sf, profile, phiedge, 1.0_dp, status)
-        if (status /= SFU_OK) call fail('cemv: chart')
+        if (status /= SFU_OK) call fail('direct: chart')
         call sfu_start(fm)
         call sfu_solve(fm, tolerance, max_iterations, report, solve_status, verbose=sf_verbose())
-        if (free_boundary .and. solve_status == SFU_OK) call cemv_free_boundary(fm, sf, report)
+        if (free_boundary .and. solve_status == SFU_OK) call direct_free_boundary(fm, sf, report)
         call system_clock(count1)
         t1 = real(count1 - count0, dp)/rate - t0
-        if (solve_status /= SFU_OK) print '(a,i0)', 'cemv: Newton status ', solve_status
+        if (solve_status /= SFU_OK) print '(a,i0)', 'direct: Newton status ', solve_status
         call sfu_energy(fm, energy, status, magnetic=mag)
         call sf_map_integrals(sf, volume, area, magnetic, kinetic, current_edge, status)
         magnetic = mag; kinetic = mag - energy
         ! inverse check on the solved chart: s(u(X(rho, theta, phi))) - rho^2
         inverse = -1
-        if (cemv_chart == 'solved') then
+        if (direct_chart == 'solved') then
             inverse = 0
             do k = 0, 7
                 do j = 0, 31
@@ -1115,21 +1122,21 @@ contains
         raxis = 0
         do k = 0, 63
             call sfu_surface_point(fm, sf, 0.0_dp, 0.0_dp, 2*pi*k/(64*nfp), rz, local)
-            if (local /= SFU_OK) call fail('cemv: no zero of u (magnetic axis)')
+            if (local /= SFU_OK) call fail('direct: no zero of u (magnetic axis)')
             raxis = raxis + rz(1)/64
         end do
-        print '(a,i0,a,i0,a,i0,a,i0,a,i0,a,es24.15,a,f9.3,a,f9.3,a,es10.2)', 'cemv: elements ', &
+        print '(a,i0,a,i0,a,i0,a,i0,a,i0,a,es24.15,a,f9.3,a,f9.3,a,es10.2)', 'direct: elements ', &
             radial_elements, '  degree ', degree, '  mpol ', mp, '  ntor ', nt, '  Newton ', &
             report%iterations, '  W ', energy, '  chart s ', t0, '  solve s ', t1, &
             '  max |s(u(X)) - rho^2| ', inverse
-        print '(a,f8.3,a,f8.3,a,f8.3)', 'cemv: seconds energy ', report%energy_s, '  Hessian ', &
+        print '(a,f8.3,a,f8.3,a,f8.3)', 'direct: seconds energy ', report%energy_s, '  Hessian ', &
             report%hessian_s, '  factor ', report%factor_s
         call result%create(run)
         call result%attribute('physical_model', trim(merge('free-boundary ', 'fixed-boundary', &
             free_boundary))//' nested ideal MHD, prescribed iota')
         call result%attribute('discretisation', 'spline_fourier')
-        call result%attribute('direction', 'cemv')
-        call result%attribute('cemv_chart', trim(cemv_chart))
+        call result%attribute('direction', 'direct')
+        call result%attribute('direct_chart', trim(direct_chart))
         call result%attribute('converged', merge('true ', 'false', solve_status == SFU_OK))
         call result%write('volume_p', volume, 'm^3', 'plasma volume')
         call result%write('aminor_p', sqrt(area/pi), 'm', 'sqrt of mean cross-section area / pi')
@@ -1144,14 +1151,14 @@ contains
         call result%write('iterations', real(report%iterations, dp), '1', 'Newton iterations')
         call result%write('inverse_check', inverse, '1', &
             'max |s(u(X(rho,theta,phi))) - rho^2| on the solved chart (-1: not computed)')
-        call result%write('solve_seconds', t1, 's', 'CEMV setup and Newton')
-        call result%write('chart_seconds', t0, 's', 'chart solve (cemv_chart = solved)')
+        call result%write('solve_seconds', t1, 's', 'direct map setup and Newton')
+        call result%write('chart_seconds', t0, 's', 'chart solve (direct_chart = solved)')
         call result%close()
-        call cemv_export(fm, sf, energy, report, t0 + t1)
+        call direct_export(fm, sf, energy, report, t0 + t1)
         if (solve_status /= SFU_OK) stop 1
     end subroutine
 
-    subroutine cemv_export(fm, sf, energy, report, seconds)
+    subroutine direct_export(fm, sf, energy, report, seconds)
         ! MILCA_NESTED_EXPORT=DIR: axis, surfaces s = 0.25, 0.5, 1 (angle =
         ! arg u, the straight-field-line angle) and summary, as
         ! spline_fourier_export.
@@ -1355,7 +1362,7 @@ contains
     end subroutine
 
     subroutine benchmark_export()
-        ! Diagnostic for cross-code benchmarks (benchmarks/cemv-vs-vmec): with
+        ! Diagnostic for cross-code benchmarks (benchmarks/flux-map-vs-vmec): with
         ! MILCA_NESTED_EXPORT=DIR the sizes, the force balance J X B - grad p
         ! on the measure of the flux map (milca_map_3d_force) are printed and
         ! axis.txt, surface_s0.25.txt, surface_s0.50.txt, surface_s1.00.txt,
@@ -1383,7 +1390,7 @@ contains
             '  sigma', map%sigma, '  Newton (first ladder) ', newton_total, &
             '  Newton (final solve) ', report%iterations
         orientation = benchmark_field_orientation()
-        call map_3d_force(map, seed, cemv_profiles, orientation, 10, force, local)
+        call map_3d_force(map, seed, flux_map_profiles, orientation, 10, force, local)
         if (local /= 0) call fail('benchmark: invalid map sample in force diagnostic')
         call flux_map_force_print(force, 'Lagrangian map')
         print '(a,5f10.3)', 'benchmark seconds: energy, Hessian, linear, symbolic, numeric ', &
@@ -1476,7 +1483,7 @@ contains
                 if (local /= 0) call fail('benchmark: cannot sample the frozen-in field')
                 reference = values([EQ_BR, EQ_BPHI, EQ_BZ])
                 do o = 1, 2
-                    call map_3d_force_field(map, seed, cemv_profiles, signs(o), e, xi, phi, b, j, f, local)
+                    call map_3d_force_field(map, seed, flux_map_profiles, signs(o), e, xi, phi, b, j, f, local)
                     if (local /= 0) call fail('benchmark: force diagnostic requires a cylindrical chart')
                     if (e == 1 .and. k == 0) polarity(o) = sign(1.0_dp, b(2)*reference(2))
                     error(o) = max(error(o), norm2(polarity(o)*b - reference)/norm2(reference))
@@ -1490,7 +1497,7 @@ contains
     end function benchmark_field_orientation
 
     subroutine perturb_start()
-        ! Diagnostic for convergence basins (benchmarks/cemv-vs-vmec):
+        ! Diagnostic for convergence basins (benchmarks/flux-map-vs-vmec):
         ! MILCA_NESTED_START_SHIFT=d moves the interior of the start by
         ! d (1 - s) in R (the axis by d metres, the wall stays);
         ! MILCA_NESTED_START_ANGLE=a starts the boundary field-line angle with
@@ -1532,7 +1539,7 @@ contains
         end do
     end subroutine
 
-    subroutine cemv_profiles(s, tau, gp, p)
+    subroutine flux_map_profiles(s, tau, gp, p)
         ! This force diagnostic needs only the first derivatives in s.
         real(dp), intent(in) :: s
         real(dp), intent(out) :: tau(3), gp(3), p(3)

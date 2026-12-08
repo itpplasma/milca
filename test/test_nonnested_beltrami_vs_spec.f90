@@ -1,4 +1,4 @@
-program test_nonnested_beltrami_spec
+program test_nonnested_beltrami_vs_spec
     ! External synthetic SPEC oracle. Samples contain physical (R,Z,phi,B).
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_mhd_mesh, only: flux_mesh_t, flux_mesh_build, flux_mesh_locate

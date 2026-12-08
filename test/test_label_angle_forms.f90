@@ -1,5 +1,5 @@
 program test_label_angle_forms
-    !! Angle forms of the label lane (docs/eulerian-label-plan.md, section
+    !! Angle forms of the label lane (docs/eulerian-label-plan.md at ea0fea7e, section
     !! 4b): E1 (Solov'ev, Newton on chi, g, X, mu) with the guide field
     !! scaled, f0 = R B_phi (any constant is an exact Solov'ev state), and the
     !! winding form either geometric (grad theta_X) or adapted: grad theta_X +

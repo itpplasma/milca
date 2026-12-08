@@ -1,7 +1,5 @@
 # 3D free boundary of the nested map with circuit currents as parameters
 
-New free-boundary work uses the [free boundary on a moving spline mesh](free-boundary-ale.md).
-
 `milca_ideal_fb_circuits` (`src/mhd/ideal_fb_circuits.f90`) builds on the N4
 residual of `milca_ideal_free_boundary` ([ideal-free-boundary.md](ideal-free-boundary.md)),
 its formulation ([free-boundary-theory.md](free-boundary-theory.md)) and the R2

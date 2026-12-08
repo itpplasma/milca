@@ -42,16 +42,16 @@ status. User documentation: <https://itpplasma.github.io/milca/>.
 - [Ideal frozen-in map equilibrium](ideal-map-3d.md),
   [boundary and profile initializer](ideal-seed-3d.md),
   [GLL map experiment](ideal-map-gll.md)
-- Free boundary: [plan on a moving spline mesh](free-boundary-ale.md),
-  [formulation and proof obligations](free-boundary-theory.md),
+- Free boundary: [formulation and proof obligations](free-boundary-theory.md),
   [map-lane free boundary](ideal-free-boundary.md),
   [circuit currents as parameters](free-boundary-nested-map-3d.md),
   [chart-backed coupling surface](free-boundary-chart-surface.md),
   [convergence bounds near a rational edge transform](resonant-boundary-certificate.md)
 - [Exact nested 3D references (Landreman, Issan et al.)](nested-oracles.md)
-- [CEMV, the direct flux map](flux-map.md) and the
-  [history of direct and inverse maps in stellarator design](equilibrium-map-history.md)
-- [Equilibrium representations: method limits](equilibrium-lane-audit.md)
+- [Input of `nested_equilibrium`](nested-equilibrium-input.md),
+  [spline-Fourier inverse map](spline-fourier-map.md)
+- [Direct flux map](flux-map.md)
+- [Eulerian vector potential and labels](eulerian-3d.md)
 - [Current sheets at rational surfaces (weak ideal, class b)](current-sheet-equilibrium.md)
 
 ## Non-nested equilibrium and islands
@@ -64,6 +64,7 @@ status. User documentation: <https://itpplasma.github.io/milca/>.
   [frozen fitted profiles](nonnested-profiles.md)
 - [Taylor (Beltrami) closure](equilibrium-beltrami.md),
   [metriplectic relaxation](metriplectic-relaxation.md)
+- [Multi-region relaxed equilibrium (MRxMHD)](equilibrium-mrxmhd.md)
 - [Relaxation comparators and adopted algorithms](relaxation-comparators.md),
   [energy-criterion island seeding](island-seed.md),
   [projected force, harmonic deflation and residual floor](nonnested-force.md)
@@ -131,6 +132,7 @@ status. User documentation: <https://itpplasma.github.io/milca/>.
   [adaptive multiscale and uncertainty](adaptive-multiscale-uq.md),
   [time-dependent extension](transients.md)
 - [Equilibria, imported candidates and inference](equilibria-inference.md),
+  [foreign fixed-boundary inputs](equilibrium-import.md),
   [real-device applicability](devices.md),
   [public equilibria and coil sets](public-configurations.md)
 - [Edge physics](edge-physics.md),

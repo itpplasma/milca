@@ -180,6 +180,27 @@ sign lowers it.
   psi_b and mu0 dIp = 1^T b(psi; dlaw) + 1^T (A - J) dpsi
   (`gs_free_boundary_law_tangent_finite_differences`).
 
+## Spline O-grid solver (`gs_spline_free`)
+
+`milca_gs_spline` solves the same problem on FortFEM's block-structured
+spline spaces instead of P2/P3 triangles. The unknown ψ lives on an O-grid
+whose core blocks are the plasma and whose periodic annulus up to the wall
+is vacuum, so the blocks follow the plasma boundary Γ_p and the law sources
+never cut a cell. The weak form of Δ*ψ = −R f is the stationary point of
+
+    E(psi) = int [ |grad psi|^2/(2 R) - f psi ] dR dZ,
+
+and the wall couples ψ to the coil fluxes and to the exterior by FortFEM's
+axisymmetric Steklov–Poincaré operator (`gs_spline_vacuum_setup`,
+`gs_spline_newton_free`). The application `gs_spline_free` moves Γ_p after
+each Newton solve onto the contour ψ = ψ_b, ψ_b the mean of ψ at the target
+points, until Γ_p moves less than `move_tolerance` (ALE: the mesh moves by
+its own update, never as a physical unknown). Tests:
+`gs_spline_solovev_rate` (Dirichlet Solov'ev and law kernel at order p + 1
+= 4 for degree 3) and `gs_spline_free_boundary_coupling` (coil-only and
+plasma-plus-coil fluxes at order 4, the nonlinear free-boundary Newton equal
+to the linear solve to roundoff). No test runs the application itself.
+
 ## Flux-surface readback
 
 `read_gs_equilibrium` (`milca_gs_readback`) with `psi_bound` and `plasma_cell`

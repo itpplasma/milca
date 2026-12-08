@@ -355,7 +355,7 @@ contains
 
         call flux_map3d_force(c%fm, c%derham, c%quad, profiles, c%base, c%fm%z, 10, force, st)
         if (st /= 0) error stop 'force balance'
-        call flux_map_force_print(force, 'CEMV')
+        call flux_map_force_print(force, 'flux map')
         force_err(level) = flux_map_force_norm(force, FORCE_F, 0)/ &
                            flux_map_force_norm(force, FORCE_GRAD_P, 0)
         call fm3_wall_winding(c, profiles, winding, least_step, st)

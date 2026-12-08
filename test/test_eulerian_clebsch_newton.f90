@@ -1,5 +1,5 @@
 program test_eulerian_clebsch_newton
-    !! Gate E1 of docs/eulerian-label-plan.md: the axisymmetric Solov'ev
+    !! Gate E1 of docs/eulerian-label-plan.md at ea0fea7e: the axisymmetric Solov'ev
     !! equilibrium from the label lane, with the labels chi (chi = 1 on the
     !! wall), g in V0 and the magnetic axis X as unknowns and the profiles of
     !! the exact equilibrium for chi = psi_N:
