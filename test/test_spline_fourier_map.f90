@@ -121,7 +121,10 @@ program test_spline_fourier_map
     ! 9. the free-boundary Newton converges with a bordered parameter whose
     !    own correction raises the merit;
     ! 10. the free-boundary trust-region Newton (fortopt) on the energy W + e
-    !    ends where its gradient vanishes, quadratically.
+    !    ends where its gradient vanishes, quadratically;
+    ! 11. on the gauge slice of least spectral width (Riemannian trust region
+    !    with retraction) it ends on the slice, c = 0, where the gradient is
+    !    normal to it: g = -A^T mu with the multipliers fitted here.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_spline_fourier_map, only: sf_relaxed_status, sf_map_report_t, SF_BAD_INPUT, &
         SF_NOT_CONVERGED, SF_FOLDED
@@ -133,7 +136,7 @@ program test_spline_fourier_map
         sf_gauge_retract, sf_gauge_quality
     use milca_ideal_seed_3d, only: toroidal_profile_t
     use sf_map_test_force, only: spring_t
-    use milca_spline_fourier_trust, only: sf_trust_solve
+    use milca_spline_fourier_trust, only: sf_trust_solve, sf_trust_problem_t, sf_trust_init
     use fortopt_trust_region, only: trust_region_options_t, trust_region_result_t, TR_CONVERGED
     implicit none
     real(dp), parameter :: pi = acos(-1.0_dp)
@@ -177,6 +180,7 @@ program test_spline_fourier_map
     call check_relabel()
     call check_bordered()
     call check_trust()
+    call check_slice()
     if (failures > 0) error stop 'spline-Fourier map consistency'
 contains
 
@@ -396,6 +400,69 @@ contains
         call verdict('trust: |g| interior and P^T g boundary over P^T g at the start', &
             max(ginterior, gboundary)/maxval(abs(gb0)), 1e-9_dp)
     end subroutine
+
+    subroutine check_slice()
+        ! The spring of check_trust with the boundary free on the slice c(y) =
+        ! dM/d eta = 0: at the end c = 0 and the least-squares residual of
+        ! g + A^T mu vanishes, both computed here from the problem's
+        ! constraints, its Jacobian and the energies.
+        type(spring_t) :: spring
+        type(sf_map_report_t) :: report
+        type(trust_region_options_t) :: opt
+        type(trust_region_result_t) :: res
+        type(sf_trust_problem_t) :: prob
+        real(dp), allocatable :: g(:, :, :), ab(:, :), border(:, :), corner(:, :), x(:)
+        real(dp), allocatable :: c(:), a(:, :), gv(:), mu(:), r0(:)
+        real(dp) :: w, gres, gres0
+        integer :: k, n, kd, m
+        call setup(.true.)
+        call sf_map_solve(map, 1e-12_dp, 100, report, status)
+        map%fixed(map%nbasis, :, 1:2) = .false.
+        map%fixed(map%nbasis, 1, 2) = .true.
+        allocate (g(map%nbasis, map%nmode, 3))
+        call sf_map_energy(map, w, status, gradient=g)
+        spring%g0 = g(map%nbasis, :, 1:2); spring%y0 = map%y(map%nbasis, :, 1:2)
+        n = map%nbasis*map%nband*map%nmode; kd = (map%degree + 1)*map%nband*map%nmode - 1
+        allocate (ab(kd + 1, n), border(n, map%nmode), corner(map%nmode, map%nmode))
+        call sf_map_hessian(map, ab, .false., border, corner)
+        spring%kappa = 10*maxval(abs(ab(1, n - map%nband*map%nmode + 1:)))
+        do k = 1, map%nmode
+            if (map%m(k) == 1 .and. map%n(k) == 0) spring%k1 = k
+        end do
+        spring%a = 1e-2_dp*spring%kappa; spring%b = 0; spring%p = 1
+        call sf_trust_init(prob, map, spring, x, status, slice=.true.)
+        gres0 = residual(prob, x)
+        opt%relative_tolerance = 1e-12_dp
+        call sf_trust_solve(map, spring, opt, res, status, slice=.true.)
+        call sf_trust_init(prob, map, spring, x, status, slice=.true.)
+        gres = residual(prob, x)
+        m = prob%constraint_count()
+        allocate (c(m))
+        call prob%constraints(x, c, status)
+        print '(a,i0,a,i0,a,es10.2,a,es10.2)', '  slice: status ', res%status, ', iterations ', &
+            res%iterations, ', |c| ', norm2(c), ', |g + A^T mu|/start ', gres/gres0
+        call verdict('slice: status (0: converged)', real(res%status, dp), 0.0_dp)
+        call verdict('slice: |c|', norm2(c), 1e-10_dp)
+        call verdict('slice: |g + A^T mu| over its start value', gres/gres0, 1e-9_dp)
+    end subroutine
+
+    real(dp) function residual(prob, x) result(gres)
+        ! min over mu of |g + A^T mu|, g the gradient of W + e at x
+        type(sf_trust_problem_t), intent(inout) :: prob
+        real(dp), intent(in) :: x(:)
+        real(dp), allocatable :: gv(:), a(:, :), mu(:), s(:, :)
+        real(dp) :: f
+        integer :: st, m, info
+        integer, allocatable :: piv(:)
+        allocate (gv(size(x)))
+        call prob%evaluate(x, f, st, gv)
+        m = prob%constraint_count()
+        allocate (a(m, size(x)), mu(m), s(m, m), piv(m))
+        call prob%constraint_jacobian(x, a, st)
+        s = matmul(a, transpose(a)); mu = -matmul(a, gv)
+        call dgesv(m, 1, s, m, piv, mu, m, info)
+        gres = norm2(gv + matmul(transpose(a), mu))
+    end function
 
     function projected_gradient(mp, sp, start) result(out)
         ! gradient of W + e at mp on the boundary, projected on the gauge
