@@ -35,7 +35,7 @@ module milca_spline_fourier_map
     public :: sf_map_centroid_axis, sf_map_solve_stationary
     public :: sf_boundary_force_t, sf_gauge_basis
     public :: sf_map_mode_weights, sf_map_compose, sf_map_set_gauge, sf_gauge_retract
-    public :: sf_gauge_quality
+    public :: sf_gauge_quality, gauge_band
     ! Basis and transform helpers for the relaxed regions (milca_mrx_beltrami).
     public :: radial_values, point_fields, analyse, synthesize, sf_map_radial_basis
     integer, parameter, public :: SF_OK = 0, SF_BAD_INPUT = 1, SF_FOLDED = 2, &
@@ -191,6 +191,7 @@ module milca_spline_fourier_map
         procedure :: parameter_terms => no_parameter_terms
         procedure :: constraint => no_constraint
         procedure :: shift_parameter => no_shift_parameter
+        procedure :: energy => no_boundary_energy
     end type
 
     type :: sf_map_report_t
@@ -242,6 +243,19 @@ contains
         real(dp), intent(out) :: c
         integer, intent(out) :: status
         c = 0; status = SF_BAD_INPUT
+    end subroutine
+
+    subroutine no_boundary_energy(self, map, value, status, gradient)
+        !! the boundary term e of the energy W + e whose gradient force
+        !! approximates, and its exact gradient over the boundary R (1:nmode)
+        !! and Z (nmode+1:2 nmode) coefficients; not provided by default
+        class(sf_boundary_force_t), intent(inout) :: self
+        type(sf_map_t), intent(in) :: map
+        real(dp), intent(out) :: value
+        integer, intent(out) :: status
+        real(dp), intent(out), optional :: gradient(:)
+        value = 0; status = SF_BAD_INPUT
+        if (present(gradient)) gradient = 0
     end subroutine
 
     subroutine no_shift_parameter(self, dp_)

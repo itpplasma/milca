@@ -144,6 +144,7 @@ module milca_spline_fourier_free_boundary
         procedure :: parameter_terms => vacuum_circulation_terms
         procedure :: constraint => vacuum_circulation_misfit
         procedure :: shift_parameter => vacuum_circulation_shift
+        procedure :: energy => vacuum_boundary_energy
     end type
 contains
     subroutine mgrid_field(self, x, b, status)
@@ -1273,6 +1274,19 @@ contains
         end do
         if (.not. all(ieee_is_finite(gradient))) return
         status = SF_OK
+    end subroutine
+
+    subroutine vacuum_boundary_energy(self, map, value, status, gradient)
+        ! e = V - E = -(W_v - W_inf): W_p + e is the free-boundary energy at
+        ! fixed coil currents and circulation, and force approximates grad e
+        class(sf_vacuum_t), intent(inout) :: self
+        type(sf_map_t), intent(in) :: map
+        real(dp), intent(out) :: value
+        integer, intent(out) :: status
+        real(dp), intent(out), optional :: gradient(:)
+        call sf_vacuum_energy(self, map, value, status, gradient)
+        value = -value
+        if (present(gradient)) gradient = -gradient
     end subroutine
 
     subroutine vacuum_force(self, map, gradient, status)
