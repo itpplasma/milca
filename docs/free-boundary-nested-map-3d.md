@@ -318,14 +318,16 @@ axisymmetric Γ_c.
   fields on synthetic grids. The series at fixed (R, Z) converges only if the
   circle through the point stays clear of the coils. `sf_mgrid_field_t`, the
   point evaluation of the spline-Fourier free boundary, therefore does not use
-  the series: it is the tensor B-spline of the same degree in (R, φ, Z)
-  through all nodes (FortNum `tensor_bspline_t`, not-a-knot in R and Z,
-  periodic over the field period), C^(p-1) with exact first and second
-  derivatives. `local` selects the tensor Lagrange polynomial on the (p+1)^3
-  nodes around the point (errors O(h^6), O(h^5), O(h^4) at degree 5, and jumps
-  of these orders where the stencil moves). The test places a wire 12 mm from
-  the circle: the local field is within 4e-7, the spline within 1.6e-4 (the
-  unresolved wire decays along φ over 18 planes), the series was 79 % off.
+  the series: it is the tensor B-spline quasi-interpolant of the same degree
+  in (R, φ, Z) (FortNum `tensor_bspline_t` with `local = 3`: knots at the
+  nodes, periodic over the field period, each coefficient from 7 nodes per
+  direction), C^(p-1) with exact first and second derivatives. `local`
+  selects the tensor Lagrange polynomial on the (p+1)^3 nodes around the
+  point (errors O(h^6), O(h^5), O(h^4) at degree 5, and jumps of these orders
+  where the stencil moves). The test places a wire 12 mm from the circle: the
+  quasi-interpolant is within 2e-7, the local field within 4e-7, the B-spline
+  through all nodes within 1.6e-4 (the unresolved wire decays along φ over 18
+  planes), the series was 79 % off.
 - Γ_c. An axisymmetric curve r(α) about the centre that keeps the clearance
   `coupling_margin` × a from every section of the guess, stays in the grid and
   avoids the coils inside it. Coils are the grid nodes where curl B exceeds

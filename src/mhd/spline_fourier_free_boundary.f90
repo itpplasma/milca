@@ -92,8 +92,7 @@ module milca_spline_fourier_free_boundary
         real(dp), allocatable :: extcur(:)
         type(tensor_bspline_t) :: spline
         ! the moving-stencil Lagrange polynomial (mgrid_local_jet) instead of
-        ! the spline: local in phi, but its derivatives jump where the
-        ! stencil moves
+        ! the spline: its derivatives jump where the stencil moves
         logical :: local = .false.
     contains
         procedure :: field => mgrid_field
@@ -167,12 +166,14 @@ module milca_spline_fourier_free_boundary
     end type
 contains
     subroutine sf_mgrid_field_set_currents(self, extcur, status)
-        ! extcur and the interpolant of the summed groups: the tensor B-spline
-        ! of the degree of the basis through all nodes of the grid, (R, phi, Z)
-        ! not-a-knot in R and Z and periodic in phi, C^(degree - 1) with exact
-        ! derivatives. A grid with fewer planes than degree + 1 enters repeated
-        ! over enough field periods; the periodic interpolant of uniform nodes
-        ! is unique, so it is that of one period.
+        ! extcur and the local quasi-interpolant of the summed groups: the
+        ! tensor B-spline of the degree of the basis on knots at the nodes,
+        ! (R, phi, Z), periodic in phi, C^(degree - 1) with exact derivatives,
+        ! each coefficient from 7 nodes per direction: the interpolant through
+        ! all nodes carries a coil that crosses the grid along every grid line
+        ! (docs/spline-fourier-map.md). A grid with fewer planes than
+        ! degree + 1 enters repeated over enough field periods, which leaves
+        ! the periodic stencil that of one period.
         class(sf_mgrid_field_t), intent(inout) :: self
         real(dp), intent(in) :: extcur(:)
         integer, intent(out) :: status
@@ -202,7 +203,7 @@ contains
             end do
         end do
         call tensor_bspline_init(self%spline, xr, xp, xz, y, self%basis%degree, &
-            [.false., .true., .false.], [0.0_dp, nrep*period, 0.0_dp], st)
+            [.false., .true., .false.], [0.0_dp, nrep*period, 0.0_dp], st, local=3)
         if (st%code /= FORTNUM_OK) return
         status = 0
     end subroutine
