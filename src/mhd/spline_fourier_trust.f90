@@ -30,6 +30,10 @@ module milca_spline_fourier_trust
     !! (Fiacco and McCormick; Nocedal and Wright, chapter 19), each stage
     !! to a gradient of the barrier force's size, and ends with mu = 0, so
     !! that the returned state minimises F itself.
+    !!
+    !! Without a boundary term the boundary is fixed and F = min W. With a
+    !! prescribed current (sf_map_t%current_target) chip is eliminated with
+    !! lambda, F = W_I, and the border carries both (sf_map_border_width).
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use fortopt_smooth_problem, only: OPT_OK, OPT_DOMAIN, OPT_FAILED
     use fortopt_constrained_problem, only: constrained_problem_t
@@ -41,7 +45,7 @@ module milca_spline_fourier_trust
     use milca_spline_fourier_map, only: sf_map_t, sf_boundary_force_t, sf_map_dof, &
         sf_map_energy, sf_map_hessian, sf_map_eliminate_lambda, sf_map_fold_check, &
         sf_gauge_basis, gauge_band, SF_OK, SF_R, SF_Z, SF_BAD_INPUT, SF_NOT_CONVERGED, sf_map_set_gauge, &
-        sf_gauge_retract, sf_gauge_quality, sf_map_barrier_points
+        sf_gauge_retract, sf_gauge_quality, sf_map_barrier_points, sf_map_border_width
     implicit none
     private
     real(dp), parameter :: pi = acos(-1.0_dp)
@@ -62,9 +66,9 @@ module milca_spline_fourier_trust
         ! reference values yref
         real(dp), allocatable :: tgauge(:, :), yref(:)
         integer, allocatable :: gidx(:)
-        ! model: band ab (gauge variables), lambda border and corner, the
-        ! corner's Cholesky factor; factor of B + shift D with its Schur
-        ! complement; D = |diag ab|
+        ! model: band ab (gauge variables), border and corner of lambda (and
+        ! chip), the corner's Cholesky factor; factor of B + shift D with its
+        ! Schur complement; D = |diag ab|
         real(dp), allocatable :: ab(:, :), border(:, :), corner(:, :), cfac(:, :), ab_base(:, :)
         real(dp), allocatable :: fac(:, :), ay(:, :), schur(:, :), d(:)
         ! fold barrier: its weight mu, the map on its points, its Hessian
@@ -147,24 +151,31 @@ contains
     subroutine sf_trust_init(problem, map, boundary, x, status, slice)
         !! The problem at the free boundary of map (harmonic lambda), the
         !! gauge frozen at its boundary or, with slice, the boundary free on
-        !! the slice of least spectral width, and the start vector x.
+        !! the slice of least spectral width, and the start vector x. Without
+        !! boundary the boundary is fixed.
         type(sf_trust_problem_t), intent(out) :: problem
         type(sf_map_t), intent(in) :: map
-        class(sf_boundary_force_t), target, intent(in) :: boundary
+        class(sf_boundary_force_t), target, intent(in), optional :: boundary
         real(dp), allocatable, intent(out) :: x(:)
         integer, intent(out) :: status
         logical, intent(in), optional :: slice
-        integer :: slot, f, k, it, ip, q, i
+        integer :: slot, f, k, it, ip, q, i, nb
         real(dp) :: a
         status = SF_BAD_INPUT
         if (.not. map%harmonic) return
         problem%map = map
-        problem%boundary => boundary
         problem%nm = map%nmode
         problem%n = map%nbasis*map%nband*map%nmode
         problem%kd = (map%degree + 1)*map%nband*map%nmode - 1
-        call sf_gauge_basis(problem%map, problem%tgauge, problem%gidx, problem%keep)
+        if (present(boundary)) then
+            problem%boundary => boundary
+            call sf_gauge_basis(problem%map, problem%tgauge, problem%gidx, problem%keep)
+        else
+            allocate (problem%tgauge(0, 0), problem%gidx(0))
+            problem%keep = 0
+        end if
         if (present(slice)) problem%slice = slice
+        if (problem%slice .and. .not. present(boundary)) return
         if (problem%slice) then
             ! all boundary coefficients free: the identity in place of the gauge
             problem%keep = size(problem%gidx)
@@ -202,10 +213,11 @@ contains
         end do
         problem%yref = x(problem%gidx)
         x(problem%gidx) = 0
+        nb = sf_map_border_width(map)
         allocate (problem%ab(problem%kd + 1, problem%n), problem%fac(problem%kd + 1, problem%n))
-        allocate (problem%border(problem%n, problem%nm), problem%corner(problem%nm, problem%nm))
-        allocate (problem%cfac(problem%nm, problem%nm), problem%schur(problem%nm, problem%nm))
-        allocate (problem%ay(problem%n, problem%nm), problem%d(problem%n))
+        allocate (problem%border(problem%n, nb), problem%corner(nb, nb))
+        allocate (problem%cfac(nb, nb), problem%schur(nb, nb))
+        allocate (problem%ay(problem%n, nb), problem%d(problem%n))
         call sf_map_barrier_points(problem%map, problem%bmap, status)
     end subroutine
 
@@ -440,9 +452,10 @@ contains
         !! path: stage k at mu_k |grad B| = t_k |grad F| (both at the start)
         !! to |grad| <= t_k |grad F|, with t_1 = 1/10 and t_k+1 = min(t_k/10,
         !! t_k^(3/2)), a superlinear decrease of mu, and a last stage at mu = 0
-        !! to the requested tolerance. An unconverged stage is restarted.
+        !! to the requested tolerance. An unconverged stage is restarted. Without
+        !! boundary: one run at the fixed boundary.
         type(sf_map_t), intent(inout) :: map
-        class(sf_boundary_force_t), target, intent(inout) :: boundary
+        class(sf_boundary_force_t), target, intent(inout), optional :: boundary
         type(trust_region_options_t), intent(in) :: options
         type(trust_region_result_t), intent(out) :: result
         integer, intent(out) :: status
@@ -455,7 +468,7 @@ contains
         real(dp), allocatable :: x(:)
         real(dp) :: quality, gf, gb, target, t, bound
         integer :: run, iterations, evaluations, gradients, rejected, factorizations
-        if (.not. allocated(map%gauge_ref)) call sf_map_set_gauge(map)
+        if (present(boundary) .and. .not. allocated(map%gauge_ref)) call sf_map_set_gauge(map)
         on_slice = .false.
         if (present(slice)) on_slice = slice
         iterations = 0; evaluations = 0; gradients = 0; rejected = 0; factorizations = 0
@@ -463,7 +476,7 @@ contains
         target = 0; gf = 0; gb = 1; t = 0.1_dp
         converged = .false.
         do run = 1, 40
-            call boundary%rebase(map)
+            if (present(boundary)) call boundary%rebase(map)
             call sf_trust_init(problem, map, boundary, x, status, on_slice)
             if (status /= SF_OK) return
             problem%talk = options%verbose
@@ -487,7 +500,7 @@ contains
             call to_map(problem, x)
             call sf_map_eliminate_lambda(problem%map, status)
             map = problem%map
-            if (converged) exit
+            if (converged .or. .not. present(boundary)) exit
             quality = sf_gauge_quality(map)
             if (options%verbose) print '(a,i0,a,i0,a,f7.3)', '  trust region: run ', run, &
                 ' status ', part%status, ', spacing quality ', quality
@@ -632,15 +645,16 @@ contains
             if (self%talk) print '(a,i0)', '  trust region: lambda elimination status ', st
             return
         end if
+        e = 0
         if (present(g)) then
             allocate (gy(self%map%nbasis, self%nm, 3), ge(2*self%nm))
             call sf_map_energy(self%map, w, st, gradient=gy)
             if (st /= SF_OK) return
-            call self%boundary%energy(self%map, e, st, gradient=ge)
+            if (associated(self%boundary)) call self%boundary%energy(self%map, e, st, gradient=ge)
         else
             call sf_map_energy(self%map, w, st)
             if (st /= SF_OK) return
-            call self%boundary%energy(self%map, e, st)
+            if (associated(self%boundary)) call self%boundary%energy(self%map, e, st)
         end if
         if (st /= SF_OK) then
             if (self%talk) print '(a,i0)', '  trust region: energy or boundary term status ', st
@@ -691,8 +705,11 @@ contains
         call sf_map_hessian(self%map, self%ab, .false., self%border, self%corner)
         if (self%mu > 0) then
             if (.not. allocated(self%bab)) allocate (self%bab, mold=self%ab)
-            if (.not. allocated(self%bborder)) allocate (self%bborder, mold=self%border)
-            if (.not. allocated(self%bcorner)) allocate (self%bcorner, mold=self%corner)
+            ! the barrier map has no current target, so its border is lambda alone
+            if (.not. allocated(self%bborder)) &
+                allocate (self%bborder(self%n, sf_map_border_width(self%bmap)))
+            if (.not. allocated(self%bcorner)) allocate (self%bcorner(size(self%bborder, 2), &
+                size(self%bborder, 2)))
             self%bmap%y = self%map%y
             call sf_map_hessian(self%bmap, self%bab, .false., self%bborder, self%bcorner)
             self%ab = self%ab + self%mu*self%bab
@@ -706,22 +723,25 @@ contains
                 end do
             end do
         end if
-        allocate (hb(2*self%nm, 2*self%nm))
-        call self%boundary%energy_hessian(self%map, hb, st)
-        if (st /= SF_OK) return
-        do j = 1, 2*self%nm
-            gj = sf_map_dof(self%map, self%map%nbasis, mod(j - 1, self%nm) + 1, &
-                merge(SF_R, SF_Z, j <= self%nm))
-            do i = 1, 2*self%nm
-                gi = sf_map_dof(self%map, self%map%nbasis, mod(i - 1, self%nm) + 1, &
-                    merge(SF_R, SF_Z, i <= self%nm))
-                if (gi >= gj) self%ab(1 + gi - gj, gj) = self%ab(1 + gi - gj, gj) + hb(i, j)
+        if (associated(self%boundary)) then
+            allocate (hb(2*self%nm, 2*self%nm))
+            call self%boundary%energy_hessian(self%map, hb, st)
+            if (st /= SF_OK) return
+            do j = 1, 2*self%nm
+                gj = sf_map_dof(self%map, self%map%nbasis, mod(j - 1, self%nm) + 1, &
+                    merge(SF_R, SF_Z, j <= self%nm))
+                do i = 1, 2*self%nm
+                    gi = sf_map_dof(self%map, self%map%nbasis, mod(i - 1, self%nm) + 1, &
+                        merge(SF_R, SF_Z, i <= self%nm))
+                    if (gi >= gj) self%ab(1 + gi - gj, gj) = self%ab(1 + gi - gj, gj) + hb(i, j)
+                end do
             end do
-        end do
-        allocate (gdummy(self%n)); gdummy = 0
-        call gauge_band(self%ab, gdummy, self%kd, self%tgauge, self%gidx, self%keep, self%border)
+            allocate (gdummy(self%n)); gdummy = 0
+            call gauge_band(self%ab, gdummy, self%kd, self%tgauge, self%gidx, self%keep, &
+                self%border)
+        end if
         self%cfac = self%corner
-        call dpotrf('L', self%nm, self%cfac, self%nm, info)
+        call dpotrf('L', size(self%cfac, 1), self%cfac, size(self%cfac, 1), info)
         if (info /= 0) return
         self%d = abs(self%ab(1, :))
         self%d = max(self%d, 1.0e-12_dp*maxval(self%d), tiny(1.0_dp))
@@ -736,8 +756,8 @@ contains
         real(dp), intent(in) :: shift
         logical, intent(out) :: positive
         integer, intent(out) :: status
-        integer :: info, nm
-        nm = self%nm
+        integer :: info, nb
+        nb = size(self%border, 2)
         status = OPT_OK
         self%fac = self%ab
         self%fac(1, :) = self%fac(1, :) + shift*self%d
@@ -745,33 +765,34 @@ contains
         call dpbtrf('L', self%n, self%kd, self%fac, self%kd + 1, info)
         if (info /= 0) return
         self%ay = self%border
-        call dpbtrs('L', self%n, self%kd, nm, self%fac, self%kd + 1, self%ay, self%n, info)
+        call dpbtrs('L', self%n, self%kd, nb, self%fac, self%kd + 1, self%ay, self%n, info)
         if (info /= 0) return
         self%schur = self%corner - matmul(transpose(self%border), self%ay)
-        call dpotrf('L', nm, self%schur, nm, info)
+        call dpotrf('L', nb, self%schur, nb, info)
         positive = info == 0
     end subroutine
 
     subroutine trust_solve(self, rhs, status)
-        ! (B + shift D)^-1 rhs: the joint system with no lambda right-hand side
+        ! (B + shift D)^-1 rhs: the joint system with no lambda (or chip)
+        ! right-hand side
         class(sf_trust_problem_t), intent(inout) :: self
         real(dp), intent(inout) :: rhs(:)
         integer, intent(out) :: status
-        real(dp) :: xl(self%nm)
+        real(dp) :: xl(size(self%border, 2))
         integer :: info
         call dpbtrs('L', self%n, self%kd, 1, self%fac, self%kd + 1, rhs, self%n, info)
         xl = -matmul(transpose(self%border), rhs)
-        call dpotrs('L', self%nm, 1, self%schur, self%nm, xl, self%nm, info)
+        call dpotrs('L', size(xl), 1, self%schur, size(xl), xl, size(xl), info)
         rhs = rhs - matmul(self%ay, xl)
         status = merge(OPT_OK, OPT_FAILED, info == 0)
     end subroutine
 
     subroutine trust_apply(self, v, bv)
-        ! B v = A v - C^-1 terms of the lambda border (reduced Hessian)
+        ! B v = A v - B C^-1 B^T v of the border (reduced Hessian)
         class(sf_trust_problem_t), intent(inout) :: self
         real(dp), intent(in) :: v(:)
         real(dp), intent(out) :: bv(:)
-        real(dp) :: t(self%nm)
+        real(dp) :: t(size(self%border, 2))
         integer :: col, row, info
         bv = 0
         do col = 1, self%n
@@ -781,7 +802,7 @@ contains
             end do
         end do
         t = matmul(transpose(self%border), v)
-        call dpotrs('L', self%nm, 1, self%cfac, self%nm, t, self%nm, info)
+        call dpotrs('L', size(t), 1, self%cfac, size(t), t, size(t), info)
         bv = bv - matmul(self%border, t)
     end subroutine
 
