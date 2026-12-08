@@ -50,6 +50,7 @@ include_directories(${CMAKE_Fortran_MODULE_DIRECTORY})
 set(MILCA_FORTPLOT_REVISION "1645fa41c11b5786c71bc27e5b41dae7c7bbba23")
 set(MILCA_FORTNUM_REVISION "3872e2cf9053869bfe50d87a0485555f491dba36")
 set(MILCA_FORTIO_REVISION 32a486e1efa507503b456fe49be4b21e32832459)
+set(MILCA_FORTOPT_REVISION "a316766fffb4d7dd2cdf5f88186ccd0785c8ceac")
 set(FORTPLOT_BUILD_FORTARRAY_ADAPTER OFF CACHE BOOL "" FORCE)
 FetchContent_Declare(fortplot
     GIT_REPOSITORY https://github.com/lazy-fortran/fortplot.git
@@ -73,6 +74,11 @@ FetchContent_Declare(fortnum
     GIT_REPOSITORY https://github.com/lazy-fortran/fortnum.git
     GIT_TAG ${MILCA_FORTNUM_REVISION})
 FetchContent_MakeAvailable(fortnum)
+# FortOpt reuses the fortnum target above.
+FetchContent_Declare(fortopt
+    GIT_REPOSITORY https://github.com/lazy-fortran/fortopt.git
+    GIT_TAG ${MILCA_FORTOPT_REVISION})
+FetchContent_MakeAvailable(fortopt)
 add_library(milca_intervals INTERFACE)
 target_link_libraries(milca_intervals INTERFACE fortnum)
 # The pinned FortNum target does not yet register its geometric ODE module.
@@ -2476,6 +2482,7 @@ add_custom_target(milca_build_info
         "-DMILCA_BUILD_COMPILER=${CMAKE_Fortran_COMPILER_ID} ${CMAKE_Fortran_COMPILER_VERSION}"
         -DMILCA_FORTSYM_REVISION=${MILCA_FORTSYM_REVISION}
         -DMILCA_FORTNUM_REVISION=${MILCA_FORTNUM_REVISION}
+        -DMILCA_FORTOPT_REVISION=${MILCA_FORTOPT_REVISION}
         -DMILCA_FORTPLOT_REVISION=${MILCA_FORTPLOT_REVISION}
         -DMILCA_FORTIO_REVISION=${MILCA_FORTIO_REVISION}
         -DMILCA_FORTFEM_REVISION=${MILCA_FORTFEM_REVISION}
