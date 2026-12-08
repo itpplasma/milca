@@ -89,6 +89,8 @@ def run_info(d):
             m = re.search(r"stationary: p scale *([0-9.]+) status (\d+)[^\n]*indefinite +([TF])\s*$", log, re.M)
             if m:
                 info["saddle"] = m.group(3) == "T"
+    if not t.exists():
+        status = "missing"  # not run yet or killed before the end
     info["status"] = status
     info["solve_s"] = solve if solve is not None else info.get("wall_s")
     return info
@@ -156,7 +158,8 @@ def plot(case, runs, path):
     ax.set_ylabel("largest distance from reference (m)")
     ax.set_title(case)
     ax.grid(True, which="both", alpha=0.3)
-    ax.legend(fontsize=8)
+    if ax.lines:
+        ax.legend(fontsize=8)
     fig.tight_layout()
     fig.savefig(path, dpi=130)
     plt.close(fig)
