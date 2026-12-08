@@ -19,7 +19,7 @@ H=src/benchmarks/fixed-boundary-pareto; P=src/benchmarks/devices
 SIMSOPT=https://raw.githubusercontent.com/itpplasma/simsopt/631cbe7361927a4800691645b5cc86a9abeab95c/tests/test_files
 DESC=https://raw.githubusercontent.com/PlasmaControl/DESC/f2e006d1cc8e6ccb6055d552b967c49e1ed69129/desc/examples
 mkdir -p raw/vmec raw/desc raw/descin decks
-fetch() { curl -fsSL --retry 3 -o "$2" "$1"; }
+fetch() { $PYV -c "import sys, urllib.request; urllib.request.urlretrieve(sys.argv[1], sys.argv[2])" "$1" "$2"; }
 declare -A VMEC=([w7x_std]=W7-X_standard_configuration [precise_qa]=LandremanPaul2021_QA
     [precise_qh]=LandremanPaul2021_QH_reactorScale_lowres [li383]=li383_low_res
     [aries_cs_n3are]=n3are_R7.75B5.7_lowres)
