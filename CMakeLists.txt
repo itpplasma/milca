@@ -1709,6 +1709,21 @@ add_test(NAME equilibrium_nested_spline-fourier-tokamak-current COMMAND ${CMAKE_
     -P ${CMAKE_SOURCE_DIR}/test/check_nested_equilibrium.cmake)
 set_tests_properties(equilibrium_nested_spline-fourier-tokamak-current PROPERTIES
     ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
+# Prescribed current by the Legendre transform in iota (free_solver = 'trust'
+# at the default current_method, one trust-region solve of W_I) against the
+# iota loop (current_method = 'iota_loop') on the same deck:
+# raxis, wb, volume and edge iota to 1e-2 of the tolerances of
+# test_nested_equilibrium_app (edge iota to 1e-5, the loop's
+# current_tolerance), fixed and free boundary.
+add_test(NAME equilibrium_nested_spline-fourier-current-legendre COMMAND ${CMAKE_COMMAND}
+    -DAPP=$<TARGET_FILE:nested_equilibrium>
+    -DCHECK=$<TARGET_FILE:test_nested_equilibrium_app>
+    -DCONFIG=${CMAKE_SOURCE_DIR}/examples/nested-equilibrium/spline-fourier-tokamak-current.nml
+    -DWORK=${CMAKE_BINARY_DIR}/nested-equilibrium-spline-fourier-current-legendre
+    -DSCALE=1e-2
+    -P ${CMAKE_SOURCE_DIR}/test/check_nested_current_legendre.cmake)
+set_tests_properties(equilibrium_nested_spline-fourier-current-legendre PROPERTIES
+    ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
 # The spline-Fourier free boundary at its defaults (Nystrom exterior,
 # pressure balance, prescribed current) against the triangle-Fourier lane on
 # the same deck: one equilibrium.
