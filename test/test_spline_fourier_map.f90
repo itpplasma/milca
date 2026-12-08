@@ -17,6 +17,7 @@ module sf_map_test_force
         procedure :: constraint => spring_constraint
         procedure :: shift_parameter => spring_shift
         procedure :: energy => spring_energy
+        procedure :: energy_hessian => spring_stiffness
     end type
 contains
     subroutine spring_force(self, map, gradient, status)
