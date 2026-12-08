@@ -34,7 +34,7 @@ program nested_equilibrium
         sf_map_set_boundary, sf_map_initial, sf_map_solve, sf_map_report_t, sf_map_point, &
         sf_map_solve_stationary, &
         sf_map_integrals, sf_map_centroid_axis, sf_map_fold_check, SF_OK, SF_FOLDED, SF_R, SF_Z, &
-        SF_NOT_CONVERGED
+        SF_NOT_CONVERGED, SF_NO_MINIMUM
     use milca_flux_surface_boundary, only: flux_surface_boundary, flux_surface_report_t, &
         flux_surface_toroidal_flux, flux_surface_resample, FS_OK
     use milca_spline_fourier_trust, only: sf_trust_solve, sf_slice_boundary
@@ -497,6 +497,7 @@ contains
         type(sf_map_t) :: sf
         type(sf_map_report_t) :: sf_report
         real(dp) :: raxis_n(0:nmax), zaxis_n(0:nmax), current_edge, x(3), b(3), jac, fold_bound
+        character(16) :: count_text
         logical :: folded_map
         integer :: mp, nt, k
         if (chart /= 'cylindrical') &
@@ -565,12 +566,15 @@ contains
         end if
         if (stationary) then
             call sf_pressure_continuation(sf, sf_report, solve_status)
+            if (solve_status == SF_OK) print '(a,i0,a)', 'spline_fourier: stationary point with ', &
+                sf_report%negative, ' negative directions'
         else
             call sf_map_solve(sf, tolerance, max_iterations, sf_report, solve_status, &
                 verbose=sf_verbose())
         end if
         if (solve_status /= SF_OK) print '(a,i0)', 'spline_fourier: Newton status ', solve_status
         if (solve_status == SF_FOLDED) call fail('spline_fourier: the start map folds')
+        if (solve_status == SF_NO_MINIMUM) call fail(no_minimum(sf_report))
         if (prescribe_current) call sf_match_current(sf, sf_report, .false.)
         ! auto: without pressure and current the field inside is the coil
         ! field, so the boundary is its flux surface (B . n = 0), which near a
@@ -645,8 +649,19 @@ contains
             'Newton trials rejected because the map folds between quadrature points')
         call result%write('indefinite_steps', real(sf_report%indefinite_steps, dp), '1', &
             'stationary Newton steps on an indefinite Hessian (unstable directions)')
-        call result%write('hessian_indefinite', merge(1.0_dp, 0.0_dp, sf_report%indefinite), &
-            '1', '1 if the Hessian at the returned state has no Cholesky factor')
+        call result%write('hessian_indefinite', merge(1.0_dp, 0.0_dp, sf_report%negative > 0), &
+            '1', '1 if the Hessian at the returned state has negative directions')
+        call result%write('negative_directions', real(sf_report%negative, dp), '1', &
+            'negative eigenvalues of the exact Hessian of min_lambda W at the returned state'// &
+            ' (-1: not computed)')
+        if (stationary) then
+            write (count_text, '(i0)') sf_report%negative
+            call result%attribute('critical_point', 'stationary point with '// &
+                trim(count_text)//' negative directions')
+        else
+            call result%attribute('critical_point', trim(merge('minimum         ', &
+                'stationary point', sf_report%negative == 0)))
+        end if
         call result%write('fold_seconds', sf_report%fold_s, 's', 'fold checks of the trials')
         call result%write('energy_seconds', sf_report%energy_s, 's', 'energy, gradient, lambda')
         call result%write('hessian_seconds', sf_report%hessian_s, 's', 'Hessian assembly')
@@ -1310,19 +1325,20 @@ contains
 
     subroutine sf_pressure_continuation(sf, report, status)
         ! stationary = .true.: minimise at p = 0, then follow the branch of
-        ! stationary points to the full pressure by Newton on g = 0
-        ! (sf_map_solve_stationary). A finite-pressure state that is a saddle
-        ! of W (Mercier-unstable decks) is kept instead of being left along
-        ! its unstable directions. Each stage starts from the secant predictor
-        ! of the last two states and may take 25 Newton steps to 1e-6 (the
-        ! final one to the tolerance); the pressure
-        ! step halves on a failed stage and doubles (up to 1/4) after a fast one.
+        ! stationary points g(y(s), s) = 0 of p = s p_deck to s = 1 by Newton
+        ! on g = 0 (sf_map_solve_stationary). A finite-pressure state that is
+        ! a saddle of W (Mercier-unstable decks) is kept instead of being left
+        ! along its unstable directions. Each stage starts from the exact
+        ! tangent predictor y + ds dy/ds of the last state and may take 25
+        ! Newton steps to 1e-6 (the final one to the tolerance). The pressure
+        ! step halves on a failed stage and doubles (up to 1/4) after a fast
+        ! one. report%negative is the inertia at the returned state.
         type(sf_map_t), intent(inout) :: sf
         type(sf_map_report_t), intent(out) :: report
         integer, intent(out) :: status
         type(sf_map_report_t) :: stage
-        real(dp), allocatable :: p0(:), y0(:, :, :), yprev(:, :, :)
-        real(dp) :: scale, step, gref, last_step, next, tol
+        real(dp), allocatable :: p0(:), y0(:, :, :), tangent(:, :, :), tangent0(:, :, :)
+        real(dp) :: scale, step, gref, next, tol
         p0 = sf%pres
         sf%pres = 0
         call sf_map_solve(sf, tolerance, max_iterations, report, status, verbose=sf_verbose())
@@ -1333,22 +1349,32 @@ contains
             sf%pres = p0
             return
         end if
-        scale = 0; step = 0.125_dp; last_step = 0
-        yprev = sf%y
+        allocate (tangent, mold=sf%y)
+        ! the tangent at p = 0 from the converged minimum
+        call sf_map_solve_stationary(sf, tolerance, max_iterations, stage, status, &
+            reference_gradient=gref, pressure_rate=p0, tangent=tangent)
+        if (status /= SF_OK) then
+            sf%pres = p0
+            return
+        end if
+        scale = 0; step = 0.125_dp
         do while (scale < 1)
             y0 = sf%y
+            tangent0 = tangent
             next = min(1.0_dp, scale + step)
-            if (last_step > 0) sf%y = y0 + (next - scale)/last_step*(y0 - yprev)
+            sf%y = y0 + (next - scale)*tangent0
             sf%pres = next*p0
             ! intermediate stages only have to stay on the branch
             tol = merge(tolerance, max(tolerance, 1e-6_dp), next >= 1)
             call sf_map_solve_stationary(sf, tol, min(max_iterations, 25), stage, status, &
-                reference_gradient=gref, verbose=sf_verbose())
-            if (status == SF_FOLDED .and. last_step > 0) then
+                reference_gradient=gref, verbose=sf_verbose(), pressure_rate=p0, &
+                tangent=tangent)
+            if (status == SF_FOLDED) then
                 ! the predictor folds: restart the stage from the last state
                 sf%y = y0
                 call sf_map_solve_stationary(sf, tol, min(max_iterations, 25), stage, &
-                    status, reference_gradient=gref, verbose=sf_verbose())
+                    status, reference_gradient=gref, verbose=sf_verbose(), &
+                    pressure_rate=p0, tangent=tangent)
             end if
             report%iterations = report%iterations + stage%iterations
             report%factorizations = report%factorizations + stage%factorizations
@@ -1359,17 +1385,20 @@ contains
             report%hessian_s = report%hessian_s + stage%hessian_s
             report%factor_s = report%factor_s + stage%factor_s
             report%fold_s = report%fold_s + stage%fold_s
-            print '(a,f8.5,a,i0,a,i0,a,i0,a,l2)', 'spline_fourier stationary: p scale', &
+            print '(a,f8.5,a,i0,a,i0,a,i0,a,i0)', 'spline_fourier stationary: p scale', &
                 next, ' status ', status, '  Newton ', stage%iterations, &
-                '  indefinite steps ', stage%indefinite_steps, '  indefinite', stage%indefinite
+                '  indefinite steps ', stage%indefinite_steps, '  negative directions ', &
+                stage%negative
             if (status == SF_OK) then
-                yprev = y0; last_step = next - scale
                 scale = next
                 report%energy = stage%energy; report%gradient = stage%gradient
                 report%indefinite = stage%indefinite
+                report%negative = stage%negative
+                report%inertia_reliable = stage%inertia_reliable
                 if (stage%iterations <= 8) step = min(0.25_dp, 2*step)
             else
                 sf%y = y0
+                tangent = tangent0
                 step = step/2
                 if (step < 1.0_dp/1024) exit
             end if
@@ -1378,6 +1407,18 @@ contains
         sf%pres = p0
         if (scale < 1) status = SF_NOT_CONVERGED
     end subroutine
+
+    function no_minimum(report) result(reason)
+        ! the minimiser's diagnosis (sf_map_solve): no minimum, with the
+        ! negative directions of the exact Hessian where it stopped
+        type(sf_map_report_t), intent(in) :: report
+        character(:), allocatable :: reason
+        character(16) :: k
+        write (k, '(i0)') report%negative
+        reason = 'spline_fourier: no minimum, '//trim(k)//' negative directions'
+        if (report%negative == 0) reason = reason//', the Newton step folds the map'
+        reason = reason//' (stationary = .true. solves for the stationary point)'
+    end function
 
     logical function sf_verbose()
         integer :: length

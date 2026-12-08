@@ -127,6 +127,8 @@ Cholesky or a rejected ratio test with the predicted decrease
 $-\tfrac12g^Td+\tfrac12\delta\,d^T\mathrm{diag}(H)d$ (`inertia_newton_t`).
 Stop at $|g|\le\mathrm{tol}\,|g_0|$, or after three steps inside the
 roundoff band of $W$ with $|g|\le\mathrm{tol}^{1/2}|g_0|$ (the valley).
+The stopped state is a minimum only where the reduced Hessian is positive
+definite ([unstable decks](#unstable-decks)).
 
 **Folds.** $J=R\,(R_\rho Z_\theta-R_\theta Z_\rho)$ is a polynomial of degree $3p-1$ in $\rho$ on each element (and $J/\rho$ on the first), so its values at $3p$ Chebyshev nodes give its Bernstein coefficients $\beta_j$ and
 
@@ -507,28 +509,73 @@ $S\,\delta c=-(g_c+F)+H_{cu}H_{uu}^{-1}g_u$, then
 $\delta u=-H_{uu}^{-1}(g_u+H_{uc}\delta c)$. Column $c$ of $H_{uc}$ is the
 assembly of $\partial_v\partial_q\tilde w\,\partial_cq$ like a gradient.
 
-## Stationary solve
+## Unstable decks
 
-A minimiser leaves a smooth nested state that is a saddle of $W$ (a
-Mercier-unstable deck once the resolution admits the unstable directions).
-`stationary = .true.` follows the branch of stationary points instead:
+A deck whose nested state is ideal-unstable has no energy minimum near it:
+the minimiser leaves the state along its unstable directions once the
+resolution admits them, and $W$ falls with every refinement (heliotron
+$\beta=10\,\%$, NCSX beyond $s\approx0.45$). The number of unstable
+directions is the inertia of the reduced Hessian
+$H_r=A-BC^{-1}B^T$ of $\min_\lambda W$ over the free $R$, $Z$
+coefficients, $A$, $B$, $C$ the blocks of the exact Hessian $K$ in $(R,Z)$
+and the harmonic $\lambda$. $C$ is positive definite (Cholesky), so by
+Haynsworth's inertia additivity
 
-1. minimise at $p=0$;
-2. raise $p\to\sigma p$ in steps $\Delta\sigma\le1/4$ (first $1/8$), each
-   started from the secant predictor of the last two states;
-3. at each $\sigma$, Newton on $\nabla W=0$: $H\,d=-g$ by band Cholesky
-   while $H$ is positive definite and by band LU otherwise, line search on
-   $\lvert g\rvert$ and the fold check; intermediate stages to
-   $\lvert g\rvert\le10^{-6}g_0$ in at most 25 steps, the last to the
-   tolerance;
-4. a failed stage halves $\Delta\sigma$, a stage of at most 8 steps doubles it.
+$$\mathrm{In}(K)=\mathrm{In}(C)+\mathrm{In}(H_r),\qquad k=n_-(H_r)=n_-(K). \tag{U1}$$
 
-`hessian_indefinite` and `indefinite_steps` report whether the returned state
-and the path were saddles. The stationary solve needs the harmonic
-$\lambda$: the spline $\lambda$ leaves the relabelling direction with zero
-curvature, and the undamped step along it is undefined. The triangle-Fourier mode
-takes the same continuation (`tri_pressure_continuation`). It is limited to
-a fixed boundary.
+$K$ is factored as $P^TDKDP=LB_dL^T$ by the sparse Bunch–Kaufman
+$LDL^T$ of FortSparse ($1\times1$ and $2\times2$ pivots, natural order,
+which keeps the band), $D=\mathrm{diag}(\max_j|K_{ij}|)^{-1/2}$. $DKD$ is
+congruent to $K$, so $k$ is the number of negative eigenvalues of $B_d$
+(Sylvester), each compared with its rounding threshold. The axis and
+boundary conditions are eliminated by the regular basis (7), so $k$ is the
+count on the constraint null space. Free-boundary gauge and slice rows are
+not covered.
+
+**Minimiser.** By the second-order conditions (Nocedal and Wright,
+Theorems 2.3 and 2.4) a stationary state is a minimum when $H_r$ is
+positive definite there. The Cholesky factor of the last Newton step at
+$\delta=0$ certifies that, and where it failed, $k$ is computed at the
+returned state. $k>0$ ends the run with "no minimum, $k$ negative
+directions". Three accepted steps inside the roundoff band of $W$ with
+$|g|>\mathrm{tol}^{1/2}|g_0|$ end it the same way with $k$ there, instead of
+raising $\delta$ without end. $k=0$ is reported as no minimum when the
+undamped Newton step folds the map, else as not converged.
+
+**Stationary solve.** `stationary = .true.` follows the branch
+$g(y(s),s)=0$ of $p=s\,p_\mathrm{deck}$ from the minimum at $s=0$:
+
+1. raise $s$ in steps $\Delta s\le1/4$ (first $1/8$), each started from the
+   exact tangent predictor $y+\Delta s\,\dot y$. $W$ is affine in $p$ and
+   $p$ does not enter $\lambda$, so
+   $$\partial_sg=g(y;p_\mathrm{deck})-g(y;0),\qquad K\,(\dot y,\dot\lambda)=-(\partial_sg,0) \tag{U2}$$
+   hold exactly, with the factor of the converged state;
+2. at each $s$, Newton on $g=0$: $K(d,d_\lambda)=-(g,0)$ with the
+   $LDL^T$ factor. $\nabla\tfrac12|g|^2=H_rg$, so $g^TH_rd=-|g|^2<0$ and
+   $d$ is a descent direction of the merit $\tfrac12|g|^2$ for any inertia
+   (Nocedal and Wright, sec. 11.2). Backtracking to
+   $|g(t)|\le(1-10^{-4}t)|g|$ and the fold check globalise it.
+   Intermediate stages stop at $|g|\le10^{-6}g_0$ in at most 25 steps, the
+   last at the tolerance;
+3. a failed stage halves $\Delta s$, a stage of at most 8 steps doubles it.
+
+The result is labelled a stationary point with $k$ negative directions
+(`negative_directions`, `critical_point`), never a minimum. The stationary
+solve needs the harmonic $\lambda$: the spline $\lambda$ leaves the
+relabelling direction with zero curvature, and the undamped step along it
+is undefined. The triangle-Fourier mode takes its own continuation
+(`tri_pressure_continuation`). It is limited to a fixed boundary.
+
+**Known saddle.** A circular tokamak ($R_0=1$ m, $a=0.3$ m) with
+$\iota=-2$ on every surface and $p=10^5(1-s)$ Pa
+(`examples/nested-equilibrium/spline-fourier-saddle.nml`): $(m,n)=(1,2)$
+displacements have $k\cdot B=0$ everywhere, so field-line bending does not
+oppose the pressure drive. The energy is invariant under rotation in
+$\varphi$, so the axisymmetric equilibrium is stationary for the 3D map.
+With 8 elements, $m\le4$, $n\le2$ the minimiser stops with "no minimum, 2
+negative directions", and the stationary solve returns $W$ of the map
+without toroidal modes to $10^{-16}$ with $k=2$, the count of negative
+eigenvalues of the dense $H_r$.
 
 ## Reference solutions
 
