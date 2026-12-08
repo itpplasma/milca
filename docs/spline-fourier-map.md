@@ -142,6 +142,44 @@ $$F+\mu B,\qquad B=\sum_q w_q\,(-\log J_q), \tag{20}$$
 
 with $F$ the free-boundary energy and $q$ the points of (19), the $3p$ Chebyshev nodes and the outer end of every element on its angular grid, $w_q$ the element width over $3p+1$ times the angular weight. Stage $k$ starts with $\mu_k|\nabla B|=t_k|\nabla F|$ and ends at $|\nabla(F+\mu_kB)|\le t_k|\nabla F|$, both gradients taken at the start, with $t_1=10^{-1}$ and $t_{k+1}=\min(t_k/10,\,t_k^{3/2})$. The last stage has $\mu=0$, so the returned state minimises $F$ itself. $B$ is finite wherever (19) passes, and $-\log J$ with its exact gradient and Hessian comes from `gen/gen_spline_fourier_map.f90`.
 
+## Prescribed current
+
+With a prescribed enclosed toroidal current $I_*(\rho)$ (`prescribe_current`,
+`free_solver = 'trust'`, harmonic $\lambda$), $\chi_r=\iota\Phi'/2\pi$ at the
+radial points $\rho_r$ of (9) becomes an unknown next to $\lambda$. The
+pointwise leaves (`gen/gen_spline_fourier_map.f90`, proved there) are
+
+$$\frac{\partial w}{\partial\chi}=\frac{(DX\,b)\cdot(DX\,e_\theta)}{\mu_0J}=\frac{B\cdot X_\theta}{\mu_0},\qquad \frac{\partial^2w}{\partial v_i\partial v_j}=\frac{(DX\,\partial_{v_i}b)\cdot(DX\,\partial_{v_j}b)}{\mu_0J},\quad v=(\lambda_\theta,\lambda_\varphi,\chi), \tag{21}$$
+
+so $W_h$ is a convex quadratic in $(\lambda,\chi)$ with $\partial^2W_h/\partial\chi_r^2=w_r\Delta\sum_{ij}|X_\theta|^2/(\mu_0J)>0$. By (9) and (21), with $\Delta=4\pi^2/(n_\theta n_\varphi)$,
+
+$$\frac{\partial W_h}{\partial\chi_r}=w_r\,\frac{2\pi}{\mu_0}\,\Big\langle\oint B\cdot X_\theta\,d\theta\Big\rangle_\varphi=w_r\,2\pi\,\frac{\mu_{0,\mathrm{SI}}}{\mu_0}\,I(\rho_r), \tag{22}$$
+
+$\langle\cdot\rangle_\varphi$ the mean over the planes of the grid and $I$ in A as in `sf_map_enclosed_current`. The Legendre transform in $\iota$
+
+$$W_I(x)=\min_{\lambda,\chi}\Big[W_h(x,\lambda,\chi)-\sum_r w_r\,2\pi\,\frac{\mu_{0,\mathrm{SI}}}{\mu_0}\,I_*(\rho_r)\,\chi_r\Big] \tag{23}$$
+
+is stationary in $\chi_r$ exactly where $I(\rho_r)=I_*(\rho_r)$, and its minimiser is one positive definite solve, the corner of (18) extended by $\chi$ (diagonal $\chi\chi$ block). By the envelope theorem $\nabla_xW_I=\partial_xW_h$, and its Hessian is (18) with the border $B$ of $n\times(n_\mathrm{mode}+n_\mathrm{rad})$:
+
+$$B_{g,n_\mathrm{mode}+r}=\frac{\partial^2W_h}{\partial x_g\,\partial\chi_r},\qquad \nabla^2W_I=A-BC^{-1}B^T. \tag{24}$$
+
+The fixed boundary is one trust-region solve of $W_I$ (`sf_trust_solve` without a boundary term), the free boundary one solve of $W_I-W_v$ at the circulation $\mu_{0,\mathrm{SI}}I_*(1)$: no $\iota$ loop, no circulation passes. Between the radial points $\iota$ is the cubic Hermite in $s$ through $\chi_r/\Phi'_r$ (`current_iota`).
+
+With `prescribe_current` and `free_solver = 'trust'`, $W_I$ is the default (`current_method = 'legendre'`). `current_method = 'iota_loop'` runs the $\iota$ loop (`sf_match_current`) instead: Broyden's method on $\iota$ at `iota_nodes` surfaces, with the map solved again at fixed $\iota$ in every step. `free_solver = 'newton'` always runs the loop.
+
+| deck, 16 threads | $\iota$ loop | $W_I$, trust region | $\Delta r_\mathrm{axis}$ | $\Delta W_B/W_B$ | $\Delta\iota_\mathrm{edge}$ |
+|---|---|---|---|---|---|
+| `spline-fourier-tokamak-current` | 0.56 s | 0.43 s | $1\times10^{-8}$ m | $9\times10^{-9}$ | $9\times10^{-7}$ |
+| `qi-nfp2-current-free`, map modes 6, 4, 8 elements | 16.2 s | 14.0 s | $2.1\times10^{-4}$ m | $1.3\times10^{-6}$ | $1.7\times10^{-2}$ |
+
+The $\iota$ loop matches $I$ in the plane $\varphi=0$ only. On the QI deck the
+solved state carries 1.0 kA through the mean plane at $\rho=0.95$ while
+$I(\varphi=0)\approx0$, and the state of (23) carries $8\times10^{-6}$ A in
+the mean and $-1.0$ kA at $\varphi=0$: the harmonic $\lambda$ satisfies
+$j^\rho=0$ only weakly. With the loop on the plane mean both agree to
+$2\times10^{-6}$ m in the axis, $5\times10^{-9}$ in $W_B$ and $2\times10^{-5}$ in
+the edge $\iota$ (the loop's polynomial $\iota$ on 8 surfaces).
+
 ## GVEC conventions
 
 GVEC's $\zeta=-\varphi$, so a GVEC Fourier mode $(m,n_G)$ is $(m,-n_G/N)$ here, an
