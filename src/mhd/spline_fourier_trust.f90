@@ -10,7 +10,7 @@ module milca_spline_fourier_trust
     !! boundary slot as gauge variables z of a frozen reference boundary,
     !! y_b = y_ref + P z, P the null space of the relabelling rows there
     !! (sf_gauge_basis). The model Hessian is the exact Hessian of W reduced
-    !! over lambda plus the symmetric part of the boundary stiffness.
+    !! over lambda plus the exact Hessian of e (energy_hessian).
     !!
     !! slice: the boundary coefficients are free and the angle is fixed by
     !! the stationarity of the spectral width, c_j = dM/d eta_j = 0 for the
@@ -707,7 +707,7 @@ contains
             end do
         end if
         allocate (hb(2*self%nm, 2*self%nm))
-        call self%boundary%stiffness(self%map, hb, st)
+        call self%boundary%energy_hessian(self%map, hb, st)
         if (st /= SF_OK) return
         do j = 1, 2*self%nm
             gj = sf_map_dof(self%map, self%map%nbasis, mod(j - 1, self%nm) + 1, &
@@ -715,8 +715,7 @@ contains
             do i = 1, 2*self%nm
                 gi = sf_map_dof(self%map, self%map%nbasis, mod(i - 1, self%nm) + 1, &
                     merge(SF_R, SF_Z, i <= self%nm))
-                if (gi >= gj) self%ab(1 + gi - gj, gj) = self%ab(1 + gi - gj, gj) &
-                    + 0.5_dp*(hb(i, j) + hb(j, i))
+                if (gi >= gj) self%ab(1 + gi - gj, gj) = self%ab(1 + gi - gj, gj) + hb(i, j)
             end do
         end do
         allocate (gdummy(self%n)); gdummy = 0
