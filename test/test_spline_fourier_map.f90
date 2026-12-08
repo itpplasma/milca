@@ -16,6 +16,7 @@ module sf_map_test_force
         procedure :: parameter_terms => spring_parameter
         procedure :: constraint => spring_constraint
         procedure :: shift_parameter => spring_shift
+        procedure :: energy => spring_energy
     end type
 contains
     subroutine spring_force(self, map, gradient, status)
@@ -31,6 +32,31 @@ contains
         end do
         gradient(map%nbasis, self%k1, SF_R) = gradient(map%nbasis, self%k1, SF_R) &
             + self%a*self%p + self%b*self%p**2
+        status = SF_OK
+    end subroutine
+
+    subroutine spring_energy(self, map, value, status, gradient)
+        ! sum over the free boundary coefficients of -g0 (y - y0) + kappa
+        ! (y - y0)^2/2, plus (a p + b p^2)(y - y0) on R(m 1, n 0): its
+        ! gradient is spring_force's addition and its Hessian spring_stiffness
+        class(spring_t), intent(inout) :: self
+        type(sf_map_t), intent(in) :: map
+        real(dp), intent(out) :: value
+        integer, intent(out) :: status
+        real(dp), intent(out), optional :: gradient(:)
+        real(dp) :: dy(map%nmode, 2)
+        integer :: f
+        dy = map%y(map%nbasis, :, SF_R:SF_Z) - self%y0
+        do f = SF_R, SF_Z
+            where (map%fixed(map%nbasis, :, f)) dy(:, f) = 0
+        end do
+        value = sum(-self%g0*dy + 0.5_dp*self%kappa*dy**2) &
+            + (self%a*self%p + self%b*self%p**2)*dy(self%k1, SF_R)
+        if (present(gradient)) then
+            gradient = [-self%g0(:, 1) + self%kappa*dy(:, 1), -self%g0(:, 2) + self%kappa*dy(:, 2)]
+            gradient(self%k1) = gradient(self%k1) + self%a*self%p + self%b*self%p**2
+            where ([map%fixed(map%nbasis, :, SF_R), map%fixed(map%nbasis, :, SF_Z)]) gradient = 0
+        end if
         status = SF_OK
     end subroutine
 
@@ -93,7 +119,9 @@ program test_spline_fourier_map
     !    the minimiser's state;
     ! 8. the free-boundary angle remap restores the reference spacing;
     ! 9. the free-boundary Newton converges with a bordered parameter whose
-    !    own correction raises the merit.
+    !    own correction raises the merit;
+    ! 10. the free-boundary trust-region Newton (fortopt) on the energy W + e
+    !    ends where its gradient vanishes, quadratically.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_spline_fourier_map, only: sf_relaxed_status, sf_map_report_t, SF_BAD_INPUT, &
         SF_NOT_CONVERGED, SF_FOLDED
@@ -101,9 +129,12 @@ program test_spline_fourier_map
         sf_map_set_boundary, sf_map_initial, sf_map_energy, sf_map_hessian, sf_map_dof, &
         sf_map_eliminate_lambda, sf_map_point, sf_map_solve, sf_map_report_t, SF_OK, &
         SF_LAMBDA, sf_map_fold_check, sf_map_solve_stationary, sf_map_compose, sf_map_set_gauge, &
+        sf_gauge_basis, &
         sf_gauge_retract, sf_gauge_quality
     use milca_ideal_seed_3d, only: toroidal_profile_t
     use sf_map_test_force, only: spring_t
+    use milca_spline_fourier_trust, only: sf_trust_solve
+    use fortopt_trust_region, only: trust_region_options_t, trust_region_result_t, TR_CONVERGED
     implicit none
     real(dp), parameter :: pi = acos(-1.0_dp)
     type(sf_map_t) :: map, probe, fm
@@ -145,6 +176,7 @@ program test_spline_fourier_map
     call check_relaxed_status()
     call check_relabel()
     call check_bordered()
+    call check_trust()
     if (failures > 0) error stop 'spline-Fourier map consistency'
 contains
 
@@ -317,6 +349,77 @@ contains
         call verdict('bordered Newton status (0: converged)', real(status, dp), 0.0_dp)
         call verdict('bordered: |1 - p|', abs(1 - spring%p), 1e-8_dp)
     end subroutine
+
+    subroutine check_trust()
+        ! The spring of check_bordered at a fixed parameter p = 1, whose energy
+        ! is exact: the trust-region solve of W + e (sf_trust_solve) ends where
+        ! the gradient vanishes on the interior and, projected on the frozen
+        ! gauge of the start boundary, on the boundary, computed here from
+        ! sf_map_energy and spring_energy; and it converges quadratically.
+        type(spring_t) :: spring
+        type(sf_map_report_t) :: report
+        type(sf_map_t) :: start
+        type(trust_region_options_t) :: opt
+        type(trust_region_result_t) :: res
+        real(dp), allocatable :: g(:, :, :), ab(:, :), border(:, :), corner(:, :)
+        real(dp), allocatable :: gb(:), gb0(:)
+        real(dp) :: w, ginterior, gboundary
+        integer :: k, n, kd
+        call setup(.true.)
+        call sf_map_solve(map, 1e-12_dp, 100, report, status)
+        map%fixed(map%nbasis, :, 1:2) = .false.
+        map%fixed(map%nbasis, 1, 2) = .true.
+        allocate (g(map%nbasis, map%nmode, 3))
+        call sf_map_energy(map, w, status, gradient=g)
+        spring%g0 = g(map%nbasis, :, 1:2); spring%y0 = map%y(map%nbasis, :, 1:2)
+        n = map%nbasis*map%nband*map%nmode; kd = (map%degree + 1)*map%nband*map%nmode - 1
+        allocate (ab(kd + 1, n), border(n, map%nmode), corner(map%nmode, map%nmode))
+        call sf_map_hessian(map, ab, .false., border, corner)
+        spring%kappa = 10*maxval(abs(ab(1, n - map%nband*map%nmode + 1:)))
+        do k = 1, map%nmode
+            if (map%m(k) == 1 .and. map%n(k) == 0) spring%k1 = k
+        end do
+        spring%a = 1e-2_dp*spring%kappa; spring%b = 0; spring%p = 1
+        start = map
+        gb0 = projected_gradient(map, spring, start)
+        opt%relative_tolerance = 1e-12_dp
+        call sf_trust_solve(map, spring, opt, res, status)
+        gb = projected_gradient(map, spring, start)
+        call sf_map_energy(map, w, status, gradient=g)
+        ginterior = maxval(abs(g(:map%nbasis - 1, :, 1:2)))
+        gboundary = maxval(abs(gb))
+        print '(a,i0,a,i0,a,i0,a,2es10.2)', '  trust region: status ', res%status, ', iterations ', &
+            res%iterations, ', rejected ', res%rejected, ', |g| interior, P^T g boundary ', &
+            ginterior, gboundary
+        call verdict('trust: status (0: converged)', real(res%status, dp), 0.0_dp)
+        call verdict('trust: iterations above 6', real(res%iterations - 6, dp), 0.0_dp)
+        call verdict('trust: |g| interior and P^T g boundary over P^T g at the start', &
+            max(ginterior, gboundary)/maxval(abs(gb0)), 1e-9_dp)
+    end subroutine
+
+    function projected_gradient(mp, sp, start) result(out)
+        ! gradient of W + e at mp on the boundary, projected on the gauge
+        ! variables P^T of the start boundary
+        type(sf_map_t), intent(in) :: mp, start
+        type(spring_t), intent(inout) :: sp
+        real(dp), allocatable :: out(:), g(:, :, :), ge(:), tg(:, :), gb(:)
+        integer, allocatable :: gidx(:)
+        real(dp) :: w, e
+        integer :: i, q, k, f, slot, keep, st
+        allocate (g(mp%nbasis, mp%nmode, 3), ge(2*mp%nmode))
+        call sf_map_energy(mp, w, st, gradient=g)
+        call sp%energy(mp, e, st, gradient=ge)
+        call sf_gauge_basis(start, tg, gidx, keep)
+        allocate (gb(size(gidx)))
+        do i = 1, size(gidx)
+            q = gidx(i) - 1
+            k = mod(q, mp%nmode) + 1
+            f = mod(q/mp%nmode, mp%nband) + 1
+            slot = q/(mp%nmode*mp%nband) + 1
+            gb(i) = g(slot, k, f) + ge(merge(k, mp%nmode + k, f == 1))
+        end do
+        out = matmul(transpose(tg(:, 1:keep)), gb)
+    end function
 
     subroutine verdict(label, value, tolerance)
         character(*), intent(in) :: label
