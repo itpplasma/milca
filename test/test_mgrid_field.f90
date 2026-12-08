@@ -10,11 +10,13 @@ program test_mgrid_field
     ! grid scaled by EXTCUR alone, unresolved harmonics zero, and rejection
     ! of points outside the grid; no coil found in the vacuum field and a
     ! current sheet found where it is; the Cartesian field gradient against
-    ! central differences of the field.
+    ! central differences of the field; the spline through the grid nodes
+    ! and its second derivatives continuous across the node planes, where
+    ! those of the local interpolant jump.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_mgrid_file, only: mgrid_t, mgrid_read, mgrid_write
     use milca_ideal_fb_mgrid, only: mgrid_basis_t, mgrid_basis_init, mgrid_current_nodes
-    use milca_spline_fourier_free_boundary, only: sf_mgrid_field_t
+    use milca_spline_fourier_free_boundary, only: sf_mgrid_field_t, sf_mgrid_field_set_currents
     implicit none
     real(dp), parameter :: pi = acos(-1.0_dp), r0 = 1.5_dp
     real(dp), parameter :: wire_r = 1.5_dp, wire_phi = 2*pi*17.5_dp/72
@@ -52,6 +54,7 @@ program test_mgrid_field
     call field_jacobian_check()
     call coil_passage()
     call few_planes()
+    call spline_nodes_and_continuity()
     print '(a)', 'mgrid field basis: order, harmonics, scaling and bounds verified'
 contains
     pure real(dp) function frac(x)
@@ -191,7 +194,8 @@ contains
         call mgrid_basis_init(field%basis, grid%b, nfp, grid%rmin, grid%rmax, grid%zmin, &
             grid%zmax, grid%unit_scale(), 5, st)
         if (st /= 0) error stop 'basis init'
-        field%extcur = [0.7_dp, -1.3_dp, 2.1_dp]
+        call sf_mgrid_field_set_currents(field, [0.7_dp, -1.3_dp, 2.1_dp], st)
+        if (st /= 0) error stop 'interpolant'
         do q = 1, npoint
             do s = 1, 4
                 phi = 2*pi*(s - 0.43_dp + 0.31_dp*frac(0.3819660113_dp*q))/(4*nfp)
@@ -246,7 +250,9 @@ contains
         ! Field of a straight wire along Z at R = 1.5 m, between two planes.
         ! The circle through the points, R = 1.512 m, passes it at 12 mm, so
         ! the toroidal Fourier series at fixed (R, Z) does not converge. The
-        ! interpolant must be local in phi (degree 5, 41^2 nodes, 72 planes).
+        ! local interpolant (degree 5, 41^2 nodes, 72 planes) stays exact
+        ! along phi; the spline carries the unresolved wire 18 planes along
+        ! phi (1.6e-4).
         integer, parameter :: nr = 41, np = 72
         type(mgrid_t) :: grid
         type(sf_mgrid_field_t) :: field
@@ -271,7 +277,9 @@ contains
         call mgrid_basis_init(field%basis, grid%b, 1, grid%rmin, grid%rmax, grid%zmin, &
             grid%zmax, grid%unit_scale(), 5, st)
         if (st /= 0) error stop 'coil passage: basis init'
-        field%extcur = [1.0_dp]
+        call sf_mgrid_field_set_currents(field, [1.0_dp], st)
+        if (st /= 0) error stop 'coil passage: interpolant'
+        field%local = .true.
         do i = 1, 5
             phi = wire_phi + 0.7_dp + 0.9_dp*i
             x(:, i) = [1.512_dp*cos(phi), 1.512_dp*sin(phi), 0.1_dp]
@@ -282,6 +290,70 @@ contains
         err = maxval(abs(b - want))/maxval(abs(want))
         print '(a,es10.3)', 'coil passage at 12 mm: field error ', err
         if (err > 1.0e-5_dp) error stop 'coil passage: the field is polluted along phi'
+    end subroutine
+
+    subroutine spline_nodes_and_continuity()
+        ! Degree 5, 24^2 nodes, 30 planes, all groups at distinct currents:
+        ! the spline reproduces the summed node values, and the jump of its
+        ! Cartesian second derivatives across a node plane in R, phi and Z
+        ! (points 2e-9 of a cell apart) is O(1e-9) of max |d2B/dx2|; that of
+        ! the local interpolant is the change of its stencil.
+        type(mgrid_t) :: grid
+        type(sf_mgrid_field_t) :: field
+        real(dp) :: x(3, 6), b(3, 6), j(3, 3, 6), h(3, 3, 3, 6), u(3), step(3), want(3), bc(3)
+        real(dp) :: node_err, jump(2), scale
+        integer :: st, i, jj, l, side, dir, pass
+        integer, parameter :: nr = 24, planes = 30
+        call synthetic(grid, nr, 'S', 1.0_dp, planes=planes)
+        call mgrid_basis_init(field%basis, grid%b, nfp, grid%rmin, grid%rmax, grid%zmin, &
+            grid%zmax, grid%unit_scale(), 5, st)
+        if (st /= 0) error stop 'spline: basis init'
+        call sf_mgrid_field_set_currents(field, [0.7_dp, -1.3_dp, 2.1_dp], st)
+        if (st /= 0) error stop 'spline: interpolant'
+        step = [(grid%rmax - grid%rmin)/(nr - 1), 2*pi/(nfp*planes), &
+            (grid%zmax - grid%zmin)/(nr - 1)]
+        node_err = 0; scale = 0
+        do l = 1, planes, 7
+            do jj = 1, nr, 5
+                do i = 1, nr, 5
+                    u = [grid%rmin + (i - 1)*step(1), (l - 1)*step(2), grid%zmin + (jj - 1)*step(3)]
+                    x(:, 1) = [u(1)*cos(u(2)), u(1)*sin(u(2)), u(3)]
+                    call field%field(x(:, 1:1), b(:, 1:1), st)
+                    if (st /= 0) error stop 'spline: field at a node'
+                    bc = [b(1, 1)*cos(u(2)) + b(2, 1)*sin(u(2)), -b(1, 1)*sin(u(2)) &
+                        + b(2, 1)*cos(u(2)), b(3, 1)]
+                    want = matmul(grid%b(:, i, jj, l, :), [0.7_dp, -1.3_dp, 2.1_dp])
+                    node_err = max(node_err, maxval(abs(bc - want)))
+                    scale = max(scale, maxval(abs(want)))
+                end do
+            end do
+        end do
+        node_err = node_err/scale
+        do pass = 1, 2
+            field%local = pass == 2
+            jump(pass) = 0
+            do dir = 1, 3
+                do side = 1, 2
+                    ! across the node plane 11 (R, Z) or 9 (phi), off the others
+                    u = [grid%rmin + 10.37_dp*step(1), 8.41_dp*step(2), grid%zmin + 12.63_dp*step(3)]
+                    u(dir) = merge(grid%rmin + 10*step(1), merge(8*step(2), &
+                        grid%zmin + 10*step(3), dir == 2), dir == 1) &
+                        + (2*side - 3)*1.0e-9_dp*step(dir)
+                    x(:, 2*dir + side - 2) = [u(1)*cos(u(2)), u(1)*sin(u(2)), u(3)]
+                end do
+            end do
+            call field%field_jacobian(x, b, j, st, h)
+            if (st /= 0) error stop 'spline: second derivatives'
+            do dir = 1, 3
+                jump(pass) = max(jump(pass), maxval(abs(h(:, :, :, 2*dir) - h(:, :, :, 2*dir - 1))))
+            end do
+            jump(pass) = jump(pass)/maxval(abs(h))
+        end do
+        print '(a,es10.3,a,2es10.3)', 'spline: node values ', node_err, &
+            ', jump of d2B/dx2 across node planes (spline, local) ', jump
+        if (node_err > 1.0e-12_dp) error stop 'spline: node values'
+        if (jump(1) > 1.0e-7_dp) error stop 'spline: second derivatives jump'
+        if (jump(2) < 1.0e3_dp*jump(1)) error stop 'spline: continuity check does not separate'
     end subroutine
 
     pure subroutine wire(x, b)
@@ -319,7 +391,8 @@ contains
             call mgrid_basis_init(field%basis, grid%b, 1, grid%rmin, grid%rmax, grid%zmin, &
                 grid%zmax, grid%unit_scale(), 5, st)
             if (st /= 0) error stop 'few planes: basis init'
-            field%extcur = [1.0_dp]
+            call sf_mgrid_field_set_currents(field, [1.0_dp], st)
+            if (st /= 0) error stop 'few planes: interpolant'
             do i = 1, 3
                 phi = 0.3_dp + 2.0_dp*i
                 x(:, i) = [1.47_dp*cos(phi), 1.47_dp*sin(phi), 0.13_dp]

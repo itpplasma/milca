@@ -25,13 +25,19 @@ module milca_spline_fourier_free_boundary
         coil_set_b_jacobian
     use milca_ideal_fb_mgrid, only: mgrid_basis_t
     use fortnum_quadrature, only: gauss_legendre
+    use fortnum_status, only: fortnum_status_t, FORTNUM_OK
+    use fortnum_tensor_bspline, only: tensor_bspline_t, tensor_bspline_init, &
+        tensor_bspline_eval, tensor_bspline_eval_grad, tensor_bspline_eval_hess
     use milca_island_leaves, only: cylindrical_field_jacobian, cylindrical_field_hessian
+    use milca_sf_vacuum_leaves, only: sfv_point_jet1, sfv_point_jet2, sfv_sweep_jet1, &
+        sfv_sweep_jet2
     use milca_spline_fourier_map, only: sf_map_t, sf_map_point, sf_boundary_force_t, &
         SF_OK, SF_BAD_INPUT, SF_R, SF_Z
     use fortfem_toroidal_nystrom, only: toroidal_nystrom_t, toroidal_nystrom_build, &
         toroidal_nystrom_exterior_neumann, toroidal_nystrom_surface_gradient, TNYS_OK, &
         toroidal_nystrom_operator_jvp_many, toroidal_nystrom_solve_many, &
-        toroidal_nystrom_surface_gradient_jvp_many, toroidal_nystrom_periodic_derivative
+        toroidal_nystrom_surface_gradient_jvp_many, toroidal_nystrom_periodic_derivative, &
+        toroidal_nystrom_operator_jvp_transpose_many, toroidal_nystrom_operator_hessian_many
     use fortfem_toroidal_mode_nystrom, only: toroidal_mode_nystrom_t, toroidal_mode_nystrom_build, &
         toroidal_mode_nystrom_exterior_neumann, toroidal_mode_nystrom_surface_gradient, TMNYS_OK, &
         toroidal_mode_nystrom_shape_derivatives, toroidal_mode_nystrom_solve, &
@@ -39,7 +45,7 @@ module milca_spline_fourier_free_boundary
     implicit none
     private
     public :: sf_external_field_t, sf_vacuum_t, sf_vacuum_init, sf_vacuum_field, sf_vacuum_export
-    public :: sf_vacuum_circulation, sf_mgrid_field_t
+    public :: sf_vacuum_circulation, sf_mgrid_field_t, sf_mgrid_field_set_currents
     public :: sf_vacuum_energy
     real(dp), parameter :: pi = acos(-1.0_dp), mu0_si = 4.0e-7_dp*pi
     interface
@@ -79,10 +85,16 @@ module milca_spline_fourier_free_boundary
         end subroutine
     end interface
 
-    ! Coil groups of an mgrid file at the currents extcur (A).
+    ! Coil groups of an mgrid file at the currents extcur (A), set with
+    ! sf_mgrid_field_set_currents.
     type, extends(sf_external_field_t) :: sf_mgrid_field_t
         type(mgrid_basis_t) :: basis
         real(dp), allocatable :: extcur(:)
+        type(tensor_bspline_t) :: spline
+        ! the moving-stencil Lagrange polynomial (mgrid_local_jet) instead of
+        ! the spline: local in phi, but its derivatives jump where the
+        ! stencil moves
+        logical :: local = .false.
     contains
         procedure :: field => mgrid_field
         procedure :: field_jacobian => mgrid_field_jacobian
@@ -149,28 +161,136 @@ module milca_spline_fourier_free_boundary
         procedure :: constraint => vacuum_circulation_misfit
         procedure :: shift_parameter => vacuum_circulation_shift
         procedure :: energy => vacuum_boundary_energy
+        procedure :: energy_hessian => vacuum_energy_hessian
         procedure :: rebase => vacuum_rebase
     end type
 contains
+    subroutine sf_mgrid_field_set_currents(self, extcur, status)
+        ! extcur and the interpolant of the summed groups: the tensor B-spline
+        ! of the degree of the basis through all nodes of the grid, (R, phi, Z)
+        ! not-a-knot in R and Z and periodic in phi, C^(degree - 1) with exact
+        ! derivatives. A grid with fewer planes than degree + 1 enters repeated
+        ! over enough field periods; the periodic interpolant of uniform nodes
+        ! is unique, so it is that of one period.
+        class(sf_mgrid_field_t), intent(inout) :: self
+        real(dp), intent(in) :: extcur(:)
+        integer, intent(out) :: status
+        type(fortnum_status_t) :: st
+        real(dp), allocatable :: y(:, :, :, :), xr(:), xp(:), xz(:)
+        real(dp) :: period
+        integer :: nr, nz, kp, nrep, i, j, l, g
+        status = 1
+        if (size(extcur) /= self%basis%ngroup .or. self%basis%ngroup < 1) return
+        self%extcur = extcur
+        nr = self%basis%ir; nz = self%basis%jz; kp = self%basis%kp
+        nrep = (self%basis%degree + kp)/kp
+        period = 2*pi/self%basis%nfp
+        allocate (y(3, nr, kp*nrep, nz), xr(nr), xp(kp*nrep), xz(nz))
+        xr = [(self%basis%rmin + (i - 1)*(self%basis%rmax - self%basis%rmin)/(nr - 1), i=1, nr)]
+        xz = [(self%basis%zmin + (j - 1)*(self%basis%zmax - self%basis%zmin)/(nz - 1), j=1, nz)]
+        xp = [(period*(l - 1)/kp, l=1, kp*nrep)]
+        y = 0
+        do g = 1, self%basis%ngroup
+            do j = 1, nz
+                do l = 1, kp*nrep
+                    do i = 1, nr
+                        y(:, i, l, j) = y(:, i, l, j) &
+                            + extcur(g)*self%basis%b(:, i, j, modulo(l - 1, kp) + 1, g)
+                    end do
+                end do
+            end do
+        end do
+        call tensor_bspline_init(self%spline, xr, xp, xz, y, self%basis%degree, &
+            [.false., .true., .false.], [0.0_dp, nrep*period, 0.0_dp], st)
+        if (st%code /= FORTNUM_OK) return
+        status = 0
+    end subroutine
+
+    subroutine mgrid_jet(self, x, order, cyl, status, d, d2)
+        ! B_cyl = (B_R, B_phi, B_Z) of the interpolant at the Cartesian points
+        ! x and its derivatives up to order (0, 1 or 2) in u = (R, phi, Z):
+        ! d(:, c, k) = dB_cyl/du_c, d2(:, c, e, k) = d2B_cyl/du_c du_e (c <= e
+        ! with local). status 1 if a point lies outside the grid or the
+        ! spline is missing.
+        class(sf_mgrid_field_t), intent(in) :: self
+        real(dp), intent(in) :: x(:, :)
+        integer, intent(in) :: order
+        real(dp), intent(out) :: cyl(:, :)
+        integer, intent(out) :: status
+        real(dp), intent(out), optional :: d(:, :, :), d2(:, :, :, :)
+        type(fortnum_status_t) :: st
+        real(dp), allocatable :: u(:, :), dc(:, :, :), d2c(:, :, :, :)
+        real(dp) :: dl(3, 3), d2l(3, 3, 3)
+        integer :: k, n, a, local
+        n = size(x, 2)
+        cyl = 0
+        if (present(d)) d = 0
+        if (present(d2)) d2 = 0
+        allocate (u(3, n))
+        status = 0
+        do k = 1, n
+            u(:, k) = [hypot(x(1, k), x(2, k)), atan2(x(2, k), x(1, k)), x(3, k)]
+            if (.not. (u(1, k) >= self%basis%rmin .and. u(1, k) <= self%basis%rmax .and. &
+                       u(3, k) >= self%basis%zmin .and. u(3, k) <= self%basis%zmax)) status = 1
+        end do
+        if (status /= 0) return
+        if (self%local) then
+            !$omp parallel do default(shared) schedule(static) private(k, local, dl, d2l) &
+            !$omp reduction(max: status)
+            do k = 1, n
+                call mgrid_local_jet(self, u(1, k), u(2, k), u(3, k), order, cyl(:, k), dl, &
+                    d2l, local)
+                status = max(status, local)
+                if (order > 0) d(:, :, k) = dl
+                if (order > 1) d2(:, :, :, k) = d2l
+            end do
+            !$omp end parallel do
+            return
+        end if
+        status = 1
+        if (.not. allocated(self%spline%coef)) return
+        select case (order)
+        case (0)
+            call tensor_bspline_eval(self%spline, u, cyl, st)
+        case (1)
+            allocate (dc(3, 3, n))
+            call tensor_bspline_eval_grad(self%spline, u, cyl, dc, st)
+        case default
+            allocate (dc(3, 3, n), d2c(3, 3, 3, n))
+            call tensor_bspline_eval_hess(self%spline, u, cyl, dc, d2c, st)
+        end select
+        if (st%code /= FORTNUM_OK) return
+        status = 0
+        if (order == 0) return
+        !$omp parallel do default(shared) schedule(static) private(k, a)
+        do k = 1, n
+            d(:, :, k) = transpose(dc(:, :, k))
+            if (order < 2) cycle
+            do a = 1, 3
+                d2(a, :, :, k) = d2c(:, :, a, k)
+            end do
+        end do
+        !$omp end parallel do
+    end subroutine
+
     subroutine mgrid_field(self, x, b, status)
-        ! The local interpolant of the grid (mgrid_local_jet) at x,
-        ! cylindrical to Cartesian.
+        ! The interpolant of the grid at x, cylindrical to Cartesian.
         class(sf_mgrid_field_t), intent(in) :: self
         real(dp), intent(in) :: x(:, :)
         real(dp), intent(out) :: b(:, :)
         integer, intent(out) :: status
-        real(dp) :: phi, cyl(3), d(3, 3), d2(3, 3, 3)
-        integer :: k, local
-        status = 0
-        !$omp parallel do default(shared) schedule(static) private(k, phi, cyl, d, d2, local) &
-        !$omp reduction(max: status)
+        real(dp), allocatable :: cyl(:, :)
+        real(dp) :: phi
+        integer :: k
+        allocate (cyl(3, size(x, 2)))
+        b = 0
+        call mgrid_jet(self, x, 0, cyl, status)
+        if (status /= 0) return
         do k = 1, size(x, 2)
             phi = atan2(x(2, k), x(1, k))
-            call mgrid_local_jet(self, hypot(x(1, k), x(2, k)), phi, x(3, k), 0, cyl, d, d2, local)
-            status = max(status, local)
-            b(:, k) = [cyl(1)*cos(phi) - cyl(2)*sin(phi), cyl(1)*sin(phi) + cyl(2)*cos(phi), cyl(3)]
+            b(:, k) = [cyl(1, k)*cos(phi) - cyl(2, k)*sin(phi), &
+                cyl(1, k)*sin(phi) + cyl(2, k)*cos(phi), cyl(3, k)]
         end do
-        !$omp end parallel do
     end subroutine
 
     pure subroutine mgrid_local_jet(self, r, phi, z, order, cyl, d, d2, status)
@@ -278,39 +398,42 @@ contains
 
     subroutine mgrid_field_jacobian(self, x, b, j, status, h)
         ! mgrid_field and the exact first and second derivatives of the same
-        ! local interpolant (mgrid_local_jet): the jet of B_cyl(R, phi, Z).
-        ! The generated leaves map it to b = Q(phi) B_cyl and its Cartesian
-        ! derivatives.
+        ! interpolant: the jet of B_cyl(R, phi, Z) (mgrid_jet). The generated
+        ! leaves map it to b = Q(phi) B_cyl and its Cartesian derivatives.
         class(sf_mgrid_field_t), intent(in) :: self
         real(dp), intent(in) :: x(:, :)
         real(dp), intent(out) :: b(:, :), j(:, :, :)
         integer, intent(out) :: status
         real(dp), intent(out), optional :: h(:, :, :, :)
-        real(dp) :: phi, cyl(3), d(3, 3), d2(3, 3, 3), hs(3, 6)
-        integer :: k, n, a, local
-        logical :: second
+        real(dp), allocatable :: cyl(:, :), dc(:, :, :), d2c(:, :, :, :)
+        real(dp) :: d(3, 3), d2(3, 3, 3), hs(3, 6)
+        integer :: k, n, a
         n = size(x, 2)
-        second = present(h)
-        status = 0
-        !$omp parallel do default(shared) schedule(static) &
-        !$omp private(k, a, phi, cyl, d, d2, hs, local) reduction(max: status)
+        b = 0; j = 0
+        if (present(h)) h = 0
+        allocate (cyl(3, n), dc(3, 3, n))
+        if (present(h)) then
+            allocate (d2c(3, 3, 3, n))
+            call mgrid_jet(self, x, 2, cyl, status, dc, d2c)
+        else
+            call mgrid_jet(self, x, 1, cyl, status, dc)
+        end if
+        if (status /= 0) return
+        !$omp parallel do default(shared) schedule(static) private(k, a, d, d2, hs)
         do k = 1, n
-            phi = atan2(x(2, k), x(1, k))
-            ! cyl = B_cyl, d(:, c) = dB_cyl/du_c, d2(:, c, e) = d2B_cyl/du_c du_e,
-            ! u = (R, phi, Z)
-            call mgrid_local_jet(self, hypot(x(1, k), x(2, k)), phi, x(3, k), merge(2, 1, second), &
-                cyl, d, d2, local)
-            status = max(status, local)
-            if (.not. second) then
-                call cylindrical_field_jacobian(x(1, k), x(2, k), x(3, k), cyl(1), cyl(2), &
-                    cyl(3), d(1, 1), d(1, 2), d(1, 3), d(2, 1), d(2, 2), d(2, 3), d(3, 1), &
-                    d(3, 2), d(3, 3), b(1, k), b(2, k), b(3, k), j(1, 1, k), j(1, 2, k), &
-                    j(1, 3, k), j(2, 1, k), j(2, 2, k), j(2, 3, k), j(3, 1, k), j(3, 2, k), &
-                    j(3, 3, k))
+            ! d(:, c) = dB_cyl/du_c, d2(:, c, e) = d2B_cyl/du_c du_e, u = (R, phi, Z)
+            d = dc(:, :, k)
+            if (.not. present(h)) then
+                call cylindrical_field_jacobian(x(1, k), x(2, k), x(3, k), cyl(1, k), &
+                    cyl(2, k), cyl(3, k), d(1, 1), d(1, 2), d(1, 3), d(2, 1), d(2, 2), &
+                    d(2, 3), d(3, 1), d(3, 2), d(3, 3), b(1, k), b(2, k), b(3, k), j(1, 1, k), &
+                    j(1, 2, k), j(1, 3, k), j(2, 1, k), j(2, 2, k), j(2, 3, k), j(3, 1, k), &
+                    j(3, 2, k), j(3, 3, k))
                 cycle
             end if
-            call cylindrical_field_hessian(x(1, k), x(2, k), x(3, k), cyl(1), cyl(2), &
-                cyl(3), d(1, 1), d(1, 2), d(1, 3), d(2, 1), d(2, 2), d(2, 3), d(3, 1), &
+            d2 = d2c(:, :, :, k)
+            call cylindrical_field_hessian(x(1, k), x(2, k), x(3, k), cyl(1, k), cyl(2, k), &
+                cyl(3, k), d(1, 1), d(1, 2), d(1, 3), d(2, 1), d(2, 2), d(2, 3), d(3, 1), &
                 d(3, 2), d(3, 3), d2(1, 1, 1), d2(1, 1, 2), d2(1, 1, 3), d2(1, 2, 2), &
                 d2(1, 2, 3), d2(1, 3, 3), d2(2, 1, 1), d2(2, 1, 2), d2(2, 1, 3), &
                 d2(2, 2, 2), d2(2, 2, 3), d2(2, 3, 3), d2(3, 1, 1), d2(3, 1, 2), &
@@ -1009,97 +1132,251 @@ contains
         status = SF_OK
     end subroutine
 
-    subroutine swept_volume(vac, map, nt, np, vol, status, gradient)
-        ! V up to a constant: 1/2 int |B_e|^2 dV over the shell between the
-        ! fixed inner surface P = A + (Gamma_0 - A)/2 of the last rebase and
-        ! Gamma, X = P + s (Gamma - P), with cylindrical Jacobian R (R_s Z_theta
-        ! - R_theta Z_s) on Gauss points in s and the nt x np grid of a period,
-        ! and its exact gradient over the boundary coefficients. The filament
-        ! lies inside P, so the integrand is smooth and the part inside P, a
-        ! constant, is never formed.
+    subroutine vacuum_points(vac, map, nt, np, ph, tc, ts, y, x)
+        ! The uniform nt x np grid of a period (theta fastest): phi, the mode
+        ! tables tc, ts (npt, nmode) of cos, sin (m theta - n nfp phi), the local
+        ! variables y = (R, R_theta, R_phi, Z, Z_theta, Z_phi) of Gamma and the
+        ! Cartesian points x.
         type(sf_vacuum_t), intent(in) :: vac
         type(sf_map_t), intent(in) :: map
         integer, intent(in) :: nt, np
-        real(dp), intent(out) :: vol
-        integer, intent(out) :: status
-        real(dp), intent(out), optional :: gradient(:)
-        integer, parameter :: ns = 16
-        real(dp) :: sx(ns), sw(ns), pr, pz, prt, pzt, rg, zg, rgt, zgt, dr, dz, tr, tz
-        real(dp) :: xr, jj, f, fr, fz, s, ph, a, gd(3), orient, wa, ra, za, rap, zap
-        real(dp), allocatable :: tc(:, :), ts(:, :), xq(:, :), be(:, :), je(:, :, :)
-        real(dp), allocatable :: geo(:, :), ca(:), cb(:), cc(:), ce(:)
-        integer :: i, j, q, k, idx, npt, st
-        status = SF_BAD_INPUT
-        npt = nt*np
-        call gauss_legendre(ns, sx, sw)
-        sx = 0.5_dp*(sx + 1); sw = 0.5_dp*sw
-        allocate (tc(npt, map%nmode), ts(npt, map%nmode), geo(10, npt), xq(3, ns*npt))
+        real(dp), allocatable, intent(out) :: ph(:), tc(:, :), ts(:, :), y(:, :), x(:, :)
+        real(dp) :: a
+        integer :: i, j, k, idx
+        allocate (ph(nt*np), tc(nt*np, map%nmode), ts(nt*np, map%nmode), y(6, nt*np), &
+            x(3, nt*np))
         do j = 1, np
-            ph = 2*pi*(j - 1)/(np*vac%nfp)
-            call centre_at(vac, ph, ra, za, rap, zap)
             do i = 1, nt
                 idx = i + (j - 1)*nt
+                ph(idx) = 2*pi*(j - 1)/(np*vac%nfp)
                 do k = 1, map%nmode
-                    a = map%m(k)*2*pi*(i - 1)/nt - map%n(k)*map%nfp*ph
+                    a = map%m(k)*2*pi*(i - 1)/nt - map%n(k)*vac%nfp*ph(idx)
                     tc(idx, k) = cos(a); ts(idx, k) = sin(a)
                 end do
-                pr = ra + 0.5_dp*(sum(vac%inner_rc*tc(idx, :)) - ra)
-                pz = za + 0.5_dp*(sum(vac%inner_zs*ts(idx, :)) - za)
-                prt = -0.5_dp*sum(map%m*vac%inner_rc*ts(idx, :))
-                pzt = 0.5_dp*sum(map%m*vac%inner_zs*tc(idx, :))
-                rg = sum(vac%rc*tc(idx, :)); zg = sum(vac%zs*ts(idx, :))
-                rgt = -sum(map%m*vac%rc*ts(idx, :)); zgt = sum(map%m*vac%zs*tc(idx, :))
-                ! Gamma beyond P on the ray from the centre curve through P,
-                ! so that the shell keeps clear of the filament
-                if ((rg - ra)*(pr - ra) + (zg - za)*(pz - za) <= (pr - ra)**2 + (pz - za)**2) return
-                geo(:, idx) = [pr, pz, prt, pzt, rg, zg, rgt, zgt, cos(ph), sin(ph)]
-                do q = 1, ns
-                    s = sx(q)
-                    xq(:, q + (idx - 1)*ns) = [(pr + s*(rg - pr))*cos(ph), &
-                        (pr + s*(rg - pr))*sin(ph), pz + s*(zg - pz)]
+            end do
+        end do
+        y(1, :) = matmul(tc, vac%rc); y(2, :) = -matmul(ts, map%m*vac%rc)
+        y(3, :) = matmul(ts, map%n*vac%nfp*vac%rc)
+        y(4, :) = matmul(ts, vac%zs); y(5, :) = matmul(tc, map%m*vac%zs)
+        y(6, :) = -matmul(tc, map%n*vac%nfp*vac%zs)
+        x(1, :) = y(1, :)*cos(ph); x(2, :) = y(1, :)*sin(ph); x(3, :) = y(4, :)
+    end subroutine
+
+    subroutine point_columns(map, nfp, tc, ts, gy, d)
+        ! d(p, c) = sum_a gy(a, p) dy_a(p)/dc_c over the R (c <= nmode) and Z
+        ! coefficients c, y the local variables of vacuum_points
+        type(sf_map_t), intent(in) :: map
+        integer, intent(in) :: nfp
+        real(dp), intent(in) :: tc(:, :), ts(:, :), gy(:, :)
+        real(dp), intent(out) :: d(:, :)
+        integer :: k, nm
+        nm = map%nmode
+        do k = 1, nm
+            d(:, k) = gy(1, :)*tc(:, k) + (-map%m(k)*gy(2, :) + map%n(k)*nfp*gy(3, :))*ts(:, k)
+            d(:, nm + k) = gy(4, :)*ts(:, k) + (map%m(k)*gy(5, :) - map%n(k)*nfp*gy(6, :))*tc(:, k)
+        end do
+    end subroutine
+
+    subroutine point_gradient(map, nfp, tc, ts, gy, gradient)
+        ! gradient(c) = sum_p sum_a gy(a, p) dy_a(p)/dc_c (point_columns summed)
+        type(sf_map_t), intent(in) :: map
+        integer, intent(in) :: nfp
+        real(dp), intent(in) :: tc(:, :), ts(:, :), gy(:, :)
+        real(dp), intent(out) :: gradient(:)
+        integer :: nm
+        nm = map%nmode
+        gradient(1:nm) = matmul(gy(1, :), tc) + map%m*matmul(-gy(2, :), ts) &
+            + map%n*nfp*matmul(gy(3, :), ts)
+        gradient(nm + 1:2*nm) = matmul(gy(4, :), ts) + map%m*matmul(gy(5, :), tc) &
+            - map%n*nfp*matmul(gy(6, :), tc)
+    end subroutine
+
+    subroutine point_hessian(map, nfp, tc, ts, hy, h)
+        ! h(c, e) += sum_p sum_ab hy_ab(p) dy_a(p)/dc_c dy_b(p)/dc_e, hy(k, p)
+        ! the upper triangle (k = b (b - 1)/2 + a, a <= b) of the point
+        ! Hessians in y: per family (R, Z) one product over the stacked points
+        type(sf_map_t), intent(in) :: map
+        integer, intent(in) :: nfp
+        real(dp), intent(in) :: tc(:, :), ts(:, :), hy(:, :)
+        real(dp), intent(inout) :: h(:, :)
+        real(dp), allocatable :: tr(:, :, :), tz(:, :, :), wr(:, :, :), wz(:, :, :), hf(:, :, :)
+        real(dp), allocatable :: hr(:, :), hz(:, :)
+        integer :: npt, nm, ncol, a, b, k, c
+        npt = size(hy, 2); nm = map%nmode; ncol = 2*nm
+        allocate (hf(6, 6, npt))
+        do b = 1, 6
+            do a = 1, b
+                hf(a, b, :) = hy(b*(b - 1)/2 + a, :); hf(b, a, :) = hf(a, b, :)
+            end do
+        end do
+        ! dy_a/dc for the R (tr) and Z (tz) coefficients, a within the family
+        allocate (tr(npt, 3, nm), tz(npt, 3, nm), wr(npt, 3, ncol), wz(npt, 3, ncol))
+        do k = 1, nm
+            tr(:, 1, k) = tc(:, k); tr(:, 2, k) = -map%m(k)*ts(:, k)
+            tr(:, 3, k) = map%n(k)*nfp*ts(:, k)
+            tz(:, 1, k) = ts(:, k); tz(:, 2, k) = map%m(k)*tc(:, k)
+            tz(:, 3, k) = -map%n(k)*nfp*tc(:, k)
+        end do
+        !$omp parallel do default(shared) private(c, k, a) schedule(static)
+        do c = 1, ncol
+            k = mod(c - 1, nm) + 1
+            do a = 1, 3
+                if (c <= nm) then
+                    wr(:, a, c) = hf(a, 1, :)*tr(:, 1, k) + hf(a, 2, :)*tr(:, 2, k) &
+                        + hf(a, 3, :)*tr(:, 3, k)
+                    wz(:, a, c) = hf(3 + a, 1, :)*tr(:, 1, k) + hf(3 + a, 2, :)*tr(:, 2, k) &
+                        + hf(3 + a, 3, :)*tr(:, 3, k)
+                else
+                    wr(:, a, c) = hf(a, 4, :)*tz(:, 1, k) + hf(a, 5, :)*tz(:, 2, k) &
+                        + hf(a, 6, :)*tz(:, 3, k)
+                    wz(:, a, c) = hf(3 + a, 4, :)*tz(:, 1, k) + hf(3 + a, 5, :)*tz(:, 2, k) &
+                        + hf(3 + a, 6, :)*tz(:, 3, k)
+                end if
+            end do
+        end do
+        !$omp end parallel do
+        allocate (hr(nm, ncol), hz(nm, ncol))
+        call dgemm('T', 'N', nm, ncol, 3*npt, 1.0_dp, tr, 3*npt, wr, 3*npt, 0.0_dp, hr, nm)
+        call dgemm('T', 'N', nm, ncol, 3*npt, 1.0_dp, tz, 3*npt, wz, 3*npt, 0.0_dp, hz, nm)
+        h(1:nm, :) = h(1:nm, :) + hr; h(nm + 1:, :) = h(nm + 1:, :) + hz
+    end subroutine
+
+    pure subroutine point_jet(y, ph, b, j, g, gg, gy, ggy, h, al, sg, hp)
+        ! g = -B_e . n and G = g |N| at a grid point and their gradients in
+        ! y; with h (field Hessian) the Hessian hp of al G - sg g
+        real(dp), intent(in) :: y(6), ph, b(3), j(3, 3)
+        real(dp), intent(out) :: g, gg, gy(6), ggy(6)
+        real(dp), intent(in), optional :: h(3, 3, 3), al, sg
+        real(dp), intent(out), optional :: hp(21)
+        real(dp) :: c, s
+        c = cos(ph); s = sin(ph)
+        if (.not. present(hp)) then
+            call sfv_point_jet1(y(1), y(2), y(3), y(4), y(5), y(6), c, s, b(1), b(2), b(3), &
+                j(1, 1), j(1, 2), j(1, 3), j(2, 1), j(2, 2), j(2, 3), j(3, 1), j(3, 2), &
+                j(3, 3), g, gg, gy(1), gy(2), gy(3), gy(4), gy(5), gy(6), ggy(1), ggy(2), &
+                ggy(3), ggy(4), ggy(5), ggy(6))
+            return
+        end if
+        call sfv_point_jet2(y(1), y(2), y(3), y(4), y(5), y(6), c, s, b(1), b(2), b(3), &
+            j(1, 1), j(1, 2), j(1, 3), j(2, 1), j(2, 2), j(2, 3), j(3, 1), j(3, 2), j(3, 3), &
+            h(1, 1, 1), h(1, 1, 2), h(1, 1, 3), h(1, 2, 2), h(1, 2, 3), h(1, 3, 3), &
+            h(2, 1, 1), h(2, 1, 2), h(2, 1, 3), h(2, 2, 2), h(2, 2, 3), h(2, 3, 3), &
+            h(3, 1, 1), h(3, 1, 2), h(3, 1, 3), h(3, 2, 2), h(3, 2, 3), h(3, 3, 3), al, sg, &
+            g, gg, gy(1), gy(2), gy(3), gy(4), gy(5), gy(6), ggy(1), ggy(2), ggy(3), &
+            ggy(4), ggy(5), ggy(6), hp(1), hp(2), hp(3), hp(4), hp(5), hp(6), hp(7), &
+            hp(8), hp(9), hp(10), hp(11), hp(12), hp(13), hp(14), hp(15), hp(16), hp(17), &
+            hp(18), hp(19), hp(20), hp(21))
+    end subroutine
+
+    subroutine swept_volume(vac, map, y, ph, tc, ts, vol, status, gy, hy)
+        ! V up to a constant: 1/2 int |B_e|^2 dV over the shell between the
+        ! fixed inner surface P = A + (Gamma_0 - A)/2 of the last rebase and
+        ! Gamma, X = P + s (Gamma - P), with cylindrical Jacobian R (R_s Z_theta
+        ! - R_theta Z_s) on 16 Gauss points in s and the grid of vacuum_points;
+        ! gy(6, npt) its gradient and hy(21, npt) its Hessian in the local
+        ! variables y of each grid point (generated leaves). The filament lies
+        ! inside P, so the integrand is smooth and the part inside P, a
+        ! constant, is never formed. P is fixed, so X and the Jacobian move
+        ! only with Gamma.
+        type(sf_vacuum_t), intent(in) :: vac
+        type(sf_map_t), intent(in) :: map
+        real(dp), intent(in) :: y(:, :), ph(:), tc(:, :), ts(:, :)
+        real(dp), intent(out) :: vol
+        integer, intent(out) :: status
+        real(dp), intent(out), optional :: gy(:, :), hy(:, :)
+        integer, parameter :: ns = 16
+        ! (rg, zg, rgt, zgt) of the sweep leaves in y
+        integer, parameter :: vm(4) = [1, 4, 2, 5]
+        real(dp) :: sx(ns), sw(ns), ra, za, rap, zap, s, orient, wa, f, df(4), hf(10), c, sn
+        real(dp), allocatable :: xq(:, :), be(:, :), je(:, :, :), he(:, :, :, :), pin(:, :)
+        integer :: q, k, idx, npt, st, a, b, i, l
+        logical :: second
+        status = SF_BAD_INPUT
+        npt = size(y, 2)
+        second = present(hy)
+        call gauss_legendre(ns, sx, sw)
+        sx = 0.5_dp*(sx + 1); sw = 0.5_dp*sw
+        ! P and P_theta: half way from the centre curve to Gamma_0
+        allocate (pin(4, npt), xq(3, ns*npt))
+        pin(1, :) = 0.5_dp*matmul(tc, vac%inner_rc); pin(2, :) = 0.5_dp*matmul(ts, vac%inner_zs)
+        pin(3, :) = -0.5_dp*matmul(ts, map%m*vac%inner_rc)
+        pin(4, :) = 0.5_dp*matmul(tc, map%m*vac%inner_zs)
+        do idx = 1, npt
+            call centre_at(vac, ph(idx), ra, za, rap, zap)
+            pin(1:2, idx) = pin(1:2, idx) + 0.5_dp*[ra, za]
+            ! Gamma beyond P on the ray from the centre curve through P, so
+            ! that the shell keeps clear of the filament
+            if ((y(1, idx) - ra)*(pin(1, idx) - ra) + (y(4, idx) - za)*(pin(2, idx) - za) &
+                <= (pin(1, idx) - ra)**2 + (pin(2, idx) - za)**2) return
+            do q = 1, ns
+                xq(:, q + (idx - 1)*ns) = [(pin(1, idx) + sx(q)*(y(1, idx) - pin(1, idx))) &
+                    *[cos(ph(idx)), sin(ph(idx))], pin(2, idx) + sx(q)*(y(4, idx) - pin(2, idx))]
+            end do
+        end do
+        if (second) then
+            call external_jacobian(vac, xq, be, je, st, he)
+        else
+            call external_jacobian(vac, xq, be, je, st)
+        end if
+        if (st /= 0) return
+        wa = 4*pi**2/npt
+        orient = sign(1.0_dp, sum((y(1, :) - pin(1, :))*y(5, :) - y(2, :)*(y(4, :) - pin(2, :))))
+        if (present(gy)) gy = 0
+        if (second) hy = 0
+        vol = 0
+        !$omp parallel do default(shared) schedule(static) reduction(+: vol) &
+        !$omp private(idx, q, k, s, f, df, hf, c, sn, a, b, i, l)
+        do idx = 1, npt
+            c = cos(ph(idx)); sn = sin(ph(idx))
+            do q = 1, ns
+                k = q + (idx - 1)*ns
+                s = sx(q)
+                if (second) then
+                    call sweep_jet(y(vm, idx), s, pin(:, idx), c, sn, orient, be(:, k), &
+                        je(:, :, k), f, df, he(:, :, :, k), hf)
+                else
+                    call sweep_jet(y(vm, idx), s, pin(:, idx), c, sn, orient, be(:, k), &
+                        je(:, :, k), f, df)
+                end if
+                vol = vol + sw(q)*wa*f
+                if (present(gy)) gy(vm, idx) = gy(vm, idx) + sw(q)*wa*df
+                if (.not. second) cycle
+                do l = 1, 4
+                    do i = 1, l
+                        a = min(vm(i), vm(l)); b = max(vm(i), vm(l))
+                        hy(b*(b - 1)/2 + a, idx) = hy(b*(b - 1)/2 + a, idx) &
+                            + sw(q)*wa*hf(l*(l - 1)/2 + i)
+                    end do
                 end do
             end do
         end do
-        call external_jacobian(vac, xq, be, je, st)
-        if (st /= 0) return
-        wa = 4*pi**2/npt
-        orient = 0
-        do idx = 1, npt
-            orient = orient + (geo(5, idx) - geo(1, idx))*geo(8, idx) - geo(7, idx)*(geo(6, idx) - geo(2, idx))
-        end do
-        orient = sign(1.0_dp, orient)
-        allocate (ca(npt), cb(npt), cc(npt), ce(npt))
-        ca = 0; cb = 0; cc = 0; ce = 0; vol = 0
-        do idx = 1, npt
-            pr = geo(1, idx); pz = geo(2, idx); prt = geo(3, idx); pzt = geo(4, idx)
-            dr = geo(5, idx) - pr; dz = geo(6, idx) - pz
-            do q = 1, ns
-                s = sx(q); k = q + (idx - 1)*ns
-                xr = pr + s*dr
-                tr = prt + s*(geo(7, idx) - prt); tz = pzt + s*(geo(8, idx) - pzt)
-                jj = orient*(dr*tz - tr*dz)
-                f = 0.5_dp*sum(be(:, k)**2)
-                gd = matmul(be(:, k), je(:, :, k))
-                fr = gd(1)*geo(9, idx) + gd(2)*geo(10, idx); fz = gd(3)
-                vol = vol + sw(q)*wa*f*xr*jj
-                if (.not. present(gradient)) cycle
-                ! with delta Gamma_R = cos, delta Gamma_R,theta = -m sin (and
-                ! sin, m cos for Z): X moves by s delta, R_s by delta and
-                ! R_theta by s delta_theta
-                ca(idx) = ca(idx) + sw(q)*wa*(fr*s*xr*jj + f*s*jj + orient*f*xr*tz)
-                cb(idx) = cb(idx) + sw(q)*wa*orient*f*xr*s*dz
-                cc(idx) = cc(idx) + sw(q)*wa*(fz*s*xr*jj - orient*f*xr*tr)
-                ce(idx) = ce(idx) + sw(q)*wa*orient*f*xr*s*dr
-            end do
-        end do
-        if (present(gradient)) then
-            do k = 1, map%nmode
-                gradient(k) = sum(ca*tc(:, k)) + map%m(k)*sum(cb*ts(:, k))
-                gradient(map%nmode + k) = sum(cc*ts(:, k)) + map%m(k)*sum(ce*tc(:, k))
-            end do
-        end if
+        !$omp end parallel do
         status = SF_OK
         if (.not. ieee_is_finite(vol)) status = SF_BAD_INPUT
+    end subroutine
+
+    pure subroutine sweep_jet(v, s, inner, c, sn, orient, b, j, f, df, h, hf)
+        ! integrand of swept_volume at a Gauss point, its gradient in v = (rg,
+        ! zg, rgt, zgt) and with h (field Hessian) its Hessian; inner = (R, Z,
+        ! R_theta, Z_theta) of P
+        real(dp), intent(in) :: v(4), s, inner(4), c, sn, orient, b(3), j(3, 3)
+        real(dp), intent(out) :: f, df(4)
+        real(dp), intent(in), optional :: h(3, 3, 3)
+        real(dp), intent(out), optional :: hf(10)
+        if (.not. present(hf)) then
+            call sfv_sweep_jet1(v(1), v(2), v(3), v(4), s, inner(1), inner(2), inner(3), &
+                inner(4), c, sn, orient, b(1), b(2), b(3), j(1, 1), j(1, 2), j(1, 3), &
+                j(2, 1), j(2, 2), j(2, 3), j(3, 1), j(3, 2), j(3, 3), f, df(1), df(2), &
+                df(3), df(4))
+            return
+        end if
+        call sfv_sweep_jet2(v(1), v(2), v(3), v(4), s, inner(1), inner(2), inner(3), &
+            inner(4), c, sn, orient, b(1), b(2), b(3), j(1, 1), j(1, 2), j(1, 3), j(2, 1), &
+            j(2, 2), j(2, 3), j(3, 1), j(3, 2), j(3, 3), h(1, 1, 1), h(1, 1, 2), &
+            h(1, 1, 3), h(1, 2, 2), h(1, 2, 3), h(1, 3, 3), h(2, 1, 1), h(2, 1, 2), &
+            h(2, 1, 3), h(2, 2, 2), h(2, 2, 3), h(2, 3, 3), h(3, 1, 1), h(3, 1, 2), &
+            h(3, 1, 3), h(3, 2, 2), h(3, 2, 3), h(3, 3, 3), f, df(1), df(2), df(3), &
+            df(4), hf(1), hf(2), hf(3), hf(4), hf(5), hf(6), hf(7), hf(8), hf(9), hf(10))
     end subroutine
 
     subroutine fit_centre(vac, axis_points)
@@ -1153,7 +1430,7 @@ contains
         end do
     end subroutine
 
-    subroutine sf_vacuum_energy(vac, map, value, status, gradient)
+    subroutine sf_vacuum_energy(vac, map, value, status, gradient, hessian)
         ! Vacuum energy at fixed coil currents and circulation, up to a
         ! constant: W_v = 1/2 int_ext |B_e + grad u|^2 = W_inf + E - V with
         !     E = -1/2 oint u B_e . n dA,    V = 1/2 int_plasma |B_e|^2 dV,
@@ -1161,14 +1438,21 @@ contains
         ! solve on the uniform grid of Gamma. V is taken over the shell between
         ! a fixed inner surface around the filament and Gamma (swept_volume):
         ! a signed integral, a function of Gamma only, and the true V less a
-        ! constant. value = E - V and its exact gradient over the boundary R
-        ! (1:nmode) and Z (nmode+1:2 nmode) coefficients, E by the adjoint of
-        ! (1/2 - K) u = -S g. The free-boundary functional is W_p - value.
+        ! constant. value = E - V, its exact gradient and Hessian over the boundary
+        ! R (1:nmode) and Z (nmode+1:2 nmode) coefficients x. The discrete E =
+        ! w/2 sum u G, G = g |N|, g = -B_e . n, with (1/2 - K) u = -S g, has
+        ! the Lagrangian
+        !     L = w/2 sum u G + v^T (-S g - (1/2 - K) u),
+        ! L_u = 0 for the adjoint v, dE/dx = L_x and, as L_uu = 0,
+        !     d2E/dx2 = L_xx + L_xu du/dx + (L_xu du/dx)^T,
+        !     du/dx = (1/2 - K)^-1 (dK u - dS g - S dg).
+        ! The free-boundary functional is W_p - value. Fixed coefficients have
+        ! zero gradient and zero Hessian rows and columns.
         type(sf_vacuum_t), intent(inout) :: vac
         type(sf_map_t), intent(in) :: map
         real(dp), intent(out) :: value
         integer, intent(out) :: status
-        real(dp), intent(out), optional :: gradient(:)
+        real(dp), intent(out), optional :: gradient(:), hessian(:, :)
         interface
             subroutine dgetrs(trans, n, nrhs, a, lda, ipiv, b, ldb, info)
                 import :: dp
@@ -1181,93 +1465,127 @@ contains
             end subroutine
         end interface
         type(toroidal_nystrom_t) :: op
-        real(dp), allocatable :: x(:, :), xt(:, :), xp(:, :), nrm(:, :), nh(:, :), be(:, :)
-        real(dp), allocatable :: je(:, :, :), g(:), u(:), ln(:), th(:), ph(:), v(:, :)
-        real(dp), allocatable :: dx(:, :, :), dg(:, :), dln(:, :), sv(:, :), kw(:, :), gv(:)
-        real(dp) :: vol, dxt(3), dxp(3), dnrm(3), dnh(3), dbe(3), ca, sa, cp, sp, w, ar
-        integer :: nt, np, npt, i, j, idx, st, col, k, mm, nn, ncol, info
-        logical :: is_r
+        real(dp), allocatable :: x(:, :), y(:, :), ph(:), tc(:, :), ts(:, :), be(:, :)
+        real(dp), allocatable :: je(:, :, :), he(:, :, :, :), g(:), gg(:), gy(:, :), ggy(:, :)
+        real(dp), allocatable :: u(:), v(:, :), sg(:), vy(:, :), vh(:, :), hy(:, :)
+        real(dp), allocatable :: dx(:, :, :), dg(:, :), dgg(:, :), sv(:, :), kw(:, :), du(:, :)
+        real(dp), allocatable :: svt(:, :), kwt(:, :), hs(:, :), hk(:, :)
+        real(dp) :: vol, w
+        integer :: nt, np, npt, idx, st, col, k, ncol, info
+        logical :: first, second
         status = SF_BAD_INPUT
+        first = present(gradient) .or. present(hessian)
+        second = present(hessian)
         vac%rc = map%y(map%nbasis, :, SF_R); vac%zs = map%y(map%nbasis, :, SF_Z)
         call nystrom_grid(vac, map, nt, np)
         npt = nt*np
-        allocate (x(3, npt), xt(3, npt), xp(3, npt), nrm(3, npt), nh(3, npt), g(npt), u(npt))
-        allocate (ln(npt), th(npt), ph(npt))
-        do j = 1, np
-            do i = 1, nt
-                idx = i + (j - 1)*nt
-                th(idx) = 2*pi*(i - 1)/nt; ph(idx) = 2*pi*(j - 1)/(np*vac%nfp)
-                call surface_point(vac, th(idx), ph(idx), x(:, idx), xt(:, idx), xp(:, idx))
-                nrm(:, idx) = cross(xp(:, idx), xt(:, idx))
-                ln(idx) = norm2(nrm(:, idx)); nh(:, idx) = nrm(:, idx)/ln(idx)
-            end do
-        end do
+        call vacuum_points(vac, map, nt, np, ph, tc, ts, y, x)
         call toroidal_nystrom_build(op, x, nt, np, vac%nfp, st)
         if (st /= TNYS_OK) return
-        call external_jacobian(vac, x, be, je, st)
+        if (second) then
+            call external_jacobian(vac, x, be, je, st, he)
+        else
+            call external_jacobian(vac, x, be, je, st)
+        end if
         if (st /= 0) return
-        g = -sum(be*nh, dim=1)
+        allocate (g(npt), gg(npt), gy(6, npt), ggy(6, npt), u(npt))
+        do idx = 1, npt
+            call point_jet(y(:, idx), ph(idx), be(:, idx), je(:, :, idx), g(idx), gg(idx), &
+                gy(:, idx), ggy(:, idx))
+        end do
         call toroidal_nystrom_exterior_neumann(op, g, u, st)
         if (st /= TNYS_OK) return
         w = 4*pi**2/npt
-        value = 0.5_dp*w*sum(u*g*ln)
+        value = 0.5_dp*w*sum(u*gg)
         vac%solves = vac%solves + 1
-        if (present(gradient)) then
-            allocate (gv(2*map%nmode))
-            call swept_volume(vac, map, nt, np, vol, st, gv)
+        if (second) then
+            allocate (vy(6, npt), vh(21, npt))
+            call swept_volume(vac, map, y, ph, tc, ts, vol, st, vy, vh)
+        else if (first) then
+            allocate (vy(6, npt))
+            call swept_volume(vac, map, y, ph, tc, ts, vol, st, vy)
         else
-            call swept_volume(vac, map, nt, np, vol, st)
+            call swept_volume(vac, map, y, ph, tc, ts, vol, st)
         end if
         if (st /= SF_OK) return
         value = value - vol
         status = SF_OK
-        if (.not. present(gradient)) return
-        ! dE = 1/2 w sum (du g |N| + u dg |N| + u g d|N|), du from
-        ! (1/2 - K) du = dK u - dS g - S dg: one transposed solve for
-        ! v = (1/2 - K)^-T (w g |N|/2)
+        if (.not. first) return
+        ! v = (1/2 - K)^-T (w G/2): one transposed solve
         status = SF_BAD_INPUT
         allocate (v(npt, 1))
-        v(:, 1) = 0.5_dp*w*g*ln
+        v(:, 1) = 0.5_dp*w*gg
         call dgetrs('T', npt, 1, op%factors, npt, op%pivots, v, npt, info)
         if (info /= 0) return
         ncol = 2*map%nmode
-        allocate (dx(3, npt, ncol), dg(npt, ncol), dln(npt, ncol), sv(npt, ncol), kw(npt, ncol))
+        allocate (dx(3, npt, ncol), dg(npt, ncol), dgg(npt, ncol), sv(npt, ncol), kw(npt, ncol))
         do col = 1, ncol
-            k = mod(col - 1, map%nmode) + 1; is_r = col <= map%nmode
-            mm = map%m(k); nn = map%n(k)
-            do idx = 1, npt
-                ar = mm*th(idx) - nn*map%nfp*ph(idx)
-                ca = cos(ar); sa = sin(ar); cp = cos(ph(idx)); sp = sin(ph(idx))
-                if (is_r) then
-                    dx(:, idx, col) = ca*[cp, sp, 0.0_dp]
-                    dxt = -mm*sa*[cp, sp, 0.0_dp]
-                    dxp = nn*map%nfp*sa*[cp, sp, 0.0_dp] + ca*[-sp, cp, 0.0_dp]
-                else
-                    dx(:, idx, col) = [0.0_dp, 0.0_dp, sa]
-                    dxt = [0.0_dp, 0.0_dp, mm*ca]
-                    dxp = [0.0_dp, 0.0_dp, -nn*map%nfp*ca]
-                end if
-                dnrm = cross(dxp, xt(:, idx)) + cross(xp(:, idx), dxt)
-                dln(idx, col) = dot_product(nh(:, idx), dnrm)
-                dnh = (dnrm - nh(:, idx)*dln(idx, col))/ln(idx)
-                dbe = matmul(je(:, :, idx), dx(:, idx, col))
-                dg(idx, col) = -dot_product(dbe, nh(:, idx)) - dot_product(be(:, idx), dnh)
-            end do
+            k = mod(col - 1, map%nmode) + 1
+            if (col <= map%nmode) then
+                dx(1, :, col) = tc(:, k)*cos(ph); dx(2, :, col) = tc(:, k)*sin(ph)
+                dx(3, :, col) = 0
+            else
+                dx(1:2, :, col) = 0; dx(3, :, col) = ts(:, k)
+            end if
         end do
+        call point_columns(map, vac%nfp, tc, ts, gy, dg)
+        call point_columns(map, vac%nfp, tc, ts, ggy, dgg)
+        ! kw = dK u - dS g - S dg = (1/2 - K) du/dx
         call toroidal_nystrom_operator_jvp_many(op, dx, g, u, sv, kw, st)
         if (st /= TNYS_OK) return
         kw = kw - sv
         call dgemm('N', 'N', npt, ncol, npt, -1.0_dp, op%single, npt, dg, npt, 1.0_dp, kw, npt)
-        do col = 1, ncol
-            gradient(col) = dot_product(v(:, 1), kw(:, col)) &
-                + 0.5_dp*w*sum(u*(dg(:, col)*ln + g*dln(:, col))) - gv(col)
+        if (present(gradient)) then
+            ! dE = v . kw + w/2 u . dG; dV from the point gradients
+            call point_gradient(map, vac%nfp, tc, ts, spread(0.5_dp*w*u, 1, 6)*ggy - vy, gradient)
+            gradient = gradient + matmul(v(:, 1), kw)
+            call zero_fixed(gradient=gradient)
+            if (.not. all(ieee_is_finite(gradient))) return
+        end if
+        if (.not. second) then
+            status = SF_OK
+            return
+        end if
+        allocate (du(npt, ncol), svt(npt, ncol), kwt(npt, ncol), hs(ncol, ncol), hk(ncol, ncol))
+        call toroidal_nystrom_solve_many(op, kw, du, st)
+        if (st /= TNYS_OK) return
+        ! svt(:, c) = dS_c^T v, kwt(:, c) = dK_c^T v; hs = v^T d2S g, hk = v^T d2K u
+        call toroidal_nystrom_operator_jvp_transpose_many(op, dx, v(:, 1), v(:, 1), svt, kwt, st)
+        if (st /= TNYS_OK) return
+        call toroidal_nystrom_operator_hessian_many(op, dx, v(:, 1), g, v(:, 1), u, hs, hk, st)
+        if (st /= TNYS_OK) return
+        ! L_xx: the point Hessians of w/2 u G - (S^T v) g, minus those of V
+        sg = matmul(v(:, 1), op%single)
+        allocate (hy(21, npt))
+        do idx = 1, npt
+            call point_jet(y(:, idx), ph(idx), be(:, idx), je(:, :, idx), g(idx), gg(idx), &
+                gy(:, idx), ggy(:, idx), he(:, :, :, idx), 0.5_dp*w*u(idx), sg(idx), hy(:, idx))
         end do
-        do col = 1, ncol
-            k = mod(col - 1, map%nmode) + 1
-            if (map%fixed(map%nbasis, k, merge(SF_R, SF_Z, col <= map%nmode))) gradient(col) = 0
-        end do
-        if (.not. all(ieee_is_finite(gradient))) return
+        hessian = hk - hs
+        call point_hessian(map, vac%nfp, tc, ts, hy - vh, hessian)
+        ! - v^T (dS_c dg_e + dS_e dg_c)
+        call dgemm('T', 'N', ncol, ncol, npt, -1.0_dp, svt, npt, dg, npt, 1.0_dp, hessian, ncol)
+        call dgemm('T', 'N', ncol, ncol, npt, -1.0_dp, dg, npt, svt, npt, 1.0_dp, hessian, ncol)
+        ! L_xu du/dx and its transpose, L_xu = w/2 dG + dK^T v
+        kwt = kwt + 0.5_dp*w*dgg
+        call dgemm('T', 'N', ncol, ncol, npt, 1.0_dp, kwt, npt, du, npt, 1.0_dp, hessian, ncol)
+        call dgemm('T', 'N', ncol, ncol, npt, 1.0_dp, du, npt, kwt, npt, 1.0_dp, hessian, ncol)
+        call zero_fixed(hessian=hessian)
+        if (.not. all(ieee_is_finite(hessian))) return
         status = SF_OK
+    contains
+        subroutine zero_fixed(gradient, hessian)
+            real(dp), intent(inout), optional :: gradient(:), hessian(:, :)
+            integer :: c, kk
+            do c = 1, 2*map%nmode
+                kk = mod(c - 1, map%nmode) + 1
+                if (.not. map%fixed(map%nbasis, kk, merge(SF_R, SF_Z, c <= map%nmode))) cycle
+                if (present(gradient)) gradient(c) = 0
+                if (present(hessian)) then
+                    hessian(c, :) = 0; hessian(:, c) = 0
+                end if
+            end do
+        end subroutine
     end subroutine
 
     subroutine vacuum_rebase(self, map)
@@ -1296,6 +1614,17 @@ contains
         call sf_vacuum_energy(self, map, value, status, gradient)
         value = -value
         if (present(gradient)) gradient = -gradient
+    end subroutine
+
+    subroutine vacuum_energy_hessian(self, map, h, status)
+        ! the exact Hessian of e = V - E (vacuum_boundary_energy)
+        class(sf_vacuum_t), intent(inout) :: self
+        type(sf_map_t), intent(in) :: map
+        real(dp), intent(out) :: h(:, :)
+        integer, intent(out) :: status
+        real(dp) :: value
+        call sf_vacuum_energy(self, map, value, status, hessian=h)
+        h = -h
     end subroutine
 
     subroutine vacuum_force(self, map, gradient, status)
@@ -1616,22 +1945,36 @@ contains
         end do
     end subroutine
 
-    subroutine external_jacobian(vac, x, be, je, status)
-        ! B_e at x(3, n) and its exact gradient je(a, i, k) = dB_e,a/dx_i.
+    subroutine external_jacobian(vac, x, be, je, status, he)
+        ! B_e at x(3, n), its exact gradient je(a, i, k) = dB_e,a/dx_i and
+        ! optionally its second derivatives he(a, i, l, k) = d2B_e,a/dx_i dx_l.
         type(sf_vacuum_t), intent(in) :: vac
         real(dp), intent(in) :: x(:, :)
         real(dp), allocatable, intent(out) :: be(:, :), je(:, :, :)
         integer, intent(out) :: status
-        real(dp) :: bi(3), ji(3, 3)
+        real(dp), allocatable, intent(out), optional :: he(:, :, :, :)
+        real(dp) :: bi(3), ji(3, 3), hi(3, 3, 3)
         integer :: k
         allocate (be(3, size(x, 2)), je(3, 3, size(x, 2)))
-        call vac%external%field_jacobian(x, be, je, status)
+        if (present(he)) then
+            allocate (he(3, 3, 3, size(x, 2)))
+            call vac%external%field_jacobian(x, be, je, status, he)
+        else
+            call vac%external%field_jacobian(x, be, je, status)
+        end if
         if (status /= 0) return
         if (vac%circulation == 0) return
-        !$omp parallel do default(shared) private(k, bi, ji) schedule(static)
+        !$omp parallel do default(shared) private(k, bi, ji, hi) schedule(static)
         do k = 1, size(x, 2)
             ! a current I along +phi has the circulation -mu0 I along theta
-            call coil_set_b_jacobian(vac%filament, [-vac%circulation/mu0_si], x(:, k), bi, ji)
+            if (present(he)) then
+                call coil_set_b_jacobian(vac%filament, [-vac%circulation/mu0_si], x(:, k), &
+                    bi, ji, hi)
+                he(:, :, :, k) = he(:, :, :, k) + hi
+            else
+                call coil_set_b_jacobian(vac%filament, [-vac%circulation/mu0_si], x(:, k), &
+                    bi, ji)
+            end if
             be(:, k) = be(:, k) + bi
             je(:, :, k) = je(:, :, k) + ji
         end do
