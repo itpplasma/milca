@@ -186,7 +186,10 @@ prescribed current and pressure balance otherwise. With pressure balance and
 `free_solver = 'trust'` the energy solve starts from the vacuum flux surface
 (`free_start = 'flux_surface'`, the default) or from the deck's boundary
 (`free_start = 'deck'`), each in the slice angle with the interior solved
-there. With point sources,
+there. From the vacuum flux surface it follows the pressure from zero by the
+exact tangent predictor (`free_continuation = .true.`, the default,
+[spline-fourier-map](spline-fourier-map.md#pressure-continuation)) and stops
+at a state that is no minimum. With point sources,
 `vacuum_alpha` (default 0.6) scales the m > 0 boundary
 coefficients to the source surface, `vacuum_sources = n_theta, n_h` sets the
 source lines and the degree of their toroidal strength (default from the
