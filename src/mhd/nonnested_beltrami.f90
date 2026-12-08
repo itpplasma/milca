@@ -25,7 +25,7 @@ module milca_nonnested_beltrami
     use milca_nonnested_mapped, only: nn_map_t, map_metric_t, &
         METRIC_IDENTITY, nn_harmonic_forms
     use fortfem_meridian_fourier_apply, only: meridian_fourier_op_t
-    use fortnum_newton_mr, only: newton_mr_options_t, NEWTON_MR_MERIT_GRADIENT
+    use fortopt_newton_mr, only: newton_mr_options_t, NEWTON_MR_MERIT_GRADIENT
     implicit none
     private
     public :: beltrami_system_t, beltrami_report_t, beltrami_prepare, beltrami_solve

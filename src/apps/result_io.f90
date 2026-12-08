@@ -221,6 +221,7 @@ contains
         call this%attribute('compiler_options', compiler_options())
         call this%attribute('fortsym_revision', milca_fortsym_revision)
         call this%attribute('fortnum_revision', milca_fortnum_revision)
+        call this%attribute('fortopt_revision', milca_fortopt_revision)
         call this%attribute('fortplot_revision', milca_fortplot_revision)
         call this%attribute('fortio_revision', milca_fortio_revision)
         call this%attribute('fortfem_revision', milca_fortfem_revision)
