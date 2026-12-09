@@ -159,9 +159,10 @@ program nested_equilibrium
     ! iota loop and the circulation passes; 'iota_loop' matches the current
     ! by the iota loop, which free_solver = 'newton' always runs
     character(len=16) :: current_method
-    ! with free_solver = 'trust': 'slice' fixes the boundary angle on the
-    ! gauge slice of least spectral width (Riemannian trust region),
-    ! 'frozen' freezes the gauge of each minimisation's start boundary
+    ! with free_solver = 'trust': 'frozen' (default) freezes the gauge of each
+    ! minimisation's start boundary, 'slice' fixes the boundary angle on the
+    ! gauge slice of least spectral width (Riemannian trust region), which
+    ! widens the boundary spectrum of elongated sections
     character(len=8) :: free_angle
     ! exterior field of the force: 'sources' (point sources) or 'nystrom'
     ! (boundary integral equation on a uniform grid of the boundary,
@@ -252,7 +253,7 @@ program nested_equilibrium
     iota_nodes = -1; iota_tolerance = 1e-4_dp
     free_boundary = .false.; mgrid_file = ''; extcur = 0; mgrid_degree = 5
     vacuum_alpha = 0.6_dp; vacuum_sources = 0; vacuum_tolerance = 0; vacuum_stiffness_every = 1; free_mpol_start = 6
-    free_bordered = .true.; free_solver = 'newton'; free_angle = 'slice'
+    free_bordered = .true.; free_solver = 'newton'; free_angle = 'frozen'
     current_method = 'legendre'
     free_closure = 'auto'; free_start = 'flux_surface'; free_continuation = .true.
     flux_surface_modes = 0
@@ -615,6 +616,8 @@ contains
         case ('pressure')
             if (free_start /= 'flux_surface' .and. free_start /= 'deck') &
                 call fail('free_start must be flux_surface or deck')
+            if (free_angle /= 'frozen' .and. free_angle /= 'slice') &
+                call fail('free_angle must be frozen or slice')
             ! the energy trust region starts on the vacuum flux surface or on the
             ! deck's boundary, in the slice angle, with the interior and its
             ! iota in equilibrium there
