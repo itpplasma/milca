@@ -185,8 +185,11 @@ fit of point sources inside the plasma to the Neumann data of the coil field
 prescribed current and pressure balance otherwise. With pressure balance and
 `free_solver = 'trust'` the energy solve starts from the vacuum flux surface
 (`free_start = 'flux_surface'`, the default) or from the deck's boundary
-(`free_start = 'deck'`), each in the slice angle with the interior solved
-there. From the vacuum flux surface it follows the pressure from zero by the
+(`free_start = 'deck'`), each with the interior solved there. The boundary
+keeps the gauge of the start (`free_angle = 'frozen'`, the default) or moves to
+the slice of least spectral width (`free_angle = 'slice'`), which widens the
+boundary spectrum of elongated sections; the soft near-resonant modes of
+pressure balance amplify the truncation of that spectrum. From the vacuum flux surface it follows the pressure from zero by the
 exact tangent predictor (`free_continuation = .true.`, the default,
 [spline-fourier-map](spline-fourier-map.md#pressure-continuation)) and stops
 at a state that is no minimum. With point sources,
