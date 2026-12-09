@@ -475,11 +475,14 @@ contains
         xp = [rp*c - r*s, rp*s + r*c, zp]
     end subroutine
 
-    subroutine sf_vacuum_init(vac, map, external, axis_points, status, alpha, nsource)
+    subroutine sf_vacuum_init(vac, map, external, axis_points, status, alpha, nsource, depth)
         ! Gamma from the boundary slot of map, the filament through
         ! axis_points(3, :) (Cartesian, one full turn in increasing phi).
         ! Sources lie on Gamma with its m > 0 coefficients scaled by alpha
-        ! (default 0.6), on nst lines theta = const; along each line the
+        ! (default 0.6), or with depth at the distance depth a along the
+        ! inward normal of Gamma, which keeps them equally far from Gamma
+        ! where the scaled surface comes close to it on shaped sections
+        ! (d = depth a below). They sit on nst lines theta = const; along each line the
         ! strength is a trigonometric polynomial of degree nh in nfp phi
         ! (nsource = (nst, nh)), sampled by point sources spaced at most d/4,
         ! d = (1 - alpha) a. Defaults: nst = max(2 mpol + 4, 2 pi a/d),
@@ -492,7 +495,8 @@ contains
         integer, intent(out) :: status
         real(dp), intent(in), optional :: alpha
         integer, intent(in), optional :: nsource(2)
-        real(dp) :: al, minor, d, xt(3), xp(3), r0, phi
+        real(dp), intent(in), optional :: depth
+        real(dp) :: al, minor, d, xt(3), xp(3), r0, phi, nrm(3), x0(3), orient
         real(dp), allocatable :: rc(:), zs(:)
         integer :: nst, nh, nfine, ncp, i, j, k, b
         status = SF_BAD_INPUT
@@ -506,6 +510,10 @@ contains
         minor = sqrt(sum(merge(vac%rc**2 + vac%zs**2, 0.0_dp, vac%m == 1))/2)
         if (.not. minor > 0) return
         d = (1 - al)*minor
+        if (present(depth)) then
+            if (.not. (depth > 0 .and. depth < 1)) return
+            d = depth*minor
+        end if
         nst = max(2*maxval(map%m) + 4, ceiling(2*pi*minor/d))
         nh = 2*maxval(abs(map%n)) + merge(2, 0, maxval(abs(map%n)) > 0)
         if (present(nsource)) then
@@ -515,15 +523,27 @@ contains
         nfine = max(4*(2*nh + 1), ceiling(4*2*pi*(r0 + minor)/(map%nfp*d)))
         vac%nst = nst; vac%nfine = nfine; vac%nb = 2*nh + 1
         rc = vac%rc; zs = vac%zs
-        where (vac%m > 0)
-            vac%rc = al*vac%rc; vac%zs = al*vac%zs
-        end where
+        orient = 1
+        if (present(depth)) then
+            ! cross(xp, xt) points out where the m = 1 harmonic runs counterclockwise
+            call surface_point(vac, 0.0_dp, 0.0_dp, x0, xt, xp)
+            nrm = cross(xp, xt)
+            orient = sign(1.0_dp, nrm(1)*(x0(1) - r0))
+        else
+            where (vac%m > 0)
+                vac%rc = al*vac%rc; vac%zs = al*vac%zs
+            end where
+        end if
         allocate (vac%ys(3, nst*nfine), vac%w(nfine, 2*nh + 1))
         do j = 1, nfine
             phi = 2*pi*(j - 0.5_dp)/(map%nfp*nfine)
             do i = 1, nst
                 call surface_point(vac, 2*pi*(i - 0.5_dp)/nst, phi, &
                     vac%ys(:, i + (j - 1)*nst), xt, xp)
+                if (present(depth)) then
+                    nrm = orient*cross(xp, xt)
+                    vac%ys(:, i + (j - 1)*nst) = vac%ys(:, i + (j - 1)*nst) - d*nrm/norm2(nrm)
+                end if
             end do
             vac%w(j, 1) = 1
             do b = 1, nh

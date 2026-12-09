@@ -29,8 +29,8 @@ else:
     blocks = [flat[i:i + 8] for i in range(0, len(flat) - 7, 8)]
 for b in blocks:
     print(','.join(b))")
-{ hostname; lscpu | grep -E -m3 'Model name|Socket|L3'; date -Is; printf '%s\n' "${blocks[@]:0:5}"; } \
+{ hostname; lscpu | grep -E -m3 'Model name|Socket|L3'; date -Is; printf '%s\n' "${blocks[@]:0:6}"; } \
     > "$R/ladders/$c.node"
 # the node is exclusive: the guard stops the job well below its RAM
-"$R/mem_guard.sh" 1000 bash "$R/node.sh" "$R" "$c" "$R/bin-$CL" "${blocks[@]:0:5}"
+"$R/mem_guard.sh" 1000 bash "$R/node.sh" "$R" "$c" "$R/bin-$CL" "${blocks[@]:0:6}"
 echo "exit $? $(date -Is)" >> "$R/ladders/$c.node"

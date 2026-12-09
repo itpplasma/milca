@@ -118,10 +118,10 @@ program exterior_bench
     select case (trim(method))
     case ('nystrom')
         call run_nystrom()
-    case ('sources')
+    case ('sources', 'sources-offset')
         call run_sources()
     case default
-        error stop 'method: nystrom or sources'
+        error stop 'method: nystrom, sources or sources-offset'
     end select
 contains
     subroutine read_surface()
@@ -330,7 +330,12 @@ contains
         end do
         fil%sign = -1
         call system_clock(c0, rate)
-        call sf_vacuum_init(vac, map, fil, axis, st, alpha=alpha, nsource=[nst, nh_])
+        ! sources-offset: argument 7 is the depth over the minor radius, not alpha
+        if (trim(method) == 'sources-offset') then
+            call sf_vacuum_init(vac, map, fil, axis, st, nsource=[nst, nh_], depth=alpha)
+        else
+            call sf_vacuum_init(vac, map, fil, axis, st, alpha=alpha, nsource=[nst, nh_])
+        end if
         if (st /= 0) error stop 'vacuum init'
         ! a current I along +phi has the circulation -mu0 I along theta
         vac%circulation = -mu0*inet
@@ -368,10 +373,11 @@ contains
             anorm = max(anorm, sum(abs(vac%qr(1:j, j))))
         end do
         rcond = 1/(anorm*inverse_norm1(ns_r, r_solve))
-        write (params, '(a,f6.2,2i5,a,i7,a,es10.3)') 'alpha nst nh', alpha, nst, nh_, ' nsrc', &
+        write (params, '(a,f6.2,2i5,a,i7,a,es10.3)') merge('alpha nst nh', 'depth nst nh', &
+            trim(method) == 'sources'), alpha, nst, nh_, ' nsrc', &
             ns*nfp, ' fitres', vac%fit_residual
         field_seconds = real(c1 - c0, dp)/rate - t
-        call report('sources', trim(params), emax, sqrt(esq/(nte*npe)), off, 1/rcond, t)
+        call report(trim(method), trim(params), emax, sqrt(esq/(nte*npe)), off, 1/rcond, t)
     end subroutine
     subroutine r_solve(trans, v)
         character, intent(in) :: trans

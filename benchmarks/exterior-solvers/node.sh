@@ -1,11 +1,11 @@
 #!/bin/bash
-# node.sh ROOT CASE BIN CPUS1 ... CPUS5: the five ladders of CASE at once,
+# node.sh ROOT CASE BIN CPUS1 ... CPUS6: the six ladders of CASE at once,
 # ladder i pinned to the CPU list CPUSi.
 R=$1 c=$2 bin=$3; shift 3
-for m in nystrom sources biest nestor nestor-fade; do
+for m in nystrom sources sources-offset biest nestor nestor-fade; do
     cpus=$1; shift
     case $m in
-        nystrom|sources) exe=benchmark_exterior ;;
+        nystrom|sources|sources-offset) exe=benchmark_exterior ;;
         biest) exe=biest_bench ;;
         nestor) exe=nestor_bench ;;
         nestor-fade) exe=nestor_bench_fade ;;
