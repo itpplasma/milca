@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Surfaces, interior filaments and off-surface targets of the exterior benchmark.
 
-gen.py QA_INPUT HSX_WOUT OUTDIR
+gen.py QA_INPUT HSX_WOUT OUTDIR [CASE ...]
 
 QA_INPUT: input.LandremanPaul2021_QA, HSX_WOUT: wout_QHS_mn1824_ns101.nc
-(both listed in benchmarks/configurations/manifest.json). Writes for each
-surface S in (ell, qa, hsx):
+(both listed in benchmarks/configurations/manifest.json, '-' when neither
+qa nor hsx is asked for). Writes for each surface S in CASE (default tor,
+ell, qa, hsx):
 
   S.surf      lines m n rc zs, R = sum rc cos(m theta - n nfp phi),
               Z = sum zs sin(...), phi the cylindrical angle
@@ -201,6 +202,16 @@ def helix(surf):
     return [(q, 1e5)]
 
 
+RING_D = (1.0, 0.5, 0.25, 0.12, 0.06)
+
+
+def coaxial_ring(surf, d):
+    n = 256*surf.nfp
+    ph = 2*np.pi*np.arange(n + 1)/n
+    r = surf.rc[(surf.m == 0) & (surf.n == 0)][0] + (1 - d)*surf.a
+    return [(np.stack([r*np.cos(ph), r*np.sin(ph), 0*ph], -1), 1e5)]
+
+
 def write_polys(path, polys):
     pts, cur = [], []
     with open(path, 'w') as f:
@@ -215,12 +226,14 @@ def write_polys(path, polys):
 
 def main():
     qa_in, hsx_wout, out = sys.argv[1:4]
-    hsx, hsx_nfp = wout_modes(hsx_wout)
-    cases = {'ell': (Surface({(0, 0): (1.0, 0.0), (1, 0): (0.3, 0.3), (1, 1): (0.05, -0.05)}, 5), 1),
-             'qa': (Surface(vmec_input_modes(qa_in), 2), 2),
-             'hsx': (Surface(hsx, hsx_nfp), 3)}
+    names = sys.argv[4:] or ['tor', 'ell', 'qa', 'hsx']
+    build = {'tor': lambda: (Surface({(0, 0): (1.0, 0.0), (1, 0): (0.3, 0.3)}, 5), 0),
+             'ell': lambda: (Surface({(0, 0): (1.0, 0.0), (1, 0): (0.3, 0.3), (1, 1): (0.05, -0.05)}, 5), 1),
+             'qa': lambda: (Surface(vmec_input_modes(qa_in), 2), 2),
+             'hsx': lambda: (Surface(*wout_modes(hsx_wout)), 3)}
     meta = {}
-    for name, (surf, seed) in cases.items():
+    for name in names:
+        surf, seed = build[name]()
         with open(f'{out}/{name}.surf', 'w') as f:
             for m, n, r, z in zip(surf.m, surf.n, surf.rc, surf.zs):
                 f.write(f'{int(m)} {int(n)} {r:.17e} {z:.17e}\n')
@@ -228,9 +241,12 @@ def main():
         th, ph = np.meshgrid(2*np.pi*np.arange(128)/128, 2*np.pi*np.arange(64)/(64*surf.nfp),
                              indexing='ij')
         xs = surf.point_normal(th.ravel(), ph.ravel())[0]
-        sets = {'loops-far': (loops(surf, cloud, 0.25, seed), 0.0),
-                'loops-near': (loops(surf, cloud, 0.08, seed), 0.0),
-                'helix': (helix(surf), 1e5)}
+        if name == 'tor':
+            sets = {f'ring-{d:.2f}': (coaxial_ring(surf, d), 1e5) for d in RING_D}
+        else:
+            sets = {'loops-far': (loops(surf, cloud, 0.25, seed), 0.0),
+                    'loops-near': (loops(surf, cloud, 0.08, seed), 0.0),
+                    'helix': (helix(surf), 1e5)}
         meta[name] = {'nfp': surf.nfp, 'a': surf.a, 'R0': float(surf.rc[(surf.m == 0) & (surf.n == 0)][0])}
         for fname, (polys, inet) in sets.items():
             pts, cur = write_polys(f'{out}/{name}-{fname}.fil', polys)

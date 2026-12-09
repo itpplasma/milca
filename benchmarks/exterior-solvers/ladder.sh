@@ -21,8 +21,10 @@ run() { # set args...; returns 1 only when the run hit the cap
     echo "$c $s $method failed exit $rc args ${*:2}" >> "$out"
     [ $rc != 124 ]
 }
-for s in loops-far loops-near helix; do
-    cur=0; [ $s = helix ] && cur=1e5
+sets=$(python3 -c "import json; m=json.load(open('$data/meta.json'))['$c']; \
+print(' '.join(k for k in m if isinstance(m[k], dict) and 'net_current' in m[k]))")
+for s in $sets; do
+    cur=$(python3 -c "import json; print(json.load(open('$data/meta.json'))['$c']['$s']['net_current'])")
     f="$data/$c-$s.fil" surf="$data/$c.surf" tg="$data/$c.tgt"
     case $method in
     nystrom)
