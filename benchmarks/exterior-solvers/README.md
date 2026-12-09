@@ -87,7 +87,7 @@ the largest |B_f| on S (128 theta x 64 phi points per period):
 |---|---|---|---|---|
 | `loops-far` | 3 rings of radius 0.1 a per half period, +-100 kA each | 0 | 0.25, 0.25, 0.25 | 0.036, 0.097, 0.144 |
 | `loops-near` | the same rings moved towards S | 0 | 0.08, 0.08, 0.08 | 0.297, 0.437, 1.11 |
-| `ring-D` (`tor` only) | one coaxial circle in the midplane at R = R0 + (1 - D) a, the nearest point of the analytic continuation of the exterior field into V | 100 | D = 1, 0.5, 0.25, 0.12, 0.06 | 0.106, 0.100, 0.228, 0.512, 1.06 |
+| `ring-D` (`tor` only) | one coaxial circle in the midplane at R = R0 + (1 - D) a, the only singularity of the continuation of B_p into V | 100 | D = 1, 0.5, 0.25, 0.12, 0.06 | 0.106, 0.100, 0.228, 0.512, 1.06 |
 | `helix` | R = R_A + 0.4 r_A cos(nfp phi), Z = Z_A + 0.4 r_A sin(nfp phi), (R_A, Z_A) the point of A and r_A the distance from it to the nearest point of S in the plane | 100 | 0.49, 0.21, 0.15 | 0.149, 0.372, 0.840 |
 
 Error measures:
