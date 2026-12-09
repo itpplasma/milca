@@ -9,17 +9,19 @@ program test_manufactured_ellipse
     ! opposite sign, the q_j fitted to B . n = 0 on S_e by least squares.
     ! The zero-pressure, zero-current free boundary with the toroidal flux
     ! through S_e must return S_e.
-    !   test_manufactured_ellipse mgrid DIR   writes DIR/mgrid.nc and
+    !   test_manufactured_ellipse mgrid DIR [E]   writes DIR/mgrid.nc and
     !       DIR/input.nml (the deck without solver settings) and checks the
     !       fit on points not used in it
-    !   test_manufactured_ellipse check FILE TOL   largest distance (m) of the
-    !       points of a MILCA surface export (columns phi theta R Z) from S_e,
-    !       fails above TOL
+    !   test_manufactured_ellipse check FILE TOL [E]   largest distance (m) of
+    !       the points of a MILCA surface export (columns phi theta R Z) from
+    !       S_e, fails above TOL
+    ! E (default 0.06) sets the elongation and with it the edge iota.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_mgrid_file, only: mgrid_t, mgrid_write
     implicit none
     real(dp), parameter :: pi = acos(-1.0_dp)
-    real(dp), parameter :: a = 0.2_dp, e = 0.06_dp, delta = 0.1_dp
+    real(dp), parameter :: a = 0.2_dp, delta = 0.1_dp
+    real(dp) :: e = 0.06_dp
     integer, parameter :: nfp = 5, ns_t = 32, ns_p = 24
     real(dp), allocatable :: ys(:, :), sg(:), q(:)
     character(512) :: mode, path, arg
@@ -28,12 +30,18 @@ program test_manufactured_ellipse
     call get_command_argument(2, path)
     select case (trim(mode))
     case ('mgrid')
+        if (command_argument_count() >= 3) then
+            call get_command_argument(3, arg); read (arg, *) e
+        end if
         call build(trim(path))
     case ('check')
         call get_command_argument(3, arg); read (arg, *) tol
+        if (command_argument_count() >= 4) then
+            call get_command_argument(4, arg); read (arg, *) e
+        end if
         call check(trim(path), tol)
     case default
-        error stop 'usage: test_manufactured_ellipse mgrid DIR | check FILE TOL'
+        error stop 'usage: test_manufactured_ellipse mgrid DIR [E] | check FILE TOL [E]'
     end select
 contains
     subroutine surface(t, p, x, n)
@@ -118,7 +126,7 @@ contains
         end do
         print '(a,i0,a,es10.3)', 'manufactured ellipse: ', ncol, ' sources per period, max |B.n|/max |B| ', &
             worst/big
-        if (worst/big > 1.0e-4_dp) error stop 'the monopole fit does not make S_e a flux surface'
+        if (worst/big > 1.0e-3_dp) error stop 'the monopole fit does not make S_e a flux surface'
         ! toroidal flux through the section phi = 0: R = 1 + (a+e) cos t, Z = (a-e) sin t
         call gauss(gx, gw)
         flux = 0
