@@ -804,6 +804,8 @@ contains
             call export_vacuum(vac)
             if (.not. vacuum_tolerance > 0 .or. vac%fit_residual <= vacuum_tolerance) exit
         end do
+        ! the exported state stays for diagnosis, but it is no equilibrium
+        if (solve_status /= SF_OK) call fail('spline_fourier: the free boundary did not converge')
     end subroutine
 
     subroutine trust_map_solve(sf, sf_report, status, tol, gscale, vac)
