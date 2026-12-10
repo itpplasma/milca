@@ -131,7 +131,7 @@ nst 64, nh 24):
 
 | case | Nyström | alpha 0.6 | 0.8 | 0.9 | 0.95 |
 |---|---|---|---|---|---|
-| QA | 0.80 | 4.29 | 0.69 | 0.74 | |
+| QA | 0.80 | 4.29 | 0.69 | 0.74 | 0.75 |
 | HSX | 3.04 | 1.64 | 2.12 | 2.54 | 2.68 |
 
 The default alpha 0.6 misses the field by a factor 0.5 to 5 on every case.
