@@ -290,7 +290,7 @@ contains
             emax = max(emax, norm2(bt)); esq = esq + sum(bt**2)
         end do
         ! 1-norm condition estimate of 1/2 - K from its LU factors (dense only)
-        rcond = 0
+        rcond = -1
         if (.not. mf) then
             anorm = 0
             do k = 1, op%n1

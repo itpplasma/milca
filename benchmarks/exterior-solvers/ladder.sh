@@ -1,7 +1,7 @@
 #!/bin/bash
 # Resolution ladder of one exterior solver on one surface, all filament sets.
 #   ladder.sh CASE METHOD BIN DATA OUT
-# METHOD: nystrom, sources, sources-offset (MILCA benchmark_exterior), biest, nestor (VMEC++
+# METHOD: nystrom, nystrom-mf (matrix-free), sources, sources-offset (MILCA benchmark_exterior), biest, nestor (VMEC++
 # main), nestor-fade (VMEC++ with the fade fix). BIN holds the drivers, DATA
 # the output of gen.py. One line per run in OUT:
 #   case set <driver output>
@@ -27,13 +27,13 @@ for s in $sets; do
     cur=$(python3 -c "import json; print(json.load(open('$data/meta.json'))['$c']['$s']['net_current'])")
     f="$data/$c-$s.fil" surf="$data/$c.surf" tg="$data/$c.tgt"
     case $method in
-    nystrom)
+    nystrom | nystrom-mf)
         for q in default "6 12 24 8" "8 16 32 10" "12 24 48 12"; do
             for nt in 24 32 48 64 96 128 160; do
                 np=$(tor $nt)
                 [ $((nt*np)) -gt 40000 ] && break
                 if [ "$q" = default ]; then p=(); else p=($q); fi
-                run $s "$bin/benchmark_exterior" nystrom "$surf" $nfp "$f" $cur - $nt $np ${p[@]+"${p[@]}"} || break
+                run $s "$bin/benchmark_exterior" $method "$surf" $nfp "$f" $cur - $nt $np ${p[@]+"${p[@]}"} || break
             done
         done ;;
     biest)
