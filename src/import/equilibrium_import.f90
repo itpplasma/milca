@@ -16,7 +16,8 @@ module milca_equilibrium_import
     implicit none
     private
     public :: import_profile_t, imported_equilibrium_t, IMPORT_OK, IMPORT_UNSUPPORTED, &
-        IMPORT_ERROR, IN_MMAX, IN_NMAX, MILCA_NMAX, MILCA_MMAX, boundary_reserve, mode_bounds, import_note, import_refuse, import_fail, &
+        IMPORT_ERROR, IN_MMAX, IN_NMAX, MILCA_NMAX, MILCA_MMAX, boundary_reserve, mode_bounds, import_note, import_refuse, &
+            import_fail, &
         boundary_fit, boundary_point, boundary_area, profile_value, power_series_profile, &
         spline_profile, hermite_profile, hermite_value, import_normalize, import_write, &
         orientation_flip, int_text

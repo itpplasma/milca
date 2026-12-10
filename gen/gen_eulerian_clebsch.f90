@@ -78,7 +78,8 @@ program gen_eulerian_clebsch
     call emit_shell_ref()
     call w%line('end module milca_eulerian_clebsch_leaves')
     call w%close()
-    print '(a)', '[V] FortSym tangency (2D, 3D, reference), g gradient, Hessian symmetry, the 3D reduction and the identity maps proved; Clebsch and shell leaves generated'
+    print '(a)', '[V] FortSym tangency (2D, 3D, reference), g gradient, Hessian symmetry, the 3D reduction and the ' // &
+        'identity maps proved; Clebsch and shell leaves generated'
 
 contains
 
