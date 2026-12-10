@@ -3226,11 +3226,14 @@ contains
                 if (free) then
                     ! warm from the last free boundary: no coarse start again.
                     ! The solve is only as tight as the last iota step asks
-                    ! (1e-2 of it, at most 1e-4), and a full one ends the loop.
-                    ! The current misfit is no measure: against a zero target
-                    ! 0.4 A gave 1e-4, and the loop circled at 0.4 A.
+                    ! (1e-2 of it, at most 1e-4), and a full one, once the
+                    ! step is within current_tolerance, ends the loop (else
+                    ! it ran on to steps of 1e-8). The current misfit is no
+                    ! measure: against a zero target 0.4 A gave 1e-4, and the
+                    ! loop circled at 0.4 A.
                     start_mpol = free_mpol_start; free_mpol_start = 0
                     tolerance = max(full_tolerance, min(1e-4_dp, 1e-2_dp*error))
+                    if (error <= current_tolerance) tolerance = full_tolerance
                     inexact = tolerance > full_tolerance
                     call spline_fourier_free_boundary(sf, sf_report)
                     tolerance = full_tolerance
