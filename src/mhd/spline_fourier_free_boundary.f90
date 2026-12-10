@@ -995,13 +995,15 @@ contains
         ! theta and phi, np nfp = nt R0/a, and 2 mpol + 8 points in theta,
         ! Nyquist of the boundary modes with a margin: on the CTH-like deck at
         ! 43 kA and map mpol 16, 40 x 30 moves the boundary by 0.16 mm against
-        ! 65 x 49 at 0.44 of the time; 24 is the least nt of the default stencil.
+        ! 65 x 49 at 0.44 of the time. At least 40: on the manufactured
+        ! ellipse near the (5,1) resonance (map 10 x 8) 28 points moved the
+        ! boundary by 14 um against 40 to 64.
         type(sf_vacuum_t), intent(in) :: vac
         type(sf_map_t), intent(in) :: map
         integer, intent(out) :: nt, np
         real(dp) :: minor
         minor = sqrt(sum(merge(vac%rc**2 + vac%zs**2, 0.0_dp, vac%m == 1))/2)
-        nt = max(24, 2*map%mpol + 8)
+        nt = max(40, 2*map%mpol + 8)
         np = max(map%nphi, ceiling(nt*vac%rc(1)/(minor*map%nfp)))
         if (all(vac%grid_run > 0)) then
             nt = vac%grid_run(1); np = vac%grid_run(2)
