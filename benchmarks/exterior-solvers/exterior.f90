@@ -116,7 +116,7 @@ program exterior_bench
     threads = 1
     !$ threads = omp_get_max_threads()
     select case (trim(method))
-    case ('nystrom')
+    case ('nystrom', 'nystrom-mf')
         call run_nystrom()
     case ('sources', 'sources-offset')
         call run_sources()
@@ -243,6 +243,7 @@ contains
         real(dp), allocatable :: x(:, :), be(:, :), g(:), uu(:), gs(:, :)
         real(dp) :: r0, emax, esq, bt(3), bi(3), anorm, rcond
         integer :: nt, np, nr, na, q, i, j, st
+        logical :: mf
         character(64) :: params
         call get_command_argument(7, arg); read (arg, *) nt
         call get_command_argument(8, arg); read (arg, *) np
@@ -267,16 +268,20 @@ contains
             call coil_set_b_cart(axis_wire, [inet], x(:, k), bi)
             be(:, k) = be(:, k) + bi
         end do
+        ! nystrom-mf: matrix-free operator, GMRES to the relative residual 1e-12
+        mf = trim(method) == 'nystrom-mf'
         call system_clock(c0, rate)
         if (r0 > 0) then
-            call toroidal_nystrom_build(op, x, nt, np, nfp, st, r0=r0, nradial=nr, nangle=na, order=q)
+            call toroidal_nystrom_build(op, x, nt, np, nfp, st, r0=r0, nradial=nr, nangle=na, &
+                order=q, matrix_free=mf)
         else
-            call toroidal_nystrom_build(op, x, nt, np, nfp, st)
+            call toroidal_nystrom_build(op, x, nt, np, nfp, st, matrix_free=mf)
         end if
         if (st /= TNYS_OK) error stop 'nystrom build'
         ! du/dn = -B_e . n with the outward normal of the operator
         g = -sum(be*op%normal, dim=1)
         call toroidal_nystrom_exterior_neumann(op, g, uu, st)
+        if (st /= TNYS_OK) error stop 'nystrom solve'
         call toroidal_nystrom_surface_gradient(op, uu, gs, st)
         call system_clock(c1)
         emax = 0; esq = 0
@@ -284,16 +289,19 @@ contains
             bt = gs(:, k) + be(:, k) - dot_product(be(:, k), op%normal(:, k))*op%normal(:, k)
             emax = max(emax, norm2(bt)); esq = esq + sum(bt**2)
         end do
-        ! 1-norm condition estimate of 1/2 - K from its LU factors
-        anorm = 0
-        do k = 1, op%n1
-            anorm = max(anorm, sum(abs(op%double(:, k))) - abs(op%double(k, k)) &
-                + abs(0.5_dp - op%double(k, k)))
-        end do
-        rcond = 1/(anorm*inverse_norm1(op%n1, lu_solve))
-        write (params, '(2i5,a,f5.1,3i4)') nt, np, ' params', r0, nr, na, q
+        ! 1-norm condition estimate of 1/2 - K from its LU factors (dense only)
+        rcond = 0
+        if (.not. mf) then
+            anorm = 0
+            do k = 1, op%n1
+                anorm = max(anorm, sum(abs(op%double(:, k))) - abs(op%double(k, k)) &
+                    + abs(0.5_dp - op%double(k, k)))
+            end do
+            rcond = 1/(anorm*inverse_norm1(op%n1, lu_solve))
+        end if
+        write (params, '(2i5,a,f5.1,3i4)') nt, np, ' params', op%r0, nr, na, op%q
         field_seconds = 0
-        call report('nystrom', trim(params), emax, sqrt(esq/(nt*np)), [-1.0_dp, -1.0_dp], &
+        call report(trim(method), trim(params), emax, sqrt(esq/(nt*np)), [-1.0_dp, -1.0_dp], &
             1/rcond, real(c1 - c0, dp)/rate)
     end subroutine
     subroutine lu_solve(trans, v)
