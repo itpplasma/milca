@@ -571,7 +571,8 @@ elemental subroutine fermi_rel_curvature_interval(r, s, theta, mu, relativity, o
         two_prod_51_over_s_theta, two_quot_54_m_six_quot_2, total_50, total_50_m_neg_prod_4, total_51, total_51_m_two_quot_58, &
         total_52, total_53, total_54, occupation_r_total_54, prod_52, prod_52_over_s_theta, &
         two_prod_52_over_s_theta, six_quot_3_m_six_quot_2, total_55, total_56, occupation_r_total_56, prod_53, &
-        prod_53_over_s_theta, two_prod_53_over_s_theta, six_prod_4_over_s_theta, occupation_total_49, prod_54, prod_54_over_s_theta, &
+        prod_53_over_s_theta, two_prod_53_over_s_theta, six_prod_4_over_s_theta, occupation_total_49, prod_54, &
+            prod_54_over_s_theta, &
         two_prod_54_over_s_theta, s_cube_2_s_theta, prod_15_one_m_occupation, quot_59, four_quot_59, s_pow4_theta, &
         quot_60, two_quot_60, prod_44_over_s_sq_theta, prod_55, prod_56, prod_56_over_s_sq_theta, &
         prod_57, quot_61, two_quot_61, prod_48_over_s_sq_theta, prod_58, two_quot_61_m_prod_58, &

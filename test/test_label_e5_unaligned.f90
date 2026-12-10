@@ -263,9 +263,12 @@ contains
         do it = 1, 20
             g = [value_h(derham, chi_h, x + [h, 0.0_dp]) - value_h(derham, chi_h, x - [h, 0.0_dp]), &
                  value_h(derham, chi_h, x + [0.0_dp, h]) - value_h(derham, chi_h, x - [0.0_dp, h])]/(2*h)
-            hm(1, 1) = (value_h(derham, chi_h, x + [h, 0.0_dp]) - 2*value_h(derham, chi_h, x) + value_h(derham, chi_h, x - [h, 0.0_dp]))/h**2
-            hm(2, 2) = (value_h(derham, chi_h, x + [0.0_dp, h]) - 2*value_h(derham, chi_h, x) + value_h(derham, chi_h, x - [0.0_dp, h]))/h**2
-            hm(1, 2) = (value_h(derham, chi_h, x + [h, h]) - value_h(derham, chi_h, x + [h, -h]) - value_h(derham, chi_h, x + [-h, h]) &
+            hm(1, 1) = (value_h(derham, chi_h, x + [h, 0.0_dp]) - 2*value_h(derham, chi_h, x) &
+                + value_h(derham, chi_h, x - [h, 0.0_dp]))/h**2
+            hm(2, 2) = (value_h(derham, chi_h, x + [0.0_dp, h]) - 2*value_h(derham, chi_h, x) &
+                + value_h(derham, chi_h, x - [0.0_dp, h]))/h**2
+            hm(1, 2) = (value_h(derham, chi_h, x + [h, h]) - value_h(derham, chi_h, x + [h, -h]) &
+                - value_h(derham, chi_h, x + [-h, h]) &
                         + value_h(derham, chi_h, x - [h, h]))/(4*h**2)
             hm(2, 1) = hm(1, 2)
             det = hm(1, 1)*hm(2, 2) - hm(1, 2)**2
