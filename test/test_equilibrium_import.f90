@@ -440,6 +440,9 @@ contains
         ! I(s) = CURTOR (s + s^2/2)/(3/2); nested I = -sign(PHIEDGE) I
         call check(near(profile_value(eq%current, 0.5_dp), 1e5_dp*(0.5_dp + 0.125_dp)/1.5_dp, 1e-8_dp) &
             .and. eq%prescribe_current, 'INDATA current')
+        call check(eq%iota%kind /= 'none', 'AI starts the current matching')
+        if (eq%iota%kind /= 'none') call check(near(profile_value(eq%iota, 0.5_dp), 0.1_dp, 1e-15_dp), &
+            'AI start value')
         call check(near(profile_value(eq%pressure, 0.5_dp), 1.5e3_dp, 1e-10_dp), 'INDATA repeat count')
         call check(near(eq%rbc(1, 1), 0.1_dp, 1e-15_dp), 'INDATA boundary')
         call write_text('input.free', [character(80) :: '&INDATA', " MGRID_FILE = 'mgrid.x'", &
