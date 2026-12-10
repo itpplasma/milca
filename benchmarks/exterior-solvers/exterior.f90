@@ -87,7 +87,9 @@ program exterior_bench
     use milca_spline_fourier_map, only: sf_map_t, sf_map_init, sf_map_set_boundary, &
         sf_map_initial, SF_OK
     use milca_spline_fourier_free_boundary, only: sf_vacuum_t, sf_vacuum_init, &
-        sf_vacuum_field
+        sf_vacuum_field, sf_mgrid_field_t, sf_mgrid_field_set_currents
+    use milca_mgrid_file, only: mgrid_t, mgrid_read
+    use milca_ideal_fb_mgrid, only: mgrid_basis_init
     implicit none
     real(dp), parameter :: pi = acos(-1.0_dp), mu0 = 4.0e-7_dp*pi
     integer, parameter :: naxis = 256
@@ -100,6 +102,10 @@ program exterior_bench
     type(coil_set_t) :: axis_wire
     type(toroidal_nystrom_t) :: op
     type(sf_vacuum_t) :: vac
+    ! EXTERIOR_MGRID=FILE: the coil field of FILE (unit currents) instead of
+    ! the filaments, the error then the tangential grad u on S
+    type(sf_mgrid_field_t) :: coils
+    logical :: use_mgrid = .false.
     integer :: ns_r
     integer(int64) :: c0, c1, rate
 
@@ -111,6 +117,7 @@ program exterior_bench
     call get_command_argument(6, tgts)
     call read_surface()
     call read_filaments()
+    call read_mgrid()
     call read_targets()
     call axis_curve()
     threads = 1
@@ -124,6 +131,21 @@ program exterior_bench
         error stop 'method: nystrom, sources or sources-offset'
     end select
 contains
+    subroutine read_mgrid()
+        type(mgrid_t) :: grid
+        character(512) :: file, message
+        integer :: length, st
+        call get_environment_variable('EXTERIOR_MGRID', file, length)
+        if (length == 0) return
+        use_mgrid = .true.
+        call mgrid_read(trim(file), grid, st, message)
+        if (st /= 0) error stop 'mgrid read'
+        call mgrid_basis_init(coils%basis, grid%b, grid%nfp, grid%rmin, grid%rmax, &
+            grid%zmin, grid%zmax, grid%unit_scale(), 5, st)
+        if (st /= 0) error stop 'mgrid basis'
+        call sf_mgrid_field_set_currents(coils, [(1.0_dp, k=1, grid%nextcur)], st)
+        if (st /= 0) error stop 'mgrid interpolant'
+    end subroutine
     subroutine read_surface()
         integer :: m, n
         real(dp) :: r, z
@@ -263,7 +285,11 @@ contains
         end do
         ! B_e = B_c + (field of the net current on the axis estimate)
         fil%sign = -1
-        call fil%field(x, be, st)
+        if (use_mgrid) then
+            call coils%field(x, be, st)
+        else
+            call fil%field(x, be, st)
+        end if
         do k = 1, nt*np
             call coil_set_b_cart(axis_wire, [inet], x(:, k), bi)
             be(:, k) = be(:, k) + bi
@@ -287,6 +313,7 @@ contains
         emax = 0; esq = 0
         do k = 1, nt*np
             bt = gs(:, k) + be(:, k) - dot_product(be(:, k), op%normal(:, k))*op%normal(:, k)
+            if (use_mgrid) bt = gs(:, k)
             emax = max(emax, norm2(bt)); esq = esq + sum(bt**2)
         end do
         ! 1-norm condition estimate of 1/2 - K from its LU factors (dense only)
@@ -312,7 +339,8 @@ contains
     end subroutine
     subroutine run_sources()
         type(sf_map_t) :: map
-        real(dp), allocatable :: bnd(:, :, :), th(:), ph(:), bt(:, :), strength(:)
+        real(dp), allocatable :: bnd(:, :, :), th(:), ph(:), bt(:, :), strength(:), xo(:, :), &
+            nrm(:, :), bc(:, :)
         real(dp) :: alpha, emax, esq, off(2), bp(3), bf(3), y(3), d(3), cs, sn, rcond, t, anorm
         integer :: nst, nh_, mb, nb, st, i, j, nte, npe, ns, p
         character(64) :: params
@@ -339,7 +367,11 @@ contains
         fil%sign = -1
         call system_clock(c0, rate)
         ! sources-offset: argument 7 is the depth over the minor radius, not alpha
-        if (trim(method) == 'sources-offset') then
+        if (use_mgrid .and. trim(method) == 'sources-offset') then
+            call sf_vacuum_init(vac, map, coils, axis, st, nsource=[nst, nh_], depth=alpha)
+        else if (use_mgrid) then
+            call sf_vacuum_init(vac, map, coils, axis, st, alpha=alpha, nsource=[nst, nh_])
+        else if (trim(method) == 'sources-offset') then
             call sf_vacuum_init(vac, map, fil, axis, st, nsource=[nst, nh_], depth=alpha)
         else
             call sf_vacuum_init(vac, map, fil, axis, st, alpha=alpha, nsource=[nst, nh_])
@@ -347,7 +379,18 @@ contains
         if (st /= 0) error stop 'vacuum init'
         ! a current I along +phi has the circulation -mu0 I along theta
         vac%circulation = -mu0*inet
-        call sf_vacuum_field(vac, th, ph, bt, st)
+        if (use_mgrid) then
+            allocate (xo(3, nte*npe), nrm(3, nte*npe), bc(3, nte*npe))
+            call sf_vacuum_field(vac, th, ph, bt, st, xout=xo, normal=nrm)
+            if (st /= SF_OK) error stop 'vacuum field'
+            call coils%field(xo, bc, st)
+            do k = 1, nte*npe
+                nrm(:, k) = nrm(:, k)/norm2(nrm(:, k))
+                bt(:, k) = bt(:, k) - (bc(:, k) - dot_product(bc(:, k), nrm(:, k))*nrm(:, k))
+            end do
+        else
+            call sf_vacuum_field(vac, th, ph, bt, st)
+        end if
         if (st /= SF_OK) error stop 'vacuum field'
         call system_clock(c1)
         t = real(c1 - c0, dp)/rate - field_seconds
