@@ -338,6 +338,8 @@ contains
             do k = 1, 512
                 write (key, '(a,i0,a)') 'extcur(', k, ')'
                 if (.not. p%has(trim(key))) cycle
+                ! kv_real only ever clears its flag
+                found = .true.
                 v = p%real(trim(key), 0.0_dp, found)
                 if (found) then
                     c(k) = v
