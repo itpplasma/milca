@@ -1759,7 +1759,7 @@ add_test(NAME equilibrium_nested_free-boundary-manufactured-ellipse COMMAND ${CM
     -DGEN=$<TARGET_FILE:test_manufactured_ellipse>
     -DWORK=${CMAKE_BINARY_DIR}/nested-equilibrium-free-boundary-manufactured-ellipse
     "-DSETTINGS=discretisation = 'spline_fourier', map_mpol = 6, map_ntor = 4, radial_elements = 8, tolerance = 1e-10, free_closure = 'pressure',;discretisation = 'spline_fourier', map_mpol = 6, map_ntor = 4, radial_elements = 8, tolerance = 1e-10, free_closure = 'pressure', free_solver = 'trust', free_start = 'deck',"
-    -DTOL=1e-5
+    -DTOL=1e-6
     -P ${CMAKE_SOURCE_DIR}/test/check_manufactured_ellipse.cmake)
 set_tests_properties(equilibrium_nested_free-boundary-manufactured-ellipse PROPERTIES
     TIMEOUT 900 PROCESSORS 4 ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")

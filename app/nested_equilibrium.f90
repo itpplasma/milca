@@ -242,7 +242,7 @@ program nested_equilibrium
 
     nfp = 1; mpol = 1; ntor = 0; phiedge = 1
     rbc = 0; rbs = 0; zbc = 0; zbs = 0; iota = 0; pressure = 0
-    boundary_nodes = -1; degree = 3; tolerance = 1e-8_dp; max_iterations = 200
+    boundary_nodes = -1; degree = -1; tolerance = 1e-8_dp; max_iterations = 200
     angle_mpol = -1; ladder_nodes = -1; ladder_degree = 0
     parallel_damping = 1.0e-2_dp
     stationary = .false.
@@ -271,6 +271,10 @@ program nested_equilibrium
     if (run%has_config()) read (unit, nml=nested_input, iostat=ios, iomsg=message)
     call run%close_config(unit, 'nested_input', ios, message)
     if (run%argument_count() /= 0) error stop 'usage: nested_equilibrium [--config FILE]'
+    ! spline_fourier: near a resonance the free boundary amplifies the radial
+    ! error of the edge field, which at 8 elements is 5x smaller at degree 5
+    ! than 3 (docs/spline-fourier-map.md#free-boundary)
+    if (degree < 0) degree = merge(5, 3, discretisation == 'spline_fourier')
     if (nfp < 1 .or. mpol < 1 .or. mpol > mmax .or. ntor < 0 .or. ntor > nmax) &
         error stop 'nested_equilibrium: mpol, ntor or nfp out of range'
     if (.not. phiedge > 0 .or. .not. ieee_is_finite(phiedge)) &
