@@ -231,6 +231,8 @@ contains
                 if (.not. ok) return
             end if
             eq%prescribe_current = .true.
+            ! VMEC ignores AI here, but it starts the current matching close by
+            if (any(ai /= 0)) eq%iota = power_series_profile(ai)
         else
             eq%iota = power_series_profile(ai)
             select case (lower(p%text('piota_type', 'power_series')))
