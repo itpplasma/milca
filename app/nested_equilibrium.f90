@@ -1601,7 +1601,7 @@ contains
         type(sf_map_t), intent(in) :: sf
         type(sf_map_report_t), intent(in) :: sf_report
         character(512) :: dir
-        real(dp) :: x(3), b(3), jac, phi
+        real(dp) :: x(3), b(3), jac, phi, v(10)
         integer :: length, u, j, q, l, local
         real(dp), parameter :: svals(3) = [0.25_dp, 0.5_dp, 1.0_dp]
         character(4), parameter :: names(3) = ['0.25', '0.50', '1.00']
@@ -1633,6 +1633,20 @@ contains
             end do
             close (u)
         end do
+        ! the boundary on 256 x 128 points of one period with its tangents and
+        ! field vector, the input of a virtual-casing evaluation of the field
+        ! of the plasma current outside
+        open (newunit=u, file=trim(dir)//'/boundary_field.txt', status='replace')
+        write (u, '(a)') '# theta phi R Z R_theta R_phi Z_theta Z_phi B_R B_phi B_Z (m, T)'
+        do j = 0, 127
+            phi = 2*pi*j/(nfp*128)
+            do q = 0, 255
+                call sf_map_point(sf, 1.0_dp, 2*pi*q/256, phi, x, b, jac, local, v)
+                write (u, '(11es24.16)') 2*pi*q/256, phi, v(1), v(5), v(3), v(4), v(7), &
+                    v(8), b(1), b(2), b(3)
+            end do
+        end do
+        close (u)
         ! coordinate lines on phi = 0: rho = sqrt(s) and the map's angle
         open (newunit=u, file=trim(dir)//'/grid_phi0.txt', status='replace')
         write (u, '(a)') '# rho angle R Z'
