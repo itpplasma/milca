@@ -113,6 +113,29 @@ All ladders of a surface run at the same time on one exclusive node, each on
 They share the memory bandwidth. A run is on the front of its method if no
 faster run of the same method has a smaller e.
 
+### Coil-field data
+
+With `EXTERIOR_MGRID=FILE` the driver takes the coil field of an mgrid file
+(all groups at unit current) instead of the filaments, and the printed error
+is the largest tangential grad u on S. There is no exact solution off the
+coil field's own flux surfaces, so the methods are compared with each other
+on the same surface. On the manufactured rotating ellipse (`R0` 1, `A` 0.2,
+`E` 0.09, nfp 5) widened by 1 %, Nyström gives 9.51 mT on 64^2 and 96^2
+grids. Point sources with nst 96, nh 40 give 6.0 (alpha 0.6, nst 48), 8.8,
+9.44 and 9.47 mT at alpha 0.6, 0.85, 0.93 and 0.95: the continuation of u
+into an elliptic section is singular between the foci, at 2 sqrt(A E) =
+0.268 m against the semi-major axis 0.29 m, and the source surface must
+enclose them (alpha > 0.93). On the QA and HSX test-F surfaces widened by
+1 % with their coil grids (mT, Nyström on 96^2 and 128^2, point sources with
+nst 64, nh 24):
+
+| case | Nyström | alpha 0.6 | 0.8 | 0.9 | 0.95 |
+|---|---|---|---|---|---|
+| QA | 0.80 | 4.29 | 0.69 | 0.74 | |
+| HSX | 3.04 | 1.64 | 2.12 | 2.54 | 2.68 |
+
+The default alpha 0.6 misses the field by a factor 0.5 to 5 on every case.
+
 ## Test F: full free boundary
 
 Every code solves the same case from the same VMEC input (start boundary,
