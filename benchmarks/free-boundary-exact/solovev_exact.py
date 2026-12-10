@@ -259,7 +259,8 @@ def flux_profiles(sol, nsurf, ntheta=512):
             acc += np.sum(w * 0.5 * rho[j] * rp / (sol.r0 + rp * np.cos(a)))
         phi[k] = sol.f * acc * 2 * np.pi / ntheta
         # q = F/(2 pi) oint dl/(R |grad psi|) on the surface
-        drho = np.gradient(rho, th, edge_order=2)  # periodic enough at 512 points
+        # spectral: a one-sided difference at the ends gave iota 1.4e-5 off
+        drho = np.fft.irfft(1j * np.arange(ntheta // 2 + 1) * np.fft.rfft(rho), ntheta)
         dr = drho * np.cos(th) - rho * np.sin(th)
         dz = drho * np.sin(th) + rho * np.cos(th)
         dl = np.hypot(dr, dz)
@@ -364,7 +365,7 @@ def write_mgrid(path, rg, zg, br, bp, bz):
         v = ds.createVariable(name, "f8")
         v.assignValue(val)
     cg = ds.createVariable("coil_group", "S1", ("external_coil_groups", "stringsize"))
-    cg[0, :] = netCDF4.stringtochar(np.array(["solovev_exact".ljust(30)], "S30"))[0]
+    cg[0, :] = np.frombuffer("solovev_exact".ljust(30).encode(), dtype="S1")
     mm = ds.createVariable("mgrid_mode", "S1", ("dim_00001",))
     mm[0] = b"S"
     rc = ds.createVariable("raw_coil_cur", "f8", ("external_coils",))
