@@ -276,6 +276,14 @@ Newton (`sf_map_solve` with a boundary force):
   target instead of $x_0$ moved the QA and HSX boundaries by up to 9 mm
   through the truncation of the relabelled spectrum.
 - A step is accepted when it lowers that norm.
+- Radial degree: a boundary error $\xi$ in a mode with parallel wave number
+  $k_\parallel$ changes the pressure balance by about $B^2k_\parallel^2\xi$,
+  so near a resonance the radial error of the edge field sets $\xi$. On a
+  manufactured vacuum ellipse at edge $\iota=0.987$ (the $(5,1)$ mode,
+  map $(10,8)$) the boundary is 82 / 33 / 9.7 / 6.5 µm from the exact one at 8
+  / 16 / 32 / 64 cubic elements and 16 µm at 8 quintic ones. On the exact
+  Solov'ev deck (mpol 22) 8 elements give 241 µm at degree 3 and 3.2 µm at
+  degree 5. The default degree of `spline_fourier` is 5.
 
 With `free_solver = 'trust'` the boundary minimises $W+e$ instead, $e=V-E$
 the exterior energy at fixed coil currents and circulation up to a constant,
