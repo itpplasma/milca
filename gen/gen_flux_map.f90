@@ -236,7 +236,8 @@ program gen_flux_map
     call w%emit('flux_map_gauge_moment', ['x ', 'y ', 'dx', 'dy'], ['m'], [x*yf - y*xf])
     call w%line('end module milca_flux_map_leaves')
     call w%close()
-    print '(a)', '[V] FortSym tangency, rotation invariance of the kernels (axisymmetric and 3D), Hessian symmetry, div B = 0 and F . B = 0 of the force-balance leaf, the gauge moment proved; flux-map leaves generated'
+    print '(a)', '[V] FortSym tangency, rotation invariance of the kernels (axisymmetric and 3D), Hessian symmetry, div ' // &
+        'B = 0 and F . B = 0 of the force-balance leaf, the gauge moment proved; flux-map leaves generated'
 
 contains
 
