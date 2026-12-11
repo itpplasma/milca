@@ -149,6 +149,17 @@ orders where the stencil moves). The Fourier series at fixed (R, Z) does not
 converge on a circle that passes a coil. The toroidal flux is positive: a deck with a negative
 toroidal field reverses the signs of all `extcur` and of the current.
 
+`external_sources` names a file that replaces `mgrid_file` in the spline-Fourier
+free boundary: a line `n c`, then n lines `x y z q` (m, T m^2). The external
+field is evaluated directly, with its exact derivatives:
+
+    B = sum_k q_k (x - y_k)/|x - y_k|^3 + c (-y, x, 0)/(x^2 + y^2).
+
+Every field period and stellarator image is listed. On HSX at beta 1 % with
+sources 0.5 a outside the boundary, a 36-plane mgrid of this field was wrong by
+1.2 % (median) and up to 100 % on the boundary, while the direct field balances
+the pressure of the exact equilibrium on it to 1.1e-3 of B^2.
+
 An axisymmetric deck takes `vacuum = 'bem'` by default: the vacuum is the
 coil field plus a sheet current on the plasma boundary, whose energy is a
 boundary integral of the Grad-Shafranov single layer
