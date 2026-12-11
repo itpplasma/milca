@@ -742,7 +742,7 @@ contains
         integer :: local, k, pass
         logical :: warm
         type(sf_map_report_t) :: inner
-        warm = free_mpol_start > 0 .and. sf%mpol > free_mpol_start .and. free_solver /= 'trust'
+        warm = free_mpol_start > 0 .and. sf%mpol > free_mpol_start
         if (warm) then
             call free_boundary_start(sf, sf_report)
             ! the interior at the coarse boundary, the higher modes included
