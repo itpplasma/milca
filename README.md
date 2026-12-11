@@ -1,6 +1,6 @@
 # MILCA
 
-<a href="https://cloud.tugraz.at/index.php/s/cMDgzfagwJnEyiq/download?path=%2F&amp;files=milca.png"><img src="https://cloud.tugraz.at/index.php/s/cMDgzfagwJnEyiq/download?path=%2F&amp;files=milca_small.png" alt="MILCA" width="420"></a>
+<a href="https://cloud.tugraz.at/index.php/s/Xp7PJ6MPsgfjfrR/download?path=%2F&amp;files=milca.png"><img src="https://cloud.tugraz.at/index.php/s/Xp7PJ6MPsgfjfrR/download?path=%2F&amp;files=milca_small.png" alt="MILCA" width="420"></a>
 
 **Documentation: <https://itpplasma.github.io/milca/>**
 
