@@ -104,9 +104,13 @@ module milca_spline_fourier_free_boundary
     ! b = c (-y, x, 0)/(x^2 + y^2). An mgrid of 36 planes per period missed
     ! the field of sources 0.5 a outside an HSX boundary by up to 100 % on
     ! the boundary, since the plane spacing (5 cm) is the scale of the field.
+    ! Coils: straight segments of coils (coils_3d), coil k carrying the
+    ! current weight(k) in A, by Biot-Savart with exact derivatives.
     type, extends(sf_external_field_t) :: sf_direct_field_t
         real(dp), allocatable :: y(:, :), q(:)
         real(dp) :: wire = 0
+        type(coil_set_t) :: coils
+        real(dp), allocatable :: weight(:)
     contains
         procedure :: field => direct_field
         procedure :: field_jacobian => direct_field_jacobian
@@ -2122,7 +2126,9 @@ contains
     subroutine sf_direct_field_flip(self)
         ! B -> -B
         type(sf_direct_field_t), intent(inout) :: self
-        self%q = -self%q; self%wire = -self%wire
+        if (allocated(self%q)) self%q = -self%q
+        self%wire = -self%wire
+        if (allocated(self%weight)) self%weight = -self%weight
     end subroutine
 
     subroutine direct_field(self, x, b, status)
@@ -2143,16 +2149,21 @@ contains
         integer, intent(out) :: status
         real(dp), intent(out), optional :: h(:, :, :, :)
         real(dp) :: r(3), d2, d, w3, w5, w7, bk(3), jk(3, 3), hk(3, 3, 3), s, ca, cc, cp, cq
-        integer :: k, m, a, i, l
+        integer :: k, m, a, i, l, nq, ncoil
         logical :: second
+        real(dp) :: bc(3), jc(3, 3), hc(3, 3, 3)
         second = present(h)
         status = 0
+        nq = 0
+        if (allocated(self%q)) nq = size(self%q)
+        ncoil = 0
+        if (allocated(self%weight)) ncoil = size(self%weight)
         !$omp parallel do default(shared) schedule(static) &
-        !$omp private(k, m, a, i, l, r, d2, d, w3, w5, w7, bk, jk, hk, s, ca, cc, cp, cq) &
+        !$omp private(k, m, a, i, l, r, d2, d, w3, w5, w7, bk, jk, hk, s, ca, cc, cp, cq, bc, jc, hc) &
         !$omp reduction(max: status)
         do k = 1, size(x, 2)
             bk = 0; jk = 0; hk = 0
-            do m = 1, size(self%q)
+            do m = 1, nq
                 r = x(:, k) - self%y(:, m)
                 d2 = sum(r**2)
                 if (.not. d2 > 0) then
@@ -2197,6 +2208,15 @@ contains
                         hk(2, 2, 1) = hk(2, 2, 1) - cq; hk(2, 2, 2) = hk(2, 2, 2) - cp
                     end if
                 end if
+            end if
+            if (ncoil > 0) then
+                if (second) then
+                    call coil_set_b_jacobian(self%coils, self%weight, x(:, k), bc, jc, hc)
+                    hk = hk + hc
+                else
+                    call coil_set_b_jacobian(self%coils, self%weight, x(:, k), bc, jc)
+                end if
+                bk = bk + bc; jk = jk + jc
             end if
             b(:, k) = bk; j(:, :, k) = jk
             if (second) h(:, :, :, k) = hk
