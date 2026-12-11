@@ -46,7 +46,7 @@ module milca_spline_fourier_free_boundary
     private
     public :: sf_external_field_t, sf_vacuum_t, sf_vacuum_init, sf_vacuum_field, sf_vacuum_export
     public :: sf_vacuum_circulation, sf_mgrid_field_t, sf_mgrid_field_set_currents
-    public :: sf_vacuum_energy
+    public :: sf_vacuum_energy, sf_direct_field_t, sf_direct_field_read, sf_direct_field_flip
     real(dp), parameter :: pi = acos(-1.0_dp), mu0_si = 4.0e-7_dp*pi
     interface
         subroutine dgemm(transa, transb, m, n, k, alpha, a, lda, b, ldb, beta, c, ldc)
@@ -97,6 +97,19 @@ module milca_spline_fourier_free_boundary
     contains
         procedure :: field => mgrid_field
         procedure :: field_jacobian => mgrid_field_jacobian
+    end type
+
+    ! External field evaluated directly instead of tabulated: point sources
+    ! b = q (x - y)/|x - y|^3 at y(3, k) and a straight wire on the z axis,
+    ! b = c (-y, x, 0)/(x^2 + y^2). An mgrid of 36 planes per period missed
+    ! the field of sources 0.5 a outside an HSX boundary by up to 100 % on
+    ! the boundary, since the plane spacing (5 cm) is the scale of the field.
+    type, extends(sf_external_field_t) :: sf_direct_field_t
+        real(dp), allocatable :: y(:, :), q(:)
+        real(dp) :: wire = 0
+    contains
+        procedure :: field => direct_field
+        procedure :: field_jacobian => direct_field_jacobian
     end type
 
     type, extends(sf_boundary_force_t) :: sf_vacuum_t
@@ -2083,4 +2096,112 @@ contains
         real(dp) :: c(3)
         c = [a(2)*b(3) - a(3)*b(2), a(3)*b(1) - a(1)*b(3), a(1)*b(2) - a(2)*b(1)]
     end function
+    subroutine sf_direct_field_read(self, path, status)
+        ! path: a line "n c" (n sources, wire coefficient c in T m), then n
+        ! lines "x y z q" (m, T m^2), every field period and image included.
+        type(sf_direct_field_t), intent(out) :: self
+        character(*), intent(in) :: path
+        integer, intent(out) :: status
+        integer :: u, n, k
+        open (newunit=u, file=path, status='old', action='read', iostat=status)
+        if (status /= 0) return
+        read (u, *, iostat=status) n, self%wire
+        if (status /= 0 .or. n < 0) then
+            status = 1
+            close (u)
+            return
+        end if
+        allocate (self%y(3, n), self%q(n))
+        do k = 1, n
+            read (u, *, iostat=status) self%y(:, k), self%q(k)
+            if (status /= 0) exit
+        end do
+        close (u)
+    end subroutine
+
+    subroutine sf_direct_field_flip(self)
+        ! B -> -B
+        type(sf_direct_field_t), intent(inout) :: self
+        self%q = -self%q; self%wire = -self%wire
+    end subroutine
+
+    subroutine direct_field(self, x, b, status)
+        class(sf_direct_field_t), intent(in) :: self
+        real(dp), intent(in) :: x(:, :)
+        real(dp), intent(out) :: b(:, :)
+        integer, intent(out) :: status
+        real(dp) :: j(3, 3, size(x, 2))
+        call direct_field_jacobian(self, x, b, j, status)
+    end subroutine
+
+    subroutine direct_field_jacobian(self, x, b, j, status, h)
+        ! the exact field, gradient j(a, i, k) = dB_a/dx_i and optionally
+        ! h(a, i, l, k) = d2B_a/dx_i dx_l
+        class(sf_direct_field_t), intent(in) :: self
+        real(dp), intent(in) :: x(:, :)
+        real(dp), intent(out) :: b(:, :), j(:, :, :)
+        integer, intent(out) :: status
+        real(dp), intent(out), optional :: h(:, :, :, :)
+        real(dp) :: r(3), d2, d, w3, w5, w7, bk(3), jk(3, 3), hk(3, 3, 3), s, ca, cc, cp, cq
+        integer :: k, m, a, i, l
+        logical :: second
+        second = present(h)
+        status = 0
+        !$omp parallel do default(shared) schedule(static) &
+        !$omp private(k, m, a, i, l, r, d2, d, w3, w5, w7, bk, jk, hk, s, ca, cc, cp, cq) &
+        !$omp reduction(max: status)
+        do k = 1, size(x, 2)
+            bk = 0; jk = 0; hk = 0
+            do m = 1, size(self%q)
+                r = x(:, k) - self%y(:, m)
+                d2 = sum(r**2)
+                if (.not. d2 > 0) then
+                    status = 1
+                    cycle
+                end if
+                d = sqrt(d2); w3 = self%q(m)/(d*d2); w5 = w3/d2
+                bk = bk + w3*r
+                do i = 1, 3
+                    jk(:, i) = jk(:, i) - 3*w5*r(i)*r
+                    jk(i, i) = jk(i, i) + w3
+                end do
+                if (.not. second) cycle
+                w7 = w5/d2
+                do l = 1, 3
+                    do i = 1, 3
+                        do a = 1, 3
+                            hk(a, i, l) = hk(a, i, l) + 15*w7*r(a)*r(i)*r(l)
+                        end do
+                        hk(i, i, l) = hk(i, i, l) - 3*w5*r(l)
+                        hk(i, l, i) = hk(i, l, i) - 3*w5*r(l)
+                        hk(l, i, i) = hk(l, i, i) - 3*w5*r(l)
+                    end do
+                end do
+            end do
+            if (self%wire /= 0) then
+                s = x(1, k)**2 + x(2, k)**2
+                if (.not. s > 0) then
+                    status = 1
+                else
+                    bk(1:2) = bk(1:2) + self%wire*[-x(2, k), x(1, k)]/s
+                    ca = self%wire*2*x(1, k)*x(2, k)/s**2
+                    cc = self%wire*(x(2, k)**2 - x(1, k)**2)/s**2
+                    jk(1, 1) = jk(1, 1) + ca; jk(1, 2) = jk(1, 2) + cc
+                    jk(2, 1) = jk(2, 1) + cc; jk(2, 2) = jk(2, 2) - ca
+                    if (second) then
+                        cp = self%wire*2*x(1, k)*(x(1, k)**2 - 3*x(2, k)**2)/s**3
+                        cq = self%wire*2*x(2, k)*(x(2, k)**2 - 3*x(1, k)**2)/s**3
+                        hk(1, 1, 1) = hk(1, 1, 1) + cq; hk(1, 1, 2) = hk(1, 1, 2) + cp
+                        hk(1, 2, 1) = hk(1, 2, 1) + cp; hk(1, 2, 2) = hk(1, 2, 2) - cq
+                        hk(2, 1, 1) = hk(2, 1, 1) + cp; hk(2, 1, 2) = hk(2, 1, 2) - cq
+                        hk(2, 2, 1) = hk(2, 2, 1) - cq; hk(2, 2, 2) = hk(2, 2, 2) - cp
+                    end if
+                end if
+            end if
+            b(:, k) = bk; j(:, :, k) = jk
+            if (second) h(:, :, :, k) = hk
+        end do
+        !$omp end parallel do
+    end subroutine
+
 end module milca_spline_fourier_free_boundary

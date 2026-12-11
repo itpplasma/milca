@@ -39,7 +39,8 @@ program nested_equilibrium
         flux_surface_toroidal_flux, flux_surface_resample, FS_OK
     use milca_spline_fourier_trust, only: sf_trust_solve, sf_slice_boundary, sf_trust_tangent
     use fortopt_trust_region, only: trust_region_options_t, trust_region_result_t, TR_CONVERGED
-    use milca_spline_fourier_free_boundary, only: sf_vacuum_t, sf_vacuum_init, sf_mgrid_field_t, sf_vacuum_export, &
+    use milca_spline_fourier_free_boundary, only: sf_direct_field_t, sf_direct_field_read, &
+        sf_direct_field_flip, sf_vacuum_t, sf_vacuum_init, sf_mgrid_field_t, sf_vacuum_export, &
         sf_vacuum_circulation, sf_external_field_t, sf_mgrid_field_set_currents
     use milca_spline_fourier_start, only: sf_map_harmonic_start
     use milca_spline_fourier_flux_map, only: sfu_map_t, sfu_report_t, sfu_init, sfu_start, &
@@ -133,6 +134,9 @@ program nested_equilibrium
     ! of the seed, which matches the current on the guess)
     logical :: fb_solving = .false.
     character(512) :: mgrid_file
+    ! external_sources: the external field from point sources and a z-axis
+    ! wire evaluated directly (sf_direct_field_read) instead of mgrid_file
+    character(512) :: external_sources
     real(dp) :: extcur(extcur_max), coupling_margin, margin_used
     integer :: mgrid_degree
     ! spline_fourier free boundary: exterior sources on the boundary with its
@@ -235,7 +239,7 @@ program nested_equilibrium
         current_tolerance, iota_type, pressure_type, &
         current_type, n_knots, profile_knots, iota_values, iota_slopes, pressure_values, &
         pressure_slopes, current_values, current_slopes, map_ntor, fourier_tolerance, mesh_tolerance, &
-        iota_nodes, iota_tolerance, free_boundary, mgrid_file, extcur, mgrid_degree, &
+        iota_nodes, iota_tolerance, free_boundary, mgrid_file, external_sources, extcur, mgrid_degree, &
         vacuum_alpha, vacuum_sources, vacuum_tolerance, vacuum_stiffness_every, free_mpol_start, free_bordered, free_solver, &
             free_angle, free_closure, free_start, free_continuation, flux_surface_modes, &
         current_method, vacuum_method, vacuum_nystrom_grid, coupling_margin, vacuum, chart, parallel_damping, discretisation, &
@@ -254,7 +258,7 @@ program nested_equilibrium
     map_ntor = -1; fourier_tolerance = 1e-4_dp
     mesh_tolerance = 1e-4_dp
     iota_nodes = -1; iota_tolerance = 1e-4_dp
-    free_boundary = .false.; mgrid_file = ''; extcur = 0; mgrid_degree = 5
+    free_boundary = .false.; mgrid_file = ''; external_sources = ''; extcur = 0; mgrid_degree = 5
     vacuum_alpha = 0.6_dp; vacuum_sources = 0; vacuum_tolerance = 0; vacuum_stiffness_every = 1; free_mpol_start = 6
     free_bordered = .true.; free_solver = 'newton'; free_angle = 'frozen'
     current_method = 'legendre'
@@ -298,8 +302,8 @@ program nested_equilibrium
         error stop 'nested_equilibrium: current_method is legendre or iota_loop'
     if (stationary .and. (free_boundary .or. prescribe_current)) &
         error stop 'nested_equilibrium: stationary requires a fixed boundary and prescribed iota'
-    if (free_boundary .and. len_trim(mgrid_file) == 0) &
-        error stop 'nested_equilibrium: free_boundary needs mgrid_file'
+    if (free_boundary .and. len_trim(mgrid_file) == 0 .and. len_trim(external_sources) == 0) &
+        error stop 'nested_equilibrium: free_boundary needs mgrid_file or external_sources'
     if (free_boundary .and. .not. coupling_margin > 0) &
         error stop 'nested_equilibrium: coupling_margin must be positive'
     if (vacuum /= 'auto' .and. vacuum /= 'shell' .and. vacuum /= 'bem' .and. &
@@ -727,7 +731,7 @@ contains
         ! (milca_spline_fourier_free_boundary).
         type(sf_map_t), intent(inout) :: sf
         type(sf_map_report_t), intent(inout) :: sf_report
-        type(sf_mgrid_field_t) :: coils
+        class(sf_external_field_t), allocatable :: coils
         type(sf_vacuum_t) :: vac
         real(dp) :: gamma_old, gscale, gamma_new, f_new, gamma_prev, f_prev, tol_pass, gamma_scale
         integer :: local, k, pass
@@ -992,8 +996,7 @@ contains
         ! solve (free_solver = 'trust').
         type(sf_map_t), intent(inout) :: sf
         type(sf_map_report_t), intent(inout) :: sf_report
-        type(sf_mgrid_field_t) :: coils
-        type(mgrid_t) :: grid
+        class(sf_external_field_t), allocatable :: coils
         type(flux_surface_report_t) :: closure
         type(sf_map_t) :: change
         real(dp), allocatable :: r(:, :), z(:, :), dn(:, :), cs(:, :), sn(:, :)
@@ -1001,16 +1004,7 @@ contains
         real(dp) :: align, flux, weight, bound, axis_r(0:sf%ntor), axis_z(0:sf%ntor)
         integer :: local, mc, nc, nt, np, k, rung, mk, nk
         logical :: folded
-        call mgrid_read(trim(mgrid_file), grid, local, message)
-        if (local /= 0) call fail('mgrid: '//trim(message))
-        if (mod(nfp, grid%nfp) /= 0) call fail('mgrid: the field periods of the grid do not divide nfp')
-        call mgrid_basis_init(coils%basis, grid%b, grid%nfp, grid%rmin, grid%rmax, &
-            grid%zmin, grid%zmax, grid%unit_scale(), mgrid_degree, local)
-        if (local /= 0) call fail('mgrid: invalid grid or mgrid_degree (1, 3 or 5)')
-        call sf_mgrid_field_set_currents(coils, extcur(:grid%nextcur), local)
-        if (local /= 0) call fail('mgrid: interpolant')
-        call coil_alignment(sf, coils, align)
-        if (align < 0) call sf_mgrid_field_set_currents(coils, -coils%extcur, local)
+        call external_coils(sf, coils, align)
         ! displacement modes beyond the map's, on a grid that holds their
         ! products: with 16 and 8 the HSX closure kept rms B.n/|B| = 1.7e-3
         ! and missed the traced surface by 1.6 mm, with 24 and 16 1.4e-4 and
@@ -1176,27 +1170,15 @@ contains
         ! The coil groups of mgrid_file at extcur and the exterior of the
         ! boundary of sf, with the plasma current on a filament along its axis.
         type(sf_map_t), intent(in) :: sf
-        type(sf_mgrid_field_t), intent(out) :: coils
+        class(sf_external_field_t), allocatable, intent(out) :: coils
         type(sf_vacuum_t), intent(out) :: vac
-        type(mgrid_t) :: grid
         real(dp), allocatable :: axis(:, :)
         real(dp) :: x(3), b(3), jac, phi, align
         real(dp), allocatable :: g(:, :, :)
         integer :: local, k, nax, ns(2), level
-        call mgrid_read(trim(mgrid_file), grid, local, message)
-        if (local /= 0) call fail('mgrid: '//trim(message))
-        if (mod(nfp, grid%nfp) /= 0) call fail('mgrid: the field periods of the grid do not divide nfp')
-        call mgrid_basis_init(coils%basis, grid%b, grid%nfp, grid%rmin, grid%rmax, &
-            grid%zmin, grid%zmax, grid%unit_scale(), mgrid_degree, local)
-        if (local /= 0) call fail('mgrid: invalid grid or mgrid_degree (1, 3 or 5)')
-        call sf_mgrid_field_set_currents(coils, extcur(:grid%nextcur), local)
-        if (local /= 0) call fail('mgrid: interpolant')
-        ! the import may reverse B (theta flip for a negative toroidal flux);
-        ! B -> -B with all coil currents reversed is the same equilibrium
-        call coil_alignment(sf, coils, align)
+        call external_coils(sf, coils, align)
         print '(a,f8.4)', 'spline_fourier free boundary: mean B . B_coil / |B| |B_coil| at the edge ', &
             align
-        if (align < 0) call sf_mgrid_field_set_currents(coils, -coils%extcur, local)
         nax = 64*nfp
         allocate (axis(3, nax))
         do k = 1, nax
@@ -1247,7 +1229,7 @@ contains
         type(sfu_map_t), intent(inout) :: fm
         type(sf_map_t), intent(inout) :: sf
         type(sfu_report_t), intent(inout) :: report
-        type(sf_mgrid_field_t) :: coils
+        class(sf_external_field_t), allocatable :: coils
         type(sf_vacuum_t) :: vac
         type(sf_map_t) :: start
         real(dp) :: gamma_old, gamma_new, f_new, gamma_prev, f_prev, gscale
@@ -1325,6 +1307,39 @@ contains
             end do
         end do
     end function
+
+    subroutine external_coils(sf, coils, align)
+        ! The coil field: the groups of mgrid_file at extcur, or the sources
+        ! of external_sources. The import may reverse B (theta flip for a
+        ! negative toroidal flux); B -> -B with all coil currents reversed is
+        ! the same equilibrium.
+        type(sf_map_t), intent(in) :: sf
+        class(sf_external_field_t), allocatable, intent(out) :: coils
+        real(dp), intent(out) :: align
+        type(sf_mgrid_field_t) :: grid_field
+        type(sf_direct_field_t) :: direct
+        type(mgrid_t) :: grid
+        integer :: local
+        if (len_trim(external_sources) > 0) then
+            call sf_direct_field_read(direct, trim(external_sources), local)
+            if (local /= 0) call fail('external_sources: cannot read '//trim(external_sources))
+            call coil_alignment(sf, direct, align)
+            if (align < 0) call sf_direct_field_flip(direct)
+            allocate (coils, source=direct)
+            return
+        end if
+        call mgrid_read(trim(mgrid_file), grid, local, message)
+        if (local /= 0) call fail('mgrid: '//trim(message))
+        if (mod(nfp, grid%nfp) /= 0) call fail('mgrid: the field periods of the grid do not divide nfp')
+        call mgrid_basis_init(grid_field%basis, grid%b, grid%nfp, grid%rmin, grid%rmax, &
+            grid%zmin, grid%zmax, grid%unit_scale(), mgrid_degree, local)
+        if (local /= 0) call fail('mgrid: invalid grid or mgrid_degree (1, 3 or 5)')
+        call sf_mgrid_field_set_currents(grid_field, extcur(:grid%nextcur), local)
+        if (local /= 0) call fail('mgrid: interpolant')
+        call coil_alignment(sf, grid_field, align)
+        if (align < 0) call sf_mgrid_field_set_currents(grid_field, -grid_field%extcur, local)
+        allocate (coils, source=grid_field)
+    end subroutine
 
     subroutine coil_alignment(sf, coils, align)
         type(sf_map_t), intent(in) :: sf
