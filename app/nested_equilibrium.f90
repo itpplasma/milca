@@ -43,6 +43,7 @@ program nested_equilibrium
         sf_direct_field_flip, sf_vacuum_t, sf_vacuum_init, sf_mgrid_field_t, sf_vacuum_export, &
         sf_vacuum_circulation, sf_external_field_t, sf_mgrid_field_set_currents
     use milca_spline_fourier_start, only: sf_map_harmonic_start
+    use milca_makegrid_circuits, only: makegrid_circuits_read
     use milca_spline_fourier_flux_map, only: sfu_map_t, sfu_report_t, sfu_init, sfu_start, &
         sfu_solve, sfu_point, sfu_surface_point, sfu_energy, sfu_solve_free, sfu_circulation, &
         SFU_OK, SFU_NOT_CONVERGED
@@ -137,6 +138,9 @@ program nested_equilibrium
     ! external_sources: the external field from point sources and a z-axis
     ! wire evaluated directly (sf_direct_field_read) instead of mgrid_file
     character(512) :: external_sources
+    ! coils_file: a MAKEGRID coils file evaluated by Biot-Savart instead of
+    ! mgrid_file, coil group k at extcur(k) times its current column
+    character(512) :: coils_file
     real(dp) :: extcur(extcur_max), coupling_margin, margin_used
     integer :: mgrid_degree
     ! spline_fourier free boundary: exterior sources on the boundary with its
@@ -239,7 +243,7 @@ program nested_equilibrium
         current_tolerance, iota_type, pressure_type, &
         current_type, n_knots, profile_knots, iota_values, iota_slopes, pressure_values, &
         pressure_slopes, current_values, current_slopes, map_ntor, fourier_tolerance, mesh_tolerance, &
-        iota_nodes, iota_tolerance, free_boundary, mgrid_file, external_sources, extcur, mgrid_degree, &
+        iota_nodes, iota_tolerance, free_boundary, mgrid_file, external_sources, coils_file, extcur, mgrid_degree, &
         vacuum_alpha, vacuum_sources, vacuum_tolerance, vacuum_stiffness_every, free_mpol_start, free_bordered, free_solver, &
             free_angle, free_closure, free_start, free_continuation, flux_surface_modes, &
         current_method, vacuum_method, vacuum_nystrom_grid, coupling_margin, vacuum, chart, parallel_damping, discretisation, &
@@ -258,7 +262,7 @@ program nested_equilibrium
     map_ntor = -1; fourier_tolerance = 1e-4_dp
     mesh_tolerance = 1e-4_dp
     iota_nodes = -1; iota_tolerance = 1e-4_dp
-    free_boundary = .false.; mgrid_file = ''; external_sources = ''; extcur = 0; mgrid_degree = 5
+    free_boundary = .false.; mgrid_file = ''; external_sources = ''; coils_file = ''; extcur = 0; mgrid_degree = 5
     vacuum_alpha = 0.6_dp; vacuum_sources = 0; vacuum_tolerance = 0; vacuum_stiffness_every = 1; free_mpol_start = 6
     free_bordered = .true.; free_solver = 'newton'; free_angle = 'frozen'
     current_method = 'legendre'
@@ -302,8 +306,9 @@ program nested_equilibrium
         error stop 'nested_equilibrium: current_method is legendre or iota_loop'
     if (stationary .and. (free_boundary .or. prescribe_current)) &
         error stop 'nested_equilibrium: stationary requires a fixed boundary and prescribed iota'
-    if (free_boundary .and. len_trim(mgrid_file) == 0 .and. len_trim(external_sources) == 0) &
-        error stop 'nested_equilibrium: free_boundary needs mgrid_file or external_sources'
+    if (free_boundary .and. len_trim(mgrid_file) == 0 .and. len_trim(external_sources) == 0 &
+        .and. len_trim(coils_file) == 0) &
+        error stop 'nested_equilibrium: free_boundary needs mgrid_file, coils_file or external_sources'
     if (free_boundary .and. .not. coupling_margin > 0) &
         error stop 'nested_equilibrium: coupling_margin must be positive'
     if (vacuum /= 'auto' .and. vacuum /= 'shell' .and. vacuum /= 'bem' .and. &
@@ -1319,10 +1324,21 @@ contains
         type(sf_mgrid_field_t) :: grid_field
         type(sf_direct_field_t) :: direct
         type(mgrid_t) :: grid
-        integer :: local
-        if (len_trim(external_sources) > 0) then
-            call sf_direct_field_read(direct, trim(external_sources), local)
-            if (local /= 0) call fail('external_sources: cannot read '//trim(external_sources))
+        integer, allocatable :: circuit(:)
+        real(dp), allocatable :: turns(:)
+        integer :: local, ncircuit
+        if (len_trim(external_sources) > 0 .or. len_trim(coils_file) > 0) then
+            if (len_trim(external_sources) > 0) then
+                call sf_direct_field_read(direct, trim(external_sources), local)
+                if (local /= 0) call fail('external_sources: cannot read '//trim(external_sources))
+            end if
+            if (len_trim(coils_file) > 0) then
+                call makegrid_circuits_read(trim(coils_file), direct%coils, circuit, turns, &
+                    ncircuit, local)
+                if (local /= 0) call fail('coils_file: cannot read '//trim(coils_file))
+                if (ncircuit > extcur_max) call fail('coils_file: more coil groups than extcur')
+                direct%weight = turns*merge(extcur(max(1, circuit)), 0.0_dp, circuit > 0)
+            end if
             call coil_alignment(sf, direct, align)
             if (align < 0) call sf_direct_field_flip(direct)
             allocate (coils, source=direct)

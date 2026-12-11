@@ -160,6 +160,11 @@ sources 0.5 a outside the boundary, a 36-plane mgrid of this field was wrong by
 1.2 % (median) and up to 100 % on the boundary, while the direct field balances
 the pressure of the exact equilibrium on it to 1.1e-3 of B^2.
 
+`coils_file` names a MAKEGRID coils file that replaces `mgrid_file` the same way:
+its straight segments are evaluated by Biot-Savart (coils_3d), coil group k at
+`extcur(k)` times the current column of the file. It may be combined with
+`external_sources`.
+
 An axisymmetric deck takes `vacuum = 'bem'` by default: the vacuum is the
 coil field plus a sheet current on the plasma boundary, whose energy is a
 boundary integral of the Grad-Shafranov single layer
