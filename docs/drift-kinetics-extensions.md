@@ -481,13 +481,14 @@ lists on the same block atlas and check each other:
 |---|---|---|
 | E0 | field-line fluid scrape-off layer with sheath boundary | two-point model, Stangeby sheath analytics |
 | E1 | 2D axisymmetric multi-fluid Braginskii with drifts and fluid neutrals | SOLPS-ITER, UEDGE |
-| E2 | 3D fluid on field-aligned or FCI blocks: RMP edges, stellarator island divertors | EMC3-EIRENE |
-| E3 | deterministic kinetic neutrals (discrete-velocity Boltzmann/BGK), hybrid with fluid neutrals by Knudsen number | EIRENE |
+| E2 | 3D fluid on field-aligned or FCI blocks: RMP edges, stellarator island divertors | published EMC3-EIRENE results |
+| E3 | deterministic kinetic neutrals (discrete-velocity Boltzmann/BGK), hybrid with fluid neutrals by Knudsen number | KN1DPy, published Monte Carlo neutral results |
 | E4 | full-f drift kinetics in the edge blocks where fluid closures fail: nonlocal parallel heat flux, kinetic sheath | COGENT, analytic nonlocal heat-flux limits |
 | E5 | turbulence as spectrum term or resolved region | GENE-X, experiment |
 
 Divertor heat loads (convective, conductive, radiative and neutral), target profiles, impurity
 sources and detachment are the products, compared with infrared heat-load measurements. Reactions
 are kept in species and reaction tables with a conservation ledger: atomic and molecular rates
-(ADAS, AMJUEL/HYDHEL), sputtering yields and fusion reaction cross sections. GORILLA Monte Carlo
-serves as one independent benchmark, not as the edge model.
+(published cross sections and owned fits, user-supplied ADAS-format files), sputtering yields and
+fusion reaction cross sections. GORILLA Monte Carlo serves as one independent benchmark, not as
+the edge model.
