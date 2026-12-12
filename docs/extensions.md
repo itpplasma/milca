@@ -118,7 +118,8 @@ thousands of reactions. Use generated sparse residual/JVP/VJP evaluation rather
 than a domain-specific chemistry solver. See
 [reacting and partially ionized plasmas](reacting-partially-ionized.md).
 
-ADAS/OPEN-ADAS, AMJUEL, HYDHEL and similar sources remain external data.
+ADAS/OPEN-ADAS files remain external data, read by format readers. Shipped
+rate data come from published cross sections and owned fits.
 
 ## Neutrals
 
@@ -134,7 +135,8 @@ Neutral transport supports:
 {\rm Monte\ Carlo\ kinetic}.
 \]
 
-EIRENE is an early backend/oracle. A native deterministic solver is valuable
+A Monte Carlo backend (GORILLA-based tracing) is an early backend and
+independent check. A native deterministic solver is valuable
 for differentiability and rigorous intervals. MC histories remain valuable in
 long-mean-free-path and reaction-rich regimes.
 

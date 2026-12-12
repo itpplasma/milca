@@ -38,11 +38,12 @@ uses streaming plus elastic, charge-exchange and reaction operators. It shares
 physical geometry, reconstruction, sources and output with charged species,
 without a Lorentz force.
 
-EIRENE serves first as an optional coupling backend or independent oracle
-when an exhaust benchmark needs it, not as a mandatory dependency.
-A native deterministic Boltzmann neutral backend is a later certificate goal.
-The [public EIRENE repository](https://github.com/iterorganization/EIRENE)
-provides the implementation and database/manual entry points.
+A Monte Carlo neutral backend (GORILLA-based tracing) serves as an optional
+coupling backend or independent check when an exhaust benchmark needs it, not
+as a mandatory dependency. Published kinetic-neutral results and open codes
+such as [KN1DPy](https://github.com/PlasmaFAIR/KN1DPy) are the external
+references. A native deterministic Boltzmann neutral backend is a later
+certificate goal.
 
 Monte Carlo sampling produces statistical uncertainty. A confidence interval
 is never labelled a deterministic enclosure. A coupled plasma result cannot
@@ -97,8 +98,9 @@ An effective Maxwellian rate is not an arbitrary-distribution cross section
 and cannot in general be inverted uniquely to recover one. Differential product
 kernels need additional data when the chosen source does not contain them.
 
-Support adapters for ADAS/OPEN-ADAS, AMJUEL, HYDHEL, H2VIBR and user data as
-needed, subject to their distribution terms. Normalize records without
+Support readers for ADAS file formats and user data, subject to the data's
+distribution terms. Rate data shipped with MILCA come from published cross
+sections and owned fits. Normalize records without
 silently changing their physical assumptions. Record dataset version/hash,
 source, units, validity range, isotope, interpolation/fit definition and
 uncertainty information for every run. Generate owned interpolation,
