@@ -200,8 +200,9 @@ without map and transformed-operator bounds.
 [OPEN-ADAS ADF11](https://open.adas.ac.uk/adf11) documents derived coefficient
 classes, [ADF04](https://open.adas.ac.uk/adf04) resolved level/rate data whose
 coverage varies per file. Neither provides arbitrary differential product
-cross sections. [EIRENE](https://github.com/iterorganization/EIRENE) is a
-neutral backend/reference with statistical sampling uncertainty.
+cross sections. Published Monte Carlo neutral-transport results
+([Reiter et al. 2005](https://doi.org/10.13182/FST47-172)) carry statistical
+sampling uncertainty.
 [GENE-X](https://genex.ipp.mpg.de/about) and
 [XGC](https://xgc.pppl.gov/html/general_info.html) are kinetic edge precedents,
 not certificates for unrestricted FK plasma–neutral–wall equations.

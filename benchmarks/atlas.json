@@ -1395,13 +1395,14 @@
       "reference_definition": "frozen TCV-X21 measurement-space comparison; experimental uncertainty separate"
     },
     {
-      "id": "eirene_neutral_comparison",
+      "id": "kinetic_neutral_comparison",
       "family": "edge_reactions",
       "reference_class": "X",
       "reference_sources": [
-        "https://github.com/iterorganization/EIRENE"
+        "doi:10.13182/FST47-172",
+        "https://github.com/PlasmaFAIR/KN1DPy"
       ],
-      "reference_definition": "same neutral transport and reaction data; statistical uncertainty labelled explicitly"
+      "reference_definition": "same neutral transport and reaction data as the published or open-code reference; statistical uncertainty labelled explicitly"
     },
     {
       "id": "parker_wind",
