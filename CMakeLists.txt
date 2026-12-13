@@ -115,7 +115,7 @@ set_source_files_properties(src/generated/milca_leaves.f90
     src/generated/milca_vrmhd_section_leaves.f90
     src/generated/milca_pp_fusion_leaves.f90
     src/generated/milca_pp_fusion_eft_leaves.f90 PROPERTIES
-    COMPILE_OPTIONS "-Wno-unused-dummy-argument")
+    COMPILE_OPTIONS "$<$<Fortran_COMPILER_ID:GNU>:-Wno-unused-dummy-argument>")
 # Layered libraries (ROADMAP "Build structure and fast development loop"):
 # L0 milca_core; L1 milca_fem2d, milca_pairs; L2 model classes; `milca` is the
 # umbrella. Each source names its layer; the milca_layering test checks the use
@@ -359,7 +359,7 @@ set_source_files_properties(
     src/generated/milca_shielding_dynamics_leaves.f90
     src/generated/milca_interaction_leaves.f90
     src/generated/milca_cloud_leaves.f90 src/generated/milca_homma_leaves.f90
-    PROPERTIES COMPILE_OPTIONS "-Wno-unused-dummy-argument")
+    PROPERTIES COMPILE_OPTIONS "$<$<Fortran_COMPILER_ID:GNU>:-Wno-unused-dummy-argument>")
 foreach(quantum_family fermi_gas quantum_fock quantum_evolution quantum_correlations
         quantum_reference_gallery classical_pair jellium_cell)
     set(family_layer milca_quantum)
@@ -371,7 +371,7 @@ foreach(quantum_family fermi_gas quantum_fock quantum_evolution quantum_correlat
         src/generated/milca_${quantum_family}_leaves.f90
         src/${family_directory}/${quantum_family}.f90)
     set_source_files_properties(src/generated/milca_${quantum_family}_leaves.f90
-        PROPERTIES COMPILE_OPTIONS "-Wno-unused-dummy-argument")
+        PROPERTIES COMPILE_OPTIONS "$<$<Fortran_COMPILER_ID:GNU>:-Wno-unused-dummy-argument>")
 endforeach()
 # BLAS and LAPACK under their standard names come from FortNum
 # (fortnum_lapack77), so no system library is needed.
@@ -382,7 +382,7 @@ target_sources(milca_quantum PRIVATE src/generated/milca_pp_fusion_leaves.f90
     src/generated/milca_pp_fusion_eft_leaves.f90 src/quantum/pp_fusion_eft.f90
     src/quantum/coulomb_encounter.f90 src/quantum/coulomb_kepler.f90)
 set_source_files_properties(src/generated/milca_coulomb_encounter_leaves.f90
-    PROPERTIES COMPILE_OPTIONS "-Wno-unused-dummy-argument")
+    PROPERTIES COMPILE_OPTIONS "$<$<Fortran_COMPILER_ID:GNU>:-Wno-unused-dummy-argument>")
 target_link_libraries(milca_core PUBLIC fortnum_lapack77)
 option(MILCA_BUILD_GLL_SPIKE "Build the axisymmetric matrix-free GLL map experiment" OFF)
 # FortFEM main (block_csc assembly, Hiptmair-Xu, circulant BEM with per-harmonic
@@ -503,9 +503,9 @@ set_source_files_properties(src/generated/milca_gs_inverse_leaves.f90
     src/generated/milca_dk_hp_leaves.f90
     src/generated/milca_dk_ntv_leaves.f90
     src/generated/milca_dk_collop_leaves.f90
-    PROPERTIES COMPILE_OPTIONS "-Wno-unused-dummy-argument")
+    PROPERTIES COMPILE_OPTIONS "$<$<Fortran_COMPILER_ID:GNU>:-Wno-unused-dummy-argument>")
 set_source_files_properties(src/generated/milca_grad_shafranov_leaves.f90
-    PROPERTIES COMPILE_OPTIONS "-Wno-unused-dummy-argument")
+    PROPERTIES COMPILE_OPTIONS "$<$<Fortran_COMPILER_ID:GNU>:-Wno-unused-dummy-argument>")
 target_link_libraries(milca_fem2d PUBLIC milca_spatial)
 add_executable(test_real_identity test/test_real_identity.f90)
 target_link_libraries(test_real_identity PRIVATE milca)
@@ -532,7 +532,7 @@ set_source_files_properties(src/generated/milca_edge_background_leaves.f90
     src/generated/milca_edge_atomic_leaves.f90 src/generated/milca_edge_impurity_leaves.f90
     src/generated/milca_edge_divertor_leaves.f90
     src/generated/milca_cerfon_freidberg_leaves.f90 src/generated/milca_edge_loop_leaves.f90
-    PROPERTIES COMPILE_OPTIONS "-Wno-unused-dummy-argument")
+    PROPERTIES COMPILE_OPTIONS "$<$<Fortran_COMPILER_ID:GNU>:-Wno-unused-dummy-argument>")
 foreach(edge_test edge_reactions edge_rate_table edge_surfaces edge_background
         edge_atomic_fits edge_atomic_readers)
     add_executable(test_${edge_test} test/test_${edge_test}.f90)
@@ -675,7 +675,7 @@ target_sources(milca_mhd PRIVATE src/generated/milca_ideal_map_leaves.f90
     src/equilibrium/label_ale_multi.f90)
 set_source_files_properties(src/generated/milca_ideal_map_leaves.f90
     src/generated/milca_mrx_beltrami_leaves.f90
-    PROPERTIES COMPILE_OPTIONS "-Wno-unused-dummy-argument")
+    PROPERTIES COMPILE_OPTIONS "$<$<Fortran_COMPILER_ID:GNU>:-Wno-unused-dummy-argument>")
 # Spline-Fourier map (docs/spline-fourier-map.md) against GVEC sub-steps.
 add_executable(test_spline_fourier_map test/test_spline_fourier_map.f90)
 target_link_libraries(test_spline_fourier_map PRIVATE milca)
@@ -775,11 +775,11 @@ target_sources(milca_mhd PRIVATE src/generated/milca_vacuum_shell_leaves.f90
 set_source_files_properties(src/generated/milca_vacuum_shell_leaves.f90
     src/generated/milca_fold_barrier_leaves.f90
     src/generated/milca_fb_nystrom_flux_leaves.f90
-    PROPERTIES COMPILE_OPTIONS "-Wno-unused-dummy-argument")
+    PROPERTIES COMPILE_OPTIONS "$<$<Fortran_COMPILER_ID:GNU>:-Wno-unused-dummy-argument>")
 target_sources(milca_equilibrium PRIVATE
     src/generated/milca_nested_oracle_leaves.f90 src/equilibrium/nested_oracles.f90)
 set_source_files_properties(src/generated/milca_nested_oracle_leaves.f90 PROPERTIES
-    COMPILE_OPTIONS "-Wno-unused-dummy-argument")
+    COMPILE_OPTIONS "$<$<Fortran_COMPILER_ID:GNU>:-Wno-unused-dummy-argument>")
 if(MILCA_ENABLE_OPENMP)
     add_executable(benchmark_nested_oracles test/benchmark_nested_oracles.f90)
     target_link_libraries(benchmark_nested_oracles PRIVATE milca OpenMP::OpenMP_Fortran)
@@ -815,7 +815,7 @@ set_tests_properties(equilibrium_nested_exact_oracles PROPERTIES
 target_sources(milca_mhd PRIVATE src/generated/milca_landreman_leaves.f90
     src/mhd/landreman_benchmark.f90)
 set_source_files_properties(src/generated/milca_landreman_leaves.f90 PROPERTIES
-    COMPILE_OPTIONS "-Wno-unused-dummy-argument")
+    COMPILE_OPTIONS "$<$<Fortran_COMPILER_ID:GNU>:-Wno-unused-dummy-argument>")
 add_executable(test_landreman_free_boundary test/test_landreman_free_boundary.f90)
 target_link_libraries(test_landreman_free_boundary PRIVATE milca)
 add_test(NAME ideal_fb_landreman_axisymmetric COMMAND test_landreman_free_boundary)
@@ -1293,7 +1293,7 @@ add_test(NAME grad_shafranov_checked_source_study
 set_tests_properties(grad_shafranov_checked_source_study PROPERTIES
     TIMEOUT 300 PROCESSORS 4 ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
 set_property(SOURCE src/generated/milca_gs_error_leaves.f90 APPEND PROPERTY
-    COMPILE_OPTIONS "-Wno-unused-dummy-argument")
+    COMPILE_OPTIONS "$<$<Fortran_COMPILER_ID:GNU>:-Wno-unused-dummy-argument>")
 add_executable(test_gs_error_leaves test/test_gs_error_leaves.f90)
 target_link_libraries(test_gs_error_leaves PRIVATE milca_equilibrium)
 add_test(NAME grad_shafranov_error_leaf_oracles COMMAND test_gs_error_leaves)
@@ -2643,11 +2643,11 @@ if(MILCA_FORTSYM_BUILD)
 endif()
 target_sources(milca_quantum PRIVATE src/generated/milca_radiation_reaction_leaves.f90)
 set_source_files_properties(src/generated/milca_radiation_reaction_leaves.f90
-    PROPERTIES COMPILE_OPTIONS "-Wno-unused-dummy-argument")
+    PROPERTIES COMPILE_OPTIONS "$<$<Fortran_COMPILER_ID:GNU>:-Wno-unused-dummy-argument>")
 target_sources(milca_quantum PRIVATE src/generated/milca_fusion_reactivity_leaves.f90
     src/quantum/fusion_reactivity.f90)
 set_source_files_properties(src/generated/milca_fusion_reactivity_leaves.f90
-    PROPERTIES COMPILE_OPTIONS "-Wno-unused-dummy-argument")
+    PROPERTIES COMPILE_OPTIONS "$<$<Fortran_COMPILER_ID:GNU>:-Wno-unused-dummy-argument>")
 add_executable(test_fusion_reactivity test/test_fusion_reactivity.f90)
 target_link_libraries(test_fusion_reactivity PRIVATE milca)
 add_test(NAME fusion_reactivity COMMAND test_fusion_reactivity)
@@ -2661,9 +2661,9 @@ target_sources(milca_quantum PRIVATE src/generated/milca_qed_leaves.f90
     src/quantum/synchrotron_transport.f90
     src/quantum/thermal_compton.f90 src/quantum/fuzzy_dark_matter.f90)
 set_source_files_properties(src/generated/milca_qed_leaves.f90
-    PROPERTIES COMPILE_OPTIONS "-Wno-unused-dummy-argument")
+    PROPERTIES COMPILE_OPTIONS "$<$<Fortran_COMPILER_ID:GNU>:-Wno-unused-dummy-argument>")
 set_source_files_properties(src/generated/milca_beliaev_budker_leaves.f90
-    PROPERTIES COMPILE_OPTIONS "-Wno-unused-dummy-argument")
+    PROPERTIES COMPILE_OPTIONS "$<$<Fortran_COMPILER_ID:GNU>:-Wno-unused-dummy-argument>")
 add_executable(test_beliaev_budker test/test_beliaev_budker.f90)
 target_link_libraries(test_beliaev_budker PRIVATE milca)
 add_test(NAME beliaev_budker_coefficients COMMAND test_beliaev_budker)
@@ -2688,7 +2688,7 @@ add_test(NAME kinetic_layer_match COMMAND test_kinetic_layer_match)
 add_executable(test_toroidal_momentum test/test_toroidal_momentum.f90)
 target_link_libraries(test_toroidal_momentum PRIVATE milca_continuum)
 set_source_files_properties(src/generated/milca_toroidal_momentum_leaves.f90
-    PROPERTIES COMPILE_OPTIONS "-Wno-unused-dummy-argument")
+    PROPERTIES COMPILE_OPTIONS "$<$<Fortran_COMPILER_ID:GNU>:-Wno-unused-dummy-argument>")
 add_test(NAME toroidal_momentum_shell_balance COMMAND test_toroidal_momentum)
 milca_test_labels(toroidal_momentum_shell_balance fast CLASSES continuum
     TARGETS test_toroidal_momentum)
@@ -2755,7 +2755,7 @@ if(MILCA_FORTSYM_BUILD)
 endif()
 target_sources(milca_quantum PRIVATE src/generated/milca_relativistic_fermi_leaves.f90)
 set_source_files_properties(src/generated/milca_relativistic_fermi_leaves.f90
-    PROPERTIES COMPILE_OPTIONS "-Wno-unused-dummy-argument")
+    PROPERTIES COMPILE_OPTIONS "$<$<Fortran_COMPILER_ID:GNU>:-Wno-unused-dummy-argument>")
 add_executable(test_relativistic_fermi_gas test/test_relativistic_fermi_gas.f90)
 target_link_libraries(test_relativistic_fermi_gas PRIVATE milca)
 add_test(NAME relativistic_fermi_gas_oracles COMMAND test_relativistic_fermi_gas)
@@ -2765,7 +2765,7 @@ add_test(NAME fermi_gas_cold_sommerfeld COMMAND test_fermi_gas_cold)
 target_sources(milca_quantum PRIVATE src/generated/milca_fermion_ensemble_leaves.f90
     src/quantum/fermion_ensemble.f90)
 set_source_files_properties(src/generated/milca_fermion_ensemble_leaves.f90
-    PROPERTIES COMPILE_OPTIONS "-Wno-unused-dummy-argument")
+    PROPERTIES COMPILE_OPTIONS "$<$<Fortran_COMPILER_ID:GNU>:-Wno-unused-dummy-argument>")
 add_executable(test_fermion_ensemble test/test_fermion_ensemble.f90)
 target_link_libraries(test_fermion_ensemble PRIVATE milca)
 add_test(NAME fermion_ensemble_oracles COMMAND test_fermion_ensemble)
@@ -3106,7 +3106,7 @@ target_sources(milca_continuum PRIVATE
     src/continuum/wigner_poisson.f90)
 set_source_files_properties(src/generated/milca_screening_leaves.f90
     src/generated/milca_wigner_leaves.f90
-    PROPERTIES COMPILE_OPTIONS "-Wno-unused-dummy-argument")
+    PROPERTIES COMPILE_OPTIONS "$<$<Fortran_COMPILER_ID:GNU>:-Wno-unused-dummy-argument>")
 target_link_libraries(milca_core PUBLIC milca_fft)
 foreach(q7 screening wigner)
     add_executable(${q7}_demo app/${q7}_demo.f90)
@@ -3127,7 +3127,7 @@ endif()
 target_sources(milca_quantum PRIVATE src/generated/milca_mean_field_cell_leaves.f90
     src/quantum/mean_field_cell.f90)
 set_source_files_properties(src/generated/milca_mean_field_cell_leaves.f90
-    PROPERTIES COMPILE_OPTIONS "-Wno-unused-dummy-argument")
+    PROPERTIES COMPILE_OPTIONS "$<$<Fortran_COMPILER_ID:GNU>:-Wno-unused-dummy-argument>")
 add_executable(test_mean_field_cell test/test_mean_field_cell.f90)
 target_link_libraries(test_mean_field_cell PRIVATE milca)
 add_test(NAME mean_field_cell_oracles COMMAND test_mean_field_cell)
@@ -3142,7 +3142,7 @@ endif()
 target_sources(milca_pairs PRIVATE src/generated/milca_quantum_collision_leaves.f90
     src/pairs/quantum_collision_kernel.f90)
 set_source_files_properties(src/generated/milca_quantum_collision_leaves.f90
-    PROPERTIES COMPILE_OPTIONS "-Wno-unused-dummy-argument")
+    PROPERTIES COMPILE_OPTIONS "$<$<Fortran_COMPILER_ID:GNU>:-Wno-unused-dummy-argument>")
 target_sources(milca_quantum PRIVATE src/quantum/hybrid_encounter.f90)
 add_executable(test_quantum_collision test/test_quantum_collision.f90)
 target_link_libraries(test_quantum_collision PRIVATE milca)
@@ -3162,7 +3162,7 @@ endif()
 target_sources(milca_quantum PRIVATE src/generated/milca_packet_models_leaves.f90
     src/quantum/gaussian_pair.f90 src/quantum/packet_models.f90)
 set_source_files_properties(src/generated/milca_packet_models_leaves.f90
-    PROPERTIES COMPILE_OPTIONS "-Wno-unused-dummy-argument")
+    PROPERTIES COMPILE_OPTIONS "$<$<Fortran_COMPILER_ID:GNU>:-Wno-unused-dummy-argument>")
 add_executable(test_packet_models test/test_packet_models.f90)
 target_link_libraries(test_packet_models PRIVATE milca)
 add_test(NAME packet_models_oracles COMMAND test_packet_models)
@@ -3182,7 +3182,7 @@ target_sources(milca_classical PRIVATE src/classical/classical_cell.f90
 target_sources(milca_quantum PRIVATE src/quantum/quantum_pair_cell.f90
     src/quantum/quantum_classical_map.f90)
 set_source_files_properties(src/generated/milca_quantum_classical_leaves.f90
-    PROPERTIES COMPILE_OPTIONS "-Wno-unused-dummy-argument")
+    PROPERTIES COMPILE_OPTIONS "$<$<Fortran_COMPILER_ID:GNU>:-Wno-unused-dummy-argument>")
 add_executable(test_quantum_classical test/test_quantum_classical.f90)
 target_link_libraries(test_quantum_classical PRIVATE milca)
 add_test(NAME quantum_classical_h1b_oracles COMMAND test_quantum_classical)
@@ -3199,7 +3199,7 @@ target_sources(milca_core PRIVATE src/core/series_statistics.f90)
 target_sources(milca_classical PRIVATE src/generated/milca_correlation_hierarchy_leaves.f90
     src/classical/ocp_monte_carlo.f90 src/classical/correlation_hierarchy.f90 src/classical/ocp_hnc.f90)
 set_source_files_properties(src/generated/milca_correlation_hierarchy_leaves.f90
-    PROPERTIES COMPILE_OPTIONS "-Wno-unused-dummy-argument")
+    PROPERTIES COMPILE_OPTIONS "$<$<Fortran_COMPILER_ID:GNU>:-Wno-unused-dummy-argument>")
 add_executable(test_correlation_hierarchy test/test_correlation_hierarchy.f90)
 target_link_libraries(test_correlation_hierarchy PRIVATE milca)
 add_test(NAME correlation_hierarchy_h1a_oracles COMMAND test_correlation_hierarchy)
@@ -3225,6 +3225,10 @@ foreach(fixture verified_matvec sampled_norm)
     add_executable(test_error_${fixture} ${fortnum_SOURCE_DIR}/test/test_${fixture}.f90)
     target_link_libraries(test_error_${fixture} PRIVATE milca_ode)
     add_test(NAME error_${fixture}_oracles COMMAND test_error_${fixture})
+    # their oracles are binary128; milca_test_labels disables the test
+    if(NOT FORTNUM_HAVE_REAL128)
+        set_target_properties(test_error_${fixture} PROPERTIES EXCLUDE_FROM_ALL TRUE)
+    endif()
 endforeach()
 
 add_executable(test_curved_triangle test/test_curved_triangle.f90)
@@ -3453,7 +3457,7 @@ target_sources(milca_mhd PRIVATE src/mhd/ideal_xi.F90
     src/generated/milca_ideal_xi_leaves.f90)
 # Generated derivatives retain the primal ABI for constant partials.
 set_source_files_properties(src/generated/milca_ideal_xi_leaves.f90
-    PROPERTIES COMPILE_OPTIONS "-Wno-unused-dummy-argument")
+    PROPERTIES COMPILE_OPTIONS "$<$<Fortran_COMPILER_ID:GNU>:-Wno-unused-dummy-argument>")
 add_executable(test_ideal_xi test/test_ideal_xi.f90)
 target_link_libraries(test_ideal_xi PRIVATE milca_mhd)
 add_test(NAME ideal_xi_hessian_and_analytic_limits COMMAND test_ideal_xi)
@@ -3465,7 +3469,7 @@ target_sources(milca_equilibrium PRIVATE src/equilibrium/equilibrium_state.f90 s
     src/equilibrium/equilibrium_certificate.f90 src/equilibrium/gs_certificate.f90
     src/equilibrium/equilibrium_boundary.f90 src/equilibrium/equilibrium_geometry.f90)
 set_source_files_properties(src/generated/milca_equilibrium_core_leaves.f90
-    PROPERTIES COMPILE_OPTIONS "-Wno-unused-dummy-argument")
+    PROPERTIES COMPILE_OPTIONS "$<$<Fortran_COMPILER_ID:GNU>:-Wno-unused-dummy-argument>")
 add_executable(test_equilibrium_boundary test/test_equilibrium_boundary.f90)
 target_link_libraries(test_equilibrium_boundary PRIVATE milca)
 add_test(NAME equilibrium_core_d6_exterior_per_n
@@ -3880,7 +3884,7 @@ set_tests_properties(mhd_newcomb_screw_pinch_limit PROPERTIES TIMEOUT 900
 target_sources(milca_mhd PRIVATE src/generated/milca_nonnested_leaves.f90
     src/mhd/equilibrium_nonnested.f90 src/mhd/nonnested_residual.f90)
 set_source_files_properties(src/generated/milca_nonnested_leaves.f90
-    PROPERTIES COMPILE_OPTIONS "-Wno-unused-dummy-argument")
+    PROPERTIES COMPILE_OPTIONS "$<$<Fortran_COMPILER_ID:GNU>:-Wno-unused-dummy-argument>")
 
 add_library(milca_nn_solovev_test STATIC test/support/nn_solovev_fixture.f90)
 target_link_libraries(milca_nn_solovev_test PUBLIC milca)
@@ -4251,7 +4255,7 @@ target_sources(milca_mhd PRIVATE src/mhd/nonnested_mapped.f90
     src/mhd/nonnested_relax.f90 src/mhd/nonnested_force.f90
     src/generated/milca_metriplectic_leaves.f90)
 set_source_files_properties(src/generated/milca_metriplectic_leaves.f90
-    PROPERTIES COMPILE_OPTIONS "-Wno-unused-dummy-argument")
+    PROPERTIES COMPILE_OPTIONS "$<$<Fortran_COMPILER_ID:GNU>:-Wno-unused-dummy-argument>")
 add_executable(test_nonnested_beltrami_vs_spec test/test_nonnested_beltrami_vs_spec.f90)
 target_link_libraries(test_nonnested_beltrami_vs_spec PRIVATE milca)
 set(MILCA_BELTRAMI_SPEC_SAMPLES "" CACHE PATH "Optional native SPEC sample directory")
@@ -4372,7 +4376,7 @@ set_tests_properties(nonnested_relax_vacuum_island PROPERTIES
 target_sources(milca_mhd PRIVATE src/generated/milca_island_seed_leaves.f90
     src/mhd/island_seed.f90)
 set_source_files_properties(src/generated/milca_island_seed_leaves.f90
-    PROPERTIES COMPILE_OPTIONS "-Wno-unused-dummy-argument")
+    PROPERTIES COMPILE_OPTIONS "$<$<Fortran_COMPILER_ID:GNU>:-Wno-unused-dummy-argument>")
 add_executable(test_island_seed test/test_island_seed.f90)
 target_link_libraries(test_island_seed PRIVATE milca)
 foreach(case seed none ladder leaves)
@@ -4437,7 +4441,7 @@ endif()
 target_sources(milca_continuum PRIVATE src/generated/milca_em_slab_leaves.f90
     src/continuum/em_slab.f90)
 set_source_files_properties(src/generated/milca_em_slab_leaves.f90
-    PROPERTIES COMPILE_OPTIONS "-Wno-unused-dummy-argument")
+    PROPERTIES COMPILE_OPTIONS "$<$<Fortran_COMPILER_ID:GNU>:-Wno-unused-dummy-argument>")
 add_executable(test_em_slab test/test_em_slab.f90)
 target_link_libraries(test_em_slab PRIVATE milca)
 foreach(em_case oracles vacuum reflection transmission refinement)
@@ -4452,7 +4456,7 @@ target_link_libraries(em_slab_demo PRIVATE milca milca_io)
 target_sources(milca_mhd PRIVATE src/generated/milca_response_strip_jets_leaves.f90
     src/mhd/response_strip_jets.f90)
 set_source_files_properties(src/generated/milca_response_strip_jets_leaves.f90
-    PROPERTIES COMPILE_OPTIONS "-Wno-unused-dummy-argument")
+    PROPERTIES COMPILE_OPTIONS "$<$<Fortran_COMPILER_ID:GNU>:-Wno-unused-dummy-argument>")
 add_executable(test_response_strip_jets test/test_response_strip_jets.f90)
 target_link_libraries(test_response_strip_jets PRIVATE milca)
 add_test(NAME response_strip_equilibrium_jets COMMAND test_response_strip_jets)
