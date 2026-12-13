@@ -88,6 +88,8 @@ milca_test_labels(real_value_identity_edge_cases fast CLASSES core
 milca_test_labels(resonant_surface_certificate fast CLASSES core
     TARGETS test_resonant_surface_certificate)
 milca_test_labels(edge_background_app fast CLASSES apps TARGETS edge_background)
+milca_test_labels(edge_wall_losses_app fast CLASSES apps TARGETS edge_wall_losses)
+milca_test_labels(edge_wall_losses fast CLASSES continuum TARGETS test_edge_wall_losses)
 foreach(edge_test edge_reactions edge_rate_table edge_surfaces edge_background)
     milca_test_labels(${edge_test} fast CLASSES core TARGETS test_${edge_test})
 endforeach()
@@ -388,6 +390,8 @@ if(MILCA_FORTSYM_BUILD)
     milca_test_labels(qed_leaf_regeneration fast CLASSES quantum TARGETS gen_qed)
     milca_test_labels(beliaev_budker_leaf_regeneration fast CLASSES continuum
         TARGETS gen_beliaev_budker)
+    milca_test_labels(edge_test_ion_leaf_regeneration fast CLASSES continuum
+        TARGETS gen_edge_test_ion)
     milca_test_labels(edge_background_leaf_regeneration fast CLASSES core
         TARGETS gen_edge_background)
     milca_test_labels(fusion_reactivity_leaf_regeneration fast CLASSES quantum
