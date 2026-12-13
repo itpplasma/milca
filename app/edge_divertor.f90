@@ -13,6 +13,8 @@ program edge_divertor_main
     use, intrinsic :: iso_fortran_env, only: dp => real64, int64
     use milca_dk_collop, only: collop_qe
     use milca_edge_field, only: edge_field_t, FIELD_OK
+    use milca_coils_3d, only: coil_mu0
+    use milca_edge_divertor_coils, only: coil_condition_t, coil_fit, divertor_conditions
     use milca_edge_solovev, only: edge_solovev_t, solovev_fit, solovev_q, solovev_jet, &
         SOLOVEV_SN, SOLOVEV_DN, SOLOVEV_OK
     use milca_edge_targets, only: edge_mesh_t, mesh_add_revolution, mesh_finalize
@@ -44,6 +46,15 @@ program edge_divertor_main
     character(len=16) :: kind = 'solovev', null_kind = 'single'
     real(dp) :: r0_m = 1.65_dp, b0_t = 2.5_dp, eps = 0.32_dp, kappa = 1.7_dp, delta = 0.33_dp, &
         solovev_a = 0, x_lower(2) = -1, x_upper(2) = -1, psi_up = 0, q95 = 4
+    ! divertor coils: circular coils at (div_coil_r, div_coil_z) [m] shape
+    ! the lower null into divertor = 'snowflake', 'split' (second null at
+    ! null2_m), 'xdivertor' (second null at null2_m on psin = 1 + null2_dpsin)
+    ! or 'superx' (separatrix through (leg_r, leg_z)); zero_current sets A so
+    ! that the current density vanishes at the radius of the lower null
+    character(len=16) :: divertor = 'standard'
+    real(dp) :: div_coil_r(nmax) = -1, div_coil_z(nmax) = 0, null2_m(2) = 0, &
+        null2_dpsin = 0, leg_r(8) = -1, leg_z(8) = 0
+    logical :: zero_current = .false.
     real(dp) :: wall_r(nmax) = -1, wall_z(nmax) = 0, target_ds_m = 0.01_dp
     integer :: wall_tag(nmax) = 1, mesh_nphi = 360
     character(len=16) :: tag_names(8) = ''
@@ -76,7 +87,8 @@ program edge_divertor_main
     namelist /benchmark_case/ case_id, title, observables, reference
     namelist /background/ species, mass_kg, charge_number, density_m3, coulomb_log, &
         source_m3_s, q_sep_w_m2, lambda_n_m, lambda_q_m
-    namelist /geometry/ kind, null_kind, r0_m, b0_t, eps, kappa, delta, solovev_a, x_lower, &
+    namelist /geometry/ divertor, div_coil_r, div_coil_z, null2_m, null2_dpsin, leg_r, leg_z, &
+        zero_current, kind, null_kind, r0_m, b0_t, eps, kappa, delta, solovev_a, x_lower, &
         x_upper, psi_up, q95, wall_r, wall_z, wall_tag, tag_names, target_ds_m, mesh_nphi, &
         coil_file, coil_currents, coil_points, field_periods, stellsym, b_axis_t, axis_guess_m, &
         field_box_m, field_nodes, plate_guide_m, plate_offset_m, plate_half_width_m, &
@@ -176,6 +188,7 @@ contains
         sv%r0 = r0_m
         sv%b0 = b0_t
         sv%a = solovev_a
+        if (zero_current) sv%a = -xl(1)**2/(1 - xl(1)**2)
         sv%psi0 = 1
         select case (trim(null_kind))
         case ('single')
@@ -186,6 +199,7 @@ contains
             error stop 'edge_divertor: null_kind is single or double'
         end select
         if (st /= SOLOVEV_OK) error stop 'edge_divertor: Solov''ev fit'
+        if (trim(divertor) /= 'standard') call setup_divertor_coils(xl)
         ! q is proportional to 1/psi0 for A = 0; iterate otherwise
         do st = 1, 20
             call solovev_q(sv, 0.95_dp, 512, q, ios)
@@ -195,6 +209,32 @@ contains
         end do
         q95_out = q
     end subroutine setup_solovev
+
+    ! Divertor coil currents for the requested shape (weight 1e4 on the null
+    ! and leg conditions, 1 on the plasma shape).
+    subroutine setup_divertor_coils(xl)
+        real(dp), intent(in) :: xl(2)
+        type(coil_condition_t), allocatable :: cond(:)
+        real(dp) :: legs(2, 8)
+        integer :: n, nl, st
+        n = count(div_coil_r > 0)
+        nl = count(leg_r > 0)
+        if (n == 0) error stop 'edge_divertor: divertor coils'
+        select case (trim(divertor))
+        case ('snowflake', 'split', 'xdivertor', 'superx')
+        case default
+            error stop 'edge_divertor: divertor is standard, snowflake, split, xdivertor or superx'
+        end select
+        allocate (sv%coil(3, n))
+        sv%coil(1, :) = div_coil_r(:n)/r0_m
+        sv%coil(2, :) = div_coil_z(:n)/r0_m
+        legs(1, :nl) = leg_r(:nl)/r0_m
+        legs(2, :nl) = leg_z(:nl)/r0_m
+        call divertor_conditions(trim(divertor), eps, kappa, delta, xl, null2_m/r0_m, &
+            null2_dpsin*(sv%psi_x - sv%psi_axis), legs(:, :nl), 1e4_dp, cond)
+        call coil_fit(sv, cond, 1e-6_dp, xl, st)
+        if (st /= SOLOVEV_OK) error stop 'edge_divertor: divertor coil fit'
+    end subroutine setup_divertor_coils
 
     ! Coil field on its grid, magnetic axis and iota on axis, scaled to
     ! b_axis_t.
@@ -388,6 +428,12 @@ contains
             write (csv, '(a,2(",",g0))') 'axis_z_m', sv%axis(2), 0.0_dp
             write (csv, '(a,2(",",g0))') 'xpoint_r_m', sv%xpoint(1), 0.0_dp
             write (csv, '(a,2(",",g0))') 'xpoint_z_m', sv%xpoint(2), 0.0_dp
+            if (allocated(sv%coil)) then
+                do i = 1, size(sv%coil, 2)
+                    write (csv, '(a,i0,a,2(",",g0))') 'divertor_coil_', i, '_current_A', &
+                        sv%coil(3, i)*sv%psi0/(coil_mu0*r0_m), 0.0_dp
+                end do
+            end if
         else
             write (csv, '(a,2(",",g0))') 'iota_axis', iota_axis, 0.0_dp
             write (csv, '(a,2(",",g0))') 'axis_r_m', axis(1), 0.0_dp

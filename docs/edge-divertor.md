@@ -5,11 +5,12 @@ static field with triangulated targets: the field, field lines, open flux
 tubes with the B1 background of [edge background](edge-background.md), and
 guiding-centre Monte Carlo to the targets. The layer is
 `milca_edge_field`, `milca_edge_targets`, `milca_edge_fieldline`,
-`milca_edge_background_3d`, `milca_edge_grid_field`, `milca_edge_plates`
+`milca_edge_background_3d`, `milca_edge_grid_field`, `milca_edge_plates`, `milca_edge_divertor_coils`
 (`src/edge/`), `milca_edge_coil_field`, `milca_coil_fourier`
 (`src/equilibrium/`) and `milca_edge_wall_3d` (`src/continuum/`);
 `edge_divertor` runs the cases. The fields are Solov'ev tokamaks with one
-or two X-points and vacuum fields of filament coils.
+or two X-points, optionally shaped by circular divertor coils, and vacuum
+fields of filament coils.
 
 ## Field
 
@@ -77,6 +78,124 @@ $$q=\frac{|F|}{2\pi}\oint\frac{dl}{R|\nabla\Psi|}
 since the area between neighbouring contours is
 \(dl\,d\Psi/|\nabla\Psi|=\rho\,d\rho\,d\theta\); the trapezoidal rule in
 \(\theta\) converges spectrally.
+
+### Divertor coils
+
+Circular coils add vacuum flux to the Solov'ev \(\Psi\) and shape the
+divertor: a snowflake (second-order null), a split snowflake (two nearby
+first-order nulls), an X-divertor (a second null near the outer target)
+and a Super-X (a long outer leg). The plasma is that of X01 (the snowflake
+changes \(\delta\) and \(A\), see (15)), the coils are generic positions
+below the plasma, and the currents follow from a linear solve. The ASDEX
+Upgrade coil geometry is not public and is not used.
+
+A loop of radius \(a\) at height \(b\) carrying \(I\) has, with
+\(\rho^2=(R+a)^2+(Z-b)^2\) and \(m=4aR/\rho^2\),
+
+$$A_\varphi=\frac{\mu_0Ia}{4\pi}\int_0^{2\pi}
+\frac{\cos\varphi'\,d\varphi'}{\sqrt{R^2+a^2+(Z-b)^2-2aR\cos\varphi'}}. \tag{10}$$
+
+With \(\varphi'=\pi-2\vartheta\), \(\cos\varphi'=2\sin^2\vartheta-1\) and the
+root becomes \(\rho\sqrt{1-m\sin^2\vartheta}\):
+
+$$A_\varphi=\frac{\mu_0Ia}{\pi\rho}\int_0^{\pi/2}
+\frac{2\sin^2\vartheta-1}{\sqrt{1-m\sin^2\vartheta}}\,d\vartheta, \tag{10a}$$
+
+$$\int_0^{\pi/2}\frac{\sin^2\vartheta\,d\vartheta}{\sqrt{1-m\sin^2\vartheta}}
+=\frac{K(m)-E(m)}{m}, \tag{10b}$$
+
+$$\Psi_c=RA_\varphi=\frac{\mu_0I}{2\pi}\,\rho\left[\Big(1-\frac m2\Big)K(m)-E(m)\right], \tag{11}$$
+
+using \(aR/(\rho m)=\rho/4\). The generated leaf `loop_jet` returns
+\(g=\Psi_c/(\mu_0Ir_0)\) and its first and second derivatives in
+\((x,y)=(R,Z)/r_0\). The total flux is
+
+$$\Psi=\psi_0\Big[\psi(x,y)+\sum_kw_kg(x,y;a_k,b_k)\Big],\qquad
+w_k=\frac{\mu_0I_kr_0}{\psi_0}, \tag{12}$$
+
+so that the currents scale with \(\psi_0\) when \(q_{95}\) is set. Since
+\(\Delta^*g=0\) off the filament, (1) holds unchanged, and
+\(F^2=R_0^2B_0^2-2A\psi_0\Psi/R_0^2\) of the total \(\Psi\) keeps the field an
+equilibrium with the same \(p(\Psi)\) and \(F(\Psi)\).
+
+The currents minimise
+
+$$\sum_i W_i^2\,(L_i\psi-t_i)^2+\lambda\sum_kw_k^2 \tag{13}$$
+
+over linear conditions \(L_i\) on the jet of \(\psi\), by the normal
+equations. Every shape keeps the primary null \(\mathbf x_s\)
+(\(\psi_x=\psi_y=0\)) and puts the points \((1\pm\epsilon,0)\) and
+\((1-\delta\epsilon,\kappa\epsilon)\) on the flux of \(\mathbf x_s\) with
+\(W=1\). With \(W=10^4\) the shapes add
+
+| shape | conditions |
+|---|---|
+| snowflake | \(\psi_{xx}=\psi_{xy}=0\) at \(\mathbf x_s\) |
+| split | \(\psi_x=\psi_y=0\) at \(\mathbf x_2\) |
+| X-divertor | \(\psi_x=\psi_y=0\) at \(\mathbf x_2\), \(\psi_n(\mathbf x_2)=1+\Delta\psi_n\) |
+| Super-X | \(\psi(\mathbf p_k)=\psi(\mathbf x_s)\) at points \(\mathbf p_k\) of the outer leg |
+
+with \(\lambda=10^{-6}\), which halves the largest current of the
+snowflake at a shape error below \(10^{-2}\) in \(\psi_n\). The magnetic
+axis is then the lowest \(\psi\) near the old axis, refined by Newton.
+
+**Null order.** Near a null \(\mathbf x_s\) the flux is
+\(\psi-\psi_s=\sum_{j\ge2}P_j\) with homogeneous polynomials \(P_j\) of degree
+\(j\) in \(\mathbf r=\mathbf x-\mathbf x_s\). If \(P_{n+1}\) is the first nonzero
+one,
+
+$$B_p=\frac{|\nabla\Psi|}{R}\propto r^n, \tag{14}$$
+
+\(n=1\) for an X-point and \(n=2\) for a snowflake, where the Hessian
+vanishes.
+
+**Current at the null.** At a snowflake null \(\psi_x=0\) and the Hessian
+vanishes, so (1) requires
+
+$$(1-A)x_s^2+A=0,\qquad A=-\frac{x_s^2}{1-x_s^2}. \tag{15}$$
+
+Otherwise the quadratic part \(\tfrac14sr^2\) with \(s=(1-A)x_s^2+A\)
+remains. With the cubic \(Cr^3\cos3\theta\), \(\partial_\theta\psi=0\) needs
+\(\sin3\theta=0\) and \(\partial_r\psi=\tfrac12sr+3Cr^2\cos3\theta=0\) then gives
+
+$$r=\frac{|s|}{6|C|}, \tag{16}$$
+
+three X-points about an O-point instead of one null. A Solov'ev
+snowflake therefore takes \(A\) from (15): the current density vanishes on
+the line \(R=x_sR_0\) and reverses inboard of it. The X04 case uses
+\(\delta=0.65\), where the null at \(x_s=0.771\) gives \(A=-1.47\) and the
+reversed layer \(0.68<x<0.771\) is thinner than at \(\delta=0.33\).
+
+**Connection length.** With \(B_\varphi=F/R\) dominant, \(dl=|F|\,dl_p/|\nabla\Psi|\)
+and the length a line on \(\Psi_s+\delta\) spends near the null is
+
+$$L=|F|\frac{dA}{d\Psi}=|F|\int\frac{r\,d\theta}{\partial_r\Psi}, \tag{17}$$
+
+since the area between neighbouring contours is
+\(r\,dr\,d\theta=r\,d\Psi\,d\theta/\partial_r\Psi\). With
+\(\Psi-\Psi_s=r^{n+1}P(\theta)\) the contour is \(r=(\delta/P)^{1/(n+1)}\) and
+
+$$L=\frac{|F|}{n+1}\,\delta^{-\frac{n-1}{n+1}}\int P(\theta)^{-\frac{2}{n+1}}\,d\theta. \tag{18}$$
+
+For \(n=1\) the integrand \(1/P\) is not integrable at the separatrix
+directions \(P=0\), the cut at a finite radius gives \(L\propto\ln(1/\delta)\).
+For \(n=2\) it is integrable and \(L=c\,\delta^{-1/3}+O(1)\). A line started a
+distance \(d\) outside the separatrix at the midplane has \(\delta\propto d\),
+so the ratio of successive differences of \(L\) at \(d,d/2,d/4\) tends to
+\(2^{1/3}=1.260\) for the snowflake and to 1 for an X-point.
+
+**X-divertor.** At a target a distance \(s\) from the second null,
+\(B_p=|H\mathbf u|s/R+O(s^2)\) with the Hessian \(H\) of \(\Psi\) and the direction
+\(\mathbf u\), so the poloidal flux expansion
+\((RB_p)_{\rm mid}/(RB_p)_t\) grows as \(1/s\).
+
+**Super-X.** A flux tube has the cross-section \(A_\perp\propto1/B\) and
+\(B\simeq|F|/R\), so a strike point at \(R_t\) lowers the parallel heat flux
+density by
+
+$$\frac{q_{\parallel t}}{q_{\parallel x}}=\frac{R_x}{R_t} \tag{19}$$
+
+against one at the X-point radius \(R_x\).
 
 ### Coil fields
 
@@ -224,6 +343,24 @@ eV near the strike points. Without the core offset (\(\delta_{\rm core}=0\),
 coarse grid) the core boundary takes 74 % in X01, as in the torus
 ([edge wall loads](edge-wall-loads.md), Core boundary).
 
+X04–X06 are the X01 plasma with twelve generic divertor coils at
+\((R,Z)\) = (1.05, −1.25), (1.35, −1.50), (1.70, −1.60), (2.05, −1.60),
+(2.40, −1.45), (2.60, −1.10), (2.60, −0.70), (1.20, −1.65), (1.55, −1.75),
+(1.90, −1.80), (2.25, −1.75), (2.60, −1.50) m, all outside the wall:
+
+| case | shape | plasma | targets |
+|---|---|---|---|
+| X04 | snowflake at \((1.272,-0.987)\) m | \(\delta=0.65\), \(A=-1.47\) from (15) | floor \(Z=-1.20\) m, lower \(R<1.55\) m and outer, inner wall below \(Z=-0.2\) m |
+| X05 | X-divertor, second null \((1.70,-1.30)\) m on \(\psi_n=1.002\) | X01 | inner floor \(Z=-1.20\) m, outer plate \(Z=-1.33\) m |
+| X06 | Super-X, separatrix through \((1.80,-1.20)\), \((2.15,-1.35)\) m | X01 | inner floor \(Z=-1.30\) m, outer plate from \((2.10,-1.60)\) to \((2.50,-1.20)\) m |
+
+The X04 coil currents reach 4.4 MA because \(\psi_0=10.8\) Wb/rad of the
+reversed-current equilibrium sets their scale in (12). The outer leg of
+X06 meets \(Z=-1.45\) m at \(R_t=2.26\) m, so (19) gives
+\(q_{\parallel t}/q_{\parallel x}=0.65\). Coil evaluation costs 180 ns per coil and
+point (Apple M-series), so the twelve coils dominate the field evaluation
+and the coarse X04 (`edge_divertor_sf_app`) is labelled slow.
+
 S01 is the W7-X standard configuration in vacuum: the simsopt coils with
 equal non-planar currents and zero planar currents, scaled to
 \(|B|=2.52\) T on the axis at \(\varphi=0\), the field spline above, and model
@@ -292,13 +429,40 @@ when it cannot be fetched):
   Published vacuum values of the standard configuration are 0.85 to 0.87
   on the axis and about 0.97 at the last closed surface (see Sources).
 
+`test_edge_divertor_shapes`:
+
+- `loop`: `loop_jet` against the on-axis field
+  \(\mu_0Ia^2/2(a^2+\Delta z^2)^{3/2}\) at \(R=10^{-3}a\) to \(7.5\times10^{-7}\)
+  (the off-axis correction is \(O(10^{-6})\)), against the dipole
+  \(\Psi\to\mu_0Ia^2R^2/4r^3\) with an error falling by 4.01 per doubling of
+  \(r\), and \(\Delta^*g=0\), field and Jacobian against a 4096-gon
+  Biot–Savart field at 12 points to \(2.2\times10^{-12}\). FortSym does not
+  prove \(\Delta^*g=0\) symbolically, so this numerical check stands in
+  for it;
+- `snowflake`: first and second derivatives below \(5\times10^{-12}\) at the
+  null; \(d\ln B_p/d\ln r=2.001\) at 1.4 mm (single null: 1.007), (14);
+  connection-length difference ratios 1.278, 1.275, 1.272 at
+  \(d=10^{-3}r_0/2^k\), approaching \(2^{1/3}=1.260\) of (18), against
+  1.013, 1.008, 1.004 for the single null;
+- `split`: both nulls 3 cm apart to \(10^{-10}\) in 72 directions; both
+  are X-points in 61, and among those the second null lies in the private
+  flux region (\(\psi_n=0.99988\)) or in the scrape-off layer
+  (\(\psi_n=1.00006\)); in the others the current gradient of (15) makes
+  it an O-point;
+- `xdivertor`: the target null of X05 to \(1.5\times10^{-12}\) on the
+  requested flux to \(10^{-6}\), and \(B_p(2s)/B_p(s)=1.976\) at
+  \(s=1.65\) mm, approaching 2;
+- `superx`: the leg points of X06 on the separatrix to \(10^{-10}\) and the
+  strike radius \(R_t=2.26\) m.
+
 `edge_divertor_sn_app` runs a coarse X01, `edge_divertor_w7x_app` (slow) a
 coarse S01. OpenMP over nodes and markers:
 the coarse X01 takes 20.3 s on 1 thread, 5.9 s on 4 and 2.0 s on 16
 (Apple M-series, mixed cores).
 
-Open: a self-consistent background, a vacuum divertor region (coil
-fields), and the resolution of the spline across the strike points, where
+Open: a self-consistent background, a Solov'ev scrape-off layer that
+carries current (a vacuum divertor region needs a free-boundary
+equilibrium), wall loads of X04–X06 at full resolution, and the resolution of the spline across the strike points, where
 the target width is a few node spacings.
 
 ## Sources
@@ -307,6 +471,10 @@ the target width is a few node spacings.
   doi:10.1063/1.3328818: particular and homogeneous solutions, shape
   curvatures, X-point positions. The odd basis (3) is checked by the
   generator, not copied from the paper.
+- Loop flux (11): derived above from the Biot–Savart vector potential
+  and checked against a polygon Biot–Savart field.
+- Null order (14), split null (16), connection length (17)–(18) and
+  the Super-X ratio (19): derived above.
 - P. Helander and D. J. Sigmar, Collisional Transport in Magnetized
   Plasmas (Cambridge, 2002), Eq. (6.24): guiding-centre equations.
 - simsopt (https://github.com/hiddenSymmetries/simsopt, MIT, commit
