@@ -107,9 +107,9 @@ MILCA's result provenance ([tooling](tooling.md)). Global attributes
 | `density`, `temperature` | same | m^-3, eV | \(n\), \(T\) |
 | `u_par`, `phi` | same | m/s, V | ion flow along \(\mathbf b\), potential |
 | `s_target`, `half_length`, `closed` | same | m, m, 1 | \(s\), \(L\), closed-line flag |
-| `wall_vertex` | `xyz,wall_vertex` | m | triangle vertices |
-| `wall_triangle` | `corner,wall_triangle` | 1 | vertex indices, 1-based |
-| `wall_tag` | `wall_triangle` | 1 | index into `wall_tags` |
+| `wall_vertex` | `xyz,vertex` | m | triangle vertices |
+| `wall_triangle` | `corner,triangle` | 1 | vertex indices, 1-based |
+| `wall_tag` | `triangle` | 1 | index into `wall_tags` |
 | `wall_area`, `wall_normal`, `wall_incidence` | per triangle | m^2, 1, 1 | area, unit normal into the plasma, \(c\) |
 | `wall_ion_flux` | per triangle | m^-2 s^-1 | \(\Gamma_w\) |
 | `wall_q_total`, `wall_q_ion`, `wall_q_electron` | per triangle | W/m^2 | (7) |

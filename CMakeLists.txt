@@ -2783,6 +2783,12 @@ file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/edge-background-app)
 add_test(NAME edge_background_app COMMAND edge_background
     --config ${CMAKE_SOURCE_DIR}/test/edge_background_torus.nml
     WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/edge-background-app)
+set_tests_properties(edge_background_app PROPERTIES FIXTURES_SETUP edge_background_file)
+add_executable(test_edge_background_file test/test_edge_background_file.f90)
+target_link_libraries(test_edge_background_file PRIVATE milca_io)
+add_test(NAME edge_background_file COMMAND test_edge_background_file
+    ${CMAKE_BINARY_DIR}/edge-background-app/output/edge_background.nc)
+set_tests_properties(edge_background_file PROPERTIES FIXTURES_REQUIRED edge_background_file)
 # Thermal wall-load benchmark runner (docs/edge-wall-loads.md).
 add_executable(edge_wall_losses app/edge_wall_losses.f90)
 target_link_libraries(edge_wall_losses PRIVATE milca_continuum milca_io)
