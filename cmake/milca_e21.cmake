@@ -17,9 +17,7 @@ if(MILCA_FORTSYM_BUILD)
     endforeach()
 endif()
 
-add_library(milca_gs_cf_test STATIC
-    src/generated/milca_cerfon_freidberg_leaves.f90
-    test/support/cerfon_freidberg.f90)
+add_library(milca_gs_cf_test STATIC test/support/cerfon_freidberg.f90)
 target_link_libraries(milca_gs_cf_test PUBLIC milca_equilibrium)
 add_executable(test_gs_cerfon_freidberg test/test_gs_cerfon_freidberg.f90)
 target_link_libraries(test_gs_cerfon_freidberg PRIVATE milca_gs_cf_test)

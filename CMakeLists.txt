@@ -330,6 +330,7 @@ target_sources(milca_continuum PRIVATE src/continuum/vlasov_response.f90
     src/continuum/edge_wall_slab.f90
     src/generated/milca_edge_test_ion_leaves.f90 src/continuum/edge_wall_mc.f90
     src/generated/milca_edge_torus_orbit_leaves.f90 src/continuum/edge_wall_torus.f90
+    src/continuum/edge_wall_3d.f90
     src/generated/milca_thermal_screening_leaves.f90 src/continuum/screening_moments.f90
     src/generated/milca_transport_leaves.f90 src/continuum/transport_laboratory.f90
     src/continuum/transport_certificate.f90 src/continuum/transport_sampling.f90
@@ -509,8 +510,13 @@ target_sources(milca_core PRIVATE src/edge/species.f90 src/edge/reactions.f90
     src/edge/background_wall.f90
     src/generated/milca_edge_atomic_leaves.f90 src/edge/atomic_data.f90
     src/edge/atomic_fits.f90 src/edge/atomic_readers.f90 src/edge/charge_state.f90)
+# Divertor geometry layer (docs/edge-divertor.md).
+target_sources(milca_core PRIVATE src/generated/milca_edge_divertor_leaves.f90
+    src/generated/milca_cerfon_freidberg_leaves.f90 src/edge/field.f90 src/edge/solovev.f90
+    src/edge/targets.f90 src/edge/fieldline.f90 src/edge/background_3d.f90)
 set_source_files_properties(src/generated/milca_edge_background_leaves.f90
-    src/generated/milca_edge_atomic_leaves.f90
+    src/generated/milca_edge_atomic_leaves.f90 src/generated/milca_edge_divertor_leaves.f90
+    src/generated/milca_cerfon_freidberg_leaves.f90
     PROPERTIES COMPILE_OPTIONS "-Wno-unused-dummy-argument")
 foreach(edge_test edge_reactions edge_rate_table edge_surfaces edge_background
         edge_atomic_fits edge_atomic_readers)
@@ -1586,6 +1592,13 @@ target_link_libraries(test_edge_wall_losses PRIVATE milca_continuum)
 add_test(NAME edge_wall_losses COMMAND test_edge_wall_losses)
 set_tests_properties(edge_wall_losses PROPERTIES PROCESSORS 8
     ENVIRONMENT "OMP_NUM_THREADS=8;OPENBLAS_NUM_THREADS=1")
+add_executable(test_edge_divertor test/test_edge_divertor.f90)
+target_link_libraries(test_edge_divertor PRIVATE milca_continuum)
+foreach(check solovev q95 torus gc mesh balance)
+    add_test(NAME edge_divertor_${check} COMMAND test_edge_divertor ${check})
+    set_tests_properties(edge_divertor_${check} PROPERTIES PROCESSORS 8
+        ENVIRONMENT "OMP_NUM_THREADS=8")
+endforeach()
 add_executable(test_edge_wall_torus test/test_edge_wall_torus.f90)
 target_link_libraries(test_edge_wall_torus PRIVATE milca_continuum)
 foreach(check invariants balance slab_limit trapped b1_spline b1_energy flow_kick
@@ -2525,6 +2538,14 @@ if(MILCA_FORTSYM_BUILD)
         -DWORK=${CMAKE_BINARY_DIR}/edge-torus-orbit-regeneration
         -DLEAF=milca_edge_torus_orbit_leaves.f90
         -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
+    add_executable(gen_edge_divertor gen/gen_edge_divertor.f90)
+    target_link_libraries(gen_edge_divertor PRIVATE milca_gen_support)
+    add_test(NAME edge_divertor_leaf_regeneration COMMAND ${CMAKE_COMMAND}
+        -DGENERATOR=$<TARGET_FILE:gen_edge_divertor>
+        -DEXPECTED=${CMAKE_SOURCE_DIR}/src/generated/milca_edge_divertor_leaves.f90
+        -DWORK=${CMAKE_BINARY_DIR}/edge-divertor-regeneration
+        -DLEAF=milca_edge_divertor_leaves.f90
+        -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
     add_executable(gen_edge_atomic gen/gen_edge_atomic.f90)
     target_link_libraries(gen_edge_atomic PRIVATE milca_gen_support)
     add_test(NAME edge_atomic_leaf_regeneration COMMAND ${CMAKE_COMMAND}
@@ -2845,6 +2866,13 @@ add_test(NAME edge_background_file COMMAND test_edge_background_file
     ${CMAKE_BINARY_DIR}/edge-background-app/output/edge_background.nc)
 set_tests_properties(edge_background_file PROPERTIES FIXTURES_REQUIRED edge_background_file)
 # Thermal wall-load benchmark runner (docs/edge-wall-loads.md).
+add_executable(edge_divertor app/edge_divertor.f90)
+target_link_libraries(edge_divertor PRIVATE milca_continuum milca_io)
+add_test(NAME edge_divertor_sn_app COMMAND edge_divertor
+    --config ${CMAKE_SOURCE_DIR}/test/edge_divertor_sn_small.nml
+    WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+set_tests_properties(edge_divertor_sn_app PROPERTIES PROCESSORS 8
+    ENVIRONMENT "OMP_NUM_THREADS=8")
 add_executable(edge_wall_losses app/edge_wall_losses.f90)
 target_link_libraries(edge_wall_losses PRIVATE milca_continuum milca_io)
 file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/edge-wall-losses-app)

@@ -28,7 +28,7 @@ module milca_edge_background
     implicit none
     private
     public :: b1_t, b1_tube_t, b1_state_t, b1_setup, b1_tube, b1_chart_point, &
-        b1_position, b1_upstream, b1_line, b1_target_tube
+        b1_position, b1_upstream, b1_line, b1_target_tube, b1_tube_point
 
     integer, parameter, public :: B1_SLAB = 1, B1_CYLINDER = 2, B1_TORUS = 3
     integer, parameter, public :: B1_OK = 0, B1_INVALID = 1, B1_NO_ROOT = 2
@@ -200,6 +200,18 @@ contains
             call b1_line(b, c(1), c(2), 2*pi - c(3), s_ahead, unused)
             call b1_line(b, c(1), c(2), -c(3), s_behind, unused)
         end select
+        call b1_tube_point(b, rho, s_ahead, s_behind, st, status)
+    end subroutine b1_chart_point
+
+    !> Density, temperature, flow along b and potential on the open tube at
+    !> rho whose targets lie at the distances s_ahead along +b and s_behind
+    !> along -b; position and field of st are left unchanged.
+    subroutine b1_tube_point(b, rho, s_ahead, s_behind, st, status)
+        type(b1_t), intent(in) :: b
+        real(dp), intent(in) :: rho, s_ahead, s_behind
+        type(b1_state_t), intent(inout) :: st
+        integer, intent(out) :: status
+        st%closed = .false.
         st%half_length = (s_ahead + s_behind)/2
         st%s_target = min(s_ahead, s_behind)
         call b1_tube(b, rho, st%half_length, st%tube, status)
@@ -207,7 +219,7 @@ contains
         call along(b, st%tube, st%s_target, st%t, st%n, st%u_par)
         if (s_behind < s_ahead) st%u_par = -st%u_par
         st%phi = potential(b, st%tube, st%s_target)
-    end subroutine b1_chart_point
+    end subroutine b1_tube_point
 
     !> Tube ending on the torus limiter at (r, theta): direction +1 for lines
     !> arriving along +b (traced back over -2 pi), -1 for lines leaving it.
