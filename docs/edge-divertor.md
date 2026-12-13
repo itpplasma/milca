@@ -136,7 +136,9 @@ equations. Every shape keeps the primary null \(\mathbf x_s\)
 | Super-X | \(\psi(\mathbf p_k)=\psi(\mathbf x_s)\) at points \(\mathbf p_k\) of the outer leg |
 
 with \(\lambda=10^{-6}\), which halves the largest current of the
-snowflake at a shape error below \(10^{-2}\) in \(\psi_n\). The magnetic
+snowflake at a shape error below \(10^{-2}\) in \(\psi_n\). The Super-X takes
+\(\lambda=10^{-8}\): at \(10^{-6}\) the points \(\mathbf p_k\) still lie on the
+separatrix flux, but on a branch that is not connected to \(\mathbf x_s\). The magnetic
 axis is then the lowest \(\psi\) near the old axis, refined by Newton.
 
 **Null order.** Near a null \(\mathbf x_s\) the flux is
@@ -350,14 +352,18 @@ X04–X06 are the X01 plasma with twelve generic divertor coils at
 
 | case | shape | plasma | targets |
 |---|---|---|---|
-| X04 | snowflake at \((1.272,-0.987)\) m | \(\delta=0.65\), \(A=-1.47\) from (15) | floor \(Z=-1.20\) m, lower \(R<1.55\) m and outer, inner wall below \(Z=-0.2\) m |
+| X04 | snowflake at \((1.272,-0.987)\) m | \(\delta=0.65\), \(A=-1.47\) from (15) | floor \(Z=-1.20\) m, lower \(R<1.55\) m and outer, inner wall \(R=1\) m, ceiling \(R<1.6\) m |
 | X05 | X-divertor, second null \((1.70,-1.30)\) m on \(\psi_n=1.002\) | X01 | inner floor \(Z=-1.20\) m, outer plate \(Z=-1.33\) m |
 | X06 | Super-X, separatrix through \((1.80,-1.20)\), \((2.15,-1.35)\) m | X01 | inner floor \(Z=-1.30\) m, outer plate from \((2.10,-1.60)\) to \((2.50,-1.20)\) m |
 
+Of the six separatrix branches of X04 two bound the core, one leg runs
+to the outer floor, one loops about the coil at (1.35, −1.50) m and
+meets the lower floor twice, and two run up the inboard side to the
+inner wall at \(Z=-0.73\) m and \(0.64\) m and the ceiling at \(R=1.24\) m.
 The X04 coil currents reach 4.4 MA because \(\psi_0=10.8\) Wb/rad of the
 reversed-current equilibrium sets their scale in (12). The outer leg of
-X06 meets \(Z=-1.45\) m at \(R_t=2.26\) m, so (19) gives
-\(q_{\parallel t}/q_{\parallel x}=0.65\). Coil evaluation costs 180 ns per coil and
+X06 meets \(Z=-1.45\) m at \(R_t=2.28\) m, so (19) gives
+\(q_{\parallel t}/q_{\parallel x}=0.64\). Coil evaluation costs 180 ns per coil and
 point (Apple M-series), so the twelve coils dominate the field evaluation
 and the coarse X04 (`edge_divertor_sf_app`) is labelled slow.
 
@@ -452,8 +458,10 @@ when it cannot be fetched):
 - `xdivertor`: the target null of X05 to \(1.5\times10^{-12}\) on the
   requested flux to \(10^{-6}\), and \(B_p(2s)/B_p(s)=1.976\) at
   \(s=1.65\) mm, approaching 2;
-- `superx`: the leg points of X06 on the separatrix to \(10^{-10}\) and the
-  strike radius \(R_t=2.26\) m.
+- `superx`: the leg points of X06 on the separatrix to \(10^{-12}\), the
+  line at \(\psi_n=1+10^{-4}\) from the outer midplane passes them at 0.4
+  and 0.2 mm (at \(\lambda=10^{-6}\): 265 and 638 mm), and the strike
+  radius is \(R_t=2.28\) m.
 
 `edge_divertor_sn_app` runs a coarse X01, `edge_divertor_w7x_app` (slow) a
 coarse S01. OpenMP over nodes and markers:
