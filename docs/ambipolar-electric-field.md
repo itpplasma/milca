@@ -172,12 +172,18 @@ published marker at eight of nine points, by 1 to 18 %:
 | 1e-3 | 1.9e-4 | 0.236 | 0.225 | 0.226 | 0.198 |
 | 1e-3 | 6.4e-4 | 0.258 | 0.249 | | 0.247 |
 
-The difference persists from 51 x 51 to 61 x 61 points and from 160 to 240
-Legendre polynomials (below 1 %), so it is recorded as disputed, not covered
-by a tolerance. Candidate causes are the equilibrium (the ICNTS file
-identity is a hypothesis from its header) and the definition of v_E through
-B_0 and dpsi/dr. The published text gives v_E = E_r/(v B_0) and r = a sqrt(s)
-only.
+The difference is recorded as disputed, not covered by a tolerance. Causes:
+
+| Candidate | Status | Evidence |
+|---|---|---|
+| resolution | excluded, shown | below 1 % from 51 x 51 to 61 x 61 points and from 160 to 240 Legendre polynomials |
+| defect in the E x B term of `dk_mono` | unlikely, probable | the same operator agrees with SFINCS to 2e-9 on a synthetic 3D field ([derivation](../theory/derivations/monoenergetic-electric-drift.md#independent-coefficient-reference)) |
+| convention for v_E | likely, probable | v_E multiplied by 1.2 brings MILCA to within 3 % of the highest published marker at three of the points (nu* and v_E 1.93e-4 and 1e-3: 0.199 against 0.198, 6.4e-5 and 1e-4: 1.62 against 1.57, 6.4e-4 and 3e-4: 0.469 against 0.459, 41 x 41 points), and the published text gives v_E = E_r/(v B_0) and r = a sqrt(s) only. B_0 r instead of dpsi/dr changes v_E by 4.7 %, in the other direction |
+| equilibrium | open | the identity of the ICNTS file is a hypothesis from its header, and its surfaces carry only the harmonics above a threshold |
+
+An independent SFINCS run in the incompressible monoenergetic model on the
+same file and surface separates a MILCA defect from a convention or
+equilibrium difference.
 
 
 ## W7-X hydrogen case
@@ -212,7 +218,13 @@ are marked:
 - Both roots coexist from r = 0.12 m to between 0.18 and 0.20 m, as in
   Neotransp (0.12 to 0.20 m). Below 0.12 m only the electron root exists.
 - The electron root is 6 to 9 % above Neotransp, the ion root 0.1 to 0.25
-  kV/m more negative.
+  kV/m more negative. Resolution is excluded (shown, next item). The
+  Coulomb logarithm of Neotransp is not published and moves the electron
+  root by about 1 % per unit (probable for part of the offset). The
+  equilibrium differs (Neotransp used its own vacuum equilibrium with
+  a = 0.51 m) and is open as the rest of the cause. Both codes use
+  pitch-angle scattering without momentum correction, so the collision model
+  is not a candidate.
 - At r = 0.143 m, 35 x 35 points, 80 polynomials and 8 speed elements move
   the electron root by 0.5 % (9.02 kV/m) and the ion root by 0.02 kV/m. At
   r = 0.307 m the ion root moves by 1.7 % (-7.58 kV/m). ln Lambda = 15
@@ -226,11 +238,9 @@ are marked:
 
 ## Open
 
-- The disputed finite-v_E coefficients of the ICNTS comparison: an
-  independent SFINCS or MONKES run on the same file at v_E = 1e-3 and
-  nu* = 1.9e-4 decides between MILCA and the published spread.
 - The 6 to 9 % offset of the electron root from Neotransp: their
   equilibrium, Coulomb logarithm and speed integration are not published.
+- The ICNTS v_E convention behind the disputed finite-v_E coefficients.
 - Momentum correction and tangential magnetic drift are absent from the
   Lorentz model. The full linearised operator of the same solver
   (`collisions = 3`) carries momentum conservation, but its FGMRES does not
