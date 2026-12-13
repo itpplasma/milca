@@ -111,24 +111,24 @@ program edge_background_main
             dims='chart1,chart2,chart3')
     end do
     call out%write('wall_vertex', wall%vertex, 'm', 'Cartesian wall vertices', &
-        dims='xyz,wall_vertex')
+        dims='xyz,vertex')
     call out%write('wall_triangle', real(wall%triangle, dp), '1', &
-        'vertex indices of each triangle, 1-based', dims='corner,wall_triangle')
+        'vertex indices of each triangle, 1-based', dims='corner,triangle')
     call out%write('wall_tag', real(wall%tag, dp), '1', &
-        'surface of each triangle, 1-based index into wall_tags', dims='wall_triangle')
-    call out%write('wall_area', wall%area, 'm^2', 'triangle area', dims='wall_triangle')
+        'surface of each triangle, 1-based index into wall_tags', dims='triangle')
+    call out%write('wall_area', wall%area, 'm^2', 'triangle area', dims='triangle')
     call out%write('wall_normal', wall%normal, '1', 'unit normal into the plasma', &
-        dims='xyz,wall_triangle')
+        dims='xyz,triangle')
     call out%write('wall_incidence', wall%incidence, '1', '|b.n| at the centroid', &
-        dims='wall_triangle')
+        dims='triangle')
     call out%write('wall_ion_flux', wall%ion_flux, 'm^-2 s^-1', 'ion particle flux density', &
-        dims='wall_triangle')
+        dims='triangle')
     call out%write('wall_q_total', wall%q_total, 'W/m^2', 'total energy flux density', &
-        dims='wall_triangle')
+        dims='triangle')
     call out%write('wall_q_ion', wall%q_ion, 'W/m^2', 'ion energy flux density', &
-        dims='wall_triangle')
+        dims='triangle')
     call out%write('wall_q_electron', wall%q_electron, 'W/m^2', &
-        'electron energy flux density', dims='wall_triangle')
+        'electron energy flux density', dims='triangle')
     call out%write('kappa0', b%kappa0*elementary_charge_si**3.5_dp, 'W m^-1 eV^-7/2', &
         'Spitzer-Harm coefficient')
     call out%write('sheath_drop', b%phi_sheath, '1', 'e dphi_sheath/T_e')
