@@ -7,9 +7,9 @@ program edge_divertor_main
     ! ('double') X-points; kind 'coils': vacuum field of filament coils
     ! (Fourier coil file with field-period and stellarator symmetry),
     ! interpolated on a grid, with model plates that follow an island
-    ! O-point line. Reads a case file, writes output/edge_divertor.nc
+    ! O-point line, or a closed OBJ vessel. Reads a case file, writes output/edge_divertor.nc
     ! and <csv_dir>/<case_id>.csv, <case_id>_lc.csv (connection lengths on
-    ! the plane phi = 0) and <case_id>_summary.csv.
+    ! the background grid planes) and <case_id>_summary.csv.
     use, intrinsic :: iso_fortran_env, only: dp => real64, int64
     use milca_dk_collop, only: collop_qe
     use milca_edge_field, only: edge_field_t, FIELD_OK
@@ -19,6 +19,7 @@ program edge_divertor_main
         SOLOVEV_SN, SOLOVEV_DN, SOLOVEV_OK
     use milca_edge_targets, only: edge_mesh_t, mesh_add_revolution, mesh_finalize
     use milca_edge_plates, only: mesh_add_line_plate
+    use milca_edge_obj_mesh, only: mesh_add_obj
     use milca_edge_fieldline, only: fieldline_axis, LINE_HIT
     use milca_edge_grid_field, only: edge_grid_field_t, grid_field_build
     use milca_edge_coil_field, only: edge_coil_field_t
@@ -63,12 +64,20 @@ program edge_divertor_main
     ! periods and stellarator symmetry (a relative path is looked up next to
     ! the case file, then in MILCA_COIL_DATA_DIR); currents scaled to |B| = b_axis_t on
     ! the magnetic axis at phi = 0 (found from axis_guess_m) if positive;
-    ! field grid nodes (R, phi per period, Z) over field_box_m (R1, R2, Z1, Z2)
+    ! field grid nodes (R, phi per period, Z) over field_box_m (R1, R2, Z1, Z2);
+    ! expand_coils = .false.: the file lists every coil, one current each;
+    ! field_grid = .false.: direct Biot-Savart sum instead of the grid, for
+    ! coils that pass through the field box
     character(len=256) :: coil_file = ''
     real(dp) :: coil_currents(nmax) = 0, b_axis_t = -1, axis_guess_m(2) = 0, &
         field_box_m(4) = 0
     integer :: coil_points = 160, field_periods = 1, field_nodes(3) = [64, 48, 64]
-    logical :: stellsym = .false.
+    logical :: stellsym = .false., expand_coils = .true., field_grid = .true.
+    ! closed vessel from an OBJ file instead of the revolved polygon, tag
+    ! wall_obj_tag, refined to triangles of edges below wall_obj_ds_m
+    character(len=256) :: wall_obj = ''
+    real(dp) :: wall_obj_ds_m = 0.01_dp
+    integer :: wall_obj_tag = 2
     ! plate following the island O-point line found from plate_guide_m at
     ! phi = 0 (map over plate_map_periods periods), plate_offset_m beyond it,
     ! half width plate_half_width_m, phi in plate_phi_deg; tag plate_tag
@@ -91,8 +100,9 @@ program edge_divertor_main
     namelist /geometry/ divertor, div_coil_r, div_coil_z, null2_m, null2_dpsin, leg_r, leg_z, &
         coil_lambda, zero_current, kind, null_kind, r0_m, b0_t, eps, kappa, delta, solovev_a, x_lower, &
         x_upper, psi_up, q95, wall_r, wall_z, wall_tag, tag_names, target_ds_m, mesh_nphi, &
-        coil_file, coil_currents, coil_points, field_periods, stellsym, b_axis_t, axis_guess_m, &
-        field_box_m, field_nodes, plate_guide_m, plate_offset_m, plate_half_width_m, &
+        coil_file, coil_currents, coil_points, field_periods, stellsym, expand_coils, &
+        b_axis_t, axis_guess_m, field_box_m, field_nodes, field_grid, wall_obj, wall_obj_ds_m, &
+        wall_obj_tag, plate_guide_m, plate_offset_m, plate_half_width_m, &
         plate_phi_deg, plate_map_periods, plate_nw, plate_nphi, plate_tag
     namelist /acceptance/ rel_tol, mc_sigma
     namelist /milca/ grid_nodes, grid_r_m, grid_z_m, dphi, lmax_m, l_closed_m, markers, &
@@ -102,6 +112,7 @@ program edge_divertor_main
     integer :: unit, csv, ios
     type(edge_solovev_t), target :: sv
     type(edge_grid_field_t), target :: gf
+    type(edge_coil_field_t), target :: cf
     real(dp) :: axis(2) = 0, iota_axis = 0, guide(2) = 0
     class(edge_field_t), pointer :: field
     type(edge_mesh_t) :: mesh
@@ -136,6 +147,7 @@ program edge_divertor_main
     case ('coils')
         call setup_coils()
         field => gf
+        if (.not. field_grid) field => cf
     case default
         error stop 'edge_divertor: kind is solovev or coils'
     end select
@@ -240,27 +252,37 @@ contains
     ! Coil field on its grid, magnetic axis and iota on axis, scaled to
     ! b_axis_t.
     subroutine setup_coils()
-        type(edge_coil_field_t) :: cf
         real(dp), allocatable :: c(:, :, :)
         real(dp) :: b(3)
         integer :: st, nb
         call coil_fourier_read(relative_to_case(coil_file), c, st)
         if (st /= 0) error stop 'edge_divertor: coil file'
         nb = size(c, 3)
-        call coil_fourier_expand(c, coil_currents(1:nb), coil_points, field_periods, stellsym, &
-            cf%coils, cf%current, st)
+        if (expand_coils) then
+            call coil_fourier_expand(c, coil_currents(1:nb), coil_points, field_periods, &
+                stellsym, cf%coils, cf%current, st)
+        else
+            call coil_fourier_expand(c, coil_currents(1:nb), coil_points, 1, .false., &
+                cf%coils, cf%current, st)
+        end if
         if (st /= 0) error stop 'edge_divertor: coils'
         cf%periods = field_periods
-        call grid_field_build(gf, cf, field_box_m(1:2), field_box_m(3:4), field_nodes(1), &
-            field_nodes(2), field_nodes(3), st)
-        if (st /= 0) error stop 'edge_divertor: field grid'
-        call fieldline_axis(gf, axis_guess_m, 0.0_dp, 72, axis, iota_axis, st)
+        if (field_grid) then
+            call grid_field_build(gf, cf, field_box_m(1:2), field_box_m(3:4), field_nodes(1), &
+                field_nodes(2), field_nodes(3), st)
+            if (st /= 0) error stop 'edge_divertor: field grid'
+        end if
+        if (field_grid) then
+            call fieldline_axis(gf, axis_guess_m, 0.0_dp, 72, axis, iota_axis, st)
+        else
+            call fieldline_axis(cf, axis_guess_m, 0.0_dp, 72, axis, iota_axis, st)
+        end if
         if (st /= LINE_HIT) error stop 'edge_divertor: magnetic axis'
         if (b_axis_t > 0) then
             call cf%eval([axis(1), 0.0_dp, axis(2)], b, st)
             cf%current = cf%current*b_axis_t/norm2(b)
-            call grid_field_build(gf, cf, field_box_m(1:2), field_box_m(3:4), field_nodes(1), &
-                field_nodes(2), field_nodes(3), st)
+            if (field_grid) call grid_field_build(gf, cf, field_box_m(1:2), field_box_m(3:4), &
+                field_nodes(1), field_nodes(2), field_nodes(3), st)
         end if
     end subroutine setup_coils
 
@@ -287,14 +309,20 @@ contains
         full = trim(dir)//'/'//trim(path)
     end function relative_to_case
 
-    ! Closed wall: the polygon revolved about z; target segments (tag > 1)
-    ! are split into pieces of at most target_ds_m.
+    ! Closed wall: the OBJ vessel, or the polygon revolved about z, whose
+    ! target segments (tag > 1) are split into pieces of at most target_ds_m.
     subroutine setup_mesh()
         integer :: n, k, m, j
         real(dp) :: unused
         real(dp) :: p(2, 2)
         n = count(wall_r > 0)
-        if (n < 3) error stop 'edge_divertor: wall polygon'
+        if (len_trim(wall_obj) > 0) then
+            call mesh_add_obj(mesh, wall_obj_tag, relative_to_case(wall_obj), wall_obj_ds_m, k)
+            if (k /= 0) error stop 'edge_divertor: OBJ vessel'
+            n = 0
+        else if (n < 3) then
+            error stop 'edge_divertor: wall polygon'
+        end if
         do k = 1, n
             p(:, 1) = [wall_r(k), wall_z(k)]
             j = merge(1, k + 1, k == n)
@@ -323,6 +351,7 @@ contains
         lo = [grid_r_m(1), grid_z_m(1)]
         hi = [grid_r_m(2), grid_z_m(2)]
         if (lo(1) < 0) then
+            if (len_trim(wall_obj) > 0) error stop 'edge_divertor: grid_r_m, grid_z_m'
             lo = [minval(wall_r, mask=wall_r > 0), minval(wall_z, mask=wall_r > 0)]
             hi = [maxval(wall_r, mask=wall_r > 0), maxval(wall_z, mask=wall_r > 0)]
         end if
@@ -337,6 +366,7 @@ contains
         real(dp), allocatable :: sp(:, :), rows(:, :)
         real(dp) :: g(4), x(3), nrm(3), bb(3), inc, c_st, sh, total, esum, tot_g, rho, lp, lm
         real(dp), allocatable :: fl(:, :)
+        integer, allocatable :: first_tri(:)
         logical :: open
         type(b1_tube_t) :: tube
         integer :: t, k, st, i, j, ntag
@@ -357,14 +387,19 @@ contains
             '; source rate ', res%source_rate, ' +- ', res%source_rate_se, &
             ' 1/s (the flux standard errors exclude its error)'
         write (csv, '(a)') '# per strip of the revolved wall: profile coordinate s from the '// &
-            'first corner of the segment run; Monte Carlo ion flux densities and the B1 '// &
-            'fluid flux densities at the strip midpoint (targets only)', &
+            'first corner of the segment run; Monte Carlo ion flux densities, and for '// &
+            'targets the B1 fluid flux densities, the incidence and the target-to-target '// &
+            'connection length of the line 1 mm in front of the strip midpoint', &
             'surface,s_lo_m,s_hi_m,r_m,z_m,phi_rad,particle_flux_m2_s,err_particle_flux_m2_s,'// &
             'energy_flux_W_m2,err_energy_flux_W_m2,b1_particle_flux_m2_s,'// &
-            'b1_ion_energy_flux_W_m2,b1_energy_flux_W_m2,incidence'
+            'b1_ion_energy_flux_W_m2,b1_energy_flux_W_m2,incidence,connection_length_m'
         allocate (rows(12, mesh%nstrip))
         sh = b%phi_sheath + b%gamma_i
-        allocate (fl(4, mesh%nstrip))
+        allocate (fl(5, mesh%nstrip), first_tri(mesh%nstrip))
+        first_tri = 0
+        do t = mesh%ntri, 1, -1
+            if (mesh%strip(t) > 0) first_tri(mesh%strip(t)) = t
+        end do
         ! B1 fluid load on target strips (tag > 1): tube label and length of
         ! the line through the strip midpoint, 1 mm in front of the wall
         !$omp parallel do schedule(dynamic) private(t, nrm, x, bb, st, inc, rho, lp, lm, open, &
@@ -372,7 +407,7 @@ contains
         do k = 1, mesh%nstrip
             fl(:, k) = 0
             if (mesh%strip_tag(k) <= 1) cycle
-            t = findloc(mesh%strip, k, dim=1)
+            t = first_tri(k)
             nrm = mesh%normal(:, t)
             x = [mesh%strip_rz(1, k)*cos(mesh%strip_phi(k)), &
                 mesh%strip_rz(1, k)*sin(mesh%strip_phi(k)), mesh%strip_rz(2, k)]
@@ -383,6 +418,7 @@ contains
             inc = abs(dot_product(bb, nrm))/norm2(bb)
             fl(4, k) = inc
             call bg3d_label(bg, field, mesh, x, rho, lp, lm, open)
+            fl(5, k) = lp + lm
             if (.not. open) cycle
             call b1_tube(b, min(rho, rho_cap(b)), max((lp + lm)/2, 1e-3_dp), tube, st)
             if (st /= B1_OK) cycle
@@ -398,7 +434,7 @@ contains
             rows(:, k) = [real(mesh%strip_tag(k), dp), mesh%s_lo(k), mesh%s_hi(k), &
                 mesh%strip_rz(:, k), g, fl(1:3, k)]
             name = tag_names(mesh%strip_tag(k))
-            write (csv, '(a,13(",",g0))') trim(name), mesh%s_lo(k), mesh%s_hi(k), &
+            write (csv, '(a,14(",",g0))') trim(name), mesh%s_lo(k), mesh%s_hi(k), &
                 mesh%strip_rz(:, k), mesh%strip_phi(k), g, fl(:, k)
         end do
         close (csv)
@@ -406,15 +442,17 @@ contains
             'Z [m], particle flux density [m^-2 s^-1], error, energy flux density [W/m^2], '// &
             'error, B1 particle flux density, B1 ion energy flux density, B1 energy flux '// &
             'density', dims='strip_column,strip', status='sampled')
-        ! connection lengths on the plane phi = 0
+        ! connection lengths on the grid planes
         open (newunit=csv, file=trim(csv_dir)//'/'//trim(case_id)//'_lc.csv', &
             status='replace', action='write')
-        write (csv, '(a)') 'r_m,z_m,l_plus_m,l_minus_m,rho_m,open,inside'
-        do j = 1, size(bg%z)
-            do i = 1, size(bg%r)
-                write (csv, '(g0,4(",",g0),2(",",i0))') bg%r(i), bg%z(j), bg%lplus(i, 1, j), &
-                    bg%lminus(i, 1, j), bg%rho(i, 1, j), merge(1, 0, bg%open(i, 1, j)), &
-                    merge(1, 0, bg%inside(i, 1, j))
+        write (csv, '(a)') 'phi_rad,r_m,z_m,l_plus_m,l_minus_m,rho_m,open,inside'
+        do k = 1, size(bg%lplus, 2)
+            do j = 1, size(bg%z)
+                do i = 1, size(bg%r)
+                    write (csv, '(g0,5(",",g0),2(",",i0))') bg%phi(k), bg%r(i), bg%z(j), &
+                        bg%lplus(i, k, j), bg%lminus(i, k, j), bg%rho(i, k, j), &
+                        merge(1, 0, bg%open(i, k, j)), merge(1, 0, bg%inside(i, k, j))
+                end do
             end do
         end do
         close (csv)
@@ -455,7 +493,7 @@ contains
             esum = esum + g(2)
             tot_g = tot_g + g(1)
             write (csv, '(a,2(",",g0))') 'fraction_'//trim(tag_names(k)), g(1)/total, &
-                sqrt(g(1)*(1 - g(1)/total))/total
+                sqrt(max(0.0_dp, g(1)*(1 - g(1)/total)))/total
             write (csv, '(a,2(",",g0))') 'energy_per_ion_eV_'//trim(tag_names(k)), &
                 g(2)/max(g(1), 1.0_dp)/collop_qe, 0.0_dp
         end do

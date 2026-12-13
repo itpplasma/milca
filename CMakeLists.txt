@@ -517,7 +517,7 @@ target_sources(milca_core PRIVATE src/generated/milca_edge_divertor_leaves.f90
     src/generated/milca_cerfon_freidberg_leaves.f90 src/edge/field.f90 src/edge/solovev.f90
     src/edge/targets.f90 src/edge/fieldline.f90 src/edge/background_3d.f90
     src/edge/grid_field.f90 src/edge/plates.f90 src/generated/milca_edge_loop_leaves.f90
-    src/edge/divertor_coils.f90)
+    src/edge/divertor_coils.f90 src/edge/obj_mesh.f90)
 set_source_files_properties(src/generated/milca_edge_background_leaves.f90
     src/generated/milca_edge_atomic_leaves.f90 src/generated/milca_edge_divertor_leaves.f90
     src/generated/milca_cerfon_freidberg_leaves.f90 src/generated/milca_edge_loop_leaves.f90
@@ -1600,7 +1600,7 @@ set_tests_properties(edge_wall_losses PROPERTIES PROCESSORS 8
     ENVIRONMENT "OMP_NUM_THREADS=8;OPENBLAS_NUM_THREADS=1")
 add_executable(test_edge_divertor test/test_edge_divertor.f90)
 target_link_libraries(test_edge_divertor PRIVATE milca_continuum)
-foreach(check solovev q95 torus gc mesh balance)
+foreach(check solovev q95 torus gc mesh obj balance)
     add_test(NAME edge_divertor_${check} COMMAND test_edge_divertor ${check})
     set_tests_properties(edge_divertor_${check} PROPERTIES PROCESSORS 8
         ENVIRONMENT "OMP_NUM_THREADS=8")
@@ -2926,6 +2926,13 @@ add_test(NAME edge_divertor_w7x_app COMMAND bash -c "\"$1\" --or-skip && exec \"
     WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
 set_tests_properties(edge_divertor_w7x_app PROPERTIES PROCESSORS 8 SKIP_RETURN_CODE 77
     ENVIRONMENT "OMP_NUM_THREADS=8;MILCA_COIL_DATA_DIR=${MILCA_COIL_DATA_DIR}")
+add_test(NAME edge_divertor_star_lite_app COMMAND bash -c
+    "\"$1\" --or-skip && exec \"$2\" --config \"$3\""
+    _ ${CMAKE_SOURCE_DIR}/tools/fetch_coil_data.sh $<TARGET_FILE:edge_divertor>
+    ${CMAKE_SOURCE_DIR}/test/edge_divertor_star_lite_small.nml
+    WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+set_tests_properties(edge_divertor_star_lite_app PROPERTIES PROCESSORS 8 SKIP_RETURN_CODE 77
+    ENVIRONMENT "OMP_NUM_THREADS=8;MILCA_COIL_DATA_DIR=${MILCA_COIL_DATA_DIR}")
 add_executable(edge_wall_losses app/edge_wall_losses.f90)
 target_link_libraries(edge_wall_losses PRIVATE milca_continuum milca_io)
 file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/edge-wall-losses-app)
@@ -3410,6 +3417,14 @@ foreach(check symmetry grid w7x_iota)
         "\"$1\" --or-skip && exec \"$2\" ${check} \"$3\"" _
         ${CMAKE_SOURCE_DIR}/tools/fetch_coil_data.sh $<TARGET_FILE:test_edge_coils>
         ${MILCA_COIL_DATA_DIR}/simsopt)
+    set_tests_properties(edge_coils_${check} PROPERTIES PROCESSORS 8 SKIP_RETURN_CODE 77
+        ENVIRONMENT "OMP_NUM_THREADS=8;MILCA_COIL_DATA_DIR=${MILCA_COIL_DATA_DIR}")
+endforeach()
+foreach(check star_lite star_lite_grid)
+    add_test(NAME edge_coils_${check} COMMAND bash -c
+        "\"$1\" --or-skip && exec \"$2\" ${check} \"$3\"" _
+        ${CMAKE_SOURCE_DIR}/tools/fetch_coil_data.sh $<TARGET_FILE:test_edge_coils>
+        ${MILCA_COIL_DATA_DIR}/star-lite)
     set_tests_properties(edge_coils_${check} PROPERTIES PROCESSORS 8 SKIP_RETURN_CODE 77
         ENVIRONMENT "OMP_NUM_THREADS=8;MILCA_COIL_DATA_DIR=${MILCA_COIL_DATA_DIR}")
 endforeach()
