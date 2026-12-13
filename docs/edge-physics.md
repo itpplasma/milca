@@ -38,6 +38,52 @@ and a kinetic sheath patch must exchange matching particle, charge, momentum,
 energy and electromagnetic boundary fluxes. Spatial model adaptation requires
 a derived interface and a reduction bound, not merely a changed array layout.
 
+## Scope and ownership
+
+The edge layer covers steady and transport-time-scale plasma edge,
+scrape-off layer (SOL), divertor, neutral, impurity and wall physics. It is
+not a turbulence code by default. Turbulence enters as described above.
+
+| Concern | Owner |
+|---|---|
+| Meshes, finite-element spaces, quadrature, traces, residual/JVP/VJP assembly, solvers | FortFEM and the other generic libraries ([tooling](tooling.md)) |
+| Species, equations, closures, reactions, sheath and wall physics, scenarios, coupling, diagnostics | MILCA |
+| Charged and neutral characteristics, Monte Carlo and continuum | MILCA |
+| Atomic and surface data | data files in documented formats, read by MILCA |
+
+MILCA has no runtime dependency on other edge, neutral or tracer codes.
+Other codes exchange fields, plasma backgrounds, walls, sources and tallies
+with MILCA through documented data formats, and benchmark comparisons use the
+same formats. The generic libraries do not depend on MILCA.
+
+Each edge kernel is a small module with its own test, so that it can be
+reused elsewhere by hand. The first kernels live in `src/edge/`:
+
+| Module | Content |
+|---|---|
+| `milca_edge_species` | `edge_species_t`: the shared `species_t` with charge in units of e, plus proton and nucleon counts and the internal energy of the bound state |
+| `milca_edge_reactions` | mass-action network with per-event proton, nucleon, charge and energy ledger, sources and their derivatives |
+| `milca_edge_rate_table` | tabulated rate coefficient k(T_e, n_e) with derivatives |
+| `milca_edge_surfaces` | named boundary and material surface regions |
+
+A reaction r with reactant counts \(\mu_{ar}\) and product counts
+\(\pi_{ar}\) has the event rate and sources
+
+$$R_r=k_r\prod_a n_a^{\mu_{ar}},\qquad S_a=\sum_r(\pi_{ar}-\mu_{ar})R_r,$$
+
+so \(k_r\) has the unit \(\mathrm{m}^{3(m_r-1)}\,\mathrm{s}^{-1}\) with
+molecularity \(m_r=\sum_a\mu_{ar}\). A network accepts a reaction only if
+protons, nucleons and charge balance and the energy ledger
+
+$$\sum_a(\pi_{ar}-\mu_{ar})E_a+Q_r^{\rm th}+Q_r^{\rm rad}=0$$
+
+closes, with species internal energies \(E_a\) and the per-event energies
+\(Q_r^{\rm th}\) released to the thermal pool and \(Q_r^{\rm rad}\) to
+radiation. The network returns \(\partial S/\partial n\) and
+\(\partial S/\partial k\) for implicit solves. Rate tables are interpolated by
+FortNum cubic splines, which are C², and queries outside the tabulated domain
+are rejected.
+
 ## Neutral transport and practical references
 
 Neutral atoms and molecules are ordinary populations with zero charge and
@@ -48,12 +94,11 @@ uses streaming plus elastic, charge-exchange and reaction operators. It shares
 physical geometry, reconstruction, sources and output with charged species,
 without a Lorentz force.
 
-A Monte Carlo neutral backend (GORILLA-based tracing) serves as an optional
-coupling backend or independent check when an exhaust benchmark needs it, not
-as a mandatory dependency. Published kinetic-neutral results and open codes
-such as [KN1DPy](https://github.com/PlasmaFAIR/KN1DPy) are the external
-references. A native deterministic Boltzmann neutral backend is a later
-certificate goal.
+MILCA solves neutral transport with its own formulations: Monte Carlo
+tracing along characteristics, and continuum fluid or kinetic models. The
+two check each other. Published kinetic-neutral results and open codes such as
+[KN1DPy](https://github.com/PlasmaFAIR/KN1DPy) are the external references.
+A deterministic Boltzmann neutral model is a later certificate goal.
 
 Monte Carlo sampling produces statistical uncertainty. A confidence interval
 is never labelled a deterministic enclosure. A coupled plasma result cannot

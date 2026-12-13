@@ -135,7 +135,7 @@ Neutral transport supports:
 {\rm Monte\ Carlo\ kinetic}.
 \]
 
-A Monte Carlo backend (GORILLA-based tracing) is an early backend and
+MILCA's own Monte Carlo tracing along characteristics is an early method and
 independent check. A native deterministic solver is valuable
 for differentiability and rigorous intervals. MC histories remain valuable in
 long-mean-free-path and reaction-rich regimes.

@@ -498,6 +498,15 @@ add_executable(test_real_identity test/test_real_identity.f90)
 target_link_libraries(test_real_identity PRIVATE milca)
 add_test(NAME real_value_identity_edge_cases COMMAND test_real_identity)
 target_sources(milca_core PRIVATE src/core/newton_certificate.f90)
+# Edge species, mass-action reaction ledgers, rate tables and surface tags
+# (docs/edge-physics.md).
+target_sources(milca_core PRIVATE src/edge/species.f90 src/edge/reactions.f90
+    src/edge/rate_table.f90 src/edge/surfaces.f90)
+foreach(edge_test edge_reactions edge_rate_table edge_surfaces)
+    add_executable(test_${edge_test} test/test_${edge_test}.f90)
+    target_link_libraries(test_${edge_test} PRIVATE milca_core)
+    add_test(NAME ${edge_test} COMMAND test_${edge_test})
+endforeach()
 add_executable(test_resonant_surface_certificate test/test_resonant_surface_certificate.f90)
 target_link_libraries(test_resonant_surface_certificate PRIVATE milca)
 add_test(NAME resonant_surface_certificate COMMAND test_resonant_surface_certificate)
