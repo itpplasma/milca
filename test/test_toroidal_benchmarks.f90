@@ -16,7 +16,7 @@ program test_toroidal_benchmarks
     use fortsparse, only: csc_z_t, fortsparse_status_t, FORTSPARSE_OK, &
         FORTSPARSE_ORDER_NATURAL
     use milca_vacuum_surfaces, only: psi_grid_t, psi_grid_init, angle_pest, &
-        angle_hamada
+        angle_hamada, eqdsk_read, profiles_of_psin
     use milca_ideal_flux, only: flux_space_t, flux_space_init, flux_assemble, &
         flux_point_t, flux_energy_terms
     use milca_s0_spectrum, only: s0_pencil_t, s0_report_t, s0_prepare, s0_solve
@@ -45,6 +45,8 @@ program test_toroidal_benchmarks
         call internal_kink_q0_limit()
     case ('internal_kink_q1_radius')
         call internal_kink_q1_radius()
+    case ('eqdsk')
+        call eqdsk_case()
     case ('all')
         call solovev(1); call solovev(2); call solovev(3); call energy_balance()
     case default
@@ -52,6 +54,124 @@ program test_toroidal_benchmarks
     end select
     print '(a)', 'PASS toroidal benchmarks ('//trim(mode)//')'
 contains
+
+    subroutine eqdsk_case()
+        ! Fixed-boundary n spectrum of a G-EQDSK equilibrium (SI units) with
+        ! the wall on the surface psin, for comparison with DCON on the same
+        ! file (benchmarks/tokamak-dcon). Arguments: the file, then key=value
+        ! items psin (0.8), n (1), mlo, mhi (window of m resonant for n > 0,
+        ! default -4, 12), cells (48), gam (0), pack (0: uniform cells;
+        ! otherwise the width ratio of cells packed at q = pack_q, default 1),
+        ! delta (1e-4) and lowest (1: also the lowest eigenvalue and its
+        ! harmonics). Uniform mass density 1 kg/m^3; eigenvalues in units of
+        ! omega_A^2 = B0^2/(mu0 R0^2), B0 = |F|/R on the axis, R0 the axis
+        ! radius. count is the number of eigenvalues below -delta omega_A^2
+        ! (Sylvester inertia of K + delta omega_A^2 M).
+        real(dp), parameter :: mu0 = 4e-7_dp*acos(-1.0_dp)
+        character(256) :: path, item
+        type(psi_grid_t) :: g
+        type(tokamak_chart_t) :: chart
+        type(flux_point_t) :: pt
+        type(flux_space_t) :: sp
+        type(csc_z_t) :: stiffness, mass
+        type(fortsparse_status_t) :: fstat
+        type(s0_pencil_t) :: pencil
+        type(s0_report_t) :: report
+        type(eigen_options_t) :: options
+        complex(dp), allocatable :: start(:), vectors(:, :), omega2(:)
+        real(dp), allocatable :: residuals(:), edges(:), share(:)
+        real(dp) :: psin, gam, packing, pack_q, delta, f, df, p, dp_, wa2, q0, qw, &
+            rho1, lo, hi, shift, lam
+        integer :: n, mlo, mhi, cells, lowest, i, j, ok, nsign, k, h
+        call get_command_argument(2, path)
+        psin = 0.8_dp; n = 1; mlo = -4; mhi = 12; cells = 48; gam = 0
+        packing = 0; pack_q = 1; delta = 1e-4_dp; lowest = 1
+        do i = 3, command_argument_count()
+            call get_command_argument(i, item)
+            k = index(item, '=')
+            select case (item(:k - 1))
+            case ('psin'); read (item(k + 1:), *) psin
+            case ('n'); read (item(k + 1:), *) n
+            case ('mlo'); read (item(k + 1:), *) mlo
+            case ('mhi'); read (item(k + 1:), *) mhi
+            case ('cells'); read (item(k + 1:), *) cells
+            case ('gam'); read (item(k + 1:), *) gam
+            case ('pack'); read (item(k + 1:), *) packing
+            case ('pack_q'); read (item(k + 1:), *) pack_q
+            case ('delta'); read (item(k + 1:), *) delta
+            case ('lowest'); read (item(k + 1:), *) lowest
+            case default; error stop 'eqdsk: unknown key'
+            end select
+        end do
+        call eqdsk_read(trim(path), g, ok)
+        if (ok /= 0) error stop 'eqdsk: read'
+        call tokamak_chart_init(chart, g, psin, angle_pest, 24, 24, 96, 512, &
+            1.0_dp, ok)
+        if (ok /= 0) error stop 'eqdsk: chart'
+        call profiles_of_psin(g, 0.0_dp, f, df, p, dp_)
+        wa2 = (f/g%r_axis)**2/(mu0*g%r_axis**2)
+        call chart%evaluate(1e-3_dp, 0.0_dp, 0.0_dp, pt); q0 = abs(1/pt%iota)
+        call chart%evaluate(1.0_dp, 0.0_dp, 0.0_dp, pt); qw = abs(1/pt%iota)
+        print '(a,f9.5,a,f9.5,a,f6.3)', 'eqdsk: q(0)', q0, ' q(wall)', qw, &
+            ' psin(wall)', psin
+        ! Resonant harmonics of n > 0 have m > 0 (sign of iota in the chart).
+        nsign = -nint(chart%iota_sign)*n
+        if (packing > 0) then
+            lo = 1e-3_dp; hi = 1
+            if ((q0 - pack_q)*(qw - pack_q) > 0) error stop 'eqdsk: pack_q outside'
+            do j = 1, 60
+                rho1 = (lo + hi)/2
+                call chart%evaluate(rho1, 0.0_dp, 0.0_dp, pt)
+                if ((abs(1/pt%iota) - pack_q)*(q0 - pack_q) > 0) then
+                    lo = rho1
+                else
+                    hi = rho1
+                end if
+            end do
+            edges = packed_edges(cells, rho1, packing)
+            print '(a,f8.5,a,f6.1)', 'eqdsk: cells packed at rho', rho1, ' ratio', packing
+        else
+            edges = [(real(j, dp)/cells, j = 0, cells)]
+        end if
+        call flux_space_init(sp, edges, 3, [(j, j = mlo, mhi)], &
+            [(nsign, j = mlo, mhi)], 1, 4*max(abs(mlo), abs(mhi)) + 16, 1, ok)
+        if (ok /= 0) error stop 'eqdsk: space'
+        call flux_assemble(sp, chart, gam, mu0, stiffness, mass, fstat)
+        if (fstat%code /= FORTSPARSE_OK) error stop 'eqdsk: assembly'
+        call s0_prepare(pencil, stiffness, mass, cmplx(-delta*wa2, 0, dp), report, &
+            FORTSPARSE_ORDER_NATURAL)
+        print '(a,i0,a,i0,a,i0,a,f5.2,a,i0,a,es9.2)', 'eqdsk: n ', n, ' m ', mlo, &
+            '..', mhi, ' gamma ', gam, ' cells ', cells, ' count below -', delta
+        print '(a,i0)', 'eqdsk: count ', report%below
+        if (lowest == 0) return
+        shift = -1e-3_dp*wa2
+        do
+            call s0_prepare(pencil, stiffness, mass, cmplx(shift, 0, dp), report, &
+                FORTSPARSE_ORDER_NATURAL)
+            if (report%below == 0) exit
+            shift = 2*shift
+        end do
+        allocate(start(sp%ndof), vectors(sp%ndof, 1), omega2(1), residuals(1))
+        do j = 1, sp%ndof
+            start(j) = cmplx(sin(1.3_dp*j), cos(0.7_dp*j), dp)
+        end do
+        options%max_basis = 24; options%max_restarts = 60
+        options%which = EIGEN_NEAREST
+        call s0_solve(pencil, start, 1e-10_dp, options, omega2, vectors, &
+            residuals, report)
+        if (report%status /= EIGEN_OK) error stop 'eqdsk: eigensolver'
+        lam = real(omega2(1))/wa2
+        ! Share of each harmonic in the radial density D^rho.
+        allocate(share(sp%nh))
+        do h = 1, sp%nh
+            share(h) = sum(abs(vectors(pack(sp%radial_dof(:, h), &
+                sp%radial_dof(:, h) > 0), 1))**2)
+        end do
+        share = share/sum(share)
+        h = maxloc(share, 1)
+        print '(a,es14.6,a,i0,a,f6.3)', 'eqdsk: lowest omega^2/omega_A^2 ', lam, &
+            ' dominant m ', sp%m(h), ' share ', share(h)
+    end subroutine eqdsk_case
 
     subroutine solovev(case_id)
         ! Kerner et al. (1998), Table 2; Table 1 for q(1) and (lambda_hat
