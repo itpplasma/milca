@@ -829,6 +829,41 @@ lambda_theta Theta_ab from the derivative of J. The FortSym leaf
 The leaf `flux_force` emits the force residual (curl B) x B/mu - grad p from
 B and its gradient, the pointwise equilibrium error of an imported state.
 
+**Compressibility.** The stiffness is affine in the adiabatic index,
+
+\[
+K(\gamma) = K(0) + \gamma K_p,\qquad
+x^HK_px = \int p\,|\nabla\!\cdot\xi|^2\,dV \ge 0, \tag{S3.11}
+\]
+
+and the mass does not depend on gamma, so by the min-max principle every
+eigenvalue at gamma > 0 lies at or above the one at gamma = 0
+(`ideal_families_gamma_bound`, affine to 4e-14 on the twisted cylinder, lowest
+-1.058 at gamma = 0 and -0.579 at 5/3, 17 and 13 negative). The marginal
+point of an n /= 0 family does not depend on gamma only where the parallel
+displacement alpha B can cancel the compression of the perpendicular one,
+B.grad alpha = -div xi_perp. With the densities D^u = sqrt(g) xi^u,
+
+\[
+\sqrt g\,\nabla\!\cdot(\alpha B) = \partial_\theta(\alpha\sqrt g B^\theta)
++ \partial_\zeta(\alpha\sqrt g B^\zeta), \tag{S3.12}
+\]
+\[
+\sqrt g B^\theta = \psi'(\iota-\lambda_\zeta),\qquad
+\sqrt g B^\zeta = \psi'(1+\lambda_\theta). \tag{S3.13}
+\]
+
+In a straight-field-line angle (lambda = 0) the factors in (S3.13) are
+constant on a surface, so (S3.12) is diagonal in the harmonics,
+i psi' (m iota + n) alpha_mn, and alpha_mn = -(sqrt(g) div xi_perp)_mn /
+(i psi'(m iota + n)) lies in the window of xi_perp except at the resonance.
+In the VMEC angle the factors carry the spectrum of lambda, (S3.12) couples
+the harmonics, and the cancelling alpha needs harmonics outside the window.
+On the LHD state at beta_0 = 4.72 % in the VMEC angle the gamma = 0 mode has
+int p |div xi|^2 = 9.4e-2 in Lambda units against Lambda = -4.7e-5, and the
+lowest eigenvalue follows Lambda(0) + gamma S: -3.8e-5 at gamma = 1e-4,
++4.5e-5 at 1e-3, +6.7e-4 at 1e-2.
+
 | Test | Reference |
 |---|---|
 | `ideal_families_count` | 1 + floor(N_P/2) families for N_P = 1, 2, 3, 4, 5, 10 ([1, 39, 40, 41]) |
@@ -836,6 +871,7 @@ B and its gradient, the pointwise equilibrium error of an imported state.
 | `ideal_families_cylinder` | straight cylinder read as a 3-period chart: lowest eigenvalue and inertia of a family equal the minimum and the sum over its uncoupled single harmonics, the resonant radius the analytic one to 1e-4 |
 | `ideal_families_hard_core` | rigid core at rho_c = 0.3: the five lowest eigenvalues of (m, n) = (1, -1) and (2, -1) equal those of the independent hard-core space of `milca_ideal_cylinder` to 1e-8 of the lowest |
 | `ideal_families_vmec_chart` | analytic 3D chart written as a wout file, reproduced to 1e-14, and in the straight-field-line angle B at one physical point to 1e-12 and the Mercier terms to 4e-14 |
+| `ideal_families_gamma_bound` | K(5/3) - K(0) = 5/3 (K(1) - K(0)) to 4e-14 and every eigenvalue at gamma = 5/3 at or above the one at gamma = 0 (S3.11) |
 | `ideal_families_twisted` | cylinder in a helically twisted angle (two field periods, lambda depending on theta - 2 zeta): Mercier terms of the straight chart to 2e-13 |
 | `stellarator_lhd_field` | VMEC++ LHD state at beta_0 = 3.86 %: \|B\| and B^zeta against VMEC++'s Nyquist spectra on the half grid, 1e-3 measured, 2e-3 accepted |
 | `stellarator_lhd_mercier` | the same state: D_Merc of `flux_mercier` against VMEC++'s DMerc for 0.1 <= s <= 0.9, 2.5 % of max \|D_Merc\| measured, 3 % accepted |
@@ -888,11 +924,24 @@ TERPSICHORE run in its own normalisation, which [42] reports as Lambda):
 
 Not reproduced:
 
-- The published onset beta_0 = 2.07 % and the growth above it. The
-  TERPSICHORE run on the VMEC++ states counts 3 eigenvalues below -1e-6
-  already at 1.8 % and is about 15 times weaker than [42] at 3.86 % and
-  4.72 %. [42] gives neither the resolution nor the Fourier set of its run,
-  so its column cannot be matched input for input.
+- Disputed: the published TERPSICHORE column of [42]. TERPSICHORE run on
+  the VMEC++ states of the same published input counts 3 eigenvalues below
+  -1e-6 already at 1.8 % and is about 15 times weaker than [42] at 3.86 %
+  (-9.3e-5 against -1.39e-3) and 4.72 % (-1.5e-4 against -2.19e-3), with
+  the same dominant (3, -2) harmonic, unchanged on 301 instead of 99 surfaces
+  (below). [42] gives neither its VMEC resolution, nor its Fourier set, nor
+  its model switches. Candidate causes on the 3.86 % state with 301
+  surfaces and the set above:
+  - VMEC radial resolution: not the cause (shown). 99 and 301 surfaces give
+    -9.3e-5 and -8.7e-5.
+  - Model switch: probable, not shown. MODELK = 0 and 1 (ideal fluid,
+    reduced kinetic energy, the setting [42], Sec. VII, describes) give
+    -8.7e-5 with (3, -2). MODELK = 2 and 3 (physical kinetic energy) count 5
+    eigenvalues below -1e-3, -7.5e-4 with (4, -2) nearest -1e-3 and
+    -7.7e-3 with (11, -12) nearest -1e-2, the order of the published
+    -1.39e-3, but with dominant harmonics other than the published 3/2
+    ([42], Fig. 6b). The same switch gave -1.5e-2 at 1.8 % on 99 surfaces.
+  - Fourier set and radial grid of [42]: open (aCluster ladder below).
 - Agreement of MILCA with TERPSICHORE on the same states. With gamma = 0
   MILCA's lowest Lambda crosses zero between 3.86 % and 4.72 %, while
   TERPSICHORE's lies below zero from 1.8 %. Lambda = -1e-4 is reached near
@@ -907,6 +956,27 @@ Not reproduced:
   gamma = 5/3 finds 17 eigenvalues below -1e-4 at 3.86 %, but also 49 in the
   vacuum field, where TERPSICHORE finds none, so that chart is not used for
   results.
+
+**Equilibrium resolution and chart.** The same comparison on VMEC++ states
+with 301 surfaces (`LHD_NS=301` in `lhd_vmecpp.py`):
+
+| beta_0 (%) | TERPSICHORE: count below -1e-6, lowest | MILCA, VMEC angle, gamma = 0 | MILCA, straight angle, gamma = 0 and 5/3 |
+|---|---|---|---|
+| 0 | 0 | none below -1e-6 | none below -1e-6 |
+| 2.07 | 2, -1.1e-6 (3, -2) | +7.5e-4 | none below -1e-6 |
+| 2.97 | 3, -2.4e-5 (3, -2) | +5.4e-4 | - |
+| 3.86 | 3, -8.7e-5 (3, -2) | +3.9e-4 | none below -1e-6 |
+| 4.72 | 3, -1.5e-4 (3, -2) | +3.0e-4 | - |
+
+TERPSICHORE gives the same lowest eigenvalue on 99 and 301 surfaces
+(-9.3e-5 and -8.7e-5 at 3.86 %, -1.5e-4 and -1.46e-4 at 4.72 %). MILCA's
+weak gamma = 0 instability on 99 surfaces at 4.72 % (-4.7e-5) is gone on
+301 surfaces, and the straight-field-line chart, spurious on 99 surfaces (49
+eigenvalues below -1e-4 in the vacuum field), has none on 301. Neither MILCA
+chart finds the TERPSICHORE mode with 48 radial cells, and the straight
+chart has no eigenvalue below -1e-6 at 3.86 % with 192 cells either, so the
+gap is not a property of the chart. Radial and Fourier convergence of both codes is
+the open question (aCluster ladder, `ladder.sbatch`).
 
 Both VMEC++ states are Mercier-unstable between s = 0.27 and 0.85 (D_Merc
 down to -0.35 at iota = 2/3), so the unstable count grows with the resolved
