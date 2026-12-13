@@ -1,0 +1,13 @@
+! Tungsten from both targets of the 33-node B1 slab file, ionised to W20+
+! near the target: the returning ions self-sputter (Stangeby 2000, Eqs.
+! 3.9-3.11, Table 3.2) with a multiplication that reaches one, so no steady
+! state exists and the run writes its record without a result.
+&edge_impurity
+  background_file = '../edge-background-slab-33/output/edge_background.nc'
+  impurity = 'W', z_nuclear = 74, m_z = 183.84, background_ion = 'D', m_i = 2.014
+  wall_material = 'W', z_wall = 74, m_wall = 183.84, e_bind = 8.68, atomic_density = 6.3e28
+  yield_fit = 'three_parameter', reflection = 'none'
+  force_model = 'fluid', impact_energy = 'mean', rates = 'constant'
+  ionisation = 20*1e-12
+  d_perp = 1, markers = 2000, seed = 3, t_max = 1, nbins = 20
+/

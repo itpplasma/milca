@@ -1,0 +1,18 @@
+! The run of edge_impurity_slab.nml with the same rate coefficients read as
+! tables through the atomic-data interface (test edge_impurity_rates).
+&edge_impurity
+  background_file = '../edge-background-slab-33/output/edge_background.nc'
+  impurity = 'C', z_nuclear = 6, m_z = 12.011, background_ion = 'D', m_i = 2.014
+  wall_material = 'C', z_wall = 6, m_wall = 12.011, e_bind = 7.4
+  yield_fit = 'three_parameter', reflection = 'constant', r_n = 0.2, r_e = 0.1
+  force_model = 'fluid', lnlambda = 15, impact_energy = 'mean', prompt_return = 'presheath'
+  rates = 'data', rate_format = 'milca'
+  ionisation_files = '../edge_impurity_rates/ionisation_0.txt',
+    '../edge_impurity_rates/ionisation_1.txt', '../edge_impurity_rates/ionisation_2.txt',
+    '../edge_impurity_rates/ionisation_3.txt', '../edge_impurity_rates/ionisation_4.txt',
+    '../edge_impurity_rates/ionisation_5.txt'
+  recombination_files = '', 6*'../edge_impurity_rates/recombination.txt'
+  d_perp = 1, markers = 4000, seed = 7, t_max = 1, nbins = 20
+  leak_plane = 10, impact_energy_edges = 0, 10, 30, 100, 300, 1000
+  data_effect = .true.
+/

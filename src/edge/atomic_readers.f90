@@ -24,7 +24,7 @@ module milca_edge_atomic_readers
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_edge_atomic_data, only: atomic_data_t, atomic_provenance_t, atomic_table, &
         atomic_log_poly, ATOMIC_RATE, ATOMIC_CROSS_SECTION, ATOMIC_YIELD, ATOMIC_POWER, &
-        ATOMIC_OK, ATOMIC_INVALID, ATOMIC_UNREADABLE, ATOMIC_UNSUPPORTED, ATOMIC_NOT_FOUND
+        ATOMIC_REFLECTION_N, ATOMIC_REFLECTION_E, ATOMIC_OK, ATOMIC_INVALID, ATOMIC_UNREADABLE, ATOMIC_UNSUPPORTED, ATOMIC_NOT_FOUND
     implicit none
     private
     public :: atomic_read_milca, atomic_read_collisiondb, atomic_read_pwidb, &
@@ -62,6 +62,8 @@ contains
                     case ('cross_section'); quantity = ATOMIC_CROSS_SECTION
                     case ('sputtering_yield'); quantity = ATOMIC_YIELD
                     case ('power_coefficient'); quantity = ATOMIC_POWER
+                    case ('particle_reflection'); quantity = ATOMIC_REFLECTION_N
+                    case ('energy_reflection'); quantity = ATOMIC_REFLECTION_E
                     end select
                 case ('x'); x_factor = unit_factor(value)
                 case ('y')
@@ -143,6 +145,7 @@ contains
         if (p%fit /= '') p%fit = 'values tabulated from CollisionDB fit '//trim(p%fit)
         call json_number(header, 'unc_perc', unc, found)
         if (found) write (p%uncertainty, '(g0,a)') unc, ' % (record unc_perc)'
+        if (found .and. unc > 0) p%uncertainty_factor = 1 + unc/100
         p%isotope = 'as in process'
         p%y_unit = canonical_unit(y_unit)
         p%licence = 'CC BY 4.0 unless the record states otherwise'
@@ -214,6 +217,7 @@ contains
         p%fit = json_string(record, 'comment')
         if (any(unc > 0)) then
             write (p%uncertainty, '(a,es9.2)') 'record unc, max relative ', maxval(unc/y)
+            p%uncertainty_factor = 1 + maxval(unc/y)
         else
             p%uncertainty = 'not stated in the record'
         end if
@@ -603,7 +607,7 @@ contains
     pure real(dp) function unit_factor(unit) result(f)
         character(*), intent(in) :: unit
         select case (trim(unit))
-        case ('eV', 'm-3', 'm2', 'm3/s', 'm3.s-1', 'W m3', 'W.m3', '1', 'atoms/ion')
+        case ('eV', 'm-3', 'm2', 'm3/s', 'm3.s-1', 'W m3', 'W.m3', '1', 'atoms/ion', 'deg')
             f = 1
         case ('keV'); f = 1.0e3_dp
         case ('cm-3', 'cm3/s', 'cm3.s-1', 'W cm3', 'W.cm3'); f = 1.0e-6_dp

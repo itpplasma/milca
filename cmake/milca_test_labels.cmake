@@ -90,6 +90,17 @@ milca_test_labels(resonant_surface_certificate fast CLASSES core
 milca_test_labels(figure_data_tool fast CLASSES apps)
 milca_test_labels(edge_background_app fast CLASSES apps TARGETS edge_background)
 milca_test_labels(edge_background_file fast CLASSES apps TARGETS test_edge_background_file)
+milca_test_labels(edge_background_slab_33_app fast CLASSES apps TARGETS edge_background)
+milca_test_labels(edge_background_slab_129_app fast CLASSES apps TARGETS edge_background)
+milca_test_labels(edge_impurity_file fast CLASSES apps TARGETS test_edge_impurity_file)
+milca_test_labels(edge_impurity_app_1 fast CLASSES apps TARGETS edge_impurity)
+milca_test_labels(edge_impurity_app_2 fast CLASSES apps TARGETS edge_impurity)
+milca_test_labels(edge_impurity_repeat fast CLASSES apps TARGETS test_edge_impurity_app)
+milca_test_labels(edge_impurity_app_rates fast CLASSES apps TARGETS edge_impurity)
+milca_test_labels(edge_impurity_rates fast CLASSES apps TARGETS test_edge_impurity_app_rates)
+milca_test_labels(edge_impurity_app_adf11 fast CLASSES apps TARGETS edge_impurity)
+milca_test_labels(edge_impurity_rates_adf11 fast CLASSES apps TARGETS test_edge_impurity_app_rates)
+milca_test_labels(edge_impurity_app_runaway fast CLASSES apps TARGETS edge_impurity)
 milca_test_labels(edge_wall_losses_app fast CLASSES apps TARGETS edge_wall_losses)
 milca_test_labels(edge_wall_losses fast CLASSES continuum TARGETS test_edge_wall_losses)
 foreach(case torus torus_prompt torus_b1)
@@ -118,6 +129,10 @@ foreach(check grid w7x_iota star_lite_grid)
 endforeach()
 milca_test_labels(edge_wall_torus_core_resolution slow CLASSES continuum
     TARGETS test_edge_wall_torus)
+foreach(check coefficients sputtering parallel kinetic retention leakage perp return charge wall
+        prompt)
+    milca_test_labels(edge_impurity_${check} fast CLASSES core TARGETS test_edge_impurity)
+endforeach()
 foreach(edge_test edge_reactions edge_rate_table edge_surfaces edge_background
         edge_atomic_fits edge_atomic_readers edge_atomic_default edge_atomic_user
         edge_charge_state_default)
@@ -436,6 +451,8 @@ if(MILCA_FORTSYM_BUILD)
         TARGETS gen_edge_divertor)
     milca_test_labels(edge_loop_leaf_regeneration fast CLASSES core
         TARGETS gen_edge_loop)
+    milca_test_labels(edge_impurity_leaf_regeneration fast CLASSES core
+        TARGETS gen_edge_impurity)
     milca_test_labels(fusion_reactivity_leaf_regeneration fast CLASSES quantum
         TARGETS gen_fusion_reactivity)
     milca_test_labels(radiation_reaction_leaf_regeneration fast CLASSES quantum
