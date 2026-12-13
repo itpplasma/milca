@@ -33,15 +33,16 @@ program test_ideal_families
     character(32) :: mode
     mode = 'all'
     if (command_argument_count() > 0) call get_command_argument(1, mode)
-    if (mode == 'all' .or. mode == 'count') call count()
+    if (mode == 'all' .or. mode == 'count') call family_counts()
     if (mode == 'all' .or. mode == 'harmonics') call harmonics()
     if (mode == 'all' .or. mode == 'cylinder') call cylinder()
     if (mode == 'all' .or. mode == 'vmec_chart') call vmec_chart()
     if (mode == 'all' .or. mode == 'twisted') call twisted()
     if (mode == 'all' .or. mode == 'hard_core') call hard_core()
+    if (mode == 'all' .or. mode == 'gamma_bound') call gamma_bound()
     print '(a)', 'PASS ideal families ('//trim(mode)//')'
 contains
-    subroutine count()
+    subroutine family_counts()
         ! N_P = 2: odd and even n (Patil et al. 2026); 3: two families (Redi
         ! et al. 2000); 4 and 5: three (Schwab 1993); 10 (LHD): six.
         integer, parameter :: nfps(6) = [1, 2, 3, 4, 5, 10], expected(6) = [1, 2, 2, &
@@ -51,7 +52,7 @@ contains
             if (family_count(nfps(k)) /= expected(k)) error stop 'family count'
         end do
         print '(a)', 'count: 1, 2, 2, 3, 3, 6 families for nfp = 1, 2, 3, 4, 5, 10'
-    end subroutine count
+    end subroutine family_counts
 
     subroutine harmonics()
         ! nfp = 10, n0 = 2, |k| <= 1, iota in [0.4, 1.2], two extra m on each
@@ -205,6 +206,42 @@ contains
             if (abs(l0(1) - lf(1)) < 1e-6_dp*abs(lf(1))) error stop 'core has no effect'
         end do
     end subroutine hard_core
+
+    subroutine gamma_bound()
+        ! K(gamma) = K(0) + gamma K_p with K_p the assembled integral of
+        ! p |div xi|^2 >= 0 and the mass independent of gamma, so by min-max
+        ! every eigenvalue at gamma > 0 lies at or above the one at gamma = 0:
+        ! the gamma = 0 spectrum bounds the unstable part from below. Checked
+        ! on the twisted (3D) chart of the pressurised cylinder, family n0 = 1
+        ! of two periods.
+        type(twisted_t) :: tw
+        type(flux_space_t) :: fs
+        type(csc_z_t) :: k0, k1, k2, m0
+        type(fortsparse_status_t) :: st
+        real(dp), allocatable :: edges(:), l0(:), l2(:)
+        integer, allocatable :: m(:), n(:)
+        real(dp) :: lin
+        integer :: ok, j
+        tw = twisted_t(a=2.0_dp, r0=2.5_dp, profile=1, k=0.3_dp, nper=2)
+        edges = [(real(j, dp)/8, j = 0, 8)]
+        call family_harmonics(2, 1, 1, 1.2_dp, 5.0_dp, 1, 6, m, n, ok, -1)
+        call flux_space_init(fs, edges, 3, m, n, 2, 24, 8, ok)
+        if (ok /= 0) error stop 'gamma-bound space'
+        call flux_assemble(fs, tw, 0.0_dp, 1.0_dp, k0, m0, st)
+        call flux_assemble(fs, tw, 1.0_dp, 1.0_dp, k1, m0, st)
+        call flux_assemble(fs, tw, 5.0_dp/3, 1.0_dp, k2, m0, st)
+        if (st%code /= FORTSPARSE_OK) error stop 'gamma-bound assembly'
+        lin = maxval(abs(k2%val - k0%val - 5.0_dp/3*(k1%val - k0%val))) &
+            /maxval(abs(k0%val))
+        l0 = dense_spectrum(k0, m0)
+        l2 = dense_spectrum(k2, m0)
+        print '(a,es10.2,a,2es14.6,a,2i5)', 'gamma bound: nonlinearity in gamma', lin, &
+            ', lowest at gamma = 0, 5/3', l0(1), l2(1), ', negative counts', &
+            count(l0 < 0), count(l2 < 0)
+        if (lin > 1e-12_dp) error stop 'stiffness not affine in gamma'
+        if (any(l2 < l0 - 1e-10_dp*maxval(abs(l0)))) error stop 'eigenvalue below gamma = 0'
+        if (count(l2 < 0) > count(l0 < 0)) error stop 'more unstable at gamma > 0'
+    end subroutine gamma_bound
 
     pure subroutine pinch(r, bt, btp, bz, bzp, p, pp, rho)
         real(dp), intent(in) :: r

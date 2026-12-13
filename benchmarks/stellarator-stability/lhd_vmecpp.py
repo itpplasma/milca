@@ -61,6 +61,9 @@ SPLINE_S = np.linspace(0.0, 1.0, 41)
 
 
 def deck(shape, scale):
+    # Final radial grid: LHD_NS surfaces (default 99), reached by doubling.
+    ns = int(os.environ.get("LHD_NS", "99"))
+    ladder = [17, 49] + [n for n in (99, 199) if n < ns] + [ns]
     rbc, zbs = [], []
     for line in TABLE_I.split("\n"):
         if not line.strip():
@@ -70,8 +73,9 @@ def deck(shape, scale):
         zbs.append({"m": int(m), "n": -int(n), "value": -float(z)})
     return dict(
         lasym=False, nfp=10, mpol=10, ntor=6, ntheta=0, nzeta=0, ncurr=1,
-        delt=0.7, nstep=200, ns_array=[17, 49, 99],
-        niter_array=[4000, 8000, 30000], ftol_array=[1e-10, 1e-12, 1e-14],
+        delt=0.7, nstep=200, ns_array=ladder,
+        niter_array=[4000, 8000] + [30000] * (len(ladder) - 2),
+        ftol_array=[1e-10, 1e-12] + [1e-14] * (len(ladder) - 2),
         phiedge=1.0, gamma=0.0, pmass_type="cubic_spline",
         am_aux_s=list(SPLINE_S), am_aux_f=list(shape), pres_scale=scale,
         piota_type="power_series", ai=[0.0], pcurr_type="power_series",

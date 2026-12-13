@@ -10,7 +10,9 @@ this input, and [TERPSICHORE](https://gitlab.epfl.ch/spc/public/terpsichore)
 
 | File | Purpose |
 |---|---|
-| `lhd_vmecpp.py` | VMEC++ equilibrium at a given beta0, written as a netCDF wout file |
+| `lhd_vmecpp.py` | VMEC++ equilibrium at a given beta0, written as a netCDF wout file (`LHD_NS` surfaces, default 99) |
+| `w7x_vmecpp.py` | VMEC++ equilibrium of the W7-X low-iota high-mirror variant at a given volume-averaged beta |
+| `ladder.sbatch` | Slurm job: MILCA radial and Fourier ladder and TERPSICHORE Fourier ladder on given wout files |
 | `lhd_equilibria.cmake` | fixture of the `stellarator_lhd_*` CTests (vacuum and beta0 = 3.86 %) |
 | `wout_to_terpsichore.py` | wout file as TERPSICHORE equilibrium input (unit 18) |
 | `terpsichore_deck.py` | TERPSICHORE input deck: fixed boundary, physical kinetic energy, one family |

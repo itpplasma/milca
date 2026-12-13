@@ -30,6 +30,7 @@ module milca_ideal_families
         !> radius where m iota + n = 0 (-1 without a resonant surface).
         integer :: m_dom = 0, n_dom = 0
         real(dp) :: share = 0, rho_res = -1
+        !> 0: eigenpair, 2: eigenvalue by inertia bisection only, 1: failed.
         integer :: status = 1
     end type family_mode_t
 contains
@@ -137,13 +138,37 @@ contains
         options%which = EIGEN_NEAREST
         call s0_solve(pencil, start, 1e-10_dp, options, omega2, vectors, residuals, &
             report)
-        if (report%status /= EIGEN_OK) return
+        if (report%status /= EIGEN_OK) then
+            call bisect()
+            return
+        end if
         if (abs(aimag(omega2(1))) > 1e-8_dp*abs(omega2(1))) return
         mode%lambda = real(omega2(1))
         mx = csc_matvec(mass, vectors(:, 1))
         mode%x = vectors(:, 1)/sqrt(real(dot_product(vectors(:, 1), mx)))
         if (.not. ieee_is_finite(mode%lambda)) return
         mode%status = 0
+    contains
+        subroutine bisect()
+            ! Lanczos stalls on clusters near zero. With eigenvalues below
+            ! -delta the lowest lies in (shift, -delta]: Sylvester bisection
+            ! to 1e-3 relative, without eigenvector (status 2).
+            real(dp) :: lo, hi, mid
+            if (mode%below < 1) return
+            lo = shift; hi = -delta
+            do while (hi - lo > 1e-3_dp*abs(hi))
+                mid = (lo + hi)/2
+                call s0_prepare(pencil, stiffness, mass, cmplx(mid, 0, dp), report)
+                if (report%below < 0) return
+                if (report%below == 0) then
+                    lo = mid
+                else
+                    hi = mid
+                end if
+            end do
+            mode%lambda = (lo + hi)/2
+            mode%status = 2
+        end subroutine bisect
     end subroutine family_lowest
 
     subroutine family_identify(space, equilibrium, mode, share)
