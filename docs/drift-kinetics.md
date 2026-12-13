@@ -424,7 +424,12 @@ moments of \(h_1\) return \(u_\parallel\) and \(q_\parallel\)).
 `dk_surface_impurity INPUT` (input of `dk_surface_profile`, species 1 the
 background) prints per surface the impurity flux \(\langle\Gamma\cdot\nabla
 s\rangle/n\) and \(\langle Bu_\parallel\rangle\) for the coupled full operator
-and for the prescribed Homma background with test-particle rows. The
+and for the prescribed Homma background with test-particle rows. Two more
+columns split the prescribed flux into the part of the background flow
+\(u_\parallel\) (the shifted Maxwellian, \(h_1\) with \(f_1 + \tfrac52 f_2\) and
+no \(f_2\)) and the part of its heat flux \(q_\parallel\). On the B13 surface at
+\(r = 0.8\) m they are −2.113 and +3.135 m/s, 12.91 times the classical
+friction (−0.1636) and thermal-force (+0.2428) velocities. The
 classical flux of the perpendicular friction and thermal force is not part
 of either.
 

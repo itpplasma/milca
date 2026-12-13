@@ -13,7 +13,10 @@
 !! Prints per surface: s, status, q, B0 [T], dpsi/ds [T m^2], <|grad s|> [1/m],
 !! then per species: Z, <Gamma.grad s>/n [1/s] coupled and prescribed, and
 !! <B u_par> [T m/s] coupled and prescribed; NaN where the coupled solve does
-!! not converge. The radial velocity of circular surfaces is
+!! not converge. Two more columns split the prescribed <Gamma.grad s>/n of
+!! the background into the part of its flow u_par (the shifted Maxwellian of
+!! the same u_par) and the part of its heat flux q_par; they sum to the
+!! prescribed value without the impurity's own gradients. The radial velocity of circular surfaces is
 !! <Gamma.grad s>/(n <|grad s|>). Impurities of equal mass are charge states
 !! of one element; a line 'element' with their mass [kg] follows, with
 !! sum_a <Gamma_a.grad s>/sum_a n_a coupled and prescribed. Trace charge
@@ -68,7 +71,8 @@ contains
         type(collop_species_t), allocatable :: sp(:)
         real(dp), allocatable :: b(:, :), lnl(:, :), ln_n(:), ln_t(:), d(:, :, :, :), &
             dt(:, :, :, :), particle(:), energy(:), flow(:), particle_p(:), energy_p(:), &
-            flow_p(:), particle_t(:), energy_t(:), flow_t(:), h(:, :, :, :), m(:, :)
+            flow_p(:), particle_t(:), energy_t(:), flow_t(:), h(:, :, :, :), m(:, :), &
+            particle_u(:), energy_u(:), flow_u(:)
         real(dp) :: b0, q, ig, kappa, grad_s, b2, mean_b2, g_cov, f1, f2, f3, u_par, q_par
         integer :: nsp, a, st, its, k, j, nx
         nsp = size(inp%z)
@@ -114,7 +118,8 @@ contains
         g_cov = 1/(q*kappa*(1 + ig/q))
         call dk_surface_force_point(ln_n(1), ln_t(1), 0.0_dp, 0.0_dp, sp(1)%z, elementary, &
             sp(1)%t, f1, f2, f3)
-        allocate (h(size(b), 0:inp%n_leg - 1, nx, nsp))
+        allocate (h(size(b), 0:inp%n_leg - 1, nx, nsp), particle_u(nsp), energy_u(nsp), &
+            flow_u(nsp))
         h = 0
         do k = 1, nx
             do j = 1, size(b)
@@ -128,6 +133,21 @@ contains
             drives=[.true., .true., .false.])
         if (st == SURFACE_OK) call surface_prescribed_fluxes(m, q, ig, sp, particle_p, &
             energy_p, flow_p, st)
+        ! the flow part: h of f1 + 5/2 f2 and no f2 carries u_par and no q_par
+        if (st == SURFACE_OK) then
+            do k = 1, nx
+                do j = 1, size(b)
+                    call dk_surface_ps_point(g_cov*b0, q, sp(1)%n, sp(1)%t, sp(1)%z, &
+                        elementary, b0, b(j, 1), mean_b2, f1 + 2.5_dp*f2, 0.0_dp, &
+                        grid%x(k + 1), collop_vth(sp(1)), u_par, q_par, h(j, 1, k, 1))
+                end do
+            end do
+            call surface_transport(b, surf%nper, q, ig, kappa, sp, lnl, grid, &
+                COLLOP_TEST_PARTICLE, inp%n_leg, dt, its, st, prescribed=h, d_prescribed=m, &
+                drives=[.true., .true., .false.])
+        end if
+        if (st == SURFACE_OK) call surface_prescribed_fluxes(m, q, ig, sp, particle_u, &
+            energy_u, flow_u, st)
         ! the impurities' own gradients with test-particle rows
         ln_n(1) = 0
         ln_t(1) = 0
@@ -142,8 +162,10 @@ contains
         flow_p = flow_p + flow_t
         print '(a,f12.8,i3,4es18.9)', 'surface ', inp%s(i), 0, q, b0, surf%psi_prime, grad_s
         do a = 1, nsp
-            print '(f6.1,4es18.9)', sp(a)%z, particle(a)/(sp(a)%n*surf%psi_prime), &
-                particle_p(a)/(sp(a)%n*surf%psi_prime), b0*flow(a), b0*flow_p(a)
+            print '(f6.1,6es18.9)', sp(a)%z, particle(a)/(sp(a)%n*surf%psi_prime), &
+                particle_p(a)/(sp(a)%n*surf%psi_prime), b0*flow(a), b0*flow_p(a), &
+                particle_u(a)/(sp(a)%n*surf%psi_prime), &
+                (particle_p(a) - particle_t(a) - particle_u(a))/(sp(a)%n*surf%psi_prime)
         end do
         do a = 2, nsp
             if (any(sp(2:a - 1)%m == sp(a)%m) .or. count(sp(2:)%m == sp(a)%m) < 2) cycle
