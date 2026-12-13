@@ -458,10 +458,16 @@ On the B13 surface the coupled screening velocity is 0.437, 0.516, 0.507 and
 0.506 m/s on 4 × 4, 6 × 4, 8 × 4 ($x_{\max} = 5$) and 8 × 6 ($x_{\max} = 6$):
 the 10 % spread reported before is the coarse 4 × 4 grid.
 
-Open: on the test surface, 6 × 6 elements stall at a residual of 1.0e-10 and
-8 × 6 ($x_{\max} = 6$) makes no progress from the first restart; solving the
-species in order (deuterium first, trace W with the coupling as a source)
-does not change either.
+On 6 × 6 and 8 × 6 elements ($x_{\max} = 6$) the preconditioned system
+needs a Krylov space of a few hundred vectors (one cycle of 400 converges in
+407 iterations). FGMRES(100) restarts before that, the true residual of a
+cycle stays near 0.98, and FGMRES reports stagnation. The solver then doubles the cycle length from the iterate
+reached, up to 800; 8 × 6 converges with cycles of 200 in about 600
+iterations per drive (`dk_surface_prescribed_coupled_fine`,
+`dk_surface_prescribed_consistency_fine`).
+
+Open: the inductive drive of the deuterium with trace W reaches a true
+residual of 2e-10 and no further, at every cycle length up to 800.
 
 #### Thermal-force benchmark B13 (disputed)
 
