@@ -57,31 +57,124 @@ contains
     end subroutine dense_pencil_spectrum
 
     real(dp) function quad_rayleigh(stiffness, mass, x) result(lam)
-        ! x^H K x / x^H M x accumulated in quadruple precision. For an
-        ! eigenvector computed in double precision the quotient is correct to
-        ! second order in the eigenvector error, so it resolves eigenvalues
-        ! far below the eps*max|omega^2| floor of the dense solve.
+        ! Eigenvalue of K x = lam M x nearest to the Rayleigh quotient of x,
+        ! by two steps of inverse iteration in quadruple precision. The
+        ! eigenvectors of the dense solve carry neighbour components of
+        ! about eps max|lam|/(lam_j - lam); near the slow accumulation point
+        ! their Rayleigh quotient alone errs by (eps max|lam|)^2 sum_j
+        ! 1/|lam_j - lam|, a few 1e-12 at N = 40. Each step multiplies the
+        ! neighbour components by |lam - sigma|/|lam_j - sigma|.
         use, intrinsic :: iso_fortran_env, only: qp => real128
         type(csc_z_t), intent(in) :: stiffness, mass
         complex(dp), intent(in) :: x(:)
-        real(qp) :: num, den
-        num = quad_form(stiffness)
-        den = quad_form(mass)
-        lam = real(num/den, dp)
-    contains
-        real(qp) function quad_form(a) result(f)
-            type(csc_z_t), intent(in) :: a
-            complex(qp) :: acc
-            integer :: j, k
-            acc = 0
-            do j = 1, a%ncol
-                do k = a%col_ptr(j), a%col_ptr(j + 1) - 1
-                    acc = acc + conjg(cmplx(x(a%row_idx(k)), kind=qp)) &
-                        *cmplx(a%val(k), kind=qp)*cmplx(x(j), kind=qp)
+        complex(qp), allocatable :: a(:, :), y(:), my(:), r(:)
+        real(qp) :: sigma
+        integer, allocatable :: order(:), pos(:)
+        integer :: n, lo, hi, it, j, k, i
+        n = stiffness%ncol
+        ! Cuthill-McKee order: the field blocks of the radial chain
+        ! interleave, so that the matrix is banded.
+        allocate (order(n), pos(n))
+        pos = 0; i = 0; j = 0
+        do while (i < n)
+            if (j == i) then
+                i = i + 1; order(i) = findloc(pos, 0, 1); pos(order(i)) = i
+            end if
+            j = j + 1
+            call visit(stiffness, order(j)); call visit(mass, order(j))
+        end do
+        lo = 0; hi = 0
+        do j = 1, n
+            do k = stiffness%col_ptr(j), stiffness%col_ptr(j + 1) - 1
+                lo = max(lo, pos(stiffness%row_idx(k)) - pos(j))
+                hi = max(hi, pos(j) - pos(stiffness%row_idx(k)))
+            end do
+            do k = mass%col_ptr(j), mass%col_ptr(j + 1) - 1
+                lo = max(lo, pos(mass%row_idx(k)) - pos(j))
+                hi = max(hi, pos(j) - pos(mass%row_idx(k)))
+            end do
+        end do
+        y = cmplx(x, kind=qp)
+        sigma = quad_form(stiffness, y)/quad_form(mass, y)
+        allocate (a(n, n), r(n))
+        do it = 1, 2
+            a = 0
+            do j = 1, n
+                do k = stiffness%col_ptr(j), stiffness%col_ptr(j + 1) - 1
+                    a(pos(stiffness%row_idx(k)), pos(j)) = a(pos(stiffness%row_idx(k)), &
+                        pos(j)) + cmplx(stiffness%val(k), kind=qp)
+                end do
+                do k = mass%col_ptr(j), mass%col_ptr(j + 1) - 1
+                    a(pos(mass%row_idx(k)), pos(j)) = a(pos(mass%row_idx(k)), pos(j)) &
+                        - sigma*cmplx(mass%val(k), kind=qp)
                 end do
             end do
-            f = real(acc, qp)
+            my = matvec(mass, y)
+            r(pos) = my
+            call band_solve(a, lo, hi, r)
+            my = r(pos)
+            y = my/sqrt(quad_form(mass, my))
+            sigma = quad_form(stiffness, y)/quad_form(mass, y)
+        end do
+        lam = real(sigma, dp)
+    contains
+        subroutine visit(b, c)
+            type(csc_z_t), intent(in) :: b
+            integer, intent(in) :: c
+            integer :: kk
+            do kk = b%col_ptr(c), b%col_ptr(c + 1) - 1
+                if (pos(b%row_idx(kk)) /= 0) cycle
+                i = i + 1; order(i) = b%row_idx(kk); pos(order(i)) = i
+            end do
+        end subroutine visit
+
+        real(qp) function quad_form(b, v) result(f)
+            type(csc_z_t), intent(in) :: b
+            complex(qp), intent(in) :: v(:)
+            f = real(dot_product(v, matvec(b, v)), qp)
         end function quad_form
+
+        function matvec(b, v) result(w)
+            type(csc_z_t), intent(in) :: b
+            complex(qp), intent(in) :: v(:)
+            complex(qp) :: w(size(v))
+            integer :: jj, kk
+            w = 0
+            do jj = 1, b%ncol
+                do kk = b%col_ptr(jj), b%col_ptr(jj + 1) - 1
+                    w(b%row_idx(kk)) = w(b%row_idx(kk)) + cmplx(b%val(kk), kind=qp)*v(jj)
+                end do
+            end do
+        end function matvec
+
+        subroutine band_solve(m, nl, nu, r)
+            ! Gaussian elimination with partial pivoting of a band matrix
+            ! stored dense (nl, nu sub- and superdiagonals); r is overwritten
+            ! by the solution.
+            complex(qp), intent(inout) :: m(:, :), r(:)
+            integer, intent(in) :: nl, nu
+            complex(qp) :: f, t(size(r))
+            integer :: nn, i, p, c, last
+            nn = size(r)
+            do c = 1, nn
+                last = min(nn, c + nl + nu)
+                p = c - 1 + maxloc(abs(m(c:min(nn, c + nl), c)), 1)
+                if (p /= c) then
+                    t(c:last) = m(c, c:last); m(c, c:last) = m(p, c:last)
+                    m(p, c:last) = t(c:last)
+                    f = r(c); r(c) = r(p); r(p) = f
+                end if
+                do i = c + 1, min(nn, c + nl)
+                    f = m(i, c)/m(c, c)
+                    m(i, c + 1:last) = m(i, c + 1:last) - f*m(c, c + 1:last)
+                    r(i) = r(i) - f*r(c)
+                end do
+            end do
+            do c = nn, 1, -1
+                last = min(nn, c + nl + nu)
+                r(c) = (r(c) - sum(m(c, c + 1:last)*r(c + 1:last)))/m(c, c)
+            end do
+        end subroutine band_solve
     end function quad_rayleigh
 
     subroutine cylinder_spectrum(field, edges, degree, m, kz, gam, lam, wall, &

@@ -145,8 +145,8 @@ contains
         slow_num = slow_num(size(slow_num):1:-1)
         ! O4: omega^2 to 1e-4 relative from the dense solve. The distances
         ! omega^2 - 1/52 (down to 9e-8) need more than its eps*max|omega^2|
-        ! floor (about 3e-11): the Rayleigh quotients of its eigenvectors,
-        ! accumulated in quadruple precision, at N = 32 and 40. Their change
+        ! floor (about 3e-11): its eigenvectors refined by inverse iteration
+        ! in quadruple precision, at N = 32 and 40. Their change
         ! is the numerical uncertainty, at most a third of one unit in the
         ! fourth digit; the N = 40 value must lie within one unit of the
         ! quartic and of the printed column (n = 4: 2.4873e-6).
@@ -174,7 +174,7 @@ contains
 
     subroutine slow_rayleigh(ne, values)
         ! Slow modes 1..size(values) of test A (descending from slow_1) of N = ne degree-4
-        ! elements, quadruple-precision Rayleigh quotients.
+        ! elements, refined in quadruple precision (quad_rayleigh).
         use fortsparse, only: csc_z_t, fortsparse_status_t, FORTSPARSE_OK
         use milca_ideal_cylinder, only: cylinder_space_t, cylinder_space_init, &
             cylinder_assemble
