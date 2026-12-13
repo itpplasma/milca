@@ -1,10 +1,11 @@
 program gen_edge_torus_orbit
-    ! Guiding-centre motion of test ions in the B1 torus field without
-    ! electric field (docs/edge-wall-loads.md). Helander and Sigmar (2002),
-    ! Eq. (6.24) with E = 0 and its parallel part B* . (6.24):
-    !   dR/dt = (u B* + (mu/Ze) b x grad B)/B*_par,
-    !   m du/dt = -mu B* . grad B/B*_par,
+    ! Guiding-centre motion of test ions in the B1 torus field
+    ! (docs/edge-wall-loads.md). Helander and Sigmar (2002), Eq. (6.24) with
+    ! a static electric field E and its parallel part B* . (6.24):
+    !   dR/dt = (u B* + E x b + (mu/Ze) b x grad B)/B*_par,
+    !   m du/dt = (Ze E - mu grad B) . B*/B*_par,
     !   B* = B + (m u/Ze) curl b,  B*_par = b . B*.
+    ! torus_gc is the leaf without E, torus_gc_e takes E = (er, ephi, eth).
     ! Field (gen_edge_background): B = (b0 r0/R)(e_phi + r/(qs r0) e_theta),
     ! R = r0 + r cos(theta), in the right-handed orthonormal frame
     ! (e_r, e_phi, e_theta) with scale factors (1, R, r). Arguments: u = v_par,
@@ -20,6 +21,7 @@ program gen_edge_torus_orbit
     type(leaf_writer_t) :: w
     type(expr_t) :: r, th, u, mw, km, r0, b0, qs, big_r, bphi, btheta, bmod, ephi, eth
     type(expr_t) :: curl(3), grad(3), bstar(3), bxg(3), bpar, rdot(3), udot, pphi
+    type(expr_t) :: ef(3), exb(3), rdot_e(3), udot_e
 
     r = sym('r'); th = sym('th'); u = sym('u'); mw = sym('w'); km = sym('km')
     r0 = sym('r0'); b0 = sym('b0'); qs = sym('qs')
@@ -63,6 +65,20 @@ program gen_edge_torus_orbit
     call w%emit('torus_gc', ['r  ', 'th ', 'u  ', 'w  ', 'km ', 'r0 ', 'b0 ', 'qs '], &
         ['rdot ', 'phdot', 'thdot', 'udot ', 'bmod '], &
         [rdot(1), rdot(2)/big_r, rdot(3)/r, udot, bmod])
+
+    ! Static electric field E = -grad Phi, components (r, phi, theta).
+    ef = [sym('er'), sym('ephi'), sym('eth')]
+    exb = [ef(2)*eth - ef(3)*ephi, -ef(1)*eth, ef(1)*ephi]
+    rdot_e = (u*bstar + exb + mw*bxg)/bpar
+    udot_e = (ef(1)*bstar(1) + ef(2)*bstar(2) + ef(3)*bstar(3))/(km*bpar) &
+        - mw/km*(bstar(1)*grad(1) + bstar(2)*grad(2) + bstar(3)*grad(3))/bpar
+    ! Energy u^2/2 + (mu/m) B + (Ze/m) Phi with dPhi/dt = -E . dR/dt.
+    call require(u*udot_e + mw/km*(grad(1)*rdot_e(1) + grad(3)*rdot_e(3)) &
+        - (ef(1)*rdot_e(1) + ef(2)*rdot_e(2) + ef(3)*rdot_e(3))/km, &
+        'energy conservation with electric field')
+    call w%emit('torus_gc_e', ['r   ', 'th  ', 'u   ', 'w   ', 'km  ', 'r0  ', 'b0  ', 'qs  ', &
+        'er  ', 'ephi', 'eth '], ['rdot ', 'phdot', 'thdot', 'udot ', 'bmod '], &
+        [rdot_e(1), rdot_e(2)/big_r, rdot_e(3)/r, udot_e, bmod])
     call w%line('end module milca_edge_torus_orbit_leaves')
     call w%close()
 

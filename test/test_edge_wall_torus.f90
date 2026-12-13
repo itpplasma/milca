@@ -8,12 +8,22 @@ program test_edge_wall_torus
     !   slab_limit  at r/r0 = 1e-5 the limiter receives S0 pi r0 per face
     !               and the slab continuum loss time and energy;
     !   trapped     collisionless, drift-free confined fraction against the
-    !               mirror-trapped fraction from field-line quadrature.
+    !               mirror-trapped fraction from field-line quadrature;
+    !   b1_spline   the interpolated B1 background against B1 at random points;
+    !   b1_energy   without collisions, kinetic plus Z e Phi at the boundaries
+    !               equals its birth value (E x B, parallel E and sheath drop);
+    !   flow_kick   collisions with a flowing Maxwellian relax to its mean flow
+    !               and temperature;
+    !   core_resolution (slow)  the W05 core loss at time steps 0.08 and 0.02,
+    !               each extrapolated with its half.
     use, intrinsic :: iso_fortran_env, only: dp => real64, int64
     use milca_dk_collop, only: collop_species_t, collop_qe, collop_nuhat, collop_vth
     use milca_edge_wall_slab, only: wall_slab_t, wall_slab_solve, WALL_SLAB_OK
     use milca_edge_wall_torus
     use milca_edge_torus_orbit_leaves, only: torus_gc
+    use milca_edge_background, only: b1_t, b1_state_t, b1_chart_point, B1_OK
+    use fortnum_rng, only: rng_t, rng_uniform
+    use milca_edge_wall_mc, only: wall_mc_marker_rng
     implicit none
     real(dp), parameter :: pi = 4*atan(1.0_dp), edges(0:8) = [0.0_dp, 0.5_dp, 1.0_dp, &
         1.5_dp, 2.0_dp, 2.5_dp, 3.0_dp, 4.0_dp, 5.0_dp]
@@ -30,8 +40,17 @@ program test_edge_wall_torus
         call slab_limit()
     case ('trapped')
         call trapped()
+    case ('b1_spline')
+        call b1_spline()
+    case ('b1_energy')
+        call b1_energy()
+    case ('flow_kick')
+        call flow_kick()
+    case ('core_resolution')
+        call core_resolution()
     case default
-        error stop 'usage: test_edge_wall_torus invariants|balance|slab_limit|trapped'
+        error stop 'usage: test_edge_wall_torus invariants|balance|slab_limit|trapped|'// &
+            'b1_spline|b1_energy|flow_kick|core_resolution'
     end select
     print '(a)', 'edge wall torus: '//trim(check)
 
@@ -274,6 +293,137 @@ contains
         end do
         trapped_fraction = num/den
     end function trapped_fraction
+
+    ! W02 torus background of the benchmark: r0 = 1 m, q = 3, B0 = 2 T,
+    ! r_lcfs = 0.5 m, r_wall = 0.55 m, n_sep = 1e19 m^-3, q_sep = 1e8 W/m^2.
+    subroutine w02_background(c, bg, nodes)
+        type(wall_torus_t), intent(out) :: c
+        type(wall_torus_background_t), intent(out) :: bg
+        integer, intent(in) :: nodes(3)
+        integer :: status
+        c = wall_torus_t(b0=2.0_dp, r_lcfs=0.5_dp, r_wall=0.55_dp, coulomb_log=12.0_dp)
+        call wall_torus_b1_build(c, b1_t(n_sep=1e19_dp, q_sep=1e8_dp, lnlambda=12.0_dp), &
+            nodes(1), nodes(2), nodes(3), bg, status)
+        call require(status == TORUS_OK, 'B1 background')
+    end subroutine w02_background
+
+    ! Points at least 0.05 rad in phi from the faces and 0.05 L from the
+    ! stagnation point, where B1 has a kink: relative error of Phi, n, T and
+    ! of the flow over the sound speed.
+    subroutine b1_spline()
+        type(wall_torus_t) :: c
+        type(wall_torus_background_t) :: bg
+        type(b1_state_t) :: st
+        type(rng_t) :: g
+        real(dp) :: x(3), f(4), err(4), u
+        integer :: k, status, j
+        call w02_background(c, bg, [21, 64, 129])
+        err = 0
+        k = 0
+        do j = 1, 4000
+            call wall_mc_marker_rng(7_int64, j, g)
+            call rng_uniform(g, u)
+            x(1) = c%r_lcfs + (c%r_wall - c%r_lcfs)*u
+            call rng_uniform(g, u)
+            x(2) = 2*pi*u
+            call rng_uniform(g, u)
+            x(3) = 0.05_dp + (2*pi - 0.1_dp)*u
+            call b1_chart_point(bg%b1, x, st, status)
+            call require(status == B1_OK, 'B1 point')
+            if (abs(st%s_target - st%half_length) < 0.05_dp*st%half_length) cycle
+            k = k + 1
+            call wall_torus_b1_eval(bg, x(1), x(2), x(3), f)
+            err = max(err, abs(f - [st%phi, st%n, st%t, st%u_par])/ &
+                [abs(st%phi), st%n, st%t, sqrt(2*st%t/c%mass)])
+        end do
+        print '(a,i0,a,4es10.2)', 'max relative error at ', k, ' points (Phi, n, T, u/c_s)', err
+        call require(all(err < 2e-3_dp), 'spline reproduces B1')
+    end subroutine b1_spline
+
+    ! Collisions off (Coulomb logarithm 1e-12), markers followed for 20
+    ! transits: the summed energy against the wall at all boundaries and of
+    ! the confined markers equals the summed birth energy.
+    subroutine b1_energy()
+        type(wall_torus_t) :: c
+        type(wall_torus_background_t) :: bg
+        type(wall_torus_result_t) :: res
+        real(dp) :: born, out
+        integer :: status
+        call w02_background(c, bg, [21, 64, 129])
+        c%coulomb_log = 1e-12_dp
+        c%t_max = 20*2*pi*c%r0/sqrt(2*150*collop_qe/c%mass)
+        call wall_torus_run(c, 4000, 0.02_dp, 3_int64, res, status, bg)
+        call require(status == TORUS_OK .and. res%stuck == 0, 'torus run')
+        born = sum(res%s(2, :), mask=res%surface == TORUS_BORN)
+        out = sum(res%s(2, :), mask=res%surface <= TORUS_CONFINED)
+        print '(a,es10.2)', 'relative energy change', out/born - 1
+        call require(abs(out/born - 1) < 1e-6_dp, 'energy against the wall conserved')
+        call require(sum(res%s(2, :), mask=res%surface == TORUS_LIMITER_MINUS)/ &
+            sum(res%s(1, :), mask=res%surface == TORUS_LIMITER_MINUS) > &
+            (1.5_dp + bg%b1%phi_sheath)*100*collop_qe, 'ions gain the sheath drop')
+    end subroutine b1_energy
+
+    ! 20000 ions at rest in a background of v_t = 1e5 m/s and flow 0.7 v_t,
+    ! 40 collision times in steps of 0.02/nuhat: mean parallel velocity,
+    ! parallel and perpendicular temperature of the shifted Maxwellian.
+    subroutine flow_kick()
+        type(rng_t) :: g
+        real(dp), parameter :: vt = 1e5_dp, flow = 0.7_dp*vt, nuhat = 1e4_dp
+        real(dp) :: u, vp2, s(5), mu, var, perp, n
+        integer :: m, k
+        s = 0
+        do m = 1, 20000
+            call wall_mc_marker_rng(9_int64, m, g)
+            u = 0
+            vp2 = 0.5_dp*vt**2
+            do k = 1, 2000
+                call wall_torus_collide(flow, vt, nuhat, 0.02_dp/nuhat, 0.02_dp, g, u, vp2)
+            end do
+            s = s + [u, u**2, vp2, vp2**2, 1.0_dp]
+        end do
+        n = s(5)
+        mu = s(1)/n
+        var = s(2)/n - mu**2
+        perp = s(3)/n
+        print '(a,3f9.5)', 'flow/v_t, <(u-U)^2>/v_t^2, <v_perp^2>/v_t^2', mu/vt, var/vt**2, &
+            perp/vt**2
+        call require(abs(mu - flow) < 4*sqrt(var/n) + 2e-3_dp*vt, 'mean flow')
+        call require(abs(var/vt**2 - 0.5_dp) < 4*sqrt(2.0_dp/n)*0.5_dp + 0.01_dp, &
+            'parallel temperature')
+        call require(abs(perp/vt**2 - 1) < 4*sqrt(1.0_dp/n) + 0.01_dp, &
+            'perpendicular temperature')
+    end subroutine flow_kick
+
+    ! W05 at nu* = 1: core loss with dt_factor 0.08 and 0.02, each
+    ! extrapolated with its half, within four standard errors.
+    subroutine core_resolution()
+        type(wall_torus_t) :: c
+        real(dp) :: f(2), se(2)
+        integer :: j
+        c = wall_torus_t(n_sep=3e18_dp)
+        do j = 1, 2
+            call core_share(c, merge(0.08_dp, 0.02_dp, j == 1), f(j), se(j))
+        end do
+        print '(a,4f9.5)', 'core loss at dt_factor 0.08, 0.02 and standard errors', f, se
+        call require(abs(f(1) - f(2)) < 4*hypot(se(1), se(2)), 'core loss converged in dt')
+    end subroutine core_resolution
+
+    subroutine core_share(c, dtf, f, se)
+        type(wall_torus_t), intent(in) :: c
+        real(dp), intent(in) :: dtf
+        real(dp), intent(out) :: f, se
+        type(wall_torus_result_t) :: r1, r2
+        real(dp) :: a(2)
+        integer :: status
+        call wall_torus_run(c, 100000, dtf, 31_int64, r1, status)
+        call require(status == TORUS_OK .and. r1%stuck == 0, 'torus run')
+        call wall_torus_run(c, 100000, dtf/2, 32_int64, r2, status)
+        call require(status == TORUS_OK .and. r2%stuck == 0, 'torus run')
+        a = [sum(r1%s(1, :), mask=r1%surface == TORUS_CORE)/r1%markers, &
+            sum(r2%s(1, :), mask=r2%surface == TORUS_CORE)/r2%markers]
+        f = 2*a(2) - a(1)
+        se = hypot(2*sqrt(a(2)*(1 - a(2))/r2%markers), sqrt(a(1)*(1 - a(1))/r1%markers))
+    end subroutine core_share
 
     subroutine require(ok, what)
         logical, intent(in) :: ok
