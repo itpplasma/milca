@@ -24,7 +24,7 @@ program gs_free_main
         gs_ci_result_t, gs_ci_build_model, gs_ci_fit, GS_CI_ISOFLUX_PAIR, &
         GS_CI_XPOINT_BR, GS_CI_XPOINT_BZ, GS_CI_PSI_POINT, GS_CI_ISOFLUX_LCFS, &
         GS_CI_PSI_BOUND, GS_CI_UNCONSTRAINED, GS_CI_BOUNDED, GS_CI_FIXED_AT_LIMIT, &
-        GS_CI_OK, GS_CI_NOT_CONVERGED
+        GS_CI_OK, GS_CI_NOT_CONVERGED, GS_CI_LINE_SEARCH, gs_ci_row_values
     use milca_gs_majorant, only: gs_coupled_estimator_t, gs_coupled_estimator_build, &
         gs_coupled_estimator_free, GS_CM_OK
     use milca_gs_certificate, only: gs_fb_certifier_t
@@ -32,6 +32,7 @@ program gs_free_main
         claim_name
     use milca_result_io, only: run_t, result_file_t, runtime_git
     use fortnum_polynomial, only: lagrange_weights
+    use milca_edge_loop_leaves, only: loop_jet
     use milca_gs_free_current, only: gs_current_target_t, gs_current_report_t, &
         gs_read_current_target, gs_fb_current_solve, gs_current_profiles, &
         gs_write_current_target, GS_CUR_OK
@@ -63,19 +64,21 @@ program gs_free_main
     type(gs_ci_row_t), allocatable :: rows(:)
     real(dp), allocatable :: samples(:, :), contour(:, :), chain(:, :), points(:, :)
     real(dp), allocatable :: cur(:), lcfs(:, :), seed(:), vac(:, :)
+    real(dp), allocatable :: start_targets(:), final_targets(:)
     real(dp) :: max_area = 0.0_dp, mu0 = 1.2566370614359173e-6_dp
     real(dp) :: plasma_ellipse(3) = 0.0_dp, axis_guess(2) = 0.0_dp
     real(dp) :: xpoint_guess2(2) = 0.0_dp
     logical :: two_xpoints = .false.
     real(dp) :: xpoint_guess(2) = 0.0_dp, search_radius = 0.4_dp, cut_fraction = 1.0_dp
     real(dp) :: refit_tolerance = 1.0e-3_dp, newton_tolerance = 1.0e-10_dp
-    real(dp) :: quadrature_tolerance = 1.0e-9_dp, seed_amplitude = 1.0_dp
+    real(dp) :: quadrature_tolerance = 1.0e-9_dp, seed_amplitude = 1.0_dp, seed_current = 0.0_dp
     real(dp) :: currents(max_circuits) = 0.0_dp
     real(dp) :: reference_currents(max_circuits) = 0.0_dp
     real(dp) :: lambda = 0.0_dp, relaxation = 1.0_dp, fit_step_tolerance = 1.0e-8_dp
     real(dp) :: volume = 0.0_dp, perimeter, h, wall_start, wall_s, psi_a, psi_b
     real(dp) :: estimator_s = 0.0_dp
     integer :: boundary_nodes = 96, degree = 2, chain_nodes = 48, axis_sign = 1
+    integer :: continuation_steps = 0, step
     integer :: max_refits = 4, max_newton_iterations = 30, max_fit_iterations = 30
     integer :: n_reference = 0, profile_points = 65
     integer :: tie_a(max_ties) = 0, tie_b(max_ties) = 0
@@ -86,7 +89,7 @@ program gs_free_main
     logical :: refit_converged = .false.
     character(512) :: boundary_file = '', coil_file = '', profile_file = ''
     character(512) :: constraints_file = '', points_file = '', mesh_file = 'mesh.dat'
-    character(512) :: seed_file = ''
+    character(512) :: seed_file = '', seed_mesh_file = ''
     character(512) :: current_file = '', current_out_file = '', law_out_file = ''
     integer :: readback_points = 49
     logical :: current_fixed_cut = .false.
@@ -108,7 +111,7 @@ program gs_free_main
         max_newton_iterations, seed_amplitude, currents, fit, constraints_file, &
         lambda, reference_currents, n_reference, tie_a, tie_b, emulate_freegs, &
         relaxation, max_fit_iterations, fit_step_tolerance, mesh_file, profile_points, &
-        seed_file, error_estimate, current_file, current_out_file, law_out_file, readback_points, current_fixed_cut, &
+        seed_file, seed_mesh_file, seed_current, continuation_steps, error_estimate, current_file, current_out_file, law_out_file, readback_points, current_fixed_cut, &
             current_passes, contour_points, &
         current_tolerance, current_deepest, current_relaxation
 
@@ -195,6 +198,10 @@ program gs_free_main
     call gs_circuit_flux_vectors(set, state%points(1, :), state%points(2, :), vac)
     if (len_trim(seed_file) > 0) then
         call grid_seed(trim(seed_file), seed)
+    else if (len_trim(seed_mesh_file) > 0) then
+        call mesh_seed(trim(seed_mesh_file), seed)
+    else if (seed_current /= 0.0_dp) then
+        call filament_seed(seed)
     else
         do i = 1, size(seed)
             seed(i) = dot_product(vac(i, :), cur) + &
@@ -258,6 +265,25 @@ program gs_free_main
         allocate (report%movement(0:max_refits), report%newton_iterations(0:max_refits))
         report%movement = 0.0_dp
         report%newton_iterations = 0
+        ! continuation: the targets move from the row values of the start
+        ! equilibrium to the requested ones in continuation_steps steps
+        final_targets = rows%target
+        start_targets = final_targets
+        if (continuation_steps > 0) then
+            call gs_fb_setup(state, sys, law, cfg, set, status)
+            if (status /= GS_FB_OK) error stop 'free-boundary setup failed'
+            call gs_ci_build_model(state, sys, set, rows, model, stat)
+            if (stat /= GS_CI_OK) error stop 'constraint rows could not be located'
+            call gs_fb_newton(state, sys, cur, status)
+            if (status /= GS_FB_OK) error stop 'free-boundary Newton failed'
+            call gs_fb_evaluate(state, sys, state%psi, cur, ev, status, jacobian=.false.)
+            if (status /= GS_FB_OK) error stop 'evaluation failed'
+            call gs_ci_row_values(model, state%psi, ev%psi_bound, start_targets)
+        end if
+        do step = 1, max(1, continuation_steps)
+        rows%target = start_targets + real(step, dp)/max(1, continuation_steps)* &
+            (final_targets - start_targets)
+        refit_converged = .false.
         do pass = 0, max_refits
             call gs_fb_setup(state, sys, law, cfg, set, status)
             if (status /= GS_FB_OK) error stop 'free-boundary setup failed'
@@ -267,7 +293,10 @@ program gs_free_main
             if (status /= GS_FB_OK) error stop 'free-boundary Newton failed'
             call gs_ci_fit(state, sys, model, ccfg, variant, cur, state%psi, &
                            fit_result, fit_stat)
-            if (fit_stat /= GS_CI_OK .and. fit_stat /= GS_CI_NOT_CONVERGED) then
+            ! a stalled line search keeps its last accepted equilibrium; the
+            ! constraint residuals in the output decide whether it is usable
+            if (fit_stat /= GS_CI_OK .and. fit_stat /= GS_CI_NOT_CONVERGED .and. &
+                fit_stat /= GS_CI_LINE_SEARCH) then
                 write (output_unit, '(a,i0,a,i0)') 'coil-current fit status ', &
                     fit_stat, ' after iterations ', fit_result%iterations
                 error stop 'coil-current fit failed'
@@ -279,8 +308,8 @@ program gs_free_main
             if (status /= GS_FB_OK) error stop 'evaluation failed'
             report%movement(pass) = gs_fb_chain_movement(state, state%psi, &
                                                          ev%psi_bound, chain)
-            write (output_unit, '(a,i0,a,es10.3,a,es10.3,a,i0,a,i0)') 'inverse pass ', &
-                pass, ' phi=', fit_result%phi, ' chain distance/h=', &
+            write (output_unit, '(a,i0,a,i0,a,es10.3,a,es10.3,a,i0,a,i0)') 'inverse step ', &
+                step, ' pass ', pass, ' phi=', fit_result%phi, ' chain distance/h=', &
                 report%movement(pass), ' fit status ', fit_stat, ' iterations ', &
                 fit_result%iterations
             flush (output_unit)
@@ -295,6 +324,7 @@ program gs_free_main
             if (stat /= GS_FB_OK) error stop 'mesh refit failed'
             cfg%axis_guess = ev%axis
             cfg%xpoint_guess = ev%xpoint
+        end do
         end do
     end if
 
@@ -426,6 +456,56 @@ contains
             values(k) = dot_product(wr, matmul(map(ir:ir + 3, iz:iz + 3), wz))
         end do
     end subroutine grid_seed
+
+    subroutine filament_seed(values)
+        !! Coil flux plus the flux of seed_current spread uniformly over the
+        !! plasma_ellipse on 10 x 24 filaments of 5 cm radius (loop flux of
+        !! the divertor layer, Psi = mu0 I g with lengths in m).
+        real(dp), intent(out) :: values(:)
+        real(dp) :: rf, zf, w, g(6), total, d, p(2)
+        integer :: i, k, m
+
+        values = matmul(vac, cur)
+        total = 0.0_dp
+        do k = 1, 10
+            total = total + 24*(k - 0.5_dp)
+        end do
+        do k = 1, 10
+            w = seed_current*(k - 0.5_dp)/total
+            do m = 1, 24
+                rf = plasma_ellipse(1) + plasma_ellipse(2)*(k - 0.5_dp)/10* &
+                    cos(2*acos(-1.0_dp)*(m - 1)/24)
+                zf = plasma_ellipse(3)*(k - 0.5_dp)/10*sin(2*acos(-1.0_dp)*(m - 1)/24)
+                do i = 1, size(values)
+                    ! flux of a 5 cm thick filament: constant inside
+                    d = hypot(state%points(1, i) - rf, state%points(2, i) - zf)
+                    p = state%points(:, i)
+                    if (d < 0.05_dp) p = [rf, zf] + 0.05_dp*(p - [rf, zf])/max(d, 1e-12_dp)
+                    call loop_jet(p(1), p(2), rf, zf, g(1), g(2), g(3), g(4), g(5), g(6))
+                    values(i) = values(i) + mu0*w*g(1)
+                end do
+            end do
+        end do
+    end subroutine filament_seed
+
+    subroutine mesh_seed(path, values)
+        !! Initial flux from the mesh file of an earlier solve on the same
+        !! boundary curve (continuation). Its flux is measured from its
+        !! boundary; the first Newton step restores the constant.
+        character(*), intent(in) :: path
+        real(dp), intent(out) :: values(:)
+        type(gs_state_t) :: old
+        real(dp), allocatable :: v(:, :)
+        integer, allocatable :: sts(:)
+        integer :: st
+
+        call read_gs_mesh(old, path, st)
+        if (st /= 0) error stop 'invalid seed_mesh_file'
+        allocate (v(4, size(values)), sts(size(values)))
+        call sample_gs_many(old, state%points, 1.0_dp, v, sts)
+        if (any(sts /= 0)) error stop 'mesh node outside the seed_mesh_file mesh'
+        values = v(1, :)
+    end subroutine mesh_seed
 
     subroutine read_rows(path, list)
         !! Constraint rows, one per line: KIND R Z R2 Z2 TARGET SCALE with KIND
@@ -685,7 +765,7 @@ contains
         end if
         if (inverse) then
             call result%write('fit_status', real(fit_stat, dp), '1', &
-                              '0 converged, 5 iteration limit')
+                              '0 converged, 5 iteration limit, 6 line search stalled')
             call result%write('fit_iterations', real(fit_result%iterations, dp), '1', &
                               'Gauss-Newton iterations of the last fit')
             call result%write('fit_phi', fit_result%phi, '1', 'objective Phi')

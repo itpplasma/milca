@@ -12,7 +12,7 @@ module milca_edge_grid_field
     use milca_edge_divertor_leaves, only: cyl_to_cart
     implicit none
     private
-    public :: edge_grid_field_t, grid_field_build
+    public :: edge_grid_field_t, grid_field_build, grid_field_from_rz
 
     real(dp), parameter :: pi = acos(-1.0_dp)
 
@@ -62,6 +62,36 @@ contains
         if (fs%code /= FORTNUM_OK) return
         status = 0
     end subroutine grid_field_build
+
+    !> Axisymmetric field from (B_R, B_phi, B_Z) = bc(:, i, k) on the nodes
+    !> of [r1, r2] x [z1, z2].
+    subroutine grid_field_from_rz(g, r, z, bc, status)
+        type(edge_grid_field_t), intent(out) :: g
+        real(dp), intent(in) :: r(2), z(2), bc(:, :, :)
+        integer, intent(out) :: status
+        real(dp), allocatable :: xr(:), xp(:), xz(:), y(:, :, :, :)
+        integer :: i, j, k, nr, nz
+        type(fortnum_status_t) :: fs
+        status = 1
+        nr = size(bc, 2)
+        nz = size(bc, 3)
+        if (size(bc, 1) /= 3 .or. nr < 4 .or. nz < 4) return
+        g%periods = 0
+        g%period = 2*pi
+        g%lo = [r(1), z(1)]
+        g%hi = [r(2), z(2)]
+        xr = [(r(1) + (r(2) - r(1))*i/real(nr - 1, dp), i=0, nr - 1)]
+        xp = [(g%period*j/4.0_dp, j=0, 3)]
+        xz = [(z(1) + (z(2) - z(1))*k/real(nz - 1, dp), k=0, nz - 1)]
+        allocate (y(3, nr, 4, nz))
+        do j = 1, 4
+            y(:, :, j, :) = bc
+        end do
+        call tensor_bspline_init(g%spline, xr, xp, xz, y, 3, [.false., .true., .false.], &
+            [0.0_dp, g%period, 0.0_dp], fs)
+        if (fs%code /= FORTNUM_OK) return
+        status = 0
+    end subroutine grid_field_from_rz
 
     subroutine grid_eval(self, x, b, status, jac)
         class(edge_grid_field_t), intent(in) :: self

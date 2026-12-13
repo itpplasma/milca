@@ -1,0 +1,39 @@
+milca-coil-table 1
+# Generic coil set about an ASDEX-Upgrade-sized vessel (R0 = 1.65 m, a = 0.5 m,
+# kappa = 1.7), outside the FEM-BEM curve boundary.dat; no device data.
+# Central solenoid CS, inner (I), outer (O) and top (T) poloidal-field coils,
+# divertor coils D1-D6 below the vessel; one turn each, limits +-5 MA.
+coil CS1 rect 0.500 0.700 0.150 0.500 1
+coil CS2 rect 0.500 0.000 0.150 0.500 1
+coil CS3 rect 0.500 -0.700 0.150 0.500 1
+coil IU rect 0.750 1.450 0.150 0.150 1
+coil IL rect 0.750 -1.450 0.150 0.150 1
+coil OU1 rect 2.850 0.500 0.150 0.150 1
+coil OL1 rect 2.850 -0.500 0.150 0.150 1
+coil OU2 rect 2.850 1.300 0.150 0.150 1
+coil OL2 rect 2.850 -1.150 0.150 0.150 1
+coil TU1 rect 1.200 1.500 0.150 0.150 1
+coil TU2 rect 2.000 1.500 0.150 0.150 1
+coil D1 rect 1.100 -1.900 0.150 0.150 1
+coil D2 rect 1.450 -1.900 0.150 0.150 1
+coil D3 rect 1.800 -1.900 0.150 0.150 1
+coil D4 rect 2.150 -1.900 0.150 0.150 1
+coil D5 rect 2.500 -1.850 0.150 0.150 1
+coil D6 rect 2.850 -1.600 0.150 0.150 1
+circuit CS1 -5e6 5e6 CS1
+circuit CS2 -5e6 5e6 CS2
+circuit CS3 -5e6 5e6 CS3
+circuit IU -5e6 5e6 IU
+circuit IL -5e6 5e6 IL
+circuit OU1 -5e6 5e6 OU1
+circuit OL1 -5e6 5e6 OL1
+circuit OU2 -5e6 5e6 OU2
+circuit OL2 -5e6 5e6 OL2
+circuit TU1 -5e6 5e6 TU1
+circuit TU2 -5e6 5e6 TU2
+circuit D1 -5e6 5e6 D1
+circuit D2 -5e6 5e6 D2
+circuit D3 -5e6 5e6 D3
+circuit D4 -5e6 5e6 D4
+circuit D5 -5e6 5e6 D5
+circuit D6 -5e6 5e6 D6
