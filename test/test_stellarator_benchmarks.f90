@@ -7,6 +7,9 @@ program test_stellarator_benchmarks
     !   mercier WOUT   Mercier criterion of milca_ideal_mercier against the
     !                  DMerc profile VMEC++ writes (same normalisation,
     !                  Landreman and Jorge 2020, p. 10)
+    !   boozer WOUT [settings]  Boozer chart: spread of the covariant B_theta,
+    !                  B_zeta on three surfaces, and the table boozer.txt of
+    !                  |B|, sqrt(g) and the VMEC angles on a Boozer grid
     !   family WOUT [settings]  lowest eigenvalue, inertia and dominant
     !                  harmonic of one mode family; settings are namelist
     !                  items of &family (below), e.g. n0=2 gam=0;
@@ -23,6 +26,10 @@ program test_stellarator_benchmarks
         family_lowest, family_identify
     use milca_ideal_flux_vmec, only: vmec_flux_t, vmec_flux_read
     use milca_ideal_mercier, only: mercier_t, flux_mercier
+    use milca_flux_chart, only: flux_equilibrium_t
+    use milca_flux_sfl, only: sfl_flux_t, sfl_flux_init, sfl_flux_angles, SFL_BOOZER, &
+        SFL_HAMADA
+    use milca_ideal_flux_leaves, only: flux_covariant
     implicit none
     real(dp), parameter :: lhd_r0 = 3.9_dp
     ! Family settings: family n0, radial cells uniform in s outside a rigid
@@ -36,11 +43,20 @@ program test_stellarator_benchmarks
         ntheta = 96, nzeta = 16, expect_below = -1
     real(dp) :: core = 0.03_dp, gam = 5.0_dp/3, delta = 1e-4_dp
     logical :: straight = .false.
+    ! Chart of the Fourier set: 'vmec' (with straight: PEST), 'boozer' or
+    ! 'hamada' over the VMEC angle, nu on bns surfaces with m <= bm, |n| <=
+    ! bk nfp from bnt x bnz points per period. Radial cells packed around
+    ! the surface iota = pack_iota with density 1 + pack exp(-((s - s0)/
+    ! pack_w)^2) (pack = 0: uniform in s).
+    character(8) :: chart = 'vmec'
+    integer :: bns = 101, bm = 24, bk = 4, bnt = 64, bnz = 24
+    real(dp) :: pack = 0, pack_iota = 2.0_dp/3, pack_w = 0.04_dp
     ! Explicit Fourier set instead of the windows: rows (n, mlo, mhi), up to
     ! 8, n = 0 ends the list.
     integer :: rows(3, 8) = 0
     namelist /family/ n0, cells, mpad, ksides, mstep, mabs, ntheta, nzeta, &
-        expect_below, core, gam, delta, straight, rows
+        expect_below, core, gam, delta, straight, rows, chart, bns, bm, bk, bnt, &
+        bnz, pack, pack_iota, pack_w
     character(512) :: mode, path
     mode = 'none'
     if (command_argument_count() > 0) call get_command_argument(1, mode)
@@ -53,6 +69,9 @@ program test_stellarator_benchmarks
     case ('family')
         call read_settings()
         call family_study(trim(path))
+    case ('boozer')
+        call read_settings()
+        call boozer_table(trim(path))
     case default
         error stop 'usage: test_stellarator_benchmarks field|mercier|family WOUT'
     end select
@@ -188,11 +207,27 @@ contains
         type(flux_point_t) :: pt
         type(flux_space_t) :: space
         type(family_mode_t) :: fam
+        type(sfl_flux_t) :: sfl
+        class(flux_equilibrium_t), allocatable :: ch
         integer, allocatable :: m(:), n(:)
         real(dp), allocatable :: edges(:), share(:)
         real(dp) :: ia, ib
         integer :: ok, j, h
         call load(path, eq)
+        select case (trim(chart))
+        case ('vmec')
+            allocate(ch, source=eq)
+        case ('boozer', 'hamada')
+            call sfl_flux_init(sfl, eq, merge(SFL_BOOZER, SFL_HAMADA, chart == 'boozer'), &
+                eq%state%nfp, bns, bm, bk, bnt, bnz, ok)
+            if (ok /= 0) error stop 'Boozer or Hamada transform'
+            if (sfl%nres > 0) print '(a,i6,es10.2)', &
+                'family: Hamada resonant harmonics dropped, largest source', sfl%nres, sfl%fres
+            allocate(ch, source=sfl)
+        case default
+            error stop 'chart'
+        end select
+        print '(a)', 'family: chart '//trim(chart)
         call eq%evaluate(1e-3_dp, 0.0_dp, 0.0_dp, pt); ia = pt%iota
         call eq%evaluate(1.0_dp, 0.0_dp, 0.0_dp, pt); ib = pt%iota
         if (rows(1, 1) /= 0) then
@@ -211,13 +246,12 @@ contains
                 mpad, mabs, m, n, ok, mstep)
         end if
         if (ok /= 0) error stop 'harmonics'
-        edges = [(sqrt(core + (1 - core)*real(j, dp)/cells), j = 0, cells)]
-        edges(size(edges)) = 1
+        edges = packed_edges(eq)
         call flux_space_init(space, edges, 3, m, n, eq%state%nfp, ntheta, nzeta, ok)
         if (ok /= 0) error stop 'space'
         print '(a,2f9.4,a,i4,a,i7)', 'family: iota axis, edge', ia, ib, &
             ', harmonics', size(m), ', unknowns', space%ndof
-        call family_lowest(space, eq, gam, 1.0_dp, delta/lhd_r0**2, fam)
+        call family_lowest(space, ch, gam, 1.0_dp, delta/lhd_r0**2, fam)
         print '(a,i3,a,i5)', 'family: n0', n0, ', eigenvalues below -delta', fam%below
         if (expect_below >= 0 .and. fam%below /= expect_below) &
             error stop 'unexpected inertia count'
@@ -231,7 +265,7 @@ contains
             return
         end if
         allocate(share(size(m)))
-        call family_identify(space, eq, fam, share)
+        call family_identify(space, ch, fam, share)
         print '(a,es12.4,a,2i4,a,f6.3,a,f7.4)', 'family: lowest Lambda', &
             fam%lambda*lhd_r0**2, ', dominant (m, n)', fam%m_dom, fam%n_dom, &
             ', share', fam%share, ', resonant rho', fam%rho_res
@@ -244,10 +278,95 @@ contains
         ! eigenvalue there from above: Lambda + (gamma' - gamma) S.
         block
             real(dp) :: terms(5), total
-            call flux_energy_terms(space, eq, 1.0_dp, 1.0_dp, fam%x, terms, total, ok)
+            call flux_energy_terms(space, ch, 1.0_dp, 1.0_dp, fam%x, terms, total, ok)
             if (ok == 0) print '(a,es12.4)', &
                 'family: sound term S = int p |div xi|^2 per unit gamma, in Lambda units', &
                 terms(DW_SOUND)*lhd_r0**2
         end block
     end subroutine family_study
+
+    subroutine boozer_table(path)
+        ! Columns of boozer.txt: s, theta_B, zeta_B, |B| [T], sqrt(g) of
+        ! (s, theta_B, zeta_B) [m^3], VMEC theta, phi, on 32 x 32 points of
+        ! one period per surface.
+        character(*), intent(in) :: path
+        type(vmec_flux_t) :: eq
+        type(sfl_flux_t) :: sfl
+        type(flux_point_t) :: pt
+        real(dp), parameter :: twopi = 2*acos(-1.0_dp)
+        real(dp) :: rho, tb, zb, jac, bt, bz, lo(2), hi(2), th, ze, t0, t1, bmod
+        integer :: ok, k, i, j, u
+        call load(path, eq)
+        call cpu_time(t0)
+        call sfl_flux_init(sfl, eq, SFL_BOOZER, eq%state%nfp, bns, bm, bk, bnt, bnz, ok)
+        call cpu_time(t1)
+        if (ok /= 0) error stop 'Boozer transform'
+        print '(a,f8.2,a,i6)', 'boozer: transform', t1 - t0, ' s, harmonics', sfl%nm
+        open(newunit=u, file='boozer.txt', status='replace')
+        do k = 1, 3
+            rho = sqrt(0.25_dp*k)
+            lo = huge(1.0_dp); hi = -huge(1.0_dp)
+            do j = 1, 32
+                do i = 1, 32
+                    tb = twopi*(i - 1)/32; zb = twopi*(j - 1)/(32*eq%state%nfp)
+                    call sfl%evaluate(rho, tb, zb, pt)
+                    call flux_covariant(pt%xu(1, 1), pt%xu(2, 1), pt%xu(3, 1), &
+                        pt%xu(1, 2), pt%xu(2, 2), pt%xu(3, 2), pt%xu(1, 3), &
+                        pt%xu(2, 3), pt%xu(3, 3), pt%psi1, pt%iota, 0.0_dp, 0.0_dp, &
+                        jac, bt, bz)
+                    lo = min(lo, [bt, bz]); hi = max(hi, [bt, bz])
+                    bmod = sqrt(pt%psi1*(pt%iota*bt + bz)/jac)*eq%b0
+                    call sfl_flux_angles(sfl, rho, tb, zb, th, ze)
+                    write(u, '(7es24.15)') rho**2, tb, zb, bmod, jac/(2*rho), th, ze
+                end do
+            end do
+            print '(a,f5.2,a,2es10.2,a,2es12.4)', 'boozer: s', rho**2, &
+                ', spread of B_theta, B_zeta over |B_zeta|', (hi - lo)/abs(hi(2)), &
+                ', I, G', sfl%surf(:, 1 + nint(rho**2*(bns - 1)))
+        end do
+        close(u)
+    end subroutine boozer_table
+
+    function packed_edges(eq) result(edges)
+        ! Cell edges in rho: equal shares of int (1 + pack exp(-((s - s0)/
+        ! pack_w)^2)) ds on [core, 1], s0 where iota = pack_iota (bisection).
+        type(vmec_flux_t), intent(in) :: eq
+        real(dp), allocatable :: edges(:)
+        integer, parameter :: nf = 20000
+        real(dp) :: sf(0:nf), cum(0:nf), s0, lo, hi, target, fl
+        type(flux_point_t) :: pt
+        integer :: j, i
+        s0 = 0.5_dp
+        if (pack > 0) then
+            lo = core; hi = 1
+            call eq%evaluate(sqrt(lo), 0.0_dp, 0.0_dp, pt); fl = pt%iota - pack_iota
+            do j = 1, 60
+                s0 = (lo + hi)/2
+                call eq%evaluate(sqrt(s0), 0.0_dp, 0.0_dp, pt)
+                if ((pt%iota - pack_iota)*fl > 0) then
+                    lo = s0
+                else
+                    hi = s0
+                end if
+            end do
+            print '(a,f8.5)', 'family: cells packed at s', s0
+        end if
+        sf = [(core + (1 - core)*real(i, dp)/nf, i = 0, nf)]
+        cum(0) = 0
+        do i = 1, nf
+            cum(i) = cum(i - 1) + (sf(i) - sf(i - 1))*(1 + pack*exp(-(((sf(i) &
+                + sf(i - 1))/2 - s0)/pack_w)**2))
+        end do
+        allocate(edges(0:cells))
+        i = 1
+        do j = 0, cells
+            target = cum(nf)*j/cells
+            do while (i < nf .and. cum(i) < target)
+                i = i + 1
+            end do
+            edges(j) = sqrt(sf(i - 1) + (sf(i) - sf(i - 1))*(target - cum(i - 1)) &
+                /(cum(i) - cum(i - 1)))
+        end do
+        edges(0) = sqrt(core); edges(cells) = 1
+    end function packed_edges
 end program test_stellarator_benchmarks

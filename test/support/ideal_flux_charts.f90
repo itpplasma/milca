@@ -4,7 +4,7 @@ module ideal_flux_charts
     use milca_ideal_flux, only: flux_equilibrium_t, flux_point_t
     implicit none
     private
-    public :: cylinder_t, relabeled_t, rippled_t, twisted_t
+    public :: cylinder_t, relabeled_t, rippled_t, twisted_t, slid_t
     !> Straight periodic cylinder x = (a rho cos t, a rho sin t, R0 zeta).
     type, extends(flux_equilibrium_t) :: cylinder_t
         real(dp) :: a = 1, r0 = 1
@@ -28,6 +28,15 @@ module ideal_flux_charts
     contains
         procedure :: evaluate => twisted
     end type twisted_t
+    !> The cylinder (profile 1 or 3) in a toroidal angle zeta with geometric angle
+    !> zeta + g, g = k rho sin(theta - nper zeta): lambda = -iota g. Its
+    !> Boozer and Hamada angles are the geometric ones, nu = g.
+    type, extends(cylinder_t) :: slid_t
+        real(dp) :: k = 0.2_dp
+        integer :: nper = 2
+    contains
+        procedure :: evaluate => slid
+    end type slid_t
     !> A chart with two field periods, R = 3 + rho cos t + 0.15 rho cos(t - 2z),
     !> Z = rho sin t - 0.15 rho sin(t - 2z), phi = z; not an equilibrium.
     type, extends(flux_equilibrium_t) :: rippled_t
@@ -45,6 +54,10 @@ contains
         if (self%profile == 1) then
             bz = sqrt(0.25_dp + r*r); bzp = r/bz
             p = 1.5_dp*(cyl_a**2 - r*r); pp = -3*r
+        else if (self%profile == 3) then
+            ! Uniform current without pressure: Btheta = r, Bz^2 = 9 - 2 r^2.
+            bz = sqrt(9 - 2*r*r); bzp = -2*r/bz
+            p = 0; pp = 0
         else
             bz = 1; bzp = 0; p = 0.3_dp; pp = 0
         end if
@@ -58,7 +71,7 @@ contains
         ! psi' = a r Bz, iota = R0 Btheta/(r Bz) in rho; zeta = z/R0.
         point%psi1 = cyl_a*r*bz
         point%psi2 = cyl_a**2*(bz + r*bzp)
-        if (self%profile == 1) then
+        if (self%profile /= 2) then
             point%iota = cyl_r0/bz
             point%iota1 = -cyl_a*cyl_r0*bzp/bz**2
         else
@@ -124,7 +137,46 @@ contains
         point%lam = [self%k*rho**2*c, -self%nper*self%k*rho**2*c, 2*self%k*rho*c, &
             -self%k*rho**2*sn, self%nper*self%k*rho**2*sn, &
             -2*self%nper*self%k*rho*c, -self%nper**2*self%k*rho**2*sn]
+        point%lam0 = [self%k*rho**2*sn, 2*self%k*rho*sn, 2*self%k*sn]
     end subroutine twisted
+
+    subroutine slid(self, rho, theta, zeta, point)
+        class(slid_t), intent(in) :: self
+        real(dp), intent(in) :: rho, theta, zeta
+        type(flux_point_t), intent(out) :: point
+        real(dp) :: g, gu(3), guu(3, 3), xz(3), sn, c, kk, io, io1, io2, r, bz, bzp, &
+            bzpp
+        integer :: u, v, nn
+        kk = self%k; nn = self%nper
+        sn = sin(theta - nn*zeta); c = cos(theta - nn*zeta)
+        g = kk*rho*sn
+        gu = [kk*sn, kk*rho*c, -nn*kk*rho*c]
+        guu(1, :) = [0.0_dp, kk*c, -nn*kk*c]
+        guu(2, :) = [kk*c, -kk*rho*sn, nn*kk*rho*sn]
+        guu(3, :) = [-nn*kk*c, nn*kk*rho*sn, -nn**2*kk*rho*sn]
+        call cylinder(self, rho, theta, zeta + g, point)
+        xz = point%xu(:, 3)
+        point%xu(:, 1) = point%xu(:, 1) + xz*gu(1)
+        point%xu(:, 2) = point%xu(:, 2) + xz*gu(2)
+        point%xu(:, 3) = xz*(1 + gu(3))
+        do v = 1, 3
+            do u = 1, 3
+                point%xuu(:, u, v) = point%xuu(:, u, v) + xz*guu(u, v)
+            end do
+        end do
+        ! iota = R0/Bz: iota'' = -a^2 R0 (Bz''/Bz^2 - 2 Bz'^2/Bz^3).
+        r = self%a*rho
+        if (self%profile == 3) then
+            bz = sqrt(9 - 2*r*r); bzp = -2*r/bz; bzpp = -2/bz - 4*r*r/bz**3
+        else
+            bz = sqrt(0.25_dp + r*r); bzp = r/bz; bzpp = 1/bz - r*r/bz**3
+        end if
+        io = point%iota; io1 = point%iota1
+        io2 = -self%a**2*self%r0*(bzpp/bz**2 - 2*bzp**2/bz**3)
+        point%lam = -[io*gu(2), io*gu(3), io1*gu(2) + io*guu(2, 1), io*guu(2, 2), &
+            io*guu(2, 3), io1*gu(3) + io*guu(3, 1), io*guu(3, 3)]
+        point%lam0 = -[io*g, io1*g + io*gu(1), io2*g + 2*io1*gu(1) + io*guu(1, 1)]
+    end subroutine slid
 
     subroutine rippled(self, rho, theta, zeta, point)
         class(rippled_t), intent(in) :: self
