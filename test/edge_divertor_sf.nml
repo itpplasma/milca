@@ -29,10 +29,10 @@
   kappa = 1.7
   delta = 0.65
   q95 = 4
-  wall_r = 1.00, 1.55, 1.85, 2.35, 2.35, 1.00, 1.00
-  wall_z = -1.20, -1.20, -1.20, -0.60, 1.10, 1.10, -0.20
-  wall_tag = 2, 3, 1, 1, 1, 1, 4
-  tag_names = 'wall', 'target_lower', 'target_outer', 'target_inner'
+  wall_r = 1.00, 1.55, 1.85, 2.35, 2.35, 1.60, 1.00
+  wall_z = -1.20, -1.20, -1.20, -0.60, 1.10, 1.10, 1.10
+  wall_tag = 2, 3, 1, 1, 1, 5, 4
+  tag_names = 'wall', 'target_lower', 'target_outer', 'target_inner', 'target_upper'
   target_ds_m = 0.005
   mesh_nphi = 360
 /
