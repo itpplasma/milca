@@ -506,14 +506,36 @@ target_sources(milca_core PRIVATE src/core/newton_certificate.f90)
 target_sources(milca_core PRIVATE src/edge/species.f90 src/edge/reactions.f90
     src/edge/rate_table.f90 src/edge/surfaces.f90
     src/generated/milca_edge_background_leaves.f90 src/edge/background.f90
-    src/edge/background_wall.f90)
+    src/edge/background_wall.f90
+    src/generated/milca_edge_atomic_leaves.f90 src/edge/atomic_data.f90
+    src/edge/atomic_fits.f90 src/edge/atomic_readers.f90)
 set_source_files_properties(src/generated/milca_edge_background_leaves.f90
+    src/generated/milca_edge_atomic_leaves.f90
     PROPERTIES COMPILE_OPTIONS "-Wno-unused-dummy-argument")
-foreach(edge_test edge_reactions edge_rate_table edge_surfaces edge_background)
+foreach(edge_test edge_reactions edge_rate_table edge_surfaces edge_background
+        edge_atomic_fits edge_atomic_readers)
     add_executable(test_${edge_test} test/test_${edge_test}.f90)
     target_link_libraries(test_${edge_test} PRIVATE milca_core)
     add_test(NAME ${edge_test} COMMAND test_${edge_test})
 endforeach()
+# Atomic-data tiers (docs/edge-physics.md): the fetched default data
+# (tools/fetch_atomic_data.sh, MILCA_ATOMIC_DATA_DIR) and a user-supplied
+# directory (MILCA_ATOMIC_DATA_USER); each test skips when its data is absent.
+foreach(edge_test edge_atomic_default edge_atomic_user)
+    add_executable(test_${edge_test} test/test_${edge_test}.f90)
+    target_link_libraries(test_${edge_test} PRIVATE milca_core)
+    add_test(NAME ${edge_test} COMMAND test_${edge_test})
+    set_tests_properties(${edge_test} PROPERTIES SKIP_RETURN_CODE 77)
+endforeach()
+option(MILCA_FETCH_ATOMIC_DATA
+    "Fetch the open default atomic data set (about 0.5 GB download) at configure time" OFF)
+if(MILCA_FETCH_ATOMIC_DATA)
+    execute_process(COMMAND ${CMAKE_SOURCE_DIR}/tools/fetch_atomic_data.sh
+        RESULT_VARIABLE milca_atomic_fetch_result)
+    if(NOT milca_atomic_fetch_result EQUAL 0)
+        message(FATAL_ERROR "tools/fetch_atomic_data.sh failed")
+    endif()
+endif()
 add_executable(test_resonant_surface_certificate test/test_resonant_surface_certificate.f90)
 target_link_libraries(test_resonant_surface_certificate PRIVATE milca)
 add_test(NAME resonant_surface_certificate COMMAND test_resonant_surface_certificate)
@@ -2493,6 +2515,14 @@ if(MILCA_FORTSYM_BUILD)
         -DEXPECTED=${CMAKE_SOURCE_DIR}/src/generated/milca_edge_torus_orbit_leaves.f90
         -DWORK=${CMAKE_BINARY_DIR}/edge-torus-orbit-regeneration
         -DLEAF=milca_edge_torus_orbit_leaves.f90
+        -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
+    add_executable(gen_edge_atomic gen/gen_edge_atomic.f90)
+    target_link_libraries(gen_edge_atomic PRIVATE milca_gen_support)
+    add_test(NAME edge_atomic_leaf_regeneration COMMAND ${CMAKE_COMMAND}
+        -DGENERATOR=$<TARGET_FILE:gen_edge_atomic>
+        -DEXPECTED=${CMAKE_SOURCE_DIR}/src/generated/milca_edge_atomic_leaves.f90
+        -DWORK=${CMAKE_BINARY_DIR}/edge-atomic-regeneration
+        -DLEAF=milca_edge_atomic_leaves.f90
         -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
     add_executable(gen_beliaev_budker gen/gen_beliaev_budker.f90)
     target_link_libraries(gen_beliaev_budker PRIVATE milca_gen_support)
