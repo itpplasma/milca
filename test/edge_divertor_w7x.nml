@@ -20,7 +20,7 @@
 /
 &geometry
   kind = 'coils'
-  coil_file = 'data/simsopt/W7-X.dat'
+  coil_file = 'simsopt/W7-X.dat'
   coil_currents = 1620000, 1620000, 1620000, 1620000, 1620000, 0, 0
   coil_points = 160
   field_periods = 5

@@ -126,7 +126,10 @@ contains
         real(dp), allocatable :: c(:, :, :)
         integer :: i
         call coil_fourier_read(trim(data_dir)//'/W7-X.dat', c, status)
-        if (status /= 0) return
+        if (status /= 0) then
+            print '(a)', 'SKIP: no W7-X.dat in '//trim(data_dir)//' (tools/fetch_coil_data.sh)'
+            stop 77
+        end if
         call coil_fourier_expand(c, [(1.62e6_dp, i=1, 5), 0.0_dp, 0.0_dp], 160, 5, .true., &
             f%coils, f%current, status)
         f%periods = 5

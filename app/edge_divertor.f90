@@ -48,8 +48,8 @@ program edge_divertor_main
     integer :: wall_tag(nmax) = 1, mesh_nphi = 360
     character(len=16) :: tag_names(8) = ''
     ! coils: Fourier coil file, base currents [A], points per coil, field
-    ! periods and stellarator symmetry (a relative path is relative to the
-    ! case file); currents scaled to |B| = b_axis_t on
+    ! periods and stellarator symmetry (a relative path is looked up next to
+    ! the case file, then in MILCA_COIL_DATA_DIR); currents scaled to |B| = b_axis_t on
     ! the magnetic axis at phi = 0 (found from axis_guess_m) if positive;
     ! field grid nodes (R, phi per period, Z) over field_box_m (R1, R2, Z1, Z2)
     character(len=256) :: coil_file = ''
@@ -223,15 +223,27 @@ contains
         end if
     end subroutine setup_coils
 
-    ! A relative path is taken relative to the directory of the case file.
+    ! A relative path names a file next to the case file or, if there is
+    ! none, in MILCA_COIL_DATA_DIR (default ~/.cache/milca/coil-data, filled
+    ! by tools/fetch_coil_data.sh).
     function relative_to_case(path) result(full)
         character(*), intent(in) :: path
         character(len=:), allocatable :: full
-        integer :: k
+        character(len=1024) :: dir
+        integer :: k, n
+        logical :: there
         full = trim(path)
         if (full(1:1) == '/') return
         k = index(run%config_path, '/', back=.true.)
-        if (k > 0) full = run%config_path(1:k)//full
+        if (k > 0) full = run%config_path(1:k)//trim(path)
+        inquire (file=full, exist=there)
+        if (there) return
+        call get_environment_variable('MILCA_COIL_DATA_DIR', dir, n)
+        if (n == 0) then
+            call get_environment_variable('HOME', dir, n)
+            dir = trim(dir)//'/.cache/milca/coil-data'
+        end if
+        full = trim(dir)//'/'//trim(path)
     end function relative_to_case
 
     ! Closed wall: the polygon revolved about z; target segments (tag > 1)
