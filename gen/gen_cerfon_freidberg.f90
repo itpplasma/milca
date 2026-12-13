@@ -1,7 +1,9 @@
 program gen_cerfon_freidberg
     ! Cerfon & Freidberg, Phys. Plasmas 17, 032502 (2010),
     ! doi:10.1063/1.3328818, eqs. (5), (6), (8). x=R/R0>0, y=Z/R0.
-    ! This is the up-down symmetric family, including logarithmic terms.
+    ! cerfon_freidberg_jet is the up-down symmetric family, including
+    ! logarithmic terms; cerfon_freidberg_jet12 adds the five odd-in-y
+    ! homogeneous solutions of the up-down asymmetric family.
     use fortsym_expr, only: expr_t, sym, log, operator(+), operator(-), &
         operator(*), operator(/), operator(**)
     use fortsym_diff, only: diff
@@ -13,7 +15,8 @@ program gen_cerfon_freidberg
     type(engine_result_t) :: identity
     type(leaf_writer_t) :: w
     type(expr_t) :: x, y, a, c(7), basis(7), particular, psi, jet(6), residual
-    character(2) :: name
+    type(expr_t) :: odd(5), d(5), psi12, jet12(6)
+    character(3) :: name
     integer :: i
     engine = make_native_engine()
     x = sym('x'); y = sym('y'); a = sym('a')
@@ -30,7 +33,7 @@ program gen_cerfon_freidberg
     psi = particular
     do i = 1, 7
         write (name, '(a,i1)') 'c', i
-        c(i) = sym(name)
+        c(i) = sym(trim(name))
         psi = psi + c(i)*basis(i)
         residual = diff(diff(basis(i), x), x) - diff(basis(i), x)/x &
             + diff(diff(basis(i), y), y)
@@ -52,7 +55,26 @@ program gen_cerfon_freidberg
     call w%emit('cerfon_freidberg_jet', &
         [character(2) :: 'x', 'y', 'a', 'c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7'], &
         [character(3) :: 'psi', 'px', 'py', 'pxx', 'pxy', 'pyy'], jet, ad=.true.)
+    odd(1) = y
+    odd(2) = y*x**2
+    odd(3) = y**3 - 3*y*x**2*log(x)
+    odd(4) = 3*y*x**4 - 4*y**3*x**2
+    odd(5) = 8*y**5 - 45*y*x**4 - 80*y**3*x**2*log(x) + 60*y*x**4*log(x)
+    psi12 = psi
+    do i = 1, 5
+        write (name, '(a,i0)') 'c', i + 7
+        d(i) = sym(trim(name))
+        psi12 = psi12 + d(i)*odd(i)
+        residual = diff(diff(odd(i), x), x) - diff(odd(i), x)/x + diff(diff(odd(i), y), y)
+        identity = engine%zero_test(residual)
+        if (identity%verdict /= VERDICT_TRUE) error stop 'odd homogeneous GS identity'
+    end do
+    jet12 = [psi12, diff(psi12, x), diff(psi12, y), diff(diff(psi12, x), x), &
+        diff(diff(psi12, x), y), diff(diff(psi12, y), y)]
+    call w%emit('cerfon_freidberg_jet12', &
+        [character(3) :: 'x', 'y', 'a', 'c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7', 'c8', 'c9', &
+        'c10', 'c11', 'c12'], [character(3) :: 'psi', 'px', 'py', 'pxx', 'pxy', 'pyy'], jet12)
     call w%line('end module milca_cerfon_freidberg_leaves')
     call w%close()
-    print '(a)', 'Cerfon-Freidberg: eight exact GS identities PASS (no probes)'
+    print '(a)', 'Cerfon-Freidberg: thirteen exact GS identities PASS (no probes)'
 end program
