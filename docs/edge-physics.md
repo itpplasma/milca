@@ -354,12 +354,25 @@ Results are the largest absolute difference in $f$ unless stated.
 | `edge_charge_state_three_level` | elimination of (3) for $Z = 2$ | $6\times10^{-14}$ |
 | `edge_charge_state_coronal_limit` | (2), carbon at 30 eV | $\max_k\lvert f_k - f_{{\rm cor},k}\rvert$ falls by 100.3 from $n_e\tau = 10^{20}$ to $10^{22}$ s m⁻³ |
 | `edge_charge_state_tangent` | central differences in $T_e$ | $2\times10^{-10}$ relative |
-| `edge_charge_state_carbon` | Table 3A of [Shull and van Steenberg 1982][sv1982], p. 99 | 46 entries with $f \ge 0.1$: $\lvert\Delta\log_{10}f\rvert \le 0.024$ |
+| `edge_charge_state_carbon` | Table 3A of [Shull and van Steenberg 1982][sv1982], p. 99 | 107 of 113 entries within the bound (5) |
 | `dk_surface_prescribed_charge_states` | separate prescribed solves of C4+, C5+, C6+ | flux $3\times10^{-8}$ relative |
 
-Table 3A prints $-\log_{10}f$ with two decimals. The coronal carbon
-fractions from the Table 2 fits agree to that precision, except for C I at
-$\log_{10}(T/{\rm K}) \le 4.2$, which differs by up to 0.024. With the
+The paper states no accuracy of its fits, so the bound of each Table 3A
+entry follows from the printed precision of both tables: half the last
+digit of $-\log_{10}f$ plus the change of the computed $-\log_{10}f_k$ when
+each Table 2 coefficient $c$, printed with three significant digits, moves
+by half its last digit $\delta c$,
+
+$$b_k = 0.005 + \sum_c \max_\pm\big\lvert\log_{10}f_k(c\pm\delta c) - \log_{10}f_k(c)\big\rvert. \tag{5}$$
+
+$b_k$ lies between 0.005 and 0.027. The six C I and C II entries at
+$\log_{10}(T/{\rm K}) \le 4.2$ are checked separately: there carbon is
+almost all C I and C II, and both entries measure the ratio $S_0/\alpha_0$.
+Table 3A puts this ratio 6–11 % above the Table 2 fits, and four of the
+entries exceed (5) by up to 0.016. The C I ionization of Table 2 is a fit of
+Eq. 1 to the Lotz (1967) rates (p. 95), given without accuracy. The test
+requires the deviations to have the sign of a larger tabulated ratio and the
+C III entries at these temperatures to meet (5). With the
 CollisionDB ionization (D110737–D110742) instead, C4+ holds 18 % at 100 eV
 against 9 % with the Shull and van Steenberg rates. The two ionization data
 sets differ by up to a factor 2 between 5 eV and 1 keV.
