@@ -102,7 +102,12 @@ endforeach()
 foreach(check solovev q95 torus gc mesh balance)
     milca_test_labels(edge_divertor_${check} fast CLASSES continuum TARGETS test_edge_divertor)
 endforeach()
+foreach(check loop snowflake split xdivertor superx)
+    milca_test_labels(edge_divertor_shapes_${check} fast CLASSES equilibrium
+        TARGETS test_edge_divertor_shapes)
+endforeach()
 milca_test_labels(edge_divertor_sn_app fast CLASSES apps TARGETS edge_divertor)
+milca_test_labels(edge_divertor_sf_app slow CLASSES apps TARGETS edge_divertor)
 milca_test_labels(edge_divertor_w7x_app slow CLASSES apps TARGETS edge_divertor)
 foreach(check loop wire symmetry)
     milca_test_labels(edge_coils_${check} fast CLASSES equilibrium TARGETS test_edge_coils)
@@ -428,6 +433,8 @@ if(MILCA_FORTSYM_BUILD)
         TARGETS gen_edge_atomic)
     milca_test_labels(edge_divertor_leaf_regeneration fast CLASSES core
         TARGETS gen_edge_divertor)
+    milca_test_labels(edge_loop_leaf_regeneration fast CLASSES core
+        TARGETS gen_edge_loop)
     milca_test_labels(fusion_reactivity_leaf_regeneration fast CLASSES quantum
         TARGETS gen_fusion_reactivity)
     milca_test_labels(radiation_reaction_leaf_regeneration fast CLASSES quantum

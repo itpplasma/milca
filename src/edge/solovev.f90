@@ -9,13 +9,15 @@
 !> tangent and the curvatures of Cerfon and Freidberg (2010), Eq. (11), and
 !> through the X-points, where grad psi = 0. A single null has the smooth
 !> upper point (1 - delta eps, kappa eps); a double null has a second X-point
-!> on psi = psi_up (0: connected, otherwise disconnected).
+!> on psi = psi_up (0: connected, otherwise disconnected). Circular coils
+!> add their vacuum flux mu0 I r0 g (milca_edge_loop_leaves) to Psi.
 module milca_edge_solovev
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use fortnum_linalg, only: dense_solve
     use milca_edge_field, only: edge_field_t, FIELD_OK, FIELD_OUTSIDE
     use milca_cerfon_freidberg_leaves, only: cerfon_freidberg_jet12
     use milca_edge_divertor_leaves, only: solovev_cart
+    use milca_edge_loop_leaves, only: loop_jet
     implicit none
     private
     public :: edge_solovev_t, solovev_fit, solovev_jet, solovev_null, solovev_q, &
@@ -27,9 +29,12 @@ module milca_edge_solovev
 
     !> r0 [m], b0 [T] at r0, psi0 [Wb/rad], A and the coefficients c; axis
     !> and primary X-point in (R, Z) [m] and the normalised flux there.
+    !> coil(:, k) = (R/r0, Z/r0, mu0 I r0/psi0) of circular coil k, so that
+    !> the coil currents scale with psi0.
     type, extends(edge_field_t) :: edge_solovev_t
         real(dp) :: r0 = 1.65_dp, b0 = 2.5_dp, psi0 = 1, a = 0
         real(dp) :: c(12) = 0
+        real(dp), allocatable :: coil(:, :)
         real(dp) :: axis(2) = 0, xpoint(2) = 0, psi_axis = 0, psi_x = 0
     contains
         procedure :: eval => solovev_eval
@@ -45,6 +50,16 @@ contains
         call cerfon_freidberg_jet12(p(1), p(2), sv%a, sv%c(1), sv%c(2), sv%c(3), sv%c(4), &
             sv%c(5), sv%c(6), sv%c(7), sv%c(8), sv%c(9), sv%c(10), sv%c(11), sv%c(12), &
             jet(1), jet(2), jet(3), jet(4), jet(5), jet(6))
+        if (.not. allocated(sv%coil)) return
+        block
+            real(dp) :: g(6)
+            integer :: k
+            do k = 1, size(sv%coil, 2)
+                call loop_jet(p(1), p(2), sv%coil(1, k), sv%coil(2, k), g(1), g(2), g(3), &
+                    g(4), g(5), g(6))
+                jet = jet + sv%coil(3, k)*g
+            end do
+        end block
     end subroutine solovev_jet
 
     subroutine solovev_eval(self, x, b, status, jac)

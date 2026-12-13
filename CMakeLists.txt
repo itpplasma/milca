@@ -516,10 +516,11 @@ target_sources(milca_core PRIVATE src/edge/species.f90 src/edge/reactions.f90
 target_sources(milca_core PRIVATE src/generated/milca_edge_divertor_leaves.f90
     src/generated/milca_cerfon_freidberg_leaves.f90 src/edge/field.f90 src/edge/solovev.f90
     src/edge/targets.f90 src/edge/fieldline.f90 src/edge/background_3d.f90
-    src/edge/grid_field.f90 src/edge/plates.f90)
+    src/edge/grid_field.f90 src/edge/plates.f90 src/generated/milca_edge_loop_leaves.f90
+    src/edge/divertor_coils.f90)
 set_source_files_properties(src/generated/milca_edge_background_leaves.f90
     src/generated/milca_edge_atomic_leaves.f90 src/generated/milca_edge_divertor_leaves.f90
-    src/generated/milca_cerfon_freidberg_leaves.f90
+    src/generated/milca_cerfon_freidberg_leaves.f90 src/generated/milca_edge_loop_leaves.f90
     PROPERTIES COMPILE_OPTIONS "-Wno-unused-dummy-argument")
 foreach(edge_test edge_reactions edge_rate_table edge_surfaces edge_background
         edge_atomic_fits edge_atomic_readers)
@@ -1604,6 +1605,11 @@ foreach(check solovev q95 torus gc mesh balance)
     set_tests_properties(edge_divertor_${check} PROPERTIES PROCESSORS 8
         ENVIRONMENT "OMP_NUM_THREADS=8")
 endforeach()
+add_executable(test_edge_divertor_shapes test/test_edge_divertor_shapes.f90)
+target_link_libraries(test_edge_divertor_shapes PRIVATE milca)
+foreach(check loop snowflake split xdivertor superx)
+    add_test(NAME edge_divertor_shapes_${check} COMMAND test_edge_divertor_shapes ${check})
+endforeach()
 add_executable(test_edge_wall_torus test/test_edge_wall_torus.f90)
 target_link_libraries(test_edge_wall_torus PRIVATE milca_continuum)
 foreach(check invariants balance slab_limit trapped b1_spline b1_energy flow_kick
@@ -2572,6 +2578,14 @@ if(MILCA_FORTSYM_BUILD)
         -DWORK=${CMAKE_BINARY_DIR}/edge-divertor-regeneration
         -DLEAF=milca_edge_divertor_leaves.f90
         -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
+    add_executable(gen_edge_loop gen/gen_edge_loop.f90)
+    target_link_libraries(gen_edge_loop PRIVATE milca_gen_support)
+    add_test(NAME edge_loop_leaf_regeneration COMMAND ${CMAKE_COMMAND}
+        -DGENERATOR=$<TARGET_FILE:gen_edge_loop>
+        -DEXPECTED=${CMAKE_SOURCE_DIR}/src/generated/milca_edge_loop_leaves.f90
+        -DWORK=${CMAKE_BINARY_DIR}/edge-loop-regeneration
+        -DLEAF=milca_edge_loop_leaves.f90
+        -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
     add_executable(gen_edge_atomic gen/gen_edge_atomic.f90)
     target_link_libraries(gen_edge_atomic PRIVATE milca_gen_support)
     add_test(NAME edge_atomic_leaf_regeneration COMMAND ${CMAKE_COMMAND}
@@ -2900,6 +2914,11 @@ add_test(NAME edge_divertor_sn_app COMMAND edge_divertor
     --config ${CMAKE_SOURCE_DIR}/test/edge_divertor_sn_small.nml
     WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
 set_tests_properties(edge_divertor_sn_app PROPERTIES PROCESSORS 8
+    ENVIRONMENT "OMP_NUM_THREADS=8")
+add_test(NAME edge_divertor_sf_app COMMAND edge_divertor
+    --config ${CMAKE_SOURCE_DIR}/test/edge_divertor_sf_small.nml
+    WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+set_tests_properties(edge_divertor_sf_app PROPERTIES PROCESSORS 8
     ENVIRONMENT "OMP_NUM_THREADS=8")
 add_test(NAME edge_divertor_w7x_app COMMAND bash -c "\"$1\" --or-skip && exec \"$2\" --config \"$3\""
     _ ${CMAKE_SOURCE_DIR}/tools/fetch_coil_data.sh $<TARGET_FILE:edge_divertor>
