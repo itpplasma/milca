@@ -476,7 +476,7 @@ iterations per drive (`dk_surface_prescribed_coupled_fine`,
 Open: the inductive drive of the deuterium with trace W reaches a true
 residual of 2e-10 and no further, at every cycle length up to 800.
 
-#### Thermal-force benchmark B13 (disputed)
+#### Thermal-force benchmark B13 (start-up transient of the Monte Carlo)
 
 Case: trace W4+ in the circular tokamak of Homma et al. (2016), major radius
 \(R_0 = 3\) m, \(B_0 = 3\) T, poloidal field of a line current \(I_2 = 1.2\)
@@ -547,10 +547,32 @@ nc}\) grows about as \(r^4\).
   impurity slowing-down rate (\(3.8\times10^3\) s⁻¹). The local solve
   assumes \(n_1 \ll n\).
 
-The cause of the difference between the local steady flux (MILCA and the
-ratio above) and the Monte Carlo cloud is open. It is not resolution and not
-the coupled solve, which the prescribed result does not use. A Monte Carlo
-run with an impurity gradient length well above 2.7 cm decides it.
+The difference between the local steady flux and the Monte Carlo cloud is
+a start-up transient of the Monte Carlo runs, probable but not yet shown
+within the Monte Carlo error. The ions start as an isotropic Maxwellian,
+uniform in poloidal angle, without the neoclassical structure, and the 10–40
+ms window lies inside the time it takes to form. Full-orbit runs with a
+Gaussian start of width 0.10 m, a tenth of the gradients (linear response)
+and 120 ms, split into the parts driven by the background flow and by its
+heat flux, compared with the radial model at the same start (m/s):
+
+| window (ms) | 10–20 | 20–30 | 30–40 | 40–60 | 60–90 | 90–120 |
+|---|---|---|---|---|---|---|
+| flow part, model | −0.265 | −0.277 | −0.289 | −0.303 | −0.317 | −0.320 |
+| flow part, Monte Carlo | −0.242 | −0.291 | −0.247 | −0.264 | −0.307 | −0.326 |
+| heat-flux part, model | 0.417 | 0.453 | 0.488 | 0.533 | 0.579 | 0.590 |
+| heat-flux part, Monte Carlo | 0.298 | 0.342 | 0.375 | 0.413 | 0.460 | 0.568 |
+| spreading 0.5 dσ²/dt (m²/s), model | 0.113 | 0.122 | 0.129 | 0.137 | 0.141 | 0.135 |
+| spreading, Monte Carlo | 0.079 | 0.093 | 0.101 | 0.109 | 0.130 | 0.150 |
+
+- The flow part agrees from the start within the scatter of the windows.
+- The heat-flux part of the Monte Carlo grows from 71 % to 96 % of the
+  model, and its spreading rate from 0.70 to 1.11 of the model, so the
+  thermal-force response and the diffusion form on a time of order 100 ms.
+- MILCA's heat-flux part equals the independently computed ratio above
+  times the classical thermal-force velocity, so the local result is not in
+  question. A Monte Carlo start that carries the neoclassical structure, or
+  a fit window after the transient, closes the case.
 
 Sources: Y. Homma et al., Nucl. Fusion 56, 036009 (2016), Eqs. 12–17, 27.
 
