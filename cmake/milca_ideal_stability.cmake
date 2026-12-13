@@ -47,10 +47,11 @@ if(TARGET milca_gen_support)
         TIMEOUT 600 LABELS "mhd;stability")
 endif()
 target_sources(milca_mhd PRIVATE src/mhd/ideal_flux.f90 src/mhd/ideal_flux_tokamak.f90
-    src/mhd/ideal_mercier.f90 src/mhd/nested_flux.f90)
-add_executable(test_ideal_flux test/test_ideal_flux.f90
-    test/support/ideal_flux_charts.f90)
-target_link_libraries(test_ideal_flux PRIVATE milca_mhd)
+    src/mhd/ideal_mercier.f90 src/mhd/nested_flux.f90 src/mhd/ideal_families.f90)
+add_library(milca_ideal_flux_charts STATIC test/support/ideal_flux_charts.f90)
+target_link_libraries(milca_ideal_flux_charts PUBLIC milca_mhd)
+add_executable(test_ideal_flux test/test_ideal_flux.f90)
+target_link_libraries(test_ideal_flux PRIVATE milca_ideal_flux_charts)
 foreach(case leaves kink uniform family energy spectrum mercier)
     add_test(NAME ideal_flux_${case} COMMAND test_ideal_flux ${case})
 endforeach()
@@ -71,6 +72,54 @@ set_tests_properties(nested_flux_field nested_flux_well
 add_test(NAME nested_flux_study COMMAND test_nested_flux study)
 set_tests_properties(nested_flux_study PROPERTIES TIMEOUT 3600 PROCESSORS 16
     LABELS "mhd;stability;slow" ENVIRONMENT "OMP_NUM_THREADS=16;OPENBLAS_NUM_THREADS=1")
+# Mode families of 3D equilibria and VMEC wout input (docs/stability.md,
+# stage S3).
+add_library(milca_ideal_vmec src/import/ideal_flux_vmec.f90)
+target_link_libraries(milca_ideal_vmec PUBLIC milca_mhd milca_importers)
+add_executable(test_ideal_families test/test_ideal_families.f90)
+target_link_libraries(test_ideal_families PRIVATE milca_ideal_vmec milca_ideal_flux_charts)
+foreach(case count harmonics cylinder vmec_chart twisted hard_core)
+    add_test(NAME ideal_families_${case} COMMAND test_ideal_families ${case}
+        WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+endforeach()
+set_tests_properties(ideal_families_count ideal_families_harmonics
+    ideal_families_cylinder ideal_families_vmec_chart ideal_families_twisted
+    ideal_families_hard_core
+    PROPERTIES TIMEOUT 300 PROCESSORS 4 LABELS "mhd;stability;fast"
+    ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
+add_executable(test_stellarator_benchmarks test/test_stellarator_benchmarks.f90)
+target_link_libraries(test_stellarator_benchmarks PRIVATE milca_ideal_vmec)
+# Inward-shifted LHD of Nakamura et al. (1995) on VMEC++ equilibria
+# (benchmarks/stellarator-stability). Registered when VMEC++'s vmec_standalone
+# (cache variable MILCA_VMECPP) and Python with h5py and netCDF4 are found.
+find_program(MILCA_VMECPP vmec_standalone)
+find_package(Python3 COMPONENTS Interpreter QUIET)
+if(MILCA_VMECPP AND Python3_FOUND)
+    execute_process(COMMAND ${Python3_EXECUTABLE} -c "import h5py, netCDF4"
+        RESULT_VARIABLE milca_lhd_python OUTPUT_QUIET ERROR_QUIET)
+    if(milca_lhd_python EQUAL 0)
+        set(lhd_dir ${CMAKE_BINARY_DIR}/stellarator-lhd)
+        add_test(NAME stellarator_lhd_equilibria COMMAND ${CMAKE_COMMAND}
+            -DPYTHON=${Python3_EXECUTABLE} -DVMECPP=${MILCA_VMECPP}
+            -DSCRIPT=${CMAKE_SOURCE_DIR}/benchmarks/stellarator-stability/lhd_vmecpp.py
+            -DWORK=${lhd_dir}
+            -P ${CMAKE_SOURCE_DIR}/benchmarks/stellarator-stability/lhd_equilibria.cmake)
+        set_tests_properties(stellarator_lhd_equilibria PROPERTIES
+            FIXTURES_SETUP lhd_wout TIMEOUT 1800 PROCESSORS 8
+            LABELS "mhd;stability;slow")
+        add_test(NAME stellarator_lhd_field COMMAND test_stellarator_benchmarks
+            field ${lhd_dir}/wout_lhd_II_3.86.nc)
+        add_test(NAME stellarator_lhd_mercier COMMAND test_stellarator_benchmarks
+            mercier ${lhd_dir}/wout_lhd_II_3.86.nc)
+        add_test(NAME stellarator_lhd_vacuum_family COMMAND test_stellarator_benchmarks
+            family ${lhd_dir}/wout_lhd_II_0.nc n0=2 expect_below=0)
+        set_tests_properties(stellarator_lhd_field stellarator_lhd_mercier
+            stellarator_lhd_vacuum_family PROPERTIES
+            FIXTURES_REQUIRED lhd_wout TIMEOUT 900 PROCESSORS 8
+            LABELS "mhd;stability;slow"
+            ENVIRONMENT "OMP_NUM_THREADS=8;OPENBLAS_NUM_THREADS=1")
+    endif()
+endif()
 add_executable(test_ideal_flux_tokamak test/test_ideal_flux_tokamak.f90)
 target_link_libraries(test_ideal_flux_tokamak PRIVATE milca_mhd)
 foreach(case field invariance mercier)

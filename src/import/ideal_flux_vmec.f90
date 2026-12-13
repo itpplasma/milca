@@ -1,0 +1,151 @@
+module milca_ideal_flux_vmec
+    ! A VMEC wout state as a flux-coordinate equilibrium of milca_ideal_flux
+    ! (docs/stability.md, VMEC input). Chart (rho, theta, zeta) with
+    ! rho = sqrt(s), s the normalised toroidal flux, theta the VMEC poloidal
+    ! angle and zeta the cylindrical angle phi, x = (R cos phi, R sin phi, Z).
+    ! VMEC's field B^theta = Phi_s (iota - lambda_zeta)/sqrt(g_s),
+    ! B^zeta = Phi_s (1 + lambda_theta)/sqrt(g_s), Phi_s = signgs phiedge/(2 pi),
+    ! is the field of milca_ideal_flux with psi' = 2 rho Phi_s.
+    !
+    ! Units: lengths in metres, B in units of B0 = |F|/r0, F the edge value
+    ! of the poloidal-current function (VMEC bvco) and r0 a declared major
+    ! radius, and pressure mu0 p/B0^2 with p in Pa. With mu = 1 and density
+    ! 1 the eigenvalue lambda of milca_ideal_flux is omega^2 rho mu0/B0^2 in
+    ! m^-2, and omega^2/omega_A^2 = lambda r0^2 for omega_A = B0/(r0
+    ! sqrt(mu0 rho)).
+    use, intrinsic :: iso_fortran_env, only: dp => real64
+    use netcdf, only: nf90_open, nf90_close, nf90_inq_varid, nf90_get_var, &
+        NF90_NOWRITE, NF90_NOERR
+    use milca_vmec_state, only: vmec_state_t, vmec_state_read, vmec_state_jet, &
+        spline_moments, radial_spline
+    use milca_ideal_flux, only: flux_equilibrium_t, flux_point_t
+    use milca_ideal_flux_leaves, only: flux_toroidal_chart, flux_straight_angle
+    implicit none
+    private
+    public :: vmec_flux_t, vmec_flux_read
+
+    real(dp), parameter :: twopi = 2*acos(-1.0_dp), mu0 = 4e-7_dp*acos(-1.0_dp)
+
+    type, extends(flux_equilibrium_t) :: vmec_flux_t
+        type(vmec_state_t) :: state
+        !> Use the straight-field-line angle theta* = theta + lambda
+        !> (lambda = 0 in the chart) instead of the VMEC angle.
+        logical :: straight = .false.
+        !> Phi_s in units of B0 m^2, r0 [m], B0 [T].
+        real(dp) :: phis = 0, r0 = 0, b0 = 0
+        !> iota and mu0 p/B0^2 on the full grid with their spline moments.
+        real(dp), allocatable :: iota(:, :), iota_m(:, :), pres(:, :), pres_m(:, :)
+    contains
+        procedure :: evaluate => vmec_evaluate
+    end type vmec_flux_t
+contains
+    subroutine vmec_flux_read(path, r0, eq, status, reason)
+        character(*), intent(in) :: path
+        real(dp), intent(in) :: r0
+        type(vmec_flux_t), intent(out) :: eq
+        integer, intent(out) :: status
+        character(*), intent(out) :: reason
+        integer :: ncid, signgs, ns, id, ok
+        real(dp), allocatable :: bvco(:)
+        call vmec_state_read(path, eq%state, status, reason)
+        if (status /= 0) return
+        status = 1
+        if (.not. (r0 > 0)) then
+            reason = 'r0 must be positive'; return
+        end if
+        ns = eq%state%ns
+        allocate(bvco(ns))
+        if (nf90_open(path, NF90_NOWRITE, ncid) /= NF90_NOERR) then
+            reason = 'cannot open '//trim(path); return
+        end if
+        ok = 0
+        if (nf90_inq_varid(ncid, 'signgs', id) == NF90_NOERR) then
+            if (nf90_get_var(ncid, id, signgs) /= NF90_NOERR) ok = 1
+        else
+            ok = 1
+        end if
+        if (nf90_inq_varid(ncid, 'bvco', id) == NF90_NOERR) then
+            if (nf90_get_var(ncid, id, bvco) /= NF90_NOERR) ok = 1
+        else
+            ok = 1
+        end if
+        id = nf90_close(ncid)
+        if (ok /= 0) then
+            reason = 'wout file without signgs or bvco'; return
+        end if
+        ! bvco lives on the half grid; its edge value by linear extrapolation.
+        eq%r0 = r0
+        eq%b0 = abs(1.5_dp*bvco(ns) - 0.5_dp*bvco(ns - 1))/r0
+        if (.not. (eq%b0 > 0)) then
+            reason = 'vanishing poloidal-current function'; return
+        end if
+        eq%phis = signgs*eq%state%phiedge/(twopi*eq%b0)
+        eq%iota = reshape(eq%state%iotaf, [1, ns])
+        eq%pres = reshape(mu0*eq%state%presf/eq%b0**2, [1, ns])
+        allocate(eq%iota_m(1, ns), eq%pres_m(1, ns))
+        call spline_moments(eq%state%sf, eq%iota(1, :), eq%iota_m(1, :))
+        call spline_moments(eq%state%sf, eq%pres(1, :), eq%pres_m(1, :))
+        status = 0
+    end subroutine vmec_flux_read
+
+    subroutine vmec_evaluate(self, rho, theta, zeta, point)
+        class(vmec_flux_t), intent(in) :: self
+        real(dp), intent(in) :: rho, theta, zeta
+        type(flux_point_t), intent(out) :: point
+        real(dp) :: rj(10), zj(10), lj(10), sr(10), sz(10), v(1), d1(1), d2(1), s, &
+            th, step
+        integer :: it
+        s = rho**2
+        if (self%straight) then
+            ! theta + lambda(rho, theta, zeta) = theta* by Newton from theta*.
+            th = theta
+            do it = 1, 30
+                call vmec_state_jet(self%state, rho, th, zeta, rj, zj, lj)
+                step = (th + lj(1) - theta)/(1 + lj(3))
+                th = th - step
+                if (abs(step) < 1e-14_dp) exit
+            end do
+            call vmec_state_jet(self%state, rho, th, zeta, rj, zj, lj)
+            ! Leaf order f, f_1, f_2, f_3, f_11, f_12, f_22, f_13, f_23, f_33.
+            call flux_straight_angle(rj(1), rj(2), rj(3), rj(4), rj(5), rj(6), rj(8), &
+                rj(7), rj(9), rj(10), zj(2), zj(3), zj(4), zj(5), zj(6), zj(8), &
+                zj(7), zj(9), zj(10), lj(2), lj(3), lj(4), lj(5), lj(6), lj(8), &
+                lj(7), lj(9), lj(10), sr(1), sr(2), sr(3), sr(4), sr(5), sr(6), &
+                sr(7), sr(8), sr(9), sr(10), sz(2), sz(3), sz(4), sz(5), sz(6), &
+                sz(7), sz(8), sz(9), sz(10))
+            lj = 0
+        else
+            call vmec_state_jet(self%state, rho, theta, zeta, rj, zj, lj)
+            ! Jet order of vmec_state_jet: f, f_1, f_2, f_3, f_11, f_12, f_13,
+            ! f_22, f_23, f_33; the leaves take f_22 before f_13.
+            sr = [rj(1:6), rj(8), rj(7), rj(9:10)]
+            sz = [zj(1:6), zj(8), zj(7), zj(9:10)]
+        end if
+        call flux_toroidal_chart(sr(1), sr(2), sr(3), sr(4), sr(5), sr(6), sr(7), &
+            sr(8), sr(9), sr(10), sz(2), sz(3), sz(4), sz(5), sz(6), sz(7), sz(8), &
+            sz(9), sz(10), zeta, 0.0_dp, 0.0_dp, 1.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, &
+            0.0_dp, 0.0_dp, 0.0_dp, &
+            point%xu(1,1), point%xu(2,1), point%xu(3,1), point%xu(1,2), &
+            point%xu(2,2), point%xu(3,2), point%xu(1,3), point%xu(2,3), &
+            point%xu(3,3), &
+            point%xuu(1,1,1), point%xuu(2,1,1), point%xuu(3,1,1), &
+            point%xuu(1,1,2), point%xuu(2,1,2), point%xuu(3,1,2), &
+            point%xuu(1,2,2), point%xuu(2,2,2), point%xuu(3,2,2), &
+            point%xuu(1,1,3), point%xuu(2,1,3), point%xuu(3,1,3), &
+            point%xuu(1,2,3), point%xuu(2,2,3), point%xuu(3,2,3), &
+            point%xuu(1,3,3), point%xuu(2,3,3), point%xuu(3,3,3))
+        point%xuu(:, 2, 1) = point%xuu(:, 1, 2)
+        point%xuu(:, 3, 1) = point%xuu(:, 1, 3)
+        point%xuu(:, 3, 2) = point%xuu(:, 2, 3)
+        point%psi1 = 2*rho*self%phis
+        point%psi2 = 2*self%phis
+        call radial_spline(self%state%sf, self%iota, self%iota_m, s, v, d1, d2)
+        point%iota = v(1); point%iota1 = 2*rho*d1(1)
+        call radial_spline(self%state%sf, self%pres, self%pres_m, s, v, d1, d2)
+        point%p = v(1); point%pp = 2*rho*d1(1)
+        ! lambda_theta, lambda_zeta; d_rho, d_theta, d_zeta of lambda_theta;
+        ! d_rho, d_zeta of lambda_zeta.
+        point%lam = [lj(3), lj(4), lj(6), lj(8), lj(9), lj(7), lj(10)]
+        point%density = 1
+    end subroutine vmec_evaluate
+end module milca_ideal_flux_vmec

@@ -119,6 +119,8 @@ program gen_ideal_flux
     call emit_form_matrix()
     call emit_stream()
     call emit_toroidal_chart()
+    call emit_force()
+    call emit_straight_angle()
     call emit_wrappers()
     call writer%line('end module milca_ideal_flux_leaves')
     call writer%close()
@@ -308,6 +310,97 @@ contains
         call writer%emit('flux_toroidal_chart', an(1:at), on, o)
     end subroutine emit_toroidal_chart
 
+    subroutine emit_force()
+        ! Force residual f = (curl B) x B / mu - grad p of a field with
+        ! g(i,j) = d_j B_i, the pointwise equilibrium error of an imported
+        ! state; curl B_i = eps_ijk d_j B_k.
+        type(expr_t) :: bv(3), gv(3, 3), qv(3), mu, curl(3), o(3)
+        character(8) :: an(16), on(3)
+        do i = 1, 3
+            write(an(i), '(a,i1)') 'b', i; bv(i) = sym(trim(an(i)))
+            write(an(12 + i), '(a,i1)') 'q', i; qv(i) = sym(trim(an(12 + i)))
+            do j = 1, 3
+                write(an(3 + i + 3*(j - 1)), '(a,i1,i1)') 'g', i, j
+                gv(i, j) = sym(trim(an(3 + i + 3*(j - 1))))
+            end do
+            write(on(i), '(a,i1)') 'f', i
+        end do
+        an(16) = 'mu'; mu = sym('mu')
+        curl = [gv(3, 2) - gv(2, 3), gv(1, 3) - gv(3, 1), gv(2, 1) - gv(1, 2)]
+        o = cross(curl, bv)
+        do i = 1, 3
+            o(i) = o(i)/mu - qv(i)
+        end do
+        call writer%emit('flux_force', an, on, o)
+    end subroutine emit_force
+
+    subroutine emit_straight_angle()
+        ! Jets of R and Z in (rho, theta*, zeta), theta* = theta + lambda,
+        ! from their jets and those of lambda in (rho, theta, zeta) at the
+        ! theta that solves theta + lambda = theta*. With D = 1 + lambda_theta
+        ! the angle Theta(rho, theta*, zeta) has Theta_a = (-lambda_rho, 1,
+        ! -lambda_zeta)/D and, from the second derivative of the identity,
+        ! Theta_ab = -lambda_ij J_ia J_jb / D, J the Jacobian of (rho, Theta,
+        ! zeta); then f_a = f_i J_ia and f_ab = f_ij J_ia J_jb + f_theta
+        ! Theta_ab. Outputs in the argument order of flux_toroidal_chart.
+        type(expr_t) :: rr(0:3, 0:3), zz(0:3, 0:3), ll(0:3, 0:3), jm(3, 3), &
+            th(3, 3), dd, o(19)
+        character(8) :: an(29), on(19)
+        integer :: a, b, ii, jj, c, pass
+        at = 0
+        call jets('r', rr, .true., an, at)
+        call jets('z', zz, .false., an, at)
+        call jets('l', ll, .false., an, at)
+        dd = 1 + ll(2, 0)
+        jm = 0*dd
+        jm(1, 1) = 1 + 0*dd; jm(3, 3) = 1 + 0*dd
+        jm(2, 1) = -ll(1, 0)/dd; jm(2, 2) = 1/dd; jm(2, 3) = -ll(3, 0)/dd
+        do b = 1, 3
+            do a = 1, 3
+                th(a, b) = 0*dd
+                do jj = 1, 3
+                    do ii = 1, 3
+                        th(a, b) = th(a, b) - ll(ii, jj)*jm(ii, a)*jm(jj, b)/dd
+                    end do
+                end do
+            end do
+        end do
+        o(1) = rr(0, 0); on(1) = 'sr'
+        c = 1
+        do pass = 1, 2
+            do a = 1, 3
+                c = c + 1
+                if (pass == 1) then
+                    o(c) = rr(1, 0)*jm(1, a) + rr(2, 0)*jm(2, a) + rr(3, 0)*jm(3, a)
+                else
+                    o(c) = zz(1, 0)*jm(1, a) + zz(2, 0)*jm(2, a) + zz(3, 0)*jm(3, a)
+                end if
+                write(on(c), '(a,i1)') merge('sr', 'sz', pass == 1), a
+            end do
+            do b = 1, 3
+                do a = 1, b
+                    c = c + 1
+                    if (pass == 1) then
+                        o(c) = rr(2, 0)*th(a, b)
+                    else
+                        o(c) = zz(2, 0)*th(a, b)
+                    end if
+                    do jj = 1, 3
+                        do ii = 1, 3
+                            if (pass == 1) then
+                                o(c) = o(c) + rr(ii, jj)*jm(ii, a)*jm(jj, b)
+                            else
+                                o(c) = o(c) + zz(ii, jj)*jm(ii, a)*jm(jj, b)
+                            end if
+                        end do
+                    end do
+                    write(on(c), '(a,i1,i1)') merge('sr', 'sz', pass == 1), a, b
+                end do
+            end do
+        end do
+        call writer%emit('flux_straight_angle', an(1:at), on, o)
+    end subroutine emit_straight_angle
+
     subroutine jets(prefix, x, with_value, an, at)
         ! x(u,0) = d_u, x(u,v) = d_u d_v (symmetric), x(0,0) the value.
         character(*), intent(in) :: prefix
@@ -402,6 +495,13 @@ contains
         call writer%line('    real(dp), intent(out) :: c(12,12)')
         call wrapped_call('flux_form_matrix', args)
         call writer%line('end subroutine flux_form_matrix_array')
+        args = args(1:index(args, 'p,gam,mu') - 1)//'mu,f(1),f(2),f(3)'
+        call writer%line('pure subroutine flux_force_array(b, g, q, mu, f)')
+        call writer%line('    use, intrinsic :: iso_fortran_env, only: dp => real64')
+        call writer%line('    real(dp), intent(in) :: b(3), g(3,3), q(3), mu')
+        call writer%line('    real(dp), intent(out) :: f(3)')
+        call wrapped_call('flux_force', args)
+        call writer%line('end subroutine flux_force_array')
         args = ''
         do uu = 1, 3
             do i = 1, 3
