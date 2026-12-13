@@ -1,0 +1,5 @@
+! Small torus B1 background for the application test.
+&edge_background
+  geometry = 'torus', n1 = 6, n2 = 4, n3 = 5, wall_n1 = 4, wall_n2 = 8,
+  r0 = 1.0, qs = 3.0, rho_lcfs = 0.5, r_wall = 0.55
+/
