@@ -270,7 +270,8 @@ labels, so ions that reach an island interior count as core losses.
 - `balance`: every marker ends once; without collisions the energy at the
   ends equals the birth energy to \(10^{-6}\).
 
-`test_edge_coils`:
+`test_edge_coils` (the W7-X checks fetch the coil file first and skip
+when it cannot be fetched):
 
 - `loop`: a 4096-gon of the same area per angle against the
   elliptic-integral field of a circular filament at 12 off-axis points,
@@ -310,8 +311,10 @@ the target width is a few node spacings.
   Plasmas (Cambridge, 2002), Eq. (6.24): guiding-centre equations.
 - simsopt (https://github.com/hiddenSymmetries/simsopt, MIT, commit
   05258a65d5673ae66475fa7eef951bca0e6d123b): W7-X coil file
-  `src/simsopt/configs/W7-X.dat` (copied to `test/data/simsopt/` with its
-  licence), its standard-configuration currents (equal non-planar, zero
+  `src/simsopt/configs/W7-X.dat`, fetched with its SHA-256 by
+  `tools/fetch_coil_data.sh` into `MILCA_COIL_DATA_DIR` (default
+  `~/.cache/milca/coil-data`) and not part of MILCA; its
+  standard-configuration currents (equal non-planar, zero
   planar) and the symmetry expansion of `coils_via_symmetries`.
 - W7-X rotational transform of the standard configuration: T. Andreeva
   et al., Nucl. Fusion 62 (2022), configuration table (\(\iota_0=0.853\) to
