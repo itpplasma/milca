@@ -27,6 +27,7 @@ module ideal_fb_test_field
         procedure :: evaluate => pinch_evaluate
     end type
     type, extends(ideal_frozen_t), public :: solovev_field_t
+        real(dp) :: f = 16
     contains
         procedure :: evaluate => solovev_evaluate
     end type
@@ -98,7 +99,7 @@ contains
         ! The Solov'ev equilibrium of the flux-coordinate oracle
         ! (test_ideal_flux_tokamak, mu0 = 1): psi = (R^2 - 9)^2/8
         ! + R^2 Z^2/(2 kappa^2), kappa = 1.5, p = (1 + 1/kappa^2)(3 - psi),
-        ! F = 16.
+        ! F = 16 (q(0) = F/18); another constant F is again an equilibrium.
         class(solovev_field_t), intent(in) :: field
         real(dp), intent(in) :: point(2)
         real(dp), intent(out) :: chi, chi_gradient(2), b3, pressure
@@ -107,7 +108,7 @@ contains
         r = point(1); z = point(2)
         chi = (r*r - 9)**2/8 + r*r*z*z/(2*k2)
         chi_gradient = [r*(r*r - 9)/2 + r*z*z/k2, r*r*z/k2]
-        b3 = 16/r
+        b3 = field%f/r
         pressure = (1 + 1/k2)*(3 - chi)
     end subroutine
 
@@ -237,7 +238,7 @@ program test_ideal_free_boundary
     real(dp) :: kink_major = 20
     mode = 'derivatives'; degree = 2
     if (command_argument_count() > 0) call get_command_argument(1, mode)
-    if (command_argument_count() > 1) then
+    if (command_argument_count() > 1 .and. mode /= 'fixed_kink_q0') then
         call get_command_argument(2, argument)
         read (argument, *) degree
     end if
@@ -274,6 +275,8 @@ program test_ideal_free_boundary
         call physical_kink()
     case ('fixed_kink')
         call fixed_kink()
+    case ('fixed_kink_q0')
+        call fixed_kink_q0()
     case ('fixed_pinch')
         call fixed_pinch()
     case ('hypotheses')
@@ -745,6 +748,62 @@ contains
         end do
         if (err > 2.5e-3_dp) error stop 'fixed kink eigenvalue'
     end subroutine fixed_kink
+
+    subroutine fixed_kink_q0()
+        ! The Solov'ev of fixed_kink at another q(0) = F/18 (constant F),
+        ! gamma = 5/3, wall at psin = 0.8: unstable count and lowest
+        ! omega^2 in units of omega_A^2 = (F/3)^2/9 on three ring meshes
+        ! packed at rho1 (rho = sqrt(psin/0.8)), for comparison with the
+        ! flux-coordinate oracle and DCON (benchmarks/tokamak-dcon).
+        ! Arguments: q(0), rho1.
+        type(ideal_fb_t) :: fb
+        type(gs_state_t) :: mesh
+        type(cylindrical_chart_t) :: chart
+        type(solovev_field_t) :: field
+        real(dp), parameter :: hmin(3) = [0.02_dp, 0.01_dp, 0.005_dp], &
+            hmax(3) = [0.06_dp, 0.04_dp, 0.015_dp]
+        integer, parameter :: ntheta(3) = [64, 96, 128]
+        real(dp) :: radii(400), lambda, h, r, q0, rho1, wa2, shift
+        integer :: level, st, below, nr
+        call get_command_argument(2, argument); read (argument, *) q0
+        call get_command_argument(3, argument); read (argument, *) rho1
+        field%f = 18*q0
+        wa2 = (field%f/3)**2/9
+        do level = 1, 3
+            nr = 0
+            h = hmin(level); r = rho1
+            do while (r > 1.5_dp*h)
+                nr = nr + 1; radii(nr) = r
+                h = min(hmax(level), 1.25_dp*h); r = r - h
+            end do
+            radii(:nr) = radii(nr:1:-1)
+            h = hmin(level); r = rho1 + h
+            do while (r < 1 - 0.75_dp*h)
+                nr = nr + 1; radii(nr) = r
+                h = min(hmax(level), 1.25_dp*h); r = r + h
+            end do
+            nr = nr + 1; radii(nr) = 1
+            call nested_ring_mesh(solovev_surface, radii(:nr), ntheta(level), 3, &
+                mesh, st)
+            if (st /= 0) error stop 'fixed kink q0: mesh'
+            call ideal_fb_init_fixed(fb, mesh, chart, field, 1, 1, st, mu0=1.0_dp)
+            if (st /= IDEAL_FB_OK) error stop 'fixed kink q0: init'
+            fb%mass_density = 1; fb%adiabatic_index = 5.0_dp/3
+            ! Lowest: the eigenvalue nearest a shift with nothing below it.
+            shift = -1e-3_dp*wa2
+            do
+                call ideal_fb_fixed_mode(fb, 3, shift, lambda, below, st)
+                if (st /= IDEAL_FB_OK) error stop 'fixed kink q0: mode'
+                if (below == 0) exit
+                shift = 2*shift
+            end do
+            call ideal_fb_fixed_mode(fb, 3, -1e-4_dp*wa2, h, below, st)
+            if (st /= IDEAL_FB_OK) error stop 'fixed kink q0: count'
+            print '(a,f7.4,a,i7,a,es14.6,a,i3)', 'fixed kink q0', q0, ' nodes', &
+                fb%plasma%nodes, ' omega^2/omega_A^2', lambda/wa2, &
+                ' count below -1e-4 (both phases)', below
+        end do
+    end subroutine fixed_kink_q0
 
     subroutine fixed_pinch()
         ! Fixed-wall m = 1 kink of the screw pinch (rung R2 of
