@@ -7,7 +7,9 @@ program edge_divertor_main
     ! ('double') X-points; kind 'coils': vacuum field of filament coils
     ! (Fourier coil file with field-period and stellarator symmetry),
     ! interpolated on a grid, with model plates that follow an island
-    ! O-point line, or a closed OBJ vessel. Reads a case file, writes output/edge_divertor.nc
+    ! O-point line, or a closed OBJ vessel; kind 'gs_free': the free-boundary
+    ! Grad-Shafranov flux of a gs_free mesh file, interpolated on a grid.
+    ! Reads a case file, writes output/edge_divertor.nc
     ! and <csv_dir>/<case_id>.csv, <case_id>_lc.csv (connection lengths on
     ! the background grid planes) and <case_id>_summary.csv.
     use, intrinsic :: iso_fortran_env, only: dp => real64, int64
@@ -22,6 +24,8 @@ program edge_divertor_main
     use milca_edge_obj_mesh, only: mesh_add_obj
     use milca_edge_fieldline, only: fieldline_axis, LINE_HIT
     use milca_edge_grid_field, only: edge_grid_field_t, grid_field_build
+    use milca_grad_shafranov, only: gs_state_t
+    use milca_edge_gs_field, only: gs_mesh_read, gs_mesh_grid_field
     use milca_edge_coil_field, only: edge_coil_field_t
     use milca_coil_fourier, only: coil_fourier_read, coil_fourier_expand
     use milca_edge_background, only: b1_t, b1_tube_t, b1_setup, b1_tube, B1_OK
@@ -73,6 +77,10 @@ program edge_divertor_main
         field_box_m(4) = 0
     integer :: coil_points = 160, field_periods = 1, field_nodes(3) = [64, 48, 64]
     logical :: stellsym = .false., expand_coils = .true., field_grid = .true.
+    ! gs_free: mesh file of gs_free (flux measured from the separatrix) with
+    ! B_phi = r0_m b0_t/R, sampled on field_nodes(1) x field_nodes(3) nodes
+    ! of field_box_m, which must lie inside the FEM-BEM interface
+    character(len=256) :: gs_mesh = ''
     ! closed vessel from an OBJ file instead of the revolved polygon, tag
     ! wall_obj_tag, refined to triangles of edges below wall_obj_ds_m
     character(len=256) :: wall_obj = ''
@@ -101,7 +109,7 @@ program edge_divertor_main
         coil_lambda, zero_current, kind, null_kind, r0_m, b0_t, eps, kappa, delta, solovev_a, x_lower, &
         x_upper, psi_up, q95, wall_r, wall_z, wall_tag, tag_names, target_ds_m, mesh_nphi, &
         coil_file, coil_currents, coil_points, field_periods, stellsym, expand_coils, &
-        b_axis_t, axis_guess_m, field_box_m, field_nodes, field_grid, wall_obj, wall_obj_ds_m, &
+        b_axis_t, axis_guess_m, field_box_m, field_nodes, field_grid, gs_mesh, wall_obj, wall_obj_ds_m, &
         wall_obj_tag, plate_guide_m, plate_offset_m, plate_half_width_m, &
         plate_phi_deg, plate_map_periods, plate_nw, plate_nphi, plate_tag
     namelist /acceptance/ rel_tol, mc_sigma
@@ -148,8 +156,11 @@ program edge_divertor_main
         call setup_coils()
         field => gf
         if (.not. field_grid) field => cf
+    case ('gs_free')
+        call setup_gs_free()
+        field => gf
     case default
-        error stop 'edge_divertor: kind is solovev or coils'
+        error stop 'edge_divertor: kind is solovev, coils or gs_free'
     end select
     call setup_mesh()
     b = b1_t(n_sep=density_m3, q_sep=q_sep_w_m2, lambda_n=lambda_n_m, lambda_q=lambda_q_m, &
@@ -285,6 +296,19 @@ contains
                 field_nodes(1), field_nodes(2), field_nodes(3), st)
         end if
     end subroutine setup_coils
+
+    ! Free-boundary flux of gs_free: (B_R, B_phi, B_Z) on the grid nodes,
+    ! B_phi = r0_m b0_t/R; magnetic axis from axis_guess_m.
+    subroutine setup_gs_free()
+        type(gs_state_t) :: gs
+        integer :: st
+        call gs_mesh_read(relative_to_case(gs_mesh), gs, st)
+        if (st /= 0) error stop 'edge_divertor: gs_mesh'
+        call gs_mesh_grid_field(gs, field_box_m, field_nodes(1), field_nodes(3), r0_m*b0_t, gf, st)
+        if (st /= 0) error stop 'edge_divertor: field_box_m outside the gs_free mesh'
+        call fieldline_axis(gf, axis_guess_m, 0.0_dp, 72, axis, iota_axis, st)
+        if (st /= LINE_HIT) error stop 'edge_divertor: magnetic axis'
+    end subroutine setup_gs_free
 
     ! A relative path names a file next to the case file or, if there is
     ! none, in MILCA_COIL_DATA_DIR (default ~/.cache/milca/coil-data, filled

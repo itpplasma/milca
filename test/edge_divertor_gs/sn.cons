@@ -1,0 +1,18 @@
+# kind R Z R2 Z2 target scale (docs/gs-free-boundary.md)
+# X01-GS single null: 14 points of the plasma boundary and the X-point (B_R = B_Z = 0)
+isoflux_lcfs 2.2004 0.1136 0 0 0 2e-3
+isoflux_lcfs 2.1501 0.3915 0 0 0 2e-3
+isoflux_lcfs 1.9649 0.6096 0 0 0 2e-3
+isoflux_lcfs 1.7310 0.7764 0 0 0 2e-3
+isoflux_lcfs 1.4690 0.8926 0 0 0 2e-3
+isoflux_lcfs 1.2439 0.7605 0 0 0 2e-3
+isoflux_lcfs 1.1607 0.4860 0 0 0 2e-3
+isoflux_lcfs 1.1236 0.2010 0 0 0 2e-3
+isoflux_lcfs 1.1421 -0.0855 0 0 0 2e-3
+isoflux_lcfs 1.2039 -0.3663 0 0 0 2e-3
+isoflux_lcfs 1.2979 -0.6380 0 0 0 2e-3
+isoflux_lcfs 1.7673 -0.6217 0 0 0 2e-3
+isoflux_lcfs 1.9451 -0.3956 0 0 0 2e-3
+isoflux_lcfs 2.1030 -0.1554 0 0 0 2e-3
+xpoint_br 1.458 -0.987 0 0 0 1e-3
+xpoint_bz 1.458 -0.987 0 0 0 1e-3

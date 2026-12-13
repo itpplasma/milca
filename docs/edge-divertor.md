@@ -7,11 +7,11 @@ guiding-centre Monte Carlo to the targets. The layer is
 `milca_edge_field`, `milca_edge_targets`, `milca_edge_fieldline`,
 `milca_edge_background_3d`, `milca_edge_grid_field`, `milca_edge_plates`,
 `milca_edge_divertor_coils`, `milca_edge_obj_mesh` (`src/edge/`),
-`milca_edge_coil_field`, `milca_coil_fourier`
+`milca_edge_coil_field`, `milca_edge_gs_field`, `milca_coil_fourier`
 (`src/equilibrium/`) and `milca_edge_wall_3d` (`src/continuum/`);
 `edge_divertor` runs the cases. The fields are Solov'ev tokamaks with one
-or two X-points, optionally shaped by circular divertor coils, and vacuum
-fields of filament coils.
+or two X-points, optionally shaped by circular divertor coils, free-boundary
+Grad–Shafranov tokamaks of `gs_free`, and vacuum fields of filament coils.
 
 ## Field
 
@@ -200,6 +200,57 @@ $$\frac{q_{\parallel t}}{q_{\parallel x}}=\frac{R_x}{R_t} \tag{19}$$
 
 against one at the X-point radius \(R_x\).
 
+### Free-boundary equilibria
+
+The Solov'ev current density of (1) does not vanish outside the separatrix,
+so the legs and the private flux region of X04–X06 carry plasma current.
+The cases X01-GS, X05-GS and X06-GS use instead the free-boundary
+equilibrium of [free-boundary Grad–Shafranov](gs-free-boundary.md),
+
+$$\Delta^*\Psi=\begin{cases}-\mu_0R^2p'-FF' & \Psi>\Psi_b \text{ in the region of the axis},\\
+-\mu_0Rj_{\rm coil} & \text{in a coil},\\ 0 & \text{elsewhere},\end{cases} \tag{20}$$
+
+with \(\Psi_b\) the flux of the bounding X-point and the Solov'ev profile
+class, constant \(p'=3.4\times10^5\) Pa/(Wb/rad) and \(FF'=1.1\)
+T\(^2\)m\(^2\)/(Wb/rad), \(F_{\rm edge}=R_0B_0=4.125\) T m. Inputs are in
+`test/edge_divertor_gs/`.
+
+1. Coils: 17 one-turn rectangular coils of 15 cm, each its own circuit with
+   limits \(\pm5\) MA: a central solenoid at \(R=0.5\) m, inner, outer and top
+   poloidal-field coils, and divertor coils D1–D6 at \(Z=-1.9\) m. The
+   positions are generic around a vessel of ASDEX Upgrade size and use no
+   device data. The FEM-BEM interface \(\Gamma_c\) is the superellipse
+   \((R-1.77)^{10}/0.9^{10}+(Z+0.2)^{10}/1.5^{10}=1\) [m], which encloses
+   every wall and excludes every coil.
+2. Single null X01-GS: `gs_coil_inverse` with 14 points of the X01 boundary
+   on \(\Psi_b\) and \(B_R=B_Z=0\) at \((1.458,-0.987)\) m, regulariser
+   \(\lambda=10\), start flux from 1.45 MA on filaments. Result:
+   \(I_p=1.48\) MA, \(q_{95}=3.5\), \(\Psi_a-\Psi_b=0.207\) Wb/rad, largest coil
+   current 0.99 MA.
+3. Shapes, continued from X01-GS in six steps: X05-GS adds \(B_R=B_Z=0\)
+   at \((1.74,-1.30)\) m and \(\Psi=\Psi_b-0.002(\Psi_a-\Psi_b)\) there, X06-GS
+   puts \((1.80,-1.22)\) and \((2.15,-1.32)\) m on \(\Psi_b\).
+4. Field: \(\Psi\) of the mesh file on 5 mm nodes of
+   \(0.97\le R\le2.55\) m, \(-1.62\le Z\le1.2\) m (inside \(\Gamma_c\)),
+   \(\mathbf B=\nabla\Psi\times\nabla\varphi+F_{\rm edge}\nabla\varphi\), the
+   spline of [coil fields](#coil-fields) (`milca_edge_gs_field`). Inside the
+   plasma \(F^2=F_{\rm edge}^2+2FF'(\Psi-\Psi_b)\) exceeds \(F_{\rm edge}^2\) by at
+   most 2.7 %, so \(B_\varphi\) is low by at most 1.3 % on the axis.
+
+The fits reach the shapes only partly, at large coil currents:
+
+| case | shape reached | largest coil currents |
+|---|---|---|
+| X05-GS | second null at \((1.732,-1.310)\) m on \(\psi_n=1.005\) (requested 1.002) | OL2, D3, D5 at the 5 MA limit |
+| X06-GS | leg points on \(\psi_n-1=1.2\times10^{-2}\), \(2.6\times10^{-3}\) | OL2 \(-4.6\), D5 3.0, D4 2.5 MA |
+
+The single null has 0.3 to 0.8 T poloidal field in the divertor, and the
+divertor coils sit 0.4 to 0.9 m from the legs, so a second null or a
+displaced leg needs several MA. A snowflake, \(B_R=B_Z=0\) also 3 cm from
+the null, is not reached with this coil set: at \(\lambda=10\) the fit leaves
+\(B_p\) 3 cm from the null at 0.05 T, the single-null value, and at
+\(\lambda=0.5\) the continuation stalls.
+
 ### Coil fields
 
 Filament coils are closed polygons; their field and Jacobian are the
@@ -387,6 +438,31 @@ X06 meets \(Z=-1.45\) m at \(R_t=2.28\) m, so (19) gives
 point (Apple M-series), so the twelve coils dominate the field evaluation
 and the coarse X04 (`edge_divertor_sf_app`) is labelled slow.
 
+X01-GS, X05-GS and X06-GS are X01, X05 and X06 on the free-boundary
+equilibria of (20) (`test/edge_divertor_gs/x0*.nml`), with the background,
+source and grid of X01 and the field on 5 mm nodes. Both alternative shapes
+run their inner leg almost horizontally at \(Z\approx-1.2\) m, so their inner
+target is the vertical wall \(R=1.00\) m between \(Z=-1.05\) m and the floor.
+X05-GS has its outer target on the floor \(Z=-1.40\) m for \(R\ge1.45\) m and on
+the plate \(R=2.05\) m up to \(Z=-1.00\) m, which the scrape-off layer crosses
+beyond the second null. X06-GS keeps the outer plate of X06.
+
+| case | inner | outer | wall | core | Solov'ev version: inner, outer, wall, core |
+|---|---|---|---|---|---|
+| X01-GS | 34.0 % | 52.4 % | 2.4 % | 10.8 % | X01: 29.7, 57.2, 0, 13.1 % |
+| X05-GS | 36.6 % | 2.3 % | 0.3 % | 60.5 % | X05: outer 0.6 %, core 60 % |
+| X06-GS | 23.8 % | 37.1 % | 12.0 % | 26.5 % | X06: outer 2.3 %, wall 17 %, core 43 % |
+
+Shares of the source, \(2\times10^4\) markers, standard errors below 0.4 %,
+particle balance \(5\times10^{-17}\). The plasma itself does not change the
+loads: X01-GS lies within 5 % of the source of X01 on every surface. The
+Super-X changes most. Its outer target, the plate of X06, receives 37 %
+instead of 2.3 % and the core 26.5 % instead of 43 %, a change of the
+divertor field alone. The
+X-divertor keeps 2.3 % on the outer target and 60 % in the core in both
+equilibria, so its low outer share does not come from the Solov'ev current.
+Both alternative shapes return more ions to the core than the single null.
+
 S01 is the W7-X standard configuration in vacuum: the simsopt coils with
 equal non-planar currents and zero planar currents, scaled to
 \(|B|=2.52\) T on the axis at \(\varphi=0\), the field spline above, and model
@@ -537,6 +613,23 @@ when it cannot be fetched):
   line at \(\psi_n=1+10^{-4}\) from the outer midplane passes them at 0.4
   and 0.2 mm (at \(\lambda=10^{-6}\): 265 and 638 mm), and the strike
   radius is \(R_t=2.28\) m.
+
+`test_edge_divertor_gs` (on the equilibria of `edge_divertor_gs_equilibrium_*`,
+all labelled slow):
+
+- `xdivertor`: the second null of X05-GS at \((1.732,-1.310)\) m, within 2 cm
+  of the requested point, on \(\psi_n=1.0051\) in the scrape-off layer
+  (below \(1+5\Delta\psi_n\)); \(B_p(2s)/B_p(s)=1.92\) at \(s=1\) cm towards the
+  primary X-point, flux flaring \(\propto1/s\);
+- `superx`: the leg points of X06-GS at \(\psi_n-1=1.2\times10^{-2}\) and
+  \(2.6\times10^{-3}\), the line on \(\psi_n=1+10^{-3}\) from the outer midplane
+  passes them at 4.1 and 0.4 mm, strike radius at \(Z=-1.40\) m
+  \(R_t=2.334\) m, \(R_x/R_t=0.625\) in (19).
+
+`edge_divertor_gs_loads` runs X01-GS, X05-GS and X06-GS with \(2\times10^3\)
+markers and the field on 1 cm nodes and requires particle balance to
+\(10^{-12}\), inner and outer targets of X06-GS above 5 % of the source and
+its core below the 43 % of X06, and the inner target of X05-GS above 5 %.
 
 `edge_divertor_sn_app` runs a coarse X01, `edge_divertor_w7x_app` (slow) a
 coarse S01 and `edge_divertor_star_lite_app` (slow) a coarse S02. OpenMP over nodes and markers:
