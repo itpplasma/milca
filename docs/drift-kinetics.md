@@ -442,6 +442,82 @@ Checks (`test_dk_surface_prescribed`):
 Open: the coupled run of deuterium with trace tungsten converges only on some
 speed grids (FGMRES), and its impurity flux varies by 10 % between them.
 
+#### Thermal-force benchmark B13 (disputed)
+
+Case: trace W4+ in the circular tokamak of Homma et al. (2016), major radius
+\(R_0 = 3\) m, \(B_0 = 3\) T, poloidal field of a line current \(I_2 = 1.2\)
+MA, D+ at \(3\times10^{19}\) m⁻³ and 100 eV, \(\ln\Lambda = 15\), with the
+prescribed background above. Observable: the radial velocity \(V =
+\langle\Gamma\cdot\nabla r\rangle/n\) of the impurity at minor radius \(r =
+0.8\) m, for \(d\ln n/dr = -5\) m⁻¹ (pinch) and \(d\ln T/dr = -7.5\) m⁻¹
+(screening) of the background. \(V = V_{\rm nc} + V_{\rm cl}\), where the
+classical part \(V_{\rm cl} \propto \langle 1/B^2\rangle\) comes from the
+perpendicular friction and thermal force and is not part of the solve.
+
+The impurity \(a\) is heavy and trace, so its drag on the background \(b\) is
+linear in its velocity, and its parallel friction is \(R_\parallel =
+\alpha_u(u_{\parallel b} - u_{\parallel a}) + \alpha_q q_{\parallel b}\) with
+the friction and thermal-force coefficients \(\alpha_u, \alpha_q\) that also
+give \(V_{\rm cl}\). With a surface-constant impurity density \(u_{\parallel
+a} = KB\), and this term drops out of the flux–friction relation
+\(\langle\Gamma\cdot\nabla r\rangle \propto \langle R_\parallel(B/\langle
+B^2\rangle - 1/B)\rangle\). For any impurity collisionality
+
+\[
+\frac{V_{\rm nc}}{V_{\rm cl}} = \Big(\frac{R_0 q_c}{r}\Big)^2
+\frac{\langle P^2/B^2\rangle}{\langle 1/B^2\rangle} = 12.91,
+\qquad q_c = \frac{2\pi B_0 r^2}{\mu_0 I_2 R_0},
+\]
+
+at \(r = 0.8\) m. Both factors of the ratio grow as \(r^2\), so \(V_{\rm
+nc}\) grows about as \(r^4\).
+
+| m/s | pinch | screening |
+|---|---|---|
+| \(V_{\rm nc}\), MILCA | −1.40854 | +1.02224 |
+| \(V_{\rm nc}\), ratio above | −1.40851 | +1.02205 |
+| \(V_{\rm cl}\) | −0.10910 | +0.07916 |
+| \(V\), MILCA at \(r = 0.8\) m | −1.5176 | +1.1014 |
+| \(V\), MILCA averaged over the Monte Carlo cloud | −1.621 | +1.176 |
+| cloud slope of the radial transport model below | −1.67 … −1.72 | +1.22 … +1.25 |
+| cloud slope, Monte Carlo | −1.517 ± 0.032 | +1.093 ± 0.036 |
+
+- \(V_{\rm nc}\) changes by less than \(10^{-5}\) relative between 33 × 24 ×
+  (6 × 4, \(x_{\max} = 5\)) and 65 × 48 × (12 × 4) in θ × Legendre × speed
+  elements.
+- The impurity self-diffusion is \(D = 0.0775\) m²/s at \(r = 0.8\) m,
+  2 % above its Pfirsch–Schlüter limit \(\big(1 + (R_0q_c/r)^2\langle
+  P^2/B^2\rangle/\langle 1/B^2\rangle\big)D_{\rm cl}\). It also grows about
+  as \(r^4\).
+- Two Monte Carlo codes, guiding-centre
+  ([GORILLA_APPLETS](https://github.com/itpplasma/GORILLA_APPLETS)) and full
+  orbit, agree with each other. They start the impurities on \(r = 0.8\) m
+  and fit the mean radius minus that of a control run without gradients over
+  10–40 ms, at the full and at a third of the gradient. The last row is the
+  part linear in the gradient. Over the window the cloud spreads to
+  σ = 3.5–6.6 cm.
+- Averaging \(V(r)\) over the control cloud gives the fifth row, 7 % above
+  the Monte Carlo. It misses the diffusion of the displaced cloud, which is
+  also linear in the gradient. Solving \(\partial_t n = -r^{-1}\partial_r[r(nV
+  - D\partial_r n)]\) with MILCA's \(V(r)\) and \(D(r)\), with and without
+  \(V\), and fitting as in the Monte Carlo gives the sixth row, 10–15 % above
+  it (the range is \(D\) and \(0.86\,D\)).
+- Without any gradient the Monte Carlo control cloud spreads with 0.86 of
+  MILCA's \(D\) over the whole window, a deficit of the size of that in
+  \(V\), with neither friction nor thermal force acting.
+- The cloud violates the ordering of the local solve. The return flow of
+  its own gradient \(\partial_r\ln n = -1/\sigma\) drives through the
+  parallel force balance a density variation on the surface \(n_1/n =
+  2\epsilon\, m_a\nu_a q R_0 (R_0q_c/r)/(Z e B\sigma) \approx 2.7\,{\rm
+  cm}/\sigma = 0.4\) to 0.8, with \(\epsilon = r/R_0\) and \(\nu_a\) the
+  impurity slowing-down rate (\(3.8\times10^3\) s⁻¹). The local solve
+  assumes \(n_1 \ll n\).
+
+The cause of the difference between the local steady flux (MILCA and the
+ratio above) and the Monte Carlo cloud is open. It is not resolution and not
+the coupled solve, which the prescribed result does not use. A Monte Carlo
+run with an impurity gradient length well above 2.7 cm decides it.
+
 Sources: Y. Homma et al., Nucl. Fusion 56, 036009 (2016), Eqs. 12–17, 27.
 
 ### Isotropic part at zero speed
