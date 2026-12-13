@@ -5,7 +5,8 @@
 !> revolved (R, Z) polyline, so that toroidally averaged profiles follow
 !> from strip sums. Segment queries use a uniform grid of cells over the
 !> bounding box; a triangle is listed in every cell its bounding box
-!> overlaps.
+!> overlaps. Open surfaces such as plates may cross the closed wall; the
+!> inside test counts the closed surface only.
 module milca_edge_targets
     use, intrinsic :: iso_fortran_env, only: dp => real64
     implicit none
@@ -17,12 +18,15 @@ module milca_edge_targets
 
     type :: edge_mesh_t
         integer :: ntri = 0, nstrip = 0, ntag = 0
+        ! tags of open surfaces, which mesh_inside ignores
+        logical :: tag_open(32) = .false.
         real(dp), allocatable :: v(:, :, :)        ! (3 xyz, 3 corners, ntri)
         integer, allocatable :: tag(:), strip(:)   ! per triangle
         real(dp), allocatable :: area(:), normal(:, :)
-        ! per strip: profile coordinate range [m], tag, area [m^2] and the
-        ! (R, Z) midpoint of a revolved segment
-        real(dp), allocatable :: s_lo(:), s_hi(:), strip_area(:), strip_rz(:, :)
+        ! per strip: profile coordinate range [m], tag, area [m^2], the
+        ! (R, Z) midpoint and toroidal angle of its centre
+        real(dp), allocatable :: s_lo(:), s_hi(:), strip_area(:), strip_rz(:, :), &
+            strip_phi(:)
         integer, allocatable :: strip_tag(:)
         real(dp) :: lo(3) = 0, h(3) = 1
         integer :: nc(3) = 0
@@ -73,6 +77,8 @@ contains
             reshape(mid, [2*(n - 1)])], [2, mesh%nstrip + n - 1])
         mesh%nstrip = mesh%nstrip + n - 1
         mesh%strip_area = [mesh%strip_area, area]
+        ! centre of the first facet of each strip
+        mesh%strip_phi = [mesh%strip_phi, [(phi0 + (phi1 - phi0)/(2*nphi), i=1, n - 1)]]
     end subroutine mesh_add_revolution
 
     !> Append triangles tri(3, 3, m) (xyz, corner, triangle) with strips
@@ -85,7 +91,8 @@ contains
         integer :: m
         if (.not. allocated(mesh%v)) then
             allocate (mesh%v(3, 3, 0), mesh%tag(0), mesh%strip(0), mesh%s_lo(0), &
-                mesh%s_hi(0), mesh%strip_tag(0), mesh%strip_rz(2, 0), mesh%strip_area(0))
+                mesh%s_hi(0), mesh%strip_tag(0), mesh%strip_rz(2, 0), mesh%strip_area(0), &
+                mesh%strip_phi(0))
         end if
         m = size(tri, 3)
         allocate (v(3, 3, mesh%ntri + m))
@@ -160,11 +167,12 @@ contains
 
     !> Earliest crossing of the segment p0 -> p1 with the mesh: fraction
     !> f in [0, 1] and triangle t, or t = 0 (Moller-Trumbore test).
-    pure subroutine mesh_segment_hit(mesh, p0, p1, f, t)
+    pure subroutine mesh_segment_hit(mesh, p0, p1, f, t, closed_only)
         type(edge_mesh_t), intent(in) :: mesh
         real(dp), intent(in) :: p0(3), p1(3)
         real(dp), intent(out) :: f
         integer, intent(out) :: t
+        logical, intent(in), optional :: closed_only
         real(dp) :: a(3), b(3)
         integer :: n, k
         ! pieces of at most one cell width keep the cell ranges small
@@ -172,7 +180,7 @@ contains
         do k = 1, n
             a = p0 + (p1 - p0)*(k - 1)/n
             b = p0 + (p1 - p0)*k/n
-            call piece_hit(mesh, a, b, f, t)
+            call piece_hit(mesh, a, b, f, t, closed_only)
             if (t > 0) then
                 f = (k - 1 + f)/n
                 return
@@ -180,11 +188,12 @@ contains
         end do
     end subroutine mesh_segment_hit
 
-    pure subroutine piece_hit(mesh, p0, p1, f, t)
+    pure subroutine piece_hit(mesh, p0, p1, f, t, closed_only)
         type(edge_mesh_t), intent(in) :: mesh
         real(dp), intent(in) :: p0(3), p1(3)
         real(dp), intent(out) :: f
         integer, intent(out) :: t
+        logical, intent(in), optional :: closed_only
         integer :: lo3(3), hi3(3), i, j, k, cell, m, tt
         real(dp) :: ft
         f = 2
@@ -199,6 +208,9 @@ contains
                     cell = i + mesh%nc(1)*((j - 1) + mesh%nc(2)*(k - 1))
                     do m = mesh%first(cell), mesh%first(cell + 1) - 1
                         tt = mesh%items(m)
+                        if (present(closed_only)) then
+                            if (closed_only .and. mesh%tag_open(mesh%tag(tt))) cycle
+                        end if
                         call hit_triangle(mesh%v(:, :, tt), p0, p1, ft)
                         if (ft < f) then
                             f = ft
@@ -232,8 +244,9 @@ contains
         if (u >= 0 .and. u <= 1) f = u
     end subroutine hit_triangle
 
-    !> Inside a closed mesh: odd number of crossings of a ray to beyond the
-    !> bounding box along a fixed skew direction.
+    !> Inside the closed surfaces (tags not marked open): odd number of
+    !> their crossings by a ray to beyond the bounding box along a fixed
+    !> skew direction.
     pure logical function mesh_inside(mesh, p) result(inside)
         type(edge_mesh_t), intent(in) :: mesh
         real(dp), intent(in) :: p(3)
@@ -247,7 +260,7 @@ contains
         n = 0
         e = 1e-9_dp*norm2(mesh%nc*mesh%h)
         do
-            call mesh_segment_hit(mesh, q, p + d, f, t)
+            call mesh_segment_hit(mesh, q, p + d, f, t, .true.)
             if (t == 0) exit
             n = n + 1
             q = q + (f*norm2(p + d - q) + e)*(p + d - q)/norm2(p + d - q)

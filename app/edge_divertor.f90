@@ -4,7 +4,10 @@ program edge_divertor_main
     ! B1 background of the open flux tubes on a cylindrical grid, and Monte
     ! Carlo thermal test ions with drifts, collisions and sheath to the
     ! targets. Kind 'solovev': Solov'ev tokamak with one ('single') or two
-    ! ('double') X-points. Reads a case file, writes output/edge_divertor.nc
+    ! ('double') X-points; kind 'coils': vacuum field of filament coils
+    ! (Fourier coil file with field-period and stellarator symmetry),
+    ! interpolated on a grid, with model plates that follow an island
+    ! O-point line. Reads a case file, writes output/edge_divertor.nc
     ! and <csv_dir>/<case_id>.csv, <case_id>_lc.csv (connection lengths on
     ! the plane phi = 0) and <case_id>_summary.csv.
     use, intrinsic :: iso_fortran_env, only: dp => real64, int64
@@ -13,8 +16,13 @@ program edge_divertor_main
     use milca_edge_solovev, only: edge_solovev_t, solovev_fit, solovev_q, solovev_jet, &
         SOLOVEV_SN, SOLOVEV_DN, SOLOVEV_OK
     use milca_edge_targets, only: edge_mesh_t, mesh_add_revolution, mesh_finalize
-    use milca_edge_background, only: b1_t, b1_tube_t, b1_setup, b1_tube, b1_upstream, B1_OK
-    use milca_edge_background_3d, only: edge_bg3d_t, bg3d_build, bg3d_label, BG3D_OK
+    use milca_edge_plates, only: mesh_add_line_plate
+    use milca_edge_fieldline, only: fieldline_axis, LINE_HIT
+    use milca_edge_grid_field, only: edge_grid_field_t, grid_field_build
+    use milca_edge_coil_field, only: edge_coil_field_t
+    use milca_coil_fourier, only: coil_fourier_read, coil_fourier_expand
+    use milca_edge_background, only: b1_t, b1_tube_t, b1_setup, b1_tube, B1_OK
+    use milca_edge_background_3d, only: edge_bg3d_t, bg3d_build, bg3d_label, rho_cap, BG3D_OK
     use milca_edge_wall_3d, only: wall3d_t, wall3d_result_t, wall3d_run, wall3d_flux, W3D_OK, &
         END_CORE, END_CONFINED, END_LOST
     use milca_result_io, only: run_t, result_file_t, runtime_git
@@ -39,6 +47,22 @@ program edge_divertor_main
     real(dp) :: wall_r(nmax) = -1, wall_z(nmax) = 0, target_ds_m = 0.01_dp
     integer :: wall_tag(nmax) = 1, mesh_nphi = 360
     character(len=16) :: tag_names(8) = ''
+    ! coils: Fourier coil file, base currents [A], points per coil, field
+    ! periods and stellarator symmetry (a relative path is relative to the
+    ! case file); currents scaled to |B| = b_axis_t on
+    ! the magnetic axis at phi = 0 (found from axis_guess_m) if positive;
+    ! field grid nodes (R, phi per period, Z) over field_box_m (R1, R2, Z1, Z2)
+    character(len=256) :: coil_file = ''
+    real(dp) :: coil_currents(nmax) = 0, b_axis_t = -1, axis_guess_m(2) = 0, &
+        field_box_m(4) = 0
+    integer :: coil_points = 160, field_periods = 1, field_nodes(3) = [64, 48, 64]
+    logical :: stellsym = .false.
+    ! plate following the island O-point line found from plate_guide_m at
+    ! phi = 0 (map over plate_map_periods periods), plate_offset_m beyond it,
+    ! half width plate_half_width_m, phi in plate_phi_deg; tag plate_tag
+    real(dp) :: plate_guide_m(2) = -1, plate_offset_m = 0.03_dp, plate_half_width_m = 0.25_dp, &
+        plate_phi_deg(2) = [-20.0_dp, 20.0_dp]
+    integer :: plate_map_periods = 1, plate_nw = 50, plate_nphi = 40, plate_tag = 2
     ! &acceptance (read for the record)
     real(dp) :: rel_tol = 0.01_dp, mc_sigma = 4
     ! &milca: background grid and Monte Carlo
@@ -53,7 +77,10 @@ program edge_divertor_main
     namelist /background/ species, mass_kg, charge_number, density_m3, coulomb_log, &
         source_m3_s, q_sep_w_m2, lambda_n_m, lambda_q_m
     namelist /geometry/ kind, null_kind, r0_m, b0_t, eps, kappa, delta, solovev_a, x_lower, &
-        x_upper, psi_up, q95, wall_r, wall_z, wall_tag, tag_names, target_ds_m, mesh_nphi
+        x_upper, psi_up, q95, wall_r, wall_z, wall_tag, tag_names, target_ds_m, mesh_nphi, &
+        coil_file, coil_currents, coil_points, field_periods, stellsym, b_axis_t, axis_guess_m, &
+        field_box_m, field_nodes, plate_guide_m, plate_offset_m, plate_half_width_m, &
+        plate_phi_deg, plate_map_periods, plate_nw, plate_nphi, plate_tag
     namelist /acceptance/ rel_tol, mc_sigma
     namelist /milca/ grid_nodes, grid_r_m, grid_z_m, dphi, lmax_m, l_closed_m, markers, &
         dt_factor, seed, rho_birth_m, delta_core_m, step_length_m, collisions, t_max_s, &
@@ -61,6 +88,8 @@ program edge_divertor_main
     character(len=:), allocatable :: commit, tree
     integer :: unit, csv, ios
     type(edge_solovev_t), target :: sv
+    type(edge_grid_field_t), target :: gf
+    real(dp) :: axis(2) = 0, iota_axis = 0, guide(2) = 0
     class(edge_field_t), pointer :: field
     type(edge_mesh_t) :: mesh
     type(edge_bg3d_t) :: bg
@@ -91,8 +120,11 @@ program edge_divertor_main
     case ('solovev')
         call setup_solovev()
         field => sv
+    case ('coils')
+        call setup_coils()
+        field => gf
     case default
-        error stop 'edge_divertor: kind is solovev'
+        error stop 'edge_divertor: kind is solovev or coils'
     end select
     call setup_mesh()
     b = b1_t(n_sep=density_m3, q_sep=q_sep_w_m2, lambda_n=lambda_n_m, lambda_q=lambda_q_m, &
@@ -164,10 +196,49 @@ contains
         q95_out = q
     end subroutine setup_solovev
 
+    ! Coil field on its grid, magnetic axis and iota on axis, scaled to
+    ! b_axis_t.
+    subroutine setup_coils()
+        type(edge_coil_field_t) :: cf
+        real(dp), allocatable :: c(:, :, :)
+        real(dp) :: b(3)
+        integer :: st, nb
+        call coil_fourier_read(relative_to_case(coil_file), c, st)
+        if (st /= 0) error stop 'edge_divertor: coil file'
+        nb = size(c, 3)
+        call coil_fourier_expand(c, coil_currents(1:nb), coil_points, field_periods, stellsym, &
+            cf%coils, cf%current, st)
+        if (st /= 0) error stop 'edge_divertor: coils'
+        cf%periods = field_periods
+        call grid_field_build(gf, cf, field_box_m(1:2), field_box_m(3:4), field_nodes(1), &
+            field_nodes(2), field_nodes(3), st)
+        if (st /= 0) error stop 'edge_divertor: field grid'
+        call fieldline_axis(gf, axis_guess_m, 0.0_dp, 72, axis, iota_axis, st)
+        if (st /= LINE_HIT) error stop 'edge_divertor: magnetic axis'
+        if (b_axis_t > 0) then
+            call cf%eval([axis(1), 0.0_dp, axis(2)], b, st)
+            cf%current = cf%current*b_axis_t/norm2(b)
+            call grid_field_build(gf, cf, field_box_m(1:2), field_box_m(3:4), field_nodes(1), &
+                field_nodes(2), field_nodes(3), st)
+        end if
+    end subroutine setup_coils
+
+    ! A relative path is taken relative to the directory of the case file.
+    function relative_to_case(path) result(full)
+        character(*), intent(in) :: path
+        character(len=:), allocatable :: full
+        integer :: k
+        full = trim(path)
+        if (full(1:1) == '/') return
+        k = index(run%config_path, '/', back=.true.)
+        if (k > 0) full = run%config_path(1:k)//full
+    end function relative_to_case
+
     ! Closed wall: the polygon revolved about z; target segments (tag > 1)
     ! are split into pieces of at most target_ds_m.
     subroutine setup_mesh()
         integer :: n, k, m, j
+        real(dp) :: unused
         real(dp) :: p(2, 2)
         n = count(wall_r > 0)
         if (n < 3) error stop 'edge_divertor: wall polygon'
@@ -180,6 +251,15 @@ contains
             call mesh_add_revolution(mesh, wall_tag(k), reshape([((p(:, 1) + (p(:, 2) - &
                 p(:, 1))*j/real(m, dp)), j=0, m)], [2, m + 1]), 0.0_dp, 2*pi, mesh_nphi)
         end do
+        if (plate_guide_m(1) > 0) then
+            call fieldline_axis(field, plate_guide_m, 0.0_dp, 72, guide, unused, k, &
+                map_periods=plate_map_periods)
+            if (k /= LINE_HIT) error stop 'edge_divertor: island O-point'
+            call mesh_add_line_plate(mesh, plate_tag, field, guide, axis, &
+                plate_phi_deg(1)*pi/180, plate_phi_deg(2)*pi/180, plate_nphi, plate_offset_m, &
+                plate_half_width_m, plate_nw, stellsym, k)
+            if (k /= 0) error stop 'edge_divertor: plate'
+        end if
         call mesh_finalize(mesh, 64)
     end subroutine setup_mesh
 
@@ -202,8 +282,8 @@ contains
 
     subroutine write_results()
         real(dp), allocatable :: sp(:, :), rows(:, :)
-        real(dp) :: g(4), x(3), nrm(3), bb(3), inc, c_st, sh, gf, qf, qi, total, esum, tot_g, &
-            rho, lp, lm
+        real(dp) :: g(4), x(3), nrm(3), bb(3), inc, c_st, sh, total, esum, tot_g, rho, lp, lm
+        real(dp), allocatable :: fl(:, :)
         logical :: open
         type(b1_tube_t) :: tube
         integer :: t, k, st, i, j, ntag
@@ -225,42 +305,48 @@ contains
             ' 1/s (the flux standard errors exclude its error)'
         write (csv, '(a)') '# per strip of the revolved wall: profile coordinate s from the '// &
             'first corner of the segment run; Monte Carlo ion flux densities and the B1 '// &
-            'fluid flux densities at the strip midpoint', &
-            'surface,s_lo_m,s_hi_m,r_m,z_m,particle_flux_m2_s,err_particle_flux_m2_s,'// &
+            'fluid flux densities at the strip midpoint (targets only)', &
+            'surface,s_lo_m,s_hi_m,r_m,z_m,phi_rad,particle_flux_m2_s,err_particle_flux_m2_s,'// &
             'energy_flux_W_m2,err_energy_flux_W_m2,b1_particle_flux_m2_s,'// &
             'b1_ion_energy_flux_W_m2,b1_energy_flux_W_m2,incidence'
         allocate (rows(12, mesh%nstrip))
         sh = b%phi_sheath + b%gamma_i
+        allocate (fl(4, mesh%nstrip))
+        ! B1 fluid load on target strips (tag > 1): tube label and length of
+        ! the line through the strip midpoint, 1 mm in front of the wall
+        !$omp parallel do schedule(dynamic) private(t, nrm, x, bb, st, inc, rho, lp, lm, open, &
+        !$omp tube, c_st)
+        do k = 1, mesh%nstrip
+            fl(:, k) = 0
+            if (mesh%strip_tag(k) <= 1) cycle
+            t = findloc(mesh%strip, k, dim=1)
+            nrm = mesh%normal(:, t)
+            x = [mesh%strip_rz(1, k)*cos(mesh%strip_phi(k)), &
+                mesh%strip_rz(1, k)*sin(mesh%strip_phi(k)), mesh%strip_rz(2, k)]
+            if (.not. inside_point(x + 1e-3_dp*nrm)) nrm = -nrm
+            x = x + 1e-3_dp*nrm
+            call field%eval(x, bb, st)
+            if (st /= FIELD_OK) cycle
+            inc = abs(dot_product(bb, nrm))/norm2(bb)
+            fl(4, k) = inc
+            call bg3d_label(bg, field, mesh, x, rho, lp, lm, open)
+            if (.not. open) cycle
+            call b1_tube(b, min(rho, rho_cap(b)), max((lp + lm)/2, 1e-3_dp), tube, st)
+            if (st /= B1_OK) cycle
+            c_st = sqrt(2*tube%t_t/mass_kg)
+            fl(1, k) = tube%n_t*c_st*inc
+            fl(2, k) = fl(1, k)*sh*tube%t_t
+            fl(3, k) = tube%q*inc
+        end do
+        !$omp end parallel do
         do k = 1, mesh%nstrip
             call wall3d_flux(res, sp(:, k), g(1), g(2), g(3), g(4))
             g = g/mesh%strip_area(k)
-            ! B1 fluid load: tube label and length at the strip midpoint, 1 mm
-            ! inside the wall
-            t = findloc(mesh%strip, k, dim=1)
-            nrm = mesh%normal(:, t)
-            x = [mesh%strip_rz(1, k), 0.0_dp, mesh%strip_rz(2, k)]
-            call fix_normal(x, nrm)
-            x = x + 1e-3_dp*nrm
-            call field%eval(x, bb, st)
-            inc = abs(dot_product(bb, nrm))/norm2(bb)
-            gf = 0
-            qf = 0
-            qi = 0
-            call bg3d_label(bg, field, mesh, x, rho, lp, lm, open)
-            if (open .and. st == FIELD_OK) then
-                call b1_tube(b, rho, max((lp + lm)/2, 1e-3_dp), tube, st)
-                if (st == B1_OK) then
-                    c_st = sqrt(2*tube%t_t/mass_kg)
-                    gf = tube%n_t*c_st*inc
-                    qi = gf*sh*tube%t_t
-                    qf = tube%q*inc
-                end if
-            end if
             rows(:, k) = [real(mesh%strip_tag(k), dp), mesh%s_lo(k), mesh%s_hi(k), &
-                mesh%strip_rz(:, k), g, gf, qi, qf]
+                mesh%strip_rz(:, k), g, fl(1:3, k)]
             name = tag_names(mesh%strip_tag(k))
-            write (csv, '(a,12(",",g0))') trim(name), mesh%s_lo(k), mesh%s_hi(k), &
-                mesh%strip_rz(:, k), g, gf, qi, qf, inc
+            write (csv, '(a,13(",",g0))') trim(name), mesh%s_lo(k), mesh%s_hi(k), &
+                mesh%strip_rz(:, k), mesh%strip_phi(k), g, fl(:, k)
         end do
         close (csv)
         call out%write('divertor_strips', rows, 'mixed', 'tag, s_lo [m], s_hi [m], R [m], '// &
@@ -283,16 +369,23 @@ contains
         open (newunit=csv, file=trim(csv_dir)//'/'//trim(case_id)//'_summary.csv', &
             status='replace', action='write')
         write (csv, '(a)') 'quantity,value,error'
-        write (csv, '(a,2(",",g0))') 'q95', q95_out, 0.0_dp
-        write (csv, '(a,2(",",g0))') 'psi0_Wb_rad', sv%psi0, 0.0_dp
-        write (csv, '(a,2(",",g0))') 'axis_r_m', sv%axis(1), 0.0_dp
-        write (csv, '(a,2(",",g0))') 'axis_z_m', sv%axis(2), 0.0_dp
-        write (csv, '(a,2(",",g0))') 'xpoint_r_m', sv%xpoint(1), 0.0_dp
-        write (csv, '(a,2(",",g0))') 'xpoint_z_m', sv%xpoint(2), 0.0_dp
+        if (trim(kind) == 'solovev') then
+            write (csv, '(a,2(",",g0))') 'q95', q95_out, 0.0_dp
+            write (csv, '(a,2(",",g0))') 'psi0_Wb_rad', sv%psi0, 0.0_dp
+            write (csv, '(a,2(",",g0))') 'axis_r_m', sv%axis(1), 0.0_dp
+            write (csv, '(a,2(",",g0))') 'axis_z_m', sv%axis(2), 0.0_dp
+            write (csv, '(a,2(",",g0))') 'xpoint_r_m', sv%xpoint(1), 0.0_dp
+            write (csv, '(a,2(",",g0))') 'xpoint_z_m', sv%xpoint(2), 0.0_dp
+        else
+            write (csv, '(a,2(",",g0))') 'iota_axis', iota_axis, 0.0_dp
+            write (csv, '(a,2(",",g0))') 'axis_r_m', axis(1), 0.0_dp
+            write (csv, '(a,2(",",g0))') 'axis_z_m', axis(2), 0.0_dp
+            write (csv, '(a,2(",",g0))') 'plate_guide_r_m', guide(1), 0.0_dp
+            write (csv, '(a,2(",",g0))') 'plate_guide_z_m', guide(2), 0.0_dp
+        end if
         if (trim(null_kind) == 'double') write (csv, '(a,2(",",g0))') &
             'separatrix_gap_outer_midplane_m', midplane(psi_up) - midplane(0.0_dp), 0.0_dp
         write (csv, '(a,2(",",g0))') 'source_rate_s', res%source_rate, res%source_rate_se
-        call b1_upstream(b, 0.0_dp, gf, qf)
         write (csv, '(a,2(",",g0))') 'sheath_drop_T', b%phi_sheath, 0.0_dp
         total = res%markers
         esum = 0
@@ -340,19 +433,6 @@ contains
         midplane = mid
     end function midplane
 
-    ! Normal at phi = 0 of a revolved strip from its first triangle, which
-    ! spans 0 <= phi <= 2 pi/mesh_nphi, turned into the plasma.
-    subroutine fix_normal(x, nrm)
-        real(dp), intent(in) :: x(3)
-        real(dp), intent(inout) :: nrm(3)
-        real(dp) :: ph, c, s, n2(3)
-        n2 = nrm
-        ph = pi/mesh_nphi
-        c = cos(ph)
-        s = sin(ph)
-        nrm = [c*n2(1) + s*n2(2), -s*n2(1) + c*n2(2), n2(3)]
-        if (.not. inside_point(x + 1e-3_dp*nrm)) nrm = -nrm
-    end subroutine fix_normal
 
     logical function inside_point(x)
         use milca_edge_targets, only: mesh_inside

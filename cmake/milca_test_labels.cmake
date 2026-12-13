@@ -103,6 +103,13 @@ foreach(check solovev q95 torus gc mesh balance)
     milca_test_labels(edge_divertor_${check} fast CLASSES continuum TARGETS test_edge_divertor)
 endforeach()
 milca_test_labels(edge_divertor_sn_app fast CLASSES apps TARGETS edge_divertor)
+milca_test_labels(edge_divertor_w7x_app slow CLASSES apps TARGETS edge_divertor)
+foreach(check loop wire symmetry)
+    milca_test_labels(edge_coils_${check} fast CLASSES equilibrium TARGETS test_edge_coils)
+endforeach()
+foreach(check grid w7x_iota)
+    milca_test_labels(edge_coils_${check} slow CLASSES equilibrium TARGETS test_edge_coils)
+endforeach()
 milca_test_labels(edge_wall_torus_core_resolution slow CLASSES continuum
     TARGETS test_edge_wall_torus)
 foreach(edge_test edge_reactions edge_rate_table edge_surfaces edge_background

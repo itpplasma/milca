@@ -9,7 +9,8 @@ module milca_edge_fieldline
     use milca_edge_divertor_leaves, only: fieldline_phi
     implicit none
     private
-    public :: fieldline_step, fieldline_follow, fieldline_poincare, fieldline_point
+    public :: fieldline_step, fieldline_follow, fieldline_poincare, fieldline_point, &
+        fieldline_axis, fieldline_iota
 
     integer, parameter, public :: LINE_HIT = 0, LINE_OPEN_END = 1, LINE_FAILED = 2
     real(dp), parameter :: pi = acos(-1.0_dp)
@@ -167,4 +168,90 @@ contains
             rz(:, k) = y(1:2)
         end do
     end subroutine fieldline_poincare
+
+    !> Magnetic axis at phi0: Newton for the fixed point of the map over one
+    !> field period (nsub steps), Jacobian by centred differences of step
+    !> h_fd [m]; iota from the trace of that Jacobian, cos(2 pi iota/N) =
+    !> tr/2 with N field periods (assumes 0 < iota/N < 1/2). With
+    !> map_periods = m the map spans m periods (island O- and X-points; the
+    !> trace tells them apart and iota is then meaningless).
+    subroutine fieldline_axis(field, guess, phi0, nsub, axis, iota, status, map_periods, trace)
+        class(edge_field_t), intent(in) :: field
+        real(dp), intent(in) :: guess(2), phi0
+        integer, intent(in) :: nsub
+        real(dp), intent(out) :: axis(2), iota
+        integer, intent(out) :: status
+        integer, intent(in), optional :: map_periods
+        real(dp), intent(out), optional :: trace
+        real(dp) :: f(2), fp(2), fm(2), jac(2, 2), d(2), det
+        real(dp), parameter :: h_fd = 1e-5_dp
+        integer :: it, k, st
+        axis = guess
+        iota = 0
+        status = LINE_FAILED
+        do it = 1, 50
+            call period_map(axis, f, st)
+            if (st /= LINE_HIT) return
+            do k = 1, 2
+                call period_map(axis + h_fd*unit2(k), fp, st)
+                call period_map(axis - h_fd*unit2(k), fm, st)
+                if (st /= LINE_HIT) return
+                jac(:, k) = (fp - fm)/(2*h_fd)
+            end do
+            f = f - axis
+            jac(1, 1) = jac(1, 1) - 1
+            jac(2, 2) = jac(2, 2) - 1
+            det = jac(1, 1)*jac(2, 2) - jac(1, 2)*jac(2, 1)
+            d = [jac(2, 2)*f(1) - jac(1, 2)*f(2), -jac(2, 1)*f(1) + jac(1, 1)*f(2)]/det
+            axis = axis - d
+            if (norm2(d) < 1e-11_dp) exit
+        end do
+        ! trace of the map Jacobian = trace(jac) + 2
+        if (present(trace)) trace = jac(1, 1) + jac(2, 2) + 2
+        iota = max(field%periods, 1)*acos(min(1.0_dp, max(-1.0_dp, &
+            (jac(1, 1) + jac(2, 2) + 2)/2)))/(2*pi)
+        status = LINE_HIT
+    contains
+        subroutine period_map(x, y, st)
+            real(dp), intent(in) :: x(2)
+            real(dp), intent(out) :: y(2)
+            integer, intent(out) :: st
+            real(dp) :: rz(2, 64)
+            integer :: n, m
+            m = 1
+            if (present(map_periods)) m = map_periods
+            call fieldline_poincare(field, rz0=x, phi0=phi0, nsub=nsub, n=m, rz=rz(:, 1:m), &
+                count=n)
+            y = rz(:, m)
+            st = merge(LINE_HIT, LINE_FAILED, n == m)
+        end subroutine period_map
+        pure function unit2(k) result(e)
+            integer, intent(in) :: k
+            real(dp) :: e(2)
+            e = 0
+            e(k) = 1
+        end function unit2
+    end subroutine fieldline_axis
+
+    !> Rotational transform of the line from rz0 at phi0 from n section
+    !> crossings: the unwrapped angle about axis summed over successive
+    !> crossings, iota = N sum/(2 pi n) (successive advances below pi).
+    subroutine fieldline_iota(field, rz0, axis, phi0, nsub, n, iota, count)
+        class(edge_field_t), intent(in) :: field
+        real(dp), intent(in) :: rz0(2), axis(2), phi0
+        integer, intent(in) :: nsub, n
+        real(dp), intent(out) :: iota
+        integer, intent(out) :: count
+        real(dp) :: rz(2, n), th0, th1, total
+        integer :: k
+        call fieldline_poincare(field, rz0=rz0, phi0=phi0, nsub=nsub, n=n, rz=rz, count=count)
+        total = 0
+        th0 = atan2(rz0(2) - axis(2), rz0(1) - axis(1))
+        do k = 1, count
+            th1 = atan2(rz(2, k) - axis(2), rz(1, k) - axis(1))
+            total = total + modulo(th1 - th0 + pi, 2*pi) - pi
+            th0 = th1
+        end do
+        iota = max(field%periods, 1)*abs(total)/(2*pi*max(count, 1))
+    end subroutine fieldline_iota
 end module milca_edge_fieldline
