@@ -100,8 +100,9 @@ contains
             ln_t(a) = inp%temperature_s(i, a)/(inp%temperature(i, a)*surf%psi_prime)
         end do
         ! coupled: every species solved, full operator
+        ! no parallel electric field: the inductive drive is not needed
         call surface_transport(b, surf%nper, q, ig, kappa, sp, lnl, grid, COLLOP_FULL, &
-            inp%n_leg, d, its, st)
+            inp%n_leg, d, its, st, drives=[.true., .true., .false.])
         if (st == SURFACE_OK) call surface_fluxes(d, q, ig, sp, ln_n, ln_t, 0.0_dp, 0.0_dp, &
             particle, energy, flow, st)
         if (st /= SURFACE_OK) then
@@ -123,7 +124,8 @@ contains
             end do
         end do
         call surface_transport(b, surf%nper, q, ig, kappa, sp, lnl, grid, &
-            COLLOP_TEST_PARTICLE, inp%n_leg, dt, its, st, prescribed=h, d_prescribed=m)
+            COLLOP_TEST_PARTICLE, inp%n_leg, dt, its, st, prescribed=h, d_prescribed=m, &
+            drives=[.true., .true., .false.])
         if (st == SURFACE_OK) call surface_prescribed_fluxes(m, q, ig, sp, particle_p, &
             energy_p, flow_p, st)
         ! the impurities' own gradients with test-particle rows

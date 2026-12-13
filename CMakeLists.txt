@@ -1534,6 +1534,9 @@ foreach(check consistency ps_flow charge_states)
     milca_test_labels(dk_surface_prescribed_${check} fast CLASSES continuum
         TARGETS test_dk_surface_prescribed)
 endforeach()
+add_test(NAME dk_surface_prescribed_coupled_fine COMMAND test_dk_surface_prescribed coupled_fine)
+milca_test_labels(dk_surface_prescribed_coupled_fine slow CLASSES continuum
+    TARGETS test_dk_surface_prescribed)
 foreach(check continuity sfincs)
     milca_test_labels(surface_phi1_${check} slow CLASSES continuum
         TARGETS test_surface_phi1)
