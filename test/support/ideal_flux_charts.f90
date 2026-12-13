@@ -4,7 +4,7 @@ module ideal_flux_charts
     use milca_ideal_flux, only: flux_equilibrium_t, flux_point_t
     implicit none
     private
-    public :: cylinder_t, relabeled_t, rippled_t
+    public :: cylinder_t, relabeled_t, rippled_t, twisted_t
     !> Straight periodic cylinder x = (a rho cos t, a rho sin t, R0 zeta).
     type, extends(flux_equilibrium_t) :: cylinder_t
         real(dp) :: a = 1, r0 = 1
@@ -19,6 +19,15 @@ module ideal_flux_charts
     contains
         procedure :: evaluate => relabeled
     end type relabeled_t
+    !> The same cylinder in a helically twisted angle theta with geometric
+    !> angle phi = theta + k rho^2 sin(theta - nper zeta): lambda = k rho^2
+    !> sin(theta - nper zeta), a 3D chart with nper field periods.
+    type, extends(cylinder_t) :: twisted_t
+        real(dp) :: k = 0.3_dp
+        integer :: nper = 2
+    contains
+        procedure :: evaluate => twisted
+    end type twisted_t
     !> A chart with two field periods, R = 3 + rho cos t + 0.15 rho cos(t - 2z),
     !> Z = rho sin t - 0.15 rho sin(t - 2z), phi = z; not an equilibrium.
     type, extends(flux_equilibrium_t) :: rippled_t
@@ -82,6 +91,40 @@ contains
         point%lam(3) = 2*self%k*rho*cos(theta)
         point%lam(4) = -self%k*rho**2*sin(theta)
     end subroutine relabeled
+
+    subroutine twisted(self, rho, theta, zeta, point)
+        class(twisted_t), intent(in) :: self
+        real(dp), intent(in) :: rho, theta, zeta
+        type(flux_point_t), intent(out) :: point
+        real(dp) :: phi, f(3), ff(3, 3), xr(3), xf(3), xrf(3), xff(3), xz(3), sn, c
+        integer :: u, v
+        sn = sin(theta - self%nper*zeta); c = cos(theta - self%nper*zeta)
+        phi = theta + self%k*rho**2*sn
+        ! phi_u and phi_uv in (rho, theta, zeta).
+        f = [2*self%k*rho*sn, 1 + self%k*rho**2*c, -self%nper*self%k*rho**2*c]
+        ff(1, :) = [2*self%k*sn, 2*self%k*rho*c, -2*self%nper*self%k*rho*c]
+        ff(2, :) = [2*self%k*rho*c, -self%k*rho**2*sn, self%nper*self%k*rho**2*sn]
+        ff(3, :) = [-2*self%nper*self%k*rho*c, self%nper*self%k*rho**2*sn, &
+            -self%nper**2*self%k*rho**2*sn]
+        call cylinder(self, rho, phi, zeta, point)
+        xr = point%xu(:, 1); xf = point%xu(:, 2); xz = point%xu(:, 3)
+        xrf = point%xuu(:, 1, 2); xff = point%xuu(:, 2, 2)
+        point%xu(:, 1) = xr + xf*f(1)
+        point%xu(:, 2) = xf*f(2)
+        point%xu(:, 3) = xz + xf*f(3)
+        do v = 1, 3
+            do u = 1, 3
+                point%xuu(:, u, v) = xff*f(u)*f(v) + xf*ff(u, v)
+                if (u == 1) point%xuu(:, u, v) = point%xuu(:, u, v) + xrf*f(v)
+                if (v == 1) point%xuu(:, u, v) = point%xuu(:, u, v) + xrf*f(u)
+            end do
+        end do
+        ! lambda_theta, lambda_zeta; d_rho, d_theta, d_zeta of lambda_theta;
+        ! d_rho, d_zeta of lambda_zeta.
+        point%lam = [self%k*rho**2*c, -self%nper*self%k*rho**2*c, 2*self%k*rho*c, &
+            -self%k*rho**2*sn, self%nper*self%k*rho**2*sn, &
+            -2*self%nper*self%k*rho*c, -self%nper**2*self%k*rho**2*sn]
+    end subroutine twisted
 
     subroutine rippled(self, rho, theta, zeta, point)
         class(rippled_t), intent(in) :: self

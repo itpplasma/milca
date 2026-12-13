@@ -725,6 +725,204 @@ dominates in the continuum limit, free-boundary effects, and the nonlinear
 evolution (saturation, rearrangement, reconnection), which the linear
 energy principle does not determine.
 
+### Mode families and VMEC input (stage S3)
+
+**Families.** The chart of an equilibrium with N_P field periods is periodic
+in zeta with period 2 pi/N_P, so the angular Fourier coefficient of
+T^T C T at a harmonic difference (dm, dn) vanishes unless dn is a multiple
+of N_P. In the phase exp(i(m theta + n zeta)), n counted over the full
+torus, one family is
+
+\[
+n = n_0 + k N_P,\qquad k\in\mathbb Z. \tag{S3.1}
+\]
+
+Complex conjugation maps family n_0 to -n_0, so
+
+\[
+n_0 = 0, 1, \ldots, \lfloor N_P/2\rfloor \tag{S3.2}
+\]
+
+covers the spectrum, 1 + floor(N_P/2) families ([1], Sec. III, [39],
+Sec. II, [40], p. 2510). For 0 < n_0 < N_P/2 the complex spectrum of family
+n_0 is the spectrum of each stellarator-symmetric parity of the real family
+N = n_0 ([1], Eqs. 34-37). For n_0 = 0 and N_P/2 it is the union of both
+parities.
+
+**Harmonic windows.** `family_harmonics` (`milca_ideal_families`) takes for
+n = n_0 every m resonant somewhere in [iota_min, iota_max], widened by
+m_pad on both sides,
+
+\[
+m \in \big[\lfloor \min(-n/\iota)\rfloor - m_{pad},\
+\lceil \max(-n/\iota)\rceil + m_{pad}\big]. \tag{S3.3}
+\]
+
+Sideband k takes its own resonant window or the main window shifted by
+k m_step. The shift collects the harmonics that a helical modulation of
+poloidal number -m_step per field period couples to the main ones, m ± 2k
+for l = 2 torsatrons ([7], p. 1405).
+
+**Family spectrum.** `family_lowest` assembles one family on the space of
+the [flux-coordinate oracle](#flux-coordinate-oracle), counts the eigenvalues
+below -delta by the LDL^H inertia of A + delta M (O1), lowers a shift until
+the inertia counts none below it and takes the eigenvalue nearest to it by
+shift-invert Lanczos. `family_identify` gives the share of each harmonic in
+the radial integral of |D^rho|^2, the dominant harmonic and the radius where
+m iota + n = 0.
+
+**Rigid core.** With edges(0) = rho_c > 0 the space is an annulus around a
+rigid conducting core: D^rho vanishes at rho_c, D^theta and D^zeta are free.
+
+**VMEC input.** `milca_ideal_flux_vmec` presents a wout state of
+`milca_vmec_state` as a flux-coordinate equilibrium with rho = sqrt(s),
+theta the VMEC angle, zeta the cylindrical angle phi and
+x = (R cos phi, R sin phi, Z) through the leaf `flux_toroidal_chart`. VMEC's
+field is
+
+\[
+B^\theta = \frac{\Phi_s(\iota-\lambda_\zeta)}{\sqrt{g_s}},\qquad
+B^\zeta = \frac{\Phi_s(1+\lambda_\theta)}{\sqrt{g_s}},\qquad
+\Phi_s = \frac{\mathrm{signgs}\,\Phi_{edge}}{2\pi}. \tag{S3.4}
+\]
+
+With sqrt(g_rho) = 2 rho sqrt(g_s) this is the field of milca_ideal_flux for
+
+\[
+\psi'(\rho) = 2\rho\,\Phi_s,\qquad \psi'' = 2\Phi_s. \tag{S3.5}
+\]
+
+iota and p are cubic splines in s. B is in units of B_0 = |F|/R_0, F the
+edge value of the poloidal-current function bvco and R_0 a declared major
+radius, the pressure enters as mu_0 p/B_0^2 and the density is 1, so
+
+\[
+\Lambda \equiv \frac{\omega^2\mu_0\rho R_0^2}{B_0^2} = \lambda R_0^2. \tag{S3.6}
+\]
+
+**Straight-field-line angle.** With `straight` the chart uses
+theta* = theta + lambda and has lambda = 0. The angle Theta(rho, theta*, zeta)
+solves Theta + lambda(rho, Theta, zeta) = theta* by Newton's method at each
+point. With D = 1 + lambda_theta and J the Jacobian of (rho, Theta, zeta)
+with respect to (rho, theta*, zeta),
+
+\[
+\Theta_\rho = -\frac{\lambda_\rho}{D},\qquad
+\Theta_{\theta^*} = \frac1D,\qquad
+\Theta_\zeta = -\frac{\lambda_\zeta}{D}, \tag{S3.7}
+\]
+\[
+\Theta_{ab} + \lambda_{ij}J_{ia}J_{jb} + \lambda_\theta\Theta_{ab} = 0
+\ \Rightarrow\
+\Theta_{ab} = -\frac{\lambda_{ij}J_{ia}J_{jb}}{D}, \tag{S3.8}
+\]
+\[
+f_a = f_iJ_{ia}, \tag{S3.9}
+\]
+\[
+f_{ab} = f_{ij}J_{ia}J_{jb} + f_\theta\Theta_{ab} \tag{S3.10}
+\]
+
+for f = R, Z. (S3.8) is the second derivative of the identity, with
+lambda_theta Theta_ab from the derivative of J. The FortSym leaf
+`flux_straight_angle` of `gen/gen_ideal_flux.f90` emits (S3.9) and (S3.10).
+The leaf `flux_force` emits the force residual (curl B) x B/mu - grad p from
+B and its gradient, the pointwise equilibrium error of an imported state.
+
+| Test | Reference |
+|---|---|
+| `ideal_families_count` | 1 + floor(N_P/2) families for N_P = 1, 2, 3, 4, 5, 10 ([1, 39, 40, 41]) |
+| `ideal_families_harmonics` | the windows (S3.3) of family 2 of N_P = 10 and their acceptance as one family |
+| `ideal_families_cylinder` | straight cylinder read as a 3-period chart: lowest eigenvalue and inertia of a family equal the minimum and the sum over its uncoupled single harmonics, the resonant radius the analytic one to 1e-4 |
+| `ideal_families_hard_core` | rigid core at rho_c = 0.3: the five lowest eigenvalues of (m, n) = (1, -1) and (2, -1) equal those of the independent hard-core space of `milca_ideal_cylinder` to 1e-8 of the lowest |
+| `ideal_families_vmec_chart` | analytic 3D chart written as a wout file, reproduced to 1e-14, and in the straight-field-line angle B at one physical point to 1e-12 and the Mercier terms to 4e-14 |
+| `ideal_families_twisted` | cylinder in a helically twisted angle (two field periods, lambda depending on theta - 2 zeta): Mercier terms of the straight chart to 2e-13 |
+| `stellarator_lhd_field` | VMEC++ LHD state at beta_0 = 3.86 %: \|B\| and B^zeta against VMEC++'s Nyquist spectra on the half grid, 1e-3 measured, 2e-3 accepted |
+| `stellarator_lhd_mercier` | the same state: D_Merc of `flux_mercier` against VMEC++'s DMerc for 0.1 <= s <= 0.9, 2.5 % of max \|D_Merc\| measured, 3 % accepted |
+| `stellarator_lhd_vacuum_family` | vacuum field of the same boundary: no eigenvalue of family 2 below -1e-4 omega_A^2 with the rigid core at s = 0.03 |
+
+The `stellarator_lhd_*` tests (label slow) run when CMake finds VMEC++'s
+`vmec_standalone` and Python with h5py and netCDF4
+([benchmarks/stellarator-stability](../benchmarks/stellarator-stability/README.md)).
+
+**Near-axis current of VMEC states.** The field reconstructed between VMEC's
+first surfaces carries a current: on the LHD vacuum field (ns = 99,
+mpol = 10, ntor = 6), |curl B|/|B| is 0.33 m^-1 at rho = 0.07 and
+2e-4 m^-1 at rho = 0.7. Without a core, family 2 of that vacuum field has
+17 eigenvalues below -1e-4 omega_A^2 (lowest -0.42), localised in the first
+radial cells and growing in number under refinement. A least-squares spline
+in s through the VMEC data and the axis behaviour rho^min(m, 2 - mod(m, 2))
+do not remove them. The core at s = 0.03 does, and is part of every LHD
+result below.
+
+### LHD fixed-boundary benchmark (n = 2 family)
+
+**Case.** Nakamura et al. [42]: boundary of their Table I (LHD with the axis
+shifted 15 cm inward, M = 10 periods), zero net current on every surface,
+p = p_0 (1 - s^2)^2 (their Eq. 3, s the normalised toroidal flux), fixed
+boundary, beta_0 = 2 mu_0 p_0/B_0^2 and Lambda of (S3.6) with R_0 = 3.9 m.
+Table I has Z_10 < 0, so theta runs clockwise, and theta -> -theta gives the
+VMEC input. B_0 is the edge poloidal-current function over R_0. VMEC++
+(ns = 99, mpol = 10, ntor = 6, ftol 1e-14) gives iota = 0.43 on the axis
+and 1.17 at the edge at beta_0 = 3.86 %, the range of Fig. 2 of [42]
+(0.40-0.43 and 1.15-1.2 at 4 %). TERPSICHORE [R1] runs on the same states
+with its ideal-MHD model and reduced kinetic energy (MODELK = 0), as in
+[42], Sec. VII. Both codes use one Fourier set: TERPSICHORE rows n = -2
+(m = 0 to 15), n = 8 (m = 0 to 9) and n = -12 (m = 2 to 11) in its phase
+m theta - n phi, MILCA the complex harmonics (m, 2), (m, -8), (m, 12) with
+the same m ranges and 48 cells uniform in s outside the core at s = 0.03.
+The two sets live in different angles (Boozer in TERPSICHORE, VMEC in MILCA)
+and do not span the same space.
+
+**Result.** Lowest Lambda of family 2 with its dominant harmonic (the
+TERPSICHORE run in its own normalisation, which [42] reports as Lambda):
+
+| beta_0 (%) | TERPSICHORE [42], Table III | TERPSICHORE run | MILCA, gamma = 0 | MILCA, gamma = 5/3 |
+|---|---|---|---|---|
+| 1.8 | - | -3.1e-6, (3, -2) | +5.8e-4 | +8.3e-3 |
+| 2.07 | -3.00e-6 | -1.4e-5, (5, -2) | +4.4e-4 | +7.3e-3 |
+| 2.97 | -4.30e-4 | -3.9e-5 | +2.3e-4 | +7.0e-3 |
+| 3.86 | -1.39e-3 | -9.3e-5, (3, -2) | +1.1e-4 | +7.4e-3 |
+| 4.72 | -2.19e-3 | -1.5e-4, (3, -2) | -4.7e-5, (4, 2) 0.48 and (3, 2) 0.31 | - |
+| 5.55 | -2.44e-3 | - | -2.4e-4, (3, 2), with 96 cells -5.8e-4, (4, 2) | +7.5e-3 |
+
+Not reproduced:
+
+- The published onset beta_0 = 2.07 % and the growth above it. The
+  TERPSICHORE run on the VMEC++ states counts 3 eigenvalues below -1e-6
+  already at 1.8 % and is about 15 times weaker than [42] at 3.86 % and
+  4.72 %. [42] gives neither the resolution nor the Fourier set of its run,
+  so its column cannot be matched input for input.
+- Agreement of MILCA with TERPSICHORE on the same states. With gamma = 0
+  MILCA's lowest Lambda crosses zero between 3.86 % and 4.72 %, while
+  TERPSICHORE's lies below zero from 1.8 %. Lambda = -1e-4 is reached near
+  3.9 % by TERPSICHORE and near 4.9 % by MILCA. TERPSICHORE's lowest mode is
+  (3, -2) at the iota = 2/3 surface at 3.86 % and 4.72 %. MILCA's mixes
+  (4, 2) and (3, 2) at 4.72 % and is (3, 2) at 5.55 % with 48 cells, and its
+  value at 5.55 % changes with the radial resolution. With gamma = 5/3 MILCA
+  finds family 2 stable up to 5.55 %. In the VMEC angle the parallel
+  displacement that cancels the compression of a resonant interchange needs
+  harmonics outside the set, while TERPSICHORE removes the compression
+  analytically ([42], Sec. VII). In the straight-field-line angle MILCA with
+  gamma = 5/3 finds 17 eigenvalues below -1e-4 at 3.86 %, but also 49 in the
+  vacuum field, where TERPSICHORE finds none, so that chart is not used for
+  results.
+
+Both VMEC++ states are Mercier-unstable between s = 0.27 and 0.85 (D_Merc
+down to -0.35 at iota = 2/3), so the unstable count grows with the resolved
+mode numbers (O1 note) and these beta_0 have no converged family spectrum.
+At 3.86 % with the windows (S3.3) (m_pad = 3, one sideband on each side
+shifted by m_step = 2) and gamma = 0, MILCA's lowest Lambda is +2.6e-5,
++1.0e-4, +9.8e-5, +8.0e-5 for n_0 = 0 to 3 and -3.8e-5 for n_0 = 5 with
+dominant (10, 5).
+
+Open: the cause of the MILCA-TERPSICHORE difference (angle of the Fourier
+basis, near-axis treatment, reconstruction of the equilibrium current), the
+straight-field-line chart on VMEC states, a Boozer chart, convergence in the
+Fourier set and the radial resolution, the n = 3 family with the
+self-consistent profile (Eq. 4 of [42]) against CAS3D, and the published
+W7-X, W7-AS and compact quasi-axisymmetric cases.
+
 ### Stability of equilibria with islands
 
 An equilibrium with islands is a root of a closure residual R(u; c) = 0 of
@@ -824,8 +1022,10 @@ not reconstructed from figures by fitting.
 | S10 | performance: supernodal and dense-front complex factors in FortSparse, matrix-free and block eigensolvers | O10 against TERPSICHORE and DCON at matched accuracy | S1 |
 
 Within S1 and R3 the flux-coordinate oracle still needs published PEST cases,
-DCON on the same input and Boozer-file input. Within S3 the map lane still
-needs 3D map states and the comparison with TERPSICHORE on the same states.
+DCON on the same input and Boozer-file input. Within S3 the flux-coordinate
+lane reads VMEC states and runs TERPSICHORE on the same states, with the open
+items of the [LHD benchmark](#lhd-fixed-boundary-benchmark-n--2-family), and
+the map lane still needs 3D map states.
 The full texts of [25] to [31] are read before the rung that uses them is
 frozen.
 
@@ -905,11 +1105,31 @@ frozen.
     PhD thesis (2024), https://d-nb.info/1321646607.
 38. B. A. Carreras, V. E. Lynch, K. Ichiguchi, M. Wakatani and T. Tatsuno,
     Phys. Plasmas 8, 990 (2001), doi:10.1063/1.1349877.
+39. G. Y. Fu, L. P. Ku, W. A. Cooper, S. H. Hirshman, D. A. Monticello,
+    M. H. Redi, A. Reiman, R. Sanchez and D. A. Spong, Phys. Plasmas 7, 1809
+    (2000), doi:10.1063/1.874002.
+40. M. H. Redi, A. Diallo, W. A. Cooper, G. Y. Fu, C. Nührenberg, N. Pomphrey,
+    A. H. Reiman and M. C. Zarnstorff, Phys. Plasmas 7, 2508 (2000),
+    doi:10.1063/1.874090.
+41. S. Patil, C. Sovinec, R. Ramasamy and N. Nikulsin, Phys. Plasmas 33,
+    113901 (2026), doi:10.1063/5.0351043, p. 113901-5.
+42. Y. Nakamura, K. Matsumoto, M. Wakatani, S. A. Galkin, V. V. Drozdov,
+    A. A. Martynov, Yu. Yu. Poshekhonov, K. Ichiguchi, L. Garcia,
+    B. A. Carreras, C. Nührenberg, W. A. Cooper and J. L. Johnson,
+    Comparison of the calculations of the stability properties of a
+    specific stellarator equilibrium with different MHD stability codes,
+    report PPPL-3092 (1995).
 
 Open-source comparators, studied and run, no code taken from them. Each
 comparison records the revision it ran.
 
 - R1. TERPSICHORE, Apache-2.0, https://gitlab.epfl.ch/spc/public/terpsichore.
+  The LHD runs use the mirror https://github.com/krystophny/terpsichore at
+  4627e5bc00f8f7bdb40af334e76d09b2561f06c7 (tag 1.2 with bounds repairs of
+  the equilibrium input), which gives the eigenvalue of tag 1.2 on the 1.8 %
+  state.
+- R4. VMEC++, MIT, https://github.com/proximafusion/vmecpp, run at
+  8ae32bc4387a9af5cfac22de05d5ca175847b127.
 - R2. GPEC (Fortran, includes DCON), MIT,
   https://github.com/PrincetonUniversity/GPEC.
 - R3. GPEC (Julia), MIT, https://github.com/OpenFUSIONToolkit/GPEC.
