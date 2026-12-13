@@ -3,6 +3,7 @@
 ! monoenergetic coefficients (docs/ambipolar-electric-field.md).
 program test_dk_ambipolar
     use, intrinsic :: iso_fortran_env, only: dp => real64
+    use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan
     use fortnum_quadrature, only: gauss_legendre
     use milca_dk_ambipolar, only: ambipolar_surface_t, ambipolar_point_t, ambipolar_root_t, &
         ambipolar_current, ambipolar_roots, ambipolar_select, AMBIPOLAR_OK, ROOT_ION, &
@@ -22,12 +23,15 @@ program test_dk_ambipolar
         psi_r = 0.25_dp
     integer, parameter :: nt = 15, nz = 11, nper = 3, n_leg = 24
     ! Cubic current c (E - e1)(E - e2)(E - e3).
-    real(dp), parameter :: c3 = 2e-12_dp, e1 = -5e3_dp, e2 = 1e3_dp, e3 = 8e3_dp
+    real(dp), parameter :: c3 = 2e-12_dp, e1 = -5e3_dp
+    real(dp) :: e2 = 1e3_dp, e3 = 8e3_dp
+    logical :: without_slope = .false.
     character(32) :: check
     logical :: ok
     call get_command_argument(1, check)
     select case (trim(check))
     case ('cubic'); ok = cubic()
+    case ('pair'); ok = pair()
     case ('convolution'); ok = convolution()
     case ('slope'); ok = slope()
     case ('icnts'); ok = icnts()
@@ -42,10 +46,12 @@ contains
     !> integral of the cubic between the stable roots.
     logical function cubic() result(ok)
         type(ambipolar_root_t), allocatable :: roots(:)
-        real(dp) :: er(13), current(13), slope(13), potential(3), exact
+        real(dp), allocatable :: er(:), current(:), slope(:)
+        real(dp) :: potential(3), exact
         integer :: i, status, selected
-        er = [(-15e3_dp + 2.5e3_dp*i, i=0, 12)]
-        call ambipolar_roots(cubic_current, er, 1e-6_dp, roots, current, slope, status)
+        e2 = 1e3_dp; e3 = 8e3_dp
+        call ambipolar_roots(cubic_current, [(-15e3_dp + 2.5e3_dp*i, i=0, 12)], 1e-6_dp, &
+            roots, er, current, slope, status)
         ok = status == AMBIPOLAR_OK .and. size(roots) == 3
         if (.not. ok) then
             print *, 'cubic: status', status, 'roots', size(roots)
@@ -65,16 +71,44 @@ contains
             ' area', potential(3)
     end function cubic
 
+    !> Two roots 600 V/m apart between scan points 2.5 kV/m apart, where J has
+    !> equal signs: found by bisecting where |J| dips towards zero, with the
+    !> same kinds. With the slope withheld (NaN, as at E_r = 0 of a surface),
+    !> the roots and kinds follow from bisection and the bracket signs.
+    logical function pair() result(ok)
+        type(ambipolar_root_t), allocatable :: roots(:)
+        real(dp), allocatable :: er(:), current(:), slope(:)
+        integer :: i, status, pass
+        e2 = 1e3_dp; e3 = 1.6e3_dp
+        ok = .true.
+        do pass = 1, 2
+            without_slope = pass == 2
+            call ambipolar_roots(cubic_current, [(-15e3_dp + 2.5e3_dp*i, i=0, 12)], 1e-6_dp, &
+                roots, er, current, slope, status)
+            ok = ok .and. status == AMBIPOLAR_OK .and. size(roots) == 3
+            if (.not. ok) then
+                print *, 'pair: pass', pass, 'status', status, 'roots', size(roots)
+                return
+            end if
+            ok = ok .and. all(roots%kind == [ROOT_ION, ROOT_UNSTABLE, ROOT_ELECTRON])
+            ok = ok .and. small('pair roots', maxval(abs(roots%er - [e1, e2, e3])), 1.0_dp, &
+                1e-5_dp)
+            print '(a,i2,a,3es14.6,a,i4)', 'pass', pass, ' roots', roots%er, ' points', size(er)
+        end do
+        without_slope = .false.
+    end function pair
+
     subroutine cubic_current(er, current, slope, status)
         real(dp), intent(in) :: er
         real(dp), intent(out) :: current, slope
         integer, intent(out) :: status
         current = c3*(er - e1)*(er - e2)*(er - e3)
         slope = c3*((er - e2)*(er - e3) + (er - e1)*(er - e3) + (er - e1)*(er - e2))
+        if (without_slope) slope = ieee_value(1.0_dp, ieee_quiet_nan)
         status = AMBIPOLAR_OK
     end subroutine cubic_current
 
-    pure real(dp) function antiderivative(x)
+    real(dp) function antiderivative(x)
         real(dp), intent(in) :: x
         antiderivative = c3*(x**4/4 - (e1 + e2 + e3)*x**3/3 &
             + (e1*e2 + e1*e3 + e2*e3)*x**2/2 - e1*e2*e3*x)

@@ -45,7 +45,7 @@ program dk_ambipolar_profile
     type(boozer_surface_t) :: surf
     type(ambipolar_surface_t) :: s
     type(ambipolar_root_t), allocatable :: roots(:)
-    real(dp), allocatable :: er(:), current(:), slope(:), potential(:)
+    real(dp), allocatable :: er(:), points(:), current(:), slope(:), potential(:)
     real(dp) :: row(7), b0, a, sflux
     integer :: u, io, status, i, k, selected, iterations
 
@@ -63,7 +63,6 @@ program dk_ambipolar_profile
     else
         er = [(er_min + (er_max - er_min)*(i - 1)/(n_scan - 1), i=1, n_scan)]
     end if
-    allocate (current(size(er)), slope(size(er)))
     s%n_leg = n_leg
     s%model = collisions
     s%nper = eq%d%nper
@@ -90,11 +89,11 @@ program dk_ambipolar_profile
         s%dln_n = [row(3)/row(2), row(3)/row(2)]
         s%dln_t = [row(7)/row(6), row(5)/row(4)]
         iterations = 0
-        call ambipolar_roots(current_at, er, tolerance, roots, current, slope, status)
+        call ambipolar_roots(current_at, er, tolerance, roots, points, current, slope, status)
         print '(a,3f10.5,2i8)', 'surface ', row(1), a*row(1), sflux, status, iterations
         if (size(roots) == 0) cycle
         allocate (potential(size(roots)))
-        call ambipolar_select(roots, er, current, slope, selected, potential, status)
+        call ambipolar_select(roots, points, current, slope, selected, potential, status)
         do k = 1, size(roots)
             print '(a,f9.5,2es15.6,i3,es15.6,l3)', 'root ', row(1), roots(k)%er, &
                 roots(k)%slope, roots(k)%kind, potential(k), k == selected
