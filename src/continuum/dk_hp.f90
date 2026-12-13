@@ -1714,7 +1714,7 @@ contains
         class(hp_geometry_t), intent(in) :: g
         real(dp), intent(in) :: th, xi
         type(hp_operator_t), intent(in) :: op
-        complex(dp) :: z(size(op%m))
+        complex(dp), allocatable :: z(:)
         integer :: j
         src = 0
         if (.not. allocated(op%m)) return
