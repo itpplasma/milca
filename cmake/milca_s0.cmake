@@ -4,9 +4,9 @@ target_sources(milca_mhd PRIVATE src/mhd/s0_volume.f90 src/mhd/s0_spectrum.f90
     src/generated/milca_s0_leaves.f90 src/mhd/s0_gs_space.f90
     src/generated/milca_s0_gs_space_leaves.f90)
 set_source_files_properties(src/generated/milca_s0_leaves.f90 PROPERTIES
-    COMPILE_OPTIONS "-Wno-unused-dummy-argument")
+    COMPILE_OPTIONS "$<$<Fortran_COMPILER_ID:GNU>:-Wno-unused-dummy-argument>")
 set_source_files_properties(src/generated/milca_s0_gs_space_leaves.f90 PROPERTIES
-    COMPILE_OPTIONS "-Wno-unused-dummy-argument")
+    COMPILE_OPTIONS "$<$<Fortran_COMPILER_ID:GNU>:-Wno-unused-dummy-argument>")
 add_executable(test_s0_gs_kink test/test_s0_gs_kink.f90
     test/support/s0_cylinder_oracle.f90)
 target_link_libraries(test_s0_gs_kink PRIVATE milca_mhd)
