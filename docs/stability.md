@@ -465,6 +465,10 @@ refinement. Its large-aspect-ratio reference is the Bussac growth rate as
 printed in Bussac et al., Phys. Rev. Lett. 35, 1638 (1975), not twice it,
 evaluated on the same q profile.
 
+**Hard core.** With edges(0) > 0 the domain is an annulus around a rigid
+conducting core: X vanishes on the core and T, Z are free there (hard-core
+Z-pinch of [12], Sect. 11.4.4).
+
 **Cylinder free boundary.** The edge density X(a) is free and the vacuum adds
 
   2 delta W_V = -(a/mu) F_a^2 G |xi_r(a)|^2
@@ -478,6 +482,139 @@ in the hybrid space and has the analytic plasma-plus-vacuum quotient
 q^2 - 1 + f (q - 1)^2. The lowest eigenvalue lies below it (Ritz bound) and
 tends to 2q(q - 1) as ka -> 0. A conducting wall stabilizes monotonically as
 it approaches, with the analytic marginal wall at b/a = sqrt(2).
+
+### Reproduced benchmarks
+
+MILCA reproduces the following published ideal-MHD stability results.
+`test_cylinder_benchmarks` solves the cylinder cases on
+`milca_ideal_cylinder` (dense LAPACK spectrum of the same pencil);
+`test_toroidal_benchmarks` solves the toroidal cases on
+`milca_ideal_flux_tokamak` (PEST angle, sparse shift-invert spectrum and
+LDL^H inertia); `test_averaged_interchange` solves the averaged stellarator
+cylinder on `milca_averaged_interchange` (below). The tolerance is that of the source (accuracy stated there,
+spread of the published codes or of the extrapolated limits, or the reading
+resolution of a figure); the numerical uncertainty of MILCA (change over the
+last refinement) must stay below a third of it. Units of [15]: mu0 = rho =
+r_p = B_z = 1.
+
+| Test | Case | Reference value | Tolerance |
+|---|---|---|---|
+| `cylinder_benchmark_homogeneous` | homogeneous cylinder, p = 0.05, gamma = 5/3, k = -0.5, m = 1 (test A of [15], Sect. 3.2.1) | Alfven point k^2 = 0.25, slow accumulation 1/52, analytic column of Table 3.1 (n = 4: 2.4873e-6 from the dispersion relation, a misprint in the table; (3.33) needs (1 + gamma p)^2 under the root) | one unit in the fourth printed digit, for the quartic and for MILCA's slow modes (quadruple-precision Rayleigh quotients of the dense eigenvectors); no eigenvalue in the exact gaps |
+| `cylinder_benchmark_density_continuum` | test A with rho = 1 - 0.1 r^2 (test B, Sect. 3.2.2) | Alfven continuum [k^2, k^2/0.9], slow continuum | edges to the resolution; no eigenvalue outside the bands |
+| `cylinder_benchmark_free_kink_wall` | free-boundary kink, jz = 1, wall at r = 4 (test C, Sect. 3.2.3, 3.7.3) | fifth unstable mode omega^2 = -9.018e-4 | +-0.01e-4 (spread of the extrapolated limits) |
+| `cylinder_benchmark_internal_kink` | internal kink, k = -0.2, c1 = 2/7, c2 = 10/7 (test F, Sect. 3.2.6, 3.7.4), B_theta = c1 r/(1 + c2^2 r^2) and p from (3.1) (the c2 of (3.41) and the prefactor of (3.42) are misprints, fixed by Fig. 3.9), gamma = 5/3 assumed | omega^2 = -5.87e-5 (linear), -5.88e-5 (quadratic elements) | +-0.02e-5 |
+| `cylinder_benchmark_kink_scans` | fixed-boundary kink scans over \|kq\| = 0.4/jz, m = 1 and 2 (tests D, E, Figs. 3.7-3.8), gamma = 5/3 assumed | ratio of the maxima of Gamma^2/omega_A^2 about 7 (caption of Fig. 3.8) | 5 %. Not reproduced: the figure maxima 0.0102 +- 0.0002 at \|kq\| = 1.00 (D) and 0.00147 +- 0.00003 (E); MILCA gives 0.01060 at 0.985 and 0.001503 at 1.996, for every gamma in [0, 2] at least 0.0105 at 0.984 |
+| `cylinder_benchmark_kruskal_shafranov` | uniform-current straight tokamak, n = 1 ([34], (11.185)) | marginal q_a = 1 | 1 % in q_a |
+| `cylinder_benchmark_flat_current` | flat current with edge jump, wall at infinity ([34], (11.193)) | unstable for m - 1 < nq_a < m | 1 % in q_a |
+| `cylinder_benchmark_flat_current_wall` | the same with a conducting wall ([34], (11.217)-(11.221)) | lower band edge m - 1 + (a/b)^2m | 1 % in q_a |
+| `cylinder_benchmark_step_current` | step current ([34], (11.201)-(11.203), Fig. 11.36) | lowest stable q_a = 2 for 1 < q0 < 2 | 1 % in q_a |
+| `cylinder_benchmark_zpinch_sausage` | Z-pinch p = p0/(1 + r^2)^nu, gamma = 2 ([34], (11.48)-(11.50)) | marginal nu = 2 | exact, extrapolated in the mesh |
+| `cylinder_benchmark_hard_core_pinch` | hard-core Z-pinch p = K(r^2 - r_c^2)/r^5, gamma = 5/3 ([34], (11.57)-(11.72)) | beta limits m = 0: 0.628, m = 1: 0.609 (k -> infinity), equilibrium 0.861 | three digits |
+| `cylinder_benchmark_kinetic_norm` | real spectrum; sign of the lowest eigenvalue independent of the kinetic-energy norm ([1], Sec. II) | property | exact |
+| `cylinder_benchmark_incompressible_marginal` | marginal point independent of compressibility for F /= 0 ([1], App. B) | marginal jz equal for gamma = 0, 5/3, 1e3 | exact, within the bisection |
+| `cylinder_benchmark_scaling_rayleigh` | invariance of the normalised eigenvalue under B, length and density scaling; Rayleigh quotient of each eigenvector | property | rounding |
+| `toroidal_benchmark_solovev_1` to `_3` | fixed-boundary Solov'ev tori ([33], (2.7)-(2.8), b = 0), epsilon = 1/3, (n, q0, E) = (2, 0.3, 2), (2, 0.7, 2), (3, 0.75, 1) | lambda_hat = 1.255, 0.284, 0.05384 ([32], Table 2); ERATO / MARS / TERPSICHORE 1.26 / 1.26 / 1.25, 0.284 (all three), 0.0541 / 0.0533 / 0.0538 ([7], Table I, (12)); q(1) and (lambda_hat q(1))^2 of [32], Table 1; ERATO 14 x 15 upper value -1.5883 ([33], Sect. 11.1); n and -n identical | 1 % of the published value, for [7] of the mean of its three codes (code spread, [32] p. 287); MILCA's third case lies 1.25 % above the MARS value 0.0533 and within 0.3 % of the other two |
+| `toroidal_benchmark_energy_balance` | energy balance of the unstable n = 2 eigenfunction of the second Solov'ev case in the PEST and Hamada angles ([37], Sect. 4.1) | 2 delta W = omega^2 at unit kinetic energy; the five intuitive terms sum to it, each the same in both charts | 1 % (spread of the converged columns of [37], Table 4.1) |
+| `averaged_interchange_dispersion_relation` | averaged stellarator cylinder ([38], (9)), region I of its Fig. 5 (iota = iota0, parabolic p) with the matching r Phi'/Phi = 1 at r_s - W/2, M = 20, (m; n) = (6; 3), W = 0.1, 0.0095, 0.004 | growth rate (15) with z_m1 the first zero of z J_m' - J_m (14); critical beta (19); stabilising width (18); beta_c/beta_S = (2 z_m1)^2 (21) | 1e-9 relative (analytic within the model) |
+| `averaged_interchange_suydam_limit` | the same model, iota = 0.32(1 + 2.2 r^2 - 0.46 r^4 + 2.5 r^6), p = 1 - r^2 ([38], p. 991) | Suydam limit (20), with the r^2 iota' curvature of (7) restored; converged unstable modes (m; m/2), m = 2 to 32, at 1.5 times that limit | 1e-12 relative; growth converged to 1e-3 |
+| `averaged_interchange_flat_spot_beta` | the same with an (8) flat spot of width W at the iota = 1/2 surface, r = 0.50090 (the paper quotes 0.497) | critical beta of (m; m/2), m = 2 to 10 ([38], Fig. 12, read; its top two tick labels swapped): W = 0.004: 0.0058, 0.0063, 0.0068, 0.0072, 0.0076; W = 0.0095: 0.0067, 0.0078, 0.0087, 0.0095, 0.0104 | +-0.0002 (reading). Not reproduced: W = 0.0095, m = 4 (MILCA 0.00755); MILCA lies 0.00007 to 0.00025 below every W = 0.0095 point |
+| `averaged_interchange_flat_spot_width` | the same, (6; 3) | stabilising W at beta0 = 0.006, 0.0069, 0.0088: 0.0019, 0.0040, 0.0100 ([38], Fig. 10, read); d beta_c/dW against differences | +-0.0002. Not reproduced: 0.0069 and 0.0088 (MILCA 0.00432, 0.01053); the paper's own Figs. 10 and 12 differ by 0.0003 in W at the 0.0069 point |
+| `toroidal_benchmark_internal_kink_q0_limit` | toroidal internal kink, circular, R0/a = 10, p and current ~ 1 - psibar ([32], Sect. 5), q0 = 0.975, 0.95 | analytic curve of [32], Fig. 5, at MILCA's sqrt(psibar1) | 0.02 in beta_p. Not reproduced: the q0 -> 1 limit 0.3 ([32], p. 289) = sqrt(13)/12 ([34], (12.110)); at q0 = 0.99 (sqrt(psibar1) = 0.14) MILCA lies 0.015 to 0.021 below the curve, at the rounding floor of the inertia count, and the deviation grows towards the axis (printed) |
+| `toroidal_benchmark_internal_kink_q1_radius` | the same at q0 = 0.9, 0.85, 0.8, 0.705 | analytic curve of [32], Fig. 5; minimum below 0.2 where q(1) = 2; rise beyond sqrt(psibar1) = 0.55 | 0.02 in beta_p |
+
+The straight-tokamak cases use a cylinder of length 2 pi R0 with k = -n/R0,
+zero pressure and B_z for force balance. Their growth rates follow from
+(11.172) of [12] and the kinetic energy of the displacement
+xi = xi_a (r/a)^(m-1):
+omega^2/omega_A^2 = (q - m)[(m - 1 + m Lambda)(q - m) + q + m]/(m q^2),
+compared after Richardson extrapolation in (a/R0)^2. Marginal points are
+bisections of the O1 count.
+
+The averaged stellarator cylinder (`milca_averaged_interchange`) is the
+current-free reduced-MHD model of [38], (2)-(9): the helical field-line
+curvature is averaged (Greene-Johnson), dOmega/dr = eps^2 M (4 r iota +
+r^2 iota'), and a single helicity Phi(r) exp(i(m theta - n z/R0)) with
+F = n - m iota obeys
+
+\[
+\gamma^2\!\int\!\Big(r\Phi'^2+\frac{m^2\Phi^2}{r}\Big)dr
+=\beta_0\!\int\!\frac{m^2 d\,\Phi^2}{r}dr
+-\int\!\Big(r\big((F\Phi)'\big)^2+\frac{m^2F^2\Phi^2}{r}\Big)dr,
+\qquad d=-\tfrac12\,p'M(4r\iota+r^2\iota'),
+\]
+
+whose Euler-Lagrange equation is (9) (expanding (F Phi)' gives its
+coefficients (m iota'/r + m iota'') F); r is in units of a, gamma in units
+of R0 sqrt(mu0 rho)/B0, p in units of p(0), and eps cancels. Continuous
+Lagrange elements give three band forms. The critical beta is the marginal
+point itself, the largest eigenvalue of the pencil (drive, bending), found by
+bisection on the band Cholesky factorization (Sylvester) and refined by
+inverse iteration; no growth rate is extrapolated. At the marginal point the
+ideal displacement may jump at F = 0, so the space may be split there. The
+derivative of beta_c with respect to the flat-spot width is the
+Hellmann-Feynman quotient and drives a Newton iteration for the stabilising
+width. The smooth-profile threshold approaches the Suydam limit only
+logarithmically in the mesh (the marginal mode localizes on an exponentially
+small scale), so the Suydam check uses the growth well above it.
+
+### Toroidal reference equilibria
+
+The equilibrium is (2.7)-(2.8) of [33] with b = 0:
+psi = (psi_s/a^2)[(X^2 - 1)^2/4 + X^2 Z^2/E^2], T = 1, a = 1/3, in units of
+the axis radius and the vacuum field there, so q0 = E a^2/(2 psi_s) and
+-p' = 2 (psi_s/a^2)(1 + 1/E^2) with p = 0 on the wall. lambda_hat of (5.1)
+of [32] is sqrt(-omega^2) with rho = 1. The printed q(1) of Table 1 of [32]
+checks this form independently of the stability solve. The lowest eigenvalue
+is the one nearest a shift below which the LDL^H inertia counts nothing; the
+uncertainty is the change between the two finest radial levels plus the
+change from widening the harmonic window, and must stay below a third of the
+1 % tolerance.
+
+**Reference equilibrium of the internal kink.** The marginal beta_p1
+of the toroidal internal kink is an O(eps1^4) balance (eps1 = r1/R0), so the
+chart must hold force balance far better than an EQDSK grid allows (about
+4e-4 relative on a 641 x 801 Solov'ev grid); the spline-Fourier map
+equilibrium of [spline-fourier-map.md](spline-fourier-map.md) reaches only
+about 1e-2 pointwise, because its Ritz solution satisfies force balance
+weakly. The test therefore builds its own reference
+(`test/support/circular_gs_chart.f90`): the circular fixed-boundary
+Grad-Shafranov problem in polar coordinates about the geometric centre,
+Chebyshev in r on [-1, 1] with u(-r, t) = u(r, t + pi) times a uniform angle
+grid ([36], Program 29), with p = p0 (1 - psibar) and
+d(F^2/2)/dpsibar = -k (1 - psibar - b R0^2), b = p0/k. Then Delta* u =
+lambda (b (R^2 - R0^2) + 1 - psibar): the flux-surface mean of the current
+density stays ~ 1 - psibar ([32], (5.2)) and only the dipolar part grows with
+the pressure, so q(r) hardly moves in a beta scan. Newton on (u, lambda) with
+the bordered row u(axis) = -1 converges to rounding; Psi then fixes q(0) with
+F(1) = R0. The PEST chart traces surfaces along rays from the axis, takes q
+and theta* as periodic quadratures and represents R, Z (Fourier in theta*,
+divided by rho^k, k = min(m, 2 - mod(m, 2))) and q as Chebyshev series in
+s = rho^2 = psibar. Its field equals the GS field to 1e-10 and its force
+residual |j x B - grad p|/max|grad p| is about 1e-6.
+
+The internal-kink tests use R0/a = 10, p = p0 (1 - psibar) and a current
+density ~ 1 - psibar ([32], (5.2)); beta_p is (5.3) of [32]:
+2 (<p>_A - p(psi1))/<B_p>^2, with <p>_A the area average of p inside the
+q = 1 surface psi1 and <B_p> = L/(closed integral of dl/B_p) the flux-surface
+average of the poloidal field on it (other averages differ at
+O((r1/R0)^2)). The abscissa is sqrt(psibar) at q = 1. The lowest eigenvalue
+lies within 1e-7 of the stable continuum that ends at zero on q = 1, where
+the Krylov residual test cannot converge; it is found by bisection on the
+LDL^H inertia, and every run must count exactly one negative eigenvalue.
+The harmonics are m = -3..9; the window m = -1..3 of [32] leaves the
+internal kink stable in the PEST angle. As in Fig. 6 of [32], the growth rate
+at three beta_p just above the
+marginal point is extrapolated in beta_p^2 to zero; it is slightly concave
+there, so the root is that of the parabola through the three points, and the
+uncertainty is its change from 96 to 128 cells (packed at q = 1, width
+ratio 50) plus its change to the line through the two lowest points. The
+reference is the analytic curve of Fig. 5 of [32] at MILCA's own
+sqrt(psibar1), read from the figure; Fig. 5 is flat at 0.300 for
+sqrt(psibar1) < 0.03, the q0 -> 1 limit sqrt(13)/12 of [34], (12.110). The
+deviation of MILCA from that curve, extrapolated to sqrt(psibar1) -> 0, is
+printed but does not reach the limit (see the table). The large-aspect-ratio energy of [35]
+(`bussac_critical` of `test/support/rm_mhd_oracles.f90`) is not used as a
+reference: it neglects corrections of relative order r1/R0 and 1 - q0.
 
 ### Local criteria and energy diagnostics
 
@@ -703,8 +840,8 @@ frozen.
    doi:10.1088/0029-5515/57/1/016032.
 6. S. Günter, E. Strumberger, P. Merkel and M. Sempf, Phys. Plasmas 15,
    056110 (2008), doi:10.1063/1.2884579.
-7. W. A. Cooper, U. Schwenn, G. Y. Fu, R. Gruber and D. V. Anderson,
-   Phys. Fluids B 4, 1401 (1992).
+7. G. Y. Fu, W. A. Cooper, R. Gruber, U. Schwenn and D. V. Anderson,
+   Phys. Fluids B 4, 1401 (1992), doi:10.1063/1.860100.
 8. N. Nakajima, M. Okamoto and J. Chen, Comput. Phys. Commun. 113, 1 (1998),
    doi:10.1016/S0010-4655(98)00078-2.
 9. A. H. Glasser, Phys. Plasmas 23, 072505 (2016), doi:10.1063/1.4958328.
@@ -754,6 +891,20 @@ frozen.
 30. A. H. Reiman, Phys. Plasmas 23, 072502 (2016), doi:10.1063/1.4954900.
 31. S. Patil, C. Sovinec, R. Ramasamy and N. Nikulsin, Phys. Plasmas 33,
     113901 (2026), doi:10.1063/5.0351043.
+32. W. Kerner, J. P. Goedbloed, G. T. A. Huysmans, S. Poedts and
+    E. Schwarz, J. Comput. Phys. 142, 271 (1998),
+    doi:10.1006/jcph.1998.5910.
+33. R. Gruber et al., ERATO stability code, Comput. Phys. Commun. (1981),
+    doi:10.1016/0010-4655(81)90013-8.
+34. J. P. Freidberg, *Ideal MHD* (Cambridge University Press, 2014).
+35. M. N. Bussac, R. Pellat, D. Edery and J. L. Soule, Phys. Rev. Lett. 35,
+    1638 (1975), Eqs. (3)-(4).
+36. L. N. Trefethen, *Spectral Methods in MATLAB* (SIAM, 2000), Program 29.
+37. M. Puchmayr, *Magnetohydrodynamic stability analysis of non-axisymmetric
+    tokamak plasmas using the linear visco-resistive stability code CASTOR3D*,
+    PhD thesis (2024), https://d-nb.info/1321646607.
+38. B. A. Carreras, V. E. Lynch, K. Ichiguchi, M. Wakatani and T. Tatsuno,
+    Phys. Plasmas 8, 990 (2001), doi:10.1063/1.1349877.
 
 Open-source comparators, studied and run, no code taken from them. Each
 comparison records the revision it ran.

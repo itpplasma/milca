@@ -75,6 +75,61 @@ omega^2 -> -3.
   refinement and differs between charts indicates the input, not physics. A
   stability result reports the force residual of its chart.
 
+- **Equilibrium accuracy for an O(eps^4) balance.** The toroidal internal
+  kink is decided at order (r1/R0)^4, so force errors far below those that
+  matter for external modes move its marginal point. Measured force residuals
+  |j x B - grad p|/max|grad p| of charts for a circular torus at R0/a = 10:
+  EQDSK grid 641 x 801 (cubic spline, Solov'ev) 4e-4; spline-Fourier map
+  equilibrium (quintic, 8 to 16 elements, spline or harmonic lambda) 1e-2,
+  not falling with the elements, because a Ritz minimiser satisfies force
+  balance only weakly; spectral Grad-Shafranov reference
+  (`circular_gs_chart`) 1e-6. Report the chart's residual beside every
+  near-marginal result.
+
+## Resolution limits near marginal points
+
+- **Krylov residual at |omega^2| ~ 1e-8.** Close to marginal the unstable
+  eigenvalue sits next to the stable continuum that ends at zero on the
+  resonant surface, and the residual test of the shift-invert iteration,
+  relative to the eigenvalue, is below the rounding of the fast branch: it
+  never converges. Bisection on the Sylvester inertia of K - sigma M finds
+  the eigenvalue to any relative accuracy above that rounding
+  (`toroidal_benchmark_internal_kink_q0_limit`).
+- **Layer narrower than the cells.** The ideal internal kink has a layer of
+  width ~ gamma/(k_par' v_A) at q = 1. When it is narrower than the cell
+  there, the growth rate falls below its converged value and the marginal
+  point moves up (Ritz): at R0/a = 10, q0 = 0.9 and beta_p1 = 0.29 a mesh of
+  48 cells packed 20:1 gives 1.4e-5 and 96 cells 2.1e-5, while from
+  beta_p1 = 0.40 up 48 and 64 cells agree to 0.4 %. Extrapolate the marginal
+  point from resolved growth rates. A marginal point from under-resolved
+  growth rates (48 and 64 cells at q0 = 0.9) came out 0.227, 0.03 above the
+  resolved 0.199.
+- **Spurious unstable continuum modes under strong packing.** At the chart's
+  force residual of 1e-6 the stable continuum that ends at zero on q = 1 is
+  pushed below zero once the cells there become very small: at R0/a = 10 the
+  inertia counts 2 to 52 negative eigenvalues with 128 cells packed 100:1 or
+  more, or with 192 to 256 cells, where only the internal kink is unstable;
+  up to 144 cells packed 50:1 count exactly one. Require the count of one,
+  and do not refine beyond it.
+- **Curvature of the growth rate near marginal.** The internal-kink growth
+  rate is slightly concave in beta_p^2 (Fig. 6 of Kerner et al. 1998), so a
+  line through points far above the marginal point puts it too low: at
+  q0 = 0.99 points at beta_p = 0.45 to 0.65 gave 0.254 against the 0.276 of
+  the analytic curve. Use points just above marginal, as Kerner does, and the
+  parabola through them; report the change to the line through the lowest
+  two.
+- **Marginal points close to the axis.** At q0 = 0.99 (q = 1 at
+  sqrt(psibar) = 0.14, R0/a = 10) the growth rate just above marginal has
+  omega^2 ~ 2e-11, where the inertia count of K - sigma M scatters by about
+  1 % in the growth rate between equivalent runs and 112 cells already show a
+  spurious second unstable mode. The marginal beta_p then carries about
+  0.005 of numerical scatter; points nearer the axis need a better-conditioned
+  pencil or a chart with a smaller force residual.
+- **Harmonic window depends on the angle.** The m = -1..3 window that
+  Kerner et al. (1998) use for the n = 1 internal kink in their coordinates
+  leaves it stable in the PEST angle at R0/a = 10 (q0 = 0.99 and 0.975 up to
+  beta_p = 0.45); m = -3..9 converges the growth rate to 0.5 %.
+
 ## Wrong limit or reference in a check
 
 - **Search restricted to one mode family.** With nfp field periods the
@@ -103,3 +158,55 @@ omega^2 -> -3.
 - A 3D equilibrium is called stable only after searching every mode family,
   n0 = 0, ..., nfp/2. An energy minimiser in one family sees nothing of the
   others.
+
+## Benchmark sources and rounding
+
+- **Energy-split gap at the chart's accuracy.** The five intuitive terms of a
+  toroidal eigenfunction sum to the Eulerian delta W only up to the
+  equilibrium accuracy of the chart, because the identity uses force balance:
+  on the Solov'ev torus of Kerner et al. (1998), Table 2, the gap is 7e-7 in
+  the PEST and 1e-9 in the Hamada chart and does not fall with the radial
+  mesh. A falling gap is
+  therefore no test; bound it instead (`toroidal_benchmark_energy_balance`).
+
+- **Rounding floor of the dense pencil solve.** Its eigenvalues are accurate
+  to about 1e-16 times the largest eigenvalue, which the fast branch puts at
+  1e5 to 1e7 on fine meshes. Distances to an accumulation point (the slow
+  modes of Table 3.1 of Gruber & Rappaz, down to 9e-8) and O1 thresholds near
+  zero (1e-4 omega_A^2 in a straight tokamak with a/R0 = 1e-3) fall below it.
+  Refinement then makes them worse. Use a/R0 >= 1e-2 for marginal points.
+  The rounding signature is an absolute value independent of the physical
+  scale (`cylinder_benchmark_step_current`). The Rayleigh quotient of a
+  computed eigenvector, accumulated in quadruple precision, is correct to
+  second order in the eigenvector error and removes the floor: the Table 3.1
+  distances then converge to 0.3 units of the fourth digit
+  (`cylinder_benchmark_homogeneous`).
+- **Printed profiles of reference cases.** Test case F of Gruber & Rappaz
+  prints c2 in B_theta (3.41) but c2^2 in p and q (3.42), and a pressure
+  prefactor that violates force balance. The axes of Fig. 3.9 decide it: c2^2
+  in B_theta and p from (3.1). The other reading misses the published growth
+  rate by a factor of 1.8. Check printed profiles against their figure panels
+  and against force balance before blaming the solver. Printed equations and
+  tables carry misprints too: (3.33) lacks a square on 1 + gamma p, and the
+  analytic n = 4 entry of Table 3.1 is 2.4873e-6, not 2.491e-6.
+
+## Averaged stellarator cylinder
+
+- **Quoted resonant radius.** The iota polynomial of Carreras et al. (2001)
+  reaches 1/2 at r = 0.50090, not at the quoted r_s = 0.497. A flat spot of
+  width 0.004 centred at 0.497 leaves a steepened gradient at the resonance
+  and halves the critical beta (about 0.0035 instead of 0.0068 for (6; 3));
+  centred at the computed surface it reproduces Figs. 8 and 12. Place flat
+  spots at the computed resonance.
+- **Marginal jump at the resonance.** At the marginal point the ideal
+  displacement jumps where F = 0; bending and drive stay finite there, the
+  kinetic energy does not. Splitting the space at the resonance makes the
+  critical beta converge with the element degree; a continuous space
+  converges only linearly in the local spacing (1e-5 in beta at the paper's
+  spacing 4e-5).
+- **Suydam limit not reachable by refinement.** Near the Suydam limit the
+  marginal mode oscillates on a scale exp(-pi/sqrt(D - 1/4)), so the
+  smooth-profile threshold decreases only logarithmically with the mesh
+  (1.19, 1.14, 1.11 times the limit for m = 4 at spacings 1e-4, 1e-5,
+  1e-6). Check the criterion by growth well above it, not by convergence.
+
