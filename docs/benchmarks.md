@@ -3,8 +3,9 @@
 The atlas collects the analytic and semi-analytic reductions against which the general model is
 checked. Its case inventory is the [catalogue](../benchmarks/atlas.json). Executable references
 with their own pages: [general damped transport](general-transport.md),
-[non-nested equilibria](equilibrium-nonnested.md) and
-[nested 3D equilibria](nested-oracles.md).
+[non-nested equilibria](equilibrium-nonnested.md),
+[nested 3D equilibria](nested-oracles.md) and
+[trace impurities on an edge background](edge-impurity-benchmarks.md).
 
 ## Reference classes
 

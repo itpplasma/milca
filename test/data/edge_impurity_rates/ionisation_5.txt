@@ -1,0 +1,15 @@
+# quantity: rate_coefficient
+# process: e + C5+ -> C6+ + 2e (constant test coefficient)
+# dataset: MILCA test rates C ionisation 5
+# version: 1
+# source: constant coefficient of test/edge_impurity_slab.nml
+# licence: MIT (MILCA)
+# fit: constant in T_e
+# uncertainty: none (test data)
+# x: eV
+# y: m3/s
+0.1 1e-17
+1 1e-17
+10 1e-17
+100 1e-17
+1e4 1e-17

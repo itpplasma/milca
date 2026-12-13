@@ -1,0 +1,5 @@
+! Slab B1 background for the impurity file reader, 33 nodes along z.
+&edge_background
+  geometry = 'slab', n1 = 13, n2 = 1, n3 = 33, wall_n1 = 12, wall_n2 = 1,
+  half_length = 10.0, r_wall = 0.6, rho_lcfs = 0.5, height = 1.0
+/
