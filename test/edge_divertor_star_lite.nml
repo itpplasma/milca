@@ -1,0 +1,59 @@
+! S02: STAR_Lite design A, medium-iota currents, origami vessel
+! (Harrer et al. 2026; docs/edge-divertor.md). Coil and vessel files from
+! tools/fetch_coil_data.sh; coil_currents are those of the converted coil
+! set (designA_medium.currents).
+&benchmark_case
+  case_id = 'S02'
+  title = 'Thermal H+ test ions in the STAR_Lite design A vacuum field with the origami vessel'
+  observables = 'connection lengths, vessel particle and energy flux densities, shares of the source'
+  reference = 'Harrer et al., J. Plasma Phys. 92 (2026) E124, Figs. 7 and 8'
+/
+&background
+  species = 'H+'
+  mass_kg = 1.67262192595e-27
+  charge_number = 1
+  density_m3 = 2e17
+  coulomb_log = 12
+  source_m3_s = 1e21
+  q_sep_w_m2 = 1e5
+  lambda_n_m = 0.01
+  lambda_q_m = 0.01
+/
+&geometry
+  kind = 'coils'
+  coil_file = 'star-lite/designA_medium.dat'
+  coil_currents = -41077.2208969356288, 41077.2208969356288, -41077.2208969356288,
+                  41077.2208969356288, -27737.6117661972312, -27737.6117661972312
+  expand_coils = .false.
+  coil_points = 400
+  field_periods = 2
+  stellsym = .true.
+  b_axis_t = -1
+  axis_guess_m = 0.475, 0.0
+  field_box_m = 0.2, 0.9, -0.37, 0.37
+  field_nodes = 141, 314, 149
+  wall_obj = 'star-lite/sheetmetal_chamber.obj'
+  wall_obj_ds_m = 0.02
+  wall_obj_tag = 2
+  tag_names = 'unused', 'vessel'
+/
+&acceptance
+  rel_tol = 0.05
+  mc_sigma = 4
+/
+&milca
+  grid_nodes = 67, 36, 73
+  grid_r_m = 0.21, 0.875
+  grid_z_m = -0.36, 0.36
+  dphi = 0.0087266462599716
+  lmax_m = 150
+  l_closed_m = 100
+  markers = 100000
+  dt_factor = 0.05
+  seed = 1
+  rho_birth_m = 0.02
+  delta_core_m = 0.01
+  step_length_m = 0.2
+  t_max_s = 0.01
+  csv_dir = 'edge-divertor-star-lite'
+/

@@ -10,7 +10,11 @@ program test_edge_coils
     !   grid      the interpolated W7-X field and its Jacobian against the
     !             direct field;
     !   w7x_iota  (slow) iota on the magnetic axis and inside the 5/5
-    !             islands of the standard configuration.
+    !             islands of the standard configuration;
+    !   star_lite STAR_Lite design A, medium iota, converted from simsopt
+    !             JSON: field-period and stellarator symmetry, magnetic axis
+    !             and the upper X-point against the simsopt design curves;
+    !   star_lite_grid (slow) the interpolated field inside the vessel.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use fortnum_special_elliptic, only: ellip_k, ellip_e
     use milca_coils_3d, only: coil_set_t, coil_set_from_polylines, coil_mu0
@@ -37,8 +41,12 @@ program test_edge_coils
         call grid_check()
     case ('w7x_iota')
         call iota_check()
+    case ('star_lite')
+        call star_lite_check()
+    case ('star_lite_grid')
+        call star_lite_grid_check()
     case default
-        error stop 'usage: test_edge_coils loop|wire|symmetry|grid|w7x_iota [data_dir]'
+        error stop 'usage: test_edge_coils loop|wire|symmetry|grid|w7x_iota|star_lite [data_dir]'
     end select
     print '(a)', 'edge coils: '//trim(check)
 
@@ -218,6 +226,109 @@ contains
         print '(a,f10.5)', 'iota at the last surface inside the islands:', edge
         call require(edge > 0.96_dp .and. edge < 0.99_dp, 'iota at the edge')
     end subroutine iota_check
+
+    ! The six coils are listed one by one (expand_coils = .false.); the
+    ! symmetry of the field checks the rotations and flips of the
+    ! conversion. Reference points at phi = 0 and 90 deg from the
+    ! CurveRZFourier axis and X-point curves of the same JSON file
+    ! (simsopt objects CurveRZFourier1 and CurveRZFourier3), which simsopt
+    ! computed with its own Biot-Savart quadrature; iota on the axis 0.23
+    ! (simsopt configs/zoo.py, STAR_Lite-A_medium).
+    subroutine star_lite_check()
+        type(edge_coil_field_t) :: f
+        real(dp), allocatable :: c(:, :, :)
+        real(dp) :: cur(6), bc(3), bp(3), bm(3), r, ph, z, err_sym, axis(2), iota, xp(2), tr, &
+            d_axis, d_xp
+        real(dp), parameter :: ref_axis(2, 2) = reshape([0.47505_dp, 0.0_dp, 0.52547_dp, &
+            0.0_dp], [2, 2]), ref_xp(2, 2) = reshape([0.57142_dp, 0.10722_dp, 0.54568_dp, &
+            0.19208_dp], [2, 2])
+        integer :: st, i, unit, k
+        call coil_fourier_read(trim(data_dir)//'/designA_medium.dat', c, st)
+        if (st /= 0) then
+            print '(a)', 'SKIP: no designA_medium.dat in '//trim(data_dir)// &
+                ' (tools/fetch_coil_data.sh)'
+            stop 77
+        end if
+        open (newunit=unit, file=trim(data_dir)//'/designA_medium.currents', status='old', &
+            action='read')
+        read (unit, *) cur
+        close (unit)
+        call require(size(c, 3) == 6, 'six coils')
+        call coil_fourier_expand(c, cur, 400, 1, .false., f%coils, f%current, st)
+        f%periods = 2
+        err_sym = 0
+        do i = 1, 30
+            r = 0.40_dp + 0.007_dp*i
+            ph = 0.21_dp*i
+            z = -0.15_dp + 0.01_dp*i
+            call edge_field_cyl(f, r, ph, z, bc, st)
+            call edge_field_cyl(f, r, ph + pi, z, bp, st)
+            call edge_field_cyl(f, r, -ph, -z, bm, st)
+            err_sym = max(err_sym, norm2(bp - bc)/norm2(bc), &
+                norm2(bm - [-bc(1), bc(2), bc(3)])/norm2(bc))
+        end do
+        print '(a,es10.2)', 'field-period and stellarator symmetry (relative):', err_sym
+        call require(err_sym < 1e-12_dp, 'symmetry')
+        d_axis = 0
+        d_xp = 0
+        do k = 1, 2
+            ph = (k - 1)*pi/2
+            call fieldline_axis(f, ref_axis(:, k), ph, 90, axis, iota, st)
+            call require(st == LINE_HIT .and. abs(iota - 0.23_dp) < 0.01_dp, 'magnetic axis')
+            call fieldline_axis(f, ref_xp(:, k), ph, 90, xp, iota, st, trace=tr)
+            call require(st == LINE_HIT .and. tr > 2, 'hyperbolic X-point')
+            print '(a,f5.1,a,2f9.5,a,f7.4,a,2f9.5,a,f8.3)', 'phi', ph*180/pi, ' deg: axis', &
+                axis, ', iota', iota, ', X-point', xp, ', X-point map trace', tr
+            d_axis = max(d_axis, norm2(axis - ref_axis(:, k)))
+            d_xp = max(d_xp, norm2(xp - ref_xp(:, k)))
+        end do
+        print '(a,2es10.2)', 'distance to the simsopt axis and X-point [m]:', d_axis, d_xp
+        call require(d_axis < 5e-5_dp .and. d_xp < 5e-5_dp, 'axis and X-point')
+    end subroutine star_lite_check
+
+    ! Interpolated field inside the STAR_Lite vessel against the direct sum
+    ! at 20000 quasi-random points of the box, of which those inside count.
+    ! The coils pass through the box 5 cm from the vessel, so the spline
+    ! needs 5 mm nodes there.
+    subroutine star_lite_grid_check()
+        use milca_edge_targets, only: edge_mesh_t, mesh_finalize, mesh_inside
+        use milca_edge_obj_mesh, only: mesh_add_obj
+        type(edge_coil_field_t) :: f
+        type(edge_grid_field_t) :: g
+        type(edge_mesh_t) :: mesh
+        real(dp), allocatable :: c(:, :, :)
+        real(dp) :: cur(6), x(3), b(3), bg(3), j(3, 3), jg(3, 3), u(3), eb, ej
+        integer :: st, i, unit, n
+        call coil_fourier_read(trim(data_dir)//'/designA_medium.dat', c, st)
+        if (st /= 0) stop 77
+        open (newunit=unit, file=trim(data_dir)//'/designA_medium.currents', status='old', &
+            action='read')
+        read (unit, *) cur
+        close (unit)
+        call coil_fourier_expand(c, cur, 160, 1, .false., f%coils, f%current, st)
+        f%periods = 2
+        call mesh_add_obj(mesh, 1, trim(data_dir)//'/sheetmetal_chamber.obj', 1.0_dp, st)
+        call require(st == 0, 'vessel')
+        call mesh_finalize(mesh, 32)
+        call grid_field_build(g, f, [0.2_dp, 0.9_dp], [-0.37_dp, 0.37_dp], 141, 314, 149, st)
+        call require(st == 0, 'grid')
+        eb = 0
+        ej = 0
+        n = 0
+        do i = 1, 20000
+            u = mod(i*[0.6180339887_dp, 0.7548776662_dp, 0.5698402910_dp], 1.0_dp)
+            x = [0.2_dp + 0.7_dp*u(1), 0.0_dp, -0.37_dp + 0.74_dp*u(3)]
+            x = [x(1)*cos(2*pi*u(2)), x(1)*sin(2*pi*u(2)), x(3)]
+            if (.not. mesh_inside(mesh, x)) cycle
+            n = n + 1
+            call f%eval(x, b, st, j)
+            call g%eval(x, bg, st, jg)
+            eb = max(eb, norm2(bg - b)/norm2(b))
+            ej = max(ej, norm2(jg - j)/norm2(j))
+        end do
+        print '(a,i0,a,2es10.2)', 'grid inside the vessel, ', n, ' points: field, Jacobian', eb, ej
+        call require(n > 5000 .and. eb < 1e-5_dp .and. ej < 3e-4_dp, 'grid field')
+    end subroutine star_lite_grid_check
 
     subroutine require(ok, what)
         logical, intent(in) :: ok

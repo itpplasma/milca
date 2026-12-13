@@ -20,6 +20,9 @@ module milca_edge_targets
         integer :: ntri = 0, nstrip = 0, ntag = 0
         ! tags of open surfaces, which mesh_inside ignores
         logical :: tag_open(32) = .false.
+        ! the closed surfaces are solid walls (sheets of finite thickness)
+        ! around the plasma rather than its boundary
+        logical :: shell = .false.
         real(dp), allocatable :: v(:, :, :)        ! (3 xyz, 3 corners, ntri)
         integer, allocatable :: tag(:), strip(:)   ! per triangle
         real(dp), allocatable :: area(:), normal(:, :)
@@ -246,14 +249,42 @@ contains
 
     !> Inside the closed surfaces (tags not marked open): odd number of
     !> their crossings by a ray to beyond the bounding box along a fixed
-    !> skew direction.
+    !> skew direction. For a shell: outside the walls (even number), and
+    !> enclosed by them, that is, each of eight rays at multiples of 45 deg
+    !> from the R direction in the poloidal plane through p, tilted by 0.1
+    !> rad toroidally so that they do not run along seams in that plane and
+    !> cut at the z axis, meets a wall.
     pure logical function mesh_inside(mesh, p) result(inside)
+        type(edge_mesh_t), intent(in) :: mesh
+        real(dp), intent(in) :: p(3)
+        real(dp) :: er(3), ep(3), d(3), size, f, a, s
+        integer :: t, k
+        inside = .false.
+        if (any(p < mesh%lo) .or. any(p > mesh%lo + mesh%nc*mesh%h)) return
+        if (.not. mesh%shell) then
+            inside = odd_crossings(mesh, p)
+            return
+        end if
+        if (odd_crossings(mesh, p)) return
+        size = 2*norm2(mesh%nc*mesh%h)
+        er = [p(1), p(2), 0.0_dp]/max(hypot(p(1), p(2)), tiny(1.0_dp))
+        ep = [-er(2), er(1), 0.0_dp]
+        do k = 0, 7
+            a = k*pi/4
+            d = (cos(a)*er + sin(a)*[0.0_dp, 0.0_dp, 1.0_dp] + 0.1_dp*ep)/sqrt(1.01_dp)
+            s = size
+            if (cos(a) < -1e-12_dp) s = min(s, hypot(p(1), p(2))/abs(cos(a)))
+            call mesh_segment_hit(mesh, p, p + s*d, f, t, .true.)
+            if (t == 0) return
+        end do
+        inside = .true.
+    end function mesh_inside
+
+    pure logical function odd_crossings(mesh, p) result(inside)
         type(edge_mesh_t), intent(in) :: mesh
         real(dp), intent(in) :: p(3)
         real(dp) :: d(3), q(3), f, e
         integer :: t, n
-        inside = .false.
-        if (any(p < mesh%lo) .or. any(p > mesh%lo + mesh%nc*mesh%h)) return
         d = [0.5741_dp, 0.3213_dp, 0.7531_dp]
         d = d/norm2(d)*2*norm2(mesh%nc*mesh%h)
         q = p
@@ -266,7 +297,7 @@ contains
             q = q + (f*norm2(p + d - q) + e)*(p + d - q)/norm2(p + d - q)
         end do
         inside = mod(n, 2) == 1
-    end function mesh_inside
+    end function odd_crossings
 
     pure function cross(a, b) result(c)
         real(dp), intent(in) :: a(3), b(3)

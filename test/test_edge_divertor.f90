@@ -75,6 +75,8 @@ program test_edge_divertor
     !   gc          the Cartesian guiding-centre leaf against the toroidal
     !               leaf of the B1 torus with an electric field;
     !   mesh        area, inside test and segment hits of a closed box mesh;
+    !   obj         an OBJ file of a hollow box (solid shell): refinement,
+    !               area, closure and the inside test of the cavity;
     !   balance     Monte Carlo in a single-null background: every marker
     !               ends once, and without collisions the energy at the end
     !               equals the birth energy.
@@ -104,6 +106,8 @@ program test_edge_divertor
         call torus_check()
     case ('gc')
         call gc_check()
+    case ('obj')
+        call obj_check()
     case ('mesh')
         call mesh_check()
     case ('balance')
@@ -371,6 +375,60 @@ contains
         call require(t > 0 .and. abs(f - 0.25_dp) < 1e-14_dp, 'segment hit')
         call require(abs(mesh%normal(3, t)) > 1 - 1e-14_dp, 'hit on the top face')
     end subroutine mesh_check
+
+    ! Hollow box: outer cube [1, 3] x [-1, 1]^2 with outward and inner cube
+    ! [1.2, 2.8] x [-0.8, 0.8]^2 with inward normals, written as quads in
+    ! the v/vt/vn face form.
+    subroutine obj_check()
+        use milca_edge_obj_mesh, only: mesh_add_obj
+        type(edge_mesh_t) :: mesh
+        character(len=*), parameter :: path = 'edge_divertor_obj_check.obj'
+        integer :: faces(4, 6), unit, k, c, st
+        real(dp) :: lo(3), hi(3), a(3), edge
+        faces = reshape([1, 4, 3, 2, 5, 6, 7, 8, 1, 2, 6, 5, 2, 3, 7, 6, 3, 4, 8, 7, 4, 1, 5, &
+            8], [4, 6])
+        open (newunit=unit, file=path, status='replace', action='write')
+        write (unit, '(a)') '# hollow box'
+        do c = 1, 2
+            lo = merge([1.0_dp, -1.0_dp, -1.0_dp], [1.2_dp, -0.8_dp, -0.8_dp], c == 1)
+            hi = merge([3.0_dp, 1.0_dp, 1.0_dp], [2.8_dp, 0.8_dp, 0.8_dp], c == 1)
+            do k = 0, 7
+                write (unit, '(a,3f6.2)') 'v ', merge(hi(1), lo(1), btest(k, 0) .neqv. &
+                    btest(k, 1)), merge(hi(2), lo(2), btest(k, 1)), merge(hi(3), lo(3), &
+                    btest(k, 2))
+            end do
+            do k = 1, 6
+                if (c == 1) then
+                    write (unit, '(a,4(i0,"/1/1 "))') 'f ', faces(:, k)
+                else
+                    write (unit, '(a,4(i0,"//1 "))') 'f ', faces(4:1:-1, k) + 8
+                end if
+            end do
+        end do
+        close (unit)
+        call mesh_add_obj(mesh, 2, path, 0.3_dp, st)
+        open (newunit=unit, file=path)
+        close (unit, status='delete')
+        call require(st == 0, 'OBJ read')
+        call mesh_finalize(mesh, 16)
+        edge = 0
+        do k = 1, mesh%ntri
+            associate (v => mesh%v(:, :, k))
+                edge = max(edge, norm2(v(:, 2) - v(:, 1)), norm2(v(:, 3) - v(:, 2)), &
+                    norm2(v(:, 1) - v(:, 3)))
+            end associate
+        end do
+        a = matmul(mesh%normal, mesh%area)
+        print '(a,i0,a,f8.4,a,es10.2)', 'OBJ hollow box: ', mesh%nstrip, ' strips, area ', &
+            sum(mesh%area), ', |sum of n dA|', norm2(a)
+        call require(mesh%ntri == mesh%nstrip .and. edge <= 0.3_dp, 'refinement')
+        call require(abs(sum(mesh%area) - (24 + 6*1.6_dp**2)) < 1e-12_dp .and. &
+            norm2(a) < 1e-12_dp, 'area and closure')
+        call require(mesh_inside(mesh, [2.0_dp, 0.1_dp, 0.05_dp]), 'cavity inside')
+        call require(.not. mesh_inside(mesh, [1.1_dp, 0.1_dp, 0.05_dp]), 'wall outside')
+        call require(.not. mesh_inside(mesh, [3.5_dp, 0.1_dp, 0.05_dp]), 'beyond outside')
+        call require(.not. mesh_inside(mesh, [0.5_dp, 0.1_dp, 0.05_dp]), 'towards axis outside')
+    end subroutine obj_check
 
     ! Small single-null case: particle balance and, without collisions, the
     ! energy balance of the guiding-centre motion in the static field.
