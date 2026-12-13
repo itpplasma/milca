@@ -14,7 +14,12 @@ project(milca LANGUAGES Fortran C)
 option(MILCA_FAST "native vector units and fast math in Release builds" ON)
 if(MILCA_FAST)
     set(milca_fast_flags "-march=native -fno-math-errno -fno-trapping-math -fno-signed-zeros -fassociative-math -freciprocal-math -ffp-contract=fast")
-    string(APPEND CMAKE_Fortran_FLAGS_RELEASE " ${milca_fast_flags} -fno-protect-parens")
+    if(CMAKE_Fortran_COMPILER_ID STREQUAL "GNU")
+        string(APPEND CMAKE_Fortran_FLAGS_RELEASE " ${milca_fast_flags} -fno-protect-parens")
+    else()
+        # LLVM Flang rejects the individual fast-math switches of gfortran.
+        string(APPEND CMAKE_Fortran_FLAGS_RELEASE " -march=native -ffp-contract=fast")
+    endif()
     string(APPEND CMAKE_C_FLAGS_RELEASE " ${milca_fast_flags}")
 endif()
 
@@ -1461,7 +1466,7 @@ set_tests_properties(grad_shafranov_p2_reference_rejects_curved_metadata PROPERT
 
 target_link_libraries(gold_hoyle_demo PRIVATE milca milca_io)
 foreach(layer IN LISTS MILCA_LAYER_LIBRARIES)
-    target_compile_options(${layer} PRIVATE -Wall -Wextra -frecursive)
+    target_compile_options(${layer} PRIVATE "$<$<Fortran_COMPILER_ID:GNU>:-Wall;-Wextra;-frecursive>")
 endforeach()
 add_executable(milca_demo app/milca_demo.f90)
 find_package(OpenMP COMPONENTS Fortran)
