@@ -1,0 +1,148 @@
+{
+ "source": {
+  "pdf": "icnts.pdf",
+  "page": 21,
+  "region": [
+   180,
+   78,
+   295,
+   240
+  ],
+  "dpi": 500
+ },
+ "citation": "Beidler et al., Nucl. Fusion 51 (2011) 076001, Fig. 17: normalised D11 of the W7-X standard configuration at rho = 0.5; highest and lowest marker of all codes (DKES, NEO-2, Monte Carlo) per collisionality column; above nu* = 1e-3 the columns of all v_E, whose values do not depend on v_E there",
+ "doi": "10.1088/0029-5515/51/7/076001",
+ "plot_area": "auto",
+ "axes": {
+  "x": {
+   "scale": "log",
+   "refs": [
+    [
+     -19.67,
+     0.001
+    ],
+    [
+     210.83,
+     0.01
+    ],
+    [
+     441.33,
+     0.1
+    ],
+    [
+     671.83,
+     1.0
+    ]
+   ]
+  },
+  "y": {
+   "scale": "log",
+   "refs": [
+    [
+     89.5,
+     100.0
+    ],
+    [
+     319.5,
+     10.0
+    ],
+    [
+     550.0,
+     1.0
+    ],
+    [
+     780.5,
+     0.1
+    ],
+    [
+     1010.5,
+     0.01
+    ],
+    [
+     1241.0,
+     0.001
+    ]
+   ]
+  }
+ },
+ "curves": [
+  {
+   "name": "vE=0 hi",
+   "method": "manual",
+   "sigma_px": 3,
+   "pixels": [
+    [
+     44,
+     665
+    ],
+    [
+     165,
+     718
+    ],
+    [
+     273,
+     718
+    ],
+    [
+     395,
+     680
+    ],
+    [
+     503,
+     655
+    ],
+    [
+     625,
+     602
+    ],
+    [
+     682,
+     566
+    ],
+    [
+     735,
+     508
+    ]
+   ]
+  },
+  {
+   "name": "vE=0 lo",
+   "method": "manual",
+   "sigma_px": 3,
+   "pixels": [
+    [
+     44,
+     685
+    ],
+    [
+     165,
+     758
+    ],
+    [
+     273,
+     738
+    ],
+    [
+     395,
+     712
+    ],
+    [
+     503,
+     685
+    ],
+    [
+     625,
+     630
+    ],
+    [
+     682,
+     590
+    ],
+    [
+     735,
+     550
+    ]
+   ]
+  }
+ ]
+}

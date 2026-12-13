@@ -147,6 +147,8 @@ continue roots. Report folds and multiple solutions rather than infer
 uniqueness from convergence. Check the root solver on an independently solved
 reduced flux model and compare all bracketed kinetic roots with matched
 SFINCS flux curves, with declared numerical and reference errors.
+The root search, stability, selection rule and the W7-X benchmarks are in
+[ambipolar-electric-field.md](ambipolar-electric-field.md).
 
 #### Incompressible electric drift
 

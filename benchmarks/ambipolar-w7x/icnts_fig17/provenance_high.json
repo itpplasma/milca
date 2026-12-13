@@ -1,0 +1,314 @@
+{
+  "citation": "Beidler et al., Nucl. Fusion 51 (2011) 076001, Fig. 17: normalised D11 of the W7-X standard configuration at rho = 0.5; highest and lowest marker of all codes (DKES, NEO-2, Monte Carlo) per collisionality column; above nu* = 1e-3 the columns of all v_E, whose values do not depend on v_E there",
+  "doi": "10.1088/0029-5515/51/7/076001",
+  "source": {
+    "kind": "pdf",
+    "path": "/tmp/er/icnts/spec/icnts.pdf",
+    "sha256": "0ce64c7e710db78c48052c9ac54819e2fbc51fbabca4697acdc5615b6ebb839f",
+    "page": 21,
+    "page_size_pt": [
+      595.0,
+      841.0
+    ],
+    "region_pt": [
+      180.0,
+      78.0,
+      295.0,
+      240.0
+    ],
+    "dpi": 500.0,
+    "scale": 6.944444444444445,
+    "pixel_origin": [
+      1250,
+      541
+    ],
+    "renderer": "pypdfium2"
+  },
+  "plot_area_px": [
+    781,
+    15,
+    781,
+    89
+  ],
+  "frame": {
+    "bottom": 89.5,
+    "left": 780.0,
+    "top": 13.0,
+    "right": null,
+    "plot_area": [
+      781,
+      15,
+      781,
+      89
+    ],
+    "line_width_px": [
+      2,
+      1
+    ]
+  },
+  "ticks": {},
+  "calibration": {
+    "x": {
+      "scale": "log",
+      "refs": [
+        [
+          -19.67,
+          0.001
+        ],
+        [
+          210.83,
+          0.01
+        ],
+        [
+          441.33,
+          0.1
+        ],
+        [
+          671.83,
+          1.0
+        ]
+      ],
+      "pixel_of_t": {
+        "a": 671.83,
+        "b": 230.5,
+        "t": "log10(value)"
+      },
+      "residuals_px": [
+        -4.263256414560601e-14,
+        -2.842170943040401e-14,
+        -5.684341886080802e-14,
+        0.0
+      ],
+      "rms_residual_px": 5.411332257568737e-14,
+      "sigma_ref_px": 0.5,
+      "sigma_fit_px": 0.5
+    },
+    "y": {
+      "scale": "log",
+      "refs": [
+        [
+          89.5,
+          100.0
+        ],
+        [
+          319.5,
+          10.0
+        ],
+        [
+          550.0,
+          1.0
+        ],
+        [
+          780.5,
+          0.1
+        ],
+        [
+          1010.5,
+          0.01
+        ],
+        [
+          1241.0,
+          0.001
+        ]
+      ],
+      "pixel_of_t": {
+        "a": 550.0095238095238,
+        "b": -230.31428571428572,
+        "t": "log10(value)"
+      },
+      "residuals_px": [
+        0.11904761904764882,
+        -0.19523809523809632,
+        -0.009523809523784621,
+        0.17619047619052708,
+        -0.1380952380952749,
+        0.04761904761903679
+      ],
+      "rms_residual_px": 0.16183471874256378,
+      "sigma_ref_px": 0.5,
+      "sigma_fit_px": 0.5
+    }
+  },
+  "curves": [
+    {
+      "name": "vE=0 hi",
+      "method": "manual",
+      "points": 8,
+      "params": {
+        "sigma_px": 3.0
+      },
+      "rejected": []
+    },
+    {
+      "name": "vE=0 lo",
+      "method": "manual",
+      "points": 8,
+      "params": {
+        "sigma_px": 3.0
+      },
+      "rejected": []
+    }
+  ],
+  "uncertainty": "standard (1 sigma): pixel uncertainty of each point combined with the fitted-line uncertainty of the axis calibration",
+  "spec": {
+    "source": {
+      "pdf": "icnts.pdf",
+      "page": 21,
+      "region": [
+        180,
+        78,
+        295,
+        240
+      ],
+      "dpi": 500
+    },
+    "citation": "Beidler et al., Nucl. Fusion 51 (2011) 076001, Fig. 17: normalised D11 of the W7-X standard configuration at rho = 0.5; highest and lowest marker of all codes (DKES, NEO-2, Monte Carlo) per collisionality column; above nu* = 1e-3 the columns of all v_E, whose values do not depend on v_E there",
+    "doi": "10.1088/0029-5515/51/7/076001",
+    "plot_area": "auto",
+    "axes": {
+      "x": {
+        "scale": "log",
+        "refs": [
+          [
+            -19.67,
+            0.001
+          ],
+          [
+            210.83,
+            0.01
+          ],
+          [
+            441.33,
+            0.1
+          ],
+          [
+            671.83,
+            1.0
+          ]
+        ]
+      },
+      "y": {
+        "scale": "log",
+        "refs": [
+          [
+            89.5,
+            100.0
+          ],
+          [
+            319.5,
+            10.0
+          ],
+          [
+            550.0,
+            1.0
+          ],
+          [
+            780.5,
+            0.1
+          ],
+          [
+            1010.5,
+            0.01
+          ],
+          [
+            1241.0,
+            0.001
+          ]
+        ]
+      }
+    },
+    "curves": [
+      {
+        "name": "vE=0 hi",
+        "method": "manual",
+        "sigma_px": 3,
+        "pixels": [
+          [
+            44,
+            665
+          ],
+          [
+            165,
+            718
+          ],
+          [
+            273,
+            718
+          ],
+          [
+            395,
+            680
+          ],
+          [
+            503,
+            655
+          ],
+          [
+            625,
+            602
+          ],
+          [
+            682,
+            566
+          ],
+          [
+            735,
+            508
+          ]
+        ]
+      },
+      {
+        "name": "vE=0 lo",
+        "method": "manual",
+        "sigma_px": 3,
+        "pixels": [
+          [
+            44,
+            685
+          ],
+          [
+            165,
+            758
+          ],
+          [
+            273,
+            738
+          ],
+          [
+            395,
+            712
+          ],
+          [
+            503,
+            685
+          ],
+          [
+            625,
+            630
+          ],
+          [
+            682,
+            590
+          ],
+          [
+            735,
+            550
+          ]
+        ]
+      }
+    ]
+  },
+  "environment": {
+    "tool": "figure_data",
+    "version": "0.1.0",
+    "python": "3.14.6",
+    "dependencies": {
+      "numpy": "2.5.5",
+      "scipy": "1.18.1",
+      "pillow": "13.0.0",
+      "pypdfium2": "5.15.2",
+      "pdfplumber": "0.11.11",
+      "pdfminer.six": "20260107"
+    }
+  }
+}

@@ -1,0 +1,245 @@
+# Ambipolar radial electric field (K1)
+
+Which radial electric field E_r makes the local neoclassical radial current
+of a stellarator surface vanish, how many such fields exist (ion root,
+unstable root, electron root), and which of them a plasma realises. The
+operator is K1 of [drift-kinetics.md](drift-kinetics.md): local transport on
+one 3D surface, no radial derivative of the unknown.
+
+## Model
+
+Per species a (charge Z_a e, density n_a, temperature T_a), the linearised
+drift-kinetic equation of Beidler et al. (2011), Eq. (1), with pitch-angle
+scattering at the deflection frequency nu_D^a = sum_b nu^{a/b} (their p. 2),
+the incompressible E x B drift E_r x B/<B^2> and the radial magnetic drift
+(1 + xi^2) of low beta. Tangential magnetic drift, electric velocity-space
+transport and the in-surface potential are absent. With r = a sqrt(s), s the
+normalised toroidal flux, psi = s Phi_a/(2 pi) and psi_r = dpsi/dr:
+
+    Gamma_a = -n_a [L1_a (n_a'/n_a - Z_a e E_r/T_a - 3 T_a'/(2 T_a)) + L2_a T_a'/T_a],  (1)
+    Lj_a = (2/sqrt(pi)) int_0^oo dK sqrt(K) e^-K K^(j-1) D_a(K, E_r),                   (2)
+    D_a = (G m_a/(iota Z_a e B_0))^2 v^3 d11(nu_D^a(v)/v, Phi' G/((G + iota I) v))/psi_r^2, (3)
+    J(E_r) = sum_a Z_a e Gamma_a(E_r) = 0,                                             (4)
+
+primes radial derivatives, Phi' = dPhi/dpsi = -E_r/psi_r, G and I the
+covariant Boozer components, B_0 the field unit of b = B/B_0, K = m v^2/(2T)
+and d11 the radial coefficient of `mono_coefficients_3d`. Equations (1)-(2)
+are Eq. (4) of Beidler et al. (2011) and Eqs. (20)-(21) of Kuczyński et al.
+(2024). The electron temperature gradient drives the electron flux through
+L2_e and the -3/2 term of the first bracket.
+
+## Derivation
+
+Radial drift in Boozer angles (theta, zeta), sqrt(g) = (G + iota I)/B^2:
+
+1. v_d.grad psi = (m v^2 (1 + xi^2)/(2 Z e B^3)) (B x grad B).grad psi
+   = (m v^2 (1 + xi^2)/(2 Z e)) (I d_zeta b - G d_theta b)/((G + iota I) b).
+2. The drive of `dk_mono` at v = 1 is s1 = -kappa (1 + xi^2)(d_theta b - (I/G) d_zeta b)/(2 b),
+   kappa = iota B_0/(G + iota I), so v_d.grad psi = (G m v^2/(iota Z e B_0)) s1.
+3. Dividing the kinetic equation by v leaves the `dk_mono` operator at
+   nu = nu_D/v with source (G m v/(iota Z e B_0)) s1, so the response is that
+   factor times the `dk_mono` solution g.
+4. D_psipsi = <int dxi/2 (v_d.grad psi) f> = (G m/(iota Z e B_0))^2 v^3 d11,
+   and D = D_psipsi/psi_r^2 for the label r, which is Eq. (3).
+5. The E x B rate per speed, v_E.grad/v = (Phi' G/((G + iota I) v)) (b^2/<b^2>)
+   (d_theta - (I/G) d_zeta), is the electric parameter of `dk_mono`.
+6. With v_d = m v^2/(2 Z e R_0 B_0), the plateau value of Beidler et al.
+   (2011), p. 13, is D11_p = (pi/4) v_d^2 R_0/(v |iota|). Their normalised
+   coefficient is then D11* = D/D11_p = 16 G^2 R_0 d11/(pi |iota| psi_r^2),
+   with nu* = R_0 nu_D/(|iota| v) and v_E = E_r/(v B_0).
+
+The generator `gen/gen_dk_ambipolar.f90` checks step 6 as an exact identity
+and emits the conversions of E_r into Phi' and the E x B rate, the radial
+fluxes and the ICNTS normalisation. `surface_transport` computes the energy
+convolution (2) on its speed elements, and `test_dk_ambipolar convolution`
+compares it with a direct Gauss quadrature of Eqs. (1)-(3).
+
+## Roots and stability
+
+Ampère's law averaged over the surface, with the polarisation current in
+the perpendicular dielectric constant eps, gives (Hastings et al. 1985,
+Eqs. (1), (24)):
+
+    eps dE_r/dt = -J(E_r).                                                     (5)
+
+A root E_0 of J is stable when dJ/dE_r(E_0) > 0 (their Eq. (25), p. 450).
+A stable root with E_r < 0 is the ion root, with E_r >= 0 the electron root.
+Between two stable roots lies an unstable one. `ambipolar_roots` evaluates J
+on a scan, brackets every sign change and refines it by Newton steps on the
+exact derivative
+
+    dJ/dE_r = sum_a Z_a e (dGamma_a/dPhi' dPhi'/dE_r + dGamma_a/drate drate/dE_r),   (6)
+
+safeguarded by bisection. Fluxes are linear in the forces, so the first term
+is the flux of the force derivative. The second is the flux of the transport
+matrix derivative `d_drate` of `surface_transport`. Two roots between two scan
+points with equal signs of J are not found: the scan must resolve the narrow
+ion feature at small |E_r| (the scan of the W7-X case below is refined
+there).
+
+## Selection
+
+Equation (5) alone keeps whichever stable root the history reached
+(Hastings et al. 1985, p. 450). A radial coupling selects. With the E_r
+diffusion of their differential formulation, Eq. (13), and a diffusivity D_E
+that does not depend on E_r,
+
+    eps dE_r/dt = d_r(eps D_E d_r E_r) - J(E_r).                                 (7)
+
+Across a transition layer narrow compared with the profile scales, J depends
+on r only as a parameter. Take the electron root E_e inside (x -> -oo) and
+the ion root E_i outside (x -> +oo) of a front moving with speed c, x = r - c t:
+
+1. eps D_E E'' + eps c E' = J(E), from Eq. (7) with d_t E = -c E'.
+2. Multiplied by E' and integrated over x, with E' = 0 on both sides,
+   eps c int E'^2 dx = int_{E_e}^{E_i} J dE = U(E_i) - U(E_e), U(E) = int^E J dE.
+3. The front is at rest only if U(E_e) = U(E_i), the equal-area condition.
+4. If U(E_e) < U(E_i), then c > 0 and the electron-root region grows, and
+   vice versa: the root with the lower U takes over.
+
+`ambipolar_select` returns the stable root with the lowest U, integrating J
+by cubic Hermite segments through the scan and the roots, exact for a cubic
+J. A diffusivity that depends on E_r weights J by D_E in steps 2-4, and the
+selection then differs.
+
+## Checks
+
+| Test | Claim | Oracle |
+|---|---|---|
+| `dk_ambipolar_cubic` | three roots, kinds, selection, U | cubic J with known roots and exact integral |
+| `dk_ambipolar_convolution` | particle fluxes of Eq. (1) at E_r = 0 and 3 kV/m | Gauss quadrature of Eqs. (1)-(3) over `mono_coefficients_3d`, nu_D written out, synthetic 3D surface, relative 1e-4 |
+| `dk_ambipolar_slope` | dJ/dE_r of Eq. (6) | central difference, relative 1e-6 |
+| `dk_ambipolar_leaf_regeneration` | generated leaves, identity of step 6 | FortSym regeneration |
+| `dk_ambipolar_icnts` (slow) | D11* at v_E = 0, W7-X standard | published code spread, Beidler et al. (2011), Fig. 17 |
+
+At E_r = 0 the two flux routes agree to 3e-7. At 3 kV/m the ion flux needs
+16 speed elements of order 6 on [0, 6] for 2e-5, and 8 elements give 0.6 %,
+because the E x B parameter Phi' G/((G + iota I) v) is largest at small speed.
+
+## Monoenergetic benchmark: W7-X standard configuration
+
+Surface r/a = 0.5 of the ICNTS W7-X standard configuration (Beidler et al.
+2011, Table 1: R_0 = 5.5267 m, a = 0.5109 m, iota = 0.870, b_01 = 0.0465,
+b_11 = -0.0435, b_10 = -0.0190), from the file `w7x-sc1.bc` of the SFINCS
+repository, whose header matches Table 1. The reference is the range of all
+markers (DKES, NEO-2 and Monte Carlo codes) per collisionality in their Fig.
+17, digitised with `tools/figure_data`
+([benchmarks/ambipolar-w7x](../benchmarks/ambipolar-w7x/README.md)).
+
+Resolution: n_theta = n_zeta = 41, 160 Legendre polynomials (51, 200 below
+nu* = 1e-3 at finite v_E). Without electric field MILCA lies inside the code
+spread widened by three digitisation standard deviations at all eleven
+collisionalities from 6.4e-5 to 1.9, which `dk_ambipolar_icnts` checks:
+
+| nu* | 6.4e-5 | 1.9e-4 | 6.4e-4 | 1.9e-3 | 6.3e-3 | 6.3e-2 | 0.63 | 1.88 |
+|---|---|---|---|---|---|---|---|---|
+| MILCA | 5.57 | 1.94 | 0.671 | 0.306 | 0.180 | 0.243 | 0.579 | 1.34 |
+| ICNTS lowest | 4.48 | 1.42 | 0.549 | 0.259 | 0.125 | 0.198 | 0.449 | 1.00 |
+| ICNTS highest | 6.23 | 2.01 | 0.651 | 0.317 | 0.186 | 0.273 | 0.595 | 1.52 |
+
+With electric field (digitised up to nu* = 6.4e-4) MILCA lies inside the
+spread at nu* = 1.9e-5 for all three v_E. Between 6.4e-5 and 6.4e-4, in the
+transition from the 1/nu to the sqrt(nu) regime, it lies above the highest
+published marker at eight of nine points, by 1 to 18 %:
+
+| v_E | nu* | MILCA 41 x 41 | 51 x 51 | 61 x 61 | ICNTS highest |
+|---|---|---|---|---|---|
+| 1e-4 | 6.4e-5 | 1.90 | 1.85 | 1.85 | 1.57 |
+| 1e-4 | 1.9e-4 | 1.39 | 1.35 | | 1.25 |
+| 1e-4 | 6.4e-4 | 0.630 | 0.618 | | 0.607 |
+| 3e-4 | 6.4e-5 | 0.659 | 0.644 | | 0.607 |
+| 3e-4 | 6.4e-4 | 0.503 | 0.492 | | 0.459 |
+| 1e-3 | 6.4e-5 | 0.175 | 0.176 | | 0.157 |
+| 1e-3 | 1.9e-4 | 0.236 | 0.225 | 0.226 | 0.198 |
+| 1e-3 | 6.4e-4 | 0.258 | 0.249 | | 0.247 |
+
+The difference persists from 51 x 51 to 61 x 61 points and from 160 to 240
+Legendre polynomials (below 1 %), so it is recorded as disputed, not covered
+by a tolerance. Candidate causes are the equilibrium (the ICNTS file
+identity is a hypothesis from its header) and the definition of v_E through
+B_0 and dpsi/dr. The published text gives v_E = E_r/(v B_0) and r = a sqrt(s)
+only.
+
+
+## W7-X hydrogen case
+
+Profiles of Kuczyński et al. (2024), Fig. 1(a) (hydrogen, n_e = n_i, T_e up
+to 5 keV), on the same W7-X standard surfaces with a = 0.5109 m, against the
+local ion and electron roots of their code Neotransp in Fig. 1(b), which uses
+pitch-angle scattering without momentum correction (their p. 4 and p. 6),
+the model of Eqs. (1)-(3).
+
+Resolution: 25 x 25 points, 60 Legendre polynomials, 6 speed elements of
+order 5 on [0, 5], ln Lambda = 17, scan of E_r from -20 to 20 kV/m refined to
+50 V/m around 0, Newton tolerance 1 V/m. Selected roots by the equal-area rule
+are marked:
+
+| r [m] | ion root [kV/m] | electron root [kV/m] | Neotransp ion | Neotransp electron | selected |
+|---|---|---|---|---|---|
+| 0.066 | | 4.85 | | 4.56 | electron |
+| 0.102 | | 7.22 | | 6.66 | electron |
+| 0.123 | -0.10 | 8.27 | -0.02 | 7.61 | electron |
+| 0.143 | -0.28 | 8.98 | -0.19 | 8.26 | electron |
+| 0.163 | -0.53 | 9.15 | -0.43 | 8.44 | electron |
+| 0.184 | -0.89 | 8.41 | -0.79 | 7.84 | ion |
+| 0.204 | -1.45 | | -1.35 | | ion |
+| 0.255 | -4.26 | | -4.16 | | ion |
+| 0.307 | -7.46 | | -7.21 | | ion |
+| 0.358 | -8.71 | | -8.46 | | ion |
+| 0.409 | -7.65 | | -7.45 | | ion |
+| 0.460 | -4.53 | | -4.42 | | ion |
+
+- Both roots coexist from r = 0.12 m to between 0.18 and 0.20 m, as in
+  Neotransp (0.12 to 0.20 m). Below 0.12 m only the electron root exists.
+- The electron root is 6 to 9 % above Neotransp, the ion root 0.1 to 0.25
+  kV/m more negative.
+- At r = 0.143 m, 35 x 35 points, 80 polynomials and 8 speed elements move
+  the electron root by 0.5 % (9.02 kV/m) and the ion root by 0.02 kV/m. At
+  r = 0.307 m the ion root moves by 1.7 % (-7.58 kV/m). ln Lambda = 15
+  instead of 17 raises the electron root at 0.143 m by 2.3 %.
+- The equal-area rule switches from the electron to the ion root at
+  r = 0.181 m (linear interpolation of U(E_e) - U(E_i) between 0.163 and
+  0.184 m). The global EUTERPE field of Kuczyński et al. (2024), Fig. 1(b),
+  has its inflection at about 0.177 m and its zero at about 0.20 m.
+
+
+
+## Open
+
+- The disputed finite-v_E coefficients of the ICNTS comparison: an
+  independent SFINCS or MONKES run on the same file at v_E = 1e-3 and
+  nu* = 1.9e-4 decides between MILCA and the published spread.
+- The 6 to 9 % offset of the electron root from Neotransp: their
+  equilibrium, Coulomb logarithm and speed integration are not published.
+- Momentum correction and tangential magnetic drift are absent from the
+  Lorentz model. The full linearised operator of the same solver
+  (`collisions = 3`) carries momentum conservation, but its FGMRES does not
+  converge on the W7-X surface r = 0.143 m (8242 iterations at 15 x 15
+  points, 60 polynomials).
+- The scan resolves the narrow ion feature near E_r = 0 only where scan
+  points are placed. A root pair between two scan points of equal sign of J
+  is missed, and E_r = 0 itself can be singular on a 3D surface (FGMRES
+  stagnates at r = 0.409 m), so the W7-X scan omits it there.
+- Surfaces inside r = 0.063 m lie inside the first surface of the file.
+
+## Sources
+
+- C. D. Beidler et al., Nucl. Fusion 51, 076001 (2011),
+  [doi:10.1088/0029-5515/51/7/076001](https://doi.org/10.1088/0029-5515/51/7/076001):
+  Eqs. (1)-(4), pp. 2-3, the normalisation on p. 13, Table 1, Fig. 17.
+- M. D. Kuczyński et al., Nucl. Fusion 64, 046023 (2024),
+  [doi:10.1088/1741-4326/ad2d3b](https://doi.org/10.1088/1741-4326/ad2d3b)
+  (CC BY 4.0): Eqs. (19)-(21), Sec. 4.1, Fig. 1.
+- D. E. Hastings, W. A. Houlberg and K. C. Shaing, Nucl. Fusion 25, 445
+  (1985), [doi:10.1088/0029-5515/25/4/005](https://doi.org/10.1088/0029-5515/25/4/005):
+  Eqs. (1), (13), (24), (25), pp. 449-450.
+- P. Helander, Rep. Prog. Phys. 77, 087001 (2014),
+  [doi:10.1088/0034-4885/77/8/087001](https://doi.org/10.1088/0034-4885/77/8/087001):
+  Sec. 4.4, p. 32 (ambipolarity, ion and electron roots).
+- [SFINCS](https://github.com/landreman/sfincs) (BSD 2-Clause), commit
+  02e5f68a, `equilibria/w7x-sc1.bc` (W7-X standard configuration, J. Geiger
+  2004).
+- [GORILLA_APPLETS](https://github.com/itpplasma/GORILLA_APPLETS) (MIT),
+  branch `scef_benchmark`, commit 1999be1f,
+  `SRC/self_consistent_electric_field/scef_target_profiles_mod.f90`: the
+  analytic profiles of Kuczyński et al. (2024), Fig. 1(a).
