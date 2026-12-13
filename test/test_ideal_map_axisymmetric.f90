@@ -738,7 +738,7 @@ contains
         type(gs_state_t) :: state
         type(ideal_map_t) :: map
         real(dp) :: xi(2), chi, grad(2), b3, p, t(2), e0, ep, eps
-        real(dp) :: kappa(8, 2), d2(8), s(2), floor, w(-1:1)
+        real(dp) :: kappa(8, 2), d2(8), s(2), floor, w(-1:1), omega_floor
         real(dp), allocatable :: v(:, :), x0(:, :, :), x(:, :, :), gr(:)
         integer :: mesh, n, i, k, status, sgn, nk
         logical :: ok
@@ -809,6 +809,7 @@ contains
             ! Omega gauge f(chi) (probes 7, 8: f = T, sin(2 pi T)) at fixed
             ! transversal dofs: W is quadratic in omega, so the second
             ! difference is the exact curvature f.H_oo f.
+            omega_floor = 0
             do k = 7, 8
                 do sgn = -1, 1
                     x = x0
@@ -822,10 +823,13 @@ contains
                 end do
                 ! Same amplitude scale as the axis shift: |eps v| = 1e-3 a.
                 d2(k) = (w(1) + w(-1) - 2*w(0))*a**2
+                ! the stencil (1, -2, 1) sums four energy roundoffs, times a^2
+                omega_floor = max(omega_floor, 4*64*epsilon(1.0_dp)*maxval(abs(w))*a**2)
             end do
             kappa(:, mesh) = d2/d2(6)
             ! Roundoff floor of the differences (W_red to ~64 ulp).
             floor = 64*epsilon(1.0_dp)*abs(e0)/abs(d2(6))
+            omega_floor = omega_floor/abs(d2(6))
             print '(i4,9es11.3)', n, kappa(:, mesh), floor
             deallocate (v, gr)
         end do
@@ -850,7 +854,7 @@ contains
         ! radial wave): curvature vanishing with h (measured orders 4.3, 2.8
         ! at P2; at P3 probe 7 reaches the roundoff floor on the finer mesh).
         if (abs(kappa(7, 2)) > 1.0e-3_dp) error stop 'omega gauge not near-null'
-        if (any(abs(kappa(7:8, 2)) > max(abs(kappa(7:8, 1))/2, floor))) &
+        if (any(abs(kappa(7:8, 2)) > max(abs(kappa(7:8, 1))/2, omega_floor))) &
             error stop 'omega gauge curvature not vanishing with h'
     end subroutine
 
