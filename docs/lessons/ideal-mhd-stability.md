@@ -230,3 +230,8 @@ omega^2 -> -3.
   state at beta_0 = 1.8 % unstable at -1.5e-2, with MODELK = 0 (ideal MHD,
   reduced kinetic energy) at -3e-6. Use MODELK = 0 or 1 for ideal-MHD
   comparisons.
+- **Straight-field-line chart of a VMEC state.** The chart theta* = theta +
+  lambda uses second derivatives of lambda, which carry the radial error of
+  the VMEC grid. On the LHD vacuum field it gave 49 spurious eigenvalues below
+  -1e-4 omega_A^2 with 99 surfaces and none with 301. Rerun the vacuum check
+  whenever the chart or the VMEC grid changes.

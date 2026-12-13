@@ -78,13 +78,13 @@ add_library(milca_ideal_vmec src/import/ideal_flux_vmec.f90)
 target_link_libraries(milca_ideal_vmec PUBLIC milca_mhd milca_importers)
 add_executable(test_ideal_families test/test_ideal_families.f90)
 target_link_libraries(test_ideal_families PRIVATE milca_ideal_vmec milca_ideal_flux_charts)
-foreach(case count harmonics cylinder vmec_chart twisted hard_core)
+foreach(case count harmonics cylinder vmec_chart twisted hard_core gamma_bound)
     add_test(NAME ideal_families_${case} COMMAND test_ideal_families ${case}
         WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
 endforeach()
 set_tests_properties(ideal_families_count ideal_families_harmonics
     ideal_families_cylinder ideal_families_vmec_chart ideal_families_twisted
-    ideal_families_hard_core
+    ideal_families_hard_core ideal_families_gamma_bound
     PROPERTIES TIMEOUT 300 PROCESSORS 4 LABELS "mhd;stability;fast"
     ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
 add_executable(test_stellarator_benchmarks test/test_stellarator_benchmarks.f90)

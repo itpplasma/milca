@@ -15,7 +15,9 @@ program test_stellarator_benchmarks
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use netcdf, only: nf90_open, nf90_close, nf90_inq_varid, nf90_get_var, &
         nf90_inq_dimid, nf90_inquire_dimension, NF90_NOWRITE, NF90_NOERR
-    use milca_ideal_flux, only: flux_space_t, flux_space_init, flux_point_t
+    use milca_ideal_flux, only: flux_space_t, flux_space_init, flux_point_t, &
+        flux_energy_terms
+    use milca_ideal_dw, only: DW_SOUND
     use milca_ideal_flux_leaves, only: flux_jets_array, flux_force_array
     use milca_ideal_families, only: family_harmonics, family_mode_t, &
         family_lowest, family_identify
@@ -219,9 +221,13 @@ contains
         print '(a,i3,a,i5)', 'family: n0', n0, ', eigenvalues below -delta', fam%below
         if (expect_below >= 0 .and. fam%below /= expect_below) &
             error stop 'unexpected inertia count'
+        if (fam%status == 2) print '(a,es12.4)', &
+            'family: lowest Lambda by inertia bisection', fam%lambda*lhd_r0**2
         if (fam%status /= 0) then
-            print '(a)', 'family: lowest eigenvalue not found'
-            if (expect_below < 0) error stop 'family'
+            ! Lanczos does not converge on a cluster near zero; the inertia
+            ! count above still holds.
+            if (fam%status /= 2) print '(a)', 'family: lowest eigenvalue not found'
+            if (fam%below < 0) error stop 'family'
             return
         end if
         allocate(share(size(m)))
@@ -233,5 +239,15 @@ contains
             if (share(h) > 0.05_dp) print '(a,2i4,f8.4)', '  (m, n), share', m(h), &
                 n(h), share(h)
         end do
+        ! K(gamma) = K(0) + gamma K_p with K_p >= 0 (the sound term), so the
+        ! Rayleigh quotient of this mode at gamma' bounds the lowest
+        ! eigenvalue there from above: Lambda + (gamma' - gamma) S.
+        block
+            real(dp) :: terms(5), total
+            call flux_energy_terms(space, eq, 1.0_dp, 1.0_dp, fam%x, terms, total, ok)
+            if (ok == 0) print '(a,es12.4)', &
+                'family: sound term S = int p |div xi|^2 per unit gamma, in Lambda units', &
+                terms(DW_SOUND)*lhd_r0**2
+        end block
     end subroutine family_study
 end program test_stellarator_benchmarks
