@@ -1,0 +1,25 @@
+# Exact versions tested with figure_data 0.1.0 (Python 3.14; numpy and scipy need >= 3.12).
+# Install: python3 -m pip install -r requirements.txt .
+cffi==2.1.1
+charset-normalizer==3.5.3
+contourpy==1.4.0
+cryptography==51.0.1
+cycler==0.12.1
+fonttools==4.69.1
+iniconfig==2.3.1
+kiwisolver==1.5.1
+matplotlib==3.11.2
+numpy==2.5.5
+packaging==26.4
+pdfminer.six==20260107
+pdfplumber==0.11.11
+pillow==13.0.0
+pluggy==1.7.0
+pycparser==3.12
+Pygments==2.21.0
+pyparsing==3.3.3
+pypdfium2==5.15.2
+pytest==9.2.0
+python-dateutil==4.0.0
+scipy==1.18.1
+tzdata==2026.6
