@@ -1,0 +1,7 @@
+! Small slab case for the application test.
+&benchmark_case case_id = 'T03' /
+&background density_m3 = 1e19, temperature_ev = 20 /
+&geometry kind = 'slab' /
+&scan nustar = 0.3, 3.0 /
+&acceptance /
+&milca ordinates = 8, ordinates_check = 16, markers = 2000 /
