@@ -1,0 +1,15 @@
+! Carbon from both targets of the 33-node B1 slab file (test
+! edge_background_slab_33_app), run twice for the repeat test.
+&edge_impurity
+  background_file = '../edge-background-slab-33/output/edge_background.nc'
+  impurity = 'C', z_nuclear = 6, m_z = 12.011, background_ion = 'D', m_i = 2.014
+  wall_material = 'C', z_wall = 6, m_wall = 12.011, e_bind = 7.4
+  yield_fit = 'three_parameter', reflection = 'constant', r_n = 0.2, r_e = 0.1
+  force_model = 'fluid', lnlambda = 15, impact_energy = 'mean', prompt_return = 'presheath'
+  rates = 'constant'
+  ionisation = 1e-13, 3e-14, 1e-14, 3e-15, 1e-16, 1e-17, 0
+  recombination = 0, 1e-17, 1e-17, 1e-17, 1e-17, 1e-17, 1e-17
+  d_perp = 1, markers = 4000, seed = 7, t_max = 1, nbins = 20
+  leak_plane = 10, impact_energy_edges = 0, 10, 30, 100, 300, 1000
+  data_effect = .true.
+/

@@ -137,6 +137,8 @@ status. User documentation: <https://itpplasma.github.io/milca/>.
   [real-device applicability](devices.md),
   [public equilibria and coil sets](public-configurations.md)
 - [Edge physics](edge-physics.md),
+  [trace impurities on a prescribed background](edge-impurities.md) and
+  [their benchmarks](edge-impurity-benchmarks.md),
   [reacting and partially ionized plasmas](reacting-partially-ionized.md),
   [radiation](radiation.md), [QED and radiation collisions](qed-radiation.md),
   [nuclear reactions](nuclear-reactions.md), [gravity and dark matter](gravity.md),

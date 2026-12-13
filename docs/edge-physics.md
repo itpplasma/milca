@@ -68,6 +68,7 @@ reused elsewhere by hand. The first kernels live in `src/edge/`:
 | `milca_edge_background` | prescribed background B1: two-point model with floating sheath on slab, cylinder and torus field lines ([edge background](edge-background.md)) |
 | `milca_edge_background_wall` | triangulated B1 walls with sheath particle and energy flux densities |
 | `milca_edge_wall_slab`, `milca_edge_wall_mc` | thermal test ions between absorbing walls, continuum and Monte Carlo ([wall loads](edge-wall-loads.md)) |
+| `milca_edge_impurity_*` | trace impurities: sources, forces, charge states, cross-field transport, walls ([impurities](edge-impurities.md)) |
 
 A reaction r with reactant counts \(\mu_{ar}\) and product counts
 \(\pi_{ar}\) has the event rate and sources
@@ -187,7 +188,8 @@ $y(x,s)$ with its derivatives $\partial_x y$ and $\partial_s y$:
 | rate coefficient | $K$ (m$^3$/s) | $T_e$ (eV) | $n_e$ (m$^{-3}$), or beam energy $E_0$ (eV), or none |
 | power coefficient | $P$ (W m$^3$) | $T_e$ (eV) | $n_e$ (m$^{-3}$) |
 | cross section | $\sigma$ (m$^2$) | impact energy $E$ (eV) | none |
-| sputtering yield | $Y$ (atoms/ion) | ion energy $E$ (eV) | none |
+| sputtering yield | $Y$ (atoms/ion) | ion energy $E$ (eV) | none, or angle of incidence (deg) |
+| particle, energy reflection | $R_N$, $R_E$ | impact energy $E$ (eV) | none, or angle of incidence (deg) |
 
 Four representations carry the values. A table is interpolated as $\ln y$
 by a cubic spline in $\ln x$, or a tensor cubic spline in $(\ln x,\ln s)$. A
@@ -197,10 +199,19 @@ $$\ln\frac{y}{y_0}=\sum_{i=0}^{8}\sum_{j=0}^{8}c_{ij}(\ln x)^i\left(\ln\frac{s}{
 
 with unit factor $y_0$ and density scale $s_0$. The others are the
 Yamamura–Tawara yield and the Shull–van Steenberg rate coefficients below. A query outside the declared validity range of
-$x$ or $s$ returns `ATOMIC_OUT_OF_RANGE` and is never extrapolated. Each
+$x$ or $s$ returns `ATOMIC_OUT_OF_RANGE` and is never extrapolated; the
+two threshold yield fits define $Y=0$ at and below $E_{\rm th}$ and return it
+also below their range. Each
 dataset carries a provenance record (dataset, version, SHA-256, source,
 licence, process, isotope, fit definition, uncertainty, units, validity
 range), and `atomic_provenance_text` returns it for the run record.
+
+Angle-resolved tables (second unit `deg`) are interpolated in
+$\ln(1/\cos\theta)$. Owned fits also cover the three-parameter
+sputtering yield of Stangeby (2000), Eqs. 3.9–3.11 with Table 3.2
+(`bohdansky`), and the reflection fit of Krasheninnikov et al. (2020),
+Eq. 3.2 with Table 3.1 (`reflection_kra20`); see
+[impurities](edge-impurities.md).
 
 Readers (`src/edge/atomic_readers.f90`) map each format onto the interface
 and convert to the units above.
@@ -216,7 +227,8 @@ and convert to the units above.
 The MILCA table is plain text with `# key: value` header lines and one row
 per $x$:
 
-    # quantity: rate_coefficient     (cross_section, sputtering_yield, power_coefficient)
+    # quantity: rate_coefficient     (cross_section, sputtering_yield, power_coefficient,
+    #                                 particle_reflection, energy_reflection)
     # process: e + H(1s) -> H+ + 2e
     # x: eV                           (eV or keV)
     # y: cm3/s                        (m3/s, cm3/s, m2, cm2, W m3, W cm3, 1)

@@ -510,8 +510,11 @@ target_sources(milca_core PRIVATE src/edge/species.f90 src/edge/reactions.f90
     src/edge/rate_table.f90 src/edge/surfaces.f90
     src/generated/milca_edge_background_leaves.f90 src/edge/background.f90
     src/edge/background_wall.f90
-    src/generated/milca_edge_atomic_leaves.f90 src/edge/atomic_data.f90
-    src/edge/atomic_fits.f90 src/edge/atomic_readers.f90 src/edge/charge_state.f90)
+    src/generated/milca_edge_atomic_leaves.f90 src/generated/milca_edge_impurity_leaves.f90
+    src/edge/atomic_data.f90
+    src/edge/atomic_fits.f90 src/edge/atomic_readers.f90 src/edge/charge_state.f90
+    src/edge/impurity_background.f90 src/edge/impurity_surface.f90
+    src/edge/impurity_mc.f90 src/edge/impurity_balance.f90)
 # Divertor geometry layer (docs/edge-divertor.md).
 target_sources(milca_core PRIVATE src/generated/milca_edge_divertor_leaves.f90
     src/generated/milca_cerfon_freidberg_leaves.f90 src/edge/field.f90 src/edge/solovev.f90
@@ -519,7 +522,8 @@ target_sources(milca_core PRIVATE src/generated/milca_edge_divertor_leaves.f90
     src/edge/grid_field.f90 src/edge/plates.f90 src/generated/milca_edge_loop_leaves.f90
     src/edge/divertor_coils.f90 src/edge/obj_mesh.f90)
 set_source_files_properties(src/generated/milca_edge_background_leaves.f90
-    src/generated/milca_edge_atomic_leaves.f90 src/generated/milca_edge_divertor_leaves.f90
+    src/generated/milca_edge_atomic_leaves.f90 src/generated/milca_edge_impurity_leaves.f90
+    src/generated/milca_edge_divertor_leaves.f90
     src/generated/milca_cerfon_freidberg_leaves.f90 src/generated/milca_edge_loop_leaves.f90
     PROPERTIES COMPILE_OPTIONS "-Wno-unused-dummy-argument")
 foreach(edge_test edge_reactions edge_rate_table edge_surfaces edge_background
@@ -527,6 +531,15 @@ foreach(edge_test edge_reactions edge_rate_table edge_surfaces edge_background
     add_executable(test_${edge_test} test/test_${edge_test}.f90)
     target_link_libraries(test_${edge_test} PRIVATE milca_core)
     add_test(NAME ${edge_test} COMMAND test_${edge_test})
+endforeach()
+# Trace-impurity transport (docs/edge-impurities.md): one check per test.
+add_executable(test_edge_impurity test/test_edge_impurity.f90)
+target_link_libraries(test_edge_impurity PRIVATE milca_core)
+foreach(check coefficients sputtering parallel kinetic retention leakage perp return charge wall
+        prompt)
+    add_test(NAME edge_impurity_${check} COMMAND test_edge_impurity ${check})
+    set_tests_properties(edge_impurity_${check} PROPERTIES PROCESSORS 8
+        ENVIRONMENT "OMP_NUM_THREADS=8;OPENBLAS_NUM_THREADS=1")
 endforeach()
 # Atomic-data tiers (docs/edge-physics.md): the fetched default data
 # (tools/fetch_atomic_data.sh, MILCA_ATOMIC_DATA_DIR) and a user-supplied
@@ -2594,6 +2607,14 @@ if(MILCA_FORTSYM_BUILD)
         -DWORK=${CMAKE_BINARY_DIR}/edge-atomic-regeneration
         -DLEAF=milca_edge_atomic_leaves.f90
         -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
+    add_executable(gen_edge_impurity gen/gen_edge_impurity.f90)
+    target_link_libraries(gen_edge_impurity PRIVATE milca_gen_support)
+    add_test(NAME edge_impurity_leaf_regeneration COMMAND ${CMAKE_COMMAND}
+        -DGENERATOR=$<TARGET_FILE:gen_edge_impurity>
+        -DEXPECTED=${CMAKE_SOURCE_DIR}/src/generated/milca_edge_impurity_leaves.f90
+        -DWORK=${CMAKE_BINARY_DIR}/edge-impurity-regeneration
+        -DLEAF=milca_edge_impurity_leaves.f90
+        -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
     add_executable(gen_beliaev_budker gen/gen_beliaev_budker.f90)
     target_link_libraries(gen_beliaev_budker PRIVATE milca_gen_support)
     add_test(NAME beliaev_budker_leaf_regeneration COMMAND ${CMAKE_COMMAND}
@@ -2766,7 +2787,7 @@ add_custom_target(milca_build_info
         -P ${CMAKE_SOURCE_DIR}/cmake/milca_build_info.cmake
     BYPRODUCTS ${milca_build_info_inc} VERBATIM)
 add_library(milca_io src/apps/result_io.f90 src/apps/periodic_pair_config.f90
-    src/apps/animation_export.f90 src/apps/mgrid_file.f90)
+    src/apps/animation_export.f90 src/apps/mgrid_file.f90 src/apps/edge_impurity_file.f90)
 add_dependencies(milca_io milca_build_info)
 # NTV field lines from Boozer files: composes the equilibrium reader with the
 # continuum kernel, so it lives in the application layer.
@@ -2907,6 +2928,82 @@ target_link_libraries(test_edge_background_file PRIVATE milca_io)
 add_test(NAME edge_background_file COMMAND test_edge_background_file
     ${CMAKE_BINARY_DIR}/edge-background-app/output/edge_background.nc)
 set_tests_properties(edge_background_file PROPERTIES FIXTURES_REQUIRED edge_background_file)
+# Trace impurities on B1 slab files at two resolutions (docs/edge-impurities.md).
+foreach(nodes 33 129)
+    file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/edge-background-slab-${nodes})
+    add_test(NAME edge_background_slab_${nodes}_app COMMAND edge_background
+        --config ${CMAKE_SOURCE_DIR}/test/edge_background_slab_${nodes}.nml
+        WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/edge-background-slab-${nodes})
+    set_tests_properties(edge_background_slab_${nodes}_app PROPERTIES
+        FIXTURES_SETUP edge_background_slab)
+endforeach()
+add_executable(test_edge_impurity_file test/test_edge_impurity_file.f90)
+target_link_libraries(test_edge_impurity_file PRIVATE milca_core milca_io)
+add_test(NAME edge_impurity_file COMMAND test_edge_impurity_file
+    ${CMAKE_BINARY_DIR}/edge-background-slab-33/output/edge_background.nc
+    ${CMAKE_BINARY_DIR}/edge-background-slab-129/output/edge_background.nc)
+set_tests_properties(edge_impurity_file PROPERTIES FIXTURES_REQUIRED edge_background_slab
+    PROCESSORS 8 ENVIRONMENT "OMP_NUM_THREADS=8;OPENBLAS_NUM_THREADS=1")
+# Trace-impurity application on the 33-node slab file, run twice: the
+# repeat test compares the two results.
+add_executable(edge_impurity app/edge_impurity.f90)
+target_link_libraries(edge_impurity PRIVATE milca_core milca_mhd milca_io)
+foreach(run 1 2)
+    file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/edge-impurity-app-${run})
+    add_test(NAME edge_impurity_app_${run} COMMAND edge_impurity
+        --config ${CMAKE_SOURCE_DIR}/test/edge_impurity_slab.nml
+        WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/edge-impurity-app-${run})
+    set_tests_properties(edge_impurity_app_${run} PROPERTIES FIXTURES_REQUIRED edge_background_slab
+        FIXTURES_SETUP edge_impurity_app PROCESSORS 8
+        ENVIRONMENT "OMP_NUM_THREADS=8;OPENBLAS_NUM_THREADS=1")
+endforeach()
+add_executable(test_edge_impurity_app test/test_edge_impurity_app.f90)
+target_link_libraries(test_edge_impurity_app PRIVATE milca_mhd milca_io)
+add_test(NAME edge_impurity_repeat COMMAND test_edge_impurity_app
+    ${CMAKE_BINARY_DIR}/edge-impurity-app-1/output/edge_impurity.nc
+    ${CMAKE_BINARY_DIR}/edge-impurity-app-2/output/edge_impurity.nc
+    ${CMAKE_BINARY_DIR}/edge-background-slab-33/output/edge_background.nc)
+set_tests_properties(edge_impurity_repeat PROPERTIES FIXTURES_REQUIRED edge_impurity_app)
+# The same run with its rate coefficients read as tables (flat, equal to
+# the constants) through the atomic-data interface.
+file(COPY ${CMAKE_SOURCE_DIR}/test/data/edge_impurity_rates DESTINATION ${CMAKE_BINARY_DIR})
+file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/edge-impurity-app-rates)
+add_test(NAME edge_impurity_app_rates COMMAND edge_impurity
+    --config ${CMAKE_SOURCE_DIR}/test/edge_impurity_slab_rates.nml
+    WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/edge-impurity-app-rates)
+set_tests_properties(edge_impurity_app_rates PROPERTIES FIXTURES_REQUIRED edge_background_slab
+    FIXTURES_SETUP edge_impurity_app_rates PROCESSORS 8
+    ENVIRONMENT "OMP_NUM_THREADS=8;OPENBLAS_NUM_THREADS=1")
+add_executable(test_edge_impurity_app_rates test/test_edge_impurity_app_rates.f90)
+target_link_libraries(test_edge_impurity_app_rates PRIVATE milca_io)
+add_test(NAME edge_impurity_rates COMMAND test_edge_impurity_app_rates
+    ${CMAKE_BINARY_DIR}/edge-impurity-app-1/output/edge_impurity.nc
+    ${CMAKE_BINARY_DIR}/edge-impurity-app-rates/output/edge_impurity.nc)
+set_tests_properties(edge_impurity_rates PROPERTIES
+    FIXTURES_REQUIRED "edge_impurity_app;edge_impurity_app_rates")
+# The same run with its rate coefficients read from synthetic iso-nuclear
+# ADF11 files (scd, acd) of the same data directory.
+file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/edge-impurity-app-adf11)
+add_test(NAME edge_impurity_app_adf11 COMMAND edge_impurity
+    --config ${CMAKE_SOURCE_DIR}/test/edge_impurity_slab_adf11.nml
+    WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/edge-impurity-app-adf11)
+set_tests_properties(edge_impurity_app_adf11 PROPERTIES FIXTURES_REQUIRED edge_background_slab
+    FIXTURES_SETUP edge_impurity_app_adf11 PROCESSORS 8
+    ENVIRONMENT "OMP_NUM_THREADS=8;OPENBLAS_NUM_THREADS=1")
+add_test(NAME edge_impurity_rates_adf11 COMMAND test_edge_impurity_app_rates
+    ${CMAKE_BINARY_DIR}/edge-impurity-app-1/output/edge_impurity.nc
+    ${CMAKE_BINARY_DIR}/edge-impurity-app-adf11/output/edge_impurity.nc adf11)
+set_tests_properties(edge_impurity_rates_adf11 PROPERTIES
+    FIXTURES_REQUIRED "edge_impurity_app;edge_impurity_app_adf11")
+# A supercritical self-sputtering run reports that no steady state exists
+# and writes no result.
+file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/edge-impurity-app-runaway)
+add_test(NAME edge_impurity_app_runaway COMMAND edge_impurity
+    --config ${CMAKE_SOURCE_DIR}/test/edge_impurity_slab_runaway.nml
+    WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/edge-impurity-app-runaway)
+set_tests_properties(edge_impurity_app_runaway PROPERTIES FIXTURES_REQUIRED edge_background_slab
+    PROCESSORS 8 ENVIRONMENT "OMP_NUM_THREADS=8;OPENBLAS_NUM_THREADS=1"
+    PASS_REGULAR_EXPRESSION "edge_impurity: no steady state")
 # Thermal wall-load benchmark runner (docs/edge-wall-loads.md).
 add_executable(edge_divertor app/edge_divertor.f90)
 target_link_libraries(edge_divertor PRIVATE milca_continuum milca_io)
