@@ -50,10 +50,11 @@ program edge_divertor_main
     ! the lower null into divertor = 'snowflake', 'split' (second null at
     ! null2_m), 'xdivertor' (second null at null2_m on psin = 1 + null2_dpsin)
     ! or 'superx' (separatrix through (leg_r, leg_z)); zero_current sets A so
-    ! that the current density vanishes at the radius of the lower null
+    ! that the current density vanishes at the radius of the lower null;
+    ! coil_lambda weighs the squared currents in the fit
     character(len=16) :: divertor = 'standard'
     real(dp) :: div_coil_r(nmax) = -1, div_coil_z(nmax) = 0, null2_m(2) = 0, &
-        null2_dpsin = 0, leg_r(8) = -1, leg_z(8) = 0
+        null2_dpsin = 0, leg_r(8) = -1, leg_z(8) = 0, coil_lambda = 1e-6_dp
     logical :: zero_current = .false.
     real(dp) :: wall_r(nmax) = -1, wall_z(nmax) = 0, target_ds_m = 0.01_dp
     integer :: wall_tag(nmax) = 1, mesh_nphi = 360
@@ -88,7 +89,7 @@ program edge_divertor_main
     namelist /background/ species, mass_kg, charge_number, density_m3, coulomb_log, &
         source_m3_s, q_sep_w_m2, lambda_n_m, lambda_q_m
     namelist /geometry/ divertor, div_coil_r, div_coil_z, null2_m, null2_dpsin, leg_r, leg_z, &
-        zero_current, kind, null_kind, r0_m, b0_t, eps, kappa, delta, solovev_a, x_lower, &
+        coil_lambda, zero_current, kind, null_kind, r0_m, b0_t, eps, kappa, delta, solovev_a, x_lower, &
         x_upper, psi_up, q95, wall_r, wall_z, wall_tag, tag_names, target_ds_m, mesh_nphi, &
         coil_file, coil_currents, coil_points, field_periods, stellsym, b_axis_t, axis_guess_m, &
         field_box_m, field_nodes, plate_guide_m, plate_offset_m, plate_half_width_m, &
@@ -232,7 +233,7 @@ contains
         legs(2, :nl) = leg_z(:nl)/r0_m
         call divertor_conditions(trim(divertor), eps, kappa, delta, xl, null2_m/r0_m, &
             null2_dpsin*(sv%psi_x - sv%psi_axis), legs(:, :nl), 1e4_dp, cond)
-        call coil_fit(sv, cond, 1e-6_dp, xl, st)
+        call coil_fit(sv, cond, coil_lambda, xl, st)
         if (st /= SOLOVEV_OK) error stop 'edge_divertor: divertor coil fit'
     end subroutine setup_divertor_coils
 
