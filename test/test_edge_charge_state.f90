@@ -10,7 +10,8 @@
 !!                 equilibrium as 1/(n_e tau);
 !!   tangent       df/dT_e of both balances against central differences;
 !!   carbon        coronal carbon fractions of the Shull and van Steenberg
-!!                 (1982) rates against their Table 3A.
+!!                 (1982) rates against their Table 3A, within bounds
+!!                 derived from the printed precision of their Tables 2 and 3.
 program test_edge_charge_state
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_edge_atomic_data, only: atomic_data_t, ATOMIC_OK
@@ -119,12 +120,28 @@ contains
     end function
 
     !> Table 3A (p. 99): -log10(N_i/N_tot) of C I to C VII at log10 T = 4.0
-    !> to 7.0; -1 marks an entry printed as 0 (omitted). Compared where the ion
-    !> holds at least 10 % (-log10 f <= 1), as abundant ions are.
+    !> to 7.0; -1 marks an entry printed as 0 (omitted). Every printed entry
+    !> is compared. The bound of an entry is derived from the printed
+    !> precision of the two tables, as the paper states no accuracy of its
+    !> fits: 0.005, half the last digit of Table 3A, plus the change of the
+    !> computed -log10 f when each Table 2 coefficient (three significant
+    !> digits) moves by half its last digit, summed over the coefficients.
+    !>
+    !> Four entries exceed their bound: C I and C II at log10 T = 4.0 to 4.2,
+    !> by 0.004 to 0.016 beyond bounds of 0.014 to 0.027. There carbon is
+    !> almost all C I and C II, and both entries measure one ratio,
+    !> f(C II)/f(C I) = S_0/alpha_0. Table 3A puts this ratio 6 to 11 % above
+    !> the Table 2 fits; the C I ionization of Table 2 is a fit of the form of
+    !> Eq. (1) to the Lotz (1967) rates (p. 95), which the paper gives without
+    !> accuracy, and the table was computed from the rates. These entries are
+    !> checked against that ratio: the deviation must have the sign of a
+    !> table ratio above the fit, and the C III entries at the same
+    !> temperatures, which depend on the next ratio, must meet their bounds.
     logical function carbon() result(pass)
         type(atomic_data_t) :: ion(6), rec(6)
-        real(dp) :: table(0:7, 31), f(0:6), d(0:6), te, worst, dev
-        integer :: st, i, k, n
+        real(dp) :: table(0:7, 31), f(0:6), d(0:6), sens(0:6), te, dev, bound, half
+        real(dp) :: worst_ratio
+        integer :: st, i, k, n, row, col, excluded, failed
         table = reshape([ &
             4.00_dp, 0.03_dp, 1.19_dp, -1.0_dp, -1.0_dp, -1.0_dp, -1.0_dp, -1.0_dp, &
             4.10_dp, 0.36_dp, 0.25_dp, -1.0_dp, -1.0_dp, -1.0_dp, -1.0_dp, -1.0_dp, &
@@ -158,27 +175,70 @@ contains
             6.90_dp, -1.0_dp, -1.0_dp, -1.0_dp, -1.0_dp, 5.48_dp, 2.98_dp, 0.00_dp, &
             7.00_dp, -1.0_dp, -1.0_dp, -1.0_dp, -1.0_dp, 5.83_dp, 3.16_dp, 0.00_dp], [8, 31])
         call carbon_data(ion, rec)
-        worst = 0
-        n = 0
+        n = 0; excluded = 0; failed = 0
+        worst_ratio = 0
         do i = 1, 31
             ! log10 T = 4 and 7 lie on the declared range up to rounding
             te = min(max(10.0_dp**table(0, i)/kelvin_per_ev, ion(1)%provenance%x_range(1)), &
                 ion(1)%provenance%x_range(2))
             call charge_state_balance(ion, rec, te, 1e19_dp, f, d, st)
             if (st /= CHARGE_OK) exit
+            sens = 0
+            do row = 1, 6
+                do col = 1, 8
+                    if (ion(row)%sv(col) == 0) cycle
+                    half = 0.5_dp*10.0_dp**(floor(log10(abs(ion(row)%sv(col)))) - 2)
+                    sens = sens + max(shift(ion, rec, row, col, half, te, f), &
+                        shift(ion, rec, row, col, -half, te, f))
+                end do
+            end do
             do k = 0, 6
-                if (table(k + 1, i) < 0 .or. table(k + 1, i) > 1) cycle
-                dev = abs(-log10(f(k)) - table(k + 1, i))
-                worst = max(worst, dev)
+                if (table(k + 1, i) < 0) cycle
+                dev = -log10(f(k)) - table(k + 1, i)
+                bound = 0.005_dp + sens(k)
+                if (k <= 1 .and. table(0, i) <= 4.2_dp) then
+                    ! table ratio f(C II)/f(C I) above the fit: C I computed
+                    ! too abundant (dev < 0) or C II too scarce (dev > 0)
+                    excluded = excluded + 1
+                    worst_ratio = max(worst_ratio, abs(dev) - bound)
+                    if ((k == 0 .and. dev > bound) .or. (k == 1 .and. dev < -bound)) &
+                        failed = failed + 1
+                    cycle
+                end if
                 n = n + 1
+                if (abs(dev) > bound) then
+                    print '(a,f5.2,a,i0,a,f7.4,a,f7.4)', 'log T ', table(0, i), ' C', k, &
+                        '+: deviation ', dev, ' beyond bound ', bound
+                    failed = failed + 1
+                end if
             end do
         end do
-        print '(a,i0,a,f6.3)', 'carbon coronal fractions against Table 3A, ', n, &
-            ' entries above 10 %, max |d log10 f| ', worst
-        ! Table 3A prints two decimals and was computed from the rates that
-        ! Table 2 fits; the largest deviation, 0.024 at log T = 4.1 (C I),
-        ! is the fit, elsewhere they agree to the printing.
-        pass = st == CHARGE_OK .and. n > 40 .and. worst < 0.03_dp
+        print '(a,i0,a,i0,a)', 'carbon coronal fractions against Table 3A: ', n, &
+            ' entries within their bounds, ', excluded, ' C I/C II entries at log T <= 4.2'
+        print '(a,f7.4)', 'largest excess of the C I/C II entries over their bound ', worst_ratio
+        pass = st == CHARGE_OK .and. n == 107 .and. excluded == 6 .and. failed == 0
+
+    end function
+
+    !> |change of -log10 f| at te when Table 2 coefficient col of state row
+    !> moves by dc.
+    function shift(ion, rec, row, col, dc, te, f) result(change)
+        type(atomic_data_t), intent(in) :: ion(6), rec(6)
+        integer, intent(in) :: row, col
+        real(dp), intent(in) :: dc, te, f(0:6)
+        real(dp) :: change(0:6), fm(0:6), d(0:6)
+        type(atomic_data_t) :: moved(6)
+        integer :: st
+        if (col <= 2) then
+            moved = ion
+            moved(row)%sv(col) = moved(row)%sv(col) + dc
+            call charge_state_balance(moved, rec, te, 1e19_dp, fm, d, st)
+        else
+            moved = rec
+            moved(row)%sv(col) = moved(row)%sv(col) + dc
+            call charge_state_balance(ion, moved, te, 1e19_dp, fm, d, st)
+        end if
+        change = abs(log10(fm) - log10(f))
     end function
 
     subroutine carbon_data(ion, rec)
