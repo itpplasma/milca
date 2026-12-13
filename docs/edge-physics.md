@@ -177,6 +177,109 @@ range, isotope, interpolation/fit definition and uncertainty information for
 every run. Generate owned interpolation, quadrature and reaction kernels
 through fortsym, and repair missing generic capabilities upstream.
 
+### Data interface
+
+A dataset `atomic_data_t` (`src/edge/atomic_data.f90`) is one process
+$y(x,s)$ with its derivatives $\partial_x y$ and $\partial_s y$:
+
+| Quantity | $y$ | $x$ | $s$ |
+|---|---|---|---|
+| rate coefficient | $K$ (m$^3$/s) | $T_e$ (eV) | $n_e$ (m$^{-3}$), or beam energy $E_0$ (eV), or none |
+| power coefficient | $P$ (W m$^3$) | $T_e$ (eV) | $n_e$ (m$^{-3}$) |
+| cross section | $\sigma$ (m$^2$) | impact energy $E$ (eV) | none |
+| sputtering yield | $Y$ (atoms/ion) | ion energy $E$ (eV) | none |
+
+Three representations carry the values. A table is interpolated as $\ln y$
+by a cubic spline in $\ln x$, or a tensor cubic spline in $(\ln x,\ln s)$. A
+logarithmic double polynomial is
+
+$$\ln\frac{y}{y_0}=\sum_{i=0}^{8}\sum_{j=0}^{8}c_{ij}(\ln x)^i\left(\ln\frac{s}{s_0}\right)^j,$$
+
+with unit factor $y_0$ and density scale $s_0$. The third is the
+Yamamura–Tawara yield below. A query outside the declared validity range of
+$x$ or $s$ returns `ATOMIC_OUT_OF_RANGE` and is never extrapolated. Each
+dataset carries a provenance record (dataset, version, SHA-256, source,
+licence, process, isotope, fit definition, uncertainty, units, validity
+range), and `atomic_provenance_text` returns it for the run record.
+
+Readers (`src/edge/atomic_readers.f90`) map each format onto the interface
+and convert to the units above.
+
+| Reader | Format |
+|---|---|
+| `atomic_read_milca` | MILCA table, below |
+| `atomic_read_collisiondb` | one IAEA CollisionDB record: JSON header line, dashed line, rows $E\ y$ |
+| `atomic_read_pwidb` | one yield series of an IAEA pwiDB psi JSON export, selected by process, surface, projectile, angle and an optional DOI |
+| `atomic_read_adf11` | one charge block $Z_1$ of an unresolved ADAS ADF11 file, $\log_{10}$ values on $\log_{10}n_e$ (cm$^{-3}$) and $\log_{10}T_e$ (eV) |
+| `atomic_read_amjuel` | one single or double polynomial block, sections H.1 to H.4, of the AMJUEL and HYDHEL data files, with $s_0=10^{14}$ m$^{-3}$ for H.4 |
+
+The MILCA table is plain text with `# key: value` header lines and one row
+per $x$:
+
+    # quantity: rate_coefficient     (cross_section, sputtering_yield, power_coefficient)
+    # process: e + H(1s) -> H+ + 2e
+    # x: eV                           (eV or keV)
+    # y: cm3/s                        (m3/s, cm3/s, m2, cm2, W m3, W cm3, 1)
+    # second: m-3                     (optional, m-3 or cm-3)
+    # second_values: 1e18 1e19 1e20 1e21
+    # source: ..., licence: ..., version: ..., isotope: ..., fit: ..., uncertainty: ...
+    2.0  y(2.0, 1e18)  y(2.0, 1e19)  y(2.0, 1e20)  y(2.0, 1e21)
+
+Owned fits of published formulas (`src/edge/atomic_fits.f90`) are datasets
+of the same type:
+
+- `janev_h_ionization`: $\ln\langle\sigma v\rangle=\sum_{n=0}^{8}b_n(\ln T_e)^n$
+  for e + H(1s) → H⁺ + 2e, $\langle\sigma v\rangle$ in cm³/s and $T_e$ in eV,
+  valid for 2 eV ≤ $T_e$ ≤ 20 keV ([Janev et al. 1987][janev1987], Sect. 8.2,
+  p. 256, coefficients p. 258).
+- `yamamura_tawara`: the normal-incidence sputtering yield
+  ([Yamamura and Tawara 1996][yt1996], Eq. 15)
+
+  $$Y(E)=0.042\,\frac{Q\,\alpha^*(M_2/M_1)}{U_s}\,\frac{S_n(E)}{1+\Gamma k_e\epsilon^{0.3}}\left[1-\sqrt{E_{th}/E}\right]^{s},$$
+
+  for $E>E_{th}$ and $Y=0$ otherwise. $M_1$ and $M_2$ are the projectile
+  and target masses, $U_s$ the surface binding energy, $Q$, $W$ and $s$ the
+  target parameters of Table I, $\epsilon$ the reduced energy (Eq. 22),
+  $S_n$ the nuclear stopping cross section (Eq. 21), $k_e$ the Lindhard
+  electronic stopping coefficient (Eq. 20), $\Gamma=W/(1+(M_1/7)^3)$
+  (Eq. 16), $\alpha^*$ from Eq. 17 and $E_{th}$ from Eqs. 18–19. The
+  coefficient 8.478 of Eq. 21 gives $S_n$ in $10^{-15}$ eV cm² = 10 eV Å².
+  With the eV Å² printed under Eq. 21, $Y$ falls a factor 10 below the
+  paper's curves (Figs. 256 and 264), so MILCA uses 10 eV Å².
+
+`gen/gen_edge_atomic.f90` generates the polynomial evaluation, $\alpha^*$,
+$E_{th}/U_s$ and $Y$ with $\partial_E Y$ through fortsym into
+`src/generated/milca_edge_atomic_leaves.f90`.
+
+### Data tiers and fetch
+
+The open default data are fetched by
+
+    tools/fetch_atomic_data.sh
+
+or at configure time with `-DMILCA_FETCH_ATOMIC_DATA=ON` (about 0.5 GB). The
+script downloads the CollisionDB 2024.1 release and the pwiDB psi export from
+their public URLs, checks pinned SHA-256 sums, extracts the CollisionDB
+records in use and writes `PROVENANCE.tsv` (file, SHA-256, dataset, version,
+URL, licence) beside the files. The target is `MILCA_ATOMIC_DATA_DIR`,
+by default `$HOME/.cache/milca/atomic-data`.
+
+| Test | Data | Check |
+|---|---|---|
+| `edge_atomic_fits` | none | Janev fit against p. 258, Yamamura–Tawara against Eq. 15 and Figs. 256 and 264 |
+| `edge_atomic_readers` | synthetic files written by the test | reader round trips, units, provenance |
+| `edge_atomic_default` | fetched default, skipped when absent | CollisionDB D110652 against the Janev fit, pwiDB D⁺ → W against Yamamura–Tawara |
+| `edge_atomic_user` | `MILCA_ATOMIC_DATA_USER`, skipped when unset | `hydhel.tex`, `amjuel.tex` and `scd12_h.dat`, where present, against the Janev fit |
+
+Sources read for this interface: [Janev et al. 1987][janev1987],
+[Yamamura and Tawara 1996][yt1996], the AMJUEL data file section "Numerical
+Fits to σ and ⟨σv⟩" for the polynomial layout, and the ADF11 reader of
+[Aurora](https://github.com/fsciortino/Aurora) (MIT, commit 4c53ee2f) for the
+ADF11 layout. CollisionDB and pwiDB data are CC BY 4.0 and cited per record.
+
+[janev1987]: https://doi.org/10.1007/978-3-642-71935-6
+[yt1996]: https://doi.org/10.1006/adnd.1996.0005
+
 For stationary targets, a distribution-aware rate can have the form
 
 $$R=n_X\int f_e(\mathbf p)\sigma(E(\mathbf p))|\mathbf v(\mathbf p)|\,d^3p.$$
