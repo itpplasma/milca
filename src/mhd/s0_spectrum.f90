@@ -34,11 +34,16 @@ module milca_s0_spectrum
         character(120) :: message = 'invalid S0 input or unprepared pencil'
     end type s0_report_t
 contains
-    subroutine s0_prepare(pencil, stiffness, mass, shift, report)
+    subroutine s0_prepare(pencil, stiffness, mass, shift, report, ordering)
+        ! ordering: FortSparse ordering of the real-shift LDL^H factor
+        ! (default: the backend's). The natural order suits pencils whose
+        ! degrees of freedom are numbered radially (banded): on the packed
+        ! toroidal internal-kink meshes it needs 1/20 of the AMD flops.
         type(s0_pencil_t), intent(inout) :: pencil
         type(csc_z_t), intent(in) :: stiffness, mass
         complex(dp), intent(in) :: shift
         type(s0_report_t), intent(out) :: report
+        integer, intent(in), optional :: ordering
         type(csc_z_t) :: shifted
         type(fortsparse_status_t) :: status
         integer :: j
@@ -65,6 +70,7 @@ contains
         shifted%val = stiffness%val-shift*mass%val
         if (abs(aimag(shift)) <= 0) then
             pencil%shift_factor%options%symmetry = FORTSPARSE_SYM_HERMITIAN
+            if (present(ordering)) pencil%shift_factor%options%ordering = ordering
             ! multifrontal LDL^T of the real embedding: dense harmonic blocks
         else
             pencil%shift_factor%options%symmetry = FORTSPARSE_SYM_GENERAL

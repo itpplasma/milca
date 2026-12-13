@@ -1161,6 +1161,11 @@ milca_test_labels(ideal_flux_exact_identities_and_regeneration fast CLASSES mhd
 milca_test_labels(ideal_flux_tokamak_field fast CLASSES mhd TARGETS test_ideal_flux_tokamak)
 milca_test_labels(ideal_flux_tokamak_invariance fast CLASSES mhd TARGETS test_ideal_flux_tokamak)
 milca_test_labels(ideal_flux_tokamak_mercier fast CLASSES mhd TARGETS test_ideal_flux_tokamak)
+foreach(case solovev_1 solovev_2 solovev_3 energy_balance internal_kink_q0_limit
+        internal_kink_q1_radius)
+    milca_test_labels(toroidal_benchmark_${case} slow CLASSES mhd
+        TARGETS test_toroidal_benchmarks)
+endforeach()
 milca_test_labels(nested_flux_field fast CLASSES mhd TARGETS test_nested_flux)
 milca_test_labels(nested_flux_well fast CLASSES mhd TARGETS test_nested_flux)
 milca_test_labels(nested_flux_study slow CLASSES mhd TARGETS test_nested_flux)
@@ -1233,3 +1238,13 @@ foreach(test eulerian_clebsch_landreman_newton_gate_e4 label_ale_3d_gate_a1
 endforeach()
 milca_test_labels(doc_solovev fast CLASSES equilibrium apps TARGETS doc_solovev)
 milca_test_labels(doc_spline_fourier fast CLASSES mhd apps TARGETS doc_spline_fourier)
+foreach(case dispersion_relation suydam_limit flat_spot_beta flat_spot_width)
+    milca_test_labels(averaged_interchange_${case} fast CLASSES mhd
+        TARGETS test_averaged_interchange)
+endforeach()
+foreach(case homogeneous density_continuum free_kink_wall internal_kink kruskal_shafranov flat_current flat_current_wall
+        step_current zpinch_sausage hard_core_pinch kinetic_norm incompressible_marginal
+        scaling_rayleigh kink_scans)
+    milca_test_labels(cylinder_benchmark_${case} fast CLASSES mhd
+        TARGETS test_cylinder_benchmarks)
+endforeach()
