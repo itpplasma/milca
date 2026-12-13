@@ -14,7 +14,12 @@ project(milca LANGUAGES Fortran C)
 option(MILCA_FAST "native vector units and fast math in Release builds" ON)
 if(MILCA_FAST)
     set(milca_fast_flags "-march=native -fno-math-errno -fno-trapping-math -fno-signed-zeros -fassociative-math -freciprocal-math -ffp-contract=fast")
-    string(APPEND CMAKE_Fortran_FLAGS_RELEASE " ${milca_fast_flags} -fno-protect-parens")
+    if(CMAKE_Fortran_COMPILER_ID STREQUAL "GNU")
+        string(APPEND CMAKE_Fortran_FLAGS_RELEASE " ${milca_fast_flags} -fno-protect-parens")
+    else()
+        # LLVM Flang rejects the individual fast-math switches of gfortran.
+        string(APPEND CMAKE_Fortran_FLAGS_RELEASE " -march=native -ffp-contract=fast")
+    endif()
     string(APPEND CMAKE_C_FLAGS_RELEASE " ${milca_fast_flags}")
 endif()
 
@@ -48,7 +53,7 @@ set(CMAKE_Fortran_MODULE_DIRECTORY ${CMAKE_BINARY_DIR}/modules)
 include_directories(${CMAKE_Fortran_MODULE_DIRECTORY})
 # Dependency pins: one source used by FetchContent and by result provenance.
 set(MILCA_FORTPLOT_REVISION "1645fa41c11b5786c71bc27e5b41dae7c7bbba23")
-set(MILCA_FORTNUM_REVISION "3685db56a2a0769124d2f03520261ab3379f0471")
+set(MILCA_FORTNUM_REVISION "ae94d4433d51d04162900f8ccc7e9ba4727a3ec0")
 set(MILCA_FORTIO_REVISION 32a486e1efa507503b456fe49be4b21e32832459)
 set(MILCA_FORTOPT_REVISION "1189bfa871d720cd5633e4e7750b62863dcd13f2")
 set(FORTPLOT_BUILD_FORTARRAY_ADAPTER OFF CACHE BOOL "" FORCE)
@@ -395,7 +400,7 @@ option(MILCA_BUILD_GLL_SPIKE "Build the axisymmetric matrix-free GLL map experim
 # expression-valued facade #185, batched shape-derivative directions #186,
 # period derivative in the shape tangents #187, polar geometry cached #188,
 # second shape derivatives and transposed shape products #189).
-set(MILCA_FORTFEM_REVISION "f75a0bd88d95c8390cf15e066687fc5a3d929049")
+set(MILCA_FORTFEM_REVISION "a751776a00c5b974c5cc64b78d1e4004f8a58958")
 FetchContent_Declare(fortfem
     GIT_REPOSITORY https://github.com/lazy-fortran/fortfem.git
     GIT_TAG ${MILCA_FORTFEM_REVISION})
@@ -403,6 +408,8 @@ FetchContent_GetProperties(fortfem)
 if(NOT fortfem_POPULATED)
     FetchContent_Populate(fortfem)
 endif()
+# fortfem sources compiled here include their generated kernels by file name.
+include_directories(${fortfem_SOURCE_DIR}/src/generated)
 # Narrow, unchanged upstream geometry/meshing slice; no private FEM geometry.
 file(GLOB MILCA_TRIANGLE_SOURCES CONFIGURE_DEPENDS
     ${fortfem_SOURCE_DIR}/src/triangle_compat/*.f90)
@@ -598,7 +605,7 @@ if(MILCA_ENABLE_CUDA_GS_SOLVE)
     enable_language(CUDA)
     set(FORTSPARSE_ENABLE_NATIVE_CUDA ON CACHE BOOL "" FORCE)
 endif()
-set(MILCA_FORTSPARSE_REVISION "82e51aa553eb5489acff79681e08e1dd3f80e148")
+set(MILCA_FORTSPARSE_REVISION "d92730c56d77f587a45bd15681d8ace737df1578")
 set(FORTSPARSE_ENABLE_SUPERLU OFF CACHE BOOL "" FORCE)
 set(FORTSPARSE_ENABLE_UMFPACK_IPC OFF CACHE BOOL "" FORCE)
 set(FORTSPARSE_ENABLE_MUMPS OFF CACHE BOOL "" FORCE)
@@ -1459,7 +1466,7 @@ set_tests_properties(grad_shafranov_p2_reference_rejects_curved_metadata PROPERT
 
 target_link_libraries(gold_hoyle_demo PRIVATE milca milca_io)
 foreach(layer IN LISTS MILCA_LAYER_LIBRARIES)
-    target_compile_options(${layer} PRIVATE -Wall -Wextra -frecursive)
+    target_compile_options(${layer} PRIVATE "$<$<Fortran_COMPILER_ID:GNU>:-Wall;-Wextra;-frecursive>")
 endforeach()
 add_executable(milca_demo app/milca_demo.f90)
 find_package(OpenMP COMPONENTS Fortran)
