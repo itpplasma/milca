@@ -87,6 +87,9 @@ milca_test_labels(real_value_identity_edge_cases fast CLASSES core
     TARGETS test_real_identity)
 milca_test_labels(resonant_surface_certificate fast CLASSES core
     TARGETS test_resonant_surface_certificate)
+foreach(edge_test edge_reactions edge_rate_table edge_surfaces)
+    milca_test_labels(${edge_test} fast CLASSES core TARGETS test_${edge_test})
+endforeach()
 milca_test_labels(gs_mirror_mesh fast CLASSES equilibrium
     TARGETS test_gs_mirror_mesh)
 milca_test_labels(grad_shafranov_analytic_and_derivative_oracles fast CLASSES equilibrium
