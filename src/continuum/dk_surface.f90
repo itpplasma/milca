@@ -302,10 +302,17 @@ contains
     !> model, which must not be COLLOP_FULL, so that a prescribed partner is
     !> not counted twice. solution(i, l, m, sb, jf) returns the response h to
     !> drive jf of species sb on all unknowns m (units of d).
+    !>
+    !> drives(jf) false skips drive jf (1 density, 2 temperature, 3 inductive)
+    !> of every species and leaves its columns of d, d_drate, d_phi,
+    !> flow_local, flow_local_phi and solution zero. A caller without a
+    !> parallel electric field skips drive 3, whose solve for the bulk ions
+    !> with a trace impurity and the full operator stalls at a relative
+    !> residual near 2e-10 on fine speed grids.
     subroutine surface_transport(b, nper, q, i_over_g, kappa, species, lnlambda, grid, &
             model, n_leg, d, iterations, status, electric_rate, d_drate, full_local_electric, &
             phi1, d_phi, flow_local, flow_local_phi, condense_isotropic, prescribed, &
-            d_prescribed, solution)
+            d_prescribed, solution, drives)
         real(dp), intent(in) :: b(:, :), q, i_over_g, kappa
         integer, intent(in) :: nper, n_leg
         type(collop_species_t), intent(in) :: species(:)
@@ -323,6 +330,7 @@ contains
         logical, intent(in), optional :: condense_isotropic
         real(dp), intent(in), optional :: prescribed(:, 0:, :, :)
         real(dp), intent(out), optional :: d_prescribed(:, :), solution(:, 0:, :, :, :)
+        logical, intent(in), optional :: drives(3)
         type(mono_factor_t) :: geo
         type(mono_factor_t), allocatable :: modes(:)
         type(surface_full_exb_t) :: full_exb
@@ -336,14 +344,17 @@ contains
             unused_d3(:), unused_d4(:), unused_d6(:), unused_vt(:), unused_tz(:)
         real(dp) :: j0, rate
         integer :: n, lmax, ns, nx, nm, a, sb, jf, k, l, st, its
-        logical :: full, condense
+        logical :: full, condense, wanted(3)
 
         status = SURFACE_BAD_INPUT
         condense = .true.
         if (present(condense_isotropic)) condense = condense_isotropic
         iterations = 0
+        wanted = .true.
+        if (present(drives)) wanted = drives
         ns = size(species)
         if (any(shape(d) /= [ns, ns, 3, 3]) .or. mod(n_leg, 2) /= 0) return
+        d = 0
         if (present(d_phi) .or. present(flow_local_phi)) then
             if (.not. present(phi1)) return
         end if
@@ -441,6 +452,7 @@ contains
             allocate (xg(n, 0:lmax, nm, ns, 3))
         do sb = 1, ns
             do jf = 1, 3
+                if (.not. wanted(jf)) cycle
                 rhs = 0
                 do k = 1, nx
                     associate (m => (sb - 1)*nx + k, row => ratio(k, sb)/(vt(sb)*d3(k)))
@@ -541,6 +553,7 @@ contains
             do sb = 1, ns
                 eps = reshape(phi1, [n])/tz(sb)
                 do jf = 1, 3
+                    if (.not. wanted(jf)) cycle
                     call parallel_field_action(xg(:, :, :, sb, jf), rhs)
                     rhs = -rhs
                     do k = 1, nx

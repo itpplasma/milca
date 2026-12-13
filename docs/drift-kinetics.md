@@ -439,8 +439,29 @@ Checks (`test_dk_surface_prescribed`):
   speed elements of order 6 (\(2\times10^{-3}\) on 4 elements of order 4,
   the lumped-moment error of the coarse grid).
 
-Open: the coupled run of deuterium with trace tungsten converges only on some
-speed grids (FGMRES), and its impurity flux varies by 10 % between them.
+The coupled run of deuterium with trace W4+ fails on finer speed grids in
+the inductive drive of the deuterium, whose FGMRES solve stalls at a relative
+residual of about 2e-10. `surface_transport(..., drives=...)` skips drives,
+and `dk_surface_impurity`, which has no parallel electric field, solves only
+the density and temperature drives. The W response then converges with the
+speed grid (surface of `test_dk_surface_prescribed`, $d(W, D, 1, j)$):
+
+| speed grid, $x_{\max}$ | density drive | temperature drive |
+|---|---|---|
+| 4 × 4, 5 | −5.930e-2 | −7.713e-2 |
+| 6 × 4, 5 | −5.899e-2 | −7.414e-2 |
+| 8 × 4, 5 | −5.894e-2 | −7.431e-2 |
+| 8 × 4, 6 | −5.896e-2 | −7.427e-2 |
+| 4 × 6, 5 | −5.892e-2 | −7.432e-2 |
+
+On the B13 surface the coupled screening velocity is 0.437, 0.516, 0.507 and
+0.506 m/s on 4 × 4, 6 × 4, 8 × 4 ($x_{\max} = 5$) and 8 × 6 ($x_{\max} = 6$):
+the 10 % spread reported before is the coarse 4 × 4 grid.
+
+Open: on the test surface, 6 × 6 elements stall at a residual of 1.0e-10 and
+8 × 6 ($x_{\max} = 6$) makes no progress from the first restart; solving the
+species in order (deuterium first, trace W with the coupling as a source)
+does not change either.
 
 #### Thermal-force benchmark B13 (disputed)
 
