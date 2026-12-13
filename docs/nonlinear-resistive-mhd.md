@@ -691,9 +691,9 @@ part of RM0-RM8:
   as J_s;
 - a kinetic or Landau-fluid parallel heat-flux closure replacing the flux
   limiter;
-- fast ions (beam ions, alphas) through hybrid kinetic-MHD coupling, either
-  with MILCA's own particle, Eulerian or semi-Lagrangian carriers
-  ([representations.md](representations.md)) or supplied by an external
-  Monte Carlo orbit code such as SIMPLE or GORILLA through a provider
-  interface, decided when the work starts. MILCA does not add a specialised
-  guiding-centre orbit-following Monte Carlo solver of its own.
+- fast ions (beam ions, alphas) through hybrid kinetic-MHD coupling with
+  MILCA's own carriers: guiding-centre Monte Carlo, Eulerian or
+  semi-Lagrangian ([representations.md](representations.md)), so that the
+  particle and continuum forms check each other. External orbit codes such
+  as SIMPLE or GORILLA are references, compared through documented data
+  files for fields, distributions and wall tallies, not coupled at run time.
