@@ -329,6 +329,7 @@ target_sources(milca_continuum PRIVATE src/continuum/vlasov_response.f90
     src/generated/milca_dk_collop_leaves.f90 src/continuum/dk_collop.f90
     src/continuum/edge_wall_slab.f90
     src/generated/milca_edge_test_ion_leaves.f90 src/continuum/edge_wall_mc.f90
+    src/generated/milca_edge_torus_orbit_leaves.f90 src/continuum/edge_wall_torus.f90
     src/generated/milca_thermal_screening_leaves.f90 src/continuum/screening_moments.f90
     src/generated/milca_transport_leaves.f90 src/continuum/transport_laboratory.f90
     src/continuum/transport_certificate.f90 src/continuum/transport_sampling.f90
@@ -1555,6 +1556,13 @@ target_link_libraries(test_edge_wall_losses PRIVATE milca_continuum)
 add_test(NAME edge_wall_losses COMMAND test_edge_wall_losses)
 set_tests_properties(edge_wall_losses PROPERTIES PROCESSORS 8
     ENVIRONMENT "OMP_NUM_THREADS=8;OPENBLAS_NUM_THREADS=1")
+add_executable(test_edge_wall_torus test/test_edge_wall_torus.f90)
+target_link_libraries(test_edge_wall_torus PRIVATE milca_continuum)
+foreach(check invariants balance slab_limit trapped)
+    add_test(NAME edge_wall_torus_${check} COMMAND test_edge_wall_torus ${check})
+    set_tests_properties(edge_wall_torus_${check} PROPERTIES PROCESSORS 8
+        ENVIRONMENT "OMP_NUM_THREADS=8;OPENBLAS_NUM_THREADS=1")
+endforeach()
 add_executable(test_dk_collop test/test_dk_collop.f90)
 target_link_libraries(test_dk_collop PRIVATE milca)
 foreach(check maxwellian_null rates jvp zero_jvp fp_moments conservation self_adjoint conservation_pair
@@ -2478,6 +2486,14 @@ if(MILCA_FORTSYM_BUILD)
         -DWORK=${CMAKE_BINARY_DIR}/edge-test-ion-regeneration
         -DLEAF=milca_edge_test_ion_leaves.f90
         -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
+    add_executable(gen_edge_torus_orbit gen/gen_edge_torus_orbit.f90)
+    target_link_libraries(gen_edge_torus_orbit PRIVATE milca_gen_support)
+    add_test(NAME edge_torus_orbit_leaf_regeneration COMMAND ${CMAKE_COMMAND}
+        -DGENERATOR=$<TARGET_FILE:gen_edge_torus_orbit>
+        -DEXPECTED=${CMAKE_SOURCE_DIR}/src/generated/milca_edge_torus_orbit_leaves.f90
+        -DWORK=${CMAKE_BINARY_DIR}/edge-torus-orbit-regeneration
+        -DLEAF=milca_edge_torus_orbit_leaves.f90
+        -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
     add_executable(gen_beliaev_budker gen/gen_beliaev_budker.f90)
     target_link_libraries(gen_beliaev_budker PRIVATE milca_gen_support)
     add_test(NAME beliaev_budker_leaf_regeneration COMMAND ${CMAKE_COMMAND}
@@ -2796,6 +2812,12 @@ file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/edge-wall-losses-app)
 add_test(NAME edge_wall_losses_app COMMAND edge_wall_losses
     --config ${CMAKE_SOURCE_DIR}/test/edge_wall_losses_slab.nml
     WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/edge-wall-losses-app)
+foreach(case torus torus_prompt)
+    file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/edge-wall-losses-${case})
+    add_test(NAME edge_wall_losses_${case}_app COMMAND edge_wall_losses
+        --config ${CMAKE_SOURCE_DIR}/test/edge_wall_losses_${case}.nml
+        WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/edge-wall-losses-${case})
+endforeach()
 add_executable(test_result_io test/test_result_io.f90)
 target_link_libraries(test_result_io PRIVATE milca_io)
 add_test(NAME result_io_contract
