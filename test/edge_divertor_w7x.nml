@@ -1,0 +1,63 @@
+! W7-X standard configuration (simsopt coils, vacuum) with model island-divertor
+! plates; the plates are model surfaces, not the device targets
+! (docs/edge-divertor.md).
+&benchmark_case
+  case_id = 'S01'
+  title = 'Thermal D+ test ions in the W7-X standard vacuum field with model island plates'
+  observables = 'connection lengths, plate particle and energy flux densities, shares of the source'
+  reference = 'B1 two-point model (fluid ion flux); particle balance'
+/
+&background
+  species = 'D+'
+  mass_kg = 3.3435837768e-27
+  charge_number = 1
+  density_m3 = 1e19
+  coulomb_log = 15
+  source_m3_s = 1e22
+  q_sep_w_m2 = 3e7
+  lambda_n_m = 0.01
+  lambda_q_m = 0.01
+/
+&geometry
+  kind = 'coils'
+  coil_file = 'data/simsopt/W7-X.dat'
+  coil_currents = 1620000, 1620000, 1620000, 1620000, 1620000, 0, 0
+  coil_points = 160
+  field_periods = 5
+  stellsym = .true.
+  b_axis_t = 2.52
+  axis_guess_m = 5.95, 0.0
+  field_box_m = 4.4, 6.8, -1.45, 1.45
+  field_nodes = 97, 72, 117
+  plate_guide_m = 5.62, 0.93
+  plate_map_periods = 5
+  plate_offset_m = 0.0
+  plate_half_width_m = 0.25
+  plate_phi_deg = -20, 20
+  plate_nw = 50
+  plate_nphi = 40
+  plate_tag = 2
+  wall_r = 4.60, 6.60, 6.60, 4.60
+  wall_z = -1.35, -1.35, 1.35, 1.35
+  wall_tag = 1, 1, 1, 1
+  tag_names = 'wall', 'plate'
+  mesh_nphi = 360
+/
+&acceptance
+  rel_tol = 0.05
+  mc_sigma = 4
+/
+&milca
+  grid_nodes = 81, 24, 109
+  dphi = 0.017453292519943
+  lmax_m = 600
+  l_closed_m = 300
+  markers = 20000
+  dt_factor = 0.05
+  seed = 1
+  rho_birth_m = 0.05
+  delta_core_m = 0.02
+  step_length_m = 1
+  t_max_s = 0.01
+  csv_dir = 'output'
+/

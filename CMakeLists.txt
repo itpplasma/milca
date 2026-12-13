@@ -513,7 +513,8 @@ target_sources(milca_core PRIVATE src/edge/species.f90 src/edge/reactions.f90
 # Divertor geometry layer (docs/edge-divertor.md).
 target_sources(milca_core PRIVATE src/generated/milca_edge_divertor_leaves.f90
     src/generated/milca_cerfon_freidberg_leaves.f90 src/edge/field.f90 src/edge/solovev.f90
-    src/edge/targets.f90 src/edge/fieldline.f90 src/edge/background_3d.f90)
+    src/edge/targets.f90 src/edge/fieldline.f90 src/edge/background_3d.f90
+    src/edge/grid_field.f90 src/edge/plates.f90)
 set_source_files_properties(src/generated/milca_edge_background_leaves.f90
     src/generated/milca_edge_atomic_leaves.f90 src/generated/milca_edge_divertor_leaves.f90
     src/generated/milca_cerfon_freidberg_leaves.f90
@@ -2875,6 +2876,11 @@ add_test(NAME edge_divertor_sn_app COMMAND edge_divertor
     WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
 set_tests_properties(edge_divertor_sn_app PROPERTIES PROCESSORS 8
     ENVIRONMENT "OMP_NUM_THREADS=8")
+add_test(NAME edge_divertor_w7x_app COMMAND edge_divertor
+    --config ${CMAKE_SOURCE_DIR}/test/edge_divertor_w7x_small.nml
+    WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+set_tests_properties(edge_divertor_w7x_app PROPERTIES PROCESSORS 8
+    ENVIRONMENT "OMP_NUM_THREADS=8")
 add_executable(edge_wall_losses app/edge_wall_losses.f90)
 target_link_libraries(edge_wall_losses PRIVATE milca_continuum milca_io)
 file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/edge-wall-losses-app)
@@ -3337,13 +3343,23 @@ endif()
 # K-C1/L3: 3D polyline coils, per-n Fourier projection, vacuum b_mn (L3).
 target_sources(milca_equilibrium PRIVATE src/equilibrium/coils_3d.f90
     src/equilibrium/coil_jet_field.f90)
-target_sources(milca_equilibrium PRIVATE src/equilibrium/makegrid_circuits.f90)
+target_sources(milca_equilibrium PRIVATE src/equilibrium/makegrid_circuits.f90
+    src/equilibrium/coil_fourier.f90 src/equilibrium/edge_coil_field.f90)
 target_link_libraries(milca_equilibrium PUBLIC milca_libneo_coils)
 target_sources(milca_mhd PRIVATE src/mhd/vacuum_surfaces.f90)
 add_executable(test_coils_3d test/test_coils_3d.f90)
 target_link_libraries(test_coils_3d PRIVATE milca)
 add_test(NAME coils_3d_biot_savart_fourier_oracles COMMAND test_coils_3d)
 set_tests_properties(coils_3d_biot_savart_fourier_oracles PROPERTIES TIMEOUT 120)
+# Coil fields of the divertor geometry layer (docs/edge-divertor.md).
+add_executable(test_edge_coils test/test_edge_coils.f90)
+target_link_libraries(test_edge_coils PRIVATE milca)
+foreach(check loop wire symmetry grid w7x_iota)
+    add_test(NAME edge_coils_${check} COMMAND test_edge_coils ${check}
+        ${CMAKE_SOURCE_DIR}/test/data/simsopt)
+    set_tests_properties(edge_coils_${check} PROPERTIES PROCESSORS 8
+        ENVIRONMENT "OMP_NUM_THREADS=8")
+endforeach()
 add_executable(test_vacuum_surfaces test/test_vacuum_surfaces.f90)
 target_link_libraries(test_vacuum_surfaces PRIVATE milca)
 add_test(NAME vacuum_surfaces_sfl_harmonics_oracles COMMAND test_vacuum_surfaces)
