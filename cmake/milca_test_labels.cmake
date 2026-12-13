@@ -99,7 +99,8 @@ foreach(check invariants balance slab_limit trapped)
     milca_test_labels(edge_wall_torus_${check} fast CLASSES continuum
         TARGETS test_edge_wall_torus)
 endforeach()
-foreach(edge_test edge_reactions edge_rate_table edge_surfaces edge_background)
+foreach(edge_test edge_reactions edge_rate_table edge_surfaces edge_background
+        edge_atomic_fits edge_atomic_readers edge_atomic_default edge_atomic_user)
     milca_test_labels(${edge_test} fast CLASSES core TARGETS test_${edge_test})
 endforeach()
 milca_test_labels(gs_mirror_mesh fast CLASSES equilibrium
@@ -405,6 +406,8 @@ if(MILCA_FORTSYM_BUILD)
         TARGETS gen_edge_background)
     milca_test_labels(edge_torus_orbit_leaf_regeneration fast CLASSES continuum
         TARGETS gen_edge_torus_orbit)
+    milca_test_labels(edge_atomic_leaf_regeneration fast CLASSES core
+        TARGETS gen_edge_atomic)
     milca_test_labels(fusion_reactivity_leaf_regeneration fast CLASSES quantum
         TARGETS gen_fusion_reactivity)
     milca_test_labels(radiation_reaction_leaf_regeneration fast CLASSES quantum
