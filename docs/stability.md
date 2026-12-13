@@ -993,6 +993,27 @@ Fourier set and the radial resolution, the n = 3 family with the
 self-consistent profile (Eq. 4 of [42]) against CAS3D, and the published
 W7-X, W7-AS and compact quasi-axisymmetric cases.
 
+### W7-X low-iota high-mirror variant (N = 2 family)
+
+**Case.** Nührenberg [43]: boundary of Table II (N_P = 5), mass profile
+m(s) = 1e-2 (1.5 - 9 s^2 + 12 s^3 - 4.5 s^4) of Table V row B, zero net
+current, <beta> = 1 % (VMEC betatotal), fixed boundary. VMEC++ with 301
+surfaces (`w7x_vmecpp.py`, mpol = 12, ntor = 8) gives iota = 0.67 on the
+axis and 0.83 at the edge ([43]: about 2/3 to 0.818). [43], Sec. III B,
+reports for the N = 2 family with CAS3D2MN (incompressible, density 1)
+lambda_0 = -5.3365e-4 with the dominant harmonic (3, -2) at L = 139
+harmonics and 48 surfaces.
+
+**Result.** Same Fourier set in both codes: TERPSICHORE rows n = 2, -3, 7
+with m = 0 to 12 (39 harmonics, 128 x 64 angle points per period, Boozer
+table m <= 30, |n| <= 8 periods), MILCA (m, -2), (m, 3), (m, -7), m = 0 to
+12, 48 cells outside the core at s = 0.03, gamma = 0. TERPSICHORE counts no
+eigenvalue below -1e-6 (lowest found -5.3e-7, dominant (3, 2) in its phase).
+MILCA has none below -1e-6 in either chart. In the VMEC angle its lowest is
++2.6e-4 with dominant (3, -2). The two codes agree on this set. The
+published value is not reached with 39 of the 139 harmonics of [43], so it
+is open, not disputed.
+
 ### Stability of equilibria with islands
 
 An equilibrium with islands is a root of a closure residual R(u; c) = 0 of
@@ -1189,6 +1210,7 @@ frozen.
     Comparison of the calculations of the stability properties of a
     specific stellarator equilibrium with different MHD stability codes,
     report PPPL-3092 (1995).
+43. C. Nührenberg, Phys. Plasmas 3, 2401 (1996), doi:10.1063/1.871924.
 
 Open-source comparators, studied and run, no code taken from them. Each
 comparison records the revision it ran.
