@@ -120,6 +120,7 @@ status. User documentation: <https://itpplasma.github.io/milca/>.
   [error control and performance](error-control-strategy.md),
   [performance engineering](performance.md)
 - [Analytical benchmark atlas](benchmarks.md),
+  [published values as references](published-data.md),
   [theory map](theory-map.md), [references](references.md)
 
 ## Long-range scope
