@@ -5,9 +5,11 @@ static field with triangulated targets: the field, field lines, open flux
 tubes with the B1 background of [edge background](edge-background.md), and
 guiding-centre Monte Carlo to the targets. The layer is
 `milca_edge_field`, `milca_edge_targets`, `milca_edge_fieldline`,
-`milca_edge_background_3d` (`src/edge/`) and `milca_edge_wall_3d`
-(`src/continuum/`); `edge_divertor` runs the cases. The first field is a
-Solov'ev tokamak with one or two X-points.
+`milca_edge_background_3d`, `milca_edge_grid_field`, `milca_edge_plates`
+(`src/edge/`), `milca_edge_coil_field`, `milca_coil_fourier`
+(`src/equilibrium/`) and `milca_edge_wall_3d` (`src/continuum/`);
+`edge_divertor` runs the cases. The fields are Solov'ev tokamaks with one
+or two X-points and vacuum fields of filament coils.
 
 ## Field
 
@@ -76,6 +78,31 @@ since the area between neighbouring contours is
 \(dl\,d\Psi/|\nabla\Psi|=\rho\,d\rho\,d\theta\); the trapezoidal rule in
 \(\theta\) converges spectrally.
 
+### Coil fields
+
+Filament coils are closed polygons; their field and Jacobian are the
+closed-form straight-segment Biot–Savart expressions of `milca_coils_3d`.
+Coils given as Cartesian Fourier series (the coil files of simsopt,
+`CurveXYZFourier`) are sampled at equally spaced parameter values,
+rotated about \(z\) through \(2\pi k/N\) for \(N\) field periods and, with
+stellarator symmetry, mirrored as \((x,y,z)\mapsto(x',-y',-z')\) of the rotated
+point with the current reversed. MAKEGRID coil files are read by
+`milca_makegrid_circuits`. For tracing, a cubic tensor B-spline of
+\((B_R,B_\varphi,B_Z)\) on a grid \((R,\varphi,Z)\) over one field period
+replaces the direct sum; its Jacobian is the exact derivative of the spline
+(`cyl_to_cart`, whose generator proves that its trace is
+\(\nabla\cdot\mathbf B\) in cylindrical form).
+
+The magnetic axis is the fixed point of the map over one field period,
+found by Newton with a Jacobian \(M\) from centred differences, and
+
+$$\cos\frac{2\pi\iota_0}{N}=\tfrac12\operatorname{tr}M \tag{5a}$$
+
+for \(0<\iota_0/N<1/2\). Off the axis, \(\iota\) is \(N/2\pi\) times the mean
+advance of the polar angle about the axis between successive crossings of
+the section. Island O-points are fixed points of the map over as many
+periods as the island chain needs to close.
+
 ## Targets
 
 Surfaces are triangle meshes with a tag per triangle (wall, inner target,
@@ -85,6 +112,14 @@ are split into strips of at most `target_ds_m`, so that toroidally summed
 profiles follow from strip sums. A segment meets the mesh where its chord
 meets a triangle (Möller–Trumbore test), found through a uniform grid
 of cells; inside points have an odd number of crossings along a ray.
+
+A model plate follows an island: in each plane \(\varphi\) of its range the
+plate is the straight segment perpendicular to the direction \(\mathbf e\) from
+the magnetic axis to the island O-point, centred a distance \(d\) beyond
+the O-point, of half width \(w\). Axis and O-point lines are traced from
+\(\varphi=0\). With stellarator symmetry the mirror image is added, and
+the plates repeat in every field period. Every quad between neighbouring
+planes and across the plate is one strip.
 
 ## Field lines
 
@@ -189,6 +224,29 @@ eV near the strike points. Without the core offset (\(\delta_{\rm core}=0\),
 coarse grid) the core boundary takes 74 % in X01, as in the torus
 ([edge wall loads](edge-wall-loads.md), Core boundary).
 
+S01 is the W7-X standard configuration in vacuum: the simsopt coils with
+equal non-planar currents and zero planar currents, scaled to
+\(|B|=2.52\) T on the axis at \(\varphi=0\), the field spline above, and model
+plates. The device targets and wall are not public, so the plates are
+model surfaces and not the W7-X divertor: in \(-20^\circ\le\varphi\le20^\circ\)
+of every period a plate of half width 25 cm passes through the O-point of
+the 5/5 island at the upper tip of the bean-shaped section (\(R=5.645\) m,
+\(Z=0.924\) m at \(\varphi=0\)), with its stellarator image below; the wall is a
+revolved rectangle \(4.6\le R\le6.6\) m, \(|Z|\le1.35\) m. The plasma
+parameters are those of X01 with \(q_{\rm sep}=3\times10^7\) W/m\(^2\), the
+background grid has \(81\times24\times109\) nodes per period, \(l_{\max}=600\)
+m, \(2\times10^4\) markers.
+
+| | plates | wall | core | other |
+|---|---|---|---|---|
+| S01 | 3.7 % | 23.2 % | 73.1 % | 0.07 % |
+
+The plates take 336 eV per ion. Lines through the cut islands reach the
+plates after 30 to 100 m, shorter than the 300 to 500 m published for
+the device targets, because the model plates cut every island at its
+O-point over 40° of each period. The islands are closed in the grid
+labels, so ions that reach an island interior count as core losses.
+
 ## Checks
 
 `test_edge_divertor`:
@@ -212,7 +270,29 @@ coarse grid) the core boundary takes 74 % in X01, as in the torus
 - `balance`: every marker ends once; without collisions the energy at the
   ends equals the birth energy to \(10^{-6}\).
 
-`edge_divertor_sn_app` runs a coarse X01. OpenMP over nodes and markers:
+`test_edge_coils`:
+
+- `loop`: a 4096-gon of the same area per angle against the
+  elliptic-integral field of a circular filament at 12 off-axis points,
+  largest relative error \(5.6\times10^{-14}\);
+- `wire`: a long rectangle against the angle form
+  \(\mu_0I(\cos\theta_1-\cos\theta_2)/4\pi h\) of its sides to \(10^{-12}\),
+  and the infinite-wire limit;
+- `symmetry`: for the 70 W7-X coils, \(\nabla\cdot\mathbf B\) and
+  \(\nabla\times\mathbf B\) of the exact Jacobian below \(7\times10^{-15}\|J\|\),
+  periodicity in \(2\pi/5\) and \(\mathbf B(R,-\varphi,-Z)=(-B_R,B_\varphi,B_Z)\) to
+  \(10^{-14}\);
+- (slow) `grid`: the spline on \(97\times72\times117\) nodes per period
+  (2.5 cm, 1°) against the direct field inside the plasma: field
+  \(1.4\times10^{-5}\), Jacobian \(9\times10^{-4}\), divergence \(5\times10^{-4}\)
+  relative to \(\|J\|\);
+- (slow) `w7x_iota`: \(\iota_0=0.857\) on the axis at \(R=5.949\) m and
+  \(\iota=0.977\) on the last surface scanned inside the 5/5 islands.
+  Published vacuum values of the standard configuration are 0.85 to 0.87
+  on the axis and about 0.97 at the last closed surface (see Sources).
+
+`edge_divertor_sn_app` runs a coarse X01, `edge_divertor_w7x_app` (slow) a
+coarse S01. OpenMP over nodes and markers:
 the coarse X01 takes 20.3 s on 1 thread, 5.9 s on 4 and 2.0 s on 16
 (Apple M-series, mixed cores).
 
@@ -228,5 +308,15 @@ the target width is a few node spacings.
   generator, not copied from the paper.
 - P. Helander and D. J. Sigmar, Collisional Transport in Magnetized
   Plasmas (Cambridge, 2002), Eq. (6.24): guiding-centre equations.
+- simsopt (https://github.com/hiddenSymmetries/simsopt, MIT, commit
+  05258a65d5673ae66475fa7eef951bca0e6d123b): W7-X coil file
+  `src/simsopt/configs/W7-X.dat` (copied to `test/data/simsopt/` with its
+  licence), its standard-configuration currents (equal non-planar, zero
+  planar) and the symmetry expansion of `coils_via_symmetries`.
+- W7-X rotational transform of the standard configuration: T. Andreeva
+  et al., Nucl. Fusion 62 (2022), configuration table (\(\iota_0=0.853\) to
+  0.864 with planar trim currents, \(\iota_b=0.984\)); S. Lazerson et al.,
+  Nucl. Fusion (2019), on the tuning of the rotational transform; and the
+  free-boundary PIES study (2010), vacuum \(\iota_0=0.87\).
 - B1, sheath and collision operator: [edge background](edge-background.md)
   and [edge wall loads](edge-wall-loads.md).

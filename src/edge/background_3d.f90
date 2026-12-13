@@ -11,7 +11,9 @@
 !> of midpoints between neighbouring closed and open nodes of the nearest
 !> grid plane. Closed nodes carry the upstream state of rho = 0 and the
 !> half length l_closed, and their label is minus the distance to the
-!> boundary. Target distances below lmin = 1 mm are raised to lmin. Nodes
+!> boundary. Target distances below lmin = 1 mm are raised to lmin, and
+!> labels beyond 30 decay lengths enter the two-point model as 30 decay
+!> lengths. Nodes
 !> outside the wall take the mean of their assigned neighbours, front by
 !> front, so that the interpolation near the wall continues the plasma
 !> side. A cubic tensor B-spline, periodic in phi, interpolates
@@ -27,7 +29,7 @@ module milca_edge_background_3d
     use milca_edge_fieldline, only: fieldline_follow, fieldline_point, LINE_HIT
     implicit none
     private
-    public :: edge_bg3d_t, bg3d_build, bg3d_eval, bg3d_label
+    public :: edge_bg3d_t, bg3d_build, bg3d_eval, bg3d_label, rho_cap
 
     integer, parameter, public :: BG3D_OK = 0, BG3D_BAD_INPUT = 1, BG3D_B1_FAILED = 2
     !> Components of the interpolated background.
@@ -142,12 +144,14 @@ contains
                             nphi) + 1
                         d = bg3d_distance(bg, kk, mid([1, 3], i, k, j))
                         bg%rho(i, k, j) = d
-                        call b1_tube_point(bg%b1, d, max(bg%lplus(i, k, j), lmin), &
+                        call b1_tube_point(bg%b1, min(d, rho_cap(bg%b1)), &
+                            max(bg%lplus(i, k, j), lmin), &
                             max(bg%lminus(i, k, j), lmin), s, st)
                     else
                         d = bg3d_distance(bg, k, [r(i), z(j)])
                         bg%rho(i, k, j) = merge(-d, d, bg%inside(i, k, j))
-                        call b1_tube_point(bg%b1, max(bg%rho(i, k, j), 0.0_dp), l_closed, &
+                        call b1_tube_point(bg%b1, min(max(bg%rho(i, k, j), 0.0_dp), &
+                            rho_cap(bg%b1)), l_closed, &
                             l_closed, s, st)
                     end if
                     if (st /= B1_OK) bad = bad + 1
@@ -175,6 +179,14 @@ contains
             bg%iface(:, bg%niface(k), k) = [(r(i1) + r(i2))/2, (z(j1) + z(j2))/2]
         end subroutine pair
     end subroutine bg3d_build
+
+    !> Labels beyond 30 decay lengths enter the two-point model as 30 decay
+    !> lengths, where the upstream density and heat flux are below 1e-13 of
+    !> their separatrix values.
+    pure real(dp) function rho_cap(b)
+        type(b1_t), intent(in) :: b
+        rho_cap = 30*max(b%lambda_n, b%lambda_q)
+    end function rho_cap
 
     !> Distance in the plane k from p = (R, Z) to the closed region.
     pure real(dp) function bg3d_distance(bg, k, p) result(dmin)
