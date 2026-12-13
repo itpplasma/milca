@@ -2127,6 +2127,12 @@ contains
             end do
         end do
         allocate (idx(nf), c(nm, nf))
+        if (nf == 0) then
+            ! fixed boundary: no gauge variables (LAPACK rejects lda = 0)
+            allocate (tmat(0, 0))
+            keep = 0
+            return
+        end if
         do i = 1, nf
             idx(i) = sf_map_dof(map, map%nbasis, mode(i), field(i))
         end do
@@ -2155,7 +2161,7 @@ contains
         c = matmul(transpose(tsin), b)/npt
         ! null space of c: pivoted QR of c^T, the rank from |R_ii| > 1e-10
         ! |R_11| and the trailing columns of Q
-        allocate (sv(nm), vt(nf, nf), jpvt(nm))
+        allocate (sv(nm), vt(nf, max(nf, nm)), jpvt(nm))
         vt = 0; vt(:, 1:nm) = transpose(c); jpvt = 0
         call dgeqp3(nf, nm, vt, nf, jpvt, sv, lw, -1, info)
         allocate (work(max(int(lw(1)), 4*nf)))
