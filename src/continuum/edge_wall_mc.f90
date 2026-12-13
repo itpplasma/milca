@@ -20,7 +20,8 @@ module milca_edge_wall_mc
     use milca_edge_test_ion_leaves, only: test_ion_mc, test_ion_mc_series
     implicit none
     private
-    public :: wall_mc_t, wall_mc_slab, wall_mc_trace, wall_mc_marker_rng, wall_mc_sheath
+    public :: wall_mc_t, wall_mc_slab, wall_mc_trace, wall_mc_marker_rng, wall_mc_sheath, &
+        wall_mc_rates, wall_mc_kick
 
     integer, parameter, public :: WALL_MC_OK = 0, WALL_MC_BAD_INPUT = 1
     ! Markers abandoned after this many steps count as a failure.
@@ -84,7 +85,7 @@ contains
         type(rng_t), intent(inout) :: g
         real(dp), intent(out) :: t, e
         logical, intent(out) :: ok
-        real(dp) :: z, x, xi, u(3), nud, k, a, dt, vz, r1, r2
+        real(dp) :: z, x, xi, u(3), nud, k, a, dt, vz
         integer(int64) :: step
         call rng_uniform(g, z)
         z = l*(2*z - 1)
@@ -97,7 +98,7 @@ contains
         t = 0
         ok = .false.
         do step = 1, max_steps
-            call coefficients(x, rinv, nud, k, a)
+            call wall_mc_rates(x, rinv, nud, k, a)
             dt = dt_factor*min(1.0_dp, 1/nud, x**2/k)
             vz = x*xi
             if (abs(z + vz*dt) >= l) then
@@ -108,12 +109,7 @@ contains
             end if
             z = z + vz*dt
             t = t + dt
-            call rng_normal(g, r1)
-            call rng_normal(g, r2)
-            xi = xi - nud*xi*dt + sqrt(max(nud*(1 - xi**2)*dt, 0.0_dp))*r1
-            if (xi > 1) xi = 2 - xi
-            if (xi < -1) xi = -2 - xi
-            x = abs(x + a*dt + sqrt(2*k*dt)*r2)
+            call wall_mc_kick(nud, k, a, dt, g, x, xi)
         end do
         e = 0
     end subroutine wall_mc_trace
@@ -149,7 +145,9 @@ contains
         call mean_se(s(2:3), nint(s(1)), energy, energy_se)
     end subroutine wall_mc_sheath
 
-    subroutine coefficients(x, rinv, nud, k, a)
+    !> Ito coefficients at speed x: pitch rate nud, speed diffusion k and
+    !> drift a, per nuhat.
+    pure subroutine wall_mc_rates(x, rinv, nud, k, a)
         real(dp), intent(in) :: x, rinv
         real(dp), intent(out) :: nud, k, a
         if (rinv*x < 1) then
@@ -157,7 +155,22 @@ contains
         else
             call test_ion_mc(x, rinv, nud, k, a)
         end if
-    end subroutine coefficients
+    end subroutine wall_mc_rates
+
+    !> One Euler-Maruyama collision kick of speed x and pitch xi over dt
+    !> [1/nuhat], pitch reflected at -/+1 and speed at 0.
+    subroutine wall_mc_kick(nud, k, a, dt, g, x, xi)
+        real(dp), intent(in) :: nud, k, a, dt
+        type(rng_t), intent(inout) :: g
+        real(dp), intent(inout) :: x, xi
+        real(dp) :: r1, r2
+        call rng_normal(g, r1)
+        call rng_normal(g, r2)
+        xi = xi - nud*xi*dt + sqrt(max(nud*(1 - xi**2)*dt, 0.0_dp))*r1
+        if (xi > 1) xi = 2 - xi
+        if (xi < -1) xi = -2 - xi
+        x = abs(x + a*dt + sqrt(2*k*dt)*r2)
+    end subroutine wall_mc_kick
 
     subroutine mean_se(s, n, mean, se)
         real(dp), intent(in) :: s(2)

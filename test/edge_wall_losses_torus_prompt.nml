@@ -1,0 +1,9 @@
+! Small collisionless prompt-loss case for the application test.
+&benchmark_case case_id = 'T06' /
+&background temperature_ev = 20 /
+&geometry kind = 'torus_prompt', r0_m = 1.0, safety_factor = 3, b0_t = 1.0e6,
+  r_lcfs_m = 0.05, r_wall_m = 0.45, lambda_n_m = 1.0e6, lambda_t_m = 1.0e6,
+  radial_bins = 4, prompt_time_s = 1.0e-3 /
+&scan /
+&acceptance /
+&milca markers = 2000, dt_factor = 0.04 /

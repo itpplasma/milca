@@ -1,0 +1,8 @@
+! Small torus cases for the application test.
+&benchmark_case case_id = 'T05' /
+&background density_m3 = 1e19, temperature_ev = 20 /
+&geometry kind = 'torus', r0_m = 1.0, safety_factor = 3, b0_t = 1.0, r_lcfs_m = 0.25,
+  r_wall_m = 0.30, radial_bins = 4, poloidal_bins = 4 /
+&scan nustar = 1.0 /
+&acceptance /
+&milca ordinates = 8, ordinates_check = 16, markers = 2000, dt_factor = 0.04 /
