@@ -175,11 +175,14 @@ contains
     !> Parallel length (units of r0) from the outer midplane at psin = 1 + d
     !> down to the floor y = yf, for psi0 = 1 and F = 1; RK4 in the parallel
     !> length.
-    real(dp) function connection(sv, d, yf) result(l)
+    !> With pts, dmin returns the closest approach of the line to each point.
+    real(dp) function connection(sv, d, yf, pts, dmin) result(l)
         type(edge_solovev_t), intent(in) :: sv
         real(dp), intent(in) :: d, yf
+        real(dp), intent(in), optional :: pts(:, :)
+        real(dp), intent(out), optional :: dmin(:)
         real(dp) :: p(2), lo, hi, mid, k1(2), k2(2), k3(2), k4(2), h, pn(2), x0
-        integer :: it
+        integer :: it, k
         ! outer-midplane point at psin = 1 + d along y = axis height
         lo = sv%axis(1)/sv%r0
         hi = 1.6_dp
@@ -199,6 +202,7 @@ contains
         if (k1(2) > 0) sgn = -1
         l = 0
         h = 2e-3_dp
+        if (present(dmin)) dmin = huge(1.0_dp)
         do it = 1, 10000000
             k1 = rhs(p)
             k2 = rhs(p + h/2*k1)
@@ -211,6 +215,11 @@ contains
             end if
             p = pn
             l = l + h
+            if (present(dmin)) then
+                do k = 1, size(dmin)
+                    dmin(k) = min(dmin(k), norm2(p - pts(:, k)))
+                end do
+            end if
         end do
         error stop 'connection: no floor'
     end function connection
@@ -331,19 +340,31 @@ contains
     end subroutine xdivertor_check
 
     !> Super-X (case X06): the separatrix passes through two points of a
-    !> long outer leg; the strike radius at Z = -1.45 m sets R_x/R_t.
+    !> long outer leg, and the line 0.1 mm outside the separatrix at the
+    !> outer midplane runs along that leg; the strike radius at Z = -1.45 m
+    !> sets R_x/R_t.
     subroutine superx_check()
         type(edge_solovev_t) :: sv
-        real(dp) :: xs(2), legs(2, 2), lo, hi, mid
-        integer :: k
+        type(coil_condition_t), allocatable :: cond(:)
+        real(dp) :: xs(2), legs(2, 2), lo, hi, mid, l, dmin(2), d
+        integer :: k, st
         xs = [1 - 1.1_dp*delta*eps, -1.1_dp*kappa*eps]
         legs = reshape([1.80_dp, -1.20_dp, 2.15_dp, -1.35_dp], [2, 2])/1.65_dp
-        call shaped('superx', xs, xs, 0.0_dp, legs, .false., sv)
+        call base_equilibrium(sv, xs, .false.)
+        call lower_coils(sv)
+        call divertor_conditions('superx', eps, kappa, delta, xs, xs, 0.0_dp, legs, 1e4_dp, cond)
+        call coil_fit(sv, cond, 1e-8_dp, xs, st)
+        if (st /= SOLOVEV_OK) error stop 'coil fit'
         do k = 1, 2
             print '(a,f6.3,a,es10.2)', 'leg point R =', legs(1, k)*1.65_dp, ' m: psin - 1 =', &
                 solovev_psin(sv, legs(:, k)*sv%r0) - 1
             call require(abs(solovev_psin(sv, legs(:, k)*sv%r0) - 1) < 1e-6_dp, 'leg on separatrix')
         end do
+        ! midplane offset of 1e-4 r0 = 0.17 mm in psin
+        d = 1e-4_dp
+        l = connection(sv, d, -1.45_dp/1.65_dp, legs, dmin)
+        print '(a,2f7.2,a)', 'line at psin = 1 + 1e-4 passes the leg points at', dmin*1650, ' mm'
+        call require(all(dmin*1650 < 5), 'leg connected to the primary null')
         lo = 2.15_dp
         hi = 2.35_dp
         call require((solovev_psin(sv, [lo, -1.45_dp]) - 1)*(solovev_psin(sv, [hi, -1.45_dp]) - 1) &
