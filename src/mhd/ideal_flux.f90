@@ -16,6 +16,7 @@ module milca_ideal_flux
         FORTSPARSE_OK, status_set, FORTSPARSE_INVALID_MATRIX
     use milca_ideal_flux_leaves, only: flux_jets_array, flux_form_matrix_array
     use milca_ideal_dw, only: dw_intuitive_terms
+    use milca_flux_chart, only: flux_point_t, flux_equilibrium_t
     implicit none
     private
     public :: flux_space_t, flux_space_init, flux_assemble, flux_equilibrium_t
@@ -29,31 +30,6 @@ module milca_ideal_flux
         integer, allocatable :: radial_dof(:, :), theta_dof(:, :), zeta_dof(:, :)
     end type flux_space_t
 
-    !> Pointwise equilibrium data at (rho, theta, zeta): Cartesian chart jets,
-    !> toroidal flux per radian psi(rho), iota, lambda jets, pressure, density.
-    type :: flux_point_t
-        real(dp) :: xu(3, 3) = 0, xuu(3, 3, 3) = 0
-        real(dp) :: psi1 = 0, psi2 = 0, iota = 0, iota1 = 0
-        !> lambda_theta, lambda_zeta, then d_rho, d_theta, d_zeta of
-        !> lambda_theta and d_rho, d_zeta of lambda_zeta.
-        real(dp) :: lam(7) = 0
-        real(dp) :: p = 0, pp = 0, density = 0
-    end type flux_point_t
-
-    !> An equilibrium on nested surfaces, evaluated pointwise.
-    type, abstract :: flux_equilibrium_t
-    contains
-        procedure(flux_evaluate), deferred :: evaluate
-    end type flux_equilibrium_t
-
-    abstract interface
-        subroutine flux_evaluate(self, rho, theta, zeta, point)
-            import :: dp, flux_point_t, flux_equilibrium_t
-            class(flux_equilibrium_t), intent(in) :: self
-            real(dp), intent(in) :: rho, theta, zeta
-            type(flux_point_t), intent(out) :: point
-        end subroutine flux_evaluate
-    end interface
 contains
     subroutine flux_space_init(space, edges, degree, m, n, nfp, ntheta, nzeta, &
             status)

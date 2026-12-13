@@ -46,7 +46,7 @@ if(TARGET milca_gen_support)
     set_tests_properties(ideal_flux_exact_identities_and_regeneration PROPERTIES
         TIMEOUT 600 LABELS "mhd;stability")
 endif()
-target_sources(milca_mhd PRIVATE src/mhd/ideal_flux.f90 src/mhd/ideal_flux_tokamak.f90
+target_sources(milca_mhd PRIVATE src/mhd/flux_chart.f90 src/mhd/ideal_flux.f90 src/mhd/ideal_flux_tokamak.f90
     src/mhd/ideal_mercier.f90 src/mhd/nested_flux.f90 src/mhd/ideal_families.f90)
 add_library(milca_ideal_flux_charts STATIC test/support/ideal_flux_charts.f90)
 target_link_libraries(milca_ideal_flux_charts PUBLIC milca_mhd)
@@ -74,17 +74,19 @@ set_tests_properties(nested_flux_study PROPERTIES TIMEOUT 3600 PROCESSORS 16
     LABELS "mhd;stability;slow" ENVIRONMENT "OMP_NUM_THREADS=16;OPENBLAS_NUM_THREADS=1")
 # Mode families of 3D equilibria and VMEC wout input (docs/stability.md,
 # stage S3).
-add_library(milca_ideal_vmec src/import/ideal_flux_vmec.f90)
+add_library(milca_ideal_vmec src/import/ideal_flux_vmec.f90 src/mhd/flux_sfl.f90)
 target_link_libraries(milca_ideal_vmec PUBLIC milca_mhd milca_importers)
 add_executable(test_ideal_families test/test_ideal_families.f90)
 target_link_libraries(test_ideal_families PRIVATE milca_ideal_vmec milca_ideal_flux_charts)
-foreach(case count harmonics cylinder vmec_chart twisted hard_core gamma_bound)
+foreach(case count harmonics cylinder vmec_chart twisted hard_core gamma_bound
+        sfl_chart chart_invariance)
     add_test(NAME ideal_families_${case} COMMAND test_ideal_families ${case}
         WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
 endforeach()
 set_tests_properties(ideal_families_count ideal_families_harmonics
     ideal_families_cylinder ideal_families_vmec_chart ideal_families_twisted
-    ideal_families_hard_core ideal_families_gamma_bound
+    ideal_families_hard_core ideal_families_gamma_bound ideal_families_sfl_chart
+    ideal_families_chart_invariance
     PROPERTIES TIMEOUT 300 PROCESSORS 4 LABELS "mhd;stability;fast"
     ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
 add_executable(test_stellarator_benchmarks test/test_stellarator_benchmarks.f90)
@@ -118,6 +120,27 @@ if(MILCA_VMECPP AND Python3_FOUND)
             FIXTURES_REQUIRED lhd_wout TIMEOUT 900 PROCESSORS 8
             LABELS "mhd;stability;slow"
             ENVIRONMENT "OMP_NUM_THREADS=8;OPENBLAS_NUM_THREADS=1")
+        # Boozer chart against booz_xform and GVEC, each when its Python
+        # package imports.
+        add_test(NAME stellarator_lhd_boozer_table COMMAND test_stellarator_benchmarks
+            boozer ${lhd_dir}/wout_lhd_II_3.86.nc bm=36 bk=8 bnt=96 bnz=40
+            WORKING_DIRECTORY ${lhd_dir})
+        set_tests_properties(stellarator_lhd_boozer_table PROPERTIES
+            FIXTURES_REQUIRED lhd_wout FIXTURES_SETUP lhd_boozer TIMEOUT 600
+            LABELS "mhd;stability;slow")
+        foreach(ref booz_xform gvec)
+            execute_process(COMMAND ${Python3_EXECUTABLE} -c "import ${ref}"
+                RESULT_VARIABLE milca_ref_python OUTPUT_QUIET ERROR_QUIET)
+            if(milca_ref_python EQUAL 0)
+                string(REPLACE "booz_xform" "boozer" script ${ref})
+                add_test(NAME stellarator_lhd_${ref} COMMAND ${Python3_EXECUTABLE}
+                    ${CMAKE_SOURCE_DIR}/benchmarks/stellarator-stability/${script}_compare.py
+                    ${lhd_dir}/wout_lhd_II_3.86.nc ${lhd_dir}/boozer.txt)
+                set_tests_properties(stellarator_lhd_${ref} PROPERTIES
+                    FIXTURES_REQUIRED "lhd_wout;lhd_boozer" TIMEOUT 600
+                    LABELS "mhd;stability;slow")
+            endif()
+        endforeach()
     endif()
 endif()
 add_executable(test_ideal_flux_tokamak test/test_ideal_flux_tokamak.f90)

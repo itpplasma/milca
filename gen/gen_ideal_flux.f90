@@ -121,6 +121,13 @@ program gen_ideal_flux
     call emit_toroidal_chart()
     call emit_force()
     call emit_straight_angle()
+    call emit_angle_change()
+    ! Covariant B_theta, B_zeta and sqrt(g), the data of the Boozer and
+    ! Hamada angle changes (docs/stability.md, (S3.15)-(S3.20)).
+    call writer%emit('flux_covariant', [inames(1:9), inames(28:28), inames(30:30), &
+        inames(33:34)], [character(8) :: 'jac', 'bt', 'bz'], [jac, &
+        b(1)*xu(1, 2) + b(2)*xu(2, 2) + b(3)*xu(3, 2), &
+        b(1)*xu(1, 3) + b(2)*xu(2, 3) + b(3)*xu(3, 3)])
     call emit_wrappers()
     call writer%line('end module milca_ideal_flux_leaves')
     call writer%close()
@@ -400,6 +407,69 @@ contains
         end do
         call writer%emit('flux_straight_angle', an(1:at), on, o)
     end subroutine emit_straight_angle
+
+    subroutine emit_angle_change()
+        ! Jets of a function f in new angles (rho, theta', zeta') = (rho,
+        ! theta + p, zeta + q) from its jets and those of the shifts p, q in
+        ! (rho, theta, zeta) at the source point: F = d(new)/d(old), J = F^-1,
+        ! u^i_ab = -J_ic S^c_jk J_ja J_kb with S^2 = p_jk, S^3 = q_jk, then
+        ! g_a = f_i J_ia and g_ab = f_ij J_ia J_jb + f_i u^i_ab ((S3.21)).
+        type(expr_t) :: ff(0:3, 0:3), pq(0:3, 0:3), qq(0:3, 0:3), fm(3, 3), &
+            jm(3, 3), uu(3, 3, 3), dd, o(9), w
+        character(8) :: an(27), on(9)
+        integer :: a, bb, ii, jj, kk, c
+        at = 0
+        call jets('f', ff, .false., an, at)
+        call jets('p', pq, .false., an, at)
+        call jets('q', qq, .false., an, at)
+        dd = 0*ff(1, 0)
+        fm = dd; jm = dd
+        fm(1, 1) = 1 + dd
+        do ii = 1, 3
+            fm(2, ii) = pq(ii, 0); fm(3, ii) = qq(ii, 0)
+        end do
+        fm(2, 2) = 1 + fm(2, 2); fm(3, 3) = 1 + fm(3, 3)
+        dd = fm(2, 2)*fm(3, 3) - fm(2, 3)*fm(3, 2)
+        jm(1, 1) = 1 + 0*dd
+        jm(2, 2) = fm(3, 3)/dd; jm(2, 3) = -fm(2, 3)/dd
+        jm(3, 2) = -fm(3, 2)/dd; jm(3, 3) = fm(2, 2)/dd
+        jm(2, 1) = -(jm(2, 2)*fm(2, 1) + jm(2, 3)*fm(3, 1))
+        jm(3, 1) = -(jm(3, 2)*fm(2, 1) + jm(3, 3)*fm(3, 1))
+        do bb = 1, 3
+            do a = 1, 3
+                uu(1, a, bb) = 0*dd
+                do ii = 2, 3
+                    w = 0*dd
+                    do kk = 1, 3
+                        do jj = 1, 3
+                            w = w + (jm(ii, 2)*pq(jj, kk) + jm(ii, 3)*qq(jj, kk)) &
+                                *jm(jj, a)*jm(kk, bb)
+                        end do
+                    end do
+                    uu(ii, a, bb) = -w
+                end do
+            end do
+        end do
+        c = 0
+        do a = 1, 3
+            c = c + 1
+            o(c) = ff(1, 0)*jm(1, a) + ff(2, 0)*jm(2, a) + ff(3, 0)*jm(3, a)
+            write(on(c), '(a,i1)') 'g', a
+        end do
+        do bb = 1, 3
+            do a = 1, bb
+                c = c + 1
+                o(c) = ff(2, 0)*uu(2, a, bb) + ff(3, 0)*uu(3, a, bb)
+                do jj = 1, 3
+                    do ii = 1, 3
+                        o(c) = o(c) + ff(ii, jj)*jm(ii, a)*jm(jj, bb)
+                    end do
+                end do
+                write(on(c), '(a,i1,i1)') 'g', a, bb
+            end do
+        end do
+        call writer%emit('flux_angle_change', an(1:at), on, o)
+    end subroutine emit_angle_change
 
     subroutine jets(prefix, x, with_value, an, at)
         ! x(u,0) = d_u, x(u,v) = d_u d_v (symmetric), x(0,0) the value.
