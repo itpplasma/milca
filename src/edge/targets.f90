@@ -1,0 +1,263 @@
+!> Triangulated plasma-facing surfaces (docs/edge-divertor.md).
+!>
+!> Triangles carry a surface tag and a strip index; a strip is a set of
+!> triangles that share one profile coordinate, such as one segment of a
+!> revolved (R, Z) polyline, so that toroidally averaged profiles follow
+!> from strip sums. Segment queries use a uniform grid of cells over the
+!> bounding box; a triangle is listed in every cell its bounding box
+!> overlaps.
+module milca_edge_targets
+    use, intrinsic :: iso_fortran_env, only: dp => real64
+    implicit none
+    private
+    public :: edge_mesh_t, mesh_add_revolution, mesh_add_triangles, mesh_finalize, &
+        mesh_segment_hit, mesh_inside
+
+    real(dp), parameter :: pi = acos(-1.0_dp)
+
+    type :: edge_mesh_t
+        integer :: ntri = 0, nstrip = 0, ntag = 0
+        real(dp), allocatable :: v(:, :, :)        ! (3 xyz, 3 corners, ntri)
+        integer, allocatable :: tag(:), strip(:)   ! per triangle
+        real(dp), allocatable :: area(:), normal(:, :)
+        ! per strip: profile coordinate range [m], tag, area [m^2] and the
+        ! (R, Z) midpoint of a revolved segment
+        real(dp), allocatable :: s_lo(:), s_hi(:), strip_area(:), strip_rz(:, :)
+        integer, allocatable :: strip_tag(:)
+        real(dp) :: lo(3) = 0, h(3) = 1
+        integer :: nc(3) = 0
+        integer, allocatable :: first(:), items(:)
+    end type
+contains
+
+    !> Revolve the polyline rz(2, n) [m] about the z axis between phi0 and
+    !> phi1 in nphi facets per segment pair of triangles; every polyline
+    !> segment is one strip whose coordinate is the arc length from rz(:, 1).
+    subroutine mesh_add_revolution(mesh, tag, rz, phi0, phi1, nphi)
+        type(edge_mesh_t), intent(inout) :: mesh
+        integer, intent(in) :: tag, nphi
+        real(dp), intent(in) :: rz(:, :), phi0, phi1
+        real(dp), allocatable :: tri(:, :, :), s0(:), s1(:), area(:), mid(:, :)
+        integer, allocatable :: strip(:)
+        real(dp) :: p(3, 4), a, b, arc
+        integer :: i, k, n, t
+        n = size(rz, 2)
+        allocate (tri(3, 3, 2*nphi*(n - 1)), strip(2*nphi*(n - 1)), s0(n - 1), s1(n - 1), &
+            area(n - 1), mid(2, n - 1))
+        t = 0
+        arc = 0
+        do i = 1, n - 1
+            s0(i) = arc
+            arc = arc + norm2(rz(:, i + 1) - rz(:, i))
+            s1(i) = arc
+            mid(:, i) = (rz(:, i) + rz(:, i + 1))/2
+            area(i) = 0
+            do k = 1, nphi
+                a = phi0 + (phi1 - phi0)*(k - 1)/nphi
+                b = phi0 + (phi1 - phi0)*k/nphi
+                p(:, 1) = [rz(1, i)*cos(a), rz(1, i)*sin(a), rz(2, i)]
+                p(:, 2) = [rz(1, i + 1)*cos(a), rz(1, i + 1)*sin(a), rz(2, i + 1)]
+                p(:, 3) = [rz(1, i + 1)*cos(b), rz(1, i + 1)*sin(b), rz(2, i + 1)]
+                p(:, 4) = [rz(1, i)*cos(b), rz(1, i)*sin(b), rz(2, i)]
+                tri(:, :, t + 1) = p(:, [1, 2, 3])
+                tri(:, :, t + 2) = p(:, [1, 3, 4])
+                strip(t + 1:t + 2) = mesh%nstrip + i
+                t = t + 2
+            end do
+        end do
+        call mesh_add_triangles(mesh, tag, tri, strip)
+        mesh%s_lo = [mesh%s_lo, s0]
+        mesh%s_hi = [mesh%s_hi, s1]
+        mesh%strip_tag = [mesh%strip_tag, [(tag, i=1, n - 1)]]
+        mesh%strip_rz = reshape([reshape(mesh%strip_rz, [2*mesh%nstrip]), &
+            reshape(mid, [2*(n - 1)])], [2, mesh%nstrip + n - 1])
+        mesh%nstrip = mesh%nstrip + n - 1
+        mesh%strip_area = [mesh%strip_area, area]
+    end subroutine mesh_add_revolution
+
+    !> Append triangles tri(3, 3, m) (xyz, corner, triangle) with strips
+    !> already counted in mesh%nstrip by the caller, or 0.
+    subroutine mesh_add_triangles(mesh, tag, tri, strip)
+        type(edge_mesh_t), intent(inout) :: mesh
+        integer, intent(in) :: tag, strip(:)
+        real(dp), intent(in) :: tri(:, :, :)
+        real(dp), allocatable :: v(:, :, :)
+        integer :: m
+        if (.not. allocated(mesh%v)) then
+            allocate (mesh%v(3, 3, 0), mesh%tag(0), mesh%strip(0), mesh%s_lo(0), &
+                mesh%s_hi(0), mesh%strip_tag(0), mesh%strip_rz(2, 0), mesh%strip_area(0))
+        end if
+        m = size(tri, 3)
+        allocate (v(3, 3, mesh%ntri + m))
+        v(:, :, 1:mesh%ntri) = mesh%v
+        v(:, :, mesh%ntri + 1:) = tri
+        call move_alloc(v, mesh%v)
+        mesh%tag = [mesh%tag, [(tag, m=1, size(tri, 3))]]
+        mesh%strip = [mesh%strip, strip]
+        mesh%ntri = mesh%ntri + size(tri, 3)
+        mesh%ntag = max(mesh%ntag, tag)
+    end subroutine mesh_add_triangles
+
+    !> Areas, unit normals (corner order, right hand), strip areas and the
+    !> cell lists of n cells along the longest box edge.
+    subroutine mesh_finalize(mesh, n)
+        type(edge_mesh_t), intent(inout) :: mesh
+        integer, intent(in) :: n
+        real(dp) :: hi(3), c(3), bl(3), bh(3)
+        integer :: t, i, j, k, pass, cnt, lo3(3), hi3(3), cell
+        integer, allocatable :: fill(:)
+        allocate (mesh%area(mesh%ntri), mesh%normal(3, mesh%ntri))
+        mesh%strip_area = 0
+        do t = 1, mesh%ntri
+            associate (v => mesh%v(:, :, t))
+                c = cross(v(:, 2) - v(:, 1), v(:, 3) - v(:, 1))
+            end associate
+            mesh%area(t) = norm2(c)/2
+            mesh%normal(:, t) = c/max(norm2(c), tiny(1.0_dp))
+            if (mesh%strip(t) > 0) mesh%strip_area(mesh%strip(t)) = &
+                mesh%strip_area(mesh%strip(t)) + mesh%area(t)
+        end do
+        mesh%lo = minval(minval(mesh%v, dim=3), dim=2)
+        hi = maxval(maxval(mesh%v, dim=3), dim=2)
+        mesh%lo = mesh%lo - 1e-6_dp*(hi - mesh%lo) - 1e-9_dp
+        hi = hi + 1e-6_dp*(hi - mesh%lo) + 1e-9_dp
+        mesh%nc = max(1, nint(n*(hi - mesh%lo)/maxval(hi - mesh%lo)))
+        mesh%h = (hi - mesh%lo)/mesh%nc
+        allocate (mesh%first(product(mesh%nc) + 1), fill(product(mesh%nc)))
+        do pass = 1, 2
+            fill = 0
+            do t = 1, mesh%ntri
+                bl = minval(mesh%v(:, :, t), dim=2)
+                bh = maxval(mesh%v(:, :, t), dim=2)
+                lo3 = cell_index(mesh, bl)
+                hi3 = cell_index(mesh, bh)
+                do k = lo3(3), hi3(3)
+                    do j = lo3(2), hi3(2)
+                        do i = lo3(1), hi3(1)
+                            cell = i + mesh%nc(1)*((j - 1) + mesh%nc(2)*(k - 1))
+                            fill(cell) = fill(cell) + 1
+                            if (pass == 2) mesh%items(mesh%first(cell) + fill(cell) - 1) = t
+                        end do
+                    end do
+                end do
+            end do
+            if (pass == 1) then
+                mesh%first(1) = 1
+                do cnt = 1, size(fill)
+                    mesh%first(cnt + 1) = mesh%first(cnt) + fill(cnt)
+                end do
+                allocate (mesh%items(mesh%first(size(fill) + 1) - 1))
+            end if
+        end do
+    end subroutine mesh_finalize
+
+    pure function cell_index(mesh, p) result(ijk)
+        type(edge_mesh_t), intent(in) :: mesh
+        real(dp), intent(in) :: p(3)
+        integer :: ijk(3)
+        ijk = min(mesh%nc, max(1, int((p - mesh%lo)/mesh%h) + 1))
+    end function cell_index
+
+    !> Earliest crossing of the segment p0 -> p1 with the mesh: fraction
+    !> f in [0, 1] and triangle t, or t = 0 (Moller-Trumbore test).
+    pure subroutine mesh_segment_hit(mesh, p0, p1, f, t)
+        type(edge_mesh_t), intent(in) :: mesh
+        real(dp), intent(in) :: p0(3), p1(3)
+        real(dp), intent(out) :: f
+        integer, intent(out) :: t
+        real(dp) :: a(3), b(3)
+        integer :: n, k
+        ! pieces of at most one cell width keep the cell ranges small
+        n = max(1, ceiling(norm2(p1 - p0)/minval(mesh%h)))
+        do k = 1, n
+            a = p0 + (p1 - p0)*(k - 1)/n
+            b = p0 + (p1 - p0)*k/n
+            call piece_hit(mesh, a, b, f, t)
+            if (t > 0) then
+                f = (k - 1 + f)/n
+                return
+            end if
+        end do
+    end subroutine mesh_segment_hit
+
+    pure subroutine piece_hit(mesh, p0, p1, f, t)
+        type(edge_mesh_t), intent(in) :: mesh
+        real(dp), intent(in) :: p0(3), p1(3)
+        real(dp), intent(out) :: f
+        integer, intent(out) :: t
+        integer :: lo3(3), hi3(3), i, j, k, cell, m, tt
+        real(dp) :: ft
+        f = 2
+        t = 0
+        if (any(max(p0, p1) < mesh%lo) .or. any(min(p0, p1) > mesh%lo + mesh%nc*mesh%h)) &
+            return
+        lo3 = cell_index(mesh, min(p0, p1))
+        hi3 = cell_index(mesh, max(p0, p1))
+        do k = lo3(3), hi3(3)
+            do j = lo3(2), hi3(2)
+                do i = lo3(1), hi3(1)
+                    cell = i + mesh%nc(1)*((j - 1) + mesh%nc(2)*(k - 1))
+                    do m = mesh%first(cell), mesh%first(cell + 1) - 1
+                        tt = mesh%items(m)
+                        call hit_triangle(mesh%v(:, :, tt), p0, p1, ft)
+                        if (ft < f) then
+                            f = ft
+                            t = tt
+                        end if
+                    end do
+                end do
+            end do
+        end do
+        if (t == 0) f = 2
+    end subroutine piece_hit
+
+    pure subroutine hit_triangle(v, p0, p1, f)
+        real(dp), intent(in) :: v(3, 3), p0(3), p1(3)
+        real(dp), intent(out) :: f
+        real(dp) :: e1(3), e2(3), d(3), pv(3), tv(3), qv(3), det, u, w
+        f = 2
+        e1 = v(:, 2) - v(:, 1)
+        e2 = v(:, 3) - v(:, 1)
+        d = p1 - p0
+        pv = cross(d, e2)
+        det = dot_product(e1, pv)
+        if (abs(det) <= 1e-300_dp) return
+        tv = p0 - v(:, 1)
+        u = dot_product(tv, pv)/det
+        if (u < 0 .or. u > 1) return
+        qv = cross(tv, e1)
+        w = dot_product(d, qv)/det
+        if (w < 0 .or. u + w > 1) return
+        u = dot_product(e2, qv)/det
+        if (u >= 0 .and. u <= 1) f = u
+    end subroutine hit_triangle
+
+    !> Inside a closed mesh: odd number of crossings of a ray to beyond the
+    !> bounding box along a fixed skew direction.
+    pure logical function mesh_inside(mesh, p) result(inside)
+        type(edge_mesh_t), intent(in) :: mesh
+        real(dp), intent(in) :: p(3)
+        real(dp) :: d(3), q(3), f, e
+        integer :: t, n
+        inside = .false.
+        if (any(p < mesh%lo) .or. any(p > mesh%lo + mesh%nc*mesh%h)) return
+        d = [0.5741_dp, 0.3213_dp, 0.7531_dp]
+        d = d/norm2(d)*2*norm2(mesh%nc*mesh%h)
+        q = p
+        n = 0
+        e = 1e-9_dp*norm2(mesh%nc*mesh%h)
+        do
+            call mesh_segment_hit(mesh, q, p + d, f, t)
+            if (t == 0) exit
+            n = n + 1
+            q = q + (f*norm2(p + d - q) + e)*(p + d - q)/norm2(p + d - q)
+        end do
+        inside = mod(n, 2) == 1
+    end function mesh_inside
+
+    pure function cross(a, b) result(c)
+        real(dp), intent(in) :: a(3), b(3)
+        real(dp) :: c(3)
+        c = [a(2)*b(3) - a(3)*b(2), a(3)*b(1) - a(1)*b(3), a(1)*b(2) - a(2)*b(1)]
+    end function cross
+end module milca_edge_targets

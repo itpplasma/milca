@@ -7,7 +7,8 @@ characteristics (`milca_edge_wall_mc`). In a torus with a limiter, drifts and
 mirror trapping enter, and Monte Carlo along guiding-centre orbits
 (`milca_edge_wall_torus`) is checked against limits. `edge_wall_losses` runs
 the benchmark cases; the floating sheath and the B1 background are in
-[edge background](edge-background.md).
+[edge background](edge-background.md), divertor geometries in
+[edge divertor](edge-divertor.md).
 
 ## Model
 
