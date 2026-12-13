@@ -7,11 +7,11 @@ guiding-centre Monte Carlo to the targets. The layer is
 `milca_edge_field`, `milca_edge_targets`, `milca_edge_fieldline`,
 `milca_edge_background_3d`, `milca_edge_grid_field`, `milca_edge_plates`,
 `milca_edge_divertor_coils`, `milca_edge_obj_mesh` (`src/edge/`),
-`milca_edge_coil_field`, `milca_coil_fourier`
+`milca_edge_coil_field`, `milca_edge_gs_field`, `milca_coil_fourier`
 (`src/equilibrium/`) and `milca_edge_wall_3d` (`src/continuum/`);
 `edge_divertor` runs the cases. The fields are Solov'ev tokamaks with one
-or two X-points, optionally shaped by circular divertor coils, and vacuum
-fields of filament coils.
+or two X-points, optionally shaped by circular divertor coils, free-boundary
+Grad–Shafranov tokamaks of `gs_free`, and vacuum fields of filament coils.
 
 ## Field
 
@@ -438,6 +438,31 @@ X06 meets \(Z=-1.45\) m at \(R_t=2.28\) m, so (19) gives
 point (Apple M-series), so the twelve coils dominate the field evaluation
 and the coarse X04 (`edge_divertor_sf_app`) is labelled slow.
 
+X01-GS, X05-GS and X06-GS are X01, X05 and X06 on the free-boundary
+equilibria of (20) (`test/edge_divertor_gs/x0*.nml`), with the background,
+source and grid of X01 and the field on 5 mm nodes. Both alternative shapes
+run their inner leg almost horizontally at \(Z\approx-1.2\) m, so their inner
+target is the vertical wall \(R=1.00\) m between \(Z=-1.05\) m and the floor.
+X05-GS has its outer target on the floor \(Z=-1.40\) m for \(R\ge1.45\) m and on
+the plate \(R=2.05\) m up to \(Z=-1.00\) m, which the scrape-off layer crosses
+beyond the second null. X06-GS keeps the outer plate of X06.
+
+| case | inner | outer | wall | core | Solov'ev version: inner, outer, wall, core |
+|---|---|---|---|---|---|
+| X01-GS | 34.0 % | 52.4 % | 2.4 % | 10.8 % | X01: 29.7, 57.2, 0, 13.1 % |
+| X05-GS | 36.6 % | 2.3 % | 0.3 % | 60.5 % | X05: outer 0.6 %, core 60 % |
+| X06-GS | 23.8 % | 37.1 % | 12.0 % | 26.5 % | X06: outer 2.3 %, wall 17 %, core 43 % |
+
+Shares of the source, \(2\times10^4\) markers, standard errors below 0.4 %,
+particle balance \(5\times10^{-17}\). The plasma itself does not change the
+loads: X01-GS lies within 5 % of the source of X01 on every surface. The
+Super-X changes most. Its outer target, the plate of X06, receives 37 %
+instead of 2.3 % and the core 26.5 % instead of 43 %, a change of the
+divertor field alone. The
+X-divertor keeps 2.3 % on the outer target and 60 % in the core in both
+equilibria, so its low outer share does not come from the Solov'ev current.
+Both alternative shapes return more ions to the core than the single null.
+
 S01 is the W7-X standard configuration in vacuum: the simsopt coils with
 equal non-planar currents and zero planar currents, scaled to
 \(|B|=2.52\) T on the axis at \(\varphi=0\), the field spline above, and model
@@ -588,6 +613,23 @@ when it cannot be fetched):
   line at \(\psi_n=1+10^{-4}\) from the outer midplane passes them at 0.4
   and 0.2 mm (at \(\lambda=10^{-6}\): 265 and 638 mm), and the strike
   radius is \(R_t=2.28\) m.
+
+`test_edge_divertor_gs` (on the equilibria of `edge_divertor_gs_equilibrium_*`,
+all labelled slow):
+
+- `xdivertor`: the second null of X05-GS at \((1.732,-1.310)\) m, within 2 cm
+  of the requested point, on \(\psi_n=1.0051\) in the scrape-off layer
+  (below \(1+5\Delta\psi_n\)); \(B_p(2s)/B_p(s)=1.92\) at \(s=1\) cm towards the
+  primary X-point, flux flaring \(\propto1/s\);
+- `superx`: the leg points of X06-GS at \(\psi_n-1=1.2\times10^{-2}\) and
+  \(2.6\times10^{-3}\), the line on \(\psi_n=1+10^{-3}\) from the outer midplane
+  passes them at 4.1 and 0.4 mm, strike radius at \(Z=-1.40\) m
+  \(R_t=2.334\) m, \(R_x/R_t=0.625\) in (19).
+
+`edge_divertor_gs_loads` runs X01-GS, X05-GS and X06-GS with \(2\times10^3\)
+markers and the field on 1 cm nodes and requires particle balance to
+\(10^{-12}\), inner and outer targets of X06-GS above 5 % of the source and
+its core below the 43 % of X06, and the inner target of X05-GS above 5 %.
 
 `edge_divertor_sn_app` runs a coarse X01, `edge_divertor_w7x_app` (slow) a
 coarse S01 and `edge_divertor_star_lite_app` (slow) a coarse S02. OpenMP over nodes and markers:
