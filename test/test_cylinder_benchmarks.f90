@@ -389,6 +389,10 @@ contains
         do i = 1, 2
             call check_kink_rate(1, q(i), 0.0_dp)
         end do
+        ! At aspect = 1e-3 the threshold -1e-4 aspect^2 = -1e-10 equals the
+        ! rounding of the dense solve (lowest eigenvalue -0.8 to -1.2e-10
+        ! at this stable point); 1e-2 as in check_marginal.
+        aspect = 1e-2_dp
         if (kink_unstable(1, 1.2_dp, 0.0_dp)) error stop 'KS: q_a = 1.2 unstable'
         call check_marginal(1, 0.0_dp, 0.7_dp, 1.3_dp, 1.0_dp, 'Kruskal-Shafranov')
     end subroutine kruskal_shafranov
