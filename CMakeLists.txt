@@ -3695,6 +3695,19 @@ if(Python3_FOUND)
         milca_test_labels(free_boundary_reference_inputs fast CLASSES mhd)
     endif()
 endif()
+# Published-data extraction tool: runs where its Python dependencies exist.
+if(Python3_FOUND)
+    execute_process(COMMAND ${Python3_EXECUTABLE} -c
+            "import numpy, scipy, PIL, pypdfium2, pdfplumber, matplotlib, pytest"
+        RESULT_VARIABLE milca_figure_data_status OUTPUT_QUIET ERROR_QUIET)
+    if(milca_figure_data_status EQUAL 0)
+        add_test(NAME figure_data_tool
+            COMMAND ${Python3_EXECUTABLE} -m pytest -q -p no:cacheprovider tests
+            WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/tools/figure_data)
+        set_tests_properties(figure_data_tool PROPERTIES TIMEOUT 120
+            ENVIRONMENT "MPLBACKEND=Agg;PYTHONDONTWRITEBYTECODE=1")
+    endif()
+endif()
 
 add_executable(test_nonnested_vacuum test/test_nonnested_vacuum.f90)
 target_link_libraries(test_nonnested_vacuum PRIVATE milca_nn_vacuum_test)

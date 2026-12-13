@@ -87,6 +87,7 @@ milca_test_labels(real_value_identity_edge_cases fast CLASSES core
     TARGETS test_real_identity)
 milca_test_labels(resonant_surface_certificate fast CLASSES core
     TARGETS test_resonant_surface_certificate)
+milca_test_labels(figure_data_tool fast CLASSES apps)
 milca_test_labels(edge_background_app fast CLASSES apps TARGETS edge_background)
 milca_test_labels(edge_background_file fast CLASSES apps TARGETS test_edge_background_file)
 milca_test_labels(edge_wall_losses_app fast CLASSES apps TARGETS edge_wall_losses)

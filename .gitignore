@@ -34,3 +34,8 @@ __pycache__/
 
 # Public configurations fetched by benchmarks/configurations/fetch.py; not redistributed
 /benchmarks/configurations/data/
+
+# figure_data: default output directory and package build files
+figure_data_out/
+/tools/figure_data/build/
+*.egg-info/

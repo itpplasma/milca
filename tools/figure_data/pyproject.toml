@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "figure_data"
+version = "0.1.0"
+description = "Quantitative data from published tables and figures, with provenance and uncertainties"
+license = "MIT"
+requires-python = ">=3.10"
+dependencies = [
+    "numpy>=1.24",
+    "scipy>=1.10",
+    "pillow>=10",
+    "pypdfium2>=4.30",
+    "pdfplumber>=0.11",
+]
+
+[project.optional-dependencies]
+test = ["pytest>=8", "matplotlib>=3.8"]
+
+[tool.setuptools]
+packages = ["figure_data"]
