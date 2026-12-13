@@ -130,11 +130,6 @@ operator acts.
   surface of `dk_ambipolar_convolution` at 3 kV/m, 8 elements of order 6 on
   [0, 6] miss the energy convolution by 0.6 %, 16 elements by 2e-5. At zero
   E_r both agree to 3e-7.
-- **FGMRES rounding floor.** On large surface grids the energy-coupled solver
-  stagnates just above its relative tolerance 1e-10 (1.04e-10 at 25 x 25
-  points, 60 polynomials, 48 speed-species modes). `surface_transport`
-  accepts a stagnated iterate whose true residual is below 10 times the
-  tolerance.
 - **Low collisionality.** The cost sits in theta, not in Legendre degree, and
   the finite-nu corrections go like sqrt(nu) or nu, so limits are extrapolated
   from several nu.

@@ -780,9 +780,6 @@ contains
                 cycle_length = 2*cycle_length
             end do
             status = SURFACE_NO_CONVERGENCE
-            ! Large surface grids stagnate at a rounding floor just above the
-            ! tolerance (1.04e-10 at 25 x 25 points, 60 degrees, 48 modes).
-            if (info == KRYLOV_STAGNATION .and. residual <= 10*tolerance) info = KRYLOV_OK
             if (info /= KRYLOV_OK) return
             x = scale*reshape(u(1:ntot - nm), [n, lmax + 1, nm])
             status = SURFACE_OK

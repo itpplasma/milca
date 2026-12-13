@@ -10,15 +10,19 @@
 !! equation. The slope dJ/dE_r adds the flux of the force derivative (fluxes
 !! are linear in the forces) and the flux of the matrix derivative d_drate
 !! that surface_transport returns, so it is the derivative of the discrete
-!! current, not a difference quotient.
+!! current, not a difference quotient. Without a parallel electric field the
+!! radial fluxes need only the density and temperature drives, so the
+!! inductive drive is not solved.
 !!
-!! Roots are searched only on the scan: a pair of roots between two scan
-!! points with equal signs of J is not seen. A root is stable when dJ/dE_r >
-!! 0 (eps dE_r/dt = -J); a stable root with E_r < 0 is the ion root, with
-!! E_r >= 0 the electron root.
+!! Scan intervals where |J| has a local minimum near zero are bisected, so
+!! that root pairs between scan points are bracketed. A root is stable when
+!! dJ/dE_r > 0 (eps dE_r/dt = -J), and a stable root with E_r < 0 is the ion
+!! root, with E_r >= 0 the electron root. At E_r = 0 the slope is not
+!! evaluated (NaN), see ambipolar_current.
 module milca_dk_ambipolar
     use, intrinsic :: iso_fortran_env, only: dp => real64
-    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_is_nan, ieee_value, &
+        ieee_quiet_nan
     use milca_dk_surface, only: surface_transport, surface_fluxes, SURFACE_OK
     use milca_dk_collop, only: collop_species_t, collop_grid_t, COLLOP_LORENTZ
     use milca_dk_ambipolar_leaves, only: dk_ambipolar_electric, dk_ambipolar_electric_jvp, &
@@ -96,9 +100,19 @@ contains
             particle_rate(ns), particle_phi(ns), unused(ns), zero(ns))
         zero = 0
         status = AMBIPOLAR_SOLVE
-        call surface_transport(s%b, s%nper, s%q, s%i_over_g, s%kappa, s%species, &
-            s%lnlambda, s%grid, s%model, s%n_leg, d, p%iterations, st, &
-            electric_rate=rate, d_drate=d_rate)
+        if (er == 0) then
+            ! Without E x B the pitch-independent functions constant along the
+            ! field lines of a near-rational truncated surface are almost in the
+            ! null space, and the rate derivative excites them: J only.
+            call surface_transport(s%b, s%nper, s%q, s%i_over_g, s%kappa, s%species, &
+                s%lnlambda, s%grid, s%model, s%n_leg, d, p%iterations, st, &
+                electric_rate=rate, drives=[.true., .true., .false.])
+            d_rate = 0
+        else
+            call surface_transport(s%b, s%nper, s%q, s%i_over_g, s%kappa, s%species, &
+                s%lnlambda, s%grid, s%model, s%n_leg, d, p%iterations, st, &
+                electric_rate=rate, d_drate=d_rate, drives=[.true., .true., .false.])
+        end if
         if (st /= SURFACE_OK) return
         call surface_fluxes(d, s%q, s%i_over_g, s%species, s%dln_n/s%psi_r, &
             s%dln_t/s%psi_r, phi_prime, 0.0_dp, particle, energy, flow, st)
@@ -123,38 +137,65 @@ contains
             p%slope = p%slope + dcurrent
         end do
         if (.not. all(ieee_is_finite([p%current, p%slope]))) return
+        if (er == 0) p%slope = ieee_value(1.0_dp, ieee_quiet_nan)
         status = AMBIPOLAR_OK
     end subroutine ambipolar_current
 
-    !> All roots of fn bracketed on the increasing scan er(:), refined by
-    !> Newton steps safeguarded by bisection to |step| <= tolerance [V/m].
-    !> current and slope return fn on the scan.
-    subroutine ambipolar_roots(fn, er, tolerance, roots, current, slope, status)
+    !> All roots of fn on the increasing scan points scan(:). An interval
+    !> whose ends have equal signs of J, slopes that both point towards zero
+    !> (|J| falls inwards) and a cubic Hermite interpolant that dips below half
+    !> the smaller end |J| may hide a root pair. It is bisected until one of
+    !> these fails or it is narrower than 10 tolerance. Sign changes are refined by Newton steps safeguarded by
+    !> bisection to |step| <= tolerance [V/m]. er, current and slope return
+    !> fn on the refined scan. A slope fn cannot give is NaN: Newton then
+    !> falls back to bisection, and the dip test uses the difference quotient
+    !> with the neighbouring scan point.
+    subroutine ambipolar_roots(fn, scan, tolerance, roots, er, current, slope, status)
         procedure(ambipolar_current_fn) :: fn
-        real(dp), intent(in) :: er(:), tolerance
+        real(dp), intent(in) :: scan(:), tolerance
         type(ambipolar_root_t), allocatable, intent(out) :: roots(:)
-        real(dp), intent(out) :: current(:), slope(:)
+        real(dp), allocatable, intent(out) :: er(:), current(:), slope(:)
         integer, intent(out) :: status
-        type(ambipolar_root_t) :: found(size(er))
+        type(ambipolar_root_t), allocatable :: found(:)
+        real(dp) :: x, j, sj
         integer :: i, n, st
 
         status = AMBIPOLAR_BAD_INPUT
-        allocate (roots(0))
-        if (size(er) < 2 .or. size(current) /= size(er) .or. size(slope) /= size(er)) return
-        if (any(er(2:) <= er(:size(er) - 1)) .or. .not. (tolerance > 0)) return
-        do i = 1, size(er)
-            call fn(er(i), current(i), slope(i), st)
+        allocate (roots(0), er(0), current(0), slope(0))
+        if (size(scan) < 2) return
+        if (any(scan(2:) <= scan(:size(scan) - 1)) .or. .not. (tolerance > 0)) return
+        do i = 1, size(scan)
+            call fn(scan(i), j, sj, st)
             if (st /= AMBIPOLAR_OK) then
                 status = st
                 return
             end if
+            er = [er, scan(i)]; current = [current, j]; slope = [slope, sj]
         end do
+        i = 1
+        do while (i < size(er))
+            if (hides_pair(i)) then
+                x = (er(i) + er(i + 1))/2
+                call fn(x, j, sj, st)
+                if (st /= AMBIPOLAR_OK) then
+                    status = st
+                    return
+                end if
+                er = [er(:i), x, er(i + 1:)]
+                current = [current(:i), j, current(i + 1:)]
+                slope = [slope(:i), sj, slope(i + 1:)]
+            else
+                i = i + 1
+            end if
+        end do
+        allocate (found(size(er)))
         n = 0
-        do i = 1, size(er) - 1
+        do i = 1, size(er)
             if (current(i) == 0) then
                 n = n + 1
                 found(n) = classified(er(i), slope(i), 0)
-            else if (current(i)*current(i + 1) < 0) then
+            else if (i < size(er)) then
+                if (current(i)*current(i + 1) >= 0) cycle
                 n = n + 1
                 call refine(fn, er(i), er(i + 1), current(i), current(i + 1), slope(i), &
                     slope(i + 1), tolerance, found(n), st)
@@ -164,12 +205,52 @@ contains
                 end if
             end if
         end do
-        if (current(size(er)) == 0) then
-            n = n + 1
-            found(n) = classified(er(size(er)), slope(size(er)), 0)
-        end if
         roots = found(:n)
         status = merge(AMBIPOLAR_OK, AMBIPOLAR_NO_ROOT, n > 0)
+    contains
+        logical function hides_pair(k)
+            integer, intent(in) :: k
+            real(dp) :: sl, sr
+            hides_pair = .false.
+            if (current(k)*current(k + 1) <= 0) return
+            if (er(k + 1) - er(k) <= 10*tolerance) return
+            sl = known_slope(k, k - 1)
+            sr = known_slope(k + 1, k + 2)
+            if (.not. (current(k)*sl < 0 .and. current(k + 1)*sr > 0)) return
+            hides_pair = deep_dip(k, sl, sr)
+        end function hides_pair
+
+        !> The slope at point k, or without one the difference quotient with
+        !> its outer neighbour o (with the inner one at the ends of the scan).
+        real(dp) function known_slope(k, o) result(sk)
+            integer, intent(in) :: k, o
+            integer :: m
+            sk = slope(k)
+            if (.not. ieee_is_nan(sk)) return
+            m = o
+            if (m < 1 .or. m > size(er)) m = 2*k - o
+            sk = (current(m) - current(k))/(er(m) - er(k))
+        end function known_slope
+
+        !> The cubic Hermite interpolant with end slopes sl, sr falls below
+        !> half the smaller end value of |J| or changes sign.
+        logical function deep_dip(k, sl, sr)
+            integer, intent(in) :: k
+            real(dp), intent(in) :: sl, sr
+            real(dp) :: h, t, h00, h10, h01, h11, v
+            integer :: m
+            deep_dip = .true.
+            h = er(k + 1) - er(k)
+            do m = 1, 31
+                t = m/32.0_dp
+                h00 = (1 + 2*t)*(1 - t)**2; h10 = t*(1 - t)**2
+                h01 = t*t*(3 - 2*t); h11 = t*t*(t - 1)
+                v = h00*current(k) + h*h10*sl + h01*current(k + 1) + h*h11*sr
+                if (v*current(k) < 0 .or. &
+                    abs(v) < 0.5_dp*min(abs(current(k)), abs(current(k + 1)))) return
+            end do
+            deep_dip = .false.
+        end function deep_dip
     end subroutine ambipolar_roots
 
     subroutine refine(fn, a0, b0, ja, jb, sa, sb, tolerance, root, status)
@@ -188,7 +269,8 @@ contains
         end if
         do k = 1, max_newton
             trial = x - fx/sx
-            if (sx == 0 .or. .not. (trial > a .and. trial < b)) trial = (a + b)/2
+            if (ieee_is_nan(sx) .or. sx == 0 .or. .not. (trial > a .and. trial < b)) &
+                trial = (a + b)/2
             step = trial - x
             x = trial
             call fn(x, fx, sx, status)
@@ -202,6 +284,9 @@ contains
             end if
             if (b - a <= tolerance) exit
         end do
+        ! The sign change of the bracket fixes the stability when the slope
+        ! at the root is unavailable.
+        if (ieee_is_nan(sx)) sx = sign(1.0_dp, jb - ja)
         root = classified(x, sx, k)
         status = AMBIPOLAR_OK
     end subroutine refine
@@ -224,7 +309,8 @@ contains
 
     !> Index of the selected root: the stable root with the smallest
     !> potential U(E_r) = int J dE_r (docs/ambipolar-electric-field.md),
-    !> integrated by cubic Hermite segments through the scan and the roots.
+    !> integrated by cubic Hermite segments through the scan and the roots
+    !> (trapezoids next to a point without slope).
     !> potential(k) is U at root k relative to the first root [A V/m^3].
     subroutine ambipolar_select(roots, er, current, slope, selected, potential, status)
         type(ambipolar_root_t), intent(in) :: roots(:)
@@ -247,8 +333,13 @@ contains
         order = sorted(x)
         u(order(1)) = 0
         do i = 2, m
-            call dk_ambipolar_segment(x(order(i)) - x(order(i - 1)), j(order(i - 1)), &
-                j(order(i)), s(order(i - 1)), s(order(i)), piece)
+            if (ieee_is_nan(s(order(i - 1))) .or. ieee_is_nan(s(order(i)))) then
+                call dk_ambipolar_segment(x(order(i)) - x(order(i - 1)), j(order(i - 1)), &
+                    j(order(i)), 0.0_dp, 0.0_dp, piece)
+            else
+                call dk_ambipolar_segment(x(order(i)) - x(order(i - 1)), j(order(i - 1)), &
+                    j(order(i)), s(order(i - 1)), s(order(i)), piece)
+            end if
             u(order(i)) = u(order(i - 1)) + piece
         end do
         do k = 1, size(roots)
