@@ -13,8 +13,9 @@ cdb_url="https://db-amdis.org/collisiondb/data/releases/CollisionDB-2024.1.zip"
 cdb_sha="a485306d28edac0f11d0977cd558dfd4d2a0e8851abe508c66ed3f121afea895"
 # CollisionDB records the tests and kernels use: e + H ionization, Janev et
 # al. 1987 rate (D110652) and cross section (D110592), the Bell et al. 1983 fit
-# (D111017), CCC theory (D109777) and the Janev-Smith 1993 evaluation (D108105).
-cdb_records=(110652 110592 111017 109777 108105)
+# (D111017), CCC theory (D109777), the Janev-Smith 1993 evaluation (D108105)
+# and the carbon ionization of Phaneuf, Janev and Pindzola 1987 (D110737-D110742).
+cdb_records=(110652 110592 111017 109777 108105 110737 110738 110739 110740 110741 110742)
 pwi_url="https://db-amdis.org/pwidb/psi/?&format=json"
 pwi_sha="b36ba76430ecf5dd316ba3b3ee9e838525e4f9c67116e8f5b166f25b89ecb1a5"
 licence="CC-BY-4.0"

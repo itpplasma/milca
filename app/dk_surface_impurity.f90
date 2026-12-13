@@ -14,7 +14,11 @@
 !! then per species: Z, <Gamma.grad s>/n [1/s] coupled and prescribed, and
 !! <B u_par> [T m/s] coupled and prescribed; NaN where the coupled solve does
 !! not converge. The radial velocity of circular surfaces is
-!! <Gamma.grad s>/(n <|grad s|>).
+!! <Gamma.grad s>/(n <|grad s|>). Impurities of equal mass are charge states
+!! of one element; a line 'element' with their mass [kg] follows, with
+!! sum_a <Gamma_a.grad s>/sum_a n_a coupled and prescribed. Trace charge
+!! states do not interact, so their fluxes add; densities n_a = f_a n from
+!! a charge-state balance (milca_edge_charge_state) give the element flux.
 program dk_surface_impurity
     use, intrinsic :: iso_fortran_env, only: dp => real64, error_unit
     use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan
@@ -138,6 +142,14 @@ contains
         do a = 1, nsp
             print '(f6.1,4es18.9)', sp(a)%z, particle(a)/(sp(a)%n*surf%psi_prime), &
                 particle_p(a)/(sp(a)%n*surf%psi_prime), b0*flow(a), b0*flow_p(a)
+        end do
+        do a = 2, nsp
+            if (any(sp(2:a - 1)%m == sp(a)%m) .or. count(sp(2:)%m == sp(a)%m) < 2) cycle
+            print '(a,3es18.9)', 'element', sp(a)%m, &
+                sum(particle(2:), mask=sp(2:)%m == sp(a)%m) &
+                /(sum(sp(2:)%n, mask=sp(2:)%m == sp(a)%m)*surf%psi_prime), &
+                sum(particle_p(2:), mask=sp(2:)%m == sp(a)%m) &
+                /(sum(sp(2:)%n, mask=sp(2:)%m == sp(a)%m)*surf%psi_prime)
         end do
     end subroutine one_surface
 end program dk_surface_impurity

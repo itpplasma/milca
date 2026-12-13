@@ -9,16 +9,18 @@
 !> density-dependent rates, a beam energy in eV for beam-Maxwellian rates,
 !> and ignored otherwise.
 !>
-!> Three representations carry the values: a table interpolated as ln y in
+!> Four representations carry the values: a table interpolated as ln y in
 !> (ln x, ln s) (milca_edge_rate_table), a logarithmic double polynomial
-!> ln(y/y_0) = sum_{i,j=0}^{8} c_ij (ln x)^i (ln(s/s_0))^j, and the
-!> Yamamura-Tawara sputtering yield. Queries outside the declared validity
+!> ln(y/y_0) = sum_{i,j=0}^{8} c_ij (ln x)^i (ln(s/s_0))^j, the
+!> Yamamura-Tawara sputtering yield and the ionization and recombination
+!> rate coefficients of Shull and van Steenberg (1982). Queries outside the declared validity
 !> range are rejected, never extrapolated. Every dataset carries its
 !> provenance record, which callers write into the run record.
 module milca_edge_atomic_data
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_edge_rate_table, only: rate_table_t, rate_table_build, rate_table_eval, RATE_OK
-    use milca_edge_atomic_leaves, only: log_poly8, yamamura_tawara_yield
+    use milca_edge_atomic_leaves, only: log_poly8, yamamura_tawara_yield, sv82_ionization, &
+        sv82_recombination
     implicit none
     private
     public :: atomic_provenance_t, atomic_data_t, yamamura_tawara_t
@@ -27,7 +29,8 @@ module milca_edge_atomic_data
     integer, parameter, public :: ATOMIC_RATE = 1, ATOMIC_CROSS_SECTION = 2, &
         ATOMIC_YIELD = 3, ATOMIC_POWER = 4
     integer, parameter, public :: ATOMIC_FORM_TABLE = 1, ATOMIC_FORM_LOG_POLY = 2, &
-        ATOMIC_FORM_YAMAMURA_TAWARA = 3
+        ATOMIC_FORM_YAMAMURA_TAWARA = 3, ATOMIC_FORM_SV82_IONIZATION = 4, &
+        ATOMIC_FORM_SV82_RECOMBINATION = 5
     integer, parameter, public :: ATOMIC_OK = 0, ATOMIC_INVALID = 1, &
         ATOMIC_OUT_OF_RANGE = 2, ATOMIC_UNREADABLE = 3, ATOMIC_UNSUPPORTED = 4, &
         ATOMIC_NOT_FOUND = 5
@@ -54,6 +57,9 @@ module milca_edge_atomic_data
         type(rate_table_t) :: table
         real(dp) :: coef(0:8, 0:8) = 0.0_dp, y_scale = 1.0_dp, second_scale = 1.0_dp
         type(yamamura_tawara_t) :: yt
+        ! Shull and van Steenberg (1982), Table 2: A_col, T_col, A_rad, X_rad,
+        ! A_di, B_di, T_0, T_1 in cm^3/s and K.
+        real(dp) :: sv(8) = 0.0_dp
     end type
 contains
     !> y(i, j) = y(x(i), second(j)) in MILCA units; one second value declares
@@ -156,6 +162,13 @@ contains
                         t%s, t%alpha_star, t%eth, y, dy_dx)
                 end associate
             end if
+        case (ATOMIC_FORM_SV82_IONIZATION)
+            call sv82_ionization(x, data%sv(1), data%sv(2), y, dy_dx)
+            y = 1.0e-6_dp*y; dy_dx = 1.0e-6_dp*dy_dx
+        case (ATOMIC_FORM_SV82_RECOMBINATION)
+            call sv82_recombination(x, data%sv(3), data%sv(4), data%sv(5), data%sv(6), &
+                data%sv(7), data%sv(8), y, dy_dx)
+            y = 1.0e-6_dp*y; dy_dx = 1.0e-6_dp*dy_dx
         end select
         status = ATOMIC_OK
     end subroutine

@@ -189,14 +189,14 @@ $y(x,s)$ with its derivatives $\partial_x y$ and $\partial_s y$:
 | cross section | $\sigma$ (m$^2$) | impact energy $E$ (eV) | none |
 | sputtering yield | $Y$ (atoms/ion) | ion energy $E$ (eV) | none |
 
-Three representations carry the values. A table is interpolated as $\ln y$
+Four representations carry the values. A table is interpolated as $\ln y$
 by a cubic spline in $\ln x$, or a tensor cubic spline in $(\ln x,\ln s)$. A
 logarithmic double polynomial is
 
 $$\ln\frac{y}{y_0}=\sum_{i=0}^{8}\sum_{j=0}^{8}c_{ij}(\ln x)^i\left(\ln\frac{s}{s_0}\right)^j,$$
 
-with unit factor $y_0$ and density scale $s_0$. The third is the
-Yamamura–Tawara yield below. A query outside the declared validity range of
+with unit factor $y_0$ and density scale $s_0$. The others are the
+Yamamura–Tawara yield and the Shull–van Steenberg rate coefficients below. A query outside the declared validity range of
 $x$ or $s$ returns `ATOMIC_OUT_OF_RANGE` and is never extrapolated. Each
 dataset carries a provenance record (dataset, version, SHA-256, source,
 licence, process, isotope, fit definition, uncertainty, units, validity
@@ -247,8 +247,24 @@ of the same type:
   With the eV Å² printed under Eq. 21, $Y$ falls a factor 10 below the
   paper's curves (Figs. 256 and 264), so MILCA uses 10 eV Å².
 
+- `shull_van_steenberg`: ionization of C$^{z+}$ and recombination of
+  C$^{(z+1)+}$ to C$^{z+}$ ([Shull and van Steenberg 1982][sv1982], Eqs. 1,
+  4 and 5, coefficients of row C$(z+1)$ of Table 2, p. 97), in cm³/s with
+  $T = (e/k_B)T_e$ in K,
+
+  $$S_z = A_{\rm col}T^{1/2}\Big(1+0.1\frac{T}{T_{\rm col}}\Big)^{-1}e^{-T_{\rm col}/T},$$
+
+  $$\alpha_z = A_{\rm rad}\Big(\frac{T}{10^4\,{\rm K}}\Big)^{-X_{\rm rad}}
+  + A_{\rm di}T^{-3/2}e^{-T_0/T}\big(1+B_{\rm di}e^{-T_1/T}\big).$$
+
+  Eq. 1 has $a_i \approx 0.1$ "in most instances" (p. 95). Table 2 lists
+  no other value, so every state uses 0.1. The declared range is that of
+  their Table 3, $10^4$ K to $10^7$ K (0.86 eV to 862 eV); queries outside
+  it are rejected.
+
 `gen/gen_edge_atomic.f90` generates the polynomial evaluation, $\alpha^*$,
-$E_{th}/U_s$ and $Y$ with $\partial_E Y$ through fortsym into
+$E_{th}/U_s$, $Y$ with $\partial_E Y$, and $S_z$, $\alpha_z$ with their
+$T$ derivatives through fortsym into
 `src/generated/milca_edge_atomic_leaves.f90`.
 
 ### Data tiers and fetch
@@ -270,6 +286,7 @@ by default `$HOME/.cache/milca/atomic-data`.
 | `edge_atomic_readers` | synthetic files written by the test | reader round trips, units, provenance |
 | `edge_atomic_default` | fetched default, skipped when absent | CollisionDB D110652 against the Janev fit, pwiDB D⁺ → W against Yamamura–Tawara |
 | `edge_atomic_user` | `MILCA_ATOMIC_DATA_USER`, skipped when unset | `hydhel.tex`, `amjuel.tex` and `scd12_h.dat`, where present, against the Janev fit |
+| `edge_charge_state_default` | fetched default, skipped when absent | carbon balance with the CollisionDB ionization D110737–D110742 (Phaneuf, Janev and Pindzola 1987) |
 
 Sources read for this interface: [Janev et al. 1987][janev1987],
 [Yamamura and Tawara 1996][yt1996], the AMJUEL data file section "Numerical
@@ -278,7 +295,82 @@ Fits to σ and ⟨σv⟩" for the polynomial layout, and the ADF11 reader of
 ADF11 layout. CollisionDB and pwiDB data are CC BY 4.0 and cited per record.
 
 [janev1987]: https://doi.org/10.1007/978-3-642-71935-6
+[sv1982]: https://ui.adsabs.harvard.edu/abs/1982ApJS...48...95S
 [yt1996]: https://doi.org/10.1006/adnd.1996.0005
+
+### Charge-state balance
+
+A trace impurity X with states $X^0,\dots,X^Z$ sits in electrons of
+temperature $T_e$ and density $n_e$. Its fractions are $f_k = n_k/N$ with
+$N = \sum_k n_k$. $S_k$ is the ionization rate coefficient of $X^{k+}$ and
+$\alpha_k$ the recombination rate coefficient of $X^{(k+1)+}$ to $X^{k+}$,
+$k = 0,\dots,Z-1$, both evaluated through the data interface
+(`milca_edge_charge_state`). With $S_{-1} = \alpha_{-1} = S_Z = \alpha_Z = 0$:
+
+$$\frac{df_k}{d(n_et)} = (Af)_k = S_{k-1}f_{k-1} - (S_k+\alpha_{k-1})f_k + \alpha_k f_{k+1}. \tag{1}$$
+
+The columns of $A$ sum to zero, so (1) conserves $\sum_k f_k$.
+
+Coronal equilibrium, $Af = 0$, has no net flux between neighbouring states:
+
+$$S_kf_k = \alpha_kf_{k+1},\qquad f_k \propto \prod_{j<k}\frac{S_j}{\alpha_j}. \tag{2}$$
+
+Residence time: neutral atoms flow steadily into a plasma of fixed $n_e$,
+$T_e$ and stay there for a time $\tau$ (Stangeby, *The Plasma Boundary of Magnetic
+Fusion Devices*, IOP 2000, Sect. 3.5.1, p. 136, with $n_e\tau$ as the parameter). Atoms enter at the
+rate $N/\tau$ and every state leaves at the rate $1/\tau$:
+
+$$0 = n_eAf - \frac{f}{\tau} + \frac{e_0}{\tau}
+\quad\Rightarrow\quad (I - n_e\tau A)f = e_0, \tag{3}$$
+
+with $e_0$ the unit vector of the neutral state. $I - n_e\tau A$ is
+tridiagonal with off-diagonal entries $-n_e\tau S_k$, $-n_e\tau\alpha_k
+\le 0$, and each diagonal entry, $1 + n_e\tau(S_k + \alpha_{k-1})$, exceeds
+the magnitudes in its column by 1. Elimination therefore needs no pivoting.
+Summing (3) over $k$ gives $\sum_k f_k = 1$, because the columns of $A$ sum
+to zero. As $n_e\tau\to\infty$, $f = f_{\rm cor} +
+O(1/(n_e\tau))$ with $f_{\rm cor}$ from (2). For one transition ($Z = 1$):
+
+$$f_1 = \frac{S}{S+\alpha}\ \text{(coronal)},\qquad
+f_1 = \frac{n_e\tau S}{1 + n_e\tau(S+\alpha)}\ \text{(residence)}. \tag{4}$$
+
+The derivatives $\delta = \partial/\partial T_e$ use the rate derivatives
+of the interface, with $\delta A$ the matrix $A$ of the rates $\delta S_k$,
+$\delta\alpha_k$. From (2), $\delta f_k = f_k(g_k - \sum_m f_mg_m)$ with
+$g_k = \sum_{j<k}(\delta S_j/S_j - \delta\alpha_j/\alpha_j)$. From (3),
+$(I - n_e\tau A)\delta f = n_e\tau\,\delta A\,f$. A state above a
+vanishing $S_j$ has $f_k = \delta f_k = 0$.
+
+Trace charge states do not collide with each other, so the drift-kinetic
+flux of an element is the sum of the fluxes of its states at densities
+$n_k = f_kN$. `dk_surface_impurity` prints this sum for impurities of equal
+mass.
+
+Results are the largest absolute difference in $f$ unless stated.
+
+| check | reference | result |
+|---|---|---|
+| `edge_charge_state_two_level` | (4) | $2\times10^{-14}$ |
+| `edge_charge_state_three_level` | elimination of (3) for $Z = 2$ | $6\times10^{-14}$ |
+| `edge_charge_state_coronal_limit` | (2), carbon at 30 eV | $\max_k\lvert f_k - f_{{\rm cor},k}\rvert$ falls by 100.3 from $n_e\tau = 10^{20}$ to $10^{22}$ s m⁻³ |
+| `edge_charge_state_tangent` | central differences in $T_e$ | $2\times10^{-10}$ relative |
+| `edge_charge_state_carbon` | Table 3A of [Shull and van Steenberg 1982][sv1982], p. 99 | 46 entries with $f \ge 0.1$: $\lvert\Delta\log_{10}f\rvert \le 0.024$ |
+| `dk_surface_prescribed_charge_states` | separate prescribed solves of C4+, C5+, C6+ | flux $3\times10^{-8}$ relative |
+
+Table 3A prints $-\log_{10}f$ with two decimals. The coronal carbon
+fractions from the Table 2 fits agree to that precision, except for C I at
+$\log_{10}(T/{\rm K}) \le 4.2$, which differs by up to 0.024. With the
+CollisionDB ionization (D110737–D110742) instead, C4+ holds 18 % at 100 eV
+against 9 % with the Shull and van Steenberg rates. The two ionization data
+sets differ by up to a factor 2 between 5 eV and 1 keV.
+
+Open: charge-exchange recombination with neutral hydrogen, density-dependent
+(collisional-radiative) rates, and a published non-coronal distribution as
+reference.
+
+Sources: [Shull and van Steenberg 1982][sv1982] (rates and Table 3A),
+Stangeby (2000), Sect. 3.5.1 (residence-time picture).
+
 
 For stationary targets, a distribution-aware rate can have the form
 

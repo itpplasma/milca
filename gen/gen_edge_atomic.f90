@@ -20,8 +20,18 @@ program gen_edge_atomic
     ! the Thomas-Fermi nuclear stopping; with the eV A^2 printed under
     ! Eq. (21), Eq. (15) falls a factor 10 below the paper's own curves
     ! (Figs. 256 and 264, pp. 233 and 235), so S_n carries the factor 10.
+    !
+    ! Shull and van Steenberg, Astrophys. J. Suppl. 48, 95 (1982): the
+    ! collisional ionization rate coefficient, Eq. (1) with a_i = 0.1,
+    !   S = A_col T^(1/2) (1 + 0.1 T/T_col)^(-1) exp(-T_col/T),
+    ! and the radiative plus dielectronic recombination rate coefficient,
+    ! Eqs. (4)-(5),
+    !   alpha = A_rad (T/10^4 K)^(-X_rad)
+    !         + A_di T^(-3/2) exp(-T_0/T) (1 + B_di exp(-T_1/T)),
+    ! both in cm^3/s with T in K, here of the electron temperature t in eV,
+    ! T = (e/k_B) t with the exact SI ratio e/k_B = 16021766340/1380649 K/eV.
     use, intrinsic :: iso_fortran_env, only: int64
-    use fortsym_expr, only: expr_t, sym, rat, log, sqrt, operator(+), operator(-), &
+    use fortsym_expr, only: expr_t, sym, rat, log, sqrt, exp, operator(+), operator(-), &
         operator(*), operator(/), operator(**)
     use fortsym_diff, only: diff
     use milca_gen_support, only: leaf_writer_t, fortsym_revision
@@ -29,6 +39,7 @@ program gen_edge_atomic
     type(leaf_writer_t) :: w
     type(expr_t) :: x, c(0:8), p, e, z1, z2, m1, m2, us, q, ww, s, alpha_star, eth
     type(expr_t) :: r, gam, zs, eps, sn_tf, sn, ke, big_gamma, y
+    type(expr_t) :: t, tk, acol, tcol, arad, xrad, adi, bdi, t0, t1, rate
     integer :: k
 
     x = sym('x')
@@ -73,6 +84,17 @@ program gen_edge_atomic
     call w%emit('yamamura_tawara_yield', ['e         ', 'z1        ', 'z2        ', &
         'm1        ', 'm2        ', 'us        ', 'q         ', 'w         ', 's         ', &
         'alpha_star', 'eth       '], ['y    ', 'dy_de'], [y, diff(y, e)])
+
+    t = sym('t'); acol = sym('acol'); tcol = sym('tcol'); arad = sym('arad')
+    xrad = sym('xrad'); adi = sym('adi'); bdi = sym('bdi'); t0 = sym('t0'); t1 = sym('t1')
+    tk = rat(16021766340_int64, 1380649_int64)*t
+    rate = acol*sqrt(tk)/(1 + rat(1_int64, 10_int64)*tk/tcol)*exp(-tcol/tk)
+    call w%emit('sv82_ionization', ['t   ', 'acol', 'tcol'], ['s    ', 'ds_dt'], &
+        [rate, diff(rate, t)])
+    rate = arad*(tk/10000)**(-xrad) + adi*tk**rat(-3_int64, 2_int64)*exp(-t0/tk) &
+        *(1 + bdi*exp(-t1/tk))
+    call w%emit('sv82_recombination', ['t   ', 'arad', 'xrad', 'adi ', 'bdi ', 't0  ', 't1  '], &
+        ['alpha    ', 'dalpha_dt'], [rate, diff(rate, t)])
     call w%line('end module milca_edge_atomic_leaves')
     call w%close()
 

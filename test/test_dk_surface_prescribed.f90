@@ -8,13 +8,21 @@
 !!   ps_flow  continuity fixes the Pfirsch-Schlueter part of the parallel
 !!            flow, u - b <b u>/<b^2>, for any collisionality; for the
 !!            deuterium response to f1 and f2 it equals u_par of
-!!            dk_surface_ps_point (Homma et al. 2016, Eq. 16 in Boozer form).
+!!            dk_surface_ps_point (Homma et al. 2016, Eq. 16 in Boozer form);
+!!   charge_states  trace C1+ to C6+ with the coronal fractions of the Shull
+!!            and van Steenberg (1982) rates at 100 eV (C4+ to C6+ hold 99.99 %,
+!!            C1+ to C3+ are left out) in one prescribed solve:
+!!            each state's flux equals its separate solve, so the fluxes of
+!!            the charge states sum to the flux of the element.
 program test_dk_surface_prescribed
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_dk_surface, only: surface_transport, surface_prescribed_fluxes, SURFACE_OK
     use milca_dk_collop, only: collop_species_t, collop_grid_t, collop_make_grid, &
         collop_vth, COLLOP_OK, COLLOP_TEST_PARTICLE, COLLOP_FULL
     use milca_dk_mono_leaves, only: dk_surface_ps_point
+    use milca_edge_atomic_data, only: atomic_data_t
+    use milca_edge_atomic_fits, only: shull_van_steenberg
+    use milca_edge_charge_state, only: charge_state_balance, CHARGE_OK
     implicit none
     real(dp), parameter :: pi = 4*atan(1.0_dp), elementary = 1.602176634e-19_dp
     real(dp), parameter :: amu = 1.66053906660e-27_dp, m_d = 3.3435837768e-27_dp
@@ -29,6 +37,7 @@ program test_dk_surface_prescribed
     select case (trim(check))
     case ('consistency'); ok = consistency()
     case ('ps_flow'); ok = ps_flow()
+    case ('charge_states'); ok = charge_states()
     case default
         print '(a)', 'unknown check '//trim(check)
         ok = .false.
@@ -135,4 +144,70 @@ contains
         call surface_prescribed_fluxes(m, q, ig, sp2, particle, energy, flow, st)
         pass = pass .and. st == SURFACE_OK .and. all(m(:, 1) == 0) .and. particle(2) /= 0
     end function ps_flow
+
+    logical function charge_states() result(pass)
+        ! n_c small enough that the carbon-carbon collisions, of relative size
+        ! Z^2 n_c/n_D, lie below the FGMRES tolerance
+        real(dp), parameter :: f1 = 0.3_dp, f2 = -0.7_dp, te = 100.0_dp, n_c = 1e6_dp
+        type(atomic_data_t) :: ion(6), rec(6)
+        type(collop_species_t) :: sp(4), pair(2)
+        type(collop_grid_t) :: grid
+        real(dp) :: b(na, 1), bv(na), f(0:6), df(0:6), lnl(4, 4), lnl2(2, 2), d(4, 4, 3, 3), &
+            d2(2, 2, 3, 3), m(3, 4), m2(3, 2), particle(4), energy(4), flow(4), p2(2), e2(2), &
+            w2(2), single(3), mean_b2, g_cov, u, qp, err, total
+        real(dp), allocatable :: h(:, :, :, :), h2(:, :, :, :)
+        integer :: k, i, its, st, nx
+        do k = 0, 5
+            call shull_van_steenberg(ion(k + 1), 'C', k, .true., st)
+            call shull_van_steenberg(rec(k + 1), 'C', k, .false., st)
+        end do
+        call charge_state_balance(ion, rec, te, 3e19_dp, f, df, st)
+        pass = st == CHARGE_OK
+        if (.not. pass) return
+        call surface(5.0_dp, 4, 4, b, grid)
+        nx = grid%n - 1
+        bv = b(:, 1)
+        mean_b2 = na/sum(1/bv**2)
+        g_cov = b0/(q*kappa*(1 + ig/q))
+        sp(1) = collop_species_t(m_d, 1.0_dp, 3e19_dp, te*elementary)
+        do k = 4, 6
+            sp(k - 2) = collop_species_t(12.011_dp*amu, real(k, dp), n_c*f(k), te*elementary)
+        end do
+        lnl = lnlambda
+        lnl2 = lnlambda
+        allocate (h(na, 0:n_leg - 1, nx, 4), h2(na, 0:n_leg - 1, nx, 2))
+        h = 0
+        do k = 1, nx
+            do i = 1, na
+                call dk_surface_ps_point(g_cov, q, sp(1)%n, sp(1)%t, sp(1)%z, elementary, b0, &
+                    bv(i), mean_b2, f1, f2, grid%x(k + 1), collop_vth(sp(1)), u, qp, &
+                    h(i, 1, k, 1))
+            end do
+        end do
+        call surface_transport(b, nper, q, ig, kappa, sp, lnl, grid, COLLOP_TEST_PARTICLE, &
+            n_leg, d, its, st, prescribed=h, d_prescribed=m)
+        pass = st == SURFACE_OK
+        if (.not. pass) return
+        call surface_prescribed_fluxes(m, q, ig, sp, particle, energy, flow, st)
+        h2 = h(:, :, :, 1:2)
+        err = 0
+        do k = 1, 3
+            pair = [sp(1), sp(k + 1)]
+            call surface_transport(b, nper, q, ig, kappa, pair, lnl2, grid, &
+                COLLOP_TEST_PARTICLE, n_leg, d2, its, st, prescribed=h2, d_prescribed=m2)
+            pass = st == SURFACE_OK
+            if (.not. pass) return
+            call surface_prescribed_fluxes(m2, q, ig, pair, p2, e2, w2, st)
+            single(k) = p2(2)
+            err = max(err, abs(particle(k + 1) - p2(2))/maxval(abs(particle(2:))))
+        end do
+        total = sum(particle(2:))
+        print '(a,6f8.4)', 'coronal carbon fractions C1+..C6+ at 100 eV:', f(1:6)
+        pass = pass .and. sum(f(4:6)) > 0.9999_dp
+        print '(a,es12.4,a,es10.2)', 'element flux (sum of the charge states) ', total, &
+            ', joint against separate solves, relative difference ', err
+        ! FGMRES stops at a residual of 1e-10 of the joint right side, in which
+        ! C4+ carries 9 %; the forward error adds the conditioning.
+        pass = pass .and. err < 1e-6_dp .and. abs(total - sum(single))/abs(total) < 1e-6_dp
+    end function charge_states
 end program test_dk_surface_prescribed
