@@ -124,6 +124,17 @@ operator acts.
 - **hp rows across the precession reversal.** The trapped rows of the hp mesh
   do not follow the levels of the conserved pitch and cut across the resonance
   where the precession reverses.
+- **Speed grid at finite E_r.** The incompressible E x B parameter of a speed
+  node, Phi' G/((G + iota I) v), is largest at small speed, so the ion flux at
+  finite E_r needs speed elements resolved near x = 0. On the synthetic
+  surface of `dk_ambipolar_convolution` at 3 kV/m, 8 elements of order 6 on
+  [0, 6] miss the energy convolution by 0.6 %, 16 elements by 2e-5. At zero
+  E_r both agree to 3e-7.
+- **FGMRES rounding floor.** On large surface grids the energy-coupled solver
+  stagnates just above its relative tolerance 1e-10 (1.04e-10 at 25 x 25
+  points, 60 polynomials, 48 speed-species modes). `surface_transport`
+  accepts a stagnated iterate whose true residual is below 10 times the
+  tolerance.
 - **Low collisionality.** The cost sits in theta, not in Legendre degree, and
   the finite-nu corrections go like sqrt(nu) or nu, so limits are extrapolated
   from several nu.
@@ -154,6 +165,12 @@ operator acts.
   the tabulated |B|, and so can G, so dB/ds cannot be validated on such a file.
 - **Cancelling outputs.** Where ion flows cancel to a small fraction of their
   terms, relative differences do not measure agreement.
+
+- **Mode tables per surface.** Some Boozer files list a different set of
+  (m, n) harmonics on every surface (the ICNTS W7-X file `w7x-sc1.bc` of the
+  SFINCS repository). The libneo reader rejects them.
+  `benchmarks/ambipolar-w7x/uniform_bc.py` writes the union of the modes with
+  the missing harmonics set to zero.
 
 ## Rules
 

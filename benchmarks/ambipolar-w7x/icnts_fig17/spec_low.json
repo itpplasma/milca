@@ -1,0 +1,242 @@
+{
+ "source": {
+  "pdf": "icnts.pdf",
+  "page": 21,
+  "region": [
+   93,
+   78,
+   190,
+   260
+  ],
+  "dpi": 500
+ },
+ "citation": "Beidler et al., Nucl. Fusion 51 (2011) 076001, Fig. 17: normalised D11 of the W7-X standard configuration at rho = 0.5; highest and lowest marker of all codes (DKES, NEO-2, Monte Carlo) per collisionality column; above nu* = 1e-3 the columns of all v_E, whose values do not depend on v_E there",
+ "doi": "10.1088/0029-5515/51/7/076001",
+ "plot_area": "auto",
+ "axes": {
+  "x": {
+   "scale": "log",
+   "refs": [
+    [
+     123.5,
+     1e-05
+    ],
+    [
+     354.0,
+     0.0001
+    ],
+    [
+     584.5,
+     0.001
+    ]
+   ]
+  },
+  "y": {
+   "scale": "log",
+   "refs": [
+    [
+     89.5,
+     100.0
+    ],
+    [
+     319.5,
+     10.0
+    ],
+    [
+     550.0,
+     1.0
+    ],
+    [
+     780.5,
+     0.1
+    ],
+    [
+     1010.5,
+     0.01
+    ],
+    [
+     1241.0,
+     0.001
+    ]
+   ]
+  }
+ },
+ "curves": [
+  {
+   "name": "vE=0 hi",
+   "method": "manual",
+   "sigma_px": 3,
+   "pixels": [
+    [
+     309,
+     367
+    ],
+    [
+     420,
+     480
+    ],
+    [
+     540,
+     593
+    ]
+   ]
+  },
+  {
+   "name": "vE=0 lo",
+   "method": "manual",
+   "sigma_px": 3,
+   "pixels": [
+    [
+     309,
+     400
+    ],
+    [
+     420,
+     515
+    ],
+    [
+     540,
+     610
+    ]
+   ]
+  },
+  {
+   "name": "vE=1e-4 hi",
+   "method": "manual",
+   "sigma_px": 3,
+   "pixels": [
+    [
+     189,
+     487
+    ],
+    [
+     309,
+     505
+    ],
+    [
+     420,
+     528
+    ],
+    [
+     540,
+     600
+    ]
+   ]
+  },
+  {
+   "name": "vE=1e-4 lo",
+   "method": "manual",
+   "sigma_px": 3,
+   "pixels": [
+    [
+     189,
+     530
+    ],
+    [
+     309,
+     520
+    ],
+    [
+     420,
+     552
+    ],
+    [
+     540,
+     615
+    ]
+   ]
+  },
+  {
+   "name": "vE=3e-4 hi",
+   "method": "manual",
+   "sigma_px": 3,
+   "pixels": [
+    [
+     189,
+     610
+    ],
+    [
+     309,
+     600
+    ],
+    [
+     420,
+     585
+    ],
+    [
+     540,
+     628
+    ]
+   ]
+  },
+  {
+   "name": "vE=3e-4 lo",
+   "method": "manual",
+   "sigma_px": 3,
+   "pixels": [
+    [
+     189,
+     684
+    ],
+    [
+     309,
+     640
+    ],
+    [
+     420,
+     627
+    ],
+    [
+     540,
+     647
+    ]
+   ]
+  },
+  {
+   "name": "vE=1e-3 hi",
+   "method": "manual",
+   "sigma_px": 3,
+   "pixels": [
+    [
+     189,
+     770
+    ],
+    [
+     309,
+     735
+    ],
+    [
+     420,
+     712
+    ],
+    [
+     540,
+     690
+    ]
+   ]
+  },
+  {
+   "name": "vE=1e-3 lo",
+   "method": "manual",
+   "sigma_px": 3,
+   "pixels": [
+    [
+     189,
+     817
+    ],
+    [
+     309,
+     778
+    ],
+    [
+     420,
+     740
+    ],
+    [
+     540,
+     717
+    ]
+   ]
+  }
+ ]
+}
