@@ -21,6 +21,16 @@ physical domains. Field-line maps must terminate correctly at material walls.
 | Sheath | Analytic/kinetic boundary closure; locally resolved FK/Poisson layer |
 | Surface | Conductor/dielectric; surface charge; absorption/reflection; recycling/pumping; sputtering/emission; reactive coverages |
 
+Edge quantities on the transport time scale (wall heat and particle loads,
+impurity content, radial electric field) are solved as steady states of the
+transport equations, kinetic where closures fail, with Newton--Krylov on the
+residual rather than by time integration. Time-resolved turbulence enters only
+through its transport, from a closure or a resolved provider, where the
+steady model misses the observable. Gyrofluid and gyromoment models precede
+gyrokinetics in the edge for the same reason
+([model family](model-family.md)): each step up the hierarchy is taken only
+where the cheaper model's error bound fails.
+
 A prescribed turbulent transport closure and resolved turbulence must have a
 defined scale partition, otherwise transport is double-counted.
 Their closure error is separate from numerical error. A fluid exhaust model
