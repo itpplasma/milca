@@ -508,7 +508,7 @@ target_sources(milca_core PRIVATE src/edge/species.f90 src/edge/reactions.f90
     src/generated/milca_edge_background_leaves.f90 src/edge/background.f90
     src/edge/background_wall.f90
     src/generated/milca_edge_atomic_leaves.f90 src/edge/atomic_data.f90
-    src/edge/atomic_fits.f90 src/edge/atomic_readers.f90)
+    src/edge/atomic_fits.f90 src/edge/atomic_readers.f90 src/edge/charge_state.f90)
 set_source_files_properties(src/generated/milca_edge_background_leaves.f90
     src/generated/milca_edge_atomic_leaves.f90
     PROPERTIES COMPILE_OPTIONS "-Wno-unused-dummy-argument")
@@ -521,7 +521,12 @@ endforeach()
 # Atomic-data tiers (docs/edge-physics.md): the fetched default data
 # (tools/fetch_atomic_data.sh, MILCA_ATOMIC_DATA_DIR) and a user-supplied
 # directory (MILCA_ATOMIC_DATA_USER); each test skips when its data is absent.
-foreach(edge_test edge_atomic_default edge_atomic_user)
+add_executable(test_edge_charge_state test/test_edge_charge_state.f90)
+target_link_libraries(test_edge_charge_state PRIVATE milca_core)
+foreach(check two_level three_level coronal_limit tangent carbon)
+    add_test(NAME edge_charge_state_${check} COMMAND test_edge_charge_state ${check})
+endforeach()
+foreach(edge_test edge_atomic_default edge_atomic_user edge_charge_state_default)
     add_executable(test_${edge_test} test/test_${edge_test}.f90)
     target_link_libraries(test_${edge_test} PRIVATE milca_core)
     add_test(NAME ${edge_test} COMMAND test_${edge_test})
@@ -1524,7 +1529,7 @@ foreach(check closure axisymmetric)
 endforeach()
 add_executable(test_dk_surface_prescribed test/test_dk_surface_prescribed.f90)
 target_link_libraries(test_dk_surface_prescribed PRIVATE milca)
-foreach(check consistency ps_flow)
+foreach(check consistency ps_flow charge_states)
     add_test(NAME dk_surface_prescribed_${check} COMMAND test_dk_surface_prescribed ${check})
     milca_test_labels(dk_surface_prescribed_${check} fast CLASSES continuum
         TARGETS test_dk_surface_prescribed)
