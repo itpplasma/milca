@@ -1,9 +1,12 @@
 # Tests run in the merge queue and at night, not on every push to a pull
 # request. The merge queue builds one pull request per commit on top of the
 # ones before it, so HEAD^ is the state it lands on and `fo test --since HEAD^`
-# runs the cases it affects. The nightly run tests everything, slow cases
-# included, and is skipped when main has not moved since the last green
-# nightly run of less than a week ago. Everything runs in the gcc:16 image
+# runs the cases it affects. The nightly run tests, slow cases included, the
+# cases affected since the commit of the last green nightly run. On Sundays,
+# on manual runs, without a green run to start from, and after a change of
+# the CI setup it tests everything, because a new image or package set changes
+# every case without touching a source. A weekday run of an unchanged main is
+# skipped. Everything runs in the gcc:16 image
 # (GNU Fortran 16 on Debian), with the Debian packages that
 # .github/ci/apt-packages lists, one per line.
 name: ci
@@ -135,7 +138,7 @@ jobs:
           for t in gcc g++ gfortran cpp gcc-ar gcc-nm gcc-ranlib gcov; do
             ln -sf "/usr/local/bin/$t" "/usr/bin/$t"
           done
-      - name: Skip a nightly run of an unchanged main
+      - name: Last green nightly run
         id: stale
         if: github.event_name == 'schedule'
         env:
@@ -144,16 +147,17 @@ jobs:
           last=$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" \
             "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?event=schedule&status=success&per_page=1" |
             jq -r '.workflow_runs[0] | "\(.head_sha) \(.created_at)"' 2>/dev/null || true)
-          sha=${last%% *} when=${last#* }
-          if [ "$sha" = "$GITHUB_SHA" ] && [ -n "$when" ] &&
-            [ "$(date -d "$when" +%s)" -gt "$(date -d '7 days ago' +%s)" ]; then
-            echo "main at $GITHUB_SHA passed the nightly run of $when; nothing to do."
+          sha=${last%% *}
+          if [ "$sha" = "$GITHUB_SHA" ] && [ "$(date -u +%u)" != 7 ]; then
+            echo "main at $GITHUB_SHA passed the nightly run of ${last#* }; nothing to do."
             echo "skip=1" >> "$GITHUB_OUTPUT"
+          elif [ -n "$sha" ] && [ "$sha" != null ] && [ "$(date -u +%u)" != 7 ]; then
+            echo "base=$sha" >> "$GITHUB_OUTPUT"
           fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: steps.stale.outputs.skip != '1'
         with:
-          fetch-depth: 2
+          fetch-depth: 0
           persist-credentials: false
       - name: Repository packages
         if: steps.stale.outputs.skip != '1' && hashFiles('.github/ci/apt-packages') != ''
@@ -212,4 +216,5 @@ jobs:
           chown -R ci "$GITHUB_WORKSPACE" "$RUNNER_TEMP"
           git config --system --add safe.directory "$GITHUB_WORKSPACE"
           exec setpriv --reuid=ci --regid=ci --init-groups env HOME=/home/ci \
-            CI_SHARD=${{ matrix.shard }}/8 ./.github/ci/nightly
+            CI_SHARD=${{ matrix.shard }}/8 NIGHTLY_BASE=${{ steps.stale.outputs.base }} \
+            ./.github/ci/nightly
