@@ -163,6 +163,27 @@ foreach(case solovev_1 solovev_2 solovev_3 energy_balance internal_kink_q0_limit
         PROCESSORS 8 LABELS stability
         ENVIRONMENT "OMP_NUM_THREADS=8;OPENBLAS_NUM_THREADS=1")
 endforeach()
+# G-EQDSK input (benchmarks/tokamak-dcon): the Solov'ev internal kink of
+# test_ideal_flux_tokamak (q(0) = 8/9, wall psin = 0.8, gamma = 5/3) written
+# as a file reproduces its oracle omega^2 = -1.30328e-3 (B0 = 16/3, R0 = 3),
+# -4.1237e-4 in units of omega_A^2.
+find_package(Python3 COMPONENTS Interpreter QUIET)
+if(Python3_FOUND)
+    set(tokamak_dcon_dir ${CMAKE_BINARY_DIR}/tokamak-dcon)
+    file(MAKE_DIRECTORY ${tokamak_dcon_dir})
+    add_test(NAME toroidal_benchmark_eqdsk_file COMMAND ${Python3_EXECUTABLE}
+        ${CMAKE_SOURCE_DIR}/benchmarks/tokamak-dcon/solovev_geqdsk.py 1.5
+        0.24343225333311499 0.8888888888888888 0.4444444444444444
+        ${tokamak_dcon_dir}/solovev_oracle.geqdsk)
+    set_tests_properties(toroidal_benchmark_eqdsk_file PROPERTIES
+        FIXTURES_SETUP solovev_geqdsk LABELS stability)
+    add_test(NAME toroidal_benchmark_eqdsk_solovev COMMAND test_toroidal_benchmarks
+        eqdsk ${tokamak_dcon_dir}/solovev_oracle.geqdsk mlo=-10 mhi=28 cells=32
+        gam=1.6666666666666667 expect_count=1 expect=-4.1237e-4)
+    set_tests_properties(toroidal_benchmark_eqdsk_solovev PROPERTIES
+        FIXTURES_REQUIRED solovev_geqdsk TIMEOUT 300 PROCESSORS 4 LABELS stability
+        ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
+endif()
 # Internal-kink scans: independent spectra in parallel (each sparse
 # factorization runs on one thread).
 set_tests_properties(toroidal_benchmark_internal_kink_q0_limit
