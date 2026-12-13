@@ -166,6 +166,80 @@ deuterium at 20 eV) the core boundary and the wall receive 7.9 %, 8.7 % and
 15.0 % of the source at \(\nu_*=0.1\), 1 and 10, the wall alone 0.5 % to
 1.8 %.
 
+### Core boundary
+
+Most ions that cross \(r_{\rm lcfs}\) inward are on drift orbits that return
+to the scrape-off layer. With the absorbing core boundary moved to
+\(r_c=r_{\rm lcfs}-\delta\), and closed field lines that pass the limiter
+plane in \(r_c<r<r_{\rm lcfs}\), the W05 core loss at \(\nu_*=1\) falls from
+8.3 % at \(\delta=0\) to 3.3 %, 1.8 %, 0.9 % and 0.2 % at \(\delta=10\), 20,
+40 and 80 mm (\(10^5\) markers each), and the limiter takes up the
+difference. The core loss does not depend on the time step: at
+\(\nu_*\approx0.3\), \(c=0.08\) and 0.02 (each extrapolated with its half)
+give 10.48 % and 10.40 %, standard error 0.22 %. W05 and W07 keep
+\(\delta=0\). Their limiter loads are therefore lower bounds near the edge,
+and `r_core_m` sets \(\delta\).
+
+## B1 background
+
+The torus kind `torus_b1` uses the full B1 background
+([edge background](edge-background.md)): density, temperature
+\(T_e=T_i\), parallel flow \(V\) and potential \(\Phi\) (wall at 0 V) of the
+two-point model on every open field line, with the floating-sheath drop of
+the W01 case at \(T_i=T_e\) at the limiter faces. A cubic tensor B-spline
+in \((r,\theta,\varphi)\), periodic in \(\theta\), interpolates
+\((\Phi,n,T,V)\) between \(21\times64\times129\) nodes, and its exact
+gradient gives \(\mathbf E=-\nabla\Phi\).
+
+Guiding centres follow (6.24) of Helander and Sigmar (2002) with the static
+field \(\mathbf E\):
+
+$$\dot{\mathbf X}=\frac{u\mathbf B^*+\mathbf E\times\mathbf b+(\mu/Ze)\,\mathbf b\times\nabla B}{B^*_\parallel},\qquad
+m\dot u=\frac{(Ze\mathbf E-\mu\nabla B)\cdot\mathbf B^*}{B^*_\parallel}, \tag{11}$$
+
+which conserve \(H=mu^2/2+\mu B+Ze\Phi\) (ibid., p. 108). The source is
+\(S_0n_u(r)/n_{\rm sep}\), uniform along field lines as for a source in the
+confined plasma (Stangeby 2000, Sec. 1.7). Collisions act in the frame of
+the background flow: with \(u'=u-V\) the kicks (6) change
+\((|\mathbf v'|,u'/|\mathbf v'|)\) at the local \(n\), \(T\), in substeps of at
+most \(c\min(1,1/\nu_D,x^2/k)/\hat\nu\), and \(u=u'+V\). A shifted Maxwellian
+is then stationary, because the test-particle operator on a Maxwellian
+background is Galilean invariant. An ion reaching a boundary carries
+\(H\), the kinetic energy it has at the wall after falling through the
+potential, including the sheath drop \(Ze\Delta\phi_{\rm sh}\) at the limiter
+faces.
+
+### Larmor radius at the limiter edge
+
+The guiding-centre model places an ion on the limiter where its centre
+crosses the face. A full orbit spreads impact points by the Larmor radius
+\(\rho=mv_\perp/ZeB\), so ions whose centre lands within \(\rho\) of the
+limiter edge \(r=r_{\rm lcfs}\) may hit its side or pass inside it. The
+Monte Carlo counts this share per face. For a Maxwellian with \(\Gamma\)
+decaying over \(\lambda_\Gamma\) at the edge it is about
+\(\bar\rho/\lambda_\Gamma\), \(\bar\rho=\sqrt\pi v_t/2\Omega\). The estimate holds
+for \(\bar\rho\ll\lambda_n\), the bin width and \(r_{\rm lcfs}\). The tilt of the
+gyration plane against the face, \(\arctan(r/qR_0)\), moves impact points by
+less than \(\rho r/qR_0\).
+
+### W07
+
+W07 runs `torus_b1` in the W02 torus background (\(R_0=1\) m, \(q=3\),
+\(B_0=2\) T, \(r_{\rm lcfs}=0.5\) m, \(r_w=0.55\) m, \(n_{\rm sep}=10^{19}\) m\(^{-3}\),
+\(q_{\rm sep}=10^8\) W/m\(^2\)): sheath limited, \(T_u=144.7\) eV,
+\(T_t=144.2\) eV, \(e\Delta\phi_{\rm sh}=2.84T_e\). With \(2\times10^5\)
+markers:
+
+- limiter faces 50.2 % and 45.2 %, wall 0.5 %, core boundary 4.1 % of
+  the source,
+- energy per ion on the face at \(\varphi=2\pi\) within 2.5 % of the fluid
+  value \((\gamma_i+e\Delta\phi_{\rm sh}/T)T_t\) of B1 outside the edge bin
+  (6 % below it there), and between 8 % below and 16 % above it on the face
+  at \(\varphi=0\),
+- Larmor share at the edge 2.9 % and 2.2 % of the particles on the two
+  faces (4.7 % and 3.7 % of the energy), estimate \(\bar\rho/\lambda_\Gamma\)
+  3.7 % and 3.5 %, \(\bar\rho=1.1\) mm.
+
 ## Checks
 
 `test_edge_wall_losses`: particle balance, pitch convergence, the
@@ -183,9 +257,19 @@ errors), the sheath sample against \(e^{-\phi}\) and \(\gamma_e=2+\phi\).
   and the slab loss time and energy (time step extrapolated, four standard
   errors),
 - the collisionless drift-free confined fraction against (10) in four
-  radial shells from \(r/R_0=0.1\) to \(0.5\). `gen_edge_torus_orbit` proves with FortSym
-that (8) conserves the energy and (9), that \(A_\varphi\) gives the poloidal
-field of (7) and that drift-free orbits follow the B1 field lines.
+  radial shells from \(r/R_0=0.1\) to \(0.5\),
+- the B-spline background against B1 at 3784 random points away from the
+  stagnation point, largest relative error \(8\times10^{-6}\),
+- without collisions in the W02 background, \(H\) summed over all
+  boundaries equals its birth value to \(7\times10^{-9}\), and the limiter ions
+  carry more than \((1.5+e\Delta\phi_{\rm sh}/T)\times100\) eV,
+- collisions with a background flowing at \(0.7v_t\) relax ions at rest to
+  the mean flow and the temperature within four standard errors and 1 %,
+- (slow) the W05 core loss at two time steps.
+
+`gen_edge_torus_orbit` proves with FortSym that (8) conserves the energy and
+(9), that (11) conserves \(H\), that \(A_\varphi\) gives the poloidal field of
+(7) and that drift-free orbits follow the B1 field lines.
 
 ## Benchmark cases
 
@@ -200,24 +284,32 @@ the MILCA resolution group `&milca`, and writes `<csv_dir>/<case_id>.csv`:
 | `cylinder` | W04 | end-plate particle and energy flux densities over radius for \(n(r)\), \(T(r)\) flat inside \(r_{\rm lcfs}\) and exponential outside, source \(\propto n(r)\) |
 | `torus` | W05 | particle and energy flux densities per limiter face over radius and on wall and core boundary over \(\theta\), for each \(\nu_*\) of `&scan`, and the slab limit per limiter bin |
 | `torus_prompt` | W06 | collisionless drift-free confined fraction after `prompt_time_s` per radial bin |
+| `torus_b1` | W07 | W05 observables in the B1 background with \(\mathbf E\), flow and sheath drop, and the Larmor share at the limiter edge |
 
-The torus kinds read `r0_m`, `safety_factor`, `b0_t`, `poloidal_bins` and
-`prompt_time_s` from `&geometry`. For `torus`, the `nustar` values of
-`&scan` set \(n_{\rm sep}\) at fixed \(T_{\rm sep}\) and \(S_0\).
+The torus kinds read `r0_m`, `safety_factor`, `b0_t`, `poloidal_bins`,
+`prompt_time_s` and `r_core_m` from `&geometry`, `torus_b1` also
+`q_sep_w_m2` and `lambda_q_m`, with `density_m3` as \(n_{\rm sep}\) and
+`coulomb_log` for conduction and collisions. `background_nodes` in `&milca`
+sets the B-spline nodes. For `torus`, the `nustar` values of `&scan` set
+\(n_{\rm sep}\) at fixed \(T_{\rm sep}\) and \(S_0\).
 
-Open: the B1 potential, parallel flow and sheath acceleration at the
-targets, the finite Larmor radius at the limiter edge, and the dependence of
-the W05 core loss on the radial resolution near the last closed surface.
+Open: a self-consistent background (B1 prescribes the flow and has no
+particle balance), full orbits at the limiter edge instead of the Larmor
+estimate, and the kink of B1 at the stagnation point, which the spline
+smooths over one node spacing.
 
 ## Sources
 
 - P. Helander and D. J. Sigmar, Collisional Transport in Magnetized Plasmas
   (Cambridge, 2002), Ch. 3: test-particle operator and frequencies.
 - P. Helander and D. J. Sigmar (2002): guiding-centre equations with
-  \(\mathbf B^*\), Eqs. (6.19), (6.24) and p. 108, toroidal canonical
-  momentum, Eq. (7.19), trapping condition, p. 129.
+  \(\mathbf B^*\) and \(\mathbf E\), Eqs. (6.19), (6.20), (6.24) and p. 108,
+  toroidal canonical momentum, Eq. (7.19), trapping condition, p. 129.
 - P. C. Stangeby, The Plasma Boundary of Magnetic Fusion Devices (IOP,
   2000), Secs. 1.5–1.7, pp. 19–25: connection length, neglect of toroidal
-  effects in a collisional scrape-off layer, poloidal limiter.
+  effects in a collisional scrape-off layer, source uniform along field
+  lines, poloidal limiter.
+- C. de Boor, A Practical Guide to Splines (2001), Ch. XIII: not-a-knot
+  tensor B-spline interpolation (FortNum `fortnum_tensor_bspline`).
 - D. Power et al., [arXiv:2208.10862](https://arxiv.org/abs/2208.10862), Eq. (2):
   floating sheath.

@@ -92,13 +92,15 @@ milca_test_labels(edge_background_app fast CLASSES apps TARGETS edge_background)
 milca_test_labels(edge_background_file fast CLASSES apps TARGETS test_edge_background_file)
 milca_test_labels(edge_wall_losses_app fast CLASSES apps TARGETS edge_wall_losses)
 milca_test_labels(edge_wall_losses fast CLASSES continuum TARGETS test_edge_wall_losses)
-foreach(case torus torus_prompt)
+foreach(case torus torus_prompt torus_b1)
     milca_test_labels(edge_wall_losses_${case}_app fast CLASSES apps TARGETS edge_wall_losses)
 endforeach()
-foreach(check invariants balance slab_limit trapped)
+foreach(check invariants balance slab_limit trapped b1_spline b1_energy flow_kick)
     milca_test_labels(edge_wall_torus_${check} fast CLASSES continuum
         TARGETS test_edge_wall_torus)
 endforeach()
+milca_test_labels(edge_wall_torus_core_resolution slow CLASSES continuum
+    TARGETS test_edge_wall_torus)
 foreach(edge_test edge_reactions edge_rate_table edge_surfaces edge_background
         edge_atomic_fits edge_atomic_readers edge_atomic_default edge_atomic_user)
     milca_test_labels(${edge_test} fast CLASSES core TARGETS test_${edge_test})

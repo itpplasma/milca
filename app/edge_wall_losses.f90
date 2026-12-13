@@ -4,7 +4,8 @@ program edge_wall_losses_main
     ! thermal test ions between absorbing walls in a slab ('slab') and on the
     ! end plates of a cylinder ('cylinder'), on the limiter, wall and core
     ! boundary of a torus ('torus') and the collisionless prompt loss in the
-    ! torus ('torus_prompt'). Reads a case file, writes
+    ! torus ('torus_prompt'), and in the B1 torus background with its electric
+    ! field, flow and sheath ('torus_b1'). Reads a case file, writes
     ! output/edge_wall_losses.nc and <csv_dir>/<case_id>.csv.
     use, intrinsic :: iso_fortran_env, only: dp => real64, int64
     use milca_species, only: electron_mass_si
@@ -14,8 +15,10 @@ program edge_wall_losses_main
     use milca_edge_wall_mc, only: wall_mc_t, wall_mc_slab, wall_mc_trace, wall_mc_marker_rng, &
         wall_mc_sheath, WALL_MC_OK
     use milca_edge_wall_torus, only: wall_torus_t, wall_torus_result_t, wall_torus_run, &
-        wall_torus_flux, wall_torus_profile, TORUS_OK, TORUS_LIMITER_MINUS, &
-        TORUS_LIMITER_PLUS, TORUS_WALL, TORUS_CORE, TORUS_CONFINED, TORUS_BORN
+        wall_torus_flux, wall_torus_profile, wall_torus_background_t, wall_torus_b1_build, &
+        TORUS_OK, TORUS_LIMITER_MINUS, TORUS_LIMITER_PLUS, TORUS_WALL, TORUS_CORE, &
+        TORUS_CONFINED, TORUS_BORN, TORUS_LARMOR
+    use milca_edge_background, only: b1_t, b1_tube_t, b1_setup, b1_tube, B1_OK, B1_TORUS
     use fortnum_rng, only: rng_t, rng_uniform
     use fortnum_quadrature, only: gauss_legendre
     use milca_result_io, only: run_t, result_file_t, runtime_git
@@ -35,7 +38,7 @@ program edge_wall_losses_main
     character(len=16) :: kind = 'slab'
     real(dp) :: half_length_m = 5, r_lcfs_m = 0.05_dp, r_wall_m = 0.15_dp, &
         lambda_n_m = 0.02_dp, lambda_t_m = 0.03_dp, r0_m = 1, safety_factor = 3, b0_t = 1, &
-        prompt_time_s = -1
+        prompt_time_s = -1, r_core_m = -1, q_sep_w_m2 = 1e8_dp, lambda_q_m = 0.01_dp
     integer :: radial_bins = 15, poloidal_bins = 12
     ! &scan
     real(dp) :: nustar(nmax) = -1, tau_ratio(nmax) = -1
@@ -43,7 +46,7 @@ program edge_wall_losses_main
     real(dp) :: rel_tol = 0.01_dp, mc_sigma = 4
     ! &milca: resolution of the MILCA runs
     integer :: ordinates = 64, ordinates_check = 96, order = 5, markers = 200000, &
-        sheath_markers = 4000000
+        sheath_markers = 4000000, background_nodes(3) = [21, 64, 129]
     real(dp) :: dt_factor = 0.02_dp, mc_max_nustar = 30
     integer(int64) :: seed = 1
     character(len=256) :: csv_dir = 'output'
@@ -53,11 +56,12 @@ program edge_wall_losses_main
     namelist /background/ species, mass_kg, charge_number, density_m3, temperature_ev, &
         coulomb_log, source_m3_s
     namelist /geometry/ kind, half_length_m, r_lcfs_m, r_wall_m, lambda_n_m, lambda_t_m, &
-        radial_bins, r0_m, safety_factor, b0_t, poloidal_bins, prompt_time_s
+        radial_bins, r0_m, safety_factor, b0_t, poloidal_bins, prompt_time_s, r_core_m, &
+        q_sep_w_m2, lambda_q_m
     namelist /scan/ nustar, tau_ratio
     namelist /acceptance/ rel_tol, mc_sigma
     namelist /milca/ ordinates, ordinates_check, order, markers, sheath_markers, dt_factor, &
-        mc_max_nustar, seed, csv_dir, speed_edges
+        mc_max_nustar, seed, csv_dir, speed_edges, background_nodes
     character(len=:), allocatable :: commit, tree
     character(len=64) :: sha
     integer :: unit, csv, ios
@@ -107,8 +111,10 @@ program edge_wall_losses_main
         call torus_case()
     case ('torus_prompt')
         call torus_prompt_case()
+    case ('torus_b1')
+        call torus_b1_case()
     case default
-        error stop 'edge_wall_losses: kind is sheath, slab, cylinder, torus or torus_prompt'
+        error stop 'edge_wall_losses: kind is sheath, slab, cylinder, torus, torus_prompt or torus_b1'
     end select
     call out%close()
     close (csv)
@@ -450,8 +456,78 @@ contains
             r_wall=r_wall_m, mass=mass_kg, charge_number=charge_number, n_sep=density_m3, &
             t_sep=temperature_ev*collop_qe, lambda_n=lambda_n_m, lambda_t=lambda_t_m, &
             coulomb_log=coulomb_log, source=source_m3_s, radial_bins=radial_bins, &
-            poloidal_bins=poloidal_bins)
+            poloidal_bins=poloidal_bins, r_core=r_core_m)
     end function torus_config
+
+    ! B1 torus background (n_sep = density_m3, q_sep_w_m2, lambda_n_m,
+    ! lambda_q_m; T_e = T_i from the two-point model) with its potential,
+    ! flow and sheath drop; source S0 n_u(r)/n_sep. Monte Carlo at dt and dt/2,
+    ! extrapolated per bin, as in torus_case; energies against the grounded
+    ! wall. The Larmor rows give the share of each limiter face hit within
+    ! one Larmor radius of the limiter edge.
+    subroutine torus_b1_case()
+        type(wall_torus_t) :: c
+        type(wall_torus_background_t) :: bg
+        type(wall_torus_result_t) :: m1, m2
+        type(b1_t) :: b
+        type(b1_tube_t) :: tube
+        real(dp) :: g1(4), g2(4), val(4), f, f_se
+        real(dp), allocatable :: rows(:, :)
+        integer :: k, status, nrow, face, n1
+        character(len=*), parameter :: names(4) = [character(len=13) :: 'limiter_minus', &
+            'limiter_plus', 'wall', 'core']
+        c = torus_config()
+        b = b1_t(geometry=B1_TORUS, b0=b0_t, r0=r0_m, qs=safety_factor, r_wall=r_wall_m, &
+            rho_lcfs=r_lcfs_m, n_sep=density_m3, q_sep=q_sep_w_m2, lambda_n=lambda_n_m, &
+            lambda_q=lambda_q_m, m_i=mass_kg, lnlambda=coulomb_log)
+        call b1_setup(b, status)
+        if (status /= B1_OK) error stop 'edge_wall_losses: B1 setup'
+        call b1_tube(b, 0.0_dp, half_connection(r_lcfs_m), tube, status)
+        if (status /= B1_OK) error stop 'edge_wall_losses: B1 tube'
+        call wall_torus_b1_build(c, b, background_nodes(1), background_nodes(2), &
+            background_nodes(3), bg, status)
+        if (status /= TORUS_OK) error stop 'edge_wall_losses: B1 background'
+        call wall_torus_run(c, markers, dt_factor, seed, m1, status, bg)
+        if (status /= TORUS_OK .or. m1%stuck > 0) error stop 'edge_wall_losses: torus'
+        call wall_torus_run(c, markers, dt_factor/2, seed + 1, m2, status, bg)
+        if (status /= TORUS_OK .or. m2%stuck > 0) error stop 'edge_wall_losses: torus'
+        write (csv, '(a,3(es12.5,a))') '# B1 at the last closed surface: T_u ', &
+            tube%t_u/collop_qe, ' eV, T_t ', tube%t_t/collop_qe, ' eV, sheath drop ', &
+            b%phi_sheath, ' T_e'
+        write (csv, '(a,3(i0,a),i0,a,f6.3,a)') '# background nodes (r, theta, phi) ', &
+            background_nodes(1), ', ', background_nodes(2), ', ', background_nodes(3), &
+            '; monte_carlo: markers ', markers, ', dt_factor ', dt_factor, &
+            ' and half, extrapolated'
+        n1 = findloc(m2%surface, TORUS_LARMOR, dim=1) - 1
+        do face = 1, 2
+            f = m2%s(1, n1 + face)/sum(m2%s(1, :), mask=m2%surface == face)
+            f_se = sqrt(f*(1 - f)/sum(m2%s(1, :), mask=m2%surface == face))
+            write (csv, '(a,a,a,f8.5,a,f8.5,a,f8.5)') '# Larmor edge share, ', &
+                trim(names(face)), ': particles ', f, ' +- ', f_se, ', energy ', &
+                m2%s(2, n1 + face)/sum(m2%s(2, :), mask=m2%surface == face)
+        end do
+        write (csv, '(a)') '# energies against the grounded wall (kinetic plus Z e Phi); '// &
+            'units: lo, hi in m (limiter) and rad (wall, core); m^-2 s^-1; W/m^2', &
+            'method,nustar_sep,surface,lo,hi,particle_flux_m2_s,err_particle_flux_m2_s,'// &
+            'energy_flux_W_m2,err_energy_flux_W_m2,status'
+        allocate (rows(7, size(m1%surface)))
+        nrow = 0
+        do k = 1, size(m1%surface)
+            if (m1%surface(k) > TORUS_CORE) cycle
+            call wall_torus_flux(m1, k, g1(1), g1(2), g1(3), g1(4))
+            call wall_torus_flux(m2, k, g2(1), g2(2), g2(3), g2(4))
+            val = [2*g2(1) - g1(1), hypot(2*g2(2), g1(2)), 2*g2(3) - g1(3), &
+                hypot(2*g2(4), g1(4))]
+            write (csv, '(a,",",g0,",",a,6(",",g0),",sampled")') 'monte_carlo', -1.0_dp, &
+                trim(names(m1%surface(k))), m1%lo(k), m1%hi(k), val
+            nrow = nrow + 1
+            rows(:, nrow) = [real(m1%surface(k), dp), m1%lo(k), m1%hi(k), val]
+        end do
+        call out%write('torus_b1', rows(:, 1:nrow), 'mixed', 'surface (1 limiter -phi, '// &
+            '2 limiter +phi, 3 wall, 4 core), lo, hi, particle flux density [m^-2 s^-1], '// &
+            'error, energy flux density [W/m^2], error', dims='torus_column,torus_row', &
+            status='sampled')
+    end subroutine torus_b1_case
 
     ! Half length of a field line between the limiter faces at radius r
     ! without toroidicity: pi r0 sqrt(1 + (r/(q r0))^2) (docs/edge-background.md).

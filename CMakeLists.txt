@@ -1580,7 +1580,8 @@ set_tests_properties(edge_wall_losses PROPERTIES PROCESSORS 8
     ENVIRONMENT "OMP_NUM_THREADS=8;OPENBLAS_NUM_THREADS=1")
 add_executable(test_edge_wall_torus test/test_edge_wall_torus.f90)
 target_link_libraries(test_edge_wall_torus PRIVATE milca_continuum)
-foreach(check invariants balance slab_limit trapped)
+foreach(check invariants balance slab_limit trapped b1_spline b1_energy flow_kick
+        core_resolution)
     add_test(NAME edge_wall_torus_${check} COMMAND test_edge_wall_torus ${check})
     set_tests_properties(edge_wall_torus_${check} PROPERTIES PROCESSORS 8
         ENVIRONMENT "OMP_NUM_THREADS=8;OPENBLAS_NUM_THREADS=1")
@@ -2842,7 +2843,7 @@ file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/edge-wall-losses-app)
 add_test(NAME edge_wall_losses_app COMMAND edge_wall_losses
     --config ${CMAKE_SOURCE_DIR}/test/edge_wall_losses_slab.nml
     WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/edge-wall-losses-app)
-foreach(case torus torus_prompt)
+foreach(case torus torus_prompt torus_b1)
     file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/edge-wall-losses-${case})
     add_test(NAME edge_wall_losses_${case}_app COMMAND edge_wall_losses
         --config ${CMAKE_SOURCE_DIR}/test/edge_wall_losses_${case}.nml
