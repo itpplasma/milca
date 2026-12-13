@@ -5,8 +5,9 @@ static field with triangulated targets: the field, field lines, open flux
 tubes with the B1 background of [edge background](edge-background.md), and
 guiding-centre Monte Carlo to the targets. The layer is
 `milca_edge_field`, `milca_edge_targets`, `milca_edge_fieldline`,
-`milca_edge_background_3d`, `milca_edge_grid_field`, `milca_edge_plates`, `milca_edge_divertor_coils`
-(`src/edge/`), `milca_edge_coil_field`, `milca_coil_fourier`
+`milca_edge_background_3d`, `milca_edge_grid_field`, `milca_edge_plates`,
+`milca_edge_divertor_coils`, `milca_edge_obj_mesh` (`src/edge/`),
+`milca_edge_coil_field`, `milca_coil_fourier`
 (`src/equilibrium/`) and `milca_edge_wall_3d` (`src/continuum/`);
 `edge_divertor` runs the cases. The fields are Solov'ev tokamaks with one
 or two X-points, optionally shaped by circular divertor coils, and vacuum
@@ -207,12 +208,22 @@ Coils given as Cartesian Fourier series (the coil files of simsopt,
 `CurveXYZFourier`) are sampled at equally spaced parameter values,
 rotated about \(z\) through \(2\pi k/N\) for \(N\) field periods and, with
 stellarator symmetry, mirrored as \((x,y,z)\mapsto(x',-y',-z')\) of the rotated
-point with the current reversed. MAKEGRID coil files are read by
+point with the current reversed. A file may instead list every coil with
+its own current (`expand_coils = .false.`). `tools/simsopt_json_coils.py`
+writes such a file from a coil set saved by simsopt as JSON: a
+`RotatedCurve` with angle \(\phi\) and flip maps the points \(\mathbf p\) of its
+curve to \(R_z(\phi)F\mathbf p\), \(F=\mathrm{diag}(1,-1,-1)\) with flip and the
+identity without, and since the map is linear it acts on the Fourier
+coefficients of each order. MAKEGRID coil files are read by
 `milca_makegrid_circuits`. For tracing, a cubic tensor B-spline of
 \((B_R,B_\varphi,B_Z)\) on a grid \((R,\varphi,Z)\) over one field period
 replaces the direct sum; its Jacobian is the exact derivative of the spline
 (`cyl_to_cart`, whose generator proves that its trace is
-\(\nabla\cdot\mathbf B\) in cylindrical form).
+\(\nabla\cdot\mathbf B\) in cylindrical form). Coils that pass through the
+grid box make the node values near the filaments large; the spline error
+decays away from them over a few node spacings, so the node spacing must
+be several times smaller than the distance from the coils to the region
+traced (`field_grid = .false.` keeps the direct sum).
 
 The magnetic axis is the fixed point of the map over one field period,
 found by Newton with a Jacobian \(M\) from centred differences, and
@@ -241,6 +252,15 @@ the O-point, of half width \(w\). Axis and O-point lines are traced from
 \(\varphi=0\). With stellarator symmetry the mirror image is added, and
 the plates repeat in every field period. Every quad between neighbouring
 planes and across the plate is one strip.
+
+A vessel may also come as a triangle mesh in Wavefront OBJ format
+(`wall_obj`). Its triangles are bisected at their longest edge until no
+edge exceeds `wall_obj_ds_m`, and every piece is one strip. CAD vessels are
+solid sheets of finite thickness, each a closed surface, so the plasma lies
+outside all of them: a point is inside the vessel when it is outside every
+sheet (even crossing number) and each of eight rays in its poloidal plane,
+at multiples of \(45^\circ\) from \(\mathbf e_R\) and cut at the \(z\) axis,
+meets a sheet.
 
 ## Field lines
 
@@ -390,6 +410,48 @@ the device targets, because the model plates cut every island at its
 O-point over 40° of each period. The islands are closed in the grid
 labels, so ions that reach an island interior count as core losses.
 
+S02 is STAR_Lite design A (Harrer et al. 2026), a quasi-axisymmetric
+stellarator with two field periods, \(R_0=0.5\) m, \(B_0=0.0875\) T and
+unpaired X-points (\(\iota=0\)) above and below the plasma, whose four
+divertor legs cross the vessel. The coils are the four L- and two T-coils
+of the simsopt file `STAR_Lite-A.json` with the medium-\(\iota\) currents
+(\(-41.08\) and \(-27.74\) kA, coil set 1), listed one by one; the field is
+the spline on 5 mm nodes. The vessel is the origami vessel of the paper
+(`sheetmetal_chamber.obj`, Zenodo record 10.5281/zenodo.19056414), split
+into strips of at most 2 cm. Hydrogen ions, \(n_{\rm sep}=2\times10^{17}\)
+m\(^{-3}\), \(q_{\rm sep}=10^5\) W/m\(^2\), \(\lambda_n=\lambda_q=1\) cm, \(\rho_b=2\) cm,
+\(\delta_{\rm core}=1\) cm, background grid \(67\times36\times73\) nodes per
+period, \(l_{\max}=150\) m, \(10^5\) markers, 490 s on 26 threads.
+
+The magnetic axis has \(\iota_0=0.237\). The target-to-target connection
+length \(L_C=L_++L_-\) on the open nodes reaches 43.8 m next to the X-point
+manifolds, and four bands of 10 to 40 m follow the legs to the vessel;
+10 to 43 % of the open nodes of the planes \(\varphi=0^\circ,30^\circ,60^\circ,90^\circ\)
+have \(L_C<1\) m. The paper reports \(L_C\) of tens of metres on the legs,
+above 50 m only in a tiny region, and drops below 1 m (0.36 m on its
+example line) where the vessel shadows the legs. The strike pattern
+against the paper, with \(\theta\) the geometric poloidal angle about the
+magnetic axis and \(\varphi\) in the first half period:
+
+| leg | ion flux above 10 % of the band maximum, MILCA | heat-flux stripes, paper Fig. 7(b) (read by eye, \(\pm2^\circ\)) | \(\theta\) of the largest \(L_C\) minus the paper's leg intersection, mean and rms |
+|---|---|---|---|
+| upper outboard | \(\varphi=2\)–\(40^\circ\) | 0–38° | \(-10^\circ\) (outside the \(\pm12^\circ\) window at 55 of 105 points) |
+| upper inboard | 14–32°, 60–68° | 18–30°, 62–68° | \(-3.7^\circ\), \(6.5^\circ\) |
+| lower outboard | 58–80° | 48–57°, 62–68° | \(0.0^\circ\), \(3.6^\circ\) |
+| lower inboard | 60–76° | 62–80° | \(+1.5^\circ\), \(1.7^\circ\) |
+
+The leg intersections are the medium-\(\iota\) dashed lines of Fig. 7(b),
+digitised with `tools/figure_data` (\(\sigma_\theta\le0.6^\circ\)). The stripes are
+toroidally interrupted as in the paper, because the vessel shadows the
+legs elsewhere, and they sit on the same legs and toroidal ranges within
+a few degrees. The ion flux of the upper legs lies 5 to 15° below the
+paper's lines, that of the lower legs on them, and the band of long \(L_C\)
+of the upper outboard leg lies about 10° below its line. The paper's heat
+flux comes from anisotropic heat diffusion without drifts (EMC3-Lite), so
+the shapes of the stripes are not expected to agree. The vessel takes
+\(77.0\pm0.1\) % of the source and the core boundary 23.0 %, at 75.9 eV per
+ion.
+
 ## Checks
 
 `test_edge_divertor`:
@@ -410,6 +472,10 @@ labels, so ions that reach an island interior count as core losses.
 - `gc`: `gc_cart` against the toroidal leaf `torus_gc_e` with an electric
   field at 20 points (the torus Jacobian by centred differences);
 - `mesh`: area, inside test and segment hit of a closed cube;
+- `obj`: an OBJ hollow box (outer and inner cube as one solid sheet,
+  quads in `v/vt/vn` form) refined to edges of at most 0.3 m keeps its
+  area 39.36 m\(^2\) and closure \(|\sum\mathbf n\,dA|<10^{-15}\); the cavity is
+  inside, the sheet, the outside and the side towards the axis are not;
 - `balance`: every marker ends once; without collisions the energy at the
   ends equals the birth energy to \(10^{-6}\).
 
@@ -430,6 +496,15 @@ when it cannot be fetched):
   (2.5 cm, 1°) against the direct field inside the plasma: field
   \(1.4\times10^{-5}\), Jacobian \(9\times10^{-4}\), divergence \(5\times10^{-4}\)
   relative to \(\|J\|\);
+- `star_lite`: the six STAR_Lite coils converted from simsopt JSON obey
+  field-period and stellarator symmetry to \(4\times10^{-15}\); the magnetic
+  axis and the upper X-point at \(\varphi=0\) and \(90^\circ\) agree with the
+  simsopt design curves of the same file to \(2\times10^{-5}\) m, the X-point
+  map has trace 2.99 (hyperbolic) and \(\iota_0=0.237\) against 0.23 of
+  simsopt;
+- (slow) `star_lite_grid`: the spline on 5 mm nodes against the direct
+  field at 9000 points inside the vessel: field \(2.5\times10^{-6}\),
+  Jacobian \(7\times10^{-5}\) (1 cm nodes: \(6\times10^{-4}\) and \(1.4\times10^{-2}\));
 - (slow) `w7x_iota`: \(\iota_0=0.857\) on the axis at \(R=5.949\) m and
   \(\iota=0.977\) on the last surface scanned inside the 5/5 islands.
   Published vacuum values of the standard configuration are 0.85 to 0.87
@@ -464,7 +539,7 @@ when it cannot be fetched):
   radius is \(R_t=2.28\) m.
 
 `edge_divertor_sn_app` runs a coarse X01, `edge_divertor_w7x_app` (slow) a
-coarse S01. OpenMP over nodes and markers:
+coarse S01 and `edge_divertor_star_lite_app` (slow) a coarse S02. OpenMP over nodes and markers:
 the coarse X01 takes 20.3 s on 1 thread, 5.9 s on 4 and 2.0 s on 16
 (Apple M-series, mixed cores).
 
@@ -492,6 +567,17 @@ the target width is a few node spacings.
   `~/.cache/milca/coil-data`) and not part of MILCA; its
   standard-configuration currents (equal non-planar, zero
   planar) and the symmetry expansion of `coils_via_symmetries`.
+- G. F. Harrer, A. Giuliani, M. Padidar, R. Davies, S. Naik and C. Lowe,
+  J. Plasma Phys. 92, E124 (2026), doi:10.1017/S0022377826102128 (CC BY
+  4.0): STAR_Lite design A, its three current sets, Figs. 7(b) and 8 of
+  the strike pattern and connection lengths on the origami vessel.
+- simsopt `src/simsopt/configs/STAR_Lite-A.json` (MIT, commit above) and
+  `zoo.py` (which coil set is low, medium and high \(\iota\), \(\iota_0\)), and
+  `RotatedCurve` and `CurveXYZFourier` in `src/simsopt/geo/` for the
+  conversion; the JSON file and the origami vessel `sheetmetal_chamber.obj`
+  of the data set of the paper (Zenodo 10.5281/zenodo.19056414, CC BY 4.0,
+  read as one member of its archive by `tools/zip_member.py`) are fetched
+  with their SHA-256 by `tools/fetch_coil_data.sh` and not part of MILCA.
 - W7-X rotational transform of the standard configuration: T. Andreeva
   et al., Nucl. Fusion 62 (2022), configuration table (\(\iota_0=0.853\) to
   0.864 with planar trim currents, \(\iota_b=0.984\)); S. Lazerson et al.,
