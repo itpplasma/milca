@@ -2876,11 +2876,12 @@ add_test(NAME edge_divertor_sn_app COMMAND edge_divertor
     WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
 set_tests_properties(edge_divertor_sn_app PROPERTIES PROCESSORS 8
     ENVIRONMENT "OMP_NUM_THREADS=8")
-add_test(NAME edge_divertor_w7x_app COMMAND edge_divertor
-    --config ${CMAKE_SOURCE_DIR}/test/edge_divertor_w7x_small.nml
+add_test(NAME edge_divertor_w7x_app COMMAND bash -c "\"$1\" --or-skip && exec \"$2\" --config \"$3\""
+    _ ${CMAKE_SOURCE_DIR}/tools/fetch_coil_data.sh $<TARGET_FILE:edge_divertor>
+    ${CMAKE_SOURCE_DIR}/test/edge_divertor_w7x_small.nml
     WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
-set_tests_properties(edge_divertor_w7x_app PROPERTIES PROCESSORS 8
-    ENVIRONMENT "OMP_NUM_THREADS=8")
+set_tests_properties(edge_divertor_w7x_app PROPERTIES PROCESSORS 8 SKIP_RETURN_CODE 77
+    ENVIRONMENT "OMP_NUM_THREADS=8;MILCA_COIL_DATA_DIR=${MILCA_COIL_DATA_DIR}")
 add_executable(edge_wall_losses app/edge_wall_losses.f90)
 target_link_libraries(edge_wall_losses PRIVATE milca_continuum milca_io)
 file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/edge-wall-losses-app)
@@ -3354,11 +3355,19 @@ set_tests_properties(coils_3d_biot_savart_fourier_oracles PROPERTIES TIMEOUT 120
 # Coil fields of the divertor geometry layer (docs/edge-divertor.md).
 add_executable(test_edge_coils test/test_edge_coils.f90)
 target_link_libraries(test_edge_coils PRIVATE milca)
-foreach(check loop wire symmetry grid w7x_iota)
-    add_test(NAME edge_coils_${check} COMMAND test_edge_coils ${check}
-        ${CMAKE_SOURCE_DIR}/test/data/simsopt)
-    set_tests_properties(edge_coils_${check} PROPERTIES PROCESSORS 8
-        ENVIRONMENT "OMP_NUM_THREADS=8")
+set(MILCA_COIL_DATA_DIR "$ENV{HOME}/.cache/milca/coil-data" CACHE PATH
+    "Cache of the open coil files fetched by tools/fetch_coil_data.sh")
+foreach(check loop wire)
+    add_test(NAME edge_coils_${check} COMMAND test_edge_coils ${check})
+endforeach()
+# Coil-file checks fetch the pinned files first and skip (77) when offline.
+foreach(check symmetry grid w7x_iota)
+    add_test(NAME edge_coils_${check} COMMAND bash -c
+        "\"$1\" --or-skip && exec \"$2\" ${check} \"$3\"" _
+        ${CMAKE_SOURCE_DIR}/tools/fetch_coil_data.sh $<TARGET_FILE:test_edge_coils>
+        ${MILCA_COIL_DATA_DIR}/simsopt)
+    set_tests_properties(edge_coils_${check} PROPERTIES PROCESSORS 8 SKIP_RETURN_CODE 77
+        ENVIRONMENT "OMP_NUM_THREADS=8;MILCA_COIL_DATA_DIR=${MILCA_COIL_DATA_DIR}")
 endforeach()
 add_executable(test_vacuum_surfaces test/test_vacuum_surfaces.f90)
 target_link_libraries(test_vacuum_surfaces PRIVATE milca)
