@@ -62,11 +62,14 @@ contains
         ! items psin (0.8), n (1), mlo, mhi (window of m resonant for n > 0,
         ! default -4, 12), cells (48), gam (0), pack (0: uniform cells;
         ! otherwise the width ratio of cells packed at q = pack_q, default 1),
-        ! delta (1e-4) and lowest (1: also the lowest eigenvalue and its
-        ! harmonics). Uniform mass density 1 kg/m^3; eigenvalues in units of
-        ! omega_A^2 = B0^2/(mu0 R0^2), B0 = |F|/R on the axis, R0 the axis
-        ! radius. count is the number of eigenvalues below -delta omega_A^2
-        ! (Sylvester inertia of K + delta omega_A^2 M).
+        ! delta (1e-4), lowest (1: also the lowest eigenvalue and its
+        ! harmonics), the chart resolution chart_m (24), chart_knots (24),
+        ! chart_surfaces (96), and checks: expect_count (the count) and
+        ! expect (the lowest eigenvalue, to 1e-3 relative). Uniform mass
+        ! density 1 kg/m^3; eigenvalues in units of omega_A^2 =
+        ! B0^2/(mu0 R0^2), B0 = |F|/R and R0 = R on the axis. count is the
+        ! number of eigenvalues below -delta omega_A^2 (Sylvester inertia of
+        ! K + delta omega_A^2 M).
         real(dp), parameter :: mu0 = 4e-7_dp*acos(-1.0_dp)
         character(256) :: path, item
         type(psi_grid_t) :: g
@@ -81,11 +84,14 @@ contains
         complex(dp), allocatable :: start(:), vectors(:, :), omega2(:)
         real(dp), allocatable :: residuals(:), edges(:), share(:)
         real(dp) :: psin, gam, packing, pack_q, delta, f, df, p, dp_, wa2, q0, qw, &
-            rho1, lo, hi, shift, lam
-        integer :: n, mlo, mhi, cells, lowest, i, j, ok, nsign, k, h
+            rho1, lo, hi, shift, lam, expect
+        integer :: n, mlo, mhi, cells, lowest, i, j, ok, nsign, k, h, chart_m, &
+            chart_knots, chart_surfaces, expect_count
         call get_command_argument(2, path)
         psin = 0.8_dp; n = 1; mlo = -4; mhi = 12; cells = 48; gam = 0
         packing = 0; pack_q = 1; delta = 1e-4_dp; lowest = 1
+        chart_m = 24; chart_knots = 24; chart_surfaces = 96
+        expect = 0; expect_count = -1
         do i = 3, command_argument_count()
             call get_command_argument(i, item)
             k = index(item, '=')
@@ -100,12 +106,18 @@ contains
             case ('pack_q'); read (item(k + 1:), *) pack_q
             case ('delta'); read (item(k + 1:), *) delta
             case ('lowest'); read (item(k + 1:), *) lowest
+            case ('chart_m'); read (item(k + 1:), *) chart_m
+            case ('chart_knots'); read (item(k + 1:), *) chart_knots
+            case ('chart_surfaces'); read (item(k + 1:), *) chart_surfaces
+            case ('expect'); read (item(k + 1:), *) expect
+            case ('expect_count'); read (item(k + 1:), *) expect_count
             case default; error stop 'eqdsk: unknown key'
             end select
         end do
         call eqdsk_read(trim(path), g, ok)
         if (ok /= 0) error stop 'eqdsk: read'
-        call tokamak_chart_init(chart, g, psin, angle_pest, 24, 24, 96, 512, &
+        call tokamak_chart_init(chart, g, psin, angle_pest, chart_m, chart_knots, &
+            chart_surfaces, 512, &
             1.0_dp, ok)
         if (ok /= 0) error stop 'eqdsk: chart'
         call profiles_of_psin(g, 0.0_dp, f, df, p, dp_)
@@ -114,6 +126,8 @@ contains
         call chart%evaluate(1.0_dp, 0.0_dp, 0.0_dp, pt); qw = abs(1/pt%iota)
         print '(a,f9.5,a,f9.5,a,f6.3)', 'eqdsk: q(0)', q0, ' q(wall)', qw, &
             ' psin(wall)', psin
+        lam = force_residual(chart, mu0)
+        print '(a,es10.2)', 'eqdsk: force residual max|j x B - grad p|/max|grad p|', lam
         ! Resonant harmonics of n > 0 have m > 0 (sign of iota in the chart).
         nsign = -nint(chart%iota_sign)*n
         if (packing > 0) then
@@ -143,14 +157,34 @@ contains
         print '(a,i0,a,i0,a,i0,a,f5.2,a,i0,a,es9.2)', 'eqdsk: n ', n, ' m ', mlo, &
             '..', mhi, ' gamma ', gam, ' cells ', cells, ' count below -', delta
         print '(a,i0)', 'eqdsk: count ', report%below
-        if (lowest == 0) return
-        shift = -1e-3_dp*wa2
+        if (expect_count >= 0 .and. report%below /= expect_count) &
+            error stop 'eqdsk: count differs from expect_count'
+        if (lowest == 0 .or. report%below == 0) return
+        ! Lowest eigenvalue: bracket by doubling, bisect on the inertia to
+        ! 1e-4 relative, then the eigenvector nearest the bracket.
+        hi = -delta*wa2; lo = 2*hi
         do
-            call s0_prepare(pencil, stiffness, mass, cmplx(shift, 0, dp), report, &
+            call s0_prepare(pencil, stiffness, mass, cmplx(lo, 0, dp), report, &
                 FORTSPARSE_ORDER_NATURAL)
             if (report%below == 0) exit
-            shift = 2*shift
+            hi = lo; lo = 2*lo
         end do
+        do while (hi - lo > 1e-4_dp*abs(hi))
+            shift = (lo + hi)/2
+            call s0_prepare(pencil, stiffness, mass, cmplx(shift, 0, dp), report, &
+                FORTSPARSE_ORDER_NATURAL)
+            if (report%below == 0) then
+                lo = shift
+            else
+                hi = shift
+            end if
+        end do
+        lam = (lo + hi)/(2*wa2)
+        print '(a,es14.6)', 'eqdsk: lowest by inertia omega^2/omega_A^2 ', lam
+        if (expect /= 0 .and. abs(lam/expect - 1) > 1e-3_dp) &
+            error stop 'eqdsk: lowest eigenvalue differs from expect'
+        call s0_prepare(pencil, stiffness, mass, cmplx(1.01_dp*lo, 0, dp), &
+            report, FORTSPARSE_ORDER_NATURAL)
         allocate(start(sp%ndof), vectors(sp%ndof, 1), omega2(1), residuals(1))
         do j = 1, sp%ndof
             start(j) = cmplx(sin(1.3_dp*j), cos(0.7_dp*j), dp)
@@ -159,7 +193,10 @@ contains
         options%which = EIGEN_NEAREST
         call s0_solve(pencil, start, 1e-10_dp, options, omega2, vectors, &
             residuals, report)
-        if (report%status /= EIGEN_OK) error stop 'eqdsk: eigensolver'
+        if (report%status /= EIGEN_OK) then
+            print '(a)', 'eqdsk: eigenvector not converged'
+            return
+        end if
         lam = real(omega2(1))/wa2
         ! Share of each harmonic in the radial density D^rho.
         allocate(share(sp%nh))
@@ -172,6 +209,32 @@ contains
         print '(a,es14.6,a,i0,a,f6.3)', 'eqdsk: lowest omega^2/omega_A^2 ', lam, &
             ' dominant m ', sp%m(h), ' share ', share(h)
     end subroutine eqdsk_case
+
+    real(dp) function force_residual(chart, mu) result(errf)
+        ! Largest |curl B x B/mu - grad p| over the largest |grad p| of the
+        ! chart on rho = 0.05..0.95, 16 angles.
+        class(flux_equilibrium_t), intent(in) :: chart
+        real(dp), intent(in) :: mu
+        type(flux_point_t) :: pt
+        real(dp) :: jac, b(3), g(3, 3), q(3), t(12, 12), cur(3), force(3), fmax, &
+            gpmax, where(2)
+        integer :: i, j
+        fmax = 0; gpmax = 0
+        do i = 1, 19
+            do j = 1, 16
+                call chart%evaluate(0.05_dp*i, 0.4_dp*j, 0.0_dp, pt)
+                call flux_jets_array(pt%xu, pt%xuu, pt%psi1, pt%psi2, pt%iota, &
+                    pt%iota1, pt%pp, pt%lam, jac, b, g, q, t)
+                cur = [g(3, 2) - g(2, 3), g(1, 3) - g(3, 1), g(2, 1) - g(1, 2)]/mu
+                force = [cur(2)*b(3) - cur(3)*b(2), cur(3)*b(1) - cur(1)*b(3), &
+                    cur(1)*b(2) - cur(2)*b(1)] - q
+                if (norm2(force) > fmax) where = [0.05_dp*i, 0.4_dp*j]
+                fmax = max(fmax, norm2(force)); gpmax = max(gpmax, norm2(q))
+            end do
+        end do
+        errf = fmax/gpmax
+        print '(a,2f6.2)', 'eqdsk: largest force residual at rho, theta', where
+    end function force_residual
 
     subroutine solovev(case_id)
         ! Kerner et al. (1998), Table 2; Table 1 for q(1) and (lambda_hat

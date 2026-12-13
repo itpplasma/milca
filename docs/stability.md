@@ -616,6 +616,96 @@ printed but does not reach the limit (see the table). The large-aspect-ratio ene
 (`bussac_critical` of `test/support/rm_mhd_oracles.f90`) is not used as a
 reference: it neglects corrections of relative order r1/R0 and 1 - q0.
 
+### Tokamak comparison with DCON
+
+DCON [R2] and MILCA run on the same G-EQDSK files
+([benchmarks/tokamak-dcon](../benchmarks/tokamak-dcon/README.md)), n = 1,
+fixed boundary on the surface psin = 0.8, harmonics m = -12..17 in the PEST
+angle in both codes. DCON gives no fixed-boundary eigenvalue, only the zero
+crossings of its criterion function, so the compared quantities are the
+unstable count and the marginal q(0). MILCA's eigenvalues are in units of
+omega_A^2 = B0^2/(mu0 R0^2) with uniform density, B0 and R0 on the axis, and
+count below -1e-4 omega_A^2. DCON's energy has no compression term, so MILCA
+runs with gamma = 0 unless stated.
+
+**Case.** The Solov'ev torus of the internal-kink oracle
+(`test_ideal_flux_tokamak`): psi = c[(X^2 - 1)^2/4 + X^2 Z^2/kappa^2],
+kappa = 1.5, boundary psi = c a^2 with a = 0.2434, wall and boundary at
+psin = 0.8, F constant, c = kappa F/(2 q(0)) [33]. Changing q(0) rescales
+the pressure at fixed shape (beta_p = 1.24). MILCA reads the file to
+-4.1237e-4 omega_A^2 at q(0) = 8/9 and gamma = 5/3, the oracle on the
+analytic chart (CTest `toroidal_benchmark_eqdsk_solovev`).
+
+| q(0) | q(wall) | MILCA count | MILCA lowest, gamma = 0 | MILCA lowest, gamma = 5/3: flux chart / map lane | DCON crossings, psilow = singfac_min = 1e-4 | DCON range |
+|---|---|---|---|---|---|---|
+| 0.85 | 1.097 | 0 | - | - | 0 | 0 to 3 |
+| 0.889 | 1.147 | 1 | -8.196e-4 | -4.1237e-4 / -4.1232e-4 | 1 | 0 to 2 |
+| 0.92 | 1.187 | 1 | -1.760e-3 | -8.418e-4 | 2 | 1 to 2 |
+| 0.95 | 1.226 | 2 | -2.203e-3 | -1.0130e-3 / -1.0130e-3 | 2 | 1 to 2 |
+| 0.98 | 1.264 | 2 | -1.927e-3 | -8.529e-4 / -8.528e-4 | 0 | 0 to 1 |
+| 1.00 | 1.290 | 2 | -1.291e-3 | -5.548e-4 | 0 | 0 to 1 |
+| 1.02 | 1.316 | 1 | -2.792e-4 | -1.135e-4 | 1 | 1 |
+| 1.05 | 1.355 | 0 | - | - | 0 | 0 |
+
+m = 1 dominates the lowest MILCA mode in every unstable run. DCON range: psilow = 1e-3, 1e-4, 1e-5 at
+singfac_min = 1e-4 and singfac_min = 3e-4 to 1e-6 at psilow = 1e-4. Figure:
+https://box.sloppy.at/40f9f.png.
+
+| Marginal q(0) | MILCA, gamma = 0 | MILCA, gamma = 5/3 | DCON |
+|---|---|---|---|
+| upper, q > 1 everywhere | 1.0228 to 1.0233 | - | 1.0242 to 1.0247 (psilow 1e-4), 1.0233 to 1.0238 (psilow 1e-3) |
+| lower, wall near q = 1 | 0.85938 to 0.85961 | 0.8652 to 0.8655 | 0.8680 to 0.8683 (singfac_min 1e-4, psilow 1e-4 and 1e-5), 0.8722 to 0.8729 (psilow 1e-3); not monotonic in q(0) for singfac_min = 3e-4, 3e-5, 1e-5, 1e-6 |
+
+Convergence: MILCA's count and lowest eigenvalue agree to 1e-4 relative
+for 24, 48 and 96 uniform cells, 48 cells packed at q = 1 (ratio 20) and the
+window widened by 6 on both sides (q(0) = 0.98); its lower marginal point is
+the same bracket for all four. The map lane (`test_ideal_free_boundary
+fixed_kink_q0`, P3 rings packed at q = 1, no Fourier window, 1.1e4 to 8e4
+nodes) gives the flux-chart eigenvalues to 1e-4 and twice the count (two
+real phases). DCON's count does not change with mpsi = 512, ODE tolerances
+1e-9 and 1e-10, the window m = -16..21, the Hamada angle or a 129 or 513
+point G-EQDSK grid at q(0) = 0.98, but changes with psilow and singfac_min (table).
+
+Results:
+
+- Without a singular surface (q(0) > 1, q < 2) the codes agree: marginal
+  q(0) within 0.15 %, same count at 1.02 and 1.05.
+- With q = 1 inside the plasma, DCON's crossing count depends on psilow and
+  singfac_min (shown, table), and its lower marginal point moves by up to
+  0.04 in q(0). MILCA's count is converged in two independent
+  discretizations of delta W. Disagreement at q(0) = 0.98 and 1.00
+  (MILCA: two unstable modes, -1.9e-3 and -1.3e-3 omega_A^2; DCON: zero
+  for every singfac_min at psilow 1e-4): likely cause DCON's treatment of
+  the q = 1 surface near the axis (psin = 0.072 at q(0) = 0.98), probable,
+  not shown. The MILCA marginal point 0.8595 lies inside DCON's spread.
+- No general error of MILCA's fixed-boundary delta W appears in this case:
+  where DCON is insensitive to its numerical parameters, the two agree.
+- Compression moves MILCA's lower marginal point from 0.8595 to 0.8653. In
+  the gamma = 5/3 runs the parallel displacement that cancels the compression
+  near q = 1 is not resolved by the window (as for LHD); gamma = 0 is the
+  DCON model.
+
+**DIII-D-like H-mode.** The TokaMaker equilibrium shipped with GPEC
+(`TkMkr_D3Dlike_Hmode.geqdsk`), wall on psin = 0.95, q(0) moved by
+F^2 -> F^2 + C. DCON: Mercier-stable, one crossing for q(0) = 0.8 and 0.9,
+none for 0.95 to 1.204. MILCA: 176 to 192 eigenvalues below -1e-4 with
+48 cells, 468 with 96 cells, lowest -0.5 omega_A^2 at the top of the
+window, also with the wall on psin = 0.5. Not comparable. Cause: MILCA's
+EQDSK chart violates force balance: max |j x B - grad p| is 0.38 to 3.3
+times max |grad p|, largest at rho = 0.05 (2e-5 for the Solov'ev files),
+shown. The
+file itself satisfies Grad-Shafranov to 3e-4 to 2e-3 of its right-hand side
+for psin < 0.6 (finite differences on its grid). Neither the chart
+resolution (Fourier order 12 to 32, 12 to 48 knots, 96 to 192 surfaces) nor
+an axis between grid nodes (shifted Solov'ev grid) reproduces the defect.
+Its origin in the chart is open.
+
+Open: the toroidal free boundary (external kink with a wall at infinity
+and at a finite distance) cannot be compared, because the flux-coordinate
+oracle has no toroidal vacuum (stage S2) and the map lane's free boundary
+runs only on its own coil-supported states; the near-axis chart defect on
+the TokaMaker file; the DCON cause, by its eigenfunction at q = 1.
+
 ### Local criteria and energy diagnostics
 
 On any flux-coordinate equilibrium of `milca_ideal_flux`:
@@ -1252,7 +1342,8 @@ not reconstructed from figures by fitting.
 | S10 | performance: supernodal and dense-front complex factors in FortSparse, matrix-free and block eigensolvers | O10 against TERPSICHORE and DCON at matched accuracy | S1 |
 
 Within S1 and R3 the flux-coordinate oracle still needs published PEST cases,
-DCON on the same input and Boozer-file input. Within S3 the flux-coordinate
+the open items of the [DCON comparison](#tokamak-comparison-with-dcon) and
+Boozer-file input. Within S3 the flux-coordinate
 lane reads VMEC states and runs TERPSICHORE on the same states, with the open
 items of the [LHD benchmark](#lhd-fixed-boundary-benchmark-n--2-family), and
 the map lane still needs 3D map states.
@@ -1369,7 +1460,9 @@ comparison records the revision it ran.
 - R6. GVEC, MIT, https://gitlab.mpcdf.mpg.de/gvec-group/gvec, run as pygvec
   1.5.2.dev192+gdb4446312 of the fork https://github.com/itpplasma/gvec.
 - R2. GPEC (Fortran, includes DCON), MIT,
-  https://github.com/PrincetonUniversity/GPEC.
+  https://github.com/PrincetonUniversity/GPEC. The tokamak comparison runs
+  DCON of the fork https://github.com/itpplasma/GPEC at
+  e5273e61 (upstream release 1.6.0 with its fork changes), gfortran 16.
 - R3. GPEC (Julia), MIT, https://github.com/OpenFUSIONToolkit/GPEC.
 
 STARWALL is used only through [4]. Its code is not public.

@@ -1,19 +1,22 @@
 #!/usr/bin/env bash
 # DCON (GPEC, MIT) on a G-EQDSK file: run_dcon.sh DCON GFILE RUNDIR [KEY=VALUE ...]
-# Keys (defaults): PSIHIGH=0.8 (wall or plasma edge in psin), NN=1,
+# Keys (defaults): PSIHIGH=0.8 (wall or plasma edge in psin), PSILOW=1e-4
+# (start of the integration at the axis), NN=1,
 # DMLOW=8 DMHIGH=8 (harmonic window beyond the q range), MPSI=256,
 # MTHETA=512, VAC=t (free-boundary energies), WALL=20 (conformal wall at
-# WALL times the plasma radius, >= 10 means no wall), JAC=pest.
+# WALL times the plasma radius, >= 10 means no wall), JAC=pest, ODE
+# tolerances TOLNR=1e-6 TOLR=1e-7 and SINGFAC=1e-4 (the GPEC example values).
 set -euo pipefail
 dcon=$(realpath "$1"); gfile=$(realpath "$2"); run=$3; shift 3
-PSIHIGH=0.8 NN=1 DMLOW=8 DMHIGH=8 MPSI=256 MTHETA=512 VAC=t WALL=20 JAC=pest
+PSIHIGH=0.8 PSILOW=1e-4 NN=1 DMLOW=8 DMHIGH=8 MPSI=256 MTHETA=512 VAC=t WALL=20 JAC=pest
+TOLNR=1e-6 TOLR=1e-7 SINGFAC=1e-4
 for kv in "$@"; do eval "$kv"; done
 mkdir -p "$run"; cd "$run"
 cat > equil.in <<IN
 &EQUIL_CONTROL
   eq_type="efit" eq_filename="$gfile" jac_type="$JAC"
   power_bp=0 power_b=0 power_r=0
-  grid_type="ldp" psilow=1e-4 psihigh=$PSIHIGH mpsi=$MPSI mtheta=$MTHETA
+  grid_type="ldp" psilow=$PSILOW psihigh=$PSIHIGH mpsi=$MPSI mtheta=$MTHETA
   newq0=0 input_only=f profile_source="values"
 /
 &EQUIL_OUTPUT
@@ -26,7 +29,7 @@ cat > dcon.in <<IN
   bal_flag=f mat_flag=t ode_flag=t vac_flag=$VAC mer_flag=t sas_flag=f
   qlow=0 qhigh=1e3 sing_start=0 nn=$NN delta_mlow=$DMLOW delta_mhigh=$DMHIGH
   delta_mband=0 mthvac=960 thmax0=1 kin_flag=f con_flag=f
-  tol_nr=1e-8 tol_r=1e-9 crossover=1e-2 singfac_min=1e-5 ucrit=1e3
+  tol_nr=$TOLNR tol_r=$TOLR crossover=1e-2 singfac_min=$SINGFAC ucrit=1e3
   termbycross_flag=f
 /
 &DCON_OUTPUT
