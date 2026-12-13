@@ -45,10 +45,12 @@ module milca_ideal_cylinder
 contains
     subroutine cylinder_space_init(space, edges, degree, m, kz, status, wall)
         ! edges(0:n): 0 = axis < ... < plasma edge. X vanishes on the axis, Z on
-        ! the axis (finite xi_z), T on the axis unless |m| = 1. Without wall,
-        ! X also vanishes at the edge (fixed boundary); with wall present the
-        ! edge is free and a vacuum fills the region up to the conducting wall
-        ! at radius wall (wall <= 0: vacuum to infinity).
+        ! the axis (finite xi_z), T on the axis unless |m| = 1. edges(0) > 0
+        ! is a rigid conducting core (hard-core pinch): X vanishes there and T,
+        ! Z are free. Without wall, X also vanishes at the edge (fixed
+        ! boundary); with wall present the edge is free and a vacuum fills the
+        ! region up to the conducting wall at radius wall (wall <= 0: vacuum to
+        ! infinity).
         type(cylinder_space_t), intent(out) :: space
         real(dp), intent(in) :: edges(0:)
         integer, intent(in) :: degree, m
@@ -56,10 +58,12 @@ contains
         integer, intent(out) :: status
         real(dp), intent(in), optional :: wall
         integer :: n, k, at, next
+        logical :: axis
         status = 1
         n = size(edges) - 1
         if (degree < 1 .or. n < 1) return
-        if (.not. same_real_value(edges(0), 0.0_dp)) return
+        if (edges(0) < 0) return
+        axis = same_real_value(edges(0), 0.0_dp)
         if (any(edges(1:) <= edges(:n-1))) return
         space%degree = degree; space%m = m; space%kz = kz
         space%edges = edges
@@ -85,10 +89,10 @@ contains
             next = next + 1; space%radial_dof(k) = next
         end do
         do k = 1, space%nr - 1
-            if (k == 1 .and. abs(m) /= 1) cycle
+            if (axis .and. k == 1 .and. abs(m) /= 1) cycle
             next = next + 1; space%theta_dof(k) = next
         end do
-        do k = 2, space%nr - 1
+        do k = merge(2, 1, axis), space%nr - 1
             next = next + 1; space%axial_dof(k) = next
         end do
         space%ndof = next

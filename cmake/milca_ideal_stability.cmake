@@ -80,6 +80,22 @@ set_tests_properties(ideal_flux_tokamak_field ideal_flux_tokamak_invariance
     ideal_flux_tokamak_mercier
     PROPERTIES TIMEOUT 120 PROCESSORS 4 LABELS "mhd;stability"
     ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
+# Published toroidal stability benchmarks (docs/stability.md).
+add_executable(test_toroidal_benchmarks test/test_toroidal_benchmarks.f90
+    test/support/circular_gs_chart.f90)
+target_link_libraries(test_toroidal_benchmarks PRIVATE milca_mhd milca_rm_oracles)
+foreach(case solovev_1 solovev_2 solovev_3 energy_balance internal_kink_q0_limit
+        internal_kink_q1_radius)
+    add_test(NAME toroidal_benchmark_${case} COMMAND test_toroidal_benchmarks ${case})
+    set_tests_properties(toroidal_benchmark_${case} PROPERTIES TIMEOUT 600
+        PROCESSORS 8 LABELS stability
+        ENVIRONMENT "OMP_NUM_THREADS=8;OPENBLAS_NUM_THREADS=1")
+endforeach()
+# Internal-kink scans: independent spectra in parallel (each sparse
+# factorization runs on one thread).
+set_tests_properties(toroidal_benchmark_internal_kink_q0_limit
+    toroidal_benchmark_internal_kink_q1_radius PROPERTIES TIMEOUT 3000
+    PROCESSORS 16 ENVIRONMENT "OMP_NUM_THREADS=16;OPENBLAS_NUM_THREADS=1")
 
 
 # Fast, reduced local ideal-MHD ballooning limit (not a global beta_N model).
@@ -102,3 +118,26 @@ target_link_libraries(test_tokamak_discharge PRIVATE milca_mhd)
 add_test(NAME tokamak_discharge_disruption COMMAND test_tokamak_discharge)
 set_tests_properties(cylinder_kink_tearing tokamak_discharge_disruption
     PROPERTIES LABELS "mhd;stability;fast" TIMEOUT 60)
+# Interchange stability of the averaged stellarator cylinder (reduced MHD
+# with Greene-Johnson curvature; Carreras et al. 2001).
+target_sources(milca_mhd PRIVATE src/mhd/averaged_interchange.f90)
+add_executable(test_averaged_interchange test/test_averaged_interchange.f90)
+target_link_libraries(test_averaged_interchange PRIVATE milca_mhd)
+foreach(case dispersion_relation suydam_limit flat_spot_beta flat_spot_width)
+    add_test(NAME averaged_interchange_${case}
+        COMMAND test_averaged_interchange ${case})
+    set_tests_properties(averaged_interchange_${case} PROPERTIES TIMEOUT 120
+        LABELS stability ENVIRONMENT "OMP_NUM_THREADS=1;OPENBLAS_NUM_THREADS=1")
+endforeach()
+# Published cylinder stability benchmarks (test cases of Gruber &
+# Rappaz 1985, Chap. 3, and analytic results of Freidberg 2014, Chap. 11).
+add_executable(test_cylinder_benchmarks test/test_cylinder_benchmarks.f90
+    test/support/cylinder_dense_spectrum.f90)
+target_link_libraries(test_cylinder_benchmarks PRIVATE milca_mhd)
+foreach(case homogeneous density_continuum free_kink_wall internal_kink kruskal_shafranov flat_current flat_current_wall
+        step_current zpinch_sausage hard_core_pinch kinetic_norm incompressible_marginal
+        scaling_rayleigh kink_scans)
+    add_test(NAME cylinder_benchmark_${case} COMMAND test_cylinder_benchmarks ${case})
+    set_tests_properties(cylinder_benchmark_${case} PROPERTIES TIMEOUT 120 LABELS stability
+        ENVIRONMENT "OMP_NUM_THREADS=2;OPENBLAS_NUM_THREADS=1")
+endforeach()
