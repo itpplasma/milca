@@ -19,7 +19,7 @@
 module milca_dk_surface
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
-    use fortnum_krylov, only: real_fgmres_operator, KRYLOV_OK
+    use fortnum_krylov, only: real_fgmres_operator, KRYLOV_OK, KRYLOV_STAGNATION
     use fortnum_quadrature, only: gauss_legendre
     use fortnum_special_legendre, only: legendre_p, legendre_p_derivative
     use milca_dk_mono, only: mono_factor_t, mono_surface_point, mono_factor_rates, &
@@ -38,7 +38,12 @@ module milca_dk_surface
     real(dp), parameter :: pi = 4*atan(1.0_dp)
     ! Relative residual of the FGMRES solves.
     real(dp), parameter :: tolerance = 1e-10_dp
-    integer, parameter :: restart = 100, max_iterations = 5000
+    ! FGMRES restart length: first and largest. On fine speed grids (8 x 6
+    ! elements) the preconditioned system needs a Krylov space of a few
+    ! hundred vectors; a shorter cycle ends with the true residual unchanged
+    ! and FGMRES reports stagnation, so the cycle length doubles from the
+    ! iterate reached (issue 599). Krylov memory is 2 x length vectors.
+    integer, parameter :: restart = 100, restart_max = 800, max_iterations = 5000
 
     type :: surface_full_exb_t
         private
@@ -751,7 +756,7 @@ contains
             integer, intent(out) :: its, status
             real(dp), allocatable :: bvec(:), u(:)
             real(dp) :: scale, residual
-            integer :: ntot, info
+            integer :: ntot, info, cycle_length, cycle_its
             ntot = n*(lmax + 1)*nm + nm
             allocate (bvec(ntot), u(ntot))
             bvec = 0
@@ -764,8 +769,16 @@ contains
             if (scale == 0) return
             bvec = bvec/scale
             u = 0
-            call real_fgmres_operator(apply, precondition, bvec, u, tolerance, &
-                max_iterations, restart, info, its, residual)
+            cycle_length = restart
+            do
+                call real_fgmres_operator(apply, precondition, bvec, u, tolerance, &
+                    max_iterations - its, min(cycle_length, max_iterations - its), info, &
+                    cycle_its, residual)
+                its = its + cycle_its
+                if (info /= KRYLOV_STAGNATION .or. cycle_length >= restart_max .or. &
+                    its >= max_iterations) exit
+                cycle_length = 2*cycle_length
+            end do
             status = SURFACE_NO_CONVERGENCE
             if (info /= KRYLOV_OK) return
             x = scale*reshape(u(1:ntot - nm), [n, lmax + 1, nm])

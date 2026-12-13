@@ -5,10 +5,12 @@
 !!            test-particle rows, equals the W response of the coupled run
 !!            (the trace W self-field and back-reaction are the only
 !!            difference, of order n_W/n_D);
+!!   consistency_fine  the same on 8 speed elements of order 6, x_max = 6
+!!            (issue 599);
 !!   coupled_fine  the coupled full-operator run of deuterium and trace W4+
-!!            converges on 8 speed elements of order 4, x_max = 6, with the
-!!            density and temperature drives; the inductive drive of the
-!!            deuterium stalls there at a residual of 2e-10 (issue 599);
+!!            converges on 8 speed elements of order 6, x_max = 6, with the
+!!            density and temperature drives (issue 599); the inductive
+!!            drive of the deuterium stalls there at a residual of 2e-10;
 !!   ps_flow  continuity fixes the Pfirsch-Schlueter part of the parallel
 !!            flow, u - b <b u>/<b^2>, for any collisionality; for the
 !!            deuterium response to f1 and f2 it equals u_par of
@@ -39,7 +41,8 @@ program test_dk_surface_prescribed
 
     call get_command_argument(1, check)
     select case (trim(check))
-    case ('consistency'); ok = consistency()
+    case ('consistency'); ok = consistency(5.0_dp, 4, 4)
+    case ('consistency_fine'); ok = consistency(6.0_dp, 8, 6)
     case ('coupled_fine'); ok = coupled_fine()
     case ('ps_flow'); ok = ps_flow()
     case ('charge_states'); ok = charge_states()
@@ -67,20 +70,22 @@ contains
         if (st /= COLLOP_OK) error stop 'grid'
     end subroutine surface
 
-    logical function consistency() result(pass)
+    logical function consistency(x_max, nelem, order) result(pass)
+        real(dp), intent(in) :: x_max
+        integer, intent(in) :: nelem, order
         type(collop_species_t) :: sp(2)
         type(collop_grid_t) :: grid
         real(dp) :: b(na, 1), lnl(2, 2), d(2, 2, 3, 3), dt(2, 2, 3, 3), dp_(3, 2), err
         real(dp), allocatable :: sol(:, :, :, :, :), h(:, :, :, :)
         integer :: its, st, jf, nx
-        call surface(5.0_dp, 4, 4, b, grid)
+        call surface(x_max, nelem, order, b, grid)
         nx = grid%n - 1
         sp(1) = collop_species_t(m_d, 1.0_dp, 3e19_dp, 100*elementary)
         sp(2) = collop_species_t(183.84_dp*amu, 4.0_dp, 1e10_dp, 100*elementary)
         lnl = lnlambda
         allocate (sol(na, n_leg, 2*nx, 2, 3), h(na, 0:n_leg - 1, nx, 2))
         call surface_transport(b, nper, q, ig, kappa, sp, lnl, grid, COLLOP_FULL, n_leg, d, &
-            its, st, condense_isotropic=.false., solution=sol)
+            its, st, condense_isotropic=.false., solution=sol, drives=[.true., .true., .false.])
         pass = st == SURFACE_OK
         if (.not. pass) return
         err = 0
@@ -88,7 +93,8 @@ contains
             h = 0
             h(:, :, :, 1) = sol(:, :, 1:nx, 1, jf)
             call surface_transport(b, nper, q, ig, kappa, sp, lnl, grid, COLLOP_TEST_PARTICLE, &
-                n_leg, dt, its, st, condense_isotropic=.false., prescribed=h, d_prescribed=dp_)
+                n_leg, dt, its, st, condense_isotropic=.false., prescribed=h, d_prescribed=dp_, &
+                drives=[.true., .true., .false.])
             pass = st == SURFACE_OK
             if (.not. pass) return
             err = max(err, maxval(abs(dp_(:, 2) - d(2, 1, :, jf)))/maxval(abs(d(2, 1, :, jf))))
@@ -102,13 +108,13 @@ contains
         type(collop_grid_t) :: grid
         real(dp) :: b(na, 1), lnl(2, 2), d(2, 2, 3, 3)
         integer :: its, st
-        call surface(6.0_dp, 8, 4, b, grid)
+        call surface(6.0_dp, 8, 6, b, grid)
         sp(1) = collop_species_t(m_d, 1.0_dp, 3e19_dp, 100*elementary)
         sp(2) = collop_species_t(183.84_dp*amu, 4.0_dp, 1e10_dp, 100*elementary)
         lnl = lnlambda
         call surface_transport(b, nper, q, ig, kappa, sp, lnl, grid, COLLOP_FULL, n_leg, d, &
             its, st, drives=[.true., .true., .false.])
-        print '(a,i0,a,i0,a,2es12.4)', 'coupled run on 8 x 4, x_max 6: status ', st, ', iterations ', its, &
+        print '(a,i0,a,i0,a,2es12.4)', 'coupled run on 8 x 6, x_max 6: status ', st, ', iterations ', its, &
             ', W response to the D density and temperature drives ', d(2, 1, 1, 1:2)
         pass = st == SURFACE_OK .and. all(d(:, :, :, 3) == 0) .and. all(d(2, 1, 1, 1:2) /= 0)
     end function coupled_fine
