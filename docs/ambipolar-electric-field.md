@@ -72,10 +72,28 @@ exact derivative
 
 safeguarded by bisection. Fluxes are linear in the forces, so the first term
 is the flux of the force derivative. The second is the flux of the transport
-matrix derivative `d_drate` of `surface_transport`. Two roots between two scan
-points with equal signs of J are not found: the scan must resolve the narrow
-ion feature at small |E_r| (the scan of the W7-X case below is refined
-there).
+matrix derivative `d_drate` of `surface_transport`. Without a parallel
+electric field the radial fluxes need only the density and temperature
+drives. The inductive drive is not solved: for 5 keV electrons with
+pitch-angle scattering alone its FGMRES stagnates at a relative residual of
+1.05e-10 against the tolerance 1e-10 (r = 0.153 m, 25 x 25 points).
+
+A pair of roots can lie between two scan points with equal signs of J. An
+interval is bisected while both end slopes point towards J = 0 (|J| falls
+inwards) and the cubic Hermite interpolant through the ends dips below half
+the smaller end value of |J| or changes sign, down to ten times the root
+tolerance. `dk_ambipolar_pair` checks that two roots 600 V/m apart between
+scan points 2.5 kV/m apart are found.
+
+At E_r = 0 the incompressible E x B term vanishes. On a truncated grid of a
+surface near a low-order rational iota, pitch-independent functions constant
+along the field lines are then almost in the null space of the Lorentz
+operator ([lessons](lessons/drift-kinetic-transport.md), null modes at
+rational surfaces), and the derivative with respect to the E x B rate excites
+them: its FGMRES stagnates at 3.2e-9 at r = 0.409 m. `ambipolar_current`
+therefore returns J at E_r = 0 without a slope (NaN). Newton steps fall back
+to bisection there, the stability of a root follows from the signs of its
+bracket, and the potential U uses a trapezoid on the adjacent segments.
 
 ## Selection
 
@@ -107,6 +125,7 @@ selection then differs.
 | Test | Claim | Oracle |
 |---|---|---|
 | `dk_ambipolar_cubic` | three roots, kinds, selection, U | cubic J with known roots and exact integral |
+| `dk_ambipolar_pair` | root pair between scan points, with and without slopes | cubic J with roots 600 V/m apart |
 | `dk_ambipolar_convolution` | particle fluxes of Eq. (1) at E_r = 0 and 3 kV/m | Gauss quadrature of Eqs. (1)-(3) over `mono_coefficients_3d`, nu_D written out, synthetic 3D surface, relative 1e-4 |
 | `dk_ambipolar_slope` | dJ/dE_r of Eq. (6) | central difference, relative 1e-6 |
 | `dk_ambipolar_leaf_regeneration` | generated leaves, identity of step 6 | FortSym regeneration |
@@ -153,12 +172,18 @@ published marker at eight of nine points, by 1 to 18 %:
 | 1e-3 | 1.9e-4 | 0.236 | 0.225 | 0.226 | 0.198 |
 | 1e-3 | 6.4e-4 | 0.258 | 0.249 | | 0.247 |
 
-The difference persists from 51 x 51 to 61 x 61 points and from 160 to 240
-Legendre polynomials (below 1 %), so it is recorded as disputed, not covered
-by a tolerance. Candidate causes are the equilibrium (the ICNTS file
-identity is a hypothesis from its header) and the definition of v_E through
-B_0 and dpsi/dr. The published text gives v_E = E_r/(v B_0) and r = a sqrt(s)
-only.
+The difference is recorded as disputed, not covered by a tolerance. Causes:
+
+| Candidate | Status | Evidence |
+|---|---|---|
+| resolution | excluded, shown | below 1 % from 51 x 51 to 61 x 61 points and from 160 to 240 Legendre polynomials |
+| defect in the E x B term of `dk_mono` | unlikely, probable | the same operator agrees with SFINCS to 2e-9 on a synthetic 3D field ([derivation](../theory/derivations/monoenergetic-electric-drift.md#independent-coefficient-reference)) |
+| convention for v_E | likely, probable | v_E multiplied by 1.2 brings MILCA to within 3 % of the highest published marker at three of the points (nu* and v_E 1.93e-4 and 1e-3: 0.199 against 0.198, 6.4e-5 and 1e-4: 1.62 against 1.57, 6.4e-4 and 3e-4: 0.469 against 0.459, 41 x 41 points), and the published text gives v_E = E_r/(v B_0) and r = a sqrt(s) only. B_0 r instead of dpsi/dr changes v_E by 4.7 %, in the other direction |
+| equilibrium | open | the identity of the ICNTS file is a hypothesis from its header, and its surfaces carry only the harmonics above a threshold |
+
+An independent SFINCS run in the incompressible monoenergetic model on the
+same file and surface separates a MILCA defect from a convention or
+equilibrium difference.
 
 
 ## W7-X hydrogen case
@@ -171,7 +196,8 @@ the model of Eqs. (1)-(3).
 
 Resolution: 25 x 25 points, 60 Legendre polynomials, 6 speed elements of
 order 5 on [0, 5], ln Lambda = 17, scan of E_r from -20 to 20 kV/m refined to
-50 V/m around 0, Newton tolerance 1 V/m. Selected roots by the equal-area rule
+50 V/m around 0, Newton tolerance 1 V/m. With the E_r = 0 point kept, the
+ion root at r = 0.409 m is unchanged (-7.649 kV/m). Selected roots by the equal-area rule
 are marked:
 
 | r [m] | ion root [kV/m] | electron root [kV/m] | Neotransp ion | Neotransp electron | selected |
@@ -192,7 +218,13 @@ are marked:
 - Both roots coexist from r = 0.12 m to between 0.18 and 0.20 m, as in
   Neotransp (0.12 to 0.20 m). Below 0.12 m only the electron root exists.
 - The electron root is 6 to 9 % above Neotransp, the ion root 0.1 to 0.25
-  kV/m more negative.
+  kV/m more negative. Resolution is excluded (shown, next item). The
+  Coulomb logarithm of Neotransp is not published and moves the electron
+  root by about 1 % per unit (probable for part of the offset). The
+  equilibrium differs (Neotransp used its own vacuum equilibrium with
+  a = 0.51 m) and is open as the rest of the cause. Both codes use
+  pitch-angle scattering without momentum correction, so the collision model
+  is not a candidate.
 - At r = 0.143 m, 35 x 35 points, 80 polynomials and 8 speed elements move
   the electron root by 0.5 % (9.02 kV/m) and the ion root by 0.02 kV/m. At
   r = 0.307 m the ion root moves by 1.7 % (-7.58 kV/m). ln Lambda = 15
@@ -206,20 +238,17 @@ are marked:
 
 ## Open
 
-- The disputed finite-v_E coefficients of the ICNTS comparison: an
-  independent SFINCS or MONKES run on the same file at v_E = 1e-3 and
-  nu* = 1.9e-4 decides between MILCA and the published spread.
 - The 6 to 9 % offset of the electron root from Neotransp: their
   equilibrium, Coulomb logarithm and speed integration are not published.
+- The ICNTS v_E convention behind the disputed finite-v_E coefficients.
 - Momentum correction and tangential magnetic drift are absent from the
   Lorentz model. The full linearised operator of the same solver
   (`collisions = 3`) carries momentum conservation, but its FGMRES does not
   converge on the W7-X surface r = 0.143 m (8242 iterations at 15 x 15
   points, 60 polynomials).
-- The scan resolves the narrow ion feature near E_r = 0 only where scan
-  points are placed. A root pair between two scan points of equal sign of J
-  is missed, and E_r = 0 itself can be singular on a 3D surface (FGMRES
-  stagnates at r = 0.409 m), so the W7-X scan omits it there.
+- A root pair whose |J| dip is not visible in the end slopes and values of
+  its scan interval (both slopes outward, or a dip shallower than half the
+  end values) is still missed.
 - Surfaces inside r = 0.063 m lie inside the first surface of the file.
 
 ## Sources
