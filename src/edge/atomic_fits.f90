@@ -11,15 +11,23 @@
 !> alpha* from Eq. (17), E_th from Eqs. (18)-(19) and the target parameters
 !> U_s, Q, W and s of Table I, p. 168. The paper applies it to every
 !> ion-target pair at any energy; the dataset declares 1 eV to 1 MeV.
+!>
+!> shull_van_steenberg: collisional ionization of X^z+ and recombination of
+!> X^(z+1)+ to X^z+ of Shull and van Steenberg, Astrophys. J. Suppl. 48, 95
+!> (1982), Eq. (1) with a_i = 0.1 and Eqs. (4)-(5), coefficients of Table 2
+!> (p. 97; "rates refer to collisional ionization of and recombination to
+!> the tabulated ion"). Their Table 3 covers 10^4 K to 10^7 K, the declared
+!> range. Carbon only.
 module milca_edge_atomic_fits
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_edge_atomic_data, only: atomic_data_t, atomic_provenance_t, &
         atomic_log_poly, ATOMIC_RATE, ATOMIC_YIELD, ATOMIC_OK, ATOMIC_INVALID, &
-        ATOMIC_NOT_FOUND, ATOMIC_FORM_YAMAMURA_TAWARA
+        ATOMIC_NOT_FOUND, ATOMIC_FORM_YAMAMURA_TAWARA, ATOMIC_FORM_SV82_IONIZATION, &
+        ATOMIC_FORM_SV82_RECOMBINATION
     use milca_edge_atomic_leaves, only: yamamura_tawara_light, yamamura_tawara_heavy
     implicit none
     private
-    public :: janev_h_ionization, yamamura_tawara, yamamura_tawara_target
+    public :: janev_h_ionization, yamamura_tawara, yamamura_tawara_target, shull_van_steenberg
 
     ! Janev et al. (1987), p. 258, reaction 2.1.5
     real(dp), parameter :: janev_215(0:8) = [-3.271396786375e+01_dp, 1.353655609057e+01_dp, &
@@ -35,6 +43,18 @@ module milca_edge_atomic_fits
         26.0_dp, 4.28_dp, 0.75_dp, 1.20_dp, 2.5_dp, &
         42.0_dp, 6.82_dp, 0.85_dp, 2.39_dp, 2.8_dp, &
         74.0_dp, 8.9_dp, 0.72_dp, 2.14_dp, 2.8_dp], [5, 5])
+
+    ! Shull and van Steenberg (1982), Table 2, rows C1 to C6: A_col, T_col,
+    ! A_rad, X_rad, A_di, B_di, T_0, T_1 (cm^3/s, K)
+    real(dp), parameter :: sv82_carbon(8, 6) = reshape([ &
+        1.44e-10_dp, 1.31e5_dp, 4.70e-13_dp, 6.24e-1_dp, 2.54e-3_dp, 4.42e-2_dp, 1.57e5_dp, 3.74e5_dp, &
+        4.20e-11_dp, 2.83e5_dp, 2.30e-12_dp, 6.45e-1_dp, 6.15e-3_dp, 5.88e-2_dp, 1.41e5_dp, 1.41e5_dp, &
+        1.92e-11_dp, 5.56e5_dp, 3.20e-12_dp, 7.70e-1_dp, 1.62e-3_dp, 3.43e-1_dp, 8.19e4_dp, 1.59e5_dp, &
+        5.32e-12_dp, 7.48e5_dp, 7.50e-12_dp, 8.17e-1_dp, 4.78e-2_dp, 3.62e-1_dp, 3.44e6_dp, 5.87e5_dp, &
+        2.87e-13_dp, 4.55e6_dp, 1.70e-11_dp, 7.21e-1_dp, 3.22e-2_dp, 3.15e-1_dp, 4.06e6_dp, 8.31e5_dp, &
+        9.16e-14_dp, 5.68e6_dp, 1.47e-11_dp, 7.26e-1_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp], [8, 6])
+    ! 10^4 K and 10^7 K in eV (k_B/e = 1380649/16021766340 eV/K)
+    real(dp), parameter :: sv82_range(2) = [1.0e4_dp, 1.0e7_dp]*1380649.0_dp/16021766340.0_dp
 contains
     subroutine janev_h_ionization(data, status)
         type(atomic_data_t), intent(out) :: data
@@ -106,6 +126,44 @@ contains
             p%uncertainty = 'empirical fit to scattered data, no stated uncertainty'
             p%y_unit = 'atoms/ion'
             p%x_range = [1.0_dp, 1.0e6_dp]
+        end associate
+        status = ATOMIC_OK
+    end subroutine
+
+    !> Ionization of X^z+ (ionization true) or recombination of X^(z+1)+ to
+    !> X^z+ (false), element symbol 'C', 0 <= z < 6.
+    subroutine shull_van_steenberg(data, element, z, ionization, status)
+        type(atomic_data_t), intent(out) :: data
+        character(*), intent(in) :: element
+        integer, intent(in) :: z
+        logical, intent(in) :: ionization
+        integer, intent(out) :: status
+        character(8) :: from, to
+        status = ATOMIC_NOT_FOUND
+        if (trim(element) /= 'C' .or. z < 0 .or. z > 5) return
+        data%sv = sv82_carbon(:, z + 1)
+        data%quantity = ATOMIC_RATE
+        data%form = merge(ATOMIC_FORM_SV82_IONIZATION, ATOMIC_FORM_SV82_RECOMBINATION, ionization)
+        write (from, '(a,i0,a)') 'C', z, '+'
+        write (to, '(a,i0,a)') 'C', z + 1, '+'
+        associate (p => data%provenance)
+            p%dataset = 'MILCA owned fit shull_van_steenberg'
+            p%version = 'Shull and van Steenberg 1982, Eqs. (1), (4), (5), Table 2'
+            p%source = 'J.M. Shull, M. van Steenberg, Astrophys. J. Suppl. 48, 95 (1982), '// &
+                'ADS 1982ApJS...48...95S'
+            p%licence = 'MIT (MILCA); coefficients cited from the publication'
+            if (ionization) then
+                p%process = 'e + '//trim(from)//' -> '//trim(to)//' + 2e'
+                p%fit = 'S = A_col T^(1/2) (1 + 0.1 T/T_col)^(-1) exp(-T_col/T), T in K'
+            else
+                p%process = 'e + '//trim(to)//' -> '//trim(from)//' (radiative + dielectronic)'
+                p%fit = 'alpha = A_rad (T/1e4 K)^(-X_rad) + A_di T^(-3/2) exp(-T_0/T) '// &
+                    '(1 + B_di exp(-T_1/T)), T in K'
+            end if
+            p%isotope = 'C; electron-impact rate independent of the nuclear mass'
+            p%uncertainty = 'not stated; fits to Lotz (1967), experiment and Jacobs et al.'
+            p%y_unit = 'm3/s'
+            p%x_range = sv82_range
         end associate
         status = ATOMIC_OK
     end subroutine

@@ -102,8 +102,13 @@ endforeach()
 milca_test_labels(edge_wall_torus_core_resolution slow CLASSES continuum
     TARGETS test_edge_wall_torus)
 foreach(edge_test edge_reactions edge_rate_table edge_surfaces edge_background
-        edge_atomic_fits edge_atomic_readers edge_atomic_default edge_atomic_user)
+        edge_atomic_fits edge_atomic_readers edge_atomic_default edge_atomic_user
+        edge_charge_state_default)
     milca_test_labels(${edge_test} fast CLASSES core TARGETS test_${edge_test})
+endforeach()
+foreach(check two_level three_level coronal_limit tangent carbon)
+    milca_test_labels(edge_charge_state_${check} fast CLASSES core
+        TARGETS test_edge_charge_state)
 endforeach()
 milca_test_labels(gs_mirror_mesh fast CLASSES equilibrium
     TARGETS test_gs_mirror_mesh)
