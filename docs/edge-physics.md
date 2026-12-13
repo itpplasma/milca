@@ -148,22 +148,34 @@ Impurities enter through the same species/reaction/transport path.
 | A2 | Cross sections integrated against distributions | Correct measures, thresholds and rigorously enclosed quadrature |
 | A3 | Differential reaction kernels | Product distributions and pair/reservoir momentum/energy exchange |
 
-OPEN-ADAS [ADF11](https://open.adas.ac.uk/adf11) supplies derived effective
+The ADAS [ADF11](https://open.adas.ac.uk/adf11) format supplies derived effective
 ionization, recombination, charge-exchange and radiated-power data classes.
-[ADF04](https://open.adas.ac.uk/adf04) supplies resolved level/rate collections
+[ADF04](https://open.adas.ac.uk/adf04) holds resolved level/rate collections
 whose included channels vary by file. Inspect the actual dataset comments.
 An effective Maxwellian rate is not an arbitrary-distribution cross section
 and cannot in general be inverted uniquely to recover one. Differential product
 kernels need additional data when the chosen source does not contain them.
 
-Support readers for ADAS file formats and user data, subject to the data's
-distribution terms. Rate data shipped with MILCA come from published cross
-sections and owned fits. Normalize records without
-silently changing their physical assumptions. Record dataset version/hash,
-source, units, validity range, isotope, interpolation/fit definition and
-uncertainty information for every run. Generate owned interpolation,
-quadrature and reaction kernels through fortsym, and repair missing generic
-capabilities upstream. Keep bulk database assets outside the solver repository.
+Atomic, molecular and surface data are kept apart from the code. Kernels
+read them through one data interface, and each source format has a reader
+that maps it onto that interface, so any dataset a user holds (ADAS ADF
+files, EIRENE-format fits, LXCat cross sections, own tables) plugs in without
+code changes. The repository ships readers, fetch scripts and owned fits of
+published formulas, never third-party data files. The default data set is
+fetched at build or install time from sources whose terms allow commercial
+use and redistribution, such as the IAEA
+[CollisionDB](https://db-amdis.org/collisiondb/) and
+[pwiDB](https://db-amdis.org/pwidb/) (CC BY 4.0). Sources with narrower terms
+are never fetched by default. Users who hold the rights point MILCA at their
+copy and are responsible for using it within its licence.
+
+Tests use the fetched default data and analytic or owned fits. Tests on other
+datasets read them from a user-supplied path and are skipped when it is
+absent. Normalize records without silently changing their physical
+assumptions. Record dataset version/hash, source, licence, units, validity
+range, isotope, interpolation/fit definition and uncertainty information for
+every run. Generate owned interpolation, quadrature and reaction kernels
+through fortsym, and repair missing generic capabilities upstream.
 
 For stationary targets, a distribution-aware rate can have the form
 
