@@ -1610,6 +1610,8 @@ target_link_libraries(test_edge_divertor_shapes PRIVATE milca)
 foreach(check loop snowflake split xdivertor superx)
     add_test(NAME edge_divertor_shapes_${check} COMMAND test_edge_divertor_shapes ${check})
 endforeach()
+add_executable(test_edge_divertor_gs test/test_edge_divertor_gs.f90)
+target_link_libraries(test_edge_divertor_gs PRIVATE milca)
 add_executable(test_edge_wall_torus test/test_edge_wall_torus.f90)
 target_link_libraries(test_edge_wall_torus PRIVATE milca_continuum)
 foreach(check invariants balance slab_limit trapped b1_spline b1_energy flow_kick
@@ -2920,6 +2922,33 @@ add_test(NAME edge_divertor_sf_app COMMAND edge_divertor
     WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
 set_tests_properties(edge_divertor_sf_app PROPERTIES PROCESSORS 8
     ENVIRONMENT "OMP_NUM_THREADS=8")
+# Alternative divertors on free-boundary equilibria (docs/edge-divertor.md):
+# gs_free single null, then X-divertor and Super-X continued from it;
+# second-null and leg checks; wall loads with 2000 markers and share checks.
+set(gs_div_work ${CMAKE_BINARY_DIR}/edge_divertor_gs)
+foreach(case sn xd sx)
+    add_test(NAME edge_divertor_gs_equilibrium_${case} COMMAND ${CMAKE_COMMAND}
+        -DMODE=equilibrium -DCASE=${case} -DGS_FREE=$<TARGET_FILE:gs_free>
+        -DSRC=${CMAKE_SOURCE_DIR} -DWORK=${gs_div_work}
+        -P ${CMAKE_SOURCE_DIR}/test/edge_divertor_gs.cmake)
+    set_tests_properties(edge_divertor_gs_equilibrium_${case} PROPERTIES
+        LABELS "edge;slow" PROCESSORS 8 TIMEOUT 3600 ENVIRONMENT "OMP_NUM_THREADS=8")
+endforeach()
+set_tests_properties(edge_divertor_gs_equilibrium_sn PROPERTIES FIXTURES_SETUP gs_div_sn)
+set_tests_properties(edge_divertor_gs_equilibrium_xd edge_divertor_gs_equilibrium_sx PROPERTIES FIXTURES_REQUIRED gs_div_sn
+    FIXTURES_SETUP gs_div_shapes)
+add_test(NAME edge_divertor_gs_xdivertor COMMAND test_edge_divertor_gs xdivertor
+    ${gs_div_work}/xd/mesh.dat 0.002)
+add_test(NAME edge_divertor_gs_superx COMMAND test_edge_divertor_gs superx
+    ${gs_div_work}/sx/mesh.dat)
+add_test(NAME edge_divertor_gs_loads COMMAND ${CMAKE_COMMAND} -DMODE=loads
+    -DEDGE=$<TARGET_FILE:edge_divertor> -DSRC=${CMAKE_SOURCE_DIR} -DWORK=${gs_div_work}
+    -DMARKERS=2000 "-DGRID=136, 4, 221" "-DFIELD=159, 4, 283"
+    -P ${CMAKE_SOURCE_DIR}/test/edge_divertor_gs.cmake)
+set_tests_properties(edge_divertor_gs_xdivertor
+    edge_divertor_gs_superx edge_divertor_gs_loads PROPERTIES
+    FIXTURES_REQUIRED "gs_div_sn;gs_div_shapes" LABELS "edge;slow" PROCESSORS 8
+    TIMEOUT 3600 ENVIRONMENT "OMP_NUM_THREADS=8")
 add_test(NAME edge_divertor_w7x_app COMMAND bash -c "\"$1\" --or-skip && exec \"$2\" --config \"$3\""
     _ ${CMAKE_SOURCE_DIR}/tools/fetch_coil_data.sh $<TARGET_FILE:edge_divertor>
     ${CMAKE_SOURCE_DIR}/test/edge_divertor_w7x_small.nml
@@ -3396,7 +3425,8 @@ endif()
 target_sources(milca_equilibrium PRIVATE src/equilibrium/coils_3d.f90
     src/equilibrium/coil_jet_field.f90)
 target_sources(milca_equilibrium PRIVATE src/equilibrium/makegrid_circuits.f90
-    src/equilibrium/coil_fourier.f90 src/equilibrium/edge_coil_field.f90)
+    src/equilibrium/coil_fourier.f90 src/equilibrium/edge_coil_field.f90
+    src/equilibrium/edge_gs_field.f90)
 target_link_libraries(milca_equilibrium PUBLIC milca_libneo_coils)
 target_sources(milca_mhd PRIVATE src/mhd/vacuum_surfaces.f90)
 add_executable(test_coils_3d test/test_coils_3d.f90)

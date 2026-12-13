@@ -33,6 +33,23 @@ the model on every mesh. Fit constraints are `isoflux_pair`, `xpoint_br`,
 `gs_coil_inverse`), circuit limits come from the coil table, and
 `tie_a(k) = tie_b(k)` ties two circuit currents.
 
+A fit whose line search stalls keeps its last accepted equilibrium and reports
+`fit_status = 6`. The scaled residuals `fit_residual` decide whether it is
+usable. With `continuation_steps = n` the row targets move in n steps from
+their values t_0 on the start equilibrium to the requested t,
+
+    t_k = t_0 + (k/n) (t - t_0),   k = 1, ..., n,
+
+each step a fit with mesh refits warm-started from the previous one. A
+large change of the coil currents in one Gauss-Newton step otherwise moves
+the plasma through configurations where the forward Newton solve fails.
+
+Start flux: `seed_file` (a rectangular map), `seed_mesh_file` (the mesh file
+of an earlier solve on the same Gamma_c, whose flux is measured from its
+boundary and regains its constant in the first Newton step), or `seed_current` I_s, the coil
+flux plus I_s spread uniformly over `plasma_ellipse` on 10 x 24 filaments of
+5 cm radius. Without one of them the seed is a Gaussian of `seed_amplitude`.
+
 On a fixed mesh the functionals that depend on the cut (psi_b, Ip, boundary
 position) lose their convergence order, and the refit restores it. Flux probes
 away from the boundary keep their order on both meshes. A manufactured case

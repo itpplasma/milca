@@ -200,6 +200,57 @@ $$\frac{q_{\parallel t}}{q_{\parallel x}}=\frac{R_x}{R_t} \tag{19}$$
 
 against one at the X-point radius \(R_x\).
 
+### Free-boundary equilibria
+
+The Solov'ev current density of (1) does not vanish outside the separatrix,
+so the legs and the private flux region of X04–X06 carry plasma current.
+The cases X01-GS, X05-GS and X06-GS use instead the free-boundary
+equilibrium of [free-boundary Grad–Shafranov](gs-free-boundary.md),
+
+$$\Delta^*\Psi=\begin{cases}-\mu_0R^2p'-FF' & \Psi>\Psi_b \text{ in the region of the axis},\\
+-\mu_0Rj_{\rm coil} & \text{in a coil},\\ 0 & \text{elsewhere},\end{cases} \tag{20}$$
+
+with \(\Psi_b\) the flux of the bounding X-point and the Solov'ev profile
+class, constant \(p'=3.4\times10^5\) Pa/(Wb/rad) and \(FF'=1.1\)
+T\(^2\)m\(^2\)/(Wb/rad), \(F_{\rm edge}=R_0B_0=4.125\) T m. Inputs are in
+`test/edge_divertor_gs/`.
+
+1. Coils: 17 one-turn rectangular coils of 15 cm, each its own circuit with
+   limits \(\pm5\) MA: a central solenoid at \(R=0.5\) m, inner, outer and top
+   poloidal-field coils, and divertor coils D1–D6 at \(Z=-1.9\) m. The
+   positions are generic around a vessel of ASDEX Upgrade size and use no
+   device data. The FEM-BEM interface \(\Gamma_c\) is the superellipse
+   \((R-1.77)^{10}/0.9^{10}+(Z+0.2)^{10}/1.5^{10}=1\) [m], which encloses
+   every wall and excludes every coil.
+2. Single null X01-GS: `gs_coil_inverse` with 14 points of the X01 boundary
+   on \(\Psi_b\) and \(B_R=B_Z=0\) at \((1.458,-0.987)\) m, regulariser
+   \(\lambda=10\), start flux from 1.45 MA on filaments. Result:
+   \(I_p=1.48\) MA, \(q_{95}=3.5\), \(\Psi_a-\Psi_b=0.207\) Wb/rad, largest coil
+   current 0.99 MA.
+3. Shapes, continued from X01-GS in six steps: X05-GS adds \(B_R=B_Z=0\)
+   at \((1.74,-1.30)\) m and \(\Psi=\Psi_b-0.002(\Psi_a-\Psi_b)\) there, X06-GS
+   puts \((1.80,-1.22)\) and \((2.15,-1.32)\) m on \(\Psi_b\).
+4. Field: \(\Psi\) of the mesh file on 5 mm nodes of
+   \(0.97\le R\le2.55\) m, \(-1.62\le Z\le1.2\) m (inside \(\Gamma_c\)),
+   \(\mathbf B=\nabla\Psi\times\nabla\varphi+F_{\rm edge}\nabla\varphi\), the
+   spline of [coil fields](#coil-fields) (`milca_edge_gs_field`). Inside the
+   plasma \(F^2=F_{\rm edge}^2+2FF'(\Psi-\Psi_b)\) exceeds \(F_{\rm edge}^2\) by at
+   most 2.7 %, so \(B_\varphi\) is low by at most 1.3 % on the axis.
+
+The fits reach the shapes only partly, at large coil currents:
+
+| case | shape reached | largest coil currents |
+|---|---|---|
+| X05-GS | second null at \((1.732,-1.310)\) m on \(\psi_n=1.005\) (requested 1.002) | OL2, D3, D5 at the 5 MA limit |
+| X06-GS | leg points on \(\psi_n-1=1.2\times10^{-2}\), \(2.6\times10^{-3}\) | OL2 \(-4.6\), D5 3.0, D4 2.5 MA |
+
+The single null has 0.3 to 0.8 T poloidal field in the divertor, and the
+divertor coils sit 0.4 to 0.9 m from the legs, so a second null or a
+displaced leg needs several MA. A snowflake, \(B_R=B_Z=0\) also 3 cm from
+the null, is not reached with this coil set: at \(\lambda=10\) the fit leaves
+\(B_p\) 3 cm from the null at 0.05 T, the single-null value, and at
+\(\lambda=0.5\) the continuation stalls.
+
 ### Coil fields
 
 Filament coils are closed polygons; their field and Jacobian are the
