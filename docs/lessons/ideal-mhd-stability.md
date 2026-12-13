@@ -210,3 +210,23 @@ omega^2 -> -3.
   (1.19, 1.14, 1.11 times the limit for m = 4 at spacings 1e-4, 1e-5,
   1e-6). Check the criterion by growth well above it, not by convergence.
 
+
+## VMEC states
+
+- **Near-axis current.** The field reconstructed between the first surfaces of
+  a VMEC state carries a current of order |B|/(rho a) (0.33 m^-1 at
+  rho = 0.07 on the LHD vacuum field, against 2e-4 m^-1 at rho = 0.7).
+  Radial cells finer than VMEC's grid near the axis turn it into spurious
+  unstable modes whose number grows under refinement. A rigid core at
+  s = 0.03 removes them on the vacuum field. Check the vacuum field of the
+  same boundary before a beta scan.
+- **Compression in the VMEC angle.** For n /= 0 families the marginal point
+  does not depend on gamma, but only if the parallel displacement can cancel
+  the compression. In the VMEC angle the harmonics it needs lie outside a
+  window that resolves the normal displacement, so gamma = 5/3 left the LHD
+  n = 2 family stable where gamma = 0 and TERPSICHORE found it unstable.
+- **TERPSICHORE model switch.** With MODELK = 3 (fully interacting
+  Kruskal-Oberman fluid) and no energetic particles TERPSICHORE found the LHD
+  state at beta_0 = 1.8 % unstable at -1.5e-2, with MODELK = 0 (ideal MHD,
+  reduced kinetic energy) at -3e-6. Use MODELK = 0 or 1 for ideal-MHD
+  comparisons.

@@ -64,6 +64,8 @@ contains
         ! and odd n antiperiodic over a field period; a stability statement
         ! needs every family n0 = 0, ..., nfp/2. Two n that differ by a
         ! multiple of nfp*nzeta alias on the angle grid and are rejected.
+        ! edges(0) > 0 is a rigid conducting core: D^rho vanishes there and
+        ! D^theta, D^zeta are free.
         type(flux_space_t), intent(out) :: space
         real(dp), intent(in) :: edges(0:)
         integer, intent(in) :: degree, m(:), n(:), nfp, ntheta, nzeta
@@ -78,14 +80,14 @@ contains
         do k = 1, size(n)
             if (any(n /= n(k) .and. modulo(n - n(k), nfp*nzeta) == 0)) return
         end do
-        if (.not. same_real_value(edges(0), 0.0_dp)) return
+        if (edges(0) < 0) return
         if (.not. same_real_value(edges(ne), 1.0_dp)) return
         if (any(edges(1:) <= edges(:ne-1))) return
         space%degree = degree; space%nh = size(m); space%nfp = nfp
         space%m = m; space%n = n; space%edges = edges
         space%ntheta = ntheta; space%nzeta = nzeta
         allocate(space%knots(2*(degree + 1) + (ne - 1)*degree))
-        space%knots(1:degree + 1) = 0
+        space%knots(1:degree + 1) = edges(0)
         at = degree + 1
         do k = 1, ne - 1
             space%knots(at + 1:at + degree) = edges(k)
@@ -106,10 +108,10 @@ contains
                     next = next + 1; space%radial_dof(k, h) = next
                 end if
                 if (k <= space%nr - 1) then
-                    if (k /= 1 .or. abs(m(h)) == 1) then
+                    if (k /= 1 .or. abs(m(h)) == 1 .or. edges(0) > 0) then
                         next = next + 1; space%theta_dof(k, h) = next
                     end if
-                    if (k >= 2) then
+                    if (k >= 2 .or. edges(0) > 0) then
                         next = next + 1; space%zeta_dof(k, h) = next
                     end if
                 end if

@@ -35,6 +35,7 @@ module milca_vmec_state
     end type vmec_state_t
 
     public :: vmec_state_read, vmec_state_set, vmec_state_eval, vmec_state_invert, vmec_state_jet
+    public :: spline_moments, radial_spline
 
 contains
 
