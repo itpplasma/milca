@@ -864,6 +864,107 @@ int p |div xi|^2 = 9.4e-2 in Lambda units against Lambda = -4.7e-5, and the
 lowest eigenvalue follows Lambda(0) + gamma S: -3.8e-5 at gamma = 1e-4,
 +4.5e-5 at 1e-3, +6.7e-4 at 1e-2.
 
+**Chart providers.** `milca_flux_chart` holds the chart interface,
+`flux_equilibrium_t`, whose `evaluate` returns the jets of x, psi, iota,
+lambda and p at (rho, theta, zeta). Providers are the VMEC angle and its
+straight angle (`milca_ideal_flux_vmec`), the EQDSK charts
+(`milca_ideal_flux_tokamak`), and `milca_flux_sfl`, which puts the PEST,
+Boozer or Hamada angle over any provider. Every flux-coordinate change that
+keeps rho and the straightness of the field lines has the form
+([44], (6.1.28) and (6.6.9))
+
+\[
+\theta' = \theta + \lambda + \iota\,\nu(\rho,\theta,\zeta),\qquad
+\zeta' = \zeta + \nu(\rho,\theta,\zeta), \tag{S3.14}
+\]
+
+with the generating function nu, and the stream function vanishes in the new
+angles because grad iota is parallel to grad psi. PEST has nu = 0. The
+generating function follows from the source chart on each surface:
+
+1. Covariant components of the source chart, with sqrt(g) B^theta =
+   psi'(iota - lambda_zeta) and sqrt(g) B^zeta = psi'(1 + lambda_theta),
+\[
+B_\theta = \mathbf B\cdot\partial_\theta\mathbf x,\qquad
+B_\zeta = \mathbf B\cdot\partial_\zeta\mathbf x. \tag{S3.15}
+\]
+2. Boozer angles have B = beta grad rho + I grad theta_B + G grad zeta_B
+   ([44], Sect. 6.6). With I and G the surface averages of B_theta and
+   B_zeta, (S3.14) gives B_theta = I(1 + lambda_theta + iota nu_theta) +
+   G nu_theta, and the same for zeta, so
+\[
+\partial_\theta\nu = \frac{B_\theta - I(1+\lambda_\theta)}{G+\iota I},\qquad
+\partial_\zeta\nu = \frac{B_\zeta - G - I\lambda_\zeta}{G+\iota I}. \tag{S3.16}
+\]
+   The two right-hand sides are the gradient of one function only when
+   J . grad rho = 0, that is in equilibrium.
+3. With a_mn, b_mn the Fourier coefficients of the two right-hand sides in
+   exp(i(m theta + n zeta)), n counted over the torus, the least-squares
+   gradient fit is
+\[
+\nu_{mn} = -i\,\frac{m\,a_{mn} + n\,b_{mn}}{m^2+n^2}. \tag{S3.17}
+\]
+4. Hamada angles have a Jacobian constant on the surface ([44], Sect. 6.8),
+   sqrt(g') = <sqrt(g)>, the average over theta and zeta. The angular
+   Jacobian of (S3.14) is linear in nu,
+\[
+\det\frac{\partial(\theta',\zeta')}{\partial(\theta,\zeta)}
+= (1+\lambda_\theta)(1+\nu_\zeta) + (\iota-\lambda_\zeta)\,\nu_\theta
+= \frac{\sqrt g}{\langle\sqrt g\rangle}. \tag{S3.18}
+\]
+5. In the PEST angle theta* = theta + lambda, (S3.18) becomes the magnetic
+   differential equation
+\[
+(\iota\,\partial_{\theta^*} + \partial_\zeta)\,\nu = f,\qquad
+f = \frac{\sqrt g}{\langle\sqrt g\rangle(1+\lambda_\theta)} - 1. \tag{S3.19}
+\]
+6. Since d theta* = (1 + lambda_theta) d theta, the PEST coefficients are
+   integrals on the source grid,
+\[
+f_{mn} = \frac1{4\pi^2}\oint\!\!\oint\Big(\frac{\sqrt g}{\langle\sqrt g\rangle}
+- 1 - \lambda_\theta\Big)e^{-i(m\theta^*+n\zeta)}\,d\theta\,d\zeta,\qquad
+\nu_{mn} = \frac{f_{mn}}{i(m\iota+n)}. \tag{S3.20}
+\]
+   nu is not band-limited in theta*, so every harmonic the grid resolves is
+   kept, and nu is projected back onto the source angles. Hamada angles
+   exist only where f_mn vanishes at m iota + n = 0. A grid surface with
+   |m iota + n| < 1e-10 m drops that harmonic and takes nu from its four
+   regular neighbours, and the number of dropped harmonics and their
+   largest f_mn are reported.
+7. nu and iota nu are Fourier series on surfaces uniform in s, their
+   coefficients over rho^mod(m, 2) cubic splines in s. A point (rho, theta',
+   zeta') goes back to (theta, zeta) by Newton's method on (S3.14). With F
+   the Jacobian of (rho, theta', zeta') with respect to (rho, theta, zeta),
+   J = F^-1, S^2 = d^2(lambda + iota nu), S^3 = d^2 nu and f each Cartesian
+   component of x,
+\[
+u^i_{ab} = -J_{ic}S^c_{jk}J_{ja}J_{kb},\qquad f_a = f_iJ_{ia},\qquad
+f_{ab} = f_{ij}J_{ia}J_{jb} + f_i u^i_{ab}, \tag{S3.21}
+\]
+   which the FortSym leaf `flux_angle_change` of `gen/gen_ideal_flux.f90`
+   emits. The leaf `flux_covariant` emits sqrt(g) and (S3.15).
+
+The transform was derived from [44] and implemented without reference to
+other transform codes. booz_xform [R5] and GVEC [R6] serve as independent
+references (`stellarator_lhd_booz_xform`, `stellarator_lhd_gvec`, which run
+`boozer_compare.py` and `gvec_compare.py` when the Python package imports).
+On the LHD state at beta_0 = 3.86 % (301 surfaces, nu with m <= 36,
+|n| <= 80, 96 x 40 points per period, 101 surfaces in s), on 32 x 32 Boozer
+points per period:
+
+| s | \|B\| against booz_xform | phi against booz_xform (rad) | Jacobian ratio spread, booz_xform | \|B\| against GVEC | phi against GVEC (rad) | Jacobian ratio spread, GVEC |
+|---|---|---|---|---|---|---|
+| 0.25 | 4.1e-6 | 6.6e-7 | 1.7e-5 | 1.6e-5 | 7.5e-7 | 5.1e-5 |
+| 0.50 | 3.5e-6 | 5.6e-7 | 1.5e-5 | 3.7e-5 | 3.1e-6 | 1.3e-4 |
+| 0.75 | 6.4e-6 | 1.2e-6 | 4.2e-5 | 3.0e-5 | 2.7e-6 | 9.1e-5 |
+
+|B| differences are relative to the mean |B|. The mean of the booz_xform
+Jacobian ratio is 2 pi/Phi_edge to 2e-6. In MILCA's Boozer chart B_theta and
+B_zeta vary over a surface by 1e-5 to 3e-5 of G, unchanged from m <= 36 to
+m <= 48 and from 101 to 201 surfaces in s, the integrability defect of
+(S3.16) in the VMEC state. The converted GVEC state runs its toroidal angle
+against phi, so GVEC is evaluated at -zeta_B.
+
 | Test | Reference |
 |---|---|
 | `ideal_families_count` | 1 + floor(N_P/2) families for N_P = 1, 2, 3, 4, 5, 10 ([1, 39, 40, 41]) |
@@ -873,6 +974,8 @@ lowest eigenvalue follows Lambda(0) + gamma S: -3.8e-5 at gamma = 1e-4,
 | `ideal_families_vmec_chart` | analytic 3D chart written as a wout file, reproduced to 1e-14, and in the straight-field-line angle B at one physical point to 1e-12 and the Mercier terms to 4e-14 |
 | `ideal_families_gamma_bound` | K(5/3) - K(0) = 5/3 (K(1) - K(0)) to 4e-14 and every eigenvalue at gamma = 5/3 at or above the one at gamma = 0 (S3.11) |
 | `ideal_families_twisted` | cylinder in a helically twisted angle (two field periods, lambda depending on theta - 2 zeta): Mercier terms of the straight chart to 2e-13 |
+| `ideal_families_sfl_chart` | generic PEST angle over the wout chart against the VMEC adapter's straight angle to 4e-16; Mercier terms of the slid cylinder (`slid_t`, zeta_geometric = zeta + 0.2 rho sin(theta - 2 zeta)) in its Boozer and Hamada angles to 3e-13; Boozer B_theta, B_zeta and Hamada sqrt(g) constant on a surface to 4e-8 |
+| `ideal_families_chart_invariance` | family 1 of the cylinder of `ideal_families_cylinder` slid with six periods: Boozer and Hamada charts give the cylinder eigenvalue on every set to 2e-9, the source and PEST charts converge to it (6, 14, 22 harmonics: -1.2227, -1.32573, -1.325771 against -1.325771) |
 | `stellarator_lhd_field` | VMEC++ LHD state at beta_0 = 3.86 %: \|B\| and B^zeta against VMEC++'s Nyquist spectra on the half grid, 1e-3 measured, 2e-3 accepted |
 | `stellarator_lhd_mercier` | the same state: D_Merc of `flux_mercier` against VMEC++'s DMerc for 0.1 <= s <= 0.9, 2.5 % of max \|D_Merc\| measured, 3 % accepted |
 | `stellarator_lhd_vacuum_family` | vacuum field of the same boundary: no eigenvalue of family 2 below -1e-4 omega_A^2 with the rigid core at s = 0.03 |
@@ -978,6 +1081,43 @@ chart has no eigenvalue below -1e-6 at 3.86 % with 192 cells either, so the
 gap is not a property of the chart. Radial and Fourier convergence of both codes is
 the open question (aCluster ladder, `ladder.sbatch`).
 
+**Boozer chart.** With `chart='boozer'` (nu with m <= 36, |n| <= 80 on
+101 surfaces) the MILCA set is TERPSICHORE's set in the same angles:
+complex harmonics (m, 2) for m = 0 to 15, (m, -8) for m = 0 to 9 and
+(m, 12) for m = 2 to 11, which are TERPSICHORE's rows n = -2, 8, -12 in its
+phase m theta - n phi (iota < 0 in both codes, so (3, 2) is resonant at
+iota = -2/3, s = 0.60). Count of eigenvalues below Lambda = -1e-6, gamma =
+0, 128 x 24 angle points per period, on the 301-surface states:
+
+| beta_0 (%) | radial cells outside the core at s = 0.03 | MILCA, Boozer angle | TERPSICHORE |
+|---|---|---|---|
+| 3.86 | 48 uniform in s | 0 | 3, lowest -8.7e-5 (3, -2) |
+| 3.86 | 96, packed at iota = 2/3 (density 1 + 20 exp(-((s - 0.604)/0.02)^2)) | 0 | 3 |
+| 4.72 | 48 uniform in s | 0 | 3, lowest -1.5e-4 (3, -2) |
+
+The count is the Sylvester inertia of the stiffness and does not depend on
+the mass, so the different kinetic energies of the two codes do not enter.
+With gamma = 0 MILCA's delta W is at or below that of any compressible
+model for the same displacement (S3.11). The aCluster ladder gives, at
+3.86 % in the VMEC angle with the same set, Lambda = +3.9e-4, +3.7e-4,
++3.6e-4 with 48, 96 and 192 cells, and TERPSICHORE -8.7e-5, -9.3e-5 and
+-2.5e-4 with the three Fourier sets of `ladder.sbatch`.
+
+Cause of the MILCA-TERPSICHORE difference:
+
+- Angle of the Fourier basis: not the cause (shown). In Boozer angles with
+  TERPSICHORE's set MILCA has no eigenvalue below -1e-6 at 3.86 % and
+  4.72 %, as in the VMEC and PEST angles.
+- Radial resolution at the resonant surface: not the cause at the
+  resolutions run (shown for 96 cells packed at iota = 2/3). Higher
+  packed resolution is not run.
+- A term of delta W or the displacement model: open. The next check
+  evaluates MILCA's delta W on TERPSICHORE's eigenfunction (its XI and ETA
+  per harmonic, written with LEFCPR = 1) mapped to MILCA's Boozer chart,
+  term by term.
+
+Boozer stays an option and the VMEC angle the default chart.
+
 Both VMEC++ states are Mercier-unstable between s = 0.27 and 0.85 (D_Merc
 down to -0.35 at iota = 2/3), so the unstable count grows with the resolved
 mode numbers (O1 note) and these beta_0 have no converged family spectrum.
@@ -986,10 +1126,9 @@ shifted by m_step = 2) and gamma = 0, MILCA's lowest Lambda is +2.6e-5,
 +1.0e-4, +9.8e-5, +8.0e-5 for n_0 = 0 to 3 and -3.8e-5 for n_0 = 5 with
 dominant (10, 5).
 
-Open: the cause of the MILCA-TERPSICHORE difference (angle of the Fourier
-basis, near-axis treatment, reconstruction of the equilibrium current), the
-straight-field-line chart on VMEC states, a Boozer chart, convergence in the
-Fourier set and the radial resolution, the n = 3 family with the
+Open: the delta W term or displacement model behind the MILCA-TERPSICHORE
+difference (near-axis treatment, reconstruction of the equilibrium current),
+convergence in the Fourier set and the radial resolution, the n = 3 family with the
 self-consistent profile (Eq. 4 of [42]) against CAS3D, and the published
 W7-X, W7-AS and compact quasi-axisymmetric cases.
 
@@ -1211,6 +1350,9 @@ frozen.
     specific stellarator equilibrium with different MHD stability codes,
     report PPPL-3092 (1995).
 43. C. Nührenberg, Phys. Plasmas 3, 2401 (1996), doi:10.1063/1.871924.
+44. W. D. D'haeseleer, W. N. G. Hitchon, J. D. Callen and J. L. Shohet,
+    Flux Coordinates and Magnetic Field Structure (Springer, Berlin, 1991),
+    Sects. 6.1, 6.6 and 6.8.
 
 Open-source comparators, studied and run, no code taken from them. Each
 comparison records the revision it ran.
@@ -1222,6 +1364,10 @@ comparison records the revision it ran.
   state.
 - R4. VMEC++, MIT, https://github.com/proximafusion/vmecpp, run at
   8ae32bc4387a9af5cfac22de05d5ca175847b127.
+- R5. booz_xform, MIT, https://github.com/hiddenSymmetries/booz_xform, run as
+  the PyPI package 0.1.0.
+- R6. GVEC, MIT, https://gitlab.mpcdf.mpg.de/gvec-group/gvec, run as pygvec
+  1.5.2.dev192+gdb4446312 of the fork https://github.com/itpplasma/gvec.
 - R2. GPEC (Fortran, includes DCON), MIT,
   https://github.com/PrincetonUniversity/GPEC.
 - R3. GPEC (Julia), MIT, https://github.com/OpenFUSIONToolkit/GPEC.

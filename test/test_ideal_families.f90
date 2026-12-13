@@ -11,6 +11,12 @@ program test_ideal_families
     !              finds the dominant harmonic and its analytic resonance
     !   vmec_chart a synthetic wout file of an analytic 3D chart: the VMEC
     !              adapter reproduces the chart, flux, transform and pressure
+    !   sfl_chart  Boozer and Hamada charts: Mercier terms of the wout chart
+    !              unchanged, and on a cylinder in a slid toroidal angle the
+    !              Boozer covariant B_theta, B_zeta and the Hamada sqrt(g)
+    !              constant on surfaces
+    !   chart_invariance  the lowest eigenvalue of one family in the source,
+    !              PEST, Boozer and Hamada charts of the slid cylinder
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use netcdf, only: nf90_create, nf90_def_dim, nf90_def_var, nf90_enddef, &
         nf90_put_var, nf90_close, NF90_CLOBBER, NF90_DOUBLE, NF90_INT, NF90_NOERR
@@ -19,7 +25,10 @@ program test_ideal_families
         family_mode_t, family_lowest, family_identify
     use milca_ideal_flux_vmec, only: vmec_flux_t, vmec_flux_read
     use milca_ideal_flux_leaves, only: flux_jets_array
-    use ideal_flux_charts, only: cylinder_t, twisted_t
+    use ideal_flux_charts, only: cylinder_t, twisted_t, slid_t
+    use milca_flux_sfl, only: sfl_flux_t, sfl_flux_init, SFL_BOOZER, SFL_HAMADA, &
+        SFL_PEST
+    use milca_ideal_flux_leaves, only: flux_covariant
     use milca_ideal_mercier, only: mercier_t, flux_mercier
     use milca_ideal_cylinder, only: cylinder_space_t, cylinder_space_init, &
         cylinder_assemble
@@ -40,6 +49,8 @@ program test_ideal_families
     if (mode == 'all' .or. mode == 'twisted') call twisted()
     if (mode == 'all' .or. mode == 'hard_core') call hard_core()
     if (mode == 'all' .or. mode == 'gamma_bound') call gamma_bound()
+    if (mode == 'all' .or. mode == 'sfl_chart') call sfl_chart()
+    if (mode == 'all' .or. mode == 'chart_invariance') call chart_invariance()
     print '(a)', 'PASS ideal families ('//trim(mode)//')'
 contains
     subroutine family_counts()
@@ -450,5 +461,145 @@ contains
         code = code + nf90_close(ncid)
         if (code /= NF90_NOERR) error stop 'wout fixture'
     end subroutine write_wout
+
+    subroutine sfl_chart()
+        ! (1) The generic PEST angle over the wout chart of vmec_chart.
+        ! (2) The slid cylinder is an equilibrium whose Boozer and Hamada
+        ! angles are the geometric ones: in the Boozer chart B_theta and
+        ! B_zeta, in the Hamada chart sqrt(g), are constant on a surface
+        ! ((S3.16), (S3.19)), and lambda vanishes in both.
+        type(vmec_flux_t) :: eq
+        type(sfl_flux_t) :: bz, hm
+        type(slid_t) :: sl
+        type(mercier_t) :: a, b
+        type(flux_point_t) :: pt
+        character(256) :: reason
+        real(dp) :: dev, jac, bt, bzz, lo(3), hi(3)
+        integer :: ok, trial, kind, i, j
+        call vmec_chart()
+        call vmec_flux_read('wout_families_chart.nc', r0, eq, ok, reason)
+        if (ok /= 0) error stop 'vmec_flux_read'
+        ! The generic PEST angle over the VMEC chart is the VMEC adapter's
+        ! straight angle.
+        block
+            type(vmec_flux_t) :: st
+            type(flux_point_t) :: p1, p2
+            st = eq; st%straight = .true.
+            call sfl_flux_init(bz, eq, SFL_PEST, 1, 41, 8, 6, 32, 24, ok)
+            if (ok /= 0) error stop 'PEST of the wout chart'
+            dev = 0
+            do trial = 1, 4
+                call st%evaluate(0.2_dp*trial, 0.7_dp*trial, 0.3_dp*trial, p1)
+                call bz%evaluate(0.2_dp*trial, 0.7_dp*trial, 0.3_dp*trial, p2)
+                dev = max(dev, maxval(abs(p1%xu - p2%xu)), maxval(abs(p1%xuu - p2%xuu)))
+            end do
+            print '(a,es10.2)', 'sfl_chart: PEST of the wout chart against the '// &
+                'straight VMEC angle', dev
+            if (dev > 1e-11_dp) error stop 'generic PEST angle differs'
+        end block
+        ! Mercier terms of the slid cylinder in its own, Boozer and Hamada
+        ! angles. They are invariant only for J . grad rho = 0, so the
+        ! non-equilibrium wout chart does not serve here.
+        sl = slid_t(a=2.0_dp, r0=2.5_dp, profile=1, k=0.2_dp, nper=2)
+        do kind = SFL_BOOZER, SFL_HAMADA
+            call sfl_flux_init(bz, sl, kind, 2, 65, 4, 3, 48, 36, ok)
+            if (ok /= 0) error stop 'sfl_flux_init on the slid cylinder'
+            dev = 0
+            do trial = 1, 3
+                call flux_mercier(sl, 0.3_dp*trial, 2, 64, 32, 1.0_dp, a, ok)
+                if (ok /= 0) error stop 'Mercier, source angle'
+                call flux_mercier(bz, 0.3_dp*trial, 2, 64, 32, 1.0_dp, b, ok)
+                if (ok /= 0) error stop 'Mercier, new angle'
+                dev = max(dev, abs(b%total - a%total)/abs(a%total), &
+                    abs(b%d_well - a%d_well)/abs(a%total), &
+                    abs(b%d_geod - a%d_geod)/abs(a%total))
+            end do
+            print '(a,i2,a,es10.2)', 'sfl_chart: kind', kind, &
+                ', Mercier terms against the source angle', dev
+            if (dev > 1e-10_dp) error stop "the angle change alters the Mercier terms"
+        end do
+        sl = slid_t(a=2.0_dp, r0=2.5_dp, profile=1, k=0.2_dp, nper=2)
+        call sfl_flux_init(bz, sl, SFL_BOOZER, 2, 65, 4, 3, 16, 12, ok)
+        if (ok /= 0) error stop 'Boozer of the slid cylinder'
+        call sfl_flux_init(hm, sl, SFL_HAMADA, 2, 65, 4, 3, 48, 36, ok)
+        if (ok /= 0) error stop 'Hamada of the slid cylinder'
+        dev = 0
+        lo = huge(1.0_dp); hi = -huge(1.0_dp)
+        do j = 1, 5
+            do i = 1, 7
+                call bz%evaluate(0.55_dp, 0.9_dp*i, 0.41_dp*j, pt)
+                if (maxval(abs(pt%lam)) > 0) error stop 'lambda in the Boozer chart'
+                call flux_covariant(pt%xu(1, 1), pt%xu(2, 1), pt%xu(3, 1), pt%xu(1, 2), &
+                    pt%xu(2, 2), pt%xu(3, 2), pt%xu(1, 3), pt%xu(2, 3), pt%xu(3, 3), &
+                    pt%psi1, pt%iota, 0.0_dp, 0.0_dp, jac, bt, bzz)
+                lo(1:2) = min(lo(1:2), [bt, bzz]); hi(1:2) = max(hi(1:2), [bt, bzz])
+                call hm%evaluate(0.55_dp, 0.9_dp*i, 0.41_dp*j, pt)
+                call flux_covariant(pt%xu(1, 1), pt%xu(2, 1), pt%xu(3, 1), pt%xu(1, 2), &
+                    pt%xu(2, 2), pt%xu(3, 2), pt%xu(1, 3), pt%xu(2, 3), pt%xu(3, 3), &
+                    pt%psi1, pt%iota, 0.0_dp, 0.0_dp, jac, bt, bzz)
+                lo(3) = min(lo(3), jac); hi(3) = max(hi(3), jac)
+            end do
+        end do
+        dev = maxval((hi - lo)/max(abs(hi), abs(lo)))
+        print '(a,3es10.2)', 'sfl_chart: relative spread of Boozer B_theta, B_zeta, '// &
+            'Hamada sqrt(g)', (hi - lo)/max(abs(hi), abs(lo))
+        if (dev > 1e-6_dp) error stop 'Boozer or Hamada property violated'
+    end subroutine sfl_chart
+
+    subroutine chart_invariance()
+        ! Family n0 = 1 of the cylinder of `cylinder` in the slid toroidal
+        ! angle with six periods, g = 0.08 rho sin(theta - 6 zeta). The slide
+        ! couples (m, n) to the sidebands (m - j, n + 6 j), which the sets
+        ! (S3.3) with m_step = -1 contain. The source chart, its PEST angle
+        ! and its Boozer and Hamada angles (the geometric ones) carry the same
+        ! operator. In the Boozer and Hamada charts the harmonics do not
+        ! couple and every set gives the cylinder eigenvalue of that set. The
+        ! sidebands with j >= 5 have no resonant surface, so the lowest
+        ! eigenvalue converges in the number of sidebands, and the source and
+        ! PEST charts converge to the same value.
+        type(slid_t) :: sl
+        type(cylinder_t) :: cyl
+        type(sfl_flux_t) :: ch(3)
+        type(flux_space_t) :: space
+        type(family_mode_t) :: fam
+        real(dp), allocatable :: edges(:)
+        integer, allocatable :: m(:), n(:)
+        real(dp) :: val(5, 3), dev
+        integer :: ok, j, w, c
+        integer, parameter :: kinds(3) = [SFL_PEST, SFL_BOOZER, SFL_HAMADA]
+        sl = slid_t(a=2.0_dp, r0=2.5_dp, profile=1, k=0.08_dp, nper=6)
+        cyl = cylinder_t(a=2.0_dp, r0=2.5_dp, profile=1)
+        edges = [(real(j, dp)/12, j = 0, 12)]
+        do c = 1, 3
+            call sfl_flux_init(ch(c), sl, kinds(c), 6, 65, 4, 2, 32, 12, ok)
+            if (ok /= 0) error stop 'chart init'
+        end do
+        do w = 1, 3
+            call family_harmonics(6, 1, 2*w - 1, 1.2_dp, 5.0_dp, 0, 20, m, n, ok, &
+                mstep=-1)
+            if (ok /= 0) error stop 'harmonics'
+            call flux_space_init(space, edges, 3, m, n, 6, 48, 24, ok)
+            if (ok /= 0) error stop 'space'
+            call family_lowest(space, cyl, 0.0_dp, 1.0_dp, 1e-4_dp, fam)
+            val(1, w) = fam%lambda
+            call family_lowest(space, sl, 0.0_dp, 1.0_dp, 1e-4_dp, fam)
+            val(2, w) = fam%lambda
+            do c = 1, 3
+                call family_lowest(space, ch(c), 0.0_dp, 1.0_dp, 1e-4_dp, fam)
+                val(2 + c, w) = fam%lambda
+            end do
+            print '(a,i3,a,5es14.6)', 'chart_invariance: harmonics', size(m), &
+                ', cylinder/source/PEST/Boozer/Hamada', val(:, w)
+        end do
+        dev = maxval(abs(val(4:5, :) - spread(val(1, :), 1, 2)))/abs(val(1, 3))
+        print '(a,es10.2)', 'chart_invariance: Boozer and Hamada against the '// &
+            'cylinder, every set', dev
+        if (dev > 1e-6_dp) error stop 'Boozer or Hamada chart differs from the cylinder'
+        dev = maxval(abs(val(2:3, 3) - val(1, 3)))/abs(val(1, 3))
+        print '(a,es10.2)', 'chart_invariance: source and PEST at 22 harmonics', dev
+        if (dev > 1e-6_dp) error stop 'source or PEST chart does not converge'
+        if (minval(abs(val(2:3, 1) - val(1, 1))) < 1e-2_dp*abs(val(1, 1))) &
+            error stop 'the narrow set does not show the coupling'
+    end subroutine chart_invariance
 
 end program test_ideal_families

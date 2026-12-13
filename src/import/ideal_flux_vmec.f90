@@ -146,6 +146,7 @@ contains
         ! lambda_theta, lambda_zeta; d_rho, d_theta, d_zeta of lambda_theta;
         ! d_rho, d_zeta of lambda_zeta.
         point%lam = [lj(3), lj(4), lj(6), lj(8), lj(9), lj(7), lj(10)]
+        point%lam0 = [lj(1), lj(2), lj(5)]
         point%density = 1
     end subroutine vmec_evaluate
 end module milca_ideal_flux_vmec
