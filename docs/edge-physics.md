@@ -65,6 +65,8 @@ reused elsewhere by hand. The first kernels live in `src/edge/`:
 | `milca_edge_reactions` | mass-action network with per-event proton, nucleon, charge and energy ledger, sources and their derivatives |
 | `milca_edge_rate_table` | tabulated rate coefficient k(T_e, n_e) with derivatives |
 | `milca_edge_surfaces` | named boundary and material surface regions |
+| `milca_edge_background` | prescribed background B1: two-point model with floating sheath on slab, cylinder and torus field lines ([edge background](edge-background.md)) |
+| `milca_edge_background_wall` | triangulated B1 walls with sheath particle and energy flux densities |
 
 A reaction r with reactant counts \(\mu_{ar}\) and product counts
 \(\pi_{ar}\) has the event rate and sources

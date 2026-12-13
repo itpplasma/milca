@@ -501,8 +501,12 @@ target_sources(milca_core PRIVATE src/core/newton_certificate.f90)
 # Edge species, mass-action reaction ledgers, rate tables and surface tags
 # (docs/edge-physics.md).
 target_sources(milca_core PRIVATE src/edge/species.f90 src/edge/reactions.f90
-    src/edge/rate_table.f90 src/edge/surfaces.f90)
-foreach(edge_test edge_reactions edge_rate_table edge_surfaces)
+    src/edge/rate_table.f90 src/edge/surfaces.f90
+    src/generated/milca_edge_background_leaves.f90 src/edge/background.f90
+    src/edge/background_wall.f90)
+set_source_files_properties(src/generated/milca_edge_background_leaves.f90
+    PROPERTIES COMPILE_OPTIONS "-Wno-unused-dummy-argument")
+foreach(edge_test edge_reactions edge_rate_table edge_surfaces edge_background)
     add_executable(test_${edge_test} test/test_${edge_test}.f90)
     target_link_libraries(test_${edge_test} PRIVATE milca_core)
     add_test(NAME ${edge_test} COMMAND test_${edge_test})
@@ -2451,6 +2455,14 @@ if(MILCA_FORTSYM_BUILD)
         -DWORK=${CMAKE_BINARY_DIR}/fusion-reactivity-regeneration
         -DLEAF=milca_fusion_reactivity_leaves.f90
         -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
+    add_executable(gen_edge_background gen/gen_edge_background.f90)
+    target_link_libraries(gen_edge_background PRIVATE milca_gen_support)
+    add_test(NAME edge_background_leaf_regeneration COMMAND ${CMAKE_COMMAND}
+        -DGENERATOR=$<TARGET_FILE:gen_edge_background>
+        -DEXPECTED=${CMAKE_SOURCE_DIR}/src/generated/milca_edge_background_leaves.f90
+        -DWORK=${CMAKE_BINARY_DIR}/edge-background-regeneration
+        -DLEAF=milca_edge_background_leaves.f90
+        -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
     add_executable(gen_beliaev_budker gen/gen_beliaev_budker.f90)
     target_link_libraries(gen_beliaev_budker PRIVATE milca_gen_support)
     add_test(NAME beliaev_budker_leaf_regeneration COMMAND ${CMAKE_COMMAND}
@@ -2749,6 +2761,13 @@ foreach(application milca_demo steady_laboratory_demo transport_demo
         screening_moments)
     target_link_libraries(${application} PRIVATE milca_io)
 endforeach()
+# B1 edge background writer (docs/edge-background.md).
+add_executable(edge_background app/edge_background.f90)
+target_link_libraries(edge_background PRIVATE milca_core milca_io)
+file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/edge-background-app)
+add_test(NAME edge_background_app COMMAND edge_background
+    --config ${CMAKE_SOURCE_DIR}/test/edge_background_torus.nml
+    WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/edge-background-app)
 add_executable(test_result_io test/test_result_io.f90)
 target_link_libraries(test_result_io PRIVATE milca_io)
 add_test(NAME result_io_contract
