@@ -530,21 +530,28 @@ contains
         type(work_t), intent(inout) :: w
         real(dp), intent(in) :: d(:, :, :)
         real(dp), intent(out) :: jac(:, :)
+        type(work_t) :: wl
         real(dp), allocatable :: t(:, :, :), values(:, :, :), out(:, :, :), unit(:)
         complex(dp), allocatable :: dc(:, :, :), dr(:, :, :)
         integer :: k, n
 
         n = unknowns(w)
+        ! each thread has its own copy of w: the transforms use its workspace
+        !$omp parallel default(shared) private(k, wl, t, values, out, unit, dc, dr)
+        wl = w
         allocate (t(w%n, w%ny, nfield), values(w%n, w%ny, 7), out(w%n, w%ny, 7), unit(n))
         allocate (dc(-w%k:w%k, 0:w%nh, 7), dr(-w%k:w%k, 0:w%nh, 7))
+        !$omp do schedule(static)
         do k = 1, n
             unit = 0; unit(k) = 1
-            call unpack(w, unit, dc)
-            call fields(w, dc, .false., t, values)
-            call rates_tangent(w, d, t, out)
-            call finish(w, dc, values, out, dr)
-            call pack(w, dr, 1/w%w0, jac(1:n, k))
+            call unpack(wl, unit, dc)
+            call fields(wl, dc, .false., t, values)
+            call rates_tangent(wl, d, t, out)
+            call finish(wl, dc, values, out, dr)
+            call pack(wl, dr, 1/wl%w0, jac(1:n, k))
         end do
+        !$omp end do
+        !$omp end parallel
     end subroutine
 
     !> Derivative of the residual with respect to the field B_s in the
