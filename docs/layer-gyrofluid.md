@@ -191,7 +191,7 @@ limits and the kinetic layer.
 | LG-G6 | linear current against the kinetic layer (KL) on the reference surface | ion side within 1.2 % (complex); electron side within 20 % |
 | LG-G7 | classical terms: gyro-average of the operator equals \(C_0[h]-\nu k^2\rho^2h\); energy rate negative | \(10^{-11}\); \(10^{-16}\) |
 | LG-G8 | \(D_\perp\): mean untouched, rate \(-D_\perp k^2f\), energy rate negative | \(10^{-16}\) |
-| LG-G9 | static state at small amplitude: first harmonic equals the linear response of LG2, second harmonic and mean change scale with \(B_s^2\) | \(10^{-6}\); 1 % |
+| LG-G9 | static state at small amplitude: first harmonic equals the linear response of LG2, second harmonic and mean change scale with \(B_s^2\) | \(10^{-10}\) at \(n=256\); 1 % |
 | LG-G10 | static finite-amplitude state independent of radial resolution and number of harmonics | \(10^{-3}\) for the case of stage LG4; open for wider islands |
 
 Known limits of the reference: the electron-side minimum is 7 to 10 %
