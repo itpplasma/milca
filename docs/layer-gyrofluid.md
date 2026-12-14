@@ -460,7 +460,7 @@ method with the full Jacobian, solved densely; the step is halved until
 the residual norm falls. The Jacobian is exact: its columns are the
 tangent of the residual, with the pointwise quadratic terms as a
 generated leaf (`gyrofluid_static_rates`, primal and JVP). Convergence:
-\(|\delta x|\le\) tolerance \(\times|x|\). Size: \(7(2K+1)(2H+1)-7K\)
+\(|\delta x|\le\) tolerance \(\times|x|\) for the full Newton step. Size: \(7(2K+1)(2H+1)-7K\)
 real unknowns, e.g. 20 000 for \(n=256\), \(H=8\) (3 GB). An iterative
 solve with a preconditioner that is block diagonal or block tridiagonal
 in \(h\) was tried in the prototype and stalls for islands wider than
@@ -479,12 +479,12 @@ mm):
 | residual is quadratic: \(R(a+v)-R(a)-J(a)v=R(v)-R(0)-J(0)v\) for random \(a,v\) | \(10^{-12}\) |
 | \(J(a)v\) against central differences of \(R\) | \(10^{-7}\) |
 | \(B_s=0\): the unperturbed state is a solution | exact |
-| small amplitude (\(B_s=10^{-12}\) T, \(n=64\), \(H=2\), wide layer with \(D_\perp=10^{-2}\) m\(^2\)/s): \(J_\parallel\), \(N_e\), \(T\), \(q\) of the first harmonic equal LG2 (which retains all \(n\) radial modes) | \(10^{-6}\) |
+| small amplitude (\(|B_s|=10^{-12}\) T, \(n=256\), \(H=1\), \(D_\perp=10^{-2}\) m\(^2\)/s): \(N_e\), \(u\), \(T\), \(q\) of the first harmonic and the layer current equal LG2. LG2 retains all \(n\) radial modes, LG3 those up to \(n/3\); the difference is \(2\times10^{-2}\) at \(n=64\), \(10^{-6}\) at \(n=128\) and round-off at \(n=256\) | \(10^{-10}\) |
 | second harmonic and mean gradient scale with \(B_s^2\) between \(B_s=10^{-9}\) and \(2\times10^{-9}\) T | 1 % |
 | the solution has residual below \(10^{-9}\) of \(|R(0)|\); second solve from the solution takes one step | status |
 | regression (prototype, exact Newton; \(\lambda=0.95\), \(n=64\), \(D_e\), \(D_a=D_{a\parallel}=1\) m\(^2\)/s): layer currents over 5 mm and \(L/2\), mean gradients, harmonics 1 and 2 of \(u\) at \(B_s=10^{-6}\) T (\(H=2\)) and \(2\times10^{-6}\) T (\(H=4\)) | \(10^{-7}\) |
 | the same with absorbing region, \(M=98.5\) and \(D_\perp=10^{-3}\); and at \(\lambda=0.5\) with \(D_a=0.3\), \(D_{a\parallel}=0.1\) | \(10^{-7}\) |
-| parity: \(A_h[u](-x)=(-1)^{h+1}A_h[u](x)\) | \(10^{-9}\) |
+| translation in \(y\): \(B_se^{i\alpha}\) gives \(A_he^{ih\alpha}\) (relative to the largest harmonic of each moment) | \(10^{-8}\) |
 | invalid input; iteration limit reached | status |
 
 The regression numbers come from an independent implementation
