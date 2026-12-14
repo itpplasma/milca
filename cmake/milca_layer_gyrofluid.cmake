@@ -29,3 +29,10 @@ add_test(NAME layer_gyrofluid_linear COMMAND test_layer_gyrofluid_linear)
 set_tests_properties(layer_gyrofluid_linear PROPERTIES TIMEOUT 120)
 milca_test_labels(layer_gyrofluid_linear fast CLASSES continuum
     TARGETS test_layer_gyrofluid_linear)
+
+add_executable(test_layer_gyrofluid_kinetic test/test_layer_gyrofluid_kinetic.f90)
+target_link_libraries(test_layer_gyrofluid_kinetic PRIVATE milca_continuum)
+add_test(NAME layer_gyrofluid_kinetic COMMAND test_layer_gyrofluid_kinetic)
+set_tests_properties(layer_gyrofluid_kinetic PROPERTIES TIMEOUT 300)
+milca_test_labels(layer_gyrofluid_kinetic fast CLASSES continuum
+    TARGETS test_layer_gyrofluid_kinetic)
