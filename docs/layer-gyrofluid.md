@@ -535,6 +535,7 @@ separate viscosity of the mean.
 | regression (prototype): \(S\) at \(\lambda=0.95\), \(B_{\rm full}=1.5\times10^{-5}\) T (\(H=2\)) and \(3\times10^{-5}\) T (\(H=4\)), and at \(\lambda=0.5\), \(2\times10^{-5}\) T | \(10^{-7}\) |
 | growth rates of the unperturbed state at \(\lambda=0.95\) and 1.5: equal; frequency differs by \(h\,\Delta\tilde\omega\) with integer \(h\) | \(10^{-8}\) |
 | regression (prototype): largest growth rate and its frequency at \(B_s=0\), \(10^{-6}\) T (\(H=2\)) and \(2\times10^{-6}\) T (\(H=4\)) | \(10^{-6}\) |
+| tangent of the residual with respect to \(B_s\) against a difference of full size (the residual is linear in \(B_s\)) | \(10^{-10}\) |
 | \(\Delta'_0=0\), \(n\) not a multiple of 4 | status |
 
 ## Derivatives and certification
