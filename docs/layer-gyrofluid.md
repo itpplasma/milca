@@ -460,7 +460,7 @@ method with the full Jacobian, solved densely; the step is halved until
 the residual norm falls. The Jacobian is exact: its columns are the
 tangent of the residual, with the pointwise quadratic terms as a
 generated leaf (`gyrofluid_static_rates`, primal and JVP). Convergence:
-\(|\delta x|\le\) tolerance \(\times|x|\) for the full Newton step. Size: \(7(2K+1)(2H+1)-7K\)
+\(|\delta x|\le\) tolerance \(\times|x|\) for the full Newton step. Size: \(7(2K+1)(2H+1)\)
 real unknowns, e.g. 20 000 for \(n=256\), \(H=8\) (3 GB). An iterative
 solve with a preconditioner that is block diagonal or block tridiagonal
 in \(h\) was tried in the prototype and stalls for islands wider than
@@ -545,12 +545,12 @@ lambda B_full`):
 
 | \(n\) | \(H\) | \(S\) | unknowns | Newton steps |
 |---|---|---|---|---|
-| 64 | 4 | \(0.03830+0.06137i\) | 2562 | 7 |
-| 128 | 4 | \(0.02854+0.05963i\) | 5082 | 6 |
-| 128 | 8 | \(0.02860+0.05962i\) | 9821 | 6 |
-| 256 | 4 | \(0.02869+0.06005i\) | 10332 | 7 |
+| 64 | 4 | \(0.03830+0.06137i\) | 2709 | 7 |
+| 128 | 4 | \(0.02854+0.05963i\) | 5355 | 6 |
+| 128 | 8 | \(0.02860+0.05962i\) | 10115 | 6 |
+| 256 | 4 | \(0.02869+0.06005i\) | 10773 | 7 |
 | 256 | 8 | \(0.02874+0.06002i\) | 20349 | 7 |
-| 512 | 4 | \(0.02874+0.06002i\) | 20293 | 7 |
+| 512 | 4 | \(0.02874+0.06002i\) | 21483 | 7 |
 
 \(S\) changes by \(7\times10^{-3}\) from \(n=128\) to 256, by
 \(8\times10^{-4}\) from 256 to 512 and by \(8\times10^{-4}\) from 4 to
