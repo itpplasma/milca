@@ -185,7 +185,7 @@ limits and the kinetic layer.
 | LG-G3 | energy identity for random states, with and without \(\nu\) and gradients | residual \(10^{-15}\) of the largest term |
 | LG-G4 | reduction \(b_e\to0\): closed form against a direct solve of the moment equations | \(4\times10^{-11}\) |
 | LG-G5 | electron charge response at \(k_\parallel=0\) to first order in \(b_e\): \((en_0/T_{e0})\phi\,[\omega_{*n,e}/\tilde\omega+b_e(\tilde\omega-\omega_{de})/\tilde\omega]\) | analytic |
-| LG-G6 | linear current against the kinetic layer (KL) for \(0.8\le\lambda\le2\) | 0.995 to 1.018; minimum at \(\lambda=0.95\), depth 1.01 of the kinetic one |
+| LG-G6 | linear current against the kinetic layer (KL) on the reference surface | ion side within 1.2 % (complex); electron side within 20 % |
 | LG-G7 | classical terms: gyro-average of the operator equals \(C_0[h]-\nu k^2\rho^2h\); energy rate negative | \(10^{-11}\); \(10^{-16}\) |
 | LG-G8 | \(D_\perp\): mean untouched, rate \(-D_\perp k^2f\), energy rate negative | \(10^{-16}\) |
 | LG-G9 | time-dependent run at small amplitude recovers the linear shielding factor | \(10^{-5}\) |
@@ -315,8 +315,28 @@ m\(^{-3}\), \(T_{e0}=T_{i0}=750\) eV, \(B_0=1.8\) T,
 | \(|I_\parallel|\) has a minimum for \(0.8<\lambda<1.1\), below 0.4 of its value at \(\lambda=0.6\) | location, depth |
 | bad input and \(\tilde\omega=0\) return their status | status |
 
-The comparison with the kinetic layer (LG-G6) is a separate test that
-builds the same window for `milca_kinetic_layer_cylinder`.
+**Kinetic comparison** (`test_layer_gyrofluid_kinetic`, gate LG-G6). The
+same window for `milca_kinetic_layer_cylinder` (Gaussian units,
+\(\omega_E=-\tilde\omega\), \(E_r=-\omega_EB_0/(k_sc)\), energy-conserving
+collision model, 512 points, 257 radial harmonics, ion collision frequency
+\(3\times10^3\) s\(^{-1}\)). \(I_\parallel\) of the two models is compared
+as a complex number:
+
+| Rotation | \(|I_\parallel^{\rm gf}/I_\parallel^{\rm kin}-1|\) | Bound in the test |
+|---|---|---|
+| \(0.5\le\lambda\le3\) (ion side) | 0.1 to 0.8 %, phase within \(0.5^\circ\) | 1.2 % at \(\lambda=0.5,\,0.95,\,1.5\) |
+| \(0.3\le\lambda<0.5\) | up to 1.5 % | none |
+| \(-3\le\lambda\le-0.5\) (electron side) | 5 to 21 %, phase up to \(8^\circ\) | 20 % at \(\lambda=-2.4\) (found 15 %) |
+
+Both models have the minimum of \(|I_\parallel|\) at \(\lambda=0.95\) (steps
+of 0.05) with the same value within 0.1 %. The kinetic current at
+\(\lambda=0.95\) changes by 1.2 % from 129 to 257 harmonics and by
+\(2\times10^{-5}\) to 513, and by 0.2 % for ion collision frequencies from
+\(3\times10^2\) to \(10^4\) s\(^{-1}\) (the gyrofluid ions have neither
+collisions nor parallel motion). The electron-side difference does not
+change with the radial resolution (\(\lambda=-2.4\) and \(-0.75\) at 513
+harmonics); its dependence on the window width is not checked and its
+origin is open.
 
 ## Derivatives and certification
 
