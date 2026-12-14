@@ -160,7 +160,7 @@ Each is a separate, default-off option with its own ledger term.
 | LG1 | linear layer response: current per unit \(B_r\) against \(\lambda\) | slab, constant \(B_r\), periodised \(k_\parallel\) |
 | LG2 | linear shielding factor with matching to an outer solution, classical and \(D_\perp\) terms | slab with \(\Delta'_0\) |
 | LG3 | nonlinear state that is static in the laboratory frame, at a prescribed field \(B_s\): Newton's method with the full Jacobian | \(x\) periodised, \(y\) harmonics of \(k_s\) |
-| LG4 | the same matched to an outer solution; stability of the state; energy ledger | as LG3 |
+| LG4 | the same matched to an outer solution; growth rates of perturbations of the state | as LG3 |
 
 Each stage is specified in detail in this document before its code.
 There is no time integration: the equations have growing free modes at
@@ -490,6 +490,52 @@ mm):
 The regression numbers come from an independent implementation
 (finite-difference Jacobian) of the same equations; the independent
 oracle is the linear limit against LG2.
+
+## Stage LG4: matching and growth rates
+
+Module `milca_layer_gyrofluid_steady`.
+
+**Matched state.** The outer solution is represented as in LG2 by
+\(\Delta'_0<0\) and \(B_{\rm full}\). \(B_s\) becomes an unknown with the
+equation
+
+\[
+B_s=B_{\rm full}+\frac{i\mu_0k_sen_0}{\Delta'_0}\int_{|x|\le L/2}A_1[u]\,dx ,
+\]
+
+which is the constant-\(\psi\) relation of LG2 for the first harmonic of
+the nonlinear current (trapezoid on the grid, \(n\) a multiple of 4).
+Newton's method on the state and \(B_s\) together; the two added columns
+of the Jacobian are the tangent of the residual with respect to \(B_s\),
+the two added rows the relation above. Output \(B_s\); the shielding
+factor is \(S=B_s/B_{\rm full}\).
+
+**Growth rates.** For perturbations \(\propto e^{\gamma t}\) of a static
+state at fixed \(B_s\), \(\gamma\) are the eigenvalues of the Jacobian of
+LG3 (the moment equations are \(\partial_tf=R(f)\)). Output: the largest
+\(\mathrm{Re}\,\gamma\), the \(|\mathrm{Im}\,\gamma|\) of that eigenvalue
+and the number of growing eigenvalues. A perturbation of harmonic \(h\) of
+the unperturbed state with eigenvalue \(\gamma\) has the frequency
+\(\mathrm{Im}\,\gamma+h\tilde\omega\) in the frame of the \(E\times B\)
+flow, so \(\mathrm{Re}\,\gamma\) does not depend on \(\lambda\) there. The
+growth rates are a property of the model on the given grid; they are not
+converged with the radial resolution in the cases examined, and with
+matching the inductive response of \(B_s\) is not included.
+
+**Not in this stage.** The energy ledger of the static state and the
+separate viscosity of the mean.
+
+**Tests** (`test_layer_gyrofluid_steady`, reference surface,
+\(\Delta'_0=-2|k_s|\)):
+
+| Check | Bound |
+|---|---|
+| small amplitude (\(n=256\), \(H=1\), \(D_\perp=10^{-2}\) m\(^2\)/s): \(B_s/B_{\rm full}\) equals \(S\) of LG2 | \(10^{-10}\) |
+| the matched state satisfies the relation above with the layer current of the state; a solve at fixed \(B_s\) from zero gives the same state | \(10^{-12}\); \(10^{-8}\) |
+| regression (prototype): \(S\) at \(\lambda=0.95\), \(B_{\rm full}=1.5\times10^{-5}\) T (\(H=2\)) and \(3\times10^{-5}\) T (\(H=4\)), and at \(\lambda=0.5\), \(2\times10^{-5}\) T | \(10^{-7}\) |
+| growth rates of the unperturbed state at \(\lambda=0.95\) and 1.5: equal; frequency differs by \(h\,\Delta\tilde\omega\) with integer \(h\) | \(10^{-8}\) |
+| regression (prototype): largest growth rate and its frequency at \(B_s=0\), \(10^{-6}\) T (\(H=2\)) and \(2\times10^{-6}\) T (\(H=4\)) | \(10^{-6}\) |
+| \(\Delta'_0=0\), \(n\) not a multiple of 4 | status |
 
 ## Derivatives and certification
 
