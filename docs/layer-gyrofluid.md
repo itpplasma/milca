@@ -178,8 +178,8 @@ oracles are the analytic limits and the kinetic layer.
 
 | Gate | Statement | Reference |
 |---|---|---|
-| LG-G1 | shared-pole operators against \(\Gamma_n^{\rm kin}\): \(1-\Gamma_0\), \(f_n\), \(f_T\) for \(b\le100\) | 1.0 %, 1.8 %, 3.5 % |
-| LG-G2 | small-\(b\) limits \(\Gamma_0=1-b\), \(\Gamma_1=1-b/2\), \(\Gamma_2=-b/2\); no sign change for \(b\le10^4\) | exact to fit precision |
+| LG-G1 | shared-pole operators against \(\Gamma_n^{\rm kin}\): \(1-\Gamma_0\), \(f_n\), \(f_T\) for \(b\le100\) | 1.04 %, 1.79 %, 3.50 % |
+| LG-G2 | small-\(b\) limits \(\Gamma_0=1-b\), \(\Gamma_1=1-b/2\), \(\Gamma_2=-b/2\); no sign change for \(b\le10^4\) | exact to round-off at \(b=0\) |
 | LG-G3 | energy identity for random states, with and without \(\nu\) and gradients | residual \(10^{-15}\) of the largest term |
 | LG-G4 | reduction \(b_e\to0\): closed form against a direct solve of the moment equations | \(4\times10^{-11}\) |
 | LG-G5 | electron charge response at \(k_\parallel=0\) to first order in \(b_e\): \((en_0/T_{e0})\phi\,[\omega_{*n,e}/\tilde\omega+b_e(\tilde\omega-\omega_{de})/\tilde\omega]\) | analytic |
@@ -192,6 +192,55 @@ oracles are the analytic limits and the kinetic layer.
 Known limits of the reference: the electron-side minimum is 7 to 10 %
 shallower than the kinetic one and not converged with the box; for
 \(-1\le\lambda\le0.5\) the current changes by 30 to 60 % with the box.
+
+## Stage LG0: closure functions
+
+Module `milca_layer_gyrofluid_closure`, leaves
+`milca_layer_gyrofluid_leaves` (generator `gen/gen_layer_gyrofluid.f90`).
+
+**Leaves.** One pole term \(a\,p/(p+b)\); the ion functions
+\(P=1-\Gamma_0\), \(f_n=\Gamma_1^2+\Gamma_2^2\),
+\(f_T=-\Gamma_2(2\Gamma_1+c\,\Gamma_2)\); the electron operators
+\(\Gamma_{0e},\Gamma_{1e},\Gamma_{2e}\) of \(b_e\). Each with JVP and VJP.
+
+**Table.** Eleven poles: \(p_j=0.2\cdot2.2^{\,j}\), \(j=0,\dots,7\), and
+\(p_7\cdot5^{\,k}\), \(k=1,2,3\) (0.2 to 6236). The residues of each
+operator are the solution of a linear least-squares problem on the grid
+\(b=0.01,\dots,0.05\) (5 points) and 600 points logarithmic from 0.06 to
+3000:
+
+- targets \(\Gamma_0^{\rm kin}\) and the exact pair
+  \(\Gamma_1^{\rm ex},\Gamma_2^{\rm ex}\) of the Model section, in polar
+  form \(\Gamma_1^{\rm ex}=r\cos\theta\), \(\Gamma_2^{\rm ex}=r\sin\theta\),
+  \(r^2=f_n\),
+  \(\cos(2\theta+\delta)=(f_T/f_n+c/2)/(1+c^2/4)^{1/2}\),
+  \(\tan\delta=2/c\);
+- weights \(1/\Gamma_0^{\rm kin}\), \(1/\Gamma_1^{\rm ex}\),
+  \(1/\max(|\Gamma_2^{\rm ex}|,0.01)\);
+- Tikhonov term \(10^{-3}\sum_ja_j^2\);
+- the value and slope at \(b=0\), \(\sum_ja_j\) and \(-\sum_ja_j/p_j\),
+  as rows of weight \(10^4\), then imposed exactly by the correction of
+  smallest norm (largest change of a residue \(3\times10^{-8}\)).
+
+The table is stored in the module with 17 digits. It is model data: a
+change of the table is a change of the model and of every reference number
+below. The largest \(\sum_j|a_j|\) is 17.6 (\(\Gamma_2\)), which bounds
+the loss of digits in the sum.
+
+**Tests** (`test_layer_gyrofluid_closure`, oracle
+\(e^{-b}I_n(b)\) from `fortnum_special_bessel`):
+
+| Check | Bound |
+|---|---|
+| \(P\), \(f_n\), \(f_T\) against the kinetic functions, 4000 points \(10^{-3}\le b\le100\) | 1.1 %, 1.8 %, 3.6 %; each above half its bound (the table is the fitted one) |
+| the same for \(100<b\le1000\) | 0.02 %, 0.9 %, 0.9 % |
+| \(\Gamma_0(0)=1\), \(\Gamma_1(0)=1\), \(\Gamma_2(0)=0\); \(P/b\), \(2(1-\Gamma_1)/b\), \(-2\Gamma_2/b\) at \(b=10^{-6}\) | \(10^{-14}\); \(3\times10^{-6}\) |
+| \(P>0\), \(f_n>0\), \(f_T>0\), \(\Gamma_1>0\), \(\Gamma_2<0\) for \(10^{-6}\le b\le10^4\) | sign |
+| kinetic \(f_T/f_n\) below \((1+c^2/4)^{1/2}-c/2\) for \(c=1\), above it for \(c=2\) | 0.609 against 0.618 and 0.414 |
+| the exact pair reproduces \(f_n\), \(f_T\) up to \(b=10^4\) (test of the oracle formula; the oracle loses \(2b\varepsilon\)) | \(10^{-12}\) |
+| electron operators: closed forms, \(b_e\to0\) limits | \(10^{-15}\) |
+| JVP against central differences; VJP against JVP (dot-product identity) | \(10^{-7}\); \(10^{-13}\) |
+| leaves regenerate from the pinned FortSym build | byte-identical |
 
 ## Derivatives and certification
 
