@@ -342,6 +342,79 @@ gyrofluid current itself changes by 40 % and the kinetic one by 6 %, so
 neither is a window-independent value there. The origin of the
 electron-side difference is open.
 
+## Stage LG2: transport terms and matching
+
+Module `milca_layer_gyrofluid_shielding`.
+
+**Transport terms in the linear response.** With the classical term
+(\(D_e\)) and the diffusion of the perturbation (\(D_\perp\) on a declared
+subset of the seven moments), the rates
+\(\delta_f=(D_e[f\ \text{electron}]+D_\perp[f\ \text{declared}])\,k_\perp^2\)
+are added to \(-i\tilde\omega\) in the equation of each moment \(f\); the
+classical term acts on \(N_e-(en_0/T_{e0})\phi_e\) and
+\(\Theta_e-e\Omega_e\), which adds the sources
+\(D_ek_\perp^2(en_0/T_{e0})\phi_e\) and \(D_ek_\perp^2e\Omega_e\). The
+electron moments are then no longer local in \(x\).
+
+**Fourier form.** In the basis \(\exp(ik_lx)\) the rates and operators
+are diagonal and, on the window of LG1,
+\(ik_\parallel f\to(\kappa/2)(\hat f_{l-1}-\hat f_{l+1})\),
+\(\kappa=k_\parallel'L/\pi\), with \(l\pm1\) taken modulo \(n\). The
+moments without parallel coupling are eliminated mode by mode:
+
+\[
+\begin{aligned}
+\Theta_e&=\frac{-v_r[T_{e0}'\Gamma_{1e}+(T_{e0}n_0'/n_0+c_eT_{e0}')\Gamma_{2e}]+D_ek_\perp^2e\Gamma_{2e}}{-i\tilde\omega+\delta_{\Theta_e}}\,\Phi,\\
+N&=\frac{-v_r[n_0'\Gamma_1+(n_0/T_{i0})T_{i0}'\Gamma_2]}{-i\tilde\omega+\delta_N}\,\Phi,\qquad
+\Theta=\frac{-v_r[T_{i0}'\Gamma_1+(T_{i0}n_0'/n_0+c\,T_{i0}')\Gamma_2]}{-i\tilde\omega+\delta_\Theta}\,\Phi ,
+\end{aligned}
+\]
+
+and quasi-neutrality gives \(\hat\Phi_l=\chi_l\hat N_{e,l}\) mode by mode.
+What remains is one linear system for \((N_e,u,T,q)_l\) with \(4\times4\)
+blocks that couple \(l\) to \(l\pm1\) only (block tridiagonal with the
+cyclic corner). The constant \(B_r\) drives \(l=0\). The system is
+assembled in the scaled units of LG1 and solved densely; the banded
+solve is an optimisation that is not part of this stage. For
+\(\delta_f=0\) the result equals LG1, which eliminates the electron
+moments point by point in \(x\) instead.
+
+**Classical diffusivity.** \(D_e=\rho_e^2\nu=T_{e0}m_e\nu/(eB_0)^2\) with
+the \(\nu\) of the surface is provided as a function; the value is an
+input of the response.
+
+**Matching.** Constant-\(\psi\): with \(B_x=ik_s\psi\) and
+\(\nabla^2A=-\mu_0J_\parallel\), the layer has
+\(\Delta_{\rm layer}=[\psi']/\psi_s=-i\mu_0k_sI_c/B_s\) with
+\(I_c=\int_{|x|\le L/2}J_\parallel dx\) (the second resonance of the
+periodised \(k_\parallel\) at \(|x|=L\) is outside). The outer solution
+is represented by one number \(\Delta'_0<0\) and the field \(B_{\rm
+full}\) it would give at the surface without a layer current:
+\(\Delta'_0(\psi_s-\psi_{\rm full})=\Delta_{\rm layer}\psi_s\), so
+
+\[
+S=\frac{B_s}{B_{\rm full}}=\frac{\Delta'_0}{\Delta'_0-\Delta_{\rm layer}} .
+\]
+
+\(\Delta_{\rm layer}\) and \(S\) are a generated leaf. \(n\) is a multiple
+of 4 so that \(|x|=L/2\) is a grid point. The source of \(\Delta'_0\) (an
+outer solution of the response lane) is not part of this stage.
+
+**Tests** (`test_layer_gyrofluid_shielding`, reference surface):
+
+| Check | Bound |
+|---|---|
+| no transport terms: \(\Phi\), \(J_\parallel\) equal LG1 (\(n=256\), \(\lambda=0.95\) and \(-2.4\)) | \(10^{-9}\) |
+| no shear (\(k_\parallel'=0\)): \(J_\parallel=-en_0u_0\) constant, \(u_0\) from Ohm's law with \(\nu-i\tilde\omega+(D_e+D_\perp)k_s^2\); \(\Phi=0\) | \(10^{-13}\) |
+| residual of the four moment equations and of quasi-neutrality in real space, operators by an independent Fourier sum, \(k_\parallel(x)\) as a product, with \(D_e\) and \(D_\perp\) on all moments | \(10^{-9}\) |
+| the same with \(D_\perp\) on a subset (ions only; \(N_e\) only) | \(10^{-9}\) |
+| \(D_e\) of the reference surface | \(3.2903\times10^{-4}\) m\(^2\)/s |
+| matching: \(I_c=0\) gives \(S=1\); \(B_s(\Delta'_0-\Delta_{\rm layer})=\Delta'_0B_{\rm full}\); tangent against differences | \(10^{-14}\); \(10^{-7}\) |
+| regression (prototype, \(\Delta'_0=-2|k_s|\), \(\lambda=0.95\) and 0.5): \(I_c\) and \(S\) for \(D_e\); \(D_\perp=10^{-3}\), \(10^{-2}\) on all; both; \(D_\perp=10^{-2}\) on \(N_e\) only | \(10^{-5}\) (\(n=256\)) |
+| the same without transport terms and with \(D_\perp=10^{-2}\) on the ions only (the prototype drops radial modes above \(n/3\)) | \(10^{-4}\) (\(n=512\)) |
+| depth \(|I_c|(0.95)/|I_c|(0.5)\): below 0.45 without transport, 0.5 to 0.7 with \(D_e\), above 1 with \(D_\perp=10^{-2}\) m\(^2\)/s on all | value |
+| negative diffusivity, \(n\) not a multiple of 4 in the matching, \(\Delta'_0=0\) | status |
+
 ## Derivatives and certification
 
 Local leaves (closure functions, moment coupling, ledger terms) are
