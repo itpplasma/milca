@@ -18,6 +18,10 @@ program test_layer_gyrofluid_steady
     integer :: failures
 
     failures = 0
+    if (command_argument_count() > 0) then
+        call single_case()
+        stop
+    end if
     call quadratic_residual()
     call unperturbed()
     call linear_limit()
@@ -458,6 +462,34 @@ contains
         call lg_steady_zero(bad, state, status)
         call lg_steady_solve_matched(s, w, (1e-7_dp, 0.0_dp), -24.0_dp, bad, state, bs, status, steps, res)
         call check_status('matching, n not a multiple of 4', status, LG_BAD_INPUT)
+    end subroutine
+
+    !> Arguments n, harmonics, lambda, B_full [T]: matched state on the
+    !> reference surface with Delta'_0 = -2 |k_s|, D_e and D_a = 1 m^2/s.
+    subroutine single_case()
+        type(lg_surface_t) :: s
+        type(lg_steady_options_t) :: o
+        type(lg_steady_state_t) :: state
+        character(64) :: arg
+        real(dp) :: lam, b_full, res
+        complex(dp) :: bs
+        integer :: n, harmonics, status, steps, clock0, clock1, rate
+
+        call get_command_argument(1, arg); read (arg, *) n
+        call get_command_argument(2, arg); read (arg, *) harmonics
+        call get_command_argument(3, arg); read (arg, *) lam
+        call get_command_argument(4, arg); read (arg, *) b_full
+        s = surface()
+        o = options(s, n, harmonics, 1.0_dp, 1.0_dp)
+        call lg_steady_zero(o, state, status)
+        call system_clock(clock0, rate)
+        call lg_steady_solve_matched(s, lam*drift_n(s), cmplx(b_full, 0.0_dp, dp), -2*abs(s%ks), o, state, &
+                                     bs, status, steps, res)
+        call system_clock(clock1)
+        write (*, '(a,i0,a,i0,a,f6.3,a,es10.3,a,i0,a,i0,a,es9.2,a,2es19.11,a,es12.5,a,f8.1,a)') &
+            'n ', n, ' H ', harmonics, ' lambda ', lam, ' B_full ', b_full, ' status ', status, ' steps ', steps, &
+            ' residual ', res, ' S ', bs/b_full, ' dNe/dn ', lg_steady_mean_gradient(o, state, ne)/s%dn, &
+            ' wall ', real(clock1 - clock0, dp)/rate, ' s'
     end subroutine
 
     subroutine check(label, value, bound)
