@@ -1,6 +1,6 @@
 # Gyrofluid layer response (docs/layer-gyrofluid.md).
 target_sources(milca_continuum PRIVATE src/generated/milca_layer_gyrofluid_leaves.f90
-    src/continuum/layer_gyrofluid_closure.f90)
+    src/continuum/layer_gyrofluid_closure.f90 src/continuum/layer_gyrofluid_linear.f90)
 set_source_files_properties(src/generated/milca_layer_gyrofluid_leaves.f90
     PROPERTIES COMPILE_OPTIONS "-Wno-unused-dummy-argument")
 if(MILCA_FORTSYM_BUILD)
@@ -22,3 +22,10 @@ add_test(NAME layer_gyrofluid_closure COMMAND test_layer_gyrofluid_closure)
 set_tests_properties(layer_gyrofluid_closure PROPERTIES TIMEOUT 60)
 milca_test_labels(layer_gyrofluid_closure fast CLASSES continuum
     TARGETS test_layer_gyrofluid_closure)
+
+add_executable(test_layer_gyrofluid_linear test/test_layer_gyrofluid_linear.f90)
+target_link_libraries(test_layer_gyrofluid_linear PRIVATE milca_continuum)
+add_test(NAME layer_gyrofluid_linear COMMAND test_layer_gyrofluid_linear)
+set_tests_properties(layer_gyrofluid_linear PROPERTIES TIMEOUT 120)
+milca_test_labels(layer_gyrofluid_linear fast CLASSES continuum
+    TARGETS test_layer_gyrofluid_linear)

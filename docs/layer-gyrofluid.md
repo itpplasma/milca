@@ -277,6 +277,7 @@ ik_\parallel T_{e0}N_e+m_en_0(\nu-i\tilde\omega)u+ik_\parallel n_0T
 \(J_\parallel=-en_0u\), and
 \(\Theta_e=v_r[T_{e0}'\Gamma_{1e}+(T_{e0}n_0'/n_0+c_eT_{e0}')\Gamma_{2e}]\Phi/(i\tilde\omega)\).
 The coefficients of this \(4\times4\) system are a generated leaf; it is
+scaled to frequencies (units \(n_0\), \(v_{Te}\), \(T_{e0}\), \(n_0T_{e0}v_{Te}\)) and
 solved at each \(x\) for the four sources \(\beta_r\), \(\phi_e\) in the
 force, \(\phi_e\) in the convection, \(\Omega_e\).
 
@@ -308,10 +309,10 @@ m\(^{-3}\), \(T_{e0}=T_{i0}=750\) eV, \(B_0=1.8\) T,
 | \(k_\parallel=0\): \(N_e=v_r[n_0'\phi_e+(n_0/T_{e0})T_{e0}'\Omega_e]/(i\tilde\omega)\) and \(J_\parallel\) from Ohm's law alone | \(10^{-13}\) |
 | residual of quasi-neutrality with the solution, operators applied by an independent discrete Fourier sum | \(10^{-9}\) of the largest term |
 | \(\Phi\) odd and \(J_\parallel\) even in \(x\) | \(10^{-8}\) |
-| linearity in the sources; \(I_\parallel(-\tilde\omega,-k_s)\) and the conjugate symmetry | \(10^{-10}\) |
+| conjugate symmetry: \(\tilde\omega\to-\tilde\omega\), \(k_s\to-k_s\), \(k_\parallel'\to-k_\parallel'\) conjugates \(\Phi\) and \(J_\parallel\) | \(10^{-10}\) |
 | regression: \(I_\parallel\) and \(\Phi(2.5\ \mathrm{mm})\) at \(n=512\), \(\lambda=0.5,\,0.95,\,1.5,\,-2.4\), numbers of the prototype | \(10^{-6}\) |
 | \(n=512\) against \(n=1024\) at \(\lambda=0.95\) | \(10^{-5}\) |
-| \(|I_\parallel|\) has a minimum for \(0.8<\lambda<1.1\) | location |
+| \(|I_\parallel|\) has a minimum for \(0.8<\lambda<1.1\), below 0.4 of its value at \(\lambda=0.6\) | location, depth |
 | bad input and \(\tilde\omega=0\) return their status | status |
 
 The comparison with the kinetic layer (LG-G6) is a separate test that
