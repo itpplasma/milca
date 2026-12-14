@@ -1,5 +1,8 @@
 # milca agent instructions
 
+The [engineering principles](https://github.com/lazy-fortran/.github/blob/main/PRINCIPLES.md)
+apply. The rules below are more specific and take precedence.
+
 ## Read before changing the project
 
 ROADMAP.md is the sole **active priority list**: do not implement the capability
