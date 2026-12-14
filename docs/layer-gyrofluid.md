@@ -159,16 +159,19 @@ Each is a separate, default-off option with its own ledger term.
 | LG0 | ion closure: shared-pole \(\Gamma_0,\Gamma_1,\Gamma_2\), electron operators | functions of \(b\) |
 | LG1 | linear layer response: current per unit \(B_r\) against \(\lambda\) | slab, constant \(B_r\), periodised \(k_\parallel\) |
 | LG2 | linear shielding factor with matching to an outer solution, classical and \(D_\perp\) terms | slab with \(\Delta'_0\) |
-| LG3 | time-dependent single-helicity model with prescribed \(A\): energy ledger, linear limit recovered | \(x\) periodised, \(y\) periodic |
-| LG4 | matching, mean diffusion, settled finite-island states | as LG3 |
+| LG3 | nonlinear state that is static in the laboratory frame, at a prescribed field \(B_s\): Newton's method with the full Jacobian | \(x\) periodised, \(y\) harmonics of \(k_s\) |
+| LG4 | the same matched to an outer solution; stability of the state; energy ledger | as LG3 |
 
-LG3 uses `milca_drift_spectral` and the time integration pattern of stage
-DA. Each stage is specified in detail in this document before its code.
-The prototype additionally uses an absorbing region, a diffusion of
-\(\Theta_e\), an inertia factor of the mean flow and a damping of the
-time-dependent part of the harmonics; these are numerical or modelling
-devices that are reviewed, and either derived or replaced, in the stage
-that needs them (LG3, LG4). They are not part of the model above.
+Each stage is specified in detail in this document before its code.
+There is no time integration: the equations have growing free modes at
+the resonant surface in every setting that was examined, so that a time
+integration settles only with an added damping of the time-dependent
+part, which selects the static state without showing that it is stable.
+LG3 solves for the static state directly; its stability is a separate
+output (LG4). Of the other devices of the prototype, the diffusion of
+\(\Theta_e\) is dropped (the classical term replaces it), the absorbing
+region is a declared numerical option of LG3, and the inertia factor of
+the mean flow is an input of LG3 with default 1.
 
 ## Gates
 
@@ -188,8 +191,8 @@ limits and the kinetic layer.
 | LG-G6 | linear current against the kinetic layer (KL) on the reference surface | ion side within 1.2 % (complex); electron side within 20 % |
 | LG-G7 | classical terms: gyro-average of the operator equals \(C_0[h]-\nu k^2\rho^2h\); energy rate negative | \(10^{-11}\); \(10^{-16}\) |
 | LG-G8 | \(D_\perp\): mean untouched, rate \(-D_\perp k^2f\), energy rate negative | \(10^{-16}\) |
-| LG-G9 | time-dependent run at small amplitude recovers the linear shielding factor | \(10^{-5}\) |
-| LG-G10 | settled finite-amplitude state independent of radial resolution, harmonics and time step | \(10^{-3}\) up to 80 mG; open above |
+| LG-G9 | static state at small amplitude: first harmonic equals the linear response of LG2, second harmonic and mean change scale with \(B_s^2\) | \(10^{-6}\); 1 % |
+| LG-G10 | static finite-amplitude state independent of radial resolution and number of harmonics | \(10^{-3}\) up to 80 mG; open above |
 
 Known limits of the reference: the electron-side minimum is 7 to 10 %
 shallower than the kinetic one and not converged with the box; for
@@ -415,6 +418,79 @@ outer solution of the response lane) is not part of this stage.
 | depth \(|I_c|(0.95)/|I_c|(0.5)\): below 0.45 without transport, 0.5 to 0.7 with \(D_e\), above 1 with \(D_\perp=10^{-2}\) m\(^2\)/s on all | value |
 | negative diffusivity, \(n\) not a multiple of 4 in the matching, \(\Delta'_0=0\) | status |
 
+## Stage LG3: static nonlinear state at a prescribed field
+
+Module `milca_layer_gyrofluid_steady`.
+
+**Problem.** Fields \(f(x,y)=\sum_{h=-H}^{H}F_h(x)e^{ihk_sy}\),
+\(F_{-h}=F_h^*\), for the seven moments, each \(F_h\) on the window of LG1
+in the basis \(\exp(ik_lx)\), \(|l|\le K\), \(3K\le n-1\). The equilibrium
+potential \(\phi_0'=-\tilde\omega B_0/k_s\) carries the rotation, the
+background gradients are those of the surface, \(A_0'(x)\) is the
+periodised shear of LG1 and the perturbation field is
+\(B_x=\mathrm{Re}(B_se^{ik_sy})\) with a prescribed complex \(B_s\). The
+state is static in this frame: the model equations with \(\partial_t=0\)
+and the terms below, projected on the retained \((l,h)\). The quadratic
+terms are evaluated on \(n\times(3H+1)\) points, which makes the
+projection exact.
+
+**Terms beyond the model section.** Classical term (\(D_e\)) on all
+harmonics and \(D_\perp\) on \(h\ne0\) as in LG2. On the \(y\)-average
+(\(h=0\)): \(D_a\partial_x^2\) on \(N_e,T,\Theta_e,N,\Theta\) and
+\(D_{a\parallel}\partial_x^2\) on \(u,q\); the separate viscosity is not
+part of this stage. Inertia factor \(M\ge1\): for \(h=0\) the term
+\((M-1)(en_0/T_{i0})b\) is added to the quasi-neutrality operator (fluid
+polarization of a flow that is \(M\) times heavier than the \(E\times B\)
+flow; \(M=(B/B_\theta)^2\) corresponds to the QL-Balance code of KAMEL
+for the balance equations of H14, where the change of the radial electric
+field is carried by toroidal rotation; this was checked in that code, not
+in the paper). Default \(M=1\).
+
+**Absorbing region (numerical option).** \(-\sigma(x)f\) on all moments
+and harmonics, \(\sigma=0\) for \(|x|\le x_0\) rising as
+\(v^3(10-15v+6v^2)\), \(v=(|x|-x_0)/(L-x_0)\), to \(\sigma_{\max}\) at
+the second resonance \(|x|=L\). It removes the mirror layer of the
+periodised shear. Default off. Without it the \(y\)-average at \(l=0\)
+has no equation of its own (the moments are conserved) and is set to
+zero.
+
+**Solution.** Unknowns: the real and imaginary parts of the retained
+coefficients (\(h=0\): \(l\ge0\) only), in the units of LG1. Newton's
+method with the full Jacobian, solved densely; the step is halved until
+the residual norm falls. The Jacobian is exact: its columns are the
+tangent of the residual, with the pointwise quadratic terms as a
+generated leaf (`gyrofluid_static_rates`, primal and JVP). Convergence:
+\(|\delta x|\le\) tolerance \(\times|x|\). Size: \(7(2K+1)(2H+1)-7K\)
+real unknowns, e.g. 20 000 for \(n=256\), \(H=8\) (3 GB). An iterative
+solve with a preconditioner that is block diagonal or block tridiagonal
+in \(h\) was tried in the prototype and stalls for islands wider than
+about 1.5 mm in the target case; it is not used.
+
+**Outputs.** The harmonics \(A_h(x)\) with
+\(f=\mathrm{Re}\sum_{h\ge0}A_he^{ihk_sy}\); the layer current
+\(-en_0\int A_1[u]\,dx\) over a width; the gradient of the \(y\)-average
+of a moment.
+
+**Tests** (`test_layer_gyrofluid_steady`, reference surface, \(L=20\)
+mm):
+
+| Check | Bound |
+|---|---|
+| residual is quadratic: \(R(a+v)-R(a)-J(a)v=R(v)-R(0)-J(0)v\) for random \(a,v\) | \(10^{-12}\) |
+| \(J(a)v\) against central differences of \(R\) | \(10^{-7}\) |
+| \(B_s=0\): the unperturbed state is a solution | exact |
+| small amplitude (\(B_s=10^{-12}\) T, \(n=64\), \(H=2\), wide layer with \(D_\perp=10^{-2}\) m\(^2\)/s): \(J_\parallel\), \(N_e\), \(T\), \(q\) of the first harmonic equal LG2 (which retains all \(n\) radial modes) | \(10^{-6}\) |
+| second harmonic and mean gradient scale with \(B_s^2\) between \(B_s=10^{-9}\) and \(2\times10^{-9}\) T | 1 % |
+| the solution has residual below \(10^{-9}\) of \(|R(0)|\); second solve from the solution takes one step | status |
+| regression (prototype, exact Newton; \(\lambda=0.95\), \(n=64\), \(D_e\), \(D_a=D_{a\parallel}=1\) m\(^2\)/s): layer currents over 5 mm and \(L/2\), mean gradients, harmonics 1 and 2 of \(u\) at \(B_s=10^{-6}\) T (\(H=2\)) and \(2\times10^{-6}\) T (\(H=4\)) | \(10^{-7}\) |
+| the same with absorbing region, \(M=98.5\) and \(D_\perp=10^{-3}\); and at \(\lambda=0.5\) with \(D_a=0.3\), \(D_{a\parallel}=0.1\) | \(10^{-7}\) |
+| parity: \(A_h[u](-x)=(-1)^{h+1}A_h[u](x)\) | \(10^{-9}\) |
+| invalid input; iteration limit reached | status |
+
+The regression numbers come from an independent implementation
+(finite-difference Jacobian) of the same equations; the independent
+oracle is the linear limit against LG2.
+
 ## Derivatives and certification
 
 Local leaves (closure functions, moment coupling, ledger terms) are
@@ -431,6 +507,9 @@ yet. Results at island widths comparable to the box are not accepted.
 
 ## Sources
 
+- **H14:** Heyn et al., Nucl. Fusion 54, 064005 (2014),
+  [10.1088/0029-5515/54/6/064005](https://doi.org/10.1088/0029-5515/54/6/064005).
+  Quasilinear balance equations.
 - **S10:** Scott, Phys. Plasmas 17, 102306 (2010),
   [10.1063/1.3484219](https://doi.org/10.1063/1.3484219). Energy-conserving
   gyrofluid form, pairing of potentials and moments.
