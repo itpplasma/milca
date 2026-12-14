@@ -335,8 +335,12 @@ of 0.05) with the same value within 0.1 %. The kinetic current at
 \(3\times10^2\) to \(10^4\) s\(^{-1}\) (the gyrofluid ions have neither
 collisions nor parallel motion). The electron-side difference does not
 change with the radial resolution (\(\lambda=-2.4\) and \(-0.75\) at 513
-harmonics); its dependence on the window width is not checked and its
-origin is open.
+harmonics). On a window twice as wide (\(L=40\) mm) the ion side is
+unchanged (0.4 % at \(\lambda=0.95\), 0.2 % at 1.5) and the difference at
+\(\lambda=-2.4\) stays (6 %, \(9^\circ\)); at \(\lambda=-0.75\) the
+gyrofluid current itself changes by 40 % and the kinetic one by 6 %, so
+neither is a window-independent value there. The origin of the
+electron-side difference is open.
 
 ## Derivatives and certification
 
