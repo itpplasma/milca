@@ -1,0 +1,230 @@
+# Gyrofluid layer response at one rational surface (LG)
+
+A seven-moment gyrofluid model of the layer around one rational surface,
+linear and nonlinear, driven by a resonant magnetic perturbation. It is the
+sheared-slab step 2a of [drift-turbulence.md](drift-turbulence.md) with
+gyrofluid ions and electrons, parallel electron temperature and heat flux,
+and it is the nonlinear continuation of the linear fluid response of
+[response-cylinder.md](response-cylinder.md). Its linear limit is compared
+with the kinetic layer of
+[kinetic-layer-response.md](kinetic-layer-response.md).
+
+Questions it answers at one surface: how the shielding current and the
+shielding factor depend on the \(E\times B\) rotation, whether the minimum
+of the shielding current at the ion resonance survives finite island width,
+classical perpendicular collisions and anomalous transport, and how the
+mean profiles and the mean flow change.
+
+Status: specification. A Python prototype of every stage below exists
+outside this repository (our own code); it is the source of the reference
+numbers quoted under Gates and is not part of MILCA. No Fortran yet.
+
+## Conventions
+
+SI. Slab at the rational surface \(r_s\): \(x=r-r_s\), \(y\) the helical
+angle direction with wave number \(k_s=m/r_s\), \(B_0\) along \(z\).
+\([f,g]=\partial_xf\,\partial_yg-\partial_yf\,\partial_xg\). Single
+helicity: all fields depend on \(x\), \(y\) and \(t\). Fields are totals,
+equilibrium included. \(A\) is the parallel vector potential,
+\(\nabla_\parallel f=-[A,f]/B_0\), and the equilibrium \(A_0(x)\) carries
+the magnetic shear, \(k_\parallel=k_\parallel'x\). The rotation is varied by
+\(\lambda\), the \(E\times B\) frequency in units of the measured one.
+
+## Model
+
+Ions (charge \(e\), temperature \(T_{i0}\)): gyrocentre density \(N\) and
+perpendicular temperature \(\Theta\). Electrons: gyrocentre density
+\(N_e\), parallel velocity \(u\), parallel temperature \(T\), parallel heat
+flux \(q\), perpendicular temperature \(\Theta_e\). With
+\(b=-\rho_i^2\nabla^2\), \(b_e=-\rho_e^2\nabla^2\),
+\(\phi_G=\Gamma_1\phi\), \(\Omega_G=\Gamma_2\phi\),
+\(\phi_e=\Gamma_{1e}\phi\), \(\Omega_e=\Gamma_{2e}\phi\) and
+\(d_s/dt=\partial_t+[\phi_s,\cdot]/B_0\),
+
+\[
+\begin{aligned}
+d_GN/dt+(n_0/T_{i0})[\Omega_G,\Theta]/B_0&=0,\\
+d_G\Theta/dt+(T_{i0}/n_0)[\Omega_G,N]/B_0+c\,[\Omega_G,\Theta]/B_0&=0,\\
+d_eN_e/dt+(n_0/T_{e0})[\Omega_e,\Theta_e]/B_0+n_0\nabla_\parallel u&=0,\\
+d_e\Theta_e/dt+(T_{e0}/n_0)[\Omega_e,N_e]/B_0+c_e[\Omega_e,\Theta_e]/B_0&=0,\\
+m_en_0\,d_eu/dt&=en_0(\nabla_\parallel\phi_e+\partial_tA)
+-\nabla_\parallel(T_{e0}N_e+n_0T)-m_en_0\nu u,\\
+n_0\,d_eT/dt+2n_0T_{e0}\nabla_\parallel u+\nabla_\parallel q&=0,\\
+d_eq/dt&=-3(n_0T_{e0}/m_e)\nabla_\parallel T-3\nu q .
+\end{aligned}
+\]
+
+Quasi-neutrality and Ampère's law:
+
+\[
+\Gamma_1N+\frac{n_0}{T_{i0}}\Gamma_2\Theta-\frac{en_0}{T_{i0}}(1-\Gamma_0)\phi
++\frac{\varepsilon_0}{e}\nabla^2\phi
+=\Gamma_{1e}N_e+\frac{n_0}{T_{e0}}\Gamma_{2e}\Theta_e
++\frac{en_0}{T_{e0}}(1-\Gamma_{0e})\phi,
+\qquad \nabla^2A=\mu_0en_0u .
+\]
+
+The form follows S10: the potential enters each species only through
+\(\phi_s\) paired with the density and \(\Omega_s\) paired with the
+perpendicular temperature, which gives an energy theorem for any Hermitian
+\(\Gamma_0,\Gamma_1,\Gamma_2\). \(A\) is not gyro-averaged (as in W09).
+The parallel electron moments are those of the closure F3 of
+[response-cylinder.md](response-cylinder.md), to which the electron
+equations reduce for \(b_e\to0\) in the linear limit.
+
+**Electron operators.** \(\Gamma_{0e}=(1+b_e)^{-1}\),
+\(\Gamma_{1e}=(1+b_e/2)^{-1}\),
+\(\Gamma_{2e}=-(b_e/2)(1+b_e/2)^{-2}\), \(c_e=2\).
+
+**Ion closure.** \(c=1\). \(\Gamma_0,\Gamma_1,\Gamma_2\) are sums
+\(\sum_ja_j/(1+b/p_j)\) on one shared set of real positive poles, so that
+they are applied in real space by Helmholtz solves. \(\Gamma_1,\Gamma_2\)
+are fitted to the solution of
+
+\[
+\Gamma_1^2+\Gamma_2^2=\Gamma_0^{\rm kin}(b),\qquad
+-\Gamma_2(2\Gamma_1+c\,\Gamma_2)=b\,(\Gamma_0^{\rm kin}-\Gamma_1^{\rm kin})(b),
+\]
+
+on the branch through \(\Gamma_1=1,\Gamma_2=0\) at \(b=0\), with
+\(\Gamma_n^{\rm kin}=e^{-b}I_n(b)\). The left-hand sides are the functions
+\(f_n\) and \(f_T\) that multiply the density-gradient and
+temperature-gradient drift frequencies in the ion charge response at
+\(k_\parallel=0\); the closure therefore has the kinetic ion response there
+at any \(b\). Real solutions need
+\(f_T/f_n\le(1+c^2/4)^{1/2}-c/2\); the kinetic ratio peaks at 0.609, which
+excludes \(c=2\) (bound 0.414) and admits \(c=1\) (0.618). The Padé pair of
+S10 loses both functions at \(b\gg1\), where the ion resonance of the
+target cases lies (\(b\) about 60 at the layer scale).
+
+**Not included.** Parallel ion flow and ion sound, perpendicular
+resistivity, cylinder curvature within the layer, equilibrium current
+gradient beyond \(A_0(x)\), parallel coupling and collisional relaxation of
+\(\Theta_e\) to \(T\), ion--ion collisions, trapped particles.
+
+## Energy
+
+For constant \(n_0,T_{e0},T_{i0}\):
+
+\[
+\begin{aligned}
+E=\int\Big[&\frac{T_{e0}N_e^2}{2n_0}+\frac{n_0\Theta_e^2}{2T_{e0}}
++\frac{n_0T^2}{4T_{e0}}+\frac{m_en_0u^2}{2}+\frac{m_eq^2}{12n_0T_{e0}^2}
++\frac{T_{i0}N^2}{2n_0}+\frac{n_0\Theta^2}{2T_{i0}}\\
+&+\frac{e^2n_0}{2T_{i0}}\phi(1-\Gamma_0)\phi
++\frac{e^2n_0}{2T_{e0}}\phi(1-\Gamma_{0e})\phi
++\frac{\varepsilon_0}{2}|\nabla\phi|^2+\frac{|\nabla A|^2}{2\mu_0}\Big]dV,
+\end{aligned}
+\]
+
+\[
+\frac{dE}{dt}=-\int\Big[m_en_0\nu u^2+\frac{m_e\nu q^2}{2n_0T_{e0}^2}\Big]dV
++G+W ,
+\]
+
+with \(G\) the gradient drive for perturbations about background gradients
+and \(W\) the work of the imposed field. Every added term below states its
+contribution to this ledger.
+
+## Collisional and transport terms
+
+Each is a separate, default-off option with its own ledger term.
+
+- **Classical perpendicular collisions.** The rates \(\nu\) on \(u\) and
+  \(3\nu\) on \(q\) belong to an operator that scatters the parallel
+  velocity only. A Lenard--Bernstein operator in all velocity components
+  (LB58, D64), gyro-averaged at fixed gyrocentre, adds
+  \(-\nu k_\perp^2\rho_e^2\) on the non-adiabatic part of each electron
+  moment: with \(D_e=\rho_e^2\nu\),
+  \(\partial_tN_e\ni D_e\nabla^2(N_e-(en_0/T_{e0})\phi_e)\),
+  \(\partial_t\Theta_e\ni D_e\nabla^2(\Theta_e-e\Omega_e)\),
+  \(\partial_t(u,T,q)\ni D_e\nabla^2(u,T,q)\). The energy rate is negative
+  definite. The value of \(\nu\) in \(D_e\) is an input; the friction rate
+  of B65 is 0.22 of the sum \(\nu_{ee}+\nu_{ei}\) used in the parallel
+  moments of the target cases.
+- **Anomalous diffusion of the mean.** \(D_a\,\partial_x^2\) on the
+  \(y\)-average of all seven moments, with an optional separate viscosity
+  \(\mu\) on the \(y\)-averaged polarization charge. Against fixed mean
+  gradients it is the profile source. It does not enter the linear
+  response.
+- **Diffusion of the perturbation.** \(-D_\perp k^2\) on the harmonics
+  \(k_y\ne0\) of a declared set of moments. It abandons the split in which
+  anomalous transport acts on the background only; its use on scales below
+  the turbulence correlation length is an assumption that the output names.
+
+## Stages
+
+| Stage | Content | Geometry |
+|---|---|---|
+| LG0 | ion closure: shared-pole \(\Gamma_0,\Gamma_1,\Gamma_2\), electron operators | functions of \(b\) |
+| LG1 | linear layer response: current per unit \(B_r\) against \(\lambda\) | slab, constant \(B_r\), periodised \(k_\parallel\) |
+| LG2 | linear shielding factor with matching to an outer solution, classical and \(D_\perp\) terms | slab with \(\Delta'_0\) |
+| LG3 | time-dependent single-helicity model with prescribed \(A\): energy ledger, linear limit recovered | \(x\) periodised, \(y\) periodic |
+| LG4 | matching, mean diffusion, settled finite-island states | as LG3 |
+
+LG3 uses `milca_drift_spectral` and the time integration pattern of stage
+DA. Each stage is specified in detail in this document before its code.
+The prototype additionally uses an absorbing region, a diffusion of
+\(\Theta_e\), an inertia factor of the mean flow and a damping of the
+time-dependent part of the harmonics; these are numerical or modelling
+devices that are reviewed, and either derived or replaced, in the stage
+that needs them (LG3, LG4). They are not part of the model above.
+
+## Gates
+
+Reference numbers are from the prototype for one experimental case.
+They are regression anchors, not independent oracles; the independent
+oracles are the analytic limits and the kinetic layer.
+
+| Gate | Statement | Reference |
+|---|---|---|
+| LG-G1 | shared-pole operators against \(\Gamma_n^{\rm kin}\): \(1-\Gamma_0\), \(f_n\), \(f_T\) for \(b\le100\) | 1.0 %, 1.8 %, 3.5 % |
+| LG-G2 | small-\(b\) limits \(\Gamma_0=1-b\), \(\Gamma_1=1-b/2\), \(\Gamma_2=-b/2\); no sign change for \(b\le10^4\) | exact to fit precision |
+| LG-G3 | energy identity for random states, with and without \(\nu\) and gradients | residual \(10^{-15}\) of the largest term |
+| LG-G4 | reduction \(b_e\to0\): closed form against a direct solve of the moment equations | \(4\times10^{-11}\) |
+| LG-G5 | electron charge response at \(k_\parallel=0\) to first order in \(b_e\): \((en_0/T_{e0})\phi\,[\omega_{*n,e}/\tilde\omega+b_e(\tilde\omega-\omega_{de})/\tilde\omega]\) | analytic |
+| LG-G6 | linear current against the kinetic layer (KL) for \(0.8\le\lambda\le2\) | 0.995 to 1.018; minimum at \(\lambda=0.95\), depth 1.01 of the kinetic one |
+| LG-G7 | classical terms: gyro-average of the operator equals \(C_0[h]-\nu k^2\rho^2h\); energy rate negative | \(10^{-11}\); \(10^{-16}\) |
+| LG-G8 | \(D_\perp\): mean untouched, rate \(-D_\perp k^2f\), energy rate negative | \(10^{-16}\) |
+| LG-G9 | time-dependent run at small amplitude recovers the linear shielding factor | \(10^{-5}\) |
+| LG-G10 | settled finite-amplitude state independent of radial resolution, harmonics and time step | \(10^{-3}\) up to 80 mG; open above |
+
+Known limits of the reference: the electron-side minimum is 7 to 10 %
+shallower than the kinetic one and not converged with the box; for
+\(-1\le\lambda\le0.5\) the current changes by 30 to 60 % with the box.
+
+## Derivatives and certification
+
+Local leaves (closure functions, moment coupling, ledger terms) are
+FortSym-generated with primal, JVP and VJP. The linear response carries its
+residual. Settled nonlinear states carry the residual of the steady
+equations and the measured dependence on resolution; no deterministic
+enclosure is claimed.
+
+## Model limits
+
+One rational surface, slab, single helicity. Constant-\(\psi\) matching to
+an outer solution. Islands wider than \(\rho_i\) have no kinetic reference
+yet. Results at island widths comparable to the box are not accepted.
+
+## Sources
+
+- **S10:** Scott, Phys. Plasmas 17, 102306 (2010),
+  [10.1063/1.3484219](https://doi.org/10.1063/1.3484219). Energy-conserving
+  gyrofluid form, pairing of potentials and moments.
+- **W09:** Waelbroeck, Hazeltine and Morrison, Phys. Plasmas 16, 032109
+  (2009), [10.1063/1.3087972](https://doi.org/10.1063/1.3087972).
+  Electromagnetic gyrofluid model, \(A\) not gyro-averaged.
+- **LB58:** Lenard and Bernstein, Phys. Rev. 112, 1456 (1958),
+  [10.1103/PhysRev.112.1456](https://doi.org/10.1103/PhysRev.112.1456).
+- **D64:** Dougherty, Phys. Fluids 7, 1788 (1964),
+  [10.1063/1.2746779](https://doi.org/10.1063/1.2746779).
+- **B65:** Braginskii, Transport processes in a plasma, in Reviews of
+  Plasma Physics 1, ed. Leontovich (Consultants Bureau, New York, 1965), 205.
+- **M23:** Markl, Ulbl, Albert et al., Nucl. Fusion 63, 126007 (2023),
+  [10.1088/1741-4326/acf20c](https://doi.org/10.1088/1741-4326/acf20c).
+- **M26:** Markl, Kasilov and Albert, J. Plasma Phys. (2026),
+  [10.1017/S0022377826102591](https://doi.org/10.1017/S0022377826102591).
+- KAMEL, [itpplasma/KAMEL](https://github.com/itpplasma/KAMEL) commit
+  07c5e05f, MIT licence: collision frequencies and the collision operator
+  of KIM (parallel velocity only), comparator for the linear limit.
