@@ -8,7 +8,9 @@
 !> equilibrium potential carries the rotation. The quadratic terms are
 !> evaluated on n x (3H + 1) points, which makes their projection on the
 !> retained (l, h) exact. Newton's method with the full Jacobian; its
-!> columns are the exact tangent of the residual.
+!> columns are the exact tangent of the residual. Stage LG4: the field B_s
+!> matched to an outer solution, and the growth rates of perturbations of
+!> a state.
 module milca_layer_gyrofluid_steady
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_species, only: qe => elementary_charge_si
@@ -24,6 +26,7 @@ module milca_layer_gyrofluid_steady
     private
     public :: lg_steady_options_t, lg_steady_state_t, LG_NOT_CONVERGED
     public :: lg_steady_zero, lg_steady_residual, lg_steady_tangent, lg_steady_solve
+    public :: lg_steady_solve_matched, lg_steady_growth
     public :: lg_steady_harmonic, lg_steady_current, lg_steady_mean_gradient, lg_steady_mean_flow
 
     integer, parameter :: LG_NOT_CONVERGED = 3
@@ -70,6 +73,14 @@ module milca_layer_gyrofluid_steady
     end type
 
     interface
+        subroutine dgeev(jobvl, jobvr, n, a, lda, wr, wi, vl, ldvl, vr, ldvr, work, lwork, info)
+            import :: dp
+            character, intent(in) :: jobvl, jobvr
+            integer, intent(in) :: n, lda, ldvl, ldvr, lwork
+            real(dp), intent(inout) :: a(lda, *)
+            real(dp), intent(out) :: wr(*), wi(*), vl(ldvl, *), vr(ldvr, *), work(*)
+            integer, intent(out) :: info
+        end subroutine
         subroutine dgesv(n, nrhs, a, lda, ipiv, b, ldb, info)
             import :: dp
             integer, intent(in) :: n, nrhs, lda, ldb
@@ -334,12 +345,18 @@ contains
         end do
     end subroutine
 
-    subroutine rates_tangent(w, d, t, out)
+    !> dby: tangent of the perturbation field on the y grid (default 0).
+    subroutine rates_tangent(w, d, t, out, dby)
         type(work_t), intent(in) :: w
         real(dp), intent(in) :: d(:, :, :), t(:, :, :)
         real(dp), intent(out) :: out(:, :, :)
+        real(dp), intent(in), optional :: dby(:)
         real(dp), parameter :: z = 0
+        real(dp) :: tb(w%ny)
         integer :: m
+
+        tb = 0
+        if (present(dby)) tb = dby
 
         do m = 1, w%ny
             call gyrofluid_static_rates_jvp(d(:, m, 1), d(:, m, 2), d(:, m, 3), d(:, m, 4), d(:, m, 5), &
@@ -350,7 +367,7 @@ contains
                 t(:, m, 1), t(:, m, 2), t(:, m, 3), t(:, m, 4), t(:, m, 5), t(:, m, 6), t(:, m, 7), &
                 t(:, m, 8), t(:, m, 9), t(:, m, 10), t(:, m, 11), t(:, m, 12), t(:, m, 13), t(:, m, 14), &
                 t(:, m, 15), t(:, m, 16), t(:, m, 17), t(:, m, 18), t(:, m, 19), t(:, m, 20), &
-                t(:, m, 21), t(:, m, 22), z, z, z, z, z, z, z, z, z, z, &
+                t(:, m, 21), t(:, m, 22), z, tb(m), z, z, z, z, z, z, z, z, &
                 out(:, m, 1), out(:, m, 2), out(:, m, 3), out(:, m, 4), out(:, m, 5), out(:, m, 6), &
                 out(:, m, 7))
         end do
@@ -381,8 +398,9 @@ contains
         status = LG_OK
     end subroutine
 
-    !> Derivative of the residual at the state in the direction dstate.
-    subroutine lg_steady_tangent(s, wt, bs, o, state, dstate, dr, status)
+    !> Derivative of the residual at the state in the direction dstate and,
+    !> when given, the direction dbs of the field.
+    subroutine lg_steady_tangent(s, wt, bs, o, state, dstate, dr, status, dbs)
         type(lg_surface_t), intent(in) :: s
         real(dp), intent(in) :: wt
         complex(dp), intent(in) :: bs
@@ -390,8 +408,10 @@ contains
         type(lg_steady_state_t), intent(in) :: state, dstate
         type(lg_steady_state_t), intent(out) :: dr
         integer, intent(out) :: status
+        complex(dp), intent(in), optional :: dbs
         type(work_t) :: w
         real(dp), allocatable :: d(:, :, :), t(:, :, :), values(:, :, :), out(:, :, :)
+        complex(dp), allocatable :: extra(:, :, :)
 
         status = LG_BAD_INPUT
         if (.not. (valid_options(o) .and. valid_surface(s, wt))) return
@@ -403,6 +423,11 @@ contains
         call fields(w, dstate%c, .false., t, values)
         call rates_tangent(w, d, t, out)
         call finish(w, dstate%c, values, out, dr%c)
+        if (present(dbs)) then
+            allocate (extra, mold=state%c)
+            call field_tangent(w, d, dbs, extra)
+            dr%c = dr%c + extra
+        end if
         status = LG_OK
     end subroutine
 
@@ -461,10 +486,10 @@ contains
         end do
     end subroutine
 
-    !> Newton iteration from `state`. steps: Newton steps taken; residual:
-    !> norm of the residual at the result over that of the unperturbed state.
-    !> LG_NOT_CONVERGED: the step did not fall below tolerance x |state|
-    !> within max_steps.
+    !> Newton iteration from `state` at the field bs. steps: Newton steps
+    !> taken; residual: norm of the residual at the result over that of the
+    !> unperturbed state. LG_NOT_CONVERGED: the Newton step did not fall
+    !> below tolerance x |state| within max_steps.
     subroutine lg_steady_solve(s, wt, bs, o, state, status, steps, residual)
         type(lg_surface_t), intent(in) :: s
         real(dp), intent(in) :: wt
@@ -473,47 +498,157 @@ contains
         type(lg_steady_state_t), intent(inout) :: state
         integer, intent(out) :: status, steps
         real(dp), intent(out) :: residual
+        complex(dp) :: field
+
+        field = bs
+        call newton(s, wt, o, state, .false., bs, 0.0_dp, field, status, steps, residual)
+    end subroutine
+
+    !> The same with bs matched to an outer solution with delta0 = Delta'_0
+    !> [1/m] < 0 and the field b_full it gives at the surface without a
+    !> layer current: bs = b_full + i mu0 k_s e n0/delta0 int_c A_1[u] dx,
+    !> int_c over |x| <= half/2. n is a multiple of 4.
+    subroutine lg_steady_solve_matched(s, wt, b_full, delta0, o, state, bs, status, steps, residual)
+        type(lg_surface_t), intent(in) :: s
+        real(dp), intent(in) :: wt, delta0
+        complex(dp), intent(in) :: b_full
+        type(lg_steady_options_t), intent(in) :: o
+        type(lg_steady_state_t), intent(inout) :: state
+        complex(dp), intent(out) :: bs
+        integer, intent(out) :: status, steps
+        real(dp), intent(out) :: residual
+
+        bs = 0; steps = 0; residual = 0
+        status = LG_BAD_INPUT
+        if (.not. delta0 < 0 .or. mod(o%n, 4) /= 0) return
+        call newton(s, wt, o, state, .true., b_full, delta0, bs, status, steps, residual)
+    end subroutine
+
+    !> Jacobian of the residual at the state whose fields are in d, in the
+    !> units of pack: columns are the exact tangent.
+    subroutine assemble(w, d, jac)
+        type(work_t), intent(inout) :: w
+        real(dp), intent(in) :: d(:, :, :)
+        real(dp), intent(out) :: jac(:, :)
+        real(dp), allocatable :: t(:, :, :), values(:, :, :), out(:, :, :), unit(:)
+        complex(dp), allocatable :: dc(:, :, :), dr(:, :, :)
+        integer :: k, n
+
+        n = unknowns(w)
+        allocate (t(w%n, w%ny, nfield), values(w%n, w%ny, 7), out(w%n, w%ny, 7), unit(n))
+        allocate (dc(-w%k:w%k, 0:w%nh, 7), dr(-w%k:w%k, 0:w%nh, 7))
+        do k = 1, n
+            unit = 0; unit(k) = 1
+            call unpack(w, unit, dc)
+            call fields(w, dc, .false., t, values)
+            call rates_tangent(w, d, t, out)
+            call finish(w, dc, values, out, dr)
+            call pack(w, dr, 1/w%w0, jac(1:n, k))
+        end do
+    end subroutine
+
+    !> Derivative of the residual with respect to the field B_s in the
+    !> direction db, at the state whose fields are in d.
+    subroutine field_tangent(w, d, db, dr)
+        type(work_t), intent(inout) :: w
+        real(dp), intent(in) :: d(:, :, :)
+        complex(dp), intent(in) :: db
+        complex(dp), intent(out) :: dr(-w%k:, 0:, :)
+        real(dp), allocatable :: t(:, :, :), out(:, :, :)
+        integer :: f
+
+        allocate (t(w%n, w%ny, nfield), out(w%n, w%ny, 7))
+        t = 0
+        call rates_tangent(w, d, t, out, real(db*w%phase(:, 1), dp))
+        do f = 1, 7
+            call analysis(w, out(:, :, f), dr(:, :, f))
+        end do
+        if (.not. w%absorber) dr(0, 0, :) = 0
+    end subroutine
+
+    subroutine set_field(w, bs)
+        type(work_t), intent(inout) :: w
+        complex(dp), intent(in) :: bs
+        w%by = real(bs*w%phase(:, 1), dp)
+    end subroutine
+
+    subroutine newton(s, wt, o, state, matched, b_given, delta0, bs, status, steps, residual)
+        type(lg_surface_t), intent(in) :: s
+        real(dp), intent(in) :: wt, delta0
+        type(lg_steady_options_t), intent(in) :: o
+        type(lg_steady_state_t), intent(inout) :: state
+        logical, intent(in) :: matched
+        complex(dp), intent(in) :: b_given
+        complex(dp), intent(inout) :: bs
+        integer, intent(out) :: status, steps
+        real(dp), intent(out) :: residual
+        real(dp), parameter :: mu0 = 4e-7_dp*pi
         type(work_t) :: w
-        real(dp), allocatable :: d(:, :, :), t(:, :, :), values(:, :, :), out(:, :, :)
-        real(dp), allocatable :: jac(:, :), x(:), r(:), dx(:), trial(:), unit(:), column(:)
-        complex(dp), allocatable :: c(:, :, :), rc(:, :, :)
+        real(dp), allocatable :: d(:, :, :), values(:, :, :), out(:, :, :)
+        real(dp), allocatable :: jac(:, :), x(:), r(:), dx(:), trial(:), column(:)
+        complex(dp), allocatable :: c(:, :, :), rc(:, :, :), weight(:)
         integer, allocatable :: ipiv(:)
-        real(dp) :: reference, size, lam, new
-        integer :: n, k, info
+        complex(dp) :: coupling, db, row
+        real(dp) :: reference, lam, new, bunit
+        integer :: n, nt, k, l, info
 
         steps = 0; residual = 0
         status = LG_BAD_INPUT
         if (.not. (valid_options(o) .and. valid_surface(s, wt))) return
         if (.not. valid_state(o, state)) return
-        call setup(s, wt, bs, o, w)
-        n = unknowns(w)
-        allocate (d(w%n, w%ny, nfield), t(w%n, w%ny, nfield), values(w%n, w%ny, 7), out(w%n, w%ny, 7))
-        allocate (jac(n, n), x(n), r(n), dx(n), trial(n), unit(n), column(n), ipiv(n))
+        call setup(s, wt, b_given, o, w)
+        n = unknowns(w); nt = n
+        if (matched) nt = n + 2
+        allocate (d(w%n, w%ny, nfield), values(w%n, w%ny, 7), out(w%n, w%ny, 7))
+        allocate (jac(nt, nt), x(nt), r(nt), dx(nt), trial(nt), column(nt), ipiv(nt))
         allocate (c, mold=state%c); allocate (rc, mold=state%c)
-        c = 0
-        call evaluate(c, r)
-        reference = norm2(r)
-        call pack(w, state%c, 1.0_dp, x)
-        call unpack(w, x, c)
-        call evaluate(c, r)
+        allocate (weight(-w%k:w%k))
+        bunit = max(abs(b_given), tiny(1.0_dp))
+        coupling = 0
+        if (matched) then
+            ! int_c A_1[f] dx = sum_l 2 c(l, 1) weight(l)
+            coupling = iu*mu0*s%ks*qe*s%n0/delta0
+            do l = -w%k, w%k
+                weight(l) = 2*lg_layer_current(w%x, exp(iu*w%kx(l)*w%x), o%half/2)
+            end do
+        end if
+        ! reference: the unperturbed state in the given field
+        x = 0
+        if (matched) x(n + 1) = real(b_given, dp)/bunit
+        if (matched) x(n + 2) = aimag(b_given)/bunit
+        call evaluate(x, r)
+        reference = norm2(r(1:n))
+        call pack(w, state%c, 1.0_dp, x(1:n))
+        if (matched) then
+            bs = b_given + coupling*sum(weight*state%c(:, 1, m_u))
+            x(n + 1) = real(bs, dp)/bunit; x(n + 2) = aimag(bs)/bunit
+        end if
+        call evaluate(x, r)
         if (reference <= 0 .and. norm2(r) <= 0) then
             status = LG_OK
             return
         end if
         status = LG_NOT_CONVERGED
         do while (steps < o%max_steps)
-            ! d holds the fields of c from the last evaluation
-            do k = 1, n
-                unit = 0; unit(k) = 1
-                call unpack(w, unit, rc)
-                call fields(w, rc, .false., t, values)
-                call rates_tangent(w, d, t, out)
-                call finish(w, rc, values, out, state%c)
-                call pack(w, state%c, 1/w%w0, column)
-                jac(:, k) = column
-            end do
+            ! d holds the fields of x from the last evaluation
+            jac = 0
+            call assemble(w, d, jac)
+            if (matched) then
+                do k = 1, n
+                    column(1:n) = 0; column(k) = 1
+                    call unpack(w, column(1:n), rc)
+                    row = -coupling*sum(weight*rc(:, 1, m_u))/bunit
+                    jac(n + 1, k) = real(row, dp); jac(n + 2, k) = aimag(row)
+                end do
+                do k = 1, 2
+                    db = bunit*merge((1.0_dp, 0.0_dp), iu, k == 1)
+                    call field_tangent(w, d, db, rc)
+                    call pack(w, rc, 1/w%w0, jac(1:n, n + k))
+                    jac(n + k, n + k) = 1
+                end do
+            end if
             dx = -r
-            call dgesv(n, 1, jac, n, ipiv, dx, n, info)
+            call dgesv(nt, 1, jac, nt, ipiv, dx, nt, info)
             if (info /= 0) then
                 status = LG_SINGULAR
                 exit
@@ -521,35 +656,82 @@ contains
             lam = 1
             do
                 trial = x + lam*dx
-                call unpack(w, trial, c)
-                call evaluate(c, column)
+                call evaluate(trial, column)
                 new = norm2(column)
                 if (new <= norm2(r) .or. lam < 1e-3_dp) exit
                 lam = lam/2
             end do
-            ! the full Newton step estimates the distance to the solution; at
-            ! round-off the residual no longer falls and lam is not a criterion
-            size = norm2(dx)
             x = trial; r = column
             steps = steps + 1
-            if (size <= o%tolerance*norm2(x)) then
+            ! the full Newton step estimates the distance to the solution; at
+            ! round-off the residual no longer falls and lam is not a criterion
+            if (norm2(dx) <= o%tolerance*norm2(x)) then
                 status = LG_OK
                 exit
             end if
         end do
-        call unpack(w, x, state%c)
+        call unpack(w, x(1:n), state%c)
+        if (matched) bs = bunit*cmplx(x(n + 1), x(n + 2), dp)
         if (reference > 0) residual = norm2(r)/reference
     contains
-        !> Residual of the coefficients a in scaled units; leaves the fields
-        !> of a in d.
+        !> Residual of the unknowns a; leaves the fields of a in d and its
+        !> field in w.
         subroutine evaluate(a, v)
-            complex(dp), intent(in) :: a(-w%k:, 0:, :)
+            real(dp), intent(in) :: a(:)
             real(dp), intent(out) :: v(:)
-            call fields(w, a, .true., d, values)
+            complex(dp) :: field, gap
+
+            field = b_given
+            if (matched) field = bunit*cmplx(a(n + 1), a(n + 2), dp)
+            call set_field(w, field)
+            call unpack(w, a(1:n), c)
+            call fields(w, c, .true., d, values)
             call rates(w, d, out)
-            call finish(w, a, values, out, rc)
-            call pack(w, rc, 1/w%w0, v)
+            call finish(w, c, values, out, rc)
+            call pack(w, rc, 1/w%w0, v(1:n))
+            if (matched) then
+                gap = (field - b_given - coupling*sum(weight*c(:, 1, m_u)))/bunit
+                v(n + 1) = real(gap, dp); v(n + 2) = aimag(gap)
+            end if
         end subroutine
+    end subroutine
+
+    !> Growth of perturbations exp(gamma t) of a static state at the fixed
+    !> field bs: gamma are the eigenvalues of the Jacobian of the residual.
+    !> growth: largest Re gamma [1/s]; frequency: |Im gamma| of that
+    !> eigenvalue; growing: number with Re gamma > 1e-3 /s.
+    subroutine lg_steady_growth(s, wt, bs, o, state, growth, frequency, growing, status)
+        type(lg_surface_t), intent(in) :: s
+        real(dp), intent(in) :: wt
+        complex(dp), intent(in) :: bs
+        type(lg_steady_options_t), intent(in) :: o
+        type(lg_steady_state_t), intent(in) :: state
+        real(dp), intent(out) :: growth, frequency
+        integer, intent(out) :: growing, status
+        type(work_t) :: w
+        real(dp), allocatable :: d(:, :, :), values(:, :, :), jac(:, :), wr(:), wi(:), work(:)
+        real(dp) :: vl(1, 1), vr(1, 1), query(1)
+        integer :: n, info, top
+
+        growth = 0; frequency = 0; growing = 0
+        status = LG_BAD_INPUT
+        if (.not. (valid_options(o) .and. valid_surface(s, wt))) return
+        if (.not. valid_state(o, state)) return
+        call setup(s, wt, bs, o, w)
+        n = unknowns(w)
+        allocate (d(w%n, w%ny, nfield), values(w%n, w%ny, 7), jac(n, n), wr(n), wi(n))
+        call fields(w, state%c, .true., d, values)
+        call assemble(w, d, jac)
+        call dgeev('N', 'N', n, jac, n, wr, wi, vl, 1, vr, 1, query, -1, info)
+        allocate (work(int(query(1))))
+        call dgeev('N', 'N', n, jac, n, wr, wi, vl, 1, vr, 1, work, size(work), info)
+        status = LG_SINGULAR
+        if (info /= 0) return
+        top = maxloc(wr, 1)
+        growth = wr(top)*w%w0
+        frequency = abs(wi(top))*w%w0
+        growing = count(wr*w%w0 > 1e-3_dp)
+        status = LG_OK
     end subroutine
 
     !> Amplitude A_h(x) of a moment, f = Re sum_{h >= 0} A_h exp(i h k_s y).

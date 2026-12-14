@@ -2,7 +2,8 @@
 !> LG3 of docs/layer-gyrofluid.md): the residual is quadratic and its
 !> tangent exact, the small-amplitude limit equals the linear response of
 !> LG2, the Newton solution has a vanishing residual, and regression numbers
-!> of the prototype.
+!> of the prototype. Stage LG4: the state matched to an outer solution and
+!> the growth rates of its perturbations.
 program test_layer_gyrofluid_steady
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_species, only: qe => elementary_charge_si
@@ -23,6 +24,10 @@ program test_layer_gyrofluid_steady
     call amplitude_scaling()
     call solution_properties()
     call regression()
+    call matched_linear_limit()
+    call matched_state()
+    call matched_regression()
+    call growth_rates()
     call statuses()
     if (failures > 0) error stop 'test_layer_gyrofluid_steady failed'
     write (*, '(a)') 'test_layer_gyrofluid_steady passed'
@@ -106,6 +111,7 @@ contains
         type(lg_steady_options_t) :: o
         type(lg_steady_state_t) :: a, v, zero, ra, rav, rv, r0, ja, j0, lhs, rhs, rp, rm, fd
         complex(dp), parameter :: bs = (3e-7_dp, -2e-7_dp)
+        complex(dp), parameter :: dbs = (-1e-7_dp, 4e-7_dp)
         real(dp) :: w, eps
         integer :: status
 
@@ -133,6 +139,14 @@ contains
         call lg_steady_residual(s, w, bs, o, combine(a, -eps, v), rm, status)
         fd%c = (rp%c - rm%c)/(2*eps)
         call check('tangent against central differences', distance(s, fd, ja)/distance(s, ja, zero), 1e-7_dp)
+        ! derivative with respect to the field
+        call lg_steady_tangent(s, w, bs, o, a, zero, ja, status, dbs)
+        ! the residual is linear in the field: a step of full size is exact
+        call lg_steady_residual(s, w, bs + dbs, o, a, rp, status)
+        call lg_steady_residual(s, w, bs - dbs, o, a, rm, status)
+        fd%c = (rp%c - rm%c)/2
+        call check('field tangent is not zero', 1e-6_dp/(distance(s, ja, zero)/distance(s, rav, zero) + 1e-300_dp), 1.0_dp)
+        call check('field tangent against differences', distance(s, fd, ja)/distance(s, ja, zero), 1e-10_dp)
     end subroutine
 
     subroutine unperturbed()
@@ -301,11 +315,115 @@ contains
         call check(label//': u, harmonic 2', abs(a(at) - u2)/abs(u2), tol)
     end subroutine
 
+    subroutine matched_linear_limit()
+        integer, parameter :: n = 256
+        complex(dp), parameter :: b_full = (6e-12_dp, 8e-12_dp)
+        type(lg_surface_t) :: s
+        type(lg_steady_options_t) :: o
+        type(lg_steady_state_t) :: state
+        real(dp) :: w, res
+        complex(dp) :: bs, shield, delta_layer, i_central
+        integer :: status, steps
+
+        s = surface(); w = 0.95_dp*drift_n(s)
+        o = options(s, n, 1, 1.0_dp, 1.0_dp)
+        o%tr%d_perp = 1e-2_dp
+        call lg_shielding(s, w, half, n, o%tr, -2*abs(s%ks), shield, delta_layer, i_central, status)
+        call lg_steady_zero(o, state, status)
+        call lg_steady_solve_matched(s, w, b_full, -2*abs(s%ks), o, state, bs, status, steps, res)
+        call check_status('matched linear limit: solve', status, LG_OK)
+        call check('matched linear limit: B_s/B_full equals S of LG2', abs(bs/b_full - shield)/abs(shield), 1e-10_dp)
+    end subroutine
+
+    subroutine matched_state()
+        integer, parameter :: n = 64
+        complex(dp), parameter :: b_full = (1.5e-5_dp, 0.0_dp)
+        real(dp), parameter :: mu0 = 4e-7_dp*pi
+        type(lg_surface_t) :: s
+        type(lg_steady_options_t) :: o
+        type(lg_steady_state_t) :: state, fixed
+        real(dp) :: w, res, delta
+        complex(dp) :: bs, relation
+        integer :: status, steps
+
+        s = surface(); w = 0.95_dp*drift_n(s); delta = -2*abs(s%ks)
+        o = options(s, n, 2, 1.0_dp, 1.0_dp)
+        call lg_steady_zero(o, state, status)
+        call lg_steady_solve_matched(s, w, b_full, delta, o, state, bs, status, steps, res)
+        call check_status('matched: solve', status, LG_OK)
+        ! B_s = B_full + Delta_layer B_s/Delta'_0, Delta_layer B_s = -i mu0 k_s I_c
+        relation = b_full - iu*mu0*s%ks*lg_steady_current(s, o, state, half/2)/delta
+        call check('matched: constant-psi relation', abs(bs - relation)/abs(bs), 1e-12_dp)
+        call check('matched: field is shielded', abs(bs/b_full), 0.2_dp)
+        call lg_steady_zero(o, fixed, status)
+        call lg_steady_solve(s, w, bs, o, fixed, status, steps, res)
+        call check('matched: same state at fixed B_s', distance(s, fixed, state)/distance(s, state, combine(state, -1.0_dp, state)), 1e-8_dp)
+    end subroutine
+
+    subroutine matched_regression()
+        call matched_one(0.95_dp, 2, 1.5e-5_dp, (5.140963153004e-2_dp, 6.885517464135e-2_dp))
+        call matched_one(0.95_dp, 4, 3e-5_dp, (3.830192729465e-2_dp, 6.136877911827e-2_dp))
+        call matched_one(0.5_dp, 2, 2e-5_dp, (2.536372598706e-2_dp, 2.898339756875e-2_dp))
+    end subroutine
+
+    subroutine matched_one(lam, harmonics, b_full, expected)
+        real(dp), intent(in) :: lam, b_full
+        integer, intent(in) :: harmonics
+        complex(dp), intent(in) :: expected
+        type(lg_surface_t) :: s
+        type(lg_steady_options_t) :: o
+        type(lg_steady_state_t) :: state
+        real(dp) :: res
+        complex(dp) :: bs
+        integer :: status, steps
+
+        s = surface()
+        o = options(s, 64, harmonics, 1.0_dp, 1.0_dp)
+        call lg_steady_zero(o, state, status)
+        call lg_steady_solve_matched(s, lam*drift_n(s), cmplx(b_full, 0.0_dp, dp), -2*abs(s%ks), o, &
+                                     state, bs, status, steps, res)
+        call check_status('matched regression: solve', status, LG_OK)
+        call check('matched regression: S', abs(bs/b_full - expected)/abs(expected), 1e-7_dp)
+    end subroutine
+
+    subroutine growth_rates()
+        type(lg_surface_t) :: s
+        type(lg_steady_options_t) :: o
+        type(lg_steady_state_t) :: state
+        real(dp) :: g1, f1, g2, f2, res, harmonic
+        integer :: status, steps, growing
+
+        s = surface()
+        o = options(s, 64, 2, 1.0_dp, 1.0_dp)
+        call lg_steady_zero(o, state, status)
+        call lg_steady_growth(s, 0.95_dp*drift_n(s), (0.0_dp, 0.0_dp), o, state, g1, f1, growing, status)
+        call check_status('growth: unperturbed', status, LG_OK)
+        call lg_steady_growth(s, 1.5_dp*drift_n(s), (0.0_dp, 0.0_dp), o, state, g2, f2, growing, status)
+        call check('growth does not depend on the rotation', abs(g2/g1 - 1), 1e-8_dp)
+        harmonic = abs(f2 - f1)/(0.55_dp*abs(drift_n(s)))
+        call check('frequency shifts by a harmonic of the rotation', abs(harmonic - nint(harmonic)), 1e-8_dp)
+        call check('that harmonic is 1 or 2', abs(harmonic - 1.5_dp), 0.6_dp)
+        call check('growth, unperturbed (prototype)', abs(g1/2.2849431844e3_dp - 1), 1e-6_dp)
+        call check('frequency, unperturbed (prototype)', abs(f1/8.7886923897e4_dp - 1), 1e-6_dp)
+        call lg_steady_solve(s, 0.95_dp*drift_n(s), (1e-6_dp, 0.0_dp), o, state, status, steps, res)
+        call lg_steady_growth(s, 0.95_dp*drift_n(s), (1e-6_dp, 0.0_dp), o, state, g1, f1, growing, status)
+        call check('growth at 1e-6 T (prototype)', abs(g1/2.2720107784e3_dp - 1), 1e-6_dp)
+        call check('frequency at 1e-6 T (prototype)', abs(f1/8.7941715676e4_dp - 1), 1e-6_dp)
+        call check('number of growing eigenvalues at 1e-6 T', abs(real(growing - 206, dp)), 0.0_dp)
+        o = options(s, 64, 4, 1.0_dp, 1.0_dp)
+        call lg_steady_zero(o, state, status)
+        call lg_steady_solve(s, 0.95_dp*drift_n(s), (2e-6_dp, 0.0_dp), o, state, status, steps, res)
+        call lg_steady_growth(s, 0.95_dp*drift_n(s), (2e-6_dp, 0.0_dp), o, state, g1, f1, growing, status)
+        call check('growth at 2e-6 T, H = 4 (prototype)', abs(g1/4.8394994127e3_dp - 1), 1e-6_dp)
+        call check('frequency at 2e-6 T, H = 4 (prototype)', abs(f1/1.3692399808e5_dp - 1), 1e-6_dp)
+    end subroutine
+
     subroutine statuses()
         type(lg_surface_t) :: s
         type(lg_steady_options_t) :: o, bad
         type(lg_steady_state_t) :: state
         real(dp) :: w, res
+        complex(dp) :: bs
         integer :: status, steps
 
         s = surface(); w = 0.95_dp*drift_n(s)
@@ -332,6 +450,14 @@ contains
         call lg_steady_zero(bad, state, status)
         call lg_steady_solve(s, w, (1e-6_dp, 0.0_dp), bad, state, status, steps, res)
         call check_status('iteration limit', status, LG_NOT_CONVERGED)
+        o = options(s, 32, 1, 1.0_dp, 1.0_dp)
+        call lg_steady_zero(o, state, status)
+        call lg_steady_solve_matched(s, w, (1e-7_dp, 0.0_dp), 0.0_dp, o, state, bs, status, steps, res)
+        call check_status('matching without Delta', status, LG_BAD_INPUT)
+        bad = o; bad%n = 30
+        call lg_steady_zero(bad, state, status)
+        call lg_steady_solve_matched(s, w, (1e-7_dp, 0.0_dp), -24.0_dp, bad, state, bs, status, steps, res)
+        call check_status('matching, n not a multiple of 4', status, LG_BAD_INPUT)
     end subroutine
 
     subroutine check(label, value, bound)
