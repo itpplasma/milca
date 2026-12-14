@@ -1,0 +1,24 @@
+# Gyrofluid layer response (docs/layer-gyrofluid.md).
+target_sources(milca_continuum PRIVATE src/generated/milca_layer_gyrofluid_leaves.f90
+    src/continuum/layer_gyrofluid_closure.f90)
+set_source_files_properties(src/generated/milca_layer_gyrofluid_leaves.f90
+    PROPERTIES COMPILE_OPTIONS "-Wno-unused-dummy-argument")
+if(MILCA_FORTSYM_BUILD)
+    add_executable(gen_layer_gyrofluid gen/gen_layer_gyrofluid.f90)
+    target_link_libraries(gen_layer_gyrofluid PRIVATE milca_gen_support)
+    add_test(NAME layer_gyrofluid_leaf_regeneration COMMAND ${CMAKE_COMMAND}
+        -DGENERATOR=$<TARGET_FILE:gen_layer_gyrofluid>
+        -DEXPECTED=${CMAKE_SOURCE_DIR}/src/generated/milca_layer_gyrofluid_leaves.f90
+        -DWORK=${CMAKE_BINARY_DIR}/layer-gyrofluid-regeneration
+        -DLEAF=milca_layer_gyrofluid_leaves.f90
+        -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
+    milca_test_labels(layer_gyrofluid_leaf_regeneration fast CLASSES continuum
+        TARGETS gen_layer_gyrofluid)
+endif()
+
+add_executable(test_layer_gyrofluid_closure test/test_layer_gyrofluid_closure.f90)
+target_link_libraries(test_layer_gyrofluid_closure PRIVATE milca_continuum)
+add_test(NAME layer_gyrofluid_closure COMMAND test_layer_gyrofluid_closure)
+set_tests_properties(layer_gyrofluid_closure PROPERTIES TIMEOUT 60)
+milca_test_labels(layer_gyrofluid_closure fast CLASSES continuum
+    TARGETS test_layer_gyrofluid_closure)
