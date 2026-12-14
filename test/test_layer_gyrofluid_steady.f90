@@ -1,8 +1,8 @@
 !> Static nonlinear state of the gyrofluid layer at a prescribed field (stage
 !> LG3 of docs/layer-gyrofluid.md): the residual is quadratic and its
 !> tangent exact, the small-amplitude limit equals the linear response of
-!> LG2, the Newton solution has a vanishing residual, and regression numbers
-!> of the prototype. Stage LG4: the state matched to an outer solution and
+!> LG2, the Newton solution has a vanishing residual, and stored
+!> regression numbers. Stage LG4: the state matched to an outer solution and
 !> the growth rates of its perturbations.
 program test_layer_gyrofluid_steady
     use, intrinsic :: iso_fortran_env, only: dp => real64
@@ -407,19 +407,19 @@ contains
         harmonic = abs(f2 - f1)/(0.55_dp*abs(drift_n(s)))
         call check('frequency shifts by a harmonic of the rotation', abs(harmonic - nint(harmonic)), 1e-8_dp)
         call check('that harmonic is 1 or 2', abs(harmonic - 1.5_dp), 0.6_dp)
-        call check('growth, unperturbed (prototype)', abs(g1/2.2849431844e3_dp - 1), 1e-6_dp)
-        call check('frequency, unperturbed (prototype)', abs(f1/8.7886923897e4_dp - 1), 1e-6_dp)
+        call check('growth, unperturbed (stored)', abs(g1/2.2849431844e3_dp - 1), 1e-6_dp)
+        call check('frequency, unperturbed (stored)', abs(f1/8.7886923897e4_dp - 1), 1e-6_dp)
         call lg_steady_solve(s, 0.95_dp*drift_n(s), (1e-6_dp, 0.0_dp), o, state, status, steps, res)
         call lg_steady_growth(s, 0.95_dp*drift_n(s), (1e-6_dp, 0.0_dp), o, state, g1, f1, growing, status)
-        call check('growth at 1e-6 T (prototype)', abs(g1/2.2720107784e3_dp - 1), 1e-6_dp)
-        call check('frequency at 1e-6 T (prototype)', abs(f1/8.7941715676e4_dp - 1), 1e-6_dp)
+        call check('growth at 1e-6 T (stored)', abs(g1/2.2720107784e3_dp - 1), 1e-6_dp)
+        call check('frequency at 1e-6 T (stored)', abs(f1/8.7941715676e4_dp - 1), 1e-6_dp)
         call check('number of growing eigenvalues at 1e-6 T', abs(real(growing - 206, dp)), 0.0_dp)
         o = options(s, 64, 4, 1.0_dp, 1.0_dp)
         call lg_steady_zero(o, state, status)
         call lg_steady_solve(s, 0.95_dp*drift_n(s), (2e-6_dp, 0.0_dp), o, state, status, steps, res)
         call lg_steady_growth(s, 0.95_dp*drift_n(s), (2e-6_dp, 0.0_dp), o, state, g1, f1, growing, status)
-        call check('growth at 2e-6 T, H = 4 (prototype)', abs(g1/4.8394994127e3_dp - 1), 1e-6_dp)
-        call check('frequency at 2e-6 T, H = 4 (prototype)', abs(f1/1.3692399808e5_dp - 1), 1e-6_dp)
+        call check('growth at 2e-6 T, H = 4 (stored)', abs(g1/4.8394994127e3_dp - 1), 1e-6_dp)
+        call check('frequency at 2e-6 T, H = 4 (stored)', abs(f1/1.3692399808e5_dp - 1), 1e-6_dp)
     end subroutine
 
     subroutine statuses()

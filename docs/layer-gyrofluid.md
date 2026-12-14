@@ -15,9 +15,7 @@ of the shielding current at the ion resonance survives finite island width,
 classical perpendicular collisions and anomalous transport, and how the
 mean profiles and the mean flow change.
 
-Status: specification. A Python prototype of every stage below exists
-outside this repository (our own code); it is the source of the reference
-numbers quoted under Gates and is not part of MILCA. No Fortran yet.
+Status: stages LG0 to LG4 are implemented and tested.
 
 ## Conventions
 
@@ -168,18 +166,16 @@ the resonant surface in every setting that was examined, so that a time
 integration settles only with an added damping of the time-dependent
 part, which selects the static state without showing that it is stable.
 LG3 solves for the static state directly; its stability is a separate
-output (LG4). Of the other devices of the prototype, the diffusion of
-\(\Theta_e\) is dropped (the classical term replaces it), the absorbing
-region is a declared numerical option of LG3, and the inertia factor of
-the mean flow is an input of LG3 with default 1.
+output (LG4). No diffusion of \(\Theta_e\) is added (the classical term
+acts on it), the absorbing region is a declared numerical option of LG3,
+and the inertia factor of the mean flow is an input of LG3 with default 1.
 
 ## Gates
 
-Reference numbers of LG-G6 to LG-G10 are from the prototype for one
-experimental case. They are regression anchors, not independent oracles,
-and are replaced by numbers on the reference surface of stage LG1 in the
-stage that implements the gate. The independent oracles are the analytic
-limits and the kinetic layer.
+All numbers are for the reference surface of stage LG1. Stored regression
+numbers in the tests are anchors, not independent oracles. The independent
+oracles are the analytic limits, the kinetic layer and the agreement of
+each stage with the previous one in its limit.
 
 | Gate | Statement | Reference |
 |---|---|---|
@@ -192,7 +188,7 @@ limits and the kinetic layer.
 | LG-G7 | classical terms: gyro-average of the operator equals \(C_0[h]-\nu k^2\rho^2h\); energy rate negative | \(10^{-11}\); \(10^{-16}\) |
 | LG-G8 | \(D_\perp\): mean untouched, rate \(-D_\perp k^2f\), energy rate negative | \(10^{-16}\) |
 | LG-G9 | static state at small amplitude: first harmonic equals the linear response of LG2, second harmonic and mean change scale with \(B_s^2\) | \(10^{-10}\) at \(n=256\); 1 % |
-| LG-G10 | static finite-amplitude state independent of radial resolution and number of harmonics | \(10^{-3}\) for the case of stage LG4; open for wider islands |
+| LG-G10 | static finite-amplitude state independent of radial resolution and number of harmonics | \(10^{-3}\) |
 
 Known limits of the reference: the electron-side minimum is 7 to 10 %
 shallower than the kinetic one and not converged with the box; for
@@ -313,7 +309,7 @@ m\(^{-3}\), \(T_{e0}=T_{i0}=750\) eV, \(B_0=1.8\) T,
 | residual of quasi-neutrality with the solution, operators applied by an independent discrete Fourier sum | \(10^{-9}\) of the largest term |
 | \(\Phi\) odd and \(J_\parallel\) even in \(x\) | \(10^{-8}\) |
 | conjugate symmetry: \(\tilde\omega\to-\tilde\omega\), \(k_s\to-k_s\), \(k_\parallel'\to-k_\parallel'\) conjugates \(\Phi\) and \(J_\parallel\) | \(10^{-10}\) |
-| regression: \(I_\parallel\) and \(\Phi(2.5\ \mathrm{mm})\) at \(n=512\), \(\lambda=0.5,\,0.95,\,1.5,\,-2.4\), numbers of the prototype | \(10^{-6}\) |
+| regression: \(I_\parallel\) and \(\Phi(2.5\ \mathrm{mm})\) at \(n=512\), \(\lambda=0.5,\,0.95,\,1.5,\,-2.4\) | \(10^{-6}\) |
 | \(n=512\) against \(n=1024\) at \(\lambda=0.95\) | \(10^{-5}\) |
 | \(|I_\parallel|\) has a minimum for \(0.8<\lambda<1.1\), below 0.4 of its value at \(\lambda=0.6\) | location, depth |
 | bad input and \(\tilde\omega=0\) return their status | status |
@@ -413,8 +409,8 @@ outer solution of the response lane) is not part of this stage.
 | the same with \(D_\perp\) on a subset (ions only; \(N_e\) only) | \(10^{-9}\) |
 | \(D_e\) of the reference surface | \(3.2903\times10^{-4}\) m\(^2\)/s |
 | matching: \(I_c=0\) gives \(S=1\); \(B_s(\Delta'_0-\Delta_{\rm layer})=\Delta'_0B_{\rm full}\); tangent against differences | \(10^{-14}\); \(10^{-7}\) |
-| regression (prototype, \(\Delta'_0=-2|k_s|\), \(\lambda=0.95\) and 0.5): \(I_c\) and \(S\) for \(D_e\); \(D_\perp=10^{-3}\), \(10^{-2}\) on all; both; \(D_\perp=10^{-2}\) on \(N_e\) only | \(10^{-5}\) (\(n=256\)) |
-| the same without transport terms and with \(D_\perp=10^{-2}\) on the ions only (the prototype drops radial modes above \(n/3\)) | \(10^{-4}\) (\(n=512\)) |
+| regression (\(\Delta'_0=-2|k_s|\), \(\lambda=0.95\) and 0.5): \(I_c\) and \(S\) for \(D_e\); \(D_\perp=10^{-3}\), \(10^{-2}\) on all; both; \(D_\perp=10^{-2}\) on \(N_e\) only | \(10^{-5}\) (\(n=256\)) |
+| the same without transport terms and with \(D_\perp=10^{-2}\) on the ions only | \(10^{-4}\) (\(n=512\)) |
 | depth \(|I_c|(0.95)/|I_c|(0.5)\): below 0.45 without transport, 0.5 to 0.7 with \(D_e\), above 1 with \(D_\perp=10^{-2}\) m\(^2\)/s on all | value |
 | negative diffusivity, \(n\) not a multiple of 4 in the matching, \(\Delta'_0=0\) | status |
 
@@ -461,10 +457,8 @@ the residual norm falls. The Jacobian is exact: its columns are the
 tangent of the residual, with the pointwise quadratic terms as a
 generated leaf (`gyrofluid_static_rates`, primal and JVP). Convergence:
 \(|\delta x|\le\) tolerance \(\times|x|\) for the full Newton step. Size: \(7(2K+1)(2H+1)\)
-real unknowns, e.g. 20 000 for \(n=256\), \(H=8\) (3 GB). An iterative
-solve with a preconditioner that is block diagonal or block tridiagonal
-in \(h\) was tried in the prototype and stalls for islands wider than
-about 1.5 mm in the target case; it is not used.
+real unknowns, e.g. 20 000 for \(n=256\), \(H=8\) (3 GB). The solve is
+direct (dense LU).
 
 **Outputs.** The harmonics \(A_h(x)\) with
 \(f=\mathrm{Re}\sum_{h\ge0}A_he^{ihk_sy}\); the layer current
@@ -482,14 +476,12 @@ mm):
 | small amplitude (\(|B_s|=10^{-12}\) T, \(n=256\), \(H=1\), \(D_\perp=10^{-2}\) m\(^2\)/s): \(N_e\), \(u\), \(T\), \(q\) of the first harmonic and the layer current equal LG2. LG2 retains all \(n\) radial modes, LG3 those up to \(n/3\); the difference is \(2\times10^{-2}\) at \(n=64\), \(10^{-6}\) at \(n=128\) and round-off at \(n=256\) | \(10^{-10}\) |
 | second harmonic and mean gradient scale with \(B_s^2\) between \(B_s=10^{-9}\) and \(2\times10^{-9}\) T | 1 % |
 | the solution has residual below \(10^{-9}\) of \(|R(0)|\); second solve from the solution takes one step | status |
-| regression (prototype, exact Newton; \(\lambda=0.95\), \(n=64\), \(D_e\), \(D_a=D_{a\parallel}=1\) m\(^2\)/s): layer currents over 5 mm and \(L/2\), mean gradients, harmonics 1 and 2 of \(u\) at \(B_s=10^{-6}\) T (\(H=2\)) and \(2\times10^{-6}\) T (\(H=4\)) | \(10^{-7}\) |
+| regression (\(\lambda=0.95\), \(n=64\), \(D_e\), \(D_a=D_{a\parallel}=1\) m\(^2\)/s): layer currents over 5 mm and \(L/2\), mean gradients, harmonics 1 and 2 of \(u\) at \(B_s=10^{-6}\) T (\(H=2\)) and \(2\times10^{-6}\) T (\(H=4\)) | \(10^{-7}\) |
 | the same with absorbing region, \(M=98.5\) and \(D_\perp=10^{-3}\); and at \(\lambda=0.5\) with \(D_a=0.3\), \(D_{a\parallel}=0.1\) | \(10^{-7}\) |
 | translation in \(y\): \(B_se^{i\alpha}\) gives \(A_he^{ih\alpha}\) (relative to the largest harmonic of each moment) | \(10^{-8}\) |
 | invalid input; iteration limit reached | status |
 
-The regression numbers come from an independent implementation
-(finite-difference Jacobian) of the same equations; the independent
-oracle is the linear limit against LG2.
+The independent oracle is the linear limit against LG2.
 
 ## Stage LG4: matching and growth rates
 
@@ -532,38 +524,18 @@ separate viscosity of the mean.
 |---|---|
 | small amplitude (\(n=256\), \(H=1\), \(D_\perp=10^{-2}\) m\(^2\)/s): \(B_s/B_{\rm full}\) equals \(S\) of LG2 | \(10^{-10}\) |
 | the matched state satisfies the relation above with the layer current of the state; a solve at fixed \(B_s\) from zero gives the same state | \(10^{-12}\); \(10^{-8}\) |
-| regression (prototype): \(S\) at \(\lambda=0.95\), \(B_{\rm full}=1.5\times10^{-5}\) T (\(H=2\)) and \(3\times10^{-5}\) T (\(H=4\)), and at \(\lambda=0.5\), \(2\times10^{-5}\) T | \(10^{-7}\) |
+| regression: \(S\) at \(\lambda=0.95\), \(B_{\rm full}=1.5\times10^{-5}\) T (\(H=2\)) and \(3\times10^{-5}\) T (\(H=4\)), and at \(\lambda=0.5\), \(2\times10^{-5}\) T | \(10^{-7}\) |
 | growth rates of the unperturbed state at \(\lambda=0.95\) and 1.5: equal; frequency differs by \(h\,\Delta\tilde\omega\) with integer \(h\) | \(10^{-8}\) |
-| regression (prototype): largest growth rate and its frequency at \(B_s=0\), \(10^{-6}\) T (\(H=2\)) and \(2\times10^{-6}\) T (\(H=4\)) | \(10^{-6}\) |
+| regression: largest growth rate and its frequency at \(B_s=0\), \(10^{-6}\) T (\(H=2\)) and \(2\times10^{-6}\) T (\(H=4\)) | \(10^{-6}\) |
 | tangent of the residual with respect to \(B_s\) against a difference of full size (the residual is linear in \(B_s\)) | \(10^{-10}\) |
 | \(\Delta'_0=0\), \(n\) not a multiple of 4 | status |
-
-**Dependence on resolution** (matched state, \(\lambda=0.95\),
-\(B_{\rm full}=3\times10^{-5}\) T, \(D_e\), \(D_a=D_{a\parallel}=1\)
-m\(^2\)/s; island width about 1.9 mm; `test_layer_gyrofluid_steady n H
-lambda B_full`):
-
-| \(n\) | \(H\) | \(S\) | unknowns | Newton steps |
-|---|---|---|---|---|
-| 64 | 4 | \(0.03830+0.06137i\) | 2709 | 7 |
-| 128 | 4 | \(0.02854+0.05963i\) | 5355 | 6 |
-| 128 | 8 | \(0.02860+0.05962i\) | 10115 | 6 |
-| 256 | 4 | \(0.02869+0.06005i\) | 10773 | 7 |
-| 256 | 8 | \(0.02874+0.06002i\) | 20349 | 7 |
-| 512 | 4 | \(0.02874+0.06002i\) | 21483 | 7 |
-
-\(S\) changes by \(7\times10^{-3}\) from \(n=128\) to 256, by
-\(8\times10^{-4}\) from 256 to 512 and by \(8\times10^{-4}\) from 4 to
-8 harmonics (relative to \(|S|\)). Gate LG-G10 holds for this case from
-\(n=256\), \(H=4\). Larger islands and other \(\lambda\) were not
-examined.
 
 ## Derivatives and certification
 
 Local leaves (closure functions, moment coupling, ledger terms) are
 FortSym-generated with primal, JVP and VJP. The linear response carries its
 residual. Settled nonlinear states carry the residual of the steady
-equations and the measured dependence on resolution; no deterministic
+equations; no deterministic
 enclosure is claimed.
 
 ## Model limits

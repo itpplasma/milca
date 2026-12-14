@@ -2,7 +2,7 @@
 !> the pointwise electron response against a closed-form elimination, the
 !> limit k_par = 0, the residual of quasi-neutrality with operators applied
 !> by an independent Fourier sum, parity, conjugate symmetry, grid
-!> dependence and regression numbers of the prototype.
+!> dependence and stored regression numbers.
 program test_layer_gyrofluid_linear
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_species, only: qe => elementary_charge_si
@@ -215,8 +215,7 @@ contains
         phi_probe = phi(n/2 + 1 + n/16)
     end subroutine
 
-    !> Numbers of the Python prototype of the model on the same surface and
-    !> window (n = 512): layer current [A T^-1 m^-1] and Phi(2.5 mm) [V/T].
+    !> Stored numbers on the same surface and window (n = 512): layer current [A T^-1 m^-1] and Phi(2.5 mm) [V/T].
     subroutine regression()
         real(dp), parameter :: lams(4) = [0.5_dp, 0.95_dp, 1.5_dp, -2.4_dp]
         complex(dp), parameter :: ref(4) = [ &
@@ -233,9 +232,9 @@ contains
         do i = 1, size(lams)
             call solve(lams(i), 512, current, probe)
             worst = max(worst, abs(current/ref(i) - 1))
-            if (i == 2) call check('Phi(2.5 mm) of the prototype', abs(probe/phi_ref - 1), 1e-6_dp)
+            if (i == 2) call check('Phi(2.5 mm), stored value', abs(probe/phi_ref - 1), 1e-6_dp)
         end do
-        call check('layer current of the prototype', worst, 1e-6_dp)
+        call check('layer current, stored values', worst, 1e-6_dp)
     end subroutine
 
     subroutine grid_dependence()

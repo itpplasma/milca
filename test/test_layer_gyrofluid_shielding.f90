@@ -1,8 +1,8 @@
 !> Transport terms and matching of the linear gyrofluid layer (stage LG2 of
 !> docs/layer-gyrofluid.md): the limit without transport against LG1, the
 !> case without shear in closed form, residuals of the moment equations and
-!> of quasi-neutrality in real space, the matching formula, and regression
-!> numbers of the prototype.
+!> of quasi-neutrality in real space, the matching formula, and stored
+!> regression numbers.
 program test_layer_gyrofluid_shielding
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_species, only: qe => elementary_charge_si
@@ -203,8 +203,7 @@ contains
         if (status /= LG_OK) failures = failures + 1
     end subroutine
 
-    !> Python prototype of the model: driven steady state of its
-    !> time-dependent linear operator on the same surface and window.
+    !> Stored numbers on the same surface and window.
     subroutine regression()
         type(lg_transport_t) :: none, cl, p3, p2, both, ions, dens
         real(dp) :: de
@@ -250,8 +249,8 @@ contains
         complex(dp) :: ic, sh
 
         call shield(lam, n, tr, ic, sh)
-        call check('prototype I_c: '//name, abs(ic/ic_ref - 1), bound)
-        call check('prototype S: '//name, abs(sh/s_ref - 1), bound)
+        call check('stored I_c: '//name, abs(ic/ic_ref - 1), bound)
+        call check('stored S: '//name, abs(sh/s_ref - 1), bound)
     end subroutine
 
     subroutine depth()
