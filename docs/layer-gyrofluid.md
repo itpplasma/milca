@@ -28,7 +28,7 @@ helicity: all fields depend on \(x\), \(y\) and \(t\). Fields are totals,
 equilibrium included. \(A\) is the parallel vector potential,
 \(\nabla_\parallel f=-[A,f]/B_0\), and the equilibrium \(A_0(x)\) carries
 the magnetic shear, \(k_\parallel=k_\parallel'x\). The rotation is varied by
-\(\lambda\), the \(E\times B\) frequency in units of the measured one.
+\(\lambda\), the \(E\times B\) frequency in units of a reference value.
 
 ## Model
 
@@ -172,9 +172,11 @@ that needs them (LG3, LG4). They are not part of the model above.
 
 ## Gates
 
-Reference numbers are from the prototype for one experimental case.
-They are regression anchors, not independent oracles; the independent
-oracles are the analytic limits and the kinetic layer.
+Reference numbers of LG-G6 to LG-G10 are from the prototype for one
+experimental case. They are regression anchors, not independent oracles,
+and are replaced by numbers on the reference surface of stage LG1 in the
+stage that implements the gate. The independent oracles are the analytic
+limits and the kinetic layer.
 
 | Gate | Statement | Reference |
 |---|---|---|
@@ -241,6 +243,79 @@ the loss of digits in the sum.
 | electron operators: closed forms, \(b_e\to0\) limits | \(10^{-15}\) |
 | JVP against central differences; VJP against JVP (dot-product identity) | \(10^{-7}\); \(10^{-13}\) |
 | leaves regenerate from the pinned FortSym build | byte-identical |
+
+## Stage LG1: linear layer response
+
+Module `milca_layer_gyrofluid_linear`. Input: the surface values \(n_0\),
+\(T_{e0}\), \(T_{i0}\), their radial derivatives, \(B_0\), \(\nu\), \(k_s\),
+\(k_\parallel'\), the masses, the frequency \(\tilde\omega\) of the
+perturbation in the frame of the equilibrium \(E\times B\) flow, and a
+radially constant \(B_r\) (\(\beta_r=B_r/B_0\)). Output: \(\Phi(x)\) and
+\(J_\parallel(x)\) per unit \(B_r\) and the layer current
+\(I_\parallel=\int_{|x|\le w}J_\parallel\,dx\).
+
+**Window.** \(x_j=(j-n/2)\,2L/n\), \(j=0,\dots,n-1\), periodic with period
+\(2L\); \(k_\parallel(x)=k_\parallel'(L/\pi)\sin(\pi x/L)\); profiles frozen
+at the surface. Radial wave numbers \(k_l=\pi l/L\), \(-n/2\le l<n/2\),
+\(k_\perp^2=k_l^2+k_s^2\), \(b=k_\perp^2T_{i0}m_i/(eB_0)^2\),
+\(b_e=k_\perp^2T_{e0}m_e/(eB_0)^2\).
+
+**Electrons.** With \(\exp(ik_sy-i\tilde\omega t)\), \(v_r=-ik_s/B_0\)
+(radial \(E\times B\) velocity per unit potential),
+\(\phi_e=\Gamma_{1e}\Phi\), \(\Omega_e=\Gamma_{2e}\Phi\), at each \(x\)
+
+\[
+\begin{aligned}
+-i\tilde\omega N_e+ik_\parallel n_0u&=-v_rn_0'\phi_e-(n_0/T_{e0})v_rT_{e0}'\Omega_e,\\
+ik_\parallel T_{e0}N_e+m_en_0(\nu-i\tilde\omega)u+ik_\parallel n_0T
+&=ik_\parallel en_0\phi_e-\beta_r\,(en_0\tilde\omega B_0/k_s+n_0'T_{e0}+n_0T_{e0}'),\\
+2ik_\parallel n_0T_{e0}u-i\tilde\omega n_0T+ik_\parallel q&=-n_0v_rT_{e0}'\phi_e,\\
+3ik_\parallel(n_0T_{e0}/m_e)T+(3\nu-i\tilde\omega)q&=-3\beta_r n_0T_{e0}T_{e0}'/m_e,
+\end{aligned}
+\]
+
+\(J_\parallel=-en_0u\), and
+\(\Theta_e=v_r[T_{e0}'\Gamma_{1e}+(T_{e0}n_0'/n_0+c_eT_{e0}')\Gamma_{2e}]\Phi/(i\tilde\omega)\).
+The coefficients of this \(4\times4\) system are a generated leaf; it is
+solved at each \(x\) for the four sources \(\beta_r\), \(\phi_e\) in the
+force, \(\phi_e\) in the convection, \(\Omega_e\).
+
+**Ions.** \(k_\parallel\) does not enter:
+\(\Gamma_1N+(n_0/T_{i0})\Gamma_2\Theta-(en_0/T_{i0})(1-\Gamma_0)\Phi
+=-(en_0/T_{i0})[P+(f_n\omega_{*n}-f_T\omega_{*T})/\tilde\omega]\Phi\),
+\(\omega_{*n}=k_sT_{i0}n_0'/(en_0B_0)\), \(\omega_{*T}=k_sT_{i0}'/(eB_0)\).
+
+**Solve.** Quasi-neutrality in the Fourier basis \(\exp(ik_lx)\): products
+with functions of \(x\) are convolutions with their discrete Fourier
+coefficients, the operators are diagonal. One dense complex system of
+order \(n\) (LAPACK). Status: bad input (\(\tilde\omega=0\), \(n\) odd or
+below 4, non-positive \(L\), densities, temperatures, masses, \(B_0\),
+\(k_s=0\)), singular system.
+
+**Reference surface** (synthetic, deuterium): \(n_0=2.5\times10^{19}\)
+m\(^{-3}\), \(T_{e0}=T_{i0}=750\) eV, \(B_0=1.8\) T,
+\(\nu=2.5\times10^5\) s\(^{-1}\), \(k_s=-12\) m\(^{-1}\),
+\(k_\parallel'=-5\) m\(^{-2}\), gradient lengths 0.15 m (\(n\)), 0.08 m
+(\(T_e\)), 0.30 m (\(T_i\)), all decreasing outward; \(L=20\) mm,
+\(w=5\) mm. Then \(\omega_{*n}=3.33\times10^4\) s\(^{-1}\) and
+\(\lambda=\tilde\omega/\omega_{*n}\).
+
+**Tests** (`test_layer_gyrofluid_linear`):
+
+| Check | Bound |
+|---|---|
+| pointwise electron response against the closed-form elimination of \(T\), \(q\), \(N_e\) (written in the test), 5 values of \(k_\parallel\) and 2 of \(\tilde\omega\) | \(10^{-10}\) |
+| \(k_\parallel=0\): \(N_e=v_r[n_0'\phi_e+(n_0/T_{e0})T_{e0}'\Omega_e]/(i\tilde\omega)\) and \(J_\parallel\) from Ohm's law alone | \(10^{-13}\) |
+| residual of quasi-neutrality with the solution, operators applied by an independent discrete Fourier sum | \(10^{-9}\) of the largest term |
+| \(\Phi\) odd and \(J_\parallel\) even in \(x\) | \(10^{-8}\) |
+| linearity in the sources; \(I_\parallel(-\tilde\omega,-k_s)\) and the conjugate symmetry | \(10^{-10}\) |
+| regression: \(I_\parallel\) and \(\Phi(2.5\ \mathrm{mm})\) at \(n=512\), \(\lambda=0.5,\,0.95,\,1.5,\,-2.4\), numbers of the prototype | \(10^{-6}\) |
+| \(n=512\) against \(n=1024\) at \(\lambda=0.95\) | \(10^{-5}\) |
+| \(|I_\parallel|\) has a minimum for \(0.8<\lambda<1.1\) | location |
+| bad input and \(\tilde\omega=0\) return their status | status |
+
+The comparison with the kinetic layer (LG-G6) is a separate test that
+builds the same window for `milca_kinetic_layer_cylinder`.
 
 ## Derivatives and certification
 
