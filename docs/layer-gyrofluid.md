@@ -192,7 +192,7 @@ limits and the kinetic layer.
 | LG-G7 | classical terms: gyro-average of the operator equals \(C_0[h]-\nu k^2\rho^2h\); energy rate negative | \(10^{-11}\); \(10^{-16}\) |
 | LG-G8 | \(D_\perp\): mean untouched, rate \(-D_\perp k^2f\), energy rate negative | \(10^{-16}\) |
 | LG-G9 | static state at small amplitude: first harmonic equals the linear response of LG2, second harmonic and mean change scale with \(B_s^2\) | \(10^{-6}\); 1 % |
-| LG-G10 | static finite-amplitude state independent of radial resolution and number of harmonics | \(10^{-3}\) up to 80 mG; open above |
+| LG-G10 | static finite-amplitude state independent of radial resolution and number of harmonics | \(10^{-3}\) for the case of stage LG4; open for wider islands |
 
 Known limits of the reference: the electron-side minimum is 7 to 10 %
 shallower than the kinetic one and not converged with the box; for
@@ -537,6 +537,26 @@ separate viscosity of the mean.
 | regression (prototype): largest growth rate and its frequency at \(B_s=0\), \(10^{-6}\) T (\(H=2\)) and \(2\times10^{-6}\) T (\(H=4\)) | \(10^{-6}\) |
 | tangent of the residual with respect to \(B_s\) against a difference of full size (the residual is linear in \(B_s\)) | \(10^{-10}\) |
 | \(\Delta'_0=0\), \(n\) not a multiple of 4 | status |
+
+**Dependence on resolution** (matched state, \(\lambda=0.95\),
+\(B_{\rm full}=3\times10^{-5}\) T, \(D_e\), \(D_a=D_{a\parallel}=1\)
+m\(^2\)/s; island width about 1.9 mm; `test_layer_gyrofluid_steady n H
+lambda B_full`):
+
+| \(n\) | \(H\) | \(S\) | unknowns | Newton steps |
+|---|---|---|---|---|
+| 64 | 4 | \(0.03830+0.06137i\) | 2562 | 7 |
+| 128 | 4 | \(0.02854+0.05963i\) | 5082 | 6 |
+| 128 | 8 | \(0.02860+0.05962i\) | 9821 | 6 |
+| 256 | 4 | \(0.02869+0.06005i\) | 10332 | 7 |
+| 256 | 8 | \(0.02874+0.06002i\) | 20349 | 7 |
+| 512 | 4 | \(0.02874+0.06002i\) | 20293 | 7 |
+
+\(S\) changes by \(7\times10^{-3}\) from \(n=128\) to 256, by
+\(8\times10^{-4}\) from 256 to 512 and by \(8\times10^{-4}\) from 4 to
+8 harmonics (relative to \(|S|\)). Gate LG-G10 holds for this case from
+\(n=256\), \(H=4\). Larger islands and other \(\lambda\) were not
+examined.
 
 ## Derivatives and certification
 
