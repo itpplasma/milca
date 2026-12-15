@@ -706,8 +706,9 @@ contains
     !> Growth of perturbations exp(gamma t) of a static state at the fixed
     !> field bs: gamma are the eigenvalues of the Jacobian of the residual.
     !> growth: largest Re gamma [1/s]; frequency: |Im gamma| of that
-    !> eigenvalue; growing: number with Re gamma > 1e-3 /s.
-    subroutine lg_steady_growth(s, wt, bs, o, state, growth, frequency, growing, status)
+    !> eigenvalue; growing: number with Re gamma > 1e-3 /s; spectrum: all
+    !> gamma [1/s].
+    subroutine lg_steady_growth(s, wt, bs, o, state, growth, frequency, growing, status, spectrum, targets, modes)
         type(lg_surface_t), intent(in) :: s
         real(dp), intent(in) :: wt
         complex(dp), intent(in) :: bs
@@ -715,10 +716,15 @@ contains
         type(lg_steady_state_t), intent(in) :: state
         real(dp), intent(out) :: growth, frequency
         integer, intent(out) :: growing, status
+        complex(dp), allocatable, intent(out), optional :: spectrum(:)
+        complex(dp), intent(in), optional :: targets(:)
+        type(lg_steady_state_t), allocatable, intent(out), optional :: modes(:, :)
         type(work_t) :: w
         real(dp), allocatable :: d(:, :, :), values(:, :, :), jac(:, :), wr(:), wi(:), work(:)
-        real(dp) :: vl(1, 1), vr(1, 1), query(1)
-        integer :: n, info, top
+        real(dp), allocatable :: vr(:, :), part(:)
+        real(dp) :: vl(1, 1), query(1)
+        integer :: n, info, top, j, at
+        character :: job
 
         growth = 0; frequency = 0; growing = 0
         status = LG_BAD_INPUT
@@ -729,15 +735,35 @@ contains
         allocate (d(w%n, w%ny, nfield), values(w%n, w%ny, 7), jac(n, n), wr(n), wi(n))
         call fields(w, state%c, .true., d, values)
         call assemble(w, d, jac)
-        call dgeev('N', 'N', n, jac, n, wr, wi, vl, 1, vr, 1, query, -1, info)
+        job = 'N'
+        allocate (vr(1, 1))
+        if (present(targets) .and. present(modes)) then
+            job = 'V'
+            deallocate (vr)
+            allocate (vr(n, n))
+        end if
+        call dgeev('N', job, n, jac, n, wr, wi, vl, 1, vr, size(vr, 1), query, -1, info)
         allocate (work(int(query(1))))
-        call dgeev('N', 'N', n, jac, n, wr, wi, vl, 1, vr, 1, work, size(work), info)
+        call dgeev('N', job, n, jac, n, wr, wi, vl, 1, vr, size(vr, 1), work, size(work), info)
         status = LG_SINGULAR
         if (info /= 0) return
         top = maxloc(wr, 1)
         growth = wr(top)*w%w0
         frequency = abs(wi(top))*w%w0
         growing = count(wr*w%w0 > 1e-3_dp)
+        if (present(spectrum)) spectrum = w%w0*cmplx(wr, wi, dp)
+        if (job == 'V') then
+            allocate (modes(2, size(targets)), part(n))
+            do j = 1, size(targets)
+                at = minloc(abs(w%w0*cmplx(wr, wi, dp) - targets(j)), 1)
+                if (wi(at) < 0) at = at - 1
+                allocate (modes(1, j)%c(-w%k:w%k, 0:w%nh, 7), modes(2, j)%c(-w%k:w%k, 0:w%nh, 7))
+                call unpack(w, vr(:, at), modes(1, j)%c)
+                part = 0
+                if (wi(at) > 0) part = vr(:, at + 1)
+                call unpack(w, part, modes(2, j)%c)
+            end do
+        end if
         status = LG_OK
     end subroutine
 
