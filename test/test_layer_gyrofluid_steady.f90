@@ -393,7 +393,9 @@ contains
     subroutine growth_rates()
         type(lg_surface_t) :: s
         type(lg_steady_options_t) :: o
-        type(lg_steady_state_t) :: state
+        type(lg_steady_state_t) :: state, zero, jm
+        type(lg_steady_state_t), allocatable :: modes(:, :)
+        complex(dp), allocatable :: spectrum(:)
         real(dp) :: g1, f1, g2, f2, res, harmonic
         integer :: status, steps, growing
 
@@ -414,6 +416,15 @@ contains
         call check('growth at 1e-6 T (stored)', abs(g1/2.2720107784e3_dp - 1), 1e-6_dp)
         call check('frequency at 1e-6 T (stored)', abs(f1/8.7941715676e4_dp - 1), 1e-6_dp)
         call check('number of growing eigenvalues at 1e-6 T', abs(real(growing - 206, dp)), 0.0_dp)
+        ! eigenvector m1 + i m2 of the fastest mode: J m1 = Re(gamma) m1 - Im(gamma) m2
+        call lg_steady_growth(s, 0.95_dp*drift_n(s), (1e-6_dp, 0.0_dp), o, state, g2, f2, growing, status, &
+            spectrum, [cmplx(g1, f1, dp)], modes)
+        call check_status('growth with modes', status, LG_OK)
+        call check('spectrum holds the fastest eigenvalue', abs(maxval(real(spectrum, dp))/g1 - 1), 1e-12_dp)
+        call lg_steady_zero(o, zero, status)
+        call lg_steady_tangent(s, 0.95_dp*drift_n(s), (1e-6_dp, 0.0_dp), o, state, modes(1, 1), jm, status)
+        call check('mode is an eigenvector of the tangent', distance(s, jm, &
+            combine(combine(zero, g1, modes(1, 1)), -f1, modes(2, 1)))/(f1*distance(s, modes(1, 1), zero)), 1e-8_dp)
         o = options(s, 64, 4, 1.0_dp, 1.0_dp)
         call lg_steady_zero(o, state, status)
         call lg_steady_solve(s, 0.95_dp*drift_n(s), (2e-6_dp, 0.0_dp), o, state, status, steps, res)
