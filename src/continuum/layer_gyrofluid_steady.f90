@@ -42,12 +42,15 @@ module milca_layer_gyrofluid_steady
     !> Theta_e, N, Theta, d_mean_parallel on that of u, q [m^2/s]. Absorbing
     !> region: rate absorber_rate [1/s] at |x| = half, zero for
     !> |x| <= absorber_start; off for absorber_rate = 0. inertia: factor M of
-    !> the polarization of the mean flow.
+    !> the polarization of the mean flow. mean_stiffness s > 0: d_mean and
+    !> d_mean_parallel times floor + (1 - floor) (g/g0)^s, g the gradient of
+    !> the y-averaged N_e with its background g0, at the unperturbed flux.
     type :: lg_steady_options_t
         integer :: n = 64, harmonics = 2
         real(dp) :: half = 0.02_dp
         type(lg_transport_t) :: tr
         real(dp) :: d_mean = 0, d_mean_parallel = 0
+        real(dp) :: mean_stiffness = 0, mean_floor = 0
         real(dp) :: absorber_rate = 0, absorber_start = 0
         real(dp) :: inertia = 1
         real(dp) :: tolerance = 1e-10_dp
@@ -68,6 +71,7 @@ module milca_layer_gyrofluid_steady
         real(dp), allocatable :: sigma(:), ap(:), by(:), x(:), unit(:), background(:)
         complex(dp), allocatable :: phase(:, :)
         logical :: absorber
+        real(dp) :: stiffness, floor, d_mean(7)
         type(fortnum_fft_plan_t) :: plan
         type(fortnum_fft_workspace_t) :: ws
     end type
@@ -94,8 +98,16 @@ contains
         ok = o%n >= 8 .and. mod(o%n, 2) == 0 .and. o%harmonics >= 1 .and. o%half > 0 &
              .and. o%tr%d_classical >= 0 .and. o%tr%d_perp >= 0 .and. o%d_mean >= 0 &
              .and. o%d_mean_parallel >= 0 .and. o%absorber_rate >= 0 .and. o%inertia >= 1 &
-             .and. o%tolerance > 0 .and. o%max_steps >= 1
+             .and. o%tolerance > 0 .and. o%max_steps >= 1 .and. o%mean_stiffness >= 0 &
+             .and. o%mean_floor >= 0 .and. o%mean_floor < 1
         if (ok .and. o%absorber_rate > 0) ok = o%absorber_start >= 0 .and. o%absorber_start < o%half
+    end function
+
+    !> The gradient-driven diffusion of the mean needs a background gradient.
+    pure logical function valid_stiffness(o, s) result(ok)
+        type(lg_steady_options_t), intent(in) :: o
+        type(lg_surface_t), intent(in) :: s
+        ok = .not. (o%mean_stiffness > 0) .or. abs(s%dn) > 0
     end function
 
     pure logical function valid_surface(s, wt) result(ok)
@@ -142,6 +154,9 @@ contains
         w%n = o%n; w%nh = o%harmonics; w%k = (o%n - 1)/3; w%ny = 3*o%harmonics + 1
         w%ks = s%ks; w%b0 = s%b0; w%n0 = s%n0; w%te = s%te; w%ti = s%ti; w%me = s%me
         w%w0 = abs(wt)
+        w%stiffness = o%mean_stiffness; w%floor = o%mean_floor
+        w%d_mean = o%d_mean
+        w%d_mean([m_u, m_q]) = o%d_mean_parallel
         allocate (w%kx(-w%k:w%k), w%k2(-w%k:w%k, 0:w%nh), w%g1(-w%k:w%k, 0:w%nh), &
                   w%g2(-w%k:w%k, 0:w%nh), w%g1e(-w%k:w%k, 0:w%nh), w%g2e(-w%k:w%k, 0:w%nh), &
                   w%qn_inverse(-w%k:w%k, 0:w%nh), w%rate(-w%k:w%k, 0:w%nh, 7), &
@@ -373,6 +388,71 @@ contains
         end do
     end subroutine
 
+    !> Factor phi of the mean diffusivities on the x grid, from the fields d
+    !> of a state with background, and its derivative with respect to g.
+    subroutine stiff_factor(w, d, phi, dphi)
+        type(work_t), intent(in) :: w
+        real(dp), intent(in) :: d(:, :, :)
+        real(dp), intent(out) :: phi(:), dphi(:)
+        real(dp) :: g(w%n), q(w%n)
+
+        g = sum(d(:, :, 2*m_ne - 1), 2)/w%ny
+        ! the derivative is unbounded at g = 0 for s < 1
+        q = max((g/w%background(2*m_ne - 1))**2, 1e-24_dp)
+        phi = w%floor + (1 - w%floor)*q**(w%stiffness/2)
+        dphi = (1 - w%floor)*w%stiffness*q**(w%stiffness/2 - 1)*g/w%background(2*m_ne - 1)**2
+    end subroutine
+
+    !> Adds d/dx of a flux on the x grid to the y-average of a moment.
+    subroutine add_divergence(w, flux, r)
+        type(work_t), intent(inout) :: w
+        real(dp), intent(in) :: flux(:)
+        complex(dp), intent(inout) :: r(-w%k:)
+        complex(dp) :: z(w%n)
+        integer :: l
+
+        z = flux
+        call fft_c2c(z, -1, w%plan, w%ws)
+        do l = -w%k, w%k
+            r(l) = r(l) + iu*w%kx(l)*merge(1.0_dp, -1.0_dp, mod(l, 2) == 0)*z(modulo(l, w%n) + 1)/w%n
+        end do
+    end subroutine
+
+    !> Gradient-driven diffusion of the mean beyond the constant one in
+    !> rate: d/dx [(phi - 1) D_f G_f], G_f the gradient of the y-average of
+    !> moment f with its background.
+    subroutine stiff_mean(w, d, r)
+        type(work_t), intent(inout) :: w
+        real(dp), intent(in) :: d(:, :, :)
+        complex(dp), intent(inout) :: r(-w%k:, 0:, :)
+        real(dp) :: phi(w%n), dphi(w%n)
+        integer :: f
+
+        if (.not. w%stiffness > 0) return
+        call stiff_factor(w, d, phi, dphi)
+        do f = 1, 7
+            call add_divergence(w, (phi - 1)*w%d_mean(f)*sum(d(:, :, 2*f - 1), 2)/w%ny, r(:, 0, f))
+        end do
+    end subroutine
+
+    !> Its derivative at the state with fields d in the direction with
+    !> fields t (without background).
+    subroutine stiff_mean_tangent(w, d, t, r)
+        type(work_t), intent(inout) :: w
+        real(dp), intent(in) :: d(:, :, :), t(:, :, :)
+        complex(dp), intent(inout) :: r(-w%k:, 0:, :)
+        real(dp) :: phi(w%n), dphi(w%n), dg(w%n)
+        integer :: f
+
+        if (.not. w%stiffness > 0) return
+        call stiff_factor(w, d, phi, dphi)
+        dg = sum(t(:, :, 2*m_ne - 1), 2)/w%ny
+        do f = 1, 7
+            call add_divergence(w, w%d_mean(f)*(dphi*dg*sum(d(:, :, 2*f - 1), 2) &
+                + (phi - 1)*sum(t(:, :, 2*f - 1), 2))/w%ny, r(:, 0, f))
+        end do
+    end subroutine
+
     !> Right-hand side of the moment equations at the state, same layout and
     !> units per second.
     subroutine lg_steady_residual(s, wt, bs, o, state, r, status)
@@ -387,7 +467,7 @@ contains
         real(dp), allocatable :: d(:, :, :), values(:, :, :), out(:, :, :)
 
         status = LG_BAD_INPUT
-        if (.not. (valid_options(o) .and. valid_surface(s, wt))) return
+        if (.not. (valid_options(o) .and. valid_surface(s, wt) .and. valid_stiffness(o, s))) return
         if (.not. valid_state(o, state)) return
         call setup(s, wt, bs, o, w)
         allocate (d(w%n, w%ny, nfield), values(w%n, w%ny, 7), out(w%n, w%ny, 7))
@@ -395,6 +475,7 @@ contains
         call fields(w, state%c, .true., d, values)
         call rates(w, d, out)
         call finish(w, state%c, values, out, r%c)
+        call stiff_mean(w, d, r%c)
         status = LG_OK
     end subroutine
 
@@ -414,7 +495,7 @@ contains
         complex(dp), allocatable :: extra(:, :, :)
 
         status = LG_BAD_INPUT
-        if (.not. (valid_options(o) .and. valid_surface(s, wt))) return
+        if (.not. (valid_options(o) .and. valid_surface(s, wt) .and. valid_stiffness(o, s))) return
         if (.not. (valid_state(o, state) .and. valid_state(o, dstate))) return
         call setup(s, wt, bs, o, w)
         allocate (d(w%n, w%ny, nfield), t(w%n, w%ny, nfield), values(w%n, w%ny, 7), out(w%n, w%ny, 7))
@@ -423,6 +504,7 @@ contains
         call fields(w, dstate%c, .false., t, values)
         call rates_tangent(w, d, t, out)
         call finish(w, dstate%c, values, out, dr%c)
+        call stiff_mean_tangent(w, d, t, dr%c)
         if (present(dbs)) then
             allocate (extra, mold=state%c)
             call field_tangent(w, d, dbs, extra)
@@ -548,6 +630,7 @@ contains
             call fields(wl, dc, .false., t, values)
             call rates_tangent(wl, d, t, out)
             call finish(wl, dc, values, out, dr)
+            call stiff_mean_tangent(wl, d, t, dr)
             call pack(wl, dr, 1/wl%w0, jac(1:n, k))
         end do
         !$omp end do
@@ -601,7 +684,7 @@ contains
 
         steps = 0; residual = 0
         status = LG_BAD_INPUT
-        if (.not. (valid_options(o) .and. valid_surface(s, wt))) return
+        if (.not. (valid_options(o) .and. valid_surface(s, wt) .and. valid_stiffness(o, s))) return
         if (.not. valid_state(o, state)) return
         call setup(s, wt, b_given, o, w)
         n = unknowns(w); nt = n
@@ -695,6 +778,7 @@ contains
             call fields(w, c, .true., d, values)
             call rates(w, d, out)
             call finish(w, c, values, out, rc)
+            call stiff_mean(w, d, rc)
             call pack(w, rc, 1/w%w0, v(1:n))
             if (matched) then
                 gap = (field - b_given - coupling*sum(weight*c(:, 1, m_u)))/bunit
@@ -728,7 +812,7 @@ contains
 
         growth = 0; frequency = 0; growing = 0
         status = LG_BAD_INPUT
-        if (.not. (valid_options(o) .and. valid_surface(s, wt))) return
+        if (.not. (valid_options(o) .and. valid_surface(s, wt) .and. valid_stiffness(o, s))) return
         if (.not. valid_state(o, state)) return
         call setup(s, wt, bs, o, w)
         n = unknowns(w)

@@ -32,6 +32,8 @@ program test_layer_gyrofluid_steady
     call matched_state()
     call matched_regression()
     call growth_rates()
+    call stiff_mean()
+    call stiff_mean_flux_balance()
     call statuses()
     if (failures > 0) error stop 'test_layer_gyrofluid_steady failed'
     write (*, '(a)') 'test_layer_gyrofluid_steady passed'
@@ -431,6 +433,87 @@ contains
         call lg_steady_growth(s, 0.95_dp*drift_n(s), (2e-6_dp, 0.0_dp), o, state, g1, f1, growing, status)
         call check('growth at 2e-6 T, H = 4 (stored)', abs(g1/4.8394994127e3_dp - 1), 1e-6_dp)
         call check('frequency at 2e-6 T, H = 4 (stored)', abs(f1/1.3692399808e5_dp - 1), 1e-6_dp)
+    end subroutine
+
+    !> Gradient-driven diffusion of the mean: the term on a density ripple
+    !> against its closed form, s = 0 against the constant D_a, and the
+    !> tangent against differences.
+    subroutine stiff_mean()
+        type(lg_surface_t) :: s
+        type(lg_steady_options_t) :: o, base
+        type(lg_steady_state_t) :: a, v, r0, r1, ja, rp, rm, fd, zero
+        complex(dp), parameter :: bs = (3e-7_dp, -2e-7_dp)
+        real(dp), parameter :: d_mean = 0.7_dp
+        complex(dp) :: expected
+        real(dp) :: w, k1, e, eps
+        integer :: status
+
+        s = surface(); w = 0.95_dp*drift_n(s)
+        base = options(s, 32, 2, d_mean, 0.5_dp)
+        call lg_steady_zero(base, a, status)
+        call lg_steady_zero(base, zero, status)
+        ! <N_e> = 2 A cos(k1 x): g/g0 = 1 + e sin(k1 x), e = -2 A k1/g0
+        k1 = pi/half
+        a%c(1, 0, ne) = 2e-3_dp*s%n0; a%c(-1, 0, ne) = a%c(1, 0, ne)
+        e = -2*real(a%c(1, 0, ne), dp)*k1/s%dn
+        o = base; o%mean_stiffness = 2
+        call lg_steady_residual(s, w, (0.0_dp, 0.0_dp), base, a, r0, status)
+        call lg_steady_residual(s, w, (0.0_dp, 0.0_dp), o, a, r1, status)
+        call check_status('stiff mean: residual', status, LG_OK)
+        ! d/dx of D g0 [(1 + e S)^3 - (1 + e S)], S = sin(k1 x): harmonic 2 from 3 e^2 S^2
+        expected = -1.5_dp*iu*d_mean*s%dn*e**2*k1
+        call check('stiff mean: density, harmonic 2', abs(r1%c(2, 0, ne) - r0%c(2, 0, ne) - expected)/abs(expected), 1e-10_dp)
+        ! d/dx of D dte [(1 + e S)^2 - 1]: harmonic 2 from e^2 S^2
+        expected = -0.5_dp*iu*d_mean*s%dte*e**2*k1
+        call check('stiff mean: temperature, harmonic 2', abs(r1%c(2, 0, t) - r0%c(2, 0, t) - expected)/abs(expected), 1e-10_dp)
+        call check('stiff mean: no change of the harmonics of y', maxval(abs(r1%c(:, 1:, :) - r0%c(:, 1:, :))), 0.0_dp)
+        o = base; o%mean_stiffness = 0; o%mean_floor = 0.3_dp
+        call lg_steady_residual(s, w, bs, o, a, r1, status)
+        call lg_steady_residual(s, w, bs, base, a, r0, status)
+        call check('stiff mean: s = 0 is the constant D_a', distance(s, r1, r0), 0.0_dp)
+        o = base; o%mean_stiffness = 1.5_dp; o%mean_floor = 0.1_dp
+        o%absorber_rate = 1e5_dp; o%absorber_start = 0.01_dp
+        call random_state(s, o, 1e-4_dp, a)
+        call random_state(s, o, 1e-4_dp, v)
+        call lg_steady_tangent(s, w, bs, o, a, v, ja, status)
+        call check_status('stiff mean: tangent', status, LG_OK)
+        eps = 1e-4_dp
+        call lg_steady_residual(s, w, bs, o, combine(a, eps, v), rp, status)
+        call lg_steady_residual(s, w, bs, o, combine(a, -eps, v), rm, status)
+        allocate (fd%c, mold=rp%c)
+        fd%c = (rp%c - rm%c)/(2*eps)
+        call check('stiff mean: tangent against central differences', distance(s, fd, ja)/distance(s, ja, zero), 1e-7_dp)
+        o = base; o%mean_stiffness = -1
+        call lg_steady_residual(s, w, bs, o, a, r1, status)
+        call check_status('stiff mean: negative stiffness', status, LG_BAD_INPUT)
+        o = base; o%mean_stiffness = 1; o%mean_floor = 1
+        call lg_steady_residual(s, w, bs, o, a, r1, status)
+        call check_status('stiff mean: floor of 1', status, LG_BAD_INPUT)
+        o = base; o%mean_stiffness = 1; s%dn = 0
+        call lg_steady_residual(s, w, bs, o, a, r1, status)
+        call check_status('stiff mean: no background gradient', status, LG_BAD_INPUT)
+    end subroutine
+
+    !> At small amplitude the flux of the perturbation is the same with and
+    !> without stiffness, so the change of the mean density gradient is
+    !> 1/(1 + s) of its change at constant D_a.
+    subroutine stiff_mean_flux_balance()
+        integer, parameter :: n = 64
+        type(lg_surface_t) :: s
+        type(lg_steady_options_t) :: o
+        type(lg_steady_state_t) :: constant, stiff
+        real(dp) :: w, res
+        integer :: status, steps
+
+        s = surface(); w = 0.95_dp*drift_n(s)
+        o = options(s, n, 2, 1.0_dp, 1.0_dp)
+        call lg_steady_zero(o, constant, status); call lg_steady_zero(o, stiff, status)
+        call lg_steady_solve(s, w, (2e-9_dp, 0.0_dp), o, constant, status, steps, res)
+        o%mean_stiffness = 2
+        call lg_steady_solve(s, w, (2e-9_dp, 0.0_dp), o, stiff, status, steps, res)
+        call check_status('flux balance: solve', status, LG_OK)
+        call check('flux balance: gradient change is 1/(1 + s)', abs(3*lg_steady_mean_gradient(o, stiff, ne) &
+            /lg_steady_mean_gradient(o, constant, ne) - 1), 1e-3_dp)
     end subroutine
 
     subroutine statuses()
