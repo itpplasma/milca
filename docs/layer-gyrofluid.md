@@ -145,6 +145,23 @@ Each is a separate, default-off option with its own ledger term.
   \(\mu\) on the \(y\)-averaged polarization charge. Against fixed mean
   gradients it is the profile source. It does not enter the linear
   response.
+- **Gradient-driven diffusion of the mean.** Optional replacement of the
+  constant \(D_a\) by \(D(x)=D_a\,\varphi(x)\),
+  \(\varphi=f+(1-f)\,(g^2/g_0^2)^{s/2}\), with \(g(x)\) the gradient of the
+  \(y\)-averaged electron density including the background \(g_0\), the
+  stiffness \(s\ge0\) and the floor \(0\le f<1\). The source of each
+  moment stays the unperturbed flux \(D_a A_0'\), so the term on the
+  \(y\)-average \(\bar a\) of a moment with background gradient \(A_0'\) is
+  \(\partial_x[D(x)(A_0'+\partial_x\bar a)]\); the parallel moments use
+  \(\varphi\) on their own coefficient. \(s=0\) is the constant \(D_a\).
+  Where a flux \(\Gamma\) of the density is carried by the perturbation, the
+  balance \(D(x)\,g=D_ag_0-\Gamma\) gives, for \(f=0\),
+  \((g/g_0)^{1+s}=1-\Gamma/(D_ag_0)\): the gradient changes by the factor
+  \(1/(1+s)\) of its change at constant \(D_a\) when that change is small.
+  It needs \(g_0\ne0\) and does not enter the linear response. Ledger: the
+  term is the divergence of a flux and \(D\ge fD_a\ge0\); against the
+  fixed source its energy rate is not sign-definite, as for constant
+  \(D_a\).
 - **Diffusion of the perturbation.** \(-D_\perp k^2\) on the harmonics
   \(k_y\ne0\) of a declared set of moments. It abandons the split in which
   anomalous transport acts on the background only; its use on scales below
