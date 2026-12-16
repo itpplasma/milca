@@ -1335,6 +1335,15 @@ add_test(NAME equilibrium_boozer_file_geometry COMMAND test_boozer_file
     -0.5561487528261847 0.031219209564037516 3.9494899)
 milca_test_labels(equilibrium_boozer_file_geometry fast CLASSES equilibrium
     TARGETS test_boozer_file)
+# Shear-Alfven continuum on Boozer surfaces (docs/alfven.md).
+target_sources(milca_equilibrium PRIVATE src/generated/milca_alfven_continuum_leaves.f90
+    src/mhd/alfven_continuum.f90)
+add_executable(test_alfven_continuum test/test_alfven_continuum.f90)
+target_link_libraries(test_alfven_continuum PRIVATE milca)
+add_test(NAME alfven_continuum_cylinder COMMAND test_alfven_continuum)
+milca_test_labels(alfven_continuum_cylinder fast CLASSES mhd TARGETS test_alfven_continuum)
+add_executable(alfven_continuum app/alfven_continuum.f90)
+target_link_libraries(alfven_continuum PRIVATE milca)
 add_executable(test_gs_coarea test/test_gs_coarea.f90)
 target_link_libraries(test_gs_coarea PRIVATE milca)
 add_test(NAME grad_shafranov_p2_native_coarea_oracles COMMAND test_gs_coarea)
@@ -2265,7 +2274,7 @@ if(MILCA_FORTSYM_BUILD)
             landreman nested_oracles winslow_seed eulerian_clebsch flux_map
             response_strip_jets
             response_fluid
-            gs_coarea gs_inverse boozer_file boozer_orbit dk_pitch dk_mono dk_ambipolar dk_hp dk_ntv dk_collop ntv_boozer
+            alfven_continuum gs_coarea gs_inverse boozer_file boozer_orbit dk_pitch dk_mono dk_ambipolar dk_hp dk_ntv dk_collop ntv_boozer
             gs_reference_error laboratory poisson fp fp_relaxation transport toroidal_momentum
             streaming streaming_moments
             debye_sphere slab_oscillation shielding_dynamics interaction cloud homma
@@ -2380,6 +2389,14 @@ if(MILCA_FORTSYM_BUILD)
         -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
     milca_test_labels(dk_collop_leaf_regeneration fast CLASSES continuum
         TARGETS gen_dk_collop)
+    add_test(NAME alfven_continuum_leaf_regeneration COMMAND ${CMAKE_COMMAND}
+        -DGENERATOR=$<TARGET_FILE:gen_alfven_continuum>
+        -DEXPECTED=${CMAKE_SOURCE_DIR}/src/generated/milca_alfven_continuum_leaves.f90
+        -DWORK=${CMAKE_BINARY_DIR}/alfven-continuum-regeneration
+        -DLEAF=milca_alfven_continuum_leaves.f90
+        -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
+    milca_test_labels(alfven_continuum_leaf_regeneration fast CLASSES mhd
+        TARGETS gen_alfven_continuum)
     add_test(NAME boozer_file_leaf_regeneration COMMAND ${CMAKE_COMMAND}
         -DGENERATOR=$<TARGET_FILE:gen_boozer_file>
         -DEXPECTED=${CMAKE_SOURCE_DIR}/src/generated/milca_boozer_file_leaves.f90
