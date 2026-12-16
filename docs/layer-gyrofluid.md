@@ -15,7 +15,7 @@ of the shielding current at the ion resonance survives finite island width,
 classical perpendicular collisions and anomalous transport, and how the
 mean profiles and the mean flow change.
 
-Status: stages LG0 to LG4 are implemented and tested.
+Status: stages LG0 to LG5 are implemented and tested.
 
 ## Conventions
 
@@ -176,6 +176,7 @@ Each is a separate, default-off option with its own ledger term.
 | LG2 | linear shielding factor with matching to an outer solution, classical and \(D_\perp\) terms | slab with \(\Delta'_0\) |
 | LG3 | nonlinear state that is static in the laboratory frame, at a prescribed field \(B_s\): Newton's method with the full Jacobian | \(x\) periodised, \(y\) harmonics of \(k_s\) |
 | LG4 | the same matched to an outer solution; growth rates of perturbations of the state | as LG3 |
+| LG5 | parallel ion flow: three ion moments beside the seven, an option of LG3 and LG4 | as LG3 |
 
 Each stage is specified in detail in this document before its code.
 There is no time integration: the equations have growing free modes at
@@ -547,6 +548,67 @@ separate viscosity of the mean.
 | tangent of the residual with respect to \(B_s\) against a difference of full size (the residual is linear in \(B_s\)) | \(10^{-10}\) |
 | \(\Delta'_0=0\), \(n\) not a multiple of 4 | status |
 
+## Stage LG5: parallel ion flow
+
+Option `ion_flow` of LG3 and LG4, default off; without it the state and
+all results of LG3 and LG4 are unchanged.
+
+**Moments.** Parallel ion velocity \(U\), parallel ion temperature
+\(T_\parallel\) and parallel ion heat flux \(Q\), advected as \(N\) by the
+gyro-averaged potential \(\phi_G\), with \(d_G/dt=\partial_t+[\phi_G,\cdot]/B_0\):
+
+\[
+\begin{aligned}
+\frac{d_GN}{dt}&=\dots-n_0\nabla_\parallel U,\\
+m_i\frac{d_GU}{dt}&=-\nabla_\parallel\Big(e\phi_G+\frac{T_{i0}N+n_0T_\parallel}{n_0}\Big)+m_e\nu(u-U),\\
+\frac{d_GT_\parallel}{dt}&=-2T_{i0}\nabla_\parallel U-\frac{\nabla_\parallel Q}{n_0},\\
+\frac{d_GQ}{dt}&=-\frac{3n_0T_{i0}}{m_i}\nabla_\parallel T_\parallel-\nu_QQ.
+\end{aligned}
+\]
+
+The dots are the terms of the model section. \(N\) and \(T_\parallel\)
+carry the background gradients \(n_0'\) and \(T_{i0}'\), \(\phi_G\) the
+equilibrium potential. The electron momentum equation has \(-m_e\nu(u-U)\)
+in place of \(-m_e\nu u\), so that the friction conserves the parallel
+momentum of the two species. The current is \(-en_0(u-U)\), in the
+matching of LG4 and in the layer current.
+
+**Closure.** \(\nu_Q=3\nu_i+4\alpha|k_\parallel(x)|v_{Ti}\) with
+\(v_{Ti}^2=T_{i0}/m_i\), \(\alpha=0.445\) (inputs `ion_collision_rate`,
+`ion_landau`) and the periodised \(k_\parallel(x)\) of LG1. This is the
+Landau-fluid form of HP90 with the wave number of the
+unperturbed field. Inside an island the field lines are not the
+unperturbed ones; there the damping rate is an assumption of this stage.
+
+**Transport terms.** \(h=0\): \(D_a\) on \(T_\parallel\),
+\(D_{a\parallel}\) on \(U\) and \(Q\), with the gradient-driven factor of
+LG3 when it is on. \(h\ne0\): \(D_\perp\) on the three moments when it
+acts on \(N\). No classical term.
+
+**Not in this stage.** The coupling of \(T_\parallel\) to \(\Theta\), the
+energy identity with the ion flow, ion-ion collisions other than
+\(3\nu_i\) on \(Q\), and the linear stages LG1 and LG2 with ion flow (the
+linear response with ion flow is the small-amplitude state).
+
+**Implementation.** The pointwise terms are the generated leaf
+`gyrofluid_static_ion_rates` (primal and JVP); the damping of \(Q\) is
+applied on the grid, the friction in the Fourier basis. State:
+`c(l, h, 8:10)` in units \(v_{Ti}\), \(T_{i0}\), \(n_0T_{i0}v_{Ti}\).
+
+**Tests** (`test_layer_gyrofluid_ion_flow`, reference surface):
+
+| Check | Bound |
+|---|---|
+| without shear, \(y\)-average of one ion moment with one radial mode: every added term of the residual against its formula; force and heat-flux drive of the background | \(10^{-12}\) |
+| damping of \(Q\) with shear against the sum over the grid; none for \(\alpha=0\) | \(10^{-12}\) |
+| residual quadratic; tangent against central differences; tangent in \(B_s\) (with absorbing region) | \(10^{-12}\); \(10^{-7}\); \(10^{-10}\) |
+| the same flow as \(U\) and as \(u\) gives opposite layer currents | \(10^{-14}\) |
+| Newton solution: residual; ion flow linear in \(B_s\); matched state satisfies the relation of LG4 with the current of both species | \(10^{-9}\); \(10^{-4}\); \(10^{-12}\) |
+| 7 moments without the option; negative rate or coefficient | status |
+
+The linear effect of the ion flow on \(S\) is not gated here: it is a
+result, not a property of the implementation.
+
 ## Derivatives and certification
 
 Local leaves (closure functions, moment coupling, ledger terms) are
@@ -556,6 +618,9 @@ equations; no deterministic
 enclosure is claimed.
 
 ## Model limits
+
+Parallel ion flow only with the option of LG5; no ion Landau damping
+beyond its closure.
 
 One rational surface, slab, single helicity. Constant-\(\psi\) matching to
 an outer solution. Islands wider than \(\rho_i\) have no kinetic reference
@@ -582,6 +647,9 @@ yet. Results at island widths comparable to the box are not accepted.
   [10.1088/1741-4326/acf20c](https://doi.org/10.1088/1741-4326/acf20c).
 - **M26:** Markl, Kasilov and Albert, J. Plasma Phys. (2026),
   [10.1017/S0022377826102591](https://doi.org/10.1017/S0022377826102591).
+- **HP90:** Hammett and Perkins, Phys. Rev. Lett. 64, 3019 (1990),
+  [10.1103/PhysRevLett.64.3019](https://doi.org/10.1103/PhysRevLett.64.3019).
+  Landau-fluid closure of the heat flux (stage LG5).
 - KAMEL, [itpplasma/KAMEL](https://github.com/itpplasma/KAMEL) commit
   07c5e05f, MIT licence: collision frequencies and the collision operator
   of KIM (parallel velocity only), comparator for the linear limit.
