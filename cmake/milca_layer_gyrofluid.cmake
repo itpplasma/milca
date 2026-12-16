@@ -58,3 +58,10 @@ add_test(NAME layer_gyrofluid_ion_flow COMMAND test_layer_gyrofluid_ion_flow)
 set_tests_properties(layer_gyrofluid_ion_flow PROPERTIES TIMEOUT 300)
 milca_test_labels(layer_gyrofluid_ion_flow fast CLASSES continuum
     TARGETS test_layer_gyrofluid_ion_flow)
+
+add_executable(test_layer_gyrofluid_balance test/test_layer_gyrofluid_balance.f90)
+target_link_libraries(test_layer_gyrofluid_balance PRIVATE milca_continuum)
+add_test(NAME layer_gyrofluid_balance COMMAND test_layer_gyrofluid_balance)
+set_tests_properties(layer_gyrofluid_balance PROPERTIES TIMEOUT 300)
+milca_test_labels(layer_gyrofluid_balance fast CLASSES continuum
+    TARGETS test_layer_gyrofluid_balance)

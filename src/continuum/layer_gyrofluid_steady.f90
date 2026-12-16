@@ -26,7 +26,7 @@ module milca_layer_gyrofluid_steady
     private
     public :: lg_steady_options_t, lg_steady_state_t, LG_NOT_CONVERGED
     public :: lg_steady_zero, lg_steady_residual, lg_steady_tangent, lg_steady_solve
-    public :: lg_steady_solve_matched, lg_steady_growth
+    public :: lg_steady_solve_matched, lg_steady_solve_balanced, lg_steady_growth
     public :: lg_steady_harmonic, lg_steady_current, lg_steady_mean_gradient, lg_steady_mean_flow
 
     integer, parameter :: LG_NOT_CONVERGED = 3
@@ -533,8 +533,8 @@ contains
     end subroutine
 
     !> Derivative of the residual at the state in the direction dstate and,
-    !> when given, the direction dbs of the field.
-    subroutine lg_steady_tangent(s, wt, bs, o, state, dstate, dr, status, dbs)
+    !> when given, the directions dbs of the field and dwt of the frequency.
+    subroutine lg_steady_tangent(s, wt, bs, o, state, dstate, dr, status, dbs, dwt)
         type(lg_surface_t), intent(in) :: s
         real(dp), intent(in) :: wt
         complex(dp), intent(in) :: bs
@@ -543,6 +543,7 @@ contains
         type(lg_steady_state_t), intent(out) :: dr
         integer, intent(out) :: status
         complex(dp), intent(in), optional :: dbs
+        real(dp), intent(in), optional :: dwt
         type(work_t) :: w
         real(dp), allocatable :: d(:, :, :), t(:, :, :), values(:, :, :), out(:, :, :)
         complex(dp), allocatable :: extra(:, :, :)
@@ -562,6 +563,12 @@ contains
             allocate (extra, mold=state%c)
             call field_tangent(w, d, dbs, extra)
             dr%c = dr%c + extra
+        end if
+        if (present(dwt)) then
+            if (.not. allocated(extra)) allocate (extra, mold=state%c)
+            call rotation_tangent(w, d, extra)
+            dr%c = dr%c + dwt*extra
+            if (.not. w%absorber) dr%c(0, 0, :) = dr%c(0, 0, :) - sign(dwt, wt)*state%c(0, 0, :)
         end if
         status = LG_OK
     end subroutine
@@ -659,6 +666,29 @@ contains
         call newton(s, wt, o, state, .true., b_full, delta0, bs, status, steps, residual)
     end subroutine
 
+    !> The same at the field bs with the frequency as an unknown that follows
+    !> the force of the field on the layer current,
+    !> wt = wt0 + coefficient F, F = Re(conjg(bs) I_c)/2 [N/m^2], I_c the
+    !> layer current over |x| <= half/2. wt: starting value on entry, result
+    !> on exit. n is a multiple of 4.
+    subroutine lg_steady_solve_balanced(s, wt0, bs, coefficient, o, state, wt, status, steps, residual)
+        type(lg_surface_t), intent(in) :: s
+        real(dp), intent(in) :: wt0, coefficient
+        complex(dp), intent(in) :: bs
+        type(lg_steady_options_t), intent(in) :: o
+        type(lg_steady_state_t), intent(inout) :: state
+        real(dp), intent(inout) :: wt
+        integer, intent(out) :: status, steps
+        real(dp), intent(out) :: residual
+        complex(dp) :: field
+
+        steps = 0; residual = 0
+        status = LG_BAD_INPUT
+        if (mod(o%n, 4) /= 0) return
+        field = bs
+        call newton(s, wt0, o, state, .false., bs, 0.0_dp, field, status, steps, residual, coefficient, wt)
+    end subroutine
+
     !> Jacobian of the residual at the state whose fields are in d, in the
     !> units of pack: columns are the exact tangent.
     subroutine assemble(w, d, jac)
@@ -709,6 +739,26 @@ contains
         if (.not. w%absorber) dr(0, 0, :) = 0
     end subroutine
 
+    !> Derivative of the residual with respect to the frequency wt, which
+    !> enters through the equilibrium potential, at the state whose fields
+    !> are in d.
+    subroutine rotation_tangent(w, d, dr)
+        type(work_t), intent(inout) :: w
+        real(dp), intent(in) :: d(:, :, :)
+        complex(dp), intent(out) :: dr(-w%k:, 0:, :)
+        real(dp), allocatable :: t(:, :, :), out(:, :, :)
+        integer :: f
+
+        allocate (t(w%n, w%ny, nfield), out(w%n, w%ny, w%nm))
+        t = 0
+        t(:, :, [15, 19]) = -w%b0/w%ks
+        call rates_tangent(w, d, t, out)
+        do f = 1, w%nm
+            call analysis(w, out(:, :, f), dr(:, :, f))
+        end do
+        if (.not. w%absorber) dr(0, 0, :) = 0
+    end subroutine
+
     !> First harmonic of the flow that carries the current, u - U.
     pure function net_flow(w, c) result(a)
         type(work_t), intent(in) :: w
@@ -724,7 +774,7 @@ contains
         w%by = real(bs*w%phase(:, 1), dp)
     end subroutine
 
-    subroutine newton(s, wt, o, state, matched, b_given, delta0, bs, status, steps, residual)
+    subroutine newton(s, wt, o, state, matched, b_given, delta0, bs, status, steps, residual, coefficient, rotation)
         type(lg_surface_t), intent(in) :: s
         real(dp), intent(in) :: wt, delta0
         type(lg_steady_options_t), intent(in) :: o
@@ -734,7 +784,10 @@ contains
         complex(dp), intent(inout) :: bs
         integer, intent(out) :: status, steps
         real(dp), intent(out) :: residual
+        real(dp), intent(in), optional :: coefficient
+        real(dp), intent(inout), optional :: rotation
         real(dp), parameter :: mu0 = 4e-7_dp*pi
+        logical :: balanced
         type(work_t) :: w
         real(dp), allocatable :: d(:, :, :), values(:, :, :), out(:, :, :)
         real(dp), allocatable :: jac(:, :), x(:), r(:), dx(:), trial(:), column(:)
@@ -749,17 +802,19 @@ contains
         if (.not. (valid_options(o) .and. valid_surface(s, wt) .and. valid_stiffness(o, s))) return
         if (.not. valid_state(o, state)) return
         call setup(s, wt, b_given, o, w)
+        balanced = present(coefficient)
         n = unknowns(w); nt = n
         if (matched) nt = n + 2
+        if (balanced) nt = n + 1
         allocate (d(w%n, w%ny, nfield), values(w%n, w%ny, w%nm), out(w%n, w%ny, w%nm))
         allocate (jac(nt, nt), x(nt), r(nt), dx(nt), trial(nt), column(nt), ipiv(nt))
         allocate (c, mold=state%c); allocate (rc, mold=state%c)
         allocate (weight(-w%k:w%k))
         bunit = max(abs(b_given), tiny(1.0_dp))
         coupling = 0
-        if (matched) then
-            ! int_c A_1[f] dx = sum_l 2 c(l, 1) weight(l)
-            coupling = iu*mu0*s%ks*qe*s%n0/delta0
+        if (matched) coupling = iu*mu0*s%ks*qe*s%n0/delta0
+        if (matched .or. balanced) then
+            ! int_c A_1[f] dx = sum_l c(l, 1) weight(l)
             do l = -w%k, w%k
                 weight(l) = 2*lg_layer_current(w%x, exp(iu*w%kx(l)*w%x), o%half/2)
             end do
@@ -775,6 +830,7 @@ contains
             bs = b_given + coupling*sum(weight*net_flow(w, state%c))
             x(n + 1) = real(bs, dp)/bunit; x(n + 2) = aimag(bs)/bunit
         end if
+        if (balanced) x(n + 1) = (rotation - wt)/w%w0
         call evaluate(x, r)
         if (reference <= 0 .and. norm2(r) <= 0) then
             status = LG_OK
@@ -798,6 +854,16 @@ contains
                     call pack(w, rc, 1/w%w0, jac(1:n, n + k))
                     jac(n + k, n + k) = 1
                 end do
+            end if
+            if (balanced) then
+                do k = 1, n
+                    column(1:n) = 0; column(k) = 1
+                    call unpack(w, column(1:n), rc)
+                    jac(n + 1, k) = -coefficient*force(rc)/w%w0
+                end do
+                call rotation_tangent(w, d, rc)
+                call pack(w, rc, 1.0_dp, jac(1:n, n + 1))
+                jac(n + 1, n + 1) = 1
             end if
             dx = -r
             call dgesv(nt, 1, jac, nt, ipiv, dx, nt, info)
@@ -824,15 +890,27 @@ contains
         end do
         call unpack(w, x(1:n), state%c)
         if (matched) bs = bunit*cmplx(x(n + 1), x(n + 2), dp)
+        if (balanced) rotation = wt + x(n + 1)*w%w0
         if (reference > 0) residual = norm2(r)/reference
     contains
+        !> Force of the given field on the layer current of the state a.
+        real(dp) function force(a)
+            complex(dp), intent(in) :: a(-w%k:, 0:, :)
+            force = real(conjg(b_given)*(-qe*s%n0)*sum(weight*net_flow(w, a)), dp)/2
+        end function
+
         !> Residual of the unknowns a; leaves the fields of a in d and its
         !> field in w.
         subroutine evaluate(a, v)
             real(dp), intent(in) :: a(:)
             real(dp), intent(out) :: v(:)
             complex(dp) :: field, gap
+            real(dp) :: now
 
+            if (balanced) then
+                now = wt + a(n + 1)*w%w0
+                w%background([15, 19]) = -now*w%b0/w%ks
+            end if
             field = b_given
             if (matched) field = bunit*cmplx(a(n + 1), a(n + 2), dp)
             call set_field(w, field)
@@ -846,6 +924,7 @@ contains
                 gap = (field - b_given - coupling*sum(weight*net_flow(w, c)))/bunit
                 v(n + 1) = real(gap, dp); v(n + 2) = aimag(gap)
             end if
+            if (balanced) v(n + 1) = (now - wt - coefficient*force(c))/w%w0
         end subroutine
     end subroutine
 

@@ -15,7 +15,7 @@ of the shielding current at the ion resonance survives finite island width,
 classical perpendicular collisions and anomalous transport, and how the
 mean profiles and the mean flow change.
 
-Status: stages LG0 to LG5 are implemented and tested.
+Status: stages LG0 to LG6 are implemented and tested.
 
 ## Conventions
 
@@ -177,6 +177,7 @@ Each is a separate, default-off option with its own ledger term.
 | LG3 | nonlinear state that is static in the laboratory frame, at a prescribed field \(B_s\): Newton's method with the full Jacobian | \(x\) periodised, \(y\) harmonics of \(k_s\) |
 | LG4 | the same matched to an outer solution; growth rates of perturbations of the state | as LG3 |
 | LG5 | parallel ion flow: three ion moments beside the seven, an option of LG3 and LG4 | as LG3 |
+| LG6 | static state at a prescribed field with the frequency \(\tilde\omega\) as an unknown that follows the force on the layer | as LG3 |
 
 Each stage is specified in detail in this document before its code.
 There is no time integration: the equations have growing free modes at
@@ -608,6 +609,35 @@ applied on the grid, the friction in the Fourier basis. State:
 
 The linear effect of the ion flow on \(S\) is not gated here: it is a
 result, not a property of the implementation.
+
+## Stage LG6: frequency from a force balance
+
+`lg_steady_solve_balanced`. At a prescribed \(B_s\) the state and the
+frequency solve the equations of LG3 together with
+
+\[
+\tilde\omega=\tilde\omega_0+c\,F,\qquad
+F=\tfrac12\mathrm{Re}\,(B_s^*I_c)\ \ [\mathrm{N/m^2}],
+\]
+
+with \(I_c\) the layer current over \(|x|\le L/2\) as in LG4 and the
+coefficient \(c\) an input. \(F\) is the force per area of the field on
+the layer in the \(y\) direction; how a static momentum balance outside
+the layer turns it into \(c\) is the caller's model. \(\tilde\omega\)
+enters the residual through the equilibrium potential only, and the
+derivative is exact (the residual is linear in it). Newton's method as in
+LG3 with one more unknown; \(n\) a multiple of 4. The drive that belongs
+to the state follows from the relation of LG4. A state with a prescribed
+drive and this balance is not part of the stage.
+
+**Tests** (`test_layer_gyrofluid_balance`):
+
+| Check | Bound |
+|---|---|
+| derivative of the residual with respect to \(\tilde\omega\) against a difference, with and without absorbing region | \(10^{-10}\) |
+| \(c=0\): frequency unchanged, state of LG3 | \(10^{-14}\); \(10^{-9}\) |
+| \(c\) for a 10 % change: the result satisfies the relation and the residual of LG3 at the new frequency vanishes | \(10^{-12}\); \(10^{-9}\) |
+| \(n\) not a multiple of 4 | status |
 
 ## Derivatives and certification
 
