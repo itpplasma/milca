@@ -28,8 +28,8 @@ module milca_boozer_file
     use milca_boozer_file_leaves, only: boozer_axis_factor, boozer_metric
     implicit none
     private
-    public :: boozer_file_t, boozer_surface_t, boozer_point_t
-    public :: load_boozer_file, boozer_surface, boozer_point, boozer_average
+    public :: boozer_file_t, boozer_surface_t, boozer_point_t, boozer_frame_t
+    public :: load_boozer_file, boozer_surface, boozer_point, boozer_frame, boozer_average
     public :: boozer_jacobian_ratio, boozer_adopt_chart
     public :: boozer_field_t, boozer_field, boozer_field_eval, boozer_iota, &
         boozer_iota_integral, boozer_harmonics, spline_value
@@ -88,6 +88,15 @@ module milca_boozer_file
         real(dp), allocatable :: rmn_s(:), zmn_s(:), vmn_s(:), bmn_s(:)
         real(dp), allocatable :: rma(:), zma(:), vma(:), bma(:)
         real(dp), allocatable :: rma_s(:), zma_s(:), vma_s(:), bma_s(:)
+    end type
+
+    !> Position, tangent vectors and |B| with its derivatives at one point:
+    !> X_x = (r_x, r phi_x, z_x) in the cylindrical frame for x = s, theta, phi_B.
+    type :: boozer_frame_t
+        real(dp) :: r = 0, z = 0, phi = 0, bmod = 0
+        real(dp) :: r_s = 0, r_t = 0, r_p = 0, z_s = 0, z_t = 0, z_p = 0
+        real(dp) :: phi_s = 0, phi_t = 0, phi_p = 0
+        real(dp) :: bmod_s = 0, bmod_t = 0, bmod_p = 0
     end type
 
     type :: boozer_point_t
@@ -510,38 +519,50 @@ contains
         type(boozer_surface_t), intent(in) :: surf
         real(dp), intent(in) :: theta, phi_b
         type(boozer_point_t) :: p
-        real(dp) :: a, c, sn, mm, nn, v, r_s, r_t, r_p, z_s, z_t, z_p
-        real(dp) :: v_s, v_t, v_p, shift
+        type(boozer_frame_t) :: f
+
+        f = boozer_frame(surf, theta, phi_b)
+        p%r = f%r; p%z = f%z; p%phi = f%phi; p%bmod = f%bmod
+        call boozer_metric(f%r, f%r_s, f%r_t, f%r_p, f%z_s, f%z_t, f%z_p, &
+            f%phi_s, f%phi_t, f%phi_p, p%jacobian, p%grad_s)
+    end function boozer_point
+
+    pure function boozer_frame(surf, theta, phi_b) result(f)
+        type(boozer_surface_t), intent(in) :: surf
+        real(dp), intent(in) :: theta, phi_b
+        type(boozer_frame_t) :: f
+        real(dp) :: a, c, sn, mm, nn, v, v_s, v_t, v_p, shift
         integer :: i
 
-        p%r = 0; p%z = 0; p%bmod = 0; v = 0
-        r_s = 0; r_t = 0; r_p = 0; z_s = 0; z_t = 0; z_p = 0
-        v_s = 0; v_t = 0; v_p = 0
+        v = 0; v_s = 0; v_t = 0; v_p = 0
         do i = 1, size(surf%m)
             mm = surf%m(i)
             nn = surf%n(i)*surf%nper
             a = mm*theta - nn*phi_b
             c = cos(a); sn = sin(a)
-            p%r = p%r + surf%rmn(i)*c + surf%rma(i)*sn
-            p%z = p%z + surf%zmn(i)*sn + surf%zma(i)*c
-            p%bmod = p%bmod + surf%bmn(i)*c + surf%bma(i)*sn
+            f%r = f%r + surf%rmn(i)*c + surf%rma(i)*sn
+            f%z = f%z + surf%zmn(i)*sn + surf%zma(i)*c
+            f%bmod = f%bmod + surf%bmn(i)*c + surf%bma(i)*sn
             v = v + surf%vmn(i)*sn + surf%vma(i)*c
-            r_s = r_s + surf%rmn_s(i)*c + surf%rma_s(i)*sn
-            r_t = r_t + mm*(surf%rma(i)*c - surf%rmn(i)*sn)
-            r_p = r_p + nn*(surf%rmn(i)*sn - surf%rma(i)*c)
-            z_s = z_s + surf%zmn_s(i)*sn + surf%zma_s(i)*c
-            z_t = z_t + mm*(surf%zmn(i)*c - surf%zma(i)*sn)
-            z_p = z_p + nn*(surf%zma(i)*sn - surf%zmn(i)*c)
+            f%r_s = f%r_s + surf%rmn_s(i)*c + surf%rma_s(i)*sn
+            f%r_t = f%r_t + mm*(surf%rma(i)*c - surf%rmn(i)*sn)
+            f%r_p = f%r_p + nn*(surf%rmn(i)*sn - surf%rma(i)*c)
+            f%z_s = f%z_s + surf%zmn_s(i)*sn + surf%zma_s(i)*c
+            f%z_t = f%z_t + mm*(surf%zmn(i)*c - surf%zma(i)*sn)
+            f%z_p = f%z_p + nn*(surf%zma(i)*sn - surf%zmn(i)*c)
             v_s = v_s + surf%vmn_s(i)*sn + surf%vma_s(i)*c
             v_t = v_t + mm*(surf%vmn(i)*c - surf%vma(i)*sn)
             v_p = v_p + nn*(surf%vma(i)*sn - surf%vmn(i)*c)
+            f%bmod_s = f%bmod_s + surf%bmn_s(i)*c + surf%bma_s(i)*sn
+            f%bmod_t = f%bmod_t + mm*(surf%bma(i)*c - surf%bmn(i)*sn)
+            f%bmod_p = f%bmod_p + nn*(surf%bmn(i)*sn - surf%bma(i)*c)
         end do
         shift = twopi/surf%nper
-        p%phi = surf%chart*phi_b - shift*v
-        call boozer_metric(p%r, r_s, r_t, r_p, z_s, z_t, z_p, &
-            -shift*v_s, -shift*v_t, surf%chart - shift*v_p, &
-            p%jacobian, p%grad_s)
-    end function boozer_point
+        f%phi = surf%chart*phi_b - shift*v
+        f%phi_s = -shift*v_s
+        f%phi_t = -shift*v_t
+        f%phi_p = surf%chart - shift*v_p
+    end function boozer_frame
 
     !> Ratio of the surface integrals of the geometric Jacobian
     !! X_s.(X_theta x X_phiB) and of the Boozer flux-function Jacobian
