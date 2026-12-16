@@ -1,9 +1,11 @@
 program gen_alfven_continuum
-    use fortsym_expr, only: expr_t, sym, operator(*), operator(/)
+    use fortsym_expr, only: expr_t, sym, operator(*), operator(/), operator(+), operator(-)
     use milca_gen_support, only: leaf_writer_t, fortsym_revision
     implicit none
     type(leaf_writer_t) :: writer
     type(expr_t) :: psi_prime, jacobian, grad_s, bmod, metric
+    type(expr_t) :: r, rs, rt, rp, zs, zt, zp, ps, pt, pp, jac
+    type(expr_t) :: es(3), et(3), ep(3), gs(3), gt(3), gp(3)
 
     ! Shear-Alfven continuum on one surface in Boozer angles (docs/alfven.md):
     ! int |sqrt g| (|grad s|^2/B^2) (|B.grad Phi|^2 - mu0 rho omega^2 |Phi|^2),
@@ -23,6 +25,36 @@ program gen_alfven_continuum
         ['psi_prime   ', 'abs_jacobian', 'grad_s      ', 'bmod        '], &
         ['bending', 'inertia'], &
         [psi_prime*psi_prime*metric/jacobian, jacobian*metric], ad=.true.)
+    ! Global modes (docs/alfven.md): the contravariant metric of (s, theta, phi_B)
+    ! from the tangent vectors X_x = (r_x, r phi_x, z_x) in the cylindrical frame,
+    ! grad s = X_t x X_p/J, grad theta = X_p x X_s/J, grad phi_B = X_s x X_t/J.
+    r = sym('r'); rs = sym('r_s'); rt = sym('r_t'); rp = sym('r_p')
+    zs = sym('z_s'); zt = sym('z_t'); zp = sym('z_p')
+    ps = sym('phi_s'); pt = sym('phi_t'); pp = sym('phi_p')
+    es = [rs, r*ps, zs]
+    et = [rt, r*pt, zt]
+    ep = [rp, r*pp, zp]
+    gs = cross(et, ep)
+    gt = cross(ep, es)
+    gp = cross(es, et)
+    jac = es(1)*gs(1) + es(2)*gs(2) + es(3)*gs(3)
+    call writer%emit('alfven_inverse_metric', &
+        ['r    ', 'r_s  ', 'r_t  ', 'r_p  ', 'z_s  ', 'z_t  ', 'z_p  ', 'phi_s', 'phi_t', 'phi_p'], &
+        ['jacobian', 'g_ss    ', 'g_st    ', 'g_sp    ', 'g_tt    ', 'g_tp    ', 'g_pp    '], &
+        [jac, dot(gs, gs)/(jac*jac), dot(gs, gt)/(jac*jac), dot(gs, gp)/(jac*jac), &
+        dot(gt, gt)/(jac*jac), dot(gt, gp)/(jac*jac), dot(gp, gp)/(jac*jac)], ad=.true.)
     call writer%line('end module milca_alfven_continuum_leaves')
     call writer%close()
+contains
+    function cross(a, b) result(c)
+        type(expr_t), intent(in) :: a(3), b(3)
+        type(expr_t) :: c(3)
+        c = [a(2)*b(3) - a(3)*b(2), a(3)*b(1) - a(1)*b(3), a(1)*b(2) - a(2)*b(1)]
+    end function cross
+
+    function dot(a, b) result(c)
+        type(expr_t), intent(in) :: a(3), b(3)
+        type(expr_t) :: c
+        c = a(1)*b(1) + a(2)*b(2) + a(3)*b(3)
+    end function dot
 end program gen_alfven_continuum
