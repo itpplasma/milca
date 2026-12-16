@@ -16,6 +16,7 @@ program test_boozer_file
     call asymmetric_file()
     call signed_poloidal_modes()
     call high_mode_roundoff()
+    call noise_floor_mode()
     call metric_pairing()
     if (command_argument_count() >= 6) call neo2_comparison()
     if (failures > 0) error stop 'FAIL'
@@ -206,6 +207,42 @@ contains
         open (newunit=unit, file=name)
         close (unit, status='delete')
     end subroutine high_mode_roundoff
+
+    !> A coefficient of m = 13 held at 1e-8 m near the axis, as booz_xform
+    !> leaves high modes at its noise floor: its radial derivative is zero,
+    !> and normalizing it by s^6.5 would put 0.04 m into it at s = 0.0275.
+    subroutine noise_floor_mode()
+        character(*), parameter :: name = 'synthetic_noise_floor.bc'
+        type(boozer_file_t) :: bf
+        type(boozer_surface_t) :: surf
+        integer :: unit, k, status
+        real(dp) :: s
+
+        open (newunit=unit, file=name, status='replace', action='write')
+        write (unit, '(a)') 'CC high mode at the noise floor of the transform'
+        write (unit, '(a)') ' m0b n0b nsurf nper flux a R'
+        write (unit, '(a)') ' 13 0 200 1 -1.0 0.5 1.7'
+        do k = 1, 200
+            s = (k - 0.5_dp)/200
+            write (unit, '(a)') ' s iota Jpol/nper Itor pprime sqrtg'
+            write (unit, '(6es24.16)') s, 0.9_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp
+            write (unit, '(a)') ' m n rmnc zmns vmns bmnc'
+            write (unit, '(2i5,4es24.16)') 0, 0, r0, 0.0_dp, 0.0_dp, b0
+            write (unit, '(2i5,4es24.16)') 1, 0, a*sqrt(s), a*sqrt(s), 0.0_dp, 0.0_dp
+            write (unit, '(2i5,4es24.16)') 13, 0, 1e-8_dp, 0.0_dp, 0.0_dp, 0.0_dp
+        end do
+        close (unit)
+        call load_boozer_file(name, bf, status)
+        call check('noise-floor load status', status == BOOZER_OK)
+        call boozer_surface(bf, 0.0275_dp, surf, status)
+        call check('noise-floor surface status', status == BOOZER_OK)
+        call check('noise-floor coefficient [m]', abs(surf%rmn(3) - 1e-8_dp) < 1e-12_dp)
+        call check('noise-floor derivative [m]', abs(surf%rmn_s(3)) < 1e-6_dp)
+        call check('regular m = 1 derivative [m]', &
+            abs(surf%rmn_s(2) - a/(2*sqrt(0.0275_dp))) < 1e-6_dp)
+        open (newunit=unit, file=name)
+        close (unit, status='delete')
+    end subroutine noise_floor_mode
 
     subroutine metric_pairing()
         real(dp) :: x(10), v(10), g(10), w(2), jv(2), lhs, rhs
