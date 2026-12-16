@@ -21,7 +21,7 @@ module milca_layer_gyrofluid_steady
     use milca_layer_gyrofluid_shielding, only: lg_transport_t
     use milca_layer_gyrofluid_closure, only: lg_ion_operators, lg_closure_c
     use milca_layer_gyrofluid_leaves, only: gyrofluid_electron_operators, gyrofluid_static_rates, &
-        gyrofluid_static_rates_jvp
+        gyrofluid_static_rates_jvp, gyrofluid_static_ion_rates, gyrofluid_static_ion_rates_jvp
     implicit none
     private
     public :: lg_steady_options_t, lg_steady_state_t, LG_NOT_CONVERGED
@@ -33,9 +33,12 @@ module milca_layer_gyrofluid_steady
     real(dp), parameter :: pi = 4*atan(1.0_dp)
     complex(dp), parameter :: iu = (0.0_dp, 1.0_dp)
     integer, parameter :: m_ne = 1, m_u = 2, m_t = 3, m_q = 4, m_h = 5, m_ni = 6, m_th = 7
+    !> Moments of the parallel ion flow (stage LG5): U, T_par, Q.
+    integer, parameter :: m_ui = 8, m_tp = 9, m_qi = 10
     !> Real-space fields of one state: x and y derivatives of the seven
-    !> moments (1:14) and of phi_e, Omega_e, phi_G, Omega_G (15:22).
-    integer, parameter :: nfield = 22
+    !> moments (1:14), of phi_e, Omega_e, phi_G, Omega_G (15:22) and of the
+    !> moments of the ion flow (23:28).
+    integer, parameter :: nfield = 28
 
     !> n radial points on |x| <= half, harmonics H >= 1. tr: classical term on
     !> all harmonics, D_perp on h /= 0. d_mean on the y-average of N_e, T,
@@ -45,6 +48,9 @@ module milca_layer_gyrofluid_steady
     !> the polarization of the mean flow. mean_stiffness s > 0: d_mean and
     !> d_mean_parallel times floor + (1 - floor) (g/g0)^s, g the gradient of
     !> the y-averaged N_e with its background g0, at the unperturbed flux.
+    !> ion_flow: three more moments U, T_par, Q of the ions with friction on
+    !> the electrons at the rate nu of the surface; Q is damped at
+    !> 3 ion_collision_rate + 4 ion_landau |k_par(x)| v_Ti, v_Ti^2 = T_i/m_i.
     type :: lg_steady_options_t
         integer :: n = 64, harmonics = 2
         real(dp) :: half = 0.02_dp
@@ -53,25 +59,28 @@ module milca_layer_gyrofluid_steady
         real(dp) :: mean_stiffness = 0, mean_floor = 0
         real(dp) :: absorber_rate = 0, absorber_start = 0
         real(dp) :: inertia = 1
+        logical :: ion_flow = .false.
+        real(dp) :: ion_collision_rate = 0, ion_landau = 0.445_dp
         real(dp) :: tolerance = 1e-10_dp
         integer :: max_steps = 30
     end type
 
     !> c(l, h, moment), l = -K..K, h = 0..H; moments ordered N_e, u, T, q,
-    !> Theta_e, N, Theta. c(-l, 0, :) = conjg(c(l, 0, :)).
+    !> Theta_e, N, Theta and, with ion flow, U, T_par, Q.
+    !> c(-l, 0, :) = conjg(c(l, 0, :)).
     type :: lg_steady_state_t
         complex(dp), allocatable :: c(:, :, :)
     end type
 
     type :: work_t
-        integer :: n, nh, k, ny
-        real(dp) :: ks, b0, n0, te, ti, me, w0
+        integer :: n, nh, k, ny, nm
+        real(dp) :: ks, b0, n0, te, ti, me, mi, w0, friction
         real(dp), allocatable :: kx(:), k2(:, :), g1(:, :), g2(:, :), g1e(:, :), g2e(:, :)
         real(dp), allocatable :: qn_inverse(:, :), rate(:, :, :), source_ne(:, :), source_h(:, :)
-        real(dp), allocatable :: sigma(:), ap(:), by(:), x(:), unit(:), background(:)
+        real(dp), allocatable :: sigma(:), ap(:), by(:), x(:), unit(:), background(:), nuq(:)
         complex(dp), allocatable :: phase(:, :)
-        logical :: absorber
-        real(dp) :: stiffness, floor, d_mean(7)
+        logical :: absorber, ion
+        real(dp) :: stiffness, floor, d_mean(m_qi)
         type(fortnum_fft_plan_t) :: plan
         type(fortnum_fft_workspace_t) :: ws
     end type
@@ -99,7 +108,8 @@ contains
              .and. o%tr%d_classical >= 0 .and. o%tr%d_perp >= 0 .and. o%d_mean >= 0 &
              .and. o%d_mean_parallel >= 0 .and. o%absorber_rate >= 0 .and. o%inertia >= 1 &
              .and. o%tolerance > 0 .and. o%max_steps >= 1 .and. o%mean_stiffness >= 0 &
-             .and. o%mean_floor >= 0 .and. o%mean_floor < 1
+             .and. o%mean_floor >= 0 .and. o%mean_floor < 1 .and. o%ion_collision_rate >= 0 &
+             .and. o%ion_landau >= 0
         if (ok .and. o%absorber_rate > 0) ok = o%absorber_start >= 0 .and. o%absorber_start < o%half
     end function
 
@@ -117,6 +127,17 @@ contains
              .and. s%mi > 0 .and. abs(s%ks) > 0 .and. abs(wt) > 0
     end function
 
+    pure integer function moments(o) result(nm)
+        type(lg_steady_options_t), intent(in) :: o
+        nm = merge(m_qi, m_th, o%ion_flow)
+    end function
+
+    !> Place of the x derivative of a moment among the fields.
+    pure integer function slot(f)
+        integer, intent(in) :: f
+        slot = merge(2*f - 1, 2*f + 7, f <= m_th)
+    end function
+
     !> Unperturbed state.
     subroutine lg_steady_zero(o, state, status)
         type(lg_steady_options_t), intent(in) :: o
@@ -127,7 +148,7 @@ contains
         status = LG_BAD_INPUT
         if (.not. valid_options(o)) return
         k = (o%n - 1)/3
-        allocate (state%c(-k:k, 0:o%harmonics, 7))
+        allocate (state%c(-k:k, 0:o%harmonics, moments(o)))
         state%c = 0
         status = LG_OK
     end subroutine
@@ -139,7 +160,7 @@ contains
         k = (o%n - 1)/3
         ok = allocated(state%c)
         if (ok) ok = lbound(state%c, 1) == -k .and. ubound(state%c, 1) == k .and. &
-                     ubound(state%c, 2) == o%harmonics .and. size(state%c, 3) == 7
+                     ubound(state%c, 2) == o%harmonics .and. size(state%c, 3) == moments(o)
     end function
 
     subroutine setup(s, wt, bs, o, w)
@@ -148,25 +169,31 @@ contains
         complex(dp), intent(in) :: bs
         type(lg_steady_options_t), intent(in) :: o
         type(work_t), intent(out) :: w
-        real(dp) :: b, be, g(3), g0e, g1e, g2e, qn, vt, v, d(7)
+        real(dp) :: b, be, g(3), g0e, g1e, g2e, qn, vt, vi, v, d(m_qi)
+        logical :: perp(m_qi)
         integer :: l, h, j, m
 
         w%n = o%n; w%nh = o%harmonics; w%k = (o%n - 1)/3; w%ny = 3*o%harmonics + 1
         w%ks = s%ks; w%b0 = s%b0; w%n0 = s%n0; w%te = s%te; w%ti = s%ti; w%me = s%me
         w%w0 = abs(wt)
+        w%nm = moments(o); w%ion = o%ion_flow; w%mi = s%mi; w%friction = s%nu
         w%stiffness = o%mean_stiffness; w%floor = o%mean_floor
         w%d_mean = o%d_mean
-        w%d_mean([m_u, m_q]) = o%d_mean_parallel
+        w%d_mean([m_u, m_q, m_ui, m_qi]) = o%d_mean_parallel
+        perp(:m_th) = o%tr%perp_moments; perp(m_ui:) = o%tr%perp_moments(m_ni)
         allocate (w%kx(-w%k:w%k), w%k2(-w%k:w%k, 0:w%nh), w%g1(-w%k:w%k, 0:w%nh), &
                   w%g2(-w%k:w%k, 0:w%nh), w%g1e(-w%k:w%k, 0:w%nh), w%g2e(-w%k:w%k, 0:w%nh), &
-                  w%qn_inverse(-w%k:w%k, 0:w%nh), w%rate(-w%k:w%k, 0:w%nh, 7), &
+                  w%qn_inverse(-w%k:w%k, 0:w%nh), w%rate(-w%k:w%k, 0:w%nh, w%nm), &
                   w%source_ne(-w%k:w%k, 0:w%nh), w%source_h(-w%k:w%k, 0:w%nh), &
-                  w%sigma(w%n), w%ap(w%n), w%by(w%ny), w%x(w%n), w%unit(7), w%background(nfield), &
-                  w%phase(w%ny, 0:w%nh))
+                  w%sigma(w%n), w%ap(w%n), w%by(w%ny), w%x(w%n), w%unit(w%nm), w%background(nfield), &
+                  w%phase(w%ny, 0:w%nh), w%nuq(w%n))
         vt = sqrt(s%te/s%me)
-        w%unit = [s%n0, vt, s%te, s%n0*s%te*vt, s%te, s%n0, s%ti]
+        vi = sqrt(s%ti/s%mi)
+        w%unit(:m_th) = [s%n0, vt, s%te, s%n0*s%te*vt, s%te, s%n0, s%ti]
+        if (w%ion) w%unit(m_ui:) = [vi, s%ti, s%n0*s%ti*vi]
         w%background = 0
         w%background([1, 5, 9, 11, 13]) = [s%dn, s%dte, s%dte, s%dn, s%dti]
+        if (w%ion) w%background(slot(m_tp)) = s%dti
         w%background([15, 19]) = -wt*s%b0/s%ks
         do l = -w%k, w%k
             w%kx(l) = pi*l/o%half
@@ -187,14 +214,15 @@ contains
                 d = 0
                 d([m_ne, m_u, m_t, m_q, m_h]) = o%tr%d_classical*w%k2(l, h)
                 if (h > 0) then
-                    d = d + merge(o%tr%d_perp*w%k2(l, h), 0.0_dp, o%tr%perp_moments)
+                    d = d + merge(o%tr%d_perp*w%k2(l, h), 0.0_dp, perp)
                 else
-                    d([m_ne, m_t, m_h, m_ni, m_th]) = d([m_ne, m_t, m_h, m_ni, m_th]) + o%d_mean*w%kx(l)**2
-                    d([m_u, m_q]) = d([m_u, m_q]) + o%d_mean_parallel*w%kx(l)**2
+                    d = d + w%d_mean*w%kx(l)**2
                 end if
                 d(m_u) = d(m_u) + s%nu
                 d(m_q) = d(m_q) + 3*s%nu
-                w%rate(l, h, :) = -d
+                d(m_ui) = d(m_ui) + s%me/s%mi*s%nu
+                d(m_qi) = d(m_qi) + 3*o%ion_collision_rate
+                w%rate(l, h, :) = -d(:w%nm)
                 ! classical term on the non-adiabatic parts: sources from phi
                 w%source_ne(l, h) = o%tr%d_classical*w%k2(l, h)*(qe*s%n0/s%te)*g1e
                 w%source_h(l, h) = o%tr%d_classical*w%k2(l, h)*qe*g2e
@@ -204,6 +232,7 @@ contains
         do j = 1, w%n
             w%x(j) = (j - 1 - w%n/2)*(2*o%half/w%n)
             w%ap(j) = -s%dkpar*o%half/pi*sin(pi*w%x(j)/o%half)*s%b0/s%ks
+            w%nuq(j) = 4*o%ion_landau*abs(s%dkpar*o%half/pi*sin(pi*w%x(j)/o%half))*vi
             w%sigma(j) = 0
             if (w%absorber) then
                 v = min(max((abs(w%x(j)) - o%absorber_start)/(o%half - o%absorber_start), 0.0_dp), 1.0_dp)
@@ -275,7 +304,8 @@ contains
     end subroutine
 
     !> Derivative fields of a state on the grid (background added when
-    !> asked for) and, with the absorbing region, the moments themselves.
+    !> asked for) and, with the absorbing region, the moments themselves
+    !> (without it Q of the ions only).
     subroutine fields(w, c, with_background, d, values)
         type(work_t), intent(inout) :: w
         complex(dp), intent(in) :: c(-w%k:, 0:, :)
@@ -284,9 +314,9 @@ contains
         complex(dp) :: phi(-w%k:w%k, 0:w%nh), a(-w%k:w%k, 0:w%nh), e(-w%k:w%k, 0:w%nh)
         integer :: f, h, p
 
-        do f = 1, 7
-            call derivatives(c(:, :, f), 2*f - 1)
-            if (w%absorber) call synthesis(w, c(:, :, f), values(:, :, f))
+        do f = 1, w%nm
+            call derivatives(c(:, :, f), slot(f))
+            if (w%absorber .or. f == m_qi) call synthesis(w, c(:, :, f), values(:, :, f))
         end do
         call potential(w, c, phi)
         do p = 1, 4
@@ -319,7 +349,8 @@ contains
     end subroutine
 
     !> Terms of the residual that are linear and diagonal in (l, h), the
-    !> absorbing region, and the pinned mean at l = 0.
+    !> absorbing region, the damping of the ion heat flux, the friction
+    !> between the flows, and the pinned mean at l = 0.
     subroutine finish(w, c, values, out, r)
         type(work_t), intent(inout) :: w
         complex(dp), intent(in) :: c(-w%k:, 0:, :)
@@ -329,16 +360,25 @@ contains
         complex(dp) :: phi(-w%k:w%k, 0:w%nh)
         integer :: f, m
 
-        do f = 1, 7
+        do f = 1, w%nm
             if (w%absorber) then
                 do m = 1, w%ny
                     out(:, m, f) = out(:, m, f) - w%sigma*values(:, m, f)
+                end do
+            end if
+            if (f == m_qi) then
+                do m = 1, w%ny
+                    out(:, m, f) = out(:, m, f) - w%nuq*values(:, m, f)
                 end do
             end if
             call analysis(w, out(:, :, f), r(:, :, f))
         end do
         call potential(w, c, phi)
         r = r + w%rate*c
+        if (w%ion) then
+            r(:, :, m_u) = r(:, :, m_u) + w%friction*c(:, :, m_ui)
+            r(:, :, m_ui) = r(:, :, m_ui) + w%me/w%mi*w%friction*c(:, :, m_u)
+        end if
         r(:, :, m_ne) = r(:, :, m_ne) + w%source_ne*phi
         r(:, :, m_h) = r(:, :, m_h) + w%source_h*phi
         if (.not. w%absorber) r(0, 0, :) = -w%w0*c(0, 0, :)
@@ -348,6 +388,7 @@ contains
         type(work_t), intent(in) :: w
         real(dp), intent(in) :: d(:, :, :)
         real(dp), intent(out) :: out(:, :, :)
+        real(dp) :: dni(w%n)
         integer :: m
 
         do m = 1, w%ny
@@ -357,6 +398,11 @@ contains
                 d(:, m, 19), d(:, m, 20), d(:, m, 21), d(:, m, 22), w%ap, w%by(m), w%n0, w%te, w%ti, &
                 w%b0, lg_electron_c, lg_closure_c, w%me, qe, out(:, m, 1), out(:, m, 2), out(:, m, 3), &
                 out(:, m, 4), out(:, m, 5), out(:, m, 6), out(:, m, 7))
+            if (.not. w%ion) cycle
+            call gyrofluid_static_ion_rates(d(:, m, 23), d(:, m, 24), d(:, m, 25), d(:, m, 26), d(:, m, 27), &
+                d(:, m, 28), d(:, m, 11), d(:, m, 12), d(:, m, 19), d(:, m, 20), w%ap, w%by(m), w%n0, w%ti, &
+                w%b0, w%mi, qe, dni, out(:, m, 8), out(:, m, 9), out(:, m, 10))
+            out(:, m, 6) = out(:, m, 6) + dni
         end do
     end subroutine
 
@@ -367,7 +413,7 @@ contains
         real(dp), intent(out) :: out(:, :, :)
         real(dp), intent(in), optional :: dby(:)
         real(dp), parameter :: z = 0
-        real(dp) :: tb(w%ny)
+        real(dp) :: tb(w%ny), dni(w%n)
         integer :: m
 
         tb = 0
@@ -385,6 +431,13 @@ contains
                 t(:, m, 21), t(:, m, 22), z, tb(m), z, z, z, z, z, z, z, z, &
                 out(:, m, 1), out(:, m, 2), out(:, m, 3), out(:, m, 4), out(:, m, 5), out(:, m, 6), &
                 out(:, m, 7))
+            if (.not. w%ion) cycle
+            call gyrofluid_static_ion_rates_jvp(d(:, m, 23), d(:, m, 24), d(:, m, 25), d(:, m, 26), &
+                d(:, m, 27), d(:, m, 28), d(:, m, 11), d(:, m, 12), d(:, m, 19), d(:, m, 20), w%ap, w%by(m), &
+                w%n0, w%ti, w%b0, w%mi, qe, t(:, m, 23), t(:, m, 24), t(:, m, 25), t(:, m, 26), t(:, m, 27), &
+                t(:, m, 28), t(:, m, 11), t(:, m, 12), t(:, m, 19), t(:, m, 20), z, tb(m), z, z, z, z, z, &
+                dni, out(:, m, 8), out(:, m, 9), out(:, m, 10))
+            out(:, m, 6) = out(:, m, 6) + dni
         end do
     end subroutine
 
@@ -430,8 +483,8 @@ contains
 
         if (.not. w%stiffness > 0) return
         call stiff_factor(w, d, phi, dphi)
-        do f = 1, 7
-            call add_divergence(w, (phi - 1)*w%d_mean(f)*sum(d(:, :, 2*f - 1), 2)/w%ny, r(:, 0, f))
+        do f = 1, w%nm
+            call add_divergence(w, (phi - 1)*w%d_mean(f)*sum(d(:, :, slot(f)), 2)/w%ny, r(:, 0, f))
         end do
     end subroutine
 
@@ -447,9 +500,9 @@ contains
         if (.not. w%stiffness > 0) return
         call stiff_factor(w, d, phi, dphi)
         dg = sum(t(:, :, 2*m_ne - 1), 2)/w%ny
-        do f = 1, 7
-            call add_divergence(w, w%d_mean(f)*(dphi*dg*sum(d(:, :, 2*f - 1), 2) &
-                + (phi - 1)*sum(t(:, :, 2*f - 1), 2))/w%ny, r(:, 0, f))
+        do f = 1, w%nm
+            call add_divergence(w, w%d_mean(f)*(dphi*dg*sum(d(:, :, slot(f)), 2) &
+                + (phi - 1)*sum(t(:, :, slot(f)), 2))/w%ny, r(:, 0, f))
         end do
     end subroutine
 
@@ -470,7 +523,7 @@ contains
         if (.not. (valid_options(o) .and. valid_surface(s, wt) .and. valid_stiffness(o, s))) return
         if (.not. valid_state(o, state)) return
         call setup(s, wt, bs, o, w)
-        allocate (d(w%n, w%ny, nfield), values(w%n, w%ny, 7), out(w%n, w%ny, 7))
+        allocate (d(w%n, w%ny, nfield), values(w%n, w%ny, w%nm), out(w%n, w%ny, w%nm))
         allocate (r%c, mold=state%c)
         call fields(w, state%c, .true., d, values)
         call rates(w, d, out)
@@ -498,7 +551,7 @@ contains
         if (.not. (valid_options(o) .and. valid_surface(s, wt) .and. valid_stiffness(o, s))) return
         if (.not. (valid_state(o, state) .and. valid_state(o, dstate))) return
         call setup(s, wt, bs, o, w)
-        allocate (d(w%n, w%ny, nfield), t(w%n, w%ny, nfield), values(w%n, w%ny, 7), out(w%n, w%ny, 7))
+        allocate (d(w%n, w%ny, nfield), t(w%n, w%ny, nfield), values(w%n, w%ny, w%nm), out(w%n, w%ny, w%nm))
         allocate (dr%c, mold=state%c)
         call fields(w, state%c, .true., d, values)
         call fields(w, dstate%c, .false., t, values)
@@ -516,7 +569,7 @@ contains
     !> Real unknowns in the units of each moment: h = 0 has l >= 0 only.
     pure integer function unknowns(w) result(n)
         type(work_t), intent(in) :: w
-        n = 7*((2*w%k + 1) + 2*(2*w%k + 1)*w%nh)
+        n = w%nm*((2*w%k + 1) + 2*(2*w%k + 1)*w%nh)
     end function
 
     subroutine pack(w, c, scale, v)
@@ -527,7 +580,7 @@ contains
         integer :: f, h, l, at
 
         at = 0
-        do f = 1, 7
+        do f = 1, w%nm
             v(at + 1) = real(c(0, 0, f), dp)
             do l = 1, w%k
                 v(at + 2*l) = real(c(l, 0, f), dp)
@@ -552,7 +605,7 @@ contains
         integer :: f, h, l, at
 
         at = 0
-        do f = 1, 7
+        do f = 1, w%nm
             c(0, 0, f) = v(at + 1)*w%unit(f)
             do l = 1, w%k
                 c(l, 0, f) = cmplx(v(at + 2*l), v(at + 2*l + 1), dp)*w%unit(f)
@@ -621,8 +674,8 @@ contains
         ! each thread has its own copy of w: the transforms use its workspace
         !$omp parallel default(shared) private(k, wl, t, values, out, unit, dc, dr)
         wl = w
-        allocate (t(w%n, w%ny, nfield), values(w%n, w%ny, 7), out(w%n, w%ny, 7), unit(n))
-        allocate (dc(-w%k:w%k, 0:w%nh, 7), dr(-w%k:w%k, 0:w%nh, 7))
+        allocate (t(w%n, w%ny, nfield), values(w%n, w%ny, w%nm), out(w%n, w%ny, w%nm), unit(n))
+        allocate (dc(-w%k:w%k, 0:w%nh, w%nm), dr(-w%k:w%k, 0:w%nh, w%nm))
         !$omp do schedule(static)
         do k = 1, n
             unit = 0; unit(k) = 1
@@ -647,14 +700,23 @@ contains
         real(dp), allocatable :: t(:, :, :), out(:, :, :)
         integer :: f
 
-        allocate (t(w%n, w%ny, nfield), out(w%n, w%ny, 7))
+        allocate (t(w%n, w%ny, nfield), out(w%n, w%ny, w%nm))
         t = 0
         call rates_tangent(w, d, t, out, real(db*w%phase(:, 1), dp))
-        do f = 1, 7
+        do f = 1, w%nm
             call analysis(w, out(:, :, f), dr(:, :, f))
         end do
         if (.not. w%absorber) dr(0, 0, :) = 0
     end subroutine
+
+    !> First harmonic of the flow that carries the current, u - U.
+    pure function net_flow(w, c) result(a)
+        type(work_t), intent(in) :: w
+        complex(dp), intent(in) :: c(-w%k:, 0:, :)
+        complex(dp) :: a(-w%k:w%k)
+        a = c(:, 1, m_u)
+        if (w%ion) a = a - c(:, 1, m_ui)
+    end function
 
     subroutine set_field(w, bs)
         type(work_t), intent(inout) :: w
@@ -689,7 +751,7 @@ contains
         call setup(s, wt, b_given, o, w)
         n = unknowns(w); nt = n
         if (matched) nt = n + 2
-        allocate (d(w%n, w%ny, nfield), values(w%n, w%ny, 7), out(w%n, w%ny, 7))
+        allocate (d(w%n, w%ny, nfield), values(w%n, w%ny, w%nm), out(w%n, w%ny, w%nm))
         allocate (jac(nt, nt), x(nt), r(nt), dx(nt), trial(nt), column(nt), ipiv(nt))
         allocate (c, mold=state%c); allocate (rc, mold=state%c)
         allocate (weight(-w%k:w%k))
@@ -710,7 +772,7 @@ contains
         reference = norm2(r(1:n))
         call pack(w, state%c, 1.0_dp, x(1:n))
         if (matched) then
-            bs = b_given + coupling*sum(weight*state%c(:, 1, m_u))
+            bs = b_given + coupling*sum(weight*net_flow(w, state%c))
             x(n + 1) = real(bs, dp)/bunit; x(n + 2) = aimag(bs)/bunit
         end if
         call evaluate(x, r)
@@ -727,7 +789,7 @@ contains
                 do k = 1, n
                     column(1:n) = 0; column(k) = 1
                     call unpack(w, column(1:n), rc)
-                    row = -coupling*sum(weight*rc(:, 1, m_u))/bunit
+                    row = -coupling*sum(weight*net_flow(w, rc))/bunit
                     jac(n + 1, k) = real(row, dp); jac(n + 2, k) = aimag(row)
                 end do
                 do k = 1, 2
@@ -781,7 +843,7 @@ contains
             call stiff_mean(w, d, rc)
             call pack(w, rc, 1/w%w0, v(1:n))
             if (matched) then
-                gap = (field - b_given - coupling*sum(weight*c(:, 1, m_u)))/bunit
+                gap = (field - b_given - coupling*sum(weight*net_flow(w, c)))/bunit
                 v(n + 1) = real(gap, dp); v(n + 2) = aimag(gap)
             end if
         end subroutine
@@ -816,7 +878,7 @@ contains
         if (.not. valid_state(o, state)) return
         call setup(s, wt, bs, o, w)
         n = unknowns(w)
-        allocate (d(w%n, w%ny, nfield), values(w%n, w%ny, 7), jac(n, n), wr(n), wi(n))
+        allocate (d(w%n, w%ny, nfield), values(w%n, w%ny, w%nm), jac(n, n), wr(n), wi(n))
         call fields(w, state%c, .true., d, values)
         call assemble(w, d, jac)
         job = 'N'
@@ -841,7 +903,7 @@ contains
             do j = 1, size(targets)
                 at = minloc(abs(w%w0*cmplx(wr, wi, dp) - targets(j)), 1)
                 if (wi(at) < 0) at = at - 1
-                allocate (modes(1, j)%c(-w%k:w%k, 0:w%nh, 7), modes(2, j)%c(-w%k:w%k, 0:w%nh, 7))
+                allocate (modes(1, j)%c(-w%k:w%k, 0:w%nh, w%nm), modes(2, j)%c(-w%k:w%k, 0:w%nh, w%nm))
                 call unpack(w, vr(:, at), modes(1, j)%c)
                 part = 0
                 if (wi(at) > 0) part = vr(:, at + 1)
@@ -871,7 +933,7 @@ contains
     end subroutine
 
     !> Layer current of the first harmonic, -e n0 int_{|x| <= width} A_1[u] dx
-    !> [A/m], trapezoid on the grid.
+    !> [A/m], trapezoid on the grid; with ion flow u - U in place of u.
     function lg_steady_current(s, o, state, width) result(current)
         type(lg_surface_t), intent(in) :: s
         type(lg_steady_options_t), intent(in) :: o
@@ -879,9 +941,13 @@ contains
         real(dp), intent(in) :: width
         complex(dp) :: current
         real(dp) :: x(o%n)
-        complex(dp) :: a(o%n)
+        complex(dp) :: a(o%n), ai(o%n)
 
         call lg_steady_harmonic(o, state, m_u, 1, x, a)
+        if (o%ion_flow) then
+            call lg_steady_harmonic(o, state, m_ui, 1, x, ai)
+            a = a - ai
+        end if
         current = lg_layer_current(x, -qe*s%n0*a, width)
     end function
 
