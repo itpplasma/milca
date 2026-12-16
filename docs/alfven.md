@@ -45,17 +45,17 @@ of each branch.
 |---|---|---|
 | cylinder limit `omega = |k| v_A/R0` | circular file, `R0/a = 2000` | 15 branches within 1e-3 (CTest `alfven_continuum_cylinder`) |
 | parity identity | helical stellarator-symmetric file | complex spectrum on `S` and `-S` equals cos plus sin spectra on `S` to 1e-10 |
-| CTOK tokamak [2], `n = 2`, `m = 0..12` | public STELLGAP/AE3D test problem | 99 surfaces: ALFVEX [R8] within 9.3e-6 (mean 1.4e-6); STELLGAP [R7] within 0.78 % (mean 0.50 %), the same as ALFVEX against STELLGAP |
-| Landreman-Paul QA [3], VMEC++ `ns = 201` | 43 harmonics of the odd family, cos sector | `r/a > 0.3`: ALFVEX within 1e-6; STELLGAP within 0.3 %, the same as ALFVEX against STELLGAP |
-| W7-X, VMEC++ example deck, beta 4 % | 43 harmonics of the `n = 1` family, cos sector | `r/a > 0.35`: ALFVEX within 1e-5; STELLGAP within 0.2 %, the same as ALFVEX against STELLGAP |
+| CTOK tokamak [2], `n = 2`, `m = 0..12` | public STELLGAP/AE3D test problem | 99 surfaces: ALFVEX [R8] within 9.3e-6 (mean 1.4e-6), STELLGAP [R7] within 0.78 % (mean 0.50 %), the same as ALFVEX against STELLGAP |
+| Landreman-Paul QA [3], VMEC++ `ns = 201` | 43 harmonics of the odd family, cos sector | 200 surfaces: ALFVEX within 4.5e-5 (mean 8e-7), STELLGAP within 0.30 % (mean 0.23 %), the same as ALFVEX against STELLGAP |
+| W7-X, VMEC++ example deck, beta 4 % | 43 harmonics of the `n = 1` family, cos sector | 98 surfaces: ALFVEX within 2.2e-4 (mean 6.8e-6), STELLGAP within 0.20 % (mean 0.18 %), the same as ALFVEX against STELLGAP |
 
 STELLGAP evaluates the metric on full-grid surfaces by averaging the
-neighbouring half surfaces and labels surface `k` as `k/(ns - 1)`; its
+neighbouring half surfaces and labels surface `k` as `k/(ns - 1)`. Its
 remaining offset of 0.2 to 0.8 % is shared by MILCA and ALFVEX and is not yet
-attributed. Inside `r/a = 0.3` the QA and W7-X cases differ from both
-comparators by up to 1 %: the Boozer reader divides booz_xform coefficients of
-`m > 12`, which sit at the transform's noise floor near the axis, by up to
-`s^6.5`, and the spline then corrupts their radial derivative.
+attributed. booz_xform leaves modes above `m = 12` at its noise floor near the
+axis, so the Boozer reader divides each mode only by the power of `s`
+its data show there (`data_power`), which keeps the radial derivative of
+these modes free of amplified noise.
 
 The equilibria, the STELLGAP runs and the comparison scripts are kept outside
 this repository. STELLGAP was built from ORNL-Fusion/Stellgap
@@ -77,7 +77,7 @@ against AE3D on CTOK [2] and the precise QA of Knyazev et al. [4].
 2. STELLGAP and AE3D CTOK test problems, ORNL-Fusion/Stellgap (MIT),
    https://github.com/ORNL-Fusion/Stellgap.
 3. M. Landreman and E. Paul, Phys. Rev. Lett. 128, 035001 (2022),
-   doi:10.1103/PhysRevLett.128.035001; input file from hiddenSymmetries/simsopt
+   doi:10.1103/PhysRevLett.128.035001, input file from hiddenSymmetries/simsopt
    `tests/test_files/input.LandremanPaul2021_QA` (MIT).
 4. Knyazev et al., J. Plasma Phys. (2026), arXiv:2603.03118, data
    doi:10.5281/zenodo.21299908 (CC-BY-4.0).

@@ -10,8 +10,9 @@
 !!   a = m theta - n N_p phi_B, in the file's chart;
 !! as in NEO-2 (`neo_sub.f90`). The radial factor s^p uses
 !! p = min(|m|, 12 + modulo(|m|, 2))/2, matching NEO-2's bounded regularity
-!! normalization. The cap limits roundoff amplification near the axis while
-!! preserving even/odd parity. Normalized coefficients and iota use not-a-knot
+!! normalization, lowered in integer steps to the power the mode's data show
+!! near the axis (data_power). The cap and the lowering limit roundoff
+!! amplification near the axis while preserving even/odd parity. Normalized coefficients and iota use not-a-knot
 !! cubic splines; surfaces outside the tabulated range are refused.
 !! The currents with Ampere's law of the chart orientation and iota fix the
 !! field; the flux takes the sign the Boozer form then requires, and a
@@ -65,8 +66,9 @@ module milca_boozer_file
         ! False for a file without geometry or currents, whose chart is unknown.
         logical :: oriented = .false.
         ! Columns: iota, then rmnc, zmns, vmns, bmnc, rmns, zmnc, vmnc, bmns
-        ! divided by s^radial_power(m), then the poloidal and toroidal currents.
+        ! divided by s^power(mode), then the poloidal and toroidal currents.
         type(cubic_spline_t) :: spline
+        real(dp), allocatable :: power(:)
         ! The axisymmetric part (n = 0), for guiding-centre orbits.
         type(boozer_field_t) :: axi
     end type
@@ -104,6 +106,27 @@ contains
         power = 0.5_dp*min(abs(m), max_m + modulo(abs(m), 2))
     end function radial_power
 
+    !> radial_power(m), lowered in integer steps (parity kept) while it exceeds
+    !> by more than 1/2 the power amp ~ s^q the data show between the innermost
+    !> surface s_1 and the first surface beyond 4 s_1. A coefficient at the noise
+    !> floor of the transform does not decay like s^(m/2); dividing it by that
+    !> power amplifies the noise into the radial spline and its derivative.
+    pure real(dp) function data_power(m, s, amp) result(power)
+        integer, intent(in) :: m
+        real(dp), intent(in) :: s(:), amp(:)
+        real(dp) :: q
+        integer :: k
+
+        power = radial_power(m)
+        k = findloc(s >= 4*s(1), .true., 1)
+        if (k == 0) k = size(s)
+        if (k < 2 .or. amp(1) <= 0 .or. amp(k) <= 0) return
+        q = log(amp(k)/amp(1))/log(s(k)/s(1))
+        do while (power >= 1 .and. power > q + 0.5_dp)
+            power = power - 1
+        end do
+    end function data_power
+
     subroutine load_boozer_file(filename, bf, status)
         character(*), intent(in) :: filename
         type(boozer_file_t), intent(out) :: bf
@@ -114,11 +137,17 @@ contains
 
         call read_bc_file(filename, bf%d)
         nm = bf%d%nmode
-        allocate (y(bf%d%nsurf, 3 + 8*nm))
+        allocate (y(bf%d%nsurf, 3 + 8*nm), bf%power(nm))
+        do i = 1, nm
+            bf%power(i) = data_power(bf%d%m(i), bf%d%s, max(abs(bf%d%rmnc(:, i)), &
+                abs(bf%d%zmns(:, i)), abs(bf%d%vmns(:, i)), abs(bf%d%bmnc(:, i)), &
+                abs(bf%d%rmns(:, i)), abs(bf%d%zmnc(:, i)), abs(bf%d%vmnc(:, i)), &
+                abs(bf%d%bmns(:, i))))
+        end do
         do k = 1, bf%d%nsurf
             y(k, 1) = bf%d%iota(k)
             do i = 1, nm
-                call boozer_axis_factor(bf%d%s(k), radial_power(bf%d%m(i)), f, f_s)
+                call boozer_axis_factor(bf%d%s(k), bf%power(i), f, f_s)
                 y(k, 1 + i) = bf%d%rmnc(k, i)/f
                 y(k, 1 + nm + i) = bf%d%zmns(k, i)/f
                 y(k, 1 + 2*nm + i) = bf%d%vmns(k, i)/f
@@ -233,7 +262,7 @@ contains
         fld%m = bf%d%m(fld%mode)
         allocate (fld%half_power(size(fld%m)))
         do nk = 1, size(fld%m)
-            fld%half_power(nk) = nint(2*radial_power(fld%m(nk)))
+            fld%half_power(nk) = nint(2*bf%power(fld%mode(nk)))
         end do
         fld%max_half_power = max(0, maxval(fld%half_power))
         col = [1, 2 + 8*nm, 3 + 8*nm, 1 + 3*nm + fld%mode, 1 + 7*nm + fld%mode]
@@ -456,7 +485,7 @@ contains
             surf%rma(nm), surf%zma(nm), surf%vma(nm), surf%bma(nm), &
             surf%rma_s(nm), surf%zma_s(nm), surf%vma_s(nm), surf%bma_s(nm))
         do i = 1, nm
-            call boozer_axis_factor(s, radial_power(bf%d%m(i)), f, f_s)
+            call boozer_axis_factor(s, bf%power(i), f, f_s)
             surf%rmn(i) = f*g(1 + i)
             surf%zmn(i) = f*g(1 + nm + i)
             surf%vmn(i) = f*g(1 + 2*nm + i)
