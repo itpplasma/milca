@@ -1331,7 +1331,7 @@ and background distribution \(f_0\):
 
 | Stage | Content | Exit gate | Needs |
 |---|---|---|---|
-| A1 | 3D shear-Alfven continua and gap eigenmodes via shift-invert on MILCA's linearised ideal-MHD operator | analytic cylinder and circular-tokamak continua and TAE gap, the omega -> 0 limit against TERPSICHORE [R1] and AGNI [R10], continua and gap modes against STELLGAP [52,R7] and FAX [R8] on the Landreman-Paul QA and W7-X equilibria | S1, S3 |
+| A1 | 3D shear-Alfven continua ([continuum](alfven.md)) and gap eigenmodes via shift-invert on MILCA's linearised ideal-MHD operator | analytic cylinder and circular-tokamak continua and TAE gap, the omega -> 0 limit against TERPSICHORE [R1] and AGNI [R10], continua and gap modes against STELLGAP [52,R7] and FAX [R8] on the Landreman-Paul QA and W7-X equilibria | S1, S3 |
 | A2 | 3D orbit-spectrum harmonic extractor and pitch-layer kernel for \(\omega = 0\) and \(\omega = \omega_A\) | \(\omega = 0\) matches NEO-RT NTV torque and superbanana plateau in axisymmetry and the near-quasisymmetric limit [53], \(\omega = \omega_A\) reproduces the published ITPA-EP TAE \(\delta W_k\), \(\omega_r\) and \(\gamma\) [51] | A1, P1a |
 | A3 | Prescribed-mode Monte Carlo / symplectic guiding-centre energy-exchange and loss harness (Method B) | linear \(\gamma\) at \(\delta B/B \ll 10^{-5}\) converges at \(1/\sqrt{N_p}\) to A2, at \(\delta B/B \sim 10^{-4}\) to \(10^{-3}\) the resonance width \(\delta\eta_{\mathrm{NL}}\), Chirikov overlap and wall losses checked against SIMPLE and ASCOT5 | A1, A2 |
 | A4 | Self-consistent 3D structure-preserving FEEC / pullback \(\delta f\) PIC hybrid (Method C) | linear phase matches A2, A3 and [51], nonlinear saturation checked by field-trace replay in A3 and against JOREK3D [54,R9] | A2, A3 |
@@ -1468,8 +1468,8 @@ comparison records the revision it ran.
 - R2. GPEC (Fortran, includes DCON), MIT,
   https://github.com/PrincetonUniversity/GPEC.
 - R3. GPEC (Julia), MIT, https://github.com/OpenFUSIONToolkit/GPEC.
-- R7. STELLGAP (in STELLOPT), MIT,
-  https://github.com/PrincetonUniversity/STELLOPT.
+- R7. STELLGAP, MIT, https://github.com/ORNL-Fusion/Stellgap, run at
+  9be3aa959bb36bd8c47e8598b6ed283e57a45336.
 - R8. FAX, MIT, https://github.com/uwplasma/fax.
 - R9. JOREK (including JOREK3D), LGPL-3.0,
   https://github.com/iterorganization/JOREK.
