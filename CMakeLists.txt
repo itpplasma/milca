@@ -1337,11 +1337,19 @@ milca_test_labels(equilibrium_boozer_file_geometry fast CLASSES equilibrium
     TARGETS test_boozer_file)
 # Shear-Alfven continuum on Boozer surfaces (docs/alfven.md).
 target_sources(milca_equilibrium PRIVATE src/generated/milca_alfven_continuum_leaves.f90
-    src/mhd/alfven_continuum.f90)
+    src/mhd/alfven_continuum.f90 src/mhd/alfven_global.f90)
 add_executable(test_alfven_continuum test/test_alfven_continuum.f90)
 target_link_libraries(test_alfven_continuum PRIVATE milca)
 add_test(NAME alfven_continuum_cylinder COMMAND test_alfven_continuum)
 milca_test_labels(alfven_continuum_cylinder fast CLASSES mhd TARGETS test_alfven_continuum)
+add_executable(test_alfven_global test/test_alfven_global.f90)
+target_link_libraries(test_alfven_global PRIVATE milca)
+# Shift-invert against the dense pencil on libneo's public tok02 file (circ.bc).
+add_test(NAME alfven_global_modes COMMAND test_alfven_global
+    ${libneo_SOURCE_DIR}/python/tests/circ.bc)
+milca_test_labels(alfven_global_modes fast CLASSES mhd TARGETS test_alfven_global)
+add_executable(alfven_global app/alfven_global.f90)
+target_link_libraries(alfven_global PRIVATE milca)
 add_executable(alfven_continuum app/alfven_continuum.f90)
 target_link_libraries(alfven_continuum PRIVATE milca)
 add_executable(test_gs_coarea test/test_gs_coarea.f90)

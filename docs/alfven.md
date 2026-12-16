@@ -65,10 +65,39 @@ answer to 1.2e-7. ALFVEX ran at uwplasma/fax cb7f1dabe7 (2.1.0), VMEC++ and
 booz_xform as PyPI packages, the conversion to `.bc` with libneo's
 `booz_xform_to_bc`.
 
+## Global modes
+
+The reduced ideal-MHD weak form of AE3D [5, eq. 4], without the current and
+pressure terms, for the electrostatic potential `phi`:
+
+```
+omega^2 int mu0 rho/B^2 grad(phi~)* . grad(phi) dV = int grad(u~)* . grad(u) dV,           (6)
+u = b.grad(phi) = B/(G + iota I) (iota d_theta + d_phi_B) phi,                              (7)
+```
+
+with the full contravariant metric of `(s, theta, phi_B)` (FortSym leaf
+`alfven_inverse_metric`). `phi = sum_a f_a(s) exp(i(m_a theta - n_a phi_B))`
+over one toroidal family, `f_a` in C0 Lagrange elements of order 1 to 3 on
+`[s_in, s_out]` with Gauss quadrature, `phi = 0` at `s_out` and for `m /= 0` at
+`s_in`. (6) is a Hermitian banded pencil `A x = omega^2 M x`
+([alfven_global.f90](../src/mhd/alfven_global.f90)). The modes nearest a target
+come from shift-invert Lanczos in the `M` inner product on the band LU of
+`A - sigma M`, a dense solve gives all of them. `alfven_global INPUT` prints
+frequency, residual, dominant harmonic and its peak, optionally the profiles.
+
+| check | case | result |
+|---|---|---|
+| uniform cylinder | flat iota, constant B, `R0/a = 2000` | every radial mode at its continuum value within 1e-3 (CTest `alfven_global_modes`) |
+| shift-invert | public tok02 tokamak, `n = 1`, `m = 0..5` | the six values nearest the target equal the dense ones to 1e-8 |
+| ITPA-EP TAE [6], VMEC++ `ns = 201` | `n = 6`, `m = 5..16`, hydrogen 2e19 m^-3 | TAE 65.6852 kHz (omega = 4.127e5 rad/s), converged to 1e-9 with cubic elements, ALFVEX on the same file 65.6835 kHz (200 linear elements, MILCA's linear-element error there 3.1e-5), m = 10, 11 profiles coincide, inside the published MHD band 3.9 to 4.4e5 rad/s [6, fig. 2a] |
+
+Element orders 1, 2 and 3 converge as `h^2`, `h^4` and `h^6` in the TAE
+frequency.
+
 ## Next
 
-Gap modes of the global operator by shift-invert inside the gaps found here,
-against AE3D on CTOK [2] and the precise QA of Knyazev et al. [4].
+AE3D's CTOK modes [2] and the precise-QA band of Knyazev et al. [4] for the
+global solver, then the orbit-spectrum response of stage A2 on the ITPA TAE.
 
 ## Sources
 
@@ -81,6 +110,11 @@ against AE3D on CTOK [2] and the precise QA of Knyazev et al. [4].
    `tests/test_files/input.LandremanPaul2021_QA` (MIT).
 4. Knyazev et al., J. Plasma Phys. (2026), arXiv:2603.03118, data
    doi:10.5281/zenodo.21299908 (CC-BY-4.0).
+5. D. A. Spong, E. D'Azevedo and Y. Todo, Phys. Plasmas 17, 022106 (2010),
+   doi:10.1063/1.3313818.
+6. A. Könies et al., Nucl. Fusion 58, 126027 (2018), doi:10.1088/1741-4326/aae4e6,
+   VMEC input from uwplasma/fax `examples/data/input.ITPA_Konies2018` (MIT),
+   run at `ns = 201`.
 
 Comparators [R7] STELLGAP and [R8] FAX, released as ALFVEX since 2.0, as
 listed in [stability.md](stability.md#sources).
