@@ -915,7 +915,9 @@ with a deficit that falls with collisionality. The `dk_hp` scan below shows
 the same slow approach in the bounce-averaged equation itself. In the 1/nu
 regime with the drift off, the torque stays finite down to omega_E = 0.
 
-Model differences to NEO-2-QL, each a switch of `dk_ntv`:
+Model differences to NEO-2-QL, each a switch of `dk_ntv`. The defaults are
+NEO-2-QL's weight and streaming, so the stage-1 bounce reference sets
+`weight = NTV_WEIGHT_MU` and `boozer_stream = .false.` explicitly:
 
 - drift and drive weight (1 + xi^2)/b instead of lambda;
 - curvature drift c_J xi^2 of the toroidal current,
