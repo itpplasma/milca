@@ -1,0 +1,117 @@
+!> Perturbative growth rate of a shear-Alfven eigenmode from the resonant
+!! power of thin-orbit Maxwellian fast ions (docs/alfven.md, stage A2 at
+!! omega_A): the mode of milca_alfven_global, its orbit harmonics on each
+!! surface (milca_orbit_spectrum, Z e v_d.grad(phi)/(i omega)) and the resonant
+!! torque in the frame rotating with omega/n, P = (omega/n) T, gamma = -P/(2 W).
+!! Usage: tae_drive INPUT, with INPUT
+!!   equilibrium .bc path
+!!   mass density [kg/m^3] ntheta nphi
+!!   elements order s_in s_out
+!!   number of harmonics, then per harmonic: m n (file chart, e^{i(m theta - n phi)})
+!!   target frequency [kHz]; its sign selects the propagation, phi ~ e^{-i omega t}
+!!     with omega of that sign (the complex conjugate mode for omega < 0)
+!!   A Z T[keV] n0[m^-3] c0 c1 c2 c3 Omega_tE[rad/s]
+!!     (fast-ion density n0 c3 exp(-(c2/c1) tanh((sqrt(s) - c0)/c2)), flat T)
+!!   number of surfaces, s_lo, s_hi (Gauss-Legendre), n_cheb
+!!   mb_min mb_max u_max tol
+!! Prints f [kHz], omega [rad/s] and the mode energy W [J] of the potential
+!! normalised as returned by the eigensolver, then per surface s and dP/ds [W]
+!! of the co-passing, counter-passing and trapped orbits, and the total power
+!! P [W] to the fast ions and gamma [1/s].
+program tae_drive
+    use, intrinsic :: iso_fortran_env, only: dp => real64
+    use milca_boozer_file, only: boozer_file_t, load_boozer_file, BOOZER_OK
+    use milca_alfven_continuum, only: ALFVEN_OK, mu0
+    use milca_alfven_global
+    use milca_orbit_spectrum
+    use fortnum_quadrature, only: gauss_legendre_ab
+    implicit none
+    real(dp), parameter :: pi = 4*atan(1.0_dp), e = 1.602176634e-19_dp, &
+        amu = 1.66053906660e-27_dp
+    type(boozer_file_t), target :: bf
+    type(alfven_global_t) :: sys
+    character(1024) :: path, bc_path
+    real(dp) :: rho, s_in, s_out, f_target, a_mass, z, t_kev, n0, c(0:3), omega_te, s_lo, &
+        s_hi, u_max, tol, omega, w_mode, p_total, x0, dn
+    real(dp), allocatable :: omega2(:), residual(:), sg(:), wg(:), dpds(:, :)
+    complex(dp), allocatable :: x(:, :), f(:), f_s(:)
+    integer, allocatable :: m(:), n(:), mb(:)
+    integer :: unit, ntheta, nphi, nel, order, nh, j, k, st, ns, n_cheb, mb_min, mb_max, &
+        n_tor, nfail
+
+    if (command_argument_count() /= 1) error stop 'usage: tae_drive INPUT'
+    call get_command_argument(1, path)
+    open (newunit=unit, file=trim(path), status='old', action='read')
+    read (unit, '(a)') bc_path
+    read (unit, *) rho, ntheta, nphi
+    read (unit, *) nel, order, s_in, s_out
+    read (unit, *) nh
+    allocate (m(nh), n(nh))
+    read (unit, *) (m(j), n(j), j=1, nh)
+    read (unit, *) f_target
+    read (unit, *) a_mass, z, t_kev, n0, c, omega_te
+    read (unit, *) ns, s_lo, s_hi, n_cheb
+    read (unit, *) mb_min, mb_max, u_max, tol
+    close (unit)
+
+    call load_boozer_file(trim(adjustl(bc_path)), bf, st)
+    if (st /= BOOZER_OK) error stop 'cannot read the equilibrium file'
+    call alfven_global_assemble(bf, m, n, rho, s_in, s_out, nel, order, ntheta, nphi, sys, st)
+    if (st /= ALFVEN_OK) error stop 'mode assembly failed'
+    call alfven_global_target(sys, (2*pi*1e3_dp*f_target)**2, 1, 1e-10_dp, omega2, x, &
+        residual, st)
+    if (st /= ALFVEN_OK .or. omega2(1) <= 0) error stop 'no shear-Alfven mode near the target'
+    omega = sign(sqrt(omega2(1)), f_target)
+    w_mode = (2*pi)**2*alfven_global_norm(sys, x(:, 1))/(2*mu0)
+    ! The mode e^{i(m theta - n_c phi)} in the right-handed chart of bf is the
+    ! spectrum's e^{i(m theta + n_tor phi)}.
+    n_tor = -nint(bf%chart)*n(1)
+    print '(a, es24.16, a, es24.16, a, es24.16)', 'f_kHz ', omega/(2*pi*1e3_dp), &
+        ' omega ', omega, ' W_J ', w_mode
+
+    allocate (sg(ns), wg(ns))
+    call gauss_legendre_ab(ns, s_lo, s_hi, sg, wg)
+    mb = [(k, k=mb_min, mb_max)]
+    allocate (dpds(3, ns))
+    dpds = 0
+    nfail = 0
+    !$omp parallel do schedule(dynamic) private(j, f, f_s, st, x0, dn) reduction(+:nfail)
+    do j = 1, ns
+        block
+            type(spectrum_surface_t), target :: surf
+            type(spectrum_species_t) :: sp
+            real(dp) :: torque(3, size(mb))
+            allocate (f(nh), f_s(nh))
+            call alfven_global_eval(sys, x(:, 1), sg(j), f, f_s)
+            call spectrum_surface_mode(bf, m, n_tor, f, f_s, omega, sg(j), n_cheb, surf, st)
+            if (st /= SPECTRUM_OK) then
+                nfail = nfail + 1
+            else
+                x0 = tanh((sqrt(sg(j)) - c(0))/c(2))
+                dn = n0*c(3)*exp(-c(2)/c(1)*x0)
+                sp%mass = a_mass*amu
+                sp%charge = z*e
+                sp%density = dn
+                sp%density_s = -dn*(1 - x0*x0)/(2*c(1)*sqrt(sg(j)))
+                sp%temperature = t_kev*1e3_dp*e
+                sp%temperature_s = 0
+                ! Frame rotating with the mode: the plasma rotates at Omega_tE - omega/n.
+                sp%omega_e = omega_te - omega/n_tor
+                call spectrum_torque(surf, sp, mb, u_max, tol, torque, st)
+                if (st /= SPECTRUM_OK) then
+                    nfail = nfail + 1
+                else
+                    dpds(:, j) = omega/n_tor*sum(torque, 2)
+                end if
+            end if
+            deallocate (f, f_s)
+        end block
+    end do
+    !$omp end parallel do
+    if (nfail > 0) error stop 'surface or torque failed'
+    do j = 1, ns
+        print '(a, f12.8, 3es24.16)', 's ', sg(j), dpds(:, j)
+    end do
+    p_total = sum(wg*sum(dpds, 1))
+    print '(a, es24.16, a, es24.16)', 'P_W ', p_total, ' gamma ', -p_total/(2*w_mode)
+end program tae_drive

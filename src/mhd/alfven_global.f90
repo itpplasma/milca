@@ -17,7 +17,7 @@ module milca_alfven_global
     implicit none
     private
     public :: alfven_global_t, alfven_global_assemble, alfven_global_dense, &
-        alfven_global_target, alfven_global_profile
+        alfven_global_target, alfven_global_profile, alfven_global_eval, alfven_global_norm
     integer, parameter, public :: ALFVEN_FAMILY = 5
 
     type :: alfven_global_t
@@ -361,6 +361,42 @@ contains
             end do
         end do
     end subroutine alfven_global_profile
+
+    !> Harmonic amplitudes f_a(s) and df_a/ds of the potential with free
+    !> unknowns x at s in [s_in, s_out] (zero where phi is fixed).
+    pure subroutine alfven_global_eval(sys, x, s, f, f_s)
+        type(alfven_global_t), intent(in) :: sys
+        complex(dp), intent(in) :: x(:)
+        real(dp), intent(in) :: s
+        complex(dp), intent(out) :: f(sys%nh), f_s(sys%nh)
+        real(dp) :: h, xi, lv(sys%order + 1), ld(sys%order + 1)
+        integer :: e, p, a, j
+        h = (sys%node_s(sys%nnode) - sys%node_s(1))/sys%nel
+        e = min(sys%nel, max(1, int((s - sys%node_s(1))/h) + 1))
+        xi = 2*(s - sys%node_s(1) - (e - 1)*h)/h - 1
+        call lagrange(sys%order, xi, lv, ld)
+        f = 0
+        f_s = 0
+        do p = 1, sys%order + 1
+            do a = 1, sys%nh
+                j = sys%free((e - 1)*sys%order + p, a)
+                if (j == 0) cycle
+                f(a) = f(a) + lv(p)*x(j)
+                f_s(a) = f_s(a) + ld(p)*2/h*x(j)
+            end do
+        end do
+    end subroutine alfven_global_eval
+
+    !> x^H M x: the angle average of int mu0 rho |grad phi|^2/B^2 over s, so that
+    !> the energy of phi = Re(phi_hat e^{-i omega t}) is (2 pi)^2 x^H M x/(2 mu0).
+    real(dp) function alfven_global_norm(sys, x) result(w)
+        type(alfven_global_t), intent(in) :: sys
+        complex(dp), intent(in) :: x(:)
+        complex(dp), allocatable :: y(:)
+        allocate (y(size(x)))
+        call hermitian_band_mv(sys%mass, sys%kd, x, y)
+        w = real(dot_product(x, y), dp)
+    end function alfven_global_norm
 
     pure complex(dp) function band_entry(band, i, j) result(x)
         complex(dp), intent(in) :: band(:, :)

@@ -5,6 +5,7 @@ program gen_orbit_spectrum
     implicit none
     type(leaf_writer_t) :: writer
     type(expr_t) :: eta, b, b_s, g, i, g_s, i_s, iota, iota_s, psi_prime, q, q_s, h_theta
+    type(expr_t) :: b_t, d
 
     ! Thin guiding-centre orbits on one surface of an axisymmetric Boozer field
     ! (docs/alfven.md, orbit spectrum), per unit speed v and lambda = eta B:
@@ -32,6 +33,21 @@ program gen_orbit_spectrum
         [h_theta*sqrt(1 - eta*b), &
         q/(2*psi_prime*b)*(-(2 - eta*b)*b_s + 2*(1 - eta*b)*h_theta*(i_s + q*g_s + g*q_s)), &
         2 - eta*b])
+    ! Local magnetic drift of a thin orbit per unit m v^2/(2 Z e), from the
+    ! White-Chance equations of milca_boozer_orbit at rho -> 0 (D = G + iota I,
+    ! ' = d/dpsi = (1/psi') d/ds):
+    !   s_dot = -G dH/dtheta/(psi' D),
+    !   theta_dot - v_par b.grad theta = G dH/dpsi/D - v_par B rho G'/D,
+    !   phi_dot - v_par b.grad phi = v_par B rho I'/D - I dH/dpsi/D,
+    ! with dH/dx = (2 - eta B) (dB/dx)/B and v_par B rho = 2 (1 - eta B).
+    b_t = sym('b_t')
+    d = g + iota*i
+    call writer%emit('orbit_spectrum_drift', ['eta      ', 'b        ', 'b_s      ', &
+        'b_t      ', 'g        ', 'i        ', 'g_s      ', 'i_s      ', 'iota     ', &
+        'psi_prime'], ['s_rate    ', 'theta_rate', 'phi_rate  '], &
+        [-(2 - eta*b)*g*b_t/(b*psi_prime*d), &
+        ((2 - eta*b)*g*b_s/b - 2*(1 - eta*b)*g_s)/(psi_prime*d), &
+        (2*(1 - eta*b)*i_s - (2 - eta*b)*i*b_s/b)/(psi_prime*d)])
     call writer%line('end module milca_orbit_spectrum_leaves')
     call writer%close()
 end program gen_orbit_spectrum
