@@ -65,6 +65,9 @@ program test_eulerian_clebsch_free_boundary
     use solovev_label_fields, only: r0, alpha, beta, f0, psi_b, source, pi, psi, grad_psi, &
         ray_radius, solovev_profiles, triplet_list
     implicit none
+    ! Static program variables: the internal procedures passed as arguments
+    ! then need no trampoline to reach them.
+    save
     integer, parameter :: degree = 2, nsample = 128
     real(dp), parameter :: ridge = 1e-12_dp, newton_ridge = 1e-8_dp
     integer :: levels = 2, nmode = 10, max_steps = 16, level, failures, nrho

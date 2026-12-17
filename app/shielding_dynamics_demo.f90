@@ -15,6 +15,9 @@ program shielding_dynamics_demo
                                   save_animation
     use milca_result_io, only: run_t, result_file_t
     implicit none
+    ! Static program variables: the internal procedures passed as arguments
+    ! then need no trampoline to reach them.
+    save
     integer, parameter :: modes = 6
     ! 193 frames span t = 0..4 in 8 s at 24 fps; a one-second hold follows.
     integer :: points = 193, frames = 193

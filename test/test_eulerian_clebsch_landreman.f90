@@ -24,6 +24,9 @@ program test_eulerian_clebsch_landreman
     use landreman_sections, only: section_oracle, section_label, section_exact_b, &
         section_sqrt_hessian, section_layout
     implicit none
+    ! Static program variables: the internal procedures passed as arguments
+    ! then need no trampoline to reach them.
+    save
     integer, parameter :: degree = 2
     real(dp), parameter :: pi = acos(-1.0_dp)
     type(spline_space_t) :: space

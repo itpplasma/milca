@@ -16,6 +16,9 @@ program slab_oscillation_demo
     use milca_result_io, only: run_t, result_file_t
     use milca_animation_export, only: animation_export_t
     implicit none
+    ! Static program variables: the internal procedures passed as arguments
+    ! then need no trampoline to reach them.
+    save
     integer, parameter :: markers = 17, fps = 24
     ! 193 frames span two periods in 8 s at 24 fps; a one-second hold follows.
     integer :: steps = 128, frames = 193

@@ -21,6 +21,9 @@ program test_gs_freegs
     use milca_gs_equilibrium, only: gs_equilibrium
     use milca_equilibrium_state, only: equilibrium_state_t, labelled_field_t
     implicit none
+    ! Static program variables: the internal procedures passed as arguments
+    ! then need no trampoline to reach them.
+    save
 
     real(dp), parameter :: pi = acos(-1.0_dp)
     real(dp), parameter :: levels(4) = [0.01_dp, 0.5_dp, 0.9_dp, 0.95_dp]

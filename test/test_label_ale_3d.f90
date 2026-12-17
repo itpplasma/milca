@@ -23,6 +23,9 @@ program test_label_ale_3d
     use landreman_sections, only: section_oracle, section_label, section_exact_b, &
         section_axis, section_boundary_radius, section_fit_profiles, section_profiles
     implicit none
+    ! Static program variables: the internal procedures passed as arguments
+    ! then need no trampoline to reach them.
+    save
     real(dp), parameter :: pi = acos(-1.0_dp)
     integer, parameter :: degree = 2, nsamples = 128
     integer :: nt = 13, levels = 2, level, failures

@@ -49,6 +49,9 @@ program test_eulerian_clebsch_landreman_newton
     use landreman_sections, only: section_oracle, section_label, section_exact_b, &
         section_sqrt_hessian, section_layout, section_fit_profiles, section_profiles
     implicit none
+    ! Static program variables: the internal procedures passed as arguments
+    ! then need no trampoline to reach them.
+    save
     integer, parameter :: degree = 2
     ! ridge on the g block: of the fixed-label g solve, and of the Newton
     ! matrix only (not the residual), where it damps the discrete near-null

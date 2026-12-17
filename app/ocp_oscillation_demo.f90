@@ -528,6 +528,9 @@ contains
         real(dp) :: dlo, dhi
         integer :: j, m, frames, nvalid
         logical :: has(nshell)
+        ! Static locals: the internal procedures passed as arguments then need
+        ! no trampoline to reach them.
+        save
         ! The chaotic trajectory tangent is drawn only up to its validity
         ! horizon (first departure > 0.1 from the paired response, min over
         ! realizations); beyond it the tangent diverges and carries no response.

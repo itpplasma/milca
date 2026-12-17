@@ -15,6 +15,9 @@ program classical_pair_demo
     use milca_periodic_pair_config, only: periodic_pair_t,read_periodic_pair, &
         write_periodic_pair,declared_periodic_pair,periodic_pair_bins
     implicit none
+    ! Static program variables: the internal procedures passed as arguments
+    ! then need no trampoline to reach them.
+    save
     ! The 61 shared periodic-pair frames are each shown three times at 24 fps
     ! (8 physical frames per second, 7.6 s) plus a 1 s hold; no interpolation.
     integer,parameter :: bins=periodic_pair_bins,visible=12,repeat_frames=3

@@ -20,6 +20,9 @@ program interaction_demo
     use fortplot_system_runtime, only: create_directory_runtime
     use milca_result_io, only: run_t, result_file_t
     implicit none
+    ! Static program variables: the internal procedures passed as arguments
+    ! then need no trampoline to reach them.
+    save
     integer, parameter :: fps = 24
     ! 241 frames of 50 steps: the same 12000 steps as before, shown in 10 s.
     integer :: frames = 241, substeps = 50
