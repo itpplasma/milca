@@ -1,0 +1,132 @@
+!> Finite-orbit-width harmonics of milca_fow_drive in the limit of vanishing
+!! orbit width: at the resonance omega = l omega_theta + N omega_zeta the
+!! harmonic of Z e (phi - v_par A_par) along the exact orbit equals that of
+!! Z e v_d.grad(phi)/(i omega) (docs/alfven.md, (13)), which
+!! milca_orbit_spectrum evaluates on thin orbits. Both orbit classes, on
+!! B = B0 (1 - eps0 s cos theta) with phi = s (1 - s) e^{i(3 theta - zeta)}:
+!! the difference falls linearly with the orbit width (the mass at fixed
+!! speed), and the frequencies agree likewise.
+module test_fow_drive_mode
+    use, intrinsic :: iso_fortran_env, only: dp => real64
+    use milca_fow_drive, only: fow_mode_t
+    implicit none
+    type, extends(fow_mode_t) :: parabola_t
+    contains
+        procedure :: eval => parabola_eval
+    end type
+contains
+    subroutine parabola_eval(self, s, f)
+        class(parabola_t), intent(in) :: self
+        real(dp), intent(in) :: s
+        complex(dp), intent(out) :: f(:)
+        associate (unused => self%omega)
+        end associate
+        f = s*(1 - s)
+    end subroutine parabola_eval
+end module test_fow_drive_mode
+
+program test_fow_drive
+    use, intrinsic :: iso_fortran_env, only: dp => real64
+    use test_fow_drive_mode, only: parabola_t
+    use milca_boozer_file, only: boozer_file_t, load_boozer_file, BOOZER_OK
+    use milca_orbit_spectrum
+    use milca_fow_drive
+    implicit none
+    real(dp), parameter :: pi = 4*atan(1.0_dp), mu0 = 4e-7_dp*pi
+    real(dp), parameter :: r0 = 3.0_dp, a = 0.5_dp, b0 = 2.0_dp, iota0 = 0.4_dp, eps0 = 0.2_dp
+    real(dp), parameter :: mp = 1.67262192e-27_dp, e = 1.602176634e-19_dp
+    integer :: failures = 0
+
+    type(boozer_file_t), target :: bf
+    integer :: st
+    call write_field('fow_slope.bc')
+    call load_boozer_file('fow_slope.bc', bf, st)
+    call check(st == BOOZER_OK, 'field file loads')
+    if (st == BOOZER_OK) then
+        call thin_limit(0.2_dp, SPECTRUM_CO, 1.0_dp, 4, 'passing')
+        call thin_limit(0.95_dp, SPECTRUM_TRAPPED, 1.0_dp, 1, 'trapped')
+    end if
+    if (failures > 0) error stop 'FAIL'
+    print '(a)', 'All tests passed!'
+contains
+
+    !> |H_l| and omega_theta of the orbit at (s0 = 0.5, B minimum) with
+    !> lambda0 = mu B0/E, against the thin orbit, at proton mass and a tenth.
+    subroutine thin_limit(lambda0, thin_class, sigma, l, what)
+        real(dp), intent(in) :: lambda0, sigma
+        integer, intent(in) :: thin_class, l
+        character(*), intent(in) :: what
+        real(dp), parameter :: s0 = 0.5_dp, v = 1e6_dp
+        type(parabola_t), target :: mode
+        type(spectrum_surface_t) :: surf
+        type(fow_orbit_t) :: orb
+        real(dp) :: err_h(2), err_w(2), mass, e_kin, b_min, tau_hat, omega_hat, drift_hat
+        complex(dp) :: h(1), ht(1)
+        integer :: k, st
+        mode%m = [3]
+        mode%n_tor = -1
+        mode%s_lo = 0
+        mode%s_hi = 1
+        b_min = b0*(1 - eps0*s0)
+        do k = 1, 2
+            mass = mp*10.0_dp**(1 - k)
+            e_kin = mass*v*v/2
+            mode%omega = 1
+            call fow_orbit(bf, mode, mass, e, e_kin, lambda0*e_kin/b_min, s0, 0.0_dp, sigma, &
+                [integer ::], orb, h(1:0), st)
+            call check(st == FOW_OK, what//' orbit closes')
+            if (st /= FOW_OK) return
+            call check(orb%orbit_class == merge(FOW_TRAPPED, FOW_CO, &
+                thin_class == SPECTRUM_TRAPPED), what//' orbit class')
+            mode%omega = l*orb%omega_theta + mode%n_tor*orb%omega_zeta
+            call fow_orbit(bf, mode, mass, e, e_kin, lambda0*e_kin/b_min, s0, 0.0_dp, sigma, &
+                [l], orb, h, st)
+            call check(st == FOW_OK, what//' harmonics')
+            call spectrum_surface_mode(bf, [3], -1, [cmplx(s0*(1 - s0), 0, dp)], &
+                [cmplx(1 - 2*s0, 0, dp)], mode%omega, s0, 16, surf, st)
+            call check(st == SPECTRUM_OK, what//' thin surface')
+            if (st /= SPECTRUM_OK) return
+            call spectrum_orbit(surf, lambda0/b_min, thin_class, [l], tau_hat, omega_hat, &
+                drift_hat, ht, st)
+            call check(st == SPECTRUM_OK, what//' thin orbit')
+            err_h(k) = abs(abs(h(1))/(abs(ht(1))*e_kin) - 1)
+            err_w(k) = abs(orb%omega_theta/(omega_hat*v) - 1)
+            print '(2a, i2, 2es12.4)', what, ' width step', k, err_h(k), err_w(k)
+        end do
+        call check(err_h(2) < 3e-2_dp, what//' harmonic at the small width')
+        call check(err_h(2) < 0.3_dp*err_h(1), what//' harmonic converges with the width')
+        call check(err_w(2) < 0.3_dp*err_w(1) .or. err_w(2) < 1e-6_dp, &
+            what//' frequency converges with the width')
+    end subroutine thin_limit
+
+    !> Circular large-aspect surfaces r = a sqrt(s), flat iota, no toroidal
+    !> current, G = B0 R0 and B = B0 (1 - eps0 s cos theta).
+    subroutine write_field(name)
+        character(*), intent(in) :: name
+        real(dp) :: s
+        integer :: unit, k
+        open (newunit=unit, file=name, status='replace', action='write')
+        write (unit, '(a)') 'CC circular test field'
+        write (unit, '(a)') ' m0b n0b nsurf nper flux/[Tm^2] a/[m] R/[m]'
+        write (unit, '(a,es24.16,2es12.4)') ' 1 0 19 1 ', b0*pi*a**2, a, r0
+        do k = 1, 19
+            s = 0.05_dp*k
+            write (unit, '(a)') ' s iota curr_pol/nper curr_tor pprime sqrt g(0,0)'
+            write (unit, '(a)') ' [A] [A] dp/ds,[Pa] (dV/ds)/nper'
+            write (unit, '(6es24.16)') s, iota0, 2*pi*b0*r0/mu0, 0.0_dp, 0.0_dp, 0.0_dp
+            write (unit, '(a)') ' m n r/[m] z/[m] (phib-phi)*nper/twopi bmn/[T]'
+            write (unit, '(2i5,4es24.16)') 0, 0, r0, 0.0_dp, 0.0_dp, b0
+            write (unit, '(2i5,4es24.16)') 1, 0, a*sqrt(s), a*sqrt(s), 0.0_dp, -eps0*s*b0
+        end do
+        close (unit)
+    end subroutine write_field
+
+    subroutine check(ok, what)
+        logical, intent(in) :: ok
+        character(*), intent(in) :: what
+        if (.not. ok) then
+            failures = failures + 1
+            print '(2a)', 'FAIL: ', what
+        end if
+    end subroutine check
+end program test_fow_drive

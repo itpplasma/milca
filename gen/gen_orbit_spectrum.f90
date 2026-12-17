@@ -6,6 +6,7 @@ program gen_orbit_spectrum
     type(leaf_writer_t) :: writer
     type(expr_t) :: eta, b, b_s, g, i, g_s, i_s, iota, iota_s, psi_prime, q, q_s, h_theta
     type(expr_t) :: b_t, d
+    type(expr_t) :: rho, mass, charge, mu, h_rho, h_coef, d_orbit
 
     ! Thin guiding-centre orbits on one surface of an axisymmetric Boozer field
     ! (docs/alfven.md, orbit spectrum), per unit speed v and lambda = eta B:
@@ -48,6 +49,26 @@ program gen_orbit_spectrum
         [-(2 - eta*b)*g*b_t/(b*psi_prime*d), &
         ((2 - eta*b)*g*b_s/b - 2*(1 - eta*b)*g_s)/(psi_prime*d), &
         (2*(1 - eta*b)*i_s - (2 - eta*b)*i*b_s/b)/(psi_prime*d)])
+    ! Finite-width guiding-centre orbit at fixed (H, mu, P_zeta) (White-Chance,
+    ! milca_boozer_orbit), rho = m v_par/(Z e B) from P_zeta, per unit charge
+    ! H = Z e rho^2 B^2/(2 m) + mu B/(Z e), ' = d/dpsi = (1/psi') d/ds:
+    !   D = G + iota I + rho (G I' - I G'),
+    !   theta_dot = (H_psi G - H_rho (rho G' - iota))/D,
+    !   zeta_dot = (H_rho (1 + rho I') - H_psi I)/D,
+    !   psi_dot = -G H_theta/D,
+    ! H_rho = Z e rho B^2/m, H_x = (Z e rho^2 B/m + mu/(Z e)) dB/dx.
+    rho = sym('rho'); mass = sym('mass'); charge = sym('charge'); mu = sym('mu')
+    h_rho = charge*rho*b*b/mass
+    h_coef = charge*rho*rho*b/mass + mu/charge
+    d_orbit = g + iota*i + rho*(g*i_s - i*g_s)/psi_prime
+    call writer%emit('orbit_spectrum_fow_rates', ['rho      ', 'mass     ', 'charge   ', &
+        'mu       ', 'b        ', 'b_s      ', 'b_t      ', 'g        ', 'i        ', &
+        'g_s      ', 'i_s      ', 'iota     ', 'psi_prime'], &
+        ['s_dot    ', 'theta_dot', 'zeta_dot ', 'v_par    '], &
+        [-g*h_coef*b_t/(d_orbit*psi_prime), &
+        (h_coef*b_s*g/psi_prime - h_rho*(rho*g_s/psi_prime - iota))/d_orbit, &
+        (h_rho*(1 + rho*i_s/psi_prime) - h_coef*b_s*i/psi_prime)/d_orbit, &
+        charge*rho*b/mass])
     call writer%line('end module milca_orbit_spectrum_leaves')
     call writer%close()
 end program gen_orbit_spectrum
