@@ -149,21 +149,44 @@ A\psi=b(\theta),\qquad \theta=(p',FF',F_{\rm edge}),\qquad
 (\psi_s,R_a,Z_a,\psi_a,q_0)=G(\psi,\theta,x_s),
 \]
 
-with \(b\) linear in \((p',FF')\) and \(A\) the symmetric P2 stiffness after
-Dirichlet elimination. The tangent is one solve \(A\,\delta\psi=b(\delta\theta)\),
+with \(b\) linear in \((p',FF')\) and \(A\) the symmetric stiffness of curved P3
+cells after Dirichlet elimination. The tangent is one solve \(A\,\delta\psi=b(\delta\theta)\),
 the adjoint one solve with the same factor. The axis is the stationary point
-\(x_*\) of a moving least-squares quartic \(q\) of the nodal flux, weights
-\((1-|x_j-x|^2/\rho^2)^3\), \(\rho=2r_0(h/r_0)^{3/5}\), started from the discrete
-minimum: \(R_a,Z_a=x_*\), \(\psi_a=q(x_*)\) and
-\(q_0=F_a/(R_a\sqrt{\det\nabla\nabla q(x_*)})\). With nodal error \(O(h^3)\) the fit
-error is \(O(\rho^3+h^3/\rho^2)=O(h^{9/5})\). Tangents follow
-\(\nabla q_{x_*}(x_*)=0\): \(\delta x_*=-K^{-1}\nabla q[\delta\psi]\), with \(K\)
-including the motion of the weights, and \(\delta\psi_a\) is the fitted flux
-change at fixed \(x_*\) (envelope). Unlike the discrete minimum, \(x_*\) has a
-derivative when the discrete minimum lies on a mesh node or edge. The fit needs
-30 nodes within \(\rho\), and fewer give code 1. The boundary contour is a fixed
-input: the mesh changes with it discontinuously, so it has no derivative. A
-sample point on a cell edge gives code 4.
+\(x_*\) of a moving weighted \(L^2\) projection \(q\) of \(\psi_h\) onto quartics,
+started from the discrete minimum:
+
+\[
+q_x=\arg\min_{q\in P_4}\int_{|y-x|<\rho}\Big(1-\frac{|y-x|^2}{\rho^2}\Big)^3\,(\psi_h-q)^2\,dy,
+\qquad \nabla q_{x_*}(x_*)=0,
+\]
+
+with \(\rho=2r_0(h/r_0)^{3/5}\), \(R_a,Z_a=x_*\), \(\psi_a=q(x_*)\) and
+\(q_0=F_a/(R_a\sqrt{\det\nabla\nabla q(x_*)})\). The integral is taken with the
+cell quadrature, which reproduces quartics exactly. The radial weight keeps
+remainder terms of odd degree out of even coefficients, so the remainder gives
+\(O(\rho^6)\) in \(\psi_a\) and \(O(\rho^4)\) in \(x_*\) and \(\nabla\nabla q\),
+independent of the mesh. The flux error enters the \(k\)-th derivative as
+\(\int g_k(\psi-\psi_h)\) with \(\|g_k\|_{H^m}\sim\rho^{-1-k-m}\), which is
+\(O(h^{2p}\rho^{-p-k})\) by duality for cells of degree \(p\), \(O(h^6\rho^{-3-k})\)
+for P3. Together:
+
+\[
+x_*:\ O(\rho^4+h^6\rho^{-4}),\qquad q_0:\ O(\rho^4+h^6\rho^{-5}),\qquad
+\psi_a:\ O(\rho^6+h^6\rho^{-3}+h^4),
+\]
+
+where \(h^4\) comes from the spline boundary: \(O(h^{12/5})\) for \(x_*\) and
+\(q_0\) and \(O(h^{18/5})\) for \(\psi_a\), with the mesh-dependent flux term
+of higher order. With P2 cells the flux term of \(q_0\) is \(O(h^4\rho^{-4})\).
+At 64 to 512 boundary points it exceeds the remainder term for every \(\rho\)
+that fits inside the plasma, so the error depends on the mesh. A sum over nodes
+instead of the integral breaks the symmetry through the node layout. Tangents
+follow \(\nabla q_{x_*}(x_*)=0\): \(\delta x_*=-K^{-1}\nabla q[\delta\psi]\), with
+\(K\) including the motion of the weights, and \(\delta\psi_a\) is the fitted
+flux change at fixed \(x_*\) (envelope). Unlike the discrete minimum, \(x_*\)
+has a derivative when the discrete minimum lies on a mesh node or edge. The
+boundary contour is a fixed input: the mesh changes with it discontinuously, so
+it has no derivative. A sample point on a cell edge gives code 4.
 
 ## Linear solves, roots and eigenproblems
 

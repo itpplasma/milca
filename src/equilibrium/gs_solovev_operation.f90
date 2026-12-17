@@ -5,13 +5,13 @@ module milca_gs_solovev_operation
     !!
     !! ints nb, ns; inputs contour(2,nb), theta(3) = [p', FF', F_edge] with
     !! mu0 = 1, points(2,ns); outputs psi_s(ns) = psi at the points and
-    !! axis(4) = [R_a, Z_a, psi_a, q0]. psi = 0 on the P2 curved-boundary mesh of
+    !! axis(4) = [R_a, Z_a, psi_a, q0]. psi = 0 on the P3 curved-boundary mesh of
     !! the periodic spline through the contour (CCW, R > 0).
     !!
     !! The discrete flux is psi = A^-1 b(theta) with b linear in (p', FF'), so
     !! dpsi = A^-1 b(dtheta) exactly, and the VJP is one solve with the same
     !! symmetric A. The axis [R_a, Z_a] = x* is the stationary point of a
-    !! moving least-squares quartic fit q of the nodal flux (`mls_t`), started
+    !! moving weighted L2 projection q of the flux onto quartics (`mls_t`), started
     !! from the discrete minimum; psi_a = q(x*), H* = hess q(x*), F_a^2 =
     !! F_edge^2 + 2 FF' psi_a and q0 = F_a/(R_a sqrt(det H*)) (generated leaf
     !! gs_smooth_axis_q). The discrete minimum and its cellwise Hessian
@@ -36,6 +36,7 @@ module milca_gs_solovev_operation
         gs_axis_safety_factor, gs_element_local, gs_cell_data, gs_release
     use milca_grad_shafranov_leaves, only: gs_smooth_axis_q_jvp, gs_smooth_axis_q_vjp
     use milca_gs_options, only: gs_options_error
+    use fortfem_gauss_quadrature_2d, only: gauss_quadrature_triangle_t
     implicit none
     private
     public :: gs_solovev_value, gs_solovev_jvp, gs_solovev_vjp
@@ -52,14 +53,18 @@ module milca_gs_solovev_operation
     integer, parameter :: mono(2, n_mono) = reshape([0, 0, 1, 0, 0, 1, 2, 0, 1, 1, &
         0, 2, 3, 0, 2, 1, 1, 2, 0, 3, 4, 0, 3, 1, 2, 2, 1, 3, 0, 4], [2, n_mono])
 
-    ! Weighted least-squares quartic q of the nodal flux around the axis x_a,
-    ! weights (1 - |x_j - x_a|^2/radius^2)^3. Its coefficients a = G psi(nodes)
-    ! are linear in the flux, and q depends smoothly on x_a because a node
-    ! enters the patch with zero weight.
+    ! Quartic q minimising the integral of w (psi_h - q)^2 over the disk of
+    ! the given radius around x_a, w = (1 - |x - x_a|^2/radius^2)^3, with the
+    ! cell quadrature points x_j inside the disk. Its coefficients a = G
+    ! psi(nodes) are linear in the flux, and q depends smoothly on x_a because
+    ! a quadrature point enters the disk with zero weight. Per quadrature
+    ! point: basis, d weight/d x_a, and the cell shape values with their nodes
+    ! as positions in `nodes`.
     type :: mls_t
         real(dp) :: radius = 0
-        integer, allocatable :: nodes(:)
+        integer, allocatable :: nodes(:), local(:, :)
         real(dp), allocatable :: g(:, :), basis(:, :), dweight(:, :), inverse(:, :)
+        real(dp), allocatable :: shape(:, :)
     end type mls_t
     character(*), parameter :: name = 'milca_gs_solovev_fixed'
     ! Patch radius in units of r0 (h/r0)^(3/5).
@@ -238,10 +243,10 @@ contains
         end if
         perimeter = sum(norm2(contour - cshift(contour, 1, dim=2), dim=1))
         h = perimeter/size(contour, 2)
-        call initialize_gs(s%state, contour, h*h/2, stat, element_order=2, &
+        call initialize_gs(s%state, contour, h*h/2, stat, element_order=3, &
             curved=.true.)
         if (stat /= 0) then
-            message = name//': the contour cannot be meshed with curved P2 cells'
+            message = name//': the contour cannot be meshed with curved P3 cells'
             return
         end if
         call solve_gs(s%state, 1.0_dp, theta(1), theta(2), stat)
@@ -254,8 +259,9 @@ contains
             message = name//': the GS solve failed'
             return
         end if
-        allocate (s%cell(size(points, 2)), s%shape(6, size(points, 2)), &
-            s%gradient(2, 6, size(points, 2)))
+        allocate (s%cell(size(points, 2)), &
+            s%shape(size(s%state%triangles, 1), size(points, 2)), &
+            s%gradient(2, size(s%state%triangles, 1), size(points, 2)))
         do k = 1, size(points, 2)
             call locate(s%state, points(:, k), s%cell(k), s%shape(:, k), &
                 s%gradient(:, :, k), inside)
@@ -402,9 +408,9 @@ contains
         type(gs_state_t), intent(in) :: state
         real(dp), intent(in) :: point(2)
         integer, intent(out) :: cell
-        real(dp), intent(out) :: shape(6), gradient(2, 6)
+        real(dp), intent(out) :: shape(:), gradient(:, :)
         logical, intent(out) :: inside
-        real(dp) :: local(2), x(2), det, hs(2, 2, 6)
+        real(dp) :: local(2), x(2), det, hs(2, 2, size(shape))
         integer :: e, stat
         cell = 0; shape = 0; gradient = 0; inside = .false.
         do e = 1, size(state%triangles, 2)
@@ -440,40 +446,90 @@ contains
     end function flux_gradients
 
     subroutine mls_prepare(state, contour, x, mls, status)
-        ! Patch radius r0 (h/r0)^(3/5), r0 = sqrt(area/pi), h = perimeter/nb:
-        ! the fit error is O(radius^3) from the quartic and O(h^3/radius^2)
-        ! from the nodal error of the P2 flux, both O(h^(9/5)).
+        ! Patch radius r = 2 r0 (h/r0)^(3/5), r0 = sqrt(area/pi), h =
+        ! perimeter/nb. The projection reproduces quartics, also under
+        ! quadrature, because data and moments use the same rule. With a
+        ! radial weight centred at x_a, remainder terms of odd degree do not
+        ! reach even coefficients and vice versa, so the smooth remainder gives
+        ! O(r^6) in the value and O(r^4) in the gradient and the Hessian,
+        ! independent of the mesh. The flux error e = psi - psi_h enters the
+        ! k-th derivative as the integral of e against a kernel of size
+        ! r^(-2-k), which by duality is O(h^(2p) r^(-p-k)) for degree p cells:
+        ! O(h^6 r^(-3-k)) for P3, O(h^4 r^(-4)) for the P2 Hessian. With
+        ! r ~ h^(3/5) and P3: psi_a O(h^(18/5)), x_a and q0 O(h^(12/5)), with
+        ! the mesh-dependent flux part at least 3/5 order higher. The spline
+        ! boundary adds O(h^4). A sum over nodes instead of the integral breaks
+        ! the symmetry through the node layout.
         type(gs_state_t), intent(in) :: state
         real(dp), intent(in) :: contour(:, :), x(2)
         type(mls_t), intent(out) :: mls
         integer, intent(out) :: status
-        real(dp), allocatable :: weight(:)
-        real(dp), allocatable :: q(:, :)
+        type(gauss_quadrature_triangle_t) :: rule
+        real(dp), allocatable :: points(:, :), shape(:, :), measure(:), weight(:)
+        real(dp), allocatable :: q(:, :), hs(:, :, :), gradients(:, :)
+        integer, allocatable :: cells(:), position(:), n_of(:)
+        logical, allocatable :: near(:)
         real(dp) :: area, r0, h, rho(2), s2, r(n_mono, n_mono), rinv(n_mono, n_mono)
-        real(dp) :: c(n_mono)
-        integer :: j, k, m, pass
+        real(dp) :: c(n_mono), det, reach
+        integer :: j, k, m, n, pass, e, nq, stat, nloc
         status = 1
         area = sum(contour(1, :)*cshift(contour(2, :), 1) &
             - cshift(contour(1, :), 1)*contour(2, :))/2
         h = sum(norm2(contour - cshift(contour, 1, dim=2), dim=1))/size(contour, 2)
         r0 = sqrt(area/acos(-1.0_dp))
         mls%radius = mls_scale*r0*(h/r0)**0.6_dp
-        mls%nodes = pack([(j, j=1, size(state%points, 2))], &
-            sum((state%points - spread(x, 2, size(state%points, 2)))**2, dim=1) &
-            < mls%radius**2)
+        call rule%init(6)
+        nloc = size(state%triangles, 1)
+        ! Cells whose first vertex is within the radius plus twice the cell size.
+        allocate (near(size(state%triangles, 2)))
+        do e = 1, size(near)
+            reach = maxval(norm2(state%points(:, state%triangles(2:3, e)) &
+                - spread(state%points(:, state%triangles(1, e)), 2, 2), dim=1))
+            near(e) = norm2(state%points(:, state%triangles(1, e)) - x) &
+                < mls%radius + 2*reach
+        end do
+        cells = pack([(e, e=1, size(near))], near)
+        allocate (points(2, size(cells)*rule%n_points), &
+            shape(nloc, size(cells)*rule%n_points), measure(size(cells)*rule%n_points), &
+            position(size(cells)*rule%n_points), hs(2, 2, nloc), gradients(2, nloc))
+        nq = 0
+        do k = 1, size(cells)
+            do j = 1, rule%n_points
+                call gs_cell_data(state, cells(k), [rule%xi(j), rule%eta(j)], &
+                    points(:, nq + 1), det, shape(:, nq + 1), gradients, hs, stat)
+                if (stat /= 0) return
+                if (sum((points(:, nq + 1) - x)**2) >= mls%radius**2) cycle
+                nq = nq + 1
+                measure(nq) = abs(det)*rule%weights(j)
+                position(nq) = cells(k)
+            end do
+        end do
+        ! The nodes of the cells that hold quadrature points in the disk.
+        allocate (n_of(size(state%points, 2)))
+        n_of = 0
+        do n = 1, nq
+            n_of(state%triangles(:, position(n))) = 1
+        end do
+        mls%nodes = pack([(j, j=1, size(n_of))], n_of > 0)
         m = size(mls%nodes)
         status = 2
         if (m < min_fit_nodes) return
         status = 1
-        allocate (mls%basis(n_mono, m), weight(m), mls%dweight(2, m), &
-            mls%g(n_mono, m), mls%inverse(n_mono, n_mono), q(m, n_mono))
-        do j = 1, m
-            rho = (state%points(:, mls%nodes(j)) - x)/mls%radius
+        n_of(mls%nodes) = [(j, j=1, m)]
+        allocate (mls%local(nloc, nq))
+        do n = 1, nq
+            mls%local(:, n) = n_of(state%triangles(:, position(n)))
+        end do
+        allocate (mls%basis(n_mono, nq), weight(nq), mls%dweight(2, nq), &
+            mls%g(n_mono, m), mls%inverse(n_mono, n_mono), q(nq, n_mono))
+        mls%shape = shape(:, :nq)
+        do n = 1, nq
+            rho = (points(:, n) - x)/mls%radius
             s2 = sum(rho**2)
-            weight(j) = (1 - s2)**3
+            weight(n) = measure(n)*(1 - s2)**3
             ! d weight/d x_a, from d rho/d x_a = -1/radius.
-            mls%dweight(:, j) = 6*(1 - s2)**2*rho/mls%radius
-            mls%basis(:, j) = rho(1)**mono(1, :)*rho(2)**mono(2, :)
+            mls%dweight(:, n) = measure(n)*6*(1 - s2)**2*rho/mls%radius
+            mls%basis(:, n) = rho(1)**mono(1, :)*rho(2)**mono(2, :)
         end do
         ! QR of the weighted basis by Gram-Schmidt applied twice; the normal
         ! equations would square the condition number of the quartic fit.
@@ -489,7 +545,8 @@ contains
             if (.not. r(k, k) > 1.0e-12_dp*norm2(r(:k, k))) return
             q(:, k) = q(:, k)/r(k, k)
         end do
-        ! inverse = M^-1 = R^-1 R^-T, g = R^-1 Q^T W^(1/2).
+        ! inverse = M^-1 = R^-1 R^-T. The coefficients per quadrature point,
+        ! R^-1 Q^T W^(1/2), are gathered onto the nodes with the shape values.
         rinv = 0
         do k = n_mono, 1, -1
             rinv(k, k) = 1/r(k, k)
@@ -498,7 +555,14 @@ contains
             end do
         end do
         mls%inverse = matmul(rinv, transpose(rinv))
-        mls%g = matmul(rinv, transpose(q*spread(sqrt(weight), 2, n_mono)))
+        q = matmul(q*spread(sqrt(weight), 2, n_mono), transpose(rinv))
+        mls%g = 0
+        do n = 1, nq
+            do k = 1, nloc
+                mls%g(:, mls%local(k, n)) = mls%g(:, mls%local(k, n)) &
+                    + q(n, :)*mls%shape(k, n)
+            end do
+        end do
         if (.not. all(ieee_is_finite(mls%g))) return
         status = 0
     end subroutine mls_prepare
@@ -518,17 +582,22 @@ contains
         integer, intent(out) :: status
         real(dp), allocatable :: values(:), residual(:)
         real(dp) :: a(n_mono), da(n_mono), r
-        integer :: i
+        integer :: i, j
         call mls_prepare(s%state, contour, s%star, s%mls, status)
         if (status /= 0) return
         values = s%state%psi(s%mls%nodes)
         a = matmul(s%mls%g, values)
-        residual = values - matmul(a, s%mls%basis)
+        ! psi_h - q at the quadrature points.
+        allocate (residual(size(s%mls%basis, 2)))
+        do j = 1, size(residual)
+            residual(j) = dot_product(s%mls%shape(:, j), values(s%mls%local(:, j)))
+        end do
+        residual = residual - matmul(a, s%mls%basis)
         r = s%mls%radius
         s%coef = a
         s%recovered = [2*a(4), a(5), 2*a(6)]/r**2
-        ! Third derivatives of the fit, then the moving weights:
-        ! da = M^-1 sum_j dw_j p_j (psi_j - q(x_j)).
+        ! Third derivatives of the fit, then the moving weights over the
+        ! quadrature points x_j: da = M^-1 sum_j dw_j p_j (psi_h - q)(x_j).
         s%dh(:, 1) = [6*a(7), 2*a(8), 2*a(9)]/r**3
         s%dh(:, 2) = [2*a(8), 2*a(9), 6*a(10)]/r**3
         s%k = reshape([2*a(4), a(5), a(5), 2*a(6)], [2, 2])/r**2
