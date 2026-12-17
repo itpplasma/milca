@@ -26,6 +26,9 @@ program test_nonnested_relax
     use fortfem_meridian_feec_n, only: meridian_lagrange_nodes
     use fortsparse, only: csc_matvec
     implicit none
+    ! Static program variables: the internal procedures passed as arguments
+    ! then need no trampoline to reach them.
+    save
     real(dp), parameter :: pi = acos(-1.0_dp), r0 = 6.0_dp, mu = 1.1_dp
     type(flux_mesh_t) :: mesh
     type(free_b_field_t) :: field, oracle

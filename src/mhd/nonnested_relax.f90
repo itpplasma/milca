@@ -20,9 +20,10 @@ module milca_nonnested_relax
         meridian_fourier_pairing, meridian_fourier_diagonal_mass
     use fortsparse, only: csc_t, csc_matvec, csc_matmul, csc_transpose, &
         csc_from_triplet, fortsparse_status_t, status_ok
-    use fortnum_krylov, only: real_fgmres_operator, KRYLOV_OK, KRYLOV_STAGNATION
+    use fortnum_krylov, only: real_fgmres, real_linear_operator_t, KRYLOV_OK, &
+        KRYLOV_STAGNATION
     use milca_equilibrium_nonnested, only: free_b_field_t, nn_factor_t, nn_factor, &
-        nn_factor_solve_real, nn_factor_free, nn_divergence
+        nn_factor_solve_real, nn_factor_free, nn_divergence, nn_harmonic_unit_t
     use milca_nonnested_mapped, only: nn_map_t, map_metric_t, METRIC_IDENTITY, &
         nn_harmonic_forms
     use milca_metriplectic_leaves, only: friction_drift
@@ -77,6 +78,24 @@ module milca_nonnested_relax
         real(dp) :: projection = 0
         character(96) :: message = 'not run'
     end type
+
+    ! The frozen midpoint operator (M - dt/2 L) of relax_run at time step
+    ! dt and multiplier lambda, and its preconditioner, the factor of
+    ! M + s K; fixed entries are identity rows.
+    type, extends(real_linear_operator_t) :: midpoint_operator_t
+        type(relax_system_t), pointer :: system => null()
+        real(dp), pointer :: b1(:) => null()
+        integer :: kind = 0
+        real(dp) :: dt = 0, lambda = 0
+    contains
+        procedure :: apply => midpoint_operator_apply
+    end type
+    type, extends(real_linear_operator_t) :: midpoint_preconditioner_t
+        type(relax_system_t), pointer :: system => null()
+        type(nn_factor_t), pointer :: factor => null()
+    contains
+        procedure :: apply => midpoint_preconditioner_apply
+    end type
 contains
     subroutine relax_prepare(field, system, status, nphi)
         ! Call relax_free on a prepared system before preparing it again.
@@ -92,6 +111,7 @@ contains
         complex(dp), allocatable :: load(:)
         real(dp) :: henergy, hvolume, x(2)
         integer :: b, t, q, st, ip, n
+        type(nn_harmonic_unit_t) :: harmonic_unit
         status = 1
         if (.not. allocated(field%b)) return
         system%modes = ubound(field%b, 2); system%nb = 2*system%modes + 1
@@ -140,6 +160,7 @@ contains
         system%ck = field%f_vac*csc_matvec(system%curl_t, g)
         system%hh = field%f_vac**2*henergy
         system%harmonic_flux = field%f_vac*hvolume
+        harmonic_unit%cyl_r0 = field%fs%cyl_r0
         call meridian_load(field%fs, 1, harmonic_unit, load, st)
         if (st /= 0) return
         allocate (system%ch(system%nb*system%n1)); system%ch = 0
@@ -175,15 +196,6 @@ contains
         if (.not. all(ieee_is_finite(system%ck))) return
         system%ready = .true.
         status = 0
-    contains
-        subroutine harmonic_unit(x, v)
-            real(dp), intent(in) :: x(2)
-            complex(dp), intent(out) :: v(3)
-            real(dp) :: radius
-            radius = x(1)
-            if (field%fs%cyl_r0 > 0) radius = field%fs%cyl_r0
-            v = 0; v(2) = 1/radius
-        end subroutine
     end subroutine
 
     subroutine relax_free(system)
@@ -271,13 +283,14 @@ contains
     subroutine relax_run(system, a, options, report)
         ! Adaptive implicit-midpoint relaxation; a is updated in place and
         ! keeps its fixed (boundary) entries.
-        type(relax_system_t), intent(inout) :: system
+        type(relax_system_t), intent(inout), target :: system
         real(dp), intent(inout) :: a(:)
         type(relax_options_t), intent(in) :: options
         type(relax_report_t), intent(out) :: report
         type(relax_state_t) :: before, after
-        type(nn_factor_t) :: precond
-        real(dp), allocatable :: delta(:), trial(:), b1s(:)
+        type(nn_factor_t), target :: precond
+        real(dp), allocatable :: delta(:), trial(:)
+        real(dp), allocatable, target :: b1s(:)
         real(dp) :: lambdas, dts
         real(dp) :: dt, beta, factored_dt, factored_beta, dissipation, scale
         logical :: have_factor, ok
@@ -476,13 +489,19 @@ contains
             integer, intent(out) :: status
             real(dp) :: rnorm
             integer :: info, iterations
+            type(midpoint_operator_t) :: apply
+            type(midpoint_preconditioner_t) :: precondition
             status = 1
             x = guess
             dts = dt
             if (norm2(rhs) <= tiny(1.0_dp)) then
                 x = 0
             else
-                call real_fgmres_operator(apply, precondition, rhs, x, &
+                apply%system => system; apply%kind = options%kind
+                apply%dt = dts; apply%lambda = lambdas
+                if (allocated(b1s)) apply%b1 => b1s
+                precondition%system => system; precondition%factor => precond
+                call real_fgmres(apply, precondition, rhs, x, &
                     options%gmres_tol, options%gmres_max, min(options%gmres_max, 60), &
                     info, iterations, rnorm)
                 report%krylov = report%krylov + iterations
@@ -513,36 +532,6 @@ contains
                 call ideal_load(system, j, b1, load, diss, b2)
         end subroutine
 
-        subroutine apply(input, output)
-            ! (M - dt/2 L) x with L the frozen linear part of M Phi.
-            real(dp), intent(in) :: input(:)
-            real(dp), intent(out) :: output(:)
-            real(dp), allocatable :: x(:), jx(:), load(:)
-            real(dp) :: diss, b2
-            integer :: st
-            x = input
-            where (system%fixed) x = 0
-            output = mass_apply(system, x)
-            if (options%kind == RELAX_IDEAL) then
-                call mass_solve(system, csc_matvec(system%stiff, x), jx, st)
-                call ideal_load(system, jx, b1s, load, diss, b2)
-                output = output - dts/2*load
-            else
-                output = output + dts/2*(mask(system, csc_matvec(system%stiff, x)) &
-                    - lambdas*mask(system, csc_matvec(system%pair, &
-                    csc_matvec(system%curl, x))))
-            end if
-            where (system%fixed) output = input
-        end subroutine
-
-        subroutine precondition(input, output)
-            real(dp), intent(in) :: input(:)
-            real(dp), intent(out) :: output(:)
-            integer :: st
-            call nn_factor_solve_real(precond, input, output, st)
-            where (system%fixed) output = input
-        end subroutine
-
         subroutine preconditioner(s, status)
             real(dp), intent(in) :: s
             integer, intent(out) :: status
@@ -559,6 +548,40 @@ contains
             call nn_factor(p, system%fixed, precond, status)
         end subroutine
 
+    end subroutine
+
+    subroutine midpoint_operator_apply(self, input, output)
+        ! (M - dt/2 L) x with L the frozen linear part of M Phi.
+        class(midpoint_operator_t), intent(inout) :: self
+        real(dp), intent(in) :: input(:)
+        real(dp), intent(out) :: output(:)
+        real(dp), allocatable :: x(:), jx(:), load(:)
+        real(dp) :: diss, b2
+        integer :: st
+        associate (system => self%system)
+            x = input
+            where (system%fixed) x = 0
+            output = mass_apply(system, x)
+            if (self%kind == RELAX_IDEAL) then
+                call mass_solve(system, csc_matvec(system%stiff, x), jx, st)
+                call ideal_load(system, jx, self%b1, load, diss, b2)
+                output = output - self%dt/2*load
+            else
+                output = output + self%dt/2*(mask(system, csc_matvec(system%stiff, x)) &
+                    - self%lambda*mask(system, csc_matvec(system%pair, &
+                    csc_matvec(system%curl, x))))
+            end if
+            where (system%fixed) output = input
+        end associate
+    end subroutine
+
+    subroutine midpoint_preconditioner_apply(self, input, output)
+        class(midpoint_preconditioner_t), intent(inout) :: self
+        real(dp), intent(in) :: input(:)
+        real(dp), intent(out) :: output(:)
+        integer :: st
+        call nn_factor_solve_real(self%factor, input, output, st)
+        where (self%system%fixed) output = input
     end subroutine
 
     subroutine ideal_load(system, j, b1, load, diss, b2)

@@ -8,6 +8,9 @@ program test_nonnested_beltrami_vs_spec
         beltrami_prepare, beltrami_solve
     use fortfem_meridian_feec_n, only: meridian_point_basis
     implicit none
+    ! Static program variables: the internal procedures passed as arguments
+    ! then need no trampoline to reach them.
+    save
     real(dp), parameter :: pi = acos(-1.0_dp), r0 = 6.0_dp, mu = 1.1_dp
     type(flux_mesh_t) :: mesh
     type(free_b_field_t) :: field

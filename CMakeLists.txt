@@ -411,7 +411,7 @@ option(MILCA_BUILD_GLL_SPIKE "Build the axisymmetric matrix-free GLL map experim
 # expression-valued facade #185, batched shape-derivative directions #186,
 # period derivative in the shape tangents #187, polar geometry cached #188,
 # second shape derivatives and transposed shape products #189).
-set(MILCA_FORTFEM_REVISION "d0ebd1e5f470fdb061eb3e2301e94a2650976253")
+set(MILCA_FORTFEM_REVISION "faffbabacf55c5e1cf4479fb1786aa71e66da582")
 FetchContent_Declare(fortfem
     GIT_REPOSITORY https://github.com/lazy-fortran/fortfem.git
     GIT_TAG ${MILCA_FORTFEM_REVISION})

@@ -14,7 +14,7 @@ module milca_ideal_fb_bem
     ! plasma map and the unknown layout belong to milca_ideal_free_boundary.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use fortfem_gs_single_layer_shape_2d, only: gs_sl_curve_t, gs_sl_plan_t, &
-        gs_sl_curve_create, gs_sl_plan_create, gs_sl_assemble, gs_sl_load
+        gs_sl_curve_create, gs_sl_plan_create, gs_sl_assemble, gs_sl_load, gs_sl_field_t
     use fortfem_axisymmetric_gs_kernel, only: gs_green_hessian
     implicit none
     real(dp), public :: fb_bem_seconds(0:2) = 0
@@ -39,6 +39,13 @@ module milca_ideal_fb_bem
         type(fb_coil_flux_t) :: coil
         real(dp), allocatable :: tau(:)
         real(dp) :: psi_hat = 0
+    end type
+
+    ! The coil flux psi_c as the field of the boundary load.
+    type, extends(gs_sl_field_t) :: coil_field_t
+        type(fb_coil_flux_t), pointer :: coil => null()
+    contains
+        procedure :: evaluate => coil_field_evaluate
     end type
 
     public :: fb_coil_flux_fit, fb_coil_flux_value
@@ -204,7 +211,7 @@ contains
         ! L_v and its derivatives at the chain coordinates x (bem%node order)
         ! and the present tau, psi_hat; current = mu0 I_p.  gx, hxx, hxt, hxp
         ! are in the flattened coordinates X(2(b-1)+c).
-        type(fb_bem_t), intent(in) :: bem
+        type(fb_bem_t), intent(in), target :: bem
         real(dp), intent(in) :: x(:, :), mu0, current
         real(dp), intent(out) :: energy, gx(:), gt(:), gp
         real(dp), intent(out), optional :: hxx(:, :), hxt(:, :), hxp(:), htt(:, :), &
@@ -213,6 +220,7 @@ contains
         real(dp), allocatable :: v(:, :), dvt(:, :), gv(:), hv(:, :)
         real(dp), allocatable :: g(:), dg(:, :), gg(:), hg(:, :)
         real(dp), allocatable :: s(:), ds(:, :), gs(:), hs(:, :)
+        type(coil_field_t) :: coil_field
         real(dp) :: k
         integer :: nt, nx
 
@@ -235,6 +243,7 @@ contains
             fb_bem_seconds(merge(2, 1, present(hxx))) = fb_bem_seconds(merge(2, 1, present(hxx))) + real(c1 - c0, dp)/cr
             fb_bem_calls(merge(2, 1, present(hxx))) = fb_bem_calls(merge(2, 1, present(hxx))) + 1
         end block
+        coil_field%coil => bem%coil
         call gs_sl_load(curve, bem%flux_degree, coil_field, g, bem%tau, dg, gg, hg)
         call gs_sl_load(curve, bem%flux_degree, unit_field, s, bem%tau, ds, gs, hs)
         k = 2*pi/mu0
@@ -249,13 +258,14 @@ contains
         if (present(hxp)) hxp = gs/mu0
         if (present(htt)) htt = -k*v
         if (present(htp)) htp = s/mu0
-    contains
-        subroutine coil_field(p, value, gradient, hessian)
-            real(dp), intent(in) :: p(2)
-            real(dp), intent(out) :: value, gradient(2), hessian(3)
-            call fb_coil_flux_value(bem%coil, p, value, gradient, hessian)
-        end subroutine coil_field
     end subroutine fb_bem_terms
+
+    subroutine coil_field_evaluate(self, x, value, gradient, hessian)
+        class(coil_field_t), intent(in) :: self
+        real(dp), intent(in) :: x(2)
+        real(dp), intent(out) :: value, gradient(2), hessian(3)
+        call fb_coil_flux_value(self%coil, x, value, gradient, hessian)
+    end subroutine coil_field_evaluate
 
     subroutine unit_field(p, value, gradient, hessian)
         real(dp), intent(in) :: p(2)
@@ -269,10 +279,11 @@ contains
     subroutine fb_bem_exact(bem, x, current, status)
         ! tau and psi_hat stationary at fixed geometry:
         !   2 pi V tau - psi_hat s = -2 pi g,  s' tau = current.
-        type(fb_bem_t), intent(inout) :: bem
+        type(fb_bem_t), intent(inout), target :: bem
         real(dp), intent(in) :: x(:, :), current
         integer, intent(out) :: status
         type(gs_sl_curve_t) :: curve
+        type(coil_field_t) :: coil_field
         real(dp), allocatable :: v(:, :), g(:), s(:), a(:, :), rhs(:)
         integer, allocatable :: ipiv(:)
         integer :: nt, info
@@ -297,6 +308,7 @@ contains
             fb_bem_seconds(0) = fb_bem_seconds(0) + real(c1 - c0, dp)/cr
             fb_bem_calls(0) = fb_bem_calls(0) + 1
         end block
+        coil_field%coil => bem%coil
         call gs_sl_load(curve, bem%flux_degree, coil_field, g)
         call gs_sl_load(curve, bem%flux_degree, unit_field, s)
         a = 0
@@ -310,12 +322,6 @@ contains
         if (info /= 0) return
         bem%tau = rhs(1:nt)
         bem%psi_hat = rhs(nt + 1)
-    contains
-        subroutine coil_field(p, value, gradient, hessian)
-            real(dp), intent(in) :: p(2)
-            real(dp), intent(out) :: value, gradient(2), hessian(3)
-            call fb_coil_flux_value(bem%coil, p, value, gradient, hessian)
-        end subroutine coil_field
     end subroutine fb_bem_exact
 
 end module milca_ideal_fb_bem

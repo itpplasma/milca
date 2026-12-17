@@ -11,22 +11,10 @@ module milca_ideal_map_krylov
     ! solve (the next Newton step) adds to W. A direction of non-positive
     ! curvature p^T A p <= 0 ends the solve with negative = .true.
     use, intrinsic :: iso_fortran_env, only: dp => real64
+    use fortnum_krylov, only: real_linear_operator_t
     implicit none
     private
-    public :: deflated_pcg, krylov_operator, krylov_preconditioner
-
-    abstract interface
-        subroutine krylov_operator(v, w)
-            import :: dp
-            real(dp), intent(in) :: v(:)
-            real(dp), intent(out) :: w(:)
-        end subroutine
-        subroutine krylov_preconditioner(v, w)
-            import :: dp
-            real(dp), intent(in) :: v(:)
-            real(dp), intent(out) :: w(:)
-        end subroutine
-    end interface
+    public :: deflated_pcg
 contains
 
     subroutine deflated_pcg(apply_a, apply_m, b, tolerance, max_iterations, w, x, &
@@ -34,8 +22,7 @@ contains
         ! x: solution to |b - A x| <= tolerance |b|; w(n, k): deflation basis
         ! (k may be 0, orthonormal columns); ritz(n, nritz): Ritz vectors of the
         ! nritz smallest Ritz values of the run (fewer if the run is shorter).
-        procedure(krylov_operator) :: apply_a
-        procedure(krylov_preconditioner) :: apply_m
+        class(real_linear_operator_t), intent(inout) :: apply_a, apply_m
         real(dp), intent(in) :: b(:), tolerance, w(:, :)
         integer, intent(in) :: max_iterations, nritz
         real(dp), intent(out) :: x(:)
@@ -54,7 +41,7 @@ contains
         allocate (lanczos(n, max_iterations + 1), alphas(max_iterations), &
             betas(max_iterations))
         do j = 1, k
-            call apply_a(w(:, j), aw(:, j))
+            call apply_a%apply(w(:, j), aw(:, j))
         end do
         if (k > 0) then
             e = matmul(transpose(w), aw)
@@ -78,13 +65,13 @@ contains
             allocate (ritz(n, 0))
             return
         end if
-        call apply_m(r, z)
+        call apply_m%apply(r, z)
         p = z
         call deflate(p, z)
         rz = dot_product(r, z)
         lanczos(:, 1) = z/sqrt(max(rz, tiny(1.0_dp)))
         do iterations = 1, max_iterations
-            call apply_a(p, q)
+            call apply_a%apply(p, q)
             pq = dot_product(p, q)
             ! p = 0 (the residual lies in span(W) or is exhausted) is a
             ! breakdown, not negative curvature
@@ -98,7 +85,7 @@ contains
             r = r - alpha*q
             alphas(iterations) = alpha
             if (norm2(r) <= tolerance*b0) exit
-            call apply_m(r, z)
+            call apply_m%apply(r, z)
             rz_new = dot_product(r, z)
             beta = rz_new/rz
             betas(iterations) = beta

@@ -22,26 +22,45 @@ module milca_ideal_map_matrix_free
     use milca_ideal_map_mode_pc, only: ideal_map_mode_pc_t, ideal_map_mode_pc_build, &
         ideal_map_mode_pc_apply, ideal_map_mode_pc_destroy, ideal_map_mode_pc_refactor
     use milca_ideal_map_krylov, only: deflated_pcg
+    use fortnum_krylov, only: real_linear_operator_t
     implicit none
     private
     public :: ideal_map_solve_matrix_free, ideal_map_hessian_diagonal
     ! recycled Ritz directions kept across Newton steps
     integer, parameter :: max_recycled = 40
+
+    ! The shifted Hessian H + diag(shift) and the Schwarz preconditioner.
+    type, extends(real_linear_operator_t) :: shifted_hessian_t
+        type(ideal_map_t), pointer :: map => null()
+        type(ideal_map_hessian_store_t), pointer :: store => null()
+        real(dp), pointer :: shift(:) => null()
+    contains
+        procedure :: apply => shifted_hessian_apply
+    end type
+    type, extends(real_linear_operator_t) :: schwarz_preconditioner_t
+        type(ideal_map_t), pointer :: map => null()
+        type(ideal_map_mode_pc_t), pointer :: pc => null()
+    contains
+        procedure :: apply => schwarz_preconditioner_apply
+    end type
 contains
 
     subroutine ideal_map_solve_matrix_free(map, tolerance, max_iterations, report, status, &
             reference_gradient, verbose)
-        type(ideal_map_t), intent(inout) :: map
+        type(ideal_map_t), intent(inout), target :: map
         real(dp), intent(in) :: tolerance
         integer, intent(in) :: max_iterations
         type(ideal_map_solve_report_t), intent(out) :: report
         integer, intent(out) :: status
         real(dp), intent(in), optional :: reference_gradient
         logical, intent(in), optional :: verbose
-        type(ideal_map_hessian_store_t) :: store
-        type(ideal_map_mode_pc_t) :: pc
-        real(dp), allocatable :: grad(:), gred(:), diag(:), shift(:), step(:), full(:), &
+        type(ideal_map_hessian_store_t), target :: store
+        type(ideal_map_mode_pc_t), target :: pc
+        real(dp), allocatable, target :: shift(:)
+        real(dp), allocatable :: grad(:), gred(:), diag(:), step(:), full(:), &
             trial(:, :, :), hs(:), rhs(:), w(:, :), ritz(:, :), trial_angle(:)
+        type(shifted_hessian_t) :: operator
+        type(schwarz_preconditioner_t) :: preconditioner
         real(dp) :: energy, trial_energy, g0, gnorm, ginit, mu, scale, alpha, cap, eta, pred
         real(dp) :: t0
         integer :: it, tries, estatus, nred, its, nc
@@ -97,6 +116,8 @@ contains
                 end if
                 report%factorizations = report%factorizations + max(1, map%ntor)
                 rhs = -gred
+                operator%map => map; operator%store => store; operator%shift => shift
+                preconditioner%map => map; preconditioner%pc => pc
                 call deflated_pcg(operator, preconditioner, rhs, eta, 500, w, step, its, &
                     negative, max_recycled, ritz)
                 report%krylov_solves = report%krylov_solves + 1
@@ -158,22 +179,6 @@ contains
         if (.not. gnorm > tolerance*g0) status = IDEAL_MAP_OK
         call ideal_map_mode_pc_destroy(pc)
     contains
-        subroutine operator(v, y)
-            real(dp), intent(in) :: v(:)
-            real(dp), intent(out) :: y(:)
-            integer :: st
-            call ideal_map_hvp(map, map%x, v, y, st, store)
-            y = y + shift*v
-            where (map%fixed) y = v
-        end subroutine
-
-        subroutine preconditioner(v, y)
-            real(dp), intent(in) :: v(:)
-            real(dp), intent(out) :: y(:)
-            integer :: st
-            call ideal_map_mode_pc_apply(map, pc, v, y, st)
-        end subroutine
-
         subroutine recycle(new)
             ! W <- orthonormal basis of [new, W], at most max_recycled columns
             real(dp), intent(in) :: new(:, :)
@@ -199,6 +204,24 @@ contains
             call system_clock(count, rate)
             wall = real(count, dp)/rate
         end function
+    end subroutine
+
+    subroutine shifted_hessian_apply(self, input, output)
+        class(shifted_hessian_t), intent(inout) :: self
+        real(dp), intent(in) :: input(:)
+        real(dp), intent(out) :: output(:)
+        integer :: st
+        call ideal_map_hvp(self%map, self%map%x, input, output, st, self%store)
+        output = output + self%shift*input
+        where (self%map%fixed) output = input
+    end subroutine
+
+    subroutine schwarz_preconditioner_apply(self, input, output)
+        class(schwarz_preconditioner_t), intent(inout) :: self
+        real(dp), intent(in) :: input(:)
+        real(dp), intent(out) :: output(:)
+        integer :: st
+        call ideal_map_mode_pc_apply(self%map, self%pc, input, output, st)
     end subroutine
 
     subroutine ideal_map_hessian_diagonal(map, store, diag)

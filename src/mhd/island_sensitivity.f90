@@ -32,6 +32,14 @@ module milca_island_sensitivity
         ! singular DM_N - I (parabolic orbit).
         integer :: status = 1
     end type
+
+    ! Field, parameter tangents and fault flag of the variational
+    ! right-hand side; the flag is a pointer because the solvers pass the
+    ! context as intent(in).
+    type :: variational_context_t
+        class(field_jet_t), pointer :: field => null(), tangents(:) => null()
+        integer, pointer :: fault => null()
+    end type
 contains
     subroutine island_orbit_derivative(field, tangents, seed, phi0, turns, opt, report)
         ! Newton on M_N(z) - z with the variational DM_N from seed, then
@@ -105,7 +113,7 @@ contains
         ! y = (z, Phi, [H, (s, G) for each parameter]) after turns turns:
         ! Phi = Dz M, H = D^2 M, s = d_kappa M, G = d_kappa Dz M, all at fixed
         ! start x; np = 0 integrates z and Phi only.
-        class(field_jet_t), intent(in) :: field, tangents(:)
+        class(field_jet_t), intent(in), target :: field, tangents(:)
         real(dp), intent(in) :: x(2), phi0
         integer, intent(in) :: turns, np
         type(island_trace_options_t), intent(in) :: opt
@@ -118,7 +126,12 @@ contains
         real(dp), allocatable :: k1(:), k2(:), k3(:), k4(:), k5(:), k6(:), tmp(:), &
                                  next(:), err(:)
         real(dp) :: h
-        integer :: n, j, count, nfev, fault
+        integer :: n, j, count, nfev
+        ! volatile: written through the context, which the solvers take
+        ! intent(in), so gfortran would keep the value from before the call.
+        integer, target, volatile :: fault
+        type(variational_context_t) :: context
+        context%field => field; context%tangents => tangents; context%fault => fault
         n = 6
         if (np > 0) n = 14 + 6*np
         allocate (y(n))
@@ -129,36 +142,39 @@ contains
             count = turns*opt%fixed_steps
             h = 2*pi*turns/count; nfev = 0
             do j = 1, count
-                call cash_karp_step(rhs, phi0 + h*(j - 1), y, h, .false., k1, k2, &
-                                    k3, k4, k5, k6, tmp, next, err, nfev)
+                call cash_karp_step(variational_rhs, phi0 + h*(j - 1), y, h, .false., &
+                                    k1, k2, k3, k4, k5, k6, tmp, next, err, nfev, context)
                 if (fault /= 0) return
                 y = next
             end do
         else
-            problem%rhs => rhs
+            problem%rhs => variational_rhs
             problem%t0 = phi0; problem%t1 = phi0 + 2*pi*turns
             problem%y0 = y; problem%rtol = opt%rtol; problem%atol = opt%atol
             problem%hmax = opt%max_step; problem%max_steps = opt%max_steps
-            call ode_integrate(problem, work, sol, stat)
+            call ode_integrate(problem, work, sol, stat, context)
             if (stat%code /= 0 .or. fault /= 0) return
             y = sol%y(:, size(sol%t))
         end if
         if (all(ieee_is_finite(y))) status = 0
-    contains
-        subroutine rhs(t, u, du, ctx)
-            real(dp), intent(in) :: t, u(:)
-            real(dp), intent(out) :: du(:)
-            class(*), intent(in), optional :: ctx
-            real(dp) :: b(3, EQ_JET), tb(3, EQ_JET), v(2), dv(2, 2), d2v(2, 2, 2)
-            real(dp) :: phi(2, 2), hs(2, 2, 2), s(2), g(2, 2), w(2), dw(2, 2)
-            real(dp) :: point(3)
-            integer :: p, k, j, m, st
+    end subroutine
+
+    subroutine variational_rhs(t, u, du, ctx)
+        real(dp), intent(in) :: t, u(:)
+        real(dp), intent(out) :: du(:)
+        class(*), intent(in), optional :: ctx
+        real(dp) :: b(3, EQ_JET), tb(3, EQ_JET), v(2), dv(2, 2), d2v(2, 2, 2)
+        real(dp) :: phi(2, 2), hs(2, 2, 2), s(2), g(2, 2), w(2), dw(2, 2)
+        real(dp) :: point(3)
+        integer :: p, k, j, m, st
+        select type (ctx)
+        type is (variational_context_t)
             du = 0
-            if (fault /= 0) return
+            if (ctx%fault /= 0) return
             point = [u(1), u(2), t]
-            call field%jet(point, b, st)
+            call ctx%field%jet(point, b, st)
             if (st /= 0 .or. u(1) <= 0 .or. abs(b(EQ_BPHI, 1)) <= tiny(1.0_dp)) then
-                fault = 1
+                ctx%fault = 1
                 return
             end if
             call fieldline_jet(u(1), b(1, 1), b(2, 1), b(3, 1), 0.0_dp, b(1, 2), &
@@ -181,11 +197,11 @@ contains
                     du(7 + 2*(j - 1) + 4*(k - 1):8 + 2*(j - 1) + 4*(k - 1)) = w
                 end do
             end do
-            do p = 1, size(tangents)
+            do p = 1, size(ctx%tangents)
                 k = 14 + 6*(p - 1)
-                call tangents(p)%jet(point, tb, st)
+                call ctx%tangents(p)%jet(point, tb, st)
                 if (st /= 0) then
-                    fault = 1
+                    ctx%fault = 1
                     return
                 end if
                 call fieldline_tangent_jet(u(1), b(1, 1), b(2, 1), b(3, 1), 0.0_dp, &
@@ -197,7 +213,7 @@ contains
                 du(k + 3:k + 6) = reshape(matmul(dv, g) + matmul(d2v(:, :, 1)*s(1) &
                     + d2v(:, :, 2)*s(2) + dw, phi), [4])
             end do
-        end subroutine
+        end select
     end subroutine
 
     pure function identity() result(e)

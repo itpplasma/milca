@@ -53,6 +53,22 @@ module milca_island_diagnostics
         integer :: status = 1
     end type
 
+    ! Field and fault flag of the field-line right-hand side; the flag is a
+    ! pointer because the solvers pass the context as intent(in).
+    type :: trace_context_t
+        class(equilibrium_field_t), pointer :: field => null()
+        integer, pointer :: fault => null()
+    end type
+
+    ! Data of the return map M(x) - x and its Jacobian.
+    type :: return_map_context_t
+        class(equilibrium_field_t), pointer :: field => null()
+        type(island_trace_options_t), pointer :: tight => null()
+        real(dp) :: phi0 = 0
+        integer :: turns = 0
+        integer, pointer :: fault => null(), st => null()
+    end type
+
     abstract interface
         function radial_label_t(x) result(label)
             import dp
@@ -63,7 +79,7 @@ module milca_island_diagnostics
 contains
     subroutine island_trace(field, start, phi0, turns, opt, finish, status, &
                             centre, m, n, span)
-        class(equilibrium_field_t), intent(in) :: field
+        class(equilibrium_field_t), intent(in), target :: field
         real(dp), intent(in) :: start(2), phi0, turns
         type(island_trace_options_t), intent(in) :: opt
         real(dp), intent(out) :: finish(2)
@@ -77,8 +93,13 @@ contains
         type(fortnum_status_t) :: stat
         real(dp) :: k1(2), k2(2), k3(2), k4(2), k5(2), k6(2), tmp(2)
         real(dp) :: next(2), err(2), h, phi, angle, oldtheta, theta, lo, hi
-        integer :: j, count, nfev, fault
+        integer :: j, count, nfev
+        ! volatile: written through the context, which the solvers take
+        ! intent(in), so gfortran would keep the value from before the call.
+        integer, target, volatile :: fault
+        type(trace_context_t) :: context
         finish = start; status = 1; fault = 0
+        context%field => field; context%fault => fault
         if (present(span)) span = 0
         if (abs(turns) <= tiny(1.0_dp) .or. opt%max_step <= 0 .or. opt%rtol <= 0 &
             .or. opt%atol <= 0 .or. opt%fixed_steps < 0) return
@@ -96,8 +117,8 @@ contains
             h = 2*pi*turns/count; nfev = 0
             do j = 1, count
                 phi = phi0 + h*(j - 1)
-                call cash_karp_step(rhs, phi, finish, h, .false., k1, k2, &
-                                    k3, k4, k5, k6, tmp, next, err, nfev)
+                call cash_karp_step(trace_rhs, phi, finish, h, .false., k1, k2, &
+                                    k3, k4, k5, k6, tmp, next, err, nfev, context)
                 if (fault /= 0) exit
                 finish = next
                 if (present(span)) then
@@ -108,14 +129,14 @@ contains
         else if (present(span) .and. opt%section_periods > 0) then
             count = nint(abs(turns)*opt%section_periods)
             if (count < 1 .or. abs(count - abs(turns)*opt%section_periods) > 1.0e-9_dp) return
-            problem%rhs => rhs
+            problem%rhs => trace_rhs
             problem%rtol = opt%rtol; problem%atol = opt%atol
             problem%hmax = opt%max_step; problem%max_steps = opt%max_steps
             h = 2*pi*turns/count
             do j = 1, count
                 problem%t0 = phi0 + h*(j - 1); problem%t1 = phi0 + h*j
                 problem%y0 = finish
-                call ode_integrate(problem, work, sol, stat)
+                call ode_integrate(problem, work, sol, stat, context)
                 if (stat%code /= 0) fault = 2
                 if (fault /= 0) exit
                 finish = sol%y(:, size(sol%t))
@@ -123,11 +144,11 @@ contains
                 if (abs(turns) > 1 .and. hi - lo > 2*pi) exit
             end do
         else
-            problem%rhs => rhs
+            problem%rhs => trace_rhs
             problem%t0 = phi0; problem%t1 = phi0 + 2*pi*turns
             problem%y0 = start; problem%rtol = opt%rtol; problem%atol = opt%atol
             problem%hmax = opt%max_step; problem%max_steps = opt%max_steps
-            call ode_integrate(problem, work, sol, stat)
+            call ode_integrate(problem, work, sol, stat, context)
             if (stat%code /= 0) fault = 2
             if (fault == 0) then
                 finish = sol%y(:, size(sol%t))
@@ -142,31 +163,6 @@ contains
         if (fault /= 0 .or. .not. all(ieee_is_finite(finish))) status = 2
         if (present(span)) span = hi - lo
     contains
-        subroutine rhs(t, y, dy, ctx)
-            real(dp), intent(in) :: t, y(:)
-            real(dp), intent(out) :: dy(:)
-            class(*), intent(in), optional :: ctx
-            real(dp) :: point(3, 1), value(EQ_VALUES, 1)
-            integer :: st(1)
-            dy = 0
-            if (fault /= 0) return
-            point(:, 1) = [y, t]
-            call field%sample(point, value, st)
-            if (st(1) /= 0 .or. y(1) <= 0) then
-                fault = 1
-                return
-            end if
-            if (.not. all(ieee_is_finite(value(:3, 1)))) then
-                fault = 1
-                return
-            end if
-            if (abs(value(EQ_BPHI, 1)) <= tiny(1.0_dp)) then
-                fault = 1
-                return
-            end if
-            call fieldline_velocity(y(1), value(EQ_BR, 1), value(EQ_BZ, 1), &
-                                    value(EQ_BPHI, 1), 0.0_dp, dy(1), dy(2))
-        end subroutine
         subroutine accumulate(t, y)
             real(dp), intent(in) :: t, y(2)
             theta = atan2(y(2) - centre(2), y(1) - centre(1))
@@ -174,6 +170,35 @@ contains
             oldtheta = theta
             lo = min(lo, m*angle - n*t); hi = max(hi, m*angle - n*t)
         end subroutine
+    end subroutine
+
+    subroutine trace_rhs(t, y, dy, ctx)
+        real(dp), intent(in) :: t, y(:)
+        real(dp), intent(out) :: dy(:)
+        class(*), intent(in), optional :: ctx
+        real(dp) :: point(3, 1), value(EQ_VALUES, 1)
+        integer :: st(1)
+        select type (ctx)
+        type is (trace_context_t)
+            dy = 0
+            if (ctx%fault /= 0) return
+            point(:, 1) = [y, t]
+            call ctx%field%sample(point, value, st)
+            if (st(1) /= 0 .or. y(1) <= 0) then
+                ctx%fault = 1
+                return
+            end if
+            if (.not. all(ieee_is_finite(value(:3, 1)))) then
+                ctx%fault = 1
+                return
+            end if
+            if (abs(value(EQ_BPHI, 1)) <= tiny(1.0_dp)) then
+                ctx%fault = 1
+                return
+            end if
+            call fieldline_velocity(y(1), value(EQ_BR, 1), value(EQ_BZ, 1), &
+                                    value(EQ_BPHI, 1), 0.0_dp, dy(1), dy(2))
+        end select
     end subroutine
 
     subroutine island_stability(field, root, phi0, turns, opt, jac, closure, status)
@@ -239,18 +264,24 @@ contains
 
     subroutine island_periodic_point(field, seed, phi0, turns, centre, m, n, &
                                      opt, report, symmetry_bracket)
-        class(equilibrium_field_t), intent(in) :: field
+        class(equilibrium_field_t), intent(in), target :: field
         real(dp), intent(in) :: seed(2), phi0, centre(2)
         integer, intent(in) :: turns, m, n
         type(island_trace_options_t), intent(in) :: opt
         type(island_point_t), intent(out) :: report
         real(dp), intent(in), optional :: symmetry_bracket(2)
-        type(island_trace_options_t) :: tight
+        type(island_trace_options_t), target :: tight
         type(fortnum_status_t) :: stat
         real(dp) :: roots(2, 2), jac(2, 2), res(2), closure, residues(2), phases(2)
-        integer :: lev, st, fault
+        integer :: lev
+        ! volatile: written through the context, which the solvers take
+        ! intent(in), so gfortran would keep the value from before the call.
+        integer, target, volatile :: st, fault
         logical :: fallback
+        type(return_map_context_t) :: map
         report = island_point_t(); tight = opt
+        map%field => field; map%tight => tight; map%phi0 = phi0; map%turns = turns
+        map%fault => fault; map%st => st
         if (turns < 1 .or. opt%map_delta <= 0 .or. opt%root_tol <= 0) return
         roots(:, 1) = seed; roots(:, 2) = seed
         do lev = 1, 2
@@ -263,8 +294,9 @@ contains
             end if
             fault = 0; fallback = .false.
             call multiroot_hybrid(map_jac, 2, roots(:, lev), report%x, stat, &
-                               xtol=tight%root_tol/10, ftol=tight%root_tol, max_iter=30)
-            call map_jac(report%x, res, jac)
+                               xtol=tight%root_tol/10, ftol=tight%root_tol, max_iter=30, &
+                               ctx=map)
+            call map_jac(report%x, res, jac, map)
             if (fault /= 0 .or. norm2(res) > tight%root_tol) then
                 if (.not. present(symmetry_bracket)) then
                     report%status = 3
@@ -281,12 +313,13 @@ contains
                 ! Refine that seed with the complete map before accepting it.
                 roots(:, lev) = report%x
                 fault = 0
-                call map_jac(report%x, res, jac)
+                call map_jac(report%x, res, jac, map)
                 if (fault /= 0 .or. norm2(res) > tight%root_tol) then
                     fault = 0
                     call multiroot_hybrid(map_jac, 2, roots(:, lev), report%x, stat, &
-                        xtol=tight%root_tol/10, ftol=tight%root_tol, max_iter=30)
-                    call map_jac(report%x, res, jac)
+                        xtol=tight%root_tol/10, ftol=tight%root_tol, max_iter=30, &
+                        ctx=map)
+                    call map_jac(report%x, res, jac, map)
                     if (fault /= 0 .or. norm2(res) > tight%root_tol) then
                         report%status = 3
                         return
@@ -321,22 +354,26 @@ contains
         end if
         report%status = 0
         if (report%closure > opt%root_tol) report%status = 3
-    contains
-        subroutine map_jac(x, f, jacobian, ctx)
-            real(dp), intent(in) :: x(:)
-            real(dp), intent(out) :: f(:), jacobian(:, :)
-            class(*), intent(in), optional :: ctx
-            real(dp) :: finish(2), defect
-            integer :: j, ierr
-            call island_trace(field, x, phi0, real(turns, dp), tight, finish, ierr)
+    end subroutine
+
+    subroutine map_jac(x, f, jacobian, ctx)
+        real(dp), intent(in) :: x(:)
+        real(dp), intent(out) :: f(:), jacobian(:, :)
+        class(*), intent(in), optional :: ctx
+        real(dp) :: finish(2), defect
+        integer :: j, ierr
+        select type (ctx)
+        type is (return_map_context_t)
+            call island_trace(ctx%field, x, ctx%phi0, real(ctx%turns, dp), ctx%tight, &
+                              finish, ierr)
             f = finish - x
-            call island_stability(field, x, phi0, real(turns, dp), tight, &
-                                  jacobian, defect, st)
-            if (ierr /= 0 .or. st /= 0) fault = 1
+            call island_stability(ctx%field, x, ctx%phi0, real(ctx%turns, dp), ctx%tight, &
+                                  jacobian, defect, ctx%st)
+            if (ierr /= 0 .or. ctx%st /= 0) ctx%fault = 1
             do j = 1, 2
                 jacobian(j, j) = jacobian(j, j) - 1
             end do
-        end subroutine
+        end select
     end subroutine
 
     subroutine island_libration_edge(field, outside, inside, origin, direction, &

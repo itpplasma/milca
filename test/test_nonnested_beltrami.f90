@@ -10,6 +10,9 @@ program test_nonnested_beltrami
         meridian_error_norm
     use milca_equilibrium_state, only: EQ_VALUES, EQ_BR, EQ_BPHI, EQ_BZ
     implicit none
+    ! Static program variables: the internal procedures passed as arguments
+    ! then need no trampoline to reach them.
+    save
     real(dp), parameter :: pi = acos(-1.0_dp), r0 = 6.0_dp, mu = 1.1_dp
     type(flux_mesh_t) :: mesh
     type(free_b_field_t) :: field, vacuum, plus, minus

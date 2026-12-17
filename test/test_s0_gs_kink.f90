@@ -11,6 +11,9 @@ program test_s0_gs_kink
     use fortnum_eigen, only: eigen_options_t, EIGEN_OK, EIGEN_NEAREST
     use s0_cylinder_oracle, only: cylinder_oracle_t, cylinder_solve, cylinder_profile
     implicit none
+    ! Static program variables: the internal procedures passed as arguments
+    ! then need no trampoline to reach them.
+    save
     type(gs_state_t) :: gs
     type(equilibrium_state_t) :: eq
     type(cylinder_oracle_t) :: oracle, analytic

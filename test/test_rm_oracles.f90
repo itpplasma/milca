@@ -10,6 +10,9 @@ program test_rm_oracles
     use fortnum_roots, only: root_brent
     use fortnum_status, only: fortnum_status_t
     implicit none
+    ! Static program variables: the internal procedures passed as arguments
+    ! then need no trampoline to reach them.
+    save
     character(32) :: mode
     integer :: failures = 0
     real(dp), allocatable :: xgrid(:), qgrid(:)

@@ -13,6 +13,9 @@ program test_response_sheet_cylinder
     use milca_response_calibration, only: spot_weights, spot_jump, &
                                           equivalent_sheet_field
     implicit none
+    ! Static program variables: the internal procedures passed as arguments
+    ! then need no trampoline to reach them.
+    save
     real(dp), parameter :: pi = acos(-1.0_dp), rs = 0.5_dp
     integer, parameter :: m = 3, n = 2, nf = 256
     real(dp) :: r0, nodes(5, 2), w(5, 2), th(nf), radius, k, z, ip, kp
