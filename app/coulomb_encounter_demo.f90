@@ -22,6 +22,9 @@ program coulomb_encounter_demo
     use fortplot_animation, only: animation_t, animation_func => FuncAnimation, &
         save_animation
     implicit none
+    ! Static program variables: the internal procedures passed as arguments
+    ! then need no trampoline to reach them.
+    save
     real(dp), parameter :: pi = acos(-1.0_dp)
     integer, parameter :: nb = 36
     real(dp), parameter :: bs(4) = [0.0_dp, 5.0_dp, 10.0_dp, 20.0_dp]

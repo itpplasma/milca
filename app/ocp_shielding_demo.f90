@@ -556,6 +556,9 @@ contains
     subroutine draw_figures()
         real(dp) :: lam(cases), lo(cases), hi(cases), view
         integer :: c, frames
+        ! Static locals: the internal procedures passed as arguments then need
+        ! no trampoline to reach them.
+        save
         call figure(figsize=[13.2_dp, 8.8_dp])
         do c = 1, min(cases, 4)
             call subplot(2, 2, c)

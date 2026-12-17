@@ -15,6 +15,9 @@ program debye_sphere_demo
     use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan
     use milca_result_io, only: run_t, result_file_t
     implicit none
+    ! Static program variables: the internal procedures passed as arguments
+    ! then need no trampoline to reach them.
+    save
     real(dp), parameter :: pi = 3.14159265358979323846_dp
     integer, parameter :: fps = 24
     ! Cross-section map: map_cells^2 display cells on [-map_x, map_x] x [-2.5, 2.5].

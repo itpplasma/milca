@@ -118,6 +118,9 @@ program gs_free_3d_main
     use gs_free_3d_support, only: reference_t, reference_locate_jet, &
         offset_field_t, offset_forward, offset_backward
     implicit none
+    ! Static program variables: the internal procedures passed as arguments
+    ! then need no trampoline to reach them.
+    save
     real(dp), parameter :: pi = acos(-1.0_dp)
     integer, parameter :: max_circuits = 64
     type(reference_t), target :: ref
