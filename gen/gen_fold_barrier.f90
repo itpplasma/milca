@@ -24,7 +24,7 @@ program gen_fold_barrier
    type(engine_result_t) :: check
    type(expr_t) :: d(3, 3), sigma, det0, t0, mu, det, u, density
    type(expr_t) :: vars(9), gradient(9), hessian(45), x, phi
-   character(8) :: names9(9), names45(45)
+   character(8) :: names9(9), names45(45), qnames9(9)
    integer :: a, i, j, n
    engine = make_native_engine()
    do i = 1, 3
@@ -71,8 +71,11 @@ program gen_fold_barrier
    call w%line('contains')
    call w%emit('fold_barrier_density', [character(8) :: names9, 'sigma', 'det0', &
       't0', 'mu'], ['b'], [density])
+   ! A fixed-length variable, since gfortran <= 16 passes a typed constructor
+   ! with the length of its first element (GCC PR85547).
+   qnames9 = [character(8) :: ('q'//trim(names9(i)), i=1, 9)]
    call w%emit('fold_barrier_gradient', [character(8) :: names9, 'sigma', 'det0', &
-      't0', 'mu'], [character(8) :: ('q'//trim(names9(i)), i=1, 9)], gradient)
+      't0', 'mu'], qnames9, gradient)
    call w%emit('fold_barrier_hessian', [character(8) :: names9, 'sigma', 'det0', &
       't0', 'mu'], names45, hessian)
    call w%line('end module milca_fold_barrier_leaves')
