@@ -5,6 +5,13 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
     set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
 endif()
 project(milca LANGUAGES Fortran C)
+# The operations library (cmake/milca_operations.cmake) is a shared library, so
+# every static library linked into it needs position-independent code.
+option(MILCA_BUILD_OPERATIONS
+    "Shared library of operations for JAX, PyTorch and Warp (fortad.op.v1)" OFF)
+if(MILCA_BUILD_OPERATIONS)
+    set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+endif()
 # Release builds take the fastest code for the host: its vector units and the
 # fast-math reassociation, except finite-math-only, which would remove the
 # ieee_is_finite checks of folded maps and failed solves. The dependencies
@@ -4560,6 +4567,7 @@ include(cmake/milca_s0.cmake)
 include(cmake/milca_ideal_stability.cmake)
 include(cmake/milca_mhd_batches.cmake)
 include(cmake/milca_e21.cmake)
+include(cmake/milca_operations.cmake)
 include(cmake/milca_separatrix.cmake)
 include(cmake/milca_current_sheet.cmake)
 include(cmake/milca_drift_turbulence.cmake)
