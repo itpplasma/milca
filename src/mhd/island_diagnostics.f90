@@ -94,9 +94,7 @@ contains
         real(dp) :: k1(2), k2(2), k3(2), k4(2), k5(2), k6(2), tmp(2)
         real(dp) :: next(2), err(2), h, phi, angle, oldtheta, theta, lo, hi
         integer :: j, count, nfev
-        ! volatile: written through the context, which the solvers take
-        ! intent(in), so gfortran would keep the value from before the call.
-        integer, target, volatile :: fault
+        integer, target :: fault
         type(trace_context_t) :: context
         finish = start; status = 1; fault = 0
         context%field => field; context%fault => fault
@@ -274,9 +272,7 @@ contains
         type(fortnum_status_t) :: stat
         real(dp) :: roots(2, 2), jac(2, 2), res(2), closure, residues(2), phases(2)
         integer :: lev
-        ! volatile: written through the context, which the solvers take
-        ! intent(in), so gfortran would keep the value from before the call.
-        integer, target, volatile :: st, fault
+        integer, target :: st, fault
         logical :: fallback
         type(return_map_context_t) :: map
         report = island_point_t(); tight = opt

@@ -127,9 +127,7 @@ contains
                                  next(:), err(:)
         real(dp) :: h
         integer :: n, j, count, nfev
-        ! volatile: written through the context, which the solvers take
-        ! intent(in), so gfortran would keep the value from before the call.
-        integer, target, volatile :: fault
+        integer, target :: fault
         type(variational_context_t) :: context
         context%field => field; context%tangents => tangents; context%fault => fault
         n = 6
