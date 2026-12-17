@@ -11,6 +11,9 @@ program test_mhd_ampere_error
         ampere_n_build, ampere_n_solve, ampere_n_error, &
         ampere_n_equilibrated_error, ampere_n_free
     implicit none
+    ! Static program variables: the internal procedures passed as arguments
+    ! then need no trampoline to reach them.
+    save
     integer :: mode_n
 
     call mode_case(1, 1)

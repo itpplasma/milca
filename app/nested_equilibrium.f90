@@ -66,6 +66,9 @@ program nested_equilibrium
     use fortfem_gs_single_layer_shape_2d, only: sl_near_order => near_order, &
         sl_far_order => far_order, sl_radial_n => radial_n
     implicit none
+    ! Static program variables: the internal procedures passed as arguments
+    ! then need no trampoline to reach them.
+    save
     ! namelist storage: the toroidal modes a boundary and map need follow
     ! from the spectrum and fourier_tolerance, memory grows like map_ntor^2
     integer, parameter :: mmax = 64, nmax = 256, kmax = 32, knot_max = 1024

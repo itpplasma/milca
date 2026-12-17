@@ -55,10 +55,10 @@ module milca_mhd_ampere_n
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
     use fortfem_meridian_feec_n, only: meridian_feec_t, meridian_op_complex, &
         meridian_stiffness, meridian_point_basis_t, meridian_point_basis_init, &
-        meridian_point_basis, meridian_zcsc_matmul, meridian_field_i
+        meridian_point_basis, meridian_zcsc_matmul, meridian_field_i, meridian_field_t
     use fortfem_equilibrated_hcurl_meridian_n, only: &
         meridian_hcurl_estimate_t, meridian_hcurl_equilibrated_bound, HCURL_OK, &
-        meridian_edge_load_i, meridian_hcurl_edge_remainder
+        meridian_edge_load_i, meridian_hcurl_edge_remainder, meridian_edge_load_t
     use fortfem_axisymmetric_gs_boundary_operators_2d, only: p2_basis
     use fortfem_meridian_magnetic_coupling, only: meridian_boundary_t, &
         meridian_boundary_build, meridian_flux_pairing
@@ -125,6 +125,23 @@ module milca_mhd_ampere_n
         logical :: use_direct = .false.
         logical :: factored = .false.
     end type ampere_n_t
+
+    ! The current density of ampere_n_coupled_error as a field object.
+    type, extends(meridian_field_t) :: current_field_t
+        procedure(meridian_field_i), pointer, nopass :: current => null()
+    contains
+        procedure :: evaluate => current_field_evaluate
+    end type
+    ! Edge loads of the coupled bound: the boundary sheet i n mu on the panels
+    ! of the boundary curve, the optional sheet loads elsewhere.
+    type, extends(meridian_edge_load_t) :: coupled_loads_t
+        integer, pointer :: panel(:, :) => null()
+        complex(dp), pointer :: mu(:) => null()
+        integer :: np = 0, n = 0, nsheet = 0
+        procedure(meridian_edge_load_i), pointer, nopass :: sheet => null()
+    contains
+        procedure :: evaluate => coupled_loads_evaluate
+    end type
 
     public :: ampere_n_build
     public :: ampere_n_error, ampere_n_equilibrated_error, ampere_n_coupled_error
@@ -451,10 +468,13 @@ contains
         integer, intent(in), optional :: sheet_cell(:), sheet_edge(:)
         procedure(meridian_edge_load_i), optional :: sheet_load
         procedure(meridian_edge_load_i), optional :: sheet_derivative
-        complex(dp), allocatable :: full_a(:), mu(:)
-        integer, allocatable :: cells(:), edges(:), panel(:, :)
+        complex(dp), allocatable :: full_a(:)
+        complex(dp), allocatable, target :: mu(:)
+        integer, allocatable :: cells(:), edges(:)
+        integer, allocatable, target :: panel(:, :)
         integer :: np, p, nsheet
-        procedure(meridian_edge_load_i), pointer :: sheet_ptr
+        type(current_field_t) :: source
+        type(coupled_loads_t) :: loads
 
         estimate%coupled = meridian_hcurl_estimate_t()
         estimate%coupled_claim = 'unavailable'
@@ -477,7 +497,7 @@ contains
         if (present(sheet_cell)) then
             if (size(sheet_edge) /= size(sheet_cell)) return
             nsheet = size(sheet_cell)
-            sheet_ptr => sheet_load
+            loads%sheet => sheet_load
         end if
         np = amp%bd%n_panels
         ! mu = S^{-1} C A_h on the P2 trace dofs of the boundary curve
@@ -497,7 +517,10 @@ contains
         allocate (full_a(fs%sp(1)%ndof))
         full_a = (0.0_dp, 0.0_dp)
         full_a(:amp%nn) = a
-        call meridian_hcurl_equilibrated_bound(fs, fsd, amp%n, full_a, current, &
+        source%current => current
+        loads%panel => panel; loads%mu => mu
+        loads%np = np; loads%n = amp%n; loads%nsheet = nsheet
+        call meridian_hcurl_equilibrated_bound(fs, fsd, amp%n, full_a, source, &
             estimate%coupled, status, edge_cell=cells, edge_local=edges, &
             edge_load=loads, free_trace=.true.)
         estimate%coupled_status = status
@@ -524,31 +547,39 @@ contains
             estimate%sheet_status = 'practical-lift'
             estimate%coupled_bound = estimate%coupled_bound + estimate%sheet_remainder
         end if
-    contains
-        subroutine loads(cell, edge, tau, g)
-            integer, intent(in) :: cell, edge
-            real(dp), intent(in) :: tau
-            complex(dp), intent(out) :: g
-            real(dp) :: psi(3), dpsi(3)
-            integer :: pp, k, idx
-
-            pp = panel(edge, cell)
-            if (pp == 0) then
-                g = (0.0_dp, 0.0_dp)
-                if (nsheet > 0) call sheet_ptr(cell, edge, tau, g)
-                return
-            end if
-            ! boundary: G_b = i n mu(tau), mu in the P2 panel basis
-            call p2_basis(tau, psi, dpsi)
-            g = (0.0_dp, 0.0_dp)
-            do k = 1, 3
-                idx = 2*pp - 2 + k
-                if (idx > 2*np) idx = 1
-                g = g + psi(k)*mu(idx)
-            end do
-            g = cmplx(0.0_dp, real(amp%n, dp), dp)*g
-        end subroutine loads
     end subroutine ampere_n_coupled_error
+
+    subroutine current_field_evaluate(self, x, v)
+        class(current_field_t), intent(in) :: self
+        real(dp), intent(in) :: x(2)
+        complex(dp), intent(out) :: v(3)
+        call self%current(x, v)
+    end subroutine current_field_evaluate
+
+    subroutine coupled_loads_evaluate(self, cell, edge, tau, g)
+        class(coupled_loads_t), intent(in) :: self
+        integer, intent(in) :: cell, edge
+        real(dp), intent(in) :: tau
+        complex(dp), intent(out) :: g
+        real(dp) :: psi(3), dpsi(3)
+        integer :: pp, k, idx
+
+        pp = self%panel(edge, cell)
+        if (pp == 0) then
+            g = (0.0_dp, 0.0_dp)
+            if (self%nsheet > 0) call self%sheet(cell, edge, tau, g)
+            return
+        end if
+        ! boundary: G_b = i n mu(tau), mu in the P2 panel basis
+        call p2_basis(tau, psi, dpsi)
+        g = (0.0_dp, 0.0_dp)
+        do k = 1, 3
+            idx = 2*pp - 2 + k
+            if (idx > 2*self%np) idx = 1
+            g = g + psi(k)*self%mu(idx)
+        end do
+        g = cmplx(0.0_dp, real(self%n, dp), dp)*g
+    end subroutine coupled_loads_evaluate
 
     subroutine ampere_n_curl(amp, a, b2)
         !! V2 coefficients of B = curl_n A.

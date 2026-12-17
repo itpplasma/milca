@@ -6,7 +6,7 @@ module milca_response_toroidal_strip
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
     use fortnum_polynomial, only: lagrange_deriv_weights
-    use fortnum_krylov, only: complex_gmres_operator
+    use fortnum_krylov, only: complex_gmres, complex_linear_operator_t
     use fortfem_direct_fourier_transform, only: &
         direct_fourier_plan_t, initialize_direct_fourier_plan, &
         direct_fourier_forward, direct_fourier_adjoint
@@ -48,6 +48,16 @@ module milca_response_toroidal_strip
     public :: toroidal_strip_defects
     public :: toroidal_strip_traces, toroidal_strip_traces_vjp
     public :: toroidal_strip_domains
+
+    ! The strip action divided by the equation scales.
+    type, extends(complex_linear_operator_t) :: scaled_action_t
+        type(toroidal_strip_t), pointer :: s => null()
+        type(toroidal_strip_work_t), pointer :: work => null()
+        complex(dp) :: gamma = 0
+        real(dp), allocatable :: scales(:)
+    contains
+        procedure :: apply => scaled_action_apply
+    end type
 contains
     subroutine toroidal_strip_domains(centers, widths, lo, hi, bounds, owner, info)
         !! Connected unions of rational strips in the caller's radial coordinate.
@@ -597,15 +607,15 @@ contains
         !! for a supplied RHS perturbation solves this same discrete equation.
         !! Residual is checked again independently of the Krylov recurrence.
         !! No inverse bound or discretisation certificate is available.
-        type(toroidal_strip_t), intent(in) :: s
-        type(toroidal_strip_work_t), intent(inout) :: work
+        type(toroidal_strip_t), intent(in), target :: s
+        type(toroidal_strip_work_t), intent(inout), target :: work
         complex(dp), intent(in) :: gamma, rhs(6, s%nr, s%nt)
         complex(dp), intent(inout) :: x(6, s%nr, s%nt)
         real(dp), intent(in) :: equation_scale(6, s%nr, s%nt), tol
         integer, intent(in) :: maxit, restart
         type(toroidal_strip_status_t), intent(out) :: st
         complex(dp), allocatable :: b(:), v(:), ax(:)
-        real(dp), allocatable :: scales(:)
+        type(scaled_action_t) :: matvec
         integer :: nn
         if (.not. ieee_is_finite(real(gamma, dp))) return
         if (.not. ieee_is_finite(aimag(gamma))) return
@@ -613,24 +623,26 @@ contains
         if (any(.not. ieee_is_finite(equation_scale))) return
         if (any(equation_scale <= 0.0_dp)) return
         nn = 6*s%nr*s%nt
-        allocate (b(nn), v(nn), ax(nn), scales(nn))
-        scales = reshape(equation_scale, [nn])
-        b = reshape(rhs, [nn])/scales; v = reshape(x, [nn])
-        call complex_gmres_operator(matvec, b, v, tol, maxit, restart, &
-                                    st%info, st%iterations, st%residual)
-        call matvec(v, ax)
+        allocate (b(nn), v(nn), ax(nn), matvec%scales(nn))
+        matvec%scales = reshape(equation_scale, [nn])
+        matvec%s => s; matvec%work => work; matvec%gamma = gamma
+        b = reshape(rhs, [nn])/matvec%scales; v = reshape(x, [nn])
+        call complex_gmres(matvec, b, v, tol, maxit, restart, &
+                           st%info, st%iterations, st%residual)
+        call matvec%apply(v, ax)
         st%residual = norm2(abs(ax - b))/max(norm2(abs(b)), 1.0_dp)
         if (st%info == 0 .and. st%residual > tol) st%info = 1
         call toroidal_strip_defects(s, work, st%div_b, st%div_j)
         x = reshape(v, shape(x))
-    contains
-        subroutine matvec(u, w)
-            complex(dp), intent(in) :: u(:)
-            complex(dp), intent(out) :: w(:)
-            ! Array sequence association preserves the canonical field layout;
-            ! FortNum supplies contiguous Krylov columns, without reshape copies.
-            call toroidal_strip_action(s, work, gamma, u, w, .true.)
-            w = w/scales
-        end subroutine matvec
     end subroutine toroidal_strip_solve
+
+    subroutine scaled_action_apply(self, input, output)
+        class(scaled_action_t), intent(inout) :: self
+        complex(dp), intent(in) :: input(:)
+        complex(dp), intent(out) :: output(:)
+        ! Array sequence association preserves the canonical field layout;
+        ! FortNum supplies contiguous Krylov columns, without reshape copies.
+        call toroidal_strip_action(self%s, self%work, self%gamma, input, output, .true.)
+        output = output/self%scales
+    end subroutine scaled_action_apply
 end module milca_response_toroidal_strip

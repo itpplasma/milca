@@ -19,6 +19,9 @@ program test_mrx_beltrami
     use milca_coils_3d, only: coil_set_t, coil_set_from_polylines, coil_set_a_cart, &
         coil_set_b_cart
     implicit none
+    ! Static program variables: the internal procedures passed as arguments
+    ! then need no trampoline to reach them.
+    save
     real(dp), parameter :: mu = 3, kr = 2.404825557695773_dp, level = 0.42_dp, z0 = 0.1_dp
     integer, parameter :: degree = 3, msurf = 16
     type(coil_set_t) :: coils

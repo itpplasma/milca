@@ -20,8 +20,9 @@ module milca_nonnested_beltrami
         FORTSPARSE_ORDER_AMD, FORTSPARSE_ORDER_ND, native_ordering_available, &
         FORTSPARSE_SINGULAR
     use fortnum_eigen, only: lanczos, eigen_options_t, eigen_stats_t, &
-        EIGEN_NEAREST, EIGEN_OK
-    use milca_equilibrium_nonnested, only: free_b_field_t, nn_divergence
+        EIGEN_NEAREST, EIGEN_OK, eigen_real_operator_dp_t, eigen_real_solve_dp_t
+    use milca_equilibrium_nonnested, only: free_b_field_t, nn_divergence, &
+        nn_harmonic_unit_t
     use milca_nonnested_mapped, only: nn_map_t, map_metric_t, &
         METRIC_IDENTITY, nn_harmonic_forms
     use fortfem_meridian_fourier_apply, only: meridian_fourier_op_t
@@ -91,6 +92,19 @@ module milca_nonnested_beltrami
         real(dp) :: preconditioner_s = 0, minres_s = 0
     end type
 
+    ! The assembled Beltrami operator and the solve with its factor, for the
+    ! spectral diagnostic of a failed solve.
+    type, extends(eigen_real_operator_dp_t) :: csc_eigen_operator_t
+        type(csc_t), pointer :: a => null()
+    contains
+        procedure :: apply => csc_eigen_operator_apply
+    end type
+    type, extends(eigen_real_solve_dp_t) :: factor_eigen_solve_t
+        type(sparse_solver_t), pointer :: solver => null()
+    contains
+        procedure :: solve => factor_eigen_solve
+    end type
+
     interface
         module subroutine beltrami_mr_prepare(system, field, metric, nphi, status)
             type(beltrami_system_t), intent(inout) :: system
@@ -137,6 +151,7 @@ contains
         complex(dp), allocatable :: load(:)
         integer :: n, b, st, j, harmonic
         real(dp) :: harmonic_energy, harmonic_volume
+        type(nn_harmonic_unit_t) :: harmonic_unit
         status = BELTRAMI_INVALID
         if (.not. allocated(field%b)) return
         if (.not. ieee_is_finite(flux)) return
@@ -228,6 +243,7 @@ contains
             harmonic_volume, st)
         if (st /= 0) return
         system%flux = flux
+        harmonic_unit%cyl_r0 = field%fs%cyl_r0
         call meridian_load(field%fs, 2, harmonic_unit, load, st)
         if (st /= 0) return
         block
@@ -250,16 +266,6 @@ contains
             if (st /= 0) return
         end if
         system%ready = .true.; status = BELTRAMI_OK
-    contains
-        subroutine harmonic_unit(x, v)
-            real(dp), intent(in) :: x(2)
-            complex(dp), intent(out) :: v(3)
-            real(dp) :: radius
-            radius = x(1)
-            if (field%fs%cyl_r0 > 0) radius = field%fs%cyl_r0
-            v = 0; v(2) = 1/radius
-        end subroutine
-
     end subroutine
 
     subroutine beltrami_solve(system, mu, field, report, source, potential, dmu)
@@ -270,10 +276,12 @@ contains
         ! source is the weak <v,f> load in the full real Fourier V1 layout.
         real(dp), optional, intent(in) :: source(:)
         real(dp), allocatable, optional, intent(out) :: potential(:), dmu(:)
-        type(csc_t) :: a
-        type(sparse_solver_t) :: solver
+        type(csc_t), target :: a
+        type(sparse_solver_t), target :: solver
         type(fortsparse_status_t) :: fst
         type(sparse_factor_stats_t) :: stats
+        type(csc_eigen_operator_t) :: apply_operator
+        type(factor_eigen_solve_t) :: inverse_operator
         type(eigen_options_t) :: eigen_options
         type(eigen_stats_t) :: eigen_stats
         real(dp), allocatable :: eigenvector(:, :)
@@ -390,6 +398,7 @@ contains
             eigen_options%operator_scale = operator_scale
             allocate (eigenvector(n, 1))
             eigenvalue = huge(1.0_dp); eigen_error = huge(1.0_dp)
+            apply_operator%a => a; inverse_operator%solver => solver
             call lanczos(apply_operator, x, eigenvalue, eigenvector, eigen_error, &
                 1.0e-10_dp, eigen_options, eigen_status, eigen_stats, &
                 solve_shift=inverse_operator, sigma=0.0_dp)
@@ -453,19 +462,6 @@ contains
         report%status = BELTRAMI_OK
         report%message = 'Beltrami candidate; bounds unavailable'
     contains
-        subroutine apply_operator(input, output)
-            real(dp), intent(in) :: input(:)
-            real(dp), intent(out) :: output(:)
-            output = csc_matvec(a, input)
-        end subroutine
-        subroutine inverse_operator(input, output, info)
-            real(dp), intent(in) :: input(:)
-            real(dp), intent(out) :: output(:)
-            integer, intent(out) :: info
-            type(fortsparse_status_t) :: fst
-            call sparse_solve(solver, input, output, fst)
-            info = fst%code
-        end subroutine
         subroutine put(m, scale)
             type(csc_t), intent(in) :: m
             real(dp), intent(in) :: scale
@@ -481,6 +477,23 @@ contains
                 end do
             end do
         end subroutine
+    end subroutine
+
+    subroutine csc_eigen_operator_apply(self, x, y)
+        class(csc_eigen_operator_t), intent(inout) :: self
+        real(dp), intent(in) :: x(:)
+        real(dp), intent(out) :: y(:)
+        y = csc_matvec(self%a, x)
+    end subroutine
+
+    subroutine factor_eigen_solve(self, x, y, info)
+        class(factor_eigen_solve_t), intent(inout) :: self
+        real(dp), intent(in) :: x(:)
+        real(dp), intent(out) :: y(:)
+        integer, intent(out) :: info
+        type(fortsparse_status_t) :: fst
+        call sparse_solve(self%solver, x, y, fst)
+        info = fst%code
     end subroutine
 
     subroutine beltrami_constraint(system, kind, target, bracket, tolerance, field, &

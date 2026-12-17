@@ -54,14 +54,14 @@ module milca_nonnested_coupled
         FORTSPARSE_SYM_GENERAL, FORTSPARSE_ORDER_ND, FORTSPARSE_MEMORY_LOW, &
         native_ordering_available, FORTSPARSE_LU_SUPERNODAL, sparse_solve_op, &
         FORTSPARSE_OP_NORMAL, FORTSPARSE_OP_TRANSPOSE
-    use fortnum_krylov, only: real_fgmres_operator, KRYLOV_OK
+    use fortnum_krylov, only: real_fgmres, real_linear_operator_t, KRYLOV_OK
     use fortnum_fft, only: fortnum_fft_plan_t, fortnum_fft_workspace_t, &
         fft_c2c_plan_init, fft_workspace_init, fft_c2c
     use milca_island_closure, only: island_closure_t, island_closure_check, &
         ISLAND_INVALID, ISLAND_NULL_FIELD, ISLAND_BAD_DATA, ISLAND_DELEGATE_B
     use milca_gs_direct, only: gs_direct_available, gs_direct_mpi_ready
     use fortfem_parameter_continuation, only: continuation_options_t, &
-        continuation_report_t, continuation_run
+        continuation_report_t, continuation_run, continuation_stage_t
     use milca_equilibrium_nonnested, only: free_b_field_t, nn_divergence
     use milca_nonnested_profile, only: nn_fitted_source_t
     use milca_nonnested_leaves, only: coupled_current, coupled_current_jvp, &
@@ -160,6 +160,29 @@ module milca_nonnested_coupled
     ! Smallest assembly batch; jacobian_ops takes two elements per thread
     ! if that is more, so that no thread idles.
     integer, parameter :: chunk = 64
+
+    ! One stage of nc_continue: nc_solve at the anisotropy of s = t.
+    type, extends(continuation_stage_t) :: anisotropy_stage_t
+        type(free_b_field_t), pointer :: field => null()
+        type(nc_problem_t), pointer :: problem => null(), stage => null()
+        type(nc_report_t), pointer :: report => null()
+        real(dp) :: tol = 0
+        integer :: max_steps = 0
+    contains
+        procedure :: solve => anisotropy_stage_solve
+    end type
+    ! The reduced Jacobian and the solve with an earlier factor of the same
+    ! pattern (NaN when that solve fails).
+    type, extends(real_linear_operator_t) :: csc_operator_t
+        type(csc_t), pointer :: a => null()
+    contains
+        procedure :: apply => csc_operator_apply
+    end type
+    type, extends(real_linear_operator_t) :: factor_preconditioner_t
+        type(sparse_solver_t), pointer :: solver => null()
+    contains
+        procedure :: apply => factor_preconditioner_apply
+    end type
 contains
     subroutine nc_validate(problem, status, message)
         type(nc_problem_t), intent(in) :: problem
@@ -693,14 +716,15 @@ contains
         ! Newton steps is retried from the last converged state with half
         ! the step, down to 1/64 decade. report is the last stage's, with
         ! the stage count and the total Newton steps.
-        type(free_b_field_t), intent(inout) :: field
-        type(nc_problem_t), intent(in) :: problem
+        type(free_b_field_t), intent(inout), target :: field
+        type(nc_problem_t), intent(in), target :: problem
         real(dp), intent(inout) :: x(:)
-        type(nc_report_t), intent(out) :: report
+        type(nc_report_t), intent(out), target :: report
         integer, intent(out) :: status
         real(dp), intent(in), optional :: tol, decades
         integer, intent(in), optional :: max_steps
-        type(nc_problem_t) :: stage
+        type(nc_problem_t), target :: stage
+        type(anisotropy_stage_t) :: anisotropy_stage
         type(continuation_options_t) :: path
         type(continuation_report_t) :: walked
         real(dp), allocatable :: xs(:)
@@ -720,10 +744,13 @@ contains
         span = max(log10(problem%chi_par/problem%chi_perp), &
             log10(problem%g_par/problem%g_perp))
         stage = problem
+        anisotropy_stage%field => field; anisotropy_stage%problem => problem
+        anisotropy_stage%stage => stage; anisotropy_stage%report => report
+        anisotropy_stage%tol = target; anisotropy_stage%max_steps = steps
         if (span <= 0) then
             ! isotropic: one plain solve
             xs = x
-            call anisotropy_stage(1.0_dp, xs, walked%total_steps, st)
+            call anisotropy_stage%solve(1.0_dp, xs, walked%total_steps, st)
             report%stages = 1; report%total_steps = walked%total_steps
             if (st /= 0) return
             x = xs; status = 0
@@ -736,26 +763,24 @@ contains
         call continuation_run(anisotropy_stage, x, path, walked, st)
         report%stages = walked%stages; report%total_steps = walked%total_steps
         if (st == 0) status = 0
-    contains
-        subroutine anisotropy_stage(t, xs, newton_steps, stage_status)
-            ! nc_solve at the anisotropy of s = t from xs.
-            real(dp), intent(in) :: t
-            real(dp), intent(inout) :: xs(:)
-            integer, intent(out) :: newton_steps, stage_status
-            call set_stage(t)
-            call nc_solve(field, stage, xs, report, stage_status, tol=target, &
-                max_steps=steps)
-            newton_steps = report%newton_steps
-        end subroutine
+    end subroutine
 
-        subroutine set_stage(t)
-            real(dp), intent(in) :: t
-            stage%chi_par = problem%chi_perp*(problem%chi_par/problem%chi_perp)**t
-            stage%g_perp = problem%g_par/(problem%g_par/problem%g_perp)**t
-            if (t >= 1) then
+    subroutine anisotropy_stage_solve(self, s, x, steps, status)
+        ! nc_solve at the anisotropy of s from x.
+        class(anisotropy_stage_t), intent(inout) :: self
+        real(dp), intent(in) :: s
+        real(dp), intent(inout) :: x(:)
+        integer, intent(out) :: steps, status
+        associate (stage => self%stage, problem => self%problem)
+            stage%chi_par = problem%chi_perp*(problem%chi_par/problem%chi_perp)**s
+            stage%g_perp = problem%g_par/(problem%g_par/problem%g_perp)**s
+            if (s >= 1) then
                 stage%chi_par = problem%chi_par; stage%g_perp = problem%g_perp
             end if
-        end subroutine
+        end associate
+        call nc_solve(self%field, self%stage, x, self%report, status, tol=self%tol, &
+            max_steps=self%max_steps)
+        steps = self%report%newton_steps
     end subroutine
 
     subroutine source_load(field, problem, lay, nphi, load, status)
@@ -1438,7 +1463,7 @@ contains
         logical, intent(in) :: fixed(:)
         integer, intent(in) :: rep(:)
         real(dp), intent(in) :: rhs(:)
-        type(sparse_solver_t), intent(inout) :: solver
+        type(sparse_solver_t), intent(inout), target :: solver
         logical, intent(inout) :: factored
         real(dp), allocatable, intent(out) :: x(:)
         integer, intent(out) :: status
@@ -1446,7 +1471,9 @@ contains
         character(*), intent(inout) :: message
         real(dp), parameter :: gmres_tol = 1.0e-10_dp
         integer, parameter :: gmres_max = 20
-        type(csc_t) :: reduced
+        type(csc_t), target :: reduced
+        type(csc_operator_t) :: apply
+        type(factor_preconditioner_t) :: precondition
         type(fortsparse_status_t) :: st
         real(dp), allocatable :: b(:), y(:)
         real(dp) :: bnorm, rnorm
@@ -1461,7 +1488,8 @@ contains
         y = 0
         bnorm = norm2(b)
         if (factored .and. bnorm > 0) then
-            call real_fgmres_operator(apply, precondition, b/bnorm, y, gmres_tol, &
+            apply%a => reduced; precondition%solver => solver
+            call real_fgmres(apply, precondition, b/bnorm, y, gmres_tol, &
                 gmres_max, gmres_max, info, iterations, rnorm)
             if (info == KRYLOV_OK .and. all(ieee_is_finite(y))) then
                 x = bnorm*y(rep)
@@ -1483,20 +1511,22 @@ contains
         x = y(rep)
         if (.not. all(ieee_is_finite(x))) return
         status = 0
-    contains
-        subroutine apply(input, output)
-            real(dp), intent(in) :: input(:)
-            real(dp), intent(out) :: output(:)
-            output = csc_matvec(reduced, input)
-        end subroutine
+    end subroutine
 
-        subroutine precondition(input, output)
-            real(dp), intent(in) :: input(:)
-            real(dp), intent(out) :: output(:)
-            type(fortsparse_status_t) :: pst
-            call sparse_solve(solver, input, output, pst)
-            if (.not. status_ok(pst)) output = ieee_value(1.0_dp, ieee_quiet_nan)
-        end subroutine
+    subroutine csc_operator_apply(self, input, output)
+        class(csc_operator_t), intent(inout) :: self
+        real(dp), intent(in) :: input(:)
+        real(dp), intent(out) :: output(:)
+        output = csc_matvec(self%a, input)
+    end subroutine
+
+    subroutine factor_preconditioner_apply(self, input, output)
+        class(factor_preconditioner_t), intent(inout) :: self
+        real(dp), intent(in) :: input(:)
+        real(dp), intent(out) :: output(:)
+        type(fortsparse_status_t) :: pst
+        call sparse_solve(self%solver, input, output, pst)
+        if (.not. status_ok(pst)) output = ieee_value(1.0_dp, ieee_quiet_nan)
     end subroutine
 
     subroutine reduced_system(a, fixed, rep, reduced, status)

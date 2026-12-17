@@ -3,7 +3,8 @@ module milca_s0_spectrum
     use, intrinsic :: iso_fortran_env, only: dp => real64, i8 => int64
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
     use fortnum_eigen, only: lanczos, krylov_schur, eigen_options_t, &
-        eigen_stats_t, EIGEN_OK, EIGEN_INVALID
+        eigen_stats_t, EIGEN_OK, EIGEN_INVALID, eigen_complex_operator_dp_t, &
+        eigen_complex_solve_dp_t
     use fortsparse, only: csc_z_t, csc_is_valid, csc_conjugate_transpose, &
         csc_matvec, sparse_solver_t, sparse_factor, sparse_solve, sparse_destroy, &
         sparse_inertia, sparse_factor_stats, sparse_factor_stats_t, &
@@ -33,6 +34,17 @@ module milca_s0_spectrum
         character(16) :: claim = 'candidate', bound_status = 'unavailable'
         character(120) :: message = 'invalid S0 input or unprepared pencil'
     end type s0_report_t
+    ! A matrix of the pencil and the solve with one of its factors.
+    type, extends(eigen_complex_operator_dp_t) :: pencil_matrix_t
+        type(csc_z_t), pointer :: a => null()
+    contains
+        procedure :: apply => pencil_matrix_apply
+    end type
+    type, extends(eigen_complex_solve_dp_t) :: pencil_factor_t
+        type(sparse_solver_t), pointer :: factor => null()
+    contains
+        procedure :: solve => pencil_factor_solve
+    end type
 contains
     subroutine s0_prepare(pencil, stiffness, mass, shift, report, ordering)
         ! ordering: FortSparse ordering of the real-shift LDL^H factor
@@ -104,7 +116,7 @@ contains
 
     subroutine s0_solve(pencil, start, tolerance, options, omega2, vectors, &
             residuals, report)
-        type(s0_pencil_t), intent(inout) :: pencil
+        type(s0_pencil_t), intent(inout), target :: pencil
         complex(dp), intent(in) :: start(:)
         real(dp), intent(in) :: tolerance
         type(eigen_options_t), intent(in) :: options
@@ -114,6 +126,8 @@ contains
         type(eigen_options_t) :: selected
         type(fortsparse_status_t) :: status
         real(dp) :: real_values(size(omega2))
+        type(pencil_matrix_t) :: apply_k, apply_m
+        type(pencil_factor_t) :: solve_m, solve_shift
         report = s0_report_t()
         omega2 = 0; vectors = 0; residuals = huge(1.0_dp)
         if (.not. pencil%ready) return
@@ -125,6 +139,8 @@ contains
         selected = options
         selected%operator_scale = pencil%stiffness_scale
         selected%mass_scale = pencil%mass_scale
+        apply_k%a => pencil%stiffness; apply_m%a => pencil%mass
+        solve_m%factor => pencil%mass_factor; solve_shift%factor => pencil%shift_factor
         if (abs(aimag(pencil%shift)) <= 0) then
             call lanczos(apply_k,start,real_values,vectors,residuals,tolerance, &
                 selected,report%status,report%eigen,mass=apply_m, &
@@ -136,34 +152,24 @@ contains
                 selected,report%status,report%eigen,mass=apply_m, &
                 solve_mass=solve_m,solve_shift=solve_shift,sigma=pencil%shift)
         end if
-    contains
-        subroutine apply_k(x,y)
-            complex(dp), intent(in) :: x(:)
-            complex(dp), intent(out) :: y(:)
-            y = csc_matvec(pencil%stiffness,x)
-        end subroutine apply_k
-        subroutine apply_m(x,y)
-            complex(dp), intent(in) :: x(:)
-            complex(dp), intent(out) :: y(:)
-            y = csc_matvec(pencil%mass,x)
-        end subroutine apply_m
-        subroutine solve_m(x,y,info)
-            complex(dp), intent(in) :: x(:)
-            complex(dp), intent(out) :: y(:)
-            integer, intent(out) :: info
-            type(fortsparse_status_t) :: status
-            call sparse_solve(pencil%mass_factor,x,y,status)
-            info = status%code
-        end subroutine solve_m
-        subroutine solve_shift(x,y,info)
-            complex(dp), intent(in) :: x(:)
-            complex(dp), intent(out) :: y(:)
-            integer, intent(out) :: info
-            type(fortsparse_status_t) :: status
-            call sparse_solve(pencil%shift_factor,x,y,status)
-            info = status%code
-        end subroutine solve_shift
     end subroutine s0_solve
+
+    subroutine pencil_matrix_apply(self, x, y)
+        class(pencil_matrix_t), intent(inout) :: self
+        complex(dp), intent(in) :: x(:)
+        complex(dp), intent(out) :: y(:)
+        y = csc_matvec(self%a, x)
+    end subroutine pencil_matrix_apply
+
+    subroutine pencil_factor_solve(self, x, y, info)
+        class(pencil_factor_t), intent(inout) :: self
+        complex(dp), intent(in) :: x(:)
+        complex(dp), intent(out) :: y(:)
+        integer, intent(out) :: info
+        type(fortsparse_status_t) :: status
+        call sparse_solve(self%factor, x, y, status)
+        info = status%code
+    end subroutine pencil_factor_solve
 
     logical function hermitian(a) result(ok)
         type(csc_z_t), intent(in) :: a

@@ -45,6 +45,9 @@ program test_curve_chart_solver
                       ideal_map_eliminate_omega, ideal_map_residual, IDEAL_MAP_BAD_INPUT
     use fortfem_element_to_csr, only: csr_matrix_t
     implicit none
+    ! Static program variables: the internal procedures passed as arguments
+    ! then need no trampoline to reach them.
+    save
     real(dp), parameter :: pi = acos(-1.0_dp), delta = 0.01_dp
     type(curve_chart_t) :: chart
     real(dp) :: c(3, 0:2), s(3, 0:2)

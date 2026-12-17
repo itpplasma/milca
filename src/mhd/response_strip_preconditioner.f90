@@ -7,7 +7,8 @@ module milca_response_strip_preconditioner
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
     use fortnum_fft, only: fortnum_fft_plan_t, fft_c2c_plan_init, fft_c2c, &
         fortnum_fft_workspace_t, fft_workspace_init
-    use fortnum_krylov, only: complex_fgmres_operator, KRYLOV_OK, KRYLOV_STAGNATION
+    use fortnum_krylov, only: complex_fgmres, complex_linear_operator_t, KRYLOV_OK, &
+        KRYLOV_STAGNATION
     use milca_response_toroidal_strip, only: toroidal_strip_t, &
         toroidal_strip_work_t, toroidal_strip_status_t, toroidal_strip_action, &
         toroidal_strip_vjp, toroidal_strip_defects
@@ -45,6 +46,26 @@ module milca_response_strip_preconditioner
     end type
     public :: strip_preconditioner_init, strip_preconditioner_apply
     public :: strip_preconditioner_bytes, strip_preconditioned_solve
+
+    ! The scaled strip action (its adjoint when reverse) and the
+    ! preconditioner of strip_preconditioned_solve; pre_info keeps the last
+    ! failed preconditioner status.
+    type, extends(complex_linear_operator_t) :: scaled_strip_t
+        type(strip_preconditioner_t), pointer :: pc => null()
+        type(toroidal_strip_t), pointer :: strip => null()
+        type(toroidal_strip_work_t), pointer :: work => null()
+        logical :: reverse = .false.
+        complex(dp), allocatable :: weighted(:)
+    contains
+        procedure :: apply => scaled_strip_apply
+    end type
+    type, extends(complex_linear_operator_t) :: strip_pc_operator_t
+        type(strip_preconditioner_t), pointer :: pc => null()
+        logical :: reverse = .false.
+        integer :: pre_info = 0
+    contains
+        procedure :: apply => strip_pc_operator_apply
+    end type
 contains
     subroutine strip_preconditioner_init(pc, strip, work, gamma, inverse, scale, info)
         type(strip_preconditioner_t), intent(out) :: pc
@@ -301,68 +322,77 @@ contains
 
     subroutine strip_preconditioned_solve(pc, strip, work, rhs, x, tol, &
         maxit, restart, st, adjoint)
-        type(strip_preconditioner_t), intent(inout) :: pc
-        type(toroidal_strip_t), intent(in) :: strip
-        type(toroidal_strip_work_t), intent(inout) :: work
+        type(strip_preconditioner_t), intent(inout), target :: pc
+        type(toroidal_strip_t), intent(in), target :: strip
+        type(toroidal_strip_work_t), intent(inout), target :: work
         complex(dp), intent(in) :: rhs(6, pc%nr, pc%nt)
         complex(dp), intent(inout) :: x(6, pc%nr, pc%nt)
         real(dp), intent(in) :: tol
         integer, intent(in) :: maxit, restart
         type(toroidal_strip_status_t), intent(out) :: st
         logical, intent(in), optional :: adjoint
-        complex(dp), allocatable :: b(:), v(:), ax(:), weighted(:)
+        complex(dp), allocatable :: b(:), v(:), ax(:)
         logical :: reverse
-        integer :: nn, pre_info
+        integer :: nn
         real(dp) :: rhs_scale
+        type(scaled_strip_t) :: matvec
+        type(strip_pc_operator_t) :: precondition
         if (.not. pc%ready) return
         if (.not. ieee_is_finite(tol) .or. tol <= 0) return
         if (maxit < 1 .or. restart < 1) return
         reverse = .false.
         if (present(adjoint)) reverse = adjoint
         nn = 6*pc%nr*pc%nt
-        allocate (b(nn), v(nn), ax(nn), weighted(nn))
+        allocate (b(nn), v(nn), ax(nn), matvec%weighted(nn))
         b = reshape(rhs, [nn]); v = reshape(x, [nn])
         if (.not. reverse) call scale_vector(pc, b)
         rhs_scale = norm2(abs(b))
         if (rhs_scale <= 0.0_dp) rhs_scale = 1.0_dp
         b = b/rhs_scale; v = v/rhs_scale
-        pre_info = 0
+        matvec%pc => pc; matvec%strip => strip; matvec%work => work
+        matvec%reverse = reverse
+        precondition%pc => pc; precondition%reverse = reverse
         ! Reserve half the residual budget for reconstruction and the final
         ! physical action. Krylov stagnation at this tighter internal target
         ! is acceptable only if the independently recomputed residual meets tol.
-        call complex_fgmres_operator(matvec, precondition, b, v, 0.5_dp*tol, &
+        call complex_fgmres(matvec, precondition, b, v, 0.5_dp*tol, &
             maxit, restart, st%info, st%iterations, st%residual)
         v = v*rhs_scale
         b = reshape(rhs, [nn])
         if (.not. reverse) call scale_vector(pc, b)
-        call matvec(v, ax)
+        call matvec%apply(v, ax)
         st%residual = norm2(abs(ax - b))/max(norm2(abs(b)), tiny(1.0_dp))
         if (st%info == KRYLOV_STAGNATION) then
             if (st%residual <= tol) st%info = KRYLOV_OK
         end if
         if (st%residual > tol .and. st%info == 0) st%info = 1
-        if (pre_info /= 0) st%info = pre_info
+        if (precondition%pre_info /= 0) st%info = precondition%pre_info
         x = reshape(v, shape(x))
         if (.not. reverse) call toroidal_strip_defects(strip, work, st%div_b, st%div_j)
-    contains
-        subroutine matvec(u, w)
-            complex(dp), intent(in) :: u(:)
-            complex(dp), intent(out) :: w(:)
-            if (reverse) then
-                weighted = u
-                call scale_vector(pc, weighted)
-                call toroidal_strip_vjp(strip, work, pc%gamma, weighted, w, .true.)
-            else
-                call toroidal_strip_action(strip, work, pc%gamma, u, w, .true.)
-                call scale_vector(pc, w)
-            end if
-        end subroutine
-        subroutine precondition(u, w)
-            complex(dp), intent(in) :: u(:)
-            complex(dp), intent(out) :: w(:)
-            integer :: status
-            call strip_preconditioner_apply(pc, u, w, status, reverse)
-            if (status /= 0) pre_info = status
-        end subroutine
+    end subroutine
+
+    subroutine scaled_strip_apply(self, input, output)
+        class(scaled_strip_t), intent(inout) :: self
+        complex(dp), intent(in) :: input(:)
+        complex(dp), intent(out) :: output(:)
+        if (self%reverse) then
+            self%weighted = input
+            call scale_vector(self%pc, self%weighted)
+            call toroidal_strip_vjp(self%strip, self%work, self%pc%gamma, self%weighted, &
+                output, .true.)
+        else
+            call toroidal_strip_action(self%strip, self%work, self%pc%gamma, input, &
+                output, .true.)
+            call scale_vector(self%pc, output)
+        end if
+    end subroutine
+
+    subroutine strip_pc_operator_apply(self, input, output)
+        class(strip_pc_operator_t), intent(inout) :: self
+        complex(dp), intent(in) :: input(:)
+        complex(dp), intent(out) :: output(:)
+        integer :: status
+        call strip_preconditioner_apply(self%pc, input, output, status, self%reverse)
+        if (status /= 0) self%pre_info = status
     end subroutine
 end module

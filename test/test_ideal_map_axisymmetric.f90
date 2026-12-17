@@ -49,6 +49,9 @@ program test_ideal_map_axisymmetric
     use milca_equilibrium_state, only: equilibrium_state_t
     use milca_map_equilibrium, only: map_equilibrium
     implicit none
+    ! Static program variables: the internal procedures passed as arguments
+    ! then need no trampoline to reach them.
+    save
     type :: map_case_state_t
         type(gs_state_t) :: gs
         type(ideal_map_t) :: map

@@ -26,6 +26,9 @@ program test_vrmhd_evolve
     use fortfem_meridian_curved_mesh, only: meridian_mesh_t, meridian_mesh_straight
     use fortfem_meridian_feec_n, only: meridian_lagrange_nodes
     implicit none
+    ! Static program variables: the internal procedures passed as arguments
+    ! then need no trampoline to reach them.
+    save
     !> Quadrature totals: kinetic, magnetic, internal energy, Ohmic and viscous
     !> dissipation, pressure work, and magnetic energy of B_x, B_y, B_z.
     integer, parameter :: KINETIC = 1, MAGNETIC = 2, INTERNAL = 3, OHMIC = 4, &

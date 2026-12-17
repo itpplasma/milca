@@ -17,7 +17,7 @@ module milca_nonnested_mapped
     use milca_equilibrium_chart, only: ideal_chart_t, cylindrical_chart_t
     use fortsparse, only: csc_t, csc_matvec, csc_transpose, csc_from_triplet, &
         fortsparse_status_t, status_ok
-    use fortnum_krylov, only: real_fgmres_operator, KRYLOV_OK
+    use fortnum_krylov, only: real_fgmres, real_linear_operator_t, KRYLOV_OK
     use milca_equilibrium_nonnested, only: free_b_field_t, nn_factor_t, nn_factor, &
         nn_factor_solve_real, nn_factor_free, nn_divergence, nn_point, nn_locate
     use milca_equilibrium_state, only: equilibrium_field_t, EQ_BR, EQ_BPHI, EQ_BZ, &
@@ -87,6 +87,20 @@ module milca_nonnested_mapped
             real(dp), intent(out) :: v(3)
         end subroutine
     end interface
+
+    ! The curl-curl operator with identity rows on the fixed traces, and the
+    ! mode-diagonal mean-metric preconditioner (identity where it fails).
+    type, extends(real_linear_operator_t) :: masked_operator_t
+        type(csc_t), pointer :: s => null()
+        logical, pointer :: fixed(:) => null()
+    contains
+        procedure :: apply => masked_operator_apply
+    end type
+    type, extends(real_linear_operator_t) :: mean_metric_preconditioner_t
+        type(nn_factor_t), pointer :: factor => null()
+    contains
+        procedure :: apply => mean_metric_preconditioner_apply
+    end type
 contains
     subroutine nn_map_build(fs, modes, nphi, fun, map, status, period)
         ! Nodal interpolation in the plane, trigonometric interpolation on
@@ -572,11 +586,14 @@ contains
         type(nn_mapped_report_t), intent(out) :: report
         integer, intent(out) :: status
         type(map_metric_t) :: metric, mean
-        type(csc_t) :: s, sm, c, ct, p
-        type(nn_factor_t) :: factor
+        type(csc_t), target :: s
+        type(csc_t) :: sm, c, ct, p
+        type(nn_factor_t), target :: factor
         type(fortsparse_status_t) :: fst
-        logical, allocatable :: fixed(:)
+        logical, allocatable, target :: fixed(:)
         real(dp), allocatable :: g(:), rhs(:), x(:), r(:), y(:)
+        type(masked_operator_t) :: apply
+        type(mean_metric_preconditioner_t) :: precondition
         real(dp), allocatable :: bh(:)
         real(dp) :: scale, rnorm, energy_h, volume
         integer :: modes, nb, n1, n2, nn, b, n, st
@@ -621,7 +638,8 @@ contains
         allocate (y(size(r)))
         y = 0
         if (scale > 0) then
-            call real_fgmres_operator(apply, precondition, r/scale, y, tolerance, &
+            apply%s => s; apply%fixed => fixed; precondition%factor => factor
+            call real_fgmres(apply, precondition, r/scale, y, tolerance, &
                 400, 100, report%info, report%iterations, rnorm)
         end if
         call nn_factor_free(factor)
@@ -646,21 +664,6 @@ contains
         if (st /= 0) return
         status = 0
     contains
-        subroutine apply(input, output)
-            real(dp), intent(in) :: input(:)
-            real(dp), intent(out) :: output(:)
-            output = csc_matvec(s, merge(0.0_dp, input, fixed))
-            where (fixed) output = input
-        end subroutine
-
-        subroutine precondition(input, output)
-            real(dp), intent(in) :: input(:)
-            real(dp), intent(out) :: output(:)
-            integer :: info
-            call nn_factor_solve_real(factor, input, output, info)
-            if (info /= 0) output = input
-        end subroutine
-
         subroutine gauge_regularised(a, out, status)
             ! Mean-metric operator plus eps M_1 on the n = 0 Nedelec block,
             ! whose curl kernel is grad V0. On residuals orthogonal to that
@@ -706,6 +709,23 @@ contains
             status = merge(0, 1, status_ok(fst))
         end subroutine
 
+    end subroutine
+
+    subroutine masked_operator_apply(self, input, output)
+        class(masked_operator_t), intent(inout) :: self
+        real(dp), intent(in) :: input(:)
+        real(dp), intent(out) :: output(:)
+        output = csc_matvec(self%s, merge(0.0_dp, input, self%fixed))
+        where (self%fixed) output = input
+    end subroutine
+
+    subroutine mean_metric_preconditioner_apply(self, input, output)
+        class(mean_metric_preconditioner_t), intent(inout) :: self
+        real(dp), intent(in) :: input(:)
+        real(dp), intent(out) :: output(:)
+        integer :: info
+        call nn_factor_solve_real(self%factor, input, output, info)
+        if (info /= 0) output = input
     end subroutine
 
     subroutine nn_mapped_error(field, map, nphi, exact, error, deviation, &

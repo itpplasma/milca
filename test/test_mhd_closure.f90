@@ -75,6 +75,9 @@ program test_mhd_closure
         strip_dirichlet_map, strip_growth_rate, strip_solution_t, &
         ri_dispersion_gamma
     implicit none
+    ! Static program variables: the internal procedures passed as arguments
+    ! then need no trampoline to reach them.
+    save
 
     real(dp), parameter :: pi = 3.14159265358979323846_dp
     real(dp), parameter :: b0 = 2.0_dp

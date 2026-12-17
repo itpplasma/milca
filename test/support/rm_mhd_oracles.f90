@@ -10,7 +10,7 @@ module rm_mhd_oracles
         rm_bussac_coefficients, rm_bussac_energy, rm_shafranov_slope
     use fortnum_ode, only: ode_problem_t, ode_workspace_t, ode_solution_t, &
         ode_integrate
-    use fortnum_roots, only: root_brent
+    use fortnum_roots, only: root_brent, scalar_root_function_t
     use fortnum_status, only: fortnum_status_t
     implicit none
     private
@@ -21,6 +21,7 @@ module rm_mhd_oracles
     public :: shoot_outer, wesson_t, wesson_reference, newcomb_coefficients
     public :: cylinder_saturated_width, outer_result_t, outer_coefficients
     public :: q_profile, bussac_t, bussac_reference, bussac_critical
+    public :: outer_coefficients_t
     public :: shafranov_formula
     type :: outer_result_t
         real(dp) :: rs = 0, delta = 0, slope_minus = 0, slope_plus = 0
@@ -49,6 +50,64 @@ module rm_mhd_oracles
             real(dp), intent(in) :: r
             real(dp), intent(out) :: q, qp
         end subroutine
+    end interface
+    ! The coefficients p, u of the outer equation as an object, for callers
+    ! whose data an internal procedure would carry.
+    type, abstract :: outer_coefficients_t
+    contains
+        procedure(outer_coefficients_evaluate), deferred :: evaluate
+    end type
+    abstract interface
+        subroutine outer_coefficients_evaluate(self, r, p, u)
+            import :: dp, outer_coefficients_t
+            class(outer_coefficients_t), intent(in) :: self
+            real(dp), intent(in) :: r
+            real(dp), intent(out) :: p, u
+        end subroutine
+    end interface
+    type, extends(outer_coefficients_t) :: outer_procedure_t
+        procedure(outer_coefficients), pointer, nopass :: coefficients => null()
+    contains
+        procedure :: evaluate => outer_procedure_evaluate
+    end type
+    type, extends(outer_coefficients_t) :: wesson_coefficients_t
+        type(wesson_t) :: model
+    contains
+        procedure :: evaluate => wesson_coefficients
+    end type
+    ! Roots: the Wesson resonance F(r) = 0, the Bussac surfaces q(r) = level,
+    ! the marginal beta of the Bussac energy and the saturated width.
+    type, extends(scalar_root_function_t) :: wesson_resonance_t
+        type(wesson_t) :: model
+    contains
+        procedure :: evaluate => wesson_resonance
+    end type
+    type, extends(scalar_root_function_t) :: shifted_q_t
+        procedure(q_profile), pointer, nopass :: profile => null()
+        real(dp) :: level = 0
+    contains
+        procedure :: evaluate => shifted_q
+    end type
+    type, extends(scalar_root_function_t) :: bussac_energy_t
+        real(dp) :: sb = 0, b = 0, c = 0
+    contains
+        procedure :: evaluate => bussac_energy
+    end type
+    type, extends(scalar_root_function_t) :: saturation_residual_t
+        real(dp) :: delta = 0, a = 0, alpha = 0, curvature = 0, asymmetry = 0, rs = 0
+    contains
+        procedure :: evaluate => saturation_residual
+    end type
+    ! Context of the ODE right-hand sides.
+    type :: outer_context_t
+        class(outer_coefficients_t), pointer :: coefficients => null()
+    end type
+    type :: bussac_context_t
+        procedure(q_profile), pointer, nopass :: profile => null()
+        real(dp) :: r1 = 0
+    end type
+    interface shoot_outer
+        module procedure shoot_outer_object, shoot_outer_procedure
     end interface
 contains
     subroutine uniform_waves(k, b, rho, pressure, adiabatic, omega2, status)
@@ -110,21 +169,25 @@ contains
         real(dp), intent(out) :: width
         integer, intent(out) :: status
         type(fortnum_status_t) :: stat
+        type(saturation_residual_t) :: residual
         status = oracle_domain; width = 0
         if (.not. all(ieee_is_finite([delta, a, alpha, curvature, asymmetry, &
             rs, bracket]))) return
         if (a <= 0 .or. rs <= 0 .or. delta <= 0) return
         if (bracket(1) <= 0 .or. bracket(2) <= bracket(1)) return
+        residual%delta = delta; residual%a = a; residual%alpha = alpha
+        residual%curvature = curvature; residual%asymmetry = asymmetry; residual%rs = rs
         call root_brent(residual, bracket(1), bracket(2), width, stat, &
             xtol=1e-12_dp*a)
         status = stat%code
-    contains
-        pure real(dp) function residual(w) result(value)
-            real(dp), intent(in) :: w
-            call rm_cylinder_saturation(w, delta, a, alpha, curvature, &
-                asymmetry, rs, value)
-        end function
     end subroutine
+
+    pure real(dp) function saturation_residual(self, x) result(value)
+        class(saturation_residual_t), intent(in) :: self
+        real(dp), intent(in) :: x
+        call rm_cylinder_saturation(x, self%delta, self%a, self%alpha, self%curvature, &
+            self%asymmetry, self%rs, value)
+    end function
 
     pure subroutine wesson_evaluate(model, r, f, fp, fpp, jp, jpp, jstar)
         class(wesson_t), intent(in) :: model
@@ -150,6 +213,9 @@ contains
         type(outer_result_t), intent(out) :: result
         real(dp) :: rs, f, fp, fpp, jp, jpp, jstar
         type(fortnum_status_t) :: stat
+        type(wesson_resonance_t) :: resonance
+        type(wesson_coefficients_t) :: coefficients
+        resonance%model = model; coefficients%model = model
         result%status = oracle_domain
         if (.not. all(ieee_is_finite([model%a, model%q0, model%qa]))) return
         if (model%a <= 0 .or. model%q0 <= 0 .or. model%qa <= 2*model%q0) return
@@ -166,19 +232,22 @@ contains
         call model%evaluate(rs, f, fp, fpp, jp, jpp, jstar)
         call shoot_outer(coefficients, model%m, model%a, rs, &
             model%m*jp/(rs*fp), cut, tolerance, result)
-    contains
-        pure real(dp) function resonance(r) result(value)
-            real(dp), intent(in) :: r
-            real(dp) :: v1, v2, v3, v5
-            call model%evaluate(r, value, v1, v2, v3, jstar=v5)
-        end function
-        subroutine coefficients(r, p, u)
-            real(dp), intent(in) :: r
-            real(dp), intent(out) :: p, u
-            real(dp) :: ff, v1, v2, jj, v4
-            call model%evaluate(r, ff, v1, v2, jj, jstar=v4)
-            call rm_reduced_coefficients(r, real(model%m, dp), ff, jj, p, u)
-        end subroutine
+    end subroutine
+
+    pure real(dp) function wesson_resonance(self, x) result(value)
+        class(wesson_resonance_t), intent(in) :: self
+        real(dp), intent(in) :: x
+        real(dp) :: v1, v2, v3, v5
+        call self%model%evaluate(x, value, v1, v2, v3, jstar=v5)
+    end function
+
+    subroutine wesson_coefficients(self, r, p, u)
+        class(wesson_coefficients_t), intent(in) :: self
+        real(dp), intent(in) :: r
+        real(dp), intent(out) :: p, u
+        real(dp) :: ff, v1, v2, jj, v4
+        call self%model%evaluate(r, ff, v1, v2, jj, jstar=v4)
+        call rm_reduced_coefficients(r, real(self%model%m, dp), ff, jj, p, u)
     end subroutine
 
     pure subroutine newcomb_coefficients(r, m, kz, bt, bz, f, fp, fpp, p, u, pole)
@@ -192,9 +261,30 @@ contains
         if (abs(f) > 0) u = u + numerator/f
     end subroutine
 
-    subroutine shoot_outer(coefficients, m, wall, rs, pole, cut, tolerance, result, &
-            axis_start, wall_logderivative, axis_logderivative)
+    subroutine shoot_outer_procedure(coefficients, m, wall, rs, pole, cut, tolerance, &
+            result, axis_start, wall_logderivative, axis_logderivative)
         procedure(outer_coefficients) :: coefficients
+        integer, intent(in) :: m
+        real(dp), intent(in) :: wall, rs, pole, cut, tolerance
+        type(outer_result_t), intent(out) :: result
+        real(dp), intent(in), optional :: axis_start, wall_logderivative
+        real(dp), intent(in), optional :: axis_logderivative
+        type(outer_procedure_t) :: object
+        object%coefficients => coefficients
+        call shoot_outer_object(object, m, wall, rs, pole, cut, tolerance, result, &
+            axis_start, wall_logderivative, axis_logderivative)
+    end subroutine
+
+    subroutine outer_procedure_evaluate(self, r, p, u)
+        class(outer_procedure_t), intent(in) :: self
+        real(dp), intent(in) :: r
+        real(dp), intent(out) :: p, u
+        call self%coefficients(r, p, u)
+    end subroutine
+
+    subroutine shoot_outer_object(coefficients, m, wall, rs, pole, cut, tolerance, &
+            result, axis_start, wall_logderivative, axis_logderivative)
+        class(outer_coefficients_t), intent(in), target :: coefficients
         integer, intent(in) :: m
         real(dp), intent(in) :: wall, rs, pole, cut, tolerance
         type(outer_result_t), intent(out) :: result
@@ -208,8 +298,8 @@ contains
         if (present(axis_start)) rmin = axis_start
         if (rmin <= 0 .or. rmin >= rs - cut .or. rs + cut >= wall) return
         h = min(1e-4_dp*wall, (rs - rmin)/4, (wall - rs)/4)
-        call coefficients(rs - h, pm, um)
-        call coefficients(rs + h, pp, up)
+        call coefficients%evaluate(rs - h, pm, um)
+        call coefficients%evaluate(rs + h, pp, up)
         p0 = (pm + pp)/2; u0 = (um + up)/2
         initial = [1.0_dp, real(m, dp)/rmin]
         if (present(axis_logderivative)) initial(2) = axis_logderivative
@@ -240,24 +330,30 @@ contains
             type(ode_workspace_t) :: work
             type(ode_solution_t) :: sol
             type(fortnum_status_t) :: stat
-            problem%rhs => rhs
+            type(outer_context_t) :: context
+            context%coefficients => coefficients
+            problem%rhs => outer_rhs
             problem%t0 = a; problem%t1 = b; problem%y0 = initial
             problem%rtol = tolerance; problem%atol = tolerance*1e-2_dp
             problem%hmax = 0.02_dp*wall
-            call ode_integrate(problem, work, sol, stat)
+            call ode_integrate(problem, work, sol, stat, context)
             result%status = stat%code
             final = initial
             if (stat%code == 0) final = sol%y(:, size(sol%t))
         end subroutine
-        subroutine rhs(r, y, dy, ctx)
-            real(dp), intent(in) :: r, y(:)
-            real(dp), intent(out) :: dy(:)
-            class(*), intent(in), optional :: ctx
-            real(dp) :: p, u
-            call coefficients(r, p, u)
+    end subroutine
+
+    subroutine outer_rhs(r, y, dy, ctx)
+        real(dp), intent(in) :: r, y(:)
+        real(dp), intent(out) :: dy(:)
+        class(*), intent(in), optional :: ctx
+        real(dp) :: p, u
+        select type (ctx)
+        type is (outer_context_t)
+            call ctx%coefficients%evaluate(r, p, u)
             dy(1) = y(2)
             call rm_outer_rhs(p, u, y(1), y(2), dy(2))
-        end subroutine
+        end select
     end subroutine
     ! u1 is regular at the axis (u ~ r^2); u2 is regular at q = 2, where
     ! u' = u/r, or vanishes at the wall when q(wall) < 2.
@@ -266,13 +362,15 @@ contains
         real(dp), intent(in) :: wall, tolerance
         type(bussac_t), intent(out) :: result
         type(fortnum_status_t) :: stat
-        real(dp) :: q, qp, start, gap, y(3), level
+        type(shifted_q_t) :: shifted
+        real(dp) :: q, qp, start, gap, y(3)
         result%status = oracle_domain
         if (wall <= 0 .or. tolerance <= 0) return
         call profile(wall, q, qp)
         if (q <= 1) return
-        level = 1
-        call root_brent(shifted_q, 1e-6_dp*wall, wall, result%r1, stat, &
+        shifted%profile => profile
+        shifted%level = 1
+        call root_brent(shifted, 1e-6_dp*wall, wall, result%r1, stat, &
             xtol=1e-13_dp*wall)
         if (stat%code /= 0) return
         call profile(result%r1, q, qp)
@@ -284,8 +382,8 @@ contains
         result%sb = y(3)
         call profile(wall, q, qp)
         if (q > 2) then
-            level = 2
-            call root_brent(shifted_q, result%r1, wall, result%r2, stat, &
+            shifted%level = 2
+            call root_brent(shifted, result%r1, wall, result%r2, stat, &
                 xtol=1e-13_dp*wall)
             if (stat%code /= 0) then
                 result%status = stat%code; return
@@ -300,12 +398,6 @@ contains
         if (result%status /= oracle_ok) return
         result%c = result%r1/4*(y(2)/y(1) + 2/result%r1)
     contains
-        pure real(dp) function shifted_q(r) result(value)
-            real(dp), intent(in) :: r
-            real(dp) :: dq
-            call profile(r, value, dq)
-            value = value - level
-        end function
         subroutine integrate(a, b, initial, final)
             real(dp), intent(in) :: a, b, initial(3)
             real(dp), intent(out) :: final(3)
@@ -313,27 +405,41 @@ contains
             type(ode_workspace_t) :: work
             type(ode_solution_t) :: sol
             type(fortnum_status_t) :: ode_stat
-            problem%rhs => rhs
+            type(bussac_context_t) :: context
+            context%profile => profile; context%r1 = result%r1
+            problem%rhs => bussac_rhs
             problem%t0 = a; problem%t1 = b; problem%y0 = initial
             problem%rtol = tolerance; problem%atol = tolerance*1e-6_dp*abs(initial(1) + a*initial(2))
             problem%hmax = 0.01_dp*wall
-            call ode_integrate(problem, work, sol, ode_stat)
+            call ode_integrate(problem, work, sol, ode_stat, context)
             result%status = ode_stat%code
             final = initial
             if (ode_stat%code == 0) final = sol%y(:, size(sol%t))
         end subroutine
-        subroutine rhs(r, y, dy, ctx)
-            real(dp), intent(in) :: r, y(:)
-            real(dp), intent(out) :: dy(:)
-            class(*), intent(in), optional :: ctx
-            real(dp) :: p, u, q, qp
-            call profile(r, q, qp)
+    end subroutine
+
+    pure real(dp) function shifted_q(self, x) result(value)
+        class(shifted_q_t), intent(in) :: self
+        real(dp), intent(in) :: x
+        real(dp) :: dq
+        call self%profile(x, value, dq)
+        value = value - self%level
+    end function
+
+    subroutine bussac_rhs(r, y, dy, ctx)
+        real(dp), intent(in) :: r, y(:)
+        real(dp), intent(out) :: dy(:)
+        class(*), intent(in), optional :: ctx
+        real(dp) :: p, u, q, qp
+        select type (ctx)
+        type is (bussac_context_t)
+            call ctx%profile(r, q, qp)
             call rm_bussac_coefficients(r, q, qp, p, u)
             dy(1) = y(2)
             call rm_outer_rhs(p, u, y(1), y(2), dy(2))
             ! s_B accumulates on the axis leg only, which starts near r = 0.
-            dy(3) = (r/result%r1)**3*(1/q**2 - 1)/result%r1
-        end subroutine
+            dy(3) = (r/ctx%r1)**3*(1/q**2 - 1)/ctx%r1
+        end select
     end subroutine
 
     subroutine bussac_critical(bussac, beta, status)
@@ -341,14 +447,17 @@ contains
         real(dp), intent(out) :: beta
         integer, intent(out) :: status
         type(fortnum_status_t) :: stat
+        type(bussac_energy_t) :: energy
+        energy%sb = bussac%sb; energy%b = bussac%b; energy%c = bussac%c
         call root_brent(energy, 0.0_dp, 5.0_dp, beta, stat, xtol=1e-13_dp)
         status = stat%code
-    contains
-        pure real(dp) function energy(x) result(value)
-            real(dp), intent(in) :: x
-            call rm_bussac_energy(bussac%sb, bussac%b, bussac%c, x, value)
-        end function
     end subroutine
+
+    pure real(dp) function bussac_energy(self, x) result(value)
+        class(bussac_energy_t), intent(in) :: self
+        real(dp), intent(in) :: x
+        call rm_bussac_energy(self%sb, self%b, self%c, x, value)
+    end function
 
     ! Axis shift Delta(0) and max |dDelta/dr| of the large-aspect-ratio formula
     ! (Wesson Eq. 3.6.7) from p(r) and B_theta(r) on a grid with x(1) = 0 and
