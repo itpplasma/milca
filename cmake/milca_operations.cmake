@@ -13,12 +13,9 @@ if(MILCA_OPERATIONS_TREE)
     # All equilibrium objects, so that every entry point is exported.
     add_library(milca_operations SHARED $<TARGET_OBJECTS:milca_equilibrium>)
     target_link_libraries(milca_operations PRIVATE milca_equilibrium)
-    # Export the operation entry points only and drop the code they do not
-    # reach. Internal procedures passed as callbacks elsewhere in MILCA create
-    # heap trampolines, whose GCC 14 runtime symbols an older libgcc_s already
-    # loaded into a Python process cannot resolve.
+    # Export the operation entry points only.
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-        target_link_options(milca_operations PRIVATE -Wl,--gc-sections
+        target_link_options(milca_operations PRIVATE
             -Wl,--version-script=${CMAKE_SOURCE_DIR}/cmake/milca_operations.map)
         set_property(TARGET milca_operations APPEND PROPERTY LINK_DEPENDS
             ${CMAKE_SOURCE_DIR}/cmake/milca_operations.map)
@@ -60,7 +57,7 @@ elseif(MILCA_BUILD_OPERATIONS)
         # The library loads into any process: no heap trampolines and no
         # executable stack.
         add_test(NAME equilibrium_operations_library_loadable
-            COMMAND ${CMAKE_COMMAND} -DLIBRARY=${MILCA_OPERATIONS_LIBRARY}
+            COMMAND ${CMAKE_COMMAND} -DFILES=${MILCA_OPERATIONS_LIBRARY}
                 -DNM=${CMAKE_NM} -DREADELF=${CMAKE_READELF}
                 -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_operations_library.cmake)
         milca_test_labels(equilibrium_operations_library_loadable fast
@@ -78,4 +75,16 @@ elseif(MILCA_BUILD_OPERATIONS)
         milca_test_labels(equilibrium_gs_solovev_operation_python fast
             CLASSES equilibrium TARGETS milca_operations)
     endif()
+endif()
+
+# No MILCA library of the equilibrium layer and below needs GCC's heap
+# trampoline runtime (#725).
+if(NOT MILCA_OPERATIONS_TREE AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    add_test(NAME equilibrium_libraries_without_trampolines
+        COMMAND ${CMAKE_COMMAND}
+            "-DFILES=$<TARGET_FILE:milca_fem2d>|$<TARGET_FILE:milca_field>|$<TARGET_FILE:milca_equilibrium>"
+            -DNM=${CMAKE_NM} -DREADELF=${CMAKE_READELF}
+            -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_operations_library.cmake)
+    milca_test_labels(equilibrium_libraries_without_trampolines fast
+        CLASSES equilibrium TARGETS milca_fem2d milca_field milca_equilibrium)
 endif()

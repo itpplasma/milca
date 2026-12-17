@@ -60,7 +60,7 @@ module milca_gs_free_boundary
     use fortsparse, only: sparse_solve_block, fortsparse_status_t, status_ok, &
         csc_normalize_symmetric_raw
     use fortnum_quadrature, only: gauss_legendre
-    use fortnum_roots, only: root_brent
+    use fortnum_roots, only: root_brent, scalar_root_function_t
     use fortnum_multiroot, only: argsort
     use fortnum_status, only: fortnum_status_t, FORTNUM_OK
     use milca_gs_separatrix_leaves, only: gs_lcfs_ray_jet
@@ -218,6 +218,18 @@ module milca_gs_free_boundary
     public :: gs_fb_law_tangent
     public :: gs_fb_interface_mass, gs_fb_lcfs_levels
     public :: gs_fb_locate, gs_fb_surface_integrals
+
+
+    ! Gap or slope of the flux along one ray from the axis, for root_brent.
+    type, extends(scalar_root_function_t) :: separatrix_ray_t
+        type(gs_state_t), pointer :: state => null()
+        type(gs_fb_grid_t), pointer :: grid => null()
+        real(dp), pointer :: psi(:) => null()
+        real(dp) :: axis(2) = 0, direction(2) = 0, psi_bound = 0, sigma = 0
+        logical :: slope = .false.
+    contains
+        procedure :: evaluate => separatrix_ray_evaluate
+    end type
 
 contains
 
@@ -2203,20 +2215,27 @@ contains
         !! that reaches an X-point radius within one step of that X-point
         !! without crossing the level ends there: next to the saddle the
         !! discrete flux can stay just above the level of the X-point.
-        type(gs_state_t), intent(in) :: state
-        type(gs_fb_grid_t), intent(in) :: grid
-        real(dp), intent(in) :: psi(:), axis(2), psi_bound, sigma, theta, step
+        type(gs_state_t), intent(in), target :: state
+        type(gs_fb_grid_t), intent(in), target :: grid
+        real(dp), intent(in), target :: psi(:)
+        real(dp), intent(in) :: axis(2), psi_bound, sigma, theta, step
         real(dp), intent(in) :: xpoints(:, :)
         integer, intent(in) :: anchor
         real(dp), intent(out) :: point(2)
         logical, intent(out) :: found
         type(fortnum_status_t) :: root_status
+        type(separatrix_ray_t) :: ray_gap, ray_slope
         real(dp) :: direction(2), lo, hi, value, slope, old_slope, end_slope, minimum
         real(dp) :: radius, root
         integer :: j
         logical :: valid
 
         direction = [cos(theta), sin(theta)]
+        ray_gap%state => state; ray_gap%grid => grid; ray_gap%psi => psi
+        ray_gap%axis = axis; ray_gap%direction = direction
+        ray_gap%psi_bound = psi_bound; ray_gap%sigma = sigma
+        ray_slope = ray_gap
+        ray_slope%slope = .true.
         found = .false.
         point = axis
         lo = 0.0_dp
@@ -2278,32 +2297,35 @@ contains
             real(dp), intent(in) :: t
             real(dp), intent(out) :: gap, derivative
             logical, intent(out) :: valid
-            real(dp) :: flux, x(2), gradient(2)
-
-            x = axis + t*direction
-            call grid_flux(state, grid, psi, x(1), x(2), flux, gradient, valid)
-            call gs_lcfs_ray_jet(flux, psi_bound, sigma, gradient(1), &
-                gradient(2), direction(1), direction(2), gap, derivative)
-            if (.not. valid) then
-                gap = ieee_value(0.0_dp, ieee_quiet_nan)
-                derivative = gap
-            end if
+            call separatrix_ray_jet(ray_gap, t, gap, derivative, valid)
         end subroutine ray_jet
-
-        pure function ray_gap(t) result(gap)
-            real(dp), intent(in) :: t
-            real(dp) :: gap, derivative
-            logical :: valid
-            call ray_jet(t, gap, derivative, valid)
-        end function ray_gap
-
-        pure function ray_slope(t) result(derivative)
-            real(dp), intent(in) :: t
-            real(dp) :: derivative, gap
-            logical :: valid
-            call ray_jet(t, gap, derivative, valid)
-        end function ray_slope
     end subroutine separatrix_ray
+
+    pure subroutine separatrix_ray_jet(ray, t, gap, derivative, valid)
+        type(separatrix_ray_t), intent(in) :: ray
+        real(dp), intent(in) :: t
+        real(dp), intent(out) :: gap, derivative
+        logical, intent(out) :: valid
+        real(dp) :: flux, x(2), gradient(2)
+
+        x = ray%axis + t*ray%direction
+        call grid_flux(ray%state, ray%grid, ray%psi, x(1), x(2), flux, gradient, valid)
+        call gs_lcfs_ray_jet(flux, ray%psi_bound, ray%sigma, gradient(1), &
+            gradient(2), ray%direction(1), ray%direction(2), gap, derivative)
+        if (.not. valid) then
+            gap = ieee_value(0.0_dp, ieee_quiet_nan)
+            derivative = gap
+        end if
+    end subroutine separatrix_ray_jet
+
+    pure function separatrix_ray_evaluate(self, x) result(y)
+        class(separatrix_ray_t), intent(in) :: self
+        real(dp), intent(in) :: x
+        real(dp) :: y, gap, derivative
+        logical :: valid
+        call separatrix_ray_jet(self, x, gap, derivative, valid)
+        y = merge(derivative, gap, self%slope)
+    end function separatrix_ray_evaluate
 
     subroutine gs_fb_trace_lcfs(state, psi, axis, psi_bound, sigma, n_points, chain, &
                                 status, dense_factor, project_iterations, xpoints)

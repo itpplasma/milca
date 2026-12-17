@@ -13,7 +13,7 @@ module milca_nested_oracles
                             nested_profile_residual
     use fortnum_interval, only: interval_t, interval
     use fortnum_quadrature, only: gauss_legendre_ab
-    use fortnum_integrate_gk, only: integrate_gk
+    use fortnum_integrate_gk, only: integrate_gk, gk_function_t
     use fortnum_multiroot, only: multiroot_hybrid
     use fortnum_status, only: fortnum_status_t
     implicit none
@@ -36,6 +36,21 @@ module milca_nested_oracles
         procedure, non_overridable :: rotation
         procedure, non_overridable :: flux
         procedure, non_overridable :: profiles
+    end type
+    ! Toroidal (component 1) or poloidal (2) flux density on the circle rho.
+    type, extends(gk_function_t) :: flux_density_t
+        type(nested_oracle_t) :: oracle
+        real(dp) :: rho = 0
+        integer :: component = 1
+    contains
+        procedure :: evaluate => flux_density_evaluate
+    end type
+    ! The profile equation at one label s, for multiroot_hybrid. A failed
+    ! flux evaluation is reported through failed.
+    type :: profile_residual_t
+        type(nested_oracle_t) :: oracle
+        real(dp) :: s = 0, tolerance = 0, edge = 0
+        integer, pointer :: failed => null()
     end type
 contains
     logical function valid(o)
@@ -267,11 +282,13 @@ contains
         ! dPhi_tor/dpsi, dpsi_pol/dpsi. Smooth axis limits need no rho division.
         real(dp), intent(out) :: periods(2), errors(2)
         integer, intent(out) :: status
-        real(dp) :: rho
+        type(flux_density_t) :: density
         integer :: k, ierr
-        rho = sqrt(2*psi)
+        density%oracle = o
+        density%rho = sqrt(2*psi)
         status = 2
         do k = 1, 2
+            density%component = k
             call integrate_gk(density, 0.0_dp, 2*pi, 0.0_dp, tolerance, &
                               periods(k), errors(k), ierr)
             if (ierr /= 0) return
@@ -279,19 +296,22 @@ contains
         if (.not. all(ieee_is_finite(periods))) return
         if (any(periods <= 0)) return
         status = 0
-    contains
-        function density(angle) result(value)
-            real(dp), intent(in) :: angle
-            real(dp) :: value, unused
-            if (k == 1) then
-                call nested_sheared_flux_density(rho, angle, 0.0_dp, o%eps, &
+    end subroutine
+
+    function flux_density_evaluate(self, x) result(value)
+        class(flux_density_t), intent(in) :: self
+        real(dp), intent(in) :: x
+        real(dp) :: value, unused
+        associate (o => self%oracle)
+            if (self%component == 1) then
+                call nested_sheared_flux_density(self%rho, x, 0.0_dp, o%eps, &
                                                  o%tau, o%saxis, o%lam, value, unused)
             else
-                call nested_sheared_flux_density(rho, 0.0_dp, angle, o%eps, &
+                call nested_sheared_flux_density(self%rho, 0.0_dp, x, o%eps, &
                                                  o%tau, o%saxis, o%lam, unused, value)
             end if
-        end function
-    end subroutine
+        end associate
+    end function
 
     subroutine flux(o, psi, tolerance, phi, status, error_estimate)
         class(nested_oracle_t), intent(in) :: o
@@ -382,7 +402,9 @@ contains
         integer, intent(out) :: status
         type(fortnum_status_t) :: root_status
         real(dp) :: check_flux, root(1)
-        integer :: failed, ierr
+        integer, target :: failed
+        integer :: ierr
+        type(profile_residual_t) :: equation
         status = 1
         psi = ieee_value(0.0_dp, ieee_quiet_nan)
         phi = psi; iota = psi; pressure = psi
@@ -394,8 +416,11 @@ contains
         else
             ! Equation-level derivative: dpsi=(d(s*edge)-dPhi|psi)/Phi'(psi).
             ! Differentiate the equation, not Newton or adaptive schedules.
-            call multiroot_hybrid(residual, 1, [s*o%delta], root, root_status, &
-                                  xtol=tolerance/16, ftol=tolerance/16)
+            equation%oracle = o
+            equation%s = s; equation%tolerance = tolerance; equation%edge = edge
+            equation%failed => failed
+            call multiroot_hybrid(profile_residual, 1, [s*o%delta], root, &
+                root_status, xtol=tolerance/16, ftol=tolerance/16, ctx=equation)
             psi = root(1)
             status = 3
             if (root_status%code /= 0 .or. failed /= 0) return
@@ -412,23 +437,28 @@ contains
         else
             call nested_sheared_pressure(psi, o%delta, o%lam, o%edge_pressure, pressure)
         end if
-    contains
-        subroutine residual(x, f, jac, ctx)
-            real(dp), intent(in) :: x(:)
-            real(dp), intent(out) :: f(:), jac(:, :)
-            class(*), intent(in), optional :: ctx
-            real(dp) :: label, flux_value, periods(2), errors(2)
-            integer :: flux_status
-            ! Monotone linear continuation outside the physical domain is
-            ! solely for rejected Newton trials; the admitted root is inside.
-            label = max(0.0_dp, min(o%delta, x(1)))
-            call o%flux(label, tolerance/16, flux_value, flux_status)
-            if (flux_status /= 0) failed = flux_status
-            call flux_periods(o, label, tolerance/16, periods, errors, flux_status)
-            if (flux_status /= 0) failed = flux_status
-            call nested_profile_residual(flux_value, edge, s, x(1), label, &
-                                         periods(1), f(1), jac(1, 1))
-            if (present(ctx)) continue
-        end subroutine
+    end subroutine
+
+    subroutine profile_residual(x, f, jac, ctx)
+        real(dp), intent(in) :: x(:)
+        real(dp), intent(out) :: f(:), jac(:, :)
+        class(*), intent(in), optional :: ctx
+        real(dp) :: label, flux_value, periods(2), errors(2)
+        integer :: flux_status
+        select type (ctx)
+        type is (profile_residual_t)
+            associate (o => ctx%oracle)
+                ! Monotone linear continuation outside the physical domain is
+                ! solely for rejected Newton trials; the admitted root is inside.
+                label = max(0.0_dp, min(o%delta, x(1)))
+                call o%flux(label, ctx%tolerance/16, flux_value, flux_status)
+                if (flux_status /= 0) ctx%failed = flux_status
+                call flux_periods(o, label, ctx%tolerance/16, periods, errors, &
+                    flux_status)
+                if (flux_status /= 0) ctx%failed = flux_status
+                call nested_profile_residual(flux_value, ctx%edge, ctx%s, x(1), &
+                    label, periods(1), f(1), jac(1, 1))
+            end associate
+        end select
     end subroutine
 end module
