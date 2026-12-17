@@ -48,6 +48,7 @@ of each branch.
 | CTOK tokamak [2], `n = 2`, `m = 0..12` | public STELLGAP/AE3D test problem | 99 surfaces: ALFVEX [R8] within 9.3e-6 (mean 1.4e-6), STELLGAP [R7] within 0.78 % (mean 0.50 %), the same as ALFVEX against STELLGAP |
 | Landreman-Paul QA [3], VMEC++ `ns = 201` | 43 harmonics of the odd family, cos sector | 200 surfaces: ALFVEX within 4.5e-5 (mean 8e-7), STELLGAP within 0.30 % (mean 0.23 %), the same as ALFVEX against STELLGAP |
 | W7-X, VMEC++ example deck, beta 4 % | 43 harmonics of the `n = 1` family, cos sector | 98 surfaces: ALFVEX within 2.2e-4 (mean 6.8e-6), STELLGAP within 0.20 % (mean 0.18 %), the same as ALFVEX against STELLGAP |
+| precise QA of Knyazev et al. [4], archived finite-beta `boozmn` | AE3D's 162 harmonics of the `n = 0 mod 2` family, cos sector | 47 surfaces: ALFVEX within 1.6e-4 (mean 2.2e-5), archived STELLGAP within 3.0 % (mean 0.83 %), the same as ALFVEX against STELLGAP |
 
 STELLGAP evaluates the metric on full-grid surfaces by averaging the
 neighbouring half surfaces and labels surface `k` as `k/(ns - 1)`, which lies
@@ -94,14 +95,15 @@ frequency, residual, dominant harmonic and its peak, optionally the profiles.
 | uniform cylinder | flat iota, constant B, `R0/a = 2000` | every radial mode at its continuum value within 1e-3 (CTest `alfven_global_modes`) |
 | shift-invert | public tok02 tokamak, `n = 1`, `m = 0..5` | the six values nearest the target equal the dense ones to 1e-8 |
 | ITPA-EP TAE [6], VMEC++ `ns = 201` | `n = 6`, `m = 5..16`, hydrogen 2e19 m^-3 | TAE 65.6852 kHz (omega = 4.127e5 rad/s), converged to 1e-9 with cubic elements, ALFVEX on the same file 65.6835 kHz (200 linear elements, MILCA's linear-element error there 3.1e-5), m = 10, 11 profiles coincide, inside the published MHD band 3.9 to 4.4e5 rad/s [6, fig. 2a] |
+| CTOK [2] | `n = 2`, `m = 0..12`, AE3D's density | TAE 267.17 kHz, peak `s = 0.435`, `m = 2`, ALFVEX 266.98 kHz. AE3D's 337.9 kHz moves to 266.1 kHz once three of its `iota'` terms are corrected (ORNL-Fusion/AE3D#6) |
+| precise QA [4] | as the continuum row, 48 elements, `s = 0.01..0.98` | the 26 to 35 kHz gap is crossed by continuum branches of the highest harmonics (`m = 25, 26`). The modes there multiply from 7 to 34 between linear and cubic elements, so no isolated mode exists to match the archived AE3D mode at 30.31 kHz |
 
 Element orders 1, 2 and 3 converge as `h^2`, `h^4` and `h^6` in the TAE
 frequency.
 
 ## Next
 
-AE3D's CTOK modes [2] and the precise-QA band of Knyazev et al. [4] for the
-global solver, then the orbit-spectrum response of stage A2 on the ITPA TAE.
+The orbit-spectrum response of stage A2 on the ITPA TAE.
 
 ## Sources
 
