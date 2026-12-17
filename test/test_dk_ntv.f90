@@ -56,6 +56,8 @@ contains
         sf%n = 3
         sf%m = [6]
         sf%c = [(1e-3_dp, 2e-4_dp)]
+        sf%weight = NTV_WEIGHT_MU
+        sf%boozer_stream = .false.
     end function sample
 
     logical function jvp() result(ok)
@@ -153,6 +155,7 @@ contains
         integer :: i, j, status
         sf%eps = 0.01_dp; sf%q = 2.2_dp; sf%k = 1/(sf%q*6.2_dp); sf%offset = 0
         sf%n = 3; sf%m = [6]; sf%c = [(1e-3_dp, 0.0_dp)]
+        sf%weight = NTV_WEIGHT_MU; sf%boozer_stream = .false.
         omega = [0.5_dp, 1.0_dp]
         nu = [1e-3_dp, 1e-4_dp]
         do i = 1, 2
@@ -204,6 +207,7 @@ contains
         end interface
         sf%eps = 0.05_dp; sf%q = 2.2_dp; sf%k = 1/(sf%q*6.2_dp); sf%offset = 0
         sf%n = 3; sf%m = [6]; sf%c = [(1e-3_dp, 0.0_dp)]
+        sf%weight = NTV_WEIGHT_MU; sf%boozer_stream = .false.
         nu = [1e-5_dp, 3e-6_dp, 1e-6_dp]
         do i = 1, 3
             call ntv_kernel(sf, v, nu(i), 0.0_dp, 0.0_dp, 65, 300, k, status, &
@@ -496,6 +500,8 @@ contains
             weight, stream
         if (ios /= 0) then
             read (line, *) sf%eps, sf%k, sf%q, sf%offset, sf%n, nm
+            sf%weight = NTV_WEIGHT_MU
+            sf%boozer_stream = .false.
         else
             sf%weight = weight
             sf%boozer_stream = stream /= 0
