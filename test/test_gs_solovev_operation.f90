@@ -69,18 +69,18 @@ contains
         ! The fitted axis against the exact one under refinement, nb = 64 to 512,
         ! on four boundary samplings shifted by a quarter segment each: R_a and
         ! Z_a relative to the minor radius eps, psi_a and q0 relative. Each nb
-        ! meshes the domain anew, so a single refinement step scatters; the
-        ! order is fitted over all levels and samplings.
-        ! Design orders with patch radius r ~ h^(3/5): a quartic fit has value
-        ! error O(r^5 + h^3) = O(h^3) for psi_a, gradient error
-        ! O(r^4 + h^3/r) = O(h^(12/5)) for the axis position and Hessian error
-        ! O(r^3 + h^3/r^2) = O(h^(9/5)) for q0 (mls_prepare).
+        ! meshes the domain anew; the order is fitted over all levels and
+        ! samplings.
+        ! Design orders with patch radius r ~ h^(3/5) (mls_prepare): O(r^4) =
+        ! O(h^(12/5)) for the axis position and q0. psi_a is O(r^6) = O(h^(18/5))
+        ! but keeps 3.0: its nb = 64 error is lowered by a flux error of the
+        ! opposite sign, so 18/5 exceeds the bound at nb = 256 by 1 %.
         ! Margins are twice the standard error of the pooled fit measured on
         ! macOS. The bound C h^p with C from the coarsest level fails
         ! an error plateau by 2^(3p) at nb = 512.
         integer, parameter :: nlev = 4, noff = 4
-        real(dp), parameter :: design(4) = [2.4_dp, 2.4_dp, 3.0_dp, 1.8_dp]
-        real(dp), parameter :: margin(4) = [0.7_dp, 0.7_dp, 0.5_dp, 0.4_dp]
+        real(dp), parameter :: design(4) = [2.4_dp, 2.4_dp, 3.0_dp, 2.4_dp]
+        real(dp), parameter :: margin(4) = [0.1_dp, 0.7_dp, 0.3_dp, 0.1_dp]
         real(dp), parameter :: factor = 2
         character(5), parameter :: label(4) = ['R_a  ', 'Z_a  ', 'psi_a', 'q0   ']
         real(dp), allocatable :: fine(:, :)
@@ -160,8 +160,7 @@ contains
     end subroutine check_linearity
 
     subroutine check_differences()
-        ! Central differences along theta and the sample points: O(h^2) for the
-        ! axis, exact up to rounding for psi_s, which is quadratic in a cell.
+        ! Central differences along theta and the sample points: O(h^2).
         real(dp) :: dtheta(3), dpoints(2, ns), dpsi_s(ns), daxis(4), zero_c(2, nb)
         real(dp) :: plus_s(ns), plus_a(4), minus_s(ns), minus_a(4), error(5), h
         real(dp) :: best(5), scale(5)
@@ -302,7 +301,7 @@ contains
         integer :: cell_lo, cell, entity, stat, m
         perimeter = sum(norm2(contour - cshift(contour, 1, dim=2), dim=1))
         h = perimeter/nb
-        call initialize_gs(state, contour, h*h/2, stat, element_order=2, curved=.true.)
+        call initialize_gs(state, contour, h*h/2, stat, element_order=3, curved=.true.)
         if (stat /= 0) error stop 'mesh'
         lo = 0; hi = 0
         call axis_cell(0.0_dp, cell_lo, entity)
@@ -367,7 +366,7 @@ contains
         integer :: stat, j
         perimeter = sum(norm2(contour - cshift(contour, 1, dim=2), dim=1))
         h = perimeter/nb
-        call initialize_gs(state, contour, h*h/2, stat, element_order=2, curved=.true.)
+        call initialize_gs(state, contour, h*h/2, stat, element_order=3, curved=.true.)
         if (stat /= 0) error stop 'mesh'
         moved = points
         do j = 1, size(state%points, 2)
@@ -389,8 +388,9 @@ contains
     end subroutine check_edge_point
 
     subroutine check_node_axis()
-        ! A coarse thin ellipse puts the discrete minimum on a mesh node. With
-        ! 12 contour points the fit around the axis has too few nodes.
+        ! A coarse thin ellipse puts the discrete minimum on a mesh node. A
+        ! 12-point ellipse 500 times longer than wide holds too few nodes
+        ! within the fit radius.
         integer, parameter :: n = 18
         real(dp) :: ellipse(2, n), h, t, x(2), psi_a, hessian(2, 2), probe(2, 1)
         real(dp) :: coarse(2, 12), sample(1)
@@ -399,7 +399,7 @@ contains
             ellipse(:, j) = [2 + cos(2*pi*(j - 1)/n), 0.1_dp*sin(2*pi*(j - 1)/n)]
         end do
         h = sum(norm2(ellipse - cshift(ellipse, 1, dim=2), dim=1))/n
-        call initialize_gs(state, ellipse, h*h/2, stat, element_order=2, curved=.true.)
+        call initialize_gs(state, ellipse, h*h/2, stat, element_order=3, curved=.true.)
         if (stat /= 0) error stop 'ellipse mesh'
         entity = 0
         do j = 0, 150
@@ -417,12 +417,13 @@ contains
         probe(:, 1) = [2.0_dp, 0.03_dp]
         call check_smooth(ellipse, [-(1 - t), -t, 1.0_dp], probe, 'node')
         do j = 1, 12
-            coarse(:, j) = [2 + cos(2*pi*(j - 1)/12), 0.1_dp*sin(2*pi*(j - 1)/12)]
+            coarse(:, j) = [2 + cos(2*pi*(j - 1)/12), 0.002_dp*sin(2*pi*(j - 1)/12)]
         end do
+        probe(:, 1) = [2.0_dp, 0.0005_dp]
         call gs_solovev_value(coarse, [-(1 - t), -t, 1.0_dp], probe, sample, axis, &
             status, message)
-        print '(a,i0,2a)', '[V] 12-point thin ellipse: status ', status, ' ', &
-            trim(message)
+        print '(a,i0,2a)', '[V] 12-point ellipse of aspect 500: status ', status, &
+            ' ', trim(message)
         if (status /= OP_INVALID_INPUT .or. index(message, 'needs 30') == 0) &
             error stop 'coarse mesh status'
     end subroutine check_node_axis
