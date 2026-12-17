@@ -14,6 +14,9 @@
 !! the species, dT/ds = -(pi n/2) int dGamma delta(R) |H|^2 n dF/dp_phi over
 !! the shell ds; the phase-space volume of one orbit class per ds, deta and dv
 !! is 2 pi^2 v^3 |psi' iota| tau (thin orbits, d^3v = pi v^2 B dv deta/|xi|).
+!! A surface built by spectrum_surface_mode carries an electrostatic
+!! shear-Alfven mode instead, whose harmonics are those of
+!! Z e v_d.grad(phi)/(i omega) with the local magnetic drift v_d.
 !! Lengths in m, B in T, energies in J, frequencies in rad/s.
 module milca_orbit_spectrum
     use, intrinsic :: iso_fortran_env, only: dp => real64
@@ -21,11 +24,11 @@ module milca_orbit_spectrum
     use milca_boozer_file, only: boozer_file_t, boozer_field_t, boozer_field, &
         boozer_field_eval, boozer_harmonics, spline_value, BOOZER_OK
     use milca_boozer_orbit, only: orbit_state, ORBIT_OK
-    use milca_orbit_spectrum_leaves, only: orbit_spectrum_rates
+    use milca_orbit_spectrum_leaves, only: orbit_spectrum_rates, orbit_spectrum_drift
     implicit none
     private
     public :: spectrum_surface_t, spectrum_species_t, spectrum_surface, spectrum_orbit, &
-        spectrum_torque, spectrum_harmonic_root
+        spectrum_torque, spectrum_harmonic_root, spectrum_surface_mode
     integer, parameter, public :: SPECTRUM_OK = 0, SPECTRUM_BAD_INPUT = 1, &
         SPECTRUM_NO_ORBIT = 2
     ! Orbit classes: co-passing (v_par > 0), counter-passing, trapped.
@@ -47,6 +50,12 @@ module milca_orbit_spectrum
         ! Chebyshev-Lobatto points x_j = -cos(pi j/n_cheb), the cumulative
         ! integration matrix (int_{-1}^{x_j} f = sum_k cum(j, k) f(x_k)).
         real(dp), allocatable :: x(:), cum(:, :)
+        ! Electrostatic mode instead of the perturbation file (spectrum_surface_mode):
+        ! phi = Re sum_a f_a e^{i(m_a theta + n phi) - i omega t} [V] near s.
+        logical :: has_mode = .false.
+        integer, allocatable :: mode_m(:)
+        complex(dp), allocatable :: mode_f(:), mode_f_s(:)
+        real(dp) :: omega = 0
     end type
 
     !> Species: mass [kg], charge Z e [C], density [m^-3] and its s derivative,
@@ -76,16 +85,49 @@ contains
         real(dp), intent(in) :: s
         type(spectrum_surface_t), intent(out) :: surf
         integer, intent(out) :: status
+        status = SPECTRUM_BAD_INPUT
+        if (n_tor == 0 .or. n_cheb < 4) return
+        call boozer_field(pert, n_tor, surf%pert)
+        if (size(surf%pert%m) == 0) return
+        call surface_geometry(bf, n_tor, s, n_cheb, surf, status)
+    end subroutine spectrum_surface
+
+    !> Surface s of bf with the electrostatic mode phi = Re sum_a f(a)
+    !> e^{i(m(a) theta + n_tor phi) - i omega t} [V] of a shear-Alfven wave
+    !> (E_par = 0), f_s = df/ds, instead of a perturbation file. The orbit
+    !> harmonics are then those of Z e v_d.grad(phi)/(i omega), docs/alfven.md.
+    subroutine spectrum_surface_mode(bf, m, n_tor, f, f_s, omega, s, n_cheb, surf, status)
+        type(boozer_file_t), target, intent(in) :: bf
+        integer, intent(in) :: m(:), n_tor, n_cheb
+        complex(dp), intent(in) :: f(:), f_s(:)
+        real(dp), intent(in) :: omega, s
+        type(spectrum_surface_t), intent(out) :: surf
+        integer, intent(out) :: status
+        status = SPECTRUM_BAD_INPUT
+        if (n_tor == 0 .or. n_cheb < 4 .or. omega == 0 .or. size(m) == 0 .or. &
+            size(f) /= size(m) .or. size(f_s) /= size(m)) return
+        surf%has_mode = .true.
+        surf%mode_m = m
+        surf%mode_f = f
+        surf%mode_f_s = f_s
+        surf%omega = omega
+        call surface_geometry(bf, n_tor, s, n_cheb, surf, status)
+    end subroutine spectrum_surface_mode
+
+    !> B_min, B_max and the flux functions of surface s, the Chebyshev rule.
+    subroutine surface_geometry(bf, n_tor, s, n_cheb, surf, status)
+        type(boozer_file_t), target, intent(in) :: bf
+        integer, intent(in) :: n_tor, n_cheb
+        real(dp), intent(in) :: s
+        type(spectrum_surface_t), intent(inout) :: surf
+        integer, intent(out) :: status
         integer, parameter :: n_scan = 1024
         real(dp) :: b, b_s, g, i, g_s, i_s, iota, psi_prime, b_t, b_tt, th, iota_v, bs(n_scan)
         integer :: j, st
         status = SPECTRUM_BAD_INPUT
-        if (n_tor == 0 .or. n_cheb < 4) return
         surf%bf => bf
         surf%s = s
         surf%n_tor = n_tor
-        call boozer_field(pert, n_tor, surf%pert)
-        if (size(surf%pert%m) == 0) return
         do j = 1, n_scan
             th = 2*pi*(j - 1)/n_scan
             call orbit_state(bf, s, th, bs(j), b_s, g, i, g_s, i_s, iota, psi_prime, st)
@@ -123,7 +165,7 @@ contains
         surf%n_cheb = n_cheb
         call chebyshev_rule(n_cheb, surf%x, surf%cum)
         status = SPECTRUM_OK
-    end subroutine spectrum_surface
+    end subroutine surface_geometry
 
     !> One orbit at pitch eta (lambda = eta B): trapped for orbit_class =
     !> SPECTRUM_TRAPPED, else passing with v_par of the class's sign. Per unit
@@ -257,7 +299,12 @@ contains
                 dtdx(jj) = abs(dthdx/rate)
             end if
             drift(jj) = dr
-            amp(jj) = drv*perturbation(surf, th, b)*exp(cmplx(0, surf%n_tor*q*th, dp))
+            if (surf%has_mode) then
+                amp(jj) = mode_drive(surf, th, eta, b, b_s, b_t, g, i, g_s, i_s, iota, psi_prime) &
+                    *exp(cmplx(0, surf%n_tor*q*th, dp))
+            else
+                amp(jj) = drv*perturbation(surf, th, b)*exp(cmplx(0, surf%n_tor*q*th, dp))
+            end if
         end subroutine leg_point
 
         !> Distance in theta from th to the nearest maximum of B.
@@ -351,6 +398,26 @@ contains
         end do
         eps = eps/b
     end function perturbation
+
+    !> Z e v_d.grad(phi)/(i omega) per m v^2/2 of the surface's mode at theta on
+    !> the orbit of pitch eta (phi_n = sum_a f_a e^{i m_a theta}).
+    complex(dp) function mode_drive(surf, theta, eta, b, b_s, b_t, g, i, g_s, i_s, iota, &
+            psi_prime) result(h)
+        type(spectrum_surface_t), intent(in) :: surf
+        real(dp), intent(in) :: theta, eta, b, b_s, b_t, g, i, g_s, i_s, iota, psi_prime
+        real(dp) :: s_rate, theta_rate, phi_rate
+        complex(dp) :: e
+        integer :: a
+        call orbit_spectrum_drift(eta, b, b_s, b_t, g, i, g_s, i_s, iota, psi_prime, s_rate, &
+            theta_rate, phi_rate)
+        h = 0
+        do a = 1, size(surf%mode_m)
+            e = exp(cmplx(0, surf%mode_m(a)*theta, dp))
+            h = h + (s_rate*surf%mode_f_s(a) + cmplx(0, surf%mode_m(a)*theta_rate &
+                + surf%n_tor*phi_rate, dp)*surf%mode_f(a))*e
+        end do
+        h = h/cmplx(0, surf%omega, dp)
+    end function mode_drive
 
     !> Resonant speeds v of harmonic mb at the orbit (tau_hat, omega_hat,
     !> drift_hat): the positive roots below v_max of
