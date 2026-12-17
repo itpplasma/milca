@@ -1,6 +1,7 @@
 # Operations with value, JVP and VJP behind fortad's C contract (fortad.op.v1),
 # called from JAX, PyTorch and Warp through the Python package fortad.
-target_sources(milca_equilibrium PRIVATE src/equilibrium/gs_solovev_operation.f90)
+target_sources(milca_equilibrium PRIVATE src/equilibrium/operation_contract.f90
+    src/equilibrium/gs_solovev_operation.f90 src/equilibrium/gs_free_operation.f90)
 add_executable(test_gs_solovev_operation test/test_gs_solovev_operation.f90)
 target_link_libraries(test_gs_solovev_operation PRIVATE milca_gs_cf_test)
 add_test(NAME equilibrium_gs_solovev_operation COMMAND test_gs_solovev_operation)
@@ -8,6 +9,21 @@ set_tests_properties(equilibrium_gs_solovev_operation PROPERTIES TIMEOUT 60
     ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
 milca_test_labels(equilibrium_gs_solovev_operation fast CLASSES equilibrium
     TARGETS test_gs_solovev_operation)
+add_executable(test_gs_free_operation test/test_gs_free_operation.f90)
+target_link_libraries(test_gs_free_operation PRIVATE milca_gs_cf_test)
+foreach(group derivatives events references threads convergence)
+    add_test(NAME equilibrium_gs_free_operation_${group}
+        COMMAND test_gs_free_operation ${group})
+    set_tests_properties(equilibrium_gs_free_operation_${group} PROPERTIES
+        TIMEOUT 3600 ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1"
+        PROCESSORS 4)
+endforeach()
+milca_test_labels(equilibrium_gs_free_operation_threads fast CLASSES equilibrium
+    TARGETS test_gs_free_operation)
+foreach(group derivatives events references convergence)
+    milca_test_labels(equilibrium_gs_free_operation_${group} slow CLASSES equilibrium
+        TARGETS test_gs_free_operation)
+endforeach()
 
 if(MILCA_OPERATIONS_TREE)
     # All equilibrium objects, so that every entry point is exported.

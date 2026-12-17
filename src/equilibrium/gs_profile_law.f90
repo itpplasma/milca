@@ -62,8 +62,11 @@ contains
         end do
     end function
 
-    logical function law_valid(law) result(valid)
+    logical function law_valid(law, continuous) result(valid)
         class(gs_profile_law_t), intent(in) :: law
+        !> Require continuity at the inner knots (default). A load alone is
+        !! defined for a discontinuous law, such as a basis direction.
+        logical, intent(in), optional :: continuous
         real(dp) :: left, right, h, magnitude
         integer :: i, k, n
         valid = .false.
@@ -83,6 +86,11 @@ contains
             if (abs(law%axis) <= tiny(1.0_dp)) return
             if (abs(law%knots(1)) > 0 .or. abs(law%knots(n) - 1) > 0) return
         end if
+        valid = .true.
+        if (present(continuous)) then
+            if (.not. continuous) return
+        end if
+        valid = .false.
         ! Moving source-cut terms cancel only for continuous laws. The
         ! tolerance scales with the terms of the cubic, not with its value:
         ! a source crossing zero at a knot cancels terms many times larger.

@@ -27,7 +27,7 @@ module milca_gs_solovev_operation
     !! GS options (read once) and the GS phase timers, which concurrent calls
     !! may garble but which never enter a result.
     use, intrinsic :: iso_c_binding, only: c_int, c_int64_t, c_size_t, c_ptr, &
-        c_char, c_null_char, c_f_pointer
+        c_char, c_f_pointer
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
     use fortnum_krylov, only: KRYLOV_OK, KRYLOV_MAX_ITERATIONS
@@ -37,14 +37,16 @@ module milca_gs_solovev_operation
     use milca_grad_shafranov_leaves, only: gs_smooth_axis_q_jvp, gs_smooth_axis_q_vjp
     use milca_gs_options, only: gs_options_error
     use fortfem_gauss_quadrature_2d, only: gauss_quadrature_triangle_t
+    use milca_operation_contract, only: OP_OK, OP_INVALID_INPUT, OP_NOT_CONVERGED, &
+        OP_SINGULAR, OP_DERIVATIVE_UNAVAILABLE, OP_INTERNAL, put_message, &
+        put_description, contour_error
     implicit none
     private
     public :: gs_solovev_value, gs_solovev_jvp, gs_solovev_vjp
     public :: milca_gs_solovev_fixed_value, milca_gs_solovev_fixed_jvp
     public :: milca_gs_solovev_fixed_vjp, milca_gs_solovev_fixed_describe
-    integer, parameter, public :: OP_OK = 0, OP_INVALID_INPUT = 1, &
-        OP_NOT_CONVERGED = 2, OP_SINGULAR = 3, OP_DERIVATIVE_UNAVAILABLE = 4, &
-        OP_INTERNAL = 5
+    public :: OP_OK, OP_INVALID_INPUT, OP_NOT_CONVERGED, OP_SINGULAR, &
+        OP_DERIVATIVE_UNAVAILABLE, OP_INTERNAL
     integer, parameter :: max_boundary = 4096
     ! Monomials up to degree 4 in (x - x_a)/radius.
     integer, parameter :: n_mono = 15
@@ -328,8 +330,7 @@ contains
     subroutine check_inputs(contour, theta, points, message)
         real(dp), intent(in) :: contour(:, :), theta(3), points(:, :)
         character(*), intent(inout) :: message
-        real(dp) :: scale, area, a(2), b(2), c(2), d(2)
-        integer :: n, i, j
+        integer :: n
         n = size(contour, 2)
         if (size(contour, 1) /= 2 .or. n < 8 .or. n > max_boundary) then
             write (message, '(a,i0,a)') name//': nb must be 8 to ', max_boundary, &
@@ -353,55 +354,8 @@ contains
             message = name//': F_edge must be nonzero'
             return
         end if
-        scale = maxval(abs(contour))
-        area = 0
-        do i = 1, n
-            a = contour(:, i); b = contour(:, mod(i, n) + 1)
-            area = area + (a(1)*b(2) - b(1)*a(2))/2
-            if (norm2(b - a) <= 1.0e-10_dp*scale) then
-                write (message, '(a,i0,a)') name//': contour point ', i, &
-                    ' repeats its successor'
-                return
-            end if
-        end do
-        if (.not. area > 0) then
-            message = name//': the contour must be counter-clockwise'
-            return
-        end if
-        ! A self-intersecting contour has no interior; the mesher stops on it.
-        do i = 1, n
-            a = contour(:, i); b = contour(:, mod(i, n) + 1)
-            do j = i + 2, n
-                if (i == 1 .and. j == n) cycle
-                c = contour(:, j); d = contour(:, mod(j, n) + 1)
-                if (segments_meet(a, b, c, d)) then
-                    write (message, '(a,i0,a,i0,a)') name//': contour segments ', &
-                        i, ' and ', j, ' intersect'
-                    return
-                end if
-            end do
-        end do
+        message = contour_error(contour, name//': the contour')
     end subroutine check_inputs
-
-    pure logical function segments_meet(a, b, c, d) result(meet)
-        real(dp), intent(in) :: a(2), b(2), c(2), d(2)
-        real(dp) :: o1, o2, o3, o4
-        o1 = cross(b - a, c - a); o2 = cross(b - a, d - a)
-        o3 = cross(d - c, a - c); o4 = cross(d - c, b - c)
-        meet = o1*o2 <= 0 .and. o3*o4 <= 0
-        if (meet .and. o1 == 0 .and. o2 == 0) then
-            ! Collinear: they meet only if their extents overlap.
-            meet = max(min(a(1), b(1)), min(c(1), d(1))) <= &
-                    min(max(a(1), b(1)), max(c(1), d(1))) .and. &
-                max(min(a(2), b(2)), min(c(2), d(2))) <= &
-                    min(max(a(2), b(2)), max(c(2), d(2)))
-        end if
-    end function segments_meet
-
-    pure real(dp) function cross(u, v)
-        real(dp), intent(in) :: u(2), v(2)
-        cross = u(1)*v(2) - u(2)*v(1)
-    end function cross
 
     subroutine locate(state, point, cell, shape, gradient, inside)
         ! inside: the point is off every cell edge, so psi has a gradient there.
@@ -727,15 +681,7 @@ contains
             'in contour real64 2,nb'//nl//'fixed contour'//nl// &
             'in theta real64 3'//nl//'in points real64 2,ns'//nl// &
             'out psi_s real64 ns'//nl//'out axis real64 4'//nl//'end'//nl
-        integer :: k
-        required = len(text) + 1
-        code = 1
-        if (capacity < required) return
-        do k = 1, len(text)
-            buffer(k) = text(k:k)
-        end do
-        buffer(len(text) + 1) = c_null_char
-        code = 0
+        code = put_description(text, buffer, capacity, required)
     end function milca_gs_solovev_fixed_describe
 
     logical function sizes_ok(ints, message, capacity) result(ok)
@@ -750,17 +696,4 @@ contains
             ' and ns >= 1'
         call put_message(message, capacity, text)
     end function sizes_ok
-
-    subroutine put_message(message, capacity, text)
-        character(kind=c_char), intent(out) :: message(*)
-        integer(c_size_t), value :: capacity
-        character(*), intent(in) :: text
-        integer :: k, n
-        if (capacity < 1) return
-        n = int(min(int(len_trim(text), c_size_t), capacity - 1))
-        do k = 1, n
-            message(k) = text(k:k)
-        end do
-        message(n + 1) = c_null_char
-    end subroutine put_message
 end module milca_gs_solovev_operation

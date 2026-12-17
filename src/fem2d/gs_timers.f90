@@ -1,6 +1,6 @@
 module milca_gs_timers
     ! Per-phase wall clocks for the Grad--Shafranov path. Phases are accumulated
-    ! by the master thread only, outside parallel regions. A module-level
+    ! outside parallel regions, under a critical section. A module-level
     ! accumulator keeps the intent(in) numerical interfaces unchanged.
     use, intrinsic :: iso_fortran_env, only: dp => real64, int64, output_unit
     implicit none
@@ -88,15 +88,19 @@ contains
         integer :: n
         n = 0
         if (present(count)) n = count
+        ! Concurrent operation calls share the accumulators.
+        !$omp critical (milca_gs_timers)
         seconds(kind) = seconds(kind) + elapsed
         calls(kind) = calls(kind) + 1
         iterations(kind) = iterations(kind) + n
-        if (kind == GS_T_PRECOND_CG .or. kind == GS_T_DIRECT) return
-        if (events >= max_events) return
-        events = events + 1
-        event_label(events) = kind_name(kind)
-        event_seconds(events) = elapsed
-        event_iterations(events) = n
+        if (kind /= GS_T_PRECOND_CG .and. kind /= GS_T_DIRECT .and. &
+            events < max_events) then
+            events = events + 1
+            event_label(events) = kind_name(kind)
+            event_seconds(events) = elapsed
+            event_iterations(events) = n
+        end if
+        !$omp end critical (milca_gs_timers)
     end subroutine
 
     function kind_name(kind) result(name)
