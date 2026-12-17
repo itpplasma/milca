@@ -55,7 +55,8 @@ module milca_grad_shafranov
     public :: gs_profile_ff_load_basis
     public :: gs_profile_load, gs_profile_load_jvp, gs_profile_load_vjp
     public :: solve_gs_profiles, gs_profile_value, gs_profile_integral
-    public :: gs_element_jet, gs_axis_candidate, gs_current_jump
+    public :: gs_element_jet, gs_element_local, gs_axis_candidate, gs_current_jump
+    public :: gs_release
     public :: gs_axis_safety_factor, gs_classical_current
     ! Fixed-boundary P1/P2 weak GS in physical (R,Z), R>0. The domain is a
     ! polygonal approximation; nested flux surfaces are not solver inputs.
@@ -2186,26 +2187,10 @@ contains
         integer :: ndof, j
         logical :: physical
         psi = 0; grad = 0; hessian = 0
-        status = 1
-        if (.not. ieee_is_finite(r) .or. .not. ieee_is_finite(z)) return
-        if (state%symmetry%kind == GS_ROTATION) then
-            if (r <= 0) return
-        end if
-        if (element < 1 .or. element > size(state%triangles, 2)) return
-        local = matmul(transpose(state%gradient(:, 2:3, element)), &
-            [r, z] - state%points(:, state%triangles(1, element)))
         physical = .true.
         if (present(affine_chart)) physical = .not. affine_chart
-        if (state%mapped .and. physical) then
-            if (state%curved_cell(element)) then
-                ! A nearby affine guess cheaply excludes distant curved cells.
-                if (minval([1 - sum(local), local]) < -0.5_dp) return
-                call triangle_locate(state%points(:, state%triangles(:, element)), &
-                    [r, z], local, status)
-                if (status /= 0) return
-            end if
-        end if
-        if (minval([1 - sum(local), local]) < -1.0e-10_dp) return
+        call gs_element_local(state, element, r, z, local, status, affine_chart)
+        if (status /= 0) return
         ndof = size(state%triangles, 1)
         if (physical) then
             call gs_cell_data(state, element, local, point, det, shape(:ndof), &
@@ -2225,6 +2210,55 @@ contains
             hessian = hessian + hessians(:, :, j)*differences(j)
         end do
     end subroutine gs_element_jet
+
+    subroutine gs_element_local(state, element, r, z, local, status, affine_chart)
+        ! Reference coordinates of (r, z) in `element`; status 1 outside it.
+        type(gs_state_t), intent(in) :: state
+        integer, intent(in) :: element
+        real(dp), intent(in) :: r, z
+        real(dp), intent(out) :: local(2)
+        integer, intent(out) :: status
+        logical, intent(in), optional :: affine_chart
+        logical :: physical
+        local = 0
+        status = 1
+        if (.not. ieee_is_finite(r) .or. .not. ieee_is_finite(z)) return
+        if (state%symmetry%kind == GS_ROTATION) then
+            if (r <= 0) return
+        end if
+        if (element < 1 .or. element > size(state%triangles, 2)) return
+        local = matmul(transpose(state%gradient(:, 2:3, element)), &
+            [r, z] - state%points(:, state%triangles(1, element)))
+        physical = .true.
+        if (present(affine_chart)) physical = .not. affine_chart
+        if (state%mapped .and. physical) then
+            if (state%curved_cell(element)) then
+                ! A nearby affine guess cheaply excludes distant curved cells.
+                if (minval([1 - sum(local), local]) < -0.5_dp) return
+                call triangle_locate(state%points(:, state%triangles(:, element)), &
+                    [r, z], local, status)
+                if (status /= 0) return
+                status = 1
+            end if
+        end if
+        if (minval([1 - sum(local), local]) < -1.0e-10_dp) return
+        status = 0
+    end subroutine gs_element_local
+
+    subroutine gs_release(state)
+        ! Frees the cached factors, which copies of the state share: call it
+        ! once, on the last copy, when the operator is no longer used.
+        type(gs_state_t), intent(inout) :: state
+        if (associated(state%direct)) then
+            call gs_direct_free(state%direct)
+            deallocate (state%direct)
+        end if
+        if (associated(state%recovery)) then
+            call gs_direct_free(state%recovery%factor)
+            deallocate (state%recovery)
+        end if
+        state%ready = .false.
+    end subroutine gs_release
 
     subroutine sample_gs(state, r, z, f, psi, br, bz, bt, status)
         type(gs_state_t), intent(in) :: state
@@ -2383,10 +2417,13 @@ contains
         search%hessian = h
     end subroutine offer_axis_candidate
 
-    subroutine gs_axis_candidate(state, axis, psi_axis, hessian_axis, element, status)
+    subroutine gs_axis_candidate(state, axis, psi_axis, hessian_axis, element, status, &
+                                 entity)
         type(gs_state_t), intent(in) :: state
         real(dp), intent(out) :: axis(2), psi_axis, hessian_axis(2, 2)
         integer, intent(out) :: element, status
+        !> Mesh entity holding the minimum: 1 node, 2 edge interior, 3 cell interior.
+        integer, intent(out), optional :: entity
         type(basis_p2_2d_t) :: basis
         real(dp), parameter :: vertices(2, 3) = &
             reshape([0.0_dp, 0.0_dp, 1.0_dp, 0.0_dp, 0.0_dp, 1.0_dp], [2, 3])
@@ -2397,9 +2434,10 @@ contains
         type(axis_search_t) :: search
         axis = 0; psi_axis = huge(1.0_dp); hessian_axis = 0
         element = 0; status = 3
+        if (present(entity)) entity = 0
         if (state%element_order == 3) then
             call cubic_axis_candidate(state, axis, psi_axis, hessian_axis, &
-                element, status)
+                element, status, entity)
             return
         end if
         if (state%element_order /= 2) return
@@ -2455,14 +2493,16 @@ contains
         end if
         axis = search%point; psi_axis = search%value
         hessian_axis = search%hessian; element = search%element
+        if (present(entity)) entity = search%kind
         status = 0
     end subroutine gs_axis_candidate
 
     subroutine cubic_axis_candidate(state, axis, psi_axis, hessian_axis, &
-                                     element, status)
+                                     element, status, entity)
         type(gs_state_t), intent(in) :: state
         real(dp), intent(out) :: axis(2), psi_axis, hessian_axis(2, 2)
         integer, intent(out) :: element, status
+        integer, intent(out), optional :: entity
         real(dp) :: local(2), d(10), shape(10), gradients(2, 10), hs(2, 2, 10)
         real(dp) :: g(2), h(2, 2), step(2), determinant, value, det, point(2)
         real(dp) :: roots(2), edge_values(4), weights(4), tolerance, trial(2)
@@ -2557,6 +2597,7 @@ contains
         end if
         axis = search%point; psi_axis = search%value
         hessian_axis = search%hessian; element = search%element
+        if (present(entity)) entity = search%kind
         status = 0
     end subroutine cubic_axis_candidate
 
