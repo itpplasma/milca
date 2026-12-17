@@ -32,6 +32,9 @@ program test_gs_fb_large_aspect
         GS_FB_TARGET_MEAN
     use fortfem_triangle_duffy_quadrature, only: triangle_duffy_quadrature
     implicit none
+    ! Static program variables: the internal procedures passed as arguments
+    ! then need no trampoline to reach them.
+    save
 
     real(dp), parameter :: pi = acos(-1.0_dp), a = 0.5_dp
     real(dp), parameter :: eps_list(4) = [0.25_dp, 0.125_dp, 0.0625_dp, 0.03125_dp]

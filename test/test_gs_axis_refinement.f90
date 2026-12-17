@@ -7,6 +7,9 @@ program test_gs_axis_refinement
     use milca_gs_nonlinear, only: solve_gs_cubic_profiles
     use milca_gs_readback, only: gs_readback_t, read_gs_equilibrium
     implicit none
+    ! Static program variables: the internal procedures passed as arguments
+    ! then need no trampoline to reach them.
+    save
     real(dp), parameter :: r0 = 6.2_dp, a = r0/3, c = 32.86_dp/(12*r0**3)
     real(dp), parameter :: rc = 62.0_dp, ac = 0.62_dp
     real(dp), parameter :: mu0 = 1.2566370614359173e-6_dp

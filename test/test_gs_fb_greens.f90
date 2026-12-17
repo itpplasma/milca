@@ -35,6 +35,9 @@ program test_gs_fb_greens
     use gs_coupling_fixture, only: build_state, build_coils, gp_r0, fe_value
     use gs_fb_fixture, only: make_law, bump, bump_laplacian
     implicit none
+    ! Static program variables: the internal procedures passed as arguments
+    ! then need no trampoline to reach them.
+    save
 
     real(dp), parameter :: pi = acos(-1.0_dp)
     real(dp), parameter :: currents(2) = [1.5e4_dp, -1.0e4_dp]

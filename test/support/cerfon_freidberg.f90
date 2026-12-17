@@ -11,7 +11,7 @@ module cerfon_freidberg_fixture
         equilibrium_bulk_normalize_vjp
     use fortnum_linalg, only: dense_solve
     use fortnum_quadrature, only: gauss_legendre_ab
-    use fortnum_roots, only: root_brent
+    use fortnum_roots, only: root_brent, scalar_root_function_t
     use fortnum_status, only: fortnum_status_t, FORTNUM_OK
     implicit none
     private
@@ -19,6 +19,19 @@ module cerfon_freidberg_fixture
     real(dp), parameter :: pi = acos(-1.0_dp)
     type :: cf_case_t
         real(dp) :: eps, kappa, delta, a, c(7), axis, psi_axis
+    end type
+    !> d psi/dR on the midplane y = 0.
+    type, extends(scalar_root_function_t) :: axis_derivative_t
+        type(cf_case_t) :: model
+    contains
+        procedure :: evaluate => axis_derivative
+    end type
+    !> psi - level along the ray from the axis.
+    type, extends(scalar_root_function_t) :: surface_residual_t
+        type(cf_case_t) :: model
+        real(dp) :: ray(2) = 0, level = 0
+    contains
+        procedure :: evaluate => surface_residual
     end type
 contains
     pure subroutine cf_jet(model, point, jet)
@@ -37,6 +50,7 @@ contains
         real(dp) :: matrix(7, 7), rhs(7), residual(7), jet(6), point(2)
         real(dp) :: alpha, curvature(3), step
         type(fortnum_status_t) :: root_status
+        type(axis_derivative_t) :: axis_derivative
         integer :: i, j, status
         model%eps = 0.32_dp; model%kappa = 1.7_dp; model%delta = 0.33_dp
         model%a = 0
@@ -70,6 +84,7 @@ contains
         if (maxval(abs(residual)) > 2e-11_dp) error stop 'CF boundary residual'
         ! Up-down symmetry makes the axis lie on y=0. Bracket the derivative;
         ! no MILCA axis search or readback enters this oracle.
+        axis_derivative%model = model
         call root_brent(axis_derivative, 1 - model%eps, 1 + model%eps, &
             model%axis, root_status, 2e-14_dp, 1e-15_dp, 128)
         if (root_status%code /= FORTNUM_OK) error stop 'CF exact axis root'
@@ -104,12 +119,6 @@ contains
                 inner(6) + curvature(2)*inner(2), &
                 top(4) + curvature(3)*top(3)]
         end subroutine
-        pure function axis_derivative(r) result(value)
-            real(dp), intent(in) :: r
-            real(dp) :: value, local(6)
-            call cf_jet(model, [r, 0.0_dp], local)
-            value = local(2)
-        end function
         subroutine check_derivative(point, jet, step)
             real(dp), intent(in) :: point(2), jet(6), step
             real(dp) :: plus(6), minus(6), direction(2)
@@ -124,6 +133,14 @@ contains
                 direction)) > 2e-7_dp) error stop 'CF Hessian derivative'
         end subroutine
     end subroutine
+
+    pure function axis_derivative(self, x) result(y)
+        class(axis_derivative_t), intent(in) :: self
+        real(dp), intent(in) :: x
+        real(dp) :: y, local(6)
+        call cf_jet(self%model, [x, 0.0_dp], local)
+        y = local(2)
+    end function
 
     subroutine check_generated_products(model)
         type(cf_case_t), intent(in) :: model
@@ -199,8 +216,10 @@ contains
         real(dp), intent(out) :: point(2), radius, slope
         real(dp) :: ray(2), limit, lo, hi, value, jet(6)
         type(fortnum_status_t) :: status
+        type(surface_residual_t) :: residual
         integer :: k
         ray = model%eps*[cos(angle), model%kappa*sin(angle)]
+        residual%model = model; residual%ray = ray; residual%level = level
         limit = 4
         if (ray(1) < 0) limit = min(limit, -0.999_dp*model%axis/ray(1))
         lo = 0
@@ -208,7 +227,7 @@ contains
         ! First crossing is the closed surface around this magnetic axis.
         do k = 1, 256
             hi = limit*k/256
-            value = residual(hi)
+            value = residual%evaluate(hi)
             if (value >= 0) exit
             lo = hi
         end do
@@ -219,14 +238,15 @@ contains
         call cf_jet(model, point, jet)
         slope = dot_product(jet(2:3), ray)
         if (slope <= 0) error stop 'CF non-star-shaped contour'
-    contains
-        pure function residual(s) result(value)
-            real(dp), intent(in) :: s
-            real(dp) :: value, local(6)
-            call cf_jet(model, [model%axis, 0.0_dp] + s*ray, local)
-            value = local(1) - level
-        end function
     end subroutine
+
+    pure function surface_residual(self, x) result(y)
+        class(surface_residual_t), intent(in) :: self
+        real(dp), intent(in) :: x
+        real(dp) :: y, local(6)
+        call cf_jet(self%model, [self%model%axis, 0.0_dp] + x*self%ray, local)
+        y = local(1) - self%level
+    end function
 
     function cf_q(model, psi_n, order) result(q)
         type(cf_case_t), intent(in) :: model

@@ -14,6 +14,9 @@ program test_gs_checked_source_remainder
         operator(*), operator(/), operator(**)
     use omp_lib, only: omp_get_wtime, omp_set_num_threads
     implicit none
+    ! Static program variables: the internal procedures passed as arguments
+    ! then need no trampoline to reach them.
+    save
     real(dp), parameter :: r0 = 3.0_dp, a = 1.0_dp, kap = 1.0_dp
     type(gs_state_t) :: state
     type(equilibrated_flux_estimate_t) :: est

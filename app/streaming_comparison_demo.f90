@@ -23,6 +23,9 @@ program streaming_comparison_demo
     use fortplot_system_runtime, only: create_directory_runtime
     use milca_result_io, only: run_t, result_file_t
     implicit none
+    ! Static program variables: the internal procedures passed as arguments
+    ! then need no trampoline to reach them.
+    save
     integer, parameter :: modes = 1, fps = 24, cohort_size = 3
     integer :: nx = 96, nv = 128, particle_nx = 32, particle_nv = 48
     ! 193 frames span t = 0..12 in 8 s at 24 fps; a one-second hold follows.

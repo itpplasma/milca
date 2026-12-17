@@ -18,6 +18,9 @@ program test_label_ale_qa
     use milca_label_ale_3d
     use milca_eulerian_clebsch, only: clebsch_nfp
     implicit none
+    ! Static program variables: the internal procedures passed as arguments
+    ! then need no trampoline to reach them.
+    save
     real(dp), parameter :: pi = acos(-1.0_dp)
     integer, parameter :: nsamples = 256, nout = 64, nray = 128
     type(imported_equilibrium_t) :: eq

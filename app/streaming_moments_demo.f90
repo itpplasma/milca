@@ -23,6 +23,9 @@ program streaming_moments_demo
     use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan
     use milca_result_io, only: run_t, result_file_t
     implicit none
+    ! Static program variables: the internal procedures passed as arguments
+    ! then need no trampoline to reach them.
+    save
     integer :: nx = 96, nv = 64, particle_nx = 32, particle_nv = 48
     ! 193 frames span T = 0..8 in 8 s at 24 fps; a one-second hold follows.
     integer :: np, frames = 193, repeats = 20

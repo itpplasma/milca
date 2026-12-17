@@ -25,6 +25,9 @@ program quantum_reference_demo
     use milca_periodic_pair_config, only: periodic_pair_t, read_periodic_pair, &
         write_periodic_pair, periodic_pair_bins
     implicit none
+    ! Static program variables: the internal procedures passed as arguments
+    ! then need no trampoline to reach them.
+    save
     integer, parameter :: points = 193, bin_count = periodic_pair_bins, repeat = 3
     integer :: momentum_cutoff = 2, particles = 2, frames, steps_per_frame = 1
     ! Box, mass, coupling and time grid come from the &periodic_pair group

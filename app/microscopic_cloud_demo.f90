@@ -13,6 +13,9 @@ program microscopic_cloud_demo
     use fortplot_system_runtime, only: create_directory_runtime
     use milca_result_io, only: run_t, result_file_t
     implicit none
+    ! Static program variables: the internal procedures passed as arguments
+    ! then need no trampoline to reach them.
+    save
     integer, parameter :: fps = 24
     ! Namelist &microscopic_cloud: electrons, output frames, substeps of dt per
     ! frame, encounter control eta, fixed central impurity charge of run 2 and

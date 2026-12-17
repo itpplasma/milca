@@ -13,6 +13,9 @@ program test_gs_cerfon_freidberg
         equilibrium_resolution_t, equilibrium_run_report_t, run_equilibrium_case
     use fortfem_triangle_duffy_quadrature, only: triangle_duffy_quadrature
     implicit none
+    ! Static program variables: the internal procedures passed as arguments
+    ! then need no trampoline to reach them.
+    save
     real(dp), parameter :: pi = acos(-1.0_dp)
     type(cf_case_t) :: model
     type(gs_state_t) :: state

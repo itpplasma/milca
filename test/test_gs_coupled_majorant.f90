@@ -38,6 +38,9 @@ program test_gs_coupled_majorant
     use milca_equilibrium_certificate, only: equilibrium_certificate_t, certify, &
         EQ_CLAIM_PRACTICAL
     implicit none
+    ! Static program variables: the internal procedures passed as arguments
+    ! then need no trampoline to reach them.
+    save
 
     real(dp), parameter :: pi = acos(-1.0_dp)
     real(dp), parameter :: currents(2) = [1.5e4_dp, -1.0e4_dp]

@@ -23,6 +23,9 @@ program test_eulerian_clebsch_3d
     use milca_gs_spline, only: gs_spline_extremum
     use solovev_label_fields
     implicit none
+    ! Static program variables: the internal procedures passed as arguments
+    ! then need no trampoline to reach them.
+    save
     integer, parameter :: degree = 2, levels = 2, nt = 3
     real(dp) :: amplitude = 0.05_dp, ridge = 1e-12_dp, label_amplitude, axis_offset = 2e-3_dp, wall_shift = 0
     integer :: max_steps = 12, extra_points = 8, base_cells = 0, component = 1

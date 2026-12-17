@@ -100,6 +100,9 @@ program gs_response_3d
     use milca_mhd_layer_n, only: layer_params_t, layer_scales, layer_delta_x => &
         layer_delta, layer_metrics, resistive_closure
     implicit none
+    ! Static program variables: the internal procedures passed as arguments
+    ! then need no trampoline to reach them.
+    save
     integer, parameter :: maxr = 32, maxp = 4
     real(dp), parameter :: pi = 3.14159265358979323846_dp
     real(dp), parameter :: mu0_l = 4.0e-7_dp*pi

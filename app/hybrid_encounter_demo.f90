@@ -19,6 +19,9 @@ program hybrid_encounter_demo
     use milca_hybrid_encounter, single_encounter => hybrid_encounter
     use milca_result_io, only: run_t, result_file_t
     implicit none
+    ! Static program variables: the internal procedures passed as arguments
+    ! then need no trampoline to reach them.
+    save
     real(dp), parameter :: pi = acos(-1.0_dp)
     real(dp), parameter :: blue(3) = [0.000_dp, 0.447_dp, 0.698_dp]
     real(dp), parameter :: verm(3) = [0.835_dp, 0.369_dp, 0.000_dp]

@@ -5,6 +5,9 @@ program test_gs_curved_convergence
     use milca_gs_majorant, only: gs_functional_majorant
     use fortfem_triangle_duffy_quadrature, only: triangle_duffy_quadrature
     implicit none
+    ! Static program variables: the internal procedures passed as arguments
+    ! then need no trampoline to reach them.
+    save
     real(dp), parameter :: r0 = 6.2_dp, f = 32.86_dp
     real(dp) :: a, level
     real(dp), parameter :: c = f/(12*r0**3)

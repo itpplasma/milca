@@ -18,6 +18,9 @@ program test_gs_fb_law_tangent
     use gs_coupling_fixture, only: build_state, build_coils, gp_r0, gp_a, gp_b
     use gs_fb_fixture, only: make_law, bump, bump_laplacian
     implicit none
+    ! Static program variables: the internal procedures passed as arguments
+    ! then need no trampoline to reach them.
+    save
 
     real(dp), parameter :: currents(2) = [1.5e4_dp, -1.0e4_dp]
     real(dp), parameter :: centre(2) = [gp_r0 + 0.02_dp, 0.03_dp]

@@ -53,6 +53,9 @@ program test_flux_map_3d
     use landreman_sections, only: section_oracle, section_exact_b, section_axis, &
         section_boundary_radius, section_fit_profiles, section_profiles
     implicit none
+    ! Static program variables: the internal procedures passed as arguments
+    ! then need no trampoline to reach them.
+    save
     real(dp), parameter :: pi = acos(-1.0_dp)
     integer :: degree = 2, levels = 0, nt = 0, failures = 0, level, tpoints = 2, extra = 4, first = 2
     integer :: profile_evaluations

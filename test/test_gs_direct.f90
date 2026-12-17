@@ -13,6 +13,9 @@ program test_gs_direct
         gs_timer_iterations, GS_T_JAC_CG, GS_T_JAC_GMRES, GS_T_PRECOND_CG, &
         GS_T_FACTOR, GS_T_DIRECT
     implicit none
+    ! Static program variables: the internal procedures passed as arguments
+    ! then need no trampoline to reach them.
+    save
     real(dp), parameter :: r0 = 6.2_dp, f = 32.86_dp
     real(dp), parameter :: c = f/(12*r0**3)
     real(dp) :: a, level
