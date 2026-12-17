@@ -4,12 +4,16 @@ module milca_gs_options
     ! operator and the Jacobi-CG solvers stay selectable for comparison:
     !   MILCA_GS_OPERATOR = csr (default) | element
     !   MILCA_GS_LINEAR   = direct (native default) | iterative
-    ! The variables are read once, on first use, outside parallel regions.
+    ! The variables are read once, on first use, outside parallel regions. An
+    ! invalid value keeps the default and is reported by gs_options_error, so
+    ! no solve can reach a stop through these switches.
     implicit none
     private
     public :: gs_use_csr, gs_use_direct, gs_set_options, gs_options_text
+    public :: gs_options_error
     logical :: initialised = .false.
     logical :: csr_on = .true., direct_on = .true.
+    character(64) :: invalid = ''
 contains
     subroutine read_environment()
         character(32) :: value
@@ -22,7 +26,7 @@ contains
             case ('csr'); csr_on = .true.
             case ('element'); csr_on = .false.
             case default
-                error stop 'MILCA_GS_OPERATOR must be csr (default) or element'
+                invalid = 'MILCA_GS_OPERATOR must be csr (default) or element'
             end select
         end if
         call get_environment_variable('MILCA_GS_LINEAR', value, length)
@@ -31,7 +35,7 @@ contains
             case ('direct'); direct_on = .true.
             case ('iterative'); direct_on = .false.
             case default
-                error stop 'MILCA_GS_LINEAR must be direct (default) or iterative'
+                invalid = 'MILCA_GS_LINEAR must be direct (default) or iterative'
             end select
         end if
     end subroutine
@@ -44,6 +48,13 @@ contains
     logical function gs_use_direct() result(on)
         call read_environment()
         on = direct_on
+    end function
+
+    function gs_options_error() result(text)
+        ! Empty when the environment switches are valid.
+        character(:), allocatable :: text
+        call read_environment()
+        text = trim(invalid)
     end function
 
     subroutine gs_set_options(csr, direct)
@@ -67,5 +78,6 @@ contains
         else
             text = text // ' linear=iterative'
         end if
+        if (len_trim(invalid) > 0) text = text // ' (' // trim(invalid) // ')'
     end function
 end module

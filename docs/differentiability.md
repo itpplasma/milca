@@ -129,6 +129,32 @@ are local to each one. A finite mixture of local Laplace approximations is an
 inference-layer construction, and no derivative of an artificial average
 equilibrium is required.
 
+## Operations for Python frameworks
+
+JAX, PyTorch and Warp call MILCA operations through the C contract
+`fortad.op.v1` of [fortad](https://github.com/lazy-fortran/fortad): value, JVP,
+VJP and a self-description, float64 arrays in Fortran order, the fortad status
+codes, no state kept between calls. MILCA builds without fortad. With
+`MILCA_BUILD_OPERATIONS=ON` the shared library `libmilca_operations` exports
+the operations, and the Python package `fortad` loads it.
+
+`milca_gs_solovev_fixed` (src/equilibrium/gs_solovev_operation.f90) is the
+fixed-boundary Solov'ev equilibrium with \(\mu_0=1\):
+
+\[
+A\psi=b(\theta),\qquad \theta=(p',FF',F_{\rm edge}),\qquad
+(\psi_s,R_a,Z_a,\psi_a,q_0)=G(\psi,\theta,x_s),
+\]
+
+with \(b\) linear in \((p',FF')\) and \(A\) the symmetric P2 stiffness after
+Dirichlet elimination. The tangent is one solve \(A\,\delta\psi=b(\delta\theta)\),
+the adjoint one solve with the same factor. At the axis \(x_a\),
+\(\delta x_a=-H^{-1}\nabla\delta\psi\), \(\delta\psi_a=\delta\psi(x_a)\) and
+\(\delta H=\nabla\nabla\delta\psi\) in an affine cell. The boundary contour is a
+fixed input: the mesh changes with it discontinuously, so it has no
+derivative. An axis on a mesh node or edge, or in a curved cell, and a sample
+point on a cell edge give code 4.
+
 ## Linear solves, roots and eigenproblems
 
 Do not differentiate through iterative solvers when the exact implicit rule is
