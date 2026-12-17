@@ -220,19 +220,14 @@ function(milca_layers_finalize)
         endforeach()
     endif()
     include(${CMAKE_SOURCE_DIR}/cmake/milca_test_labels.cmake)
-    # These libraries and the built executables of their class's tests need no
-    # heap trampoline runtime (#725).
+    # No library or executable of the build needs the heap trampoline runtime
+    # (#725).
     if(NOT MILCA_OPERATIONS_TREE AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
-        foreach(class mhd quantum classical continuum)
-            add_test(NAME ${class}_without_trampolines
-                COMMAND ${CMAKE_COMMAND} -DFILES=$<TARGET_FILE:milca_${class}>
-                    -DLABEL=${class} -DCTEST=${CMAKE_CTEST_COMMAND}
-                    -DBUILD_DIR=${CMAKE_BINARY_DIR}
-                    -DNM=${CMAKE_NM} -DREADELF=${CMAKE_READELF}
-                    -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_operations_library.cmake)
-            milca_test_labels(${class}_without_trampolines fast CLASSES ${class}
-                TARGETS milca_${class})
-        endforeach()
+        add_test(NAME build_without_trampolines
+            COMMAND ${CMAKE_COMMAND} -DALL=ON -DBUILD_DIR=${CMAKE_BINARY_DIR}
+                -DNM=${CMAKE_NM} -DREADELF=${CMAKE_READELF}
+                -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_operations_library.cmake)
+        milca_test_labels(build_without_trampolines fast CLASSES ${MILCA_TEST_CLASSES})
     endif()
     foreach(class IN LISTS MILCA_TEST_CLASSES)
         get_property(check_targets GLOBAL PROPERTY MILCA_CHECK_TARGETS_${class})

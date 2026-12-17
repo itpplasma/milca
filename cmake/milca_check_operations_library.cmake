@@ -5,7 +5,28 @@
 # executables must also not need an executable stack.
 # With LABEL, also every file of BUILD_DIR that a test with that label runs
 # (its executables), as listed by CTEST; files not built are skipped.
+# With ALL, every static archive, shared library and ELF executable in
+# BUILD_DIR, the dependencies' included.
 string(REPLACE "|" ";" files "${FILES}")
+if(ALL)
+    file(GLOB_RECURSE candidates LIST_DIRECTORIES false "${BUILD_DIR}/*")
+    foreach(file IN LISTS candidates)
+        get_filename_component(name "${file}" NAME)
+        if(file MATCHES "/_deps/[^/]+-src/")
+            continue()
+        elseif(name MATCHES "\\.a$")
+            list(APPEND files "${file}")
+        elseif(name MATCHES "\\.so(\\.[0-9.]+)?$" OR NOT name MATCHES "\\.")
+            # Executables have no extension on Linux.
+            file(READ "${file}" magic LIMIT 4 HEX)
+            if(magic STREQUAL "7f454c46")
+                list(APPEND files "${file}")
+            endif()
+        endif()
+    endforeach()
+    list(LENGTH files count)
+    message(STATUS "${count} libraries and executables")
+endif()
 if(LABEL)
     execute_process(COMMAND "${CTEST}" -N -L "^${LABEL}$" --show-only=json-v1
         WORKING_DIRECTORY "${BUILD_DIR}" OUTPUT_VARIABLE listing RESULT_VARIABLE result)

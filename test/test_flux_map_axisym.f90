@@ -40,6 +40,9 @@ program test_flux_map_axisym
         flux_map_solve
     use solovev_label_fields
     implicit none
+    ! Static program variables: the internal procedures passed as arguments
+    ! then need no trampoline to reach them.
+    save
     integer, parameter :: levels = 3, cells(levels) = [2, 4, 8]
     integer :: degree = 2
     real(dp), parameter :: scales(3) = [1.0_dp, 10.0_dp, 100.0_dp]

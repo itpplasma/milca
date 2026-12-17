@@ -33,6 +33,9 @@ program test_gs_fb_manufactured
     use milca_equilibrium_state, only: equilibrium_state_t
     use milca_gs_equilibrium, only: gs_equilibrium
     implicit none
+    ! Static program variables: the internal procedures passed as arguments
+    ! then need no trampoline to reach them.
+    save
     type :: psi_case_state_t
         type(gs_state_t) :: gs
         type(gs_fb_system_t) :: system

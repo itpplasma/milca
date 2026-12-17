@@ -41,6 +41,9 @@ program test_flux_map_qa
     use milca_nested_oracles, only: NESTED_SHEARED
     use landreman_sections, only: section_oracle, section_exact_b
     implicit none
+    ! Static program variables: the internal procedures passed as arguments
+    ! then need no trampoline to reach them.
+    save
     real(dp), parameter :: pi = acos(-1.0_dp)
     integer, parameter :: nout = 64, nray = 128, max_stages = 8
     integer :: nsamples = 256

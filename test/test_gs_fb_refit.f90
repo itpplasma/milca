@@ -27,6 +27,9 @@ program test_gs_fb_refit
                                    gp_a, gp_b, gc_a, gc_b
     use gs_fb_fixture, only: make_law, bump, bump_laplacian, smooth_direction
     implicit none
+    ! Static program variables: the internal procedures passed as arguments
+    ! then need no trampoline to reach them.
+    save
 
     real(dp), parameter :: currents(2) = [1.5e4_dp, -1.0e4_dp]
     real(dp), parameter :: centre(2) = [gp_r0 + 0.02_dp, 0.03_dp]

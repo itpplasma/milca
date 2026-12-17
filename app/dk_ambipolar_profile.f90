@@ -31,6 +31,9 @@ program dk_ambipolar_profile
     use milca_dk_ambipolar, only: ambipolar_surface_t, ambipolar_point_t, ambipolar_root_t, &
         ambipolar_current, ambipolar_roots, ambipolar_select, AMBIPOLAR_OK
     implicit none
+    ! Static program variables: the internal procedures passed as arguments
+    ! then need no trampoline to reach them.
+    save
     real(dp), parameter :: qe = 1.602176634e-19_dp, me = 9.1093837015e-31_dp
     character(1024) :: boozer_file = '', profile_file = '', path
     real(dp) :: minor_radius = 0, x_max = 5, ion_mass = 1.67262192369e-27_dp, ion_z = 1, &
