@@ -15,6 +15,11 @@ option(MILCA_OPERATIONS_TREE "Internal: this is the PIC tree of the operations" 
 mark_as_advanced(MILCA_OPERATIONS_TREE)
 if(MILCA_OPERATIONS_TREE)
     set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+    # Sections per procedure, so the library keeps only what its entry points
+    # reach (cmake/milca_operations.cmake).
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        add_compile_options(-ffunction-sections -fdata-sections)
+    endif()
 endif()
 # Release builds take the fastest code for the host: its vector units and the
 # fast-math reassociation, except finite-math-only, which would remove the

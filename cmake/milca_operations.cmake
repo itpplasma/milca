@@ -13,6 +13,16 @@ if(MILCA_OPERATIONS_TREE)
     # All equilibrium objects, so that every entry point is exported.
     add_library(milca_operations SHARED $<TARGET_OBJECTS:milca_equilibrium>)
     target_link_libraries(milca_operations PRIVATE milca_equilibrium)
+    # Export the operation entry points only and drop the code they do not
+    # reach. Internal procedures passed as callbacks elsewhere in MILCA create
+    # heap trampolines, whose GCC 14 runtime symbols an older libgcc_s already
+    # loaded into a Python process cannot resolve.
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        target_link_options(milca_operations PRIVATE -Wl,--gc-sections
+            -Wl,--version-script=${CMAKE_SOURCE_DIR}/cmake/milca_operations.map)
+        set_property(TARGET milca_operations APPEND PROPERTY LINK_DEPENDS
+            ${CMAKE_SOURCE_DIR}/cmake/milca_operations.map)
+    endif()
 elseif(MILCA_BUILD_OPERATIONS)
     # Configure this project again with position-independent code and build
     # only the operations library there, from the same dependency sources.
@@ -46,6 +56,16 @@ elseif(MILCA_BUILD_OPERATIONS)
         BUILD_BYPRODUCTS ${MILCA_OPERATIONS_LIBRARY}
         INSTALL_COMMAND ""
         USES_TERMINAL_BUILD ON)
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        # The library loads into any process: no heap trampolines and no
+        # executable stack.
+        add_test(NAME equilibrium_operations_library_loadable
+            COMMAND ${CMAKE_COMMAND} -DLIBRARY=${MILCA_OPERATIONS_LIBRARY}
+                -DNM=${CMAKE_NM} -DREADELF=${CMAKE_READELF}
+                -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_operations_library.cmake)
+        milca_test_labels(equilibrium_operations_library_loadable fast
+            CLASSES equilibrium TARGETS milca_operations)
+    endif()
     if(Python3_FOUND)
         # Exit code 77: fortad, NumPy, JAX, PyTorch or Warp is missing.
         add_test(NAME equilibrium_gs_solovev_operation_python
