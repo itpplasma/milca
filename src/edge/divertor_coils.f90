@@ -8,7 +8,7 @@
 !> psi(p) - psi(q).
 module milca_edge_divertor_coils
     use, intrinsic :: iso_fortran_env, only: dp => real64
-    use fortnum_linalg, only: dense_solve
+    use fortnum_lapack_svd, only: fortnum_dgesvd
     use milca_edge_solovev, only: edge_solovev_t, solovev_jet, solovev_null, SOLOVEV_OK, &
         SOLOVEV_NO_ROOT, SOLOVEV_SINGULAR
     implicit none
@@ -86,11 +86,14 @@ contains
         type(coil_condition_t), intent(in) :: cond(:)
         real(dp), intent(in) :: lambda, xs(2)
         integer, intent(out) :: status
-        real(dp), allocatable :: a(:, :), b(:), s(:), m(:, :), rhs(:), w(:)
+        real(dp), allocatable :: a(:, :), b(:), s(:), w(:), sigma(:), u(:, :), vt(:, :), &
+            work(:)
         real(dp) :: ax(2), jet(6), q(2), pmin
-        integer :: i, k, n, st
+        integer :: i, k, n, r, st
         n = size(sv%coil, 2)
-        allocate (a(size(cond), n), b(size(cond)), s(size(cond)), m(n, n), rhs(n), w(n))
+        r = min(size(cond), n)
+        allocate (a(size(cond), n), b(size(cond)), s(size(cond)), w(n), sigma(r), &
+            u(size(cond), r), vt(r, n), work(max(1, 5*(size(cond) + n)**2)))
         sv%coil(3, :) = 0
         do i = 1, size(cond)
             s(i) = functional(cond(i))
@@ -103,14 +106,16 @@ contains
                 a(i, k) = cond(i)%weight*(functional(cond(i)) - s(i))
             end do
         end do
-        m = matmul(transpose(a), a)
-        do k = 1, n
-            m(k, k) = m(k, k) + lambda
-        end do
-        rhs = matmul(transpose(a), b)
+        ! Tikhonov, min |A w - b|^2 + lambda |w|^2, from the SVD of A. The
+        ! normal equations would square the condition number: their rounding
+        ! error, eps |A|^2, exceeds lambda when there are more coils than
+        ! conditions, and the null-space currents became rounding noise that
+        ! differs between platforms.
         status = SOLOVEV_SINGULAR
-        call dense_solve(m, rhs, w, st)
+        call fortnum_dgesvd('S', 'S', size(cond), n, a, size(cond), sigma, u, size(cond), &
+            vt, r, work, size(work), st)
         if (st /= 0) return
+        w = matmul(transpose(vt), sigma/(sigma**2 + lambda)*matmul(transpose(u), b))
         sv%coil(3, :) = w
         ! the axis is the lowest psi near the old one (an O-point)
         status = SOLOVEV_NO_ROOT
