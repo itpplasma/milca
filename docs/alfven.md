@@ -102,9 +102,59 @@ frequency, residual, dominant harmonic and its peak, optionally the profiles.
 Element orders 1, 2 and 3 converge as `h^2`, `h^4` and `h^6` in the TAE
 frequency.
 
+## Orbit spectrum (stage A2)
+
+Thin guiding-centre orbits on one surface of an axisymmetric Boozer field,
+with `lambda = eta B`, `v_par = sigma v sqrt(1 - eta B)`, `q = 1/iota` and a
+perturbation `delta B = Re(dB_n(theta) e^{i n phi_B})`:
+
+```
+theta_dot = v_par iota B/(G + iota I),                                                      (8)
+Omega_tB = (m v^2/(Z e)) q/(2 psi' B) (-(2 - eta B) dB/ds
+           + 2 (1 - eta B) iota B/(G + iota I) (dI/ds + q dG/ds + G dq/ds)),                (9)
+H_mb = <(m v^2/2) (2 - eta B) (dB_n/B) e^{i n q theta(t)} e^{-i k omega_theta t}>_orbit,   (10)
+R = k omega_theta + n (Omega_tE + <Omega_tB>),  k = mb (trapped), mb + n q (passing),      (11)
+```
+
+with `omega_theta = 2 pi/tau` (signed for passing orbits), `<>` the time
+average over one bounce or transit and `Omega_tE` the E x B rotation. At
+`omega = 0` the collisionless resonant torque on a Maxwellian is
+
+```
+dT/ds = sgn(psi' iota) pi^3 n^2/(Z e) sum_mb int deta sum_{R(v) = 0}
+        v^3 tau |H_mb|^2 f0(v) (A1 + A2 u^2)/|dR/dv|,                                         (12)
+A1 = n'/n + Z e Phi'/T - 3 T'/(2 T),  A2 = T'/T,  Phi' = -Omega_tE iota psi',  u = v/v_th,
+```
+
+from `dP_phi/dt = -(pi n/2) int dGamma delta(R) |H_mb|^2 n dF/dp_phi` and the
+thin-orbit phase-space volume `2 pi^2 v^3 |psi' iota| tau dv deta ds`. `R`
+is quadratic in `v` at fixed `eta`, so the roots are exact. Each orbit leg is
+a composite Chebyshev rule whose panels shrink towards the slow passage over
+the maximum of `B`, and `eta - 1/B_max = span e^{-y}` is integrated in `y`
+by adaptive Gauss-Kronrod, which resolves the logarithmic slow-down at the
+trapped-passing boundary ([orbit_spectrum.f90](../src/mhd/orbit_spectrum.f90)).
+`orbit_spectrum INPUT` prints the torque per harmonic and orbit class or the
+orbit data of given `(class, eta)`.
+
+| check | case | result |
+|---|---|---|
+| constant `B` | passing orbits, `m = 0` perturbation | `v tau = 2 pi (G + iota I)/(|iota| B sqrt(1 - eta B))` and `H_mb = delta_mb0 (2 - eta B) dB_n/B` to 1e-10 (CTest `orbit_spectrum_limits`) |
+| `B = B0 (1 - eps cos theta)` | deeply trapped orbits | `omega_b -> v (iota B_min/G) sqrt(eta B0 eps/2)`, converging with the bounce amplitude |
+| NEO-RT [7] golden-record case | AUG-like deuterium, `s = 0.5`, `|n| = 2` perturbation file | 400 resonances of NEO-RT's ledger: `omega_theta` and `tau` median below 1e-6, at most 1.3e-3, `|H_mb|^2` median 1e-6, at most 1.2e-4. Torque per harmonic within 4e-4 of NEO-RT at 8192 speeds, total -0.21490 against -0.21494 N m. NEO-RT's default 512 speeds miss two passing harmonics by 0.4 and 1.3 % |
+
+MILCA turns the file's left-handed chart around (`phi -> -phi`), so its
+harmonic `mb` is NEO-RT's `-mb`, its co-passing orbits are NEO-RT's
+counter-passing ones and the torque changes sign. MILCA reproduces NEO-RT
+only with the perturbation's `n` mirrored: NEO-RT reads the harmonics as
+`e^{i(m theta + n phi)}` where the file convention, and MILCA, use
+`m theta - n phi`. Which of the two the golden-record file was written in is
+open.
+
 ## Next
 
-The orbit-spectrum response of stage A2 on the ITPA TAE.
+Stage A2 at `omega = omega_A`: `H_mb` of the eigenmode fields of the ITPA TAE
+on finite-width orbits ([boozer_orbit.f90](../src/equilibrium/boozer_orbit.f90)),
+`delta W_k`, `omega_r` and `gamma`.
 
 ## Sources
 
@@ -122,6 +172,10 @@ The orbit-spectrum response of stage A2 on the ITPA TAE.
 6. A. Könies et al., Nucl. Fusion 58, 126027 (2018), doi:10.1088/1741-4326/aae4e6,
    VMEC input from uwplasma/fax `examples/data/input.ITPA_Konies2018` (MIT),
    run at `ns = 201`.
+7. NEO-RT, itpplasma/NEO-RT (MIT) d271dc8aadd8de1b22da518c748c972a44580948,
+   test case `test/golden_record` with `vsteps = 512` and 8192; C. G. Albert,
+   M. F. Heyn, G. Kapper, S. V. Kasilov, W. Kernbichler and A. F. Martitsch,
+   Phys. Plasmas 23, 082515 (2016), doi:10.1063/1.4961084.
 
 Comparators [R7] STELLGAP and [R8] FAX, released as ALFVEX since 2.0, as
 listed in [stability.md](stability.md#sources).
