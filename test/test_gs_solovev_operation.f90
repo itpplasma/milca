@@ -66,37 +66,77 @@ program test_gs_solovev_operation
 contains
 
     subroutine check_q_convergence()
-        ! The fitted axis against the exact one under refinement: R_a and Z_a
-        ! relative to the minor radius eps, psi_a and q0 relative.
+        ! The fitted axis against the exact one under refinement, nb = 64 to 512,
+        ! on four boundary samplings shifted by a quarter segment each: R_a and
+        ! Z_a relative to the minor radius eps, psi_a and q0 relative. Each nb
+        ! meshes the domain anew, so a single refinement step scatters; the
+        ! order is fitted over all levels and samplings.
+        ! Design orders with patch radius r ~ h^(3/5): a quartic fit has value
+        ! error O(r^5 + h^3) = O(h^3) for psi_a, gradient error
+        ! O(r^4 + h^3/r) = O(h^(12/5)) for the axis position and Hessian error
+        ! O(r^3 + h^3/r^2) = O(h^(9/5)) for q0 (mls_prepare).
+        ! Margins are twice the standard error of the pooled fit measured on
+        ! macOS. The bound C h^p with C from the coarsest level fails
+        ! an error plateau by 2^(3p) at nb = 512.
+        integer, parameter :: nlev = 4, noff = 4
+        real(dp), parameter :: design(4) = [2.4_dp, 2.4_dp, 3.0_dp, 1.8_dp]
+        real(dp), parameter :: margin(4) = [0.7_dp, 0.7_dp, 0.5_dp, 0.4_dp]
+        real(dp), parameter :: factor = 2
+        character(5), parameter :: label(4) = ['R_a  ', 'Z_a  ', 'psi_a', 'q0   ']
         real(dp), allocatable :: fine(:, :)
-        real(dp) :: error(4, 4), order(4, 3)
-        integer :: level, n, j
-        do level = 1, 4
-            n = nb*2**(level - 1)
-            allocate (fine(2, n))
-            do j = 1, n
-                call cf_surface(model, 2*pi*(j - 1)/n, 0.0_dp, fine(:, j), radius, &
-                    slope)
+        real(dp) :: error(4, nlev, noff), x(nlev*noff), order(4), bound
+        integer :: level, n, j, o, i
+        do o = 1, noff
+            do level = 1, nlev
+                n = nb*2**(level - 1)
+                allocate (fine(2, n))
+                do j = 1, n
+                    call cf_surface(model, 2*pi*(j - 1 + (o - 1)/4.0_dp)/n, 0.0_dp, &
+                        fine(:, j), radius, slope)
+                end do
+                call gs_solovev_value(fine, theta, points, psi_s, axis, status, message)
+                if (status /= OP_OK) error stop 'value status (refinement)'
+                error(:, level, o) = [abs(axis(1) - model%axis)/model%eps, &
+                    abs(axis(2))/model%eps, abs(axis(3)/model%psi_axis - 1), &
+                    abs(axis(4)/q_exact - 1)]
+                deallocate (fine)
             end do
-            call gs_solovev_value(fine, theta, points, psi_s, axis, status, message)
-            if (status /= OP_OK) error stop 'value status (refinement)'
-            error(:, level) = [abs(axis(1) - model%axis)/model%eps, &
-                abs(axis(2))/model%eps, abs(axis(3)/model%psi_axis - 1), &
-                abs(axis(4)/q_exact - 1)]
-            deallocate (fine)
         end do
-        order = log(error(:, :3)/error(:, 2:))/log(2.0_dp)
-        print '(a)', '[V] nb=64,128,256,512 errors and observed orders:'
-        print '(a,4es11.3,3f7.2)', '[V]   R_a  ', error(1, :), order(1, :)
-        print '(a,4es11.3,3f7.2)', '[V]   Z_a  ', error(2, :), order(2, :)
-        print '(a,4es11.3,3f7.2)', '[V]   psi_a', error(3, :), order(3, :)
-        print '(a,4es11.3,3f7.2)', '[V]   q0   ', error(4, :), order(4, :)
-        if (any(order(4, :) < 2) .or. error(4, 4) > 2.0e-7_dp) &
-            error stop 'q0 convergence'
-        if (any(error(1:2, 4) > 1.0e-7_dp) .or. error(3, 4) > 1.0e-8_dp) &
-            error stop 'axis convergence'
+        ! Least-squares slope of log2(error) against -log2(nb/64).
+        x = [((-(level - 1.0_dp), level=1, nlev), o=1, noff)]
+        do i = 1, 4
+            order(i) = slope_fit(x, log(reshape(error(i, :, :), [nlev*noff]))/log(2.0_dp))
+        end do
+        print '(a)', '[V] nb=64,128,256,512 errors on four samplings, fitted order:'
+        do i = 1, 4
+            do o = 1, noff
+                print '(a,a,i2,4es11.3)', '[V]   ', label(i), o, error(i, :, o)
+            end do
+            print '(a,a,a,f6.2,a,f4.1,a,f4.1)', '[V]   ', label(i), ' order ', &
+                order(i), ', design ', design(i), ', margin ', margin(i)
+        end do
+        do i = 1, 4
+            if (order(i) < design(i) - margin(i)) then
+                print '(a)', label(i)
+                error stop 'fitted order below the design order'
+            end if
+            do level = 1, nlev
+                bound = factor*maxval(error(i, 1, :))*2.0_dp**(-design(i)*(level - 1))
+                if (any(error(i, level, :) > bound)) then
+                    print '(a,i2)', label(i), level
+                    error stop 'error above C h^p from the coarsest level'
+                end if
+            end do
+        end do
         call gs_solovev_value(contour, theta, points, psi_s, axis, status, message)
     end subroutine check_q_convergence
+
+    pure real(dp) function slope_fit(x, y) result(p)
+        real(dp), intent(in) :: x(:), y(:)
+        real(dp) :: mx, my
+        mx = sum(x)/size(x); my = sum(y)/size(y)
+        p = sum((x - mx)*(y - my))/sum((x - mx)**2)
+    end function slope_fit
 
     subroutine check_linearity()
         real(dp) :: dtheta(3), psi_p(ns), axis_p(4), dpsi_s(ns), daxis(4), error
