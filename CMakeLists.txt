@@ -8,7 +8,7 @@ project(milca LANGUAGES Fortran C)
 # The operations library (cmake/milca_operations.cmake) is a shared library, so
 # every static library linked into it needs position-independent code.
 option(MILCA_BUILD_OPERATIONS
-    "Shared library of operations for JAX, PyTorch and Warp (fortad.op.v1)" OFF)
+    "Shared library of operations for JAX, PyTorch and Warp (fortad.op.v1)" ON)
 if(MILCA_BUILD_OPERATIONS)
     set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 endif()

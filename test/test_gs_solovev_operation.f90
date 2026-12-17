@@ -50,21 +50,44 @@ program test_gs_solovev_operation
         abs(axis(3)/model%psi_axis - 1), abs(axis(4)/q_exact - 1)]
     print '(a,4es11.3)', '[V] value vs Cerfon-Freidberg: psi_s, x_a, psi_a, q0 = ', &
         errors
-    ! q0 uses the cellwise constant Hessian of the P2 flux, an O(h) error
-    ! with a constant that changes with the axis cell (1.0%, 1.4% and 0.55%
-    ! at nb = 64, 128, 256).
-    if (any(errors(:3) > 1.0e-3_dp) .or. errors(4) > 2.0e-2_dp) &
-        error stop 'value against Cerfon-Freidberg'
+    if (any(errors > 1.0e-3_dp)) error stop 'value against Cerfon-Freidberg'
 
+    call check_q_convergence()
     call check_linearity()
     call check_differences()
     call check_adjoint()
     call check_errors()
     call check_c_entry()
     call check_edge_axis()
+    call check_edge_point()
+    call check_node_axis()
     print '(a)', 'PASS'
 
 contains
+
+    subroutine check_q_convergence()
+        ! q0 of the recovered Hessian against the exact q0 under refinement.
+        real(dp), allocatable :: fine(:, :)
+        real(dp) :: error(4), order(3)
+        integer :: level, n, j
+        do level = 1, 4
+            n = nb*2**(level - 1)
+            allocate (fine(2, n))
+            do j = 1, n
+                call cf_surface(model, 2*pi*(j - 1)/n, 0.0_dp, fine(:, j), radius, &
+                    slope)
+            end do
+            call gs_solovev_value(fine, theta, points, psi_s, axis, status, message)
+            if (status /= OP_OK) error stop 'value status (refinement)'
+            error(level) = abs(axis(4)/q_exact - 1)
+            deallocate (fine)
+        end do
+        order = log(error(:3)/error(2:))/log(2.0_dp)
+        print '(a,4es11.3)', '[V] q0 relative error nb=64,128,256,512: ', error
+        print '(a,3f7.2)', '[V] observed orders: ', order
+        if (any(order < 2) .or. error(4) > 2.0e-7_dp) error stop 'q0 convergence'
+        call gs_solovev_value(contour, theta, points, psi_s, axis, status, message)
+    end subroutine check_q_convergence
 
     subroutine check_linearity()
         real(dp) :: dtheta(3), psi_p(ns), axis_p(4), dpsi_s(ns), daxis(4), error
@@ -266,6 +289,71 @@ contains
         if (status /= OP_OK) error stop 'edge axis value'
         call gs_release(state)
     end subroutine check_edge_axis
+
+    subroutine check_edge_point()
+        ! A sample on a mesh vertex lies on cell edges, where psi has no
+        ! gradient: code 4 for a point tangent and for the whole VJP.
+        real(dp) :: moved(2, ns), dpoints(2, ns), zero_c(2, nb), dpsi_s(ns), daxis(4)
+        real(dp) :: bc(2, nb), bt(3), bp(2, ns), perimeter, h
+        integer :: stat, j
+        perimeter = sum(norm2(contour - cshift(contour, 1, dim=2), dim=1))
+        h = perimeter/nb
+        call initialize_gs(state, contour, h*h/2, stat, element_order=2, curved=.true.)
+        if (stat /= 0) error stop 'mesh'
+        moved = points
+        do j = 1, size(state%points, 2)
+            if (.not. state%boundary(j) .and. any(state%triangles(1:3, :) == j)) exit
+        end do
+        moved(:, 1) = state%points(:, j)
+        call gs_release(state)
+        zero_c = 0; dpoints = 0; dpoints(1, 1) = 1
+        call gs_solovev_jvp(contour, theta, moved, zero_c, [0.0_dp, 0.0_dp, 0.0_dp], &
+            dpoints, psi_s, axis, dpsi_s, daxis, status, message)
+        print '(a,i0,2a)', '[V] point on a vertex, point tangent: status ', status, &
+            ' ', trim(message)
+        if (status /= OP_DERIVATIVE_UNAVAILABLE) error stop 'edge point JVP'
+        call gs_solovev_vjp(contour, theta, moved, psi_s, [0.0_dp, 0.0_dp, 0.0_dp, &
+            1.0_dp], bc, bt, bp, status, message)
+        if (status /= OP_DERIVATIVE_UNAVAILABLE) error stop 'edge point VJP'
+        call gs_solovev_value(contour, theta, moved, psi_s, axis, status, message)
+        if (status /= OP_OK) error stop 'edge point value'
+    end subroutine check_edge_point
+
+    subroutine check_node_axis()
+        ! A coarse thin ellipse puts the flux minimum on a mesh node (P2 cells
+        ! along its boundary cannot hold a strict interior minimum).
+        integer, parameter :: n = 18
+        real(dp) :: ellipse(2, n), h, t, x(2), psi_a, hessian(2, 2), zero_c(2, n)
+        real(dp) :: dpsi_s(1), daxis(4), probe(2, 1), sample(1)
+        integer :: j, cell, entity, stat
+        do j = 1, n
+            ellipse(:, j) = [2 + cos(2*pi*(j - 1)/n), 0.1_dp*sin(2*pi*(j - 1)/n)]
+        end do
+        h = sum(norm2(ellipse - cshift(ellipse, 1, dim=2), dim=1))/n
+        call initialize_gs(state, ellipse, h*h/2, stat, element_order=2, curved=.true.)
+        if (stat /= 0) error stop 'ellipse mesh'
+        entity = 0
+        do j = 0, 150
+            t = -5 + 0.1_dp*j
+            state%psi = 0
+            call solve_gs(state, 1.0_dp, -(1 - t), -t, stat)
+            if (stat /= 0) cycle
+            call gs_axis_candidate(state, x, psi_a, hessian, cell, stat, entity)
+            if (stat == 0 .and. entity == 1) exit
+        end do
+        call gs_release(state)
+        print '(a,i0,a,f6.2)', '[V] thin ellipse: axis on mesh entity ', entity, &
+            ' at t=', t
+        if (entity /= 1) error stop 'no node axis found'
+        probe(:, 1) = [2.0_dp, 0.03_dp]
+        zero_c = 0
+        call gs_solovev_jvp(ellipse, [-(1 - t), -t, 1.0_dp], probe, zero_c, &
+            [1.0_dp, 0.0_dp, 0.0_dp], 0*probe, sample, axis, dpsi_s, daxis, status, &
+            message)
+        print '(a,i0,2a)', '[V] node axis JVP: status ', status, ' ', trim(message)
+        if (status /= OP_DERIVATIVE_UNAVAILABLE) error stop 'node axis JVP'
+        if (norm2(axis(1:2) - x) > 0) error stop 'node axis position'
+    end subroutine check_node_axis
 
     subroutine axis_cell(t, cell, entity)
         real(dp), intent(in) :: t

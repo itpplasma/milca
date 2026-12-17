@@ -11,13 +11,18 @@ module milca_gs_solovev_operation
     !! The discrete flux is psi = A^-1 b(theta) with b linear in (p', FF'), so
     !! dpsi = A^-1 b(dtheta) exactly, and the VJP is one solve with the same
     !! symmetric A. The axis is the interior flux minimum x_a of one cell:
-    !! dpsi_a = dpsi(x_a), dx_a = -H^-1 grad dpsi(x_a), dH = hess dpsi(x_a)
-    !! (exact for an affine P2 cell), F_a^2 = F_edge^2 + 2 FF' psi_a and q0 from
-    !! the generated leaf gs_smooth_axis_q. A sample moves with grad psi of its
-    !! cell. The contour is a fixed input (`fixed contour`): the mesh depends
-    !! on it discontinuously, so no derivative is offered. An axis on a mesh
-    !! node or edge or in a curved cell, a point on a cell edge and a nonzero
-    !! contour tangent give code 4.
+    !! dpsi_a = dpsi(x_a) and dx_a = -H_h^-1 grad dpsi(x_a), with H_h the
+    !! Hessian of the discrete flux there. q0 = F*/(R* sqrt(det H*)) (generated
+    !! leaf gs_smooth_axis_q) is taken at the stationary point x* of a moving
+    !! least-squares quartic fit of the nodal flux (`mls_t`), with H* and
+    !! psi* of the fit there and F*^2 = F_edge^2 + 2 FF' psi*: the cellwise
+    !! P2 Hessian and the discrete axis position both converge erratically.
+    !! A sample moves with grad psi of its cell. The contour is a fixed input
+    !! (`fixed contour`): the mesh depends on it discontinuously, so no
+    !! derivative is offered. An axis on a mesh node or edge, a point on a
+    !! cell edge and a nonzero contour tangent give code 4. A cell with a
+    !! boundary edge never holds the axis: psi = lambda m there (lambda
+    !! vanishing on the edge, m affine), whose Hessian has det <= 0.
     !!
     !! Status codes are fortad's: 0 ok, 1 invalid input, 2 not converged,
     !! 3 singular, 4 derivative unavailable, 5 internal. Each call builds and
@@ -43,7 +48,23 @@ module milca_gs_solovev_operation
         OP_NOT_CONVERGED = 2, OP_SINGULAR = 3, OP_DERIVATIVE_UNAVAILABLE = 4, &
         OP_INTERNAL = 5
     integer, parameter :: max_boundary = 4096
+    ! Monomials up to degree 4 in (x - x_a)/radius.
+    integer, parameter :: n_mono = 15
+    integer, parameter :: mono(2, n_mono) = reshape([0, 0, 1, 0, 0, 1, 2, 0, 1, 1, &
+        0, 2, 3, 0, 2, 1, 1, 2, 0, 3, 4, 0, 3, 1, 2, 2, 1, 3, 0, 4], [2, n_mono])
+
+    ! Weighted least-squares quartic q of the nodal flux around the axis x_a,
+    ! weights (1 - |x_j - x_a|^2/radius^2)^3. Its coefficients a = G psi(nodes)
+    ! are linear in the flux, and q depends smoothly on x_a because a node
+    ! enters the patch with zero weight.
+    type :: mls_t
+        real(dp) :: radius = 0
+        integer, allocatable :: nodes(:)
+        real(dp), allocatable :: g(:, :), basis(:, :), dweight(:, :), inverse(:, :)
+    end type mls_t
     character(*), parameter :: name = 'milca_gs_solovev_fixed'
+    ! Patch radius in units of r0 (h/r0)^(3/5).
+    real(dp), parameter :: mls_scale = 2.0_dp
 
     ! One solved case: mesh, flux, sample interpolation and axis jet.
     type :: solved_t
@@ -57,6 +78,12 @@ module milca_gs_solovev_operation
         logical :: smooth = .false.
         logical :: points_smooth = .true.
         character(128) :: why = ''
+        type(mls_t) :: mls
+        ! Recovered axis x*: fit coefficients a, their change da(:, i) with
+        ! the patch centre x*(i) at fixed flux, the Jacobian k of the fit
+        ! gradient at x*, the Hessian H* and its derivative dh(:, i) in x*(i).
+        real(dp) :: star(2) = 0, coef(n_mono) = 0, da(n_mono, 2) = 0
+        real(dp) :: k(2, 2) = 0, recovered(3) = 0, dh(3, 2) = 0
     end type solved_t
 
 contains
@@ -85,7 +112,7 @@ contains
         character(*), intent(out) :: message
         type(solved_t) :: s
         real(dp), allocatable :: rhs(:), dpsi(:)
-        real(dp) :: jet(6), dx(2), dh(2, 2), df, dq
+        real(dp) :: jet(3), dx(2), dh(3), df, dq, a(n_mono), dstar(2), dpsi_star
         psi_s = 0; axis = 0; dpsi_s = 0; daxis = 0
         call solve(contour, theta, points, s, status, message)
         if (status /= OP_OK) then
@@ -120,11 +147,14 @@ contains
         dpsi_s = samples(s, dpsi) + sum(flux_gradients(s)*dpoints, dim=1)
         jet = axis_jet(s, dpsi)
         dx = -solve2(s%hessian, jet(2:3))
-        dh = reshape([jet(4), jet(5), jet(5), jet(6)], [2, 2])
-        df = (theta(3)*dtheta(3) + dtheta(2)*s%axis(3) + theta(2)*jet(1))/s%f_axis
-        call gs_smooth_axis_q_jvp(s%axis(1), s%f_axis, s%hessian(1, 1), &
-            s%hessian(1, 2), s%hessian(2, 2), dx(1), df, dh(1, 1), dh(1, 2), &
-            dh(2, 2), dq)
+        ! Recovered axis: grad fit(x*) = 0 gives dx* = -k^-1 grad fit(dpsi).
+        a = matmul(s%mls%g, dpsi(s%mls%nodes))
+        dstar = -solve2(s%k, a(2:3)/s%mls%radius)
+        dpsi_star = a(1) + dot_product(s%da(1, :), dstar)
+        dh = [2*a(4), a(5), 2*a(6)]/s%mls%radius**2 + matmul(s%dh, dstar)
+        df = (theta(3)*dtheta(3) + dtheta(2)*s%coef(1) + theta(2)*dpsi_star)/s%f_axis
+        call gs_smooth_axis_q_jvp(s%star(1), s%f_axis, s%recovered(1), &
+            s%recovered(2), s%recovered(3), dstar(1), df, dh(1), dh(2), dh(3), dq)
         daxis = [dx(1), dx(2), jet(1), dq]
         call gs_release(s%state)
     end subroutine gs_solovev_jvp
@@ -138,7 +168,8 @@ contains
         character(*), intent(out) :: message
         type(solved_t) :: s
         real(dp), allocatable :: source(:), lambda(:), basis(:)
-        real(dp) :: gx(2), gr, gf, gh(3), bx(2), bpsi_a, w(2)
+        real(dp) :: gx(2), gr, gf, gh(3), bx(2), bpsi_a, w(2), bstar(2), y(2)
+        real(dp) :: bpsi_star
         integer :: j, node
         ! The fixed contour has no derivative. Its slot is not one, and fortad
         ! never returns it.
@@ -164,21 +195,27 @@ contains
                 source(s%state%triangles(:, s%cell(j))) + bpsi_s(j)*s%shape(:, j)
         end do
         bpoints = flux_gradients(s)*spread(bpsi_s, 1, 2)
-        ! Reverse of q0 = q(R_a, F_a, H) and F_a^2 = F_edge^2 + 2 FF' psi_a.
-        call gs_smooth_axis_q_vjp(s%axis(1), s%f_axis, s%hessian(1, 1), &
-            s%hessian(1, 2), s%hessian(2, 2), baxis(4), gr, gf, gh(1), gh(2), gh(3))
-        bx = [baxis(1) + gr, baxis(2)]
-        bpsi_a = baxis(3) + gf*theta(2)/s%f_axis
-        btheta(2) = gf*s%axis(3)/s%f_axis
+        ! Reverse of q0 = q(R*, F*, H*), F*^2 = F_edge^2 + 2 FF' psi*.
+        call gs_smooth_axis_q_vjp(s%star(1), s%f_axis, s%recovered(1), &
+            s%recovered(2), s%recovered(3), baxis(4), gr, gf, gh(1), gh(2), gh(3))
+        bpsi_star = gf*theta(2)/s%f_axis
+        btheta(2) = gf*s%coef(1)/s%f_axis
         btheta(3) = gf*theta(3)/s%f_axis
-        ! Reverse of dx = -H^-1 grad dpsi, dpsi_a = dpsi, dH = hess dpsi at x_a.
+        ! Reverse of dpsi* = a1 + da(1, :).dx*, dH* = H(a) + dh dx* and
+        ! dx* = -k^-1 [a2, a3]/radius, with a = g dpsi on the patch.
+        bstar = [gr, 0.0_dp] + matmul(gh, s%dh) + bpsi_star*s%da(1, :)
+        y = solve2(transpose(s%k), bstar)
+        source(s%mls%nodes) = source(s%mls%nodes) + bpsi_star*s%mls%g(1, :) &
+            + mls_hessian_adjoint(s%mls, gh) &
+            - (y(1)*s%mls%g(2, :) + y(2)*s%mls%g(3, :))/s%mls%radius
+        bx = [baxis(1), baxis(2)]
+        bpsi_a = baxis(3)
+        ! Reverse of dx = -H_h^-1 grad dpsi and dpsi_a = dpsi at x_a.
         gx = -solve2(s%hessian, bx)
         do j = 1, 6
             node = s%state%triangles(j, s%axis_cell)
             source(node) = source(node) + bpsi_a*s%axis_shape(j) &
-                + dot_product(gx, s%axis_gradient(:, j)) &
-                + gh(1)*s%axis_hessian(1, 1, j) + gh(2)*s%axis_hessian(1, 2, j) &
-                + gh(3)*s%axis_hessian(2, 2, j)
+                + dot_product(gx, s%axis_gradient(:, j))
         end do
         call linear_solve(s%state, source, lambda, status, message)
         if (status /= OP_OK) then
@@ -208,7 +245,8 @@ contains
         type(solved_t), intent(inout) :: s
         integer, intent(out) :: status
         character(*), intent(out) :: message
-        real(dp) :: perimeter, h, x(2), local(2), point(2), det, q, f2
+        real(dp) :: perimeter, h, x(2), local(2), point(2), det, q, f2, step(2)
+        logical :: close
         integer :: stat, k, e, entity
         logical :: inside
         message = ''
@@ -257,13 +295,38 @@ contains
             message = name//': the flux has no interior minimum (no axis)'
             return
         end if
-        f2 = theta(3)**2 + 2*theta(2)*s%axis(3)
+        ! Recovered axis: Newton on the gradient of the fit, recentred at
+        ! each step, from the discrete axis.
+        ! One more step after the tolerance, so x* is converged to rounding.
+        s%star = x
+        close = .false.
+        do k = 1, 30
+            call recover(s, contour, stat)
+            if (stat /= 0) exit
+            step = -solve2(s%k, s%coef(2:3)/s%mls%radius)
+            s%star = s%star + step
+            if (close) exit
+            close = norm2(step) <= 1.0e-10_dp*s%mls%radius
+        end do
+        if (stat == 0) call recover(s, contour, stat)
+        if (stat /= 0) then
+            status = OP_SINGULAR
+            message = name//': too few nodes around the axis for the flux fit'
+            return
+        end if
+        if (k > 30 .or. norm2(s%star - x) > s%mls%radius/2) then
+            status = OP_NOT_CONVERGED
+            message = name//': no stationary point of the flux fit near the axis'
+            return
+        end if
+        f2 = theta(3)**2 + 2*theta(2)*s%coef(1)
         if (.not. f2 > 0) then
             message = name//': F^2 = F_edge^2 + 2 FF'' psi_a is not positive'
             return
         end if
         s%f_axis = sign(sqrt(f2), theta(3))
-        call gs_axis_safety_factor(x(1), s%f_axis, s%hessian, q, stat)
+        call gs_axis_safety_factor(s%star(1), s%f_axis, reshape([s%recovered(1), &
+            s%recovered(2), s%recovered(2), s%recovered(3)], [2, 2]), q, stat)
         if (stat /= 0) then
             message = name//': the axis Hessian is not positive definite'
             return
@@ -273,8 +336,6 @@ contains
         if (entity /= 3) then
             s%why = name//': the axis lies on a mesh node or edge, where its '// &
                 'position has no derivative'
-        else if (s%state%curved_cell(e)) then
-            s%why = name//': the axis lies in a curved boundary cell'
         else
             call gs_element_local(s%state, e, x(1), x(2), local, stat)
             if (stat == 0) call gs_cell_data(s%state, e, local, point, det, &
@@ -410,17 +471,114 @@ contains
     end function flux_gradients
 
     function axis_jet(s, nodal) result(jet)
-        ! [value, R, Z, RR, RZ, ZZ] of the nodal field at the axis.
+        ! [value, R, Z] of the nodal field at the axis.
         type(solved_t), intent(in) :: s
         real(dp), intent(in) :: nodal(:)
-        real(dp) :: jet(6), d(6)
+        real(dp) :: jet(3), d(6)
         d = nodal(s%state%triangles(:, s%axis_cell))
         jet(1) = dot_product(s%axis_shape, d)
         jet(2:3) = matmul(s%axis_gradient, d)
-        jet(4) = dot_product(s%axis_hessian(1, 1, :), d)
-        jet(5) = dot_product(s%axis_hessian(1, 2, :), d)
-        jet(6) = dot_product(s%axis_hessian(2, 2, :), d)
     end function axis_jet
+
+    subroutine mls_prepare(state, contour, x, mls, status)
+        ! Patch radius r0 (h/r0)^(3/5), r0 = sqrt(area/pi), h = perimeter/nb:
+        ! the fit error is O(radius^3) from the quartic and O(h^3/radius^2)
+        ! from the nodal error of the P2 flux, both O(h^(9/5)).
+        type(gs_state_t), intent(in) :: state
+        real(dp), intent(in) :: contour(:, :), x(2)
+        type(mls_t), intent(out) :: mls
+        integer, intent(out) :: status
+        real(dp), allocatable :: weight(:)
+        real(dp), allocatable :: q(:, :)
+        real(dp) :: area, r0, h, rho(2), s2, r(n_mono, n_mono), rinv(n_mono, n_mono)
+        real(dp) :: c(n_mono)
+        integer :: j, k, m, pass
+        status = 1
+        area = sum(contour(1, :)*cshift(contour(2, :), 1) &
+            - cshift(contour(1, :), 1)*contour(2, :))/2
+        h = sum(norm2(contour - cshift(contour, 1, dim=2), dim=1))/size(contour, 2)
+        r0 = sqrt(area/acos(-1.0_dp))
+        mls%radius = mls_scale*r0*(h/r0)**0.6_dp
+        mls%nodes = pack([(j, j=1, size(state%points, 2))], &
+            sum((state%points - spread(x, 2, size(state%points, 2)))**2, dim=1) &
+            < mls%radius**2)
+        m = size(mls%nodes)
+        if (m < 2*n_mono) return
+        allocate (mls%basis(n_mono, m), weight(m), mls%dweight(2, m), &
+            mls%g(n_mono, m), mls%inverse(n_mono, n_mono), q(m, n_mono))
+        do j = 1, m
+            rho = (state%points(:, mls%nodes(j)) - x)/mls%radius
+            s2 = sum(rho**2)
+            weight(j) = (1 - s2)**3
+            ! d weight/d x_a, from d rho/d x_a = -1/radius.
+            mls%dweight(:, j) = 6*(1 - s2)**2*rho/mls%radius
+            mls%basis(:, j) = rho(1)**mono(1, :)*rho(2)**mono(2, :)
+        end do
+        ! QR of the weighted basis by Gram-Schmidt applied twice; the normal
+        ! equations would square the condition number of the quartic fit.
+        q = transpose(mls%basis*spread(sqrt(weight), 1, n_mono))
+        r = 0
+        do k = 1, n_mono
+            do pass = 1, 2
+                c = matmul(q(:, k), q(:, :k - 1))
+                q(:, k) = q(:, k) - matmul(q(:, :k - 1), c)
+                r(:k - 1, k) = r(:k - 1, k) + c
+            end do
+            r(k, k) = norm2(q(:, k))
+            if (.not. r(k, k) > 1.0e-12_dp*norm2(r(:k, k))) return
+            q(:, k) = q(:, k)/r(k, k)
+        end do
+        ! inverse = M^-1 = R^-1 R^-T, g = R^-1 Q^T W^(1/2).
+        rinv = 0
+        do k = n_mono, 1, -1
+            rinv(k, k) = 1/r(k, k)
+            do j = k + 1, n_mono
+                rinv(k, j) = -dot_product(r(k, k + 1:j), rinv(k + 1:j, j))/r(k, k)
+            end do
+        end do
+        mls%inverse = matmul(rinv, transpose(rinv))
+        mls%g = matmul(rinv, transpose(q*spread(sqrt(weight), 2, n_mono)))
+        if (.not. all(ieee_is_finite(mls%g))) return
+        status = 0
+    end subroutine mls_prepare
+
+    pure function mls_hessian_adjoint(mls, bar) result(values)
+        type(mls_t), intent(in) :: mls
+        real(dp), intent(in) :: bar(3)
+        real(dp) :: values(size(mls%nodes))
+        values = (2*bar(1)*mls%g(4, :) + bar(2)*mls%g(5, :) + 2*bar(3)*mls%g(6, :)) &
+            /mls%radius**2
+    end function mls_hessian_adjoint
+
+    subroutine recover(s, contour, status)
+        ! The fit centred at s%star and its derivatives in the centre.
+        type(solved_t), intent(inout) :: s
+        real(dp), intent(in) :: contour(:, :)
+        integer, intent(out) :: status
+        real(dp), allocatable :: values(:), residual(:)
+        real(dp) :: a(n_mono), da(n_mono), r
+        integer :: i
+        call mls_prepare(s%state, contour, s%star, s%mls, status)
+        if (status /= 0) return
+        values = s%state%psi(s%mls%nodes)
+        a = matmul(s%mls%g, values)
+        residual = values - matmul(a, s%mls%basis)
+        r = s%mls%radius
+        s%coef = a
+        s%recovered = [2*a(4), a(5), 2*a(6)]/r**2
+        ! Third derivatives of the fit, then the moving weights:
+        ! da = M^-1 sum_j dw_j p_j (psi_j - q(x_j)).
+        s%dh(:, 1) = [6*a(7), 2*a(8), 2*a(9)]/r**3
+        s%dh(:, 2) = [2*a(8), 2*a(9), 6*a(10)]/r**3
+        s%k = reshape([2*a(4), a(5), a(5), 2*a(6)], [2, 2])/r**2
+        do i = 1, 2
+            da = matmul(s%mls%inverse, matmul(s%mls%basis, &
+                s%mls%dweight(i, :)*residual))
+            s%da(:, i) = da
+            s%dh(:, i) = s%dh(:, i) + [2*da(4), da(5), 2*da(6)]/r**2
+            s%k(:, i) = s%k(:, i) + da(2:3)/r
+        end do
+    end subroutine recover
 
     pure function solve2(a, b) result(x)
         real(dp), intent(in) :: a(2, 2), b(2)
