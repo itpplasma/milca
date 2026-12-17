@@ -62,6 +62,34 @@ module milca_quantum_fock
         integer, allocatable :: hptr(:), hcol(:), vptr(:), vcol(:)
         logical :: valid = .false., bounded = .false.
     end type
+    !> Receiver of the products of factorized_products.
+    type, abstract :: product_sink_t
+    contains
+        procedure(product_emit), deferred :: emit
+    end type
+    !> Sums the products into the dense matrices re(s, u), im(s, u).
+    type, extends(product_sink_t) :: matrix_sink_t
+        real(dp), pointer :: re(:, :) => null(), im(:, :) => null()
+    contains
+        procedure :: emit => matrix_emit
+    end type
+    !> Appends the products with keys s m3 + u.
+    type, extends(product_sink_t) :: key_sink_t
+        integer(i64) :: m3 = 0
+        integer :: raw = 0
+        integer(i64), allocatable :: keys(:)
+        real(dp), allocatable :: pr(:), pi(:)
+    contains
+        procedure :: emit => key_emit
+    end type
+    abstract interface
+        subroutine product_emit(self, s, u, pr, pi)
+            import :: product_sink_t, i64, dp
+            class(product_sink_t), intent(inout) :: self
+            integer(i64), intent(in) :: s, u
+            real(dp), intent(in) :: pr, pi
+        end subroutine
+    end interface
 contains
     subroutine init_fock_basis(basis, m, n, max_states, &
                                max_bytes, ok, status)
@@ -1511,19 +1539,13 @@ contains
 
     !> Factorized k-body transition density: for every residual r, collect
     !> ket amplitudes A_s(r) and bra amplitudes B_u(r); each product
-    !> conj(B_u(r)) A_s(r) is passed to `emit(s, u, pr, pi)`.
+    !> conj(B_u(r)) A_s(r) is passed to `sink%emit(s, u, pr, pi)`.
     subroutine factorized_products(basis, bra_re, bra_im, ket_re, ket_im, order, &
-                                   emit)
+                                   sink)
         type(fock_basis_t), intent(in) :: basis
         real(dp), intent(in) :: bra_re(:), bra_im(:), ket_re(:), ket_im(:)
         integer, intent(in) :: order
-        interface
-            subroutine emit(s, u, pr, pi)
-                import :: i64, dp
-                integer(i64), intent(in) :: s, u
-                real(dp), intent(in) :: pr, pi
-            end subroutine
-        end interface
+        class(product_sink_t), intent(inout) :: sink
         integer(i64), allocatable :: rk(:), lk(:), rb(:), lb(:), keys(:)
         real(dp), allocatable :: akr(:), aki(:), abr(:), abi(:)
         integer, allocatable :: perm(:)
@@ -1550,7 +1572,7 @@ contains
                     if (iy < 1) cycle
                     pr = abr(iy)*akr(ix) + abi(iy)*aki(ix)
                     pi = abr(iy)*aki(ix) - abi(iy)*akr(ix)
-                    call emit(lk(ix), lb(iy), pr, pi)
+                    call sink%emit(lk(ix), lb(iy), pr, pi)
                 end do
             end do
             first = last + 1
@@ -1565,8 +1587,9 @@ contains
                                     gr, gi, g2r, g2i, ok)
         type(fock_basis_t), intent(in) :: basis
         real(dp), intent(in) :: bra_re(:), bra_im(:), ket_re(:), ket_im(:)
-        real(dp), intent(out) :: gr(:, :), gi(:, :), g2r(:, :), g2i(:, :)
+        real(dp), intent(out), target :: gr(:, :), gi(:, :), g2r(:, :), g2i(:, :)
         logical, intent(out) :: ok
+        type(matrix_sink_t) :: one, two
 
         ok = .false.
         gr = 0; gi = 0; g2r = 0; g2i = 0
@@ -1578,27 +1601,40 @@ contains
             any(shape(g2i) /= [basis%p, basis%p])) return
         if (.not. all(ieee_is_finite(bra_re)) .or. .not. all(ieee_is_finite(bra_im))) return
         if (.not. all(ieee_is_finite(ket_re)) .or. .not. all(ieee_is_finite(ket_im))) return
+        one%re => gr; one%im => gi; two%re => g2r; two%im => g2i
         if (basis%n >= 1) call factorized_products(basis, bra_re, bra_im, ket_re, &
-                                                   ket_im, 1, add_one)
+                                                   ket_im, 1, one)
         if (basis%n >= 2) call factorized_products(basis, bra_re, bra_im, ket_re, &
-                                                   ket_im, 2, add_two)
+                                                   ket_im, 2, two)
         ok = all(ieee_is_finite(gr)) .and. all(ieee_is_finite(gi)) .and. &
              all(ieee_is_finite(g2r)) .and. all(ieee_is_finite(g2i))
-    contains
-        subroutine add_one(s, u, pr, pi)
-            integer(i64), intent(in) :: s, u
-            real(dp), intent(in) :: pr, pi
-            real(dp) :: next
-            call qf_add(gr(s, u), pr, next); gr(s, u) = next
-            call qf_add(gi(s, u), pi, next); gi(s, u) = next
-        end subroutine
-        subroutine add_two(s, u, pr, pi)
-            integer(i64), intent(in) :: s, u
-            real(dp), intent(in) :: pr, pi
-            real(dp) :: next
-            call qf_add(g2r(s, u), pr, next); g2r(s, u) = next
-            call qf_add(g2i(s, u), pi, next); g2i(s, u) = next
-        end subroutine
+    end subroutine
+
+    subroutine matrix_emit(self, s, u, pr, pi)
+        class(matrix_sink_t), intent(inout) :: self
+        integer(i64), intent(in) :: s, u
+        real(dp), intent(in) :: pr, pi
+        real(dp) :: next
+        call qf_add(self%re(s, u), pr, next); self%re(s, u) = next
+        call qf_add(self%im(s, u), pi, next); self%im(s, u) = next
+    end subroutine
+
+    subroutine key_emit(self, s, u, pr, pi)
+        class(key_sink_t), intent(inout) :: self
+        integer(i64), intent(in) :: s, u
+        real(dp), intent(in) :: pr, pi
+        integer(i64), allocatable :: kt(:)
+        real(dp), allocatable :: rt(:)
+        integer :: raw
+        raw = self%raw
+        if (raw == size(self%keys)) then
+            allocate (kt(2*raw)); kt(1:raw) = self%keys; call move_alloc(kt, self%keys)
+            allocate (rt(2*raw)); rt(1:raw) = self%pr; call move_alloc(rt, self%pr)
+            allocate (rt(2*raw)); rt(1:raw) = self%pi; call move_alloc(rt, self%pi)
+        end if
+        raw = raw + 1
+        self%keys(raw) = s*self%m3 + u; self%pr(raw) = pr; self%pi(raw) = pi
+        self%raw = raw
     end subroutine
 
     !> Three-body RDM Gamma3_(t),(u) = <psi|a_u1^dagger a_u2^dagger a_u3^dagger
@@ -1644,6 +1680,7 @@ contains
         integer(i64), allocatable :: keys(:)
         real(dp), allocatable :: pr_(:), pi_(:)
         integer, allocatable :: perm(:)
+        type(key_sink_t) :: sink
         integer :: raw, x, y
 
         ok = .false.; count = 0
@@ -1651,9 +1688,12 @@ contains
         if (.not. basis%valid .or. basis%n < order) return
         if (size(re) /= basis%d .or. size(im) /= basis%d) return
         if (.not. all(ieee_is_finite(re)) .or. .not. all(ieee_is_finite(im))) return
-        allocate (keys(1024), pr_(1024), pi_(1024))
-        raw = 0
-        call factorized_products(basis, re, im, re, im, order, store)
+        allocate (sink%keys(1024), sink%pr(1024), sink%pi(1024))
+        sink%m3 = m3
+        call factorized_products(basis, re, im, re, im, order, sink)
+        raw = sink%raw
+        call move_alloc(sink%keys, keys)
+        call move_alloc(sink%pr, pr_); call move_alloc(sink%pi, pi_)
         allocate (perm(raw))
         call sort_key_order(keys(1:raw), perm)
         deallocate (tkey, ukey, vr, vi)
@@ -1673,19 +1713,5 @@ contains
             x = y
         end do
         ok = all(ieee_is_finite(vr(1:count))) .and. all(ieee_is_finite(vi(1:count)))
-    contains
-        subroutine store(s, u, pr, pi)
-            integer(i64), intent(in) :: s, u
-            real(dp), intent(in) :: pr, pi
-            integer(i64), allocatable :: kt(:)
-            real(dp), allocatable :: rt(:)
-            if (raw == size(keys)) then
-                allocate (kt(2*raw)); kt(1:raw) = keys; call move_alloc(kt, keys)
-                allocate (rt(2*raw)); rt(1:raw) = pr_; call move_alloc(rt, pr_)
-                allocate (rt(2*raw)); rt(1:raw) = pi_; call move_alloc(rt, pi_)
-            end if
-            raw = raw + 1
-            keys(raw) = s*m3 + u; pr_(raw) = pr; pi_(raw) = pi
-        end subroutine
     end subroutine
 end module milca_quantum_fock

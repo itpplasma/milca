@@ -7,7 +7,7 @@ module milca_quantum_evolution
     use fortnum_verified_matvec, only: matvec_bound_t, prepare_matvec_bound, &
         enclose_matvec, matvec_row_bound
     use fortnum_rng, only: rng_t
-    use fortnum_sampled_norm, only: sampled_norm_upper
+    use fortnum_sampled_norm, only: sampled_norm_upper, coordinate_enclosure_t
     use fortnum_ode_residual_certificate, only: hermite_cubic_enclosure, &
         linear_residual_bound, residual_radius_step
     use milca_quantum_evolution_leaves, only: qe_rhs_term, qe_rhs_term_interval, &
@@ -55,6 +55,16 @@ module milca_quantum_evolution
     type :: vjp_context_t
         type(quantum_evolution_t), pointer :: primal => null(), adjoint => null()
         integer :: reverse_cell = 0
+    end type
+    !> Coordinates of the residual derivative - (H x)/hbar at one sampled
+    !> point x of a cell, for sampled_norm_upper.
+    type, extends(coordinate_enclosure_t) :: residual_coordinate_t
+        integer :: n = 0
+        real(dp) :: hbar = 0.0_dp
+        real(dp), pointer :: hr(:, :) => null(), hi(:, :) => null()
+        type(interval_t), allocatable :: x(:), derivative(:)
+    contains
+        procedure :: evaluate => residual_coordinate
     end type
 contains
     subroutine initialize_quantum_evolution(state, hre, him, psi_re, psi_im, &
@@ -197,13 +207,14 @@ contains
     ! certificate. The probability space is iid uniform coordinate draws.
     subroutine quantum_evolution_sampled_residual(state, cell, fraction, samples, &
         delta, draw, estimate, upper, ok)
-        type(quantum_evolution_t), intent(inout) :: state
+        type(quantum_evolution_t), intent(inout), target :: state
         integer, intent(in) :: cell, samples
         real(dp), intent(in) :: fraction, delta
         type(rng_t), intent(inout) :: draw
         real(dp), intent(out) :: estimate, upper
         logical, intent(out) :: ok
         type(interval_t), allocatable :: x(:), derivative(:)
+        type(residual_coordinate_t) :: component
         type(interval_t) :: envelope_box
         real(dp) :: envelope
         integer :: j,n
@@ -224,32 +235,37 @@ contains
             ipoint(maxval(mag(x))),ipoint(0._dp),ipoint(0._dp),ipoint(1._dp), &
             ipoint(state%hbar),envelope_box)
         envelope = add_up(envelope_box%hi,maxval(mag(derivative)))
+        component%n = n; component%hbar = state%hbar
+        component%hr => state%hr; component%hi => state%hi
+        call move_alloc(x,component%x); call move_alloc(derivative,component%derivative)
         call sampled_norm_upper(2*n,samples,delta,envelope,draw,component, &
             estimate,upper,ok)
-    contains
-        subroutine component(index,value,valid)
-            use fortnum_interval, only: operator(-)
-            integer, intent(in) :: index
-            type(interval_t), intent(out) :: value
-            logical, intent(out) :: valid
-            type(interval_t) :: ar,ai,total,next
-            integer :: i,k
-            i = index
-            if (index > n) i = index-n
-            total = ipoint(0._dp)
-            do k = 1,n
-                call qe_rhs_term_interval(ipoint(state%hr(i,k)),ipoint(state%hi(i,k)), &
-                    x(k),x(n+k),ipoint(state%hbar),ar,ai)
-                if (index <= n) then
-                    call qe_add_interval(total,ar,next)
-                else
-                    call qe_add_interval(total,ai,next)
-                end if
-                total = next
-            end do
-            value = derivative(index)-total
-            valid = finite_interval(value)
-        end subroutine
+    end subroutine
+
+    subroutine residual_coordinate(self,index,value,ok)
+        use fortnum_interval, only: operator(-)
+        class(residual_coordinate_t), intent(in) :: self
+        integer, intent(in) :: index
+        type(interval_t), intent(out) :: value
+        logical, intent(out) :: ok
+        type(interval_t) :: ar,ai,total,next
+        integer :: i,k,n
+        n = self%n
+        i = index
+        if (index > n) i = index-n
+        total = ipoint(0._dp)
+        do k = 1,n
+            call qe_rhs_term_interval(ipoint(self%hr(i,k)),ipoint(self%hi(i,k)), &
+                self%x(k),self%x(n+k),ipoint(self%hbar),ar,ai)
+            if (index <= n) then
+                call qe_add_interval(total,ar,next)
+            else
+                call qe_add_interval(total,ai,next)
+            end if
+            total = next
+        end do
+        value = self%derivative(index)-total
+        ok = finite_interval(value)
     end subroutine
 
     ! The approximate action omits proved evaluation allowances. Each prefix
