@@ -9,16 +9,49 @@ set_tests_properties(equilibrium_gs_solovev_operation PROPERTIES TIMEOUT 60
 milca_test_labels(equilibrium_gs_solovev_operation fast CLASSES equilibrium
     TARGETS test_gs_solovev_operation)
 
-if(MILCA_BUILD_OPERATIONS)
+if(MILCA_OPERATIONS_TREE)
     # All equilibrium objects, so that every entry point is exported.
     add_library(milca_operations SHARED $<TARGET_OBJECTS:milca_equilibrium>)
     target_link_libraries(milca_operations PRIVATE milca_equilibrium)
+elseif(MILCA_BUILD_OPERATIONS)
+    # Configure this project again with position-independent code and build
+    # only the operations library there, from the same dependency sources.
+    include(ExternalProject)
+    set(milca_operations_args
+        -DMILCA_OPERATIONS_TREE=ON -DMILCA_BUILD_EXTRAS=OFF -DBUILD_TESTING=OFF)
+    foreach(variable CMAKE_BUILD_TYPE CMAKE_Fortran_COMPILER CMAKE_C_COMPILER
+            CMAKE_CXX_COMPILER CMAKE_Fortran_FLAGS CMAKE_C_FLAGS CMAKE_PREFIX_PATH
+            CMAKE_PROJECT_TOP_LEVEL_INCLUDES BLA_VENDOR MILCA_FAST
+            MILCA_ENABLE_OPENMP FORTSPARSE_AMD_INCLUDE_DIR FORTSPARSE_AMD_LIBRARY
+            FORTSPARSE_METIS_INCLUDE_DIR FORTSPARSE_METIS_LIBRARY)
+        if(DEFINED ${variable} AND NOT "${${variable}}" STREQUAL "")
+            list(APPEND milca_operations_args "-D${variable}=${${variable}}")
+        endif()
+    endforeach()
+    foreach(dependency fortplot fortio fortnum fortopt libneo fortfem fortsparse
+            milca_cpu_fortgen milca_precision_fortnum milca_precision_fortsparse)
+        string(TOUPPER ${dependency} upper)
+        if(DEFINED ${dependency}_SOURCE_DIR)
+            list(APPEND milca_operations_args
+                "-DFETCHCONTENT_SOURCE_DIR_${upper}=${${dependency}_SOURCE_DIR}")
+        endif()
+    endforeach()
+    set(MILCA_OPERATIONS_LIBRARY ${CMAKE_BINARY_DIR}/operations-pic/${CMAKE_SHARED_LIBRARY_PREFIX}milca_operations${CMAKE_SHARED_LIBRARY_SUFFIX})
+    ExternalProject_Add(milca_operations
+        SOURCE_DIR ${CMAKE_SOURCE_DIR}
+        BINARY_DIR ${CMAKE_BINARY_DIR}/operations-pic
+        CMAKE_ARGS ${milca_operations_args}
+        BUILD_COMMAND ${CMAKE_COMMAND} --build <BINARY_DIR> --target milca_operations
+        BUILD_ALWAYS ON
+        BUILD_BYPRODUCTS ${MILCA_OPERATIONS_LIBRARY}
+        INSTALL_COMMAND ""
+        USES_TERMINAL_BUILD ON)
     if(Python3_FOUND)
         # Exit code 77: fortad, NumPy, JAX, PyTorch or Warp is missing.
         add_test(NAME equilibrium_gs_solovev_operation_python
             COMMAND ${Python3_EXECUTABLE}
                 ${CMAKE_SOURCE_DIR}/test/check_gs_solovev_operation.py
-                $<TARGET_FILE:milca_operations>)
+                ${MILCA_OPERATIONS_LIBRARY})
         set_tests_properties(equilibrium_gs_solovev_operation_python PROPERTIES
             TIMEOUT 120 SKIP_RETURN_CODE 77
             ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)

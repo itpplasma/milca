@@ -136,7 +136,10 @@ JAX, PyTorch and Warp call MILCA operations through the C contract
 VJP and a self-description, float64 arrays in Fortran order, the fortad status
 codes, no state kept between calls. MILCA builds without fortad. The shared
 library `libmilca_operations` (option `MILCA_BUILD_OPERATIONS`, on by
-default) exports the operations, and the Python package `fortad` loads it.
+default) exports the operations, and the Python package `fortad` loads it. It
+is built in its own position-independent tree (`operations-pic` in the build
+directory), because position-independent code slows the GS solver by about
+5 %, and the ordinary libraries stay non-PIC.
 
 `milca_gs_solovev_fixed` (src/equilibrium/gs_solovev_operation.f90) is the
 fixed-boundary Solov'ev equilibrium with \(\mu_0=1\):
