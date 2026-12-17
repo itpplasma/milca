@@ -32,7 +32,7 @@ program gen_ideal_map
    type(expr_t) :: refdet, detmap, cs(2), pulled(3), flux_value(6)
    character(8) :: sample_names(13)
    type(expr_t) :: r, psi_r, psi_z, f, cyl(3, 3), identity_density
-   character(8) :: names9(9), names45(45)
+   character(8) :: names9(9), names45(45), gnames9(9)
    character(16) :: argument
    integer :: a, i, j, n
    engine = make_native_engine()
@@ -79,8 +79,11 @@ program gen_ideal_map
    call w%line('contains')
    call w%emit('ideal_energy_density', [character(8) :: names9, 'b1', 'b2', 'b3', &
       'p', 'mu0', 'sigma'], ['w  ', 'jac'], [density, jac])
+   ! A fixed-length variable, since gfortran <= 16 passes a typed constructor
+   ! with the length of its first element (GCC PR85547).
+   gnames9 = [character(8) :: ('g'//names9(i)(2:3), i=1, 9)]
    call w%emit('ideal_energy_gradient', [character(8) :: names9, 'b1', 'b2', 'b3', &
-      'p', 'mu0', 'sigma'], [character(8) :: ('g'//names9(i)(2:3), i=1, 9)], gradient)
+      'p', 'mu0', 'sigma'], gnames9, gradient)
    call w%emit('ideal_energy_hessian', [character(8) :: names9, 'b1', 'b2', 'b3', &
       'p', 'mu0', 'sigma'], names45, hessian)
    call emit_point_leaves()

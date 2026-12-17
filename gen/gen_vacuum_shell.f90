@@ -21,7 +21,7 @@ program gen_vacuum_shell
    type(engine_result_t) :: identity
    type(expr_t) :: d(3, 3), g(3), mu0, sigma, det, jac, density, cof(3, 3), bx(3)
    type(expr_t) :: vars(12), gradient(12), hessian(78), r, cyl(3, 3)
-   character(8) :: names12(12), names78(78)
+   character(8) :: names12(12), names78(78), qnames12(12)
    integer :: a, i, j, n
    engine = make_native_engine()
    do i = 1, 3
@@ -74,8 +74,11 @@ program gen_vacuum_shell
    call w%line('contains')
    call w%emit('vacuum_energy_density', [character(8) :: names12, 'mu0', 'sigma'], &
       ['w  ', 'jac'], [density, jac])
+   ! A fixed-length variable, since gfortran <= 16 passes a typed constructor
+   ! with the length of its first element (GCC PR85547).
+   qnames12 = [character(8) :: ('q'//trim(names12(i)), i=1, 12)]
    call w%emit('vacuum_energy_gradient', [character(8) :: names12, 'mu0', 'sigma'], &
-      [character(8) :: ('q'//trim(names12(i)), i=1, 12)], gradient)
+      qnames12, gradient)
    call w%emit('vacuum_energy_hessian', [character(8) :: names12, 'mu0', 'sigma'], &
       names78, hessian)
    call w%line('end module milca_vacuum_shell_leaves')
