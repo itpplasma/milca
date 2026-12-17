@@ -15,7 +15,7 @@ module milca_gs_majorant
     use milca_gs_profile_law, only: gs_profile_law_t, gs_law_sources
     use milca_gs_nonlinear, only: gs_forcing_t
     use fortfem_triangle_duffy_quadrature, only: triangle_duffy_quadrature
-    use fortnum_krylov, only: real_conjugate_gradient_operator, KRYLOV_OK, &
+    use fortnum_krylov, only: real_conjugate_gradient, real_linear_operator_t, KRYLOV_OK, &
         KRYLOV_MAX_ITERATIONS
     use milca_gs_csr, only: gs_csr_build, gs_csr_apply_full, csr_matrix_t
     use milca_gs_options, only: gs_use_direct
@@ -41,6 +41,7 @@ module milca_gs_majorant
     ! Free-boundary FEM-BEM error estimates (DESIGN section 4, step P10).
     public :: gs_coupled_estimator_t, gs_coupled_majorant_t, gs_coupled_goal_t
     public :: gs_fb_majorant_t, gs_point_source_fn, gs_goal_weight_fn
+    public :: gs_point_source_t, gs_procedure_source_t, gs_weight_source_t
     public :: gs_coupled_estimator_build, gs_coupled_estimator_free
     public :: gs_coupled_majorant, gs_coupled_goal, gs_coupled_ip_moments
     public :: gs_coupled_energy_apply, gs_coupled_reference_solve
@@ -68,6 +69,46 @@ module milca_gs_majorant
             real(dp), intent(in) :: r, z
             real(dp) :: q
         end function gs_goal_weight_fn
+    end interface
+
+    !> Frozen source as an object, so that a source with data needs no
+    !! internal procedure (and no trampoline) to reach the estimators.
+    type, abstract :: gs_point_source_t
+    contains
+        procedure(gs_point_source_evaluate), deferred :: evaluate
+    end type
+    abstract interface
+        function gs_point_source_evaluate(self, cell, r, z, psi) result(f)
+            import :: dp, gs_point_source_t
+            class(gs_point_source_t), intent(in) :: self
+            integer, intent(in) :: cell
+            real(dp), intent(in) :: r, z, psi
+            real(dp) :: f
+        end function gs_point_source_evaluate
+    end interface
+    !> A gs_point_source_fn procedure as a source object.
+    type, extends(gs_point_source_t) :: gs_procedure_source_t
+        procedure(gs_point_source_fn), pointer, nopass :: source => null()
+    contains
+        procedure :: evaluate => procedure_source_evaluate
+    end type
+    !> The goal weight q(R, Z) as the source of the adjoint problem.
+    type, extends(gs_point_source_t) :: gs_weight_source_t
+        procedure(gs_goal_weight_fn), pointer, nopass :: weight => null()
+    contains
+        procedure :: evaluate => weight_source_evaluate
+    end type
+    ! Frozen plasma source of the free-boundary majorant plus forcing.
+    type, extends(gs_point_source_t) :: fb_frozen_source_t
+        type(gs_fb_eval_t), pointer :: ev => null()
+        type(gs_profile_law_t), pointer :: law => null()
+        real(dp) :: mu0 = 0, sigma = 0
+        procedure(gs_forcing_t), pointer, nopass :: forcing => null()
+    contains
+        procedure :: evaluate => fb_frozen_source_evaluate
+    end type
+    interface gs_coupled_majorant
+        module procedure gs_coupled_majorant_object, gs_coupled_majorant_procedure
     end interface
 
     !> Mesh data of the coupled estimates: a reference BEM on Gamma_c with
@@ -142,6 +183,16 @@ module milca_gs_majorant
             integer, intent(out) :: ipiv(*), info
         end subroutine dgesv
     end interface
+
+    ! The flux recovery normal operator and its Jacobi preconditioner.
+    type, extends(real_linear_operator_t) :: recovery_operator_t
+        type(gs_recovery_t), pointer :: rec => null()
+        integer :: ndof = 0
+        logical :: jacobi = .false.
+    contains
+        procedure :: apply => recovery_operator_apply
+    end type
+
 contains
     ! ------------------------------------------------------------------
     ! Coupled FEM-BEM majorant (DESIGN section 4). Energy norm
@@ -483,8 +534,22 @@ contains
         moments = sum(est%s_ref, dim=2)/mu0
     end function gs_coupled_ip_moments
 
-    subroutine gs_coupled_majorant(state, est, psi, source, boundary_load, res, &
-                                   status)
+    subroutine gs_coupled_majorant_procedure(state, est, psi, source, boundary_load, &
+                                             res, status)
+        type(gs_state_t), intent(in) :: state
+        type(gs_coupled_estimator_t), intent(inout) :: est
+        real(dp), intent(in) :: psi(:), boundary_load(:)
+        procedure(gs_point_source_fn) :: source
+        type(gs_coupled_majorant_t), intent(out) :: res
+        integer, intent(out) :: status
+        type(gs_procedure_source_t) :: object
+        object%source => source
+        call gs_coupled_majorant_object(state, est, psi, object, boundary_load, res, &
+                                        status)
+    end subroutine gs_coupled_majorant_procedure
+
+    subroutine gs_coupled_majorant_object(state, est, psi, source, boundary_load, res, &
+                                          status)
         !! Patchwise H(div) flux with the physical FEM--BEM interface residual.
         !! Boundary patch moments are free in the RT recovery. This does not
         !! impose a Dirichlet condition on psi: its arbitrary trace enters the
@@ -495,7 +560,7 @@ contains
         type(gs_state_t), intent(in) :: state
         type(gs_coupled_estimator_t), intent(inout) :: est
         real(dp), intent(in) :: psi(:), boundary_load(:)
-        procedure(gs_point_source_fn) :: source
+        class(gs_point_source_t), intent(in) :: source
         type(gs_coupled_majorant_t), intent(out) :: res
         integer, intent(out) :: status
         type(equilibrated_flux_estimate_t) :: recovered
@@ -541,7 +606,7 @@ contains
                     exit
                 end if
                 call gs_error_coefficient(point(1), coefficient(q, e))
-                f(q, e) = source(e, point(1), point(2), &
+                f(q, e) = source%evaluate(e, point(1), point(2), &
                     dot_product(shape(:nd), vals(:nd)))
                 grad = matmul(grads(:, :nd), vals(:nd) - vals(1))
                 call gs_error_flux(point(1), grad(1), grad(2), &
@@ -616,7 +681,7 @@ contains
         res%converged = .true.
         if (.not. ieee_is_finite(res%majorant)) return
         status = GS_CM_OK
-    end subroutine gs_coupled_majorant
+    end subroutine gs_coupled_majorant_object
 
     subroutine goal_loads(state, est, psi, source, weight, loads, value, status)
         !! loads(:, 1) = int f phi_i, loads(:, 2) = int q phi_i, value = int q psi.
@@ -678,6 +743,7 @@ contains
         real(dp), allocatable :: loads(:, :), rhs(:), z(:), apsi(:), bnd(:)
         real(dp) :: value
         integer :: stat
+        type(gs_weight_source_t) :: adjoint_source
 
         status = GS_CM_BAD_INPUT
         if (.not. est%ready .or. size(goal_boundary) /= est%nx) return
@@ -700,6 +766,7 @@ contains
                                               boundary_load)
         call gs_coupled_energy_apply(est, psi, apsi)
         res%correction = dot_product(z, loads(:, 1) + bnd - apsi)
+        adjoint_source%weight => weight
         call gs_coupled_majorant(state, est, z, adjoint_source, goal_boundary, &
                                  adjoint, stat)
         if (stat /= GS_CM_OK) then
@@ -711,13 +778,6 @@ contains
         res%lower = res%value + res%correction - res%bound
         res%upper = res%value + res%correction + res%bound
         status = GS_CM_OK
-    contains
-        function adjoint_source(cell, r, zz, p) result(f)
-            integer, intent(in) :: cell
-            real(dp), intent(in) :: r, zz, p
-            real(dp) :: f
-            f = weight(r, zz) + 0.0_dp*(cell + p)
-        end function adjoint_source
     end subroutine gs_coupled_goal
 
     ! ------------------------------------------------------------------
@@ -742,11 +802,12 @@ contains
         integer, intent(out) :: status
         procedure(gs_forcing_t), optional :: forcing
         integer, intent(in), optional :: max_iterations
-        type(gs_fb_eval_t) :: ev
-        type(gs_profile_law_t) :: law
+        type(gs_fb_eval_t), target :: ev
+        type(gs_profile_law_t), target :: law
         real(dp), allocatable :: psi(:)
         real(dp) :: sigma
         integer :: stat
+        type(fb_frozen_source_t) :: frozen_source
 
         status = GS_CM_BAD_INPUT
         if (.not. est%ready .or. size(currents) /= est%nk) return
@@ -757,6 +818,9 @@ contains
         law = sys%law
         law%axis = ev%psi_axis - ev%psi_bound
         sigma = real(sys%cfg%axis_sign, dp)
+        frozen_source%ev => ev; frozen_source%law => law
+        frozen_source%mu0 = sys%mu0; frozen_source%sigma = sigma
+        if (present(forcing)) frozen_source%forcing => forcing
         call gs_coupled_majorant(state, est, psi, frozen_source, &
                                  matmul(est%coil_moments, currents), res%frozen, stat)
         if (stat /= GS_CM_OK) then
@@ -771,21 +835,38 @@ contains
         end if
         res%bound = res%frozen%majorant/res%beta
         status = GS_CM_OK
-    contains
-        function frozen_source(cell, r, z, p) result(f)
-            integer, intent(in) :: cell
-            real(dp), intent(in) :: r, z, p
-            real(dp) :: f, pp, ff
-            f = 0.0_dp
-            if (ev%plasma_cell(cell)) then
-                if (sigma*(p - ev%psi_bound) > 0.0_dp) then
-                    call gs_law_sources(law, p - ev%psi_bound, pp, ff)
-                    call gs_source(r, sys%mu0, pp, ff, f)
-                end if
-            end if
-            if (present(forcing)) f = f + forcing(r, z)
-        end function frozen_source
     end subroutine gs_fb_majorant
+
+    function procedure_source_evaluate(self, cell, r, z, psi) result(f)
+        class(gs_procedure_source_t), intent(in) :: self
+        integer, intent(in) :: cell
+        real(dp), intent(in) :: r, z, psi
+        real(dp) :: f
+        f = self%source(cell, r, z, psi)
+    end function procedure_source_evaluate
+
+    function weight_source_evaluate(self, cell, r, z, psi) result(f)
+        class(gs_weight_source_t), intent(in) :: self
+        integer, intent(in) :: cell
+        real(dp), intent(in) :: r, z, psi
+        real(dp) :: f
+        f = self%weight(r, z) + 0.0_dp*(cell + psi)
+    end function weight_source_evaluate
+
+    function fb_frozen_source_evaluate(self, cell, r, z, psi) result(f)
+        class(fb_frozen_source_t), intent(in) :: self
+        integer, intent(in) :: cell
+        real(dp), intent(in) :: r, z, psi
+        real(dp) :: f, pp, ff
+        f = 0.0_dp
+        if (self%ev%plasma_cell(cell)) then
+            if (self%sigma*(psi - self%ev%psi_bound) > 0.0_dp) then
+                call gs_law_sources(self%law, psi - self%ev%psi_bound, pp, ff)
+                call gs_source(r, self%mu0, pp, ff, f)
+            end if
+        end if
+        if (associated(self%forcing)) f = f + self%forcing(r, z)
+    end function fb_frozen_source_evaluate
 
     subroutine gs_fb_inf_sup(state, sys, ev, beta, iterations, status, &
                              max_iterations)
@@ -997,6 +1078,7 @@ contains
         real(dp) :: flux_sum, balance_sum
         logical :: practical, solved, build, cached
         integer :: e, j, n, iterations, ndof, nel, failed_element, failed_status
+        type(recovery_operator_t) :: action, precondition
         majorant = huge(1.0_dp); flux_defect = 0; balance_defect = 0
         status = 1
         practical = .false.
@@ -1189,7 +1271,10 @@ contains
                 status = KRYLOV_OK
             else
                 recovered = 0
-                call real_conjugate_gradient_operator(action, rhs, recovered, &
+                action%rec => rec; action%ndof = ndof
+                precondition = action
+                precondition%jacobi = .true.
+                call real_conjugate_gradient(action, rhs, recovered, &
                     1.0e-11_dp*min(1.0_dp, norm2(rhs)), 6000, status, iterations, &
                     residual, precondition)
             end if
@@ -1391,11 +1476,19 @@ contains
             end do
         end subroutine
 
-        subroutine action(input, output)
-            real(dp), intent(in) :: input(:)
-            real(dp), intent(out) :: output(:)
-            real(dp) :: value(2*ndof)
-            integer :: cell, i, j
+    end subroutine
+
+    subroutine recovery_operator_apply(self, input, output)
+        class(recovery_operator_t), intent(inout) :: self
+        real(dp), intent(in) :: input(:)
+        real(dp), intent(out) :: output(:)
+        real(dp) :: value(2*self%ndof)
+        integer :: cell, i, j
+        associate (rec => self%rec, ndof => self%ndof)
+            if (self%jacobi) then
+                output = input/rec%diagonal
+                return
+            end if
             output = 0
             do cell = 1, size(rec%indices, 2)
                 value = 0
@@ -1410,11 +1503,6 @@ contains
                         output(rec%indices(i, cell)) + value(i)
                 end do
             end do
-        end subroutine
-        subroutine precondition(input, output)
-            real(dp), intent(in) :: input(:)
-            real(dp), intent(out) :: output(:)
-            output = input/rec%diagonal
-        end subroutine
+        end associate
     end subroutine
 end module

@@ -21,9 +21,9 @@ module milca_gs_nonlinear
     use milca_curved_triangle, only: triangle_locate
     use fortfem_triangle_level_quadrature, only: triangle_level_workspace_t, &
                        initialize_triangle_level_workspace, integrate_triangle_levels, &
-                                                 triangle_level_coefficients
+                       triangle_level_coefficients, triangle_level_function_t
     use fortfem_triangle_duffy_quadrature, only: triangle_duffy_quadrature
-    use fortnum_krylov, only: real_gmres_operator, real_conjugate_gradient_operator, &
+    use fortnum_krylov, only: real_gmres, real_conjugate_gradient, real_linear_operator_t, &
                                KRYLOV_OK, KRYLOV_MAX_ITERATIONS
     use fortnum_linalg, only: det2
     use milca_gs_timers, only: gs_wall_s, gs_timer_add, gs_timer_iterations, &
@@ -99,6 +99,43 @@ module milca_gs_nonlinear
             integer, intent(out) :: info
         end subroutine
     end interface
+
+    ! The Krylov operators of gs_profile_response: the symmetric block of the
+    ! profile Jacobian, its preconditioner and the preconditioned Jacobian.
+    integer, parameter :: PROFILE_SYMMETRIC = 1, PROFILE_SYMMETRIC_PRECONDITIONER = 2, &
+        PROFILE_PRECONDITIONED = 3
+    type, extends(real_linear_operator_t) :: profile_operator_t
+        integer :: kind = PROFILE_SYMMETRIC
+        type(gs_state_t), pointer :: state => null()
+        type(gs_profile_jacobian_t), pointer :: jacobian => null()
+        logical :: adjoint = .false., use_inverse = .false.
+        real(dp), pointer :: rank_rhs(:) => null(), rank_test(:) => null()
+        real(dp), pointer :: diagonal(:) => null()
+        integer, pointer :: precondition_status => null()
+    contains
+        procedure :: apply => profile_operator_apply
+    end type
+    ! What the source integrands of gs_load_element read and update, so that
+    ! the cut integrand can go to integrate_triangle_levels as an object.
+    type :: load_element_context_t
+        type(gs_state_t), pointer :: state => null()
+        type(gs_profile_law_t), pointer :: law => null()
+        type(load_scratch_t), pointer :: scr => null()
+        procedure(gs_forcing_t), pointer, nopass :: forcing => null()
+        real(dp), pointer :: levels(:) => null()
+        integer, pointer :: evaluations => null()
+        real(dp) :: mu0 = 0
+        integer :: e = 0, ndof = 0, nc = 0, left = 0, right = 0, ni = 0
+        logical :: free_mode = .false., need_jacobian = .false.
+        real(dp) :: local_psi(10) = 0, cell_points(2, 10) = 0, samples(4) = 0
+        real(dp) :: last_x = -1, band_lower = 0, band_upper = 0
+    end type
+    type, extends(triangle_level_function_t) :: cut_products_t
+        type(load_element_context_t), pointer :: c => null()
+    contains
+        procedure :: evaluate => cut_products
+    end type
+
 contains
     subroutine gs_profile_axis(state, axis, gradient, status)
         type(gs_state_t), intent(inout) :: state
@@ -377,25 +414,41 @@ contains
         !! One element of gs_cubic_load. All mutable state is local or in the
         !! per-thread scratch `scr`, so concurrent calls on distinct elements are
         !! independent. The integrals are returned in scr%values.
-        type(gs_state_t), intent(in) :: state
-        real(dp), intent(in) :: mu0, tol, jtol, levels(:)
-        type(gs_profile_law_t), intent(in) :: law
+        type(gs_state_t), intent(in), target :: state
+        real(dp), intent(in) :: mu0, tol, jtol
+        real(dp), intent(in), target :: levels(:)
+        type(gs_profile_law_t), intent(in), target :: law
         integer, intent(in) :: e, nc
         logical, intent(in) :: free_mode, smooth_law, need_jacobian
         type(load_tables_t), intent(in) :: tables
         procedure(gs_forcing_t), optional :: forcing
-        type(load_scratch_t), intent(inout) :: scr
-        integer, intent(out) :: evaluations, status
+        type(load_scratch_t), intent(inout), target :: scr
+        integer, intent(out), target :: evaluations
+        integer, intent(out) :: status
         real(dp), intent(in), optional :: cell_psi(:, :)
-        real(dp) :: coefficients(6), local_psi(10), controls(10), low, high, scale
+        real(dp) :: coefficients(6), controls(10), low, high, scale
         real(dp) :: edge_values(4), roots(3), shape(10), g(2, 10)
-        real(dp) :: last_x, actual(2), width, samples(4), band_lower, band_upper
-        real(dp) :: cell_points(2, 10)
-        integer :: ndof, i, j, nr, ne, ni, nlevels
-        integer :: ix, left, right, band, cell_left, cell_right, rule
+        real(dp) :: actual(2), width
+        integer :: ndof, i, j, nr, ne, nlevels
+        integer :: ix, band, cell_left, cell_right, rule
         logical :: integrated, closed_cut
         character(160) :: message
+        type(load_element_context_t), target :: c
+        type(cut_products_t) :: cut
+        real(dp), pointer :: local_psi(:), cell_points(:, :), samples(:)
+        real(dp), pointer :: last_x, band_lower, band_upper
+        integer, pointer :: ni, left, right
+        c%state => state; c%law => law; c%scr => scr; c%levels => levels
+        c%evaluations => evaluations
+        if (present(forcing)) c%forcing => forcing
+        c%mu0 = mu0; c%e = e; c%nc = nc
+        c%free_mode = free_mode; c%need_jacobian = need_jacobian
+        local_psi => c%local_psi; cell_points => c%cell_points; samples => c%samples
+        last_x => c%last_x; band_lower => c%band_lower; band_upper => c%band_upper
+        ni => c%ni; left => c%left; right => c%right
+        cut%c => c
         ndof = size(state%triangles, 1)
+        c%ndof = ndof
         evaluations = 0
         status = 0
         message = ''
@@ -475,7 +528,7 @@ contains
                 coefficients = [0.0_dp, 1.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp]
                 last_x = -1
                 call integrate_triangle_levels(coefficients, scr%events(:ne), &
-                    cut_products, scr%epsabs, tol, scr%workspace, scr%values, &
+                    cut, scr%epsabs, tol, scr%workspace, scr%values, &
                     scr%errors, status, message)
             else if (state%element_order <= 1) then
                 call triangle_level_coefficients(state%element_order, &
@@ -529,7 +582,7 @@ contains
                         scr%values = scr%high_values
                     else
                         call integrate_triangle_levels(coefficients, &
-                              scr%events(:ne), cut_products, scr%epsabs, &
+                              scr%events(:ne), cut, scr%epsabs, &
                               tol*0.1_dp, scr%workspace, scr%values, &
                               scr%errors, status, message)
                     end if
@@ -750,7 +803,7 @@ contains
                     xi = scr%events(panel) + scale*nodes(a)
                     do b = 1, order
                         eta = (1 - xi)*nodes(b)
-                        call cut_products([xi, eta], piece, status)
+                        call cut%evaluate([xi, eta], piece, status)
                         if (status /= 0) return
                         integral = integral + scale*(1 - xi) &
                                    *weights(a)*weights(b)*piece
@@ -827,26 +880,54 @@ contains
         end subroutine
         real(dp) function flux_value(point) result(flux)
             real(dp), intent(in) :: point(2)
-            call triangle_basis_jet(point, shape(:ndof), g(:, :ndof))
-            flux = local_psi(1) + dot_product(shape(:ndof), &
-                                              local_psi(:ndof) - local_psi(1))
+            flux = load_flux_value(c, point)
         end function
         subroutine source_products(point, output, stat)
             real(dp), intent(in) :: point(2)
             real(dp), intent(out) :: output(:)
             integer, intent(out) :: stat
-            real(dp) :: s(10), grad(2, 10)
-            call triangle_basis_jet(point, s(:ndof), grad(:, :ndof))
-            call source_values(s(:ndof), grad(:, :ndof), output, stat)
+            call load_source_products(c, point, output, stat)
         end subroutine
         subroutine source_values(s, grad, output, stat)
             real(dp), intent(in) :: s(:), grad(:, :)
             real(dp), intent(out) :: output(:)
             integer, intent(out) :: stat
-            real(dp) :: physical(2), det, psi, pp, ff, dpd, dfd, app, aff, f, df, af
-            real(dp) :: map_jac(2, 2), pressure, primitive_f
-            integer :: a, b
-            evaluations = evaluations + 1
+            call load_source_values(c, s, grad, output, stat)
+        end subroutine
+    end subroutine
+
+    real(dp) function load_flux_value(c, point) result(flux)
+        type(load_element_context_t), intent(in) :: c
+        real(dp), intent(in) :: point(2)
+        real(dp) :: shape(10), g(2, 10)
+        call triangle_basis_jet(point, shape(:c%ndof), g(:, :c%ndof))
+        flux = c%local_psi(1) + dot_product(shape(:c%ndof), &
+                                            c%local_psi(:c%ndof) - c%local_psi(1))
+    end function
+
+    subroutine load_source_products(c, point, output, stat)
+        type(load_element_context_t), intent(in) :: c
+        real(dp), intent(in) :: point(2)
+        real(dp), intent(out) :: output(:)
+        integer, intent(out) :: stat
+        real(dp) :: s(10), grad(2, 10)
+        call triangle_basis_jet(point, s(:c%ndof), grad(:, :c%ndof))
+        call load_source_values(c, s(:c%ndof), grad(:, :c%ndof), output, stat)
+    end subroutine
+
+    subroutine load_source_values(c, s, grad, output, stat)
+        type(load_element_context_t), intent(in) :: c
+        real(dp), intent(in) :: s(:), grad(:, :)
+        real(dp), intent(out) :: output(:)
+        integer, intent(out) :: stat
+        real(dp) :: physical(2), det, psi, pp, ff, dpd, dfd, app, aff, f, df, af
+        real(dp) :: map_jac(2, 2), pressure, primitive_f
+        integer :: a, b, ndof
+        ndof = c%ndof
+        associate (state => c%state, law => c%law, e => c%e, mu0 => c%mu0, &
+                   cell_points => c%cell_points, local_psi => c%local_psi, &
+                   need_jacobian => c%need_jacobian)
+            c%evaluations = c%evaluations + 1
             stat = 1
             physical = matmul(cell_points(:, :ndof), s)
             det = 2*state%area(e)
@@ -861,7 +942,7 @@ contains
             end if
             psi = local_psi(1) + dot_product(s(:ndof), &
                                              local_psi(:ndof) - local_psi(1))
-            if (free_mode) then
+            if (c%free_mode) then
                 ! Outside the plasma boundary (normalised flux above one).
                 if (psi*law%axis < 0) then
                     output = 0
@@ -889,7 +970,7 @@ contains
                 call gs_reduced_source(state%symmetry, physical(1), physical(2), &
                     mu0, pp, ff, primitive_f, dpd, dfd, f, df)
             end if
-            if (present(forcing)) f = f + forcing(physical(1), physical(2))
+            if (associated(c%forcing)) f = f + c%forcing(physical(1), physical(2))
             output(:ndof) = det*f*s(:ndof)
             if (.not. need_jacobian) then
                 if (all(ieee_is_finite(output))) stat = 0
@@ -906,43 +987,47 @@ contains
             end do
             output(ndof*(ndof + 1) + 1:) = det*af*s(:ndof)
             if (all(ieee_is_finite(output))) stat = 0
-        end subroutine
-        subroutine cut_products(point, output, stat)
-            real(dp), intent(in) :: point(2)
-            real(dp), intent(out) :: output(:)
-            integer, intent(out) :: stat
-            real(dp) :: piece(nc), eta, upper, midpoint_flux
-            integer :: a, b, root_count
-            if (abs(point(1) - last_x) > 0) then
-                last_x = point(1)
-                upper = 1 - last_x
+        end associate
+    end subroutine
+
+    subroutine cut_products(self, point, values, status)
+        class(cut_products_t), intent(in) :: self
+        real(dp), intent(in) :: point(2)
+        real(dp), intent(out) :: values(:)
+        integer, intent(out) :: status
+        real(dp) :: piece(self%c%nc), eta, upper, midpoint_flux, width, roots(3)
+        integer :: a, b, root_count
+        associate (c => self%c)
+            if (abs(point(1) - c%last_x) > 0) then
+                c%last_x = point(1)
+                upper = 1 - c%last_x
                 do a = 1, 4
-                    samples(a) = flux_value([last_x, upper*real(a - 1, dp)/3])
+                    c%samples(a) = load_flux_value(c, [c%last_x, upper*real(a - 1, dp)/3])
                 end do
-                scr%inner(:2) = [0.0_dp, 1.0_dp]; ni = 2
-                do b = left, right
-                    call cubic_segment_roots(samples, levels(b), roots, root_count)
-                    scr%inner(ni + 1:ni + root_count) = roots(:root_count)
-                    ni = ni + root_count
+                c%scr%inner(:2) = [0.0_dp, 1.0_dp]; c%ni = 2
+                do b = c%left, c%right
+                    call cubic_segment_roots(c%samples, c%levels(b), roots, root_count)
+                    c%scr%inner(c%ni + 1:c%ni + root_count) = roots(:root_count)
+                    c%ni = c%ni + root_count
                 end do
-                call sort_cuts(scr%inner, ni)
-                do a = 1, ni - 1
-                    midpoint_flux = flux_value([last_x, &
-                                            upper*(scr%inner(a) + scr%inner(a + 1))/2])
-                    scr%inner_active(a) = midpoint_flux >= band_lower .and. &
-                                      midpoint_flux <= band_upper
+                call sort_cuts(c%scr%inner, c%ni)
+                do a = 1, c%ni - 1
+                    midpoint_flux = load_flux_value(c, [c%last_x, &
+                                            upper*(c%scr%inner(a) + c%scr%inner(a + 1))/2])
+                    c%scr%inner_active(a) = midpoint_flux >= c%band_lower .and. &
+                                      midpoint_flux <= c%band_upper
                 end do
             end if
-            output = 0; stat = 0
-            do a = 1, ni - 1
-                if (.not. scr%inner_active(a)) cycle
-                width = scr%inner(a + 1) - scr%inner(a)
-                eta = (1 - point(1))*scr%inner(a) + width*point(2)
-                call source_products([point(1), eta], piece, stat)
-                if (stat /= 0) return
-                output = output + width*piece
+            values = 0; status = 0
+            do a = 1, c%ni - 1
+                if (.not. c%scr%inner_active(a)) cycle
+                width = c%scr%inner(a + 1) - c%scr%inner(a)
+                eta = (1 - point(1))*c%scr%inner(a) + width*point(2)
+                call load_source_products(c, [point(1), eta], piece, status)
+                if (status /= 0) return
+                values = values + width*piece
             end do
-        end subroutine
+        end associate
     end subroutine
 
 
@@ -999,18 +1084,20 @@ contains
     end subroutine
 
     subroutine gs_profile_response(state, jacobian, rhs, solution, status, transpose)
-        type(gs_state_t), intent(in) :: state
-        type(gs_profile_jacobian_t), intent(in) :: jacobian
+        type(gs_state_t), intent(in), target :: state
+        type(gs_profile_jacobian_t), intent(in), target :: jacobian
         real(dp), intent(in) :: rhs(:)
         real(dp), intent(out) :: solution(:)
         integer, intent(out) :: status
         logical, intent(in), optional :: transpose
         real(dp) :: residual, direct_tolerance, denominator, coupling
         real(dp) :: preconditioned_rhs(size(rhs)), action_work(size(rhs))
-        real(dp) :: diagonal(size(rhs)), axis_response(size(rhs))
-        real(dp) :: rank_rhs(size(rhs)), rank_test(size(rhs)), clock
-        integer :: iterations, precondition_status, e, j, node
+        real(dp), target :: diagonal(size(rhs)), rank_rhs(size(rhs)), rank_test(size(rhs))
+        real(dp) :: axis_response(size(rhs)), clock
+        integer, target :: precondition_status
+        integer :: iterations, e, j, node
         logical :: adjoint, use_inverse
+        type(profile_operator_t) :: symmetric_action, symmetric_precondition, action
         adjoint = .false.
         if (present(transpose)) adjoint = transpose
         precondition_status = 0
@@ -1046,28 +1133,37 @@ contains
             end do
         end do
         where (state%boundary) diagonal = 1
+        symmetric_action%state => state; symmetric_action%jacobian => jacobian
+        symmetric_action%adjoint = adjoint; symmetric_action%use_inverse = use_inverse
+        symmetric_action%rank_rhs => rank_rhs; symmetric_action%rank_test => rank_test
+        symmetric_action%diagonal => diagonal
+        symmetric_action%precondition_status => precondition_status
+        symmetric_precondition = symmetric_action
+        symmetric_precondition%kind = PROFILE_SYMMETRIC_PRECONDITIONER
+        action = symmetric_action
+        action%kind = PROFILE_PRECONDITIONED
         if (all(diagonal > 0)) then
             clock = gs_wall_s()
-            call real_conjugate_gradient_operator(symmetric_action, rhs, solution, &
+            call real_conjugate_gradient(symmetric_action, rhs, solution, &
                 direct_tolerance*min(1.0_dp, norm2(rhs)), &
                 max(500, 10*ceiling(sqrt(real(size(rhs), dp)))), &
                 status, iterations, residual, symmetric_precondition)
             call gs_timer_add(GS_T_JAC_CG, gs_wall_s() - clock, iterations)
             if (status == KRYLOV_OK) then
-                call symmetric_action(solution, action_work)
+                call symmetric_action%apply(solution, action_work)
                 if (norm2(action_work - rhs) > 1.0e-9_dp*norm2(rhs)) status = 1
             end if
             if (status == KRYLOV_OK .and. &
                 maxval(abs(rank_rhs))*maxval(abs(rank_test)) > tiny(1.0_dp)) then
                 axis_response = 0
                 clock = gs_wall_s()
-                call real_conjugate_gradient_operator(symmetric_action, rank_rhs, &
+                call real_conjugate_gradient(symmetric_action, rank_rhs, &
                     axis_response, direct_tolerance*min(1.0_dp, norm2(rank_rhs)), &
                     max(500, 10*ceiling(sqrt(real(size(rhs), dp)))), &
                     status, iterations, residual, symmetric_precondition)
                 call gs_timer_add(GS_T_JAC_CG, gs_wall_s() - clock, iterations)
                 if (status == KRYLOV_OK) then
-                    call symmetric_action(axis_response, action_work)
+                    call symmetric_action%apply(axis_response, action_work)
                     if (norm2(action_work - rank_rhs) > &
                         1.0e-9_dp*norm2(rank_rhs)) status = 1
                 end if
@@ -1084,14 +1180,15 @@ contains
                 end if
             end if
             if (status == KRYLOV_OK) then
-                call jacobian_action(solution, action_work)
+                call apply_gs_profile_jacobian(state, jacobian, solution, action_work, &
+                    adjoint)
                 if (norm2(action_work - rhs) <= 1.0e-9_dp*norm2(rhs)) return
             end if
             solution = 0
         end if
         clock = gs_wall_s()
-        call precondition(rhs, preconditioned_rhs)
-        call real_gmres_operator(action, preconditioned_rhs, solution, &
+        call profile_precondition(action, rhs, preconditioned_rhs)
+        call real_gmres(action, preconditioned_rhs, solution, &
                            1.0e-11_dp*min(1.0_dp, norm2(preconditioned_rhs)), 300, 30, &
                                  status, iterations, residual)
         call gs_timer_add(GS_T_JAC_GMRES, gs_wall_s() - clock, iterations)
@@ -1101,83 +1198,81 @@ contains
         ! before accepting a finite stalled iterate; any other solver status
         ! remains a failure.
         if (status == KRYLOV_MAX_ITERATIONS .and. all(ieee_is_finite(solution))) then
-            call jacobian_action(solution, action_work)
+            call apply_gs_profile_jacobian(state, jacobian, solution, action_work, adjoint)
             if (norm2(action_work - rhs) <= 1.0e-9_dp*norm2(rhs)) status = KRYLOV_OK
         end if
-    contains
-        subroutine jacobian_action(input, output)
-            real(dp), intent(in) :: input(:)
-            real(dp), intent(out) :: output(:)
-            call apply_gs_profile_jacobian(state, jacobian, input, output, adjoint)
-        end subroutine
-        subroutine symmetric_action(input, output)
-            real(dp), intent(in) :: input(:)
-            real(dp), intent(out) :: output(:)
-            call jacobian_action(input, output)
-            output = output + rank_rhs*dot_product(rank_test, input)
-        end subroutine
-        subroutine symmetric_precondition(input, output)
+    end subroutine
+
+    subroutine profile_operator_apply(self, input, output)
+        class(profile_operator_t), intent(inout) :: self
+        real(dp), intent(in) :: input(:)
+        real(dp), intent(out) :: output(:)
+        real(dp) :: work(size(input))
+        logical :: ok
+        select case (self%kind)
+        case (PROFILE_SYMMETRIC)
+            call apply_gs_profile_jacobian(self%state, self%jacobian, input, output, &
+                self%adjoint)
+            output = output + self%rank_rhs*dot_product(self%rank_test, input)
+        case (PROFILE_SYMMETRIC_PRECONDITIONER)
             ! A^-1 when the factor is cached, the Jacobi diagonal otherwise.
-            real(dp), intent(in) :: input(:)
-            real(dp), intent(out) :: output(:)
-            logical :: ok
-            if (use_inverse) then
-                call gs_apply_inverse(state, input, output, ok)
+            if (self%use_inverse) then
+                call gs_apply_inverse(self%state, input, output, ok)
                 if (ok) return
             end if
-            output = input/diagonal
-        end subroutine
-        subroutine action(input, output)
-            real(dp), intent(in) :: input(:)
-            real(dp), intent(out) :: output(:)
-            call apply_gs_profile_jacobian(state, jacobian, input, action_work, adjoint)
-            call precondition(action_work, output)
-        end subroutine
-        subroutine precondition(input, output)
-            real(dp), intent(in) :: input(:)
-            real(dp), intent(out) :: output(:)
-            real(dp), allocatable :: candidate(:)
-            integer, parameter :: precondition_nonfinite = 4
-            integer :: stat
-            logical :: ok
-            if (use_inverse) then
-                call gs_apply_inverse(state, input, output, ok)
-                if (ok) return
-            end if
-            ! A preconditioner is not the solve: it may only fall back, never
-            ! silently accept an unusable candidate. The diagonal-CG inner
-            ! loop keeps the baseline 1e-11 accuracy so the inverse decks
-            ! that reach it converge GMRES honestly; only the n>=320 device case
-            ! roundoff floor (~1.1e-10 relative at 95k DOF) that no
-            ! iteration budget reaches down to 1e-11 retains its finite
-            ! stalled iterate (stagnation_ok). The outer GMRES residual plus
-            ! the Newton line search stay the authority for the step.
-            call gs_linear_response(state, input, candidate, stat, &
-                                    relative_tolerance=1.0e-11_dp, stagnation_ok=.true., &
-                                    timer_kind=GS_T_PRECOND_CG)
-            ! .and. does not short-circuit: allocation is checked on its own
-            ! before any elementwise test may touch the candidate.
-            if (.not. allocated(candidate)) then
-                precondition_status = merge(stat, 1, stat /= 0)
-                output = input
-                return
-            end if
-            if (.not. all(ieee_is_finite(candidate))) then
-                ! A nonfinite response is never usable, even when the inner
-                ! solver reported success: only finite stagnation is tolerated.
-                precondition_status = merge(stat, precondition_nonfinite, stat /= 0)
-                output = input
-                return
-            end if
-            if (stat /= KRYLOV_OK .and. stat /= KRYLOV_MAX_ITERATIONS) then
-                ! Geometry, breakdown or error responses are never usable,
-                ! finite or not: fall back to identity and flag the status.
-                precondition_status = stat
-                output = input
-                return
-            end if
-            output = candidate
-        end subroutine
+            output = input/self%diagonal
+        case default
+            call apply_gs_profile_jacobian(self%state, self%jacobian, input, work, &
+                self%adjoint)
+            call profile_precondition(self, work, output)
+        end select
+    end subroutine
+
+    subroutine profile_precondition(op, input, output)
+        type(profile_operator_t), intent(in) :: op
+        real(dp), intent(in) :: input(:)
+        real(dp), intent(out) :: output(:)
+        real(dp), allocatable :: candidate(:)
+        integer, parameter :: precondition_nonfinite = 4
+        integer :: stat
+        logical :: ok
+        if (op%use_inverse) then
+            call gs_apply_inverse(op%state, input, output, ok)
+            if (ok) return
+        end if
+        ! A preconditioner is not the solve: it may only fall back, never
+        ! silently accept an unusable candidate. The diagonal-CG inner
+        ! loop keeps the baseline 1e-11 accuracy so the inverse decks
+        ! that reach it converge GMRES honestly; only the n>=320 device case
+        ! roundoff floor (~1.1e-10 relative at 95k DOF) that no
+        ! iteration budget reaches down to 1e-11 retains its finite
+        ! stalled iterate (stagnation_ok). The outer GMRES residual plus
+        ! the Newton line search stay the authority for the step.
+        call gs_linear_response(op%state, input, candidate, stat, &
+                                relative_tolerance=1.0e-11_dp, stagnation_ok=.true., &
+                                timer_kind=GS_T_PRECOND_CG)
+        ! .and. does not short-circuit: allocation is checked on its own
+        ! before any elementwise test may touch the candidate.
+        if (.not. allocated(candidate)) then
+            op%precondition_status = merge(stat, 1, stat /= 0)
+            output = input
+            return
+        end if
+        if (.not. all(ieee_is_finite(candidate))) then
+            ! A nonfinite response is never usable, even when the inner
+            ! solver reported success: only finite stagnation is tolerated.
+            op%precondition_status = merge(stat, precondition_nonfinite, stat /= 0)
+            output = input
+            return
+        end if
+        if (stat /= KRYLOV_OK .and. stat /= KRYLOV_MAX_ITERATIONS) then
+            ! Geometry, breakdown or error responses are never usable,
+            ! finite or not: fall back to identity and flag the status.
+            op%precondition_status = stat
+            output = input
+            return
+        end if
+        output = candidate
     end subroutine
 
     subroutine solve_gs_cubic_profiles(state, mu0, law, status, relative_tolerance, &

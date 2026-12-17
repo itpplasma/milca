@@ -15,11 +15,6 @@ option(MILCA_OPERATIONS_TREE "Internal: this is the PIC tree of the operations" 
 mark_as_advanced(MILCA_OPERATIONS_TREE)
 if(MILCA_OPERATIONS_TREE)
     set(CMAKE_POSITION_INDEPENDENT_CODE ON)
-    # Sections per procedure, so the library keeps only what its entry points
-    # reach (cmake/milca_operations.cmake).
-    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-        add_compile_options(-ffunction-sections -fdata-sections)
-    endif()
 endif()
 # Release builds take the fastest code for the host: its vector units and the
 # fast-math reassociation, except finite-math-only, which would remove the
@@ -416,7 +411,7 @@ option(MILCA_BUILD_GLL_SPIKE "Build the axisymmetric matrix-free GLL map experim
 # expression-valued facade #185, batched shape-derivative directions #186,
 # period derivative in the shape tangents #187, polar geometry cached #188,
 # second shape derivatives and transposed shape products #189).
-set(MILCA_FORTFEM_REVISION "a751776a00c5b974c5cc64b78d1e4004f8a58958")
+set(MILCA_FORTFEM_REVISION "e0584bcbcfaad3f8ca1a439c988b1e17c68c6442")
 FetchContent_Declare(fortfem
     GIT_REPOSITORY https://github.com/lazy-fortran/fortfem.git
     GIT_TAG ${MILCA_FORTFEM_REVISION})

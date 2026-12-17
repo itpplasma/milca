@@ -31,7 +31,7 @@ module milca_flux_map_3d
     use fortsparse_status, only: fortsparse_status_t, status_ok
     use milca_eulerian_clebsch, only: clebsch_nfp, clebsch_exact_field
     use fortfem_constrained_newton, only: newton_constraints_t, newton_report_t, &
-        newton_constraints_init
+        newton_constraints_init, newton_system_t, newton_constraint_update_t
     use milca_flux_map, only: flux_map_profiles, flux_map_newton, flux_map_gauge_row
     use milca_flux_map_leaves, only: flux_map_energy_3d_batch, &
         flux_map_energy_3d_value_batch, flux_map_energy_3d_gradient_batch, flux_map_gauge_moment
@@ -89,6 +89,27 @@ module milca_flux_map_3d
     real(dp), parameter :: two_pi = 2*acos(-1.0_dp)
     public :: flux_map3d_init, flux_map3d_gauge, flux_map3d_system, flux_map3d_solve, &
               flux_map3d_point, flux_map3d_expand_symmetric, flux_map3d_section_basis
+
+
+    ! The 3D flux map energy and its gauge moment row at an iterate, as
+    ! objects for the constrained Newton solver.
+    type, extends(newton_system_t) :: flux_map3d_energy_t
+        type(flux_map3d_t), pointer :: fm => null()
+        type(spline_derham_t), pointer :: derham => null()
+        type(spline_quadrature_t), pointer :: quad => null()
+        procedure(flux_map_profiles), pointer, nopass :: profiles => null()
+        real(dp), pointer :: plane_nodes(:, :, :) => null()
+        real(dp), pointer :: moment(:) => null()
+        type(flux_map3d_hessian_plan_t), pointer :: hessian_plan => null()
+    contains
+        procedure :: evaluate => flux_map3d_energy
+    end type
+    type, extends(newton_constraint_update_t) :: flux_map3d_gauge_update_t
+        real(dp), pointer :: moment(:) => null()
+        integer, pointer :: wall(:) => null()
+    contains
+        procedure :: evaluate => flux_map3d_gauge_update
+    end type
 
 contains
 
@@ -815,18 +836,22 @@ contains
         !! Solves from fm%z by flux_map_newton (the one solver loop of the
         !! flux map), with the gauge constraints built at fm%z. Status 1: no
         !! acceptable step, 2: step limit.
-        type(flux_map3d_t), intent(inout) :: fm
-        type(spline_derham_t), intent(in) :: derham
-        type(spline_quadrature_t), intent(in) :: quad
+        type(flux_map3d_t), intent(inout), target :: fm
+        type(spline_derham_t), intent(in), target :: derham
+        type(spline_quadrature_t), intent(in), target :: quad
         procedure(flux_map_profiles) :: profiles
-        real(dp), intent(in) :: plane_nodes(:, :, :), tolerance
+        real(dp), intent(in), target :: plane_nodes(:, :, :)
+        real(dp), intent(in) :: tolerance
         integer, intent(in) :: max_steps
         integer, intent(out) :: status
         type(newton_report_t) :: report
-        type(flux_map3d_hessian_plan_t) :: hessian_plan
-        real(dp), allocatable :: z(:), moment(:)
-        integer, allocatable :: wall(:)
+        type(flux_map3d_hessian_plan_t), target :: hessian_plan
+        real(dp), allocatable :: z(:)
+        real(dp), allocatable, target :: moment(:)
+        integer, allocatable, target :: wall(:)
         integer :: i
+        type(flux_map3d_energy_t) :: energy_system
+        type(flux_map3d_gauge_update_t) :: gauge_at
 
         if (fm%nt == 1) call cache_axisymmetric_section(derham, quad, plane_nodes(:, :, 1), hessian_plan)
         call flux_map3d_gauge(fm, derham, quad, profiles, plane_nodes, fm%z, fm%gauge, hessian_plan)
@@ -834,6 +859,14 @@ contains
         if (fm%gauge_constraint) then
             allocate (moment(size(z)))
             wall = pack([(i, i=1, fm%n0)], fm%is_wall)
+        end if
+        energy_system%fm => fm; energy_system%derham => derham
+        energy_system%quad => quad; energy_system%profiles => profiles
+        energy_system%plane_nodes => plane_nodes
+        energy_system%hessian_plan => hessian_plan
+        if (allocated(moment)) then
+            energy_system%moment => moment
+            gauge_at%moment => moment; gauge_at%wall => wall
         end if
         call flux_map_newton(energy_system, z, fm%fixed, fm%gauge, gauge_at, fm%stationary, &
                              fm%relaxed_steps, fm%verbose, tolerance, max_steps, report, status, &
@@ -847,34 +880,45 @@ contains
         fm%zero_eigenvalues = report%zero_eigenvalues
         fm%inertia_reliable = report%inertia_reliable
 
-    contains
-
-        subroutine gauge_at(zz, gauge)
-            real(dp), intent(in) :: zz(:)
-            type(newton_constraints_t), intent(inout) :: gauge
-
-            ! Newton updates the gauge after evaluating the Hessian at zz.
-            if (allocated(moment)) call flux_map_gauge_row(moment, wall, zz, gauge)
-        end subroutine gauge_at
-
-        subroutine energy_system(zz, energy, gradient, hessian)
-            real(dp), intent(in) :: zz(:)
-            real(dp), intent(out) :: energy
-            real(dp), intent(out), optional :: gradient(:)
-            type(csr_t), intent(out), optional :: hessian
-            real(dp), allocatable :: g(:)
-
-            if (present(hessian)) then
-                call flux_map3d_system(fm, derham, quad, profiles, plane_nodes, zz, energy, g, &
-                                       hessian, gauge_moment=moment, hessian_plan=hessian_plan)
-            else if (present(gradient)) then
-                call flux_map3d_system(fm, derham, quad, profiles, plane_nodes, zz, energy, g, hessian_plan=hessian_plan)
-            else
-                call flux_map3d_system(fm, derham, quad, profiles, plane_nodes, zz, energy, hessian_plan=hessian_plan)
-            end if
-            if (present(gradient)) gradient = g
-        end subroutine energy_system
     end subroutine flux_map3d_solve
+
+    subroutine flux_map3d_gauge_update(self, z, constraints)
+        class(flux_map3d_gauge_update_t), intent(inout) :: self
+        real(dp), intent(in) :: z(:)
+        type(newton_constraints_t), intent(inout) :: constraints
+
+        ! Newton updates the gauge after evaluating the Hessian at z.
+        if (associated(self%moment)) &
+            call flux_map_gauge_row(self%moment, self%wall, z, constraints)
+    end subroutine flux_map3d_gauge_update
+
+    subroutine flux_map3d_energy(self, z, energy, gradient, hessian)
+        class(flux_map3d_energy_t), intent(inout) :: self
+        real(dp), intent(in) :: z(:)
+        real(dp), intent(out) :: energy
+        real(dp), intent(out), optional :: gradient(:)
+        type(csr_t), intent(out), optional :: hessian
+        real(dp), allocatable :: g(:)
+
+        if (present(hessian)) then
+            if (associated(self%moment)) then
+                call flux_map3d_system(self%fm, self%derham, self%quad, self%profiles, &
+                    self%plane_nodes, z, energy, g, hessian, gauge_moment=self%moment, &
+                    hessian_plan=self%hessian_plan)
+            else
+                call flux_map3d_system(self%fm, self%derham, self%quad, self%profiles, &
+                    self%plane_nodes, z, energy, g, hessian, &
+                    hessian_plan=self%hessian_plan)
+            end if
+        else if (present(gradient)) then
+            call flux_map3d_system(self%fm, self%derham, self%quad, self%profiles, &
+                self%plane_nodes, z, energy, g, hessian_plan=self%hessian_plan)
+        else
+            call flux_map3d_system(self%fm, self%derham, self%quad, self%profiles, &
+                self%plane_nodes, z, energy, hessian_plan=self%hessian_plan)
+        end if
+        if (present(gradient)) gradient = g
+    end subroutine flux_map3d_energy
 
     subroutine flux_map3d_expand_symmetric(upper, full)
         !! The full symmetric matrix of a Hessian given as its upper

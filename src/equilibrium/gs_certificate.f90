@@ -19,7 +19,7 @@ module milca_gs_certificate
     use milca_gs_profile_law, only: gs_profile_law_t
     use milca_gs_nonlinear, only: gs_forcing_t
     use milca_gs_free_boundary, only: gs_fb_system_t
-    use milca_gs_majorant, only: gs_functional_majorant, gs_fb_majorant, &
+    use milca_gs_majorant, only: gs_functional_majorant, gs_fb_majorant, gs_point_source_t, &
         gs_coupled_estimator_t, gs_fb_majorant_t, GS_CM_OK
     implicit none
     private
@@ -58,6 +58,16 @@ module milca_gs_certificate
     contains
         procedure :: estimate => fb_estimate
     end type
+
+    ! The fixed-boundary source of a certifier, for the equilibrated majorant.
+    type, extends(gs_point_source_t) :: certifier_source_t
+        real(dp) :: mu0 = 0, pprime = 0, ffprime = 0
+        type(gs_profile_law_t), allocatable :: law
+        procedure(gs_forcing_t), pointer, nopass :: forcing => null()
+    contains
+        procedure :: evaluate => certifier_source_evaluate
+    end type
+
 contains
     subroutine fixed_estimate(certifier, majorant, stability, kind, status, &
                               lane_status)
@@ -65,6 +75,7 @@ contains
         real(dp), intent(out) :: majorant, stability
         integer, intent(out) :: kind, status, lane_status
         real(dp) :: bounded
+        type(certifier_source_t) :: source
         type(interval_t) :: energy_bound
         integer :: eq_status, stability_status, checked_status
         majorant = huge(1.0_dp); stability = 0; kind = EQ_STABILITY_NONE
@@ -81,6 +92,10 @@ contains
             if (.not. certifier%law%valid()) return
         end if
         certifier%stability_result = gs_stability_t()
+        source%mu0 = certifier%mu0
+        source%pprime = certifier%pprime; source%ffprime = certifier%ffprime
+        if (allocated(certifier%law)) source%law = certifier%law
+        source%forcing => certifier%forcing
         call gs_equilibrated_majorant(certifier%state, certifier%state%psi, &
             source, certifier%last, eq_status)
         if (eq_status == GS_EQ_OK) then
@@ -143,22 +158,6 @@ contains
                 end if
             end if
         end if
-    contains
-        function source(cell, r, z, psi) result(f)
-            integer, intent(in) :: cell
-            real(dp), intent(in) :: r, z, psi
-            real(dp) :: f, pp, ff
-            if (cell < 1) then
-                f = huge(1.0_dp)
-                return
-            end if
-            pp = certifier%pprime; ff = certifier%ffprime
-            if (allocated(certifier%law)) then
-                call gs_law_sources(certifier%law, psi, pp, ff)
-            end if
-            call gs_source(r, certifier%mu0, pp, ff, f)
-            if (associated(certifier%forcing)) f = f + certifier%forcing(r, z)
-        end function source
     end subroutine
 
     subroutine fb_estimate(certifier, majorant, stability, kind, status, &
@@ -185,4 +184,21 @@ contains
         stability = certifier%last%beta
         kind = EQ_STABILITY_ESTIMATE
     end subroutine
+
+    function certifier_source_evaluate(self, cell, r, z, psi) result(f)
+        class(certifier_source_t), intent(in) :: self
+        integer, intent(in) :: cell
+        real(dp), intent(in) :: r, z, psi
+        real(dp) :: f, pp, ff
+        if (cell < 1) then
+            f = huge(1.0_dp)
+            return
+        end if
+        pp = self%pprime; ff = self%ffprime
+        if (allocated(self%law)) then
+            call gs_law_sources(self%law, psi, pp, ff)
+        end if
+        call gs_source(r, self%mu0, pp, ff, f)
+        if (associated(self%forcing)) f = f + self%forcing(r, z)
+    end function certifier_source_evaluate
 end module milca_gs_certificate

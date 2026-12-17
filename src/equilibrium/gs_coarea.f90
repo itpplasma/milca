@@ -22,7 +22,7 @@ module milca_gs_coarea
     use fortnum_linalg, only: dense_solve
     use fortnum_quadrature, only: gauss_legendre_ab
     use fortnum_multiroot, only: argsort
-    use fortnum_roots, only: root_brent
+    use fortnum_roots, only: root_brent, scalar_root_function_t
     use fortnum_status, only: fortnum_status_t, FORTNUM_OK
     use milca_gs_symmetry, only: GS_ROTATION, GS_UNSUPPORTED_SYMMETRY
     implicit none
@@ -34,6 +34,14 @@ module milca_gs_coarea
         real(dp) :: angle, tangent, point(2)
         integer :: left, right
     end type
+
+    ! The ray quadratic c + b x + a x^2, for root_brent.
+    type, extends(scalar_root_function_t) :: ray_quadratic_t
+        real(dp) :: a = 0, b = 0, c = 0
+    contains
+        procedure :: evaluate => ray_quadratic_evaluate
+    end type
+
 contains
     subroutine gs_level_coarea(state, levels, &
                                angular_points, coarea, axis, status, &
@@ -820,6 +828,8 @@ contains
         real(dp)::knots(3), fl, fr, ftol, xtol, x, critical
         integer::nk, k
         type(fortnum_status_t)::stat
+        type(ray_quadratic_t)::polynomial
+        polynomial = ray_quadratic_t(a=a, b=b, c=c)
         roots = 0
         n = 0
         knots(1) = lo
@@ -837,8 +847,8 @@ contains
                                       abs(b)*hi, abs(c), tiny(1.0_dp))
         xtol = 16*epsilon(1.0_dp)*max(1.0_dp, abs(lo), abs(hi))
         do k = 1, nk - 1
-            fl = polynomial(knots(k))
-            fr = polynomial(knots(k + 1))
+            fl = polynomial%evaluate(knots(k))
+            fr = polynomial%evaluate(knots(k + 1))
             if (abs(fl) <= ftol) then
                 x = knots(k)
             else if (abs(fr) <= ftol) then
@@ -856,11 +866,12 @@ contains
             n = n + 1
             roots(n) = x
         end do
-    contains
-        pure function polynomial(x) result(y)
-            real(dp), intent(in)::x
-            real(dp)::y, derivative
-            call gs_ray_trace(c, b, 2*a, x, y, derivative)
-        end function polynomial
     end subroutine bracket_roots
+
+    pure function ray_quadratic_evaluate(self, x) result(y)
+        class(ray_quadratic_t), intent(in)::self
+        real(dp), intent(in)::x
+        real(dp)::y, derivative
+        call gs_ray_trace(self%c, self%b, 2*self%a, x, y, derivative)
+    end function ray_quadratic_evaluate
 end module milca_gs_coarea

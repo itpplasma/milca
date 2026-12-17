@@ -16,7 +16,7 @@ module milca_gs_quadrature_budget
     use fortfem_equilibrated_flux_2d, only: equilibrated_flux_estimate_t
     use fortfem_verified_bernstein_majorant, only: verified_bernstein_majorant, &
         VERIFIED_BERNSTEIN_OK, verified_bernstein_source, &
-        verified_bernstein_source_remainder
+        verified_bernstein_source_remainder, bernstein_source_t, bernstein_remainder_t
     use milca_grad_shafranov, only: gs_state_t
     use milca_gs_error_leaves, only: gs_error_friedrichs_interval, &
                                      gs_error_source_numerator_interval
@@ -25,45 +25,47 @@ module milca_gs_quadrature_budget
     private
     public :: gs_checked_equilibrated_majorant, gs_checked_fixed_source_majorant
     integer, parameter, public :: GS_CHECKED_OK = 0, GS_CHECKED_UNAVAILABLE = 1
+
+    ! The Bernstein numerator of the constant-profile GS source on a cell.
+    type, extends(bernstein_source_t) :: profile_numerator_t
+        type(gs_state_t), pointer :: state => null()
+        real(dp) :: mu0 = 0, pprime = 0, ffprime = 0
+    contains
+        procedure :: evaluate => profile_numerator
+    end type
+    ! Caller procedures as Bernstein source and remainder objects.
+    type, extends(bernstein_source_t) :: numerator_procedure_t
+        procedure(verified_bernstein_source), pointer, nopass :: numerator => null()
+    contains
+        procedure :: evaluate => numerator_procedure
+    end type
+    type, extends(bernstein_remainder_t) :: remainder_procedure_t
+        procedure(verified_bernstein_source_remainder), pointer, nopass :: &
+            remainder => null()
+    contains
+        procedure :: evaluate => remainder_procedure
+    end type
+
 contains
     subroutine gs_checked_equilibrated_majorant(state, psi, estimate, &
                                   mu0, pprime, ffprime, energy_bound, status)
-        type(gs_state_t), intent(in) :: state
+        type(gs_state_t), intent(in), target :: state
         real(dp), intent(in) :: psi(:), mu0, pprime, ffprime
         type(equilibrated_flux_estimate_t), intent(in) :: estimate
         type(interval_t), intent(out) :: energy_bound
         integer, intent(out) :: status
+        type(profile_numerator_t) :: numerator
         status = GS_CHECKED_UNAVAILABLE
         energy_bound = interval(0.0_dp, huge(1.0_dp))
         if (.not. all(ieee_is_finite([mu0, pprime, ffprime]))) return
         if (mu0 <= 0) return
-        call gs_checked_fixed_source_majorant(state, psi, estimate, numerator, &
-            2, 1, energy_bound, status)
-    contains
-        subroutine numerator(cell, coefficients, ok)
-            integer, intent(in) :: cell
-            type(interval_t), intent(out) :: coefficients(:)
-            logical, intent(out) :: ok
-            type(interval_t) :: r(3)
-            integer :: j
-            ok = .false.
-            if (size(coefficients) /= 6) return
-            do j = 1, 3
-                r(j) = interval(state%points(1, state%triangles(j, cell)))
-            end do
-            call gs_error_source_numerator_interval(interval(mu0), interval(pprime), &
-                interval(ffprime), r(1), r(2), r(3), coefficients(1), &
-                coefficients(2), coefficients(3), coefficients(4), coefficients(5), &
-                coefficients(6))
-            ok = .true.
-        end subroutine numerator
+        numerator%state => state
+        numerator%mu0 = mu0; numerator%pprime = pprime; numerator%ffprime = ffprime
+        call checked_majorant(state, psi, estimate, numerator, 2, 1, energy_bound, &
+            status)
     end subroutine gs_checked_equilibrated_majorant
     subroutine gs_checked_fixed_source_majorant(state, psi, estimate, numerator, &
             source_degree, weight_power, energy_bound, status, source_remainder)
-        !! Certifies the frozen equation -div(grad psi/R) = (p + delta)/R^m.
-        !! The caller supplies outward Bernstein coefficients of p and, for a
-        !! non-polynomial source, a proved whole-cell |delta| upper bound.
-        !! This does not certify a nonlinear profile-law solution error.
         type(gs_state_t), intent(in) :: state
         real(dp), intent(in) :: psi(:)
         type(equilibrated_flux_estimate_t), intent(in) :: estimate
@@ -72,6 +74,33 @@ contains
         type(interval_t), intent(out) :: energy_bound
         integer, intent(out) :: status
         procedure(verified_bernstein_source_remainder), optional :: source_remainder
+        type(numerator_procedure_t) :: source
+        type(remainder_procedure_t) :: remainder
+        source%numerator => numerator
+        if (present(source_remainder)) then
+            remainder%remainder => source_remainder
+            call checked_majorant(state, psi, estimate, source, source_degree, &
+                weight_power, energy_bound, status, remainder)
+        else
+            call checked_majorant(state, psi, estimate, source, source_degree, &
+                weight_power, energy_bound, status)
+        end if
+    end subroutine gs_checked_fixed_source_majorant
+
+    subroutine checked_majorant(state, psi, estimate, numerator, &
+            source_degree, weight_power, energy_bound, status, source_remainder)
+        !! Certifies the frozen equation -div(grad psi/R) = (p + delta)/R^m.
+        !! The caller supplies outward Bernstein coefficients of p and, for a
+        !! non-polynomial source, a proved whole-cell |delta| upper bound.
+        !! This does not certify a nonlinear profile-law solution error.
+        type(gs_state_t), intent(in) :: state
+        real(dp), intent(in) :: psi(:)
+        type(equilibrated_flux_estimate_t), intent(in) :: estimate
+        class(bernstein_source_t), intent(in) :: numerator
+        integer, intent(in) :: source_degree, weight_power
+        type(interval_t), intent(out) :: energy_bound
+        integer, intent(out) :: status
+        class(bernstein_remainder_t), intent(in), optional :: source_remainder
         type(interval_t) :: lower(2), upper(2), widths(2), cf, flux, residual
         integer :: nd, checked
 
@@ -107,5 +136,40 @@ contains
             energy_bound, flux, residual, checked, source_remainder)
         if (checked /= VERIFIED_BERNSTEIN_OK) return
         status = GS_CHECKED_OK
-    end subroutine gs_checked_fixed_source_majorant
+    end subroutine checked_majorant
+
+    subroutine profile_numerator(self, cell, coefficients, ok)
+        class(profile_numerator_t), intent(in) :: self
+        integer, intent(in) :: cell
+        type(interval_t), intent(out) :: coefficients(:)
+        logical, intent(out) :: ok
+        type(interval_t) :: r(3)
+        integer :: j
+        ok = .false.
+        if (size(coefficients) /= 6) return
+        do j = 1, 3
+            r(j) = interval(self%state%points(1, self%state%triangles(j, cell)))
+        end do
+        call gs_error_source_numerator_interval(interval(self%mu0), &
+            interval(self%pprime), interval(self%ffprime), r(1), r(2), r(3), &
+            coefficients(1), coefficients(2), coefficients(3), coefficients(4), &
+            coefficients(5), coefficients(6))
+        ok = .true.
+    end subroutine profile_numerator
+
+    subroutine numerator_procedure(self, cell, coefficients, ok)
+        class(numerator_procedure_t), intent(in) :: self
+        integer, intent(in) :: cell
+        type(interval_t), intent(out) :: coefficients(:)
+        logical, intent(out) :: ok
+        call self%numerator(cell, coefficients, ok)
+    end subroutine numerator_procedure
+
+    subroutine remainder_procedure(self, cell, radius, ok)
+        class(remainder_procedure_t), intent(in) :: self
+        integer, intent(in) :: cell
+        type(interval_t), intent(out) :: radius
+        logical, intent(out) :: ok
+        call self%remainder(cell, radius, ok)
+    end subroutine remainder_procedure
 end module milca_gs_quadrature_budget

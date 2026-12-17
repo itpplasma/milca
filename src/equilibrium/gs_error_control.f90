@@ -10,7 +10,8 @@ module milca_gs_error_control
     use milca_triangle_basis, only: triangle_bernstein_controls
     use milca_gs_profile_law, only: gs_profile_law_t
     use milca_grad_shafranov_leaves, only: gs_cubic_jvp
-    use milca_gs_majorant, only: gs_point_source_fn, gs_goal_weight_fn
+    use milca_gs_majorant, only: gs_point_source_fn, gs_goal_weight_fn, &
+        gs_weight_source_t
     use milca_gs_equilibrated, only: gs_equilibrated_majorant, &
                                      equilibrated_flux_estimate_t, GS_EQ_OK
     use milca_gs_error_leaves, only: gs_error_friedrichs_squared, &
@@ -333,6 +334,7 @@ contains
         real(dp) :: point(2), det, shape(10), grad(2, 10), hess(2, 2, 10)
         real(dp) :: ph, f, q, center, value, local_rhs(10, 2)
         integer :: stat, e, j, nd, n, a, failed
+        type(gs_weight_source_t) :: adjoint_source
         status = GS_ERROR_BAD_INPUT
         if (.not. state%ready) return
         n = size(state%psi)
@@ -390,6 +392,7 @@ contains
         status = GS_ERROR_ESTIMATOR_FAILED
         call gs_equilibrated_majorant(state, psi, source, primal, stat)
         if (stat /= GS_EQ_OK) return
+        adjoint_source%weight => weight
         call gs_equilibrated_majorant(state, z, adjoint_source, adjoint, stat)
         if (stat /= GS_EQ_OK) return
         goal%primal_majorant = primal%bound
@@ -401,12 +404,5 @@ contains
         if (.not. all(ieee_is_finite([center, goal%radius]))) return
         goal%available = .true.
         status = GS_ERROR_OK
-    contains
-        function adjoint_source(cell, r, zz, p) result(f)
-            integer, intent(in) :: cell
-            real(dp), intent(in) :: r, zz, p
-            real(dp) :: f
-            f = weight(r, zz) + 0.0_dp*(cell + p)
-        end function
     end subroutine
 end module milca_gs_error_control
