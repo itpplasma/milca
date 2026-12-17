@@ -66,9 +66,10 @@ program test_gs_solovev_operation
 contains
 
     subroutine check_q_convergence()
-        ! q0 of the recovered Hessian against the exact q0 under refinement.
+        ! The fitted axis against the exact one under refinement: R_a and Z_a
+        ! relative to the minor radius eps, psi_a and q0 relative.
         real(dp), allocatable :: fine(:, :)
-        real(dp) :: error(4), order(3)
+        real(dp) :: error(4, 4), order(4, 3)
         integer :: level, n, j
         do level = 1, 4
             n = nb*2**(level - 1)
@@ -79,13 +80,21 @@ contains
             end do
             call gs_solovev_value(fine, theta, points, psi_s, axis, status, message)
             if (status /= OP_OK) error stop 'value status (refinement)'
-            error(level) = abs(axis(4)/q_exact - 1)
+            error(:, level) = [abs(axis(1) - model%axis)/model%eps, &
+                abs(axis(2))/model%eps, abs(axis(3)/model%psi_axis - 1), &
+                abs(axis(4)/q_exact - 1)]
             deallocate (fine)
         end do
-        order = log(error(:3)/error(2:))/log(2.0_dp)
-        print '(a,4es11.3)', '[V] q0 relative error nb=64,128,256,512: ', error
-        print '(a,3f7.2)', '[V] observed orders: ', order
-        if (any(order < 2) .or. error(4) > 2.0e-7_dp) error stop 'q0 convergence'
+        order = log(error(:, :3)/error(:, 2:))/log(2.0_dp)
+        print '(a)', '[V] nb=64,128,256,512 errors and observed orders:'
+        print '(a,4es11.3,3f7.2)', '[V]   R_a  ', error(1, :), order(1, :)
+        print '(a,4es11.3,3f7.2)', '[V]   Z_a  ', error(2, :), order(2, :)
+        print '(a,4es11.3,3f7.2)', '[V]   psi_a', error(3, :), order(3, :)
+        print '(a,4es11.3,3f7.2)', '[V]   q0   ', error(4, :), order(4, :)
+        if (any(order(4, :) < 2) .or. error(4, 4) > 2.0e-7_dp) &
+            error stop 'q0 convergence'
+        if (any(error(1:2, 4) > 1.0e-7_dp) .or. error(3, 4) > 1.0e-8_dp) &
+            error stop 'axis convergence'
         call gs_solovev_value(contour, theta, points, psi_s, axis, status, message)
     end subroutine check_q_convergence
 
@@ -125,7 +134,10 @@ contains
         call gs_solovev_jvp(contour, theta, points, zero_c, dtheta, dpoints, psi_s, &
             axis, dpsi_s, daxis, status, message)
         if (status /= OP_OK) error stop 'jvp status (differences)'
-        scale = [maxval(abs(dpsi_s)), abs(daxis)]
+        ! Z_a barely moves in this up-down symmetric case: positions are
+        ! measured against the size of the whole position tangent.
+        scale = [maxval(abs(dpsi_s)), norm2(daxis(1:2)), norm2(daxis(1:2)), &
+            abs(daxis(3:4))]
         best = huge(1.0_dp)
         do m = 2, 5
             h = 10.0_dp**(-m)
@@ -244,11 +256,9 @@ contains
 
     subroutine check_edge_axis()
         ! theta(t) = [-(1-t), -t, 1] moves the axis across the mesh. Bisect for
-        ! the parameter where it leaves its cell: there the minimum of the
-        ! piecewise quadratic flux sits on a node or edge, where the position
-        ! has no derivative and the operation must return code 4.
-        real(dp) :: lo, hi, mid, perimeter, h, zero_c(2, nb), zero_p(2, ns)
-        real(dp) :: dpsi_s(ns), daxis(4), bc(2, nb), bt(3), bp(2, ns)
+        ! the parameter where the discrete minimum leaves its cell, so that it
+        ! sits on a node or edge: the fitted axis still has a derivative.
+        real(dp) :: lo, hi, mid, perimeter, h
         integer :: cell_lo, cell, entity, stat, m
         perimeter = sum(norm2(contour - cshift(contour, 1, dim=2), dim=1))
         h = perimeter/nb
@@ -273,22 +283,41 @@ contains
                 hi = mid
             end if
         end do
-        print '(a,i0,a,f19.16)', '[V] axis on mesh entity ', entity, ' at t=', mid
-        if (entity == 3) error stop 'no node or edge axis found'
-        zero_c = 0; zero_p = 0
-        call gs_solovev_jvp(contour, [-(1 - mid), -mid, 1.0_dp], points, zero_c, &
-            [1.0_dp, 0.0_dp, 0.0_dp], zero_p, psi_s, axis, dpsi_s, daxis, status, &
-            message)
-        print '(a,i0,2a)', '[V] edge axis JVP: status ', status, ' ', trim(message)
-        if (status /= OP_DERIVATIVE_UNAVAILABLE) error stop 'edge axis JVP'
-        call gs_solovev_vjp(contour, [-(1 - mid), -mid, 1.0_dp], points, psi_s, &
-            [1.0_dp, 0.0_dp, 0.0_dp, 0.0_dp], bc, bt, bp, status, message)
-        if (status /= OP_DERIVATIVE_UNAVAILABLE) error stop 'edge axis VJP'
-        call gs_solovev_value(contour, [-(1 - mid), -mid, 1.0_dp], points, psi_s, &
-            axis, status, message)
-        if (status /= OP_OK) error stop 'edge axis value'
+        print '(a,i0,a,f19.16)', '[V] discrete minimum on mesh entity ', entity, &
+            ' at t=', mid
+        if (entity == 3) error stop 'no node or edge minimum found'
         call gs_release(state)
+        call check_smooth(contour, [-(1 - mid), -mid, 1.0_dp], points, 'edge')
     end subroutine check_edge_axis
+
+    subroutine check_smooth(c, th, probe, what)
+        ! JVP of the axis against central differences along theta = [1, -1, 0].
+        real(dp), intent(in) :: c(:, :), th(3), probe(:, :)
+        character(*), intent(in) :: what
+        real(dp) :: dpsi_s(size(probe, 2)), daxis(4), plus(4), minus(4), s(size(probe, 2))
+        real(dp) :: error(4), best(4), scale(4), dtheta(3), h
+        integer :: m
+        dtheta = [1.0_dp, -1.0_dp, 0.0_dp]
+        call gs_solovev_jvp(c, th, probe, 0*c, dtheta, 0*probe, s, axis, dpsi_s, daxis, &
+            status, message)
+        print '(3a,i0,2a)', '[V] ', what, ' minimum, JVP status ', status, ' ', &
+            trim(message)
+        if (status /= OP_OK) error stop 'axis JVP across the mesh'
+        scale = [norm2(daxis(1:2)), norm2(daxis(1:2)), abs(daxis(3:4))]
+        best = huge(1.0_dp)
+        do m = 3, 5
+            h = 10.0_dp**(-m)
+            call gs_solovev_value(c, th + h*dtheta, probe, s, plus, status, message)
+            if (status /= OP_OK) error stop 'plus value (axis)'
+            call gs_solovev_value(c, th - h*dtheta, probe, s, minus, status, message)
+            if (status /= OP_OK) error stop 'minus value (axis)'
+            error = abs((plus - minus)/(2*h) - daxis)/scale
+            best = min(best, error)
+        end do
+        print '(3a,4es11.3)', '[V] ', what, &
+            ' minimum, best central difference error R_a,Z_a,psi_a,q0: ', best
+        if (any(best > 1.0e-6_dp)) error stop 'axis JVP against central differences'
+    end subroutine check_smooth
 
     subroutine check_edge_point()
         ! A sample on a mesh vertex lies on cell edges, where psi has no
@@ -320,11 +349,11 @@ contains
     end subroutine check_edge_point
 
     subroutine check_node_axis()
-        ! A coarse thin ellipse puts the flux minimum on a mesh node (P2 cells
-        ! along its boundary cannot hold a strict interior minimum).
+        ! A coarse thin ellipse puts the discrete minimum on a mesh node. With
+        ! 12 contour points the fit around the axis has too few nodes.
         integer, parameter :: n = 18
-        real(dp) :: ellipse(2, n), h, t, x(2), psi_a, hessian(2, 2), zero_c(2, n)
-        real(dp) :: dpsi_s(1), daxis(4), probe(2, 1), sample(1)
+        real(dp) :: ellipse(2, n), h, t, x(2), psi_a, hessian(2, 2), probe(2, 1)
+        real(dp) :: coarse(2, 12), sample(1)
         integer :: j, cell, entity, stat
         do j = 1, n
             ellipse(:, j) = [2 + cos(2*pi*(j - 1)/n), 0.1_dp*sin(2*pi*(j - 1)/n)]
@@ -346,13 +375,16 @@ contains
             ' at t=', t
         if (entity /= 1) error stop 'no node axis found'
         probe(:, 1) = [2.0_dp, 0.03_dp]
-        zero_c = 0
-        call gs_solovev_jvp(ellipse, [-(1 - t), -t, 1.0_dp], probe, zero_c, &
-            [1.0_dp, 0.0_dp, 0.0_dp], 0*probe, sample, axis, dpsi_s, daxis, status, &
-            message)
-        print '(a,i0,2a)', '[V] node axis JVP: status ', status, ' ', trim(message)
-        if (status /= OP_DERIVATIVE_UNAVAILABLE) error stop 'node axis JVP'
-        if (norm2(axis(1:2) - x) > 0) error stop 'node axis position'
+        call check_smooth(ellipse, [-(1 - t), -t, 1.0_dp], probe, 'node')
+        do j = 1, 12
+            coarse(:, j) = [2 + cos(2*pi*(j - 1)/12), 0.1_dp*sin(2*pi*(j - 1)/12)]
+        end do
+        call gs_solovev_value(coarse, [-(1 - t), -t, 1.0_dp], probe, sample, axis, &
+            status, message)
+        print '(a,i0,2a)', '[V] 12-point thin ellipse: status ', status, ' ', &
+            trim(message)
+        if (status /= OP_INVALID_INPUT .or. index(message, 'needs 30') == 0) &
+            error stop 'coarse mesh status'
     end subroutine check_node_axis
 
     subroutine axis_cell(t, cell, entity)

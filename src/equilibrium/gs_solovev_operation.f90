@@ -10,19 +10,16 @@ module milca_gs_solovev_operation
     !!
     !! The discrete flux is psi = A^-1 b(theta) with b linear in (p', FF'), so
     !! dpsi = A^-1 b(dtheta) exactly, and the VJP is one solve with the same
-    !! symmetric A. The axis is the interior flux minimum x_a of one cell:
-    !! dpsi_a = dpsi(x_a) and dx_a = -H_h^-1 grad dpsi(x_a), with H_h the
-    !! Hessian of the discrete flux there. q0 = F*/(R* sqrt(det H*)) (generated
-    !! leaf gs_smooth_axis_q) is taken at the stationary point x* of a moving
-    !! least-squares quartic fit of the nodal flux (`mls_t`), with H* and
-    !! psi* of the fit there and F*^2 = F_edge^2 + 2 FF' psi*: the cellwise
-    !! P2 Hessian and the discrete axis position both converge erratically.
-    !! A sample moves with grad psi of its cell. The contour is a fixed input
-    !! (`fixed contour`): the mesh depends on it discontinuously, so no
-    !! derivative is offered. An axis on a mesh node or edge, a point on a
-    !! cell edge and a nonzero contour tangent give code 4. A cell with a
-    !! boundary edge never holds the axis: psi = lambda m there (lambda
-    !! vanishing on the edge, m affine), whose Hessian has det <= 0.
+    !! symmetric A. The axis [R_a, Z_a] = x* is the stationary point of a
+    !! moving least-squares quartic fit q of the nodal flux (`mls_t`), started
+    !! from the discrete minimum; psi_a = q(x*), H* = hess q(x*), F_a^2 =
+    !! F_edge^2 + 2 FF' psi_a and q0 = F_a/(R_a sqrt(det H*)) (generated leaf
+    !! gs_smooth_axis_q). The discrete minimum and its cellwise Hessian
+    !! converge erratically and have no derivative on mesh nodes and edges;
+    !! the fit is smooth in the flux and in x*. A sample moves with grad psi
+    !! of its cell. The contour is a fixed input (`fixed contour`): the mesh
+    !! depends on it discontinuously, so no derivative is offered. A point on
+    !! a cell edge and a nonzero contour tangent give code 4.
     !!
     !! Status codes are fortad's: 0 ok, 1 invalid input, 2 not converged,
     !! 3 singular, 4 derivative unavailable, 5 internal. Each call builds and
@@ -50,6 +47,8 @@ module milca_gs_solovev_operation
     integer, parameter :: max_boundary = 4096
     ! Monomials up to degree 4 in (x - x_a)/radius.
     integer, parameter :: n_mono = 15
+    ! Twice the quartic's coefficients: fewer nodes leave the fit ill posed.
+    integer, parameter :: min_fit_nodes = 2*n_mono
     integer, parameter :: mono(2, n_mono) = reshape([0, 0, 1, 0, 0, 1, 2, 0, 1, 1, &
         0, 2, 3, 0, 2, 1, 1, 2, 0, 3, 4, 0, 3, 1, 2, 2, 1, 3, 0, 4], [2, n_mono])
 
@@ -71,13 +70,8 @@ module milca_gs_solovev_operation
         type(gs_state_t) :: state
         integer, allocatable :: cell(:)
         real(dp), allocatable :: shape(:, :), gradient(:, :, :)
-        real(dp) :: axis(4) = 0, hessian(2, 2) = 0, f_axis = 0
-        real(dp) :: axis_shape(6) = 0, axis_gradient(2, 6) = 0
-        real(dp) :: axis_hessian(2, 2, 6) = 0
-        integer :: axis_cell = 0
-        logical :: smooth = .false.
+        real(dp) :: axis(4) = 0, f_axis = 0
         logical :: points_smooth = .true.
-        character(128) :: why = ''
         type(mls_t) :: mls
         ! Recovered axis x*: fit coefficients a, their change da(:, i) with
         ! the patch centre x*(i) at fixed flux, the Jacobian k of the fit
@@ -112,7 +106,7 @@ contains
         character(*), intent(out) :: message
         type(solved_t) :: s
         real(dp), allocatable :: rhs(:), dpsi(:)
-        real(dp) :: jet(3), dx(2), dh(3), df, dq, a(n_mono), dstar(2), dpsi_star
+        real(dp) :: dh(3), df, dq, a(n_mono), dstar(2), dpsi_star
         psi_s = 0; axis = 0; dpsi_s = 0; daxis = 0
         call solve(contour, theta, points, s, status, message)
         if (status /= OP_OK) then
@@ -124,8 +118,6 @@ contains
         status = OP_DERIVATIVE_UNAVAILABLE
         if (any(dcontour /= 0)) then
             message = name//': no derivative with respect to the fixed contour'
-        else if (.not. s%smooth) then
-            message = s%why
         else if (.not. s%points_smooth .and. any(dpoints /= 0)) then
             message = name//': a point lies on a cell edge, where psi has no gradient'
         else
@@ -145,9 +137,8 @@ contains
         ! Point samples move with the flux, and their derivative in the point
         ! positions is the field gradient.
         dpsi_s = samples(s, dpsi) + sum(flux_gradients(s)*dpoints, dim=1)
-        jet = axis_jet(s, dpsi)
-        dx = -solve2(s%hessian, jet(2:3))
-        ! Recovered axis: grad fit(x*) = 0 gives dx* = -k^-1 grad fit(dpsi).
+        ! grad q(x*) = 0 gives dx* = -k^-1 grad q[dpsi], and psi_a = q(x*)
+        ! moves only through the flux and the weights (envelope).
         a = matmul(s%mls%g, dpsi(s%mls%nodes))
         dstar = -solve2(s%k, a(2:3)/s%mls%radius)
         dpsi_star = a(1) + dot_product(s%da(1, :), dstar)
@@ -155,7 +146,7 @@ contains
         df = (theta(3)*dtheta(3) + dtheta(2)*s%coef(1) + theta(2)*dpsi_star)/s%f_axis
         call gs_smooth_axis_q_jvp(s%star(1), s%f_axis, s%recovered(1), &
             s%recovered(2), s%recovered(3), dstar(1), df, dh(1), dh(2), dh(3), dq)
-        daxis = [dx(1), dx(2), jet(1), dq]
+        daxis = [dstar(1), dstar(2), dpsi_star, dq]
         call gs_release(s%state)
     end subroutine gs_solovev_jvp
 
@@ -168,9 +159,8 @@ contains
         character(*), intent(out) :: message
         type(solved_t) :: s
         real(dp), allocatable :: source(:), lambda(:), basis(:)
-        real(dp) :: gx(2), gr, gf, gh(3), bx(2), bpsi_a, w(2), bstar(2), y(2)
-        real(dp) :: bpsi_star
-        integer :: j, node
+        real(dp) :: gr, gf, gh(3), w(2), bstar(2), y(2), bpsi_star
+        integer :: j
         ! The fixed contour has no derivative. Its slot is not one, and fortad
         ! never returns it.
         bcontour = 0
@@ -180,11 +170,9 @@ contains
             call gs_release(s%state)
             return
         end if
-        if (.not. s%smooth .or. .not. s%points_smooth) then
+        if (.not. s%points_smooth) then
             status = OP_DERIVATIVE_UNAVAILABLE
-            message = s%why
-            if (s%smooth) message = name//': a point lies on a cell edge, where '// &
-                'psi has no gradient'
+            message = name//': a point lies on a cell edge, where psi has no gradient'
             call gs_release(s%state)
             return
         end if
@@ -198,25 +186,16 @@ contains
         ! Reverse of q0 = q(R*, F*, H*), F*^2 = F_edge^2 + 2 FF' psi*.
         call gs_smooth_axis_q_vjp(s%star(1), s%f_axis, s%recovered(1), &
             s%recovered(2), s%recovered(3), baxis(4), gr, gf, gh(1), gh(2), gh(3))
-        bpsi_star = gf*theta(2)/s%f_axis
+        bpsi_star = baxis(3) + gf*theta(2)/s%f_axis
         btheta(2) = gf*s%coef(1)/s%f_axis
         btheta(3) = gf*theta(3)/s%f_axis
         ! Reverse of dpsi* = a1 + da(1, :).dx*, dH* = H(a) + dh dx* and
         ! dx* = -k^-1 [a2, a3]/radius, with a = g dpsi on the patch.
-        bstar = [gr, 0.0_dp] + matmul(gh, s%dh) + bpsi_star*s%da(1, :)
+        bstar = [baxis(1) + gr, baxis(2)] + matmul(gh, s%dh) + bpsi_star*s%da(1, :)
         y = solve2(transpose(s%k), bstar)
         source(s%mls%nodes) = source(s%mls%nodes) + bpsi_star*s%mls%g(1, :) &
             + mls_hessian_adjoint(s%mls, gh) &
             - (y(1)*s%mls%g(2, :) + y(2)*s%mls%g(3, :))/s%mls%radius
-        bx = [baxis(1), baxis(2)]
-        bpsi_a = baxis(3)
-        ! Reverse of dx = -H_h^-1 grad dpsi and dpsi_a = dpsi at x_a.
-        gx = -solve2(s%hessian, bx)
-        do j = 1, 6
-            node = s%state%triangles(j, s%axis_cell)
-            source(node) = source(node) + bpsi_a*s%axis_shape(j) &
-                + dot_product(gx, s%axis_gradient(:, j))
-        end do
         call linear_solve(s%state, source, lambda, status, message)
         if (status /= OP_OK) then
             call gs_release(s%state)
@@ -245,9 +224,9 @@ contains
         type(solved_t), intent(inout) :: s
         integer, intent(out) :: status
         character(*), intent(out) :: message
-        real(dp) :: perimeter, h, x(2), local(2), point(2), det, q, f2, step(2)
+        real(dp) :: perimeter, h, x(2), q, f2, step(2), psi_min, hessian(2, 2)
         logical :: close
-        integer :: stat, k, e, entity
+        integer :: stat, k, e
         logical :: inside
         message = ''
         status = OP_INVALID_INPUT
@@ -287,7 +266,7 @@ contains
                 return
             end if
         end do
-        call gs_axis_candidate(s%state, x, s%axis(3), s%hessian, e, stat, entity)
+        call gs_axis_candidate(s%state, x, psi_min, hessian, e, stat)
         if (stat == 5) then
             message = name//': the flux has two interior minima'
             return
@@ -309,9 +288,14 @@ contains
             close = norm2(step) <= 1.0e-10_dp*s%mls%radius
         end do
         if (stat == 0) call recover(s, contour, stat)
-        if (stat /= 0) then
+        if (stat == 2) then
+            write (message, '(a,i0,a,i0,a)') name//': the flux fit around the '// &
+                'axis has ', size(s%mls%nodes), ' mesh nodes and needs ', &
+                min_fit_nodes, '; refine the contour'
+            return
+        else if (stat /= 0) then
             status = OP_SINGULAR
-            message = name//': too few nodes around the axis for the flux fit'
+            message = name//': the flux fit around the axis is singular'
             return
         end if
         if (k > 30 .or. norm2(s%star - x) > s%mls%radius/2) then
@@ -331,22 +315,7 @@ contains
             message = name//': the axis Hessian is not positive definite'
             return
         end if
-        s%axis = [x(1), x(2), s%axis(3), q]
-        s%axis_cell = e
-        if (entity /= 3) then
-            s%why = name//': the axis lies on a mesh node or edge, where its '// &
-                'position has no derivative'
-        else
-            call gs_element_local(s%state, e, x(1), x(2), local, stat)
-            if (stat == 0) call gs_cell_data(s%state, e, local, point, det, &
-                s%axis_shape, s%axis_gradient, s%axis_hessian, stat)
-            if (stat /= 0) then
-                status = OP_INTERNAL
-                message = name//': axis cell data failed'
-                return
-            end if
-            s%smooth = .true.
-        end if
+        s%axis = [s%star(1), s%star(2), s%coef(1), q]
         status = OP_OK
     end subroutine solve
 
@@ -470,16 +439,6 @@ contains
         end do
     end function flux_gradients
 
-    function axis_jet(s, nodal) result(jet)
-        ! [value, R, Z] of the nodal field at the axis.
-        type(solved_t), intent(in) :: s
-        real(dp), intent(in) :: nodal(:)
-        real(dp) :: jet(3), d(6)
-        d = nodal(s%state%triangles(:, s%axis_cell))
-        jet(1) = dot_product(s%axis_shape, d)
-        jet(2:3) = matmul(s%axis_gradient, d)
-    end function axis_jet
-
     subroutine mls_prepare(state, contour, x, mls, status)
         ! Patch radius r0 (h/r0)^(3/5), r0 = sqrt(area/pi), h = perimeter/nb:
         ! the fit error is O(radius^3) from the quartic and O(h^3/radius^2)
@@ -503,7 +462,9 @@ contains
             sum((state%points - spread(x, 2, size(state%points, 2)))**2, dim=1) &
             < mls%radius**2)
         m = size(mls%nodes)
-        if (m < 2*n_mono) return
+        status = 2
+        if (m < min_fit_nodes) return
+        status = 1
         allocate (mls%basis(n_mono, m), weight(m), mls%dweight(2, m), &
             mls%g(n_mono, m), mls%inverse(n_mono, n_mono), q(m, n_mono))
         do j = 1, m
