@@ -5,11 +5,15 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
     set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
 endif()
 project(milca LANGUAGES Fortran C)
-# The operations library (cmake/milca_operations.cmake) is a shared library, so
-# every static library linked into it needs position-independent code.
+# The operations library (cmake/milca_operations.cmake) is a shared library and
+# needs position-independent code, which slows the GS fast tests by 4.9 %
+# (sCluster job 4521463). It is built in a separate PIC tree of this project,
+# so the ordinary libraries and executables stay non-PIC.
 option(MILCA_BUILD_OPERATIONS
     "Shared library of operations for JAX, PyTorch and Warp (fortad.op.v1)" ON)
-if(MILCA_BUILD_OPERATIONS)
+option(MILCA_OPERATIONS_TREE "Internal: this is the PIC tree of the operations" OFF)
+mark_as_advanced(MILCA_OPERATIONS_TREE)
+if(MILCA_OPERATIONS_TREE)
     set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 endif()
 # Release builds take the fastest code for the host: its vector units and the
