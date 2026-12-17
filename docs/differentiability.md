@@ -134,9 +134,9 @@ equilibrium is required.
 JAX, PyTorch and Warp call MILCA operations through the C contract
 `fortad.op.v1` of [fortad](https://github.com/lazy-fortran/fortad): value, JVP,
 VJP and a self-description, float64 arrays in Fortran order, the fortad status
-codes, no state kept between calls. MILCA builds without fortad. With
-`MILCA_BUILD_OPERATIONS=ON` the shared library `libmilca_operations` exports
-the operations, and the Python package `fortad` loads it.
+codes, no state kept between calls. MILCA builds without fortad. The shared
+library `libmilca_operations` (option `MILCA_BUILD_OPERATIONS`, on by
+default) exports the operations, and the Python package `fortad` loads it.
 
 `milca_gs_solovev_fixed` (src/equilibrium/gs_solovev_operation.f90) is the
 fixed-boundary Solov'ev equilibrium with \(\mu_0=1\):
@@ -148,12 +148,19 @@ A\psi=b(\theta),\qquad \theta=(p',FF',F_{\rm edge}),\qquad
 
 with \(b\) linear in \((p',FF')\) and \(A\) the symmetric P2 stiffness after
 Dirichlet elimination. The tangent is one solve \(A\,\delta\psi=b(\delta\theta)\),
-the adjoint one solve with the same factor. At the axis \(x_a\),
-\(\delta x_a=-H^{-1}\nabla\delta\psi\), \(\delta\psi_a=\delta\psi(x_a)\) and
-\(\delta H=\nabla\nabla\delta\psi\) in an affine cell. The boundary contour is a
-fixed input: the mesh changes with it discontinuously, so it has no
-derivative. An axis on a mesh node or edge, or in a curved cell, and a sample
-point on a cell edge give code 4.
+the adjoint one solve with the same factor. At the discrete axis \(x_a\),
+\(\delta x_a=-H_h^{-1}\nabla\delta\psi\) and \(\delta\psi_a=\delta\psi(x_a)\).
+\(q_0=F_*/(R_*\sqrt{\det H_*})\) uses the stationary point \(x_*\) of a moving
+least-squares quartic \(q\) of the nodal flux, weights
+\((1-|x_j-x|^2/\rho^2)^3\), \(\rho=2r_0(h/r_0)^{3/5}\): with nodal error
+\(O(h^3)\) the fit error is \(O(\rho^3+h^3/\rho^2)=O(h^{9/5})\), and the measured
+\(q_0\) order is about 3. Its tangent follows
+\(\nabla q_{x_*}(x_*)=0\): \(\delta x_*=-K^{-1}\nabla q[\delta\psi]\), with \(K\)
+including the motion of the weights. The boundary contour is a fixed input:
+the mesh changes with it discontinuously, so it has no derivative. An axis on
+a mesh node or edge and a sample point on a cell edge give code 4. A cell with
+a boundary edge never holds the axis, because \(\psi_h=\lambda m\) there with
+\(\lambda\) vanishing on the edge and \(m\) affine, so \(\det\nabla\nabla\psi_h\le0\).
 
 ## Linear solves, roots and eigenproblems
 
