@@ -19,7 +19,8 @@
 module milca_dk_surface
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
-    use fortnum_krylov, only: real_fgmres_operator, KRYLOV_OK, KRYLOV_STAGNATION
+    use fortnum_krylov, only: real_fgmres, real_linear_operator_t, KRYLOV_OK, &
+        KRYLOV_STAGNATION
     use fortnum_quadrature, only: gauss_legendre
     use fortnum_special_legendre, only: legendre_p, legendre_p_derivative
     use milca_dk_mono, only: mono_factor_t, mono_surface_point, mono_factor_rates, &
@@ -49,6 +50,32 @@ module milca_dk_surface
         private
         real(dp), allocatable :: d_perp(:, :), measure(:), metric(:), &
             mass(:, :), speed_derivative(:, :), speed_pitch(:, :), pitch_derivative(:, :)
+    end type
+
+    !> Data of surface_transport that its bordered operator and modal
+    !> preconditioner read: h(n, 0:lmax, nm) with nm = ns nx speed nodes.
+    type :: transport_data_t
+        integer :: n = 0, lmax = 0, nm = 0, ns = 0, nx = 0
+        logical :: full = .false.
+        real(dp) :: rate = 0
+        type(mono_factor_t), pointer :: geo => null(), modes(:) => null()
+        type(surface_full_exb_t), pointer :: full_exb => null()
+        real(dp), pointer :: lo(:, :, :) => null(), up(:, :, :) => null(), &
+            coll(:, :, :) => null(), electric_rows(:) => null(), rinv(:) => null(), &
+            v(:, :) => null(), vu(:, :) => null(), ratio(:, :) => null(), &
+            vt(:) => null(), d3(:) => null()
+    end type
+    !> y = A x with the border: h-rows plus mu at l = 0, then <w h_0> rows.
+    type, extends(real_linear_operator_t) :: transport_operator_t
+        type(transport_data_t) :: t
+    contains
+        procedure :: apply => transport_apply
+    end type
+    !> x = P^-1 input, one bordered dk_mono solve per mode.
+    type, extends(real_linear_operator_t) :: transport_preconditioner_t
+        type(transport_data_t) :: t
+    contains
+        procedure :: apply => transport_precondition
     end type
 
     interface
@@ -336,13 +363,14 @@ contains
         real(dp), intent(in), optional :: prescribed(:, 0:, :, :)
         real(dp), intent(out), optional :: d_prescribed(:, :), solution(:, 0:, :, :, :)
         logical, intent(in), optional :: drives(3)
-        type(mono_factor_t) :: geo
-        type(mono_factor_t), allocatable :: modes(:)
-        type(surface_full_exb_t) :: full_exb
-        real(dp), allocatable :: rows(:, :, :, :, :), ratio(:, :), d3(:), d4(:), d6(:), &
-            vt(:), tz(:), coll(:, :, :), lo(:, :, :), up(:, :, :), v(:, :), vu(:, :), &
-            rinv(:), rhs(:, :, :), x(:, :, :), radial(:), measure(:), bv(:), &
-            electric_unit(:), electric_rows(:), dx(:, :, :), d_par(:, :), b_par(:), &
+        type(mono_factor_t), target :: geo
+        type(mono_factor_t), allocatable, target :: modes(:)
+        type(surface_full_exb_t), target :: full_exb
+        real(dp), allocatable, target :: ratio(:, :), d3(:), vt(:), coll(:, :, :), &
+            lo(:, :, :), up(:, :, :), v(:, :), vu(:, :), rinv(:), electric_rows(:)
+        real(dp), allocatable :: rows(:, :, :, :, :), d4(:), d6(:), &
+            tz(:), rhs(:, :, :), x(:, :, :), radial(:), measure(:), bv(:), &
+            electric_unit(:), dx(:, :, :), d_par(:, :), b_par(:), &
             b_drift(:), d_perp(:, :), dphi(:), xg(:, :, :, :, :), eps(:), epar(:), &
             pitch_a(:, :), pitch_b(:, :), d2(:, :), m1(:, :), unused(:, :), unused_v(:), &
             field_rows(:, :, :, :, :), full_rows(:, :, :, :, :), full_ratio(:, :), &
@@ -755,6 +783,8 @@ contains
             real(dp), allocatable, intent(out) :: x(:, :, :)
             integer, intent(out) :: its, status
             real(dp), allocatable :: bvec(:), u(:)
+            type(transport_operator_t) :: apply
+            type(transport_preconditioner_t) :: precondition
             real(dp) :: scale, residual
             integer :: ntot, info, cycle_length, cycle_its
             ntot = n*(lmax + 1)*nm + nm
@@ -769,9 +799,10 @@ contains
             if (scale == 0) return
             bvec = bvec/scale
             u = 0
+            apply%t = transport_data(); precondition%t = apply%t
             cycle_length = restart
             do
-                call real_fgmres_operator(apply, precondition, bvec, u, tolerance, &
+                call real_fgmres(apply, precondition, bvec, u, tolerance, &
                     max_iterations - its, min(cycle_length, max_iterations - its), info, &
                     cycle_its, residual)
                 its = its + cycle_its
@@ -785,12 +816,42 @@ contains
             status = SURFACE_OK
         end subroutine solve
 
-        !> y = A x with the border: h-rows plus mu at l = 0, then <w h_0> rows.
-        subroutine apply(input, output)
-            real(dp), intent(in) :: input(:)
-            real(dp), intent(out) :: output(:)
-            real(dp), allocatable :: h(:, :, :), y(:, :, :), full_electric_rows(:, :, :)
-            integer :: l, m, nh
+
+        !> Map the electric weak form to the transport solver's scaled rows.
+        subroutine full_electric_action(h, action)
+            real(dp), intent(in) :: h(:, 0:, :)
+            real(dp), intent(out) :: action(:, 0:, :)
+            call transport_full_electric(transport_data(), h, action)
+        end subroutine full_electric_action
+
+        !> The host data that the transport operator reads, by pointer.
+        function transport_data() result(t)
+            type(transport_data_t) :: t
+            t%n = n; t%lmax = lmax; t%nm = nm; t%ns = ns; t%nx = nx
+            t%full = full; t%rate = rate
+            t%geo => geo; t%full_exb => full_exb
+            if (allocated(modes)) t%modes => modes
+            if (allocated(lo)) t%lo => lo
+            if (allocated(up)) t%up => up
+            if (allocated(coll)) t%coll => coll
+            if (allocated(electric_rows)) t%electric_rows => electric_rows
+            if (allocated(rinv)) t%rinv => rinv
+            if (allocated(v)) t%v => v
+            if (allocated(vu)) t%vu => vu
+            if (allocated(ratio)) t%ratio => ratio
+            if (allocated(vt)) t%vt => vt
+            if (allocated(d3)) t%d3 => d3
+        end function transport_data
+    end subroutine surface_transport
+
+    subroutine transport_apply(self, input, output)
+        class(transport_operator_t), intent(inout) :: self
+        real(dp), intent(in) :: input(:)
+        real(dp), intent(out) :: output(:)
+        real(dp), allocatable :: h(:, :, :), y(:, :, :), full_electric_rows(:, :, :)
+        integer :: l, m, nh, n, lmax, nm
+        associate (t => self%t)
+            n = t%n; lmax = t%lmax; nm = t%nm
             nh = n*(lmax + 1)*nm
             h = reshape(input(1:nh), [n, lmax + 1, nm])
             allocate (y(n, 0:lmax, nm))
@@ -799,93 +860,100 @@ contains
                 block
                     real(dp) :: electric(n, nm)
                     y(:, l, :) = 0
-                    if (l > 0) call dgemm('N', 'N', n, nm, n, 1.0_dp, lo(:, :, l), n, &
+                    if (l > 0) call dgemm('N', 'N', n, nm, n, 1.0_dp, t%lo(:, :, l), n, &
                         h(:, l, :), n, 1.0_dp, y(:, l, :), n)
-                    if (l < lmax) call dgemm('N', 'N', n, nm, n, 1.0_dp, up(:, :, l), n, &
+                    if (l < lmax) call dgemm('N', 'N', n, nm, n, 1.0_dp, t%up(:, :, l), n, &
                         h(:, l + 2, :), n, 1.0_dp, y(:, l, :), n)
                     do m = 1, nm
-                        y(:, l, m) = ratio_flat(m)*y(:, l, m)
+                        y(:, l, m) = ratio_flat(t, m)*y(:, l, m)
                     end do
-                    if (allocated(geo%exb) .and. .not. full) then
-                        call dgemm('N', 'N', n, nm, n, 1.0_dp, geo%exb, n, &
+                    if (allocated(t%geo%exb) .and. .not. t%full) then
+                        call dgemm('N', 'N', n, nm, n, 1.0_dp, t%geo%exb, n, &
                                    h(:, l + 1, :), n, 0.0_dp, electric, n)
                         do m = 1, nm
-                            y(:, l, m) = y(:, l, m) + electric_rows(m)*electric(:, m)
+                            y(:, l, m) = y(:, l, m) + t%electric_rows(m)*electric(:, m)
                         end do
                     end if
-                    call dgemm('N', 'T', n, nm, nm, -1.0_dp, h(:, l + 1, :), n, coll(:, :, l), &
-                        nm, 1.0_dp, y(:, l, :), n)
+                    call dgemm('N', 'T', n, nm, nm, -1.0_dp, h(:, l + 1, :), n, &
+                        t%coll(:, :, l), nm, 1.0_dp, y(:, l, :), n)
                 end block
             end do
             !$omp end parallel do
-            if (full .and. rate /= 0) then
+            if (t%full .and. t%rate /= 0) then
                 allocate (full_electric_rows(n, 0:lmax, nm))
-                call full_electric_action(h, full_electric_rows)
-                y = y + rate*full_electric_rows
+                call transport_full_electric(t, h, full_electric_rows)
+                y = y + t%rate*full_electric_rows
             end if
             do m = 1, nm
                 y(:, 0, m) = y(:, 0, m) + input(nh + m)
-                output(nh + m) = sum(geo%p%weight*h(:, 1, m))
+                output(nh + m) = sum(t%geo%p%weight*h(:, 1, m))
             end do
             output(1:nh) = reshape(y, [nh])
-        end subroutine apply
+        end associate
+    end subroutine transport_apply
 
-        !> Map the electric weak form to the transport solver's scaled rows.
-        !! Its basis fixes the coefficient at x=0 to zero.
-        subroutine full_electric_action(h, action)
-            real(dp), intent(in) :: h(:, 0:, :)
-            real(dp), intent(out) :: action(:, 0:, :)
-            real(dp), allocatable :: samples(:, :, :), weak(:, :, :)
-            integer :: a, k, l, m
-            allocate (samples(n, 0:lmax, nx+1), weak(n, 0:lmax, nx+1))
-            samples(:, :, 1) = 0
-            do a = 1, ns
-                samples(:, :, 2:) = h(:, :, (a-1)*nx+1:a*nx)
-                call full_exb_action(full_exb, samples, weak)
-                ! The x = 0 test function joins node 2 for l = 0, so that the
-                ! kept test functions sum to one and the density is conserved.
-                weak(:, 0, 2) = weak(:, 0, 2) + weak(:, 0, 1)
-                do k = 1, nx
-                    m = (a-1)*nx+k
-                    do l = 0, lmax
-                        action(:, l, m) = weak(:, l, k+1)*ratio(k, a)*(2*l+1) &
-                            /(2*full_exb%measure*vt(a)*d3(k))
-                    end do
+    pure real(dp) function ratio_flat(t, m)
+        type(transport_data_t), intent(in) :: t
+        integer, intent(in) :: m
+        ratio_flat = 1/t%rinv(m)
+    end function ratio_flat
+
+    !> Map the electric weak form to the transport solver's scaled rows.
+    !! Its basis fixes the coefficient at x=0 to zero.
+    subroutine transport_full_electric(t, h, action)
+        type(transport_data_t), intent(in) :: t
+        real(dp), intent(in) :: h(:, 0:, :)
+        real(dp), intent(out) :: action(:, 0:, :)
+        real(dp), allocatable :: samples(:, :, :), weak(:, :, :)
+        integer :: a, k, l, m, n, lmax, nx
+        n = t%n; lmax = t%lmax; nx = t%nx
+        allocate (samples(n, 0:lmax, nx+1), weak(n, 0:lmax, nx+1))
+        samples(:, :, 1) = 0
+        do a = 1, t%ns
+            samples(:, :, 2:) = h(:, :, (a-1)*nx+1:a*nx)
+            call full_exb_action(t%full_exb, samples, weak)
+            ! The x = 0 test function joins node 2 for l = 0, so that the
+            ! kept test functions sum to one and the density is conserved.
+            weak(:, 0, 2) = weak(:, 0, 2) + weak(:, 0, 1)
+            do k = 1, nx
+                m = (a-1)*nx+k
+                do l = 0, lmax
+                    action(:, l, m) = weak(:, l, k+1)*t%ratio(k, a)*(2*l+1) &
+                        /(2*t%full_exb%measure*t%vt(a)*t%d3(k))
                 end do
             end do
-        end subroutine full_electric_action
+        end do
+    end subroutine transport_full_electric
 
-        pure real(dp) function ratio_flat(m)
-            integer, intent(in) :: m
-            ratio_flat = 1/rinv(m)
-        end function ratio_flat
-
-        !> x = P^-1 input: modal coordinates V^-1 R^-1 for the rows and V^-1
-        !> for the constraints, one bordered dk_mono solve per mode, back by V
-        !> (h) and R V (mu).
-        subroutine precondition(input, output)
-            real(dp), intent(in) :: input(:)
-            real(dp), intent(out) :: output(:)
-            real(dp), allocatable :: r(:, :, :), z(:, :, :), c(:), cm(:), mu(:)
-            integer :: l, m, nh
+    !> x = P^-1 input: modal coordinates V^-1 R^-1 for the rows and V^-1
+    !> for the constraints, one bordered dk_mono solve per mode, back by V
+    !> (h) and R V (mu).
+    subroutine transport_precondition(self, input, output)
+        class(transport_preconditioner_t), intent(inout) :: self
+        real(dp), intent(in) :: input(:)
+        real(dp), intent(out) :: output(:)
+        real(dp), allocatable :: r(:, :, :), z(:, :, :), c(:), cm(:), mu(:)
+        integer :: l, m, nh, n, lmax, nm
+        associate (t => self%t)
+            n = t%n; lmax = t%lmax; nm = t%nm
             nh = n*(lmax + 1)*nm
             r = reshape(input(1:nh), [n, lmax + 1, nm])
             allocate (z(n, lmax + 1, nm), mu(nm))
             do l = 1, lmax + 1
                 do m = 1, nm
-                    r(:, l, m) = rinv(m)*r(:, l, m)
+                    r(:, l, m) = t%rinv(m)*r(:, l, m)
                 end do
-                z(:, l, :) = matmul(r(:, l, :), transpose(vu))
+                z(:, l, :) = matmul(r(:, l, :), transpose(t%vu))
             end do
             c = input(nh + 1:nh + nm)
-            cm = matmul(vu, c)
+            cm = matmul(t%vu, c)
             !$omp parallel do schedule(dynamic, 1) default(shared) private(m)
             do m = 1, nm
                 block
                     real(dp), allocatable :: xm(:, :, :)
                     real(dp) :: mum(1)
                     integer :: st
-                    call mono_solve(modes(m), reshape(z(:, :, m), [n, lmax + 1, 1]), &
+                    call mono_solve(t%modes(m), reshape(z(:, :, m), [n, lmax + 1, 1]), &
                         [cm(m)], xm, mum, st)
                     z(:, :, m) = xm(:, :, 1)
                     mu(m) = mum(1)
@@ -893,10 +961,10 @@ contains
             end do
             !$omp end parallel do
             do l = 1, lmax + 1
-                r(:, l, :) = matmul(z(:, l, :), transpose(v))
+                r(:, l, :) = matmul(z(:, l, :), transpose(t%v))
             end do
             output(1:nh) = reshape(r, [nh])
-            output(nh + 1:nh + nm) = matmul(v, mu)/rinv
-        end subroutine precondition
-    end subroutine surface_transport
+            output(nh + 1:nh + nm) = matmul(t%v, mu)/t%rinv
+        end associate
+    end subroutine transport_precondition
 end module milca_dk_surface

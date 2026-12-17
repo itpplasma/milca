@@ -77,7 +77,7 @@ module milca_dk_ntv
     use, intrinsic :: ieee_arithmetic, only: ieee_is_nan
     use fortnum_fourier, only: fourier_derivative
     use milca_dk_ntv_leaves, only: dk_ntv_point, dk_ntv_point_jvp, dk_ntv_surface_point
-    use fortnum_krylov, only: complex_gmres_operator, KRYLOV_OK
+    use fortnum_krylov, only: complex_gmres, complex_linear_operator_t, KRYLOV_OK
     use milca_dk_collop, only: collop_species_t, collop_grid_t, collop_t, collop_build, &
         collop_moments, collop_vth, collop_nuhat, collop_weighted, COLLOP_OK, COLLOP_FULL, &
         COLLOP_TEST_PARTICLE, COLLOP_LORENTZ
@@ -273,6 +273,28 @@ module milca_dk_ntv
         ! precession parts, shared by every species and node.
         complex(dp), pointer, contiguous :: cs(:, :, :, :) => null(), &
             co(:, :, :, :) => null(), cp(:, :, :, :) => null()
+    end type
+
+    !> A M^-1 of gmres_solve (A^H M^-H if reverse), M the factorised nearby
+    !> kernel; status keeps the last failure of a factor solve.
+    type, extends(complex_linear_operator_t) :: ntv_gmres_operator_t
+        type(ntv_system_t), pointer :: a => null(), m => null()
+        integer :: nn = 0, nb = 0, status = NTV_OK
+        logical :: reverse = .false.
+    contains
+        procedure :: apply => ntv_gmres_apply
+        procedure :: precondition => ntv_gmres_precondition
+    end type
+
+    !> A M^-1 of coupled_solve, M the species factorisations; status keeps
+    !> the last failure of a factor solve.
+    type, extends(complex_linear_operator_t) :: energy_gmres_operator_t
+        type(energy_system_t), pointer :: e => null()
+        type(hybrid_t), pointer :: lu => null()
+        integer :: dims(4) = 0, ntot = 0, status = NTV_OK
+    contains
+        procedure :: apply => energy_gmres_apply
+        procedure :: precondition => energy_gmres_precondition
     end type
 
 contains
@@ -704,12 +726,13 @@ contains
     !> Solve A x = rhs, or A^H x = rhs, by restarted GMRES on A M^-1 with
     !> M the factorised operator of a nearby kernel (M^-H for the adjoint).
     subroutine gmres_solve(a, m, rhs, x, status, reverse, iterations)
-        type(ntv_system_t), intent(inout) :: a, m
+        type(ntv_system_t), intent(inout), target :: a, m
         complex(dp), intent(in) :: rhs(:, 0:)
         complex(dp), allocatable, intent(out) :: x(:, :)
         integer, intent(out) :: status, iterations
         logical, intent(in) :: reverse
         complex(dp), allocatable :: b(:), u(:), w(:)
+        type(ntv_gmres_operator_t) :: operator
         real(dp) :: residual, scale
         integer :: info, nn, nb
         nn = 2*a%n
@@ -724,38 +747,48 @@ contains
         ! Unit right-hand side: the GMRES target is absolute below norm one.
         b = b/scale
         u = 0
-        call complex_gmres_operator(operator, b, u, gmres_tolerance, 400, 100, info, &
+        operator%a => a; operator%m => m
+        operator%nn = nn; operator%nb = nb; operator%reverse = reverse
+        call complex_gmres(operator, b, u, gmres_tolerance, 400, 100, info, &
             iterations, residual)
+        status = operator%status
         if (status /= NTV_OK) return
         status = NTV_SINGULAR
         if (info /= KRYLOV_OK) return
         status = NTV_OK
-        call precondition(u, w)
+        call operator%precondition(u, w)
+        status = operator%status
         if (status /= NTV_OK) return
         x = scale*reshape(w, [nn, nb])
-    contains
-        subroutine precondition(input, output)
-            complex(dp), intent(in) :: input(:)
-            complex(dp), intent(out) :: output(:)
-            complex(dp), allocatable :: y(:, :)
-            integer :: st
-            call solve(m, reshape(input, [nn, nb]), y, st, adjoint=reverse)
-            if (st /= NTV_OK) status = st
-            output = reshape(y, [nn*nb])
-        end subroutine precondition
-        subroutine operator(input, output)
-            complex(dp), intent(in) :: input(:)
-            complex(dp), intent(out) :: output(:)
-            complex(dp), allocatable :: t(:)
-            allocate (t(size(input)))
-            call precondition(input, t)
-            if (reverse) then
-                output = reshape(apply_adjoint(a, reshape(t, [nn, nb])), [nn*nb])
-            else
-                output = reshape(apply(a, reshape(t, [nn, nb])), [nn*nb])
-            end if
-        end subroutine operator
     end subroutine gmres_solve
+
+    subroutine ntv_gmres_precondition(self, input, output)
+        class(ntv_gmres_operator_t), intent(inout) :: self
+        complex(dp), intent(in) :: input(:)
+        complex(dp), intent(out) :: output(:)
+        complex(dp), allocatable :: y(:, :)
+        integer :: st
+        call solve(self%m, reshape(input, [self%nn, self%nb]), y, st, &
+                   adjoint=self%reverse)
+        if (st /= NTV_OK) self%status = st
+        output = reshape(y, [self%nn*self%nb])
+    end subroutine ntv_gmres_precondition
+
+    subroutine ntv_gmres_apply(self, input, output)
+        class(ntv_gmres_operator_t), intent(inout) :: self
+        complex(dp), intent(in) :: input(:)
+        complex(dp), intent(out) :: output(:)
+        complex(dp), allocatable :: t(:)
+        integer :: nn, nb
+        nn = self%nn; nb = self%nb
+        allocate (t(size(input)))
+        call self%precondition(input, t)
+        if (self%reverse) then
+            output = reshape(apply_adjoint(self%a, reshape(t, [nn, nb])), [nn*nb])
+        else
+            output = reshape(apply(self%a, reshape(t, [nn, nb])), [nn*nb])
+        end if
+    end subroutine ntv_gmres_apply
 
     !> Rows of pair block j, columns of pair block jc: the couplings of
     !> rows l to columns l' with |l - l'| <= 2.
