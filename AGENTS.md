@@ -160,6 +160,15 @@ These rules are hard constraints:
   backend interface with dummy optional methods.
 - Prefer composition over inheritance and explicit/reentrant state over global
   mutable state.
+- **Errors:** code that a solve or an operation can reach never calls `stop` or
+  `error stop`, including code in fortfem and fortsparse on that path. A
+  failure travels back as a status, Go style: the last dummy argument is the
+  status, the caller checks it right after the call and returns at once.
+  Operations exposed to C or Python report the fortad codes (0 success,
+  1 invalid input, 2 not converged, 3 singular, 4 derivative unavailable,
+  5 internal). A failed value is never differentiated, an undefined
+  derivative (an axis on a mesh node or edge) is code 4 and never a silent
+  zero, and error estimates are outputs, not statuses.
 - Extract a reusable abstraction at the latest responsible moment after real
   implementations/consumers reveal the seam. Do not create architecture
   ceremony merely to resemble a diagram.
