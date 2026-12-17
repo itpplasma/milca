@@ -10,8 +10,8 @@ module milca_grad_shafranov
         initialize_triangle_level_workspace, integrate_triangle_levels, &
         triangle_level_coefficients
     use fortfem_gauss_quadrature_2d, only: gauss_quadrature_triangle_t
-    use fortnum_krylov, only: real_conjugate_gradient_operator, real_gmres_operator, &
-        KRYLOV_OK, KRYLOV_MAX_ITERATIONS
+    use fortnum_krylov, only: real_conjugate_gradient, real_gmres_operator, &
+        real_linear_operator_t, KRYLOV_OK, KRYLOV_MAX_ITERATIONS
     use milca_gs_timers, only: gs_wall_s, gs_timer_add, GS_T_FIXED_CG, GS_T_FACTOR, &
         GS_T_DIRECT
     use milca_gs_options, only: gs_use_csr, gs_use_direct
@@ -136,6 +136,20 @@ module milca_grad_shafranov
             real(dp), intent(inout) :: a(lda, *), b(ldb, *)
         end subroutine dgesv
     end interface
+
+    ! The fixed-source GS operator and its diagonal preconditioner, as Krylov
+    ! operator objects: an internal procedure as callback needs a trampoline.
+    type, extends(real_linear_operator_t) :: gs_operator_t
+        type(gs_state_t), pointer :: state => null()
+    contains
+        procedure :: apply => gs_operator_apply
+    end type
+    type, extends(real_linear_operator_t) :: gs_diagonal_t
+        type(gs_state_t), pointer :: state => null()
+    contains
+        procedure :: apply => gs_diagonal_apply
+    end type
+
 contains
     subroutine initialize_gs(state, contour, max_area, status, element_order, &
                              curved, curve, interior_points, interior_chain, &
@@ -991,7 +1005,7 @@ contains
     subroutine gs_linear_response(state, source, response, status, iteration_count, &
                                   relative_tolerance, stagnation_ok, residual_norm, &
                                   timer_kind)
-        type(gs_state_t), intent(in) :: state
+        type(gs_state_t), intent(in), target :: state
         real(dp), intent(in) :: source(:)
         real(dp), allocatable, intent(out) :: response(:)
         integer, intent(out) :: status
@@ -1007,6 +1021,8 @@ contains
         real(dp), allocatable :: action(:)
         logical :: keep_stagnant, direct_ok
         integer :: iterations
+        type(gs_operator_t) :: operator
+        type(gs_diagonal_t) :: diagonal
         status = 1
         if (present(iteration_count)) iteration_count = 0
         if (present(residual_norm)) residual_norm = huge(1.0_dp)
@@ -1042,9 +1058,11 @@ contains
                 response = 0.0_dp
                 residual = huge(1.0_dp)
             else
-                call real_conjugate_gradient_operator(matvec, source, response, &
+                operator%state => state
+                diagonal%state => state
+                call real_conjugate_gradient(operator, source, response, &
                           tolerance, max(500, 10*ceiling(sqrt(real(size(source), dp)))), &
-                          status, iterations, residual, preconditioner)
+                          status, iterations, residual, diagonal)
             end if
         end if
         if (present(timer_kind)) then
@@ -1077,18 +1095,21 @@ contains
             call apply_gs(state, response, action)
             residual_norm = norm2(source - action)
         end if
-    contains
-        subroutine matvec(input, output)
-            real(dp), intent(in) :: input(:)
-            real(dp), intent(out) :: output(:)
-            call apply_gs(state, input, output)
-        end subroutine matvec
-        subroutine preconditioner(input, output)
-            real(dp), intent(in) :: input(:)
-            real(dp), intent(out) :: output(:)
-            output = input/state%diagonal
-        end subroutine preconditioner
     end subroutine gs_linear_response
+
+    subroutine gs_operator_apply(self, input, output)
+        class(gs_operator_t), intent(inout) :: self
+        real(dp), intent(in) :: input(:)
+        real(dp), intent(out) :: output(:)
+        call apply_gs(self%state, input, output)
+    end subroutine gs_operator_apply
+
+    subroutine gs_diagonal_apply(self, input, output)
+        class(gs_diagonal_t), intent(inout) :: self
+        real(dp), intent(in) :: input(:)
+        real(dp), intent(out) :: output(:)
+        output = input/self%state%diagonal
+    end subroutine gs_diagonal_apply
 
     subroutine solve_gs(state, mu0, pprime, ffprime, status, f)
         type(gs_state_t), intent(inout) :: state
