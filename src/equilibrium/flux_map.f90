@@ -27,7 +27,7 @@ module milca_flux_map
     use fortsparse_csc, only: csc_t, csc_from_triplet
     use fortsparse_status, only: fortsparse_status_t
     use fortfem_constrained_newton, only: newton_constraints_t, newton_options_t, &
-        newton_report_t, newton_system, newton_constraint_update, &
+        newton_report_t, newton_system_t, newton_constraint_update_t, &
         newton_constraints_init, constrained_newton, &
         NEWTON_ACCEPT_ENERGY, NEWTON_ACCEPT_ENERGY_RELAXED, NEWTON_ACCEPT_GRADIENT
     use milca_eulerian_clebsch, only: clebsch_node_gradients
@@ -89,6 +89,26 @@ module milca_flux_map
     real(dp), parameter :: two_pi = 2*acos(-1.0_dp)
     public :: flux_map_profiles, flux_map_init, flux_map_gauge, flux_map_system, &
               flux_map_solve, flux_map_gauge_row, flux_map_newton
+
+
+    ! The flux map energy and its gauge rows at an iterate, as objects for
+    ! the constrained Newton solver.
+    type, extends(newton_system_t) :: flux_map_energy_t
+        type(flux_map_t), pointer :: fm => null()
+        type(spline_derham_t), pointer :: derham => null()
+        type(spline_quadrature_t), pointer :: quad => null()
+        procedure(flux_map_profiles), pointer, nopass :: profiles => null()
+    contains
+        procedure :: evaluate => flux_map_energy
+    end type
+    type, extends(newton_constraint_update_t) :: flux_map_gauge_update_t
+        type(flux_map_t), pointer :: fm => null()
+        type(spline_derham_t), pointer :: derham => null()
+        type(spline_quadrature_t), pointer :: quad => null()
+        procedure(flux_map_profiles), pointer, nopass :: profiles => null()
+    contains
+        procedure :: evaluate => flux_map_gauge_update
+    end type
 
 contains
 
@@ -447,11 +467,11 @@ contains
         !! the scaled gradient norm. Converged when the gradient of the Lagrangian
         !! scaled by the Hessian diagonal is below tolerance. Status 1: no
         !! acceptable step, 2: step limit.
-        procedure(newton_system) :: system
+        class(newton_system_t), intent(inout) :: system
         real(dp), intent(inout) :: z(:)
         integer, intent(in) :: fixed(:), max_steps
         type(newton_constraints_t), intent(inout) :: gauge
-        procedure(newton_constraint_update) :: update
+        class(newton_constraint_update_t), intent(inout) :: update
         logical, intent(in) :: stationary, relaxed, verbose
         real(dp), intent(in) :: tolerance
         type(newton_report_t), intent(out) :: report
@@ -477,18 +497,24 @@ contains
     subroutine flux_map_solve(fm, derham, quad, profiles, tolerance, max_steps, status)
         !! Solves from fm%z by flux_map_newton, with the gauge constraints
         !! built at fm%z.
-        type(flux_map_t), intent(inout) :: fm
-        type(spline_derham_t), intent(in) :: derham
-        type(spline_quadrature_t), intent(in) :: quad
+        type(flux_map_t), intent(inout), target :: fm
+        type(spline_derham_t), intent(in), target :: derham
+        type(spline_quadrature_t), intent(in), target :: quad
         procedure(flux_map_profiles) :: profiles
         real(dp), intent(in) :: tolerance
         integer, intent(in) :: max_steps
         integer, intent(out) :: status
         type(newton_report_t) :: report
         real(dp), allocatable :: z(:)
+        type(flux_map_energy_t) :: energy_system
+        type(flux_map_gauge_update_t) :: gauge_at
 
         call flux_map_gauge(fm, derham, quad, profiles, fm%z, fm%gauge)
         z = fm%z
+        energy_system%fm => fm; energy_system%derham => derham
+        energy_system%quad => quad; energy_system%profiles => profiles
+        gauge_at%fm => fm; gauge_at%derham => derham
+        gauge_at%quad => quad; gauge_at%profiles => profiles
         call flux_map_newton(energy_system, z, fm%fixed, fm%gauge, gauge_at, fm%stationary, &
                              fm%relaxed_steps, fm%verbose, tolerance, max_steps, report, status)
         fm%z = z
@@ -499,32 +525,35 @@ contains
         fm%negative_eigenvalues = report%negative_eigenvalues
         fm%zero_eigenvalues = report%zero_eigenvalues
         fm%inertia_reliable = report%inertia_reliable
-
-    contains
-
-        subroutine gauge_at(zz, gauge)
-            real(dp), intent(in) :: zz(:)
-            type(newton_constraints_t), intent(inout) :: gauge
-
-            call flux_map_gauge(fm, derham, quad, profiles, zz, gauge)
-        end subroutine gauge_at
-
-        subroutine energy_system(zz, energy, gradient, hessian)
-            real(dp), intent(in) :: zz(:)
-            real(dp), intent(out) :: energy
-            real(dp), intent(out), optional :: gradient(:)
-            type(csr_t), intent(out), optional :: hessian
-            real(dp), allocatable :: g(:)
-
-            if (present(hessian)) then
-                call flux_map_system(fm, derham, quad, profiles, zz, energy, g, hessian)
-            else if (present(gradient)) then
-                call flux_map_system(fm, derham, quad, profiles, zz, energy, g)
-            else
-                call flux_map_system(fm, derham, quad, profiles, zz, energy)
-            end if
-            if (present(gradient)) gradient = g
-        end subroutine energy_system
     end subroutine flux_map_solve
+
+    subroutine flux_map_gauge_update(self, z, constraints)
+        class(flux_map_gauge_update_t), intent(inout) :: self
+        real(dp), intent(in) :: z(:)
+        type(newton_constraints_t), intent(inout) :: constraints
+
+        call flux_map_gauge(self%fm, self%derham, self%quad, self%profiles, z, &
+                            constraints)
+    end subroutine flux_map_gauge_update
+
+    subroutine flux_map_energy(self, z, energy, gradient, hessian)
+        class(flux_map_energy_t), intent(inout) :: self
+        real(dp), intent(in) :: z(:)
+        real(dp), intent(out) :: energy
+        real(dp), intent(out), optional :: gradient(:)
+        type(csr_t), intent(out), optional :: hessian
+        real(dp), allocatable :: g(:)
+
+        if (present(hessian)) then
+            call flux_map_system(self%fm, self%derham, self%quad, self%profiles, z, &
+                                 energy, g, hessian)
+        else if (present(gradient)) then
+            call flux_map_system(self%fm, self%derham, self%quad, self%profiles, z, &
+                                 energy, g)
+        else
+            call flux_map_system(self%fm, self%derham, self%quad, self%profiles, z, energy)
+        end if
+        if (present(gradient)) gradient = g
+    end subroutine flux_map_energy
 
 end module milca_flux_map

@@ -29,6 +29,24 @@ module milca_gs_prescribed_q
             integer, intent(out) :: info
         end subroutine
     end interface
+
+    ! What the outer residual of solve_gs_prescribed_q reads and updates, so
+    ! that multiroot_hybrids gets it as context instead of a host closure.
+    type :: prescribed_q_context_t
+        type(gs_state_t), pointer :: seed => null(), candidate => null()
+        type(gs_profile_law_t), pointer :: law => null(), candidate_law => null()
+        type(gs_readback_t), pointer :: readback => null()
+        procedure(gs_forcing_t), pointer, nopass :: forcing => null()
+        real(dp), pointer :: warm_psi(:) => null(), conversion(:, :, :) => null()
+        real(dp), pointer :: rho(:) => null(), basis(:, :) => null()
+        real(dp), pointer :: target(:) => null(), wsqrt(:) => null()
+        real(dp), pointer :: sample_now(:) => null()
+        integer, pointer :: calls => null(), failure => null()
+        integer :: n = 0, nr = 0, na = 0
+        logical :: exact = .false., talk = .false.
+        real(dp) :: ffscale = 0, fscale = 0, phi = 0, mu0 = 0, tol = 0
+    end type
+
 contains
     real(dp) function gs_q_table_value(s, q, x) result(value)
         real(dp), intent(in) :: s(:), q(:), x
@@ -68,7 +86,7 @@ contains
         real(dp), intent(in) :: mu0, pprime, s(:), q(:), phi
         type(gs_profile_law_t), intent(in), optional :: pressure_law
         procedure(gs_forcing_t), optional :: forcing
-        type(gs_profile_law_t), intent(out) :: law
+        type(gs_profile_law_t), intent(out), target :: law
         integer, intent(out) :: status
         integer, intent(in), optional :: intervals, radial_points, angular_points
         real(dp), intent(in), optional :: tolerance
@@ -112,26 +130,33 @@ contains
         character(*), intent(in), optional :: regularization
         real(dp), intent(in), optional :: regularization_weight, q_accuracy
         real(dp), intent(out), optional :: regularization_used
-        type(gs_state_t) :: seed, candidate, accepted_state
-        type(gs_profile_law_t) :: candidate_law, plaw, accepted_law
-        type(gs_readback_t) :: readback
+        type(gs_state_t), target :: seed, candidate
+        type(gs_state_t) :: accepted_state
+        type(gs_profile_law_t), target :: candidate_law
+        type(gs_profile_law_t) :: plaw, accepted_law
+        type(gs_readback_t), target :: readback
         type(bspline_workspace_t) :: spline
         type(fortnum_status_t) :: stat
         real(dp), allocatable :: x0(:), solution(:), residual(:), breaks(:)
-        real(dp), allocatable :: basis(:, :), conversion(:, :, :), target(:), weights(:)
+        real(dp), allocatable, target :: basis(:, :), conversion(:, :, :), target(:)
+        real(dp), allocatable :: weights(:)
         real(dp), allocatable :: derivative(:, :), ukn(:), conv(:, :, :)
-        real(dp), allocatable :: rho(:), rho_check(:), warm_psi(:)
+        real(dp), allocatable, target :: rho(:), warm_psi(:)
+        real(dp), allocatable :: rho_check(:)
         integer, allocatable :: ipf(:), ipp(:)
         real(dp) :: axis(2), hessian(2, 2), pressure_axis, unit_axis
         real(dp) :: axis_target, integral, h, x, ffscale, fscale, tol, ffseed
         real(dp) :: left, right, middle, qtol, defect, ppeff, psi_probe
         real(dp) :: pressure, fprobe, jacobian_seconds, solve_seconds
         real(dp) :: t_load, t_response, t_readback
-        integer :: n, nb, nr, na, nu, i, j, k, element, calls, failure, newton
+        integer :: n, nb, nr, na, nu, i, j, k, element, newton
+        integer, target :: calls, failure
         logical :: exact, talk, uniform_grid, good, regularized, adaptive, converged
-        real(dp), allocatable :: smooth_rows(:, :), wsqrt(:), sample_now(:)
+        real(dp), allocatable :: smooth_rows(:, :)
+        real(dp), allocatable, target :: wsqrt(:), sample_now(:)
         real(dp), allocatable :: jac_samples(:, :)
         real(dp) :: lambda_fixed, lambda, misfit_target
+        type(prescribed_q_context_t) :: context
         status = GS_UNSUPPORTED_SYMMETRY
         if (state%symmetry%kind /= GS_ROTATION) return
         status = 1; calls = 0; failure = 0; newton = 0
@@ -394,8 +419,9 @@ contains
             ! and Broyden updates of full forward solves; nothing it computes is
             ! a sensitivity. max_iter counts trial points, about four per unknown
             ! here (34 for n + 1 = 8), so allow ten per unknown.
-            call multiroot_hybrids(equations, n + 1, x0, solution, stat, &
-                xtol=tol*0.1_dp, ftol=tol, max_iter=10*(n + 1))
+            call bind_context()
+            call multiroot_hybrids(prescribed_q_equations, n + 1, x0, solution, stat, &
+                xtol=tol*0.1_dp, ftol=tol, max_iter=10*(n + 1), ctx=context)
             call equations(solution, residual)
             converged = failure == 0 .and. maxval(abs(residual)) <= tol
         end if
@@ -432,52 +458,30 @@ contains
         end if
         status = 0
     contains
-        subroutine equations(coefficients, values, context)
+        subroutine equations(coefficients, values)
             real(dp), intent(in) :: coefficients(:)
             real(dp), intent(out) :: values(:)
-            class(*), intent(in), optional :: context
-            integer :: k, stat
-            calls = calls + 1; values = 1.0e3_dp; failure = 0
-            if (present(context)) error stop 'unexpected inverse solver context'
-            if (.not. all(ieee_is_finite(coefficients))) then
-                failure = 3
-                return
-            end if
-            if (abs(coefficients(n + 1)) > 100) then
-                failure = 3
-                return
-            end if
-            candidate = seed; candidate_law = law
-            if (exact) candidate%psi = warm_psi
-            candidate_law%ff = 0
-            do k = 1, n
-                candidate_law%ff = candidate_law%ff &
-                                   + ffscale*coefficients(k)*conversion(:, :, k)
-            end do
-            call join_cubics(candidate_law%knots, candidate_law%ff)
-            candidate_law%f_edge = sign(fscale*exp(coefficients(n + 1)), phi)
-            call solve_gs_cubic_profiles(candidate, mu0, candidate_law, stat, &
-                           min(1.0e-11_dp, tol*0.01_dp), forcing=forcing, &
-                                         quadrature_tolerance=1.0e-9_dp)
-            if (stat /= 0) then
-                failure = 100 + stat
-                if (talk) then
-                    print '(a,i0,a,es10.3)', '  forward solve status ', stat, &
-                        ' residual ', candidate%residual
-                    flush (output_unit)
-                end if
-                return
-            end if
-            call read_gs_equilibrium(candidate, candidate_law%f_edge, 0.0_dp, &
-                              nr, na, readback, stat, candidate_law, rho_grid=rho)
-            if (stat /= 0) then
-                failure = 200 + stat
-                return
-            end if
-            values(:n) = matmul(basis, readback%q/target - 1)
-            values(n + 1) = readback%phi_edge/phi - 1
-            sample_now(:nr) = wsqrt*(readback%q/target - 1)
-            sample_now(nr + 1) = values(n + 1)
+            call bind_context()
+            call prescribed_q_residual(context, coefficients, values)
+        end subroutine
+
+        subroutine bind_context()
+            context%seed => seed; context%candidate => candidate
+            context%law => law; context%candidate_law => candidate_law
+            context%readback => readback
+            if (present(forcing)) context%forcing => forcing
+            if (allocated(warm_psi)) context%warm_psi => warm_psi
+            if (allocated(conversion)) context%conversion => conversion
+            if (allocated(rho)) context%rho => rho
+            if (allocated(basis)) context%basis => basis
+            if (allocated(target)) context%target => target
+            if (allocated(wsqrt)) context%wsqrt => wsqrt
+            if (allocated(sample_now)) context%sample_now => sample_now
+            context%calls => calls; context%failure => failure
+            context%n = n; context%nr = nr; context%na = na
+            context%exact = exact; context%talk = talk
+            context%ffscale = ffscale; context%fscale = fscale; context%phi = phi
+            context%mu0 = mu0; context%tol = tol
         end subroutine
 
         subroutine pressure_homotopy()
@@ -980,6 +984,65 @@ contains
             col_samples(nr + 1) = col(n + 1)
             good_col = .true.
         end subroutine
+    end subroutine
+
+    subroutine prescribed_q_equations(x, f, ctx)
+        real(dp), intent(in) :: x(:)
+        real(dp), intent(out) :: f(:)
+        class(*), intent(in), optional :: ctx
+        select type (ctx)
+        type is (prescribed_q_context_t)
+            call prescribed_q_residual(ctx, x, f)
+        class default
+            error stop 'unexpected inverse solver context'
+        end select
+    end subroutine
+
+    subroutine prescribed_q_residual(c, coefficients, values)
+        type(prescribed_q_context_t), intent(in) :: c
+        real(dp), intent(in) :: coefficients(:)
+        real(dp), intent(out) :: values(:)
+        integer :: k, stat
+        c%calls = c%calls + 1; values = 1.0e3_dp; c%failure = 0
+        if (.not. all(ieee_is_finite(coefficients))) then
+            c%failure = 3
+            return
+        end if
+        if (abs(coefficients(c%n + 1)) > 100) then
+            c%failure = 3
+            return
+        end if
+        c%candidate = c%seed; c%candidate_law = c%law
+        if (c%exact) c%candidate%psi = c%warm_psi
+        c%candidate_law%ff = 0
+        do k = 1, c%n
+            c%candidate_law%ff = c%candidate_law%ff &
+                               + c%ffscale*coefficients(k)*c%conversion(:, :, k)
+        end do
+        call join_cubics(c%candidate_law%knots, c%candidate_law%ff)
+        c%candidate_law%f_edge = sign(c%fscale*exp(coefficients(c%n + 1)), c%phi)
+        call solve_gs_cubic_profiles(c%candidate, c%mu0, c%candidate_law, stat, &
+                       min(1.0e-11_dp, c%tol*0.01_dp), forcing=c%forcing, &
+                                     quadrature_tolerance=1.0e-9_dp)
+        if (stat /= 0) then
+            c%failure = 100 + stat
+            if (c%talk) then
+                print '(a,i0,a,es10.3)', '  forward solve status ', stat, &
+                    ' residual ', c%candidate%residual
+                flush (output_unit)
+            end if
+            return
+        end if
+        call read_gs_equilibrium(c%candidate, c%candidate_law%f_edge, 0.0_dp, &
+                          c%nr, c%na, c%readback, stat, c%candidate_law, rho_grid=c%rho)
+        if (stat /= 0) then
+            c%failure = 200 + stat
+            return
+        end if
+        values(:c%n) = matmul(c%basis, c%readback%q/c%target - 1)
+        values(c%n + 1) = c%readback%phi_edge/c%phi - 1
+        c%sample_now(:c%nr) = c%wsqrt*(c%readback%q/c%target - 1)
+        c%sample_now(c%nr + 1) = values(c%n + 1)
     end subroutine
 
     subroutine join_cubics(knots, ff)

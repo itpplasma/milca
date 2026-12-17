@@ -9,7 +9,7 @@ module milca_triangle_basis
     use fortfem_generated_factor_product_jet3_order2, only: &
         generated_factor_product_jet3_order2
     use milca_segment_leaves, only: gs_segment_cubic_value, gs_segment_cubic_slopes
-    use fortnum_roots, only: root_brent
+    use fortnum_roots, only: root_brent, scalar_root_function_t
     use fortnum_status, only: fortnum_status_t, FORTNUM_OK
     implicit none
     private
@@ -20,6 +20,14 @@ module milca_triangle_basis
     integer, parameter, public :: TRIANGLE_MAX_DEGREE = 8
     integer, parameter, public :: TRIANGLE_MAX_NODES = &
         (TRIANGLE_MAX_DEGREE + 1)*(TRIANGLE_MAX_DEGREE + 2)/2
+
+    ! The cubic minus level on one segment, for root_brent.
+    type, extends(scalar_root_function_t) :: segment_cubic_t
+        real(dp) :: values(4) = 0, level = 0
+    contains
+        procedure :: evaluate => segment_cubic_evaluate
+    end type
+
 contains
     pure subroutine triangle_node_powers(degree, powers)
         ! Barycentric powers of the nodal basis in MILCA's local order: the
@@ -205,13 +213,16 @@ contains
         real(dp) :: critical(2), knots(4), left, right, root, tolerance
         integer :: nc, j
         type(fortnum_status_t) :: status
+        type(segment_cubic_t) :: polynomial
+        polynomial%values = values; polynomial%level = level
         call cubic_segment_stationary(values, critical, nc)
         knots(1) = 0; knots(nc + 2) = 1
         knots(2:nc + 1) = critical(:nc)
         tolerance = 16*epsilon(1.0_dp)*max(maxval(abs(values - level)), tiny(1.0_dp))
         count = 0; roots = 0
         do j = 1, nc + 1
-            left = polynomial(knots(j)); right = polynomial(knots(j + 1))
+            left = polynomial%evaluate(knots(j))
+            right = polynomial%evaluate(knots(j + 1))
             if (abs(left) <= tolerance) then
                 root = knots(j)
             else if (abs(right) <= tolerance) then
@@ -228,12 +239,13 @@ contains
             count = count + 1
             roots(count) = root
         end do
-    contains
-        pure function polynomial(t) result(value)
-            real(dp), intent(in) :: t
-            real(dp) :: value
-            call gs_segment_cubic_value(t, level, values(1), values(2), values(3), &
-                                        values(4), value)
-        end function
     end subroutine
+
+    pure function segment_cubic_evaluate(self, x) result(y)
+        class(segment_cubic_t), intent(in) :: self
+        real(dp), intent(in) :: x
+        real(dp) :: y
+        call gs_segment_cubic_value(x, self%level, self%values(1), self%values(2), &
+            self%values(3), self%values(4), y)
+    end function
 end module

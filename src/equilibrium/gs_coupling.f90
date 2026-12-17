@@ -42,7 +42,7 @@ module milca_gs_coupling
         gamma_c_edge_weights, gamma_c_edge_point, gamma_c_quadrature, &
         gamma_c_assemble, gamma_c_steklov, gamma_c_steklov_cache_clear, &
         gamma_c_exterior, axisymmetric_coils_t, GAMMA_C_FLUX, GAMMA_C_OK
-    use fortnum_krylov, only: real_conjugate_gradient_operator, KRYLOV_OK
+    use fortnum_krylov, only: real_conjugate_gradient, real_linear_operator_t, KRYLOV_OK
     use milca_sort_keys, only: sort_key_order
     use milca_gs_timers, only: gs_phase_tick
     use milca_grad_shafranov, only: gs_state_t, gs_cell_data
@@ -86,6 +86,19 @@ module milca_gs_coupling
     public :: gs_coupling_energies, gs_coupling_edge_points
     public :: gs_coupling_bem_nodes, gs_coupling_edge_weights
 
+
+
+    ! The coupled operator and its Jacobi preconditioner as Krylov operators.
+    type, extends(real_linear_operator_t) :: coupled_operator_t
+        type(gs_coupling_t), pointer :: coupling => null()
+    contains
+        procedure :: apply => coupled_operator_apply
+    end type
+    type, extends(real_linear_operator_t) :: coupled_jacobi_t
+        type(gs_coupling_t), pointer :: coupling => null()
+    contains
+        procedure :: apply => coupled_jacobi_apply
+    end type
 
 contains
 
@@ -420,7 +433,7 @@ contains
     subroutine gs_coupled_solve(coupling, rhs, psi, status, relative_tolerance, &
                                 iterations)
         !! Jacobi-preconditioned CG on the symmetric positive definite operator.
-        type(gs_coupling_t), intent(in) :: coupling
+        type(gs_coupling_t), intent(in), target :: coupling
         real(dp), intent(in) :: rhs(:)
         real(dp), allocatable, intent(out) :: psi(:)
         integer, intent(out) :: status
@@ -428,6 +441,8 @@ contains
         integer, intent(out), optional :: iterations
         real(dp) :: tolerance, residual
         integer :: iters
+        type(coupled_operator_t) :: operator
+        type(coupled_jacobi_t) :: jacobi
 
         status = GS_COUPLING_BAD_INPUT
         if (size(rhs) /= coupling % n_nodes) return
@@ -437,22 +452,27 @@ contains
         if (present(relative_tolerance)) tolerance = relative_tolerance
         tolerance = tolerance * min(1.0_dp, norm2(rhs))
         if (tolerance <= 0.0_dp) tolerance = tiny(1.0_dp)
-        call real_conjugate_gradient_operator(matvec, rhs, psi, tolerance, &
+        operator % coupling => coupling
+        jacobi % coupling => coupling
+        call real_conjugate_gradient(operator, rhs, psi, tolerance, &
                   max(2000, 20 * ceiling(sqrt(real(coupling % n_nodes, dp)))), status, &
-                                              iters, residual, preconditioner)
+                                     iters, residual, jacobi)
         if (present(iterations)) iterations = iters
         if (status == KRYLOV_OK) status = GS_COUPLING_OK
-    contains
-        subroutine matvec(input, output)
-            real(dp), intent(in) :: input(:)
-            real(dp), intent(out) :: output(:)
-            call gs_coupled_apply(coupling, input, output)
-        end subroutine matvec
-        subroutine preconditioner(input, output)
-            real(dp), intent(in) :: input(:)
-            real(dp), intent(out) :: output(:)
-            output = input / coupling % diag
-        end subroutine preconditioner
     end subroutine gs_coupled_solve
+
+    subroutine coupled_operator_apply(self, input, output)
+        class(coupled_operator_t), intent(inout) :: self
+        real(dp), intent(in) :: input(:)
+        real(dp), intent(out) :: output(:)
+        call gs_coupled_apply(self % coupling, input, output)
+    end subroutine coupled_operator_apply
+
+    subroutine coupled_jacobi_apply(self, input, output)
+        class(coupled_jacobi_t), intent(inout) :: self
+        real(dp), intent(in) :: input(:)
+        real(dp), intent(out) :: output(:)
+        output = input / self % coupling % diag
+    end subroutine coupled_jacobi_apply
 
 end module milca_gs_coupling

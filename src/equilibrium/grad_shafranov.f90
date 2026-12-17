@@ -8,9 +8,9 @@ module milca_grad_shafranov
         triangle_node_powers, TRIANGLE_MAX_DEGREE, TRIANGLE_MAX_NODES
     use fortfem_triangle_level_quadrature, only: triangle_level_workspace_t, &
         initialize_triangle_level_workspace, integrate_triangle_levels, &
-        triangle_level_coefficients
+        triangle_level_coefficients, triangle_level_function_t
     use fortfem_gauss_quadrature_2d, only: gauss_quadrature_triangle_t
-    use fortnum_krylov, only: real_conjugate_gradient, real_gmres_operator, &
+    use fortnum_krylov, only: real_conjugate_gradient, real_gmres, &
         real_linear_operator_t, KRYLOV_OK, KRYLOV_MAX_ITERATIONS
     use milca_gs_timers, only: gs_wall_s, gs_timer_add, GS_T_FIXED_CG, GS_T_FACTOR, &
         GS_T_DIRECT
@@ -148,6 +148,41 @@ module milca_grad_shafranov
         type(gs_state_t), pointer :: state => null()
     contains
         procedure :: apply => gs_diagonal_apply
+    end type
+    ! Unit FF' source times the profile hat basis on one element, for
+    ! integrate_triangle_levels.
+    type, extends(triangle_level_function_t) :: ff_basis_integrand_t
+        integer :: element_order = 0, ndof = 0, nf = 0
+        real(dp) :: vertices(2, 3) = 0, local_psi(6) = 0
+        real(dp), allocatable :: shifted_flux(:)
+    contains
+        procedure :: evaluate => ff_basis_integrand
+    end type
+    ! Mass and axis-response integrands of the profile tangent on one element.
+    type, extends(triangle_level_function_t) :: tangent_cache_integrand_t
+        integer :: element_order = 0, ndof = 0
+        real(dp) :: vertices(2, 3) = 0, local_psi(6) = 0, axis_flux = 0
+        real(dp), allocatable :: shifted_flux(:), ff(:)
+    contains
+        procedure :: evaluate => tangent_cache_integrand
+    end type
+    ! Profile load, its tangent (mode 2) or its adjoint (mode 3) on element e.
+    type, extends(triangle_level_function_t) :: load_products_integrand_t
+        type(gs_state_t), pointer :: state => null()
+        integer :: mode = 1, ndof = 0, e = 0, nf = 0, ip = 0, iff = 0, ix = 0, im = 0
+        real(dp) :: mu0 = 0, dmu0 = 0, vertices(2, 3) = 0
+        real(dp) :: local_psi(6) = 0, local_dpsi(6) = 0
+        real(dp), pointer :: pp(:) => null(), ff(:) => null()
+        real(dp), pointer :: dpp(:) => null(), dff(:) => null(), cotangent(:) => null()
+        real(dp), allocatable :: shifted_flux(:), shifted_dflux(:)
+    contains
+        procedure :: evaluate => load_products_integrand
+    end type
+    ! The cached profile response operator, diagonally scaled.
+    type, extends(real_linear_operator_t) :: cached_response_operator_t
+        type(gs_profile_response_cache_t), pointer :: cache => null()
+    contains
+        procedure :: apply => cached_response_apply
     end type
 
 contains
@@ -1297,22 +1332,23 @@ contains
                                      error_estimate, &
                                      dpsi, dmu0, dflux, dpp, dff, tangent, &
                                      cotangent, gpsi, gmu0, gflux, gpp, gff)
-        type(gs_state_t), intent(in) :: state
-        real(dp), intent(in) :: mu0, flux(:), pp(:), ff(:)
+        type(gs_state_t), intent(in), target :: state
+        real(dp), intent(in) :: mu0, flux(:)
+        real(dp), intent(in), target :: pp(:), ff(:)
         integer, intent(in) :: mode
         real(dp), intent(out) :: rhs(:)
         integer, intent(out) :: status
         real(dp), intent(in), optional :: relative_tolerance
         integer, intent(in), optional :: max_evaluations
         real(dp), intent(out), optional :: error_estimate
-        real(dp), intent(in), optional :: dpsi(:), dmu0, dflux(:), dpp(:), dff(:)
+        real(dp), intent(in), optional :: dpsi(:), dmu0, dflux(:)
+        real(dp), intent(in), optional, target :: dpp(:), dff(:)
         real(dp), intent(out), optional :: tangent(:)
-        real(dp), intent(in), optional :: cotangent(:)
+        real(dp), intent(in), optional, target :: cotangent(:)
         real(dp), intent(out), optional :: gpsi(:), gmu0, gflux(:), gpp(:), gff(:)
         type(triangle_level_workspace_t) :: workspace
         real(dp), allocatable :: assembled_error(:), tangent_error(:)
         real(dp), allocatable :: values(:), errors(:), epsabs(:)
-        real(dp), allocatable :: nodes_pp(:), nodes_ff(:), values_pp(:), values_ff(:)
         real(dp), allocatable :: shifted_flux(:), shifted_dflux(:)
         real(dp) :: coefficients(6), tolerance, local_psi(6), local_dpsi(6)
         real(dp) :: vertices(2, 3)
@@ -1321,6 +1357,7 @@ contains
         integer :: e, k, l, node, boundary_node, ndof, work_limit, nc, nf
         integer :: ip, iff, ix, im
         character(160) :: message
+        type(load_products_integrand_t) :: source_integrand
         status = GS_UNSUPPORTED_SYMMETRY
         if (state%symmetry%kind /= GS_ROTATION) return
         status = 1
@@ -1369,13 +1406,22 @@ contains
                                                  status, max_evaluations=work_limit)
         if (status /= 0) return
         allocate (assembled_error(size(rhs)), values(nc), errors(nc), epsabs(nc), &
-                  nodes_pp(nf), nodes_ff(nf), values_pp(nf), values_ff(nf), &
                   shifted_flux(nf))
         assembled_error = 0.0_dp
         if (mode == 2) then
             allocate(tangent_error(size(rhs)), shifted_dflux(nf))
             tangent_error = 0.0_dp
         end if
+        source_integrand%state => state
+        source_integrand%pp => pp; source_integrand%ff => ff
+        if (present(dpp)) source_integrand%dpp => dpp
+        if (present(dff)) source_integrand%dff => dff
+        if (present(cotangent)) source_integrand%cotangent => cotangent
+        source_integrand%mode = mode; source_integrand%ndof = ndof
+        source_integrand%nf = nf; source_integrand%mu0 = mu0
+        if (present(dmu0)) source_integrand%dmu0 = dmu0
+        source_integrand%ip = ip; source_integrand%iff = iff
+        source_integrand%ix = ix; source_integrand%im = im
         pp_slope = maxval(abs((pp(2:) - pp(:nf - 1))/(flux(2:) - flux(:nf - 1))))
         ff_slope = maxval(abs((ff(2:) - ff(:nf - 1))/(flux(2:) - flux(:nf - 1))))
         do e = 1, size(state%triangles, 2)
@@ -1427,6 +1473,14 @@ contains
             if (any(.not. ieee_is_finite(epsabs))) then
                 status = 1
                 exit
+            end if
+            source_integrand%e = e
+            source_integrand%vertices = vertices
+            source_integrand%local_psi = local_psi
+            source_integrand%shifted_flux = shifted_flux
+            if (mode == 2) then
+                source_integrand%local_dpsi = local_dpsi
+                source_integrand%shifted_dflux = shifted_dflux
             end if
             call integrate_triangle_levels(coefficients, flux, source_integrand, &
                   epsabs, 0.01_dp*tolerance, workspace, values, errors, status, message)
@@ -1500,46 +1554,6 @@ contains
         end if
         status = 0
     contains
-        subroutine source_integrand(point, output, callback_status)
-            real(dp), intent(in) :: point(2)
-            real(dp), intent(out) :: output(:)
-            integer, intent(out) :: callback_status
-            real(dp) :: shape(6), r, psi_q, pp_q, ff_q, source, dpsi_q, dpp_q, dff_q
-            real(dp) :: dsource, dual, gr, gmu, gp, gf, xp, xf
-            real(dp) :: local_dual(6)
-            call element_values(state%element_order, point(1), point(2), shape(:ndof))
-            r = dot_product(vertices(1, :), [1 - point(1) - point(2), point(1), point(2)])
-            ! Shift flux and knots together before interpolating the profile law.
-            psi_q = dot_product(shape(:ndof), local_psi(:ndof) - local_psi(1))
-            pp_q = gs_profile_value(shifted_flux, pp, psi_q)
-            ff_q = gs_profile_value(shifted_flux, ff, psi_q)
-            call gs_source(r, mu0, pp_q, ff_q, source)
-            output(:ndof) = source*shape(:ndof)
-            if (mode == 2) then
-                dpsi_q = dot_product(shape(:ndof), local_dpsi(:ndof))
-                call profile_tangent(shifted_flux, pp, psi_q, shifted_dflux, &
-                    dpp, dpsi_q, dpp_q)
-                call profile_tangent(shifted_flux, ff, psi_q, shifted_dflux, &
-                    dff, dpsi_q, dff_q)
-                call gs_source_jvp(r, mu0, pp_q, ff_q, 0.0_dp, dmu0, dpp_q, dff_q, dsource)
-                output(ndof + 1:) = dsource*shape(:ndof)
-            else if (mode == 3) then
-                local_dual(:ndof) = cotangent(state%triangles(:, e))
-                where (state%boundary(state%triangles(:, e))) local_dual(:ndof) = 0
-                dual = dot_product(shape(:ndof), local_dual(:ndof))
-                call gs_source_vjp(r, mu0, pp_q, ff_q, dual, gr, gmu, gp, gf)
-                call profile_adjoint(shifted_flux, pp, psi_q, gp, xp, nodes_pp, values_pp)
-                call profile_adjoint(shifted_flux, ff, psi_q, gf, xf, nodes_ff, values_ff)
-                output(ndof + 1:2*ndof) = (xp + xf)*shape(:ndof)
-                output(ip + 1:iff) = values_pp
-                output(iff + 1:ix) = values_ff
-                output(ix + 1:im - 1) = nodes_pp + nodes_ff
-                output(im) = gmu
-            end if
-            callback_status = 0
-            if (any(.not. ieee_is_finite(output))) callback_status = 1
-        end subroutine source_integrand
-
         subroutine clear_outputs()
             rhs = 0
             if (present(tangent)) tangent = 0
@@ -1550,6 +1564,58 @@ contains
             if (present(gff)) gff = 0
         end subroutine clear_outputs
     end subroutine profile_load_products
+
+    subroutine load_products_integrand(self, point, values, status)
+        class(load_products_integrand_t), intent(in) :: self
+        real(dp), intent(in) :: point(2)
+        real(dp), intent(out) :: values(:)
+        integer, intent(out) :: status
+        real(dp) :: shape(6), r, psi_q, pp_q, ff_q, source, dpsi_q, dpp_q, dff_q
+        real(dp) :: dsource, dual, gr, gmu, gp, gf, xp, xf
+        real(dp) :: local_dual(6)
+        real(dp) :: nodes_pp(self%nf), nodes_ff(self%nf)
+        real(dp) :: values_pp(self%nf), values_ff(self%nf)
+        integer :: ndof, ip, iff, ix, im
+        ndof = self%ndof
+        ip = self%ip; iff = self%iff; ix = self%ix; im = self%im
+        associate (state => self%state, e => self%e, vertices => self%vertices, &
+                   local_psi => self%local_psi, mode => self%mode)
+            call element_values(state%element_order, point(1), point(2), shape(:ndof))
+            r = dot_product(vertices(1, :), [1 - point(1) - point(2), point(1), point(2)])
+            ! Shift flux and knots together before interpolating the profile law.
+            psi_q = dot_product(shape(:ndof), local_psi(:ndof) - local_psi(1))
+            pp_q = gs_profile_value(self%shifted_flux, self%pp, psi_q)
+            ff_q = gs_profile_value(self%shifted_flux, self%ff, psi_q)
+            call gs_source(r, self%mu0, pp_q, ff_q, source)
+            values(:ndof) = source*shape(:ndof)
+            if (mode == 2) then
+                dpsi_q = dot_product(shape(:ndof), self%local_dpsi(:ndof))
+                call profile_tangent(self%shifted_flux, self%pp, psi_q, &
+                    self%shifted_dflux, self%dpp, dpsi_q, dpp_q)
+                call profile_tangent(self%shifted_flux, self%ff, psi_q, &
+                    self%shifted_dflux, self%dff, dpsi_q, dff_q)
+                call gs_source_jvp(r, self%mu0, pp_q, ff_q, 0.0_dp, self%dmu0, dpp_q, &
+                    dff_q, dsource)
+                values(ndof + 1:) = dsource*shape(:ndof)
+            else if (mode == 3) then
+                local_dual(:ndof) = self%cotangent(state%triangles(:, e))
+                where (state%boundary(state%triangles(:, e))) local_dual(:ndof) = 0
+                dual = dot_product(shape(:ndof), local_dual(:ndof))
+                call gs_source_vjp(r, self%mu0, pp_q, ff_q, dual, gr, gmu, gp, gf)
+                call profile_adjoint(self%shifted_flux, self%pp, psi_q, gp, xp, &
+                    nodes_pp, values_pp)
+                call profile_adjoint(self%shifted_flux, self%ff, psi_q, gf, xf, &
+                    nodes_ff, values_ff)
+                values(ndof + 1:2*ndof) = (xp + xf)*shape(:ndof)
+                values(ip + 1:iff) = values_pp
+                values(iff + 1:ix) = values_ff
+                values(ix + 1:im - 1) = nodes_pp + nodes_ff
+                values(im) = gmu
+            end if
+        end associate
+        status = 0
+        if (any(.not. ieee_is_finite(values))) status = 1
+    end subroutine load_products_integrand
 
     logical function profile_has_kink(flux, pp, ff, psi) result(kink)
         real(dp), intent(in) :: flux(:), pp(:), ff(:), psi
@@ -1647,6 +1713,7 @@ contains
         real(dp) :: zero_profile(size(flux)), local_axis(6)
         integer :: ndof, nc, e, k, l, index, work_limit
         character(160) :: message
+        type(tangent_cache_integrand_t) :: cache_integrand
         status = GS_UNSUPPORTED_SYMMETRY
         if (state%symmetry%kind /= GS_ROTATION) return
         status = 1
@@ -1700,6 +1767,10 @@ contains
                 status = 1
                 exit
             end if
+            cache_integrand%element_order = state%element_order
+            cache_integrand%ndof = ndof; cache_integrand%axis_flux = axis_flux
+            cache_integrand%vertices = vertices; cache_integrand%local_psi = local_psi
+            cache_integrand%shifted_flux = shifted_flux; cache_integrand%ff = ff
             call integrate_triangle_levels(coefficients, flux, cache_integrand, &
                 epsabs, 1.0e-13_dp, workspace, values, errors, status, message)
             if (status /= 0) exit
@@ -1720,34 +1791,38 @@ contains
         if (status /= 0) then
             mass = 0; axis_response = 0
         end if
-    contains
-        subroutine cache_integrand(point, output, callback_status)
-            real(dp), intent(in) :: point(2)
-            real(dp), intent(out) :: output(:)
-            integer, intent(out) :: callback_status
-            real(dp) :: shape(6), psi_q, r, slope, coefficient, source
-            integer :: i, j, offset
-            call element_values(state%element_order,point(1),point(2),shape(:ndof))
-            psi_q = dot_product(shape(:ndof),local_psi(:ndof)-local_psi(1))
-            r = dot_product(vertices(1,:),[1-point(1)-point(2),point(1),point(2)])
-            call profile_tangent(shifted_flux,ff,psi_q,zero_profile, &
-                zero_profile,1.0_dp,slope)
-            call gs_source(r,1.0_dp,0.0_dp,slope,source)
-            offset = 0
-            do j = 1, ndof
-                do i = 1, ndof
-                    offset = offset + 1
-                    output(offset) = source*shape(i)*shape(j)
-                end do
-            end do
-            call gs_normalized_profile_response(slope,0.0_dp, &
-                (psi_q+local_psi(1))/axis_flux,1.0_dp,coefficient)
-            call gs_source(r,1.0_dp,0.0_dp,coefficient,source)
-            output(ndof*ndof+1:) = -source*shape(:ndof)
-            callback_status = 0
-            if (any(.not. ieee_is_finite(output))) callback_status = 1
-        end subroutine cache_integrand
     end subroutine gs_profile_tangent_cache
+
+    subroutine tangent_cache_integrand(self, point, values, status)
+        class(tangent_cache_integrand_t), intent(in) :: self
+        real(dp), intent(in) :: point(2)
+        real(dp), intent(out) :: values(:)
+        integer, intent(out) :: status
+        real(dp) :: shape(6), psi_q, r, slope, coefficient, source
+        real(dp) :: zero_profile(size(self%ff))
+        integer :: i, j, offset, ndof
+        ndof = self%ndof
+        zero_profile = 0
+        call element_values(self%element_order,point(1),point(2),shape(:ndof))
+        psi_q = dot_product(shape(:ndof),self%local_psi(:ndof)-self%local_psi(1))
+        r = dot_product(self%vertices(1,:),[1-point(1)-point(2),point(1),point(2)])
+        call profile_tangent(self%shifted_flux,self%ff,psi_q,zero_profile, &
+            zero_profile,1.0_dp,slope)
+        call gs_source(r,1.0_dp,0.0_dp,slope,source)
+        offset = 0
+        do j = 1, ndof
+            do i = 1, ndof
+                offset = offset + 1
+                values(offset) = source*shape(i)*shape(j)
+            end do
+        end do
+        call gs_normalized_profile_response(slope,0.0_dp, &
+            (psi_q+self%local_psi(1))/self%axis_flux,1.0_dp,coefficient)
+        call gs_source(r,1.0_dp,0.0_dp,coefficient,source)
+        values(ndof*ndof+1:) = -source*shape(:ndof)
+        status = 0
+        if (any(.not. ieee_is_finite(values))) status = 1
+    end subroutine tangent_cache_integrand
 
     subroutine gs_profile_response(state, flux, ff, solution, residual, status)
         type(gs_state_t), intent(in) :: state
@@ -1783,6 +1858,7 @@ contains
         real(dp) :: coefficients(6), local_psi(6), vertices(2, 3), tolerance, rmin
         integer :: ndof, nf, e, k, j, node, index, work_limit
         character(160) :: message
+        type(ff_basis_integrand_t) :: integrand
         status = GS_UNSUPPORTED_SYMMETRY
         if (state%symmetry%kind /= GS_ROTATION) return
         status = 1
@@ -1846,6 +1922,10 @@ contains
             if (status /= 0) exit
             ! Identical per-component scale to a native unit FFprime coefficient.
             epsabs = max(tiny(1.0_dp), 0.01_dp*tolerance/rmin)
+            integrand%element_order = state%element_order
+            integrand%ndof = ndof; integrand%nf = nf
+            integrand%vertices = vertices; integrand%local_psi = local_psi
+            integrand%shifted_flux = shifted_flux
             call integrate_triangle_levels(coefficients, flux, integrand, epsabs, &
                 0.01_dp*tolerance, workspace, &
                 values, errors, status, message)
@@ -1877,33 +1957,35 @@ contains
             loads = 0
             estimates = huge(1.0_dp)
         end if
-    contains
-        subroutine integrand(point, output, callback_status)
-            real(dp), intent(in) :: point(2)
-            real(dp), intent(out) :: output(:)
-            integer, intent(out) :: callback_status
-            real(dp) :: shape(6), r, psi_q, source, profile_weights(nf)
-            real(dp) :: zero_profile(nf), nodes_bar(nf), psi_bar
-            integer :: column
-            call element_values(state%element_order, point(1), point(2), shape(:ndof))
-            r = dot_product(vertices(1, :), &
-                [1 - point(1) - point(2), point(1), point(2)])
-            psi_q = dot_product(shape(:ndof), local_psi(:ndof) - local_psi(1))
-            zero_profile = 0
-            ! The existing interpolation adjoint supplies the authoritative hat basis.
-            call profile_adjoint(shifted_flux, zero_profile, psi_q, 1.0_dp, &
-                psi_bar, nodes_bar, profile_weights)
-            call gs_source(r, 1.0_dp, 0.0_dp, 1.0_dp, source)
-            output = 0
-            do column = 1, nf
-                if (abs(profile_weights(column)) <= 0.0_dp) cycle
-                output((column - 1)*ndof + 1:column*ndof) = &
-                    source*profile_weights(column)*shape(:ndof)
-            end do
-            callback_status = 0
-            if (any(.not. ieee_is_finite(output))) callback_status = 1
-        end subroutine integrand
     end subroutine gs_profile_ff_load_basis
+
+    subroutine ff_basis_integrand(self, point, values, status)
+        class(ff_basis_integrand_t), intent(in) :: self
+        real(dp), intent(in) :: point(2)
+        real(dp), intent(out) :: values(:)
+        integer, intent(out) :: status
+        real(dp) :: shape(6), r, psi_q, source, profile_weights(self%nf)
+        real(dp) :: zero_profile(self%nf), nodes_bar(self%nf), psi_bar
+        integer :: column, ndof
+        ndof = self%ndof
+        call element_values(self%element_order, point(1), point(2), shape(:ndof))
+        r = dot_product(self%vertices(1, :), &
+            [1 - point(1) - point(2), point(1), point(2)])
+        psi_q = dot_product(shape(:ndof), self%local_psi(:ndof) - self%local_psi(1))
+        zero_profile = 0
+        ! The existing interpolation adjoint supplies the authoritative hat basis.
+        call profile_adjoint(self%shifted_flux, zero_profile, psi_q, 1.0_dp, &
+            psi_bar, nodes_bar, profile_weights)
+        call gs_source(r, 1.0_dp, 0.0_dp, 1.0_dp, source)
+        values = 0
+        do column = 1, self%nf
+            if (abs(profile_weights(column)) <= 0.0_dp) cycle
+            values((column - 1)*ndof + 1:column*ndof) = &
+                source*profile_weights(column)*shape(:ndof)
+        end do
+        status = 0
+        if (any(.not. ieee_is_finite(values))) status = 1
+    end subroutine ff_basis_integrand
 
 
 
@@ -2045,13 +2127,14 @@ contains
     end subroutine gs_profile_implicit_response
 
     subroutine cached_profile_response(cache, dff, response, status)
-        type(gs_profile_response_cache_t), intent(in) :: cache
+        type(gs_profile_response_cache_t), intent(in), target :: cache
         real(dp), intent(in) :: dff(:)
         real(dp), allocatable, intent(out) :: response(:)
         integer, intent(out) :: status
         real(dp), allocatable :: rhs(:), pp(:), zero_state(:)
         real(dp) :: residual
         integer :: iterations
+        type(cached_response_operator_t) :: operator
         allocate (rhs(size(cache%state%psi)), pp(size(cache%flux)), &
             response(size(cache%state%psi)), &
             zero_state(size(cache%state%psi)))
@@ -2071,15 +2154,19 @@ contains
         end if
         where (cache%state%boundary) rhs = 0
         rhs = rhs/cache%state%diagonal
-        call real_gmres_operator(matvec, rhs, response, 1.0e-10_dp, &
+        operator%cache => cache
+        call real_gmres(operator, rhs, response, 1.0e-10_dp, &
             max(500, 5*size(rhs)), min(80, size(rhs)), &
             status, iterations, residual)
-    contains
-        subroutine matvec(input, output)
-            real(dp), intent(in) :: input(:)
-            real(dp), intent(out) :: output(:)
-            real(dp) :: axis_tangent
-            integer :: cell, first, second, ni, nj
+    end subroutine cached_profile_response
+
+    subroutine cached_response_apply(self, input, output)
+        class(cached_response_operator_t), intent(inout) :: self
+        real(dp), intent(in) :: input(:)
+        real(dp), intent(out) :: output(:)
+        real(dp) :: axis_tangent
+        integer :: cell, first, second, ni, nj
+        associate (cache => self%cache)
             output = 0
             axis_tangent = dot_product(cache%axis_shape, &
                 input(cache%state%triangles(:, cache%axis_element)))
@@ -2098,8 +2185,8 @@ contains
             output = output + cache%axis_response*axis_tangent
             where (cache%state%boundary) output = input
             output = output/cache%state%diagonal
-        end subroutine matvec
-    end subroutine cached_profile_response
+        end associate
+    end subroutine cached_response_apply
 
 
 
