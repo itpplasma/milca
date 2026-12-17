@@ -388,9 +388,12 @@ contains
     end subroutine check_edge_point
 
     subroutine check_node_axis()
-        ! A coarse thin ellipse puts the discrete minimum on a mesh node.
+        ! A coarse thin ellipse puts the discrete minimum on a mesh node. A
+        ! 12-point ellipse 500 times longer than wide holds too few nodes
+        ! within the fit radius.
         integer, parameter :: n = 18
         real(dp) :: ellipse(2, n), h, t, x(2), psi_a, hessian(2, 2), probe(2, 1)
+        real(dp) :: coarse(2, 12), sample(1)
         integer :: j, cell, entity, stat
         do j = 1, n
             ellipse(:, j) = [2 + cos(2*pi*(j - 1)/n), 0.1_dp*sin(2*pi*(j - 1)/n)]
@@ -413,6 +416,16 @@ contains
         if (entity /= 1) error stop 'no node axis found'
         probe(:, 1) = [2.0_dp, 0.03_dp]
         call check_smooth(ellipse, [-(1 - t), -t, 1.0_dp], probe, 'node')
+        do j = 1, 12
+            coarse(:, j) = [2 + cos(2*pi*(j - 1)/12), 0.002_dp*sin(2*pi*(j - 1)/12)]
+        end do
+        probe(:, 1) = [2.0_dp, 0.0005_dp]
+        call gs_solovev_value(coarse, [-(1 - t), -t, 1.0_dp], probe, sample, axis, &
+            status, message)
+        print '(a,i0,2a)', '[V] 12-point ellipse of aspect 500: status ', status, &
+            ' ', trim(message)
+        if (status /= OP_INVALID_INPUT .or. index(message, 'needs 30') == 0) &
+            error stop 'coarse mesh status'
     end subroutine check_node_axis
 
     subroutine axis_cell(t, cell, entity)

@@ -184,8 +184,8 @@ instead of the integral breaks the symmetry through the node layout. Tangents
 follow \(\nabla q_{x_*}(x_*)=0\): \(\delta x_*=-K^{-1}\nabla q[\delta\psi]\), with
 \(K\) including the motion of the weights, and \(\delta\psi_a\) is the fitted
 flux change at fixed \(x_*\) (envelope). Unlike the discrete minimum, \(x_*\)
-has a derivative when the discrete minimum lies on a mesh node or edge. The
-boundary contour is a fixed input: the mesh changes with it discontinuously, so
+has a derivative when the discrete minimum lies on a mesh node or edge. Fewer
+than 30 nodes in the cells of the fit give code 1. The boundary contour is a fixed input: the mesh changes with it discontinuously, so
 it has no derivative. A sample point on a cell edge gives code 4.
 
 ## Linear solves, roots and eigenproblems

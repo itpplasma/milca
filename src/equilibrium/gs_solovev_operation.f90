@@ -721,8 +721,9 @@ contains
         integer(c_size_t), value :: capacity
         integer(c_size_t), intent(out) :: required
         character(*), parameter :: nl = achar(10)
+        ! Version 2: P3 cells and the integral axis fit change every output.
         character(*), parameter :: text = 'fortad.op.v1'//nl//'op '//name//nl// &
-            'version 1'//nl//'int nb'//nl//'int ns'//nl// &
+            'version 2'//nl//'int nb'//nl//'int ns'//nl// &
             'in contour real64 2,nb'//nl//'fixed contour'//nl// &
             'in theta real64 3'//nl//'in points real64 2,ns'//nl// &
             'out psi_s real64 ns'//nl//'out axis real64 4'//nl//'end'//nl
