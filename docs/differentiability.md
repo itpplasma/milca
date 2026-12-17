@@ -148,19 +148,19 @@ A\psi=b(\theta),\qquad \theta=(p',FF',F_{\rm edge}),\qquad
 
 with \(b\) linear in \((p',FF')\) and \(A\) the symmetric P2 stiffness after
 Dirichlet elimination. The tangent is one solve \(A\,\delta\psi=b(\delta\theta)\),
-the adjoint one solve with the same factor. At the discrete axis \(x_a\),
-\(\delta x_a=-H_h^{-1}\nabla\delta\psi\) and \(\delta\psi_a=\delta\psi(x_a)\).
-\(q_0=F_*/(R_*\sqrt{\det H_*})\) uses the stationary point \(x_*\) of a moving
-least-squares quartic \(q\) of the nodal flux, weights
-\((1-|x_j-x|^2/\rho^2)^3\), \(\rho=2r_0(h/r_0)^{3/5}\): with nodal error
-\(O(h^3)\) the fit error is \(O(\rho^3+h^3/\rho^2)=O(h^{9/5})\), and the measured
-\(q_0\) order is about 3. Its tangent follows
+the adjoint one solve with the same factor. The axis is the stationary point
+\(x_*\) of a moving least-squares quartic \(q\) of the nodal flux, weights
+\((1-|x_j-x|^2/\rho^2)^3\), \(\rho=2r_0(h/r_0)^{3/5}\), started from the discrete
+minimum: \(R_a,Z_a=x_*\), \(\psi_a=q(x_*)\) and
+\(q_0=F_a/(R_a\sqrt{\det\nabla\nabla q(x_*)})\). With nodal error \(O(h^3)\) the fit
+error is \(O(\rho^3+h^3/\rho^2)=O(h^{9/5})\). Tangents follow
 \(\nabla q_{x_*}(x_*)=0\): \(\delta x_*=-K^{-1}\nabla q[\delta\psi]\), with \(K\)
-including the motion of the weights. The boundary contour is a fixed input:
-the mesh changes with it discontinuously, so it has no derivative. An axis on
-a mesh node or edge and a sample point on a cell edge give code 4. A cell with
-a boundary edge never holds the axis, because \(\psi_h=\lambda m\) there with
-\(\lambda\) vanishing on the edge and \(m\) affine, so \(\det\nabla\nabla\psi_h\le0\).
+including the motion of the weights, and \(\delta\psi_a\) is the fitted flux
+change at fixed \(x_*\) (envelope). Unlike the discrete minimum, \(x_*\) has a
+derivative when the discrete minimum lies on a mesh node or edge. The fit needs
+30 nodes within \(\rho\), and fewer give code 1. The boundary contour is a fixed
+input: the mesh changes with it discontinuously, so it has no derivative. A
+sample point on a cell edge gives code 4.
 
 ## Linear solves, roots and eigenproblems
 
