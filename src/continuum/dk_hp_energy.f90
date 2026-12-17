@@ -51,7 +51,7 @@
 !! speed mass v_a d3_k.
 module milca_dk_hp_energy
     use, intrinsic :: iso_fortran_env, only: dp => real64, int64
-    use fortnum_krylov, only: complex_gmres_operator, KRYLOV_OK
+    use fortnum_krylov, only: complex_gmres, complex_linear_operator_t, KRYLOV_OK
     use fortnum_special_legendre, only: legendre_p
     use fortnum_quadrature, only: gauss_lobatto_legendre
     use fortsparse, only: csc_t, csc_z_t, csc_from_triplet, csc_matmul, csc_transpose, &
@@ -156,6 +156,16 @@ module milca_dk_hp_energy
             energy(:, :, :), energy_w(:, :, :, :), field_w(:, :, :, :, :, :)
         complex(dp), allocatable :: coarse(:, :)
         integer, allocatable :: piv(:)
+    end type
+
+    !> W N P of hp_energy_solve, W the Galerkin row weights wt and P the
+    !> preconditioner on unweighted input; status keeps the last failure of P.
+    type, extends(complex_linear_operator_t) :: weighted_operator_t
+        type(hp_energy_system_t), pointer :: sys => null()
+        real(dp), allocatable :: wt(:)
+        integer :: status = HP_OK
+    contains
+        procedure :: apply => weighted_apply
     end type
 
 contains
@@ -1478,7 +1488,7 @@ contains
     !> HP_NO_CONVERGENCE. residual is the final relative residual.
     subroutine hp_energy_solve(sys, b, h, its, status, max_iterations, tolerance, &
             residual)
-        type(hp_energy_system_t), intent(inout) :: sys
+        type(hp_energy_system_t), intent(inout), target :: sys
         complex(dp), intent(in) :: b(:)
         complex(dp), intent(out) :: h(:)
         integer, intent(out) :: its, status
@@ -1486,9 +1496,10 @@ contains
         real(dp), intent(in), optional :: tolerance
         real(dp), intent(out), optional :: residual
         complex(dp), allocatable :: r(:), u(:)
+        type(weighted_operator_t) :: operator
         real(dp), allocatable :: wt(:)
         real(dp) :: scale, res, previous, tol
-        integer :: a, kk, info, max_its, st, cycle_its, n
+        integer :: a, kk, info, max_its, cycle_its, n
 
         status = HP_BAD_INPUT
         its = 0
@@ -1516,40 +1527,40 @@ contains
         if (scale == 0) return
         r = r/scale
         u = 0
-        st = HP_OK
+        operator%sys => sys; operator%wt = wt
         tol = gmres_tolerance
         if (present(tolerance)) tol = tolerance
         previous = 1
         do
             n = min(gmres_restart, max_its - its)
-            call complex_gmres_operator(operator, r, u, tol, n, n, info, cycle_its, &
-                res)
+            call complex_gmres(operator, r, u, tol, n, n, info, cycle_its, res)
             its = its + cycle_its
-            if (st /= HP_OK .or. info == KRYLOV_OK .or. its >= max_its) exit
+            if (operator%status /= HP_OK .or. info == KRYLOV_OK .or. its >= max_its) exit
             if (res > 0.99_dp*previous) exit
             previous = res
         end do
         if (present(residual)) residual = res
-        status = st
+        status = operator%status
         if (status /= HP_OK) return
         status = HP_NO_CONVERGENCE
         if (info /= KRYLOV_OK .and. res > gmres_floor) return
         call precondition(sys, u/wt, h, status)
         if (status /= HP_OK) return
         h = scale*h
-    contains
-        subroutine operator(input, output)
-            complex(dp), intent(in) :: input(:)
-            complex(dp), intent(out) :: output(:)
-            complex(dp), allocatable :: t(:)
-            integer :: s
-            allocate (t(size(input)))
-            call precondition(sys, input/wt, t, s)
-            if (s /= HP_OK) st = s
-            call full_apply(sys, t, output)
-            output = wt*output
-        end subroutine operator
     end subroutine hp_energy_solve
+
+    subroutine weighted_apply(self, input, output)
+        class(weighted_operator_t), intent(inout) :: self
+        complex(dp), intent(in) :: input(:)
+        complex(dp), intent(out) :: output(:)
+        complex(dp), allocatable :: t(:)
+        integer :: s
+        allocate (t(size(input)))
+        call precondition(self%sys, input/self%wt, t, s)
+        if (s /= HP_OK) self%status = s
+        call full_apply(self%sys, t, output)
+        output = self%wt*output
+    end subroutine weighted_apply
 
     subroutine hp_energy_free(sys)
         type(hp_energy_system_t), intent(inout) :: sys

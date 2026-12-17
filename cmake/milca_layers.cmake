@@ -223,7 +223,7 @@ function(milca_layers_finalize)
     # These libraries and the built executables of their class's tests need no
     # heap trampoline runtime (#725).
     if(NOT MILCA_OPERATIONS_TREE AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
-        foreach(class mhd quantum)
+        foreach(class mhd quantum classical continuum)
             add_test(NAME ${class}_without_trampolines
                 COMMAND ${CMAKE_COMMAND} -DFILES=$<TARGET_FILE:milca_${class}>
                     -DLABEL=${class} -DCTEST=${CMAKE_CTEST_COMMAND}
