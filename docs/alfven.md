@@ -142,13 +142,11 @@ orbit data of given `(class, eta)`.
 | `B = B0 (1 - eps cos theta)` | deeply trapped orbits | `omega_b -> v (iota B_min/G) sqrt(eta B0 eps/2)`, converging with the bounce amplitude |
 | NEO-RT [7] golden-record case | AUG-like deuterium, `s = 0.5`, `|n| = 2` perturbation file | 400 resonances of NEO-RT's ledger: `omega_theta` and `tau` median below 1e-6, at most 1.3e-3, `|H_mb|^2` median 1e-6, at most 1.2e-4. Torque per harmonic within 4e-4 of NEO-RT at 8192 speeds, total -0.21490 against -0.21494 N m. NEO-RT's default 512 speeds miss two passing harmonics by 0.4 and 1.3 % |
 
-MILCA turns the file's left-handed chart around (`phi -> -phi`), so its
-harmonic `mb` is NEO-RT's `-mb`, its co-passing orbits are NEO-RT's
-counter-passing ones and the torque changes sign. MILCA reproduces NEO-RT
-only with the perturbation's `n` mirrored: NEO-RT reads the harmonics as
-`e^{i(m theta + n phi)}` where the file convention, and MILCA, use
-`m theta - n phi`. Which of the two the golden-record file was written in is
-open.
+The perturbation file holds `delta B = Re sum (bmnc - i bmns) e^{i(m theta + n phi)}`,
+the NEO-2 convention that NEO-RT and the NTV kernel of
+[drift-kinetics.md](drift-kinetics.md) use. MILCA turns the file's
+left-handed chart around (`phi -> -phi`), so its co-passing orbits are
+NEO-RT's counter-passing ones and the torque changes sign.
 
 ## Next
 

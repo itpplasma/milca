@@ -1,10 +1,11 @@
 !> Orbit spectrum of thin orbits (milca_orbit_spectrum) in two exact limits:
 !! with constant B a passing orbit has v tau = 2 pi (G + iota I)/(|iota| B
-!! sqrt(1 - eta B)) and a constant dB_n/B = a e^{i n phi} gives
-!! H_mb/(m v^2/2) = (2 - eta B) a for mb = 0 and zero otherwise; in
+!! sqrt(1 - eta B)) and dB_n/B = a (1 + 2 e^{i theta}) e^{i n phi} gives
+!! H_mb/(m v^2/2) = (2 - eta B) a for mb = 0, twice that for mb = 1 and zero
+!! otherwise; in
 !! B = B0 (1 - eps cos theta) a deeply trapped orbit oscillates at
 !! omega_b = v (iota B_min/G) sqrt(eta B0 eps/2), and its mb = 0 harmonic
-!! tends to (2 - eta B_min) a B0/B_min.
+!! tends to 3 (2 - eta B_min) a B0/B_min, dB_n at theta = 0 over B_min.
 program test_orbit_spectrum
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_boozer_file, only: boozer_file_t, load_boozer_file, boozer_adopt_chart, BOOZER_OK
@@ -44,7 +45,8 @@ contains
             call check(abs(abs(omega_hat) - 2*pi/tau_hat) <= 1e-12_dp*abs(omega_hat), &
                 'flat transit frequency')
             call check(abs(h(3) - (2 - eta*b0)*amp) <= 1e-10_dp*amp, 'flat mb = 0 harmonic')
-            call check(maxval(abs(h([1, 2, 4, 5]))) <= 1e-10_dp*amp, 'flat mb /= 0 harmonics')
+            call check(abs(h(4) - 2*(2 - eta*b0)*amp) <= 1e-10_dp*amp, 'flat mb = 1 harmonic')
+            call check(maxval(abs(h([1, 2, 5]))) <= 1e-10_dp*amp, 'flat other harmonics')
         end do
     end subroutine passing_constant_field
 
@@ -52,7 +54,7 @@ contains
         type(boozer_file_t), target :: bf, pert
         type(spectrum_surface_t) :: surf
         real(dp), parameter :: eps = 0.1_dp
-        real(dp) :: tau_hat, omega_hat, drift_hat, eta, b_min, want, x
+        real(dp) :: tau_hat, omega_hat, drift_hat, eta, b_min, want, x, want_h
         complex(dp) :: h(1)
         integer :: st, k
         real(dp) :: err(2)
@@ -75,7 +77,9 @@ contains
             call check(st == SPECTRUM_OK, 'deeply trapped orbit')
             err(k) = abs(omega_hat/want - 1)
             call check(err(k) <= 50*x, 'deeply trapped bounce frequency')
-            call check(abs(abs(h(1)) - (2 - eta*b_min)*amp*b0/b_min) <= 50*x*amp, &
+            ! The phase n q theta over the bounce amplitude reduces it by O(x).
+            want_h = 3*(2 - eta*b_min)*amp*b0/b_min
+            call check(abs(abs(h(1)) - want_h) <= 100*x*want_h, &
                 'deeply trapped mb = 0 harmonic')
         end do
         call check(err(2) < 0.2_dp*err(1), 'bounce frequency converges with the amplitude')
@@ -116,21 +120,22 @@ contains
         close (unit)
     end subroutine write_field
 
-    !> dB = amp B0 cos(phi): the (m, n) = (0, 1) harmonic, i.e. dB_n = amp B0
-    !> for n = 1 in the convention a = m theta - n phi.
+    !> dB = amp B0 (cos(phi) + 2 cos(theta + phi)): the harmonics (m, n) = (0, 1)
+    !> and (1, 1) of the NEO-2 convention Re (bmnc - i bmns) e^{i(m theta + n phi)}.
     subroutine write_perturbation(name)
         character(*), intent(in) :: name
         integer :: unit, k
         open (newunit=unit, file=name, status='replace', action='write')
         write (unit, '(a)') 'CC test perturbation'
         write (unit, '(a)') ' m0b n0b nsurf nper flux/[Tm^2] a/[m] R/[m]'
-        write (unit, '(a,es24.16,2es12.4)') ' 0 1 9 1 ', 0.0_dp, 0.0_dp, 0.0_dp
+        write (unit, '(a,es24.16,2es12.4)') ' 1 1 9 1 ', 0.0_dp, 0.0_dp, 0.0_dp
         do k = 1, 9
             write (unit, '(a)') ' s iota curr_pol/nper curr_tor pprime sqrt g(0,0)'
             write (unit, '(a)') ' [A] [A] dp/ds,[Pa] (dV/ds)/nper'
             write (unit, '(6es24.16)') 0.1_dp*k, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp
             write (unit, '(a)') ' m n r/[m] z/[m] (phib-phi)*nper/twopi bmn/[T]'
             write (unit, '(2i5,4es24.16)') 0, 1, 0.0_dp, 0.0_dp, 0.0_dp, amp*b0
+            write (unit, '(2i5,4es24.16)') 1, 1, 0.0_dp, 0.0_dp, 0.0_dp, 2*amp*b0
         end do
         close (unit)
     end subroutine write_perturbation
