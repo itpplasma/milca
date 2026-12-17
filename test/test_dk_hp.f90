@@ -242,7 +242,7 @@ contains
     !> stage-1 surface b = 1 - eps cos theta.
     logical function ntv_reference() result(ok)
         use milca_dk_ntv, only: ntv_surface_t, ntv_kernel_t, ntv_kernel, NTV_OK, &
-            NTV_WEIGHT_FULL
+            NTV_WEIGHT_FULL, NTV_WEIGHT_MU
         use milca_dk_hp, only: hp_operator_t, hp_ntv_kernel
         type(ntv_surface_t) :: sf
         type(ntv_kernel_t) :: k1
@@ -255,6 +255,7 @@ contains
         integer :: status, i, j
         sf%eps = 0.05_dp; sf%q = 2.2_dp; sf%k = 1/(sf%q*6.2_dp); sf%offset = 0
         sf%n = 3; sf%m = [6]; sf%c = [(1e-3_dp, 0.0_dp)]
+        sf%weight = NTV_WEIGHT_MU; sf%boozer_stream = .false.
         op%k = sf%k; op%k_power = 0; op%q = sf%q; op%n = sf%n; op%m = sf%m; op%c = sf%c
         call hp_field([(1 - sf%eps*cos(2*pi*(j - 1)/33), j=1, 33)], 1.0_dp, f, status)
         ok = .true.
@@ -797,7 +798,7 @@ contains
 
     !> The same harmonic with the Legendre-Fourier kernel milca_dk_ntv.
     logical function ntv_legendre() result(ok)
-        use milca_dk_ntv, only: ntv_surface_t, ntv_kernel_t, ntv_kernel, NTV_OK
+        use milca_dk_ntv, only: ntv_surface_t, ntv_kernel_t, ntv_kernel, NTV_OK, NTV_WEIGHT_MU
         character(16) :: arg
         type(ntv_surface_t) :: sf
         type(ntv_kernel_t) :: k
@@ -806,6 +807,7 @@ contains
         integer(8) :: t0, t1, rate
         sf%eps = 0.05_dp; sf%q = 2.2_dp; sf%k = 1/(sf%q*6.2_dp); sf%offset = 0
         sf%n = 3; sf%m = [6]; sf%c = [(1e-3_dp, 0.0_dp)]
+        sf%weight = NTV_WEIGHT_MU; sf%boozer_stream = .false.
         call get_command_argument(2, arg); read (arg, *) nu
         call get_command_argument(3, arg); read (arg, *) pre
         call get_command_argument(4, arg); read (arg, *) omega
@@ -1078,7 +1080,7 @@ contains
     !> The hp and Legendre coefficients of the stage-1 surface at resolution
     !> ir (1 coarse, 2 fine), test-particle operator.
     subroutine energy_pair(ir, kc, qc, kl, ql)
-        use milca_dk_ntv, only: ntv_surface_t, ntv_energy_coefficients, NTV_OK
+        use milca_dk_ntv, only: ntv_surface_t, ntv_energy_coefficients, NTV_OK, NTV_WEIGHT_MU
         use milca_dk_collop, only: collop_species_t, collop_grid_t, COLLOP_TEST_PARTICLE
         integer, intent(in) :: ir
         real(dp), intent(out) :: kc(1, 1, 2), qc(1, 1, 2), kl(1, 1, 2), ql(1, 1, 2)
@@ -1098,6 +1100,7 @@ contains
         if (status /= HP_OK) error stop 'hp energy kernel failed'
         sf%eps = 0.05_dp; sf%q = 2.2_dp; sf%k = 1/(sf%q*6.2_dp); sf%offset = 0
         sf%n = 3; sf%m = [6]; sf%c = [(1e-3_dp, 0.0_dp)]
+        sf%weight = NTV_WEIGHT_MU; sf%boozer_stream = .false.
         call energy_plasma(energy_kappa, 3, sp, lnl, grid)
         call ntv_energy_coefficients(sf, sp, lnl, grid, COLLOP_TEST_PARTICLE, 0.0_dp, &
             merge(17, 33, ir == 1), merge(24, 48, ir == 1), kl, its, status, ql)
@@ -1347,7 +1350,7 @@ contains
     logical function energy_full(fine) result(ok)
         ! fine: the fine mesh at l_field 7 against the Legendre solver.
         ! Otherwise the coarse-mesh l_field ladder 1, 3, 7.
-        use milca_dk_ntv, only: ntv_surface_t, ntv_energy_coefficients, NTV_OK
+        use milca_dk_ntv, only: ntv_surface_t, ntv_energy_coefficients, NTV_OK, NTV_WEIGHT_MU
         use milca_dk_collop, only: collop_species_t, collop_grid_t, COLLOP_FULL
         logical, intent(in) :: fine
         real(dp), parameter :: tol = 2e-2_dp
@@ -1370,6 +1373,7 @@ contains
             if (status /= HP_OK) error stop 'hp energy kernel failed'
             sf%eps = 0.05_dp; sf%q = 2.2_dp; sf%k = 1/(sf%q*6.2_dp); sf%offset = 0
             sf%n = 3; sf%m = [6]; sf%c = [(1e-3_dp, 0.0_dp)]
+            sf%weight = NTV_WEIGHT_MU; sf%boozer_stream = .false.
             call two_species(energy_kappa, 3, 4, sp, lnl, grid)
             call ntv_energy_coefficients(sf, sp, lnl, grid, COLLOP_FULL, 0.0_dp, 33, 48, &
                 kl, its, status, ql)
@@ -1657,10 +1661,11 @@ contains
         call hp_energy_free(sys)
         print *, 'hp kappa', kap, 'mesh', i, 'model', model, status, its, kc(1,1,1)
         block
-            use milca_dk_ntv, only: ntv_surface_t, ntv_energy_coefficients
+            use milca_dk_ntv, only: ntv_surface_t, ntv_energy_coefficients, NTV_WEIGHT_MU
             type(ntv_surface_t) :: sf
             sf%eps = 0.05_dp; sf%q = 2.2_dp; sf%k = 1/(sf%q*6.2_dp); sf%offset = 0
             sf%n = 3; sf%m = [6]; sf%c = [(1e-3_dp, 0.0_dp)]
+            sf%weight = NTV_WEIGHT_MU; sf%boozer_stream = .false.
             call ntv_energy_coefficients(sf, s1, l1, grid, model, 0.0_dp, 33, 48, kc, its, &
                 status, qc)
             print *, 'Legendre', status, its, kc(1, 1, 1)

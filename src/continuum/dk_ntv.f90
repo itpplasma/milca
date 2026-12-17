@@ -24,18 +24,20 @@
 !! A^H lambda = W H; state derivatives contract lambda with dH - dA F.
 !! Direct goal derivatives retain the physical weights and FortSym JVPs.
 !!
-!! Three model switches, each with a measurable defect, select the equation of
-!! NEO-2-QL and NEO-RT instead of the stage-1 bounce reference:
-!!   weight  NTV_WEIGHT_MU (default): drift and drive carry v_perp^2/(2 v^2 b)
-!!           = lambda, the grad-B part of the reference; NTV_WEIGHT_FULL: they
-!!           carry (v_par^2 + v_perp^2/2)/(v^2 b) = (1 + xi^2)/b, grad-B plus
-!!           curvature at low beta, equal to lambda at xi = 0;
+!! Three model switches, each with a measurable defect, select between the
+!! equation of NEO-2-QL and NEO-RT (the defaults) and the stage-1 bounce
+!! reference:
+!!   weight  NTV_WEIGHT_FULL (default): drift and drive carry
+!!           (v_par^2 + v_perp^2/2)/(v^2 b) = (1 + xi^2)/b, grad-B plus
+!!           curvature at low beta; NTV_WEIGHT_MU: they carry
+!!           v_perp^2/(2 v^2 b) = lambda, the grad-B part of the reference,
+!!           equal to the former at xi = 0;
 !!   current c_J  adds the parallel-current part of the curvature drift,
 !!           pre c_J xi^2, c_J = 2 B0 (I' + q G')/((G + iota I) q eps') with the
 !!           covariant Boozer components G, I and ' = d/ds (zero by default);
-!!   boozer_stream  b.grad theta = k b (Boozer angles, Jacobian ~ 1/B^2)
-!!           instead of the constant k, with the surface measure
-!!           dtheta/(b.grad theta B) ~ 1/b^2 in the flux.
+!!   boozer_stream  b.grad theta = k b (Boozer angles, Jacobian ~ 1/B^2,
+!!           default) instead of the constant k of the reference, with the
+!!           surface measure dtheta/(b.grad theta B) ~ 1/b^2 in the flux.
 !!
 !! Two further source terms complete the right-hand side of Kasilov et al.,
 !! Phys. Plasmas 21, 092506 (2014), Eq. (61), which NEO-2-QL solves (#192;
@@ -116,15 +118,15 @@ module milca_dk_ntv
         procedure :: sample => circular_sample
     end type
 
-    !> Surface of the frozen-field benchmark and the perturbation spectrum;
-    !> with line allocated, eps, k, offset, current and boozer_stream are
-    !> replaced by the provider.
+    !> Surface and perturbation spectrum. With line allocated, eps, k, offset,
+    !> current and boozer_stream are replaced by the provider. The stage-1
+    !> bounce reference sets weight = NTV_WEIGHT_MU and boozer_stream = .false.
     type :: ntv_surface_t
         real(dp) :: eps = 0, k = 0, q = 0, offset = 0
         integer :: n = 0
-        integer :: weight = NTV_WEIGHT_MU
+        integer :: weight = NTV_WEIGHT_FULL
         real(dp) :: current = 0
-        logical :: boozer_stream = .false.
+        logical :: boozer_stream = .true.
         ! The two #192 quasilinear source switches of the module header.
         logical :: source_dpar = .false.
         logical :: source_dlf10 = .false.
