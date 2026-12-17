@@ -51,6 +51,9 @@ program test_island_driven
     use milca_nonnested_residual, only: nn_residual
     use milca_equilibrium_residual, only: equilibrium_residual_t
     implicit none
+    ! Static program variables: the internal procedures passed as arguments
+    ! then need no trampoline to reach them.
+    save
     type(free_b_field_t) :: field
     type(flux_mesh_t) :: mesh
     type(nc_problem_t) :: problem

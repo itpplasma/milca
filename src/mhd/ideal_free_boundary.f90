@@ -76,9 +76,9 @@ module milca_ideal_free_boundary
     use fortfem_toroidal_mode_boundary_operators_2d, only: tm_bem_assemble, &
         tm_bem_steklov_symmetric
     use fortnum_quadrature, only: gauss_legendre
-    use fortnum_krylov, only: real_fgmres_operator, KRYLOV_OK
+    use fortnum_krylov, only: real_fgmres, real_linear_operator_t, KRYLOV_OK
     use fortnum_eigen, only: lanczos, eigen_options_t, eigen_stats_t, &
-        EIGEN_OK, EIGEN_NEAREST
+        EIGEN_OK, EIGEN_NEAREST, eigen_real_operator_dp_t, eigen_real_solve_dp_t
     use fortsparse, only: sparse_solver_t, sparse_factor, sparse_solve, &
         sparse_refactor, sparse_destroy, fortsparse_status_t, status_ok, &
         FORTSPARSE_BACKEND_NATIVE, FORTSPARSE_SYM_GENERAL, &
@@ -391,6 +391,61 @@ module milca_ideal_free_boundary
         ! FB-C5: largest slide-gauge multiplier (J/m per field period, unit
         ! slide rows) and the residual it removes, in sigma V units.
         real(dp) :: slide_multiplier = 0, slide_residual = 0
+    end type
+
+    ! A compressed sparse matrix (column pointers, row indices) and the
+    ! solve with the factor of an earlier matrix of the same pattern.
+    type, extends(real_linear_operator_t) :: csc_operator_t
+        integer, pointer :: col_ptr(:) => null(), row_idx(:) => null()
+        real(dp), pointer :: val(:) => null()
+    contains
+        procedure :: apply => csc_operator_apply
+    end type
+    type, extends(real_linear_operator_t) :: factor_preconditioner_t
+        type(sparse_solver_t), pointer :: solver => null()
+    contains
+        procedure :: apply => factor_preconditioner_apply
+    end type
+    ! Stiffness or mass values on a CSR pattern, and the solve with the
+    ! diagonally scaled factor of K - shift M (ideal_fb_fixed_mode).
+    type, extends(eigen_real_operator_dp_t) :: csr_values_operator_t
+        type(csr_matrix_t), pointer :: pattern => null()
+        real(dp), pointer :: values(:) => null()
+        integer :: n = 0
+    contains
+        procedure :: apply => csr_values_operator_apply
+    end type
+    type, extends(eigen_real_solve_dp_t) :: scaled_factor_solve_t
+        type(sparse_solver_t), pointer :: solver => null()
+        real(dp), pointer :: scale(:) => null()
+    contains
+        procedure :: solve => scaled_factor_solve
+    end type
+    ! Schur complement of the mode matrix on the first np unknowns, the
+    ! diagonal mass there and the shifted solve (ideal_fb_mode_lanczos).
+    type :: schur_mode_t
+        integer, pointer :: rp(:) => null(), ci(:) => null()
+        real(dp), pointer :: v(:) => null(), mvals(:) => null()
+        type(sparse_solver_t), pointer :: full_solver => null(), rest_solver => null()
+        integer :: np = 0, n = 0
+        real(dp), allocatable :: rhs(:), z(:), crhs(:), cz(:)
+        logical :: action_failed = .false.
+        real(dp) :: observed_scale = 0
+    end type
+    type, extends(eigen_real_operator_dp_t) :: schur_operator_t
+        type(schur_mode_t), pointer :: mode => null()
+    contains
+        procedure :: apply => schur_operator_apply
+    end type
+    type, extends(eigen_real_operator_dp_t) :: schur_mass_t
+        type(schur_mode_t), pointer :: mode => null()
+    contains
+        procedure :: apply => schur_mass_apply
+    end type
+    type, extends(eigen_real_solve_dp_t) :: schur_shift_solve_t
+        type(schur_mode_t), pointer :: mode => null()
+    contains
+        procedure :: solve => schur_shift_solve
     end type
 contains
     pure real(dp) function ideal_fb_mode_weight(fb, m) result(c)
@@ -3186,43 +3241,50 @@ contains
         ! factor reads (column pointers, row indices), by FGMRES right-
         ! preconditioned with the factor of an earlier matrix of the same
         ! pattern; ok only when the relative residual reaches krylov_tol.
-        type(sparse_solver_t), intent(inout) :: solver
-        integer, intent(in) :: col_ptr(:), row_idx(:)
-        real(dp), intent(in) :: val(:), b(:)
+        type(sparse_solver_t), intent(inout), target :: solver
+        integer, intent(in), target :: col_ptr(:), row_idx(:)
+        real(dp), intent(in), target :: val(:)
+        real(dp), intent(in) :: b(:)
         real(dp), intent(out) :: x(:)
         logical, intent(out) :: ok
         real(dp), parameter :: krylov_tol = 1.0e-10_dp
         integer, parameter :: krylov_max = 20
         real(dp) :: bnorm, rnorm
         integer :: info, iterations
+        type(csc_operator_t) :: apply
+        type(factor_preconditioner_t) :: precondition
         ok = .false.
         x = 0
         bnorm = norm2(b)
         if (.not. bnorm > 0) return
-        call real_fgmres_operator(apply, precondition, b/bnorm, x, krylov_tol, &
+        apply%col_ptr => col_ptr; apply%row_idx => row_idx; apply%val => val
+        precondition%solver => solver
+        call real_fgmres(apply, precondition, b/bnorm, x, krylov_tol, &
             krylov_max, krylov_max, info, iterations, rnorm)
         ok = info == KRYLOV_OK .and. all(ieee_is_finite(x))
         x = bnorm*x
-    contains
-        subroutine apply(input, output)
-            real(dp), intent(in) :: input(:)
-            real(dp), intent(out) :: output(:)
-            integer :: j, p
-            output = 0
-            do j = 1, size(input)
-                do p = col_ptr(j), col_ptr(j + 1) - 1
-                    output(row_idx(p)) = output(row_idx(p)) + val(p)*input(j)
-                end do
-            end do
-        end subroutine
+    end subroutine
 
-        subroutine precondition(input, output)
-            real(dp), intent(in) :: input(:)
-            real(dp), intent(out) :: output(:)
-            type(fortsparse_status_t) :: pst
-            call sparse_solve(solver, input, output, pst)
-            if (.not. status_ok(pst)) output = ieee_value(1.0_dp, ieee_quiet_nan)
-        end subroutine
+    subroutine csc_operator_apply(self, input, output)
+        class(csc_operator_t), intent(inout) :: self
+        real(dp), intent(in) :: input(:)
+        real(dp), intent(out) :: output(:)
+        integer :: j, p
+        output = 0
+        do j = 1, size(input)
+            do p = self%col_ptr(j), self%col_ptr(j + 1) - 1
+                output(self%row_idx(p)) = output(self%row_idx(p)) + self%val(p)*input(j)
+            end do
+        end do
+    end subroutine
+
+    subroutine factor_preconditioner_apply(self, input, output)
+        class(factor_preconditioner_t), intent(inout) :: self
+        real(dp), intent(in) :: input(:)
+        real(dp), intent(out) :: output(:)
+        type(fortsparse_status_t) :: pst
+        call sparse_solve(self%solver, input, output, pst)
+        if (.not. status_ok(pst)) output = ieee_value(1.0_dp, ieee_quiet_nan)
     end subroutine
 
     subroutine prepare_kkt_values(solver, n, ptr, idx, values, correction, &
@@ -4264,14 +4326,17 @@ contains
         real(dp), intent(in) :: shift
         real(dp), intent(out) :: lambda
         integer, intent(out) :: below, status
-        type(csr_matrix_t) :: pattern
+        type(csr_matrix_t), target :: pattern
         integer, allocatable :: target(:, :), vertex(:), parallel(:, :)
-        real(dp), allocatable :: weight(:, :), mv(:), shifted(:), start(:), &
-            vectors(:, :), z(:), gradient(:), slip(:, :), scale(:)
+        real(dp), allocatable :: weight(:, :), shifted(:), start(:), &
+            vectors(:, :), z(:), gradient(:), slip(:, :)
+        real(dp), allocatable, target :: mv(:), scale(:)
         integer(int64) :: signs(3)
         integer :: reliability
         real(dp) :: values(1), residuals(1), energy, work
-        type(sparse_solver_t) :: solver
+        type(sparse_solver_t), target :: solver
+        type(csr_values_operator_t) :: apply_stiffness, apply_mass
+        type(scaled_factor_solve_t) :: solve_shift
         type(fortsparse_status_t) :: sst
         type(eigen_options_t) :: options
         type(eigen_stats_t) :: stats
@@ -4418,6 +4483,10 @@ contains
         options%max_restarts = 25
         options%which = EIGEN_NEAREST
         options%mass_scale = mass_norm1(pattern%rowptr, pattern%colidx, mv, n)
+        apply_stiffness%pattern => pattern; apply_stiffness%values => pattern%val
+        apply_stiffness%n = n
+        apply_mass%pattern => pattern; apply_mass%values => mv; apply_mass%n = n
+        solve_shift%solver => solver; solve_shift%scale => scale
         call lanczos(apply_stiffness, start, values, vectors, residuals, &
             1.0e-10_dp, options, info, stats, mass=apply_mass, &
             solve_shift=solve_shift, sigma=shift)
@@ -4560,40 +4629,34 @@ contains
             w = 1
             if (comp < 3) w = weight(k, pidx(fb, comp, ph, fb%plasma%conn(node, e)))
         end function
-        subroutine apply_stiffness(x, y)
-            real(dp), intent(in) :: x(:)
-            real(dp), intent(out) :: y(:)
-            call multiply(pattern%val, x, y)
-        end subroutine
-        subroutine apply_mass(x, y)
-            real(dp), intent(in) :: x(:)
-            real(dp), intent(out) :: y(:)
-            call multiply(mv, x, y)
-        end subroutine
-        subroutine multiply(av, x, y)
-            real(dp), intent(in) :: av(:), x(:)
-            real(dp), intent(out) :: y(:)
-            integer :: r, q
-            !$omp parallel do default(shared) private(r, q) schedule(static)
-            do r = 1, n
-                y(r) = 0
-                do q = pattern%rowptr(r), pattern%rowptr(r + 1) - 1
-                    y(r) = y(r) + av(q)*x(pattern%colidx(q))
-                end do
-            end do
-            !$omp end parallel do
-        end subroutine
-        subroutine solve_shift(x, y, info)
-            real(dp), intent(in) :: x(:)
-            real(dp), intent(out) :: y(:)
-            integer, intent(out) :: info
-            type(fortsparse_status_t) :: fst
-            call sparse_solve(solver, scale*x, y, fst)
-            y = scale*y
-            info = 1
-            if (status_ok(fst)) info = 0
-        end subroutine
     end subroutine ideal_fb_fixed_mode
+
+    subroutine csr_values_operator_apply(self, x, y)
+        class(csr_values_operator_t), intent(inout) :: self
+        real(dp), intent(in) :: x(:)
+        real(dp), intent(out) :: y(:)
+        integer :: r, q
+        !$omp parallel do default(shared) private(r, q) schedule(static)
+        do r = 1, self%n
+            y(r) = 0
+            do q = self%pattern%rowptr(r), self%pattern%rowptr(r + 1) - 1
+                y(r) = y(r) + self%values(q)*x(self%pattern%colidx(q))
+            end do
+        end do
+        !$omp end parallel do
+    end subroutine
+
+    subroutine scaled_factor_solve(self, x, y, info)
+        class(scaled_factor_solve_t), intent(inout) :: self
+        real(dp), intent(in) :: x(:)
+        real(dp), intent(out) :: y(:)
+        integer, intent(out) :: info
+        type(fortsparse_status_t) :: fst
+        call sparse_solve(self%solver, self%scale*x, y, fst)
+        y = self%scale*y
+        info = 1
+        if (status_ok(fst)) info = 0
+    end subroutine
 
     subroutine wall_slip(fb, vertex, slip, status)
         ! Slip space of the fixed wall. vertex(2 (a - 1) + k), k = 1, 2: the
@@ -4694,18 +4757,23 @@ contains
         type(ideal_fb_stability_t), intent(out) :: report
         integer, intent(out) :: status
         real(dp), intent(in), optional :: shift
-        integer, allocatable :: rp(:), ci(:), map(:), ar(:), ac(:)
-        real(dp), allocatable :: v(:), mass(:), av(:), shifted(:), start(:), mvals(:)
-        real(dp), allocatable :: rhs(:), z(:), crhs(:), cz(:), images(:)
+        integer, allocatable, target :: rp(:), ci(:)
+        integer, allocatable :: map(:), ar(:), ac(:)
+        real(dp), allocatable, target :: v(:), mvals(:)
+        real(dp), allocatable :: mass(:), av(:), shifted(:), start(:)
+        real(dp), allocatable :: z(:), images(:)
         real(dp), allocatable :: vectors(:, :)
-        real(dp) :: values(1), residuals(1), sigma, relative_residual, observed_scale
+        real(dp) :: values(1), residuals(1), sigma, relative_residual
         real(dp) :: radius, backward
-        type(sparse_solver_t) :: full_solver, rest_solver
+        type(sparse_solver_t), target :: full_solver, rest_solver
         type(fortsparse_status_t) :: sst
         type(eigen_options_t) :: options
         type(eigen_stats_t) :: stats
-        integer :: np, n, i, p, info
-        logical :: action_failed
+        type(schur_mode_t), target :: mode
+        type(schur_operator_t) :: apply_schur
+        type(schur_mass_t) :: apply_mass
+        type(schur_shift_solve_t) :: solve_shift
+        integer :: np, n, i, info
         lambda = ieee_value(0.0_dp, ieee_quiet_nan)
         report = ideal_fb_stability_t()
         call mode_matrix(fb, m, rp, ci, v, mass, map, np, status, mvals)
@@ -4731,8 +4799,8 @@ contains
             call sparse_destroy(full_solver)
             return
         end if
-        allocate (start(np), vectors(np, 1), rhs(n), z(n), &
-            crhs(n - np), cz(n - np), images(n))
+        allocate (start(np), vectors(np, 1), z(n), mode%rhs(n), mode%z(n), &
+            mode%crhs(n - np), mode%cz(n - np), images(n))
         do i = 1, np
             start(i) = 1 + 0.1_dp*sin(1.7_dp*i)
         end do
@@ -4741,23 +4809,27 @@ contains
         options%max_restarts = 25
         options%which = EIGEN_NEAREST
         options%mass_scale = mass_norm1(rp, ci, mvals, np)
-        action_failed = .false.; observed_scale = 0
+        mode%rp => rp; mode%ci => ci; mode%v => v; mode%mvals => mvals
+        mode%full_solver => full_solver; mode%rest_solver => rest_solver
+        mode%np = np; mode%n = n
+        mode%action_failed = .false.; mode%observed_scale = 0
+        apply_schur%mode => mode; apply_mass%mode => mode; solve_shift%mode => mode
         call lanczos(apply_schur, start, values, vectors, residuals, &
             1.0e-10_dp, options, info, stats, mass=apply_mass, &
             solve_shift=solve_shift, sigma=sigma)
         status = IDEAL_FB_NOT_CONVERGED
-        if (info == EIGEN_OK .and. .not. action_failed) then
+        if (info == EIGEN_OK .and. .not. mode%action_failed) then
             ! Reconstruct the SAME physical Schur vector, then its ledger.
-            call apply_schur(vectors(:, 1), start)
-            if (.not. action_failed) then
-                z(:np) = vectors(:, 1); z(np + 1:) = -cz
+            call apply_schur%apply(vectors(:, 1), start)
+            if (.not. mode%action_failed) then
+                z(:np) = vectors(:, 1); z(np + 1:) = -mode%cz
                 lambda = values(1)
                 ! The diagonal of M weights the residual radius.
                 radius = norm2((start - lambda*mass_apply(rp, ci, mvals, np, &
                     z(:np)))/sqrt(mass))
                 relative_residual = radius/max(abs(lambda), 1.0e-12_dp)
                 backward = norm2(start - lambda*mass_apply(rp, ci, mvals, np, &
-                    z(:np)))/((observed_scale + abs(lambda)*options%mass_scale) &
+                    z(:np)))/((mode%observed_scale + abs(lambda)*options%mass_scale) &
                     *norm2(z(:np)))
                 call mode_ledger(fb, rp, ci, v, map, np, z, mass, report, images)
                 report%relative_residual = relative_residual
@@ -4766,58 +4838,69 @@ contains
                 status = IDEAL_FB_OK
             end if
         end if
-        if (action_failed) status = IDEAL_FB_SOLVE_FAILED
+        if (mode%action_failed) status = IDEAL_FB_SOLVE_FAILED
         call sparse_destroy(full_solver)
         call sparse_destroy(rest_solver)
-    contains
-        subroutine apply_mass(x, y)
-            real(dp), intent(in) :: x(:)
-            real(dp), intent(out) :: y(:)
-            y = mass_apply(rp, ci, mvals, np, x)
-        end subroutine
-        subroutine solve_shift(x, y, info)
-            real(dp), intent(in) :: x(:)
-            real(dp), intent(out) :: y(:)
-            integer, intent(out) :: info
-            type(fortsparse_status_t) :: st
-            rhs = 0; rhs(:np) = x
-            call sparse_solve(full_solver, rhs, z, st)
-            info = 1
-            if (status_ok(st)) info = 0
-            y = z(:np)
-        end subroutine
-        subroutine apply_schur(x, y)
-            real(dp), intent(in) :: x(:)
-            real(dp), intent(out) :: y(:)
-            type(fortsparse_status_t) :: st
-            integer :: i, p
-            crhs = 0
-            !$omp parallel do default(shared) private(i,p) schedule(static)
-            do i = np + 1, n
-                do p = rp(i), rp(i + 1) - 1
-                    if (ci(p) <= np) crhs(i - np) = &
-                        crhs(i - np) + v(p)*x(ci(p))
-                end do
+    end subroutine
+
+    subroutine schur_mass_apply(self, x, y)
+        class(schur_mass_t), intent(inout) :: self
+        real(dp), intent(in) :: x(:)
+        real(dp), intent(out) :: y(:)
+        y = mass_apply(self%mode%rp, self%mode%ci, self%mode%mvals, self%mode%np, x)
+    end subroutine
+
+    subroutine schur_shift_solve(self, x, y, info)
+        class(schur_shift_solve_t), intent(inout) :: self
+        real(dp), intent(in) :: x(:)
+        real(dp), intent(out) :: y(:)
+        integer, intent(out) :: info
+        type(fortsparse_status_t) :: st
+        self%mode%rhs = 0; self%mode%rhs(:self%mode%np) = x
+        call sparse_solve(self%mode%full_solver, self%mode%rhs, self%mode%z, st)
+        info = 1
+        if (status_ok(st)) info = 0
+        y = self%mode%z(:self%mode%np)
+    end subroutine
+
+    subroutine schur_operator_apply(self, x, y)
+        class(schur_operator_t), intent(inout) :: self
+        real(dp), intent(in) :: x(:)
+        real(dp), intent(out) :: y(:)
+        type(fortsparse_status_t) :: st
+        integer :: i, p, np, n
+        integer, pointer :: rp(:), ci(:)
+        real(dp), pointer :: v(:), crhs(:), cz(:)
+        rp => self%mode%rp; ci => self%mode%ci; v => self%mode%v
+        crhs => self%mode%crhs; cz => self%mode%cz
+        np = self%mode%np; n = self%mode%n
+        crhs = 0
+        !$omp parallel do default(shared) private(i,p) schedule(static)
+        do i = np + 1, n
+            do p = rp(i), rp(i + 1) - 1
+                if (ci(p) <= np) crhs(i - np) = &
+                    crhs(i - np) + v(p)*x(ci(p))
             end do
-            !$omp end parallel do
-            call sparse_solve(rest_solver, crhs, cz, st)
-            if (.not. status_ok(st)) action_failed = .true.
-            y = ieee_value(0.0_dp, ieee_quiet_nan)
-            if (action_failed) return
-            y = 0
-            !$omp parallel do default(shared) private(i,p) schedule(static)
-            do i = 1, np
-                do p = rp(i), rp(i + 1) - 1
-                    if (ci(p) <= np) then
-                        y(i) = y(i) + v(p)*x(ci(p))
-                    else
-                        y(i) = y(i) - v(p)*cz(ci(p) - np)
-                    end if
-                end do
+        end do
+        !$omp end parallel do
+        call sparse_solve(self%mode%rest_solver, crhs, cz, st)
+        if (.not. status_ok(st)) self%mode%action_failed = .true.
+        y = ieee_value(0.0_dp, ieee_quiet_nan)
+        if (self%mode%action_failed) return
+        y = 0
+        !$omp parallel do default(shared) private(i,p) schedule(static)
+        do i = 1, np
+            do p = rp(i), rp(i + 1) - 1
+                if (ci(p) <= np) then
+                    y(i) = y(i) + v(p)*x(ci(p))
+                else
+                    y(i) = y(i) - v(p)*cz(ci(p) - np)
+                end if
             end do
-            !$omp end parallel do
-            if (norm2(x) > 0) observed_scale = max(observed_scale, norm2(y)/norm2(x))
-        end subroutine
+        end do
+        !$omp end parallel do
+        if (norm2(x) > 0) self%mode%observed_scale = max(self%mode%observed_scale, &
+            norm2(y)/norm2(x))
     end subroutine
 
     subroutine ideal_fb_mode_stability(fb, m, lambda, status, iterations, shift, report)

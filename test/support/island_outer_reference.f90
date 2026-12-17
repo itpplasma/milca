@@ -11,6 +11,10 @@ module island_outer_reference
     implicit none
     private
     public :: outer_response
+    ! q(0) and q(1) - q(0) of the parabolic q profile.
+    type :: outer_context_t
+        real(dp) :: qaxis = 0, qc = 0
+    end type
 contains
     subroutine outer_response(qaxis, qedge, delta, response, tearing, drive, status, &
                               radii, radial)
@@ -89,21 +93,25 @@ contains
             type(ode_workspace_t) :: work
             type(ode_solution_t) :: sol
             type(fortnum_status_t) :: stat
-            problem%rhs => rhs
+            problem%rhs => outer_rhs
             problem%t0 = a; problem%t1 = b; problem%y0 = initial
             problem%rtol = 1.0e-11_dp; problem%atol = 1.0e-13_dp
             problem%hmax = 0.005_dp
-            call ode_integrate(problem, work, sol, stat)
+            call ode_integrate(problem, work, sol, stat, outer_context_t(qaxis, qc))
             status = stat%code
             final = initial
             if (status == 0) final = sol%y(:, size(sol%t))
         end subroutine
-        subroutine rhs(r, y, dy, ctx)
-            real(dp), intent(in) :: r, y(:)
-            real(dp), intent(out) :: dy(:)
-            class(*), intent(in), optional :: ctx
-            call cylindrical_outer_rhs(r, y(1), y(2), qaxis, qc, 2.0_dp, 1.0_dp, &
+    end subroutine
+
+    subroutine outer_rhs(r, y, dy, ctx)
+        real(dp), intent(in) :: r, y(:)
+        real(dp), intent(out) :: dy(:)
+        class(*), intent(in), optional :: ctx
+        select type (ctx)
+        type is (outer_context_t)
+            call cylindrical_outer_rhs(r, y(1), y(2), ctx%qaxis, ctx%qc, 2.0_dp, 1.0_dp, &
                                        dy(1), dy(2))
-        end subroutine
+        end select
     end subroutine
 end module

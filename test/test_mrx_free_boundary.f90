@@ -19,6 +19,9 @@ program test_mrx_free_boundary
     use milca_coils_3d, only: coil_set_t, coil_set_from_polylines, coil_set_a_cart, coil_set_b_cart
     use milca_mrx_coils, only: mrx_coil_boundary
     implicit none
+    ! Static program variables: the internal procedures passed as arguments
+    ! then need no trampoline to reach them.
+    save
     real(dp), parameter :: pi = acos(-1.0_dp), widen = 1.25_dp
     integer, parameter :: mpol = 6, ntor = 4, nelem = 6, degree = 3
     type(coil_set_t) :: coils

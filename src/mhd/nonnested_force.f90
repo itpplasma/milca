@@ -43,7 +43,7 @@ module milca_nonnested_force
         FORTSPARSE_BACKEND_NATIVE, FORTSPARSE_SYM_GENERAL, &
         FORTSPARSE_LU_SUPERNODAL, FORTSPARSE_ORDER_AMD
     use milca_equilibrium_nonnested, only: free_b_field_t, nn_factor_t, &
-        nn_factor, nn_factor_solve_real, nn_factor_free
+        nn_factor, nn_factor_solve_real, nn_factor_free, nn_harmonic_unit_t
     use milca_metriplectic_leaves, only: lorentz_force
     use milca_nonnested_mapped, only: map_metric_t, METRIC_IDENTITY, nn_map_t, &
         nn_harmonic_forms, nn_vector_field_i
@@ -115,6 +115,7 @@ contains
         integer :: b, t, q, st, ip, n, j, i, ncand, first
         integer(int64) :: c0, c1, rate
         logical :: shell, want_leray
+        type(nn_harmonic_unit_t) :: harmonic_unit
         status = 1
         if (.not. allocated(field%b)) return
         want_leray = .true.
@@ -215,6 +216,7 @@ contains
         ! Strong-current operators (nf_lorentz_load default).
         call meridian_fourier_pairing(field%fs, sys%modes, sys%pair, st)
         if (st /= 0) return
+        harmonic_unit%cyl_r0 = field%fs%cyl_r0
         call meridian_load(field%fs, 1, harmonic_unit, hload, st)
         if (st /= 0) return
         sys%hvac = field%f_vac*real(hload, dp)
@@ -262,12 +264,6 @@ contains
         if (.not. all(ieee_is_finite(sys%harm))) return
         sys%ready = .true.
         status = 0
-    contains
-        subroutine harmonic_unit(x, v)
-            real(dp), intent(in) :: x(2)
-            complex(dp), intent(out) :: v(3)
-            v = 0; v(2) = 1/merge(field%fs%cyl_r0, x(1), field%fs%cyl_r0 > 0)
-        end subroutine
     end subroutine
 
     subroutine nf_free(sys)

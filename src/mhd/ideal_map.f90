@@ -59,7 +59,7 @@ module milca_ideal_map
         sparse_factor_stats, sparse_factor_stats_t, &
         sparse_refactor, FORTSPARSE_SYM_SPD, FORTSPARSE_LU_SCALAR, &
         FORTSPARSE_NOT_POSITIVE_DEFINITE, csc_t
-    use fortnum_krylov, only: real_conjugate_gradient_operator, KRYLOV_OK
+    use fortnum_krylov, only: real_conjugate_gradient, real_linear_operator_t, KRYLOV_OK
     use milca_gs_direct, only: gs_direct_available, gs_direct_mpi_ready
     !$ use omp_lib, only: omp_get_max_threads
     implicit none
@@ -257,6 +257,15 @@ module milca_ideal_map
     type :: ideal_map_hessian_store_t
         logical :: ready = .false.
         real(dp), allocatable :: hp(:, :, :, :), hbb(:, :, :, :), hvb(:, :, :, :)
+    end type
+
+    ! The consistent L2(V) mass of ideal_map_residual, unit rows on held dofs.
+    type, extends(real_linear_operator_t) :: residual_mass_t
+        type(ideal_map_t), pointer :: map => null()
+        real(dp), pointer :: mass(:, :, :, :) => null()
+        logical, pointer :: held(:) => null()
+    contains
+        procedure :: apply => residual_mass_apply
     end type
 contains
     pure integer function ideal_map_dof(map, component, mode, node) result(dof)
@@ -3684,16 +3693,18 @@ contains
         !     sigma = <|B - B_0|^2>/mu0 + <p>,  B_0 = F_vac/R e_phi,
         ! averages over the plasma volume, so a tokamak is measured against
         ! B_p^2 and pressure, never against B_phi^2.
-        type(ideal_map_t), intent(in) :: map
+        type(ideal_map_t), intent(in), target :: map
         real(dp), intent(in) :: f_vac
         real(dp), intent(out) :: residual, sigma
         integer, intent(out) :: status
-        real(dp), allocatable :: g(:), f(:), mass(:, :, :, :)
+        real(dp), allocatable :: g(:), f(:)
+        real(dp), allocatable, target :: mass(:, :, :, :)
+        type(residual_mass_t) :: mass_operator
         real(dp) :: energy, q(3), qd(3, 3), pos(3), d1(3, 3), d2(3, 3, 3), d3(3, 3, 3, 3)
         real(dp) :: dx(3, 3), bx(3), jac, r, ephi(3), weight, volume, b2, pr, info_res
         real(dp) :: dphi, y(2), wv
         integer :: e, gq, j, a, b, m, info, iterations
-        logical, allocatable :: held(:)
+        logical, allocatable, target :: held(:)
         ! This diagnostic's mass and background field are cylindrical.
         residual = huge(1.0_dp); sigma = 0
         status = IDEAL_MAP_BAD_INPUT
@@ -3733,7 +3744,8 @@ contains
             end do
         end do
         f = 0
-        call real_conjugate_gradient_operator(apply_mass, g, f, 1.0e-12_dp, &
+        mass_operator%map => map; mass_operator%mass => mass; mass_operator%held => held
+        call real_conjugate_gradient(mass_operator, g, f, 1.0e-12_dp, &
             10*map%ndof, info, iterations, info_res)
         status = IDEAL_MAP_OK
         if (info /= KRYLOV_OK) status = IDEAL_MAP_SOLVE_FAILED
@@ -3771,33 +3783,34 @@ contains
                 area = area + sum(map%weight*map%det(:, ee))
             end do
         end function
+    end subroutine
 
-        subroutine apply_mass(input, output)
-            real(dp), intent(in) :: input(:)
-            real(dp), intent(out) :: output(:)
-            integer :: ee, aa, bb, cc, mm, ka, kb
-            real(dp) :: modal
-            output = 0
-            do ee = 1, map%cells
-                do mm = 1, map%nmode
-                    modal = merge(2.0_dp, 1.0_dp, mm == 1)*acos(-1.0_dp)/map%nfp
-                    do cc = 1, 3
-                        do bb = 1, map%nloc
-                            kb = ideal_map_dof(map, cc, mm, map%conn(bb, ee))
-                            if (held(kb)) cycle
-                            do aa = 1, map%nloc
-                                ka = ideal_map_dof(map, cc, mm, map%conn(aa, ee))
-                                if (held(ka)) cycle
-                                output(ka) = output(ka) &
-                                    + modal*mass(aa, bb, cc, ee)*input(kb)
-                            end do
+    subroutine residual_mass_apply(self, input, output)
+        class(residual_mass_t), intent(inout) :: self
+        real(dp), intent(in) :: input(:)
+        real(dp), intent(out) :: output(:)
+        integer :: ee, aa, bb, cc, mm, ka, kb
+        real(dp) :: modal
+        output = 0
+        do ee = 1, self%map%cells
+            do mm = 1, self%map%nmode
+                modal = merge(2.0_dp, 1.0_dp, mm == 1)*acos(-1.0_dp)/self%map%nfp
+                do cc = 1, 3
+                    do bb = 1, self%map%nloc
+                        kb = ideal_map_dof(self%map, cc, mm, self%map%conn(bb, ee))
+                        if (self%held(kb)) cycle
+                        do aa = 1, self%map%nloc
+                            ka = ideal_map_dof(self%map, cc, mm, self%map%conn(aa, ee))
+                            if (self%held(ka)) cycle
+                            output(ka) = output(ka) &
+                                + modal*self%mass(aa, bb, cc, ee)*input(kb)
                         end do
                     end do
                 end do
             end do
-            where (held) output = input
-        end subroutine
-    end subroutine
+        end do
+        where (self%held) output = input
+    end subroutine residual_mass_apply
 
     subroutine ideal_map_mode_norms(map, norms)
         ! Max-norm of the coefficients per Fourier mode, excluding the n = 0

@@ -37,6 +37,9 @@ program test_mhd_newcomb
     use milca_mhd_ideal_n, only: sample_ring_t, sample_ring_build, &
         ideal_options_t, ideal_response
     implicit none
+    ! Static program variables: the internal procedures passed as arguments
+    ! then need no trampoline to reach them.
+    save
 
     real(dp), parameter :: pi = 3.14159265358979323846_dp
     real(dp), parameter :: b0 = 2.0_dp

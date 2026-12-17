@@ -26,6 +26,9 @@ program test_mhd_shielding
     use milca_mhd_response_n, only: ring_angles_t, ring_angles_set, &
         ring_flux_harmonic, ring_sheet_load
     implicit none
+    ! Static program variables: the internal procedures passed as arguments
+    ! then need no trampoline to reach them.
+    save
 
     real(dp), parameter :: pi = 3.14159265358979323846_dp
     integer, parameter :: nrad = 32, jc = 24, js = 16

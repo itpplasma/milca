@@ -6,7 +6,8 @@ module milca_equilibrium_nonnested
     use fortfem_meridian_feec_n, only: meridian_feec_t, meridian_feec_build, &
         meridian_point_basis_t, meridian_point_basis_init, meridian_point_basis, &
         meridian_op_complex, meridian_gs_stiffness, meridian_stiffness, &
-        meridian_qpoint, meridian_real_to_complex, meridian_load, meridian_field_i
+        meridian_qpoint, meridian_real_to_complex, meridian_load, meridian_field_i, &
+        meridian_field_t
     use fortfem_meridian_hcurl_auxiliary, only: meridian_hcurl_aux_t, &
         meridian_hcurl_aux_build
     use fortfem_hcurl_auxiliary_space, only: hx_preconditioner_t, hx_options_t, &
@@ -28,7 +29,7 @@ module milca_equilibrium_nonnested
     public :: nn_linear_solve, nn_divergence, nn_point, nn_vacuum_mode, nn_riesz
     public :: nn_velocity, nn_fourier_value, nn_locate
     public :: nn_factor_t, nn_factor, nn_factor_solve, nn_factor_solve_real
-    public :: nn_factor_free
+    public :: nn_factor_free, nn_harmonic_unit_t
     public :: NN_SOLVER_DIRECT, NN_SOLVER_HX
 
     ! Linear solver of the per-mode n > 0 curl-curl system: sparse Cholesky
@@ -83,7 +84,25 @@ module milca_equilibrium_nonnested
         real(dp) :: linear_seconds = 0 ! wall time of the linear solves
         character(32) :: claim = 'candidate'
     end type
+
+    ! The unit toroidal field e_phi/R of the harmonic form, with R = cyl_r0
+    ! when cyl_r0 > 0 (the cylinder of fs).
+    type, extends(meridian_field_t) :: nn_harmonic_unit_t
+        real(dp) :: cyl_r0 = 0
+    contains
+        procedure :: evaluate => harmonic_unit_evaluate
+    end type
 contains
+    subroutine harmonic_unit_evaluate(self, x, v)
+        class(nn_harmonic_unit_t), intent(in) :: self
+        real(dp), intent(in) :: x(2)
+        complex(dp), intent(out) :: v(3)
+        real(dp) :: radius
+        radius = x(1)
+        if (self%cyl_r0 > 0) radius = self%cyl_r0
+        v = 0; v(2) = 1/radius
+    end subroutine
+
     subroutine nn_build(mesh, order, modes, centre, radial_scale, f_vac, mu0, &
                         field, status, cylinder_r0)
         type(flux_mesh_t), intent(in) :: mesh

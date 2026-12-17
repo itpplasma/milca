@@ -12,6 +12,9 @@ program test_mrx_equilibrium
     use milca_mrx_equilibrium, only: mrx_equilibrium_t, mrx_eq_init, mrx_eq_residual, &
         mrx_eq_solve, mrx_eq_circulations, mrx_eq_check, mrx_eq_poincare, MRX_EQ_OK
     implicit none
+    ! Static program variables: the internal procedures passed as arguments
+    ! then need no trampoline to reach them.
+    save
     real(dp), parameter :: mu = 3, kr = 2.404825557695773_dp, pi = acos(-1.0_dp)
     integer, parameter :: mpol = 8, nelem = 8, degree = 3, msurf = 16
     real(dp) :: lz, core(4, 0:0, 0:msurf), edge(4, 0:0, 0:msurf), psi_t(2), psi_p(2)

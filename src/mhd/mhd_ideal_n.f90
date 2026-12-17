@@ -51,7 +51,10 @@ module milca_mhd_ideal_n
     use milca_vacuum_surfaces, only: psi_grid_t, psi_eval, profiles_of_psin, &
         surface_t, surface_build
     use milca_mhd_mesh, only: flux_mesh_t, flux_mesh_locate, flux_mesh_ring_edge
-    use milca_mhd_ampere_n, only: mu0, ampere_n_error_t
+    use milca_mhd_ampere_n, only: mu0, ampere_n_error_t, ampere_n_t, ampere_n_solve, &
+        ampere_n_curl
+    use milca_mhd_response_n, only: layer_closure_t, closure_fluxes
+    use fortnum_krylov, only: complex_linear_operator_t
     use milca_ideal_response_error_leaves, only: ideal_ratio, ideal_tail
     use milca_mhd_closure_n, only: frobenius_basis
     use fortnum_fft, only: fortnum_fft_plan_t, fft_c2c_plan_init, fft_c2c
@@ -114,6 +117,26 @@ module milca_mhd_ideal_n
         character(len=40) :: continuous_claim = 'unavailable-ideal-stability'
         character(len=40) :: derivative_claim = 'unavailable'
     end type ideal_response_error_t
+
+    ! Data of the fixed point a = K^-1 L(B(a)) of ideal_response; apply is
+    ! a - K^-1 L(B_hom(a)). solve_status records a failed Ampere solve.
+    type, extends(complex_linear_operator_t) :: response_operator_t
+        type(meridian_feec_t), pointer :: fs => null()
+        type(meridian_point_basis_t), pointer :: pb => null()
+        type(flux_mesh_t), pointer :: fm => null()
+        type(psi_grid_t), pointer :: g => null()
+        type(ampere_n_t), pointer :: amp => null()
+        type(ideal_options_t), pointer :: opt => null()
+        type(sample_ring_t), pointer :: rings(:) => null()
+        type(layer_closure_t), pointer :: cl => null()
+        complex(dp), pointer :: bsheet(:, :, :, :) => null(), minv(:, :) => null(), &
+            wc(:, :) => null()
+        integer, pointer :: seg(:) => null()
+        integer :: n = 0, nr = 0, ns = 0, np = 0, bnd = 0, solve_status = 0
+        logical :: debug = .false.
+    contains
+        procedure :: apply => response_matvec
+    end type
 
     public :: equilibrium_point
     public :: sample_ring_build
@@ -785,21 +808,19 @@ contains
         !! by restarted GMRES (fortnum).  rings(1 .. nr-1) are the half rings
         !! of strips 2 .. nring, rings(nr) the boundary ring.  phi_tot returns
         !! the resonant fluxes of the total field on the closure flux rings.
-        use fortnum_krylov, only: complex_gmres_operator
-        use milca_mhd_ampere_n, only: ampere_n_t, ampere_n_solve, ampere_n_curl, &
-            ampere_n_error
-        use milca_mhd_response_n, only: layer_closure_t, closure_fluxes
+        use fortnum_krylov, only: complex_gmres
+        use milca_mhd_ampere_n, only: ampere_n_error
         use fortsparse, only: csc_matvec
         use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
-        type(meridian_feec_t), intent(in) :: fs
-        type(meridian_point_basis_t), intent(in) :: pb
-        type(flux_mesh_t), intent(in) :: fm
-        type(psi_grid_t), intent(in) :: g
-        type(ampere_n_t), intent(inout) :: amp
-        type(ideal_options_t), intent(in) :: opt
+        type(meridian_feec_t), intent(in), target :: fs
+        type(meridian_point_basis_t), intent(in), target :: pb
+        type(flux_mesh_t), intent(in), target :: fm
+        type(psi_grid_t), intent(in), target :: g
+        type(ampere_n_t), intent(inout), target :: amp
+        type(ideal_options_t), intent(in), target :: opt
         integer, intent(in) :: n
-        type(sample_ring_t), intent(in) :: rings(:)
-        type(layer_closure_t), intent(in) :: cl
+        type(sample_ring_t), intent(in), target :: rings(:)
+        type(layer_closure_t), intent(in), target :: cl
         complex(dp), intent(in) :: b2sheet(:, :), phi_ext(:)
         complex(dp), intent(inout) :: a(:)
         complex(dp), intent(out) :: lam(:), phi_tot(:)
@@ -808,18 +829,19 @@ contains
         integer, intent(out) :: info, iters
         real(dp), intent(out) :: resid
         type(ideal_response_error_t), intent(out), optional :: error
-        complex(dp), allocatable :: bsheet(:, :, :, :), bext(:, :, :), rhs(:)
-        complex(dp), allocatable :: minv(:, :), b(:, :, :), fsheet(:, :), wc(:, :)
-        integer :: nr, ns, np, ir, s2, bnd, ipiv(max(1, cl%ns)), st, solve_status
+        complex(dp), allocatable :: bext(:, :, :), rhs(:)
+        complex(dp), allocatable, target :: bsheet(:, :, :, :), minv(:, :), wc(:, :)
+        complex(dp), allocatable :: b(:, :, :), fsheet(:, :)
+        integer :: nr, ns, np, ir, s2, bnd, ipiv(max(1, cl%ns)), st
         logical :: debug
         character(len=8) :: env
-        integer, allocatable :: seg(:)
+        integer, allocatable, target :: seg(:)
+        type(response_operator_t) :: op
 
         if (present(error)) error = ideal_response_error_t()
         info = -1
         iters = 0
         resid = huge(1.0_dp)
-        solve_status = 0
         call get_environment_variable('MILCA_L4_DEBUG', env)
         debug = len_trim(env) > 0
         nr = size(rings)
@@ -873,16 +895,21 @@ contains
         do s2 = 1, ns
             b = b + lam(s2)*bsheet(:, :, :, s2)
         end do
+        op%fs => fs; op%pb => pb; op%fm => fm; op%g => g; op%amp => amp
+        op%opt => opt; op%rings => rings; op%cl => cl
+        op%bsheet => bsheet; op%minv => minv; op%wc => wc; op%seg => seg
+        op%n = n; op%nr = nr; op%ns = ns; op%np = np; op%bnd = bnd
+        op%debug = debug
         allocate (rhs(amp%nn))
-        call apply_k_inv_load(b, rhs)
-        if (solve_status /= 0) then
+        call response_k_inv_load(op, b, rhs)
+        if (op%solve_status /= 0) then
             info = -3
             return
         end if
         if (debug) print '(a,es12.4)', '  |rhs|', norm2(abs(rhs))
-        call complex_gmres_operator(matvec, rhs, a, tol, maxit, min(60, maxit), info, &
+        call complex_gmres(op, rhs, a, tol, maxit, min(60, maxit), info, &
             iters, resid)
-        if (solve_status /= 0) then
+        if (op%solve_status /= 0) then
             info = -3
             return
         end if
@@ -899,69 +926,6 @@ contains
         end if
         if (present(error)) call final_error(error)
     contains
-        subroutine apply_k_inv_load(bf, y, load)
-            complex(dp), intent(in) :: bf(:, :, :)
-            complex(dp), intent(out) :: y(:)
-            complex(dp), intent(out), optional :: load(:)
-            complex(dp), allocatable :: jc(:, :, :), kap(:), f(:)
-            integer :: st2
-            allocate (jc(3, np, nr), kap(np), f(amp%nn))
-            call ideal_current(rings, n, g%sgn_dpsi, opt%qlow, bf, jc, kap, bnd, seg, &
-                opt%moved_current)
-            if (opt%strip_shape) then
-                if (allocated(opt%res_m) .and. allocated(opt%res_eps)) then
-                    call ideal_load(fs, pb, fm, g, jc(:, :, 1:nr - 1), kap, bnd, f, &
-                        rings(1:nr - 1), n, opt%res_m, opt%res_eps)
-                else
-                    call ideal_load(fs, pb, fm, g, jc(:, :, 1:nr - 1), kap, bnd, f, &
-                        rings(1:nr - 1), n)
-                end if
-            else
-                call ideal_load(fs, pb, fm, g, jc(:, :, 1:nr - 1), kap, bnd, f)
-            end if
-            call ampere_n_solve(amp, f, y, st2)
-            if (present(load)) load = f
-            if (st2 /= 0) then
-                solve_status = st2
-                y = (0.0_dp, 0.0_dp)
-            end if
-        end subroutine apply_k_inv_load
-        function lam_hom(av) result(l)
-            complex(dp), intent(in) :: av(:)
-            complex(dp) :: l(ns), ph(cl%nf)
-            complex(dp), allocatable :: b2(:)
-            call ampere_n_curl(amp, av, b2)
-            ph = closure_fluxes(fs, pb, fm, cl, n, b2)
-            l = -matmul(minv, matmul(wc(1:ns, 1:cl%nf), ph))
-        end function lam_hom
-        subroutine homogeneous_field(x, bb)
-            complex(dp), intent(in) :: x(:)
-            complex(dp), intent(out) :: bb(:, :, :)
-            complex(dp), allocatable :: b2(:)
-            complex(dp) :: lh(max(ns, 1))
-            integer :: r2, s3
-            call ampere_n_curl(amp, x, b2)
-            if (ns > 0) lh(1:ns) = lam_hom(x)
-            !$omp parallel do schedule(static) private(r2, s3)
-            do r2 = 1, nr
-                call sample_field(fs, rings(r2), b2, bb(:, :, r2))
-                do s3 = 1, ns
-                    bb(:, :, r2) = bb(:, :, r2) + lh(s3)*bsheet(:, :, r2, s3)
-                end do
-            end do
-            !$omp end parallel do
-        end subroutine homogeneous_field
-        subroutine matvec(x, y)
-            complex(dp), intent(in) :: x(:)
-            complex(dp), intent(out) :: y(:)
-            complex(dp), allocatable :: bb(:, :, :), ky(:)
-            allocate (bb(3, np, nr), ky(size(x)))
-            call homogeneous_field(x, bb)
-            call apply_k_inv_load(bb, ky)
-            y = x - ky
-            if (debug) print '(a,3es12.4)', '  matvec |x| |Kx| |y|', norm2(abs(x)), &
-                norm2(abs(ky)), norm2(abs(y))
-        end subroutine matvec
         subroutine final_error(estimate)
             !! F(a) = K^-1 L(B(a)), T its homogeneous part, d = F(a)-a.
             !! If ||T||_K <= q < 1, ||a*-a||_K <= ||d||_K/(1-q).
@@ -978,13 +942,13 @@ contains
             amp%error = ampere_n_error_t()
             call system_clock(clock0, clock_rate)
             allocate (bb(3, np, nr), y(amp%nn), f(amp%nn), d(amp%nn), td(amp%nn))
-            call homogeneous_field(a, bb)
+            call response_homogeneous_field(op, a, bb)
             !$omp parallel workshare
             bb = bb + b  ! retained particular field, including its sheets
             !$omp end parallel workshare
-            call apply_k_inv_load(bb, y, f)
+            call response_k_inv_load(op, bb, y, f)
             estimate%status = 1
-            if (solve_status /= 0) return
+            if (op%solve_status /= 0) return
             d = y - a
             call ampere_n_error(amp, f, a, frozen, st2)
             if (st2 /= 0) return
@@ -995,10 +959,10 @@ contains
                 estimate%algebraic_estimate = 0.0_dp
                 estimate%contraction_claim = 'unavailable-zero-defect'
             else
-                call homogeneous_field(d, bb)
-                call apply_k_inv_load(bb, td)
+                call response_homogeneous_field(op, d, bb)
+                call response_k_inv_load(op, bb, td)
                 amp%error = frozen
-                if (solve_status /= 0) return
+                if (op%solve_status /= 0) return
                 td_energy = real(dot_product(td, csc_matvec(amp%matrix, td)), dp)
                 if (.not. ieee_is_finite(td_energy)) return
                 if (td_energy < 0.0_dp) return
@@ -1021,5 +985,79 @@ contains
             estimate%seconds = real(clock1 - clock0, dp)/real(clock_rate, dp)
         end subroutine final_error
     end subroutine ideal_response
+
+    subroutine response_k_inv_load(c, bf, y, load)
+        !! y = K^-1 L(bf), the Ampere solve of the plasma current load of the
+        !! total field bf on the sample rings.
+        class(response_operator_t), intent(inout) :: c
+        complex(dp), intent(in) :: bf(:, :, :)
+        complex(dp), intent(out) :: y(:)
+        complex(dp), intent(out), optional :: load(:)
+        complex(dp), allocatable :: jc(:, :, :), kap(:), f(:)
+        integer :: st2, nr
+        nr = c%nr
+        allocate (jc(3, c%np, nr), kap(c%np), f(c%amp%nn))
+        call ideal_current(c%rings, c%n, c%g%sgn_dpsi, c%opt%qlow, bf, jc, kap, c%bnd, &
+            c%seg, c%opt%moved_current)
+        if (c%opt%strip_shape) then
+            if (allocated(c%opt%res_m) .and. allocated(c%opt%res_eps)) then
+                call ideal_load(c%fs, c%pb, c%fm, c%g, jc(:, :, 1:nr - 1), kap, c%bnd, f, &
+                    c%rings(1:nr - 1), c%n, c%opt%res_m, c%opt%res_eps)
+            else
+                call ideal_load(c%fs, c%pb, c%fm, c%g, jc(:, :, 1:nr - 1), kap, c%bnd, f, &
+                    c%rings(1:nr - 1), c%n)
+            end if
+        else
+            call ideal_load(c%fs, c%pb, c%fm, c%g, jc(:, :, 1:nr - 1), kap, c%bnd, f)
+        end if
+        call ampere_n_solve(c%amp, f, y, st2)
+        if (present(load)) load = f
+        if (st2 /= 0) then
+            c%solve_status = st2
+            y = (0.0_dp, 0.0_dp)
+        end if
+    end subroutine response_k_inv_load
+
+    function response_lam_hom(c, av) result(l)
+        class(response_operator_t), intent(in) :: c
+        complex(dp), intent(in) :: av(:)
+        complex(dp) :: l(c%ns), ph(c%cl%nf)
+        complex(dp), allocatable :: b2(:)
+        call ampere_n_curl(c%amp, av, b2)
+        ph = closure_fluxes(c%fs, c%pb, c%fm, c%cl, c%n, b2)
+        l = -matmul(c%minv, matmul(c%wc(1:c%ns, 1:c%cl%nf), ph))
+    end function response_lam_hom
+
+    subroutine response_homogeneous_field(c, x, bb)
+        class(response_operator_t), intent(in) :: c
+        complex(dp), intent(in) :: x(:)
+        complex(dp), intent(out) :: bb(:, :, :)
+        complex(dp), allocatable :: b2(:)
+        complex(dp) :: lh(max(c%ns, 1))
+        integer :: r2, s3
+        call ampere_n_curl(c%amp, x, b2)
+        if (c%ns > 0) lh(1:c%ns) = response_lam_hom(c, x)
+        !$omp parallel do schedule(static) private(r2, s3)
+        do r2 = 1, c%nr
+            call sample_field(c%fs, c%rings(r2), b2, bb(:, :, r2))
+            do s3 = 1, c%ns
+                bb(:, :, r2) = bb(:, :, r2) + lh(s3)*c%bsheet(:, :, r2, s3)
+            end do
+        end do
+        !$omp end parallel do
+    end subroutine response_homogeneous_field
+
+    subroutine response_matvec(self, input, output)
+        class(response_operator_t), intent(inout) :: self
+        complex(dp), intent(in) :: input(:)
+        complex(dp), intent(out) :: output(:)
+        complex(dp), allocatable :: bb(:, :, :), ky(:)
+        allocate (bb(3, self%np, self%nr), ky(size(input)))
+        call response_homogeneous_field(self, input, bb)
+        call response_k_inv_load(self, bb, ky)
+        output = input - ky
+        if (self%debug) print '(a,3es12.4)', '  matvec |x| |Kx| |y|', norm2(abs(input)), &
+            norm2(abs(ky)), norm2(abs(output))
+    end subroutine response_matvec
 
 end module milca_mhd_ideal_n

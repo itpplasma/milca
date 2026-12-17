@@ -1,3 +1,52 @@
+module ideal_map_mode_pc_operators
+    ! H + mu |diag H| and its Schwarz (blocks) or Jacobi preconditioner.
+    use, intrinsic :: iso_fortran_env, only: dp => real64
+    use milca_ideal_map, only: ideal_map_t, ideal_map_hvp, ideal_map_hessian_store_t
+    use milca_ideal_map_mode_pc, only: ideal_map_mode_pc_t, ideal_map_mode_pc_apply
+    use fortnum_krylov, only: real_linear_operator_t
+    implicit none
+    type, extends(real_linear_operator_t) :: shifted_hessian_t
+        type(ideal_map_t), pointer :: map => null()
+        type(ideal_map_hessian_store_t), pointer :: store => null()
+        real(dp), pointer :: dg(:) => null()
+        real(dp) :: mu = 0
+    contains
+        procedure :: apply => shifted_hessian_apply
+    end type
+    type, extends(real_linear_operator_t) :: mode_preconditioner_t
+        type(ideal_map_t), pointer :: map => null()
+        type(ideal_map_mode_pc_t), pointer :: pc => null()
+        real(dp), pointer :: dg(:) => null()
+        real(dp) :: mu = 0
+        logical :: blocks = .true.
+    contains
+        procedure :: apply => mode_preconditioner_apply
+    end type
+contains
+    subroutine shifted_hessian_apply(self, input, output)
+        class(shifted_hessian_t), intent(inout) :: self
+        real(dp), intent(in) :: input(:)
+        real(dp), intent(out) :: output(:)
+        integer :: status
+        call ideal_map_hvp(self%map, self%map%x, input, output, status, self%store)
+        output = output + self%mu*abs(self%dg)*input
+        where (self%map%fixed) output = input
+    end subroutine
+
+    subroutine mode_preconditioner_apply(self, input, output)
+        class(mode_preconditioner_t), intent(inout) :: self
+        real(dp), intent(in) :: input(:)
+        real(dp), intent(out) :: output(:)
+        integer :: status
+        if (.not. self%blocks) then
+            output = input/((1 + self%mu)*abs(self%dg))
+            where (self%map%fixed) output = input
+            return
+        end if
+        call ideal_map_mode_pc_apply(self%map, self%pc, input, output, status)
+    end subroutine
+end module
+
 program test_ideal_map_mode_pc
     ! Overlapping Schwarz preconditioner in n of the map Hessian. (1) On an axisymmetric
     ! state carried by a map with toroidal modes 2 the couplings between
@@ -13,6 +62,7 @@ program test_ideal_map_mode_pc
     use milca_ideal_map_mode_pc, only: ideal_map_mode_pc_t, ideal_map_mode_pc_build, &
         ideal_map_mode_pc_apply
     use milca_ideal_map_krylov, only: deflated_pcg
+    use ideal_map_mode_pc_operators, only: shifted_hessian_t, mode_preconditioner_t
     use milca_ideal_seed_3d, only: ideal_seed_3d_init, ideal_seed_disk_mesh
     use milca_equilibrium_3d_driver, only: equilibrium_3d_driver_t, nested_integer_driver
     use milca_nested_oracles, only: nested_oracle_t
@@ -20,14 +70,15 @@ program test_ideal_map_mode_pc
     use fortfem_element_to_csr, only: csr_matrix_t
     implicit none
     type(nested_oracle_t) :: oracle
-    type(equilibrium_3d_driver_t) :: driver
+    type(equilibrium_3d_driver_t), target :: driver
     type(gs_state_t) :: mesh
-    type(ideal_map_hessian_store_t) :: store
-    type(ideal_map_mode_pc_t) :: pc
+    type(ideal_map_hessian_store_t), target :: store
+    type(ideal_map_mode_pc_t), target :: pc
     type(ideal_map_solve_report_t) :: report
-    real(dp), allocatable :: dg(:)
+    real(dp), allocatable, target :: dg(:)
     real(dp) :: mu
-    logical :: blocks_mode
+    type(shifted_hessian_t) :: operator
+    type(mode_preconditioner_t) :: precondition
     integer :: status, k, its_band, its_jacobi, its_newton, its_deflated
     real(dp), parameter :: mus(3) = [1.0e-2_dp, 1.0e-4_dp, 1.0e-6_dp]
     integer :: nodes
@@ -50,8 +101,11 @@ program test_ideal_map_mode_pc
     if (status /= 0) error stop '3D solve'
     call diagonal()
     call ideal_map_store_hessians(driver%map, driver%map%x, store)
+    operator%map => driver%map; operator%store => store; operator%dg => dg
+    precondition%map => driver%map; precondition%pc => pc; precondition%dg => dg
     do k = 1, size(mus)
         mu = mus(k)
+        operator%mu = mu; precondition%mu = mu
         call ideal_map_mode_pc_build(driver%map, store, mu, pc, status)
         if (status /= 0) error stop 'build 3D'
         its_band = pcg(.true., 1e-8_dp)
@@ -122,7 +176,7 @@ contains
         real(dp), allocatable :: b(:), x(:), ritz(:, :), w(:, :)
         logical :: negative
         integer :: n, i, j, k
-        blocks_mode = .true.
+        precondition%blocks = .true.
         n = driver%map%nred
         allocate (b(n), x(n), w(n, 0))
         b = [(cos(0.9_dp*i), i=1, n)]
@@ -153,41 +207,22 @@ contains
         real(dp), allocatable :: b(:), x(:), r(:), z(:), p(:), q(:)
         real(dp) :: rz, rz_new, alpha, b0
         integer :: n, i
-        blocks_mode = blocks
+        precondition%blocks = blocks
         n = driver%map%nred
         allocate (b(n), x(n), r(n), z(n), p(n), q(n))
         b = [(cos(0.9_dp*i), i=1, n)]
         where (driver%map%fixed) b = 0
         x = 0; r = b; b0 = norm2(b)
-        call precondition(r, z)
+        call precondition%apply(r, z)
         p = z; rz = dot_product(r, z)
         do its = 1, 5000
-            call operator(p, q)
+            call operator%apply(p, q)
             alpha = rz/dot_product(p, q)
             x = x + alpha*p; r = r - alpha*q
             if (norm2(r) <= tol*b0) return
-            call precondition(r, z)
+            call precondition%apply(r, z)
             rz_new = dot_product(r, z)
             p = z + (rz_new/rz)*p; rz = rz_new
         end do
     end function
-
-    subroutine operator(v, w)
-        real(dp), intent(in) :: v(:)
-        real(dp), intent(out) :: w(:)
-        call ideal_map_hvp(driver%map, driver%map%x, v, w, status, store)
-        w = w + mu*abs(dg)*v
-        where (driver%map%fixed) w = v
-    end subroutine
-
-    subroutine precondition(v, w)
-        real(dp), intent(in) :: v(:)
-        real(dp), intent(out) :: w(:)
-        if (.not. blocks_mode) then
-            w = v/((1 + mu)*abs(dg))
-            where (driver%map%fixed) w = v
-            return
-        end if
-        call ideal_map_mode_pc_apply(driver%map, pc, v, w, status)
-    end subroutine
 end program

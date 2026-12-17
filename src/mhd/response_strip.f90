@@ -30,6 +30,7 @@ module milca_response_strip
     !! rho = (r1/r_s)^(2m) g/(2m - g), g = 2/(1 - n q0/m) (m = 1: Delta' =
     !! infinity, the resistive internal kink).
     use, intrinsic :: iso_fortran_env, only: dp => real64
+    use fortnum_roots, only: scalar_root_function_t
     implicit none
     private
 
@@ -72,6 +73,13 @@ module milca_response_strip
     public :: strip_growth_rate, strip_dirichlet_map
     public :: ri_layer_dhat, ri_dispersion_gamma
 
+
+    ! ri_layer_dhat(Q) - target, whose root in Q is the oracle growth rate.
+    type, extends(scalar_root_function_t) :: dispersion_residual_t
+        real(dp) :: target = 0
+    contains
+        procedure :: evaluate => dispersion_residual
+    end type
 contains
 
     pure real(dp) function step_rational(eq) result(rs)
@@ -453,26 +461,25 @@ contains
         real(dp), intent(out) :: gamma_ri
         integer, intent(out) :: status
         type(fortnum_status_t) :: st
-        real(dp) :: d, target, q
+        type(dispersion_residual_t) :: residual
+        real(dp) :: d, q
         d = (eta**2/fp**2)**(1.0_dp/6.0_dp)
         status = 0
         if (dprime >= 0.5_dp*huge(1.0_dp)) then
             q = 1.0_dp
         else
-            target = dprime*d
+            residual%target = dprime*d
             call root_brent(residual, 1.0e-14_dp, 1.0_dp - 1.0e-12_dp, q, st, &
                 xtol=1.0e-15_dp)
             if (st%code /= 0) status = 1
         end if
         gamma_ri = q*eta/d**2
-
-    contains
-
-        pure real(dp) function residual(x) result(y)
-            real(dp), intent(in) :: x
-            y = ri_layer_dhat(x) - target
-        end function residual
-
     end subroutine ri_dispersion_gamma
+
+    pure real(dp) function dispersion_residual(self, x) result(y)
+        class(dispersion_residual_t), intent(in) :: self
+        real(dp), intent(in) :: x
+        y = ri_layer_dhat(x) - self%target
+    end function dispersion_residual
 
 end module milca_response_strip
