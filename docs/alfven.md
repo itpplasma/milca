@@ -50,9 +50,13 @@ of each branch.
 | W7-X, VMEC++ example deck, beta 4 % | 43 harmonics of the `n = 1` family, cos sector | 98 surfaces: ALFVEX within 2.2e-4 (mean 6.8e-6), STELLGAP within 0.20 % (mean 0.18 %), the same as ALFVEX against STELLGAP |
 
 STELLGAP evaluates the metric on full-grid surfaces by averaging the
-neighbouring half surfaces and labels surface `k` as `k/(ns - 1)`. Its
-remaining offset of 0.2 to 0.8 % is shared by MILCA and ALFVEX and is not yet
-attributed. booz_xform leaves modes above `m = 12` at its noise floor near the
+neighbouring half surfaces and labels surface `k` as `k/(ns - 1)`, which lies
+at `(k - 1)/(ns - 1)`. Its remaining offset of 0.2 to 0.8 % comes from its
+metric code `xmetric`, which samples `theta = 2 pi j/(ith - 1)` with the
+endpoint repeated, while the continuum code transforms the data as
+`2 pi j/ith`. With `xmetric` sampling `2 pi j/ith` and the label corrected,
+STELLGAP differs from MILCA by a mean of 1.1e-6 (QA), 4.3e-6 (W7-X) and 7e-5
+(CTOK, `s < 0.94`). booz_xform leaves modes above `m = 12` at its noise floor near the
 axis, so the Boozer reader divides each mode only by the power of `s`
 its data show there (`data_power`), which keeps the radial derivative of
 these modes free of amplified noise.
