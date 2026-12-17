@@ -51,6 +51,34 @@ module milca_correlation_hierarchy
         real(dp), allocatable :: volume(:, :, :), volume_coarse(:, :, :)
         integer :: snapshots = 0
     end type
+
+    !> Integrand f(r1, r2, r3) of bin_average.
+    type, abstract :: triplet_function_t
+    contains
+        procedure(triplet_function), deferred :: at
+    end type
+    abstract interface
+        real(dp) function triplet_function(self, r1, r2, r3)
+            import :: dp, triplet_function_t
+            class(triplet_function_t), intent(in) :: self
+            real(dp), intent(in) :: r1, r2, r3
+        end function
+    end interface
+    type, extends(triplet_function_t) :: unit_function_t
+    contains
+        procedure :: at => unit_value
+    end type
+    !> g(r1) g(r2) g(r3) of the pair table (rg, g2).
+    type, extends(triplet_function_t) :: pair_product_t
+        real(dp), allocatable :: rg(:), g2(:)
+    contains
+        procedure :: at => pair_product
+    end type
+    !> g(r1) + g(r2) + g(r3) - 2 of the pair table (rg, g2).
+    type, extends(pair_product_t) :: pair_sum_t
+    contains
+        procedure :: at => pair_sum
+    end type
 contains
     subroutine triplet_init(t, bins, rmax, sub)
         type(triplet_histogram_t), intent(out) :: t
@@ -70,6 +98,7 @@ contains
         integer, intent(in) :: sub
         real(dp), intent(out) :: volume(:, :, :)
         integer :: a, b, c
+        type(unit_function_t) :: one
         do c = 1, t%bins
             do b = 1, t%bins
                 do a = 1, t%bins
@@ -77,23 +106,33 @@ contains
                 end do
             end do
         end do
-    contains
-        real(dp) function one(r1, r2, r3)
-            real(dp), intent(in) :: r1, r2, r3
-            one = 1 + 0*(r1 + r2 + r3)
-        end function
     end subroutine
+
+    real(dp) function unit_value(self, r1, r2, r3)
+        class(unit_function_t), intent(in) :: self
+        real(dp), intent(in) :: r1, r2, r3
+        unit_value = 1 + 0*(r1 + r2 + r3)
+    end function
+
+    real(dp) function pair_product(self, r1, r2, r3)
+        class(pair_product_t), intent(in) :: self
+        real(dp), intent(in) :: r1, r2, r3
+        pair_product = pair_value(self%rg, self%g2, r1)*pair_value(self%rg, self%g2, r2)* &
+                       pair_value(self%rg, self%g2, r3)
+    end function
+
+    real(dp) function pair_sum(self, r1, r2, r3)
+        class(pair_sum_t), intent(in) :: self
+        real(dp), intent(in) :: r1, r2, r3
+        pair_sum = pair_value(self%rg, self%g2, r1) + pair_value(self%rg, self%g2, r2) + &
+                   pair_value(self%rg, self%g2, r3) - 2
+    end function
 
     !> int_bin w f with w = r1 r2 r3 [triangle] (see module header).
     real(dp) function bin_average(t, sub, a, b, c, f) result(s)
         type(triplet_histogram_t), intent(in) :: t
         integer, intent(in) :: sub, a, b, c
-        interface
-            real(dp) function f(r1, r2, r3)
-                import :: dp
-                real(dp), intent(in) :: r1, r2, r3
-            end function
-        end interface
+        class(triplet_function_t), intent(in) :: f
         real(dp), parameter :: x4(4) = [-0.8611363115940526_dp, -0.3399810435848563_dp, &
             0.3399810435848563_dp, 0.8611363115940526_dp]
         real(dp), parameter :: w4(4) = [0.3478548451374538_dp, 0.6521451548625461_dp, &
@@ -112,7 +151,7 @@ contains
                 if (hi <= lo) cycle
                 do k = 1, 4
                     r3 = (lo + hi)/2 + (hi - lo)/2*x4(k)
-                    s = s + w4(k)*(hi - lo)/2/d*r1*r2*r3*f(r1, r2, r3)
+                    s = s + w4(k)*(hi - lo)/2/d*r1*r2*r3*f%at(r1, r2, r3)
                 end do
             end do
         end do
@@ -177,6 +216,9 @@ contains
         real(dp), intent(out) :: kirkwood(:, :, :), linear(:, :, :), centre(:, :, :)
         integer :: a, b, c
         real(dp) :: h, w
+        type(pair_product_t) :: product3
+        type(pair_sum_t) :: sum3
+        product3%rg = rg; product3%g2 = g2; sum3%rg = rg; sum3%g2 = g2
         h = t%rmax/t%bins
         do c = 1, t%bins
             do b = 1, t%bins
@@ -192,17 +234,6 @@ contains
                 end do
             end do
         end do
-    contains
-        real(dp) function product3(r1, r2, r3)
-            real(dp), intent(in) :: r1, r2, r3
-            product3 = pair_value(rg, g2, r1)*pair_value(rg, g2, r2)* &
-                       pair_value(rg, g2, r3)
-        end function
-        real(dp) function sum3(r1, r2, r3)
-            real(dp), intent(in) :: r1, r2, r3
-            sum3 = pair_value(rg, g2, r1) + pair_value(rg, g2, r2) + &
-                   pair_value(rg, g2, r3) - 2
-        end function
     end subroutine
 
     !> Squared size n^2 int int X^2 d3r2 d3r3 over the triplet domain

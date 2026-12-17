@@ -1287,12 +1287,13 @@
     !> GMRES on the species-coupled operator A = M + (C_pre - C_full),
     !> right-preconditioned with the species factorisations M.
     subroutine coupled_solve(e, lu, rhs, x, iterations, status)
-        type(energy_system_t), intent(in) :: e
-        type(hybrid_t), intent(in) :: lu
+        type(energy_system_t), intent(in), target :: e
+        type(hybrid_t), intent(in), target :: lu
         complex(dp), intent(in) :: rhs(:, :, 0:, :)
         complex(dp), allocatable, intent(out) :: x(:, :, :, :)
         integer, intent(out) :: iterations, status
         complex(dp), allocatable :: b(:), u(:), w(:)
+        type(energy_gmres_operator_t) :: operator
         real(dp) :: scale, residual
         integer :: info, ntot
         ntot = size(rhs)
@@ -1306,36 +1307,43 @@
         b = b/scale
         allocate (u(ntot), w(ntot))
         u = 0
-        call complex_gmres_operator(operator, b, u, energy_tolerance, 1000, 200, info, &
+        operator%e => e; operator%lu => lu
+        operator%dims = shape(rhs); operator%ntot = ntot
+        call complex_gmres(operator, b, u, energy_tolerance, 1000, 200, info, &
             iterations, residual)
+        status = operator%status
         if (status /= NTV_OK) return
         status = NTV_NO_CONVERGENCE
         if (info /= KRYLOV_OK) return
         status = NTV_OK
-        call precondition(u, w)
+        call operator%precondition(u, w)
+        status = operator%status
         if (status /= NTV_OK) return
         x = scale*reshape(w, shape(rhs))
-    contains
-        subroutine precondition(input, output)
-            complex(dp), intent(in) :: input(:)
-            complex(dp), intent(out) :: output(:)
-            complex(dp), allocatable :: v(:, :, :, :), y(:, :, :, :)
-            integer :: st
-            v = reshape(input, shape(rhs))
-            allocate (y, mold=v)
-            call hybrid_solve(e, lu, v, y, st)
-            if (st /= NTV_OK) status = st
-            output = reshape(y, [ntot])
-        end subroutine precondition
-        subroutine operator(input, output)
-            complex(dp), intent(in) :: input(:)
-            complex(dp), intent(out) :: output(:)
-            complex(dp), allocatable :: t(:)
-            allocate (t(ntot))
-            call precondition(input, t)
-            output = reshape(apply_full(e, reshape(t, shape(rhs))), [ntot])
-        end subroutine operator
     end subroutine coupled_solve
+
+    subroutine energy_gmres_precondition(self, input, output)
+        class(energy_gmres_operator_t), intent(inout) :: self
+        complex(dp), intent(in) :: input(:)
+        complex(dp), intent(out) :: output(:)
+        complex(dp), allocatable :: v(:, :, :, :), y(:, :, :, :)
+        integer :: st
+        v = reshape(input, self%dims)
+        allocate (y, mold=v)
+        call hybrid_solve(self%e, self%lu, v, y, st)
+        if (st /= NTV_OK) self%status = st
+        output = reshape(y, [self%ntot])
+    end subroutine energy_gmres_precondition
+
+    subroutine energy_gmres_apply(self, input, output)
+        class(energy_gmres_operator_t), intent(inout) :: self
+        complex(dp), intent(in) :: input(:)
+        complex(dp), intent(out) :: output(:)
+        complex(dp), allocatable :: t(:)
+        allocate (t(self%ntot))
+        call self%precondition(input, t)
+        output = reshape(apply_full(self%e, reshape(t, self%dims)), [self%ntot])
+    end subroutine energy_gmres_apply
 
     !> Row k of the scaled collision block (a, b) of degree l of the operator.
     function collision_rows(e, k, a, b, l) result(c)
