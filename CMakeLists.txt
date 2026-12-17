@@ -1352,6 +1352,15 @@ add_executable(alfven_global app/alfven_global.f90)
 target_link_libraries(alfven_global PRIVATE milca)
 add_executable(alfven_continuum app/alfven_continuum.f90)
 target_link_libraries(alfven_continuum PRIVATE milca)
+# Orbit spectrum and resonant torque of thin orbits (docs/alfven.md, stage A2).
+target_sources(milca_equilibrium PRIVATE src/generated/milca_orbit_spectrum_leaves.f90
+    src/mhd/orbit_spectrum.f90)
+add_executable(test_orbit_spectrum test/test_orbit_spectrum.f90)
+target_link_libraries(test_orbit_spectrum PRIVATE milca)
+add_test(NAME orbit_spectrum_limits COMMAND test_orbit_spectrum)
+milca_test_labels(orbit_spectrum_limits fast CLASSES mhd TARGETS test_orbit_spectrum)
+add_executable(orbit_spectrum app/orbit_spectrum.f90)
+target_link_libraries(orbit_spectrum PRIVATE milca)
 add_executable(test_gs_coarea test/test_gs_coarea.f90)
 target_link_libraries(test_gs_coarea PRIVATE milca)
 add_test(NAME grad_shafranov_p2_native_coarea_oracles COMMAND test_gs_coarea)
@@ -2282,7 +2291,7 @@ if(MILCA_FORTSYM_BUILD)
             landreman nested_oracles winslow_seed eulerian_clebsch flux_map
             response_strip_jets
             response_fluid
-            alfven_continuum gs_coarea gs_inverse boozer_file boozer_orbit dk_pitch dk_mono dk_ambipolar dk_hp dk_ntv dk_collop ntv_boozer
+            alfven_continuum orbit_spectrum gs_coarea gs_inverse boozer_file boozer_orbit dk_pitch dk_mono dk_ambipolar dk_hp dk_ntv dk_collop ntv_boozer
             gs_reference_error laboratory poisson fp fp_relaxation transport toroidal_momentum
             streaming streaming_moments
             debye_sphere slab_oscillation shielding_dynamics interaction cloud homma
@@ -2405,6 +2414,14 @@ if(MILCA_FORTSYM_BUILD)
         -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
     milca_test_labels(alfven_continuum_leaf_regeneration fast CLASSES mhd
         TARGETS gen_alfven_continuum)
+    add_test(NAME orbit_spectrum_leaf_regeneration COMMAND ${CMAKE_COMMAND}
+        -DGENERATOR=$<TARGET_FILE:gen_orbit_spectrum>
+        -DEXPECTED=${CMAKE_SOURCE_DIR}/src/generated/milca_orbit_spectrum_leaves.f90
+        -DWORK=${CMAKE_BINARY_DIR}/orbit-spectrum-regeneration
+        -DLEAF=milca_orbit_spectrum_leaves.f90
+        -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
+    milca_test_labels(orbit_spectrum_leaf_regeneration fast CLASSES mhd
+        TARGETS gen_orbit_spectrum)
     add_test(NAME boozer_file_leaf_regeneration COMMAND ${CMAKE_COMMAND}
         -DGENERATOR=$<TARGET_FILE:gen_boozer_file>
         -DEXPECTED=${CMAKE_SOURCE_DIR}/src/generated/milca_boozer_file_leaves.f90
