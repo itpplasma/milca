@@ -350,7 +350,7 @@ contains
         real(dp) :: xs(2), legs(2, 3), lo, hi, mid, l, dmin(3), d
         integer :: k, st
         xs = [1 - 1.1_dp*delta*eps, -1.1_dp*kappa*eps]
-        legs = reshape([1.80_dp, -1.20_dp, 1.975_dp, -1.275_dp, &
+        legs = reshape([1.80_dp, -1.20_dp, 1.975_dp, -1.26_dp, &
             2.15_dp, -1.35_dp], [2, 3])/1.65_dp
         call base_equilibrium(sv, xs, .false.)
         call lower_coils(sv)
