@@ -211,12 +211,67 @@ instead of MILCA's 4.127e5 rad/s, `gamma` moves by 4 to 6 %. The remaining
 difference lies in the mode and is not resolved here. Inputs, the scan and
 the figure are in the benchmark data repository (`benchmarks/alfven/itpa/tae_drive`).
 
+### Finite orbit width
+
+A finite-width orbit keeps its total energy `E`, magnetic moment `mu` and
+canonical toroidal momentum per unit charge `P_zeta = rho G - psi_p` [T m^2],
+`rho = m v_par/(Z e B)` and `psi_p` the poloidal flux per radian. It follows
+the White-Chance equations of
+[boozer_orbit.f90](../src/equilibrium/boozer_orbit.f90), integrated in time
+from the point `(s0, theta0)` where it crosses the poloidal angle `theta0` of
+the minimum of `B` on the surface `s0`. There `B0 = B(s0, theta0)`,
+`lambda0 = mu B0/E`, `v` is the speed and `sigma` the sign of `v_par`. One
+period `tau` ends when `theta` has advanced by `2 pi` (passing, poloidal
+frequency `omega_theta = 2 pi sigma_theta/tau` with the sign of `theta_dot`)
+or returns to `theta0` in the starting direction (trapped,
+`omega_theta = 2 pi/tau`). `omega_zeta` is the mean toroidal frequency. Along
+the exact orbit (13) needs no drift:
+
+```
+delta H = Z e sum_a f_a(s) (1 - v_par B (iota m_a + N)/((G + iota I) omega)) e^{i(m_a theta + N phi_B)},   (18)
+H_l = (1/tau) int_0^tau delta H e^{-i (l omega_theta + N omega_zeta) t} dt,
+R_l = l omega_theta + N omega_zeta - omega.                                                (19)
+```
+
+The guiding-centre phase space is `d^3x d^3v = (2 pi)^2 m^-2 dt dE dmu dP_zeta`
+for each orbit of given `(E, mu, P_zeta)`. The distribution is
+`F = F_M(E; n(s0), T(s0))`, a function of the invariants through
+`s0(E, mu, P_zeta)`. With `P_zeta' = dP_zeta/ds0` at fixed `(E, mu)` and
+`dP_zeta/dE = sigma G/(Z e B0 |v_par|)` at fixed `(s0, mu)`, the power to the
+fast ions is, for `Omega_tE = 0`,
+
+```
+dP/ds0 = -pi^3 omega sum_{sigma, l} int dlambda0/B0 sum_{R_l(v) = 0} v^3 tau |H_l|^2
+         (sgn(P_zeta') dF/ds0 (N/(Z e) - omega dP_zeta/dE) - |P_zeta'| omega F/T)/|dR_l/dv|.   (20)
+```
+
+Trapped orbits are counted once, on their `sigma = +1` crossing. Without the
+`dP_zeta/dE` term (`local`, `F` at fixed `s0` in `E`) and with
+`P_zeta' -> -iota psi'`, (20) is the thin-orbit power of (16). The term is of
+order `omega R/(N v_par)` against the drive. `lambda0` is integrated by
+Gauss-Legendre, and the roots of `R_l` are bracketed on a grid of speeds and
+refined by regula falsi ([fow_drive.f90](../src/mhd/fow_drive.f90)).
+`tae_drive` takes this route when its input ends with `n_lambda n_u [local]`.
+
+| check | case | result |
+|---|---|---|
+| zero-width limit of (18) | `B = B0 (1 - eps0 s cos theta)`, `omega` on the resonance, orbit width (mass at fixed speed) reduced tenfold | relative difference of `|H_l|` to the thin form (15) from 7.7e-2 to 8.7e-3 (passing) and from 0.41 to 2.5e-2 (trapped), of `omega_theta` from 9.9e-3 to 1.1e-3 and from 5.5e-2 to 5.7e-3 (CTest `fow_drive_thin_limit`) |
+| zero-width limit of (20), `local` | ITPA, mass and `T_f` divided by 100 and by 1000 (thermal speed kept), thin result recomputed at the same mass | relative difference of `gamma` 1.8e-2 and 1.7e-3 |
+| ITPA-EP TAE [6], resolution | `T_f = 400 keV`, `local` | `gamma` changes by 1.7 % from 24 to 48 surfaces, by 0.8 % with doubled `lambda0` and speed grids (24, 48 to 48, 96) and by 0.2 % when `l` is widened from -5..25 to -15..40 |
+| ITPA-EP TAE [6], finite orbit width | `T_f = 50 ... 800 keV`, no finite Larmor radius | maximum 3.67e4 1/s at 400 keV. Against the +-15 % band of the zero-Larmor-radius codes [6, fig. 1a] (digitized, `T_f >= 300 keV`): inside at 300 keV, at its lower edge at 400 keV (-0.3 %), below it by 5 % at 500 keV, 8 % at 600 keV, 11 % at 700 keV and 16 % at 800 keV. `local` lowers `gamma` by 2.4 % at 400 keV |
+
+The curve turns over near 400 keV, as those of [6] do. Below 200 keV it
+lies above MILCA's zero-width result and within 6 % of CAS3D-K's
+zero-width line (+6 % at 100 keV, +4 % at 150 keV, -4 % at 200 keV). The
+radial label of `F` (here `s0`, alternatively an orbit average) is an
+`O(rho*)` modelling choice between perturbative codes, not resolved here.
+Inputs, scans and the figure are in the benchmark data repository
+(`benchmarks/alfven/itpa/tae_drive`).
+
 ## Next
 
-Finite orbit width: (13) along exact orbits of
-[boozer_orbit.f90](../src/equilibrium/boozer_orbit.f90) in the invariants
-`(E, mu, p_phi)`, against the perturbative and hybrid codes of [6, fig. 1a],
-then finite Larmor radius [6, fig. 1b].
+Finite Larmor radius (gyro-average of `phi`, [6, fig. 1b]), and the radial
+label of `F` against the orbit average.
 
 ## Sources
 

@@ -1,25 +1,73 @@
 !> Perturbative growth rate of a shear-Alfven eigenmode from the resonant
-!! power of thin-orbit Maxwellian fast ions (docs/alfven.md, stage A2 at
-!! omega_A): the mode of milca_alfven_global, its orbit harmonics on each
-!! surface (milca_orbit_spectrum, Z e v_d.grad(phi)/(i omega)) and the resonant
-!! torque in the frame rotating with omega/n, P = (omega/n) T, gamma = -P/(2 W).
+!! power of Maxwellian fast ions (docs/alfven.md, stage A2 at omega_A): the
+!! mode of milca_alfven_global and either thin orbits on each surface
+!! (milca_orbit_spectrum, Z e v_d.grad(phi)/(i omega), the resonant torque in
+!! the frame rotating with omega/N, P = (omega/N) T) or finite-width orbits
+!! (milca_fow_drive), and gamma = -P/(2 W).
 !! Usage: tae_drive INPUT, with INPUT
 !!   equilibrium .bc path
 !!   mass density [kg/m^3] ntheta nphi
 !!   elements order s_in s_out
 !!   number of harmonics, then per harmonic: m n (file chart, e^{i(m theta - n phi)})
-!!   target frequency [kHz]; its sign selects the propagation, phi ~ e^{-i omega t}
-!!     with omega of that sign (the complex conjugate mode for omega < 0)
+!!   target frequency [kHz]; its sign selects the propagation of the eigenvector,
+!!     phi ~ e^{-i omega t} with omega of that sign
 !!   A Z T[keV] n0[m^-3] c0 c1 c2 c3 Omega_tE[rad/s]
 !!     (fast-ion density n0 c3 exp(-(c2/c1) tanh((sqrt(s) - c0)/c2)), flat T)
 !!   number of surfaces, s_lo, s_hi (Gauss-Legendre), n_cheb
 !!   mb_min mb_max u_max tol
+!!   optionally: n_lambda n_u [local], for finite orbit width (milca_fow_drive),
+!!     local = 1 dropping the energy dependence of the radial label of F:
+!!     surfaces are then the crossings s0 at the minimum of B, lambda0 on
+!!     n_lambda Gauss-Legendre points, resonances bracketed on n_u speeds up to
+!!     u_max v_th for the harmonics l = mb_min..mb_max (Omega_tE = 0)
 !! Prints f [kHz], omega [rad/s] and the mode energy W [J] of the potential
 !! normalised as returned by the eigensolver, then per surface s and dP/ds [W]
 !! of the co-passing, counter-passing and trapped orbits, and the total power
 !! P [W] to the fast ions and gamma [1/s].
+module tae_drive_adapters
+    use, intrinsic :: iso_fortran_env, only: dp => real64
+    use milca_alfven_global, only: alfven_global_t, alfven_global_eval
+    use milca_fow_drive, only: fow_mode_t, fow_species_t
+    implicit none
+    !> The eigenmode of milca_alfven_global as the mode of milca_fow_drive.
+    type, extends(fow_mode_t) :: global_mode_t
+        type(alfven_global_t) :: sys
+        complex(dp), allocatable :: x(:)
+    contains
+        procedure :: eval => global_eval
+    end type
+    !> Fast ions with the ITPA-EP density profile and a flat temperature.
+    type, extends(fow_species_t) :: itpa_species_t
+        real(dp) :: n0 = 0, c(0:3) = 0, temperature = 0
+    contains
+        procedure :: profile => itpa_profile
+    end type
+contains
+    subroutine global_eval(self, s, f)
+        class(global_mode_t), intent(in) :: self
+        real(dp), intent(in) :: s
+        complex(dp), intent(out) :: f(:)
+        complex(dp) :: f_s(size(f))
+        call alfven_global_eval(self%sys, self%x, s, f, f_s)
+    end subroutine global_eval
+
+    subroutine itpa_profile(self, s, n, n_s, t, t_s)
+        class(itpa_species_t), intent(in) :: self
+        real(dp), intent(in) :: s
+        real(dp), intent(out) :: n, n_s, t, t_s
+        real(dp) :: x0
+        x0 = tanh((sqrt(s) - self%c(0))/self%c(2))
+        n = self%n0*self%c(3)*exp(-self%c(2)/self%c(1)*x0)
+        n_s = -n*(1 - x0*x0)/(2*self%c(1)*sqrt(s))
+        t = self%temperature
+        t_s = 0
+    end subroutine itpa_profile
+end module tae_drive_adapters
+
 program tae_drive
     use, intrinsic :: iso_fortran_env, only: dp => real64
+    use tae_drive_adapters
+    use milca_fow_drive, only: fow_power_surface, FOW_OK
     use milca_boozer_file, only: boozer_file_t, load_boozer_file, BOOZER_OK
     use milca_alfven_continuum, only: ALFVEN_OK, mu0
     use milca_alfven_global
@@ -37,7 +85,11 @@ program tae_drive
     complex(dp), allocatable :: x(:, :), f(:), f_s(:)
     integer, allocatable :: m(:), n(:), mb(:)
     integer :: unit, ntheta, nphi, nel, order, nh, j, k, st, ns, n_cheb, mb_min, mb_max, &
-        n_tor, nfail
+        n_tor, nfail, n_lambda, n_u, ios, local
+    character(256) :: line
+    logical :: fow
+    type(global_mode_t), target :: gmode
+    type(itpa_species_t) :: fast
 
     if (command_argument_count() /= 1) error stop 'usage: tae_drive INPUT'
     call get_command_argument(1, path)
@@ -52,7 +104,19 @@ program tae_drive
     read (unit, *) a_mass, z, t_kev, n0, c, omega_te
     read (unit, *) ns, s_lo, s_hi, n_cheb
     read (unit, *) mb_min, mb_max, u_max, tol
+    read (unit, '(a)', iostat=ios) line
+    fow = .false.
+    local = 0
+    if (ios == 0) then
+        read (line, *, iostat=ios) n_lambda, n_u, local
+        if (ios /= 0) then
+            local = 0
+            read (line, *, iostat=ios) n_lambda, n_u
+        end if
+        fow = ios == 0
+    end if
     close (unit)
+    if (fow .and. omega_te /= 0) error stop 'finite orbit width needs Omega_tE = 0'
 
     call load_boozer_file(trim(adjustl(bc_path)), bf, st)
     if (st /= BOOZER_OK) error stop 'cannot read the equilibrium file'
@@ -75,40 +139,63 @@ program tae_drive
     allocate (dpds(3, ns))
     dpds = 0
     nfail = 0
-    !$omp parallel do schedule(dynamic) private(j, f, f_s, st, x0, dn) reduction(+:nfail)
-    do j = 1, ns
-        block
-            type(spectrum_surface_t), target :: surf
-            type(spectrum_species_t) :: sp
-            real(dp) :: torque(3, size(mb))
-            allocate (f(nh), f_s(nh))
-            call alfven_global_eval(sys, x(:, 1), sg(j), f, f_s)
-            call spectrum_surface_mode(bf, m, n_tor, f, f_s, omega, sg(j), n_cheb, surf, st)
-            if (st /= SPECTRUM_OK) then
-                nfail = nfail + 1
-            else
-                x0 = tanh((sqrt(sg(j)) - c(0))/c(2))
-                dn = n0*c(3)*exp(-c(2)/c(1)*x0)
-                sp%mass = a_mass*amu
-                sp%charge = z*e
-                sp%density = dn
-                sp%density_s = -dn*(1 - x0*x0)/(2*c(1)*sqrt(sg(j)))
-                sp%temperature = t_kev*1e3_dp*e
-                sp%temperature_s = 0
-                ! Frame rotating with the mode: the plasma rotates at Omega_tE - omega/n.
-                sp%omega_e = omega_te - omega/n_tor
-                call spectrum_torque(surf, sp, mb, u_max, tol, torque, st)
+    if (fow) then
+        gmode%sys = sys
+        gmode%x = x(:, 1)
+        gmode%m = m
+        gmode%n_tor = n_tor
+        gmode%omega = omega
+        gmode%s_lo = s_in
+        gmode%s_hi = s_out
+        fast%mass = a_mass*amu
+        fast%charge = z*e
+        fast%n0 = n0
+        fast%c = c
+        fast%temperature = t_kev*1e3_dp*e
+        !$omp parallel do schedule(dynamic, 1) private(j, st) reduction(+:nfail)
+        do j = 1, ns
+            call fow_power_surface(bf, gmode, fast, sg(j), n_lambda, mb, n_u, u_max, &
+                dpds(:, j), st, local=local == 1)
+            if (st /= FOW_OK) nfail = nfail + 1
+        end do
+        !$omp end parallel do
+        if (nfail > 0) error stop 'finite-orbit-width surface failed'
+    else
+        !$omp parallel do schedule(dynamic) private(j, f, f_s, st, x0, dn) reduction(+:nfail)
+        do j = 1, ns
+            block
+                type(spectrum_surface_t), target :: surf
+                type(spectrum_species_t) :: sp
+                real(dp) :: torque(3, size(mb))
+                allocate (f(nh), f_s(nh))
+                call alfven_global_eval(sys, x(:, 1), sg(j), f, f_s)
+                call spectrum_surface_mode(bf, m, n_tor, f, f_s, omega, sg(j), n_cheb, surf, st)
                 if (st /= SPECTRUM_OK) then
                     nfail = nfail + 1
                 else
-                    dpds(:, j) = omega/n_tor*sum(torque, 2)
+                    x0 = tanh((sqrt(sg(j)) - c(0))/c(2))
+                    dn = n0*c(3)*exp(-c(2)/c(1)*x0)
+                    sp%mass = a_mass*amu
+                    sp%charge = z*e
+                    sp%density = dn
+                    sp%density_s = -dn*(1 - x0*x0)/(2*c(1)*sqrt(sg(j)))
+                    sp%temperature = t_kev*1e3_dp*e
+                    sp%temperature_s = 0
+                    ! Frame rotating with the mode: the plasma rotates at Omega_tE - omega/n.
+                    sp%omega_e = omega_te - omega/n_tor
+                    call spectrum_torque(surf, sp, mb, u_max, tol, torque, st)
+                    if (st /= SPECTRUM_OK) then
+                        nfail = nfail + 1
+                    else
+                        dpds(:, j) = omega/n_tor*sum(torque, 2)
+                    end if
                 end if
-            end if
-            deallocate (f, f_s)
-        end block
-    end do
-    !$omp end parallel do
-    if (nfail > 0) error stop 'surface or torque failed'
+                deallocate (f, f_s)
+            end block
+        end do
+        !$omp end parallel do
+        if (nfail > 0) error stop 'surface or torque failed'
+    end if
     do j = 1, ns
         print '(a, f12.8, 3es24.16)', 's ', sg(j), dpds(:, j)
     end do
