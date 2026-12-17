@@ -3,9 +3,10 @@ module milca_fermi_gas
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
     use fortnum_interval, only: interval_t, interval, hull, intersect, mag, is_empty
     use fortnum_quadrature, only: gauss_legendre_ab
-    use fortnum_roots, only: root_newton
+    use fortnum_roots, only: root_newton, scalar_root_derivative_t
     use fortnum_status, only: fortnum_status_t, status_ok
-    use fortnum_verified_quadrature, only: composite_midpoint_batch
+    use fortnum_verified_quadrature, only: composite_midpoint_batch, &
+        midpoint_batch_function_t
     use milca_fermi_gas_leaves, only: fermi_add_interval, fermi_apply_direction, &
         fermi_apply_direction_interval, fermi_apply_direction_vjp, &
         fermi_apply_direction_vjp_interval, fermi_argument, fermi_argument_interval, &
@@ -44,6 +45,25 @@ module milca_fermi_gas
         integer :: cached_nodes = 0
         logical :: initialized = .false.
     end type fermi_workspace_t
+
+    !> Candidate density equation and its mu derivative on the Gauss nodes
+    !> of work, for root_newton.
+    type, extends(scalar_root_derivative_t) :: density_equation_t
+        type(fermi_workspace_t), pointer :: work => null()
+        real(dp) :: theta = 0.0_dp, x = 0.0_dp
+        logical :: rel = .false.
+    contains
+        procedure :: evaluate => density_equation
+    end type density_equation_t
+
+    !> Moment integrands and their curvature bounds on one cell, for
+    !> composite_midpoint_batch.
+    type, extends(midpoint_batch_function_t) :: moment_cell_t
+        type(interval_t) :: theta, mu, x
+        logical :: rel = .false.
+    contains
+        procedure :: evaluate => moment_cell
+    end type moment_cell_t
 
     type :: fermi_state_t
         real(dp) :: theta = 0.0_dp, mu = 0.0_dp, pressure = 0.0_dp
@@ -163,7 +183,7 @@ contains
 
     subroutine solve_fermi_gas(work, theta, state, ok, certify, theta_interval, &
                                relativity, relativity_interval)
-        type(fermi_workspace_t), intent(inout) :: work
+        type(fermi_workspace_t), intent(inout), target :: work
         real(dp), intent(in) :: theta
         type(fermi_state_t), intent(out) :: state
         logical, intent(out) :: ok
@@ -180,6 +200,7 @@ contains
         type(fortnum_status_t) :: root_status
         integer :: j, k, maximum_cells, moments, expansion
         logical :: check, need_candidate, rel
+        type(density_equation_t) :: density_equation
 
         state = fermi_state_t()
         ok = .false.
@@ -221,6 +242,8 @@ contains
             work%cells = 64
             work%cached_relativity = x
         end if
+        density_equation%work => work
+        density_equation%theta = theta; density_equation%x = x; density_equation%rel = rel
         do
             call prepare_nodes(work, theta, radius, x)
             if (rel) then
@@ -228,7 +251,7 @@ contains
                 ! mu; extend the candidate lower bracket until the sign changes.
                 state%status = 'candidate-bracket-failed'
                 do expansion = 1, 64
-                    call density_equation(lower, f, unused_upper)
+                    call density_equation%evaluate(lower, f, unused_upper)
                     if (f < 0.0_dp) exit
                     if (expansion == 64 .or. .not. ieee_is_finite(f)) return
                     lower = lower - (abs(lower) + 4.0_dp*theta)
@@ -346,19 +369,23 @@ contains
             work%cells = 64
         end do
 
-    contains
+    end subroutine solve_fermi_gas
 
-        pure subroutine density_equation(candidate, value, derivative)
-            real(dp), intent(in) :: candidate
-            real(dp), intent(out) :: value, derivative
-            real(dp) :: occupation, i2, i2mu, sum2, sum_mu, next
-            integer :: node
+    pure subroutine density_equation(self, x, fx, dfx)
+        class(density_equation_t), intent(in) :: self
+        real(dp), intent(in) :: x
+        real(dp), intent(out) :: fx, dfx
+        real(dp) :: occupation, i2, i2mu, sum2, sum_mu, next
+        integer :: node
+        associate (work => self%work, theta => self%theta, candidate => x, &
+                   rel => self%rel)
             sum2 = 0.0_dp; sum_mu = 0.0_dp
             do node = 1, work%candidate_nodes
-                occupation = occupation_value(work%nodes(node), theta, candidate, x, rel)
+                occupation = occupation_value(work%nodes(node), theta, candidate, &
+                                              self%x, rel)
                 if (rel) then
                     call fermi_rel_density_integrand(work%nodes(node), &
-                        rel_root(work%nodes(node), x), theta, candidate, x, &
+                        rel_root(work%nodes(node), self%x), theta, candidate, self%x, &
                         occupation, i2, i2mu)
                 else
                     call fermi_density_integrand(work%nodes(node), theta, candidate, &
@@ -369,11 +396,10 @@ contains
                 call fermi_weighted_add(sum_mu, i2mu, work%weights(node), next)
                 sum_mu = next
             end do
-            call fermi_residual(sum2, value)
-            call fermi_scaled_tolerance(sum_mu, 3.0_dp, derivative)
-        end subroutine density_equation
-
-    end subroutine solve_fermi_gas
+            call fermi_residual(sum2, fx)
+            call fermi_scaled_tolerance(sum_mu, 3.0_dp, dfx)
+        end associate
+    end subroutine density_equation
 
     subroutine prepare_nodes(work, theta, radius, x)
         type(fermi_workspace_t), intent(inout) :: work
@@ -518,6 +544,9 @@ contains
         type(interval_t) :: tails(11), addition, next, s
         integer :: j
         logical :: positive
+        type(moment_cell_t) :: evaluate_cell
+        evaluate_cell%theta = theta; evaluate_cell%mu = mu; evaluate_cell%x = x
+        evaluate_cell%rel = rel
         call composite_midpoint_batch(evaluate_cell, edges, integral, ok)
         if (.not. ok) return
         if (rel) then
@@ -555,19 +584,21 @@ contains
             end if
         end do
 
-    contains
+    end subroutine verified_moments
 
-        subroutine evaluate_cell(cell, midpoint, value, curvature, callback_ok)
-            type(interval_t), intent(in) :: cell, midpoint
-            type(interval_t), intent(out) :: value(:), curvature(:)
-            logical, intent(out) :: callback_ok
-            type(interval_t) :: midpoint_f, cell_f, raw(11), unused, s_mid, s_cell
-            integer :: component
+    subroutine moment_cell(self, cell, midpoint, value, curvature, ok)
+        class(moment_cell_t), intent(in) :: self
+        type(interval_t), intent(in) :: cell, midpoint
+        type(interval_t), intent(out) :: value(:), curvature(:)
+        logical, intent(out) :: ok
+        type(interval_t) :: midpoint_f, cell_f, raw(11), unused, s_mid, s_cell
+        integer :: component
+        associate (theta => self%theta, mu => self%mu, x => self%x, rel => self%rel)
             call occupation_packet(midpoint, theta, mu, x, rel, midpoint_f, &
-                                   callback_ok)
-            if (.not. callback_ok) return
-            call occupation_packet(cell, theta, mu, x, rel, cell_f, callback_ok)
-            if (.not. callback_ok) return
+                                   ok)
+            if (.not. ok) return
+            call occupation_packet(cell, theta, mu, x, rel, cell_f, ok)
+            if (.not. ok) return
             if (rel) then
                 call fermi_rel_root_interval(midpoint, x, s_mid)
                 call fermi_rel_root_interval(cell, x, s_cell)
@@ -600,18 +631,17 @@ contains
             end if
             do component = 1, size(value)
                 if (.not. finite_interval(value(component))) then
-                    callback_ok = .false.
+                    ok = .false.
                     return
                 end if
                 if (.not. finite_interval(raw(component))) then
-                    callback_ok = .false.
+                    ok = .false.
                     return
                 end if
                 curvature(component) = interval(0.0_dp, mag(raw(component)))
             end do
-        end subroutine evaluate_cell
-
-    end subroutine verified_moments
+        end associate
+    end subroutine moment_cell
 
     pure subroutine enclosed_eos(mu, integral, rel, value, gradient, ok)
         type(interval_t), intent(in) :: mu, integral(11)
