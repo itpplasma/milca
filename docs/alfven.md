@@ -148,11 +148,75 @@ the NEO-2 convention that NEO-RT and the NTV kernel of
 left-handed chart around (`phi -> -phi`), so its co-passing orbits are
 NEO-RT's counter-passing ones and the torque changes sign.
 
+## Fast-ion drive of a shear-Alfven mode (stage A2 at omega_A)
+
+In this section the mode of (6) is written with `N = -n` as
+`phi = Re sum_a f_a(s) e^{i(m_a theta + N phi_B) - i omega t}`, `f_a` the
+components of the eigenvector `x`, and `v_d` is the magnetic drift of the
+guiding centre. With `E_par = 0`, `A_par = b.grad(phi)/(i omega)`. Along an
+unperturbed orbit `d phi/dt = -i omega phi + v_par b.grad(phi) + v_d.grad(phi)`,
+so that
+
+```
+delta H = Z e (phi - v_par A_par) = Z e (v_d.grad(phi) - d phi/dt)/(i omega).              (13)
+```
+
+At resonance the total derivative has no harmonic, and the orbit harmonics
+(10) are those of `Z e v_d.grad(phi)/(i omega)`. At zero orbit width the
+drift is that of the White-Chance equations of
+[boozer_orbit.f90](../src/equilibrium/boozer_orbit.f90) for vanishing
+parallel gyroradius, per `m v^2/(2 Z e)` with `D = G + iota I`:
+
+```
+s_dot = -(2 - eta B) G dB/dtheta/(B psi' D),
+theta_dot_d = ((2 - eta B) G dB/ds/B - 2 (1 - eta B) dG/ds)/(psi' D),                       (14)
+phi_dot_d = (2 (1 - eta B) dI/ds - (2 - eta B) I dB/ds/B)/(psi' D).
+```
+
+`phi_dot_d - q theta_dot_d` is (9) without its secular `G dq/ds` term. In (10)
+the factor `(m v^2/2)(2 - eta B) dB_n/B` is replaced by
+
+```
+delta H_N/(m v^2/2) = sum_a (s_dot df_a/ds + i (m_a theta_dot_d + N phi_dot_d) f_a) e^{i m_a theta}/(i omega).   (15)
+```
+
+In the frame rotating with `omega/N` the mode is static. The resonance (11)
+and the torque (12) then hold with
+
+```
+Omega_tE -> Omega_tE - omega/N  (in R and in Phi' of A1),   P = (omega/N) T,                (16)
+W = (1/2) int rho |grad phi|^2/B^2 dV = (2 pi)^2 x^H M x/(2 mu0),   gamma = -P/(2 W).       (17)
+```
+
+`T` is the torque (12) on the fast ions integrated over `s`, `P` the power
+they receive and `W` the time-averaged energy of the wave, kinetic and
+magnetic. `M` holds angle averages (`ca`, `cm` of
+[alfven_global.f90](../src/mhd/alfven_global.f90)), hence `(2 pi)^2`. The
+eigenvector serves both propagations `(N, +omega)` and `(N, -omega)`. Only the
+one along the fast-ion diamagnetic drift is driven. `tae_drive INPUT`
+([tae_drive.f90](../app/tae_drive.f90)) takes the propagation from the sign
+of its target frequency `f_target`, solves for the mode, evaluates `f_a` and
+`df_a/ds` on Gauss-Legendre surfaces and prints `W`, `dP/ds` per orbit class,
+`P` and `gamma`.
+
+| check | case | result |
+|---|---|---|
+| weak ripple | `B = B0 (1 - eps0 s cos theta)`, deeply passing orbit, one harmonic | `|H_{m+-1}|/(m v^2/2) = |eps0 m f -+ eps0 s df/ds|/(|psi'| omega)` to 3e-4 (CTest `orbit_spectrum_limits`) |
+| ITPA-EP TAE [6], resolution | Maxwellian deuterons, `T_f = 400 keV`, the published density profile | `gamma = 8.655e4 1/s`, changing by 0.9 % from 24 to 48 surfaces and by less than 3e-4 with the `mb` range, `u_max` and the tolerance |
+| ITPA-EP TAE [6], zero orbit width | `T_f = 25 ... 800 keV` | against CAS3D-K's zero-orbit-width line, digitized from [6, fig. 1a]: -22 % at 150 keV, -8 % at 200 keV, +2 % at 250 keV, +10 % at 300 keV, +16 % at 346 keV |
+
+In the ITPA input the driven propagation has `f_target < 0`. CAS3D-K's mode
+carries the background pressure gradient and its frequency is 4.01e5 rad/s. With that frequency
+instead of MILCA's 4.127e5 rad/s, `gamma` moves by 4 to 6 %. The remaining
+difference lies in the mode and is not resolved here. Inputs, the scan and
+the figure are in the benchmark data repository (`benchmarks/alfven/itpa/tae_drive`).
+
 ## Next
 
-Stage A2 at `omega = omega_A`: `H_mb` of the eigenmode fields of the ITPA TAE
-on finite-width orbits ([boozer_orbit.f90](../src/equilibrium/boozer_orbit.f90)),
-`delta W_k`, `omega_r` and `gamma`.
+Finite orbit width: (13) along exact orbits of
+[boozer_orbit.f90](../src/equilibrium/boozer_orbit.f90) in the invariants
+`(E, mu, p_phi)`, against the perturbative and hybrid codes of [6, fig. 1a],
+then finite Larmor radius [6, fig. 1b].
 
 ## Sources
 
