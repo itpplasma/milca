@@ -220,15 +220,19 @@ function(milca_layers_finalize)
         endforeach()
     endif()
     include(${CMAKE_SOURCE_DIR}/cmake/milca_test_labels.cmake)
-    # The mhd library and the built executables of the mhd tests need no heap
-    # trampoline runtime (#725).
+    # These libraries and the built executables of their class's tests need no
+    # heap trampoline runtime (#725).
     if(NOT MILCA_OPERATIONS_TREE AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
-        add_test(NAME mhd_without_trampolines
-            COMMAND ${CMAKE_COMMAND} -DFILES=$<TARGET_FILE:milca_mhd> -DLABEL=mhd
-                -DCTEST=${CMAKE_CTEST_COMMAND} -DBUILD_DIR=${CMAKE_BINARY_DIR}
-                -DNM=${CMAKE_NM} -DREADELF=${CMAKE_READELF}
-                -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_operations_library.cmake)
-        milca_test_labels(mhd_without_trampolines fast CLASSES mhd TARGETS milca_mhd)
+        foreach(class mhd quantum)
+            add_test(NAME ${class}_without_trampolines
+                COMMAND ${CMAKE_COMMAND} -DFILES=$<TARGET_FILE:milca_${class}>
+                    -DLABEL=${class} -DCTEST=${CMAKE_CTEST_COMMAND}
+                    -DBUILD_DIR=${CMAKE_BINARY_DIR}
+                    -DNM=${CMAKE_NM} -DREADELF=${CMAKE_READELF}
+                    -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_operations_library.cmake)
+            milca_test_labels(${class}_without_trampolines fast CLASSES ${class}
+                TARGETS milca_${class})
+        endforeach()
     endif()
     foreach(class IN LISTS MILCA_TEST_CLASSES)
         get_property(check_targets GLOBAL PROPERTY MILCA_CHECK_TARGETS_${class})

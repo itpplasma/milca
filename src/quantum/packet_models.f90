@@ -33,6 +33,7 @@ module milca_packet_models
                                    gaussian_value, gaussian_norm2
     use milca_packet_models_leaves
     use milca_coulomb_encounter, only: encounter_t, encounter_state, encounter_project, &
+                                       encounter_field_t, &
                                        encounter_angular_bins, encounter_norm, in_sector, &
                                        SECTOR_PRODUCT, SECTOR_SINGLET, SECTOR_TRIPLET
     use milca_radial_dvr, only: radial_band_hamiltonian, radial_band_matvec
@@ -105,6 +106,14 @@ module milca_packet_models
         integer :: model = MODEL_M3
         real(dp) :: hbar = 1, mu = 1, m = 1, g = 0, kap = 0
     end type canonical_t
+
+    !> Packet sum and its rate of change, psi(:, 1:2), for packet_project.
+    type, extends(encounter_field_t) :: packet_sum_field_t
+        type(gaussian_t), allocatable :: g(:), rate(:)
+        logical, allocatable :: used(:)
+    contains
+        procedure :: evaluate => packet_sum_field
+    end type packet_sum_field_t
 
     interface
         subroutine dsyev(jobz, uplo, n, a, lda, w, work, lwork, info)
@@ -716,6 +725,7 @@ contains
         type(gaussian_t), intent(in) :: g(:), rate(:)
         complex(dp), allocatable, intent(out) :: a(:, :, :), adot(:, :, :)
         complex(dp), allocatable :: a4(:, :, :, :)
+        type(packet_sum_field_t) :: field
         real(dp) :: amax, ext
         integer :: k, nph
         logical :: used(size(g))
@@ -727,35 +737,37 @@ contains
             amax = max(amax, abs(2*g(k)%alpha*g(k)%q(1) + iu*g(k)%kappa(1))*ext)
         end do
         nph = 2*(enc%mmax + ceiling(amax + 6*sqrt(amax)) + 8)
+        field%g = g; field%rate = rate; field%used = used
         call encounter_project(enc, enc%lmax, enc%mmax, nph, 2, field, a4)
         allocate (a(enc%mesh%n, 0:enc%mmax, 0:enc%lmax), &
                   adot(enc%mesh%n, 0:enc%mmax, 0:enc%lmax))
         a = a4(:, :, :, 1); adot = a4(:, :, :, 2)
-    contains
-        subroutine field(rr, x, y, z, psi, active)
-            real(dp), intent(in) :: rr, x(:), y(:), z(:)
-            complex(dp), intent(out) :: psi(:, :)
-            logical, intent(out) :: active
-            complex(dp) :: v(size(x)), lin(size(x))
-            real(dp) :: ux(size(x)), uz(size(x))
-            integer :: j
-            active = .false.
-            psi = 0
-            do j = 1, size(g)
-                if (.not. used(j)) cycle
-                if ((rr - sqrt(sum(g(j)%q**2)))**2*real(g(j)%alpha) > 45) cycle
-                active = .true.
-                v = gaussian_value(g(j), x, y, z)
-                ux = x - g(j)%q(1); uz = z - g(j)%q(2)
-                lin = -rate(j)%alpha*(ux**2 + y**2 + uz**2) &
-                      + 2*g(j)%alpha*(ux*rate(j)%q(1) + uz*rate(j)%q(2)) &
-                      + iu*(rate(j)%kappa(1)*ux + rate(j)%kappa(2)*uz) &
-                      - iu*(g(j)%kappa(1)*rate(j)%q(1) + g(j)%kappa(2)*rate(j)%q(2))
-                psi(:, 1) = psi(:, 1) + g(j)%d*v
-                psi(:, 2) = psi(:, 2) + (rate(j)%d + g(j)%d*lin)*v
-            end do
-        end subroutine field
     end subroutine packet_project
+
+    subroutine packet_sum_field(self, rr, x, y, z, psi, active)
+        class(packet_sum_field_t), intent(in) :: self
+        real(dp), intent(in) :: rr, x(:), y(:), z(:)
+        complex(dp), intent(out) :: psi(:, :)
+        logical, intent(out) :: active
+        complex(dp) :: v(size(x)), lin(size(x))
+        real(dp) :: ux(size(x)), uz(size(x))
+        integer :: j
+        active = .false.
+        psi = 0
+        do j = 1, size(self%g)
+            if (.not. self%used(j)) cycle
+            if ((rr - sqrt(sum(self%g(j)%q**2)))**2*real(self%g(j)%alpha) > 45) cycle
+            active = .true.
+            v = gaussian_value(self%g(j), x, y, z)
+            ux = x - self%g(j)%q(1); uz = z - self%g(j)%q(2)
+            lin = -self%rate(j)%alpha*(ux**2 + y**2 + uz**2) &
+                  + 2*self%g(j)%alpha*(ux*self%rate(j)%q(1) + uz*self%rate(j)%q(2)) &
+                  + iu*(self%rate(j)%kappa(1)*ux + self%rate(j)%kappa(2)*uz) &
+                  - iu*(self%g(j)%kappa(1)*self%rate(j)%q(1) + self%g(j)%kappa(2)*self%rate(j)%q(2))
+            psi(:, 1) = psi(:, 1) + self%g(j)%d*v
+            psi(:, 2) = psi(:, 2) + (self%rate(j)%d + self%g(j)%d*lin)*v
+        end do
+    end subroutine packet_sum_field
 
     ! Errors, residuals and the Duhamel estimator of a model trajectory against
     ! the Q1 reference in the model's sector (sector-normalized reference).

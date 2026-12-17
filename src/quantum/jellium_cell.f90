@@ -11,7 +11,7 @@ module milca_jellium_cell
     use, intrinsic :: iso_fortran_env, only: dp => real64, i64 => int64
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
     use fortnum_interval, only: interval_t, ipoint, operator(/), operator(-)
-    use fortnum_krylov, only: real_gmres_operator, KRYLOV_OK
+    use fortnum_krylov, only: real_gmres, real_linear_operator_t, KRYLOV_OK
     use fortnum_symmetric_eigen, only: block_lanczos_lowest
     use fortnum_ode_cash_karp, only: cash_karp_step
     use fortnum_ode_residual_certificate, only: certify_linear_trajectory
@@ -64,6 +64,38 @@ module milca_jellium_cell
         integer, allocatable :: sector_of(:)
         integer(i64), allocatable :: offset(:)
         real(dp), allocatable :: energy(:), residual(:), flat(:)
+    end type
+
+    !> H x on one sector basis; ok collects the status of every product.
+    type, extends(real_linear_operator_t) :: sector_operator_t
+        type(fock_hamiltonian_t), pointer :: model => null()
+        type(fock_basis_t), pointer :: basis => null()
+        real(dp), allocatable :: zero(:), scratch(:)
+        logical :: ok = .true.
+    contains
+        procedure :: apply => sector_apply
+    end type
+
+    !> P (H - shift) P v, with P the projector off `project` if projected.
+    type, extends(sector_operator_t) :: shifted_operator_t
+        real(dp) :: shift = 0
+        real(dp), allocatable :: w(:), project(:)
+        logical :: projected = .false.
+    contains
+        procedure :: apply => shifted_apply
+    end type
+
+    !> State of the kick evolution dx/dt = (H x_i, -H x_r)/hbar on the union
+    !> basis, passed as the ctx of the ODE and certificate callbacks.
+    type :: kick_context_t
+        type(fock_hamiltonian_t), pointer :: model => null()
+        type(fock_basis_t), pointer :: basis => null()
+        real(dp) :: hbar = 0
+        integer :: du = 0
+        real(dp), pointer :: hr(:) => null(), hi(:) => null()
+        type(interval_t), pointer :: xr(:) => null(), xi(:) => null()
+        type(interval_t), pointer :: yr(:) => null(), yi(:) => null()
+        logical, pointer :: ok => null()
     end type
 contains
     !> Integer mode vectors with |n|^2 <= cutoff ('spherical') or
@@ -351,13 +383,14 @@ contains
     !> matrix-free coupled action (block 8, full reorthogonalization).
     subroutine jellium_lowest(model, basis, nev, values, vectors, residuals, ok, &
                               iterations)
-        type(fock_hamiltonian_t), intent(in) :: model
-        type(fock_basis_t), intent(in) :: basis
+        type(fock_hamiltonian_t), intent(in), target :: model
+        type(fock_basis_t), intent(in), target :: basis
         integer, intent(in) :: nev
         real(dp), intent(out) :: values(:), vectors(:, :), residuals(:)
         logical, intent(out) :: ok
         integer, intent(out) :: iterations
-        real(dp), allocatable :: start(:, :), zero(:), scratch(:)
+        real(dp), allocatable :: start(:, :)
+        type(sector_operator_t) :: apply
         integer :: m, n, d, p, b, i, j, info, kmax, used
         integer(i64) :: bytes
         logical :: apply_ok
@@ -366,14 +399,14 @@ contains
         call fock_basis_info(basis, m, n, d, p, bytes, apply_ok)
         if (.not. apply_ok .or. nev < 1 .or. nev > d) return
         b = min(8, d)
-        allocate (start(d, b), zero(d), scratch(d))
-        zero = 0
+        allocate (start(d, b), apply%zero(d), apply%scratch(d))
+        apply%zero = 0
+        apply%model => model; apply%basis => basis
         do j = 1, b
             do i = 1, d
                 start(i, j) = cos(0.731_dp*i*j + 0.37_dp*j) + 0.01_dp*j
             end do
         end do
-        apply_ok = .true.
         ! Without restarts, a nonconverged basis is retried from the same start
         ! with a larger (eventually complete) Krylov space.
         kmax = min(d, max(160, 24*nev))
@@ -384,15 +417,17 @@ contains
             if (info == KRYLOV_OK .or. kmax == d) exit
             kmax = min(d, 3*kmax)
         end do
-        ok = info == KRYLOV_OK .and. apply_ok
-    contains
-        subroutine apply(x, y)
-            real(dp), intent(in) :: x(:)
-            real(dp), intent(out) :: y(:)
-            logical :: step_ok
-            call fock_matvec(model, basis, x, zero, y, scratch, step_ok)
-            apply_ok = apply_ok .and. step_ok
-        end subroutine
+        ok = info == KRYLOV_OK .and. apply%ok
+    end subroutine
+
+    subroutine sector_apply(self, input, output)
+        class(sector_operator_t), intent(inout) :: self
+        real(dp), intent(in) :: input(:)
+        real(dp), intent(out) :: output(:)
+        logical :: step_ok
+        call fock_matvec(self%model, self%basis, input, self%zero, output, self%scratch, &
+                         step_ok)
+        self%ok = self%ok .and. step_ok
     end subroutine
 
     !> Lowest min(nev, d) states of every (nup, K) sector for nup = 0..N.
@@ -703,38 +738,42 @@ contains
     !> Solve P (H - shift) P x = P rhs by restarted GMRES on the coupled action
     !> (P projects out `project` when present). x starts at zero.
     subroutine shifted_solve(model, basis, shift, rhs, x, ok, iterations, project)
-        type(fock_hamiltonian_t), intent(in) :: model
-        type(fock_basis_t), intent(in) :: basis
+        type(fock_hamiltonian_t), intent(in), target :: model
+        type(fock_basis_t), intent(in), target :: basis
         real(dp), intent(in) :: shift, rhs(:)
         real(dp), intent(out) :: x(:)
         logical, intent(out) :: ok
         integer, intent(out) :: iterations
         real(dp), intent(in), optional :: project(:)
-        real(dp), allocatable :: zero(:), scratch(:), b(:), w(:)
+        real(dp), allocatable :: b(:)
+        type(shifted_operator_t) :: apply
         real(dp) :: residual
         integer :: info
-        logical :: apply_ok
 
-        allocate (zero(size(rhs)), scratch(size(rhs)), b(size(rhs)), w(size(rhs)))
-        zero = 0; x = 0; b = rhs
+        allocate (apply%zero(size(rhs)), apply%scratch(size(rhs)), b(size(rhs)), &
+                  apply%w(size(rhs)))
+        apply%zero = 0; x = 0; b = rhs
         if (present(project)) b = b - dot_product(project, b)*project
-        apply_ok = .true.
-        call real_gmres_operator(apply, b, x, 1.0e-11_dp, 4000, 120, info, &
-                                 iterations, residual)
+        apply%model => model; apply%basis => basis; apply%shift = shift
+        apply%projected = present(project)
+        if (present(project)) apply%project = project
+        call real_gmres(apply, b, x, 1.0e-11_dp, 4000, 120, info, iterations, residual)
         if (present(project)) x = x - dot_product(project, x)*project
-        ok = info == KRYLOV_OK .and. apply_ok
-    contains
-        subroutine apply(v, y)
-            real(dp), intent(in) :: v(:)
-            real(dp), intent(out) :: y(:)
-            logical :: step_ok
-            w = v
-            if (present(project)) w = w - dot_product(project, w)*project
-            call fock_matvec(model, basis, w, zero, y, scratch, step_ok)
-            apply_ok = apply_ok .and. step_ok
-            y = y - shift*w
-            if (present(project)) y = y - dot_product(project, y)*project
-        end subroutine
+        ok = info == KRYLOV_OK .and. apply%ok
+    end subroutine
+
+    subroutine shifted_apply(self, input, output)
+        class(shifted_operator_t), intent(inout) :: self
+        real(dp), intent(in) :: input(:)
+        real(dp), intent(out) :: output(:)
+        logical :: step_ok
+        self%w = input
+        if (self%projected) self%w = self%w - dot_product(self%project, self%w)*self%project
+        call fock_matvec(self%model, self%basis, self%w, self%zero, output, self%scratch, &
+                         step_ok)
+        self%ok = self%ok .and. step_ok
+        output = output - self%shift*self%w
+        if (self%projected) output = output - dot_product(self%project, output)*self%project
     end subroutine
 
     !> Isothermal static density response per volume of the ensemble,
@@ -923,7 +962,7 @@ contains
                                       times, response, band, ok, union_dim, &
                                       candidate_seconds, certificate_seconds)
         type(jellium_cell_t), intent(in) :: cell
-        type(fock_hamiltonian_t), intent(in) :: model
+        type(fock_hamiltonian_t), intent(in), target :: model
         type(jellium_sector_t), intent(in) :: sector
         real(dp), intent(in) :: psi0(:), e0, dt
         integer, intent(in) :: q(3), steps
@@ -931,15 +970,18 @@ contains
         logical, intent(out) :: ok
         integer, intent(out) :: union_dim
         real(dp), intent(out) :: candidate_seconds, certificate_seconds
-        type(jellium_sector_t) :: union
+        type(jellium_sector_t), target :: union
         type(fock_hamiltonian_t) :: density
         type(fortnum_status_t) :: status
+        type(kick_context_t) :: ctx
         real(dp), allocatable :: phi(:), phi_im(:), zero(:), y(:, :), f(:, :)
-        real(dp), allocatable :: stage(:, :), residual(:), radius(:), hr(:), hi(:)
-        type(interval_t), allocatable :: c(:, :), w(:, :), xr(:), xi(:), yr(:), yi(:)
+        real(dp), allocatable :: stage(:, :), residual(:), radius(:)
+        real(dp), allocatable, target :: hr(:), hi(:)
+        type(interval_t), allocatable :: c(:, :), w(:, :)
+        type(interval_t), allocatable, target :: xr(:), xi(:), yr(:), yi(:)
         real(dp) :: t0, t1, norm0, cr, ci
         integer :: ks(3, 2), du, k, nfev
-        logical :: apply_ok
+        logical, target :: apply_ok
 
         ok = .false.; union_dim = 0; candidate_seconds = 0; certificate_seconds = 0
         times = 0; response = 0; band = huge(1.0_dp)
@@ -963,22 +1005,25 @@ contains
             times(k) = k*dt
         end do
         apply_ok = .true.
+        ctx%model => model; ctx%basis => union%basis; ctx%hbar = cell%hbar; ctx%du = du
+        ctx%hr => hr; ctx%hi => hi; ctx%xr => xr; ctx%xi => xi; ctx%yr => yr; ctx%yi => yi
+        ctx%ok => apply_ok
         call cpu_time(t0)
-        call rhs(0.0_dp, y(:, 0), f(:, 0))
+        call kick_step(ctx, 0.0_dp, y(:, 0), f(:, 0))
         nfev = 0
         do k = 1, steps
-            call cash_karp_step(rhs, times(k - 1), y(:, k - 1), dt, .false., &
+            call cash_karp_step(kick_rhs, times(k - 1), y(:, k - 1), dt, .false., &
                 stage(:, 1), stage(:, 2), stage(:, 3), stage(:, 4), stage(:, 5), &
-                stage(:, 6), stage(:, 7), stage(:, 8), stage(:, 9), nfev)
+                stage(:, 6), stage(:, 7), stage(:, 8), stage(:, 9), nfev, ctx)
             y(:, k) = stage(:, 8)
-            call rhs(times(k), y(:, k), f(:, k))
+            call kick_step(ctx, times(k), y(:, k), f(:, k))
         end do
         call cpu_time(t1)
         candidate_seconds = t1 - t0
         if (.not. apply_ok) return
         call cpu_time(t0)
-        call certify_linear_trajectory(action, times, y, f, ipoint(0.0_dp), 0.0_dp, &
-                                       c, w, residual, radius, status)
+        call certify_linear_trajectory(kick_action, times, y, f, ipoint(0.0_dp), 0.0_dp, &
+                                       c, w, residual, radius, status, ctx)
         call cpu_time(t1)
         certificate_seconds = t1 - t0
         if (status%code /= FORTNUM_OK) return
@@ -988,30 +1033,50 @@ contains
             band(k) = 2*norm0*radius(k)
         end do
         ok = .true.
-    contains
-        subroutine rhs(t, x, dxdt, ctx)
-            real(dp), intent(in) :: t, x(:)
-            real(dp), intent(out) :: dxdt(:)
-            class(*), intent(in), optional :: ctx
-            logical :: step_ok
-            call fock_matvec(model, union%basis, x(1:du), x(du + 1:), hr, hi, step_ok)
-            apply_ok = apply_ok .and. step_ok .and. ieee_is_finite(t)
-            dxdt(1:du) = hi/cell%hbar; dxdt(du + 1:) = -hr/cell%hbar
-        end subroutine
-        subroutine action(x, ax, action_ok, ctx)
-            type(interval_t), intent(in) :: x(:)
-            type(interval_t), intent(out) :: ax(:)
-            logical, intent(out) :: action_ok
-            class(*), intent(in), optional :: ctx
-            integer :: i
-            xr = x(1:du); xi = x(du + 1:)
-            call fock_matvec_between_interval(model, union%basis, union%basis, &
-                                              xr, xi, yr, yi, action_ok)
+    end subroutine
+
+    ! No intent on ctx: the step reports through ctx%ok, and the direct
+    ! calls of jellium_kick_evolution must see that.
+    subroutine kick_step(ctx, t, x, dxdt)
+        type(kick_context_t) :: ctx
+        real(dp), intent(in) :: t, x(:)
+        real(dp), intent(out) :: dxdt(:)
+        logical :: step_ok
+        integer :: du
+        du = ctx%du
+        call fock_matvec(ctx%model, ctx%basis, x(1:du), x(du + 1:), ctx%hr, ctx%hi, step_ok)
+        ctx%ok = ctx%ok .and. step_ok .and. ieee_is_finite(t)
+        dxdt(1:du) = ctx%hi/ctx%hbar; dxdt(du + 1:) = -ctx%hr/ctx%hbar
+    end subroutine
+
+    subroutine kick_rhs(t, x, dxdt, ctx)
+        real(dp), intent(in) :: t, x(:)
+        real(dp), intent(out) :: dxdt(:)
+        class(*), intent(in), optional :: ctx
+        select type (ctx)
+        type is (kick_context_t)
+            call kick_step(ctx, t, x, dxdt)
+        end select
+    end subroutine
+
+    subroutine kick_action(x, ax, action_ok, ctx)
+        type(interval_t), intent(in) :: x(:)
+        type(interval_t), intent(out) :: ax(:)
+        logical, intent(out) :: action_ok
+        class(*), intent(in), optional :: ctx
+        integer :: i, du
+        action_ok = .false.
+        select type (ctx)
+        type is (kick_context_t)
+            du = ctx%du
+            ctx%xr = x(1:du); ctx%xi = x(du + 1:)
+            call fock_matvec_between_interval(ctx%model, ctx%basis, ctx%basis, &
+                                              ctx%xr, ctx%xi, ctx%yr, ctx%yi, action_ok)
             do i = 1, du
-                ax(i) = yi(i)/ipoint(cell%hbar)
-                ax(du + i) = (ipoint(0.0_dp) - yr(i))/ipoint(cell%hbar)
+                ax(i) = ctx%yi(i)/ipoint(ctx%hbar)
+                ax(du + i) = (ipoint(0.0_dp) - ctx%yr(i))/ipoint(ctx%hbar)
             end do
-        end subroutine
+        end select
     end subroutine
 
     !> Equation-level coupling derivative of a nondegenerate eigenstate:

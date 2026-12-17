@@ -31,7 +31,7 @@ module milca_coulomb_encounter
     public :: encounter_wall_probability, encounter_state_error
     public :: encounter_bin_jvp, encounter_bin_vjp, encounter_bin_full
     public :: encounter_evaluate_packet, encounter_classical_ensemble
-    public :: in_sector, encounter_points, encounter_project, encounter_field
+    public :: in_sector, encounter_points, encounter_project, encounter_field_t
     integer, parameter, public :: SECTOR_PRODUCT = 0, SECTOR_SINGLET = 1, &
                                   SECTOR_TRIPLET = 2
 
@@ -86,9 +86,22 @@ module milca_coulomb_encounter
         type(encounter_ledger_t) :: ledger
         logical :: ready = .false.
     end type encounter_t
+    !> Fields psi(:, f) at the points of one radial shell rr, for
+    !> encounter_project; active = .false. skips the shell.
+    type, abstract :: encounter_field_t
+    contains
+        procedure(encounter_field), deferred :: evaluate
+    end type encounter_field_t
+    type, extends(encounter_field_t) :: packet_field_t
+        type(encounter_config_t) :: cfg
+        real(dp) :: d = 0, db = 0, dsigma = 0
+    contains
+        procedure :: evaluate => packet_field
+    end type packet_field_t
     abstract interface
-        subroutine encounter_field(rr, x, y, z, psi, active)
-            import :: dp
+        subroutine encounter_field(self, rr, x, y, z, psi, active)
+            import :: dp, encounter_field_t
+            class(encounter_field_t), intent(in) :: self
             real(dp), intent(in) :: rr, x(:), y(:), z(:)
             complex(dp), intent(out) :: psi(:, :)
             logical, intent(out) :: active
@@ -284,24 +297,27 @@ contains
         real(dp), intent(in) :: db, dsigma
         complex(dp), allocatable, intent(out) :: a(:, :, :)
         complex(dp), allocatable :: a4(:, :, :, :)
+        type(packet_field_t) :: field
         real(dp) :: d, amax
         integer :: nph
         d = sqrt(enc%cfg%b**2 + enc%cfg%z0**2)
         amax = abs(enc%cfg%b)*(d + 12*enc%cfg%sigma)/(2*enc%cfg%sigma**2)
         nph = 2*(mest + ceiling(amax + 6*sqrt(amax)) + 8)
-        call encounter_project(enc, lest, mest, nph, 1, packet_field, a4)
+        field%cfg = enc%cfg; field%d = d; field%db = db; field%dsigma = dsigma
+        call encounter_project(enc, lest, mest, nph, 1, field, a4)
         allocate (a(enc%mesh%n, 0:mest, 0:lest))
         a = a4(:, :, :, 1)
-    contains
-        subroutine packet_field(rr, x, y, z, psi, active)
-            real(dp), intent(in) :: rr, x(:), y(:), z(:)
-            complex(dp), intent(out) :: psi(:, :)
-            logical, intent(out) :: active
-            active = abs(rr - d) <= 13*enc%cfg%sigma
-            if (active) call encounter_evaluate_packet(enc%cfg, x, y, z, db, dsigma, &
-                                                       psi(:, 1))
-        end subroutine packet_field
     end subroutine project_packet
+
+    subroutine packet_field(self, rr, x, y, z, psi, active)
+        class(packet_field_t), intent(in) :: self
+        real(dp), intent(in) :: rr, x(:), y(:), z(:)
+        complex(dp), intent(out) :: psi(:, :)
+        logical, intent(out) :: active
+        active = abs(rr - self%d) <= 13*self%cfg%sigma
+        if (active) call encounter_evaluate_packet(self%cfg, x, y, z, self%db, &
+                                                   self%dsigma, psi(:, 1))
+    end subroutine packet_field
 
     ! Generic projection of nf fields psi(r) (even in y) onto the partial-wave
     ! DVR basis: a(i,m,l,f) = r_i sqrt(w_i) int Y_lm psi_f dOmega with lest + 16
@@ -311,7 +327,7 @@ contains
     subroutine encounter_project(enc, lest, mest, nph, nf, field, a)
         type(encounter_t), intent(in) :: enc
         integer, intent(in) :: lest, mest, nph, nf
-        procedure(encounter_field) :: field
+        class(encounter_field_t), intent(in) :: field
         complex(dp), allocatable, intent(out) :: a(:, :, :, :)
         real(dp), allocatable :: xt(:), wt(:), plm(:, :, :), cphi(:, :), phi(:)
         real(dp), allocatable :: x(:), y(:), z(:)
@@ -345,7 +361,7 @@ contains
                                       z(p))
                 end do
             end do
-            call field(rr, x, y, z, psi, active)
+            call field%evaluate(rr, x, y, z, psi, active)
             if (.not. active) cycle
             scale = rr*sqrt(enc%mesh%w(i))
             do f = 1, nf

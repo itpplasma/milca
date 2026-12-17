@@ -50,6 +50,32 @@ module milca_screening_hierarchy
         real(dp) :: value = 0.0_dp, tail = 0.0_dp, indicator = 0.0_dp
     end type
 
+    !> Integrand f(r) of graded_sum.
+    type, abstract :: radial_integrand_t
+    contains
+        procedure(radial_integrand), deferred :: at
+    end type
+    abstract interface
+        real(dp) function radial_integrand(self, r) result(value)
+            import :: dp, radial_integrand_t
+            class(radial_integrand_t), intent(in) :: self
+            real(dp), intent(in) :: r
+        end function
+    end interface
+    !> Momentum route of lindhard_momentum at x.
+    type, extends(radial_integrand_t) :: momentum_integrand_t
+        real(dp) :: x = 0.0_dp, theta = 0.0_dp, mu = 0.0_dp
+        logical :: zero_temperature = .true.
+    contains
+        procedure :: at => momentum_integrand
+    end type
+    !> Maldague route of lindhard_maldague at x.
+    type, extends(radial_integrand_t) :: maldague_integrand_t
+        real(dp) :: x = 0.0_dp, theta = 0.0_dp, mu = 0.0_dp
+    contains
+        procedure :: at => maldague_integrand
+    end type
+
     !> Composite q rule for Fourier inversion with G tabulated on its nodes.
     type :: screening_q_table_t
         real(dp), allocatable :: ql(:), wl(:), gl(:), qh(:), wh(:), gh(:)
@@ -175,6 +201,9 @@ contains
         type(screening_value_t) :: res
         real(dp) :: radius, h, q(2)
         type(interval_t) :: bound
+        type(momentum_integrand_t) :: integrand
+        integrand%x = x; integrand%theta = state%theta; integrand%mu = state%mu
+        integrand%zero_temperature = state%zero_temperature
         if (state%zero_temperature) then
             radius = 1.0_dp
             h = 0.05_dp
@@ -194,21 +223,22 @@ contains
         end if
         res%value = q(2)
         res%indicator = abs(q(2) - q(1))
-    contains
-        real(dp) function integrand(r) result(value)
-            real(dp), intent(in) :: r
-            real(dp) :: f
-            if (state%zero_temperature) then
-                f = 1.0_dp
-            else
-                f = occupation(r, state%theta, state%mu)
-            end if
-            if (r < x) then
-                call screening_momentum_below(r, x, f, value)
-            else
-                call screening_momentum_above(r, x, f, value)
-            end if
-        end function
+    end function
+
+    real(dp) function momentum_integrand(self, r) result(value)
+        class(momentum_integrand_t), intent(in) :: self
+        real(dp), intent(in) :: r
+        real(dp) :: f
+        if (self%zero_temperature) then
+            f = 1.0_dp
+        else
+            f = occupation(r, self%theta, self%mu)
+        end if
+        if (r < self%x) then
+            call screening_momentum_below(r, self%x, f, value)
+        else
+            call screening_momentum_above(r, self%x, f, value)
+        end if
     end function
 
     !> Route B (Maldague): G = integral w(e) sqrt(e) F(x/sqrt(e)) de over the
@@ -220,9 +250,11 @@ contains
         real(dp) :: smax, h, q(2), start, finish
         real(dp), intent(inout), optional :: estimator_seconds, certificate_seconds
         type(interval_t) :: bound
+        type(maldague_integrand_t) :: integrand
         if (state%theta <= 0.0_dp) error stop 'lindhard_maldague: theta must be > 0'
         smax = sqrt(max(state%mu, 0.0_dp) + 40*state%theta)
         h = min(0.05_dp, state%theta)
+        integrand%x = x; integrand%theta = state%theta; integrand%mu = state%mu
         if (present(certificate_seconds)) call cpu_time(start)
         call screening_maldague_tail_interval(interval(state%theta), &
             interval(state%mu), interval(smax), bound)
@@ -240,13 +272,14 @@ contains
         end if
         res%value = q(2)
         res%indicator = abs(q(2) - q(1))
-    contains
-        real(dp) function integrand(s) result(value)
-            real(dp), intent(in) :: s
-            real(dp) :: w
-            call screening_maldague_weight(s*s, state%mu, state%theta, w)
-            call screening_maldague_term(s, w, lindhard_zero(x/s), value)
-        end function
+    end function
+
+    real(dp) function maldague_integrand(self, r) result(value)
+        class(maldague_integrand_t), intent(in) :: self
+        real(dp), intent(in) :: r
+        real(dp) :: w
+        call screening_maldague_weight(r*r, self%mu, self%theta, w)
+        call screening_maldague_term(r, w, lindhard_zero(self%x/r), value)
     end function
 
     !> Composite Gauss sums (12 and 20 nodes per panel) on [a,b]; toward = 1/2
@@ -258,12 +291,7 @@ contains
         integer, intent(in) :: toward
         real(dp), intent(inout) :: total(2)
         real(dp), intent(inout), optional :: estimator_seconds
-        interface
-            real(dp) function f(r)
-                import :: dp
-                real(dp), intent(in) :: r
-            end function
-        end interface
+        class(radial_integrand_t), intent(in) :: f
         real(dp) :: lo, hi, width, start, finish
         integer :: level, levels, rule
         if (b <= a) return
@@ -305,11 +333,11 @@ contains
                 mid = left + half
                 if (rule==1) then
                     do j = 1, low_order
-                        total(1) = total(1) + half*state%wl(j)*f(mid + half*state%xl(j))
+                        total(1) = total(1) + half*state%wl(j)*f%at(mid + half*state%xl(j))
                     end do
                 else
                     do j = 1, high_order
-                        total(2) = total(2) + half*state%wh(j)*f(mid + half*state%xh(j))
+                        total(2) = total(2) + half*state%wh(j)*f%at(mid + half*state%xh(j))
                     end do
                 end if
             end do
