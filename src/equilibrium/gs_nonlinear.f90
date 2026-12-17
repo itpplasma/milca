@@ -135,6 +135,11 @@ module milca_gs_nonlinear
     contains
         procedure :: evaluate => cut_products
     end type
+    type, extends(triangle_level_function_t) :: source_products_t
+        type(load_element_context_t), pointer :: c => null()
+    contains
+        procedure :: evaluate => source_products_evaluate
+    end type
 
 contains
     subroutine gs_profile_axis(state, axis, gradient, status)
@@ -435,6 +440,7 @@ contains
         character(160) :: message
         type(load_element_context_t), target :: c
         type(cut_products_t) :: cut
+        type(source_products_t) :: products
         real(dp), pointer :: local_psi(:), cell_points(:, :), samples(:)
         real(dp), pointer :: last_x, band_lower, band_upper
         integer, pointer :: ni, left, right
@@ -446,7 +452,7 @@ contains
         local_psi => c%local_psi; cell_points => c%cell_points; samples => c%samples
         last_x => c%last_x; band_lower => c%band_lower; band_upper => c%band_upper
         ni => c%ni; left => c%left; right => c%right
-        cut%c => c
+        cut%c => c; products%c => c
         ndof = size(state%triangles, 1)
         c%ndof = ndof
         evaluations = 0
@@ -511,7 +517,7 @@ contains
                     *abs(scr%high_values))) then
                 coefficients = 0
                 call integrate_triangle_levels(coefficients, [real(dp) ::], &
-                    source_products, scr%epsabs, tol*0.1_dp, scr%workspace, &
+                    products, scr%epsabs, tol*0.1_dp, scr%workspace, &
                     scr%values, scr%errors, status, message)
                 if (status /= 0) then
                     print *, 'smooth profile quadrature cell:', e, trim(message)
@@ -535,7 +541,7 @@ contains
                                              local_psi(:ndof), coefficients, status)
                 if (status /= 0) return
                 call integrate_triangle_levels(coefficients, levels(left:right), &
-                    source_products, scr%epsabs, tol*0.1_dp, scr%workspace, &
+                    products, scr%epsabs, tol*0.1_dp, scr%workspace, &
                     scr%values, scr%errors, status, message)
             else
                 ! P2 and P3 share this path. One flux band at a time: work grows with the number of
@@ -988,6 +994,14 @@ contains
             output(ndof*(ndof + 1) + 1:) = det*af*s(:ndof)
             if (all(ieee_is_finite(output))) stat = 0
         end associate
+    end subroutine
+
+    subroutine source_products_evaluate(self, point, values, status)
+        class(source_products_t), intent(in) :: self
+        real(dp), intent(in) :: point(2)
+        real(dp), intent(out) :: values(:)
+        integer, intent(out) :: status
+        call load_source_products(self%c, point, values, status)
     end subroutine
 
     subroutine cut_products(self, point, values, status)
