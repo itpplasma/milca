@@ -425,7 +425,7 @@ X04–X06 are the X01 plasma with twelve generic divertor coils at
 |---|---|---|---|
 | X04 | snowflake at \((1.272,-0.987)\) m | \(\delta=0.65\), \(A=-1.47\) from (15) | floor \(Z=-1.20\) m, lower \(R<1.55\) m and outer, inner wall \(R=1\) m, ceiling \(R<1.6\) m |
 | X05 | X-divertor, second null \((1.70,-1.30)\) m on \(\psi_n=1.002\) | X01 | inner floor \(Z=-1.20\) m, outer plate \(Z=-1.33\) m |
-| X06 | Super-X, separatrix through \((1.80,-1.20)\), \((2.15,-1.35)\) m | X01 | inner floor \(Z=-1.30\) m, outer plate from \((2.10,-1.60)\) to \((2.50,-1.20)\) m |
+| X06 | Super-X, separatrix through \((1.80,-1.20)\), \((1.975,-1.26)\), \((2.15,-1.35)\) m | X01 | inner floor \(Z=-1.30\) m, outer plate from \((2.10,-1.60)\) to \((2.50,-1.20)\) m |
 
 Of the six separatrix branches of X04 two bound the core, one leg runs
 to the outer floor, one loops about the coil at (1.35, −1.50) m and
@@ -433,8 +433,15 @@ meets the lower floor twice, and two run up the inboard side to the
 inner wall at \(Z=-0.73\) m and \(0.64\) m and the ceiling at \(R=1.24\) m.
 The X04 coil currents reach 4.4 MA because \(\psi_0=10.8\) Wb/rad of the
 reversed-current equilibrium sets their scale in (12). The outer leg of
-X06 meets \(Z=-1.45\) m at \(R_t=2.28\) m, so (19) gives
-\(q_{\parallel t}/q_{\parallel x}=0.64\). Coil evaluation costs 180 ns per coil and
+X06 strikes the outer plate at \(R_t=2.28\) m, so (19) gives
+\(q_{\parallel t}/q_{\parallel x}=0.64\). Twelve coils and fewer conditions
+leave the currents of X04–X06 underdetermined, and the penalty
+\(\lambda|w|^2\) selects the smallest. With only the two outer points
+of X06 those currents put the points on a separatrix branch that does not
+start at the primary null, so X06 adds a third point between them. A
+point higher than \(Z=-1.26\) m again leaves the branch. The inner leg
+meets the floor at \(R=1.49\) m, just outside the inner target, so the
+inner scrape-off layer loads the floor. Coil evaluation costs 180 ns per coil and
 point (Apple M-series), so the twelve coils dominate the field evaluation
 and the coarse X04 (`edge_divertor_sf_app`) is labelled slow.
 
@@ -451,14 +458,14 @@ beyond the second null. X06-GS keeps the outer plate of X06.
 |---|---|---|---|---|---|
 | X01-GS | 34.0 % | 52.4 % | 2.4 % | 10.8 % | X01: 29.7, 57.2, 0, 13.1 % |
 | X05-GS | 36.6 % | 2.3 % | 0.3 % | 60.5 % | X05: outer 0.6 %, core 60 % |
-| X06-GS | 23.8 % | 37.1 % | 12.0 % | 26.5 % | X06: outer 2.3 %, wall 17 %, core 43 % |
+| X06-GS | 23.8 % | 37.1 % | 12.0 % | 26.5 % | X06: inner 13.9 %, outer 27.5 %, wall 36.1 %, core 20.0 % |
 
 Shares of the source, \(2\times10^4\) markers, standard errors below 0.4 %,
 particle balance \(5\times10^{-17}\). The plasma itself does not change the
 loads: X01-GS lies within 5 % of the source of X01 on every surface. The
 Super-X changes most. Its outer target, the plate of X06, receives 37 %
-instead of 2.3 % and the core 26.5 % instead of 43 %, a change of the
-divertor field alone. The
+instead of 27.5 % and the floor 12 % instead of 36 %: the free-boundary
+inner leg reaches the inner target. The
 X-divertor keeps 2.3 % on the outer target and 60 % in the core in both
 equilibria, so its low outer share does not come from the Solov'ev current.
 Both alternative shapes return more ions to the core than the single null.
@@ -609,10 +616,10 @@ when it cannot be fetched):
 - `xdivertor`: the target null of X05 to \(1.5\times10^{-12}\) on the
   requested flux to \(10^{-6}\), and \(B_p(2s)/B_p(s)=1.976\) at
   \(s=1.65\) mm, approaching 2;
-- `superx`: the leg points of X06 on the separatrix to \(10^{-12}\), the
-  line at \(\psi_n=1+10^{-4}\) from the outer midplane passes them at 0.4
-  and 0.2 mm (at \(\lambda=10^{-6}\): 265 and 638 mm), and the strike
-  radius is \(R_t=2.28\) m.
+- `superx`: the leg points of X06 on the separatrix to \(10^{-11}\), the
+  line at \(\psi_n=1+10^{-4}\) from the outer midplane passes them at
+  0.5, 0.9 and 0.6 mm, and the strike radius on the outer plate is
+  \(R_t=2.28\) m.
 
 `test_edge_divertor_gs` (on the equilibria of `edge_divertor_gs_equilibrium_*`,
 all labelled slow):
@@ -629,7 +636,7 @@ all labelled slow):
 `edge_divertor_gs_loads` runs X01-GS, X05-GS and X06-GS with \(2\times10^3\)
 markers and the field on 1 cm nodes and requires particle balance to
 \(10^{-12}\), inner and outer targets of X06-GS above 5 % of the source and
-its core below the 43 % of X06, and the inner target of X05-GS above 5 %.
+its outer target above its inner, and the inner target of X05-GS above 5 %.
 
 `edge_divertor_sn_app` runs a coarse X01, `edge_divertor_w7x_app` (slow) a
 coarse S01 and `edge_divertor_star_lite_app` (slow) a coarse S02. OpenMP over nodes and markers:

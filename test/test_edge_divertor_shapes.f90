@@ -339,23 +339,25 @@ contains
         call require(abs(bp(2)/bp(1) - 2) < 0.05_dp, 'B_p ~ s at the target null')
     end subroutine xdivertor_check
 
-    !> Super-X (case X06): the separatrix passes through two points of a
-    !> long outer leg, and the line 0.1 mm outside the separatrix at the
-    !> outer midplane runs along that leg; the strike radius at Z = -1.45 m
-    !> sets R_x/R_t.
+    !> Super-X (case X06): the separatrix passes through three points of a
+    !> straight outer leg, and the line 0.1 mm outside the separatrix at the
+    !> outer midplane runs along that leg; the strike radius on the outer
+    !> plate sets R_x/R_t. Two points leave the leg free to belong to a
+    !> branch that does not start at the primary null.
     subroutine superx_check()
         type(edge_solovev_t) :: sv
         type(coil_condition_t), allocatable :: cond(:)
-        real(dp) :: xs(2), legs(2, 2), lo, hi, mid, l, dmin(2), d
+        real(dp) :: xs(2), legs(2, 3), lo, hi, mid, l, dmin(3), d
         integer :: k, st
         xs = [1 - 1.1_dp*delta*eps, -1.1_dp*kappa*eps]
-        legs = reshape([1.80_dp, -1.20_dp, 2.15_dp, -1.35_dp], [2, 2])/1.65_dp
+        legs = reshape([1.80_dp, -1.20_dp, 1.975_dp, -1.26_dp, &
+            2.15_dp, -1.35_dp], [2, 3])/1.65_dp
         call base_equilibrium(sv, xs, .false.)
         call lower_coils(sv)
         call divertor_conditions('superx', eps, kappa, delta, xs, xs, 0.0_dp, legs, 1e4_dp, cond)
         call coil_fit(sv, cond, 1e-8_dp, xs, st)
         if (st /= SOLOVEV_OK) error stop 'coil fit'
-        do k = 1, 2
+        do k = 1, size(legs, 2)
             print '(a,f6.3,a,es10.2)', 'leg point R =', legs(1, k)*1.65_dp, ' m: psin - 1 =', &
                 solovev_psin(sv, legs(:, k)*sv%r0) - 1
             call require(abs(solovev_psin(sv, legs(:, k)*sv%r0) - 1) < 1e-6_dp, 'leg on separatrix')
@@ -363,24 +365,31 @@ contains
         ! midplane offset of 1e-4 r0 = 0.17 mm in psin
         d = 1e-4_dp
         l = connection(sv, d, -1.45_dp/1.65_dp, legs, dmin)
-        print '(a,2f7.2,a)', 'line at psin = 1 + 1e-4 passes the leg points at', dmin*1650, ' mm'
+        print '(a,3f7.2,a)', 'line at psin = 1 + 1e-4 passes the leg points at', dmin*1650, ' mm'
         call require(all(dmin*1650 < 5), 'leg connected to the primary null')
-        lo = 2.15_dp
-        hi = 2.35_dp
-        call require((solovev_psin(sv, [lo, -1.45_dp]) - 1)*(solovev_psin(sv, [hi, -1.45_dp]) - 1) &
-            < 0, 'outer leg crosses Z = -1.45 m')
+        ! strike point on the outer plate from (2.10,-1.60) to (2.50,-1.20) m
+        lo = 0
+        hi = 1
+        call require((plate_psin(sv, lo) - 1)*(plate_psin(sv, hi) - 1) < 0, 'outer leg strikes the outer plate')
         do k = 1, 60
             mid = (lo + hi)/2
-            if ((solovev_psin(sv, [lo, -1.45_dp]) - 1)*(solovev_psin(sv, [mid, -1.45_dp]) - 1) &
-                <= 0) then
+            if ((plate_psin(sv, lo) - 1)*(plate_psin(sv, mid) - 1) <= 0) then
                 hi = mid
             else
                 lo = mid
             end if
         end do
-        print '(a,f6.3,a,f6.3)', 'outer leg at Z = -1.45 m: R_t =', mid, ' m, R_x/R_t =', &
-            sv%xpoint(1)/mid
+        print '(a,f6.3,a,f6.3)', 'outer leg strikes the plate at R_t =', 2.10_dp + 0.40_dp*mid, &
+            ' m, R_x/R_t =', sv%xpoint(1)/(2.10_dp + 0.40_dp*mid)
     end subroutine superx_check
+
+    !> psin at the fraction t of the X06 outer plate from (2.10,-1.60) to
+    !> (2.50,-1.20) m.
+    real(dp) function plate_psin(sv, t)
+        type(edge_solovev_t), intent(in) :: sv
+        real(dp), intent(in) :: t
+        plate_psin = solovev_psin(sv, [2.10_dp + 0.40_dp*t, -1.60_dp + 0.40_dp*t])
+    end function plate_psin
 
     subroutine require(ok, what)
         logical, intent(in) :: ok
