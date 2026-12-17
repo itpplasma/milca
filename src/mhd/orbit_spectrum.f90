@@ -332,8 +332,9 @@ contains
     end subroutine graded_breaks
 
     !> dB_n/B at theta for the field strength b: sum over the modes of n_tor of
-    !> (bmnc + i bmns) e^{-i m theta}, the coefficient of e^{i n_tor phi} in
-    !> sum bmnc cos(m theta - n phi) + bmns sin(m theta - n phi).
+    !> (bmnc - i bmns) e^{i m theta}, the perturbation file's
+    !> delta B = Re sum (bmnc - i bmns) e^{i(m theta + n phi)} (NEO-2 convention,
+    !> as in milca_ntv_device).
     complex(dp) function perturbation(surf, theta, b) result(eps)
         type(spectrum_surface_t), intent(in) :: surf
         real(dp), intent(in) :: theta, b
@@ -346,7 +347,7 @@ contains
         if (st /= BOOZER_OK) return
         call boozer_harmonics(surf%pert%m, theta, cm, sm)
         do k = 1, size(surf%pert%m)
-            eps = eps + cmplx(bmn(k), bma(k), dp)*cmplx(cm(k), -sm(k), dp)
+            eps = eps + cmplx(bmn(k), -bma(k), dp)*cmplx(cm(k), sm(k), dp)
         end do
         eps = eps/b
     end function perturbation
