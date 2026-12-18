@@ -1,0 +1,1036 @@
+program test_gs_free_operation
+    ! The free-boundary operation milca_gs_free (milca_gs_free_operation): its
+    ! derivatives against the adjoint identity, exact homogeneity and central
+    ! differences with negative controls; its events and error codes; its
+    ! values against Shafranov's large-aspect formula and the double-null
+    ! Solov'ev X points; convergence under a caller-side refit; and
+    ! concurrent calls. The argument selects the group.
+    use, intrinsic :: iso_c_binding, only: c_int, c_int64_t, c_size_t, c_ptr, c_loc, &
+        c_char, c_null_char
+    use, intrinsic :: iso_fortran_env, only: dp => real64
+    use fortfem_axisymmetric_gs_kernel, only: gs_mu0
+    use milca_grad_shafranov, only: gs_state_t, initialize_gs, gs_cell_data
+    use milca_gs_coils, only: gs_circuit_set_t, gs_circuit_flux_vectors
+    use milca_gs_free_boundary, only: gs_fb_config_t, gs_fb_lcfs_levels, gs_fb_locate, GS_FB_OK, &
+        GS_FB_XPOINT, GS_FB_LIMITER, GS_FB_TARGET_MEAN
+    use milca_gs_free_operation, only: gs_free_input_t, gs_free_output_t, &
+        gs_free_tangent_t, gs_free_value, gs_free_jvp, gs_free_vjp, &
+        gs_free_critical_t, gs_free_critical_jet, gs_free_critical_tangent, &
+        milca_gs_free_value, milca_gs_free_jvp, milca_gs_free_vjp, &
+        milca_gs_free_describe, GS_FREE_NO_INTERFACE, GS_FREE_NO_RESPONSE, &
+        margin_critical, margin_edge, margin_tie
+    use milca_operation_contract, only: OP_OK, OP_INVALID_INPUT, OP_NOT_CONVERGED, &
+        OP_DERIVATIVE_UNAVAILABLE
+    !$ use omp_lib, only: omp_set_num_threads
+    implicit none
+    real(dp), parameter :: pi = acos(-1.0_dp)
+    character(256) :: group, message
+    integer :: failures
+
+    failures = 0
+    call get_command_argument(1, group)
+    select case (trim(group))
+    case ('derivatives')
+        call derivative_group()
+    case ('events')
+        call event_group()
+    case ('threads')
+        call thread_group()
+    case ('convergence')
+        call convergence_group()
+    case ('references')
+        call shafranov_reference()
+        call solovev_xpoints()
+    case default
+        error stop 'usage: test_gs_free_operation derivatives|events|references|'// &
+            'convergence|threads'
+    end select
+    if (failures /= 0) error stop 'test_gs_free_operation failures'
+    print '(a)', 'PASS'
+
+contains
+
+    subroutine require(ok, what)
+        logical, intent(in) :: ok
+        character(*), intent(in) :: what
+        if (ok) return
+        failures = failures + 1
+        print '(2a)', 'FAIL: ', what
+    end subroutine require
+
+    ! ------------------------------------------------------------------
+    ! Fixtures
+    ! ------------------------------------------------------------------
+
+    subroutine machine(kind, input)
+        ! 'target': circular plasma at aspect ratio 4 between a vertical-field
+        ! pair and a quadrupole, boundary flux the mean over 16 targets, P2,
+        ! source vanishing at s = 1. 'limiter': the same machine limited by
+        ! two points, P3, two law pieces with an edge jump (interface term).
+        character(*), intent(in) :: kind
+        type(gs_free_input_t), intent(out) :: input
+        real(dp), parameter :: r0 = 2, a = 0.5_dp
+        integer :: j
+        allocate (input%gamma_c(2, 64), input%chain(2, 48))
+        do j = 1, 64
+            input%gamma_c(:, j) = [r0 + 2*a*cos(2*pi*(j - 1)/64), 2*a*sin(2*pi*(j - 1)/64)]
+        end do
+        do j = 1, 48
+            input%chain(:, j) = [r0 + a*cos(2*pi*(j - 1)/48), a*sin(2*pi*(j - 1)/48)]
+        end do
+        input%coils = reshape([3*r0, 1.5_dp*r0, 0.1_dp, 0.1_dp, 1.0_dp, &
+            3*r0, -1.5_dp*r0, 0.1_dp, 0.1_dp, 1.0_dp, r0, 3*a, 0.1_dp, 0.1_dp, 1.0_dp, &
+            r0, -3*a, 0.1_dp, 0.1_dp, 1.0_dp, r0 + 3*a, 0.0_dp, 0.0_dp, 0.0_dp, 1.0_dp, &
+            r0 - 3*a, 0.0_dp, 0.0_dp, 0.0_dp, 1.0_dp], [5, 6])
+        input%incidence = reshape([1, 1, 0, 0, 0, 0, 0, 0, 1, 1, -1, -1]*1.0_dp, [6, 2])
+        input%hints = reshape([r0, 0.0_dp], [2, 1])
+        input%seed = [r0, 0.8_dp*a, 0.8_dp*a, 3.0e5_dp]
+        input%config = [1.0_dp, 0.4_dp, 0.4_dp]
+        input%points = reshape([r0 + 0.1_dp, 0.1_dp, r0 - 0.2_dp, -0.15_dp, &
+            r0 + 0.31_dp, 0.27_dp, r0 + 0.6_dp, -0.3_dp], [2, 4])
+        allocate (input%segments(4, 2))
+        input%segments(:, 1) = [r0 + 0.2_dp, 0.05_dp, r0 + 0.9_dp, 0.05_dp]
+        input%segments(:, 2) = [r0 - 0.03_dp, -0.9_dp, r0 - 0.03_dp, -0.1_dp]
+        input%nr = 12
+        input%sign = 1
+        select case (kind)
+        case ('target')
+            input%mode = GS_FB_TARGET_MEAN
+            input%order = 2
+            allocate (input%targets(2, 16))
+            do j = 1, 16
+                input%targets(:, j) = [r0 + a*cos(2*pi*(j - 0.5_dp)/16), &
+                    a*sin(2*pi*(j - 0.5_dp)/16)]
+            end do
+            input%knots = [0.0_dp, 1.0_dp]
+            input%pp = reshape(0.6_dp/(gs_mu0*r0)*[1.0_dp, -1.0_dp, 0.0_dp, 0.0_dp], &
+                [4, 1])
+            input%ff = reshape(0.6_dp*r0*[1.0_dp, -1.0_dp, 0.0_dp, 0.0_dp], [4, 1])
+            input%currents = [-3.5e5_dp, 2.0e4_dp]
+        case ('limiter')
+            input%mode = GS_FB_LIMITER
+            input%order = 3
+            ! Off the up-down symmetry, so that no two limiter points tie, and
+            ! off the chain nodes, which are mesh vertices: (r0 - a, 0) is one,
+            ! and there the cut-cell terms follow the rounding of psi - psi_b (#742)
+            ! (JVP 3e-6 from central differences on Linux, event since).
+            input%targets = reshape([r0 + a, 0.1_dp, r0 - a + 0.01_dp, 0.017_dp], &
+                [2, 2])
+            ! Pieces 1 - 0.8 s on [0, 1/2] and 0.6 - 0.4 (s - 1/2) + 0.3 (s - 1/2)^2
+            ! on [1/2, 1]: continuous, f(1) /= 0.
+            input%knots = [0.0_dp, 0.5_dp, 1.0_dp]
+            input%pp = 0.5_dp/(gs_mu0*r0)*reshape([1.0_dp, -0.8_dp, 0.0_dp, 0.0_dp, &
+                0.6_dp, -0.4_dp, 0.3_dp, 0.0_dp], [4, 2])
+            input%ff = 0.5_dp*r0*reshape([1.0_dp, -0.8_dp, 0.0_dp, 0.0_dp, &
+                0.6_dp, -0.4_dp, 0.3_dp, 0.0_dp], [4, 2])
+            input%currents = [-3.5e5_dp, 1.5e4_dp]
+        case default
+            error stop 'unknown fixture'
+        end select
+    end subroutine machine
+
+    subroutine direction(input, k, tangent)
+        ! A fixed pseudo-random direction over all differentiable inputs; its
+        ! law part keeps the law continuous at the inner knots.
+        type(gs_free_input_t), intent(in) :: input
+        integer, intent(in) :: k
+        type(gs_free_tangent_t), intent(out) :: tangent
+        integer :: j
+        ! Each block moves its input by a fraction of order one, so that a
+        ! difference step of 1e-4 to 1e-6 is that relative change everywhere.
+        tangent%currents = [(0.2_dp*abs(input%currents(j))*sin(1.3_dp*j + k), &
+            j=1, size(input%currents))]
+        tangent%pp = input%pp*cos(0.7_dp*k)
+        tangent%ff = input%ff*sin(0.9_dp*k + 0.4_dp)
+        tangent%pp(2, 1) = tangent%pp(2, 1) + 0.2_dp*input%pp(1, 1)*sin(2.1_dp*k)
+        if (size(input%pp, 2) > 1) tangent%pp(1, 2) = tangent%pp(1, 2) &
+            + 0.2_dp*input%pp(1, 1)*sin(2.1_dp*k)*(input%knots(2) - input%knots(1))
+        allocate (tangent%points(2, size(input%points, 2)))
+        do j = 1, size(input%points, 2)
+            tangent%points(:, j) = 0.1_dp*[cos(1.7_dp*j + k), sin(2.3_dp*j - k)]
+        end do
+    end subroutine direction
+
+    subroutine cotangent(output, k, bar)
+        ! Fixed pseudo-random cotangents of all differentiable outputs, each
+        ! block scaled by the inverse of its output scale.
+        type(gs_free_output_t), intent(in) :: output
+        integer, intent(in) :: k
+        type(gs_free_output_t), intent(out) :: bar
+        integer :: j
+        bar = output
+        bar%psi_s = [(cos(0.7_dp*j + k), j=1, size(bar%psi_s))]/maxval(abs(output%psi_s))
+        bar%axis = [0.3_dp, -1.1_dp, 0.6_dp/abs(output%axis(3))]*sin(k + 0.5_dp)
+        if (size(bar%xpoints) > 0) bar%xpoints = 0.4_dp
+        if (size(bar%xpoints) > 0) bar%xpoints(3, :) = 0.4_dp/abs(output%axis(3))
+        bar%bound = [0.8_dp/abs(output%axis(3)), -0.5_dp/output%bound(2)]
+        bar%lcfs = reshape([(sin(1.1_dp*j*k), j=1, size(bar%lcfs))], shape(bar%lcfs))
+        bar%gaps = [(cos(2.0_dp*j + k), j=1, size(bar%gaps))]
+        bar%errors = 0
+    end subroutine cotangent
+
+    real(dp) function pairing(a, b) result(p)
+        type(gs_free_output_t), intent(in) :: a, b
+        p = dot_product(a%psi_s, b%psi_s) + dot_product(a%axis, b%axis) &
+            + sum(a%xpoints*b%xpoints) + dot_product(a%bound, b%bound) &
+            + sum(a%lcfs*b%lcfs) + dot_product(a%gaps, b%gaps)
+    end function pairing
+
+    real(dp) function input_pairing(a, b) result(p)
+        type(gs_free_tangent_t), intent(in) :: a, b
+        p = dot_product(a%currents, b%currents) + sum(a%pp*b%pp) + sum(a%ff*b%ff) &
+            + sum(a%points*b%points)
+    end function input_pairing
+
+    subroutine shifted(input, tangent, step, moved)
+        type(gs_free_input_t), intent(in) :: input
+        type(gs_free_tangent_t), intent(in) :: tangent
+        real(dp), intent(in) :: step
+        type(gs_free_input_t), intent(out) :: moved
+        moved = input
+        moved%currents = input%currents + step*tangent%currents
+        moved%pp = input%pp + step*tangent%pp
+        moved%ff = input%ff + step*tangent%ff
+        moved%points = input%points + step*tangent%points
+    end subroutine shifted
+
+    subroutine value_ok(input, output, what)
+        type(gs_free_input_t), intent(in) :: input
+        type(gs_free_output_t), intent(out) :: output
+        character(*), intent(in) :: what
+        integer :: status
+        call gs_free_value(input, output, status, message)
+        if (status /= OP_OK) print '(a,i0,2a)', what//': status ', status, ' ', &
+            trim(message)
+        call require(status == OP_OK, what)
+    end subroutine value_ok
+
+    ! ------------------------------------------------------------------
+    ! Derivatives
+    ! ------------------------------------------------------------------
+
+    subroutine derivative_group()
+        type(gs_free_input_t) :: input
+        character(8), parameter :: kinds(2) = [character(8) :: 'target', 'limiter']
+        integer :: i
+        do i = 1, size(kinds)
+            call machine(trim(kinds(i)), input)
+            print '(2a)', '[V] fixture ', trim(kinds(i))
+            call check_adjoint(input)
+            call check_homogeneity(input)
+            call check_differences(input, trim(kinds(i)) == 'limiter')
+        end do
+    end subroutine derivative_group
+
+    subroutine check_adjoint(input)
+        ! <y_bar, J v> = <J^T y_bar, v> for two direction pairs.
+        type(gs_free_input_t), intent(in) :: input
+        type(gs_free_tangent_t) :: tangent, bar_input
+        type(gs_free_output_t) :: output, doutput, bar
+        real(dp) :: left, right
+        integer :: status, k
+        do k = 1, 2
+            call direction(input, k, tangent)
+            ! A discontinuous law direction: the load is linear in every
+            ! coefficient.
+            tangent%pp(1, size(tangent%pp, 2)) = tangent%pp(1, size(tangent%pp, 2)) &
+                + 0.3_dp*input%pp(1, 1)
+            call gs_free_jvp(input, tangent, output, doutput, status, message)
+            call require(status == OP_OK, 'jvp status')
+            if (status /= OP_OK) print '(a)', trim(message)
+            call cotangent(output, k, bar)
+            call gs_free_vjp(input, bar, bar_input, status, message)
+            call require(status == OP_OK, 'vjp status')
+            if (status /= OP_OK) print '(a)', trim(message)
+            left = pairing(bar, doutput)
+            right = input_pairing(bar_input, tangent)
+            print '(a,2es24.16,es10.2)', '[V] <y_bar,J v>, <J^T y_bar,v>, relative: ', &
+                left, right, abs(left - right)/abs(left)
+            call require(abs(left - right) <= 1.0e-12_dp*abs(left), 'adjoint identity')
+        end do
+    end subroutine check_adjoint
+
+    subroutine check_homogeneity(input)
+        ! F(alpha psi; alpha I, alpha lambda) = alpha F(psi; I, lambda) holds for
+        ! the discrete map: along (I, lambda) the tangent is the output itself
+        ! for psi_s, psi_a, psi_X, psi_b and Ip, and zero for every position.
+        type(gs_free_input_t), intent(in) :: input
+        type(gs_free_tangent_t) :: tangent, bar_input
+        type(gs_free_output_t) :: output, doutput, bar
+        real(dp) :: errors(3), left, right, flux, defect
+        integer :: status
+        tangent%currents = input%currents
+        tangent%pp = input%pp
+        tangent%ff = input%ff
+        allocate (tangent%points(2, size(input%points, 2)))
+        tangent%points = 0
+        call gs_free_jvp(input, tangent, output, doutput, status, message)
+        call require(status == OP_OK, 'homogeneity jvp status')
+        flux = abs(output%axis(3))
+        errors(1) = max(maxval(abs(doutput%psi_s - output%psi_s)), &
+            abs(doutput%axis(3) - output%axis(3)), &
+            maxval(abs(doutput%xpoints(3, :) - output%xpoints(3, :)), &
+            mask=size(output%xpoints) > 0), abs(doutput%bound(1) - output%bound(1)))/flux
+        errors(2) = abs(doutput%bound(2)/output%bound(2) - 1)
+        errors(3) = max(maxval(abs(doutput%axis(1:2))), maxval(abs(doutput%lcfs)), &
+            maxval(abs(doutput%gaps)), maxval(abs(doutput%xpoints(1:2, :)), &
+            mask=size(output%xpoints) > 0))
+        print '(a,3es10.2)', '[V] homogeneity JVP: flux/psi_a, Ip relative, '// &
+            'positions (m): ', errors
+        ! The load and the Jacobian are quadratures at 1e-12; measured 6e-13 on
+        ! macOS and 2e-11 on Linux.
+        call require(all(errors < 1.0e-10_dp), 'homogeneity of the JVP')
+        call cotangent(output, 3, bar)
+        call gs_free_vjp(input, bar, bar_input, status, message)
+        call require(status == OP_OK, 'homogeneity vjp status')
+        ! The VJP side is the JVP side paired with y_bar: with the tangent
+        ! theta = (I, lambda) the adjoint identity gives
+        !     I_bar.I + lambda_bar.lambda = <y_bar, dy>,
+        ! so it misses sum y_bar y (degree 1) by <y_bar, e>, e = dy - y on the
+        ! fluxes and Ip and e = dy on the positions: the JVP defect above,
+        ! which comes from the Newton residual and the quadratures through
+        ! J^-1. Bound: |<y_bar, e>| <= sum |y_bar_k e_k|, twice that plus the
+        ! adjoint-identity rounding 1e-12 |<y_bar, dy>|.
+        left = input_pairing(bar_input, tangent)
+        right = dot_product(bar%psi_s, output%psi_s) + bar%axis(3)*output%axis(3) &
+            + sum(bar%xpoints(3, :)*output%xpoints(3, :)) + dot_product(bar%bound, &
+            output%bound)
+        defect = sum(abs(bar%psi_s*(doutput%psi_s - output%psi_s))) &
+            + sum(abs(bar%axis(1:2)*doutput%axis(1:2))) &
+            + abs(bar%axis(3)*(doutput%axis(3) - output%axis(3))) &
+            + sum(abs(bar%xpoints(1:2, :)*doutput%xpoints(1:2, :))) &
+            + sum(abs(bar%xpoints(3, :)*(doutput%xpoints(3, :) - output%xpoints(3, :)))) &
+            + sum(abs(bar%bound*(doutput%bound - output%bound))) &
+            + sum(abs(bar%lcfs*doutput%lcfs)) + sum(abs(bar%gaps*doutput%gaps))
+        print '(a,2es24.16,2es10.2)', '[V] homogeneity VJP: I_bar.I + lambda_bar.'// &
+            'lambda, sum y_bar y (degree 1), |difference|, bound from the JVP defect: ', &
+            left, right, abs(left - right), 2*defect + 1.0e-12_dp*abs(pairing(bar, doutput))
+        call require(abs(left - right) <= 2*defect + 1.0e-12_dp*abs(pairing(bar, doutput)), &
+            'homogeneity of the VJP')
+    end subroutine check_homogeneity
+
+    subroutine check_differences(input, interface)
+        ! Central differences of re-converged solves per input block against
+        ! the JVP, best over three steps; negative controls must miss by 1e3.
+        type(gs_free_input_t), intent(in) :: input
+        logical, intent(in) :: interface
+        real(dp), parameter :: tolerance = 1.0e-6_dp
+        character(8), parameter :: block(4) = [character(8) :: 'currents', 'pp', 'ff', &
+            'points']
+        type(gs_free_tangent_t) :: full, tangent
+        type(gs_free_input_t) :: moved
+        type(gs_free_output_t) :: output, doutput, plus, minus, control
+        real(dp) :: step, error, best, missed
+        integer :: b, m, status
+        call direction(input, 5, full)
+        do b = 1, 4
+            tangent = full
+            if (b /= 1) tangent%currents = 0
+            if (b /= 2) tangent%pp = 0
+            if (b /= 3) tangent%ff = 0
+            if (b /= 4) tangent%points = 0
+            call gs_free_jvp(input, tangent, output, doutput, status, message)
+            call require(status == OP_OK, 'jvp status (differences)')
+            best = huge(1.0_dp)
+            do m = 4, 6
+                step = 10.0_dp**(-m)
+                call shifted(input, tangent, step, moved)
+                call value_ok(moved, plus, 'plus value')
+                call shifted(input, tangent, -step, moved)
+                call value_ok(moved, minus, 'minus value')
+                error = difference_error(plus, minus, step, doutput)
+                best = min(best, error)
+            end do
+            print '(3a,es10.2)', '[V] ', block(b), ': best central difference error ', best
+            call require(best < tolerance, 'JVP against central differences')
+            if (b == 4) cycle
+            ! The same direction with the plasma response or the interface
+            ! term dropped from J.
+            call gs_free_jvp(input, tangent, output, control, status, message, &
+                control=GS_FREE_NO_RESPONSE)
+            missed = difference_error(plus, minus, step, control)
+            print '(3a,es10.2)', '[V] ', block(b), ': control without plasma response ', &
+                missed
+            call require(missed > 1.0e3_dp*tolerance, 'plasma response matters')
+            if (.not. interface) cycle
+            call gs_free_jvp(input, tangent, output, control, status, message, &
+                control=GS_FREE_NO_INTERFACE)
+            missed = difference_error(plus, minus, step, control)
+            print '(3a,es10.2)', '[V] ', block(b), ': control without interface term ', &
+                missed
+            call require(missed > 1.0e3_dp*tolerance, 'interface term matters')
+        end do
+    end subroutine check_differences
+
+    real(dp) function difference_error(plus, minus, step, tangent) result(error)
+        ! Largest error of each output block relative to that block's tangent.
+        type(gs_free_output_t), intent(in) :: plus, minus, tangent
+        real(dp), intent(in) :: step
+        error = max(block_error(plus%psi_s, minus%psi_s, tangent%psi_s, step), &
+            block_error(plus%axis(1:2), minus%axis(1:2), tangent%axis(1:2), step), &
+            block_error(plus%axis(3:3), minus%axis(3:3), tangent%axis(3:3), step), &
+            block_error(plus%bound(1:1), minus%bound(1:1), tangent%bound(1:1), step), &
+            block_error(plus%bound(2:2), minus%bound(2:2), tangent%bound(2:2), step), &
+            block_error(reshape(plus%lcfs, [size(plus%lcfs)]), &
+            reshape(minus%lcfs, [size(minus%lcfs)]), &
+            reshape(tangent%lcfs, [size(tangent%lcfs)]), step), &
+            block_error(plus%gaps, minus%gaps, tangent%gaps, step))
+    end function difference_error
+
+    real(dp) function block_error(p, m, t, step) result(e)
+        real(dp), intent(in) :: p(:), m(:), t(:), step
+        e = 0
+        if (size(t) == 0) return
+        if (maxval(abs(t)) == 0) return
+        e = maxval(abs((p - m)/(2*step) - t))/maxval(abs(t))
+    end function block_error
+
+    ! ------------------------------------------------------------------
+    ! Events and error codes
+    ! ------------------------------------------------------------------
+    ! Margins (macOS): a point or critical point on a cell edge is located at
+    ! barycentric distance below 3e-15; the axis next to an edge, off the
+    ! plateau where its maximum sits on the edge, at 4e-8 and more. The
+    ! margins of 1e-9 lie between, and the checks below put a case on each
+    ! side (points at 1e-10 and 1e-8, limiter fluxes 2e-13 and 2e-6 apart).
+
+    subroutine event_group()
+        type(gs_free_input_t) :: input, bad
+        type(gs_free_output_t) :: output, bar
+        type(gs_free_tangent_t) :: bar_input
+        integer :: status
+        call machine('target', input)
+        call expect_value(input, OP_OK, 'target fixture')
+        bad = input
+        bad%gamma_c = input%gamma_c(:, size(input%gamma_c, 2):1:-1)
+        call expect_value(bad, OP_INVALID_INPUT, 'clockwise gamma_c')
+        bad = input
+        bad%chain = input%chain*2.1_dp - spread([2.2_dp, 0.0_dp], 2, size(input%chain, 2))
+        call expect_value(bad, OP_INVALID_INPUT, 'chain reaching gamma_c')
+        bad = input
+        bad%coils(1:2, 1) = [2.0_dp, 0.8_dp]
+        call expect_value(bad, OP_INVALID_INPUT, 'coil inside gamma_c')
+        bad = input
+        bad%pp(2, 1) = bad%pp(2, 1)*(1 + 1.0e-3_dp)
+        bad%knots = [0.0_dp, 0.9_dp]
+        call expect_value(bad, OP_INVALID_INPUT, 'law not normalised')
+        bad = input
+        bad%points(1, 1) = 5
+        call expect_value(bad, OP_INVALID_INPUT, 'point outside gamma_c')
+        bad = input
+        bad%mode = GS_FB_XPOINT
+        bad%hints = reshape([2.0_dp, 0.0_dp, 2.0_dp, -0.8_dp], [2, 2])
+        bad%config(2) = 0.15_dp
+        call expect_value(bad, OP_INVALID_INPUT, 'no X point at the seed')
+        bad = input
+        bad%hints(:, 1) = [2.32_dp, 0.0_dp]
+        bad%config(2) = 0.38_dp
+        call expect_value(bad, OP_NOT_CONVERGED, 'branch jump from the hint')
+        call check_c_entry(input)
+        ! A cotangent of the fixed output errors.
+        call gs_free_value(input, output, status, message)
+        call cotangent(output, 1, bar)
+        bar%errors(2) = 1
+        call gs_free_vjp(input, bar, bar_input, status, message)
+        print '(a,i0,2a)', '[V] errors cotangent: status ', status, ' ', trim(message)
+        call require(status == OP_DERIVATIVE_UNAVAILABLE, 'errors cotangent')
+        call check_point_margin(input)
+        call check_tie_margin(input)
+        call check_limiter_vertex()
+        call check_axis_margin(input)
+    end subroutine event_group
+
+    subroutine expect_value(input, code, what)
+        type(gs_free_input_t), intent(in) :: input
+        integer, intent(in) :: code
+        character(*), intent(in) :: what
+        type(gs_free_output_t) :: output
+        integer :: status
+        call gs_free_value(input, output, status, message)
+        print '(3a,i0,2a)', '[V] ', what, ': status ', status, ' ', trim(message)
+        call require(status == code, what)
+    end subroutine expect_value
+
+    subroutine check_c_entry(input)
+        ! The contract as a C caller sees it, and the fixed-input tangent.
+        type(gs_free_input_t), intent(in) :: input
+        type(gs_free_input_t), target :: c, t
+        type(gs_free_output_t) :: reference
+        real(dp), target :: psi_s(size(input%points, 2)), axis(3), xpoints(3, 0)
+        real(dp), target :: bound(2), lcfs(2, input%nr), gaps(size(input%segments, 2))
+        real(dp), target :: errors(3)
+        type(c_ptr) :: inputs(14), tangents(14), outputs(7)
+        integer(c_int64_t) :: ints(13)
+        character(kind=c_char) :: text(512), buffer(4096)
+        integer(c_size_t) :: required
+        integer(c_int) :: code
+        character(4096) :: description
+        integer :: status, n
+        c = input
+        call gs_free_value(input, reference, status, message)
+        ints = [size(c%gamma_c, 2), size(c%chain, 2), size(c%coils, 2), &
+            size(c%currents), size(c%pp, 2), size(c%targets, 2), size(c%hints, 2) - 1, &
+            size(c%points, 2), size(c%segments, 2), c%nr, c%order, c%mode, c%sign]
+        inputs = [c_loc(c%gamma_c), c_loc(c%chain), c_loc(c%coils), c_loc(c%incidence), &
+            c_loc(c%knots), c_loc(c%targets), c_loc(c%hints), c_loc(c%seed), &
+            c_loc(c%segments), c_loc(c%config), c_loc(c%currents), c_loc(c%pp), &
+            c_loc(c%ff), c_loc(c%points)]
+        outputs = [c_loc(psi_s), c_loc(axis), c_loc(xpoints), c_loc(bound), c_loc(lcfs), &
+            c_loc(gaps), c_loc(errors)]
+        code = milca_gs_free_value(ints, inputs, outputs, text, 512_c_size_t)
+        call require(code == 0 .and. all(psi_s == reference%psi_s) .and. &
+            all(axis == reference%axis) .and. all(lcfs == reference%lcfs) .and. &
+            all(errors == reference%errors), 'C value entry')
+        ! A nonzero tangent of the fixed chain.
+        t = c
+        t%gamma_c = 0; t%chain = 0; t%coils = 0; t%incidence = 0; t%knots = 0
+        t%targets = 0; t%hints = 0; t%seed = 0; t%segments = 0; t%config = 0
+        t%currents = 0; t%pp = 0; t%ff = 0; t%points = 0
+        t%chain(1, 3) = 1
+        tangents = [c_loc(t%gamma_c), c_loc(t%chain), c_loc(t%coils), c_loc(t%incidence), &
+            c_loc(t%knots), c_loc(t%targets), c_loc(t%hints), c_loc(t%seed), &
+            c_loc(t%segments), c_loc(t%config), c_loc(t%currents), c_loc(t%pp), &
+            c_loc(t%ff), c_loc(t%points)]
+        code = milca_gs_free_jvp(ints, inputs, tangents, outputs, outputs, text, &
+            512_c_size_t)
+        n = index(transfer(text, repeat(' ', 512)), c_null_char) - 1
+        print '(a,i0,2a)', '[V] C entry, chain tangent: status ', code, ' ', &
+            transfer(text(:n), repeat(' ', n))
+        call require(code == OP_DERIVATIVE_UNAVAILABLE, 'fixed-input tangent')
+        ints(1) = 3
+        code = milca_gs_free_value(ints, inputs, outputs, text, 512_c_size_t)
+        call require(code == OP_INVALID_INPUT, 'C entry with nb = 3')
+        code = milca_gs_free_describe(buffer, 4_c_size_t, required)
+        call require(code /= 0, 'describe into a short buffer')
+        code = milca_gs_free_describe(buffer, required, required)
+        description = transfer(buffer(:required - 1), description(:required - 1))
+        call require(code == 0 .and. index(description, 'fortad.op.v1') == 1 .and. &
+            index(description, 'out errors real64 3'//achar(10)//'fixed errors') > 0 &
+            .and. index(description, 'in hints real64 2,1+nx') > 0, 'describe')
+    end subroutine check_c_entry
+
+    subroutine mesh_of(input, state)
+        ! The mesh the operation builds for input.
+        type(gs_free_input_t), intent(in) :: input
+        type(gs_state_t), intent(out) :: state
+        real(dp) :: h
+        integer :: stat
+        h = sum(norm2(input%gamma_c - cshift(input%gamma_c, 1, dim=2), dim=1)) &
+            /size(input%gamma_c, 2)
+        call initialize_gs(state, input%gamma_c, input%config(3)*h*h, stat, &
+            element_order=input%order, curved=.true., interior_chain=input%chain)
+        if (stat /= 0) error stop 'test mesh'
+    end subroutine mesh_of
+
+    real(dp) function barycentric(state, x) result(b)
+        type(gs_state_t), intent(in) :: state
+        real(dp), intent(in) :: x(2)
+        real(dp) :: xi(2)
+        integer :: e
+        logical :: found
+        call gs_fb_locate(state, x(1), x(2), e, xi, found)
+        b = minval([1 - sum(xi), xi])
+    end function barycentric
+
+    subroutine check_point_margin(input)
+        ! A sample at barycentric distance b from a straight cell edge: a point
+        ! tangent or cotangent gives code 4 below margin_edge only.
+        type(gs_free_input_t), intent(in) :: input
+        type(gs_free_input_t) :: moved
+        type(gs_free_output_t) :: output, doutput, bar
+        type(gs_free_tangent_t) :: tangent, bar_input
+        type(gs_state_t) :: state
+        real(dp) :: xi(2), x(2), det, shape(10), grads(2, 10), hess(2, 2, 10), b
+        integer :: e, stat, side, status, status_vjp
+        logical :: found
+        call mesh_of(input, state)
+        call gs_fb_locate(state, input%points(1, 1), input%points(2, 1), e, xi, found)
+        if (.not. found) error stop 'point cell'
+        do side = 1, 2
+            b = merge(0.1_dp, 10.0_dp, side == 1)*margin_edge
+            call gs_cell_data(state, e, [0.5_dp, b], x, det, shape, grads, hess, stat)
+            moved = input
+            moved%points(:, 1) = x
+            b = barycentric(state, x)
+            tangent%currents = 0*input%currents
+            tangent%pp = 0*input%pp
+            tangent%ff = 0*input%ff
+            tangent%points = 0*input%points
+            tangent%points(:, 1) = [1.0_dp, 0.5_dp]
+            call gs_free_jvp(moved, tangent, output, doutput, status, message)
+            call cotangent(output, 2, bar)
+            call gs_free_vjp(moved, bar, bar_input, status_vjp, message)
+            print '(a,es10.2,a,2i2)', '[V] point at barycentric distance ', b, &
+                ' from an edge: JVP, VJP status', status, status_vjp
+            if (b < margin_edge) then
+                call require(status == OP_DERIVATIVE_UNAVAILABLE .and. &
+                    status_vjp == OP_DERIVATIVE_UNAVAILABLE, 'point on an edge')
+                bar%psi_s(1) = 0
+                call gs_free_vjp(moved, bar, bar_input, status_vjp, message)
+                call require(status_vjp == OP_OK, 'edge point without cotangent')
+            else
+                call require(status == OP_OK .and. status_vjp == OP_OK, &
+                    'point off the edge')
+            end if
+        end do
+    end subroutine check_point_margin
+
+    subroutine check_tie_margin(input)
+        ! Two limiter points whose fluxes differ by r |psi_a - psi_b|: a tie
+        ! below margin_tie gives code 4.
+        type(gs_free_input_t), intent(in) :: input
+        type(gs_free_input_t) :: limited
+        type(gs_free_output_t) :: output, doutput
+        type(gs_free_tangent_t) :: tangent
+        real(dp) :: p(2), r
+        integer :: k, status
+        limited = input
+        limited%mode = GS_FB_LIMITER
+        p = [1.55_dp, 0.0_dp]
+        call direction(input, 1, tangent)
+        tangent%points = 0
+        do k = 1, 2
+            limited%targets = reshape([p, p + [merge(1.0e-13_dp, 1.0e-6_dp, k == 1), &
+                0.0_dp]], [2, 2])
+            limited%points(:, 1:2) = limited%targets
+            call gs_free_jvp(limited, tangent, output, doutput, status, message)
+            r = abs(output%psi_s(1) - output%psi_s(2))/abs(output%axis(3) - output%bound(1))
+            print '(a,es10.2,a,i2,2a)', '[V] limiter points with flux difference ', r, &
+                ' |psi_a - psi_b|: JVP status', status, ' ', trim(message)
+            if (r < 0.1_dp*margin_tie) then
+                call require(status == OP_DERIVATIVE_UNAVAILABLE, 'limiter tie')
+            else
+                call require(status == OP_OK .and. r > 10*margin_tie, 'limiter points apart')
+            end if
+        end do
+    end subroutine check_tie_margin
+
+    subroutine check_limiter_vertex()
+        ! A limiter point on a chain node, which is a mesh vertex: code 4.
+        type(gs_free_input_t) :: input
+        type(gs_free_output_t) :: output, doutput
+        type(gs_free_tangent_t) :: tangent
+        integer :: status
+        call machine('limiter', input)
+        input%targets(:, 2) = input%chain(:, 25)
+        call direction(input, 1, tangent)
+        call gs_free_jvp(input, tangent, output, doutput, status, message)
+        print '(a,i2,2a)', '[V] limiter point on a mesh vertex: JVP status', status, ' ', &
+            trim(message)
+        call require(status == OP_DERIVATIVE_UNAVAILABLE, 'limiter on a vertex')
+    end subroutine check_limiter_vertex
+
+    subroutine check_axis_margin(input)
+        ! The vertical-field current moves the axis across a cell edge. Bisect
+        ! for the switch of the axis cell, then step away: code 4 exactly
+        ! where the axis lies within margin_critical of the edge.
+        type(gs_free_input_t), intent(in) :: input
+        type(gs_free_input_t) :: moved
+        type(gs_free_output_t) :: output, doutput
+        type(gs_free_tangent_t) :: tangent
+        type(gs_state_t) :: state
+        real(dp) :: lo, hi, mid, b, offset
+        integer :: cell_lo, cell, k, status, below, above
+        call mesh_of(input, state)
+        call direction(input, 2, tangent)
+        tangent%points = 0
+        lo = 0
+        cell_lo = axis_cell(input, state, lo)
+        hi = 0
+        do k = 1, 40
+            hi = k*2.0e-3_dp
+            if (axis_cell(input, state, hi) /= cell_lo) exit
+            lo = hi
+        end do
+        if (axis_cell(input, state, hi) == cell_lo) error stop 'the axis never changes its cell'
+        do k = 1, 55
+            mid = (lo + hi)/2
+            if (mid <= lo .or. mid >= hi) exit
+            if (axis_cell(input, state, mid) == cell_lo) then
+                lo = mid
+            else
+                hi = mid
+            end if
+        end do
+        below = 0
+        above = 0
+        do k = 0, 8
+            offset = merge(0.0_dp, 10.0_dp**(-15 + k), k == 0)
+            moved = input
+            moved%currents(1) = input%currents(1)*(1 + lo - offset)
+            call gs_free_jvp(moved, tangent, output, doutput, status, message)
+            b = barycentric(state, output%axis(1:2))
+            print '(a,es9.1,a,es10.2,a,i2)', '[V] axis at offset ', offset, &
+                ', barycentric distance ', b, ': JVP status', status
+            if (b < 0.1_dp*margin_critical) then
+                below = below + 1
+                call require(status == OP_DERIVATIVE_UNAVAILABLE, 'axis on a cell edge')
+            else if (b > 10*margin_critical) then
+                above = above + 1
+                call require(status == OP_OK, 'axis off the cell edge')
+            end if
+        end do
+        call require(below > 0 .and. above > 0, 'axis cases on both sides of the margin')
+    end subroutine check_axis_margin
+
+    integer function axis_cell(input, state, t) result(cell)
+        ! Cell of the axis with the vertical-field current scaled by 1 + t.
+        type(gs_free_input_t), intent(in) :: input
+        type(gs_state_t), intent(in) :: state
+        real(dp), intent(in) :: t
+        type(gs_free_input_t) :: moved
+        type(gs_free_output_t) :: out
+        real(dp) :: xi(2)
+        logical :: found
+        integer :: stat
+        moved = input
+        moved%currents(1) = input%currents(1)*(1 + t)
+        call gs_free_value(moved, out, stat, message)
+        if (stat /= OP_OK) error stop 'axis sweep value'
+        call gs_fb_locate(state, out%axis(1), out%axis(2), cell, xi, found)
+    end function axis_cell
+
+    ! ------------------------------------------------------------------
+    ! Concurrent calls
+    ! ------------------------------------------------------------------
+
+    subroutine thread_group()
+        ! Calls with 2 and 8 threads inside, and calls from four OpenMP threads
+        ! at once, give the results of a single-threaded call bit for bit: the
+        ! threaded loops sum in a fixed order, and no call writes state that
+        ! another one reads.
+        integer, parameter :: n = 4
+        type(gs_free_input_t) :: input
+        type(gs_free_tangent_t) :: tangent
+        type(gs_free_output_t) :: value, output, doutput, values(n), tangents(n)
+        character(256) :: messages(n)
+        integer :: status, statuses(n), k
+        call machine('target', input)
+        call direction(input, 1, tangent)
+        !$ call omp_set_num_threads(1)
+        call gs_free_value(input, value, status, message)
+        call require(status == OP_OK, 'serial value')
+        call gs_free_jvp(input, tangent, output, doutput, status, message)
+        call require(status == OP_OK, 'serial jvp')
+        ! The same calls with threaded loops inside.
+        do k = 2, 8, 6
+            !$ call omp_set_num_threads(k)
+            call gs_free_value(input, values(1), statuses(1), messages(1))
+            call gs_free_jvp(input, tangent, values(2), tangents(2), statuses(2), &
+                messages(2))
+            call require(all(statuses(1:2) == OP_OK) .and. same(values(1), value) .and. &
+                same(tangents(2), doutput), 'threaded call bitwise equal to serial')
+        end do
+        !$ call omp_set_num_threads(n)
+        !$omp parallel do num_threads(n) private(k) schedule(static, 1)
+        do k = 1, n
+            if (mod(k, 2) == 1) then
+                call gs_free_value(input, values(k), statuses(k), messages(k))
+            else
+                call gs_free_jvp(input, tangent, values(k), tangents(k), statuses(k), &
+                    messages(k))
+            end if
+        end do
+        !$omp end parallel do
+        do k = 1, n
+            call require(statuses(k) == OP_OK, 'concurrent status')
+            call require(same(values(k), value), 'concurrent value bitwise')
+            if (mod(k, 2) == 0) call require(same(tangents(k), doutput), &
+                'concurrent tangent bitwise')
+        end do
+        print '(a,i0,a)', '[V] calls with 2 and 8 threads and ', n, &
+            ' concurrent calls equal the serial call bitwise'
+    end subroutine thread_group
+
+    logical function same(a, b)
+        type(gs_free_output_t), intent(in) :: a, b
+        same = all(a%psi_s == b%psi_s) .and. all(a%axis == b%axis) .and. &
+            all(a%xpoints == b%xpoints) .and. all(a%bound == b%bound) .and. &
+            all(a%lcfs == b%lcfs) .and. all(a%gaps == b%gaps) .and. &
+            all(a%errors == b%errors)
+    end function same
+
+    ! ------------------------------------------------------------------
+    ! Value references
+    ! ------------------------------------------------------------------
+
+    subroutine shafranov_reference()
+        ! Large aspect ratio (Shafranov): a circular plasma of radius a at R0
+        ! with flat FF' (beta_p = 0, l_i = 1/2 up to O(eps^2)) is held by
+        !     B_v = mu0 Ip/(4 pi R_g) (ln(8 R_g/a_g) + beta_p + l_i/2 - 3/2)
+        ! with R_g, a_g from the LCFS rays and B_v the coil field at (R_g, 0).
+        ! The vertical-field current is rescaled twice to centre the plasma;
+        ! the relative mismatch of the third pass falls as eps -> 0.
+        real(dp), parameter :: a = 0.5_dp, eps_list(3) = [0.125_dp, 0.0625_dp, &
+            0.03125_dp]
+        type(gs_free_input_t) :: input
+        type(gs_free_output_t) :: output
+        type(gs_circuit_set_t) :: set
+        real(dp) :: r0, mismatch(3), r_g, a_g, ip, b_coil, b_shafranov, g(1, 1), &
+            gr(1, 1), gz(1, 1), order
+        integer :: i, j, pass
+        do i = 1, size(eps_list)
+            r0 = a/eps_list(i)
+            allocate (input%gamma_c(2, 96), input%chain(2, 64), input%targets(2, 16))
+            do j = 1, 96
+                input%gamma_c(:, j) = [r0 + 2*a*cos(2*pi*(j - 1)/96), &
+                    2*a*sin(2*pi*(j - 1)/96)]
+            end do
+            do j = 1, 64
+                input%chain(:, j) = [r0 + a*cos(2*pi*(j - 1)/64), a*sin(2*pi*(j - 1)/64)]
+            end do
+            do j = 1, 16
+                input%targets(:, j) = [r0 + a*cos(2*pi*(j - 0.5_dp)/16), &
+                    a*sin(2*pi*(j - 0.5_dp)/16)]
+            end do
+            input%coils = reshape([3*r0, 1.5_dp*r0, 0.1_dp, 0.1_dp, 1.0_dp, &
+                3*r0, -1.5_dp*r0, 0.1_dp, 0.1_dp, 1.0_dp], [5, 2])
+            input%incidence = reshape([1.0_dp, 1.0_dp], [2, 1])
+            input%knots = [0.0_dp, 1.0_dp]
+            input%pp = reshape([0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp], [4, 1])
+            input%ff = reshape(1.2_dp*r0*[1.0_dp, 0.0_dp, 0.0_dp, 0.0_dp], [4, 1])
+            input%hints = reshape([r0, 0.0_dp], [2, 1])
+            ip = 1.2_dp*pi*a*a/gs_mu0
+            input%seed = [r0, 0.8_dp*a, 0.8_dp*a, ip]
+            allocate (input%segments(4, 0))
+            input%config = [1.0_dp, 0.4_dp, 0.4_dp]
+            input%points = reshape([r0, 0.0_dp], [2, 1])
+            input%nr = 64
+            input%order = 2
+            input%mode = GS_FB_TARGET_MEAN
+            input%sign = 1
+            allocate (set%coils(2), set%incidence(2, 1), set%i_min(1), set%i_max(1))
+            set%incidence = 1
+            set%coils(1)%rect%r = 3*r0
+            set%coils(1)%rect%z = 1.5_dp*r0
+            set%coils(1)%rect%dr = 0.1_dp
+            set%coils(1)%rect%dz = 0.1_dp
+            set%coils(1)%rect%turns = 1
+            set%coils(2)%rect = set%coils(1)%rect
+            set%coils(2)%rect%z = -1.5_dp*r0
+            call gs_circuit_flux_vectors(set, [r0], [0.0_dp], g, gr, gz)
+            input%currents = [-gs_mu0*ip/(4*pi*r0)*(log(8*r0/a) - 1.25_dp)/(gr(1, 1)/r0)]
+            do pass = 1, 3
+                call value_ok(input, output, 'Shafranov case')
+                if (failures /= 0) return
+                r_g = (maxval(output%lcfs(1, :)) + minval(output%lcfs(1, :)))/2
+                a_g = (maxval(output%lcfs(1, :)) - minval(output%lcfs(1, :)))/2
+                ip = output%bound(2)
+                call gs_circuit_flux_vectors(set, [r_g], [0.0_dp], g, gr, gz)
+                b_coil = -gr(1, 1)*input%currents(1)/r_g
+                b_shafranov = gs_mu0*ip/(4*pi*r_g)*(log(8*r_g/a_g) - 1.25_dp)
+                mismatch(i) = (b_coil - b_shafranov)/b_shafranov
+                print '(a,f8.5,a,i1,a,es11.4,a,f9.5,a,f8.5,a,es10.2)', '[V] eps ', &
+                    eps_list(i), ' pass ', pass, ' Ip ', ip, ' R_g - R0 ', r_g - r0, &
+                    ' a_g ', a_g, ' B_v mismatch ', mismatch(i)
+                call gs_circuit_flux_vectors(set, [r0], [0.0_dp], g, gr, gz)
+                input%currents = input%currents*gs_mu0*ip/(4*pi*r0)*(log(8*r0/a_g) &
+                    - 1.25_dp)/(-gr(1, 1)*input%currents(1)/r0)
+            end do
+            deallocate (input%gamma_c, input%chain, input%targets, input%segments)
+            deallocate (set%coils, set%incidence, set%i_min, set%i_max)
+        end do
+        order = log(abs(mismatch(2)/mismatch(3)))/log(2.0_dp)
+        print '(a,f6.2)', '[V] Shafranov mismatch order (finest pair) ', order
+        call require(abs(mismatch(3)) < abs(mismatch(2)) .and. &
+            abs(mismatch(2)) < abs(mismatch(1)), 'Shafranov mismatch falls with eps')
+        call require(order > 1.5_dp, 'Shafranov mismatch order above 1.5')
+        call require(abs(mismatch(3)) < 2.0e-3_dp, 'Shafranov mismatch below 0.2 %')
+    end subroutine shafranov_reference
+
+    subroutine solovev_xpoints()
+        ! Rows (7) on the interpolated exact double-null Solov'ev flux
+        ! psi = (R^2 - 1)^2 + (5/4 - R^2) Z^2 (test_gs_separatrix): X points
+        ! (sqrt(5)/2, +-1/sqrt(2)), psi_X = 1/16, Hessian [10, -+sqrt(10); ., 0].
+        ! The row dx = -H^-1 grad dpsi_h for dpsi = Z and dpsi = R^2 against
+        ! the central difference of the re-found saddle of psi_h +- eps dpsi in
+        ! the same cell. Its error is eps^2 |d3x/deps3|/6 + delta/eps, with the
+        ! third derivative of order 1 and delta ~ 1e-15 m the rounding of the
+        ! saddle Newton: below 1e-9 for eps = 1e-5, so the tolerance is 1e-8.
+        ! (A one-sided difference at 1e-6 measured eps |d2x/deps2|/2 ~ 2e-6.)
+        ! The cell-polynomial X point converges erratically to the exact one
+        ! (#735) and must lie within one boundary spacing h.
+        real(dp), parameter :: x_exact(2) = [sqrt(1.25_dp), -sqrt(0.5_dp)]
+        real(dp), parameter :: eps = 1.0e-5_dp
+        type(gs_state_t) :: state
+        type(gs_fb_config_t) :: cfg
+        type(gs_free_critical_t) :: c
+        real(dp), allocatable :: contour(:, :), psi(:), dpsi(:), ga(:), gb(:)
+        real(dp) :: h_exact(2, 2), dx(2), exact(2), pa, pb, axis(2), h
+        real(dp) :: xp(2), plus(2), minus(2), row_error, exact_error
+        integer :: order, rung, n, j, cell, xcell, stat, k, cell_plus, cell_minus
+        h_exact = reshape([10.0_dp, sqrt(10.0_dp), sqrt(10.0_dp), 0.0_dp], [2, 2])
+        do order = 2, 3
+            do rung = 1, 2
+                n = 48*rung
+                h = 2*pi*0.95_dp/n
+                allocate (contour(2, n))
+                do j = 1, n
+                    contour(:, j) = [1 + 0.95_dp*cos(2*pi*(j - 1)/n), &
+                        0.95_dp*sin(2*pi*(j - 1)/n)]
+                end do
+                call initialize_gs(state, contour, 0.5_dp*h**2, stat, &
+                    element_order=order, curved=.true.)
+                call require(stat == 0, 'Solovev mesh')
+                psi = (state%points(1, :)**2 - 1)**2 &
+                    + (1.25_dp - state%points(1, :)**2)*state%points(2, :)**2
+                cfg%mode = GS_FB_XPOINT
+                cfg%axis_sign = -1
+                cfg%axis_guess = [1.0_dp, 0.0_dp]
+                cfg%xpoint_guess = x_exact
+                cfg%search_radius = 0.15_dp
+                call gs_fb_lcfs_levels(state, psi, cfg, cfg%axis_guess, cfg%xpoint_guess, &
+                    pa, pb, axis, xp, cell, ga, gb, stat, xcell)
+                call require(stat == GS_FB_OK, 'Solovev X point')
+                call gs_free_critical_jet(state, psi, xcell, xp, c, stat)
+                call require(stat == 0, 'Solovev X-point jet')
+                row_error = 0
+                exact_error = 0
+                do k = 1, 2
+                    if (k == 1) then
+                        dpsi = state%points(2, :)
+                        exact = -matmul(inverse2(h_exact), [0.0_dp, 1.0_dp])
+                    else
+                        dpsi = state%points(1, :)**2
+                        exact = -matmul(inverse2(h_exact), [2*x_exact(1), 0.0_dp])
+                    end if
+                    dx = gs_free_critical_tangent(c, dpsi(state%triangles(:, xcell)))
+                    exact_error = max(exact_error, norm2(dx - exact)/norm2(exact))
+                    call gs_fb_lcfs_levels(state, psi + eps*dpsi, cfg, cfg%axis_guess, &
+                        xp, pa, pb, axis, plus, cell, ga, gb, stat, cell_plus)
+                    call gs_fb_lcfs_levels(state, psi - eps*dpsi, cfg, cfg%axis_guess, &
+                        xp, pa, pb, axis, minus, cell, ga, gb, stat, cell_minus)
+                    call require(cell_plus == xcell .and. cell_minus == xcell, &
+                        'X point stays in its cell')
+                    row_error = max(row_error, norm2((plus - minus)/(2*eps) - dx)/norm2(dx))
+                end do
+                print '(a,i1,a,i3,a,3es10.2)', '[V] Solovev P', order, ' n=', n, &
+                    ': |x_X - exact|/h, dx vs exact shift, dx vs re-found saddle ', &
+                    norm2(xp - x_exact)/h, exact_error, row_error
+                call require(row_error < 1.0e-8_dp, 'X-point row against the re-found '// &
+                    'saddle')
+                call require(norm2(xp - x_exact) < h, 'X point within one spacing')
+                deallocate (contour)
+            end do
+        end do
+    end subroutine solovev_xpoints
+
+    pure function inverse2(a) result(b)
+        real(dp), intent(in) :: a(2, 2)
+        real(dp) :: b(2, 2)
+        b = reshape([a(2, 2), -a(2, 1), -a(1, 2), a(1, 1)], [2, 2]) &
+            /(a(1, 1)*a(2, 2) - a(1, 2)*a(2, 1))
+    end function inverse2
+
+    ! ------------------------------------------------------------------
+    ! Convergence under a caller-side refit
+    ! ------------------------------------------------------------------
+
+    subroutine convergence_group()
+        ! P3 'target' machine, source vanishing at s = 1. For n = 24, 48, 96,
+        ! 192 chain edges (gamma_c with n points, four samplings shifted by a
+        ! quarter point each) the caller refits the chain onto the LCFS rays
+        ! of the operation until it lies within 1e-3 h of the boundary. Errors
+        ! of psi_s, psi_b, Ip, gaps and of their JVPs against the refitted
+        ! solution on 384 edges; least-squares order over all samplings, and
+        ! every error below 2 e_24 (24/n)^p with the design order p. The JVPs
+        ! are pre-asymptotic at n = 24 (their error grows to n = 48), so their
+        ! order and bound start at n = 48.
+        integer, parameter :: nlev = 4, noff = 4, nq = 8
+        character(10), parameter :: label(nq) = [character(10) :: 'psi_s', 'psi_b', &
+            'Ip', 'gaps', 'd psi_s', 'd psi_b', 'd Ip', 'd gaps']
+        ! Fitted orders on macOS (3.7, 3.6, 2.9, 3.5; JVPs 3.5 to 4.6) less a margin.
+        real(dp), parameter :: design(nq) = [3.4_dp, 3.0_dp, 2.4_dp, 3.1_dp, &
+            3.0_dp, 3.0_dp, 3.0_dp, 3.0_dp]
+        real(dp) :: q_ref(nq), q(nq), error(nq, nlev, noff), order(nq), bound
+        integer :: level, o, i, first
+        call refit_case(384, 0, q_ref)
+        do o = 1, noff
+            do level = 1, nlev
+                call refit_case(24*2**(level - 1), o - 1, q)
+                error(:, level, o) = abs(q - q_ref)/abs(q_ref)
+                print '(a,i4,a,i1,a,8es9.2)', '[V] n=', 24*2**(level - 1), ' offset ', &
+                    o - 1, ' errors ', error(:, level, o)
+            end do
+        end do
+        do i = 1, nq
+            first = merge(2, 1, i > 4)
+            order(i) = fitted_order(error(i, first:, :), first)
+            print '(a,a,a,f6.2,a,f4.1)', '[V] ', label(i), ' fitted order ', order(i), &
+                ', design ', design(i)
+            call require(order(i) >= design(i), trim(label(i))//' order')
+            do level = first, nlev
+                bound = 2*maxval(error(i, first, :))*2.0_dp**(-design(i)*(level - first))
+                call require(all(error(i, level, :) <= bound), trim(label(i))// &
+                    ' below 2 e_n0 (n0/n)^p')
+            end do
+        end do
+    end subroutine convergence_group
+
+    real(dp) function fitted_order(error, first) result(p)
+        ! Least-squares slope of -log2(error) against log2(n/24).
+        real(dp), intent(in) :: error(:, :)
+        integer, intent(in) :: first
+        real(dp) :: x(size(error)), y(size(error))
+        integer :: level, o, k
+        k = 0
+        do o = 1, size(error, 2)
+            do level = 1, size(error, 1)
+                k = k + 1
+                x(k) = level + first - 2
+                y(k) = log(error(level, o))/log(2.0_dp)
+            end do
+        end do
+        p = -slope(x, y)
+    end function fitted_order
+
+    pure real(dp) function slope(x, y) result(p)
+        real(dp), intent(in) :: x(:), y(:)
+        real(dp) :: mx, my
+        mx = sum(x)/size(x); my = sum(y)/size(y)
+        p = sum((x - mx)*(y - my))/sum((x - mx)**2)
+    end function slope
+
+    subroutine refit_case(n, offset, q)
+        ! The refitted solution with n chain edges: psi_s(1), psi_b, Ip,
+        ! gaps(1) and their tangents along a fixed law and current direction.
+        integer, intent(in) :: n, offset
+        real(dp), intent(out) :: q(8)
+        type(gs_free_input_t) :: input
+        type(gs_free_output_t) :: output, doutput
+        type(gs_free_tangent_t) :: tangent
+        integer :: j, pass, status
+        real(dp) :: previous
+        call machine('target', input)
+        input%order = 3
+        deallocate (input%gamma_c, input%chain)
+        allocate (input%gamma_c(2, n), input%chain(2, n))
+        do j = 1, n
+            input%gamma_c(:, j) = [2 + cos(2*pi*(j - 1 + offset/4.0_dp)/n), &
+                sin(2*pi*(j - 1 + offset/4.0_dp)/n)]
+            input%chain(:, j) = [2 + 0.5_dp*cos(2*pi*(j - 1)/n), &
+                0.5_dp*sin(2*pi*(j - 1)/n)]
+        end do
+        input%nr = n
+        previous = huge(1.0_dp)
+        do pass = 1, 8
+            call value_ok(input, output, 'refit pass')
+            if (failures /= 0) error stop 'refit'
+            if (output%errors(2) < 1.0e-3_dp .or. output%errors(2) > 0.7_dp*previous) exit
+            previous = output%errors(2)
+            input%chain = output%lcfs
+        end do
+        call direction(input, 4, tangent)
+        tangent%points = 0
+        ! The chain nodes lie on the rays: the LCFS crossings sit next to cell
+        ! vertices, and they are not compared.
+        input%nr = 0
+        call gs_free_jvp(input, tangent, output, doutput, status, message)
+        if (status /= OP_OK) print '(a)', trim(message)
+        call require(status == OP_OK, 'refitted JVP')
+        print '(a,i4,a,i1,a,es9.2)', '[V] n=', n, ' passes ', pass, &
+            ' chain distance/h ', output%errors(2)
+        q = [output%psi_s(1), output%bound(1), output%bound(2), output%gaps(1), &
+            doutput%psi_s(1), doutput%bound(1), doutput%bound(2), doutput%gaps(1)]
+    end subroutine refit_case
+end program test_gs_free_operation

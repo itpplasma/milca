@@ -4,7 +4,7 @@ module milca_gs_options
     ! operator and the Jacobi-CG solvers stay selectable for comparison:
     !   MILCA_GS_OPERATOR = csr (default) | element
     !   MILCA_GS_LINEAR   = direct (native default) | iterative
-    ! The variables are read once, on first use, outside parallel regions. An
+    ! The variables are read once, on first use, also from concurrent calls. An
     ! invalid value keeps the default and is reported by gs_options_error, so
     ! no solve can reach a stop through these switches.
     implicit none
@@ -16,10 +16,23 @@ module milca_gs_options
     character(64) :: invalid = ''
 contains
     subroutine read_environment()
+        logical :: done
+        !$omp atomic read
+        done = initialised
+        if (done) return
+        !$omp critical (milca_gs_options)
+        if (.not. initialised) then
+            call parse_environment()
+            ! Published last: a concurrent reader never sees a partial read.
+            !$omp atomic write
+            initialised = .true.
+        end if
+        !$omp end critical (milca_gs_options)
+    end subroutine
+
+    subroutine parse_environment()
         character(32) :: value
         integer :: length
-        if (initialised) return
-        initialised = .true.
         call get_environment_variable('MILCA_GS_OPERATOR', value, length)
         if (length > 0) then
             select case (trim(value))

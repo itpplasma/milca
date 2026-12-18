@@ -229,8 +229,8 @@ contains
         if (mu0 <= 0) return
         if (size(rhs) /= size(state%psi)) return
         if (.not. ieee_is_finite(mu0)) return
-        if (.not. law%valid()) return
-        smooth_law = gs_law_c1(law)
+        if (.not. law%valid(continuous=need_jacobian)) return
+        smooth_law = gs_law_c1(law) .and. law%valid()
         free_mode = present(plasma_cell)
         if (free_mode) then
             if (.not. law%normalized .or. size(plasma_cell) /= size(state%triangles, 2)) &

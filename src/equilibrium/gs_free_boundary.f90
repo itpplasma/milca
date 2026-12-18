@@ -64,6 +64,7 @@ module milca_gs_free_boundary
     use fortnum_multiroot, only: argsort
     use fortnum_status, only: fortnum_status_t, FORTNUM_OK
     use milca_gs_separatrix_leaves, only: gs_lcfs_ray_jet
+    use milca_edge_loop_leaves, only: loop_jet
     use milca_gs_direct, only: gs_direct_t, gs_direct_available, gs_direct_factor, &
                                gs_direct_solve, gs_direct_solve_block, gs_direct_free, &
                                GS_DIRECT_INDEFINITE, GS_DIRECT_ORDER_AMD, &
@@ -101,6 +102,9 @@ module milca_gs_free_boundary
     integer, parameter, public :: GS_FB_REFIT_FAILED = 9
     integer, parameter, public :: GS_FB_REFIT_NOT_CONVERGED = 10
     integer, parameter, public :: GS_FB_UNSUPPORTED_DEVICE = 11
+    !> Cells per block of the coloured J0 assembly (256: as fast as atomic
+    !! adds at 8 and 32 threads on a 1.8e5-cell P3 mesh).
+    integer, parameter :: assembly_block = 256
 
     type, public :: gs_fb_config_t
         integer :: mode = GS_FB_XPOINT
@@ -145,6 +149,10 @@ module milca_gs_free_boundary
         ! CSC pattern of J0 = A - M and the maps into it.
         integer, allocatable :: colptr(:), rowind(:)
         integer, allocatable :: slot_k(:), slot_trace(:, :), slot_cell(:, :, :)
+        !> Cells in Morton order of their centroids, in blocks of
+        !! assembly_block, and the blocks grouped by colour: blocks of one
+        !! colour share no node (block_ptr(c):block_ptr(c+1)-1 in block_list).
+        integer, allocatable :: cell_order(:), block_ptr(:), block_list(:)
         real(dp) :: axis_hint(2) = 0.0_dp, xpoint_hint(2) = 0.0_dp
         integer :: n = 0
         logical :: ready = .false.
@@ -164,6 +172,9 @@ module milca_gs_free_boundary
         real(dp) :: plasma_current = 0.0_dp !< int mu0 j dA / mu0 (A)
         real(dp) :: interface_dropped = 0.0_dp !< arcs that stalled at a saddle
         integer :: face_cells = 0 !< plasma cell faces on the boundary
+        !> Cells of the axis and of the point that sets psi_b (X point or
+        !! limiter point; 0 for the target mean).
+        integer :: axis_cell = 0, bound_cell = 0
         logical :: has_jacobian = .false.
     end type gs_fb_eval_t
 
@@ -173,6 +184,9 @@ module milca_gs_free_boundary
         real(dp), allocatable :: step(:) !< ||step||_inf per iteration
         real(dp), allocatable :: damping(:)
         real(dp), allocatable :: ip(:)
+        !> Largest distance of the axis (X point) of an accepted iterate from
+        !! cfg%axis_guess (cfg%xpoint_guess): the branch moved by this much.
+        real(dp) :: axis_drift = 0, xpoint_drift = 0
     end type gs_fb_history_t
 
     type, public :: gs_fb_refit_config_t
@@ -215,7 +229,7 @@ module milca_gs_free_boundary
     public :: gs_fb_chain_movement
     public :: gs_fb_setup, gs_fb_evaluate, gs_fb_jacobian_apply
     public :: gs_fb_factor, gs_fb_solve, gs_fb_solve_block, gs_fb_release, gs_fb_newton
-    public :: gs_fb_law_tangent
+    public :: gs_fb_law_tangent, gs_fb_law_loads, gs_fb_filament_seed
     public :: gs_fb_interface_mass, gs_fb_lcfs_levels
     public :: gs_fb_locate, gs_fb_surface_integrals
 
@@ -394,7 +408,96 @@ contains
             end do
         end do
         !$omp end parallel do
+        call colour_blocks(state, sys)
     end subroutine build_pattern
+
+    subroutine colour_blocks(state, sys)
+        !! Blocks of assembly_block cells, consecutive in the Morton order of
+        !! the centroids, coloured greedily so that no two blocks of a colour
+        !! share a node. Cell masses then enter J0 in parallel over the blocks
+        !! of a colour, without atomics and in an order fixed by the mesh.
+        type(gs_state_t), intent(in) :: state
+        type(gs_fb_system_t), intent(inout) :: sys
+        integer, allocatable :: node_ptr(:), node_cell(:), colour(:), fill(:), mark(:)
+        integer, allocatable :: position(:)
+        integer(i64), allocatable :: key(:)
+        real(dp) :: lo(2), span(2), x(2)
+        integer :: ne, ndof, nb, nc, b, e, j, k, q, f, bit, ix(2)
+
+        ne = size(state%triangles, 2)
+        ndof = size(state%triangles, 1)
+        lo = minval(state%points, dim=2)
+        span = max(maxval(state%points, dim=2) - lo, tiny(1.0_dp))
+        allocate (key(ne), sys%cell_order(ne), position(ne))
+        do e = 1, ne
+            x = sum(state%points(:, state%triangles(1:3, e)), dim=2)/3
+            ix = int((x - lo)/span*1048575)
+            key(e) = 0
+            do bit = 0, 19
+                if (btest(ix(1), bit)) key(e) = ibset(key(e), 2*bit)
+                if (btest(ix(2), bit)) key(e) = ibset(key(e), 2*bit + 1)
+            end do
+        end do
+        call sort_key_order(key, sys%cell_order)
+        do j = 1, ne
+            position(sys%cell_order(j)) = j
+        end do
+        ! Cells of each node.
+        allocate (node_ptr(sys%n + 1), node_cell(ndof*ne))
+        node_ptr = 0
+        do e = 1, ne
+            do k = 1, ndof
+                node_ptr(state%triangles(k, e) + 1) = node_ptr(state%triangles(k, e) + 1) + 1
+            end do
+        end do
+        node_ptr(1) = 1
+        do j = 1, sys%n
+            node_ptr(j + 1) = node_ptr(j + 1) + node_ptr(j)
+        end do
+        fill = node_ptr(:sys%n)
+        do e = 1, ne
+            do k = 1, ndof
+                j = state%triangles(k, e)
+                node_cell(fill(j)) = e
+                fill(j) = fill(j) + 1
+            end do
+        end do
+        nb = (ne + assembly_block - 1)/assembly_block
+        allocate (colour(nb), mark(nb + 1))
+        colour = 0
+        mark = 0
+        do b = 1, nb
+            do j = (b - 1)*assembly_block + 1, min(b*assembly_block, ne)
+                e = sys%cell_order(j)
+                do k = 1, ndof
+                    do q = node_ptr(state%triangles(k, e)), &
+                            node_ptr(state%triangles(k, e) + 1) - 1
+                        f = (position(node_cell(q)) - 1)/assembly_block + 1
+                        if (colour(f) > 0) mark(colour(f)) = b
+                    end do
+                end do
+            end do
+            do nc = 1, nb + 1
+                if (mark(nc) /= b) exit
+            end do
+            colour(b) = nc
+        end do
+        nc = maxval(colour)
+        allocate (sys%block_ptr(nc + 1), sys%block_list(nb))
+        sys%block_ptr = 0
+        do b = 1, nb
+            sys%block_ptr(colour(b) + 1) = sys%block_ptr(colour(b) + 1) + 1
+        end do
+        sys%block_ptr(1) = 1
+        do k = 1, nc
+            sys%block_ptr(k + 1) = sys%block_ptr(k + 1) + sys%block_ptr(k)
+        end do
+        fill = sys%block_ptr(:nc)
+        do b = 1, nb
+            sys%block_list(fill(colour(b))) = b
+            fill(colour(b)) = fill(colour(b)) + 1
+        end do
+    end subroutine colour_blocks
 
     ! ------------------------------------------------------------------
     ! Point location and reference-space extrema.
@@ -607,9 +710,10 @@ contains
 
     subroutine gs_fb_lcfs_levels(state, psi, cfg, axis_hint, xpoint_hint, &
                                  psi_axis, psi_bound, axis, xpoint, axis_cell, ga, gb, &
-                                 status)
+                                 status, bound_cell)
         !! psi_a, psi_b, the stationary points and the nodal vectors g_a,
         !! g_b with d psi_a = g_a . d psi and d psi_b = g_b . d psi.
+        !! bound_cell: the cell of the X point or limiter point that sets psi_b.
         type(gs_state_t), intent(inout) :: state
         real(dp), intent(in) :: psi(:)
         type(gs_fb_config_t), intent(in) :: cfg
@@ -618,6 +722,7 @@ contains
         integer, intent(out) :: axis_cell
         real(dp), allocatable, intent(out) :: ga(:), gb(:)
         integer, intent(out) :: status
+        integer, intent(out), optional :: bound_cell
         real(dp) :: shape(10), values(10), xi(2), value, best, point(2), dist, best_dist
         real(dp) :: psi_x, level, local_best, local_axis(2), local_dist, local_point(2)
         real(dp) :: local_shape(10), local_psi
@@ -629,6 +734,7 @@ contains
         logical :: found, any_found, near, chosen
 
         status = GS_FB_NO_AXIS
+        if (present(bound_cell)) bound_cell = 0
         ndof = size(state%triangles, 1)
         n = size(psi)
         allocate (ga(n), gb(n))
@@ -771,6 +877,7 @@ contains
             gb = (1.0_dp - level)*ga
             gb(state%triangles(:, element)) = gb(state%triangles(:, element)) &
                                               + level*shape_x
+            if (present(bound_cell)) bound_cell = element
         case (GS_FB_LIMITER)
             status = GS_FB_BAD_LCFS
             best = -huge(1.0_dp)
@@ -791,6 +898,7 @@ contains
                 end if
             end do
             psi_bound = real(cfg%axis_sign, dp)*best
+            if (present(bound_cell)) bound_cell = cell_best
         case (GS_FB_TARGET_MEAN)
             status = GS_FB_BAD_LCFS
             do c = 1, size(cfg%points, 2)
@@ -1264,11 +1372,12 @@ contains
         sigma = real(sys%cfg%axis_sign, dp)
         call gs_fb_lcfs_levels(state, psi, sys%cfg, sys%axis_hint, sys%xpoint_hint, &
                                ev%psi_axis, ev%psi_bound, ev%axis, ev%xpoint, &
-                               k, ev%ga, ev%gb, stat)
+                               k, ev%ga, ev%gb, stat, ev%bound_cell)
         if (stat /= GS_FB_OK) then
             status = stat
             return
         end if
+        ev%axis_cell = k
         call gs_phase_tick('eval.lcfs_levels', t0)
         call plasma_cells(state, psi, sigma, ev%psi_bound, k, sys%cfg%mode, &
                           sys%cfg%cut_fraction, ev%axis, ev%xpoint, ev%plasma_cell)
@@ -1421,7 +1530,7 @@ contains
         integer, intent(out) :: status
         real(dp), allocatable :: rhs2(:), col(:)
         real(dp) :: t0, asym, vmax
-        integer :: n, nt, ndof, e, k, l, i, j, p, stat
+        integer :: n, nt, ndof, e, k, l, i, j, p, stat, c
         logical :: use_symmetric, ok
         type(fortsparse_status_t) :: normalization_status
         t0 = -1; call gs_phase_tick('', t0)
@@ -1452,17 +1561,29 @@ contains
             end do
         end do
         !$omp end parallel do
-        !$omp parallel do default(shared) private(e, k, l) schedule(static)
-        do e = 1, size(state%triangles, 2)
-            do l = 1, ndof
-                do k = 1, ndof
-                    !$omp atomic update
-                    fac%values(sys%slot_cell(k, l, e)) = &
-                        fac%values(sys%slot_cell(k, l, e)) - ev%mass(k, l, e)
+        ! Blocks of one colour share no entry, and each entry receives its
+        ! terms in colour and Morton order: bitwise the same sums for any
+        ! thread count.
+        ! A mesh of few blocks is assembled by one thread.
+        !$omp parallel default(shared) private(c, p, j, e, k, l) &
+        !$omp if(size(sys%block_list) >= 16)
+        do c = 1, size(sys%block_ptr) - 1
+            !$omp do schedule(dynamic, 1)
+            do p = sys%block_ptr(c), sys%block_ptr(c + 1) - 1
+                do j = (sys%block_list(p) - 1)*assembly_block + 1, &
+                        min(sys%block_list(p)*assembly_block, size(sys%cell_order))
+                    e = sys%cell_order(j)
+                    do l = 1, ndof
+                        do k = 1, ndof
+                            fac%values(sys%slot_cell(k, l, e)) = &
+                                fac%values(sys%slot_cell(k, l, e)) - ev%mass(k, l, e)
+                        end do
+                    end do
                 end do
             end do
+            !$omp end do
         end do
-        !$omp end parallel do
+        !$omp end parallel
         call gs_phase_tick('factor.assemble', t0)
         use_symmetric = symmetric_direct_enabled()
         if (use_symmetric) then
@@ -1802,6 +1923,7 @@ contains
         real(dp), allocatable :: psi(:), step(:), candidate(:), scale_load(:)
         real(dp), allocatable :: res(:), stp(:), damp(:), ipv(:)
         real(dp) :: old_norm, new_norm, damping, scale, axis_save(2), x_save(2)
+        real(dp) :: axis_drift, xpoint_drift
         integer :: iteration, backtrack, stat, n
 
         status = GS_FB_BAD_INPUT
@@ -1827,6 +1949,8 @@ contains
         call move_alloc(sys%newton_factor, fac)
         if (.not. allocated(fac)) allocate (fac)
         scale = 0.0_dp
+        axis_drift = 0.0_dp
+        xpoint_drift = 0.0_dp
         do iteration = 0, sys%cfg%max_iterations
             scale_load = ev%source + sys%extra_load
             if (size(currents) > 0) scale_load = scale_load + matmul(sys%coil_load, currents)
@@ -1836,6 +1960,9 @@ contains
             ipv(iteration) = ev%plasma_current
             sys%axis_hint = ev%axis
             if (cfg_x(sys)) sys%xpoint_hint = ev%xpoint
+            axis_drift = max(axis_drift, norm2(ev%axis - sys%cfg%axis_guess))
+            if (cfg_x(sys) .and. .not. sys%cfg%two_xpoints) xpoint_drift = max(xpoint_drift, &
+                                               norm2(ev%xpoint - sys%cfg%xpoint_guess))
             if (res(iteration) <= sys%cfg%tolerance) then
                 status = GS_FB_OK
                 exit
@@ -1890,6 +2017,8 @@ contains
             history%step = stp(0:history%iterations)
             history%damping = damp(0:history%iterations)
             history%ip = ipv(0:history%iterations)
+            history%axis_drift = axis_drift
+            history%xpoint_drift = xpoint_drift
         end if
     contains
         logical function cfg_x(s) result(flag)
@@ -1906,6 +2035,8 @@ contains
             to%plasma_current = from%plasma_current
             to%interface_dropped = from%interface_dropped
             to%face_cells = from%face_cells
+            to%axis_cell = from%axis_cell
+            to%bound_cell = from%bound_cell
             to%has_jacobian = from%has_jacobian
             call move_alloc(from%residual, to%residual)
             call move_alloc(from%source, to%source)
@@ -1942,12 +2073,9 @@ contains
         integer, intent(out) :: status
         type(gs_fb_eval_t) :: ev
         type(gs_fb_factor_t), allocatable :: fac
-        type(gs_profile_law_t) :: law
-        type(gs_profile_jacobian_t) :: unused
-        real(dp), allocatable :: flux(:), saved(:), cell_phi(:, :), rhs(:, :)
+        real(dp), allocatable :: flux(:), rhs(:, :)
         real(dp), allocatable :: coupled(:), linear(:)
-        real(dp) :: sigma, integral(size(directions))
-        logical, allocatable :: plasma(:), face_edge(:, :)
+        real(dp) :: integral(size(directions))
         integer :: k, nd, n, stat
 
         status = GS_FB_BAD_INPUT
@@ -1962,29 +2090,10 @@ contains
             status = stat
             return
         end if
-        sigma = real(sys%cfg%axis_sign, dp)
-        plasma = ev%plasma_cell
-        allocate (cell_phi(size(state%triangles, 1), size(state%triangles, 2)), &
-            face_edge(3, size(state%triangles, 2)), rhs(n, nd))
-        call snap_faces(state, flux, ev%psi_bound, ev%psi_axis, sigma, &
-            sys%cfg%face_tolerance, plasma, cell_phi, face_edge)
-        saved = state%psi
-        state%psi = flux - ev%psi_bound
-        stat = 0
-        do k = 1, nd
-            law = sys%law
-            law%pp = directions(k)%pp
-            law%ff = directions(k)%ff
-            law%axis = ev%psi_axis - ev%psi_bound
-            call gs_cubic_load(state, sys%mu0, law, rhs(:, k), unused, stat, &
-                sys%cfg%quadrature_tolerance, load_only=.true., &
-                source_integral=integral(k), plasma_cell=plasma, &
-                cell_psi=cell_phi)
-            if (stat /= 0) exit
-        end do
-        state%psi = saved
-        if (stat /= 0) then
-            status = GS_FB_SOURCE_FAILED
+        allocate (rhs(n, nd))
+        call gs_fb_law_loads(state, sys, flux, ev, directions, rhs, integral, stat)
+        if (stat /= GS_FB_OK) then
+            status = stat
             return
         end if
         call move_alloc(sys%newton_factor, fac)
@@ -2007,6 +2116,87 @@ contains
         end do
         status = GS_FB_OK
     end subroutine gs_fb_law_tangent
+
+    subroutine gs_fb_law_loads(state, sys, psi, ev, directions, loads, integrals, status)
+        !! Plasma loads b(psi; d_k) of the law directions d_k (pp, ff of
+        !! directions(k); knots and normalisation of sys%law) at the plasma
+        !! region and flux levels of ev, the evaluation of psi, and their
+        !! integrals int b dA. b is linear in the law coefficients, and a
+        !! direction may be discontinuous at the inner knots.
+        type(gs_state_t), intent(inout) :: state
+        type(gs_fb_system_t), intent(in) :: sys
+        real(dp), intent(in) :: psi(:)
+        type(gs_fb_eval_t), intent(in) :: ev
+        type(gs_profile_law_t), intent(in) :: directions(:)
+        real(dp), intent(out) :: loads(:, :), integrals(:)
+        integer, intent(out) :: status
+        type(gs_profile_law_t) :: law
+        type(gs_profile_jacobian_t) :: unused
+        real(dp), allocatable :: saved(:), cell_phi(:, :)
+        logical, allocatable :: plasma(:), face_edge(:, :)
+        integer :: k, stat
+
+        status = GS_FB_BAD_INPUT
+        if (size(psi) /= sys%n .or. any(shape(loads) /= [sys%n, size(directions)])) &
+            return
+        if (size(integrals) /= size(directions) .or. .not. allocated(ev%plasma_cell)) &
+            return
+        plasma = ev%plasma_cell
+        allocate (cell_phi(size(state%triangles, 1), size(state%triangles, 2)), &
+            face_edge(3, size(state%triangles, 2)))
+        call snap_faces(state, psi, ev%psi_bound, ev%psi_axis, &
+            real(sys%cfg%axis_sign, dp), sys%cfg%face_tolerance, plasma, cell_phi, &
+            face_edge)
+        saved = state%psi
+        state%psi = psi - ev%psi_bound
+        stat = 0
+        do k = 1, size(directions)
+            law = sys%law
+            law%pp = directions(k)%pp
+            law%ff = directions(k)%ff
+            law%axis = ev%psi_axis - ev%psi_bound
+            call gs_cubic_load(state, sys%mu0, law, loads(:, k), unused, stat, &
+                sys%cfg%quadrature_tolerance, load_only=.true., &
+                source_integral=integrals(k), plasma_cell=plasma, cell_psi=cell_phi)
+            if (stat /= 0) exit
+        end do
+        state%psi = saved
+        status = GS_FB_SOURCE_FAILED
+        if (stat /= 0) return
+        status = GS_FB_OK
+    end subroutine gs_fb_law_loads
+
+    subroutine gs_fb_filament_seed(points, ellipse, current, values)
+        !! Adds to values the flux mu0 I g at points(2, n) of the current I
+        !! spread over the ellipse (R0, a, b) = ellipse on 10 x 24 filaments of
+        !! 5 cm radius, with weights growing linearly with the minor radius
+        !! (loop flux of the divertor layer, lengths in m).
+        real(dp), intent(in) :: points(:, :), ellipse(3), current
+        real(dp), intent(inout) :: values(:)
+        real(dp) :: rf, zf, w, g(6), total, d, p(2)
+        integer :: i, k, m
+
+        total = 0.0_dp
+        do k = 1, 10
+            total = total + 24*(k - 0.5_dp)
+        end do
+        do k = 1, 10
+            w = current*(k - 0.5_dp)/total
+            do m = 1, 24
+                rf = ellipse(1) + ellipse(2)*(k - 0.5_dp)/10* &
+                    cos(2*acos(-1.0_dp)*(m - 1)/24)
+                zf = ellipse(3)*(k - 0.5_dp)/10*sin(2*acos(-1.0_dp)*(m - 1)/24)
+                do i = 1, size(values)
+                    ! Flux of a 5 cm thick filament: constant inside.
+                    d = hypot(points(1, i) - rf, points(2, i) - zf)
+                    p = points(:, i)
+                    if (d < 0.05_dp) p = [rf, zf] + 0.05_dp*(p - [rf, zf])/max(d, 1e-12_dp)
+                    call loop_jet(p(1), p(2), rf, zf, g(1), g(2), g(3), g(4), g(5), g(6))
+                    values(i) = values(i) + gs_mu0*w*g(1)
+                end do
+            end do
+        end do
+    end subroutine gs_fb_filament_seed
 
     ! ------------------------------------------------------------------
     ! P8: outer refit loop (DESIGN 1.2, step 2).
