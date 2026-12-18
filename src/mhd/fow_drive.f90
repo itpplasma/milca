@@ -37,6 +37,7 @@ module milca_fow_drive
     integer, parameter, public :: FOW_OK = 0, FOW_BAD_INPUT = 1, FOW_LOST = 2
     integer, parameter, public :: FOW_CO = 1, FOW_CTR = 2, FOW_TRAPPED = 3
     integer, parameter, public :: FOW_FLR_NONE = 0, FOW_FLR_J0 = 1, FOW_FLR_RING = 2
+    integer, parameter, public :: FOW_LABEL_CROSSING = 0, FOW_LABEL_ORBIT = 1
 
     real(dp), parameter :: pi = 4*atan(1.0_dp), twopi = 2*pi
     complex(dp), parameter :: iu = (0.0_dp, 1.0_dp)
@@ -61,9 +62,10 @@ module milca_fow_drive
     end interface
 
     !> One orbit: period [s], poloidal (bounce or signed transit) and mean
-    !> toroidal frequency [rad/s], class FOW_CO, FOW_CTR or FOW_TRAPPED.
+    !> toroidal frequency [rad/s], time average of s, class FOW_CO, FOW_CTR or
+    !> FOW_TRAPPED.
     type :: fow_orbit_t
-        real(dp) :: tau = 0, omega_theta = 0, omega_zeta = 0
+        real(dp) :: tau = 0, omega_theta = 0, omega_zeta = 0, s_mean = 0
         integer :: orbit_class = 0
     end type
 
@@ -146,10 +148,10 @@ contains
         t_max = 1e3_dp*twopi*abs(g/b)/sqrt(2*energy/mass)
         ! Pass 1: one period, passing (theta advances by 2 pi) or trapped
         ! (theta returns to theta0 in the starting direction).
-        call vode_init(ode, 3, 0.0_dp, [s0, theta0, 0.0_dp])
+        call vode_init(ode, 4, 0.0_dp, [s0, theta0, 0.0_dp, 0.0_dp])
         ode%hmax = abs(twopi/theta_dot)/16
         call vode_integrate_to(orbit_rhs, ode, t_max, 1e-11_dp, [1e-13_dp, 1e-11_dp, &
-            1e-11_dp], y, ost, event=passing_end, event_dir=nint(c%d0), t_root=t_root, &
+            1e-11_dp, 1e-13_dp*abs(twopi/theta_dot)], y, ost, event=passing_end, event_dir=nint(c%d0), t_root=t_root, &
             root_found=found, event_index=which, event2=trapped_end, event_dir2=1, ctx=c)
         if (.not. status_ok(ost) .or. .not. found) return
         if (abs(y(1) - s0) > 1e-6_dp) return
@@ -162,6 +164,7 @@ contains
             orbit%omega_theta = twopi/t_root
         end if
         orbit%omega_zeta = y(3)/t_root
+        orbit%s_mean = y(4)/t_root
         status = FOW_OK
         if (size(l) == 0) return
         ! Pass 2: the harmonics over one period at the known frequencies.
@@ -206,7 +209,10 @@ contains
             call orbit_spectrum_fow_rates(rho, ctx%mass, ctx%charge, ctx%mu, b, b_s, b_t, g, &
                 i, g_s, i_s, iota, psi_prime, s_dot, theta_dot, zeta_dot, v_par)
             dydt(1:3) = [s_dot, theta_dot, zeta_dot]
-            if (.not. ctx%harmonics) return
+            if (.not. ctx%harmonics) then
+                if (size(dydt) > 3) dydt(4) = y(1)
+                return
+            end if
             ! delta H/(Z e phi_a) at the guiding centre, phi - v_par A_par from E_par = 0.
             coef = 1 - v_par*b*(iota*ctx%mode%m + ctx%mode%n_tor)/((g + iota*i)*ctx%mode%omega)
             rho_l = 0
@@ -306,7 +312,7 @@ contains
     !> resonances of the harmonics l(:) bracketed on n_u speeds up to u_max v_th
     !> and refined to a relative 1e-10 in v, gyro-averaged as in fow_orbit.
     subroutine fow_power_surface(bf, mode, sp, s0, n_lambda, l, n_u, u_max, dpds, status, local, &
-            flr, n_gyro)
+            flr, n_gyro, label)
         type(boozer_file_t), target, intent(in) :: bf
         class(fow_mode_t), target, intent(in) :: mode
         class(fow_species_t), intent(in) :: sp
@@ -315,16 +321,21 @@ contains
         real(dp), intent(out) :: dpds(3)
         integer, intent(out) :: status
         logical, intent(in), optional :: local
-        integer, intent(in), optional :: flr, n_gyro
+        integer, intent(in), optional :: flr, n_gyro, label
         real(dp) :: xl(n_lambda), wl(n_lambda), theta0, b0, dens, dens_s, temp, temp_s, vth, &
             sigma, lam, v(n_u), r_a, r_b, vr, dr_dv, e_kin, mu, f0, df_ds, p_s, bb, bs, g, ii, &
-            gs, is, io, pp, scan_b, best, pz_e, g0
+            gs, is, io, pp, scan_b, best, pz_e, g0, s_bar, sb_s, sb_e, df_dpz, df_de
+        integer :: lab
         type(fow_orbit_t) :: orb(n_u), o
+        real(dp) :: dn, dn_s, tt, tt_s
         logical :: ok(n_u)
         complex(dp) :: hh(1)
         integer :: il, is_, j, k, st, cls
         status = FOW_BAD_INPUT
         dpds = 0
+        lab = FOW_LABEL_CROSSING
+        if (present(label)) lab = label
+        if (lab /= FOW_LABEL_CROSSING .and. lab /= FOW_LABEL_ORBIT) return
         ! theta0: the minimum of B on s0 (1024-point scan).
         best = huge(1.0_dp)
         theta0 = 0
@@ -340,6 +351,7 @@ contains
         call orbit_state(bf, s0, theta0, scan_b, bs, g0, ii, gs, is, io, pp, st)
         call sp%profile(s0, dens, dens_s, temp, temp_s)
         if (dens <= 0 .or. temp <= 0) return
+        ! The speed grid is that of the crossing surface for either label.
         vth = sqrt(2*temp/sp%mass)
         v = [(u_max*vth*j/n_u, j=1, n_u)]
         call gauss_legendre_ab(n_lambda, 0.0_dp, 1.0_dp, xl, wl)
@@ -371,19 +383,30 @@ contains
                         call fow_orbit(bf, mode, sp%mass, sp%charge, e_kin, mu, s0, theta0, &
                             sigma, [l(k)], o, hh, st, flr, n_gyro)
                         if (st /= FOW_OK) cycle
-                        f0 = dens*(sp%mass/(twopi*temp))**1.5_dp*exp(-e_kin/temp)
-                        df_ds = f0*(dens_s/dens + (e_kin/temp - 1.5_dp)*temp_s/temp)
                         p_s = p_zeta_slope(e_kin, mu, sigma)
                         ! dP_zeta/dE at fixed (s0, mu): F depends on E also through s0.
-                        pz_e = 0
-                        if (.not. present(local)) then
-                            pz_e = sigma*g0/(sp%charge*b0*sqrt(2*(e_kin - mu*b0)/sp%mass))
-                        else if (.not. local) then
-                            pz_e = sigma*g0/(sp%charge*b0*sqrt(2*(e_kin - mu*b0)/sp%mass))
+                        pz_e = sigma*g0/(sp%charge*b0*sqrt(2*(e_kin - mu*b0)/sp%mass))
+                        if (present(local) .and. lab == FOW_LABEL_CROSSING) then
+                            if (local) pz_e = 0
                         end if
+                        s_bar = s0
+                        sb_s = 1
+                        sb_e = 0
+                        if (lab == FOW_LABEL_ORBIT) then
+                            call label_slopes(e_kin, mu, sigma, cls, sb_s, sb_e, st)
+                            if (st /= FOW_OK) cycle
+                            s_bar = o%s_mean
+                        end if
+                        call sp%profile(s_bar, dn, dn_s, tt, tt_s)
+                        if (dn <= 0 .or. tt <= 0) cycle
+                        f0 = dn*(sp%mass/(twopi*tt))**1.5_dp*exp(-e_kin/tt)
+                        df_ds = f0*(dn_s/dn + (e_kin/tt - 1.5_dp)*tt_s/tt)
+                        ! dF/dP_zeta at fixed (E, mu) and dF/dE at fixed (mu, P_zeta).
+                        df_dpz = df_ds*sb_s/p_s
+                        df_de = -f0/tt + df_ds*(sb_e - sb_s*pz_e/p_s)
                         dpds(cls) = dpds(cls) - pi**3*mode%omega*wl(il)/b0*vr**3*o%tau &
-                            *abs(hh(1))**2*(sign(1.0_dp, p_s)*df_ds*(mode%n_tor/sp%charge &
-                            - mode%omega*pz_e) - abs(p_s)*mode%omega*f0/temp)/abs(dr_dv)
+                            *abs(hh(1))**2*abs(p_s)*(mode%n_tor/sp%charge*df_dpz &
+                            + mode%omega*df_de)/abs(dr_dv)
                     end do
                 end do
             end do
@@ -456,6 +479,32 @@ contains
             d = (resonance(op, ll) - resonance(om, ll))/(2*dv)
             st_ = FOW_OK
         end subroutine slope
+
+        !> d s_mean/ds0 at fixed (E, mu) and d s_mean/dE [1/J] at fixed (s0, mu),
+        !> central differences on orbits of the same class.
+        subroutine label_slopes(ee, mm, sg, cl, d_s, d_e, st_)
+            real(dp), intent(in) :: ee, mm, sg
+            integer, intent(in) :: cl
+            real(dp), intent(out) :: d_s, d_e
+            integer, intent(out) :: st_
+            real(dp), parameter :: hs = 1e-5_dp, he = 1e-5_dp
+            type(fow_orbit_t) :: oo(4)
+            complex(dp) :: none(0)
+            integer :: q
+            d_s = 0
+            d_e = 0
+            do q = 1, 4
+                call fow_orbit(bf, mode, sp%mass, sp%charge, ee*merge(1 + he*merge(-1, 1, &
+                    q == 3), 1.0_dp, q > 2), mm, s0 + merge(hs*merge(-1, 1, q == 1), 0.0_dp, &
+                    q <= 2), theta0, sg, [integer ::], oo(q), none, st_)
+                if (st_ /= FOW_OK) return
+                st_ = FOW_LOST
+                if (oo(q)%orbit_class /= cl) return
+                st_ = FOW_OK
+            end do
+            d_s = (oo(2)%s_mean - oo(1)%s_mean)/(2*hs)
+            d_e = (oo(4)%s_mean - oo(3)%s_mean)/(2*he*ee)
+        end subroutine label_slopes
 
         !> dP_zeta/ds0 [T m^2] at fixed (E, mu) and theta0, P_zeta = rho G - psi_p.
         real(dp) function p_zeta_slope(ee, mm, sg) result(ps)
