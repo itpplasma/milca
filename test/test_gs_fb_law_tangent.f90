@@ -7,6 +7,9 @@ program test_gs_fb_law_tangent
     !! differences by far more. The manufactured problem of T3 supplies a
     !! genuine free-boundary equilibrium with an edge jump (interface term)
     !! and the separatrix with a vanishing edge source (the FreeGS setting).
+    !! On the separatrix with an edge jump d b/d psi_b does not exist
+    !! (oint dl/|grad psi| diverges at the X point), and the tangent must be
+    !! refused.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_grad_shafranov, only: gs_state_t
     use milca_gs_coils, only: gs_circuit_set_t, gs_circuit_flux_vectors
@@ -14,7 +17,7 @@ program test_gs_fb_law_tangent
     use milca_gs_profile_law, only: gs_profile_law_t
     use milca_gs_free_boundary, only: gs_fb_config_t, gs_fb_system_t, gs_fb_eval_t, &
         gs_fb_setup, gs_fb_evaluate, gs_fb_newton, gs_fb_law_tangent, GS_FB_OK, &
-        GS_FB_LIMITER, GS_FB_XPOINT
+        GS_FB_LIMITER, GS_FB_XPOINT, GS_FB_NO_DERIVATIVE, GS_FB_NONSMOOTH_SADDLE
     use gs_coupling_fixture, only: build_state, build_coils, gp_r0, gp_a, gp_b
     use gs_fb_fixture, only: make_law, bump, bump_laplacian
     implicit none
@@ -36,6 +39,7 @@ program test_gs_fb_law_tangent
     call run_case('limiter, edge jump, P3', GS_FB_LIMITER, .true.)
     with_second = .true.
     call run_case('separatrix, vanishing edge, P3', GS_FB_XPOINT, .false.)
+    call run_case('separatrix, edge jump, P3', GS_FB_XPOINT, .true.)
     if (failures /= 0) error stop 'gs_fb_law_tangent failures'
     print '(a)', 'gs_fb_law_tangent oracles passed'
 
@@ -126,6 +130,14 @@ contains
         allocate (dpsi(size(root), 2), fd(size(root), 2), probe_flux(size(root)))
         call gs_fb_law_tangent(state, sys, root, currents, directions, dpsi, &
             daxis, dbound, dcurrent, status)
+        if (mode == GS_FB_XPOINT .and. jump) then
+            print '(2a,i3)', label, ': tangent status ', status
+            call require(status == GS_FB_NO_DERIVATIVE, label//': tangent refused')
+            call gs_fb_evaluate(state, sys, root, currents, ev, status, jacobian=.false.)
+            call require(ev%nonsmooth == GS_FB_NONSMOOTH_SADDLE, &
+                label//': non-smooth state reported')
+            return
+        end if
         call require(status == GS_FB_OK, 'law tangent')
         if (failures /= 0) return
 

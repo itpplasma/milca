@@ -37,7 +37,7 @@ module milca_gs_free_operation
     !! -(dpsi_h - dpsi_b)/(d.grad psi_h). Where the derivative does not exist
     !! or the Jacobian is inexact (ties of bounding candidates, a degenerate
     !! critical point, crossings on cell edges, edge sources on a separatrix
-    !! or a fitted face, a limiter point on a vertex), the derivative calls
+    !! or a fitted face), the derivative calls
     !! return code 4 and name the event; the value is still returned by the
     !! value call. Version 2: the fitted critical points move every output by
     !! the discretisation error against version 1. Version 3 adds f_vac and
@@ -50,7 +50,7 @@ module milca_gs_free_operation
     use milca_grad_shafranov, only: gs_state_t, initialize_gs, gs_cell_data
     use milca_gs_coils, only: gs_circuit_set_t, gs_circuit_flux_vectors, gs_coil_filaments
     use milca_gs_coupling, only: gs_coupled_apply, GS_COUPLING_BEM_FAILED
-    use milca_gs_profile_law, only: gs_profile_law_t, gs_law_sources
+    use milca_gs_profile_law, only: gs_profile_law_t
     use milca_gs_free_boundary, only: gs_fb_config_t, gs_fb_system_t, gs_fb_eval_t, &
         gs_fb_factor_t, gs_fb_history_t, gs_fb_setup, gs_fb_evaluate, gs_fb_newton, &
         gs_fb_factor, gs_fb_solve, gs_fb_release, gs_fb_locate, gs_fb_lcfs_levels, &
@@ -58,7 +58,7 @@ module milca_gs_free_operation
         GS_FB_XPOINT, GS_FB_LIMITER, GS_FB_TARGET_MEAN, GS_FB_NO_AXIS, &
         GS_FB_NO_XPOINT, GS_FB_BAD_LCFS, GS_FB_SOURCE_FAILED, GS_FB_FACTOR_FAILED, &
         GS_FB_NOT_CONVERGED, GS_FB_LINE_SEARCH, GS_FB_UNSUPPORTED_DEVICE, &
-        GS_FB_BAD_INPUT
+        GS_FB_BAD_INPUT, GS_FB_NONSMOOTH_SADDLE, GS_FB_NONSMOOTH_FACE
     use milca_gs_majorant, only: gs_fb_inf_sup
     use milca_gs_critical_fit, only: gs_critical_fit_t, gs_fit_radius
     use milca_gs_free_figures, only: gs_free_figures_t, gs_free_figure_rows, &
@@ -743,18 +743,16 @@ contains
         ! Axis and X points with their response rows, and the events of the
         ! bounding candidates: a tie between two X points, between two limiter
         ! points or between the X-point level and a limiter point (the
-        ! limited/diverted switch), a degenerate critical point, and a bounding
-        ! limiter point on a mesh vertex.
+        ! limited/diverted switch) and a degenerate critical point.
         type(gs_free_input_t), intent(in) :: input
         type(solved_t), intent(inout) :: s
         integer, intent(out) :: status
         character(*), intent(out) :: message
         type(gs_fb_config_t) :: cfg
         real(dp), allocatable :: ga(:), gb(:)
-        real(dp) :: psi_a, psi_x, axis(2), xpoint(2), value, best, second, xi(2), b(3)
+        real(dp) :: psi_a, psi_x, axis(2), xpoint(2), value, best, second
         real(dp) :: level_x
-        integer :: j, nx, cell, xcell, stat, best_target
-        logical :: found
+        integer :: j, nx, cell, xcell, stat
         status = OP_INVALID_INPUT
         nx = size(input%hints, 2) - 1
         s%axis = s%ev%axis_fit
@@ -801,13 +799,11 @@ contains
             ! X-point level.
             best = -huge(1.0_dp)
             second = -huge(1.0_dp)
-            best_target = 0
             do j = 1, size(input%targets, 2)
                 value = s%sigma*flux_at(s, input%targets(:, j))
                 if (value > best) then
                     second = best
                     best = value
-                    best_target = j
                 else
                     second = max(second, value)
                 end if
@@ -821,16 +817,6 @@ contains
             if (s%ev%bound_kind == GS_FB_LIMITER) then
                 if (best - second < margin_tie*s%span) call fire(s%event, &
                     'two limiter points bound the plasma together')
-                ! The boundary passes through the limiter point; at a mesh vertex
-                ! its cut-cell terms depend on the rounding of psi - psi_b there
-                ! (#742).
-                call gs_fb_locate(s%state, input%targets(1, best_target), &
-                    input%targets(2, best_target), cell, xi, found, hint=s%ev%bound_cell)
-                if (found) then
-                    b = [1 - sum(xi), xi]
-                    if (sum(b) - maxval(b) < margin_edge) call fire(s%event, &
-                        'the limiter point is a mesh vertex')
-                end if
             end if
         end if
         if (any(s%xpoint_event)) call fire(s%local_event, 'an X point is degenerate')
@@ -838,24 +824,16 @@ contains
     end subroutine critical_points
 
     subroutine jacobian_events(s)
-        ! Unless the source vanishes at s = 1, the moving-cut term of J is
-        ! unbounded on a separatrix (#733) and one-sided when a cell face lies
-        ! on the boundary (#734).
+        ! Where the source has no derivative (#733, #734).
         type(solved_t), intent(inout) :: s
-        type(gs_profile_law_t) :: law
-        real(dp) :: pp_edge, ff_edge
-        law = s%sys%law
-        law%axis = s%ev%psi_axis - s%ev%psi_bound
-        call gs_law_sources(law, 0.0_dp, pp_edge, ff_edge)
-        if (abs(pp_edge) + abs(ff_edge) == 0) return
-        ! On the separatrix oint dl/|grad psi| diverges logarithmically at the
-        ! saddle, so d b/d psi_b does not exist, dropped arcs or not.
-        if ((s%ev%bound_kind == GS_FB_XPOINT .and. s%sys%cfg%cut_fraction >= 1) .or. &
-            s%ev%interface_dropped > 0) call fire(s%event, 'the boundary passes '// &
-            'through a saddle with a nonzero edge source: d b/d psi_b diverges '// &
-            'logarithmically')
-        if (s%ev%face_cells > 0) call fire(s%event, 'a cell face lies on the '// &
-            'boundary with a nonzero edge source: the one-sided interface terms differ')
+        select case (s%ev%nonsmooth)
+        case (GS_FB_NONSMOOTH_SADDLE)
+            call fire(s%event, 'the boundary passes through a saddle with a '// &
+                'nonzero edge source: d b/d psi_b diverges logarithmically')
+        case (GS_FB_NONSMOOTH_FACE)
+            call fire(s%event, 'a cell face lies on the boundary with a nonzero '// &
+                'edge source: the one-sided interface terms differ')
+        end select
     end subroutine jacobian_events
 
     subroutine fire(event, text)
