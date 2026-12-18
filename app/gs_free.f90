@@ -19,7 +19,8 @@ program gs_free_main
     use milca_gs_free_boundary, only: gs_fb_config_t, gs_fb_system_t, gs_fb_eval_t, &
         gs_fb_refit_config_t, gs_fb_refit_report_t, gs_fb_setup, gs_fb_newton, &
         gs_fb_evaluate, gs_fb_refit_solve, gs_fb_refit_mesh, gs_fb_chain_movement, &
-        gs_fb_trace_lcfs, GS_FB_OK, GS_FB_XPOINT, GS_FB_LIMITER, GS_FB_TARGET_MEAN
+        gs_fb_trace_lcfs, gs_fb_filament_seed, GS_FB_OK, GS_FB_XPOINT, GS_FB_LIMITER, &
+        GS_FB_TARGET_MEAN
     use milca_gs_coil_inverse, only: gs_ci_row_t, gs_ci_model_t, gs_ci_config_t, &
         gs_ci_result_t, gs_ci_build_model, gs_ci_fit, GS_CI_ISOFLUX_PAIR, &
         GS_CI_XPOINT_BR, GS_CI_XPOINT_BZ, GS_CI_PSI_POINT, GS_CI_ISOFLUX_LCFS, &
@@ -32,7 +33,6 @@ program gs_free_main
         claim_name
     use milca_result_io, only: run_t, result_file_t, runtime_git
     use fortnum_polynomial, only: lagrange_weights
-    use milca_edge_loop_leaves, only: loop_jet
     use milca_gs_free_current, only: gs_current_target_t, gs_current_report_t, &
         gs_read_current_target, gs_fb_current_solve, gs_current_profiles, &
         gs_write_current_target, GS_CUR_OK
@@ -458,34 +458,11 @@ contains
     end subroutine grid_seed
 
     subroutine filament_seed(values)
-        !! Coil flux plus the flux of seed_current spread uniformly over the
-        !! plasma_ellipse on 10 x 24 filaments of 5 cm radius (loop flux of
-        !! the divertor layer, Psi = mu0 I g with lengths in m).
+        !! Coil flux plus the flux of seed_current spread over plasma_ellipse.
         real(dp), intent(out) :: values(:)
-        real(dp) :: rf, zf, w, g(6), total, d, p(2)
-        integer :: i, k, m
 
         values = matmul(vac, cur)
-        total = 0.0_dp
-        do k = 1, 10
-            total = total + 24*(k - 0.5_dp)
-        end do
-        do k = 1, 10
-            w = seed_current*(k - 0.5_dp)/total
-            do m = 1, 24
-                rf = plasma_ellipse(1) + plasma_ellipse(2)*(k - 0.5_dp)/10* &
-                    cos(2*acos(-1.0_dp)*(m - 1)/24)
-                zf = plasma_ellipse(3)*(k - 0.5_dp)/10*sin(2*acos(-1.0_dp)*(m - 1)/24)
-                do i = 1, size(values)
-                    ! flux of a 5 cm thick filament: constant inside
-                    d = hypot(state%points(1, i) - rf, state%points(2, i) - zf)
-                    p = state%points(:, i)
-                    if (d < 0.05_dp) p = [rf, zf] + 0.05_dp*(p - [rf, zf])/max(d, 1e-12_dp)
-                    call loop_jet(p(1), p(2), rf, zf, g(1), g(2), g(3), g(4), g(5), g(6))
-                    values(i) = values(i) + mu0*w*g(1)
-                end do
-            end do
-        end do
+        call gs_fb_filament_seed(state%points, plasma_ellipse, seed_current, values)
     end subroutine filament_seed
 
     subroutine mesh_seed(path, values)

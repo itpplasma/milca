@@ -381,20 +381,26 @@ contains
         ! Curve and symmetric Steklov-Poincare matrix S_n of the BEM trace
         ! nodes, from the cache when the same nodes were assembled before for
         ! the same (kind, n, flux_degree), bitwise equal coordinates, also
-        ! when the closed curve is entered at another panel. Not for use
-        ! inside a parallel region; the assembly itself is threaded.
+        ! when the closed curve is entered at another panel. Concurrent calls
+        ! share the cache under one critical section; the assembly itself is
+        ! threaded.
         real(dp), intent(in) :: nodes(:, :)
         integer, intent(in) :: kind, n, flux_degree
         type(gs_bem_curve_t), intent(out) :: curve
         real(dp), allocatable, intent(out) :: s_bem(:, :)
         integer, intent(out) :: stat
         type(gs_bem_operators_t) :: ops
+        real(dp), allocatable :: cached(:, :)
         integer :: slot, shift, nn, i, j
+        logical :: hit
         real(dp) :: t0
         t0 = -1
         stat = GAMMA_C_BAD_INPUT
         if (kind /= GAMMA_C_SCALAR .and. kind /= GAMMA_C_FLUX) return
         if (kind == GAMMA_C_FLUX .and. n /= 0) return
+        hit = .false.
+        shift = -1
+        !$omp critical (gamma_c_steklov_cache)
         do slot = 1, steklov_slots
             if (steklov_cache(slot)%flux_degree /= flux_degree) cycle
             if (steklov_cache(slot)%kind /= kind) cycle
@@ -403,10 +409,16 @@ contains
             if (any(shape(steklov_cache(slot)%nodes) /= shape(nodes))) cycle
             shift = steklov_shift(steklov_cache(slot)%nodes, nodes)
             if (shift < 0) cycle
+            hit = .true.
+            if (shift == 0) curve = steklov_cache(slot)%curve
+            cached = steklov_cache(slot)%s
+            exit
+        end do
+        !$omp end critical (gamma_c_steklov_cache)
+        if (hit) then
             nn = size(nodes, 2)
             if (shift == 0) then
-                curve = steklov_cache(slot)%curve
-                s_bem = steklov_cache(slot)%s
+                call move_alloc(cached, s_bem)
             else
                 ! The same closed curve entered at another panel: relabel.
                 call gs_bem_curve_from_nodes(nodes, curve, stat)
@@ -415,15 +427,15 @@ contains
                 !$omp parallel do default(shared) private(j, i) schedule(static)
                 do j = 1, nn
                     do i = 1, nn
-                        s_bem(i, j) = steklov_cache(slot)%s( &
-                            mod(i - 1 + shift, nn) + 1, mod(j - 1 + shift, nn) + 1)
+                        s_bem(i, j) = cached(mod(i - 1 + shift, nn) + 1, &
+                                             mod(j - 1 + shift, nn) + 1)
                     end do
                 end do
                 !$omp end parallel do
             end if
             stat = 0
             return
-        end do
+        end if
         call gs_bem_curve_from_nodes(nodes, curve, stat)
         if (stat /= 0) return
         call gs_phase_tick('', t0)
@@ -441,6 +453,7 @@ contains
         end if
         call gs_phase_tick('bem.steklov_dense', t0)
         if (stat /= 0) return
+        !$omp critical (gamma_c_steklov_cache)
         slot = steklov_next
         steklov_next = mod(steklov_next, steklov_slots) + 1
         steklov_cache(slot)%kind = kind
@@ -449,6 +462,7 @@ contains
         steklov_cache(slot)%nodes = nodes
         steklov_cache(slot)%curve = curve
         steklov_cache(slot)%s = s_bem
+        !$omp end critical (gamma_c_steklov_cache)
     end subroutine
 
     pure integer function steklov_shift(cached, nodes) result(shift)
@@ -472,6 +486,7 @@ contains
 
     subroutine gamma_c_steklov_cache_clear()
         integer :: slot
+        !$omp critical (gamma_c_steklov_cache)
         do slot = 1, steklov_slots
             steklov_cache(slot)%flux_degree = -1
             steklov_cache(slot)%kind = 0
@@ -481,6 +496,7 @@ contains
             if (allocated(steklov_cache(slot)%s)) deallocate (steklov_cache(slot)%s)
         end do
         steklov_next = 1
+        !$omp end critical (gamma_c_steklov_cache)
     end subroutine
 
     subroutine gamma_c_exterior(gc, kind, n, flux_degree, s_trace, status, curve, &
