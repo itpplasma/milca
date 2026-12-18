@@ -239,7 +239,7 @@ contains
         real(dp), intent(out), optional :: d(:, :, :), d2(:, :, :, :)
         type(fortnum_status_t) :: st
         real(dp), allocatable :: u(:, :), dc(:, :, :), d2c(:, :, :, :)
-        real(dp) :: dl(3, 3), d2l(3, 3, 3)
+        real(dp) :: dl(3, 3), d2l(3, 3, 3), tol
         integer :: k, n, a, local
         n = size(x, 2)
         cyl = 0
@@ -247,8 +247,16 @@ contains
         if (present(d2)) d2 = 0
         allocate (u(3, n))
         status = 0
+        ! x = (R cos phi, R sin phi, Z) returns R through hypot only to a few
+        ! ulp (cos, sin, two products and hypot, each at most one), so a point
+        ! on the R edge of the grid may come back outside by that rounding.
+        tol = 8*epsilon(1.0_dp)*self%basis%rmax
         do k = 1, n
             u(:, k) = [hypot(x(1, k), x(2, k)), atan2(x(2, k), x(1, k)), x(3, k)]
+            if (u(1, k) < self%basis%rmin .and. u(1, k) >= self%basis%rmin - tol) &
+                u(1, k) = self%basis%rmin
+            if (u(1, k) > self%basis%rmax .and. u(1, k) <= self%basis%rmax + tol) &
+                u(1, k) = self%basis%rmax
             if (.not. (u(1, k) >= self%basis%rmin .and. u(1, k) <= self%basis%rmax .and. &
                        u(3, k) >= self%basis%zmin .and. u(3, k) <= self%basis%zmax)) status = 1
         end do
