@@ -37,7 +37,8 @@ module milca_fow_drive
     integer, parameter, public :: FOW_OK = 0, FOW_BAD_INPUT = 1, FOW_LOST = 2
     integer, parameter, public :: FOW_CO = 1, FOW_CTR = 2, FOW_TRAPPED = 3
     integer, parameter, public :: FOW_FLR_NONE = 0, FOW_FLR_J0 = 1, FOW_FLR_RING = 2
-    integer, parameter, public :: FOW_LABEL_CROSSING = 0, FOW_LABEL_ORBIT = 1
+    integer, parameter, public :: FOW_LABEL_CROSSING = 0, FOW_LABEL_ORBIT = 1, &
+        FOW_LABEL_POSITION = 2
 
     real(dp), parameter :: pi = 4*atan(1.0_dp), twopi = 2*pi
     complex(dp), parameter :: iu = (0.0_dp, 1.0_dp)
@@ -94,6 +95,9 @@ module milca_fow_drive
         integer, allocatable :: l(:)
         integer :: flr = FOW_FLR_NONE, n_gyro = 16
         logical :: harmonics = .false.
+        ! F0 at the guiding-centre position (FOW_LABEL_POSITION).
+        class(fow_species_t), pointer :: sp => null()
+        real(dp) :: energy = 0
     end type
 
 contains
@@ -103,8 +107,10 @@ contains
     !> harmonics l(:) (none for size(l) = 0), gyro-averaged by flr (default
     !> FOW_FLR_NONE) on n_gyro ring points (default 16). status FOW_LOST when
     !> the orbit leaves the field file or does not close within its time limit.
+    !> With sp and src, src(k) = S_l(k) [s^2 m^-6] is the harmonic of the
+    !> source of the Maxwellian F0(s, E) of sp at the guiding-centre position.
     subroutine fow_orbit(bf, mode, mass, charge, energy, mu, s0, theta0, sigma, l, orbit, h, &
-            status, flr, n_gyro)
+            status, flr, n_gyro, sp, src)
         type(boozer_file_t), target, intent(in) :: bf
         class(fow_mode_t), target, intent(in) :: mode
         real(dp), intent(in) :: mass, charge, energy, mu, s0, theta0, sigma
@@ -113,7 +119,11 @@ contains
         complex(dp), intent(out) :: h(:)
         integer, intent(out) :: status
         integer, intent(in), optional :: flr, n_gyro
+        class(fow_species_t), target, intent(in), optional :: sp
+        complex(dp), intent(out), optional :: src(:)
         type(orbit_context_t) :: c
+        real(dp) :: dn, dn_s, tt, tt_s, sscale
+        integer :: nl
         type(vode_state_t) :: ode
         type(fortnum_status_t) :: ost
         real(dp), allocatable :: y(:), atol(:)
@@ -174,17 +184,29 @@ contains
         c%harmonics = .true.
         call mode%eval(s0, f)
         fscale = abs(charge)*max(maxval(abs(f)), tiny(1.0_dp))*orbit%tau
-        allocate (atol(3 + 2*size(l)))
+        nl = size(l)
+        if (present(sp)) then
+            c%sp => sp
+            c%energy = energy
+            call sp%profile(s0, dn, dn_s, tt, tt_s)
+            sscale = fscale*abs(mode%omega)*dn*(mass/(twopi*tt))**1.5_dp*exp(-energy/tt)/tt
+            allocate (atol(3 + 4*nl))
+            atol(4 + 2*nl:) = 1e-12_dp*sscale
+        else
+            allocate (atol(3 + 2*nl))
+        end if
         atol(1:3) = [1e-13_dp, 1e-11_dp, 1e-11_dp]
-        atol(4:) = 1e-12_dp*fscale
-        call vode_init(ode, size(atol), 0.0_dp, [s0, theta0, 0.0_dp, (0.0_dp, k=1, 2*size(l))])
+        atol(4:3 + 2*nl) = 1e-12_dp*fscale
+        call vode_init(ode, size(atol), 0.0_dp, [s0, theta0, 0.0_dp, (0.0_dp, k=4, size(atol))])
         ode%hmax = orbit%tau/(16*(maxval(abs(mode%m)) + maxval(abs(l)) + 4) + &
             16*abs(mode%n_tor*orbit%omega_zeta*orbit%tau/twopi))
         call vode_integrate_to(orbit_rhs, ode, orbit%tau, 1e-10_dp, atol, y, ost, ctx=c)
         status = FOW_LOST
         if (.not. status_ok(ost)) return
-        do k = 1, size(l)
+        do k = 1, nl
             h(k) = cmplx(y(2 + 2*k), y(3 + 2*k), dp)/orbit%tau
+            if (present(sp) .and. present(src)) &
+                src(k) = cmplx(y(2 + 2*nl + 2*k), y(3 + 2*nl + 2*k), dp)/orbit%tau
         end do
         status = FOW_OK
     end subroutine fow_orbit
@@ -195,10 +217,11 @@ contains
         class(*), intent(in), optional :: ctx
         real(dp) :: b, b_s, g, i, g_s, i_s, iota, psi_prime, b_t, rho, s_dot, theta_dot, &
             zeta_dot, v_par
-        complex(dp) :: amp, phase
-        complex(dp), allocatable :: coef(:)
-        real(dp) :: rho_l, s1, theta1, phi1, theta2, phi2, alpha, k1, k2
-        integer :: st, a, k
+        complex(dp) :: amp, phase, ds_pert, srcv
+        complex(dp), allocatable :: coef(:), u(:)
+        real(dp) :: rho_l, s1, theta1, phi1, theta2, phi2, alpha, k1, k2, dn, dn_s, tt, tt_s, &
+            f0, f0_s, f0_es, d_orbit
+        integer :: st, a, k, nl
         dydt = 0
         select type (ctx)
         type is (orbit_context_t)
@@ -215,6 +238,7 @@ contains
             end if
             ! delta H/(Z e phi_a) at the guiding centre, phi - v_par A_par from E_par = 0.
             coef = 1 - v_par*b*(iota*ctx%mode%m + ctx%mode%n_tor)/((g + iota*i)*ctx%mode%omega)
+            allocate (u(size(coef)))
             rho_l = 0
             if (ctx%flr /= FOW_FLR_NONE .and. ctx%mu > 0) then
                 rho_l = sqrt(2*ctx%mass*ctx%mu/b)/abs(ctx%charge)
@@ -222,44 +246,64 @@ contains
                     theta2, phi2)) return
             end if
             if (rho_l == 0) then
-                amp = potential(ctx%mode, coef, y(1), y(2), y(3))
+                u = phase_terms(ctx%mode, y(1), y(2), y(3))
             else if (ctx%flr == FOW_FLR_J0) then
+                u = phase_terms(ctx%mode, y(1), y(2), y(3))
                 do a = 1, size(coef)
                     k1 = ctx%mode%m(a)*theta1 + ctx%mode%n_tor*phi1
                     k2 = ctx%mode%m(a)*theta2 + ctx%mode%n_tor*phi2
-                    coef(a) = coef(a)*bessel_j0(rho_l*sqrt(k1*k1 + k2*k2))
+                    u(a) = u(a)*bessel_j0(rho_l*sqrt(k1*k1 + k2*k2))
                 end do
-                amp = potential(ctx%mode, coef, y(1), y(2), y(3))
             else
-                amp = 0
+                u = 0
                 do k = 1, ctx%n_gyro
                     alpha = twopi*(k - 1)/ctx%n_gyro
-                    amp = amp + potential(ctx%mode, coef, y(1) + rho_l*cos(alpha)*s1, &
+                    u = u + phase_terms(ctx%mode, y(1) + rho_l*cos(alpha)*s1, &
                         y(2) + rho_l*(cos(alpha)*theta1 + sin(alpha)*theta2), &
                         y(3) + rho_l*(cos(alpha)*phi1 + sin(alpha)*phi2))
                 end do
-                amp = amp/ctx%n_gyro
+                u = u/ctx%n_gyro
             end if
-            amp = ctx%charge*amp
-            do k = 1, size(ctx%l)
+            amp = ctx%charge*sum(coef*u)
+            nl = size(ctx%l)
+            if (associated(ctx%sp)) then
+                ! Source of F0(s, E) at the position, without the relaxation
+                ! term s_dot dF0/ds: -delta s_dot F0_s - delta E_dot F0_E with
+                ! delta E_dot = -i omega delta H - Z e dphi/dt. The dphi/dt term
+                ! goes onto F0_E by parts; the remainder vanishes on R_l = 0.
+                ! d/dtheta acts on the phases only (docs/alfven.md, (24)).
+                call ctx%sp%profile(y(1), dn, dn_s, tt, tt_s)
+                f0 = dn*(ctx%mass/(twopi*tt))**1.5_dp*exp(-ctx%energy/tt)
+                f0_s = f0*(dn_s/dn + (ctx%energy/tt - 1.5_dp)*tt_s/tt)
+                f0_es = -f0_s/tt + f0*tt_s/tt**2
+                d_orbit = g + iota*i + rho*(g*i_s - i*g_s)/psi_prime
+                ds_pert = -(g*iu*sum(ctx%mode%m*coef*u) - i*iu*ctx%mode%n_tor*sum(coef*u)) &
+                    /(d_orbit*psi_prime)
+                srcv = -ds_pert*f0_s - iu*ctx%mode%omega*amp*f0/tt &
+                    - ctx%charge*sum(u)*s_dot*f0_es
+            end if
+            do k = 1, nl
                 phase = exp(-iu*(ctx%l(k)*ctx%omega_theta + ctx%mode%n_tor*ctx%omega_zeta)*t)
                 dydt(2 + 2*k) = real(amp*phase, dp)
                 dydt(3 + 2*k) = aimag(amp*phase)
+                if (associated(ctx%sp)) then
+                    dydt(2 + 2*nl + 2*k) = real(srcv*phase, dp)
+                    dydt(3 + 2*nl + 2*k) = aimag(srcv*phase)
+                end if
             end do
         end select
     end subroutine orbit_rhs
 
-    !> sum_a coef_a f_a(s) e^{i(m_a theta + N zeta)}, zero outside the mode.
-    complex(dp) function potential(mode, coef, s, theta, zeta) result(p)
+    !> f_a(s) e^{i(m_a theta + N zeta)} per harmonic, zero outside the mode.
+    function phase_terms(mode, s, theta, zeta) result(u)
         class(fow_mode_t), intent(in) :: mode
-        complex(dp), intent(in) :: coef(:)
         real(dp), intent(in) :: s, theta, zeta
-        complex(dp) :: f(size(mode%m))
-        p = 0
+        complex(dp) :: u(size(mode%m))
+        u = 0
         if (s < mode%s_lo .or. s > mode%s_hi) return
-        call mode%eval(s, f)
-        p = sum(coef*f*exp(iu*mode%m*theta))*exp(iu*mode%n_tor*zeta)
-    end function potential
+        call mode%eval(s, u)
+        u = u*exp(iu*(mode%m*theta + mode%n_tor*zeta))
+    end function phase_terms
 
     !> The ring displacement per unit rho_L at (s, theta, zeta) (see
     !> orbit_spectrum_gyro_ring). Inside the innermost file surface, where the
@@ -315,7 +359,7 @@ contains
             flr, n_gyro, label)
         type(boozer_file_t), target, intent(in) :: bf
         class(fow_mode_t), target, intent(in) :: mode
-        class(fow_species_t), intent(in) :: sp
+        class(fow_species_t), target, intent(in) :: sp
         real(dp), intent(in) :: s0, u_max
         integer, intent(in) :: n_lambda, l(:), n_u
         real(dp), intent(out) :: dpds(3)
@@ -329,13 +373,13 @@ contains
         type(fow_orbit_t) :: orb(n_u), o
         real(dp) :: dn, dn_s, tt, tt_s
         logical :: ok(n_u)
-        complex(dp) :: hh(1)
+        complex(dp) :: hh(1), ss(1)
         integer :: il, is_, j, k, st, cls
         status = FOW_BAD_INPUT
         dpds = 0
         lab = FOW_LABEL_CROSSING
         if (present(label)) lab = label
-        if (lab /= FOW_LABEL_CROSSING .and. lab /= FOW_LABEL_ORBIT) return
+        if (lab < FOW_LABEL_CROSSING .or. lab > FOW_LABEL_POSITION) return
         ! theta0: the minimum of B on s0 (1024-point scan).
         best = huge(1.0_dp)
         theta0 = 0
@@ -380,6 +424,16 @@ contains
                         if (st /= FOW_OK .or. dr_dv == 0) cycle
                         e_kin = sp%mass*vr*vr/2
                         mu = lam*e_kin/b0
+                        if (lab == FOW_LABEL_POSITION) then
+                            call fow_orbit(bf, mode, sp%mass, sp%charge, e_kin, mu, s0, theta0, &
+                                sigma, [l(k)], o, hh, st, flr, n_gyro, sp, ss)
+                            if (st /= FOW_OK) cycle
+                            p_s = p_zeta_slope(e_kin, mu, sigma)
+                            ! delta E_dot harmonic -i omega H_l on the resonance.
+                            dpds(cls) = dpds(cls) + pi**3*wl(il)/b0*vr**3*o%tau*abs(p_s) &
+                                *real(iu*mode%omega*conjg(hh(1))*ss(1), dp)/abs(dr_dv)
+                            cycle
+                        end if
                         call fow_orbit(bf, mode, sp%mass, sp%charge, e_kin, mu, s0, theta0, &
                             sigma, [l(k)], o, hh, st, flr, n_gyro)
                         if (st /= FOW_OK) cycle

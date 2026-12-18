@@ -10,10 +10,12 @@
 !! the circular surfaces, the ring average against the J0 factor, and the
 !! harmonic against J0 of the orbit-averaged Larmor radius. The time average
 !! of s over a passing orbit against the quadrature over theta of the orbit
-!! found from its invariants (milca_boozer_orbit).
+!! found from its invariants (milca_boozer_orbit). The source of F0 at the
+!! guiding-centre position: -i omega F0 H_l/T for flat profiles, and the power
+!! against that of F0(s0) as the orbit width falls.
 module test_fow_drive_mode
     use, intrinsic :: iso_fortran_env, only: dp => real64
-    use milca_fow_drive, only: fow_mode_t
+    use milca_fow_drive, only: fow_mode_t, fow_species_t
     implicit none
     type, extends(fow_mode_t) :: parabola_t
     contains
@@ -22,6 +24,12 @@ module test_fow_drive_mode
     type, extends(fow_mode_t) :: flat_t
     contains
         procedure :: eval => flat_eval
+    end type
+    !> Maxwellian with n = n0 exp(-kappa s), flat T.
+    type, extends(fow_species_t) :: linear_t
+        real(dp) :: n0 = 1e17_dp, kappa = 0, temperature = 0
+    contains
+        procedure :: profile => linear_profile
     end type
 contains
     subroutine parabola_eval(self, s, f)
@@ -32,6 +40,16 @@ contains
         end associate
         f = s*(1 - s)
     end subroutine parabola_eval
+
+    subroutine linear_profile(self, s, n, n_s, t, t_s)
+        class(linear_t), intent(in) :: self
+        real(dp), intent(in) :: s
+        real(dp), intent(out) :: n, n_s, t, t_s
+        n = self%n0*exp(-self%kappa*s)
+        n_s = -self%kappa*n
+        t = self%temperature
+        t_s = 0
+    end subroutine linear_profile
 
     subroutine flat_eval(self, s, f)
         class(flat_t), intent(in) :: self
@@ -46,7 +64,7 @@ end module test_fow_drive_mode
 
 program test_fow_drive
     use, intrinsic :: iso_fortran_env, only: dp => real64
-    use test_fow_drive_mode, only: parabola_t, flat_t
+    use test_fow_drive_mode, only: parabola_t, flat_t, linear_t
     use milca_boozer_file, only: boozer_file_t, boozer_surface_t, load_boozer_file, &
         boozer_surface, boozer_frame_t, boozer_frame, BOOZER_OK
     use milca_orbit_spectrum_leaves, only: orbit_spectrum_gyro_ring
@@ -56,7 +74,8 @@ program test_fow_drive
     use milca_orbit_spectrum
     use milca_fow_drive
     implicit none
-    real(dp), parameter :: pi = 4*atan(1.0_dp), mu0 = 4e-7_dp*pi
+    real(dp), parameter :: pi = 4*atan(1.0_dp), mu0 = 4e-7_dp*pi, twopi = 2*pi
+    complex(dp), parameter :: iu = (0.0_dp, 1.0_dp)
     real(dp), parameter :: r0 = 3.0_dp, a = 0.5_dp, b0 = 2.0_dp, iota0 = 0.4_dp, eps0 = 0.2_dp
     real(dp), parameter :: mp = 1.67262192e-27_dp, e = 1.602176634e-19_dp
     integer :: failures = 0
@@ -72,6 +91,8 @@ program test_fow_drive
         call ring_geometry()
         call gyro_average()
         call orbit_mean()
+        call position_source()
+        call position_power()
     end if
     if (failures > 0) error stop 'FAIL'
     print '(a)', 'All tests passed!'
@@ -238,6 +259,78 @@ contains
         call check(abs(num/den - orb%s_mean) < 1e-8_dp, 'orbit average of s')
         call check(abs(orb%s_mean - s0) > 1e-3_dp, 'orbit average of s differs from s0')
     end subroutine orbit_mean
+
+    !> Flat profiles: the source of F0 at the position is -i omega F0 H_l/T.
+    subroutine position_source()
+        real(dp), parameter :: s0 = 0.5_dp, v = 1e6_dp, lambda0 = 0.2_dp
+        type(parabola_t), target :: mode
+        type(linear_t), target :: sp
+        type(fow_orbit_t) :: orb
+        complex(dp) :: h(1), src(1)
+        real(dp) :: e_kin, b_min, f0
+        integer :: st
+        mode%m = [3]
+        mode%n_tor = -1
+        mode%omega = 3e5_dp
+        mode%s_lo = 0
+        mode%s_hi = 1
+        sp%mass = mp
+        sp%charge = e
+        sp%temperature = mp*v*v/2
+        b_min = b0*(1 - eps0*s0)
+        e_kin = mp*v*v/2
+        call fow_orbit(bf, mode, mp, e, e_kin, lambda0*e_kin/b_min, s0, 0.0_dp, 1.0_dp, [4], &
+            orb, h, st, sp=sp, src=src)
+        call check(st == FOW_OK, 'orbit with the position source')
+        if (st /= FOW_OK) return
+        f0 = sp%n0*(mp/(twopi*sp%temperature))**1.5_dp*exp(-e_kin/sp%temperature)
+        print '(a, es12.4)', 'flat source ', abs(src(1)/(-iu*mode%omega*f0*h(1)/sp%temperature) - 1)
+        call check(abs(src(1)/(-iu*mode%omega*f0*h(1)/sp%temperature) - 1) < 1e-8_dp, &
+            'position source on flat profiles')
+    end subroutine position_source
+
+    !> dP/ds0 of F0 at the position against that of F0(s0), on the density
+    !> gradient n0 exp(-10 s), at proton mass and a tenth (same thermal speed).
+    !> Both are equal on a flat profile, so the difference is compared with the
+    !> gradient drive P(kappa = 10) - P(kappa = 0) of F0(s0).
+    subroutine position_power()
+        real(dp), parameter :: s0 = 0.5_dp, v = 1e6_dp
+        type(parabola_t), target :: mode
+        type(linear_t), target :: sp
+        real(dp) :: p_flat, p_cross, p_pos, err(2)
+        integer :: k
+        mode%m = [3]
+        mode%n_tor = -1
+        mode%s_lo = 0
+        mode%s_hi = 1
+        mode%omega = 2.2e5_dp
+        sp%charge = e
+        do k = 1, 2
+            sp%mass = mp*10.0_dp**(1 - k)
+            sp%temperature = sp%mass*v*v/2
+            sp%kappa = 0
+            p_flat = power(mode, sp, FOW_LABEL_CROSSING)
+            sp%kappa = 10
+            p_cross = power(mode, sp, FOW_LABEL_CROSSING)
+            p_pos = power(mode, sp, FOW_LABEL_POSITION)
+            err(k) = abs(p_pos - p_cross)/abs(p_cross - p_flat)
+            print '(a, i2, 4es12.4)', 'position power, width step', k, p_flat, p_cross, &
+                p_pos, err(k)
+        end do
+        call check(err(2) < 0.3_dp*err(1), 'position power converges to F0(s0) with the width')
+    end subroutine position_power
+
+    real(dp) function power(mode, sp, label)
+        type(parabola_t), target, intent(in) :: mode
+        type(linear_t), target, intent(in) :: sp
+        integer, intent(in) :: label
+        real(dp) :: dpds(3)
+        integer :: st
+        call fow_power_surface(bf, mode, sp, 0.5_dp, 4, [3, 4, 5], 24, 2.5_dp, dpds, st, &
+            label=label)
+        call check(st == FOW_OK, 'power on the test field')
+        power = sum(dpds)
+    end function power
 
     !> Circular large-aspect surfaces r = a sqrt(s), flat iota, no toroidal
     !> current, G = B0 R0 and B = B0 (1 - eps0 s cos theta).
