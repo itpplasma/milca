@@ -5,7 +5,10 @@
 !! milca_orbit_spectrum evaluates on thin orbits. Both orbit classes, on
 !! B = B0 (1 - eps0 s cos theta) with phi = s (1 - s) e^{i(3 theta - zeta)}:
 !! the difference falls linearly with the orbit width (the mass at fixed
-!! speed), and the frequencies agree likewise.
+!! speed), and the frequencies agree likewise. The gyro-averages of a
+!! radially flat mode m = 40, N = -16 (k_par = 0): the ring geometry against
+!! the circular surfaces, the ring average against the J0 factor, and the
+!! harmonic against J0 of the orbit-averaged Larmor radius.
 module test_fow_drive_mode
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_fow_drive, only: fow_mode_t
@@ -13,6 +16,10 @@ module test_fow_drive_mode
     type, extends(fow_mode_t) :: parabola_t
     contains
         procedure :: eval => parabola_eval
+    end type
+    type, extends(fow_mode_t) :: flat_t
+    contains
+        procedure :: eval => flat_eval
     end type
 contains
     subroutine parabola_eval(self, s, f)
@@ -23,12 +30,24 @@ contains
         end associate
         f = s*(1 - s)
     end subroutine parabola_eval
+
+    subroutine flat_eval(self, s, f)
+        class(flat_t), intent(in) :: self
+        real(dp), intent(in) :: s
+        complex(dp), intent(out) :: f(:)
+        associate (unused => self%omega)
+        end associate
+        f = 1
+        if (s < 0) f = 0
+    end subroutine flat_eval
 end module test_fow_drive_mode
 
 program test_fow_drive
     use, intrinsic :: iso_fortran_env, only: dp => real64
-    use test_fow_drive_mode, only: parabola_t
-    use milca_boozer_file, only: boozer_file_t, load_boozer_file, BOOZER_OK
+    use test_fow_drive_mode, only: parabola_t, flat_t
+    use milca_boozer_file, only: boozer_file_t, boozer_surface_t, load_boozer_file, &
+        boozer_surface, boozer_frame_t, boozer_frame, BOOZER_OK
+    use milca_orbit_spectrum_leaves, only: orbit_spectrum_gyro_ring
     use milca_orbit_spectrum
     use milca_fow_drive
     implicit none
@@ -45,6 +64,8 @@ program test_fow_drive
     if (st == BOOZER_OK) then
         call thin_limit(0.2_dp, SPECTRUM_CO, 1.0_dp, 4, 'passing')
         call thin_limit(0.95_dp, SPECTRUM_TRAPPED, 1.0_dp, 1, 'trapped')
+        call ring_geometry()
+        call gyro_average()
     end if
     if (failures > 0) error stop 'FAIL'
     print '(a)', 'All tests passed!'
@@ -98,6 +119,68 @@ contains
         call check(err_w(2) < 0.3_dp*err_w(1) .or. err_w(2) < 1e-6_dp, &
             what//' frequency converges with the width')
     end subroutine thin_limit
+
+    !> On r = a sqrt(s), R = R0 + r cos theta: e1 is radial with
+    !> |grad s| = 2 sqrt(s)/a, and k = m grad theta + N grad phi with
+    !> N = -iota m is normal to b, |k| = m sqrt(R^2 + iota^2 r^2)/(r R).
+    subroutine ring_geometry()
+        real(dp), parameter :: s = 0.5_dp
+        type(boozer_surface_t) :: surf
+        type(boozer_frame_t) :: fr
+        real(dp) :: theta, r, s1, theta1, phi1, theta2, phi2, k_ring, k_exact, err
+        integer :: j, st
+        call boozer_surface(bf, s, surf, st)
+        call check(st == BOOZER_OK, 'surface for the ring')
+        if (st /= BOOZER_OK) return
+        err = 0
+        r = a*sqrt(s)
+        do j = 0, 7
+            theta = 0.25_dp*pi*j + 0.1_dp
+            fr = boozer_frame(surf, theta, 0.3_dp)
+            call orbit_spectrum_gyro_ring(fr%r, fr%r_s, fr%r_t, fr%r_p, fr%z_s, fr%z_t, &
+                fr%z_p, fr%phi_s, fr%phi_t, fr%phi_p, iota0, s1, theta1, phi1, theta2, phi2)
+            k_ring = hypot(40*theta1 - 16*phi1, 40*theta2 - 16*phi2)
+            k_exact = 40*sqrt(fr%r**2 + (iota0*r)**2)/(r*fr%r)
+            err = max(err, abs(abs(s1)*a/(2*sqrt(s)) - 1), abs(theta1)*r, abs(phi1)*r, &
+                abs(k_ring/k_exact - 1))
+        end do
+        print '(a, es12.4)', 'ring geometry ', err
+        call check(err < 1e-10_dp, 'ring geometry on circular surfaces')
+    end subroutine ring_geometry
+
+    !> A passing proton at (s0 = 0.5, B minimum), lambda0 = 0.5: harmonic l = m
+    !> without FLR, with J0 and on the ring. rho_L k_perp is about 0.45. The
+    !> reference is J0 at the orbit average 1/B0 of 1/B, which leaves the
+    !> correlation of B and r with the orbit phase, of order eps0 s0 in 1 - J0.
+    subroutine gyro_average()
+        real(dp), parameter :: s0 = 0.5_dp, v = 1e6_dp, lambda0 = 0.5_dp
+        type(flat_t), target :: mode
+        type(fow_orbit_t) :: orb
+        integer, parameter :: flr(3) = [FOW_FLR_NONE, FOW_FLR_J0, FOW_FLR_RING]
+        complex(dp) :: h(1, 3)
+        real(dp) :: e_kin, b_min, rho_l, j0
+        integer :: k, st
+        mode%m = [40]
+        mode%n_tor = -16
+        mode%s_lo = 0
+        mode%s_hi = 1
+        mode%omega = 1e5_dp
+        b_min = b0*(1 - eps0*s0)
+        e_kin = mp*v*v/2
+        do k = 1, 3
+            call fow_orbit(bf, mode, mp, e, e_kin, lambda0*e_kin/b_min, s0, 0.0_dp, 1.0_dp, &
+                [40], orb, h(:, k), st, flr=flr(k))
+            call check(st == FOW_OK, 'gyro-averaged harmonic')
+            if (st /= FOW_OK) return
+        end do
+        rho_l = mp*v*sqrt(lambda0/(b_min*b0))/e
+        j0 = bessel_j0(40*rho_l/(a*sqrt(s0)))
+        print '(a, 4es12.4)', 'J0, |H_J0/H|, ring - J0 ', j0, abs(h(1, 2)/h(1, 1)), &
+            abs(h(1, 3)/h(1, 2) - 1)
+        call check(abs(h(1, 3)/h(1, 2) - 1) < 1e-6_dp, 'ring average equals J0 on a flat mode')
+        call check(abs(abs(h(1, 2)/h(1, 1)) - j0) < 0.15_dp*(1 - j0), &
+            'J0 factor of the harmonic')
+    end subroutine gyro_average
 
     !> Circular large-aspect surfaces r = a sqrt(s), flat iota, no toroidal
     !> current, G = B0 R0 and B = B0 (1 - eps0 s cos theta).

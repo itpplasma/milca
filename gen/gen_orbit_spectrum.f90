@@ -7,6 +7,8 @@ program gen_orbit_spectrum
     type(expr_t) :: eta, b, b_s, g, i, g_s, i_s, iota, iota_s, psi_prime, q, q_s, h_theta
     type(expr_t) :: b_t, d
     type(expr_t) :: rho, mass, charge, mu, h_rho, h_coef, d_orbit
+    type(expr_t) :: r, rs, rt, rp, zs, zt, zp, ps, pt, pp, jac, gs_norm, b_norm
+    type(expr_t) :: es(3), et(3), ep(3), gs(3), gt(3), gp(3), bv(3), e1(3), e2(3)
 
     ! Thin guiding-centre orbits on one surface of an axisymmetric Boozer field
     ! (docs/alfven.md, orbit spectrum), per unit speed v and lambda = eta B:
@@ -69,6 +71,45 @@ program gen_orbit_spectrum
         (h_coef*b_s*g/psi_prime - h_rho*(rho*g_s/psi_prime - iota))/d_orbit, &
         (h_rho*(1 + rho*i_s/psi_prime) - h_coef*b_s*i/psi_prime)/d_orbit, &
         charge*rho*b/mass])
+    ! Gyro-ring of radius rho_L about a guiding centre: in the plane normal to
+    ! b ~ iota X_t + X_p (Boozer field lines), e1 = +-grad s/|grad s| and
+    ! e2 = b x e1, a point on the ring sits at (s, theta, phi_B) +
+    ! rho_L (cos a (e1.grad s, e1.grad theta, e1.grad phi_B)
+    !        + sin a (0, e2.grad theta, e2.grad phi_B)), to first order in rho_L.
+    ! Tangents X_x = (r_x, r phi_x, z_x) in the cylindrical frame,
+    ! grad s = X_t x X_p/J, grad theta = X_p x X_s/J, grad phi_B = X_s x X_t/J.
+    r = sym('r'); rs = sym('r_s'); rt = sym('r_t'); rp = sym('r_p')
+    zs = sym('z_s'); zt = sym('z_t'); zp = sym('z_p')
+    ps = sym('phi_s'); pt = sym('phi_t'); pp = sym('phi_p')
+    es = [rs, r*ps, zs]
+    et = [rt, r*pt, zt]
+    ep = [rp, r*pp, zp]
+    gs = cross(et, ep)
+    gt = cross(ep, es)
+    gp = cross(es, et)
+    jac = dot(es, gs)
+    gs_norm = sqrt(dot(gs, gs))
+    e1 = gs/gs_norm
+    bv = iota*et + ep
+    b_norm = sqrt(dot(bv, bv))
+    e2 = cross(bv, e1)/b_norm
+    call writer%emit('orbit_spectrum_gyro_ring', ['r        ', 'r_s      ', 'r_t      ', &
+        'r_p      ', 'z_s      ', 'z_t      ', 'z_p      ', 'phi_s    ', 'phi_t    ', &
+        'phi_p    ', 'iota     '], ['s1    ', 'theta1', 'phi1  ', 'theta2', 'phi2  '], &
+        [gs_norm/jac, dot(e1, gt)/jac, dot(e1, gp)/jac, dot(e2, gt)/jac, &
+        dot(e2, gp)/jac])
     call writer%line('end module milca_orbit_spectrum_leaves')
     call writer%close()
+contains
+    function cross(a, b) result(c)
+        type(expr_t), intent(in) :: a(3), b(3)
+        type(expr_t) :: c(3)
+        c = [a(2)*b(3) - a(3)*b(2), a(3)*b(1) - a(1)*b(3), a(1)*b(2) - a(2)*b(1)]
+    end function cross
+
+    function dot(a, b) result(c)
+        type(expr_t), intent(in) :: a(3), b(3)
+        type(expr_t) :: c
+        c = a(1)*b(1) + a(2)*b(2) + a(3)*b(3)
+    end function dot
 end program gen_orbit_spectrum
