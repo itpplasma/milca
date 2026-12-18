@@ -15,6 +15,9 @@
 !!     (fast-ion density n0 c3 exp(-(c2/c1) tanh((sqrt(s) - c0)/c2)), flat T)
 !!   number of surfaces, s_lo, s_hi (Gauss-Legendre), n_cheb
 !!   mb_min mb_max u_max tol
+!!   optionally a line "table PATH": the mode from a table of phi_m(s) of
+!!     ideal_alfven_vmec (full ideal MHD) instead of milca_alfven_global, at
+!!     its frequency with the sign of the target
 !!   optionally: n_lambda n_u [local [flr [n_gyro [label]]]], for finite orbit
 !!     width (milca_fow_drive), local = 1 dropping the energy dependence of the
 !!     radial label of F, flr = 0 (none), 1 (J0 factor) or 2 (ring average on
@@ -90,7 +93,7 @@ program tae_drive
     integer, allocatable :: m(:), n(:), mb(:)
     integer :: unit, ntheta, nphi, nel, order, nh, j, k, st, ns, n_cheb, mb_min, mb_max, &
         n_tor, nfail, n_lambda, n_u, ios, local, opt(6)
-    character(256) :: line
+    character(1024) :: line, table
     logical :: fow
     type(global_mode_t), target :: gmode
     type(itpa_species_t) :: fast
@@ -108,16 +111,22 @@ program tae_drive
     read (unit, *) a_mass, z, t_kev, n0, c, omega_te
     read (unit, *) ns, s_lo, s_hi, n_cheb
     read (unit, *) mb_min, mb_max, u_max, tol
-    read (unit, '(a)', iostat=ios) line
     fow = .false.
+    table = ''
     ! n_lambda n_u local flr n_gyro label; the slash keeps the defaults of absent ones.
     opt = [-1, -1, 0, FOW_FLR_NONE, 16, FOW_LABEL_CROSSING]
-    if (ios == 0) then
+    do
+        read (unit, '(a)', iostat=ios) line
+        if (ios /= 0) exit
+        if (line(1:6) == 'table ') then
+            table = adjustl(line(7:))
+            cycle
+        end if
         read (line, *, iostat=ios) opt(1:2)
         line = trim(line)//' /'
         if (ios == 0) read (line, *, iostat=ios) opt
         fow = ios == 0
-    end if
+    end do
     n_lambda = opt(1)
     n_u = opt(2)
     local = opt(3)
@@ -128,10 +137,15 @@ program tae_drive
     if (st /= BOOZER_OK) error stop 'cannot read the equilibrium file'
     call alfven_global_assemble(bf, m, n, rho, s_in, s_out, nel, order, ntheta, nphi, sys, st)
     if (st /= ALFVEN_OK) error stop 'mode assembly failed'
-    call alfven_global_target(sys, (2*pi*1e3_dp*f_target)**2, 1, 1e-10_dp, omega2, x, &
-        residual, st)
-    if (st /= ALFVEN_OK .or. omega2(1) <= 0) error stop 'no shear-Alfven mode near the target'
-    omega = sign(sqrt(omega2(1)), f_target)
+    if (len_trim(table) > 0) then
+        call read_table(omega)
+    else
+        call alfven_global_target(sys, (2*pi*1e3_dp*f_target)**2, 1, 1e-10_dp, omega2, x, &
+            residual, st)
+        if (st /= ALFVEN_OK .or. omega2(1) <= 0) error stop 'no shear-Alfven mode near the target'
+        omega = sqrt(omega2(1))
+    end if
+    omega = sign(omega, f_target)
     w_mode = (2*pi)**2*alfven_global_norm(sys, x(:, 1))/(2*mu0)
     ! The mode e^{i(m theta - n_c phi)} in the right-handed chart of bf is the
     ! spectrum's e^{i(m theta + n_tor phi)}.
@@ -208,4 +222,44 @@ program tae_drive
     end do
     p_total = sum(wg*sum(dpds, 1))
     print '(a, es24.16, a, es24.16)', 'P_W ', p_total, ' gamma ', -p_total/(2*w_mode)
+contains
+    !> Frequency [rad/s] and the potential at the nodes of sys from a table of
+    !> phi_m(s) (ideal_alfven_vmec), linear in s between its rows.
+    subroutine read_table(om)
+        real(dp), intent(out) :: om
+        real(dp), allocatable :: rows(:, :)
+        integer, allocatable :: mt(:)
+        real(dp) :: f_tab, w
+        integer :: tu, nt, nr, i, a, k, r, io
+        open (newunit=tu, file=trim(table), status='old', action='read')
+        read (tu, *) f_tab
+        read (tu, *) nt
+        allocate (mt(nt))
+        read (tu, *) mt
+        allocate (rows(1 + 2*nt, 0))
+        do
+            block
+                real(dp) :: v(1 + 2*nt)
+                read (tu, *, iostat=io) v
+                if (io /= 0) exit
+                rows = reshape([rows, v], [1 + 2*nt, size(rows, 2) + 1])
+            end block
+        end do
+        close (tu)
+        nr = size(rows, 2)
+        om = 2*pi*1e3_dp*f_tab
+        allocate (x(sys%ndof, 1))
+        x = 0
+        do a = 1, nh
+            k = findloc(mt, m(a), 1)
+            if (k == 0) error stop 'harmonic missing in the mode table'
+            do i = 1, sys%nnode
+                if (sys%free(i, a) == 0) cycle
+                r = max(1, min(nr - 1, count(rows(1, :) <= sys%node_s(i))))
+                w = (sys%node_s(i) - rows(1, r))/(rows(1, r + 1) - rows(1, r))
+                x(sys%free(i, a), 1) = cmplx((1 - w)*rows(2*k, r) + w*rows(2*k, r + 1), &
+                    (1 - w)*rows(2*k + 1, r) + w*rows(2*k + 1, r + 1), dp)
+            end do
+        end do
+    end subroutine read_table
 end program tae_drive

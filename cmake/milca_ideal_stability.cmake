@@ -76,6 +76,9 @@ set_tests_properties(nested_flux_study PROPERTIES TIMEOUT 3600 PROCESSORS 16
 # stage S3).
 add_library(milca_ideal_vmec src/import/ideal_flux_vmec.f90 src/mhd/flux_sfl.f90)
 target_link_libraries(milca_ideal_vmec PUBLIC milca_mhd milca_importers)
+# Shear-Alfven eigenmodes of the full ideal-MHD operator (docs/alfven.md).
+add_executable(ideal_alfven_vmec app/ideal_alfven_vmec.f90)
+target_link_libraries(ideal_alfven_vmec PRIVATE milca_ideal_vmec)
 add_executable(test_ideal_families test/test_ideal_families.f90)
 target_link_libraries(test_ideal_families PRIVATE milca_ideal_vmec milca_ideal_flux_charts)
 foreach(case count harmonics cylinder vmec_chart twisted hard_core gamma_bound
