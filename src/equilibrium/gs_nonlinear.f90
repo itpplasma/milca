@@ -261,6 +261,10 @@ contains
             if (status /= 0) return
         end if
         levels = law%knots
+        ! Free boundary: the law continues below s = 0 as its first piece, so
+        ! the axis level is no cut. A fitted axis flux lies below the maximum
+        ! of psi_h, and a cut there would bound a small closed region.
+        if (free_mode) levels = law%knots(2:)
         if (law%normalized) levels = law%axis*(1 - levels)
         if (levels(1) > levels(size(levels))) levels = levels(size(levels):1:-1)
         capacity = 12*size(levels) + 3

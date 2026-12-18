@@ -18,7 +18,9 @@ module milca_gs_free_boundary
     !! level-cut quadrature of milca_gs_nonlinear.
     !!
     !! Flux levels. psi_a is the extremum of the represented flux near the
-    !! axis (a maximum when axis_sign = +1). psi_b is a linear functional of
+    !! axis (a maximum when axis_sign = +1), or with cfg%fit_radius > 0 the
+    !! value of the weighted L2 quartic fit at its stationary point
+    !! (milca_gs_critical_fit; X points alike), which is smooth in psi. psi_b is a linear functional of
     !! point values of psi, whose weight vector g_b is the nodal vector of
     !! the point evaluations (the stationary points do not move to first
     !! order, so the envelope argument gives their derivative exactly):
@@ -83,6 +85,7 @@ module milca_gs_free_boundary
                                     cubic_segment_stationary, &
                                     triangle_bernstein_controls
     use milca_curved_triangle, only: triangle_locate, boundary_curve
+    use milca_gs_critical_fit, only: gs_critical_fit_t, gs_critical_fit, GS_FIT_OK
     implicit none
     private
 
@@ -126,6 +129,25 @@ module milca_gs_free_boundary
         !! |psi_a - psi_b| lies on the plasma boundary (fitted mesh). 0 disables.
         real(dp) :: face_tolerance = 1.0e-10_dp
         integer :: max_iterations = 30
+        !> Above 0: the axis and X points are the stationary points of the
+        !! weighted L2 quartic fit of this radius (milca_gs_critical_fit),
+        !! smooth in psi, instead of those of one cell polynomial, which jump
+        !! where they cross a cell edge.
+        real(dp) :: fit_radius = 0
+        !> GS_FB_XPOINT with limiter points: the X-point level and the
+        !! limiter points compete, and the one that bounds the plasma (the
+        !! larger axis_sign*psi) sets psi_b (limited or diverted).
+        logical :: select_bound = .false.
+        !> Picard steps psi <- A^-1 (b(psi) + loads) before Newton. From a
+        !! filament seed, which A does not balance, the first Newton step
+        !! overshoots along directions in which J is nearly singular; two
+        !! Picard steps remove them.
+        integer :: picard_steps = 0
+        !> With select_bound: GS_FB_XPOINT or GS_FB_LIMITER fixes the candidate
+        !! that sets psi_b, 0 takes the bounding one. Newton keeps the one of
+        !! its current iterate along the line search, so that psi_b is smooth
+        !! along the step and not the maximum of two smooth levels.
+        integer :: forced_bound = 0
     end type gs_fb_config_t
 
     type, public :: gs_fb_factor_t
@@ -175,6 +197,13 @@ module milca_gs_free_boundary
         !> Cells of the axis and of the point that sets psi_b (X point or
         !! limiter point; 0 for the target mean).
         integer :: axis_cell = 0, bound_cell = 0
+        !> GS_FB_XPOINT, GS_FB_LIMITER or GS_FB_TARGET_MEAN: what sets psi_b.
+        integer :: bound_kind = 0
+        !> The candidate that bounds the plasma, whatever cfg%forced_bound says.
+        integer :: natural_kind = 0
+        !> With cfg%fit_radius > 0: the fits of the axis and of the X point
+        !! (the bounding one, or the only one) with their response rows.
+        type(gs_critical_fit_t) :: axis_fit, saddle_fit
         logical :: has_jacobian = .false.
     end type gs_fb_eval_t
 
@@ -710,10 +739,14 @@ contains
 
     subroutine gs_fb_lcfs_levels(state, psi, cfg, axis_hint, xpoint_hint, &
                                  psi_axis, psi_bound, axis, xpoint, axis_cell, ga, gb, &
-                                 status, bound_cell)
+                                 status, bound_cell, axis_fit, saddle_fit, bound_kind, &
+                                 natural_kind)
         !! psi_a, psi_b, the stationary points and the nodal vectors g_a,
         !! g_b with d psi_a = g_a . d psi and d psi_b = g_b . d psi.
         !! bound_cell: the cell of the X point or limiter point that sets psi_b.
+        !! With cfg%fit_radius > 0 the axis and X points are fitted (axis_fit,
+        !! saddle_fit), and xpoint is the X point also when a limiter point
+        !! bounds (cfg%select_bound); bound_kind says which one does.
         type(gs_state_t), intent(inout) :: state
         real(dp), intent(in) :: psi(:)
         type(gs_fb_config_t), intent(in) :: cfg
@@ -723,6 +756,12 @@ contains
         real(dp), allocatable, intent(out) :: ga(:), gb(:)
         integer, intent(out) :: status
         integer, intent(out), optional :: bound_cell
+        type(gs_critical_fit_t), intent(out), optional :: axis_fit, saddle_fit
+        integer, intent(out), optional :: bound_kind, natural_kind
+        type(gs_critical_fit_t) :: afit, xfit, bfit
+        real(dp) :: psi_lim, gl(size(psi)), lim_point(2), sigma
+        integer :: lim_cell
+        logical :: fitted
         real(dp) :: shape(10), values(10), xi(2), value, best, point(2), dist, best_dist
         real(dp) :: psi_x, level, local_best, local_axis(2), local_dist, local_point(2)
         real(dp) :: local_shape(10), local_psi
@@ -735,6 +774,10 @@ contains
 
         status = GS_FB_NO_AXIS
         if (present(bound_cell)) bound_cell = 0
+        if (present(bound_kind)) bound_kind = cfg%mode
+        if (present(natural_kind)) natural_kind = cfg%mode
+        fitted = cfg%fit_radius > 0
+        sigma = real(cfg%axis_sign, dp)
         ndof = size(state%triangles, 1)
         n = size(psi)
         allocate (ga(n), gb(n))
@@ -789,6 +832,18 @@ contains
         axis = point
         psi_axis = real(cfg%axis_sign, dp)*best
         ga(state%triangles(:, cell_best)) = shape(:ndof)
+        if (fitted) then
+            ! The fit from the cell maximum; it must be an extremum of the sign.
+            call gs_critical_fit(state, psi, axis, cfg%fit_radius, afit, stat)
+            if (stat /= GS_FIT_OK) return
+            if (sigma*(afit%hessian(1) + afit%hessian(3)) >= 0 .or. &
+                afit%hessian(1)*afit%hessian(3) - afit%hessian(2)**2 <= 0) return
+            axis = afit%x
+            psi_axis = afit%psi
+            ga = 0.0_dp
+            ga(afit%fit%nodes) = afit%dpsi
+            if (present(axis_fit)) axis_fit = afit
+        end if
 
         select case (cfg%mode)
         case (GS_FB_XPOINT)
@@ -853,6 +908,17 @@ contains
                     !$omp end parallel
                     if (any_found) exit
                 end do
+                if (any_found .and. fitted) then
+                    ! The fit from the cell saddle; it must be a saddle.
+                    call gs_critical_fit(state, psi, xpoint, cfg%fit_radius, xfit, stat)
+                    any_found = stat == GS_FIT_OK
+                    if (any_found) any_found = &
+                        xfit%hessian(1)*xfit%hessian(3) - xfit%hessian(2)**2 < 0
+                    if (any_found) then
+                        xpoint = xfit%x
+                        psi_x = xfit%psi
+                    end if
+                end if
                 if (any_found) then
                     if (.not. chosen .or. real(cfg%axis_sign, dp)*psi_x > &
                         real(cfg%axis_sign, dp)*psi_b_x) then
@@ -861,6 +927,7 @@ contains
                         xpoint_b = xpoint
                         shape_b = shape_x
                         psi_b_x = psi_x
+                        if (fitted) bfit = xfit
                     end if
                 end if
             end do
@@ -875,29 +942,35 @@ contains
             level = cfg%cut_fraction
             psi_bound = psi_axis + level*(psi_x - psi_axis)
             gb = (1.0_dp - level)*ga
-            gb(state%triangles(:, element)) = gb(state%triangles(:, element)) &
-                                              + level*shape_x
+            if (fitted) then
+                gb(bfit%fit%nodes) = gb(bfit%fit%nodes) + level*bfit%dpsi
+                if (present(saddle_fit)) saddle_fit = bfit
+            else
+                gb(state%triangles(:, element)) = gb(state%triangles(:, element)) &
+                                                  + level*shape_x
+            end if
             if (present(bound_cell)) bound_cell = element
+            if (cfg%select_bound .and. allocated(cfg%points)) then
+                if (size(cfg%points, 2) > 0) then
+                    ! A limiter point beyond the X-point level bounds the plasma.
+                    status = GS_FB_BAD_LCFS
+                    call limiter_level(psi_lim, gl, lim_cell, lim_point, found)
+                    if (.not. found) return
+                    if (sigma*psi_lim > sigma*psi_bound .and. &
+                        present(natural_kind)) natural_kind = GS_FB_LIMITER
+                    if ((sigma*psi_lim > sigma*psi_bound .and. cfg%forced_bound == 0) &
+                        .or. cfg%forced_bound == GS_FB_LIMITER) then
+                        psi_bound = psi_lim
+                        gb = gl
+                        if (present(bound_cell)) bound_cell = lim_cell
+                        if (present(bound_kind)) bound_kind = GS_FB_LIMITER
+                    end if
+                end if
+            end if
         case (GS_FB_LIMITER)
             status = GS_FB_BAD_LCFS
-            best = -huge(1.0_dp)
-            do c = 1, size(cfg%points, 2)
-                call gs_fb_locate(state, cfg%points(1, c), cfg%points(2, c), &
-                                  element, xi, found)
-                if (.not. found) return
-                call point_shape(state, element, xi, shape, point, stat)
-                if (stat /= 0) return
-                value = real(cfg%axis_sign, dp)*dot_product(shape(:ndof), &
-                                                       psi(state%triangles(:, element)))
-                if (value > best) then
-                    best = value
-                    cell_best = element
-                    gb = 0.0_dp
-                    gb(state%triangles(:, element)) = shape(:ndof)
-                    xpoint = cfg%points(:, c)
-                end if
-            end do
-            psi_bound = real(cfg%axis_sign, dp)*best
+            call limiter_level(psi_bound, gb, cell_best, xpoint, found)
+            if (.not. found) return
             if (present(bound_cell)) bound_cell = cell_best
         case (GS_FB_TARGET_MEAN)
             status = GS_FB_BAD_LCFS
@@ -921,17 +994,50 @@ contains
             return
         end if
         status = GS_FB_OK
+    contains
+        subroutine limiter_level(level_value, weights, cell, location, ok)
+            ! The limiter point of the largest axis_sign*psi: its flux, nodal
+            ! weights, cell and position.
+            real(dp), intent(out) :: level_value, weights(:), location(2)
+            integer, intent(out) :: cell
+            logical, intent(out) :: ok
+            real(dp) :: top, v, sh(10), pt(2), xl(2)
+            integer :: j, el, st
+            ok = .false.
+            top = -huge(1.0_dp)
+            cell = 0
+            location = 0
+            weights = 0.0_dp
+            level_value = 0
+            do j = 1, size(cfg%points, 2)
+                call gs_fb_locate(state, cfg%points(1, j), cfg%points(2, j), el, xl, ok)
+                if (.not. ok) return
+                call point_shape(state, el, xl, sh, pt, st)
+                ok = st == 0
+                if (.not. ok) return
+                v = sigma*dot_product(sh(:ndof), psi(state%triangles(:, el)))
+                if (v > top) then
+                    top = v
+                    cell = el
+                    weights = 0.0_dp
+                    weights(state%triangles(:, el)) = sh(:ndof)
+                    location = cfg%points(:, j)
+                end if
+            end do
+            level_value = sigma*top
+        end subroutine limiter_level
     end subroutine gs_fb_lcfs_levels
 
-    subroutine plasma_cells(state, psi, sigma, psi_bound, axis_cell, mode, cut_fraction, &
+    subroutine plasma_cells(state, psi, sigma, psi_bound, axis_cell, behind_x, &
                               axis, xpoint, flags)
         !! Cells reached from the axis cell through cells that contain flux
-        !! beyond the boundary level on the axis side. For the separatrix the
-        !! half plane behind the X point (seen from the axis) is excluded:
-        !! it holds the private flux region.
+        !! beyond the boundary level on the axis side. With behind_x the half
+        !! plane behind the X point (seen from the axis) is excluded: it holds
+        !! the private flux region.
         type(gs_state_t), intent(in) :: state
-        real(dp), intent(in) :: psi(:), sigma, psi_bound, cut_fraction, axis(2), xpoint(2)
-        integer, intent(in) :: axis_cell, mode
+        real(dp), intent(in) :: psi(:), sigma, psi_bound, axis(2), xpoint(2)
+        integer, intent(in) :: axis_cell
+        logical, intent(in) :: behind_x !< exclude the half plane behind xpoint
         logical, allocatable, intent(out) :: flags(:)
         integer, allocatable :: queue(:)
         real(dp) :: controls(10), centroid(2)
@@ -958,7 +1064,7 @@ contains
                 call triangle_bernstein_controls(psi(state%triangles(:, nb)), &
                                                  controls(:ndof))
                 if (maxval(sigma*controls(:ndof)) <= sigma*psi_bound) cycle
-                if (mode == GS_FB_XPOINT .and. cut_fraction >= 1.0_dp) then
+                if (behind_x) then
                     centroid = sum(state%points(:, state%triangles(1:3, nb)), 2)/3.0_dp
                     if (dot_product(centroid - xpoint, axis - xpoint) < 0.0_dp) cycle
                 end if
@@ -1372,15 +1478,21 @@ contains
         sigma = real(sys%cfg%axis_sign, dp)
         call gs_fb_lcfs_levels(state, psi, sys%cfg, sys%axis_hint, sys%xpoint_hint, &
                                ev%psi_axis, ev%psi_bound, ev%axis, ev%xpoint, &
-                               k, ev%ga, ev%gb, stat, ev%bound_cell)
+                               k, ev%ga, ev%gb, stat, ev%bound_cell, ev%axis_fit, &
+                               ev%saddle_fit, ev%bound_kind, ev%natural_kind)
         if (stat /= GS_FB_OK) then
             status = stat
             return
         end if
         ev%axis_cell = k
         call gs_phase_tick('eval.lcfs_levels', t0)
-        call plasma_cells(state, psi, sigma, ev%psi_bound, k, sys%cfg%mode, &
-                          sys%cfg%cut_fraction, ev%axis, ev%xpoint, ev%plasma_cell)
+        ! Behind the X point lies the private flux region: on the separatrix,
+        ! and with a limiter level just above psi_X, cells that hold both it
+        ! and the plasma would connect the two.
+        call plasma_cells(state, psi, sigma, ev%psi_bound, k, &
+                          (ev%bound_kind == GS_FB_XPOINT .and. &
+                           sys%cfg%cut_fraction >= 1.0_dp) .or. sys%cfg%select_bound, &
+                          ev%axis, ev%xpoint, ev%plasma_cell)
         law = sys%law
         law%axis = ev%psi_axis - ev%psi_bound
         ! Per-cell boundary-level flux; faces that coincide with the boundary
@@ -1941,17 +2053,39 @@ contains
         damp = 0.0_dp
         ipv = 0.0_dp
         psi = state%psi
+        call move_alloc(sys%newton_factor, fac)
+        if (.not. allocated(fac)) allocate (fac)
+        do iteration = 1, sys%cfg%picard_steps
+            call gs_fb_evaluate(state, sys, psi, currents, ev, stat, jacobian=.false.)
+            if (stat == GS_FB_OK) then
+                ! J without the plasma response is A.
+                allocate (ev%mass(size(state%triangles, 1), size(state%triangles, 1), &
+                    size(state%triangles, 2)), ev%ua(n), ev%ub(n))
+                ev%mass = 0.0_dp
+                ev%ua = 0.0_dp
+                ev%ub = 0.0_dp
+                ev%has_jacobian = .true.
+                call gs_fb_factor(state, sys, ev, fac, stat)
+            end if
+            if (stat == GS_FB_OK) call gs_fb_solve(sys, ev, fac, -ev%residual, step, stat)
+            if (stat /= GS_FB_OK) then
+                call move_alloc(fac, sys%newton_factor)
+                status = stat
+                return
+            end if
+            psi = psi + step
+        end do
         call gs_fb_evaluate(state, sys, psi, currents, ev, stat)
         if (stat /= GS_FB_OK) then
+            call move_alloc(fac, sys%newton_factor)
             status = stat
             return
         end if
-        call move_alloc(sys%newton_factor, fac)
-        if (.not. allocated(fac)) allocate (fac)
         scale = 0.0_dp
         axis_drift = 0.0_dp
         xpoint_drift = 0.0_dp
         do iteration = 0, sys%cfg%max_iterations
+            if (sys%cfg%select_bound) sys%cfg%forced_bound = ev%bound_kind
             scale_load = ev%source + sys%extra_load
             if (size(currents) > 0) scale_load = scale_load + matmul(sys%coil_load, currents)
             scale = max(norm2(scale_load), tiny(1.0_dp))
@@ -2003,7 +2137,17 @@ contains
             damp(iteration) = damping
             psi = candidate
             call move_ev(trial, ev)
+            if (ev%natural_kind /= ev%bound_kind) then
+                ! The other candidate bounds the new iterate.
+                sys%cfg%forced_bound = 0
+                call gs_fb_evaluate(state, sys, psi, currents, ev, stat)
+                if (stat /= GS_FB_OK) then
+                    status = stat
+                    exit
+                end if
+            end if
         end do
+        sys%cfg%forced_bound = 0
         state%psi = psi
         call gs_fb_release(fac, keep_analysis=.true.)
         call move_alloc(fac, sys%newton_factor)
@@ -2037,6 +2181,10 @@ contains
             to%face_cells = from%face_cells
             to%axis_cell = from%axis_cell
             to%bound_cell = from%bound_cell
+            to%bound_kind = from%bound_kind
+            to%natural_kind = from%natural_kind
+            to%axis_fit = from%axis_fit
+            to%saddle_fit = from%saddle_fit
             to%has_jacobian = from%has_jacobian
             call move_alloc(from%residual, to%residual)
             call move_alloc(from%source, to%source)
