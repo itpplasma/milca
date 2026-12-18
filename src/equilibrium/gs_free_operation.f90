@@ -13,11 +13,15 @@ module milca_gs_free_operation
     !! ellipse, segments(4,ng) = [o, e] gap segments, config(3) = [cut
     !! fraction, search radius, area factor (max cell area / (perimeter/nb)^2)],
     !! and the differentiable currents(nk) (A), pp(4,nl), ff(4,nl) (p' and FF'
-    !! in ascending powers of s - knot) and points(2,ns). Outputs: psi_s(ns),
+    !! in ascending powers of s - knot), points(2,ns) and f_vac (vacuum R B_t,
+    !! T m). Outputs: psi_s(ns),
     !! axis(3) = [R, Z, psi], xpoints(3,nx), bound(2) = [psi_b, Ip],
     !! lcfs(2,nr) on equal-angle rays from the axis, gaps(ng) the distance from
     !! o to the first psi = psi_b crossing towards e, errors(3) = [||F||/||b +
-    !! C I||, chain distance / h, inf-sup beta] without derivative.
+    !! C I||, chain distance / h, inf-sup beta] without derivative, figures(3)
+    !! = [q95, beta_p, l_i] (milca_gs_free_figures): q95 the secant of
+    !! q = (1/2 pi) d Phi_t/d psi over s in [0.94, 0.96], beta_p and l_i as in
+    !! FreeGS (poloidalBeta, internalInductance2).
     !!
     !! The residual F(psi; I, lambda) = A psi - B(psi) lambda - C I is solved by
     !! Newton from the filament seed to 1e-12 and one more step, repeated after
@@ -36,8 +40,8 @@ module milca_gs_free_operation
     !! or a fitted face, a limiter point on a vertex), the derivative calls
     !! return code 4 and name the event; the value is still returned by the
     !! value call. Version 2: the fitted critical points move every output by
-    !! the discretisation error against version 1. Each call builds and frees
-    !! its own mesh, system and factor.
+    !! the discretisation error against version 1. Version 3 adds f_vac and
+    !! figures. Each call builds and frees its own mesh, system and factor.
     use, intrinsic :: iso_c_binding, only: c_int, c_int64_t, c_size_t, c_ptr, c_char, &
         c_f_pointer
     use, intrinsic :: iso_fortran_env, only: dp => real64
@@ -57,6 +61,8 @@ module milca_gs_free_operation
         GS_FB_BAD_INPUT
     use milca_gs_majorant, only: gs_fb_inf_sup
     use milca_gs_critical_fit, only: gs_critical_fit_t, gs_fit_radius
+    use milca_gs_free_figures, only: gs_free_figures_t, gs_free_figure_rows, &
+        gs_free_band_flux
     use milca_gs_options, only: gs_options_error
     use milca_operation_contract, only: OP_OK, OP_INVALID_INPUT, OP_NOT_CONVERGED, &
         OP_SINGULAR, OP_DERIVATIVE_UNAVAILABLE, OP_INTERNAL, put_message, &
@@ -66,9 +72,10 @@ module milca_gs_free_operation
     public :: gs_free_input_t, gs_free_output_t, gs_free_tangent_t
     public :: gs_free_value, gs_free_jvp, gs_free_vjp
     public :: milca_gs_free_value, milca_gs_free_jvp, milca_gs_free_vjp
-    public :: milca_gs_free_describe
+    public :: milca_gs_free_describe, gs_free_q_profile
     character(*), parameter :: name = 'milca_gs_free'
-    integer, parameter, public :: GS_FREE_NO_INTERFACE = 1, GS_FREE_NO_RESPONSE = 2
+    integer, parameter, public :: GS_FREE_NO_INTERFACE = 1, GS_FREE_NO_RESPONSE = 2, &
+        GS_FREE_NO_LEIBNIZ = 3
     integer, parameter :: max_boundary = 4096
     integer, parameter :: n_ints = 13
 
@@ -90,16 +97,18 @@ module milca_gs_free_operation
         real(dp), allocatable :: incidence(:, :), knots(:), targets(:, :), hints(:, :)
         real(dp), allocatable :: seed(:), segments(:, :), config(:)
         real(dp), allocatable :: currents(:), pp(:, :), ff(:, :), points(:, :)
+        real(dp) :: f_vac = 1
     end type gs_free_input_t
 
     type :: gs_free_output_t
         real(dp), allocatable :: psi_s(:), axis(:), xpoints(:, :), bound(:)
-        real(dp), allocatable :: lcfs(:, :), gaps(:), errors(:)
+        real(dp), allocatable :: lcfs(:, :), gaps(:), errors(:), figures(:)
     end type gs_free_output_t
 
     !> Tangents or cotangents of the differentiable inputs.
     type :: gs_free_tangent_t
         real(dp), allocatable :: currents(:), pp(:, :), ff(:, :), points(:, :)
+        real(dp) :: f_vac = 0
     end type gs_free_tangent_t
 
     ! First crossing of psi_h = psi_b along x = o + t d, |d| = 1.
@@ -125,6 +134,7 @@ module milca_gs_free_operation
         logical, allocatable :: point_event(:)
         type(crossing_t), allocatable :: ray(:), gap(:)
         real(dp) :: errors(3) = 0, sigma = 1, span = 1
+        type(gs_free_figures_t) :: figures
         integer :: ndof = 0
         !> First event that removes every derivative, empty if none.
         character(256) :: event = ''
@@ -152,7 +162,8 @@ contains
         character(*), intent(out) :: message
         !> Negative controls of the tests: GS_FREE_NO_INTERFACE drops the
         !! moving-boundary term from J, GS_FREE_NO_RESPONSE the whole plasma
-        !! response (J = A).
+        !! response (J = A), GS_FREE_NO_LEIBNIZ the moving-boundary terms of
+        !! q95, beta_p and l_i.
         integer, intent(in), optional :: control
         type(solved_t) :: s
         type(gs_fb_factor_t) :: fac
@@ -167,7 +178,7 @@ contains
         if (status /= OP_OK) return
         call fill_outputs(input, s, output)
         moving = any(tangent%currents /= 0) .or. any(tangent%pp /= 0) .or. &
-            any(tangent%ff /= 0)
+            any(tangent%ff /= 0) .or. tangent%f_vac /= 0
         status = OP_DERIVATIVE_UNAVAILABLE
         if (len_trim(s%event) > 0 .and. (moving .or. any(tangent%points /= 0))) then
             message = s%event
@@ -193,7 +204,14 @@ contains
         if (status /= OP_OK) return
         rhs = rhs + matmul(loads, dlaw)
         ip_term = dot_product(integrals, dlaw)
-        if (present(control)) call drop_response(s, control)
+        if (present(control)) then
+            if (control == GS_FREE_NO_LEIBNIZ) then
+                call figures(input, s, 1.0e-12_dp, status, message, leibniz=.false.)
+                if (status /= OP_OK) return
+            else
+                call drop_response(s, control)
+            end if
+        end if
         call factor(s, fac, status, message)
         if (status /= OP_OK) return
         call gs_fb_solve(s%sys, s%ev, fac, rhs, dpsi, status)
@@ -228,6 +246,8 @@ contains
                     cell_values(s, r%cell, dpsi)) - dot_product(s%ev%gb, dpsi))/r%slope
             end associate
         end do
+        doutput%figures = matmul(dpsi, s%figures%a) + matmul(dlaw, s%figures%b) &
+            + s%figures%c*tangent%f_vac + s%figures%current*doutput%bound(2)
         status = OP_OK
     end subroutine gs_free_jvp
 
@@ -240,14 +260,14 @@ contains
         type(solved_t) :: s
         type(gs_fb_factor_t) :: fac
         real(dp), allocatable :: r(:), w(:), loads(:, :), integrals(:), blaw(:)
-        real(dp) :: bx_a(2), c
+        real(dp) :: bx_a(2), c, bar_ip
         integer :: j, k, nl
         logical :: any_bar
         nl = size(input%pp, 2)
         allocate (bar_input%currents(size(input%currents)), bar_input%pp(4, nl), &
             bar_input%ff(4, nl), bar_input%points(2, size(input%points, 2)))
         bar_input%currents = 0; bar_input%pp = 0; bar_input%ff = 0
-        bar_input%points = 0
+        bar_input%points = 0; bar_input%f_vac = 0
         status = OP_DERIVATIVE_UNAVAILABLE
         if (any(bar%errors /= 0)) then
             message = name//': errors is a fixed output and has no derivative'
@@ -257,7 +277,7 @@ contains
         if (status /= OP_OK) return
         any_bar = any(bar%psi_s /= 0) .or. any(bar%axis /= 0) .or. &
             any(bar%xpoints /= 0) .or. any(bar%bound /= 0) .or. any(bar%lcfs /= 0) &
-            .or. any(bar%gaps /= 0)
+            .or. any(bar%gaps /= 0) .or. any(bar%figures /= 0)
         status = OP_DERIVATIVE_UNAVAILABLE
         if (len_trim(s%event) > 0 .and. any_bar) then
             message = s%event
@@ -305,9 +325,12 @@ contains
                 r = r - c*s%ev%gb
             end associate
         end do
+        ! The figures; l_i also through I_p.
+        r = r + matmul(s%figures%a, bar%figures)
+        bar_ip = bar%bound(2) + dot_product(s%figures%current, bar%figures)
         allocate (w(s%sys%n))
         w = 1
-        r = r + bar%bound(2)/gs_mu0*plasma_response(s, w, .true.)
+        r = r + bar_ip/gs_mu0*plasma_response(s, w, .true.)
         call factor(s, fac, status, message)
         if (status /= OP_OK) return
         call gs_fb_solve(s%sys, s%ev, fac, r, w, status, transpose=.true.)
@@ -321,11 +344,51 @@ contains
         blaw = 1
         call basis_loads(input, s, blaw /= 0, loads, integrals, status, message)
         if (status /= OP_OK) return
-        blaw = matmul(w, loads) + bar%bound(2)/gs_mu0*integrals
+        blaw = matmul(w, loads) + bar_ip/gs_mu0*integrals + matmul(s%figures%b, bar%figures)
+        bar_input%f_vac = dot_product(s%figures%c, bar%figures)
         bar_input%pp = reshape(blaw(:4*nl), [4, nl])
         bar_input%ff = reshape(blaw(4*nl + 1:), [4, nl])
         status = OP_OK
     end subroutine gs_free_vjp
+
+    subroutine gs_free_q_profile(input, bands, q_band, q_point, status, message)
+        !! For each band [bands(1, k), bands(2, k)] of normalised flux, the band
+        !! q of the solution as in q95 and the pointwise q = (1/2 pi) d Phi/d psi
+        !! at the band centre from the contour integral oint F/(R |grad psi|) dl.
+        type(gs_free_input_t), intent(in) :: input
+        real(dp), intent(in) :: bands(:, :)
+        real(dp), intent(out) :: q_band(:), q_point(:)
+        integer, intent(out) :: status
+        character(*), intent(out) :: message
+        type(solved_t) :: s
+        real(dp), allocatable :: a(:), b(:)
+        real(dp) :: flux(2), c, slope, delta, centre
+        integer :: k, j
+        call solve(input, s, status, message)
+        if (status /= OP_OK) return
+        delta = s%ev%psi_axis - s%ev%psi_bound
+        do k = 1, size(bands, 2)
+            do j = 1, 2
+                call gs_free_band_flux(s%state, s%sys%law, s%psi, s%ev%plasma_cell, &
+                    s%ev%psi_axis, s%ev%psi_bound, s%sigma, s%ev%ga, s%ev%gb, &
+                    input%f_vac, bands(j, k), 1.0e-12_dp, flux(j), a, b, c, status)
+                if (status /= 0) exit
+            end do
+            if (status == 0) call gs_free_band_flux(s%state, s%sys%law, s%psi, &
+                s%ev%plasma_cell, s%ev%psi_axis, s%ev%psi_bound, s%sigma, s%ev%ga, &
+                s%ev%gb, input%f_vac, sum(bands(:, k))/2, 1.0e-12_dp, centre, a, b, c, &
+                status, slope)
+            if (status /= 0) then
+                status = OP_INTERNAL
+                message = name//': band flux failed'
+                return
+            end if
+            q_band(k) = (flux(2) - flux(1))/(2*acos(-1.0_dp)*(-delta) &
+                *(bands(2, k) - bands(1, k)))
+            q_point(k) = slope/(2*acos(-1.0_dp))
+        end do
+        status = OP_OK
+    end subroutine gs_free_q_profile
 
     logical function local_event_hit(s, bar) result(hit)
         ! A local event touches an output with a nonzero cotangent.
@@ -539,7 +602,33 @@ contains
         call sample_points(input, s, status, message)
         if (status /= OP_OK) return
         call crossings(input, s, status, message)
+        if (status /= OP_OK) return
+        call figures(input, s, tolerance, status, message)
     end subroutine solve_at
+
+    subroutine figures(input, s, tolerance, status, message, leibniz)
+        ! q95, beta_p, l_i and their rows (milca_gs_free_figures).
+        type(gs_free_input_t), intent(in) :: input
+        type(solved_t), intent(inout) :: s
+        real(dp), intent(in) :: tolerance
+        integer, intent(out) :: status
+        character(*), intent(out) :: message
+        logical, intent(in), optional :: leibniz
+        real(dp), allocatable :: r_row(:)
+        allocate (r_row(s%sys%n))
+        r_row = 0
+        r_row(s%axis%fit%nodes) = s%axis%dx(1, :)
+        call gs_free_figure_rows(s%state, s%sys%law, s%psi, s%ev%plasma_cell, &
+            s%ev%psi_axis, s%ev%psi_bound, s%sigma, s%ev%ga, s%ev%gb, input%f_vac, &
+            s%axis%x(1), r_row, s%ev%plasma_current, tolerance, s%figures, status, &
+            leibniz)
+        if (status == 0) then
+            status = OP_OK
+            return
+        end if
+        status = OP_INTERNAL
+        message = name//': q95, beta_p or l_i failed (quadrature, contour or F^2 <= 0)'
+    end subroutine figures
 
     subroutine map_newton_status(stat, history, status, message)
         integer, intent(in) :: stat
@@ -1049,9 +1138,9 @@ contains
         allocate (output%psi_s(size(input%points, 2)), output%axis(3), &
             output%xpoints(3, max(0, size(input%hints, 2) - 1)), output%bound(2), &
             output%lcfs(2, input%nr), output%gaps(size(input%segments, 2)), &
-            output%errors(3))
+            output%errors(3), output%figures(3))
         output%psi_s = 0; output%axis = 0; output%xpoints = 0; output%bound = 0
-        output%lcfs = 0; output%gaps = 0; output%errors = 0
+        output%lcfs = 0; output%gaps = 0; output%errors = 0; output%figures = 0
     end subroutine allocate_outputs
 
     subroutine fill_outputs(input, s, output)
@@ -1075,6 +1164,7 @@ contains
             output%gaps(k) = s%gap(k)%t
         end do
         output%errors = s%errors
+        output%figures = s%figures%values
     end subroutine fill_outputs
 
     subroutine check_inputs(input, message)
@@ -1102,7 +1192,8 @@ contains
                     all(ieee_is_finite(input%config)) .and. &
                     all(ieee_is_finite(input%currents)) .and. &
                     all(ieee_is_finite(input%pp)) .and. all(ieee_is_finite(input%ff)) &
-                    .and. all(ieee_is_finite(input%points)))) then
+                    .and. all(ieee_is_finite(input%points)) .and. &
+                    ieee_is_finite(input%f_vac))) then
                 message = name//': inputs must be finite'
                 return
             end if
@@ -1230,6 +1321,8 @@ contains
             end if
         end associate
         message = law_error(input)
+        if (len_trim(message) > 0) return
+        if (input%f_vac == 0) message = name//': f_vac (vacuum R B_t) must be nonzero'
     end subroutine check_inputs
 
     logical function coil_meets(polygon, corner) result(meets)
@@ -1280,7 +1373,7 @@ contains
 
     subroutine c_input(ints, inputs, input)
         integer(c_int64_t), intent(in) :: ints(n_ints)
-        type(c_ptr), intent(in) :: inputs(14)
+        type(c_ptr), intent(in) :: inputs(15)
         type(gs_free_input_t), intent(out) :: input
         real(dp), pointer :: a1(:), a2(:, :)
         call c_f_pointer(inputs(1), a2, [2_c_int64_t, ints(1)]); input%gamma_c = a2
@@ -1297,6 +1390,7 @@ contains
         call c_f_pointer(inputs(12), a2, [4_c_int64_t, ints(5)]); input%pp = a2
         call c_f_pointer(inputs(13), a2, [4_c_int64_t, ints(5)]); input%ff = a2
         call c_f_pointer(inputs(14), a2, [2_c_int64_t, ints(8)]); input%points = a2
+        call c_f_pointer(inputs(15), a1, [1]); input%f_vac = a1(1)
         input%nr = int(ints(10))
         input%order = int(ints(11))
         input%mode = int(ints(12))
@@ -1306,7 +1400,7 @@ contains
     subroutine c_tangent(ints, tangents, tangent, fixed_moves)
         ! The differentiable slots; fixed_moves when a fixed slot is nonzero.
         integer(c_int64_t), intent(in) :: ints(n_ints)
-        type(c_ptr), intent(in) :: tangents(14)
+        type(c_ptr), intent(in) :: tangents(15)
         type(gs_free_tangent_t), intent(out) :: tangent
         logical, intent(out) :: fixed_moves
         type(gs_free_input_t) :: fixed
@@ -1321,11 +1415,12 @@ contains
         call c_f_pointer(tangents(12), a2, [4_c_int64_t, ints(5)]); tangent%pp = a2
         call c_f_pointer(tangents(13), a2, [4_c_int64_t, ints(5)]); tangent%ff = a2
         call c_f_pointer(tangents(14), a2, [2_c_int64_t, ints(8)]); tangent%points = a2
+        call c_f_pointer(tangents(15), a1, [1]); tangent%f_vac = a1(1)
     end subroutine c_tangent
 
     subroutine c_output(ints, pointers, output)
         integer(c_int64_t), intent(in) :: ints(n_ints)
-        type(c_ptr), intent(in) :: pointers(7)
+        type(c_ptr), intent(in) :: pointers(8)
         type(gs_free_output_t), intent(in) :: output
         real(dp), pointer :: a1(:), a2(:, :)
         call c_f_pointer(pointers(1), a1, [ints(8)]); a1 = output%psi_s
@@ -1335,11 +1430,12 @@ contains
         call c_f_pointer(pointers(5), a2, [2_c_int64_t, ints(10)]); a2 = output%lcfs
         call c_f_pointer(pointers(6), a1, [ints(9)]); a1 = output%gaps
         call c_f_pointer(pointers(7), a1, [3]); a1 = output%errors
+        call c_f_pointer(pointers(8), a1, [3]); a1 = output%figures
     end subroutine c_output
 
     subroutine c_bar(ints, pointers, bar)
         integer(c_int64_t), intent(in) :: ints(n_ints)
-        type(c_ptr), intent(in) :: pointers(7)
+        type(c_ptr), intent(in) :: pointers(8)
         type(gs_free_output_t), intent(out) :: bar
         real(dp), pointer :: a1(:), a2(:, :)
         call c_f_pointer(pointers(1), a1, [ints(8)]); bar%psi_s = a1
@@ -1349,6 +1445,7 @@ contains
         call c_f_pointer(pointers(5), a2, [2_c_int64_t, ints(10)]); bar%lcfs = a2
         call c_f_pointer(pointers(6), a1, [ints(9)]); bar%gaps = a1
         call c_f_pointer(pointers(7), a1, [3]); bar%errors = a1
+        call c_f_pointer(pointers(8), a1, [3]); bar%figures = a1
     end subroutine c_bar
 
     logical function sizes_ok(ints, message, capacity) result(ok)
@@ -1370,7 +1467,7 @@ contains
     integer(c_int) function milca_gs_free_value(ints, inputs, outputs, message, &
             capacity) bind(c, name='milca_gs_free_value') result(code)
         integer(c_int64_t), intent(in) :: ints(n_ints)
-        type(c_ptr), intent(in) :: inputs(14), outputs(7)
+        type(c_ptr), intent(in) :: inputs(15), outputs(8)
         character(kind=c_char), intent(out) :: message(*)
         integer(c_size_t), value :: capacity
         type(gs_free_input_t) :: input
@@ -1390,8 +1487,8 @@ contains
             output_tangents, message, capacity) bind(c, name='milca_gs_free_jvp') &
             result(code)
         integer(c_int64_t), intent(in) :: ints(n_ints)
-        type(c_ptr), intent(in) :: inputs(14), tangents(14), outputs(7)
-        type(c_ptr), intent(in) :: output_tangents(7)
+        type(c_ptr), intent(in) :: inputs(15), tangents(15), outputs(8)
+        type(c_ptr), intent(in) :: output_tangents(8)
         character(kind=c_char), intent(out) :: message(*)
         integer(c_size_t), value :: capacity
         type(gs_free_input_t) :: input
@@ -1425,7 +1522,7 @@ contains
             input_cotangents, message, capacity) bind(c, name='milca_gs_free_vjp') &
             result(code)
         integer(c_int64_t), intent(in) :: ints(n_ints)
-        type(c_ptr), intent(in) :: inputs(14), cotangents(7), input_cotangents(14)
+        type(c_ptr), intent(in) :: inputs(15), cotangents(8), input_cotangents(15)
         character(kind=c_char), intent(out) :: message(*)
         integer(c_size_t), value :: capacity
         type(gs_free_input_t) :: input
@@ -1451,6 +1548,7 @@ contains
         a2 = bar_input%ff
         call c_f_pointer(input_cotangents(14), a2, [2_c_int64_t, ints(8)])
         a2 = bar_input%points
+        call c_f_pointer(input_cotangents(15), a1, [1]); a1 = bar_input%f_vac
         code = status
         call put_message(message, capacity, text)
     contains
@@ -1481,7 +1579,7 @@ contains
         integer(c_size_t), intent(out) :: required
         character(*), parameter :: nl = achar(10)
         character(*), parameter :: text = 'fortad.op.v1'//nl//'op '//name//nl// &
-            'version 2'//nl//'int nb'//nl//'int nh'//nl//'int nc'//nl//'int nk'//nl// &
+            'version 3'//nl//'int nb'//nl//'int nh'//nl//'int nc'//nl//'int nk'//nl// &
             'int nl'//nl//'int nt'//nl//'int nx'//nl//'int ns'//nl//'int ng'//nl// &
             'int nr'//nl//'int order'//nl//'int mode'//nl//'int sign'//nl// &
             'in gamma_c real64 2,nb'//nl//'fixed gamma_c'//nl// &
@@ -1496,10 +1594,19 @@ contains
             'in config real64 3'//nl//'fixed config'//nl// &
             'in currents real64 nk'//nl//'in pp real64 4,nl'//nl// &
             'in ff real64 4,nl'//nl//'in points real64 2,ns'//nl// &
+            'in f_vac real64 1'//nl// &
             'out psi_s real64 ns'//nl//'out axis real64 3'//nl// &
             'out xpoints real64 3,nx'//nl//'out bound real64 2'//nl// &
             'out lcfs real64 2,nr'//nl//'out gaps real64 ng'//nl// &
-            'out errors real64 3'//nl//'fixed errors'//nl//'end'//nl
+            'out errors real64 3'//nl//'fixed errors'//nl// &
+            'out figures real64 3'//nl// &
+            'note f_vac is the vacuum R B_t (T m), F^2 = f_vac^2 + 2 int_psi_b^psi FF'' '// &
+            'dpsi'//nl// &
+            'note figures = [q95, beta_p, l_i]: q95 = (Phi(0.96) - Phi(0.94))/(2 pi '// &
+            '(psi(0.96) - psi(0.94))) with Phi(s) = int_{s'' < s} F/R dA and psi(s) = '// &
+            'psi_a - s (psi_a - psi_b), the band secant of q = (1/2 pi) dPhi/dpsi; '// &
+            'beta_p = 2 mu0 int p dV/int B_p^2 dV; l_i = 2 int B_p^2 dV/(mu0^2 R_a '// &
+            'I_p^2)'//nl//'end'//nl
         code = put_description(text, buffer, capacity, required)
     end function milca_gs_free_describe
 end module milca_gs_free_operation

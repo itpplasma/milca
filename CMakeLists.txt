@@ -2308,7 +2308,7 @@ if(MILCA_FORTSYM_BUILD)
             landreman nested_oracles winslow_seed eulerian_clebsch flux_map
             response_strip_jets
             response_fluid
-            alfven_continuum orbit_spectrum gs_coarea gs_inverse boozer_file boozer_orbit dk_pitch dk_mono dk_ambipolar dk_hp dk_ntv dk_collop ntv_boozer
+            alfven_continuum orbit_spectrum gs_coarea gs_free_figures gs_inverse boozer_file boozer_orbit dk_pitch dk_mono dk_ambipolar dk_hp dk_ntv dk_collop ntv_boozer
             gs_reference_error laboratory poisson fp fp_relaxation transport toroidal_momentum
             streaming streaming_moments
             debye_sphere slab_oscillation shielding_dynamics interaction cloud homma
@@ -2319,6 +2319,14 @@ if(MILCA_FORTSYM_BUILD)
         add_executable(gen_${generator} gen/gen_${generator}.f90)
         target_link_libraries(gen_${generator} PRIVATE milca_gen_support)
     endforeach()
+    add_test(NAME gs_free_figures_leaf_regeneration COMMAND ${CMAKE_COMMAND}
+        -DGENERATOR=$<TARGET_FILE:gen_gs_free_figures>
+        -DEXPECTED=${CMAKE_SOURCE_DIR}/src/generated/milca_gs_free_figures_leaves.f90
+        -DWORK=${CMAKE_BINARY_DIR}/gs-free-figures-regeneration
+        -DLEAF=milca_gs_free_figures_leaves.f90
+        -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
+    milca_test_labels(gs_free_figures_leaf_regeneration fast CLASSES equilibrium
+        TARGETS gen_gs_free_figures)
     add_test(NAME fb_nystrom_flux_leaf_regeneration COMMAND ${CMAKE_COMMAND}
         -DGENERATOR=$<TARGET_FILE:gen_fb_nystrom_flux>
         -DEXPECTED=${CMAKE_SOURCE_DIR}/src/generated/milca_fb_nystrom_flux_leaves.f90

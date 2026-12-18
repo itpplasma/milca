@@ -250,6 +250,37 @@ estimate \(\beta\)) is a fixed output without derivative; \(\beta\) is
 reported, not thresholded. The mesh refit stays with the caller, so every
 derivative is the derivative of the returned value.
 
+The output `figures` holds \(q_{95}\), \(\beta_p\) and \(l_i\); the
+differentiable input `f_vac` is the vacuum \(RB_t\), with
+\(F^2=f_\text{vac}^2+2\int_{\psi_b}^{\psi}FF'\,d\psi\). With
+\(\Phi(s)=\int_{s'<s}F/R\,dA\) the toroidal flux inside the level \(s\),
+\(\psi(s)=\psi_a-s(\psi_a-\psi_b)\), \(P=\int p\,dV\) and
+\(W=\int B_p^2\,dV\) over the plasma,
+
+\[
+q_{95}=\frac{\Phi(0.96)-\Phi(0.94)}{2\pi\,(\psi(0.96)-\psi(0.94))},\qquad
+\beta_p=\frac{2\mu_0P}{W},\qquad l_i=\frac{2W}{\mu_0^2R_aI_p^2},
+\]
+
+\(\beta_p\) and \(l_i\) as in FreeGS (`poloidalBeta`, `internalInductance2`).
+\(q_{95}\) is the secant of \(q=(1/2\pi)\,d\Phi/d\psi\) over the band and
+differs from \(q(0.95)\) by \(0.02^2q''/24\); the area integrals are
+\(C^1\) in the levels, so the band average has a derivative wherever the band
+edges are regular contours. Each region bounded by a level \(c\) moves with
+\(\sigma(\delta\psi-\delta c)/|\nabla\psi|\):
+
+\[
+\delta\int_{\sigma(\psi-c)>0}g\,dA=\int\delta g\,dA
++\sigma\oint_{\psi=c}g\,\frac{\delta\psi-\delta c}{|\nabla\psi|}\,dl .
+\]
+
+\(p\) vanishes at \(s=1\), so \(P\) has no boundary term. For \(W\) the
+boundary integrand \(2\pi|\nabla\psi|/R\) is bounded also at an X point, and
+its contour integral in a cell follows from the divergence theorem with the
+cell polynomial, without tracing the contour through the saddle. The band
+edges use the contour integral of the moving-boundary term of \(J\) with
+\(f=F(c)/R\).
+
 The derivative calls return code 4, and name the event, where the derivative
 does not exist or the Jacobian is inexact. The value call still returns.
 

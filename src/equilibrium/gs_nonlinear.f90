@@ -34,11 +34,40 @@ module milca_gs_nonlinear
     use milca_gs_symmetry, only: GS_ROTATION, GS_SCREW, &
         GS_UNSUPPORTED_SYMMETRY, gs_reduced_source
     use milca_gs_profile_law, only: gs_law_primitives
+    use milca_equilibrium_bulk_leaves, only: equilibrium_bulk_density, &
+        equilibrium_bulk_density_jvp
     implicit none
     private
     public :: gs_forcing_t, gs_normalize_current
     public :: solve_gs_cubic_profiles, gs_cubic_load, gs_profile_axis
     public :: gs_profile_jacobian_t, apply_gs_profile_jacobian, gs_profile_response
+    public :: gs_moment_spec_t, gs_cut_moments, gs_law_basis
+    ! Integrands of gs_cut_moments (spec%kinds(1, k); coefficient index in
+    ! spec%kinds(2, k)). With s the normalised flux, Pi = int_s^1 p' ds',
+    ! Theta = int_s^1 FF' ds', Delta = psi_a - psi_b, p = Delta Pi,
+    ! F^2 = f_vac^2 + 2 Delta Theta, phi_k the law basis and I_k = int_s^1 phi_k:
+    integer, parameter, public :: GS_MOMENT_PRESSURE = 1 !< 2 pi R p v_i
+    integer, parameter, public :: GS_MOMENT_PP = 2 !< 2 pi R p' v_i
+    integer, parameter, public :: GS_MOMENT_PRESSURE_AXIS = 3 !< 2 pi R (Pi - p'(1 - s)) v_i
+    integer, parameter, public :: GS_MOMENT_PRESSURE_COEF = 4 !< 2 pi R Delta I_k v_i
+    integer, parameter, public :: GS_MOMENT_B2 = 5 !< 2 pi |grad psi|^2/R v_i
+    integer, parameter, public :: GS_MOMENT_B2_GRAD = 6 !< 4 pi grad psi.grad v_i/R
+    integer, parameter, public :: GS_MOMENT_B2_DIV = 7 !< -div(2 pi v_i grad psi/R)
+    integer, parameter, public :: GS_MOMENT_FLUX = 8 !< F/R v_i
+    integer, parameter, public :: GS_MOMENT_FF = 9 !< FF'/(F R) v_i
+    integer, parameter, public :: GS_MOMENT_FLUX_AXIS = 10 !< (Theta - FF'(1 - s))/(F R) v_i
+    integer, parameter, public :: GS_MOMENT_FVAC = 11 !< f_vac/(F R) v_i
+    integer, parameter, public :: GS_MOMENT_FLUX_COEF = 12 !< Delta I_k/(F R) v_i
+    !> Integrals over {sign (psi - c) > 0} in the plasma cells of moments of
+    !! the normalised law (gs_cut_moments). The cell flux handed in is psi - c,
+    !! and psi - psi_b = (psi - c) + shift.
+    type :: gs_moment_spec_t
+        type(gs_profile_law_t) :: law
+        integer, allocatable :: kinds(:, :)
+        real(dp) :: delta = 1, shift = 0, f_vac = 1, sigma = 1
+        !> Absolute tolerance per unit area of each moment (gs_cut_moments).
+        real(dp), allocatable :: floor(:)
+    end type
     type :: gs_profile_jacobian_t
         real(dp), allocatable :: mass(:, :, :), axis_load(:), axis_gradient(:)
         ! `mass` summed onto the CSR pattern of the stiffness (interior rows and
@@ -129,6 +158,7 @@ module milca_gs_nonlinear
         logical :: free_mode = .false., need_jacobian = .false.
         real(dp) :: local_psi(10) = 0, cell_points(2, 10) = 0, samples(4) = 0
         real(dp) :: last_x = -1, band_lower = 0, band_upper = 0
+        type(gs_moment_spec_t), pointer :: moment => null()
     end type
     type, extends(triangle_level_function_t) :: cut_products_t
         type(load_element_context_t), pointer :: c => null()
@@ -419,7 +449,7 @@ contains
 
     subroutine gs_load_element(state, mu0, law, e, free_mode, smooth_law, &
                                need_jacobian, nc, tol, jtol, levels, tables, forcing, &
-                               scr, evaluations, status, cell_psi)
+                               scr, evaluations, status, cell_psi, moment)
         !! One element of gs_cubic_load. All mutable state is local or in the
         !! per-thread scratch `scr`, so concurrent calls on distinct elements are
         !! independent. The integrals are returned in scr%values.
@@ -435,6 +465,7 @@ contains
         integer, intent(out), target :: evaluations
         integer, intent(out) :: status
         real(dp), intent(in), optional :: cell_psi(:, :)
+        type(gs_moment_spec_t), intent(in), target, optional :: moment
         real(dp) :: coefficients(6), controls(10), low, high, scale
         real(dp) :: edge_values(4), roots(3), shape(10), g(2, 10)
         real(dp) :: actual(2), width
@@ -451,6 +482,7 @@ contains
         c%state => state; c%law => law; c%scr => scr; c%levels => levels
         c%evaluations => evaluations
         if (present(forcing)) c%forcing => forcing
+        if (present(moment)) c%moment => moment
         c%mu0 = mu0; c%e = e; c%nc = nc
         c%free_mode = free_mode; c%need_jacobian = need_jacobian
         local_psi => c%local_psi; cell_points => c%cell_points; samples => c%samples
@@ -509,7 +541,7 @@ contains
         end if
         if (integrated) then
             continue
-        else if (nlevels == 0) then
+        else if (nlevels == 0 .and. .not. present(moment)) then
             call rule_integral(tables%w, tables%grads, tables%shapes_t, &
                                scr%values)
             if (status /= 0) return
@@ -580,6 +612,17 @@ contains
                     scr%errors = abs(scr%high_values - scr%values)
                     scr%epsabs(:ndof) = max(tol*scale*0.01_dp/(nlevels + 1), &
                         tol*0.1_dp*maxval(abs(scr%high_values(:ndof))))
+                    ! Moments have their own units: each block is relative
+                    ! to its largest entry in this cell, at the tolerance of
+                    ! the Jacobian entries (shape-gradient products round at
+                    ! 1e-13 of their largest entry on fine cells).
+                    if (present(moment)) then
+                        do j = 1, nc/ndof
+                            scr%epsabs((j - 1)*ndof + 1:j*ndof) = max(tol &
+                                *maxval(abs(scr%high_values((j - 1)*ndof + 1:j*ndof))), &
+                                moment%floor(j)*state%area(e))
+                        end do
+                    end if
                     if (need_jacobian) then
                         scr%epsabs(ndof + 1:) = &
                             max(jtol*scale*0.01_dp/(nlevels + 1), &
@@ -921,8 +964,212 @@ contains
         real(dp), intent(out) :: output(:)
         integer, intent(out) :: stat
         real(dp) :: s(10), grad(2, 10)
+        if (associated(c%moment)) then
+            call moment_values(c, point, output, stat)
+            return
+        end if
         call triangle_basis_jet(point, s(:c%ndof), grad(:, :c%ndof))
         call load_source_values(c, s(:c%ndof), grad(:, :c%ndof), output, stat)
+    end subroutine
+
+    subroutine moment_values(c, point, output, stat)
+        ! The integrands of gs_cut_moments at the reference point.
+        type(load_element_context_t), intent(in) :: c
+        real(dp), intent(in) :: point(2)
+        real(dp), intent(out) :: output(:)
+        integer, intent(out) :: stat
+        real(dp) :: x(2), det, shp(10), gr(2, 10), hs(2, 2, 10), phi, g(2), lap, r
+        real(dp) :: s, pp, ff, pi_s, theta, f2, f, pvol, bvol, dbvol, dvol, two_pi
+        real(dp), allocatable :: basis(:), integral(:)
+        integer :: ndof, k, i, nl, a
+        ndof = c%ndof
+        stat = 1
+        output = 0
+        call gs_cell_data(c%state, c%e, point, x, det, shp(:ndof), gr(:, :ndof), &
+            hs(:, :, :ndof), a)
+        if (a /= 0 .or. det <= 0 .or. x(1) <= 0) return
+        stat = 0
+        phi = dot_product(shp(:ndof), c%local_psi(:ndof))
+        if (c%moment%sigma*phi <= 0) return
+        stat = 1
+        associate (m => c%moment)
+            nl = size(m%law%pp, 2)
+            allocate (basis(4*nl), integral(4*nl))
+            s = 1 - (phi + m%shift)/m%delta
+            call gs_law_basis(m%law%knots, s, basis, integral)
+            pp = dot_product(reshape(m%law%pp, [4*nl]), basis)
+            ff = dot_product(reshape(m%law%ff, [4*nl]), basis)
+            pi_s = dot_product(reshape(m%law%pp, [4*nl]), integral)
+            theta = dot_product(reshape(m%law%ff, [4*nl]), integral)
+            f2 = m%f_vac**2 + 2*m%delta*theta
+            if (.not. f2 > 0) return
+            f = sign(sqrt(f2), m%f_vac)
+            r = x(1)
+            two_pi = 2*acos(-1.0_dp)
+            g = matmul(gr(:, :ndof), c%local_psi(:ndof))
+            lap = 0
+            do i = 1, ndof
+                lap = lap + (hs(1, 1, i) + hs(2, 2, i))*c%local_psi(i)
+            end do
+            call equilibrium_bulk_density(r, g(1), g(2), m%delta*pi_s, pvol, bvol)
+            do k = 1, size(m%kinds, 2)
+                associate (block => output((k - 1)*ndof + 1:k*ndof))
+                    select case (m%kinds(1, k))
+                    case (GS_MOMENT_PRESSURE)
+                        block = det*pvol*shp(:ndof)
+                    case (GS_MOMENT_PP)
+                        block = det*two_pi*r*pp*shp(:ndof)
+                    case (GS_MOMENT_PRESSURE_AXIS)
+                        block = det*two_pi*r*(pi_s - pp*(1 - s))*shp(:ndof)
+                    case (GS_MOMENT_PRESSURE_COEF)
+                        block = det*two_pi*r*m%delta*integral(m%kinds(2, k))*shp(:ndof)
+                    case (GS_MOMENT_B2)
+                        block = det*bvol*shp(:ndof)
+                    case (GS_MOMENT_B2_GRAD)
+                        do i = 1, ndof
+                            call equilibrium_bulk_density_jvp(r, g(1), g(2), 0.0_dp, &
+                                0.0_dp, gr(1, i), gr(2, i), 0.0_dp, dvol, dbvol)
+                            block(i) = det*dbvol
+                        end do
+                    case (GS_MOMENT_B2_DIV)
+                        ! div(v grad psi/R) = grad v.grad psi/R - v psi_R/R^2
+                        ! + v lap psi/R in the cell.
+                        do i = 1, ndof
+                            block(i) = -det*two_pi*(dot_product(gr(:, i), g)/r &
+                                - shp(i)*g(1)/r**2 + shp(i)*lap/r)
+                        end do
+                    case (GS_MOMENT_FLUX)
+                        block = det*f/r*shp(:ndof)
+                    case (GS_MOMENT_FF)
+                        block = det*ff/(f*r)*shp(:ndof)
+                    case (GS_MOMENT_FLUX_AXIS)
+                        block = det*(theta - ff*(1 - s))/(f*r)*shp(:ndof)
+                    case (GS_MOMENT_FVAC)
+                        block = det*m%f_vac/(f*r)*shp(:ndof)
+                    case (GS_MOMENT_FLUX_COEF)
+                        block = det*m%delta*integral(m%kinds(2, k))/(f*r)*shp(:ndof)
+                    end select
+                end associate
+            end do
+        end associate
+        if (all(ieee_is_finite(output))) stat = 0
+    end subroutine
+
+    pure subroutine gs_law_basis(knots, s, basis, integral)
+        !! The law basis phi_k at s (powers 0..3 of s - knot on the piece of s,
+        !! the first and last pieces continued beyond 0 and 1) and its
+        !! integrals I_k = int_s^1 phi_k ds', coefficient order of pp(4, nl).
+        real(dp), intent(in) :: knots(:), s
+        real(dp), intent(out) :: basis(:), integral(:)
+        real(dp) :: lo, hi
+        integer :: piece, i, j, nl
+        nl = size(knots) - 1
+        piece = 1
+        do i = 2, nl
+            if (s >= knots(i)) piece = i
+        end do
+        basis = 0
+        integral = 0
+        do j = 0, 3
+            basis(4*(piece - 1) + j + 1) = (s - knots(piece))**j
+        end do
+        do i = 1, nl
+            hi = knots(i + 1)
+            lo = max(s, knots(i))
+            if (i == piece) lo = s
+            if (lo >= hi) cycle
+            do j = 0, 3
+                integral(4*(i - 1) + j + 1) = ((hi - knots(i))**(j + 1) &
+                    - (lo - knots(i))**(j + 1))/(j + 1)
+            end do
+        end do
+    end subroutine
+
+    subroutine gs_cut_moments(state, spec, plasma_cell, cell_psi, tolerance, values, &
+            status)
+        !! Per cell, the integrals of the moments spec%kinds over the part of
+        !! the cell where sign*(psi - c) > 0, for the plasma cells; cell_psi
+        !! holds psi - c per cell. The cut at psi = c uses the exact level-cut
+        !! quadrature of gs_cubic_load, to the relative tolerance per moment.
+        type(gs_state_t), intent(in) :: state
+        type(gs_moment_spec_t), intent(in), target :: spec
+        logical, intent(in) :: plasma_cell(:)
+        real(dp), intent(in) :: cell_psi(:, :), tolerance
+        real(dp), intent(out) :: values(:, :, :)
+        integer, intent(out) :: status
+        type(load_tables_t) :: tables
+        type(gs_profile_law_t), target :: law
+        type(gs_moment_spec_t), target :: pass_spec
+        real(dp), allocatable :: levels(:)
+        integer, allocatable :: element_status(:)
+        integer :: ndof, nc, nel, first_failure, nl, n, pass, k, j
+        real(dp) :: scale
+        status = 1
+        ndof = size(state%triangles, 1)
+        nel = size(state%triangles, 2)
+        nc = ndof*size(spec%kinds, 2)
+        values = 0
+        if (state%element_order < 2) return
+        law = spec%law
+        ! The cut, and the inner knots as panel breaks.
+        nl = size(law%knots) - 1
+        levels = [0.0_dp, spec%delta*(1 - law%knots(2:nl)) - spec%shift]
+        n = size(levels)
+        call sort_cuts(levels, n)
+        levels = levels(:n)
+        allocate (element_status(nel))
+        ! Pass 1: the fixed rules give the size T_k of each moment over the
+        ! plasma; pass 2 integrates every cell to tolerance relative to its
+        ! block or to tolerance T_k/100 per plasma area, whichever is larger.
+        pass_spec = spec
+        allocate (pass_spec%floor(size(spec%kinds, 2)))
+        pass_spec%floor = huge(1.0_dp)
+        do pass = 1, 2
+            element_status = 0
+            first_failure = huge(1)
+            !$omp parallel default(shared)
+            block
+                type(load_scratch_t) :: scratch
+                integer :: status_local, evaluations, ie
+                call init_load_scratch(scratch, nc, 27, ndof, tolerance, tolerance, &
+                    status_local)
+                !$omp do schedule(dynamic, 4)
+                do ie = 1, nel
+                    if (.not. plasma_cell(ie)) cycle
+                    if (.not. scratch%ready) then
+                        element_status(ie) = 1
+                        cycle
+                    end if
+                    call gs_load_element(state, 1.0_dp, law, ie, .true., .false., .false., &
+                        nc, tolerance, tolerance, levels, tables, scr=scratch, &
+                        evaluations=evaluations, status=status_local, cell_psi=cell_psi, &
+                        moment=pass_spec)
+                    if (status_local /= 0) then
+                        element_status(ie) = status_local
+                        cycle
+                    end if
+                    values(:, :, ie) = reshape(scratch%values(:nc), [ndof, nc/ndof])
+                end do
+                !$omp end do
+            end block
+            !$omp end parallel
+            if (any(element_status /= 0)) return
+            do k = 1, size(spec%kinds, 2)
+                scale = sum(abs(values(:, k, :)))
+                ! Pi - p'(1 - s) and Theta - FF'(1 - s) cancel for constant
+                ! pieces: their size is that of p' and FF'.
+                do j = 1, size(spec%kinds, 2)
+                    if ((spec%kinds(1, k) == GS_MOMENT_PRESSURE_AXIS .and. &
+                            spec%kinds(1, j) == GS_MOMENT_PP) .or. &
+                            (spec%kinds(1, k) == GS_MOMENT_FLUX_AXIS .and. &
+                            spec%kinds(1, j) == GS_MOMENT_FF)) &
+                        scale = max(scale, sum(abs(values(:, j, :))))
+                end do
+                pass_spec%floor(k) = 0.01_dp*tolerance*scale &
+                    /max(sum(state%area, mask=plasma_cell), tiny(1.0_dp))
+            end do
+        end do
+        status = 0
     end subroutine
 
     subroutine load_source_values(c, s, grad, output, stat)
