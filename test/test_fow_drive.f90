@@ -8,7 +8,9 @@
 !! speed), and the frequencies agree likewise. The gyro-averages of a
 !! radially flat mode m = 40, N = -16 (k_par = 0): the ring geometry against
 !! the circular surfaces, the ring average against the J0 factor, and the
-!! harmonic against J0 of the orbit-averaged Larmor radius.
+!! harmonic against J0 of the orbit-averaged Larmor radius. The time average
+!! of s over a passing orbit against the quadrature over theta of the orbit
+!! found from its invariants (milca_boozer_orbit).
 module test_fow_drive_mode
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_fow_drive, only: fow_mode_t
@@ -48,6 +50,9 @@ program test_fow_drive
     use milca_boozer_file, only: boozer_file_t, boozer_surface_t, load_boozer_file, &
         boozer_surface, boozer_frame_t, boozer_frame, BOOZER_OK
     use milca_orbit_spectrum_leaves, only: orbit_spectrum_gyro_ring
+    use milca_boozer_orbit, only: orbit_particle_t, orbit_point_t, orbit_point, orbit_state, &
+        orbit_flux_p, ORBIT_OK
+    use fortnum_quadrature, only: gauss_legendre
     use milca_orbit_spectrum
     use milca_fow_drive
     implicit none
@@ -66,6 +71,7 @@ program test_fow_drive
         call thin_limit(0.95_dp, SPECTRUM_TRAPPED, 1.0_dp, 1, 'trapped')
         call ring_geometry()
         call gyro_average()
+        call orbit_mean()
     end if
     if (failures > 0) error stop 'FAIL'
     print '(a)', 'All tests passed!'
@@ -181,6 +187,57 @@ contains
         call check(abs(abs(h(1, 2)/h(1, 1)) - j0) < 0.15_dp*(1 - j0), &
             'J0 factor of the harmonic')
     end subroutine gyro_average
+
+    !> Passing proton at (s0 = 0.5, B minimum), lambda0 = 0.2: <s> from the time
+    !> integration against int s dtheta/|theta_dot| / int dtheta/|theta_dot| on
+    !> the orbit of P_zeta = -psi_p(s*), psi_p(s*) - psi_p(s0) = -rho0 G0.
+    subroutine orbit_mean()
+        real(dp), parameter :: s0 = 0.5_dp, v = 1e6_dp, lambda0 = 0.2_dp
+        integer, parameter :: nq = 64
+        type(parabola_t), target :: mode
+        type(fow_orbit_t) :: orb
+        type(orbit_particle_t) :: p
+        type(orbit_point_t) :: pt
+        complex(dp) :: none(0)
+        real(dp) :: e_kin, b_min, x(nq), w(nq), num, den, s_star, target, ds, bb, bs, g, ii, &
+            gs, is, io, pp
+        integer :: k, st
+        mode%m = [3]
+        mode%n_tor = -1
+        mode%omega = 1
+        b_min = b0*(1 - eps0*s0)
+        e_kin = mp*v*v/2
+        call fow_orbit(bf, mode, mp, e, e_kin, lambda0*e_kin/b_min, s0, 0.0_dp, 1.0_dp, &
+            [integer ::], orb, none, st)
+        call check(st == FOW_OK, 'orbit for <s>')
+        if (st /= FOW_OK) return
+        p%mass = mp
+        p%charge = e
+        p%mu = lambda0*e_kin/b_min
+        p%energy = e_kin
+        call orbit_state(bf, s0, 0.0_dp, bb, bs, g, ii, gs, is, io, pp, st)
+        target = -mp*v*sqrt(1 - lambda0)/(e*b_min)*g
+        s_star = s0
+        do k = 1, 50
+            call orbit_state(bf, s_star, 0.0_dp, bb, bs, g, ii, gs, is, io, pp, st)
+            ds = (target - orbit_flux_p(bf, s0, s_star))/(io*pp)
+            s_star = s_star + ds
+            if (abs(ds) < 1e-14_dp) exit
+        end do
+        call gauss_legendre(nq, x, w)
+        num = 0
+        den = 0
+        do k = 1, nq
+            call orbit_point(bf, p, s_star, pi*(x(k) + 1), 1.0_dp, pt, st)
+            call check(st == ORBIT_OK, 'orbit point for <s>')
+            if (st /= ORBIT_OK) return
+            num = num + w(k)*pt%s/abs(pt%theta_dot)
+            den = den + w(k)/abs(pt%theta_dot)
+        end do
+        print '(a, 3es12.4)', '<s> - s0, quadrature - <s>', orb%s_mean - s0, num/den - orb%s_mean
+        call check(abs(num/den - orb%s_mean) < 1e-8_dp, 'orbit average of s')
+        call check(abs(orb%s_mean - s0) > 1e-3_dp, 'orbit average of s differs from s0')
+    end subroutine orbit_mean
 
     !> Circular large-aspect surfaces r = a sqrt(s), flat iota, no toroidal
     !> current, G = B0 R0 and B = B0 (1 - eps0 s cos theta).
