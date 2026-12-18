@@ -161,10 +161,14 @@ v tau = 2 int dtheta/(h_theta sqrt(1 - eta B)),  h_theta = iota B/(G + iota I), 
 J/(m v) = 2 int sqrt(1 - eta B)/h_theta dtheta,                                              (12b)
 <s_dot> tau = (m v^2/(2 Z e)) 2 int S/(v h_theta sqrt(1 - eta B)) dtheta,
 S = -(2 - eta B)(G dB/dtheta - I dB/dphi_B)/(B psi' (G + iota I)),                           (12c)
+<alpha_dot> tau = (m v^2/(2 Z e)) 2 int (A - iota' S phi_B)/(v h_theta sqrt(1 - eta B)) dtheta,
+A = ((2 - eta B) G dB/ds/B - 2 (1 - eta B) G' - iota (2 (1 - eta B) I' - (2 - eta B) I dB/ds/B))/(psi' (G + iota I)),   (12d)
 ```
 
-with `S` the radial drift per `m v^2/(2 Z e)` from the White-Chance equations
-at zero orbit width. The substitution `theta = c + h sin t` between the
+with `S` and `A` the radial and binormal drift per `m v^2/(2 Z e)` from the
+White-Chance equations at zero orbit width, ' = d/ds, `alpha = theta - iota phi_B`
+and `phi_B = -alpha/iota + q theta` on the line, which fixes the origin of the
+secular shear term `-iota' S phi_B`. The substitution `theta = c + h sin t` between the
 turning points removes the inverse square root, and Gauss-Legendre points in
 `t` integrate the rest ([orbit_wells.f90](../src/mhd/orbit_wells.f90)).
 
@@ -173,6 +177,7 @@ turning points removes the inverse square root, and Gauss-Legendre points in
 | `B = B0 (1 - eps cos theta)`, `eps = 0.1` | deeply trapped, `1 - eta B_min = 1e-6` | `v tau = 2 pi ((G + iota I)/(iota B_min)) sqrt(2/(eta B0 eps))` to 6e-7, `<s_dot> = 0` to 1e-13 |
 | `B = B0 (1 - 0.08 cos(theta - 4 phi_B))` | quasi-helical, 19 wells | `<s_dot> tau` below 2e-11 |
 | `B` with `(m, n) = (1, 0), (1, 5), (0, 5), (2, 5)` | generic, 5 wells over four poloidal turns | `<s_dot> tau = (1/(Z e psi')) dJ/dalpha` (Northrop) to 2e-7, `dJ/dalpha` by central differences in `phi0` (CTest `orbit_wells_invariants`) |
+| same, with `B`, `G`, `I` and `iota` linear in `s` | 5 wells | `<alpha_dot> tau = -(1/(Z e psi')) dJ/ds` at fixed `alpha` to 2e-6 |
 
 ## Fast-ion drive of a shear-Alfven mode (stage A2 at omega_A)
 

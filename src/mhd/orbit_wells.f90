@@ -6,7 +6,11 @@
 !!   v tau        = 2 int dtheta/(h_theta sqrt(1 - eta B)),
 !!   J/(m v)      = 2 int sqrt(1 - eta B)/h_theta dtheta,
 !!   <s_dot> tau  = (m v^2/(2 Z e)) 2 int S/(v h_theta sqrt(1 - eta B)) dtheta,
-!! with S the radial drift per m v^2/(2 Z e) of orbit_wells_rates. The
+!!   <alpha_dot> tau = (m v^2/(2 Z e)) 2 int (A - iota' S phi_B)/(v h_theta sqrt(1 - eta B)) dtheta,
+!! with S the radial drift and A the binormal drift without its secular
+!! shear part, both per m v^2/(2 Z e) (orbit_wells_rates, orbit_wells_binormal),
+!! and alpha = theta - iota phi_B, so that phi_B = phi0 + q theta with
+!! phi0 = -alpha/iota fixes the origin of the secular part. The
 !! integrals use theta = c + h sin(t) between the turning points, which
 !! removes the inverse square-root singularity, and Gauss-Legendre points in t.
 !! Lengths in m, B in T, angles in rad.
@@ -14,7 +18,7 @@ module milca_orbit_wells
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use fortnum_quadrature, only: gauss_legendre
     use milca_boozer_file, only: boozer_surface_t, boozer_frame_t, boozer_frame
-    use milca_orbit_spectrum_leaves, only: orbit_wells_rates
+    use milca_orbit_spectrum_leaves, only: orbit_wells_rates, orbit_wells_binormal
     implicit none
     private
     public :: well_t, orbit_wells_find, orbit_well_integrals
@@ -23,10 +27,11 @@ module milca_orbit_wells
 
     !> Turning points theta_a < theta_b of one well and its integrals:
     !> tau_hat = v tau [m], action_hat = J/(m v) [m] and drift_hat =
-    !> <s_dot> tau v/(m v^2/(2 Z e)) [m/(T m^2)].
+    !> <s_dot> tau v/(m v^2/(2 Z e)) [m/(T m^2)] and binormal_hat =
+    !> <alpha_dot> tau v/(m v^2/(2 Z e)) [m/(T m^2)].
     type :: well_t
         real(dp) :: theta_a = 0, theta_b = 0
-        real(dp) :: tau_hat = 0, action_hat = 0, drift_hat = 0
+        real(dp) :: tau_hat = 0, action_hat = 0, drift_hat = 0, binormal_hat = 0
     end type
 
 contains
@@ -76,7 +81,7 @@ contains
         type(well_t), intent(inout) :: well
         real(dp), allocatable :: x(:), w(:)
         type(boozer_frame_t) :: fr
-        real(dp) :: c, h, t, th, dth, root, theta_rate, s_rate, action, q
+        real(dp) :: c, h, t, th, dth, root, theta_rate, s_rate, action, q, alpha_rate
         integer :: n, j
 
         q = 1/surf%iota
@@ -88,6 +93,7 @@ contains
         well%tau_hat = 0
         well%action_hat = 0
         well%drift_hat = 0
+        well%binormal_hat = 0
         do j = 1, n
             t = x(j)*pi/2
             th = c + h*sin(t)
@@ -101,6 +107,10 @@ contains
             well%tau_hat = well%tau_hat + 2*dth/root
             well%action_hat = well%action_hat + 2*action*dth
             well%drift_hat = well%drift_hat + 2*s_rate*dth/root
+            call orbit_wells_binormal(eta, fr%bmod, fr%bmod_s, surf%g_cov, surf%i_cov, &
+                surf%g_cov_s, surf%i_cov_s, surf%iota, surf%psi_prime, alpha_rate)
+            well%binormal_hat = well%binormal_hat &
+                + 2*(alpha_rate - surf%diota_ds*s_rate*(phi0 + q*th))*dth/root
         end do
     end subroutine orbit_well_integrals
 

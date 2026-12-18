@@ -64,6 +64,14 @@ program gen_orbit_spectrum
         [h_theta*sqrt(1 - eta*b), &
         -(2 - eta*b)*(g*b_t - i*b_p)/(b*psi_prime*d), &
         sqrt(1 - eta*b)/h_theta])
+    ! Binormal drift alpha_dot = theta_dot - iota phi_dot of the same thin orbit
+    ! without its secular shear part -iota' s_dot phi_B, per m v^2/(2 Z e),
+    ! from the theta and phi rates of orbit_spectrum_drift.
+    call writer%emit('orbit_wells_binormal', ['eta      ', 'b        ', 'b_s      ', &
+        'g        ', 'i        ', 'g_s      ', 'i_s      ', 'iota     ', 'psi_prime'], &
+        ['alpha_rate'], &
+        [((2 - eta*b)*g*b_s/b - 2*(1 - eta*b)*g_s &
+        - iota*(2*(1 - eta*b)*i_s - (2 - eta*b)*i*b_s/b))/(psi_prime*d)])
     ! Finite-width guiding-centre orbit at fixed (H, mu, P_zeta) (White-Chance,
     ! milca_boozer_orbit), rho = m v_par/(Z e B) from P_zeta, per unit charge
     ! H = Z e rho^2 B^2/(2 m) + mu B/(Z e), ' = d/dpsi = (1/psi') d/ds:
