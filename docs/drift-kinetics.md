@@ -830,11 +830,13 @@ Their differences:
   - f_10^b = -2 xi/(b kappa v q) is the banana part of f_10, with xi the
     pitch, b = B/B0 and kappa the streaming constant of the Boozer line.
   - The remainder is first order in Delta s, like the shear term.
-  - Adding +i n Omega g/v to the sources in a build kept off main removes
-    84 % of their effect at kappa_c = 1e-3, 1e-4 and 1e-5. At kappa_c = 1e-5
-    the torque goes from -0.233 to -0.194, against -0.186 without the
-    sources.
-  - The other 16 % are open. g omits the passing part of f_10.
+  - Adding +i n Omega g/v to the sources in a build kept off main, with g
+    from the banana part alone, removes 84 % of their effect at
+    kappa_c = 1e-3, 1e-4 and 1e-5.
+  - With g also carrying the passing part h of f_10,
+    g_h = (1 - xi^2)/(2 xi b) (delta B/B0) d_xi h for passing xi, the torque
+    with both sources at kappa_c = 1e-4 is -0.1884 N m, the value without
+    them. The sources therefore add nothing but the dropped term.
 
 The finite-orbit-width kernel (`orbit_width`: canonical Maxwellian, exact
 orbits, delta B on the orbit, no sources) gives about half of the thin-orbit
