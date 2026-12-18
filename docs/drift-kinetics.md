@@ -758,6 +758,94 @@ on a circular large-aspect Boozer field, shear on and off
 (`test/check_dk0_precession.py`). The passing branch (cut convention of the
 gauge phase) is open and gates the passing part of DK1.
 
+### Passing resonance of the NEO-RT golden record
+
+Test case: the golden record of NEO-RT (`test/golden_record/input`).
+- Surface s = 0.5, with s the normalised toroidal flux, toroidal mode n = -2.
+- Deuterium at T_i = 1.6 keV, E x B rotation Omega_tE = 8270 rad/s.
+- kappa_c [1/m] is the NEO-2 collisionality 2/(v_th tau).
+- T is the torque and dT/ds its density per unit s.
+
+NEO-RT lists every resonance it finds (its resonance ledger). From that list,
+98 % of the collisionless dT/ds (-0.2113 of -0.2149 N m) comes from
+co-passing ions in the transit resonance m omega_theta + n omega_phi = 0 with
+m = 5. The resonance starts at u = v/v_th = 1.47, where it reaches
+lambda = 0, and 93 % of its torque lies below u = 2.5. With q(0.5) = 2.128
+it needs
+
+    (omega_phi - q omega_theta)/omega_theta = -m/n - q = 0.372.         (G1)
+
+At the threshold (u = 1.47, lambda = 0) the curl form of v_d gives (G2)
+and (G3). G and I are the covariant components of B, ' = d/dpsi with psi the
+toroidal flux per radian, and <.> is the transit average.
+
+    omega_theta = 2 pi/oint dtheta/theta_dot,  theta_dot = v iota B/(G + iota I),   (G2)
+    omega_phi - q omega_theta - Omega_tE
+      = (m_i v^2/e)/(G + iota I) <(I' + (q G)') - (I + q G) d_psi ln B>.  (G3)
+
+| at u = 1.47, lambda = 0 | (G2), (G3) [rad/s] | NEO-RT [rad/s] |
+|---|---|---|
+| omega_theta | 170 911 | 170 893 |
+| right side of (G3) | 55 333 | 55 315 |
+| term q' G of (G3) | 61 449 | |
+| rest of (G3) | -6 116 | |
+
+Together with Omega_tE, the right side of (G3) gives
+(55 333 + 8 270)/170 911 = 0.372, which is (G1).
+
+The shear term q' G v_par^2 comes from evaluating q on the orbit instead of
+on the label surface. A passing orbit of canonical label psi* sits off its
+label surface, as in the secular term of (3). Dividing the term by
+omega_theta dq/ds gives the shift of the orbit in s, Delta s = 0.11 at
+u = 1.47. NEO-RT with `noshear`, which drops this term, gives 2.6 times the
+torque, 95 % of it from trapped ions.
+
+The perturbation varies on a shorter scale than Delta s. At s = 0.5,
+d ln|delta B_m|/ds is 7.8 for m = 4, -25 for m = 5 and 44 for m = 3, so
+Delta s d ln|delta B_m|/ds is 0.9 to 4.8. Also n Delta q = n q' Delta s = 0.72,
+so the condition n q' Delta_psi << 1 of the local ansatz does not hold for
+these ions. The models compared here take q on the shifted orbit through the
+shear term, but delta B and the gradients of F_M on the label surface:
+- NEO-RT,
+- `orbit_spectrum`, MILCA's action-angle counterpart,
+- `dk_ntv`, the local drift-kinetic kernel, with and without the two
+  Kasilov sources `source_dpar` and `source_dlf10` (see the NTV harmonic
+  sections below).
+
+Their differences:
+- **Field at a shifted surface.** `orbit_spectrum` agrees with NEO-RT to
+  2e-4 on the full torque. Moving its field to s = 0.49, 0.495, 0.50,
+  0.505 and 0.51 with fixed profiles gives -0.248, -0.233, -0.215, -0.203
+  and -0.198 N m, a central d ln T/ds = -14 at s = 0.5.
+- **`dk_ntv` against NEO-RT.** As kappa_c -> 0, `dk_ntv` without the sources
+  reaches 0.87 of NEO-RT and with them 1.085. With 2 Omega_tE the ratios are
+  0.87 and 1.086.
+- **`dk_ntv` against NEO-2-QL.** At kappa_c = 1e-3 and energy resolution
+  lag 12, NEO-2-QL lies within 4 % of `dk_ntv` at the same kappa_c, both with
+  and without the sources.
+- **The sources.** Together they are the parallel streaming of
+  g = -f_10^b delta B/B plus a remainder -i n Omega g/v that the local
+  ordering drops, with Omega the local toroidal drift frequency of the
+  kernel's precession term.
+  - f_10^b = -2 xi/(b kappa v q) is the banana part of f_10, with xi the
+    pitch, b = B/B0 and kappa the streaming constant of the Boozer line.
+  - The remainder is first order in Delta s, like the shear term.
+  - Adding +i n Omega g/v to the sources in a build kept off main removes
+    84 % of their effect at kappa_c = 1e-3, 1e-4 and 1e-5. At kappa_c = 1e-5
+    the torque goes from -0.233 to -0.194, against -0.186 without the
+    sources.
+  - The other 16 % are open. g omits the passing part of f_10.
+
+The finite-orbit-width kernel (`orbit_width`: canonical Maxwellian, exact
+orbits, delta B on the orbit, no sources) gives about half of the thin-orbit
+torque. The error estimate is relative.
+
+| kappa_c [1/m] | 1e-3 | 3e-4 | 1e-4 | 1e-5 |
+|---|---|---|---|---|
+| dT/ds [N m], `orbit_width` | -0.117 | -0.109 | -0.104 | -0.100 |
+| largest relative mesh error estimate | 2e-4 | 3e-4 | 8e-4 | 5e-3 |
+| dT/ds [N m], `dk_ntv` without sources | -0.198 | | -0.188 | -0.186 |
+
 ## Variables and operator
 
 - Space: surface psi_0, theta any poloidal angle provided by D7, alpha from
