@@ -263,8 +263,7 @@ refined by regula falsi ([fow_drive.f90](../src/mhd/fow_drive.f90)).
 The curve turns over near 400 keV, as those of [6] do. Below 200 keV it
 lies above MILCA's zero-width result and within 6 % of CAS3D-K's
 zero-width line (+6 % at 100 keV, +4 % at 150 keV, -4 % at 200 keV). The
-radial label of `F` (here `s0`, alternatively an orbit average) is an
-`O(rho*)` modelling choice between perturbative codes, not resolved here.
+radial label of `F` is `s0` here and the orbit average below.
 Inputs, scans and the figure are in the benchmark data repository
 (`benchmarks/alfven/itpa/tae_drive`).
 
@@ -319,9 +318,49 @@ codes `+-20 %`, which spans 225 to 600 keV. FLR lowers the maximum at 400 keV
 by 28 % (J0) and 37 % (ring), and the ring lies 12.5 % below J0 there. The
 thermal Larmor radius of the deuterons is 0.043 m at 400 keV and 3 T.
 
+### Radial label of F
+
+`F` may instead depend on the invariants through the time average
+`s_bar(E, mu, P_zeta) = (1/tau) int_0^tau s dt` of the orbit. In (20) the
+bracket is in general `|P_zeta'| (N/(Z e) dF/dP_zeta + omega dF/dE)`, with
+
+```
+dF/dP_zeta = F_s (ds_bar/ds0)/P_zeta',
+dF/dE      = -F/T + F_s (ds_bar/dE - (ds_bar/ds0) (dP_zeta/dE)/P_zeta'),          (23)
+```
+
+`F_s = dF_M/ds` at `s_bar`, `ds_bar/ds0` at fixed `(E, mu)` and `ds_bar/dE` at
+fixed `(s0, mu)`. For `s_bar = s0` (23) is (20). The derivatives are central
+differences with steps `1e-5` in `s0` and in `Delta E/E` over orbits that stay
+co-passing, counter-passing or trapped. `local` applies to `s0` only.
+`tae_drive` selects the label by a sixth integer on its last input line
+(0 `s0`, 1 `s_bar`).
+
+| check | case | result |
+|---|---|---|
+| `s_bar` | test field of (21), passing proton, `lambda0 = 0.2`, `s_bar - s0 = 3.4e-2` | against `int s dtheta/|theta_dot| / int dtheta/|theta_dot|` on the orbit of the same `P_zeta` found from its invariants: 5e-11 (CTest `fow_drive_thin_limit`) |
+| zero-width limit | ITPA, mass and `T_f` divided by 100 and by 1000 | relative difference of `gamma` between the labels 4.5e-4 and 3.9e-5 |
+| difference steps | ITPA, 400 keV, steps `1e-4` instead of `1e-5` | relative change of `gamma` 1.1e-4 |
+
+| `T_f` [keV] | 100 | 200 | 300 | 400 | 500 | 600 | 800 |
+|---|---|---|---|---|---|---|---|
+| no FLR, `s0`, `gamma` [1e3 1/s] | 7.91 | 25.8 | 34.4 | 36.7 | 36.0 | 34.2 | 29.6 |
+| no FLR, `s_bar` | 6.57 | 21.3 | 28.5 | 30.4 | 29.9 | 28.4 | 24.7 |
+| ring FLR, `s0` | 5.89 | 17.6 | 22.3 | 23.0 | 22.0 | 20.4 | 17.2 |
+| ring FLR, `s_bar` | 5.06 | 15.0 | 18.9 | 19.4 | 18.5 | 17.1 | 14.4 |
+
+From 100 keV on `s_bar` lowers `gamma` by 16 to 17 % without FLR and by 14 to
+16 % with the ring FLR. Without FLR, `s_bar` lies 13 % (300 keV) to 30 % (800 keV) below the lower edge of the
+band of [6, fig. 1a], where `s0` lies +5 % to -16 % from it. With the ring FLR,
+`s_bar` lies +9 % to -8 % from the lower edge of the band of [6, fig. 1b]
+(300 to 600 keV), where `s0` lies +29 % to +10 % from it.
+
 ## Next
 
-The radial label of `F` against the orbit average.
+With either label the real-space density of the fast ions differs from the
+published `n(s)` by an amount of order the orbit width. Which label, or
+which real-space density, each code of [6] used is open, and decides which
+MILCA curve to compare with.
 
 ## Sources
 
