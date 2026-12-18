@@ -22,7 +22,8 @@ program test_gs_fb_refit
              gs_fb_refit_config_t, gs_fb_refit_report_t, gs_fb_history_t, gs_fb_setup, &
   gs_fb_evaluate, gs_fb_jacobian_apply, gs_fb_newton, gs_fb_refit_solve, gs_fb_locate, &
                                       gs_fb_trace_lcfs, &
-                                      GS_FB_OK, GS_FB_LIMITER, GS_FB_REFIT_NOT_CONVERGED
+                                      GS_FB_OK, GS_FB_LIMITER, GS_FB_REFIT_NOT_CONVERGED, &
+                                      GS_FB_NONSMOOTH_FACE
     use gs_coupling_fixture, only: build_state, build_coils, outer_curve, pi, gp_r0, &
                                    gp_a, gp_b, gc_a, gc_b
     use gs_fb_fixture, only: make_law, bump, bump_laplacian, smooth_direction
@@ -128,6 +129,8 @@ contains
         print '(a,a,i4,a,es12.4)', label, ': boundary faces ', ev%face_cells, &
             '  Ip ', ev%plasma_current
         call require(ev%face_cells == nc, label//': one plasma face per chain edge')
+        call require(ev%nonsmooth == GS_FB_NONSMOOTH_FACE, &
+                     label//': faces with an edge source reported as non-smooth')
         ip0 = ev%plasma_current
 
         ! Continuity against rounding noise and slivers.
@@ -148,8 +151,10 @@ contains
                          label//': source continuous across the face')
         end do
 
-        ! Jacobian of the source: J d = A d - db. One-sided differences of the
-        ! source into the plasma and into the vacuum side of the faces.
+        ! Jacobian of the source: J d = A d - db. b has no derivative here
+        ! (forward and backward differences differ by 0.9 relative), so this
+        ! checks only that J matches one of the two one-sided differences,
+        ! into the plasma or into the vacuum side of the faces.
         call smooth_direction(state, delta)
         allocate (jd(n), ad(n))
         call gs_fb_jacobian_apply(state, sys, ev, delta, jd)
@@ -168,9 +173,9 @@ contains
         call gs_fb_jacobian_apply(state, sys, strip_faces(state, ev), delta, jd)
         db = ad - jd
         err_no_face = min(norm2(db - forward), norm2(db - backward))/norm2(db)
-        print '(a,es10.2,a,es10.2)', '   source derivative vs one-sided differences ', &
+        print '(a,es10.2,a,es10.2)', '   J against the closer one-sided difference ', &
             err_one, '  without the face term ', err_no_face
-        call require(err_one < 0.05_dp, label//': face Jacobian one-sided difference')
+        call require(err_one < 0.05_dp, label//': face Jacobian matches one side')
         call require(err_no_face > 3.0_dp*err_one, label//': the face term matters')
     end subroutine face_case
 

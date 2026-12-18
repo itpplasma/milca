@@ -48,11 +48,20 @@ module milca_gs_free_boundary
     !!
     !! The interface integral is evaluated along the Hamiltonian flow of
     !! phi in reference coordinates, int g det dt, which has no singularity
-    !! at tangencies of the cut with the cell. It diverges logarithmically
-    !! when the cut passes through a saddle: in GS_FB_XPOINT mode with
-    !! cut_fraction = 1 an arc that stalls at the X point is dropped, so a
-    !! nonzero edge source then makes the Jacobian inexact in that cell
-    !! (DESIGN FB1, deferred); a law that vanishes at s = 1 is exact.
+    !! at tangencies of the cut with the cell.
+    !!
+    !! Where b is not differentiable, ev%nonsmooth says so and
+    !! gs_fb_law_tangent returns GS_FB_NO_DERIVATIVE; Newton still uses J.
+    !! Both cases need a nonzero edge source f_edge:
+    !!   GS_FB_NONSMOOTH_SADDLE  the cut passes through a saddle (GS_FB_XPOINT
+    !!                           with cut_fraction = 1, or an arc stalled):
+    !!                           |grad psi| ~ |H_X| r there, so oint dl/|grad psi|
+    !!                           diverges like log r and d b/d psi_b does not
+    !!                           exist, in every cell, whether arcs are dropped
+    !!                           or not;
+    !!   GS_FB_NONSMOOTH_FACE    a cell face lies on the boundary: the one-sided
+    !!                           derivatives of b across it differ, and J holds
+    !!                           the face term of one side.
     use, intrinsic :: iso_fortran_env, only: dp => real64, i64 => int64
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_value, ieee_quiet_nan
     use fortfem_axisymmetric_gs_kernel, only: gs_mu0
@@ -105,6 +114,12 @@ module milca_gs_free_boundary
     integer, parameter, public :: GS_FB_REFIT_FAILED = 9
     integer, parameter, public :: GS_FB_REFIT_NOT_CONVERGED = 10
     integer, parameter, public :: GS_FB_UNSUPPORTED_DEVICE = 11
+    integer, parameter, public :: GS_FB_NO_DERIVATIVE = 12
+
+    !> Values of gs_fb_eval_t%nonsmooth (module header).
+    integer, parameter, public :: GS_FB_SMOOTH = 0
+    integer, parameter, public :: GS_FB_NONSMOOTH_SADDLE = 1
+    integer, parameter, public :: GS_FB_NONSMOOTH_FACE = 2
     !> Cells per block of the coloured J0 assembly (256: as fast as atomic
     !! adds at 8 and 32 threads on a 1.8e5-cell P3 mesh).
     integer, parameter :: assembly_block = 256
@@ -194,6 +209,8 @@ module milca_gs_free_boundary
         real(dp) :: plasma_current = 0.0_dp !< int mu0 j dA / mu0 (A)
         real(dp) :: interface_dropped = 0.0_dp !< arcs that stalled at a saddle
         integer :: face_cells = 0 !< plasma cell faces on the boundary
+        !> GS_FB_SMOOTH, or why b has no derivative at this state.
+        integer :: nonsmooth = GS_FB_SMOOTH
         !> Cells of the axis and of the point that sets psi_b (X point or
         !! limiter point; 0 for the target mean).
         integer :: axis_cell = 0, bound_cell = 0
@@ -1028,14 +1045,14 @@ contains
         end subroutine limiter_level
     end subroutine gs_fb_lcfs_levels
 
-    subroutine plasma_cells(state, psi, sigma, psi_bound, axis_cell, behind_x, &
-                              axis, xpoint, flags)
+    subroutine plasma_cells(state, psi, sigma, psi_bound, rounding, axis_cell, &
+                              behind_x, axis, xpoint, flags)
         !! Cells reached from the axis cell through cells that contain flux
-        !! beyond the boundary level on the axis side. With behind_x the half
-        !! plane behind the X point (seen from the axis) is excluded: it holds
-        !! the private flux region.
+        !! beyond the boundary level on the axis side, by more than `rounding`
+        !! (level_rounding). With behind_x the half plane behind the X point
+        !! (seen from the axis) is excluded: it holds the private flux region.
         type(gs_state_t), intent(in) :: state
-        real(dp), intent(in) :: psi(:), sigma, psi_bound, axis(2), xpoint(2)
+        real(dp), intent(in) :: psi(:), sigma, psi_bound, rounding, axis(2), xpoint(2)
         integer, intent(in) :: axis_cell
         logical, intent(in) :: behind_x !< exclude the half plane behind xpoint
         logical, allocatable, intent(out) :: flags(:)
@@ -1063,7 +1080,7 @@ contains
                 if (seen(nb)) cycle
                 call triangle_bernstein_controls(psi(state%triangles(:, nb)), &
                                                  controls(:ndof))
-                if (maxval(sigma*controls(:ndof)) <= sigma*psi_bound) cycle
+                if (maxval(sigma*(controls(:ndof) - psi_bound)) <= rounding) cycle
                 if (behind_x) then
                     centroid = sum(state%points(:, state%triangles(1:3, nb)), 2)/3.0_dp
                     if (dot_product(centroid - xpoint, axis - xpoint) < 0.0_dp) cycle
@@ -1334,6 +1351,16 @@ contains
     ! Faces that coincide with the plasma boundary (fitted mesh).
     ! ------------------------------------------------------------------
 
+    pure real(dp) function level_rounding(gb, psi) result(bound)
+        !! Rounding bound of psi - psi_b at a node. psi_b = g_b . psi is a sum
+        !! of m nonzero terms, rounded to within m eps sum |g_b psi| to first
+        !! order, and the subtraction adds eps |psi_b| <= eps sum |g_b psi|. One
+        !! more eps covers psi_b evaluated from a cell polynomial instead of g_b.
+        real(dp), intent(in) :: gb(:), psi(:)
+
+        bound = (count(gb /= 0.0_dp) + 2)*epsilon(1.0_dp)*sum(abs(gb*psi))
+    end function level_rounding
+
     subroutine edge_nodes(order, k, nodes)
         !! Local node numbers of edge k (vertex k, vertex k+1, interior nodes).
         integer, intent(in) :: order, k
@@ -1347,9 +1374,12 @@ contains
         end do
     end subroutine edge_nodes
 
-    subroutine snap_faces(state, psi, psi_bound, psi_axis, sigma, tol, plasma, &
-                          cell_phi, face_edge)
-        !! cell_phi(:, e) = psi - psi_b at the nodes of cell e. A face of a
+    subroutine snap_faces(state, psi, psi_bound, psi_axis, sigma, tol, rounding, &
+                          plasma, cell_phi, face_edge)
+        !! cell_phi(:, e) = psi - psi_b at the nodes of cell e, zero where its
+        !! magnitude is below `rounding` (level_rounding): a level through a
+        !! node, such as a limiter point on a vertex, then cuts every edge at
+        !! that node in every cell, whatever the sign of the residue. A face of a
         !! plasma-flagged cell whose nodes all lie within tol |psi_a - psi_b| of
         !! the boundary level is snapped to exactly zero, which removes the
         !! sliver cuts that rounding noise would create on both sides of it, and
@@ -1358,7 +1388,7 @@ contains
         !! on the vacuum side is removed from the plasma. A cell that is zero
         !! at its centroid too counts as vacuum.
         type(gs_state_t), intent(in) :: state
-        real(dp), intent(in) :: psi(:), psi_bound, psi_axis, sigma, tol
+        real(dp), intent(in) :: psi(:), psi_bound, psi_axis, sigma, tol, rounding
         logical, intent(inout) :: plasma(:)
         real(dp), intent(out) :: cell_phi(:, :)
         logical, intent(out) :: face_edge(:, :)
@@ -1374,6 +1404,7 @@ contains
                                 grd(:, :ndof))
         do e = 1, size(state%triangles, 2)
             cell_phi(:, e) = psi(state%triangles(:, e)) - psi_bound
+            where (abs(cell_phi(:, e)) <= rounding) cell_phi(:, e) = 0.0_dp
             if (tol <= 0.0_dp) cycle
             if (.not. plasma(e)) cycle
             zero_edge = .false.
@@ -1458,7 +1489,7 @@ contains
         type(gs_profile_jacobian_t) :: jac
         real(dp), allocatable :: saved(:), action(:), load(:)
         real(dp) :: pp_edge, ff_edge, controls(10), phi(10), dropped_cell, cell_mass(10, 10)
-        real(dp) :: sigma, integral
+        real(dp) :: sigma, integral, rounding
         real(dp), allocatable :: cell_phi(:, :)
         logical, allocatable :: face_edge(:, :)
         integer :: e, ndof, n, ne, stat, k, i
@@ -1489,7 +1520,8 @@ contains
         ! Behind the X point lies the private flux region: on the separatrix,
         ! and with a limiter level just above psi_X, cells that hold both it
         ! and the plasma would connect the two.
-        call plasma_cells(state, psi, sigma, ev%psi_bound, k, &
+        rounding = level_rounding(ev%gb, psi)
+        call plasma_cells(state, psi, sigma, ev%psi_bound, rounding, k, &
                           (ev%bound_kind == GS_FB_XPOINT .and. &
                            sys%cfg%cut_fraction >= 1.0_dp) .or. sys%cfg%select_bound, &
                           ev%axis, ev%xpoint, ev%plasma_cell)
@@ -1499,7 +1531,8 @@ contains
         ! are snapped onto it and their cells assigned by the centroid sign.
         allocate (cell_phi(ndof, ne), face_edge(3, ne))
         call snap_faces(state, psi, ev%psi_bound, ev%psi_axis, sigma, &
-                        sys%cfg%face_tolerance, ev%plasma_cell, cell_phi, face_edge)
+                        sys%cfg%face_tolerance, rounding, ev%plasma_cell, cell_phi, &
+                        face_edge)
         ev%face_cells = count(face_edge)
         allocate (saved(n), ev%source(n))
         call gs_phase_tick('eval.plasma_snap', t0)
@@ -1578,6 +1611,15 @@ contains
                 end do
             end do
         end if
+        call gs_law_sources(law, 0.0_dp, pp_edge, ff_edge)
+        if (abs(pp_edge) + abs(ff_edge) > 0.0_dp) then
+            if ((ev%bound_kind == GS_FB_XPOINT .and. sys%cfg%cut_fraction >= 1.0_dp) &
+                .or. ev%interface_dropped > 0.0_dp) then
+                ev%nonsmooth = GS_FB_NONSMOOTH_SADDLE
+            else if (ev%face_cells > 0) then
+                ev%nonsmooth = GS_FB_NONSMOOTH_FACE
+            end if
+        end if
         status = GS_FB_OK
     end subroutine gs_fb_evaluate
 
@@ -1594,6 +1636,9 @@ contains
         if (allocated(ev%interface_mass)) deallocate (ev%interface_mass)
         if (allocated(ev%plasma_cell)) deallocate (ev%plasma_cell)
         ev%has_jacobian = .false.
+        ev%face_cells = 0
+        ev%interface_dropped = 0.0_dp
+        ev%nonsmooth = GS_FB_SMOOTH
     end subroutine reset_eval
 
     subroutine gs_fb_jacobian_apply(state, sys, ev, input, output, transpose)
@@ -2213,6 +2258,9 @@ contains
         !! and mu0 Ip = 1^T b (partition of unity) with db/dpsi = A - J gives
         !!
         !!     mu0 dIp_k = 1^T b(psi; dlaw_k) + 1^T (A - J) dpsi_k.
+        !!
+        !! Where b is not differentiable (ev%nonsmooth) the status is
+        !! GS_FB_NO_DERIVATIVE and no tangent is returned.
         type(gs_state_t), intent(inout) :: state
         type(gs_fb_system_t), intent(inout) :: sys
         real(dp), intent(in) :: psi(:), currents(:)
@@ -2236,6 +2284,10 @@ contains
         call gs_fb_evaluate(state, sys, flux, currents, ev, stat)
         if (stat /= GS_FB_OK) then
             status = stat
+            return
+        end if
+        if (ev%nonsmooth /= GS_FB_SMOOTH) then
+            status = GS_FB_NO_DERIVATIVE
             return
         end if
         allocate (rhs(n, nd))
@@ -2293,8 +2345,8 @@ contains
         allocate (cell_phi(size(state%triangles, 1), size(state%triangles, 2)), &
             face_edge(3, size(state%triangles, 2)))
         call snap_faces(state, psi, ev%psi_bound, ev%psi_axis, &
-            real(sys%cfg%axis_sign, dp), sys%cfg%face_tolerance, plasma, cell_phi, &
-            face_edge)
+            real(sys%cfg%axis_sign, dp), sys%cfg%face_tolerance, &
+            level_rounding(ev%gb, psi), plasma, cell_phi, face_edge)
         saved = state%psi
         state%psi = psi - ev%psi_bound
         stat = 0

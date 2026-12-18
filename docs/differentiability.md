@@ -289,7 +289,6 @@ does not exist or the Jacobian is inexact. The value call still returns.
 | sample point or ray/segment crossing on a cell edge | \(10^{-9}\) |
 | two X points or two limiter points, or a limiter and an X point, bounding together | \(10^{-9}\lvert\psi_a-\psi_b\rvert\) |
 | degenerate critical point of the fit, \(\lvert\det H\rvert<10^{-6}\lVert H\rVert_F^2/2\) | |
-| bounding limiter point on a mesh vertex (#742) | \(10^{-9}\) |
 | ray grazing the level or through the saddle, \(\lvert d\cdot\nabla\psi_h\rvert t^*<10^{-6}\lvert\psi_a-\psi_b\rvert\) | |
 | nonzero edge source with the boundary on the separatrix, where \(\oint dl/\lvert\nabla\psi\rvert\) diverges, or on a cell face | |
 
