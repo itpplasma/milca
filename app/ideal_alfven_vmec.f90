@@ -31,6 +31,8 @@ program ideal_alfven_vmec
     use milca_ideal_flux, only: flux_space_t, flux_space_init, flux_assemble, flux_point_t, &
         density_jets
     use milca_vmec_state, only: vmec_state_jet
+    use milca_alfven_global, only: alfven_global_t, alfven_global_assemble, alfven_global_norm
+    use milca_alfven_continuum, only: ALFVEN_OK
     use milca_boozer_file, only: boozer_file_t, boozer_surface_t, boozer_frame_t, &
         load_boozer_file, boozer_surface, boozer_frame, BOOZER_OK
     use milca_ideal_flux_vmec, only: vmec_flux_t, vmec_flux_read
@@ -134,11 +136,14 @@ contains
         type(boozer_frame_t) :: fr
         type(flux_point_t) :: e
         complex(dp) :: jets(12), xis(nth), c, phi(mt_min:mt_max)
-        real(dp) :: s, rho, th, thv, rj(10), zj(10), lj(10), res, jac, d
+        complex(dp), allocatable :: tab(:, :)
+        real(dp), allocatable :: srow(:)
+        real(dp) :: s, rho, th, thv, rj(10), zj(10), lj(10), res, jac, d, w_full, w_phi
         integer :: out, r, i, mm, it, st, nc
         call load_boozer_file(trim(adjustl(bc_path)), bf, st)
         if (st /= BOOZER_OK) error stop 'cannot read the Boozer file'
         nc = nint(bf%chart)*n_file
+        allocate (tab(nrow, mt_min:mt_max), srow(nrow))
         open (newunit=out, file=trim(table), status='replace', action='write')
         write (out, '(es24.16)') omega/(2*pi*1e3_dp)
         write (out, '(i5)') mt_max - mt_min + 1
@@ -177,10 +182,45 @@ contains
             end do
             write (out, '(f14.10, 200es18.9)') s, (real(phi(mm)), aimag(phi(mm)), &
                 mm=mt_min, mt_max)
+            tab(r, :) = phi
+            srow(r) = s
         end do
         close (out)
         print '(a, f12.4, 2a)', 'exported mode', omega/(2*pi*1e3_dp), ' kHz to ', trim(table)
+        ! (1/2) rho omega^2 int |xi|^2 dV: the energy that tae_drive computes from
+        ! the exported potential as int rho |grad_perp phi|^2/(2 B^2) dV.
+        w_full = 0.5_dp*rho_mass*omega**2*real(dot_product(x, csc_matvec(mass, x)), dp)
+        w_phi = potential_energy(bf, tab, srow)
+        print '(a, 2es24.16, a, f10.6)', 'W_J full, of the potential ', w_full, w_phi, &
+            ' ratio ', w_phi/w_full
     end subroutine write_table
+
+    !> int rho |grad_perp phi|^2/(2 B^2) dV of the tabulated potential, on the
+    !> cubic elements of milca_alfven_global (nodal values interpolated
+    !> linearly between the rows).
+    real(dp) function potential_energy(bf, tab, srow) result(w)
+        type(boozer_file_t), intent(in) :: bf
+        complex(dp), intent(in) :: tab(:, mt_min:)
+        real(dp), intent(in) :: srow(:)
+        type(alfven_global_t) :: sys
+        complex(dp), allocatable :: xg(:)
+        real(dp) :: t
+        integer :: i, a, r, st
+        call alfven_global_assemble(bf, [(i, i=mt_min, mt_max)], [(n_file, i=mt_min, mt_max)], &
+            rho_mass, srow(1), srow(size(srow)), 100, 3, 64, 1, sys, st)
+        if (st /= ALFVEN_OK) error stop 'alfven_global assembly'
+        allocate (xg(sys%ndof))
+        xg = 0
+        do a = 1, sys%nh
+            do i = 1, sys%nnode
+                if (sys%free(i, a) == 0) cycle
+                r = max(1, min(size(srow) - 1, count(srow <= sys%node_s(i))))
+                t = (sys%node_s(i) - srow(r))/(srow(r + 1) - srow(r))
+                xg(sys%free(i, a)) = (1 - t)*tab(r, mt_min + a - 1) + t*tab(r + 1, mt_min + a - 1)
+            end do
+        end do
+        w = (2*pi)**2*alfven_global_norm(sys, xg)/(2*mu0)
+    end function potential_energy
 
     real(dp) function raxis()
         real(dp) :: rj(10), zj(10), lj(10)
