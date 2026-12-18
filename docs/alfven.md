@@ -408,9 +408,81 @@ input line.
 - **Model to compare.** The participants used an F0 of `s` with the relaxation switched off [6, section 4.4.1], so this is the MILCA result to compare with them. The models of the open and the benchmark codes, with source references, are collected in [writeups/theory/ep_alfven_drive_source_correspondence.md](https://github.com/itpplasma/writeups/blob/main/theory/ep_alfven_drive_source_correspondence.md).
 - **Remaining fall-off.** Above 500 keV MILCA falls off faster than the published mean. The candidates are the mode, which here has no pressure term and a 3 % higher frequency than CAS3D's, and the fast-ion modification of the mode in the non-perturbative codes. Neither is tested here.
 
+### Full ideal MHD
+
+(6) leaves out pressure, current and compressibility. `ideal_alfven_vmec`
+solves the full ideal-MHD pencil of `milca_ideal_flux` (docs/stability.md,
+compressible, adiabatic index `gamma`, VMEC input) for the eigenvalues nearest a
+target frequency at uniform mass density. It exports one mode as the potential
+of `tae_drive`: on each surface the Boozer points `(theta_B, phi_B = 0)` are found
+on the VMEC surface by `(R, Z)`, `xi.grad s = 2 rho D^rho/sqrt(g)` is evaluated
+there, and its `theta_B` harmonics give
+
+```
+phi_m = omega psi' (G + iota I) (xi.grad s)_m/(G m + I n_c),                               (27)
+```
+
+from `xi_perp = i B x grad phi/(omega B^2)` and `sqrt(g) B^2 = psi' (G + iota I)`.
+`tae_drive` reads the table with a line `table PATH`.
+
+| check | case | result |
+|---|---|---|
+| ITPA TAE [6], `n = -6`, `m = 5..16`, `gamma = 5/3`, cubic elements | 120 and 240 radial elements | 63.863 kHz (`omega = 4.0126e5 rad/s`) at both, against 4.01e5 rad/s of CAS3D [6] (+0.07 %). `m = 10, 11` with shares 0.54 and 0.46 in the straight-field-line angle, peak at `r/a = 0.49` |
+| incompressible limit | `gamma = 0` | 62.840 kHz (-1.6 %) |
+| exported potential (27) | `int rho |grad_perp phi|^2/(2 B^2) dV` of `phi` against `(1/2) rho omega^2 int |xi|^2 dV` of the eigenvector | 0.11 % (CTest `ideal_alfven_itpa` with the data directory, bound 1 %) |
+| compression of the mode | `delta W` terms | `|div xi_perp + 2 xi_perp.kappa|^2` term 5.6e-5 of the bending term |
+
+The 2.8 % between (6) and full MHD (65.685 against 63.863 kHz) is the
+frequency difference between MILCA's reduced mode and CAS3D.
+
+On the full-MHD mode, with F0 at the position:
+
+| `T_f` [keV] | 100 | 200 | 300 | 400 | 500 | 600 | 800 |
+|---|---|---|---|---|---|---|---|
+| zero orbit width, `gamma` [1e3 1/s] | 5.76 | 27.3 | 58.8 | 94.1 | | | |
+| no FLR | 9.01 | 26.3 | 33.8 | 35.4 | 34.5 | 32.7 | 28.4 |
+| ring FLR | 6.42 | 17.2 | 20.9 | 21.0 | 19.8 | 18.2 | 15.2 |
+
+- **Zero orbit width.** The full mode raises `gamma` by about 10 % at every temperature.
+- **Finite orbit width.** Above 200 keV `gamma` falls, by 10 % at 400 keV and 13 % at 800 keV.
+- **Fig. 1a band [6].** Without FLR the result lies +3 % (300 keV) to -19 % (800 keV) from the lower edge.
+- **Fig. 1b band [6].** With the ring FLR it lies 0 % to -21 % from the mean between 250 and 600 keV.
+- **Remaining fall-off.** The mode does not explain the fall-off above 500 keV.
+
+### Zero orbit width against ALFVEX and CAS3D-K
+
+**ALFVEX against MILCA.** On the same reduced eigenmode, the passing-orbit
+`gamma` of ALFVEX [R8] is 0.78 to 0.86 of MILCA's from 100 to 400 keV.
+MILCA's drive on ALFVEX's exported mode equals its drive on its own mode to
+6e-4, and the mode energies agree to 7e-4. The rest of the difference splits
+into two model choices:
+- ALFVEX's resonance `omega = |j iota - k| omega_zeta` leaves out the bounce-averaged drift precession. MILCA's `R_l` keeps it. Without it MILCA's `gamma` falls by 11 % at 100 keV and 10 % at 400 keV.
+- ALFVEX labels F by the poloidal action `j dF/ds/(omega Z e psi')`, with `j` the orbit harmonic. MILCA uses the `P_zeta` form `N/iota`. With `N/iota` ALFVEX rises by 5.5 % at 100 keV and 3.4 % at 400 keV.
+
+With both choices aligned the two codes agree to 5e-4 (100 keV) and 1 % (400 keV).
+
+**CAS3D-K.** Its model [8] averages along field lines with the bounce-averaged
+drift in the surface, the zero-orbit-width model of `orbit_spectrum`, and it
+keeps the precession. Its perturbed Lagrangian
+`L = -(M v_par^2 - mu B) xi_perp.kappa + mu B div xi_perp` is MILCA's drive plus
+the compressional `-mu delta B_par`, which the compression row above bounds at about 0.2 %.
+On the full-MHD mode MILCA's zero-width `gamma` is 0.63, 0.86, 1.00, 1.09 and
+1.27 of the digitized CAS3D-K curve at 52, 82, 192, 234 and 346 keV. No model
+choice tested here changes this temperature dependence:
+- **F0 label.** F0 at the position equals the crossing label in the thin-orbit limit to 0.7 %.
+- **Precession and label form.** Together they shift MILCA by at most 16 %, nearly uniformly in temperature.
+- **Trapped orbits.** They carry 0 % to 25 % of the drive.
+- **Convergence.** At 52 keV `gamma` changes by 6e-6 with the harmonic range and the speed range, and by 0.4 % from 48 to 96 surfaces.
+
+Between 234 and 346 keV the digitized CAS3D-K curve has a constant slope of
+0.224e3 1/s per keV. This is the dotted line through a few computed points, so
+the values between those points are interpolated. The low-temperature factor of
+1.6 stays unexplained.
+
 ## Next
 
-- **Mode with pressure.** The ideal-MHD mode with its pressure and current terms, in place of (6), and the ITPA growth rate on it, as the test of the remaining fall-off above 500 keV.
+- **Fall-off above 500 keV.** Not caused by the MHD mode. The next candidate is the fast-ion change of the mode in the non-perturbative codes.
+- **CAS3D-K at low temperature.** The factor of 1.6 at 52 keV.
 - **Independent label measurement.** The factor between F0(s) and F0(P_phi), measured in M3D-C1. Its default module `particle.f90` implements the first, and `particle_com.f90`, outside its default build, the second.
 
 ## Sources
@@ -433,6 +505,8 @@ input line.
    test case `test/golden_record` with `vsteps = 512` and 8192; C. G. Albert,
    M. F. Heyn, G. Kapper, S. V. Kasilov, W. Kernbichler and A. F. Martitsch,
    Phys. Plasmas 23, 082515 (2016), doi:10.1063/1.4961084.
+8. A. Könies, A. Mishchenko and R. Hatzky, AIP Conf. Proc. 1069, 133 (2008),
+   doi:10.1063/1.3033696 (CAS3D-K).
 
 Comparators [R7] STELLGAP and [R8] FAX, released as ALFVEX since 2.0, as
 listed in [stability.md](stability.md#sources).

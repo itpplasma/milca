@@ -29,7 +29,7 @@ program ideal_alfven_vmec
     use fortnum_eigen, only: eigen_options_t, EIGEN_OK, EIGEN_NEAREST
     use fortfem_bspline_feec, only: evaluate_bspline_basis
     use milca_ideal_flux, only: flux_space_t, flux_space_init, flux_assemble, flux_point_t, &
-        density_jets
+        density_jets, flux_energy_terms
     use milca_vmec_state, only: vmec_state_jet
     use milca_alfven_global, only: alfven_global_t, alfven_global_assemble, alfven_global_norm
     use milca_alfven_continuum, only: ALFVEN_OK
@@ -43,6 +43,7 @@ program ideal_alfven_vmec
     real(dp) :: f_export, s_lo, s_hi
     integer :: nrow, mt_min, mt_max, n_file
     logical :: export
+    real(dp) :: dw_terms(5), dw_total
     type(vmec_flux_t) :: eq
     type(flux_space_t) :: space
     type(csc_z_t) :: stiffness, mass
@@ -121,6 +122,10 @@ program ideal_alfven_vmec
         if (eq%straight) error stop 'export needs the VMEC angle (straight = 0)'
         j = minloc(abs(sqrt(max(real(omega2), 0.0_dp)*scale)/(2*pi*1e3_dp) - f_export), 1)
         call write_table(vectors(:, j), sqrt(max(real(omega2(j)), 0.0_dp)*scale))
+        ! Intuitive delta W terms (bending, compression, sound, current, curvature).
+        call flux_energy_terms(space, eq, gam, 1.0_dp, vectors(:, j), dw_terms, dw_total, ok)
+        print '(a, 5es12.4, a, es12.4)', 'dW terms (bend, comp, sound, current, curv)', &
+            dw_terms, ' total', dw_total
     end if
 contains
     !> phi_m(s) on Boozer angles from xi.grad s of the eigenvector x: at each
