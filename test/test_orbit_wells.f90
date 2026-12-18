@@ -7,7 +7,10 @@
 !!   the second invariant across field lines,
 !!   <s_dot> tau = (1/(Z e psi')) dJ/dalpha, B = psi' grad s x grad alpha,
 !!   alpha = theta - iota phi_B (Northrop), i.e. drift_hat =
-!!   -(2 q/psi') d action_hat/d phi0 on phi_B = phi0 + q theta.
+!!   -(2 q/psi') d action_hat/d phi0 on phi_B = phi0 + q theta, and the
+!!   bounce-averaged binormal drift with its secular shear part equals
+!!   <alpha_dot> tau = -(1/(Z e psi')) dJ/ds at fixed alpha = -iota phi0,
+!!   i.e. binormal_hat = -(2/psi') d action_hat/ds.
 program test_orbit_wells
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_boozer_file, only: boozer_surface_t
@@ -21,6 +24,7 @@ program test_orbit_wells
     call axisymmetric()
     call quasi_helical()
     call invariant_identity()
+    call binormal_identity()
     if (failures > 0) error stop 'FAIL'
     print '(a)', 'All tests passed!'
 contains
@@ -101,6 +105,52 @@ contains
         end do
         call check(nchecked >= 3, 'identity checked on several wells')
     end subroutine invariant_identity
+
+    subroutine binormal_identity()
+        type(boozer_surface_t) :: s0, sp, sm
+        type(well_t), allocatable :: w0(:), wp(:), wm(:)
+        type(well_t) :: a, b
+        real(dp) :: eta, alpha, ds, dids, rel
+        integer, parameter :: m(5) = [0, 1, 1, 0, 2], n(5) = [0, 0, 5, 5, 5]
+        real(dp), parameter :: bm(5) = [1.0_dp, -0.1_dp, 0.03_dp, 0.02_dp, 0.01_dp], &
+            bm_s(5) = [0.05_dp, -0.2_dp, 0.04_dp, -0.03_dp, 0.02_dp]
+        integer :: k, nchecked
+        ds = 1e-5_dp
+        call shifted(s0, 0.0_dp, m, n, bm, bm_s)
+        call shifted(sp, ds, m, n, bm, bm_s)
+        call shifted(sm, -ds, m, n, bm, bm_s)
+        eta = 1/(b0*1.05_dp)
+        alpha = -0.4_dp*iota0
+        call orbit_wells_find(s0, -alpha/s0%iota, eta, 0.0_dp, 8*pi, 512, w0)
+        call orbit_wells_find(sp, -alpha/sp%iota, eta, 0.0_dp, 8*pi, 512, wp)
+        call orbit_wells_find(sm, -alpha/sm%iota, eta, 0.0_dp, 8*pi, 512, wm)
+        nchecked = 0
+        do k = 1, size(w0)
+            call orbit_well_integrals(s0, -alpha/s0%iota, eta, 512, w0(k))
+            if (.not. (match(w0(k), wp, a) .and. match(w0(k), wm, b))) cycle
+            call orbit_well_integrals(sp, -alpha/sp%iota, eta, 512, a)
+            call orbit_well_integrals(sm, -alpha/sm%iota, eta, 512, b)
+            dids = (a%action_hat - b%action_hat)/(2*ds)
+            rel = abs(w0(k)%binormal_hat + 2/psip*dids)/max(abs(w0(k)%binormal_hat), 1e-30_dp)
+            print '(a,3es14.6)', 'binormal_hat, -(2/psi'') dJ/ds, rel', w0(k)%binormal_hat, &
+                -2/psip*dids, rel
+            call check(rel < 1e-5_dp, 'bounce-averaged binormal drift equals -dJ/ds')
+            nchecked = nchecked + 1
+        end do
+        call check(nchecked >= 3, 'binormal identity checked on several wells')
+    end subroutine binormal_identity
+
+    !> The surface at s + d with B, G, I and iota linear in s.
+    subroutine shifted(surf, d, m, n, bm, bm_s)
+        type(boozer_surface_t), intent(out) :: surf
+        real(dp), intent(in) :: d, bm(:), bm_s(:)
+        integer, intent(in) :: m(:), n(:)
+        call surface(surf, m, n, b0*(bm + d*bm_s))
+        surf%bmn_s = b0*bm_s
+        surf%iota = iota0 + 0.3_dp*d; surf%diota_ds = 0.3_dp
+        surf%g_cov = g0 - 0.02_dp*d; surf%g_cov_s = -0.02_dp
+        surf%i_cov = i0 + 0.15_dp*d; surf%i_cov_s = 0.15_dp
+    end subroutine shifted
 
     !> The well of ws whose turning points lie within 0.01 of w's.
     logical function match(w, ws, found)
