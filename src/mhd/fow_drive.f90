@@ -16,19 +16,27 @@
 !! sigma G/(Z e B0 |v_par|) at fixed (s0, mu). Without the dP_zeta/dE term
 !! (local) it is the thin-orbit power of milca_orbit_spectrum for
 !! P_zeta' -> -iota psi'. Trapped orbits are counted once (sigma = +1).
+!! Finite Larmor radius rho_L = sqrt(2 m mu/B)/|Z e| replaces delta H by its
+!! gyro-average: FOW_FLR_J0 multiplies harmonic a by J0(k_perp,a rho_L) with
+!! k_perp,a the part of m_a grad theta + N grad zeta normal to b, FOW_FLR_RING
+!! averages delta H over n_gyro points of the ring about the guiding centre,
+!! so that the radial structure of f_a enters as well. Both reduce to the same
+!! J0 for f_a independent of s.
 module milca_fow_drive
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use fortnum_quadrature, only: gauss_legendre_ab
     use fortnum_ode_vode, only: vode_state_t, vode_init, vode_integrate_to
     use fortnum_status, only: fortnum_status_t, status_ok
-    use milca_boozer_file, only: boozer_file_t
+    use milca_boozer_file, only: boozer_file_t, boozer_surface_t, boozer_frame_t, &
+        boozer_surface, boozer_frame, BOOZER_OK
     use milca_boozer_orbit, only: orbit_state, orbit_flux_p, ORBIT_OK
-    use milca_orbit_spectrum_leaves, only: orbit_spectrum_fow_rates
+    use milca_orbit_spectrum_leaves, only: orbit_spectrum_fow_rates, orbit_spectrum_gyro_ring
     implicit none
     private
     public :: fow_mode_t, fow_orbit_t, fow_species_t, fow_orbit, fow_power_surface
     integer, parameter, public :: FOW_OK = 0, FOW_BAD_INPUT = 1, FOW_LOST = 2
     integer, parameter, public :: FOW_CO = 1, FOW_CTR = 2, FOW_TRAPPED = 3
+    integer, parameter, public :: FOW_FLR_NONE = 0, FOW_FLR_J0 = 1, FOW_FLR_RING = 2
 
     real(dp), parameter :: pi = 4*atan(1.0_dp), twopi = 2*pi
     complex(dp), parameter :: iu = (0.0_dp, 1.0_dp)
@@ -82,6 +90,7 @@ module milca_fow_drive
         real(dp) :: mass = 0, charge = 0, mu = 0, rho_g0 = 0, s0 = 0, theta0 = 0, d0 = 1
         real(dp) :: omega_theta = 0, omega_zeta = 0
         integer, allocatable :: l(:)
+        integer :: flr = FOW_FLR_NONE, n_gyro = 16
         logical :: harmonics = .false.
     end type
 
@@ -89,10 +98,11 @@ contains
 
     !> The orbit through (s0, theta0) with kinetic energy [J], magnetic moment
     !> mu [J/T] and the sign sigma of v_par there; h(k) = H_l(k) [J] for the
-    !> harmonics l(:) (none for size(l) = 0). status FOW_LOST when the orbit
-    !> leaves the field file or does not close within its time limit.
+    !> harmonics l(:) (none for size(l) = 0), gyro-averaged by flr (default
+    !> FOW_FLR_NONE) on n_gyro ring points (default 16). status FOW_LOST when
+    !> the orbit leaves the field file or does not close within its time limit.
     subroutine fow_orbit(bf, mode, mass, charge, energy, mu, s0, theta0, sigma, l, orbit, h, &
-            status)
+            status, flr, n_gyro)
         type(boozer_file_t), target, intent(in) :: bf
         class(fow_mode_t), target, intent(in) :: mode
         real(dp), intent(in) :: mass, charge, energy, mu, s0, theta0, sigma
@@ -100,6 +110,7 @@ contains
         type(fow_orbit_t), intent(out) :: orbit
         complex(dp), intent(out) :: h(:)
         integer, intent(out) :: status
+        integer, intent(in), optional :: flr, n_gyro
         type(orbit_context_t) :: c
         type(vode_state_t) :: ode
         type(fortnum_status_t) :: ost
@@ -112,6 +123,9 @@ contains
         status = FOW_BAD_INPUT
         h = 0
         if (mass <= 0 .or. charge == 0 .or. energy <= 0 .or. mode%omega == 0) return
+        if (present(flr)) c%flr = flr
+        if (present(n_gyro)) c%n_gyro = n_gyro
+        if (c%flr < FOW_FLR_NONE .or. c%flr > FOW_FLR_RING .or. c%n_gyro < 1) return
         call orbit_state(bf, s0, theta0, b, b_s, g, i, g_s, i_s, iota, psi_prime, st, b_t=b_t)
         if (st /= ORBIT_OK .or. energy - mu*b < 0) return
         v_par0 = sigma*sqrt(2*(energy - mu*b)/mass)
@@ -179,7 +193,8 @@ contains
         real(dp) :: b, b_s, g, i, g_s, i_s, iota, psi_prime, b_t, rho, s_dot, theta_dot, &
             zeta_dot, v_par
         complex(dp) :: amp, phase
-        complex(dp), allocatable :: f(:)
+        complex(dp), allocatable :: coef(:)
+        real(dp) :: rho_l, s1, theta1, phi1, theta2, phi2, alpha, k1, k2
         integer :: st, a, k
         dydt = 0
         select type (ctx)
@@ -192,16 +207,34 @@ contains
                 i, g_s, i_s, iota, psi_prime, s_dot, theta_dot, zeta_dot, v_par)
             dydt(1:3) = [s_dot, theta_dot, zeta_dot]
             if (.not. ctx%harmonics) return
-            amp = 0
-            if (y(1) >= ctx%mode%s_lo .and. y(1) <= ctx%mode%s_hi) then
-                allocate (f(size(ctx%mode%m)))
-                call ctx%mode%eval(y(1), f)
-                do a = 1, size(ctx%mode%m)
-                    amp = amp + f(a)*(1 - v_par*b*(iota*ctx%mode%m(a) + ctx%mode%n_tor) &
-                        /((g + iota*i)*ctx%mode%omega))*exp(iu*ctx%mode%m(a)*y(2))
-                end do
-                amp = ctx%charge*amp*exp(iu*ctx%mode%n_tor*y(3))
+            ! delta H/(Z e phi_a) at the guiding centre, phi - v_par A_par from E_par = 0.
+            coef = 1 - v_par*b*(iota*ctx%mode%m + ctx%mode%n_tor)/((g + iota*i)*ctx%mode%omega)
+            rho_l = 0
+            if (ctx%flr /= FOW_FLR_NONE .and. ctx%mu > 0) then
+                rho_l = sqrt(2*ctx%mass*ctx%mu/b)/abs(ctx%charge)
+                if (.not. ring_geometry(ctx%bf, y(1), y(2), y(3), iota, s1, theta1, phi1, &
+                    theta2, phi2)) return
             end if
+            if (rho_l == 0) then
+                amp = potential(ctx%mode, coef, y(1), y(2), y(3))
+            else if (ctx%flr == FOW_FLR_J0) then
+                do a = 1, size(coef)
+                    k1 = ctx%mode%m(a)*theta1 + ctx%mode%n_tor*phi1
+                    k2 = ctx%mode%m(a)*theta2 + ctx%mode%n_tor*phi2
+                    coef(a) = coef(a)*bessel_j0(rho_l*sqrt(k1*k1 + k2*k2))
+                end do
+                amp = potential(ctx%mode, coef, y(1), y(2), y(3))
+            else
+                amp = 0
+                do k = 1, ctx%n_gyro
+                    alpha = twopi*(k - 1)/ctx%n_gyro
+                    amp = amp + potential(ctx%mode, coef, y(1) + rho_l*cos(alpha)*s1, &
+                        y(2) + rho_l*(cos(alpha)*theta1 + sin(alpha)*theta2), &
+                        y(3) + rho_l*(cos(alpha)*phi1 + sin(alpha)*phi2))
+                end do
+                amp = amp/ctx%n_gyro
+            end if
+            amp = ctx%charge*amp
             do k = 1, size(ctx%l)
                 phase = exp(-iu*(ctx%l(k)*ctx%omega_theta + ctx%mode%n_tor*ctx%omega_zeta)*t)
                 dydt(2 + 2*k) = real(amp*phase, dp)
@@ -209,6 +242,37 @@ contains
             end do
         end select
     end subroutine orbit_rhs
+
+    !> sum_a coef_a f_a(s) e^{i(m_a theta + N zeta)}, zero outside the mode.
+    complex(dp) function potential(mode, coef, s, theta, zeta) result(p)
+        class(fow_mode_t), intent(in) :: mode
+        complex(dp), intent(in) :: coef(:)
+        real(dp), intent(in) :: s, theta, zeta
+        complex(dp) :: f(size(mode%m))
+        p = 0
+        if (s < mode%s_lo .or. s > mode%s_hi) return
+        call mode%eval(s, f)
+        p = sum(coef*f*exp(iu*mode%m*theta))*exp(iu*mode%n_tor*zeta)
+    end function potential
+
+    !> The ring displacement per unit rho_L at (s, theta, zeta) (see
+    !> orbit_spectrum_gyro_ring). Inside the innermost file surface, where the
+    !> mode vanishes, the geometry is that of this surface.
+    logical function ring_geometry(bf, s, theta, zeta, iota, s1, theta1, phi1, theta2, &
+            phi2) result(ok)
+        type(boozer_file_t), intent(in) :: bf
+        real(dp), intent(in) :: s, theta, zeta, iota
+        real(dp), intent(out) :: s1, theta1, phi1, theta2, phi2
+        type(boozer_surface_t) :: surf
+        type(boozer_frame_t) :: fr
+        integer :: st
+        call boozer_surface(bf, max(s, bf%d%s(1)), surf, st)
+        ok = st == BOOZER_OK
+        if (.not. ok) return
+        fr = boozer_frame(surf, theta, zeta)
+        call orbit_spectrum_gyro_ring(fr%r, fr%r_s, fr%r_t, fr%r_p, fr%z_s, fr%z_t, fr%z_p, &
+            fr%phi_s, fr%phi_t, fr%phi_p, iota, s1, theta1, phi1, theta2, phi2)
+    end function ring_geometry
 
     !> theta0 + 2 pi d0 reached: one transit.
     real(dp) function passing_end(t, y, ctx) result(gv)
@@ -240,8 +304,9 @@ contains
     !> dP/ds0 [W] per orbit class (co, ctr, trapped) of the mode on species sp
     !> at s0: lambda0 on n_lambda Gauss-Legendre points of (0, 1), the
     !> resonances of the harmonics l(:) bracketed on n_u speeds up to u_max v_th
-    !> and refined to a relative 1e-10 in v.
-    subroutine fow_power_surface(bf, mode, sp, s0, n_lambda, l, n_u, u_max, dpds, status, local)
+    !> and refined to a relative 1e-10 in v, gyro-averaged as in fow_orbit.
+    subroutine fow_power_surface(bf, mode, sp, s0, n_lambda, l, n_u, u_max, dpds, status, local, &
+            flr, n_gyro)
         type(boozer_file_t), target, intent(in) :: bf
         class(fow_mode_t), target, intent(in) :: mode
         class(fow_species_t), intent(in) :: sp
@@ -250,6 +315,7 @@ contains
         real(dp), intent(out) :: dpds(3)
         integer, intent(out) :: status
         logical, intent(in), optional :: local
+        integer, intent(in), optional :: flr, n_gyro
         real(dp) :: xl(n_lambda), wl(n_lambda), theta0, b0, dens, dens_s, temp, temp_s, vth, &
             sigma, lam, v(n_u), r_a, r_b, vr, dr_dv, e_kin, mu, f0, df_ds, p_s, bb, bs, g, ii, &
             gs, is, io, pp, scan_b, best, pz_e, g0
@@ -303,7 +369,7 @@ contains
                         e_kin = sp%mass*vr*vr/2
                         mu = lam*e_kin/b0
                         call fow_orbit(bf, mode, sp%mass, sp%charge, e_kin, mu, s0, theta0, &
-                            sigma, [l(k)], o, hh, st)
+                            sigma, [l(k)], o, hh, st, flr, n_gyro)
                         if (st /= FOW_OK) cycle
                         f0 = dens*(sp%mass/(twopi*temp))**1.5_dp*exp(-e_kin/temp)
                         df_ds = f0*(dens_s/dens + (e_kin/temp - 1.5_dp)*temp_s/temp)

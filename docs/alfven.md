@@ -268,10 +268,60 @@ radial label of `F` (here `s0`, alternatively an orbit average) is an
 Inputs, scans and the figure are in the benchmark data repository
 (`benchmarks/alfven/itpa/tae_drive`).
 
+### Finite Larmor radius
+
+The fast ion sees (18) averaged over its gyro-ring of radius
+`rho_L = sqrt(2 m mu/B)/|Z e|` about the guiding centre `X`. In the plane
+normal to `b`, with `e1 = +-grad s/|grad s|` and `e2 = b x e1`, a ring point at
+gyro-angle `alpha` is displaced in `(s, theta, phi_B)` by
+
+```
+Delta X(alpha) = rho_L (cos alpha (e1.grad s, e1.grad theta, e1.grad phi_B)
+                        + sin alpha (0, e2.grad theta, e2.grad phi_B)),          (21)
+```
+
+to first order in `rho_L/r`, which fails only near the axis, where the mode
+vanishes. `f_a` and the phase are evaluated at the displaced point. Two
+options replace `delta H` in (19):
+
+```
+ring:  <delta H> = (1/n_g) sum_{j=1}^{n_g} delta H(X + Delta X(2 pi (j - 1)/n_g)),
+J0:    f_a -> J0(k_perp,a rho_L) f_a,   k_perp,a = |(m_a grad theta + N grad phi_B) x b|.   (22)
+```
+
+The coefficient `1 - v_par B (iota m_a + N)/((G + iota I) omega)` is kept at
+the guiding centre. The compressional term `delta B_par` stays out, as in the
+shear-Alfven model, and `F` and the orbits carry no FLR. For `f_a` independent
+of `s` the phase is linear in `Delta X`, and the ring average equals the J0
+factor up to terms of order `J_{n_g}(k_perp rho_L)`. The ring
+differs from J0 through the variation of `f_a` across the ring and through
+ring points outside `[s_lo, s_hi]`, where `f_a = 0`. In `tae_drive` the last
+input line reads `n_lambda n_u local flr n_g` with integers `local` (0 or 1),
+`flr` (0 none, 1 J0, 2 ring) and `n_g` (default 16).
+
+| check | case | result |
+|---|---|---|
+| ring geometry (21) | circular surfaces `r = a sqrt(s)`, `B = B0 (1 - eps0 s cos theta)`, `eps0 = 0.2`, `m = 40`, `N = -16 = -iota m` | `|grad s|`, `e1` radial and `k_perp = m sqrt(R^2 + iota^2 r^2)/(r R)`, maximum relative error 4e-16 (bound in CTest `fow_drive_thin_limit` 1e-10) |
+| ring against J0 | same field, mode independent of `s`, passing proton, `k_perp rho_L = 0.45` | `H_l` agree to a relative 3e-13 (bound 1e-6) |
+| J0 factor of `H_l` | same orbit | `|H_l|` falls to 0.956 of its value, against `J0(m rho_L/r) = 0.952` at the orbit-averaged `rho_L` (bound 15 % of `1 - J0` for the variation of `B` and `r` along the orbit) |
+| ring resolution | ITPA, `T_f = 400 keV` | relative change of `gamma` 1.6e-6 from `n_g = 8` to 32 |
+
+| `T_f` [keV] | 100 | 200 | 250 | 300 | 400 | 500 | 600 | 800 |
+|---|---|---|---|---|---|---|---|---|
+| no FLR, `gamma` [1e3 1/s] | 7.91 | 25.8 | 31.2 | 34.4 | 36.7 | 36.0 | 34.2 | 29.6 |
+| J0 | 6.71 | 20.0 | 23.6 | 25.5 | 26.3 | 25.2 | 23.5 | 19.8 |
+| ring | 5.89 | 17.6 | 20.7 | 22.3 | 23.0 | 22.0 | 20.4 | 17.2 |
+| J0 against the mean of the FLR codes [6, fig. 1b] | | | +20 % | +17 % | +11 % | +9 % | +1 % | |
+| ring against that mean | | | +5 % | +3 % | -3 % | -5 % | -12 % | |
+
+The mean comes from the digitized band of [6, fig. 1b], the mean of the FLR
+codes `+-20 %`, which spans 225 to 600 keV. FLR lowers the maximum at 400 keV
+by 28 % (J0) and 37 % (ring), and the ring lies 12.5 % below J0 there. The
+thermal Larmor radius of the deuterons is 0.043 m at 400 keV and 3 T.
+
 ## Next
 
-Finite Larmor radius (gyro-average of `phi`, [6, fig. 1b]), and the radial
-label of `F` against the orbit average.
+The radial label of `F` against the orbit average.
 
 ## Sources
 
