@@ -76,6 +76,19 @@ set_tests_properties(nested_flux_study PROPERTIES TIMEOUT 3600 PROCESSORS 16
 # stage S3).
 add_library(milca_ideal_vmec src/import/ideal_flux_vmec.f90 src/mhd/flux_sfl.f90)
 target_link_libraries(milca_ideal_vmec PUBLIC milca_mhd milca_importers)
+# Shear-Alfven eigenmodes of the full ideal-MHD operator (docs/alfven.md).
+add_executable(ideal_alfven_vmec app/ideal_alfven_vmec.f90)
+target_link_libraries(ideal_alfven_vmec PRIVATE milca_ideal_vmec)
+if(MILCA_DATA_DIR AND EXISTS "${MILCA_DATA_DIR}/benchmarks/alfven/itpa/wout_itpa201.nc")
+    add_test(NAME ideal_alfven_itpa COMMAND ${CMAKE_COMMAND}
+        -DAPP=$<TARGET_FILE:ideal_alfven_vmec>
+        -DDATA=${MILCA_DATA_DIR}/benchmarks/alfven/itpa
+        -DWORK=${CMAKE_BINARY_DIR}/ideal-alfven-itpa
+        -P ${CMAKE_SOURCE_DIR}/test/check_ideal_alfven_itpa.cmake)
+    set_tests_properties(ideal_alfven_itpa PROPERTIES TIMEOUT 600 PROCESSORS 4
+        ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
+    milca_test_labels(ideal_alfven_itpa slow CLASSES mhd TARGETS ideal_alfven_vmec)
+endif()
 add_executable(test_ideal_families test/test_ideal_families.f90)
 target_link_libraries(test_ideal_families PRIVATE milca_ideal_vmec milca_ideal_flux_charts)
 foreach(case count harmonics cylinder vmec_chart twisted hard_core gamma_bound

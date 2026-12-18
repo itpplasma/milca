@@ -20,7 +20,7 @@ module milca_ideal_flux
     implicit none
     private
     public :: flux_space_t, flux_space_init, flux_assemble, flux_equilibrium_t
-    public :: flux_point_t, flux_point, flux_energy_terms, flux_normal_spectrum
+    public :: flux_point_t, flux_point, flux_energy_terms, flux_normal_spectrum, density_jets
 
     type :: flux_space_t
         integer :: degree = 0, nh = 0, nr = 0, ndof = 0, ntheta = 0, nzeta = 0
