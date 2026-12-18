@@ -148,6 +148,9 @@ contains
         call load_boozer_file(trim(adjustl(bc_path)), bf, st)
         if (st /= BOOZER_OK) error stop 'cannot read the Boozer file'
         nc = nint(bf%chart)*n_file
+        ! Harmonics are taken at phi_B = 0, exact for one toroidal mode number.
+        if (any(bf%d%n /= 0)) error stop 'export needs an axisymmetric equilibrium'
+        if (mt_min <= 0 .and. mt_max >= 0) error stop 'export needs m /= 0'
         allocate (tab(nrow, mt_min:mt_max), srow(nrow))
         open (newunit=out, file=trim(table), status='replace', action='write')
         write (out, '(es24.16)') omega/(2*pi*1e3_dp)
@@ -193,14 +196,14 @@ contains
         close (out)
         print '(a, f12.4, 2a)', 'exported mode', omega/(2*pi*1e3_dp), ' kHz to ', trim(table)
         ! (1/2) rho omega^2 int |xi|^2 dV: the energy that tae_drive computes from
-        ! the exported potential as int rho |grad_perp phi|^2/(2 B^2) dV.
+        ! the exported potential as int rho |grad phi|^2/(2 B^2) dV.
         w_full = 0.5_dp*rho_mass*omega**2*real(dot_product(x, csc_matvec(mass, x)), dp)
         w_phi = potential_energy(bf, tab, srow)
         print '(a, 2es24.16, a, f10.6)', 'W_J full, of the potential ', w_full, w_phi, &
             ' ratio ', w_phi/w_full
     end subroutine write_table
 
-    !> int rho |grad_perp phi|^2/(2 B^2) dV of the tabulated potential, on the
+    !> int rho |grad phi|^2/(2 B^2) dV of the tabulated potential, on the
     !> cubic elements of milca_alfven_global (nodal values interpolated
     !> linearly between the rows).
     real(dp) function potential_energy(bf, tab, srow) result(w)

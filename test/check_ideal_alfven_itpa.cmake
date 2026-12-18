@@ -5,8 +5,8 @@
 # 1. The m = 10, 11 TAE lies at the 4.01e5 rad/s (63.82 kHz) of CAS3D, the
 #    published full-MHD code, within 0.25 % (CAS3D's last digit).
 # 2. The exported potential carries the energy of the eigenvector:
-#    int rho |grad_perp phi|^2/(2 B^2) dV against (1/2) rho omega^2 int |xi|^2 dV
-#    within 1 %, the share of the parallel and compressional displacement.
+#    int rho |grad phi|^2/(2 B^2) dV against (1/2) rho omega^2 int |xi|^2 dV
+#    (xi_par included) within 1 %.
 file(REMOVE_RECURSE "${WORK}")
 file(MAKE_DIRECTORY "${WORK}")
 file(WRITE "${WORK}/tae.in" "${DATA}/wout_itpa201.nc

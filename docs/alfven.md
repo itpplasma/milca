@@ -413,23 +413,28 @@ input line.
 (6) leaves out pressure, current and compressibility. `ideal_alfven_vmec`
 solves the full ideal-MHD pencil of `milca_ideal_flux` (docs/stability.md,
 compressible, adiabatic index `gamma`, VMEC input) for the eigenvalues nearest a
-target frequency at uniform mass density. It exports one mode as the potential
-of `tae_drive`: on each surface the Boozer points `(theta_B, phi_B = 0)` are found
-on the VMEC surface by `(R, Z)`, `xi.grad s = 2 rho D^rho/sqrt(g)` is evaluated
-there, and its `theta_B` harmonics give
+target frequency at uniform mass density. For an axisymmetric equilibrium it
+exports one mode as the potential of `tae_drive`,
+`phi = sum_m phi_m(s) e^{i(m theta_B - n_c phi_B)}` in the chart of the Boozer
+file (`n_c = chart n`, as for (6)). On each surface the Boozer points
+`(theta_B, phi_B = 0)` are found on the VMEC surface by `(R, Z)`, where
+`xi.grad s = 2 rho D^rho/J_V` with `D^rho` the radial density of
+`milca_ideal_flux` and `J_V` the Jacobian of the VMEC chart `(rho, theta_V, zeta)`.
+Its `theta_B` harmonics give
 
 ```
 phi_m = omega psi' (G + iota I) (xi.grad s)_m/(G m + I n_c),                               (27)
 ```
 
-from `xi_perp = i B x grad phi/(omega B^2)` and `sqrt(g) B^2 = psi' (G + iota I)`.
-`tae_drive` reads the table with a line `table PATH`.
+from `E = i omega xi x B`, so `xi_perp = i B x grad phi/(omega B^2)`, and
+`sqrt(g) B^2 = psi' (G + iota I)` of (2). `tae_drive` reads the table with a line
+`table PATH`.
 
 | check | case | result |
 |---|---|---|
-| ITPA TAE [6], `n = -6`, `m = 5..16`, `gamma = 5/3`, cubic elements | 120 and 240 radial elements | 63.863 kHz (`omega = 4.0126e5 rad/s`) at both, against 4.01e5 rad/s of CAS3D [6] (+0.07 %). `m = 10, 11` with shares 0.54 and 0.46 in the straight-field-line angle, peak at `r/a = 0.49` |
-| incompressible limit | `gamma = 0` | 62.840 kHz (-1.6 %) |
-| exported potential (27) | `int rho |grad_perp phi|^2/(2 B^2) dV` of `phi` against `(1/2) rho omega^2 int |xi|^2 dV` of the eigenvector | 0.11 % (CTest `ideal_alfven_itpa` with the data directory, bound 1 %) |
+| ITPA TAE [6], `n = -6`, `m = 5..16`, `gamma = 5/3`, cubic elements | 120 and 240 radial elements | 63.863 kHz (`omega = 4.0126e5 rad/s`) at both. This agrees with the 4.01e5 rad/s of CAS3D [6] to its last digit. In a run in the straight-field-line angle, `m = 10, 11` have shares 0.54 and 0.46 of the normal displacement, with the peak at `r/a = 0.49` |
+| no sound stiffness | `gamma = 0` | 62.840 kHz (-1.6 %) |
+| exported potential (27) | `int rho |grad phi|^2/(2 B^2) dV` of `phi`, as in (17), against `(1/2) rho omega^2 int |xi|^2 dV` of the eigenvector, `xi_par` included | 0.11 % (CTest `ideal_alfven_itpa` with the data directory, bound 1 %). The check fixes the magnitude of (27), not its phase |
 | compression of the mode | `delta W` terms | `|div xi_perp + 2 xi_perp.kappa|^2` term 5.6e-5 of the bending term |
 
 The 2.8 % between (6) and full MHD (65.685 against 63.863 kHz) is the
@@ -440,14 +445,15 @@ On the full-MHD mode, with F0 at the position:
 | `T_f` [keV] | 100 | 200 | 300 | 400 | 500 | 600 | 800 |
 |---|---|---|---|---|---|---|---|
 | zero orbit width, `gamma` [1e3 1/s] | 5.76 | 27.3 | 58.8 | 94.1 | | | |
+| zero orbit width, reduced mode (6) | 5.12 | 24.6 | 53.8 | 86.5 | | | |
 | no FLR | 9.01 | 26.3 | 33.8 | 35.4 | 34.5 | 32.7 | 28.4 |
 | ring FLR | 6.42 | 17.2 | 20.9 | 21.0 | 19.8 | 18.2 | 15.2 |
 
-- **Zero orbit width.** The full mode raises `gamma` by about 10 % at every temperature.
+- **Zero orbit width.** The full mode raises `gamma` by 9 to 13 % at these temperatures.
 - **Finite orbit width.** Above 200 keV `gamma` falls, by 10 % at 400 keV and 13 % at 800 keV.
 - **Fig. 1a band [6].** Without FLR the result lies +3 % (300 keV) to -19 % (800 keV) from the lower edge.
 - **Fig. 1b band [6].** With the ring FLR it lies 0 % to -21 % from the mean between 250 and 600 keV.
-- **Remaining fall-off.** The mode does not explain the fall-off above 500 keV.
+- **Remaining fall-off.** The full ideal-MHD mode does not remove the fall-off above 500 keV.
 
 ### Zero orbit width against ALFVEX and CAS3D-K
 
@@ -456,20 +462,24 @@ On the full-MHD mode, with F0 at the position:
 MILCA's drive on ALFVEX's exported mode equals its drive on its own mode to
 6e-4, and the mode energies agree to 7e-4. The rest of the difference splits
 into two model choices:
-- ALFVEX's resonance `omega = |j iota - k| omega_zeta` leaves out the bounce-averaged drift precession. MILCA's `R_l` keeps it. Without it MILCA's `gamma` falls by 11 % at 100 keV and 10 % at 400 keV.
-- ALFVEX labels F by the poloidal action `j dF/ds/(omega Z e psi')`, with `j` the orbit harmonic. MILCA uses the `P_zeta` form `N/iota`. With `N/iota` ALFVEX rises by 5.5 % at 100 keV and 3.4 % at 400 keV.
+- **Precession.** ALFVEX's resonance `omega = |j iota - k| omega_zeta` (`j`, `k` the poloidal and toroidal orbit harmonics) leaves out the bounce-averaged drift precession. MILCA's `R_l` of (19) keeps it. Without it MILCA's `gamma` falls by 11 % at 100 keV and 10 % at 400 keV.
+- **Gradient weight.** ALFVEX weights the density gradient by `j dF/ds/(omega Z e psi')`, from the poloidal action. MILCA weights it by `N dF/dP_zeta`, which is `N/iota` in place of `j` for thin orbits. With `N/iota` ALFVEX rises by 5.5 % at 100 keV and 3.4 % at 400 keV.
 
 With both choices aligned the two codes agree to 5e-4 (100 keV) and 1 % (400 keV).
 
 **CAS3D-K.** Its model [8] averages along field lines with the bounce-averaged
 drift in the surface, the zero-orbit-width model of `orbit_spectrum`, and it
 keeps the precession. Its perturbed Lagrangian
-`L = -(M v_par^2 - mu B) xi_perp.kappa + mu B div xi_perp` is MILCA's drive plus
-the compressional `-mu delta B_par`, which the compression row above bounds at about 0.2 %.
+`L = -(M v_par^2 - mu B) xi_perp.kappa + mu B div xi_perp`, with
+`div xi_perp = -2 xi_perp.kappa - delta B_par/B`, is MILCA's drive plus the
+compressional `-mu delta B_par`. The compression row above makes
+`|delta B_par|` 7.5e-3 of `|Q_perp| = |k_par| B |xi|`, and
+`k_par = 1/(2 q R)` is 0.3 of the curvature `1/R`, so `mu delta B_par` is about
+2e-3 of the curvature drive.
 On the full-MHD mode MILCA's zero-width `gamma` is 0.63, 0.86, 1.00, 1.09 and
 1.27 of the digitized CAS3D-K curve at 52, 82, 192, 234 and 346 keV. No model
 choice tested here changes this temperature dependence:
-- **F0 label.** F0 at the position equals the crossing label in the thin-orbit limit to 0.7 %.
+- **F0 label.** F0 at the position equals the label `s0` of (20) in the thin-orbit limit to 0.7 %.
 - **Precession and label form.** Together they shift MILCA by at most 16 %, nearly uniformly in temperature.
 - **Trapped orbits.** They carry 0 % to 25 % of the drive.
 - **Convergence.** At 52 keV `gamma` changes by 6e-6 with the harmonic range and the speed range, and by 0.4 % from 48 to 96 surfaces.
@@ -481,7 +491,7 @@ the values between those points are interpolated. The low-temperature factor of
 
 ## Next
 
-- **Fall-off above 500 keV.** Not caused by the MHD mode. The next candidate is the fast-ion change of the mode in the non-perturbative codes.
+- **Fall-off above 500 keV.** Not removed by the full ideal-MHD mode. The next candidate is the fast-ion change of the mode in the non-perturbative codes.
 - **CAS3D-K at low temperature.** The factor of 1.6 at 52 keV.
 - **Independent label measurement.** The factor between F0(s) and F0(P_phi), measured in M3D-C1. Its default module `particle.f90` implements the first, and `particle_com.f90`, outside its default build, the second.
 
