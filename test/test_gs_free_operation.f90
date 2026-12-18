@@ -115,10 +115,7 @@ contains
         case ('limiter')
             input%mode = GS_FB_LIMITER
             input%order = 3
-            ! Off the up-down symmetry, so that no two limiter points tie, and
-            ! off the chain nodes, which are mesh vertices: (r0 - a, 0) is one,
-            ! and there the cut-cell terms follow the rounding of psi - psi_b (#742)
-            ! (JVP 3e-6 from central differences on Linux, event since).
+            ! Off the up-down symmetry, so that no two limiter points tie.
             input%targets = reshape([r0 + a, 0.1_dp, r0 - a + 0.01_dp, 0.017_dp], &
                 [2, 2])
             ! Pieces 1 - 0.8 s on [0, 1/2] and 0.6 - 0.4 (s - 1/2) + 0.3 (s - 1/2)^2
@@ -755,18 +752,36 @@ contains
     end subroutine check_tie_margin
 
     subroutine check_limiter_vertex()
-        ! A limiter point on a chain node, which is a mesh vertex: code 4.
-        type(gs_free_input_t) :: input
-        type(gs_free_output_t) :: output, doutput
+        ! A limiter point on a chain node, which is a mesh vertex. There
+        ! psi_h - psi_b is zero up to rounding, and the cut-cell terms must not
+        ! follow the sign of that residue: the JVP is checked against central
+        ! differences with the tolerance of the derivative group.
+        real(dp), parameter :: tolerance = 1.0e-6_dp
+        type(gs_free_input_t) :: input, moved
+        type(gs_free_output_t) :: output, doutput, plus, minus
         type(gs_free_tangent_t) :: tangent
-        integer :: status
+        real(dp) :: step, error(3)
+        integer :: m, status
         call machine('limiter', input)
         input%targets(:, 2) = input%chain(:, 25)
         call direction(input, 1, tangent)
         call gs_free_jvp(input, tangent, output, doutput, status, message)
         print '(a,i2,2a)', '[V] limiter point on a mesh vertex: JVP status', status, ' ', &
             trim(message)
-        call require(status == OP_DERIVATIVE_UNAVAILABLE, 'limiter on a vertex')
+        call require(status == OP_OK, 'limiter on a vertex: JVP')
+        if (status /= OP_OK) return
+        do m = 4, 6
+            step = 10.0_dp**(-m)
+            call shifted(input, tangent, step, moved)
+            call value_ok(moved, plus, 'limiter on a vertex: plus value')
+            call shifted(input, tangent, -step, moved)
+            call value_ok(moved, minus, 'limiter on a vertex: minus value')
+            error(m - 3) = difference_error(plus, minus, step, doutput)
+        end do
+        print '(a,3es10.2)', '[V] limiter on a vertex: central difference error at '// &
+            'steps 1e-4, 1e-5, 1e-6 ', error
+        call require(minval(error) < tolerance, 'limiter on a vertex: JVP against '// &
+            'central differences')
     end subroutine check_limiter_vertex
 
     subroutine check_axis_crossing(input)
