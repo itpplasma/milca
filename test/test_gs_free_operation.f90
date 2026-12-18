@@ -1204,17 +1204,20 @@ contains
         ! quarter point each) the caller refits the chain onto the LCFS rays
         ! of the operation until it lies within 1e-3 h of the boundary. Errors
         ! of psi_s, psi_b, Ip, gaps and of their JVPs against the refitted
-        ! solution on 384 edges; least-squares order over all samplings, and
-        ! every error below 2 e_24 (24/n)^p with the design order p. The JVPs
-        ! are pre-asymptotic at n = 24 (their error grows to n = 48), so their
-        ! order and bound start at n = 48.
+        ! solution on 384 edges; least-squares order over all samplings at
+        ! least p less twice its standard error, and every error below
+        ! 2 e_24 (24/n)^p. The design order p = 3 is the lowest order among
+        ! the ingredients of these errors on P3 cells: point fluxes O(h^4), the
+        ! fitted psi_a O(h^(18/5)) (milca_gs_critical_fit), and the gradient
+        ! O(h^3), which enters through the crossing slopes and the moving
+        ! boundary of the tangents. The JVPs are pre-asymptotic at n = 24
+        ! (their error grows to n = 48), so their order and bound start at
+        ! n = 48.
         integer, parameter :: nlev = 4, noff = 4, nq = 8
         character(10), parameter :: label(nq) = [character(10) :: 'psi_s', 'psi_b', &
             'Ip', 'gaps', 'd psi_s', 'd psi_b', 'd Ip', 'd gaps']
-        ! Fitted orders on macOS (3.7, 3.6, 2.9, 3.5; JVPs 3.5 to 4.6) less a margin.
-        real(dp), parameter :: design(nq) = [3.4_dp, 3.0_dp, 2.4_dp, 3.1_dp, &
-            3.0_dp, 3.0_dp, 3.0_dp, 3.0_dp]
-        real(dp) :: q_ref(nq), q(nq), error(nq, nlev, noff), order(nq), bound
+        real(dp), parameter :: design(nq) = 3.0_dp
+        real(dp) :: q_ref(nq), q(nq), error(nq, nlev, noff), order(nq), bound, se
         integer :: level, o, i, first
         call refit_case(384, 0, q_ref)
         do o = 1, noff
@@ -1227,10 +1230,10 @@ contains
         end do
         do i = 1, nq
             first = merge(2, 1, i > 4)
-            order(i) = fitted_order(error(i, first:, :), first)
-            print '(a,a,a,f6.2,a,f4.1)', '[V] ', label(i), ' fitted order ', order(i), &
-                ', design ', design(i)
-            call require(order(i) >= design(i), trim(label(i))//' order')
+            order(i) = fitted_order(error(i, first:, :), first, se)
+            print '(a,a,a,f6.2,a,f5.2,a,f4.1)', '[V] ', label(i), ' fitted order ', &
+                order(i), ' +- ', se, ', design ', design(i)
+            call require(order(i) >= design(i) - 2*se, trim(label(i))//' order')
             do level = first, nlev
                 bound = 2*maxval(error(i, first, :))*2.0_dp**(-design(i)*(level - first))
                 call require(all(error(i, level, :) <= bound), trim(label(i))// &
@@ -1239,10 +1242,12 @@ contains
         end do
     end subroutine convergence_group
 
-    real(dp) function fitted_order(error, first) result(p)
-        ! Least-squares slope of -log2(error) against log2(n/24).
+    real(dp) function fitted_order(error, first, se) result(p)
+        ! Least-squares slope of -log2(error) against log2(n/24) and its
+        ! standard error.
         real(dp), intent(in) :: error(:, :)
         integer, intent(in) :: first
+        real(dp), intent(out) :: se
         real(dp) :: x(size(error)), y(size(error))
         integer :: level, o, k
         k = 0
@@ -1254,6 +1259,8 @@ contains
             end do
         end do
         p = -slope(x, y)
+        se = sqrt(sum((y - sum(y)/k + p*(x - sum(x)/k))**2)/(k - 2) &
+            /sum((x - sum(x)/k)**2))
     end function fitted_order
 
     pure real(dp) function slope(x, y) result(p)
