@@ -209,7 +209,7 @@ In the ITPA input the driven propagation has `f_target < 0`. CAS3D-K's mode
 carries the background pressure gradient and its frequency is 4.01e5 rad/s. With that frequency
 instead of MILCA's 4.127e5 rad/s, `gamma` moves by 4 to 6 %. The remaining
 difference lies in the mode and is not resolved here. Inputs, the scan and
-the figure are in the benchmark data repository (`benchmarks/alfven/itpa/tae_drive`).
+the figure are in the benchmark data repository [itpplasma/milca-benchmark-data](https://github.com/itpplasma/milca-benchmark-data) (private), `benchmarks/alfven/itpa/tae_drive`.
 
 ### Finite orbit width
 
@@ -263,9 +263,8 @@ refined by regula falsi ([fow_drive.f90](../src/mhd/fow_drive.f90)).
 The curve turns over near 400 keV, as those of [6] do. Below 200 keV it
 lies above MILCA's zero-width result and within 6 % of CAS3D-K's
 zero-width line (+6 % at 100 keV, +4 % at 150 keV, -4 % at 200 keV). The
-radial label of `F` is `s0` here and the orbit average below.
-Inputs, scans and the figure are in the benchmark data repository
-(`benchmarks/alfven/itpa/tae_drive`).
+radial label of `F` is `s0` here. The orbit average and F0 at the position
+follow below. Inputs, scans and the figure are in the same data repository.
 
 ### Finite Larmor radius
 
@@ -355,12 +354,64 @@ band of [6, fig. 1a], where `s0` lies +5 % to -16 % from it. With the ring FLR,
 `s_bar` lies +9 % to -8 % from the lower edge of the band of [6, fig. 1b]
 (300 to 600 keV), where `s0` lies +29 % to +10 % from it.
 
+### F0 at the guiding-centre position
+
+The codes of [6] take the fast-ion background as a function of the flux label
+`s` rather than of `P_phi`, with the terms that relax it switched off
+[6, section 4.4.1]. MILCA evaluates it at the guiding-centre position,
+`F0 = F_M(E; n(s), T(s))`, as the delta-f module of M3D-C1 does, and drops the
+relaxation term `s_dot dF0/ds` of the unperturbed motion. With
+`F0_s = dF0/ds`, `F0_E = dF0/dE = -F0/T`, `zeta = phi_B` and
+`D = G + iota I + rho (G I_s - I G_s)/psi'` of the orbit equations, the linear
+response along the unperturbed orbit is
+
+```
+d delta f/dt = -delta s_dot F0_s - delta E_dot F0_E,                                       (24)
+delta s_dot = -(G d/dtheta - I d/dzeta) delta H/(Z e D psi'),   delta E_dot = -i omega delta H - Z e dphi/dt.
+```
+
+`phi` is the potential, gyro-averaged as `delta H`. The derivatives act on the
+phases `e^{i(m_a theta + N zeta)}` only. Those of the coefficient of `A_par` and
+of the ring geometry are smaller by `O(eps/m)` and dropped. The term
+`Z e F0_E dphi/dt` becomes `-Z e phi s_dot dF0_E/ds` by parts, because the
+remainder is proportional to `R_l` and vanishes on the resonance. The source
+harmonic [s^2 m^-6] and the power are
+
+```
+S_l = (1/tau) int_0^tau (-delta s_dot F0_s + i omega delta H F0_E - Z e phi s_dot dF0_E/ds)
+      e^{-i (l omega_theta + N omega_zeta) t} dt,                                         (25)
+dP/ds0 = pi^3 sum_{sigma, l} int dlambda0/B0 sum_{R_l = 0} v^3 tau |P_zeta'| Re(i omega H_l^* S_l)/|dR_l/dv|.   (26)
+```
+
+On the resonance the harmonic of `delta E_dot` is `-i omega H_l`. If the source
+is instead `-delta P_zeta_dot dF/dP_zeta - delta E_dot dF/dE`, with `F` a
+function of the invariants, then `S_l = i (N/(Z e) dF/dP_zeta + omega dF/dE) H_l`,
+and (26) is (20) with (23). `tae_drive` selects (26) by the label 2 on its last
+input line.
+
+| check | case | result |
+|---|---|---|
+| flat profiles | test field of (21), passing proton | `S_l = -i omega F0 H_l/T` to 8e-14 (CTest `fow_drive_thin_limit`) |
+| zero-width limit | same field, `n = n0 exp(-10 s)`, mass divided by 10 at fixed thermal speed | `P` of (26) against `P` of `s0`, relative to the density-gradient drive: 3.0e-2 and 2.1e-3 |
+| zero-width limit | ITPA, mass and `T_f` divided by 100 and by 1000 | relative difference of `gamma` against `s0` 3.4e-3 and 3.2e-4 |
+
+| `T_f` [keV] | 100 | 200 | 250 | 300 | 400 | 500 | 600 | 800 |
+|---|---|---|---|---|---|---|---|---|
+| no FLR, F0 at the position, `gamma` [1e3 1/s] | 8.31 | 27.1 | 32.9 | 36.5 | 39.3 | 38.9 | 37.2 | 32.7 |
+| no FLR, `s0` | 7.91 | 25.8 | 31.2 | 34.4 | 36.7 | 36.0 | 34.2 | 29.6 |
+| ring FLR, F0 at the position | 6.14 | 18.2 | 21.4 | 23.1 | 23.8 | 22.8 | 21.2 | 17.9 |
+| ring FLR, `s0` | 5.89 | 17.6 | 20.7 | 22.3 | 23.0 | 22.0 | 20.4 | 17.2 |
+
+- **Against the labels.** F0 at the position gives a 5 to 11 % higher `gamma` than `s0`, and a 26 to 32 % higher one than `s_bar` (no FLR, 100 to 800 keV).
+- **Fig. 1a band.** Without FLR, the position model lies between +11 % (300 keV) and +1 % (600 keV) from the lower edge of the band [6, fig. 1a], and 2 % and 7 % below that edge at 700 and 800 keV. Against the band mean this is -5 % to -21 %.
+- **Fig. 1b band.** With the ring FLR it lies +9 % (250 keV) to -9 % (600 keV) from the mean of the FLR codes [6, fig. 1b].
+- **Model to compare.** The participants used an F0 of `s` with the relaxation switched off [6, section 4.4.1], so this is the MILCA result to compare with them. The models of the open and the benchmark codes, with source references, are collected in [writeups/theory/ep_alfven_drive_source_correspondence.md](https://github.com/itpplasma/writeups/blob/main/theory/ep_alfven_drive_source_correspondence.md).
+- **Remaining fall-off.** Above 500 keV MILCA falls off faster than the published mean. The candidates are the mode, which here has no pressure term and a 3 % higher frequency than CAS3D's, and the fast-ion modification of the mode in the non-perturbative codes. Neither is tested here.
+
 ## Next
 
-With either label the real-space density of the fast ions differs from the
-published `n(s)` by an amount of order the orbit width. Which label, or
-which real-space density, each code of [6] used is open, and decides which
-MILCA curve to compare with.
+- **Mode with pressure.** The ideal-MHD mode with its pressure and current terms, in place of (6), and the ITPA growth rate on it, as the test of the remaining fall-off above 500 keV.
+- **Independent label measurement.** The factor between F0(s) and F0(P_phi), measured in M3D-C1. Its default module `particle.f90` implements the first, and `particle_com.f90`, outside its default build, the second.
 
 ## Sources
 
