@@ -1,7 +1,8 @@
 # Operations with value, JVP and VJP behind fortad's C contract (fortad.op.v1),
 # called from JAX, PyTorch and Warp through the Python package fortad.
 target_sources(milca_equilibrium PRIVATE src/equilibrium/operation_contract.f90
-    src/equilibrium/gs_solovev_operation.f90 src/equilibrium/gs_free_operation.f90)
+    src/equilibrium/gs_solovev_operation.f90 src/equilibrium/gs_free_operation.f90
+    src/equilibrium/gs_free_figures.f90 src/generated/milca_gs_free_figures_leaves.f90)
 add_executable(test_gs_solovev_operation test/test_gs_solovev_operation.f90)
 target_link_libraries(test_gs_solovev_operation PRIVATE milca_gs_cf_test)
 add_test(NAME equilibrium_gs_solovev_operation COMMAND test_gs_solovev_operation)
