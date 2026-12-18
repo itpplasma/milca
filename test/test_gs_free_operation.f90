@@ -17,6 +17,7 @@ program test_gs_free_operation
         gs_free_tangent_t, gs_free_value, gs_free_jvp, gs_free_vjp, &
         milca_gs_free_value, milca_gs_free_jvp, milca_gs_free_vjp, &
         milca_gs_free_describe, GS_FREE_NO_INTERFACE, GS_FREE_NO_RESPONSE, &
+        GS_FREE_NO_LEIBNIZ, gs_free_q_profile, &
         margin_edge, margin_tie
     use milca_gs_critical_fit, only: gs_critical_fit_t, gs_critical_fit, gs_fit_radius, &
         GS_FIT_OK
@@ -42,6 +43,7 @@ program test_gs_free_operation
     case ('references')
         call shafranov_reference()
         call solovev_xpoints()
+        call band_q()
         if (command_argument_count() > 1) call freegs_parity()
     case default
         error stop 'usage: test_gs_free_operation derivatives|events|references|'// &
@@ -95,6 +97,7 @@ contains
         input%segments(:, 2) = [r0 - 0.03_dp, -0.9_dp, r0 - 0.03_dp, -0.1_dp]
         input%nr = 12
         input%sign = 1
+        input%f_vac = 2*r0
         select case (kind)
         case ('target')
             input%mode = GS_FB_TARGET_MEAN
@@ -151,6 +154,7 @@ contains
         do j = 1, size(input%points, 2)
             tangent%points(:, j) = 0.1_dp*[cos(1.7_dp*j + k), sin(2.3_dp*j - k)]
         end do
+        tangent%f_vac = 0.3_dp*input%f_vac*sin(1.9_dp*k + 0.2_dp)
     end subroutine direction
 
     subroutine cotangent(output, k, bar)
@@ -168,6 +172,7 @@ contains
         bar%bound = [0.8_dp/abs(output%axis(3)), -0.5_dp/output%bound(2)]
         bar%lcfs = reshape([(sin(1.1_dp*j*k), j=1, size(bar%lcfs))], shape(bar%lcfs))
         bar%gaps = [(cos(2.0_dp*j + k), j=1, size(bar%gaps))]
+        bar%figures = [0.7_dp, -0.4_dp, 0.9_dp]*cos(k + 0.3_dp)/abs(output%figures)
         bar%errors = 0
     end subroutine cotangent
 
@@ -175,13 +180,22 @@ contains
         type(gs_free_output_t), intent(in) :: a, b
         p = dot_product(a%psi_s, b%psi_s) + dot_product(a%axis, b%axis) &
             + sum(a%xpoints*b%xpoints) + dot_product(a%bound, b%bound) &
-            + sum(a%lcfs*b%lcfs) + dot_product(a%gaps, b%gaps)
+            + sum(a%lcfs*b%lcfs) + dot_product(a%gaps, b%gaps) &
+            + dot_product(a%figures, b%figures)
     end function pairing
+
+    real(dp) function pairing_magnitude(a, b) result(p)
+        type(gs_free_output_t), intent(in) :: a, b
+        p = sum(abs(a%psi_s*b%psi_s)) + sum(abs(a%axis*b%axis)) &
+            + sum(abs(a%xpoints*b%xpoints)) + sum(abs(a%bound*b%bound)) &
+            + sum(abs(a%lcfs*b%lcfs)) + sum(abs(a%gaps*b%gaps)) &
+            + sum(abs(a%figures*b%figures))
+    end function pairing_magnitude
 
     real(dp) function input_pairing(a, b) result(p)
         type(gs_free_tangent_t), intent(in) :: a, b
         p = dot_product(a%currents, b%currents) + sum(a%pp*b%pp) + sum(a%ff*b%ff) &
-            + sum(a%points*b%points)
+            + sum(a%points*b%points) + a%f_vac*b%f_vac
     end function input_pairing
 
     subroutine shifted(input, tangent, step, moved)
@@ -194,6 +208,7 @@ contains
         moved%pp = input%pp + step*tangent%pp
         moved%ff = input%ff + step*tangent%ff
         moved%points = input%points + step*tangent%points
+        moved%f_vac = input%f_vac + step*tangent%f_vac
     end subroutine shifted
 
     subroutine value_ok(input, output, what)
@@ -236,7 +251,7 @@ contains
         type(gs_free_input_t), intent(in) :: input
         type(gs_free_tangent_t) :: tangent, bar_input
         type(gs_free_output_t) :: output, doutput, bar
-        real(dp) :: left, right
+        real(dp) :: left, right, scale
         integer :: status, k
         do k = 1, 2
             call direction(input, k, tangent)
@@ -253,24 +268,31 @@ contains
             if (status /= OP_OK) print '(a)', trim(message)
             left = pairing(bar, doutput)
             right = input_pairing(bar_input, tangent)
-            print '(a,2es24.16,es10.2)', '[V] <y_bar,J v>, <J^T y_bar,v>, relative: ', &
-                left, right, abs(left - right)/abs(left)
-            call require(abs(left - right) <= 1.0e-12_dp*abs(left), 'adjoint identity')
+            ! Both sides are sums over the outputs; their rounding and the 1e-12
+            ! solve tolerances scale with the sum of the magnitudes of the
+            ! terms, which exceeds |<y_bar, J v>| where the terms cancel.
+            scale = pairing_magnitude(bar, doutput)
+            print '(a,2es24.16,es10.2)', '[V] <y_bar,J v>, <J^T y_bar,v>, relative to '// &
+                'sum |y_bar_k (J v)_k|: ', left, right, abs(left - right)/scale
+            call require(abs(left - right) <= 1.0e-12_dp*scale, 'adjoint identity')
         end do
     end subroutine check_adjoint
 
     subroutine check_homogeneity(input)
         ! F(alpha psi; alpha I, alpha lambda) = alpha F(psi; I, lambda) holds for
-        ! the discrete map: along (I, lambda) the tangent is the output itself
-        ! for psi_s, psi_a, psi_X, psi_b and Ip, and zero for every position.
+        ! the discrete map: along (I, lambda, f_vac) the tangent is the output
+        ! itself for psi_s, psi_a, psi_X, psi_b and Ip, and zero for every
+        ! position and for q95, beta_p and l_i (p and B_p^2 have degree 2, F
+        ! and the toroidal flux degree 1, F^2 = f_vac^2 + 2 int FF' dpsi).
         type(gs_free_input_t), intent(in) :: input
         type(gs_free_tangent_t) :: tangent, bar_input
         type(gs_free_output_t) :: output, doutput, bar
-        real(dp) :: errors(3), left, right, flux, defect
+        real(dp) :: errors(4), left, right, flux, defect
         integer :: status
         tangent%currents = input%currents
         tangent%pp = input%pp
         tangent%ff = input%ff
+        tangent%f_vac = input%f_vac
         allocate (tangent%points(2, size(input%points, 2)))
         tangent%points = 0
         call gs_free_jvp(input, tangent, output, doutput, status, message)
@@ -284,8 +306,9 @@ contains
         errors(3) = max(maxval(abs(doutput%axis(1:2))), maxval(abs(doutput%lcfs)), &
             maxval(abs(doutput%gaps)), maxval(abs(doutput%xpoints(1:2, :)), &
             mask=size(output%xpoints) > 0))
-        print '(a,3es10.2)', '[V] homogeneity JVP: flux/psi_a, Ip relative, '// &
-            'positions (m): ', errors
+        errors(4) = maxval(abs(doutput%figures/output%figures))
+        print '(a,4es10.2)', '[V] homogeneity JVP: flux/psi_a, Ip relative, '// &
+            'positions (m), q95 beta_p l_i relative: ', errors
         ! The load and the Jacobian are quadratures at 1e-12; measured 6e-13 on
         ! macOS and 2e-11 on Linux.
         call require(all(errors < 1.0e-10_dp), 'homogeneity of the JVP')
@@ -293,8 +316,8 @@ contains
         call gs_free_vjp(input, bar, bar_input, status, message)
         call require(status == OP_OK, 'homogeneity vjp status')
         ! The VJP side is the JVP side paired with y_bar: with the tangent
-        ! theta = (I, lambda) the adjoint identity gives
-        !     I_bar.I + lambda_bar.lambda = <y_bar, dy>,
+        ! theta = (I, lambda, f_vac) the adjoint identity gives
+        !     I_bar.I + lambda_bar.lambda + f_vac_bar f_vac = <y_bar, dy>,
         ! so it misses sum y_bar y (degree 1) by <y_bar, e>, e = dy - y on the
         ! fluxes and Ip and e = dy on the positions: the JVP defect above,
         ! which comes from the Newton residual and the quadratures through
@@ -310,7 +333,8 @@ contains
             + sum(abs(bar%xpoints(1:2, :)*doutput%xpoints(1:2, :))) &
             + sum(abs(bar%xpoints(3, :)*(doutput%xpoints(3, :) - output%xpoints(3, :)))) &
             + sum(abs(bar%bound*(doutput%bound - output%bound))) &
-            + sum(abs(bar%lcfs*doutput%lcfs)) + sum(abs(bar%gaps*doutput%gaps))
+            + sum(abs(bar%lcfs*doutput%lcfs)) + sum(abs(bar%gaps*doutput%gaps)) &
+            + sum(abs(bar%figures*doutput%figures))
         print '(a,2es24.16,2es10.2)', '[V] homogeneity VJP: I_bar.I + lambda_bar.'// &
             'lambda, sum y_bar y (degree 1), |difference|, bound from the JVP defect: ', &
             left, right, abs(left - right), 2*defect + 1.0e-12_dp*abs(pairing(bar, doutput))
@@ -324,20 +348,21 @@ contains
         type(gs_free_input_t), intent(in) :: input
         logical, intent(in) :: interface
         real(dp), parameter :: tolerance = 1.0e-6_dp
-        character(8), parameter :: block(4) = [character(8) :: 'currents', 'pp', 'ff', &
-            'points']
+        character(8), parameter :: block(5) = [character(8) :: 'currents', 'pp', 'ff', &
+            'points', 'f_vac']
         type(gs_free_tangent_t) :: full, tangent
         type(gs_free_input_t) :: moved
         type(gs_free_output_t) :: output, doutput, plus, minus, control
         real(dp) :: step, error, best, missed
         integer :: b, m, status
         call direction(input, 5, full)
-        do b = 1, 4
+        do b = 1, 5
             tangent = full
             if (b /= 1) tangent%currents = 0
             if (b /= 2) tangent%pp = 0
             if (b /= 3) tangent%ff = 0
             if (b /= 4) tangent%points = 0
+            if (b /= 5) tangent%f_vac = 0
             call gs_free_jvp(input, tangent, output, doutput, status, message)
             call require(status == OP_OK, 'jvp status (differences)')
             best = huge(1.0_dp)
@@ -352,7 +377,14 @@ contains
             end do
             print '(3a,es10.2)', '[V] ', block(b), ': best central difference error ', best
             call require(best < tolerance, 'JVP against central differences')
-            if (b == 4) cycle
+            if (b >= 4) cycle
+            ! Without the moving-boundary terms of W and of the band edges.
+            call gs_free_jvp(input, tangent, output, control, status, message, &
+                control=GS_FREE_NO_LEIBNIZ)
+            missed = difference_error(plus, minus, step, control)
+            print '(3a,es10.2)', '[V] ', block(b), ': control without the moving '// &
+                'boundary of q95, beta_p, l_i ', missed
+            call require(missed > 1.0e3_dp*tolerance, 'moving boundary of the figures matters')
             ! The same direction with the plasma response or the interface
             ! term dropped from J.
             call gs_free_jvp(input, tangent, output, control, status, message, &
@@ -383,7 +415,10 @@ contains
             block_error(reshape(plus%lcfs, [size(plus%lcfs)]), &
             reshape(minus%lcfs, [size(minus%lcfs)]), &
             reshape(tangent%lcfs, [size(tangent%lcfs)]), step), &
-            block_error(plus%gaps, minus%gaps, tangent%gaps, step))
+            block_error(plus%gaps, minus%gaps, tangent%gaps, step), &
+            block_error(plus%figures(1:1), minus%figures(1:1), tangent%figures(1:1), step), &
+            block_error(plus%figures(2:2), minus%figures(2:2), tangent%figures(2:2), step), &
+            block_error(plus%figures(3:3), minus%figures(3:3), tangent%figures(3:3), step))
     end function difference_error
 
     real(dp) function block_error(p, m, t, step) result(e)
@@ -571,8 +606,8 @@ contains
         type(gs_free_output_t) :: reference
         real(dp), target :: psi_s(size(input%points, 2)), axis(3), xpoints(3, 0)
         real(dp), target :: bound(2), lcfs(2, input%nr), gaps(size(input%segments, 2))
-        real(dp), target :: errors(3)
-        type(c_ptr) :: inputs(14), tangents(14), outputs(7)
+        real(dp), target :: errors(3), figures(3)
+        type(c_ptr) :: inputs(15), tangents(15), outputs(8)
         integer(c_int64_t) :: ints(13)
         character(kind=c_char) :: text(512), buffer(4096)
         integer(c_size_t) :: required
@@ -587,23 +622,24 @@ contains
         inputs = [c_loc(c%gamma_c), c_loc(c%chain), c_loc(c%coils), c_loc(c%incidence), &
             c_loc(c%knots), c_loc(c%targets), c_loc(c%hints), c_loc(c%seed), &
             c_loc(c%segments), c_loc(c%config), c_loc(c%currents), c_loc(c%pp), &
-            c_loc(c%ff), c_loc(c%points)]
+            c_loc(c%ff), c_loc(c%points), c_loc(c%f_vac)]
         outputs = [c_loc(psi_s), c_loc(axis), c_loc(xpoints), c_loc(bound), c_loc(lcfs), &
-            c_loc(gaps), c_loc(errors)]
+            c_loc(gaps), c_loc(errors), c_loc(figures)]
         code = milca_gs_free_value(ints, inputs, outputs, text, 512_c_size_t)
         call require(code == 0 .and. all(psi_s == reference%psi_s) .and. &
             all(axis == reference%axis) .and. all(lcfs == reference%lcfs) .and. &
-            all(errors == reference%errors), 'C value entry')
+            all(errors == reference%errors) .and. all(figures == reference%figures), &
+            'C value entry')
         ! A nonzero tangent of the fixed chain.
         t = c
         t%gamma_c = 0; t%chain = 0; t%coils = 0; t%incidence = 0; t%knots = 0
         t%targets = 0; t%hints = 0; t%seed = 0; t%segments = 0; t%config = 0
-        t%currents = 0; t%pp = 0; t%ff = 0; t%points = 0
+        t%currents = 0; t%pp = 0; t%ff = 0; t%points = 0; t%f_vac = 0
         t%chain(1, 3) = 1
         tangents = [c_loc(t%gamma_c), c_loc(t%chain), c_loc(t%coils), c_loc(t%incidence), &
             c_loc(t%knots), c_loc(t%targets), c_loc(t%hints), c_loc(t%seed), &
             c_loc(t%segments), c_loc(t%config), c_loc(t%currents), c_loc(t%pp), &
-            c_loc(t%ff), c_loc(t%points)]
+            c_loc(t%ff), c_loc(t%points), c_loc(t%f_vac)]
         code = milca_gs_free_jvp(ints, inputs, tangents, outputs, outputs, text, &
             512_c_size_t)
         n = index(transfer(text, repeat(' ', 512)), c_null_char) - 1
@@ -867,7 +903,7 @@ contains
         same = all(a%psi_s == b%psi_s) .and. all(a%axis == b%axis) .and. &
             all(a%xpoints == b%xpoints) .and. all(a%bound == b%bound) .and. &
             all(a%lcfs == b%lcfs) .and. all(a%gaps == b%gaps) .and. &
-            all(a%errors == b%errors)
+            all(a%errors == b%errors) .and. all(a%figures == b%figures)
     end function same
 
     ! ------------------------------------------------------------------
@@ -1091,6 +1127,8 @@ contains
         input%order = 3
         input%mode = GS_FB_XPOINT
         input%sign = 1
+        ! fvac = 2 T m of 01-freeboundary.py.
+        input%f_vac = 2
     end subroutine freegs_machine
 
     subroutine freegs_parity()
@@ -1101,10 +1139,10 @@ contains
         type(gs_free_tangent_t) :: tangent
         type(gs_free_output_t) :: output, doutput
         real(dp) :: reference(23, 3), alpha(2), residual(2), jacobian(2, 2), shape_pp
-        real(dp) :: values(7), expected(7), caps(7)
+        real(dp) :: values(10), expected(10), caps(10)
         character(1024) :: path, line, table
-        character(8), parameter :: names(7) = [character(8) :: 'psi_a', 'psi_b', &
-            'R_a', 'Z_a', 'R_X', 'Z_X', 'Ip']
+        character(8), parameter :: names(10) = [character(8) :: 'psi_a', 'psi_b', &
+            'R_a', 'Z_a', 'R_X', 'Z_X', 'Ip', 'q95', 'beta_p', 'l_i']
         integer :: unit, i, k, status
         call get_command_argument(2, path)
         call get_command_argument(3, table)
@@ -1147,15 +1185,23 @@ contains
             alpha = alpha - matmul(inverse2(jacobian), residual)
         end do
         call require(maxval(abs(residual)) < 1.0e-10_dp, 'FreeGS constraints met')
+        ! FreeGS reports q > 0 for F > 0 and I_p > 0; q95 here is the secant
+        ! d Phi/d psi with psi decreasing outwards, negative, so |q95| is
+        ! compared. FreeGS q(0.95) is pointwise and q95 the band average over
+        ! [0.94, 0.96], which differs by (0.02)^2 q''/24 + O(0.02^4); with q ~
+        ! -a log(1 - s) near the separatrix and q' = a/(1 - s) ~ 28 from
+        ! FreeGS's q(0.9) and q(0.95), q'' = a/(1 - s)^2 ~ 560, so the band
+        ! shifts q95 by about 1e-2, 0.12 % of 7.8, inside the 1 % cap.
         values = [output%axis(3), output%bound(1), output%axis(1:2), &
-            output%xpoints(1:2, 1), output%bound(2)]
-        expected = [reference(8:13, 3), reference(22, 3)]
+            output%xpoints(1:2, 1), output%bound(2), abs(output%figures(1)), &
+            output%figures(2:3)]
+        expected = [reference(8:13, 3), reference(22, 3), reference(19:21, 3)]
         ! Every comparison within 1 % of its scale or 5 mm for a position, the
         ! caps of gs_free_boundary_freegs_public_parity.
         caps = [0.01_dp*abs(expected(1:2)), 0.005_dp, 0.005_dp, 0.005_dp, 0.005_dp, &
-            0.01_dp*expected(7)]
+            0.01_dp*expected(7), 0.01_dp*expected(8:10)]
         caps(1:2) = 0.01_dp*abs(expected(1) - expected(2))
-        do i = 1, 7
+        do i = 1, 10
             print '(a,a8,3es16.7)', '[V] FreeGS ', names(i), values(i), expected(i), &
                 abs(values(i) - expected(i))
             call require(abs(values(i) - expected(i)) <= caps(i), 'FreeGS '//names(i))
@@ -1214,6 +1260,40 @@ contains
             end select
         end do
     end subroutine bound_selection
+
+    subroutine band_q()
+        ! q95 is the band average of q(s) = (1/2 pi) d Phi/d psi over
+        ! [0.95 - w/2, 0.95 + w/2]: q_band - q(0.95) = w^2 q''/24 + O(w^4) for
+        ! smooth q. Pointwise q from the contour integral oint F/(R |grad psi|)
+        ! dl against the band q from the cut-cell area integrals, w = 0.08 to
+        ! 0.005 (bands inside s < 1), target machine on P3. A band off its
+        ! centre or a one-sided difference converges as w, the centred secant
+        ! as w^2: the fitted order must exceed 1.5, between the two, and every
+        ! difference lie below 2 e(0.08) (w/0.08)^2.
+        integer, parameter :: nw = 5
+        type(gs_free_input_t) :: input
+        real(dp) :: bands(2, nw), q_band(nw), q_point(nw), w(nw), e(nw), p, se
+        integer :: k, status
+        call machine('target', input)
+        input%order = 3
+        do k = 1, nw
+            w(k) = 0.08_dp/2**(k - 1)
+            bands(:, k) = 0.95_dp + [-0.5_dp, 0.5_dp]*w(k)
+        end do
+        call gs_free_q_profile(input, bands, q_band, q_point, status, message)
+        call require(status == OP_OK, 'band q status')
+        if (status /= OP_OK) return
+        e = abs(q_band - q_point)/abs(q_point)
+        do k = 1, nw
+            print '(a,f7.4,a,2es20.12,es10.2)', '[V] band width ', w(k), &
+                ': q band, q pointwise, relative difference ', q_band(k), q_point(k), e(k)
+        end do
+        p = fitted_order(reshape(e, [nw, 1]), 1, se)
+        print '(a,f6.2,a,f5.2)', '[V] band q - pointwise q, order in the band width ', p, &
+            ' +- ', se
+        call require(p > 1.5_dp, 'band q converges as w^2')
+        call require(all(e <= 2*e(1)*(w/w(1))**2), 'band q below 2 e(w0) (w/w0)^2')
+    end subroutine band_q
 
     pure function inverse2(a) result(b)
         real(dp), intent(in) :: a(2, 2)

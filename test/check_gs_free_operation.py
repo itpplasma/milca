@@ -61,12 +61,13 @@ currents = np.array([-3.5e5, 2e4])
 pp = (0.6/(mu0*r0)*np.array([1.0, -1.0, 0.0, 0.0]))[None, :]
 ff = (0.6*r0*np.array([1.0, -1.0, 0.0, 0.0]))[None, :]
 points = np.array([[r0 + 0.1, 0.1], [r0 - 0.2, -0.15], [r0 + 0.31, 0.27], [r0 + 0.6, -0.3]])
+f_vac = np.array([2*r0])
 fixed = [gamma_c, chain, coils, incidence, knots, targets, hints, seed, segments, config]
 ints = dict(nx=0, nr=12, order=2, mode=3, sign=1)
 
 
-def inputs(currents=currents, pp=pp, ff=ff, points=points):
-    return fixed + [currents, pp, ff, points]
+def inputs(currents=currents, pp=pp, ff=ff, points=points, f_vac=f_vac):
+    return fixed + [currents, pp, ff, points, f_vac]
 
 
 # The kit steps every input by step times the largest input (3e5 A): an
@@ -82,7 +83,7 @@ names = [o.name for o in op.outputs]
 rng = np.random.default_rng(3)
 weights = [rng.standard_normal(o.shape)/np.max(np.abs(o), initial=1.0) for o in outputs]
 weights[names.index("errors")][...] = 0
-reference = op.vjp(inputs(), weights, ints)[-4:]
+reference = op.vjp(inputs(), weights, ints)[-5:]
 
 
 def compare(name, got):
@@ -95,15 +96,16 @@ f = fortad.jax.function(op)
 jnp = jax.numpy
 
 
-def loss(currents, pp, ff, points):
-    result = f(*inputs(currents, pp, ff, points), **ints)
+def loss(currents, pp, ff, points, f_vac):
+    result = f(*inputs(currents, pp, ff, points, f_vac), **ints)
     return sum(jnp.sum(w*o) for w, o in zip(weights, result))
 
 
-compare("jax", jax.jit(jax.grad(loss, argnums=(0, 1, 2, 3)))(currents, pp, ff, points))
+compare("jax", jax.jit(jax.grad(loss, argnums=(0, 1, 2, 3, 4)))(currents, pp, ff, points,
+                                                                   f_vac))
 
 g = fortad.torch.function(op)
-leaves = [torch.tensor(x, requires_grad=True) for x in (currents, pp, ff, points)]
+leaves = [torch.tensor(x, requires_grad=True) for x in (currents, pp, ff, points, f_vac)]
 result = g(*[torch.tensor(x) for x in fixed], *leaves, **ints)
 assert not result[names.index("errors")].requires_grad
 sum((torch.tensor(w)*o).sum() for w, o in zip(weights, result)).backward()
@@ -118,7 +120,7 @@ except fortad.DerivativeUnavailable:
 h = fortad.warp.function(op)
 device = "cpu"
 leaves = [wp.array(x, dtype=wp.float64, device=device, requires_grad=True)
-          for x in (currents, pp, ff, points)]
+          for x in (currents, pp, ff, points, f_vac)]
 with wp.Tape() as tape:
     result = h(*[wp.array(x, dtype=wp.float64, device=device) for x in fixed], *leaves,
                **ints)
