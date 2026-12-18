@@ -188,6 +188,72 @@ has a derivative when the discrete minimum lies on a mesh node or edge. Fewer
 than 30 nodes in the cells of the fit give code 1. The boundary contour is a fixed input: the mesh changes with it discontinuously, so
 it has no derivative. A sample point on a cell edge gives code 4.
 
+`milca_gs_free` (src/equilibrium/gs_free_operation.f90) is the free-boundary
+FEM-BEM equilibrium of `milca_gs_free_boundary` in SI units. With circuit
+currents \(I\), law coefficients \(\lambda=(p',FF')\) (cubic pieces in
+\(s=(\psi-\psi_a)/(\psi_b-\psi_a)\)) and \(A=K+S_h\),
+
+\[
+F(\psi;I,\lambda)=A\psi-B(\psi)\lambda-CI=0,\qquad
+J=A-M-u_ag_a^T-u_bg_b^T,
+\]
+
+where \(M\) holds the source derivative and the moving-boundary term
+\(\sigma\oint_{\Gamma_p}f|_{s=1}v_iv_j/|\nabla\psi|\,dl\), and
+\(\delta\psi_{a,b}=g_{a,b}^T\delta\psi\). Newton runs from a filament seed to
+\(\|F\|/\|b+CI\|\le10^{-12}\) and one more step. Tangent and adjoint are
+
+\[
+J\,\delta\psi=C\,\delta I+B\,\delta\lambda,\qquad
+J^Tw=G_\psi^T\bar y,\quad \bar I=C^Tw,\quad \bar\lambda=B^Tw+G_\lambda^T\bar y,
+\]
+
+with the Newton factor of \(J\) (LDL\(^T\) of \(A-M\) and a rank-two
+Woodbury update) and one load per law coefficient for \(B\). The outputs move
+as
+
+\[
+\delta x_{a,X}=-H^{-1}\nabla\delta\psi_h,\quad
+\mu_0\delta I_p=1^TB\,\delta\lambda+1^T(A-J)\,\delta\psi,\quad
+\delta t^*=-\frac{\delta\psi_h(x^*)+\nabla\psi_h\cdot\delta o-\delta\psi_b}
+{d\cdot\nabla\psi_h(x^*)},
+\]
+
+for critical points of the cell polynomial, the plasma current, and the
+crossings \(x^*=o+t^*d\) of the LCFS rays (\(o=x_a\)) and gap segments
+(\(o\) fixed). Currents, \(p'\), \(FF'\) and the sample points are
+differentiable. The outer curve, the chain, coils, knots, targets, hints, seed,
+segments and settings are fixed inputs: the mesh depends on them
+discontinuously or they select a branch. The output `errors` (relative
+residual, chain distance from the LCFS in units of the chain spacing, inf-sup
+estimate \(\beta\)) is a fixed output without derivative; \(\beta\) is
+reported, not thresholded. The mesh refit stays with the caller, so every
+derivative is the derivative of the returned value.
+
+The derivative calls return code 4, and name the event, where the derivative
+does not exist or the Jacobian is inexact. The value call still returns.
+
+| Event | Margin |
+|---|---|
+| axis or bounding X point within a barycentric distance of a cell edge or vertex | \(10^{-9}\) |
+| sample point or ray/segment crossing on a cell edge | \(10^{-9}\) |
+| two X points or two limiter points, or a limiter and an X point, bounding together | \(10^{-9}\lvert\psi_a-\psi_b\rvert\) |
+| degenerate critical point, \(\lvert\det H\rvert<10^{-6}\lVert H\rVert_F^2/2\) | |
+| ray grazing the level or through the saddle, \(\lvert d\cdot\nabla\psi_h\rvert t^*<10^{-6}\lvert\psi_a-\psi_b\rvert\) | |
+| nonzero edge source with the boundary on the separatrix, where \(\oint dl/\lvert\nabla\psi\rvert\) diverges, or on a cell face | |
+
+A singular \(J\) or Schur block gives code 3; a branch jump (the axis or X
+point moving more than the search radius from its hint during Newton) gives
+code 2. The critical points are those of the cell polynomial, so X-point mode
+on a mesh whose chain passes through the X point, as after a refit onto the
+separatrix, gives code 4 until smooth critical points replace them. They
+also make the residual continuous: where the selected axis or X-point cell
+switches, \(\psi_a\) and \(\psi_b\) jump, and a cold Newton can stall there.
+The FreeGS parity through the operation therefore follows with them; the
+solver-level FreeGS comparison stays. Concurrent
+calls from several threads are safe: the BEM cache, option reading and timers
+are guarded, and each call owns its mesh, system and factor.
+
 ## Linear solves, roots and eigenproblems
 
 Do not differentiate through iterative solvers when the exact implicit rule is

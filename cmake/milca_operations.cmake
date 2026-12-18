@@ -90,6 +90,15 @@ elseif(MILCA_BUILD_OPERATIONS)
             ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
         milca_test_labels(equilibrium_gs_solovev_operation_python fast
             CLASSES equilibrium TARGETS milca_operations)
+        add_test(NAME equilibrium_gs_free_operation_python
+            COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_SOURCE_DIR}/test/check_gs_free_operation.py
+                ${MILCA_OPERATIONS_LIBRARY})
+        set_tests_properties(equilibrium_gs_free_operation_python PROPERTIES
+            TIMEOUT 1200 SKIP_RETURN_CODE 77
+            ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
+        milca_test_labels(equilibrium_gs_free_operation_python slow
+            CLASSES equilibrium TARGETS milca_operations)
     endif()
 endif()
 
