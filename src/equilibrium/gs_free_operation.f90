@@ -452,7 +452,12 @@ contains
         ! the seed (milca_gs_free_boundary, picard_steps).
         seed_psi = s%state%psi
         do attempt = 1, size(picard)
+            ! Each attempt starts from the seed and the hints: Newton moves the
+            ! search hints with its iterates, and a stalled attempt leaves them
+            ! on its own branch.
             s%state%psi = seed_psi
+            s%sys%axis_hint = cfg%axis_guess
+            s%sys%xpoint_hint = cfg%xpoint_guess
             s%sys%cfg%picard_steps = picard(attempt)
             call gs_fb_newton(s%state, s%sys, input%currents, stat, trial)
             ! On fine meshes rounding stalls the line search just above the

@@ -447,8 +447,36 @@ contains
         call check_tie_margin(input)
         call check_limiter_vertex()
         call check_axis_crossing(input)
-        if (command_argument_count() > 1) call check_limited_diverted()
+        if (command_argument_count() > 1) then
+            call check_seeds()
+            call check_limited_diverted()
+        end if
     end subroutine event_group
+
+    subroutine check_seeds()
+        ! The diverted machine from seven filament ellipses [a, b] about the
+        ! axis hint. Every solve must converge to the same equilibrium: another
+        ! root differs in psi_a by a fraction of order one of |psi_a - psi_b|,
+        ! so agreement to 1e-6 of it identifies the branch.
+        real(dp), parameter :: ellipses(2, 7) = reshape([0.25_dp, 0.35_dp, 0.3_dp, 0.45_dp, &
+            0.3_dp, 0.55_dp, 0.2_dp, 0.3_dp, 0.35_dp, 0.5_dp, 0.25_dp, 0.5_dp, 0.3_dp, &
+            0.35_dp], [2, 7])
+        type(gs_free_input_t) :: input
+        type(gs_free_output_t) :: output, first
+        integer :: k, status
+        call diverted_machine(input)
+        do k = 1, size(ellipses, 2)
+            input%seed(2:3) = ellipses(:, k)
+            call gs_free_value(input, output, status, message)
+            print '(a,2f6.2,a,i2,1x,a)', '[V] diverted machine, seed ellipse ', &
+                ellipses(:, k), ': status', status, trim(message)
+            call require(status == OP_OK, 'diverted machine from a seed ellipse')
+            if (status /= OP_OK) cycle
+            if (k == 1) first = output
+            call require(abs(output%axis(3) - first%axis(3)) < 1.0e-6_dp &
+                *abs(first%axis(3) - first%bound(1)), 'one equilibrium from every seed')
+        end do
+    end subroutine check_seeds
 
     subroutine diverted_machine(input)
         ! The FreeGS machine of freegs_machine with its reference currents and
