@@ -2,23 +2,24 @@ program test_gs_free_operation
     ! The free-boundary operation milca_gs_free (milca_gs_free_operation): its
     ! derivatives against the adjoint identity, exact homogeneity and central
     ! differences with negative controls; its events and error codes; its
-    ! values against Shafranov's large-aspect formula and the double-null
-    ! Solov'ev X points; convergence under a caller-side refit; and
+    ! values against Shafranov's large-aspect formula, the double-null
+    ! Solov'ev X points and FreeGS; convergence under a caller-side refit; and
     ! concurrent calls. The argument selects the group.
     use, intrinsic :: iso_c_binding, only: c_int, c_int64_t, c_size_t, c_ptr, c_loc, &
         c_char, c_null_char
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use fortfem_axisymmetric_gs_kernel, only: gs_mu0
     use milca_grad_shafranov, only: gs_state_t, initialize_gs, gs_cell_data
-    use milca_gs_coils, only: gs_circuit_set_t, gs_circuit_flux_vectors
+    use milca_gs_coils, only: gs_circuit_set_t, gs_circuit_flux_vectors, gs_read_coil_table
     use milca_gs_free_boundary, only: gs_fb_config_t, gs_fb_lcfs_levels, gs_fb_locate, GS_FB_OK, &
         GS_FB_XPOINT, GS_FB_LIMITER, GS_FB_TARGET_MEAN
     use milca_gs_free_operation, only: gs_free_input_t, gs_free_output_t, &
         gs_free_tangent_t, gs_free_value, gs_free_jvp, gs_free_vjp, &
-        gs_free_critical_t, gs_free_critical_jet, gs_free_critical_tangent, &
         milca_gs_free_value, milca_gs_free_jvp, milca_gs_free_vjp, &
         milca_gs_free_describe, GS_FREE_NO_INTERFACE, GS_FREE_NO_RESPONSE, &
-        margin_critical, margin_edge, margin_tie
+        margin_edge, margin_tie
+    use milca_gs_critical_fit, only: gs_critical_fit_t, gs_critical_fit, gs_fit_radius, &
+        GS_FIT_OK
     use milca_operation_contract, only: OP_OK, OP_INVALID_INPUT, OP_NOT_CONVERGED, &
         OP_DERIVATIVE_UNAVAILABLE
     !$ use omp_lib, only: omp_set_num_threads
@@ -41,9 +42,10 @@ program test_gs_free_operation
     case ('references')
         call shafranov_reference()
         call solovev_xpoints()
+        if (command_argument_count() > 1) call freegs_parity()
     case default
         error stop 'usage: test_gs_free_operation derivatives|events|references|'// &
-            'convergence|threads'
+            'convergence|threads [freegs data directory, coil table]'
     end select
     if (failures /= 0) error stop 'test_gs_free_operation failures'
     print '(a)', 'PASS'
@@ -220,6 +222,13 @@ contains
             call check_homogeneity(input)
             call check_differences(input, trim(kinds(i)) == 'limiter')
         end do
+        ! The X point and the separatrix (source vanishing at s = 1, P3).
+        if (command_argument_count() < 2) return
+        call diverted_machine(input)
+        print '(a)', '[V] fixture diverted'
+        call check_adjoint(input)
+        call check_homogeneity(input)
+        call check_differences(input, .false.)
     end subroutine derivative_group
 
     subroutine check_adjoint(input)
@@ -437,8 +446,112 @@ contains
         call check_point_margin(input)
         call check_tie_margin(input)
         call check_limiter_vertex()
-        call check_axis_margin(input)
+        call check_axis_crossing(input)
+        if (command_argument_count() > 1) then
+            call check_seeds()
+            call check_limited_diverted()
+        end if
     end subroutine event_group
+
+    subroutine check_seeds()
+        ! The diverted machine from seven filament ellipses [a, b] about the
+        ! axis hint. Every solve must converge to the same equilibrium: another
+        ! root differs in psi_a by a fraction of order one of |psi_a - psi_b|,
+        ! so agreement to 1e-6 of it identifies the branch.
+        real(dp), parameter :: ellipses(2, 7) = reshape([0.25_dp, 0.35_dp, 0.3_dp, 0.45_dp, &
+            0.3_dp, 0.55_dp, 0.2_dp, 0.3_dp, 0.35_dp, 0.5_dp, 0.25_dp, 0.5_dp, 0.3_dp, &
+            0.35_dp], [2, 7])
+        type(gs_free_input_t) :: input
+        type(gs_free_output_t) :: output, first
+        integer :: k, status
+        call diverted_machine(input)
+        do k = 1, size(ellipses, 2)
+            input%seed(2:3) = ellipses(:, k)
+            call gs_free_value(input, output, status, message)
+            print '(a,2f6.2,a,i2,1x,a)', '[V] diverted machine, seed ellipse ', &
+                ellipses(:, k), ': status', status, trim(message)
+            call require(status == OP_OK, 'diverted machine from a seed ellipse')
+            if (status /= OP_OK) cycle
+            if (k == 1) first = output
+            call require(abs(output%axis(3) - first%axis(3)) < 1.0e-6_dp &
+                *abs(first%axis(3) - first%bound(1)), 'one equilibrium from every seed')
+        end do
+    end subroutine check_seeds
+
+    subroutine diverted_machine(input)
+        ! The FreeGS machine of freegs_machine with its reference currents and
+        ! law amplitudes rounded to four digits: a lower-X-point plasma.
+        type(gs_free_input_t), intent(out) :: input
+        real(dp) :: reference(23)
+        character(1024) :: table
+        call get_command_argument(2, table)
+        reference = 0
+        reference(2:7) = [1.528e5_dp, 6.223e4_dp, -9.830e4_dp, -5.763e4_dp, 5.623e4_dp, &
+            2.236_dp]
+        reference(10:13) = [1.28_dp, 0.04_dp, 1.09_dp, -0.6_dp]
+        reference(22) = 2.0e5_dp
+        call freegs_machine(reference, trim(table), input)
+    end subroutine diverted_machine
+
+    subroutine check_limited_diverted()
+        ! A limiter point on the inboard midplane of the diverted machine. With
+        ! the limiter outside the separatrix, psi_b = psi_X and the equilibrium
+        ! does not depend on the limiter radius R_l, so g(R_l) = psi(R_l, 0) -
+        ! psi_X is the flux of one solution along the midplane, and the secant
+        ! method on it finds the switch R*. There the limiter point lies on the
+        ! separatrix, the two candidate levels tie, and modes 1 and 2 give code
+        ! 4. A limiter 1e-7 |psi_a - psi_b| outside the separatrix gives the
+        ! same values in modes 1 and 2 and code 0. Moving the limiter inward
+        ! changes the equilibrium discontinuously at fixed currents and law
+        ! amplitudes (the normalised law rescales with psi_b), so the limited
+        ! side is checked on the level functional (solovev_bound_selection).
+        type(gs_free_input_t) :: input
+        type(gs_free_output_t) :: output, doutput, other
+        type(gs_free_tangent_t) :: tangent
+        real(dp) :: r(2), g(2), x, span, gradient
+        integer :: k, status, mode
+        call diverted_machine(input)
+        call direction(input, 1, tangent)
+        tangent%points = 0
+        r = [0.8_dp, 0.84_dp]
+        input%points = reshape([r(1), 0.0_dp, r(2), 0.0_dp], [2, 2])
+        call value_ok(input, output, 'diverted machine')
+        if (failures /= 0) return
+        span = abs(output%axis(3) - output%bound(1))
+        g = output%psi_s - output%xpoints(3, 1)
+        call require(g(1) < 0 .and. g(2) < 0, 'limiter radii outside the separatrix')
+        do k = 1, 20
+            x = r(2) - g(2)*(r(2) - r(1))/(g(2) - g(1))
+            r = [r(2), x]
+            input%points(:, 1) = [x, 0.0_dp]
+            call value_ok(input, output, 'diverted machine')
+            g = [g(2), output%psi_s(1) - output%xpoints(3, 1)]
+            if (abs(g(2)) < 1.0e-3_dp*margin_tie*span) exit
+        end do
+        gradient = (g(2) - g(1))/(r(2) - r(1))
+        print '(a,f16.12,a,es10.2,a)', '[V] separatrix on the inboard midplane at R* = ', &
+            r(2), ' m, |g| = ', abs(g(2))/span, ' |psi_a - psi_b|'
+        do k = 1, 2
+            ! At R*, then 1e-7 |psi_a - psi_b| outside.
+            x = r(2) - merge(0.0_dp, 1.0e-7_dp*span/gradient, k == 1)
+            do mode = GS_FB_XPOINT, GS_FB_LIMITER
+                input%mode = mode
+                input%targets = reshape([x, 0.0_dp], [2, 1])
+                call gs_free_jvp(input, tangent, output, doutput, status, message)
+                print '(a,es10.2,a,i1,a,i2,2a)', '[V] limiter at R* - ', r(2) - x, &
+                    ' m, mode ', mode, ': JVP status', status, ' ', trim(message)
+                if (k == 1) then
+                    call require(status == OP_DERIVATIVE_UNAVAILABLE, &
+                        'limiter on the separatrix')
+                else
+                    call require(status == OP_OK, 'limiter outside the separatrix')
+                    if (mode == GS_FB_XPOINT) other = output
+                    if (mode == GS_FB_LIMITER) call require(same(output, other), &
+                        'modes 1 and 2 select the same bound')
+                end if
+            end do
+        end do
+    end subroutine check_limited_diverted
 
     subroutine expect_value(input, code, what)
         type(gs_free_input_t), intent(in) :: input
@@ -620,20 +733,24 @@ contains
         call require(status == OP_DERIVATIVE_UNAVAILABLE, 'limiter on a vertex')
     end subroutine check_limiter_vertex
 
-    subroutine check_axis_margin(input)
+    subroutine check_axis_crossing(input)
         ! The vertical-field current moves the axis across a cell edge. Bisect
-        ! for the switch of the axis cell, then step away: code 4 exactly
-        ! where the axis lies within margin_critical of the edge.
+        ! for the switch of the axis cell to 1e-12 of the current, then compare
+        ! the JVP there with central differences whose two solves lie in
+        ! different cells. The fitted axis does not see the cell, so the
+        ! error of a step eps (relative) is eps^2 |y'''|/6 + delta/eps with
+        ! |y'''| of order one on the relative scale of each output block and
+        ! delta ~ 1e-12 the quadrature and Newton noise of a value: at eps =
+        ! 1e-5 about 1e-7, so the tolerance is 1e-6. With the axis of one cell
+        ! polynomial, x_a has no derivative there (#735).
         type(gs_free_input_t), intent(in) :: input
-        type(gs_free_input_t) :: moved
-        type(gs_free_output_t) :: output, doutput
+        type(gs_free_input_t) :: moved, side
+        type(gs_free_output_t) :: output, doutput, plus, minus
         type(gs_free_tangent_t) :: tangent
         type(gs_state_t) :: state
-        real(dp) :: lo, hi, mid, b, offset
-        integer :: cell_lo, cell, k, status, below, above
+        real(dp) :: lo, hi, mid, step, error, best
+        integer :: cell_lo, k, m, status
         call mesh_of(input, state)
-        call direction(input, 2, tangent)
-        tangent%points = 0
         lo = 0
         cell_lo = axis_cell(input, state, lo)
         hi = 0
@@ -643,35 +760,38 @@ contains
             lo = hi
         end do
         if (axis_cell(input, state, hi) == cell_lo) error stop 'the axis never changes its cell'
-        do k = 1, 55
+        do k = 1, 40
             mid = (lo + hi)/2
-            if (mid <= lo .or. mid >= hi) exit
+            if (hi - lo < 1.0e-12_dp) exit
             if (axis_cell(input, state, mid) == cell_lo) then
                 lo = mid
             else
                 hi = mid
             end if
         end do
-        below = 0
-        above = 0
-        do k = 0, 8
-            offset = merge(0.0_dp, 10.0_dp**(-15 + k), k == 0)
-            moved = input
-            moved%currents(1) = input%currents(1)*(1 + lo - offset)
-            call gs_free_jvp(moved, tangent, output, doutput, status, message)
-            b = barycentric(state, output%axis(1:2))
-            print '(a,es9.1,a,es10.2,a,i2)', '[V] axis at offset ', offset, &
-                ', barycentric distance ', b, ': JVP status', status
-            if (b < 0.1_dp*margin_critical) then
-                below = below + 1
-                call require(status == OP_DERIVATIVE_UNAVAILABLE, 'axis on a cell edge')
-            else if (b > 10*margin_critical) then
-                above = above + 1
-                call require(status == OP_OK, 'axis off the cell edge')
-            end if
+        moved = input
+        moved%currents(1) = input%currents(1)*(1 + lo)
+        tangent%currents = 0*input%currents
+        tangent%currents(1) = input%currents(1)
+        tangent%pp = 0*input%pp
+        tangent%ff = 0*input%ff
+        tangent%points = 0*input%points
+        call gs_free_jvp(moved, tangent, output, doutput, status, message)
+        print '(a,i2,2a)', '[V] axis on a cell edge: JVP status', status, ' ', trim(message)
+        call require(status == OP_OK, 'axis on a cell edge is differentiable')
+        best = huge(1.0_dp)
+        do m = 4, 6
+            step = 10.0_dp**(-m)
+            call shifted(moved, tangent, step, side)
+            call value_ok(side, plus, 'plus value')
+            call shifted(moved, tangent, -step, side)
+            call value_ok(side, minus, 'minus value')
+            error = difference_error(plus, minus, step, doutput)
+            best = min(best, error)
         end do
-        call require(below > 0 .and. above > 0, 'axis cases on both sides of the margin')
-    end subroutine check_axis_margin
+        print '(a,es10.2)', '[V] axis on a cell edge: best central difference error ', best
+        call require(best < 1.0e-6_dp, 'axis crossing a cell edge against central differences')
+    end subroutine check_axis_crossing
 
     integer function axis_cell(input, state, t) result(cell)
         ! Cell of the axis with the vertical-field current scaled by 1 + t.
@@ -839,38 +959,43 @@ contains
     end subroutine shafranov_reference
 
     subroutine solovev_xpoints()
-        ! Rows (7) on the interpolated exact double-null Solov'ev flux
+        ! The fitted X point on the interpolated exact double-null Solov'ev flux
         ! psi = (R^2 - 1)^2 + (5/4 - R^2) Z^2 (test_gs_separatrix): X points
-        ! (sqrt(5)/2, +-1/sqrt(2)), psi_X = 1/16, Hessian [10, -+sqrt(10); ., 0].
-        ! The row dx = -H^-1 grad dpsi_h for dpsi = Z and dpsi = R^2 against
-        ! the central difference of the re-found saddle of psi_h +- eps dpsi in
-        ! the same cell. Its error is eps^2 |d3x/deps3|/6 + delta/eps, with the
-        ! third derivative of order 1 and delta ~ 1e-15 m the rounding of the
-        ! saddle Newton: below 1e-9 for eps = 1e-5, so the tolerance is 1e-8.
-        ! (A one-sided difference at 1e-6 measured eps |d2x/deps2|/2 ~ 2e-6.)
-        ! The cell-polynomial X point converges erratically to the exact one
-        ! (#735) and must lie within one boundary spacing h.
+        ! (sqrt(5)/2, +-1/sqrt(2)), Hessian [10, -+sqrt(10); ., 0]. The mesh of
+        ! #735: the circle of radius 0.95 about (1, 0) with 96 points and a
+        ! 16-point chain of radius 0.15 m with a vertex on the lower X point,
+        ! or moved by 0.02 m in R and Z. psi is a quartic, so the fit has no
+        ! smooth remainder and its error is the interpolation error of psi_h
+        ! averaged over the disk, while the X point of one cell polynomial
+        ! takes the error of one cell, 230 times worse with a vertex on it for
+        ! P3 (#735). On the vertex mesh the fit must be closer than the cell
+        ! polynomial, and its error must change less between the two meshes.
+        ! The row dx = dx* dpsi(nodes) for dpsi = Z and dpsi = R^2 against the
+        ! central difference of the re-fitted saddle of psi_h +- eps dpsi: its
+        ! error is eps^2 |d3x/deps3|/6 + delta/eps, with the third derivative of
+        ! order 1 and delta ~ 1e-15 m the rounding of the fit Newton, below 1e-9
+        ! for eps = 1e-5, so the tolerance is 1e-8.
         real(dp), parameter :: x_exact(2) = [sqrt(1.25_dp), -sqrt(0.5_dp)]
         real(dp), parameter :: eps = 1.0e-5_dp
         type(gs_state_t) :: state
         type(gs_fb_config_t) :: cfg
-        type(gs_free_critical_t) :: c
-        real(dp), allocatable :: contour(:, :), psi(:), dpsi(:), ga(:), gb(:)
-        real(dp) :: h_exact(2, 2), dx(2), exact(2), pa, pb, axis(2), h
-        real(dp) :: xp(2), plus(2), minus(2), row_error, exact_error
-        integer :: order, rung, n, j, cell, xcell, stat, k, cell_plus, cell_minus
-        h_exact = reshape([10.0_dp, sqrt(10.0_dp), sqrt(10.0_dp), 0.0_dp], [2, 2])
+        type(gs_critical_fit_t) :: c, cp, cm
+        real(dp) :: contour(2, 96), chain(2, 16), centre(2), errors(2), dx(2), cell_errors(2)
+        real(dp), allocatable :: psi(:), dpsi(:), ga(:), gb(:)
+        real(dp) :: pa, pb, axis(2), xp(2), row_error
+        integer :: order, layout, j, cell, xcell, stat, k
+        do j = 1, 96
+            contour(:, j) = [1 + 0.95_dp*cos(2*pi*(j - 1)/96), 0.95_dp*sin(2*pi*(j - 1)/96)]
+        end do
         do order = 2, 3
-            do rung = 1, 2
-                n = 48*rung
-                h = 2*pi*0.95_dp/n
-                allocate (contour(2, n))
-                do j = 1, n
-                    contour(:, j) = [1 + 0.95_dp*cos(2*pi*(j - 1)/n), &
-                        0.95_dp*sin(2*pi*(j - 1)/n)]
+            do layout = 1, 2
+                centre = x_exact + [0.15_dp, 0.0_dp] + merge(0.0_dp, 0.02_dp, layout == 1)
+                do j = 1, 16
+                    chain(:, j) = centre + 0.15_dp*[cos(pi + 2*pi*(j - 1)/16), &
+                        sin(pi + 2*pi*(j - 1)/16)]
                 end do
-                call initialize_gs(state, contour, 0.5_dp*h**2, stat, &
-                    element_order=order, curved=.true.)
+                call initialize_gs(state, contour, 0.5_dp*(2*pi*0.95_dp/96)**2, stat, &
+                    element_order=order, curved=.true., interior_chain=chain)
                 call require(stat == 0, 'Solovev mesh')
                 psi = (state%points(1, :)**2 - 1)**2 &
                     + (1.25_dp - state%points(1, :)**2)*state%points(2, :)**2
@@ -879,41 +1004,216 @@ contains
                 cfg%axis_guess = [1.0_dp, 0.0_dp]
                 cfg%xpoint_guess = x_exact
                 cfg%search_radius = 0.15_dp
+                cfg%fit_radius = gs_fit_radius(chain)
+                call gs_fb_lcfs_levels(state, psi, cfg, cfg%axis_guess, cfg%xpoint_guess, &
+                    pa, pb, axis, xp, cell, ga, gb, stat, xcell, saddle_fit=c)
+                call require(stat == GS_FB_OK, 'Solovev X point')
+                errors(layout) = norm2(c%x - x_exact)
+                cfg%fit_radius = 0
                 call gs_fb_lcfs_levels(state, psi, cfg, cfg%axis_guess, cfg%xpoint_guess, &
                     pa, pb, axis, xp, cell, ga, gb, stat, xcell)
-                call require(stat == GS_FB_OK, 'Solovev X point')
-                call gs_free_critical_jet(state, psi, xcell, xp, c, stat)
-                call require(stat == 0, 'Solovev X-point jet')
+                cell_errors(layout) = norm2(xp - x_exact)
+                cfg%fit_radius = gs_fit_radius(chain)
                 row_error = 0
-                exact_error = 0
                 do k = 1, 2
                     if (k == 1) then
                         dpsi = state%points(2, :)
-                        exact = -matmul(inverse2(h_exact), [0.0_dp, 1.0_dp])
                     else
                         dpsi = state%points(1, :)**2
-                        exact = -matmul(inverse2(h_exact), [2*x_exact(1), 0.0_dp])
                     end if
-                    dx = gs_free_critical_tangent(c, dpsi(state%triangles(:, xcell)))
-                    exact_error = max(exact_error, norm2(dx - exact)/norm2(exact))
-                    call gs_fb_lcfs_levels(state, psi + eps*dpsi, cfg, cfg%axis_guess, &
-                        xp, pa, pb, axis, plus, cell, ga, gb, stat, cell_plus)
-                    call gs_fb_lcfs_levels(state, psi - eps*dpsi, cfg, cfg%axis_guess, &
-                        xp, pa, pb, axis, minus, cell, ga, gb, stat, cell_minus)
-                    call require(cell_plus == xcell .and. cell_minus == xcell, &
-                        'X point stays in its cell')
-                    row_error = max(row_error, norm2((plus - minus)/(2*eps) - dx)/norm2(dx))
+                    dx = matmul(c%dx, dpsi(c%fit%nodes))
+                    call gs_critical_fit(state, psi + eps*dpsi, c%x, cfg%fit_radius, cp, stat)
+                    call require(stat == GS_FIT_OK, 'refit plus')
+                    call gs_critical_fit(state, psi - eps*dpsi, c%x, cfg%fit_radius, cm, stat)
+                    call require(stat == GS_FIT_OK, 'refit minus')
+                    row_error = max(row_error, norm2((cp%x - cm%x)/(2*eps) - dx)/norm2(dx))
                 end do
-                print '(a,i1,a,i3,a,3es10.2)', '[V] Solovev P', order, ' n=', n, &
-                    ': |x_X - exact|/h, dx vs exact shift, dx vs re-found saddle ', &
-                    norm2(xp - x_exact)/h, exact_error, row_error
-                call require(row_error < 1.0e-8_dp, 'X-point row against the re-found '// &
-                    'saddle')
-                call require(norm2(xp - x_exact) < h, 'X point within one spacing')
-                deallocate (contour)
+                print '(a,i1,a,a,a,3es10.2)', '[V] Solovev P', order, ', chain ', &
+                    trim(merge('vertex on X', 'moved      ', layout == 1)), &
+                    ': |x_X - exact| (m) fitted, cell polynomial; dx vs re-fitted saddle ', &
+                    errors(layout), cell_errors(layout), row_error
+                call require(row_error < 1.0e-8_dp, 'X-point row against the re-fitted saddle')
             end do
+            call bound_selection(state, psi, cfg)
+            call require(errors(1) < cell_errors(1), 'fitted X point closer on the vertex mesh')
+            call require(maxval(errors)/minval(errors) < &
+                maxval(cell_errors)/minval(cell_errors), &
+                'fitted X point less sensitive to the vertex layout')
         end do
     end subroutine solovev_xpoints
+
+    subroutine freegs_machine(reference, table, input)
+        ! FreeGS 0.8.2 TestTokamak (01-freeboundary.py): the coil filaments of
+        ! benchmarks/freegs/coils.dat, the reference circuit currents and the
+        ! (1 - s)^2 law, lower X-point boundary, P3 inside the ellipse of
+        ! test_gs_freegs.
+        real(dp), intent(in) :: reference(23)
+        character(*), intent(in) :: table
+        type(gs_free_input_t), intent(out) :: input
+        type(gs_circuit_set_t) :: set
+        integer :: j, c, stat, n
+        call gs_read_coil_table(table, set, stat, message)
+        if (stat /= 0) error stop 'FreeGS coil table'
+        n = 0
+        do c = 1, size(set%coils)
+            n = n + size(set%coils(c)%fil_r)
+        end do
+        allocate (input%coils(5, n), input%incidence(n, size(set%incidence, 2)))
+        input%incidence = 0
+        n = 0
+        do c = 1, size(set%coils)
+            do j = 1, size(set%coils(c)%fil_r)
+                n = n + 1
+                input%coils(:, n) = [set%coils(c)%fil_r(j), set%coils(c)%fil_z(j), &
+                    0.0_dp, 0.0_dp, set%coils(c)%fil_turns(j)]
+                input%incidence(n, :) = set%incidence(c, :)
+            end do
+        end do
+        allocate (input%gamma_c(2, 96), input%chain(2, 48))
+        do j = 1, 96
+            input%gamma_c(:, j) = [1 + 0.8_dp*cos(2*pi*(j - 1)/96), &
+                0.95_dp*sin(2*pi*(j - 1)/96)]
+        end do
+        do j = 1, 48
+            input%chain(:, j) = [reference(10) + 0.25_dp*cos(2*pi*(j - 1)/48), &
+                reference(11) + 0.35_dp*sin(2*pi*(j - 1)/48)]
+        end do
+        input%knots = [0.0_dp, 1.0_dp]
+        input%pp = reshape(reference(6)*[1.0_dp, -2.0_dp, 1.0_dp, 0.0_dp], [4, 1])
+        input%ff = reshape(reference(7)*[1.0_dp, -2.0_dp, 1.0_dp, 0.0_dp], [4, 1])
+        input%currents = reference(2:5)
+        input%hints = reshape([reference(10:11), reference(12:13)], [2, 2])
+        input%seed = [reference(10), 0.25_dp, 0.35_dp, reference(22)]
+        allocate (input%targets(2, 0), input%segments(4, 0))
+        input%config = [1.0_dp, 0.2_dp, 0.5_dp]
+        input%points = reshape(reference(10:11), [2, 1])
+        input%nr = 64
+        input%order = 3
+        input%mode = GS_FB_XPOINT
+        input%sign = 1
+    end subroutine freegs_machine
+
+    subroutine freegs_parity()
+        ! FreeGS fixes the coil currents and solves the two law amplitudes for
+        ! the axis pressure p_a = (psi_a - psi_b) int_0^1 p'(s) ds = 1 kPa and
+        ! Ip = 200 kA. The caller does the same with the operation's JVP.
+        type(gs_free_input_t) :: input
+        type(gs_free_tangent_t) :: tangent
+        type(gs_free_output_t) :: output, doutput
+        real(dp) :: reference(23, 3), alpha(2), residual(2), jacobian(2, 2), shape_pp
+        real(dp) :: values(7), expected(7), caps(7)
+        character(1024) :: path, line, table
+        character(8), parameter :: names(7) = [character(8) :: 'psi_a', 'psi_b', &
+            'R_a', 'Z_a', 'R_X', 'Z_X', 'Ip']
+        integer :: unit, i, k, status
+        call get_command_argument(2, path)
+        call get_command_argument(3, table)
+        open (newunit=unit, file=trim(path)//'/reference.dat', status='old')
+        i = 0
+        do while (i < 3)
+            read (unit, '(a)') line
+            if (len_trim(line) == 0 .or. line(1:1) == '#') cycle
+            i = i + 1
+            read (line, *) reference(:, i)
+        end do
+        close (unit)
+        call freegs_machine(reference(:, 3), trim(table), input)
+        alpha = 1
+        shape_pp = reference(6, 3)/3
+        do k = 1, 6
+            input%pp(:, 1) = alpha(1)*reference(6, 3)*[1.0_dp, -2.0_dp, 1.0_dp, 0.0_dp]
+            input%ff(:, 1) = alpha(2)*reference(7, 3)*[1.0_dp, -2.0_dp, 1.0_dp, 0.0_dp]
+            do i = 1, 2
+                tangent%currents = 0*input%currents
+                tangent%points = 0*input%points
+                tangent%pp = merge(input%pp/alpha(1), 0*input%pp, i == 1)
+                tangent%ff = merge(input%ff/alpha(2), 0*input%ff, i == 2)
+                call gs_free_jvp(input, tangent, output, doutput, status, message)
+                if (status /= OP_OK) print '(a,i0,2a)', '[V] FreeGS JVP status ', status, &
+                    ' ', trim(message)
+                call require(status == OP_OK, 'FreeGS amplitude tangent')
+                if (status /= OP_OK) return
+                jacobian(1, i) = (doutput%axis(3) - doutput%bound(1))*alpha(1)*shape_pp &
+                    /1.0e3_dp
+                if (i == 1) jacobian(1, i) = jacobian(1, i) &
+                    + (output%axis(3) - output%bound(1))*shape_pp/1.0e3_dp
+                jacobian(2, i) = doutput%bound(2)/2.0e5_dp
+            end do
+            residual = [(output%axis(3) - output%bound(1))*alpha(1)*shape_pp/1.0e3_dp - 1, &
+                output%bound(2)/2.0e5_dp - 1]
+            print '(a,i0,a,2es12.4,a,2f12.8)', '[V] FreeGS amplitudes, iteration ', k, &
+                ': residual ', residual, ', alpha ', alpha
+            if (maxval(abs(residual)) < 1.0e-10_dp) exit
+            alpha = alpha - matmul(inverse2(jacobian), residual)
+        end do
+        call require(maxval(abs(residual)) < 1.0e-10_dp, 'FreeGS constraints met')
+        values = [output%axis(3), output%bound(1), output%axis(1:2), &
+            output%xpoints(1:2, 1), output%bound(2)]
+        expected = [reference(8:13, 3), reference(22, 3)]
+        ! Every comparison within 1 % of its scale or 5 mm for a position, the
+        ! caps of gs_free_boundary_freegs_public_parity.
+        caps = [0.01_dp*abs(expected(1:2)), 0.005_dp, 0.005_dp, 0.005_dp, 0.005_dp, &
+            0.01_dp*expected(7)]
+        caps(1:2) = 0.01_dp*abs(expected(1) - expected(2))
+        do i = 1, 7
+            print '(a,a8,3es16.7)', '[V] FreeGS ', names(i), values(i), expected(i), &
+                abs(values(i) - expected(i))
+            call require(abs(values(i) - expected(i)) <= caps(i), 'FreeGS '//names(i))
+        end do
+    end subroutine freegs_parity
+
+    subroutine bound_selection(state, psi, cfg)
+        ! The X-point level against a limiter point on the double-null flux
+        ! (axis minimum, psi_X = 1/16): at (1.1, 0), psi = 0.21^2 < 1/16 lies
+        ! inside the separatrix and bounds the plasma (limited); at (1.15, 0),
+        ! psi = 0.3225^2 > 1/16 lies outside (diverted). psi_b and g_b are those
+        ! of the bounding candidate, g_b . psi = psi_b (a sum of at most 10
+        ! products of |psi| < 1 against the same products: rounding below
+        ! 10 eps < 1e-14), the limited psi_b is psi_h at the limiter (the same
+        ! products, equal to 1e-15), and a forced candidate keeps its level
+        ! while the bounding one is reported.
+        type(gs_state_t), intent(inout) :: state
+        real(dp), intent(in) :: psi(:)
+        type(gs_fb_config_t), intent(in) :: cfg
+        type(gs_fb_config_t) :: c
+        real(dp), allocatable :: ga(:), gb(:)
+        real(dp) :: pa, pb, axis(2), xp(2), psi_l, xi(2), x(2), det, shape(10)
+        real(dp) :: grads(2, 10), hess(2, 2, 10)
+        integer :: cell, xcell, stat, kind, natural, k
+        logical :: found
+        character(9), parameter :: label(3) = [character(9) :: 'inside', 'outside', &
+            'forced X']
+        do k = 1, 3
+            c = cfg
+            c%select_bound = .true.
+            c%points = reshape([merge(1.15_dp, 1.1_dp, k == 2), 0.0_dp], [2, 1])
+            if (k == 3) c%forced_bound = GS_FB_XPOINT
+            call gs_fb_locate(state, c%points(1, 1), c%points(2, 1), cell, xi, found)
+            associate (n => size(state%triangles, 1))
+                call gs_cell_data(state, cell, xi, x, det, shape(:n), grads(:, :n), &
+                    hess(:, :, :n), stat)
+                psi_l = dot_product(shape(:n), psi(state%triangles(:, cell)))
+            end associate
+            call gs_fb_lcfs_levels(state, psi, c, c%axis_guess, c%xpoint_guess, pa, pb, &
+                axis, xp, cell, ga, gb, stat, xcell, bound_kind=kind, natural_kind=natural)
+            call require(stat == GS_FB_OK, 'bound selection status')
+            print '(a,a9,a,2i2,a,2es10.2)', '[V] limiter ', label(k), ': bound kind, '// &
+                'bounding kind', kind, natural, '; |psi_b - g_b.psi|, |psi_b - psi(limiter)| ', &
+                abs(pb - dot_product(gb, psi)), abs(pb - psi_l)
+            call require(abs(pb - dot_product(gb, psi)) < 1.0e-14_dp, 'g_b . psi = psi_b')
+            select case (k)
+            case (1)
+                call require(kind == GS_FB_LIMITER .and. natural == GS_FB_LIMITER .and. &
+                    abs(pb - psi_l) < 1.0e-15_dp, 'limited: psi_b = psi(limiter)')
+            case (2)
+                call require(kind == GS_FB_XPOINT .and. natural == GS_FB_XPOINT .and. &
+                    pb < psi_l, 'diverted: psi_b = psi_X')
+            case (3)
+                call require(kind == GS_FB_XPOINT .and. natural == GS_FB_LIMITER .and. &
+                    pb > psi_l, 'forced X-point level')
+            end select
+        end do
+    end subroutine bound_selection
 
     pure function inverse2(a) result(b)
         real(dp), intent(in) :: a(2, 2)
@@ -932,17 +1232,20 @@ contains
         ! quarter point each) the caller refits the chain onto the LCFS rays
         ! of the operation until it lies within 1e-3 h of the boundary. Errors
         ! of psi_s, psi_b, Ip, gaps and of their JVPs against the refitted
-        ! solution on 384 edges; least-squares order over all samplings, and
-        ! every error below 2 e_24 (24/n)^p with the design order p. The JVPs
-        ! are pre-asymptotic at n = 24 (their error grows to n = 48), so their
-        ! order and bound start at n = 48.
+        ! solution on 384 edges; least-squares order over all samplings at
+        ! least p less twice its standard error, and every error below
+        ! 2 e_24 (24/n)^p. The design order p = 3 is the lowest order among
+        ! the ingredients of these errors on P3 cells: point fluxes O(h^4), the
+        ! fitted psi_a O(h^(18/5)) (milca_gs_critical_fit), and the gradient
+        ! O(h^3), which enters through the crossing slopes and the moving
+        ! boundary of the tangents. The JVPs are pre-asymptotic at n = 24
+        ! (their error grows to n = 48), so their order and bound start at
+        ! n = 48.
         integer, parameter :: nlev = 4, noff = 4, nq = 8
         character(10), parameter :: label(nq) = [character(10) :: 'psi_s', 'psi_b', &
             'Ip', 'gaps', 'd psi_s', 'd psi_b', 'd Ip', 'd gaps']
-        ! Fitted orders on macOS (3.7, 3.6, 2.9, 3.5; JVPs 3.5 to 4.6) less a margin.
-        real(dp), parameter :: design(nq) = [3.4_dp, 3.0_dp, 2.4_dp, 3.1_dp, &
-            3.0_dp, 3.0_dp, 3.0_dp, 3.0_dp]
-        real(dp) :: q_ref(nq), q(nq), error(nq, nlev, noff), order(nq), bound
+        real(dp), parameter :: design(nq) = 3.0_dp
+        real(dp) :: q_ref(nq), q(nq), error(nq, nlev, noff), order(nq), bound, se
         integer :: level, o, i, first
         call refit_case(384, 0, q_ref)
         do o = 1, noff
@@ -955,10 +1258,10 @@ contains
         end do
         do i = 1, nq
             first = merge(2, 1, i > 4)
-            order(i) = fitted_order(error(i, first:, :), first)
-            print '(a,a,a,f6.2,a,f4.1)', '[V] ', label(i), ' fitted order ', order(i), &
-                ', design ', design(i)
-            call require(order(i) >= design(i), trim(label(i))//' order')
+            order(i) = fitted_order(error(i, first:, :), first, se)
+            print '(a,a,a,f6.2,a,f5.2,a,f4.1)', '[V] ', label(i), ' fitted order ', &
+                order(i), ' +- ', se, ', design ', design(i)
+            call require(order(i) >= design(i) - 2*se, trim(label(i))//' order')
             do level = first, nlev
                 bound = 2*maxval(error(i, first, :))*2.0_dp**(-design(i)*(level - first))
                 call require(all(error(i, level, :) <= bound), trim(label(i))// &
@@ -967,10 +1270,12 @@ contains
         end do
     end subroutine convergence_group
 
-    real(dp) function fitted_order(error, first) result(p)
-        ! Least-squares slope of -log2(error) against log2(n/24).
+    real(dp) function fitted_order(error, first, se) result(p)
+        ! Least-squares slope of -log2(error) against log2(n/24) and its
+        ! standard error.
         real(dp), intent(in) :: error(:, :)
         integer, intent(in) :: first
+        real(dp), intent(out) :: se
         real(dp) :: x(size(error)), y(size(error))
         integer :: level, o, k
         k = 0
@@ -982,6 +1287,8 @@ contains
             end do
         end do
         p = -slope(x, y)
+        se = sqrt(sum((y - sum(y)/k + p*(x - sum(x)/k))**2)/(k - 2) &
+            /sum((x - sum(x)/k)**2))
     end function fitted_order
 
     pure real(dp) function slope(x, y) result(p)

@@ -8,28 +8,36 @@ module milca_gs_free_operation
     !! chain(2,nh) the plasma-boundary mesh loop inside it, coils(5,nc) =
     !! [R, Z, dR, dZ, turns] (rectangle, or filament for dR = dZ = 0),
     !! incidence(nc,nk) coil-by-circuit, knots(nl+1) of s in [0, 1], targets(2,nt)
-    !! limiter points (mode 2), target points (mode 3) or optional limiter
-    !! points that must not bound the plasma (mode 1), hints(2,1+nx) axis and
-    !! X-point guesses, seed(4) = [R0, a, b, I] filament seed on an ellipse,
-    !! segments(4,ng) = [o, e] gap segments, config(3) = [cut fraction, search
-    !! radius, area factor (max cell area / (perimeter/nb)^2)], and the
-    !! differentiable currents(nk) (A), pp(4,nl), ff(4,nl) (p' and FF' in
-    !! ascending powers of s - knot) and points(2,ns). Outputs: psi_s(ns),
+    !! limiter points (modes 1 and 2) or target points (mode 3), hints(2,1+nx)
+    !! axis and X-point guesses, seed(4) = [R0, a, b, I] filament seed on an
+    !! ellipse, segments(4,ng) = [o, e] gap segments, config(3) = [cut
+    !! fraction, search radius, area factor (max cell area / (perimeter/nb)^2)],
+    !! and the differentiable currents(nk) (A), pp(4,nl), ff(4,nl) (p' and FF'
+    !! in ascending powers of s - knot) and points(2,ns). Outputs: psi_s(ns),
     !! axis(3) = [R, Z, psi], xpoints(3,nx), bound(2) = [psi_b, Ip],
     !! lcfs(2,nr) on equal-angle rays from the axis, gaps(ng) the distance from
     !! o to the first psi = psi_b crossing towards e, errors(3) = [||F||/||b +
     !! C I||, chain distance / h, inf-sup beta] without derivative.
     !!
     !! The residual F(psi; I, lambda) = A psi - B(psi) lambda - C I is solved by
-    !! Newton from the filament seed to 1e-12 and one more step. Tangent and
-    !! adjoint are the implicit-function rules J dpsi = C dI + B dlambda and
-    !! J^T w = G_psi^T y_bar, with the Newton Jacobian J and its factor; no
-    !! solver iteration is differentiated. Critical points move by
-    !! dx = -H^-1 grad dpsi_h, crossings by dt = -(dpsi_h - dpsi_b)/(d.grad psi_h).
-    !! Where a cell polynomial switches or the Jacobian is inexact, the
-    !! derivative calls return code 4 and name the event; the value is still
-    !! returned by the value call. Each call builds and frees its own mesh,
-    !! system and factor.
+    !! Newton from the filament seed to 1e-12 and one more step, repeated after
+    !! Picard steps where it stalls. The axis and the X points are the
+    !! stationary points of the weighted L2 quartic fit of milca_gs_critical_fit
+    !! (radius from the chain), so psi_a and psi_b are smooth in psi also where
+    !! a critical point crosses a cell edge. In modes 1 and 2 the X points and
+    !! the limiter points compete, and the one with the larger sign*psi sets
+    !! psi_b (limited or diverted). Tangent and adjoint are the implicit-function
+    !! rules J dpsi = C dI + B dlambda and J^T w = G_psi^T y_bar, with the
+    !! Newton Jacobian J and its factor; no solver iteration is differentiated.
+    !! Critical points move by dx = -K^-1 grad q[dpsi], crossings by dt =
+    !! -(dpsi_h - dpsi_b)/(d.grad psi_h). Where the derivative does not exist
+    !! or the Jacobian is inexact (ties of bounding candidates, a degenerate
+    !! critical point, crossings on cell edges, edge sources on a separatrix
+    !! or a fitted face, a limiter point on a vertex), the derivative calls
+    !! return code 4 and name the event; the value is still returned by the
+    !! value call. Version 2: the fitted critical points move every output by
+    !! the discretisation error against version 1. Each call builds and frees
+    !! its own mesh, system and factor.
     use, intrinsic :: iso_c_binding, only: c_int, c_int64_t, c_size_t, c_ptr, c_char, &
         c_f_pointer
     use, intrinsic :: iso_fortran_env, only: dp => real64
@@ -48,6 +56,7 @@ module milca_gs_free_operation
         GS_FB_NOT_CONVERGED, GS_FB_LINE_SEARCH, GS_FB_UNSUPPORTED_DEVICE, &
         GS_FB_BAD_INPUT
     use milca_gs_majorant, only: gs_fb_inf_sup
+    use milca_gs_critical_fit, only: gs_critical_fit_t, gs_fit_radius
     use milca_gs_options, only: gs_options_error
     use milca_operation_contract, only: OP_OK, OP_INVALID_INPUT, OP_NOT_CONVERGED, &
         OP_SINGULAR, OP_DERIVATIVE_UNAVAILABLE, OP_INTERNAL, put_message, &
@@ -56,7 +65,6 @@ module milca_gs_free_operation
     private
     public :: gs_free_input_t, gs_free_output_t, gs_free_tangent_t
     public :: gs_free_value, gs_free_jvp, gs_free_vjp
-    public :: gs_free_critical_t, gs_free_critical_jet, gs_free_critical_tangent
     public :: milca_gs_free_value, milca_gs_free_jvp, milca_gs_free_vjp
     public :: milca_gs_free_describe
     character(*), parameter :: name = 'milca_gs_free'
@@ -66,9 +74,6 @@ module milca_gs_free_operation
 
     ! Event margins (test_gs_free_operation measures the floors and shows a
     ! case on each side). Barycentric distances are relative to the cell.
-    !> A critical point this close to a cell edge or vertex: the selected
-    !! cell polynomial switches there (#735).
-    real(dp), parameter, public :: margin_critical = 1.0e-9_dp
     !> A sample point or crossing this close to a cell edge: grad psi_h jumps.
     real(dp), parameter, public :: margin_edge = 1.0e-9_dp
     !> Two bounding candidates within this fraction of |psi_a - psi_b|.
@@ -97,15 +102,6 @@ module milca_gs_free_operation
         real(dp), allocatable :: currents(:), pp(:, :), ff(:, :), points(:, :)
     end type gs_free_tangent_t
 
-    !> A stationary point of the cell polynomial of psi_h: its cell, position,
-    !! value, Hessian H, smallest barycentric coordinate and the shape
-    !! functions with their physical gradients there.
-    type :: gs_free_critical_t
-        integer :: cell = 0, ndof = 0
-        real(dp) :: x(2) = 0, psi = 0, hessian(2, 2) = 0, barycentric = 0
-        real(dp) :: shape(10) = 0, grad(2, 10) = 0
-    end type gs_free_critical_t
-
     ! First crossing of psi_h = psi_b along x = o + t d, |d| = 1.
     type :: crossing_t
         integer :: cell = 0
@@ -120,10 +116,10 @@ module milca_gs_free_operation
         type(gs_fb_eval_t) :: ev
         type(gs_circuit_set_t) :: set
         real(dp), allocatable :: psi(:)
-        type(gs_free_critical_t) :: axis
-        type(gs_free_critical_t), allocatable :: xpoint(:)
+        type(gs_critical_fit_t) :: axis
+        type(gs_critical_fit_t), allocatable :: xpoint(:)
         logical, allocatable :: xpoint_event(:)
-        integer :: bounding = 0 !< the X-point column that sets psi_b (mode 1)
+        integer :: bounding = 0 !< the X-point column that sets the X-point level
         integer, allocatable :: point_cell(:)
         real(dp), allocatable :: point_shape(:, :), point_gradient(:, :)
         logical, allocatable :: point_event(:)
@@ -211,13 +207,11 @@ contains
                 cell_values(s, s%point_cell(k), dpsi)) &
                 + dot_product(s%point_gradient(:, k), tangent%points(:, k))
         end do
-        dx_a = gs_free_critical_tangent(s%axis, cell_values(s, s%axis%cell, dpsi))
+        dx_a = critical_tangent(s%axis, dpsi)
         doutput%axis = [dx_a, dot_product(s%ev%ga, dpsi)]
         do j = 1, size(s%xpoint)
-            doutput%xpoints(:, j) = [gs_free_critical_tangent(s%xpoint(j), &
-                cell_values(s, s%xpoint(j)%cell, dpsi)), &
-                dot_product(s%xpoint(j)%shape(:s%ndof), &
-                cell_values(s, s%xpoint(j)%cell, dpsi))]
+            doutput%xpoints(:, j) = [critical_tangent(s%xpoint(j), dpsi), &
+                dot_product(s%xpoint(j)%dpsi, dpsi(s%xpoint(j)%fit%nodes))]
         end do
         doutput%bound = [dot_product(s%ev%gb, dpsi), &
             (ip_term + sum(plasma_response(s, dpsi, .false.)))/gs_mu0]
@@ -297,10 +291,12 @@ contains
                 r = r - c*s%ev%gb
             end associate
         end do
-        call scatter(s, s%axis%cell, critical_adjoint(s%axis, bx_a), r)
+        call critical_adjoint(s%axis, bx_a, r)
         do j = 1, size(s%xpoint)
-            call scatter(s, s%xpoint(j)%cell, bar%xpoints(3, j)*s%xpoint(j)%shape(:s%ndof) &
-                + critical_adjoint(s%xpoint(j), bar%xpoints(1:2, j)), r)
+            associate (x => s%xpoint(j))
+                r(x%fit%nodes) = r(x%fit%nodes) + bar%xpoints(3, j)*x%dpsi
+                call critical_adjoint(x, bar%xpoints(1:2, j), r)
+            end associate
         end do
         do j = 1, size(s%gap)
             associate (gap => s%gap(j))
@@ -376,7 +372,10 @@ contains
         type(gs_fb_config_t) :: cfg
         type(gs_fb_history_t) :: history
         type(gs_fb_factor_t) :: fac
-        real(dp), allocatable :: vac(:, :), step(:), scale_load(:)
+        real(dp), allocatable :: vac(:, :), step(:), scale_load(:), seed_psi(:)
+        integer, parameter :: picard(3) = [0, 2, 1]
+        integer :: attempt, first
+        type(gs_fb_history_t) :: trial
         real(dp) :: h, perimeter, beta
         integer :: stat, iterations, nx
         message = ''
@@ -406,15 +405,23 @@ contains
         law%f_edge = 1
         law%p_edge = 0
         law%axis = -s%sigma
+        ! Modes 1 and 2 with X points and limiter points: the one that bounds
+        ! the plasma sets psi_b (limited or diverted).
         cfg%mode = input%mode
+        if (input%mode == GS_FB_LIMITER .and. nx >= 1) cfg%mode = GS_FB_XPOINT
+        cfg%select_bound = input%mode /= GS_FB_TARGET_MEAN .and. nx >= 1 .and. &
+            size(input%targets, 2) >= 1
         cfg%axis_sign = input%sign
         cfg%axis_guess = input%hints(:, 1)
         if (nx >= 1) cfg%xpoint_guess = input%hints(:, 2)
         if (nx == 2) cfg%xpoint_guess2 = input%hints(:, 3)
-        cfg%two_xpoints = input%mode == GS_FB_XPOINT .and. nx == 2
+        cfg%two_xpoints = cfg%mode == GS_FB_XPOINT .and. nx == 2
         cfg%cut_fraction = input%config(1)
         cfg%search_radius = input%config(2)
-        if (input%mode /= GS_FB_XPOINT) cfg%points = input%targets
+        cfg%points = input%targets
+        ! Smooth axis and X points: the weighted L2 quartic fit over a disk
+        ! whose radius follows from the chain (milca_gs_critical_fit).
+        cfg%fit_radius = gs_fit_radius(input%chain)
         cfg%quadrature_tolerance = tolerance
         cfg%jacobian_tolerance = tolerance
         cfg%tolerance = 1.0e-12_dp
@@ -439,13 +446,36 @@ contains
         s%state%psi = matmul(vac, input%currents)
         call gs_fb_filament_seed(s%state%points, input%seed(1:3), input%seed(4), &
             s%state%psi)
-        call gs_fb_newton(s%state, s%sys, input%currents, stat, history)
-        ! On fine meshes rounding stalls the line search just above the
-        ! tolerance; the final step and the residual check below decide.
-        if (stat == GS_FB_LINE_SEARCH .and. allocated(history%residual)) then
-            if (history%residual(history%iterations) <= 100*cfg%tolerance) &
-                stat = GS_FB_OK
-        end if
+        ! Newton from the seed. Where it stalls, the first step has overshot
+        ! along a nearly singular direction of J; Newton is then repeated after
+        ! two Picard steps, and after one, which remove that direction from
+        ! the seed (milca_gs_free_boundary, picard_steps).
+        seed_psi = s%state%psi
+        do attempt = 1, size(picard)
+            ! Each attempt starts from the seed and the hints: Newton moves the
+            ! search hints with its iterates, and a stalled attempt leaves them
+            ! on its own branch.
+            s%state%psi = seed_psi
+            s%sys%axis_hint = cfg%axis_guess
+            s%sys%xpoint_hint = cfg%xpoint_guess
+            s%sys%cfg%picard_steps = picard(attempt)
+            call gs_fb_newton(s%state, s%sys, input%currents, stat, trial)
+            ! On fine meshes rounding stalls the line search just above the
+            ! tolerance; the final step and the residual check below decide.
+            if (stat == GS_FB_LINE_SEARCH .and. allocated(trial%residual)) then
+                if (trial%residual(trial%iterations) <= 100*cfg%tolerance) &
+                    stat = GS_FB_OK
+            end if
+            ! The first attempt's failure is the one reported.
+            if (attempt == 1 .or. stat == GS_FB_OK) then
+                history = trial
+                first = stat
+            end if
+            if (stat == GS_FB_OK) exit
+            if (attempt == 1 .and. stat /= GS_FB_NOT_CONVERGED .and. &
+                stat /= GS_FB_LINE_SEARCH) exit
+        end do
+        stat = first
         if (stat /= GS_FB_OK) then
             call map_newton_status(stat, history, status, message)
             return
@@ -621,8 +651,11 @@ contains
     end subroutine build_coils
 
     subroutine critical_points(input, s, status, message)
-        ! Axis and X points with their jets, the bounding X point and the
-        ! checks of the mode (code 1) and of ties between candidates (events).
+        ! Axis and X points with their response rows, and the events of the
+        ! bounding candidates: a tie between two X points, between two limiter
+        ! points or between the X-point level and a limiter point (the
+        ! limited/diverted switch), a degenerate critical point, and a bounding
+        ! limiter point on a mesh vertex.
         type(gs_free_input_t), intent(in) :: input
         type(solved_t), intent(inout) :: s
         integer, intent(out) :: status
@@ -630,111 +663,88 @@ contains
         type(gs_fb_config_t) :: cfg
         real(dp), allocatable :: ga(:), gb(:)
         real(dp) :: psi_a, psi_x, axis(2), xpoint(2), value, best, second, xi(2), b(3)
-        integer :: j, nx, cell, xcell, stat
+        real(dp) :: level_x
+        integer :: j, nx, cell, xcell, stat, best_target
         logical :: found
         status = OP_INVALID_INPUT
         nx = size(input%hints, 2) - 1
-        call gs_free_critical_jet(s%state, s%psi, s%ev%axis_cell, s%ev%axis, s%axis, stat)
-        if (stat /= 0) then
-            status = OP_INTERNAL
-            message = name//': the axis cell cannot be evaluated'
-            return
-        end if
-        if (s%axis%barycentric < margin_critical) call fire(s%event, &
-            'the axis lies on a cell edge or vertex, where the cell polynomial '// &
-            'switches (smooth critical points come in stage 2)')
-        if (degenerate(s%axis%hessian) .or. s%sigma*trace(s%axis%hessian) >= 0) &
-            call fire(s%event, 'the axis Hessian is degenerate')
+        s%axis = s%ev%axis_fit
+        if (degenerate(s%axis%hessian) .or. s%sigma*(s%axis%hessian(1) &
+            + s%axis%hessian(3)) >= 0) call fire(s%event, 'the axis Hessian is degenerate')
         allocate (s%xpoint(nx), s%xpoint_event(nx))
         s%xpoint_event = .false.
         cfg = s%sys%cfg
         cfg%mode = GS_FB_XPOINT
         cfg%two_xpoints = .false.
+        cfg%select_bound = .false.
         cfg%cut_fraction = 1
         do j = 1, nx
-            if (input%mode == GS_FB_XPOINT .and. nx == 1) then
-                xpoint = s%ev%xpoint
-                xcell = s%ev%bound_cell
-            else
-                cfg%xpoint_guess = input%hints(:, 1 + j)
-                call gs_fb_lcfs_levels(s%state, s%psi, cfg, s%ev%axis, cfg%xpoint_guess, &
-                    psi_a, psi_x, axis, xpoint, cell, ga, gb, stat, xcell)
-                if (stat /= GS_FB_OK .or. xcell == 0) then
-                    write (message, '(a,i0)') name//': no X point near hint ', j
-                    return
-                end if
-            end if
-            call gs_free_critical_jet(s%state, s%psi, xcell, xpoint, s%xpoint(j), stat)
-            if (stat /= 0) then
-                status = OP_INTERNAL
-                message = name//': an X-point cell cannot be evaluated'
+            cfg%xpoint_guess = input%hints(:, 1 + j)
+            call gs_fb_lcfs_levels(s%state, s%psi, cfg, s%ev%axis, cfg%xpoint_guess, &
+                psi_a, psi_x, axis, xpoint, cell, ga, gb, stat, xcell, &
+                saddle_fit=s%xpoint(j))
+            if (stat /= GS_FB_OK .or. xcell == 0) then
+                write (message, '(a,i0)') name//': no X point near hint ', j
                 return
             end if
-            s%xpoint_event(j) = s%xpoint(j)%barycentric < margin_critical .or. &
-                degenerate(s%xpoint(j)%hessian)
+            s%xpoint_event(j) = degenerate(s%xpoint(j)%hessian)
         end do
-        if (input%mode == GS_FB_XPOINT) then
+        s%bounding = 0
+        if (s%sys%cfg%mode == GS_FB_XPOINT) then
+            ! The X point of the larger sigma*psi sets the X-point level; the
+            ! solver's own fit of it enters J.
             s%bounding = 1
             do j = 2, nx
                 if (s%sigma*s%xpoint(j)%psi > s%sigma*s%xpoint(s%bounding)%psi) &
                     s%bounding = j
             end do
-            if (s%xpoint_event(s%bounding)) call fire(s%event, &
-                'the bounding X point lies on a cell edge or vertex or is degenerate')
-            s%xpoint_event(s%bounding) = .false.
-            if (nx == 2) then
+            s%xpoint(s%bounding) = s%ev%saddle_fit
+            if (s%xpoint_event(s%bounding) .and. s%ev%bound_kind == GS_FB_XPOINT) &
+                call fire(s%event, 'the bounding X point is degenerate')
+            if (s%ev%bound_kind == GS_FB_XPOINT) s%xpoint_event(s%bounding) = .false.
+            if (nx == 2 .and. s%ev%bound_kind == GS_FB_XPOINT) then
                 if (abs(s%xpoint(1)%psi - s%xpoint(2)%psi) < margin_tie*s%span) &
                     call fire(s%event, 'the two X points bound the plasma together')
             end if
-            ! Limiter points given in X-point mode must stay outside the plasma.
-            do j = 1, size(input%targets, 2)
-                value = s%sigma*(flux_at(s, input%targets(:, j)) - s%ev%psi_bound)
-                if (value > margin_tie*s%span) then
-                    write (message, '(a,i0,a)') name//': limiter point ', j, &
-                        ' bounds the plasma: the equilibrium is limited (mode 2)'
-                    return
-                end if
-                if (value > -margin_tie*s%span) call fire(s%event, &
-                    'a limiter point touches the separatrix (limited/diverted switch)')
-            end do
-        else if (input%mode == GS_FB_LIMITER) then
-            ! The limiter that sets psi_b against the others and the X points.
+        end if
+        if (s%sys%cfg%mode == GS_FB_LIMITER .or. s%sys%cfg%select_bound) then
+            ! The limiter that bounds against the others and against the
+            ! X-point level.
             best = -huge(1.0_dp)
             second = -huge(1.0_dp)
+            best_target = 0
             do j = 1, size(input%targets, 2)
                 value = s%sigma*flux_at(s, input%targets(:, j))
                 if (value > best) then
                     second = best
                     best = value
+                    best_target = j
                 else
                     second = max(second, value)
                 end if
             end do
-            if (best - second < margin_tie*s%span) call fire(s%event, &
-                'two limiter points bound the plasma together')
-            ! The boundary passes through the limiter point; at a mesh vertex
-            ! its cut-cell terms depend on the rounding of psi - psi_b there (#742).
-            call gs_fb_locate(s%state, s%ev%xpoint(1), s%ev%xpoint(2), cell, xi, found, &
-                hint=s%ev%bound_cell)
-            if (found) then
-                b = [1 - sum(xi), xi]
-                if (sum(b) - maxval(b) < margin_edge) call fire(s%event, &
-                    'the limiter point is a mesh vertex')
+            if (s%sys%cfg%select_bound) then
+                level_x = s%ev%psi_axis + s%sys%cfg%cut_fraction &
+                    *(s%xpoint(s%bounding)%psi - s%ev%psi_axis)
+                if (abs(best - s%sigma*level_x) < margin_tie*s%span) call fire(s%event, &
+                    'a limiter point touches the X-point level (limited/diverted switch)')
             end if
-            do j = 1, nx
-                value = s%sigma*(s%xpoint(j)%psi - s%ev%psi_bound)
-                if (value > margin_tie*s%span) then
-                    write (message, '(a,i0,a)') name//': X point ', j, &
-                        ' bounds the plasma inside the limiter: the equilibrium is '// &
-                        'diverted (mode 1)'
-                    return
+            if (s%ev%bound_kind == GS_FB_LIMITER) then
+                if (best - second < margin_tie*s%span) call fire(s%event, &
+                    'two limiter points bound the plasma together')
+                ! The boundary passes through the limiter point; at a mesh vertex
+                ! its cut-cell terms depend on the rounding of psi - psi_b there
+                ! (#742).
+                call gs_fb_locate(s%state, input%targets(1, best_target), &
+                    input%targets(2, best_target), cell, xi, found, hint=s%ev%bound_cell)
+                if (found) then
+                    b = [1 - sum(xi), xi]
+                    if (sum(b) - maxval(b) < margin_edge) call fire(s%event, &
+                        'the limiter point is a mesh vertex')
                 end if
-                if (value > -margin_tie*s%span) call fire(s%event, &
-                    'an X point touches the limiter level (limited/diverted switch)')
-            end do
+            end if
         end if
-        if (any(s%xpoint_event)) call fire(s%local_event, 'an X point lies on a '// &
-            'cell edge or vertex or is degenerate')
+        if (any(s%xpoint_event)) call fire(s%local_event, 'an X point is degenerate')
         status = OP_OK
     end subroutine critical_points
 
@@ -751,7 +761,7 @@ contains
         if (abs(pp_edge) + abs(ff_edge) == 0) return
         ! On the separatrix oint dl/|grad psi| diverges logarithmically at the
         ! saddle, so d b/d psi_b does not exist, dropped arcs or not.
-        if ((s%sys%cfg%mode == GS_FB_XPOINT .and. s%sys%cfg%cut_fraction >= 1) .or. &
+        if ((s%ev%bound_kind == GS_FB_XPOINT .and. s%sys%cfg%cut_fraction >= 1) .or. &
             s%ev%interface_dropped > 0) call fire(s%event, 'the boundary passes '// &
             'through a saddle with a nonzero edge source: d b/d psi_b diverges '// &
             'logarithmically')
@@ -766,74 +776,27 @@ contains
     end subroutine fire
 
     pure logical function degenerate(h)
-        real(dp), intent(in) :: h(2, 2)
-        degenerate = abs(h(1, 1)*h(2, 2) - h(1, 2)*h(2, 1)) &
-            < margin_degenerate*sum(h**2)/2
+        ! h = [H11, H12, H22] of a fitted critical point.
+        real(dp), intent(in) :: h(3)
+        degenerate = abs(h(1)*h(3) - h(2)**2) &
+            < margin_degenerate*(h(1)**2 + 2*h(2)**2 + h(3)**2)/2
     end function degenerate
 
-    pure real(dp) function trace(h)
-        real(dp), intent(in) :: h(2, 2)
-        trace = h(1, 1) + h(2, 2)
-    end function trace
-
-    subroutine gs_free_critical_jet(state, psi, cell, x, c, status)
-        !! Jet of the cell polynomial of psi in `cell` at its stationary point x.
-        type(gs_state_t), intent(in) :: state
-        real(dp), intent(in) :: psi(:), x(2)
-        integer, intent(in) :: cell
-        type(gs_free_critical_t), intent(out) :: c
-        integer, intent(out) :: status
-        real(dp) :: xi(2), point(2), det, hess(2, 2, 10), values(10)
-        integer :: element, j
-        logical :: found
-        status = 1
-        c%ndof = size(state%triangles, 1)
-        c%cell = cell
-        c%x = x
-        if (cell < 1 .or. cell > size(state%triangles, 2)) return
-        call gs_fb_locate(state, x(1), x(2), element, xi, found, hint=cell)
-        if (.not. found) return
-        c%barycentric = minval([1 - sum(xi), xi])
-        ! x lies off `cell` (a saddle clamped onto its edge): take the cell
-        ! that holds it, whose polynomial gives the continuous value there.
-        if (element /= cell) then
-            c%cell = element
-            c%barycentric = 0
-        end if
-        call gs_cell_data(state, c%cell, xi, point, det, c%shape(:c%ndof), &
-            c%grad(:, :c%ndof), hess(:, :, :c%ndof), status)
-        if (status /= 0) return
-        values(:c%ndof) = psi(state%triangles(:, c%cell))
-        c%psi = dot_product(c%shape(:c%ndof), values(:c%ndof))
-        c%hessian = 0
-        do j = 1, c%ndof
-            c%hessian = c%hessian + hess(:, :, j)*values(j)
-        end do
-        status = 0
-    end subroutine gs_free_critical_jet
-
-    function gs_free_critical_tangent(c, dvalues) result(dx)
-        !! dx = -H^-1 grad dpsi_h(x) for the nodal change dvalues of its cell.
-        type(gs_free_critical_t), intent(in) :: c
-        real(dp), intent(in) :: dvalues(:)
+    function critical_tangent(c, dpsi) result(dx)
+        ! dx* of a fitted critical point for the nodal flux change dpsi.
+        type(gs_critical_fit_t), intent(in) :: c
+        real(dp), intent(in) :: dpsi(:)
         real(dp) :: dx(2)
-        dx = -solve2(c%hessian, matmul(c%grad(:, :c%ndof), dvalues))
-    end function gs_free_critical_tangent
+        dx = matmul(c%dx, dpsi(c%fit%nodes))
+    end function critical_tangent
 
-    function critical_adjoint(c, bar) result(nodal)
-        ! Adjoint of gs_free_critical_tangent on the cell nodes.
-        type(gs_free_critical_t), intent(in) :: c
+    subroutine critical_adjoint(c, bar, nodal)
+        ! Adds the nodal cotangent of x* for its cotangent bar.
+        type(gs_critical_fit_t), intent(in) :: c
         real(dp), intent(in) :: bar(2)
-        real(dp) :: nodal(c%ndof)
-        nodal = -matmul(solve2(transpose(c%hessian), bar), c%grad(:, :c%ndof))
-    end function critical_adjoint
-
-    pure function solve2(a, b) result(x)
-        real(dp), intent(in) :: a(2, 2), b(2)
-        real(dp) :: x(2)
-        x = [a(2, 2)*b(1) - a(1, 2)*b(2), a(1, 1)*b(2) - a(2, 1)*b(1)] &
-            /(a(1, 1)*a(2, 2) - a(1, 2)*a(2, 1))
-    end function solve2
+        real(dp), intent(inout) :: nodal(:)
+        nodal(c%fit%nodes) = nodal(c%fit%nodes) + matmul(bar, c%dx)
+    end subroutine critical_adjoint
 
     subroutine sample_points(input, s, status, message)
         type(gs_free_input_t), intent(in) :: input
@@ -1518,7 +1481,7 @@ contains
         integer(c_size_t), intent(out) :: required
         character(*), parameter :: nl = achar(10)
         character(*), parameter :: text = 'fortad.op.v1'//nl//'op '//name//nl// &
-            'version 1'//nl//'int nb'//nl//'int nh'//nl//'int nc'//nl//'int nk'//nl// &
+            'version 2'//nl//'int nb'//nl//'int nh'//nl//'int nc'//nl//'int nk'//nl// &
             'int nl'//nl//'int nt'//nl//'int nx'//nl//'int ns'//nl//'int ng'//nl// &
             'int nr'//nl//'int order'//nl//'int mode'//nl//'int sign'//nl// &
             'in gamma_c real64 2,nb'//nl//'fixed gamma_c'//nl// &

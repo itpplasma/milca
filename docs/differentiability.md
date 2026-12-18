@@ -200,8 +200,28 @@ J=A-M-u_ag_a^T-u_bg_b^T,
 
 where \(M\) holds the source derivative and the moving-boundary term
 \(\sigma\oint_{\Gamma_p}f|_{s=1}v_iv_j/|\nabla\psi|\,dl\), and
-\(\delta\psi_{a,b}=g_{a,b}^T\delta\psi\). Newton runs from a filament seed to
-\(\|F\|/\|b+CI\|\le10^{-12}\) and one more step. Tangent and adjoint are
+\(\delta\psi_{a,b}=g_{a,b}^T\delta\psi\). The axis and the X points are the
+stationary points of the weighted \(L^2\) quartic fit of the Solov'ev
+operation (`milca_gs_critical_fit`), with the radius
+\(\rho=2r_0(h/r_0)^{3/5}\) of the chain (\(r_0=\sqrt{\text{area}/\pi}\), \(h\)
+its spacing):
+
+\[
+\nabla q_{x_*}(x_*)=0,\qquad \psi_*=q_{x_*}(x_*),\qquad
+\delta x_*=-K^{-1}\nabla q[\delta\psi](x_*),\qquad
+\delta\psi_*=q[\delta\psi](x_*)+\partial_c a_0\cdot\delta x_*,
+\]
+
+with \(K\) the derivative of \(\nabla q_c(c)\) in the centre and \(\partial_c a_0\)
+the moving-weight term; \(\nabla q=0\) removes the gradient term (envelope).
+\(\psi_a\), \(\psi_b\) and \(g_{a,b}\) therefore do not jump where a critical
+point crosses a cell edge or vertex, and the residual is continuous there.
+With X points and limiter points (modes 1 and 2), the candidate with the
+larger \(\sigma\psi\) sets \(\psi_b\): the equilibrium is limited or diverted
+by itself, and Newton keeps the candidate of its iterate along each line
+search. Newton runs from a filament seed to \(\|F\|/\|b+CI\|\le10^{-12}\) and
+one more step; where it stalls, it is repeated after two Picard steps
+\(\psi\leftarrow A^{-1}(B(\psi)\lambda+CI)\), and after one. Tangent and adjoint are
 
 \[
 J\,\delta\psi=C\,\delta I+B\,\delta\lambda,\qquad
@@ -213,13 +233,13 @@ Woodbury update) and one load per law coefficient for \(B\). The outputs move
 as
 
 \[
-\delta x_{a,X}=-H^{-1}\nabla\delta\psi_h,\quad
+\delta x_{a,X}=-K^{-1}\nabla q[\delta\psi](x_{a,X}),\quad
 \mu_0\delta I_p=1^TB\,\delta\lambda+1^T(A-J)\,\delta\psi,\quad
 \delta t^*=-\frac{\delta\psi_h(x^*)+\nabla\psi_h\cdot\delta o-\delta\psi_b}
 {d\cdot\nabla\psi_h(x^*)},
 \]
 
-for critical points of the cell polynomial, the plasma current, and the
+for the fitted critical points (as above), the plasma current, and the
 crossings \(x^*=o+t^*d\) of the LCFS rays (\(o=x_a\)) and gap segments
 (\(o\) fixed). Currents, \(p'\), \(FF'\) and the sample points are
 differentiable. The outer curve, the chain, coils, knots, targets, hints, seed,
@@ -235,22 +255,19 @@ does not exist or the Jacobian is inexact. The value call still returns.
 
 | Event | Margin |
 |---|---|
-| axis or bounding X point within a barycentric distance of a cell edge or vertex | \(10^{-9}\) |
 | sample point or ray/segment crossing on a cell edge | \(10^{-9}\) |
 | two X points or two limiter points, or a limiter and an X point, bounding together | \(10^{-9}\lvert\psi_a-\psi_b\rvert\) |
-| degenerate critical point, \(\lvert\det H\rvert<10^{-6}\lVert H\rVert_F^2/2\) | |
+| degenerate critical point of the fit, \(\lvert\det H\rvert<10^{-6}\lVert H\rVert_F^2/2\) | |
+| bounding limiter point on a mesh vertex (#742) | \(10^{-9}\) |
 | ray grazing the level or through the saddle, \(\lvert d\cdot\nabla\psi_h\rvert t^*<10^{-6}\lvert\psi_a-\psi_b\rvert\) | |
 | nonzero edge source with the boundary on the separatrix, where \(\oint dl/\lvert\nabla\psi\rvert\) diverges, or on a cell face | |
 
 A singular \(J\) or Schur block gives code 3; a branch jump (the axis or X
 point moving more than the search radius from its hint during Newton) gives
-code 2. The critical points are those of the cell polynomial, so X-point mode
-on a mesh whose chain passes through the X point, as after a refit onto the
-separatrix, gives code 4 until smooth critical points replace them. They
-also make the residual continuous: where the selected axis or X-point cell
-switches, \(\psi_a\) and \(\psi_b\) jump, and a cold Newton can stall there.
-The FreeGS parity through the operation therefore follows with them; the
-solver-level FreeGS comparison stays. Concurrent
+code 2. When a limiter point crosses the separatrix at fixed currents and law
+amplitudes, \(\psi_b\) and with it the normalised law change everywhere, so
+the limited solution need not lie near the diverted one; Newton may then end
+with code 2. Concurrent
 calls from several threads are safe: the BEM cache, option reading and timers
 are guarded, and each call owns its mesh, system and factor.
 

@@ -12,8 +12,20 @@ milca_test_labels(equilibrium_gs_solovev_operation fast CLASSES equilibrium
 add_executable(test_gs_free_operation test/test_gs_free_operation.f90)
 target_link_libraries(test_gs_free_operation PRIVATE milca_gs_cf_test)
 foreach(group derivatives events references threads convergence)
+    set(arguments ${group})
+    # The diverted fixture uses the FreeGS coil table of the source tree.
+    if(group STREQUAL "derivatives" OR group STREQUAL "events")
+        list(APPEND arguments ${CMAKE_CURRENT_SOURCE_DIR}/benchmarks/freegs/coils.dat)
+    endif()
+    # The FreeGS 0.8.2 amplitude solve through the operation, with the
+    # reference data of benchmarks/freegs/generate_reference.py.
+    if(group STREQUAL "references" AND MILCA_DATA_DIR
+            AND EXISTS "${MILCA_DATA_DIR}/benchmarks/freegs/reference.dat")
+        list(APPEND arguments ${MILCA_DATA_DIR}/benchmarks/freegs
+            ${CMAKE_CURRENT_SOURCE_DIR}/benchmarks/freegs/coils.dat)
+    endif()
     add_test(NAME equilibrium_gs_free_operation_${group}
-        COMMAND test_gs_free_operation ${group})
+        COMMAND test_gs_free_operation ${arguments})
     set_tests_properties(equilibrium_gs_free_operation_${group} PROPERTIES
         TIMEOUT 3600 ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1"
         PROCESSORS 4)

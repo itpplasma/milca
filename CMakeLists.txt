@@ -3390,7 +3390,8 @@ set_tests_properties(grad_shafranov_curved_convergence
     grad_shafranov_shaped_solver_work PROPERTIES
     TIMEOUT 300 ENVIRONMENT "OMP_NUM_THREADS=1;OPENBLAS_NUM_THREADS=1")
 target_sources(milca_equilibrium PRIVATE src/equilibrium/gs_readback.f90
-    src/equilibrium/gs_axis_recovery.f90 src/equilibrium/gs_field_readback.f90
+    src/equilibrium/gs_axis_recovery.f90 src/equilibrium/gs_critical_fit.f90
+    src/equilibrium/gs_field_readback.f90
     src/equilibrium/gs_ampere_loop.f90)
 add_executable(test_gs_curved_readback test/test_gs_curved_readback.f90)
 target_link_libraries(test_gs_curved_readback PRIVATE milca)
