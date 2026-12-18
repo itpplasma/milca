@@ -329,6 +329,15 @@ contains
             end do
         end do
         node_err = node_err/scale
+        ! A node on the R edge can come back from (R cos phi, R sin phi) one
+        ! ulp outside the grid, as on glibc for nfp = 3, plane 22. It must still
+        ! evaluate, while a point a micrometre outside must not.
+        x(:, 1) = [nearest(grid%rmin, -1.0_dp), 0.0_dp, grid%zmin + 7*step(3)]
+        call field%field(x(:, 1:1), b(:, 1:1), st)
+        if (st /= 0) error stop 'spline: field one ulp outside the R edge'
+        x(:, 1) = [grid%rmin - 1.0e-6_dp, 0.0_dp, grid%zmin + 7*step(3)]
+        call field%field(x(:, 1:1), b(:, 1:1), st)
+        if (st == 0) error stop 'spline: field outside the R edge'
         do pass = 1, 2
             field%local = pass == 2
             jump(pass) = 0
