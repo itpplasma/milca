@@ -15,8 +15,10 @@
 !!     (fast-ion density n0 c3 exp(-(c2/c1) tanh((sqrt(s) - c0)/c2)), flat T)
 !!   number of surfaces, s_lo, s_hi (Gauss-Legendre), n_cheb
 !!   mb_min mb_max u_max tol
-!!   optionally: n_lambda n_u [local], for finite orbit width (milca_fow_drive),
-!!     local = 1 dropping the energy dependence of the radial label of F:
+!!   optionally: n_lambda n_u [local [flr [n_gyro]]], for finite orbit width
+!!     (milca_fow_drive), local = 1 dropping the energy dependence of the
+!!     radial label of F, flr = 0 (none), 1 (J0 factor) or 2 (ring average on
+!!     n_gyro points, default 16) for the finite Larmor radius:
 !!     surfaces are then the crossings s0 at the minimum of B, lambda0 on
 !!     n_lambda Gauss-Legendre points, resonances bracketed on n_u speeds up to
 !!     u_max v_th for the harmonics l = mb_min..mb_max (Omega_tE = 0)
@@ -67,7 +69,7 @@ end module tae_drive_adapters
 program tae_drive
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use tae_drive_adapters
-    use milca_fow_drive, only: fow_power_surface, FOW_OK
+    use milca_fow_drive, only: fow_power_surface, FOW_OK, FOW_FLR_NONE
     use milca_boozer_file, only: boozer_file_t, load_boozer_file, BOOZER_OK
     use milca_alfven_continuum, only: ALFVEN_OK, mu0
     use milca_alfven_global
@@ -85,7 +87,7 @@ program tae_drive
     complex(dp), allocatable :: x(:, :), f(:), f_s(:)
     integer, allocatable :: m(:), n(:), mb(:)
     integer :: unit, ntheta, nphi, nel, order, nh, j, k, st, ns, n_cheb, mb_min, mb_max, &
-        n_tor, nfail, n_lambda, n_u, ios, local
+        n_tor, nfail, n_lambda, n_u, ios, local, opt(5)
     character(256) :: line
     logical :: fow
     type(global_mode_t), target :: gmode
@@ -106,15 +108,17 @@ program tae_drive
     read (unit, *) mb_min, mb_max, u_max, tol
     read (unit, '(a)', iostat=ios) line
     fow = .false.
-    local = 0
+    ! n_lambda n_u local flr n_gyro; the slash keeps the defaults of absent ones.
+    opt = [-1, -1, 0, FOW_FLR_NONE, 16]
     if (ios == 0) then
-        read (line, *, iostat=ios) n_lambda, n_u, local
-        if (ios /= 0) then
-            local = 0
-            read (line, *, iostat=ios) n_lambda, n_u
-        end if
+        read (line, *, iostat=ios) opt(1:2)
+        line = trim(line)//' /'
+        if (ios == 0) read (line, *, iostat=ios) opt
         fow = ios == 0
     end if
+    n_lambda = opt(1)
+    n_u = opt(2)
+    local = opt(3)
     close (unit)
     if (fow .and. omega_te /= 0) error stop 'finite orbit width needs Omega_tE = 0'
 
@@ -155,7 +159,7 @@ program tae_drive
         !$omp parallel do schedule(dynamic, 1) private(j, st) reduction(+:nfail)
         do j = 1, ns
             call fow_power_surface(bf, gmode, fast, sg(j), n_lambda, mb, n_u, u_max, &
-                dpds(:, j), st, local=local == 1)
+                dpds(:, j), st, local=local == 1, flr=opt(4), n_gyro=opt(5))
             if (st /= FOW_OK) nfail = nfail + 1
         end do
         !$omp end parallel do
