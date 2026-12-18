@@ -19,7 +19,8 @@
 !!     width (milca_fow_drive), local = 1 dropping the energy dependence of the
 !!     radial label of F, flr = 0 (none), 1 (J0 factor) or 2 (ring average on
 !!     n_gyro points, default 16) for the finite Larmor radius, label = 0 (the
-!!     crossing s0, default) or 1 (the time average of s on the orbit) for F:
+!!     crossing s0, default), 1 (the time average of s on the orbit) or 2 (F0 of
+!!     the guiding-centre position, its relaxation term dropped) for F:
 !!     surfaces are then the crossings s0 at the minimum of B, lambda0 on
 !!     n_lambda Gauss-Legendre points, resonances bracketed on n_u speeds up to
 !!     u_max v_th for the harmonics l = mb_min..mb_max (Omega_tE = 0)
