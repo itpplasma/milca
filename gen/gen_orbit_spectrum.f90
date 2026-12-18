@@ -5,7 +5,7 @@ program gen_orbit_spectrum
     implicit none
     type(leaf_writer_t) :: writer
     type(expr_t) :: eta, b, b_s, g, i, g_s, i_s, iota, iota_s, psi_prime, q, q_s, h_theta
-    type(expr_t) :: b_t, d
+    type(expr_t) :: b_t, b_p, d
     type(expr_t) :: rho, mass, charge, mu, h_rho, h_coef, d_orbit
     type(expr_t) :: r, rs, rt, rp, zs, zt, zp, ps, pt, pp, jac, gs_norm, b_norm
     type(expr_t) :: es(3), et(3), ep(3), gs(3), gt(3), gp(3), bv(3), e1(3), e2(3)
@@ -51,6 +51,19 @@ program gen_orbit_spectrum
         [-(2 - eta*b)*g*b_t/(b*psi_prime*d), &
         ((2 - eta*b)*g*b_s/b - 2*(1 - eta*b)*g_s)/(psi_prime*d), &
         (2*(1 - eta*b)*i_s - (2 - eta*b)*i*b_s/b)/(psi_prime*d)])
+    ! Thin orbits on a 3D Boozer surface (milca_orbit_wells), per unit speed
+    ! and per unit m v^2/(2 Z e) for the radial drift (White-Chance at rho -> 0,
+    ! dH/dx = (2 - eta B) (dB/dx)/B):
+    !   theta_dot/v = h_theta sqrt(1 - eta B),  h_theta = iota B/(G + iota I),
+    !   s_dot = -(G dH/dtheta - I dH/dphi_B)/(psi' D),  D = G + iota I,
+    ! and the element of J/(m v) = oint v_par dl/v, dl = dtheta/h_theta.
+    b_p = sym('b_p')
+    call writer%emit('orbit_wells_rates', ['eta      ', 'b        ', 'b_t      ', &
+        'b_p      ', 'g        ', 'i        ', 'iota     ', 'psi_prime'], &
+        ['theta_rate', 's_rate    ', 'action    '], &
+        [h_theta*sqrt(1 - eta*b), &
+        -(2 - eta*b)*(g*b_t - i*b_p)/(b*psi_prime*d), &
+        sqrt(1 - eta*b)/h_theta])
     ! Finite-width guiding-centre orbit at fixed (H, mu, P_zeta) (White-Chance,
     ! milca_boozer_orbit), rho = m v_par/(Z e B) from P_zeta, per unit charge
     ! H = Z e rho^2 B^2/(2 m) + mu B/(Z e), ' = d/dpsi = (1/psi') d/ds:
