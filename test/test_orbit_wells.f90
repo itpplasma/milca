@@ -1,0 +1,146 @@
+!> Wells of thin trapped orbits on 3D Boozer surfaces (milca_orbit_wells):
+!! - axisymmetric B = B0 (1 - eps cos theta): one well per period, zero
+!!   bounce-averaged radial drift, and the deeply trapped limit
+!!   v tau = 2 pi ((G + iota I)/(iota B_min)) sqrt(2/(eta B0 eps));
+!! - quasi-helical B = B0 (1 - eps cos(theta - N phi)): zero radial drift;
+!! - generic 3D B: the bounce-averaged radial drift equals the derivative of
+!!   the second invariant across field lines,
+!!   <s_dot> tau = (1/(Z e psi')) dJ/dalpha, B = psi' grad s x grad alpha,
+!!   alpha = theta - iota phi_B (Northrop), i.e. drift_hat =
+!!   -(2 q/psi') d action_hat/d phi0 on phi_B = phi0 + q theta.
+program test_orbit_wells
+    use, intrinsic :: iso_fortran_env, only: dp => real64
+    use milca_boozer_file, only: boozer_surface_t
+    use milca_orbit_wells
+    implicit none
+    real(dp), parameter :: pi = 4*atan(1.0_dp)
+    real(dp), parameter :: b0 = 2.0_dp, g0 = 6.0_dp, i0 = 0.1_dp, iota0 = 0.37_dp, &
+        psip = 0.25_dp
+    integer :: failures = 0
+
+    call axisymmetric()
+    call quasi_helical()
+    call invariant_identity()
+    if (failures > 0) error stop 'FAIL'
+    print '(a)', 'All tests passed!'
+contains
+
+    subroutine axisymmetric()
+        type(boozer_surface_t) :: surf
+        type(well_t), allocatable :: wells(:)
+        real(dp) :: eps, eta, expect
+        integer :: k
+        eps = 0.1_dp
+        call surface(surf, [0, 1], [0, 0], [b0, -b0*eps])
+        ! Deeply trapped: eta B_min = 1 + 1e-6 below the bottom.
+        eta = (1 - 1e-6_dp)/(b0*(1 - eps))
+        call orbit_wells_find(surf, 0.3_dp, eta, -pi, 3*pi, 256, wells)
+        call check(size(wells) == 2, 'wells about theta = 0 and 2 pi')
+        if (size(wells) < 1) return
+        call orbit_well_integrals(surf, 0.3_dp, eta, 64, wells(1))
+        expect = 2*pi*(g0 + iota0*i0)/(iota0*b0*(1 - eps))*sqrt(2/(eta*b0*eps))
+        print '(a,2es16.8)', 'axisymmetric deeply trapped v tau, limit', wells(1)%tau_hat, expect
+        call check(abs(wells(1)%tau_hat/expect - 1) < 1e-4_dp, 'deeply trapped bounce time')
+        eta = 0.9_dp/(b0*(1 - eps)) + 0.08_dp/b0
+        call orbit_wells_find(surf, 0.3_dp, eta, -pi, 3*pi, 256, wells)
+        do k = 1, size(wells)
+            call orbit_well_integrals(surf, 0.3_dp, eta, 64, wells(k))
+            print '(a,es12.4)', 'axisymmetric radial drift', wells(k)%drift_hat
+            call check(abs(wells(k)%drift_hat) < 1e-10_dp*wells(k)%tau_hat/psip, &
+                'axisymmetric radial drift vanishes')
+        end do
+    end subroutine axisymmetric
+
+    subroutine quasi_helical()
+        type(boozer_surface_t) :: surf
+        type(well_t), allocatable :: wells(:)
+        real(dp) :: eta
+        integer :: k
+        call surface(surf, [0, 1], [0, 4], [b0, -0.08_dp*b0])
+        eta = 1/(b0*1.02_dp)
+        call orbit_wells_find(surf, 0.7_dp, eta, 0.0_dp, 4*pi, 256, wells)
+        call check(size(wells) >= 1, 'quasi-helical wells')
+        do k = 1, size(wells)
+            call orbit_well_integrals(surf, 0.7_dp, eta, 64, wells(k))
+            print '(a,es12.4)', 'quasi-helical radial drift', wells(k)%drift_hat
+            call check(abs(wells(k)%drift_hat) < 1e-10_dp*wells(k)%tau_hat/psip, &
+                'quasi-helical radial drift vanishes')
+        end do
+    end subroutine quasi_helical
+
+    subroutine invariant_identity()
+        type(boozer_surface_t) :: surf
+        type(well_t), allocatable :: w0(:), wp(:), wm(:)
+        type(well_t) :: a, b
+        real(dp) :: eta, phi0, d, didphi, rel
+        integer :: k, nchecked
+        ! Tokamak ripple plus a helical and a mirror term: several wells per
+        ! poloidal turn, none symmetric.
+        call surface(surf, [0, 1, 1, 0, 2], [0, 0, 5, 5, 5], &
+            b0*[1.0_dp, -0.1_dp, 0.03_dp, 0.02_dp, 0.01_dp])
+        eta = 1/(b0*1.05_dp)
+        phi0 = 0.4_dp
+        d = 1e-4_dp
+        call orbit_wells_find(surf, phi0, eta, 0.0_dp, 8*pi, 512, w0)
+        call orbit_wells_find(surf, phi0 + d, eta, 0.0_dp, 8*pi, 512, wp)
+        call orbit_wells_find(surf, phi0 - d, eta, 0.0_dp, 8*pi, 512, wm)
+        call check(size(w0) >= 3, 'several wells on the generic line')
+        nchecked = 0
+        do k = 1, size(w0)
+            call orbit_well_integrals(surf, phi0, eta, 512, w0(k))
+            if (.not. (match(w0(k), wp, a) .and. match(w0(k), wm, b))) cycle
+            call orbit_well_integrals(surf, phi0 + d, eta, 512, a)
+            call orbit_well_integrals(surf, phi0 - d, eta, 512, b)
+            didphi = (a%action_hat - b%action_hat)/(2*d)
+            rel = abs(w0(k)%drift_hat + 2/(iota0*psip)*didphi) &
+                /max(abs(w0(k)%drift_hat), 1e-30_dp)
+            print '(a,3es14.6)', 'drift_hat, -(2 q/psi'') dJ/dphi0, rel', w0(k)%drift_hat, &
+                -2/(iota0*psip)*didphi, rel
+            call check(rel < 1e-5_dp, 'bounce-averaged radial drift equals dJ/dalpha')
+            nchecked = nchecked + 1
+        end do
+        call check(nchecked >= 3, 'identity checked on several wells')
+    end subroutine invariant_identity
+
+    !> The well of ws whose turning points lie within 0.01 of w's.
+    logical function match(w, ws, found)
+        type(well_t), intent(in) :: w, ws(:)
+        type(well_t), intent(out) :: found
+        integer :: k
+        match = .false.
+        do k = 1, size(ws)
+            if (abs(ws(k)%theta_a - w%theta_a) < 1e-2_dp .and. &
+                abs(ws(k)%theta_b - w%theta_b) < 1e-2_dp) then
+                found = ws(k); match = .true.; return
+            end if
+        end do
+    end function match
+
+    !> A surface whose |B| has the cosine harmonics bmn of (m, n) and the flux
+    !> functions above; geometry is not needed for the wells.
+    subroutine surface(surf, m, n, bmn)
+        type(boozer_surface_t), intent(out) :: surf
+        integer, intent(in) :: m(:), n(:)
+        real(dp), intent(in) :: bmn(:)
+        integer :: k
+        k = size(m)
+        surf%s = 0.5_dp; surf%iota = iota0; surf%g_cov = g0; surf%i_cov = i0
+        surf%psi_prime = psip; surf%nper = 1; surf%chart = 1
+        surf%m = m; surf%n = n; surf%bmn = bmn
+        allocate (surf%rmn(k), surf%zmn(k), surf%vmn(k), surf%rmn_s(k), surf%zmn_s(k), &
+            surf%vmn_s(k), surf%bmn_s(k), surf%rma(k), surf%zma(k), surf%vma(k), &
+            surf%bma(k), surf%rma_s(k), surf%zma_s(k), surf%vma_s(k), surf%bma_s(k))
+        surf%rmn = 0; surf%zmn = 0; surf%vmn = 0; surf%rmn_s = 0; surf%zmn_s = 0
+        surf%vmn_s = 0; surf%bmn_s = 0; surf%rma = 0; surf%zma = 0; surf%vma = 0
+        surf%bma = 0; surf%rma_s = 0; surf%zma_s = 0; surf%vma_s = 0; surf%bma_s = 0
+    end subroutine surface
+
+    subroutine check(ok, what)
+        logical, intent(in) :: ok
+        character(*), intent(in) :: what
+        if (.not. ok) then
+            print '(2a)', 'FAIL: ', what
+            failures = failures + 1
+        end if
+    end subroutine check
+end program test_orbit_wells
