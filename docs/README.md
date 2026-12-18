@@ -82,6 +82,7 @@ status. User documentation: <https://itpplasma.github.io/milca/>.
   [response calibration and qualification](response-qualification.md)
 - [Drift kinetics: neoclassical transport and NTV](drift-kinetics.md)
 - [Drift-wave turbulence: spectra and transport coefficients](drift-turbulence.md)
+- [Gyrofluid layer response at one rational surface](layer-gyrofluid.md)
 
 ## Microscopic classical and quantum references
 

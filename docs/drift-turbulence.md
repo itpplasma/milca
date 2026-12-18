@@ -239,7 +239,8 @@ perturbation of \(A\). Step 2b is a three-dimensional local slab with
 shear-periodic boundaries. Both reuse the equations and ledger above and need
 a non-periodic radial discretisation with its own conservation proof. The
 homogeneous step and the sheared slab use cold ions until the gyrofluid ions
-are added.
+are added. The layer-response model on this geometry, with gyrofluid
+ions and electrons, is specified in [layer-gyrofluid.md](layer-gyrofluid.md).
 
 ## Stage DA: time integration
 
