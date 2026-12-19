@@ -4,7 +4,7 @@ target_sources(milca_continuum PRIVATE src/generated/milca_drift_fluid_leaves.f9
     src/continuum/hasegawa_wakatani.f90 src/continuum/turbulence_statistics.f90
     src/continuum/drift_alfven.f90)
 set_source_files_properties(src/generated/milca_drift_fluid_leaves.f90
-    PROPERTIES COMPILE_OPTIONS "-Wno-unused-dummy-argument")
+    PROPERTIES COMPILE_OPTIONS "$<$<Fortran_COMPILER_ID:GNU>:-Wno-unused-dummy-argument>")
 if(MILCA_FORTSYM_BUILD)
     add_executable(gen_drift_fluid gen/gen_drift_fluid.f90)
     target_link_libraries(gen_drift_fluid PRIVATE milca_gen_support)

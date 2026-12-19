@@ -1,7 +1,7 @@
 # Global ideal-MHD stability (docs/stability.md, P1e): pointwise delta-W leaves.
 target_sources(milca_mhd PRIVATE src/generated/milca_ideal_dw_leaves.f90)
 set_source_files_properties(src/generated/milca_ideal_dw_leaves.f90 PROPERTIES
-    COMPILE_OPTIONS "-Wno-unused-dummy-argument")
+    COMPILE_OPTIONS "$<$<Fortran_COMPILER_ID:GNU>:-Wno-unused-dummy-argument>")
 if(TARGET milca_gen_support)
     add_executable(gen_ideal_dw gen/gen_ideal_dw.f90)
     target_link_libraries(gen_ideal_dw PRIVATE milca_gen_support)
@@ -33,7 +33,7 @@ set_tests_properties(ideal_cylinder_uniform ideal_cylinder_kink ideal_cylinder_l
     ENVIRONMENT "OMP_NUM_THREADS=2;OPENBLAS_NUM_THREADS=1")
 target_sources(milca_mhd PRIVATE src/generated/milca_ideal_flux_leaves.f90)
 set_source_files_properties(src/generated/milca_ideal_flux_leaves.f90 PROPERTIES
-    COMPILE_OPTIONS "-Wno-unused-dummy-argument")
+    COMPILE_OPTIONS "$<$<Fortran_COMPILER_ID:GNU>:-Wno-unused-dummy-argument>")
 if(TARGET milca_gen_support)
     add_executable(gen_ideal_flux gen/gen_ideal_flux.f90)
     target_link_libraries(gen_ideal_flux PRIVATE milca_gen_support)
