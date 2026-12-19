@@ -6,7 +6,8 @@
 !!   wout path
 !!   r0 [m] (declared major radius) mass density [kg/m^3] adiabatic index
 !!   radial elements, degree, optionally rho_in (radial edges uniform in rho on
-!!     [rho_in, 1]; rho_in > 0 is a rigid conducting core)
+!!     [rho_in, 1]; rho_in > 0 is a rigid conducting core) and aligned (1: the
+!!     tangential unknowns mu, eta of xi = mu B + eta B x grad rho/B^2)
 !!   n, m_min, m_max, optionally k_min k_max: the harmonics m_min..m_max of
 !!     every n + k nfp, k = k_min..k_max (one toroidal family, phase
 !!     e^{i(m theta + n zeta)}); without k only n
@@ -63,7 +64,7 @@ program ideal_alfven_vmec
     complex(dp), allocatable :: start(:), vectors(:, :), omega2(:)
     integer, allocatable :: m(:), n(:), order(:)
     integer :: unit, ne, degree, n_tor, m_min, m_max, ntheta, nzeta, nev, ok, j, k, q, top(3), straight
-    integer :: k_side(2), bz_mmax, bz_kmax
+    integer :: k_side(2), bz_mmax, bz_kmax, aligned
     type(sfl_flux_t), target :: boozer
     class(flux_equilibrium_t), pointer :: chart
     type(vmec_flux_t), target :: eq_t
@@ -76,8 +77,13 @@ program ideal_alfven_vmec
     read (unit, *) r0, rho_mass, gam
     read (unit, '(a)') line
     rho_in = 0
-    read (line, *, iostat=ok) ne, degree, rho_in
-    if (ok /= 0) read (line, *) ne, degree
+    aligned = 0
+    read (line, *, iostat=ok) ne, degree, rho_in, aligned
+    if (ok /= 0) then
+        aligned = 0
+        read (line, *, iostat=ok) ne, degree, rho_in
+        if (ok /= 0) read (line, *) ne, degree
+    end if
     read (unit, '(a)') line
     read (line, *, iostat=ok) n_tor, m_min, m_max, k_side
     if (ok /= 0) then
@@ -122,7 +128,8 @@ program ideal_alfven_vmec
     n = [((n_tor + k*eq%state%nfp, j=m_min, m_max), k=k_side(1), k_side(2))]
     edges = [(rho_in + (1 - rho_in)*real(j, dp)/ne, j=0, ne)]
     edges(ne + 1) = 1
-    call flux_space_init(space, edges, degree, m, n, eq%state%nfp, ntheta, nzeta, ok)
+    call flux_space_init(space, edges, degree, m, n, eq%state%nfp, ntheta, nzeta, ok, &
+        aligned == 1)
     if (ok /= 0) error stop 'space'
     call flux_assemble(space, chart, gam, 1.0_dp, stiffness, mass, status)
     if (status%code /= FORTSPARSE_OK) error stop 'assembly'
@@ -161,7 +168,7 @@ program ideal_alfven_vmec
         end if
     end do
     if (export) then
-        if (straight /= 0) error stop 'export needs the VMEC angle (straight = 0)'
+        if (straight /= 0 .or. aligned == 1) error stop 'export needs the VMEC angle and densities'
         j = minloc(abs(sqrt(max(real(omega2), 0.0_dp)*scale)/(2*pi*1e3_dp) - f_export), 1)
         call write_table(vectors(:, j), sqrt(max(real(omega2(j)), 0.0_dp)*scale))
         ! Intuitive delta W terms (bending, compression, sound, current, curvature).
