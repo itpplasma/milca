@@ -332,6 +332,89 @@ ideal model and parity with VMEC 35 %, NN2 and island benchmarks 20 %,
 stability and reconstruction interfaces 10 %. Until P3 the ideal share goes
 to P0–P2.
 
+## Equilibrium without nested surfaces (P1i)
+
+Roadmap item P1i: MHD equilibria with islands, stochastic regions, X-lines
+and open field lines, fixed and free boundary, in at most the time of the
+fastest open-source comparator at the same accuracy. NN2 is the equilibrium
+with an anisotropic heat-transport closure, χ∥/χ⊥ the ratio of parallel to
+perpendicular conductivity.
+
+**Approaches.** Each row lists a published approach with its origin and what
+MILCA takes from it.
+
+| Approach | Origin | Strength | Weakness | MILCA |
+|---|---|---|---|---|
+| Picard iteration: pressure constant along field lines, current from p, B from Ampère | PIES [S1, S2, S3] | no surfaces assumed; island and stochastic pressure flattening | slow fixed-point convergence; field-line integration per iterate | the field-line closure as the χ∥/χ⊥ → ∞ limit of NN2, solved by Newton |
+| Time relaxation on a Cartesian grid, pressure along lines, then resistive MHD | HINT [S4] | no coordinates, open field lines | relaxation time sets cost; no exact steady residual | rejected as solver; kept as published comparator |
+| Energy minimisation with a resistive-like perturbation in flux coordinates of a nested seed | SIESTA [S5, S6] | fast from a VMEC-like seed, island opening | seed coordinates limit how far it can depart from nesting | the nested map of P3 as seed and preconditioner, never as the coordinate system of the solution |
+| Stepped pressure (multi-region relaxed MHD, MRxMHD): Beltrami volumes between ideal interfaces | SPEC [S7, S8], SPECTRE [S11] | exact ideal and relaxed limits, free boundary | interfaces must exist (KAM surfaces); non-existence far from symmetry [S10] | MRxMHD lane with Beltrami volumes and the map lane's interfaces |
+| Ideal current sheets at rational surfaces | Loizu et al. [S9] | exact ideal limit with islands suppressed | singular currents need adapted spaces | current-sheet lane with duplicated interface nodes |
+| Anisotropic transport closure, χ∥/χ⊥ finite | resistive equilibria [S12] | physical island width, smooth in parameters | stiff at large χ∥/χ⊥ | NN2 with field-aligned (flux-coordinate independent, FCI) discretisation and the anisotropy estimator |
+
+**MILCA design.** These approaches become regions of one state:
+
+- the nested map where good surfaces exist;
+- Beltrami or MRxMHD volumes where the plasma is relaxed;
+- NN2 in islands and stochastic layers;
+- vacuum or a boundary-integral exterior outside.
+
+The coupling and solver are shared:
+
+- interface conditions come from the variation of the shared interface
+  (plan step P4 above);
+- one Newton residual with its exact Jacobian replaces Picard and relaxation;
+- the implicit-function adjoint of the converged state gives the derivatives
+  that reconstruction and optimisation need (D1);
+- the 3D operator is applied matrix-free by sum factorisation on the GPU and
+  preconditioned by the auxiliary-space Maxwell solver (AMS);
+- axisymmetric and helical cases are compile-time reductions of the same
+  kernels.
+
+The 3D map states that P1e, P1h, P1j and P1k consume come from here and from
+P1b, not from VMEC. VMEC and Boozer files enter only as matched inputs for
+codes that need them.
+
+**Ladder.** Small first, each rung only after the previous rung has passed:
+
+1. Slab current sheet and island against the analytic oracles.
+2. Cylinder with a single helicity.
+3. Tokamak with a resonant magnetic perturbation (current-sheet stages 3 to 5
+   of the P1b open work in the [roadmap](../ROADMAP.md)).
+4. Classical stellarator with 1/2 and 3/5 islands (E6, E7).
+5. Tokamak with iota through zero (E12, after E7 and E11).
+6. Free boundary (E8).
+7. LHD and CFQS stochastic edge (E9).
+8. Machine resolution (E10).
+
+The gates are those of the P1b procedure (E6 to E10, E12) and of the lanes
+([non-nested](equilibrium-nonnested.md), [NN2](equilibrium-nonnested-nn2.md),
+[MRxMHD](equilibrium-mrxmhd.md), [current sheet](current-sheet-equilibrium.md),
+[islands](island-equilibrium.md)).
+
+**Comparators.**
+- Open source, run by us: SPEC (MIT), SPECTRE (licence to confirm)
+  and SIESTA (MIT).
+- Published results only: HINT and PIES.
+
+Timing is setup-inclusive wall time on the group's Apple M3 Ultra and on one
+sCluster GPU node.
+
+Sources:
+
+- S1. A. Reiman and H. Greenside, Comput. Phys. Commun. (1986), doi:10.1016/0010-4655(86)90059-7.
+- S2. A. Reiman and H. Greenside, J. Comput. Phys. (1990), doi:10.1016/0021-9991(90)90257-2.
+- S3. M. Drevlak, D. Monticello and A. Reiman, Nucl. Fusion (2005), doi:10.1088/0029-5515/45/7/022.
+- S4. Y. Suzuki et al., Nucl. Fusion (2006), doi:10.1088/0029-5515/46/11/L01.
+- S5. S. P. Hirshman, R. Sanchez and C. R. Cook, Phys. Plasmas (2011), doi:10.1063/1.3597155.
+- S6. S. P. Hirshman et al., J. Plasma Phys. (2016), doi:10.1017/S0022377816000143.
+- S7. S. R. Hudson et al., Phys. Plasmas (2012), doi:10.1063/1.4765691.
+- S8. S. R. Hudson et al., Plasma Phys. Control. Fusion (2020), doi:10.1088/1361-6587/ab9a61.
+- S9. J. Loizu et al., Phys. Plasmas (2015), doi:10.1063/1.4906888.
+- S10. Z. S. Qu et al., Plasma Phys. Control. Fusion (2021), doi:10.1088/1361-6587/ac2afc.
+- S11. A. Balkovic, J. Loizu and L. Lanti, arXiv:2607.27135 (2026).
+- S12. Y. Zhang, C. Zhu and C. C. Hegna, Comput. Phys. Commun. (2026), doi:10.1016/j.cpc.2025.109961.
+
 ## Equilibrium certificate
 
 A force-balance residual of zero holds at minima and at saddles of the
