@@ -5,11 +5,16 @@
 !! Usage: ideal_alfven_vmec INPUT, with INPUT
 !!   wout path
 !!   r0 [m] (declared major radius) mass density [kg/m^3] adiabatic index
-!!   radial elements, degree (radial edges uniform in rho)
-!!   n, m_min, m_max (one toroidal family, phase e^{i(m theta + n zeta)})
+!!   radial elements, degree, optionally rho_in (radial edges uniform in rho on
+!!     [rho_in, 1]; rho_in > 0 is a rigid conducting core)
+!!   n, m_min, m_max, optionally k_min k_max: the harmonics m_min..m_max of
+!!     every n + k nfp, k = k_min..k_max (one toroidal family, phase
+!!     e^{i(m theta + n zeta)}); without k only n
 !!   ntheta nzeta
 !!   target frequency [kHz], number of eigenvalues
-!!   optionally: straight (1: the straight-field-line angle theta + lambda, else
+!!   optionally: straight (1: the straight-field-line angle theta + lambda,
+!!     2 mmax kmax: Boozer angles from milca_flux_sfl with generating-function
+!!     harmonics m <= mmax, |n| <= kmax nfp; else
 !!     the VMEC angle)
 !!   optionally, to export one mode as the potential of milca_alfven_global
 !!   (docs/alfven.md, full ideal-MHD mode):
@@ -36,6 +41,8 @@ program ideal_alfven_vmec
     use milca_boozer_file, only: boozer_file_t, boozer_surface_t, boozer_frame_t, &
         load_boozer_file, boozer_surface, boozer_frame, BOOZER_OK
     use milca_ideal_flux_vmec, only: vmec_flux_t, vmec_flux_read
+    use milca_flux_sfl, only: sfl_flux_t, sfl_flux_init, SFL_BOOZER
+    use milca_flux_chart, only: flux_equilibrium_t
     use milca_s0_spectrum, only: s0_pencil_t, s0_report_t, s0_prepare, s0_solve
     implicit none
     real(dp), parameter :: pi = 4*atan(1.0_dp), mu0 = 4e-7_dp*pi
@@ -51,23 +58,42 @@ program ideal_alfven_vmec
     type(s0_pencil_t) :: pencil
     type(s0_report_t) :: report
     type(eigen_options_t) :: options
-    real(dp) :: r0, rho_mass, gam, f_target, lambda_t, scale
+    real(dp) :: r0, rho_mass, gam, f_target, lambda_t, scale, rho_in
     real(dp), allocatable :: edges(:), residuals(:), share(:), peak(:)
     complex(dp), allocatable :: start(:), vectors(:, :), omega2(:)
     integer, allocatable :: m(:), n(:), order(:)
     integer :: unit, ne, degree, n_tor, m_min, m_max, ntheta, nzeta, nev, ok, j, k, q, top(3), straight
+    integer :: k_side(2), bz_mmax, bz_kmax
+    type(sfl_flux_t), target :: boozer
+    class(flux_equilibrium_t), pointer :: chart
+    type(vmec_flux_t), target :: eq_t
+    character(256) :: line
 
     if (command_argument_count() /= 1) error stop 'usage: ideal_alfven_vmec INPUT'
     call get_command_argument(1, path)
     open (newunit=unit, file=trim(path), status='old', action='read')
     read (unit, '(a)') wout
     read (unit, *) r0, rho_mass, gam
-    read (unit, *) ne, degree
-    read (unit, *) n_tor, m_min, m_max
+    read (unit, '(a)') line
+    rho_in = 0
+    read (line, *, iostat=ok) ne, degree, rho_in
+    if (ok /= 0) read (line, *) ne, degree
+    read (unit, '(a)') line
+    read (line, *, iostat=ok) n_tor, m_min, m_max, k_side
+    if (ok /= 0) then
+        read (line, *) n_tor, m_min, m_max
+        k_side = 0
+    end if
     read (unit, *) ntheta, nzeta
     read (unit, *) f_target, nev
-    read (unit, *, iostat=ok) straight
+    read (unit, '(a)', iostat=ok) line
+    if (ok == 0) read (line, *, iostat=ok) straight
     if (ok /= 0) straight = 0
+    bz_mmax = 24; bz_kmax = 8
+    if (straight == 2) then
+        read (line, *, iostat=ok) straight, bz_mmax, bz_kmax
+        ok = 0
+    end if
     export = .false.
     if (ok == 0) then
         read (unit, '(a)', iostat=ok) bc_path
@@ -84,13 +110,21 @@ program ideal_alfven_vmec
         error stop 'wout file'
     end if
     eq%straight = straight == 1
-    m = [(j, j=m_min, m_max)]
-    allocate (n(size(m)))
-    n = n_tor
-    edges = [(real(j, dp)/ne, j=0, ne)]
+    eq_t = eq
+    chart => eq_t
+    if (straight == 2) then
+        call sfl_flux_init(boozer, eq, SFL_BOOZER, eq%state%nfp, 65, bz_mmax, bz_kmax, &
+            4*bz_mmax + 8, 4*bz_kmax + 8, ok)
+        if (ok /= 0) error stop 'Boozer chart'
+        chart => boozer
+    end if
+    m = [((j, j=m_min, m_max), k=k_side(1), k_side(2))]
+    n = [((n_tor + k*eq%state%nfp, j=m_min, m_max), k=k_side(1), k_side(2))]
+    edges = [(rho_in + (1 - rho_in)*real(j, dp)/ne, j=0, ne)]
+    edges(ne + 1) = 1
     call flux_space_init(space, edges, degree, m, n, eq%state%nfp, ntheta, nzeta, ok)
     if (ok /= 0) error stop 'space'
-    call flux_assemble(space, eq, gam, 1.0_dp, stiffness, mass, status)
+    call flux_assemble(space, chart, gam, 1.0_dp, stiffness, mass, status)
     if (status%code /= FORTSPARSE_OK) error stop 'assembly'
     ! lambda = omega^2 rho mu0/B0^2 with B in units of B0 (vmec_flux_read).
     scale = eq%b0**2/(mu0*rho_mass)
@@ -114,12 +148,20 @@ program ideal_alfven_vmec
         j = order(k)
         call harmonics(vectors(:, j), share, peak)
         top = largest3(share)
-        print '(a, f12.4, es11.3, 3(i5, f7.3), f8.4)', 'mode', &
-            sqrt(max(real(omega2(j)), 0.0_dp)*scale)/(2*pi*1e3_dp), residuals(j), &
-            (space%m(top(q)), share(top(q)), q=1, 3), peak(top(1))
+        if (k_side(1) == k_side(2)) then
+            print '(a, f12.4, es11.3, 3(i5, f7.3), 2f8.4)', 'mode', &
+                sqrt(max(real(omega2(j)), 0.0_dp)*scale)/(2*pi*1e3_dp), residuals(j), &
+                (space%m(top(q)), share(top(q)), q=1, 3), peak(top(1)), &
+                tangential_peak(vectors(:, j))
+        else
+            print '(a, f12.4, es11.3, 3(2i5, f7.3), 2f8.4)', 'mode', &
+                sqrt(max(real(omega2(j)), 0.0_dp)*scale)/(2*pi*1e3_dp), residuals(j), &
+                (space%m(top(q)), space%n(top(q)), share(top(q)), q=1, 3), peak(top(1)), &
+                tangential_peak(vectors(:, j))
+        end if
     end do
     if (export) then
-        if (eq%straight) error stop 'export needs the VMEC angle (straight = 0)'
+        if (straight /= 0) error stop 'export needs the VMEC angle (straight = 0)'
         j = minloc(abs(sqrt(max(real(omega2), 0.0_dp)*scale)/(2*pi*1e3_dp) - f_export), 1)
         call write_table(vectors(:, j), sqrt(max(real(omega2(j)), 0.0_dp)*scale))
         ! Intuitive delta W terms (bending, compression, sound, current, curvature).
@@ -266,6 +308,28 @@ contains
 
     !> Share of each harmonic in the normal density D^rho and the radius of
     !> its peak, on 400 radial samples.
+    !> Radius of the largest tangential displacement, summed over harmonics:
+    !> a continuum mode is singular there. The radius of coefficient k is its
+    !> position on the uniform radial mesh, accurate to one element.
+    real(dp) function tangential_peak(x) result(rho)
+        complex(dp), intent(in) :: x(:)
+        real(dp) :: w, best
+        integer :: k, h
+        best = -1
+        rho = 0
+        do k = 1, space%nr - 1
+            w = 0
+            do h = 1, space%nh
+                if (space%theta_dof(k, h) /= 0) w = w + abs(x(space%theta_dof(k, h)))**2
+                if (space%zeta_dof(k, h) /= 0) w = w + abs(x(space%zeta_dof(k, h)))**2
+            end do
+            if (w > best) then
+                best = w
+                rho = space%edges(0) + (1 - space%edges(0))*real(k - 1, dp)/max(space%nr - 2, 1)
+            end if
+        end do
+    end function tangential_peak
+
     subroutine harmonics(x, sh, pk)
         complex(dp), intent(in) :: x(:)
         real(dp), intent(out) :: sh(:), pk(:)
