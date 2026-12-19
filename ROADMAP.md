@@ -43,7 +43,7 @@ the RTX PRO 6000 and the M3 Ultra against the multicore CPU, transfers
 included. The measurement decides between GPU, CPU and a hybrid, and the
 library infrastructure for that kernel is built when it is needed.
 
-Every result is checked three ways, classified as in the
+Every result is checked four ways, classified as in the
 [benchmark atlas](docs/benchmarks.md):
 
 - against a limiting case (class E or A0, with the ordering stated and the
@@ -51,7 +51,9 @@ Every result is checked three ways, classified as in the
 - against a second MILCA route, preferably another representation of the same
   model: particles against a continuum, Eulerian against semi-Lagrangian,
   the direct (Eulerian) map against the Lagrangian map;
-- against an external code (class X).
+- against an external code (class X);
+- against published results of the same case, including those of codes
+  that are not open source.
 
 A second route that shares equations or generated kernels with the first is
 correlated evidence, and the comparison states what the two share. Each
