@@ -17,10 +17,12 @@ module milca_ideal_flux
     use milca_ideal_flux_leaves, only: flux_jets_array, flux_form_matrix_array
     use milca_ideal_dw, only: dw_intuitive_terms
     use milca_flux_chart, only: flux_point_t, flux_equilibrium_t
+    use fortnum_lapack_syev, only: fortnum_zhegv
     implicit none
     private
     public :: flux_space_t, flux_space_init, flux_assemble, flux_equilibrium_t
     public :: flux_point_t, flux_point, flux_energy_terms, flux_normal_spectrum, density_jets
+    public :: flux_continuum
 
     type :: flux_space_t
         integer :: degree = 0, nh = 0, nr = 0, ndof = 0, ntheta = 0, nzeta = 0
@@ -476,4 +478,134 @@ contains
             end do
         end do
     end subroutine density_jets
+
+    subroutine flux_continuum(equilibrium, rho, m, n, nfp, ntheta, nzeta, gam, mu, &
+            lambda, status, binormal)
+        ! Alfven and slow continua of the surface rho: the local problem of the
+        ! limit of large radial wave number. There D^rho -> 0 while its radial
+        ! derivative D^rho_rho stays finite, and the energy holds no radial
+        ! derivative of D^theta, D^zeta. The angular shape of D^rho_rho is free,
+        ! so it is eliminated at every point (Schur complement of its jet in
+        ! T^T C T). The tangential densities are written in the field-aligned
+        ! pair (mu, eta): xi = mu B + eta B x grad rho/B^2, so that
+        ! D^theta = J mu B^theta + eta B_zeta/B^2 and
+        ! D^zeta = J mu B^zeta - eta B_theta/B^2, and the Galerkin projection
+        ! uses harmonics of mu and eta (phase e^{i(m_a theta + n_a zeta)}), so
+        ! that one harmonic of eta is a displacement across B. The angular
+        ! derivatives of this map are central differences. lambda holds the
+        ! 2 size(m) eigenvalues of the pencil, in the units of flux_assemble,
+        ! ascending; binormal, if present, the share of the kinetic energy of
+        ! each eigenvector in eta (1: shear Alfven, 0: slow).
+        class(flux_equilibrium_t), intent(in) :: equilibrium
+        real(dp), intent(in) :: rho, gam, mu
+        integer, intent(in) :: m(:), n(:), nfp, ntheta, nzeta
+        real(dp), intent(out) :: lambda(:)
+        integer, intent(out) :: status
+        real(dp), intent(out), optional :: binormal(:)
+        real(dp), parameter :: twopi = 2*acos(-1.0_dp), h = 1e-5_dp
+        complex(dp), allocatable :: mm0(:, :), x(:)
+        integer, parameter :: rr = 4
+        complex(dp), allocatable :: k(:, :), mm(:, :), jet(:, :), work(:)
+        real(dp), allocatable :: rwork(:)
+        real(dp) :: wf(12, 12), wm(3, 3), we(12, 12), jac, th, ze, w, tm(2, 2), &
+            tt(2, 2), tz(2, 2), tp(2, 2), tq(2, 2)
+        complex(dp) :: ph, im, in
+        integer :: nh, nt, i, j, a, info, st, p, q, c, u, col, bad
+        status = 1
+        nh = size(m)
+        nt = 2*nh
+        if (size(n) /= nh .or. size(lambda) /= nt .or. nh < 1) return
+        allocate (k(nt, nt), mm(nt, nt), jet(12, nt))
+        k = 0; mm = 0
+        bad = 0
+        !$omp parallel do collapse(2) schedule(dynamic) default(shared) &
+        !$omp private(i, j, th, ze, wf, wm, we, jac, st, p, q, tm, tp, tq, tt, tz, w, &
+        !$omp jet, a, ph, im, in, u, col, c) reduction(+:k, mm, bad)
+        do j = 1, nzeta
+            do i = 1, ntheta
+                ze = twopi*(j - 1)/(nfp*nzeta)
+                th = twopi*(i - 1)/ntheta
+                call flux_point(equilibrium, rho, th, ze, gam, mu, wf, wm, jac, st)
+                if (st /= 0 .or. .not. wf(rr, rr) > 0) then
+                    bad = bad + 1
+                    cycle
+                end if
+                ! minimum over D^rho_rho at this point
+                do q = 1, 12
+                    do p = 1, 12
+                        we(p, q) = wf(p, q) - wf(p, rr)*wf(rr, q)/wf(rr, rr)
+                    end do
+                end do
+                call aligned_map(equilibrium, rho, th, ze, tm, st)
+                if (st /= 0) then
+                    bad = bad + 1
+                    cycle
+                end if
+                call aligned_map(equilibrium, rho, th + h, ze, tp, st)
+                call aligned_map(equilibrium, rho, th - h, ze, tq, st)
+                tt = (tp - tq)/(2*h)
+                call aligned_map(equilibrium, rho, th, ze + h, tp, st)
+                call aligned_map(equilibrium, rho, th, ze - h, tq, st)
+                tz = (tp - tq)/(2*h)
+                w = abs(jac)/(ntheta*nzeta)
+                jet = 0
+                do a = 1, nh
+                    ph = exp(cmplx(0, m(a)*th + n(a)*ze, dp))
+                    im = cmplx(0, m(a), dp); in = cmplx(0, n(a), dp)
+                    ! columns: mu (a), eta (nh + a); rows c = 1, 2 are D^theta, D^zeta
+                    do u = 1, 2
+                        col = a + (u - 1)*nh
+                        do c = 1, 2
+                            jet(1 + c, col) = tm(c, u)*ph
+                            jet(7 + c, col) = (tt(c, u) + im*tm(c, u))*ph
+                            jet(10 + c, col) = (tz(c, u) + in*tm(c, u))*ph
+                        end do
+                    end do
+                end do
+                k = k + w*matmul(conjg(transpose(jet)), matmul(we, jet))
+                mm = mm + w*matmul(conjg(transpose(jet(1:3, :))), matmul(wm, jet(1:3, :)))
+            end do
+        end do
+        !$omp end parallel do
+        if (bad > 0) return
+        k = (k + conjg(transpose(k)))/2
+        mm = (mm + conjg(transpose(mm)))/2
+        mm0 = mm
+        allocate (work(4*nt), rwork(3*nt))
+        call fortnum_zhegv(1, merge('V', 'N', present(binormal)), 'U', nt, k, nt, mm, nt, &
+            lambda, work, size(work), rwork, info)
+        if (info /= 0) return
+        if (present(binormal)) then
+            if (size(binormal) /= nt) return
+            do a = 1, nt
+                x = k(:, a)
+                binormal(a) = real(dot_product(x(nh + 1:), matmul(mm0(nh + 1:, nh + 1:), &
+                    x(nh + 1:))), dp)/real(dot_product(x, matmul(mm0, x)), dp)
+            end do
+        end if
+        status = 0
+    end subroutine flux_continuum
+
+    !> Map (mu, eta) -> (D^theta, D^zeta) at one point: columns J (B^theta,
+    !> B^zeta) and (B_zeta, -B_theta)/B^2, B^i and B_i its contravariant and
+    !> covariant tangential components.
+    subroutine aligned_map(equilibrium, rho, theta, zeta, tm, status)
+        class(flux_equilibrium_t), intent(in) :: equilibrium
+        real(dp), intent(in) :: rho, theta, zeta
+        real(dp), intent(out) :: tm(2, 2)
+        integer, intent(out) :: status
+        type(flux_point_t) :: e
+        real(dp) :: jac, b(3), g(3, 3), q(3), t(12, 12), b2
+        ! b is the Cartesian field; J B^theta = psi' (iota - lambda_zeta),
+        ! J B^zeta = psi' (1 + lambda_theta), B_u = b . x_u.
+        call equilibrium%evaluate(rho, theta, zeta, e)
+        call flux_jets_array(e%xu, e%xuu, e%psi1, e%psi2, e%iota, e%iota1, &
+            e%pp, e%lam, jac, b, g, q, t)
+        b2 = dot_product(b, b)
+        status = 1
+        if (.not. (b2 > 0) .or. .not. ieee_is_finite(jac)) return
+        tm(:, 1) = e%psi1*[e%iota - e%lam(2), 1 + e%lam(1)]
+        tm(:, 2) = [dot_product(b, e%xu(:, 3)), -dot_product(b, e%xu(:, 2))]/b2
+        status = 0
+    end subroutine aligned_map
 end module milca_ideal_flux
