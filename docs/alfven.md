@@ -102,6 +102,60 @@ frequency, residual, dominant harmonic and its peak, optionally the profiles.
 Element orders 1, 2 and 3 converge as `h^2`, `h^4` and `h^6` in the TAE
 frequency.
 
+## Full ideal-MHD continuum
+
+The continua of the compressible ideal-MHD operator of `milca_ideal_flux`
+(docs/stability.md), shear Alfvén and slow together, on any chart of that
+module (VMEC, PEST or Boozer angles of `milca_flux_sfl`). In the limit of
+large radial wave number the radial density goes to zero, `D^rho -> 0`, while
+its radial derivative `D^rho_rho` stays finite. The energy density
+`D^H T^T C T D` of `flux_point` holds no radial derivative of `D^theta` or
+`D^zeta` (`J delta B^i = d_j(D^i B^j - D^j B^i)`, `J div xi = d_i D^i`). The
+angular shape of `D^rho_rho` is free, so it is eliminated at every point:
+
+```
+W_eff = W - W_{:,r} W_{r,:}/W_{r,r},   r the jet of D^rho_rho.                          (28)
+```
+
+Eliminating it only within a truncated harmonic set leaves perpendicular
+compression in 3D: on W7-X the single harmonic `(1, -1)` then sits at
+480 kHz instead of 26 kHz. The tangential densities are written in the field-aligned pair
+`(mu, eta)`:
+
+```
+xi = mu B + eta (B x grad rho)/B^2,
+D^theta = J mu B^theta + eta B_zeta/B^2,   D^zeta = J mu B^zeta - eta B_theta/B^2,         (29)
+```
+
+so that one harmonic of `eta` is the displacement of one harmonic of the
+reduced stream function. With the harmonics `e^{i(m_a theta + n_a zeta)}` of
+`mu` and `eta`, the surface `rho` gives the Hermitian pencil
+
+```
+K x = lambda M x,  K = <J^H W_eff J>,  M = <J^H rho T0^T T0 J>,                          (30)
+```
+
+with `<.>` the angle average over one field period and `J` the jets of (29),
+whose angular derivatives are central differences
+([ideal_flux.f90](../src/mhd/ideal_flux.f90), `flux_continuum`).
+`ideal_continuum_vmec INPUT` prints `f = sqrt(lambda B0^2/(mu0 rho))/(2 pi)`
+and the binormal share of the kinetic energy of each eigenvector.
+
+| check | case | result |
+|---|---|---|
+| screw pinch with pressure, `gamma = 5/3` | `m = 1, 2, 3`, `n = -1` | `rho lambda = F^2` and `lambda = gamma p F^2/(B^2 + gamma p)`, `F = m B_theta/r + n B_z/R0`, to rounding; binormal share 1 and 0 (CTest `ideal_flux_continuum`) |
+| same, relabeled angle `theta + 0.3 rho^2 sin theta` | 7, 13, 19 harmonics | `F^2` to 2e-11, 2e-15, 7e-16 |
+| same, helically twisted angle, two periods | 15, 45, 91 harmonics | `F^2` to 6e-6, 8e-9, 5e-12 |
+| ITPA tokamak at `beta = 1e-6`, `gamma = 0` | `n = -6`, `m = 5..16` | the six lowest branches equal the reduced continuum of `alfven_continuum` at `s = 0.5` to the last printed digit (33.46 to 356.55 kHz); only the top branches of the window differ |
+| W7-X, VMEC++ example deck at `beta = 4e-5`, `gamma = 0` | 133 Boozer harmonics, 40 surfaces | the reduced continuum within 1.4e-4 (median) above 150 kHz, 7.2e-4 between 50 and 150 kHz and 1.7e-2 below 50 kHz |
+| same deck at `beta = 4 %`, `gamma = 5/3` | same | Alfvén and slow branches hybridize, most binormal shares lie between 0.2 and 0.8; the branches with share above 0.5 differ from the reduced continuum by 4 to 6 % (median), which keeps neither pressure nor sound |
+
+The 40 surfaces of either case take 114 s on 24 threads of an M3 Ultra.
+
+Below 50 kHz the branches have the smallest `k_par`, and the two models
+differ by a few percent there. The difference does not shrink with the
+harmonic window and is open.
+
 ## Orbit spectrum (stage A2)
 
 Thin guiding-centre orbits on one surface of an axisymmetric Boozer field,

@@ -6,9 +6,9 @@ program test_ideal_flux
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use fortsparse, only: csc_z_t, fortsparse_status_t, FORTSPARSE_OK
     use milca_ideal_flux, only: flux_space_t, flux_space_init, flux_assemble, &
-        flux_point_t, flux_energy_terms, flux_normal_spectrum
+        flux_point_t, flux_energy_terms, flux_normal_spectrum, flux_continuum
     use milca_ideal_mercier, only: mercier_t, flux_mercier
-    use ideal_flux_charts, only: cylinder_t, relabeled_t, rippled_t
+    use ideal_flux_charts, only: cylinder_t, relabeled_t, rippled_t, twisted_t
     use milca_ideal_flux_leaves, only: flux_jets_array
     implicit none
     interface
@@ -40,8 +40,79 @@ program test_ideal_flux
     if (mode == 'all' .or. mode == 'energy') call energy_terms()
     if (mode == 'all' .or. mode == 'spectrum') call normal_spectrum()
     if (mode == 'all' .or. mode == 'mercier') call mercier_suydam()
+    if (mode == 'all' .or. mode == 'continuum') call continuum()
     print '(a)', 'PASS ideal flux ('//trim(mode)//')'
 contains
+    !> Alfven and slow continua of the screw pinch with pressure (profile 1,
+    !> gamma = 5/3): rho lambda = F^2 and lambda = gamma p F^2/(B^2 + gamma p)
+    !> with F = m B_theta/r + n B_z/R0, exactly for decoupled harmonics, and in
+    !> a relabeled poloidal angle as the harmonic window grows.
+    subroutine continuum()
+        real(dp), parameter :: gam = 5.0_dp/3, rho = 0.5_dp
+        type(cylinder_t) :: c
+        type(relabeled_t) :: rl
+        type(twisted_t) :: tw
+        integer, parameter :: ms(3) = [1, 2, 3]
+        real(dp) :: lam(6), want(6), share(6), r, bt, bz, p, f, errs(3)
+        real(dp), allocatable :: lw(:)
+        integer :: a, st, w, mmin, k, j
+        integer, allocatable :: m(:), n(:)
+        c%a = 1; c%r0 = 3; c%profile = 1
+        r = rho; bt = r; bz = sqrt(0.25_dp + r*r); p = 1.5_dp*(1 - r*r)
+        do a = 1, 3
+            f = ms(a)*bt/r - bz/c%r0
+            want(2*a - 1) = f**2
+            want(2*a) = gam*p*f**2/(bt**2 + bz**2 + gam*p)
+        end do
+        call flux_continuum(c, rho, ms, [-1, -1, -1], 1, 16, 1, gam, 1.0_dp, lam, st, share)
+        if (st /= 0) error stop 'continuum: cylinder'
+        ! the slow branch moves along B, the Alfven branch across it
+        do a = 1, 6
+            f = merge(1.0_dp, 0.0_dp, any(abs(lam(a) - want(1:5:2)) <= 1e-10_dp*lam(a)))
+            if (abs(share(a) - f) > 1e-10_dp) then
+                print '(a, 6f10.6)', 'share', share
+                error stop 'continuum: polarisation of the cylinder branches'
+            end if
+        end do
+        call sort(want)
+        if (maxval(abs(lam - want))/maxval(want) > 1e-12_dp) then
+            print '(a, 6es14.6)', 'lambda', lam
+            print '(a, 6es14.6)', 'want  ', want
+            error stop 'continuum: cylinder against F^2 and the slow branch'
+        end if
+        ! Relabeled angle: the m = 2 Alfven value from growing windows.
+        rl%a = 1; rl%r0 = 3; rl%profile = 1; rl%k = 0.3_dp
+        f = 2*bt/r - bz/rl%r0
+        do w = 1, 3
+            mmin = 2 - 3*w
+            m = [(k, k=mmin, 2 + 3*w)]
+            n = [(-1, k=1, size(m))]
+            if (allocated(lw)) deallocate (lw)
+            allocate (lw(2*size(m)))
+            call flux_continuum(rl, rho, m, n, 1, 64, 1, gam, 1.0_dp, lw, st)
+            if (st /= 0) error stop 'continuum: relabeled'
+            errs(w) = minval(abs(lw - f**2))/f**2
+        end do
+        print '(a, 3es10.2)', 'relabeled continuum, window 7, 13, 19:', errs
+        if (errs(3) > 1e-8_dp .or. errs(3) > errs(1)) &
+            error stop 'continuum: relabeled angle does not converge to F^2'
+        ! Helically twisted angle with two periods: a 3D chart of the cylinder,
+        ! harmonics (m, -1 + 2 k).
+        tw%a = 1; tw%r0 = 3; tw%profile = 1; tw%k = 0.3_dp; tw%nper = 2
+        do w = 1, 3
+            m = [((j, j=2 - 2*w, 2 + 2*w), k=-w, w)]
+            n = [((-1 + 2*k, j=2 - 2*w, 2 + 2*w), k=-w, w)]
+            if (allocated(lw)) deallocate (lw)
+            allocate (lw(2*size(m)))
+            call flux_continuum(tw, rho, m, n, 2, 48, 32, gam, 1.0_dp, lw, st)
+            if (st /= 0) error stop 'continuum: twisted'
+            errs(w) = minval(abs(lw - f**2))/f**2
+        end do
+        print '(a, 3es10.2)', 'twisted continuum, windows 1, 2, 3:', errs
+        if (errs(3) > 1e-8_dp .or. errs(3) > errs(1)) &
+            error stop 'continuum: twisted 3D angle does not converge to F^2'
+    end subroutine continuum
+
     subroutine leaves()
         real(dp) :: u(3), xu(3, 3), xuu(3, 3, 3), lam(7), jac, b(3), g(3, 3), &
             q(3), t(12, 12), bref(3), dual(3, 3), bp(3), bm(3), du(3, 3), gfd(3, 3), &
