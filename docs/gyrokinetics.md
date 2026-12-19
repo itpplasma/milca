@@ -204,8 +204,8 @@ pinned:
 
 | Library | Needed |
 |---|---|
-| FortGen | statement-level kernel IR with loops, neighbour access, reductions and atomic or sorted scatter ([FortGen #3](https://github.com/lazy-fortran/fortgen/issues/3)); host launch wrappers and XLA FFI handlers for batch and tensor kernels |
-| FortSym | an ISO_C target for generated leaves; the targets FortGen gains, reachable from FortSym expressions |
+| FortGen | statement-level kernel IR with loops, neighbour access, reductions and atomic or sorted scatter ([FortGen #3](https://github.com/lazy-fortran/fortgen/issues/3)); host launch wrappers, XLA FFI handlers and Fortran `bind(c)` interfaces for batch and tensor kernels |
+| FortSym | the targets FortGen gains, reachable from FortSym expressions |
 | FortNum | one device-array, stream and launch layer for CUDA and Metal; batched GPU FFT with JVP/VJP; GPU Krylov with the adjoint of the converged solve; device Threefry and Sobol; ring gyroaverage and J_0 device leaves |
 | FortSparse | the full solver set on the GPU: LU and LDLT, real and complex, sparse matrix-vector products, Krylov, AMG and auxiliary-space Maxwell (AMS) preconditioners with transposed application, each with JVP and VJP |
 | FortFEM | particle gather and its transpose on B-spline and Whitney spaces; 3D polar regularity at the axis; matrix-free sum-factorised GPU apply; batched semi-Lagrangian spline interpolation with its VJP |
