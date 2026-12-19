@@ -23,19 +23,61 @@ features or raw runtime alone. Keep the group's human effort on physics.
 
 ## Current work (ordered by priority)
 
+The order follows what open-source codes already provide, after the P0 gates:
+
+- **Tier A, no open-source code:** 3D full-MHD Alfvén eigenmodes and their
+  kinetic drive with finite orbit width (P1h), steady equilibria with islands
+  and stochastic regions from a transport closure (P1i, NN2), global
+  gyrokinetic PIC (P1k), and derivatives through all of them.
+- **Tier B, open source on CPU only or without derivatives:** island and
+  relaxed equilibria (SPEC, SPECTRE, SIESTA), 3D ideal stability
+  (TERPSICHORE, DCON), NTV and neoclassical transport (NEO-RT, NEO-2, SFINCS),
+  global Vlasov gyrokinetics (GENE-X), resistive MHD (JOREK). MILCA's
+  contribution here is speed and derivatives.
+- **Tier C, open source on GPU or differentiable:** nested 3D equilibrium
+  (DESC, MRX), flux-tube gyrokinetics (GX), drift-wave turbulence. P1b is
+  kept to supply certified 3D states to tiers A and B.
+
+Before a GPU port, the speedup potential of each hot kernel is measured on
+the RTX PRO 6000 and the M3 Ultra against the multicore CPU, transfers
+included. The measurement decides between GPU, CPU and a hybrid, and the
+library infrastructure for that kernel is built when it is needed.
+
+Every result is checked three ways, classified as in the
+[benchmark atlas](docs/benchmarks.md):
+
+- against a limiting case (class E or A0, with the ordering stated and the
+  remainder scaling checked);
+- against a second MILCA route;
+- against an external code (class X).
+
+A second route that shares equations or generated kernels with the first is
+correlated evidence, and the comparison states what the two share. Each
+limiting case becomes a permanent atlas case.
+
+| Result | Limiting case | Second MILCA route | External code |
+|---|---|---|---|
+| NN2 steady state (P1i) | ideal map and MRxMHD as χ∥/χ⊥ → ∞, with the island-interior defect scaling with (χ⊥/χ∥)^(1/2); vacuum island width at zero pressure | P1f time evolution relaxing to the same state | JOREK relaxing in time to the same state |
+| Full-MHD Alfvén modes (P1h A1) | reduced MHD as beta → 0; cylinder and TAE-gap analytic forms; ω → 0 equal to the P1e stability operator | reduced weak form (6) of [alfven](docs/alfven.md) | AE3D, STELLGAP, FAX |
+| Kinetic drive (P1h A2) | thin orbits as rho* → 0; axisymmetric NTV at ω = 0 | prescribed-mode Monte Carlo (A3); linear phase of P1k | ALFVEX at zero orbit width, NEO-RT at ω = 0 |
+| Gyrokinetics (P1j, P1k) | drift kinetics as k⊥ρ → 0; gyrofluid and gyromoment closures of [moment models](docs/moment-models.md); kinetic MHD for ω ≪ ω_b; ideal MHD Alfvén waves at low beta; analytic slab dispersion | PIC against Vlasov; linear phase against the P1h A2 drive | GX in the flux tube, GENE-X globally |
+| Resistive MHD (P1f) | ideal spectra of P1e as η → 0; tearing scaling with η | steady state of P1i | JOREK |
+
+
+
 | Priority | Work package and next gate | Mathematics |
 |---|---|---|
 | **P0** | **Trustworthy gates:** the initial adaptive NTV mesh of an energy must respect the size limit, and nightly and equilibrium timeout failures are investigated. No accuracy or resource claim is accepted when its gate was bypassed. | [drift kinetics](docs/drift-kinetics.md) |
+| **P1h** | **3D Alfvén eigenmodes, unified resonant transport and structure-preserving kinetic-MHD:** bridges P1a resonant transport (omega = 0) and P1e global 3D stability (omega = omega_A) on one structure-preserving FEEC and orbit base. Ordered in four rungs: (A1) 3D shear-Alfvén continua and gap eigenmodes via shift-invert, (A2) 3D orbit-spectrum action-angle response (omega = 0 NTV and omega = omega_A kinetic drive), (A3) prescribed-mode Monte Carlo energy exchange and loss, and (A4) self-consistent structure-preserving 3D FEEC/delta-f PIC hybrid for nonlinear saturation. Goal: an open stellarator energetic-particle Alfvén-eigenmode benchmark built like the ITPA-EP TAE benchmark, on published equilibria and inputs. Verified internally by three-way cross-method checks (action-angle/continuum vs. prescribed-mode Monte Carlo vs. self-consistent PIC/hybrid) and externally against published ITPA-EP TAE results and the open-source comparators STELLGAP and FAX, and JOREK (LGPL-3.0) where its stellarator version is public. | [Alfvén and kinetic-MHD](docs/stability.md#alfven-eigenmodes-and-structure-preserving-kinetic-mhd-p1h), [drift kinetics](docs/drift-kinetics.md) |
+| **P1i** | **MHD equilibrium without nested surfaces:** islands, stochastic regions, X-lines and open field lines, fixed and free boundary, as regions of one state (nested map, Beltrami/MRxMHD volumes, NN2 with anisotropic transport closure, vacuum exterior) with one Newton residual, its exact Jacobian and adjoint. Gates E6 to E10 and E12 of the [P1b procedure](#p1b-procedure), small cases first. Time at most that of SPEC, SPECTRE and SIESTA at the same accuracy. Supplies the 3D states of P1e, P1h, P1j and P1k in place of VMEC files. | [specification](docs/equilibrium-roadmap.md#equilibrium-without-nested-surfaces-p1i) |
+| **P1k** | **Gyrokinetic particle in cell:** the P1j model with markers, control variates from the neoclassical f0 of P1a/P1d, mixed-variable pullback for the electromagnetic cancellation, FEEC deposition as the transpose of the gather. Same ladder as P1j, each rung checked against P1j. GK4 is the linear part of the P1h A4 gate. | [gyrokinetics](docs/gyrokinetics.md) |
+| **P1e** | **Global 3D MHD stability with and without islands:** fixed- and free-boundary stability of 3D equilibria with nested surfaces, islands and stochastic regions that matches or exceeds the published capabilities of CAS3D, CASTOR3D, TERPSICHORE and DCON (unstable global modes, marginal points, stable spectra, wall and vacuum response), with certified errors, derivatives with respect to equilibrium and design parameters, and cost per observable at accepted accuracy as figure of merit. States with islands use the Jacobian of the same equilibrium residual under a declared constraint class. Each rung starts when the P1b gate of its equilibrium has passed. | [specification](docs/stability.md#global-3d-ideal-mhd-stability-p1e), [islands](docs/stability.md#stability-of-equilibria-with-islands), [stages](docs/stability.md#stages) |
 | **P1a** | **NTV/neoclassical physics:** converge device-case observables (data outside the repository) with explicit model/convention match, resolution, error and cost, focused on unresolved resonant-ion discrepancies. Finish the energy-coupled kernel with finite orbit width on the hp orbit-class mesh and the torque density in real space. | [drift kinetics](docs/drift-kinetics.md), [collisions](docs/collisions.md) |
 | **P1d** | **Drift-kinetic transport at NEO-2 feature parity, helical core first:** local 3D transport, bootstrap current and conductivity on general 3D surfaces without stellarator symmetry, the prescribed in-surface potential drive with local parallel current, helical-core geometry, quasineutral Phi_1, then the rest in dependency order. Each slice is checked against an analytic limit, a published result or SFINCS. | [drift kinetics](docs/drift-kinetics.md), [extensions](docs/drift-kinetics-extensions.md) |
+| **P1j** | **Vlasov gyrokinetics (Eulerian and semi-Lagrangian):** electromagnetic full-f and delta-f gyrokinetics from one discrete field theory, flux tube to global 3D with and without nested surfaces, sharing model, geometry, fields and collisions with P1k. Ladder GK0 to GK7 from the slab to global stellarators. Time below GX and GENE-X at the same accuracy. | [gyrokinetics](docs/gyrokinetics.md) |
+| **P1f** | **Visco-resistive MHD on the resistive time scale:** how the q profile of a driven tokamak core evolves and which stationary states it reaches, on the ladder of symmetry reductions of the one visco-resistive residual. Each rung runs as time evolution, Newton steady state and spectrum, checked against its parent and a published reference. Order: source-free axisymmetric torus (L2, gate RM-B11), loop-voltage ledger of the helical cylinder (L1, RM-B13), surface-averaged background (L0, RM-B12), torus with n = 0, 1 (L4). L3 and the mean-field closure LM wait for L4. Resistive spectra are the Jacobian eigenproblem of P1e. | [model ladder](docs/nonlinear-resistive-mhd.md#model-ladder-on-the-resistive-time-scale), [torus](docs/vrmhd-torus.md#steady-ohmic-state) |
 | **P1b** | **3D equilibrium with nested surfaces, fixed and free boundary:** one residual and one state for every topology, in at most the time of the fastest comparator at the same accuracy (VMEC implementations, GVEC and DESC). Gates E1 to E5 and E11 of the [P1b procedure](#p1b-procedure); the island chain E6 to E10 and E12 belongs to P1i. Order by the [equilibrium roadmap](docs/equilibrium-roadmap.md) (P0–P6): verify the 3D flux map, compare it head to head with the Lagrangian map (its inverse) against VMEC++, and choose the ideal core from that. Every equilibrium provides its Jacobian and kinetic-energy mass to P1e. | [equilibrium roadmap](docs/equilibrium-roadmap.md), [free boundary](docs/free-boundary-theory.md), [islands](docs/island-equilibrium.md), [benchmark](https://github.com/itpplasma/benchmark_vmec) |
 | **P1c** | **Drift-wave turbulence for the resonant-layer response:** spectra, correlation scales and transport coefficients at one rational surface. Next: stage DA beyond the homogeneous periodic box. | [drift turbulence](docs/drift-turbulence.md) |
-| **P1e** | **Global 3D MHD stability with and without islands:** fixed- and free-boundary stability of 3D equilibria with nested surfaces, islands and stochastic regions that matches or exceeds the published capabilities of CAS3D, CASTOR3D, TERPSICHORE and DCON (unstable global modes, marginal points, stable spectra, wall and vacuum response), with certified errors, derivatives with respect to equilibrium and design parameters, and cost per observable at accepted accuracy as figure of merit. States with islands use the Jacobian of the same equilibrium residual under a declared constraint class. Each rung starts when the P1b gate of its equilibrium has passed. | [specification](docs/stability.md#global-3d-ideal-mhd-stability-p1e), [islands](docs/stability.md#stability-of-equilibria-with-islands), [stages](docs/stability.md#stages) |
-| **P1h** | **3D Alfvén eigenmodes, unified resonant transport and structure-preserving kinetic-MHD:** bridges P1a resonant transport (omega = 0) and P1e global 3D stability (omega = omega_A) on one structure-preserving FEEC and orbit base. Ordered in four rungs: (A1) 3D shear-Alfvén continua and gap eigenmodes via shift-invert, (A2) 3D orbit-spectrum action-angle response (omega = 0 NTV and omega = omega_A kinetic drive), (A3) prescribed-mode Monte Carlo energy exchange and loss, and (A4) self-consistent structure-preserving 3D FEEC/delta-f PIC hybrid for nonlinear saturation. Goal: an open stellarator energetic-particle Alfvén-eigenmode benchmark built like the ITPA-EP TAE benchmark, on published equilibria and inputs. Verified internally by three-way cross-method checks (action-angle/continuum vs. prescribed-mode Monte Carlo vs. self-consistent PIC/hybrid) and externally against published ITPA-EP TAE results and open-source comparators (STELLGAP, FAX, JOREK3D). | [Alfvén and kinetic-MHD](docs/stability.md#alfven-eigenmodes-and-structure-preserving-kinetic-mhd-p1h), [drift kinetics](docs/drift-kinetics.md) |
-| **P1i** | **MHD equilibrium without nested surfaces:** islands, stochastic regions, X-lines and open field lines, fixed and free boundary, as regions of one state (nested map, Beltrami/MRxMHD volumes, NN2 with anisotropic transport closure, vacuum exterior) with one Newton residual, its exact Jacobian and adjoint. Gates E6 to E10 and E12 of the [P1b procedure](#p1b-procedure), small cases first. Time at most that of SPEC, SPECTRE and SIESTA at the same accuracy. Supplies the 3D states of P1e, P1h, P1j and P1k in place of VMEC files. | [specification](docs/equilibrium-roadmap.md#equilibrium-without-nested-surfaces-p1i) |
-| **P1j** | **Vlasov gyrokinetics (Eulerian and semi-Lagrangian):** electromagnetic full-f and delta-f gyrokinetics from one discrete field theory, flux tube to global 3D with and without nested surfaces, sharing model, geometry, fields and collisions with P1k. Ladder GK0 to GK7 from the slab to global stellarators. Time below GX and GENE-X at the same accuracy. | [gyrokinetics](docs/gyrokinetics.md) |
-| **P1k** | **Gyrokinetic particle in cell:** the P1j model with markers, control variates from the neoclassical f0 of P1a/P1d, mixed-variable pullback for the electromagnetic cancellation, FEEC deposition as the transpose of the gather. Same ladder as P1j, each rung checked against P1j. GK4 is the linear part of the P1h A4 gate. | [gyrokinetics](docs/gyrokinetics.md) |
-| **P1f** | **Visco-resistive MHD on the resistive time scale:** how the q profile of a driven tokamak core evolves and which stationary states it reaches, on the ladder of symmetry reductions of the one visco-resistive residual. Each rung runs as time evolution, Newton steady state and spectrum, checked against its parent and a published reference. Order: source-free axisymmetric torus (L2, gate RM-B11), loop-voltage ledger of the helical cylinder (L1, RM-B13), surface-averaged background (L0, RM-B12), torus with n = 0, 1 (L4). L3 and the mean-field closure LM wait for L4. Resistive spectra are the Jacobian eigenproblem of P1e. | [model ladder](docs/nonlinear-resistive-mhd.md#model-ladder-on-the-resistive-time-scale), [torus](docs/vrmhd-torus.md#steady-ohmic-state) |
 | **P1g** | **Radiation collisions and QED:** relaxation and power balance of a hot magnetized electron-ion plasma with radiation at p-¹¹B and D-³He conditions and at runaway energies. Order and gate in the [first slice](#p1g-first-slice). | [QED and radiation](docs/qed-radiation.md#first-slice) |
 
 Each campaign closes a specific observable-level verification gate before
@@ -232,8 +274,10 @@ Ordered after P1e S1/S3 and P1a orbit-mesh gates ([specification](docs/stability
    layer.
    Generic gaps are repaired in the owning library first
    ([library work](docs/gyrokinetics.md#library-work)).
-3. **GPU native.** State stays on the device from the first rung. The FP64
-   CPU path is the reference. Precision is chosen per kernel against that
+3. **GPU where it pays.** The speedup potential of each hot kernel is
+   measured first. Kernels that win stay on the device from the first rung,
+   and the others run on the CPU or as a hybrid. The FP64 CPU path is the
+   reference. Precision is chosen per kernel against that
    reference, since the RTX PRO 6000 runs FP64 at a small fraction of FP32
    and the M3 Ultra GPU has none.
 4. **Differentiable.** Every solve is an operation with value, JVP and VJP
