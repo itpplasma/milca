@@ -43,6 +43,27 @@ the RTX PRO 6000 and the M3 Ultra against the multicore CPU, transfers
 included. The measurement decides between GPU, CPU and a hybrid, and the
 library infrastructure for that kernel is built when it is needed.
 
+Every result is checked three ways, classified as in the
+[benchmark atlas](docs/benchmarks.md):
+
+- against a limiting case (class E or A0, with the ordering stated and the
+  remainder scaling checked);
+- against a second MILCA route;
+- against an external code (class X).
+
+A second route that shares equations or generated kernels with the first is
+correlated evidence, and the comparison states what the two share. Each
+limiting case becomes a permanent atlas case.
+
+| Result | Limiting case | Second MILCA route | External code |
+|---|---|---|---|
+| NN2 steady state (P1i) | ideal map and MRxMHD as χ∥/χ⊥ → ∞, with the island-interior defect scaling with (χ⊥/χ∥)^(1/2); vacuum island width at zero pressure | P1f time evolution relaxing to the same state | JOREK relaxing in time to the same state |
+| Full-MHD Alfvén modes (P1h A1) | reduced MHD as beta → 0; cylinder and TAE-gap analytic forms; ω → 0 equal to the P1e stability operator | reduced weak form (6) of [alfven](docs/alfven.md) | AE3D, STELLGAP, FAX |
+| Kinetic drive (P1h A2) | thin orbits as rho* → 0; axisymmetric NTV at ω = 0 | prescribed-mode Monte Carlo (A3); linear phase of P1k | ALFVEX at zero orbit width, NEO-RT at ω = 0 |
+| Gyrokinetics (P1j, P1k) | drift kinetics as k⊥ρ → 0; gyrofluid and gyromoment closures of [moment models](docs/moment-models.md); kinetic MHD for ω ≪ ω_b; ideal MHD Alfvén waves at low beta; analytic slab dispersion | PIC against Vlasov; linear phase against the P1h A2 drive | GX in the flux tube, GENE-X globally |
+| Resistive MHD (P1f) | ideal spectra of P1e as η → 0; tearing scaling with η | steady state of P1i | JOREK |
+
+
 
 | Priority | Work package and next gate | Mathematics |
 |---|---|---|
