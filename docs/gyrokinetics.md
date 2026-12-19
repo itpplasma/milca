@@ -127,7 +127,8 @@ same results to rounding.
 
 ## GPU and precision
 
-State lives on the device. Markers are tiles of structures of arrays (AoSoA)
+Kernels whose measured speedup potential justifies it keep their state on the
+device. Markers are tiles of structures of arrays (AoSoA)
 sorted by cell. The Vlasov
 state is 5D blocks with the velocity index innermost, as in
 [numerics](numerics.md). Kernels are FortSym leaves emitted by FortGen for
@@ -176,7 +177,7 @@ representations, and both pass each rung.
 | GK0 | slab: ion-acoustic Landau damping, slab ion-temperature-gradient (ITG) mode, kinetic Alfvén wave | gamma and omega equal the root of the local dispersion relation, built on the plasma dispersion function Z of [vlasov response](../src/continuum/vlasov_response.f90), to relative 1e-6 (V) and within the statistical error (P); energy (6) conserved at the observed order of the integrator |
 | GK1 | flux tube, linear: Cyclone base case [12], Rosenbluth-Hinton zonal residual, GAM; electromagnetic beta scan to the kinetic ballooning mode (KBM) | gamma and omega within relative 1e-3 of GX on the same geometry; residual and GAM frequency within 1e-3 of their analytic forms; D0 |
 | GK2 | flux tube, nonlinear: Cyclone base case and its Dimits shift [12] | Q_i within the statistical error of GX; time to that error below GX |
-| GK3 | stellarator flux tube on MILCA's W7-X equilibrium | gamma, omega and Q_i within the spread of the published stella and GENE results [17] |
+| GK3 | stellarator flux tube on MILCA's W7-X equilibrium | gamma, omega and Q_i within relative 1e-3 of GX on the same flux tube and within the spread of the published stella and GENE results [17] |
 | GK4 | global, linear: the toroidal Alfvén eigenmode (TAE) benchmark of the ITPA energetic-particle group [18], global ITG | frequency and growth rate in the published bands; the same mode as P1h A1 and A2; this rung is the linear part of the P1h A4 gate |
 | GK5 | global, nonlinear tokamak, flux-driven | Q_i profile within the statistical error of GENE-X run by us on the same case; time below GENE-X |
 | GK6 | global stellarator and equilibria with islands and an edge (P1i regions) | as GK5 on the same field |
