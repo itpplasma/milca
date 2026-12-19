@@ -1,0 +1,260 @@
+# Gyrokinetics: Vlasov and particle representations (P1j, P1k)
+
+Roadmap items P1j (Eulerian and semi-Lagrangian Vlasov) and P1k (particle in
+cell) compute turbulent and Alfvénic fluxes from one gyrokinetic field theory
+on MILCA's own equilibria, with and without nested surfaces. The two
+representations share the model, the geometry, the field solver, the
+gyroaverage, the collisions and the outputs, so each checks the other's
+treatment of f.
+
+## Target observables
+
+| Symbol | Observable |
+|---|---|
+| gamma(k), omega(k) | linear growth rate and frequency, flux tube or global eigenmode |
+| Q_s, Gamma_s, Pi | time-averaged heat, particle and momentum flux of species s, with statistical error |
+| phi_ZF(t) | zonal-flow residual and geodesic acoustic mode (GAM) frequency |
+| d(observable)/d(p) | sensitivities to equilibrium shape, profiles and coil parameters p |
+
+Every number carries its discretisation error, and every time average its
+statistical error from the autocorrelation time.
+
+## Model
+
+Gyrocentre phase space Z = (X, p_par, mu, theta) for species s with charge
+q_s, mass m_s and gyroradius vector rho. Fields: electrostatic potential phi
+and parallel vector potential A_par. Background field B_0 = curl A_0 from the
+MILCA equilibrium, b = B_0/B_0, with B*_par = B_0 + (p_par/q_s) b.curl b, phase-space
+measure dZ = dX dW and dW = B*_par dp_par dmu dtheta/m_s. The low-frequency electromagnetic field
+theory in the long-wavelength ordering of Sugama [1] and Bottino and
+Sonnendrücker [3] has the action
+
+```
+S = sum_s int dt dZ f_s [ (q_s A_0 + p_par b).dX/dt + (m_s mu/q_s) dtheta/dt - H_s ]
+    + int dt dV [ eps_perp |grad_perp phi|^2/2 - |grad_perp A_par|^2/(2 mu_0) ],              (1)
+H_s = (p_par - q_s <A_par>)^2/(2 m_s) + mu B_0 + q_s <phi>,                                   (2)
+eps_perp = sum_s m_s n_s0/B_0^2,                                                               (3)
+```
+
+with `<.>` the gyroaverage at fixed gyrocentre. Variation of (1) gives the
+gyrocentre equations of motion and the field equations
+
+```
+-div(eps_perp grad_perp phi) = sum_s q_s int dW <delta(X + rho - x)> f_s,                      (4)
+-div(grad_perp A_par)/mu_0 + sum_s (q_s^2/m_s) n_s0 A_par
+    = sum_s q_s int dW (p_par/m_s) <delta(X + rho - x)> f_s,                                   (5)
+```
+
+(4) is quasineutrality with linearised polarisation, (5) parallel Ampère in
+the p_par (Hamiltonian) formulation, whose second term on the left is the skin
+term, with n_s0 the background density. The action has the Noether energy
+
+```
+E = sum_s int dZ f_s ((p_par - q_s <A_par>)^2/(2 m_s) + mu B_0)
+    + int dV [eps_perp |grad_perp phi|^2/2 + |grad_perp A_par|^2/(2 mu_0)].                   (6)
+```
+
+With p_par = m_s v_par + q_s <A_par>, (1) becomes the same action in the
+v_par (symplectic) variables: q_s A_0 + p_par b is replaced by
+q_s (A_0 + <A_par> b) + m_s v_par b, H_s by m_s v_par^2/2 + mu B_0 + q_s <phi>,
+and the first term of (6) by m_s v_par^2/2. Every discretisation below starts
+from a discrete version of (1) in one of the two variable sets. With a
+variational time integrator (6) is conserved to the integrator's order, and
+the ledger is a test. IMEX steps, Padé gyroaverages and filters break the
+variational structure, and their energy defect is reported per run.
+
+**Representation of f.** The equations are full-f. Global delta-f is the same
+model with a control variate f_s = f_s0 + delta f_s, with f_s0 fixed in time
+and approximately stationary in the unperturbed problem:
+
+- in axisymmetry, a canonical Maxwellian f_s0(P_phi, E, mu) [5];
+- in 3D, where P_phi is not conserved, the neoclassical solution of the
+  drift-kinetic equation from P1a and P1d on the same equilibrium, stationary
+  to first order in the normalised gyroradius rho* and with collisions.
+
+The control variate changes the estimator's noise, not the model. The flux
+tube is the local limit rho* -> 0 with gradient-driven delta-f, a different
+model, and its results are labelled so.
+
+**Electromagnetic cancellation.** In the p_par formulation both sides of (5)
+contain the large term sum_s (q_s^2/m_s) n_s A_par, which a particle
+estimate of the right-hand side does not cancel exactly. Particles use mixed
+variables with the pullback, A_par = A_par^s + A_par^h. Its symplectic part
+A_par^s evolves by the ideal Ohm's law and is moved into the coordinates at
+every step [4, 14]. The Vlasov representation uses the v_par variables
+with the induction term dA_par/dt solved implicitly with streaming. Both report the same physical f and fields.
+
+## Approaches and choices
+
+Each row lists the historical options with their published origin, their
+weakness that the MILCA choice addresses, and that choice. Abbreviations:
+FCI flux-coordinate independent (field-aligned interpolation between
+cylindrical planes), FEEC finite-element exterior calculus (discrete de Rham
+spaces), IMEX implicit-explicit time stepping, SOL scrape-off layer. A choice marked "measured" is decided by cost at matched
+accuracy on the named gate, not in advance.
+
+| Decision | Options in published codes | Weakness addressed | MILCA |
+|---|---|---|---|
+| Field theory | equations of motion and field equations derived separately; variational field theory [1, 2] | equations derived separately need not conserve an energy | discrete action (1), energy (6) conserved by the variational integrator |
+| Geometry | flux tube (GENE [6], GX [9], stella [8]); global flux coordinates (ORB5 [3], GYSELA [11], GENE-3D); field-aligned FCI on cylindrical planes (GENE-X [7]) | flux tube misses profile and global effects, flux coordinates fail at the axis and separatrix | one field-aligned discretisation on the MILCA mesh: flux-coordinate tensor grid with polar regularity at the axis where surfaces exist, FCI where they do not (P1i regions); flux tube as its local limit |
+| Perpendicular fields | Fourier (GENE, GX); B-splines (ORB5); finite differences (GENE-X) | Fourier needs periodicity, finite differences lose the discrete de Rham structure | FortFEM B-spline FEEC space for phi and A_par, Fourier in the binormal angle where periodic; flux tube pure Fourier |
+| Velocity space | (v_par, mu) grid (GENE, GYSELA); Hermite-Laguerre moments (GX) | grids resolve fine structure at high cost, moments lose it | measured on GK1: Hermite-Laguerre (shares its basis with the gyromoment ladder of [moment models](moment-models.md)) against a (v_par, mu) spectral-element grid for resonant fine structure |
+| Time integration | explicit Runge-Kutta (GENE); implicit parallel streaming, explicit nonlinearity (stella [8]); semi-Lagrangian splitting (GYSELA) | explicit steps are limited by electron transit and the shear-Alfvén wave | IMEX: streaming, induction and electron inertia implicit, E x B nonlinearity explicit; Hamiltonian splitting where it keeps (6) exact; semi-Lagrangian streaming as a measured option for global full-f |
+| Gyroaverage | J_0(k_perp rho) in Fourier space; Padé; N-point ring quadrature | Padé is wrong at k_perp rho > 1, fixed ring points alias | exact J_0 in the flux tube; ring quadrature with N(mu) adaptive to k_perp rho in global runs; Padé only as a measured, declared model change |
+| PIC noise | Fourier filter, Krook damping, coarse graining, control variates [3, 13] | filters and Krook damping change the physics | control variate f_s0 as above, quasi-Monte Carlo (Sobol) loading, field-aligned Fourier filter as a declared part of the model; signal-to-noise and entropy budget reported per run |
+| Deposition | B-spline shapes (ORB5); charge-conserving FEEC (GEMPIC [15, 16]) | shape functions without the gather transpose lose charge and energy consistency | FEEC deposition as the transpose of the gather, so deposition and gather are adjoint |
+| Collisions | linearised Landau, Sugama, Lenard-Bernstein/Dougherty | model operators break conservation or the H-theorem | the operators of [collisions](collisions.md), shared with drift kinetics |
+| Drive | gradient-driven delta-f; flux-driven full-f with sources (GYSELA, GENE-X) | gradient-driven delta-f cannot evolve profiles | both: gradient-driven local delta-f for flux tube and linear gates, flux-driven full-f for global transport |
+| Edge | sheath boundary and full-f in the SOL (GENE-X, Gkeyll) | core codes stop at the separatrix | after the core gates, through the P1i region interfaces |
+
+## Dimensions without penalty
+
+The operators are written once over (x_1, x_2, x_3, v_par, mu). A reduction
+is a compile-time specialisation of the same generated kernels, never a
+runtime branch in a kernel:
+
+| Variant | Reduction |
+|---|---|
+| 1D, 2D slab | no curvature, constant B, one or two periodic directions |
+| flux tube | local limit: Fourier in the radial and binormal directions, twist-and-shift parallel boundary |
+| full surface | one surface, all field lines of a 3D equilibrium |
+| axisymmetric global | one toroidal mode or a mode set per run |
+| 3D global | one field period or the whole device |
+
+Gate D0: each reduced variant runs at most 1.05 times the time per step of a
+kernel generated only for that reduction, at the same precision, with the
+same results to rounding.
+
+## GPU and precision
+
+State lives on the device. Markers are tiles of structures of arrays (AoSoA)
+sorted by cell. The Vlasov
+state is 5D blocks with the velocity index innermost, as in
+[numerics](numerics.md). Kernels are FortSym leaves emitted by FortGen for
+CUDA and Metal and launched through a thin C layer, with one device-array,
+stream and launch layer in FortNum and `fortad.op.v2` (device pointers and
+stream) as the operation interface. The two test GPUs fix the precision design:
+
+- the sCluster RTX PRO 6000 (Blackwell) runs FP64 at a small fraction of its
+  FP32 rate;
+- the Apple M3 Ultra GPU has no FP64.
+
+Kernels therefore run in FP32 with FP64 or compensated accumulation where the
+error budget needs it, and solvers use mixed-precision iterative refinement.
+Each precision choice is measured against the FP64 CPU reference on the gate
+that uses it.
+
+## Derivatives
+
+Every run is an operation with value, Jacobian-vector (JVP) and
+vector-Jacobian (VJP) entry points of the
+`fortad.op` contract ([differentiability](differentiability.md)), device
+pointers and stream, exposed as `milca.jax`, `milca.torch` and `milca.warp`
+packages (Warp is NVIDIA's Python GPU kernel framework) and as ISO_C. The well-posedness of a derivative depends on the
+observable:
+
+- **linear gamma and omega:** adjoint of the eigenproblem;
+- **quasilinear fluxes:** adjoint of the linear solve plus the saturation rule;
+- **time-averaged nonlinear fluxes:** chaotic, so the plain adjoint grows
+  exponentially with the averaging time. Ensemble-averaged shadowing or
+  linear-response estimators are the candidates. This is open research, and
+  gate GK7 decides by agreement with finite differences of long ensemble
+  averages.
+
+PIC derivatives are pathwise in the marker trajectories. Their variance
+with and without the control variate is open and measured in GK7.
+
+## Ladder
+
+Each rung runs first in its smallest variant, on the group's Apple M3 Ultra (CPU FP64
+reference and Metal), then on one sCluster GPU, and moves to the next rung only when
+every gate of the current one has passed. V and P are the Vlasov and PIC
+representations, and both pass each rung.
+
+| Rung | Case | Passed when |
+|---|---|---|
+| GK0 | slab: ion-acoustic Landau damping, slab ion-temperature-gradient (ITG) mode, kinetic Alfvén wave | gamma and omega equal the root of the local dispersion relation, built on the plasma dispersion function Z of [vlasov response](../src/continuum/vlasov_response.f90), to relative 1e-6 (V) and within the statistical error (P); energy (6) conserved at the observed order of the integrator |
+| GK1 | flux tube, linear: Cyclone base case [12], Rosenbluth-Hinton zonal residual, GAM; electromagnetic beta scan to the kinetic ballooning mode (KBM) | gamma and omega within relative 1e-3 of GX on the same geometry; residual and GAM frequency within 1e-3 of their analytic forms; D0 |
+| GK2 | flux tube, nonlinear: Cyclone base case and its Dimits shift [12] | Q_i within the statistical error of GX; time to that error below GX |
+| GK3 | stellarator flux tube on MILCA's W7-X equilibrium | gamma, omega and Q_i within the spread of the published stella and GENE results [17] |
+| GK4 | global, linear: the toroidal Alfvén eigenmode (TAE) benchmark of the ITPA energetic-particle group [18], global ITG | frequency and growth rate in the published bands; the same mode as P1h A1 and A2; this rung is the linear part of the P1h A4 gate |
+| GK5 | global, nonlinear tokamak, flux-driven | Q_i profile within the statistical error of GENE-X run by us on the same case; time below GENE-X |
+| GK6 | global stellarator and equilibria with islands and an edge (P1i regions) | as GK5 on the same field |
+| GK7 | derivatives | gradients of GK1 gamma within relative 1e-6 and of GK2 Q_i within their statistical error of central finite differences |
+
+**Time.** Every timing row is setup-inclusive wall time to the stated
+accuracy, on the same node, against each open-source comparator of its
+class.
+
+**Comparators.**
+- Open source, run by us: GX (MIT), GENE-X (MPL-2.0) and Gkeyll (MIT).
+  stella joins once its licence is confirmed and enters through published
+  results until then.
+- Not open source, published results only: GENE, GENE-3D, ORB5, EUTERPE, XGC
+  and COGENT.
+
+## Library work
+
+The GPU path of every library moves to FortSym and FortGen kernels for CUDA
+and Metal behind a thin C launch layer. FortGen is the kernel-IR emitter of
+lazy-fortran shared by FortSym and FortAD. Existing OpenACC and OpenMP-offload
+leaves in FortNum stay until their CUDA and Metal replacements pass the same
+gates. Each item is owned upstream, with its own reproducer and test, then
+pinned:
+
+| Library | Needed |
+|---|---|
+| FortGen | statement-level kernel IR with loops, neighbour access, reductions and atomic or sorted scatter ([FortGen #3](https://github.com/lazy-fortran/fortgen/issues/3)); host launch wrappers and XLA FFI handlers for batch and tensor kernels |
+| FortSym | an ISO_C target for generated leaves; the targets FortGen gains, reachable from FortSym expressions |
+| FortNum | one device-array, stream and launch layer for CUDA and Metal; batched GPU FFT with JVP/VJP; GPU Krylov with the adjoint of the converged solve; device Threefry and Sobol; ring gyroaverage and J_0 device leaves |
+| FortSparse | the full solver set on the GPU: LU and LDLT, real and complex, sparse matrix-vector products, Krylov, AMG and auxiliary-space Maxwell (AMS) preconditioners with transposed application, each with JVP and VJP |
+| FortFEM | particle gather and its transpose on B-spline and Whitney spaces; 3D polar regularity at the axis; matrix-free sum-factorised GPU apply; batched semi-Lagrangian spline interpolation with its VJP |
+| FortAD | reverse mode of offloaded loops with neighbour access |
+
+A GPU path of these libraries is accepted only when it passes, on a device
+and without host fallback:
+- every oracle of the CPU path;
+- the adjoint identity of its JVP and VJP;
+- repeatability on repeated runs;
+- the CUDA memory and race checkers (compute-sanitizer) without findings;
+- a run at the device-memory limit that fails with a status, not a crash;
+- setup-inclusive and resident timings against the CPU path.
+
+The device run is recorded in the pull request.
+
+## Sources
+
+The full texts are read before the rung that uses them is frozen.
+
+1. H. Sugama, Phys. Plasmas 7, 466 (2000), doi:10.1063/1.873832.
+2. A. J. Brizard and T. S. Hahm, Rev. Mod. Phys. 79, 421 (2007).
+3. A. Bottino and E. Sonnendrücker, J. Plasma Phys. 81, 435810501 (2015),
+   doi:10.1017/S0022377815000574.
+4. A. Mishchenko, M. Cole, R. Kleiber and A. Könies, new variables for
+   gyrokinetic electromagnetic simulations, Phys. Plasmas (2014), to obtain.
+5. P. Angelino et al., Phys. Plasmas 13, 052304 (2006), doi:10.1063/1.2193947.
+6. F. Jenko, W. Dorland, M. Kotschenreuther and B. N. Rogers, Phys. Plasmas
+   7, 1904 (2000), doi:10.1063/1.874014.
+7. D. Michels et al., Phys. Plasmas 29, 032307 (2022), doi:10.1063/5.0082413.
+8. M. Barnes, F. I. Parra and M. Landreman, J. Comput. Phys. 391, 365 (2019),
+   doi:10.1016/j.jcp.2019.01.025.
+9. N. R. Mandell et al., J. Plasma Phys. 90 (2024),
+   doi:10.1017/s0022377824000631.
+10. M. Dorf et al., Contrib. Plasma Phys. 54, 517 (2014),
+    doi:10.1002/ctpp.201410023.
+11. G. Dif-Pradalier, V. Grandgirard et al., Commun. Nonlinear Sci. Numer.
+    Simul. 13, 65 (2008), doi:10.1016/j.cnsns.2007.05.004.
+12. A. M. Dimits et al., Phys. Plasmas 7, 969 (2000).
+13. E. Sonnendrücker, A. Wacher, R. Hatzky and R. Kleiber, J. Comput. Phys.
+    295, 402 (2015), doi:10.1016/j.jcp.2015.04.004.
+14. H. Qin and W. M. Tang, Phys. Plasmas 11, 1052 (2004).
+15. M. Kraus, K. Kormann, P. J. Morrison and E. Sonnendrücker, J. Plasma
+    Phys. 83 (2017), doi:10.1017/S002237781700040X.
+16. B. Perse, K. Kormann and E. Sonnendrücker, arXiv:2002.09386 (2020).
+17. A. González-Jerez et al., J. Plasma Phys. 88, 905880310 (2022),
+    doi:10.1017/s0022377822000393.
+18. A. Könies et al., Nucl. Fusion 58, 126027 (2018),
+    doi:10.1088/1741-4326/aae4e6.
+
+Open-source repositories (commit recorded when first run): GX (MIT),
+GENE-X (MPL-2.0), Gkeyll (MIT), gyselalibxx (MIT), PSYDAC (MIT).

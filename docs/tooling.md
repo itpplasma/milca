@@ -167,10 +167,11 @@ The CPU path remains an executable reference. Native acceleration is
 {\rm generated\ CUDA/library}.
 \]
 
-CUDA-specific types do not enter plasma physics modules. The interface
+P1i to P1k keep their state on the device from the first rung, and elsewhere
+GPU code is added only for a measured hot path. CUDA-specific types do not
+enter plasma physics modules. The interface
 declares layout, dimensions, precision, ownership, residency, stream ordering
-and error status. Candidate state stays on device across operator calls. CUDA
-is added only for a measured hot path. cuFFT/cuBLAS/cuSPARSE, CUDA graphs,
+and error status. Candidate state stays on device across operator calls. cuFFT/cuBLAS/cuSPARSE, CUDA graphs,
 asynchronous copies and CUDA-aware MPI are implementation tools, not
 architectural requirements.
 
