@@ -383,8 +383,9 @@ optimization. Planned scope is not implemented functionality.
   verified arithmetic; FortSparse sparse kernels; FortSym symbolic generation;
   FortAD derivative tooling; FortIO/FortPlot/FortArray their respective generic
   domains. MILCA owns plasma-specific mathematics and composition.
-- Native CUDA is optional behind ISO_C_BINDING and a thin C ABI. The CPU path
-  remains a reference.
+- Native GPU code sits behind ISO_C_BINDING and a thin C ABI, and the CPU path
+  remains the reference. GPU code is optional except in P1i to P1k, which are
+  GPU-native from their first rung (ROADMAP.md).
 - When an owned upstream dependency has a concrete defect or missing generic
   feature, add a focused independent reproducer there, repair it there, verify
   it, push the owning main as allowed, pin/recheck MILCA. Do not keep permanent
