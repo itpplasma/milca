@@ -193,8 +193,12 @@ Vlasov representation ([gk_slab.f90](../src/continuum/gk_slab.f90), CTest
 | slab ITG | `k_par = 0.01`, `b = 0.1`, `omega_star = 0.1`, `eta = 5`, `tau = 1` (`rho_i`, `v_t/rho_i`) | most unstable eigenvalue against the dispersion root: 2.2e-7, 4.2e-11, 9.6e-15 for 32, 64, 128 Hermite nodes |
 | ion-acoustic Landau damping | `k_par = 1`, `b = 0`, `tau = 10` | the damped root from the initial-value response by linear prediction on four samples, before the Hermite recurrence: 3.1e-7 at `t = 6`, 2.6e-14 at `t = 14` |
 
-Open in GK0: the kinetic Alfvén wave (`A_par`, kinetic electrons), the PIC
-representation, energy (6) and the CPU-reference to Metal comparison.
+| kinetic Alfvén wave, kinetic ions and electrons, `A_par` from Ampère's law ([gk_slab_em.f90](../src/continuum/gk_slab_em.f90), CTest `gk_slab_kaw`, slow) | `k_par = 0.1`, `k_perp = 0.5`, `beta_i = 0.1`, `m_e/m_i = 0.01` | the damped root of the 2 x 2 dispersion relation in (`phi`, `A`) from linear prediction with four exponentials on the exact response: 8.5e-8 at `t = 40`, 5.0e-9 at `t = 52` |
+
+The mass ratio keeps the electron Hermite recurrence `2 pi/(k_par dv_e)`
+beyond the samples; `beta_i >> m_e/m_i` keeps the kinetic regime. Open in
+GK0: the PIC representation, energy (6) and the CPU-reference to Metal
+comparison.
 
 **Time.** Every timing row is setup-inclusive wall time to the stated
 accuracy, on the same node, against each open-source comparator of its
