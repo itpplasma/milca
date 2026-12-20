@@ -205,7 +205,19 @@ characteristic. For the slab ITG above, the mean over eight seeds of 2e5
 markers is 7.917e-3 + 1.8300e-2 i against the root 7.985e-3 + 1.8369e-2 i,
 0.7 and 1.1 standard errors away, with a standard error of 0.4 % of gamma.
 
-Open in GK0: energy (6) and the CPU-reference to Metal comparison.
+Without drive (`omega_star = 0`) the markers conserve the discrete energy
+(6), `W = sum_p |a_p|^2/N + (1 + 1/tau - Gamma0) |phi|^2`, exactly in time.
+The RK4 defect `|dW|/W` after `t = 20` at `k_par = 1`, `b = 0.1` (CTest
+`gk_slab_pic_energy`):
+
+| dt | 0.2 | 0.1 | 0.05 | 0.025 |
+|---|---|---|---|---|
+| `|dW|/W` | 3.4e-3 | 1.1e-4 | 3.6e-6 | 1.1e-7 |
+
+The observed order is 5.00, that of the RK4 amplitude factor
+`1 - (lambda dt)^6/144` per step.
+
+Open in GK0: the CPU-reference to Metal comparison.
 
 **Time.** Every timing row is setup-inclusive wall time to the stated
 accuracy, on the same node, against each open-source comparator of its
