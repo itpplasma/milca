@@ -242,6 +242,15 @@ GX's shipped reference (`n_hermite = 48`, `n_laguerre = 16`, 32 points per
 `2 pi`) gives 0.125875 and 0.215471 there, 5.0e-3 and 4.9e-3 from the
 converged values. The GX runs at raised resolution are pending.
 
+Above `k_y rho = 0.5` the collisionless growth rate converges slowly in
+velocity space. At `k_y rho = 0.75`, `gamma` is 0.0642, 0.0529, 0.0568 and
+0.0411 for (`n_v`, `n_mu`) = (24, 24), (24, 48), (48, 24) and (48, 48), and
+stays within 3e-4 from `n_v` 48 to 64. Without FLR it is 0.5128 and
+0.5127, and without drifts 0.0476 and 0.0466 at (24, 24) and (48, 48), so the
+slow convergence comes from the drift resonance `omega = omega_d(v_par, mu)`,
+a curve in velocity space that a collisionless grid resolves only slowly.
+Converged comparisons there need collisions in both codes.
+
 **Time.** Every timing row is setup-inclusive wall time to the stated
 accuracy, on the same node, against each open-source comparator of its
 class.
