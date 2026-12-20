@@ -166,8 +166,9 @@ contains
     end subroutine
 
     !> Tearing index r_s Delta' of the m/n surface for the q profile on the
-    !> uniform grid, with a vacuum gap and an ideal wall at x_b = b/a. The
-    !> outer equation psi'' + psi'/x - m^2 psi/x^2 - G psi = 0,
+    !> uniform grid, with a vacuum gap and an ideal wall at x_b = b/a >= 1
+    !> (x_b = 1: wall on the plasma boundary, psi(1) = 0; x_b = huge: no wall).
+    !> The outer equation psi'' + psi'/x - m^2 psi/x^2 - G psi = 0,
     !> G = q J'/(x (1 - n q/m)), is integrated to x_s -+ eps from both sides.
     pure subroutine cyl_tearing_delta_prime(nx, q, dcur, m, n, wall_ratio, &
             eps, xs, rs_delta_prime, status)
@@ -175,12 +176,12 @@ contains
         real(dp), intent(in) :: q(nx), dcur(nx), wall_ratio, eps
         real(dp), intent(out) :: xs, rs_delta_prime
         integer, intent(out) :: status
-        real(dp) :: y(2), c, din, dout
+        real(dp) :: y(2), w, din, dout
         logical :: found
         xs = 0
         rs_delta_prime = 0
         status = CYL_INVALID
-        if (nx < 8 .or. m < 1 .or. n < 1 .or. wall_ratio <= 1 .or. eps <= 0) return
+        if (nx < 8 .or. m < 1 .or. n < 1 .or. wall_ratio < 1 .or. eps <= 0) return
         if (any(q <= 0)) return
         call cyl_resonant_surface(nx, q, m, n, xs, found)
         if (.not. found .or. xs >= 1 - 2*eps .or. xs <= 2*eps) then
@@ -191,9 +192,15 @@ contains
         y(2) = real(m, dp)*1e-3_dp**(m-1)
         call shoot(1e-3_dp, xs - eps, y)
         din = y(2)/y(1)
-        c = wall_ratio**(2*m)
-        y(1) = 1
-        y(2) = real(m, dp)*(1 + c)/(1 - c)
+        ! Vacuum psi ~ x^-m - w x^m with w = x_b^-2m vanishes at the wall.
+        w = (1/wall_ratio)**(2*m)
+        if (w >= 1) then
+            y(1) = 0
+            y(2) = 1
+        else
+            y(1) = 1
+            y(2) = -real(m, dp)*(1 + w)/(1 - w)
+        end if
         call shoot(1.0_dp, xs + eps, y)
         dout = y(2)/y(1)
         rs_delta_prime = xs*(dout - din)
@@ -203,11 +210,12 @@ contains
             real(dp), intent(in) :: x0, x1
             real(dp), intent(inout) :: yy(2)
             real(dp) :: x, h, hmax, dir, k1(2), k2(2), k3(2), k4(2), s
-            integer :: it
             x = x0
             dir = sign(1.0_dp, x1 - x0)
             hmax = 0.25_dp/real(nx-1, dp)
-            do it = 1, 200000
+            ! Steps are at least min(hmax, eps/10) before the last, so the
+            ! loop ends for every grid size.
+            do
                 if (dir*(x1 - x) <= 0) exit
                 h = min(hmax, 0.1_dp*abs(x - xs), abs(x1 - x))
                 h = dir*h
@@ -239,15 +247,15 @@ contains
             wall_ratio) result(rd)
         integer, intent(in) :: m, n
         real(dp), intent(in) :: q0, x1, xs, wall_ratio
-        real(dp) :: k, a, b, c, pin, dpin, pout, dpout
+        real(dp) :: k, a, b, w, pin, dpin, pout, dpout
         k = -2/(1 - real(n, dp)*q0/real(m, dp))
         a = 1 + k/(2*m)
         b = -k*x1**(2*m)/(2*m)
         pin = a*xs**m + b*xs**(-m)
         dpin = m*(a*xs**(m-1) - b*xs**(-m-1))
-        c = wall_ratio**(2*m)
-        pout = xs**m - c*xs**(-m)
-        dpout = m*(xs**(m-1) + c*xs**(-m-1))
+        w = (1/wall_ratio)**(2*m)
+        pout = w*xs**m - xs**(-m)
+        dpout = m*(w*xs**(m-1) + xs**(-m-1))
         rd = xs*(dpout/pout - dpin/pin)
     end function
 
