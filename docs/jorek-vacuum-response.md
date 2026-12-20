@@ -114,9 +114,8 @@ $2k + 1$ is $\sin k\varphi$ for field period 1 (the reader maps it to the run's
 (per element the Bezier nodes, their derivative vectors and `size`, then per
 boundary node its `index_starwall` pair).
 
-An ideal wall at infinity has no wall unknowns: `n_w = ntri_w = npot_w = 0`,
-`ncoil = 0` and $M^{ee}$ only. Whether the reader accepts empty wall arrays is
-verification step 1.
+An ideal wall at infinity has no wall unknowns: $M^{ee}$ only, `ncoil = 0`,
+`ntri_w = 0`, and inert wall modes for the reader (see Open).
 
 ## Verification before any comparison
 
@@ -192,7 +191,10 @@ each stage landing with its gate.
   current equation, $\int (v\,j + \nabla v\cdot\nabla\psi)/R\,dR\,dZ$, with the
   same unit-weight plane sum as the boundary term, and (R4) is a projection per
   harmonic, so the $\varphi$ measure cancels from $M$.
-- Whether the reader accepts `n_w = 0` (zero-size MPI subarrays) is gate 1. The
-  writer can add decoupled wall modes instead.
+- Gate 1 (JOREK 963d5790a, 2 MPI tasks): the reader stops at `n_w = 0` in
+  `MPI_Type_create_subarray`, and `npot_w = 0` corrupts the heap in
+  `reconstruct_triangle_potentials`. With $n_w$ decoupled wall modes ($n_w$ at
+  least the number of MPI tasks) and one wall potential the file is read and
+  `log_starwall_response` reports the written dimensions.
 - `export_boundary` writes the derivative vector of the second node with the
   direction index of the first. Both agree on the usual grids.

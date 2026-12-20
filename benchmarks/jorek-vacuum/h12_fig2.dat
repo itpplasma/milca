@@ -1,0 +1,27 @@
+# Hoelzl et al., J. Phys.: Conf. Ser. 401 (2012) 012010, Fig. 2 (left):
+# linear growth rate of the 2/1 tearing mode [1/s] against r_wall - a [m]
+# (R = 10 m, a = 1 m, concentric ideal wall), read off the published figure
+# to about 5 %. CASTOR, CASTOR + STARWALL and JOREK + STARWALL agree within
+# the symbol size, so one value per point is given.
+# eta_JOREK   r_wall-a   gamma
+1e-5  0.1   1390
+1e-5  0.2   1620
+1e-5  0.5   1840
+1e-5  1.0   1920
+1e-5  3.0   1980
+1e-6  0.01   307
+1e-6  0.02   339
+1e-6  0.05   414
+1e-6  0.1    477
+1e-6  0.2    534
+1e-6  0.5    600
+1e-6  1.0    625
+1e-6  3.0    632
+1e-7  0.01    94
+1e-7  0.02   101
+1e-7  0.05   120
+1e-7  0.1    139
+1e-7  0.2    153
+1e-7  0.5    169
+1e-7  1.0    174
+1e-7  3.0    176

@@ -10,12 +10,25 @@ rate tends to the fixed-boundary one.
 
 - `build_generator.sh MILCA_DIR OUT [FC] [LAPACK]`: `jorek_vacuum` from MILCA
   and FortFEM and FortNum at MILCA's pins, without the MILCA build.
-- `build.sh`, `build.sbatch`: `jorek_model199_n3` and `jorek_vacuum` on sCluster
-  (copied to `~/jorek-20261220/vacuum/`, the build clones MILCA).
-- `run.sh CASE...`, `run.sbatch`: `fixed`, `nowall0` (`n_w = 0`), `nowall`
-  and wall radii, each with `growth_rates.dat` of JOREK's `extract_live_data.sh`.
+- `build.sh`, `build.sbatch`: `jorek_model199_n3` (once) and `jorek_vacuum` on
+  sCluster (copied to `~/jorek-20261220/vacuum/`, the build clones MILCA).
+- `run.sh CASE...`, `run.sbatch`: `fixed`, `nowall` and wall radii. Each case
+  prints `GAMMA case value`, the amplitude growth rate of the $n = 1$ magnetic
+  energy while it lies between $10^{-18}$ and $10^{-11}$, in JOREK time units
+  $\sqrt{\mu_0\rho_0}$.
+- `fig2.sbatch`: Fig. 2 of Hoelzl et al. 2012 ([`h12_fig2.dat`](h12_fig2.dat),
+  read off the figure): $\eta$ = 1e-5, 1e-6, 1e-7 and $r_w - a$ from 0.01 to
+  3. The paper does not give the equilibrium profiles, so the runs use the
+  `tear_circ_199` profiles and compare $\gamma(r_w)/\gamma(r_w = 4)$ and the
+  ratios between resistivities, not absolute rates.
+
+JOREK rejects `n_w = 0` (`MPI_Type_create_subarray` with a zero size) and
+corrupts its heap with `npot_w = 0` (`reconstruct_triangle_potentials` writes
+element `npot_w`). The generator therefore writes 64 inert wall modes and one
+wall potential by default.
 
 ```
 sbatch build.sbatch
-sbatch --dependency=afterok:BUILD run.sbatch fixed nowall0 nowall 1.02 1.05 1.1 1.2 1.5 2 3
+sbatch --dependency=afterok:BUILD run.sbatch fixed nowall 1.02 1.05 1.1 1.2 1.5 2 3
+sbatch --dependency=afterok:BUILD fig2.sbatch
 ```
