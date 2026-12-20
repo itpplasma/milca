@@ -142,6 +142,7 @@ program gs_spline_free_main
     if (len_trim(current_file) > 0) call current_mode()
     allocate (jet(1, quad%point_count))
     call spline_evaluate(space, quad, coef, 0, jet, st)
+    if (st /= 0) error stop 'evaluate flux'
     volume = 0
     current = 0
     phi_area = 0
@@ -151,6 +152,7 @@ program gs_spline_free_main
         call gs_law_sources(kernel%law, jet(1, q) - kernel%psi_b, pp, ff)
         current = current + (quad%s(1, q)*pp + ff/(mu0*quad%s(1, q)))*quad%weight(q)
         call gs_law_primitives(kernel%law, jet(1, q) - kernel%psi_b, pp, ff, st)
+        if (st /= 0) error stop 'profile primitives'
         phi_area = phi_area + abs(ff)/quad%s(1, q)*quad%weight(q)
     end do
     write (output_unit, '(a,f14.9)') 'toroidal flux inside Gamma_p (area integral)', phi_area
