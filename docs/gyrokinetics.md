@@ -287,6 +287,37 @@ Hermite and Laguerre functions are eigenfunctions to 1e-14, and density,
 momentum and energy are conserved to rounding at `B_min` and to 1.2e-10 at
 `1.3 B_min`.
 
+The eigenvalues `lambda = -i omega` of the same discrete right-hand side `A`
+come without time integration from `gk_tube_eigen` (application:
+`gk_tube_eik ... eig NEV STRIDE OFF NU OMEGA GAMMA ...`). With `phi = P g`
+from quasineutrality and `h = g + S phi`, `S = J0 sqrt(F_M)`,
+
+```
+A g = L h + D phi = L g + U P g,    U phi = L S phi + D phi,
+```
+
+where `L` holds streaming, mirror force and drift and `D` the drive. `L`
+couples no `mu` nodes, so `L - sigma` is a band matrix in (`v_par`, `z`) of
+half-width `2 n_v` for each `mu` node, and `U P` has rank `n_z`. FortNum's
+Krylov-Schur iterates on `(A - sigma)^-1`, applied exactly by the band LU of
+`L - sigma` and the Woodbury identity with the `n_z x n_z` capacitance matrix
+`C = 1 + P (L - sigma)^-1 U`. It returns the eigenvalues nearest the shift
+`sigma = -i (OMEGA + i GAMMA)` with residuals `|A x - lambda x|` of the true
+operator below 1e-10 of its norm. The band entries are probed from `L`
+itself, and a solve check refuses a factor that misses one. Collisions
+couple the `mu` nodes and are not yet supported. CTest `gk_tube_eigen`:
+
+| case | eigenvalue against | relative difference |
+|---|---|---|
+| slab of GK0 (`n_z = 16`, `n_v = 32`, `n_mu = 8`) | GK0 dispersion root | 2.3e-3 (upwind `z` error, 2.7e-4 at `n_z = 32`) |
+| same | initial value, `t = 1600` | 1.6e-9 |
+| Cyclone `cbc32`, `k_y rho = 0.3`, `n_v = 12`, `n_mu = 6` | initial value, `t = 200`; its final `phi` | 1.6e-11; 3.8e-12 |
+| same, second mode `omega = 0.1778 + 0.0189 i` | the nearest eigenvalue to a second shift | 9.3e-12 |
+
+On the 193-point Cyclone tube above at `n_v = 96`, `n_mu = 48` the leading
+eigenvalue is `0.216532 + 0.125235 i`, equal to the initial-value result in
+all six digits, in 3 min on 28 cores of an M3 Ultra.
+
 **GK2 status.** The nonlinear electrostatic flux tube with Boltzmann
 electrons ([gk_tube_nonlinear.f90](../src/continuum/gk_tube_nonlinear.f90),
 application [gk_tube_turb.f90](../app/gk_tube_turb.f90)) adds to GK1 the
