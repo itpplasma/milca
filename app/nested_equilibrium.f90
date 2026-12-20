@@ -2123,6 +2123,8 @@ contains
         if (.not. found) return
         open (newunit=unit, file=trim(path), form='unformatted', access='stream', &
             status='old', action='read', iostat=io)
+        found = .false.
+        if (io /= 0) return
         read (unit, iostat=io) next%plasma%x, next%plasma%b, next%plasma%p, circulation
         close (unit)
         found = io == 0
