@@ -336,7 +336,7 @@ target_sources(milca_classical PRIVATE src/classical/ocp.f90 src/classical/pair_
 target_sources(milca_continuum PRIVATE src/continuum/vlasov_response.f90 src/continuum/gk_slab.f90
     src/continuum/gk_slab_em.f90 src/continuum/gk_slab_pic.f90
     src/continuum/gk_slab_pic_metal.f90
-    src/continuum/gk_flux_tube.f90 src/continuum/gk_eik.f90
+    src/continuum/gk_flux_tube.f90 src/continuum/gk_eik.f90 src/continuum/gk_tube_nonlinear.f90
     src/continuum/ou_susceptibility.f90 src/continuum/kinetic_layer_cylinder.f90
     src/continuum/kinetic_layer_window.f90 src/continuum/kinetic_layer_delta.f90
     src/continuum/kinetic_layer_torque.f90 src/continuum/kinetic_layer_match.f90
@@ -1370,6 +1370,8 @@ add_test(NAME alfven_global_modes COMMAND test_alfven_global
 milca_test_labels(alfven_global_modes fast CLASSES mhd TARGETS test_alfven_global)
 add_executable(gk_tube_eik app/gk_tube_eik.f90)
 target_link_libraries(gk_tube_eik PRIVATE milca)
+add_executable(gk_tube_turb app/gk_tube_turb.f90)
+target_link_libraries(gk_tube_turb PRIVATE milca)
 add_executable(island_heat app/island_heat.f90)
 target_link_libraries(island_heat PRIVATE milca)
 add_executable(alfven_global app/alfven_global.f90)
@@ -1861,6 +1863,14 @@ add_executable(test_gk_tube test/test_gk_tube.f90)
 target_link_libraries(test_gk_tube PRIVATE milca)
 add_test(NAME gk_tube_slab COMMAND test_gk_tube)
 milca_test_labels(gk_tube_slab fast CLASSES continuum TARGETS test_gk_tube)
+add_executable(test_gk_tube_linked test/test_gk_tube_linked.f90)
+target_link_libraries(test_gk_tube_linked PRIVATE milca)
+add_test(NAME gk_tube_linked COMMAND test_gk_tube_linked ${CMAKE_SOURCE_DIR}/test/data/gk-cbc/cbc32.eik.out)
+milca_test_labels(gk_tube_linked fast CLASSES continuum TARGETS test_gk_tube_linked)
+add_executable(test_gk_tube_exb test/test_gk_tube_exb.f90)
+target_link_libraries(test_gk_tube_exb PRIVATE milca)
+add_test(NAME gk_tube_exb COMMAND test_gk_tube_exb ${CMAKE_SOURCE_DIR}/test/data/gk-cbc/cbc32.eik.out)
+milca_test_labels(gk_tube_exb fast CLASSES continuum TARGETS test_gk_tube_exb)
 add_executable(test_gk_kaw test/test_gk_kaw.f90)
 target_link_libraries(test_gk_kaw PRIVATE milca)
 add_test(NAME gk_slab_kaw COMMAND test_gk_kaw)
