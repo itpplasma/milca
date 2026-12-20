@@ -16,10 +16,10 @@ program gk_tube_turb
     character(512) :: eik = '', out = 'gk2', path
     integer :: nx = 192, ny = 64, nv = 8, nmu = 4, jtwist = 0, p_perp = 2, p_v = 4, p_mu = 6, seed = 1
     real(dp) :: y0 = 28.2_dp, fprim = 0.8_dp, tprim = 2.49_dp, tau_ie = 1, d_perp = 0.05_dp, nu_v = 1, &
-        nu_mu = 0, cfl = 0.9_dp, dt_max = 0.05_dp, t_max = 400, dt_out = 0.5_dp, t_avg = 200, init_amp = 1e-3_dp
+        nu_mu = 0, nu = 0, cfl = 0.9_dp, dt_max = 0.05_dp, t_max = 400, dt_out = 0.5_dp, t_avg = 200, init_amp = 1e-3_dp
     logical :: nonlinear = .true.
     namelist /gk2/ eik, out, nx, ny, nv, nmu, jtwist, y0, fprim, tprim, tau_ie, d_perp, p_perp, nu_v, p_v, &
-        nu_mu, p_mu, cfl, dt_max, t_max, dt_out, t_avg, init_amp, seed, nonlinear
+        nu_mu, nu, p_mu, cfl, dt_max, t_max, dt_out, t_avg, init_amp, seed, nonlinear
     type(gk_eik_t) :: e
     type(gk_nl_geometry_t) :: g
     type(gk_nl_t) :: s
@@ -36,7 +36,7 @@ program gk_tube_turb
     call gk_nl_segment(e, 1, size(e%theta) - 1, g)
     s%nx = nx; s%ny = ny; s%nv = nv; s%nmu = nmu; s%jtwist = jtwist; s%y0 = y0
     s%fprim = fprim; s%tprim = tprim; s%tau_ie = tau_ie; s%nonlinear = nonlinear
-    s%d_perp = d_perp; s%p_perp = p_perp; s%nu_v = nu_v; s%p_v = p_v; s%nu_mu = nu_mu; s%p_mu = p_mu
+    s%d_perp = d_perp; s%p_perp = p_perp; s%nu_v = nu_v; s%p_v = p_v; s%nu_mu = nu_mu; s%p_mu = p_mu; s%nu = nu
     s%cfl = cfl; s%dt_max = dt_max
     call gk_nl_init(s, g, st)
     if (st /= 0) error stop 'gk_nl_init'
