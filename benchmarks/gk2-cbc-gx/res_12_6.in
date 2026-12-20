@@ -1,0 +1,71 @@
+# Small deterministic nonlinear Cyclone case for MILCA's GK2 comparison:
+# GX's adiabatic Cyclone input on a 48 x 16 grid with y0 = 10, MILCA's
+# initial state from a restart file (gx_init.py), fixed RK4 steps.
+[Dimensions]
+ ntheta = 24
+ nperiod = 1
+ ny = 16
+ nx = 48
+ nhermite = 12
+ nlaguerre = 6
+ nspecies = 1
+
+[Domain]
+ y0 = 10.0
+ jtwist = 5
+ boundary = "linked"
+
+[Physics]
+ beta = 0.0
+ nonlinear_mode = true
+
+[Time]
+ t_max = 1000.0
+ dt = 0.05
+ cfl = 0.9
+ scheme = "rk4"
+
+[Initialization]
+ init_amp = 1.0e-3
+
+[Geometry]
+ geo_option = "eik"
+ geo_file = "cbc24.eik.out"
+
+[species]
+ z     = [ 1.0 ]
+ mass  = [ 1.0 ]
+ dens  = [ 1.0 ]
+ temp  = [ 1.0 ]
+ tprim = [ 2.49 ]
+ fprim = [ 0.8 ]
+ vnewk = [ 0.0 ]
+ type  = [ "ion" ]
+
+[Boltzmann]
+ add_Boltzmann_species = true
+ Boltzmann_type = "electrons"
+ tau_fac = 1.0
+
+[Dissipation]
+ closure_model = "none"
+ hypercollisions = true
+ hyper = true
+ D_hyper = 0.05
+ p_hyper = 2
+
+[Restart]
+ restart = true
+ restart_from_file = "init.restart.nc"
+ save_for_restart = false
+
+[Expert]
+ damp_ends_amp = 0.1
+
+[Diagnostics]
+ nwrite = 25
+ nwrite_big = 25
+ free_energy = true
+ fluxes = true
+ fields = true
+ moments = false
