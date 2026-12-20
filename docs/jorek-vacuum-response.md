@@ -153,13 +153,24 @@ file's representation. The export error is reported separately.
   the $H^1$ structure of $\Psi_w$.
 - Coils: filament or finite-section Biot-Savart with high-order quadrature.
 
-The first implementation (R4, R5) uses FortFEM's P2 panels through the
-boundary nodes and P2 traces. Its observed orders against the toroidal oracle
-are 2.5 to 3.5 in the number of boundary elements (relative $L^2$ error of
-$B_\mathrm{tan}$ $9\times10^{-5}$ for $m = n = 1$ at 32 elements). The
-isogeometric cubic Hermite formulation replaces it once FortFEM's
-toroidal-mode operators accept cubic panels and $C^1$ traces, and must show a
-higher measured order.
+Measured on the toroidal oracle (boundary of $N$ cubic elements, 4 P2 panels
+each), the relative $L^2$ error $e$ of $B_\mathrm{tan}$ against the best
+approximation $e_\mathrm{best}$ of the exact $B_\mathrm{tan}$ in JOREK's cubic
+space:
+
+| $(n, m)$ | $e$ at $N$ = 16, 32, 64 | $e_\mathrm{best}$ at $N$ = 16, 32, 64 | order of $e$, 32 to 64 |
+|---|---|---|---|
+| (1, 1) | 4.4e-4, 3.5e-5, 2.5e-6 | 2.3e-4, 1.9e-5, 1.3e-6 | 3.8 |
+| (1, 2) | 3.5e-3, 2.9e-4, 2.0e-5 | 1.0e-3, 9.2e-5, 6.6e-6 | 3.8 |
+| (2, 3) | 1.3e-2, 1.2e-3, 8.9e-5 | 3.1e-3, 3.1e-4, 2.3e-5 | 3.8 |
+
+$e$ does not change from 4 to 8 panels per element, so the boundary-element
+error is below the export error, and the remaining factor of 2 to 4 comes from
+representing $\Psi$ in the same cubic space. The annulus traces converge at
+order 3.6 (32 to 64 panels) and the ideal-wall response at orders 3.4 and 4.1 (32 to 64 and 64 to 128 elements) in
+self-convergence. The P2 operators therefore already reach the order of the
+cubic $C^1$ space. Cubic isogeometric panels would reduce the panel count,
+not raise the order, and are not built.
 
 ## Roadmap
 

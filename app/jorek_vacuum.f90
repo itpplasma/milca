@@ -2,7 +2,7 @@ program jorek_vacuum
     ! Writes JOREK's starwall-response.dat from its boundary.txt
     ! (docs/jorek-vacuum-response.md). Arguments key=value:
     !   boundary=boundary.txt  out=starwall-response.dat  modes=1[,2,...]
-    !   ppe=2 (panels per boundary element)  n_w=0 (decoupled wall modes)
+    !   ppe=4 (panels per boundary element)  n_w=0 (decoupled wall modes)
     !   wall=b with optional wall_r=, wall_z=: circular ideal wall of radius b
     !   about (wall_r, wall_z), by default the centroid of the boundary nodes.
     use, intrinsic :: iso_fortran_env, only: dp => real64
@@ -21,7 +21,7 @@ program jorek_vacuum
     boundary = 'boundary.txt'
     out = 'starwall-response.dat'
     modes = '1'
-    ppe = 2
+    ppe = 4
     n_w = 0
     b = 0
     have_centre = .false.
