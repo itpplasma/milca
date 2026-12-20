@@ -16,8 +16,7 @@ program test_wells_kinetic
     integer :: st, k, nl
     if (command_argument_count() > 0) then
         level_rate = .true.
-        call resonance(1e-3_dp, 256, 256, 0.0_dp, [1e-4_dp, 3e-5_dp, 1e-5_dp, 3e-6_dp])
-        call resonance(1e-3_dp, 512, 256, 0.0_dp, [1e-4_dp, 3e-5_dp, 1e-5_dp, 3e-6_dp])
+        call resonance(1e-3_dp, 1024, 256, 0.0_dp, [1e-5_dp, 3e-6_dp, 1e-6_dp, 3e-7_dp])
 
 
 
@@ -58,6 +57,28 @@ contains
         do j = 1, nl - 1
             if (r(j)*r(j + 1) <= 0 .and. cnt(j) > 0 .and. cnt(j + 1) > 0) then
                 t = r(j)/(r(j) - r(j + 1))
+                block
+                    complex(dp) :: dk(-12:12, 2)
+                    real(dp) :: wsum(2), fsum
+                    integer :: q4, kk, side
+                    dk = 0; wsum = 0
+                    do q4 = 1, size(gr%cell)
+                        side = gr%cell(q4)%level - j + 1
+                        if (side < 1 .or. side > 2) cycle
+                        wsum(side) = wsum(side) + gr%weight(gr%cell(q4)%line)
+                        do kk = -12, 12
+                            dk(kk, side) = dk(kk, side) + gr%weight(gr%cell(q4)%line)*gr%cell(q4)%d &
+                                *exp(cmplx(0, -kk*gr%cell(q4)%phi_c, dp))
+                        end do
+                    end do
+                    fsum = 0
+                    do kk = -12, 12
+                        if (kk == 0) cycle
+                        fsum = fsum + ((1 - t)*abs(dk(kk, 1)/wsum(1))**2 + t*abs(dk(kk, 2)/wsum(2))**2)/abs(kk)
+                    end do
+                    print '(a, es14.6)', 'F_res from the Fourier content of d', s%iota**2*4*atan(1.0_dp)*fsum &
+                        /abs((r(j + 1) - r(j))/gr%dlambda(j))
+                end block
                 print '(a, 4es14.6)', 'lambda_r, dR/dlambda, <d^2>, F_res', &
                     gr%lambda(j) + t*gr%dlambda(j), (r(j + 1) - r(j))/gr%dlambda(j), &
                     (1 - t)*d2(j) + t*d2(j + 1), s%iota**2*4*atan(1.0_dp)* &
