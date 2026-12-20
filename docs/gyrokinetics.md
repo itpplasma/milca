@@ -217,7 +217,20 @@ The RK4 defect `|dW|/W` after `t = 20` at `k_par = 1`, `b = 0.1` (CTest
 The observed order is 5.00, that of the RK4 amplitude factor
 `1 - (lambda dt)^6/144` per step.
 
-Open in GK0: the CPU-reference to Metal comparison.
+The same run on the M3 Ultra GPU in float32
+([gk_slab_pic_metal.f90](../src/continuum/gk_slab_pic_metal.f90), FortNum
+built with `FORTNUM_METAL=ON`, CTest `gk_slab_pic_metal`) records each block of
+RK4 steps between two `phi` readings before one wait:
+
+| | CPU float64, 8 OpenMP threads | Metal float32 |
+|---|---|---|
+| mean of eight seeds | 7.91685325e-3 + 1.82996287e-2 i | 7.91685337e-3 + 1.82996296e-2 i |
+| largest per-seed difference to the CPU (r, i) | | 5.4e-10, 2.2e-9 |
+| wall clock, eight seeds of 2e5 markers to `t = 600` | 17.0 s | 5.5 s |
+
+The per-seed differences lie 3e4 times below the first-order float32 bound
+7.2e-5 (rounding of the 1200 steps of the fit window added linearly) and 3e4
+times below the standard error.
 
 **GK1 status.** The linear electrostatic flux tube with Boltzmann electrons
 ([gk_flux_tube.f90](../src/continuum/gk_flux_tube.f90)) evolves
