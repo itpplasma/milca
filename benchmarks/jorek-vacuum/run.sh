@@ -5,6 +5,7 @@
 # usage (in Slurm): run.sh CASE..., CASE = fixed | nowall | WALL_RADIUS (ideal
 # wall about the boundary centre). Environment: ETA (plasma resistivity),
 # NSTEP, TSTEP, NW (decoupled wall modes, default 64), TAG (run subdirectory),
+# EQ (namelist key=value overrides of the equilibrium, e.g. F0=6.2),
 # VAC_JOREK (JOREK executable), RESWALL (t or f).
 set -uo pipefail
 [ -n "${SLURM_JOB_ID:-}" ] || { echo "run.sh: run inside Slurm" >&2; exit 2; }
@@ -34,7 +35,7 @@ STEPS="nstep_n=${NSTEP:-60} tstep_n=${TSTEP:-1000.}"
 # The resistive branch with zero wall resistivity gives the same matrices,
 # M_e = M_ee - M_ey M_ye. RESWALL=f selects the ideal-wall branch.
 FREE="freeboundary=.t. freeboundary_equil=.f. resistive_wall=.${RESWALL:-t}. wall_resistivity_fact=0.d0"
-PHYS="${ETA:+eta=$ETA}"
+PHYS="${ETA:+eta=$ETA} ${EQ:-}"
 # Amplitude growth rate from the n = 1 magnetic energy in its linear window.
 growth() {
   bash $R/JOREK/util/extract_live_data.sh energies energies.dat >/dev/null 2>&1
@@ -44,7 +45,7 @@ growth() {
 }
 # JOREK writes boundary.txt before it reads the response file.
 mkdir -p $RUN/boundary; cd $RUN/boundary; cp $TC/input input
-set_input restart=.f. nstep_n=0 $FREE
+set_input restart=.f. nstep_n=0 $FREE ${EQ:-}
 $MPIRUN $J < input > log 2>&1
 [ -f boundary.txt ] || { echo "no boundary.txt"; tail -20 log; exit 1; }
 head -1 boundary.txt
