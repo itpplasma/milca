@@ -18,6 +18,7 @@ program test_vacuum_surfaces
     call test_geometry()
     call test_single_harmonic()
     call test_eqdsk_round_trip()
+    call test_eqdsk_bad_record()
     call test_resolution_and_threads()
     call test_boundary_in_last_cell()
     if (failures > 0) then
@@ -149,22 +150,10 @@ contains
     subroutine test_eqdsk_round_trip()
         real(dp), allocatable :: psirz(:, :), f(:)
         type(psi_grid_t) :: h
-        integer :: unit, st, i, j
+        integer :: st
         real(dp) :: p1, p2, d1(2), d2(2), z1, z2
         call grid_arrays(psirz, f)
-        open (newunit=unit, file='test_vacuum_surfaces.eqdsk', status='replace')
-        write (unit, '(a,3i5)') ' TEST  00/00/00  #000000,00000ms20050328', 3, &
-            size(psirz, 1), size(psirz, 2)
-        write (unit, '(5es16.9)') 4.0_dp, 4.0_dp, r0, 4.5_dp, 0.0_dp
-        write (unit, '(5es16.9)') r0, 0.0_dp, 0.0_dp, c*amax**2, 5.3_dp
-        write (unit, '(5es16.9)') ip, 0.0_dp, 0.0_dp, r0, 0.0_dp
-        write (unit, '(5es16.9)') 0.0_dp, 0.0_dp, c*amax**2, 0.0_dp, 0.0_dp
-        write (unit, '(5es16.9)') (f(i), i=1, size(f))
-        do j = 1, 3
-            write (unit, '(5es16.9)') (0.0_dp, i=1, size(f))
-        end do
-        write (unit, '(5es16.9)') ((psirz(i, j), i=1, size(psirz, 1)), j=1, size(psirz, 2))
-        close (unit, status='keep')
+        call write_eqdsk('test_vacuum_surfaces.eqdsk', psirz, f, 0)
         call eqdsk_read('test_vacuum_surfaces.eqdsk', h, st)
         call check('EQDSK read status', real(st, dp), 0.0_dp)
         call psi_eval(g, 7.3_dp, 0.4_dp, p1, d1(1), d1(2))
@@ -173,6 +162,42 @@ contains
         call check('EQDSK round trip psi and gradient', z1, 1.0e-6_dp)
         z2 = abs(p1 - c*((7.3_dp - r0)**2 + 0.4_dp**2))
         call check('spline psi vs analytic', z2, 1.0e-12_dp)
+    end subroutine
+
+    subroutine write_eqdsk(path, psirz, f, bad)
+        ! bad = 2 replaces the second scalar record by text
+        character(len=*), intent(in) :: path
+        real(dp), intent(in) :: psirz(:, :), f(:)
+        integer, intent(in) :: bad
+        integer :: unit, i, j
+        open (newunit=unit, file=path, status='replace')
+        write (unit, '(a,3i5)') ' TEST  00/00/00  #000000,00000ms20050328', 3, &
+            size(psirz, 1), size(psirz, 2)
+        write (unit, '(5es16.9)') 4.0_dp, 4.0_dp, r0, 4.5_dp, 0.0_dp
+        if (bad == 2) then
+            write (unit, '(a)') 'not a number'
+        else
+            write (unit, '(5es16.9)') r0, 0.0_dp, 0.0_dp, c*amax**2, 5.3_dp
+        end if
+        write (unit, '(5es16.9)') ip, 0.0_dp, 0.0_dp, r0, 0.0_dp
+        write (unit, '(5es16.9)') 0.0_dp, 0.0_dp, c*amax**2, 0.0_dp, 0.0_dp
+        write (unit, '(5es16.9)') (f(i), i=1, size(f))
+        do j = 1, 3
+            write (unit, '(5es16.9)') (0.0_dp, i=1, size(f))
+        end do
+        write (unit, '(5es16.9)') ((psirz(i, j), i=1, size(psirz, 1)), j=1, size(psirz, 2))
+        close (unit, status='keep')
+    end subroutine
+
+    subroutine test_eqdsk_bad_record()
+        real(dp), allocatable :: psirz(:, :), f(:)
+        type(psi_grid_t) :: h
+        integer :: st
+        call grid_arrays(psirz, f)
+        call write_eqdsk('test_vacuum_surfaces_bad.eqdsk', psirz, f, 2)
+        call eqdsk_read('test_vacuum_surfaces_bad.eqdsk', h, st)
+        call check('EQDSK unreadable record rejected (status 0 is a failure)', &
+                   merge(1.0_dp, 0.0_dp, st == 0), 0.0_dp)
     end subroutine
 
     subroutine synthetic_coils(set, w)
