@@ -2,7 +2,8 @@
 !! Mode 'onu' (fast), a five-period surface with several wells per period:
 !! without binormal drift the lines decouple and nu F approaches
 !! <sum int H^2/(lambda I) dlambda> with H in closed form (the 1/nu limit)
-!! to 1e-2 for 32 and 64 levels.
+!! to 1e-2 for 32 and 64 levels. With the E x B drift alone the flux stays
+!! positive for nu = 1e-2 .. 1e-5.
 !! Mode 'resonance' (slow), B = B0 (1 - 0.1 cos theta + 1e-3 cos(theta - 3 phi)),
 !! near axisymmetry: the magnetic precession reverses at lambda_r, and as
 !! nu -> 0 the flux reaches the superbanana plateau
@@ -43,6 +44,16 @@ program test_wells_kinetic
             nl, size(grid%cell), nu*f, ref, dev(k)
     end do
     if (maxval(dev) > 1e-2_dp) error stop 'FAIL 1/nu limit'
+    ! With the E x B drift the advection is skew and chain ends absorb, so
+    ! the flux is a sum of squares: positive at every nu.
+    call wells_grid_build(surf, 0.0_dp, 64, 64, 48, grid, st)
+    if (st /= 0) error stop 'grid'
+    do k = 1, 4
+        call wells_bounce_solve(grid, 1.0_dp, 10.0_dp**(-k - 1), .false., f, st)
+        if (st /= 0) error stop 'solve'
+        print '(a, 2es15.7)', 'E x B: nu, F', 10.0_dp**(-k - 1), f
+        if (.not. f > 0) error stop 'FAIL: E x B flux not positive'
+    end do
     print '(a)', 'All tests passed!'
 contains
     subroutine resonance(delta, nl, na, nus)
