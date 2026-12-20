@@ -219,6 +219,29 @@ The observed order is 5.00, that of the RK4 amplitude factor
 
 Open in GK0: the CPU-reference to Metal comparison.
 
+**GK1 status.** The linear electrostatic flux tube with Boltzmann electrons
+([gk_flux_tube.f90](../src/continuum/gk_flux_tube.f90)) evolves
+`Q = h/sqrt(F_M)` on Gauss-Hermite nodes in `v_par`, Gauss-Laguerre nodes in
+`mu B_min` and a uniform field-line grid, with the `v_par` derivative of the
+mirror force taken in the span of the Hermite functions, which is skew in the
+quadrature norm. Its periodic slab limit reproduces the GK0 ITG root to 2.7e-4
+(CTest `gk_tube_slab`). [gk_tube_eik.f90](../app/gk_tube_eik.f90) reads a
+GS2/GX `eik.out` geometry with GX's conventions. On GX's linear Cyclone case
+with Boltzmann electrons (circular Miller, `q = 1.4`, `s_hat = 0.8`,
+`R/L_T = 6.92`, `R/L_n = 2.22`) and the geometry of GX's own Miller module at
+`k_y rho = 0.3`:
+
+| resolution change | gamma | omega |
+|---|---|---|
+| `n_mu` 48 to 64 (`n_v = 24`) | 0.124917 to 0.124921 | 0.216367 to 0.216359 |
+| `n_v` 48, 64, 96 (`n_mu = 48`) | 0.125249, 0.125245, 0.125235 | 0.216570, 0.216536, 0.216532 |
+| 193 to 385 points in `theta` in `[-3 pi, 3 pi]` | 0.1249172 to 0.1249176 | |
+| `t = 100` to `150` | 0.1249172 to 0.1249167 | |
+
+GX's shipped reference (`n_hermite = 48`, `n_laguerre = 16`, 32 points per
+`2 pi`) gives 0.125875 and 0.215471 there, 5.0e-3 and 4.9e-3 from the
+converged values. The GX runs at raised resolution are pending.
+
 **Time.** Every timing row is setup-inclusive wall time to the stated
 accuracy, on the same node, against each open-source comparator of its
 class.
