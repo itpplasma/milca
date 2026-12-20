@@ -153,7 +153,7 @@ contains
         logical, intent(in) :: gc
         integer, intent(in) :: nsteps
         real(dp), intent(out) :: vel(3, 0:nsteps)
-        complex(dp), dimension(s%n) :: zm, cm, zn, cn, zm1, cm1, zn1, cn1, zm2, cm2
+        complex(dp), dimension(s%n) :: zm, cm, zn, cn, zm1, cm1, zn1, cn1, zm2, cm2, zn2, cn2
         complex(dp), dimension(s%n) :: zs0, cs0, zs1, cs1, zs2, cs2, msrc
         real(dp) :: dt, c, a0, a1, a2
         integer :: k
@@ -178,9 +178,9 @@ contains
             call n_source(s, omega, grad_t, q, gc, zm2, cm2, zs2, cs2)
             call stage_tr(s, omega, c, zn, zs0, zs1, zn1)
             call stage_tr(s, 0.0_dp, c, cn, cs0, cs1, cn1)
-            call stage_bdf(s, omega, a0, a1, a2, zn, zn1, zs2, zn)
-            call stage_bdf(s, 0.0_dp, a0, a1, a2, cn, cn1, cs2, cn)
-            zm = zm2; cm = cm2; zs0 = zs2; cs0 = cs2
+            call stage_bdf(s, omega, a0, a1, a2, zn, zn1, zs2, zn2)
+            call stage_bdf(s, 0.0_dp, a0, a1, a2, cn, cn1, cs2, cn2)
+            zm = zm2; cm = cm2; zn = zn2; cn = cn2; zs0 = zs2; cs0 = cs2
             call mean_velocity(s, zn, cn, vel(:, k))
         end do
     end subroutine scr_transient
