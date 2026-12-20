@@ -8,13 +8,14 @@ program test_ideal_flux_tokamak
     use milca_vacuum_surfaces, only: psi_grid_t, psi_grid_init, angle_pest, &
         angle_hamada
     use milca_ideal_flux, only: flux_space_t, flux_space_init, flux_assemble, &
-        flux_point_t
+        flux_point_t, flux_equilibrium_t, flux_continuum
     use milca_ideal_flux_leaves, only: flux_jets_array
     use milca_s0_spectrum, only: s0_pencil_t, s0_report_t, s0_prepare, s0_solve
     use fortnum_eigen, only: eigen_options_t, EIGEN_OK, EIGEN_NEAREST
     use milca_ideal_flux_tokamak, only: tokamak_chart_t, tokamak_chart_init, &
         tokamak_position
     use milca_ideal_mercier, only: mercier_t, flux_mercier
+    use milca_flux_sfl, only: sfl_flux_t, sfl_flux_init, SFL_BOOZER
     use fortnum_quadrature, only: gauss_legendre_ab
     implicit none
     real(dp), parameter :: r0 = 3, s0 = 1, kappa = 1.5_dp, psib = 3, &
@@ -47,6 +48,7 @@ program test_ideal_flux_tokamak
     end if
     if (mode == 'all' .or. mode == 'invariance') call invariance()
     if (mode == 'all' .or. mode == 'mercier') call mercier_large_aspect()
+    if (mode == 'all' .or. mode == 'aligned') call aligned_boozer()
     print '(a)', 'PASS ideal flux tokamak ('//trim(mode)//')'
 contains
     subroutine solovev_grid(g)
@@ -162,10 +164,105 @@ contains
         if (abs(lp/lh - 1) > 3e-3_dp) error stop 'PEST and Hamada disagree'
     end subroutine invariance
 
-    subroutine lowest_mode(chart, ne, lowest, count, mlo, mhi)
+    subroutine aligned_boozer()
+        ! A rigid core at rho = 0.1 in Boozer angles, where |B| varies on the
+        ! surfaces. The aligned unknowns (B^2 D^rho, mu, eta) must give the
+        ! internal kink of the densities, and their stable n = 1 modes nearest
+        ! omega^2 = 0.05 must lie on the full
+        ! continuum (flux_continuum) at the radius of their peak.
+        type(sfl_flux_t) :: boozer
+        type(flux_space_t) :: space
+        real(dp) :: ld, la, cd, ca, rho, dev, worst
+        real(dp), allocatable :: lam(:), om2(:)
+        complex(dp), allocatable :: vec(:, :)
+        integer, parameter :: mlo = -4, mhi = 10
+        integer :: j, st
+        call sfl_flux_init(boozer, pest, SFL_BOOZER, 1, 65, 24, 0, 104, 1, ok)
+        if (ok /= 0) error stop 'Boozer chart'
+        call lowest_mode(boozer, 16, ld, cd, -8, 18, 0.1_dp)
+        call lowest_mode(boozer, 16, la, ca, -8, 18, 0.1_dp, .true.)
+        print '(a,2es16.8,a,2f4.0)', 'internal kink densities, aligned', ld, la, &
+            ' unstable', cd, ca
+        if (cd < 1 .or. ca /= cd) error stop 'aligned: unstable count'
+        if (abs(la/ld - 1) > 3e-3_dp) error stop 'aligned and densities disagree'
+        call nearest_modes(boozer, 32, mlo, mhi, 0.1_dp, 0.05_dp, 8, space, om2, vec)
+        allocate(lam(2*(mhi - mlo + 1)))
+        worst = 0
+        do j = 1, size(om2)
+            rho = peak_radius(space, vec(:, j))
+            call flux_continuum(boozer, rho, [(st, st = mlo, mhi)], &
+                [(1, st = mlo, mhi)], 1, 64, 1, 5.0_dp/3, 1.0_dp, lam, st)
+            if (st /= 0) error stop 'continuum'
+            dev = minval(abs(lam - om2(j)))/om2(j)
+            print '(a, es14.6, f8.4, es10.2)', 'stable mode, peak, continuum distance', &
+                om2(j), rho, dev
+            worst = max(worst, dev)
+        end do
+        if (worst > 3e-2_dp) error stop 'aligned: mode off the continuum'
+    end subroutine aligned_boozer
+
+    subroutine nearest_modes(chart, ne, mlo, mhi, core, target, nev, space, omega2, vectors)
+        ! The nev eigenpairs of the aligned unknowns nearest omega^2 = target.
+        class(flux_equilibrium_t), intent(in) :: chart
+        integer, intent(in) :: ne, mlo, mhi, nev
+        real(dp), intent(in) :: core, target
+        type(flux_space_t), intent(out) :: space
+        real(dp), allocatable, intent(out) :: omega2(:)
+        complex(dp), allocatable, intent(out) :: vectors(:, :)
+        type(csc_z_t) :: stiffness, mass
+        type(fortsparse_status_t) :: status
+        type(s0_pencil_t) :: pencil
+        type(s0_report_t) :: report
+        type(eigen_options_t) :: options
+        complex(dp), allocatable :: start(:), w(:)
+        real(dp), allocatable :: residuals(:), edges(:)
+        integer :: j
+        edges = [(core + (1 - core)*real(j, dp)/ne, j = 0, ne)]
+        edges(ne + 1) = 1
+        call flux_space_init(space, edges, 3, [(j, j = mlo, mhi)], &
+            [(1, j = mlo, mhi)], 1, 64, 1, ok, .true.)
+        if (ok /= 0) error stop 'space'
+        call flux_assemble(space, chart, 5.0_dp/3, 1.0_dp, stiffness, mass, status)
+        if (status%code /= FORTSPARSE_OK) error stop 'assembly'
+        call s0_prepare(pencil, stiffness, mass, cmplx(target, 0, dp), report)
+        allocate(start(space%ndof), vectors(space%ndof, nev), w(nev), residuals(nev))
+        do j = 1, space%ndof
+            start(j) = cmplx(sin(1.3_dp*j), cos(0.7_dp*j), dp)
+        end do
+        options%max_basis = 4*nev; options%max_restarts = 60
+        options%which = EIGEN_NEAREST
+        call s0_solve(pencil, start, 1e-10_dp, options, w, vectors, residuals, report)
+        if (report%status /= EIGEN_OK) error stop 'nearest modes'
+        omega2 = real(w)
+    end subroutine nearest_modes
+
+    real(dp) function peak_radius(space, x) result(rho)
+        ! Mesh radius of the largest tangential coefficients: a continuum
+        ! mode is singular there.
+        type(flux_space_t), intent(in) :: space
+        complex(dp), intent(in) :: x(:)
+        real(dp) :: w, best
+        integer :: k, h
+        best = -1; rho = 0
+        do k = 1, space%nr - 1
+            w = 0
+            do h = 1, space%nh
+                if (space%theta_dof(k, h) /= 0) w = w + abs(x(space%theta_dof(k, h)))**2
+                if (space%zeta_dof(k, h) /= 0) w = w + abs(x(space%zeta_dof(k, h)))**2
+            end do
+            if (w > best) then
+                best = w
+                rho = space%edges(0) + (1 - space%edges(0))*real(k - 1, dp)/max(space%nr - 2, 1)
+            end if
+        end do
+    end function peak_radius
+
+    subroutine lowest_mode(chart, ne, lowest, count, mlo, mhi, core, aligned)
         ! Sparse LDL^H inertia below -1e-6 and the eigenvalue nearest -1e-3.
-        type(tokamak_chart_t), intent(in) :: chart
+        class(flux_equilibrium_t), intent(in) :: chart
         integer, intent(in) :: ne, mlo, mhi
+        real(dp), intent(in), optional :: core
+        logical, intent(in), optional :: aligned
         real(dp), intent(out) :: lowest, count
         integer :: nthq
         type(flux_space_t) :: space
@@ -179,8 +276,11 @@ contains
         integer :: ok, j
         nthq = 64
         edges = [(real(j, dp)/ne, j = 0, ne)]
+        if (present(core)) edges = [(core + (1 - core)*real(j, dp)/ne, j = 0, ne)]
+        edges(ne + 1) = 1
         call flux_space_init(space, edges, 3, [(j, j = mlo, mhi)], &
-            [(1, j = mlo, mhi)], 1, nthq, 1, ok)
+            [(1, j = mlo, mhi)], 1, nthq, 1, ok, aligned)
+        if (ok /= 0) error stop 'space'
         call flux_assemble(space, chart, 5.0_dp/3, 1.0_dp, stiffness, mass, status)
         if (status%code /= FORTSPARSE_OK) error stop 'assembly'
         call s0_prepare(pencil, stiffness, mass, cmplx(-1e-6_dp, 0, dp), report)

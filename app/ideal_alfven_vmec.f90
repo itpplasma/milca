@@ -6,7 +6,9 @@
 !!   wout path
 !!   r0 [m] (declared major radius) mass density [kg/m^3] adiabatic index
 !!   radial elements, degree, optionally rho_in (radial edges uniform in rho on
-!!     [rho_in, 1]; rho_in > 0 is a rigid conducting core)
+!!     [rho_in, 1]; rho_in > 0 is a rigid conducting core) and aligned (1: the
+!!     unknowns B^2 D^rho, mu, eta of xi = mu B + eta B x grad rho/B^2; needs
+!!     Boozer angles)
 !!   n, m_min, m_max, optionally k_min k_max: the harmonics m_min..m_max of
 !!     every n + k nfp, k = k_min..k_max (one toroidal family, phase
 !!     e^{i(m theta + n zeta)}); without k only n
@@ -27,9 +29,10 @@
 !!   psi' (G + iota I)) on Boozer angles, n_c = chart n.
 !! Prints the inertia count below the target, then per eigenpair the
 !! frequency [kHz], the residual, the three largest harmonics of the normal
-!! displacement with their shares and the radius of the peak of the first.
+!! density D^rho (aligned: B^2 D^rho) with their shares, the radius of the
+!! peak of the first and the radius of the largest tangential unknowns.
 program ideal_alfven_vmec
-    use, intrinsic :: iso_fortran_env, only: dp => real64
+    use, intrinsic :: iso_fortran_env, only: dp => real64, error_unit
     use fortsparse, only: csc_z_t, fortsparse_status_t, FORTSPARSE_OK, csc_matvec
     use fortnum_eigen, only: eigen_options_t, EIGEN_OK, EIGEN_NEAREST
     use fortfem_bspline_feec, only: evaluate_bspline_basis
@@ -63,7 +66,7 @@ program ideal_alfven_vmec
     complex(dp), allocatable :: start(:), vectors(:, :), omega2(:)
     integer, allocatable :: m(:), n(:), order(:)
     integer :: unit, ne, degree, n_tor, m_min, m_max, ntheta, nzeta, nev, ok, j, k, q, top(3), straight
-    integer :: k_side(2), bz_mmax, bz_kmax
+    integer :: k_side(2), bz_mmax, bz_kmax, aligned
     type(sfl_flux_t), target :: boozer
     class(flux_equilibrium_t), pointer :: chart
     type(vmec_flux_t), target :: eq_t
@@ -76,8 +79,13 @@ program ideal_alfven_vmec
     read (unit, *) r0, rho_mass, gam
     read (unit, '(a)') line
     rho_in = 0
-    read (line, *, iostat=ok) ne, degree, rho_in
-    if (ok /= 0) read (line, *) ne, degree
+    aligned = 0
+    read (line, *, iostat=ok) ne, degree, rho_in, aligned
+    if (ok /= 0) then
+        aligned = 0
+        read (line, *, iostat=ok) ne, degree, rho_in
+        if (ok /= 0) read (line, *) ne, degree
+    end if
     read (unit, '(a)') line
     read (line, *, iostat=ok) n_tor, m_min, m_max, k_side
     if (ok /= 0) then
@@ -118,11 +126,15 @@ program ideal_alfven_vmec
         if (ok /= 0) error stop 'Boozer chart'
         chart => boozer
     end if
+    ! The aligned unknowns are compatible only where B_theta, B_zeta are flux
+    ! functions (milca_ideal_flux, aligned_jets).
+    if (aligned == 1 .and. straight /= 2) error stop 'aligned needs Boozer angles'
     m = [((j, j=m_min, m_max), k=k_side(1), k_side(2))]
     n = [((n_tor + k*eq%state%nfp, j=m_min, m_max), k=k_side(1), k_side(2))]
     edges = [(rho_in + (1 - rho_in)*real(j, dp)/ne, j=0, ne)]
     edges(ne + 1) = 1
-    call flux_space_init(space, edges, degree, m, n, eq%state%nfp, ntheta, nzeta, ok)
+    call flux_space_init(space, edges, degree, m, n, eq%state%nfp, ntheta, nzeta, ok, &
+        aligned == 1)
     if (ok /= 0) error stop 'space'
     call flux_assemble(space, chart, gam, 1.0_dp, stiffness, mass, status)
     if (status%code /= FORTSPARSE_OK) error stop 'assembly'
@@ -140,12 +152,16 @@ program ideal_alfven_vmec
     options%max_restarts = 200
     options%which = EIGEN_NEAREST
     call s0_solve(pencil, start, 1e-10_dp, options, omega2, vectors, residuals, report)
-    if (report%status /= EIGEN_OK) error stop 'eigensolver'
+    ! Unconverged pairs with a finite residual are still printed; that column
+    ! shows their quality.
+    if (report%status /= EIGEN_OK) write (error_unit, '(a, i0, 2a)') &
+        'eigensolver status ', report%status, ': ', trim(report%message)
     order = [(j, j=1, nev)]
     call sort_by_frequency()
     allocate (share(space%nh), peak(space%nh))
     do k = 1, nev
         j = order(k)
+        if (.not. residuals(j) < huge(1.0_dp)) cycle
         call harmonics(vectors(:, j), share, peak)
         top = largest3(share)
         if (k_side(1) == k_side(2)) then
@@ -161,7 +177,7 @@ program ideal_alfven_vmec
         end if
     end do
     if (export) then
-        if (straight /= 0) error stop 'export needs the VMEC angle (straight = 0)'
+        if (straight /= 0 .or. aligned == 1) error stop 'export needs the VMEC angle and densities'
         j = minloc(abs(sqrt(max(real(omega2), 0.0_dp)*scale)/(2*pi*1e3_dp) - f_export), 1)
         call write_table(vectors(:, j), sqrt(max(real(omega2(j)), 0.0_dp)*scale))
         ! Intuitive delta W terms (bending, compression, sound, current, curvature).
@@ -342,7 +358,7 @@ contains
         best = -1
         pk = 0
         do q = 1, ns
-            rho = (q - 0.5_dp)/ns
+            rho = space%edges(0) + (1 - space%edges(0))*(q - 0.5_dp)/ns
             call evaluate_bspline_basis(space%knots, space%degree, rho, sv, sd, st)
             if (st /= 0) return
             do h = 1, space%nh

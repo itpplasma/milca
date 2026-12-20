@@ -52,12 +52,12 @@ add_library(milca_ideal_flux_charts STATIC test/support/ideal_flux_charts.f90)
 target_link_libraries(milca_ideal_flux_charts PUBLIC milca_mhd)
 add_executable(test_ideal_flux test/test_ideal_flux.f90)
 target_link_libraries(test_ideal_flux PRIVATE milca_ideal_flux_charts)
-foreach(case leaves kink uniform family energy spectrum mercier continuum)
+foreach(case leaves kink uniform family energy spectrum mercier continuum aligned)
     add_test(NAME ideal_flux_${case} COMMAND test_ideal_flux ${case})
 endforeach()
 set_tests_properties(ideal_flux_leaves ideal_flux_kink ideal_flux_uniform
     ideal_flux_family ideal_flux_energy ideal_flux_spectrum ideal_flux_mercier
-    ideal_flux_continuum
+    ideal_flux_continuum ideal_flux_aligned
     PROPERTIES TIMEOUT 120 LABELS "mhd;stability;fast"
     ENVIRONMENT "OMP_NUM_THREADS=2;OPENBLAS_NUM_THREADS=1")
 add_executable(test_nested_flux test/test_nested_flux.f90)
@@ -161,12 +161,12 @@ if(MILCA_VMECPP AND Python3_FOUND)
     endif()
 endif()
 add_executable(test_ideal_flux_tokamak test/test_ideal_flux_tokamak.f90)
-target_link_libraries(test_ideal_flux_tokamak PRIVATE milca_mhd)
-foreach(case field invariance mercier)
+target_link_libraries(test_ideal_flux_tokamak PRIVATE milca_mhd milca_ideal_vmec)
+foreach(case field invariance mercier aligned)
     add_test(NAME ideal_flux_tokamak_${case} COMMAND test_ideal_flux_tokamak ${case})
 endforeach()
 set_tests_properties(ideal_flux_tokamak_field ideal_flux_tokamak_invariance
-    ideal_flux_tokamak_mercier
+    ideal_flux_tokamak_mercier ideal_flux_tokamak_aligned
     PROPERTIES TIMEOUT 120 PROCESSORS 4 LABELS "mhd;stability"
     ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
 # Published toroidal stability benchmarks (docs/stability.md).

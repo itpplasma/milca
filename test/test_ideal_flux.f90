@@ -41,6 +41,7 @@ program test_ideal_flux
     if (mode == 'all' .or. mode == 'spectrum') call normal_spectrum()
     if (mode == 'all' .or. mode == 'mercier') call mercier_suydam()
     if (mode == 'all' .or. mode == 'continuum') call continuum()
+    if (mode == 'all' .or. mode == 'aligned') call aligned_basis()
     print '(a)', 'PASS ideal flux ('//trim(mode)//')'
 contains
     !> Alfven and slow continua of the screw pinch with pressure (profile 1,
@@ -112,6 +113,28 @@ contains
         if (errs(3) > 1e-8_dp .or. errs(3) > errs(1)) &
             error stop 'continuum: twisted 3D angle does not converge to F^2'
     end subroutine continuum
+
+    !> The field-aligned tangential unknowns (mu, eta) span, as the mesh is
+    !> refined, the same space as (D^theta, D^zeta): the unstable eigenvalue
+    !> of the screw pinch with a rigid core agrees, for m = 1 and for the
+    !> compressible set m = 0..2 with gamma = 5/3.
+    subroutine aligned_basis()
+        real(dp), allocatable :: ld(:), la(:)
+        real(dp) :: dev
+        cyl = cylinder_t(a=2.0_dp, r0=2.5_dp, profile=1)
+        call spectrum([1], [-1], 64, 3, 8, 0.0_dp, ld, core=0.2_dp)
+        call spectrum([1], [-1], 64, 3, 8, 0.0_dp, la, core=0.2_dp, aligned=.true.)
+        dev = abs(la(1)/ld(1) - 1)
+        print '(a, 2es20.11, es10.2)', 'aligned basis, kink with core', ld(1), la(1), dev
+        if (dev > 1e-6_dp) error stop 'aligned basis: kink'
+        call spectrum([0, 1, 2], [-1, -1, -1], 64, 3, 16, 5.0_dp/3, ld, core=0.2_dp)
+        call spectrum([0, 1, 2], [-1, -1, -1], 64, 3, 16, 5.0_dp/3, la, core=0.2_dp, &
+            aligned=.true.)
+        ! the unstable mode; the next eigenvalues lie in the slow continuum
+        dev = abs(la(1)/ld(1) - 1)
+        print '(a, 2es20.11, es10.2)', 'aligned basis, gamma = 5/3   ', ld(1), la(1), dev
+        if (dev > 1e-6_dp) error stop 'aligned basis: compressible'
+    end subroutine aligned_basis
 
     subroutine leaves()
         real(dp) :: u(3), xu(3, 3), xuu(3, 3, 3), lam(7), jac, b(3), g(3, 3), &
@@ -457,10 +480,12 @@ contains
         end do
     end subroutine mercier_suydam
 
-    subroutine spectrum(m, n, ne, deg, ntheta, gam, lam)
+    subroutine spectrum(m, n, ne, deg, ntheta, gam, lam, core, aligned)
         integer, intent(in) :: m(:), n(:), ne, deg, ntheta
         real(dp), intent(in) :: gam
         real(dp), allocatable, intent(out) :: lam(:)
+        real(dp), intent(in), optional :: core
+        logical, intent(in), optional :: aligned
         type(flux_space_t) :: space
         type(csc_z_t) :: stiffness, mass
         type(fortsparse_status_t) :: status
@@ -468,7 +493,8 @@ contains
         real(dp), allocatable :: rwork(:), edges(:)
         integer :: ok, j, k, info
         edges = [(real(j, dp)/ne, j = 0, ne)]
-        call flux_space_init(space, edges, deg, m, n, 1, ntheta, 1, ok)
+        if (present(core)) edges = core + (1 - core)*edges
+        call flux_space_init(space, edges, deg, m, n, 1, ntheta, 1, ok, aligned)
         if (ok /= 0) error stop 'space'
         call flux_assemble(space, cyl, gam, 1.0_dp, stiffness, mass, status)
         if (status%code /= FORTSPARSE_OK) error stop 'assembly'

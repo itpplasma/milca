@@ -156,6 +156,31 @@ Below 50 kHz the branches have the smallest `k_par`, and the two models
 differ by a few percent there. The difference does not shrink with the
 harmonic window and is open.
 
+### Global modes
+
+The global operator of `milca_ideal_flux` takes the unknowns of (29) when
+`flux_space_init` gets `aligned`, with the radial density scaled by `B^2`:
+
+```
+D^rho = E/B^2,   E in S_p,   mu, eta in S_(p-1).                                         (31)
+```
+
+At low beta the stiff fast-wave energy is
+`B^2 |div xi_perp + 2 kappa.xi_perp|^2 ~ |div(B^2 xi_perp)|^2/B^2`, and
+`(E, eta B_zeta, -eta B_theta)` is the density of `B^2 xi_perp`. Where
+`B_theta` and `B_zeta` are flux functions, as in Boozer angles, its divergence
+maps each harmonic of `(E, eta)` into the same harmonic, as the densities do
+in the hybrid pair of `milca_ideal_cylinder`. Without the factor `B^2` it does
+not, and the stable spectrum gets modes off the continuum that follow the
+rigid core. `ideal_alfven_vmec` therefore requires Boozer angles for (31).
+
+| check | case | result |
+|---|---|---|
+| screw pinch, core at `rho = 0.2` | kink, and `gamma = 5/3` unstable mode | densities within 1.3e-10 and 1e-9 (CTest `ideal_flux_aligned`) |
+| Solov'ev torus in Boozer angles, core at 0.1 | internal kink | densities within 2.7e-4 |
+| same | 8 stable `n = 1` modes nearest `omega^2 = 0.05` | on the full continuum at their peak radius within 2.1e-2, one radial element; without `B^2` five of them lie 0.17 to 0.40 off (CTest `ideal_flux_tokamak_aligned`) |
+| W7-X at `beta = 4e-5`, 133 harmonics, 48 elements | 16 modes nearest 90 kHz, core at 0.1 and at 0.3 | the same spectrum for both cores, every mode on a shear-Alfvén branch at its peak within 1e-3 to 2e-2; before, all 16 sat next to the core |
+
 ## Orbit spectrum (stage A2)
 
 Thin guiding-centre orbits on one surface of an axisymmetric Boozer field,
