@@ -6,8 +6,9 @@
 !! eik file as the gk_tube_eik application does, on the same 96 points.
 !! (B) checks the direction of the link and GX's k_x terms of k_perp^2 and
 !! omega_d against the geometry module's own extended field line.
-!! With NU > 0 all three carry the Dougherty operator of frequency NU.
-!! usage: test_gk_tube_linked CBC32_EIK [NU]
+!! With NU > 0 all three carry the Dougherty operator of frequency NU, with
+!! STAGES >= 2 Strang-split into RKC steps of that many stages.
+!! usage: test_gk_tube_linked CBC32_EIK [NU [STAGES]]
 program test_gk_tube_linked
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_gk_eik, only: gk_eik_t, gk_eik_read, gk_eik_derivative
@@ -26,11 +27,16 @@ program test_gk_tube_linked
     complex(dp) :: w2, wa, wb
     real(dp), allocatable :: zphase(:)
     real(dp) :: kxl, nu = 0
-    integer :: st, m, seg, k, i, il, ir, modes(3), i0
+    integer :: st, m, seg, k, i, il, ir, modes(3), i0, stages = 0
     call get_command_argument(1, path)
     if (command_argument_count() > 1) then
         call get_command_argument(2, path)
         read (path, *) nu
+        call get_command_argument(1, path)
+    end if
+    if (command_argument_count() > 2) then
+        call get_command_argument(3, path)
+        read (path, *) stages
         call get_command_argument(1, path)
     end if
     call gk_eik_read(trim(path), e, st)
@@ -39,7 +45,7 @@ program test_gk_tube_linked
     call gk_nl_segment(e, nz + 1, nz, g)
     s%nx = 16; s%ny = 4; s%nv = nv; s%nmu = nmu; s%y0 = 1/ky
     s%fprim = fprim; s%tprim = tprim; s%tau_ie = 1; s%nonlinear = .false.
-    s%nu = nu
+    s%nu = nu; s%rkc_stages = stages
     call gk_nl_init(s, g, st)
     if (st /= 0) error stop 'init'
     il = s%left(1, 2); ir = s%right(1, 2)
@@ -56,7 +62,7 @@ program test_gk_tube_linked
         pa%cv(m) = ky*g%cvdrift(k)/2 + kxl*g%cvdrift0(k)/(2*g%shat)
         pa%gb(m) = ky*g%gbdrift(k)/2 + kxl*g%gbdrift0(k)/(2*g%shat)
     end do
-    pa%gradpar = g%gradpar; pa%omega_n = -ky*fprim; pa%omega_t = -ky*tprim; pa%tau_ie = 1; pa%nu = nu
+    pa%gradpar = g%gradpar; pa%omega_n = -ky*fprim; pa%omega_t = -ky*tprim; pa%tau_ie = 1; pa%nu = nu; pa%rkc_stages = stages
     call gk_tube_frequency(pa, nv, nmu, dt, t_end, wa, st)
     if (st /= 0) error stop 'GK1 A'
     ! GK1 on the first 96 points of the file, theta_0 = 0.
@@ -64,7 +70,7 @@ program test_gk_tube_linked
     pb%dbdz = pb%dbdz(1:3*nz); pb%z = e%theta(1:3*nz); pb%bmag = e%bmag(1:3*nz)
     pb%kperp2 = ky**2*e%gds2(1:3*nz)/e%bmag(1:3*nz)**2
     pb%cv = ky*e%cvdrift(1:3*nz)/2; pb%gb = ky*e%gbdrift(1:3*nz)/2
-    pb%gradpar = e%gradpar(1); pb%omega_n = -ky*fprim; pb%omega_t = -ky*tprim; pb%tau_ie = 1; pb%nu = nu
+    pb%gradpar = e%gradpar(1); pb%omega_n = -ky*fprim; pb%omega_t = -ky*tprim; pb%tau_ie = 1; pb%nu = nu; pb%rkc_stages = stages
     call gk_tube_frequency(pb, nv, nmu, dt, t_end, wb, st)
     if (st /= 0) error stop 'GK1 B'
     ! GK2 from GK1's initial value, with GK1's frequency estimate at its i0.

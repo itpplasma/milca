@@ -35,6 +35,7 @@ module milca_gk_flux_tube
     use fortnum_lapack_lu, only: fortnum_zgbtrf, fortnum_zgbtrs, fortnum_zgetrf, fortnum_zgetrs
     use fortnum_eigen, only: krylov_schur, eigen_options_t, eigen_stats_t, EIGEN_OK, EIGEN_NEAREST, &
         eigen_complex_operator_dp_t, eigen_complex_solve_dp_t
+    use fortnum_ode_rkc, only: rkc_scheme_t, rkc_scheme, rkc_complex_rhs_t, rkc_step
     use milca_gk_dougherty, only: dougherty_v_matrix, dougherty_y_derivative, dougherty_apply, &
         dougherty_fv_apply
     implicit none
@@ -55,6 +56,11 @@ module milca_gk_flux_tube
         !> of the Gauss-Hermite and Gauss-Laguerre nodes
         logical :: finite_volume = .false.
         real(dp) :: v_max = 6
+        !> s >= 2: Strang splitting of each step dt into collisions over dt/2
+        !> by an s-stage RKC step of damping rkc_damping (fortnum_ode_rkc), the
+        !> rest over dt by RK4, collisions over dt/2; 0: RK4 of everything
+        integer :: rkc_stages = 0
+        real(dp) :: rkc_damping = 2.0_dp/13
     end type
 
     !> Velocity nodes and the coefficients of (1)-(2) at every node and z.
@@ -91,37 +97,68 @@ module milca_gk_flux_tube
     contains
         procedure :: solve => tube_shift_solve
     end type
+
+    !> The collision part of (1) as the right-hand side of an RKC step.
+    type, extends(rkc_complex_rhs_t) :: tube_collisions_t
+        type(gk_tube_t), pointer :: p => null()
+        type(tube_op_t), pointer :: o => null()
+    contains
+        procedure :: eval => tube_collisions
+    end type
+
+    !> Parts of the right-hand side.
+    integer, parameter :: ALL_TERMS = 0, COLLISIONLESS = 1, COLLISIONS = 2
 contains
-    !> omega from nv Hermite and nmu mu nodes, RK4 steps dt up to t_end;
-    !> status 2 if dt exceeds the RK4 stability bound of the operator.
+    !> omega from nv Hermite and nmu mu nodes, steps dt up to t_end (RK4, or
+    !> Strang-split with RKC collisions); status 2 if dt exceeds the stability
+    !> bound of RK4 on its part of the operator or of the RKC step on the
+    !> collisions.
     subroutine gk_tube_frequency(p, nv, nmu, dt, t_end, omega, status, phi_out)
-        type(gk_tube_t), intent(in) :: p
+        type(gk_tube_t), intent(in), target :: p
         integer, intent(in) :: nv, nmu
         real(dp), intent(in) :: dt, t_end
         complex(dp), intent(out) :: omega
         integer, intent(out) :: status
         complex(dp), intent(out), optional :: phi_out(:)
-        type(tube_op_t) :: o
-        complex(dp), allocatable :: g(:, :, :), k1(:, :, :), k2(:, :, :), k3(:, :, :), k4(:, :, :)
+        type(tube_op_t), target :: o
+        type(tube_collisions_t) :: coll
+        type(rkc_scheme_t) :: scheme
+        complex(dp), allocatable :: g(:), k1(:), k2(:), k3(:), k4(:), work(:, :)
         complex(dp), allocatable :: zphase(:)
         complex(dp) :: pa, pb, acc
-        real(dp) :: ta
-        integer :: nz, k, s, nstep, sa, i0
+        real(dp) :: ta, crate
+        integer :: nz, k, s, nstep, sa, i0, part, info
+        logical :: split
         status = 1
         nz = size(p%z)
-        if (nz < 8 .or. nv < 2 .or. nmu < 1) return
+        if (nz < 8 .or. nv < 2 .or. nmu < 1 .or. p%rkc_stages == 1 .or. p%rkc_stages < 0) return
+        split = p%rkc_stages >= 2 .and. p%nu > 0
         call tube_setup(p, nv, nmu, o)
+        part = merge(COLLISIONLESS, ALL_TERMS, split)
+        crate = merge(0.0_dp, p%nu*o%crate, split)
+        if (split) then
+            call rkc_scheme(p%rkc_stages, p%rkc_damping, scheme, info)
+            if (info /= 0) return
+            ! The collision rates lie on the negative real axis, the RKC
+            ! interval [-beta, 0].
+            if (dt/2*p%nu*o%crate > scheme%beta) then
+                status = 2
+                return
+            end if
+            coll%p => p
+            coll%o => o
+            allocate (work(nv*nmu*nz, 4))
+        end if
         ! RK4 is stable on the imaginary axis up to |lambda dt| = 2.8: bound the
         ! largest rate of streaming (upwind stencil, |eig| <= 2/dz), mirror
         ! force (norm of dv) and drift, and refuse a step beyond it.
         if (dt*(maxval(abs(o%v))*abs(p%gradpar)*2/o%dz &
             + maxval(o%mu)*abs(p%gradpar)*maxval(abs(p%dbdz))*o%dnorm &
-            + maxval(abs(o%od)) &
-            + p%nu*o%crate) > 2.5_dp) then
+            + maxval(abs(o%od)) + crate) > 2.5_dp) then
             status = 2
             return
         end if
-        allocate (g(nv, nmu, nz))
+        allocate (g(nv*nmu*nz))
         allocate (k1, k2, k3, k4, mold=g)
         ! Initial value: a smooth density pulse (periodic: the first harmonic).
         allocate (zphase(nz))
@@ -131,18 +168,20 @@ contains
             zphase = exp(-(p%z/(0.2_dp*(p%z(nz) - p%z(1))))**2)
         end if
         do k = 1, nz
-            g(:, :, k) = zphase(k)*o%sf(:, :, k)
+            g(1 + nv*nmu*(k - 1):nv*nmu*k) = zphase(k)*reshape(o%sf(:, :, k), [nv*nmu])
         end do
         i0 = minloc(abs(p%z - (p%z(1) + p%z(nz))/2), 1)
         nstep = nint(t_end/dt); sa = nstep - nstep/5
         ! The log of phi is accumulated every 50 steps, so its phase unwraps.
         pa = 0; ta = 0; acc = 0
         do s = 1, nstep
-            call tube_rhs(p, o, g, k1)
-            call tube_rhs(p, o, g + dt/2*k1, k2)
-            call tube_rhs(p, o, g + dt/2*k2, k3)
-            call tube_rhs(p, o, g + dt*k3, k4)
+            if (split) call rkc_step(coll, scheme, 0.0_dp, dt/2, g, work)
+            call tube_rhs(p, o, g, k1, part)
+            call tube_rhs(p, o, g + dt/2*k1, k2, part)
+            call tube_rhs(p, o, g + dt/2*k2, k3, part)
+            call tube_rhs(p, o, g + dt*k3, k4, part)
             g = g + dt/6*(k1 + 2*k2 + 2*k3 + k4)
+            if (split) call rkc_step(coll, scheme, 0.0_dp, dt/2, g, work)
             if (mod(s, 50) == 0 .or. s == sa .or. s == nstep) then
                 pb = tube_field(o, g, i0)
                 if (pb == 0) return
@@ -315,11 +354,12 @@ contains
     end function tube_field
 
     !> dg = A g, the right-hand side of (1).
-    subroutine tube_rhs(p, o, gg, dg)
+    subroutine tube_rhs(p, o, gg, dg, part)
         type(gk_tube_t), intent(in) :: p
         type(tube_op_t), intent(in) :: o
         complex(dp), intent(in) :: gg(o%nv, o%nmu, o%nz)
         complex(dp), intent(out) :: dg(o%nv, o%nmu, o%nz)
+        integer, intent(in) :: part
         complex(dp), allocatable :: h(:, :, :)
         complex(dp) :: phi(o%nz)
         integer :: c
@@ -330,19 +370,23 @@ contains
             h(:, :, c) = gg(:, :, c) + o%j0(:, :, c)*o%sf(:, :, c)*phi(c)
         end do
         !$omp end parallel do
-        call tube_stream(p, o, h, phi, dg)
+        call tube_stream(p, o, h, phi, dg, part)
     end subroutine tube_rhs
 
-    !> dg = L h + D phi of (3), for h and phi given independently.
-    subroutine tube_stream(p, o, h, phi, dg)
+    !> dg = L h + D phi of (3), for h and phi given independently; part
+    !> selects all terms, all but the collisions, or the collisions alone.
+    subroutine tube_stream(p, o, h, phi, dg, part)
         type(gk_tube_t), intent(in) :: p
         type(tube_op_t), intent(in) :: o
         complex(dp), intent(in) :: h(o%nv, o%nmu, o%nz), phi(o%nz)
         complex(dp), intent(out) :: dg(o%nv, o%nmu, o%nz)
+        integer, intent(in) :: part
         complex(dp) :: dhz, cq(o%nv, o%nmu)
         integer :: a, b, c
         !$omp parallel do schedule(static) private(a, b, dhz, cq)
         do c = 1, o%nz
+            dg(:, :, c) = 0
+            if (part /= COLLISIONS) then
             do b = 1, o%nmu
                 do a = 1, o%nv
                     dhz = upwind_dz(h(a, b, :), c, o%v(a), o%dz, p%periodic)
@@ -353,7 +397,10 @@ contains
                         - (0, 1)*o%ot(a, b, c)*o%j0(a, b, c)*o%sf(a, b, c)*phi(c)
                 end do
             end do
-            if (p%nu > 0 .and. p%finite_volume) then
+            end if
+            if (part == COLLISIONLESS) then
+                continue
+            else if (p%nu > 0 .and. p%finite_volume) then
                 call dougherty_fv_apply(p%nu, p%kperp2(c), o%v, sqrt(2*o%mu*p%bmag(c)), o%dvc, &
                     sqrt(2*p%bmag(c))*o%ds, o%sf(:, :, c), o%w(:, :, c), o%j0(:, :, c), &
                     o%j1(:, :, c), h(:, :, c), cq)
@@ -434,7 +481,7 @@ contains
             do i = k + 1, nb, ncol
                 x(mod(i - 1, nv) + 1, :, (i - 1)/nv + 1) = 1
             end do
-            call tube_stream(s%p, s%o, x, e, y)
+            call tube_stream(s%p, s%o, x, e, y, ALL_TERMS)
             do j = k + 1, nb, ncol
                 do i = max(1, j - bw), min(nb, j + bw)
                     s%ab(2*bw + 1 + i - j, j, :) = y(mod(i - 1, nv) + 1, :, (i - 1)/nv + 1)
@@ -462,7 +509,7 @@ contains
         y = x
         call band_solve(s, y)
         allocate (u(nv, nmu, nz))
-        call tube_stream(s%p, s%o, y, e, u)
+        call tube_stream(s%p, s%o, y, e, u, ALL_TERMS)
         scale = sqrt(sum(abs(u)**2)) + abs(s%sigma)*sqrt(sum(abs(y)**2))
         u = u - s%sigma*y - x
         if (.not. sqrt(sum(abs(u)**2)) <= 1.0e-10_dp*scale) return
@@ -496,7 +543,7 @@ contains
         do c = 1, s%o%nz
             h(:, :, c) = s%o%j0(:, :, c)*s%o%sf(:, :, c)*phi(c)
         end do
-        call tube_stream(s%p, s%o, h, phi, u)
+        call tube_stream(s%p, s%o, h, phi, u, ALL_TERMS)
     end subroutine field_image
 
     !> x = (L - sigma)^(-1) x from the band factors, mu node by mu node.
@@ -519,7 +566,7 @@ contains
         class(tube_apply_t), intent(inout) :: self
         complex(dp), intent(in) :: x(:)
         complex(dp), intent(out) :: y(:)
-        call tube_rhs(self%s%p, self%s%o, x, y)
+        call tube_rhs(self%s%p, self%s%o, x, y, ALL_TERMS)
     end subroutine tube_apply
 
     !> y = (A - sigma)^(-1) x by Woodbury: y = z - M^(-1) U C^(-1) P z,
@@ -545,6 +592,17 @@ contains
         call band_solve(self%s, u)
         y = y - u
     end subroutine tube_shift_solve
+
+    subroutine tube_collisions(self, t, y, f)
+        class(tube_collisions_t), intent(inout) :: self
+        real(dp), intent(in) :: t
+        complex(dp), intent(in) :: y(:)
+        complex(dp), intent(out) :: f(:)
+        ! The collisions do not depend on t.
+        associate (unused => t)
+        end associate
+        call tube_rhs(self%p, self%o, y, f, COLLISIONS)
+    end subroutine tube_collisions
 
     !> Orthonormal Hermite functions psi_0 .. psi_(n-1) at the nodes x.
     function hermite_functions(x) result(phi)

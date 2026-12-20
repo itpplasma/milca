@@ -16,14 +16,15 @@ program gk_tube_turb
     use milca_series_statistics, only: series_autocorrelation
     implicit none
     character(512) :: eik = '', out = 'gk2', path
-    integer :: nx = 192, ny = 64, nv = 8, nmu = 4, jtwist = 0, p_perp = 2, p_v = 4, p_mu = 6, seed = 1
+    integer :: nx = 192, ny = 64, nv = 8, nmu = 4, jtwist = 0, p_perp = 2, p_v = 4, p_mu = 6, seed = 1, &
+        rkc_stages = 0
     real(dp) :: y0 = 28.2_dp, fprim = 0.8_dp, tprim = 2.49_dp, tau_ie = 1, d_perp = 0.05_dp, nu_v = 1, &
         nu_mu = 0, nu = 0, damp_ends = 0, cfl = 0.9_dp, dt_max = 0.05_dp, t_max = 400, dt_out = 0.5_dp, t_avg = 200, &
         init_amp = 1e-3_dp
     logical :: nonlinear = .true., phi_out = .false., par_fourier = .false., nu_v_kpar = .false.
     namelist /gk2/ eik, out, nx, ny, nv, nmu, jtwist, y0, fprim, tprim, tau_ie, d_perp, p_perp, nu_v, p_v, &
         nu_mu, nu, p_mu, cfl, dt_max, t_max, dt_out, t_avg, init_amp, seed, nonlinear, phi_out, &
-        par_fourier, damp_ends, nu_v_kpar
+        par_fourier, damp_ends, nu_v_kpar, rkc_stages
     type(gk_eik_t) :: e
     type(gk_nl_geometry_t) :: g
     type(gk_nl_t) :: s
@@ -43,6 +44,7 @@ program gk_tube_turb
     s%d_perp = d_perp; s%p_perp = p_perp; s%nu_v = nu_v; s%p_v = p_v; s%nu_mu = nu_mu; s%p_mu = p_mu; s%nu = nu
     s%cfl = cfl; s%dt_max = dt_max
     s%par_fourier = par_fourier; s%damp_ends = damp_ends; s%nu_v_kpar = nu_v_kpar
+    s%rkc_stages = rkc_stages
     call gk_nl_init(s, g, st)
     if (st /= 0) error stop 'gk_nl_init'
     call gk_nl_random_state(s, init_amp, seed)
