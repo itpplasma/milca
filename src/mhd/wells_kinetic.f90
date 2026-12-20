@@ -14,6 +14,8 @@ module milca_wells_kinetic
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use fortnum_quadrature, only: gauss_legendre
     use fortsparse, only: csc_t, csc_from_triplet, sparse_solve_once, &
+        sparse_solver_t, sparse_factor, sparse_solve, sparse_destroy, &
+        FORTSPARSE_BACKEND_NATIVE, FORTSPARSE_LU_SUPERNODAL, &
         fortsparse_status_t, FORTSPARSE_OK
     use milca_boozer_file, only: boozer_surface_t, boozer_frame_t, boozer_frame
     use milca_orbit_wells, only: well_t, orbit_wells_find, orbit_well_integrals
@@ -194,7 +196,7 @@ contains
         ! canonical representation: the segment whose period holds the centre
         allocate (cline(n), cphi(n))
         do k = 1, n
-            m = floor((grid%cell(k)%phi_c - grid%phi_cut)/grid%period + 1e-9_dp)
+            m = floor((grid%cell(k)%phi_c - grid%phi_cut)/grid%period)
             cline(k) = grid%cell(k)%line + m
             cphi(k) = grid%cell(k)%phi_c - m*grid%period
         end do
@@ -363,8 +365,11 @@ contains
                 end if
                 ! Centred differences of the advective R d_alpha g along the
                 ! links: exactly skew, so the flux comes from collisions and
-                ! the absorbing chain ends only (g = 0 outside).
-                if (nout(k) == 0 .or. nin(k) == 0) call add(k, k, -abs(rate(k))*dl/2)
+                ! the outflow ends only.
+                ! A chain end absorbs where the drift leaves it (g = 0 beyond)
+                ! and is free where it enters, the upwind closure.
+                if ((nout(k) == 0 .and. rate(k) > 0) .or. (nin(k) == 0 .and. rate(k) < 0)) &
+                    call add(k, k, -abs(rate(k))*dl)
                 nb = c%next_p
                 if (nb > 0) then
                     rf = (rate(k) + rate(nb))/2
@@ -382,7 +387,17 @@ contains
         end do
         call csc_from_triplet(n, n, rows(:nt), cols(:nt), vals(:nt), a, st)
         if (st%code /= FORTSPARSE_OK) return
-        call sparse_solve_once(a, rhs, x, st)
+        ! Supernodal LU, 29 times faster than the scalar one at 22272 cells;
+        ! the scalar LU takes over where it reports a failure (seen at nu = 3e-7).
+        block
+            type(sparse_solver_t) :: solver
+            solver%backend_id = FORTSPARSE_BACKEND_NATIVE
+            solver%options%lu_method = FORTSPARSE_LU_SUPERNODAL
+            call sparse_factor(solver, a, st)
+            if (st%code == FORTSPARSE_OK) call sparse_solve(solver, rhs, x, st)
+            call sparse_destroy(solver)
+        end block
+        if (st%code /= FORTSPARSE_OK) call sparse_solve_once(a, rhs, x, st)
         if (st%code /= FORTSPARSE_OK) return
         do k = 1, n
             flux = flux + wa(k)*grid%cell(k)%d*x(k)*grid%dlambda(grid%cell(k)%level)
