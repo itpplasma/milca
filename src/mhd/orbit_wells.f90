@@ -37,29 +37,50 @@ module milca_orbit_wells
 contains
 
     !> All wells of eta along phi_B = phi0 + q theta, theta in
-    !> [theta_lo, theta_hi], that close inside the range; n_sample samples
-    !> per 2 pi locate the turning points, which bisection then refines.
+    !> [theta_lo, theta_hi], that close inside the range. n_sample samples
+    !> per 2 pi locate the extrema of B, which golden-section search refines
+    !> and adds to the samples: between consecutive extrema B is monotone, so
+    !> every turning point is bracketed, also next to a barrier that barely
+    !> reaches 1/eta. Bisection then refines the turning points.
     subroutine orbit_wells_find(surf, phi0, eta, theta_lo, theta_hi, n_sample, wells)
         type(boozer_surface_t), intent(in) :: surf
         real(dp), intent(in) :: phi0, eta, theta_lo, theta_hi
         integer, intent(in) :: n_sample
         type(well_t), allocatable, intent(out) :: wells(:)
-        real(dp), allocatable :: th(:), f(:)
+        real(dp), allocatable :: th(:), f(:), u(:), bu(:)
         type(well_t), allocatable :: tmp(:)
         real(dp) :: a
-        integer :: n, k, nw
+        integer :: n, k, nw, m
         logical :: open_well
 
         n = max(8, ceiling(n_sample*(theta_hi - theta_lo)/(2*pi)))
-        allocate (th(0:n), f(0:n), tmp(n))
+        allocate (u(0:n), bu(0:n))
         do k = 0, n
-            th(k) = theta_lo + (theta_hi - theta_lo)*k/n
+            u(k) = theta_lo + (theta_hi - theta_lo)*k/n
+            bu(k) = field_b(surf, phi0, u(k))
+        end do
+        allocate (th(0:2*n), f(0:2*n), tmp(2*n))
+        m = 0
+        th(0) = u(0)
+        do k = 1, n
+            if (k < n) then
+                if ((bu(k) - bu(k - 1))*(bu(k + 1) - bu(k)) <= 0) then
+                    m = m + 1
+                    th(m) = extremum(surf, phi0, u(k - 1), u(k + 1), bu(k) >= bu(k - 1))
+                end if
+            end if
+            if (th(m) < u(k)) then
+                m = m + 1
+                th(m) = u(k)
+            end if
+        end do
+        do k = 0, m
             f(k) = 1 - eta*field_b(surf, phi0, th(k))
         end do
         nw = 0
         open_well = .false.
         a = 0
-        do k = 1, n
+        do k = 1, m
             if (f(k - 1) <= 0 .and. f(k) > 0) then
                 a = turning(surf, phi0, eta, th(k - 1), th(k))
                 open_well = .true.
@@ -113,6 +134,32 @@ contains
                 + 2*(alpha_rate - surf%diota_ds*s_rate*(phi0 + q*th))*dth/root
         end do
     end subroutine orbit_well_integrals
+
+    !> Maximum (maximum = .true.) or minimum of B on [lo, hi] along the line by
+    !> golden-section search to rounding.
+    real(dp) function extremum(surf, phi0, lo, hi, maximum) result(th)
+        type(boozer_surface_t), intent(in) :: surf
+        real(dp), intent(in) :: phi0, lo, hi
+        logical, intent(in) :: maximum
+        real(dp), parameter :: r = (sqrt(5.0_dp) - 1)/2
+        real(dp) :: a, b, c, d, fc, fd, sgn
+        integer :: it
+        sgn = merge(-1.0_dp, 1.0_dp, maximum)
+        a = lo; b = hi
+        c = b - r*(b - a); d = a + r*(b - a)
+        fc = sgn*field_b(surf, phi0, c); fd = sgn*field_b(surf, phi0, d)
+        do it = 1, 200
+            if (b - a <= 8*epsilon(1.0_dp)*max(1.0_dp, abs(a))) exit
+            if (fc < fd) then
+                b = d; d = c; fd = fc
+                c = b - r*(b - a); fc = sgn*field_b(surf, phi0, c)
+            else
+                a = c; c = d; fc = fd
+                d = a + r*(b - a); fd = sgn*field_b(surf, phi0, d)
+            end if
+        end do
+        th = (a + b)/2
+    end function extremum
 
     real(dp) function field_b(surf, phi0, theta) result(b)
         type(boozer_surface_t), intent(in) :: surf
