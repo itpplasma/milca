@@ -3,13 +3,14 @@ program gen_nonnested
         operator(-), operator(*), operator(/), operator(**)
     use fortsym_products, only: jvp
     use milca_gen_support, only: leaf_writer_t, fortsym_revision
+    use milca_nn2_symbolic, only: nn2_heat_flux, nn2_current
     implicit none
     type(leaf_writer_t) :: w
     type(expr_t) :: r, br, bz, bp, b0, psi, pp, n
     type(expr_t) :: velocity(2), gauge(2)
     type(expr_t) :: bphi, cpar, cperp, q, d, conductivity(6)
     type(expr_t) :: gpr, gpp, gpz, gfr, gfp, gfz, ephi, gpar, gperp
-    type(expr_t) :: bg, bf, coef, flux(3), current(3)
+    type(expr_t) :: bg, bf, flux(3), current(3)
     type(expr_t) :: krr, krz, kzz, f0, fr, fz, data(6), lower, width, height
     type(expr_t) :: rmin, chil, par2, force2, volume, length_scale, pressure_scale
     type(expr_t) :: drive, lambda_target, jr, jp, jz
@@ -59,15 +60,13 @@ program gen_nonnested
     ! all in physical (R, phi, Z) components. Their JVPs in (B, grad p,
     ! grad Phi, ephi) are the Newton blocks of milca_nonnested_coupled.
     bg = br*gpr + bphi*gpp + bz*gpz
-    flux = [cperp*gpr + d*bg*br, cperp*gpp + d*bg*bphi, cperp*gpz + d*bg*bz]
+    flux = nn2_heat_flux([br, bphi, bz], [gpr, gpp, gpz], cpar, cperp)
     call w%emit('anisotropic_flux', &
         ['br   ', 'bphi ', 'bz   ', 'gpr  ', 'gpp  ', 'gpz  ', 'cpar ', 'cperp'], &
         ['qr', 'qp', 'qz'], flux, ad=.true.)
     bf = br*gfr + bphi*gfp + bz*gfz
-    coef = (gpar*bphi*ephi - (gpar - gperp)*bf)/q
-    current = [(bphi*gpz - bz*gpp)/q + coef*br - gperp*gfr, &
-        (bz*gpr - br*gpz)/q + coef*bphi - gperp*gfp, &
-        (br*gpp - bphi*gpr)/q + coef*bz - gperp*gfz]
+    current = nn2_current([br, bphi, bz], [gpr, gpp, gpz], [gfr, gfp, gfz], ephi, &
+        gpar, gperp)
     call w%emit('coupled_current', &
         ['br   ', 'bphi ', 'bz   ', 'gpr  ', 'gpp  ', 'gpz  ', 'gfr  ', &
         'gfp  ', 'gfz  ', 'ephi ', 'gpar ', 'gperp'], &

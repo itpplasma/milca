@@ -61,7 +61,8 @@ status. User documentation: <https://itpplasma.github.io/milca/>.
   [mapped 3D domains](nn1-mapped-3d.md) and their [matrix-free Newton-MR solve](nonnested-newton-mr.md),
   [quasi-axisymmetric vacuum benchmark](nn1-qa-benchmark.md)
 - [NN2: resistive relaxed lane](equilibrium-nonnested-nn2.md),
-  [frozen fitted profiles](nonnested-profiles.md)
+  [frozen fitted profiles](nonnested-profiles.md),
+  [reduced MHD as its reduction](reduced-mhd-nn2.md)
 - [Taylor (Beltrami) closure](equilibrium-beltrami.md),
   [metriplectic relaxation](metriplectic-relaxation.md)
 - [Multi-region relaxed equilibrium (MRxMHD)](equilibrium-mrxmhd.md)

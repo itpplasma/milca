@@ -1,0 +1,227 @@
+# Reduced MHD in an external field as a reduction of NN2
+
+Which steady reduced-MHD model in an external field follows from the NN2
+equations under the ordering of JOREK model 183? Which terms does it drop, at
+which order in $\beta$ and $\epsilon$? How large is the change of the resonant
+field $c_{21}$ that these terms cause in the
+[island-pressure case](../benchmarks/island-pressure-jorek/README.md)?
+
+## Full model
+
+NN2 ([spec](equilibrium-nonnested-nn2.md)) with a rigid external field $B_v$,
+in units with $\mu_0 = 1$:
+
+$$-\nabla\cdot(K\nabla p) = S,\qquad K = \chi_\parallel bb + \chi_\perp(I - bb),\qquad b = B/|B|, \tag{N1}$$
+
+$$B = B_v + B_p,\qquad \langle\nabla\times\delta A, B_p\rangle = \langle\delta A, J\rangle\quad\forall\,\delta A\in H_0(\mathrm{curl}), \tag{N2}$$
+
+$$J = \underbrace{\frac{B\times\nabla p}{|B|^2}}_{J_\perp(B)}\;\underbrace{-\,\sigma_\parallel b\,b\cdot\nabla\Phi}_{J_\parallel}\;\underbrace{-\,\sigma_\perp(I - bb)\nabla\Phi}_{J_\sigma(B)},\qquad \langle\nabla\chi, J\rangle = 0\quad\forall\,\chi\in H^1_0, \tag{N3}$$
+
+with zero loop voltage. $p$ is the pressure, $S$ the heat source, $\Phi$ the
+electrostatic potential, $\sigma_\parallel = 1/\eta$ and $\sigma_\perp$ the
+parallel conductivity and its regularisation, and
+$\langle f, g\rangle = \int f\cdot g\,dV$. The external current
+$J_v = \nabla\times B_v$ enters neither (N2) nor the force balance.
+$\nabla_\perp f = \nabla f - b_v(b_v\cdot\nabla f)$ is the gradient
+perpendicular to $b_v = B_v/|B_v|$.
+
+## Ordering
+
+The small parameters are
+
+$$\delta = \frac{|B_p|}{|B_v|},\qquad \beta = \frac{2p}{|B_v|^2},\qquad \epsilon = \frac{a}{R_0},\qquad \frac{|b_v\cdot\nabla f|}{|\nabla_\perp f|}\sim\frac{\epsilon}{q}, \tag{O1}$$
+
+with minor radius $a$, major radius $R_0$ and safety factor $q$. Force
+balance with the Pfirsch-Schlueter current
+$J_\parallel \sim 2q|\nabla p|/|B_v|$ gives $\delta\sim q\beta$.
+JOREK 183 represents the plasma field by a scalar $u$ and keeps each term at
+the lowest order in $\delta$ at which it is nonzero, except in the conduction
+tensor, where $\chi_\parallel/\chi_\perp\gg\delta^{-2}$ forbids any truncation of $b$.
+
+## Derivation
+
+Lift:
+
+$$B_p = \nabla u\times B_v + b_v\,\delta B_\parallel\quad\longrightarrow\quad B_p = \nabla u\times B_v, \tag{D1}$$
+
+which drops $\delta B_\parallel$. Perpendicular force balance gives
+$|B_v|\,\delta B_\parallel = -(p - \bar p) + O(\delta^2)$, with
+$\bar p$ fixed by the toroidal flux of $B_p$, so
+$\delta B_\parallel/|B_v| = O(\beta/2)$.
+
+Ampere (N2) tested with $\delta A = vB_v$, $v\in H^1_0$:
+
+$$\langle\nabla\times(vB_v), B_p\rangle = \langle vB_v, J\rangle, \tag{D2}$$
+
+$$\nabla\times(vB_v) = \nabla v\times B_v + vJ_v\quad\longrightarrow\quad\nabla v\times B_v, \tag{D3}$$
+
+which drops $\langle vJ_v\cdot B_p\rangle$. With $B_{v,\mathrm{pol}}$ the
+poloidal part of $B_v$, $J_v$ toroidal and $L_u$ the gradient length of $u$,
+its ratio to the kept term is
+$|J_v|\,|B_{v,\mathrm{pol}}|\,L_u/|B_v|^2$. The island case ($a = 1$,
+$R_0 = 3$, $|B_v| = 1$, at $u = 0.7$: $q = 2$, $|J_v| = 0.25$,
+$|B_{v,\mathrm{pol}}| = 0.12$, $L_u\approx a/m$ with $m = 2$) gives $10^{-2}$.
+
+$$(\nabla v\times B_v)\cdot(\nabla u\times B_v) = |B_v|^2\,\nabla_\perp v\cdot\nabla_\perp u. \tag{D4}$$
+
+With $J = \lambda B + J_\perp + J_\sigma$ and $B_v\cdot B = |B_v|^2$ by (D1),
+
+$$B_v\cdot J = \lambda|B_v|^2 + B_v\cdot J_\perp(B) + B_v\cdot J_\sigma(B)\quad\longrightarrow\quad\lambda|B_v|^2, \tag{D5}$$
+
+which drops $B_v\cdot J_\perp(B) = B_v\cdot(B_p\times\nabla p)/|B|^2$, of
+relative order $\delta/(2q) = O(\beta/2)$, and $B_v\cdot J_\sigma$, of order
+$\delta\,\sigma_\perp/\sigma_\parallel$. With $j = -\lambda$:
+
+$$\langle|B_v|^2\nabla_\perp v, \nabla_\perp u\rangle + \langle v, |B_v|^2 j\rangle = 0. \tag{R2}$$
+
+Ohm, the $B$ component of $J_\parallel$ in (N3), $-j|B|^2 = -\sigma_\parallel B\cdot\nabla\Phi$, with
+$|B|^2 = |B_v|^2(1 + |\nabla_\perp u|^2)$:
+
+$$B\cdot\nabla\Phi = \eta|B|^2 j\quad\longrightarrow\quad\langle v, B\cdot\nabla\Phi/|B_v|^2 - \eta j\rangle = 0, \tag{D6}$$
+
+which drops a term of relative order $\delta^2$. Both parts of
+$B\cdot\nabla\Phi = B_v\cdot\nabla\Phi + B_p\cdot\nabla\Phi$ are of order
+$\epsilon/q$ by (O1) and stay.
+
+Current continuity (N3) with the perpendicular currents at $B_v$:
+
+$$J_\perp(B)\to J_\perp(B_v),\quad J_\sigma(B)\to J_\sigma(B_v):\qquad\Big\langle\nabla\chi,\,-jB + \frac{B_v\times\nabla p}{|B_v|^2} - \sigma_\perp\nabla_\perp\Phi\Big\rangle = 0, \tag{D7}$$
+
+which drops relative changes of order $\delta$. Conduction (N1) keeps $b$
+of the lifted $B$:
+
+$$-\nabla\cdot(K(b)\nabla p) = S,\qquad b = \frac{B_v + \nabla u\times B_v}{|B_v + \nabla u\times B_v|}. \tag{D8}$$
+
+The reduced model consists of (D1), (R2), (D6), (D7) and (D8), for
+$u, j, p, \Phi$ with $u = j = \Phi = 0$ and $p = p_b$ on the wall. (D1)
+and (D2) choose the trial and test spaces. (D5) to (D7) truncate the NN2
+currents $J_\perp$ and $J_\sigma$ at order 0 and the Ohmic current at
+order 1 in the amplitude of $\nabla u\times B_v$, and (D8) keeps
+$K\nabla p$ to all orders. `gen/gen_reduced_mhd.f90` applies these
+truncations to the NN2 definitions in `gen/milca_nn2_symbolic.f90`, from
+which `gen_nonnested` also emits the NN2 leaves, and emits the dropped
+remainders as the defect leaf.
+
+### Agreement with JOREK 183
+
+The terms of `models/model183/mod_equations.f90`
+([iterorganization/JOREK](https://github.com/iterorganization/JOREK)
+963d5790a, LGPL-3.0, read, not copied) at $\partial_t = 0$, $v = 0$, with
+$\Phi_J$ the potential of that model:
+
+| Reduced model | JOREK 183 term | Difference |
+|---|---|---|
+| (D1) | `B0_parderiv` $= B_v\cdot\nabla + B_v\cdot(\nabla\,\cdot\times\nabla\Psi)$ | none, $u = \Psi$ of the equations (the stored $\Psi$ over $F_0$) |
+| (R2) | `current definition` | none |
+| (D6) | `v x B ideal component` $+$ `resistivity` | $\Phi_J = -\Phi$ |
+| (D7) | `j x B component` $+$ `grad(p) component` | JOREK tests $B\cdot\nabla j$, (D7) $\nabla\cdot(jB)$: they differ by $j\nabla\cdot B = -j\nabla u\cdot J_v$, relative order $\delta\epsilon/q$. JOREK closes $\Phi$ with $\nu\nabla_\perp^4\Phi$, (D7) with $\sigma_\perp$ |
+| (D8) | `K_perp grad(T)`, `(K_par - K_perp) grad_par(T)` | none |
+
+JOREK and the reduced model fix $j = 0$ on the wall. The remaining
+differences are the two of the (D7) row and JOREK's flow terms (items 1
+and 2 of the benchmark README).
+
+### Structure: NN2 and the R12 residual
+
+R12 is MILCA's visco-resistive MHD residual
+([vrmhd-weak-form](vrmhd-weak-form.md)). Its rows are RJ, which defines
+the auxiliary current by weak Ampere with an $H(\mathrm{curl})$ test field
+$W$, RA (Ohm's law), Rv (momentum) and RT (temperatures).
+
+| R12 row | NN2 steady state | Reduced model |
+|---|---|---|
+| RJ: $\langle J, W\rangle = \langle B, \nabla\times W\rangle$ | (N2), $J$ the closure (N3) | (R2): $W = vB_v$, $J = -jB + J_\perp(B_v)$ |
+| RA: Ohm with $\partial_t A = \nabla\Phi$ (Weyl gauge) | $J_\parallel$ of (N3) | (D6), with $\vert B\vert\to\vert B_v\vert$ |
+| Rv at $v\to 0$: $J\times B = \nabla p$ | $J_\perp(B)$ | $J_\perp(B_v)$ |
+| charge continuity | $\langle\nabla\chi, J\rangle = 0$ | (D7) |
+| RT | (N1) | (D8) |
+
+NN2 is the R12 steady state without inertia, viscosity and convection, with
+$\sigma_\perp$ in place of the perpendicular Ohm law. The reduction maps both
+by the same lift (D1), the test space $vB_v$ of Ampere and the truncations
+(D3) to (D7).
+
+### Size of the reduced-MHD error in $c_{21}$
+
+Let $\Delta c_{21} = |c_{21}|_\mathrm{red} - |c_{21}|_\mathrm{full}$ and
+$\delta c_{21} = |c_{21}|_\mathrm{full} - |c_{21}|_\mathrm{vac}$ the plasma
+response. At fixed $\chi$ and $\sigma$, $p\propto s_0$ to leading order, so
+$\beta\propto s_0$.
+
+1. Linear part. As $\beta\to 0$, $B\to B_v$ and the dropped terms of (D5)
+   to (D7) vanish relative to the kept ones, so $p$ and $j$ of the two
+   models differ by $O(\beta)$ relative. The fields still differ at linear
+   order: (D1) drops $\delta B_\parallel = O(\beta/2)$, and (D2) keeps only
+   the $B_v$ component of Ampere, which loses the field of the currents
+   perpendicular to $B_v$, among them the toroidal component of
+   $J_\perp(B_v)$. $\delta B_\parallel$ relative to the kept plasma field
+   is $(\beta/2)/\delta\sim 1/(2q)$, so $\Delta c_{21}\approx\delta c_{21}/(2q)$,
+   linear in $\beta$ because $\delta c_{21}$ is.
+2. Quadratic part. (D5) and (D7) evaluate $J_\perp$ at $B_v$. Its
+   poloidal direction changes by $|B_{p,\mathrm{pol}}|/|B_{v,\mathrm{pol}}|$,
+   of the order of the poloidal beta $\beta_p = 2p/|B_{v,\mathrm{pol}}|^2$,
+   so this part is $O(\beta_p)\,\delta c_{21}\propto\beta^2$.
+
+Hence $\Delta c_{21} = a_1 s_0 + a_2 s_0^2$, with the local order in $s_0$
+between 1 and 2 and falling to 1 as $s_0\to 0$. In the island case at
+$s_0 = 0.15$, $\beta(\mathrm{axis}) = 2\,\%$, $|c_{21}|_\mathrm{vac} = 6.5,
+7.0, 7.5\times10^{-4}$ and $\delta c_{21}/|c_{21}|_\mathrm{vac} = -4.5, -8.0,
+-9.7\,\%$ at $u = 0.65, 0.70, 0.75$ (P4, 16 rings). Item 1 predicts
+$|\Delta c_{21}|\approx 1.1, 2.0, 2.4\,\%$ of $|c_{21}|$. At $u = 0.70$,
+$p = 2.3\times10^{-3}$ gives $\beta_p = 0.32$, so item 2 is of the same size.
+
+Measured (P4, 16 rings, $n\le 1$, $\Delta c_{21}$ in units of $10^{-4}$;
+benchmark README):
+
+- $\Delta c_{21}/|c_{21}|_\mathrm{full} = -1.57, -1.75, -1.22\,\%$ at
+  $s_0 = 0.15$. At 16 rings MILCA full exceeds the extrapolated JOREK
+  values by 1.91, 1.74 and 1.07 %.
+- The local order in $s_0$ falls from 1.6 ($0.15\to 0.075$) to 1.3, 1.3 and
+  1.5 ($0.0375\to 0.015$). Weighted least squares over
+  $s_0 = 0.15, 0.075, 0.0375, 0.015$ gives $a_1 = -0.21, -0.22, -0.11$ and
+  $a_2 = -3.0, -3.6, -3.1$, within 4 % of every point. The quadratic part
+  is 69 to 80 % of $\Delta c_{21}$ at $s_0 = 0.15$ and 18 to 29 % at
+  $s_0 = 0.015$. The fitted linear part at $s_0 = 0.15$, 0.5 % of
+  $|c_{21}|$ at $u = 0.70$, is a quarter of the item 1 estimate.
+
+## Discretisation and solve
+
+`milca_reduced_mhd` uses the NN2 mesh, the P$_k$ Lagrange space and the real
+Fourier blocks of NN2 for all four fields, the NN2 inner products and $\varphi$
+rule, and the same `nc_problem_t` data. The rows are the generated leaf
+`reduced_rows`. Its JVP gives the exact Newton Jacobian. Newton with
+backtracking and the anisotropy continuation follow `nc_solve` and
+`nc_continue`. `rm_defect` reports the dropped terms of (D5) to (D7),
+evaluated on the reduced state, relative to the kept terms. `rm_field_t`
+samples $B$ and $p$ for field-line tracing and $c_{21}$.
+
+## Verification
+
+- Leaves against the closed forms (D4) to (D8): $2\times10^{-15}$. Leaf
+  JVP against central differences: $3\times10^{-9}$.
+- Assembled Jacobian against central differences of the residual:
+  $4\times10^{-10}$ (P2) and $7\times10^{-10}$ (P3).
+- Manufactured $u, j, p, \Phi$ (modes 0 and 1) in the island field on 8,
+  16 and 32 rings: L2 order from 16 to 32 rings of $u, j, p, \Phi$ 2.97,
+  2.87, 2.90, 3.64 for P2 (expected 3) and 3.77, 3.54, 3.57, 4.16 for P3
+  (expected 4). The polar axis fan of the mesh limits P3 as in the NN2
+  transport test.
+- Low-$\beta$ limit (P2, 6 rings, $\chi_\parallel/\chi_\perp = 10^3$,
+  $s_0 = 0.04, 0.02, 0.01$): $|p_r - p_f|/|p_f - p_b|$ falls with order 1.00,
+  and the $\beta$-dependent part of $\Phi_r - \Phi_f$ with order 0.99. The
+  $\beta$-independent part falls from 6.4 % on 6 rings to 1.8 % on 12. It
+  is therefore a discretisation difference, consistent with $j$ being a
+  P$_k$ field where NN2 evaluates the Ohmic current at the quadrature
+  points.
+- `fo lint` reports no issue in the new sources and the generated leaves.
+
+## Open
+
+- $\Delta c_{21}$ is measured, not bounded: the coefficients $a_1, a_2$ have
+  no derivation beyond their order.
+- An adjoint-weighted model-defect estimate
+  $\eta_{0\to 1}\simeq-\lambda^\dagger R_\mathrm{NN2}(Lx_\mathrm{red})$
+  ([DESIGN](../DESIGN.md)) needs a lift of $u$ into the NN2 $H(\mathrm{curl})$
+  space and is not implemented. `rm_defect` sizes the dropped terms only.
+- Mapped domains, conductivity shapes, loop voltage and fitted sources are
+  rejected.
