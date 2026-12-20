@@ -328,7 +328,7 @@ target_sources(milca_pairs PRIVATE src/generated/milca_coulomb_leaves.f90 src/pa
 target_sources(milca_classical PRIVATE src/classical/ocp.f90 src/classical/pair_correlation.f90
     src/generated/milca_cloud_leaves.f90 src/classical/microscopic_cloud.f90)
 target_sources(milca_continuum PRIVATE src/continuum/vlasov_response.f90 src/continuum/gk_slab.f90
-    src/continuum/gk_slab_em.f90
+    src/continuum/gk_slab_em.f90 src/continuum/gk_slab_pic.f90
     src/continuum/ou_susceptibility.f90 src/continuum/kinetic_layer_cylinder.f90
     src/continuum/kinetic_layer_window.f90 src/continuum/kinetic_layer_delta.f90
     src/continuum/kinetic_layer_torque.f90 src/continuum/kinetic_layer_match.f90
@@ -1828,6 +1828,11 @@ add_executable(test_gk_slab test/test_gk_slab.f90)
 target_link_libraries(test_gk_slab PRIVATE milca)
 add_test(NAME gk_slab_itg COMMAND test_gk_slab)
 milca_test_labels(gk_slab_itg fast CLASSES continuum TARGETS test_gk_slab)
+add_executable(test_gk_slab_pic test/test_gk_slab_pic.f90)
+target_link_libraries(test_gk_slab_pic PRIVATE milca)
+add_test(NAME gk_slab_pic_itg COMMAND test_gk_slab_pic)
+set_tests_properties(gk_slab_pic_itg PROPERTIES PROCESSORS 8 ENVIRONMENT "OMP_NUM_THREADS=8")
+milca_test_labels(gk_slab_pic_itg fast CLASSES continuum TARGETS test_gk_slab_pic)
 add_executable(test_gk_kaw test/test_gk_kaw.f90)
 target_link_libraries(test_gk_kaw PRIVATE milca)
 add_test(NAME gk_slab_kaw COMMAND test_gk_kaw)
