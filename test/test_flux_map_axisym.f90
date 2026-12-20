@@ -344,7 +344,7 @@ contains
         axis = centre
         block = 1
         do it = 1, 30
-            call spline_locate(space, block, axis, block, xi, st)
+            call spline_locate(space, (block), axis, block, xi, st)
             if (st /= 0) error stop 'axis location'
             do k = 0, 2
                 call spline_point_matrix(space, [block], reshape(xi, [2, 1]), k, rowptr, &
