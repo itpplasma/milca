@@ -1,17 +1,17 @@
-# Tests run in the merge queue and at night, not on every push to a pull
-# request. The merge queue builds one pull request per commit on top of the
-# ones before it, so HEAD^ is the state it lands on and `fo test --since HEAD^`
-# runs the cases it affects. The nightly run tests, slow cases included, the
-# cases affected since the commit of the last green nightly run. On Sundays,
-# on manual runs, without a green run to start from, and after a change of
-# the CI setup it tests everything, because a new image or package set changes
-# every case without touching a source. A weekday run of an unchanged main is
-# skipped. Everything runs in the gcc:16 image
+# Merges land at once, without a required check. After each merge to main the
+# check job builds from its caches and runs the tests the merge affects,
+# `fo test --since HEAD^` (a squash merge is one commit). The nightly run tests,
+# slow cases included, the cases affected since the commit of the last green
+# nightly run. On Sundays, on manual runs, without a green run to start from,
+# and after a change of the CI setup it tests everything, because a new image
+# or package set changes every case without touching a source. A weekday run
+# of an unchanged main is skipped. Everything runs in the gcc:16 image
 # (GNU Fortran 16 on Debian), with the Debian packages that
 # .github/ci/apt-packages lists, one per line.
 name: ci
 on:
-  pull_request:
+  push:
+    branches: [main]
   merge_group:
   schedule:
     - cron: '17 1 * * *'
@@ -20,11 +20,10 @@ permissions:
   contents: read
 concurrency:
   group: ci-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: false
 jobs:
   check:
-    # Required by the main ruleset; skipped (and so passing) on pull requests.
-    if: github.event_name == 'merge_group'
+    if: github.event_name == 'push' || github.event_name == 'merge_group'
     runs-on: ubuntu-latest
     container: gcc:16
     timeout-minutes: 360
