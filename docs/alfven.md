@@ -290,6 +290,33 @@ along one field line of many poloidal turns, with `|grad psi| = psi' |grad s|`
 | same `+ delta B0 cos theta` | `delta = 1e-3, 2e-3` | ratio 3.98, `delta^2` |
 | W7-X, VMEC++ low beta, C++ booz_xform | `s = 0.1, 0.25, 0.5, 0.75`, 40 turns | NEO within 0.2 to 0.9 % once its booz_xform phase sign is fixed ([itpplasma/NEO#6](https://github.com/itpplasma/NEO/pull/6)); `<|grad s|>` equals the VMEC `A/V'` within 3e-4 |
 
+### Binormal drift and the superbanana plateau
+
+With the binormal drift the wells couple across field lines. At one speed
+([wells_kinetic.f90](../src/mhd/wells_kinetic.f90))
+
+```
+R d_alpha g + nu d_lambda(lambda I d_lambda g) = -d,   R = <alpha_dot> tau + e tau,   g = 0 at lambda_c,   (12g)
+```
+
+with `d = <s_dot> tau` and `<alpha_dot> tau` from (12c, 12d) and `e` the
+E x B rate `Phi'/psi'`. The lines are consecutive period segments of one
+field line, `alpha_k = (k - 1) iota P mod 2 pi`, so each well belongs to
+exactly one segment, and a well crossing the cut continues in the
+neighbouring segment. Finite volumes in `lambda` follow the well tree and
+conserve the collisional flux where wells merge. Wells longer than two
+periods count as passing, so every segment sees the same trees. Along each
+well family the advection is a centred finite volume between the wells of
+alpha-adjacent segments, matched one to one by position along the line.
+Off resonance it carries no flux; near omnigeneity the rate `R` is
+averaged over each level, as `omega_alpha` is alpha-independent there at
+leading order [10].
+
+| check | case | result |
+|---|---|---|
+| no binormal drift | five periods, several wells per period | `nu F` against the closed-form `<sum int H^2/(lambda I) dlambda>`: 9e-4 and 4e-3 for 32 and 64 levels (CTest `wells_kinetic_limits`) |
+| superbanana plateau | `B = B0 (1 - 0.1 cos theta + 1e-3 cos(theta - 3 phi))`, the precession reverses at `lambda_r` | `F = A + B sqrt(nu)` from `nu = 1e-6, 3e-7` with 1024 levels gives `A` 2 % above `F_res = iota^2 pi sum_k |d_k|^2/(|k| |R'|)` (CTest `wells_kinetic_resonance`, slow, gate 5 %) |
+
 ## Fast-ion drive of a shear-Alfven mode (stage A2 at omega_A)
 
 In this section the mode of (6) is written with `N = -n` as
@@ -661,6 +688,8 @@ the values between those points are interpolated. The low-temperature factor of
    doi:10.1063/1.3033696 (CAS3D-K).
 9. V. V. Nemov, S. V. Kasilov, W. Kernbichler and M. F. Heyn, Phys. Plasmas 6,
    4622 (1999), doi:10.1063/1.873749; NEO, itpplasma/NEO.
+10. I. Calvo, F. I. Parra, J. L. Velasco and J. A. Alonso, Plasma Phys.
+    Control. Fusion 59, 055014 (2017), doi:10.1088/1361-6587/aa63ce.
 
 Comparators [R7] STELLGAP and [R8] FAX, released as ALFVEX since 2.0, as
 listed in [stability.md](stability.md#sources).
