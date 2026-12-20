@@ -329,6 +329,7 @@ target_sources(milca_classical PRIVATE src/classical/ocp.f90 src/classical/pair_
     src/generated/milca_cloud_leaves.f90 src/classical/microscopic_cloud.f90)
 target_sources(milca_continuum PRIVATE src/continuum/vlasov_response.f90 src/continuum/gk_slab.f90
     src/continuum/gk_slab_em.f90 src/continuum/gk_slab_pic.f90
+    src/continuum/gk_flux_tube.f90
     src/continuum/ou_susceptibility.f90 src/continuum/kinetic_layer_cylinder.f90
     src/continuum/kinetic_layer_window.f90 src/continuum/kinetic_layer_delta.f90
     src/continuum/kinetic_layer_torque.f90 src/continuum/kinetic_layer_match.f90
@@ -1839,6 +1840,10 @@ add_executable(test_gk_slab_pic_energy test/test_gk_slab_pic_energy.f90)
 target_link_libraries(test_gk_slab_pic_energy PRIVATE milca)
 add_test(NAME gk_slab_pic_energy COMMAND test_gk_slab_pic_energy)
 milca_test_labels(gk_slab_pic_energy fast CLASSES continuum TARGETS test_gk_slab_pic_energy)
+add_executable(test_gk_tube test/test_gk_tube.f90)
+target_link_libraries(test_gk_tube PRIVATE milca)
+add_test(NAME gk_tube_slab COMMAND test_gk_tube)
+milca_test_labels(gk_tube_slab fast CLASSES continuum TARGETS test_gk_tube)
 add_executable(test_gk_kaw test/test_gk_kaw.f90)
 target_link_libraries(test_gk_kaw PRIVATE milca)
 add_test(NAME gk_slab_kaw COMMAND test_gk_kaw)
