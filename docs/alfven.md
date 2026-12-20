@@ -180,6 +180,7 @@ rigid core. `ideal_alfven_vmec` therefore requires Boozer angles for (31).
 | Solov'ev torus in Boozer angles, core at 0.1 | internal kink | densities within 2.7e-4 |
 | same | 8 stable `n = 1` modes nearest `omega^2 = 0.05` | on the full continuum at their peak radius within 2.1e-2, one radial element; without `B^2` five of them lie 0.17 to 0.40 off (CTest `ideal_flux_tokamak_aligned`) |
 | W7-X at `beta = 4e-5`, 133 harmonics, 48 elements | 16 modes nearest 90 kHz, core at 0.1 and at 0.3 | the same spectrum for both cores, every mode on a shear-Alfvén branch at its peak within 1e-3 to 2e-2; before, all 16 sat next to the core |
+| same deck, 161 harmonics (`m = -4..18`, `n = -1 + 5k`, `|k| <= 3`), core at 0.1 | 16 modes nearest 114.7 kHz, 48, 64 and 96 elements | a gap mode at 113.351 kHz for all three meshes (113.253 kHz with `m <= 22`), dominant `(12, -11)` at 51 %, peak at `rho = 0.50`, inside the continuum gap 97 to 121 kHz there and bounded by the crossings at `rho = 0.385` and 0.62; reduced MHD (`alfven_global`, same harmonics) gives 113.291 kHz. The other modes of the window lie on continuum branches, sit next to the core and vanish with 64 elements, or follow the edge `m` of the window |
 
 ## Orbit spectrum (stage A2)
 
