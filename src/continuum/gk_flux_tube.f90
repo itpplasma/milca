@@ -16,13 +16,25 @@
 !! at the inflow ends, or periodic (the slab limit of GK0). The complex
 !! frequency is i d log(phi(z0))/dt over the last fifth of an RK4 run, with
 !! the phase unwrapped every 50 steps.
+!! gk_tube_eigen finds the eigenvalues lambda = -i omega of the same right-hand
+!! side A nearest a shift sigma by Krylov-Schur on (A - sigma)^(-1). With
+!! phi = P g (2) and h = g + S phi, S = J0 sqrt(F_M), (1) reads
+!!   A g = L h + D phi = L g + U P g,   U phi = L S phi + D phi,           (3)
+!! where L (streaming, mirror force, drift) couples neither mu nodes nor,
+!! beyond the stencil, z points: L - sigma is banded in (v, z) for each mu.
+!! The field term has rank nz, so (A - sigma)^(-1) follows from the band LU
+!! of L - sigma and the nz x nz capacitance matrix C = 1 + P (L - sigma)^(-1) U
+!! (Woodbury). The band entries are probed from L itself.
 module milca_gk_flux_tube
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use fortnum_quadrature, only: gauss_hermite, gauss_gen_laguerre
+    use fortnum_lapack_lu, only: fortnum_zgbtrf, fortnum_zgbtrs, fortnum_zgetrf, fortnum_zgetrs
+    use fortnum_eigen, only: krylov_schur, eigen_options_t, eigen_stats_t, EIGEN_OK, EIGEN_NEAREST, &
+        eigen_complex_operator_dp_t, eigen_complex_solve_dp_t
     use milca_gk_dougherty, only: dougherty_v_matrix, dougherty_y_derivative, dougherty_apply
     implicit none
     private
-    public :: gk_tube_t, gk_tube_frequency, hermite_functions, hermite_function_derivative
+    public :: gk_tube_t, gk_tube_frequency, gk_tube_eigen, hermite_functions, hermite_function_derivative
     real(dp), parameter :: pi = 4*atan(1.0_dp)
 
     !> Coefficients on the uniform z grid z(1:nz) (periodic: z(nz) + dz is z(1)).
@@ -32,6 +44,37 @@ module milca_gk_flux_tube
         !> Dougherty collision frequency (milca_gk_dougherty), GX's vnewk
         real(dp) :: nu = 0
         logical :: periodic = .false.
+    end type
+
+    !> Velocity nodes and the coefficients of (1)-(2) at every node and z.
+    type :: tube_op_t
+        integer :: nv = 0, nmu = 0, nz = 0
+        real(dp) :: dz = 0, bmin = 0
+        real(dp), allocatable :: v(:), y(:), mu(:), dv(:, :), lv(:, :), dy(:, :)
+        real(dp), allocatable :: j0(:, :, :), j1(:, :, :), w(:, :, :), sf(:, :, :), od(:, :, :), &
+            ot(:, :, :), den(:)
+    end type
+
+    !> Factors of A - sigma: band LU of L - sigma per mu node, LU of C.
+    type :: tube_shift_t
+        type(gk_tube_t) :: p
+        type(tube_op_t) :: o
+        complex(dp) :: sigma = 0
+        integer :: bw = 0
+        complex(dp), allocatable :: ab(:, :, :), cap(:, :)
+        integer, allocatable :: ipiv(:, :), cpiv(:)
+    end type
+
+    type, extends(eigen_complex_operator_dp_t) :: tube_apply_t
+        type(tube_shift_t), pointer :: s => null()
+    contains
+        procedure :: apply => tube_apply
+    end type
+
+    type, extends(eigen_complex_solve_dp_t) :: tube_solve_t
+        type(tube_shift_t), pointer :: s => null()
+    contains
+        procedure :: solve => tube_shift_solve
     end type
 contains
     !> omega from nv Hermite and nmu mu nodes, RK4 steps dt up to t_end;
@@ -43,50 +86,23 @@ contains
         complex(dp), intent(out) :: omega
         integer, intent(out) :: status
         complex(dp), intent(out), optional :: phi_out(:)
-        real(dp) :: x(nv), wx(nv), y(nmu), wy(nmu), v(nv), dv(nv, nv), bmin, lv(nv, nv), dy(nmu, nmu)
-        real(dp), allocatable :: j1(:, :, :)
-        real(dp), allocatable :: mu(:), j0(:, :, :), w(:, :, :), sf(:, :, :), od(:, :, :), ot(:, :, :), den(:)
+        type(tube_op_t) :: o
         complex(dp), allocatable :: g(:, :, :), k1(:, :, :), k2(:, :, :), k3(:, :, :), k4(:, :, :)
         complex(dp), allocatable :: zphase(:)
         complex(dp) :: pa, pb, acc
-        real(dp) :: dz, ta
-        integer :: nz, i, j, k, s, nstep, sa, i0
+        real(dp) :: ta
+        integer :: nz, k, s, nstep, sa, i0
         status = 1
         nz = size(p%z)
         if (nz < 8 .or. nv < 2 .or. nmu < 1) return
-        dz = p%z(2) - p%z(1)
-        call gauss_hermite(nv, x, wx)
-        v = sqrt(2.0_dp)*x
-        wx = wx/sqrt(pi)
-        call gauss_gen_laguerre(nmu, 0.0_dp, y, wy)
-        bmin = minval(p%bmag)
-        mu = y/bmin
-        dv = hermite_function_derivative(x)/sqrt(2.0_dp)
-        lv = dougherty_v_matrix(x, wx*sqrt(pi), hermite_functions(x))
-        dy = dougherty_y_derivative(y, wy)
-        allocate (j0(nv, nmu, nz), w(nv, nmu, nz), od(nv, nmu, nz), ot(nv, nmu, nz), den(nz), &
-            sf(nv, nmu, nz), j1(nv, nmu, nz))
-        do k = 1, nz
-            do j = 1, nmu
-                do i = 1, nv
-                    j0(i, j, k) = bessel_j0(sqrt(2*mu(j)*p%bmag(k)*p%kperp2(k)))
-                    j1(i, j, k) = bessel_j1(sqrt(2*mu(j)*p%bmag(k)*p%kperp2(k)))
-                    w(i, j, k) = wx(i)*wy(j)*(p%bmag(k)/bmin)*exp(y(j)*(1 - p%bmag(k)/bmin))
-                    sf(i, j, k) = exp(-v(i)**2/4 - mu(j)*p%bmag(k)/2)
-                    od(i, j, k) = p%cv(k)*v(i)**2 + p%gb(k)*mu(j)*p%bmag(k)
-                    ot(i, j, k) = p%omega_n + p%omega_t*(v(i)**2/2 + mu(j)*p%bmag(k) - 1.5_dp)
-                end do
-            end do
-            den(k) = 1 + p%tau_ie - sum(w(:, :, k)*j0(:, :, k)**2)
-            w(:, :, k) = w(:, :, k)/sf(:, :, k)
-        end do
+        call tube_setup(p, nv, nmu, o)
         ! RK4 is stable on the imaginary axis up to |lambda dt| = 2.8: bound the
         ! largest rate of streaming (upwind stencil, |eig| <= 2/dz), mirror
         ! force (norm of dv) and drift, and refuse a step beyond it.
-        if (dt*(maxval(abs(v))*abs(p%gradpar)*2/dz &
-            + maxval(mu)*abs(p%gradpar)*maxval(abs(p%dbdz))*norm2(dv) &
-            + maxval(abs(od)) &
-            + p%nu*(nv + 4*nmu*maxval(p%bmag)/bmin + maxval(p%kperp2))) > 2.5_dp) then
+        if (dt*(maxval(abs(o%v))*abs(p%gradpar)*2/o%dz &
+            + maxval(o%mu)*abs(p%gradpar)*maxval(abs(p%dbdz))*norm2(o%dv) &
+            + maxval(abs(o%od)) &
+            + p%nu*(nv + 4*nmu*maxval(p%bmag)/o%bmin + maxval(p%kperp2))) > 2.5_dp) then
             status = 2
             return
         end if
@@ -95,25 +111,25 @@ contains
         ! Initial value: a smooth density pulse (periodic: the first harmonic).
         allocate (zphase(nz))
         if (p%periodic) then
-            zphase = exp(cmplx(0, 2*pi*(p%z - p%z(1))/(nz*dz), dp))
+            zphase = exp(cmplx(0, 2*pi*(p%z - p%z(1))/(nz*o%dz), dp))
         else
             zphase = exp(-(p%z/(0.2_dp*(p%z(nz) - p%z(1))))**2)
         end if
         do k = 1, nz
-            g(:, :, k) = zphase(k)*sf(:, :, k)
+            g(:, :, k) = zphase(k)*o%sf(:, :, k)
         end do
         i0 = minloc(abs(p%z - (p%z(1) + p%z(nz))/2), 1)
         nstep = nint(t_end/dt); sa = nstep - nstep/5
         ! The log of phi is accumulated every 50 steps, so its phase unwraps.
         pa = 0; ta = 0; acc = 0
         do s = 1, nstep
-            call rhs(g, k1)
-            call rhs(g + dt/2*k1, k2)
-            call rhs(g + dt/2*k2, k3)
-            call rhs(g + dt*k3, k4)
+            call tube_rhs(p, o, g, k1)
+            call tube_rhs(p, o, g + dt/2*k1, k2)
+            call tube_rhs(p, o, g + dt/2*k2, k3)
+            call tube_rhs(p, o, g + dt*k3, k4)
             g = g + dt/6*(k1 + 2*k2 + 2*k3 + k4)
             if (mod(s, 50) == 0 .or. s == sa .or. s == nstep) then
-                pb = field_at(g, i0)
+                pb = tube_field(o, g, i0)
                 if (pb == 0) return
                 if (s > sa) acc = acc + log(pb/pa)
                 if (s == sa) ta = s*dt
@@ -124,79 +140,345 @@ contains
         omega = (0, 1)*acc/(nstep*dt - ta)
         if (present(phi_out)) then
             do k = 1, min(nz, size(phi_out))
-                phi_out(k) = field_at(g, k)
+                phi_out(k) = tube_field(o, g, k)
             end do
         end if
         status = 0
-    contains
-        complex(dp) function field_at(gg, kk) result(f)
-            complex(dp), intent(in) :: gg(:, :, :)
-            integer, intent(in) :: kk
-            f = sum(w(:, :, kk)*j0(:, :, kk)*gg(:, :, kk))/den(kk)
-        end function field_at
-
-        subroutine rhs(gg, dg)
-            complex(dp), intent(in) :: gg(:, :, :)
-            complex(dp), intent(out) :: dg(:, :, :)
-            complex(dp), allocatable :: h(:, :, :)
-            complex(dp) :: phi(nz), dhz, cq(nv, nmu)
-            integer :: a, b, c
-            allocate (h(nv, nmu, nz))
-            !$omp parallel do schedule(static)
-            do c = 1, nz
-                phi(c) = field_at(gg, c)
-                h(:, :, c) = gg(:, :, c) + j0(:, :, c)*sf(:, :, c)*phi(c)
-            end do
-            !$omp end parallel do
-            !$omp parallel do schedule(static) private(a, b, dhz, cq)
-            do c = 1, nz
-                do b = 1, nmu
-                    do a = 1, nv
-                        dhz = dzh(h(a, b, :), c, v(a))
-                        dg(a, b, c) = -v(a)*p%gradpar*dhz &
-                            + mu(b)*p%gradpar*p%dbdz(c)*dot_product(dv(a, :), h(:, b, c)) &
-                            - (0, 1)*od(a, b, c)*h(a, b, c) - (0, 1)*ot(a, b, c)*j0(a, b, c)*sf(a, b, c)*phi(c)
-                    end do
-                end do
-                if (p%nu > 0) then
-                    call dougherty_apply(p%nu, v, y, p%bmag(c)/bmin, p%kperp2(c), j0(:, :, c), &
-                        j1(:, :, c), w(:, :, c), sf(:, :, c), lv, dy, h(:, :, c), cq)
-                    dg(:, :, c) = dg(:, :, c) + cq
-                end if
-            end do
-            !$omp end parallel do
-            if (.not. p%periodic) then
-                ! h = 0 enters at the inflow ends: G = -J0 phi there.
-                do a = 1, nv
-                    c = merge(1, nz, v(a) > 0)
-                    dg(a, :, c) = 0
-                end do
-            end if
-        end subroutine rhs
-
-        !> dH/dz at c along the line hz, third-order upwind for speed sv.
-        complex(dp) function dzh(hz, c, sv) result(d)
-            complex(dp), intent(in) :: hz(:)
-            integer, intent(in) :: c
-            real(dp), intent(in) :: sv
-            complex(dp) :: f(-2:2)
-            integer :: o
-            do o = -2, 2
-                if (p%periodic) then
-                    f(o) = hz(modulo(c + o - 1, nz) + 1)
-                else if (c + o < 1 .or. c + o > nz) then
-                    f(o) = 0
-                else
-                    f(o) = hz(c + o)
-                end if
-            end do
-            if (sv > 0) then
-                d = (f(-2) - 6*f(-1) + 3*f(0) + 2*f(1))/(6*dz)
-            else
-                d = (-2*f(-1) - 3*f(0) + 6*f(1) - f(2))/(6*dz)
-            end if
-        end function dzh
     end subroutine gk_tube_frequency
+
+    !> The size(omega) eigenvalues omega = i lambda of (1)-(2) (phi ~ exp(-i
+    !> omega t)) nearest omega_s, with phi(:, k) of each, normalised to 1 at its
+    !> largest |phi|, and the residual |A x - lambda x| of the unit eigenvector.
+    !> Status 1: invalid input or nu > 0 (the Dougherty operator couples the mu
+    !> nodes, so L is not banded per mu); 3: the band LU fails its check;
+    !> 4: Krylov-Schur did not converge.
+    subroutine gk_tube_eigen(p, nv, nmu, omega_s, omega, phi, status, residual)
+        type(gk_tube_t), intent(in) :: p
+        integer, intent(in) :: nv, nmu
+        complex(dp), intent(in) :: omega_s
+        complex(dp), intent(out) :: omega(:), phi(:, :)
+        integer, intent(out) :: status
+        real(dp), intent(out), optional :: residual(:)
+        type(tube_shift_t), target :: s
+        type(tube_apply_t) :: ap
+        type(tube_solve_t) :: sv
+        type(eigen_options_t) :: options
+        type(eigen_stats_t) :: stats
+        complex(dp), allocatable :: start(:, :, :), vec(:, :), lam(:)
+        real(dp), allocatable :: res(:)
+        integer :: nz, nev, a, c, k, info, im
+        status = 1
+        omega = 0; phi = 0
+        nz = size(p%z); nev = size(omega)
+        if (nz < 8 .or. nv < 2 .or. nmu < 1 .or. nev < 1 .or. p%nu > 0) return
+        if (size(phi, 1) /= nz .or. size(phi, 2) /= nev) return
+        s%p = p
+        call tube_setup(p, nv, nmu, s%o)
+        s%sigma = -(0, 1)*omega_s
+        call shift_factor(s, status)
+        if (status /= 0) return
+        ! A deterministic start with every z parity and velocity structure,
+        ! zero at the inflow ends, where A has zero rows.
+        allocate (start(nv, nmu, nz))
+        do c = 1, nz
+            do k = 1, nmu
+                do a = 1, nv
+                    im = a + nv*(k - 1 + nmu*(c - 1))
+                    start(a, k, c) = s%o%sf(a, k, c)*cmplx(sin(1.7_dp*im) + 0.3_dp*cos(0.37_dp*im), &
+                        cos(0.91_dp*im), dp)
+                end do
+            end do
+        end do
+        if (.not. p%periodic) then
+            do a = 1, nv
+                start(a, :, merge(1, nz, s%o%v(a) > 0)) = 0
+            end do
+        end if
+        ap%s => s; sv%s => s
+        options%which = EIGEN_NEAREST
+        options%max_basis = max(24, 3*nev)
+        options%max_restarts = 200
+        allocate (vec(nv*nmu*nz, nev), lam(nev), res(nev))
+        call krylov_schur(ap, reshape(start, [nv*nmu*nz]), lam, vec, res, 1.0e-10_dp, options, &
+            info, stats, solve_shift=sv, sigma=s%sigma)
+        if (present(residual)) residual = res(:min(nev, size(residual)))
+        if (info /= EIGEN_OK) then
+            status = 4
+            return
+        end if
+        omega = (0, 1)*lam
+        do k = 1, nev
+            do c = 1, nz
+                phi(c, k) = tube_field(s%o, vec(:, k), c)
+            end do
+            phi(:, k) = phi(:, k)/phi(maxloc(abs(phi(:, k)), 1), k)
+        end do
+        status = 0
+    end subroutine gk_tube_eigen
+
+    !> Velocity nodes and coefficients of p on nv Hermite and nmu mu nodes.
+    subroutine tube_setup(p, nv, nmu, o)
+        type(gk_tube_t), intent(in) :: p
+        integer, intent(in) :: nv, nmu
+        type(tube_op_t), intent(out) :: o
+        real(dp) :: x(nv), wx(nv), wy(nmu)
+        integer :: nz, i, j, k
+        nz = size(p%z)
+        o%nv = nv; o%nmu = nmu; o%nz = nz
+        o%dz = p%z(2) - p%z(1)
+        call gauss_hermite(nv, x, wx)
+        o%v = sqrt(2.0_dp)*x
+        wx = wx/sqrt(pi)
+        allocate (o%y(nmu))
+        call gauss_gen_laguerre(nmu, 0.0_dp, o%y, wy)
+        o%bmin = minval(p%bmag)
+        o%mu = o%y/o%bmin
+        o%dv = hermite_function_derivative(x)/sqrt(2.0_dp)
+        o%lv = dougherty_v_matrix(x, wx*sqrt(pi), hermite_functions(x))
+        o%dy = dougherty_y_derivative(o%y, wy)
+        allocate (o%j0(nv, nmu, nz), o%w(nv, nmu, nz), o%od(nv, nmu, nz), o%ot(nv, nmu, nz), o%den(nz), &
+            o%sf(nv, nmu, nz), o%j1(nv, nmu, nz))
+        do k = 1, nz
+            do j = 1, nmu
+                do i = 1, nv
+                    o%j0(i, j, k) = bessel_j0(sqrt(2*o%mu(j)*p%bmag(k)*p%kperp2(k)))
+                    o%j1(i, j, k) = bessel_j1(sqrt(2*o%mu(j)*p%bmag(k)*p%kperp2(k)))
+                    o%w(i, j, k) = wx(i)*wy(j)*(p%bmag(k)/o%bmin)*exp(o%y(j)*(1 - p%bmag(k)/o%bmin))
+                    o%sf(i, j, k) = exp(-o%v(i)**2/4 - o%mu(j)*p%bmag(k)/2)
+                    o%od(i, j, k) = p%cv(k)*o%v(i)**2 + p%gb(k)*o%mu(j)*p%bmag(k)
+                    o%ot(i, j, k) = p%omega_n + p%omega_t*(o%v(i)**2/2 + o%mu(j)*p%bmag(k) - 1.5_dp)
+                end do
+            end do
+            o%den(k) = 1 + p%tau_ie - sum(o%w(:, :, k)*o%j0(:, :, k)**2)
+            o%w(:, :, k) = o%w(:, :, k)/o%sf(:, :, k)
+        end do
+    end subroutine tube_setup
+
+    !> phi at z point kk from quasineutrality (2).
+    complex(dp) function tube_field(o, gg, kk) result(f)
+        type(tube_op_t), intent(in) :: o
+        complex(dp), intent(in) :: gg(o%nv, o%nmu, o%nz)
+        integer, intent(in) :: kk
+        f = sum(o%w(:, :, kk)*o%j0(:, :, kk)*gg(:, :, kk))/o%den(kk)
+    end function tube_field
+
+    !> dg = A g, the right-hand side of (1).
+    subroutine tube_rhs(p, o, gg, dg)
+        type(gk_tube_t), intent(in) :: p
+        type(tube_op_t), intent(in) :: o
+        complex(dp), intent(in) :: gg(o%nv, o%nmu, o%nz)
+        complex(dp), intent(out) :: dg(o%nv, o%nmu, o%nz)
+        complex(dp), allocatable :: h(:, :, :)
+        complex(dp) :: phi(o%nz)
+        integer :: c
+        allocate (h(o%nv, o%nmu, o%nz))
+        !$omp parallel do schedule(static)
+        do c = 1, o%nz
+            phi(c) = tube_field(o, gg, c)
+            h(:, :, c) = gg(:, :, c) + o%j0(:, :, c)*o%sf(:, :, c)*phi(c)
+        end do
+        !$omp end parallel do
+        call tube_stream(p, o, h, phi, dg)
+    end subroutine tube_rhs
+
+    !> dg = L h + D phi of (3), for h and phi given independently.
+    subroutine tube_stream(p, o, h, phi, dg)
+        type(gk_tube_t), intent(in) :: p
+        type(tube_op_t), intent(in) :: o
+        complex(dp), intent(in) :: h(o%nv, o%nmu, o%nz), phi(o%nz)
+        complex(dp), intent(out) :: dg(o%nv, o%nmu, o%nz)
+        complex(dp) :: dhz, cq(o%nv, o%nmu)
+        integer :: a, b, c
+        !$omp parallel do schedule(static) private(a, b, dhz, cq)
+        do c = 1, o%nz
+            do b = 1, o%nmu
+                do a = 1, o%nv
+                    dhz = dzh(p, o, h(a, b, :), c, o%v(a))
+                    dg(a, b, c) = -o%v(a)*p%gradpar*dhz &
+                        + o%mu(b)*p%gradpar*p%dbdz(c)*dot_product(o%dv(a, :), h(:, b, c)) &
+                        - (0, 1)*o%od(a, b, c)*h(a, b, c) &
+                        - (0, 1)*o%ot(a, b, c)*o%j0(a, b, c)*o%sf(a, b, c)*phi(c)
+                end do
+            end do
+            if (p%nu > 0) then
+                call dougherty_apply(p%nu, o%v, o%y, p%bmag(c)/o%bmin, p%kperp2(c), o%j0(:, :, c), &
+                    o%j1(:, :, c), o%w(:, :, c), o%sf(:, :, c), o%lv, o%dy, h(:, :, c), cq)
+                dg(:, :, c) = dg(:, :, c) + cq
+            end if
+        end do
+        !$omp end parallel do
+        if (.not. p%periodic) then
+            ! h = 0 enters at the inflow ends: G = -J0 phi there.
+            do a = 1, o%nv
+                c = merge(1, o%nz, o%v(a) > 0)
+                dg(a, :, c) = 0
+            end do
+        end if
+    end subroutine tube_stream
+
+    !> dH/dz at c along the line hz, third-order upwind for speed sv.
+    complex(dp) function dzh(p, o, hz, c, sv) result(d)
+        type(gk_tube_t), intent(in) :: p
+        type(tube_op_t), intent(in) :: o
+        complex(dp), intent(in) :: hz(:)
+        integer, intent(in) :: c
+        real(dp), intent(in) :: sv
+        complex(dp) :: f(-2:2)
+        integer :: k, nz
+        nz = o%nz
+        do k = -2, 2
+            if (p%periodic) then
+                f(k) = hz(modulo(c + k - 1, nz) + 1)
+            else if (c + k < 1 .or. c + k > nz) then
+                f(k) = 0
+            else
+                f(k) = hz(c + k)
+            end if
+        end do
+        if (sv > 0) then
+            d = (f(-2) - 6*f(-1) + 3*f(0) + 2*f(1))/(6*o%dz)
+        else
+            d = (-2*f(-1) - 3*f(0) + 6*f(1) - f(2))/(6*o%dz)
+        end if
+    end function dzh
+
+    !> Band LU of L - sigma for every mu node (index a + nv (c - 1), half
+    !> bandwidth 2 nv from the upwind stencil, all of it when periodic) and LU of
+    !> the capacitance matrix C of (3); status 3 if a factor fails or the band
+    !> misses an entry of L.
+    subroutine shift_factor(s, status)
+        type(tube_shift_t), intent(inout) :: s
+        integer, intent(out) :: status
+        complex(dp), allocatable :: x(:, :, :), y(:, :, :), u(:, :, :)
+        complex(dp) :: e(s%o%nz)
+        real(dp) :: scale
+        integer :: nv, nmu, nz, nb, bw, ncol, k, a, c, i, j, b, info, fails
+        status = 3
+        nv = s%o%nv; nmu = s%o%nmu; nz = s%o%nz; nb = nv*nz
+        bw = merge(nb - 1, min(2*nv, nb - 1), s%p%periodic)
+        s%bw = bw
+        allocate (s%ab(3*bw + 1, nb, nmu), s%ipiv(nb, nmu), s%cap(nz, nz), s%cpiv(nz))
+        allocate (x(nv, nmu, nz), y(nv, nmu, nz))
+        ! Columns more than 2 bw apart share one probe of L.
+        ncol = min(2*bw + 1, nb)
+        s%ab = 0
+        e = 0
+        do k = 0, ncol - 1
+            x = 0
+            do i = k + 1, nb, ncol
+                x(mod(i - 1, nv) + 1, :, (i - 1)/nv + 1) = 1
+            end do
+            call tube_stream(s%p, s%o, x, e, y)
+            do j = k + 1, nb, ncol
+                do i = max(1, j - bw), min(nb, j + bw)
+                    s%ab(2*bw + 1 + i - j, j, :) = y(mod(i - 1, nv) + 1, :, (i - 1)/nv + 1)
+                end do
+            end do
+        end do
+        s%ab(2*bw + 1, :, :) = s%ab(2*bw + 1, :, :) - s%sigma
+        fails = 0
+        !$omp parallel do schedule(dynamic) private(info) reduction(+:fails)
+        do b = 1, nmu
+            call fortnum_zgbtrf(nb, nb, bw, bw, s%ab(:, :, b), 3*bw + 1, s%ipiv(:, b), info)
+            if (info /= 0) fails = fails + 1
+        end do
+        !$omp end parallel do
+        if (fails > 0) return
+        ! The probe assumes the band: check (L - sigma) M^(-1) x = x.
+        do c = 1, nz
+            do b = 1, nmu
+                do a = 1, nv
+                    i = a + nv*(b - 1 + nmu*(c - 1))
+                    x(a, b, c) = cmplx(sin(2.3_dp*i), cos(0.71_dp*i), dp)
+                end do
+            end do
+        end do
+        y = x
+        call band_solve(s, y)
+        allocate (u(nv, nmu, nz))
+        call tube_stream(s%p, s%o, y, e, u)
+        scale = sqrt(sum(abs(u)**2)) + abs(s%sigma)*sqrt(sum(abs(y)**2))
+        u = u - s%sigma*y - x
+        if (.not. sqrt(sum(abs(u)**2)) <= 1.0e-10_dp*scale) return
+        ! C = 1 + P M^(-1) U, one column per z point.
+        fails = 0
+        !$omp parallel do schedule(dynamic) private(e, u, c) reduction(+:fails)
+        do k = 1, nz
+            e = 0
+            e(k) = 1
+            call field_image(s, e, u)
+            call band_solve(s, u)
+            do c = 1, nz
+                s%cap(c, k) = tube_field(s%o, u, c)
+            end do
+            s%cap(k, k) = s%cap(k, k) + 1
+        end do
+        !$omp end parallel do
+        call fortnum_zgetrf(nz, nz, s%cap, nz, s%cpiv, info)
+        if (info /= 0) return
+        status = 0
+    end subroutine shift_factor
+
+    !> u = U phi = L S phi + D phi of (3).
+    subroutine field_image(s, phi, u)
+        type(tube_shift_t), intent(in) :: s
+        complex(dp), intent(in) :: phi(s%o%nz)
+        complex(dp), intent(out) :: u(s%o%nv, s%o%nmu, s%o%nz)
+        complex(dp), allocatable :: h(:, :, :)
+        integer :: c
+        allocate (h(s%o%nv, s%o%nmu, s%o%nz))
+        do c = 1, s%o%nz
+            h(:, :, c) = s%o%j0(:, :, c)*s%o%sf(:, :, c)*phi(c)
+        end do
+        call tube_stream(s%p, s%o, h, phi, u)
+    end subroutine field_image
+
+    !> x = (L - sigma)^(-1) x from the band factors, mu node by mu node.
+    subroutine band_solve(s, x)
+        type(tube_shift_t), intent(in) :: s
+        complex(dp), intent(inout) :: x(s%o%nv, s%o%nmu, s%o%nz)
+        complex(dp) :: r(s%o%nv, s%o%nz)
+        integer :: b, info
+        !$omp parallel do schedule(dynamic) private(r, info)
+        do b = 1, s%o%nmu
+            r = x(:, b, :)
+            call fortnum_zgbtrs('N', s%o%nv*s%o%nz, s%bw, s%bw, 1, s%ab(:, :, b), 3*s%bw + 1, &
+                s%ipiv(:, b), r, s%o%nv*s%o%nz, info)
+            x(:, b, :) = r
+        end do
+        !$omp end parallel do
+    end subroutine band_solve
+
+    subroutine tube_apply(self, x, y)
+        class(tube_apply_t), intent(inout) :: self
+        complex(dp), intent(in) :: x(:)
+        complex(dp), intent(out) :: y(:)
+        call tube_rhs(self%s%p, self%s%o, x, y)
+    end subroutine tube_apply
+
+    !> y = (A - sigma)^(-1) x by Woodbury: y = z - M^(-1) U C^(-1) P z,
+    !> z = M^(-1) x, M = L - sigma.
+    subroutine tube_shift_solve(self, x, y, info)
+        class(tube_solve_t), intent(inout) :: self
+        complex(dp), intent(in) :: x(:)
+        complex(dp), intent(out) :: y(:)
+        integer, intent(out) :: info
+        complex(dp), allocatable :: u(:)
+        complex(dp) :: phi(self%s%o%nz)
+        integer :: c
+        y = x
+        call band_solve(self%s, y)
+        do c = 1, self%s%o%nz
+            phi(c) = tube_field(self%s%o, y, c)
+        end do
+        call fortnum_zgetrs('N', self%s%o%nz, 1, self%s%cap, self%s%o%nz, self%s%cpiv, phi, &
+            self%s%o%nz, info)
+        if (info /= 0) return
+        allocate (u(size(x)))
+        call field_image(self%s, phi, u)
+        call band_solve(self%s, u)
+        y = y - u
+    end subroutine tube_shift_solve
 
     !> Orthonormal Hermite functions psi_0 .. psi_(n-1) at the nodes x.
     function hermite_functions(x) result(phi)
