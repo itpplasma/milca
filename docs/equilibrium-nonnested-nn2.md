@@ -328,6 +328,8 @@ Compare only within the resistive relaxed lane. Other lanes are context.
 | Zhang, Zhu, Hegna ([CPC 2026](https://doi.org/10.1016/j.cpc.2025.109961)) | parallel-only hyperbolic damping of p (chi_perp = 0) with artificial resistivity and flow, not a chi_par/chi_perp closure | their published case verbatim |
 | JOREK saturated states | full resistive MHD with chi_par, chi_perp, eta and sources | negligible flows, identical chi, eta, S, boundary and current. Compare p, island width and phase ([island-pressure-jorek](../benchmarks/island-pressure-jorek/README.md)) |
 
+In a fixed field with a 2/1 island ([island-heat-jorek](../benchmarks/island-heat-jorek/README.md)), MILCA and JOREK model 183 agree in `T/T(axis)` through the O and X points to 1.6e-6 at `chi_par/chi_perp = 1e3, 1e5` and to 4.5e-4 at `1e7`.
+
 [MRX](https://arxiv.org/abs/2510.26986) relaxes by admissible variations
 and is not an NN2 reference.
 
