@@ -7,9 +7,14 @@
 !! [OFF [NU]] (every STRIDE-th theta point of the file; OFF = noflr, nomirror or
 !! nodrift switches that term off, for convergence studies, `-` none; NU the
 !! Dougherty collision frequency)
+!! eigenvalue mode: gk_tube_eik EIK KY FPRIM TPRIM TAU_IE NV NMU eig NEV STRIDE
+!! OFF NU OMEGA GAMMA [OMEGA GAMMA ...] prints the NEV eigenvalues nearest each
+!! shift OMEGA + i GAMMA, merged and sorted by gamma, each with the residual of
+!! its unit eigenvector, theta at its largest |phi| and its rms width in theta,
+!! then phi on every theta point (lines "phi").
 program gk_tube_eik
     use, intrinsic :: iso_fortran_env, only: dp => real64
-    use milca_gk_flux_tube, only: gk_tube_t, gk_tube_frequency
+    use milca_gk_flux_tube, only: gk_tube_t, gk_tube_frequency, gk_tube_eigen
     use milca_gk_eik, only: gk_eik_t, gk_eik_read, gk_eik_derivative
     implicit none
     type(gk_tube_t) :: p
@@ -18,7 +23,11 @@ program gk_tube_eik
     character(16) :: off
     real(dp) :: ky, fprim, tprim, dt, t_end
     complex(dp) :: omega
-    integer :: nv, nmu, st, stride
+    complex(dp), allocatable :: om(:), phi(:, :), all_om(:), all_phi(:, :), shift_om(:)
+    real(dp), allocatable :: res(:), all_res(:)
+    real(dp) :: wr, wi
+    integer :: nv, nmu, st, stride, nev, nshift, i, k, m
+    logical :: eig
     call get_command_argument(1, path)
     call get_command_argument(2, arg); read (arg, *) ky
     call get_command_argument(3, arg); read (arg, *) fprim
@@ -26,8 +35,22 @@ program gk_tube_eik
     call get_command_argument(5, arg); read (arg, *) p%tau_ie
     call get_command_argument(6, arg); read (arg, *) nv
     call get_command_argument(7, arg); read (arg, *) nmu
-    call get_command_argument(8, arg); read (arg, *) dt
-    call get_command_argument(9, arg); read (arg, *) t_end
+    call get_command_argument(8, arg)
+    eig = arg == 'eig'
+    if (eig) then
+        call get_command_argument(9, arg); read (arg, *) nev
+        nshift = (command_argument_count() - 12)/2
+        if (nev < 1 .or. nshift < 1) error stop 'eig: NEV and at least one shift OMEGA GAMMA'
+        allocate (shift_om(nshift))
+        do i = 1, nshift
+            call get_command_argument(11 + 2*i, arg); read (arg, *) wr
+            call get_command_argument(12 + 2*i, arg); read (arg, *) wi
+            shift_om(i) = cmplx(wr, wi, dp)
+        end do
+    else
+        read (arg, *) dt
+        call get_command_argument(9, arg); read (arg, *) t_end
+    end if
     call get_command_argument(10, arg); read (arg, *) stride
     off = ''
     if (command_argument_count() > 10) call get_command_argument(11, off)
@@ -48,6 +71,34 @@ program gk_tube_eik
     if (off == 'nomirror') p%dbdz = 0
     if (off == 'nodrift') then
         p%cv = 0; p%gb = 0
+    end if
+    if (eig) then
+        allocate (om(nev), phi(size(p%z), nev), res(nev), all_om(0), all_res(0), all_phi(size(p%z), 0))
+        do i = 1, nshift
+            call gk_tube_eigen(p, nv, nmu, shift_om(i), om, phi, st, res)
+            if (st /= 0) then
+                print '(a, 2f10.5, a, i3)', 'shift', shift_om(i), ' gk_tube_eigen status', st
+                cycle
+            end if
+            ! Keep each eigenvalue once over all shifts.
+            do k = 1, nev
+                if (any(abs(all_om - om(k)) < 1e-6_dp*max(1.0_dp, abs(om(k))))) cycle
+                all_om = [all_om, om(k)]; all_res = [all_res, res(k)]
+                all_phi = reshape([all_phi, phi(:, k)], [size(p%z), size(all_om)])
+            end do
+        end do
+        do m = 1, size(all_om)
+            k = maxloc(aimag(all_om), 1)
+            print '(a, f8.4, a, i5, a, 2i4, a, i3, a, 2es16.8, a, es9.2, a, 2f9.4)', 'eig ky', ky, ' nz', &
+                size(p%z), ' nv nmu', nv, nmu, ' mode', m, ' omega gamma', all_om(k), ' residual', &
+                all_res(k), ' theta_peak width', p%z(maxloc(abs(all_phi(:, k)), 1)), &
+                sqrt(sum(p%z**2*abs(all_phi(:, k))**2)/sum(abs(all_phi(:, k))**2))
+            do i = 1, size(p%z)
+                print '(a, i3, 3es16.8)', 'phi', m, p%z(i), all_phi(i, k)
+            end do
+            all_om(k) = cmplx(real(all_om(k)), -huge(1.0_dp), dp)
+        end do
+        stop
     end if
     call gk_tube_frequency(p, nv, nmu, dt, t_end, omega, st)
     if (st /= 0) error stop 'gk_tube_frequency'
