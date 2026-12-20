@@ -8,8 +8,9 @@ program test_jorek_vacuum_response
     !   focus c) u = sqrt(cosh eta - cos theta) P^n_{m-1/2}(cosh eta) sin(m theta)
     !   is harmonic, regular and decaying (P from Laplace's integral, gradient by
     !   central differences). Its R d_n u fixes Psi on JOREK's cubic boundary
-    !   and -d_l u is the target of the response, converging with the boundary
-    !   resolution.
+    !   and -d_l u is the target of the response. With 4 panels per element it
+    !   converges at order 4, within a factor 5 of the best approximation in
+    !   JOREK's cubic space.
     ! boundary_orientation: boundary.txt in JOREK's format is read back, and a
     !   clockwise chain of the same boundary gives the same response.
     ! ideal_wall: in the annulus between two circles u = u_P + (R/R0)^n Z
@@ -116,8 +117,7 @@ contains
         d1 = sqrt((x(1) + focus)**2 + x(2)**2)
         d2 = sqrt((x(1) - focus)**2 + x(2)**2)
         eta = log(d1/d2)
-        th = sign(acos(max(-1.0_dp, min(1.0_dp, &
-            (d1**2 + d2**2 - 4*focus**2)/(2*d1*d2)))), x(2))
+        th = atan2(2*focus*x(2), x(1)**2 + x(2)**2 - focus**2)
         u = sqrt(cosh(eta) - cos(th))*legendre_p(n, m - 0.5_dp, cosh(eta))*sin(m*th)
         u = u + solid*(x(1)/r0)**n*x(2)
     end function u_exact
@@ -134,18 +134,88 @@ contains
     end function grad_exact
 
     subroutine toroidal_oracle(n, m)
+        ! Error of the response against the best approximation of the exact
+        ! B_tan in JOREK's cubic space (the export floor), which converges at
+        ! order 4.
         integer, intent(in) :: n, m
-        real(dp) :: err(2)
+        real(dp) :: err(3), floor(3)
         integer :: level
         mo = m
         no = n
-        do level = 1, 2
-            err(level) = oracle_error(16*level)
+        do level = 1, 3
+            err(level) = oracle_error(8*2**level)
+            floor(level) = export_floor(8*2**level)
         end do
-        print '(a,2i3,a,2es11.3)', '  n, m =', n, m, '  rel. L2 error (16, 32 el.):', err
-        call check(err(2) < 2.0e-3_dp, 'toroidal oracle error below 2e-3 at 32 elements')
-        call check(err(1)/err(2) > 3, 'toroidal oracle error decreases with resolution')
+        print '(a,2i3,a,3es10.2,a,3es10.2,a,f5.2)', '  n, m =', n, m, &
+            '  error at 16, 32, 64 el.:', err, '  floor:', floor, &
+            '  order 32-64:', log(err(2)/err(3))/log(2.0_dp)
+        call check(err(3) < 5*floor(3), 'toroidal oracle error within 5 times the export floor')
+        call check(log(err(2)/err(3))/log(2.0_dp) > 3.5_dp, 'toroidal oracle order above 3.5')
     end subroutine toroidal_oracle
+
+    real(dp) function export_floor(nel) result(err)
+        ! L2(dl) projection of -d_l u onto the b_k.
+        integer, intent(in) :: nel
+        integer, parameter :: nq = 16
+        type(jorek_boundary_t) :: bnd
+        real(dp) :: xq(nq), wq(nq), x(2), xs(2), h(2, 2), hs(2, 2), bv(4), bex
+        real(dp), allocatable :: g(:, :), r(:, :)
+        integer :: e, i, idx(4), ipiv(2*nel), info, pass
+        interface
+            subroutine dgesv(n, nrhs, a, lda, ipiv, b, ldb, info)
+                import :: dp
+                integer, intent(in) :: n, nrhs, lda, ldb
+                real(dp), intent(inout) :: a(lda, *), b(ldb, *)
+                integer, intent(out) :: ipiv(*), info
+            end subroutine dgesv
+        end interface
+        call circle_boundary(nel, r0, bnd)
+        call gauss_legendre(nq, xq, wq)
+        xq = 0.5_dp*(xq + 1)
+        wq = 0.5_dp*wq
+        allocate (g(2*nel, 2*nel), r(2*nel, 1))
+        g = 0
+        r = 0
+        do pass = 1, 2
+            if (pass == 2) call dgesv(2*nel, 1, g, 2*nel, ipiv, r, 2*nel, info)
+            err = 0
+            do e = 1, nel
+                idx = [2*e - 1, 2*e, 2*bnd%vertex(2, e) - 1, 2*bnd%vertex(2, e)]
+                do i = 1, nq
+                    call jorek_boundary_point(bnd, e, xq(i), x, xs)
+                    call jorek_basis(xq(i), h, hs)
+                    bv = [h(1, 1), bnd%size(1, 2, e)*h(1, 2), h(2, 1), &
+                        bnd%size(2, 2, e)*h(2, 2)]
+                    bex = -dot_product(grad_exact(x, no, mo, 0.0_dp), xs/norm2(xs))
+                    if (pass == 1) then
+                        g(idx, idx) = g(idx, idx) + wq(i)*norm2(xs)*spread(bv, 2, 4)*spread(bv, 1, 4)
+                        r(idx, 1) = r(idx, 1) + wq(i)*norm2(xs)*bv*bex
+                    else
+                        err = err + wq(i)*norm2(xs)*(dot_product(bv, r(idx, 1)) - bex)**2
+                                    end if
+                end do
+            end do
+        end do
+        err = sqrt(err)/sqrt(oracle_norm(bnd))
+    end function export_floor
+
+    real(dp) function oracle_norm(bnd) result(nrm)
+        type(jorek_boundary_t), intent(in) :: bnd
+        integer, parameter :: nq = 16
+        real(dp) :: xq(nq), wq(nq), x(2), xs(2)
+        integer :: e, i
+        call gauss_legendre(nq, xq, wq)
+        xq = 0.5_dp*(xq + 1)
+        wq = 0.5_dp*wq
+        nrm = 0
+        do e = 1, bnd%nel
+            do i = 1, nq
+                call jorek_boundary_point(bnd, e, xq(i), x, xs)
+                nrm = nrm + wq(i)*norm2(xs)*dot_product(grad_exact(x, no, mo, 0.0_dp), &
+                    xs/norm2(xs))**2
+            end do
+        end do
+    end function oracle_norm
 
     real(dp) function oracle_error(nel) result(err)
         integer, intent(in) :: nel
@@ -160,7 +230,7 @@ contains
         xq = 0.5_dp*(xq + 1)
         wq = 0.5_dp*wq
         call oracle_psi(bnd, psi)
-        call jorek_response_n(bnd, no, 2, m, st)
+        call jorek_response_n(bnd, no, 4, m, st)
         call check(st == 0, 'response assembled')
         c = matmul(m, psi)
         num = 0
@@ -279,10 +349,10 @@ contains
         real(dp), parameter :: solid = 0.3_dp
         type(gs_bem_curve_t) :: cg, cw
         real(dp), allocatable :: ng(:, :), nw(:, :), tg(:, :), tw(:, :), ug(:, :), uw(:, :)
-        real(dp) :: err(2, 2)
+        real(dp) :: err(2, 3)
         integer :: level, np, st
-        do level = 1, 2
-            np = 16*level
+        do level = 1, 3
+            np = 8*2**level
             allocate (ng(2, 2*np), nw(2, 2*np), tg((jorek_flux_degree + 1)*np, 1), &
                 tw((jorek_flux_degree + 1)*np, 1))
             call circle_nodes(r0, amin, np, ng)
@@ -297,9 +367,9 @@ contains
                 trace_error(cw, uw(:, 1), n, m, solid)]
             deallocate (ng, nw, tg, tw)
         end do
-        print '(a,4es11.3)', '  annulus trace errors (16: g, w; 32: g, w):', err
-        call check(all(err(:, 2) < 2.0e-3_dp), 'annulus traces within 2e-3 at 32 panels')
-        call check(all(err(:, 1)/err(:, 2) > 3), 'annulus trace error decreases')
+        print '(a,6es10.2)', '  annulus trace errors (16, 32, 64 panels; g, w):', err
+        call check(all(err(:, 3) < 2.0e-4_dp), 'annulus traces within 2e-4 at 64 panels')
+        call check(all(log(err(:, 2)/err(:, 3))/log(2.0_dp) > 3.3_dp), 'annulus trace order above 3.3')
     end subroutine annulus_oracle
 
     subroutine wall_limit()
