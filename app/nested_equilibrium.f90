@@ -2679,7 +2679,8 @@ contains
 
     subroutine next_level(nodes_next, modes_next)
         ! seed at the new resolution plus the correction of the solved level
-        integer, intent(in) :: nodes_next, modes_next
+        integer, value :: nodes_next
+        integer, intent(in) :: modes_next
         logical :: continued
         ! a folded level is neither a reference for the change nor a start
         continued = .not. level_folded

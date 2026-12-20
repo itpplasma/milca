@@ -131,7 +131,8 @@ contains
                 end if
             end do
         end do
-        call solovev_null(sv, ax, ax, st)
+        q = ax
+        call solovev_null(sv, q, ax, st)
         if (st /= SOLOVEV_OK) return
         call solovev_jet(sv, ax, jet)
         if (.not. jet(4)*jet(6) - jet(5)**2 > 0) return

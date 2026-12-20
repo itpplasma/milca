@@ -338,7 +338,7 @@ contains
                             st = 1
                         else
                             s%centre_xi = xi
-                            call spline_cell_at(space, b, xi, s%pin_cell, xi)
+                            call spline_cell_at(space, b, s%centre_xi, s%pin_cell, xi)
                         end if
                     end if
                     wsteps = 0
