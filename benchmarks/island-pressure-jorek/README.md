@@ -38,9 +38,13 @@ whose modulus sets the island width and whose argument its phase, and the
 ## Term correspondence
 
 JOREK 183 (`models/model183/mod_equations.f90`) evolves $\Psi, \Phi, j, w,
-\rho, T$ with $B = B_v + B_v\times\nabla\Psi$, $B_v = B_\mathrm{ext}$,
-$v = B_v\times\nabla\Phi/|B_v|^2$ and no parallel flow. The labels are the
-term comments of that file. At $\partial_t = 0$:
+\rho, T$ with $B = B_v + \nabla(\Psi/F_0)\times B_v$, $B_v = B_\mathrm{ext}$, and no
+parallel flow. Cross products are in JOREK's right-handed frame
+$(R, Z, \varphi_J)$, $\varphi_J = -\varphi$, in which $B_v$ has the component
+formulas of (2), so JOREK solves the mirror image of MILCA's case. Both models
+are invariant under the reflection, and the observables compare directly. The stored $\Psi$ is $F_0$ times that of the equations
+(`mod_elt_matrix_fft.f90` divides it by $F_0$). The labels are the term
+comments of `mod_equations.f90`. At $\partial_t = 0$:
 
 | MILCA NN2 | JOREK 183 term | Matched by |
 |---|---|---|
@@ -86,11 +90,16 @@ Unmatched terms, with the condition under which they drop out:
 
 - `input`: model-183 namelist. `input_init` and `gvec2jorek.dat` are those
   of island-heat-jorek.
-- `run.sh RATIO [N_TOR]`, `run.sbatch`: one $\chi_\parallel/\chi_\perp$, then
+- `run.sh RATIO [N_TOR [KEY=VALUE ...]]`, `run.sbatch`: one $\chi_\parallel/\chi_\perp$
+  with namelist overrides, then
   `jorek2_postproc` with the commands of `post_cmd.py`.
 - `compare.py OUT.png MILCA.txt RUN_DIR`: $p$ profiles, stationarity, flow and
   $c_{21}$ of both codes. JOREK's $c_{21}$ uses
-  $B\cdot e_r = B_v\cdot e_r + (B_v\times\nabla\Psi)\cdot e_r$ from $\Psi$ on
-  32 rays in 9 planes.
-- MILCA: `island_pressure RATIO NR ORDER MODES S0 SIGMA_PAR [P_B]` prints
+  $B\cdot e_r = B_v\cdot e_r + (\nabla(\Psi/F_0)\times B_v)\cdot e_r$ from $\Psi$
+  on 32 rays in 9 planes.
+- `jorek_island.py RUN_DIR`: 2/1 O and X points and residues of JOREK's total
+  field by field-line tracing, and the alignment $|b\cdot\nabla p|/|\nabla p|$
+  of JOREK's own pressure with that field.
+- `cont.sh RUN_DIR NSTEP TSTEP`: continues a run from its last restart.
+- MILCA: `island_pressure RATIO NR ORDER MODES S0 SIGMA_PAR [P_B [SIGMA_PAR/SIGMA_PERP]]` prints
   $c_{21}$, the O and X points and the $p$ profiles.
