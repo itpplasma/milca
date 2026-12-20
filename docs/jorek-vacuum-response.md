@@ -48,7 +48,8 @@ MILCA computes $B_\mathrm{tan}$ from $\Psi$ on $\Gamma$ as follows. The normal
 field $B_n = \partial_s\Psi/R$ ($s$ the arc length along $\Gamma$ in the
 poloidal plane) is continuous across $\Gamma$. For $n \ge 1$ the vacuum field
 is $\nabla u$ with $\partial_n u = B_n$ on $\Gamma$, $\partial_n u = 0$ on an
-ideal wall and $u \to 0$ at infinity, and $B_\mathrm{tan} = \partial_s u$. For
+ideal wall and $u \to 0$ at infinity, and $B_\mathrm{tan} = -\partial_s u$
+for either orientation of $s$. For
 $n = 0$ the vacuum flux solves $\Delta^*\psi = 0$ with $\psi = \Psi$ on
 $\Gamma$, and $B_\mathrm{tan} = \partial_n\psi/R$. The coefficients are the
 $L^2(\Gamma)$ projection of $B_\mathrm{tan}$ onto the $b_i$ with JOREK's
@@ -58,7 +59,20 @@ evaluated with the exact $B_\mathrm{tan}$ for every test function.
 The exterior problems use FortFEM's toroidal-mode Steklov-Poincare maps $S_n$
 (axisymmetric $\Gamma$, as in `ideal_free_boundary`) and, for a 3D wall,
 `milca_exterior_nystrom` ([nonnested-exterior-operators.md](nonnested-exterior-operators.md)).
-No new boundary-element method is written.
+With the conormal flux $t = R\,\partial_n u = \partial_s\Psi$, the trace basis
+$\phi_i$ of the boundary-element curve and $b_k$ as above,
+
+$$M = G^{-1}F^{T}u,\qquad G_{kj} = \oint b_k b_j\,ds,\qquad F_{ij} = \oint \phi_i\,\partial_s b_j\,ds,\qquad u = -S_n^{-1}F.\tag{R4}$$
+
+An axisymmetric ideal wall $\Gamma_w$ makes the domain an annulus. FortFEM
+assembles the operators $V$, $K$ of one curve, so the annulus system takes
+the self blocks of $\Gamma$ and $\Gamma_w$ from FortFEM and adds the
+smooth cross blocks by Gauss quadrature of FortFEM's kernel $G_n$:
+
+$$\begin{aligned}(\tfrac12 - K_{\Gamma\Gamma})u_\Gamma + K_{\Gamma w}u_w &= -V_{\Gamma\Gamma}t,\\ -K_{w\Gamma}u_\Gamma + (\tfrac12 + K_{ww})u_w &= -V_{w\Gamma}t,\end{aligned}\tag{R5}$$
+
+tested with discontinuous quadratic fluxes and solved by least squares
+(module `milca_jorek_vacuum`).
 
 ## File layout
 
@@ -120,11 +134,54 @@ verification step 1.
    the boundary flux freezes, and the JOREK free-boundary run converges to
    the JOREK fixed-boundary run.
 
+## Discretisation
+
+Each block is computed by the best available method, verified by its own
+convergence order against an analytic oracle, and only then exported into the
+file's representation. The export error is reported separately.
+
+- Plasma boundary: Galerkin boundary integrals on the exact cubic geometry of
+  JOREK's boundary, with the same C1 cubic Hermite space for the traces as for
+  the geometry (isogeometric), so that $M$ needs no projection beyond JOREK's
+  own basis. Singular integrals by Duffy transformation with graded rules, as
+  in FortFEM's toroidal-mode operators.
+- Thin walls: surface current $J = n\times\nabla\Psi_w$ with $\Psi_w$ in a
+  conforming $H^1$ space (high-order Lagrange or splines on a smooth wall
+  map), so $\nabla\cdot J = 0$ exactly. Holes and the toroidal and poloidal
+  loops carry harmonic (cohomology) currents with their net currents as extra
+  unknowns. Inductance by Galerkin with singular quadrature, resistance from
+  the $H^1$ structure of $\Psi_w$.
+- Coils: filament or finite-section Biot-Savart with high-order quadrature.
+
+The first implementation (R4, R5) uses FortFEM's P2 panels through the
+boundary nodes and P2 traces. Its observed orders against the toroidal oracle
+are 2.5 to 3.5 in the number of boundary elements (relative $L^2$ error of
+$B_\mathrm{tan}$ $9\times10^{-5}$ for $m = n = 1$ at 32 elements). The
+isogeometric cubic Hermite formulation replaces it once FortFEM's
+toroidal-mode operators accept cubic panels and $C^1$ traces, and must show a
+higher measured order.
+
+## Roadmap
+
+The generator is to supply every block the reader accepts, in this order,
+each stage landing with its gate.
+
+| Stage | Feature | File fields | Sources | Gate |
+|---|---|---|---|---|
+| 1 | $n \ge 1$ response of an axisymmetric $\Gamma$, no wall and ideal wall | `ee`, `i_tor` | [H12], reader | toroidal oracle, cylinder wall limit, JOREK reads and runs, wall at $\Gamma$ gives the fixed-boundary run, 2/1 tearing growth with ideal wall [H12, Fig. 2] |
+| 2 | $n = 0$ vacuum (Grad-Shafranov exterior) and PF coils | `ee` $n = 0$ block, `ncoil`, `n_pol_coils`, coil arrays, coil rows of `ey`, `ye`, `s_ww` | [H12, Eq. (17)], reader (`coil_current_source`, `det_psibnd_vec`) | exterior flux of a ring current, JOREK free-boundary equilibrium against MILCA `gs_free` |
+| 3 | RMP and other non-axisymmetric coils, diagnostic coils | `n_rmp_coils`, `n_diag_coils`, coil triangles | [MS15], reader | Biot-Savart field of the coil on $\Gamma$ against the response |
+| 4 | thin resistive 3D wall: triangulated shell, current potentials, holes and ports, wall modes diagonalising $L^{-1}R$ | `yy`, `ye`, `ey`, `s_ww`, `s_ww_inv`, `eta_thin_w`, `npot_w`, `ntri_w`, `xyzpot_w`, `jpot_w`, `phi0_w`, wall Fourier data | [MS15, Sec. 2], [H12, Eqs. (1)-(3)], reader (`update_response`, `evolve_wall_currents`) | L/R decay of a thin cylinder shell (closed form), RWM growth rate of a cylinder with a thin wall (analytic), published JOREK-STARWALL RWM growth rates, port currents against ThinCurr ([wall-model.md](wall-model.md), WG5) |
+| 5 | coupled plasma-wall-coil blocks for time-dependent runs, active and feedback coils as current-driven circuits | coil rows and columns of all blocks, `coil_resist`, `eta_thin_coil` | reader; voltage-driven coils are rejected by the reader (`n_voltage_coils` must be 0) | VDE growth on the wall time ([wall-model.md](wall-model.md), WG4), coil current response against a circuit model |
+| 6 | non-axisymmetric $\Gamma$ (`n_coord_tor` > 1) | harmonic-coupling blocks of `ee` | `export_boundary`, [nonnested-exterior-operators.md](nonnested-exterior-operators.md) | Nystrom exterior against the axisymmetric limit |
+
 ## Open
 
-- The toroidal measure of the boundary term (unit-weight sum over the
-  `n_plane` planes) against the volume terms is fixed by step 2, not by
-  reading.
-- RMP and PF coils enter as coil current potentials in the wall block and as
-  coil data for $n = 0$ [H12, Eq. (17)]. Their file fields are listed above, and
-  their construction follows once the no-wall and ideal-wall responses pass.
+- The toroidal measure is consistent by reading: model 600 integrates the
+  current equation, $\int (v\,j + \nabla v\cdot\nabla\psi)/R\,dR\,dZ$, with the
+  same unit-weight plane sum as the boundary term, and (R4) is a projection per
+  harmonic, so the $\varphi$ measure cancels from $M$.
+- Whether the reader accepts `n_w = 0` (zero-size MPI subarrays) is gate 1. The
+  writer can add decoupled wall modes instead.
+- `export_boundary` writes the derivative vector of the second node with the
+  direction index of the first. Both agree on the usual grids.
