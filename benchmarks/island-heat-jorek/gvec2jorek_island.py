@@ -1,7 +1,7 @@
 """Write gvec2jorek.dat for the island heat-transport benchmark (README.md).
 
 Circular polar grid R = R0 + a s cos(theta), Z = a s sin(theta), s in [0, 1],
-P = J = 0 and B = B_vac = grad(phi) x grad(psi_h) + F grad(phi) with
+J = 0, P = P0 uniform and B = B_vac = grad(phi) x grad(psi_h) + F grad(phi) with
 psi_h = psi0(r) + eps r^2 cos(2 theta + phi),
 psi0 = F/(2 R0 q2) log(1 + q2 r^2/q0), so q ~ q0 + q2 r^2 and the 2/1 island
 sits near r = 0.71. B_R = d_Z psi_h/R, B_Z = -d_R psi_h/R, B_phi = F/R.
@@ -14,6 +14,9 @@ import numpy as np
 import sympy as sp
 
 R0, A, F, Q0, Q2, EPS = 3.0, 1.0, 3.0, 1.5, 1.0, 1.0e-3
+# Uniform background pressure [Pa]: model 183 fails (NaN) at T = 0. JOREK
+# stores T_0 = mu0 P0 = 1e-6 (rho = 1).
+P0 = 1.0e-6/(4e-7*3.141592653589793)
 
 
 def fields():
@@ -68,6 +71,9 @@ def write(path, n_rad, n_theta):
             src = var.replace("B_vac_", "B_")
             for suf in ["", "_s", "_t", "_st"]:
                 data = res.get(src + suf, zero) if not var.startswith(("A_", "J_", "P")) else zero
+                if var == "P" and suf == "":
+                    data = zero.copy()
+                    data[:, :, 1] = P0
                 f.write(f'##<< 2D scalar variable fourier modes (1:Ntheta,1:Ns), Variable name:  "{var}{suf}"\n')
                 flat = data.ravel(order="F")
                 for i in range(0, flat.size, 6):

@@ -1,0 +1,42 @@
+&in1
+ restart = .t.
+ regrid  = .f.
+ tstep   = 1.d6
+ nstep   = 20
+ nout    = 20
+ time_evol_scheme = "implicit Euler"
+ freeboundary      = .f.
+ fix_axis_nodes    = .t.
+ bc_natural_open   = .f.
+ keep_current_prof = .f.
+ init_current_prof = .f.
+ eta_T_dependent   = .f.
+ visco_T_dependent = .f.
+ zkpar_T_dependent = .f.
+ F0      = 3.
+ n_flux  = 41
+ n_tht   = 64
+ eta     = 1.d-10
+ visco   = 1.d-6
+ D_par   = 0.d0
+ D_perp  = 1.d-10
+ ZK_perp = 1.d-6
+ ZK_par  = 1.d-3
+ heatsource     = 0.d0
+ particlesource = 0.d0
+ heatsource_gauss(1)      = 1.d-12
+ heatsource_gauss_psin(1) = 0.d0
+ heatsource_gauss_sig(1)  = 0.3d0
+ rho_0   = 1.
+ rho_1   = 1.
+ ! rho_coef(4) = 0 (the default) divides by zero in the density profile
+ rho_coef(4) = 1.d0
+ rho_coef(5) = 5.d0
+ T_0     = 1.d-6
+ T_1     = 1.d-6
+ ! The harmonics couple strongly through the island at large chi_par:
+ ! GMRES with the per-harmonic preconditioner stalls, so solve directly.
+ gmres = .f.
+ gmres_max_iter = 400
+ gmres_tol      = 1.d-10
+/

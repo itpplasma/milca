@@ -4,13 +4,15 @@
 !! gbdrift mu B), k_perp^2 = k_y^2 gds2/B^2 at theta_0 = 0, and the drive
 !! +i k_y (fprim + tprim (v^2/2 + mu B - 3/2)) J0 phi.
 !! usage: gk_tube_eik EIK KY FPRIM TPRIM TAU_IE NV NMU DT T_END STRIDE
-!! (every STRIDE-th theta point of the file)
+!! [OFF] (every STRIDE-th theta point of the file; OFF = noflr, nomirror or
+!! nodrift switches that term off, for convergence studies)
 program gk_tube_eik
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_gk_flux_tube, only: gk_tube_t, gk_tube_frequency
     implicit none
     type(gk_tube_t) :: p
     character(512) :: path, arg, line
+    character(16) :: off
     real(dp) :: ky, fprim, tprim, dt, t_end, r(4)
     real(dp), allocatable :: gb(:), gp(:), cv(:), gds2(:), b(:), th(:)
     complex(dp) :: omega
@@ -25,6 +27,8 @@ program gk_tube_eik
     call get_command_argument(8, arg); read (arg, *) dt
     call get_command_argument(9, arg); read (arg, *) t_end
     call get_command_argument(10, arg); read (arg, *) stride
+    off = ''
+    if (command_argument_count() > 10) call get_command_argument(11, off)
     open (newunit=u, file=trim(path), status='old', action='read')
     read (u, '(a)') line
     read (u, *) ntgrid, nper, n
@@ -47,6 +51,11 @@ program gk_tube_eik
     p%z = p%z(::stride); p%bmag = p%bmag(::stride); p%kperp2 = p%kperp2(::stride)
     p%cv = p%cv(::stride); p%gb = p%gb(::stride); p%dbdz = p%dbdz(::stride)
     p%omega_n = -ky*fprim; p%omega_t = -ky*tprim
+    if (off == 'noflr') p%kperp2 = 0
+    if (off == 'nomirror') p%dbdz = 0
+    if (off == 'nodrift') then
+        p%cv = 0; p%gb = 0
+    end if
     call gk_tube_frequency(p, nv, nmu, dt, t_end, omega, st)
     if (st /= 0) error stop 'gk_tube_frequency'
     print '(a, f8.4, a, i5, a, 2i4, a, es10.3, a, 2es16.8)', 'ky', ky, ' nz', size(p%z), ' nv nmu', nv, nmu, &
