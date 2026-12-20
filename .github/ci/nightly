@@ -6,7 +6,8 @@
 # this job runs part K, balanced by the tests' declared TIMEOUT times
 # PROCESSORS. The log ends with the slowest tests, which survive when the
 # server cuts the middle of a long log. Tests labelled large-memory exceed the
-# 16 GB of a hosted runner.
+# 16 GB of a hosted runner. A red run with a base bisects the merges since
+# it over the failing cases and names the first bad commit in the summary.
 set -eu
 export OPENBLAS_NUM_THREADS=1 MPLBACKEND=Agg FO_TEST_RERUN=1
 base=${NIGHTLY_BASE:-}
@@ -22,8 +23,41 @@ set -- -LE large-memory --durations 60
 if [ -n "${CI_SHARD:-}" ]; then
     set -- "$@" --partition "cost:$CI_SHARD"
 fi
+junit=${RUNNER_TEMP:-/tmp}/nightly-junit.xml
+status=0
 if [ -n "$base" ]; then
     echo "Cases affected since the last green nightly run at $base."
-    exec fo test --since "$base" "$@"
+    fo test --since "$base" --junit "$junit" "$@" || status=$?
+else
+    fo test --all --junit "$junit" "$@" || status=$?
 fi
-exec fo test --all "$@"
+[ "$status" -eq 0 ] && exit 0
+# A red run bisects the merges since the last green nightly run over the
+# failing cases only, so the culprit is named without a manual search.
+if [ -n "$base" ] && [ -f "$junit" ]; then
+    failed=$(python3 - "$junit" <<'PY'
+import sys, xml.etree.ElementTree as et
+names = {c.get('name') for c in et.parse(sys.argv[1]).iter('testcase')
+         if c.find('failure') is not None or c.find('error') is not None}
+print(' '.join(sorted(n for n in names if n)))
+PY
+)
+    if [ -n "$failed" ]; then
+        echo "Bisecting $base..HEAD over: $failed"
+        git bisect start HEAD "$base" > /dev/null
+        # 125 skips a commit that does not build.
+        git bisect run sh -c "fo build > /dev/null 2>&1 || exit 125; fo test $failed > /dev/null 2>&1" \
+            | tee "${RUNNER_TEMP:-/tmp}/bisect.log" | grep -E 'is the first bad commit|^commit ' || true
+        culprit=$(grep -m1 'is the first bad commit' "${RUNNER_TEMP:-/tmp}/bisect.log" | cut -d' ' -f1)
+        git bisect reset > /dev/null 2>&1 || true
+        if [ -n "$culprit" ] && [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+            {
+                echo "### First bad commit"
+                git log -1 --format='%h %s' "$culprit"
+                echo
+                echo "Failing cases: $failed"
+            } >> "$GITHUB_STEP_SUMMARY"
+        fi
+    fi
+fi
+exit "$status"
