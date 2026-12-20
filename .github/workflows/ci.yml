@@ -19,7 +19,9 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: ci-${{ github.event_name }}-${{ github.ref }}
+  # One run per merged commit: a group per ref would cancel waiting runs and
+  # lose which merge broke a test.
+  group: ci-${{ github.event_name }}-${{ github.event_name == 'push' && github.sha || github.ref }}
   cancel-in-progress: false
 jobs:
   check:
