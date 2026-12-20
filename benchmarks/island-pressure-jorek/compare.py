@@ -3,8 +3,10 @@
 Prints max |p_MILCA - p_JOREK|/p_MILCA(axis) on the four rays at phi = 0,
 the JOREK change between the last two outputs, max |u| and |rho - 1|, and
 the resonant field c21(u) = <R B_r/B_phi exp(-i(2 theta + phi))> of both
-codes. JOREK's field is B = B_v + B_v x grad(Psi) with B_v the field (2) of
-island-heat-jorek. Writes the p profiles to OUT.png.
+codes. JOREK's field is B = B_v + grad(Psi/F0) x B_v in its right-handed frame
+(R, Z, phi), B_v the field (2) of island-heat-jorek with the same component
+formulas, Psi the stored variable (model183/mod_elt_matrix_fft.f90 divides it
+by F0 before the equations). Writes the p profiles to OUT.png.
 
 usage: python3 compare.py OUT.png MILCA.txt JOREK_RUN_DIR
 """
@@ -66,14 +68,14 @@ def jorek_c21(rays, u):
     m = np.fft.fftfreq(len(thetas), 1 / len(thetas))[:, None]
     n = np.fft.fftfreq(len(phis), 1 / len(phis))[None, :]
     ps = np.fft.fft2(psi)
-    dth = np.real(np.fft.ifft2(1j * m * ps))
-    dph = np.real(np.fft.ifft2(1j * n * ps))
+    dth = np.real(np.fft.ifft2(1j * m * ps)) / F
+    dph = np.real(np.fft.ifft2(1j * n * ps)) / F
     tt, pp = np.meshgrid(thetas, phis, indexing="ij")
     r, z = R0 + u * np.cos(tt), u * np.sin(tt)
     br, bp, bz = bvac(r, z, pp)
     bth = -br * np.sin(tt) + bz * np.cos(tt)
     brad = br * np.cos(tt) + bz * np.sin(tt)
-    # (B_v x grad Psi).e_r, with e_r x e_theta = -e_phi in (R, phi, Z)
+    # (grad(Psi/F0) x B_v).e_r in the right-handed (R, Z, phi) frame
     dbr = bp * dth / u - bth * dph / r
     w = np.exp(-1j * (2 * tt + pp))
     return np.mean(r * brad / bp * w), np.mean(r * (brad + dbr) / bp * w)

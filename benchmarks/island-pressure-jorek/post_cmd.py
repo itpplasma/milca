@@ -1,10 +1,11 @@
-"""Print the jorek2_postproc commands of the coupled case: p, rho, Psi and u
+"""usage: post_cmd.py [LAST PREV]. Print the jorek2_postproc commands of the coupled case: p, rho, Psi and u
 along the four rays theta = 0, pi/2, pi, 3 pi/2 at phi = 0 for the last two
 outputs (stationarity), and along 32 rays at 9 planes for the last output
 (the resonant field c21 of compare.py)."""
 import math
+import sys
 
-LAST, PREV = 60, 50
+LAST, PREV = (int(a) for a in sys.argv[1:3]) if len(sys.argv) > 2 else (60, 50)
 
 
 def ray(theta, phi):

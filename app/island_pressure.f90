@@ -8,7 +8,7 @@
 !! current that enters neither Ampere's law nor the force balance.
 !! Prints the resonant field c21, the 2/1 O and X points of the total field
 !! and p at phi = 0 along the rays theta = 0, pi/2, pi, 3 pi/2.
-!! usage: island_pressure RATIO NR ORDER MODES S0 G_PAR [P_B]
+!! usage: island_pressure RATIO NR ORDER MODES S0 G_PAR [P_B [G_PAR/G_PERP]]
 module island_pressure_case
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use island_heat_case, only: island_b, gauss
@@ -96,7 +96,7 @@ program island_pressure
     type(island_trace_options_t) :: opt
     type(island_point_t) :: pt
     real(dp), allocatable :: x(:), rings(:)
-    real(dp) :: ratio, g_par, p_b, u, th, pts(3, 4), val(EQ_VALUES, 4), seeds(2, 4)
+    real(dp) :: ratio, g_par, g_ratio, p_b, u, th, pts(3, 4), val(EQ_VALUES, 4), seeds(2, 4)
     complex(dp) :: cv, ct
     character(32) :: arg
     integer :: nr, order, modes, i, k, st, sts(4)
@@ -106,9 +106,12 @@ program island_pressure
     call get_command_argument(4, arg); read (arg, *) modes
     call get_command_argument(5, arg); read (arg, *) s0
     call get_command_argument(6, arg); read (arg, *) g_par
-    p_b = 0
+    p_b = 0; g_ratio = ratio
     if (command_argument_count() >= 7) then
         call get_command_argument(7, arg); read (arg, *) p_b
+    end if
+    if (command_argument_count() >= 8) then
+        call get_command_argument(8, arg); read (arg, *) g_ratio
     end if
     rings = [(real(i, dp)/nr, i=1, nr)]
     call flux_mesh_build(rings, 8, 4096, min(order, 3), circle_map, fm, st)
@@ -118,7 +121,7 @@ program island_pressure
     if (st /= 0) error stop 'build'
     lay = nc_layout(plasma)
     problem%chi_perp = 1; problem%chi_par = ratio
-    problem%g_par = g_par; problem%g_perp = g_par/ratio
+    problem%g_par = g_par; problem%g_perp = g_par/g_ratio
     problem%closure%drive = 'V'; problem%voltage = 0
     problem%source => source
     call nc_background(plasma, problem, island_b, st)
@@ -133,8 +136,8 @@ program island_pressure
         print '(a)', '# ' // trim(report%message)
         error stop 'coupled solve'
     end if
-    print '(a, es10.3, a, es10.3, a, es10.3)', '# s0 ', s0, ' g_par ', g_par, &
-        ' max|Phi| ', maxval(abs(x(lay%iphi + 1:lay%iphi + lay%nv)))
+    print '(a, es10.3, a, es10.3, a, es10.3, a, es10.3)', '# s0 ', s0, ' g_par ', g_par, &
+        ' g_par/g_perp ', g_ratio, ' max|Phi| ', maxval(abs(x(lay%iphi + 1:lay%iphi + lay%nv)))
     total%plasma => plasma
     do i = 1, 3
         u = 0.65_dp + 0.05_dp*(i - 1)
