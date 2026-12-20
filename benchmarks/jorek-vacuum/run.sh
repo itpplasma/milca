@@ -5,7 +5,7 @@
 # usage (in Slurm): run.sh CASE..., CASE = fixed | nowall | WALL_RADIUS (ideal
 # wall about the boundary centre). Environment: ETA (plasma resistivity),
 # NSTEP, TSTEP, NW (decoupled wall modes, default 64), TAG (run subdirectory),
-# JOREK_BIN, RESWALL (t or f).
+# VAC_JOREK (JOREK executable), RESWALL (t or f).
 set -uo pipefail
 [ -n "${SLURM_JOB_ID:-}" ] || { echo "run.sh: run inside Slurm" >&2; exit 2; }
 R=$HOME/jorek-20261220; D=$R/vacuum
@@ -13,7 +13,7 @@ source $R/jorek-env.sh
 ulimit -s unlimited
 export OMP_NUM_THREADS=${SLURM_CPUS_PER_TASK:-8} OMP_STACKSIZE=1G
 MPIRUN="mpirun --oversubscribe --bind-to none -x OMP_NUM_THREADS -x OMP_STACKSIZE -x LD_LIBRARY_PATH -n ${SLURM_NTASKS:-2}"
-J=${JOREK_BIN:-$D/bin/jorek_model199_n3}
+J=${VAC_JOREK:-$D/bin/jorek_model199_n3}
 TC=$R/JOREK/reg_tests/testcases/tear_circ_199
 RUN=$D/runs/${SLURM_ARRAY_JOB_ID:-$SLURM_JOB_ID}/${TAG:-.}; mkdir -p $RUN
 # Sets key = value in the namelist file input, adding keys that are absent.
