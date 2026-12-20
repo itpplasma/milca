@@ -16,7 +16,7 @@ program test_gk_slab_pic
     call gk_slab_root(p, root, st)
     if (st /= 0) error stop 'root'
     ok = 0
-    !$omp parallel do schedule(static) reduction(+:ok)
+    !$omp parallel do schedule(static) private(st) reduction(+:ok)
     do k = 1, nseed
         call gk_slab_pic_frequency(p, n, int(k, int64), 0.1_dp, 600.0_dp, w(k), st)
         ok = ok + st
