@@ -307,6 +307,7 @@ contains
         do t = 1, field%fs%mm%topology%n_triangles
             do q = 1, field%fs%nq
                 call meridian_qgrad(field%fs, t, q, xq, wq, val, grad, st)
+                if (st /= 0) error stop 'quadrature point of a degenerate triangle'
                 do j = 1, nphi
                     ph = 2*acos(-1.0_dp)*(j - 1)/(nphi*field%period)
                     call nn_map_point(map, field%fs%sp(0)%dof(:, t), val, grad, xq, &

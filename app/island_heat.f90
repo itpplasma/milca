@@ -48,6 +48,7 @@ program island_heat
         ' order ', order, ' modes ', modes, ' ndof ', report%ndof, ' residual ', report%residual
     print '(a)', '# u  T(theta=0)  T(theta=pi/2)  T(theta=pi)  T(theta=3pi/2), phi = 0, u = r/a'
     call meridian_point_basis_init(fs, pb, st)
+    if (st /= 0) error stop 'point basis'
     allocate (basis(3, fs%nl0))
     do i = 0, npts
         u = 0.99_dp*i/npts
@@ -56,6 +57,7 @@ program island_heat
             call flux_mesh_locate(fm, [r0 + u*cos(th), u*sin(th)], max(u, 1e-12_dp), th, t, xi, eta, st)
             if (st /= 0) error stop 'locate'
             call meridian_point_basis(fs, pb, 0, t, xi, eta, xp, basis, st)
+            if (st /= 0) error stop 'basis'
             tv(k) = meridian_fourier_value(fs%n0, modes, p, fs%sp(0)%dof(:, t), basis(1, :), 0.0_dp)
         end do
         print '(f8.5, 4es17.9)', u, tv

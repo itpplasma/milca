@@ -47,6 +47,7 @@ program boozer_orbit_scan
         if (st /= 0) cycle
         call orbit_state(bf, s, midplane_theta(s), b, b_s, g, i_cov, g_s, i_s, iota, &
             psi_prime, st)
+        if (st /= 0) cycle
         p%mu = p%mass*v**2*(1 - pitch**2)/(2*b)
         p%s_ref = s
         p%energy = p%mass*v**2/2
@@ -98,6 +99,7 @@ contains
         type(boozer_point_t) :: pt
         integer :: st
         call boozer_surface(bf, s, surf, st)
+        if (st /= 0) error stop 'boozer surface'
         pt = boozer_point(surf, midplane_theta(s), 0.0_dp)
         radius = pt%r
     end function radius
