@@ -252,8 +252,22 @@ with Boltzmann electrons (circular Miller, `q = 1.4`, `s_hat = 0.8`,
 | `t = 100` to `150` | 0.1249172 to 0.1249167 | |
 
 GX's shipped reference (`n_hermite = 48`, `n_laguerre = 16`, 32 points per
-`2 pi`) gives 0.125875 and 0.215471 there, 5.0e-3 and 4.9e-3 from the
-converged values. The GX runs at raised resolution are pending.
+`2 pi`) gives 0.125875 and 0.215471 there. The difference comes from GX's
+field-line resolution. GX at raised resolution, run by us (GX 3865a53 with a
+one-line fix of its shared-memory request for GPUs with 64 KiB, sent to its
+authors, one T4 GPU on aCluster, no hypercollisions, `n_hermite = 96`,
+`n_laguerre = 32`, collisionless at 32 points `n_hermite = 128`, `n_laguerre
+= 48`), against MILCA at `n_v = 96`, `n_mu = 48`:
+
+| GX points per `2 pi` | `nu` | GX `gamma`, range of the last outputs | MILCA `gamma` | relative difference |
+|---|---|---|---|---|
+| 32 | 0 | 0.125666 | 0.125235 | 3.4e-3 |
+| 64 | 0 | 0.125255 to 0.125322 | 0.125235 | 1.6e-4 to 7.0e-4 |
+| 32 | 0.01 | 0.125937 | 0.125499 | 3.5e-3 |
+| 64 | 0.01 | 0.125526 to 0.125662 | 0.125499 | 2.2e-4 to 1.3e-3 |
+
+MILCA's collisional value is at `n_v = n_mu = 48`, and changes by 2e-6 at
+64. GX with 128 points did not settle within its time limit.
 
 Above `k_y rho = 0.5` the collisionless growth rate converges slowly in
 velocity space. At `k_y rho = 0.75`, `gamma` is 0.0642, 0.0529, 0.0568 and
