@@ -1,0 +1,18 @@
+&in1
+ restart = .f.
+ regrid  = .f.
+ tstep   = 1.
+ nstep   = 1
+ nout    = 1
+ freeboundary     = .f.
+ gvec_grid_import = .t.
+ fix_axis_nodes   = .t.
+ bc_natural_open  = .f.
+ F0      = 3.
+ n_flux  = 41
+ n_tht   = 64
+ rho_0   = 1.
+ rho_1   = 1.
+ T_0     = 1.d-6
+ T_1     = 1.d-6
+/
