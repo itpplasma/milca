@@ -107,6 +107,52 @@ jobs:
           git config --system --add safe.directory "$GITHUB_WORKSPACE"
           exec setpriv --reuid=ci --regid=ci --init-groups env HOME=/home/ci \
             ./.github/ci/check
+  nightly-checked:
+    # Fast tests built with -fcheck=all and signalling-NaN initialisation
+    # (debug preset): unallocated arrays, out-of-bounds indices and
+    # uninitialised reals fail here instead of in a release run.
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    runs-on: ubuntu-latest
+    container: gcc:16
+    timeout-minutes: 360
+    permissions:
+      contents: read
+    env:
+      GIT_TERMINAL_PROMPT: 0
+      MPLBACKEND: Agg
+      DEBIAN_FRONTEND: noninteractive
+      OPENBLAS_NUM_THREADS: 1
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Base packages
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends cmake ninja-build curl ca-certificates python3 > /dev/null
+          for t in gcc g++ gfortran cpp gcc-ar gcc-nm gcc-ranlib gcov; do
+            ln -sf "/usr/local/bin/$t" "/usr/bin/$t"
+          done
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Repository packages
+        if: hashFiles('.github/ci/apt-packages') != ''
+        run: grep -v '^#' .github/ci/apt-packages | xargs apt-get install -y -qq --no-install-recommends > /dev/null
+      - name: Checked build and fast tests
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          useradd -u 1001 -m ci 2> /dev/null || true
+          chown -R ci "$GITHUB_WORKSPACE"
+          exec setpriv --reuid=ci --regid=ci --init-groups env HOME=/home/ci sh -c '
+            cmake --preset debug > /dev/null &&
+            cmake --build --preset debug -j "$(nproc)" &&
+            ctest --preset debug -L fast -LE large-memory -j "$(nproc)" \
+              -I ${{ matrix.shard }},,4 --timeout 3600'
   nightly:
     # The whole suite takes longer than the six hours a hosted job may run,
     # so it is split by declared test cost over parallel jobs.
