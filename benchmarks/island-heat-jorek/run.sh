@@ -18,7 +18,7 @@ ZKPAR=$(python3 -c "print('%.6e' % ($RATIO*$ZKPERP))")
 $R/JOREK/util/setinput.sh input ZK_par=$ZKPAR
 $MPIRUN $D/bin/jorek_model183_n$NT < input > log183 2>&1; echo "MODEL183_EXIT=$?"
 tail -n 30 log183
-cat > post.cmd <<'P'
+cat > post.cmd <<P
 namelist input
 set linepoints 100
 expressions R Z T
