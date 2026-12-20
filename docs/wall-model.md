@@ -164,6 +164,9 @@ inside the plasma, and the single-valued Phi (E6c).
 | WG5 | 3D wall with holes | a toroidal shell with a port: hole currents and decay times against an independent open-source thin-shell code (ThinCurr, OFT) | decay times within the discretisation error |
 | WG6 | wall forces | the published NSTX-like benchmark (Krebs et al.) | forces within the spread of the published codes |
 
+The vacuum response handed to JOREK free-boundary runs is specified in
+[jorek-vacuum-response.md](jorek-vacuum-response.md).
+
 ## 7. Sources
 
 [R] paper read, [A] abstract or documentation read, [N] not read (confirm
