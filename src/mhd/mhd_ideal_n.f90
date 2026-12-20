@@ -490,7 +490,8 @@ contains
         c(3) = a(1)*b(2) - a(2)*b(1)
     end function cross_rc
 
-    subroutine ideal_load(fs, pb, fm, g, jcur, kap, bnd, f, rings, n, res_m, res_eps)
+    subroutine ideal_load(fs, pb, fm, g, jcur, kap, bnd, f, rings, n, res_m, res_eps, &
+            status)
         !! f = mu0 (A', J) for the Nedelec test functions: volume current of
         !! strip h from sample ring h - 1 (half ring of strip h), interpolated
         !! linearly in angle; boundary sheet K = kap B0 on the last ring with
@@ -527,6 +528,8 @@ contains
         integer, intent(in), optional :: n
         integer, intent(in), optional :: res_m(:)
         real(dp), intent(in), optional :: res_eps(:)
+        !> Nonzero when a quadrature or edge point has no valid basis.
+        integer, intent(out), optional :: status
         complex(dp), allocatable :: bl(:, :)
         real(dp), allocatable :: phi(:, :), ref(:, :), sinv(:, :, :), tk(:, :)
         real(dp), allocatable :: dres(:), epsr(:), ring_psi(:), ring_q(:)
@@ -535,10 +538,11 @@ contains
         real(dp) :: x(2), wq, th, gx(6), gw(6), xi, eta, nh(2), ta, tb
         real(dp) :: psi, pr, pz, bt, plo, phi2, qv, tt, bas(3), lk(3)
         complex(dp) :: jj(3), kk
-        integer :: nt, t, q, i, st, ir, nl, j, ig, te, jr, nri, k, j1
+        integer :: nt, t, q, i, st, ir, nl, j, ig, te, jr, nri, k, j1, bad
         logical :: wres
         real(dp), parameter :: t_reach = 1.0e-3_dp
 
+        if (present(status)) status = 0
         nt = fs%mm%topology%n_triangles
         nl = fs%nln
         nri = size(jcur, 3)
@@ -566,8 +570,9 @@ contains
         end if
         allocate (bl(nl, nt))
         bl = (0.0_dp, 0.0_dp)
+        bad = 0
         !$omp parallel default(shared) private(t, q, i, st, ir, jr, x, wq, th, jj, phi, &
-        !$omp psi, pr, pz, plo, phi2, qv, tt, bas, dbas, lk, k, j1)
+        !$omp psi, pr, pz, plo, phi2, qv, tt, bas, dbas, lk, k, j1) reduction(max:bad)
         allocate (phi(3, fs%sp(1)%nloc))
         !$omp do schedule(static)
         do t = fm%tlast(1) + 1, nt
@@ -577,6 +582,10 @@ contains
             ir = jr - 1
             do q = 1, fs%nq
                 call meridian_qpoint(fs, 1, t, q, x, wq, phi, st)
+                if (st /= 0) then
+                    bad = max(bad, abs(st))
+                    cycle
+                end if
                 th = atan2(x(2) - g%z_axis, x(1) - g%r_axis)
                 jj = interp3(jcur(:, :, ir), th)
                 if (wres) then
@@ -608,6 +617,10 @@ contains
         !$omp end do
         !$omp end parallel
         f = (0.0_dp, 0.0_dp)
+        if (bad /= 0) then
+            if (present(status)) status = bad
+            return
+        end if
         do t = 1, nt
             do i = 1, nl
                 f(fs%sp(1)%dof(i, t)) = f(fs%sp(1)%dof(i, t)) &
@@ -623,6 +636,10 @@ contains
             do ig = 1, 6
                 call meridian_edge_point(1, gx(ig), xi, eta, nh)
                 call meridian_point_basis(fs, pb, 1, te, xi, eta, x, phi, st, ref)
+                if (st /= 0) then
+                    if (present(status)) status = st
+                    return
+                end if
                 th = ta + gx(ig)*(tb - ta)
                 call psi_eval(g, x(1), x(2), psi, pr, pz)
                 bt = -g%s_pol*g%sgn_dpsi*norm2([pr, pz])/x(1)
@@ -1002,13 +1019,20 @@ contains
         if (c%opt%strip_shape) then
             if (allocated(c%opt%res_m) .and. allocated(c%opt%res_eps)) then
                 call ideal_load(c%fs, c%pb, c%fm, c%g, jc(:, :, 1:nr - 1), kap, c%bnd, f, &
-                    c%rings(1:nr - 1), c%n, c%opt%res_m, c%opt%res_eps)
+                    c%rings(1:nr - 1), c%n, c%opt%res_m, c%opt%res_eps, status=st2)
             else
                 call ideal_load(c%fs, c%pb, c%fm, c%g, jc(:, :, 1:nr - 1), kap, c%bnd, f, &
-                    c%rings(1:nr - 1), c%n)
+                    c%rings(1:nr - 1), c%n, status=st2)
             end if
         else
-            call ideal_load(c%fs, c%pb, c%fm, c%g, jc(:, :, 1:nr - 1), kap, c%bnd, f)
+            call ideal_load(c%fs, c%pb, c%fm, c%g, jc(:, :, 1:nr - 1), kap, c%bnd, f, &
+                status=st2)
+        end if
+        if (st2 /= 0) then
+            c%solve_status = st2
+            y = (0.0_dp, 0.0_dp)
+            if (present(load)) load = f
+            return
         end if
         call ampere_n_solve(c%amp, f, y, st2)
         if (present(load)) load = f
