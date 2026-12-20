@@ -183,6 +183,19 @@ representations, and both pass each rung.
 | GK6 | global stellarator and equilibria with islands and an edge (P1i regions) | as GK5 on the same field |
 | GK7 | derivatives | gradients of GK1 gamma within relative 1e-6 and of GK2 Q_i within their statistical error of central finite differences |
 
+**GK0 status.** The electrostatic slab with adiabatic electrons in the
+Vlasov representation ([gk_slab.f90](../src/continuum/gk_slab.f90), CTest
+`gk_slab_itg`): the gyrocentre distribution on Gauss-Hermite nodes in
+`v_par` and Gauss-Laguerre nodes in `v_perp^2/2`, with `J0` at the nodes.
+
+| case | parameters | result |
+|---|---|---|
+| slab ITG | `k_par = 0.01`, `b = 0.1`, `omega_star = 0.1`, `eta = 5`, `tau = 1` (`rho_i`, `v_t/rho_i`) | most unstable eigenvalue against the dispersion root: 2.2e-7, 4.2e-11, 9.6e-15 for 32, 64, 128 Hermite nodes |
+| ion-acoustic Landau damping | `k_par = 1`, `b = 0`, `tau = 10` | the damped root from the initial-value response by linear prediction on four samples, before the Hermite recurrence: 3.1e-7 at `t = 6`, 2.6e-14 at `t = 14` |
+
+Open in GK0: the kinetic Alfvén wave (`A_par`, kinetic electrons), the PIC
+representation, energy (6) and the CPU-reference to Metal comparison.
+
 **Time.** Every timing row is setup-inclusive wall time to the stated
 accuracy, on the same node, against each open-source comparator of its
 class.
