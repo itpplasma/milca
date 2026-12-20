@@ -10,6 +10,8 @@ program test_jorek_vacuum_response
     !   central differences). Its R d_n u fixes Psi on JOREK's cubic boundary
     !   and -d_l u is the target of the response, converging with the boundary
     !   resolution.
+    ! boundary_orientation: boundary.txt in JOREK's format is read back, and a
+    !   clockwise chain of the same boundary gives the same response.
     ! ideal_wall: in the annulus between two circles u = u_P + (R/R0)^n Z
     !   (the second term is a regular solid harmonic) is reproduced from its
     !   Neumann data on both curves, and the ideal-wall response approaches
@@ -19,7 +21,7 @@ program test_jorek_vacuum_response
         gs_bem_curve_from_nodes, gs_bem_panel_point, gs_bem_trace_node_index, &
         flux_basis
     use fortnum_quadrature, only: gauss_legendre
-    use milca_jorek_vacuum, only: jorek_boundary_t, jorek_boundary_point, &
+    use milca_jorek_vacuum, only: jorek_boundary_t, jorek_boundary_point, jorek_boundary_read, &
         jorek_basis, jorek_response_n, jorek_response, jorek_response_write, &
         jorek_annulus_neumann, jorek_flux_degree
     implicit none
@@ -41,6 +43,8 @@ program test_jorek_vacuum_response
         call toroidal_oracle(1, 1)
         call toroidal_oracle(1, 2)
         call toroidal_oracle(2, 3)
+    case ('boundary_orientation')
+        call boundary_orientation()
     case ('ideal_wall')
         call annulus_oracle()
         call wall_limit()
@@ -327,6 +331,42 @@ contains
         call check(all(abs(diff/(2*x/(1 - x)) - 1) < 0.05_dp), &
             'ideal-wall response matches the cylinder limit within 5 %')
     end subroutine wall_limit
+
+    subroutine boundary_orientation()
+        integer, parameter :: nel = 12
+        type(jorek_boundary_t) :: ccw, cw, back
+        real(dp), allocatable :: m1(:, :), m2(:, :), m3(:, :)
+        integer :: e, st, uu
+        call circle_boundary(nel, r0, ccw)
+        cw = ccw
+        do e = 1, nel
+            cw%vertex(:, e) = ccw%vertex([2, 1], nel + 1 - e)
+            cw%x(:, :, e) = ccw%x(:, [2, 1], nel + 1 - e)
+            cw%dx(:, :, e) = ccw%dx(:, [2, 1], nel + 1 - e)
+            cw%size(:, :, e) = ccw%size([2, 1], :, nel + 1 - e)
+        end do
+        open (newunit=uu, file='jorek_vacuum_boundary.txt', status='replace')
+        write (uu, '(5i7)') nel, nel, 1, 1, 2
+        do e = 1, nel
+            write (uu, '(3i7,999e16.8)') e, cw%vertex(:, e), cw%x(:, 1, e), cw%dx(:, 1, e), &
+                cw%size(1, :, e), cw%x(:, 2, e), cw%dx(:, 2, e), cw%size(2, :, e)
+        end do
+        do e = 1, nel
+            write (uu, '(4i7)') e, 2*e - 1, 2*e, 2
+        end do
+        close (uu)
+        call jorek_boundary_read('jorek_vacuum_boundary.txt', back, st)
+        call check(st == 0 .and. all(back%vertex == cw%vertex) .and. &
+            maxval(abs(back%x - cw%x)) < 1.0e-7_dp .and. &
+            maxval(abs(back%size - cw%size)) < 1.0e-7_dp, 'boundary.txt read back')
+        call jorek_response_n(ccw, 1, 2, m1, st)
+        call jorek_response_n(cw, 1, 2, m2, st)
+        call jorek_response_n(back, 1, 2, m3, st)
+        print '(a,2es11.3)', '  |M_cw - M_ccw|/|M_ccw|, |M_file - M_ccw|/|M_ccw|:', &
+            norm2(m2 - m1)/norm2(m1), norm2(m3 - m1)/norm2(m1)
+        call check(norm2(m2 - m1) < 1.0e-12_dp*norm2(m1), 'clockwise chain gives the same response')
+        call check(norm2(m3 - m1) < 1.0e-6_dp*norm2(m1), 'response from boundary.txt')
+    end subroutine boundary_orientation
 
     subroutine file_roundtrip()
         type(jorek_boundary_t) :: bnd
