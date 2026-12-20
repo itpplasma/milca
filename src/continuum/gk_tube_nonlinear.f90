@@ -20,7 +20,10 @@
 !! zero coefficient: -d_perp (k^2/k_max^2)^p_perp G (GX hyper), and
 !! -nu_v (m/M)^p_v on Hermite-function modes m > 2 of G and -nu_mu (l/L)^p_mu
 !! on Laguerre-function modes l > 1 in mu B_min. Collisions: GK1's Dougherty
-!! operator (milca_gk_dougherty) with frequency nu, GX's vnewk.
+!! operator (milca_gk_dougherty) with frequency nu, GX's vnewk; with
+!! rkc_stages >= 2 every step is Strang-split as in GK1: collisions over dt/2
+!! by an RKC step (fortnum_ode_rkc), the rest over dt by RK4, collisions over
+!! dt/2, and the collisions bound dt only through the RKC interval.
 !! Options for GX's parallel numerics, all off by default: par_fourier takes
 !! d/dz by the discrete Fourier transform of the chain extended periodically
 !! (GX's GradParallelLinked) instead of upwind differences with h = 0 beyond
@@ -36,6 +39,7 @@ module milca_gk_tube_nonlinear
         fft_workspace_init, fft_c2c
     use milca_gk_flux_tube, only: hermite_functions, hermite_function_derivative
     use milca_gk_eik, only: gk_eik_t
+    use fortnum_ode_rkc, only: rkc_scheme_t, rkc_scheme, rkc_complex_rhs_t, rkc_step
     use milca_gk_dougherty, only: dougherty_v_matrix, dougherty_y_derivative, dougherty_apply
     implicit none
     private
@@ -64,6 +68,11 @@ module milca_gk_tube_nonlinear
         real(dp) :: cfl = 0.9_dp, dt_max = 0.05_dp
         logical :: par_fourier = .false., nu_v_kpar = .false.
         real(dp) :: damp_ends = 0, dt_step = 1
+        !> Strang splitting with s-stage RKC collisions for rkc_stages >= 2
+        integer :: rkc_stages = 0
+        real(dp) :: rkc_damping = 2.0_dp/13, rate_coll = 0
+        type(rkc_scheme_t) :: rkc
+        complex(dp), allocatable :: rkc_work(:, :)
         !> Chains of linked modes: k_y index, number of links and the k_x
         !> indices from the left end; per number of links n the operators
         !> d/dz and |d/dz| on the n nz points of the periodic chain.
@@ -92,6 +101,15 @@ module milca_gk_tube_nonlinear
         complex(dp), allocatable :: fa(:, :, :), fb(:, :, :), ybuf(:, :)
         real(dp), allocatable :: cx(:, :, :), cy(:, :, :)
     end type
+    !> The collision part of the right-hand side for the RKC step.
+    type, extends(rkc_complex_rhs_t) :: nl_collisions_t
+        type(gk_nl_t), pointer :: s => null()
+    contains
+        procedure :: eval => nl_collisions
+    end type
+
+    !> Parts of the right-hand side.
+    integer, parameter :: ALL_TERMS = 0, COLLISIONLESS = 1, COLLISIONS = 2
 contains
     !> The 2 pi segment of the eik geometry e on its points k1 .. k1 + nz - 1
     !> (theta = -pi .. pi - dz), with dB/dz from periodic fourth-order
@@ -126,6 +144,7 @@ contains
         status = 1
         s%nz = size(g%z)
         if (s%nz < 8 .or. s%nv < 2 .or. s%nmu < 1 .or. s%nx < 4 .or. s%ny < 4) return
+        if (s%rkc_stages == 1 .or. s%rkc_stages < 0) return
         s%nky = 1 + (s%ny - 1)/3
         s%nkx = 1 + 2*((s%nx - 1)/3)
         s%dz = g%z(2) - g%z(1)
@@ -220,11 +239,18 @@ contains
             + maxval(s%mu)*abs(s%gradpar)*maxval(abs(s%dbdz))*norm2(s%dv) &
             + maxval(abs(s%cvd))*maxval(s%v**2) + maxval(abs(s%gbd))*maxval(s%mu)*maxval(g%bmag) &
             + maxval(s%hyp) + merge(s%nu_v*2.3_dp*(s%p_v + 0.5_dp)/sqrt(s%nv - 1.0_dp)*abs(s%gradpar)*s%nz/2, &
-            s%nu_v, s%nu_v_kpar) + s%nu_mu + s%damp_ends &
-            + s%nu*(s%nv + 4*s%nmu*maxval(g%bmag)/bmin + maxval(s%kperp2))
+            s%nu_v, s%nu_v_kpar) + s%nu_mu + s%damp_ends
+        s%rate_coll = s%nu*(s%nv + 4*s%nmu*maxval(g%bmag)/bmin + maxval(s%kperp2))
+        if (s%rkc_stages >= 2 .and. s%nu > 0) then
+            call rkc_scheme(s%rkc_stages, s%rkc_damping, s%rkc, i)
+            if (i /= 0) return
+        else
+            s%rate_lin = s%rate_lin + s%rate_coll
+        end if
         allocate (s%q(s%nv, s%nmu, s%nz, s%nkx, s%nky), s%phi(s%nz, s%nkx, s%nky))
         s%q = 0; s%phi = 0
         allocate (s%h, s%k1, s%k2, s%k3, s%k4, s%tmp, mold=s%q)
+        if (s%rkc%stages >= 2) allocate (s%rkc_work(size(s%q), 4))
         call init_chains(s)
         if (s%par_fourier) allocate (s%dzh, mold=s%q)
         if (s%nu_v_kpar) allocate (s%akq, mold=s%q)
@@ -399,12 +425,16 @@ contains
         end do
     end subroutine gk_nl_fields
 
-    !> dq/dt of (1) at the state q; phi is the field of q on return.
-    subroutine gk_nl_rhs(s, q, dq)
+    !> dq/dt of (1) at the state q; phi is the field of q on return. part:
+    !> all terms (default), all but the collisions, or the collisions alone.
+    subroutine gk_nl_rhs(s, q, dq, part)
         type(gk_nl_t), intent(inout) :: s
         complex(dp), intent(in) :: q(:, :, :, :, :)
         complex(dp), intent(out) :: dq(:, :, :, :, :)
-        integer :: i, j, k, a, b, t
+        integer, intent(in), optional :: part
+        integer :: i, j, k, a, b, t, pt
+        pt = ALL_TERMS
+        if (present(part)) pt = part
         call gk_nl_fields(s, q)
         !$omp parallel do collapse(2) schedule(static) private(k)
         do j = 1, s%nky
@@ -425,7 +455,7 @@ contains
                 do i = 1, s%nkx
                     if (i == 1 .and. j == 1) cycle
                     do k = 1, s%nz
-                        call linear_point(s, q, i, j, k, dq(:, :, k, i, j))
+                        call linear_point(s, q, i, j, k, pt, dq(:, :, k, i, j))
                     end do
                 end do
             end do
@@ -444,7 +474,7 @@ contains
             end do
         end do
         end if
-        if (s%nonlinear) then
+        if (s%nonlinear .and. pt /= COLLISIONS) then
             !$omp parallel do schedule(dynamic) private(b, k)
             do t = 1, s%nmu*s%nz
                 b = 1 + mod(t - 1, s%nmu); k = 1 + (t - 1)/s%nmu
@@ -455,14 +485,16 @@ contains
     end subroutine gk_nl_rhs
 
     !> Linear right-hand side of GK1 at mode (i, j) and point k, plus dissipation.
-    subroutine linear_point(s, q, i, j, k, d)
+    subroutine linear_point(s, q, i, j, k, part, d)
         type(gk_nl_t), intent(in) :: s
         complex(dp), intent(in) :: q(:, :, :, :, :)
-        integer, intent(in) :: i, j, k
+        integer, intent(in) :: i, j, k, part
         complex(dp), intent(out) :: d(:, :)
         complex(dp) :: f(-2:2), dhz, c(s%nv, s%nmu)
         real(dp) :: ot
         integer :: a, b, o
+        d = 0
+        if (part /= COLLISIONS) then
         do b = 1, s%nmu
             do a = 1, s%nv
                 if (s%par_fourier) then
@@ -494,7 +526,8 @@ contains
             end if
         end if
         if (s%nu_mu > 0) d = d + matmul(q(:, :, k, i, j), transpose(s%hmu))
-        if (s%nu > 0) then
+        end if
+        if (s%nu > 0 .and. part /= COLLISIONLESS) then
             call dougherty_apply(s%nu, s%v, s%yref, s%bmag(k)/s%bmin, s%kperp2(k, i, j), &
                 spread(s%j0(:, k, i, j), 1, s%nv), spread(s%j1(:, k, i, j), 1, s%nv), &
                 s%w(:, :, k), s%sf(:, :, k), s%lv, s%dy, s%h(:, :, k, i, j), c)
@@ -628,27 +661,59 @@ contains
         end if
         dt = min(s%dt_max, s%cfl*2.5_dp/(merge(s%rate_lin, 0.0_dp, s%linear) &
             + abs(s%kxfac)*(maxval(s%kx)*vx + maxval(s%ky)*vy)))
+        ! The collision rates on the RKC interval [-beta, 0] over dt/2.
+        if (s%rkc%stages >= 2 .and. s%linear) dt = min(dt, s%cfl*2*s%rkc%beta/s%rate_coll)
     end function gk_nl_dt
 
-    !> One RK4 step of length dt; the zonal modes keep their reality condition.
+    !> One RK4 step of length dt, Strang-split with RKC collisions for
+    !> rkc_stages >= 2; the zonal modes keep their reality condition.
     subroutine gk_nl_step(s, dt)
-        type(gk_nl_t), intent(inout) :: s
+        type(gk_nl_t), intent(inout), target :: s
         real(dp), intent(in) :: dt
-        integer :: i
+        type(nl_collisions_t) :: coll
+        complex(dp), pointer, contiguous :: qf(:)
+        integer :: i, part
         s%dt_step = dt
-        call gk_nl_rhs(s, s%q, s%k1)
+        part = ALL_TERMS
+        if (s%rkc%stages >= 2 .and. s%linear) then
+            part = COLLISIONLESS
+            coll%s => s
+            qf(1:size(s%q)) => s%q
+            call rkc_step(coll, s%rkc, s%t, dt/2, qf, s%rkc_work)
+        end if
+        call gk_nl_rhs(s, s%q, s%k1, part)
         s%tmp = s%q + dt/2*s%k1
-        call gk_nl_rhs(s, s%tmp, s%k2)
+        call gk_nl_rhs(s, s%tmp, s%k2, part)
         s%tmp = s%q + dt/2*s%k2
-        call gk_nl_rhs(s, s%tmp, s%k3)
+        call gk_nl_rhs(s, s%tmp, s%k3, part)
         s%tmp = s%q + dt*s%k3
-        call gk_nl_rhs(s, s%tmp, s%k4)
+        call gk_nl_rhs(s, s%tmp, s%k4, part)
         s%q = s%q + dt/6*(s%k1 + 2*s%k2 + 2*s%k3 + s%k4)
+        if (part == COLLISIONLESS) call rkc_step(coll, s%rkc, s%t + dt/2, dt/2, qf, s%rkc_work)
         do i = 1, s%nkx
             if (s%ikx(i) < 0) s%q(:, :, :, i, 1) = conjg(s%q(:, :, :, s%conj_kx(i), 1))
         end do
         s%t = s%t + dt
     end subroutine gk_nl_step
+
+    subroutine nl_collisions(self, t, y, f)
+        class(nl_collisions_t), intent(inout) :: self
+        real(dp), intent(in) :: t
+        complex(dp), intent(in) :: y(:)
+        complex(dp), intent(out) :: f(:)
+        ! The collisions do not depend on t.
+        associate (unused => t)
+        end associate
+        call shaped(self%s, self%s%nv, self%s%nmu, self%s%nz, self%s%nkx, self%s%nky, y, f)
+    contains
+        subroutine shaped(s, nv, nmu, nz, nkx, nky, q, dq)
+            type(gk_nl_t), intent(inout) :: s
+            integer, intent(in) :: nv, nmu, nz, nkx, nky
+            complex(dp), intent(in) :: q(nv, nmu, nz, nkx, nky)
+            complex(dp), intent(out) :: dq(nv, nmu, nz, nkx, nky)
+            call gk_nl_rhs(s, q, dq, COLLISIONS)
+        end subroutine shaped
+    end subroutine nl_collisions
 
     !> Ion heat flux in gyro-Bohm units, GX's definition:
     !> sum_z fluxfac sum_(k_y > 0) 2 Re[conj(i k_y phi) int J0 (v^2/2 + mu B) G F_M].
