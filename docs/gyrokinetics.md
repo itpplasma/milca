@@ -407,6 +407,64 @@ of the `z` difference at 193 points. Wall time of one shift on 16 threads of
 an M3 Ultra (factor, capacitance and Krylov-Schur), 193 points: 16 s at
 `n_v = 12`, `n_l = 32`; 99 s and 225 s at `n_v = 48`, `n_l` = 16 and 24.
 
+**Finite volumes in velocity.** With `finite_volume` the flux tube carries
+`h` itself on the centres of `n_v` uniform cells in `v_par`, `|v_par| <
+v_max`, and `n_mu` uniform cells in `s = sqrt(mu)`, `v_perp < v_max` at
+`B_min` (`v_max = 6`); `mu` stays fixed along `z`, and at each point
+`v_perp = sqrt(2 B) s` is uniform with width `w = sqrt(2 B) ds`. `d/dv_par`
+of the mirror force is the central difference, every velocity integral the
+midpoint sum over cell volumes `2 pi v_perp w dv`. The collision operator is
+the linearised form of GENE-X's conservative Lenard-Bernstein/Dougherty
+finite volumes (GENE-X 7e00e13, `op_coll_lbd_cpu_s.f90`), written from its
+equations ([gk_dougherty.f90](../src/continuum/gk_dougherty.f90),
+`dougherty_fv_apply`):
+
+```
+C(h) = nu [D h - b h + J0 (u A_u + T A_T) + u_perp v_perp J1 F_M],                     (18)
+D h = (P_(i+1/2) - P_(i-1/2))/dv + (R_(j+1/2) - R_(j-1/2))/(v_perp,j w),                (19)
+P_(i+1/2) = v_par,(i+1/2) (h_i + h_(i+1))/2 + (h_(i+1) - h_i)/dv,                        (20)
+R_(j+1/2) = v_perp,(j+1/2) [v_perp,(j+1/2) (h_j + h_(j+1))/2 + (h_(j+1) - h_j)/w],       (21)
+```
+
+with zero flux through the outer faces. `A_u` and `A_T` are the divergences
+(19) of the `u` and `T` derivatives of the flux at `F_M`, `-F_M` on the
+`v_par` faces and `dF_M/dv` on all faces. The coefficients
+
+```
+u = -<v_par D(J0 h)>/<v_par A_u>,   T = -<e D(J0 h)>/<e A_T>,   e = v_par^2 + v_perp^2, (22)
+```
+
+with `<.>` the midpoint sum, tend to GX's `u_par = <J0 v_par h>` and
+`T = <J0 E h>/3` of (16), because `<v_par D g> = -<v_par g>` and
+`<e D g> = -2 <E g>` for the continuous `D`. They are the linearised analogue
+of GENE-X's corrected moments: without FLR (`J0 = 1`) the flux form conserves
+density, and (22) with the parity of `A_u` (odd in `v_par`) and `A_T` (even)
+conserves momentum and energy to rounding.
+
+CTest `gk_dougherty_fv`:
+
+| check | result |
+|---|---|
+| density, momentum and energy of `C(h)` for a random `h`, `B = 1.3`, no FLR | 5e-17 relative |
+| bi-Maxwellian `h = (a (v_par^2 - 1) + c (v_perp^2 - 2)) F_M`, closed form `a - c ~ exp(-2 nu t)` with `a + 2 c` fixed, at `nu t = 0.5` | error 8.6e-5, 5.0e-6, 4.0e-7 at 24, 48, 96 cells in `v_par` (orders 4.1, 3.6); `a + 2 c` to 1e-12 |
+| GK0 slab, `nu = 0`, against the nodal eigenvalue | 9.2e-1, 1.5e-1, 3.4e-2 at 4, 8, 16 cells in `s` (orders 2.6, 2.2) |
+| GK0 slab, `nu = 0.05`, against the nodal initial value | 3.9e-1, 7.6e-2, 1.8e-2 at (32, 8), (64, 16), (128, 32) cells (orders 2.4, 2.1) |
+
+The midpoint sum in `s` of `s f(s^2)` makes the slab error second order
+(Euler-Maclaurin term `ds^2 f(0)/24`). Cyclone, `k_y rho = 0.3`,
+`nu = 0.01`, 193 points (the nodal and the finite-volume forms both take
+`d/dz` at fixed `mu`), against the nodal initial value 0.125498843
+(`n_v = n_mu = 48`):
+
+| cells `n_v x n_mu` | `gamma` | relative error | order | `omega` | wall time, 16 cores of sCluster |
+|---|---|---|---|---|---|
+| 32 x 16 | 0.127378787 | 1.50e-2 | | 0.223746489 | 35 s |
+| 64 x 32 | 0.125958604 | 3.66e-3 | 2.03 | 0.221826707 | 100 s |
+| 128 x 64 | 0.125613084 | 9.10e-4 | 2.01 | 0.221361144 | 311 s |
+The Richardson value of the last two rows, 0.125497907, is 7.5e-6 from the
+nodal initial value and 1.2e-5 from the Laguerre moments at `n_l = 24`
+(0.125499448), whose `z` differences differ.
+
 **GK2 status.** The nonlinear electrostatic flux tube with Boltzmann
 electrons ([gk_tube_nonlinear.f90](../src/continuum/gk_tube_nonlinear.f90),
 application [gk_tube_turb.f90](../app/gk_tube_turb.f90)) adds to GK1 the
@@ -525,4 +583,6 @@ commit 3865a53778862e1686f414bf6f416339e24887c9: conventions of GK1 and
 GK2; its Miller module generated the Cyclone fixtures in `test/data/gk-cbc`,
 `cbc32` as every 16th point of a run with 512 points per `2 pi` and
 `nperiod = 2`, `cbc24` from GX's nonlinear Cyclone input),
-GENE-X (MPL-2.0), Gkeyll (MIT), gyselalibxx (MIT), PSYDAC (MIT).
+GENE-X (MPL-2.0, commit 7e00e13: the conservative Lenard-Bernstein/Dougherty
+finite volumes of `src/operators/collisions/op_coll_lbd_cpu_s.f90` behind
+`dougherty_fv_apply`), Gkeyll (MIT), gyselalibxx (MIT), PSYDAC (MIT).
