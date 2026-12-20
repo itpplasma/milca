@@ -31,7 +31,8 @@ module milca_gk_flux_tube
         logical :: periodic = .false.
     end type
 contains
-    !> omega from nv Hermite and nmu mu nodes, RK4 steps dt up to t_end.
+    !> omega from nv Hermite and nmu mu nodes, RK4 steps dt up to t_end;
+    !> status 2 if dt exceeds the RK4 stability bound of the operator.
     subroutine gk_tube_frequency(p, nv, nmu, dt, t_end, omega, status, phi_out)
         type(gk_tube_t), intent(in) :: p
         integer, intent(in) :: nv, nmu
@@ -72,6 +73,15 @@ contains
             den(k) = 1 + p%tau_ie - sum(w(:, :, k)*j0(:, :, k)**2)
             w(:, :, k) = w(:, :, k)/sf(:, :, k)
         end do
+        ! RK4 is stable on the imaginary axis up to |lambda dt| = 2.8: bound the
+        ! largest rate of streaming (upwind stencil, |eig| <= 2/dz), mirror
+        ! force (norm of dv) and drift, and refuse a step beyond it.
+        if (dt*(maxval(abs(v))*abs(p%gradpar)*2/dz &
+            + maxval(mu)*abs(p%gradpar)*maxval(abs(p%dbdz))*norm2(dv) &
+            + maxval(abs(od))) > 2.5_dp) then
+            status = 2
+            return
+        end if
         allocate (g(nv, nmu, nz))
         allocate (k1, k2, k3, k4, mold=g)
         ! Initial value: a smooth density pulse (periodic: the first harmonic).
