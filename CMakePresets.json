@@ -7,7 +7,7 @@
       "MILCA_CHECK_LEAN":"OFF","MILCA_ENABLE_OPENMP":"ON"}},
     {"name":"debug","inherits":"cpu","binaryDir":"${sourceDir}/build-debug",
      "cacheVariables":{"CMAKE_BUILD_TYPE":"Debug",
-      "CMAKE_Fortran_FLAGS_DEBUG":"-g -O0 -fcheck=all -fbacktrace"}},
+      "CMAKE_Fortran_FLAGS_DEBUG":"-g -O0 -fcheck=all -fbacktrace -finit-real=snan -finit-derived"}},
     {"name":"formal","inherits":"cpu","binaryDir":"${sourceDir}/build-formal",
      "cacheVariables":{"MILCA_CHECK_LEAN":"ON"}},
     {"name":"dev-fast","inherits":"cpu","binaryDir":"${sourceDir}/build-dev-fast",
