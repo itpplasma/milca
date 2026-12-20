@@ -971,7 +971,7 @@ contains
         point = quad%s(:, q)
         block = quad%block(q)
         do it = 1, 30
-            call spline_locate(space, block, point, block, xi, st)
+            call spline_locate(space, (block), point, block, xi, st)
             if (st /= 0) return
             call spline_evaluate_at(space, coef, block, xi, 2, j6, st)
             if (st /= 0) return
