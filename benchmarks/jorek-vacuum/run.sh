@@ -48,6 +48,7 @@ set_input restart=.f. nstep_n=0 $FREE
 $MPIRUN $J < input > log 2>&1
 [ -f boundary.txt ] || { echo "no boundary.txt"; tail -20 log; exit 1; }
 head -1 boundary.txt
+FAILED=0
 for C in "$@"; do
   mkdir -p $RUN/$C; cd $RUN/$C; cp $TC/input input
   if [ $C = fixed ]; then
@@ -59,7 +60,8 @@ for C in "$@"; do
     cat log_vacuum
     set_input restart=.f. $STEPS $FREE $PHYS
   fi
-  $MPIRUN $J < input > log 2>&1; echo "CASE $C EXIT=$?"
+  $MPIRUN $J < input > log 2>&1; rc=$?; echo "CASE $C EXIT=$rc"; [ $rc = 0 ] || FAILED=1
   grep -aE "n_w  |nd_bez|n_bnd  " log | head -3
   growth $C
 done
+exit $FAILED
