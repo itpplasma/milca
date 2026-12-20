@@ -311,6 +311,10 @@ contains
                     call spline_block_dofs(space, s%centre_block, core_cells, core)
                     shift = s%axis - centre_point(space, s)
                     call spline_blend_weights(space, core_cells, s%mesh_fixed, w, st)
+                    if (st /= 0) then
+                        status = 2
+                        return
+                    end if
                     call spline_geometry_dofs(space, x0, st)
                     ! the full centring, halved while the moved mesh folds at
                     ! the quadrature points of the physics (a coarse ring of
