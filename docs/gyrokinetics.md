@@ -196,9 +196,16 @@ Vlasov representation ([gk_slab.f90](../src/continuum/gk_slab.f90), CTest
 | kinetic Alfvén wave, kinetic ions and electrons, `A_par` from Ampère's law ([gk_slab_em.f90](../src/continuum/gk_slab_em.f90), CTest `gk_slab_kaw`, slow) | `k_par = 0.1`, `k_perp = 0.5`, `beta_i = 0.1`, `m_e/m_i = 0.01` | the damped root of the 2 x 2 dispersion relation in (`phi`, `A`) from linear prediction with four exponentials on the exact response: 8.5e-8 at `t = 40`, 5.0e-9 at `t = 52` |
 
 The mass ratio keeps the electron Hermite recurrence `2 pi/(k_par dv_e)`
-beyond the samples; `beta_i >> m_e/m_i` keeps the kinetic regime. Open in
-GK0: the PIC representation, energy (6) and the CPU-reference to Metal
-comparison.
+beyond the samples; `beta_i >> m_e/m_i` keeps the kinetic regime.
+
+The particle representation ([gk_slab_pic.f90](../src/continuum/gk_slab_pic.f90),
+CTest `gk_slab_pic_itg`) draws delta-f markers from the Maxwellian; each
+carries the complex amplitude of the mode along its unperturbed
+characteristic. For the slab ITG above, the mean over eight seeds of 2e5
+markers is 7.917e-3 + 1.8300e-2 i against the root 7.985e-3 + 1.8369e-2 i,
+0.7 and 1.1 standard errors away, with a standard error of 0.4 % of gamma.
+
+Open in GK0: energy (6) and the CPU-reference to Metal comparison.
 
 **Time.** Every timing row is setup-inclusive wall time to the stated
 accuracy, on the same node, against each open-source comparator of its
