@@ -11,10 +11,12 @@
 !! OFF NU OMEGA GAMMA [OMEGA GAMMA ...] prints the NEV eigenvalues nearest each
 !! shift OMEGA + i GAMMA, merged and sorted by gamma, each with the residual of
 !! its unit eigenvector, theta at its largest |phi| and its rms width in theta,
-!! then phi on every theta point (lines "phi").
+!! then phi on every theta point (lines "phi"). meig in place of eig takes NMU
+!! Laguerre moments of mu B (gk_tube_moment_eigen), which admits NU > 0.
 program gk_tube_eik
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_gk_flux_tube, only: gk_tube_t, gk_tube_frequency, gk_tube_eigen
+    use milca_gk_tube_moments, only: gk_tube_moment_eigen
     use milca_gk_eik, only: gk_eik_t, gk_eik_read, gk_eik_derivative
     implicit none
     type(gk_tube_t) :: p
@@ -27,7 +29,7 @@ program gk_tube_eik
     real(dp), allocatable :: res(:), all_res(:)
     real(dp) :: wr, wi
     integer :: nv, nmu, st, stride, nev, nshift, i, k, m
-    logical :: eig
+    logical :: eig, moments
     call get_command_argument(1, path)
     call get_command_argument(2, arg); read (arg, *) ky
     call get_command_argument(3, arg); read (arg, *) fprim
@@ -36,7 +38,8 @@ program gk_tube_eik
     call get_command_argument(6, arg); read (arg, *) nv
     call get_command_argument(7, arg); read (arg, *) nmu
     call get_command_argument(8, arg)
-    eig = arg == 'eig'
+    moments = arg == 'meig'
+    eig = arg == 'eig' .or. moments
     if (eig) then
         call get_command_argument(9, arg); read (arg, *) nev
         nshift = (command_argument_count() - 12)/2
@@ -75,9 +78,13 @@ program gk_tube_eik
     if (eig) then
         allocate (om(nev), phi(size(p%z), nev), res(nev), all_om(0), all_res(0), all_phi(size(p%z), 0))
         do i = 1, nshift
-            call gk_tube_eigen(p, nv, nmu, shift_om(i), om, phi, st, res)
+            if (moments) then
+                call gk_tube_moment_eigen(p, nv, nmu, shift_om(i), om, phi, st, res)
+            else
+                call gk_tube_eigen(p, nv, nmu, shift_om(i), om, phi, st, res)
+            end if
             if (st /= 0) then
-                print '(a, 2f10.5, a, i3)', 'shift', shift_om(i), ' gk_tube_eigen status', st
+                print '(a, 2f10.5, a, i3)', 'shift', shift_om(i), ' eigen status', st
                 cycle
             end if
             ! Keep each eigenvalue once over all shifts.

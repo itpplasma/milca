@@ -64,7 +64,7 @@ set(CMAKE_Fortran_MODULE_DIRECTORY ${CMAKE_BINARY_DIR}/modules)
 include_directories(${CMAKE_Fortran_MODULE_DIRECTORY})
 # Dependency pins: one source used by FetchContent and by result provenance.
 set(MILCA_FORTPLOT_REVISION "1645fa41c11b5786c71bc27e5b41dae7c7bbba23")
-set(MILCA_FORTNUM_REVISION "0a2e602e185b94dbf66b9aba8f2af9f8f2e19c64")
+set(MILCA_FORTNUM_REVISION "1122f4c532a2fd17351ce22db57efeb05947ce22")
 set(MILCA_FORTIO_REVISION 32a486e1efa507503b456fe49be4b21e32832459)
 set(MILCA_FORTOPT_REVISION "1189bfa871d720cd5633e4e7750b62863dcd13f2")
 set(FORTPLOT_BUILD_FORTARRAY_ADAPTER OFF CACHE BOOL "" FORCE)
@@ -337,7 +337,7 @@ target_sources(milca_continuum PRIVATE src/continuum/vlasov_response.f90 src/con
     src/continuum/gk_slab_em.f90 src/continuum/gk_slab_pic.f90
     src/continuum/gk_slab_pic_metal.f90
     src/continuum/gk_flux_tube.f90 src/continuum/gk_eik.f90 src/continuum/gk_tube_nonlinear.f90
-    src/continuum/gk_dougherty.f90
+    src/continuum/gk_dougherty.f90 src/continuum/gk_tube_moments.f90
     src/continuum/ou_susceptibility.f90 src/continuum/kinetic_layer_cylinder.f90
     src/continuum/kinetic_layer_window.f90 src/continuum/kinetic_layer_delta.f90
     src/continuum/kinetic_layer_torque.f90 src/continuum/kinetic_layer_match.f90
@@ -1883,6 +1883,11 @@ target_link_libraries(test_gk_tube_eigen PRIVATE milca)
 add_test(NAME gk_tube_eigen COMMAND test_gk_tube_eigen ${CMAKE_SOURCE_DIR}/test/data/gk-cbc/cbc32.eik.out)
 milca_test_labels(gk_tube_eigen fast CLASSES continuum TARGETS test_gk_tube_eigen)
 set_tests_properties(gk_tube_eigen PROPERTIES PROCESSORS 4 ENVIRONMENT "OMP_NUM_THREADS=4")
+add_executable(test_gk_tube_moments test/test_gk_tube_moments.f90)
+target_link_libraries(test_gk_tube_moments PRIVATE milca)
+add_test(NAME gk_tube_moments COMMAND test_gk_tube_moments ${CMAKE_SOURCE_DIR}/test/data/gk-cbc/cbc32.eik.out)
+milca_test_labels(gk_tube_moments fast CLASSES continuum TARGETS test_gk_tube_moments)
+set_tests_properties(gk_tube_moments PROPERTIES PROCESSORS 4 ENVIRONMENT "OMP_NUM_THREADS=4")
 add_executable(test_gk_tube_exb test/test_gk_tube_exb.f90)
 target_link_libraries(test_gk_tube_exb PRIVATE milca)
 add_test(NAME gk_tube_exb COMMAND test_gk_tube_exb ${CMAKE_SOURCE_DIR}/test/data/gk-cbc/cbc32.eik.out)

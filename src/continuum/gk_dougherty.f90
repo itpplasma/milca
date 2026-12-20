@@ -11,11 +11,15 @@
 !! in y (eigenvalue -2 l on the Laguerre function L_l(y) exp(-y/2)), with the
 !! y derivatives taken in the span of the Laguerre functions of the fixed
 !! nodes y_ref = mu B_min, d/dy = (B_min/B) d/dy_ref.
+!! dougherty_moment_apply is the same operator on Q = sum_l q_l L_l(y) exp(-y/2)
+!! in the local y = mu B, where the y part is diag(-2 l) and FLR enters through
+!! the Laguerre coefficients of J0 and v_perp J1 (milca_gk_tube_moments).
 module milca_gk_dougherty
     use, intrinsic :: iso_fortran_env, only: dp => real64
     implicit none
     private
-    public :: dougherty_v_matrix, dougherty_y_derivative, dougherty_apply
+    public :: dougherty_v_matrix, dougherty_y_derivative, dougherty_apply, &
+        dougherty_moment_apply
 contains
     !> Nodal form of diag(-m) on the Hermite functions at the Gauss-Hermite
     !> nodes x (v = sqrt(2) x): Phi diag(-m) Phi^T Lambda, Lambda = w exp(x^2).
@@ -86,4 +90,36 @@ contains
         end do
         c = nu*(c - b*hq + (tbar*e*j0 + upar*spread(v, 2, size(yref))*j0 + uperp*vperp*j1)*sf)
     end subroutine dougherty_apply
+
+    !> c = C(h) on Laguerre moments at one point: hq(a, l) the coefficient of
+    !> L_l(y) exp(-y/2), y = mu B, at the Gauss-Hermite node v(a), wq(a) with
+    !> int X(v) h d^3v = sum_a wq(a) X(v(a)) hq(a, 0), ef = exp(-v^2/4), jl(0:nl)
+    !> and kl(0:nl-1) the coefficients of J0 and of v_perp J1, b = k_perp^2 rho^2.
+    !> The energy weight (v^2 - 1) + 2 (y - 1) has the y coefficients
+    !> (y - 1) J0 -> -l J_(l-1) + 2 l J_l - (l + 1) J_(l+1).
+    pure subroutine dougherty_moment_apply(nu, b, v, wq, ef, lv, jl, kl, hq, c)
+        real(dp), intent(in) :: nu, b, v(:), wq(:), ef(:), lv(:, :), jl(0:), kl(0:)
+        complex(dp), intent(in) :: hq(:, 0:)
+        complex(dp), intent(out) :: c(:, 0:)
+        real(dp) :: ey(0:size(hq, 2) - 1)
+        complex(dp) :: upar, uperp, tbar
+        integer :: l, nl
+        nl = size(hq, 2)
+        ey(0) = -2*jl(1)
+        do l = 1, nl - 1
+            ey(l) = 2*(2*l*jl(l) - (l + 1)*jl(l + 1) - l*jl(l - 1))
+        end do
+        upar = 0; uperp = 0; tbar = 0
+        do l = 0, nl - 1
+            upar = upar + jl(l)*sum(wq*v*hq(:, l))
+            uperp = uperp + kl(l)*sum(wq*hq(:, l))
+            tbar = tbar + sum(wq*((v**2 - 1)*jl(l) + ey(l))*hq(:, l))
+        end do
+        tbar = tbar/3
+        do l = 0, nl - 1
+            c(:, l) = matmul(lv, hq(:, l)) - (2*l + b)*hq(:, l) &
+                + ef*(tbar*((v**2 - 1)*jl(l) + ey(l)) + upar*v*jl(l) + uperp*kl(l))
+        end do
+        c = nu*c
+    end subroutine dougherty_moment_apply
 end module milca_gk_dougherty
