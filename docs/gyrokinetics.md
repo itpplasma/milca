@@ -465,6 +465,54 @@ The Richardson value of the last two rows, 0.125497907, is 7.5e-6 from the
 nodal initial value and 1.2e-5 from the Laguerre moments at `n_l = 24`
 (0.125499448), whose `z` differences differ.
 
+**Strong collisions.** With `rkc_stages = s >= 2` (GK1 `gk_tube_t`, GK2
+`gk_nl_t` and its namelist, application `gk_tube_eik ... VMAX STAGES`) every
+step `dt` is Strang-split as in GENE-X (`strang_splitting_s.f90`, 7e00e13):
+
+```
+g(t + dt) = R_C(dt/2) RK4_L(dt) R_C(dt/2) g(t),                                         (23)
+```
+
+with `L` all terms but the collisions `C`, both acting on `h(g)` through the
+field, and `R_C` one step of FortNum's second-order Runge-Kutta-Chebyshev
+scheme (`fortnum_ode_rkc`, the formulas of Sommeijer, Shampine and Verwer's
+RKC, damping `2/13` as RKC and GENE-X take it). The RKC step of `s` stages is
+stable for `C`, whose rates lie near the negative real axis, while
+
+```
+(dt/2) nu rho(C) <= beta(s) = (1 + w0)/w1 = 0.6534 (s^2 - 1),  w0 = 1 + eps/s^2,        (24)
+```
+
+and the RK4 step on `L` no longer contains `nu rho(C)`. GK1 refuses `dt`
+beyond either bound, GK2's adaptive `dt` respects both.
+
+CTest `gk_tube_split` (`cbc32`, 96 points, `k_y rho = 0.3`, `n_v = 12`,
+`n_mu = 6`), relative difference of `omega + i gamma` to the unsplit RK4 run:
+
+| `nu` | unsplit `dt` | split `dt` | stages | difference | order |
+|---|---|---|---|---|---|
+| 0.2 | 0.005 | 0.04, 0.02, 0.01 | 2 | 1.28e-5, 3.19e-6, 7.96e-7 | 2.00, 2.00 |
+| 25 | 0.0019 (RK4 limit) | 0.04, 0.02 | 8 | 5.7e-5, 1.4e-5 | 2.02 |
+
+At `nu = 25` four stages are refused at `dt = 0.04` by (24) and eight are
+taken. CTest `gk_tube_linked_rkc`: GK2 on the twist-and-shift chain with
+`nu = 0.05` and three stages agrees with split GK1 to 3e-15. FortNum's test
+of the RKC scheme measures the real stability interval of one step against
+(24) for `s` = 2 to 64 (`beta/(s^2 - 1)` from 0.6543 to 0.6534).
+
+Wall time to `t = 50` on 8 threads of an M3 Ultra, Cyclone on 193 points,
+`n_v = n_mu = 24`:
+
+| `nu` | unsplit RK4 at its limit | split | difference |
+|---|---|---|---|
+| 1 | `dt = 0.005`, 58 s | `dt = 0.01`, 2 stages, 40 s | 2.7e-6 |
+| 10 | `dt = 0.0008`, 353 s | `dt = 0.01`, 5 stages, 75 s | 5.9e-6 |
+
+`dt = 0.01` is the collisionless RK4 limit at this resolution. GK2 on the
+`cbc24` segment (48 x 16 grid points, `n_v = 16`, `n_mu = 8`, `nu = 2`, to
+`t = 10`): adaptive `dt` 0.0106 unsplit and 0.0291 with four stages (the
+collisionless limit), 46 s and 28 s on 8 threads, `Q_i` at `t = 10` 1.74722e-6 and 1.74713e-6.
+
 **GK2 status.** The nonlinear electrostatic flux tube with Boltzmann
 electrons ([gk_tube_nonlinear.f90](../src/continuum/gk_tube_nonlinear.f90),
 application [gk_tube_turb.f90](../app/gk_tube_turb.f90)) adds to GK1 the
@@ -585,4 +633,6 @@ GK2; its Miller module generated the Cyclone fixtures in `test/data/gk-cbc`,
 `nperiod = 2`, `cbc24` from GX's nonlinear Cyclone input),
 GENE-X (MPL-2.0, commit 7e00e13: the conservative Lenard-Bernstein/Dougherty
 finite volumes of `src/operators/collisions/op_coll_lbd_cpu_s.f90` behind
-`dougherty_fv_apply`), Gkeyll (MIT), gyselalibxx (MIT), PSYDAC (MIT).
+`dougherty_fv_apply`, and the Strang splitting with RKC collision steps of
+`src/timestep/strang_splitting_s.f90` behind `rkc_stages`), Gkeyll (MIT),
+gyselalibxx (MIT), PSYDAC (MIT).
