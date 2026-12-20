@@ -37,3 +37,19 @@ compared as `T/T(axis)`.
 - `run.sh RATIO [N_TOR]`, `run.sbatch`: one ratio, with `pol_line` profiles of
   T through the O and X points at `phi = 0`.
 - MILCA: `island_heat RATIO NR ORDER MODES NPHI` prints the same profiles.
+
+## Results
+
+MILCA: P3, 32 rings, toroidal modes 0..8. JOREK: 41 x 64 elements,
+`n_tor = 9`, 20 implicit Euler steps of `1e6` (`input_fast`). Largest
+difference of `T/T(axis)` along `phi = 0`, `r/a = 0 .. 0.99`:
+
+| chi_par/chi_perp | through the O point (`theta = 0`) | through the X point (`theta = pi/2`) |
+|---|---|---|
+| 1e3 | 7.3e-7 | 5.2e-7 |
+| 1e5 | 8.8e-7 | 1.6e-6 |
+| 1e7 | 4.1e-4 | 4.5e-4 |
+
+At `1e7` the profile flattens across the O point (`r/a = 0.6 .. 0.75`); the
+difference there is below MILCA's own mesh change from 24 to 32 rings
+(9e-4).

@@ -13,10 +13,15 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 
+# JOREK keeps the background T_0 = 1e-6 of the imported pressure, which is
+# also the Dirichlet edge value.
+T_BG = 1.0e-6
+
+
 def jorek(path):
     d = np.loadtxt(path, comments="#")
     u = np.hypot(d[:, 0] - 3.0, d[:, 1])
-    return u, d[:, 2]
+    return u, d[:, 2] - T_BG
 
 
 out, args = sys.argv[1], sys.argv[2:]
