@@ -1,0 +1,586 @@
+!> Nonlinear electrostatic gyrokinetics of one flux tube with kinetic ions and
+!! Boltzmann electrons, the GK2 rung of docs/gyrokinetics.md: the GK1 model
+!! of milca_gk_flux_tube, equations (1)-(2) there, on perpendicular Fourier
+!! modes with the E x B nonlinearity,
+!!   dG/dt = [GK1 right-hand side at (k_x, k_y)] + kxfac {G, J0 phi},
+!!   {a, b} = da/dx db/dy - da/dy db/dx,                                 (1)
+!! k_y = j/y0 (j = 0 .. nky - 1), k_x = i/x0 (|i| <= (nkx - 1)/2), with
+!! nky = 1 + (ny - 1)/3 and nkx = 1 + 2 ((nx - 1)/3) the modes that survive
+!! the 2/3 rule on an nx x ny grid. Twist and shift (GX's "linked" boundary)
+!! fixes x0 = y0 jtwist/(2 shat gds21(-pi)/gds22(-pi)) and continues the mode
+!! i at z = pi into the mode i - j jtwist at z = -pi; a chain end has h = 0
+!! outside and no linear change of G at its inflow point, as in GK1. With n = int J0 G F_M
+!! and D = 1 + tau - int J0^2 F_M, quasineutrality with Boltzmann electrons
+!! that respond to phi - <phi> (GX iphi00 = 2) reads
+!!   D phi = n + tau <phi> (k_y = 0),   D phi = n (k_y > 0),
+!!   <phi> = <n/D>/<(D - tau)/D>,   <f> = sum_z f/B / sum_z 1/B.           (2)
+!! The geometry enters as in GX: omega_d = cvd v^2 + gbd mu B with
+!! cvd = k_y cvdrift/2 + k_x cvdrift0/(2 shat) and k_perp^2 = (k_y^2 gds2
+!! + 2 k_x k_y gds21/shat + k_x^2 gds22/shat^2)/B^2. Dissipation, each off at
+!! zero coefficient: -d_perp (k^2/k_max^2)^p_perp G (GX hyper), and
+!! -nu_v (m/M)^p_v on Hermite-function modes m > 2 of G and -nu_mu (l/L)^p_mu
+!! on Laguerre-function modes l > 1 in mu B_min.
+module milca_gk_tube_nonlinear
+    use, intrinsic :: iso_fortran_env, only: dp => real64
+    use fortnum_quadrature, only: gauss_hermite, gauss_gen_laguerre
+    use fortnum_fft, only: fortnum_fft_plan_t, fortnum_fft_workspace_t, fft_c2c_plan_init, &
+        fft_workspace_init, fft_c2c
+    use milca_gk_flux_tube, only: hermite_functions, hermite_function_derivative
+    use milca_gk_eik, only: gk_eik_t
+    implicit none
+    private
+    public :: gk_nl_geometry_t, gk_nl_t, gk_nl_init, gk_nl_fields, gk_nl_rhs, gk_nl_step, gk_nl_dt, &
+        gk_nl_heat_flux, gk_nl_energy, gk_nl_spectra, gk_nl_random_state, gk_nl_segment
+    real(dp), parameter :: pi = 4*atan(1.0_dp)
+
+    !> One 2 pi segment on the uniform points z(1) = -pi .. z(nz) = pi - dz,
+    !> drifts as in the eik file.
+    type :: gk_nl_geometry_t
+        real(dp), allocatable :: z(:), bmag(:), dbdz(:), grho(:), gds2(:), gds21(:), gds22(:), &
+            cvdrift(:), gbdrift(:), cvdrift0(:), gbdrift0(:)
+        real(dp) :: gradpar = 1, shat = 0.8_dp, kxfac = 1
+    end type
+
+    type :: gk_nl_t
+        integer :: nx = 0, ny = 0, nv = 0, nmu = 0, nz = 0, nkx = 0, nky = 0, jtwist = 0
+        real(dp) :: y0 = 10, x0 = 0, fprim = 0, tprim = 0, tau_ie = 1
+        logical :: linear = .true., nonlinear = .true.
+        real(dp) :: d_perp = 0, nu_v = 0, nu_mu = 0
+        integer :: p_perp = 2, p_v = 4, p_mu = 6
+        real(dp) :: cfl = 0.9_dp, dt_max = 0.05_dp
+        !> State G exp(-v^2/4 - mu B/2) on (v, mu, z, k_x, k_y), and time.
+        complex(dp), allocatable :: q(:, :, :, :, :)
+        real(dp) :: t = 0
+        complex(dp), allocatable :: phi(:, :, :)
+        real(dp), allocatable :: kx(:), ky(:), v(:), mu(:), bmag(:), dbdz(:)
+        real(dp), allocatable :: dv(:, :), hv(:, :), hmu(:, :)
+        real(dp), allocatable :: w(:, :, :), sf(:, :, :), en(:, :, :)
+        real(dp), allocatable :: j0(:, :, :, :), den(:, :, :), cvd(:, :, :), gbd(:, :, :), hyp(:, :)
+        real(dp), allocatable :: wz(:), fluxfac(:), avgden(:)
+        integer, allocatable :: ikx(:), left(:, :), right(:, :), conj_kx(:)
+        real(dp) :: dz = 0, gradpar = 1, kxfac = 1, rate_lin = 0
+        complex(dp), allocatable :: h(:, :, :, :, :), k1(:, :, :, :, :), k2(:, :, :, :, :), &
+            k3(:, :, :, :, :), k4(:, :, :, :, :), tmp(:, :, :, :, :)
+        type(fortnum_fft_plan_t) :: planx, plany
+        type(fortnum_fft_workspace_t), allocatable :: wsx(:), wsy(:)
+        complex(dp), allocatable :: fa(:, :, :), fb(:, :, :), ybuf(:, :)
+        real(dp), allocatable :: cx(:, :, :), cy(:, :, :)
+    end type
+contains
+    !> The 2 pi segment of the eik geometry e on its points k1 .. k1 + nz - 1
+    !> (theta = -pi .. pi - dz), with dB/dz from periodic fourth-order
+    !> central differences.
+    subroutine gk_nl_segment(e, k1, nz, g)
+        type(gk_eik_t), intent(in) :: e
+        integer, intent(in) :: k1, nz
+        type(gk_nl_geometry_t), intent(out) :: g
+        integer :: k, r(nz)
+        r = [(k1 + k - 1, k=1, nz)]
+        g%z = e%theta(r); g%bmag = e%bmag(r); g%grho = e%grho(r)
+        g%gds2 = e%gds2(r); g%gds21 = e%gds21(r); g%gds22 = e%gds22(r)
+        g%cvdrift = e%cvdrift(r); g%gbdrift = e%gbdrift(r)
+        g%cvdrift0 = e%cvdrift0(r); g%gbdrift0 = e%gbdrift0(r)
+        g%gradpar = e%gradpar(k1); g%shat = e%shat; g%kxfac = e%kxfac
+        allocate (g%dbdz(nz))
+        do k = 1, nz
+            g%dbdz(k) = (g%bmag(modulo(k - 3, nz) + 1) - 8*g%bmag(modulo(k - 2, nz) + 1) &
+                + 8*g%bmag(modulo(k, nz) + 1) - g%bmag(modulo(k + 1, nz) + 1))/(12*(g%z(2) - g%z(1)))
+        end do
+    end subroutine gk_nl_segment
+
+    !> Set up s for the geometry g; s carries nx, ny, nv, nmu, y0, gradients
+    !> and switches. status 1 for an invalid grid.
+    subroutine gk_nl_init(s, g, status)
+        type(gk_nl_t), intent(inout) :: s
+        type(gk_nl_geometry_t), intent(in) :: g
+        integer, intent(out) :: status
+        real(dp), allocatable :: x(:), wx(:), y(:), wy(:), ph(:, :), lam(:), damp(:)
+        real(dp) :: bmin, geofac, kperp2, kmax2
+        integer :: i, j, k, a, b, m, nt
+        status = 1
+        s%nz = size(g%z)
+        if (s%nz < 8 .or. s%nv < 2 .or. s%nmu < 1 .or. s%nx < 4 .or. s%ny < 4) return
+        s%nky = 1 + (s%ny - 1)/3
+        s%nkx = 1 + 2*((s%nx - 1)/3)
+        s%dz = g%z(2) - g%z(1)
+        s%gradpar = g%gradpar; s%kxfac = g%kxfac
+        s%bmag = g%bmag; s%dbdz = g%dbdz
+        geofac = 2*g%shat*g%gds21(1)/g%gds22(1)
+        if (s%jtwist == 0) s%jtwist = max(1, nint(abs(geofac)))
+        s%x0 = s%y0*s%jtwist/abs(geofac)
+        allocate (s%ikx(s%nkx), s%kx(s%nkx), s%ky(s%nky), s%conj_kx(s%nkx))
+        do i = 1, s%nkx
+            s%ikx(i) = merge(i - 1, i - 1 - s%nkx, i <= (s%nkx + 1)/2)
+            s%kx(i) = s%ikx(i)/s%x0
+        end do
+        do i = 1, s%nkx
+            s%conj_kx(i) = kx_index(s, -s%ikx(i))
+        end do
+        s%ky = [(j/s%y0, j=0, s%nky - 1)]
+        ! Linked neighbours: the mode continues at z = pi in i - j jtwist.
+        allocate (s%left(s%nkx, s%nky), s%right(s%nkx, s%nky))
+        do j = 1, s%nky
+            do i = 1, s%nkx
+                s%right(i, j) = kx_index(s, s%ikx(i) - (j - 1)*s%jtwist)
+                s%left(i, j) = kx_index(s, s%ikx(i) + (j - 1)*s%jtwist)
+            end do
+        end do
+        allocate (x(s%nv), wx(s%nv), y(s%nmu), wy(s%nmu))
+        call gauss_hermite(s%nv, x, wx)
+        s%v = sqrt(2.0_dp)*x
+        wx = wx/sqrt(pi)
+        call gauss_gen_laguerre(s%nmu, 0.0_dp, y, wy)
+        bmin = minval(g%bmag)
+        s%mu = y/bmin
+        s%dv = hermite_function_derivative(x)/sqrt(2.0_dp)
+        allocate (s%w(s%nv, s%nmu, s%nz), s%sf(s%nv, s%nmu, s%nz), s%en(s%nv, s%nmu, s%nz))
+        do k = 1, s%nz
+            do b = 1, s%nmu
+                do a = 1, s%nv
+                    s%sf(a, b, k) = exp(-s%v(a)**2/4 - s%mu(b)*g%bmag(k)/2)
+                    s%w(a, b, k) = wx(a)*wy(b)*(g%bmag(k)/bmin)*exp(y(b)*(1 - g%bmag(k)/bmin))/s%sf(a, b, k)
+                    s%en(a, b, k) = s%v(a)**2/2 + s%mu(b)*g%bmag(k)
+                end do
+            end do
+        end do
+        ! Hermite- and Laguerre-function filters, symmetric in the quadrature norm.
+        ph = hermite_functions(x)
+        lam = wx*sqrt(pi)*exp(x**2)
+        allocate (damp(s%nv))
+        damp = [(merge(s%nu_v*(real(m, dp)/(s%nv - 1))**s%p_v, 0.0_dp, m > 2), m=0, s%nv - 1)]
+        s%hv = filter_matrix(ph, damp, lam)
+        ph = laguerre_functions(y)
+        lam = wy*exp(y)
+        damp = [(merge(s%nu_mu*(real(m, dp)/max(1, s%nmu - 1))**s%p_mu, 0.0_dp, m > 1), m=0, s%nmu - 1)]
+        s%hmu = filter_matrix(ph, damp, lam)
+        allocate (s%j0(s%nmu, s%nz, s%nkx, s%nky), s%den(s%nz, s%nkx, s%nky), s%cvd(s%nz, s%nkx, s%nky), &
+            s%gbd(s%nz, s%nkx, s%nky), s%hyp(s%nkx, s%nky))
+        kmax2 = maxval(s%kx)**2 + maxval(s%ky)**2
+        do j = 1, s%nky
+            do i = 1, s%nkx
+                s%hyp(i, j) = s%d_perp*((s%kx(i)**2 + s%ky(j)**2)/kmax2)**s%p_perp
+                do k = 1, s%nz
+                    kperp2 = (s%ky(j)**2*g%gds2(k) + 2*s%kx(i)*s%ky(j)*g%gds21(k)/g%shat &
+                        + s%kx(i)**2*g%gds22(k)/g%shat**2)/g%bmag(k)**2
+                    do b = 1, s%nmu
+                        s%j0(b, k, i, j) = bessel_j0(sqrt(2*s%mu(b)*g%bmag(k)*kperp2))
+                    end do
+                    s%den(k, i, j) = 1 + s%tau_ie - sum(s%w(:, :, k)*s%sf(:, :, k) &
+                        *spread(s%j0(:, k, i, j), 1, s%nv)**2)
+                    s%cvd(k, i, j) = s%ky(j)*g%cvdrift(k)/2 + s%kx(i)*g%cvdrift0(k)/(2*g%shat)
+                    s%gbd(k, i, j) = s%ky(j)*g%gbdrift(k)/2 + s%kx(i)*g%gbdrift0(k)/(2*g%shat)
+                end do
+            end do
+        end do
+        ! GX's jacobian 1/(drhodpsi gradpar B) without its constant factors.
+        s%wz = (1/g%bmag)/sum(1/g%bmag)
+        s%fluxfac = (1/g%bmag)/sum(g%grho/g%bmag)
+        allocate (s%avgden(s%nkx))
+        do i = 1, s%nkx
+            s%avgden(i) = sum(s%wz*(s%den(:, i, 1) - s%tau_ie)/s%den(:, i, 1))
+        end do
+        ! RK4 is stable on the imaginary axis up to |lambda dt| = 2.8; GK1's
+        ! bound of streaming, mirror force and drift plus the dissipation rates.
+        s%rate_lin = maxval(abs(s%v))*abs(s%gradpar)*2/s%dz &
+            + maxval(s%mu)*abs(s%gradpar)*maxval(abs(s%dbdz))*norm2(s%dv) &
+            + maxval(abs(s%cvd))*maxval(s%v**2) + maxval(abs(s%gbd))*maxval(s%mu)*maxval(g%bmag) &
+            + maxval(s%hyp) + s%nu_v + s%nu_mu
+        allocate (s%q(s%nv, s%nmu, s%nz, s%nkx, s%nky), s%phi(s%nz, s%nkx, s%nky))
+        s%q = 0; s%phi = 0
+        allocate (s%h, s%k1, s%k2, s%k3, s%k4, s%tmp, mold=s%q)
+        call fft_c2c_plan_init(s%planx, s%nx)
+        call fft_c2c_plan_init(s%plany, s%ny)
+        nt = s%nmu*s%nz
+        allocate (s%wsx(nt), s%wsy(nt))
+        do i = 1, nt
+            call fft_workspace_init(s%wsx(i), s%planx)
+            call fft_workspace_init(s%wsy(i), s%plany)
+        end do
+        allocate (s%fa(s%nx, s%ny, nt), s%fb(s%nx, s%ny, nt), s%ybuf(s%ny, nt), &
+            s%cx(s%nx, s%ny, nt), s%cy(s%nx, s%ny, nt))
+        status = 0
+    end subroutine gk_nl_init
+
+    !> Array index of the signed k_x index m, 0 outside the dealiased set.
+    pure integer function kx_index(s, m) result(i)
+        type(gk_nl_t), intent(in) :: s
+        integer, intent(in) :: m
+        i = 0
+        if (abs(m) > (s%nkx - 1)/2) return
+        i = merge(m + 1, m + s%nkx + 1, m >= 0)
+    end function kx_index
+
+    !> -Phi diag(damp) Phi^T Lambda for basis functions Phi at the nodes.
+    pure function filter_matrix(ph, damp, lam) result(f)
+        real(dp), intent(in) :: ph(:, :), damp(:), lam(:)
+        real(dp) :: f(size(lam), size(lam))
+        integer :: k
+        f = -matmul(ph*spread(damp, 1, size(lam)), transpose(ph))
+        do k = 1, size(lam)
+            f(:, k) = f(:, k)*lam(k)
+        end do
+    end function filter_matrix
+
+    !> Laguerre functions L_l(y) exp(-y/2), l = 0 .. n - 1, at the nodes y.
+    pure function laguerre_functions(y) result(ph)
+        real(dp), intent(in) :: y(:)
+        real(dp) :: ph(size(y), size(y))
+        integer :: l, n
+        n = size(y)
+        ph(:, 1) = 1
+        if (n > 1) ph(:, 2) = 1 - y
+        do l = 1, n - 2
+            ph(:, l + 2) = ((2*l + 1 - y)*ph(:, l + 1) - l*ph(:, l))/(l + 1)
+        end do
+        ph = ph*spread(exp(-y/2), 2, n)
+    end function laguerre_functions
+
+    !> s%phi of the state q by quasineutrality (2).
+    subroutine gk_nl_fields(s, q)
+        type(gk_nl_t), intent(inout) :: s
+        complex(dp), intent(in) :: q(:, :, :, :, :)
+        complex(dp) :: avg
+        integer :: i, j, k, b
+        !$omp parallel do collapse(2) schedule(static) private(k, b)
+        do j = 1, s%nky
+            do i = 1, s%nkx
+                do k = 1, s%nz
+                    s%phi(k, i, j) = 0
+                    do b = 1, s%nmu
+                        s%phi(k, i, j) = s%phi(k, i, j) + s%j0(b, k, i, j)*sum(s%w(:, b, k)*q(:, b, k, i, j))
+                    end do
+                    s%phi(k, i, j) = s%phi(k, i, j)/s%den(k, i, j)
+                end do
+            end do
+        end do
+        !$omp end parallel do
+        s%phi(:, 1, 1) = 0
+        do i = 2, s%nkx
+            avg = sum(s%wz*s%phi(:, i, 1))/s%avgden(i)
+            s%phi(:, i, 1) = s%phi(:, i, 1) + s%tau_ie*avg/s%den(:, i, 1)
+        end do
+    end subroutine gk_nl_fields
+
+    !> dq/dt of (1) at the state q; phi is the field of q on return.
+    subroutine gk_nl_rhs(s, q, dq)
+        type(gk_nl_t), intent(inout) :: s
+        complex(dp), intent(in) :: q(:, :, :, :, :)
+        complex(dp), intent(out) :: dq(:, :, :, :, :)
+        integer :: i, j, k, a, b, t
+        call gk_nl_fields(s, q)
+        !$omp parallel do collapse(2) schedule(static) private(k)
+        do j = 1, s%nky
+            do i = 1, s%nkx
+                do k = 1, s%nz
+                    s%h(:, :, k, i, j) = q(:, :, k, i, j) &
+                        + spread(s%j0(:, k, i, j), 1, s%nv)*s%sf(:, :, k)*s%phi(k, i, j)
+                end do
+            end do
+        end do
+        !$omp end parallel do
+        dq = 0
+        if (s%linear) then
+            !$omp parallel do collapse(2) schedule(dynamic) private(k)
+            do j = 1, s%nky
+                do i = 1, s%nkx
+                    if (i == 1 .and. j == 1) cycle
+                    do k = 1, s%nz
+                        call linear_point(s, q, i, j, k, dq(:, :, k, i, j))
+                    end do
+                end do
+            end do
+            !$omp end parallel do
+        end if
+        dq(:, :, :, 1, 1) = 0
+        ! The linear part of dG/dt is zero at the inflow point of a chain end
+        ! (GK1's boundary); the E x B term acts there and keeps its invariants.
+        do j = 2, s%nky
+            do i = 1, s%nkx
+                do a = 1, s%nv
+                    if (s%v(a) > 0 .and. s%left(i, j) == 0) dq(a, :, 1, i, j) = 0
+                    if (s%v(a) < 0 .and. s%right(i, j) == 0) dq(a, :, s%nz, i, j) = 0
+                end do
+            end do
+        end do
+        if (s%nonlinear) then
+            !$omp parallel do schedule(dynamic) private(b, k)
+            do t = 1, s%nmu*s%nz
+                b = 1 + mod(t - 1, s%nmu); k = 1 + (t - 1)/s%nmu
+                call nonlinear_slab(s, q, b, k, t, dq(:, b, k, :, :))
+            end do
+            !$omp end parallel do
+        end if
+    end subroutine gk_nl_rhs
+
+    !> Linear right-hand side of GK1 at mode (i, j) and point k, plus dissipation.
+    subroutine linear_point(s, q, i, j, k, d)
+        type(gk_nl_t), intent(in) :: s
+        complex(dp), intent(in) :: q(:, :, :, :, :)
+        integer, intent(in) :: i, j, k
+        complex(dp), intent(out) :: d(:, :)
+        complex(dp) :: f(-2:2), dhz
+        real(dp) :: ot
+        integer :: a, b, o
+        do b = 1, s%nmu
+            do a = 1, s%nv
+                do o = -2, 2
+                    f(o) = linked_h(s, a, b, k + o, i, j)
+                end do
+                if (s%v(a) > 0) then
+                    dhz = (f(-2) - 6*f(-1) + 3*f(0) + 2*f(1))/(6*s%dz)
+                else
+                    dhz = (-2*f(-1) - 3*f(0) + 6*f(1) - f(2))/(6*s%dz)
+                end if
+                ot = -s%ky(j)*(s%fprim + s%tprim*(s%en(a, b, k) - 1.5_dp))
+                d(a, b) = -s%v(a)*s%gradpar*dhz &
+                    + s%mu(b)*s%gradpar*s%dbdz(k)*dot_product(s%dv(a, :), s%h(:, b, k, i, j)) &
+                    - (0, 1)*(s%cvd(k, i, j)*s%v(a)**2 + s%gbd(k, i, j)*s%mu(b)*s%bmag(k))*s%h(a, b, k, i, j) &
+                    - (0, 1)*ot*s%j0(b, k, i, j)*s%sf(a, b, k)*s%phi(k, i, j) &
+                    - s%hyp(i, j)*q(a, b, k, i, j)
+            end do
+        end do
+        if (s%nu_v > 0) d = d + matmul(s%hv, q(:, :, k, i, j))
+        if (s%nu_mu > 0) d = d + matmul(q(:, :, k, i, j), transpose(s%hmu))
+    end subroutine linear_point
+
+    !> h at point k of mode (i, j), continued through the linked modes.
+    complex(dp) function linked_h(s, a, b, k, i, j) result(hv)
+        type(gk_nl_t), intent(in) :: s
+        integer, intent(in) :: a, b, k, i, j
+        integer :: n
+        hv = 0
+        if (k >= 1 .and. k <= s%nz) then
+            hv = s%h(a, b, k, i, j)
+        else if (k > s%nz) then
+            n = s%right(i, j)
+            if (n > 0) hv = s%h(a, b, k - s%nz, n, j)
+        else
+            n = s%left(i, j)
+            if (n > 0) hv = s%h(a, b, k + s%nz, n, j)
+        end if
+    end function linked_h
+
+    !> kxfac {G, J0 phi} at (mu_b, z_k) for all v, added to d(v, k_x, k_y).
+    subroutine nonlinear_slab(s, q, b, k, t, d)
+        type(gk_nl_t), intent(inout) :: s
+        complex(dp), intent(in) :: q(:, :, :, :, :)
+        integer, intent(in) :: b, k, t
+        complex(dp), intent(inout) :: d(:, :, :)
+        complex(dp) :: chi(s%nkx, s%nky), r1(s%nkx, s%nky), r2(s%nkx, s%nky)
+        integer :: a, a2
+        chi = s%j0(b, k, :, :)*s%phi(k, :, :)
+        call to_grid(s, chi, t, s%fa(:, :, t))
+        s%cx(:, :, t) = real(s%fa(:, :, t), dp)
+        s%cy(:, :, t) = aimag(s%fa(:, :, t))
+        do a = 1, s%nv, 2
+            a2 = min(a + 1, s%nv)
+            call to_grid(s, q(a, b, k, :, :), t, s%fa(:, :, t))
+            s%fb(:, :, t) = cmplx(s%kxfac*(real(s%fa(:, :, t), dp)*s%cy(:, :, t) &
+                - aimag(s%fa(:, :, t))*s%cx(:, :, t)), 0, dp)
+            if (a2 > a) then
+                call to_grid(s, q(a2, b, k, :, :), t, s%fa(:, :, t))
+                s%fb(:, :, t) = s%fb(:, :, t) + cmplx(0, s%kxfac*(real(s%fa(:, :, t), dp)*s%cy(:, :, t) &
+                    - aimag(s%fa(:, :, t))*s%cx(:, :, t)), dp)
+            end if
+            call from_grid(s, t, s%fb(:, :, t), r1, r2)
+            d(a, :, :) = d(a, :, :) + r1
+            if (a2 > a) d(a2, :, :) = d(a2, :, :) + r2
+        end do
+    end subroutine nonlinear_slab
+
+    !> f = d/dx u + i d/dy u on the nx x ny grid for the dealiased half
+    !> spectrum u (k_y >= 0; k_y = 0 taken from k_x >= 0 and its conjugate).
+    subroutine to_grid(s, u, t, f)
+        type(gk_nl_t), intent(inout) :: s
+        complex(dp), intent(in) :: u(:, :)
+        integer, intent(in) :: t
+        complex(dp), intent(out) :: f(:, :)
+        complex(dp) :: ax, ay
+        integer :: i, j, ix, ixm
+        f = 0
+        do j = 1, s%nky
+            do i = 1, s%nkx
+                if (j == 1 .and. s%ikx(i) < 0) cycle
+                ax = (0, 1)*s%kx(i)*u(i, j); ay = (0, 1)*s%ky(j)*u(i, j)
+                ix = modulo(s%ikx(i), s%nx) + 1
+                ixm = modulo(-s%ikx(i), s%nx) + 1
+                f(ix, j) = ax + (0, 1)*ay
+                if (j > 1) then
+                    f(ixm, s%ny - j + 2) = conjg(ax) + (0, 1)*conjg(ay)
+                else if (s%ikx(i) > 0) then
+                    f(ixm, 1) = conjg(ax) + (0, 1)*conjg(ay)
+                end if
+            end do
+        end do
+        do j = 1, s%nky
+            call fft_c2c(f(:, j), 1, s%planx, s%wsx(t))
+            if (j > 1) call fft_c2c(f(:, s%ny - j + 2), 1, s%planx, s%wsx(t))
+        end do
+        do ix = 1, s%nx
+            s%ybuf(:, t) = f(ix, :)
+            call fft_c2c(s%ybuf(:, t), 1, s%plany, s%wsy(t))
+            f(ix, :) = s%ybuf(:, t)
+        end do
+    end subroutine to_grid
+
+    !> Dealiased half spectra r1, r2 of the real and imaginary parts of f
+    !> (f is overwritten), normalised so that to_grid inverts the transform.
+    subroutine from_grid(s, t, f, r1, r2)
+        type(gk_nl_t), intent(inout) :: s
+        integer, intent(in) :: t
+        complex(dp), intent(inout) :: f(:, :)
+        complex(dp), intent(out) :: r1(:, :), r2(:, :)
+        complex(dp) :: zp, zm
+        integer :: i, j, ix
+        do ix = 1, s%nx
+            s%ybuf(:, t) = f(ix, :)
+            call fft_c2c(s%ybuf(:, t), -1, s%plany, s%wsy(t))
+            f(ix, :) = s%ybuf(:, t)
+        end do
+        do j = 1, s%nky
+            call fft_c2c(f(:, j), -1, s%planx, s%wsx(t))
+            if (j > 1) call fft_c2c(f(:, s%ny - j + 2), -1, s%planx, s%wsx(t))
+        end do
+        do j = 1, s%nky
+            do i = 1, s%nkx
+                zp = f(modulo(s%ikx(i), s%nx) + 1, j)
+                zm = conjg(f(modulo(-s%ikx(i), s%nx) + 1, modulo(s%ny - j + 1, s%ny) + 1))
+                r1(i, j) = (zp + zm)/(2*s%nx*s%ny)
+                r2(i, j) = (0, -1)*(zp - zm)/(2*s%nx*s%ny)
+            end do
+        end do
+        r1(1, 1) = 0; r2(1, 1) = 0
+    end subroutine from_grid
+
+    !> Adaptive step: cfl times the RK4 bound of the linear rate plus the
+    !> E x B rate kxfac (k_x,max max|d phi/dy| + k_y,max max|d phi/dx|).
+    real(dp) function gk_nl_dt(s) result(dt)
+        type(gk_nl_t), intent(inout) :: s
+        real(dp) :: vx, vy
+        integer :: k
+        vx = 0; vy = 0
+        if (s%nonlinear) then
+            call gk_nl_fields(s, s%q)
+            do k = 1, s%nz
+                call to_grid(s, s%phi(k, :, :), 1, s%fa(:, :, 1))
+                vx = max(vx, maxval(abs(aimag(s%fa(:, :, 1)))))
+                vy = max(vy, maxval(abs(real(s%fa(:, :, 1), dp))))
+            end do
+        end if
+        dt = min(s%dt_max, s%cfl*2.5_dp/(merge(s%rate_lin, 0.0_dp, s%linear) &
+            + abs(s%kxfac)*(maxval(s%kx)*vx + maxval(s%ky)*vy)))
+    end function gk_nl_dt
+
+    !> One RK4 step of length dt; the zonal modes keep their reality condition.
+    subroutine gk_nl_step(s, dt)
+        type(gk_nl_t), intent(inout) :: s
+        real(dp), intent(in) :: dt
+        integer :: i
+        call gk_nl_rhs(s, s%q, s%k1)
+        s%tmp = s%q + dt/2*s%k1
+        call gk_nl_rhs(s, s%tmp, s%k2)
+        s%tmp = s%q + dt/2*s%k2
+        call gk_nl_rhs(s, s%tmp, s%k3)
+        s%tmp = s%q + dt*s%k3
+        call gk_nl_rhs(s, s%tmp, s%k4)
+        s%q = s%q + dt/6*(s%k1 + 2*s%k2 + 2*s%k3 + s%k4)
+        do i = 1, s%nkx
+            if (s%ikx(i) < 0) s%q(:, :, :, i, 1) = conjg(s%q(:, :, :, s%conj_kx(i), 1))
+        end do
+        s%t = s%t + dt
+    end subroutine gk_nl_step
+
+    !> Ion heat flux in gyro-Bohm units, GX's definition:
+    !> sum_z fluxfac sum_(k_y > 0) 2 Re[conj(i k_y phi) int J0 (v^2/2 + mu B) G F_M].
+    real(dp) function gk_nl_heat_flux(s) result(qi)
+        type(gk_nl_t), intent(inout) :: s
+        complex(dp) :: pbar
+        integer :: i, j, k, b
+        call gk_nl_fields(s, s%q)
+        qi = 0
+        do j = 2, s%nky
+            do i = 1, s%nkx
+                do k = 1, s%nz
+                    pbar = 0
+                    do b = 1, s%nmu
+                        pbar = pbar + s%j0(b, k, i, j)*sum(s%w(:, b, k)*s%en(:, b, k)*s%q(:, b, k, i, j))
+                    end do
+                    qi = qi + 2*s%fluxfac(k)*real(conjg((0, 1)*s%ky(j)*s%phi(k, i, j))*pbar, dp)
+                end do
+            end do
+        end do
+    end function gk_nl_heat_flux
+
+    !> Quadratic invariants of the E x B term, with the Hermitian weight 2 of k_y > 0
+    !> and <.> over z: wg = <sum |G|^2 F_M>/2 and wphi = <Re(conj(phi) D phi)>/2.
+    subroutine gk_nl_energy(s, q, wg, wphi)
+        type(gk_nl_t), intent(inout) :: s
+        complex(dp), intent(in) :: q(:, :, :, :, :)
+        real(dp), intent(out) :: wg, wphi
+        complex(dp) :: n
+        real(dp) :: c
+        integer :: i, j, k, b
+        call gk_nl_fields(s, q)
+        wg = 0; wphi = 0
+        do j = 1, s%nky
+            c = merge(1, 2, j == 1)
+            do i = 1, s%nkx
+                do k = 1, s%nz
+                    wg = wg + c*s%wz(k)*sum(s%w(:, :, k)/s%sf(:, :, k)*abs(q(:, :, k, i, j))**2)/2
+                    n = 0
+                    do b = 1, s%nmu
+                        n = n + s%j0(b, k, i, j)*sum(s%w(:, b, k)*q(:, b, k, i, j))
+                    end do
+                    wphi = wphi + c*s%wz(k)*real(conjg(s%phi(k, i, j))*n, dp)/2
+                end do
+            end do
+        end do
+    end subroutine gk_nl_energy
+
+    !> <|phi|^2> summed over k_x (per k_y) and over k_y (per k_x).
+    subroutine gk_nl_spectra(s, phi2_ky, phi2_kx)
+        type(gk_nl_t), intent(inout) :: s
+        real(dp), intent(out) :: phi2_ky(:), phi2_kx(:)
+        real(dp) :: c, p
+        integer :: i, j
+        call gk_nl_fields(s, s%q)
+        phi2_ky = 0; phi2_kx = 0
+        do j = 1, s%nky
+            c = merge(1, 2, j == 1)
+            do i = 1, s%nkx
+                p = c*sum(s%wz*abs(s%phi(:, i, j))**2)
+                phi2_ky(j) = phi2_ky(j) + p
+                phi2_kx(i) = phi2_kx(i) + p
+            end do
+        end do
+    end subroutine gk_nl_spectra
+
+    !> Density perturbation of amplitude amp with uniform random phases in
+    !> every mode, constant along z (GX's ikpar_init = 0), from the seed.
+    subroutine gk_nl_random_state(s, amp, seed)
+        type(gk_nl_t), intent(inout) :: s
+        real(dp), intent(in) :: amp
+        integer, intent(in) :: seed
+        integer(8) :: r
+        real(dp) :: ph
+        integer :: i, j, k
+        r = 88172645463325252_8 + seed
+        s%q = 0
+        do j = 1, s%nky
+            do i = 1, s%nkx
+                if (i == 1 .and. j == 1) cycle
+                if (j == 1 .and. s%ikx(i) < 0) cycle
+                ! Marsaglia's xorshift64 generator.
+                r = ieor(r, ishft(r, 13)); r = ieor(r, ishft(r, -7)); r = ieor(r, ishft(r, 17))
+                ph = 2*pi*(real(ishft(r, -11), dp)/2.0_dp**53)
+                do k = 1, s%nz
+                    s%q(:, :, k, i, j) = amp*exp(cmplx(0, ph, dp))*s%sf(:, :, k)
+                end do
+            end do
+        end do
+        do i = 1, s%nkx
+            if (s%ikx(i) < 0) s%q(:, :, :, i, 1) = conjg(s%q(:, :, :, s%conj_kx(i), 1))
+        end do
+        s%t = 0
+    end subroutine gk_nl_random_state
+end module milca_gk_tube_nonlinear
