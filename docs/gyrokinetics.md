@@ -264,6 +264,33 @@ slow convergence comes from the drift resonance `omega = omega_d(v_par, mu)`,
 a curve in velocity space that a collisionless grid resolves only slowly.
 Converged comparisons there need collisions in both codes.
 
+**GK2 status.** The nonlinear electrostatic flux tube with Boltzmann
+electrons ([gk_tube_nonlinear.f90](../src/continuum/gk_tube_nonlinear.f90),
+application [gk_tube_turb.f90](../app/gk_tube_turb.f90)) adds to GK1 the
+Fourier modes `k_y rho = j/y0` and `k_x rho = i/x0` that survive the 2/3
+rule, GX's twist-and-shift chains (`x0 = y0 jtwist/(2 s_hat gds21/gds22)` at
+`theta = -pi`), the E x B bracket `kxfac {G, J0 phi}` on FortNum FFTs, the
+zonal Boltzmann response to `phi - <phi>`, the hyperviscosity
+`-D (k_perp/k_perp,max)^4` and a filter `-nu_v (m/M)^p` on Hermite-function
+modes `m > 2`, and GX's gyro-Bohm ion heat flux. On one `2 pi` segment of
+GX's Miller Cyclone geometry (32 points):
+
+| check | result |
+|---|---|
+| bracket off, `k_y rho = 0.3`, chain `k_x x0 = (5, 0, -5)`, against GK1 on `theta` in `[-3 pi, 3 pi)` (CTest `gk_tube_linked`) | relative 3.9e-16 with the extended domain built from the segment, 9.2e-10 with the one read from the eik file, 5.9e-3 with the link direction reversed |
+| rates of `W_g = <sum |G|^2 F_M>/2` and `W_phi = <phi* D phi>/2` from the bracket on a random state (CTest `gk_tube_exb`) | 3e-18 relative |
+| RK4 change of `W_g` with the bracket alone at `dt`, `dt/2` | 2.7e-6, 8.4e-8, order 5.0 |
+
+GX's nonlinear Cyclone input (192 x 64 grid points, `y0 = 28.2`, 24 points
+in `theta`, `n_v = 8`, `n_mu = 4`) runs at 0.06 s per step on 16 threads of
+the M3 Ultra, with adaptive steps of 0.023 to 0.05. GX reports
+`Q_i = 7.2 +- 0.8` at (`N_l`, `N_m`) = (4, 8) and `7.3 +- 0.9` at (8, 16)
+[9, Table 1]; the comparison of MILCA's `Q_i` with these values is open.
+Differences to GX's numerics: upwind differences
+along the chain with `h = 0` beyond its ends instead of a Fourier transform
+along the periodic chain, and the Hermite filter without GX's factor
+`|k_par|`.
+
 **Time.** Every timing row is setup-inclusive wall time to the stated
 accuracy, on the same node, against each open-source comparator of its
 class.
@@ -338,5 +365,9 @@ The full texts are read before the rung that uses them is frozen.
 18. A. Könies et al., Nucl. Fusion 58, 126027 (2018),
     doi:10.1088/1741-4326/aae4e6.
 
-Open-source repositories (commit recorded when first run): GX (MIT),
+Open-source repositories (commit recorded when first run): GX (MIT,
+commit 3865a53778862e1686f414bf6f416339e24887c9: conventions of GK1 and
+GK2; its Miller module generated the Cyclone fixtures in `test/data/gk-cbc`,
+`cbc32` as every 16th point of a run with 512 points per `2 pi` and
+`nperiod = 2`, `cbc24` from GX's nonlinear Cyclone input),
 GENE-X (MPL-2.0), Gkeyll (MIT), gyselalibxx (MIT), PSYDAC (MIT).
