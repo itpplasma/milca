@@ -3829,6 +3829,8 @@ add_executable(test_jorek_vacuum_response test/test_jorek_vacuum_response.f90)
 target_link_libraries(test_jorek_vacuum_response PRIVATE milca)
 add_executable(jorek_vacuum app/jorek_vacuum.f90)
 target_link_libraries(jorek_vacuum PRIVATE milca)
+add_executable(jorek_tearing_dprime app/jorek_tearing_dprime.f90)
+target_link_libraries(jorek_tearing_dprime PRIVATE milca_mhd)
 foreach(case file_roundtrip toroidal_oracle ideal_wall boundary_orientation)
     add_test(NAME jorek_vacuum_${case} COMMAND test_jorek_vacuum_response ${case})
     set_tests_properties(jorek_vacuum_${case} PROPERTIES TIMEOUT 120

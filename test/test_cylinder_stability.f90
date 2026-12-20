@@ -1,13 +1,15 @@
 !> Cylindrical kink and tearing against closed forms: uniform current (exact
 !> xi = x^(m-1) and the classic m-1 < nq_a < m window) and a smoothed uniform
-!> current channel whose Delta' converges to the step-current formula.
+!> current channel whose Delta' converges to the step-current formula, with
+!> the ideal wall on the boundary, at 1.5 a and absent.
 program test_cylinder_stability
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_cylinder_stability
     implicit none
     integer, parameter :: nx = 2001
     real(dp) :: q(nx), cur(nx), dcur(nx), x, dw, g, fa, lam, ref, xs, rd, rd2
-    real(dp) :: q0, x1, w, i_enc
+    real(dp) :: q0, x1, w, i_enc, rdw(3), refw(3)
+    real(dp), parameter :: walls(3) = [1.0_dp, 1.5_dp, huge(1.0_dp)]
     integer :: i, rc, m
 
     ! Uniform current, no wall: dW = (2F/q)(n q - m + 1) with F = n/m - 1/q.
@@ -46,13 +48,26 @@ program test_cylinder_stability
         end if
     end do
     call cyl_current_from_q(nx, q, cur, dcur)
-    call cyl_tearing_delta_prime(nx, q, dcur, 2, 1, 1.5_dp, 1e-4_dp, xs, rd, rc)
-    if (rc /= CYL_OK) error stop 'step tearing status'
-    ref = cyl_tearing_delta_prime_step(2, 1, q0, x1, xs, 1.5_dp)
-    print '(a,3f12.5)', 'step channel x_s, r_s Delta'' shooting, closed form', xs, rd, ref
-    if (abs(rd - ref) > 0.03_dp*abs(ref)) error stop 'step-current Delta'''
-    call cyl_tearing_delta_prime(nx, q, dcur, 2, 1, 1.5_dp, 5e-5_dp, xs, rd2, rc)
-    if (abs(rd2 - rd) > 0.01_dp*abs(rd)) error stop 'Delta'' eps convergence'
+    ! Wall on the boundary, at 1.5 a and absent. The smoothing (O(w^2)) and
+    ! the q grid each shift r_s Delta' by 1e-3 (measured with nx = 16001 and
+    ! at w = 0.001, 0.002), the eps = 1e-9 jump by 1e-5.
+    do i = 1, size(walls)
+        call cyl_tearing_delta_prime(nx, q, dcur, 2, 1, walls(i), 1e-9_dp, &
+            xs, rdw(i), rc)
+        if (rc /= CYL_OK) error stop 'step tearing status'
+        refw(i) = cyl_tearing_delta_prime_step(2, 1, q0, x1, xs, walls(i))
+        print '(a,es9.2,3f12.5)', 'step channel b/a, x_s, r_s Delta'' shooting, closed form', &
+            walls(i), xs, rdw(i), refw(i)
+        if (abs(rdw(i) - refw(i)) > 2e-3_dp*abs(refw(i))) error stop 'step-current Delta'''
+    end do
+    ! The wall changes only the current-free outer solution, which the
+    ! shooting integrates without the smoothing and grid errors.
+    do i = 1, size(walls) - 1
+        if (abs((rdw(i) - rdw(3)) - (refw(i) - refw(3))) &
+            > 1e-4_dp*abs(refw(i) - refw(3))) error stop 'wall term of Delta'''
+    end do
+    call cyl_tearing_delta_prime(nx, q, dcur, 2, 1, 1.5_dp, 1e-8_dp, xs, rd2, rc)
+    if (abs(rd2 - rdw(2)) > 1e-4_dp*abs(rdw(2))) error stop 'Delta'' eps convergence'
 
     ! Peaked current: Delta'(2/1) converges with the q grid (half the points).
     call peaked(1.0_dp, 3.0_dp)
