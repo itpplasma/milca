@@ -109,9 +109,9 @@ module milca_nonnested_coupled
         type(nn_map_t), pointer :: map => null()
         ! Optional fixed physical field (B_R, B_phi, B_Z) at the phi samples,
         ! quadrature points and triangles of the solve, filled by
-        ! nc_background. It is curl free in the domain (e.g. the exact coil
-        ! field), so it adds to B in the closures and drops out of Ampere's
-        ! law; A then carries only the field of the plasma currents.
+        ! nc_background. It adds to B in the closures and drops out of
+        ! Ampere's law; A then carries only the field of the plasma currents.
+        ! A curl in the domain is a rigid external current without force.
         real(dp), allocatable :: background(:, :, :, :) ! (3, nphi, nq, ntri)
     end type
 
@@ -974,7 +974,7 @@ contains
     subroutine nc_background(field, problem, sample, status)
         ! Tabulate a fixed physical field at the physical points of the
         ! solve (phi samples of problem%nphi, or 4 N + 1, per quadrature
-        ! point and triangle). The field must be curl free in the domain.
+        ! point and triangle). Its curl is an external current (see %background).
         type(free_b_field_t), intent(in) :: field
         type(nc_problem_t), intent(inout) :: problem
         procedure(nn_vector_field_i) :: sample
