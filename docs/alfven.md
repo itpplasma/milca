@@ -233,6 +233,37 @@ turning points removes the inverse square root, and Gauss-Legendre points in
 | `B` with `(m, n) = (1, 0), (1, 5), (0, 5), (2, 5)` | generic, 5 wells over four poloidal turns | `<s_dot> tau = (1/(Z e psi')) dJ/dalpha` (Northrop) to 2e-7, `dJ/dalpha` by central differences in `phi0` (CTest `orbit_wells_invariants`) |
 | same, with `B`, `G`, `I` and `iota` linear in `s` | 5 wells | `<alpha_dot> tau = -(1/(Z e psi')) dJ/ds` at fixed `alpha` to 2e-6 |
 
+### 1/nu transport of the wells
+
+At `nu << omega_alpha` the binormal drift drops out of the bounce-averaged
+equation, field lines decouple, and pitch-angle scattering
+`(4 nu/(v tau)) d_lambda(lambda I d_lambda g)`, `I = int B^-1 sqrt(1 - lambda B) dl`,
+balances the radial drift. Integrated from the bottom of each well,
+
+```
+lambda I d_lambda g = -(v/(4 nu)) Upsilon F_M H,   H(lambda) = int_lambda^(lambda_bottom) <s_dot> tau dlambda',   (12e)
+```
+
+and `H` of a merged well is one integral over the merged region, so the
+well tree needs no matching. With `<s_dot> tau` from (12c) and
+`int (2 - lambda' B)/sqrt(1 - lambda' B) dlambda' = (2/(3B)) sqrt(w) (4 - lambda B)`,
+`w = 1 - lambda B`, the flux is the effective ripple of Nemov et al. [9],
+
+```
+eps_eff^(3/2) = (pi R0^2/(8 sqrt 2)) (int dphi/B^2)/(int dphi |grad psi|/B^2)^2 int db' sum_wells H_j^2/I_j,   (12f)
+H_j = int dphi sqrt(w)/B^2 (4 B0/B - lambda B0) k sqrt(lambda B0),   I_j = int dphi sqrt(w)/B^2,
+k = (G dB/dtheta - I dB/dphi_B)/(G + iota I) = |grad psi| k_G,   b' = 1/(lambda B0),
+```
+
+along one field line of many poloidal turns, with `|grad psi| = psi' |grad s|`
+([wells_ripple.f90](../src/mhd/wells_ripple.f90), `wells_eps_eff BC R0 B0 N_TURNS S...`).
+
+| check | case | result |
+|---|---|---|
+| `B = B0 (1 - 0.08 cos(theta - 4 phi_B))` | quasi-helical | `eps_eff^(3/2)` 3e-30 (CTest `wells_ripple_limits`) |
+| same `+ delta B0 cos theta` | `delta = 1e-3, 2e-3` | ratio 3.98, `delta^2` |
+| W7-X, VMEC++ low beta, C++ booz_xform | `s = 0.1, 0.25, 0.5, 0.75`, 40 turns | NEO within 0.2 to 0.9 % once its booz_xform phase sign is fixed ([itpplasma/NEO#6](https://github.com/itpplasma/NEO/pull/6)); `<|grad s|>` equals the VMEC `A/V'` within 3e-4 |
+
 ## Fast-ion drive of a shear-Alfven mode (stage A2 at omega_A)
 
 In this section the mode of (6) is written with `N = -n` as
@@ -602,6 +633,8 @@ the values between those points are interpolated. The low-temperature factor of
    Phys. Plasmas 23, 082515 (2016), doi:10.1063/1.4961084.
 8. A. Könies, A. Mishchenko and R. Hatzky, AIP Conf. Proc. 1069, 133 (2008),
    doi:10.1063/1.3033696 (CAS3D-K).
+9. V. V. Nemov, S. V. Kasilov, W. Kernbichler and M. F. Heyn, Phys. Plasmas 6,
+   4622 (1999), doi:10.1063/1.873749; NEO, itpplasma/NEO.
 
 Comparators [R7] STELLGAP and [R8] FAX, released as ALFVEX since 2.0, as
 listed in [stability.md](stability.md#sources).
