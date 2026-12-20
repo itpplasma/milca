@@ -22,6 +22,8 @@ rate tends to the fixed-boundary one.
   `tear_circ_199` profiles and compare $\gamma(r_w)/\gamma(r_w = 4)$ and the
   ratios between resistivities, not absolute rates.
 
+JOREK 963d5790a crashes in its ideal-wall branch (`resistive_wall = .f.`), which zeroes `response_m_e` and `response_m_j` without allocating them. `run.sh` uses the resistive branch with zero wall resistivity, which gives the same matrices.
+
 JOREK rejects `n_w = 0` (`MPI_Type_create_subarray` with a zero size) and
 corrupts its heap with `npot_w = 0` (`reconstruct_triangle_potentials` writes
 element `npot_w`). The generator therefore writes 64 inert wall modes and one
