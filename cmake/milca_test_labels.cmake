@@ -1314,3 +1314,7 @@ foreach(case homogeneous density_continuum free_kink_wall internal_kink kruskal_
     milca_test_labels(cylinder_benchmark_${case} fast CLASSES mhd
         TARGETS test_cylinder_benchmarks)
 endforeach()
+foreach(case file_roundtrip toroidal_oracle ideal_wall)
+    milca_test_labels(jorek_vacuum_${case} fast CLASSES mhd
+        TARGETS test_jorek_vacuum_response)
+endforeach()
