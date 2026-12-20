@@ -264,6 +264,15 @@ slow convergence comes from the drift resonance `omega = omega_d(v_par, mu)`,
 a curve in velocity space that a collisionless grid resolves only slowly.
 Converged comparisons there need collisions in both codes.
 
+The flux tube carries GX's Dougherty operator (Mandell et al., eq. 2.5;
+[gk_dougherty.f90](../src/continuum/gk_dougherty.f90)), set by `nu`. It acts
+on `Q` as `d_v^2 - v^2/4 + 1/2` in `v_par`, modally, and as
+`2 (y Q'' + Q' + Q/2 - y Q/4)` in `y = mu B`, with the `y` derivatives in the
+span of the Laguerre functions of the fixed nodes. CTest `gk_dougherty`:
+Hermite and Laguerre functions are eigenfunctions to 1e-14, and density,
+momentum and energy are conserved to rounding at `B_min` and to 1.2e-10 at
+`1.3 B_min`.
+
 **GK2 status.** The nonlinear electrostatic flux tube with Boltzmann
 electrons ([gk_tube_nonlinear.f90](../src/continuum/gk_tube_nonlinear.f90),
 application [gk_tube_turb.f90](../app/gk_tube_turb.f90)) adds to GK1 the
