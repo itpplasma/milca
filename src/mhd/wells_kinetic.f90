@@ -14,6 +14,8 @@ module milca_wells_kinetic
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use fortnum_quadrature, only: gauss_legendre
     use fortsparse, only: csc_t, csc_from_triplet, sparse_solve_once, &
+        sparse_solver_t, sparse_factor, sparse_solve, sparse_destroy, &
+        FORTSPARSE_BACKEND_NATIVE, FORTSPARSE_LU_SUPERNODAL, &
         fortsparse_status_t, FORTSPARSE_OK
     use milca_boozer_file, only: boozer_surface_t, boozer_frame_t, boozer_frame
     use milca_orbit_wells, only: well_t, orbit_wells_find, orbit_well_integrals
@@ -45,6 +47,11 @@ module milca_wells_kinetic
         !> alpha measure of each line: half the gaps to its neighbours on the circle
         real(dp), allocatable :: alpha(:), weight(:), lambda(:), dlambda(:)
         type(wells_cell_t), allocatable :: cell(:)
+        !> links beyond the one-to-one chains, where wells merge or split
+        !> along alpha: xsrc(e) -> xdst(e) towards +alpha
+        integer, allocatable :: xsrc(:), xdst(:)
+        !> 1/iota
+        real(dp) :: q = 0
         !> first(i, j) .. first(i, j + 1) - 1: the cells of line i, level j
         integer, allocatable :: first(:, :)
     end type
@@ -137,8 +144,10 @@ contains
                         end if
                     end do
                     if (inside .and. c%parent == 0) cycle
-                    if (.not. inside .and. (c%phi_c < phi_cut .or. &
-                        c%phi_c >= phi_cut + grid%period)) cycle
+                    ! Symmetric wells centre on the cut: the tolerance gives
+                    ! them to the segment that starts there, despite rounding.
+                    if (.not. inside .and. (c%phi_c < phi_cut - 1e-9_dp*grid%period .or. &
+                        c%phi_c >= phi_cut + grid%period - 1e-9_dp*grid%period)) cycle
                     call orbit_well_integrals(surf, phi0, grid%lambda(j), n_gauss, wells(k))
                     c%line = i; c%level = j
                     c%theta_a = wells(k)%theta_a; c%theta_b = wells(k)%theta_b
@@ -165,6 +174,7 @@ contains
             grid%first(i, n_lambda + 1) = n + 1
         end do
         grid%cell = tmp(1:n)
+        grid%q = q
         call family_chains(grid)
         status = 0
     end subroutine wells_grid_build
@@ -177,7 +187,7 @@ contains
     !> pair in order of position along the line, one to one.
     subroutine family_chains(grid)
         type(wells_grid_t), intent(inout) :: grid
-        integer, allocatable :: order(:), cline(:), cand(:), src(:)
+        integer, allocatable :: order(:), cline(:), cand(:), src(:), xs(:), xd(:)
         real(dp), allocatable :: cphi(:), pc(:)
         integer :: na, n, p, i, s, j, k, m, sh, q
         real(dp) :: gap, tol, d
@@ -190,6 +200,7 @@ contains
             cline(k) = grid%cell(k)%line + m
             cphi(k) = grid%cell(k)%phi_c - m*grid%period
         end do
+        allocate (xs(0), xd(0))
         order = sort_index(grid%alpha)
         tol = grid%period/2
         do p = 1, na
@@ -219,9 +230,28 @@ contains
                     grid%cell(src(k))%next_p = cand(m); grid%cell(src(k))%da_p = gap
                     grid%cell(cand(m))%next_m = src(k); grid%cell(cand(m))%da_m = gap
                 end do
+                ! A chain end continues into the neighbouring well that holds
+                ! its centre: two wells merge into it, or it splits into two.
+                do k = 1, size(src)
+                    do q = 1, size(cand)
+                        d = abs(pc(q) - cphi(src(k)))
+                        if (grid%cell(src(k))%next_p == 0 .and. d <= half(cand(q))) then
+                            xs = [xs, src(k)]; xd = [xd, cand(q)]
+                        else if (grid%cell(cand(q))%next_m == 0 .and. d <= half(src(k))) then
+                            xs = [xs, src(k)]; xd = [xd, cand(q)]
+                        end if
+                    end do
+                end do
                 deallocate (cand, pc)
             end do
         end do
+        grid%xsrc = xs; grid%xdst = xd
+    contains
+        !> half the toroidal extent of well k
+        real(dp) function half(k)
+            integer, intent(in) :: k
+            half = abs(grid%q)*(grid%cell(k)%theta_b - grid%cell(k)%theta_a)/2
+        end function half
     end subroutine family_chains
 
     !> Indices that sort x ascending (insertion sort, n small).
@@ -285,14 +315,20 @@ contains
         real(dp), allocatable :: vals(:), rhs(:), x(:)
         real(dp), allocatable :: wa(:), rate(:), rsum(:), wsum(:)
         real(dp) :: dl, face, rf
-        integer :: n, k, nt, nb
+        integer, allocatable :: nout(:), nin(:)
+        integer :: n, k, nt, nb, ie
         status = 1; flux = 0
         n = size(grid%cell)
         if (n < 1) return
         allocate (rows(8*n), cols(8*n), vals(8*n), rhs(n), x(n))
         nt = 0
         ! alpha measure of each cell along its family chain
-        allocate (wa(n), rate(n))
+        allocate (wa(n), rate(n), nout(n), nin(n))
+        nout = merge(1, 0, grid%cell%next_p /= 0); nin = merge(1, 0, grid%cell%next_m /= 0)
+        do ie = 1, size(grid%xsrc)
+            nout(grid%xsrc(ie)) = nout(grid%xsrc(ie)) + 1
+            nin(grid%xdst(ie)) = nin(grid%xdst(ie)) + 1
+        end do
         do k = 1, n
             associate (c => grid%cell(k))
                 wa(k) = grid%weight(c%line)
@@ -327,22 +363,41 @@ contains
                     face = (grid%lambda(c%level) - dl/2)*c%ri*wa(k)/(dl/2)
                     call add(k, k, -nu*face)
                 end if
-                ! Finite volumes along the chain with the centred face flux
-                ! R_f (g_k + g_next)/2: skew up to the variation of R, so the
-                ! flux comes from the collisional resonant layers only. Chain
-                ! ends absorb (g = 0 outside).
-                if (c%next_p == 0 .or. c%next_m == 0) call add(k, k, -abs(rate(k))*dl/2)
+                ! Centred differences of the advective R d_alpha g along the
+                ! links: exactly skew, so the flux comes from collisions and
+                ! the outflow ends only.
+                ! A chain end absorbs where the drift leaves it (g = 0 beyond)
+                ! and is free where it enters, the upwind closure.
+                if ((nout(k) == 0 .and. rate(k) > 0) .or. (nin(k) == 0 .and. rate(k) < 0)) &
+                    call add(k, k, -abs(rate(k))*dl)
                 nb = c%next_p
                 if (nb > 0) then
                     rf = (rate(k) + rate(nb))/2
-                    call add(k, k, rf*dl/2); call add(k, nb, rf*dl/2)
-                    call add(nb, k, -rf*dl/2); call add(nb, nb, -rf*dl/2)
+                    call add(k, nb, rf*dl/2); call add(nb, k, -rf*dl/2)
                 end if
             end associate
         end do
+        ! Merge and split links carry the rate of the smaller well, whose
+        ! particles cross between the two.
+        do ie = 1, size(grid%xsrc)
+            k = grid%xsrc(ie); nb = grid%xdst(ie)
+            rf = merge(rate(k), rate(nb), grid%cell(k)%tau < grid%cell(nb)%tau)
+            dl = grid%dlambda(grid%cell(k)%level)
+            call add(k, nb, rf*dl/2); call add(nb, k, -rf*dl/2)
+        end do
         call csc_from_triplet(n, n, rows(:nt), cols(:nt), vals(:nt), a, st)
         if (st%code /= FORTSPARSE_OK) return
-        call sparse_solve_once(a, rhs, x, st)
+        ! Supernodal LU, 29 times faster than the scalar one at 22272 cells;
+        ! the scalar LU takes over where it reports a failure (seen at nu = 3e-7).
+        block
+            type(sparse_solver_t) :: solver
+            solver%backend_id = FORTSPARSE_BACKEND_NATIVE
+            solver%options%lu_method = FORTSPARSE_LU_SUPERNODAL
+            call sparse_factor(solver, a, st)
+            if (st%code == FORTSPARSE_OK) call sparse_solve(solver, rhs, x, st)
+            call sparse_destroy(solver)
+        end block
+        if (st%code /= FORTSPARSE_OK) call sparse_solve_once(a, rhs, x, st)
         if (st%code /= FORTSPARSE_OK) return
         do k = 1, n
             flux = flux + wa(k)*grid%cell(k)%d*x(k)*grid%dlambda(grid%cell(k)%level)
