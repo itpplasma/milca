@@ -14,12 +14,27 @@
 !! dougherty_moment_apply is the same operator on Q = sum_l q_l L_l(y) exp(-y/2)
 !! in the local y = mu B, where the y part is diag(-2 l) and FLR enters through
 !! the Laguerre coefficients of J0 and v_perp J1 (milca_gk_tube_moments).
+!! dougherty_fv_apply is the same operator on h at the cell centres of a
+!! uniform v_par grid and a uniform v_perp grid, in the conservative finite
+!! volumes of GENE-X's Lenard-Bernstein/Dougherty operator (GENE-X 7e00e13,
+!! MPL-2.0, src/operators/collisions/op_coll_lbd_cpu_s.f90):
+!!   C(h) = nu [D h - b h + J0 (u A_u + T A_T) + u_perp v_perp J1 F_M],
+!!   D h = (P_(i+1/2) - P_(i-1/2))/dv + (R_(j+1/2) - R_(j-1/2))/(v_perp,j dw),
+!!   P = v_par (h_i + h_(i+1))/2 + (h_(i+1) - h_i)/dv,
+!!   R = v_perp (v_perp (h_j + h_(j+1))/2 + (h_(j+1) - h_j)/dw),
+!! with zero flux through the outer faces. A_u and A_T are the divergences of
+!! the u and T derivatives of the flux at F_M, -F_M and dF_M/dv, so that the
+!! discrete operator conserves density, and the coefficients
+!!   u = -<v D(J0 h)>/<v A_u>,  T = -<e D(J0 h)>/<e A_T>,  e = v^2 + v_perp^2,
+!! (<.> the midpoint sums over cells) are the moments u_par and T above to
+!! second order and conserve momentum and energy to rounding without FLR,
+!! as GENE-X's corrected moments do.
 module milca_gk_dougherty
     use, intrinsic :: iso_fortran_env, only: dp => real64
     implicit none
     private
     public :: dougherty_v_matrix, dougherty_y_derivative, dougherty_apply, &
-        dougherty_moment_apply
+        dougherty_moment_apply, dougherty_fv_apply
 contains
     !> Nodal form of diag(-m) on the Hermite functions at the Gauss-Hermite
     !> nodes x (v = sqrt(2) x): Phi diag(-m) Phi^T Lambda, Lambda = w exp(x^2).
@@ -122,4 +137,78 @@ contains
         end do
         c = nu*c
     end subroutine dougherty_moment_apply
+
+    !> c = C(h) on the cells (v(i), vp(j)) of widths dv and dw at one point:
+    !> fm = F_M, w the cell volumes (int X h d^3v = sum w X h), j0 and j1 at the
+    !> centres, b = k_perp^2 rho^2.
+    pure subroutine dougherty_fv_apply(nu, b, v, vp, dv, dw, fm, w, j0, j1, h, c)
+        real(dp), intent(in) :: nu, b, v(:), vp(:), dv, dw, fm(:, :), w(:, :), j0(:, :), j1(:, :)
+        complex(dp), intent(in) :: h(:, :)
+        complex(dp), intent(out) :: c(:, :)
+        complex(dp) :: dh(size(v), size(vp)), u, t, uperp
+        real(dp) :: au(size(v), size(vp)), at(size(v), size(vp)), e(size(v), size(vp))
+        integer :: j
+        do j = 1, size(vp)
+            e(:, j) = v**2 + vp(j)**2
+        end do
+        call drag_diffusion(cmplx(j0, 0, dp)*h, dh)
+        u = -sum(w*spread(v, 2, size(vp))*dh)
+        t = -sum(w*e*dh)
+        call derivatives(au, at)
+        u = u/sum(w*spread(v, 2, size(vp))*au)
+        t = t/sum(w*e*at)
+        uperp = sum(w*j1*spread(vp, 1, size(v))*h)
+        call drag_diffusion(h, dh)
+        c = nu*(dh - b*h + j0*(u*au + t*at) + uperp*spread(vp, 1, size(v))*j1*fm)
+    contains
+        !> d = D g with zero flux through the outer faces.
+        pure subroutine drag_diffusion(g, d)
+            complex(dp), intent(in) :: g(:, :)
+            complex(dp), intent(out) :: d(:, :)
+            complex(dp) :: f(size(v) + 1), r(size(vp) + 1)
+            real(dp) :: vf, wf
+            integer :: i, k, nv, nw
+            nv = size(v); nw = size(vp)
+            f(1) = 0; f(nv + 1) = 0
+            do k = 1, nw
+                do i = 1, nv - 1
+                    vf = (v(i) + v(i + 1))/2
+                    f(i + 1) = vf*(g(i, k) + g(i + 1, k))/2 + (g(i + 1, k) - g(i, k))/dv
+                end do
+                d(:, k) = (f(2:) - f(:nv))/dv
+            end do
+            r(1) = 0; r(nw + 1) = 0
+            do i = 1, nv
+                do k = 1, nw - 1
+                    wf = (vp(k) + vp(k + 1))/2
+                    r(k + 1) = wf*(wf*(g(i, k) + g(i, k + 1))/2 + (g(i, k + 1) - g(i, k))/dw)
+                end do
+                d(i, :) = d(i, :) + (r(2:) - r(:nw))/(vp*dw)
+            end do
+        end subroutine drag_diffusion
+
+        !> au and at: the divergences of -F_M on the v_par faces and of
+        !> dF_M/dv on all faces, zero through the outer ones.
+        pure subroutine derivatives(du, dt)
+            real(dp), intent(out) :: du(:, :), dt(:, :)
+            real(dp) :: f(size(v) + 1), r(size(vp) + 1), wf
+            integer :: i, k, nv, nw
+            nv = size(v); nw = size(vp)
+            f(1) = 0; f(nv + 1) = 0
+            do k = 1, nw
+                f(2:nv) = -(fm(:nv - 1, k) + fm(2:, k))/2
+                du(:, k) = (f(2:) - f(:nv))/dv
+                f(2:nv) = (fm(2:, k) - fm(:nv - 1, k))/dv
+                dt(:, k) = (f(2:) - f(:nv))/dv
+            end do
+            r(1) = 0; r(nw + 1) = 0
+            do i = 1, nv
+                do k = 1, nw - 1
+                    wf = (vp(k) + vp(k + 1))/2
+                    r(k + 1) = wf*(fm(i, k + 1) - fm(i, k))/dw
+                end do
+                dt(i, :) = dt(i, :) + (r(2:) - r(:nw))/(vp*dw)
+            end do
+        end subroutine derivatives
+    end subroutine dougherty_fv_apply
 end module milca_gk_dougherty

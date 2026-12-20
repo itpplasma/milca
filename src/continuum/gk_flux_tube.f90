@@ -13,7 +13,11 @@
 !! nodes in mu B_min and a uniform z grid. dQ/dv is the derivative in the span
 !! of the Hermite functions, skew in the quadrature norm, so the mirror force
 !! cannot grow energy; dQ/dz is a third-order upwind difference with h = 0
-!! at the inflow ends, or periodic (the slab limit of GK0). The complex
+!! at the inflow ends, or periodic (the slab limit of GK0).
+!! With finite_volume the unknown is h itself, (1) again keeping its form, on
+!! the centres of uniform cells in v_par and sqrt(mu), with the central
+!! difference for d/dv and the conservative Dougherty operator
+!! dougherty_fv_apply; every velocity integral is the midpoint sum. The complex
 !! frequency is i d log(phi(z0))/dt over the last fifth of an RK4 run, with
 !! the phase unwrapped every 50 steps.
 !! gk_tube_eigen finds the eigenvalues lambda = -i omega of the same right-hand
@@ -31,7 +35,8 @@ module milca_gk_flux_tube
     use fortnum_lapack_lu, only: fortnum_zgbtrf, fortnum_zgbtrs, fortnum_zgetrf, fortnum_zgetrs
     use fortnum_eigen, only: krylov_schur, eigen_options_t, eigen_stats_t, EIGEN_OK, EIGEN_NEAREST, &
         eigen_complex_operator_dp_t, eigen_complex_solve_dp_t
-    use milca_gk_dougherty, only: dougherty_v_matrix, dougherty_y_derivative, dougherty_apply
+    use milca_gk_dougherty, only: dougherty_v_matrix, dougherty_y_derivative, dougherty_apply, &
+        dougherty_fv_apply
     implicit none
     private
     public :: gk_tube_t, gk_tube_frequency, gk_tube_eigen, hermite_functions, hermite_function_derivative, &
@@ -45,12 +50,21 @@ module milca_gk_flux_tube
         !> Dougherty collision frequency (milca_gk_dougherty), GX's vnewk
         real(dp) :: nu = 0
         logical :: periodic = .false.
+        !> h on the cell centres of uniform grids in v_par, |v_par| < v_max, and
+        !> sqrt(mu), v_perp < v_max at B_min, with dougherty_fv_apply, in place
+        !> of the Gauss-Hermite and Gauss-Laguerre nodes
+        logical :: finite_volume = .false.
+        real(dp) :: v_max = 6
     end type
 
     !> Velocity nodes and the coefficients of (1)-(2) at every node and z.
     type :: tube_op_t
         integer :: nv = 0, nmu = 0, nz = 0
-        real(dp) :: dz = 0, bmin = 0
+        !> dvc, ds: cell widths in v_par and sqrt(mu) (finite volumes); crate:
+        !> a bound of the collision rates over nu; dnorm: a bound of the norm of dv
+        real(dp) :: dz = 0, bmin = 0, dvc = 0, ds = 0, crate = 0, dnorm = 0
+        !> dlo(a):dhi(a), the nonzero columns of row a of dv
+        integer, allocatable :: dlo(:), dhi(:)
         real(dp), allocatable :: v(:), y(:), mu(:), dv(:, :), lv(:, :), dy(:, :)
         real(dp), allocatable :: j0(:, :, :), j1(:, :, :), w(:, :, :), sf(:, :, :), od(:, :, :), &
             ot(:, :, :), den(:)
@@ -101,9 +115,9 @@ contains
         ! largest rate of streaming (upwind stencil, |eig| <= 2/dz), mirror
         ! force (norm of dv) and drift, and refuse a step beyond it.
         if (dt*(maxval(abs(o%v))*abs(p%gradpar)*2/o%dz &
-            + maxval(o%mu)*abs(p%gradpar)*maxval(abs(p%dbdz))*norm2(o%dv) &
+            + maxval(o%mu)*abs(p%gradpar)*maxval(abs(p%dbdz))*o%dnorm &
             + maxval(abs(o%od)) &
-            + p%nu*(nv + 4*nmu*maxval(p%bmag)/o%bmin + maxval(p%kperp2))) > 2.5_dp) then
+            + p%nu*o%crate) > 2.5_dp) then
             status = 2
             return
         end if
@@ -217,7 +231,8 @@ contains
         status = 0
     end subroutine gk_tube_eigen
 
-    !> Velocity nodes and coefficients of p on nv Hermite and nmu mu nodes.
+    !> Velocity nodes and coefficients of p on nv Hermite and nmu mu nodes, or
+    !> on nv x nmu finite volumes.
     subroutine tube_setup(p, nv, nmu, o)
         type(gk_tube_t), intent(in) :: p
         integer, intent(in) :: nv, nmu
@@ -227,25 +242,61 @@ contains
         nz = size(p%z)
         o%nv = nv; o%nmu = nmu; o%nz = nz
         o%dz = p%z(2) - p%z(1)
-        call gauss_hermite(nv, x, wx)
-        o%v = sqrt(2.0_dp)*x
-        wx = wx/sqrt(pi)
-        allocate (o%y(nmu))
-        call gauss_gen_laguerre(nmu, 0.0_dp, o%y, wy)
         o%bmin = minval(p%bmag)
-        o%mu = o%y/o%bmin
-        o%dv = hermite_function_derivative(x)/sqrt(2.0_dp)
-        o%lv = dougherty_v_matrix(x, wx*sqrt(pi), hermite_functions(x))
-        o%dy = dougherty_y_derivative(o%y, wy)
         allocate (o%j0(nv, nmu, nz), o%w(nv, nmu, nz), o%od(nv, nmu, nz), o%ot(nv, nmu, nz), o%den(nz), &
             o%sf(nv, nmu, nz), o%j1(nv, nmu, nz))
+        if (p%finite_volume) then
+            ! sf = F_M, w = F_M d^3v with d^3v = 4 pi B s ds dv, mu = s^2
+            o%dvc = 2*p%v_max/nv
+            o%ds = p%v_max/sqrt(2*o%bmin)/nmu
+            o%v = [(-p%v_max + (i - 0.5_dp)*o%dvc, i=1, nv)]
+            o%mu = [((j - 0.5_dp)*o%ds, j=1, nmu)]**2
+            o%y = o%mu*o%bmin
+            allocate (o%dv(nv, nv))
+            o%dv = 0
+            do i = 1, nv - 1
+                o%dv(i, i + 1) = 1/(2*o%dvc)
+                o%dv(i + 1, i) = -1/(2*o%dvc)
+            end do
+            o%dnorm = 1/o%dvc
+            o%crate = 4/o%dvc**2 + 2*p%v_max/o%dvc + 4/(2*o%bmin*o%ds**2) + 2*p%v_max/(sqrt(2*o%bmin)*o%ds) &
+                + maxval(p%kperp2)
+            do k = 1, nz
+                do j = 1, nmu
+                    o%sf(:, j, k) = exp(-o%v**2/2 - o%mu(j)*p%bmag(k))/(2*pi)**1.5_dp
+                    o%w(:, j, k) = o%sf(:, j, k)*4*pi*p%bmag(k)*sqrt(o%mu(j))*o%ds*o%dvc
+                end do
+            end do
+        else
+            call gauss_hermite(nv, x, wx)
+            o%v = sqrt(2.0_dp)*x
+            wx = wx/sqrt(pi)
+            allocate (o%y(nmu))
+            call gauss_gen_laguerre(nmu, 0.0_dp, o%y, wy)
+            o%mu = o%y/o%bmin
+            o%dv = hermite_function_derivative(x)/sqrt(2.0_dp)
+            o%lv = dougherty_v_matrix(x, wx*sqrt(pi), hermite_functions(x))
+            o%dy = dougherty_y_derivative(o%y, wy)
+            o%dnorm = norm2(o%dv)
+            o%crate = nv + 4*nmu*maxval(p%bmag)/o%bmin + maxval(p%kperp2)
+            do k = 1, nz
+                do j = 1, nmu
+                    o%sf(:, j, k) = exp(-o%v**2/4 - o%mu(j)*p%bmag(k)/2)
+                    o%w(:, j, k) = wx*wy(j)*(p%bmag(k)/o%bmin)*exp(o%y(j)*(1 - p%bmag(k)/o%bmin))
+                end do
+            end do
+        end if
+        allocate (o%dlo(nv), o%dhi(nv))
+        do i = 1, nv
+            o%dlo(i) = findloc(abs(o%dv(i, :)) > 0, .true., 1)
+            o%dhi(i) = findloc(abs(o%dv(i, :)) > 0, .true., 1, back=.true.)
+            if (o%dlo(i) == 0) o%dhi(i) = -1
+        end do
         do k = 1, nz
             do j = 1, nmu
                 do i = 1, nv
                     o%j0(i, j, k) = bessel_j0(sqrt(2*o%mu(j)*p%bmag(k)*p%kperp2(k)))
                     o%j1(i, j, k) = bessel_j1(sqrt(2*o%mu(j)*p%bmag(k)*p%kperp2(k)))
-                    o%w(i, j, k) = wx(i)*wy(j)*(p%bmag(k)/o%bmin)*exp(o%y(j)*(1 - p%bmag(k)/o%bmin))
-                    o%sf(i, j, k) = exp(-o%v(i)**2/4 - o%mu(j)*p%bmag(k)/2)
                     o%od(i, j, k) = p%cv(k)*o%v(i)**2 + p%gb(k)*o%mu(j)*p%bmag(k)
                     o%ot(i, j, k) = p%omega_n + p%omega_t*(o%v(i)**2/2 + o%mu(j)*p%bmag(k) - 1.5_dp)
                 end do
@@ -296,12 +347,18 @@ contains
                 do a = 1, o%nv
                     dhz = upwind_dz(h(a, b, :), c, o%v(a), o%dz, p%periodic)
                     dg(a, b, c) = -o%v(a)*p%gradpar*dhz &
-                        + o%mu(b)*p%gradpar*p%dbdz(c)*dot_product(o%dv(a, :), h(:, b, c)) &
+                        + o%mu(b)*p%gradpar*p%dbdz(c)*dot_product(o%dv(a, o%dlo(a):o%dhi(a)), &
+                        h(o%dlo(a):o%dhi(a), b, c)) &
                         - (0, 1)*o%od(a, b, c)*h(a, b, c) &
                         - (0, 1)*o%ot(a, b, c)*o%j0(a, b, c)*o%sf(a, b, c)*phi(c)
                 end do
             end do
-            if (p%nu > 0) then
+            if (p%nu > 0 .and. p%finite_volume) then
+                call dougherty_fv_apply(p%nu, p%kperp2(c), o%v, sqrt(2*o%mu*p%bmag(c)), o%dvc, &
+                    sqrt(2*p%bmag(c))*o%ds, o%sf(:, :, c), o%w(:, :, c), o%j0(:, :, c), &
+                    o%j1(:, :, c), h(:, :, c), cq)
+                dg(:, :, c) = dg(:, :, c) + cq
+            else if (p%nu > 0) then
                 call dougherty_apply(p%nu, o%v, o%y, p%bmag(c)/o%bmin, p%kperp2(c), o%j0(:, :, c), &
                     o%j1(:, :, c), o%w(:, :, c), o%sf(:, :, c), o%lv, o%dy, h(:, :, c), cq)
                 dg(:, :, c) = dg(:, :, c) + cq

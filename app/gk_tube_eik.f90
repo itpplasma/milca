@@ -4,9 +4,10 @@
 !! gbdrift mu B), k_perp^2 = k_y^2 gds2/B^2 at theta_0 = 0, and the drive
 !! +i k_y (fprim + tprim (v^2/2 + mu B - 3/2)) J0 phi.
 !! usage: gk_tube_eik EIK KY FPRIM TPRIM TAU_IE NV NMU DT T_END STRIDE
-!! [OFF [NU]] (every STRIDE-th theta point of the file; OFF = noflr, nomirror or
-!! nodrift switches that term off, for convergence studies, `-` none; NU the
-!! Dougherty collision frequency)
+!! [OFF [NU [VMAX]]] (every STRIDE-th theta point of the file; OFF = noflr,
+!! nomirror or nodrift switches that term off, for convergence studies, `-`
+!! none; NU the Dougherty collision frequency; VMAX > 0 takes NV x NMU finite
+!! volumes in v_par and sqrt(mu) up to VMAX)
 !! eigenvalue mode: gk_tube_eik EIK KY FPRIM TPRIM TAU_IE NV NMU eig NEV STRIDE
 !! OFF NU OMEGA GAMMA [OMEGA GAMMA ...] prints the NEV eigenvalues nearest each
 !! shift OMEGA + i GAMMA, merged and sorted by gamma, each with the residual of
@@ -59,6 +60,10 @@ program gk_tube_eik
     if (command_argument_count() > 10) call get_command_argument(11, off)
     if (command_argument_count() > 11) then
         call get_command_argument(12, arg); read (arg, *) p%nu
+    end if
+    if (.not. eig .and. command_argument_count() > 12) then
+        call get_command_argument(13, arg); read (arg, *) p%v_max
+        p%finite_volume = p%v_max > 0
     end if
     call gk_eik_read(trim(path), e, st)
     if (st /= 0) error stop 'gk_eik_read'
