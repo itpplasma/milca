@@ -4,7 +4,8 @@
 # harmonic keeps the fixed boundary.
 # usage (in Slurm): run.sh CASE..., CASE = fixed | nowall | WALL_RADIUS (ideal
 # wall about the boundary centre). Environment: ETA (plasma resistivity),
-# NSTEP, TSTEP, NW (decoupled wall modes, default 64), TAG (run subdirectory).
+# NSTEP, TSTEP, NW (decoupled wall modes, default 64), TAG (run subdirectory),
+# JOREK_BIN, RESWALL (t or f).
 set -uo pipefail
 [ -n "${SLURM_JOB_ID:-}" ] || { echo "run.sh: run inside Slurm" >&2; exit 2; }
 R=$HOME/jorek-20261220; D=$R/vacuum
@@ -12,7 +13,7 @@ source $R/jorek-env.sh
 ulimit -s unlimited
 export OMP_NUM_THREADS=${SLURM_CPUS_PER_TASK:-8} OMP_STACKSIZE=1G
 MPIRUN="mpirun --oversubscribe --bind-to none -x OMP_NUM_THREADS -x OMP_STACKSIZE -x LD_LIBRARY_PATH -n ${SLURM_NTASKS:-2}"
-J=$D/bin/jorek_model199_n3
+J=${JOREK_BIN:-$D/bin/jorek_model199_n3}
 TC=$R/JOREK/reg_tests/testcases/tear_circ_199
 RUN=$D/runs/${SLURM_ARRAY_JOB_ID:-$SLURM_JOB_ID}/${TAG:-.}; mkdir -p $RUN
 # Sets key = value in the namelist file input, adding keys that are absent.
@@ -28,7 +29,11 @@ set_input() {
   done
 }
 STEPS="nstep_n=${NSTEP:-60} tstep_n=${TSTEP:-1000.}"
-FREE="freeboundary=.t. freeboundary_equil=.f. resistive_wall=.f."
+# JOREK's ideal-wall branch (resistive_wall=.f.) zeroes response_m_e and
+# response_m_j without allocating them (iterorganization/JOREK at 963d5790a).
+# The resistive branch with zero wall resistivity gives the same matrices,
+# M_e = M_ee - M_ey M_ye. RESWALL=f selects the ideal-wall branch.
+FREE="freeboundary=.t. freeboundary_equil=.f. resistive_wall=.${RESWALL:-t}. wall_resistivity_fact=0.d0"
 PHYS="${ETA:+eta=$ETA}"
 # Amplitude growth rate from the n = 1 magnetic energy in its linear window.
 growth() {
