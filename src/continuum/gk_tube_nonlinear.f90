@@ -19,7 +19,8 @@
 !! + 2 k_x k_y gds21/shat + k_x^2 gds22/shat^2)/B^2. Dissipation, each off at
 !! zero coefficient: -d_perp (k^2/k_max^2)^p_perp G (GX hyper), and
 !! -nu_v (m/M)^p_v on Hermite-function modes m > 2 of G and -nu_mu (l/L)^p_mu
-!! on Laguerre-function modes l > 1 in mu B_min.
+!! on Laguerre-function modes l > 1 in mu B_min. Collisions: GK1's Dougherty
+!! operator (milca_gk_dougherty) with frequency nu, GX's vnewk.
 module milca_gk_tube_nonlinear
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use fortnum_quadrature, only: gauss_hermite, gauss_gen_laguerre
@@ -27,6 +28,7 @@ module milca_gk_tube_nonlinear
         fft_workspace_init, fft_c2c
     use milca_gk_flux_tube, only: hermite_functions, hermite_function_derivative
     use milca_gk_eik, only: gk_eik_t
+    use milca_gk_dougherty, only: dougherty_v_matrix, dougherty_y_derivative, dougherty_apply
     implicit none
     private
     public :: gk_nl_geometry_t, gk_nl_t, gk_nl_init, gk_nl_fields, gk_nl_rhs, gk_nl_step, gk_nl_dt, &
@@ -45,7 +47,7 @@ module milca_gk_tube_nonlinear
         integer :: nx = 0, ny = 0, nv = 0, nmu = 0, nz = 0, nkx = 0, nky = 0, jtwist = 0
         real(dp) :: y0 = 10, x0 = 0, fprim = 0, tprim = 0, tau_ie = 1
         logical :: linear = .true., nonlinear = .true.
-        real(dp) :: d_perp = 0, nu_v = 0, nu_mu = 0
+        real(dp) :: d_perp = 0, nu_v = 0, nu_mu = 0, nu = 0
         integer :: p_perp = 2, p_v = 4, p_mu = 6
         real(dp) :: cfl = 0.9_dp, dt_max = 0.05_dp
         !> State G exp(-v^2/4 - mu B/2) on (v, mu, z, k_x, k_y), and time.
@@ -57,6 +59,8 @@ module milca_gk_tube_nonlinear
         real(dp), allocatable :: w(:, :, :), sf(:, :, :), en(:, :, :)
         real(dp), allocatable :: j0(:, :, :, :), den(:, :, :), cvd(:, :, :), gbd(:, :, :), hyp(:, :)
         real(dp), allocatable :: wz(:), fluxfac(:), avgden(:)
+        real(dp), allocatable :: yref(:), lv(:, :), dy(:, :), j1(:, :, :, :), kperp2(:, :, :)
+        real(dp) :: bmin = 1
         integer, allocatable :: ikx(:), left(:, :), right(:, :), conj_kx(:)
         real(dp) :: dz = 0, gradpar = 1, kxfac = 1, rate_lin = 0
         complex(dp), allocatable :: h(:, :, :, :, :), k1(:, :, :, :, :), k2(:, :, :, :, :), &
@@ -132,6 +136,9 @@ contains
         call gauss_gen_laguerre(s%nmu, 0.0_dp, y, wy)
         bmin = minval(g%bmag)
         s%mu = y/bmin
+        s%bmin = bmin; s%yref = y
+        s%lv = dougherty_v_matrix(x, wx*sqrt(pi), hermite_functions(x))
+        s%dy = dougherty_y_derivative(y, wy)
         s%dv = hermite_function_derivative(x)/sqrt(2.0_dp)
         allocate (s%w(s%nv, s%nmu, s%nz), s%sf(s%nv, s%nmu, s%nz), s%en(s%nv, s%nmu, s%nz))
         do k = 1, s%nz
@@ -154,7 +161,8 @@ contains
         damp = [(merge(s%nu_mu*(real(m, dp)/max(1, s%nmu - 1))**s%p_mu, 0.0_dp, m > 1), m=0, s%nmu - 1)]
         s%hmu = filter_matrix(ph, damp, lam)
         allocate (s%j0(s%nmu, s%nz, s%nkx, s%nky), s%den(s%nz, s%nkx, s%nky), s%cvd(s%nz, s%nkx, s%nky), &
-            s%gbd(s%nz, s%nkx, s%nky), s%hyp(s%nkx, s%nky))
+            s%gbd(s%nz, s%nkx, s%nky), s%hyp(s%nkx, s%nky), s%j1(s%nmu, s%nz, s%nkx, s%nky), &
+            s%kperp2(s%nz, s%nkx, s%nky))
         kmax2 = maxval(s%kx)**2 + maxval(s%ky)**2
         do j = 1, s%nky
             do i = 1, s%nkx
@@ -162,8 +170,10 @@ contains
                 do k = 1, s%nz
                     kperp2 = (s%ky(j)**2*g%gds2(k) + 2*s%kx(i)*s%ky(j)*g%gds21(k)/g%shat &
                         + s%kx(i)**2*g%gds22(k)/g%shat**2)/g%bmag(k)**2
+                    s%kperp2(k, i, j) = kperp2
                     do b = 1, s%nmu
                         s%j0(b, k, i, j) = bessel_j0(sqrt(2*s%mu(b)*g%bmag(k)*kperp2))
+                        s%j1(b, k, i, j) = bessel_j1(sqrt(2*s%mu(b)*g%bmag(k)*kperp2))
                     end do
                     s%den(k, i, j) = 1 + s%tau_ie - sum(s%w(:, :, k)*s%sf(:, :, k) &
                         *spread(s%j0(:, k, i, j), 1, s%nv)**2)
@@ -184,7 +194,8 @@ contains
         s%rate_lin = maxval(abs(s%v))*abs(s%gradpar)*2/s%dz &
             + maxval(s%mu)*abs(s%gradpar)*maxval(abs(s%dbdz))*norm2(s%dv) &
             + maxval(abs(s%cvd))*maxval(s%v**2) + maxval(abs(s%gbd))*maxval(s%mu)*maxval(g%bmag) &
-            + maxval(s%hyp) + s%nu_v + s%nu_mu
+            + maxval(s%hyp) + s%nu_v + s%nu_mu &
+            + s%nu*(s%nv + 4*s%nmu*maxval(g%bmag)/bmin + maxval(s%kperp2))
         allocate (s%q(s%nv, s%nmu, s%nz, s%nkx, s%nky), s%phi(s%nz, s%nkx, s%nky))
         s%q = 0; s%phi = 0
         allocate (s%h, s%k1, s%k2, s%k3, s%k4, s%tmp, mold=s%q)
@@ -318,7 +329,7 @@ contains
         complex(dp), intent(in) :: q(:, :, :, :, :)
         integer, intent(in) :: i, j, k
         complex(dp), intent(out) :: d(:, :)
-        complex(dp) :: f(-2:2), dhz
+        complex(dp) :: f(-2:2), dhz, c(s%nv, s%nmu)
         real(dp) :: ot
         integer :: a, b, o
         do b = 1, s%nmu
@@ -341,6 +352,12 @@ contains
         end do
         if (s%nu_v > 0) d = d + matmul(s%hv, q(:, :, k, i, j))
         if (s%nu_mu > 0) d = d + matmul(q(:, :, k, i, j), transpose(s%hmu))
+        if (s%nu > 0) then
+            call dougherty_apply(s%nu, s%v, s%yref, s%bmag(k)/s%bmin, s%kperp2(k, i, j), &
+                spread(s%j0(:, k, i, j), 1, s%nv), spread(s%j1(:, k, i, j), 1, s%nv), &
+                s%w(:, :, k), s%sf(:, :, k), s%lv, s%dy, s%h(:, :, k, i, j), c)
+            d = d + c
+        end if
     end subroutine linear_point
 
     !> h at point k of mode (i, j), continued through the linked modes.

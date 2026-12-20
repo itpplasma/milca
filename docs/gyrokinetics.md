@@ -281,12 +281,14 @@ rule, GX's twist-and-shift chains (`x0 = y0 jtwist/(2 s_hat gds21/gds22)` at
 `theta = -pi`), the E x B bracket `kxfac {G, J0 phi}` on FortNum FFTs, the
 zonal Boltzmann response to `phi - <phi>`, the hyperviscosity
 `-D (k_perp/k_perp,max)^4` and a filter `-nu_v (m/M)^p` on Hermite-function
-modes `m > 2`, and GX's gyro-Bohm ion heat flux. On one `2 pi` segment of
+modes `m > 2`, GK1's Dougherty operator (`nu`, GX's `vnewk`) and GX's
+gyro-Bohm ion heat flux. On one `2 pi` segment of
 GX's Miller Cyclone geometry (32 points):
 
 | check | result |
 |---|---|
 | bracket off, `k_y rho = 0.3`, chain `k_x x0 = (5, 0, -5)`, against GK1 on `theta` in `[-3 pi, 3 pi)` (CTest `gk_tube_linked`) | relative 3.9e-16 with the extended domain built from the segment, 9.2e-10 with the one read from the eik file, 5.9e-3 with the link direction reversed |
+| the same with Dougherty collisions `nu = 0.05` (CTest `gk_tube_linked_collisional`), `gamma` 0.12129 against 0.12499 at `nu = 0` | relative 5.2e-17 and 1.4e-13, 1.5e-3 with the operator applied to `G` instead of `h` |
 | rates of `W_g = <sum |G|^2 F_M>/2` and `W_phi = <phi* D phi>/2` from the bracket on a random state (CTest `gk_tube_exb`) | 3e-18 relative |
 | RK4 change of `W_g` with the bracket alone at `dt`, `dt/2` | 2.7e-6, 8.4e-8, order 5.0 |
 
