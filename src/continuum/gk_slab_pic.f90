@@ -19,7 +19,8 @@ module milca_gk_slab_pic
     use milca_gk_slab, only: gk_slab_t
     implicit none
     private
-    public :: gk_slab_pic_frequency, gk_slab_pic_energy
+    public :: gk_slab_pic_frequency, gk_slab_pic_energy, gk_slab_pic_fit
+    public :: gk_slab_pic_markers
 contains
     !> omega from n markers of seed, RK4 steps dt up to t_end, fitted on the
     !> last fifth of the run.
@@ -32,37 +33,64 @@ contains
         integer, intent(out) :: status
         real(dp), allocatable :: v(:), j0(:), om(:)
         complex(dp), allocatable :: a(:), k1(:), k2(:), k3(:), k4(:)
-        complex(dp) :: phi_a, phi_b
-        real(dp) :: den, t, t_a
-        integer :: nstep, s, s_a
-        status = 1
-        call markers(p, n, seed, v, j0, om, den)
+        real(dp) :: den
+        call gk_slab_pic_markers(p, n, seed, v, j0, om, den)
         allocate (a(n), k1(n), k2(n), k3(n), k4(n))
         a = j0
-        nstep = nint(t_end/dt)
+        call gk_slab_pic_fit(nint(t_end/dt), dt, step, field, rescale, omega)
+        status = 0
+    contains
+        subroutine step()
+            call rk4(p, v, j0, om, den, dt, a, k1, k2, k3, k4)
+        end subroutine step
+
+        complex(dp) function field() result(f)
+            f = sum(j0*a)/(n*den)
+        end function field
+
+        subroutine rescale(d)
+            real(dp), intent(in) :: d
+            a = a/d
+        end subroutine rescale
+    end subroutine gk_slab_pic_frequency
+
+    !> nstep steps of `step`, then omega = i d log(phi)/dt fitted between the
+    !> start of the last fifth and the end. Every 100 steps `rescale` divides the
+    !> state by |phi|: only the logarithmic derivative is used.
+    subroutine gk_slab_pic_fit(nstep, dt, step, field, rescale, omega)
+        integer, intent(in) :: nstep
+        real(dp), intent(in) :: dt
+        interface
+            subroutine step()
+            end subroutine step
+            complex(dp) function field()
+                import :: dp
+            end function field
+            subroutine rescale(d)
+                import :: dp
+                real(dp), intent(in) :: d
+            end subroutine rescale
+        end interface
+        complex(dp), intent(out) :: omega
+        complex(dp) :: phi_a, phi_b
+        real(dp) :: t_a
+        integer :: s, s_a
         s_a = nstep - nstep/5
         phi_a = 0; t_a = 0
         do s = 1, nstep
-            call rk4(p, v, j0, om, den, dt, a, k1, k2, k3, k4)
-            ! Renormalise: only the logarithmic derivative is used.
+            call step()
             if (mod(s, 100) == 0) then
-                phi_b = field(a)
-                a = a/abs(phi_b)
+                phi_b = field()
+                call rescale(abs(phi_b))
                 if (s >= s_a .and. phi_a /= 0) phi_a = phi_a/abs(phi_b)
             end if
             if (s == s_a) then
-                phi_a = field(a); t_a = s*dt
+                phi_a = field(); t_a = s*dt
             end if
         end do
-        phi_b = field(a); t = nstep*dt
-        omega = (0, 1)*log(phi_b/phi_a)/(t - t_a)
-        status = 0
-    contains
-        complex(dp) function field(x) result(f)
-            complex(dp), intent(in) :: x(:)
-            f = sum(j0*x)/(n*den)
-        end function field
-    end subroutine gk_slab_pic_frequency
+        phi_b = field()
+        omega = (0, 1)*log(phi_b/phi_a)/(nstep*dt - t_a)
+    end subroutine gk_slab_pic_fit
 
     !> Energy W at t = 0 and t = t_end of the run of gk_slab_pic_frequency.
     subroutine gk_slab_pic_energy(p, n, seed, dt, t_end, w0, w1)
@@ -75,7 +103,7 @@ contains
         complex(dp), allocatable :: a(:), k1(:), k2(:), k3(:), k4(:)
         real(dp) :: den
         integer :: s
-        call markers(p, n, seed, v, j0, om, den)
+        call gk_slab_pic_markers(p, n, seed, v, j0, om, den)
         allocate (a(n), k1(n), k2(n), k3(n), k4(n))
         a = j0
         w0 = energy()
@@ -89,7 +117,9 @@ contains
         end function energy
     end subroutine gk_slab_pic_energy
 
-    subroutine markers(p, n, seed, v, j0, om, den)
+    !> Markers of seed: v_par, J0(k_perp v_perp) and the drive frequency
+    !> omega_T, plus den = 1 + 1/tau - Gamma0.
+    subroutine gk_slab_pic_markers(p, n, seed, v, j0, om, den)
         type(gk_slab_t), intent(in) :: p
         integer, intent(in) :: n
         integer(int64), intent(in) :: seed
@@ -109,7 +139,7 @@ contains
             om(i) = p%omega_star*(1 + p%eta*(v(i)**2/2 + y - 1.5_dp))
         end do
         den = 1 + 1/p%tau - bessel_in_scaled(0, p%b)
-    end subroutine markers
+    end subroutine gk_slab_pic_markers
 
     subroutine rk4(p, v, j0, om, den, dt, a, k1, k2, k3, k4)
         type(gk_slab_t), intent(in) :: p
