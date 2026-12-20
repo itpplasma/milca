@@ -9,14 +9,15 @@
 program gk_tube_eik
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_gk_flux_tube, only: gk_tube_t, gk_tube_frequency
+    use milca_gk_eik, only: gk_eik_t, gk_eik_read, gk_eik_derivative
     implicit none
     type(gk_tube_t) :: p
-    character(512) :: path, arg, line
+    type(gk_eik_t) :: e
+    character(512) :: path, arg
     character(16) :: off
-    real(dp) :: ky, fprim, tprim, dt, t_end, r(4)
-    real(dp), allocatable :: gb(:), gp(:), cv(:), gds2(:), b(:), th(:)
+    real(dp) :: ky, fprim, tprim, dt, t_end
     complex(dp) :: omega
-    integer :: u, n, k, nv, nmu, st, ntgrid, nper, stride
+    integer :: nv, nmu, st, stride
     call get_command_argument(1, path)
     call get_command_argument(2, arg); read (arg, *) ky
     call get_command_argument(3, arg); read (arg, *) fprim
@@ -29,25 +30,13 @@ program gk_tube_eik
     call get_command_argument(10, arg); read (arg, *) stride
     off = ''
     if (command_argument_count() > 10) call get_command_argument(11, off)
-    open (newunit=u, file=trim(path), status='old', action='read')
-    read (u, '(a)') line
-    read (u, *) ntgrid, nper, n
-    n = 2*ntgrid + 1
-    allocate (gb(n), gp(n), cv(n), gds2(n), b(n), th(n))
-    read (u, '(a)') line
-    do k = 1, n
-        read (u, *) r(1:4); gb(k) = r(1); gp(k) = r(2); th(k) = r(4)
-    end do
-    read (u, '(a)') line
-    do k = 1, n
-        read (u, *) r(1:4); cv(k) = r(1); gds2(k) = r(2); b(k) = r(3)
-    end do
-    close (u)
-    p%z = th; p%bmag = b
-    p%gradpar = gp(1)
-    p%kperp2 = ky**2*gds2/b**2
-    p%cv = ky*cv/2; p%gb = ky*gb/2
-    p%dbdz = derivative(th, b)
+    call gk_eik_read(trim(path), e, st)
+    if (st /= 0) error stop 'gk_eik_read'
+    p%z = e%theta; p%bmag = e%bmag
+    p%gradpar = e%gradpar(1)
+    p%kperp2 = ky**2*e%gds2/e%bmag**2
+    p%cv = ky*e%cvdrift/2; p%gb = ky*e%gbdrift/2
+    p%dbdz = gk_eik_derivative(e%theta, e%bmag)
     p%z = p%z(::stride); p%bmag = p%bmag(::stride); p%kperp2 = p%kperp2(::stride)
     p%cv = p%cv(::stride); p%gb = p%gb(::stride); p%dbdz = p%dbdz(::stride)
     p%omega_n = -ky*fprim; p%omega_t = -ky*tprim
@@ -60,21 +49,4 @@ program gk_tube_eik
     if (st /= 0) error stop 'gk_tube_frequency'
     print '(a, f8.4, a, i5, a, 2i4, a, es10.3, a, 2es16.8)', 'ky', ky, ' nz', size(p%z), ' nv nmu', nv, nmu, &
         ' dt', dt, ' omega gamma', omega
-contains
-    !> Fourth-order central differences, one-sided at the ends.
-    function derivative(x, f) result(d)
-        real(dp), intent(in) :: x(:), f(:)
-        real(dp) :: d(size(x)), h
-        integer :: i, m
-        m = size(x); h = x(2) - x(1)
-        do i = 1, m
-            if (i > 2 .and. i < m - 1) then
-                d(i) = (f(i - 2) - 8*f(i - 1) + 8*f(i + 1) - f(i + 2))/(12*h)
-            else if (i <= 2) then
-                d(i) = (-25*f(i) + 48*f(i + 1) - 36*f(i + 2) + 16*f(i + 3) - 3*f(i + 4))/(12*h)
-            else
-                d(i) = (25*f(i) - 48*f(i - 1) + 36*f(i - 2) - 16*f(i - 3) + 3*f(i - 4))/(12*h)
-            end if
-        end do
-    end function derivative
 end program gk_tube_eik
