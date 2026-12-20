@@ -314,7 +314,17 @@ the M3 Ultra, with adaptive steps of 0.023 to 0.05. GX reports
 Differences to GX's numerics: upwind differences
 along the chain with `h = 0` beyond its ends instead of a Fourier transform
 along the periodic chain, and the Hermite filter without GX's factor
-`|k_par|`.
+`|k_par|`. Three `&gk2` options, off by default, take GX's numerics instead:
+
+| option | term |
+|---|---|
+| `par_fourier` | `d/dz` by the discrete Fourier transform of the chain of `n` links extended periodically over `n nz` points, the Nyquist mode at `+k` |
+| `damp_ends` | `-(damp_ends/dt) w h` on `k_y > 0`, `w = 1 - 2 x^2/(1 + x^4)` within `1/8` of the chain length `L` from either end, `x` the distance from that end in units of `L/8` |
+| `nu_v_kpar` | Hermite filter rate `nu_v 2.3 (p_v + 1/2) m^p_v/M^(p_v + 1/2) |gradpar d/dz|` on `m > 2`, `M = n_v - 1`, `|d/dz|` on the periodic chain |
+
+GX's defaults correspond to `damp_ends = 0.1`, `nu_v = 1`, `p_v = n_v/2`.
+On every chain of the Cyclone segment `exp(i m theta/n)` is an
+eigenfunction of both chain operators to 1.8e-14 (CTest `gk_tube_chain`).
 
 **Time.** Every timing row is setup-inclusive wall time to the stated
 accuracy, on the same node, against each open-source comparator of its

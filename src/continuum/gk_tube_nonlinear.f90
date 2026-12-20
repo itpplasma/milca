@@ -21,6 +21,14 @@
 !! -nu_v (m/M)^p_v on Hermite-function modes m > 2 of G and -nu_mu (l/L)^p_mu
 !! on Laguerre-function modes l > 1 in mu B_min. Collisions: GK1's Dougherty
 !! operator (milca_gk_dougherty) with frequency nu, GX's vnewk.
+!! Options for GX's parallel numerics, all off by default: par_fourier takes
+!! d/dz by the discrete Fourier transform of the chain extended periodically
+!! (GX's GradParallelLinked) instead of upwind differences with h = 0 beyond
+!! the chain ends; damp_ends adds GX's end damping -(damp_ends/dt) w(z) h on
+!! k_y > 0, w = 1 - 2 x^2/(1 + x^4) with x the distance from the nearer chain
+!! end in units of 1/8 of its length; nu_v_kpar replaces the Hermite filter
+!! rate by GX's hypercollisions nu_v 2.3 (p + 1/2) m^p/M^(p + 1/2) |gradpar d/dz|
+!! with |d/dz| on the periodically extended chain.
 module milca_gk_tube_nonlinear
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use fortnum_quadrature, only: gauss_hermite, gauss_gen_laguerre
@@ -32,8 +40,12 @@ module milca_gk_tube_nonlinear
     implicit none
     private
     public :: gk_nl_geometry_t, gk_nl_t, gk_nl_init, gk_nl_fields, gk_nl_rhs, gk_nl_step, gk_nl_dt, &
-        gk_nl_heat_flux, gk_nl_energy, gk_nl_spectra, gk_nl_random_state, gk_nl_segment
+        gk_nl_heat_flux, gk_nl_energy, gk_nl_spectra, gk_nl_random_state, gk_nl_segment, gk_nl_chain_apply
     real(dp), parameter :: pi = 4*atan(1.0_dp)
+
+    type :: chain_op_t
+        complex(dp), allocatable :: d(:, :), a(:, :)
+    end type
 
     !> One 2 pi segment on the uniform points z(1) = -pi .. z(nz) = pi - dz,
     !> drifts as in the eik file.
@@ -50,6 +62,16 @@ module milca_gk_tube_nonlinear
         real(dp) :: d_perp = 0, nu_v = 0, nu_mu = 0, nu = 0
         integer :: p_perp = 2, p_v = 4, p_mu = 6
         real(dp) :: cfl = 0.9_dp, dt_max = 0.05_dp
+        logical :: par_fourier = .false., nu_v_kpar = .false.
+        real(dp) :: damp_ends = 0, dt_step = 1
+        !> Chains of linked modes: k_y index, number of links and the k_x
+        !> indices from the left end; per number of links n the operators
+        !> d/dz and |d/dz| on the n nz points of the periodic chain.
+        integer :: nchain = 0
+        integer, allocatable :: ch_j(:), ch_n(:), ch_i(:, :)
+        type(chain_op_t), allocatable :: ops(:)
+        real(dp), allocatable :: endw(:, :, :), hvk(:, :)
+        complex(dp), allocatable :: dzh(:, :, :, :, :), akq(:, :, :, :, :)
         !> State G exp(-v^2/4 - mu B/2) on (v, mu, z, k_x, k_y), and time.
         complex(dp), allocatable :: q(:, :, :, :, :)
         real(dp) :: t = 0
@@ -156,6 +178,9 @@ contains
         allocate (damp(s%nv))
         damp = [(merge(s%nu_v*(real(m, dp)/(s%nv - 1))**s%p_v, 0.0_dp, m > 2), m=0, s%nv - 1)]
         s%hv = filter_matrix(ph, damp, lam)
+        damp = [(merge(s%nu_v*2.3_dp*(s%p_v + 0.5_dp)*real(m, dp)**s%p_v/real(s%nv - 1, dp)**(s%p_v + 0.5_dp) &
+            *abs(g%gradpar), 0.0_dp, m > 2), m=0, s%nv - 1)]
+        s%hvk = filter_matrix(ph, damp, lam)
         ph = laguerre_functions(y)
         lam = wy*exp(y)
         damp = [(merge(s%nu_mu*(real(m, dp)/max(1, s%nmu - 1))**s%p_mu, 0.0_dp, m > 1), m=0, s%nmu - 1)]
@@ -194,11 +219,15 @@ contains
         s%rate_lin = maxval(abs(s%v))*abs(s%gradpar)*2/s%dz &
             + maxval(s%mu)*abs(s%gradpar)*maxval(abs(s%dbdz))*norm2(s%dv) &
             + maxval(abs(s%cvd))*maxval(s%v**2) + maxval(abs(s%gbd))*maxval(s%mu)*maxval(g%bmag) &
-            + maxval(s%hyp) + s%nu_v + s%nu_mu &
+            + maxval(s%hyp) + merge(s%nu_v*2.3_dp*(s%p_v + 0.5_dp)/sqrt(s%nv - 1.0_dp)*abs(s%gradpar)*s%nz/2, &
+            s%nu_v, s%nu_v_kpar) + s%nu_mu + s%damp_ends &
             + s%nu*(s%nv + 4*s%nmu*maxval(g%bmag)/bmin + maxval(s%kperp2))
         allocate (s%q(s%nv, s%nmu, s%nz, s%nkx, s%nky), s%phi(s%nz, s%nkx, s%nky))
         s%q = 0; s%phi = 0
         allocate (s%h, s%k1, s%k2, s%k3, s%k4, s%tmp, mold=s%q)
+        call init_chains(s)
+        if (s%par_fourier) allocate (s%dzh, mold=s%q)
+        if (s%nu_v_kpar) allocate (s%akq, mold=s%q)
         call fft_c2c_plan_init(s%planx, s%nx)
         call fft_c2c_plan_init(s%plany, s%ny)
         nt = s%nmu*s%nz
@@ -220,6 +249,104 @@ contains
         if (abs(m) > (s%nkx - 1)/2) return
         i = merge(m + 1, m + s%nkx + 1, m >= 0)
     end function kx_index
+
+    !> Chains of linked modes from their left ends (k_y = 0: each k_x
+    !> periodic on its own segment), the periodic-chain operators per
+    !> number of links, and the end-damping weight w.
+    subroutine init_chains(s)
+        type(gk_nl_t), intent(inout) :: s
+        integer :: i, j, n, c, p, q, l, nmax
+        complex(dp) :: e
+        complex(dp), allocatable :: cd(:), ca(:)
+        real(dp) :: kz, x
+        integer :: width
+        nmax = 1
+        allocate (s%ch_j(s%nkx*s%nky), s%ch_n(s%nkx*s%nky), s%ch_i(s%nkx, s%nkx*s%nky))
+        s%ch_i = 0; s%nchain = 0
+        do j = 1, s%nky
+            do i = 1, s%nkx
+                if (i == 1 .and. j == 1) cycle
+                if (j > 1 .and. s%left(i, j) /= 0) cycle
+                s%nchain = s%nchain + 1; c = s%nchain
+                s%ch_j(c) = j; n = 1; s%ch_i(1, c) = i
+                if (j > 1) then
+                    do while (s%right(s%ch_i(n, c), j) /= 0)
+                        n = n + 1; s%ch_i(n, c) = s%right(s%ch_i(n - 1, c), j)
+                    end do
+                end if
+                s%ch_n(c) = n; nmax = max(nmax, n)
+            end do
+        end do
+        allocate (s%ops(nmax), s%endw(s%nz, s%nkx, s%nky))
+        do c = 1, s%nchain
+            n = s%ch_n(c); l = n*s%nz
+            if (allocated(s%ops(n)%d)) cycle
+            allocate (s%ops(n)%d(l, l), s%ops(n)%a(l, l), cd(0:l - 1), ca(0:l - 1))
+            ! Circulant in p - i; GX's wavenumbers on the extended chain, with
+            ! the Nyquist mode at +l/2.
+            cd = 0; ca = 0
+            do q = 0, l - 1
+                kz = merge(q, q - l, q < l/2 + 1)/real(n, dp)
+                do p = 0, l - 1
+                    e = exp(cmplx(0, 2*pi*modulo(q*p, l)/real(l, dp), dp))/l
+                    cd(p) = cd(p) + (0, 1)*kz*e
+                    ca(p) = ca(p) + abs(kz)*e
+                end do
+            end do
+            do i = 1, l
+                do p = 1, l
+                    s%ops(n)%d(p, i) = cd(modulo(p - i, l)); s%ops(n)%a(p, i) = ca(modulo(p - i, l))
+                end do
+            end do
+            deallocate (cd, ca)
+        end do
+        s%endw = 0
+        do c = 1, s%nchain
+            if (s%ch_j(c) == 1) cycle
+            l = s%ch_n(c)*s%nz
+            width = int(l/8.0_dp)
+            do p = 0, l - 1
+                x = -1
+                if (p <= width) then
+                    x = real(p, dp)/width
+                else if (p >= l - width) then
+                    x = real(l - p, dp)/width
+                end if
+                if (x >= 0) s%endw(mod(p, s%nz) + 1, s%ch_i(p/s%nz + 1, c), s%ch_j(c)) = 1 - 2*x**2/(1 + x**4)
+            end do
+        end do
+    end subroutine init_chains
+
+    !> y = op x on every chain, op the operator d (kind 1) or a (kind 2).
+    subroutine gk_nl_chain_apply(s, kind, x, y)
+        type(gk_nl_t), intent(in) :: s
+        integer, intent(in) :: kind
+        complex(dp), intent(in) :: x(:, :, :, :, :)
+        complex(dp), intent(out) :: y(:, :, :, :, :)
+        integer :: c, j, n, p, q, kp, kq
+        complex(dp) :: m
+        y(:, :, :, 1, 1) = 0
+        !$omp parallel do schedule(dynamic) private(j, n, p, q, kp, kq, m)
+        do c = 1, s%nchain
+            j = s%ch_j(c); n = s%ch_n(c)
+            do p = 1, n*s%nz
+                kp = mod(p - 1, s%nz) + 1
+                associate (yp => y(:, :, kp, s%ch_i((p - 1)/s%nz + 1, c), j))
+                    yp = 0
+                    do q = 1, n*s%nz
+                        kq = mod(q - 1, s%nz) + 1
+                        if (kind == 1) then
+                            m = s%ops(n)%d(p, q)
+                        else
+                            m = s%ops(n)%a(p, q)
+                        end if
+                        yp = yp + m*x(:, :, kq, s%ch_i((q - 1)/s%nz + 1, c), j)
+                    end do
+                end associate
+            end do
+        end do
+        !$omp end parallel do
+    end subroutine gk_nl_chain_apply
 
     !> -Phi diag(damp) Phi^T Lambda for basis functions Phi at the nodes.
     pure function filter_matrix(ph, damp, lam) result(f)
@@ -289,6 +416,8 @@ contains
             end do
         end do
         !$omp end parallel do
+        if (s%linear .and. s%par_fourier) call gk_nl_chain_apply(s, 1, s%h, s%dzh)
+        if (s%linear .and. s%nu_v_kpar .and. s%nu_v > 0) call gk_nl_chain_apply(s, 2, q, s%akq)
         dq = 0
         if (s%linear) then
             !$omp parallel do collapse(2) schedule(dynamic) private(k)
@@ -305,6 +434,7 @@ contains
         dq(:, :, :, 1, 1) = 0
         ! The linear part of dG/dt is zero at the inflow point of a chain end
         ! (GK1's boundary); the E x B term acts there and keeps its invariants.
+        if (.not. s%par_fourier) then
         do j = 2, s%nky
             do i = 1, s%nkx
                 do a = 1, s%nv
@@ -313,6 +443,7 @@ contains
                 end do
             end do
         end do
+        end if
         if (s%nonlinear) then
             !$omp parallel do schedule(dynamic) private(b, k)
             do t = 1, s%nmu*s%nz
@@ -334,23 +465,34 @@ contains
         integer :: a, b, o
         do b = 1, s%nmu
             do a = 1, s%nv
-                do o = -2, 2
-                    f(o) = linked_h(s, a, b, k + o, i, j)
-                end do
-                if (s%v(a) > 0) then
-                    dhz = (f(-2) - 6*f(-1) + 3*f(0) + 2*f(1))/(6*s%dz)
+                if (s%par_fourier) then
+                    dhz = s%dzh(a, b, k, i, j)
                 else
-                    dhz = (-2*f(-1) - 3*f(0) + 6*f(1) - f(2))/(6*s%dz)
+                    do o = -2, 2
+                        f(o) = linked_h(s, a, b, k + o, i, j)
+                    end do
+                    if (s%v(a) > 0) then
+                        dhz = (f(-2) - 6*f(-1) + 3*f(0) + 2*f(1))/(6*s%dz)
+                    else
+                        dhz = (-2*f(-1) - 3*f(0) + 6*f(1) - f(2))/(6*s%dz)
+                    end if
                 end if
                 ot = -s%ky(j)*(s%fprim + s%tprim*(s%en(a, b, k) - 1.5_dp))
                 d(a, b) = -s%v(a)*s%gradpar*dhz &
                     + s%mu(b)*s%gradpar*s%dbdz(k)*dot_product(s%dv(a, :), s%h(:, b, k, i, j)) &
                     - (0, 1)*(s%cvd(k, i, j)*s%v(a)**2 + s%gbd(k, i, j)*s%mu(b)*s%bmag(k))*s%h(a, b, k, i, j) &
                     - (0, 1)*ot*s%j0(b, k, i, j)*s%sf(a, b, k)*s%phi(k, i, j) &
-                    - s%hyp(i, j)*q(a, b, k, i, j)
+                    - s%hyp(i, j)*q(a, b, k, i, j) &
+                    - s%damp_ends/s%dt_step*s%endw(k, i, j)*s%h(a, b, k, i, j)
             end do
         end do
-        if (s%nu_v > 0) d = d + matmul(s%hv, q(:, :, k, i, j))
+        if (s%nu_v > 0) then
+            if (s%nu_v_kpar) then
+                d = d + matmul(s%hvk, s%akq(:, :, k, i, j))
+            else
+                d = d + matmul(s%hv, q(:, :, k, i, j))
+            end if
+        end if
         if (s%nu_mu > 0) d = d + matmul(q(:, :, k, i, j), transpose(s%hmu))
         if (s%nu > 0) then
             call dougherty_apply(s%nu, s%v, s%yref, s%bmag(k)/s%bmin, s%kperp2(k, i, j), &
@@ -493,6 +635,7 @@ contains
         type(gk_nl_t), intent(inout) :: s
         real(dp), intent(in) :: dt
         integer :: i
+        s%dt_step = dt
         call gk_nl_rhs(s, s%q, s%k1)
         s%tmp = s%q + dt/2*s%k1
         call gk_nl_rhs(s, s%tmp, s%k2)
