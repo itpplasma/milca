@@ -336,7 +336,7 @@ target_sources(milca_classical PRIVATE src/classical/ocp.f90 src/classical/pair_
 target_sources(milca_continuum PRIVATE src/continuum/vlasov_response.f90 src/continuum/gk_slab.f90
     src/continuum/gk_slab_em.f90 src/continuum/gk_slab_pic.f90
     src/continuum/gk_slab_pic_metal.f90
-    src/continuum/gk_flux_tube.f90
+    src/continuum/gk_flux_tube.f90 src/continuum/gk_eik.f90
     src/continuum/ou_susceptibility.f90 src/continuum/kinetic_layer_cylinder.f90
     src/continuum/kinetic_layer_window.f90 src/continuum/kinetic_layer_delta.f90
     src/continuum/kinetic_layer_torque.f90 src/continuum/kinetic_layer_match.f90

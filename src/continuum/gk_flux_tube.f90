@@ -21,7 +21,7 @@ module milca_gk_flux_tube
     use fortnum_quadrature, only: gauss_hermite, gauss_gen_laguerre
     implicit none
     private
-    public :: gk_tube_t, gk_tube_frequency
+    public :: gk_tube_t, gk_tube_frequency, hermite_functions, hermite_function_derivative
     real(dp), parameter :: pi = 4*atan(1.0_dp)
 
     !> Coefficients on the uniform z grid z(1:nz) (periodic: z(nz) + dz is z(1)).
@@ -185,6 +185,19 @@ contains
         end function dzh
     end subroutine gk_tube_frequency
 
+    !> Orthonormal Hermite functions psi_0 .. psi_(n-1) at the nodes x.
+    function hermite_functions(x) result(phi)
+        real(dp), intent(in) :: x(:)
+        real(dp) :: phi(size(x), size(x))
+        integer :: k, n
+        n = size(x)
+        phi(:, 1) = pi**(-0.25_dp)*exp(-x**2/2)
+        if (n > 1) phi(:, 2) = sqrt(2.0_dp)*x*phi(:, 1)
+        do k = 2, n - 1
+            phi(:, k + 1) = sqrt(2.0_dp/k)*x*phi(:, k) - sqrt((k - 1.0_dp)/k)*phi(:, k - 1)
+        end do
+    end function hermite_functions
+
     !> d/dx at the Gauss-Hermite nodes x of the span of the Hermite functions
     !> psi_0 .. psi_(n-1): Phi S Phi^T Lambda, skew in the Lambda-weighted norm
     !> (Lambda = w exp(x^2), Phi^T Lambda Phi = 1 by Gauss quadrature).
@@ -196,11 +209,7 @@ contains
         n = size(x)
         call gauss_hermite(n, xx, wx)
         lam = wx*exp(x**2)
-        phi(:, 1) = pi**(-0.25_dp)*exp(-x**2/2)
-        if (n > 1) phi(:, 2) = sqrt(2.0_dp)*x*phi(:, 1)
-        do k = 2, n - 1
-            phi(:, k + 1) = sqrt(2.0_dp/k)*x*phi(:, k) - sqrt((k - 1.0_dp)/k)*phi(:, k - 1)
-        end do
+        phi = hermite_functions(x)
         sk = 0
         do k = 1, n - 1
             ! psi_k' = sqrt(k/2) psi_(k-1) - sqrt((k+1)/2) psi_(k+1), 0-based k
