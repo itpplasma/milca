@@ -22,7 +22,6 @@ module milca_wells_kinetic
     public :: wells_cell_t, wells_grid_t, wells_grid_build, wells_bounce_solve, &
         wells_onu_reference
     real(dp), parameter :: pi = 4*atan(1.0_dp)
-    real(dp), public :: end_sink = 1
     !> Near omnigeneity the binormal rate is alpha-independent at leading order
     !> (Calvo et al. 2017): with level_rate the advection uses its average
     !> over each level, which keeps it exactly skew.
@@ -332,7 +331,7 @@ contains
                 ! R_f (g_k + g_next)/2: skew up to the variation of R, so the
                 ! flux comes from the collisional resonant layers only. Chain
                 ! ends absorb (g = 0 outside).
-                if (c%next_p == 0 .or. c%next_m == 0) call add(k, k, -end_sink*abs(rate(k))*dl/2)
+                if (c%next_p == 0 .or. c%next_m == 0) call add(k, k, -abs(rate(k))*dl/2)
                 nb = c%next_p
                 if (nb > 0) then
                     rf = (rate(k) + rate(nb))/2
