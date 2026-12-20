@@ -154,7 +154,9 @@ The 40 surfaces of either case take 114 s on 24 threads of an M3 Ultra.
 
 Below 50 kHz the branches have the smallest `k_par`, and the two models
 differ by a few percent there. The difference does not shrink with the
-harmonic window and is open.
+harmonic window or with the pressure: the same deck with the pressure scaled
+to `beta = 4e-5` and `4e-7` gives a median of 2.0e-2 and 2.05e-2 below 50 kHz.
+It is open.
 
 ### Global modes
 
@@ -663,4 +665,5 @@ the values between those points are interpolated. The low-temperature factor of
 - **Fall-off above 500 keV.** Not removed by the full ideal-MHD mode. The next candidate is the fast-ion change of the mode in the non-perturbative codes.
 - **CAS3D-K at low temperature.** The factor of 1.6 at 52 keV.
 - **Independent label measurement.** The factor between F0(s) and F0(P_phi), measured in M3D-C1. Its default module `particle.f90` implements the first, and `particle_com.f90`, outside its default build, the second.
+- **Gap modes at beta = 4 %.** On the VMEC++ W7-X deck at 4 % (`ns = 99`), `m = -4..18`, `n = -1 + 5k`, `|k| <= 3`, the full-MHD continuum with `gamma = 0` has a gap between about 90 and 118 kHz for `rho = 0.2 .. 0.45`. The 16 global modes nearest 103 kHz are `(13, -11)` modes at `rho = 0.16 .. 0.20` that move by 1 to 3 kHz between core radii 0.05 and 0.1 and between 48 and 64 elements, so they are continuum modes next to the core, not a gap mode. With `gamma = 5/3` the slow continuum fills 60 to 160 kHz at every radius.
 - **E x B (sqrt(nu)) regime of (12g).** On the five-period surface of `wells_kinetic_limits` with `e = 1`, 64 alpha lines and 256 levels, `F` falls by 2.96 from `nu = 1e-2` to `1e-3` (sqrt(10) = 3.16), but rises again below `nu = 1e-4`, because absorbing chain ends carry a flux independent of `nu`. Of the 412 ends among 11728 cells (64 levels), 187 are wells that merge along alpha with a neighbour (the one-to-one chains cannot merge), 148 continue into wells longer than two periods, which (12g) counts as passing, 65 continue into passing particles and 12 into short free wells. The fix needs alpha links that merge and split with flux-conserving rates, and the long (toroidally trapped) wells as cells.
