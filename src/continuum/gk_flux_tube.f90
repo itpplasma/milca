@@ -34,7 +34,8 @@ module milca_gk_flux_tube
     use milca_gk_dougherty, only: dougherty_v_matrix, dougherty_y_derivative, dougherty_apply
     implicit none
     private
-    public :: gk_tube_t, gk_tube_frequency, gk_tube_eigen, hermite_functions, hermite_function_derivative
+    public :: gk_tube_t, gk_tube_frequency, gk_tube_eigen, hermite_functions, hermite_function_derivative, &
+        upwind_weights
     real(dp), parameter :: pi = 4*atan(1.0_dp)
 
     !> Coefficients on the uniform z grid z(1:nz) (periodic: z(nz) + dz is z(1)).
@@ -293,7 +294,7 @@ contains
         do c = 1, o%nz
             do b = 1, o%nmu
                 do a = 1, o%nv
-                    dhz = dzh(p, o, h(a, b, :), c, o%v(a))
+                    dhz = upwind_dz(h(a, b, :), c, o%v(a), o%dz, p%periodic)
                     dg(a, b, c) = -o%v(a)*p%gradpar*dhz &
                         + o%mu(b)*p%gradpar*p%dbdz(c)*dot_product(o%dv(a, :), h(:, b, c)) &
                         - (0, 1)*o%od(a, b, c)*h(a, b, c) &
@@ -316,31 +317,39 @@ contains
         end if
     end subroutine tube_stream
 
-    !> dH/dz at c along the line hz, third-order upwind for speed sv.
-    complex(dp) function dzh(p, o, hz, c, sv) result(d)
-        type(gk_tube_t), intent(in) :: p
-        type(tube_op_t), intent(in) :: o
+    !> dH/dz at c along the line hz of spacing dz for speed sv, with h = 0
+    !> beyond the ends unless periodic.
+    pure complex(dp) function upwind_dz(hz, c, sv, dz, periodic) result(d)
         complex(dp), intent(in) :: hz(:)
         integer, intent(in) :: c
-        real(dp), intent(in) :: sv
-        complex(dp) :: f(-2:2)
+        real(dp), intent(in) :: sv, dz
+        logical, intent(in) :: periodic
+        real(dp) :: w(-2:2)
         integer :: k, nz
-        nz = o%nz
+        nz = size(hz)
+        w = upwind_weights(sv)
+        d = 0
         do k = -2, 2
-            if (p%periodic) then
-                f(k) = hz(modulo(c + k - 1, nz) + 1)
-            else if (c + k < 1 .or. c + k > nz) then
-                f(k) = 0
-            else
-                f(k) = hz(c + k)
+            if (periodic) then
+                d = d + w(k)*hz(modulo(c + k - 1, nz) + 1)
+            else if (c + k >= 1 .and. c + k <= nz) then
+                d = d + w(k)*hz(c + k)
             end if
         end do
+        d = d/dz
+    end function upwind_dz
+
+    !> dz d/dz of the third-order upwind difference for speed sv, as weights
+    !> of the points at offsets -2 .. 2.
+    pure function upwind_weights(sv) result(w)
+        real(dp), intent(in) :: sv
+        real(dp) :: w(-2:2)
         if (sv > 0) then
-            d = (f(-2) - 6*f(-1) + 3*f(0) + 2*f(1))/(6*o%dz)
+            w = [1, -6, 3, 2, 0]/6.0_dp
         else
-            d = (-2*f(-1) - 3*f(0) + 6*f(1) - f(2))/(6*o%dz)
+            w = [0, -2, -3, 6, -1]/6.0_dp
         end if
-    end function dzh
+    end function upwind_weights
 
     !> Band LU of L - sigma for every mu node (index a + nv (c - 1), half
     !> bandwidth 2 nv from the upwind stencil, all of it when periodic) and LU of

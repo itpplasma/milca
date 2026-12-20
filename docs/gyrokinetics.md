@@ -305,7 +305,8 @@ Krylov-Schur iterates on `(A - sigma)^-1`, applied exactly by the band LU of
 `sigma = -i (OMEGA + i GAMMA)` with residuals `|A x - lambda x|` of the true
 operator below 1e-10 of its norm. The band entries are probed from `L`
 itself, and a solve check refuses a factor that misses one. Collisions
-couple the `mu` nodes and are not yet supported. CTest `gk_tube_eigen`:
+couple the `mu` nodes, and their eigenvalues come from the Laguerre moments
+below. CTest `gk_tube_eigen`:
 
 | case | eigenvalue against | relative difference |
 |---|---|---|
@@ -317,6 +318,94 @@ couple the `mu` nodes and are not yet supported. CTest `gk_tube_eigen`:
 On the 193-point Cyclone tube above at `n_v = 96`, `n_mu = 48` the leading
 eigenvalue is `0.216532 + 0.125235 i`, equal to the initial-value result in
 all six digits, in 3 min on 28 cores of an M3 Ultra.
+
+**Laguerre moments with collisions.** `gk_tube_moment_eigen`
+([gk_tube_moments.f90](../src/continuum/gk_tube_moments.f90); application
+mode `meig`) expands `mu` as GX does, in Laguerre functions
+`phi_l(y) = L_l(y) exp(-y/2)` of the local `y = mu B(z)`, and keeps `v_par`
+on the `n_v` Gauss-Hermite nodes, the span of the Hermite functions
+`psi_m`, `m < n_v`:
+
+```
+Q(v, mu, z) = sum_(l < n_l) q_l(v, z) phi_l(mu B(z)).                                  (7)
+```
+
+The local basis makes the Maxwellian `phi_0` at every `z`, the Dougherty
+operator diagonal and its conservation exact at every `B`. The fixed basis
+of the nodes in `mu B_min` would keep `d/dz` free of basis terms but couple
+neighbouring `l` in the collisions through `B/B_min`. With (7):
+
+```
+d/dz phi_l(mu B)|_mu = (B'/B) y phi_l'(y),                                              (8)
+y phi_l' = ((l + 1) phi_(l+1) - phi_l - l phi_(l-1))/2              = (Y q)_l,         (9)
+y phi_l  = -(l + 1) phi_(l+1) + (2 l + 1) phi_l - l phi_(l-1)       = (J q)_l,         (10)
+mu B' dQ/dv_par = (B'/B) J dq/dv_par,                                                   (11)
+J0(sqrt(2 b y)) exp(-y/2) = sum_l J_l phi_l,  J_l = exp(-b/2) (b/2)^l/l!,               (12)
+sqrt(2 y) J1(sqrt(2 b y)) exp(-y/2) = sum_l K_l phi_l,  K_l = sqrt(b) (J_l - J_(l-1)),  (13)
+```
+
+with `b = k_perp^2 rho^2`, (12) from the generating function DLMF 18.12.14
+and (13) from `d/db` of it. The gyrokinetic equation of GK1 becomes, for
+`h = g + J0 sqrt(F_M) phi`, `q_h = q_g + e^(-v^2/4) J_l phi`,
+
+```
+dq_g/dt = -v gradpar (dq_h/dz + (B'/B) Y q_h) + gradpar (B'/B) J dq_h/dv_par
+          - i (cv v^2 q_h + gb J q_h) - i e^(-v^2/4) [(omega_n + omega_t (v^2/2 - 3/2)) J_l
+          + omega_t (J J)_l] phi + C(q_h),                                              (14)
+(1 + tau_ie - sum_(l < n_l) J_l^2) phi = sum_a wq_a sum_l J_l q_g(v_a, l),              (15)
+C(q) = nu [-(m + 2 l + b) q + e^(-v^2/4) (T E_l + u_par v J_l + u_perp K_l)],           (16)
+E_l = (v^2 - 1) J_l + 2 (-l J_(l-1) + 2 l J_l - (l + 1) J_(l+1)),                       (17)
+```
+
+with `m` the Hermite index (`-m` is the nodal matrix of the `v_par` part),
+`wq_a = w_a e^(x_a^2/2)/sqrt(pi)` from the Gauss-Hermite weights `w_a` at
+`x_a = v_a/sqrt 2`, and `u_par`, `u_perp`, `T = <E|q>/3` the sums
+`sum_a wq_a sum_l (v J_l, K_l, E_l) q(v_a, l)`. Streaming, mirror force and
+drift couple neighbouring `l`, the upwind `d/dz` points two apart, and the
+`n_v` nodes of one `(l, z)` are coupled by `dq/dv_par` and `-m`. With the
+index `a + n_v (l + n_l (c - 1))`, `L - sigma` is one band matrix of
+half-width `2 n_v n_l` with the conserving rank-3 terms inside the band, and
+the field is the rank-`n_z` Woodbury correction of `gk_tube_eigen`.
+FortNum's blocked band LU factors it with one GEMM per panel of 128 columns.
+
+CTest `gk_tube_moments`: density, momentum and energy of (16) without FLR
+vanish to 5e-16; the slab of `gk_tube_eigen` gives the GK0 root to 2.3e-3
+(upwind `z`) and the `mu`-node eigenvalue to 1.1e-10; on `cbc32` with
+`nu = 0.01` the eigenvalue at `n_l = 24` is 2.2e-5 from the nodal initial
+value. A sign flip of the `Y` term, a dropped `omega_t J` drive term, the
+`u_perp` term dropped, half the `y` part of `E_l` or `-l` for `-2 l` move
+`gamma` by 3.5e-3 to 1.7.
+
+The nodal form differentiates in `z` at fixed `mu`, the moments at fixed
+`mu B`, with the same third-order upwind stencil. Cyclone, `k_y rho = 0.3`,
+`nu = 0.01`, `n_v = 12`, `n_l = n_mu = 32`, every 8th, 4th and 2nd point of
+the 512-per-`2 pi` GX geometry:
+
+| points in `[-3 pi, 3 pi]` | moments `gamma` | nodal initial value `gamma` | relative difference |
+|---|---|---|---|
+| 97 | 0.126484931 | 0.126479104 | 4.6e-5 |
+| 193 | 0.126493936 | 0.126493194 | 5.9e-6 |
+| 385 | 0.126494963 | 0.126494871 | 7.3e-7 |
+
+The difference falls with order 2.97 and 3.01. At GX's comparison
+resolution (193 points, `n_v = 48`) the moments give `gamma` 0.125488320
+and 0.125499448 at `n_l` = 16 and 24, against 0.125498843 of the nodal
+initial value at `n_mu = 48`, 4.8e-6 apart as at `n_v = 12`. With
+collisions `n_l` converges geometrically (`n_v = 12`, 97 points: `gamma`
+changes by 8.0e-5, 9.7e-6 and 1.0e-7 from `n_l` = 12 to 16, 16 to 24 and
+24 to 32).
+Without collisions both `mu` forms converge slowly, because the drift
+resonance is not smoothed (`n_v = 12`, 193 points):
+
+| `n_l` or `n_mu` | 16 | 24 | 32 | 48 | 64 | 128 |
+|---|---|---|---|---|---|---|
+| moments `gamma` | 0.1277794 | 0.1277153 | 0.1275748 | 0.1275884 | 0.1275860 | |
+| `mu` nodes `gamma` | 0.1283497 | 0.1277370 | 0.1275366 | 0.1275841 | 0.1275849 | 0.1275849 |
+
+At `n_l = 64` the moments are 9e-6 from the converged nodal value, the size
+of the `z` difference at 193 points. Wall time of one shift on 16 threads of
+an M3 Ultra (factor, capacitance and Krylov-Schur), 193 points: 16 s at
+`n_v = 12`, `n_l = 32`; 99 s and 225 s at `n_v = 48`, `n_l` = 16 and 24.
 
 **GK2 status.** The nonlinear electrostatic flux tube with Boltzmann
 electrons ([gk_tube_nonlinear.f90](../src/continuum/gk_tube_nonlinear.f90),
