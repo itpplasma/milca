@@ -23,6 +23,10 @@ module milca_wells_kinetic
         wells_onu_reference
     real(dp), parameter :: pi = 4*atan(1.0_dp)
     real(dp), public :: end_sink = 1
+    !> Near omnigeneity the binormal rate is alpha-independent at leading order
+    !> (Calvo et al. 2017): with level_rate the advection uses its average
+    !> over each level, which keeps it exactly skew.
+    logical, public :: level_rate = .false.
 
     !> One well at one level: its centre phi_c, the integrals d, b, tau,
     !> I and the closed-form H = int_lambda^bottom d dlambda'.
@@ -61,7 +65,10 @@ contains
         type(well_t), allocatable :: wells(:)
         type(boozer_frame_t) :: fr
         real(dp) :: q, bmin, bmax, span, phi0, lo, hi, b
-        integer :: i, j, k, n, nper, cap, j2, na
+        integer :: i, j, k, n, nper, cap, j2, na, nprev
+        integer, allocatable :: owner(:), prev_cell(:)
+        real(dp), allocatable :: prev_a(:), prev_b(:)
+        logical :: inside
         status = 1
         if (n_alpha < 3 .or. n_lambda < 2 .or. surf%iota == 0) return
         q = 1/surf%iota
@@ -97,10 +104,11 @@ contains
         if (minval(grid%weight) < 1e-3_dp*pi/na) return
         grid%dlambda = (grid%lambda_max - grid%lambda_c)/n_lambda
         grid%lambda = [(grid%lambda_c + (j - 0.5_dp)*grid%dlambda(1), j=1, n_lambda)]
-        ! A well inside a well of the level above joins its tree; a well
-        ! without one starts a tree, with g = 0 above it as for passing
-        ! particles, and belongs to this line if its centre lies in the cut
-        ! period. Five periods of line hold the trees.
+        ! A well inside a well of the level above joins that well's tree, or
+        ! is left to the segment that owns it; a well without one starts a
+        ! tree, with g = 0 above it as for passing particles, and belongs to
+        ! this segment if its centre lies in the cut period. Five periods of
+        ! line hold the trees.
         span = abs(grid%period*surf%iota)
         cap = 64
         allocate (tmp(cap), grid%first(na, n_lambda + 1))
@@ -108,23 +116,30 @@ contains
         do i = 1, na
             phi0 = phi_cut - q*grid%alpha(i)
             lo = grid%alpha(i) - 2*span; hi = grid%alpha(i) + 3*span
+            nprev = 0
             do j = 1, n_lambda
                 grid%first(i, j) = n + 1
                 call orbit_wells_find(surf, phi0, grid%lambda(j), lo, hi, 512, wells)
+                allocate (owner(size(wells)))
+                owner = 0
                 do k = 1, size(wells)
                     c = wells_cell_t()
                     c%phi_c = phi0 + q*(wells(k)%theta_a + wells(k)%theta_b)/2
-                    if (j == 1) then
-                        if (c%phi_c < phi_cut .or. c%phi_c >= phi_cut + grid%period) cycle
-                    else
-                        c%parent = 0
-                        do j2 = grid%first(i, j - 1), grid%first(i, j) - 1
-                            if (wells(k)%theta_a >= tmp(j2)%theta_a - 1e-12_dp .and. &
-                                wells(k)%theta_b <= tmp(j2)%theta_b + 1e-12_dp) c%parent = j2
-                        end do
-                        if (c%parent == 0 .and. (c%phi_c < phi_cut .or. &
-                            c%phi_c >= phi_cut + grid%period)) cycle
-                    end if
+                    ! Wells longer than two periods count as passing: every
+                    ! well kept is then seen whole from the segment of its
+                    ! children, so all segments agree on the trees.
+                    if (abs(q)*(wells(k)%theta_b - wells(k)%theta_a) > 2*grid%period) cycle
+                    ! the well above that contains this one decides the tree
+                    inside = .false.
+                    do j2 = 1, nprev
+                        if (wells(k)%theta_a >= prev_a(j2) - 1e-12_dp .and. &
+                            wells(k)%theta_b <= prev_b(j2) + 1e-12_dp) then
+                            inside = .true.; c%parent = prev_cell(j2)
+                        end if
+                    end do
+                    if (inside .and. c%parent == 0) cycle
+                    if (.not. inside .and. (c%phi_c < phi_cut .or. &
+                        c%phi_c >= phi_cut + grid%period)) cycle
                     call orbit_well_integrals(surf, phi0, grid%lambda(j), n_gauss, wells(k))
                     c%line = i; c%level = j
                     c%theta_a = wells(k)%theta_a; c%theta_b = wells(k)%theta_b
@@ -138,78 +153,92 @@ contains
                         tmp = [tmp, [(wells_cell_t(), j2=1, cap - size(tmp))]]
                     end if
                     tmp(n) = c
+                    owner(k) = n
                 end do
+                ! every well of this level, also those of other trees, for the
+                ! containment test of the next level
+                prev_a = pack(wells%theta_a, abs(q)*(wells%theta_b - wells%theta_a) <= 2*grid%period)
+                prev_b = pack(wells%theta_b, abs(q)*(wells%theta_b - wells%theta_a) <= 2*grid%period)
+                prev_cell = pack(owner, abs(q)*(wells%theta_b - wells%theta_a) <= 2*grid%period)
+                nprev = size(prev_a)
+                deallocate (owner)
             end do
             grid%first(i, n_lambda + 1) = n + 1
         end do
         grid%cell = tmp(1:n)
-        call family_chains(grid, surf%iota)
+        call family_chains(grid)
         status = 0
     end subroutine wells_grid_build
 
-    !> Each well is the point (theta_c, phi_c) of its centre, reduced to one
-    !> period. At fixed level the wells of a family lie on a curve along which
-    !> alpha = theta - iota (phi - phi_cut) changes. The continuation towards
-    !> +alpha is the nearest well with an alpha step of at most three mean
-    !> line spacings, whatever the direction of the curve on the torus.
-    subroutine family_chains(grid, iota)
+    !> Continuation of every well towards +alpha. The lines are consecutive
+    !> period segments of one field line, so the alpha neighbour of segment i
+    !> is the next segment in sorted alpha, and a well that crosses the cut
+    !> continues in that segment's neighbours along the line, at phi -/+ P.
+    !> Each physical well is a candidate exactly once; sources and candidates
+    !> pair in order of position along the line, one to one.
+    subroutine family_chains(grid)
         type(wells_grid_t), intent(inout) :: grid
-        real(dp), intent(in) :: iota
-        real(dp), allocatable :: th(:), ph(:)
-        real(dp) :: dth, dph, dal, dist, bp, bm, step
-        real(dp), allocatable :: pdist(:)
-        integer, allocatable :: pred(:)
-        integer :: j, k, m
-        integer, allocatable :: idx(:)
-        step = 2*pi/grid%n_alpha
-        do j = 1, grid%n_lambda
-            idx = pack([(k, k=1, size(grid%cell))], grid%cell%level == j)
-            if (size(idx) < 2) cycle
-            allocate (th(size(idx)), ph(size(idx)))
-            do k = 1, size(idx)
-                associate (c => grid%cell(idx(k)))
-                    ph(k) = c%phi_c
-                    th(k) = grid%alpha(c%line) + iota*(c%phi_c - grid%phi_cut)
-                end associate
-            end do
-            do k = 1, size(idx)
-                bp = huge(1.0_dp); bm = huge(1.0_dp)
-                do m = 1, size(idx)
-                    if (m == k) cycle
-                    dph = ph(m) - ph(k)
-                    dph = dph - grid%period*nint(dph/grid%period)
-                    dth = th(m) - th(k)
-                    dth = dth - 2*pi*nint(dth/(2*pi))
-                    dal = dth - iota*dph
-                    dist = dth**2 + dph**2
-                    if (dal > 0 .and. dal < 3*step .and. dist < bp) then
-                        bp = dist; grid%cell(idx(k))%next_p = idx(m); grid%cell(idx(k))%da_p = dal
-                    else if (dal < 0 .and. dal > -3*step .and. dist < bm) then
-                        bm = dist; grid%cell(idx(k))%next_m = idx(m); grid%cell(idx(k))%da_m = -dal
-                    end if
+        integer, allocatable :: order(:), cline(:), cand(:), src(:)
+        real(dp), allocatable :: cphi(:), pc(:)
+        integer :: na, n, p, i, s, j, k, m, sh, q
+        real(dp) :: gap, tol, d
+        na = grid%n_alpha
+        n = size(grid%cell)
+        ! canonical representation: the segment whose period holds the centre
+        allocate (cline(n), cphi(n))
+        do k = 1, n
+            m = floor((grid%cell(k)%phi_c - grid%phi_cut)/grid%period)
+            cline(k) = grid%cell(k)%line + m
+            cphi(k) = grid%cell(k)%phi_c - m*grid%period
+        end do
+        order = sort_index(grid%alpha)
+        tol = grid%period/2
+        do p = 1, na
+            i = order(p)
+            s = order(modulo(p, na) + 1)
+            gap = modulo(grid%alpha(s) - grid%alpha(i), 2*pi)
+            do j = 1, grid%n_lambda
+                src = pack([(k, k=1, n)], cline == i .and. grid%cell%level == j)
+                if (size(src) == 0) cycle
+                allocate (cand(0), pc(0))
+                do sh = -1, 1
+                    do k = 1, n
+                        if (cline(k) == s + sh .and. grid%cell(k)%level == j) then
+                            cand = [cand, k]; pc = [pc, cphi(k) + sh*grid%period]
+                        end if
+                    end do
                 end do
+                do k = 1, size(src)
+                    m = 0; d = tol
+                    do q = 1, size(cand)
+                        if (grid%cell(cand(q))%next_m /= 0) cycle
+                        if (abs(pc(q) - cphi(src(k))) < d) then
+                            d = abs(pc(q) - cphi(src(k))); m = q
+                        end if
+                    end do
+                    if (m == 0) cycle
+                    grid%cell(src(k))%next_p = cand(m); grid%cell(src(k))%da_p = gap
+                    grid%cell(cand(m))%next_m = src(k); grid%cell(cand(m))%da_m = gap
+                end do
+                deallocate (cand, pc)
             end do
-            deallocate (th, ph)
-        end do
-        ! One predecessor per well: the nearest keeps its link. The backward
-        ! links are the inverse of the forward ones.
-        allocate (pred(size(grid%cell)), pdist(size(grid%cell)))
-        pred = 0; pdist = huge(1.0_dp)
-        do k = 1, size(grid%cell)
-            m = grid%cell(k)%next_p
-            if (m == 0) cycle
-            if (grid%cell(k)%da_p < pdist(m)) then
-                if (pred(m) > 0) grid%cell(pred(m))%next_p = 0
-                pred(m) = k; pdist(m) = grid%cell(k)%da_p
-            else
-                grid%cell(k)%next_p = 0
-            end if
-        end do
-        do k = 1, size(grid%cell)
-            grid%cell(k)%next_m = pred(k)
-            if (pred(k) > 0) grid%cell(k)%da_m = grid%cell(pred(k))%da_p
         end do
     end subroutine family_chains
+
+    !> Indices that sort x ascending (insertion sort, n small).
+    function sort_index(x) result(idx)
+        real(dp), intent(in) :: x(:)
+        integer :: idx(size(x)), i, j, t
+        idx = [(i, i=1, size(x))]
+        do i = 2, size(x)
+            t = idx(i); j = i - 1
+            do while (j >= 1)
+                if (x(idx(j)) <= x(t)) exit
+                idx(j + 1) = idx(j); j = j - 1
+            end do
+            idx(j + 1) = t
+        end do
+    end function sort_index
 
     !> I = int B^-1 sqrt(w) dl and H = -(4 (G + iota I)/(3 psi')) int dphi
     !> k sqrt(w) (4 - lambda B)/B^3, w = 1 - lambda B, in the units of d.
@@ -255,7 +284,7 @@ contains
         type(fortsparse_status_t) :: st
         integer, allocatable :: rows(:), cols(:)
         real(dp), allocatable :: vals(:), rhs(:), x(:)
-        real(dp), allocatable :: wa(:), rate(:)
+        real(dp), allocatable :: wa(:), rate(:), rsum(:), wsum(:)
         real(dp) :: dl, face, rf
         integer :: n, k, nt, nb
         status = 1; flux = 0
@@ -272,6 +301,17 @@ contains
                 if (magnetic) rate(k) = rate(k) + c%b
             end associate
         end do
+        if (level_rate) then
+            allocate (rsum(grid%n_lambda), wsum(grid%n_lambda))
+            rsum = 0; wsum = 0
+            do k = 1, n
+                rsum(grid%cell(k)%level) = rsum(grid%cell(k)%level) + wa(k)*rate(k)
+                wsum(grid%cell(k)%level) = wsum(grid%cell(k)%level) + wa(k)
+            end do
+            do k = 1, n
+                rate(k) = rsum(grid%cell(k)%level)/wsum(grid%cell(k)%level)
+            end do
+        end if
         do k = 1, n
             associate (c => grid%cell(k))
                 dl = grid%dlambda(c%level)

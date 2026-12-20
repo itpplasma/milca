@@ -6,7 +6,7 @@
 program test_wells_kinetic
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_boozer_file, only: boozer_surface_t
-    use milca_wells_kinetic, only: end_sink, wells_grid_t, wells_grid_build, wells_bounce_solve, &
+    use milca_wells_kinetic, only: end_sink, level_rate, wells_grid_t, wells_grid_build, wells_bounce_solve, &
         wells_onu_reference
     implicit none
     real(dp), parameter :: b0 = 2, nu = 1e3_dp
@@ -15,8 +15,10 @@ program test_wells_kinetic
     real(dp) :: f, ref, dev(2)
     integer :: st, k, nl
     if (command_argument_count() > 0) then
-        end_sink = 0
-        call resonance(1e-3_dp, 128, 128, 0.0_dp, [1e-2_dp])
+        level_rate = .true.
+        call resonance(1e-3_dp, 256, 256, 0.0_dp, [1e-4_dp, 3e-5_dp, 1e-5_dp, 3e-6_dp])
+        call resonance(1e-3_dp, 512, 256, 0.0_dp, [1e-4_dp, 3e-5_dp, 1e-5_dp, 3e-6_dp])
+
 
 
         stop
@@ -95,6 +97,11 @@ contains
                     if (gr%cell(q3)%next_p == 0) hist(gr%cell(q3)%level) = hist(gr%cell(q3)%level) + 1
                 end do
                 print '(a, 32i4)', 'ends by level (first 32)', hist(1:min(32, nl))
+                do q3 = 1, size(gr%cell)
+                    if (gr%cell(q3)%level == 50 .and. gr%cell(q3)%next_p == 0) print '(a, i5, 4f10.4)', &
+                        'END line, alpha, phi_c, theta_a, theta_b', gr%cell(q3)%line, gr%alpha(gr%cell(q3)%line), &
+                        gr%cell(q3)%phi_c, gr%cell(q3)%theta_a, gr%cell(q3)%theta_b
+                end do
                 print '(a, 32i4)', 'ends by level (last 32) ', hist(max(1, nl - 31):nl)
             end block
             print '(a, 6i8)', 'chain in-degree 0,1,2+, no successor, no predecessor link, cells', &
