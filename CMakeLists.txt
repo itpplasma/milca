@@ -1361,6 +1361,8 @@ target_link_libraries(test_alfven_global PRIVATE milca)
 add_test(NAME alfven_global_modes COMMAND test_alfven_global
     ${libneo_SOURCE_DIR}/python/tests/circ.bc)
 milca_test_labels(alfven_global_modes fast CLASSES mhd TARGETS test_alfven_global)
+add_executable(gk_tube_eik app/gk_tube_eik.f90)
+target_link_libraries(gk_tube_eik PRIVATE milca)
 add_executable(island_heat app/island_heat.f90)
 target_link_libraries(island_heat PRIVATE milca)
 add_executable(alfven_global app/alfven_global.f90)
