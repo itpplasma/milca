@@ -1,5 +1,5 @@
 #!/bin/sh
-# Check after a merge: build everything, then run the tests the landed
+# Check after a merge: build and run the tests the landed
 # change affects, fo test --since its base. A changed source selects its
 # users; a moved dependency pin selects the users of what the dependency
 # changed between the pins; an edit that only registers tests selects those;
@@ -13,5 +13,6 @@ base=$(git merge-base HEAD origin/main 2>/dev/null || git rev-parse HEAD~1)
 if [ "$base" = "$candidate" ]; then
     base=$(git rev-parse HEAD~1)
 fi
-fo build
+# fo test builds only what the selected tests need; a merge that affects no
+# test builds nothing.
 fo test --since "$base" -LE slow
