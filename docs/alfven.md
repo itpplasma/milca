@@ -308,11 +308,15 @@ exactly one segment, and a well crossing the cut continues in the
 neighbouring segment. Finite volumes in `lambda` follow the well tree and
 conserve the collisional flux where wells merge. Wells longer than two
 periods count as passing, so every segment sees the same trees. Along each
-well family the advection is a centred finite volume between the wells of
+well family the advection is a centred difference between the wells of
 alpha-adjacent segments, matched one to one by position along the line.
-Off resonance it carries no flux; near omnigeneity the rate `R` is
-averaged over each level, as `omega_alpha` is alpha-independent there at
-leading order [10].
+Where two wells merge along alpha, both link to the merged well with the
+rate of the smaller one. The centred differences of the advective term are
+exactly skew, so the flux is a sum of squares from collisions and the
+chain ends, which absorb where the drift leaves them and are free where it
+enters (upwind). Off resonance it carries no flux; near omnigeneity the
+rate `R` is averaged over each level, as `omega_alpha` is alpha-independent
+there at leading order [10].
 
 | check | case | result |
 |---|---|---|
@@ -666,4 +670,4 @@ the values between those points are interpolated. The low-temperature factor of
 - **CAS3D-K at low temperature.** The factor of 1.6 at 52 keV.
 - **Independent label measurement.** The factor between F0(s) and F0(P_phi), measured in M3D-C1. Its default module `particle.f90` implements the first, and `particle_com.f90`, outside its default build, the second.
 - **Gap modes at beta = 4 %.** On the VMEC++ W7-X deck at 4 % (`ns = 99`), `m = -4..18`, `n = -1 + 5k`, `|k| <= 3`, the full-MHD continuum with `gamma = 0` has a gap between about 90 and 118 kHz for `rho = 0.2 .. 0.45`. The 16 global modes nearest 103 kHz are `(13, -11)` modes at `rho = 0.16 .. 0.20` that move by 1 to 3 kHz between core radii 0.05 and 0.1 and between 48 and 64 elements, so they are continuum modes next to the core, not a gap mode. With `gamma = 5/3` the slow continuum fills 60 to 160 kHz at every radius.
-- **E x B (sqrt(nu)) regime of (12g).** On the five-period surface of `wells_kinetic_limits` with `e = 1`, 64 alpha lines and 256 levels, `F` falls by 2.96 from `nu = 1e-2` to `1e-3` (sqrt(10) = 3.16), but rises again below `nu = 1e-4`, because absorbing chain ends carry a flux independent of `nu`. Of the 412 ends among 11728 cells (64 levels), 187 are wells that merge along alpha with a neighbour (the one-to-one chains cannot merge), 148 continue into wells longer than two periods, which (12g) counts as passing, 65 continue into passing particles and 12 into short free wells. The fix needs alpha links that merge and split with flux-conserving rates, and the long (toroidally trapped) wells as cells.
+- **E x B (sqrt(nu)) regime of (12g).** On the five-period surface of `wells_kinetic_limits` with `e = 1` and 64 alpha lines, `F` falls from 1.83e-3 at `nu = 1e-2` to 7.27e-4 at `1e-3` and rises to 7.88e-4 at `1e-4` and 2.32e-3 at `1e-5`. The flux at small `nu` comes from the chain ends, where wells open into wells longer than two periods (counted as passing) or into passing particles. The sqrt(nu) coefficient needs these transitions between helically and toroidally trapped particles and a reference.
