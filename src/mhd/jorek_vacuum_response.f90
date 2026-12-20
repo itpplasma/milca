@@ -495,7 +495,10 @@ contains
     subroutine jorek_response_write(path, n_bnd, i_tor, ee, status, comment, n_w)
         ! starwall-response.dat, file_version 6, without coils. The file holds
         ! ee/(2 pi). n_w > 0 adds that many wall modes without coupling
-        ! (yy = 1, ye = ey = 0, s_ww = s_ww_inv = 1).
+        ! (yy = 1, ye = ey = 0, s_ww = s_ww_inv = 1) and one wall potential at
+        ! the origin. JOREK's MPI reader rejects n_w = 0 (zero-size subarray)
+        ! and its potential reconstruction writes element npot_w, so a run
+        ! needs n_w >= the number of MPI tasks and npot_w >= 1.
         character(len=*), intent(in) :: path
         integer, intent(in) :: n_bnd, i_tor(:)
         real(dp), intent(in) :: ee(:, :)
@@ -520,7 +523,7 @@ contains
         call intparam('nv', 0)
         call intparam('n_points', 0)
         call intparam('ncoil', 0)
-        call intparam('npot_w', 0)
+        call intparam('npot_w', min(nw, 1))
         call intparam('n_w', nw)
         call intparam('ntri_w', 0)
         call intparam('iwall', 0)
@@ -565,7 +568,8 @@ contains
         write (u) eye
         call header('s_ww_inv', 2, 'float', nw, nw)
         write (u) eye
-        call header('xyzpot_w', 2, 'float', 0, 3)
+        call header('xyzpot_w', 2, 'float', min(nw, 1), 3)
+        write (u) [(0.0_dp, i=1, 3*min(nw, 1))]
         call header('jpot_w', 2, 'int', 0, 3)
         call header('phi0_w', 2, 'float', 0, 3)
         close (u)

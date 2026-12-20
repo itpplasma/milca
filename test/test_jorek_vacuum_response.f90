@@ -464,7 +464,7 @@ contains
         integer, intent(in) :: n_bnd, nw_expected
         real(dp), allocatable, intent(out) :: ee(:, :)
         character(len=512) :: comment
-        integer :: i42, nd, n_w, n_tor, mx, ncoil, version, i, last
+        integer :: i42, nd, n_w, n_tor, mx, ncoil, version, i, last, npot
         integer, allocatable :: itor(:)
         real(dp) :: r42
         open (newunit=u, file=path, access='stream', form='unformatted', &
@@ -478,7 +478,8 @@ contains
         i = intparam('nv')
         i = intparam('n_points')
         ncoil = intparam('ncoil')
-        i = intparam('npot_w')
+        npot = intparam('npot_w')
+        call check(npot == min(nw_expected, 1), 'npot_w >= 1 with wall modes')
         n_w = intparam('n_w')
         call check(n_w == nw_expected, 'n_w')
         i = intparam('ntri_w')
@@ -516,7 +517,7 @@ contains
         ee = ee*2*pi
         call array('s_ww', 'float', n_w, n_w)
         call array('s_ww_inv', 'float', n_w, n_w)
-        call array('xyzpot_w', 'float', 0, 3)
+        call array('xyzpot_w', 'float', npot, 3)
         call array('jpot_w', 'int', 0, 3)
         call array('phi0_w', 'float', 0, 3)
         inquire (unit=u, pos=last)
