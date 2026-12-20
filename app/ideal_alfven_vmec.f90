@@ -32,7 +32,7 @@
 !! density D^rho (aligned: B^2 D^rho) with their shares, the radius of the
 !! peak of the first and the radius of the largest tangential unknowns.
 program ideal_alfven_vmec
-    use, intrinsic :: iso_fortran_env, only: dp => real64
+    use, intrinsic :: iso_fortran_env, only: dp => real64, error_unit
     use fortsparse, only: csc_z_t, fortsparse_status_t, FORTSPARSE_OK, csc_matvec
     use fortnum_eigen, only: eigen_options_t, EIGEN_OK, EIGEN_NEAREST
     use fortfem_bspline_feec, only: evaluate_bspline_basis
@@ -152,12 +152,16 @@ program ideal_alfven_vmec
     options%max_restarts = 200
     options%which = EIGEN_NEAREST
     call s0_solve(pencil, start, 1e-10_dp, options, omega2, vectors, residuals, report)
-    if (report%status /= EIGEN_OK) error stop 'eigensolver'
+    ! Unconverged pairs with a finite residual are still printed; that column
+    ! shows their quality.
+    if (report%status /= EIGEN_OK) write (error_unit, '(a, i0, 2a)') &
+        'eigensolver status ', report%status, ': ', trim(report%message)
     order = [(j, j=1, nev)]
     call sort_by_frequency()
     allocate (share(space%nh), peak(space%nh))
     do k = 1, nev
         j = order(k)
+        if (.not. residuals(j) < huge(1.0_dp)) cycle
         call harmonics(vectors(:, j), share, peak)
         top = largest3(share)
         if (k_side(1) == k_side(2)) then
