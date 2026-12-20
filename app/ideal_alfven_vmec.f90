@@ -142,6 +142,8 @@ program ideal_alfven_vmec
     scale = eq%b0**2/(mu0*rho_mass)
     lambda_t = (2*pi*1e3_dp*f_target)**2/scale
     call s0_prepare(pencil, stiffness, mass, cmplx(lambda_t, 0, dp), report)
+    if (report%status /= EIGEN_OK) write (error_unit, '(a, 2(i0, a), a)') 'shift-invert setup status ', &
+        report%status, ', sparse ', report%sparse_status, ': ', trim(report%message)
     print '(a, i8, a, es12.4, a, i9)', 'unknowns', space%ndof, ' B0', eq%b0, &
         ' eigenvalues below target', report%below
     allocate (start(space%ndof), vectors(space%ndof, nev), omega2(nev), residuals(nev))
