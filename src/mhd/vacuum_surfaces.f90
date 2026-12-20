@@ -259,16 +259,16 @@ contains
         read (head(k + 1:), *, iostat=ios) nw
         if (ios /= 0) return
         read (unit, '(5e16.9)', iostat=ios) rdim, zdim, rcentr, rleft, zmid
-        read (unit, '(5e16.9)', iostat=ios) rmaxis, zmaxis, simag, sibry, bcentr
-        read (unit, '(5e16.9)', iostat=ios) current, simag, xdum, rmaxis, xdum
-        read (unit, '(5e16.9)', iostat=ios) zmaxis, xdum, sibry, xdum, xdum
+        if (ios == 0) read (unit, '(5e16.9)', iostat=ios) rmaxis, zmaxis, simag, sibry, bcentr
+        if (ios == 0) read (unit, '(5e16.9)', iostat=ios) current, simag, xdum, rmaxis, xdum
+        if (ios == 0) read (unit, '(5e16.9)', iostat=ios) zmaxis, xdum, sibry, xdum, xdum
         if (ios /= 0) return
         allocate (fpol(nw), work(nw), psirz(nw, nh), pres(nw))
         read (unit, '(5e16.9)', iostat=ios) fpol
-        read (unit, '(5e16.9)', iostat=ios) pres
-        read (unit, '(5e16.9)', iostat=ios) work ! ffprim
-        read (unit, '(5e16.9)', iostat=ios) work ! pprime
-        read (unit, '(5e16.9)', iostat=ios) psirz
+        if (ios == 0) read (unit, '(5e16.9)', iostat=ios) pres
+        if (ios == 0) read (unit, '(5e16.9)', iostat=ios) work ! ffprim
+        if (ios == 0) read (unit, '(5e16.9)', iostat=ios) work ! pprime
+        if (ios == 0) read (unit, '(5e16.9)', iostat=ios) psirz
         close (unit)
         if (ios /= 0) return
         call psi_grid_init(g, psirz, rleft, rdim, zmid, zdim, rmaxis, zmaxis, &

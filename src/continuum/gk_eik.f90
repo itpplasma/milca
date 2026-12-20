@@ -28,7 +28,7 @@ contains
         open (newunit=u, file=path, status='old', action='read', iostat=ios)
         if (ios /= 0) return
         read (u, '(a)', iostat=ios) line
-        read (u, *, iostat=ios) ntgrid, nper, ntheta, drhodpsi, rmaj, e%shat, e%kxfac, e%q
+        if (ios == 0) read (u, *, iostat=ios) ntgrid, nper, ntheta, drhodpsi, rmaj, e%shat, e%kxfac, e%q
         if (ios /= 0) then
             close (u); return
         end if
