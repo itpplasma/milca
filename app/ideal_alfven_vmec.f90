@@ -7,7 +7,8 @@
 !!   r0 [m] (declared major radius) mass density [kg/m^3] adiabatic index
 !!   radial elements, degree, optionally rho_in (radial edges uniform in rho on
 !!     [rho_in, 1]; rho_in > 0 is a rigid conducting core) and aligned (1: the
-!!     tangential unknowns mu, eta of xi = mu B + eta B x grad rho/B^2)
+!!     unknowns B^2 D^rho, mu, eta of xi = mu B + eta B x grad rho/B^2; needs
+!!     Boozer angles)
 !!   n, m_min, m_max, optionally k_min k_max: the harmonics m_min..m_max of
 !!     every n + k nfp, k = k_min..k_max (one toroidal family, phase
 !!     e^{i(m theta + n zeta)}); without k only n
@@ -28,7 +29,8 @@
 !!   psi' (G + iota I)) on Boozer angles, n_c = chart n.
 !! Prints the inertia count below the target, then per eigenpair the
 !! frequency [kHz], the residual, the three largest harmonics of the normal
-!! displacement with their shares and the radius of the peak of the first.
+!! density D^rho (aligned: B^2 D^rho) with their shares, the radius of the
+!! peak of the first and the radius of the largest tangential unknowns.
 program ideal_alfven_vmec
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use fortsparse, only: csc_z_t, fortsparse_status_t, FORTSPARSE_OK, csc_matvec
@@ -124,6 +126,9 @@ program ideal_alfven_vmec
         if (ok /= 0) error stop 'Boozer chart'
         chart => boozer
     end if
+    ! The aligned unknowns are compatible only where B_theta, B_zeta are flux
+    ! functions (milca_ideal_flux, aligned_jets).
+    if (aligned == 1 .and. straight /= 2) error stop 'aligned needs Boozer angles'
     m = [((j, j=m_min, m_max), k=k_side(1), k_side(2))]
     n = [((n_tor + k*eq%state%nfp, j=m_min, m_max), k=k_side(1), k_side(2))]
     edges = [(rho_in + (1 - rho_in)*real(j, dp)/ne, j=0, ne)]
@@ -349,7 +354,7 @@ contains
         best = -1
         pk = 0
         do q = 1, ns
-            rho = (q - 0.5_dp)/ns
+            rho = space%edges(0) + (1 - space%edges(0))*(q - 0.5_dp)/ns
             call evaluate_bspline_basis(space%knots, space%degree, rho, sv, sd, st)
             if (st /= 0) return
             do h = 1, space%nh

@@ -161,12 +161,12 @@ if(MILCA_VMECPP AND Python3_FOUND)
     endif()
 endif()
 add_executable(test_ideal_flux_tokamak test/test_ideal_flux_tokamak.f90)
-target_link_libraries(test_ideal_flux_tokamak PRIVATE milca_mhd)
-foreach(case field invariance mercier)
+target_link_libraries(test_ideal_flux_tokamak PRIVATE milca_mhd milca_ideal_vmec)
+foreach(case field invariance mercier aligned)
     add_test(NAME ideal_flux_tokamak_${case} COMMAND test_ideal_flux_tokamak ${case})
 endforeach()
 set_tests_properties(ideal_flux_tokamak_field ideal_flux_tokamak_invariance
-    ideal_flux_tokamak_mercier
+    ideal_flux_tokamak_mercier ideal_flux_tokamak_aligned
     PROPERTIES TIMEOUT 120 PROCESSORS 4 LABELS "mhd;stability"
     ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
 # Published toroidal stability benchmarks (docs/stability.md).
