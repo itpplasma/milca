@@ -4,8 +4,9 @@
 !! gbdrift mu B), k_perp^2 = k_y^2 gds2/B^2 at theta_0 = 0, and the drive
 !! +i k_y (fprim + tprim (v^2/2 + mu B - 3/2)) J0 phi.
 !! usage: gk_tube_eik EIK KY FPRIM TPRIM TAU_IE NV NMU DT T_END STRIDE
-!! [OFF] (every STRIDE-th theta point of the file; OFF = noflr, nomirror or
-!! nodrift switches that term off, for convergence studies)
+!! [OFF [NU]] (every STRIDE-th theta point of the file; OFF = noflr, nomirror or
+!! nodrift switches that term off, for convergence studies, `-` none; NU the
+!! Dougherty collision frequency)
 program gk_tube_eik
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_gk_flux_tube, only: gk_tube_t, gk_tube_frequency
@@ -30,6 +31,9 @@ program gk_tube_eik
     call get_command_argument(10, arg); read (arg, *) stride
     off = ''
     if (command_argument_count() > 10) call get_command_argument(11, off)
+    if (command_argument_count() > 11) then
+        call get_command_argument(12, arg); read (arg, *) p%nu
+    end if
     call gk_eik_read(trim(path), e, st)
     if (st /= 0) error stop 'gk_eik_read'
     p%z = e%theta; p%bmag = e%bmag

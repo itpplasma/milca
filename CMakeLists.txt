@@ -337,6 +337,7 @@ target_sources(milca_continuum PRIVATE src/continuum/vlasov_response.f90 src/con
     src/continuum/gk_slab_em.f90 src/continuum/gk_slab_pic.f90
     src/continuum/gk_slab_pic_metal.f90
     src/continuum/gk_flux_tube.f90 src/continuum/gk_eik.f90 src/continuum/gk_tube_nonlinear.f90
+    src/continuum/gk_dougherty.f90
     src/continuum/ou_susceptibility.f90 src/continuum/kinetic_layer_cylinder.f90
     src/continuum/kinetic_layer_window.f90 src/continuum/kinetic_layer_delta.f90
     src/continuum/kinetic_layer_torque.f90 src/continuum/kinetic_layer_match.f90
@@ -1863,6 +1864,10 @@ add_test(NAME gk_slab_pic_metal COMMAND test_gk_slab_pic_metal)
 set_tests_properties(gk_slab_pic_metal PROPERTIES PROCESSORS 8 ENVIRONMENT "OMP_NUM_THREADS=8"
     SKIP_RETURN_CODE 77)
 milca_test_labels(gk_slab_pic_metal fast CLASSES continuum TARGETS test_gk_slab_pic_metal)
+add_executable(test_gk_dougherty test/test_gk_dougherty.f90)
+target_link_libraries(test_gk_dougherty PRIVATE milca)
+add_test(NAME gk_dougherty COMMAND test_gk_dougherty)
+milca_test_labels(gk_dougherty fast CLASSES continuum TARGETS test_gk_dougherty)
 add_executable(test_gk_tube test/test_gk_tube.f90)
 target_link_libraries(test_gk_tube PRIVATE milca)
 add_test(NAME gk_tube_slab COMMAND test_gk_tube)

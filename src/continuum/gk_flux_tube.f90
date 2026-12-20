@@ -19,6 +19,7 @@
 module milca_gk_flux_tube
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use fortnum_quadrature, only: gauss_hermite, gauss_gen_laguerre
+    use milca_gk_dougherty, only: dougherty_v_matrix, dougherty_y_derivative, dougherty_apply
     implicit none
     private
     public :: gk_tube_t, gk_tube_frequency, hermite_functions, hermite_function_derivative
@@ -28,6 +29,8 @@ module milca_gk_flux_tube
     type :: gk_tube_t
         real(dp), allocatable :: z(:), bmag(:), dbdz(:), kperp2(:), cv(:), gb(:)
         real(dp) :: gradpar = 1, omega_n = 0, omega_t = 0, tau_ie = 1
+        !> Dougherty collision frequency (milca_gk_dougherty), GX's vnewk
+        real(dp) :: nu = 0
         logical :: periodic = .false.
     end type
 contains
@@ -40,7 +43,8 @@ contains
         complex(dp), intent(out) :: omega
         integer, intent(out) :: status
         complex(dp), intent(out), optional :: phi_out(:)
-        real(dp) :: x(nv), wx(nv), y(nmu), wy(nmu), v(nv), dv(nv, nv), bmin
+        real(dp) :: x(nv), wx(nv), y(nmu), wy(nmu), v(nv), dv(nv, nv), bmin, lv(nv, nv), dy(nmu, nmu)
+        real(dp), allocatable :: j1(:, :, :)
         real(dp), allocatable :: mu(:), j0(:, :, :), w(:, :, :), sf(:, :, :), od(:, :, :), ot(:, :, :), den(:)
         complex(dp), allocatable :: g(:, :, :), k1(:, :, :), k2(:, :, :), k3(:, :, :), k4(:, :, :)
         complex(dp), allocatable :: zphase(:)
@@ -58,12 +62,15 @@ contains
         bmin = minval(p%bmag)
         mu = y/bmin
         dv = hermite_function_derivative(x)/sqrt(2.0_dp)
+        lv = dougherty_v_matrix(x, wx*sqrt(pi), hermite_functions(x))
+        dy = dougherty_y_derivative(y, wy)
         allocate (j0(nv, nmu, nz), w(nv, nmu, nz), od(nv, nmu, nz), ot(nv, nmu, nz), den(nz), &
-            sf(nv, nmu, nz))
+            sf(nv, nmu, nz), j1(nv, nmu, nz))
         do k = 1, nz
             do j = 1, nmu
                 do i = 1, nv
                     j0(i, j, k) = bessel_j0(sqrt(2*mu(j)*p%bmag(k)*p%kperp2(k)))
+                    j1(i, j, k) = bessel_j1(sqrt(2*mu(j)*p%bmag(k)*p%kperp2(k)))
                     w(i, j, k) = wx(i)*wy(j)*(p%bmag(k)/bmin)*exp(y(j)*(1 - p%bmag(k)/bmin))
                     sf(i, j, k) = exp(-v(i)**2/4 - mu(j)*p%bmag(k)/2)
                     od(i, j, k) = p%cv(k)*v(i)**2 + p%gb(k)*mu(j)*p%bmag(k)
@@ -78,7 +85,8 @@ contains
         ! force (norm of dv) and drift, and refuse a step beyond it.
         if (dt*(maxval(abs(v))*abs(p%gradpar)*2/dz &
             + maxval(mu)*abs(p%gradpar)*maxval(abs(p%dbdz))*norm2(dv) &
-            + maxval(abs(od))) > 2.5_dp) then
+            + maxval(abs(od)) &
+            + p%nu*(nv + 4*nmu*maxval(p%bmag)/bmin + maxval(p%kperp2))) > 2.5_dp) then
             status = 2
             return
         end if
@@ -131,7 +139,7 @@ contains
             complex(dp), intent(in) :: gg(:, :, :)
             complex(dp), intent(out) :: dg(:, :, :)
             complex(dp), allocatable :: h(:, :, :)
-            complex(dp) :: phi(nz), dhz
+            complex(dp) :: phi(nz), dhz, cq(nv, nmu)
             integer :: a, b, c
             allocate (h(nv, nmu, nz))
             !$omp parallel do schedule(static)
@@ -140,7 +148,7 @@ contains
                 h(:, :, c) = gg(:, :, c) + j0(:, :, c)*sf(:, :, c)*phi(c)
             end do
             !$omp end parallel do
-            !$omp parallel do schedule(static) private(a, b, dhz)
+            !$omp parallel do schedule(static) private(a, b, dhz, cq)
             do c = 1, nz
                 do b = 1, nmu
                     do a = 1, nv
@@ -150,6 +158,11 @@ contains
                             - (0, 1)*od(a, b, c)*h(a, b, c) - (0, 1)*ot(a, b, c)*j0(a, b, c)*sf(a, b, c)*phi(c)
                     end do
                 end do
+                if (p%nu > 0) then
+                    call dougherty_apply(p%nu, v, y, p%bmag(c)/bmin, p%kperp2(c), j0(:, :, c), &
+                        j1(:, :, c), w(:, :, c), sf(:, :, c), lv, dy, h(:, :, c), cq)
+                    dg(:, :, c) = dg(:, :, c) + cq
+                end if
             end do
             !$omp end parallel do
             if (.not. p%periodic) then
