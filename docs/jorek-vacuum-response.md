@@ -17,6 +17,8 @@ is used.
 | File layout, record markers, array names, dimensions, versions | JOREK `vacuum/vacuum_response.f90`, `read_starwall_response`, `read_intparam_parallel`, `read_array_not_distr`, `read_array_par` |
 | Response index of a boundary DOF and harmonic | JOREK `vacuum/vacuum_response.f90`, `det_psibnd_vec`, `vacuum_boundary_integral`, `grids/mod_boundary.f90`, `boundary_from_grid` |
 | Boundary geometry handed to the vacuum code | JOREK `communication/export_boundary.f90` (`boundary.txt`, version 2) |
+| Tearing outer region and layer | [FRS73] Furth, Rutherford and Selberg, Phys. Fluids 16 (1973) 1054, [FKR63] Furth, Killeen and Rosenbluth, Phys. Fluids 6 (1963) 459, Wesson, Tokamaks, sec. 6.8 |
+| JOREK equilibrium profiles | JOREK `models/ffprime.f90`, `models/temperature.f90`, `models/element_matrix_GS.f90` |
 | Toroidal basis | JOREK `elements/mod_interp.f90` (`HZ`) |
 | Derived matrices of the time step, ideal-wall limit | JOREK `vacuum/vacuum_response.f90`, `update_response` and the import normalisation, [H12] Eq. (9) |
 
@@ -126,12 +128,99 @@ An ideal wall at infinity has no wall unknowns: $M^{ee}$ only, `ncoil = 0`,
    $u = \sqrt{\cosh\eta - \cos\theta}\,P^n_{m-1/2}(\cosh\eta)\,e^{i(m\theta + n\varphi)}$
    are exact, regular and decaying harmonic functions. Their $B_n$ fixes
    $\Psi$ on $\Gamma$ and their $B_\mathrm{tan}$ is the target of $M^{ee}\Psi$, to
-   discretisation accuracy for every written harmonic. In JOREK, the growth
-   rate of the 2/1 tearing mode with a concentric ideal wall is compared with
-   the published JOREK-STARWALL curve [H12, Fig. 2].
+   discretisation accuracy for every written harmonic. In JOREK with MILCA's
+   response, the growth rate of the 2/1 tearing mode with a concentric ideal
+   wall is compared with the cylindrical $\Delta'$ prediction below, and with
+   the published JOREK-STARWALL curve [H12, Fig. 2] as a secondary check.
 3. Fixed-boundary limit: as an ideal wall approaches $\Gamma$ ($b \to a$),
    the boundary flux freezes, and the JOREK free-boundary run converges to
    the JOREK fixed-boundary run.
+
+## Tearing oracle for gate 1
+
+JOREK's analytic profile $FF'(\psi_N) = FF_0(1-\psi_N)$ ($FF_1 = 0$, the
+pedestal and perturbation terms vanish inside the plasma for the
+`tear_circ_199` coefficients) solves $\Delta^*\psi = FF'$ with $\psi_N = 0$ on
+the axis and $1$ at $r = a$. In the cylinder ($\Delta^* \to \nabla^2$,
+$x = r/a$, $B_0 = F_0/R_0$, reduced MHD with $F = F_0$):
+
+$$1-\psi_N = J_0(kx),\quad k = j_{0,1} = 2.4048,\qquad
+q(x) = \frac{F_0\,k\,x}{R_0\,FF_0\,J_1(kx)},\qquad
+\frac{q\,J'}{x} = -k^2,\tag{T1}$$
+
+with $J = \mu_0 R_0 j/B_0$. The outer region of the $m/n$ mode [FRS73] is
+
+$$\psi'' + \frac{\psi'}{x} - \frac{m^2}{x^2}\psi + \frac{k^2}{1 - nq/m}\psi = 0,\qquad
+\psi \sim x^m\ (x\to 0),\qquad \psi \propto x^{-m} - (a/b)^{2m}x^m\ (x \ge 1),\tag{T2}$$
+
+with an ideal wall at $b$ ($b = a$: $\psi(1) = 0$, $b = \infty$: no wall), and
+$r_s\Delta' = x_s[\psi'/\psi]^{x_s+\epsilon}_{x_s-\epsilon}$. The constant-$\psi$
+layer [FKR63] gives, with $F' = d(\mathbf k\cdot\mathbf B)/dr = n^2 F_0 q'(r_s)/(m R_0^2)$,
+
+$$\gamma = \Big(\frac{\Gamma(1/4)}{2\pi\,\Gamma(3/4)}\Delta'\Big)^{4/5}\eta^{3/5}\Big(\frac{F'^2}{\rho}\Big)^{1/5},\qquad
+\delta = \Big(\frac{\gamma\eta\rho}{F'^2}\Big)^{1/4},\tag{T3}$$
+
+so $\gamma(b)/\gamma(\infty) = (\Delta'(b)/\Delta'(\infty))^{4/5}$ and one decade
+in $\eta$ changes $\gamma$ by $10^{3/5} = 3.98$. `app/jorek_tearing_dprime`
+evaluates (T1)-(T3) with `cyl_tearing_delta_prime`. Against the closed form of
+a uniform current channel (Wesson, sec. 6.8) it agrees to $2\cdot10^{-3}$ for
+$b = a$, $1.5a$ and $\infty$, and the wall term alone to $10^{-4}$
+(`test_cylinder_stability`).
+
+| $F_0$ | $q_0$ | $q_a$ | $x_s$ | $s(x_s)$ | $r_s\Delta'(\infty)$ | $r_s\Delta'(a)$ |
+|---|---|---|---|---|---|---|
+| 10 | 1.705 | 3.949 | 0.4635 | 0.328 | 10.077 | 10.065 |
+| 6.2 | 1.057 | 2.448 | 0.8880 | 1.446 | 7.779 | 3.749 |
+
+JOREK's toroidal $q$ (963d5790a, $R_0/a = 10$) lies within 0.7 % of (T1) and
+gives $x_s = 0.884$ and $q_a = 2.435$ at $F_0 = 6.2$. Shifting $x_s$ to 0.884
+raises $r_s\Delta'(a)$ by 7 % and the fixed-boundary ratio from 0.558 to
+0.589. Sideband coupling at $\epsilon = 0.1$ is not included.
+
+**Gate 1 at $F_0 = 6.2$** (JOREK 963d5790a, model 199, `tear_circ_199` with
+$F_0 = 6.2$, MILCA's $n = 1$ response, ideal wall at $b$):
+$\gamma(b)/\gamma(\infty)$, with $b = 4a$ standing in for $\infty$ in JOREK.
+
+| $b/a$ | (T3) | JOREK $\eta = 10^{-5}$ | $10^{-6}$ | $10^{-7}$ |
+|---|---|---|---|---|
+| 1 (fixed boundary) | 0.558 | < 0.06 | 0.326 | 0.487 |
+| 1.01 | 0.609 | 0.155 | 0.403 | 0.543 |
+| 1.02 | 0.651 | 0.221 | 0.463 | 0.588 |
+| 1.05 | 0.739 | 0.386 | 0.592 | 0.685 |
+| 1.1 | 0.823 | 0.565 | 0.716 | 0.780 |
+| 1.2 | 0.901 | 0.749 | 0.836 | 0.872 |
+| 1.5 | 0.969 | 0.919 | 0.945 | 0.958 |
+| 2 | 0.991 | 0.976 | 0.984 | 0.988 |
+| 4 | 0.9995 | 0.9985 | 0.9991 | 0.9993 |
+
+| $\eta$ | $\gamma_\infty$ (T3) | JOREK | $\Delta'\delta$ | $\eta/(\gamma_a(a-r_s)^2)$ | $\nu/\eta$ |
+|---|---|---|---|---|---|
+| $10^{-5}$ | 1.24e-3 | 1.77e-3 | 0.29 | 1.15 | 0.01 |
+| $10^{-6}$ | 3.12e-4 | 5.99e-4 | 0.12 | 0.46 | 0.1 |
+| $10^{-7}$ | 7.83e-5 | 1.73e-4 | 0.05 | 0.18 | 1 |
+
+Rates are in JOREK units $1/\sqrt{\mu_0\rho_0}$, $\gamma_a$ is (T3) with the
+wall on the boundary and $\nu = 10^{-7}$ the viscosity.
+
+- The JOREK ratios approach (T3) as $\eta$ falls: the fixed-boundary gap
+  closes from more than 0.5 to 0.23 and 0.07, at $b = 1.1a$ from 0.26 to 0.11
+  and 0.04. Walls at $b \ge 1.5a$ agree within 0.05 at all $\eta$.
+- The constant-$\psi$ condition $\Delta'\delta \ll 1$ holds at all three
+  $\eta$. The ideal outer region does not: resistive diffusion across the gap
+  $a - r_s = 0.112$ is as fast as the growth at $\eta = 10^{-5}$. The
+  close-wall deficit falls by about 3 per decade of $\eta$, and
+  $\eta/(\gamma_a(a-r_s)^2)$ by 2.5.
+- At $\eta = 10^{-5}$ the fixed-boundary $n = 1$ energy stays at its noise
+  level ($10^{-21}$ to $10^{-19}$) for $3.6\cdot10^4$ time units, where (T3)
+  predicts a factor $e^{49}$: the mode is stable or grows slower than
+  $10^{-4}$, with $r_s\Delta'(a) = 3.75 > 0$ and $q_a = 2.435$.
+- At $F_0 = 10$ the resonance lies at $x_s = 0.46$, the wall changes
+  $r_s\Delta'$ by 0.1 %, and JOREK's fixed-to-no-wall ratio is 0.988, 0.996,
+  0.997 at the three $\eta$.
+- JOREK's no-wall rate is 1.4 to 2.2 times (T3) at $F_0 = 6.2$ and 0.23 to 0.85
+  times at $F_0 = 10$, and changes by 2.95 and 3.47 (6.2) and 1.48 and 2.89 (10)
+  per decade of $\eta$ instead of 3.98. `eta_T_dependent = .t.` leaves every
+  rate unchanged to seven digits.
 
 ## Discretisation
 
@@ -198,3 +287,9 @@ each stage landing with its gate.
   `log_starwall_response` reports the written dimensions.
 - `export_boundary` writes the derivative vector of the second node with the
   direction index of the first. Both agree on the usual grids.
+- Gate 1 tearing rates: the absolute no-wall rate at $F_0 = 6.2$ exceeds (T3)
+  by up to a factor 2.2. Candidates are toroidal coupling to $m = 1$ with
+  $q_0 = 1.06$, the radial resolution of a layer of width $0.005a$ at
+  $\eta = 10^{-7}$, and viscosity at $\nu/\eta = 1$. The fixed-boundary
+  stability at $\eta = 10^{-5}$ is attributed to the resistive outer region,
+  not yet tested by a run with lower $\eta$ only between $r_s$ and $a$.
