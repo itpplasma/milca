@@ -2248,7 +2248,8 @@ if(MILCA_FORTSYM_BUILD)
     configure_file(gen/milca_fortsym_revision.inc.in
         ${CMAKE_BINARY_DIR}/gen_include/milca_fortsym_revision.inc @ONLY)
     add_library(milca_gen_support STATIC gen/milca_gen_support.f90
-        gen/milca_symbolic_physics.f90 gen/milca_symbolic_ideal.f90)
+        gen/milca_symbolic_physics.f90 gen/milca_symbolic_ideal.f90
+        gen/milca_nn2_symbolic.f90)
     # FortSym's batch layout is a FortGen type.
     target_include_directories(milca_gen_support PUBLIC
         ${MILCA_FORTSYM_BUILD}/include ${MILCA_FORTSYM_BUILD}/_deps/fortgen-build/include
@@ -2399,7 +2400,8 @@ if(MILCA_FORTSYM_BUILD)
         WILL_FAIL TRUE WORKING_DIRECTORY ${gs_check_dir}/wrong_weight)
     foreach(generator vrmhd_leaves gs_error grad_shafranov ideal_map ideal_gll ideal_xi
             ideal_response_error equilibrium_core curve_chart ideal_seed_3d map_3d_readback
-            ideal_field_angle spline_fourier_map mrx_beltrami nonnested islands metriplectic vacuum_shell fold_barrier
+            ideal_field_angle spline_fourier_map mrx_beltrami nonnested reduced_mhd islands metriplectic
+            vacuum_shell fold_barrier
             fb_nystrom_flux sf_vacuum
             landreman nested_oracles winslow_seed eulerian_clebsch flux_map
             response_strip_jets
@@ -2581,6 +2583,14 @@ if(MILCA_FORTSYM_BUILD)
         -DWORK=${CMAKE_BINARY_DIR}/nonnested-regeneration
         -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_nonnested_regeneration.cmake)
     milca_test_labels(nonnested_exact_regeneration fast CLASSES mhd TARGETS gen_nonnested)
+    add_test(NAME reduced_mhd_leaf_regeneration COMMAND ${CMAKE_COMMAND}
+        -DGENERATOR=$<TARGET_FILE:gen_reduced_mhd>
+        -DEXPECTED=${CMAKE_SOURCE_DIR}/src/generated/milca_reduced_mhd_leaves.f90
+        -DWORK=${CMAKE_BINARY_DIR}/reduced-mhd-regeneration
+        -DLEAF=milca_reduced_mhd_leaves.f90
+        -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
+    milca_test_labels(reduced_mhd_leaf_regeneration fast CLASSES mhd
+        TARGETS gen_reduced_mhd)
     add_test(NAME metriplectic_identities_and_regeneration COMMAND ${CMAKE_COMMAND}
         -DGENERATOR=$<TARGET_FILE:gen_metriplectic>
         -DEXPECTED=${CMAKE_SOURCE_DIR}/src/generated/milca_metriplectic_leaves.f90
@@ -4259,6 +4269,23 @@ target_sources(milca_mhd PRIVATE src/mhd/nonnested_profile.f90
     src/mhd/nonnested_coupled.f90
     src/mhd/island_case.f90 src/mhd/island_report.f90
     src/mhd/island_provider.f90 src/mhd/frozen_current.f90)
+# Reduced MHD as the declared reduction of NN2: docs/reduced-mhd-nn2.md.
+target_sources(milca_mhd PRIVATE src/generated/milca_reduced_mhd_leaves.f90
+    src/mhd/reduced_mhd.f90)
+add_executable(test_reduced_mhd test/test_reduced_mhd.f90)
+target_link_libraries(test_reduced_mhd PRIVATE island_heat_case)
+add_test(NAME reduced_mhd_leaf COMMAND test_reduced_mhd leaf)
+foreach(k 2 3)
+    add_test(NAME reduced_mhd_jacobian_p${k} COMMAND test_reduced_mhd jacobian ${k})
+endforeach()
+set_tests_properties(reduced_mhd_leaf reduced_mhd_jacobian_p2 reduced_mhd_jacobian_p3
+    PROPERTIES TIMEOUT 120 PROCESSORS 4 ENVIRONMENT "OMP_NUM_THREADS=4")
+add_test(NAME reduced_mhd_manufactured_p2 COMMAND test_reduced_mhd mms 2 3)
+add_test(NAME reduced_mhd_manufactured_p3 COMMAND test_reduced_mhd mms 3 4)
+add_test(NAME reduced_mhd_low_beta_limit COMMAND test_reduced_mhd limit)
+set_tests_properties(reduced_mhd_manufactured_p2 reduced_mhd_manufactured_p3
+    reduced_mhd_low_beta_limit
+    PROPERTIES TIMEOUT 600 PROCESSORS 8 ENVIRONMENT "OMP_NUM_THREADS=8")
 add_executable(test_frozen_current test/test_frozen_current.f90)
 target_link_libraries(test_frozen_current PRIVATE milca_mhd)
 add_test(NAME frozen_current_ring_p3 COMMAND test_frozen_current ring 3 8)

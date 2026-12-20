@@ -73,11 +73,14 @@ Unmatched terms, with the condition under which they drop out:
    $\nu = 10^{-7}$) and inertia. Both are regularisations that vanish in the
    ideal limit, not the same operator.
 3. Reduced field. JOREK has no $\delta B_\parallel$, evaluates $J_\perp$ with
-   $B_v$ instead of $B$, and its Ampere law carries the parallel current
-   only. MILCA solves full Ampere, including the field of $J_\perp$. The
-   slice below measures the share of these terms in the residual of $c_{21}$.
-4. Wall current. JOREK fixes $j = 0$ on the wall nodes (`bc_natural_open = .f.`).
-   MILCA leaves $J$ free there.
+   $B_v$ instead of $B$, and its Ampere law carries the $B_v$ component of
+   the current only. MILCA's reduced model
+   ([reduced-mhd-nn2](../../docs/reduced-mhd-nn2.md), `island_pressure ...
+   reduced`) is the same reduction of the NN2 problem. The section Reduced
+   model compares it with both codes.
+4. Wall current. JOREK and MILCA's reduced model fix $j = 0$ on the wall
+   nodes (JOREK `bc_natural_open = .f.`). The full MILCA model leaves $J$
+   free there.
 5. Toroidal truncation and grid. JOREK `n_tor = 9` ($n \le 4$) on the
    $41\times64$ Bezier grid of the heat case. MILCA $n \le 4$, P3 on the
    polar flux mesh.
@@ -152,42 +155,55 @@ modes $n \ge 2$ lower $\vert c_{21}\vert$ at $u = 0.65$ by 0.37 % in MILCA
 and 0.50 % in JOREK, at $u = 0.70, 0.75$ by 0.42 to 0.44 % in MILCA and 0.2 % in
 JOREK.
 
-### Residual
+### Reduced model
 
-MILCA with the reduced terms of item 3, switched by `reduced_terms.patch`
-with `MILCA_RED` (P4):
+MILCA's reduced model makes JOREK 183's reduction of the NN2 problem
+([reduced-mhd-nn2](../../docs/reduced-mhd-nn2.md)). It differs from JOREK
+183 only in the current-continuity form $\nabla\cdot(jB)$, the $\Phi$
+closure (item 2) and the flow (item 1). Run:
+`island_pressure 1e5 NR 4 1 S0 1e7 1e-6 1e10 reduced` (P4; 16 rings: 4 min
+on 16 threads, 3.2 GB). $\vert c_{21}\vert$ in units of $10^{-4}$:
 
-| MILCA, 16 rings | `MILCA_RED` | $u = 0.65$ | $0.70$ | $0.75$ | O point $u$ at $\theta = 0$ |
-|---|---|---|---|---|---|
-| full model | 0 | 6.2085 | 6.4419 | 6.7697 | 0.7030 |
-| $\nabla\cdot J$ with $B_v\times\nabla p/\vert B_v\vert^2$ | 1 | 6.2052 | 6.4389 | 6.7670 | 0.7030 |
-| Ampere with the toroidal component of $J - J_\perp$ | 4 | 6.2063 | 6.4474 | 6.7795 | 0.7030 |
-| both, and no $J_\perp$ in Ampere | 7 | 6.1783 | 6.4166 | 6.7628 | 0.6998 |
-| full model, 24 rings | 0 | 6.2065 | 6.4384 | 6.7684 | 0.7030 |
-| `MILCA_RED = 7`, 24 rings | 7 | 6.1767 | 6.4133 | 6.7621 | 0.6998 |
-| JOREK (Richardson; O point $61\times96$) | | 6.0921 | 6.3319 | 6.6977 | 0.6996 |
+| $\vert c_{21}\vert$, $s_0 = 0.15$ | $u = 0.65$ | $0.70$ | $0.75$ | O point $u$ at $\theta = 0$ |
+|---|---|---|---|---|
+| MILCA full, 8 / 16 rings | 6.2363 / 6.2085 | 6.4764 / 6.4419 | 6.7962 / 6.7697 | 0.7030 (16) |
+| MILCA reduced, 8 / 16 rings | 6.1435 / 6.1111 | 6.3712 / 6.3293 | 6.7144 / 6.6872 | 0.6994 / 0.6994 |
+| JOREK (Richardson; O point $61\times96$) | 6.0921 | 6.3319 | 6.6977 | 0.6996 |
+| reduced/JOREK - 1, 16 rings | 0.31 % | -0.04 % | -0.16 % | |
+| full/JOREK - 1, 16 rings | 1.91 % | 1.74 % | 1.07 % | |
 
-Dropping $J_\perp$ from Ampere also drops $\delta B_\parallel$. With the
-$n = 0$ field alone (P3, 12 rings) MILCA has
-$\vert\delta B_\varphi\vert/B_\varphi \le 5\times10^{-4}$ at $u = 0.65$, because the fixed tangential trace of $A$ holds the toroidal
-flux of the plasma field at zero. With `MILCA_RED = 7` MILCA puts the
-island O point within $2\times10^{-4}$ of JOREK's (full model
-$3.4\times10^{-3}$) and lowers $\vert c_{21}\vert$ by 0.49, 0.39 and 0.10 %
-at 16 rings and by 0.48, 0.39 and 0.09 % at 24 rings. Against the
-extrapolated JOREK values a residual of 1.4, 1.3 and 1.0 % remains open.
+The reduced model takes 1.57, 1.75 and 1.22 % off $\vert c_{21}\vert$ at 16
+rings and puts the O point $2\times10^{-4}$ from JOREK's. It is less
+converged in $\sigma_\parallel/\sigma_\perp$ than the full model: from
+$10^9$ to $10^{10}$ $\vert c_{21}\vert$ falls by 0.0052, 0.0052 and 0.0065
+(full model 0.0006).
 
-At $s_0 = 0.015$ ($\beta(\mathrm{axis}) = 0.2\%$; MILCA P4 16 rings,
-equal to P3 32 rings to $10^{-5}$; JOREK $41\times64$, `n_tor = 3`):
+At $s_0 = 0.015$ the reduced model meets JOREK's $41\times64$ value within
+0.0002 (0.003 %):
 
-| $s_0 = 0.015$ | $u = 0.65$ | $0.70$ | $0.75$ |
+| $\vert c_{21}\vert$, $s_0 = 0.015$ | $u = 0.65$ | $0.70$ | $0.75$ |
 |---|---|---|---|
-| MILCA, full model | 6.4579 | 6.9298 | 7.4144 |
-| MILCA, `MILCA_RED = 7` | 6.4590 | 6.9320 | 7.4176 |
-| JOREK | 6.4537 | 6.9252 | 7.4116 |
+| MILCA full, 8 / 16 rings | 6.4598 / 6.4579 | 6.9320 / 6.9298 | 7.4156 / 7.4144 |
+| MILCA reduced, 8 / 16 / 32 rings | 6.4560 / 6.4542 / 6.4538 | 6.9275 / 6.9257 / 6.9251 | 7.4136 / 7.4121 / 7.4114 |
+| JOREK, $41\times64$ | 6.4537 | 6.9252 | 7.4116 |
 
-The residual, 0.07, 0.07 and 0.04 %, is 25 times smaller than at
-$s_0 = 0.15$ for a tenfold $\beta$, and the reduced terms move MILCA away
-from JOREK there.
+Reduced minus full model at 16 rings, $\Delta\vert c_{21}\vert$:
+
+| $s_0$ | $0.15$ | $0.075$ | $0.0375$ | $0.015$ |
+|---|---|---|---|---|
+| $u = 0.65$ | -0.0974 | -0.0326 | -0.0122 | -0.0037 |
+| $u = 0.70$ | -0.1126 | -0.0384 | -0.0138 | -0.0041 |
+| $u = 0.75$ | -0.0825 | -0.0263 | -0.0088 | -0.0023 |
+
+The local order in $s_0$ falls from 1.6 between $s_0 = 0.15$ and 0.075 to
+1.3 ($u = 0.65, 0.70$) and 1.5 ($u = 0.75$) between 0.0375 and 0.015. The note derives this as a linear part from the field
+representation ($\delta B_\parallel$ and the field of the currents
+perpendicular to $B_v$) plus a quadratic part from $J_\perp$ at $B_v$, of
+relative size $\beta_p$. The reduced terms take 1.2 to 1.8 % of the 1.1 to
+1.9 % MILCA-JOREK difference at 16 rings. The rest is at most 0.3 %. The
+reduced model's change from $\sigma_\parallel/\sigma_\perp = 10^9$ to
+$10^{10}$ (0.08 to 0.10 %) and its discretisation are of the same size, and
+JOREK's flow and $\Phi$ closure are not separated from them.
 
 ## Files
 
@@ -206,9 +222,6 @@ from JOREK there.
   field by field-line tracing, and the alignment $|b\cdot\nabla p|/|\nabla p|$
   of JOREK's own pressure with that field.
 - `cont.sh RUN_DIR NSTEP TSTEP [N_TOR]`: continues a run from its last restart.
-- `reduced_terms.patch`: switches of the reduced-MHD terms in the NN2
-  current by the environment variable `MILCA_RED` (bits 1, 2, 4 as in its
-  comment), applied with `git apply` to the revision that adds this file,
-  for the residual table only.
-- MILCA: `island_pressure RATIO NR ORDER MODES S0 SIGMA_PAR [P_B [SIGMA_PAR/SIGMA_PERP]]` prints
-  $c_{21}$, the O and X points and the $p$ profiles.
+- MILCA: `island_pressure RATIO NR ORDER MODES S0 SIGMA_PAR [P_B [SIGMA_PAR/SIGMA_PERP [MODEL]]]`,
+  `MODEL` = `full` (default) or `reduced`, prints $c_{21}$, the O and X
+  points and the $p$ profiles.

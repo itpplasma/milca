@@ -1318,3 +1318,12 @@ foreach(case file_roundtrip toroidal_oracle ideal_wall boundary_orientation)
     milca_test_labels(jorek_vacuum_${case} fast CLASSES mhd
         TARGETS test_jorek_vacuum_response)
 endforeach()
+milca_test_labels(reduced_mhd_leaf fast CLASSES mhd TARGETS test_reduced_mhd)
+foreach(k 2 3)
+    milca_test_labels(reduced_mhd_jacobian_p${k} fast CLASSES mhd TARGETS test_reduced_mhd)
+endforeach()
+foreach(k 2 3)
+    milca_test_labels(reduced_mhd_manufactured_p${k} fast CLASSES mhd
+        TARGETS test_reduced_mhd)
+endforeach()
+milca_test_labels(reduced_mhd_low_beta_limit fast CLASSES mhd TARGETS test_reduced_mhd)

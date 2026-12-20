@@ -75,6 +75,7 @@ module milca_nonnested_coupled
     public :: nc_scalar3_i, nc_continue, nc_validate, nc_jvp, nc_vjp, nc_trig
     public :: nc_source_data, nc_factor_reduced, nc_background
     public :: nc_tangent_t, nc_tangent_factor, nc_tangent_solve, nc_tangent_free
+    public :: nc_newton_step, nc_abs_matvec
 
     abstract interface
         function nc_scalar3_i(x, phi) result(w)
@@ -639,18 +640,18 @@ contains
             if (st /= 0) exit
             ! Normwise backward error |r|/(|J||x| + |load|): the load keeps
             ! the pressure rows scaled when the seed has p = 0.
-            scale = abs_matvec(jac, magnitude(x, lay)) + load
+            scale = nc_abs_matvec(jac, magnitude(x, lay)) + load
             call nc_reduce(field, problem, scale)
             call backward(r, scale, lay, w)
             report%history(it) = maxval(w); report%residual = w
             report%newton_steps = it
             if (maxval(w) <= target) exit
             if (it == steps) exit
-            call newton_step(jac, mask, rep, -r, solver, factored, dx, st, why)
+            call nc_newton_step(jac, mask, rep, -r, solver, factored, dx, st, why)
             if (st /= 0) exit
             ! The line search scales by |J|(|x| + |dx|): a block that is zero
             ! in x (p or Phi of a vacuum seed) is scaled by its step.
-            scale = abs_matvec(jac, magnitude(abs(x) + abs(dx), lay)) + load
+            scale = nc_abs_matvec(jac, magnitude(abs(x) + abs(dx), lay)) + load
             call nc_reduce(field, problem, scale)
             call backward(r, scale, lay, w)
             merit = sum(w**2)
@@ -1409,7 +1410,7 @@ contains
         call move_alloc(vi, vals)
     end subroutine
 
-    function abs_matvec(a, x) result(y)
+    function nc_abs_matvec(a, x) result(y)
         type(csc_t), intent(in) :: a
         real(dp), intent(in) :: x(:)
         real(dp) :: y(a%nrow)
@@ -1450,7 +1451,7 @@ contains
         end do
     end subroutine
 
-    subroutine newton_step(a, fixed, rep, rhs, solver, factored, x, status, message)
+    subroutine nc_newton_step(a, fixed, rep, rhs, solver, factored, x, status, message)
         ! Newton increment from the reduced system: fixed dofs have zero
         ! increment, tied dofs share the increment of their representative
         ! (rows summed, columns summed). The sparse LU of an earlier Jacobian
