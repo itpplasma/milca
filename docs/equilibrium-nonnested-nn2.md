@@ -326,7 +326,7 @@ Compare only within the resistive relaxed lane. Other lanes are context.
 | HINT ([Harafuji, Hayashi, Sato 1989](https://doi.org/10.1016/0021-9991(89)90069-7)) | not read from the source | none |
 | PIES ([Reiman, Greenside 1986](https://doi.org/10.1016/0010-4655(86)90059-7)) | pressure-driven current, Ampere update, zero net current per surface | ideal limit with V = 0, I_phi = 0, same boundary and p on surviving surfaces |
 | Zhang, Zhu, Hegna ([CPC 2026](https://doi.org/10.1016/j.cpc.2025.109961)) | parallel-only hyperbolic damping of p (chi_perp = 0) with artificial resistivity and flow, not a chi_par/chi_perp closure | their published case verbatim |
-| JOREK saturated states | full resistive MHD with chi_par, chi_perp, eta and sources | negligible flows, identical chi, eta, S, boundary and current. Compare p, island width and phase |
+| JOREK saturated states | full resistive MHD with chi_par, chi_perp, eta and sources | negligible flows, identical chi, eta, S, boundary and current. Compare p, island width and phase ([island-pressure-jorek](../benchmarks/island-pressure-jorek/README.md)) |
 
 [MRX](https://arxiv.org/abs/2510.26986) relaxes by admissible variations
 and is not an NN2 reference.
@@ -446,7 +446,10 @@ gone. Field lines are
 traced in the reference domain with the 2-form
 $(\nabla\times A)_\mathrm{ref} + P^{-1} B_c(X)$ (`nn_split_field_t`).
 Without heating and current, $p = 0$, $\Phi = 0$, $V = 0$ and $A = 0$
-exactly, so $B = B_c$.
+exactly, so $B = B_c$. A background with $\nabla\times B_c \ne 0$ keeps
+(C3) but not (C2): its curl is then a fixed external current that enters
+neither Ampere's law nor the force balance, as in
+[island-pressure-jorek](../benchmarks/island-pressure-jorek/README.md).
 
 ## Frozen-current field
 
