@@ -16,12 +16,10 @@
  F0      = 3.
  n_flux  = 41
  n_tht   = 64
- eta     = 0.d0
+ eta     = 1.d-10
  visco   = 1.d-6
- eta_num   = 0.d0
- visco_num = 0.d0
  D_par   = 0.d0
- D_perp  = 0.d0
+ D_perp  = 1.d-10
  ZK_perp = 1.d-6
  ZK_par  = 1.d-3
  heatsource     = 0.d0
@@ -31,8 +29,14 @@
  heatsource_gauss_sig(1)  = 0.3d0
  rho_0   = 1.
  rho_1   = 1.
+ ! rho_coef(4) = 0 (the default) divides by zero in the density profile
+ rho_coef(4) = 1.d0
+ rho_coef(5) = 5.d0
  T_0     = 1.d-6
  T_1     = 1.d-6
+ ! The harmonics couple strongly through the island at large chi_par:
+ ! GMRES with the per-harmonic preconditioner stalls, so solve directly.
+ gmres = .f.
  gmres_max_iter = 400
  gmres_tol      = 1.d-10
 /
