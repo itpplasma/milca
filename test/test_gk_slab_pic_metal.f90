@@ -39,7 +39,7 @@ program test_gk_slab_pic_metal
 
     t0 = wall()
     ok = 0
-    !$omp parallel do schedule(static) reduction(+:ok)
+    !$omp parallel do schedule(static) private(st) reduction(+:ok)
     do k = 1, nseed
         call gk_slab_pic_frequency(p, n, int(k, int64), dt, t_end, w_cpu(k), st)
         ok = ok + st
