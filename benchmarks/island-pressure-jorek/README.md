@@ -72,11 +72,10 @@ Unmatched terms, with the condition under which they drop out:
    JOREK has `Ad-hoc viscous tensor` ($\nu\nabla^2 w$, fourth order in $\Phi$,
    $\nu = 10^{-7}$) and inertia. Both are regularisations that vanish in the
    ideal limit, not the same operator.
-3. Reduced field. JOREK has no $\delta B_\parallel$ and evaluates $J_\perp$ with
-   $B_v$ instead of $B$. MILCA solves full Ampere, including the field of
-   $J_\perp$. The difference in $|B|$ is $O(\beta)$, in the island
-   observables of the order of the reduced-MHD ordering error at
-   $a/R_0 = 1/3$, and is what this case measures.
+3. Reduced field. JOREK has no $\delta B_\parallel$, evaluates $J_\perp$ with
+   $B_v$ instead of $B$, and its Ampere law carries the parallel current
+   only. MILCA solves full Ampere, including the field of $J_\perp$. The
+   slice below measures the share of these terms in the residual of $c_{21}$.
 4. Wall current. JOREK fixes $j = 0$ on the wall nodes (`bc_natural_open = .f.`).
    MILCA leaves $J$ free there.
 5. Toroidal truncation and grid. JOREK `n_tor = 9` ($n \le 4$) on the
@@ -86,20 +85,130 @@ Unmatched terms, with the condition under which they drop out:
    $t = 3.1\times10^8 \gg a^2/\eta = 10^7$. `compare.py` reports the change
    of $p$ between outputs 50 and 60.
 
+## Slice $n \le 1$
+
+$B_\mathrm{ext}$ has the toroidal modes $n = 0, 1$ only. The slice keeps
+$n \le 1$ in both codes at $\chi_\parallel/\chi_\perp = 10^5$:
+
+- JOREK: `GRID=21x32 run.sh 1e5 3` (`n_tor = 3`, $21\times32$ grid, 7 min
+  on 8 cores; binaries from `N_TOR=3 N_PLANE=16`
+  [island-heat-jorek/build.sh](../island-heat-jorek/build.sh)),
+- MILCA: `island_pressure 1e5 16 4 1 0.15 1e7 1e-6 1e10` (P4, `NR = 16`
+  rings, 4 min on 6 threads, 12 GB).
+
+The last argument of `island_pressure` is $\sigma_\parallel/\sigma_\perp$, a
+regularisation independent of $\chi_\parallel/\chi_\perp$ (item 2), driven
+here to its limit. $c_{21}$ is evaluated at $u = r/a = 0.65, 0.70, 0.75$.
+Neither code has a helically symmetric chart, and the 2/1 field couples to
+its $m \pm 1$ sidebands through the toroidal metric, so $n \le 1$ is the
+smallest slice that keeps the toroidal geometry. It keeps the residual of
+the $n \le 4$ comparison (MILCA P3, 16 rings, $\sigma_\parallel/\sigma_\perp = 10^9$
+for $n \le 4$ and $10^{10}$ for $n \le 1$; JOREK $41\times64$):
+
+| $\vert c_{21}\vert$, MILCA/JOREK - 1 | $u = 0.65$ | $0.70$ | $0.75$ |
+|---|---|---|---|
+| $n \le 4$ | 2.37 % | 1.76 % | 1.16 % |
+| $n \le 1$, same resolutions | 2.25 % | 2.05 % | 1.39 % |
+| $n \le 1$, both extrapolated (tables below) | 1.86 % | 1.66 % | 1.05 % |
+
+### Convergence
+
+$\vert c_{21}\vert$ in units of $10^{-4}$ (vacuum 6.5, 7.0, 7.5),
+$s_0 = 0.15$.
+
+| MILCA, $n \le 1$ | $u = 0.65$ | $0.70$ | $0.75$ |
+|---|---|---|---|
+| $\sigma_\parallel/\sigma_\perp = 10^5$ (P3, 12 rings) | 6.6586 | 7.0209 | 7.3660 |
+| $10^7$ | 6.2649 | 6.5239 | 6.8408 |
+| $10^9$ | 6.2194 | 6.4682 | 6.7883 |
+| $10^{10}$ | 6.2188 | 6.4676 | 6.7877 |
+| $10^{11}$ | 6.2188 | 6.4675 | 6.7877 |
+| P3, 8 / 16 / 32 rings ($10^{10}$ in all ring rows) | 6.3183 / 6.2326 / 6.2081 | 6.5925 / 6.4649 / 6.4415 | 6.8887 / 6.7943 / 6.7707 |
+| P3, 12 / 24 / 48 rings | 6.2188 / 6.2154 / 6.2062 | 6.4676 / 6.4484 / 6.4384 | 6.7877 / 6.7755 / 6.7684 |
+| P4, 8 / 16 / 32 rings | 6.2363 / 6.2085 / 6.2059 | 6.4764 / 6.4419 / 6.4377 | 6.7962 / 6.7697 / 6.7680 |
+| P4, measured order | 3.4 | 3.0 | 4.0 |
+| P4, Richardson | 6.2056 | 6.4371 | 6.7679 |
+| $n \le 1$ / $2$ / $4$ (P3, 12 rings, $10^9$) | 6.2194 / 6.1967 / 6.1964 | 6.4682 / 6.4398 / 6.4395 | 6.7883 / 6.7600 / 6.7597 |
+
+`NR` refines the angular spacing only in steps of two: the flux mesh
+doubles a ring's edge count where the arc exceeds 1.5 ring spacings, so
+near the island 12 to 20 rings have 64 edges, 24 and 32 have 128 and 48
+have 256. From 12 to 16 rings only the radial spacing changes, and the
+sequence is not monotone. Doubling `NR` (8, 16, 32 and 12, 24, 48) keeps
+the element shape and halves both spacings.
+
+| JOREK, `n_tor = 3` | $u = 0.65$ | $0.70$ | $0.75$ |
+|---|---|---|---|
+| grid $16\times24$ / $21\times32$ / $31\times48$ | 6.0991 / 6.0982 / 6.0965 | 6.3387 / 6.3372 / 6.3363 | 6.7044 / 6.7036 / 6.7026 |
+| grid $41\times64$ / $61\times96$ | 6.0954 / 6.0943 | 6.3352 / 6.3341 | 6.7013 / 6.7001 |
+| Richardson, order 1 | 6.0921 | 6.3319 | 6.6977 |
+| `visco` $10^{-8}$ / $10^{-6}$ ($41\times64$) | 6.0953 / 6.0960 | 6.3350 / 6.3358 | 6.7012 / 6.7019 |
+| 20 more steps of $10^8$ ($41\times64$) | 6.0951 | 6.3348 | 6.7009 |
+| `n_tor = 5` / `9` ($41\times64$, `N_PLANE` 16 / 32) | 6.0726 / 6.0649 | 6.3281 / 6.3222 | 6.6910 / 6.6862 |
+
+On 30, 40 and 60 radial elements the grid changes are equal (0.0011 at
+$u = 0.65, 0.70$, 0.0013 and 0.0012 at $0.75$), as for first order. The
+modes $n \ge 2$ lower $\vert c_{21}\vert$ at $u = 0.65$ by 0.37 % in MILCA
+and 0.50 % in JOREK, at $u = 0.70, 0.75$ by 0.42 to 0.44 % in MILCA and 0.2 % in
+JOREK.
+
+### Residual
+
+MILCA with the reduced terms of item 3, switched by `reduced_terms.patch`
+with `MILCA_RED` (P4):
+
+| MILCA, 16 rings | `MILCA_RED` | $u = 0.65$ | $0.70$ | $0.75$ | O point $u$ at $\theta = 0$ |
+|---|---|---|---|---|---|
+| full model | 0 | 6.2085 | 6.4419 | 6.7697 | 0.7030 |
+| $\nabla\cdot J$ with $B_v\times\nabla p/\vert B_v\vert^2$ | 1 | 6.2052 | 6.4389 | 6.7670 | 0.7030 |
+| Ampere with the toroidal component of $J - J_\perp$ | 4 | 6.2063 | 6.4474 | 6.7795 | 0.7030 |
+| both, and no $J_\perp$ in Ampere | 7 | 6.1783 | 6.4166 | 6.7628 | 0.6998 |
+| full model, 24 rings | 0 | 6.2065 | 6.4384 | 6.7684 | 0.7030 |
+| `MILCA_RED = 7`, 24 rings | 7 | 6.1767 | 6.4133 | 6.7621 | 0.6998 |
+| JOREK (Richardson; O point $61\times96$) | | 6.0921 | 6.3319 | 6.6977 | 0.6996 |
+
+Dropping $J_\perp$ from Ampere also drops $\delta B_\parallel$. With the
+$n = 0$ field alone (P3, 12 rings) MILCA has
+$\vert\delta B_\varphi\vert/B_\varphi \le 5\times10^{-4}$ at $u = 0.65$, because the fixed tangential trace of $A$ holds the toroidal
+flux of the plasma field at zero. With `MILCA_RED = 7` MILCA puts the
+island O point within $2\times10^{-4}$ of JOREK's (full model
+$3.4\times10^{-3}$) and lowers $\vert c_{21}\vert$ by 0.49, 0.39 and 0.10 %
+at 16 rings and by 0.48, 0.39 and 0.09 % at 24 rings. Against the
+extrapolated JOREK values a residual of 1.4, 1.3 and 1.0 % remains open.
+
+At $s_0 = 0.015$ ($\beta(\mathrm{axis}) = 0.2\%$; MILCA P4 16 rings,
+equal to P3 32 rings to $10^{-5}$; JOREK $41\times64$, `n_tor = 3`):
+
+| $s_0 = 0.015$ | $u = 0.65$ | $0.70$ | $0.75$ |
+|---|---|---|---|
+| MILCA, full model | 6.4579 | 6.9298 | 7.4144 |
+| MILCA, `MILCA_RED = 7` | 6.4590 | 6.9320 | 7.4176 |
+| JOREK | 6.4537 | 6.9252 | 7.4116 |
+
+The residual, 0.07, 0.07 and 0.04 %, is 25 times smaller than at
+$s_0 = 0.15$ for a tenfold $\beta$, and the reduced terms move MILCA away
+from JOREK there.
+
 ## Files
 
 - `input`: model-183 namelist. `input_init` and `gvec2jorek.dat` are those
   of island-heat-jorek.
-- `run.sh RATIO [N_TOR [KEY=VALUE ...]]`, `run.sbatch`: one $\chi_\parallel/\chi_\perp$
-  with namelist overrides, then
+- `[GRID=NFLUXxNTHT] run.sh RATIO [N_TOR [KEY=VALUE ...]]`, `run.sbatch`: one
+  $\chi_\parallel/\chi_\perp$ with namelist overrides on the $41\times64$ grid
+  or on `gvec2jorek_NFLUXxNTHT.dat` from island-heat-jorek's
+  `gvec2jorek_island.py NFLUX NTHT`, then
   `jorek2_postproc` with the commands of `post_cmd.py`.
-- `compare.py OUT.png MILCA.txt RUN_DIR`: $p$ profiles, stationarity, flow and
+- `compare.py OUT.png MILCA.txt RUN_DIR` (`MILCA.txt` the output of `island_pressure`): $p$ profiles, stationarity, flow and
   $c_{21}$ of both codes. JOREK's $c_{21}$ uses
   $B\cdot e_r = B_v\cdot e_r + (\nabla(\Psi/F_0)\times B_v)\cdot e_r$ from $\Psi$
   on 32 rays in 9 planes.
 - `jorek_island.py RUN_DIR`: 2/1 O and X points and residues of JOREK's total
   field by field-line tracing, and the alignment $|b\cdot\nabla p|/|\nabla p|$
   of JOREK's own pressure with that field.
-- `cont.sh RUN_DIR NSTEP TSTEP`: continues a run from its last restart.
+- `cont.sh RUN_DIR NSTEP TSTEP [N_TOR]`: continues a run from its last restart.
+- `reduced_terms.patch`: switches of the reduced-MHD terms in the NN2
+  current by the environment variable `MILCA_RED` (bits 1, 2, 4 as in its
+  comment), applied with `git apply` to the revision that adds this file,
+  for the residual table only.
 - MILCA: `island_pressure RATIO NR ORDER MODES S0 SIGMA_PAR [P_B [SIGMA_PAR/SIGMA_PERP]]` prints
   $c_{21}$, the O and X points and the $p$ profiles.
