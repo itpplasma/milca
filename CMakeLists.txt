@@ -64,7 +64,7 @@ set(CMAKE_Fortran_MODULE_DIRECTORY ${CMAKE_BINARY_DIR}/modules)
 include_directories(${CMAKE_Fortran_MODULE_DIRECTORY})
 # Dependency pins: one source used by FetchContent and by result provenance.
 set(MILCA_FORTPLOT_REVISION "1645fa41c11b5786c71bc27e5b41dae7c7bbba23")
-set(MILCA_FORTNUM_REVISION "d2a748952ed5eca4f5a92bcbafce6120462364e1")
+set(MILCA_FORTNUM_REVISION "3d07ccea2a81250473ee69839d07a8186b2c918b")
 set(MILCA_FORTIO_REVISION 32a486e1efa507503b456fe49be4b21e32832459)
 set(MILCA_FORTOPT_REVISION "1189bfa871d720cd5633e4e7750b62863dcd13f2")
 set(FORTPLOT_BUILD_FORTARRAY_ADAPTER OFF CACHE BOOL "" FORCE)
@@ -327,7 +327,7 @@ target_sources(milca_pairs PRIVATE src/generated/milca_coulomb_leaves.f90 src/pa
     src/pairs/interaction_laboratory.f90)
 target_sources(milca_classical PRIVATE src/classical/ocp.f90 src/classical/pair_correlation.f90
     src/generated/milca_cloud_leaves.f90 src/classical/microscopic_cloud.f90)
-target_sources(milca_continuum PRIVATE src/continuum/vlasov_response.f90
+target_sources(milca_continuum PRIVATE src/continuum/vlasov_response.f90 src/continuum/gk_slab.f90
     src/continuum/ou_susceptibility.f90 src/continuum/kinetic_layer_cylinder.f90
     src/continuum/kinetic_layer_window.f90 src/continuum/kinetic_layer_delta.f90
     src/continuum/kinetic_layer_torque.f90 src/continuum/kinetic_layer_match.f90
@@ -1816,6 +1816,10 @@ add_test(NAME pme_direct_ewald_oracles COMMAND test_pme)
 add_executable(test_ocp test/test_ocp.f90)
 target_link_libraries(test_ocp PRIVATE milca)
 add_test(NAME ocp_vlasov_debye_oracles COMMAND test_ocp)
+add_executable(test_gk_slab test/test_gk_slab.f90)
+target_link_libraries(test_gk_slab PRIVATE milca)
+add_test(NAME gk_slab_itg COMMAND test_gk_slab)
+milca_test_labels(gk_slab_itg fast CLASSES continuum TARGETS test_gk_slab)
 add_executable(test_cloud test/test_cloud.f90)
 target_link_libraries(test_cloud PRIVATE milca)
 add_test(NAME microscopic_cloud_oracles COMMAND test_cloud)
