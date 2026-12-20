@@ -30,11 +30,15 @@ module milca_ideal_flux
         integer, allocatable :: m(:), n(:)
         real(dp), allocatable :: knots(:), edges(:)
         integer, allocatable :: radial_dof(:, :), theta_dof(:, :), zeta_dof(:, :)
+        !> Unknowns (B^2 D^rho, mu, eta), xi = mu B + eta B x grad rho/B^2,
+        !> instead of the densities (aligned_jets); needs a rigid core and a
+        !> chart with flux-function B_theta, B_zeta (Boozer angles).
+        logical :: aligned = .false.
     end type flux_space_t
 
 contains
     subroutine flux_space_init(space, edges, degree, m, n, nfp, ntheta, nzeta, &
-            status)
+            status, aligned)
         ! D^rho vanishes on the axis and the wall, D^zeta on the axis, D^theta
         ! on the axis unless |m| = 1, as for the cylinder densities. All n must
         ! lie in one mode family, n = n0 mod nfp: the one-period quadrature
@@ -48,8 +52,11 @@ contains
         real(dp), intent(in) :: edges(0:)
         integer, intent(in) :: degree, m(:), n(:), nfp, ntheta, nzeta
         integer, intent(out) :: status
+        logical, intent(in), optional :: aligned
         integer :: ne, k, h, at, next
         status = 1
+        if (present(aligned)) space%aligned = aligned
+        if (space%aligned .and. .not. edges(0) > 0) return
         ne = size(edges) - 1
         if (degree < 1 .or. ne < 1 .or. size(m) < 1) return
         if (size(n) /= size(m) .or. nfp < 1 .or. ntheta < 1 .or. nzeta < 1) return
@@ -213,7 +220,7 @@ contains
             integer, intent(inout) :: bad
             complex(dp) :: fk(12, 12, nd), fm(3, 3, nd), jv(4, nloc), kij, mij
             real(dp) :: wf(12, 12, na), wm(3, 3, na), xq(nq), wq(nq), wf1(12, 12), &
-                wm1(3, 3), jac
+                wm1(3, 3), jac, am(12, 12)
             real(dp), allocatable :: sv(:), sd(:), tv(:), td(:)
             integer :: dofs(nloc), harm(nloc), comp(nloc), q, a, l, c, k, first, ok
             integer :: ii, jj, ia, ib, dd, base, hh, at
@@ -225,6 +232,15 @@ contains
                         gam, mu, wf1, wm1, jac, ok)
                     if (ok /= 0) then
                         bad = bad + 1; return
+                    end if
+                    if (space%aligned) then
+                        call aligned_jets(equilibrium, xq(q), angle(1, a), angle(2, a), &
+                            am, ok)
+                        if (ok /= 0) then
+                            bad = bad + 1; return
+                        end if
+                        wf1 = matmul(transpose(am), matmul(wf1, am))
+                        wm1 = matmul(transpose(am(1:3, 1:3)), matmul(wm1, am(1:3, 1:3)))
                     end if
                     wf(:, :, a) = wa*abs(jac)*wf1
                     wm(:, :, a) = wa*abs(jac)*wm1
@@ -507,8 +523,8 @@ contains
         integer, parameter :: rr = 4
         complex(dp), allocatable :: k(:, :), mm(:, :), jet(:, :), work(:)
         real(dp), allocatable :: rwork(:)
-        real(dp) :: wf(12, 12), wm(3, 3), we(12, 12), jac, th, ze, w, tm(2, 2), &
-            tt(2, 2), tz(2, 2), tp(2, 2), tq(2, 2)
+        real(dp) :: wf(12, 12), wm(3, 3), we(12, 12), jac, th, ze, w, tm(3, 3), &
+            tt(3, 3), tz(3, 3), tp(3, 3), tq(3, 3)
         complex(dp) :: ph, im, in
         integer :: nh, nt, i, j, a, info, st, p, q, c, u, col, bad
         status = 1
@@ -556,9 +572,9 @@ contains
                     do u = 1, 2
                         col = a + (u - 1)*nh
                         do c = 1, 2
-                            jet(1 + c, col) = tm(c, u)*ph
-                            jet(7 + c, col) = (tt(c, u) + im*tm(c, u))*ph
-                            jet(10 + c, col) = (tz(c, u) + in*tm(c, u))*ph
+                            jet(1 + c, col) = tm(1 + c, 1 + u)*ph
+                            jet(7 + c, col) = (tt(1 + c, 1 + u) + im*tm(1 + c, 1 + u))*ph
+                            jet(10 + c, col) = (tz(1 + c, 1 + u) + in*tm(1 + c, 1 + u))*ph
                         end do
                     end do
                 end do
@@ -586,13 +602,46 @@ contains
         status = 0
     end subroutine flux_continuum
 
-    !> Map (mu, eta) -> (D^theta, D^zeta) at one point: columns J (B^theta,
-    !> B^zeta) and (B_zeta, -B_theta)/B^2, B^i and B_i its contravariant and
-    !> covariant tangential components.
+    !> Jets (D, D_rho, D_theta, D_zeta) of the densities from the jets of
+    !> (E, mu, eta): D^rho = E/B^2, D^theta = J mu B^theta + eta B_zeta/B^2,
+    !> D^zeta = J mu B^zeta - eta B_theta/B^2 (aligned_map). E = B^2 D^rho
+    !> makes (E, eta B_zeta, -eta B_theta) the density of B^2 xi_perp, whose
+    !> divergence is the fast-wave compression: with flux-function B_theta,
+    !> B_zeta (Boozer angles) it stays in the harmonic space up to the radial
+    !> variation of B_theta, B_zeta. Other angles give spurious modes. The
+    !> derivatives of the map are central differences.
+    subroutine aligned_jets(equilibrium, rho, theta, zeta, am, status)
+        class(flux_equilibrium_t), intent(in) :: equilibrium
+        real(dp), intent(in) :: rho, theta, zeta
+        real(dp), intent(out) :: am(12, 12)
+        integer, intent(out) :: status
+        real(dp), parameter :: h = 1e-5_dp
+        real(dp) :: t0(3, 3), tp(3, 3), tq(3, 3), td(3, 3, 3)
+        integer :: d, st(6)
+        call aligned_map(equilibrium, rho, theta, zeta, t0, status)
+        if (status /= 0) return
+        call aligned_map(equilibrium, rho + h, theta, zeta, tp, st(1))
+        call aligned_map(equilibrium, rho - h, theta, zeta, tq, st(2))
+        td(:, :, 1) = (tp - tq)/(2*h)
+        call aligned_map(equilibrium, rho, theta + h, zeta, tp, st(3))
+        call aligned_map(equilibrium, rho, theta - h, zeta, tq, st(4))
+        td(:, :, 2) = (tp - tq)/(2*h)
+        call aligned_map(equilibrium, rho, theta, zeta + h, tp, st(5))
+        call aligned_map(equilibrium, rho, theta, zeta - h, tq, st(6))
+        td(:, :, 3) = (tp - tq)/(2*h)
+        status = maxval(abs(st))
+        if (status /= 0) return
+        am = 0
+        do d = 0, 3
+            am(1 + 3*d:3 + 3*d, 1 + 3*d:3 + 3*d) = t0
+            if (d > 0) am(1 + 3*d:3 + 3*d, 1:3) = td(:, :, d)
+        end do
+    end subroutine aligned_jets
+
     subroutine aligned_map(equilibrium, rho, theta, zeta, tm, status)
         class(flux_equilibrium_t), intent(in) :: equilibrium
         real(dp), intent(in) :: rho, theta, zeta
-        real(dp), intent(out) :: tm(2, 2)
+        real(dp), intent(out) :: tm(3, 3)
         integer, intent(out) :: status
         type(flux_point_t) :: e
         real(dp) :: jac, b(3), g(3, 3), q(3), t(12, 12), b2
@@ -604,8 +653,10 @@ contains
         b2 = dot_product(b, b)
         status = 1
         if (.not. (b2 > 0) .or. .not. ieee_is_finite(jac)) return
-        tm(:, 1) = e%psi1*[e%iota - e%lam(2), 1 + e%lam(1)]
-        tm(:, 2) = [dot_product(b, e%xu(:, 3)), -dot_product(b, e%xu(:, 2))]/b2
+        tm = 0
+        tm(1, 1) = 1/b2
+        tm(2:3, 2) = e%psi1*[e%iota - e%lam(2), 1 + e%lam(1)]
+        tm(2:3, 3) = [dot_product(b, e%xu(:, 3)), -dot_product(b, e%xu(:, 2))]/b2
         status = 0
     end subroutine aligned_map
 end module milca_ideal_flux
