@@ -47,6 +47,8 @@ program test_stellarator_benchmarks
     logical :: aligned = .false.
     ! Expected lowest Lambda with relative tolerance (0: not checked).
     real(dp) :: expect_lambda = 0, tol = 0.02_dp
+    ! Eigenvalue Lambda to search instead of the lowest one (0: lowest).
+    real(dp) :: target = 0
     ! Mass density relative to that of Lambda, power series in s.
     real(dp) :: density(0:8) = [1, 0, 0, 0, 0, 0, 0, 0, 0]
     ! Reference radius of B0 and of Lambda = lambda r0^2 (default LHD).
@@ -64,7 +66,8 @@ program test_stellarator_benchmarks
     integer :: rows(3, 24) = 0
     namelist /family/ n0, cells, mpad, ksides, mstep, mabs, ntheta, nzeta, &
         expect_below, core, gam, delta, straight, rows, chart, bns, bm, bk, bnt, &
-        bnz, pack, pack_iota, pack_w, aligned, r0, expect_lambda, tol, density
+        bnz, pack, pack_iota, pack_w, aligned, r0, expect_lambda, tol, density, &
+        target
     character(512) :: mode, path
     mode = 'none'
     if (command_argument_count() > 0) call get_command_argument(1, mode)
@@ -261,7 +264,11 @@ contains
         if (ok /= 0) error stop 'space'
         print '(a,2f9.4,a,i4,a,i7)', 'family: iota axis, edge', ia, ib, &
             ', harmonics', size(m), ', unknowns', space%ndof
-        call family_lowest(space, ch, gam, 1.0_dp, delta/r0**2, fam)
+        if (target < 0) then
+            call family_lowest(space, ch, gam, 1.0_dp, delta/r0**2, fam, target/r0**2)
+        else
+            call family_lowest(space, ch, gam, 1.0_dp, delta/r0**2, fam)
+        end if
         print '(a,i3,a,i5)', 'family: n0', n0, ', eigenvalues below -delta', fam%below
         if (expect_below >= 0 .and. fam%below /= expect_below) &
             error stop 'unexpected inertia count'
@@ -281,7 +288,7 @@ contains
         end if
         allocate(share(size(m)))
         call family_identify(space, ch, fam, share)
-        print '(a,es12.4,a,2i4,a,f6.3,a,f7.4)', 'family: lowest Lambda', &
+        print '(a,es12.4,a,2i4,a,f6.3,a,f7.4)', merge('family: nearest Lambda', 'family: lowest Lambda ', target < 0), &
             fam%lambda*r0**2, ', dominant (m, n)', fam%m_dom, fam%n_dom, &
             ', share', fam%share, ', resonant rho', fam%rho_res
         do h = 1, size(m)

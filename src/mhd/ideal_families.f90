@@ -99,15 +99,18 @@ contains
         end subroutine window
     end subroutine family_harmonics
 
-    subroutine family_lowest(space, equilibrium, gam, mu, delta, mode)
+    subroutine family_lowest(space, equilibrium, gam, mu, delta, mode, target)
         ! Inertia of A + delta M, then the lowest eigenvalue: the shift is
         ! lowered until the LDL^H inertia counts no eigenvalue below it and
         ! shift-invert Lanczos takes the eigenvalue nearest to it. The
-        ! eigenvector is normalised to x^H M x = 1.
+        ! eigenvector is normalised to x^H M x = 1. With target the eigenvalue
+        ! nearest to it replaces the lowest one, for a mode that is not the
+        ! most unstable of its family.
         type(flux_space_t), intent(in) :: space
         class(flux_equilibrium_t), intent(in) :: equilibrium
         real(dp), intent(in) :: gam, mu, delta
         type(family_mode_t), intent(out) :: mode
+        real(dp), intent(in), optional :: target
         type(csc_z_t) :: stiffness, mass
         type(fortsparse_status_t) :: status
         type(s0_pencil_t) :: pencil
@@ -123,13 +126,18 @@ contains
         call s0_prepare(pencil, stiffness, mass, cmplx(-delta, 0, dp), report)
         if (report%below < 0) return
         mode%below = int(report%below)
-        shift = -max(delta, 1e-3_dp)
-        do j = 1, 60
-            call s0_prepare(pencil, stiffness, mass, cmplx(shift, 0, dp), report)
-            if (report%below == 0) exit
-            shift = 2*shift
-        end do
-        if (report%below /= 0) return
+        if (present(target)) then
+            call s0_prepare(pencil, stiffness, mass, cmplx(target, 0, dp), report)
+            if (report%below < 0) return
+        else
+            shift = -max(delta, 1e-3_dp)
+            do j = 1, 60
+                call s0_prepare(pencil, stiffness, mass, cmplx(shift, 0, dp), report)
+                if (report%below == 0) exit
+                shift = 2*shift
+            end do
+            if (report%below /= 0) return
+        end if
         allocate(start(space%ndof), vectors(space%ndof, 1), omega2(1), residuals(1))
         do j = 1, space%ndof
             start(j) = cmplx(sin(1.3_dp*j), cos(0.7_dp*j), dp)
@@ -139,6 +147,7 @@ contains
         call s0_solve(pencil, start, 1e-10_dp, options, omega2, vectors, residuals, &
             report)
         if (report%status /= EIGEN_OK) then
+            if (present(target)) return
             call bisect()
             return
         end if
