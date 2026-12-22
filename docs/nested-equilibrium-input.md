@@ -205,7 +205,11 @@ prescribed current and pressure balance otherwise. With pressure balance and
 keeps the gauge of the start (`free_angle = 'frozen'`, the default) or moves to
 the slice of least spectral width (`free_angle = 'slice'`), which widens the
 boundary spectrum of elongated sections; the soft near-resonant modes of
-pressure balance amplify the truncation of that spectrum. From the vacuum flux surface it follows the pressure from zero by the
+pressure balance amplify the truncation of that spectrum. A distant start needs
+the slice: the frozen gauge keeps an angle that suits the start and not the
+solution. On the test tokamak with the start displaced by 0.15 m the axis differs from
+that of a near start by 1.2e-2, 7e-4 m (frozen, 4 and 6 poloidal modes) and
+3e-5, 2e-6 m (slice). From the vacuum flux surface it follows the pressure from zero by the
 exact tangent predictor (`free_continuation = .true.`, the default,
 [spline-fourier-map](spline-fourier-map.md#pressure-continuation)) and stops
 at a state that is no minimum. With point sources,

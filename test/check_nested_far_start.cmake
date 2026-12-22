@@ -5,6 +5,8 @@
 # that the boundary leaves the shell of the vacuum term fixed at the start.
 # The far start must rebase the vacuum term at accepted steps and end at the
 # equilibrium of the deck start, to SCALE times the tolerances of CHECK.
+# SETTINGS choose the slice angle: the frozen one keeps the angle of the start,
+# in which four poloidal modes cannot hold the solution of a distant start.
 # Prints the wall time of both solves.
 file(MAKE_DIRECTORY "${WORK}")
 execute_process(COMMAND "${MGRID}" tokamak "${WORK}/mgrid_tokamak.nc"

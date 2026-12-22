@@ -381,8 +381,8 @@ contains
             call residual(derham, aquad, axis0, w, nrow, ngrad, wall, chi, g, x, mu, r, hessian)
             history = [history, norm2(r)]
             if (it > 1) then
-                ! the X columns are central differences: 1e-8 is their floor
-                if (history(it) < 1e-8_dp*history(1)) exit
+                ! the ridge ends the quadratic phase near 1e-10
+                if (history(it) < 1e-11_dp*history(1)) exit
             end if
             do j = 1, 2*nt
                 xp = x
