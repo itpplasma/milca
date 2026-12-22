@@ -5,19 +5,61 @@ revision f4745f7) read the same TOML input and solve for the interfaces of
 regions with $\nabla\times B=\mu B$
 ([model and gates](../../docs/equilibrium-mrxmhd.md)).
 
-| File | Purpose |
+| File | Content |
 |---|---|
+| `w7x_island.toml` | W7-X, fixed boundary, three regions without current or pressure, $\iota=1$ island chain in the middle region |
+| `w7x_vacuum.toml` | W7-X, free boundary in vacuum, two plasma regions and the region up to a computational boundary |
 | `compare_spectre.py` | distance in mm between the interfaces of MILCA and SPECTRE |
 | `field_vs_biot_savart.py` | relative error of MILCA's field against the coil field |
 
+Both inputs derive from the W7-X coils of
+[simsopt](https://github.com/hiddenSymmetries/simsopt) (MIT), scaled to a mean
+$B_\varphi=2.5$ T at $R=5.9$ m, $Z=0$ for the non-planar coils alone. The planar
+coils carry $-0.10$ (island) and $0$ (vacuum) times the non-planar current.
+[VMEC++](https://github.com/proximafusion/vmecpp) (MIT) gave the nested start
+state from its example `w7x_free_bdy_vac.json` with 1.8 Wb, and SPECTRE's own
+converters wrote the TOML files.
+
+## Fixed boundary against SPECTRE
+
 ```sh
-milca_mrxmhd INPUT.toml MPOL NTOR ELEMENTS DEGREE NPERIOD
-python3 benchmarks/mrxmhd/compare_spectre.py INPUT.toml.mrx SPECTRE_OUTPUT.toml
+milca_mrxmhd w7x_island.toml 8 8 8 3 1
+python3 SPECTRE_CHECKOUT/scripts/run/calc_spectre_eq.py w7x_island.toml
+python3 benchmarks/mrxmhd/compare_spectre.py w7x_island.toml.mrx w7x_island_opt.toml
 ```
 
-## Inputs
+The arguments of `milca_mrxmhd` are poloidal and toroidal modes, radial
+elements, spline degree and field periods of the Poincaré section. MILCA takes
+22 s on 8 threads, SPECTRE 2 h on 16. Distance to SPECTRE at 12 modes:
 
-The verification cases with public inputs are tests:
+| MILCA modes, elements | interface 1, max / mean (mm) | interface 2, max / mean (mm) |
+|---|---|---|
+| 8, 8 | 11.1 / 2.7 | 1.3 / 0.6 |
+| 12, 8 | 4.8 / 1.3 | 2.6 / 0.8 |
+| 12, 16 | 5.9 / 1.4 | 3.4 / 1.0 |
+
+Interface 1 lies next to the island chain in low shear and is not converged
+([#571](https://github.com/itpplasma/milca/issues/571)).
+
+## Vacuum field against Biot-Savart
+
+```sh
+milca_mrxmhd w7x_vacuum.toml 12 12 8 4 1 mint=8
+python3 benchmarks/mrxmhd/field_vs_biot_savart.py w7x_vacuum.toml.field --fraction 0
+```
+
+`mint` is the highest poloidal mode in which the interfaces move. The script
+needs simsopt. Relative field error, rms / max:
+
+| Modes, elements, degree, `mint` | region 1 | region 2 | region 3 |
+|---|---|---|---|
+| 12, 12, 3, 12 | 1.2e-3 / 1.2e-2 | 8.7e-3 / 4.1e-2 | 5.8e-3 / 2.1e-2 |
+| 10, 8, 4, 7 | 6.7e-4 / 1.9e-3 | 1.3e-3 / 4.0e-3 | 4.5e-3 / 1.8e-2 |
+| 12, 8, 4, 8 | 2.2e-4 / 1.2e-3 | 5.4e-4 / 2.7e-3 | 2.4e-3 / 1.2e-2 |
+
+The [gate](../../docs/equilibrium-mrxmhd.md#gates) of 1e-4 is not met.
+
+## Tests
 
 ```sh
 ctest --test-dir build -R '^mrx_'
@@ -26,12 +68,10 @@ ctest --test-dir build -R '^mrx_'
 They cover exact Beltrami fields, two regions, and the vacuum field of the
 [precise QA coils](../nn1_qa/README.md).
 
-Open:
+## Open
 
-- The inputs of the W7-X and LHD comparisons in
-  [docs/equilibrium-mrxmhd.md](../../docs/equilibrium-mrxmhd.md) and the coil
-  module that `field_vs_biot_savart.py` imports are not published. The coils
-  themselves are public (`fetch.py w7x lhd`).
+- The LHD input is not published, because its field parameters derive from
+  experiment data.
 - On SPECTRE's test input
   [`tests/wrapper/qa_3vol_light.toml`](https://gitlab.com/spectre-eq/spectre/-/blob/f4745f7/tests/wrapper/qa_3vol_light.toml)
   MILCA's Newton iteration stops unconverged after 20 steps, with a pressure

@@ -7,7 +7,7 @@ program test_mrx_beltrami
     !       = (l J1(kR) sin(lZ), mu J1(kR) cos(lZ), k J0(kR) cos(lZ)) in (R, phi, Z),
     !   A = B/mu, in the flux surface psi = 0.42 around its axis (B.n = 0),
     !   and in the annulus between psi = 0.48 and psi = 0.42;
-    ! With the argument DATADIR (benchmarks/nn1_qa) also mu = 0 in the
+    ! With the argument DATADIR (tables of benchmarks/nn1_qa/qa_data.py) also mu = 0 in the
     ! precise-QA boundary against the Biot-Savart field of its 16 coils
     ! (docs/nn1-qa-benchmark.md).
     use, intrinsic :: iso_fortran_env, only: dp => real64

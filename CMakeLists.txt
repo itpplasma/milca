@@ -739,16 +739,35 @@ add_test(NAME mrx_equilibrium_two_regions COMMAND test_mrx_equilibrium)
 set_tests_properties(mrx_equilibrium_two_regions PROPERTIES
     ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
 milca_test_labels(mrx_equilibrium_two_regions fast CLASSES mhd TARGETS test_mrx_equilibrium)
+# Boundary and coils of the precise QA case, downloaded from simsopt and
+# converted by benchmarks/nn1_qa/qa_data.py.
+find_package(Python3 COMPONENTS Interpreter REQUIRED)
+set(qa_public ${CMAKE_CURRENT_BINARY_DIR}/configurations)
+set(qa_dir ${CMAKE_CURRENT_BINARY_DIR}/nn1_qa)
+file(MAKE_DIRECTORY ${qa_dir})
+add_test(NAME nn1_qa_fetch COMMAND ${Python3_EXECUTABLE}
+    ${CMAKE_CURRENT_SOURCE_DIR}/benchmarks/configurations/fetch.py --dest ${qa_public} precise-qa)
+add_test(NAME nn1_qa_data COMMAND ${Python3_EXECUTABLE}
+    ${CMAKE_CURRENT_SOURCE_DIR}/benchmarks/nn1_qa/qa_data.py
+    ${qa_public}/precise-qa/input.LandremanPaul2021_QA
+    ${qa_public}/precise-qa/biot_savart_opt.json ${qa_dir})
+set_tests_properties(nn1_qa_fetch PROPERTIES FIXTURES_SETUP nn1_qa_public)
+set_tests_properties(nn1_qa_data PROPERTIES
+    FIXTURES_REQUIRED nn1_qa_public FIXTURES_SETUP nn1_qa_data)
+milca_test_labels(nn1_qa_fetch fast CLASSES mhd)
+milca_test_labels(nn1_qa_data fast CLASSES mhd)
 add_executable(test_mrx_free_boundary test/test_mrx_free_boundary.f90)
 target_link_libraries(test_mrx_free_boundary PRIVATE milca)
 add_test(NAME mrx_free_boundary_qa_vacuum
-    COMMAND test_mrx_free_boundary ${CMAKE_CURRENT_SOURCE_DIR}/benchmarks/nn1_qa)
+    COMMAND test_mrx_free_boundary ${qa_dir})
 set_tests_properties(mrx_free_boundary_qa_vacuum PROPERTIES
+    FIXTURES_REQUIRED nn1_qa_data
     ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
 milca_test_labels(mrx_free_boundary_qa_vacuum slow CLASSES mhd TARGETS test_mrx_free_boundary)
 add_test(NAME mrx_beltrami_qa_biot_savart
-    COMMAND test_mrx_beltrami ${CMAKE_CURRENT_SOURCE_DIR}/benchmarks/nn1_qa)
+    COMMAND test_mrx_beltrami ${qa_dir})
 set_tests_properties(mrx_beltrami_qa_biot_savart PROPERTIES
+    FIXTURES_REQUIRED nn1_qa_data
     ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
 milca_test_labels(mrx_beltrami_qa_biot_savart slow CLASSES mhd TARGETS test_mrx_beltrami)
 # The direct flux map on the spline-Fourier basis (docs/flux-map.md,
@@ -4639,9 +4658,9 @@ set_tests_properties(nonnested_newton_mr_agreement nonnested_newton_mr_lumped_la
 add_executable(test_nonnested_qa test/test_nonnested_qa.f90)
 target_link_libraries(test_nonnested_qa PRIVATE milca)
 add_test(NAME nonnested_qa_oracle_check
-    COMMAND test_nonnested_qa ${CMAKE_CURRENT_SOURCE_DIR}/benchmarks/nn1_qa check)
+    COMMAND test_nonnested_qa ${qa_dir} check)
 set_tests_properties(nonnested_qa_oracle_check
-    PROPERTIES TIMEOUT 300 ENVIRONMENT "OMP_NUM_THREADS=4")
+    PROPERTIES FIXTURES_REQUIRED nn1_qa_data TIMEOUT 300 ENVIRONMENT "OMP_NUM_THREADS=4")
 
 # Electromagnetic wave at a plasma edge: 1D Yee/Mur fields coupled to
 # relativistic Boris macroparticles (docs/em-slab-reflection.md; appended).
