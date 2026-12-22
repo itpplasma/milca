@@ -22,6 +22,8 @@ module milca_flux_chart
         !> lambda, lambda_rho, lambda_rho_rho: needed only by angle changes.
         real(dp) :: lam0(3) = 0
         real(dp) :: p = 0, pp = 0, density = 0
+        !> Electric conductivity relative to 1/eta, eta the resistivity of the problem.
+        real(dp) :: conductivity = 1
     end type flux_point_t
 
     !> An equilibrium on nested surfaces, evaluated pointwise.
