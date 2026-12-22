@@ -589,9 +589,22 @@ tangential component on the wall,
 (S3.28) is the momentum balance times xi', integrated by parts. (S3.29) is
 (S3.27) times a'/eta. The last term of (S3.28) is the work of the isotropic
 viscous stress rho_0 nu [grad v + (grad v)^T], v = gamma xi, with nu the kinematic
-viscosity and rho_0 the reference density of v_A. eta and nu are uniform. A
+viscosity and rho_0 the reference density of v_A. nu is uniform. A
 viscous plasma sticks to the wall, xi = 0. For eta = 0 the ideal problem of the
 sections above is solved, without a and without viscosity.
+
+**Resistivity profile.** (S3.29) contains only 1/eta, so the profile enters as the
+conductivity relative to a reference resistivity eta_0, a power series in the
+normalised toroidal flux s,
+
+\[
+\frac1{\eta(s)} = \frac{\hat\sigma(s)}{\eta_0},\qquad
+\hat\sigma(s)=\sum_k\hat\sigma_k s^k>0. \tag{S3.29a}
+\]
+
+For the resistivity of Spitzer, eta ~ T^(-3/2) with the electron temperature T, it is
+(T/T_0)^(3/2). The perturbation leaves eta unchanged. In a plasma whose temperature moves
+with the field this omits the term eta_1 J of Ohm's law and with it rippling modes.
 
 **Discretisation.** The unknowns are the covariant components a_rho, one spline
 degree lower than a_theta and a_zeta, in the Fourier set of xi. a_theta and
@@ -623,6 +636,7 @@ tearing index, and mu_0 = 1:
 | Test | Reference |
 |---|---|
 | `resistive_modes_waves` | damped torsional Alfven waves of a uniform field, gamma^2 + eta (k^2 + k_z^2) gamma + k_z^2 v_A^2 = 0 with J_0(k a) = 0, to 1e-7 |
+| `resistive_modes_diffusion` | axial current in a uniform field with 1/eta = r^2/eta_0: a_z = J_0(j r^2), gamma = -4 j^2 eta_0 with J_0(j) = 0, to 8e-9 with sixth order in the cell size |
 | `resistive_modes_viscous` | uniform axial field with nu > 0: damped fast wave, (gamma + 2 nu k^2)(gamma + eta k^2) + k^2 v_A^2 = 0 with J_1(k a) = 0, to 1e-6, and axial flow, gamma = -nu k^2 with J_0(k a) = 0, with fourth order in the cell size |
 | `resistive_modes_ideal` | internal kink of a screw pinch: the distance to the ideal growth rate is proportional to eta, 1.8e-6 at eta = 1e-6 |
 | `resistive_modes_tearing` | m = 1 tearing mode of a force-free cylinder with analytic Delta': growth rate of the layer dispersion relation to 3.5 %, 1.4 % and 0.6 % at eta = 1e-5, 1e-6 and 1e-7 |
