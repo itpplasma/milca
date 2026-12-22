@@ -82,9 +82,9 @@ elseif(MILCA_BUILD_OPERATIONS)
         BUILD_BYPRODUCTS ${MILCA_OPERATIONS_LIBRARY}
         INSTALL_COMMAND ""
         USES_TERMINAL_BUILD ON)
-    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-        # The library loads into any process: no heap trampolines and no
-        # executable stack.
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT CMAKE_BUILD_TYPE STREQUAL "Debug")
+        # The library loads into any process: no heap trampolines, which GCC
+        # removes only with optimization, and no executable stack.
         add_test(NAME equilibrium_operations_library_loadable
             COMMAND ${CMAKE_COMMAND} -DFILES=${MILCA_OPERATIONS_LIBRARY}
                 -DNM=${CMAKE_NM} -DREADELF=${CMAKE_READELF}
@@ -117,7 +117,8 @@ endif()
 
 # No MILCA library of the equilibrium layer and below needs GCC's heap
 # trampoline runtime (#725).
-if(NOT MILCA_OPERATIONS_TREE AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
+if(NOT MILCA_OPERATIONS_TREE AND CMAKE_SYSTEM_NAME STREQUAL "Linux"
+        AND NOT CMAKE_BUILD_TYPE STREQUAL "Debug")
     add_test(NAME equilibrium_libraries_without_trampolines
         COMMAND ${CMAKE_COMMAND}
             "-DFILES=$<TARGET_FILE:milca_fem2d>|$<TARGET_FILE:milca_field>|$<TARGET_FILE:milca_equilibrium>"

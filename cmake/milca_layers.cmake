@@ -237,8 +237,10 @@ function(milca_layers_finalize)
         endforeach()
     endforeach()
     # No library or executable of the build needs the heap trampoline runtime
-    # (#725).
-    if(NOT MILCA_OPERATIONS_TREE AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    # (#725). Without optimization GCC makes a trampoline for every internal
+    # procedure passed as an argument.
+    if(NOT MILCA_OPERATIONS_TREE AND CMAKE_SYSTEM_NAME STREQUAL "Linux"
+            AND NOT CMAKE_BUILD_TYPE STREQUAL "Debug")
         add_test(NAME build_without_trampolines
             COMMAND ${CMAKE_COMMAND} -DALL=ON -DBUILD_DIR=${CMAKE_BINARY_DIR}
                 -DNM=${CMAKE_NM} -DREADELF=${CMAKE_READELF}
