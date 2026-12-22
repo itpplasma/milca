@@ -31,7 +31,7 @@ the stated dimension and one family of coupled Fourier harmonics on top.
 | Problem | 1D | 2D | 3D |
 |---|---|---|---|
 | [Equilibrium](equilibrium.html) | force-free pinch | fixed and free boundary | nested surfaces, islands, relaxed regions, free boundary |
-| [Linear stability](stability.html) | ideal external and internal modes, wall, vacuum | ideal, fixed boundary | ideal and resistive, fixed boundary |
+| [Linear stability](stability.html) | ideal external and internal modes, wall, vacuum | ideal, fixed boundary | ideal: fixed or free edge, ideal wall. Resistive: fixed boundary |
 | [Alfvén waves](alfven.html) | continuum | continuum, gap modes, fast-ion drive | continuum, gap modes |
 | [Response to external coils](response.html) | layer models | shielded, ideal, resistive | not available |
 | [Nonlinear MHD](nonlinear.html) | not available | full visco-resistive MHD, tests only | steady states with one island in a circular torus |

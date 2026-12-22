@@ -13,7 +13,7 @@ program test_ideal_flux
     use milca_ideal_cylinder, only: cylinder_space_t, cylinder_space_init, &
         cylinder_assemble
     use milca_vacuum_family, only: vacuum_matrix
-    use fortnum_special_bessel, only: bessel_kn
+    use fortnum_special_bessel, only: bessel_in, bessel_kn
     use ideal_flux_charts, only: cylinder_t, relabeled_t, rippled_t, twisted_t, torus_t
     use milca_ideal_flux_leaves, only: flux_jets_array
     implicit none
@@ -588,7 +588,7 @@ contains
     subroutine vacuum()
         type(torus_t) :: torus
         complex(dp), allocatable :: v(:, :), w(:, :)
-        real(dp) :: skew, err(2), x, want, finer
+        real(dp) :: skew, err(2), x, want, finer, y, walled(2), far(2)
         integer :: j, k, ok, nfp
         integer, parameter :: m(3) = [1, 2, 3], n(3) = [-2, -2, 1]
         do j = 1, 2
@@ -604,9 +604,29 @@ contains
             err(j) = abs(real(v(1, 1))/want - 1)
             print '(a,i4,3es14.6)', 'vacuum: R0/a, torus, cylinder, difference', nfp, &
                 real(v(1, 1)), want, err(j)
+            ! Ideal wall at 1.5 a: K_2/K_2' at the edge becomes the ratio of
+            ! K_2(kr) I_2'(kb) - I_2(kr) K_2'(kb) and its derivative.
+            y = 1.5_dp*x
+            want = want*(bessel_kn(2, x)*di(y) - bessel_in(2, x)*dk(y)) &
+                /(dk(x)*di(y) - di(x)*dk(y))/(bessel_kn(2, x)/dk(x))
+            call vacuum_matrix(torus, nfp, [2], [nfp + 1], 24, 24, 1.0_dp, .false., w, &
+                skew, ok, wall=1.5_dp)
+            if (ok /= 0) error stop 'vacuum: slender torus with wall'
+            walled(j) = abs(real(w(1, 1))/want - 1)
+            print '(a,i4,3es14.6)', 'wall at 1.5 a: R0/a, torus, cylinder, difference', &
+                nfp, real(w(1, 1)), want, walled(j)
+            call vacuum_matrix(torus, nfp, [2], [nfp + 1], 24, 24, 1.0_dp, .false., w, &
+                skew, ok, wall=8.0_dp)
+            if (ok /= 0) error stop 'vacuum: distant wall'
+            far(j) = abs(real(w(1, 1))/real(v(1, 1)) - 1)
         end do
+        print '(a,2es10.2)', 'wall at 8 a against no wall', far
         ! toroidal corrections are of second order in a/R0
         if (err(2) > 5e-3_dp .or. err(2) > err(1)/3) error stop 'vacuum: cylinder limit'
+        if (walled(2) > 5e-3_dp .or. walled(2) > walled(1)/3) &
+            error stop 'vacuum: cylinder limit with wall'
+        ! I_2'(ka) K_2'(kb)/(K_2'(ka) I_2'(kb)) is about (a/b)^4
+        if (maxval(far) > 1e-3_dp) error stop 'vacuum: distant wall'
         torus = torus_t(r0=4.0_dp, iota=0.4_dp, helix=0.3_dp, nper=3)
         call vacuum_matrix(torus, 3, m, n, 28, 16, 1.0_dp, .true., v, skew, ok)
         if (ok /= 0) error stop 'vacuum: three periods'
@@ -622,6 +642,17 @@ contains
         call vacuum_matrix(torus, 3, [1], [3], 28, 16, 1.0_dp, .true., v, skew, ok)
         if (ok == 0) error stop 'vacuum: family n = 0 accepted'
     end subroutine vacuum
+
+    !> Derivatives of I_2 and K_2.
+    pure real(dp) function di(z)
+        real(dp), intent(in) :: z
+        di = (bessel_in(1, z) + bessel_in(3, z))/2
+    end function di
+
+    pure real(dp) function dk(z)
+        real(dp), intent(in) :: z
+        dk = -(bessel_kn(1, z) + bessel_kn(3, z))/2
+    end function dk
 
     !> Constant coefficients of the shearless screw pinch: with K = w^2 (1/r^2 +
     !> c^2) and the line bending q^2 = (pi/(2 L))^2 on a line of half length L,

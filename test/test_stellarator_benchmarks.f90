@@ -86,14 +86,16 @@ program test_stellarator_benchmarks
     integer :: nalpha = 16, nzeta0 = 8, points = 1000
     real(dp) :: turns = 10
     integer :: ntor(32) = 0
-    ! Free plasma edge with vacuum to infinity, on nvt x nvz points per period.
+    ! Free plasma edge on nvt x nvz points per period, with vacuum to infinity or, for
+    ! wall > 1, to an ideal wall: the edge with its harmonics m > 0 times wall.
     logical :: free = .false.
     integer :: nvt = 48, nvz = 24
+    real(dp) :: wall = 0
     namelist /family/ n0, cells, mpad, ksides, mstep, mabs, ntheta, nzeta, &
         expect_below, core, gam, delta, straight, rows, chart, bns, bm, bk, bnt, &
         bnz, pack, pack_iota, pack_w, axis, aligned, r0, expect_lambda, tol, density, &
         target, eta, viscosity, growth, nmodes, surfaces, nalpha, nzeta0, turns, &
-        points, ntor, free, nvt, nvz
+        points, ntor, free, nvt, nvz, wall
     character(512) :: mode, path
     mode = 'none'
     if (command_argument_count() > 0) call get_command_argument(1, mode)
@@ -345,8 +347,13 @@ contains
         if (ok /= 0) error stop 'harmonics'
         edges = packed_edges(eq)
         if (free) then
-            call vacuum_matrix(ch, eq%state%nfp, m, n, nvt, nvz, 1.0_dp, aligned, &
-                vacuum, skew, ok)
+            if (wall > 0) then
+                call vacuum_matrix(ch, eq%state%nfp, m, n, nvt, nvz, 1.0_dp, aligned, &
+                    vacuum, skew, ok, wall)
+            else
+                call vacuum_matrix(ch, eq%state%nfp, m, n, nvt, nvz, 1.0_dp, aligned, &
+                    vacuum, skew, ok)
+            end if
             if (ok /= 0) error stop 'vacuum'
             print '(a,es10.2)', 'family: free edge, asymmetry of the vacuum matrix', skew
             call flux_space_init(space, edges, 3, m, n, eq%state%nfp, ntheta, nzeta, ok, &

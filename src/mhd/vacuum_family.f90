@@ -1,13 +1,13 @@
 module milca_vacuum_family
-    ! Vacuum outside the plasma edge for one mode family, without a wall
-    ! (docs/stability-flux-coordinates.md, free edge). The perturbed vacuum
-    ! field is grad Phi. The edge displacement sets its normal component,
+    ! Vacuum outside the plasma edge for one mode family, up to infinity or to an
+    ! ideal wall (docs/stability-flux-coordinates.md, free edge). The perturbed
+    ! vacuum field is grad Phi. The edge displacement sets its normal component,
     !   sqrt(g) B1^rho = sqrt(g) B.grad xi^rho,
     ! and the vacuum adds 2 delta W_V = int |B1|^2/mu dV = -(1/mu) oint Phi
     ! dPhi/dn dS to the energy, a Hermitian form in the edge displacement.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use fortfem_toroidal_nystrom, only: toroidal_nystrom_t, toroidal_nystrom_build, &
-        toroidal_nystrom_family_neumann, TNYS_OK
+        toroidal_nystrom_family_neumann, toroidal_nystrom_family_annulus, TNYS_OK
     use milca_flux_chart, only: flux_point_t, flux_equilibrium_t
     use milca_ideal_flux_leaves, only: flux_jets_array
     implicit none
@@ -15,7 +15,7 @@ module milca_vacuum_family
     public :: vacuum_matrix
 contains
     subroutine vacuum_matrix(equilibrium, nfp, m, n, nt, np, mu, aligned, matrix, &
-            asymmetry, status)
+            asymmetry, status, wall)
         ! matrix(h1, h2) = 2 delta W_V per field period for the edge values of
         ! D^rho, or of B^2 D^rho for the aligned unknowns, of the harmonics
         ! exp(i(m theta + n zeta)), the integral of flux_assemble. nt x np
@@ -23,6 +23,9 @@ contains
         ! matrix over the largest entry, an estimate of its error.
         ! The family n = 0 mod nfp is rejected: its field can link the torus,
         ! which a single-valued Phi does not describe.
+        ! wall > 1: ideal wall, the edge with the distance of each point from the
+        ! mean over theta of R and Z at its zeta multiplied by wall. A wall closer
+        ! than a twentieth of the grid spacing is rejected.
         class(flux_equilibrium_t), intent(in) :: equilibrium
         integer, intent(in) :: nfp, m(:), n(:), nt, np
         real(dp), intent(in) :: mu
@@ -30,11 +33,12 @@ contains
         complex(dp), allocatable, intent(out) :: matrix(:, :)
         real(dp), intent(out) :: asymmetry
         integer, intent(out) :: status
+        real(dp), intent(in), optional :: wall
         real(dp), parameter :: twopi = 2*acos(-1.0_dp)
-        type(toroidal_nystrom_t) :: op
+        type(toroidal_nystrom_t) :: op, op_wall
         type(flux_point_t) :: e
         real(dp), allocatable :: x(:, :), w(:, :), wt(:, :), wz(:, :), bt(:, :), bz(:, :)
-        complex(dp), allocatable :: g(:, :), phi(:, :)
+        complex(dp), allocatable :: g(:, :), phi(:, :), phi_wall(:, :)
         complex(dp) :: wave
         real(dp) :: jac, b(3), gb(3, 3), q(3), t(12, 12), theta, zeta, orient
         integer :: i, j, k, h, info
@@ -76,7 +80,17 @@ contains
                 end do
             end do
         end do
-        call toroidal_nystrom_family_neumann(op, g, phi, info)
+        if (present(wall)) then
+            if (.not. wall > 1) return
+            call toroidal_nystrom_build(op_wall, wall_points(x, nt, np, wall), nt, np, &
+                nfp, info, family=n(1))
+            if (info /= TNYS_OK) return
+            ! dPhi/dn = 0 on an ideal wall
+            allocate (phi_wall(nt*np, size(m)))
+            call toroidal_nystrom_family_annulus(op, op_wall, g, 0*g, phi, phi_wall, info)
+        else
+            call toroidal_nystrom_family_neumann(op, g, phi, info)
+        end if
         if (info /= TNYS_OK) return
         do h = 1, size(m)
             g(:, h) = g(:, h)*op%jac
@@ -86,4 +100,21 @@ contains
         matrix = (matrix + conjg(transpose(matrix)))/2
         status = 0
     end subroutine vacuum_matrix
+
+    pure function wall_points(x, nt, np, factor) result(w)
+        ! The harmonics m > 0 of R and Z times factor, at the toroidal angle of x.
+        real(dp), intent(in) :: x(:, :), factor
+        integer, intent(in) :: nt, np
+        real(dp) :: w(3, nt*np), r(nt), rw
+        integer :: i, j, k
+        do j = 1, np
+            k = (j - 1)*nt
+            r = hypot(x(1, k + 1:k + nt), x(2, k + 1:k + nt))
+            do i = 1, nt
+                rw = factor*r(i) + (1 - factor)*sum(r)/nt
+                w(1:2, k + i) = x(1:2, k + i)*rw/r(i)
+                w(3, k + i) = factor*x(3, k + i) + (1 - factor)*sum(x(3, k + 1:k + nt))/nt
+            end do
+        end do
+    end function wall_points
 end module milca_vacuum_family

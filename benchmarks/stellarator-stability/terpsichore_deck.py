@@ -3,7 +3,8 @@
 The layout follows the QAS3 benchmark deck of TERPSICHORE (Apache-2.0,
 https://gitlab.epfl.ch/spc/public/terpsichore, tag 1.2). IVAC = 0 selects the
 fixed boundary, IVAC > 0 a vacuum of IVAC radial cells up to an ideal wall, the
-plasma boundary with its harmonics m > 0 multiplied by AWALL (NOWALL = -1),
+plasma boundary with its harmonics m > 0 multiplied by AWALL (NOWALL = -1, and
+WCT = -99 to switch off TERPSICHORE's shift of that wall),
 NSTA = nfp a stability period of the whole torus. MODELK = 0 is ideal MHD with the
 reduced kinetic energy, MODELK = 2 ideal MHD with |xi_perp|^2, which needs github.com/krystophny/terpsichore/pull/5. DELTAJP
 smooths the parallel current at the rational surfaces. The value 4e-2 of the
@@ -48,6 +49,9 @@ def main():
     deltajp = float(os.environ.get("TPR_DELTAJP", "1e-5"))
     ivac = int(os.environ.get("TPR_IVAC", "0"))
     awall = float(os.environ.get("TPR_AWALL", "2"))
+    # range of the vacuum label: a value above about awall - 1 makes the vacuum
+    # surfaces intersect in front of the wall
+    dsvac = float(os.environ.get("TPR_DSVAC", min(1.0, awall - 1)))
     if "WOUT" in os.environ:
         import netCDF4
         with netCDF4.Dataset(os.environ["WOUT"]) as d:
@@ -82,13 +86,13 @@ def main():
            0           0           0           0
 C
 C    PVAC        PARFAC      QONAX        QN         DSVAC       QVAC    NOWALL
-  1.6001e+00  0.0000e-00  0.6500e-00  0.0000e-00  1.0000e-00  1.6001e+00     -1
+  1.6001e+00  0.0000e-00  0.6500e-00  0.0000e-00  %10.4e  1.6001e+00     -1
 
 C    AWALL       EWALL       DWALL       GWALL       DRWAL       DZWAL   NPWALL
   %10.4e  1.5000e+00 -1.5000e-00  5.5000e-00  0.0000e-00 -0.0000e-00      0
 C
 C    RPLMIN       XPLO      DELTAJP      WCT        CURFAC
-  1.0000e-05  1.0000e-06  %10.4e  6.6667e-01  1.0000e-00
+  1.0000e-05  1.0000e-06  %10.4e -9.9000e+01  1.0000e-00
 C
 C                                                             MODELK = %6d
 C
@@ -97,7 +101,7 @@ C
 C     TABLE OF FOURIER COEFFIENTS FOR STABILITY DISPLACEMENTS
 C
 C M=  0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5  N
-""" % (awall, deltajp, modelk, nfp))
+""" % (dsvac, awall, deltajp, modelk, nfp))
     for n in range(-nmax, nmax + 1):
         if rows:
             lo, hi = rows.get(n, (1, 0))
