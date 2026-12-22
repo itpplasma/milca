@@ -2,6 +2,7 @@ program test_resistive_modes
     ! Resistive modes of cylinders (docs/stability.md, resistive modes), B, rho
     ! and the radius of order one, mu0 = 1:
     !   waves    damped torsional Alfven waves of a uniform field, exact
+    !   viscous  damped sound waves across the field and shear flow, exact
     !   ideal    internal kink of a screw pinch for eta -> 0, ideal eigenvalue
     !   tearing  m = 1 tearing mode of a force-free field with analytic Delta'
     !   chart    the tearing mode in a helically twisted angle
@@ -19,6 +20,7 @@ program test_resistive_modes
     mode = 'all'
     if (command_argument_count() > 0) call get_command_argument(1, mode)
     if (mode == 'all' .or. mode == 'waves') call waves()
+    if (mode == 'all' .or. mode == 'viscous') call viscous()
     if (mode == 'all' .or. mode == 'ideal') call ideal()
     if (mode == 'all' .or. mode == 'tearing') call tearing()
     if (mode == 'all' .or. mode == 'chart') call chart()
@@ -44,6 +46,35 @@ contains
             if (abs(got - want) > 1e-7_dp) error stop 'damped torsional wave'
         end do
     end subroutine waves
+
+    !> m = n = 0 modes of the uniform field with no slip at the wall. Fast waves
+    !> v_r ~ J1(k r), b_z ~ J0(k r) with J1(k a) = 0 and p = 0:
+    !> (gamma + 2 nu k^2)(gamma + eta k^2) + k^2 B^2/rho = 0. Axial flow
+    !> v_z ~ J0(k r) with J0(k a) = 0 moves no field: gamma = -nu k^2.
+    subroutine viscous()
+        real(dp), parameter :: j01 = 2.404825557695773_dp, j11 = 3.831705970207512_dp
+        real(dp), parameter :: eta = 0.05_dp, nu = 0.1_dp
+        type(cylinder_t) :: cyl
+        complex(dp) :: got, want
+        real(dp) :: s, d, err(2)
+        integer :: j
+        cyl = cylinder_t(a=1.0_dp, r0=1.0_dp, profile=2)
+        s = (2*nu + eta)*j11**2/2; d = (2*nu - eta)*j11**2/2
+        want = -s + sqrt(cmplx(d**2 - j11**2, 0, dp))
+        got = growth(cyl, uniform(12), [0], [0], 1, 4, 1, 0.0_dp, eta, &
+            want + (0.05_dp, 0.05_dp), nu)
+        print '(a,2(2f13.9,2x))', 'viscous: fast wave, exact', got, want
+        if (abs(got - want) > 1e-6_dp) error stop 'viscous fast wave'
+        want = -nu*j01**2
+        do j = 1, 2
+            got = growth(cyl, uniform(12*j), [0], [0], 1, 4, 1, 0.0_dp, eta, &
+                want + 0.02_dp, nu)
+            print '(a,2(2f13.9,2x))', 'viscous: axial flow, exact', got, want
+            err(j) = abs(got - want)
+        end do
+        ! Quadratic densities: fourth order in the cell size.
+        if (err(1) > 2e-5_dp .or. err(2) > err(1)/12) error stop 'viscous axial flow'
+    end subroutine viscous
 
     !> The kink of docs/s0-spectrum.md, (S2.1)-(S2.3): the resistive growth rate
     !> approaches the ideal one in proportion to eta.
@@ -109,23 +140,25 @@ contains
         if (dev(2) > 1e-3_dp .or. dev(2) > dev(1)) error stop 'dependence on the chart'
     end subroutine chart
 
-    !> Growth rate nearest to sigma.
-    function growth(equilibrium, edges, m, n, nfp, ntheta, nzeta, gam, eta, sigma) &
+    !> Growth rate nearest to sigma, with no slip at the wall for a viscosity nu.
+    function growth(equilibrium, edges, m, n, nfp, ntheta, nzeta, gam, eta, sigma, nu) &
             result(rate)
         class(flux_equilibrium_t), intent(in) :: equilibrium
         real(dp), intent(in) :: edges(:), gam, eta
         integer, intent(in) :: m(:), n(:), nfp, ntheta, nzeta
         complex(dp), intent(in) :: sigma
+        real(dp), intent(in), optional :: nu
         complex(dp) :: rate, rates(1)
         complex(dp), allocatable :: x(:, :)
         type(flux_space_t) :: space
         real(dp) :: residual(1)
         integer :: ok
-        call flux_space_init(space, edges, 3, m, n, nfp, ntheta, nzeta, ok, resistive=.true.)
+        call flux_space_init(space, edges, 3, m, n, nfp, ntheta, nzeta, ok, &
+            resistive=.true., viscous=present(nu))
         if (ok /= 0) error stop 'space'
         allocate(x(space%ndof, 1))
         call resistive_modes(space, equilibrium, gam, 1.0_dp, eta, sigma, rates, x, &
-            residual, ok)
+            residual, ok, nu)
         if (ok /= 0) error stop 'eigenvalue search'
         if (residual(1) > 1e-6_dp) error stop 'residual of the quadratic problem'
         rate = rates(1)

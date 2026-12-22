@@ -3,7 +3,7 @@ module milca_resistive_families
     ! (docs/stability.md, resistive modes). With xi, a proportional to
     ! exp(gamma t) the space of milca_ideal_flux gives
     !   K x + gamma N x + gamma^2 M x = 0,   x = (xi, a),
-    ! M the inertia of xi and N the mass a . a/eta. The first-order form in
+    ! M the inertia of xi and N the mass a . a/eta with the viscous work. The first-order form in
     ! (x, v), v = gamma xi, is searched next to a shift sigma: one sparse LU of
     ! K + sigma N + sigma^2 M and Krylov-Schur for the largest
     ! 1/(gamma - sigma).
@@ -21,7 +21,7 @@ module milca_resistive_families
     public :: resistive_modes
 
     type, extends(eigen_complex_operator_dp_t) :: inverse_t
-        type(csc_z_t) :: mass
+        type(csc_z_t) :: mass, damping
         type(sparse_solver_t) :: factor
         logical, allocatable :: potential(:)
         !> Diagonal weights of (x, v), see resistive_modes.
@@ -33,11 +33,12 @@ module milca_resistive_families
     end type inverse_t
 contains
     subroutine resistive_modes(space, equilibrium, gam, mu, eta, sigma, growth, x, &
-            residual, status)
+            residual, status, viscosity)
         ! The size(growth) growth rates nearest to sigma, their fields x(:, k)
         ! in the unknowns of space and the residuals of the quadratic problem
         ! relative to the sum of its terms. gamma and sigma are in units of
-        ! v_A/L, eta in units of mu0 v_A L, those of the equilibrium.
+        ! v_A/L, eta in units of mu0 v_A L and viscosity in units of rho v_A L,
+        ! those of the equilibrium.
         type(flux_space_t), intent(in) :: space
         class(flux_equilibrium_t), intent(in) :: equilibrium
         real(dp), intent(in) :: gam, mu, eta
@@ -45,12 +46,13 @@ contains
         complex(dp), intent(out) :: growth(:), x(:, :)
         real(dp), intent(out) :: residual(:)
         integer, intent(out) :: status
+        real(dp), intent(in), optional :: viscosity
         type(csc_z_t) :: stiffness, shifted
         type(fortsparse_status_t) :: info
         type(inverse_t) :: inverse
         type(eigen_options_t) :: options
         type(eigen_stats_t) :: stats
-        complex(dp), allocatable :: start(:), y(:, :), kx(:), nx(:)
+        complex(dp), allocatable :: start(:), y(:, :), kx(:), nx(:), mx(:)
         real(dp), allocatable :: bound(:)
         integer :: i, j, k, nd
         status = 1; growth = 0; x = 0; residual = huge(1.0_dp)
@@ -59,7 +61,7 @@ contains
         if (size(x, 1) /= nd .or. size(x, 2) /= size(growth)) return
         if (size(residual) /= size(growth) .or. size(growth) < 1) return
         call flux_assemble(space, equilibrium, gam, mu, stiffness, inverse%mass, info, &
-            resistivity=eta)
+            resistivity=eta, viscosity=viscosity, damping=inverse%damping)
         if (info%code /= FORTSPARSE_OK) return
         inverse%sigma = sigma
         allocate(inverse%potential(nd), source=.false.)
@@ -71,22 +73,24 @@ contains
         ! The unknowns differ in size by many orders, above all the aligned ones.
         ! The square roots of the diagonals of sigma^2 M, sigma N and M turn the
         ! norm of (xi, a, v) into one of energies and scale the matrix.
-        allocate(inverse%weight(2*nd))
+        allocate(inverse%weight(2*nd), source=1.0_dp)
         do j = 1, nd
             do k = inverse%mass%col_ptr(j), inverse%mass%col_ptr(j + 1) - 1
-                if (inverse%mass%row_idx(k) == j) &
+                if (inverse%mass%row_idx(k) /= j) cycle
+                if (inverse%potential(j)) then
+                    inverse%weight(j) = sqrt(abs(sigma)*real(inverse%damping%val(k)))
+                else
                     inverse%weight(nd + j) = sqrt(real(inverse%mass%val(k)))
+                    inverse%weight(j) = abs(sigma)*inverse%weight(nd + j)
+                end if
             end do
-            inverse%weight(j) = inverse%weight(nd + j)*merge(sqrt(abs(sigma)), &
-                abs(sigma), inverse%potential(j))
         end do
-        ! flux_assemble returns both matrices on one sparsity pattern.
         shifted = stiffness
         do j = 1, nd
             do k = shifted%col_ptr(j), shifted%col_ptr(j + 1) - 1
                 i = shifted%row_idx(k)
-                shifted%val(k) = (stiffness%val(k) + inverse%mass%val(k) &
-                    *merge(sigma, sigma**2, inverse%potential(i))) &
+                shifted%val(k) = (stiffness%val(k) + sigma*inverse%damping%val(k) &
+                    + sigma**2*inverse%mass%val(k)) &
                     /(inverse%weight(i)*inverse%weight(j))
             end do
         end do
@@ -114,9 +118,10 @@ contains
             growth(k) = sigma + 1/growth(k)
             x(:, k) = y(:nd, k)/inverse%weight(:nd)
             kx = csc_matvec(stiffness, x(:, k))
-            nx = csc_matvec(inverse%mass, x(:, k)) &
-                *merge(growth(k), growth(k)**2, inverse%potential)
-            residual(k) = norm2(abs(kx + nx))/(norm2(abs(kx)) + norm2(abs(nx)))
+            nx = growth(k)*csc_matvec(inverse%damping, x(:, k))
+            mx = growth(k)**2*csc_matvec(inverse%mass, x(:, k))
+            residual(k) = norm2(abs(kx + nx + mx)) &
+                /(norm2(abs(kx)) + norm2(abs(nx)) + norm2(abs(mx)))
         end do
         if (.not. all(ieee_is_finite(residual))) status = 1
     end subroutine resistive_modes
@@ -132,9 +137,9 @@ contains
         integer :: nd
         nd = size(x)/2
         field = x(:nd)/self%weight(:nd)
-        source = merge(field, x(nd + 1:)/self%weight(nd + 1:) + self%sigma*field, &
-            self%potential)
-        source = -csc_matvec(self%mass, source)/self%weight(:nd)
+        source = x(nd + 1:)/self%weight(nd + 1:) + self%sigma*field
+        source = -(csc_matvec(self%damping, field) + csc_matvec(self%mass, source)) &
+            /self%weight(:nd)
         call sparse_solve(self%factor, source, y(:nd), info)
         if (info%code /= FORTSPARSE_OK) self%failed = .true.
         y(nd + 1:) = merge(cmplx(0, 0, dp), (field + self%sigma*y(:nd)/self%weight(:nd)) &

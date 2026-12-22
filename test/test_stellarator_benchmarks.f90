@@ -53,8 +53,9 @@ program test_stellarator_benchmarks
     ! (0: lowest).
     real(dp) :: target = 0
     ! Resistivity over mu0 v_A r0, v_A = B0/sqrt(mu0 rho) (0: ideal), and the
-    ! number of growth rates Gamma = gamma r0/v_A searched next to growth.
-    real(dp) :: eta = 0, growth = 0.01_dp
+    ! number of growth rates Gamma = gamma r0/v_A searched next to growth. The
+    ! kinematic viscosity over v_A r0 enters with eta > 0 only.
+    real(dp) :: eta = 0, viscosity = 0, growth = 0.01_dp
     integer :: nmodes = 1
     ! Mass density relative to that of Lambda, power series in s.
     real(dp) :: density(0:8) = [1, 0, 0, 0, 0, 0, 0, 0, 0]
@@ -74,7 +75,7 @@ program test_stellarator_benchmarks
     namelist /family/ n0, cells, mpad, ksides, mstep, mabs, ntheta, nzeta, &
         expect_below, core, gam, delta, straight, rows, chart, bns, bm, bk, bnt, &
         bnz, pack, pack_iota, pack_w, axis, aligned, r0, expect_lambda, tol, density, &
-        target, eta, growth, nmodes
+        target, eta, viscosity, growth, nmodes
     character(512) :: mode, path
     mode = 'none'
     if (command_argument_count() > 0) call get_command_argument(1, mode)
@@ -267,7 +268,7 @@ contains
         if (ok /= 0) error stop 'harmonics'
         edges = packed_edges(eq)
         call flux_space_init(space, edges, 3, m, n, eq%state%nfp, ntheta, nzeta, ok, &
-            aligned, eta > 0)
+            aligned, eta > 0, viscosity > 0)
         if (ok /= 0) error stop 'space'
         print '(a,2f9.4,a,i4,a,i7)', 'family: iota axis, edge', ia, ib, &
             ', harmonics', size(m), ', unknowns', space%ndof
@@ -351,7 +352,7 @@ contains
         integer :: ok, k, h
         allocate(x(space%ndof, nmodes))
         call resistive_modes(space, ch, gam, 1.0_dp, eta*r0, cmplx(growth/r0, 0, dp), &
-            rates, x, residual, ok)
+            rates, x, residual, ok, viscosity*r0)
         if (ok /= 0) error stop 'resistive growth rate not found'
         do k = 1, nmodes
             fam%x = x(:, k)
