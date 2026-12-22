@@ -2616,7 +2616,7 @@ contains
         type(fortnum_status_t) :: root_status
         type(separatrix_ray_t) :: ray_gap, ray_slope
         real(dp) :: direction(2), lo, hi, value, slope, old_slope, end_slope, minimum
-        real(dp) :: radius, root
+        real(dp) :: radius(size(xpoints, 2)), root
         integer :: j
         logical :: valid
 
@@ -2628,6 +2628,11 @@ contains
         ray_slope%slope = .true.
         found = .false.
         point = axis
+        ! Once per ray: the event below compares for equality, and a second
+        ! evaluation may round differently.
+        do j = 1, size(xpoints, 2)
+            radius(j) = norm2(xpoints(:, j) - axis)
+        end do
         lo = 0.0_dp
         call ray_jet(lo, value, old_slope, valid)
         if (.not. valid) return
@@ -2635,15 +2640,13 @@ contains
         do
             hi = lo + step
             do j = 1, size(xpoints, 2)
-                radius = norm2(xpoints(:, j) - axis)
-                if (radius > lo .and. radius < hi) hi = radius
+                if (radius(j) > lo .and. radius(j) < hi) hi = radius(j)
             end do
             call ray_jet(hi, value, slope, valid)
             if (.not. valid) return
             if (value > 0.0_dp) then
                 do j = 1, size(xpoints, 2)
-                    radius = norm2(xpoints(:, j) - axis)
-                    if (abs(hi - radius) > 0.0_dp) cycle
+                    if (abs(hi - radius(j)) > 0.0_dp) cycle
                     if (norm2(axis + hi*direction - xpoints(:, j)) < step) then
                         point = xpoints(:, j)
                         found = .true.
@@ -2652,8 +2655,7 @@ contains
                 end do
             end if
             if (anchor > 0) then
-                radius = norm2(xpoints(:, anchor) - axis)
-                if (hi >= radius) then
+                if (hi >= radius(anchor)) then
                     point = xpoints(:, anchor)
                     found = .true.
                     return

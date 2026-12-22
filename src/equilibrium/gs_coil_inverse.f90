@@ -812,7 +812,9 @@ contains
             cur = trial
             psi = psi_try
         end do
-        if (status .eq. GS_CI_OK .or. status .eq. GS_CI_NOT_CONVERGED) then
+        if (status .eq. GS_CI_OK .or. status .eq. GS_CI_NOT_CONVERGED .or. &
+            status .eq. GS_CI_LINE_SEARCH) then
+            ! A stalled line search keeps its last point, with the same report.
             res%phi = phi
             call move_alloc(r, res%residual)
             call move_alloc(grad, res%gradient)
