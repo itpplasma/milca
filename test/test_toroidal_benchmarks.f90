@@ -373,14 +373,14 @@ contains
         ! lies to the axis. Uncertainty: the change of the root between the
         ! meshes plus its change from the parabola to the line through the
         ! two lowest points. Every run must show exactly one unstable mode,
-        ! counted below omega^2 = -rounding. The same case differs by 7e-13
-        ! in omega^2 between processors, so an eigenvalue nearer to zero has
-        ! no sign. The weakest mode here has omega^2 = -2.3e-11.
+        ! counted below omega^2 = -rounding. The same case differs by 1e-12 in
+        ! omega^2 between processors, and on some of them a second eigenvalue
+        ! lies between -1e-14 and 0. The weakest mode has omega^2 = -2.3e-11.
         real(dp), intent(in) :: q0s(:), targets(:, :)
         integer, intent(in) :: cells(:, :)
         real(dp), intent(out) :: beta_c(:), uncertainty(:), rho1s(:)
         integer, parameter :: mlo = -3, mhi = 9
-        real(dp), parameter :: ratio = 50, rounding = 3e-12_dp
+        real(dp), parameter :: ratio = 50, rounding = 5e-12_dp
         type(gs_chart_t), allocatable :: charts(:)
         real(dp), allocatable :: beta(:), rho1(:), growth(:, :)
         integer, allocatable :: negatives(:, :)
