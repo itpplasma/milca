@@ -14,7 +14,7 @@ module milca_gk_slab_pic_metal
         metal_kernel_compile, metal_kernel_free, metal_launch_1d, metal_synchronize
     use fortnum_status, only: fortnum_status_t, FORTNUM_OK
     use milca_gk_slab, only: gk_slab_t
-    use milca_gk_slab_pic, only: gk_slab_pic_fit, gk_slab_pic_markers
+    use milca_gk_slab_pic, only: gk_slab_pic_fit, gk_slab_pic_markers, gk_slab_pic_run_t
     implicit none
     private
     public :: gk_slab_pic_metal_frequency
@@ -80,6 +80,21 @@ module milca_gk_slab_pic_metal
         real(c_float) :: k, inv_nden, dt
     end type params_t
 
+    !> Kernels, buffers and the first error of one run.
+    type, extends(gk_slab_pic_run_t) :: metal_run_t
+        type(metal_context_t) :: ctx
+        integer :: n
+        type(metal_kernel_t) :: k_partial, k_field, k_stage, k_rescale
+        type(metal_buffer_t) :: a, y, acc, bv, bj0, bom, partial, bf, bpar, bd, bs(4)
+        real(c_float), pointer :: d => null()
+        complex(c_float_complex), pointer :: f => null()
+        type(fortnum_status_t) :: status
+    contains
+        procedure :: step
+        procedure :: field
+        procedure :: rescale
+    end type metal_run_t
+
 contains
 
     !> As gk_slab_pic_frequency, with the RK4 steps on the Metal device of ctx.
@@ -92,12 +107,11 @@ contains
         complex(dp), intent(out) :: omega
         type(fortnum_status_t), intent(out) :: status
         real(dp), allocatable :: v(:), j0(:), om(:)
-        real(c_float), pointer :: buf_r(:), d
-        complex(c_float_complex), pointer :: buf_c(:), f
+        real(c_float), pointer :: buf_r(:)
+        complex(c_float_complex), pointer :: buf_c(:)
         integer(c_int32_t), pointer :: stage_index
         type(params_t), pointer :: par
-        type(metal_kernel_t) :: k_partial, k_field, k_stage, k_rescale
-        type(metal_buffer_t) :: a, y, acc, bv, bj0, bom, partial, bf, bpar, bd, bs(4)
+        type(metal_run_t) :: run
         type(params_t) :: probe
         integer(int64) :: n_partial, rbytes, cbytes
         real(dp) :: den
@@ -108,63 +122,69 @@ contains
         n_partial = (n + group - 1)/group
         rbytes = n*c_sizeof(0.0_c_float)
         cbytes = 2*rbytes
-        call metal_kernel_compile(ctx, msl, 'partial_sums', k_partial, status)
-        if (status%code == FORTNUM_OK) call metal_kernel_compile(ctx, msl, 'field', k_field, status)
-        if (status%code == FORTNUM_OK) call metal_kernel_compile(ctx, msl, 'stage', k_stage, status)
+        call metal_kernel_compile(ctx, msl, 'partial_sums', run%k_partial, status)
         if (status%code == FORTNUM_OK) &
-            call metal_kernel_compile(ctx, msl, 'rescale', k_rescale, status)
-        if (status%code == FORTNUM_OK) call create(a, cbytes)
-        if (status%code == FORTNUM_OK) call create(y, cbytes)
-        if (status%code == FORTNUM_OK) call create(acc, cbytes)
-        if (status%code == FORTNUM_OK) call create(bv, rbytes)
-        if (status%code == FORTNUM_OK) call create(bj0, rbytes)
-        if (status%code == FORTNUM_OK) call create(bom, rbytes)
-        if (status%code == FORTNUM_OK) call create(partial, 2*n_partial*c_sizeof(0.0_c_float))
-        if (status%code == FORTNUM_OK) call create(bf, 2*c_sizeof(0.0_c_float))
-        if (status%code == FORTNUM_OK) call create(bpar, c_sizeof(probe))
-        if (status%code == FORTNUM_OK) call create(bd, c_sizeof(0.0_c_float))
+            call metal_kernel_compile(ctx, msl, 'field', run%k_field, status)
+        if (status%code == FORTNUM_OK) &
+            call metal_kernel_compile(ctx, msl, 'stage', run%k_stage, status)
+        if (status%code == FORTNUM_OK) &
+            call metal_kernel_compile(ctx, msl, 'rescale', run%k_rescale, status)
+        if (status%code == FORTNUM_OK) call create(run%a, cbytes)
+        if (status%code == FORTNUM_OK) call create(run%y, cbytes)
+        if (status%code == FORTNUM_OK) call create(run%acc, cbytes)
+        if (status%code == FORTNUM_OK) call create(run%bv, rbytes)
+        if (status%code == FORTNUM_OK) call create(run%bj0, rbytes)
+        if (status%code == FORTNUM_OK) call create(run%bom, rbytes)
+        if (status%code == FORTNUM_OK) call create(run%partial, 2*n_partial*c_sizeof(0.0_c_float))
+        if (status%code == FORTNUM_OK) call create(run%bf, 2*c_sizeof(0.0_c_float))
+        if (status%code == FORTNUM_OK) call create(run%bpar, c_sizeof(probe))
+        if (status%code == FORTNUM_OK) call create(run%bd, c_sizeof(0.0_c_float))
         do s = 1, 4
-            if (status%code == FORTNUM_OK) call create(bs(s), c_sizeof(0_c_int32_t))
+            if (status%code == FORTNUM_OK) call create(run%bs(s), c_sizeof(0_c_int32_t))
         end do
         if (status%code == FORTNUM_OK) then
-            call c_f_pointer(metal_buffer_contents(bv), buf_r, [n])
+            call c_f_pointer(metal_buffer_contents(run%bv), buf_r, [n])
             buf_r = real(v, c_float)
-            call c_f_pointer(metal_buffer_contents(bj0), buf_r, [n])
+            call c_f_pointer(metal_buffer_contents(run%bj0), buf_r, [n])
             buf_r = real(j0, c_float)
-            call c_f_pointer(metal_buffer_contents(bom), buf_r, [n])
+            call c_f_pointer(metal_buffer_contents(run%bom), buf_r, [n])
             buf_r = real(om, c_float)
-            call c_f_pointer(metal_buffer_contents(a), buf_c, [n])
+            call c_f_pointer(metal_buffer_contents(run%a), buf_c, [n])
             buf_c = cmplx(j0, kind=c_float_complex)
-            call c_f_pointer(metal_buffer_contents(y), buf_c, [n])
+            call c_f_pointer(metal_buffer_contents(run%y), buf_c, [n])
             buf_c = cmplx(j0, kind=c_float_complex)
-            call c_f_pointer(metal_buffer_contents(bpar), par)
+            call c_f_pointer(metal_buffer_contents(run%bpar), par)
             par = params_t(n, int(n_partial, c_int32_t), real(p%k_par, c_float), &
                 real(1/(n*den), c_float), real(dt, c_float))
             do s = 1, 4
-                call c_f_pointer(metal_buffer_contents(bs(s)), stage_index)
+                call c_f_pointer(metal_buffer_contents(run%bs(s)), stage_index)
                 stage_index = s - 1
             end do
-            call c_f_pointer(metal_buffer_contents(bd), d)
-            call c_f_pointer(metal_buffer_contents(bf), f)
-            call gk_slab_pic_fit(nint(t_end/dt), dt, step, field, rescale, omega)
+            call c_f_pointer(metal_buffer_contents(run%bd), run%d)
+            call c_f_pointer(metal_buffer_contents(run%bf), run%f)
+            run%ctx = ctx
+            run%n = n
+            run%status = status
+            call gk_slab_pic_fit(run, nint(t_end/dt), dt, omega)
+            status = run%status
         end if
 
-        call metal_kernel_free(k_partial)
-        call metal_kernel_free(k_field)
-        call metal_kernel_free(k_stage)
-        call metal_kernel_free(k_rescale)
-        call metal_buffer_free(a)
-        call metal_buffer_free(y)
-        call metal_buffer_free(acc)
-        call metal_buffer_free(bv)
-        call metal_buffer_free(bj0)
-        call metal_buffer_free(bom)
-        call metal_buffer_free(partial)
-        call metal_buffer_free(bf)
-        call metal_buffer_free(bpar)
-        call metal_buffer_free(bd)
+        call metal_kernel_free(run%k_partial)
+        call metal_kernel_free(run%k_field)
+        call metal_kernel_free(run%k_stage)
+        call metal_kernel_free(run%k_rescale)
+        call metal_buffer_free(run%a)
+        call metal_buffer_free(run%y)
+        call metal_buffer_free(run%acc)
+        call metal_buffer_free(run%bv)
+        call metal_buffer_free(run%bj0)
+        call metal_buffer_free(run%bom)
+        call metal_buffer_free(run%partial)
+        call metal_buffer_free(run%bf)
+        call metal_buffer_free(run%bpar)
+        call metal_buffer_free(run%bd)
         do s = 1, 4
-            call metal_buffer_free(bs(s))
+            call metal_buffer_free(run%bs(s))
         end do
     contains
         subroutine create(buffer, nbytes)
@@ -172,42 +192,47 @@ contains
             integer(int64), intent(in) :: nbytes
             call metal_buffer_create(ctx, nbytes, buffer, status)
         end subroutine create
-
-        ! Records phi of y into bf.
-        subroutine reduce()
-            if (status%code == FORTNUM_OK) call metal_launch_1d(ctx, k_partial, &
-                int(n, int64), group, [y, bj0, bpar, partial], status)
-            if (status%code == FORTNUM_OK) call metal_launch_1d(ctx, k_field, &
-                int(group, int64), group, [partial, bpar, bf], status)
-        end subroutine reduce
-
-        ! One RK4 step, recorded without a wait.
-        subroutine step()
-            integer :: i
-            do i = 1, 4
-                call reduce()
-                if (status%code == FORTNUM_OK) call metal_launch_1d(ctx, k_stage, &
-                    int(n, int64), group, [a, y, acc, bv, bj0, bom, bpar, bf, bs(i)], &
-                    status)
-            end do
-        end subroutine step
-
-        ! y equals a after a step and after a rescale.
-        complex(dp) function field() result(phi)
-            phi = 1
-            call reduce()
-            if (status%code == FORTNUM_OK) call metal_synchronize(ctx, status)
-            if (status%code == FORTNUM_OK) phi = cmplx(f, kind=dp)
-        end function field
-
-        ! Follows a field() wait, so no recorded launch still reads d.
-        subroutine rescale(divisor)
-            real(dp), intent(in) :: divisor
-            if (status%code /= FORTNUM_OK) return
-            d = real(divisor, c_float)
-            call metal_launch_1d(ctx, k_rescale, int(n, int64), group, &
-                [a, y, bpar, bd], status)
-        end subroutine rescale
     end subroutine gk_slab_pic_metal_frequency
+
+    ! Records phi of y into bf.
+    subroutine reduce(self)
+        type(metal_run_t), intent(inout) :: self
+        if (self%status%code == FORTNUM_OK) call metal_launch_1d(self%ctx, self%k_partial, &
+            int(self%n, int64), group, [self%y, self%bj0, self%bpar, self%partial], self%status)
+        if (self%status%code == FORTNUM_OK) call metal_launch_1d(self%ctx, self%k_field, &
+            int(group, int64), group, [self%partial, self%bpar, self%bf], self%status)
+    end subroutine reduce
+
+    ! One RK4 step, recorded without a wait.
+    subroutine step(self)
+        class(metal_run_t), intent(inout) :: self
+        integer :: i
+        do i = 1, 4
+            call reduce(self)
+            if (self%status%code == FORTNUM_OK) call metal_launch_1d(self%ctx, self%k_stage, &
+                int(self%n, int64), group, [self%a, self%y, self%acc, self%bv, self%bj0, &
+                self%bom, self%bpar, self%bf, self%bs(i)], self%status)
+        end do
+    end subroutine step
+
+    ! y equals a after a step and after a rescale.
+    subroutine field(self, phi)
+        class(metal_run_t), intent(inout) :: self
+        complex(dp), intent(out) :: phi
+        phi = 1
+        call reduce(self)
+        if (self%status%code == FORTNUM_OK) call metal_synchronize(self%ctx, self%status)
+        if (self%status%code == FORTNUM_OK) phi = cmplx(self%f, kind=dp)
+    end subroutine field
+
+    ! Follows a field() wait, so no recorded launch still reads d.
+    subroutine rescale(self, divisor)
+        class(metal_run_t), intent(inout) :: self
+        real(dp), intent(in) :: divisor
+        if (self%status%code /= FORTNUM_OK) return
+        self%d = real(divisor, c_float)
+        call metal_launch_1d(self%ctx, self%k_rescale, int(self%n, int64), group, &
+            [self%a, self%y, self%bpar, self%bd], self%status)
+    end subroutine rescale
 
 end module milca_gk_slab_pic_metal

@@ -20,7 +20,44 @@ module milca_gk_slab_pic
     implicit none
     private
     public :: gk_slab_pic_frequency, gk_slab_pic_energy, gk_slab_pic_fit
-    public :: gk_slab_pic_markers
+    public :: gk_slab_pic_markers, gk_slab_pic_run_t
+
+    !> State of one run. Bindings instead of internal procedures as arguments,
+    !> because those create heap trampolines.
+    type, abstract :: gk_slab_pic_run_t
+    contains
+        procedure(step_i), deferred :: step
+        procedure(field_i), deferred :: field
+        procedure(rescale_i), deferred :: rescale
+    end type gk_slab_pic_run_t
+
+    abstract interface
+        subroutine step_i(self)
+            import :: gk_slab_pic_run_t
+            class(gk_slab_pic_run_t), intent(inout) :: self
+        end subroutine step_i
+        subroutine field_i(self, phi)
+            import :: gk_slab_pic_run_t, dp
+            class(gk_slab_pic_run_t), intent(inout) :: self
+            complex(dp), intent(out) :: phi
+        end subroutine field_i
+        subroutine rescale_i(self, divisor)
+            import :: gk_slab_pic_run_t, dp
+            class(gk_slab_pic_run_t), intent(inout) :: self
+            real(dp), intent(in) :: divisor
+        end subroutine rescale_i
+    end interface
+
+    type, extends(gk_slab_pic_run_t) :: cpu_run_t
+        type(gk_slab_t) :: p
+        real(dp) :: dt, den
+        real(dp), allocatable :: v(:), j0(:), om(:)
+        complex(dp), allocatable :: a(:), k1(:), k2(:), k3(:), k4(:)
+    contains
+        procedure :: step => cpu_step
+        procedure :: field => cpu_field
+        procedure :: rescale => cpu_rescale
+    end type cpu_run_t
 contains
     !> omega from n markers of seed, RK4 steps dt up to t_end, fitted on the
     !> last fifth of the run.
@@ -31,46 +68,41 @@ contains
         real(dp), intent(in) :: dt, t_end
         complex(dp), intent(out) :: omega
         integer, intent(out) :: status
-        real(dp), allocatable :: v(:), j0(:), om(:)
-        complex(dp), allocatable :: a(:), k1(:), k2(:), k3(:), k4(:)
-        real(dp) :: den
-        call gk_slab_pic_markers(p, n, seed, v, j0, om, den)
-        allocate (a(n), k1(n), k2(n), k3(n), k4(n))
-        a = j0
-        call gk_slab_pic_fit(nint(t_end/dt), dt, step, field, rescale, omega)
+        type(cpu_run_t) :: run
+        run%p = p
+        run%dt = dt
+        call gk_slab_pic_markers(p, n, seed, run%v, run%j0, run%om, run%den)
+        allocate (run%k1(n), run%k2(n), run%k3(n), run%k4(n))
+        run%a = cmplx(run%j0, kind=dp)
+        call gk_slab_pic_fit(run, nint(t_end/dt), dt, omega)
         status = 0
-    contains
-        subroutine step()
-            call rk4(p, v, j0, om, den, dt, a, k1, k2, k3, k4)
-        end subroutine step
-
-        complex(dp) function field() result(f)
-            f = sum(j0*a)/(n*den)
-        end function field
-
-        subroutine rescale(d)
-            real(dp), intent(in) :: d
-            a = a/d
-        end subroutine rescale
     end subroutine gk_slab_pic_frequency
 
-    !> nstep steps of `step`, then omega = i d log(phi)/dt fitted between the
-    !> start of the last fifth and the end. Every 100 steps `rescale` divides the
+    subroutine cpu_step(self)
+        class(cpu_run_t), intent(inout) :: self
+        call rk4(self%p, self%v, self%j0, self%om, self%den, self%dt, self%a, self%k1, &
+            self%k2, self%k3, self%k4)
+    end subroutine cpu_step
+
+    subroutine cpu_field(self, phi)
+        class(cpu_run_t), intent(inout) :: self
+        complex(dp), intent(out) :: phi
+        phi = sum(self%j0*self%a)/(size(self%a)*self%den)
+    end subroutine cpu_field
+
+    subroutine cpu_rescale(self, divisor)
+        class(cpu_run_t), intent(inout) :: self
+        real(dp), intent(in) :: divisor
+        self%a = self%a/divisor
+    end subroutine cpu_rescale
+
+    !> nstep steps of run, then omega = i d log(phi)/dt fitted between the
+    !> start of the last fifth and the end. Every 100 steps rescale divides the
     !> state by |phi|: only the logarithmic derivative is used.
-    subroutine gk_slab_pic_fit(nstep, dt, step, field, rescale, omega)
+    subroutine gk_slab_pic_fit(run, nstep, dt, omega)
+        class(gk_slab_pic_run_t), intent(inout) :: run
         integer, intent(in) :: nstep
         real(dp), intent(in) :: dt
-        interface
-            subroutine step()
-            end subroutine step
-            complex(dp) function field()
-                import :: dp
-            end function field
-            subroutine rescale(d)
-                import :: dp
-                real(dp), intent(in) :: d
-            end subroutine rescale
-        end interface
         complex(dp), intent(out) :: omega
         complex(dp) :: phi_a, phi_b
         real(dp) :: t_a
@@ -78,17 +110,18 @@ contains
         s_a = nstep - nstep/5
         phi_a = 0; t_a = 0
         do s = 1, nstep
-            call step()
+            call run%step()
             if (mod(s, 100) == 0) then
-                phi_b = field()
-                call rescale(abs(phi_b))
+                call run%field(phi_b)
+                call run%rescale(abs(phi_b))
                 if (s >= s_a .and. phi_a /= 0) phi_a = phi_a/abs(phi_b)
             end if
             if (s == s_a) then
-                phi_a = field(); t_a = s*dt
+                call run%field(phi_a)
+                t_a = s*dt
             end if
         end do
-        phi_b = field()
+        call run%field(phi_b)
         omega = (0, 1)*log(phi_b/phi_a)/(nstep*dt - t_a)
     end subroutine gk_slab_pic_fit
 
