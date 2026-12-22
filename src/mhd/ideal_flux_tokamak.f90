@@ -147,6 +147,7 @@ contains
             point%xuu(1,1,3), point%xuu(2,1,3), point%xuu(3,1,3), &
             point%xuu(1,2,3), point%xuu(2,2,3), point%xuu(3,2,3), &
             point%xuu(1,3,3), point%xuu(2,3,3), point%xuu(3,3,3))
+        point%x = [rj(0)*cos(fj(0)), rj(0)*sin(fj(0)), zj(0)]
         call symmetrize(point%xuu)
         ! |q| and its rho derivatives from the s fit.
         q = col(0, size(col, 2)); qr = 2*rho*col(1, size(col, 2))

@@ -160,6 +160,8 @@ for an ideal eigenvalue, a growth rate \(\gamma_g\) in 1/s and a resistivity
 | `growth`, `nmodes` | resistive: returns the `nmodes` growth rates nearest to `growth` |
 | `target`, `nmodes` | ideal: returns the `nmodes` eigenvalues \(\Lambda\) nearest to `target` < 0 |
 | `delta` | ideal, without `target`: counts the eigenvalues below `-delta` and returns the lowest |
+| `free` | T: free plasma edge without a wall, ideal modes with `n0` ≠ 0. F, the default, fixes the edge |
+| `nvt`, `nvz` | points of the plasma edge per field period, poloidal and toroidal, for the vacuum energy of `free=T` |
 | `cells`, `core` | radial cells, s inside which the displacement is zero |
 | `pack`, `pack_w`, `pack_iota`, `axis` | cell density in s proportional to \(1+\texttt{pack}\,e^{-(s-s_0)^2/\texttt{pack\_w}^2}+\texttt{axis}/\sqrt s\) with \(\iota(s_0)\) = `pack_iota`, uniform by default |
 | `chart`, `aligned` | angles and unknowns, see below |
@@ -170,7 +172,7 @@ for an ideal eigenvalue, a growth rate \(\gamma_g\) in 1/s and a resistivity
 
 Defaults: `gam` 5/3, `core` 0.03, `cells` 48, `delta` 1e-4, `growth` 0.01, `nmodes` 1,
 `chart` 'vmec', `aligned` F, `bm` 24, `bk` 4, `bnt` 64, `bnz` 24, `ntheta` 96, `nzeta` 16,
-`nalpha` 16, `nzeta0` 8, `turns` 10, `points` 1000.
+`free` F, `nvt` 48, `nvz` 24, `nalpha` 16, `nzeta0` 8, `turns` 10, `points` 1000.
 
 ### Choices that decide the result
 
@@ -180,6 +182,9 @@ Defaults: `gam` 5/3, `core` 0.03, `cells` 48, `delta` 1e-4, `growth` 0.01, `nmod
   `aligned=T`, but many harmonics of the default unknown \(\sqrt g\,\xi^\rho\). With
   36 harmonics the default misses the LHD instability
   ([derivation](https://github.com/itpplasma/milca/blob/main/docs/stability-flux-coordinates.md#unknowns-aligned-with-the-field)).
+- **Edge.** A fixed edge hides modes that move the plasma surface. For a verdict on
+  a device use `free=T`. For the precise QA stellarator at 1 % beta this doubles
+  \(|\Lambda|\).
 - **Equilibrium.** Use at least 301 VMEC surfaces for results. With 99 the vacuum
   field of a quasi-axisymmetric stellarator shows spurious unstable modes.
 - **Core.** Vary `core`. Modes that reach the axis are stabilised by it, and below

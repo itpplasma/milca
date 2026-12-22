@@ -1,10 +1,11 @@
-"""TERPSICHORE input deck for a fixed-boundary mode family.
+"""TERPSICHORE input deck for a mode family with a fixed or a free boundary.
 
 The layout follows the QAS3 benchmark deck of TERPSICHORE (Apache-2.0,
 https://gitlab.epfl.ch/spc/public/terpsichore, tag 1.2). IVAC = 0 selects the
-fixed boundary, NSTA = nfp a stability period of the whole torus. MODELK = 0 is
-ideal MHD with the reduced kinetic energy, MODELK = 2 ideal MHD with
-|xi_perp|^2, which needs github.com/krystophny/terpsichore/pull/5. DELTAJP
+fixed boundary, IVAC > 0 a vacuum of IVAC radial cells up to an ideal wall, the
+plasma boundary with its harmonics m > 0 multiplied by AWALL (NOWALL = -1),
+NSTA = nfp a stability period of the whole torus. MODELK = 0 is ideal MHD with the
+reduced kinetic energy, MODELK = 2 ideal MHD with |xi_perp|^2, which needs github.com/krystophny/terpsichore/pull/5. DELTAJP
 smooths the parallel current at the rational surfaces. The value 4e-2 of the
 QAS3 deck lowers the growth of a resonant interchange by about 30 %.
 
@@ -17,8 +18,8 @@ usage: python3 terpsichore_deck.py NFP N0 NMAX MMAX NJ NK AL0 [ROWS] > deck
 ROWS = "n:mlo:mhi,..." replaces the family table by these rows (n over the
 full torus in TERPSICHORE's phase m theta - n phi).
 environment: TPR_BOOZER_M, TPR_BOOZER_N (Boozer table, default 24 and 5
-periods), TPR_MODELK (default 0), TPR_DELTAJP (default 1e-5), WOUT (wout file
-whose Nyquist spectrum the table must hold).
+periods), TPR_MODELK (default 0), TPR_DELTAJP (default 1e-5),
+TPR_IVAC (default 0), TPR_AWALL (default 2), WOUT (wout file whose Nyquist spectrum the table must hold).
 """
 import os
 import sys
@@ -45,6 +46,8 @@ def main():
     bn = int(os.environ.get("TPR_BOOZER_N", "5"))
     modelk = int(os.environ.get("TPR_MODELK", "0"))
     deltajp = float(os.environ.get("TPR_DELTAJP", "1e-5"))
+    ivac = int(os.environ.get("TPR_IVAC", "0"))
+    awall = float(os.environ.get("TPR_AWALL", "2"))
     if "WOUT" in os.environ:
         import netCDF4
         with netCDF4.Dataset(os.environ["WOUT"]) as d:
@@ -56,7 +59,7 @@ def main():
     out.append("     %6d%6d%6d%6d%6d%6d%6d%6d\n" % (bm, -bn, bn, mmax, -nmax, nmax,
                                                 1, 0))
     out.append("C\nC        NJ    NK  IVAC  LSSL  LSSD MMAXDF NMAXDF\n")
-    out.append("     %6d%6d%6d%6d%6d%7d%7d\n" % (nj, nk, 0, 20000, 20000, 120, 40))
+    out.append("     %6d%6d%6d%6d%6d%7d%7d\n" % (nj, nk, ivac, 20000, 20000, 120, 40))
     out.append("C\nC     TABLE OF FOURIER COEFFIENTS FOR BOOZER COORDINATES\n")
     out.append("C     EQUILIBRIUM SETTINGS ARE COMPUTED FROM FIT/VMEC\nC\n")
     out.append("C M=  0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7"
@@ -79,10 +82,10 @@ def main():
            0           0           0           0
 C
 C    PVAC        PARFAC      QONAX        QN         DSVAC       QVAC    NOWALL
-  1.6001e+00  0.0000e-00  0.6500e-00  0.0000e-00  1.0000e-00  1.6001e+00     +1
+  1.6001e+00  0.0000e-00  0.6500e-00  0.0000e-00  1.0000e-00  1.6001e+00     -1
 
 C    AWALL       EWALL       DWALL       GWALL       DRWAL       DZWAL   NPWALL
-  6.5000e+00  1.5000e+00 -1.5000e-00  5.5000e-00  0.0000e-00 -0.0000e-00      0
+  %10.4e  1.5000e+00 -1.5000e-00  5.5000e-00  0.0000e-00 -0.0000e-00      0
 C
 C    RPLMIN       XPLO      DELTAJP      WCT        CURFAC
   1.0000e-05  1.0000e-06  %10.4e  6.6667e-01  1.0000e-00
@@ -94,7 +97,7 @@ C
 C     TABLE OF FOURIER COEFFIENTS FOR STABILITY DISPLACEMENTS
 C
 C M=  0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5  N
-""" % (deltajp, modelk, nfp))
+""" % (awall, deltajp, modelk, nfp))
     for n in range(-nmax, nmax + 1):
         if rows:
             lo, hi = rows.get(n, (1, 0))

@@ -35,6 +35,7 @@ program test_stellarator_benchmarks
     use milca_local_ballooning, only: ballooning_t, surface_ballooning, &
         resistive_ballooning
     use milca_flux_chart, only: flux_equilibrium_t
+    use milca_vacuum_family, only: vacuum_matrix
     use milca_flux_sfl, only: sfl_flux_t, sfl_flux_init, sfl_flux_angles, SFL_BOOZER, &
         SFL_HAMADA
     use milca_ideal_flux_leaves, only: flux_covariant
@@ -85,11 +86,14 @@ program test_stellarator_benchmarks
     integer :: nalpha = 16, nzeta0 = 8, points = 1000
     real(dp) :: turns = 10
     integer :: ntor(32) = 0
+    ! Free plasma edge with vacuum to infinity, on nvt x nvz points per period.
+    logical :: free = .false.
+    integer :: nvt = 48, nvz = 24
     namelist /family/ n0, cells, mpad, ksides, mstep, mabs, ntheta, nzeta, &
         expect_below, core, gam, delta, straight, rows, chart, bns, bm, bk, bnt, &
         bnz, pack, pack_iota, pack_w, axis, aligned, r0, expect_lambda, tol, density, &
         target, eta, viscosity, growth, nmodes, surfaces, nalpha, nzeta0, turns, &
-        points, ntor
+        points, ntor, free, nvt, nvz
     character(512) :: mode, path
     mode = 'none'
     if (command_argument_count() > 0) call get_command_argument(1, mode)
@@ -315,7 +319,8 @@ contains
         class(flux_equilibrium_t), allocatable :: ch
         integer, allocatable :: m(:), n(:)
         real(dp), allocatable :: edges(:), share(:)
-        real(dp) :: ia, ib
+        complex(dp), allocatable :: vacuum(:, :)
+        real(dp) :: ia, ib, skew
         integer :: ok, j, h
         call load(path, eq)
         call select_chart(eq, ch)
@@ -339,8 +344,17 @@ contains
         end if
         if (ok /= 0) error stop 'harmonics'
         edges = packed_edges(eq)
-        call flux_space_init(space, edges, 3, m, n, eq%state%nfp, ntheta, nzeta, ok, &
-            aligned, eta > 0, viscosity > 0)
+        if (free) then
+            call vacuum_matrix(ch, eq%state%nfp, m, n, nvt, nvz, 1.0_dp, aligned, &
+                vacuum, skew, ok)
+            if (ok /= 0) error stop 'vacuum'
+            print '(a,es10.2)', 'family: free edge, asymmetry of the vacuum matrix', skew
+            call flux_space_init(space, edges, 3, m, n, eq%state%nfp, ntheta, nzeta, ok, &
+                aligned, eta > 0, viscosity > 0, vacuum)
+        else
+            call flux_space_init(space, edges, 3, m, n, eq%state%nfp, ntheta, nzeta, ok, &
+                aligned, eta > 0, viscosity > 0)
+        end if
         if (ok /= 0) error stop 'space'
         print '(a,2f9.4,a,i4,a,i7)', 'family: iota axis, edge', ia, ib, &
             ', harmonics', size(m), ', unknowns', space%ndof

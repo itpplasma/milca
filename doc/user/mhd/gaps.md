@@ -28,7 +28,8 @@ an unexplained result, *missing* a part that is not built.
 | 3D | open | without the setting `aligned` a truncated Fourier set hides pressure-driven modes |
 | 3D, W7-X variant | open | normalisation of the published CAS3D eigenvalue |
 | 3D, precise QA | open | lowest eigenvalue at 1 % beta grows with the range of n, from 2 % beta not converged on a fixed range |
-| 3D | missing | application, free boundary, convergence in the Fourier set, global ballooning |
+| 3D | missing | free edge for n = 0 plus multiples of the field periods and for resistive modes, wall |
+| 3D | missing | application, convergence in the Fourier set, global ballooning |
 | 2D | bug | the internal-kink test at \(q_0=0.99\) counts two unstable modes instead of one ([#838](https://github.com/itpplasma/milca/issues/838)) |
 | 2D | missing | vacuum and wall, comparison with DCON |
 | 1D | open | growth-rate maxima of two external-kink scans: 0.01060 against 0.0102 ± 0.0002 and 0.001503 against 0.00147 |
