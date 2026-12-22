@@ -98,6 +98,12 @@ contains
         end do
         print '(a,3es10.2)', 'profile errors Phi_edge p I', err_c, err_p, err_f
         if (max(err_p, err_f, err_c) > 1.0e-6_dp) error stop 'profiles of the field'
+        ! F^2 = F_edge^2 (1 - 2 (u_b - u)/u_b) is negative inside u < u_b/2
+        next = law
+        next%ff(1, :) = -f_edge**2/ub
+        call gs_current_profiles(state, state%psi, [r0, 0.0_dp], psi0, psi0 - ub, 1.0_dp, &
+            mu0, next, 200, 256, made, st)
+        if (st == GS_CUR_OK) error stop 'law with F^2 < 0 accepted'
     end subroutine
 
     real(dp) function interp(x, y, at) result(v)

@@ -397,6 +397,12 @@ contains
         call check(near(profile_value(eq%current, 0.5_dp), 1e3_dp, 1e-9_dp), 'DESC current sign')
         call check(eq%pressure%kind == 'hermite' .and. near(profile_value(eq%pressure, 0.49_dp), 0.7_dp, &
             1e-6_dp), 'DESC odd rho power as Hermite')
+        call write_text('input.label_desc', [character(80) :: 'NFP = 3', 'Psi = 0.5', &
+            'l: 0  p = 0.0  i = 1.0', 'm: 0  n: 0  R1 = 4.0  Z1 = 0.0', &
+            'm: 1  n: 0  R1 = 1.0  Z1 = 0.0', 'm: x1  n: 0  R1 = 0.0  Z1 = 1.0'])
+        call import_equilibrium(path('input.label_desc'), 'auto', eq)
+        call check(eq%status /= IMPORT_OK .and. index(eq%reason, 'malformed number') > 0, &
+            'DESC malformed mode label refused')
     end subroutine
 
     subroutine spectre_currents()

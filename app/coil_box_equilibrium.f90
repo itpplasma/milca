@@ -312,6 +312,7 @@ contains
                     ph = 2*acos(-1.0_dp)*(j - 1)/(nphi*field%period)
                     call nn_map_point(map, field%fs%sp(0)%dof(:, t), val, grad, xq, &
                         ph, pos, p1, p2, jw, st)
+                    if (st /= 0) error stop 'degenerate map at a quadrature point'
                     p = nn_fourier_value(field%p, field%fs%n0, &
                         field%fs%sp(0)%dof(:, t), val, field%period*ph)
                     pts(:, 1) = [xq, ph]
