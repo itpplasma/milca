@@ -64,16 +64,16 @@ program test_stellarator_benchmarks
     ! 'hamada' over the VMEC angle, nu on bns surfaces with m <= bm, |n| <=
     ! bk nfp from bnt x bnz points per period. Radial cells packed around
     ! the surface iota = pack_iota with density 1 + pack exp(-((s - s0)/
-    ! pack_w)^2) (pack = 0: uniform in s).
+    ! pack_w)^2) + axis/sqrt(s) in s (both 0: uniform in s).
     character(8) :: chart = 'vmec'
     integer :: bns = 101, bm = 24, bk = 4, bnt = 64, bnz = 24
-    real(dp) :: pack = 0, pack_iota = 2.0_dp/3, pack_w = 0.04_dp
+    real(dp) :: pack = 0, pack_iota = 2.0_dp/3, pack_w = 0.04_dp, axis = 0
     ! Explicit Fourier set instead of the windows: rows (n, mlo, mhi), up to
     ! 24, a row of zeros ends the list.
     integer :: rows(3, 24) = 0
     namelist /family/ n0, cells, mpad, ksides, mstep, mabs, ntheta, nzeta, &
         expect_below, core, gam, delta, straight, rows, chart, bns, bm, bk, bnt, &
-        bnz, pack, pack_iota, pack_w, aligned, r0, expect_lambda, tol, density, &
+        bnz, pack, pack_iota, pack_w, axis, aligned, r0, expect_lambda, tol, density, &
         target, eta, growth, nmodes
     character(512) :: mode, path
     mode = 'none'
@@ -410,7 +410,8 @@ contains
 
     function packed_edges(eq) result(edges)
         ! Cell edges in rho: equal shares of int (1 + pack exp(-((s - s0)/
-        ! pack_w)^2)) ds on [core, 1], s0 where iota = pack_iota (bisection).
+        ! pack_w)^2) + axis/sqrt(s)) ds on [core, 1], s0 where iota = pack_iota
+        ! (bisection).
         type(vmec_flux_t), intent(in) :: eq
         real(dp), allocatable :: edges(:)
         integer, parameter :: nf = 20000
@@ -436,7 +437,7 @@ contains
         cum(0) = 0
         do i = 1, nf
             cum(i) = cum(i - 1) + (sf(i) - sf(i - 1))*(1 + pack*exp(-(((sf(i) &
-                + sf(i - 1))/2 - s0)/pack_w)**2))
+                + sf(i - 1))/2 - s0)/pack_w)**2) + axis/sqrt((sf(i) + sf(i - 1))/2))
         end do
         allocate(edges(0:cells))
         i = 1

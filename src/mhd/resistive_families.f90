@@ -103,7 +103,9 @@ contains
         end do
         options%max_basis = 24 + 2*size(growth); options%max_restarts = 60
         options%which = EIGEN_LARGEST_MAGNITUDE
-        call krylov_schur(inverse, start, growth, y, bound, 1e-7_dp, options, status, stats)
+        ! K exceeds gamma^2 M by 1e9 at low growth rates, so that the solves carry
+        ! relative errors near 1e-7. The tolerance leaves 1e-5 |gamma - sigma|.
+        call krylov_schur(inverse, start, growth, y, bound, 1e-5_dp, options, status, stats)
         call sparse_destroy(inverse%factor)
         if (status /= EIGEN_OK .or. inverse%failed) then
             status = 1; return
