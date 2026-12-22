@@ -99,8 +99,8 @@ The comparators are the VMEC implementations VMEC++, VMEX, PARVMEC and
 VMEC2000, the nested codes GVEC and DESC, the island codes SPEC and SPECTRE
 (multi-region relaxed MHD) and SIESTA, all run on the same input, and the
 island and stochastic-region codes HINT and PIES through their published
-results. The scoreboard is the
-[equilibrium benchmark](https://github.com/itpplasma/benchmark_vmec), which
+results. The scoreboard is an
+equilibrium benchmark, not yet public, that
 runs every code on the test inputs of all their repositories, plus the island
 cases below. Accuracy is the deviation of physical outputs (volume, magnetic
 energy, axis, iota profile, B on the boundary, island width and phase) from a

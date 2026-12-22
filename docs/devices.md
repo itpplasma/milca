@@ -11,7 +11,7 @@ Simple analytic fields precede imported machine geometry: slab, cylinder,
 circular tokamak, exact shaped Grad–Shafranov families, and classical
 helical/heliotron constructions. Keep large-aspect-ratio and straight-field
 limits as permanent independently evaluated references. The
-[Analytical Benchmark Atlas](benchmarks.md#simple-geometry-before-machines)
+[Analytical Benchmark Atlas](benchmarks.md#exact-fields-in-simple-geometry)
 separates exact vacuum/geometry identities, manufactured current fields, and
 asymptotic kinetic/transport claims.
 

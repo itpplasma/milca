@@ -154,7 +154,7 @@ For every elliptic or coercive spatial model the standard error metric is the
 patchwise equilibrated-residual (Prager–Synge) energy bound. FortFEM owns one
 implementation per operator family, MILCA wraps it with the physical
 coefficient, source and guaranteed constants
-([GS estimator](grad-shafranov.md#fixed-source-error-estimator)). Local patch
+([GS estimator](grad-shafranov.md#fixed-source-error-estimators)). Local patch
 problems are O(N) and parallel. Any H(div)/H(curl) reconstruction gives a
 valid bound, so local solve errors only loosen it, and the measured divergence
 defect absorbs algebraic and load-quadrature inconsistency. Sampled paths stay
@@ -222,7 +222,7 @@ Operator-specific scope:
   pollution is a discretization effect, not an estimator defect. Opt-in FortFEM
   `correction_sweeps` (damped divergence-free vertex corrections) reduce the
   index but do not contract uniformly under refinement
-  ([NN2 diagnosis](equilibrium-nonnested-nn2.md#anisotropy-estimator-diagnostic)).
+  ([NN2 diagnosis](equilibrium-nonnested-nn2.md#anisotropy-estimator-correction)).
 - Per-mode Ampere: a coupled discrete residual-energy indicator (the
   algebraic residual energy of the discrete system), an optional fixed-trace
   interior reconstruction and the coupled reconstruction
@@ -234,7 +234,7 @@ Operator-specific scope:
   optional `sheet_derivative = dG/dtau` adds FortFEM's local lift majorant for
   `G - I_k G`. The curl_n Prager–Synge constant is one in the gauge
   `R A_phi = 0`, and an unequilibrated volume defect has the weighted factor
-  `1/|n|` ([argument](mhd-linear-response.md#error-diagnostics)).
+  `1/|n|` ([argument](mhd-linear-response.md#error-estimators)).
   Exact-exterior and derivative remainders and enclosed quadrature are
   unavailable.
 - Ideal response `mhd_ideal_n`: recomputed frozen-current algebraic defect at
@@ -245,7 +245,7 @@ Operator-specific scope:
 
 Local formulas of these estimators (integrands, geometry factors, reference
 jets) are FortSym-generated
-([tooling](tooling.md#fortsym-is-the-mathematical-source-of-project-owned-leaves)).
+([tooling](tooling.md#fortsym-as-source-of-project-owned-leaves)).
 
 | Approach | Use | Limitation |
 |---|---|---|
