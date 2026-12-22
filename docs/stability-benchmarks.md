@@ -11,7 +11,7 @@ brackets are the [sources](stability.md#sources), (S3.n) are equations of the so
 | [LHD](#lhd-fixed-boundary-benchmark-n--2-family) | TERPSICHORE | within 2.5 % |
 | [W7-X variant](#w7-x-low-iota-high-mirror-variant-n--2-family) | TERPSICHORE, CAS3D | 1 % at 1 % beta, not converged in the core radius |
 | [precise QA, ideal](#precise-quasi-axisymmetry) | TERPSICHORE | 0.1 % (n odd), 7 % (n even, reaches the axis) |
-| [precise QA, free edge](#free-edge-of-the-precise-quasi-axisymmetric-stellarator) | TERPSICHORE | 2.2 % with \|n\| <= 9, gap closes with the table |
+| [precise QA, free edge](#free-edge-of-the-precise-quasi-axisymmetric-stellarator) | TERPSICHORE | no wall 2.2 % with \|n\| <= 9, gap closes with the table. Ideal wall at 1.1: 0.4 % |
 | [W7-A](#w7-a-tearing-and-ballooning-modes) | CASTOR3D, NIMSTELL, JOREK | tearing 0.5 %, ballooning 1 % of NIMSTELL |
 | [quasi-helical](#quasi-helical-interchange-4-4) | CASTOR3D | within 6 % |
 | [local ballooning](#local-ballooning-limit) | COBRAVMEC | within 0.7 % on LHD, W7-X, W7-A and precise QA |
@@ -334,10 +334,11 @@ odd family (lowest -3.1e-4). They are gone on 301.
 
 ## Free edge of the precise quasi-axisymmetric stellarator
 
-**Case.** The equilibrium above at <beta> = 1 %, 301 surfaces, n odd, gamma = 0, no
-wall. The plasma edge moves and the vacuum reaches to infinity ([free plasma
-edge](stability-flux-coordinates.md#free-plasma-edge)). TERPSICHORE has an ideal
-wall instead, here with the edge harmonics m > 0 multiplied by 2 or 3.
+**Case.** The equilibrium above at <beta> = 1 %, 301 surfaces, n odd, gamma = 0. The
+plasma edge moves ([free plasma edge](stability-flux-coordinates.md#free-plasma-edge)).
+
+**No wall.** TERPSICHORE needs an ideal wall, here the edge with its harmonics
+m > 0 multiplied by 2 or 3.
 
 | edge | n, m | MILCA | TERPSICHORE | difference |
 |---|---|---|---|---|
@@ -356,6 +357,26 @@ wall instead, here with the edge harmonics m > 0 multiplied by 2 or 3.
   and 32 radial vacuum cells. MILCA changes by 0.1 % between 48 x 24 and 72 x 32
   points on the edge per field period.
 - The eigenvalue is not converged in n: |n| <= 9 instead of 5 adds 4 % in MILCA.
+
+**Ideal wall.** Edge harmonics m > 0 multiplied by b in both codes, |n| <= 5,
+m <= 14, mode (7, -3):
+
+| b | MILCA | TERPSICHORE | difference |
+|---|---|---|---|
+| no wall, 2 | -1.630e-2 | -1.521e-2 | 7.1 % |
+| 1.6 | -1.596e-2 | -1.514e-2 | 5.4 % |
+| 1.4 | -1.550e-2 | -1.487e-2 | 4.3 % |
+| 1.3 | -1.496e-2 | -1.448e-2 | 3.3 % |
+| 1.2 | -1.390e-2 | -1.362e-2 | 2.1 % |
+| 1.1 | -1.149e-2 | -1.145e-2 | 0.4 % |
+| fixed edge | -7.095e-3 | -7.096e-3 | 0.01 % |
+
+- No wall stabilizes the mode. At b = 1.2 the growth rate falls by 8 % and at 1.1
+  by 16 %, still 27 % above the fixed edge.
+- The codes approach each other with a nearer wall.
+- MILCA changes by less than 1e-4 between 48 x 32 and 72 x 48 points per period at
+  b = 1.6 and between 64 x 48 and 64 x 64 at b = 1.3. TERPSICHORE changes by up
+  to 0.2 % with the spacing of its vacuum surfaces.
 
 ## W7-A tearing and ballooning modes
 

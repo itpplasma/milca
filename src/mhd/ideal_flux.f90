@@ -481,10 +481,14 @@ contains
         real(dp) :: xq(space%degree + 3), wq(space%degree + 3), wa, theta, zeta, &
             jac, b(3), g(3, 3), q(3), t(12, 12), wf(12, 12), wm(3, 3), jw
         complex(dp) :: jets(12), xi(3), a(3, 3)
-        integer :: el, iq, i, j, ok
+        integer :: el, iq, i, j, ok, bad
         status = 1; terms = 0; total = 0
         if (size(x) /= space%ndof) return
         wa = (twopi/space%ntheta)*(twopi/(space%nfp*space%nzeta))
+        bad = 0
+        !$omp parallel do default(shared) schedule(dynamic) reduction(+: terms, total, bad) &
+        !$omp private(iq, i, j, xq, wq, theta, zeta, jets, ok, wf, wm, jw, e, jac, b, g, &
+        !$omp q, t, xi, a)
         do el = 1, size(space%edges) - 1
             call gauss_legendre_ab(space%degree + 3, space%edges(el - 1), &
                 space%edges(el), xq, wq)
@@ -494,10 +498,12 @@ contains
                         theta = twopi*(i - 1)/space%ntheta
                         zeta = twopi*(j - 1)/(space%nfp*space%nzeta)
                         call density_jets(space, x, xq(iq), theta, zeta, jets, ok)
-                        if (ok /= 0) return
+                        bad = bad + abs(ok)
+                        if (ok /= 0) cycle
                         call flux_point(equilibrium, xq(iq), theta, zeta, gam, mu, &
                             wf, wm, jw, ok)
-                        if (ok /= 0) return
+                        bad = bad + abs(ok)
+                        if (ok /= 0) cycle
                         call equilibrium%evaluate(xq(iq), theta, zeta, e)
                         call flux_jets_array(e%xu, e%xuu, e%psi1, e%psi2, e%iota, &
                             e%iota1, e%pp, e%lam, jac, b, g, q, t)
@@ -511,6 +517,8 @@ contains
                 end do
             end do
         end do
+        !$omp end parallel do
+        if (bad /= 0) return
         if (.not. all(ieee_is_finite(terms)) .or. .not. ieee_is_finite(total)) return
         status = 0
     end subroutine flux_energy_terms
