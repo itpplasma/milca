@@ -10,8 +10,7 @@ an unexplained result, *missing* a part that is not built.
 | Model | Kind | Item |
 |---|---|---|
 | Grad-Shafranov | bug | kinks at mesh vertices make the axis and X-point jump ([#735](https://github.com/itpplasma/milca/issues/735)) |
-| nested 3D, free boundary | bug | the test that starts far from the solution ends at a different axis ([#839](https://github.com/itpplasma/milca/issues/839)) |
-| direct solve for flux labels on a spatial mesh | bug | a test needs 12 Newton steps where 10 are allowed ([#840](https://github.com/itpplasma/milca/issues/840)) |
+| nested 3D, free boundary | limit | with the default `free_angle = 'frozen'` and few poloidal modes the solution depends on the start. The slice angle does not have this limit |
 | vacuum with islands | bug | island tests fail on macOS arm64 ([#466](https://github.com/itpplasma/milca/issues/466)) |
 | Grad-Shafranov, response | bug | tests with tolerances at rounding level fail on macOS arm64 ([#544](https://github.com/itpplasma/milca/issues/544)) |
 | multi-region relaxed MHD | open | interfaces must change by less than 1e-6 when the Fourier resolution doubles, which fails for W7-X and is not shown for another case ([#571](https://github.com/itpplasma/milca/issues/571)) |
@@ -46,7 +45,6 @@ an unexplained result, *missing* a part that is not built.
 | full MHD, W7-X | open | continua differ from the reduced model by about 2 % below 50 kHz at vanishing beta |
 | full MHD, W7-X | open | no gap mode found at 4 % beta |
 | fast-ion drive | open | growth rate below the published codes above 500 keV, factor 1.6 against CAS3D-K at 52 keV |
-| kinetic resonance in 3D wells | bug | the second point of a scan in collision frequency, after 1e-6, does not solve ([#841](https://github.com/itpplasma/milca/issues/841)) |
 | 3D fast-ion drive, hybrid model | missing | |
 
 ## Linear response
