@@ -24,6 +24,8 @@ module milca_resistive_families
         type(csc_z_t) :: mass
         type(sparse_solver_t) :: factor
         logical, allocatable :: potential(:)
+        !> Diagonal weights of (x, v), see resistive_modes.
+        real(dp), allocatable :: weight(:)
         complex(dp) :: sigma = 0
         logical :: failed = .false.
     contains
@@ -50,7 +52,7 @@ contains
         type(eigen_stats_t) :: stats
         complex(dp), allocatable :: start(:), y(:, :), kx(:), nx(:)
         real(dp), allocatable :: bound(:)
-        integer :: j, k, nd
+        integer :: i, j, k, nd
         status = 1; growth = 0; x = 0; residual = huge(1.0_dp)
         nd = space%ndof
         if (.not. allocated(space%potential_dof)) return
@@ -66,11 +68,27 @@ contains
                 1 + modulo((k - 1)/space%nr, space%nh), 1 + (k - 1)/(space%nr*space%nh))
             if (j > 0) inverse%potential(j) = .true.
         end do
+        ! The unknowns differ in size by many orders, above all the aligned ones.
+        ! The square roots of the diagonals of sigma^2 M, sigma N and M turn the
+        ! norm of (xi, a, v) into one of energies and scale the matrix.
+        allocate(inverse%weight(2*nd))
+        do j = 1, nd
+            do k = inverse%mass%col_ptr(j), inverse%mass%col_ptr(j + 1) - 1
+                if (inverse%mass%row_idx(k) == j) &
+                    inverse%weight(nd + j) = sqrt(real(inverse%mass%val(k)))
+            end do
+            inverse%weight(j) = inverse%weight(nd + j)*merge(sqrt(abs(sigma)), &
+                abs(sigma), inverse%potential(j))
+        end do
         ! flux_assemble returns both matrices on one sparsity pattern.
         shifted = stiffness
-        do k = 1, inverse%mass%nnz
-            shifted%val(k) = stiffness%val(k) + inverse%mass%val(k) &
-                *merge(sigma, sigma**2, inverse%potential(inverse%mass%row_idx(k)))
+        do j = 1, nd
+            do k = shifted%col_ptr(j), shifted%col_ptr(j + 1) - 1
+                i = shifted%row_idx(k)
+                shifted%val(k) = (stiffness%val(k) + inverse%mass%val(k) &
+                    *merge(sigma, sigma**2, inverse%potential(i))) &
+                    /(inverse%weight(i)*inverse%weight(j))
+            end do
         end do
         inverse%factor%backend_id = FORTSPARSE_BACKEND_NATIVE
         inverse%factor%options%symmetry = FORTSPARSE_SYM_GENERAL
@@ -85,14 +103,14 @@ contains
         end do
         options%max_basis = 24 + 2*size(growth); options%max_restarts = 60
         options%which = EIGEN_LARGEST_MAGNITUDE
-        call krylov_schur(inverse, start, growth, y, bound, 1e-9_dp, options, status, stats)
+        call krylov_schur(inverse, start, growth, y, bound, 1e-7_dp, options, status, stats)
         call sparse_destroy(inverse%factor)
         if (status /= EIGEN_OK .or. inverse%failed) then
             status = 1; return
         end if
         do k = 1, size(growth)
             growth(k) = sigma + 1/growth(k)
-            x(:, k) = y(:nd, k)
+            x(:, k) = y(:nd, k)/inverse%weight(:nd)
             kx = csc_matvec(stiffness, x(:, k))
             nx = csc_matvec(inverse%mass, x(:, k)) &
                 *merge(growth(k), growth(k)**2, inverse%potential)
@@ -103,18 +121,21 @@ contains
 
     subroutine inverse_apply(self, x, y)
         ! (x, v) -> (A - sigma)^(-1) (x, v) of the first-order form: v holds
-        ! gamma xi on the unknowns of xi and zero on those of a.
+        ! gamma xi on the unknowns of xi and zero on those of a, both times weight.
         class(inverse_t), intent(inout) :: self
         complex(dp), intent(in) :: x(:)
         complex(dp), intent(out) :: y(:)
         type(fortsparse_status_t) :: info
-        complex(dp) :: source(size(x)/2)
+        complex(dp) :: field(size(x)/2), source(size(x)/2)
         integer :: nd
         nd = size(x)/2
-        source = merge(x(:nd), x(nd + 1:) + self%sigma*x(:nd), self%potential)
-        source = -csc_matvec(self%mass, source)
+        field = x(:nd)/self%weight(:nd)
+        source = merge(field, x(nd + 1:)/self%weight(nd + 1:) + self%sigma*field, &
+            self%potential)
+        source = -csc_matvec(self%mass, source)/self%weight(:nd)
         call sparse_solve(self%factor, source, y(:nd), info)
         if (info%code /= FORTSPARSE_OK) self%failed = .true.
-        y(nd + 1:) = merge(cmplx(0, 0, dp), x(:nd) + self%sigma*y(:nd), self%potential)
+        y(nd + 1:) = merge(cmplx(0, 0, dp), (field + self%sigma*y(:nd)/self%weight(:nd)) &
+            *self%weight(nd + 1:), self%potential)
     end subroutine inverse_apply
 end module milca_resistive_families
