@@ -10,15 +10,12 @@ an unexplained result, *missing* a part that is not built.
 | Model | Kind | Item |
 |---|---|---|
 | Grad-Shafranov | bug | kinks at mesh vertices make the axis and X-point jump ([#735](https://github.com/itpplasma/milca/issues/735)) |
-| Grad-Shafranov | bug | success status with undefined target values ([#831](https://github.com/itpplasma/milca/issues/831)) |
-| import, coil box, free boundary | bug | ignored error statuses ([#832](https://github.com/itpplasma/milca/issues/832)) |
-| flux-aligned mesh | bug | read outside an array when no surface is requested ([#833](https://github.com/itpplasma/milca/issues/833)) |
 | nested 3D, free boundary | bug | the test that starts far from the solution ends at a different axis ([#839](https://github.com/itpplasma/milca/issues/839)) |
 | direct solve for flux labels on a spatial mesh | bug | a test needs 12 Newton steps where 10 are allowed ([#840](https://github.com/itpplasma/milca/issues/840)) |
 | vacuum with islands | bug | island tests fail on macOS arm64 ([#466](https://github.com/itpplasma/milca/issues/466)) |
 | Grad-Shafranov, response | bug | tests with tolerances at rounding level fail on macOS arm64 ([#544](https://github.com/itpplasma/milca/issues/544)) |
 | multi-region relaxed MHD | open | interfaces must change by less than 1e-6 when the Fourier resolution doubles, which fails for W7-X and is not shown for another case ([#571](https://github.com/itpplasma/milca/issues/571)) |
-| multi-region relaxed MHD | bug | no convergence on SPECTRE's QA test input, and exit status 0 ([#843](https://github.com/itpplasma/milca/issues/843)) |
+| multi-region relaxed MHD | open | no convergence on SPECTRE's QA test input ([#843](https://github.com/itpplasma/milca/issues/843)) |
 | multi-region relaxed MHD | open | the [W7-X vacuum field](https://github.com/itpplasma/milca/tree/main/benchmarks/mrxmhd) differs from Biot-Savart by up to 1.2e-2, the gate is 1e-4 |
 | multi-region relaxed MHD | open | the LHD input is not published, because its field parameters derive from experiment data |
 | multi-region relaxed MHD | missing | free boundary without SPECTRE's vacuum data ([draft #553](https://github.com/itpplasma/milca/pull/553)) |
@@ -27,8 +24,10 @@ an unexplained result, *missing* a part that is not built.
 
 | Model | Kind | Item |
 |---|---|---|
-| 3D, LHD, n = 2 family | open | TERPSICHORE finds three unstable modes at 3.86 % central beta, MILCA none ([#837](https://github.com/itpplasma/milca/issues/837)) |
-| 3D, W7-X variant | open | the published CAS3D mode with 139 harmonics is not reached |
+| 3D | open | modes that reach the axis depend on the radius of the rigid core, and VMEC states give spurious modes for a core below 0.01 in the flux label |
+| 3D | open | without the setting `aligned` a truncated Fourier set hides pressure-driven modes |
+| 3D, W7-X variant | open | normalisation of the published CAS3D eigenvalue |
+| 3D, precise QA | open | no converged lowest eigenvalue from 2 % beta |
 | 3D | missing | application, free boundary, convergence in the Fourier set, global ballooning |
 | 2D | bug | the internal-kink test at \(q_0=0.99\) counts two unstable modes instead of one ([#838](https://github.com/itpplasma/milca/issues/838)) |
 | 2D | missing | vacuum and wall, comparison with DCON |
@@ -40,7 +39,6 @@ an unexplained result, *missing* a part that is not built.
 
 | Model | Kind | Item |
 |---|---|---|
-| full MHD, `ideal_alfven_vmec` | bug | exits with status 0 and exports a zero mode when the eigensolver fails ([#842](https://github.com/itpplasma/milca/issues/842)) |
 | full MHD, W7-X | open | continua differ from the reduced model by about 2 % below 50 kHz at vanishing beta |
 | full MHD, W7-X | open | no gap mode found at 4 % beta |
 | fast-ion drive | open | growth rate below the published codes above 500 keV, factor 1.6 against CAS3D-K at 52 keV |

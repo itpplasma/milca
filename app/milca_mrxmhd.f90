@@ -36,7 +36,7 @@ program milca_mrxmhd
     real(dp), allocatable :: x(:, :, :), psi_t(:), psi_p(:), zero(:), c_out(:), c_in(:)
     real(dp), allocatable :: raxis(:), zaxis(:), bnd(:, :, :), bn(:), bnc(:), xa(:, :, :), currents(:)
     type(coil_set_t) :: coils
-    logical :: use_coils
+    logical :: use_coils, solved
     character(len=:), allocatable :: points_file
     real(dp) :: c_phi
     integer :: mpol, ntor, nelem, degree, i, status, iterations, u, k, nb, mb, nperiod, l, ip, nreg
@@ -152,6 +152,7 @@ program milca_mrxmhd
     call mrx_eq_solve(eq, 1e-10_dp, 20, iterations, status, verbose=.true.)
     call cpu_time(t1)
     call system_clock(w1)
+    solved = status == MRX_EQ_OK
     print '(a,i0,a,i0,a,f8.1,a,f8.2,a)', 'status ', status, '  iterations ', iterations, '  cpu ', t1 - t0, &
         ' s  wall (setup and solve) ', real(w1 - w0, dp)/wrate, ' s'
     print '(a,3f9.2)', 'wall s: assembly, factorisation, Jacobian columns ', eq%t_assemble, &
@@ -169,6 +170,7 @@ program milca_mrxmhd
         deallocate (fx, fb, fj)
         print '(a,i2,a,2es11.3,a)', 'region ', i, '  Jacobian min, max ', jmin, jmax, &
             merge('  (folded)', '          ', jmin*jmax <= 0)
+        if (jmin*jmax <= 0) solved = .false.
     end do
     print '(a,*(es14.6))', 'mu     ', eq%mu
     print '(a,*(es14.6))', 'psi_t  ', eq%psi_t
@@ -208,7 +210,7 @@ program milca_mrxmhd
     end do
     close (u)
     if (len(points_file) > 0) call field_at_points(points_file)
-    if (status /= MRX_EQ_OK) error stop 'not converged'
+    if (.not. solved) error stop 'not converged or folded'
     if (nperiod > 0) then
         allocate (pts(4, nperiod))
         open (newunit=u, file=trim(path)//'.poincare', status='replace', action='write')

@@ -113,6 +113,7 @@ contains
         real(dp) :: lo, hi
         integer :: it, st
         call boozer_surface(bf, s, surf, st)
+        if (st /= 0) error stop 'boozer surface'
         lo = -2*atan(1.0_dp)
         hi = -lo
         do it = 1, 80

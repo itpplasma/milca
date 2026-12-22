@@ -158,6 +158,7 @@ program ideal_alfven_vmec
     ! shows their quality.
     if (report%status /= EIGEN_OK) write (error_unit, '(a, i0, 2a)') &
         'eigensolver status ', report%status, ': ', trim(report%message)
+    if (.not. any(residuals(:nev) < huge(1.0_dp))) error stop 'no converged eigenpair'
     order = [(j, j=1, nev)]
     call sort_by_frequency()
     allocate (share(space%nh), peak(space%nh))
@@ -180,7 +181,8 @@ program ideal_alfven_vmec
     end do
     if (export) then
         if (straight /= 0 .or. aligned == 1) error stop 'export needs the VMEC angle and densities'
-        j = minloc(abs(sqrt(max(real(omega2), 0.0_dp)*scale)/(2*pi*1e3_dp) - f_export), 1)
+        j = minloc(abs(sqrt(max(real(omega2), 0.0_dp)*scale)/(2*pi*1e3_dp) - f_export), 1, &
+            mask=residuals < huge(1.0_dp))
         call write_table(vectors(:, j), sqrt(max(real(omega2(j)), 0.0_dp)*scale))
         ! Intuitive delta W terms (bending, compression, sound, current, curvature).
         call flux_energy_terms(space, eq, gam, 1.0_dp, vectors(:, j), dw_terms, dw_total, ok)

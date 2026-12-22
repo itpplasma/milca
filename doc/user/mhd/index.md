@@ -31,7 +31,7 @@ the stated dimension and one family of coupled Fourier harmonics on top.
 | Problem | 1D | 2D | 3D |
 |---|---|---|---|
 | [Equilibrium](equilibrium.html) | force-free pinch | fixed and free boundary | nested surfaces, islands, relaxed regions, free boundary |
-| [Linear ideal stability](stability.html) | external and internal modes, wall, vacuum | fixed boundary | fixed boundary, comparison with TERPSICHORE disagrees for LHD |
+| [Linear ideal stability](stability.html) | external and internal modes, wall, vacuum | fixed boundary | fixed boundary, agrees with TERPSICHORE for LHD, W7-X and QA |
 | [Alfvén waves](alfven.html) | continuum | continuum, gap modes, fast-ion drive | continuum, gap modes |
 | [Response to external coils](response.html) | layer models | shielded, ideal, resistive | not available |
 | [Nonlinear MHD](nonlinear.html) | not available | full visco-resistive MHD, tests only | steady states with one island in a circular torus |
@@ -46,9 +46,10 @@ model.
 |---|---|---|
 | \(\lvert B\rvert\) and Boozer coordinates, LHD | VMEC++, booz_xform, GVEC | agree to 1e-3 in \(\lvert B\rvert\), to 4e-5 in Boozer coordinates |
 | Mercier criterion, LHD | VMEC++ | agrees to 2.5 % |
-| ideal modes, LHD, n = 2 family | TERPSICHORE on the same equilibria | **disagree** on equilibria with 301 surfaces: from 2.07 to 4.72 % central beta TERPSICHORE counts two or three eigenvalues below -1e-6, MILCA none |
-| ideal modes, W7-X variant, N = 2 family | TERPSICHORE on the same equilibrium | agree: no eigenvalue below -1e-6 with 39 harmonics |
-| the same W7-X variant | published CAS3D eigenvalue with 139 harmonics | not reached |
+| ideal modes, LHD, n = 2 family | TERPSICHORE on the same equilibria | agree within 2.4 % from 2.97 to 5.55 % central beta |
+| ideal modes, W7-X variant, N = 2 family | TERPSICHORE on the same equilibrium | same mode, the growth depends on MILCA's core radius: -7.99e-4 at 0.01 against -7.94e-4 |
+| the same W7-X variant | published CAS3D eigenvalue with 139 harmonics | same mode, normalisation not established |
+| ideal modes, precise QA at 1 % beta | TERPSICHORE on the same equilibrium | agree to 0.1 % (odd n) and 7 % (even n) |
 | Alfvén continuum, precise QA and W7-X | ALFVEX, STELLGAP | agree to 2.2e-4 (ALFVEX) and 0.23 % (STELLGAP) |
 | Alfvén gap modes, W7-X | ALFVEX | agree to 1.1e-5 after extrapolation to the plasma edge |
 | resistive, tearing and ballooning modes | none | not started |

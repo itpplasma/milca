@@ -63,8 +63,8 @@ LHD_NS=301 python3 $B/lhd_vmecpp.py "$vmec" II 3.86 out
 build/test_stellarator_benchmarks field   out/wout_lhd_II_3.86.nc
 build/test_stellarator_benchmarks mercier out/wout_lhd_II_3.86.nc
 build/test_stellarator_benchmarks family  out/wout_lhd_II_3.86.nc \
-    gam=0 "rows=2,0,15,-8,0,9,12,2,11" delta=1e-6 \
-    "chart='boozer'" bm=36 bk=8 bnt=152 bnz=40 ntheta=128 nzeta=24
+    gam=0 "rows=2,0,15,-8,0,9,12,2,11" delta=1.5e-5 cells=48 \
+    "chart='boozer'" aligned=T bm=36 bk=8 bnt=120 bnz=40 ntheta=96 nzeta=24
 ```
 
 `$vmec` is the `vmec_standalone` program of VMEC++. Settings of `family`:
@@ -77,52 +77,93 @@ build/test_stellarator_benchmarks family  out/wout_lhd_II_3.86.nc \
 | `delta` | threshold: eigenvalues below `-delta` are counted, default 1e-4 |
 | `cells`, `core` | radial elements, radius inside which the displacement is zero |
 | `chart` | poloidal angle: default VMEC, or `'boozer'` |
+| `aligned` | `T`: unknowns \(B^2\sqrt g\,\xi^\rho\), \(\mu\), \(\eta\) of equation (3) instead of the densities \(\sqrt g\,\xi^i\), needs `'boozer'` |
+| `r0` | reference radius \(R_0\) in m, default 3.9 |
 | `bm`, `bk` | highest m, highest n per field period of the Boozer transform |
 | `bnt`, `bnz`, `ntheta`, `nzeta` | angle points per field period of the transform and of the energy integral |
 | `expect_below` | fails unless this many eigenvalues lie below `-delta` |
+| `expect_lambda`, `tol` | fails unless the lowest \(\Lambda\) has this value within the relative tolerance |
 
 It prints the number of eigenvalues below the threshold and the lowest
 eigenvalue with its dominant harmonic. The
 [benchmark directory](https://github.com/itpplasma/milca/tree/main/benchmarks/stellarator-stability)
 also writes the TERPSICHORE input for the same equilibrium and Fourier set.
 
+### Aligned unknowns
+
+A pressure-driven mode localised at a rational surface has a normal displacement
+that is constant along the field. In Boozer angles
+\(\sqrt g\propto1/B^2\), so that displacement is one harmonic of
+
+$$
+B^2\sqrt g\,\xi^\rho,\qquad
+\xi=\mu B+\eta\,\frac{B\times\nabla\rho}{B^2}+\dots, \tag{3}
+$$
+
+but many harmonics of the density \(\sqrt g\,\xi^\rho\). A truncated set of
+densities bends the field and hides the instability. For LHD the spurious
+bending is \(k^2_{\min}=0.22\) with 36 harmonics, against
+\(|\Lambda|=1.8\times10^{-3}\) of the mode. Use `aligned=T` with
+`chart='boozer'` for pressure-driven modes.
+
 ### LHD, n = 2 family
 
 Fixed boundary of Nakamura et al. (1995), zero net current, VMEC++ with 301
-surfaces, incompressible limit \(\gamma=0\), the same m and n in both codes.
-TERPSICHORE uses Boozer angles, MILCA the angle stated. \(\beta_0\) is the
-central beta and \(\Lambda=\omega^2\mu_0\rho R_0^2/B_0^2\).
+surfaces, incompressible limit \(\gamma=0\), Boozer angles and the same 36
+harmonics in both codes. \(\beta_0\) is the central beta and
+\(\Lambda=\omega^2\mu_0\rho R_0^2/B_0^2\). The dominant harmonic is
+\(m=3\), \(n=2\) throughout.
 
-| \(\beta_0\) | TERPSICHORE: number of \(\Lambda<-10^{-6}\), lowest \(\Lambda\) | MILCA, number of \(\Lambda<-10^{-6}\) |
-|---|---|---|
-| 0 | 0 | 0 (VMEC angle) |
-| 2.07 % | 2, -1.1e-6 | 0 (VMEC angle) |
-| 2.97 % | 3, -2.4e-5 | 0 (VMEC angle) |
-| 3.86 % | 3, -8.7e-5 | 0 (VMEC and Boozer angles) |
-| 4.72 % | 3, -1.5e-4 | 0 (VMEC and Boozer angles) |
+| \(\beta_0\) | MILCA | TERPSICHORE, same problem | TERPSICHORE, settings of the paper | published |
+|---|---|---|---|---|
+| 0 | stable | stable | stable | |
+| 2.97 % | -5.96e-4 | -6.11e-4 | -3.54e-4 | -4.30e-4 |
+| 3.86 % | -1.764e-3 | -1.777e-3 | -1.30e-3 | -1.39e-3 |
+| 4.72 % | -2.441e-3 | -2.432e-3 | -2.21e-3 | -2.19e-3 |
+| 5.55 % | -2.204e-3 | -2.161e-3 | -2.58e-3 | -2.44e-3 |
 
-**The codes disagree.** MILCA's lowest value at 3.86 % in the VMEC angle is
-+3.9e-4, +3.7e-4 and +3.6e-4 with 48, 96 and 192 radial cells.
-
-- Excluded as cause: the poloidal angle, the radial resolution up to 96 cells
-  packed at \(\iota=2/3\), and the kinetic energy, which does not affect the
-  count.
-- Open: a term of \(\delta W\) or the displacement model. The next check
-  evaluates MILCA's \(\delta W\) on TERPSICHORE's eigenfunction.
-- Separate discrepancy: the TERPSICHORE eigenvalue is about 15 times smaller in
-  size than the published \(\Lambda=-1.39\times10^{-3}\) at 3.86 %. The paper
-  does not state the resolution, the Fourier set or the model switches. A
-  different kinetic-energy model gives the published order of magnitude, but
-  another dominant harmonic.
-- The equilibria violate the Mercier criterion at 3.86 %, so the number of
-  unstable modes grows with the resolved mode numbers. In the n = 5 family
-  MILCA finds \(\Lambda=-3.8\times10^{-5}\) there.
+- The codes agree within 2.4 %. MILCA's value at 3.86 % changes by 3e-4 of
+  itself from 48 to 96 radial cells.
+- The paper uses a reduced kinetic energy. The run with its settings also
+  smooths the parallel current at rational surfaces (DELTAJP = 4e-2), which
+  lowers \(|\Lambda|\) at 3.86 % by 26 %.
+- TERPSICHORE prints \(\Lambda B_0^2/R_0^2\) in 1/m², here \(\Lambda/14.8\).
+- The equilibria violate the Mercier criterion, so further unstable modes appear
+  with more harmonics. The table follows one mode on one set.
 
 ### W7-X low-iota high-mirror variant, N = 2 family
 
-Equilibrium of Nührenberg (1996) at 1 % average beta. With the same 39
-harmonics neither code finds \(\Lambda<-10^{-6}\). The published CAS3D
-eigenvalue \(-5.3365\times10^{-4}\) uses 139 harmonics and is not reached.
+Equilibrium of Nührenberg (1996) at 1 % average beta, 39 harmonics, dominant
+harmonic \(m=3\), \(n=-2\). The mode reaches the axis, where MILCA sets the
+displacement to zero inside the flux label `core`:
+
+| | `core` | \(\Lambda\) |
+|---|---|---|
+| MILCA | 0.03 | -5.03e-4 |
+| MILCA | 0.02 | -6.66e-4 |
+| MILCA | 0.01 | -7.99e-4 |
+| TERPSICHORE | no core | -7.94e-4 |
+
+MILCA's value still grows at 0.01 and is not converged in `core`. Smaller cores
+give spurious modes, because VMEC states carry a wrong current near the axis. The published CAS3D eigenvalue is
+\(-5.3365\times10^{-4}\) for the same harmonic, with 139 harmonics and a
+normalisation that is not established here.
+
+### Precise quasi-axisymmetry
+
+Boundary of Landreman and Paul (2022) at 1 % average beta, pressure linear in
+the flux, zero net current. Modes with odd and even n do not couple.
+
+| n | MILCA | TERPSICHORE | m, n |
+|---|---|---|---|
+| odd | -7.091e-3 | -7.096e-3 | 12, -5 |
+| even | -2.65e-3 (`core=0.01`) | -2.85e-3 | 5, -2 |
+
+Both codes find the vacuum field stable. From 2 % beta neither code has a
+converged lowest eigenvalue.
+
+Use at least 301 VMEC surfaces: with 99 the QA vacuum field shows spurious
+unstable modes.
 
 ### Exact sheared 3D equilibrium
 
@@ -131,9 +172,17 @@ both mode families unstable, and the spectrum is not converged.
 
 ### JOREK and M3D-C1
 
-No stellarator stability comparison with either code exists. The planned case
-is the set of W7-A, QA and QH equilibria of Patil et al. (2026), with
-published growth rates of NIMSTELL, JOREK and CASTOR3D.
+No stellarator stability comparison with either code exists.
+
+M3D-C1 has a linear mode (`linear = 1`). For a stellarator it reads the VMEC
+file (`igeometry = 1`, `iread_vmec = 1`), needs the real 3D build and advances
+the resistive, viscous equations in time, so one run gives the fastest-growing
+mode of all families. With growth rate \(\gamma_g\) the comparison is
+\(\Lambda=-\gamma_g^2\mu_0\rho R_0^2/B_0^2\) at \(\gamma=5/3\) in the limit of
+vanishing resistivity and viscosity.
+
+Published growth rates of NIMSTELL, JOREK and CASTOR3D exist for the W7-A, QA
+and QH equilibria of Patil et al. (2026).
 
 ## References
 
@@ -148,5 +197,7 @@ published growth rates of NIMSTELL, JOREK and CASTOR3D.
 - Y. Nakamura et al., report PPPL-3092 (1995).
 - C. Nührenberg, Phys. Plasmas 3, 2401 (1996),
   [doi:10.1063/1.871924](https://doi.org/10.1063/1.871924).
+- M. Landreman and E. Paul, Phys. Rev. Lett. 128, 035001 (2022),
+  [doi:10.1103/PhysRevLett.128.035001](https://doi.org/10.1103/PhysRevLett.128.035001).
 - S. Patil et al., Phys. Plasmas 33, 113901 (2026),
   [doi:10.1063/5.0351043](https://doi.org/10.1063/5.0351043).

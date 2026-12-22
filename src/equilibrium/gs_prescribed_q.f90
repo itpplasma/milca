@@ -594,7 +594,11 @@ contains
                     ! that keeps early steps smooth). lambda is frozen once the
                     ! goal is q_accuracy and two choices agree within 25 %.
                     if (.not. frozen) then
-                        call discrepancy_lambda(js, rs, x, lambda_new, settled)
+                        call discrepancy_lambda(js, rs, x, lambda_new, settled, info)
+                        if (info /= 0) then
+                            failure = 4
+                            exit
+                        end if
                         if (settled .and. lambda > 0) frozen = lambda_new <= &
                             1.25_dp*lambda .and. lambda <= 1.25_dp*lambda_new
                         updates = updates + 1
@@ -728,7 +732,7 @@ contains
             if (info == 0 .and. .not. all(ieee_is_finite(dx))) info = 1
         end subroutine
 
-        subroutine discrepancy_lambda(jac, r, x, weight, settled)
+        subroutine discrepancy_lambda(jac, r, x, weight, settled, info)
             ! lambda whose linearized step at x has q misfit |r_q + J_q dx| =
             ! max(q_accuracy, |r_q|/2) (at least 1.01 times the unregularized
             ! floor), by bisection in log lambda; the misfit grows with lambda.
@@ -737,17 +741,21 @@ contains
             real(dp), intent(in) :: jac(:, :), r(:), x(:)
             real(dp), intent(out) :: weight
             logical, intent(out) :: settled
+            integer, intent(out) :: info
             real(dp) :: lo, hi, mid, goal, floor_misfit, step(n + 1), base
-            integer :: k, st
+            integer :: k
+            weight = 0; settled = .false.
             base = norm2(jac(:, :n))/max(norm2(smooth_rows), tiny(1.0_dp))
             hi = log(base) + 6*log(10.0_dp); lo = log(base) - 12*log(10.0_dp)
-            call stacked_step(jac, r, x, exp(lo), 0.0_dp, step, st)
+            call stacked_step(jac, r, x, exp(lo), 0.0_dp, step, info)
+            if (info /= 0) return
             floor_misfit = norm2(r(:nr) + matmul(jac(:nr, :), step))
             goal = max(misfit_target, 0.5_dp*norm2(r(:nr)), 1.01_dp*floor_misfit)
             settled = 0.5_dp*norm2(r(:nr)) <= max(misfit_target, 1.01_dp*floor_misfit)
             do k = 1, 80
                 mid = (lo + hi)/2
-                call stacked_step(jac, r, x, exp(mid), 0.0_dp, step, st)
+                call stacked_step(jac, r, x, exp(mid), 0.0_dp, step, info)
+                if (info /= 0) return
                 if (norm2(r(:nr) + matmul(jac(:nr, :), step)) > goal) then
                     hi = mid
                 else
