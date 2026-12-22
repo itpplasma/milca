@@ -30,7 +30,7 @@ an unexplained result, *missing* a part that is not built.
 | 3D, precise QA | open | lowest eigenvalue at 1 % beta grows with the range of n, from 2 % beta not converged on a fixed range |
 | 3D | missing | free edge for n = 0 plus multiples of the field periods and for resistive modes, wall of a given shape, resistive wall |
 | 3D | missing | application, convergence in the Fourier set, global ballooning |
-| 2D | bug | the internal-kink test at \(q_0=0.99\) counts two unstable modes instead of one ([#838](https://github.com/itpplasma/milca/issues/838)) |
+| 2D | open | marginal \(\beta_p\) of the internal kink at \(q_0=0.99\) lies 0.015 to 0.021 below the curve of Kerner et al. (1998) |
 | 2D | missing | vacuum and wall, comparison with DCON |
 | 1D | open | growth-rate maxima of two external-kink scans: 0.01060 against 0.0102 ± 0.0002 and 0.001503 against 0.00147 |
 | 1D averaged stellarator | open | beta threshold and width for a locally flattened pressure in Carreras et al. (2001) not reproduced |
