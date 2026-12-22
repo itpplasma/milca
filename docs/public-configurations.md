@@ -22,7 +22,7 @@ A free-boundary run needs the boundary (or a start) together with coils or an
 | precise QA (nfp 2) | VMEC input [S], DESC equilibrium [D] | simsopt tutorial stage-two coils [S], DESC helical coils [D] | `precise-qa` |
 | precise QH (nfp 4) | reactor-scale VMEC input [S], DESC equilibrium [D] | none | `precise-qh` |
 | QH configurations of Wiedman et al. | boundaries | coils [Z3] | `qh-coils` |
-| W7-X (nfp 5) | VMEC input [S], DESC equilibrium [D], vacuum free-boundary VMEC++ input [P] | MAKEGRID coils [P2], `mgrid` with 7 coil groups [V] | `w7x` |
+| W7-X (nfp 5) | VMEC input [S], DESC equilibrium [D], vacuum free-boundary and fixed-boundary VMEC++ inputs [P] | MAKEGRID coils [P2], `mgrid` with 7 coil groups [V] | `w7x` |
 | NCSX c09r00 (nfp 3) | VMEC input [S], free-boundary VMEC input [V], DESC equilibrium [D] | MAKEGRID coils [T], simsopt coils [S], `mgrid` low [S] and full [V] resolution | `ncsx` |
 | HSX (nfp 4) | VMEC equilibrium [Z1], DESC equilibrium [D] | MAKEGRID coils `hsx.coils` [Z1, F] | `hsx` |
 | CTH-like (nfp 5) | free-boundary VMEC input [V, P2] | MAKEGRID coils [P2], `mgrid` [V] | `cth-like` |
@@ -31,6 +31,9 @@ A free-boundary run needs the boundary (or a start) together with coils or an
 | rotating ellipse | | coils [F] | `rotating-ellipse` |
 | Solov'ev tokamak | free-boundary VMEC output [D] | `mgrid` [D] | `solovev` |
 | STELLOPT coil test (nfp 4, R ≈ 12 m) | free-boundary VMEC input [T] | MAKEGRID coils [T] | `stellopt-coil-opt` |
+| ITPA energetic-particle tokamak | VMEC input [A] | none | `itpa-tae` |
+| STELLGAP test tokamak | booz_xform file and Alfvén continuum [A] | none | `ctok` |
+| finite-beta QA of Knyazev et al. | booz_xform file [Z7], STELLGAP and AE3D results [A] | none | `knyazev-qa` |
 | QUASR samples | surfaces and coils of three QUASR devices [S] | in the same files | `quasr` |
 | QUASR database | QA and QH surfaces | coils of every device [Z6], 12.7 GB, fetched only by name | `quasr` |
 | CSX | configurations | coils [Z4] | `csx` |
@@ -67,9 +70,11 @@ benchmark prescribes a smaller flux. At 0.0249 Wb the vacuum iota is
 | P2 | VMEC++ test data, `src/vmecpp/cpp/vmecpp_large_cpp_tests/test_data/` | 61e74e1131ef92f8f55fb62a830ad20a1ef95672 | MIT |
 | P | VMEC++, https://github.com/proximafusion/vmecpp | 61e74e11 | MIT |
 | V | vmecpp-validation, https://github.com/proximafusion/vmecpp-validation | a6faac5e8ae233aafad813c15295815eaf581fb7 | MIT |
+| A | ALFVEX, https://github.com/uwplasma/ALFVEX | cb7f1dabe7 | MIT |
 | Z1 | Geiger et al., "The HSX stellarator: History, Design, Construction and Operation -- data and supporting codes" | doi:10.5281/zenodo.20834749 | CC-BY-4.0 |
 | Z2 | Gil, Li, Stratton et al., "Coilsets and Scripts from Augmented Lagrangian Methods for Stellarator Coils" | doi:10.5281/zenodo.18497939 | CC-BY-4.0 |
 | Z3 | Wiedman, Buller, Landreman et al., data for "Coil Optimization for Quasi-helically Symmetric Stellarator Configurations" | doi:10.5281/zenodo.10211349 | CC-BY-4.0 |
 | Z4 | data for "Integrating Novel Stellarator Single-Stage Optimization Algorithms to Design the Columbia Stellarator Experiment" | doi:10.5281/zenodo.13864609 | CC-BY-4.0 |
 | Z5 | "Data for: Single-shot Single-stage Stellarators" | doi:10.5281/zenodo.24418301 | CC-BY-4.0 |
 | Z6 | Giuliani, "QUASR: the QUAsisymmetric Stellarator Repository" | doi:10.5281/zenodo.13717741 | MIT |
+| Z7 | data for Knyazev et al., arXiv:2603.03118 | doi:10.5281/zenodo.21299908 | CC-BY-4.0 |

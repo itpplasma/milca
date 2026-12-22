@@ -9,6 +9,8 @@ factor, \(\iota\) rotational transform, \(s\) normalised toroidal flux,
 is its inverse. NN1 and NN2 are the first two stages of the non-nested
 solver, vacuum and with pressure transport.
 
+Programs, input files and comparisons: [MHD equilibrium](mhd/equilibrium.html).
+
 | Model | Equations | Program or module | Specification |
 |---|---|---|---|
 | Grad-Shafranov, fixed boundary | \(\Delta^*\psi=-\mu_0R^2p'-FF'\) | `grad_shafranov_demo`, `milca_grad_shafranov` | [grad-shafranov](https://github.com/itpplasma/milca/blob/main/docs/grad-shafranov.md) |

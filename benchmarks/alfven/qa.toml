@@ -1,0 +1,19 @@
+title = "Landreman-Paul precise QA (vacuum, VMEC++ ns = 201), n = ±1, 3, 5 family, cos basis"
+boozmn = "boozmn_LandremanPaul2021_QA.nc"
+bc = "LandremanPaul2021_QA.bc"
+nfp = 2
+density = 3.34e-8      # kg/m^3, deuterium 1e19 m^-3 (STELLGAP: 2 x 1.67e-27 kg)
+ntheta = 96
+nphi = 48
+parity = 1
+mode_family = 1
+stellgap_grid = [80, 80]
+stellgap = "stellgap_qa/stellgap_continuum.npz"
+stellgap_shift = 0.005   # STELLGAP labels surface k as k/(ns-1), one cell outward (ns = 201)
+f_max_khz = 600
+harmonics = [
+  [1,-1],[2,-1],[3,-1],[4,-1],[5,-1],[6,-1],[7,-1],[8,-1],[9,-1],[10,-1],
+  [0,1],[1,1],[2,1],[3,1],[4,1],[5,1],[6,1],[7,1],[8,1],[9,1],[10,1],
+  [0,3],[1,3],[2,3],[3,3],[4,3],[5,3],[6,3],[7,3],[8,3],[9,3],[10,3],
+  [0,5],[1,5],[2,5],[3,5],[4,5],[5,5],[6,5],[7,5],[8,5],[9,5],[10,5],
+]

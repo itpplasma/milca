@@ -56,7 +56,8 @@ status. User documentation: <https://itpplasma.github.io/milca/>.
 
 ## Non-nested equilibrium and islands
 
-- [Equilibria with islands](island-equilibrium.md)
+- [Equilibria with islands](island-equilibrium.md),
+  [island driven by an external field in a cylinder](island-driven-cylinder.md)
 - [NN1: vacuum and Solov'ev on the FEEC complex](equilibrium-nonnested.md),
   [mapped 3D domains](nn1-mapped-3d.md) and their [matrix-free Newton-MR solve](nonnested-newton-mr.md),
   [quasi-axisymmetric vacuum benchmark](nn1-qa-benchmark.md)
@@ -72,17 +73,32 @@ status. User documentation: <https://itpplasma.github.io/milca/>.
 - [G6 sample readback](g6-readback.md),
   [external sampled force diagnostic](g6-sampled-force.md)
 
-## Stability and response
+## Stability, waves and response
+
+Overview with programs, comparisons and open problems:
+[magnetohydrodynamics](https://itpplasma.github.io/milca/page/user/mhd/index.html).
 
 - [Stability, response and bifurcation](stability.md)
 - [Ideal displacement energy](ideal-xi.md),
-  [S0 physical-mass spectrum](s0-spectrum.md)
+  [S0 physical-mass spectrum](s0-spectrum.md),
+  [local ballooning beta](ballooning-beta.md)
+- [Shear-Alfvén continua, global modes and fast-ion drive](alfven.md)
 - [Linear per-n MHD response](mhd-linear-response.md),
   [unified response operator family](response-unified.md)
 - [Strip jets and preconditioning](response-strip-jets.md),
   [response calibration and qualification](response-qualification.md)
 - [Drift kinetics: neoclassical transport and NTV](drift-kinetics.md)
 - [Drift-wave turbulence: spectra and transport coefficients](drift-turbulence.md)
+
+## Nonlinear MHD, walls and vacuum response
+
+- [Nonlinear visco-resistive MHD](nonlinear-resistive-mhd.md):
+  [weak form](vrmhd-weak-form.md), [assembly](vrmhd-section.md),
+  [cylinder](vrmhd-cylinder.md), [torus](vrmhd-torus.md),
+  [island in a slab](vrmhd-island-benchmark.md),
+  [linear cylinder and island references](linear-mhd-oracles.md)
+- [Coils, walls and passive structures](wall-model.md)
+- [Vacuum response for JOREK](jorek-vacuum-response.md)
 
 ## Microscopic classical and quantum references
 

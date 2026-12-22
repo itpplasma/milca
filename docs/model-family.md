@@ -118,7 +118,7 @@ Nested flux surfaces are exploited where they exist but are not required by the
 general physical-space model. The 3D solution classes (smooth ideal, weak ideal
 with current sheets in broken/interface FEEC spaces, resistive stationary,
 MRxMHD relaxed) are defined in
-[equilibria-inference.md](equilibria-inference.md#solution-space-contract), and
+[equilibria-inference.md](equilibria-inference.md#solution-classes), and
 the roadmap dispatch table maps physics/topology to the cheapest valid
 representation. MRX and the Zhang--Zhu--Hegna resistive solver are
 non-nested comparators. HINT/PIES-like nonnested full-pressure methods and

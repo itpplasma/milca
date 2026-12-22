@@ -36,6 +36,8 @@ figures:
 ## Documentation
 
 - [User guide](https://itpplasma.github.io/milca/page/user/index.html)
+- [Magnetohydrodynamics](https://itpplasma.github.io/milca/page/user/mhd/index.html):
+  equilibrium, stability, Alfvén waves, nonlinear MHD, benchmarks, open problems
 - [Developer guide](https://itpplasma.github.io/milca/page/developer/index.html)
 - [API reference](https://itpplasma.github.io/milca/lists/modules.html)
 
