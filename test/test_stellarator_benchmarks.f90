@@ -56,8 +56,8 @@ program test_stellarator_benchmarks
     integer :: bns = 101, bm = 24, bk = 4, bnt = 64, bnz = 24
     real(dp) :: pack = 0, pack_iota = 2.0_dp/3, pack_w = 0.04_dp
     ! Explicit Fourier set instead of the windows: rows (n, mlo, mhi), up to
-    ! 8, n = 0 ends the list.
-    integer :: rows(3, 8) = 0
+    ! 24, a row of zeros ends the list.
+    integer :: rows(3, 24) = 0
     namelist /family/ n0, cells, mpad, ksides, mstep, mabs, ntheta, nzeta, &
         expect_below, core, gam, delta, straight, rows, chart, bns, bm, bk, bnt, &
         bnz, pack, pack_iota, pack_w, aligned, r0
@@ -234,10 +234,10 @@ contains
         print '(a)', 'family: chart '//trim(chart)
         call eq%evaluate(1e-3_dp, 0.0_dp, 0.0_dp, pt); ia = pt%iota
         call eq%evaluate(1.0_dp, 0.0_dp, 0.0_dp, pt); ib = pt%iota
-        if (rows(1, 1) /= 0) then
+        if (any(rows(:, 1) /= 0)) then
             allocate(m(0), n(0))
             do h = 1, size(rows, 2)
-                if (rows(1, h) == 0) exit
+                if (all(rows(:, h) == 0)) exit
                 m = [m, (j, j = rows(2, h), rows(3, h))]
                 n = [n, (rows(1, h), j = rows(2, h), rows(3, h))]
             end do

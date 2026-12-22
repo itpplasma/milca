@@ -83,6 +83,7 @@ def main():
     exe, beta_percent, outdir = sys.argv[1:4]
     ns = int(os.environ.get("W7X_NS", "99"))
     target = float(beta_percent) / 100
+    outdir = os.path.abspath(outdir)  # VMEC++ runs inside the work directory
     work = os.path.join(outdir, "work-w7x-" + beta_percent)
     os.makedirs(work, exist_ok=True)
     scale = 2e4
