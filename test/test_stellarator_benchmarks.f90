@@ -47,6 +47,8 @@ program test_stellarator_benchmarks
     logical :: aligned = .false.
     ! Expected lowest Lambda with relative tolerance (0: not checked).
     real(dp) :: expect_lambda = 0, tol = 0.02_dp
+    ! Mass density relative to that of Lambda, power series in s.
+    real(dp) :: density(0:8) = [1, 0, 0, 0, 0, 0, 0, 0, 0]
     ! Reference radius of B0 and of Lambda = lambda r0^2 (default LHD).
     real(dp) :: r0 = lhd_r0
     ! Chart of the Fourier set: 'vmec' (with straight: PEST), 'boozer' or
@@ -62,7 +64,7 @@ program test_stellarator_benchmarks
     integer :: rows(3, 24) = 0
     namelist /family/ n0, cells, mpad, ksides, mstep, mabs, ntheta, nzeta, &
         expect_below, core, gam, delta, straight, rows, chart, bns, bm, bk, bnt, &
-        bnz, pack, pack_iota, pack_w, aligned, r0, expect_lambda, tol
+        bnz, pack, pack_iota, pack_w, aligned, r0, expect_lambda, tol, density
     character(512) :: mode, path
     mode = 'none'
     if (command_argument_count() > 0) call get_command_argument(1, mode)
@@ -107,6 +109,7 @@ contains
             print '(a)', trim(reason); error stop 'wout file'
         end if
         eq%straight = straight
+        eq%density_s = density
     end subroutine load
 
     subroutine field(path)
