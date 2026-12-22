@@ -1,6 +1,6 @@
 program test_cylinder_benchmarks
     ! Published cylinder benchmarks, solved with the hybrid radial elements
-    ! of milca_ideal_cylinder (docs/stability.md, P1e). Sources: Gruber &
+    ! of milca_ideal_cylinder (docs/stability-benchmarks.md, P1e). Sources: Gruber &
     ! Rappaz, Finite Element Methods in Linear Ideal MHD (1985), Sect.
     ! 3.1-3.2 and 3.7; Freidberg, Ideal MHD (2014), Chap. 11; Schwab, Phys.
     ! Fluids B 5 (1993). Units of Gruber & Rappaz: mu0 = 1, rho = 1, r_p = 1,

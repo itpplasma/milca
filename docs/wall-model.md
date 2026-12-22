@@ -91,6 +91,9 @@ inside the plasma, and the single-valued Phi (E6c).
 
 ### 3.3 Linear stability with walls (P1e)
 
+- Order of the work, gates and the proof that the growth rate with a passive
+  wall lies between the value of the same wall made ideal and the no-wall value:
+  [realistic stellarators](stability.md#realistic-stellarators).
 - No-wall and ideal-wall limits: the vacuum energy of the plasma
   displacement with the exterior map (no wall) and with W3 at Gamma_w.
 - Resistive wall modes: the extended eigenproblem of plasma and wall (W2),

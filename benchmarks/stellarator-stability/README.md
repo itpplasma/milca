@@ -1,42 +1,68 @@
-# Fixed-boundary LHD, W7-X and QA: mode families against TERPSICHORE
+# Linear stability of stellarators: MILCA against other codes
 
-The inward-shifted LHD case of Nakamura et al., PPPL-3092 (1995): boundary of
-its Table I, zero net current on every surface, pressure profiles (3) and (4),
-fixed boundary. MILCA's family spectrum
-([stability.md](../../docs/stability.md#mode-families-and-vmec-input-stage-s3))
-runs on [VMEC++](https://github.com/proximafusion/vmecpp) (MIT) equilibria of
-this input, and [TERPSICHORE](https://gitlab.epfl.ch/spc/public/terpsichore)
-(Apache-2.0, tag 1.2 with the repairs of
-[pull request 5](https://github.com/krystophny/terpsichore/pull/5)) runs on the
-same equilibria. The W7-X low-iota high-mirror variant of Nuehrenberg (1996) and
-the precise quasi-axisymmetric boundary of Landreman and Paul (2022) follow the
-same steps.
+Fixed-boundary modes on nested VMEC++ equilibria. Equations, cases and results are
+in [stability.md](../../docs/stability-flux-coordinates.md#mode-families-and-vmec-input-stage-s3), a
+first example and the settings in the [user guide](../../doc/user/mhd/stability.md),
+the outputs of all runs in
+[milca-benchmark-data](https://github.com/itpplasma/milca-benchmark-data/tree/main/benchmarks/stellarator-stability).
 
-| File | Purpose |
-|---|---|
-| `lhd_vmecpp.py` | VMEC++ equilibrium at a given beta0, written as a netCDF wout file (`LHD_NS` surfaces, default 99) |
-| `w7x_vmecpp.py` | VMEC++ equilibrium of the W7-X low-iota high-mirror variant at a given volume-averaged beta (`W7X_NS` surfaces, default 99) |
-| `qa_vmecpp.py` | VMEC++ equilibrium of the precise QA boundary at a given volume-averaged beta (`QA_NS` surfaces, default 301), with the `vmecpp` Python package |
-| `ladder.sbatch` | Slurm job: MILCA radial and Fourier ladder and TERPSICHORE Fourier ladder on given wout files |
-| `lhd_equilibria.cmake` | fixture of the `stellarator_lhd_*` CTests (vacuum and beta0 = 3.86 %) |
-| `wout_to_terpsichore.py` | wout file as TERPSICHORE equilibrium input (unit 18) |
-| `terpsichore_deck.py` | TERPSICHORE input deck: fixed boundary, one family |
+| Case | Equilibrium script | Compared with |
+|---|---|---|
+| LHD, inward shifted, Nakamura et al. (1995) | `lhd_vmecpp.py` | TERPSICHORE, published |
+| W7-X low-iota high-mirror variant, Nührenberg (1996) | `w7x_vmecpp.py` | TERPSICHORE, published CAS3D |
+| precise QA, Landreman and Paul (2022) | `qa_vmecpp.py` | TERPSICHORE, M3D-C1 |
+| W7-A tearing and ballooning, Patil et al. (2026) | `w7a_vmecpp.py` | JOREK, published CASTOR3D and NIMSTELL |
+| quasi-helical interchange, Patil et al. (2026) | `qh_vmecpp.py` | published CASTOR3D |
 
-## Commands
+## Equilibria
 
-With `build` the CMake build directory, `vmec` the `vmec_standalone` of
-VMEC++ and `tpr` TERPSICHORE's `tpr_ap.x`:
+The last three scripts use the [vmecpp](https://pypi.org/project/vmecpp/) package
+and download their input. The first two need the program `vmec_standalone` of
+[VMEC++](https://github.com/proximafusion/vmecpp), here `$vmec`, and `h5py` and
+`netCDF4`. The variables `LHD_NS`, `W7X_NS`, `QA_NS`, `W7A_NS` and `QH_NS` set the
+number of surfaces.
 
 ```bash
 B=benchmarks/stellarator-stability
-LHD_NS=301 python3 $B/lhd_vmecpp.py "$vmec" II 3.86 out
-W7X_NS=301 python3 $B/w7x_vmecpp.py "$vmec" 1.0 out
-python3 $B/qa_vmecpp.py input.LandremanPaul2021_QA 1 out
+V="uv run --no-project --python 3.12 --with vmecpp python"
+LHD_NS=301 python3 $B/lhd_vmecpp.py "$vmec" II 3.86 out   # profile, central beta in %
+W7X_NS=301 python3 $B/w7x_vmecpp.py "$vmec" 1.0 out       # average beta in %
+$V $B/qa_vmecpp.py 1 out                                  # average beta in %
+W7A_NS=199 $V $B/w7a_vmecpp.py 1 0.01 out                 # tearing: pressure on axis and edge in Pa
+W7A_NS=199 $V $B/w7a_vmecpp.py 5000 1 out                 # ballooning, the second state is 10000 100
+$V $B/qh_vmecpp.py 1.03 2.5 out                           # iota_0, average beta in %
+```
 
-"$build/test_stellarator_benchmarks" family out/wout_lhd_II_3.86.nc \
-    gam=0 "chart='boozer'" aligned=T delta=1.5e-5 cells=48 \
-    "rows=2,0,15,-8,0,9,12,2,11" bm=36 bk=8 bnt=120 bnz=40 ntheta=96 nzeta=24
+## MILCA
 
+`build/test_stellarator_benchmarks family WOUT SETTINGS`, with `"chart='boozer'" aligned=T`
+in all cases and the settings of the table. The complete command lines of all runs are in
+the column `settings` of `ledger.tsv` and `growth/milca.tsv` in the data repository.
+
+| Case | Settings |
+|---|---|
+| LHD | `gam=0 delta=1.5e-5 cells=48 rows=2,0,15,-8,0,9,12,2,11 bm=36 bk=8 bnt=120 bnz=40 ntheta=96 nzeta=24` |
+| W7-X | `r0=10 gam=0 delta=1e-5 cells=24 core=0.01 rows=-2,0,12,3,0,12,-7,0,12 bm=36 bk=14 bnt=144 bnz=80 ntheta=96 nzeta=48` |
+| QA, n odd | `r0=1 gam=0 delta=1e-6 cells=24 rows=-1,0,14,1,1,14,-3,0,14,3,1,14,-5,0,14,5,1,14 bm=30 bk=14 bnt=120 bnz=80 ntheta=96 nzeta=48` |
+| QA, n even | `r0=1 gam=0 delta=1e-6 cells=24 core=0.01 rows=0,1,14,-2,0,14,2,1,14,-4,0,14,4,1,14 bm=30 bk=14 bnt=120 bnz=80 ntheta=96 nzeta=48` |
+| QA, resistive, n even | `r0=1 gam=1.6666667 eta=9.3e-7 viscosity=2.8e-5 growth=0.02 nmodes=6 rows=0,1,14,-2,0,14,2,1,14,-4,0,14,4,1,14,-6,0,18,6,1,8,-8,4,24,-10,8,30 cells=32 core=0.003 axis=1 bm=30 bk=14 bnt=120 bnz=80 ntheta=96 nzeta=48` |
+| W7-A tearing | `r0=1.99 gam=1.6666667 rows=-1,-3,7,-6,-3,9,4,-6,5,9,-8,3,-11,-3,11 cells=64 core=0.003 axis=1 pack=60 pack_w=0.02 pack_iota=0.5 eta=2.118e-7 growth=5.67e-3 bm=30 bk=12 bnt=128 bnz=80 ntheta=48 nzeta=20` |
+| W7-A ballooning | `r0=1.99 gam=1.6666667 rows=0,-8,8,-5,5,24,-10,12,40,-15,24,54 cells=32 core=0.04 eta=6.351e-8 growth=0.087 nmodes=4 bm=30 bk=12 bnt=128 bnz=80 ntheta=180 nzeta=24` |
+| QH | `r0=11.08 gam=1.6666667 density=1,0,0,0,0,-0.90909090909 cells=32 core=0.01 axis=1 target=-2.04e-3 nmodes=6 bm=32 bk=12 bnt=128 bnz=96 ntheta=128 nzeta=48 rows=-24,-33,-15,-20,-29,-11,-16,-25,-7,-12,-21,-3,-8,-17,1,-4,-13,5,0,-9,9,4,-5,13,8,-1,17,12,3,21,16,7,25,20,11,29,24,15,33` |
+
+W7-A has the resistivity 1.938e-6 Ohm m (tearing) and 5.814e-7 Ohm m (ballooning, 5 kPa),
+QH is the state iota_0 = 1.03 at 2.5 % beta. `ladder.sbatch` runs a radial and Fourier
+ladder of MILCA and TERPSICHORE as a Slurm job.
+
+## TERPSICHORE
+
+[TERPSICHORE](https://gitlab.epfl.ch/spc/public/terpsichore) (Apache-2.0, tag 1.2 with
+the repairs of [pull request 5](https://github.com/krystophny/terpsichore/pull/5)),
+built as in `ladder.sbatch`, runs on the same `wout` file. `$tpr` is the absolute path
+of its program `srcs/tpr_ap.x`:
+
+```bash
+mkdir -p run
 export WOUT=out/wout_lhd_II_3.86.nc TPR_MODELK=2 TPR_BOOZER_N=8
 python3 $B/wout_to_terpsichore.py $WOUT run/fort.18
 python3 $B/terpsichore_deck.py \
@@ -44,25 +70,25 @@ python3 $B/terpsichore_deck.py \
 (cd run && "$tpr" < deck > out.txt && grep "NEGATIVE EIG\|FROM WP" fort.16)
 ```
 
-MILCA prints Lambda = -1.764e-3 and TERPSICHORE -1.197e-4, which is
-Lambda = -1.777e-3 after multiplication by (R0^2/F)^2 = 14.84. R0 = 3.9 m is the
-reference radius (setting `r0`, 10 for W7-X, 1 for QA) and F the edge
-poloidal-current function.
+It prints w = omega^2 mu_0 rho = -1.197e-4 T^2/m^2. Multiplied by (R0^2/F)^2 =
+14.84 m^2/T^2, F the edge poloidal-current function in T m, it is Lambda = -1.777e-3.
+MILCA gives -1.764e-3.
 
-| Case | MILCA `rows` | TERPSICHORE arguments, `TPR_BOOZER_M`, `TPR_BOOZER_N` |
-|---|---|---|
-| W7-X, N = 2 | `-2,0,12,3,0,12,-7,0,12` | `5 2 7 12 96 64 AL0 "2:0:12,-3:1:12,7:0:12"`, 30, 10 |
-| QA, n odd | `-1,0,14,1,1,14,-3,0,14,3,1,14,-5,0,14,5,1,14` | `2 1 5 14 96 64 AL0 "1:0:14,-1:1:14,3:0:14,-3:1:14,5:0:14,-5:1:14"`, 24, 12 |
-| QA, n even | `0,1,14,-2,0,14,2,1,14,-4,0,14,4,1,14` | `2 0 5 14 96 64 AL0 "0:1:14,2:0:14,-2:1:14,4:0:14,-4:1:14"`, 24, 12 |
+| Case | Arguments of `terpsichore_deck.py`, `TPR_BOOZER_M`, `TPR_BOOZER_N` |
+|---|---|
+| W7-X | `5 2 7 12 96 64 AL0 "2:0:12,-3:1:12,7:0:12"`, 30, 10 |
+| QA, n odd | `2 1 5 14 96 64 AL0 "1:0:14,-1:1:14,3:0:14,-3:1:14,5:0:14,-5:1:14"`, 24, 12 |
+| QA, n even | `2 0 5 14 96 64 AL0 "0:1:14,2:0:14,-2:1:14,4:0:14,-4:1:14"`, 24, 12 |
 
-TERPSICHORE returns the eigenvalue nearest the shift AL0 and the number of
-eigenvalues below it. The nearest one is the lowest when that number is 0.
+- The rows `n:mlo:mhi` use TERPSICHORE's phase m theta - n phi. MILCA's harmonic
+  (m, n) has the phase m theta + n zeta and is the row -n.
+- AL0 is a shift in the unit of w, slightly below the expected eigenvalue.
+  TERPSICHORE returns the eigenvalue nearest to it and the number of eigenvalues below
+  it. The nearest one is the lowest when that number is 0.
+- `TPR_MODELK=2` selects the physical kinetic energy, the one of MILCA, in all cases.
 
-The `family` settings are the items of the namelist `&family` in
-`test/test_stellarator_benchmarks.f90`. The TERPSICHORE rows `n:mlo:mhi`
-use its phase m theta - n phi, so MILCA's complex harmonic (m, n) is the
-row -n.
+## Tests
 
 CTest registers `stellarator_lhd_*` (label `slow`) when CMake finds
-`vmec_standalone` (cache variable `MILCA_VMECPP`) and Python with `h5py`
-and `netCDF4`.
+`vmec_standalone` (cache variable `MILCA_VMECPP`) and Python with `h5py` and
+`netCDF4`. `lhd_equilibria.cmake` computes their equilibria.

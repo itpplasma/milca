@@ -9,6 +9,8 @@ module ideal_flux_charts
     type, extends(flux_equilibrium_t) :: cylinder_t
         real(dp) :: a = 1, r0 = 1
         integer :: profile = 1
+        !> Profile 4: force-free field Bz = J0(alpha r), Btheta = J1(alpha r).
+        real(dp) :: alpha = 3.8_dp
     contains
         procedure :: evaluate => cylinder
     end type cylinder_t
@@ -48,7 +50,7 @@ contains
         class(cylinder_t), intent(in) :: self
         real(dp), intent(in) :: rho, theta, zeta
         type(flux_point_t), intent(out) :: point
-        real(dp) :: r, bz, bzp, p, pp, c, s, cyl_a, cyl_r0
+        real(dp) :: r, bz, bzp, bt, p, pp, c, s, cyl_a, cyl_r0
         cyl_a = self%a; cyl_r0 = self%r0
         r = cyl_a*rho; c = cos(theta + 0*zeta); s = sin(theta)
         if (self%profile == 1) then
@@ -57,6 +59,9 @@ contains
         else if (self%profile == 3) then
             ! Uniform current without pressure: Btheta = r, Bz^2 = 9 - 2 r^2.
             bz = sqrt(9 - 2*r*r); bzp = -2*r/bz
+            p = 0; pp = 0
+        else if (self%profile == 4) then
+            bz = bessel_j0(self%alpha*r); bzp = -self%alpha*bessel_j1(self%alpha*r)
             p = 0; pp = 0
         else
             bz = 1; bzp = 0; p = 0.3_dp; pp = 0
@@ -71,7 +76,12 @@ contains
         ! psi' = a r Bz, iota = R0 Btheta/(r Bz) in rho; zeta = z/R0.
         point%psi1 = cyl_a*r*bz
         point%psi2 = cyl_a**2*(bz + r*bzp)
-        if (self%profile /= 2) then
+        if (self%profile == 4) then
+            bt = bessel_j1(self%alpha*r)
+            point%iota = cyl_r0*bt/(r*bz)
+            point%iota1 = cyl_a*cyl_r0*((self%alpha*bz - 2*bt/r)/(r*bz) &
+                - bt*bzp/(r*bz**2))
+        else if (self%profile /= 2) then
             point%iota = cyl_r0/bz
             point%iota1 = -cyl_a*cyl_r0*bzp/bz**2
         else

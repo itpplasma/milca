@@ -196,7 +196,7 @@ dependencies.
 
 `milca_nested_flux` presents the sheared family as a flux-coordinate
 equilibrium of `milca_ideal_flux`
-([stability.md](stability.md#landremans-sheared-exact-equilibrium)). The leaf
+([stability.md](stability-benchmarks.md#landremans-sheared-exact-equilibrium)). The leaf
 `nested_sheared_chart` supplies the first and second derivatives of the
 surface map in (rho, theta, t). psi', iota and the stream-function jets follow
 from the exact B on that chart. The leaf `nested_sheared_axis_well` supplies
