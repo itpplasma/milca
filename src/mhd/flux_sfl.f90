@@ -1,6 +1,6 @@
 module milca_flux_sfl
     ! Boozer, Hamada and PEST angles over any chart of milca_flux_chart
-    ! (docs/stability.md, (S3.14)-(S3.21)). With the generating function
+    ! (docs/stability-flux-coordinates.md, (S3.14)-(S3.21)). With the generating function
     ! nu(rho, theta, zeta) of the source chart the new angles are
     ! theta' = theta + lambda + iota nu, zeta' = zeta + nu, in which the
     ! stream function vanishes (nu = 0 for PEST). nu is a real Fourier series on each surface

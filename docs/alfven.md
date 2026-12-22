@@ -1,6 +1,6 @@
 # Shear-Alfvén continuum (P1h stage A1)
 
-Stage A1 of [P1h](stability.md#alfven-eigenmodes-and-structure-preserving-kinetic-mhd-p1h)
+Stage A1 of [P1h](stability-alfven.md)
 starts with the continuous spectrum of shear Alfvén waves on the flux surfaces
 of a 3D equilibrium given in Boozer coordinates `(s, theta, phi_B)`, with `s`
 the normalized toroidal flux, `psi' = dpsi_tor/ds` and the geometric Jacobian

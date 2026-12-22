@@ -1,6 +1,6 @@
 module milca_ideal_flux_vmec
     ! A VMEC wout state as a flux-coordinate equilibrium of milca_ideal_flux
-    ! (docs/stability.md, VMEC input). Chart (rho, theta, zeta) with
+    ! (docs/stability-flux-coordinates.md, VMEC input). Chart (rho, theta, zeta) with
     ! rho = sqrt(s), s the normalised toroidal flux, theta the VMEC poloidal
     ! angle and zeta the cylindrical angle phi, x = (R cos phi, R sin phi, Z).
     ! VMEC's field B^theta = Phi_s (iota - lambda_zeta)/sqrt(g_s),
@@ -9,10 +9,10 @@ module milca_ideal_flux_vmec
     !
     ! Units: lengths in metres, B in units of B0 = |F|/r0, F the edge value
     ! of the poloidal-current function (VMEC bvco) and r0 a declared major
-    ! radius, and pressure mu0 p/B0^2 with p in Pa. With mu = 1 and density
-    ! 1 the eigenvalue lambda of milca_ideal_flux is omega^2 rho mu0/B0^2 in
-    ! m^-2, and omega^2/omega_A^2 = lambda r0^2 for omega_A = B0/(r0
-    ! sqrt(mu0 rho)).
+    ! radius, and pressure mu0 p/B0^2 with p in Pa. With mu = 1 and rho the
+    ! reference density of density_s the eigenvalue lambda of
+    ! milca_ideal_flux is omega^2 rho mu0/B0^2 in m^-2, and
+    ! omega^2/omega_A^2 = lambda r0^2 for omega_A = B0/(r0 sqrt(mu0 rho)).
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use netcdf, only: nf90_open, nf90_close, nf90_inq_varid, nf90_get_var, &
         NF90_NOWRITE, NF90_NOERR
@@ -33,6 +33,8 @@ module milca_ideal_flux_vmec
         logical :: straight = .false.
         !> Phi_s in units of B0 m^2, r0 [m], B0 [T].
         real(dp) :: phis = 0, r0 = 0, b0 = 0
+        !> Mass density sum_k density_s(k) s^k in units of the reference density.
+        real(dp) :: density_s(0:8) = [1, 0, 0, 0, 0, 0, 0, 0, 0]
         !> iota and mu0 p/B0^2 on the full grid with their spline moments.
         real(dp), allocatable :: iota(:, :), iota_m(:, :), pres(:, :), pres_m(:, :)
     contains
@@ -147,6 +149,9 @@ contains
         ! d_rho, d_zeta of lambda_zeta.
         point%lam = [lj(3), lj(4), lj(6), lj(8), lj(9), lj(7), lj(10)]
         point%lam0 = [lj(1), lj(2), lj(5)]
-        point%density = 1
+        point%density = self%density_s(8)
+        do it = 7, 0, -1
+            point%density = point%density*s + self%density_s(it)
+        end do
     end subroutine vmec_evaluate
 end module milca_ideal_flux_vmec

@@ -99,7 +99,7 @@ magnitude.
 The exact references are stationary points, not necessarily energy minima. On the integer family
 (ι=2=nfp) and on the sheared family (eps=1.2, delta=0.14) the discrete Hessian near the exact
 state becomes indefinite under refinement. The sheared case is a Mercier-unstable exact
-equilibrium ([stability.md](stability.md#landremans-sheared-exact-equilibrium)). An energy minimiser need not recover an unstable
+equilibrium ([stability.md](stability-benchmarks.md#landremans-sheared-exact-equilibrium)). An energy minimiser need not recover an unstable
 stationary point, while a force-residual root finder may, so their pressure and label errors are
 not a convergence oracle for an energy minimiser beyond b=12
 ([comparison notes](../benchmarks/nested/README.md)).
@@ -116,7 +116,7 @@ Non-nested cases are cross-code (X) and named after the physics problem:
 | stochastic_finite_pressure | X | resistive relaxed | MILCA. NTEC, HINT and PIES published results |
 | mrxmhd_island_chaos | X | MRxMHD | MILCA-MRxMHD, SPEC/SPECTRE |
 | free_boundary_3d_nonnested | X | MRxMHD, ideal non-nested/weak | SPECTRE, MILCA |
-| [stellarator_ideal_stability](../benchmarks/stellarator-stability/README.md) | X | linear ideal, on nested VMEC++ states | MILCA, TERPSICHORE |
+| [stellarator_ideal_stability](../benchmarks/stellarator-stability/README.md) | X | linear ideal and resistive, on nested VMEC++ states | MILCA, TERPSICHORE, M3D-C1, JOREK. CASTOR3D and NIMSTELL published results |
 
 Model match of the resistive comparators. The Zhang–Zhu–Hegna code (NTEC) damps p by a
 parallel-only hyperbolic equation with artificial resistivity and flow and has no chi_par/chi_perp

@@ -1,6 +1,6 @@
 program test_ideal_families
     ! Mode families of the 3D ideal spectrum and the VMEC chart
-    ! (docs/stability.md, stage S3).
+    ! (docs/stability-flux-coordinates.md, stage S3).
     !   count      1 + floor(nfp/2) families (Schwab 1993, Sec. III; Fu et
     !              al. 2000, Sec. II; Redi et al. 2000, p. 2510)
     !   harmonics  the resonant windows of one family, and their acceptance
@@ -22,7 +22,7 @@ program test_ideal_families
         nf90_put_var, nf90_close, NF90_CLOBBER, NF90_DOUBLE, NF90_INT, NF90_NOERR
     use milca_ideal_flux, only: flux_space_t, flux_space_init, flux_point_t
     use milca_ideal_families, only: family_count, family_harmonics, &
-        family_mode_t, family_lowest, family_identify
+        family_mode_t, family_lowest, family_near, family_identify
     use milca_ideal_flux_vmec, only: vmec_flux_t, vmec_flux_read
     use milca_ideal_flux_leaves, only: flux_jets_array
     use ideal_flux_charts, only: cylinder_t, twisted_t, slid_t
@@ -189,6 +189,7 @@ contains
         type(cylinder_space_t) :: cs
         type(csc_z_t) :: k1, m1
         type(fortsparse_status_t) :: st
+        type(family_mode_t) :: near(2)
         real(dp), allocatable :: edges(:), lf(:), lc(:), l0(:)
         integer :: ok, j, mm
         cyl = cylinder_t(a=2.0_dp, r0=2.5_dp, profile=1)
@@ -205,6 +206,12 @@ contains
             call cylinder_assemble(cs, pinch, 5.0_dp/3, 1.0_dp, k1, m1, st)
             if (st%code /= FORTSPARSE_OK) error stop 'cylinder assembly'
             lc = dense_spectrum(k1, m1)
+            ! The two eigenvalues around a target between the third and the fourth.
+            call family_near(fs, cyl, 5.0_dp/3, 1.0_dp, 0.6_dp*lc(3) + 0.4_dp*lc(4), near)
+            if (any(near%status /= 0) .or. any(near%below /= 3)) error stop 'family_near'
+            if (abs(near(1)%lambda - lc(3)) > 1e-8_dp*abs(lc(1)) .or. &
+                abs(near(2)%lambda - lc(4)) > 1e-8_dp*abs(lc(1))) &
+                error stop 'eigenvalues nearest to the target'
             edges = [(real(j, dp)/12, j = 0, 12)]
             call flux_space_init(fs, edges, 3, [mm], [-1], 1, 16, 1, ok)
             call flux_assemble(fs, cyl, 5.0_dp/3, 1.0_dp, k1, m1, st)

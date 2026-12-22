@@ -1,0 +1,519 @@
+# Stability solver in flux coordinates
+
+Equations and discretisation of the solver for ideal and resistive modes of
+cylinders, tokamaks and stellarators. Results are in
+[stability-benchmarks.md](stability-benchmarks.md), notation in
+[stability.md](stability.md#notation), numbers in brackets are its
+[sources](stability.md#sources).
+
+## Flux-coordinate oracle
+
+**Cylinder.** `milca_ideal_cylinder` assembles the stiffness (Eulerian
+form) and mass of a periodic screw pinch for one pair exp(i(m theta +
+kz z)). The unknowns are the contravariant densities X = r xi_r in the
+B-spline space S_p (FortFEM `evaluate_bspline_basis`) and T = xi_theta,
+Z = r xi_z in its derivative space S_(p-1). Interior knots of multiplicity p
+make this the hybrid pair, continuous X and discontinuous T and Z. X vanishes
+on the axis and wall, Z on the axis, T on the axis unless |m| = 1. The
+physical components come from a generated leaf. In the limit Btheta = r,
+Bz -> 0, |kz| -> infinity the fixed-wall m = 1 kink has omega^2 -> -3, an
+analytic reference for the growth rate. The perpendicular kinetic
+norm leaves the parallel displacement without inertia and needs
+field-aligned components.
+
+**General flux coordinates.** `milca_ideal_flux` takes any nested chart
+x(rho, theta, zeta) with its first and second derivatives, the toroidal flux
+per radian psi(rho), iota(rho), the jets of a stream function lambda and
+p(rho), with
+
+  B = grad psi x grad(theta + lambda) + iota grad zeta x grad psi,
+
+so that VMEC, Boozer and PEST coordinates all fit. The unknowns are the
+contravariant densities D^u = sqrt(g) xi^u of one mode family on the hybrid
+radial pair. `gen/gen_ideal_flux.f90` emits B, grad B, grad p, the linear map
+T from density jets J to (xi, grad xi) and the coefficient matrix C of the
+Eulerian form, so that the stiffness integrand is J^H T^T C T J. Harmonics
+couple through the angular Fourier coefficients of T^T C T on a uniform angle
+grid. The identities div B = 0 and sqrt(g) div xi = d_u D^u are checked
+numerically to rounding.
+
+**Toroidal input.** `milca_ideal_flux_tokamak` turns a poloidal-flux grid
+(G-EQDSK) into a chart, with rho = sqrt(psin/psin_wall) and the PEST or Hamada
+straight-field-line angle of `milca_vacuum_surfaces`, or the geometric angle
+with lambda = theta_PEST - theta. R, Z, the toroidal shift and lambda are
+Fourier series whose coefficients, divided by rho^k with k = min(m, 2 - mod(m, 2))
+(for lambda k = mod(m, 2)) to keep the parity of m, are fitted by quintic B-splines in s = rho^2. The
+equilibrium error of EQDSK input is set by the spacing of the flux grid. The
+near-marginal toroidal internal kink needs radial cells concentrated at the
+q = 1 radius: on uniform meshes the eigenvalue keeps falling under
+refinement. Its large-aspect-ratio reference is the Bussac growth rate as
+printed in Bussac et al., Phys. Rev. Lett. 35, 1638 (1975), not twice it,
+evaluated on the same q profile.
+
+**Hard core.** With edges(0) > 0 the domain is an annulus around a rigid
+conducting core: X vanishes on the core and T, Z are free there (hard-core
+Z-pinch of [12], Sect. 11.4.4).
+
+**Cylinder free boundary.** The edge density X(a) is free and the vacuum adds
+
+  2 delta W_V = -(a/mu) F_a^2 G |xi_r(a)|^2
+
+per unit 4 pi^2 R0, with G = phi/phi' at the edge from modified Bessel
+functions (conducting wall at b, or decay to infinity). On the
+uniform-current case with q = 0.5
+([ideal-free-boundary.md](ideal-free-boundary.md#independent-cylindrical-external-kink),
+`ideal_cylinder_free`) the rigid m = 1 displacement is exactly representable
+in the hybrid space and has the analytic plasma-plus-vacuum quotient
+q^2 - 1 + f (q - 1)^2. The lowest eigenvalue lies below it (Ritz bound) and
+tends to 2q(q - 1) as ka -> 0. A conducting wall stabilizes monotonically as
+it approaches, with the analytic marginal wall at b/a = sqrt(2).
+
+## Local criteria and energy diagnostics
+
+On any flux-coordinate equilibrium of `milca_ideal_flux`:
+
+- `flux_mercier` (`milca_ideal_mercier`) evaluates the finite-radius Mercier
+  criterion D_Merc = D_shear + D_curr + D_well + D_geod > 0 in the form of
+  [20], eqs. (4.16)-(4.20), with psi the toroidal flux per radian, and
+  independently the equivalent form (4.1) of [20], which agrees with it only
+  on an equilibrium because it uses |J|^2 instead of the force-balance split.
+  It also returns the magnetic well d2V/dpsi2, stable for d2V/dpsi2 < 0, and
+  dp/dpsi. Surface integrals use the generated metric leaf `flux_metric`.
+- `flux_energy_terms` splits 2 delta W of a discrete displacement into the
+  five terms of the intuitive form [12]: field-line bending |Q_perp|^2/mu0,
+  magnetic compression B^2/mu0 |div xi_perp + 2 xi_perp.kappa|^2, sound
+  gamma p |div xi|^2, parallel current -J_par (xi_perp x b).Q_perp and
+  pressure-curvature -2 (xi_perp.grad p)(xi_perp.kappa), kappa = (b.grad) b,
+  and returns the Eulerian value x^H K x beside them. The pointwise leaf is
+  `dw_intuitive` of `gen_ideal_dw`.
+- `flux_normal_spectrum` gives the Fourier power of delta psi = xi.grad psi
+  on one surface in the straight-field-line angle theta* = theta + lambda,
+  with lambda integrated spectrally from the chart's lambda_theta and
+  lambda_zeta.
+
+Each check compares against a derived limit or identity:
+
+| Test | Reference |
+|---|---|
+| `ideal_dw_pinch_equivalence_and_derivatives` | sum of the intuitive terms equals the Eulerian form on a force-balanced pinch, and differs without force balance |
+| `ideal_flux_energy` | the five terms of a cylinder kink eigenvector sum to x^H K x = omega^2 |
+| `ideal_flux_mercier` | screw pinch against Suydam's criterion times the factor below, both Mercier forms; the same pinch in a non-straight angle |
+| `ideal_flux_tokamak_mercier` | circular Solov'ev tori against the large-aspect-ratio criterion [21], deviation falling with a/R0 and the sign flip at q = 1 from the factor 1 - q^2 |
+| `ideal_flux_spectrum` | D^rho = f(rho) exp(i theta) in an angle theta with theta* = theta + k rho^2 sin theta: power in m is J_(1-m)(m k rho^2)^2 sqrt(1 - k^2 rho^4) |
+| `ideal_flux_family` | one field period with nfp = 2 against the full torus for odd n; zero coupling of n = 1 and 2 over the full torus; rejection of mixed families and aliased n |
+| `nested_flux_well` | finite-radius d2V/dpsi2 on the sheared Landreman case against its near-axis expansion from the exact volume and flux densities, error falling as rho^2 |
+
+The cylinder factor follows from the definitions of [20]. For a screw pinch
+of length 2 pi R0 with psi = toroidal flux/(2 pi), dpsi/dr = r Bz,
+dV/dpsi = 4 pi^2 R0/Bz, |grad psi| = r Bz and dS = 4 pi^2 r R0 per surface.
+Force balance gives Xi.B = mu0 p' Btheta/Bz and |Xi|^2 = (mu0 p'/Bz)^2 with
+Xi = mu0 J - I'(psi) B, so D_geod = 0 and
+
+  D_Merc = mu0 R0^2 Btheta^2/(2 pi^2 r^5 Bz^6) [r Bz^2 (q'/q)^2/(8 mu0) + p'],
+  d2V/dpsi2 = -4 pi^2 R0 Bz'/(r Bz^3),
+
+with primes d/dr: Suydam's criterion times a positive factor. On the torus
+the same factor with Btheta = r B0/(q R0) multiplies r B0^2 (q'/q)^2/(8 mu0)
++ p'(1 - q^2) [21]. The radius there is that of the toroidal flux,
+psi = B0 r^2/2.
+
+The flux space enforces the mode-family structure of M0: all n of one
+space satisfy n = n0 mod nfp, and two n that coincide on the toroidal
+angle grid are rejected, because the one-period quadrature would alias their
+coupling. With nfp = 2 the even n are periodic and the odd n antiperiodic
+over a field period. A stability statement needs every family n0 = 0, ...,
+nfp/2 (n0 and -n0 are complex conjugates). The map lane carries only
+n in nfp Z, the periodic family, so its Hessian cannot see an antiperiodic
+mode.
+
+## Mode families and VMEC input (stage S3)
+
+**Families.** The chart of an equilibrium with N_P field periods is periodic
+in zeta with period 2 pi/N_P, so the angular Fourier coefficient of
+T^T C T at a harmonic difference (dm, dn) vanishes unless dn is a multiple
+of N_P. In the phase exp(i(m theta + n zeta)), n counted over the full
+torus, one family is
+
+\[
+n = n_0 + k N_P,\qquad k\in\mathbb Z. \tag{S3.1}
+\]
+
+Complex conjugation maps family n_0 to -n_0, so
+
+\[
+n_0 = 0, 1, \ldots, \lfloor N_P/2\rfloor \tag{S3.2}
+\]
+
+covers the spectrum, 1 + floor(N_P/2) families ([1], Sec. III, [39],
+Sec. II, [40], p. 2510). For 0 < n_0 < N_P/2 the complex spectrum of family
+n_0 is the spectrum of each stellarator-symmetric parity of the real family
+N = n_0 ([1], Eqs. 34-37). For n_0 = 0 and N_P/2 it is the union of both
+parities.
+
+**Harmonic windows.** `family_harmonics` (`milca_ideal_families`) takes for
+n = n_0 every m resonant somewhere in [iota_min, iota_max], widened by
+m_pad on both sides,
+
+\[
+m \in \big[\lfloor \min(-n/\iota)\rfloor - m_{pad},\
+\lceil \max(-n/\iota)\rceil + m_{pad}\big]. \tag{S3.3}
+\]
+
+Sideband k takes its own resonant window or the main window shifted by
+k m_step. The shift collects the harmonics that a helical modulation of
+poloidal number -m_step per field period couples to the main ones, m ± 2k
+for l = 2 torsatrons ([7], p. 1405).
+
+**Family spectrum.** `family_lowest` assembles one family on the space of
+the [flux-coordinate oracle](#flux-coordinate-oracle), counts the eigenvalues
+below -delta by the LDL^H inertia of A + delta M (O1), lowers a shift until
+the inertia counts none below it and takes the eigenvalue nearest to it by
+shift-invert Lanczos. `family_identify` gives the share of each harmonic in
+the radial integral of |D^rho|^2, the dominant harmonic and the radius where
+m iota + n = 0.
+
+**Rigid core.** With edges(0) = rho_c > 0 the space is an annulus around a
+rigid conducting core: D^rho vanishes at rho_c, D^theta and D^zeta are free.
+
+**VMEC input.** `milca_ideal_flux_vmec` presents a wout state of
+`milca_vmec_state` as a flux-coordinate equilibrium with rho = sqrt(s),
+theta the VMEC angle, zeta the cylindrical angle phi and
+x = (R cos phi, R sin phi, Z) through the leaf `flux_toroidal_chart`. VMEC's
+field is
+
+\[
+B^\theta = \frac{\Phi_s(\iota-\lambda_\zeta)}{\sqrt{g_s}},\qquad
+B^\zeta = \frac{\Phi_s(1+\lambda_\theta)}{\sqrt{g_s}},\qquad
+\Phi_s = \frac{\mathrm{signgs}\,\Phi_{edge}}{2\pi}. \tag{S3.4}
+\]
+
+With sqrt(g_rho) = 2 rho sqrt(g_s) this is the field of milca_ideal_flux for
+
+\[
+\psi'(\rho) = 2\rho\,\Phi_s,\qquad \psi'' = 2\Phi_s. \tag{S3.5}
+\]
+
+iota and p are cubic splines in s. B is in units of B_0 = |F|/R_0, F the
+edge value of the poloidal-current function bvco and R_0 a declared major
+radius, the pressure enters as mu_0 p/B_0^2 and the density is 1, so
+
+\[
+\Lambda \equiv \frac{\omega^2\mu_0\rho R_0^2}{B_0^2} = \lambda R_0^2. \tag{S3.6}
+\]
+
+**Straight-field-line angle.** With `straight` the chart uses
+theta* = theta + lambda and has lambda = 0. The angle Theta(rho, theta*, zeta)
+solves Theta + lambda(rho, Theta, zeta) = theta* by Newton's method at each
+point. With D = 1 + lambda_theta and J the Jacobian of (rho, Theta, zeta)
+with respect to (rho, theta*, zeta),
+
+\[
+\Theta_\rho = -\frac{\lambda_\rho}{D},\qquad
+\Theta_{\theta^*} = \frac1D,\qquad
+\Theta_\zeta = -\frac{\lambda_\zeta}{D}, \tag{S3.7}
+\]
+\[
+\Theta_{ab} + \lambda_{ij}J_{ia}J_{jb} + \lambda_\theta\Theta_{ab} = 0
+\ \Rightarrow\
+\Theta_{ab} = -\frac{\lambda_{ij}J_{ia}J_{jb}}{D}, \tag{S3.8}
+\]
+\[
+f_a = f_iJ_{ia}, \tag{S3.9}
+\]
+\[
+f_{ab} = f_{ij}J_{ia}J_{jb} + f_\theta\Theta_{ab} \tag{S3.10}
+\]
+
+for f = R, Z. (S3.8) is the second derivative of the identity, with
+lambda_theta Theta_ab from the derivative of J. The FortSym leaf
+`flux_straight_angle` of `gen/gen_ideal_flux.f90` emits (S3.9) and (S3.10).
+The leaf `flux_force` emits the force residual (curl B) x B/mu - grad p from
+B and its gradient, the pointwise equilibrium error of an imported state.
+
+**Compressibility.** The stiffness is affine in the adiabatic index,
+
+\[
+K(\gamma) = K(0) + \gamma K_p,\qquad
+x^HK_px = \int p\,|\nabla\!\cdot\xi|^2\,dV \ge 0, \tag{S3.11}
+\]
+
+and the mass does not depend on gamma, so by the min-max principle every
+eigenvalue at gamma > 0 lies at or above the one at gamma = 0
+(`ideal_families_gamma_bound`, affine to 4e-14 on the twisted cylinder, lowest
+-1.058 at gamma = 0 and -0.579 at 5/3, 17 and 13 negative). The marginal
+point of an n /= 0 family does not depend on gamma only where the parallel
+displacement alpha B can cancel the compression of the perpendicular one,
+B.grad alpha = -div xi_perp. With the densities D^u = sqrt(g) xi^u,
+
+\[
+\sqrt g\,\nabla\!\cdot(\alpha B) = \partial_\theta(\alpha\sqrt g B^\theta)
++ \partial_\zeta(\alpha\sqrt g B^\zeta), \tag{S3.12}
+\]
+\[
+\sqrt g B^\theta = \psi'(\iota-\lambda_\zeta),\qquad
+\sqrt g B^\zeta = \psi'(1+\lambda_\theta). \tag{S3.13}
+\]
+
+In a straight-field-line angle (lambda = 0) the factors in (S3.13) are
+constant on a surface, so (S3.12) is diagonal in the harmonics,
+i psi' (m iota + n) alpha_mn, and alpha_mn = -(sqrt(g) div xi_perp)_mn /
+(i psi'(m iota + n)) lies in the window of xi_perp except at the resonance.
+In the VMEC angle the factors carry the spectrum of lambda, (S3.12) couples
+the harmonics, and the cancelling alpha needs harmonics outside the window.
+On the LHD state at beta_0 = 4.72 % in the VMEC angle the gamma = 0 mode has
+int p |div xi|^2 = 9.4e-2 in Lambda units against Lambda = -4.7e-5, and the
+lowest eigenvalue follows Lambda(0) + gamma S: -3.8e-5 at gamma = 1e-4,
++4.5e-5 at 1e-3, +6.7e-4 at 1e-2.
+
+**Chart providers.** `milca_flux_chart` holds the chart interface,
+`flux_equilibrium_t`, whose `evaluate` returns the jets of x, psi, iota,
+lambda and p at (rho, theta, zeta). Providers are the VMEC angle and its
+straight angle (`milca_ideal_flux_vmec`), the EQDSK charts
+(`milca_ideal_flux_tokamak`), and `milca_flux_sfl`, which puts the PEST,
+Boozer or Hamada angle over any provider. Every flux-coordinate change that
+keeps rho and the straightness of the field lines has the form
+([44], (6.1.28) and (6.6.9))
+
+\[
+\theta' = \theta + \lambda + \iota\,\nu(\rho,\theta,\zeta),\qquad
+\zeta' = \zeta + \nu(\rho,\theta,\zeta), \tag{S3.14}
+\]
+
+with the generating function nu, and the stream function vanishes in the new
+angles because grad iota is parallel to grad psi. PEST has nu = 0. The
+generating function follows from the source chart on each surface:
+
+1. Covariant components of the source chart, with sqrt(g) B^theta =
+   psi'(iota - lambda_zeta) and sqrt(g) B^zeta = psi'(1 + lambda_theta),
+\[
+B_\theta = \mathbf B\cdot\partial_\theta\mathbf x,\qquad
+B_\zeta = \mathbf B\cdot\partial_\zeta\mathbf x. \tag{S3.15}
+\]
+2. Boozer angles have B = beta grad rho + I grad theta_B + G grad zeta_B
+   ([44], Sect. 6.6). With I and G the surface averages of B_theta and
+   B_zeta, (S3.14) gives B_theta = I(1 + lambda_theta + iota nu_theta) +
+   G nu_theta, and the same for zeta, so
+\[
+\partial_\theta\nu = \frac{B_\theta - I(1+\lambda_\theta)}{G+\iota I},\qquad
+\partial_\zeta\nu = \frac{B_\zeta - G - I\lambda_\zeta}{G+\iota I}. \tag{S3.16}
+\]
+   The two right-hand sides are the gradient of one function only when
+   J . grad rho = 0, that is in equilibrium.
+3. With a_mn, b_mn the Fourier coefficients of the two right-hand sides in
+   exp(i(m theta + n zeta)), n counted over the torus, the least-squares
+   gradient fit is
+\[
+\nu_{mn} = -i\,\frac{m\,a_{mn} + n\,b_{mn}}{m^2+n^2}. \tag{S3.17}
+\]
+4. Hamada angles have a Jacobian constant on the surface ([44], Sect. 6.8),
+   sqrt(g') = <sqrt(g)>, the average over theta and zeta. The angular
+   Jacobian of (S3.14) is linear in nu,
+\[
+\det\frac{\partial(\theta',\zeta')}{\partial(\theta,\zeta)}
+= (1+\lambda_\theta)(1+\nu_\zeta) + (\iota-\lambda_\zeta)\,\nu_\theta
+= \frac{\sqrt g}{\langle\sqrt g\rangle}. \tag{S3.18}
+\]
+5. In the PEST angle theta* = theta + lambda, (S3.18) becomes the magnetic
+   differential equation
+\[
+(\iota\,\partial_{\theta^*} + \partial_\zeta)\,\nu = f,\qquad
+f = \frac{\sqrt g}{\langle\sqrt g\rangle(1+\lambda_\theta)} - 1. \tag{S3.19}
+\]
+6. Since d theta* = (1 + lambda_theta) d theta, the PEST coefficients are
+   integrals on the source grid,
+\[
+f_{mn} = \frac1{4\pi^2}\oint\!\!\oint\Big(\frac{\sqrt g}{\langle\sqrt g\rangle}
+- 1 - \lambda_\theta\Big)e^{-i(m\theta^*+n\zeta)}\,d\theta\,d\zeta,\qquad
+\nu_{mn} = \frac{f_{mn}}{i(m\iota+n)}. \tag{S3.20}
+\]
+   nu is not band-limited in theta*, so every harmonic the grid resolves is
+   kept, and nu is projected back onto the source angles. Hamada angles
+   exist only where f_mn vanishes at m iota + n = 0. A grid surface with
+   |m iota + n| < 1e-10 m drops that harmonic and takes nu from its four
+   regular neighbours, and the number of dropped harmonics and their
+   largest f_mn are reported.
+7. nu and iota nu are Fourier series on surfaces uniform in s, their
+   coefficients over rho^mod(m, 2) cubic splines in s. A point (rho, theta',
+   zeta') goes back to (theta, zeta) by Newton's method on (S3.14). With F
+   the Jacobian of (rho, theta', zeta') with respect to (rho, theta, zeta),
+   J = F^-1, S^2 = d^2(lambda + iota nu), S^3 = d^2 nu and f each Cartesian
+   component of x,
+\[
+u^i_{ab} = -J_{ic}S^c_{jk}J_{ja}J_{kb},\qquad f_a = f_iJ_{ia},\qquad
+f_{ab} = f_{ij}J_{ia}J_{jb} + f_i u^i_{ab}, \tag{S3.21}
+\]
+   which the FortSym leaf `flux_angle_change` of `gen/gen_ideal_flux.f90`
+   emits. The leaf `flux_covariant` emits sqrt(g) and (S3.15).
+
+The transform was derived from [44] and implemented without reference to
+other transform codes. booz_xform [R5] and GVEC [R6] serve as independent
+references (`stellarator_lhd_booz_xform`, `stellarator_lhd_gvec`, which run
+`boozer_compare.py` and `gvec_compare.py` when the Python package imports).
+On the LHD state at beta_0 = 3.86 % (301 surfaces, nu with m <= 36,
+|n| <= 80, 96 x 40 points per period, 101 surfaces in s), on 32 x 32 Boozer
+points per period:
+
+| s | \|B\| against booz_xform | phi against booz_xform (rad) | Jacobian ratio spread, booz_xform | \|B\| against GVEC | phi against GVEC (rad) | Jacobian ratio spread, GVEC |
+|---|---|---|---|---|---|---|
+| 0.25 | 4.1e-6 | 6.6e-7 | 1.7e-5 | 1.6e-5 | 7.5e-7 | 5.1e-5 |
+| 0.50 | 3.5e-6 | 5.6e-7 | 1.5e-5 | 3.7e-5 | 3.1e-6 | 1.3e-4 |
+| 0.75 | 6.4e-6 | 1.2e-6 | 4.2e-5 | 3.0e-5 | 2.7e-6 | 9.1e-5 |
+
+|B| differences are relative to the mean |B|. The mean of the booz_xform
+Jacobian ratio is 2 pi/Phi_edge to 2e-6. In MILCA's Boozer chart B_theta and
+B_zeta vary over a surface by 1e-5 to 3e-5 of G, unchanged from m <= 36 to
+m <= 48 and from 101 to 201 surfaces in s, the integrability defect of
+(S3.16) in the VMEC state. The converted GVEC state runs its toroidal angle
+against phi, so GVEC is evaluated at -zeta_B.
+
+| Test | Reference |
+|---|---|
+| `ideal_families_count` | 1 + floor(N_P/2) families for N_P = 1, 2, 3, 4, 5, 10 ([1, 39, 40, 41]) |
+| `ideal_families_harmonics` | the windows (S3.3) of family 2 of N_P = 10 and their acceptance as one family |
+| `ideal_families_cylinder` | straight cylinder read as a 3-period chart: lowest eigenvalue and inertia of a family equal the minimum and the sum over its uncoupled single harmonics, the resonant radius the analytic one to 1e-4 |
+| `ideal_families_hard_core` | rigid core at rho_c = 0.3: the five lowest eigenvalues of (m, n) = (1, -1) and (2, -1) equal those of the independent hard-core space of `milca_ideal_cylinder` to 1e-8 of the lowest |
+| `ideal_families_vmec_chart` | analytic 3D chart written as a wout file, reproduced to 1e-14, and in the straight-field-line angle B at one physical point to 1e-12 and the Mercier terms to 4e-14 |
+| `ideal_families_gamma_bound` | K(5/3) - K(0) = 5/3 (K(1) - K(0)) to 4e-14 and every eigenvalue at gamma = 5/3 at or above the one at gamma = 0 (S3.11) |
+| `ideal_families_twisted` | cylinder in a helically twisted angle (two field periods, lambda depending on theta - 2 zeta): Mercier terms of the straight chart to 2e-13 |
+| `ideal_families_sfl_chart` | generic PEST angle over the wout chart against the VMEC adapter's straight angle to 4e-16; Mercier terms of the slid cylinder (`slid_t`, zeta_geometric = zeta + 0.2 rho sin(theta - 2 zeta)) in its Boozer and Hamada angles to 3e-13; Boozer B_theta, B_zeta and Hamada sqrt(g) constant on a surface to 4e-8 |
+| `ideal_families_chart_invariance` | family 1 of the cylinder of `ideal_families_cylinder` slid with six periods: Boozer and Hamada charts give the cylinder eigenvalue on every set to 2e-9, the source and PEST charts converge to it (6, 14, 22 harmonics: -1.2227, -1.32573, -1.325771 against -1.325771) |
+| `stellarator_lhd_field` | VMEC++ LHD state at beta_0 = 3.86 %: \|B\| and B^zeta against VMEC++'s Nyquist spectra on the half grid, 1e-3 measured, 2e-3 accepted |
+| `stellarator_lhd_mercier` | the same state: D_Merc of `flux_mercier` against VMEC++'s DMerc for 0.1 <= s <= 0.9, 2.5 % of max \|D_Merc\| measured, 3 % accepted |
+| `stellarator_lhd_vacuum_family` | vacuum field of the same boundary: no eigenvalue of family 2 below -1e-4 omega_A^2 with the rigid core at s = 0.03 |
+| `stellarator_lhd_terpsichore` | the 3.86 % state on 99 surfaces, Boozer angles, aligned unknowns: lowest Lambda of family 2 against TERPSICHORE's -1.864e-3 on the same file, 5 % measured, 6 % accepted; the densities as unknowns give -3.7e-4 |
+
+The `stellarator_lhd_*` tests (label slow) run when CMake finds VMEC++'s
+`vmec_standalone` and Python with h5py and netCDF4
+([benchmarks/stellarator-stability](../benchmarks/stellarator-stability/README.md)).
+
+**Near-axis current of VMEC states.** The field reconstructed between VMEC's
+first surfaces carries a current: on the LHD vacuum field (ns = 99,
+mpol = 10, ntor = 6), |curl B|/|B| is 0.33 m^-1 at rho = 0.07 and
+2e-4 m^-1 at rho = 0.7. Without a core, family 2 of that vacuum field has
+17 eigenvalues below -1e-4 omega_A^2 (lowest -0.42), localised in the first
+radial cells and growing in number under refinement. A least-squares spline
+in s through the VMEC data and the axis behaviour rho^min(m, 2 - mod(m, 2))
+do not remove them. The core at s = 0.03 does, and is part of every LHD
+result below.
+
+## Unknowns aligned with the field
+
+A flute-like interchange has a normal displacement constant along the field,
+B.grad xi^rho = 0. In Boozer angles that is one harmonic at m iota + n = 0. The
+densities of (P1e.3) carry the Jacobian,
+
+\[
+D^\rho = \sqrt g\,\xi^\rho,\qquad
+\sqrt g = \frac{F(\rho)}{B^2(\rho,\theta,\zeta)}, \tag{S3.22}
+\]
+
+F a flux function, so one harmonic of xi^rho spreads over the harmonics of
+1/B^2. A truncated set of D^rho then holds no displacement with
+B.grad xi^rho = 0. Its smallest field-line bending on a surface is
+
+\[
+k_{\min}^2 = \min_{D^\rho}
+\frac{\langle |(\iota\partial_\theta+\partial_\zeta)\,B^2D^\rho|^2/B^2\rangle}
+{\langle |B^2D^\rho|^2/B^2\rangle}. \tag{S3.23}
+\]
+
+On the iota = 2/3 surface of the LHD state at beta_0 = 3.86 % (|B| from 0.78 to
+1.28 of B_0):
+
+| Unknown | harmonics | k_min^2 |
+|---|---|---|
+| B^2 D^rho | 36 | 5e-14 |
+| D^rho | 36 | 0.22 |
+| D^rho | 57 | 1.4e-2 |
+| D^rho | 141 | 6e-4 |
+| D^rho | 261 | 3e-5 |
+
+The instability has |Lambda| = 1.8e-3. With `aligned` the unknowns are
+(E, mu, eta),
+
+\[
+\boldsymbol\xi = \mu\,\mathbf B + \frac{\eta\,\mathbf B\times\nabla\rho}{B^2}
++ \ldots,\qquad
+D^\rho = \frac{E}{B^2},\qquad
+D^\theta = \sqrt g\,\mu B^\theta + \frac{\eta B_\zeta}{B^2},\qquad
+D^\zeta = \sqrt g\,\mu B^\zeta - \frac{\eta B_\theta}{B^2}, \tag{S3.24}
+\]
+
+the dots the part of xi^rho along the radial coordinate line. They need a rigid
+core and Boozer angles.
+
+## Resistive modes
+
+The perturbed field is the ideal one plus the curl of a vector potential a, and
+Ohm's law with resistivity eta sets the growth of a,
+
+\[
+\mathbf B_1 = \mathbf Q(\boldsymbol\xi) + \mathbf b,\qquad
+\mathbf Q(\boldsymbol\xi) = \nabla\times(\boldsymbol\xi\times\mathbf B),\qquad
+\mathbf b = \nabla\times\mathbf a, \tag{S3.26}
+\]
+\[
+\gamma\,\mathbf B_1 = \nabla\times(\gamma\boldsymbol\xi\times\mathbf B)
+- \nabla\times\frac{\eta}{\mu_0}\nabla\times\mathbf B_1
+\ \Rightarrow\
+\gamma\,\mathbf a = -\frac{\eta}{\mu_0}\nabla\times\mathbf B_1. \tag{S3.27}
+\]
+
+(S3.27) fixes the gauge of a. With the ideal bilinear form
+W(xi', xi) = 2 delta W, a test displacement xi' and a test potential a' that has no
+tangential component on the wall,
+
+\[
+\gamma^2\!\int\!\rho\,\boldsymbol\xi'\!\cdot\boldsymbol\xi\,dV + W(\boldsymbol\xi',\boldsymbol\xi)
++ \int\!\Big[\frac{\mathbf Q(\boldsymbol\xi')\cdot\mathbf b}{\mu_0}
+- \boldsymbol\xi'\!\cdot(\mathbf J\times\mathbf b)\Big]dV
++ \gamma\nu\int\!\rho_0\,\nabla\boldsymbol\xi'\!:\!\big[\nabla\boldsymbol\xi
++ (\nabla\boldsymbol\xi)^{\mathsf T}\big]dV = 0, \tag{S3.28}
+\]
+\[
+\gamma\int\!\frac{\mathbf a'\!\cdot\mathbf a}{\eta}\,dV
++ \int\!\frac{(\nabla\times\mathbf a')\cdot(\mathbf Q(\boldsymbol\xi) + \mathbf b)}{\mu_0}\,dV = 0.
+\tag{S3.29}
+\]
+
+(S3.28) is the momentum balance times xi', integrated by parts. (S3.29) is
+(S3.27) times a'/eta. The last term of (S3.28) is the work of the isotropic
+viscous stress rho_0 nu [grad v + (grad v)^T], v = gamma xi, with nu the kinematic
+viscosity and rho_0 the reference density of v_A. eta and nu are uniform. A
+viscous plasma sticks to the wall, xi = 0. For eta = 0 the ideal problem of the
+sections above is solved, without a and without viscosity.
+
+**Discretisation.** The unknowns are the covariant components a_rho, one spline
+degree lower than a_theta and a_zeta, in the Fourier set of xi. a_theta and
+a_zeta vanish at the wall and at the rigid core. The leaves `flux_potential`
+and `flux_coupling` of `gen/gen_ideal_flux.f90` emit the curl and the coupling
+terms. The viscous work contains the radial derivative of all three components of
+xi. With nu > 0 the tangential densities are therefore continuous across the
+cells, and without viscosity they may jump. With M the inertia of
+xi and N the mass of a in (S3.29) plus the viscous work,
+
+\[
+(K + \gamma N + \gamma^2M)\,x = 0,\qquad x = (\boldsymbol\xi, \mathbf a). \tag{S3.30}
+\]
+
+**Search.** `resistive_modes` (`milca_resistive_families`) returns the growth
+rates nearest to a given shift sigma. It factorises K + sigma N + sigma^2 M
+once and finds the largest 1/(gamma - sigma) of the first-order form in
+(x, gamma xi) by Krylov-Schur iteration. K is not Hermitian, so gamma may be
+complex, and no count of unstable modes exists. A shift above the fastest
+growth rate returns the fastest modes first.
+
+**Resolution.** A tearing mode needs radial cells packed around m iota + n = 0
+over the layer width, which scales as eta^(2/5), and cells graded toward the
+core.
+
+k and k_z are the radial and axial wave numbers, a the cylinder radius, Delta' the
+tearing index, and mu_0 = 1:
+
+| Test | Reference |
+|---|---|
+| `resistive_modes_waves` | damped torsional Alfven waves of a uniform field, gamma^2 + eta (k^2 + k_z^2) gamma + k_z^2 v_A^2 = 0 with J_0(k a) = 0, to 1e-7 |
+| `resistive_modes_viscous` | uniform axial field with nu > 0: damped fast wave, (gamma + 2 nu k^2)(gamma + eta k^2) + k^2 v_A^2 = 0 with J_1(k a) = 0, to 1e-6, and axial flow, gamma = -nu k^2 with J_0(k a) = 0, with fourth order in the cell size |
+| `resistive_modes_ideal` | internal kink of a screw pinch: the distance to the ideal growth rate is proportional to eta, 1.8e-6 at eta = 1e-6 |
+| `resistive_modes_tearing` | m = 1 tearing mode of a force-free cylinder with analytic Delta': growth rate of the layer dispersion relation to 3.5 %, 1.4 % and 0.6 % at eta = 1e-5, 1e-6 and 1e-7 |
+| `resistive_modes_chart` | the tearing mode in a helically twisted angle with two field periods: the same growth rate, to 1.7e-5 |

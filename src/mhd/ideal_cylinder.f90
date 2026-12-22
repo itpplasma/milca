@@ -1,6 +1,6 @@
 module milca_ideal_cylinder
     ! Fixed-boundary ideal-MHD stiffness and mass of a periodic screw pinch for
-    ! one Fourier pair exp(i(m theta + kz z)) (docs/stability.md, P1e.2).
+    ! one Fourier pair exp(i(m theta + kz z)) (docs/stability-flux-coordinates.md, P1e.2).
     ! Unknowns are the contravariant densities X = r xi_r in the B-spline space
     ! S_p and T = xi_theta, Z = r xi_z in its derivative space S_(p-1), so that
     ! r div xi = X' + i (m T + kz Z) is exact in S_(p-1). Interior knots of

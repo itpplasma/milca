@@ -1,5 +1,13 @@
 # Stability, response and bifurcation
 
+| Question | Document |
+|---|---|
+| run a case, results in brief | [user guide](../doc/user/mhd/stability.md) |
+| plan for actual stellarators, vacuum and walls | [Realistic stellarators](#realistic-stellarators) |
+| equations of the ideal and resistive solver | [stability-flux-coordinates.md](stability-flux-coordinates.md) |
+| comparisons with other codes | [stability-benchmarks.md](stability-benchmarks.md) |
+| Alfven eigenmodes and fast ions | [stability-alfven.md](stability-alfven.md) |
+
 Walls (ideal, thin resistive with holes, feedback coils) and the resistive-wall
 mode eigenproblem are specified in [wall-model.md](wall-model.md). The
 plasma-volume spectral solver with physical inertia and shift targeting is in
@@ -314,7 +322,7 @@ kinetic energy), and A x = lambda M x.
    rates, not the unstable count or marginal points. Toroidal harmonics
    couple within one mode family (n fixed modulo the number of field
    periods), and every family must be searched
-   ([Local criteria and energy diagnostics](#local-criteria-and-energy-diagnostics)).
+   ([Local criteria and energy diagnostics](stability-flux-coordinates.md#local-criteria-and-energy-diagnostics)).
 2. **M1 free boundary.** M0 plus the vacuum energy
    \(\delta W_v=\int|\delta B_v|^2/(2\mu_0)\,dV\) outside the plasma and the
    surface term on the plasma boundary [11,12], with either no wall (exterior
@@ -421,757 +429,6 @@ not widened to absorb it.
   discretization bound exists. Elsewhere the status is certified-discrete
   with an empirical convergence estimate, stated as such.
 
-### Flux-coordinate oracle
-
-**Cylinder.** `milca_ideal_cylinder` assembles the stiffness (Eulerian
-form) and mass of a periodic screw pinch for one pair exp(i(m theta +
-kz z)). The unknowns are the contravariant densities X = r xi_r in the
-B-spline space S_p (FortFEM `evaluate_bspline_basis`) and T = xi_theta,
-Z = r xi_z in its derivative space S_(p-1). Interior knots of multiplicity p
-make this the hybrid pair, continuous X and discontinuous T and Z. X vanishes
-on the axis and wall, Z on the axis, T on the axis unless |m| = 1. The
-physical components come from a generated leaf. In the limit Btheta = r,
-Bz -> 0, |kz| -> infinity the fixed-wall m = 1 kink has omega^2 -> -3, an
-analytic reference for the growth rate. The perpendicular kinetic
-norm leaves the parallel displacement without inertia and needs
-field-aligned components.
-
-**General flux coordinates.** `milca_ideal_flux` takes any nested chart
-x(rho, theta, zeta) with its first and second derivatives, the toroidal flux
-per radian psi(rho), iota(rho), the jets of a stream function lambda and
-p(rho), with
-
-  B = grad psi x grad(theta + lambda) + iota grad zeta x grad psi,
-
-so that VMEC, Boozer and PEST coordinates all fit. The unknowns are the
-contravariant densities D^u = sqrt(g) xi^u of one mode family on the hybrid
-radial pair. `gen/gen_ideal_flux.f90` emits B, grad B, grad p, the linear map
-T from density jets J to (xi, grad xi) and the coefficient matrix C of the
-Eulerian form, so that the stiffness integrand is J^H T^T C T J. Harmonics
-couple through the angular Fourier coefficients of T^T C T on a uniform angle
-grid. The identities div B = 0 and sqrt(g) div xi = d_u D^u are checked
-numerically to rounding.
-
-**Toroidal input.** `milca_ideal_flux_tokamak` turns a poloidal-flux grid
-(G-EQDSK) into a chart, with rho = sqrt(psin/psin_wall) and the PEST or Hamada
-straight-field-line angle of `milca_vacuum_surfaces`, or the geometric angle
-with lambda = theta_PEST - theta. R, Z, the toroidal shift and lambda are
-Fourier series whose coefficients, divided by rho^k with k = min(m, 2 - mod(m, 2))
-(for lambda k = mod(m, 2)) to keep the parity of m, are fitted by quintic B-splines in s = rho^2. The
-equilibrium error of EQDSK input is set by the spacing of the flux grid. The
-near-marginal toroidal internal kink needs radial cells concentrated at the
-q = 1 radius: on uniform meshes the eigenvalue keeps falling under
-refinement. Its large-aspect-ratio reference is the Bussac growth rate as
-printed in Bussac et al., Phys. Rev. Lett. 35, 1638 (1975), not twice it,
-evaluated on the same q profile.
-
-**Hard core.** With edges(0) > 0 the domain is an annulus around a rigid
-conducting core: X vanishes on the core and T, Z are free there (hard-core
-Z-pinch of [12], Sect. 11.4.4).
-
-**Cylinder free boundary.** The edge density X(a) is free and the vacuum adds
-
-  2 delta W_V = -(a/mu) F_a^2 G |xi_r(a)|^2
-
-per unit 4 pi^2 R0, with G = phi/phi' at the edge from modified Bessel
-functions (conducting wall at b, or decay to infinity). On the
-uniform-current case with q = 0.5
-([ideal-free-boundary.md](ideal-free-boundary.md#independent-cylindrical-external-kink),
-`ideal_cylinder_free`) the rigid m = 1 displacement is exactly representable
-in the hybrid space and has the analytic plasma-plus-vacuum quotient
-q^2 - 1 + f (q - 1)^2. The lowest eigenvalue lies below it (Ritz bound) and
-tends to 2q(q - 1) as ka -> 0. A conducting wall stabilizes monotonically as
-it approaches, with the analytic marginal wall at b/a = sqrt(2).
-
-### Reproduced benchmarks
-
-MILCA reproduces the following published ideal-MHD stability results.
-`test_cylinder_benchmarks` solves the cylinder cases on
-`milca_ideal_cylinder` (dense LAPACK spectrum of the same pencil);
-`test_toroidal_benchmarks` solves the toroidal cases on
-`milca_ideal_flux_tokamak` (PEST angle, sparse shift-invert spectrum and
-LDL^H inertia); `test_averaged_interchange` solves the averaged stellarator
-cylinder on `milca_averaged_interchange` (below). The tolerance is that of the source (accuracy stated there,
-spread of the published codes or of the extrapolated limits, or the reading
-resolution of a figure); the numerical uncertainty of MILCA (change over the
-last refinement) must stay below a third of it. Units of [15]: mu0 = rho =
-r_p = B_z = 1.
-
-| Test | Case | Reference value | Tolerance |
-|---|---|---|---|
-| `cylinder_benchmark_homogeneous` | homogeneous cylinder, p = 0.05, gamma = 5/3, k = -0.5, m = 1 (test A of [15], Sect. 3.2.1) | Alfven point k^2 = 0.25, slow accumulation 1/52, analytic column of Table 3.1 (n = 4: 2.4873e-6 from the dispersion relation, a misprint in the table; (3.33) needs (1 + gamma p)^2 under the root) | one unit in the fourth printed digit, for the quartic and for MILCA's slow modes (quadruple-precision Rayleigh quotients of the dense eigenvectors); no eigenvalue in the exact gaps |
-| `cylinder_benchmark_density_continuum` | test A with rho = 1 - 0.1 r^2 (test B, Sect. 3.2.2) | Alfven continuum [k^2, k^2/0.9], slow continuum | edges to the resolution; no eigenvalue outside the bands |
-| `cylinder_benchmark_free_kink_wall` | free-boundary kink, jz = 1, wall at r = 4 (test C, Sect. 3.2.3, 3.7.3) | fifth unstable mode omega^2 = -9.018e-4 | +-0.01e-4 (spread of the extrapolated limits) |
-| `cylinder_benchmark_internal_kink` | internal kink, k = -0.2, c1 = 2/7, c2 = 10/7 (test F, Sect. 3.2.6, 3.7.4), B_theta = c1 r/(1 + c2^2 r^2) and p from (3.1) (the c2 of (3.41) and the prefactor of (3.42) are misprints, fixed by Fig. 3.9), gamma = 5/3 assumed | omega^2 = -5.87e-5 (linear), -5.88e-5 (quadratic elements) | +-0.02e-5 |
-| `cylinder_benchmark_kink_scans` | fixed-boundary kink scans over \|kq\| = 0.4/jz, m = 1 and 2 (tests D, E, Figs. 3.7-3.8), gamma = 5/3 assumed | ratio of the maxima of Gamma^2/omega_A^2 about 7 (caption of Fig. 3.8) | 5 %. Not reproduced: the figure maxima 0.0102 +- 0.0002 at \|kq\| = 1.00 (D) and 0.00147 +- 0.00003 (E); MILCA gives 0.01060 at 0.985 and 0.001503 at 1.996, for every gamma in [0, 2] at least 0.0105 at 0.984 |
-| `cylinder_benchmark_kruskal_shafranov` | uniform-current straight tokamak, n = 1 ([34], (11.185)) | marginal q_a = 1 | 1 % in q_a |
-| `cylinder_benchmark_flat_current` | flat current with edge jump, wall at infinity ([34], (11.193)) | unstable for m - 1 < nq_a < m | 1 % in q_a |
-| `cylinder_benchmark_flat_current_wall` | the same with a conducting wall ([34], (11.217)-(11.221)) | lower band edge m - 1 + (a/b)^2m | 1 % in q_a |
-| `cylinder_benchmark_step_current` | step current ([34], (11.201)-(11.203), Fig. 11.36) | lowest stable q_a = 2 for 1 < q0 < 2 | 1 % in q_a |
-| `cylinder_benchmark_zpinch_sausage` | Z-pinch p = p0/(1 + r^2)^nu, gamma = 2 ([34], (11.48)-(11.50)) | marginal nu = 2 | exact, extrapolated in the mesh |
-| `cylinder_benchmark_hard_core_pinch` | hard-core Z-pinch p = K(r^2 - r_c^2)/r^5, gamma = 5/3 ([34], (11.57)-(11.72)) | beta limits m = 0: 0.628, m = 1: 0.609 (k -> infinity), equilibrium 0.861 | three digits |
-| `cylinder_benchmark_kinetic_norm` | real spectrum; sign of the lowest eigenvalue independent of the kinetic-energy norm ([1], Sec. II) | property | exact |
-| `cylinder_benchmark_incompressible_marginal` | marginal point independent of compressibility for F /= 0 ([1], App. B) | marginal jz equal for gamma = 0, 5/3, 1e3 | exact, within the bisection |
-| `cylinder_benchmark_scaling_rayleigh` | invariance of the normalised eigenvalue under B, length and density scaling; Rayleigh quotient of each eigenvector | property | rounding |
-| `toroidal_benchmark_solovev_1` to `_3` | fixed-boundary Solov'ev tori ([33], (2.7)-(2.8), b = 0), epsilon = 1/3, (n, q0, E) = (2, 0.3, 2), (2, 0.7, 2), (3, 0.75, 1) | lambda_hat = 1.255, 0.284, 0.05384 ([32], Table 2); ERATO / MARS / TERPSICHORE 1.26 / 1.26 / 1.25, 0.284 (all three), 0.0541 / 0.0533 / 0.0538 ([7], Table I, (12)); q(1) and (lambda_hat q(1))^2 of [32], Table 1; ERATO 14 x 15 upper value -1.5883 ([33], Sect. 11.1); n and -n identical | 1 % of the published value, for [7] of the mean of its three codes (code spread, [32] p. 287); MILCA's third case lies 1.25 % above the MARS value 0.0533 and within 0.3 % of the other two |
-| `toroidal_benchmark_energy_balance` | energy balance of the unstable n = 2 eigenfunction of the second Solov'ev case in the PEST and Hamada angles ([37], Sect. 4.1) | 2 delta W = omega^2 at unit kinetic energy; the five intuitive terms sum to it, each the same in both charts | 1 % (spread of the converged columns of [37], Table 4.1) |
-| `averaged_interchange_dispersion_relation` | averaged stellarator cylinder ([38], (9)), region I of its Fig. 5 (iota = iota0, parabolic p) with the matching r Phi'/Phi = 1 at r_s - W/2, M = 20, (m; n) = (6; 3), W = 0.1, 0.0095, 0.004 | growth rate (15) with z_m1 the first zero of z J_m' - J_m (14); critical beta (19); stabilising width (18); beta_c/beta_S = (2 z_m1)^2 (21) | 1e-9 relative (analytic within the model) |
-| `averaged_interchange_suydam_limit` | the same model, iota = 0.32(1 + 2.2 r^2 - 0.46 r^4 + 2.5 r^6), p = 1 - r^2 ([38], p. 991) | Suydam limit (20), with the r^2 iota' curvature of (7) restored; converged unstable modes (m; m/2), m = 2 to 32, at 1.5 times that limit | 1e-12 relative; growth converged to 1e-3 |
-| `averaged_interchange_flat_spot_beta` | the same with an (8) flat spot of width W at the iota = 1/2 surface, r = 0.50090 (the paper quotes 0.497) | critical beta of (m; m/2), m = 2 to 10 ([38], Fig. 12, read; its top two tick labels swapped): W = 0.004: 0.0058, 0.0063, 0.0068, 0.0072, 0.0076; W = 0.0095: 0.0067, 0.0078, 0.0087, 0.0095, 0.0104 | +-0.0002 (reading). Not reproduced: W = 0.0095, m = 4 (MILCA 0.00755); MILCA lies 0.00007 to 0.00025 below every W = 0.0095 point |
-| `averaged_interchange_flat_spot_width` | the same, (6; 3) | stabilising W at beta0 = 0.006, 0.0069, 0.0088: 0.0019, 0.0040, 0.0100 ([38], Fig. 10, read); d beta_c/dW against differences | +-0.0002. Not reproduced: 0.0069 and 0.0088 (MILCA 0.00432, 0.01053); the paper's own Figs. 10 and 12 differ by 0.0003 in W at the 0.0069 point |
-| `toroidal_benchmark_internal_kink_q0_limit` | toroidal internal kink, circular, R0/a = 10, p and current ~ 1 - psibar ([32], Sect. 5), q0 = 0.975, 0.95 | analytic curve of [32], Fig. 5, at MILCA's sqrt(psibar1) | 0.02 in beta_p. Not reproduced: the q0 -> 1 limit 0.3 ([32], p. 289) = sqrt(13)/12 ([34], (12.110)); at q0 = 0.99 (sqrt(psibar1) = 0.14) MILCA lies 0.015 to 0.021 below the curve, at the rounding floor of the inertia count, and the deviation grows towards the axis (printed) |
-| `toroidal_benchmark_internal_kink_q1_radius` | the same at q0 = 0.9, 0.85, 0.8, 0.705 | analytic curve of [32], Fig. 5; minimum below 0.2 where q(1) = 2; rise beyond sqrt(psibar1) = 0.55 | 0.02 in beta_p |
-
-The straight-tokamak cases use a cylinder of length 2 pi R0 with k = -n/R0,
-zero pressure and B_z for force balance. Their growth rates follow from
-(11.172) of [12] and the kinetic energy of the displacement
-xi = xi_a (r/a)^(m-1):
-omega^2/omega_A^2 = (q - m)[(m - 1 + m Lambda)(q - m) + q + m]/(m q^2),
-compared after Richardson extrapolation in (a/R0)^2. Marginal points are
-bisections of the O1 count.
-
-The averaged stellarator cylinder (`milca_averaged_interchange`) is the
-current-free reduced-MHD model of [38], (2)-(9): the helical field-line
-curvature is averaged (Greene-Johnson), dOmega/dr = eps^2 M (4 r iota +
-r^2 iota'), and a single helicity Phi(r) exp(i(m theta - n z/R0)) with
-F = n - m iota obeys
-
-\[
-\gamma^2\!\int\!\Big(r\Phi'^2+\frac{m^2\Phi^2}{r}\Big)dr
-=\beta_0\!\int\!\frac{m^2 d\,\Phi^2}{r}dr
--\int\!\Big(r\big((F\Phi)'\big)^2+\frac{m^2F^2\Phi^2}{r}\Big)dr,
-\qquad d=-\tfrac12\,p'M(4r\iota+r^2\iota'),
-\]
-
-whose Euler-Lagrange equation is (9) (expanding (F Phi)' gives its
-coefficients (m iota'/r + m iota'') F); r is in units of a, gamma in units
-of R0 sqrt(mu0 rho)/B0, p in units of p(0), and eps cancels. Continuous
-Lagrange elements give three band forms. The critical beta is the marginal
-point itself, the largest eigenvalue of the pencil (drive, bending), found by
-bisection on the band Cholesky factorization (Sylvester) and refined by
-inverse iteration; no growth rate is extrapolated. At the marginal point the
-ideal displacement may jump at F = 0, so the space may be split there. The
-derivative of beta_c with respect to the flat-spot width is the
-Hellmann-Feynman quotient and drives a Newton iteration for the stabilising
-width. The smooth-profile threshold approaches the Suydam limit only
-logarithmically in the mesh (the marginal mode localizes on an exponentially
-small scale), so the Suydam check uses the growth well above it.
-
-### Toroidal reference equilibria
-
-The equilibrium is (2.7)-(2.8) of [33] with b = 0:
-psi = (psi_s/a^2)[(X^2 - 1)^2/4 + X^2 Z^2/E^2], T = 1, a = 1/3, in units of
-the axis radius and the vacuum field there, so q0 = E a^2/(2 psi_s) and
--p' = 2 (psi_s/a^2)(1 + 1/E^2) with p = 0 on the wall. lambda_hat of (5.1)
-of [32] is sqrt(-omega^2) with rho = 1. The printed q(1) of Table 1 of [32]
-checks this form independently of the stability solve. The lowest eigenvalue
-is the one nearest a shift below which the LDL^H inertia counts nothing; the
-uncertainty is the change between the two finest radial levels plus the
-change from widening the harmonic window, and must stay below a third of the
-1 % tolerance.
-
-**Reference equilibrium of the internal kink.** The marginal beta_p1
-of the toroidal internal kink is an O(eps1^4) balance (eps1 = r1/R0), so the
-chart must hold force balance far better than an EQDSK grid allows (about
-4e-4 relative on a 641 x 801 Solov'ev grid); the spline-Fourier map
-equilibrium of [spline-fourier-map.md](spline-fourier-map.md) reaches only
-about 1e-2 pointwise, because its Ritz solution satisfies force balance
-weakly. The test therefore builds its own reference
-(`test/support/circular_gs_chart.f90`): the circular fixed-boundary
-Grad-Shafranov problem in polar coordinates about the geometric centre,
-Chebyshev in r on [-1, 1] with u(-r, t) = u(r, t + pi) times a uniform angle
-grid ([36], Program 29), with p = p0 (1 - psibar) and
-d(F^2/2)/dpsibar = -k (1 - psibar - b R0^2), b = p0/k. Then Delta* u =
-lambda (b (R^2 - R0^2) + 1 - psibar): the flux-surface mean of the current
-density stays ~ 1 - psibar ([32], (5.2)) and only the dipolar part grows with
-the pressure, so q(r) hardly moves in a beta scan. Newton on (u, lambda) with
-the bordered row u(axis) = -1 converges to rounding; Psi then fixes q(0) with
-F(1) = R0. The PEST chart traces surfaces along rays from the axis, takes q
-and theta* as periodic quadratures and represents R, Z (Fourier in theta*,
-divided by rho^k, k = min(m, 2 - mod(m, 2))) and q as Chebyshev series in
-s = rho^2 = psibar. Its field equals the GS field to 1e-10 and its force
-residual |j x B - grad p|/max|grad p| is about 1e-6.
-
-The internal-kink tests use R0/a = 10, p = p0 (1 - psibar) and a current
-density ~ 1 - psibar ([32], (5.2)); beta_p is (5.3) of [32]:
-2 (<p>_A - p(psi1))/<B_p>^2, with <p>_A the area average of p inside the
-q = 1 surface psi1 and <B_p> = L/(closed integral of dl/B_p) the flux-surface
-average of the poloidal field on it (other averages differ at
-O((r1/R0)^2)). The abscissa is sqrt(psibar) at q = 1. The lowest eigenvalue
-lies within 1e-7 of the stable continuum that ends at zero on q = 1, where
-the Krylov residual test cannot converge; it is found by bisection on the
-LDL^H inertia, and every run must count exactly one negative eigenvalue.
-The harmonics are m = -3..9; the window m = -1..3 of [32] leaves the
-internal kink stable in the PEST angle. As in Fig. 6 of [32], the growth rate
-at three beta_p just above the
-marginal point is extrapolated in beta_p^2 to zero; it is slightly concave
-there, so the root is that of the parabola through the three points, and the
-uncertainty is its change from 96 to 128 cells (packed at q = 1, width
-ratio 50) plus its change to the line through the two lowest points. The
-reference is the analytic curve of Fig. 5 of [32] at MILCA's own
-sqrt(psibar1), read from the figure; Fig. 5 is flat at 0.300 for
-sqrt(psibar1) < 0.03, the q0 -> 1 limit sqrt(13)/12 of [34], (12.110). The
-deviation of MILCA from that curve, extrapolated to sqrt(psibar1) -> 0, is
-printed but does not reach the limit (see the table). The large-aspect-ratio energy of [35]
-(`bussac_critical` of `test/support/rm_mhd_oracles.f90`) is not used as a
-reference: it neglects corrections of relative order r1/R0 and 1 - q0.
-
-### Local criteria and energy diagnostics
-
-On any flux-coordinate equilibrium of `milca_ideal_flux`:
-
-- `flux_mercier` (`milca_ideal_mercier`) evaluates the finite-radius Mercier
-  criterion D_Merc = D_shear + D_curr + D_well + D_geod > 0 in the form of
-  [20], eqs. (4.16)-(4.20), with psi the toroidal flux per radian, and
-  independently the equivalent form (4.1) of [20], which agrees with it only
-  on an equilibrium because it uses |J|^2 instead of the force-balance split.
-  It also returns the magnetic well d2V/dpsi2, stable for d2V/dpsi2 < 0, and
-  dp/dpsi. Surface integrals use the generated metric leaf `flux_metric`.
-- `flux_energy_terms` splits 2 delta W of a discrete displacement into the
-  five terms of the intuitive form [12]: field-line bending |Q_perp|^2/mu0,
-  magnetic compression B^2/mu0 |div xi_perp + 2 xi_perp.kappa|^2, sound
-  gamma p |div xi|^2, parallel current -J_par (xi_perp x b).Q_perp and
-  pressure-curvature -2 (xi_perp.grad p)(xi_perp.kappa), kappa = (b.grad) b,
-  and returns the Eulerian value x^H K x beside them. The pointwise leaf is
-  `dw_intuitive` of `gen_ideal_dw`.
-- `flux_normal_spectrum` gives the Fourier power of delta psi = xi.grad psi
-  on one surface in the straight-field-line angle theta* = theta + lambda,
-  with lambda integrated spectrally from the chart's lambda_theta and
-  lambda_zeta.
-
-Each check compares against a derived limit or identity:
-
-| Test | Reference |
-|---|---|
-| `ideal_dw_pinch_equivalence_and_derivatives` | sum of the intuitive terms equals the Eulerian form on a force-balanced pinch, and differs without force balance |
-| `ideal_flux_energy` | the five terms of a cylinder kink eigenvector sum to x^H K x = omega^2 |
-| `ideal_flux_mercier` | screw pinch against Suydam's criterion times the factor below, both Mercier forms; the same pinch in a non-straight angle |
-| `ideal_flux_tokamak_mercier` | circular Solov'ev tori against the large-aspect-ratio criterion [21], deviation falling with a/R0 and the sign flip at q = 1 from the factor 1 - q^2 |
-| `ideal_flux_spectrum` | D^rho = f(rho) exp(i theta) in an angle theta with theta* = theta + k rho^2 sin theta: power in m is J_(1-m)(m k rho^2)^2 sqrt(1 - k^2 rho^4) |
-| `ideal_flux_family` | one field period with nfp = 2 against the full torus for odd n; zero coupling of n = 1 and 2 over the full torus; rejection of mixed families and aliased n |
-| `nested_flux_well` | finite-radius d2V/dpsi2 on the sheared Landreman case against its near-axis expansion from the exact volume and flux densities, error falling as rho^2 |
-
-The cylinder factor follows from the definitions of [20]. For a screw pinch
-of length 2 pi R0 with psi = toroidal flux/(2 pi), dpsi/dr = r Bz,
-dV/dpsi = 4 pi^2 R0/Bz, |grad psi| = r Bz and dS = 4 pi^2 r R0 per surface.
-Force balance gives Xi.B = mu0 p' Btheta/Bz and |Xi|^2 = (mu0 p'/Bz)^2 with
-Xi = mu0 J - I'(psi) B, so D_geod = 0 and
-
-  D_Merc = mu0 R0^2 Btheta^2/(2 pi^2 r^5 Bz^6) [r Bz^2 (q'/q)^2/(8 mu0) + p'],
-  d2V/dpsi2 = -4 pi^2 R0 Bz'/(r Bz^3),
-
-with primes d/dr: Suydam's criterion times a positive factor. On the torus
-the same factor with Btheta = r B0/(q R0) multiplies r B0^2 (q'/q)^2/(8 mu0)
-+ p'(1 - q^2) [21]. The radius there is that of the toroidal flux,
-psi = B0 r^2/2.
-
-The flux space enforces the mode-family structure of M0: all n of one
-space satisfy n = n0 mod nfp, and two n that coincide on the toroidal
-angle grid are rejected, because the one-period quadrature would alias their
-coupling. With nfp = 2 the even n are periodic and the odd n antiperiodic
-over a field period. A stability statement needs every family n0 = 0, ...,
-nfp/2 (n0 and -n0 are complex conjugates). The map lane carries only
-n in nfp Z, the periodic family, so its Hessian cannot see an antiperiodic
-mode.
-
-### Landreman's sheared exact equilibrium
-
-The sheared family of Landreman's exact equilibria [22] (eps = 1.2,
-lambda = 1.6, S = 1.4, delta = 0.14, two field periods, mu0 = 1,
-`examples/nested-oracles/landreman-sheared.nml`) is a **Mercier-unstable
-exact equilibrium**. `milca_nested_flux` presents it as a flux-coordinate
-equilibrium: the chart is the oracle's surface map, B, grad B and p are the
-exact fields, and psi', iota and the stream function follow from B on the
-chart (`nested_flux_field`). The CTest `nested_flux_study` (label slow)
-evaluates the properties below. rho is the oracle label sqrt(psi_label/delta),
-and growth rates are in the oracle's units with density 1.
-
-- **Transform.** iota = 2.799647 on the axis and 2.810439 at the edge, a
-  0.39 % variation, with no surface iota = 3.
-- **Mercier and well.** D_Merc < 0 on every surface. D_well dominates,
-  d2V/dpsi2 > 0 with the pressure falling outward, a magnetic hill at every
-  radius, and d2V/dpsi2 = 563.6 on the axis from the near-axis expansion.
-- **Unstable modes.** Both mode families have unstable global modes, the
-  antiperiodic family (odd n) at the lowest harmonic windows, with the
-  dominant mode in (m, n) = (2, -5) and a second mode (1, -3), a helical
-  core displacement delta psi ~ cos(theta* - 3 zeta) that is antiperiodic
-  over a field period (m iota + n = -0.2, no resonant surface). The periodic
-  family (even n) contains the (2, 3)-per-field-period saddle found by the
-  map lane ([benchmarks/nested/README.md](../benchmarks/nested/README.md)).
-  The axisymmetric control eps = 0 is also unstable, so 3D shaping is not
-  needed for instability at these parameters (the control is not at fixed
-  beta).
-- **Drive.** In every unstable mode the pressure-curvature term supplies the
-  drive and the parallel-current term is small. These are not primarily
-  current-driven kinks but the instability that the local interchange
-  (Mercier) criterion predicts.
-- **Resolution.** On a Mercier-unstable equilibrium the unstable count grows
-  with the resolved mode numbers (O1 note). Finite-window values are Ritz
-  upper bounds on the lowest eigenvalue of each family, not a converged
-  spectrum.
-
-The volume-averaged beta 2<p>/<B^2> with zero edge pressure is 24.5 % here
-and 26.3 % for eps = 0.
-
-The instability does not invalidate the equilibrium as an exact benchmark of
-force balance. An energy-minimizing equilibrium solver need not recover such
-an unstable stationary point (a saddle of the energy), while a force-residual
-root finder may. The failure of the former on this case is not by itself a
-defect.
-
-Open: the converged ideal spectrum per family (harmonic window and
-resolution beyond m = 8), whether the (1, -3) mode or a high-m Mercier mode
-dominates in the continuum limit, free-boundary effects, and the nonlinear
-evolution (saturation, rearrangement, reconnection), which the linear
-energy principle does not determine.
-
-### Mode families and VMEC input (stage S3)
-
-**Families.** The chart of an equilibrium with N_P field periods is periodic
-in zeta with period 2 pi/N_P, so the angular Fourier coefficient of
-T^T C T at a harmonic difference (dm, dn) vanishes unless dn is a multiple
-of N_P. In the phase exp(i(m theta + n zeta)), n counted over the full
-torus, one family is
-
-\[
-n = n_0 + k N_P,\qquad k\in\mathbb Z. \tag{S3.1}
-\]
-
-Complex conjugation maps family n_0 to -n_0, so
-
-\[
-n_0 = 0, 1, \ldots, \lfloor N_P/2\rfloor \tag{S3.2}
-\]
-
-covers the spectrum, 1 + floor(N_P/2) families ([1], Sec. III, [39],
-Sec. II, [40], p. 2510). For 0 < n_0 < N_P/2 the complex spectrum of family
-n_0 is the spectrum of each stellarator-symmetric parity of the real family
-N = n_0 ([1], Eqs. 34-37). For n_0 = 0 and N_P/2 it is the union of both
-parities.
-
-**Harmonic windows.** `family_harmonics` (`milca_ideal_families`) takes for
-n = n_0 every m resonant somewhere in [iota_min, iota_max], widened by
-m_pad on both sides,
-
-\[
-m \in \big[\lfloor \min(-n/\iota)\rfloor - m_{pad},\
-\lceil \max(-n/\iota)\rceil + m_{pad}\big]. \tag{S3.3}
-\]
-
-Sideband k takes its own resonant window or the main window shifted by
-k m_step. The shift collects the harmonics that a helical modulation of
-poloidal number -m_step per field period couples to the main ones, m ± 2k
-for l = 2 torsatrons ([7], p. 1405).
-
-**Family spectrum.** `family_lowest` assembles one family on the space of
-the [flux-coordinate oracle](#flux-coordinate-oracle), counts the eigenvalues
-below -delta by the LDL^H inertia of A + delta M (O1), lowers a shift until
-the inertia counts none below it and takes the eigenvalue nearest to it by
-shift-invert Lanczos. `family_identify` gives the share of each harmonic in
-the radial integral of |D^rho|^2, the dominant harmonic and the radius where
-m iota + n = 0.
-
-**Rigid core.** With edges(0) = rho_c > 0 the space is an annulus around a
-rigid conducting core: D^rho vanishes at rho_c, D^theta and D^zeta are free.
-
-**VMEC input.** `milca_ideal_flux_vmec` presents a wout state of
-`milca_vmec_state` as a flux-coordinate equilibrium with rho = sqrt(s),
-theta the VMEC angle, zeta the cylindrical angle phi and
-x = (R cos phi, R sin phi, Z) through the leaf `flux_toroidal_chart`. VMEC's
-field is
-
-\[
-B^\theta = \frac{\Phi_s(\iota-\lambda_\zeta)}{\sqrt{g_s}},\qquad
-B^\zeta = \frac{\Phi_s(1+\lambda_\theta)}{\sqrt{g_s}},\qquad
-\Phi_s = \frac{\mathrm{signgs}\,\Phi_{edge}}{2\pi}. \tag{S3.4}
-\]
-
-With sqrt(g_rho) = 2 rho sqrt(g_s) this is the field of milca_ideal_flux for
-
-\[
-\psi'(\rho) = 2\rho\,\Phi_s,\qquad \psi'' = 2\Phi_s. \tag{S3.5}
-\]
-
-iota and p are cubic splines in s. B is in units of B_0 = |F|/R_0, F the
-edge value of the poloidal-current function bvco and R_0 a declared major
-radius, the pressure enters as mu_0 p/B_0^2 and the density is 1, so
-
-\[
-\Lambda \equiv \frac{\omega^2\mu_0\rho R_0^2}{B_0^2} = \lambda R_0^2. \tag{S3.6}
-\]
-
-**Straight-field-line angle.** With `straight` the chart uses
-theta* = theta + lambda and has lambda = 0. The angle Theta(rho, theta*, zeta)
-solves Theta + lambda(rho, Theta, zeta) = theta* by Newton's method at each
-point. With D = 1 + lambda_theta and J the Jacobian of (rho, Theta, zeta)
-with respect to (rho, theta*, zeta),
-
-\[
-\Theta_\rho = -\frac{\lambda_\rho}{D},\qquad
-\Theta_{\theta^*} = \frac1D,\qquad
-\Theta_\zeta = -\frac{\lambda_\zeta}{D}, \tag{S3.7}
-\]
-\[
-\Theta_{ab} + \lambda_{ij}J_{ia}J_{jb} + \lambda_\theta\Theta_{ab} = 0
-\ \Rightarrow\
-\Theta_{ab} = -\frac{\lambda_{ij}J_{ia}J_{jb}}{D}, \tag{S3.8}
-\]
-\[
-f_a = f_iJ_{ia}, \tag{S3.9}
-\]
-\[
-f_{ab} = f_{ij}J_{ia}J_{jb} + f_\theta\Theta_{ab} \tag{S3.10}
-\]
-
-for f = R, Z. (S3.8) is the second derivative of the identity, with
-lambda_theta Theta_ab from the derivative of J. The FortSym leaf
-`flux_straight_angle` of `gen/gen_ideal_flux.f90` emits (S3.9) and (S3.10).
-The leaf `flux_force` emits the force residual (curl B) x B/mu - grad p from
-B and its gradient, the pointwise equilibrium error of an imported state.
-
-**Compressibility.** The stiffness is affine in the adiabatic index,
-
-\[
-K(\gamma) = K(0) + \gamma K_p,\qquad
-x^HK_px = \int p\,|\nabla\!\cdot\xi|^2\,dV \ge 0, \tag{S3.11}
-\]
-
-and the mass does not depend on gamma, so by the min-max principle every
-eigenvalue at gamma > 0 lies at or above the one at gamma = 0
-(`ideal_families_gamma_bound`, affine to 4e-14 on the twisted cylinder, lowest
--1.058 at gamma = 0 and -0.579 at 5/3, 17 and 13 negative). The marginal
-point of an n /= 0 family does not depend on gamma only where the parallel
-displacement alpha B can cancel the compression of the perpendicular one,
-B.grad alpha = -div xi_perp. With the densities D^u = sqrt(g) xi^u,
-
-\[
-\sqrt g\,\nabla\!\cdot(\alpha B) = \partial_\theta(\alpha\sqrt g B^\theta)
-+ \partial_\zeta(\alpha\sqrt g B^\zeta), \tag{S3.12}
-\]
-\[
-\sqrt g B^\theta = \psi'(\iota-\lambda_\zeta),\qquad
-\sqrt g B^\zeta = \psi'(1+\lambda_\theta). \tag{S3.13}
-\]
-
-In a straight-field-line angle (lambda = 0) the factors in (S3.13) are
-constant on a surface, so (S3.12) is diagonal in the harmonics,
-i psi' (m iota + n) alpha_mn, and alpha_mn = -(sqrt(g) div xi_perp)_mn /
-(i psi'(m iota + n)) lies in the window of xi_perp except at the resonance.
-In the VMEC angle the factors carry the spectrum of lambda, (S3.12) couples
-the harmonics, and the cancelling alpha needs harmonics outside the window.
-On the LHD state at beta_0 = 4.72 % in the VMEC angle the gamma = 0 mode has
-int p |div xi|^2 = 9.4e-2 in Lambda units against Lambda = -4.7e-5, and the
-lowest eigenvalue follows Lambda(0) + gamma S: -3.8e-5 at gamma = 1e-4,
-+4.5e-5 at 1e-3, +6.7e-4 at 1e-2.
-
-**Chart providers.** `milca_flux_chart` holds the chart interface,
-`flux_equilibrium_t`, whose `evaluate` returns the jets of x, psi, iota,
-lambda and p at (rho, theta, zeta). Providers are the VMEC angle and its
-straight angle (`milca_ideal_flux_vmec`), the EQDSK charts
-(`milca_ideal_flux_tokamak`), and `milca_flux_sfl`, which puts the PEST,
-Boozer or Hamada angle over any provider. Every flux-coordinate change that
-keeps rho and the straightness of the field lines has the form
-([44], (6.1.28) and (6.6.9))
-
-\[
-\theta' = \theta + \lambda + \iota\,\nu(\rho,\theta,\zeta),\qquad
-\zeta' = \zeta + \nu(\rho,\theta,\zeta), \tag{S3.14}
-\]
-
-with the generating function nu, and the stream function vanishes in the new
-angles because grad iota is parallel to grad psi. PEST has nu = 0. The
-generating function follows from the source chart on each surface:
-
-1. Covariant components of the source chart, with sqrt(g) B^theta =
-   psi'(iota - lambda_zeta) and sqrt(g) B^zeta = psi'(1 + lambda_theta),
-\[
-B_\theta = \mathbf B\cdot\partial_\theta\mathbf x,\qquad
-B_\zeta = \mathbf B\cdot\partial_\zeta\mathbf x. \tag{S3.15}
-\]
-2. Boozer angles have B = beta grad rho + I grad theta_B + G grad zeta_B
-   ([44], Sect. 6.6). With I and G the surface averages of B_theta and
-   B_zeta, (S3.14) gives B_theta = I(1 + lambda_theta + iota nu_theta) +
-   G nu_theta, and the same for zeta, so
-\[
-\partial_\theta\nu = \frac{B_\theta - I(1+\lambda_\theta)}{G+\iota I},\qquad
-\partial_\zeta\nu = \frac{B_\zeta - G - I\lambda_\zeta}{G+\iota I}. \tag{S3.16}
-\]
-   The two right-hand sides are the gradient of one function only when
-   J . grad rho = 0, that is in equilibrium.
-3. With a_mn, b_mn the Fourier coefficients of the two right-hand sides in
-   exp(i(m theta + n zeta)), n counted over the torus, the least-squares
-   gradient fit is
-\[
-\nu_{mn} = -i\,\frac{m\,a_{mn} + n\,b_{mn}}{m^2+n^2}. \tag{S3.17}
-\]
-4. Hamada angles have a Jacobian constant on the surface ([44], Sect. 6.8),
-   sqrt(g') = <sqrt(g)>, the average over theta and zeta. The angular
-   Jacobian of (S3.14) is linear in nu,
-\[
-\det\frac{\partial(\theta',\zeta')}{\partial(\theta,\zeta)}
-= (1+\lambda_\theta)(1+\nu_\zeta) + (\iota-\lambda_\zeta)\,\nu_\theta
-= \frac{\sqrt g}{\langle\sqrt g\rangle}. \tag{S3.18}
-\]
-5. In the PEST angle theta* = theta + lambda, (S3.18) becomes the magnetic
-   differential equation
-\[
-(\iota\,\partial_{\theta^*} + \partial_\zeta)\,\nu = f,\qquad
-f = \frac{\sqrt g}{\langle\sqrt g\rangle(1+\lambda_\theta)} - 1. \tag{S3.19}
-\]
-6. Since d theta* = (1 + lambda_theta) d theta, the PEST coefficients are
-   integrals on the source grid,
-\[
-f_{mn} = \frac1{4\pi^2}\oint\!\!\oint\Big(\frac{\sqrt g}{\langle\sqrt g\rangle}
-- 1 - \lambda_\theta\Big)e^{-i(m\theta^*+n\zeta)}\,d\theta\,d\zeta,\qquad
-\nu_{mn} = \frac{f_{mn}}{i(m\iota+n)}. \tag{S3.20}
-\]
-   nu is not band-limited in theta*, so every harmonic the grid resolves is
-   kept, and nu is projected back onto the source angles. Hamada angles
-   exist only where f_mn vanishes at m iota + n = 0. A grid surface with
-   |m iota + n| < 1e-10 m drops that harmonic and takes nu from its four
-   regular neighbours, and the number of dropped harmonics and their
-   largest f_mn are reported.
-7. nu and iota nu are Fourier series on surfaces uniform in s, their
-   coefficients over rho^mod(m, 2) cubic splines in s. A point (rho, theta',
-   zeta') goes back to (theta, zeta) by Newton's method on (S3.14). With F
-   the Jacobian of (rho, theta', zeta') with respect to (rho, theta, zeta),
-   J = F^-1, S^2 = d^2(lambda + iota nu), S^3 = d^2 nu and f each Cartesian
-   component of x,
-\[
-u^i_{ab} = -J_{ic}S^c_{jk}J_{ja}J_{kb},\qquad f_a = f_iJ_{ia},\qquad
-f_{ab} = f_{ij}J_{ia}J_{jb} + f_i u^i_{ab}, \tag{S3.21}
-\]
-   which the FortSym leaf `flux_angle_change` of `gen/gen_ideal_flux.f90`
-   emits. The leaf `flux_covariant` emits sqrt(g) and (S3.15).
-
-The transform was derived from [44] and implemented without reference to
-other transform codes. booz_xform [R5] and GVEC [R6] serve as independent
-references (`stellarator_lhd_booz_xform`, `stellarator_lhd_gvec`, which run
-`boozer_compare.py` and `gvec_compare.py` when the Python package imports).
-On the LHD state at beta_0 = 3.86 % (301 surfaces, nu with m <= 36,
-|n| <= 80, 96 x 40 points per period, 101 surfaces in s), on 32 x 32 Boozer
-points per period:
-
-| s | \|B\| against booz_xform | phi against booz_xform (rad) | Jacobian ratio spread, booz_xform | \|B\| against GVEC | phi against GVEC (rad) | Jacobian ratio spread, GVEC |
-|---|---|---|---|---|---|---|
-| 0.25 | 4.1e-6 | 6.6e-7 | 1.7e-5 | 1.6e-5 | 7.5e-7 | 5.1e-5 |
-| 0.50 | 3.5e-6 | 5.6e-7 | 1.5e-5 | 3.7e-5 | 3.1e-6 | 1.3e-4 |
-| 0.75 | 6.4e-6 | 1.2e-6 | 4.2e-5 | 3.0e-5 | 2.7e-6 | 9.1e-5 |
-
-|B| differences are relative to the mean |B|. The mean of the booz_xform
-Jacobian ratio is 2 pi/Phi_edge to 2e-6. In MILCA's Boozer chart B_theta and
-B_zeta vary over a surface by 1e-5 to 3e-5 of G, unchanged from m <= 36 to
-m <= 48 and from 101 to 201 surfaces in s, the integrability defect of
-(S3.16) in the VMEC state. The converted GVEC state runs its toroidal angle
-against phi, so GVEC is evaluated at -zeta_B.
-
-| Test | Reference |
-|---|---|
-| `ideal_families_count` | 1 + floor(N_P/2) families for N_P = 1, 2, 3, 4, 5, 10 ([1, 39, 40, 41]) |
-| `ideal_families_harmonics` | the windows (S3.3) of family 2 of N_P = 10 and their acceptance as one family |
-| `ideal_families_cylinder` | straight cylinder read as a 3-period chart: lowest eigenvalue and inertia of a family equal the minimum and the sum over its uncoupled single harmonics, the resonant radius the analytic one to 1e-4 |
-| `ideal_families_hard_core` | rigid core at rho_c = 0.3: the five lowest eigenvalues of (m, n) = (1, -1) and (2, -1) equal those of the independent hard-core space of `milca_ideal_cylinder` to 1e-8 of the lowest |
-| `ideal_families_vmec_chart` | analytic 3D chart written as a wout file, reproduced to 1e-14, and in the straight-field-line angle B at one physical point to 1e-12 and the Mercier terms to 4e-14 |
-| `ideal_families_gamma_bound` | K(5/3) - K(0) = 5/3 (K(1) - K(0)) to 4e-14 and every eigenvalue at gamma = 5/3 at or above the one at gamma = 0 (S3.11) |
-| `ideal_families_twisted` | cylinder in a helically twisted angle (two field periods, lambda depending on theta - 2 zeta): Mercier terms of the straight chart to 2e-13 |
-| `ideal_families_sfl_chart` | generic PEST angle over the wout chart against the VMEC adapter's straight angle to 4e-16; Mercier terms of the slid cylinder (`slid_t`, zeta_geometric = zeta + 0.2 rho sin(theta - 2 zeta)) in its Boozer and Hamada angles to 3e-13; Boozer B_theta, B_zeta and Hamada sqrt(g) constant on a surface to 4e-8 |
-| `ideal_families_chart_invariance` | family 1 of the cylinder of `ideal_families_cylinder` slid with six periods: Boozer and Hamada charts give the cylinder eigenvalue on every set to 2e-9, the source and PEST charts converge to it (6, 14, 22 harmonics: -1.2227, -1.32573, -1.325771 against -1.325771) |
-| `stellarator_lhd_field` | VMEC++ LHD state at beta_0 = 3.86 %: \|B\| and B^zeta against VMEC++'s Nyquist spectra on the half grid, 1e-3 measured, 2e-3 accepted |
-| `stellarator_lhd_mercier` | the same state: D_Merc of `flux_mercier` against VMEC++'s DMerc for 0.1 <= s <= 0.9, 2.5 % of max \|D_Merc\| measured, 3 % accepted |
-| `stellarator_lhd_vacuum_family` | vacuum field of the same boundary: no eigenvalue of family 2 below -1e-4 omega_A^2 with the rigid core at s = 0.03 |
-| `stellarator_lhd_terpsichore` | the 3.86 % state on 99 surfaces, Boozer angles, aligned unknowns: lowest Lambda of family 2 against TERPSICHORE's -1.864e-3 on the same file, 5 % measured, 6 % accepted; the densities as unknowns give -3.7e-4 |
-
-The `stellarator_lhd_*` tests (label slow) run when CMake finds VMEC++'s
-`vmec_standalone` and Python with h5py and netCDF4
-([benchmarks/stellarator-stability](../benchmarks/stellarator-stability/README.md)).
-
-**Near-axis current of VMEC states.** The field reconstructed between VMEC's
-first surfaces carries a current: on the LHD vacuum field (ns = 99,
-mpol = 10, ntor = 6), |curl B|/|B| is 0.33 m^-1 at rho = 0.07 and
-2e-4 m^-1 at rho = 0.7. Without a core, family 2 of that vacuum field has
-17 eigenvalues below -1e-4 omega_A^2 (lowest -0.42), localised in the first
-radial cells and growing in number under refinement. A least-squares spline
-in s through the VMEC data and the axis behaviour rho^min(m, 2 - mod(m, 2))
-do not remove them. The core at s = 0.03 does, and is part of every LHD
-result below.
-
-### Unknowns aligned with the field
-
-A flute-like interchange has a normal displacement constant along the field,
-B.grad xi^rho = 0. In Boozer angles that is one harmonic at m iota + n = 0. The
-densities of (P1e.3) carry the Jacobian,
-
-\[
-D^\rho = \sqrt g\,\xi^\rho,\qquad
-\sqrt g = \frac{F(\rho)}{B^2(\rho,\theta,\zeta)}, \tag{S3.22}
-\]
-
-F a flux function, so one harmonic of xi^rho spreads over the harmonics of
-1/B^2. A truncated set of D^rho then holds no displacement with
-B.grad xi^rho = 0. Its smallest field-line bending on a surface is
-
-\[
-k_{\min}^2 = \min_{D^\rho}
-\frac{\langle |(\iota\partial_\theta+\partial_\zeta)\,B^2D^\rho|^2/B^2\rangle}
-{\langle |B^2D^\rho|^2/B^2\rangle}. \tag{S3.23}
-\]
-
-On the iota = 2/3 surface of the LHD state at beta_0 = 3.86 % (|B| from 0.78 to
-1.28 of B_0):
-
-| Unknown | harmonics | k_min^2 |
-|---|---|---|
-| B^2 D^rho | 36 | 5e-14 |
-| D^rho | 36 | 0.22 |
-| D^rho | 57 | 1.4e-2 |
-| D^rho | 141 | 6e-4 |
-| D^rho | 261 | 3e-5 |
-
-The instability has |Lambda| = 1.8e-3. With `aligned` the unknowns are
-(E, mu, eta),
-
-\[
-\boldsymbol\xi = \mu\,\mathbf B + \frac{\eta\,\mathbf B\times\nabla\rho}{B^2}
-+ \ldots,\qquad
-D^\rho = \frac{E}{B^2},\qquad
-D^\theta = \sqrt g\,\mu B^\theta + \frac{\eta B_\zeta}{B^2},\qquad
-D^\zeta = \sqrt g\,\mu B^\zeta - \frac{\eta B_\theta}{B^2}, \tag{S3.24}
-\]
-
-the dots the part of xi^rho along the radial coordinate line. They need a rigid
-core and Boozer angles.
-
-### LHD fixed-boundary benchmark (n = 2 family)
-
-**Case.** Nakamura et al. [42]: boundary of their Table I (LHD with the axis
-shifted 15 cm inward, M = 10 periods), zero net current on every surface,
-p = p_0 (1 - s^2)^2 (their Eq. 3, s the normalised toroidal flux), fixed
-boundary, beta_0 = 2 mu_0 p_0/B_0^2 and Lambda of (S3.6) with R_0 = 3.9 m.
-Table I has Z_10 < 0, so theta runs clockwise, and theta -> -theta gives the
-VMEC input. VMEC++ with 301 surfaces (mpol = 10, ntor = 6, ftol 1e-14) gives
-iota = 0.43 on the axis and 1.17 at the edge at beta_0 = 3.86 %, the range of
-Fig. 2 of [42]. Both codes use gamma = 0, Boozer angles and one Fourier set:
-MILCA the harmonics exp(i(m theta + n zeta)) with (m, 2) for m = 0 to 15,
-(m, -8) for m = 0 to 9 and (m, 12) for m = 2 to 11, which are the rows
-n = -2, 8, -12 of TERPSICHORE's phase m theta - n phi. MILCA has the rigid core
-at s = 0.03, the aligned unknowns and 48 radial cells.
-
-**Units.** TERPSICHORE prints w = omega^2 mu_0 rho/B^2 with lengths in m, so
-
-\[
-\Lambda = w\,\frac{R_0^2}{B_0^2} = w\left(\frac{R_0^2}{F}\right)^2, \tag{S3.25}
-\]
-
-F in T m. The factor is 14.8 for this case.
-
-**Result.** Lowest Lambda, dominant harmonic (3, 2) in every entry:
-
-| beta_0 (%) | TERPSICHORE [42], Table III | TERPSICHORE, reduced kinetic energy, DELTAJP = 4e-2 | TERPSICHORE, perpendicular kinetic energy, DELTAJP = 1e-5 | MILCA |
-|---|---|---|---|---|
-| 0 | - | stable | stable | stable |
-| 2.97 | -4.30e-4 | -3.54e-4 | -6.11e-4 | -5.96e-4 |
-| 3.86 | -1.39e-3 | -1.30e-3 | -1.777e-3 | -1.764e-3 |
-| 4.72 | -2.19e-3 | -2.21e-3 | -2.432e-3 | -2.441e-3 |
-| 5.55 | -2.44e-3 | -2.58e-3 | -2.161e-3 | -2.204e-3 |
-
-- MILCA and TERPSICHORE solve the same problem in the last two columns and agree
-  to 2.4 %, 0.8 %, 0.4 % and 2.0 %.
-- [42], Sec. VII, uses the reduced kinetic energy. TERPSICHORE in that setting
-  agrees with the published column to 18 %, 7 %, 1 % and 6 %. [42] gives neither
-  its resolution nor its value of DELTAJP.
-- At beta_0 = 2.07 % the mode is marginal: -3.0e-6 in [42], -2.9e-5 in
-  TERPSICHORE and above -1e-6 in MILCA.
-
-**Settings that change the result** at beta_0 = 3.86 %:
-
-| Setting | Lambda |
-|---|---|
-| MILCA, 24, 48, 96 cells | -1.7495e-3, -1.7636e-3, -1.7641e-3 |
-| MILCA, densities as unknowns, 48 cells | stable |
-| MILCA, more m (57 harmonics); also n = -18, 22 (24 cells) | -1.7503e-3; -1.930e-3 |
-| TERPSICHORE, DELTAJP = 4e-2, 4e-3, 4e-4, 1e-5, 1e-8 | -1.32e-3, -1.70e-3, -1.767e-3, -1.775e-3, -1.775e-3 |
-| 99 instead of 301 surfaces, MILCA and TERPSICHORE | -1.775e-3 and -1.864e-3 |
-
-DELTAJP smooths the parallel current at the rational surfaces. TERPSICHORE's
-perpendicular kinetic energy (MODELK = 2) needs the repair of R1.
-
-**Equilibrium resolution.** In the vacuum field MILCA counts 6 eigenvalues
-below -1e-6 on 151 surfaces with 96 cells (lowest -2.2e-6) and none on 301.
-
-The states are Mercier-unstable around iota = 2/3 (D_Merc down to -0.35), so the
-number of unstable modes grows with the resolved mode numbers (O1 note). The
-table compares one mode on one Fourier set.
-
-Open: the n = 3 family with the profile of Eq. 4 of [42] against CAS3D.
-
-### W7-X low-iota high-mirror variant (N = 2 family)
-
-**Case.** Nührenberg [43]: boundary of Table II (N_P = 5), mass profile
-m(s) = 1e-2 (1.5 - 9 s^2 + 12 s^3 - 4.5 s^4) of Table V row B, zero net
-current, <beta> = 1 % (VMEC betatotal), fixed boundary. VMEC++ with 301
-surfaces (`w7x_vmecpp.py`, mpol = 12, ntor = 8) gives iota = 0.671 on the
-axis, a minimum of 0.669 near s = 0.1 and 0.827 at the edge ([43]: about 2/3 to
-0.818). R_0 = 10 m, the factor of (S3.25) is 950. Harmonics (m, -2), (m, 3),
-(m, -7) with m = 0 to 12, gamma = 0, aligned unknowns, 24 cells.
-
-**Result.** The lowest mode of both codes is (3, -2), centred near s = 0.17. It
-reaches the axis, so MILCA's rigid core (displacement zero for s < s_c)
-stabilises it. The value is not converged in s_c:
-
-| | s_c | Lambda |
-|---|---|---|
-| MILCA | 0.05 | -2.65e-4 |
-| MILCA | 0.03 | -5.03e-4 |
-| MILCA | 0.02 | -6.66e-4 |
-| MILCA | 0.01 | -7.99e-4 |
-| TERPSICHORE | none | -7.94e-4 |
-
-- MILCA counts 3, 4, 4 and 21 eigenvalues below -1e-5 for s_c = 0.05 to 0.01.
-  Only the lowest one is compared.
-- Below s_c = 0.01 MILCA finds spurious modes from the near-axis current of the
-  VMEC state (Lambda = -3.5e-3 at s_c = 0.003, -0.15 at 0.001).
-- With s_c = 0.03 the value is -5.028e-4 with 24, 48 and 96 cells. It is
-  -4.36e-4 when the Boozer transform keeps |n| <= 6 periods and unchanged
-  between 10 and 14.
-- With 89 harmonics ((m, -2), (m, -7), (m, -12) to m = 20, (m, 3) to 14, (m, 8)
-  to 10) Lambda is -8.48e-4 (s_c = 0.03) and -9.92e-4 (s_c = 0.01) in MILCA and
-  -1.05e-3 in TERPSICHORE.
-- The densities as unknowns give no eigenvalue below -1e-6.
-- [43], Sec. III B, reports lambda_0 = -5.3365e-4 with (3, -2) from CAS3D2MN
-  (incompressible, density 1, 139 harmonics, 48 surfaces). Mode and order of
-  magnitude agree. The kinetic energy and the unit of lambda_0 are not
-  established here, so the values are not compared further.
-
-### Precise quasi-axisymmetry
-
-**Case.** Boundary of Landreman and Paul [55] with two field periods, zero net
-current, p = p_0 (1 - s), fixed boundary, VMEC++ with 301 surfaces
-(`qa_vmecpp.py`). R_0 = 1 m, the factor of (S3.25) is 0.865 at <beta> = 1 %. The
-profile has no magnetic well at finite beta and D_Merc < 0 on every surface. Two
-families: n odd and n even, m <= 14, |n| <= 5, gamma = 0.
-
-| <beta> (%) | family | MILCA | TERPSICHORE | mode |
-|---|---|---|---|---|
-| 0 | odd, even | no eigenvalue below -1e-6 | none | |
-| 1 | odd | -7.091e-3 | -7.096e-3 | (12, -5) |
-| 1 | even, s_c = 0.03 | -2.44e-3 | | (5, -2) |
-| 1 | even, s_c = 0.01 | -2.65e-3 | -2.85e-3 (no core) | (5, -2) |
-
-With gamma = 5/3, n even and s_c = 0.01 the lowest eigenvalue is -8.064e-4 for
-|n| <= 4 with m <= 14, 20 and 26, mode (5, -2), and -7.452e-3 for |n| <= 8 with
-m <= 24, mode (19, -8), 23 eigenvalues below -1e-6. It is converged in m and not
-in n.
-
-From <beta> = 2 % the spectrum has no converged lowest eigenvalue. TERPSICHORE's
-value diverges as DELTAJP goes to zero (3 %, n odd, eigenvalue in 1/m^2:
--2.0e-3, -1.6e-2 and -9.7e-2 with DELTAJP = 4e-2, 1e-3 and 1e-5 on 99
-surfaces), because the unsmoothed resonant parallel current is singular at the
-rational surfaces inside the plasma. MILCA counts more than 1000 eigenvalues
-below -1e-6.
-
-On 99 surfaces the vacuum field has 60 spurious eigenvalues below -1e-6 in the
-odd family (lowest -3.1e-4). They are gone on 301.
-
 ### Stability of equilibria with islands
 
 An equilibrium with islands is a root of a closure residual R(u; c) = 0 of
@@ -1259,101 +516,145 @@ not reconstructed from figures by fitting.
 |---|---|---|---|
 | S0 | confirm every secondary and ? entry of the reference matrix from full text; collect published inputs | matrix holds only full-text entries | - |
 | S1 | global ideal spectrum of the D5 operator at solved axisymmetric and 3D map equilibria, O-grid reference mesh, adiabatic term | R1 to R3 against the oracles (cylinder kink, Solov'ev internal kink to 1e-4) and DCON and TERPSICHORE on the same states | - |
-| S2 | free boundary on the same operator (boundary-element exterior); W_P, W_V, W_T; toroidal vacuum of the flux-coordinate oracle | R2 external kink and marginal wall; R3 O6 against DCON | S1 |
+| S2 | free boundary on the same operator (boundary-element exterior); W_P, W_V, W_T; toroidal vacuum of the flux-coordinate oracle; stellarators in steps B1 to B3 of [realistic stellarators](#realistic-stellarators) | R2 external kink and marginal wall; R3 O6 against DCON; B1 to B3 | S1 |
 | S3 | stellarator map equilibria and mode families | R4, R5 against TERPSICHORE and published CAS3D | S1, P1b E2 |
 | S4 | certified two-sided eigenvalue bounds (Rayleigh-Ritz above, Lehmann-Goerisch or residual enclosure below) and interval inertia | O1 certified, O2 enclosed on R2, R3 | S1 |
 | S5 | adjoint derivatives of growth rates and marginal points through the equilibrium | O9; O3 as beta scans on R3, R5 | S1, S2 |
 | S6 | error-controlled adaptivity of the mesh and the harmonic window (dual-weighted residuals) | the one-sided-window trap of the [lessons page](lessons/ideal-mhd-stability.md) detected automatically | S1 |
 | S7 | ballooning; global-to-local limit; published Mercier profiles | O7 on R2 to R4 | S1 |
-| S8 | resistive and viscous spectra from the visco-resistive Jacobian; thin resistive wall | ideal limit equals S1; RM-B2 tearing; R6 | S1, S2 |
+| S8 | resistive and viscous spectra from the visco-resistive Jacobian; thin resistive wall, flow and drifts in steps B4 to B6 | ideal limit equals S1; RM-B2 tearing; R6; B4 to B6 | S1, S2 |
 | S9 | island states: K of the closure residual with M in a declared constraint class, compatible spaces without global surfaces | RI1 to RI4; OI7 on the nested limit; no pollution (O5) | S1, S8 |
 | S9b | stellarators with islands | RI5 (also needs S8), RI6 | S9, S3 |
+| S11 | stability report for an actual stellarator, step B7 | B7 | S2, S3, S8, P1b E4 |
 | S10 | performance: supernodal and dense-front complex factors in FortSparse, matrix-free and block eigensolvers | O10 against TERPSICHORE and DCON at matched accuracy | S1 |
 
 Within S1 and R3 the flux-coordinate oracle still needs published PEST cases,
 DCON on the same input and Boozer-file input. Within S3 the flux-coordinate
 lane reads VMEC states and runs TERPSICHORE on the same states, with the open
-items of the [LHD benchmark](#lhd-fixed-boundary-benchmark-n--2-family), and
+items of the [LHD benchmark](stability-benchmarks.md#lhd-fixed-boundary-benchmark-n--2-family), and
 the map lane still needs 3D map states.
 The full texts of [25] to [31] are read before the rung that uses them is
 frozen.
 
-## Alfven eigenmodes and structure-preserving kinetic-MHD (P1h)
+### Realistic stellarators
 
-Roadmap item P1h extends MILCA's shared 3D equilibrium, ideal-MHD stability
-(P1e) and drift-kinetic resonant-transport (P1a) infrastructure to 3D Alfvén
-eigenmodes, linear kinetic drive/damping and nonlinear wave-particle saturation
-on a single structure-preserving FEEC and guiding-centre foundation.
+**Target.** From coils, profiles and conductors of an actual stellarator, MILCA
+returns for each mode family (toroidal harmonics that differ by multiples of
+the number of field periods nfp) the growth rates of the most unstable modes
+without a wall and with an ideal wall, each with its numerical uncertainty, and
+with the real wall where these two do not decide.
 
-The goal is an open stellarator benchmark of Alfvén eigenmodes driven by
-energetic particles, built like the ITPA-EP TAE benchmark for tokamaks [51]:
-published equilibria (Landreman-Paul QA, then W7-X), a prescribed fast-ion
-distribution, published inputs and open-source comparators. Stages A1 to A4
-each supply one column of that comparison, and each starts once the P1e and
-P1b gates of its equilibrium have passed.
+#### Bounds on the growth rate with a resistive wall
 
-### Unified action-angle connection to NTV
-
-In action-angle variables \((J,\theta)\) of the unperturbed guiding-centre
-Hamiltonian \(H_0(J)\), any electromagnetic perturbation takes the form
+Take one static equilibrium with ideal plasma and a thin wall \(\Gamma_w\) with
+surface conductance \(s=\sigma d\ge0\) (conductivity times thickness), which
+may vary over the wall. Unknowns are the displacement \(\xi\) and the
+tangential vector potential \(a\) on the wall, in the gauge without scalar
+potential, where Ohm's law gives the wall current \(-s\lambda a\) for a
+perturbation growing as \(e^{\lambda t}\). \(\delta W_v[\xi,a]\ge0\) is the
+magnetic energy of the perturbed vacuum field, whose normal component follows
+from \(\xi\) on the plasma edge and from \(a\) on the wall. A mode is a
+\(\lambda\) at which
 
 \[
-H_1(J,\theta,t) = \sum_m H_m(J)\,e^{i(m\cdot\theta - \omega t)},
-\qquad
-m_2 \omega_b(J) + n \Omega_{\mathrm{tor}}(J) = \omega.
+Q_\lambda[\xi,a]=\delta W_p[\xi]+\delta W_v[\xi,a]
++\frac{\lambda}{2}\int_{\Gamma_w}s\,|a|^2\,dS
++\frac{\lambda^2}{2}\int\rho\,|\xi|^2\,dV
+\tag{W1}
 \]
 
-- At \(\omega = 0\), this operator is resonant 3D neoclassical toroidal
-  viscosity (NTV) and error-field torque, with zero net energy exchange
-  (\(dE/dp_\varphi = \omega/n = 0\)).
-- At \(\omega = \omega_A \neq 0\), the same resonance integral yields the
-  perturbed kinetic energy \(\delta W_k(\omega)\), linear Alfvén-eigenmode
-  drive and Landau damping, with energy-momentum lock
-  \(dE/dp_\varphi = \omega_A/n\).
-- Near resonance, both share the pitch-layer broadening operator
-  \(i\,\Omega_{\mathrm{res}}(\eta)\,g - \nu\,g'' = S\), linking collisional
-  Dupree broadening and nonlinear wave-trapping width
-  \(\delta\eta_{\mathrm{NL}} = 2\sqrt{|H_m|/|m\cdot\Omega'|}\).
+has a stationary point other than zero.
 
-Extracting \((\omega_b,\Omega_{\mathrm{tor}},H_m)\) directly from MILCA's 3D
-guiding-centre orbits generalizes single-well axisymmetric action-angle methods
-(NEO-RT) to general multi-well 3D stellarator equilibria, including helically
-trapped particle resonances.
+1. Stiffness \(k\), wall dissipation \(d\ge0\) and mass \(m\ge0\) are Hermitian
+   forms. An eigenvector gives \(m\lambda^2+d\lambda+k=0\) with real
+   coefficients, so a complex \(\lambda\) has
+   \(\mathrm{Re}\,\lambda=-d/(2m)\le0\). For \(m=0\) only the wall field is
+   perturbed, \(k\ge0\) and \(\lambda=-k/d\le0\). Every unstable mode has a real
+   growth rate.
+2. For \(\lambda>0\) let \(\mu_j(\lambda)\) be the j-th eigenvalue of
+   \(\min_a Q_\lambda\) in the norm \(\tfrac12\int\rho|\xi|^2dV\). By the min-max
+   principle it increases with \(\lambda\), does not decrease with \(s\) and does
+   not decrease when the trial space shrinks. If \(\mu_j(0^+)<0\), its zero is
+   the growth rate \(\lambda_j\), otherwise \(\lambda_j=0\).
+3. Each of these problems follows from the next by a larger \(s\) or a smaller
+   trial space: no wall (\(s=0\)), the real wall, the real wall made ideal
+   (\(a=0\) on the conductors, free in the ports), a closed ideal wall between
+   the plasma and all conductors (no field beyond it), an immobile edge
+   (\(\nu\cdot\xi=0\), no vacuum field). Hence
 
-### Three-way internal verification benchmark
+\[
+\lambda_j^{\text{fixed edge}}\le\lambda_j^{\text{closed ideal wall}}\le
+\lambda_j^{\text{real wall made ideal}}\le\lambda_j^{\text{real wall}}\le
+\lambda_j^{\text{no wall}} .
+\tag{W2}
+\]
 
-Every linear and nonlinear kinetic-MHD claim in P1h is checked across three
-independent numerical methods sharing the same equilibrium, FortSym kernels
-and background distribution \(f_0\):
+4. For \(\lambda\to0^+\) and bounded \(s\),
+   \(\min_a(\delta W_v+\tfrac{\lambda}{2}\int s|a|^2dS)\to\inf_a\delta W_v\), the
+   vacuum energy without a wall. The number of unstable modes with a resistive
+   wall equals the number without a wall.
 
-1. **Method A (zero-noise action-angle / continuum):** deterministic
-   \(\delta W_k(\omega)\), growth rate \(\gamma\) and quasilinear diffusion
-   from the 3D orbit-spectrum harmonic solver or MILCA \(hp\) drift-kinetic
-   discretization.
-2. **Method B (prescribed-mode Monte Carlo / symplectic pusher):** an
-   independent guiding-centre ensemble pushed in fixed eigenmode fields
-   \((\omega_A,\delta\phi,\delta A_\parallel)\). In the small-amplitude limit,
-   \(\gamma = -\langle\dot E\rangle/(2 E_{\mathrm{wave}})\) must converge as
-   \(1/\sqrt{N_p}\) to Method A. At finite amplitude, Method B measures exact
-   wave-particle trapping, resonance overlap and fast-ion loss without field
-   feedback.
-3. **Method C (self-consistent 3D structure-preserving FEEC / \(\delta f\) PIC hybrid):**
-   variational pullback electromagnetic \(\delta f\) PIC [45,46,47,48,49] or
-   FEEC MHD-kinetic hybrid [50] on MILCA's curved 3D FortFEM mesh (avoiding
-   flux-coordinate axis singularities). Its linear phase must agree with both
-   Methods A and B and published benchmarks [51]. Its nonlinear phase is
-   checked by replaying C's saved field trace \((\delta\phi(t),\delta A_\parallel(t))\)
-   through Method B to separate PIC weight noise, pullback error and charge
-   deposition defects from physical saturation.
+Three of these limits decide a case:
 
-### P1h stages
+| No wall | Real wall made ideal | With the real passive wall |
+|---|---|---|
+| stable | stable | stable, no wall calculation needed |
+| unstable | stable | unstable, slowed to the time scale of the wall: resistive wall mode, needs the wall calculation |
+| unstable | unstable | unstable at least at the ideal-wall rate, in general on the time scale of the plasma |
 
-| Stage | Content | Exit gate | Needs |
+For a wall without ports the closed ideal wall at its position gives the second
+column. With ports it is only the best case, because a mode stable behind the
+closed wall can still grow through the ports. A passive resistive wall slows a
+mode and does not move the stability limit.
+
+**Validity.** (W2) assumes the same equilibrium in all problems. It is not
+proved for a resistive or viscous plasma, whose operator need not be symmetric.
+Plasma flow, drifts, fast particles and feedback can stabilize below the
+no-wall limit or destabilize. These cases are computed, not bounded.
+
+#### Ingredients
+
+| Ingredient | Needed because | State | Step |
 |---|---|---|---|
-| A1 | 3D shear-Alfven continua ([continuum](alfven.md)) and gap eigenmodes via shift-invert on MILCA's linearised ideal-MHD operator | analytic cylinder and circular-tokamak continua and TAE gap, the omega -> 0 limit against TERPSICHORE [R1] and AGNI [R10], continua and gap modes against STELLGAP [52,R7] and FAX [R8] on the Landreman-Paul QA and W7-X equilibria | S1, S3 |
-| A2 | 3D orbit-spectrum harmonic extractor and pitch-layer kernel for \(\omega = 0\) and \(\omega = \omega_A\) | \(\omega = 0\) matches NEO-RT NTV torque and superbanana plateau in axisymmetry and the near-quasisymmetric limit [53], \(\omega = \omega_A\) reproduces the published ITPA-EP TAE \(\delta W_k\), \(\omega_r\) and \(\gamma\) [51] | A1, P1a |
-| A3 | Prescribed-mode Monte Carlo / symplectic guiding-centre energy-exchange and loss harness (Method B) | linear \(\gamma\) at \(\delta B/B \ll 10^{-5}\) converges at \(1/\sqrt{N_p}\) to A2, at \(\delta B/B \sim 10^{-4}\) to \(10^{-3}\) the resonance width \(\delta\eta_{\mathrm{NL}}\), Chirikov overlap and wall losses checked against SIMPLE and ASCOT5 | A1, A2 |
-| A4 | Self-consistent 3D structure-preserving FEEC / pullback \(\delta f\) PIC hybrid (Method C) | linear phase matches A2, A3 and [51], nonlinear saturation checked by field-trace replay in A3 and against JOREK3D [54,R9] | A2, A3 |
+| free-boundary equilibrium from coils at finite pressure, with bootstrap current | sets rotational transform, shear and pressure gradient at the edge | equilibrium solver exists, bootstrap current not coupled | B7 |
+| moving plasma edge and 3D vacuum | external kink and edge modes | missing | B1, B2 |
+| ideal wall | best case | missing in 3D | B3 |
+| resistive wall with ports, coils as conductors | growth between the bounds | missing | B4, B5 |
+| resistivity profile of the plasma | tearing modes, local layer width | uniform value only | B2 |
+| flow and diamagnetic drift | stabilization of wall modes, rotating modes | missing | B6 |
+| magnetic axis without rigid core | the solver replaces a small tube around the axis by a rigid conductor, and core modes shift with its radius | missing | B0 |
+| all mode families and converged harmonics | the fastest mode may be in any family | families exist, convergence by hand | B0 |
+| magnetic islands and stochastic edge, as in an island divertor | no nested surfaces there | missing | S9b |
+
+A linear calculation gives the limit and the growth rate, not the amplitude at
+which a mode saturates or the loss of confinement.
+
+#### Steps
+
+| Step | Content | Gate |
+|---|---|---|
+| B0 | regular magnetic axis instead of the rigid core, automatic convergence in cells and harmonics, input file and program for one equilibrium | growth rates of the LHD, W7-A and precise QA and QH benchmarks unchanged within O2 under refinement of every setting |
+| B1 | 3D vacuum energy matrix of the plasma edge for every mode family. The Nystrom operators of FortFEM sum over field periods without a phase, so the family of harmonic n0 needs the factor exp(2 pi i n0 p/nfp) in period p = 0, ..., nfp - 1 | O6 against the exact cylinder limit and against GPEC [58,R3] on the same axisymmetric and stellarator boundary |
+| B2 | free plasma edge with this matrix, ideal and resistive plasma, resistivity profile | cylinder kink; axisymmetric torus against the triangle map solver ([free boundary](ideal-free-boundary.md)) and DCON; (2, 1) tearing mode of a rotating ellipse without a wall [59], see below |
+| B3 | ideal wall as second surface at a given distance or from a file | cylinder with uniform current, m = 1, q = 0.5: marginal wall at b/a = sqrt(2); vacuum matrix with wall against GPEC [R3]; limits of a wall at the edge and at infinity |
+| B4 | closed thin resistive wall: \(a\) of (W1) as unknown in the quadratic eigenproblem of the resistive solver | WG2 of the [wall model](wall-model.md#6-gates); (W2) and the equal number of unstable modes for every ideal-plasma case; R6 |
+| B5 | wall with ports and separate parts, resistive and made ideal, coils as conductors, feedback coils | WG5: decay times against ThinCurr; O8 against published STARWALL and CASTOR3D cases with complete input |
+| B6 | equilibrium flow, diamagnetic drift, parallel viscosity | external modes of the quasi-axisymmetric stellarator of [60] |
+| B7 | report for a device: coils, profiles and conductors in, growth rates per family with uncertainty and the case of the table above out | precise QA with public coils first, then a device whose coils, wall and profiles are all public |
+
+B0 and B1 are independent. B1 to B3 follow in order and give the best and the
+worst case. B4 and B5 are needed for equilibria between them and for walls with ports.
+
+**Rotating ellipse [59].** Two field periods, major radius 10 m, minor radius
+1 m, q = 2 close to the edge, uniform resistivity, no viscosity. CASTOR3D gives
+645 1/s with an ideal wall on the edge and 1696 1/s without a wall at
+\(\eta=5\cdot10^{-5}\) Ohm m, and JOREK is 3.4 % and 3.5 % higher. At
+\(5\cdot10^{-7}\) and below JOREK is more than twice as fast as CASTOR3D with and
+without a wall, for an unknown reason. Gate: both CASTOR3D values at
+\(5\cdot10^{-5}\) Ohm m within 5 %, and an own resolution study at the lower
+resistivities, where the result is reported without a tolerance. If the
+boundary and the profiles cannot be rebuilt from the report, the case is not
+comparable.
 
 ### Sources
 
@@ -1471,6 +772,16 @@ and background distribution \(f_0\):
     doi:10.1063/5.0087104, arXiv:2201.12033.
 55. M. Landreman and E. Paul, Phys. Rev. Lett. 128, 035001 (2022),
     doi:10.1103/PhysRevLett.128.035001, arXiv:2108.03711.
+56. S. Patil et al., Phys. Plasmas 33, 113901 (2026), doi:10.1063/5.0351043.
+57. M. Landreman, S. Buller and M. Drevlak, Phys. Plasmas 29, 082501 (2022),
+    doi:10.1063/5.0098166.
+58. J. Halpern, N. Logan, C. Nührenberg, E. Paul and C. Paz-Soldan,
+    arXiv:2610.00536 (2026): the 3D vacuum matrix of [R3].
+59. S. Kocbay, *No-Wall Boundary Condition for Stellarators*, report IPP
+    2026-23 (2026), Sect. 4.3 and Table 4.3,
+    https://pure.mpg.de/rest/items/item_3738087_2/component/file_3738088/content.
+60. E. Strumberger, J. Puchmayr and F. Hindenlang, J. Plasma Phys. 91, E157
+    (2025), doi:10.1017/S0022377825101013.
 
 Open-source comparators, studied and run, no code taken from them. Each
 comparison records the revision it ran.
@@ -1497,4 +808,5 @@ comparison records the revision it ran.
   https://github.com/iterorganization/JOREK.
 - R10. AGNI, MIT, https://github.com/rahulgaur104/AGNI.
 
-STARWALL is used only through [4]. Its code is not public.
+STARWALL is used only through [4]. Its public repository,
+https://github.com/iterorganization/STARWALL, is empty as of December 2026.

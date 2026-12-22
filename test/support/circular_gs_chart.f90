@@ -1,7 +1,7 @@
 module circular_gs_chart
     ! Reference equilibrium for the toroidal benchmarks: the circular
     ! fixed-boundary Grad-Shafranov problem solved spectrally, and its PEST
-    ! chart for milca_ideal_flux (docs/stability.md; internal kink of Kerner et al. 1998, Sect. 5).
+    ! chart for milca_ideal_flux (docs/stability-benchmarks.md; internal kink of Kerner et al. 1998, Sect. 5).
     !
     ! Units mu0 = 1, minor radius a = 1, major radius R0, vacuum field
     ! F0/R0 = 1. With psi the poloidal flux per radian, B = grad phi x grad psi

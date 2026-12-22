@@ -1,5 +1,5 @@
 #!/bin/bash
-# Convergence ladder of the LHD n = 2 family (docs/stability.md, LHD
+# Convergence ladder of the LHD n = 2 family (docs/stability-benchmarks.md, LHD
 # benchmark): MILCA radial cells and Fourier sets, TERPSICHORE Fourier sets,
 # on the wout files in $RUN/wout. Submit from the run directory RUN:
 #   sbatch --chdir=RUN ladder.sbatch
