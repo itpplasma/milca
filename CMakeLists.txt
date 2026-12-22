@@ -2069,7 +2069,7 @@ add_test(NAME equilibrium_nested_free-boundary-far-start COMMAND ${CMAKE_COMMAND
     -DMGRID=$<TARGET_FILE:test_mgrid_field>
     -DCONFIG=${CMAKE_SOURCE_DIR}/examples/nested-equilibrium/free-boundary-tokamak.nml
     -DWORK=${CMAKE_BINARY_DIR}/nested-equilibrium-free-boundary-far-start
-    "-DSETTINGS=discretisation = 'spline_fourier', map_mpol = 4, radial_elements = 6, vacuum_nystrom_grid = 24, 48,"
+    "-DSETTINGS=discretisation = 'spline_fourier', free_angle = 'slice', map_mpol = 4, radial_elements = 6, vacuum_nystrom_grid = 24, 48,"
     "-DFROM=rbc(0,0) = 0.945" "-DTO=rbc(0,0) = 1.095" -DSCALE=0.1
     -P ${CMAKE_SOURCE_DIR}/test/check_nested_far_start.cmake)
 set_tests_properties(equilibrium_nested_free-boundary-far-start PROPERTIES

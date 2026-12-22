@@ -159,7 +159,8 @@ contains
         real(dp), allocatable :: b(:, :, :), db(:, :, :), dy(:, :, :), rt(:, :), zt(:, :)
         integer :: j
         associate (m => eq%map(1))
-            allocate (b(m%ntheta, m%nphi, 3), db(m%ntheta, m%nphi, 3), dy(m%nbasis, m%nmode, 2))
+            allocate (b(m%ntheta, m%nphi, 3), db(m%ntheta, m%nphi, 3), &
+                      dy(m%nbasis, m%nmode, eq%reg(1)%nc))
             allocate (rt(m%ntheta, m%nphi), zt(m%ntheta, m%nphi))
         end associate
         allocate (eq%scale(eq%nreg), eq%cscale(eq%nreg))
@@ -346,7 +347,7 @@ contains
         integer :: j, o
         associate (m => eq%map(1))
             allocate (b1(m%ntheta, m%nphi, 3), b2(m%ntheta, m%nphi, 3), db(m%ntheta, m%nphi, 3))
-            allocate (f(m%ntheta, m%nphi), dy(m%nbasis, m%nmode, 2))
+            allocate (f(m%ntheta, m%nphi), dy(m%nbasis, m%nmode, eq%reg(1)%nc))
         end associate
         dy = 0
         eq%force = 0
@@ -557,7 +558,8 @@ contains
         real(dp), allocatable :: b(:, :, :), db(:, :, :), dy(:, :, :)
         integer :: j
         associate (m => eq%map(1))
-            allocate (b(m%ntheta, m%nphi, 3), db(m%ntheta, m%nphi, 3), dy(m%nbasis, m%nmode, 2))
+            allocate (b(m%ntheta, m%nphi, 3), db(m%ntheta, m%nphi, 3), &
+                      dy(m%nbasis, m%nmode, eq%reg(1)%nc))
         end associate
         dy = 0
         c_in = 0

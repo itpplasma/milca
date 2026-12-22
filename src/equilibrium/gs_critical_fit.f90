@@ -160,9 +160,9 @@ contains
         r = 0
         do k = 1, n_mono
             do pass = 1, 2
-                c = matmul(q(:, k), q(:, :k - 1))
-                q(:, k) = q(:, k) - matmul(q(:, :k - 1), c)
-                r(:k - 1, k) = r(:k - 1, k) + c
+                c(:k - 1) = matmul(q(:, k), q(:, :k - 1))
+                q(:, k) = q(:, k) - matmul(q(:, :k - 1), c(:k - 1))
+                r(:k - 1, k) = r(:k - 1, k) + c(:k - 1)
             end do
             r(k, k) = norm2(q(:, k))
             if (.not. r(k, k) > 1.0e-12_dp*norm2(r(:k, k))) return

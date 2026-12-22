@@ -27,7 +27,7 @@ program test_eulerian_clebsch_3d
     ! then need no trampoline to reach them.
     save
     integer, parameter :: degree = 2, levels = 2, nt = 3
-    real(dp) :: amplitude = 0.05_dp, ridge = 1e-12_dp, label_amplitude, axis_offset = 2e-3_dp, wall_shift = 0
+    real(dp) :: amplitude = 0.05_dp, ridge = 1e-7_dp, label_amplitude, axis_offset = 2e-3_dp, wall_shift = 0
     integer :: max_steps = 12, extra_points = 8, base_cells = 0, component = 1
     type(block_layout_t) :: base_layout
     real(dp), allocatable :: rv_base(:), zv_base(:)
@@ -381,8 +381,8 @@ contains
             call residual(derham, aquad, axis0, w, nrow, ngrad, wall, chi, g, x, mu, r, hessian)
             history = [history, norm2(r)]
             if (it > 1) then
-                ! the X columns are central differences: 1e-8 is their floor
-                if (history(it) < 1e-8_dp*history(1)) exit
+                ! the ridge ends the quadratic phase near 1e-10
+                if (history(it) < 1e-11_dp*history(1)) exit
             end if
             do j = 1, 2*nt
                 xp = x
@@ -530,6 +530,8 @@ contains
 
     subroutine add_g_ridge(hessian, n0)
         !! g -> g + k(chi) leaves B unchanged: relative ridge on the g block.
+        !! At 1e-12 rounding shifts g by large k(chi) and Newton wanders for 8
+        !! to 12 steps, from 1e-5 on the ridge spoils its convergence.
         type(csr_t), intent(inout) :: hessian
         integer, intent(in) :: n0
         real(dp) :: shift

@@ -10,8 +10,7 @@ an unexplained result, *missing* a part that is not built.
 | Model | Kind | Item |
 |---|---|---|
 | Grad-Shafranov | bug | kinks at mesh vertices make the axis and X-point jump ([#735](https://github.com/itpplasma/milca/issues/735)) |
-| nested 3D, free boundary | bug | the test that starts far from the solution ends at a different axis ([#839](https://github.com/itpplasma/milca/issues/839)) |
-| direct solve for flux labels on a spatial mesh | bug | a test needs 12 Newton steps where 10 are allowed ([#840](https://github.com/itpplasma/milca/issues/840)) |
+| nested 3D, free boundary | limit | with the default `free_angle = 'frozen'` and few poloidal modes the solution depends on the start. The slice angle does not have this limit |
 | vacuum with islands | bug | island tests fail on macOS arm64 ([#466](https://github.com/itpplasma/milca/issues/466)) |
 | Grad-Shafranov, response | bug | tests with tolerances at rounding level fail on macOS arm64 ([#544](https://github.com/itpplasma/milca/issues/544)) |
 | multi-region relaxed MHD | open | interfaces must change by less than 1e-6 when the Fourier resolution doubles, which fails for W7-X and is not shown for another case ([#571](https://github.com/itpplasma/milca/issues/571)) |
@@ -30,7 +29,7 @@ an unexplained result, *missing* a part that is not built.
 | 3D, precise QA | open | lowest eigenvalue at 1 % beta grows with the range of n, from 2 % beta not converged on a fixed range |
 | 3D | missing | free edge for n = 0 plus multiples of the field periods and for resistive modes, wall of a given shape, resistive wall |
 | 3D | missing | application, convergence in the Fourier set, global ballooning |
-| 2D | bug | the internal-kink test at \(q_0=0.99\) counts two unstable modes instead of one ([#838](https://github.com/itpplasma/milca/issues/838)) |
+| 2D | open | marginal \(\beta_p\) of the internal kink at \(q_0=0.99\) lies 0.015 to 0.021 below the curve of Kerner et al. (1998) |
 | 2D | missing | vacuum and wall, comparison with DCON |
 | 1D | open | growth-rate maxima of two external-kink scans: 0.01060 against 0.0102 ± 0.0002 and 0.001503 against 0.00147 |
 | 1D averaged stellarator | open | beta threshold and width for a locally flattened pressure in Carreras et al. (2001) not reproduced |
@@ -46,7 +45,6 @@ an unexplained result, *missing* a part that is not built.
 | full MHD, W7-X | open | continua differ from the reduced model by about 2 % below 50 kHz at vanishing beta |
 | full MHD, W7-X | open | no gap mode found at 4 % beta |
 | fast-ion drive | open | growth rate below the published codes above 500 keV, factor 1.6 against CAS3D-K at 52 keV |
-| kinetic resonance in 3D wells | bug | the second point of a scan in collision frequency, after 1e-6, does not solve ([#841](https://github.com/itpplasma/milca/issues/841)) |
 | 3D fast-ion drive, hybrid model | missing | |
 
 ## Linear response

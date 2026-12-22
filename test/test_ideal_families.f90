@@ -328,9 +328,9 @@ contains
             presf(j) = p0*(1 - s)**2
             bvco(j) = r0
         end do
-        call write_wout('wout_families_chart.nc', xm, xn, rmnc, zmns, lmns, phi, &
+        call write_wout('wout_families_'//trim(mode)//'.nc', xm, xn, rmnc, zmns, lmns, phi, &
             iotaf, presf, bvco, -1)
-        call vmec_flux_read('wout_families_chart.nc', r0, eq, ok, reason)
+        call vmec_flux_read('wout_families_'//trim(mode)//'.nc', r0, eq, ok, reason)
         if (ok /= 0) error stop 'vmec_flux_read'
         if (abs(eq%b0 - 1) > 1e-14_dp) error stop 'B0'
         dev = 0
@@ -484,7 +484,7 @@ contains
         real(dp) :: dev, jac, bt, bzz, lo(3), hi(3)
         integer :: ok, trial, kind, i, j
         call vmec_chart()
-        call vmec_flux_read('wout_families_chart.nc', r0, eq, ok, reason)
+        call vmec_flux_read('wout_families_'//trim(mode)//'.nc', r0, eq, ok, reason)
         if (ok /= 0) error stop 'vmec_flux_read'
         ! The generic PEST angle over the VMEC chart is the VMEC adapter's
         ! straight angle.

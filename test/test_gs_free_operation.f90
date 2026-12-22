@@ -139,7 +139,7 @@ contains
         type(gs_free_tangent_t), intent(out) :: tangent
         integer :: j
         ! Each block moves its input by a fraction of order one, so that a
-        ! difference step of 1e-4 to 1e-6 is that relative change everywhere.
+        ! difference step of 1e-3 to 1e-6 is that relative change everywhere.
         tangent%currents = [(0.2_dp*abs(input%currents(j))*sin(1.3_dp*j + k), &
             j=1, size(input%currents))]
         tangent%pp = input%pp*cos(0.7_dp*k)
@@ -341,7 +341,9 @@ contains
 
     subroutine check_differences(input, interface)
         ! Central differences of re-converged solves per input block against
-        ! the JVP, best over three steps; negative controls must miss by 1e3.
+        ! the JVP, best over four steps; negative controls must miss by 1e3. The
+        ! output is linear in a scaling of the currents, so that their error is
+        ! rounding over the step, 1.1e-6 at 1e-4 and 1.3e-7 at 1e-3 on x86.
         type(gs_free_input_t), intent(in) :: input
         logical, intent(in) :: interface
         real(dp), parameter :: tolerance = 1.0e-6_dp
@@ -363,7 +365,7 @@ contains
             call gs_free_jvp(input, tangent, output, doutput, status, message)
             call require(status == OP_OK, 'jvp status (differences)')
             best = huge(1.0_dp)
-            do m = 4, 6
+            do m = 3, 6
                 step = 10.0_dp**(-m)
                 call shifted(input, tangent, step, moved)
                 call value_ok(moved, plus, 'plus value')
