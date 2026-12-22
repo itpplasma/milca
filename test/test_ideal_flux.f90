@@ -445,7 +445,7 @@ contains
         ! Screw pinch of length 2 pi R0, psi the toroidal flux per radian:
         ! D_Merc = R0^2 Btheta^2/(2 pi^2 r^5 Bz^6) [r Bz^2 (q'/q)^2/8 + p'],
         ! Suydam's criterion times a positive factor, and d2V/dpsi2 =
-        ! -4 pi^2 R0 Bz'/(r Bz^3) (derivation in docs/stability.md). Here
+        ! -4 pi^2 R0 Bz'/(r Bz^3) (derivation in docs/stability-benchmarks.md). Here
         ! Btheta = r, Bz = sqrt(1/4 + r^2), p' = -3 r and mu0 = 1. The same
         ! cylinder in a non-straight angle must give the same values.
         type(mercier_t) :: mc, ml

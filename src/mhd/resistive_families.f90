@@ -1,6 +1,6 @@
 module milca_resistive_families
     ! Growth rates of linear resistive modes on nested flux surfaces
-    ! (docs/stability.md, resistive modes). With xi, a proportional to
+    ! (docs/stability-flux-coordinates.md, resistive modes). With xi, a proportional to
     ! exp(gamma t) the space of milca_ideal_flux gives
     !   K x + gamma N x + gamma^2 M x = 0,   x = (xi, a),
     ! M the inertia of xi and N the mass a . a/eta with the viscous work. The first-order form in

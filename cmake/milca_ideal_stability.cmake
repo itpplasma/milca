@@ -77,12 +77,12 @@ endforeach()
 set_tests_properties(nested_flux_field nested_flux_well
     PROPERTIES TIMEOUT 120 LABELS "mhd;stability;fast"
     ENVIRONMENT "OMP_NUM_THREADS=1")
-# Stability study of the sheared Landreman case (docs/stability.md), about
+# Stability study of the sheared Landreman case (docs/stability-benchmarks.md), about
 # 6 minutes on 16 cores; run on a cluster node.
 add_test(NAME nested_flux_study COMMAND test_nested_flux study)
 set_tests_properties(nested_flux_study PROPERTIES TIMEOUT 3600 PROCESSORS 16
     LABELS "mhd;stability;slow" ENVIRONMENT "OMP_NUM_THREADS=16;OPENBLAS_NUM_THREADS=1")
-# Mode families of 3D equilibria and VMEC wout input (docs/stability.md,
+# Mode families of 3D equilibria and VMEC wout input (docs/stability-flux-coordinates.md,
 # stage S3).
 add_library(milca_ideal_vmec src/import/ideal_flux_vmec.f90 src/mhd/flux_sfl.f90)
 target_link_libraries(milca_ideal_vmec PUBLIC milca_mhd milca_importers)
@@ -144,7 +144,7 @@ if(MILCA_VMECPP AND Python3_FOUND)
         # Lowest Lambda of TERPSICHORE on the same 99-surface equilibrium
         # (MODELK = 2, DELTAJP = 1e-5, github.com/krystophny/terpsichore/pull/5).
         # The codes differ by 5 % there and by 0.6 % on 301 surfaces. With the
-        # densities as unknowns MILCA gives -3.7e-4 (docs/stability.md).
+        # densities as unknowns MILCA gives -3.7e-4 (docs/stability-benchmarks.md).
         add_test(NAME stellarator_lhd_terpsichore COMMAND test_stellarator_benchmarks
             family ${lhd_dir}/wout_lhd_II_3.86.nc gam=0 delta=1.5e-5 chart='boozer'
             aligned=T rows=2,0,15,-8,0,9,12,2,11 cells=24 bns=99 bm=24 bk=6 bnt=64
@@ -186,7 +186,7 @@ set_tests_properties(ideal_flux_tokamak_field ideal_flux_tokamak_invariance
     ideal_flux_tokamak_mercier ideal_flux_tokamak_aligned
     PROPERTIES TIMEOUT 120 PROCESSORS 4 LABELS "mhd;stability"
     ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
-# Published toroidal stability benchmarks (docs/stability.md).
+# Published toroidal stability benchmarks (docs/stability-benchmarks.md).
 add_executable(test_toroidal_benchmarks test/test_toroidal_benchmarks.f90
     test/support/circular_gs_chart.f90)
 target_link_libraries(test_toroidal_benchmarks PRIVATE milca_mhd milca_rm_oracles)

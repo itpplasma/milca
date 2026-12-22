@@ -1,6 +1,6 @@
 module milca_ideal_flux
     ! Fixed-boundary ideal-MHD stiffness and mass on nested flux surfaces
-    ! (docs/stability.md, P1e.3). Coordinates (rho, theta, zeta), rho the
+    ! (docs/stability-flux-coordinates.md, P1e.3). Coordinates (rho, theta, zeta), rho the
     ! radial label with the axis at 0 and the wall at 1. Unknowns are the
     ! contravariant densities D^u = sqrt(g) xi^u of one mode family,
     ! D^u = sum_h D^u_h(rho) exp(i(m_h theta + n_h zeta)): D^rho_h in S_p and
@@ -9,7 +9,7 @@ module milca_ideal_flux
     ! coefficients of the pointwise form, evaluated on a uniform angle grid.
     ! A resistive space adds the covariant vector potential a of the field that
     ! the plasma does not carry along, B1 = curl(xi x B) + curl a, with a_rho_h
-    ! in S_(p-1) and a_theta_h, a_zeta_h in S_p (docs/stability.md, resistive
+    ! in S_(p-1) and a_theta_h, a_zeta_h in S_p (docs/stability-flux-coordinates.md, resistive
     ! modes).
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite

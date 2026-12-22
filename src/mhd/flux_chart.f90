@@ -1,7 +1,7 @@
 module milca_flux_chart
     ! Nested flux-surface chart x(rho, theta, zeta) of an equilibrium with
     ! B = grad psi x grad(theta + lambda) + iota grad zeta x grad psi
-    ! (docs/stability.md, chart providers). Providers: VMEC angle and PEST
+    ! (docs/stability-flux-coordinates.md, chart providers). Providers: VMEC angle and PEST
     ! angle (milca_ideal_flux_vmec, milca_ideal_flux_tokamak), Boozer and
     ! Hamada angles (milca_flux_sfl) over any of them.
     use, intrinsic :: iso_fortran_env, only: dp => real64

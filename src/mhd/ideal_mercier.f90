@@ -1,6 +1,6 @@
 module milca_ideal_mercier
     ! Local interchange criteria on one surface of a flux-coordinate
-    ! equilibrium (docs/stability.md, M3): the finite-radius Mercier criterion
+    ! equilibrium (docs/stability-flux-coordinates.md, M3): the finite-radius Mercier criterion
     ! D_Merc = D_shear + D_curr + D_well + D_geod > 0 of Bauer et al. (1984)
     ! as written by Landreman and Jorge, J. Plasma Phys. 86, 905860510 (2020),
     ! eqs. (4.16)-(4.20), its equivalent form (4.1), and the magnetic well

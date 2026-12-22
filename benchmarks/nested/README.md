@@ -145,7 +145,7 @@ equilibrium is inferred from these discrete results, not proven.
    families, the (2,3)-per-period saddle in the periodic family and an
    antiperiodic m = 1, n = 3 mode that the map lane, carrying only n in nfp Z,
    cannot represent
-   ([stability.md](../../docs/stability.md#landremans-sheared-exact-equilibrium)).
+   ([stability.md](../../docs/stability-benchmarks.md#landremans-sheared-exact-equilibrium)).
    An energy minimiser need not recover such an unstable stationary point,
    while a force-residual root finder may. The sheared case is therefore not a
    convergence oracle for an energy minimiser beyond b = 12, and failure of

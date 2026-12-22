@@ -608,14 +608,14 @@ contains
         ! Physical-inertia n = 1 spectrum of the embedded uniform-current
         ! cylinder (q = 0.5, ka = 0.1, rho = 1.3), first at gamma = 0. The
         ! free-boundary cylinder oracle (milca_ideal_cylinder,
-        ! docs/stability.md) gives the full-space minimum omega^2 =
+        ! docs/stability-benchmarks.md) gives the full-space minimum omega^2 =
         ! -0.5268153501/rho; the torus approaches
         ! it as R/a grows. The two real phases of the helical mode are an exact
         ! Fourier degeneracy, so two eigenvalues lie below 0.95 of it. A
         ! further pair, whose plasma and vacuum energies nearly cancel, lies
         ! between 0.95 and 0.5 of it at R/a = 80 and above 0.5 of it at 160;
         ! it is attributed to the equilibrium defect of the bent cylinder and
-        ! not gated (docs/stability.md).
+        ! not gated (docs/stability-benchmarks.md).
         type(ideal_fb_t) :: fb
         type(gs_state_t) :: mesh
         type(cylindrical_chart_t) :: chart
@@ -695,7 +695,7 @@ contains
         ! Fixed-boundary n = 1 internal kink of the Solov'ev equilibrium of
         ! the flux-coordinate oracle (wall at psi = 2.4, rho = mu0 = 1,
         ! gamma = 5/3): one unstable mode with omega^2 = -1.3033e-3 there
-        ! (docs/stability.md), here its two real phases. Ring meshes packed
+        ! (docs/stability-benchmarks.md), here its two real phases. Ring meshes packed
         ! at q = 1 (rho = 0.6): smallest and largest radial spacing in rho
         ! and the number of poloidal cells per level. The registered test
         ! runs two levels; the second argument extends the ladder to four.
@@ -748,7 +748,7 @@ contains
 
     subroutine fixed_pinch()
         ! Fixed-wall m = 1 kink of the screw pinch (rung R2 of
-        ! docs/stability.md) on the map lane: kz = -0.4 as the toroidal
+        ! docs/stability-benchmarks.md) on the map lane: kz = -0.4 as the toroidal
         ! harmonic nfp = 0.4 R0 of a torus with major radius R0. The cylinder
         ! oracle (milca_ideal_cylinder, ideal_cylinder_kink) gives omega^2 =
         ! -0.1949752661 at gamma = 0 and -0.1486421297 at gamma = 5/3. The

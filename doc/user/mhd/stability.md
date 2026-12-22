@@ -54,6 +54,8 @@ The boundary is fixed. DCON is not compared.
 
 ## Stellarators
 
+The plasma boundary is fixed. Vacuum and walls are [planned](https://github.com/itpplasma/milca/blob/main/docs/stability.md#realistic-stellarators).
+
 Input is a VMEC `wout` file, for example from VMEC++. The solver is the test
 program `build/test_stellarator_benchmarks` of a MILCA build with NetCDF
 ([Getting started](../getting-started.html)). An application does not exist yet. The two
@@ -149,7 +151,7 @@ Defaults: `gam` 5/3, `core` 0.03, `cells` 48, `delta` 1e-4, `growth` 0.01, `nmod
   angles that is one harmonic of \(B^2\sqrt g\,\xi^\rho\), the unknown of
   `aligned=T`, but many harmonics of the default unknown \(\sqrt g\,\xi^\rho\). With
   36 harmonics the default misses the LHD instability
-  ([derivation](https://github.com/itpplasma/milca/blob/main/docs/stability.md#unknowns-aligned-with-the-field)).
+  ([derivation](https://github.com/itpplasma/milca/blob/main/docs/stability-flux-coordinates.md#unknowns-aligned-with-the-field)).
 - **Equilibrium.** Use at least 301 VMEC surfaces for results. With 99 the vacuum
   field of a quasi-axisymmetric stellarator shows spurious unstable modes.
 - **Core.** Vary `core`. Modes that reach the axis are stabilised by it, and below
@@ -167,17 +169,21 @@ public input:
 
 | Mode | Case | MILCA | CASTOR3D | NIMSTELL | JOREK |
 |---|---|---|---|---|---|
-| W7-A tearing (2, -1) | \(\eta=1.938\times10^{-7}\) Ωm | 3.70e3 | 3.71e3 | 3.62e3 | 3.3e3 |
-| | \(1.938\times10^{-6}\) Ωm | 1.076e4 | 1.075e4 | | 1.05e4 |
-| | \(1.938\times10^{-5}\) Ωm | 1.617e4 | 1.625e4 | | |
+| W7-A tearing (2, -1) | \(\eta=1.938\times10^{-7}\) Ωm | 3.70e3 | 3.71e3 | 3.62e3 | 3.3e3, own run 2.8e3 |
+| | \(1.938\times10^{-6}\) Ωm | 1.076e4 | 1.075e4 | | 1.05e4, own run 1.053e4 |
+| | \(1.938\times10^{-5}\) Ωm | 1.617e4 | 1.625e4 | | own run 1.624e4 |
 | W7-A ballooning, n = 10 | 0.11 % beta, \(5.8\times10^{-7}\) Ωm | 1.640e5 | 1.584e5 | 1.643e5 | 1.572e5 |
 | | 0.23 % beta, \(5.8\times10^{-7}\) Ωm | 2.778e5 | 2.677e5 | 2.79e5 | 2.72e5 |
 | quasi-helical (4, 4), ideal | 2.5 % beta, \(\iota_0=1.03\) | 4.32e4, 4.72e4 | 4.5e4 | | |
 | | 5 % beta, \(\iota_0=1.03\) | 0.953e5, 0.986e5 | 1.005e5 | | |
 
-The published values are read from figures. CASTOR3D and NIMSTELL
+Values without "own run" are published and read from figures. CASTOR3D and NIMSTELL
 solve linear full MHD, JOREK reduced MHD. MILCA has two quasi-helical modes with this
 harmonic.
+
+For resistive modes of the precise quasi-axisymmetric stellarator at 1 % beta, MILCA
+and M3D-C1 agree within 11 % for n = 4. For n = 6 and 8 MILCA grows 1.3 to 2.1
+times faster, [not explained yet](https://github.com/itpplasma/milca/blob/main/docs/stability-benchmarks.md#quasi-axisymmetric-resistive-modes).
 
 Lowest ideal eigenvalue \(\Lambda\), incompressible, against the ideal stability code
 TERPSICHORE on the same equilibrium and Fourier set:
@@ -195,7 +201,7 @@ TERPSICHORE on the same equilibrium and Fourier set:
 The last two modes reach the axis, and their MILCA values are not converged in
 `core`. LHD without pressure and the QA vacuum field are stable in both codes.
 Cases, resolution studies and published values:
-[specification](https://github.com/itpplasma/milca/blob/main/docs/stability.md#lhd-fixed-boundary-benchmark-n--2-family),
+[specification](https://github.com/itpplasma/milca/blob/main/docs/stability-benchmarks.md#lhd-fixed-boundary-benchmark-n--2-family),
 [inputs](https://github.com/itpplasma/milca/tree/main/benchmarks/stellarator-stability),
 [outputs](https://github.com/itpplasma/milca-benchmark-data/tree/main/benchmarks/stellarator-stability).
 

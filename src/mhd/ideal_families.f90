@@ -1,6 +1,6 @@
 module milca_ideal_families
     ! Mode families of the fixed-boundary ideal spectrum of a 3D equilibrium
-    ! with nfp field periods (docs/stability.md, mode families). In the
+    ! with nfp field periods (docs/stability-flux-coordinates.md, mode families). In the
     ! complex phase exp(i(m theta + n zeta)), n counted over the full torus,
     ! the equilibrium couples n only to n + k nfp, so the spectrum splits into
     ! the families n = n0 mod nfp. Family -n0 is the complex conjugate of

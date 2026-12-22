@@ -1,6 +1,6 @@
 program test_stellarator_benchmarks
     ! The inward-shifted LHD case of Nakamura et al. (PPPL-3092, 1995) on
-    ! VMEC++ equilibria (docs/stability.md, stage S3), lengths in m, B in
+    ! VMEC++ equilibria (docs/stability-benchmarks.md, stage S3), lengths in m, B in
     ! units of B0 = F/R0 with R0 = 3.9 m.
     !   field WOUT     |B| and B^zeta of the VMEC adapter against VMEC's own
     !                  Nyquist spectra; force residual printed

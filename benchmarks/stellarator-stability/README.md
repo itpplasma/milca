@@ -1,7 +1,7 @@
 # Linear stability of stellarators: MILCA against other codes
 
 Fixed-boundary modes on nested VMEC++ equilibria. Equations, cases and results are
-in [stability.md](../../docs/stability.md#mode-families-and-vmec-input-stage-s3), a
+in [stability.md](../../docs/stability-flux-coordinates.md#mode-families-and-vmec-input-stage-s3), a
 first example and the settings in the [user guide](../../doc/user/mhd/stability.md),
 the outputs of all runs in
 [milca-benchmark-data](https://github.com/itpplasma/milca-benchmark-data/tree/main/benchmarks/stellarator-stability).

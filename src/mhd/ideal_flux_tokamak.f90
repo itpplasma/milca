@@ -1,6 +1,6 @@
 module milca_ideal_flux_tokamak
     ! Axisymmetric equilibrium from a poloidal-flux grid (G-EQDSK) as a chart
-    ! for milca_ideal_flux (docs/stability.md, P1e.3). rho = sqrt(psin/psin_max)
+    ! for milca_ideal_flux (docs/stability-flux-coordinates.md, P1e.3). rho = sqrt(psin/psin_max)
     ! with the wall on the surface psin_max; theta is the straight-field-line
     ! angle (PEST or Hamada) of milca_vacuum_surfaces and zeta the straight
     ! toroidal angle, phi = zeta + nu - q theta; with angle = 0 theta is the

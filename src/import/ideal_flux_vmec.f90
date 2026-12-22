@@ -1,6 +1,6 @@
 module milca_ideal_flux_vmec
     ! A VMEC wout state as a flux-coordinate equilibrium of milca_ideal_flux
-    ! (docs/stability.md, VMEC input). Chart (rho, theta, zeta) with
+    ! (docs/stability-flux-coordinates.md, VMEC input). Chart (rho, theta, zeta) with
     ! rho = sqrt(s), s the normalised toroidal flux, theta the VMEC poloidal
     ! angle and zeta the cylindrical angle phi, x = (R cos phi, R sin phi, Z).
     ! VMEC's field B^theta = Phi_s (iota - lambda_zeta)/sqrt(g_s),

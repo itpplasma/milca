@@ -1,6 +1,6 @@
 program test_ideal_families
     ! Mode families of the 3D ideal spectrum and the VMEC chart
-    ! (docs/stability.md, stage S3).
+    ! (docs/stability-flux-coordinates.md, stage S3).
     !   count      1 + floor(nfp/2) families (Schwab 1993, Sec. III; Fu et
     !              al. 2000, Sec. II; Redi et al. 2000, p. 2510)
     !   harmonics  the resonant windows of one family, and their acceptance

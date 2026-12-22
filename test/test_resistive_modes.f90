@@ -1,5 +1,5 @@
 program test_resistive_modes
-    ! Resistive modes of cylinders (docs/stability.md, resistive modes), B, rho
+    ! Resistive modes of cylinders (docs/stability-flux-coordinates.md, resistive modes), B, rho
     ! and the radius of order one, mu0 = 1:
     !   waves    damped torsional Alfven waves of a uniform field, exact
     !   viscous  damped sound waves across the field and shear flow, exact

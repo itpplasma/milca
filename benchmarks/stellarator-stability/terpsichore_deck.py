@@ -9,7 +9,7 @@ smooths the parallel current at the rational surfaces. The value 4e-2 of the
 QAS3 deck lowers the growth of a resonant interchange by about 30 %.
 
 TERPSICHORE prints omega^2 mu0 rho/B^2 in 1/m^2. Multiplied by (R0^2/F)^2, F the
-edge poloidal-current function in T m, it is Lambda of docs/stability.md (S3.6). The stability table holds, for every
+edge poloidal-current function in T m, it is Lambda of docs/stability-flux-coordinates.md (S3.6). The stability table holds, for every
 toroidal number n of the family (n = +-n0 mod nfp, |n| <= nmax over the full
 torus), the poloidal numbers 0..mmax.
 

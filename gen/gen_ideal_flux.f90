@@ -1,5 +1,5 @@
 program gen_ideal_flux
-    ! Pointwise flux-coordinate maps for global stability (docs/stability.md,
+    ! Pointwise flux-coordinate maps for global stability (docs/stability-flux-coordinates.md,
     ! P1e.3). Chart x(rho, theta, zeta) in Cartesian components with first and
     ! second derivatives; field B = grad psi x grad(theta + lambda)
     ! + iota grad zeta x grad psi, psi(rho) the toroidal flux per radian.
@@ -127,7 +127,7 @@ program gen_ideal_flux
     call emit_straight_angle()
     call emit_angle_change()
     ! Covariant B_theta, B_zeta and sqrt(g), the data of the Boozer and
-    ! Hamada angle changes (docs/stability.md, (S3.15)-(S3.20)).
+    ! Hamada angle changes (docs/stability-flux-coordinates.md, (S3.15)-(S3.20)).
     call writer%emit('flux_covariant', [inames(1:9), inames(28:28), inames(30:30), &
         inames(33:34)], [character(8) :: 'jac', 'bt', 'bz'], [jac, &
         b(1)*xu(1, 2) + b(2)*xu(2, 2) + b(3)*xu(3, 2), &

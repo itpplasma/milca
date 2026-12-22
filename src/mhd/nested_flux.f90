@@ -1,7 +1,7 @@
 module milca_nested_flux
     ! The sheared exact equilibria of milca_nested_oracles (Landreman, Issan
     ! et al.) as flux-coordinate equilibria for milca_ideal_flux and the
-    ! local criteria (docs/stability.md). Chart (rho, theta, zeta) is the
+    ! local criteria (docs/stability-flux-coordinates.md). Chart (rho, theta, zeta) is the
     ! oracle's surface map with rho scaled to 1 on the boundary psi = delta and
     ! zeta its toroidal parameter t; B, grad B and p are the exact fields. The
     ! toroidal flux per radian psi(rho), iota and the stream-function jets

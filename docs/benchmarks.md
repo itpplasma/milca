@@ -99,7 +99,7 @@ magnitude.
 The exact references are stationary points, not necessarily energy minima. On the integer family
 (ι=2=nfp) and on the sheared family (eps=1.2, delta=0.14) the discrete Hessian near the exact
 state becomes indefinite under refinement. The sheared case is a Mercier-unstable exact
-equilibrium ([stability.md](stability.md#landremans-sheared-exact-equilibrium)). An energy minimiser need not recover an unstable
+equilibrium ([stability.md](stability-benchmarks.md#landremans-sheared-exact-equilibrium)). An energy minimiser need not recover an unstable
 stationary point, while a force-residual root finder may, so their pressure and label errors are
 not a convergence oracle for an energy minimiser beyond b=12
 ([comparison notes](../benchmarks/nested/README.md)).

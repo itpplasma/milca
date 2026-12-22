@@ -1,5 +1,5 @@
 program test_ideal_cylinder
-    ! Rungs R1 and R2 of docs/stability.md (P1e.2) for the radial hybrid space.
+    ! Rungs R1 and R2 of docs/stability-flux-coordinates.md (P1e.2) for the radial hybrid space.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use fortsparse, only: csc_z_t, fortsparse_status_t, FORTSPARSE_OK, &
         FORTSPARSE_INERTIA_RELIABLE
