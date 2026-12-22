@@ -13,6 +13,7 @@ brackets are the [sources](stability.md#sources), (S3.n) are equations of the so
 | [precise QA, ideal](#precise-quasi-axisymmetry) | TERPSICHORE | 0.1 % (n odd), 7 % (n even, reaches the axis) |
 | [W7-A](#w7-a-tearing-and-ballooning-modes) | CASTOR3D, NIMSTELL, JOREK | tearing 0.5 %, ballooning 1 % of NIMSTELL |
 | [quasi-helical](#quasi-helical-interchange-4-4) | CASTOR3D | within 6 % |
+| [local ballooning](#local-ballooning-limit) | COBRAVMEC | within 0.7 % on LHD, W7-X, W7-A and precise QA |
 | [precise QA, resistive](#quasi-axisymmetric-resistive-modes) | M3D-C1 | open: n = 4 within 11 %, n >= 6 up to a factor of 2 apart |
 
 ## Reproduced benchmarks
@@ -410,6 +411,40 @@ where the rate no longer depends on eta.
 With adiabatic index 0 the same states have many (4, 4) modes near the axis, whose
 eigenvalues depend on s_c. TERPSICHORE's lowest one, on |n| <= 8, lies among
 them. This limit is not compared.
+
+## Local ballooning limit
+
+COBRAVMEC (STELLOPT `7db5c70d`) and MILCA read the same VMEC++ file and use the
+same 16 field lines per surface, zeta_0 = 0 and lines through ten helical wells.
+Listed is mu_0 rho gamma^2 (S3.31) in T^2/m^2, positive when unstable:
+
+| Equilibrium | s | COBRAVMEC | MILCA | Difference |
+|---|---|---|---|---|
+| LHD, 3.86 % central beta | 0.1 | -3.301e-3 | -3.277e-3 | -0.7 % |
+| | 0.5 | -3.022e-3 | -3.017e-3 | -0.2 % |
+| | 0.9 | -1.4037e-2 | -1.4035e-2 | -0.02 % |
+| W7-X variant, 1 % beta | 0.1 | -1.522e-5 | -1.520e-5 | -0.1 % |
+| | 0.5 | -1.814e-5 | -1.810e-5 | -0.2 % |
+| | 0.9 | -6.150e-5 | -6.139e-5 | -0.2 % |
+| W7-A, 10 kPa | 0.1 | -7.834e-2 | -7.814e-2 | -0.3 % |
+| | 0.5 | -6.786e-2 | -6.786e-2 | -0.01 % |
+| | 0.9 | 3.564e-2 | 3.567e-2 | 0.1 % |
+| precise QA, 1 % beta | 0.1 | 2.799e-3 | 2.801e-3 | 0.1 % |
+| | 0.5 | 1.3640e-2 | 1.3641e-2 | 0.01 % |
+| | 0.9 | 2.1837e-2 | 2.1839e-2 | 0.01 % |
+
+- Precise QA at 1 % beta is unstable to ideal modes of high n on all five surfaces
+  compared.
+- The two forms of D show the force error of the equilibrium. They differ by at most 0.1 % for
+  precise QA at 1 % beta and by 20 to 34 % at 4 %, where COBRAVMEC lies between them.
+- On the W7-X example of VMEC++ (4 % beta, 99 surfaces) MILCA deviates from COBRAVMEC by
+  0.3 to 1.7 % for s <= 0.5, 16 % at s = 0.75 and -13 % at s = 0.9. The two forms of D
+  enclose the COBRAVMEC value at both outer surfaces.
+- The quasi-helical equilibrium at 2.5 % beta is not converged at s = 0.5: gamma^2
+  ranges from 1.04e-2 to 1.56e-2 between 101 and 601 VMEC++ surfaces and 10 to 14
+  poloidal harmonics. The codes agree within 3 % on each file.
+
+`benchmarks/stellarator-stability/cobra_compare.py` runs the comparison.
 
 ## Quasi-axisymmetric resistive modes
 
