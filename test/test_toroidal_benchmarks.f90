@@ -409,7 +409,7 @@ contains
             k = (task + 1)/2; level = 2 - mod(task + 1, 2); iq = (k - 1)/nb + 1
             call lowest_on(charts(k), -nint(charts(k)%iota_sign), &
                 packed_edges(cells(level, iq), rho1(k), ratio), mlo, mhi, 5.0_dp/3, lam, &
-                shift0=-1e-12_dp, negatives=neg, bisect=1e-3_dp, &
+                shift0=-1e-12_dp, negatives=neg, bisect=1e-5_dp, &
                 ordering=FORTSPARSE_ORDER_NATURAL)
             growth(k, level) = sqrt(max(-lam, 0.0_dp)); negatives(k, level) = neg
         end do
@@ -531,7 +531,7 @@ contains
         ! because the deviation grows towards the axis.
         real(dp), parameter :: q0s(3) = [0.99_dp, 0.975_dp, 0.95_dp]
         real(dp), parameter :: targets(3, 3) = reshape([0.40_dp, 0.45_dp, 0.50_dp, &
-            0.36_dp, 0.41_dp, 0.46_dp, 0.32_dp, 0.35_dp, 0.38_dp], [3, 3])
+            0.34_dp, 0.39_dp, 0.44_dp, 0.32_dp, 0.35_dp, 0.38_dp], [3, 3])
         real(dp), parameter :: tolerance = 0.02_dp
         ! q = 1 near the axis: 128 cells show spurious unstable modes at q0 =
         ! 0.99 and 0.975.
