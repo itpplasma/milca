@@ -1172,6 +1172,145 @@ below -1e-6.
 On 99 surfaces the vacuum field has 60 spurious eigenvalues below -1e-6 in the
 odd family (lowest -3.1e-4). They are gone on 301.
 
+### Resistive modes
+
+The perturbed field is the ideal one plus the curl of a vector potential a, and
+Ohm's law with resistivity eta sets the growth of a,
+
+\[
+\mathbf B_1 = \mathbf Q(\boldsymbol\xi) + \mathbf b,\qquad
+\mathbf Q(\boldsymbol\xi) = \nabla\times(\boldsymbol\xi\times\mathbf B),\qquad
+\mathbf b = \nabla\times\mathbf a, \tag{S3.26}
+\]
+\[
+\gamma\,\mathbf B_1 = \nabla\times(\gamma\boldsymbol\xi\times\mathbf B)
+- \nabla\times\frac{\eta}{\mu_0}\nabla\times\mathbf B_1
+\ \Rightarrow\
+\gamma\,\mathbf a = -\frac{\eta}{\mu_0}\nabla\times\mathbf B_1. \tag{S3.27}
+\]
+
+(S3.27) fixes the gauge of a. With the ideal bilinear form
+W(xi', xi) = 2 delta W, a test displacement xi' and a test potential a' that has no
+tangential component on the wall,
+
+\[
+\gamma^2\!\int\!\rho\,\boldsymbol\xi'\!\cdot\boldsymbol\xi\,dV + W(\boldsymbol\xi',\boldsymbol\xi)
++ \int\!\Big[\frac{\mathbf Q(\boldsymbol\xi')\cdot\mathbf b}{\mu_0}
+- \boldsymbol\xi'\!\cdot(\mathbf J\times\mathbf b)\Big]dV = 0, \tag{S3.28}
+\]
+\[
+\gamma\int\!\frac{\mathbf a'\!\cdot\mathbf a}{\eta}\,dV
++ \int\!\frac{(\nabla\times\mathbf a')\cdot(\mathbf Q(\boldsymbol\xi) + \mathbf b)}{\mu_0}\,dV = 0.
+\tag{S3.29}
+\]
+
+(S3.28) is the momentum balance times xi', integrated by parts. (S3.29) is
+(S3.27) times a'/eta. The resistivity is uniform and there is no viscosity. For eta = 0 the ideal problem of the
+sections above is solved, without a.
+
+**Discretisation.** The unknowns are the covariant components a_rho, one spline
+degree lower than a_theta and a_zeta, in the Fourier set of xi. a_theta and
+a_zeta vanish at the wall and at the rigid core. The leaves `flux_potential`
+and `flux_coupling` of `gen/gen_ideal_flux.f90` emit the curl and the coupling
+terms. With M the inertia of xi and N the mass of a in (S3.29),
+
+\[
+(K + \gamma N + \gamma^2M)\,x = 0,\qquad x = (\boldsymbol\xi, \mathbf a). \tag{S3.30}
+\]
+
+**Search.** `resistive_modes` (`milca_resistive_families`) returns the growth
+rates nearest to a given shift sigma. It factorises K + sigma N + sigma^2 M
+once and finds the largest 1/(gamma - sigma) of the first-order form in
+(x, gamma xi) by Krylov-Schur iteration. K is not Hermitian, so gamma may be
+complex, and no count of unstable modes exists. A shift above the fastest
+growth rate returns the fastest modes first.
+
+**Resolution.** A tearing mode needs radial cells packed around m iota + n = 0
+over the layer width, which scales as eta^(2/5), and cells graded toward the
+core.
+
+| Test | Reference |
+|---|---|
+| `resistive_modes_waves` | damped torsional Alfven waves of a uniform field, gamma^2 + eta (k^2 + k_z^2) gamma + k_z^2 v_A^2 = 0 with J_0(k a) = 0, to 1e-7 |
+| `resistive_modes_ideal` | internal kink of a screw pinch: the distance to the ideal growth rate is proportional to eta, 1.8e-6 at eta = 1e-6 |
+| `resistive_modes_tearing` | m = 1 tearing mode of a force-free cylinder with analytic Delta': growth rate of the layer dispersion relation to 3.5 %, 1.4 % and 0.6 % at eta = 1e-5, 1e-6 and 1e-7 |
+| `resistive_modes_chart` | the tearing mode in a helically twisted angle with two field periods: the same growth rate, to 1.7e-5 |
+
+### W7-A tearing and ballooning modes
+
+**Case.** Patil et al. [56], Sec. IV A and IV B: boundary, toroidal flux and
+current profile of the VMEC input in the JOREK documentation, VMEC++ with 199
+surfaces (`w7a_vmecpp.py`). R_0 = 1.99 m, B_0 = 2.372 T, protons at
+2e20 m^-3, so v_A/R_0 = 1.8386e6 s^-1. iota = 1/2 lies at s = 0.588. gamma = 5/3,
+uniform resistivity, fixed ideal wall. CASTOR3D solves the same full-MHD
+eigenvalue problem, JOREK a reduced model. The published rates are read from the
+figures of [56], with an uncertainty of about 0.5 %.
+
+**Tearing mode (2, -1),** p = p_a (1 - 0.99 s), growth rates in s^-1:
+
+| p_a (Pa) | eta (Ohm m) | MILCA | CASTOR3D | JOREK [56] |
+|---|---|---|---|---|
+| 1 | 1.938e-7 | 3.70e3 | 3.71e3 | 3.3e3 |
+| 1 | 1.938e-6 | 1.076e4 | 1.075e4 | 1.05e4 |
+| 1 | 1.938e-5 | 1.617e4 | 1.625e4 | |
+| 10 | 1.938e-6 | 1.047e4 | 1.047e4 | 1.025e4 |
+| 100 | 1.938e-6 | 8.20e3 | 8.22e3 | 7.42e3 |
+
+MILCA has 63 harmonics (n = -1, -6, 4, -11, 9), 64 cells packed around iota = 1/2
+and a rigid core at s_c = 0.003. 32 cells, s_c = 0.001 and 139 harmonics change
+the rates by less than 0.5 % at eta >= 1.938e-6. At 1.938e-7 they change by up
+to 1.2 % with 63 harmonics. The 139 harmonics on 32 cells give 3.59e3 there and
+are not resolved radially.
+
+At 100 Pa the rate falls because of compression: gamma = 0 gives 1.06e4.
+
+**Ballooning mode, n = 10,** (p_a, p_b) = (5 kPa, 1 Pa) and (10 kPa, 100 Pa),
+p = p_a - (p_a - p_b) s, growth rates in 1e5 s^-1:
+
+| p_a (kPa) | <beta> (%) | eta (Ohm m) | MILCA | NIMSTELL | CASTOR3D | JOREK [56] |
+|---|---|---|---|---|---|---|
+| 5 | 0.112 | 1.938e-7 | 1.033 | 1.041 | 0.982 | 0.923 |
+| 5 | 0.112 | 5.814e-7 | 1.640 | 1.643 | 1.584 | 1.572 |
+| 10 | 0.227 | 1.938e-7 | 2.055 | 2.072 | 1.973 | 2.007 |
+| 10 | 0.227 | 5.814e-7 | 2.778 | 2.79 | 2.677 | 2.72 |
+
+- MILCA has 97 harmonics up to |n| = 15. The set up to |n| = 20 gives the same
+  four digits, more radial cells change the rates by at most 0.3 %.
+- Modes with n = 15 grow at nearly the same rate, some faster. Patil et al. find
+  the same and follow n = 10.
+- [56] states <beta> = 0.11 % and 0.21 %. The 10 kPa state has 0.227 % here, not
+  explained.
+
+### Quasi-helical interchange (4, 4)
+
+**Case.** Patil et al. [56], Sec. IV D: boundary of the quasi-helical configuration
+of Landreman, Buller and Drevlak [57] with aspect ratio 6.5, |iota| with its
+minimum iota_0 at s = 0.49, density 2.2e20 (1 - 0.909 s^5) m^-3, VMEC++ with 301
+surfaces (`qh_vmecpp.py`). R_0 = 11.08 m, v_A/R_0 = 9.90e5 s^-1 at 2.5 % and
+1.002e6 s^-1 at 5 %. gamma = 5/3, no resistivity. [56] uses eta = 1.847e-8 Ohm m,
+where the rate no longer depends on eta.
+
+| iota_0 | <beta> (%) | MILCA, two parities (s^-1) | CASTOR3D (s^-1) |
+|---|---|---|---|
+| 1.02 | 2.5 | 6.28e4, 6.02e4 | 6.2e4 |
+| 1.03 | 2.5 | 4.72e4, 4.32e4 | 4.5e4 |
+| 1.02 | 5 | 1.067e5, 1.032e5 | 1.10e5 |
+| 1.03 | 5 | 0.986e5, 0.953e5 | 1.005e5 |
+
+- MILCA lies within 5 % of CASTOR3D at 2.5 % beta, one parity above and one below,
+  and 2 to 6 % below at 5 %.
+- The family n_0 = 0 holds both stellarator-symmetric parities (S3.2). [56] does
+  not state the parity of its mode.
+- MILCA has 247 harmonics (n = -24 to 24), 32 cells and s_c = 0.01. s_c from 0.003
+  to 0.02 changes the rates by up to 5 %, because the mode extends to the axis.
+- At iota_0 = 1.03 and 2.5 % the rate changes by 8 % for a change of iota_0 by
+  0.002.
+- Modes near (15, 16) and (19, 20) grow at similar rates in MILCA.
+
+At gamma = 0 the same states have many (4, 4) modes near the axis, whose
+eigenvalues depend on s_c. TERPSICHORE's lowest one, on |n| <= 8, lies among
+them. This limit is not compared.
+
 ### Stability of equilibria with islands
 
 An equilibrium with islands is a root of a closure residual R(u; c) = 0 of
@@ -1471,6 +1610,9 @@ and background distribution \(f_0\):
     doi:10.1063/5.0087104, arXiv:2201.12033.
 55. M. Landreman and E. Paul, Phys. Rev. Lett. 128, 035001 (2022),
     doi:10.1103/PhysRevLett.128.035001, arXiv:2108.03711.
+56. S. Patil et al., Phys. Plasmas 33, 113901 (2026), doi:10.1063/5.0351043.
+57. M. Landreman, S. Buller and M. Drevlak, Phys. Plasmas 29, 082501 (2022),
+    doi:10.1063/5.0098166.
 
 Open-source comparators, studied and run, no code taken from them. Each
 comparison records the revision it ran.

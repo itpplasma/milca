@@ -19,6 +19,8 @@ import urllib.request
 import numpy as np
 import vmecpp
 
+import vmecpp_ladder
+
 COMMIT = "df1865c"
 URL = "https://raw.githubusercontent.com/iterorganization/JOREK/%s/docs/howto/stellarator_setup.md" % COMMIT
 
@@ -38,12 +40,8 @@ def solve(pa, pb, ns):
     inp = deck()
     # default angle grid for the harmonics of the deck and a larger step
     inp.ntheta, inp.nzeta, inp.delt = 0, 0, 0.7
-    ladder = [k for k in (25, 51, 99, 199) if k < ns] + [ns]
-    inp.ns_array = np.array(ladder)
-    inp.ftol_array = np.array([1e-12] * (len(ladder) - 1) + [1e-14])
-    inp.niter_array = np.array([20000] * (len(ladder) - 1) + [60000])
     inp.am, inp.pres_scale = np.array([1.0, pb / pa - 1.0]), pa
-    return vmecpp.run(inp, verbose=False).wout
+    return vmecpp_ladder.run(inp, ns)
 
 
 def main():

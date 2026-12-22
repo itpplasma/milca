@@ -24,6 +24,8 @@ import numpy as np
 import vmecpp
 from numpy.polynomial import polynomial as P
 
+import vmecpp_ladder
+
 NAME = "input.20220218-01-021_QH_A6.5_n0_2.2_T0_10_highResVmecForBestFrom020"
 PATH = "benchmarks/stellarator-stability/qh/" + NAME
 URL = "https://raw.githubusercontent.com/itpplasma/milca-benchmark-data/main/" + PATH
@@ -52,12 +54,8 @@ def solve(path, iota0, beta, ns):
     inp.ai = -P.polyadd([iota0], shear)
 
     def run(t0, surfaces):
-        ladder = [k for k in (25, 51, 99, 199) if k < surfaces] + [surfaces]
         inp.pres_scale = t0
-        inp.ns_array = np.array(ladder)
-        inp.ftol_array = np.array([1e-12] * (len(ladder) - 1) + [1e-14])
-        inp.niter_array = np.array([20000] * (len(ladder) - 1) + [60000])
-        return vmecpp.run(inp, verbose=False).wout
+        return vmecpp_ladder.run(inp, surfaces)
 
     # T0 from 51 surfaces, where beta agrees with the final grid to 1e-3.
     t0 = 4.0 * beta

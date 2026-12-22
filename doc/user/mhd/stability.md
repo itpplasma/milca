@@ -1,5 +1,5 @@
 ---
-title: Linear ideal stability
+title: Linear stability
 ---
 
 For a displacement \(\xi\,e^{i\omega t}\) of a static equilibrium, ideal MHD
@@ -54,147 +54,143 @@ The boundary is fixed. DCON is not compared.
 
 ## Stellarators
 
-Input is a VMEC `wout` file, for example from VMEC++. The driver is the test
-program `test_stellarator_benchmarks`. An application does not exist yet.
+Input is a VMEC `wout` file, for example from VMEC++. The solver is the test
+program `test_stellarator_benchmarks`. An application does not exist yet. The two
+examples below need [uv](https://docs.astral.sh/uv/) and download their input.
+
+### Ideal mode of a quasi-axisymmetric stellarator
 
 ```sh
 B=benchmarks/stellarator-stability
-LHD_NS=301 python3 $B/lhd_vmecpp.py "$vmec" II 3.86 out
-build/test_stellarator_benchmarks field   out/wout_lhd_II_3.86.nc
-build/test_stellarator_benchmarks mercier out/wout_lhd_II_3.86.nc
-build/test_stellarator_benchmarks family  out/wout_lhd_II_3.86.nc \
-    gam=0 "rows=2,0,15,-8,0,9,12,2,11" delta=1.5e-5 cells=48 \
-    "chart='boozer'" aligned=T bm=36 bk=8 bnt=120 bnz=40 ntheta=96 nzeta=24
+QA_NS=99 uv run --no-project --python 3.12 --with vmecpp \
+    python $B/qa_vmecpp.py 1 out
+build/test_stellarator_benchmarks family out/wout_qa_1.nc \
+    "chart='boozer'" aligned=T r0=1 gam=0 delta=1e-4 core=0.03 cells=24 \
+    "rows=-5,4,20,-3,0,14,-7,8,24" bm=24 bk=8 bnt=96 bnz=64 ntheta=64 nzeta=24
 ```
 
-`$vmec` is the `vmec_standalone` program of VMEC++. Settings of `family`:
+Each step takes less than a minute on a current laptop. The equilibrium has
+1 % average beta. The result is
+
+```text
+family: n0  2, eigenvalues below -delta   29
+family: lowest Lambda -9.0698E-03, dominant (m, n)  12  -5, share 0.887, resonant rho 0.5273
+```
+
+29 eigenvalues lie below `-delta`, and the fastest mode has
+\(\Lambda=-9.07\times10^{-3}\), mainly the harmonic \(m=12\), \(n=-5\) next to the
+surface \(\rho=0.527\), where \(m\iota+n=0\). \(\rho\) is the square root of the
+normalised toroidal flux.
+
+### Tearing mode of W7-A
+
+```sh
+W7A_NS=99 uv run --no-project --python 3.12 --with vmecpp \
+    python $B/w7a_vmecpp.py 1 0.01 out
+build/test_stellarator_benchmarks family out/wout_w7a_1.nc \
+    "chart='boozer'" aligned=T r0=1.99 gam=1.6666667 eta=2.12e-7 growth=6e-3 \
+    "rows=-1,-1,5,-6,-1,6,4,-4,3" core=0.003 cells=32 axis=1 \
+    pack=60 pack_w=0.02 pack_iota=0.5 bm=24 bk=8 bnt=96 bnz=48 ntheta=32 nzeta=16
+```
+
+The result is
+
+```text
+family: Gamma  5.95008E-03 -2.60171E-12, residual 3.0E-07, dominant (m, n)   2  -1, share 1.000, resonant rho 0.7668
+```
+
+`Gamma` is the growth rate in units of \(v_A/R_0\), real and imaginary part. With
+the Alfvén speed \(v_A=B_0/\sqrt{\mu_0\rho}=3.66\times10^6\) m/s it is
+\(1.09\times10^4\) 1/s. CASTOR3D gives \(1.075\times10^4\) 1/s, and MILCA reaches
+\(1.076\times10^4\) 1/s on a finer grid.
+
+### Units and settings
+
+\(B_0=|F|/R_0\) with the edge poloidal-current function F, \(R_0\) = `r0`, and
+\(\rho\) the mass density on the axis. Then
+
+$$
+\Lambda=\frac{\omega^2R_0^2}{v_A^2},\qquad
+\Gamma=\frac{\gamma_gR_0}{v_A},\qquad
+\texttt{eta}=\frac{\eta}{\mu_0v_AR_0}, \tag{3}
+$$
+
+for an ideal eigenvalue, a growth rate \(\gamma_g\) in 1/s and a resistivity
+\(\eta\) in Ωm. An unstable ideal mode has \(\Gamma=\sqrt{-\Lambda}\).
 
 | Setting | Meaning |
 |---|---|
+| `r0` | reference radius \(R_0\) in m, default 3.9 |
+| `gam` | adiabatic index |
+| `density` | mass density over its axis value as polynomial coefficients in the normalised toroidal flux s |
 | `rows` | triples n, lowest m, highest m of the Fourier set |
 | `n0` | n of the family, which couples n and n plus multiples of the field periods, if `rows` is absent |
-| `gam` | adiabatic index |
-| `delta` | threshold: eigenvalues below `-delta` are counted, default 1e-4 |
-| `cells`, `core` | radial elements, radius inside which the displacement is zero |
-| `chart` | poloidal angle: default VMEC, or `'boozer'` |
-| `aligned` | `T`: unknowns \(B^2\sqrt g\,\xi^\rho\), \(\mu\), \(\eta\) of equation (3) instead of the densities \(\sqrt g\,\xi^i\), needs `'boozer'` |
-| `r0` | reference radius \(R_0\) in m, default 3.9 |
-| `bm`, `bk` | highest m, highest n per field period of the Boozer transform |
-| `bnt`, `bnz`, `ntheta`, `nzeta` | angle points per field period of the transform and of the energy integral |
-| `expect_below` | fails unless this many eigenvalues lie below `-delta` |
-| `expect_lambda`, `tol` | fails unless the lowest \(\Lambda\) has this value within the relative tolerance |
+| `eta` | resistivity. 0, the default, solves the ideal problem |
+| `growth`, `nmodes` | resistive: returns the `nmodes` growth rates nearest to `growth` |
+| `target`, `nmodes` | ideal: returns the `nmodes` eigenvalues \(\Lambda\) nearest to `target` |
+| `delta` | ideal, without `target`: counts the eigenvalues below `-delta` and returns the lowest |
+| `cells`, `core` | radial cells, s inside which the displacement is zero |
+| `axis` | grades the cells toward the axis, 0 to 2 |
+| `pack`, `pack_w`, `pack_iota` | packs cells within `pack_w` in s around the surface with this rotational transform |
+| `chart`, `aligned` | angles and unknowns, see below |
+| `bm`, `bk`, `bnt`, `bnz` | highest m, highest n per field period and angle points of the Boozer transform |
+| `ntheta`, `nzeta` | angle points per field period of the energy integral |
 
-It prints the number of eigenvalues below the threshold and the lowest
-eigenvalue with its dominant harmonic. The
-[benchmark directory](https://github.com/itpplasma/milca/tree/main/benchmarks/stellarator-stability)
-also writes the TERPSICHORE input for the same equilibrium and Fourier set.
+### Choices that decide the result
 
-### Aligned unknowns
+- **Unknowns.** Use `"chart='boozer'" aligned=T`. A mode localised at a rational
+  surface has a normal displacement that is constant along the field. In Boozer
+  angles that is one harmonic of \(B^2\sqrt g\,\xi^\rho\), the unknown of
+  `aligned=T`, but many harmonics of the default unknown \(\sqrt g\,\xi^\rho\). With
+  36 harmonics the default misses the LHD instability
+  ([derivation](https://github.com/itpplasma/milca/blob/main/docs/stability.md#unknowns-aligned-with-the-field)).
+- **Equilibrium.** Use at least 301 VMEC surfaces for results. With 99 the vacuum
+  field of a quasi-axisymmetric stellarator shows spurious unstable modes.
+- **Core.** Vary `core`. Modes that reach the axis are stabilised by it, and below
+  0.01 the ideal problem picks up spurious modes from the current that VMEC
+  states carry near the axis.
+- **Range of n.** Pressure-driven modes often grow faster at shorter wavelength.
+  Compare codes on the same Fourier set or follow one mode with `target`.
+- **Resistive layer.** Pack at least ten cells into the layer. Its width scales as
+  \(\eta^{2/5}\) for a tearing mode.
 
-A pressure-driven mode localised at a rational surface has a normal displacement
-that is constant along the field. In Boozer angles
-\(\sqrt g\propto1/B^2\), so that displacement is one harmonic of
+### Comparison with other codes
 
-$$
-B^2\sqrt g\,\xi^\rho,\qquad
-\xi=\mu B+\eta\,\frac{B\times\nabla\rho}{B^2}+\dots, \tag{3}
-$$
+Growth rates in 1/s of the cases of Patil et al. (2026), equilibria rebuilt from
+public input:
 
-but many harmonics of the density \(\sqrt g\,\xi^\rho\). A truncated set of
-densities bends the field and hides the instability. For LHD the spurious
-bending is \(k^2_{\min}=0.22\) with 36 harmonics, against
-\(|\Lambda|=1.8\times10^{-3}\) of the mode. Use `aligned=T` with
-`chart='boozer'` for pressure-driven modes.
+| Mode | Case | MILCA | CASTOR3D | NIMSTELL | JOREK |
+|---|---|---|---|---|---|
+| W7-A tearing (2, -1) | \(\eta=1.938\times10^{-7}\) Ωm | 3.70e3 | 3.71e3 | 3.62e3 | 3.3e3 |
+| | \(1.938\times10^{-6}\) Ωm | 1.076e4 | 1.075e4 | | 1.05e4 |
+| | \(1.938\times10^{-5}\) Ωm | 1.617e4 | 1.625e4 | | |
+| W7-A ballooning, n = 10 | 0.11 % beta, \(5.8\times10^{-7}\) Ωm | 1.640e5 | 1.584e5 | 1.643e5 | 1.572e5 |
+| | 0.21 % beta, \(5.8\times10^{-7}\) Ωm | 2.778e5 | 2.677e5 | 2.79e5 | 2.72e5 |
+| quasi-helical (4, 4), ideal | 2.5 % beta, \(\iota_0=1.03\) | 4.32e4, 4.72e4 | 4.5e4 | | |
+| | 5 % beta, \(\iota_0=1.03\) | 0.953e5, 0.986e5 | 1.005e5 | | |
 
-### LHD, n = 2 family
+The published values are read from figures. JOREK solves reduced MHD, the other codes
+full MHD. The quasi-helical mode has two parities, and MILCA gives both.
 
-Fixed boundary of Nakamura et al. (1995), zero net current, VMEC++ with 301
-surfaces, incompressible limit \(\gamma=0\), Boozer angles and the same 36
-harmonics in both codes. \(\beta_0\) is the central beta and
-\(\Lambda=\omega^2\mu_0\rho R_0^2/B_0^2\). The dominant harmonic is
-\(m=3\), \(n=2\) throughout.
+Lowest ideal eigenvalue \(\Lambda\), incompressible, same equilibrium and Fourier
+set in both codes:
 
-| \(\beta_0\) | MILCA | TERPSICHORE, same problem | TERPSICHORE, settings of the paper | published |
-|---|---|---|---|---|
-| 0 | stable | stable | stable | |
-| 2.97 % | -5.96e-4 | -6.11e-4 | -3.54e-4 | -4.30e-4 |
-| 3.86 % | -1.764e-3 | -1.777e-3 | -1.30e-3 | -1.39e-3 |
-| 4.72 % | -2.441e-3 | -2.432e-3 | -2.21e-3 | -2.19e-3 |
-| 5.55 % | -2.204e-3 | -2.161e-3 | -2.58e-3 | -2.44e-3 |
-
-- The codes agree within 2.4 %. MILCA's value at 3.86 % changes by 3e-4 of
-  itself from 48 to 96 radial cells.
-- The paper uses a reduced kinetic energy. The run with its settings also
-  smooths the parallel current at rational surfaces (DELTAJP = 4e-2), which
-  lowers \(|\Lambda|\) at 3.86 % by 26 %.
-- TERPSICHORE prints \(\Lambda B_0^2/R_0^2\) in 1/m², here \(\Lambda/14.8\).
-- The equilibria violate the Mercier criterion, so further unstable modes appear
-  with more harmonics. The table follows one mode on one set.
-
-### W7-X low-iota high-mirror variant, N = 2 family
-
-Equilibrium of Nührenberg (1996) at 1 % average beta, 39 harmonics, dominant
-harmonic \(m=3\), \(n=-2\). The mode reaches the axis, where MILCA sets the
-displacement to zero inside the flux label `core`:
-
-| | `core` | \(\Lambda\) |
-|---|---|---|
-| MILCA | 0.03 | -5.03e-4 |
-| MILCA | 0.02 | -6.66e-4 |
-| MILCA | 0.01 | -7.99e-4 |
-| TERPSICHORE | no core | -7.94e-4 |
-
-With 89 harmonics and `core=0.01` MILCA gives -9.92e-4 and TERPSICHORE
--1.051e-3. MILCA's value still grows at 0.01 and is not converged in `core`. Smaller cores
-give spurious modes, because VMEC states carry a wrong current near the axis. The published CAS3D eigenvalue is
-\(-5.3365\times10^{-4}\) for the same harmonic, with 139 harmonics and a
-normalisation that is not established here.
-
-### Precise quasi-axisymmetry
-
-Boundary of Landreman and Paul (2022) at 1 % average beta, pressure linear in
-the flux, zero net current. Modes with odd and even n do not couple.
-
-| n | MILCA | TERPSICHORE | m, n |
+| Case | m, n | MILCA | TERPSICHORE |
 |---|---|---|---|
-| odd | -7.091e-3 | -7.096e-3 | 12, -5 |
-| even | -2.65e-3 (`core=0.01`) | -2.85e-3 | 5, -2 |
+| LHD, central beta 2.97 % | 3, 2 | -5.96e-4 | -6.11e-4 |
+| LHD, 3.86 % | 3, 2 | -1.764e-3 | -1.777e-3 |
+| LHD, 4.72 % | 3, 2 | -2.441e-3 | -2.432e-3 |
+| LHD, 5.55 % | 3, 2 | -2.204e-3 | -2.161e-3 |
+| precise QA, 1 % beta, odd n | 12, -5 | -7.091e-3 | -7.096e-3 |
+| precise QA, 1 % beta, even n | 5, -2 | -2.65e-3 | -2.85e-3 |
+| W7-X high-mirror, 1 % beta | 3, -2 | -7.99e-4 | -7.94e-4 |
 
-Both codes find the vacuum field stable. The table has \(\lvert n\rvert\le5\) and
-\(\gamma=0\). At \(\gamma=5/3\) MILCA gives for even n, with `core=0.01`:
-
-| harmonics | \(\Lambda\) | m, n |
-|---|---|---|
-| \(\lvert n\rvert\le4\), \(m\le14\) | -8.064e-4 | 5, -2 |
-| \(\lvert n\rvert\le4\), \(m\le26\) | -8.064e-4 | 5, -2 |
-| \(\lvert n\rvert\le8\), \(m\le24\) | -7.452e-3 | 19, -8 |
-
-The lowest eigenvalue is converged in m and not in n: the equilibrium violates
-the Mercier criterion, and shorter wavelengths grow faster. Compare codes on the
-same range of n. From 2 % beta neither code has a converged lowest eigenvalue on a
-fixed range.
-
-Use at least 301 VMEC surfaces: with 99 the QA vacuum field shows spurious
-unstable modes.
-
-### Exact sheared 3D equilibrium
-
-Landreman's analytic equilibrium violates the Mercier criterion. MILCA finds
-both mode families unstable, and the spectrum is not converged.
-
-### JOREK and M3D-C1
-
-No stellarator stability comparison with either code exists.
-
-M3D-C1 has a linear mode (`linear = 1`). For a stellarator it reads the VMEC
-file (`igeometry = 1`, `iread_vmec = 1`), needs the real 3D build and advances
-the resistive, viscous equations in time, so one run gives the fastest-growing
-mode of all families. With growth rate \(\gamma_g\) the comparison is
-\(\Lambda=-\gamma_g^2\mu_0\rho R_0^2/B_0^2\) at \(\gamma=5/3\) in the limit of
-vanishing resistivity and viscosity.
-
-Published growth rates of NIMSTELL, JOREK and CASTOR3D exist for the W7-A, QA
-and QH equilibria of Patil et al. (2026).
+The last two modes reach the axis, and their MILCA values are not converged in
+`core`. LHD without pressure and the QA vacuum field are stable in both codes.
+Cases, resolution studies and published values:
+[specification](https://github.com/itpplasma/milca/blob/main/docs/stability.md#lhd-fixed-boundary-benchmark-n--2-family),
+[inputs](https://github.com/itpplasma/milca/tree/main/benchmarks/stellarator-stability),
+[outputs](https://github.com/itpplasma/milca-benchmark-data/tree/main/benchmarks/stellarator-stability).
 
 ## References
 

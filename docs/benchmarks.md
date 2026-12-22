@@ -116,7 +116,7 @@ Non-nested cases are cross-code (X) and named after the physics problem:
 | stochastic_finite_pressure | X | resistive relaxed | MILCA. NTEC, HINT and PIES published results |
 | mrxmhd_island_chaos | X | MRxMHD | MILCA-MRxMHD, SPEC/SPECTRE |
 | free_boundary_3d_nonnested | X | MRxMHD, ideal non-nested/weak | SPECTRE, MILCA |
-| [stellarator_ideal_stability](../benchmarks/stellarator-stability/README.md) | X | linear ideal, on nested VMEC++ states | MILCA, TERPSICHORE |
+| [stellarator_ideal_stability](../benchmarks/stellarator-stability/README.md) | X | linear ideal and resistive, on nested VMEC++ states | MILCA, TERPSICHORE, M3D-C1, JOREK. CASTOR3D and NIMSTELL published results |
 
 Model match of the resistive comparators. The Zhang–Zhu–Hegna code (NTEC) damps p by a
 parallel-only hyperbolic equation with artificial resistivity and flow and has no chi_par/chi_perp
