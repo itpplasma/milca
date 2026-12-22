@@ -49,7 +49,7 @@ model.
 | ideal modes, LHD, n = 2 family | TERPSICHORE on the same equilibria | agree within 2.4 % from 2.97 to 5.55 % central beta |
 | ideal modes, W7-X variant, N = 2 family | TERPSICHORE on the same equilibrium | same mode, the growth depends on MILCA's core radius: -7.99e-4 at 0.01 against -7.94e-4 |
 | the same W7-X variant | published CAS3D eigenvalue with 139 harmonics | same mode, normalisation not established |
-| ideal modes, precise QA at 1 % beta | TERPSICHORE on the same equilibrium | agree to 0.1 % (odd n) and 7 % (even n) |
+| ideal modes, precise QA at 1 % beta | TERPSICHORE on the same equilibrium | agree to 0.1 % (odd n) and 7 % (even n) for \(\lvert n\rvert\le5\) |
 | Alfvén continuum, precise QA and W7-X | ALFVEX, STELLGAP | agree to 2.2e-4 (ALFVEX) and 0.23 % (STELLGAP) |
 | Alfvén gap modes, W7-X | ALFVEX | agree to 1.1e-5 after extrapolation to the plasma edge |
 | resistive, tearing and ballooning modes | none | not started |
