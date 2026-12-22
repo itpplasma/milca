@@ -139,6 +139,7 @@ contains
         point%xuu(:, 2, 1) = point%xuu(:, 1, 2)
         point%xuu(:, 3, 1) = point%xuu(:, 1, 3)
         point%xuu(:, 3, 2) = point%xuu(:, 2, 3)
+        point%x = [sr(1)*cos(zeta), sr(1)*sin(zeta), sz(1)]
         point%psi1 = 2*rho*self%phis
         point%psi2 = 2*self%phis
         call radial_spline(self%state%sf, self%iota, self%iota_m, s, v, d1, d2)

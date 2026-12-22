@@ -10,7 +10,11 @@ program test_ideal_flux
     use milca_ideal_mercier, only: mercier_t, flux_mercier
     use milca_local_ballooning, only: ballooning_t, local_ballooning, &
         resistive_ballooning
-    use ideal_flux_charts, only: cylinder_t, relabeled_t, rippled_t, twisted_t
+    use milca_ideal_cylinder, only: cylinder_space_t, cylinder_space_init, &
+        cylinder_assemble
+    use milca_vacuum_family, only: vacuum_matrix
+    use fortnum_special_bessel, only: bessel_kn
+    use ideal_flux_charts, only: cylinder_t, relabeled_t, rippled_t, twisted_t, torus_t
     use milca_ideal_flux_leaves, only: flux_jets_array
     implicit none
     interface
@@ -43,6 +47,8 @@ program test_ideal_flux
     if (mode == 'all' .or. mode == 'spectrum') call normal_spectrum()
     if (mode == 'all' .or. mode == 'mercier') call mercier_suydam()
     if (mode == 'all' .or. mode == 'ballooning') call local_limit()
+    if (mode == 'all' .or. mode == 'free') call free_edge()
+    if (mode == 'all' .or. mode == 'vacuum') call vacuum()
     if (mode == 'all' .or. mode == 'continuum') call continuum()
     if (mode == 'all' .or. mode == 'aligned') call aligned_basis()
     print '(a)', 'PASS ideal flux ('//trim(mode)//')'
@@ -521,6 +527,102 @@ contains
         call damped_limit()
     end subroutine local_limit
 
+    !> Free edge of the screw pinch with uniform current: with the exact vacuum
+    !> energy of the cylinder, -(1/mu) a F^2 K_m/(k K_m') |xi_r|^2, the flux
+    !> space gives the external kink of the cylinder solver, which is checked
+    !> against theory (ideal_cylinder_free).
+    subroutine free_edge()
+        integer, parameter :: ne = 12, m(3) = [1, 2, 3]
+        ! Without pressure the sound waves have eigenvalue zero.
+        real(dp), parameter :: r0 = 3.0_dp, floor = 1e-6_dp
+        type(flux_space_t) :: space
+        type(cylinder_space_t) :: reference
+        type(csc_z_t) :: k, w
+        type(fortsparse_status_t) :: st
+        complex(dp) :: energy(3, 3)
+        real(dp), allocatable :: lam(:), one(:)
+        real(dp) :: edges(0:ne), x, field, want
+        integer :: h, j, ok, unstable
+        logical :: aligned
+        cyl = cylinder_t(a=1.0_dp, r0=r0, profile=3)
+        edges = [(0.2_dp + 0.8_dp*j/ne, j=0, ne)]; edges(ne) = 1
+        energy = 0; want = 0; unstable = 0
+        x = 1/r0
+        do h = 1, 3
+            ! D^rho = r a R0 xi_r, B_theta = 1 and B_z = sqrt(7) at the edge
+            field = m(h) - sqrt(7.0_dp)/r0
+            energy(h, h) = field**2*bessel_kn(m(h), x)/(x*(bessel_kn(m(h) - 1, x) &
+                + bessel_kn(m(h) + 1, x))/2)/r0*(2*pi)**2
+            call cylinder_space_init(reference, edges, 3, m(h), -1/r0, ok, wall=0.0_dp)
+            call cylinder_assemble(reference, uniform_current, 5.0_dp/3, 1.0_dp, k, w, st)
+            if (ok /= 0 .or. st%code /= FORTSPARSE_OK) error stop 'free edge: cylinder'
+            one = dense_spectrum(k, w)
+            want = min(want, minval(one)); unstable = unstable + count(one < -floor)
+        end do
+        do j = 1, 2
+            aligned = j == 2
+            if (aligned) energy = energy/64  ! B^2 = 8 at the edge
+            call flux_space_init(space, edges, 3, m, [-1, -1, -1], 1, 16, 1, ok, &
+                aligned, vacuum=energy)
+            if (ok /= 0) error stop 'free edge: space'
+            call flux_assemble(space, cyl, 5.0_dp/3, 1.0_dp, k, w, st)
+            if (st%code /= FORTSPARSE_OK) error stop 'free edge: assembly'
+            lam = dense_spectrum(k, w)
+            print '(a,l2,2es18.10,2i4)', 'free edge: aligned, lowest, cylinder, unstable', &
+                aligned, minval(lam), want, count(lam < -floor), unstable
+            if (unstable /= 1 .or. count(lam < -floor) /= unstable) &
+                error stop 'free edge: number of external kinks'
+            if (abs(minval(lam)/want - 1) > 1e-8_dp) &
+                error stop 'free edge differs from the external kink of the cylinder'
+        end do
+    end subroutine free_edge
+
+    pure subroutine uniform_current(r, bt, btp, bz, bzp, p, pp, rho)
+        real(dp), intent(in) :: r
+        real(dp), intent(out) :: bt, btp, bz, bzp, p, pp, rho
+        bt = r; btp = 1; bz = sqrt(9 - 2*r*r); bzp = -2*r/bz; p = 0; pp = 0; rho = 1
+    end subroutine uniform_current
+
+    !> Vacuum energy of a slender torus against the cylinder, of one surface
+    !> cut into 1 and into 3 periods, and its convergence on a twisted surface.
+    subroutine vacuum()
+        type(torus_t) :: torus
+        complex(dp), allocatable :: v(:, :), w(:, :)
+        real(dp) :: skew, err(2), x, want, finer
+        integer :: j, k, ok, nfp
+        integer, parameter :: m(3) = [1, 2, 3], n(3) = [-2, -2, 1]
+        do j = 1, 2
+            nfp = 20*j
+            torus%r0 = nfp; torus%iota = 0.3_dp*nfp
+            ! k a = 1 with n = nfp + 1 and a = 1
+            call vacuum_matrix(torus, nfp, [2], [nfp + 1], 24, 24, 1.0_dp, .false., v, &
+                skew, ok)
+            if (ok /= 0) error stop 'vacuum: slender torus'
+            x = (nfp + 1)/torus%r0
+            want = (2*torus%iota + nfp + 1)**2*bessel_kn(2, x)/(x*(bessel_kn(1, x) &
+                + bessel_kn(3, x))/2)/torus%r0**3*(2*pi)**2/nfp
+            err(j) = abs(real(v(1, 1))/want - 1)
+            print '(a,i4,3es14.6)', 'vacuum: R0/a, torus, cylinder, difference', nfp, &
+                real(v(1, 1)), want, err(j)
+        end do
+        ! toroidal corrections are of second order in a/R0
+        if (err(2) > 5e-3_dp .or. err(2) > err(1)/3) error stop 'vacuum: cylinder limit'
+        torus = torus_t(r0=4.0_dp, iota=0.4_dp, helix=0.3_dp, nper=3)
+        call vacuum_matrix(torus, 3, m, n, 28, 16, 1.0_dp, .true., v, skew, ok)
+        if (ok /= 0) error stop 'vacuum: three periods'
+        call vacuum_matrix(torus, 3, m, n, 40, 24, 1.0_dp, .true., w, finer, ok)
+        if (ok /= 0) error stop 'vacuum: fine grid'
+        print '(a,3es10.2)', 'vacuum: asymmetry on two grids, change', skew, finer, &
+            maxval(abs(v - w))/maxval(abs(w))
+        do k = 1, 3
+            if (.not. real(w(k, k)) > 0) error stop 'vacuum: energy is not positive'
+        end do
+        if (finer > skew/3 .or. finer > 1e-3_dp) error stop 'vacuum: asymmetry'
+        if (maxval(abs(v - w)) > 1e-2_dp*maxval(abs(w))) error stop 'vacuum: convergence'
+        call vacuum_matrix(torus, 3, [1], [3], 28, 16, 1.0_dp, .true., v, skew, ok)
+        if (ok == 0) error stop 'vacuum: family n = 0 accepted'
+    end subroutine vacuum
+
     !> Constant coefficients of the shearless screw pinch: with K = w^2 (1/r^2 +
     !> c^2) and the line bending q^2 = (pi/(2 L))^2 on a line of half length L,
     !>   gamma (gamma + nu K) (gamma + eta K) = 4 c^4 r^2/B^2 (gamma + eta K)
@@ -567,28 +669,37 @@ contains
         type(flux_space_t) :: space
         type(csc_z_t) :: stiffness, mass
         type(fortsparse_status_t) :: status
-        complex(dp), allocatable :: ka(:, :), ma(:, :), work(:)
-        real(dp), allocatable :: rwork(:), edges(:)
-        integer :: ok, j, k, info
+        real(dp), allocatable :: edges(:)
+        integer :: ok, j
         edges = [(real(j, dp)/ne, j = 0, ne)]
         if (present(core)) edges = core + (1 - core)*edges
         call flux_space_init(space, edges, deg, m, n, 1, ntheta, 1, ok, aligned)
         if (ok /= 0) error stop 'space'
         call flux_assemble(space, cyl, gam, 1.0_dp, stiffness, mass, status)
         if (status%code /= FORTSPARSE_OK) error stop 'assembly'
-        allocate(ka(space%ndof, space%ndof), ma(space%ndof, space%ndof))
+        lam = dense_spectrum(stiffness, mass)
+    end subroutine spectrum
+
+    function dense_spectrum(stiffness, mass) result(lam)
+        type(csc_z_t), intent(in) :: stiffness, mass
+        real(dp), allocatable :: lam(:)
+        complex(dp), allocatable :: ka(:, :), ma(:, :), work(:)
+        real(dp), allocatable :: rwork(:)
+        integer :: j, k, nd, info
+        nd = size(stiffness%col_ptr) - 1
+        allocate(ka(nd, nd), ma(nd, nd))
         ka = 0; ma = 0
-        do j = 1, space%ndof
+        do j = 1, nd
             do k = stiffness%col_ptr(j), stiffness%col_ptr(j + 1) - 1
                 ka(stiffness%row_idx(k), j) = stiffness%val(k)
                 ma(mass%row_idx(k), j) = mass%val(k)
             end do
         end do
-        allocate(lam(space%ndof), work(4*space%ndof), rwork(3*space%ndof))
-        call zhegv(1, 'N', 'U', space%ndof, ka, space%ndof, ma, space%ndof, lam, &
+        allocate(lam(nd), work(4*nd), rwork(3*nd))
+        call zhegv(1, 'N', 'U', nd, ka, nd, ma, nd, lam, &
             work, size(work), rwork, info)
         if (info /= 0) error stop 'dense generalized eigensolve'
-    end subroutine spectrum
+    end function dense_spectrum
 
     pure function unit(k) result(e)
         integer, intent(in) :: k

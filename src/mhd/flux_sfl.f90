@@ -255,6 +255,7 @@ contains
         point%xuu(:, 2, 1) = point%xuu(:, 1, 2)
         point%xuu(:, 3, 1) = point%xuu(:, 1, 3)
         point%xuu(:, 3, 2) = point%xuu(:, 2, 3)
+        point%x = e%x
         point%psi1 = e%psi1; point%psi2 = e%psi2
         point%iota = e%iota; point%iota1 = e%iota1
         point%p = e%p; point%pp = e%pp; point%density = e%density

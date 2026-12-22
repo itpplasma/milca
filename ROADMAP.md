@@ -256,7 +256,7 @@ Performance:
 - **Stability of actual stellarators.** Coils, profiles and conductors in, growth rates per mode family out, each with its numerical uncertainty: without a wall (worst case) and with an ideal wall (best case), and with the real wall where these two do not decide. For an ideal static plasma the real passive wall lies between the two. It slows a mode without moving the stability limit. With plasma flow, drifts or a resistive plasma the two are no proven bounds. Whether a device counts as stable is decided without a wall and without stabilizing effects that are unproven in experiment ([safe verdict](docs/stability.md#safe-verdict)). Steps and gates in [realistic stellarators](docs/stability.md#realistic-stellarators), in this order:
   1. B0: magnetic axis without rigid core, automatic convergence, program with input file.
   2. B0a, done: ideal ballooning limit for n → ∞ on stellarator surfaces, within 0.7 % of [COBRAVMEC](docs/stability-benchmarks.md#local-ballooning-limit).
-  3. B1 to B3: 3D vacuum matrix, free plasma edge with a resistivity profile, ideal wall. This gives the best and the worst case.
+  3. B1 to B3: 3D vacuum matrix, free plasma edge, ideal wall. This gives the best and the worst case. [Done](docs/stability-flux-coordinates.md#free-plasma-edge): free edge without a wall for an ideal plasma and n0 ≠ 0. Open: n0 = 0, resistive plasma with a resistivity profile, wall.
   4. B4 and B5: resistive wall, first closed, then with ports and coils.
   5. B6: plasma flow and drifts, for which the two limits are no bounds. Expected behaviour only.
   6. B7: report for precise QA with public coils, then for a device with public data.
