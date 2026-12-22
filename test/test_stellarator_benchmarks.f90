@@ -43,6 +43,10 @@ program test_stellarator_benchmarks
         ntheta = 96, nzeta = 16, expect_below = -1
     real(dp) :: core = 0.03_dp, gam = 5.0_dp/3, delta = 1e-4_dp
     logical :: straight = .false.
+    ! Unknowns (B^2 D^rho, mu, eta) instead of the densities (Boozer angles).
+    logical :: aligned = .false.
+    ! Reference radius of Lambda = lambda r0^2 (the default is that of LHD).
+    real(dp) :: r0 = lhd_r0
     ! Chart of the Fourier set: 'vmec' (with straight: PEST), 'boozer' or
     ! 'hamada' over the VMEC angle, nu on bns surfaces with m <= bm, |n| <=
     ! bk nfp from bnt x bnz points per period. Radial cells packed around
@@ -56,7 +60,7 @@ program test_stellarator_benchmarks
     integer :: rows(3, 8) = 0
     namelist /family/ n0, cells, mpad, ksides, mstep, mabs, ntheta, nzeta, &
         expect_below, core, gam, delta, straight, rows, chart, bns, bm, bk, bnt, &
-        bnz, pack, pack_iota, pack_w
+        bnz, pack, pack_iota, pack_w, aligned, r0
     character(512) :: mode, path
     mode = 'none'
     if (command_argument_count() > 0) call get_command_argument(1, mode)
@@ -247,16 +251,17 @@ contains
         end if
         if (ok /= 0) error stop 'harmonics'
         edges = packed_edges(eq)
-        call flux_space_init(space, edges, 3, m, n, eq%state%nfp, ntheta, nzeta, ok)
+        call flux_space_init(space, edges, 3, m, n, eq%state%nfp, ntheta, nzeta, ok, &
+            aligned)
         if (ok /= 0) error stop 'space'
         print '(a,2f9.4,a,i4,a,i7)', 'family: iota axis, edge', ia, ib, &
             ', harmonics', size(m), ', unknowns', space%ndof
-        call family_lowest(space, ch, gam, 1.0_dp, delta/lhd_r0**2, fam)
+        call family_lowest(space, ch, gam, 1.0_dp, delta/r0**2, fam)
         print '(a,i3,a,i5)', 'family: n0', n0, ', eigenvalues below -delta', fam%below
         if (expect_below >= 0 .and. fam%below /= expect_below) &
             error stop 'unexpected inertia count'
         if (fam%status == 2) print '(a,es12.4)', &
-            'family: lowest Lambda by inertia bisection', fam%lambda*lhd_r0**2
+            'family: lowest Lambda by inertia bisection', fam%lambda*r0**2
         if (fam%status /= 0) then
             ! Lanczos does not converge on a cluster near zero; the inertia
             ! count above still holds.
@@ -267,7 +272,7 @@ contains
         allocate(share(size(m)))
         call family_identify(space, ch, fam, share)
         print '(a,es12.4,a,2i4,a,f6.3,a,f7.4)', 'family: lowest Lambda', &
-            fam%lambda*lhd_r0**2, ', dominant (m, n)', fam%m_dom, fam%n_dom, &
+            fam%lambda*r0**2, ', dominant (m, n)', fam%m_dom, fam%n_dom, &
             ', share', fam%share, ', resonant rho', fam%rho_res
         do h = 1, size(m)
             if (share(h) > 0.05_dp) print '(a,2i4,f8.4)', '  (m, n), share', m(h), &
@@ -281,7 +286,7 @@ contains
             call flux_energy_terms(space, ch, 1.0_dp, 1.0_dp, fam%x, terms, total, ok)
             if (ok == 0) print '(a,es12.4)', &
                 'family: sound term S = int p |div xi|^2 per unit gamma, in Lambda units', &
-                terms(DW_SOUND)*lhd_r0**2
+                terms(DW_SOUND)*r0**2
         end block
     end subroutine family_study
 
