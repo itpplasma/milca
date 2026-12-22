@@ -1,6 +1,6 @@
 # NN1 mapped 3D: precise-QA vacuum benchmark
 
-Program `test/test_nonnested_qa.f90`, data and checks in `benchmarks/nn1_qa/`.
+Program `test/test_nonnested_qa.f90`, data recipe and checks in `benchmarks/nn1_qa/`.
 Solver: [nn1-mapped-3d.md](nn1-mapped-3d.md).
 
 ## Sources

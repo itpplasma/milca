@@ -26,7 +26,8 @@ cmake --preset cpu -DCMAKE_PREFIX_PATH="$FS1/mumps;$E" \
     -DMILCA_FORTSYM_BUILD="$HOME/fortsym-diag/build-ci" \
     -DFETCHCONTENT_SOURCE_DIR_FORTFEM="$F" > cfg.log 2>&1 || exit 3
 cmake --build build --target test_nonnested_qa test_nonnested_mapped -j16 > build.log 2>&1 || exit 4
-Q="./build/test_nonnested_qa benchmarks/nn1_qa"
+ctest --test-dir build -R "^nn1_qa_data$" > qa-data.log 2>&1 || exit 5
+Q="./build/test_nonnested_qa build/nn1_qa"
 M=./build/test_nonnested_mapped
 export MILCA_MAPPED_MIN_ORDER=0
 $Q check > qa-check.log 2>&1; echo "check exit $?" >> qa-check.log

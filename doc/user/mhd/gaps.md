@@ -19,7 +19,8 @@ an unexplained result, *missing* a part that is not built.
 | Grad-Shafranov, response | bug | tests with tolerances at rounding level fail on macOS arm64 ([#544](https://github.com/itpplasma/milca/issues/544)) |
 | multi-region relaxed MHD | open | interfaces must change by less than 1e-6 when the Fourier resolution doubles, which fails for W7-X and is not shown for another case ([#571](https://github.com/itpplasma/milca/issues/571)) |
 | multi-region relaxed MHD | bug | no convergence on SPECTRE's QA test input, and exit status 0 ([#843](https://github.com/itpplasma/milca/issues/843)) |
-| multi-region relaxed MHD | open | inputs of the W7-X and LHD comparisons with SPECTRE are not published |
+| multi-region relaxed MHD | open | the [W7-X vacuum field](https://github.com/itpplasma/milca/tree/main/benchmarks/mrxmhd) differs from Biot-Savart by up to 1.2e-2, the gate is 1e-4 |
+| multi-region relaxed MHD | open | the LHD input is not published, because its field parameters derive from experiment data |
 | multi-region relaxed MHD | missing | free boundary without SPECTRE's vacuum data ([draft #553](https://github.com/itpplasma/milca/pull/553)) |
 
 ## Linear ideal stability
