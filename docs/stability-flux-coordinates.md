@@ -603,7 +603,9 @@ normalised toroidal flux s,
 \]
 
 For the resistivity of Spitzer, eta ~ T^(-3/2) with the electron temperature T, it is
-(T/T_0)^(3/2). The perturbation leaves eta unchanged. In a plasma whose temperature moves
+(T/T_0)^(3/2). The tearing mode (2, -1) of [W7-A](stability-benchmarks.md#w7-a-tearing-and-ballooning-modes)
+at 1 Pa and eta = 1.938e-6 Ohm m grows 5.3 % faster with 1 - 0.9 s and the same resistivity
+at iota = 1/2. The perturbation leaves eta unchanged. In a plasma whose temperature moves
 with the field this omits the term eta_1 J of Ohm's law and with it rippling modes.
 
 **Discretisation.** The unknowns are the covariant components a_rho, one spline
