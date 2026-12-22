@@ -314,7 +314,7 @@ contains
             ! triplet block of element e.
             integer, intent(in) :: e
             integer, intent(inout) :: bad
-            complex(dp) :: fk(4*nf, 4*nf, nd), fm(3, 3, nd), jv(4, nloc), pair_jets(4, 4)
+            complex(dp) :: fk(4*nf, 4*nf, nd), fm(3, 3, nd), jv(4, nloc)
             complex(dp), allocatable :: fd(:, :, :)
             real(dp), allocatable :: wd(:, :, :)
             real(dp) :: wf(4*nf, 4*nf, na), wm(3, 3, na), xq(nq), wq(nq), &
@@ -401,23 +401,33 @@ contains
                     do ii = 1, nloc
                         if (dofs(ii) == 0) cycle
                         dd = pair(harm(ii), harm(jj))
-                        do ib = 1, 4
-                            do ia = 1, 4
-                                pair_jets(ia, ib) = wq(q)*conjg(jv(ia, ii))*jv(ib, jj)
-                            end do
-                        end do
                         row = [(jet(comp(ii), ia), ia = 1, 4)]
                         col = [(jet(comp(jj), ib), ib = 1, 4)]
                         at = base + (jj - 1)*nloc + ii
                         rows(at) = dofs(ii); cols(at) = dofs(jj)
-                        kval(at) = kval(at) + sum(pair_jets*fk(row, col, dd))
-                        if (resistive) dval(at) = dval(at) + sum(pair_jets*fd(row, col, dd))
+                        kval(at) = kval(at) + &
+                            wq(q)*contract(fk(row, col, dd), jv(:, ii), jv(:, jj))
+                        if (resistive) dval(at) = dval(at) + &
+                            wq(q)*contract(fd(row, col, dd), jv(:, ii), jv(:, jj))
                         if (max(comp(ii), comp(jj)) > 3) cycle
-                        mval(at) = mval(at) + pair_jets(1, 1)*fm(comp(ii), comp(jj), dd)
+                        mval(at) = mval(at) + wq(q)*(conjg(jv(1, ii)) &
+                            *fm(comp(ii), comp(jj), dd)*jv(1, jj))
                     end do
                 end do
             end do
         end subroutine element
+
+        pure complex(dp) function contract(form, test, trial)
+            ! test^H form trial, for the jets of two basis functions.
+            complex(dp), intent(in) :: form(4, 4), test(4), trial(4)
+            integer :: i, j
+            contract = 0
+            do j = 1, 4
+                do i = 1, 4
+                    contract = contract + conjg(test(i))*form(i, j)*trial(j)
+                end do
+            end do
+        end function contract
 
         pure integer function jet(c, i)
             ! Position of derivative i of component c among the jets of (D, a).
