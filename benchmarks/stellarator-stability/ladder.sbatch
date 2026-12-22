@@ -12,7 +12,7 @@ set -euo pipefail
 RUN=$PWD
 LIMIT=$((16 * 118 / 10))
 MILCA_REV=${MILCA_REV:?revision of itpplasma/milca}
-TPR_REV=4627e5bc00f8f7bdb40af334e76d09b2561f06c7
+TPR_REV=b2ac0941f8234f5bbd0e10eb312de677ed5d4c3a
 
 # Toolchain: conda-forge compilers, LAPACK and netCDF in the run directory.
 if [ ! -x "$RUN/env/bin/gfortran" ]; then
@@ -50,17 +50,19 @@ for wout in "$RUN"/wout/wout_lhd_II_*.nc; do
     beta=$(basename "$wout" .nc); beta=${beta#wout_lhd_II_}
     for k in 0 1 2; do
         for cells in 48 96 192; do
-            for straight in F T; do
-                echo "MILCA beta $beta set $k cells $cells straight $straight"
+            for aligned in F T; do
+                echo "MILCA beta $beta set $k cells $cells aligned $aligned"
                 "$RUN/mem_guard.sh" "$LIMIT" "$B" family "$wout" gam=0 cells=$cells \
-                    ntheta=128 nzeta=24 straight=$straight "rows=${sets[$k]}" \
+                    "chart='boozer'" bm=36 bk=8 bnt=120 bnz=40 delta=1.5e-5 \
+                    ntheta=128 nzeta=24 aligned=$aligned "rows=${sets[$k]}" \
                     | grep -E "below|lowest|sound" || echo "  failed"
             done
         done
         d=$RUN/tpr/$beta-$k; mkdir -p "$d"
         python "$S/wout_to_terpsichore.py" "$wout" "$d/fort.18"
         for al in -1e-2 -1e-3 -1e-6; do
-            python "$S/terpsichore_deck.py" 10 2 22 23 96 48 $al "${tsets[$k]}" > "$d/deck"
+            WOUT=$wout TPR_MODELK=2 TPR_BOOZER_N=8 \
+                python "$S/terpsichore_deck.py" 10 2 22 23 96 48 $al "${tsets[$k]}" > "$d/deck"
             (cd "$d" && "$RUN/mem_guard.sh" "$LIMIT" "$RUN/terpsichore/srcs/tpr_ap.x" \
                 < deck > out.txt 2>&1) || true
             echo "TERPSICHORE beta $beta set $k AL0 $al" \

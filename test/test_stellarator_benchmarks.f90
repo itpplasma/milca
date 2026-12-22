@@ -45,7 +45,9 @@ program test_stellarator_benchmarks
     logical :: straight = .false.
     ! Unknowns (B^2 D^rho, mu, eta) instead of the densities (Boozer angles).
     logical :: aligned = .false.
-    ! Reference radius of Lambda = lambda r0^2 (the default is that of LHD).
+    ! Expected lowest Lambda with relative tolerance (0: not checked).
+    real(dp) :: expect_lambda = 0, tol = 0.02_dp
+    ! Reference radius of B0 and of Lambda = lambda r0^2 (default LHD).
     real(dp) :: r0 = lhd_r0
     ! Chart of the Fourier set: 'vmec' (with straight: PEST), 'boozer' or
     ! 'hamada' over the VMEC angle, nu on bns surfaces with m <= bm, |n| <=
@@ -60,7 +62,7 @@ program test_stellarator_benchmarks
     integer :: rows(3, 24) = 0
     namelist /family/ n0, cells, mpad, ksides, mstep, mabs, ntheta, nzeta, &
         expect_below, core, gam, delta, straight, rows, chart, bns, bm, bk, bnt, &
-        bnz, pack, pack_iota, pack_w, aligned, r0
+        bnz, pack, pack_iota, pack_w, aligned, r0, expect_lambda, tol
     character(512) :: mode, path
     mode = 'none'
     if (command_argument_count() > 0) call get_command_argument(1, mode)
@@ -100,7 +102,7 @@ contains
         type(vmec_flux_t), intent(out) :: eq
         character(256) :: reason
         integer :: ok
-        call vmec_flux_read(path, lhd_r0, eq, ok, reason)
+        call vmec_flux_read(path, r0, eq, ok, reason)
         if (ok /= 0) then
             print '(a)', trim(reason); error stop 'wout file'
         end if
@@ -260,6 +262,11 @@ contains
         print '(a,i3,a,i5)', 'family: n0', n0, ', eigenvalues below -delta', fam%below
         if (expect_below >= 0 .and. fam%below /= expect_below) &
             error stop 'unexpected inertia count'
+        if (abs(expect_lambda) > 0) then
+            if (fam%status == 1) error stop 'lowest eigenvalue not found'
+            if (abs(fam%lambda*r0**2/expect_lambda - 1) > tol) &
+                error stop 'unexpected lowest eigenvalue'
+        end if
         if (fam%status == 2) print '(a,es12.4)', &
             'family: lowest Lambda by inertia bisection', fam%lambda*r0**2
         if (fam%status /= 0) then
