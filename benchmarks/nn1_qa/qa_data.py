@@ -5,10 +5,10 @@ published simsopt files (input.LandremanPaul2021_QA, biot_savart_opt.json).
 Usage: qa_data.py INPUT_QA BIOT_SAVART_JSON OUTDIR [npts_per_coil]
 Writes OUTDIR/qa_boundary.dat (nfp, RBC/ZBS table) and qa_coils.dat (16 closed
 polylines with current in A). The wall map is built in Fortran from the table.
-Standard library + numpy only.
+Standard library only, so that the tests can run it.
 """
 import json, re, sys
-import numpy as np
+from math import cos, pi, sin
 
 
 def read_boundary(path):
@@ -25,20 +25,29 @@ def read_boundary(path):
     return nfp, rows
 
 
-def fourier_curve(x, order, t):
+def fourier_curve(x, order, npts):
     # simsopt CurveXYZFourier dof layout per coordinate: c0, s1, c1, s2, c2, ...
-    x = np.asarray(x).reshape(3, 2 * order + 1)
-    g = np.zeros((len(t), 3))
-    for c in range(3):
-        g[:, c] = x[c, 0]
+    n = 2 * order + 1
+    assert len(x) == 3 * n
+    curve = []
+    for i in range(npts):
+        t = 2 * pi * i / npts
+        basis = [1.0]
         for k in range(1, order + 1):
-            g[:, c] += x[c, 2 * k - 1] * np.sin(2 * np.pi * k * t) + x[c, 2 * k] * np.cos(2 * np.pi * k * t)
-    return g
+            basis += [sin(k * t), cos(k * t)]
+        curve.append([sum(a * f for a, f in zip(x[c * n:(c + 1) * n], basis)) for c in range(3)])
+    return curve
+
+
+def rotated(curve, phi, flip):
+    # simsopt RotatedCurve: reflection y, z -> -y, -z, then rotation by phi about z
+    s = -1.0 if flip else 1.0
+    return [[cos(phi) * x - sin(phi) * s * y, sin(phi) * x + cos(phi) * s * y, s * z]
+            for x, y, z in curve]
 
 
 def coils(path, npts):
     d = json.load(open(path))['simsopt_objs']
-    t = np.arange(npts) / npts
     base = {}
     for k, v in d.items():
         if isinstance(v, dict) and v.get('@class') == 'CurveXYZFourier':
@@ -46,12 +55,10 @@ def coils(path, npts):
             names = dofs['names']
             assert names[0].endswith('xc(0)') or 'xc(0)' in names[0], names[:3]
             assert 'xs(1)' in names[1] and 'xc(1)' in names[2], names[:3]
-            base[v['@name']] = fourier_curve(dofs['x']['data'], v['order'], t)
+            base[v['@name']] = fourier_curve(dofs['x']['data'], v['order'], npts)
     cur = {v['@name']: v['current'] for v in d.values()
            if isinstance(v, dict) and v.get('@class') == 'Current'}
     out = []
-    for i in range(1, 5):  # base coils, as listed in the file: Coil1-4, then rotated copies
-        pass
     names = sorted((v['@name'] for v in d.values() if isinstance(v, dict) and v.get('@class') == 'Coil'),
                    key=lambda s: int(s[4:]))
     for nm in names:
@@ -68,12 +75,7 @@ def coils(path, npts):
         i0 = crd['current'] * sign
         # curve
         if cv['@class'] == 'RotatedCurve':
-            g = base[cv['curve']['value']].copy()
-            if cv['flip']:
-                g[:, 1] *= -1; g[:, 2] *= -1
-            p = cv['phi']
-            r = np.array([[np.cos(p), -np.sin(p), 0], [np.sin(p), np.cos(p), 0], [0, 0, 1]])
-            g = g @ r.T
+            g = rotated(base[cv['curve']['value']], cv['phi'], cv['flip'])
         else:
             g = base[cv['@name']]
         out.append((i0, g))

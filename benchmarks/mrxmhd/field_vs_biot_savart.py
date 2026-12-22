@@ -1,36 +1,50 @@
 #!/usr/bin/env python3
-"""Relative field error of milca_mrxmhd against the Biot-Savart field of the coils.
+"""Relative field error of milca_mrxmhd against the Biot-Savart field of the W7-X coils.
 
-    field_vs_biot_savart.py INPUT.toml.field island-signatures/scripts (--fraction F | --lid L)
+    field_vs_biot_savart.py INPUT.toml.field --fraction F
 
 Reads the samples (region, R, phi, Z, B_R, B_phi, B_Z) written by milca_mrxmhd
-and prints per region the rms and max of |B - B_BS|/|B_BS|. The coil fields are
-the W7-X (simsopt) and LHD (FOCUS) sets of island-signatures, so the vacuum
-field of the coils is the exact reference.
+and prints per region the rms and max of |B - B_BS|/|B_BS|. The coils are the
+W7-X set of simsopt (MIT). F is the ratio of planar to non-planar coil current.
+The non-planar current gives a toroidally averaged B_phi of 2.5 T at R = 5.9 m,
+Z = 0 for F = 0.
 """
 import argparse
-import sys
 
 import numpy as np
+from simsopt.configs.zoo import get_data
+from simsopt.field import BiotSavart, Current, coils_via_symmetries
+
+B_REF, R_REF, NFP = 2.5, 5.9, 5
+
+
+def biot_savart(curves, i_nonplanar, fraction):
+    currents = [Current(i_nonplanar)] * 5 + [Current(fraction * i_nonplanar)] * 2
+    return BiotSavart(coils_via_symmetries(curves, currents, NFP, True))
+
+
+def field_cyl(bs, r, phi, z):
+    bs.set_points(np.ascontiguousarray(np.c_[r * np.cos(phi), r * np.sin(phi), z]))
+    b = bs.B()
+    return np.c_[np.cos(phi) * b[:, 0] + np.sin(phi) * b[:, 1],
+                 -np.sin(phi) * b[:, 0] + np.cos(phi) * b[:, 1], b[:, 2]]
+
+
+def w7x_field(fraction):
+    curves = get_data("w7x")[0][:7]    # 5 non-planar, then 2 planar coils
+    phi = np.linspace(0, 2 * np.pi / NFP, 72, endpoint=False)
+    unit = field_cyl(biot_savart(curves, 1.0, 0.0), R_REF + 0 * phi, phi, 0 * phi)
+    return biot_savart(curves, B_REF / abs(np.mean(unit[:, 1])), fraction)
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("field")
-    ap.add_argument("scripts")
-    dev = ap.add_mutually_exclusive_group(required=True)
-    dev.add_argument("--fraction", type=float)
-    dev.add_argument("--lid", type=float)
+    ap.add_argument("--fraction", type=float, required=True)
     a = ap.parse_args()
-    sys.path.insert(0, a.scripts)
-    import spectre_free_boundary as fb
-    bs = fb.w7x_biot_savart(a.fraction)[0] if a.lid is None else fb.lhd_field(a.lid)[0]
     d = np.loadtxt(a.field, comments="#")
     reg, r, phi, z, b = d[:, 0].astype(int), d[:, 1], d[:, 2], d[:, 3], d[:, 4:7]
-    bs.set_points(np.c_[r * np.cos(phi), r * np.sin(phi), z])
-    bx = bs.B()
-    ref = np.c_[np.cos(phi) * bx[:, 0] + np.sin(phi) * bx[:, 1],
-                -np.sin(phi) * bx[:, 0] + np.cos(phi) * bx[:, 1], bx[:, 2]]
+    ref = field_cyl(w7x_field(a.fraction), r, phi, z)
     sign = np.sign(np.sum(b[:, 1] * ref[:, 1]))
     err = np.linalg.norm(sign * b - ref, axis=1) / np.linalg.norm(ref, axis=1)
     for i in np.unique(reg):
