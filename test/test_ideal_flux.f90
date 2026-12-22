@@ -8,6 +8,8 @@ program test_ideal_flux
     use milca_ideal_flux, only: flux_space_t, flux_space_init, flux_assemble, &
         flux_point_t, flux_energy_terms, flux_normal_spectrum, flux_continuum
     use milca_ideal_mercier, only: mercier_t, flux_mercier
+    use milca_local_ballooning, only: ballooning_t, local_ballooning, &
+        resistive_ballooning
     use ideal_flux_charts, only: cylinder_t, relabeled_t, rippled_t, twisted_t
     use milca_ideal_flux_leaves, only: flux_jets_array
     implicit none
@@ -40,6 +42,7 @@ program test_ideal_flux
     if (mode == 'all' .or. mode == 'energy') call energy_terms()
     if (mode == 'all' .or. mode == 'spectrum') call normal_spectrum()
     if (mode == 'all' .or. mode == 'mercier') call mercier_suydam()
+    if (mode == 'all' .or. mode == 'ballooning') call local_limit()
     if (mode == 'all' .or. mode == 'continuum') call continuum()
     if (mode == 'all' .or. mode == 'aligned') call aligned_basis()
     print '(a)', 'PASS ideal flux ('//trim(mode)//')'
@@ -479,6 +482,81 @@ contains
                 error stop 'Mercier depends on the poloidal angle'
         end do
     end subroutine mercier_suydam
+
+    !> Local ballooning limit. Without shear the coefficients are constant along
+    !> the line: with Bz = 1, Btheta = c r, p' = -2 c^2 r and mu0 rho = 1
+    !>   gamma^2 = 4 c^4 r^2/B^2 - (pi/(2 half R0))^2.
+    !> With shear, a twisted 3D angle must give the values of the plain chart at
+    !> every ballooning angle, and shifting zeta0 changes nothing in a cylinder.
+    subroutine local_limit()
+        type(ballooning_t) :: a, b
+        type(twisted_t) :: tw
+        real(dp), parameter :: r0 = 3.0_dp, half = 4.0_dp
+        real(dp) :: r, want
+        integer :: i, ok
+        cyl = cylinder_t(a=1.0_dp, r0=r0, profile=5)
+        do i = 1, 3
+            r = 0.3_dp*i
+            want = 4*cyl%twist**4*r**2/(1 + (cyl%twist*r)**2) - (pi/(2*half*r0))**2
+            call local_ballooning(cyl, r, 0.7_dp, 0.4_dp, half, 200, 1.0_dp, a, ok)
+            if (ok /= 0) error stop 'local ballooning'
+            print '(a,f4.1,a,3es18.10)', 'ballooning r', r, ': gamma^2, balance, exact', &
+                a%gamma2, a%balance, want
+            if (abs(a%gamma2 - want) > 1e-9_dp .or. abs(a%balance - want) > 1e-9_dp) &
+                error stop 'ballooning differs from the shearless screw pinch'
+        end do
+        cyl = cylinder_t(a=1.0_dp, r0=r0, profile=1)
+        tw = twisted_t(a=1.0_dp, r0=r0, profile=1, k=0.3_dp, nper=2)
+        do i = 1, 3
+            r = 0.3_dp*i
+            call local_ballooning(cyl, r, 0.7_dp, 0.0_dp, half, 400, 1.0_dp, a, ok)
+            if (ok /= 0) error stop 'local ballooning, sheared'
+            call local_ballooning(tw, r, 1.9_dp, 0.4_dp, half, 400, 1.0_dp, b, ok)
+            if (ok /= 0) error stop 'local ballooning, twisted'
+            print '(a,f4.1,a,3es18.10)', 'ballooning r', r, ': gamma^2, twisted, error', &
+                a%gamma2, b%gamma2, a%error
+            if (abs(b%gamma2 - a%gamma2) > 1e-9_dp*abs(a%gamma2)) &
+                error stop 'ballooning depends on the chart or on zeta0'
+        end do
+        call damped_limit()
+    end subroutine local_limit
+
+    !> Constant coefficients of the shearless screw pinch: with K = w^2 (1/r^2 +
+    !> c^2) and the line bending q^2 = (pi/(2 L))^2 on a line of half length L,
+    !>   gamma (gamma + nu K) (gamma + eta K) = 4 c^4 r^2/B^2 (gamma + eta K)
+    !>     - q^2 gamma,
+    !> on a line where the ideal mode is stable and on one where it grows.
+    subroutine damped_limit()
+        real(dp), parameter :: r0 = 3.0_dp, r = 0.6_dp, wave = 4.0_dp
+        real(dp), parameter :: half(2) = [1.5_dp, 6.0_dp]
+        real(dp), parameter :: eta(3) = [1e-3_dp, 0.0_dp, 2e-3_dp], &
+            nu(3) = [0.0_dp, 3e-3_dp, 1e-3_dp]
+        type(ballooning_t) :: a
+        real(dp) :: gamma, error, drive, q2, k2, rest
+        integer :: i, j, ok
+        cyl = cylinder_t(a=1.0_dp, r0=r0, profile=5)
+        drive = 4*cyl%twist**4*r**2/(1 + (cyl%twist*r)**2)
+        k2 = wave**2*(1/r**2 + cyl%twist**2)
+        do j = 1, 2
+            q2 = (pi/(2*half(j)*r0))**2
+            do i = 1, 3
+                call resistive_ballooning(cyl, r, 0.7_dp, 0.4_dp, half(j), 200, 1.0_dp, &
+                    wave, eta(i), nu(i), gamma, error, ok)
+                if (ok /= 0) error stop 'resistive ballooning'
+                rest = gamma*(gamma + nu(i)*k2)*(gamma + eta(i)*k2) &
+                    - drive*(gamma + eta(i)*k2) + q2*gamma
+                print '(a,2i2,a,2es12.4)', 'damped ballooning', j, i, &
+                    ': gamma, remainder', gamma, rest
+                if (abs(rest) > 1e-9_dp .or. &
+                    (gamma > 0) .neqv. (drive > q2 .or. eta(i) > 0)) &
+                    error stop 'damped ballooning differs from its dispersion relation'
+            end do
+        end do
+        call local_ballooning(cyl, r, 0.7_dp, 0.4_dp, half(2), 200, 1.0_dp, a, ok)
+        call resistive_ballooning(cyl, r, 0.7_dp, 0.4_dp, half(2), 200, 1.0_dp, wave, &
+            0.0_dp, 0.0_dp, gamma, error, ok)
+        if (abs(gamma**2 - a%gamma2) > 1e-9_dp) error stop 'ideal limit of resistive ballooning'
+    end subroutine damped_limit
 
     subroutine spectrum(m, n, ne, deg, ntheta, gam, lam, core, aligned)
         integer, intent(in) :: m(:), n(:), ne, deg, ntheta

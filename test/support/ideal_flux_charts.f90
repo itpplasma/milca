@@ -11,6 +11,8 @@ module ideal_flux_charts
         integer :: profile = 1
         !> Profile 4: force-free field Bz = J0(alpha r), Btheta = J1(alpha r).
         real(dp) :: alpha = 3.8_dp
+        !> Profile 5: Bz = 1, Btheta = twist r, p' = -2 twist^2 r, no shear.
+        real(dp) :: twist = 0.5_dp
     contains
         procedure :: evaluate => cylinder
     end type cylinder_t
@@ -63,6 +65,9 @@ contains
         else if (self%profile == 4) then
             bz = bessel_j0(self%alpha*r); bzp = -self%alpha*bessel_j1(self%alpha*r)
             p = 0; pp = 0
+        else if (self%profile == 5) then
+            bz = 1; bzp = 0
+            p = self%twist**2*(cyl_a**2 - r*r); pp = -2*self%twist**2*r
         else
             bz = 1; bzp = 0; p = 0.3_dp; pp = 0
         end if
@@ -81,6 +86,8 @@ contains
             point%iota = cyl_r0*bt/(r*bz)
             point%iota1 = cyl_a*cyl_r0*((self%alpha*bz - 2*bt/r)/(r*bz) &
                 - bt*bzp/(r*bz**2))
+        else if (self%profile == 5) then
+            point%iota = cyl_r0*self%twist; point%iota1 = 0
         else if (self%profile /= 2) then
             point%iota = cyl_r0/bz
             point%iota1 = -cyl_a*cyl_r0*bzp/bz**2

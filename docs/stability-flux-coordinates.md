@@ -126,6 +126,56 @@ nfp/2 (n0 and -n0 are complex conjugates). The map lane carries only
 n in nfp Z, the periodic family, so its Hessian cannot see an antiperiodic
 mode.
 
+## Local ballooning limit
+
+A pressure-driven mode with a large toroidal mode number n is narrow across the
+field and long along it. For n to infinity every field line has its own growth
+rate, and the largest one over all lines is the strictest ideal limit of the
+surface. With alpha = theta + lambda - iota zeta,
+B = grad psi x grad alpha and the wave vector n k, X(zeta) maximises
+
+\[
+\mu_0\rho\gamma^2 = \frac{-\int\big[k^2(\mathbf B\cdot\nabla X)^2/B^2 + D X^2\big]\,dl/B}
+{\int k^2X^2/B^2\,dl/B},\qquad
+\mathbf k = \nabla\alpha + \iota'\zeta_0\nabla\psi, \tag{S3.31}
+\]
+\[
+D = \frac{2\mu_0p'(\psi)}{B^2}\,\boldsymbol\kappa\cdot(\mathbf B\times\mathbf k),\qquad
+\boldsymbol\kappa = (\mathbf b\cdot\nabla)\mathbf b. \tag{S3.32}
+\]
+
+- X = 0 at both ends of the line. A longer line can only raise gamma^2.
+- Sound waves and the displacement along B are left out. They lower gamma and do
+  not move the limit gamma = 0.
+- `surface_ballooning` (`milca_local_ballooning`) searches over alpha and
+  zeta_0. The leaf `flux_ballooning` of `gen/gen_ideal_flux.f90` emits k^2, D and
+  B^2 at one point.
+- In exact force balance D is the same with
+  B^2 kappa_perp = grad_perp(mu_0 p + B^2/2). The difference of the two growth
+  rates is an estimate for the error of the equilibrium.
+
+**Finite n.** With the wave number w = n/iota, resistivity eta and kinematic
+viscosity nu, the local equation becomes
+
+\[
+\mathbf B\cdot\nabla\Big[\frac{k^2}{B^2(1 + \eta w^2k^2/(\mu_0\gamma))}\mathbf B\cdot\nabla X\Big] - DX
+= \mu_0\rho\frac{k^2}{B^2}\,\gamma(\gamma + \nu w^2k^2)X. \tag{S3.33}
+\]
+
+Resistivity weakens the bending of field lines, viscosity damps short waves, so
+gamma(n) has a maximum. `resistive_ballooning` finds gamma by bisection, since the
+largest eigenvalue of the left side minus the right side falls with gamma. Compression
+and the radial width of the mode are neglected, so the result is an upper estimate
+that shows where gamma(n) peaks. On precise QA at 1 % beta with eta = 9.3e-5 and
+nu = 9.3e-4 (units of the [benchmark](stability-benchmarks.md#quasi-axisymmetric-resistive-modes))
+it peaks at n = 4 with Gamma = 0.057 at s = 0.5. The global solver with |n| <= 6 finds
+its fastest mode at n = 4 as well, with 0.0086, and 0.0166 without compression.
+
+| Test | Reference |
+|---|---|
+| `ideal_flux_ballooning` | screw pinch without shear, B_theta = c r B_z, line of half length L R_0: gamma^2 = 4 c^4 r^2/B^2 - (pi/(2 L R_0))^2 and the cubic equation of (S3.33) for gamma, to 1e-9. A sheared pinch in a twisted 3D chart gives the same gamma^2 to 1e-9 |
+| `stellarator_lhd_cobravmec_*` | COBRAVMEC on LHD, three surfaces, to 0.5 % |
+
 ## Mode families and VMEC input (stage S3)
 
 **Families.** The chart of an equilibrium with N_P field periods is periodic

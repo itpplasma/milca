@@ -87,6 +87,17 @@ MILCA gives -1.764e-3.
   it. The nearest one is the lowest when that number is 0.
 - `TPR_MODELK=2` selects the physical kinetic energy, the one of MILCA, in all cases.
 
+## Local ballooning against COBRAVMEC
+
+```bash
+uv run --no-project --python 3.12 --with netCDF4 python $B/cobra_compare.py \
+    $WOUT xcobravmec build/test_stellarator_benchmarks 0.1 0.5 0.9   # surfaces s
+```
+
+`xcobravmec` is the program of [STELLOPT](https://github.com/PrincetonUniversity/STELLOPT),
+MIT licence. The [results](../../docs/stability-benchmarks.md#local-ballooning-limit) used
+commit `7db5c70d`.
+
 ## Tests
 
 CTest registers `stellarator_lhd_*` (label `slow`) when CMake finds

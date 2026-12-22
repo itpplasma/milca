@@ -652,7 +652,7 @@ no-wall limit or destabilize. These cases are computed, not bounded.
 | ideal wall | best case | missing in 3D | B3 |
 | resistive wall with ports, coils as conductors | growth between the bounds | missing | B4, B5 |
 | resistivity profile of the plasma | tearing modes, local layer width | uniform value only | B2 |
-| local ballooning limit | strictest ideal test at high n, the global solver covers low and medium n | tokamak model only | B0a |
+| local ballooning limit | strictest ideal test at high n, the global solver covers low and medium n | done, against [COBRAVMEC](stability-benchmarks.md#local-ballooning-limit) | B0a |
 | flow and diamagnetic drift | stabilization of wall modes, rotating modes, expected behaviour only | missing | B6 |
 | magnetic axis without rigid core | the solver replaces a small tube around the axis by a rigid conductor, and core modes shift with its radius | missing | B0 |
 | all mode families and converged harmonics | the fastest mode may be in any family | families exist, convergence by hand | B0 |

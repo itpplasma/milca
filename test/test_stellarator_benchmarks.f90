@@ -16,6 +16,10 @@ program test_stellarator_benchmarks
     !                  expect_below=k fails unless exactly k eigenvalues lie
     !                  below -delta. eta > 0 searches resistive growth rates
     !                  instead
+    !   ballooning WOUT [settings]  local ballooning limit on the listed
+    !                  surfaces, with eta > 0 also growth rates at the toroidal
+    !                  mode numbers ntor. expect_lambda is checked against
+    !                  -gamma^2 of every surface
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use netcdf, only: nf90_open, nf90_close, nf90_inq_varid, nf90_get_var, &
         nf90_inq_dimid, nf90_inquire_dimension, NF90_NOWRITE, NF90_NOERR
@@ -28,6 +32,8 @@ program test_stellarator_benchmarks
     use milca_resistive_families, only: resistive_modes
     use milca_ideal_flux_vmec, only: vmec_flux_t, vmec_flux_read
     use milca_ideal_mercier, only: mercier_t, flux_mercier
+    use milca_local_ballooning, only: ballooning_t, surface_ballooning, &
+        resistive_ballooning
     use milca_flux_chart, only: flux_equilibrium_t
     use milca_flux_sfl, only: sfl_flux_t, sfl_flux_init, sfl_flux_angles, SFL_BOOZER, &
         SFL_HAMADA
@@ -72,10 +78,18 @@ program test_stellarator_benchmarks
     ! Explicit Fourier set instead of the windows: rows (n, mlo, mhi), up to
     ! 24, a row of zeros ends the list.
     integer :: rows(3, 24) = 0
+    ! Local ballooning: surfaces in s (0 ends the list), field lines per 2 pi,
+    ! zeta0 per field period, toroidal turns (half length over pi) and coarse
+    ! elements of a line, toroidal mode numbers with eta > 0 (0 ends the list).
+    real(dp) :: surfaces(64) = 0
+    integer :: nalpha = 16, nzeta0 = 8, points = 1000
+    real(dp) :: turns = 10
+    integer :: ntor(32) = 0
     namelist /family/ n0, cells, mpad, ksides, mstep, mabs, ntheta, nzeta, &
         expect_below, core, gam, delta, straight, rows, chart, bns, bm, bk, bnt, &
         bnz, pack, pack_iota, pack_w, axis, aligned, r0, expect_lambda, tol, density, &
-        target, eta, viscosity, growth, nmodes
+        target, eta, viscosity, growth, nmodes, surfaces, nalpha, nzeta0, turns, &
+        points, ntor
     character(512) :: mode, path
     mode = 'none'
     if (command_argument_count() > 0) call get_command_argument(1, mode)
@@ -88,11 +102,14 @@ program test_stellarator_benchmarks
     case ('family')
         call read_settings()
         call family_study(trim(path))
+    case ('ballooning')
+        call read_settings()
+        call ballooning(trim(path))
     case ('boozer')
         call read_settings()
         call boozer_table(trim(path))
     case default
-        error stop 'usage: test_stellarator_benchmarks field|mercier|family WOUT'
+        error stop 'usage: test_stellarator_benchmarks field|mercier|ballooning|family|boozer WOUT'
     end select
     print '(a)', 'PASS stellarator benchmarks ('//trim(mode)//')'
 contains
@@ -220,21 +237,11 @@ contains
         e = [-sin(ze), cos(ze), 0.0_dp]
     end function phi_hat
 
-    subroutine family_study(path)
-        ! Lambda = omega^2 rho mu0 R0^2/B0^2 (Nakamura et al. 1995, Sec. II)
-        ! is lambda R0^2 of milca_ideal_flux_vmec.
-        character(*), intent(in) :: path
-        type(vmec_flux_t) :: eq
-        type(flux_point_t) :: pt
-        type(flux_space_t) :: space
-        type(family_mode_t) :: fam
+    subroutine select_chart(eq, ch)
+        type(vmec_flux_t), intent(in) :: eq
+        class(flux_equilibrium_t), allocatable, intent(out) :: ch
         type(sfl_flux_t) :: sfl
-        class(flux_equilibrium_t), allocatable :: ch
-        integer, allocatable :: m(:), n(:)
-        real(dp), allocatable :: edges(:), share(:)
-        real(dp) :: ia, ib
-        integer :: ok, j, h
-        call load(path, eq)
+        integer :: ok
         select case (trim(chart))
         case ('vmec')
             allocate(ch, source=eq)
@@ -243,11 +250,75 @@ contains
                 eq%state%nfp, bns, bm, bk, bnt, bnz, ok)
             if (ok /= 0) error stop 'Boozer or Hamada transform'
             if (sfl%nres > 0) print '(a,i6,es10.2)', &
-                'family: Hamada resonant harmonics dropped, largest source', sfl%nres, sfl%fres
+                'Hamada resonant harmonics dropped, largest source', sfl%nres, sfl%fres
             allocate(ch, source=sfl)
         case default
             error stop 'chart'
         end select
+    end subroutine select_chart
+
+    subroutine ballooning(path)
+        ! Largest gamma^2 mu0 rho r0^2/B0^2 of the local ballooning limit on the
+        ! surfaces s = surfaces(:), with the field line where it is found.
+        character(*), intent(in) :: path
+        type(vmec_flux_t) :: eq
+        class(flux_equilibrium_t), allocatable :: ch
+        type(ballooning_t) :: r
+        type(flux_point_t) :: pt
+        real(dp), parameter :: pi = acos(-1.0_dp)
+        real(dp) :: gamma, error, best(3)
+        integer :: k, i, j, ok
+        call load(path, eq)
+        call select_chart(eq, ch)
+        print '(a,2es16.8)', 'ballooning: B0, r0', eq%b0, r0
+        do k = 1, size(surfaces)
+            if (surfaces(k) <= 0) exit
+            call surface_ballooning(ch, sqrt(surfaces(k)), eq%state%nfp, nalpha, nzeta0, &
+                turns*pi, points, 1.0_dp, r, ok)
+            if (ok /= 0) error stop 'surface_ballooning'
+            print '(a,f7.4,2es16.8,es10.2,2f9.4)', 'ballooning: s, gamma^2, balance, '// &
+                'error, alpha, zeta0', surfaces(k), r%gamma2*r0**2, r%balance*r0**2, &
+                r%error*r0**2, r%alpha, r%zeta0
+            if (abs(expect_lambda) > 0) then
+                if (abs(-r%gamma2*r0**2/expect_lambda - 1) > tol) &
+                    error stop 'gamma^2 differs from the expected value'
+            end if
+            if (.not. eta > 0) cycle
+            ! Growth rate at the toroidal mode numbers ntor on the same lines.
+            call ch%evaluate(sqrt(surfaces(k)), 0.0_dp, 0.0_dp, pt)
+            do i = 1, size(ntor)
+                if (ntor(i) <= 0) exit
+                best = 0
+                do j = 0, nalpha*nzeta0 - 1
+                    call resistive_ballooning(ch, sqrt(surfaces(k)), &
+                        2*pi*mod(j, nalpha)/nalpha, &
+                        2*pi*(j/nalpha)/(eq%state%nfp*nzeta0), turns*pi, points, 1.0_dp, &
+                        ntor(i)/pt%iota, eta*r0, viscosity*r0, gamma, error, ok)
+                    if (ok /= 0) error stop 'resistive_ballooning'
+                    if (gamma > best(1)) best = [gamma*r0, error*r0, real(j, dp)]
+                end do
+                print '(a,f7.4,i4,es14.6,es10.2,i6)', &
+                    'resistive ballooning: s, n, gamma, error, line', surfaces(k), &
+                    ntor(i), best(1:2), nint(best(3))
+            end do
+        end do
+    end subroutine ballooning
+
+    subroutine family_study(path)
+        ! Lambda = omega^2 rho mu0 R0^2/B0^2 (Nakamura et al. 1995, Sec. II)
+        ! is lambda R0^2 of milca_ideal_flux_vmec.
+        character(*), intent(in) :: path
+        type(vmec_flux_t) :: eq
+        type(flux_point_t) :: pt
+        type(flux_space_t) :: space
+        type(family_mode_t) :: fam
+        class(flux_equilibrium_t), allocatable :: ch
+        integer, allocatable :: m(:), n(:)
+        real(dp), allocatable :: edges(:), share(:)
+        real(dp) :: ia, ib
+        integer :: ok, j, h
+        call load(path, eq)
+        call select_chart(eq, ch)
         print '(a)', 'family: chart '//trim(chart)
         call eq%evaluate(1e-3_dp, 0.0_dp, 0.0_dp, pt); ia = pt%iota
         call eq%evaluate(1.0_dp, 0.0_dp, 0.0_dp, pt); ib = pt%iota
