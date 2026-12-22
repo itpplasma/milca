@@ -14,7 +14,8 @@ program test_stellarator_benchmarks
     !                  harmonic of one mode family; settings are namelist
     !                  items of &family (below), e.g. n0=2 gam=0;
     !                  expect_below=k fails unless exactly k eigenvalues lie
-    !                  below -delta
+    !                  below -delta. eta > 0 searches resistive growth rates
+    !                  instead
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use netcdf, only: nf90_open, nf90_close, nf90_inq_varid, nf90_get_var, &
         nf90_inq_dimid, nf90_inquire_dimension, NF90_NOWRITE, NF90_NOERR
@@ -23,7 +24,8 @@ program test_stellarator_benchmarks
     use milca_ideal_dw, only: DW_SOUND
     use milca_ideal_flux_leaves, only: flux_jets_array, flux_force_array
     use milca_ideal_families, only: family_harmonics, family_mode_t, &
-        family_lowest, family_identify
+        family_lowest, family_near, family_identify
+    use milca_resistive_families, only: resistive_modes
     use milca_ideal_flux_vmec, only: vmec_flux_t, vmec_flux_read
     use milca_ideal_mercier, only: mercier_t, flux_mercier
     use milca_flux_chart, only: flux_equilibrium_t
@@ -47,8 +49,13 @@ program test_stellarator_benchmarks
     logical :: aligned = .false.
     ! Expected lowest Lambda with relative tolerance (0: not checked).
     real(dp) :: expect_lambda = 0, tol = 0.02_dp
-    ! Eigenvalue Lambda to search instead of the lowest one (0: lowest).
+    ! The nmodes eigenvalues Lambda nearest to target instead of the lowest one
+    ! (0: lowest).
     real(dp) :: target = 0
+    ! Resistivity over mu0 v_A r0, v_A = B0/sqrt(mu0 rho) (0: ideal), and the
+    ! number of growth rates Gamma = gamma r0/v_A searched next to growth.
+    real(dp) :: eta = 0, growth = 0.01_dp
+    integer :: nmodes = 1
     ! Mass density relative to that of Lambda, power series in s.
     real(dp) :: density(0:8) = [1, 0, 0, 0, 0, 0, 0, 0, 0]
     ! Reference radius of B0 and of Lambda = lambda r0^2 (default LHD).
@@ -67,7 +74,7 @@ program test_stellarator_benchmarks
     namelist /family/ n0, cells, mpad, ksides, mstep, mabs, ntheta, nzeta, &
         expect_below, core, gam, delta, straight, rows, chart, bns, bm, bk, bnt, &
         bnz, pack, pack_iota, pack_w, aligned, r0, expect_lambda, tol, density, &
-        target
+        target, eta, growth, nmodes
     character(512) :: mode, path
     mode = 'none'
     if (command_argument_count() > 0) call get_command_argument(1, mode)
@@ -260,15 +267,19 @@ contains
         if (ok /= 0) error stop 'harmonics'
         edges = packed_edges(eq)
         call flux_space_init(space, edges, 3, m, n, eq%state%nfp, ntheta, nzeta, ok, &
-            aligned)
+            aligned, eta > 0)
         if (ok /= 0) error stop 'space'
         print '(a,2f9.4,a,i4,a,i7)', 'family: iota axis, edge', ia, ib, &
             ', harmonics', size(m), ', unknowns', space%ndof
-        if (target < 0) then
-            call family_lowest(space, ch, gam, 1.0_dp, delta/r0**2, fam, target/r0**2)
-        else
-            call family_lowest(space, ch, gam, 1.0_dp, delta/r0**2, fam)
+        if (eta > 0) then
+            call resistive_study(space, ch)
+            return
         end if
+        if (target < 0) then
+            call near_study(space, ch)
+            return
+        end if
+        call family_lowest(space, ch, gam, 1.0_dp, delta/r0**2, fam)
         print '(a,i3,a,i5)', 'family: n0', n0, ', eigenvalues below -delta', fam%below
         if (expect_below >= 0 .and. fam%below /= expect_below) &
             error stop 'unexpected inertia count'
@@ -288,7 +299,7 @@ contains
         end if
         allocate(share(size(m)))
         call family_identify(space, ch, fam, share)
-        print '(a,es12.4,a,2i4,a,f6.3,a,f7.4)', merge('family: nearest Lambda', 'family: lowest Lambda ', target < 0), &
+        print '(a,es12.4,a,2i4,a,f6.3,a,f7.4)', 'family: lowest Lambda', &
             fam%lambda*r0**2, ', dominant (m, n)', fam%m_dom, fam%n_dom, &
             ', share', fam%share, ', resonant rho', fam%rho_res
         do h = 1, size(m)
@@ -306,6 +317,54 @@ contains
                 terms(DW_SOUND)*r0**2
         end block
     end subroutine family_study
+
+    subroutine near_study(space, ch)
+        ! The nmodes eigenvalues nearest to target with the joint share of the
+        ! dominant harmonic and its complex conjugate.
+        type(flux_space_t), intent(in) :: space
+        class(flux_equilibrium_t), intent(in) :: ch
+        type(family_mode_t) :: modes(nmodes)
+        real(dp) :: share(space%nh), both
+        integer :: k
+        call family_near(space, ch, gam, 1.0_dp, target/r0**2, modes)
+        if (any(modes%status /= 0)) error stop 'eigenvalues near target not found'
+        print '(a,i5)', 'family: eigenvalues below target', modes(1)%below
+        do k = 1, nmodes
+            call family_identify(space, ch, modes(k), share)
+            both = sum(share, mask=abs(space%m) == abs(modes(k)%m_dom) .and. &
+                abs(space%n) == abs(modes(k)%n_dom) .and. &
+                space%m*space%n*modes(k)%m_dom*modes(k)%n_dom >= 0)
+            print '(a,es12.4,a,2i4,a,f6.3)', 'family: Lambda', modes(k)%lambda*r0**2, &
+                ', dominant (m, n)', modes(k)%m_dom, modes(k)%n_dom, ', share', both
+        end do
+    end subroutine near_study
+
+    subroutine resistive_study(space, ch)
+        ! gamma r0/v_A of the growth rates nearest to growth, and the harmonics
+        ! of their radial displacement.
+        type(flux_space_t), intent(in) :: space
+        class(flux_equilibrium_t), intent(in) :: ch
+        type(family_mode_t) :: fam
+        complex(dp) :: rates(nmodes)
+        complex(dp), allocatable :: x(:, :)
+        real(dp) :: residual(nmodes), share(space%nh)
+        integer :: ok, k, h
+        allocate(x(space%ndof, nmodes))
+        call resistive_modes(space, ch, gam, 1.0_dp, eta*r0, cmplx(growth/r0, 0, dp), &
+            rates, x, residual, ok)
+        if (ok /= 0) error stop 'resistive growth rate not found'
+        do k = 1, nmodes
+            fam%x = x(:, k)
+            call family_identify(space, ch, fam, share)
+            print '(a,2es13.5,a,es8.1,a,2i4,a,f6.3,a,f7.4)', 'family: Gamma', rates(k)*r0, &
+                ', residual', residual(k), ', dominant (m, n)', fam%m_dom, fam%n_dom, &
+                ', share', fam%share, ', resonant rho', fam%rho_res
+            do h = 1, space%nh
+                if (share(h) > 0.05_dp) print '(a,2i4,f8.4)', '  (m, n), share', &
+                    space%m(h), space%n(h), share(h)
+            end do
+        end do
+    end subroutine resistive_study
 
     subroutine boozer_table(path)
         ! Columns of boozer.txt: s, theta_B, zeta_B, |B| [T], sqrt(g) of

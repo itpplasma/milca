@@ -6,7 +6,9 @@ program gen_ideal_flux
     ! Outputs: sqrt(g), B, g(i,j) = d_j B_i, grad p, and the linear map T from
     ! the contravariant densities D^u = sqrt(g) xi^u and their coordinate
     ! derivatives to (xi, A), A(i,j) = d_j xi_i. Also the coefficient matrix
-    ! of the Eulerian delta-W form in (xi, A).
+    ! of the Eulerian delta-W form in (xi, A), and for resistive modes the map
+    ! from a covariant vector potential to its curl with the coupling of that
+    ! field to (xi, A).
     use fortsym_expr, only: expr_t, sym, sin, cos, operator(+), operator(-), &
         operator(*), operator(/), operator(**)
     use fortsym_diff, only: diff
@@ -117,6 +119,8 @@ program gen_ideal_flux
     call writer%emit('flux_metric', inames(1:27), [character(8) :: 'jacr', &
         'gr1', 'gr2', 'gr3', 'gz1', 'gz2', 'gz3'], [jacu(1), dual(:, 1), dual(:, 3)])
     call emit_form_matrix()
+    call emit_potential()
+    call emit_coupling()
     call emit_stream()
     call emit_toroidal_chart()
     call emit_force()
@@ -228,6 +232,75 @@ contains
         call writer%emit('flux_form_matrix', [character(8) :: names(1:15), &
             names(16), names(17), names(18)], cn, cm)
     end subroutine emit_form_matrix
+
+    subroutine emit_potential()
+        ! Vector potential a = a_u grad u: curl a = sum_u x_u eps_uvw d_v a_w /
+        ! sqrt(g) as a linear map of the derivatives a_rho(3), a_theta(3),
+        ! a_zeta(3), and the inverse metric grad u . grad v of a . a.
+        type(expr_t) :: o(36)
+        character(8) :: on(36)
+        integer :: c, w
+        c = 0
+        do v = 1, 3
+            do w = 1, 3
+                do i = 1, 3
+                    c = c + 1
+                    u = 6 - v - w
+                    o(c) = 0*xu(1, 1)
+                    if (v /= w) o(c) = parity(u, v, w)*xu(i, u)/jac
+                    write(on(c), '(a,i1,i1)') 'r', i, w + 3*(v - 1)
+                end do
+            end do
+        end do
+        do v = 1, 3
+            do u = 1, 3
+                c = c + 1
+                o(c) = dot3(dual(:, u), dual(:, v))
+                write(on(c), '(a,i1,i1)') 'n', u, v
+            end do
+        end do
+        call writer%emit('flux_potential', inames(1:9), on, o)
+    end subroutine emit_potential
+
+    pure integer function parity(i1, i2, i3)
+        integer, intent(in) :: i1, i2, i3
+        parity = (i1 - i2)*(i2 - i3)*(i3 - i1)/2
+    end function parity
+
+    subroutine emit_coupling()
+        ! Resistive field b added to Q = curl(xi x B): the work eta . F(b) =
+        ! Q(eta) . b/mu - eta . (j x b) as h(k,l) = d^2/d(eta, C)_k d b_l, and
+        ! v(k,l) = d^2 (Q(xi) . b/mu)/d(xi, A)_k d b_l of the induction equation.
+        type(expr_t) :: bb(3), gg(3, 3), mu, x(3), aa(3, 3), be(3), cur(3), qx(3), &
+            jb(3), work, induction, o(72), vx(12)
+        character(8) :: an(13), on(72)
+        integer :: kk, ll
+        do i = 1, 3
+            write(an(i), '(a,i1)') 'b', i; bb(i) = sym(trim(an(i)))
+            x(i) = sym('u'//achar(48 + i)); be(i) = sym('w'//achar(48 + i))
+            do j = 1, 3
+                write(an(3 + i + 3*(j - 1)), '(a,i1,i1)') 'g', i, j
+                gg(i, j) = sym(trim(an(3 + i + 3*(j - 1))))
+                aa(i, j) = sym('a'//achar(48 + i)//achar(48 + j))
+                vx(3 + i + 3*(j - 1)) = aa(i, j)
+            end do
+        end do
+        vx(1:3) = x
+        an(13) = 'mu'; mu = sym('mu')
+        cur = [gg(3, 2) - gg(2, 3), gg(1, 3) - gg(3, 1), gg(2, 1) - gg(1, 2)]
+        qx = qfield(bb, x, aa, gg); jb = cross(cur, be)
+        induction = dot3(qx, be)/mu
+        work = induction - dot3(x, jb)/mu
+        do ll = 1, 3
+            do kk = 1, 12
+                o(kk + 12*(ll - 1)) = diff(diff(work, vx(kk)), be(ll))
+                o(36 + kk + 12*(ll - 1)) = diff(diff(induction, vx(kk)), be(ll))
+                write(on(kk + 12*(ll - 1)), '(a,i2.2,i2.2)') 'h', kk, ll
+                write(on(36 + kk + 12*(ll - 1)), '(a,i2.2,i2.2)') 'v', kk, ll
+            end do
+        end do
+        call writer%emit('flux_coupling', an, on, o)
+    end subroutine emit_coupling
 
     subroutine emit_stream()
         ! Stream-function jets of a given Cartesian field B (with g(i,j) =
@@ -565,6 +638,7 @@ contains
         call writer%line('    real(dp), intent(out) :: c(12,12)')
         call wrapped_call('flux_form_matrix', args)
         call writer%line('end subroutine flux_form_matrix_array')
+        call emit_resistive_wrappers()
         args = args(1:index(args, 'p,gam,mu') - 1)//'mu,f(1),f(2),f(3)'
         call writer%line('pure subroutine flux_force_array(b, g, q, mu, f)')
         call writer%line('    use, intrinsic :: iso_fortran_env, only: dp => real64')
@@ -616,6 +690,42 @@ contains
         call wrapped_call('flux_stream', args)
         call writer%line('end subroutine flux_stream_array')
     end subroutine emit_wrappers
+
+    subroutine emit_resistive_wrappers()
+        character(:), allocatable :: args
+        args = elements('xu', 3, 3)//','//elements('r', 3, 9)//','//elements('gup', 3, 3)
+        call writer%line('pure subroutine flux_potential_array(xu, r, gup)')
+        call writer%line('    use, intrinsic :: iso_fortran_env, only: dp => real64')
+        call writer%line('    real(dp), intent(in) :: xu(3,3)')
+        call writer%line('    real(dp), intent(out) :: r(3,9), gup(3,3)')
+        call wrapped_call('flux_potential', args)
+        call writer%line('end subroutine flux_potential_array')
+        args = 'b(1),b(2),b(3),'//elements('g', 3, 3)//',mu,'//elements('h', 12, 3) &
+            //','//elements('v', 12, 3)
+        call writer%line('pure subroutine flux_coupling_array(b, g, mu, h, v)')
+        call writer%line('    use, intrinsic :: iso_fortran_env, only: dp => real64')
+        call writer%line('    real(dp), intent(in) :: b(3), g(3,3), mu')
+        call writer%line('    real(dp), intent(out) :: h(12,3), v(12,3)')
+        call wrapped_call('flux_coupling', args)
+        call writer%line('end subroutine flux_coupling_array')
+    end subroutine emit_resistive_wrappers
+
+    function elements(name, nrow, ncol) result(args)
+        ! Comma-separated elements of an array in column-major order.
+        character(*), intent(in) :: name
+        integer, intent(in) :: nrow, ncol
+        character(:), allocatable :: args
+        character(16) :: item
+        integer :: ii, jj
+        args = ''
+        do jj = 1, ncol
+            do ii = 1, nrow
+                write(item, '(a,i0,a,i0,a)') '(', ii, ',', jj, ')'
+                if (len(args) > 0) args = args//','
+                args = args//name//trim(item)
+            end do
+        end do
+    end function elements
 
     subroutine wrapped_call(name, args)
         character(*), intent(in) :: name, args

@@ -1,0 +1,120 @@
+module milca_resistive_families
+    ! Growth rates of linear resistive modes on nested flux surfaces
+    ! (docs/stability.md, resistive modes). With xi, a proportional to
+    ! exp(gamma t) the space of milca_ideal_flux gives
+    !   K x + gamma N x + gamma^2 M x = 0,   x = (xi, a),
+    ! M the inertia of xi and N the mass a . a/eta. The first-order form in
+    ! (x, v), v = gamma xi, is searched next to a shift sigma: one sparse LU of
+    ! K + sigma N + sigma^2 M and Krylov-Schur for the largest
+    ! 1/(gamma - sigma).
+    use, intrinsic :: iso_fortran_env, only: dp => real64
+    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+    use fortnum_eigen, only: krylov_schur, eigen_options_t, eigen_stats_t, EIGEN_OK, &
+        EIGEN_LARGEST_MAGNITUDE, eigen_complex_operator_dp_t
+    use fortsparse, only: csc_z_t, csc_matvec, sparse_solver_t, sparse_factor, &
+        sparse_solve, sparse_destroy, fortsparse_status_t, FORTSPARSE_OK, &
+        FORTSPARSE_BACKEND_NATIVE, FORTSPARSE_SYM_GENERAL, FORTSPARSE_LU_SUPERNODAL, &
+        FORTSPARSE_ORDER_AMD, native_ordering_available
+    use milca_ideal_flux, only: flux_space_t, flux_assemble, flux_equilibrium_t
+    implicit none
+    private
+    public :: resistive_modes
+
+    type, extends(eigen_complex_operator_dp_t) :: inverse_t
+        type(csc_z_t) :: mass
+        type(sparse_solver_t) :: factor
+        logical, allocatable :: potential(:)
+        complex(dp) :: sigma = 0
+        logical :: failed = .false.
+    contains
+        procedure :: apply => inverse_apply
+    end type inverse_t
+contains
+    subroutine resistive_modes(space, equilibrium, gam, mu, eta, sigma, growth, x, &
+            residual, status)
+        ! The size(growth) growth rates nearest to sigma, their fields x(:, k)
+        ! in the unknowns of space and the residuals of the quadratic problem
+        ! relative to the sum of its terms. gamma and sigma are in units of
+        ! v_A/L, eta in units of mu0 v_A L, those of the equilibrium.
+        type(flux_space_t), intent(in) :: space
+        class(flux_equilibrium_t), intent(in) :: equilibrium
+        real(dp), intent(in) :: gam, mu, eta
+        complex(dp), intent(in) :: sigma
+        complex(dp), intent(out) :: growth(:), x(:, :)
+        real(dp), intent(out) :: residual(:)
+        integer, intent(out) :: status
+        type(csc_z_t) :: stiffness, shifted
+        type(fortsparse_status_t) :: info
+        type(inverse_t) :: inverse
+        type(eigen_options_t) :: options
+        type(eigen_stats_t) :: stats
+        complex(dp), allocatable :: start(:), y(:, :), kx(:), nx(:)
+        real(dp), allocatable :: bound(:)
+        integer :: j, k, nd
+        status = 1; growth = 0; x = 0; residual = huge(1.0_dp)
+        nd = space%ndof
+        if (.not. allocated(space%potential_dof)) return
+        if (size(x, 1) /= nd .or. size(x, 2) /= size(growth)) return
+        if (size(residual) /= size(growth) .or. size(growth) < 1) return
+        call flux_assemble(space, equilibrium, gam, mu, stiffness, inverse%mass, info, &
+            resistivity=eta)
+        if (info%code /= FORTSPARSE_OK) return
+        inverse%sigma = sigma
+        allocate(inverse%potential(nd), source=.false.)
+        do k = 1, size(space%potential_dof)
+            j = space%potential_dof(1 + modulo(k - 1, space%nr), &
+                1 + modulo((k - 1)/space%nr, space%nh), 1 + (k - 1)/(space%nr*space%nh))
+            if (j > 0) inverse%potential(j) = .true.
+        end do
+        ! flux_assemble returns both matrices on one sparsity pattern.
+        shifted = stiffness
+        do k = 1, inverse%mass%nnz
+            shifted%val(k) = stiffness%val(k) + inverse%mass%val(k) &
+                *merge(sigma, sigma**2, inverse%potential(inverse%mass%row_idx(k)))
+        end do
+        inverse%factor%backend_id = FORTSPARSE_BACKEND_NATIVE
+        inverse%factor%options%symmetry = FORTSPARSE_SYM_GENERAL
+        inverse%factor%options%lu_method = FORTSPARSE_LU_SUPERNODAL
+        if (native_ordering_available(FORTSPARSE_ORDER_AMD)) &
+            inverse%factor%options%ordering = FORTSPARSE_ORDER_AMD
+        call sparse_factor(inverse%factor, shifted, info)
+        if (info%code /= FORTSPARSE_OK) return
+        allocate(start(2*nd), y(2*nd, size(growth)), bound(size(growth)))
+        do j = 1, 2*nd
+            start(j) = cmplx(sin(1.3_dp*j), cos(0.7_dp*j), dp)
+        end do
+        options%max_basis = 24 + 2*size(growth); options%max_restarts = 60
+        options%which = EIGEN_LARGEST_MAGNITUDE
+        call krylov_schur(inverse, start, growth, y, bound, 1e-9_dp, options, status, stats)
+        call sparse_destroy(inverse%factor)
+        if (status /= EIGEN_OK .or. inverse%failed) then
+            status = 1; return
+        end if
+        do k = 1, size(growth)
+            growth(k) = sigma + 1/growth(k)
+            x(:, k) = y(:nd, k)
+            kx = csc_matvec(stiffness, x(:, k))
+            nx = csc_matvec(inverse%mass, x(:, k)) &
+                *merge(growth(k), growth(k)**2, inverse%potential)
+            residual(k) = norm2(abs(kx + nx))/(norm2(abs(kx)) + norm2(abs(nx)))
+        end do
+        if (.not. all(ieee_is_finite(residual))) status = 1
+    end subroutine resistive_modes
+
+    subroutine inverse_apply(self, x, y)
+        ! (x, v) -> (A - sigma)^(-1) (x, v) of the first-order form: v holds
+        ! gamma xi on the unknowns of xi and zero on those of a.
+        class(inverse_t), intent(inout) :: self
+        complex(dp), intent(in) :: x(:)
+        complex(dp), intent(out) :: y(:)
+        type(fortsparse_status_t) :: info
+        complex(dp) :: source(size(x)/2)
+        integer :: nd
+        nd = size(x)/2
+        source = merge(x(:nd), x(nd + 1:) + self%sigma*x(:nd), self%potential)
+        source = -csc_matvec(self%mass, source)
+        call sparse_solve(self%factor, source, y(:nd), info)
+        if (info%code /= FORTSPARSE_OK) self%failed = .true.
+        y(nd + 1:) = merge(cmplx(0, 0, dp), x(:nd) + self%sigma*y(:nd), self%potential)
+    end subroutine inverse_apply
+end module milca_resistive_families

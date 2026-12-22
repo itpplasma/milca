@@ -17,7 +17,7 @@ module milca_ideal_families
     implicit none
     private
     public :: family_count, family_harmonics, family_mode_t, family_lowest, &
-        family_identify
+        family_near, family_identify
 
     !> Lowest eigenvalue of one family and its mode.
     type :: family_mode_t
@@ -99,25 +99,20 @@ contains
         end subroutine window
     end subroutine family_harmonics
 
-    subroutine family_lowest(space, equilibrium, gam, mu, delta, mode, target)
+    subroutine family_lowest(space, equilibrium, gam, mu, delta, mode)
         ! Inertia of A + delta M, then the lowest eigenvalue: the shift is
         ! lowered until the LDL^H inertia counts no eigenvalue below it and
         ! shift-invert Lanczos takes the eigenvalue nearest to it. The
-        ! eigenvector is normalised to x^H M x = 1. With target the eigenvalue
-        ! nearest to it replaces the lowest one, for a mode that is not the
-        ! most unstable of its family.
+        ! eigenvector is normalised to x^H M x = 1.
         type(flux_space_t), intent(in) :: space
         class(flux_equilibrium_t), intent(in) :: equilibrium
         real(dp), intent(in) :: gam, mu, delta
         type(family_mode_t), intent(out) :: mode
-        real(dp), intent(in), optional :: target
         type(csc_z_t) :: stiffness, mass
         type(fortsparse_status_t) :: status
         type(s0_pencil_t) :: pencil
         type(s0_report_t) :: report
-        type(eigen_options_t) :: options
-        complex(dp), allocatable :: start(:), vectors(:, :), omega2(:), mx(:)
-        real(dp), allocatable :: residuals(:)
+        type(family_mode_t) :: found(1)
         real(dp) :: shift
         integer :: j
         mode%n0 = modulo(space%n(1), space%nfp)
@@ -126,37 +121,20 @@ contains
         call s0_prepare(pencil, stiffness, mass, cmplx(-delta, 0, dp), report)
         if (report%below < 0) return
         mode%below = int(report%below)
-        if (present(target)) then
-            call s0_prepare(pencil, stiffness, mass, cmplx(target, 0, dp), report)
-            if (report%below < 0) return
-        else
-            shift = -max(delta, 1e-3_dp)
-            do j = 1, 60
-                call s0_prepare(pencil, stiffness, mass, cmplx(shift, 0, dp), report)
-                if (report%below == 0) exit
-                shift = 2*shift
-            end do
-            if (report%below /= 0) return
-        end if
-        allocate(start(space%ndof), vectors(space%ndof, 1), omega2(1), residuals(1))
-        do j = 1, space%ndof
-            start(j) = cmplx(sin(1.3_dp*j), cos(0.7_dp*j), dp)
+        shift = -max(delta, 1e-3_dp)
+        do j = 1, 60
+            call s0_prepare(pencil, stiffness, mass, cmplx(shift, 0, dp), report)
+            if (report%below == 0) exit
+            shift = 2*shift
         end do
-        options%max_basis = 24; options%max_restarts = 60
-        options%which = EIGEN_NEAREST
-        call s0_solve(pencil, start, 1e-10_dp, options, omega2, vectors, residuals, &
-            report)
+        if (report%below /= 0) return
+        call nearest_modes(pencil, mass, found, report)
         if (report%status /= EIGEN_OK) then
-            if (present(target)) return
             call bisect()
             return
         end if
-        if (abs(aimag(omega2(1))) > 1e-8_dp*abs(omega2(1))) return
-        mode%lambda = real(omega2(1))
-        mx = csc_matvec(mass, vectors(:, 1))
-        mode%x = vectors(:, 1)/sqrt(real(dot_product(vectors(:, 1), mx)))
-        if (.not. ieee_is_finite(mode%lambda)) return
-        mode%status = 0
+        mode%lambda = found(1)%lambda; mode%status = found(1)%status
+        call move_alloc(found(1)%x, mode%x)
     contains
         subroutine bisect()
             ! Lanczos stalls on clusters near zero. With eigenvalues below
@@ -179,6 +157,56 @@ contains
             mode%status = 2
         end subroutine bisect
     end subroutine family_lowest
+
+    subroutine family_near(space, equilibrium, gam, mu, target, modes)
+        ! The size(modes) eigenvalues nearest to target, for modes that are not
+        ! the most unstable of their family; below counts those under target.
+        type(flux_space_t), intent(in) :: space
+        class(flux_equilibrium_t), intent(in) :: equilibrium
+        real(dp), intent(in) :: gam, mu, target
+        type(family_mode_t), intent(out) :: modes(:)
+        type(csc_z_t) :: stiffness, mass
+        type(fortsparse_status_t) :: status
+        type(s0_pencil_t) :: pencil
+        type(s0_report_t) :: report
+        modes%n0 = modulo(space%n(1), space%nfp)
+        call flux_assemble(space, equilibrium, gam, mu, stiffness, mass, status)
+        if (status%code /= FORTSPARSE_OK) return
+        call s0_prepare(pencil, stiffness, mass, cmplx(target, 0, dp), report)
+        if (report%below < 0) return
+        modes%below = int(report%below)
+        call nearest_modes(pencil, mass, modes, report)
+    end subroutine family_near
+
+    subroutine nearest_modes(pencil, mass, modes, report)
+        ! Shift-invert Lanczos at the shift of the pencil.
+        type(s0_pencil_t), intent(inout) :: pencil
+        type(csc_z_t), intent(in) :: mass
+        type(family_mode_t), intent(inout) :: modes(:)
+        type(s0_report_t), intent(out) :: report
+        type(eigen_options_t) :: options
+        complex(dp) :: omega2(size(modes))
+        complex(dp), allocatable :: start(:), vectors(:, :), mx(:)
+        real(dp) :: residuals(size(modes))
+        integer :: j, k
+        allocate(start(mass%nrow), vectors(mass%nrow, size(modes)))
+        do j = 1, size(start)
+            start(j) = cmplx(sin(1.3_dp*j), cos(0.7_dp*j), dp)
+        end do
+        options%max_basis = 22 + 2*size(modes); options%max_restarts = 60
+        options%which = EIGEN_NEAREST
+        call s0_solve(pencil, start, 1e-10_dp, options, omega2, vectors, residuals, &
+            report)
+        if (report%status /= EIGEN_OK) return
+        do k = 1, size(modes)
+            if (abs(aimag(omega2(k))) > 1e-8_dp*abs(omega2(k))) cycle
+            if (.not. ieee_is_finite(real(omega2(k)))) cycle
+            modes(k)%lambda = real(omega2(k))
+            mx = csc_matvec(mass, vectors(:, k))
+            modes(k)%x = vectors(:, k)/sqrt(real(dot_product(vectors(:, k), mx)))
+            modes(k)%status = 0
+        end do
+    end subroutine nearest_modes
 
     subroutine family_identify(space, equilibrium, mode, share)
         ! Share of each harmonic in the normal density D^rho: the L2 norm in

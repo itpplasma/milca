@@ -7,6 +7,10 @@ module milca_ideal_flux
     ! D^theta_h, D^zeta_h in the derivative space S_(p-1), the hybrid pair of
     ! milca_ideal_cylinder. Harmonics couple through the angular Fourier
     ! coefficients of the pointwise form, evaluated on a uniform angle grid.
+    ! A resistive space adds the covariant vector potential a of the field that
+    ! the plasma does not carry along, B1 = curl(xi x B) + curl a, with a_rho_h
+    ! in S_(p-1) and a_theta_h, a_zeta_h in S_p (docs/stability.md, resistive
+    ! modes).
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
     use fortnum_quadrature, only: gauss_legendre_ab
@@ -14,7 +18,8 @@ module milca_ideal_flux
     use fortfem_bspline_feec, only: evaluate_bspline_basis
     use fortsparse, only: csc_z_t, csc_from_triplet, fortsparse_status_t, &
         FORTSPARSE_OK, status_set, FORTSPARSE_INVALID_MATRIX
-    use milca_ideal_flux_leaves, only: flux_jets_array, flux_form_matrix_array
+    use milca_ideal_flux_leaves, only: flux_jets_array, flux_form_matrix_array, &
+        flux_potential_array, flux_coupling_array
     use milca_ideal_dw, only: dw_intuitive_terms
     use milca_flux_chart, only: flux_point_t, flux_equilibrium_t
     use fortnum_lapack_syev, only: fortnum_zhegv
@@ -34,11 +39,14 @@ module milca_ideal_flux
         !> instead of the densities (aligned_jets); needs a rigid core and a
         !> chart with flux-function B_theta, B_zeta (Boozer angles).
         logical :: aligned = .false.
+        !> Unknown (k, h, c) of a_rho, a_theta, a_zeta (c = 1, 2, 3), allocated
+        !> for a resistive space only.
+        integer, allocatable :: potential_dof(:, :, :)
     end type flux_space_t
 
 contains
     subroutine flux_space_init(space, edges, degree, m, n, nfp, ntheta, nzeta, &
-            status, aligned)
+            status, aligned, resistive)
         ! D^rho vanishes on the axis and the wall, D^zeta on the axis, D^theta
         ! on the axis unless |m| = 1, as for the cylinder densities. All n must
         ! lie in one mode family, n = n0 mod nfp: the one-period quadrature
@@ -47,14 +55,19 @@ contains
         ! needs every family n0 = 0, ..., nfp/2. Two n that differ by a
         ! multiple of nfp*nzeta alias on the angle grid and are rejected.
         ! edges(0) > 0 is a rigid conducting core: D^rho vanishes there and
-        ! D^theta, D^zeta are free.
+        ! D^theta, D^zeta are free. The potential follows D for its regularity
+        ! on the axis, except that a_zeta of m = 0 is free there, and its
+        ! tangential part vanishes on the conducting wall and core.
         type(flux_space_t), intent(out) :: space
         real(dp), intent(in) :: edges(0:)
         integer, intent(in) :: degree, m(:), n(:), nfp, ntheta, nzeta
         integer, intent(out) :: status
-        logical, intent(in), optional :: aligned
+        logical, intent(in), optional :: aligned, resistive
         integer :: ne, k, h, at, next
+        logical :: potential
         status = 1
+        potential = .false.
+        if (present(resistive)) potential = resistive
         if (present(aligned)) space%aligned = aligned
         if (space%aligned .and. .not. edges(0) > 0) return
         ne = size(edges) - 1
@@ -84,6 +97,7 @@ contains
             space%theta_dof(space%nr - 1, space%nh), &
             space%zeta_dof(space%nr - 1, space%nh))
         space%radial_dof = 0; space%theta_dof = 0; space%zeta_dof = 0
+        if (potential) allocate(space%potential_dof(space%nr, space%nh, 3), source=0)
         ! Radial-major numbering keeps the matrix banded: all harmonics and
         ! components of one radial basis index are adjacent.
         next = 0
@@ -100,6 +114,16 @@ contains
                         next = next + 1; space%zeta_dof(k, h) = next
                     end if
                 end if
+                if (.not. potential) cycle
+                if (space%theta_dof(min(k, space%nr - 1), h) /= 0 .and. k < space%nr) then
+                    next = next + 1; space%potential_dof(k, h, 1) = next
+                end if
+                if (k >= 2 .and. k < space%nr) then
+                    next = next + 1; space%potential_dof(k, h, 2) = next
+                end if
+                if (k < space%nr .and. (k >= 2 .or. (m(h) == 0 .and. .not. edges(0) > 0))) then
+                    next = next + 1; space%potential_dof(k, h, 3) = next
+                end if
             end do
         end do
         space%ndof = next
@@ -115,9 +139,19 @@ contains
         real(dp), intent(out) :: weight_form(12, 12), weight_mass(3, 3), jac
         integer, intent(out) :: status
         type(flux_point_t) :: e
-        real(dp) :: b(3), g(3, 3), q(3), t(12, 12), c(12, 12)
-        status = 1
+        real(dp) :: b(3), g(3, 3), t(12, 12)
         call equilibrium%evaluate(rho, theta, zeta, e)
+        call ideal_weights(e, gam, mu, weight_form, weight_mass, jac, b, g, t, status)
+    end subroutine flux_point
+
+    subroutine ideal_weights(e, gam, mu, weight_form, weight_mass, jac, b, g, t, status)
+        type(flux_point_t), intent(in) :: e
+        real(dp), intent(in) :: gam, mu
+        real(dp), intent(out) :: weight_form(12, 12), weight_mass(3, 3), jac, b(3), &
+            g(3, 3), t(12, 12)
+        integer, intent(out) :: status
+        real(dp) :: q(3), c(12, 12)
+        status = 1
         call flux_jets_array(e%xu, e%xuu, e%psi1, e%psi2, e%iota, e%iota1, &
             e%pp, e%lam, jac, b, g, q, t)
         call flux_form_matrix_array(b, g, q, e%p, gam, mu, c)
@@ -128,32 +162,69 @@ contains
         if (.not. ieee_is_finite(jac)) return
         if (abs(jac) <= tiny(jac)) return
         status = 0
-    end subroutine flux_point
+    end subroutine ideal_weights
 
-    subroutine flux_assemble(space, equilibrium, gam, mu, stiffness, mass, status)
+    subroutine resistive_point(equilibrium, rho, theta, zeta, gam, mu, eta, &
+            weight_form, weight_mass, jac, status)
+        ! flux_point for the jets of (D, a), those of a after those of D in the
+        ! same order. With b = curl a and the ideal form W the rows are
+        ! W(eta, xi) + Q(eta) . b/mu - eta . (j x b) for the momentum balance
+        ! and curl a' . (Q(xi) + b)/mu for Ohm's law; the mass a' . a/eta.
+        class(flux_equilibrium_t), intent(in) :: equilibrium
+        real(dp), intent(in) :: rho, theta, zeta, gam, mu, eta
+        real(dp), intent(out) :: weight_form(24, 24), weight_mass(6, 6), jac
+        integer, intent(out) :: status
+        type(flux_point_t) :: e
+        real(dp) :: b(3), g(3, 3), t(12, 12), r(3, 9), gup(3, 3), h(12, 3), v(12, 3)
+        weight_form = 0; weight_mass = 0
+        call equilibrium%evaluate(rho, theta, zeta, e)
+        call ideal_weights(e, gam, mu, weight_form(1:12, 1:12), weight_mass(1:3, 1:3), &
+            jac, b, g, t, status)
+        if (status /= 0) return
+        call flux_potential_array(e%xu, r, gup)
+        call flux_coupling_array(b, g, mu, h, v)
+        weight_form(1:12, 16:24) = matmul(transpose(t), matmul(h, r))
+        weight_form(16:24, 1:12) = matmul(transpose(r), matmul(transpose(v), t))
+        weight_form(16:24, 16:24) = matmul(transpose(r), r)/mu
+        weight_mass(4:6, 4:6) = gup/eta
+    end subroutine resistive_point
+
+    subroutine flux_assemble(space, equilibrium, gam, mu, stiffness, mass, status, &
+            resistivity)
         ! Weights: Gauss in rho, trapezoidal in theta and zeta (one field
         ! period), times |sqrt(g)|. The common factor nfp cancels. Harmonic
         ! pairs couple through the angular Fourier coefficient of T^T C T at
         ! their difference (dm, dn); each basis jet has four nonzero entries.
+        ! A resistive space needs the resistivity in units of mu0 v_A L, the
+        ! units of the equilibrium. Its stiffness is not Hermitian, and its
+        ! mass is block diagonal in xi and a (resistive_point).
         type(flux_space_t), intent(in) :: space
         class(flux_equilibrium_t), intent(in) :: equilibrium
         real(dp), intent(in) :: gam, mu
         type(csc_z_t), intent(out) :: stiffness, mass
         type(fortsparse_status_t), intent(out) :: status
+        real(dp), intent(in), optional :: resistivity
         real(dp), parameter :: twopi = 2*acos(-1.0_dp)
         integer, allocatable :: rows(:), cols(:), pair(:, :), dlist(:, :)
         complex(dp), allocatable :: kval(:), mval(:), wave(:, :)
         real(dp), allocatable :: angle(:, :)
         real(dp) :: wa
         integer :: p_, nq, ne, na, nb, nloc, ntrip, nd, e, i, j, h1, h2, d, at, mr
-        integer :: bad
+        integer :: bad, nf
+        logical :: resistive
         call status_set(status, FORTSPARSE_INVALID_MATRIX, 'invalid flux input')
         if (space%ndof < 1) return
         if (.not. ieee_is_finite(mu) .or. mu <= 0) return
         if (.not. ieee_is_finite(gam) .or. gam < 0) return
+        resistive = allocated(space%potential_dof)
+        if (resistive .neqv. present(resistivity)) return
+        if (resistive) then
+            if (.not. ieee_is_finite(resistivity) .or. .not. resistivity > 0) return
+        end if
+        nf = merge(6, 3, resistive)
         p_ = space%degree; nq = p_ + 3; ne = size(space%edges) - 1
         na = space%ntheta*space%nzeta
-        nb = 3*p_ + 1; nloc = nb*space%nh
+        nb = merge(6*p_ + 3, 3*p_ + 1, resistive); nloc = nb*space%nh
         ntrip = nloc*nloc*ne
         allocate(rows(ntrip), cols(ntrip), kval(ntrip), mval(ntrip), angle(2, na), &
             pair(space%nh, space%nh), dlist(2, space%nh*space%nh))
@@ -196,7 +267,7 @@ contains
         if (bad /= 0) return
         if (.not. all(ieee_is_finite(real(kval)))) return
         if (.not. all(ieee_is_finite(aimag(kval)))) return
-        do e = 1, ne
+        do e = 1, merge(0, ne, resistive)
             do j = 1, nloc
                 do i = 1, j
                     at = (e - 1)*nloc*nloc + (j - 1)*nloc + i
@@ -218,18 +289,24 @@ contains
             ! triplet block of element e.
             integer, intent(in) :: e
             integer, intent(inout) :: bad
-            complex(dp) :: fk(12, 12, nd), fm(3, 3, nd), jv(4, nloc), kij, mij
-            real(dp) :: wf(12, 12, na), wm(3, 3, na), xq(nq), wq(nq), wf1(12, 12), &
-                wm1(3, 3), jac, am(12, 12)
+            complex(dp) :: fk(4*nf, 4*nf, nd), fm(nf, nf, nd), jv(4, nloc), kij, mij
+            real(dp) :: wf(4*nf, 4*nf, na), wm(nf, nf, na), xq(nq), wq(nq), &
+                wf1(4*nf, 4*nf), wm1(nf, nf), jac, am(12, 12)
             real(dp), allocatable :: sv(:), sd(:), tv(:), td(:)
+            logical :: outer
             integer :: dofs(nloc), harm(nloc), comp(nloc), q, a, l, c, k, first, ok
             integer :: ii, jj, ia, ib, dd, base, hh, at
             call gauss_legendre_ab(nq, space%edges(e - 1), space%edges(e), xq, wq)
             base = (e - 1)*nloc*nloc
             do q = 1, nq
                 do a = 1, na
-                    call flux_point(equilibrium, xq(q), angle(1, a), angle(2, a), &
-                        gam, mu, wf1, wm1, jac, ok)
+                    if (resistive) then
+                        call resistive_point(equilibrium, xq(q), angle(1, a), &
+                            angle(2, a), gam, mu, resistivity, wf1, wm1, jac, ok)
+                    else
+                        call flux_point(equilibrium, xq(q), angle(1, a), angle(2, a), &
+                            gam, mu, wf1, wm1, jac, ok)
+                    end if
                     if (ok /= 0) then
                         bad = bad + 1; return
                     end if
@@ -239,8 +316,10 @@ contains
                         if (ok /= 0) then
                             bad = bad + 1; return
                         end if
-                        wf1 = matmul(transpose(am), matmul(wf1, am))
-                        wm1 = matmul(transpose(am(1:3, 1:3)), matmul(wm1, am(1:3, 1:3)))
+                        wf1(:, 1:12) = matmul(wf1(:, 1:12), am)
+                        wf1(1:12, :) = matmul(transpose(am), wf1(1:12, :))
+                        wm1(1:3, 1:3) = matmul(transpose(am(1:3, 1:3)), &
+                            matmul(wm1(1:3, 1:3), am(1:3, 1:3)))
                     end if
                     wf(:, :, a) = wa*abs(jac)*wf1
                     wm(:, :, a) = wa*abs(jac)*wm1
@@ -264,16 +343,19 @@ contains
                 first = (e - 1)*p_
                 l = 0
                 do hh = 1, space%nh
-                    do c = 1, 3
-                        do k = first + 1, first + p_ + merge(1, 0, c == 1)
+                    do c = 1, nf
+                        ! D^rho, a_theta and a_zeta in S_p, the others in S_(p-1)
+                        outer = c == 1 .or. c > 4
+                        do k = first + 1, first + p_ + merge(1, 0, outer)
                             l = l + 1
                             harm(l) = hh; comp(l) = c
-                            if (c == 1) then
-                                dofs(l) = space%radial_dof(k, hh)
+                            if (c == 1) dofs(l) = space%radial_dof(k, hh)
+                            if (c == 2) dofs(l) = space%theta_dof(k, hh)
+                            if (c == 3) dofs(l) = space%zeta_dof(k, hh)
+                            if (c > 3) dofs(l) = space%potential_dof(k, hh, c - 3)
+                            if (outer) then
                                 call set_jet(jv(:, l), sv(k), sd(k), hh)
                             else
-                                if (c == 2) dofs(l) = space%theta_dof(k, hh)
-                                if (c == 3) dofs(l) = space%zeta_dof(k, hh)
                                 call set_jet(jv(:, l), tv(k), td(k), hh)
                             end if
                         end do
@@ -288,7 +370,7 @@ contains
                         do ib = 1, 4
                             do ia = 1, 4
                                 kij = kij + conjg(jv(ia, ii)) &
-                                    *fk(comp(ii) + 3*(ia - 1), comp(jj) + 3*(ib - 1), dd) &
+                                    *fk(jet(comp(ii), ia), jet(comp(jj), ib), dd) &
                                     *jv(ib, jj)
                             end do
                         end do
@@ -301,6 +383,12 @@ contains
                 end do
             end do
         end subroutine element
+
+        pure integer function jet(c, i)
+            ! Position of derivative i of component c among the jets of (D, a).
+            integer, intent(in) :: c, i
+            jet = 1 + modulo(c - 1, 3) + 3*(i - 1) + merge(12, 0, c > 3)
+        end function jet
 
         subroutine set_jet(jet, value, slope, h)
             ! Nonzero jet entries of one basis function: D, D_rho, D_theta,
