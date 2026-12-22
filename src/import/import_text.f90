@@ -440,7 +440,7 @@ contains
         end do
         if (len(out) == 0) then
             out = k
-        else if (len(k) > 0 .and. k(1:1) == '(') then
+        else if (index(k, '(') == 1) then
             out = out//k
         else
             out = out//'_'//k
@@ -567,7 +567,7 @@ contains
         do i = 1, size(lines)
             line = trim(adjustl(strip_comment(lines(i), '!')))
             if (.not. inside) then
-                if (len(line) > len_trim(group) .and. (line(1:1) == '&' .or. line(1:1) == '$')) then
+                if (len(line) > len_trim(group) .and. scan(line, '&$') == 1) then
                     if (lower(line(2:len_trim(group) + 1)) == lower(trim(group))) then
                         inside = .true.; found = .true.
                         line = line(len_trim(group) + 2:)
