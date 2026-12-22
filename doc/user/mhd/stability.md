@@ -55,8 +55,9 @@ The boundary is fixed. DCON is not compared.
 ## Stellarators
 
 Input is a VMEC `wout` file, for example from VMEC++. The solver is the test
-program `test_stellarator_benchmarks`. An application does not exist yet. The two
-examples below need [uv](https://docs.astral.sh/uv/) and download their input.
+program `build/test_stellarator_benchmarks` of a MILCA build with NetCDF
+([Getting started](../getting-started.html)). An application does not exist yet. The two
+examples below run from the repository root, need [uv](https://docs.astral.sh/uv/) and download their input.
 
 ### Ideal mode of a quasi-axisymmetric stellarator
 
@@ -79,7 +80,8 @@ family: lowest Lambda -9.0698E-03, dominant (m, n)  12  -5, share 0.887, resonan
 
 29 eigenvalues lie below `-delta`, and the fastest mode has
 \(\Lambda=-9.07\times10^{-3}\), mainly the harmonic \(m=12\), \(n=-5\) next to the
-surface \(\rho=0.527\), where \(m\iota+n=0\). \(\rho\) is the square root of the
+surface \(\rho=0.527\), where \(m\iota+n=0\). 301 surfaces and the smaller Fourier set of the
+comparison below give \(-7.09\times10^{-3}\). \(\rho\) is the square root of the
 normalised toroidal flux.
 
 ### Tearing mode of W7-A
@@ -101,7 +103,8 @@ family: Gamma  5.95008E-03 -2.60171E-12, residual 3.0E-07, dominant (m, n)   2  
 
 `Gamma` is the growth rate in units of \(v_A/R_0\), real and imaginary part. With
 the Alfvén speed \(v_A=B_0/\sqrt{\mu_0\rho}=3.66\times10^6\) m/s it is
-\(1.09\times10^4\) 1/s. CASTOR3D gives \(1.075\times10^4\) 1/s, and MILCA reaches
+\(1.09\times10^4\) 1/s. The resistivity is \(1.938\times10^{-6}\) Ωm.
+CASTOR3D gives \(1.075\times10^4\) 1/s for this case of Patil et al. (2026), and MILCA reaches
 \(1.076\times10^4\) 1/s on a finer grid.
 
 ### Units and settings
@@ -126,16 +129,18 @@ for an ideal eigenvalue, a growth rate \(\gamma_g\) in 1/s and a resistivity
 | `rows` | triples n, lowest m, highest m of the Fourier set |
 | `n0` | n of the family, which couples n and n plus multiples of the field periods, if `rows` is absent |
 | `eta` | resistivity. 0, the default, solves the ideal problem |
-| `viscosity` | kinematic viscosity over v_A R_0, only with `eta` > 0. 0 by default |
+| `viscosity` | kinematic viscosity over \(v_AR_0\), only with `eta` > 0. 0 by default |
 | `growth`, `nmodes` | resistive: returns the `nmodes` growth rates nearest to `growth` |
-| `target`, `nmodes` | ideal: returns the `nmodes` eigenvalues \(\Lambda\) nearest to `target` |
+| `target`, `nmodes` | ideal: returns the `nmodes` eigenvalues \(\Lambda\) nearest to `target` < 0 |
 | `delta` | ideal, without `target`: counts the eigenvalues below `-delta` and returns the lowest |
 | `cells`, `core` | radial cells, s inside which the displacement is zero |
-| `axis` | grades the cells toward the axis, 0 to 2 |
-| `pack`, `pack_w`, `pack_iota` | packs cells within `pack_w` in s around the surface with this rotational transform |
+| `pack`, `pack_w`, `pack_iota`, `axis` | cell density in s proportional to \(1+\texttt{pack}\,e^{-(s-s_0)^2/\texttt{pack\_w}^2}+\texttt{axis}/\sqrt s\) with \(\iota(s_0)\) = `pack_iota`, uniform by default |
 | `chart`, `aligned` | angles and unknowns, see below |
 | `bm`, `bk`, `bnt`, `bnz` | highest m, highest n per field period and angle points of the Boozer transform |
 | `ntheta`, `nzeta` | angle points per field period of the energy integral |
+
+Defaults: `gam` 5/3, `core` 0.03, `cells` 48, `delta` 1e-4, `growth` 0.01, `nmodes` 1,
+`chart` 'vmec', `aligned` F, `bm` 24, `bk` 4, `bnt` 64, `bnz` 24, `ntheta` 96, `nzeta` 16.
 
 ### Choices that decide the result
 
@@ -166,15 +171,16 @@ public input:
 | | \(1.938\times10^{-6}\) Ωm | 1.076e4 | 1.075e4 | | 1.05e4 |
 | | \(1.938\times10^{-5}\) Ωm | 1.617e4 | 1.625e4 | | |
 | W7-A ballooning, n = 10 | 0.11 % beta, \(5.8\times10^{-7}\) Ωm | 1.640e5 | 1.584e5 | 1.643e5 | 1.572e5 |
-| | 0.21 % beta, \(5.8\times10^{-7}\) Ωm | 2.778e5 | 2.677e5 | 2.79e5 | 2.72e5 |
+| | 0.23 % beta, \(5.8\times10^{-7}\) Ωm | 2.778e5 | 2.677e5 | 2.79e5 | 2.72e5 |
 | quasi-helical (4, 4), ideal | 2.5 % beta, \(\iota_0=1.03\) | 4.32e4, 4.72e4 | 4.5e4 | | |
 | | 5 % beta, \(\iota_0=1.03\) | 0.953e5, 0.986e5 | 1.005e5 | | |
 
-The published values are read from figures. JOREK solves reduced MHD, the other codes
-full MHD. The quasi-helical mode has two parities, and MILCA gives both.
+The published values are read from figures. CASTOR3D and NIMSTELL
+solve linear full MHD, JOREK reduced MHD. MILCA has two quasi-helical modes with this
+harmonic.
 
-Lowest ideal eigenvalue \(\Lambda\), incompressible, same equilibrium and Fourier
-set in both codes:
+Lowest ideal eigenvalue \(\Lambda\), incompressible, against the ideal stability code
+TERPSICHORE on the same equilibrium and Fourier set:
 
 | Case | m, n | MILCA | TERPSICHORE |
 |---|---|---|---|

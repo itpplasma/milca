@@ -1056,7 +1056,7 @@ MILCA the harmonics exp(i(m theta + n zeta)) with (m, 2) for m = 0 to 15,
 n = -2, 8, -12 of TERPSICHORE's phase m theta - n phi. MILCA has the rigid core
 at s = 0.03, the aligned unknowns and 48 radial cells.
 
-**Units.** TERPSICHORE prints w = omega^2 mu_0 rho/B^2 with lengths in m, so
+**Units.** TERPSICHORE prints w = omega^2 mu_0 rho in T^2/m^2, so
 
 \[
 \Lambda = w\,\frac{R_0^2}{B_0^2} = w\left(\frac{R_0^2}{F}\right)^2, \tag{S3.25}
@@ -1237,6 +1237,9 @@ growth rate returns the fastest modes first.
 over the layer width, which scales as eta^(2/5), and cells graded toward the
 core.
 
+k and k_z are the radial and axial wave numbers, a the cylinder radius, Delta' the
+tearing index, and mu_0 = 1:
+
 | Test | Reference |
 |---|---|
 | `resistive_modes_waves` | damped torsional Alfven waves of a uniform field, gamma^2 + eta (k^2 + k_z^2) gamma + k_z^2 v_A^2 = 0 with J_0(k a) = 0, to 1e-7 |
@@ -1250,8 +1253,8 @@ core.
 **Case.** Patil et al. [56], Sec. IV A and IV B: boundary, toroidal flux and
 current profile of the VMEC input in the JOREK documentation, VMEC++ with 199
 surfaces (`w7a_vmecpp.py`). R_0 = 1.99 m, B_0 = 2.372 T, protons at
-2e20 m^-3, so v_A/R_0 = 1.8386e6 s^-1. iota = 1/2 lies at s = 0.588. gamma = 5/3,
-uniform resistivity, fixed ideal wall. CASTOR3D solves the same full-MHD
+2e20 m^-3, so v_A/R_0 = 1.8386e6 s^-1. iota = 1/2 lies at s = 0.588. Adiabatic index
+5/3, uniform resistivity, fixed ideal wall. CASTOR3D solves the same full-MHD
 eigenvalue problem, JOREK a reduced model. The published rates are read from the
 figures of [56], with an uncertainty of about 0.5 %.
 
@@ -1271,7 +1274,7 @@ the rates by less than 0.5 % at eta >= 1.938e-6. At 1.938e-7 they change by up
 to 1.2 % with 63 harmonics. The 139 harmonics on 32 cells give 3.59e3 there and
 are not resolved radially.
 
-At 100 Pa the rate falls because of compression: gamma = 0 gives 1.06e4.
+At 100 Pa compression lowers the rate: with adiabatic index 0 it is 1.06e4.
 
 **Ballooning mode, n = 10,** (p_a, p_b) = (5 kPa, 1 Pa) and (10 kPa, 100 Pa),
 p = p_a - (p_a - p_b) s, growth rates in 1e5 s^-1:
@@ -1296,27 +1299,28 @@ p = p_a - (p_a - p_b) s, growth rates in 1e5 s^-1:
 of Landreman, Buller and Drevlak [57] with aspect ratio 6.5, |iota| with its
 minimum iota_0 at s = 0.49, density 2.2e20 (1 - 0.909 s^5) m^-3, VMEC++ with 301
 surfaces (`qh_vmecpp.py`). R_0 = 11.08 m, v_A/R_0 = 9.90e5 s^-1 at 2.5 % and
-1.002e6 s^-1 at 5 %. gamma = 5/3, no resistivity. [56] uses eta = 1.847e-8 Ohm m,
+1.002e6 s^-1 at 5 %. Adiabatic index 5/3, no resistivity. [56] uses eta = 1.847e-8 Ohm m,
 where the rate no longer depends on eta.
 
-| iota_0 | <beta> (%) | MILCA, two parities (s^-1) | CASTOR3D (s^-1) |
+| iota_0 | <beta> (%) | MILCA, two (4, 4) modes (s^-1) | CASTOR3D (s^-1) |
 |---|---|---|---|
 | 1.02 | 2.5 | 6.28e4, 6.02e4 | 6.2e4 |
 | 1.03 | 2.5 | 4.72e4, 4.32e4 | 4.5e4 |
 | 1.02 | 5 | 1.067e5, 1.032e5 | 1.10e5 |
 | 1.03 | 5 | 0.986e5, 0.953e5 | 1.005e5 |
 
-- MILCA lies within 5 % of CASTOR3D at 2.5 % beta, one parity above and one below,
+- MILCA lies within 5 % of CASTOR3D at 2.5 % beta, one mode above and one below,
   and 2 to 6 % below at 5 %.
-- The family n_0 = 0 holds both stellarator-symmetric parities (S3.2). [56] does
-  not state the parity of its mode.
+- The family n_0 = 0 holds both stellarator-symmetric parities (S3.2). The
+  parity of the two modes was not determined, and [56] does not state that of its mode.
 - MILCA has 247 harmonics (n = -24 to 24), 32 cells and s_c = 0.01. s_c from 0.003
-  to 0.02 changes the rates by up to 5 %, because the mode extends to the axis.
+  to 0.02 changes the rate of the fastest (4, 4) mode by up to 8 %, because the mode
+  extends to the axis. With s_c <= 0.005 more than two (4, 4) modes appear.
 - At iota_0 = 1.03 and 2.5 % the rate changes by 8 % for a change of iota_0 by
   0.002.
 - Modes near (15, 16) and (19, 20) grow at similar rates in MILCA.
 
-At gamma = 0 the same states have many (4, 4) modes near the axis, whose
+With adiabatic index 0 the same states have many (4, 4) modes near the axis, whose
 eigenvalues depend on s_c. TERPSICHORE's lowest one, on |n| <= 8, lies among
 them. This limit is not compared.
 

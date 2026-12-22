@@ -28,37 +28,41 @@ V="uv run --no-project --python 3.12 --with vmecpp python"
 LHD_NS=301 python3 $B/lhd_vmecpp.py "$vmec" II 3.86 out   # profile, central beta in %
 W7X_NS=301 python3 $B/w7x_vmecpp.py "$vmec" 1.0 out       # average beta in %
 $V $B/qa_vmecpp.py 1 out                                  # average beta in %
-W7A_NS=199 $V $B/w7a_vmecpp.py 1 0.01 out                 # pressure on axis and edge in Pa
+W7A_NS=199 $V $B/w7a_vmecpp.py 1 0.01 out                 # tearing: pressure on axis and edge in Pa
+W7A_NS=199 $V $B/w7a_vmecpp.py 5000 1 out                 # ballooning, the second state is 10000 100
 $V $B/qh_vmecpp.py 1.03 2.5 out                           # iota_0, average beta in %
 ```
 
 ## MILCA
 
-`test_stellarator_benchmarks family WOUT SETTINGS`, with these settings in all cases:
-`"chart='boozer'" aligned=T`.
+`build/test_stellarator_benchmarks family WOUT SETTINGS`, with `"chart='boozer'" aligned=T`
+in all cases and the settings of the table. The complete command lines of all runs are in
+the column `settings` of `ledger.tsv` and `growth/milca.tsv` in the data repository.
 
 | Case | Settings |
 |---|---|
 | LHD | `gam=0 delta=1.5e-5 cells=48 rows=2,0,15,-8,0,9,12,2,11 bm=36 bk=8 bnt=120 bnz=40 ntheta=96 nzeta=24` |
-| W7-X | `r0=10 gam=0 rows=-2,0,12,3,0,12,-7,0,12` |
-| QA, n odd | `r0=1 gam=0 rows=-1,0,14,1,1,14,-3,0,14,3,1,14,-5,0,14,5,1,14` |
-| QA, n even | `r0=1 gam=0 rows=0,1,14,-2,0,14,2,1,14,-4,0,14,4,1,14` |
+| W7-X | `r0=10 gam=0 delta=1e-5 cells=24 core=0.01 rows=-2,0,12,3,0,12,-7,0,12 bm=36 bk=14 bnt=144 bnz=80 ntheta=96 nzeta=48` |
+| QA, n odd | `r0=1 gam=0 delta=1e-6 cells=24 rows=-1,0,14,1,1,14,-3,0,14,3,1,14,-5,0,14,5,1,14 bm=30 bk=14 bnt=120 bnz=80 ntheta=96 nzeta=48` |
+| QA, n even | `r0=1 gam=0 delta=1e-6 cells=24 core=0.01 rows=0,1,14,-2,0,14,2,1,14,-4,0,14,4,1,14 bm=30 bk=14 bnt=120 bnz=80 ntheta=96 nzeta=48` |
 | QA, resistive, n even | `r0=1 gam=1.6666667 eta=9.3e-7 viscosity=2.8e-5 growth=0.02 nmodes=6 rows=0,1,14,-2,0,14,2,1,14,-4,0,14,4,1,14,-6,0,18,6,1,8,-8,4,24,-10,8,30 cells=32 core=0.003 axis=1 bm=30 bk=14 bnt=120 bnz=80 ntheta=96 nzeta=48` |
-| W7-A tearing | `r0=1.99 gam=1.6666667 rows=-1,-3,7,-6,-3,9,4,-6,5,9,-8,3,-11,-3,11 cells=64 core=0.003 axis=1 pack=60 pack_w=0.02 pack_iota=0.5` |
-| W7-A ballooning | `r0=1.99 gam=1.6666667 rows=0,-8,8,-5,5,24,-10,12,40,-15,24,54 cells=32 core=0.04` |
-| QH | `r0=11.08 gam=1.6666667 density=1,0,0,0,0,-0.90909090909 cells=32 core=0.01 axis=1 rows=-24,-33,-15,-20,-29,-11,-16,-25,-7,-12,-21,-3,-8,-17,1,-4,-13,5,0,-9,9,4,-5,13,8,-1,17,12,3,21,16,7,25,20,11,29,24,15,33` |
+| W7-A tearing | `r0=1.99 gam=1.6666667 rows=-1,-3,7,-6,-3,9,4,-6,5,9,-8,3,-11,-3,11 cells=64 core=0.003 axis=1 pack=60 pack_w=0.02 pack_iota=0.5 eta=2.118e-7 growth=5.67e-3 bm=30 bk=12 bnt=128 bnz=80 ntheta=48 nzeta=20` |
+| W7-A ballooning | `r0=1.99 gam=1.6666667 rows=0,-8,8,-5,5,24,-10,12,40,-15,24,54 cells=32 core=0.04 eta=6.351e-8 growth=0.087 nmodes=4 bm=30 bk=12 bnt=128 bnz=80 ntheta=180 nzeta=24` |
+| QH | `r0=11.08 gam=1.6666667 density=1,0,0,0,0,-0.90909090909 cells=32 core=0.01 axis=1 target=-2.04e-3 nmodes=6 bm=32 bk=12 bnt=128 bnz=96 ntheta=128 nzeta=48 rows=-24,-33,-15,-20,-29,-11,-16,-25,-7,-12,-21,-3,-8,-17,1,-4,-13,5,0,-9,9,4,-5,13,8,-1,17,12,3,21,16,7,25,20,11,29,24,15,33` |
 
-The full command lines are in the column `settings` of `ledger.tsv` and
-`growth/milca.tsv` in the data repository. `ladder.sbatch` runs a radial and Fourier ladder of MILCA
-and TERPSICHORE as a Slurm job.
+W7-A has the resistivity 1.938e-6 Ohm m (tearing) and 5.814e-7 Ohm m (ballooning, 5 kPa),
+QH is the state iota_0 = 1.03 at 2.5 % beta. `ladder.sbatch` runs a radial and Fourier
+ladder of MILCA and TERPSICHORE as a Slurm job.
 
 ## TERPSICHORE
 
 [TERPSICHORE](https://gitlab.epfl.ch/spc/public/terpsichore) (Apache-2.0, tag 1.2 with
 the repairs of [pull request 5](https://github.com/krystophny/terpsichore/pull/5)),
-here `$tpr`, runs on the same `wout` file:
+built as in `ladder.sbatch`, runs on the same `wout` file. `$tpr` is the absolute path
+of its program `srcs/tpr_ap.x`:
 
 ```bash
+mkdir -p run
 export WOUT=out/wout_lhd_II_3.86.nc TPR_MODELK=2 TPR_BOOZER_N=8
 python3 $B/wout_to_terpsichore.py $WOUT run/fort.18
 python3 $B/terpsichore_deck.py \
@@ -66,9 +70,9 @@ python3 $B/terpsichore_deck.py \
 (cd run && "$tpr" < deck > out.txt && grep "NEGATIVE EIG\|FROM WP" fort.16)
 ```
 
-It prints omega^2 mu_0 rho/B^2 = -1.197e-4 1/m^2. Multiplied by (R0^2/F)^2 = 14.84, F
-the edge poloidal-current function in T m, it is Lambda = -1.777e-3. MILCA gives
--1.764e-3.
+It prints w = omega^2 mu_0 rho = -1.197e-4 T^2/m^2. Multiplied by (R0^2/F)^2 =
+14.84 m^2/T^2, F the edge poloidal-current function in T m, it is Lambda = -1.777e-3.
+MILCA gives -1.764e-3.
 
 | Case | Arguments of `terpsichore_deck.py`, `TPR_BOOZER_M`, `TPR_BOOZER_N` |
 |---|---|
@@ -78,8 +82,10 @@ the edge poloidal-current function in T m, it is Lambda = -1.777e-3. MILCA gives
 
 - The rows `n:mlo:mhi` use TERPSICHORE's phase m theta - n phi. MILCA's harmonic
   (m, n) has the phase m theta + n zeta and is the row -n.
-- TERPSICHORE returns the eigenvalue nearest to the shift AL0 and the number of
-  eigenvalues below it. The nearest one is the lowest when that number is 0.
+- AL0 is a shift in the unit of w, slightly below the expected eigenvalue.
+  TERPSICHORE returns the eigenvalue nearest to it and the number of eigenvalues below
+  it. The nearest one is the lowest when that number is 0.
+- `TPR_MODELK=2` selects the physical kinetic energy, the one of MILCA, in all cases.
 
 ## Tests
 
