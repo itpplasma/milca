@@ -496,11 +496,11 @@ core and Boozer angles.
 
 At a fixed edge D^rho vanishes at rho = 1. At a free edge its boundary value is
 an unknown and the field outside the plasma adds its energy. The edge carries no
-surface current and no pressure jump, there is no wall, and B is continuous at
-the edge.
+surface current and no pressure jump, and B is continuous at the edge. Outside is
+vacuum, to infinity or to an ideal wall.
 
-**Vacuum energy.** The perturbed vacuum field is grad Phi. It decays at infinity
-and has the normal component of the displaced edge,
+**Vacuum energy.** The perturbed vacuum field is grad Phi. It decays at infinity,
+or its normal component vanishes on the wall. At the edge it has the normal component of the displaced edge,
 
 \[
 \sqrt g\,\nabla\Phi\cdot\nabla\rho
@@ -523,6 +523,23 @@ with this factor and give Phi on nt x np points of one period from its normal
 derivative. (S3.35) is then a Hermitian matrix in the edge harmonics of the
 unknown. Its deviation from Hermitian measures the quadrature error.
 
+**Ideal wall.** The wall is the edge with the harmonics m > 0 of R and Z multiplied
+by a factor b > 1. With G = 1/(4 pi |x - x'|), n out of the plasma on the edge P
+and out of the vacuum on the wall W, Green's identity in the vacuum with
+dPhi/dn = 0 on W reads
+
+\[
+\tfrac12\Phi(\mathbf x) =
+\int_P\left(\Phi\,\partial_{n'}G - G\,\partial_{n'}\Phi\right)dS'
+-\int_W\Phi\,\partial_{n'}G\,dS',
+\qquad \mathbf x\in P\cup W. \tag{S3.36}
+\]
+
+It is one linear system for Phi on both surfaces. (S3.35) holds unchanged,
+because the wall adds no surface term. The integrals between the two surfaces use
+a refined source grid. A wall closer than a twentieth of the grid spacing is
+rejected.
+
 **Limits.** The family n_0 = 0 is rejected. Its field can link the torus, which
 a single-valued Phi does not describe. A free edge of a resistive plasma is
 rejected as well, because its vector potential needs its own edge condition.
@@ -530,7 +547,7 @@ rejected as well, because its vector potential needs its own edge condition.
 | CTest | Reference |
 |---|---|
 | `ideal_flux_free` | external kink of the screw pinch with uniform current, exact Bessel vacuum energy: Lambda = -0.20748624 as in the cylinder solver, to 1e-9 for both sets of unknowns |
-| `ideal_flux_vacuum` | vacuum energy of a slender torus against the cylinder: 6.3e-3 at R0/a = 20, 1.45e-3 at R0/a = 40, the curvature error of order (a/R0)^2. Twisted edge with three periods: asymmetry 1.2e-6 and 5.4e-8 on two grids |
+| `ideal_flux_vacuum` | vacuum energy of a slender torus against the cylinder: 6.3e-3 at R0/a = 20, 1.45e-3 at R0/a = 40, the curvature error of order (a/R0)^2. Twisted edge with three periods: asymmetry 1.2e-6 and 5.4e-8 on two grids. Wall at 1.5 a against the exact Bessel solution: 5.1e-3 and 1.19e-3 at the same R0/a. Wall at 8 a against no wall: 1.5e-7 |
 
 [Precise QA](stability-benchmarks.md#free-edge-of-the-precise-quasi-axisymmetric-stellarator)
 compares the stellarator case with TERPSICHORE.

@@ -54,7 +54,8 @@ The boundary is fixed. DCON is not compared.
 
 ## Stellarators
 
-The plasma boundary is fixed. Vacuum and walls are [planned](https://github.com/itpplasma/milca/blob/main/docs/stability.md#realistic-stellarators).
+The plasma edge is fixed or, for ideal modes, free, without a wall or with an ideal
+wall. Resistive walls are [planned](https://github.com/itpplasma/milca/blob/main/docs/stability.md#realistic-stellarators).
 
 Input is a VMEC `wout` file, for example from VMEC++. The solver is the test
 program `build/test_stellarator_benchmarks` of a MILCA build with NetCDF
@@ -160,7 +161,8 @@ for an ideal eigenvalue, a growth rate \(\gamma_g\) in 1/s and a resistivity
 | `growth`, `nmodes` | resistive: returns the `nmodes` growth rates nearest to `growth` |
 | `target`, `nmodes` | ideal: returns the `nmodes` eigenvalues \(\Lambda\) nearest to `target` < 0 |
 | `delta` | ideal, without `target`: counts the eigenvalues below `-delta` and returns the lowest |
-| `free` | T: free plasma edge without a wall, ideal modes with `n0` ≠ 0. F, the default, fixes the edge |
+| `free` | T: free plasma edge, ideal modes with `n0` ≠ 0. F, the default, fixes the edge |
+| `wall` | with `free=T`: ideal wall, the edge with its harmonics m > 0 multiplied by `wall` > 1. 0, the default, is no wall |
 | `nvt`, `nvz` | points of the plasma edge per field period, poloidal and toroidal, for the vacuum energy of `free=T` |
 | `cells`, `core` | radial cells, s inside which the displacement is zero |
 | `pack`, `pack_w`, `pack_iota`, `axis` | cell density in s proportional to \(1+\texttt{pack}\,e^{-(s-s_0)^2/\texttt{pack\_w}^2}+\texttt{axis}/\sqrt s\) with \(\iota(s_0)\) = `pack_iota`, uniform by default |
@@ -172,7 +174,7 @@ for an ideal eigenvalue, a growth rate \(\gamma_g\) in 1/s and a resistivity
 
 Defaults: `gam` 5/3, `core` 0.03, `cells` 48, `delta` 1e-4, `growth` 0.01, `nmodes` 1,
 `chart` 'vmec', `aligned` F, `bm` 24, `bk` 4, `bnt` 64, `bnz` 24, `ntheta` 96, `nzeta` 16,
-`free` F, `nvt` 48, `nvz` 24, `nalpha` 16, `nzeta0` 8, `turns` 10, `points` 1000.
+`free` F, `wall` 0, `nvt` 48, `nvz` 24, `nalpha` 16, `nzeta0` 8, `turns` 10, `points` 1000.
 
 ### Choices that decide the result
 
