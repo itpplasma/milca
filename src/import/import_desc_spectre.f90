@@ -67,7 +67,11 @@ contains
             line = lines(i)
             if (index(line, '#') > 0) line = line(:index(line, '#') - 1)
             if (len_trim(line) == 0) cycle
-            call row(line, names, values, nlabels, labels, has_labels)
+            call row(line, names, values, nlabels, labels, has_labels, ok)
+            if (.not. ok) then
+                call import_fail(eq, 'malformed number in DESC line "'//trim(adjustl(line))//'"')
+                return
+            end if
             if (.not. has_labels) then
                 ! global "key = value"
                 if (index(line, '=') == 0) cycle
@@ -216,18 +220,19 @@ contains
         end do
     end function
 
-    subroutine row(line, names, values, nlabels, labels, has_labels)
+    subroutine row(line, names, values, nlabels, labels, has_labels, ok)
         ! "l: 0  m: -2  n: 0  R1 = 1.0  Z1 = 2.0" -> labels (l, m, n) and
         ! the named values
         character(*), intent(in) :: line
         character(8), intent(out) :: names(8)
         real(dp), intent(out) :: values(8)
         integer, intent(out) :: nlabels, labels(3)
-        logical, intent(out) :: has_labels
+        logical, intent(out) :: has_labels, ok
         character(len=len(line)) :: t
         character(len=64) :: words(64)
         character(len=:), allocatable :: w
         integer :: count, i, start, ios
+        logical :: malformed
         t = line
         do i = 1, len(t)
             if (t(i:i) == achar(9)) t(i:i) = ' '
@@ -246,7 +251,8 @@ contains
             count = count + 1
             words(count) = t(start:i - 1)
         end do
-        labels = 0; nlabels = 0; has_labels = .false.
+        malformed = .false.
+        labels = 0; nlabels = 0; has_labels = .false.; ok = .true.
         i = 1
         do while (i <= count)
             w = trim(words(i))
@@ -262,7 +268,10 @@ contains
                     case ('n:')
                         read (words(i + 1), *, iostat=ios) labels(3)
                         has_labels = .true.
+                    case default
+                        ios = 0
                     end select
+                    if (ios /= 0) ok = .false.
                     i = i + 2
                     cycle
                 end if
@@ -270,13 +279,17 @@ contains
                     nlabels = nlabels + 1
                     names(nlabels) = lower(w)
                     read (words(i + 2), *, iostat=ios) values(nlabels)
-                    if (ios /= 0) values(nlabels) = 0
+                    if (ios /= 0) then
+                        values(nlabels) = 0; malformed = .true.
+                    end if
                     i = i + 3
                     cycle
                 end if
             end block
             i = i + 1
         end do
+        ! A line without labels may hold text, such as bdry_mode = lcfs.
+        if (has_labels .and. malformed) ok = .false.
     end subroutine
 
     subroutine import_spectre_mrx(path, d, message)

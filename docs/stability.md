@@ -979,6 +979,7 @@ against phi, so GVEC is evaluated at -zeta_B.
 | `stellarator_lhd_field` | VMEC++ LHD state at beta_0 = 3.86 %: \|B\| and B^zeta against VMEC++'s Nyquist spectra on the half grid, 1e-3 measured, 2e-3 accepted |
 | `stellarator_lhd_mercier` | the same state: D_Merc of `flux_mercier` against VMEC++'s DMerc for 0.1 <= s <= 0.9, 2.5 % of max \|D_Merc\| measured, 3 % accepted |
 | `stellarator_lhd_vacuum_family` | vacuum field of the same boundary: no eigenvalue of family 2 below -1e-4 omega_A^2 with the rigid core at s = 0.03 |
+| `stellarator_lhd_terpsichore` | the 3.86 % state on 99 surfaces, Boozer angles, aligned unknowns: lowest Lambda of family 2 against TERPSICHORE's -1.864e-3 on the same file, 5 % measured, 6 % accepted; the densities as unknowns give -3.7e-4 |
 
 The `stellarator_lhd_*` tests (label slow) run when CMake finds VMEC++'s
 `vmec_standalone` and Python with h5py and netCDF4
@@ -994,6 +995,52 @@ in s through the VMEC data and the axis behaviour rho^min(m, 2 - mod(m, 2))
 do not remove them. The core at s = 0.03 does, and is part of every LHD
 result below.
 
+### Unknowns aligned with the field
+
+A flute-like interchange has a normal displacement constant along the field,
+B.grad xi^rho = 0. In Boozer angles that is one harmonic at m iota + n = 0. The
+densities of (P1e.3) carry the Jacobian,
+
+\[
+D^\rho = \sqrt g\,\xi^\rho,\qquad
+\sqrt g = \frac{F(\rho)}{B^2(\rho,\theta,\zeta)}, \tag{S3.22}
+\]
+
+F a flux function, so one harmonic of xi^rho spreads over the harmonics of
+1/B^2. A truncated set of D^rho then holds no displacement with
+B.grad xi^rho = 0. Its smallest field-line bending on a surface is
+
+\[
+k_{\min}^2 = \min_{D^\rho}
+\frac{\langle |(\iota\partial_\theta+\partial_\zeta)\,B^2D^\rho|^2/B^2\rangle}
+{\langle |B^2D^\rho|^2/B^2\rangle}. \tag{S3.23}
+\]
+
+On the iota = 2/3 surface of the LHD state at beta_0 = 3.86 % (|B| from 0.78 to
+1.28 of B_0):
+
+| Unknown | harmonics | k_min^2 |
+|---|---|---|
+| B^2 D^rho | 36 | 5e-14 |
+| D^rho | 36 | 0.22 |
+| D^rho | 57 | 1.4e-2 |
+| D^rho | 141 | 6e-4 |
+| D^rho | 261 | 3e-5 |
+
+The instability has |Lambda| = 1.8e-3. With `aligned` the unknowns are
+(E, mu, eta),
+
+\[
+\boldsymbol\xi = \mu\,\mathbf B + \frac{\eta\,\mathbf B\times\nabla\rho}{B^2}
++ \ldots,\qquad
+D^\rho = \frac{E}{B^2},\qquad
+D^\theta = \sqrt g\,\mu B^\theta + \frac{\eta B_\zeta}{B^2},\qquad
+D^\zeta = \sqrt g\,\mu B^\zeta - \frac{\eta B_\theta}{B^2}, \tag{S3.24}
+\]
+
+the dots the part of xi^rho along the radial coordinate line. They need a rigid
+core and Boozer angles.
+
 ### LHD fixed-boundary benchmark (n = 2 family)
 
 **Case.** Nakamura et al. [42]: boundary of their Table I (LHD with the axis
@@ -1001,157 +1048,123 @@ shifted 15 cm inward, M = 10 periods), zero net current on every surface,
 p = p_0 (1 - s^2)^2 (their Eq. 3, s the normalised toroidal flux), fixed
 boundary, beta_0 = 2 mu_0 p_0/B_0^2 and Lambda of (S3.6) with R_0 = 3.9 m.
 Table I has Z_10 < 0, so theta runs clockwise, and theta -> -theta gives the
-VMEC input. B_0 is the edge poloidal-current function over R_0. VMEC++
-(ns = 99, mpol = 10, ntor = 6, ftol 1e-14) gives iota = 0.43 on the axis
-and 1.17 at the edge at beta_0 = 3.86 %, the range of Fig. 2 of [42]
-(0.40-0.43 and 1.15-1.2 at 4 %). TERPSICHORE [R1] runs on the same states
-with its ideal-MHD model and reduced kinetic energy (MODELK = 0), as in
-[42], Sec. VII. Both codes use one Fourier set: TERPSICHORE rows n = -2
-(m = 0 to 15), n = 8 (m = 0 to 9) and n = -12 (m = 2 to 11) in its phase
-m theta - n phi, MILCA the complex harmonics (m, 2), (m, -8), (m, 12) with
-the same m ranges and 48 cells uniform in s outside the core at s = 0.03.
-The two sets live in different angles (Boozer in TERPSICHORE, VMEC in MILCA)
-and do not span the same space.
+VMEC input. VMEC++ with 301 surfaces (mpol = 10, ntor = 6, ftol 1e-14) gives
+iota = 0.43 on the axis and 1.17 at the edge at beta_0 = 3.86 %, the range of
+Fig. 2 of [42]. Both codes use gamma = 0, Boozer angles and one Fourier set:
+MILCA the harmonics exp(i(m theta + n zeta)) with (m, 2) for m = 0 to 15,
+(m, -8) for m = 0 to 9 and (m, 12) for m = 2 to 11, which are the rows
+n = -2, 8, -12 of TERPSICHORE's phase m theta - n phi. MILCA has the rigid core
+at s = 0.03, the aligned unknowns and 48 radial cells.
 
-**Result.** Lowest Lambda of family 2 with its dominant harmonic (the
-TERPSICHORE run in its own normalisation, which [42] reports as Lambda):
+**Units.** TERPSICHORE prints w = omega^2 mu_0 rho/B^2 with lengths in m, so
 
-| beta_0 (%) | TERPSICHORE [42], Table III | TERPSICHORE run | MILCA, gamma = 0 | MILCA, gamma = 5/3 |
+\[
+\Lambda = w\,\frac{R_0^2}{B_0^2} = w\left(\frac{R_0^2}{F}\right)^2, \tag{S3.25}
+\]
+
+F in T m. The factor is 14.8 for this case.
+
+**Result.** Lowest Lambda, dominant harmonic (3, 2) in every entry:
+
+| beta_0 (%) | TERPSICHORE [42], Table III | TERPSICHORE, reduced kinetic energy, DELTAJP = 4e-2 | TERPSICHORE, perpendicular kinetic energy, DELTAJP = 1e-5 | MILCA |
 |---|---|---|---|---|
-| 1.8 | - | -3.1e-6, (3, -2) | +5.8e-4 | +8.3e-3 |
-| 2.07 | -3.00e-6 | -1.4e-5, (5, -2) | +4.4e-4 | +7.3e-3 |
-| 2.97 | -4.30e-4 | -3.9e-5 | +2.3e-4 | +7.0e-3 |
-| 3.86 | -1.39e-3 | -9.3e-5, (3, -2) | +1.1e-4 | +7.4e-3 |
-| 4.72 | -2.19e-3 | -1.5e-4, (3, -2) | -4.7e-5, (4, 2) 0.48 and (3, 2) 0.31 | - |
-| 5.55 | -2.44e-3 | - | -2.4e-4, (3, 2), with 96 cells -5.8e-4, (4, 2) | +7.5e-3 |
+| 0 | - | stable | stable | stable |
+| 2.97 | -4.30e-4 | -3.54e-4 | -6.11e-4 | -5.96e-4 |
+| 3.86 | -1.39e-3 | -1.30e-3 | -1.777e-3 | -1.764e-3 |
+| 4.72 | -2.19e-3 | -2.21e-3 | -2.432e-3 | -2.441e-3 |
+| 5.55 | -2.44e-3 | -2.58e-3 | -2.161e-3 | -2.204e-3 |
 
-Not reproduced:
+- MILCA and TERPSICHORE solve the same problem in the last two columns and agree
+  to 2.4 %, 0.8 %, 0.4 % and 2.0 %.
+- [42], Sec. VII, uses the reduced kinetic energy. TERPSICHORE in that setting
+  agrees with the published column to 18 %, 7 %, 1 % and 6 %. [42] gives neither
+  its resolution nor its value of DELTAJP.
+- At beta_0 = 2.07 % the mode is marginal: -3.0e-6 in [42], -2.9e-5 in
+  TERPSICHORE and above -1e-6 in MILCA.
 
-- Disputed: the published TERPSICHORE column of [42]. TERPSICHORE run on
-  the VMEC++ states of the same published input counts 3 eigenvalues below
-  -1e-6 already at 1.8 % and is about 15 times weaker than [42] at 3.86 %
-  (-9.3e-5 against -1.39e-3) and 4.72 % (-1.5e-4 against -2.19e-3), with
-  the same dominant (3, -2) harmonic, unchanged on 301 instead of 99 surfaces
-  (below). [42] gives neither its VMEC resolution, nor its Fourier set, nor
-  its model switches. Candidate causes on the 3.86 % state with 301
-  surfaces and the set above:
-  - VMEC radial resolution: not the cause (shown). 99 and 301 surfaces give
-    -9.3e-5 and -8.7e-5.
-  - Model switch: probable, not shown. MODELK = 0 and 1 (ideal fluid,
-    reduced kinetic energy, the setting [42], Sec. VII, describes) give
-    -8.7e-5 with (3, -2). MODELK = 2 and 3 (physical kinetic energy) count 5
-    eigenvalues below -1e-3, -7.5e-4 with (4, -2) nearest -1e-3 and
-    -7.7e-3 with (11, -12) nearest -1e-2, the order of the published
-    -1.39e-3, but with dominant harmonics other than the published 3/2
-    ([42], Fig. 6b). The same switch gave -1.5e-2 at 1.8 % on 99 surfaces.
-  - Fourier set and radial grid of [42]: open (aCluster ladder below).
-- Agreement of MILCA with TERPSICHORE on the same states. With gamma = 0
-  MILCA's lowest Lambda crosses zero between 3.86 % and 4.72 %, while
-  TERPSICHORE's lies below zero from 1.8 %. Lambda = -1e-4 is reached near
-  3.9 % by TERPSICHORE and near 4.9 % by MILCA. TERPSICHORE's lowest mode is
-  (3, -2) at the iota = 2/3 surface at 3.86 % and 4.72 %. MILCA's mixes
-  (4, 2) and (3, 2) at 4.72 % and is (3, 2) at 5.55 % with 48 cells, and its
-  value at 5.55 % changes with the radial resolution. With gamma = 5/3 MILCA
-  finds family 2 stable up to 5.55 %. In the VMEC angle the parallel
-  displacement that cancels the compression of a resonant interchange needs
-  harmonics outside the set, while TERPSICHORE removes the compression
-  analytically ([42], Sec. VII). In the straight-field-line angle MILCA with
-  gamma = 5/3 finds 17 eigenvalues below -1e-4 at 3.86 %, but also 49 in the
-  vacuum field, where TERPSICHORE finds none, so that chart is not used for
-  results.
+**Settings that change the result** at beta_0 = 3.86 %:
 
-**Equilibrium resolution and chart.** The same comparison on VMEC++ states
-with 301 surfaces (`LHD_NS=301` in `lhd_vmecpp.py`):
+| Setting | Lambda |
+|---|---|
+| MILCA, 24, 48, 96 cells | -1.7495e-3, -1.7636e-3, -1.7641e-3 |
+| MILCA, densities as unknowns, 48 cells | stable |
+| MILCA, more m (57 harmonics); also n = -18, 22 (24 cells) | -1.7503e-3; -1.930e-3 |
+| TERPSICHORE, DELTAJP = 4e-2, 4e-3, 4e-4, 1e-5, 1e-8 | -1.32e-3, -1.70e-3, -1.767e-3, -1.775e-3, -1.775e-3 |
+| 99 instead of 301 surfaces, MILCA and TERPSICHORE | -1.775e-3 and -1.864e-3 |
 
-| beta_0 (%) | TERPSICHORE: count below -1e-6, lowest | MILCA, VMEC angle, gamma = 0 | MILCA, straight angle, gamma = 0 and 5/3 |
-|---|---|---|---|
-| 0 | 0 | none below -1e-6 | none below -1e-6 |
-| 2.07 | 2, -1.1e-6 (3, -2) | +7.5e-4 | none below -1e-6 |
-| 2.97 | 3, -2.4e-5 (3, -2) | +5.4e-4 | - |
-| 3.86 | 3, -8.7e-5 (3, -2) | +3.9e-4 | none below -1e-6 |
-| 4.72 | 3, -1.5e-4 (3, -2) | +3.0e-4 | - |
+DELTAJP smooths the parallel current at the rational surfaces. TERPSICHORE's
+perpendicular kinetic energy (MODELK = 2) needs the repair of R1.
 
-TERPSICHORE gives the same lowest eigenvalue on 99 and 301 surfaces
-(-9.3e-5 and -8.7e-5 at 3.86 %, -1.5e-4 and -1.46e-4 at 4.72 %). MILCA's
-weak gamma = 0 instability on 99 surfaces at 4.72 % (-4.7e-5) is gone on
-301 surfaces, and the straight-field-line chart, spurious on 99 surfaces (49
-eigenvalues below -1e-4 in the vacuum field), has none on 301. Neither MILCA
-chart finds the TERPSICHORE mode with 48 radial cells, and the straight
-chart has no eigenvalue below -1e-6 at 3.86 % with 192 cells either, so the
-gap is not a property of the chart. Radial and Fourier convergence of both codes is
-the open question (aCluster ladder, `ladder.sbatch`).
+**Equilibrium resolution.** In the vacuum field MILCA counts 6 eigenvalues
+below -1e-6 on 151 surfaces with 96 cells (lowest -2.2e-6) and none on 301.
 
-**Boozer chart.** With `chart='boozer'` (nu with m <= 36, |n| <= 80 on
-101 surfaces) the MILCA set is TERPSICHORE's set in the same angles:
-complex harmonics (m, 2) for m = 0 to 15, (m, -8) for m = 0 to 9 and
-(m, 12) for m = 2 to 11, which are TERPSICHORE's rows n = -2, 8, -12 in its
-phase m theta - n phi (iota < 0 in both codes, so (3, 2) is resonant at
-iota = -2/3, s = 0.60). Count of eigenvalues below Lambda = -1e-6, gamma =
-0, 128 x 24 angle points per period, on the 301-surface states:
+The states are Mercier-unstable around iota = 2/3 (D_Merc down to -0.35), so the
+number of unstable modes grows with the resolved mode numbers (O1 note). The
+table compares one mode on one Fourier set.
 
-| beta_0 (%) | radial cells outside the core at s = 0.03 | MILCA, Boozer angle | TERPSICHORE |
-|---|---|---|---|
-| 3.86 | 48 uniform in s | 0 | 3, lowest -8.7e-5 (3, -2) |
-| 3.86 | 96, packed at iota = 2/3 (density 1 + 20 exp(-((s - 0.604)/0.02)^2)) | 0 | 3 |
-| 4.72 | 48 uniform in s | 0 | 3, lowest -1.5e-4 (3, -2) |
-
-The count is the Sylvester inertia of the stiffness and does not depend on
-the mass, so the different kinetic energies of the two codes do not enter.
-With gamma = 0 MILCA's delta W is at or below that of any compressible
-model for the same displacement (S3.11). The aCluster ladder gives, at
-3.86 % in the VMEC angle with the same set, Lambda = +3.9e-4, +3.7e-4,
-+3.6e-4 with 48, 96 and 192 cells, and TERPSICHORE -8.7e-5, -9.3e-5 and
--2.5e-4 with the three Fourier sets of `ladder.sbatch`.
-
-Cause of the MILCA-TERPSICHORE difference:
-
-- Angle of the Fourier basis: not the cause (shown). In Boozer angles with
-  TERPSICHORE's set MILCA has no eigenvalue below -1e-6 at 3.86 % and
-  4.72 %, as in the VMEC and PEST angles.
-- Radial resolution at the resonant surface: not the cause at the
-  resolutions run (shown for 96 cells packed at iota = 2/3). Higher
-  packed resolution is not run.
-- A term of delta W or the displacement model: open. The next check
-  evaluates MILCA's delta W on TERPSICHORE's eigenfunction (its XI and ETA
-  per harmonic, written with LEFCPR = 1) mapped to MILCA's Boozer chart,
-  term by term.
-
-Boozer stays an option and the VMEC angle the default chart.
-
-Both VMEC++ states are Mercier-unstable between s = 0.27 and 0.85 (D_Merc
-down to -0.35 at iota = 2/3), so the unstable count grows with the resolved
-mode numbers (O1 note) and these beta_0 have no converged family spectrum.
-At 3.86 % with the windows (S3.3) (m_pad = 3, one sideband on each side
-shifted by m_step = 2) and gamma = 0, MILCA's lowest Lambda is +2.6e-5,
-+1.0e-4, +9.8e-5, +8.0e-5 for n_0 = 0 to 3 and -3.8e-5 for n_0 = 5 with
-dominant (10, 5).
-
-Open: the delta W term or displacement model behind the MILCA-TERPSICHORE
-difference (near-axis treatment, reconstruction of the equilibrium current),
-convergence in the Fourier set and the radial resolution, the n = 3 family with the
-self-consistent profile (Eq. 4 of [42]) against CAS3D, and the published
-W7-X, W7-AS and compact quasi-axisymmetric cases.
+Open: the n = 3 family with the profile of Eq. 4 of [42] against CAS3D.
 
 ### W7-X low-iota high-mirror variant (N = 2 family)
 
 **Case.** Nührenberg [43]: boundary of Table II (N_P = 5), mass profile
 m(s) = 1e-2 (1.5 - 9 s^2 + 12 s^3 - 4.5 s^4) of Table V row B, zero net
 current, <beta> = 1 % (VMEC betatotal), fixed boundary. VMEC++ with 301
-surfaces (`w7x_vmecpp.py`, mpol = 12, ntor = 8) gives iota = 0.67 on the
-axis and 0.83 at the edge ([43]: about 2/3 to 0.818). [43], Sec. III B,
-reports for the N = 2 family with CAS3D2MN (incompressible, density 1)
-lambda_0 = -5.3365e-4 with the dominant harmonic (3, -2) at L = 139
-harmonics and 48 surfaces.
+surfaces (`w7x_vmecpp.py`, mpol = 12, ntor = 8) gives iota = 0.671 on the
+axis, a minimum of 0.669 near s = 0.1 and 0.827 at the edge ([43]: about 2/3 to
+0.818). R_0 = 10 m, the factor of (S3.25) is 950. Harmonics (m, -2), (m, 3),
+(m, -7) with m = 0 to 12, gamma = 0, aligned unknowns, 24 cells.
 
-**Result.** Same Fourier set in both codes: TERPSICHORE rows n = 2, -3, 7
-with m = 0 to 12 (39 harmonics, 128 x 64 angle points per period, Boozer
-table m <= 30, |n| <= 8 periods), MILCA (m, -2), (m, 3), (m, -7), m = 0 to
-12, 48 cells outside the core at s = 0.03, gamma = 0. TERPSICHORE counts no
-eigenvalue below -1e-6 (lowest found -5.3e-7, dominant (3, 2) in its phase).
-MILCA has none below -1e-6 in either chart. In the VMEC angle its lowest is
-+2.6e-4 with dominant (3, -2). The two codes agree on this set. The
-published value is not reached with 39 of the 139 harmonics of [43], so it
-is open, not disputed.
+**Result.** The lowest mode of both codes is (3, -2), centred near s = 0.17. It
+reaches the axis, so MILCA's rigid core (displacement zero for s < s_c)
+stabilises it. The value is not converged in s_c:
+
+| | s_c | Lambda |
+|---|---|---|
+| MILCA | 0.05 | -2.65e-4 |
+| MILCA | 0.03 | -5.03e-4 |
+| MILCA | 0.02 | -6.66e-4 |
+| MILCA | 0.01 | -7.99e-4 |
+| TERPSICHORE | none | -7.94e-4 |
+
+- MILCA counts 3, 4, 4 and 21 eigenvalues below -1e-5 for s_c = 0.05 to 0.01.
+  Only the lowest one is compared.
+- Below s_c = 0.01 MILCA finds spurious modes from the near-axis current of the
+  VMEC state (Lambda = -3.5e-3 at s_c = 0.003, -0.15 at 0.001).
+- With s_c = 0.03 the value is -5.028e-4 with 24, 48 and 96 cells. It is
+  -4.36e-4 when the Boozer transform keeps |n| <= 6 periods and unchanged
+  between 10 and 14.
+- With 89 harmonics ((m, -2), (m, -7), (m, -12) to m = 20, (m, 3) to 14, (m, 8)
+  to 10) Lambda is -8.48e-4 in MILCA (s_c = 0.03) and -1.05e-3 in TERPSICHORE.
+- The densities as unknowns give no eigenvalue below -1e-6.
+- [43], Sec. III B, reports lambda_0 = -5.3365e-4 with (3, -2) from CAS3D2MN
+  (incompressible, density 1, 139 harmonics, 48 surfaces). Mode and order of
+  magnitude agree. The kinetic energy and the unit of lambda_0 are not
+  established here, so the values are not compared further.
+
+### Precise quasi-axisymmetry
+
+**Case.** Boundary of Landreman and Paul [55] with two field periods, zero net
+current, p = p_0 (1 - s), fixed boundary, VMEC++ with 301 surfaces
+(`qa_vmecpp.py`). R_0 = 1 m, the factor of (S3.25) is 0.865 at <beta> = 1 %. The
+profile has no magnetic well at finite beta and D_Merc < 0 on every surface. Two
+families: n odd and n even, m <= 14, |n| <= 5, gamma = 0.
+
+| <beta> (%) | family | MILCA | TERPSICHORE | mode |
+|---|---|---|---|---|
+| 0 | odd, even | no eigenvalue below -1e-6 | none | |
+| 1 | odd | -7.091e-3 | -7.096e-3 | (12, -5) |
+| 1 | even, s_c = 0.03 | -2.44e-3 | | (5, -2) |
+| 1 | even, s_c = 0.01 | -2.65e-3 | -2.85e-3 (no core) | (5, -2) |
+
+From <beta> = 2 % the spectrum has no converged lowest eigenvalue. TERPSICHORE's
+value diverges as DELTAJP goes to zero (3 %, n odd, eigenvalue in 1/m^2:
+-2.0e-3, -1.6e-2 and -9.7e-2 with DELTAJP = 4e-2, 1e-3 and 1e-5 on 99
+surfaces), because the unsmoothed resonant parallel current is singular at the
+rational surfaces inside the plasma. MILCA counts more than 1000 eigenvalues
+below -1e-6.
+
+On 99 surfaces the vacuum field has 60 spurious eigenvalues below -1e-6 in the
+odd family (lowest -3.1e-4). They are gone on 301.
 
 ### Stability of equilibria with islands
 
@@ -1450,15 +1463,18 @@ and background distribution \(f_0\):
     905890106 (2023), doi:10.1017/S0022377822001301.
 54. N. Nikulsin et al., Phys. Plasmas 29, 063901 (2022),
     doi:10.1063/5.0087104, arXiv:2201.12033.
+55. M. Landreman and E. Paul, Phys. Rev. Lett. 128, 035001 (2022),
+    doi:10.1103/PhysRevLett.128.035001, arXiv:2108.03711.
 
 Open-source comparators, studied and run, no code taken from them. Each
 comparison records the revision it ran.
 
 - R1. TERPSICHORE, Apache-2.0, https://gitlab.epfl.ch/spc/public/terpsichore.
   The LHD runs use the mirror https://github.com/krystophny/terpsichore at
-  4627e5bc00f8f7bdb40af334e76d09b2561f06c7 (tag 1.2 with bounds repairs of
-  the equilibrium input), which gives the eigenvalue of tag 1.2 on the 1.8 %
-  state.
+  the head of pull request 5: tag 1.2 with bounds repairs of the equilibrium
+  input and the tangential part of the perpendicular kinetic energy, which is
+  zero in tag 1.2. With the reduced kinetic energy it gives the eigenvalues of
+  tag 1.2 to 2e-5 (LHD) and 1e-3 (QA).
 - R4. VMEC++, MIT, https://github.com/proximafusion/vmecpp, run at
   8ae32bc4387a9af5cfac22de05d5ca175847b127.
 - R5. booz_xform, MIT, https://github.com/hiddenSymmetries/booz_xform, run as

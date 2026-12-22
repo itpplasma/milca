@@ -151,6 +151,7 @@ def main():
     exe, profile, beta_percent, outdir = sys.argv[1:5]
     beta0 = float(beta_percent) / 100
     os.makedirs(outdir, exist_ok=True)
+    outdir = os.path.abspath(outdir)  # VMEC++ runs inside the work directory
     work = os.path.join(outdir, "work-" + profile + "-" + beta_percent)
     os.makedirs(work, exist_ok=True)
     vacuum = run(exe, np.ones_like(SPLINE_S), 0.0, work, "vac")

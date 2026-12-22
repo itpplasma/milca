@@ -249,6 +249,10 @@ contains
             target%current(levels + 1), target%dcurrent(levels + 1))
         do j = 1, levels + 1
             call gs_law_primitives(current, current%axis*(1 - u(j)/ub), pressure, f(j), st)
+            if (st /= 0) then
+                status = GS_CUR_BAD_INPUT
+                return
+            end if
             f(j) = abs(f(j))
             target%p(j) = pressure
             call gs_law_sources(current, current%axis*(1 - u(j)/ub), pp, ff)

@@ -132,8 +132,16 @@ if(MILCA_VMECPP AND Python3_FOUND)
             mercier ${lhd_dir}/wout_lhd_II_3.86.nc)
         add_test(NAME stellarator_lhd_vacuum_family COMMAND test_stellarator_benchmarks
             family ${lhd_dir}/wout_lhd_II_0.nc n0=2 expect_below=0)
+        # Lowest Lambda of TERPSICHORE on the same 99-surface equilibrium
+        # (MODELK = 2, DELTAJP = 1e-5, github.com/krystophny/terpsichore/pull/5).
+        # The codes differ by 5 % there and by 0.6 % on 301 surfaces. With the
+        # densities as unknowns MILCA gives -3.7e-4 (docs/stability.md).
+        add_test(NAME stellarator_lhd_terpsichore COMMAND test_stellarator_benchmarks
+            family ${lhd_dir}/wout_lhd_II_3.86.nc gam=0 delta=1.5e-5 chart='boozer'
+            aligned=T rows=2,0,15,-8,0,9,12,2,11 cells=24 bns=99 bm=24 bk=6 bnt=64
+            bnz=24 ntheta=48 nzeta=12 expect_lambda=-1.864e-3 tol=0.06)
         set_tests_properties(stellarator_lhd_field stellarator_lhd_mercier
-            stellarator_lhd_vacuum_family PROPERTIES
+            stellarator_lhd_vacuum_family stellarator_lhd_terpsichore PROPERTIES
             FIXTURES_REQUIRED lhd_wout TIMEOUT 900 PROCESSORS 8
             LABELS "mhd;stability;slow"
             ENVIRONMENT "OMP_NUM_THREADS=8;OPENBLAS_NUM_THREADS=1")

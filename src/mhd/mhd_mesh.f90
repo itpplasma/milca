@@ -532,6 +532,7 @@ contains
         real(dp), allocatable, intent(out) :: u(:)
         real(dp) :: tmp(nu + size(extra)), v
         integer :: j, c, i1, i2
+        if (nu < 1) error stop 'ring_labels_merge: nu < 1'
         c = 0
         do j = 1, nu
             v = real(j, dp)/nu

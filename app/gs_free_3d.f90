@@ -250,6 +250,7 @@ program gs_free_3d_main
     fb%monitor_hypotheses = monitor_hypotheses
     fb%rigid_vertical = rigid_vertical
     call ideal_fb_set_drive(fb, sampler, st, closure)
+    if (st /= IDEAL_FB_OK) error stop 'free-boundary drive'
     write (output_unit, '(a,i0,a,i0,a,i0,a,es10.3)') 'plasma nodes ', &
         fb%plasma%nodes, ' shell nodes ', fb%ns, ' unknowns ', fb%n, &
         ' drive closure ', closure

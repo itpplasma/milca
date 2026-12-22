@@ -2,15 +2,23 @@
 
 The layout follows the QAS3 benchmark deck of TERPSICHORE (Apache-2.0,
 https://gitlab.epfl.ch/spc/public/terpsichore, tag 1.2). IVAC = 0 selects the
-fixed boundary, MODELK = 0 ideal MHD with the reduced kinetic energy (no
-energetic particles), NSTA = nfp a
-stability period of the whole torus. The stability table holds, for every
+fixed boundary, NSTA = nfp a stability period of the whole torus. MODELK = 0 is
+ideal MHD with the reduced kinetic energy, MODELK = 2 ideal MHD with
+|xi_perp|^2, which needs github.com/krystophny/terpsichore/pull/5. DELTAJP
+smooths the parallel current at the rational surfaces. The value 4e-2 of the
+QAS3 deck lowers the growth of a resonant interchange by about 30 %.
+
+TERPSICHORE prints omega^2 mu0 rho/B^2 in 1/m^2. Multiplied by (R0^2/F)^2, F the
+edge poloidal-current function in T m, it is Lambda of docs/stability.md (S3.6). The stability table holds, for every
 toroidal number n of the family (n = +-n0 mod nfp, |n| <= nmax over the full
 torus), the poloidal numbers 0..mmax.
 
 usage: python3 terpsichore_deck.py NFP N0 NMAX MMAX NJ NK AL0 [ROWS] > deck
 ROWS = "n:mlo:mhi,..." replaces the family table by these rows (n over the
 full torus in TERPSICHORE's phase m theta - n phi).
+environment: TPR_BOOZER_M, TPR_BOOZER_N (Boozer table, default 24 and 5
+periods), TPR_MODELK (default 0), TPR_DELTAJP (default 1e-5), WOUT (wout file
+whose Nyquist spectrum the table must hold).
 """
 import os
 import sys
@@ -31,10 +39,20 @@ def main():
     out = []
     out.append("               LHD_n%d\nC\n" % n0)
     out.append("C        MM  NMIN  NMAX   MMS NSMIN NSMAX NPROCS INSOL\n")
-    # Boozer table m <= bm, |n| <= bn periods; it must hold at least as many
-    # modes as the Nyquist spectrum of the wout file.
+    # A table with fewer modes than the Nyquist spectrum of the wout file
+    # makes TERPSICHORE 1.2 write outside its arrays.
     bm = int(os.environ.get("TPR_BOOZER_M", "24"))
     bn = int(os.environ.get("TPR_BOOZER_N", "5"))
+    modelk = int(os.environ.get("TPR_MODELK", "0"))
+    deltajp = float(os.environ.get("TPR_DELTAJP", "1e-5"))
+    if "WOUT" in os.environ:
+        import netCDF4
+        with netCDF4.Dataset(os.environ["WOUT"]) as d:
+            need = len(d.dimensions["mn_mode_nyq"])
+        have = (bm + 1) * (2 * bn + 1) - bn
+        if have < need:
+            sys.exit("Boozer table of %d modes, wout spectrum of %d: raise "
+                     "TPR_BOOZER_M or TPR_BOOZER_N" % (have, need))
     out.append("     %6d%6d%6d%6d%6d%6d%6d%6d\n" % (bm, -bn, bn, mmax, -nmax, nmax,
                                                 1, 0))
     out.append("C\nC        NJ    NK  IVAC  LSSL  LSSD MMAXDF NMAXDF\n")
@@ -67,16 +85,16 @@ C    AWALL       EWALL       DWALL       GWALL       DRWAL       DZWAL   NPWALL
   6.5000e+00  1.5000e+00 -1.5000e-00  5.5000e-00  0.0000e-00 -0.0000e-00      0
 C
 C    RPLMIN       XPLO      DELTAJP      WCT        CURFAC
-  1.0000e-05  1.0000e-06  4.0000e-02  6.6667e-01  1.0000e-00
+  1.0000e-05  1.0000e-06  %10.4e  6.6667e-01  1.0000e-00
 C
-C                                                             MODELK =      0
+C                                                             MODELK = %6d
 C
 C     NUMBER OF EQUILIBRIUM FIELD PERIODS PER STABILITY PERIOD: NSTA = %6d
 C
 C     TABLE OF FOURIER COEFFIENTS FOR STABILITY DISPLACEMENTS
 C
 C M=  0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5  N
-""" % nfp)
+""" % (deltajp, modelk, nfp))
     for n in range(-nmax, nmax + 1):
         if rows:
             lo, hi = rows.get(n, (1, 0))
