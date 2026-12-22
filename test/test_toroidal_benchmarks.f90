@@ -191,9 +191,9 @@ contains
     end subroutine lowest
 
     subroutine lowest_on(chart, n, edges, mlo, mhi, gam, lam, space, x, shift0, &
-            negatives, bisect, ordering)
+            negatives, bisect, ordering, floor)
         ! shift0: first trial shift (default -1e-3); negatives: number of
-        ! negative eigenvalues (inertia at shift 0); bisect: the lowest
+        ! eigenvalues below -floor (Sylvester inertia); bisect: the lowest
         ! eigenvalue by bisection on the Sylvester inertia, to bisect relative
         ! to its value, without the eigensolver (no eigenvector); ordering:
         ! fill-reducing ordering of the shifted factor (default: the
@@ -206,7 +206,7 @@ contains
         complex(dp), allocatable, intent(out), optional :: x(:)
         real(dp), intent(in), optional :: shift0
         integer, intent(out), optional :: negatives
-        real(dp), intent(in), optional :: bisect
+        real(dp), intent(in), optional :: bisect, floor
         integer, intent(in), optional :: ordering
         real(dp) :: lo, hi, mid
         type(flux_space_t) :: sp
@@ -225,7 +225,9 @@ contains
         call flux_assemble(sp, chart, gam, 1.0_dp, stiffness, mass, status)
         if (status%code /= FORTSPARSE_OK) error stop 'assembly'
         if (present(negatives)) then
-            call s0_prepare(pencil, stiffness, mass, (0.0_dp, 0.0_dp), report, &
+            shift = 0
+            if (present(floor)) shift = -floor
+            call s0_prepare(pencil, stiffness, mass, cmplx(shift, 0, dp), report, &
                 ordering)
             negatives = report%below
         end if
@@ -370,13 +372,15 @@ contains
         ! at the chart's force residual of 1e-6, the sooner the closer q = 1
         ! lies to the axis. Uncertainty: the change of the root between the
         ! meshes plus its change from the parabola to the line through the
-        ! two lowest points. Every run must show exactly one unstable mode
-        ! (inertia at zero).
+        ! two lowest points. Every run must show exactly one unstable mode,
+        ! counted below omega^2 = -rounding. The same case differs by 7e-13
+        ! in omega^2 between processors, so an eigenvalue nearer to zero has
+        ! no sign. The weakest mode here has omega^2 = -2.3e-11.
         real(dp), intent(in) :: q0s(:), targets(:, :)
         integer, intent(in) :: cells(:, :)
         real(dp), intent(out) :: beta_c(:), uncertainty(:), rho1s(:)
         integer, parameter :: mlo = -3, mhi = 9
-        real(dp), parameter :: ratio = 50
+        real(dp), parameter :: ratio = 50, rounding = 3e-12_dp
         type(gs_chart_t), allocatable :: charts(:)
         real(dp), allocatable :: beta(:), rho1(:), growth(:, :)
         integer, allocatable :: negatives(:, :)
@@ -410,7 +414,7 @@ contains
             call lowest_on(charts(k), -nint(charts(k)%iota_sign), &
                 packed_edges(cells(level, iq), rho1(k), ratio), mlo, mhi, 5.0_dp/3, lam, &
                 shift0=-1e-12_dp, negatives=neg, bisect=1e-5_dp, &
-                ordering=FORTSPARSE_ORDER_NATURAL)
+                ordering=FORTSPARSE_ORDER_NATURAL, floor=rounding)
             growth(k, level) = sqrt(max(-lam, 0.0_dp)); negatives(k, level) = neg
         end do
         !$omp end parallel do
@@ -521,9 +525,8 @@ contains
         ! 1.0 is given by beta_p = 0.3", p. 289). Marginal beta_p at q0 =
         ! 0.975 and 0.95 (sqrt(psibar1) = 0.222, 0.314) lie within 0.02 of
         ! the curve (asserted). At q0 = 0.99 (sqrt(psibar1) = 0.14) the
-        ! growth rates near marginal (omega^2 ~ 2e-11) reach the rounding
-        ! floor of the inertia count, 112 cells already show a spurious
-        ! second unstable mode, and MILCA lies 0.015 to 0.021 below the curve
+        ! growth rates near marginal are small (omega^2 ~ -2e-11), and MILCA
+        ! lies 0.015 to 0.021 below the curve
         ! (0.006 to 0.012 below the CASTOR point): recorded, not asserted.
         ! The limit is recorded too: the deviation from the curve,
         ! extrapolated linearly in sqrt(psibar1) from the two innermost
