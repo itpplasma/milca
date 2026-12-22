@@ -35,6 +35,8 @@ module milca_ideal_flux_vmec
         real(dp) :: phis = 0, r0 = 0, b0 = 0
         !> Mass density sum_k density_s(k) s^k in units of the reference density.
         real(dp) :: density_s(0:8) = [1, 0, 0, 0, 0, 0, 0, 0, 0]
+        !> Relative electric conductivity sum_k conductivity_s(k) s^k.
+        real(dp) :: conductivity_s(0:8) = [1, 0, 0, 0, 0, 0, 0, 0, 0]
         !> iota and mu0 p/B0^2 on the full grid with their spline moments.
         real(dp), allocatable :: iota(:, :), iota_m(:, :), pres(:, :), pres_m(:, :)
     contains
@@ -151,8 +153,10 @@ contains
         point%lam = [lj(3), lj(4), lj(6), lj(8), lj(9), lj(7), lj(10)]
         point%lam0 = [lj(1), lj(2), lj(5)]
         point%density = self%density_s(8)
+        point%conductivity = self%conductivity_s(8)
         do it = 7, 0, -1
             point%density = point%density*s + self%density_s(it)
+            point%conductivity = point%conductivity*s + self%conductivity_s(it)
         end do
     end subroutine vmec_evaluate
 end module milca_ideal_flux_vmec

@@ -190,7 +190,8 @@ contains
         ! same order. With b = curl a and the ideal form W the rows are
         ! W(eta, xi) + Q(eta) . b/mu - eta . (j x b) for the momentum balance
         ! and curl a' . (Q(xi) + b)/mu for Ohm's law. The damping holds
-        ! a' . a/eta and the viscous work nu grad eta : (grad xi + (grad xi)^T).
+        ! a' . a/eta on the surface, with the relative conductivity of the
+        ! equilibrium, and the viscous work nu grad eta : (grad xi + (grad xi)^T).
         class(flux_equilibrium_t), intent(in) :: equilibrium
         real(dp), intent(in) :: rho, theta, zeta, gam, mu, eta, nu
         real(dp), intent(out) :: weight_form(24, 24), weight_mass(3, 3), &
@@ -204,6 +205,7 @@ contains
         call equilibrium%evaluate(rho, theta, zeta, e)
         call ideal_weights(e, gam, mu, weight_form(1:12, 1:12), weight_mass, &
             jac, b, g, t, status)
+        if (.not. e%conductivity > 0) status = 1
         if (status /= 0) return
         call flux_potential_array(e%xu, r, gup)
         call flux_coupling_array(b, g, mu, h, v)
@@ -211,7 +213,7 @@ contains
         weight_form(16:24, 1:12) = matmul(transpose(r), matmul(transpose(v), t))
         weight_form(16:24, 16:24) = matmul(transpose(r), r)/mu
         weight_damping(1:12, 1:12) = nu*matmul(transpose(t(4:12, :)), t(4:12, :) + t(flip, :))
-        weight_damping(13:15, 13:15) = gup/eta
+        weight_damping(13:15, 13:15) = gup*e%conductivity/eta
     end subroutine resistive_point
 
     subroutine flux_assemble(space, equilibrium, gam, mu, stiffness, mass, status, &
@@ -221,8 +223,8 @@ contains
         ! pairs couple through the angular Fourier coefficient of T^T C T at
         ! their difference (dm, dn); each basis jet has four nonzero entries.
         ! A resistive space needs damping, the matrix of the terms in gamma, and
-        ! the resistivity in units of mu0 v_A L, the units of the equilibrium
-        ! (resistive_point). The viscosity is in units of rho v_A L. The three
+        ! the resistivity at relative conductivity 1 in units of mu0 v_A L, the
+        ! units of the equilibrium (resistive_point). The viscosity is in units of rho v_A L. The three
         ! matrices share one sparsity pattern, the stiffness is not Hermitian.
         type(flux_space_t), intent(in) :: space
         class(flux_equilibrium_t), intent(in) :: equilibrium
