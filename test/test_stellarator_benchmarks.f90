@@ -66,6 +66,8 @@ program test_stellarator_benchmarks
     integer :: nmodes = 1
     ! Mass density relative to that of Lambda, power series in s.
     real(dp) :: density(0:8) = [1, 0, 0, 0, 0, 0, 0, 0, 0]
+    ! Conductivity over 1/eta, power series in s.
+    real(dp) :: conductivity(0:8) = [1, 0, 0, 0, 0, 0, 0, 0, 0]
     ! Reference radius of B0 and of Lambda = lambda r0^2 (default LHD).
     real(dp) :: r0 = lhd_r0
     ! Chart of the Fourier set: 'vmec' (with straight: PEST), 'boozer' or
@@ -94,6 +96,7 @@ program test_stellarator_benchmarks
     namelist /family/ n0, cells, mpad, ksides, mstep, mabs, ntheta, nzeta, &
         expect_below, core, gam, delta, straight, rows, chart, bns, bm, bk, bnt, &
         bnz, pack, pack_iota, pack_w, axis, aligned, r0, expect_lambda, tol, density, &
+        conductivity, &
         target, eta, viscosity, growth, nmodes, surfaces, nalpha, nzeta0, turns, &
         points, ntor, free, nvt, nvz, wall
     character(512) :: mode, path
@@ -144,7 +147,7 @@ contains
             print '(a)', trim(reason); error stop 'wout file'
         end if
         eq%straight = straight
-        eq%density_s = density
+        eq%density_s = density; eq%conductivity_s = conductivity
     end subroutine load
 
     subroutine field(path)
@@ -299,7 +302,7 @@ contains
                     call resistive_ballooning(ch, sqrt(surfaces(k)), &
                         2*pi*mod(j, nalpha)/nalpha, &
                         2*pi*(j/nalpha)/(eq%state%nfp*nzeta0), turns*pi, points, 1.0_dp, &
-                        ntor(i)/pt%iota, eta*r0, viscosity*r0, gamma, error, ok)
+                        ntor(i)/pt%iota, eta*r0/pt%conductivity, viscosity*r0, gamma, error, ok)
                     if (ok /= 0) error stop 'resistive_ballooning'
                     if (gamma > best(1)) best = [gamma*r0, error*r0, real(j, dp)]
                 end do

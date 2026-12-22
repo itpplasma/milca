@@ -2,6 +2,7 @@ program test_resistive_modes
     ! Resistive modes of cylinders (docs/stability-flux-coordinates.md, resistive modes), B, rho
     ! and the radius of order one, mu0 = 1:
     !   waves    damped torsional Alfven waves of a uniform field, exact
+    !   diffusion axial current in a plasma of nonuniform conductivity, exact
     !   viscous  damped sound waves across the field and shear flow, exact
     !   ideal    internal kink of a screw pinch for eta -> 0, ideal eigenvalue
     !   tearing  m = 1 tearing mode of a force-free field with analytic Delta'
@@ -20,6 +21,7 @@ program test_resistive_modes
     mode = 'all'
     if (command_argument_count() > 0) call get_command_argument(1, mode)
     if (mode == 'all' .or. mode == 'waves') call waves()
+    if (mode == 'all' .or. mode == 'diffusion') call diffusion()
     if (mode == 'all' .or. mode == 'viscous') call viscous()
     if (mode == 'all' .or. mode == 'ideal') call ideal()
     if (mode == 'all' .or. mode == 'tearing') call tearing()
@@ -46,6 +48,27 @@ contains
             if (abs(got - want) > 1e-7_dp) error stop 'damped torsional wave'
         end do
     end subroutine waves
+
+    !> Axial current along a uniform field exerts no force. With the resistivity
+    !> eta/r^2 its potential obeys gamma r^2 a_z = eta (r a_z')'/r, so
+    !> a_z = J0(j01 r^2) and gamma = -4 j01^2 eta.
+    subroutine diffusion()
+        real(dp), parameter :: j01 = 2.404825557695773_dp, eta = 0.02_dp
+        type(cylinder_t) :: cyl
+        complex(dp) :: got
+        real(dp) :: want, err(2)
+        integer :: j
+        cyl = cylinder_t(a=1.0_dp, r0=1.0_dp, profile=2, conductivity=[0, 1])
+        want = -4*j01**2*eta
+        do j = 1, 2
+            got = growth(cyl, uniform(6*j), [0], [0], 1, 4, 1, 0.0_dp, eta, &
+                cmplx(want + 0.02_dp, 0, dp))
+            err(j) = abs(got - want)
+            print '(a,2f13.9,f14.9,es10.2)', 'diffusion: gamma, exact, error', got, want, err(j)
+        end do
+        ! The eigenvalue converges with twice the order 3 of the potential.
+        if (err(1) > 1e-5_dp .or. err(2) > err(1)/20) error stop 'nonuniform conductivity'
+    end subroutine diffusion
 
     !> m = n = 0 modes of the uniform field with no slip at the wall. Fast waves
     !> v_r ~ J1(k r), b_z ~ J0(k r) with J1(k a) = 0 and p = 0:

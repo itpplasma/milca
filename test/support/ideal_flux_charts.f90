@@ -13,6 +13,8 @@ module ideal_flux_charts
         real(dp) :: alpha = 3.8_dp
         !> Profile 5: Bz = 1, Btheta = twist r, p' = -2 twist^2 r, no shear.
         real(dp) :: twist = 0.5_dp
+        !> Relative conductivity conductivity(0) + conductivity(1) rho^2.
+        real(dp) :: conductivity(0:1) = [1, 0]
     contains
         procedure :: evaluate => cylinder
     end type cylinder_t
@@ -123,6 +125,7 @@ contains
         end if
         point%lam = 0
         point%p = p; point%pp = cyl_a*pp; point%density = 1
+        point%conductivity = self%conductivity(0) + self%conductivity(1)*rho**2
     end subroutine cylinder
 
     subroutine relabeled(self, rho, theta, zeta, point)
