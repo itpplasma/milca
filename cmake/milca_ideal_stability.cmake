@@ -47,18 +47,19 @@ if(TARGET milca_gen_support)
         TIMEOUT 600 LABELS "mhd;stability")
 endif()
 target_sources(milca_mhd PRIVATE src/mhd/flux_chart.f90 src/mhd/ideal_flux.f90 src/mhd/ideal_flux_tokamak.f90
-    src/mhd/ideal_mercier.f90 src/mhd/nested_flux.f90 src/mhd/ideal_families.f90
+    src/mhd/ideal_mercier.f90 src/mhd/local_ballooning.f90 src/mhd/nested_flux.f90 src/mhd/ideal_families.f90
     src/mhd/resistive_families.f90)
 add_library(milca_ideal_flux_charts STATIC test/support/ideal_flux_charts.f90)
 target_link_libraries(milca_ideal_flux_charts PUBLIC milca_mhd)
 add_executable(test_ideal_flux test/test_ideal_flux.f90)
 target_link_libraries(test_ideal_flux PRIVATE milca_ideal_flux_charts)
-foreach(case leaves kink uniform family energy spectrum mercier continuum aligned)
+foreach(case leaves kink uniform family energy spectrum mercier ballooning continuum
+        aligned)
     add_test(NAME ideal_flux_${case} COMMAND test_ideal_flux ${case})
 endforeach()
 set_tests_properties(ideal_flux_leaves ideal_flux_kink ideal_flux_uniform
     ideal_flux_family ideal_flux_energy ideal_flux_spectrum ideal_flux_mercier
-    ideal_flux_continuum ideal_flux_aligned
+    ideal_flux_ballooning ideal_flux_continuum ideal_flux_aligned
     PROPERTIES TIMEOUT 120 LABELS "mhd;stability;fast"
     ENVIRONMENT "OMP_NUM_THREADS=2;OPENBLAS_NUM_THREADS=1")
 add_executable(test_resistive_modes test/test_resistive_modes.f90)
@@ -154,6 +155,24 @@ if(MILCA_VMECPP AND Python3_FOUND)
             FIXTURES_REQUIRED lhd_wout TIMEOUT 900 PROCESSORS 8
             LABELS "mhd;stability;slow"
             ENVIRONMENT "OMP_NUM_THREADS=8;OPENBLAS_NUM_THREADS=1")
+        # Local ballooning limit -gamma^2 of COBRAVMEC (STELLOPT 7db5c70d) on
+        # the same equilibrium, 10 helical wells, zeta0 = 0, 16 field lines
+        # (benchmarks/stellarator-stability/cobra_compare.py): surface, turns, value.
+        foreach(line "0.244897959 1.9087 6.2222e-2" "0.5 1.5945 4.5303e-2"
+                "0.897959184 0.9506 2.0705e-1")
+            separate_arguments(line)
+            list(GET line 0 surface)
+            list(GET line 1 turns)
+            list(GET line 2 value)
+            string(SUBSTRING ${surface} 0 3 label)
+            add_test(NAME stellarator_lhd_cobravmec_${label}
+                COMMAND test_stellarator_benchmarks ballooning
+                ${lhd_dir}/wout_lhd_II_3.86.nc surfaces=${surface} turns=${turns} nzeta0=1
+                expect_lambda=${value} tol=0.005)
+            set_tests_properties(stellarator_lhd_cobravmec_${label} PROPERTIES
+                FIXTURES_REQUIRED lhd_wout TIMEOUT 300 PROCESSORS 4
+                LABELS "mhd;stability;slow" ENVIRONMENT "OMP_NUM_THREADS=4")
+        endforeach()
         # Boozer chart against booz_xform and GVEC, each when its Python
         # package imports.
         add_test(NAME stellarator_lhd_boozer_table COMMAND test_stellarator_benchmarks

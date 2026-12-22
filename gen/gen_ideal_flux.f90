@@ -124,6 +124,7 @@ program gen_ideal_flux
     call emit_stream()
     call emit_toroidal_chart()
     call emit_force()
+    call emit_ballooning()
     call emit_straight_angle()
     call emit_angle_change()
     ! Covariant B_theta, B_zeta and sqrt(g), the data of the Boozer and
@@ -414,6 +415,41 @@ contains
         call writer%emit('flux_force', an, on, o)
     end subroutine emit_force
 
+    subroutine emit_ballooning()
+        ! Coefficients of the ballooning energy (docs/stability-flux-coordinates.md,
+        ! section on the local ballooning limit). With s = zeta - zeta0 the wave vector is
+        ! k = grad(theta + lambda) - iota grad zeta - s iota' grad rho, so
+        ! |k|^2 = k0 + k1 s + k2 s^2 and the drive
+        ! 2 (dp/dpsi) ((B.grad) B).(B x k)/B^4 = d0 + d1 s. In force balance
+        ! (B.grad) B = grad(p + B^2/2), which gives e0 + e1 s. The difference
+        ! of the two measures the equilibrium error in the growth rate.
+        type(expr_t) :: bv(3), gv(3, 3), l1, ka(3), kb(3), curv(3), grb(3), b2, bxa(3), bxb(3)
+        character(8) :: an(28)
+        an(1:9) = inames(1:9)
+        an(10:16) = [character(8) :: 'psi1', 'iota', 'iota1', 'pp', 'l1', 'l2', 'l3']
+        l1 = sym('l1')
+        do i = 1, 3
+            write(an(16 + i), '(a,i1)') 'b', i; bv(i) = sym(trim(an(16 + i)))
+            do j = 1, 3
+                write(an(19 + i + 3*(j - 1)), '(a,i1,i1)') 'g', i, j
+                gv(i, j) = sym(trim(an(19 + i + 3*(j - 1))))
+            end do
+        end do
+        do i = 1, 3
+            ka(i) = l1*dual(i, 1) + (1 + lu(2))*dual(i, 2) + (lu(3) - iota)*dual(i, 3)
+            kb(i) = -iota1*dual(i, 1)
+            curv(i) = gv(i, 1)*bv(1) + gv(i, 2)*bv(2) + gv(i, 3)*bv(3)
+            grb(i) = pp*dual(i, 1) + gv(1, i)*bv(1) + gv(2, i)*bv(2) + gv(3, i)*bv(3)
+        end do
+        b2 = bv(1)**2 + bv(2)**2 + bv(3)**2
+        bxa = cross(bv, ka); bxb = cross(bv, kb)
+        call writer%emit('flux_ballooning', an, [character(8) :: 'bz', 'bb', 'k0', &
+            'k1', 'k2', 'd0', 'd1', 'e0', 'e1'], [dot3(bv, dual(:, 3)), b2, dot3(ka, ka), &
+            2*dot3(ka, kb), dot3(kb, kb), 2*pp/psi1*dot3(curv, bxa)/b2**2, &
+            2*pp/psi1*dot3(curv, bxb)/b2**2, 2*pp/psi1*dot3(grb, bxa)/b2**2, &
+            2*pp/psi1*dot3(grb, bxb)/b2**2])
+    end subroutine emit_ballooning
+
     subroutine emit_straight_angle()
         ! Jets of R and Z in (rho, theta*, zeta), theta* = theta + lambda,
         ! from their jets and those of lambda in (rho, theta, zeta) at the
@@ -639,6 +675,7 @@ contains
         call wrapped_call('flux_form_matrix', args)
         call writer%line('end subroutine flux_form_matrix_array')
         call emit_resistive_wrappers()
+        call emit_ballooning_wrapper()
         args = args(1:index(args, 'p,gam,mu') - 1)//'mu,f(1),f(2),f(3)'
         call writer%line('pure subroutine flux_force_array(b, g, q, mu, f)')
         call writer%line('    use, intrinsic :: iso_fortran_env, only: dp => real64')
@@ -709,6 +746,20 @@ contains
         call wrapped_call('flux_coupling', args)
         call writer%line('end subroutine flux_coupling_array')
     end subroutine emit_resistive_wrappers
+
+    subroutine emit_ballooning_wrapper()
+        character(:), allocatable :: args
+        args = elements('xu', 3, 3)//',psi1,iota,iota1,pp,l1,l2,l3,b(1),b(2),b(3),' &
+            //elements('g', 3, 3)//',bz,bb,k(0),k(1),k(2),d(0),d(1),e(0),e(1)'
+        call writer%line('pure subroutine flux_ballooning_array(xu, psi1, iota, iota1, pp, &')
+        call writer%line('        l1, l2, l3, b, g, bz, bb, k, d, e)')
+        call writer%line('    use, intrinsic :: iso_fortran_env, only: dp => real64')
+        call writer%line('    real(dp), intent(in) :: xu(3,3), psi1, iota, iota1, pp, l1, &')
+        call writer%line('        l2, l3, b(3), g(3,3)')
+        call writer%line('    real(dp), intent(out) :: bz, bb, k(0:2), d(0:1), e(0:1)')
+        call wrapped_call('flux_ballooning', args)
+        call writer%line('end subroutine flux_ballooning_array')
+    end subroutine emit_ballooning_wrapper
 
     function elements(name, nrow, ncol) result(args)
         ! Comma-separated elements of an array in column-major order.

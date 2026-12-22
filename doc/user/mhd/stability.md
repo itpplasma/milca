@@ -109,6 +109,31 @@ the Alfvén speed \(v_A=B_0/\sqrt{\mu_0\rho}=3.66\times10^6\) m/s it is
 CASTOR3D gives \(1.075\times10^4\) 1/s for this case of Patil et al. (2026), and MILCA reaches
 \(1.076\times10^4\) 1/s on a finer grid.
 
+### Local ballooning limit
+
+Ideal modes of very high toroidal mode number are tested surface by surface, on the
+equilibrium of the first example:
+
+```sh
+build/test_stellarator_benchmarks ballooning out/wout_qa_1.nc r0=1 surfaces=0.1,0.5,0.9
+```
+
+`gamma^2` is \(\Gamma^2\), positive when unstable. `balance` is the same number with the
+curvature taken from the pressure balance, so a large difference means that the
+equilibrium is not accurate enough. With `eta` > 0 and `ntor=5,10,20` the program also prints
+local growth rates at these toroidal mode numbers. They show where the growth rate
+peaks and are several times too large at low n.
+
+```text
+ballooning: s, gamma^2, balance, error, alpha, zeta0 0.1000  2.27801498E-03  2.28009349E-03  6.44E-08   2.3562   1.5708
+ballooning: s, gamma^2, balance, error, alpha, zeta0 0.5000  1.17920571E-02  1.17919559E-02  3.75E-07   1.1781   2.7489
+ballooning: s, gamma^2, balance, error, alpha, zeta0 0.9000  1.89356804E-02  1.89382921E-02  6.39E-07   1.1781   2.7489
+```
+
+The state is unstable at high n. With the same settings MILCA agrees with
+[COBRAVMEC](https://github.com/itpplasma/milca/blob/main/docs/stability-benchmarks.md#local-ballooning-limit)
+within 0.7 % on LHD, W7-X, W7-A and precise QA.
+
 ### Units and settings
 
 \(B_0=|F|/R_0\) with the edge poloidal-current function F, \(R_0\) = `r0`, and
@@ -140,9 +165,12 @@ for an ideal eigenvalue, a growth rate \(\gamma_g\) in 1/s and a resistivity
 | `chart`, `aligned` | angles and unknowns, see below |
 | `bm`, `bk`, `bnt`, `bnz` | highest m, highest n per field period and angle points of the Boozer transform |
 | `ntheta`, `nzeta` | angle points per field period of the energy integral |
+| `surfaces`, `ntor` | ballooning: surfaces s, toroidal mode numbers with `eta` > 0 |
+| `nalpha`, `nzeta0`, `turns`, `points` | ballooning: field lines, wave-vector angles per field period, toroidal turns to each side, elements of a line |
 
 Defaults: `gam` 5/3, `core` 0.03, `cells` 48, `delta` 1e-4, `growth` 0.01, `nmodes` 1,
-`chart` 'vmec', `aligned` F, `bm` 24, `bk` 4, `bnt` 64, `bnz` 24, `ntheta` 96, `nzeta` 16.
+`chart` 'vmec', `aligned` F, `bm` 24, `bk` 4, `bnt` 64, `bnz` 24, `ntheta` 96, `nzeta` 16,
+`nalpha` 16, `nzeta0` 8, `turns` 10, `points` 1000.
 
 ### Choices that decide the result
 
