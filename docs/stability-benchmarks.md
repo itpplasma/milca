@@ -432,7 +432,8 @@ planes per field period of cubic elements.
   planes or a harmonic of M3D-C1 that still mixes several modes. Runs with 16 planes are in
   progress, so this case does not verify MILCA for n >= 6.
 - A mesh with four times the triangles changes the M3D-C1 rates by less than 7 %.
-- MILCA has |n| <= 10 (n = 2, and n = 6 at eta = 1e-5: |n| <= 8), 32 cells and
-  s_c = 0.003.
+- MILCA has 32 cells, s_c = 0.003 and |n| <= 10. The runs return the modes nearest to
+  one growth rate, so n = 2 comes from |n| <= 8 (first row: 6) and n = 6 of the last row
+  from |n| <= 8.
 - For nu = 3e-6 M3D-C1 became unstable numerically. The quasi-helical case gave no
   growth rate with it.
