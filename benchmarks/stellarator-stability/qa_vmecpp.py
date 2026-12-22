@@ -1,8 +1,9 @@
 """VMEC++ equilibria of the precise quasi-axisymmetric boundary at finite beta.
 
 Boundary of Landreman and Paul, Phys. Rev. Lett. 128, 035001 (2022), from the
-VMEC input LandremanPaul2021_QA of simsopt (MIT), read from its repository. Zero net current on every surface, p = p0 (1 - s), fixed
-boundary, p0 scaled to the given volume-averaged beta.
+VMEC input LandremanPaul2021_QA of simsopt (MIT), read from its repository. Zero
+net current on every surface, p = p0 (1 - s), fixed boundary, p0 scaled to the
+given volume-averaged beta.
 
 usage: python3 qa_vmecpp.py BETA_PERCENT OUTDIR
 QA_NS sets the number of surfaces (default 301).

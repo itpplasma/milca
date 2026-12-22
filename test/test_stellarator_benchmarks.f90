@@ -108,6 +108,7 @@ contains
         text = text//'/'
         read(text, nml=family, iostat=ios)
         if (ios /= 0) error stop 'family settings'
+        if (viscosity > 0 .and. .not. eta > 0) error stop 'viscosity needs eta > 0'
     end subroutine read_settings
 
     subroutine load(path, eq)

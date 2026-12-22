@@ -1015,24 +1015,29 @@
       "family": "cross_code",
       "reference_class": "X",
       "status": "LHD, W7-X variant and precise QA compared with TERPSICHORE; W7-X not converged in the core radius, QA at 1 % beta compared for |n| <= 5 and not converged in the range of n, QA without a converged lowest eigenvalue from 2 % beta",
-      "geometry": "fixed-boundary VMEC++ equilibria with 301 surfaces: LHD of PPPL-3092 (central beta 0 to 5.55 %), W7-X low-iota high-mirror variant (average beta 1 %), Landreman-Paul precise QA (average beta 0 and 1 %)",
-      "model_lane": "linear ideal MHD, incompressible",
+      "geometry": "fixed-boundary VMEC++ equilibria with 301 surfaces: LHD of PPPL-3092 (central beta 0 to 5.55 %), W7-X low-iota high-mirror variant (average beta 1 %), Landreman-Paul precise QA (average beta 0 and 1 %), W7-A (199 surfaces, 1 Pa to 10 kPa on axis), quasi-helical configuration of Landreman, Buller and Drevlak (average beta 2.5 and 5 %)",
+      "model_lane": "linear ideal MHD, incompressible and compressible; linear resistive MHD with viscosity",
       "producers": [
         "MILCA",
-        "TERPSICHORE"
+        "TERPSICHORE",
+        "M3D-C1",
+        "JOREK"
       ],
       "observables": [
         "lowest eigenvalue omega^2 mu_0 rho R_0^2/B_0^2",
+        "growth rate",
         "dominant harmonic",
         "normal displacement"
       ],
-      "reference_definition": "TERPSICHORE with physical kinetic energy on the same equilibrium and Fourier set; no exact spectrum",
-      "reference_implementation": "benchmarks/stellarator-stability/; CTest stellarator_lhd_terpsichore; results in itpplasma/milca-benchmark-data, benchmarks/stellarator-stability/ledger.tsv",
+      "reference_definition": "TERPSICHORE with physical kinetic energy on the same equilibrium and Fourier set; no exact spectrum. Growth rates against published CASTOR3D, NIMSTELL and JOREK values read from figures and own runs of M3D-C1 and JOREK",
+      "reference_implementation": "benchmarks/stellarator-stability/; CTest stellarator_lhd_terpsichore; results in itpplasma/milca-benchmark-data, benchmarks/stellarator-stability/ledger.tsv and growth/",
       "reference_sources": [
         "https://doi.org/10.1103/PhysRevLett.128.035001",
-        "https://doi.org/10.1063/1.871924"
+        "https://doi.org/10.1063/1.871924",
+        "https://doi.org/10.1063/5.0351043",
+        "https://doi.org/10.5281/zenodo.6810762"
       ],
-      "source_version_and_section": "docs/stability.md, LHD, W7-X and precise quasi-axisymmetry",
+      "source_version_and_section": "docs/stability.md, LHD, W7-X and precise quasi-axisymmetry; W7-A tearing and ballooning modes; Quasi-helical interchange (4, 4); Quasi-axisymmetric resistive modes",
       "certificate_method": null
     },
     {

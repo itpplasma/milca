@@ -1196,7 +1196,9 @@ tangential component on the wall,
 \[
 \gamma^2\!\int\!\rho\,\boldsymbol\xi'\!\cdot\boldsymbol\xi\,dV + W(\boldsymbol\xi',\boldsymbol\xi)
 + \int\!\Big[\frac{\mathbf Q(\boldsymbol\xi')\cdot\mathbf b}{\mu_0}
-- \boldsymbol\xi'\!\cdot(\mathbf J\times\mathbf b)\Big]dV = 0, \tag{S3.28}
+- \boldsymbol\xi'\!\cdot(\mathbf J\times\mathbf b)\Big]dV
++ \gamma\nu\int\!\rho_0\,\nabla\boldsymbol\xi'\!:\!\big[\nabla\boldsymbol\xi
++ (\nabla\boldsymbol\xi)^{\mathsf T}\big]dV = 0, \tag{S3.28}
 \]
 \[
 \gamma\int\!\frac{\mathbf a'\!\cdot\mathbf a}{\eta}\,dV
@@ -1205,14 +1207,20 @@ tangential component on the wall,
 \]
 
 (S3.28) is the momentum balance times xi', integrated by parts. (S3.29) is
-(S3.27) times a'/eta. The resistivity is uniform and there is no viscosity. For eta = 0 the ideal problem of the
-sections above is solved, without a.
+(S3.27) times a'/eta. The last term of (S3.28) is the work of the isotropic
+viscous stress rho_0 nu [grad v + (grad v)^T], v = gamma xi, with nu the kinematic
+viscosity and rho_0 the reference density of v_A. eta and nu are uniform. A
+viscous plasma sticks to the wall, xi = 0. For eta = 0 the ideal problem of the
+sections above is solved, without a and without viscosity.
 
 **Discretisation.** The unknowns are the covariant components a_rho, one spline
 degree lower than a_theta and a_zeta, in the Fourier set of xi. a_theta and
 a_zeta vanish at the wall and at the rigid core. The leaves `flux_potential`
 and `flux_coupling` of `gen/gen_ideal_flux.f90` emit the curl and the coupling
-terms. With M the inertia of xi and N the mass of a in (S3.29),
+terms. The viscous work contains the radial derivative of all three components of
+xi. With nu > 0 the tangential densities are therefore continuous across the
+cells, and without viscosity they may jump. With M the inertia of
+xi and N the mass of a in (S3.29) plus the viscous work,
 
 \[
 (K + \gamma N + \gamma^2M)\,x = 0,\qquad x = (\boldsymbol\xi, \mathbf a). \tag{S3.30}
@@ -1232,6 +1240,7 @@ core.
 | Test | Reference |
 |---|---|
 | `resistive_modes_waves` | damped torsional Alfven waves of a uniform field, gamma^2 + eta (k^2 + k_z^2) gamma + k_z^2 v_A^2 = 0 with J_0(k a) = 0, to 1e-7 |
+| `resistive_modes_viscous` | uniform axial field with nu > 0: damped fast wave, (gamma + 2 nu k^2)(gamma + eta k^2) + k^2 v_A^2 = 0 with J_1(k a) = 0, to 1e-6, and axial flow, gamma = -nu k^2 with J_0(k a) = 0, with fourth order in the cell size |
 | `resistive_modes_ideal` | internal kink of a screw pinch: the distance to the ideal growth rate is proportional to eta, 1.8e-6 at eta = 1e-6 |
 | `resistive_modes_tearing` | m = 1 tearing mode of a force-free cylinder with analytic Delta': growth rate of the layer dispersion relation to 3.5 %, 1.4 % and 0.6 % at eta = 1e-5, 1e-6 and 1e-7 |
 | `resistive_modes_chart` | the tearing mode in a helically twisted angle with two field periods: the same growth rate, to 1.7e-5 |

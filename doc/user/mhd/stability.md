@@ -126,6 +126,7 @@ for an ideal eigenvalue, a growth rate \(\gamma_g\) in 1/s and a resistivity
 | `rows` | triples n, lowest m, highest m of the Fourier set |
 | `n0` | n of the family, which couples n and n plus multiples of the field periods, if `rows` is absent |
 | `eta` | resistivity. 0, the default, solves the ideal problem |
+| `viscosity` | kinematic viscosity over v_A R_0, only with `eta` > 0. 0 by default |
 | `growth`, `nmodes` | resistive: returns the `nmodes` growth rates nearest to `growth` |
 | `target`, `nmodes` | ideal: returns the `nmodes` eigenvalues \(\Lambda\) nearest to `target` |
 | `delta` | ideal, without `target`: counts the eigenvalues below `-delta` and returns the lowest |

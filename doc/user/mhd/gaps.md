@@ -33,7 +33,7 @@ an unexplained result, *missing* a part that is not built.
 | 2D | missing | vacuum and wall, comparison with DCON |
 | 1D | open | growth-rate maxima of two external-kink scans: 0.01060 against 0.0102 ± 0.0002 and 0.001503 against 0.00147 |
 | 1D averaged stellarator | open | beta threshold and width for a locally flattened pressure in Carreras et al. (2001) not reproduced |
-| 3D, resistive | missing | viscosity, resistivity profile, rotation |
+| 3D, resistive | missing | resistivity profile, rotation |
 | 1D, 2D | missing | resistive modes in the driver |
 | all | missing | resistive wall, islands in stability, certified bounds, derivatives of eigenvalues |
 

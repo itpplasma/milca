@@ -43,12 +43,13 @@ $V $B/qh_vmecpp.py 1.03 2.5 out                           # iota_0, average beta
 | W7-X | `r0=10 gam=0 rows=-2,0,12,3,0,12,-7,0,12` |
 | QA, n odd | `r0=1 gam=0 rows=-1,0,14,1,1,14,-3,0,14,3,1,14,-5,0,14,5,1,14` |
 | QA, n even | `r0=1 gam=0 rows=0,1,14,-2,0,14,2,1,14,-4,0,14,4,1,14` |
+| QA, resistive, n even | `r0=1 gam=1.6666667 eta=9.3e-7 viscosity=2.8e-5 growth=0.02 nmodes=6 rows=0,1,14,-2,0,14,2,1,14,-4,0,14,4,1,14,-6,0,18,6,1,8,-8,4,24,-10,8,30 cells=32 core=0.003 axis=1 bm=30 bk=14 bnt=120 bnz=80 ntheta=96 nzeta=48` |
 | W7-A tearing | `r0=1.99 gam=1.6666667 rows=-1,-3,7,-6,-3,9,4,-6,5,9,-8,3,-11,-3,11 cells=64 core=0.003 axis=1 pack=60 pack_w=0.02 pack_iota=0.5` |
 | W7-A ballooning | `r0=1.99 gam=1.6666667 rows=0,-8,8,-5,5,24,-10,12,40,-15,24,54 cells=32 core=0.04` |
 | QH | `r0=11.08 gam=1.6666667 density=1,0,0,0,0,-0.90909090909 cells=32 core=0.01 axis=1 rows=-24,-33,-15,-20,-29,-11,-16,-25,-7,-12,-21,-3,-8,-17,1,-4,-13,5,0,-9,9,4,-5,13,8,-1,17,12,3,21,16,7,25,20,11,29,24,15,33` |
 
-The full command lines are in the column `settings` of `ledger.tsv` in the data
-repository. `ladder.sbatch` runs a radial and Fourier ladder of MILCA
+The full command lines are in the column `settings` of `ledger.tsv` and
+`growth/milca.tsv` in the data repository. `ladder.sbatch` runs a radial and Fourier ladder of MILCA
 and TERPSICHORE as a Slurm job.
 
 ## TERPSICHORE
