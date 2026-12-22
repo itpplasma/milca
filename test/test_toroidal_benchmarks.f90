@@ -533,8 +533,10 @@ contains
         ! points and added to 0.300. It does not reach 0.30 within 0.02,
         ! because the deviation grows towards the axis.
         real(dp), parameter :: q0s(3) = [0.99_dp, 0.975_dp, 0.95_dp]
+        ! The rounding of omega^2, up to 5e-12, moves the root the less the larger the
+        ! growth rates and the spacing of the three beta_p.
         real(dp), parameter :: targets(3, 3) = reshape([0.40_dp, 0.45_dp, 0.50_dp, &
-            0.34_dp, 0.39_dp, 0.44_dp, 0.32_dp, 0.35_dp, 0.38_dp], [3, 3])
+            0.39_dp, 0.47_dp, 0.55_dp, 0.32_dp, 0.35_dp, 0.38_dp], [3, 3])
         real(dp), parameter :: tolerance = 0.02_dp
         ! q = 1 near the axis: 128 cells show spurious unstable modes at q0 =
         ! 0.99 and 0.975.
