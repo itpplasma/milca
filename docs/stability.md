@@ -1411,15 +1411,16 @@ not reconstructed from figures by fitting.
 |---|---|---|---|
 | S0 | confirm every secondary and ? entry of the reference matrix from full text; collect published inputs | matrix holds only full-text entries | - |
 | S1 | global ideal spectrum of the D5 operator at solved axisymmetric and 3D map equilibria, O-grid reference mesh, adiabatic term | R1 to R3 against the oracles (cylinder kink, Solov'ev internal kink to 1e-4) and DCON and TERPSICHORE on the same states | - |
-| S2 | free boundary on the same operator (boundary-element exterior); W_P, W_V, W_T; toroidal vacuum of the flux-coordinate oracle | R2 external kink and marginal wall; R3 O6 against DCON | S1 |
+| S2 | free boundary on the same operator (boundary-element exterior); W_P, W_V, W_T; toroidal vacuum of the flux-coordinate oracle; stellarators in steps B1 to B3 of [realistic stellarators](#realistic-stellarators) | R2 external kink and marginal wall; R3 O6 against DCON; B1 to B3 | S1 |
 | S3 | stellarator map equilibria and mode families | R4, R5 against TERPSICHORE and published CAS3D | S1, P1b E2 |
 | S4 | certified two-sided eigenvalue bounds (Rayleigh-Ritz above, Lehmann-Goerisch or residual enclosure below) and interval inertia | O1 certified, O2 enclosed on R2, R3 | S1 |
 | S5 | adjoint derivatives of growth rates and marginal points through the equilibrium | O9; O3 as beta scans on R3, R5 | S1, S2 |
 | S6 | error-controlled adaptivity of the mesh and the harmonic window (dual-weighted residuals) | the one-sided-window trap of the [lessons page](lessons/ideal-mhd-stability.md) detected automatically | S1 |
 | S7 | ballooning; global-to-local limit; published Mercier profiles | O7 on R2 to R4 | S1 |
-| S8 | resistive and viscous spectra from the visco-resistive Jacobian; thin resistive wall | ideal limit equals S1; RM-B2 tearing; R6 | S1, S2 |
+| S8 | resistive and viscous spectra from the visco-resistive Jacobian; thin resistive wall, flow and drifts in steps B4 to B6 | ideal limit equals S1; RM-B2 tearing; R6; B4 to B6 | S1, S2 |
 | S9 | island states: K of the closure residual with M in a declared constraint class, compatible spaces without global surfaces | RI1 to RI4; OI7 on the nested limit; no pollution (O5) | S1, S8 |
 | S9b | stellarators with islands | RI5 (also needs S8), RI6 | S9, S3 |
+| S11 | stability report for an actual stellarator, step B7 | B7 | S2, S3, S8, P1b E4 |
 | S10 | performance: supernodal and dense-front complex factors in FortSparse, matrix-free and block eigensolvers | O10 against TERPSICHORE and DCON at matched accuracy | S1 |
 
 Within S1 and R3 the flux-coordinate oracle still needs published PEST cases,
@@ -1429,6 +1430,126 @@ items of the [LHD benchmark](#lhd-fixed-boundary-benchmark-n--2-family), and
 the map lane still needs 3D map states.
 The full texts of [25] to [31] are read before the rung that uses them is
 frozen.
+
+### Realistic stellarators
+
+**Target.** From coils, profiles and conductors of an actual stellarator, MILCA
+returns for each mode family (toroidal harmonics that differ by multiples of
+the number of field periods nfp) the growth rates of the most unstable modes
+without a wall and with an ideal wall, each with its numerical uncertainty, and
+with the real wall where these two do not decide.
+
+#### Bounds on the growth rate with a resistive wall
+
+Take one static equilibrium with ideal plasma and a thin wall \(\Gamma_w\) with
+surface conductance \(s=\sigma d\ge0\) (conductivity times thickness), which
+may vary over the wall. Unknowns are the displacement \(\xi\) and the
+tangential vector potential \(a\) on the wall, in the gauge without scalar
+potential, where Ohm's law gives the wall current \(-s\lambda a\) for a
+perturbation growing as \(e^{\lambda t}\). \(\delta W_v[\xi,a]\ge0\) is the
+magnetic energy of the perturbed vacuum field, whose normal component follows
+from \(\xi\) on the plasma edge and from \(a\) on the wall. A mode is a
+\(\lambda\) at which
+
+\[
+Q_\lambda[\xi,a]=\delta W_p[\xi]+\delta W_v[\xi,a]
++\frac{\lambda}{2}\int_{\Gamma_w}s\,|a|^2\,dS
++\frac{\lambda^2}{2}\int\rho\,|\xi|^2\,dV
+\tag{W1}
+\]
+
+has a stationary point other than zero.
+
+1. Stiffness \(k\), wall dissipation \(d\ge0\) and mass \(m\ge0\) are Hermitian
+   forms. An eigenvector gives \(m\lambda^2+d\lambda+k=0\) with real
+   coefficients, so a complex \(\lambda\) has
+   \(\mathrm{Re}\,\lambda=-d/(2m)\le0\). For \(m=0\) only the wall field is
+   perturbed, \(k\ge0\) and \(\lambda=-k/d\le0\). Every unstable mode has a real
+   growth rate.
+2. For \(\lambda>0\) let \(\mu_j(\lambda)\) be the j-th eigenvalue of
+   \(\min_a Q_\lambda\) in the norm \(\tfrac12\int\rho|\xi|^2dV\). By the min-max
+   principle it increases with \(\lambda\), does not decrease with \(s\) and does
+   not decrease when the trial space shrinks. If \(\mu_j(0^+)<0\), its zero is
+   the growth rate \(\lambda_j\), otherwise \(\lambda_j=0\).
+3. Each of these problems follows from the next by a larger \(s\) or a smaller
+   trial space: no wall (\(s=0\)), the real wall, the real wall made ideal
+   (\(a=0\) on the conductors, free in the ports), a closed ideal wall between
+   the plasma and all conductors (no field beyond it), an immobile edge
+   (\(\nu\cdot\xi=0\), no vacuum field). Hence
+
+\[
+\lambda_j^{\text{fixed edge}}\le\lambda_j^{\text{closed ideal wall}}\le
+\lambda_j^{\text{real wall made ideal}}\le\lambda_j^{\text{real wall}}\le
+\lambda_j^{\text{no wall}} .
+\tag{W2}
+\]
+
+4. For \(\lambda\to0^+\) and bounded \(s\),
+   \(\min_a(\delta W_v+\tfrac{\lambda}{2}\int s|a|^2dS)\to\inf_a\delta W_v\), the
+   vacuum energy without a wall. The number of unstable modes with a resistive
+   wall equals the number without a wall.
+
+Three of these limits decide a case:
+
+| No wall | Real wall made ideal | With the real passive wall |
+|---|---|---|
+| stable | stable | stable, no wall calculation needed |
+| unstable | stable | unstable, slowed to the time scale of the wall: resistive wall mode, needs the wall calculation |
+| unstable | unstable | unstable at least at the ideal-wall rate, in general on the time scale of the plasma |
+
+For a wall without ports the closed ideal wall at its position gives the second
+column. With ports it is only the best case, because a mode stable behind the
+closed wall can still grow through the ports. A passive resistive wall slows a
+mode and does not move the stability limit.
+
+**Validity.** (W2) assumes the same equilibrium in all problems. It is not
+proved for a resistive or viscous plasma, whose operator need not be symmetric.
+Plasma flow, drifts, fast particles and feedback can stabilize below the
+no-wall limit or destabilize. These cases are computed, not bounded.
+
+#### Ingredients
+
+| Ingredient | Needed because | State | Step |
+|---|---|---|---|
+| free-boundary equilibrium from coils at finite pressure, with bootstrap current | sets rotational transform, shear and pressure gradient at the edge | equilibrium solver exists, bootstrap current not coupled | B7 |
+| moving plasma edge and 3D vacuum | external kink and edge modes | missing | B1, B2 |
+| ideal wall | best case | missing in 3D | B3 |
+| resistive wall with ports, coils as conductors | growth between the bounds | missing | B4, B5 |
+| resistivity profile of the plasma | tearing modes, local layer width | uniform value only | B2 |
+| flow and diamagnetic drift | stabilization of wall modes, rotating modes | missing | B6 |
+| magnetic axis without rigid core | the solver replaces a small tube around the axis by a rigid conductor, and core modes shift with its radius | missing | B0 |
+| all mode families and converged harmonics | the fastest mode may be in any family | families exist, convergence by hand | B0 |
+| magnetic islands and stochastic edge, as in an island divertor | no nested surfaces there | missing | S9b |
+
+A linear calculation gives the limit and the growth rate, not the amplitude at
+which a mode saturates or the loss of confinement.
+
+#### Steps
+
+| Step | Content | Gate |
+|---|---|---|
+| B0 | regular magnetic axis instead of the rigid core, automatic convergence in cells and harmonics, input file and program for one equilibrium | growth rates of the LHD, W7-A and precise QA and QH benchmarks unchanged within O2 under refinement of every setting |
+| B1 | 3D vacuum energy matrix of the plasma edge for every mode family. The Nystrom operators of FortFEM sum over field periods without a phase, so the family of harmonic n0 needs the factor exp(2 pi i n0 p/nfp) in period p = 0, ..., nfp - 1 | O6 against the exact cylinder limit and against GPEC [58,R3] on the same axisymmetric and stellarator boundary |
+| B2 | free plasma edge with this matrix, ideal and resistive plasma, resistivity profile | cylinder kink; axisymmetric torus against the triangle map solver ([free boundary](ideal-free-boundary.md)) and DCON; (2, 1) tearing mode of a rotating ellipse without a wall [59], see below |
+| B3 | ideal wall as second surface at a given distance or from a file | cylinder with uniform current, m = 1, q = 0.5: marginal wall at b/a = sqrt(2); vacuum matrix with wall against GPEC [R3]; limits of a wall at the edge and at infinity |
+| B4 | closed thin resistive wall: \(a\) of (W1) as unknown in the quadratic eigenproblem of the resistive solver | WG2 of the [wall model](wall-model.md#6-gates); (W2) and the equal number of unstable modes for every ideal-plasma case; R6 |
+| B5 | wall with ports and separate parts, resistive and made ideal, coils as conductors, feedback coils | WG5: decay times against ThinCurr; O8 against published STARWALL and CASTOR3D cases with complete input |
+| B6 | equilibrium flow, diamagnetic drift, parallel viscosity | external modes of the quasi-axisymmetric stellarator of [60] |
+| B7 | report for a device: coils, profiles and conductors in, growth rates per family with uncertainty and the case of the table above out | precise QA with public coils first, then a device whose coils, wall and profiles are all public |
+
+B0 and B1 are independent. B1 to B3 follow in order and give the best and the
+worst case. B4 and B5 are needed for equilibria between them and for walls with ports.
+
+**Rotating ellipse [59].** Two field periods, major radius 10 m, minor radius
+1 m, q = 2 close to the edge, uniform resistivity, no viscosity. CASTOR3D gives
+645 1/s with an ideal wall on the edge and 1696 1/s without a wall at
+\(\eta=5\cdot10^{-5}\) Ohm m, and JOREK is 3.4 % and 3.5 % higher. At
+\(5\cdot10^{-7}\) and below JOREK is more than twice as fast as CASTOR3D with and
+without a wall, for an unknown reason. Gate: both CASTOR3D values at
+\(5\cdot10^{-5}\) Ohm m within 5 %, and an own resolution study at the lower
+resistivities, where the result is reported without a tolerance. If the
+boundary and the profiles cannot be rebuilt from the report, the case is not
+comparable.
 
 ## Alfven eigenmodes and structure-preserving kinetic-MHD (P1h)
 
@@ -1626,6 +1747,13 @@ and background distribution \(f_0\):
 56. S. Patil et al., Phys. Plasmas 33, 113901 (2026), doi:10.1063/5.0351043.
 57. M. Landreman, S. Buller and M. Drevlak, Phys. Plasmas 29, 082501 (2022),
     doi:10.1063/5.0098166.
+58. J. Halpern, N. Logan, C. Nührenberg, E. Paul and C. Paz-Soldan,
+    arXiv:2610.00536 (2026): the 3D vacuum matrix of [R3].
+59. S. Kocbay, *No-Wall Boundary Condition for Stellarators*, report IPP
+    2026-23 (2026), Sect. 4.3 and Table 4.3,
+    https://pure.mpg.de/rest/items/item_3738087_2/component/file_3738088/content.
+60. E. Strumberger, J. Puchmayr and F. Hindenlang, J. Plasma Phys. 91, E157
+    (2025), doi:10.1017/S0022377825101013.
 
 Open-source comparators, studied and run, no code taken from them. Each
 comparison records the revision it ran.
@@ -1652,4 +1780,5 @@ comparison records the revision it ran.
   https://github.com/iterorganization/JOREK.
 - R10. AGNI, MIT, https://github.com/rahulgaur104/AGNI.
 
-STARWALL is used only through [4]. Its code is not public.
+STARWALL is used only through [4]. Its public repository,
+https://github.com/iterorganization/STARWALL, is empty as of December 2026.

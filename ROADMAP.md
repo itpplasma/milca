@@ -253,6 +253,14 @@ Performance:
 
 ### P1e open work
 
+- **Stability of actual stellarators.** Coils, profiles and conductors in, growth rates per mode family out, each with its numerical uncertainty: without a wall (worst case) and with an ideal wall (best case), and with the real wall where these two do not decide. For an ideal static plasma the real passive wall lies between the two. It slows a mode without moving the stability limit. With plasma flow, drifts or a resistive plasma the two are no proven bounds. Steps and gates in [realistic stellarators](docs/stability.md#realistic-stellarators), in this order:
+  1. B0: magnetic axis without rigid core, automatic convergence, program with input file.
+  2. B1 to B3: 3D vacuum matrix, free plasma edge with a resistivity profile, ideal wall. This gives the best and the worst case.
+  3. B4 and B5: resistive wall, first closed, then with ports and coils.
+  4. B6: plasma flow and drifts, for which the two limits are no bounds.
+  5. B7: report for precise QA with public coils, then for a device with public data.
+
+  Islands and a stochastic edge follow with stage S9b.
 - Displacement energy D5: xi jets on the shared axisymmetric core and the per-n basis compared with the pulled-back map Hessian, then the gauge complement, the n = 0 prescribed-q Schur reduction and D6 vacuum/surface terms before any external-kink threshold. The strip-current response operator is identified with this operator ([ideal xi](docs/ideal-xi.md)).
 - S0 spectrum: general displacement spaces and gauge complements, vacuum/surface assembly, coupled-poloidal toroidal spectra, toroidal DCON comparison, continuous spectral certification. The global KS3 lift and D6 boundary terms precede free-boundary thresholds. Fixed-wall kink acceptance: CTest gates of at most 60 s and below 1 % relative growth-rate error against the cylinder ([S0](docs/s0-spectrum.md)).
 - Free-boundary stability against DCON on a device state with a matched equilibrium, and the second unstable pair of the bent-cylinder kink checked on an exact toroidal equilibrium ([ideal free boundary](docs/ideal-free-boundary.md)).
