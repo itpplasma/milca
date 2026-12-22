@@ -13,7 +13,7 @@
 module milca_wells_kinetic
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use fortnum_quadrature, only: gauss_legendre
-    use fortsparse, only: csc_t, csc_from_triplet, sparse_solve_once, &
+    use fortsparse, only: csc_t, csc_from_triplet, &
         sparse_solver_t, sparse_factor, sparse_solve, sparse_destroy, &
         FORTSPARSE_BACKEND_NATIVE, FORTSPARSE_LU_SUPERNODAL, &
         fortsparse_status_t, FORTSPARSE_OK
@@ -52,8 +52,6 @@ module milca_wells_kinetic
         integer, allocatable :: xsrc(:), xdst(:)
         !> 1/iota
         real(dp) :: q = 0
-        !> first(i, j) .. first(i, j + 1) - 1: the cells of line i, level j
-        integer, allocatable :: first(:, :)
     end type
 contains
     !> n_alpha consecutive period segments of the field line through
@@ -66,15 +64,13 @@ contains
         integer, intent(in) :: n_alpha, n_lambda, n_gauss
         type(wells_grid_t), intent(out) :: grid
         integer, intent(out) :: status
-        type(wells_cell_t), allocatable :: tmp(:)
-        type(wells_cell_t) :: c
-        type(well_t), allocatable :: wells(:)
+        type :: line_t
+            type(wells_cell_t), allocatable :: cell(:)
+        end type
+        type(line_t), allocatable :: lines(:)
         type(boozer_frame_t) :: fr
-        real(dp) :: q, bmin, bmax, span, phi0, lo, hi, b
-        integer :: i, j, k, n, nper, cap, j2, na, nprev
-        integer, allocatable :: owner(:), prev_cell(:)
-        real(dp), allocatable :: prev_a(:), prev_b(:)
-        logical :: inside
+        real(dp) :: q, bmin, bmax, span, lo, hi, b
+        integer :: i, j, n, nper, na
         status = 1
         if (n_alpha < 3 .or. n_lambda < 2 .or. surf%iota == 0) return
         q = 1/surf%iota
@@ -116,15 +112,45 @@ contains
         ! this segment if its centre lies in the cut period. Five periods of
         ! line hold the trees.
         span = abs(grid%period*surf%iota)
-        cap = 64
-        allocate (tmp(cap), grid%first(na, n_lambda + 1))
+        allocate (lines(na))
+        !$omp parallel do schedule(dynamic)
+        do i = 1, na
+            call line_cells(i, lines(i)%cell)
+        end do
+        !$omp end parallel do
+        n = sum([(size(lines(i)%cell), i=1, na)])
+        allocate (grid%cell(n))
         n = 0
         do i = 1, na
+            associate (c => lines(i)%cell)
+                where (c%parent > 0) c%parent = c%parent + n
+                grid%cell(n + 1:n + size(c)) = c
+                n = n + size(c)
+            end associate
+        end do
+        grid%q = q
+        call family_chains(grid)
+        status = 0
+    contains
+        !> The wells of line i on all levels, parents counted within the line.
+        subroutine line_cells(i, cell)
+            integer, intent(in) :: i
+            type(wells_cell_t), allocatable, intent(out) :: cell(:)
+            type(wells_cell_t), allocatable :: tmp(:)
+            type(wells_cell_t) :: c
+            type(well_t), allocatable :: wells(:)
+            integer, allocatable :: owner(:), prev_cell(:)
+            real(dp), allocatable :: prev_a(:), prev_b(:)
+            real(dp) :: phi0, lo, hi
+            integer :: j, k, j2, n, nprev, cap
+            logical :: inside
+            cap = 64
+            allocate (tmp(cap))
+            n = 0
             phi0 = phi_cut - q*grid%alpha(i)
             lo = grid%alpha(i) - 2*span; hi = grid%alpha(i) + 3*span
             nprev = 0
             do j = 1, n_lambda
-                grid%first(i, j) = n + 1
                 call orbit_wells_find(surf, phi0, grid%lambda(j), lo, hi, 512, wells)
                 allocate (owner(size(wells)))
                 owner = 0
@@ -171,12 +197,8 @@ contains
                 nprev = size(prev_a)
                 deallocate (owner)
             end do
-            grid%first(i, n_lambda + 1) = n + 1
-        end do
-        grid%cell = tmp(1:n)
-        grid%q = q
-        call family_chains(grid)
-        status = 0
+            cell = tmp(1:n)
+        end subroutine line_cells
     end subroutine wells_grid_build
 
     !> Continuation of every well towards +alpha. The lines are consecutive
@@ -188,6 +210,7 @@ contains
     subroutine family_chains(grid)
         type(wells_grid_t), intent(inout) :: grid
         integer, allocatable :: order(:), cline(:), cand(:), src(:), xs(:), xd(:)
+        integer, allocatable :: start(:), list(:), fill(:)
         real(dp), allocatable :: cphi(:), pc(:)
         integer :: na, n, p, i, s, j, k, m, sh, q
         real(dp) :: gap, tol, d
@@ -200,6 +223,25 @@ contains
             cline(k) = grid%cell(k)%line + m
             cphi(k) = grid%cell(k)%phi_c - m*grid%period
         end do
+        ! list(start(b) + 1:start(b + 1)): the wells of line and level b = slot,
+        ! in ascending order, with the lines 0 and na + 1 beyond the segments
+        allocate (start((na + 2)*grid%n_lambda + 1), source=0)
+        allocate (list(n))
+        do k = 1, n
+            if (cline(k) < 0 .or. cline(k) > na + 1) cycle
+            m = slot(cline(k), grid%cell(k)%level)
+            start(m + 1) = start(m + 1) + 1
+        end do
+        do m = 1, (na + 2)*grid%n_lambda
+            start(m + 1) = start(m + 1) + start(m)
+        end do
+        fill = start
+        do k = 1, n
+            if (cline(k) < 0 .or. cline(k) > na + 1) cycle
+            m = slot(cline(k), grid%cell(k)%level)
+            fill(m) = fill(m) + 1
+            list(fill(m)) = k
+        end do
         allocate (xs(0), xd(0))
         order = sort_index(grid%alpha)
         tol = grid%period/2
@@ -208,15 +250,13 @@ contains
             s = order(modulo(p, na) + 1)
             gap = modulo(grid%alpha(s) - grid%alpha(i), 2*pi)
             do j = 1, grid%n_lambda
-                src = pack([(k, k=1, n)], cline == i .and. grid%cell%level == j)
+                src = list(start(slot(i, j)) + 1:start(slot(i, j) + 1))
                 if (size(src) == 0) cycle
                 allocate (cand(0), pc(0))
                 do sh = -1, 1
-                    do k = 1, n
-                        if (cline(k) == s + sh .and. grid%cell(k)%level == j) then
-                            cand = [cand, k]; pc = [pc, cphi(k) + sh*grid%period]
-                        end if
-                    end do
+                    m = slot(s + sh, j)
+                    cand = [cand, list(start(m) + 1:start(m + 1))]
+                    pc = [pc, cphi(list(start(m) + 1:start(m + 1))) + sh*grid%period]
                 end do
                 do k = 1, size(src)
                     m = 0; d = tol
@@ -247,6 +287,11 @@ contains
         end do
         grid%xsrc = xs; grid%xdst = xd
     contains
+        integer function slot(line, level)
+            integer, intent(in) :: line, level
+            slot = line*grid%n_lambda + level
+        end function slot
+
         !> half the toroidal extent of well k
         real(dp) function half(k)
             integer, intent(in) :: k
@@ -387,8 +432,8 @@ contains
         end do
         call csc_from_triplet(n, n, rows(:nt), cols(:nt), vals(:nt), a, st)
         if (st%code /= FORTSPARSE_OK) return
-        ! Supernodal LU, 29 times faster than the scalar one at 22272 cells;
-        ! the scalar LU takes over where it reports a failure (seen at nu = 3e-7).
+        ! The symmetric part of -a, collisions and absorbing ends, is positive
+        ! definite: FortSparse then pivots on the diagonal.
         block
             type(sparse_solver_t) :: solver
             solver%backend_id = FORTSPARSE_BACKEND_NATIVE
@@ -397,7 +442,6 @@ contains
             if (st%code == FORTSPARSE_OK) call sparse_solve(solver, rhs, x, st)
             call sparse_destroy(solver)
         end block
-        if (st%code /= FORTSPARSE_OK) call sparse_solve_once(a, rhs, x, st)
         if (st%code /= FORTSPARSE_OK) return
         do k = 1, n
             flux = flux + wa(k)*grid%cell(k)%d*x(k)*grid%dlambda(grid%cell(k)%level)
