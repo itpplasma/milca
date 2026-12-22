@@ -544,6 +544,37 @@ the number of field periods nfp) the growth rates of the most unstable modes
 without a wall and with an ideal wall, each with its numerical uncertainty, and
 with the real wall where these two do not decide.
 
+#### Safe verdict
+
+A report gives two results. The **safe verdict** decides whether a device counts
+as stable. The **expected behaviour** adds effects whose size is not proven in
+experiments on this type of device, and never enters the verdict.
+
+| Effect | Acts mostly | Safe verdict |
+|---|---|---|
+| plasma edge | a fixed edge stabilizes | free edge, no wall |
+| real wall | slows a mode, does not move the ideal limit | growth rate given next to the verdict |
+| ideal modes with \(n\to\infty\) | most unstable ballooning limit | local ballooning equation on every surface |
+| resistivity | destabilizes, for example tearing modes | included with the profile of the device |
+| viscosity | slows modes | zero, or shown to change nothing |
+| bootstrap current | either, through the equilibrium | included in the equilibrium |
+| diamagnetic drift, thermal-ion kinetics, plasma rotation | mostly stabilizing | left out, expected behaviour only |
+| fast ions | either | modes they drive are tested separately |
+| kinetic ballooning | can be unstable below the ideal limit [61] | tested separately |
+| nonlinear saturation | makes an unstable mode harmless | left out, expected behaviour only |
+
+An ideal mode that grows makes the verdict unstable. Resistive modes with high
+n are weakly unstable in most pressure gradients with unfavourable curvature,
+so for them the report gives the growth rate at the resistivity of the device
+and no yes or no.
+
+The local ideal limit is pessimistic: W7-AS reached a beta above 3.4 % where
+about 2 % was predicted. In LHD the highest beta seems to be set by an ideal
+(1, 1) mode [62], which the global calculation at low n covers.
+
+The fixed-edge results of this repository are comparisons of codes and no safe
+verdict.
+
 #### Bounds on the growth rate with a resistive wall
 
 Take one static equilibrium with ideal plasma and a thin wall \(\Gamma_w\) with
@@ -621,7 +652,8 @@ no-wall limit or destabilize. These cases are computed, not bounded.
 | ideal wall | best case | missing in 3D | B3 |
 | resistive wall with ports, coils as conductors | growth between the bounds | missing | B4, B5 |
 | resistivity profile of the plasma | tearing modes, local layer width | uniform value only | B2 |
-| flow and diamagnetic drift | stabilization of wall modes, rotating modes | missing | B6 |
+| local ballooning limit | strictest ideal test at high n, the global solver covers low and medium n | tokamak model only | B0a |
+| flow and diamagnetic drift | stabilization of wall modes, rotating modes, expected behaviour only | missing | B6 |
 | magnetic axis without rigid core | the solver replaces a small tube around the axis by a rigid conductor, and core modes shift with its radius | missing | B0 |
 | all mode families and converged harmonics | the fastest mode may be in any family | families exist, convergence by hand | B0 |
 | magnetic islands and stochastic edge, as in an island divertor | no nested surfaces there | missing | S9b |
@@ -634,15 +666,16 @@ which a mode saturates or the loss of confinement.
 | Step | Content | Gate |
 |---|---|---|
 | B0 | regular magnetic axis instead of the rigid core, automatic convergence in cells and harmonics, input file and program for one equilibrium | growth rates of the LHD, W7-A and precise QA and QH benchmarks unchanged within O2 under refinement of every setting |
+| B0a | ideal ballooning equation for \(n\to\infty\) along field lines of a stellarator surface, largest growth rate over field line and ballooning angle | O7: s-alpha model; COBRAVMEC and DESC on the same precise QA and W7-X states; the global growth rates of B0 approach it from below as n grows |
 | B1 | 3D vacuum energy matrix of the plasma edge for every mode family. The Nystrom operators of FortFEM sum over field periods without a phase, so the family of harmonic n0 needs the factor exp(2 pi i n0 p/nfp) in period p = 0, ..., nfp - 1 | O6 against the exact cylinder limit and against GPEC [58,R3] on the same axisymmetric and stellarator boundary |
 | B2 | free plasma edge with this matrix, ideal and resistive plasma, resistivity profile | cylinder kink; axisymmetric torus against the triangle map solver ([free boundary](ideal-free-boundary.md)) and DCON; (2, 1) tearing mode of a rotating ellipse without a wall [59], see below |
 | B3 | ideal wall as second surface at a given distance or from a file | cylinder with uniform current, m = 1, q = 0.5: marginal wall at b/a = sqrt(2); vacuum matrix with wall against GPEC [R3]; limits of a wall at the edge and at infinity |
 | B4 | closed thin resistive wall: \(a\) of (W1) as unknown in the quadratic eigenproblem of the resistive solver | WG2 of the [wall model](wall-model.md#6-gates); (W2) and the equal number of unstable modes for every ideal-plasma case; R6 |
 | B5 | wall with ports and separate parts, resistive and made ideal, coils as conductors, feedback coils | WG5: decay times against ThinCurr; O8 against published STARWALL and CASTOR3D cases with complete input |
-| B6 | equilibrium flow, diamagnetic drift, parallel viscosity | external modes of the quasi-axisymmetric stellarator of [60] |
+| B6 | equilibrium flow, diamagnetic drift, parallel viscosity, for the expected behaviour only | external modes of the quasi-axisymmetric stellarator of [60] |
 | B7 | report for a device: coils, profiles and conductors in, growth rates per family with uncertainty and the case of the table above out | precise QA with public coils first, then a device whose coils, wall and profiles are all public |
 
-B0 and B1 are independent. B1 to B3 follow in order and give the best and the
+B0, B0a and B1 are independent. B1 to B3 follow in order and give the best and the
 worst case. B4 and B5 are needed for equilibria between them and for walls with ports.
 
 **Rotating ellipse [59].** Two field periods, major radius 10 m, minor radius
@@ -782,6 +815,12 @@ comparable.
     https://pure.mpg.de/rest/items/item_3738087_2/component/file_3738088/content.
 60. E. Strumberger, J. Puchmayr and F. Hindenlang, J. Plasma Phys. 91, E157
     (2025), doi:10.1017/S0022377825101013.
+61. P. Mulholland, K. Aleynikova, B. J. Faber et al., *Enhanced transport at
+    high plasma pressure and sub-threshold kinetic ballooning modes in
+    Wendelstein 7-X*, arXiv:2306.03694 (abstract).
+62. A. D. Turnbull, *Basis and applicability of beta limits to compact
+    stellarators*, ARIES-CS project meeting, 15 September 2005,
+    https://ncsx.pppl.gov/ARIES/ARIES_2005/2005_Pres/Turnbul_%20ARIES_05.pdf.
 
 Open-source comparators, studied and run, no code taken from them. Each
 comparison records the revision it ran.
