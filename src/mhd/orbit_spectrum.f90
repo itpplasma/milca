@@ -537,7 +537,7 @@ contains
     subroutine chebyshev_rule(n, x, cum)
         integer, intent(in) :: n
         real(dp), allocatable, intent(out) :: x(:), cum(:, :)
-        real(dp) :: tk(0:n + 1, 0:n), a(0:n + 1), b(0:n + 1), c
+        real(dp) :: tk(0:n + 1, 0:n), a(0:n + 2), b(0:n + 1), c
         integer :: j, k, col
         allocate (x(0:n), cum(0:n, 0:n))
         x = [(-cos(pi*j/n), j=0, n)]
@@ -554,12 +554,12 @@ contains
             end do
             a(0) = a(0)/2
             a(n) = a(n)/2
-            a(n + 1) = 0
+            a(n + 1:) = 0
             ! int T_k = T_{k+1}/(2(k+1)) - T_{k-1}/(2(k-1)), int T_0 = T_1, int T_1 = T_2/4 + const.
             b = 0
             b(1) = a(0) - a(2)/2
             do k = 2, n + 1
-                b(k) = (a(k - 1) - merge(a(k + 1), 0.0_dp, k + 1 <= n))/(2*k)
+                b(k) = (a(k - 1) - a(k + 1))/(2*k)
             end do
             ! F(-1) = 0 fixes b(0): T_k(-1) = (-1)^k.
             b(0) = -sum([((-1)**k*b(k), k=1, n + 1)])

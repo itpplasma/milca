@@ -554,7 +554,8 @@ contains
     end subroutine
 
     subroutine draw_figures()
-        real(dp) :: lam(cases), lo(cases), hi(cases), view
+        real(dp), allocatable :: lam(:), lo(:), hi(:)
+        real(dp) :: view
         integer :: c, frames
         ! Static locals: the internal procedures passed as arguments then need
         ! no trampoline to reach them.

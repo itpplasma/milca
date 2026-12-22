@@ -590,8 +590,9 @@ contains
         status = 0
         if (.not. self%bordered) return
         self%mu = x(self%n)
-        if (self%kind == BELTRAMI_PC_JACOBI .and. size(self%diag) < self%n) &
-            self%diag = [self%diag, 1.0_dp]
+        if (self%kind == BELTRAMI_PC_JACOBI) then
+            if (size(self%diag) < self%n) self%diag = [self%diag, 1.0_dp]
+        end if
         call unpack(self, x, a, p)
         a = a + self%sys%lift
         self%border = pack_free(self, symmetric_helicity(self%sys, a) + self%load1)

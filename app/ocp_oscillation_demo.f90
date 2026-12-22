@@ -524,7 +524,8 @@ contains
     end subroutine
 
     subroutine draw_figures()
-        real(dp) :: ylo, yhi, span, xc(profile_bins), pred(profile_bins), sc(nshell)
+        real(dp) :: ylo, yhi, span, xc(profile_bins), pred(profile_bins)
+        real(dp), allocatable :: sc(:)
         real(dp) :: dlo, dhi
         integer :: j, m, frames, nvalid
         logical :: has(nshell)
@@ -584,16 +585,16 @@ contains
         m = count(has)
         call figure(figsize=[12.8_dp, 6.4_dp])
         call subplot(1, 2, 1)
-        sc(:m) = pack(rk, has)
-        call fill_between(sc(:m), pack(skstat(:, 2), has), pack(skstat(:, 3), has), &
+        sc = pack(rk, has)
+        call fill_between(sc, pack(skstat(:, 2), has), pack(skstat(:, 3), has), &
                           color=blue, alpha=0.25_dp)
-        call plot(sc(:m), pack(skstat(:, 1), has), color=blue, marker='o', &
+        call plot(sc, pack(skstat(:, 1), has), color=blue, marker='o', &
                   linewidth=1.5_dp, label='microscopic S(k) (95% stat.)')
-        call plot(sc(:m), pack(sdh, has), color=black, linestyle='--', linewidth=1.2_dp, &
+        call plot(sc, pack(sdh, has), color=black, linestyle='--', linewidth=1.2_dp, &
                   label='Debye-Hückel $k^2/(k^2+k_D^2)$')
         call title('Static structure factor')
         call xlabel('$k\lambda_D$'); call ylabel('S(k)')
-        call xlim(0.0_dp, 1.05_dp*maxval(sc(:m))); call ylim(0.0_dp, 1.4_dp)
+        call xlim(0.0_dp, 1.05_dp*maxval(sc)); call ylim(0.0_dp, 1.4_dp)
         call legend(loc='lower right')
         call subplot(1, 2, 2)
         dlo = 4*pi*debye_volume
