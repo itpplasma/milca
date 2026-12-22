@@ -4,7 +4,7 @@ MILCA's Lagrangian map (`nested_equilibrium`) is an inverse map, from flux
 coordinates to physical space, as in VMEC. The flux map on the O-grid
 ([flux-map.md](../../docs/flux-map.md)) is the direct map, from physical
 space to flux coordinates. Both are compared with stock
-[VMEC2000](https://github.com/ORNL-Fusion/VMEC2000) on the same boundary,
+[VMEC2000](https://github.com/hiddenSymmetries/VMEC2000) on the same boundary,
 toroidal flux, rotational transform and pressure. A converged reference for
 the magnetic axis, flux surfaces and magnetic field is part of the comparison.
 See the [equilibrium roadmap](../../docs/equilibrium-roadmap.md).

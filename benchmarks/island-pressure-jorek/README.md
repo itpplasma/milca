@@ -166,10 +166,11 @@ on 16 threads, 3.2 GB). $\vert c_{21}\vert$ in units of $10^{-4}$:
 
 | $\vert c_{21}\vert$, $s_0 = 0.15$ | $u = 0.65$ | $0.70$ | $0.75$ | O point $u$ at $\theta = 0$ |
 |---|---|---|---|---|
-| MILCA full, 8 / 16 rings | 6.2363 / 6.2085 | 6.4764 / 6.4419 | 6.7962 / 6.7697 | 0.7030 (16) |
-| MILCA reduced, 8 / 16 rings | 6.1435 / 6.1111 | 6.3712 / 6.3293 | 6.7144 / 6.6872 | 0.6994 / 0.6994 |
+| MILCA full, 8 / 16 / 32 rings | 6.2363 / 6.2085 / 6.2059 | 6.4764 / 6.4419 / 6.4377 | 6.7962 / 6.7697 / 6.7680 | 0.7030 (16) |
+| MILCA reduced, 8 / 16 / 32 rings | 6.1435 / 6.1111 / 6.1120 | 6.3712 / 6.3293 / 6.3338 | 6.7144 / 6.6872 / 6.6933 | 0.6994 / 0.6994 (8, 16) |
 | JOREK (Richardson; O point $61\times96$) | 6.0921 | 6.3319 | 6.6977 | 0.6996 |
 | reduced/JOREK - 1, 16 rings | 0.31 % | -0.04 % | -0.16 % | |
+| reduced/JOREK - 1, 32 rings | 0.33 % | 0.03 % | -0.07 % | |
 | full/JOREK - 1, 16 rings | 1.91 % | 1.74 % | 1.07 % | |
 
 The reduced model takes 1.57, 1.75 and 1.22 % off $\vert c_{21}\vert$ at 16
@@ -183,7 +184,7 @@ At $s_0 = 0.015$ the reduced model meets JOREK's $41\times64$ value within
 
 | $\vert c_{21}\vert$, $s_0 = 0.015$ | $u = 0.65$ | $0.70$ | $0.75$ |
 |---|---|---|---|
-| MILCA full, 8 / 16 rings | 6.4598 / 6.4579 | 6.9320 / 6.9298 | 7.4156 / 7.4144 |
+| MILCA full, 8 / 16 / 32 rings | 6.4598 / 6.4579 / 6.4578 | 6.9320 / 6.9298 / 6.9296 | 7.4156 / 7.4144 / 7.4142 |
 | MILCA reduced, 8 / 16 / 32 rings | 6.4560 / 6.4542 / 6.4538 | 6.9275 / 6.9257 / 6.9251 | 7.4136 / 7.4121 / 7.4114 |
 | JOREK, $41\times64$ | 6.4537 | 6.9252 | 7.4116 |
 
@@ -200,7 +201,7 @@ The local order in $s_0$ falls from 1.6 between $s_0 = 0.15$ and 0.075 to
 representation ($\delta B_\parallel$ and the field of the currents
 perpendicular to $B_v$) plus a quadratic part from $J_\perp$ at $B_v$, of
 relative size $\beta_p$. The reduced terms take 1.2 to 1.8 % of the 1.1 to
-1.9 % MILCA-JOREK difference at 16 rings. The rest is at most 0.3 %. The
+1.9 % MILCA-JOREK difference at 16 rings. The rest is at most 0.33 % at 32 rings. The
 reduced model's change from $\sigma_\parallel/\sigma_\perp = 10^9$ to
 $10^{10}$ (0.08 to 0.10 %) and its discretisation are of the same size, and
 JOREK's flow and $\Phi$ closure are not separated from them.

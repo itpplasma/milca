@@ -1470,7 +1470,7 @@ comparison records the revision it ran.
 - R3. GPEC (Julia), MIT, https://github.com/OpenFUSIONToolkit/GPEC.
 - R7. STELLGAP, MIT, https://github.com/ORNL-Fusion/Stellgap, run at
   9be3aa959bb36bd8c47e8598b6ed283e57a45336.
-- R8. FAX, MIT, https://github.com/uwplasma/fax.
+- R8. ALFVEX (formerly FAX), MIT, https://github.com/uwplasma/ALFVEX.
 - R9. JOREK (including JOREK3D), LGPL-3.0,
   https://github.com/iterorganization/JOREK.
 - R10. AGNI, MIT, https://github.com/rahulgaur104/AGNI.

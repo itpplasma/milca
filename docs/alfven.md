@@ -62,11 +62,11 @@ axis, so the Boozer reader divides each mode only by the power of `s`
 its data show there (`data_power`), which keeps the radial derivative of
 these modes free of amplified noise.
 
-The equilibria, the STELLGAP runs and the comparison scripts are kept outside
-this repository. STELLGAP was built from ORNL-Fusion/Stellgap
+Input files, scripts and commands are in
+[benchmarks/alfven](../benchmarks/alfven/README.md). STELLGAP was built from ORNL-Fusion/Stellgap
 9be3aa959bb36bd8c47e8598b6ed283e57a45336 with LIBSTELL of STELLOPT
 c761def7d7ba6038840a77da6d4c18a503686778 and reproduces the published CTOK
-answer to 1.2e-7. ALFVEX ran at uwplasma/fax cb7f1dabe7 (2.1.0), VMEC++ and
+answer to 1.2e-7. ALFVEX ran at uwplasma/ALFVEX cb7f1dabe7 (2.1.0), VMEC++ and
 booz_xform as PyPI packages, the conversion to `.bc` with libneo's
 `booz_xform_to_bc`.
 
@@ -290,7 +290,7 @@ along one field line of many poloidal turns, with `|grad psi| = psi' |grad s|`
 |---|---|---|
 | `B = B0 (1 - 0.08 cos(theta - 4 phi_B))` | quasi-helical | `eps_eff^(3/2)` 3e-30 (CTest `wells_ripple_limits`) |
 | same `+ delta B0 cos theta` | `delta = 1e-3, 2e-3` | ratio 3.98, `delta^2` |
-| W7-X, VMEC++ low beta, C++ booz_xform | `s = 0.1, 0.25, 0.5, 0.75`, 40 turns | NEO within 0.2 to 0.9 % once its booz_xform phase sign is fixed ([itpplasma/NEO#6](https://github.com/itpplasma/NEO/pull/6)); `<|grad s|>` equals the VMEC `A/V'` within 3e-4 |
+| W7-X, VMEC++ low beta, C++ booz_xform | `s = 0.1, 0.25, 0.5, 0.75`, 40 turns | NEO within 0.2 to 0.9 % once its booz_xform phase sign is fixed; `<|grad s|>` equals the VMEC `A/V'` within 3e-4 |
 
 ### Binormal drift and the superbanana plateau
 
@@ -383,8 +383,9 @@ of its target frequency `f_target`, solves for the mode, evaluates `f_a` and
 In the ITPA input the driven propagation has `f_target < 0`. CAS3D-K's mode
 carries the background pressure gradient and its frequency is 4.01e5 rad/s. With that frequency
 instead of MILCA's 4.127e5 rad/s, `gamma` moves by 4 to 6 %. The remaining
-difference lies in the mode and is not resolved here. Inputs, the scan and
-the figure are in the benchmark data repository [itpplasma/milca-benchmark-data](https://github.com/itpplasma/milca-benchmark-data) (private), `benchmarks/alfven/itpa/tae_drive`.
+difference lies in the mode and is not resolved here. `itpa_drive.py` in
+[benchmarks/alfven](../benchmarks/alfven/README.md) writes the inputs and runs
+the scan.
 
 ### Finite orbit width
 

@@ -1,0 +1,16 @@
+title = "CTOK circular tokamak, n = 2, m = 0..12 (STELLGAP/AE3D test problem)"
+boozmn = "boozmn_ctok.nc"
+bc = "ctok.bc"
+density = 3.34e-8          # kg/m^3, STELLGAP plasma.dat: 2 x 1.67e-27 kg x 1e19 m^-3
+ntheta = 64
+nphi = 1
+parity = 0
+stellgap = "stellgap_ctok_edge_continuum.npz"
+stellgap_shift = 0.01      # STELLGAP labels surface k as k/(ns-1), one cell outward
+f_max_khz = 900
+harmonics = [[0,2],[1,2],[2,2],[3,2],[4,2],[5,2],[6,2],[7,2],[8,2],[9,2],[10,2],[11,2],[12,2]]
+# STELLGAP rerun with run_stellgap.py (fourier.dat of the STELLGAP/AE3D test problem)
+nfp = 1
+mode_family = 4
+stellgap_grid = [80, 80]
+check_s_max = 0.94       # boozmn_ctok.nc lacks the outer half surface that xmetric averages with

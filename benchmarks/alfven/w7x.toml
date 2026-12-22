@@ -1,0 +1,20 @@
+title = "W7-X (VMEC++ example deck, ns = 99, beta = 4 %), n = 1 family (n = 1, -4, 6, -9, 11), cos basis"
+boozmn = "boozmn_w7x.nc"
+bc = "w7x.bc"
+nfp = 5
+density = 3.34e-8      # kg/m^3, deuterium 1e19 m^-3 (STELLGAP: 2 x 1.67e-27 kg)
+ntheta = 96
+nphi = 64
+parity = 1
+mode_family = 1
+stellgap_grid = [80, 80]
+stellgap = "stellgap_w7x/stellgap_continuum.npz"
+stellgap_shift = 0.010204081632653    # one cell, 1/(ns-1), ns = 99
+f_max_khz = 400
+harmonics = [
+  [1,-4],[2,-4],[3,-4],[4,-4],[5,-4],[6,-4],[7,-4],[8,-4],
+  [0,1],[1,1],[2,1],[3,1],[4,1],[5,1],[6,1],[7,1],[8,1],
+  [0,6],[1,6],[2,6],[3,6],[4,6],[5,6],[6,6],[7,6],[8,6],
+  [1,-9],[2,-9],[3,-9],[4,-9],[5,-9],[6,-9],[7,-9],[8,-9],
+  [0,11],[1,11],[2,11],[3,11],[4,11],[5,11],[6,11],[7,11],[8,11],
+]

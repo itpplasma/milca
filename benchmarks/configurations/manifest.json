@@ -390,5 +390,53 @@
   "sha256": "7ce855f30262892782783329159881db6064f6e3f3d3c708ef070bb6d3a3297e",
   "size": 5769,
   "licence": "MIT"
+ },
+ {
+  "case": "itpa-tae",
+  "content": "circular tokamak of the ITPA-EP TAE case (VMEC input)",
+  "url": "https://raw.githubusercontent.com/uwplasma/ALFVEX/cb7f1dabe7/examples/data/input.ITPA_Konies2018",
+  "sha256": "e5a46235b4352f0a62ab237b09d463c539b752cd2f4f7c220ddf6ac5d51f3ee4",
+  "size": 473,
+  "licence": "MIT"
+ },
+ {
+  "case": "ctok",
+  "content": "STELLGAP/AE3D test tokamak (boozmn)",
+  "url": "https://raw.githubusercontent.com/uwplasma/ALFVEX/cb7f1dabe7/tests/data/boozmn_ctok.nc",
+  "sha256": "63d3005cb8796ac64698405ea485b422faf6fc1224bdc84411a7d8584ec43403",
+  "size": 574896,
+  "licence": "MIT"
+ },
+ {
+  "case": "ctok",
+  "content": "STELLGAP continuum of the test tokamak",
+  "url": "https://raw.githubusercontent.com/uwplasma/ALFVEX/cb7f1dabe7/tests/data/stellgap_ctok_edge_continuum.npz",
+  "sha256": "1f0bc91964c695c65857fb3fd7cafd898c98b82bfaadd754f367a4243fad6bcc",
+  "size": 21563,
+  "licence": "MIT"
+ },
+ {
+  "case": "knyazev-qa",
+  "content": "STELLGAP and AE3D results of the finite-beta QA",
+  "url": "https://raw.githubusercontent.com/uwplasma/ALFVEX/cb7f1dabe7/tests/data/knyazev_qa.npz",
+  "sha256": "1de48876527bc2bbc4bc84cdd464762c72e7f0fc0eaeb21a0cc991c1de0dedfb",
+  "size": 669852,
+  "licence": "MIT"
+ },
+ {
+  "case": "w7x",
+  "content": "VMEC++ example deck, beta 4 % (VMEC input)",
+  "url": "https://raw.githubusercontent.com/proximafusion/vmecpp/61e74e1131ef92f8f55fb62a830ad20a1ef95672/examples/data/input.w7x",
+  "sha256": "901420514f57151551227374e705f0ebcb277d8131d443a4fd77b469fa493a4e",
+  "size": 4133,
+  "licence": "MIT"
+ },
+ {
+  "case": "knyazev-qa",
+  "content": "simulation archive with the finite-beta QA boozmn",
+  "url": "https://zenodo.org/records/21299908/files/Knyazev_JPP2026.zip",
+  "md5": "7f65aebb55500e7bba026fd4fd91510b",
+  "size": 1127897428,
+  "licence": "CC-BY-4.0"
  }
 ]
