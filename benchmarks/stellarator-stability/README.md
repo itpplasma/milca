@@ -85,6 +85,8 @@ MILCA gives -1.764e-3.
 - AL0 is a shift in the unit of w, slightly below the expected eigenvalue.
   TERPSICHORE returns the eigenvalue nearest to it and the number of eigenvalues below
   it. The nearest one is the lowest when that number is 0.
+- `TPR_IVAC=32 TPR_AWALL=3` gives a free edge with a distant ideal wall. In MILCA it is
+  `free=T`, without a wall.
 - `TPR_MODELK=2` selects the physical kinetic energy, the one of MILCA, in all cases.
 
 ## Local ballooning against COBRAVMEC

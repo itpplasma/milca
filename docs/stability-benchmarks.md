@@ -11,6 +11,7 @@ brackets are the [sources](stability.md#sources), (S3.n) are equations of the so
 | [LHD](#lhd-fixed-boundary-benchmark-n--2-family) | TERPSICHORE | within 2.5 % |
 | [W7-X variant](#w7-x-low-iota-high-mirror-variant-n--2-family) | TERPSICHORE, CAS3D | 1 % at 1 % beta, not converged in the core radius |
 | [precise QA, ideal](#precise-quasi-axisymmetry) | TERPSICHORE | 0.1 % (n odd), 7 % (n even, reaches the axis) |
+| [precise QA, free edge](#free-edge-of-the-precise-quasi-axisymmetric-stellarator) | TERPSICHORE | 2.2 % with \|n\| <= 9, gap closes with the table |
 | [W7-A](#w7-a-tearing-and-ballooning-modes) | CASTOR3D, NIMSTELL, JOREK | tearing 0.5 %, ballooning 1 % of NIMSTELL |
 | [quasi-helical](#quasi-helical-interchange-4-4) | CASTOR3D | within 6 % |
 | [local ballooning](#local-ballooning-limit) | COBRAVMEC | within 0.7 % on LHD, W7-X, W7-A and precise QA |
@@ -330,6 +331,31 @@ below -1e-6.
 
 On 99 surfaces the vacuum field has 60 spurious eigenvalues below -1e-6 in the
 odd family (lowest -3.1e-4). They are gone on 301.
+
+## Free edge of the precise quasi-axisymmetric stellarator
+
+**Case.** The equilibrium above at <beta> = 1 %, 301 surfaces, n odd, gamma = 0, no
+wall. The plasma edge moves and the vacuum reaches to infinity ([free plasma
+edge](stability-flux-coordinates.md#free-plasma-edge)). TERPSICHORE has an ideal
+wall instead, here with the edge harmonics m > 0 multiplied by 2 or 3.
+
+| edge | n, m | MILCA | TERPSICHORE | difference |
+|---|---|---|---|---|
+| fixed | \|n\| <= 5, m <= 14 | -7.095e-3 | -7.096e-3 | 0.01 % |
+| free | \|n\| = 3, one sign, 4 <= m <= 11 | -9.16e-3 | -7.58e-3 | 21 % |
+| free | \|n\| <= 5, m <= 20 | -1.633e-2 | -1.531e-2 | 6.7 % |
+| free | \|n\| <= 9, m <= 20 | -1.697e-2 | -1.661e-2 | 2.2 % |
+
+- The free edge more than doubles the lowest eigenvalue. With |n| <= 5 the mode is
+  (7, -3) and with |n| <= 9 it is (12, -5).
+- The difference comes from the vacuum. TERPSICHORE expands the vacuum potential in
+  the harmonics of the mode table, which overestimates the stabilizing vacuum energy.
+  MILCA's boundary integral has no such truncation. The gap closes as the table
+  grows.
+- TERPSICHORE changes by less than 0.1 % between the walls at 2 and 3 and between 16
+  and 32 radial vacuum cells. MILCA changes by 0.1 % between 48 x 24 and 72 x 32
+  points on the edge per field period.
+- The eigenvalue is not converged in n: |n| <= 9 instead of 5 adds 4 % in MILCA.
 
 ## W7-A tearing and ballooning modes
 

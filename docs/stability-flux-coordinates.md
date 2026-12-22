@@ -492,6 +492,49 @@ D^\zeta = \sqrt g\,\mu B^\zeta - \frac{\eta B_\theta}{B^2}, \tag{S3.24}
 the dots the part of xi^rho along the radial coordinate line. They need a rigid
 core and Boozer angles.
 
+## Free plasma edge
+
+At a fixed edge D^rho vanishes at rho = 1. At a free edge its boundary value is
+an unknown and the field outside the plasma adds its energy. The edge carries no
+surface current and no pressure jump, there is no wall, and B is continuous at
+the edge.
+
+**Vacuum energy.** The perturbed vacuum field is grad Phi. It decays at infinity
+and has the normal component of the displaced edge,
+
+\[
+\sqrt g\,\nabla\Phi\cdot\nabla\rho
+= \sqrt g\,(\mathbf B\cdot\nabla)\xi^\rho
+= \psi'\left[(\iota-\lambda_\zeta)\,\partial_\theta
++(1+\lambda_\theta)\,\partial_\zeta\right]\xi^\rho. \tag{S3.34}
+\]
+
+With div grad Phi = 0 and the normal n out of the plasma its energy is a
+surface integral,
+
+\[
+2\,\delta W_V = \frac1\mu\int_{\rm vacuum}|\nabla\Phi|^2\,dV
+= -\frac1\mu\oint \Phi^*\,\partial_n\Phi\,dS. \tag{S3.35}
+\]
+
+**One field period.** In a family Phi of the period p is Phi of the first period
+times exp(2 pi i n_0 p/N_P). The Nystrom operators of FortFEM sum the periods
+with this factor and give Phi on nt x np points of one period from its normal
+derivative. (S3.35) is then a Hermitian matrix in the edge harmonics of the
+unknown. Its deviation from Hermitian measures the quadrature error.
+
+**Limits.** The family n_0 = 0 is rejected. Its field can link the torus, which
+a single-valued Phi does not describe. A free edge of a resistive plasma is
+rejected as well, because its vector potential needs its own edge condition.
+
+| CTest | Reference |
+|---|---|
+| `ideal_flux_free` | external kink of the screw pinch with uniform current, exact Bessel vacuum energy: Lambda = -0.20748624 as in the cylinder solver, to 1e-9 for both sets of unknowns |
+| `ideal_flux_vacuum` | vacuum energy of a slender torus against the cylinder: 6.3e-3 at R0/a = 20, 1.45e-3 at R0/a = 40, the curvature error of order (a/R0)^2. Twisted edge with three periods: asymmetry 1.2e-6 and 5.4e-8 on two grids |
+
+[Precise QA](stability-benchmarks.md#free-edge-of-the-precise-quasi-axisymmetric-stellarator)
+compares the stellarator case with TERPSICHORE.
+
 ## Resistive modes
 
 The perturbed field is the ideal one plus the curl of a vector potential a, and

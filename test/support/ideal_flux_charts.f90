@@ -4,7 +4,7 @@ module ideal_flux_charts
     use milca_ideal_flux, only: flux_equilibrium_t, flux_point_t
     implicit none
     private
-    public :: cylinder_t, relabeled_t, rippled_t, twisted_t, slid_t
+    public :: cylinder_t, relabeled_t, rippled_t, twisted_t, slid_t, torus_t
     !> Straight periodic cylinder x = (a rho cos t, a rho sin t, R0 zeta).
     type, extends(flux_equilibrium_t) :: cylinder_t
         real(dp) :: a = 1, r0 = 1
@@ -47,7 +47,34 @@ module ideal_flux_charts
     contains
         procedure :: evaluate => rippled
     end type rippled_t
+    !> Edge of a torus of circular section with the straight field lines
+    !> B^theta/B^zeta = iota, for the vacuum only: no equilibrium and no second
+    !> derivatives. Section shape and phase of theta rotate nper times.
+    type, extends(flux_equilibrium_t) :: torus_t
+        real(dp) :: r0 = 3, iota = 0.4_dp, helix = 0
+        integer :: nper = 1
+    contains
+        procedure :: evaluate => torus
+    end type torus_t
 contains
+    subroutine torus(self, rho, theta, zeta, point)
+        class(torus_t), intent(in) :: self
+        real(dp), intent(in) :: rho, theta, zeta
+        type(flux_point_t), intent(out) :: point
+        real(dp) :: c, s, r, z, a, d(2, 3)
+        a = theta - self%nper*zeta; c = cos(zeta); s = sin(zeta)
+        r = self%r0 + rho*(cos(theta) + self%helix*cos(a))
+        z = rho*(sin(theta) - self%helix*sin(a))
+        d(:, 1) = [r - self%r0, z]/rho
+        d(:, 2) = rho*[-sin(theta) - self%helix*sin(a), cos(theta) - self%helix*cos(a)]
+        d(:, 3) = rho*self%helix*self%nper*[sin(a), cos(a)]
+        point%x = [r*c, r*s, z]
+        point%xu(:, 1) = [d(1, 1)*c, d(1, 1)*s, d(2, 1)]
+        point%xu(:, 2) = [d(1, 2)*c, d(1, 2)*s, d(2, 2)]
+        point%xu(:, 3) = [d(1, 3)*c - r*s, d(1, 3)*s + r*c, d(2, 3)]
+        point%psi1 = rho; point%psi2 = 1; point%iota = self%iota
+    end subroutine torus
+
     subroutine cylinder(self, rho, theta, zeta, point)
         class(cylinder_t), intent(in) :: self
         real(dp), intent(in) :: rho, theta, zeta

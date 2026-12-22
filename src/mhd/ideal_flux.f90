@@ -42,11 +42,14 @@ module milca_ideal_flux
         !> Unknown (k, h, c) of a_rho, a_theta, a_zeta (c = 1, 2, 3), allocated
         !> for a resistive space only.
         integer, allocatable :: potential_dof(:, :, :)
+        !> Free edge: energy 2 delta W_V of the vacuum in the edge values of
+        !> the radial unknown (milca_vacuum_family), unallocated for a wall.
+        complex(dp), allocatable :: vacuum(:, :)
     end type flux_space_t
 
 contains
     subroutine flux_space_init(space, edges, degree, m, n, nfp, ntheta, nzeta, &
-            status, aligned, resistive, viscous)
+            status, aligned, resistive, viscous, vacuum)
         ! D^rho vanishes on the axis and the wall, D^zeta on the axis, D^theta
         ! on the axis unless |m| = 1, as for the cylinder densities. All n must
         ! lie in one mode family, n = n0 mod nfp: the one-period quadrature
@@ -59,12 +62,14 @@ contains
         ! on the axis, except that a_zeta of m = 0 is free there, and its
         ! tangential part vanishes on the conducting wall and core. In a viscous
         ! space D^theta, D^zeta are continuous between the cells, elsewhere they
-        ! may jump, and vanish on the wall.
+        ! may jump, and vanish on the wall. With vacuum the edge is free: D^rho
+        ! keeps its edge value, whose vacuum energy is this Hermitian matrix.
         type(flux_space_t), intent(out) :: space
         real(dp), intent(in) :: edges(0:)
         integer, intent(in) :: degree, m(:), n(:), nfp, ntheta, nzeta
         integer, intent(out) :: status
         logical, intent(in), optional :: aligned, resistive, viscous
+        complex(dp), intent(in), optional :: vacuum(:, :)
         integer :: ne, k, h, at, next
         logical :: potential, sticky, regular
         status = 1
@@ -74,6 +79,10 @@ contains
         if (present(viscous)) sticky = viscous
         if (present(aligned)) space%aligned = aligned
         if (space%aligned .and. .not. edges(0) > 0) return
+        if (present(vacuum)) then
+            if (potential .or. any(shape(vacuum) /= size(m))) return
+            space%vacuum = vacuum
+        end if
         ne = size(edges) - 1
         if (degree < 1 .or. ne < 1 .or. size(m) < 1) return
         if (size(n) /= size(m) .or. nfp < 1 .or. ntheta < 1 .or. nzeta < 1) return
@@ -107,7 +116,7 @@ contains
         next = 0
         do k = 1, space%nr
             do h = 1, space%nh
-                if (k >= 2 .and. k <= space%nr - 1) then
+                if (k >= 2 .and. (k < space%nr .or. present(vacuum))) then
                     next = next + 1; space%radial_dof(k, h) = next
                 end if
                 regular = k /= 1 .or. abs(m(h)) == 1 .or. edges(0) > 0
@@ -302,6 +311,15 @@ contains
                 end do
             end do
         end do
+        if (allocated(space%vacuum)) then
+            ! D^rho of the last basis function, entry p + 1 of its harmonic.
+            do h2 = 1, space%nh
+                do h1 = 1, space%nh
+                    at = (ne - 1)*nloc*nloc + ((h2 - 1)*nb + p_)*nloc + (h1 - 1)*nb + p_ + 1
+                    kval(at) = kval(at) + space%vacuum(h1, h2)
+                end do
+            end do
+        end if
         call csc_from_triplet(space%ndof, space%ndof, rows, cols, kval, &
             stiffness, status)
         if (status%code /= FORTSPARSE_OK) return

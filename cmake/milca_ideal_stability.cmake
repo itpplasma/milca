@@ -47,19 +47,20 @@ if(TARGET milca_gen_support)
         TIMEOUT 600 LABELS "mhd;stability")
 endif()
 target_sources(milca_mhd PRIVATE src/mhd/flux_chart.f90 src/mhd/ideal_flux.f90 src/mhd/ideal_flux_tokamak.f90
-    src/mhd/ideal_mercier.f90 src/mhd/local_ballooning.f90 src/mhd/nested_flux.f90 src/mhd/ideal_families.f90
+    src/mhd/ideal_mercier.f90 src/mhd/local_ballooning.f90 src/mhd/vacuum_family.f90 src/mhd/nested_flux.f90 src/mhd/ideal_families.f90
     src/mhd/resistive_families.f90)
 add_library(milca_ideal_flux_charts STATIC test/support/ideal_flux_charts.f90)
 target_link_libraries(milca_ideal_flux_charts PUBLIC milca_mhd)
 add_executable(test_ideal_flux test/test_ideal_flux.f90)
 target_link_libraries(test_ideal_flux PRIVATE milca_ideal_flux_charts)
 foreach(case leaves kink uniform family energy spectrum mercier ballooning continuum
-        aligned)
+        aligned free vacuum)
     add_test(NAME ideal_flux_${case} COMMAND test_ideal_flux ${case})
 endforeach()
 set_tests_properties(ideal_flux_leaves ideal_flux_kink ideal_flux_uniform
     ideal_flux_family ideal_flux_energy ideal_flux_spectrum ideal_flux_mercier
-    ideal_flux_ballooning ideal_flux_continuum ideal_flux_aligned
+    ideal_flux_ballooning ideal_flux_continuum ideal_flux_aligned ideal_flux_free
+    ideal_flux_vacuum
     PROPERTIES TIMEOUT 120 LABELS "mhd;stability;fast"
     ENVIRONMENT "OMP_NUM_THREADS=2;OPENBLAS_NUM_THREADS=1")
 add_executable(test_resistive_modes test/test_resistive_modes.f90)
