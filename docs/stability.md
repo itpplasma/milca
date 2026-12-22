@@ -1134,7 +1134,8 @@ stabilises it. The value is not converged in s_c:
   -4.36e-4 when the Boozer transform keeps |n| <= 6 periods and unchanged
   between 10 and 14.
 - With 89 harmonics ((m, -2), (m, -7), (m, -12) to m = 20, (m, 3) to 14, (m, 8)
-  to 10) Lambda is -8.48e-4 in MILCA (s_c = 0.03) and -1.05e-3 in TERPSICHORE.
+  to 10) Lambda is -8.48e-4 (s_c = 0.03) and -9.92e-4 (s_c = 0.01) in MILCA and
+  -1.05e-3 in TERPSICHORE.
 - The densities as unknowns give no eigenvalue below -1e-6.
 - [43], Sec. III B, reports lambda_0 = -5.3365e-4 with (3, -2) from CAS3D2MN
   (incompressible, density 1, 139 harmonics, 48 surfaces). Mode and order of
@@ -1155,6 +1156,11 @@ families: n odd and n even, m <= 14, |n| <= 5, gamma = 0.
 | 1 | odd | -7.091e-3 | -7.096e-3 | (12, -5) |
 | 1 | even, s_c = 0.03 | -2.44e-3 | | (5, -2) |
 | 1 | even, s_c = 0.01 | -2.65e-3 | -2.85e-3 (no core) | (5, -2) |
+
+With gamma = 5/3, n even and s_c = 0.01 the lowest eigenvalue is -8.064e-4 for
+|n| <= 4 with m <= 14, 20 and 26, mode (5, -2), and -7.452e-3 for |n| <= 8 with
+m <= 24, mode (19, -8), 23 eigenvalues below -1e-6. It is converged in m and not
+in n.
 
 From <beta> = 2 % the spectrum has no converged lowest eigenvalue. TERPSICHORE's
 value diverges as DELTAJP goes to zero (3 %, n odd, eigenvalue in 1/m^2:

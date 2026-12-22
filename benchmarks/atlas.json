@@ -1011,6 +1011,31 @@
       "reference_definition": "separate ARES, GPEC, MARS, MEPHIT and JOREK overlapping cases; no presumed full parity"
     },
     {
+      "id": "stellarator_ideal_stability",
+      "family": "cross_code",
+      "reference_class": "X",
+      "status": "LHD, W7-X variant and precise QA compared with TERPSICHORE; W7-X not converged in the core radius, QA at 1 % beta compared for |n| <= 5 and not converged in the range of n, QA without a converged lowest eigenvalue from 2 % beta",
+      "geometry": "fixed-boundary VMEC++ equilibria with 301 surfaces: LHD of PPPL-3092 (central beta 0 to 5.55 %), W7-X low-iota high-mirror variant (average beta 1 %), Landreman-Paul precise QA (average beta 0 and 1 %)",
+      "model_lane": "linear ideal MHD, incompressible",
+      "producers": [
+        "MILCA",
+        "TERPSICHORE"
+      ],
+      "observables": [
+        "lowest eigenvalue omega^2 mu_0 rho R_0^2/B_0^2",
+        "dominant harmonic",
+        "normal displacement"
+      ],
+      "reference_definition": "TERPSICHORE with physical kinetic energy on the same equilibrium and Fourier set; no exact spectrum",
+      "reference_implementation": "benchmarks/stellarator-stability/; CTest stellarator_lhd_terpsichore; results in itpplasma/milca-benchmark-data, benchmarks/stellarator-stability/ledger.tsv",
+      "reference_sources": [
+        "https://doi.org/10.1103/PhysRevLett.128.035001",
+        "https://doi.org/10.1063/1.871924"
+      ],
+      "source_version_and_section": "docs/stability.md, LHD, W7-X and precise quasi-axisymmetry",
+      "certificate_method": null
+    },
+    {
       "id": "landreman_3d_nested",
       "family": "mhd",
       "reference_class": "E0",

@@ -225,11 +225,21 @@ omega^2 -> -3.
   the compression. In the VMEC angle the harmonics it needs lie outside a
   window that resolves the normal displacement, so gamma = 5/3 left the LHD
   n = 2 family stable where gamma = 0 and TERPSICHORE found it unstable.
-- **TERPSICHORE model switch.** With MODELK = 3 (fully interacting
-  Kruskal-Oberman fluid) and no energetic particles TERPSICHORE found the LHD
-  state at beta_0 = 1.8 % unstable at -1.5e-2, with MODELK = 0 (ideal MHD,
-  reduced kinetic energy) at -3e-6. Use MODELK = 0 or 1 for ideal-MHD
-  comparisons.
+- **Truncated harmonics hide interchange modes.** The densities
+  sqrt(g) xi^i carry the factor 1/B^2 in Boozer angles, so a displacement
+  constant along the field needs many harmonics. With 36 harmonics the
+  densities gave LHD at beta_0 = 3.86 % no unstable mode, the unknown
+  B^2 sqrt(g) xi^rho gave Lambda = -1.764e-3 and TERPSICHORE -1.777e-3. Use
+  `aligned=T` for pressure-driven modes.
+- **TERPSICHORE model switch.** MODELK = 0 is ideal MHD with a reduced kinetic
+  energy, MODELK = 2 with the physical one. Tag 1.2 integrates the tangential
+  part of the physical kinetic energy to zero
+  ([repair](https://github.com/krystophny/terpsichore/pull/5)). The
+  current smoothing DELTAJP = 4e-2 of PPPL-3092 lowers |Lambda| of LHD at 3.86 % by 26 %,
+  1e-5 is converged.
+- **Surfaces of the VMEC state.** Compare codes on at least 301 surfaces. At 99
+  the two codes differ by 5 % on LHD at 3.86 %, at 301 by 0.8 %, and the QA vacuum
+  field shows spurious unstable modes.
 - **Straight-field-line chart of a VMEC state.** The chart theta* = theta +
   lambda uses second derivatives of lambda, which carry the radial error of
   the VMEC grid. On the LHD vacuum field it gave 49 spurious eigenvalues below

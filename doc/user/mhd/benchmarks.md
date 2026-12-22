@@ -4,7 +4,9 @@ title: MHD benchmarks
 
 Each directory has a README with the case, the input files or the scripts that
 write them for every code, the commands and the results. Data files are
-downloaded, not stored.
+downloaded, not stored. Results and outputs of the comparison codes are in the
+open repository [milca-benchmark-data](https://github.com/itpplasma/milca-benchmark-data)
+(data CC BY 4.0, scripts MIT).
 
 ## Equilibrium
 

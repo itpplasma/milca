@@ -144,7 +144,8 @@ displacement to zero inside the flux label `core`:
 | MILCA | 0.01 | -7.99e-4 |
 | TERPSICHORE | no core | -7.94e-4 |
 
-MILCA's value still grows at 0.01 and is not converged in `core`. Smaller cores
+With 89 harmonics and `core=0.01` MILCA gives -9.92e-4 and TERPSICHORE
+-1.051e-3. MILCA's value still grows at 0.01 and is not converged in `core`. Smaller cores
 give spurious modes, because VMEC states carry a wrong current near the axis. The published CAS3D eigenvalue is
 \(-5.3365\times10^{-4}\) for the same harmonic, with 139 harmonics and a
 normalisation that is not established here.
@@ -159,8 +160,19 @@ the flux, zero net current. Modes with odd and even n do not couple.
 | odd | -7.091e-3 | -7.096e-3 | 12, -5 |
 | even | -2.65e-3 (`core=0.01`) | -2.85e-3 | 5, -2 |
 
-Both codes find the vacuum field stable. From 2 % beta neither code has a
-converged lowest eigenvalue.
+Both codes find the vacuum field stable. The table has \(\lvert n\rvert\le5\) and
+\(\gamma=0\). At \(\gamma=5/3\) MILCA gives for even n, with `core=0.01`:
+
+| harmonics | \(\Lambda\) | m, n |
+|---|---|---|
+| \(\lvert n\rvert\le4\), \(m\le14\) | -8.064e-4 | 5, -2 |
+| \(\lvert n\rvert\le4\), \(m\le26\) | -8.064e-4 | 5, -2 |
+| \(\lvert n\rvert\le8\), \(m\le24\) | -7.452e-3 | 19, -8 |
+
+The lowest eigenvalue is converged in m and not in n: the equilibrium violates
+the Mercier criterion, and shorter wavelengths grow faster. Compare codes on the
+same range of n. From 2 % beta neither code has a converged lowest eigenvalue on a
+fixed range.
 
 Use at least 301 VMEC surfaces: with 99 the QA vacuum field shows spurious
 unstable modes.
