@@ -36,6 +36,15 @@ contains
         end if
     end subroutine require
 
+    subroutine setup(ok, what)
+        !! A failed step leaves nothing defined to check.
+        logical, intent(in) :: ok
+        character(len=*), intent(in) :: what
+        if (ok) return
+        print '(2a)', 'FAIL: ', what
+        error stop 'setup or solve failed'
+    end subroutine setup
+
     subroutine solve_case(n_outer, order, panels, errors, iterations)
         !! errors = [relative max node error, relative rms node error,
         !! relative max sample error, relative max trace-node error,
@@ -52,15 +61,15 @@ contains
         logical :: found
 
         call build_state(state, n_outer, order, status)
-        call require(status == 0, 'two-loop mesh')
+        call setup(status == 0, 'two-loop mesh')
         call build_coils(set)
         call gs_coupling_build(state, coupling, status, panels_per_edge=panels)
-        call require(status == GS_COUPLING_OK, 'coupling build')
+        call setup(status == GS_COUPLING_OK, 'coupling build')
         call gs_coupling_coil_load(state, coupling, set, load, status)
-        call require(status == GS_COUPLING_OK, 'coil load')
+        call setup(status == GS_COUPLING_OK, 'coil load')
         rhs = matmul(load, currents)
         call gs_coupled_solve(coupling, rhs, psi, status, 1.0e-11_dp, iterations)
-        call require(status == GS_COUPLING_OK, 'coupled CG converged')
+        call setup(status == GS_COUPLING_OK, 'coupled CG converged')
         allocate (exact(size(psi), 2), action(size(psi)))
     call gs_circuit_flux_vectors(set, state % points(1, :), state % points(2, :), exact)
         scale = maxval(abs(matmul(exact, currents)))

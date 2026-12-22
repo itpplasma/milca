@@ -627,7 +627,7 @@ contains
         real(dp), parameter :: etas(3) = [1.0e-6_dp, 1.0e-7_dp, 1.0e-8_dp]
         real(dp), parameter :: xd_gate = 1.0e-2_dp
         real(dp) :: none(0)
-        complex(dp) :: gt(3), gc(3), gs(3), g0(0)
+        complex(dp) :: gt(3), gc(3), gs(3), t0(0), c0(0), s0(0)
         call get_environment_variable('MILCA_STRIP_LADDER', env)
         if (len_trim(env) > 0) then
             read (env, *) r0l, xdl, nr
@@ -635,7 +635,7 @@ contains
             stop
         end if
         ! (a) at twice the gated width, no growth rates: the xd-order reference
-        call fe_strip(40.0_dp, 2*xd_gate, nrad_gate, none, g0, g0, g0, ierr2, &
+        call fe_strip(40.0_dp, 2*xd_gate, nrad_gate, none, t0, c0, s0, ierr2, &
             cerr2, physical2)
         call fe_strip(40.0_dp, xd_gate, nrad_gate, etas, gt, gc, gs, ierr, cerr, &
             physical)
