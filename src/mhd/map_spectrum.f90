@@ -6,7 +6,8 @@ module milca_map_spectrum
     use milca_spline_fourier_map, only: sf_map_t, sf_map_hessian, sf_map_dof, &
         radial_values, point_fields, SF_R, SF_Z, SF_LAMBDA
     use milca_spline_fourier_leaves, only: sf_point_field
-    use fortnum_eigen, only: lanczos, eigen_options_t, eigen_stats_t, EIGEN_NEAREST, EIGEN_OK
+    use fortnum_eigen, only: lanczos, eigen_options_t, eigen_stats_t, EIGEN_NEAREST, &
+        EIGEN_OK, eigen_real_operator_dp_t, eigen_real_solve_dp_t
     implicit none
     private
     public :: map_lowest
@@ -48,6 +49,20 @@ module milca_map_spectrum
     type :: bordered_t
         real(dp), allocatable :: band(:, :), border(:, :), corner(:, :)
     end type bordered_t
+    ! Objects instead of internal procedures, which would need heap trampolines.
+    type, extends(eigen_real_operator_dp_t) :: bordered_operator_t
+        type(bordered_t) :: a
+    contains
+        procedure :: apply => apply_bordered
+    end type bordered_operator_t
+    ! Factor of K - shift M: Cholesky factors of the band and of the Schur complement,
+    ! border = band^{-1} coupling.
+    type, extends(eigen_real_solve_dp_t) :: bordered_factor_t
+        type(bordered_t) :: a
+        real(dp), allocatable :: coupling(:, :)
+    contains
+        procedure :: solve => solve_bordered
+    end type bordered_factor_t
 contains
     subroutine map_lowest(map, unit, lowest, status, mode)
         !! Lowest eigenvalues omega^2 mu0 rho_m [T^2/m^2] of a solved map with fixed
@@ -64,10 +79,11 @@ contains
         integer, intent(out) :: status
         !! mode: coefficients of the lowest one, shaped as map%y.
         real(dp), intent(out), optional :: mode(:, :, :)
-        type(bordered_t) :: k, m, factor
+        type(bordered_operator_t) :: k, m
+        type(bordered_factor_t) :: factor
         type(eigen_options_t) :: options
         type(eigen_stats_t) :: stats
-        real(dp), allocatable :: start(:), vectors(:, :), residuals(:), coupling(:, :)
+        real(dp), allocatable :: start(:), vectors(:, :), residuals(:)
         real(dp) :: shift
         integer :: n, nm, kd, i, h, f, slot, info
         status = 1
@@ -75,13 +91,13 @@ contains
         nm = map%nmode
         n = map%nbasis*map%nband*nm
         kd = (map%degree + 1)*map%nband*nm - 1
-        allocate (k%band(kd + 1, n), k%border(n, nm), k%corner(nm, nm))
-        call sf_map_hessian(map, k%band, .false., k%border, k%corner)
-        call mass(map, kd, m)
+        allocate (k%a%band(kd + 1, n), k%a%border(n, nm), k%a%corner(nm, nm))
+        call sf_map_hessian(map, k%a%band, .false., k%a%border, k%a%corner)
+        call mass(map, kd, m%a)
         ! K - shift M has a Cholesky factor for a shift below every eigenvalue only.
         shift = -unit/16
         do i = 1, 40
-            call factorise(info)
+            call factorise(k%a, m%a, shift, factor, info)
             if (info == 0) exit
             shift = 2*shift
         end do
@@ -98,8 +114,8 @@ contains
         allocate (vectors(n + nm, size(lowest)), residuals(size(lowest)))
         options%max_basis = max(48, 4*size(lowest)); options%retain = options%max_basis/2
         options%which = EIGEN_NEAREST
-        call lanczos(apply_stiffness, start, lowest, vectors, residuals, 1e-9_dp, options, &
-            info, stats, mass=apply_mass, solve_shift=solve, sigma=shift)
+        call lanczos(k, start, lowest, vectors, residuals, 1e-9_dp, options, &
+            info, stats, mass=m, solve_shift=factor, sigma=shift)
         if (info == EIGEN_OK) status = 0
         if (present(mode)) then
             mode = 0
@@ -110,43 +126,48 @@ contains
             end do
             mode(1, :, SF_LAMBDA) = vectors(n + 1:, 1)
         end if
-    contains
-        subroutine factorise(info)
-            integer, intent(out) :: info
-            factor%band = k%band - shift*m%band
-            coupling = k%border - shift*m%border
-            factor%border = coupling
-            factor%corner = k%corner - shift*m%corner
-            call dpbtrf('L', n, kd, factor%band, kd + 1, info)
-            if (info /= 0) return
-            call dpbtrs('L', n, kd, nm, factor%band, kd + 1, factor%border, n, info)
-            factor%corner = factor%corner - matmul(transpose(coupling), factor%border)
-            call dpotrf('L', nm, factor%corner, nm, info)
-        end subroutine factorise
-
-        subroutine solve(x, y, info)
-            real(dp), intent(in) :: x(:)
-            real(dp), intent(out) :: y(:)
-            integer, intent(out) :: info
-            y = x
-            call dpbtrs('L', n, kd, 1, factor%band, kd + 1, y, n, info)
-            y(n + 1:) = y(n + 1:) - matmul(y(:n), coupling)
-            call dpotrs('L', nm, 1, factor%corner, nm, y(n + 1:), nm, info)
-            y(:n) = y(:n) - matmul(factor%border, y(n + 1:))
-        end subroutine solve
-
-        subroutine apply_stiffness(x, y)
-            real(dp), intent(in) :: x(:)
-            real(dp), intent(out) :: y(:)
-            call multiply(k, x, y)
-        end subroutine apply_stiffness
-
-        subroutine apply_mass(x, y)
-            real(dp), intent(in) :: x(:)
-            real(dp), intent(out) :: y(:)
-            call multiply(m, x, y)
-        end subroutine apply_mass
     end subroutine map_lowest
+
+    subroutine factorise(k, m, shift, factor, info)
+        type(bordered_t), intent(in) :: k, m
+        real(dp), intent(in) :: shift
+        type(bordered_factor_t), intent(inout) :: factor
+        integer, intent(out) :: info
+        integer :: n, nm, kd
+        kd = size(k%band, 1) - 1; n = size(k%band, 2); nm = size(k%corner, 1)
+        factor%coupling = k%border - shift*m%border
+        associate (a => factor%a)
+            a%band = k%band - shift*m%band
+            a%border = factor%coupling
+            a%corner = k%corner - shift*m%corner
+            call dpbtrf('L', n, kd, a%band, kd + 1, info)
+            if (info /= 0) return
+            call dpbtrs('L', n, kd, nm, a%band, kd + 1, a%border, n, info)
+            a%corner = a%corner - matmul(transpose(factor%coupling), a%border)
+            call dpotrf('L', nm, a%corner, nm, info)
+        end associate
+    end subroutine factorise
+
+    subroutine solve_bordered(self, x, y, info)
+        class(bordered_factor_t), intent(inout) :: self
+        real(dp), intent(in) :: x(:)
+        real(dp), intent(out) :: y(:)
+        integer, intent(out) :: info
+        integer :: n, nm, kd
+        kd = size(self%a%band, 1) - 1; n = size(self%a%band, 2); nm = size(self%a%corner, 1)
+        y = x
+        call dpbtrs('L', n, kd, 1, self%a%band, kd + 1, y, n, info)
+        y(n + 1:) = y(n + 1:) - matmul(y(:n), self%coupling)
+        call dpotrs('L', nm, 1, self%a%corner, nm, y(n + 1:), nm, info)
+        y(:n) = y(:n) - matmul(self%a%border, y(n + 1:))
+    end subroutine solve_bordered
+
+    subroutine apply_bordered(self, x, y)
+        class(bordered_operator_t), intent(inout) :: self
+        real(dp), intent(in) :: x(:)
+        real(dp), intent(out) :: y(:)
+        call multiply(self%a, x, y)
+    end subroutine apply_bordered
 
     subroutine multiply(a, x, y)
         type(bordered_t), intent(in) :: a
