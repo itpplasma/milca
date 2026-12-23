@@ -394,6 +394,10 @@ contains
             if (residual(k) < 1e-2_dp) then
                 call print_rate(real(rates(k))*r0, fam%m_dom, fam%n_dom)
                 found_growth = max(found_growth, real(rates(k))*r0)
+            else if (abs(rates(k)) < 1e-2_dp*growth/r0) then
+                ! Gradients a = grad chi do not change the field. They are modes with
+                ! gamma = 0, at the distance growth from the start value.
+                print '(a)', 'no mode between 0 and twice growth: lower growth'
             else
                 print '(a)', 'not converged: this pair is no mode, change growth'
             end if
