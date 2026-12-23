@@ -425,7 +425,8 @@ figures of [56], with an uncertainty of about 0.5 %.
 
 The own JOREK runs use model 183 of [R9] and the VMEC++ equilibrium. Twice the
 toroidal planes give the same rate at 1.938e-6, half the time step changes it by
-0.4 % at 1.938e-5. The run at 1.938e-7 lies 16 % below the published value, not
+0.4 % at 1.938e-5. The inputs written by `milca_jorek from-milca` give 1.054e4 at
+1.938e-6. The run at 1.938e-7 lies 16 % below the published value, not
 explained.
 
 MILCA has 63 harmonics (n = -1, -6, 4, -11, 9), 64 cells packed around iota = 1/2
@@ -452,6 +453,21 @@ p = p_a - (p_a - p_b) s, growth rates in 1e5 s^-1:
   the same and follow n = 10.
 - [56] states <beta> = 0.11 % and 0.21 %. The 10 kPa state has 0.227 % here, not
   explained.
+
+## Axisymmetric torus in the stellarator solver
+
+**Case.** Solov'ev torus of Fu et al. [7] and Kerner et al. [32] with R_0/a = 3, elongation 2 and q_0 = 0.3, fixed
+edge, n = 2, adiabatic index 5/3 (`solovev_vmecpp.py`). VMEC++ with 301 surfaces reproduces R B_phi = 1 and
+q = 0.523 at the edge from the boundary, the pressure and iota. `mhd_stability` uses m = -12 to 40 and 48 cells.
+
+| Solver | field periods | gamma R_0/v_A | eigenvalues below -1e-4 |
+|---|---|---|---|
+| MILCA, VMEC++ equilibrium | 1 | 1.2544 | 12, both signs of n |
+| MILCA, VMEC++ equilibrium | 2 | 1.2544 | 12, both signs of n |
+| MILCA, VMEC++ equilibrium | 5 | 1.2544 | 6 |
+| MILCA, tokamak chart | none | 1.2558 | |
+| Kerner et al. | none | 1.255 | |
+| ERATO, MARS, TERPSICHORE | none | 1.26, 1.26, 1.25 | |
 
 ## Tearing mode of a rotating ellipse
 
