@@ -19,6 +19,7 @@ program mhd_stability
     unit_rate = eq%b0/sqrt(mu0*mass_density)/r0
     print '(a,f8.4,a,f8.4,a,es11.4,a)', 'R0', r0, ' m, B0', eq%b0, ' T, v_A/R0', &
         unit_rate, ' 1/s'
+    call force_balance(eq)
     ! Settings of the driver in units of mu0 v_A r0, v_A r0 and v_A/r0.
     eta = resistivity/(mu0*unit_rate*r0**2)
     viscosity = viscosity/(unit_rate*r0**2)

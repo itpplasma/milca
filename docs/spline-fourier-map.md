@@ -687,6 +687,24 @@ relabelling direction with zero curvature, and the undamped step along it
 is undefined. The triangle-Fourier mode takes its own continuation
 (`tri_pressure_continuation`). It is limited to a fixed boundary.
 
+**Rippled minimum.** The precise quasi-axisymmetric boundary with
+$p=p_0(1-s)$, $\langle\beta\rangle=1\,\%$ and 8 to 16 elements is unstable to
+ballooning modes. More harmonics admit them, and the energy minimum moves to a
+rippled state. $\epsilon$ is the largest surface mean of
+$|(J\times B-\nabla p)_\rho|/|p'|$ on $s=0.1$ to $0.9$, $\gamma$ the free-edge
+growth rate of `examples/stability/free_edge.nml`:
+
+| state | $\epsilon$ | $\gamma$ (1/s) |
+|---|---|---|
+| VMEC++, $m\le8$, $n\le6$ | 0.024 | 1.788e5 |
+| MILCA, $m\le8$, $n\le6$ | 0.036 | 1.794e5 |
+| MILCA, $m\le12$, $n\le10$ | 1.7 | 1.15e5 |
+| GVEC, $m\le10$, $n\le8$, 20000 iterations | 0.004 | 1.791e5 |
+| GVEC, $m\le8$, $n\le6$, 60000 iterations | 0.45 | 1.723e5 |
+
+At 0.4 % the refinement converges. More quadrature points do not change the
+rippled state.
+
 **Known saddle.** A circular tokamak ($R_0=1$ m, $a=0.3$ m) with
 $\iota=-2$ on every surface and $p=10^5(1-s)$ Pa
 (`examples/nested-equilibrium/spline-fourier-saddle.nml`): $(m,n)=(1,2)$
