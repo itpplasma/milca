@@ -839,6 +839,7 @@ contains
         real(dp), intent(in) :: x(:)
         integer, intent(out) :: status
         real(dp), allocatable :: hb(:, :), gdummy(:)
+        real(dp) :: block2
         integer :: st, i, j, gi, gj, info, f, k, slot
         call to_map(self, x)
         status = OPT_FAILED
@@ -886,6 +887,20 @@ contains
         call dpotrf('L', size(self%cfac, 1), self%cfac, size(self%cfac, 1), info)
         if (info /= 0) return
         self%d = abs(self%ab(1, :))
+        ! The basis P of the gauge complement is free up to a rotation, which
+        ! round-off picks where pivots of its QR tie. One scale for its
+        ! variables, |B|_F/sqrt(keep) of their block, makes the trust region
+        ! independent of it.
+        if (self%keep > 0 .and. .not. self%slice) then
+            block2 = 0
+            do j = 1, self%keep
+                do i = 1, self%keep
+                    gi = max(self%gidx(i), self%gidx(j)); gj = min(self%gidx(i), self%gidx(j))
+                    block2 = block2 + self%ab(1 + gi - gj, gj)**2
+                end do
+            end do
+            self%d(self%gidx(:self%keep)) = sqrt(block2/self%keep)
+        end if
         self%d = max(self%d, 1.0e-12_dp*maxval(self%d), tiny(1.0_dp))
         self%ab_base = self%ab
         status = OPT_OK

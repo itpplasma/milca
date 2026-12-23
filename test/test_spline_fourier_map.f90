@@ -513,15 +513,15 @@ contains
         ! the gradient vanishes on the interior and, projected on the frozen
         ! gauge of the start boundary, on the boundary, computed here from
         ! sf_map_energy and spring_energy; and it converges quadratically.
-        type(spring_t) :: spring
+        type(spring_t) :: spring, spring0
         type(sf_map_report_t) :: report
-        type(sf_map_t) :: start
+        type(sf_map_t) :: start, trial
         type(trust_region_options_t) :: opt
-        type(trust_region_result_t) :: res
+        type(trust_region_result_t) :: res, again
         real(dp), allocatable :: g(:, :, :), ab(:, :), border(:, :), corner(:, :)
         real(dp), allocatable :: gb(:), gb0(:)
         real(dp) :: w, ginterior, gboundary
-        integer :: k, n, kd
+        integer :: k, n, kd, l, changed
         call setup(.true.)
         call sf_map_solve(map, 1e-12_dp, 100, report, status)
         map%fixed(map%nbasis, :, 1:2) = .false.
@@ -537,7 +537,7 @@ contains
             if (map%m(k) == 1 .and. map%n(k) == 0) spring%k1 = k
         end do
         spring%a = 1e-2_dp*spring%kappa; spring%b = 0; spring%p = 1
-        start = map
+        start = map; spring0 = spring
         gb0 = projected_gradient(map, spring, start)
         opt%relative_tolerance = 1e-12_dp
         call sf_trust_solve(map, spring, opt, res, status)
@@ -554,6 +554,20 @@ contains
         call verdict('trust: iterations above 12', real(res%iterations - 12, dp), 0.0_dp)
         call verdict('trust: |g| interior and P^T g boundary over P^T g at the start', &
             max(ginterior, gboundary)/maxval(abs(gb0)), 1e-9_dp)
+        ! Round-off picks the basis of the gauge complement on this symmetric
+        ! boundary. The path must not depend on it: starts changed by 1e-13
+        changed = 0
+        do l = 1, 8
+            trial = start; spring = spring0
+            do k = 1, map%nmode
+                where (.not. trial%fixed(:, k, :)) trial%y(:, k, :) = trial%y(:, k, :) &
+                    *(1 + 1e-13_dp*sin(real(7*k + 3*l, dp)))
+            end do
+            call sf_trust_solve(trial, spring, opt, again, status)
+            if (again%iterations /= res%iterations) changed = changed + 1
+        end do
+        call verdict('trust: starts at round-off distance with other iterations', &
+            real(changed, dp), 0.0_dp)
     end subroutine
 
     subroutine check_slice()
