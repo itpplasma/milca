@@ -783,6 +783,22 @@ with each other, and their common value is set against both.
 | GENE, kinetic ballooning in W7-X, unstable from about 1 % beta against 3 % in ideal MHD [61] | equilibrium file | limit of vanishing drift and gyroradius against B0a, then an open gyrokinetic code on a public W7-X state |
 | W7-AS: average beta 3.4 %, CAS3D finds no unstable mode above 2.5 % [66] | coil currents and profiles as numbers | plausibility of the report of B7 |
 
+#### Own public cases
+
+These cases replace published ones without complete input. Boundary, profiles, wall and
+settings of every code are stored as numbers in
+[milca-benchmark-data](https://github.com/itpplasma/milca-benchmark-data). A case counts
+as verified when two codes with different discretisations agree within the tolerance
+and the limits hold. A case with MILCA alone counts as unverified beyond its limits.
+
+| Id | Case | Replaces | Compared with |
+|---|---|---|---|
+| N1 | rotating ellipse with own boundary: \(R_0\) = 10 m, a = 1 m, two field periods, q = 2 close to the edge, uniform resistivity from 5e-5 to 5e-8 Ohm m | [59], if its boundary cannot be rebuilt | M3D-C1 with an ideal wall on the edge, JOREK, M1 |
+| N2 | precise QA at 1 % beta with a density and an ion temperature profile, uniform toroidal flow and parallel viscosity, each switched on alone | [60], [64] | M3D-C1 for each term that its model contains, L7, L8, M7 |
+| N3 | circular tokamak with analytic pressure and safety factor, closed resistive wall at 1.3 a | [65] | M3D-C1, L2, bounds (W2) |
+| N4 | the plasma of N3 and of the precise QA in a torus with one port, then with one feedback coil | [4] | ThinCurr for the conductors without plasma, M2 and M3 with plasma |
+| N5 | public W7-X state with analytic density and temperature profiles, beta scan | [61] | an open gyrokinetic code, local ideal ballooning limit |
+
 ### Sources
 
 1. C. Schwab, Phys. Fluids B 5, 3195 (1993).
