@@ -13,6 +13,7 @@ brackets are the [sources](stability.md#sources), (S3.n) are equations of the so
 | [precise QA, ideal](#precise-quasi-axisymmetry) | TERPSICHORE | 0.1 % (n odd), 5 % (n even, reaches the axis) |
 | [precise QA, free edge](#free-edge-of-the-precise-quasi-axisymmetric-stellarator) | TERPSICHORE | no wall 2.2 % with \|n\| <= 9, gap closes with the table. Ideal wall at 1.1: 0.4 % |
 | [W7-A](#w7-a-tearing-and-ballooning-modes) | CASTOR3D, NIMSTELL, JOREK | tearing 0.5 %, ballooning 1 % of NIMSTELL |
+| [rotating ellipse, tearing](#tearing-mode-of-a-rotating-ellipse) | CASTOR3D | within 2.4 % with an ideal wall, 3.8 % without a wall |
 | [quasi-helical](#quasi-helical-interchange-4-4) | CASTOR3D | within 6 % |
 | [local ballooning](#local-ballooning-limit) | COBRAVMEC | within 0.7 % on LHD, W7-X, W7-A and precise QA |
 | [precise QA, resistive](#quasi-axisymmetric-resistive-modes) | M3D-C1 | open: n = 4 within 11 %, n >= 6 up to a factor of 2 apart |
@@ -323,6 +324,10 @@ families: n odd and n even, m <= 14, |n| <= 5, gamma = 0.
 | 1 | even, s_c = 0.03 | -2.44e-3 | | (5, -2) |
 | 1 | even, s_c = 0.01 | -2.65e-3 | | (5, -2) |
 | 1 | even, s_c = 0.001 | -2.72e-3 | -2.85e-3 (no core) | (5, -2) |
+| 1 | even, s_c = 0.00001 | -2.72e-3 | | (5, -2) |
+
+The core does not explain the difference for n even. With both signs of every (m, n) MILCA gives -3.01e-3, s_c = 0.001,
+and TERPSICHORE the same -2.85e-3 on 301 and 601 surfaces.
 
 With gamma = 5/3, n even and s_c = 0.01 the lowest eigenvalue is -8.064e-4 for
 |n| <= 4 with m <= 14, 20 and 26, mode (5, -2), and -7.452e-3 for |n| <= 8 with
@@ -385,6 +390,10 @@ m <= 14, mode (7, -3):
   b = 1.6 and between 64 x 48 and 64 x 64 at b = 1.3. TERPSICHORE changes by up
   to 0.2 % with the spacing of its vacuum surfaces.
 
+**Resistive plasma.** Same equilibrium, edge free, n = -3 and -5, gamma = 0, no viscosity. The rate gamma R_0/v_A of the
+(12, -5) mode approaches the ideal one linearly in eta: 0.1177 at 1e-6 and 0.1089 at 1e-7 against 0.1078.
+A wall at b = 4 changes neither the ideal nor the resistive rate in six digits.
+
 ## W7-A tearing and ballooning modes
 
 **Case.** Patil et al. [56], Sec. IV A and IV B: boundary, toroidal flux and
@@ -434,6 +443,36 @@ p = p_a - (p_a - p_b) s, growth rates in 1e5 s^-1:
   the same and follow n = 10.
 - [56] states <beta> = 0.11 % and 0.21 %. The 10 kPa state has 0.227 % here, not
   explained.
+
+## Tearing mode of a rotating ellipse
+
+**Case.** Kocbay [59], Sect. 4.3: two field periods, major radius 10 m, minor radius 1 m, F = 6.5 T m,
+mass density 3.344e-7 kg/m^3, uniform resistivity, q = 2 at 86 % of the minor radius. Boundary and q
+are read from the vector graphics of the report (`ellipse_vmecpp.py`). It prints neither the pressure, here zero,
+nor the density profile, here uniform, nor the sense of the rotation, here c = 1. v_A/R_0 = 1.0026e5 1/s.
+
+Growth rates in 1/s of the fastest (2, -1) mode, MILCA with n = +-1 and +-3 on VMEC++ equilibria with 199, 399 and
+799 surfaces:
+
+| eta (Ohm m) | edge | 199 | 399 | 799 | CASTOR3D | JOREK [59] |
+|---|---|---|---|---|---|---|
+| 5e-5 | ideal wall | 681 | 653 | 640 | 645 | 667 |
+| 5e-6 | ideal wall | 388 | 383 | 373 | 376 | 430 |
+| 5e-7 | ideal wall | 128 | 125 | 120 | 117 | 269 |
+| 5e-5 | free | 1690 | 1690 | 1702 | 1696 | 1754 |
+| 5e-6 | free | 657 | 657 | 665 | 656 | 768 |
+| 5e-7 | free | 198 | 196 | 199 | 191.5 | 407 |
+
+- Below 5e-6 Ohm m MILCA confirms CASTOR3D. JOREK is twice as fast there.
+- (2, -1) and (-2, 1) are in one family and couple through the harmonic (4, -2) of the equilibrium, which is
+  resonant at q = 2. The mode splits into a pair, 640 and 559 1/s at 5e-5 Ohm m with an ideal wall. The equilibrium does
+  not resolve this resonance, so the pair changes with the number of surfaces: 681 and 422 1/s with 199.
+- With n = -1 and -3 alone the rate is 463 1/s instead of 681.
+- 80 instead of 48 cells and n = +-5 change the rates by less than 0.6 %, 12 x 8 instead of 8 x 6 VMEC harmonics by less than 0.1 %.
+- With c = -1 the rates with an ideal wall are 476, 317 and 110 1/s.
+- At 5e-8 Ohm m the search returns no converged mode.
+- The circular torus with the same q gives 628 and 366 1/s with an ideal wall and 1600 and 628 1/s with a free edge
+  at 5e-5 and 5e-6 Ohm m. Figs. 4.7 and 4.9 of [59] show about 620 and 360 (JOREK), 1600 and 630 (CASTOR3D).
 
 ## Quasi-helical interchange (4, 4)
 

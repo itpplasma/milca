@@ -262,10 +262,9 @@ Performance:
   | 3 | CAS3D eigenvalues of the W7-X variant in the norm of CAS3D | B0 | P2 |
   | 4 | magnetic axis without rigid core | B0 | L5, L10, M4, C1 |
   | 5 | automatic convergence in cells, harmonics and families, with an uncertainty for every rate | B0 | M6, C1 |
-  | 6 | program with one input file | B0 | recorded benchmarks unchanged |
   | 7 | ideal spectrum of LHD, W7-A, QA and QH from the map lane as second route | S1 | M5 |
   | | **B. Free edge and ideal wall** | | |
-  | 8 | free edge of a resistive plasma | B2 | L1, L4, M1, M2, C2 (c), C3, P1, N1 |
+  | 8 | free edge of a resistive plasma: comparison with M3D-C1 and JOREK | B2 | C2 (c), C3 |
   | 9 | vacuum for the family with n = 0 | B1 | L1, L10, C4 |
   | 10 | ideal wall of any shape from a file | B3 | L1, M2, C1, C4 |
   | | **C. Conductors** | | |
@@ -295,7 +294,7 @@ Performance:
   | 29 | JOREK: ideal wall with free boundary, run with `develop` that contains iterorganization/JOREK#65 | with 8 | C3 with an ideal wall |
   | 30 | M3D-C1: cause of the slower growth for n >= 6 on precise QA and of the numerical instability at low viscosity | with 1 | C2 (b), defect procedure |
 
-  Order: 1, 3 to 8, then 11, 14 and 15 as the first complete result, then 9, 10, 12, 13 and 16 to 18. Blocks A to D decide whether an ideal or resistive mode limits a device. E to G follow D, except 22, which is independent. H runs beside the task it names. Pellets, disruption loads, runaway electrons and turbulence are not part of this list.
+  Order: input and output files of TERPSICHORE and the other comparison codes read and written in Fortran, then 1, 3, 4, 5, 7, 8, then 11, 14 and 15 as the first complete result, then 9, 10, 12, 13 and 16 to 18. Blocks A to D decide whether an ideal or resistive mode limits a device. E to G follow D, except 22, which is independent. H runs beside the task it names. Pellets, disruption loads, runaway electrons and turbulence are not part of this list.
 
   The list is completed with published data, open-source codes and own calculations only. No task waits for a code that is not open source or for input from its authors. Where a published case lacks input, MILCA defines an [own case](docs/stability.md#own-public-cases) with complete public input and runs the open codes on it.
 

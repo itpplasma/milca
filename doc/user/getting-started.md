@@ -58,6 +58,7 @@ ncdump -v iotaf_axis,wb output/nested_equilibrium.nc
 | `grad_shafranov_demo` | fixed-boundary Grad-Shafranov, forward or prescribed q | namelist `grad_shafranov` |
 | `gs_free` | free-boundary Grad-Shafranov with coils | namelist `gs_free` |
 | `nested_equilibrium` | nested 3D equilibrium, fixed or free boundary | namelist `nested_input`, see [nested 3D equilibrium](nested-equilibrium.html) |
+| `mhd_stability` | kink, tearing and ballooning modes of a VMEC equilibrium | namelist `stability` as only argument, see [linear stability](mhd/stability.html) |
 | `milca_import` | converts GVEC, DESC, SPECTRE and VMEC inputs to `nested_input` | input of the other code or a VMEC `wout` file |
 | `milca_demo` | 1X1V free streaming with a continuous error band | `--snapshot` |
 

@@ -601,7 +601,8 @@ contains
     subroutine vacuum()
         type(torus_t) :: torus
         complex(dp), allocatable :: v(:, :), w(:, :)
-        real(dp) :: skew, err(2), x, want, finer, y, walled(2), far(2)
+        real(dp) :: skew, err(2), x, want, finer, y, walled(2), far(2), flux(2)
+        complex(dp) :: link
         integer :: j, k, ok, nfp
         integer, parameter :: m(3) = [1, 2, 3], n(3) = [-2, -2, 1]
         do j = 1, 2
@@ -632,12 +633,22 @@ contains
                 skew, ok, wall=8.0_dp)
             if (ok /= 0) error stop 'vacuum: distant wall'
             far(j) = abs(real(w(1, 1))/real(v(1, 1)) - 1)
+            ! D^rho moves the flux link D^rho in the cylinder limit, sqrt(g) = -R0.
+            call vacuum_matrix(torus, nfp, [2], [nfp + 1], 24, 24, 1.0_dp, .false., w, &
+                skew, ok, flux=.true.)
+            if (ok /= 0) error stop 'vacuum: flux'
+            link = -cmplx(0, (2*torus%iota + nfp + 1)/torus%r0, dp)
+            w = w*reshape([cmplx(1, 0, dp), conjg(link), link, &
+                cmplx(abs(link)**2, 0, dp)], [2, 2])
+            flux(j) = maxval(abs(w/v(1, 1) - 1))
         end do
         print '(a,2es10.2)', 'wall at 8 a against no wall', far
+        print '(a,2es10.2)', 'flux of the potential against that of the displacement', flux
         ! toroidal corrections are of second order in a/R0
         if (err(2) > 5e-3_dp .or. err(2) > err(1)/3) error stop 'vacuum: cylinder limit'
         if (walled(2) > 5e-3_dp .or. walled(2) > walled(1)/3) &
             error stop 'vacuum: cylinder limit with wall'
+        if (flux(2) > 0.03_dp .or. flux(2) > flux(1)/1.8_dp) error stop 'vacuum: flux'
         ! I_2'(ka) K_2'(kb)/(K_2'(ka) I_2'(kb)) is about (a/b)^4
         if (maxval(far) > 1e-3_dp) error stop 'vacuum: distant wall'
         torus = torus_t(r0=4.0_dp, iota=0.4_dp, helix=0.3_dp, nper=3)

@@ -553,13 +553,12 @@ a refined source grid. A wall closer than a twentieth of the grid spacing is
 rejected.
 
 **Limits.** The family n_0 = 0 is rejected. Its field can link the torus, which
-a single-valued Phi does not describe. A free edge of a resistive plasma is
-rejected as well, because its vector potential needs its own edge condition.
+a single-valued Phi does not describe.
 
 | CTest | Reference |
 |---|---|
 | `ideal_flux_free` | external kink of the screw pinch with uniform current, exact Bessel vacuum energy: Lambda = -0.20748624 as in the cylinder solver, to 1e-9 for both sets of unknowns |
-| `ideal_flux_vacuum` | vacuum energy of a slender torus against the cylinder: 6.3e-3 at R0/a = 20, 1.45e-3 at R0/a = 40, the curvature error of order (a/R0)^2. Twisted edge with three periods: asymmetry 1.2e-6 and 5.4e-8 on two grids. Wall at 1.5 a against the exact Bessel solution: 5.1e-3 and 1.19e-3 at the same R0/a. Wall at 8 a against no wall: 1.5e-7 |
+| `ideal_flux_vacuum` | vacuum energy of a slender torus against the cylinder: 6.3e-3 at R0/a = 20, 1.45e-3 at R0/a = 40, the curvature error of order (a/R0)^2. Twisted edge with three periods: asymmetry 1.2e-6 and 5.4e-8 on two grids. Wall at 1.5 a against the exact Bessel solution: 5.1e-3 and 1.19e-3 at the same R0/a. Wall at 8 a against no wall: 1.5e-7. Flux of a potential against that of a displacement in the same torus, error of order a/R0 |
 
 [Precise QA](stability-benchmarks.md#free-edge-of-the-precise-quasi-axisymmetric-stellarator)
 compares the stellarator case with TERPSICHORE.
@@ -604,6 +603,20 @@ viscous stress rho_0 nu [grad v + (grad v)^T], v = gamma xi, with nu the kinemat
 viscosity and rho_0 the reference density of v_A. nu is uniform. A
 viscous plasma sticks to the wall, xi = 0. For eta = 0 the ideal problem of the
 sections above is solved, without a and without viscosity.
+
+**Free edge.** The tangential components of a are unknowns at the edge. They carry
+flux through the edge in addition to the displaced field of (S3.34),
+
+\[
+\sqrt g\,\nabla\Phi\cdot\nabla\rho
+= \sqrt g\,(\mathbf B\cdot\nabla)\xi^\rho
++ \partial_\theta a_\zeta - \partial_\zeta a_\theta. \tag{S3.29b}
+\]
+
+(S3.35) with this flux adds to the sum of (S3.28) and (S3.29). Its variation with
+a' makes the tangential perturbed field continuous across the edge, its variation
+with xi' gives the vacuum force on the edge. A viscous plasma has no viscous stress
+at a free edge.
 
 **Resistivity profile.** (S3.29) contains only 1/eta, so the profile enters as the
 conductivity relative to a reference resistivity eta_0, a power series in the
@@ -655,3 +668,4 @@ tearing index, and mu_0 = 1:
 | `resistive_modes_ideal` | internal kink of a screw pinch: the distance to the ideal growth rate is proportional to eta, 1.8e-6 at eta = 1e-6 |
 | `resistive_modes_tearing` | m = 1 tearing mode of a force-free cylinder with analytic Delta': growth rate of the layer dispersion relation to 3.5 %, 1.4 % and 0.6 % at eta = 1e-5, 1e-6 and 1e-7 |
 | `resistive_modes_chart` | the tearing mode in a helically twisted angle with two field periods: the same growth rate, to 1.7e-5 |
+| `resistive_modes_free` | free edge: current diffusion with a vacuum outside, a_z = J_m(k r) with J_(m-1)(k a) = 0, gamma = -eta k^2, to 2e-9. External kink of the uniform current: 3.1e-2, 1.0e-2 and 2.7e-3 below the ideal growth rate at eta = 1e-4, 1e-5 and 1e-6, an approach as eta^(1/2) from the skin layers |

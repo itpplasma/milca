@@ -46,17 +46,4 @@ The resistive matching fails its test at finite pressure.
 `export_psin` writes the displacement and the perturbed field on chosen
 surfaces to `PREFIX_l7_ph<k>.dat`, k the phasing, for transport codes.
 
-## Verification
-
-The checks are analytic: cylinder limits, layer theory, reciprocity and the
-torus at large aspect ratio.
-
-```sh
-ctest --test-dir build -R '^mhd_'
-```
-
-A public benchmark against another response code does not exist. The
-definitions of the resonant quantities follow
-[GPEC](https://github.com/PrincetonUniversity/GPEC). The
-[strip-solver benchmark](https://github.com/itpplasma/milca/tree/main/benchmarks/response-strip)
-measures the preconditioner only.
+The definitions of the resonant quantities follow [GPEC](https://github.com/PrincetonUniversity/GPEC).

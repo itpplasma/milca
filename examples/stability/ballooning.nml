@@ -1,0 +1,6 @@
+&stability
+  equilibrium = 'wout_rotating_ellipse.nc'
+  mass_density = 3.34e-7
+  problem = 'ballooning'
+  surfaces = 0.1, 0.3, 0.5, 0.7, 0.9
+/

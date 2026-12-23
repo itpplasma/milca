@@ -2,7 +2,7 @@
 
 | Question | Document |
 |---|---|
-| run a case, results in brief | [user guide](../doc/user/mhd/stability.md) |
+| run a case | [user guide](../doc/user/mhd/stability.md) |
 | plan for actual stellarators, vacuum and walls | [Realistic stellarators](#realistic-stellarators) |
 | equations of the ideal and resistive solver | [stability-flux-coordinates.md](stability-flux-coordinates.md) |
 | comparisons with other codes | [stability-benchmarks.md](stability-benchmarks.md) |
@@ -648,10 +648,10 @@ no-wall limit or destabilize. These cases are computed, not bounded.
 | Ingredient | Needed because | State | Step |
 |---|---|---|---|
 | free-boundary equilibrium from coils at finite pressure, with bootstrap current | sets rotational transform, shear and pressure gradient at the edge | equilibrium solver exists, bootstrap current not coupled | B7 |
-| moving plasma edge and 3D vacuum | external kink and edge modes | missing | B1, B2 |
-| ideal wall | best case | missing in 3D | B3 |
+| moving plasma edge and 3D vacuum | external kink and edge modes | done except the family n0 = 0 | B1, B2 |
+| ideal wall | best case | scaled plasma edge, wall from a file missing | B3 |
 | resistive wall with ports, coils as conductors | growth between the bounds | missing | B4, B5 |
-| resistivity profile of the plasma | tearing modes, local layer width | uniform value only | B2 |
+| resistivity profile of the plasma | tearing modes, local layer width | done, power series in s | B2 |
 | local ballooning limit | strictest ideal test at high n, the global solver covers low and medium n | done, against [COBRAVMEC](stability-benchmarks.md#local-ballooning-limit) | B0a |
 | flow and diamagnetic drift | stabilization of wall modes, rotating modes, expected behaviour only | missing | B6 |
 | magnetic axis without rigid core | the solver replaces a small tube around the axis by a rigid conductor, and core modes shift with its radius | missing | B0 |
@@ -670,7 +670,7 @@ The gates are the [reference cases](#reference-cases) below.
 | B0 | regular magnetic axis instead of the rigid core, automatic convergence in cells, harmonics and mode families, input file and program for one equilibrium | L10, M4, M5, C1. Growth rates of the LHD, W7-A and precise QA and QH benchmarks unchanged within O2 under refinement of every setting |
 | B0a | done: ideal ballooning equation for \(n\to\infty\) along field lines, largest growth rate over field line and ballooning angle | L6, M6, C5 |
 | B1 | 3D vacuum energy matrix of the plasma edge for every mode family. Done for n0 ≠ 0 ([free plasma edge](stability-flux-coordinates.md#free-plasma-edge)). Open: n0 = 0, whose field can link the torus | L1, C4 |
-| B2 | free plasma edge with this matrix. Done for an ideal plasma. Open: resistive plasma | L1, L4, M1, M2, C1, C2, C3, P1 |
+| B2 | free plasma edge with this matrix. Done for an ideal and a resistive plasma | L1, L4, M1, M2, C1, C2, C3, P1 |
 | B3 | ideal wall as second surface at a given distance or from a file. Done for the scaled edge. Open: wall from a file | L1, M2, C1, C4 |
 | B4 | closed thin resistive wall: \(a\) of (W1) as unknown in the quadratic eigenproblem of the resistive solver | L2, L3, M2, M3, C2, WG2 and WG4 of the [wall model](wall-model.md#6-gates) |
 | B5 | wall with ports and separate parts, resistive and made ideal, coils as conductors, feedback coils | M2, M3, C6 |

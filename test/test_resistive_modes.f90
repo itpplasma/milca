@@ -7,12 +7,15 @@ program test_resistive_modes
     !   ideal    internal kink of a screw pinch for eta -> 0, ideal eigenvalue
     !   tearing  m = 1 tearing mode of a force-free field with analytic Delta'
     !   chart    the tearing mode in a helically twisted angle
+    !   free     free edge: current diffusion with a vacuum outside, exact, and the
+    !            external kink for eta -> 0, ideal eigenvalue
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_ideal_flux, only: flux_space_t, flux_space_init, flux_equilibrium_t
     use milca_resistive_families, only: resistive_modes
     use milca_response_strip, only: ri_dispersion_gamma
     use ideal_flux_charts, only: cylinder_t, twisted_t
     use fortnum_roots, only: root_brent
+    use fortnum_special_bessel, only: bessel_kn
     use fortnum_status, only: fortnum_status_t
     implicit none
     ! Force-free cylinder: a = 1, m = n = 1, k_z = 1/R0.
@@ -26,6 +29,7 @@ program test_resistive_modes
     if (mode == 'all' .or. mode == 'ideal') call ideal()
     if (mode == 'all' .or. mode == 'tearing') call tearing()
     if (mode == 'all' .or. mode == 'chart') call chart()
+    if (mode == 'all' .or. mode == 'free') call free_edge()
     print '(a)', 'PASS resistive modes ('//trim(mode)//')'
 contains
     !> Torsional waves v_theta, b_theta ~ J1(k r) exp(i kz z) with b_z = b_r = 0:
@@ -163,21 +167,62 @@ contains
         if (dev(2) > 1e-3_dp .or. dev(2) > dev(1)) error stop 'dependence on the chart'
     end subroutine chart
 
+    !> Diffusion along a uniform field, a_z ~ J_m(k r) inside and r^-m outside,
+    !> without force: continuity gives J_(m-1)(k a) = 0 and gamma = -eta k^2.
+    !> Then the external kink of the uniform current, whose ideal eigenvalue
+    !> test_ideal_flux compares with the cylinder solver.
+    subroutine free_edge()
+        real(dp), parameter :: zero(2) = [2.404825557695773_dp, 3.831705970207512_dp]
+        real(dp), parameter :: eta = 0.05_dp, r0 = 3.0_dp, pi = acos(-1.0_dp)
+        real(dp), parameter :: kink = sqrt(0.20748624028_dp)
+        type(cylinder_t) :: cyl
+        complex(dp) :: v(2, 2), got
+        real(dp) :: want, x, field, ratio, dev(3)
+        integer :: m, j
+        cyl = cylinder_t(a=1.0_dp, r0=1.0_dp, profile=2)
+        do m = 1, 2
+            ! Without axial variation the displacement moves no flux.
+            v = 0; v(2, 2) = (2*pi)**2/m
+            want = -eta*zero(m)**2
+            got = growth(cyl, uniform(12), [m], [0], 1, 8, 1, 0.0_dp, eta, &
+                cmplx(want + 0.01_dp, 0, dp), vacuum=v)
+            print '(a,i2,2f14.9,f14.9)', 'free edge: m, diffusion, exact', m, got, want
+            if (abs(got - want) > 1e-7_dp) error stop 'diffusion with a vacuum outside'
+        end do
+        cyl = cylinder_t(a=1.0_dp, r0=r0, profile=3)
+        ! The kink of test_ideal_flux: B_theta = 1, B_z = sqrt(7) at the edge.
+        x = 1/r0; field = 1 - sqrt(7.0_dp)/r0
+        ratio = bessel_kn(1, x)/(x*(bessel_kn(0, x) + bessel_kn(2, x))/2)/r0*(2*pi)**2
+        v(1, :) = [cmplx(field**2, 0, dp), cmplx(0, -field, dp)]*ratio
+        v(2, :) = [cmplx(0, field, dp), cmplx(1, 0, dp)]*ratio
+        do j = 1, 3
+            got = growth(cyl, 0.2_dp + 0.8_dp*uniform(48), [1], [-1], 1, 8, 1, &
+                5.0_dp/3, 1e-3_dp/10**j, cmplx(1.02_dp*kink, 0, dp), vacuum=v)
+            dev(j) = real(got)/kink - 1
+            print '(a,es9.1,2f12.8,2es11.3)', 'free edge: eta, kink, ideal, deviation', &
+                1e-3_dp/10**j, real(got), kink, dev(j), aimag(got)
+        end do
+        ! Skin layers at the edge and the core make the approach as sqrt(eta).
+        if (abs(dev(3)) > 4e-3_dp .or. any(abs(dev(2:)) > 0.4_dp*abs(dev(:2)))) &
+            error stop 'the free edge does not approach the ideal kink'
+    end subroutine free_edge
+
     !> Growth rate nearest to sigma, with no slip at the wall for a viscosity nu.
-    function growth(equilibrium, edges, m, n, nfp, ntheta, nzeta, gam, eta, sigma, nu) &
-            result(rate)
+    function growth(equilibrium, edges, m, n, nfp, ntheta, nzeta, gam, eta, sigma, nu, &
+            vacuum) result(rate)
         class(flux_equilibrium_t), intent(in) :: equilibrium
         real(dp), intent(in) :: edges(:), gam, eta
         integer, intent(in) :: m(:), n(:), nfp, ntheta, nzeta
         complex(dp), intent(in) :: sigma
         real(dp), intent(in), optional :: nu
+        complex(dp), intent(in), optional :: vacuum(:, :)
         complex(dp) :: rate, rates(1)
         complex(dp), allocatable :: x(:, :)
         type(flux_space_t) :: space
         real(dp) :: residual(1)
         integer :: ok
         call flux_space_init(space, edges, 3, m, n, nfp, ntheta, nzeta, ok, &
-            resistive=.true., viscous=present(nu))
+            resistive=.true., viscous=present(nu), vacuum=vacuum)
         if (ok /= 0) error stop 'space'
         allocate(x(space%ndof, 1))
         call resistive_modes(space, equilibrium, gam, 1.0_dp, eta, sigma, rates, x, &
