@@ -112,7 +112,9 @@ contains
         character(*), intent(in) :: path
         if (eta > 0 .or. target < 0) then
             call family_study(path)
-            if (eta > 0 .and. found_growth > 0) growth = found_growth
+            ! Next to the expected rate, not on it, where the shifted matrix is singular and
+            ! the inverse iteration stalls.
+            if (eta > 0 .and. found_growth > 0) growth = 1.05_dp*found_growth
         else
             ! The eigenvalue nearest to a point below the known one is the lowest if none
             ! lies below that point. This takes one factorization.
