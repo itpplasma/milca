@@ -15,6 +15,7 @@ brackets are the [sources](stability.md#sources), (S3.n) are equations of the so
 | [W7-A](#w7-a-tearing-and-ballooning-modes) | CASTOR3D, NIMSTELL, JOREK | tearing 0.5 %, ballooning 1 % of NIMSTELL |
 | [rotating ellipse, tearing](#tearing-mode-of-a-rotating-ellipse) | CASTOR3D | within 2.4 % with an ideal wall, 3.8 % without a wall |
 | [quasi-helical](#quasi-helical-interchange-4-4) | CASTOR3D | within 6 % |
+| [Hessian of the map energy](#hessian-of-the-map-energy) | own second route | torus 1.3e-6, precise QA energies converge to each other |
 | [local ballooning](#local-ballooning-limit) | COBRAVMEC | within 0.7 % on LHD, W7-X, W7-A and precise QA |
 | [precise QA, resistive](#quasi-axisymmetric-resistive-modes) | M3D-C1 | open: n = 4 within 11 %, n >= 6 up to a factor of 2 apart |
 
@@ -468,6 +469,43 @@ q = 0.523 at the edge from the boundary, the pressure and iota. `mhd_stability` 
 | MILCA, tokamak chart | none | 1.2558 | |
 | Kerner et al. | none | 1.255 | |
 | ERATO, MARS, TERPSICHORE | none | 1.26, 1.26, 1.25 | |
+
+The 0.1 % between the first rows and the tokamak chart comes from the VMEC++ equilibrium. On the
+state of the [map solver](#hessian-of-the-map-energy) the stellarator solver gives 1.2556.
+
+## Hessian of the map energy
+
+**Case.** The spline-Fourier map minimises W = int (B^2/2 mu0 - p) dV at frozen fluxes, so its Hessian K is
+the second variation at adiabatic index 0. The displacement across B of the field-line label theta + lambda,
+
+    xi = dx - x_theta dlambda/(1 + lambda_theta),   x^T M x = int |xi - b (b . xi)|^2 dV,
+
+gives K x = omega^2 mu0 rho M x (`milca_map_spectrum`). It shares no energy expression with the
+flux-coordinate solver. The modes have the field periods and the stellarator symmetry of the map.
+
+**Solov'ev torus,** n = 2, 12 cubic elements, m <= 12 (`map_spectrum_torus`):
+
+| Solver | omega^2 R_0^2/v_A^2 |
+|---|---|
+| map Hessian | -2.883989 |
+| tokamak chart, analytic equilibrium | -2.883985 |
+| mode of the map in the flux-coordinate energy | -2.883989 |
+
+**Precise QA,** 1 % beta. The lowest eigenvalue decreases with the range of n (-2.9e-3, -5.0e-3 and
+-8.2e-3 for |n| <= 4, 6 and 8 in Boozer angles, m <= 17), and the angle of the map needs more harmonics
+than these. The lowest eigenvalues of the two solvers therefore have no common limit. Instead the
+lowest mode of the map enters the flux-coordinate energy on the same state, 8 elements:
+
+| Harmonics of the map | map Hessian | flux-coordinate energy | difference |
+|---|---|---|---|
+| m <= 8, \|n\| <= 6 | 1.2986e-2 | 1.4497e-2 | 1.5e-3 |
+| m <= 10, \|n\| <= 8 | 3.8361e-3 | 3.8854e-3 | 4.9e-5 |
+| m <= 12, \|n\| <= 10 | 3.1347e-3 | 3.1300e-3 | 4.7e-6 |
+
+- `map_spectrum_qa` repeats the first two rows with the boundary rounded to 1e-3 m.
+- With 16 elements and more the smooth state has one unstable direction, the mode (5, -2). The minimiser then
+  leaves it for a displaced state of lower energy without unstable directions. A stability analysis
+  needs the smooth stationary state, which is continued from 8 elements.
 
 ## Tearing mode of a rotating ellipse
 
