@@ -9,7 +9,7 @@ brackets are the [sources](stability.md#sources), (S3.n) are equations of the so
 |---|---|---|
 | [cylinders and tori](#reproduced-benchmarks) | theory, ERATO, MARS, TERPSICHORE | reproduced, exceptions listed |
 | [LHD](#lhd-fixed-boundary-benchmark-n--2-family) | TERPSICHORE | within 1.8 % |
-| [W7-X variant](#w7-x-low-iota-high-mirror-variant-n--2-family) | TERPSICHORE, CAS3D | within 0.6 % with 39 and with 89 harmonics |
+| [W7-X variant](#w7-x-low-iota-high-mirror-variant-n--2-family) | TERPSICHORE | within 0.6 % with 39 and with 89 harmonics |
 | [precise QA, ideal](#precise-quasi-axisymmetry) | TERPSICHORE | 0.1 % (n odd), 0.7 % (n even) |
 | [precise QA, free edge](#free-edge-of-the-precise-quasi-axisymmetric-stellarator) | TERPSICHORE | no wall 2.2 % with \|n\| <= 9, gap closes with the table. Ideal wall at 1.1: 0.4 % |
 | [W7-A](#w7-a-tearing-and-ballooning-modes) | CASTOR3D, NIMSTELL, JOREK | tearing 0.5 %, ballooning 1 % of NIMSTELL |
@@ -303,11 +303,19 @@ stabilises it. The value converges as s_c goes to zero:
   -1.039e-3 and TERPSICHORE -1.051e-3. TERPSICHORE reads m = 0 only from the rows n > 0,
   so the row n = -3 needs a row n = 3 with m = 0, which `milca_terpsichore` adds.
 - The densities as unknowns give no eigenvalue below -1e-6.
-- [43], Sec. III B, reports lambda_0 = -5.3365e-4 with (3, -2) from CAS3D2MN
-  (incompressible, density 1, 139 harmonics, 48 surfaces). Mode and order of
-  magnitude agree. The kinetic norm is non-physical and its formula is not
-  printed there. The comparison through the ratio of two eigenvalues is case P2 of the
-  [reference cases](stability.md#reference-cases).
+- CAS3D [43] normalises with a non-physical kinetic energy, whose formula is not printed. Its
+  eigenvalues are therefore compared through their ratio. MILCA on 601 surfaces, s_c = 1e-4, gamma = 0:
+
+| Norm | harmonics | (3, -2) | (12, -8) | ratio |
+|---|---|---|---|---|
+| CAS3D | extrapolated below and above 139 | -5.339e-4 | -1.0143e-3 | 1.90 |
+| kinetic energy | 104 | -9.04e-4 | -1.055e-3 | 1.17 |
+| kinetic energy | 188 | -1.257e-3 | -1.142e-3 | 0.91 |
+| int (xi . grad s)^2 dV, own unit | 104 | -1.559e-2 | -1.086e-2 | 0.70 |
+| int (xi . grad s)^2 dV, own unit | 188 | -1.964e-2 | -1.146e-2 | 0.58 |
+
+- Both codes find the same two modes, and (12, -8) needs the harmonics of the higher multiples. Neither
+  norm gives the ratio of CAS3D, so [43] does not test the eigenvalues of MILCA.
 
 ## Precise quasi-axisymmetry
 
