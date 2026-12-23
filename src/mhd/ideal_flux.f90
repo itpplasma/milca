@@ -43,7 +43,8 @@ module milca_ideal_flux
         !> for a resistive space only.
         integer, allocatable :: potential_dof(:, :, :)
         !> Free edge: energy 2 delta W_V of the vacuum in the edge values of
-        !> the radial unknown (milca_vacuum_family), unallocated for a wall.
+        !> the radial unknown (milca_vacuum_family), in a resistive space followed
+        !> by the harmonics of the flux sqrt(g) (curl a)^rho. Unallocated for a wall.
         complex(dp), allocatable :: vacuum(:, :)
     end type flux_space_t
 
@@ -63,7 +64,8 @@ contains
         ! tangential part vanishes on the conducting wall and core. In a viscous
         ! space D^theta, D^zeta are continuous between the cells, elsewhere they
         ! may jump, and vanish on the wall. With vacuum the edge is free: D^rho
-        ! keeps its edge value, whose vacuum energy is this Hermitian matrix.
+        ! and the tangential potential keep their edge values, whose vacuum energy
+        ! is this Hermitian matrix, and the edge is free of viscous stress.
         type(flux_space_t), intent(out) :: space
         real(dp), intent(in) :: edges(0:)
         integer, intent(in) :: degree, m(:), n(:), nfp, ntheta, nzeta
@@ -80,7 +82,7 @@ contains
         if (present(aligned)) space%aligned = aligned
         if (space%aligned .and. .not. edges(0) > 0) return
         if (present(vacuum)) then
-            if (potential .or. any(shape(vacuum) /= size(m))) return
+            if (any(shape(vacuum) /= merge(2, 1, potential)*size(m))) return
             space%vacuum = vacuum
         end if
         ne = size(edges) - 1
@@ -120,7 +122,7 @@ contains
                     next = next + 1; space%radial_dof(k, h) = next
                 end if
                 regular = k /= 1 .or. abs(m(h)) == 1 .or. edges(0) > 0
-                if (k <= space%nr - merge(2, 1, sticky)) then
+                if (k <= space%nr - merge(2, 1, sticky .and. .not. present(vacuum))) then
                     if (sticky .and. k > 1 .and. modulo(k, degree) == modulo(1, degree)) then
                         ! First coefficient of a cell: the value at its left edge.
                         space%theta_dof(k, h) = space%theta_dof(k - 1, h)
@@ -138,10 +140,11 @@ contains
                 if (regular .and. k < space%nr) then
                     next = next + 1; space%potential_dof(k, h, 1) = next
                 end if
-                if (k >= 2 .and. k < space%nr) then
+                if (k == space%nr .and. .not. present(vacuum)) cycle
+                if (k >= 2) then
                     next = next + 1; space%potential_dof(k, h, 2) = next
                 end if
-                if (k < space%nr .and. (k >= 2 .or. (m(h) == 0 .and. .not. edges(0) > 0))) then
+                if ((k >= 2 .or. (m(h) == 0 .and. .not. edges(0) > 0))) then
                     next = next + 1; space%potential_dof(k, h, 3) = next
                 end if
             end do
@@ -314,13 +317,7 @@ contains
             end do
         end do
         if (allocated(space%vacuum)) then
-            ! D^rho of the last basis function, entry p + 1 of its harmonic.
-            do h2 = 1, space%nh
-                do h1 = 1, space%nh
-                    at = (ne - 1)*nloc*nloc + ((h2 - 1)*nb + p_)*nloc + (h1 - 1)*nb + p_ + 1
-                    kval(at) = kval(at) + space%vacuum(h1, h2)
-                end do
-            end do
+            call vacuum_energy()
         end if
         call csc_from_triplet(space%ndof, space%ndof, rows, cols, kval, &
             stiffness, status)
@@ -329,6 +326,31 @@ contains
         if (status%code /= FORTSPARSE_OK .or. .not. resistive) return
         call csc_from_triplet(space%ndof, space%ndof, rows, cols, dval, damping, status)
     contains
+        subroutine vacuum_energy()
+            ! Edge values: entry p + 1 of a harmonic holds D^rho, 5p + 2 and
+            ! 6p + 3 hold a_theta and a_zeta, whose curl has the radial flux
+            ! d_theta a_zeta - d_zeta a_theta.
+            integer :: entry(3*space%nh), column(3*space%nh), edge, h, i, j
+            complex(dp) :: factor(3*space%nh)
+            edge = merge(3, 1, resistive)*space%nh
+            do h = 1, space%nh
+                entry(h) = (h - 1)*nb + p_ + 1; column(h) = h; factor(h) = 1
+                if (.not. resistive) cycle
+                entry(space%nh + h) = (h - 1)*nb + 5*p_ + 2
+                entry(2*space%nh + h) = h*nb
+                column(space%nh + h) = space%nh + h; column(2*space%nh + h) = space%nh + h
+                factor(space%nh + h) = cmplx(0, -space%n(h), dp)
+                factor(2*space%nh + h) = cmplx(0, space%m(h), dp)
+            end do
+            do j = 1, edge
+                do i = 1, edge
+                    at = (ne - 1)*nloc*nloc + (entry(j) - 1)*nloc + entry(i)
+                    kval(at) = kval(at) + conjg(factor(i))*factor(j) &
+                        *space%vacuum(column(i), column(j))
+                end do
+            end do
+        end subroutine vacuum_energy
+
         subroutine element(e, bad)
             ! Element-local work with private scratch; writes the disjoint
             ! triplet block of element e.

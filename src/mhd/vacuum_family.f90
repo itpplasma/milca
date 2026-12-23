@@ -15,7 +15,7 @@ module milca_vacuum_family
     public :: vacuum_matrix
 contains
     subroutine vacuum_matrix(equilibrium, nfp, m, n, nt, np, mu, aligned, matrix, &
-            asymmetry, status, wall)
+            asymmetry, status, wall, flux)
         ! matrix(h1, h2) = 2 delta W_V per field period for the edge values of
         ! D^rho, or of B^2 D^rho for the aligned unknowns, of the harmonics
         ! exp(i(m theta + n zeta)), the integral of flux_assemble. nt x np
@@ -26,6 +26,8 @@ contains
         ! wall > 1: ideal wall, the edge with the distance of each point from the
         ! mean over theta of R and Z at its zeta multiplied by wall. A wall closer
         ! than a twentieth of the grid spacing is rejected.
+        ! flux: the harmonics of sqrt(g) B1^rho follow those of the unknown, for
+        ! the field of the vector potential of a resistive plasma.
         class(flux_equilibrium_t), intent(in) :: equilibrium
         integer, intent(in) :: nfp, m(:), n(:), nt, np
         real(dp), intent(in) :: mu
@@ -34,6 +36,7 @@ contains
         real(dp), intent(out) :: asymmetry
         integer, intent(out) :: status
         real(dp), intent(in), optional :: wall
+        logical, intent(in), optional :: flux
         real(dp), parameter :: twopi = 2*acos(-1.0_dp)
         type(toroidal_nystrom_t) :: op, op_wall
         type(flux_point_t) :: e
@@ -41,13 +44,15 @@ contains
         complex(dp), allocatable :: g(:, :), phi(:, :), phi_wall(:, :)
         complex(dp) :: wave
         real(dp) :: jac, b(3), gb(3, 3), q(3), t(12, 12), theta, zeta, orient
-        integer :: i, j, k, h, info
+        integer :: i, j, k, h, info, columns
         status = 1; asymmetry = huge(1.0_dp)
         if (size(m) < 1 .or. size(n) /= size(m) .or. nfp < 1 .or. .not. mu > 0) return
         if (any(modulo(n - n(1), nfp) /= 0) .or. modulo(n(1), nfp) == 0) return
         if (nt <= 2*maxval(abs(m)) .or. np*nfp <= 2*maxval(abs(n))) return
-        allocate (x(3, nt*np), w(nt, np), bt(nt, np), bz(nt, np), g(nt*np, size(m)), &
-            phi(nt*np, size(m)))
+        allocate (x(3, nt*np), w(nt, np), bt(nt, np), bz(nt, np))
+        columns = size(m)
+        if (present(flux)) columns = merge(2, 1, flux)*size(m)
+        allocate (g(nt*np, columns), phi(nt*np, columns))
         orient = 0
         do j = 1, np
             do i = 1, nt
@@ -77,6 +82,7 @@ contains
                     g(k, h) = orient*wave/op%jac(k)*( &
                         bt(i, j)*cmplx(wt(i, j), m(h)*w(i, j), dp) &
                         + bz(i, j)*cmplx(wz(i, j), n(h)*w(i, j), dp))
+                    if (columns > size(m)) g(k, size(m) + h) = orient*wave/op%jac(k)
                 end do
             end do
         end do
@@ -86,13 +92,13 @@ contains
                 nfp, info, family=n(1))
             if (info /= TNYS_OK) return
             ! dPhi/dn = 0 on an ideal wall
-            allocate (phi_wall(nt*np, size(m)))
+            allocate (phi_wall(nt*np, columns))
             call toroidal_nystrom_family_annulus(op, op_wall, g, 0*g, phi, phi_wall, info)
         else
             call toroidal_nystrom_family_neumann(op, g, phi, info)
         end if
         if (info /= TNYS_OK) return
-        do h = 1, size(m)
+        do h = 1, columns
             g(:, h) = g(:, h)*op%jac
         end do
         matrix = -op%ht*op%hz/mu*matmul(conjg(transpose(g)), phi)

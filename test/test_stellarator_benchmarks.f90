@@ -352,10 +352,10 @@ contains
         if (free) then
             if (wall > 0) then
                 call vacuum_matrix(ch, eq%state%nfp, m, n, nvt, nvz, 1.0_dp, aligned, &
-                    vacuum, skew, ok, wall)
+                    vacuum, skew, ok, wall, flux=eta > 0)
             else
                 call vacuum_matrix(ch, eq%state%nfp, m, n, nvt, nvz, 1.0_dp, aligned, &
-                    vacuum, skew, ok)
+                    vacuum, skew, ok, flux=eta > 0)
             end if
             if (ok /= 0) error stop 'vacuum'
             print '(a,es10.2)', 'family: free edge, asymmetry of the vacuum matrix', skew
