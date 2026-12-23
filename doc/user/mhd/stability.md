@@ -219,12 +219,12 @@ With
   accuracy = 0.05
 ```
 
-the program refines the radial cells, the harmonics, the rigid core and the angles one after the
-other. It adopts what changes the growth rate and repeats this until the sum of all changes is below
+the program refines the harmonics, the radial cells, the rigid core and the angles one after the
+other. It keeps what changes the growth rate and repeats this until the sum of all changes is below
 5 %, at most six times:
 
 ```text
-family n =  2: growth rate  5.6630E+04 +-  1.1000E+03 1/s
+family n =  2: growth rate  5.5759E+04 +-  2.1743E+03 1/s
 ```
 
 `accuracy not reached` means that the rate still changes. For pressure-driven modes that is
@@ -271,7 +271,7 @@ The uncertainty does not contain the error of the equilibrium. Repeat the run wi
 | `nalpha`, `nzeta0`, `turns`, `points` | 16, 8, 10, 1000 | ballooning: field lines, wave-vector angles, toroidal turns and elements of a line |
 | `wells` | 0 | ballooning: length of a line in helical wells to each side, replaces `turns` |
 | `bm`, `bk`, `bnt`, `bnz` | 24, 8, 96, 64 | Boozer coordinates: harmonics and points |
-| `ntheta`, `nzeta` | 64, 24 | integration points |
+| `ntheta`, `nzeta` | 64, 24 | integration points, raised by the program if the harmonics need more |
 | `r0` | axis | reference radius \(R_0\) in m |
 
 Lines starting with `family:` are dimensionless, with the Alfvén speed
