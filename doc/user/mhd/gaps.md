@@ -24,7 +24,7 @@ an unexplained result, *missing* a part that is not built.
 | Model | Kind | Item |
 |---|---|---|
 | 3D | open | without the setting `aligned` a truncated Fourier set hides pressure-driven modes |
-| 3D, W7-X variant | open | normalisation of the published CAS3D eigenvalue |
+| 3D, W7-X variant | done | TERPSICHORE within 0.6 %. The published CAS3D eigenvalues have a norm that is not printed |
 | 3D, precise QA | open | lowest eigenvalue at 1 % beta grows with the range of n, from 2 % beta not converged on a fixed range |
 | 3D | missing | free edge for n = 0 plus multiples of the field periods, wall of a given shape, resistive wall |
 | 3D | missing | automatic convergence in the Fourier set |
