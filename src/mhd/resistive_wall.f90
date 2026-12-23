@@ -34,17 +34,16 @@ contains
         type(fortsparse_status_t) :: status
         type(sparse_solver_t) :: factor
         complex(dp), allocatable :: unit(:, :), response(:, :), y(:)
-        real(dp) :: lowest, k, d, m, next, floor
+        real(dp) :: lowest, m, next
         integer :: step, h
         integer, allocatable :: edge(:)
-        growth = 0; floor = 0; change = huge(1.0_dp)
+        growth = 0; change = huge(1.0_dp)
         if (.not. allocated(space%wall_decay) .or. allocated(space%potential_dof)) return
         call family_lowest(space, equilibrium, gam, mu, delta, mode)
         if (mode%below < 0) return
         if (mode%below > 0) then
             if (mode%status == 1) return
-            floor = sqrt(-mode%lambda)*(1 + merge(1e-6_dp, 1e-3_dp, mode%status == 0))
-            growth = floor
+            growth = sqrt(-mode%lambda)*(1 + merge(1e-6_dp, 1e-3_dp, mode%status == 0))
         end if
         mode%status = 1
         call flux_assemble(space, equilibrium, gam, mu, stiffness, mass, status)
@@ -65,14 +64,14 @@ contains
                 if (mode%below == 0) mode%lambda = 0
                 return
             end if
-            ! The positive root of Q for this trial function. It is a lower bound of
-            ! the growth rate and rises from step to step (min-max principle).
+            ! The rate at which Q vanishes for this x and the currents
+            ! y = C^H x/(D + rate) that minimise it there. It is a lower bound of the
+            ! growth rate and rises from step to step (min-max principle). With y kept
+            ! instead, a start next to the pole of an unstable plasma in an ideal wall
+            ! returns the rate of that pole.
             mode%x = matmul(response, matmul(space%wall_coupling, y))
             m = real(dot_product(mode%x, csc_matvec(mass, mode%x)))
-            d = real(dot_product(y, y))
-            k = lowest - growth*d - growth**2*m
-            if (.not. k < 0) return
-            next = max(floor, -2*k/(d + sqrt(d**2 - 4*m*k)))
+            next = stationary_rate()
             change = abs(next/max(growth, tiny(1.0_dp)) - 1)
             growth = next
             if (change < 1e-6_dp) exit
@@ -81,6 +80,28 @@ contains
         mode%x = mode%x/sqrt(m)
         mode%lambda = -growth**2; mode%status = 0
     contains
+        real(dp) function stationary_rate() result(high)
+            ! Q(rate) - Q(growth) has no cancellation, and the eigenvector gives
+            ! C^H x = (D + growth - lowest) y and with it Q(growth) < 0.
+            real(dp) :: low, middle, start
+            real(dp), allocatable :: decay(:), force(:)
+            decay = space%wall_decay + growth
+            force = ((decay - lowest)*abs(y))**2/decay
+            start = lowest*sum((1 - lowest/decay)*abs(y)**2)
+            low = growth; high = growth
+            if (start < 0) high = sqrt(growth**2 - start/m)
+            do while (high - low > 1e-14_dp*high)
+                middle = (low + high)/2
+                if (middle <= low .or. middle >= high) exit
+                if (start + (middle**2 - growth**2)*m &
+                    + (middle - growth)*sum(force/(decay + middle - growth)) < 0) then
+                    low = middle
+                else
+                    high = middle
+                end if
+            end do
+        end function stationary_rate
+
         subroutine wall_mode()
             ! Lowest eigenvalue and unit eigenvector y of the small matrix, and the
             ! response (K + growth^2 M)^(-1) to unit forces on the edge.

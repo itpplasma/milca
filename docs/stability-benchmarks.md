@@ -17,7 +17,8 @@ brackets are the [sources](stability.md#sources), (S3.n) are equations of the so
 | [quasi-helical](#quasi-helical-interchange-4-4) | CASTOR3D | within 6 % |
 | [Hessian of the map energy](#hessian-of-the-map-energy) | own second route | torus 1.3e-6, precise QA energies converge to each other |
 | [external kink, resistive wall](#external-kink-with-a-resistive-wall) | analytic dispersion relation, M3D-C1 | within 0.6 % of the relation for wall times of 1 to 1e4 Alfven times, cylinder within 2.6 % of M3D-C1 at 10 and 1e2, tokamak within 3 % up to 10 and 6 % at 1e2 (open) |
-| [vacuum matrix, beta limit](#vacuum-matrix-and-beta-limit-against-dcon-and-gpecjl) | DCON, GPEC.jl | vacuum eigenvalues within 1e-3 on a tokamak and W7-X, beta limits within 0.3 % |
+| [vacuum matrix, beta limit](#vacuum-matrix-and-beta-limit-against-dcon-and-gpecjl) | DCON, GPEC.jl | vacuum eigenvalues within 3e-4 on a tokamak and W7-X, beta limits within 0.3 % |
+| [thin conductors](#thin-conductors-against-thincurr) | ThinCurr | 100 decay times within 6e-5 and response at 1 kHz within 5e-5 on 48 cells |
 | [local ballooning](#local-ballooning-limit) | COBRAVMEC | within 0.7 % on LHD, W7-X, W7-A and precise QA |
 | [precise QA, resistive](#quasi-axisymmetric-resistive-modes) | M3D-C1 | within 4 % at two viscosities, extrapolated in the time step with 2 % uncertainty |
 
@@ -600,8 +601,8 @@ M3D-C1 a wall of 1 cm, resistivity 1e-7 to 1e-6 and viscosity 1e-6. Growth rates
 
 | wall (cm) | outside density | p_o | rate |
 |---|---|---|---|
-| 1 | 0.03 | 1e-3 | 0.737 |
-| 1 | 0.03 | 5e-4 | 0.811 |
+| 1 | 0.01 | 1e-3 | 0.737 |
+| 1 | 0.01 | 5e-4 | 0.811 |
 | 1 | 0.03 | 2e-4 | 0.844 |
 | 1 | 0.06 | 2e-4 | 0.841 |
 | 2 | 0.03 | 2e-4 | 0.824 |
@@ -630,6 +631,26 @@ resistivity 1e-5 Ohm m, tearing mode (2, -1) of `examples/stability/tearing_resi
 
 The rates fall monotonically with the conductance and stay between the two limits, as the bounds
 [(W2)](stability.md#bounds-on-the-growth-rate-with-a-resistive-wall) require. The ellipse meets both limits to 2e-5.
+
+**Wall with openings.** The circular tokamak above with five equal openings, one per 72 degrees of toroidal angle,
+ideal wall at 1.3 a, 48 x 24 cells per period, width of the openings rounded to cells. Outboard openings are centred at the poloidal angle 0:
+
+| Opening, poloidal x toroidal (degrees) | open part | gamma (1e4 1/s) |
+|---|---|---|
+| closed wall | 0 | stable |
+| 45 x 45, outboard | 8.3 % | stable |
+| 30 x 72, outboard slit around the torus | 8.3 % | stable |
+| 90 x 72, outboard slit | 25 % | 1.69 |
+| 90 x 72, inboard slit | 25 % | stable |
+| 180 x 72, outboard slit | 50 % | 4.93 |
+| 360 x 15, gaps between five separate parts | 25 % | 1.00 |
+| 360 x 45, gaps between five separate parts | 67 % | 5.98 |
+| no wall | 100 % | 7.32 |
+
+- All rates lie between the closed wall and no wall. The kink is strongest outboard, so the same slit inboard keeps it stable.
+- The outboard slit of 90 degrees gives 1.695, 1.671 and 1.655 on 48 x 24, 72 x 36 and 96 x 48 cells.
+- With conductivity times thickness 1e3, 1e4, 1e5, 1e6 and 1e7 S that slit gives 2.931, 1.951, 1.726, 1.698 and 1.695, the closed wall
+  0.610, 0.0633, 0.00637 and 0.000637 up to 1e6 S. The closed wall slows the kink to the wall time, the slit leaves it on the Alfven time.
 
 ## Tearing mode of a rotating ellipse
 
@@ -672,8 +693,11 @@ Growth rates in 1/s of the fastest (2, -1) mode, MILCA with n = +-1 and +-3 on V
 
 - JOREK model 183 with 41 radial surfaces, viscosity matched on the axis as for
   [W7-A](#w7-a-tearing-and-ballooning-modes). 81 surfaces give 648 1/s at 0.0652 m^2/s.
-- **Open:** with viscosity JOREK is 6.5 to 7.5 % above MILCA, outside the tolerance of 5 %. On the circular torus the
-  full MHD model of M3D-C1 lies 5 % below MILCA.
+- **Outside the tolerance of 5 %:** with viscosity JOREK is 6.5 to 7.5 % above MILCA. On the circular torus with the same
+  settings and nu = 0.154 m^2/s JOREK gives 546 1/s and MILCA 557, a difference of -2 %. The excess therefore belongs to the
+  (4, -2) resonance of the ellipse equilibrium.
+- A plasma that slides along the wall changes MILCA from 459 to 460 1/s at 0.5 m^2/s, a Crank-Nicolson step changes JOREK by
+  0.08 %. MILCA on the GVEC equilibrium that JOREK uses gives 560 1/s, on VMEC++ 573.
 
 **Circular torus.** Same q, F and density, ideal wall on the edge, eta = 5e-5 Ohm m, nu = 0.154 m^2/s, uniform
 pressure p. Growth rate of the magnetic energy in M3D-C1, complex 2D version, in v_A at 1 T over 1 m. The time
@@ -753,6 +777,26 @@ Listed is mu_0 rho gamma^2 (S3.31) in T^2/m^2, positive when unstable:
 [`milca_cobravmec`](../benchmarks/stellarator-stability/README.md#local-ballooning-against-cobravmec)
 runs the comparison.
 
+## Thin conductors against ThinCurr
+
+**Case.** Wall currents without plasma, triangulated surfaces with a surface resistance of 2e-5 Ohm. ThinCurr
+(OpenFUSIONToolkit 26.12 [R12]) and `milca_thin_wall` read the same triangles, n cells along the short side. Plate 1 m x
+1.5 m. Cylinder of radius 0.5 m and length 1.5 m, open at both ends. Torus of 3 m and 1 m radius, closed, with one port of
+a quarter of the poloidal and an eighth of the toroidal turn, and cut into two parts.
+
+| Conductor | tau_1 (s), n = 48 | first 100 decay times, largest difference at n = 16, 32, 48 | flux through a loop at 1 kHz, difference |
+|---|---|---|---|
+| plate | 7.1516e-3 | 8.1e-4, 1.3e-4, 4.3e-5 | 2.3e-5, 9.5e-6, 5.5e-6 |
+| cylinder | 1.23963e-2 | 5.0e-4, 7.4e-5, 2.3e-5 | 8.0e-5, 3.7e-5, 2.3e-5 |
+| torus | 7.9554e-2 | 6.5e-4, 9.5e-5, 3.2e-5 | 2.7e-4, 4.4e-5, 1.3e-5 |
+| torus with a port | 7.5224e-2 | 6.9e-4, 1.0e-4, 3.6e-5 | 3.3e-4, 5.8e-5, 2.1e-5 |
+| torus in two parts | 3.0181e-2 | 9.7e-4, 1.6e-4, 5.4e-5 | 1.7e-4, 7.4e-5, 4.7e-5 |
+
+- The response is the flux of a coil through a loop with the conductor between them.
+- MILCA alone converges with order 1.8 to 2.0. At n = 48 its own error is 3e-4 to 3e-3 for tau_1 and up to 5 % for tau_100.
+
+Inputs: [benchmarks/thin-wall](../benchmarks/thin-wall/README.md).
+
 ## Vacuum matrix and beta limit against DCON and GPEC.jl
 
 **Vacuum matrix.** W is the energy of the vacuum field in the harmonics of sqrt(g) B1^rho on the edge. DCON and its
@@ -761,8 +805,8 @@ successor GPEC.jl [R3] print it in the unit of MILCA, so absolute values are com
 | Edge | wall | harmonics | largest difference of the eigenvalues |
 |---|---|---|---|
 | Solov'ev torus [58], DCON | none | n = 1, m = -15 to 11 | 2e-4 |
-| | 0.24 | n = 1, m = -15 to 11 | 7e-4 |
-| | 0.1 | n = 1, m = -15 to 11 | 1e-3 |
+| | 0.24 | n = 1, m = -15 to 11 | 2e-4 |
+| | 0.1 | n = 1, m = -15 to 11 | 2e-4 |
 | W7-X standard, GPEC.jl | none | n_0 = 0, 1 and 2, three n each, m = -6 to 6 | 2e-4 |
 | | 0.1 | n_0 = 1 and 2, three n each, m = -6 to 6 | 3e-4 |
 

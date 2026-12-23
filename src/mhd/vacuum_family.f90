@@ -12,6 +12,7 @@ module milca_vacuum_family
         toroidal_nystrom_surface_gradient, TNYS_OK
     use milca_flux_chart, only: flux_point_t, flux_equilibrium_t
     use milca_ideal_flux_leaves, only: flux_jets_array
+    use milca_thin_wall, only: thin_wall_family
     use fortnum_blas, only: fortnum_zgemm
     use fortnum_lapack_syev, only: fortnum_zhegv
     implicit none
@@ -19,7 +20,7 @@ module milca_vacuum_family
     public :: vacuum_matrix
 contains
     subroutine vacuum_matrix(equilibrium, nfp, m, n, nt, np, mu, aligned, matrix, &
-            asymmetry, status, wall, flux, conductance, coupling, decay, surface)
+            asymmetry, status, wall, flux, conductance, coupling, decay, surface, kept)
         ! matrix(h1, h2) = 2 delta W_V per field period for the edge values of
         ! D^rho, or of B^2 D^rho for the aligned unknowns, of the harmonics
         ! exp(i(m theta + n zeta)), the integral of flux_assemble. nt x np
@@ -41,6 +42,9 @@ contains
         ! with the matrix of the ideal wall and the decay rates of the wall
         ! currents around an immobile ideal plasma (docs/stability-flux-coordinates.md,
         ! resistive wall).
+        ! kept(nt, np): the wall has metal in these cells of its grid only, the same in
+        ! each period. Its currents are then those of a triangulated wall
+        ! (milca_thin_wall). The family n = 0 mod nfp is rejected.
         class(flux_equilibrium_t), intent(in) :: equilibrium
         integer, intent(in) :: nfp, m(:), n(:), nt, np
         real(dp), intent(in) :: mu
@@ -54,6 +58,7 @@ contains
         complex(dp), allocatable, intent(out), optional :: coupling(:, :)
         real(dp), allocatable, intent(out), optional :: decay(:)
         real(dp), intent(in), optional :: surface(:, :)
+        logical, intent(in), optional :: kept(:, :)
         real(dp), parameter :: twopi = 2*acos(-1.0_dp)
         type(toroidal_nystrom_t) :: op, op_wall
         type(flux_point_t) :: e
@@ -64,13 +69,15 @@ contains
         complex(dp) :: wave
         real(dp) :: jac, b(3), gb(3, 3), q(3), t(12, 12), theta, zeta, orient, skew
         integer :: i, j, k, h, info, columns, fields
-        logical :: linked, walled
+        logical :: linked, walled, open
         status = 1; asymmetry = huge(1.0_dp)
         if (size(m) < 1 .or. size(n) /= size(m) .or. nfp < 1 .or. .not. mu > 0) return
         if (any(modulo(n - n(1), nfp) /= 0)) return
         linked = modulo(n(1), nfp) == 0
         walled = present(wall) .or. present(surface)
         if (present(wall) .and. present(surface)) return
+        open = present(kept)
+        if (open .and. (linked .or. .not. walled)) return
         if (nt <= 2*maxval(abs(m)) .or. np*nfp <= 2*maxval(abs(n))) return
         allocate (x(3, nt*np), w(nt, np), bt(nt, np), bz(nt, np), field(3, nt*np))
         columns = size(m)
@@ -80,7 +87,7 @@ contains
         if (present(conductance)) then
             if (.not. (walled .and. present(coupling) .and. present(decay))) return
             if (.not. conductance > 0) return
-            fields = columns + (2*(nt/3) + 1)*(2*(np/3) + 1)
+            if (.not. open) fields = columns + (2*(nt/3) + 1)*(2*(np/3) + 1)
         end if
         allocate (g(nt*np, fields), phi(nt*np, fields))
         g = 0
@@ -130,6 +137,8 @@ contains
                     nfp, info, family=n(1))
                 if (info /= TNYS_OK) return
             end if
+        end if
+        if (walled .and. .not. open) then
             ! dPhi/dn = 0 on an ideal wall, the harmonics of its flux on a resistive one
             allocate (phi_wall(nt*np, fields), g_wall(nt*np, fields))
             g_wall = 0
@@ -143,13 +152,17 @@ contains
             g(:, h) = g(:, h)*op%jac
         end do
         g = g(:, :columns)
-        if (present(conductance)) then
+        if (present(conductance) .and. .not. open) then
             call wall_modes()
             if (info /= 0) return
         end if
         matrix = -op%ht*op%hz/mu*overlap(g, phi(:, :columns))
         asymmetry = maxval(abs(matrix - conjg(transpose(matrix))))/maxval(abs(matrix))
         matrix = (matrix + conjg(transpose(matrix)))/2
+        if (open) then
+            call open_wall()
+            if (info /= 0) return
+        end if
         if (linked) then
             do h = 1, size(m)
                 do j = 1, np
@@ -170,6 +183,9 @@ contains
             matrix = matrix + energy/mu
             asymmetry = max(asymmetry, skew)
         end if
+        ! The added terms are Hermitian up to rounding only, which the sparse
+        ! factorization rejects.
+        matrix = (matrix + conjg(transpose(matrix)))/2
         status = 0
     contains
         subroutine wall_flux()
@@ -231,6 +247,99 @@ contains
             scale = maxval(sum(abs(coupling)**2, 1)/decay)
             call keep(sum(abs(coupling)**2, 1)/decay > 1e-10_dp*scale)
         end subroutine wall_modes
+
+        subroutine open_wall()
+            ! Wall currents I with the inductance L_p next to the immobile plasma, the
+            ! resistance R and the flux P x of the field of the edge, both per period:
+            !   lambda (L_p I + P x) + R I = 0
+            ! adds x^H P^H L_p^(-1) P x for lambda -> infinity. B_j is the field of a
+            ! unit current without the plasma, equal to grad Phi_j at the edge, and chi_j
+            ! that of the edge currents it drives. Green's theorem outside the plasma
+            ! gives the flux of an outer field grad chi through the current j,
+            !   -(1/mu) oint (chi dPhi_j/dn - Phi_j dchi/dn) dS.
+            complex(dp), allocatable :: inductance(:, :), resistance(:, :), source(:, :, :), &
+                normal(:, :), reaction(:, :), potential(:, :), waves(:, :), amplitudes(:, :), &
+                along(:, :), flux_edge(:, :), work(:)
+            real(dp), allocatable :: rate(:), rwork(:), metal(:, :)
+            real(dp) :: element, sheet, scale, skewness
+            integer :: nw, mw, nh, at, modes
+            if (present(surface)) then
+                metal = surface
+            else
+                metal = wall_points(x, nt, np, wall)
+            end if
+            sheet = mu
+            if (present(conductance)) sheet = mu/conductance
+            call thin_wall_family(metal, nt, np, nfp, n(1), kept, mu, sheet, op%x, inductance, &
+                resistance, source, info)
+            if (info /= 0) return
+            nw = size(inductance, 1)
+            element = op%ht*op%hz
+            allocate (normal(nt*np, nw), reaction(nt*np, nw))
+            do k = 1, nt*np
+                normal(k, :) = matmul(op%normal(:, k), source(:, :, k))
+            end do
+            call toroidal_nystrom_family_neumann(op, -normal, reaction, info)
+            if (info /= TNYS_OK) return
+            ! Phi_j from its derivatives along the edge
+            modes = (2*(nt/3) + 1)*(2*(np/3) + 1)
+            allocate (waves(nt*np, modes), amplitudes(modes, nw), along(modes, 2))
+            at = 0
+            do nh = -(np/3), np/3
+                do mw = -(nt/3), nt/3
+                    at = at + 1
+                    along(at, :) = cmplx(0, -1, dp)*[mw, n(1) + nh*nfp] &
+                        /real(mw**2 + (n(1) + nh*nfp)**2, dp)/(nt*np)
+                    do j = 1, np
+                        do i = 1, nt
+                            waves(i + (j - 1)*nt, at) = exp(cmplx(0, twopi*(mw*(i - 1) &
+                                /real(nt, dp) + (n(1) + nh*nfp)*(j - 1)/real(nfp*np, dp)), dp))
+                        end do
+                    end do
+                end do
+            end do
+            allocate (potential(nt*np, nw))
+            do k = 1, nt*np
+                potential(k, :) = matmul(op%xt(:, k), source(:, :, k))
+            end do
+            amplitudes = spread(along(:, 1), 2, nw)*overlap(waves, potential)
+            do k = 1, nt*np
+                potential(k, :) = matmul(op%xz(:, k), source(:, :, k))
+            end do
+            amplitudes = amplitudes + spread(along(:, 2), 2, nw)*overlap(waves, potential)
+            deallocate (source)
+            call fortnum_zgemm('N', 'N', nt*np, nw, modes, (1.0_dp, 0.0_dp), waves, nt*np, &
+                amplitudes, modes, (0.0_dp, 0.0_dp), potential, nt*np)
+            do k = 1, nt*np
+                normal(k, :) = normal(k, :)*op%jac(k)
+            end do
+            flux_edge = -element/mu*(overlap(normal, phi(:, :columns)) - overlap(potential, g))
+            inductance = inductance &
+                - element/mu*(overlap(normal, reaction) + overlap(potential, normal))
+            skewness = maxval(abs(inductance - conjg(transpose(inductance)))) &
+                /maxval(abs(inductance))
+            asymmetry = max(asymmetry, skewness)
+            inductance = (inductance + conjg(transpose(inductance)))/2
+            ! L_p z = R z/d, z^H R z = 1
+            allocate (rate(nw), rwork(3*nw), work(33*nw))
+            call fortnum_zhegv(1, 'V', 'U', nw, inductance, nw, resistance, nw, rate, work, &
+                size(work), rwork, info)
+            if (info /= 0) return
+            if (.not. all(rate > 0)) then
+                info = 1; return
+            end if
+            rate = 1/rate
+            flux_edge = matmul(conjg(transpose(flux_edge)), inductance)
+            do k = 1, nw
+                matrix = matrix + rate(k)*matmul(flux_edge(:, k:k), &
+                    conjg(transpose(flux_edge(:, k:k))))
+                flux_edge(:, k) = rate(k)*flux_edge(:, k)
+            end do
+            if (.not. present(conductance)) return
+            coupling = flux_edge; decay = rate
+            scale = maxval(sum(abs(coupling)**2, 1)/decay)
+            call keep(sum(abs(coupling)**2, 1)/decay > 1e-10_dp*scale)
+        end subroutine open_wall
 
         subroutine keep(chosen)
             logical, intent(in) :: chosen(:)
