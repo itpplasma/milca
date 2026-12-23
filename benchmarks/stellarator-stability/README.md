@@ -61,37 +61,41 @@ ladder of MILCA and TERPSICHORE as a Slurm job.
 
 [TERPSICHORE](https://gitlab.epfl.ch/spc/public/terpsichore) (Apache-2.0, tag 1.2 with
 the repairs of [pull request 5](https://github.com/krystophny/terpsichore/pull/5)),
-built as in `ladder.sbatch`, runs on the same `wout` file. `$tpr` is the absolute path
-of its program `srcs/tpr_ap.x`:
+built as in `ladder.sbatch`, runs on files written by MILCA from the input file of
+[`mhd_stability`](../../doc/user/mhd/stability.md). `$tpr` is the absolute path of its
+program `srcs/tpr_ap.x`:
 
 ```bash
 mkdir -p run
-export WOUT=out/wout_lhd_II_3.86.nc TPR_MODELK=2 TPR_BOOZER_N=8
-python3 $B/wout_to_terpsichore.py $WOUT run/fort.18
-python3 $B/terpsichore_deck.py \
-    10 2 12 15 96 48 -2e-4 "-2:0:15,8:0:9,-12:2:11" > run/deck
+build/milca_terpsichore from-milca $B/lhd.nml run/deck run/fort.18
 (cd run && "$tpr" < deck > out.txt && grep "NEGATIVE EIG\|FROM WP" fort.16)
+(cd run && ../build/milca_terpsichore < deck)     # MILCA on the same files
 ```
 
-It prints w = omega^2 mu_0 rho = -1.213e-4 T^2/m^2. Multiplied by (R0^2/F)^2 =
-14.84 m^2/T^2, F the edge poloidal-current function in T m, it is Lambda = -1.800e-3.
-MILCA gives -1.790e-3.
+| Edge | TERPSICHORE (T^2/m^2) | MILCA (T^2/m^2) |
+|---|---|---|
+| fixed | -1.213e-4 | -1.208e-4 |
+| free, `free = T, wall = 1.3` | -1.953e-4 | -1.960e-4 |
+| free, `free = T, wall = 2` | -2.447e-4 | -2.479e-4 |
 
-| Case | Arguments of `terpsichore_deck.py`, `TPR_BOOZER_M`, `TPR_BOOZER_N` |
+The eigenvalue is w = omega^2 mu_0 rho. Multiplied by (R0^2/F)^2, F the edge
+poloidal-current function in T m, it is Lambda.
+
+The other cases use the settings of the table above in the input file, with `bm` and `bk`:
+
+| Case | `bm`, `bk` |
 |---|---|
-| W7-X | `5 2 7 12 96 64 AL0 "2:0:12,-3:0:12,7:0:12"`, 30, 10 |
-| QA, n odd | `2 1 5 14 96 64 AL0 "1:0:14,-1:1:14,3:0:14,-3:1:14,5:0:14,-5:1:14"`, 24, 12 |
-| QA, n even | `2 0 5 14 96 64 AL0 "0:1:14,2:0:14,-2:1:14,4:0:14,-4:1:14"`, 24, 12 |
+| W7-X | 30, 10 |
+| QA | 24, 12 |
 
-- The rows `n:mlo:mhi` use TERPSICHORE's phase m theta - n phi. MILCA's harmonic
-  (m, n) has the phase m theta + n zeta and is the row -n. TERPSICHORE reads m = 0 only from
-  rows n > 0, so the script moves (0, n) of a row n < 0 to the row -n.
-- AL0 is a shift in the unit of w, slightly below the expected eigenvalue.
-  TERPSICHORE returns the eigenvalue nearest to it and the number of eigenvalues below
-  it. The nearest one is the lowest when that number is 0.
-- `TPR_IVAC=32 TPR_AWALL=3` gives a free edge with a distant ideal wall. In MILCA it is
-  `free=T`, without a wall.
-- `TPR_MODELK=2` selects the physical kinetic energy, the one of MILCA, in all cases.
+- `target` is the shift AL0 of the deck in units of Lambda, slightly below the expected
+  eigenvalue. TERPSICHORE returns the eigenvalue nearest to it and the number of eigenvalues
+  below it. The nearest one is the lowest when that number is 0.
+- `free = T` without `wall` becomes an ideal wall at 3 times the edge, because TERPSICHORE
+  needs a wall.
+- The deck has MODELK = 2, the physical kinetic energy, and DELTAJP = 1e-5.
+  DELTAJP smooths the parallel current at the rational surfaces. The value 4e-2 of the
+  examples of TERPSICHORE lowers the growth of a resonant interchange by about 30 %.
 
 ## Local ballooning against COBRAVMEC
 

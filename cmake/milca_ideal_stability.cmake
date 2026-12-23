@@ -87,11 +87,13 @@ set_tests_properties(nested_flux_study PROPERTIES TIMEOUT 3600 PROCESSORS 16
 # Mode families of 3D equilibria and VMEC wout input (docs/stability-flux-coordinates.md,
 # stage S3).
 add_library(milca_ideal_vmec src/import/ideal_flux_vmec.f90 src/mhd/flux_sfl.f90
-    src/import/stability_driver.f90)
+    src/import/terpsichore_files.f90 src/import/stability_driver.f90)
 target_link_libraries(milca_ideal_vmec PUBLIC milca_mhd milca_importers)
 # Shear-Alfven eigenmodes of the full ideal-MHD operator (docs/alfven.md).
 add_executable(mhd_stability app/mhd_stability.f90)
 target_link_libraries(mhd_stability PRIVATE milca_ideal_vmec)
+add_executable(milca_terpsichore app/milca_terpsichore.f90)
+target_link_libraries(milca_terpsichore PRIVATE milca_ideal_vmec)
 add_executable(ideal_alfven_vmec app/ideal_alfven_vmec.f90)
 target_link_libraries(ideal_alfven_vmec PRIVATE milca_ideal_vmec)
 # Alfven and slow continua of the same operator (docs/alfven.md).
@@ -174,6 +176,16 @@ if(MILCA_VMECPP AND Python3_FOUND)
             FIXTURES_REQUIRED lhd_wout TIMEOUT 900 PROCESSORS 8
             LABELS "mhd;stability;slow"
             ENVIRONMENT "OMP_NUM_THREADS=8;OPENBLAS_NUM_THREADS=1")
+        # The same case through the files of TERPSICHORE, whose eigenvalue is
+        # -1.213e-4 T^2/m^2 (benchmarks/stellarator-stability/README.md).
+        add_test(NAME terpsichore_files_lhd COMMAND sh -c
+            "$<TARGET_FILE:milca_terpsichore> from-milca ${CMAKE_BINARY_DIR}/stability_lhd.nml \
+deck fort.18 && $<TARGET_FILE:milca_terpsichore> < deck" WORKING_DIRECTORY ${lhd_dir})
+        set_tests_properties(terpsichore_files_lhd PROPERTIES
+            PASS_REGULAR_EXPRESSION "WP / WK = +-1\\.2[0-3][0-9]+E-04"
+            FIXTURES_REQUIRED lhd_wout TIMEOUT 900 PROCESSORS 8
+            LABELS "mhd;stability;slow"
+            ENVIRONMENT "OMP_NUM_THREADS=8;OPENBLAS_NUM_THREADS=1")
         # Local ballooning limit -gamma^2 of COBRAVMEC (STELLOPT 7db5c70d) on
         # the same equilibrium, 10 helical wells, zeta0 = 0, 16 field lines
         # (benchmarks/stellarator-stability/cobra_compare.py): surface, turns, value.
@@ -215,6 +227,13 @@ if(MILCA_VMECPP AND Python3_FOUND)
         endforeach()
     endif()
 endif()
+add_executable(test_terpsichore_files test/test_terpsichore_files.f90)
+target_link_libraries(test_terpsichore_files PRIVATE milca_mhd milca_ideal_vmec)
+add_test(NAME terpsichore_files_deck COMMAND test_terpsichore_files deck
+    ${CMAKE_SOURCE_DIR}/test/data/terpsichore_lhd.deck)
+add_test(NAME terpsichore_files_lambda COMMAND test_terpsichore_files lambda)
+set_tests_properties(terpsichore_files_deck terpsichore_files_lambda PROPERTIES
+    TIMEOUT 60 LABELS "mhd;stability;fast")
 add_executable(test_ideal_flux_tokamak test/test_ideal_flux_tokamak.f90)
 target_link_libraries(test_ideal_flux_tokamak PRIVATE milca_mhd milca_ideal_vmec)
 foreach(case field invariance mercier aligned)

@@ -23,13 +23,13 @@ fi
 export PATH="$RUN/env/bin:$PATH" FC=gfortran CC=gcc CXX=g++
 export CMAKE_PREFIX_PATH="$RUN/env"
 
-if [ ! -x "$RUN/milca/build/test_stellarator_benchmarks" ]; then
+if [ ! -x "$RUN/milca/build/milca_terpsichore" ]; then
     [ -d "$RUN/milca" ] || git clone -q https://github.com/itpplasma/milca "$RUN/milca"
     git -C "$RUN/milca" fetch -q origin || true
     git -C "$RUN/milca" checkout -q "$MILCA_REV"
     cmake -S "$RUN/milca" -B "$RUN/milca/build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
         -DMILCA_BUILD_EXTRAS=OFF -DMILCA_ENABLE_OPENMP=ON
-    cmake --build "$RUN/milca/build" --target test_stellarator_benchmarks -j 16
+    cmake --build "$RUN/milca/build" --target test_stellarator_benchmarks milca_terpsichore -j 16
 fi
 if [ ! -x "$RUN/terpsichore/srcs/tpr_ap.x" ]; then
     [ -d "$RUN/terpsichore" ] || git clone -q https://github.com/krystophny/terpsichore "$RUN/terpsichore"
@@ -39,13 +39,10 @@ if [ ! -x "$RUN/terpsichore/srcs/tpr_ap.x" ]; then
         LDFLAGS="-fdefault-real-8 -O2" > /dev/null
 fi
 B=$RUN/milca/build/test_stellarator_benchmarks
-S=$RUN/milca/benchmarks/stellarator-stability
 export OMP_NUM_THREADS=16 OPENBLAS_NUM_THREADS=1
 
-# Fourier sets: rows (n, mlo, mhi) for MILCA, TERPSICHORE rows -n.
+# Fourier sets: rows (n, mlo, mhi).
 sets=("2,0,15,-8,0,9,12,2,11" "2,-4,19,-8,-4,13,12,-2,15" "2,-8,23,-8,-8,17,12,-6,19,-18,0,15,22,0,21")
-tsets=("-2:0:15,8:0:9,-12:2:11" "-2:0:19,8:0:13,-12:0:15,2:1:4,-8:1:4,12:1:2"
-       "-2:0:23,8:0:17,-12:0:19,2:1:8,-8:1:8,12:1:6,18:0:15,-22:0:21")
 for wout in "$RUN"/wout/wout_lhd_II_*.nc; do
     beta=$(basename "$wout" .nc); beta=${beta#wout_lhd_II_}
     for k in 0 1 2; do
@@ -59,13 +56,13 @@ for wout in "$RUN"/wout/wout_lhd_II_*.nc; do
             done
         done
         d=$RUN/tpr/$beta-$k; mkdir -p "$d"
-        python "$S/wout_to_terpsichore.py" "$wout" "$d/fort.18"
-        for al in -1e-2 -1e-3 -1e-6; do
-            WOUT=$wout TPR_MODELK=2 TPR_BOOZER_N=8 \
-                python "$S/terpsichore_deck.py" 10 2 22 23 96 48 $al "${tsets[$k]}" > "$d/deck"
+        for al in -1.5e-1 -1.5e-2 -1.5e-5; do
+            echo "&stability equilibrium='$wout' mass_density=3.34e-7 target=$al" \
+                "rows=${sets[$k]} bm=24 bk=8 /" > "$d/input.nml"
+            "$RUN/milca/build/milca_terpsichore" from-milca "$d/input.nml" "$d/deck" "$d/fort.18"
             (cd "$d" && "$RUN/mem_guard.sh" "$LIMIT" "$RUN/terpsichore/srcs/tpr_ap.x" \
                 < deck > out.txt 2>&1) || true
-            echo "TERPSICHORE beta $beta set $k AL0 $al" \
+            echo "TERPSICHORE beta $beta set $k target $al" \
                 "$(grep 'NUMBER OF NEGATIVE EIGENVALUES' "$d/fort.16" | awk '{print $NF}')" \
                 "$(grep 'EIGENVALUE FROM WP' "$d/fort.16" | awk '{print $NF}')"
             rm -f "$d"/fort.17 "$d"/fort.22 "$d"/fort.23

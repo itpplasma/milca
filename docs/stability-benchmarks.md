@@ -301,7 +301,7 @@ stabilises it. The value converges as s_c goes to zero:
   in TERPSICHORE on 151, 301 and 601 surfaces.
 - The harmonics (0, 3) and (0, 8) carry 16 % of this value. Without them MILCA gives
   -1.039e-3 and TERPSICHORE -1.051e-3. TERPSICHORE reads m = 0 only from the rows n > 0,
-  so the row n = -3 needs a row n = 3 with m = 0, which `terpsichore_deck.py` adds.
+  so the row n = -3 needs a row n = 3 with m = 0, which `milca_terpsichore` adds.
 - The densities as unknowns give no eigenvalue below -1e-6.
 - [43], Sec. III B, reports lambda_0 = -5.3365e-4 with (3, -2) from CAS3D2MN
   (incompressible, density 1, 139 harmonics, 48 surfaces). Mode and order of
