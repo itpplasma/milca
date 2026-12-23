@@ -48,7 +48,7 @@ if(TARGET milca_gen_support)
 endif()
 target_sources(milca_mhd PRIVATE src/mhd/flux_chart.f90 src/mhd/ideal_flux.f90 src/mhd/ideal_flux_tokamak.f90
     src/mhd/ideal_mercier.f90 src/mhd/local_ballooning.f90 src/mhd/vacuum_family.f90 src/mhd/nested_flux.f90 src/mhd/ideal_families.f90
-    src/mhd/resistive_families.f90)
+    src/mhd/resistive_families.f90 src/mhd/resistive_wall.f90)
 add_library(milca_ideal_flux_charts STATIC test/support/ideal_flux_charts.f90)
 target_link_libraries(milca_ideal_flux_charts PUBLIC milca_mhd)
 add_executable(test_ideal_flux test/test_ideal_flux.f90)
@@ -68,6 +68,14 @@ target_link_libraries(test_resistive_modes PRIVATE milca_ideal_flux_charts)
 foreach(case waves diffusion viscous ideal tearing chart free)
     add_test(NAME resistive_modes_${case} COMMAND test_resistive_modes ${case})
     set_tests_properties(resistive_modes_${case} PROPERTIES TIMEOUT 120
+        LABELS "mhd;stability;fast"
+        ENVIRONMENT "OMP_NUM_THREADS=2;OPENBLAS_NUM_THREADS=1")
+endforeach()
+add_executable(test_resistive_wall test/test_resistive_wall.f90)
+target_link_libraries(test_resistive_wall PRIVATE milca_ideal_flux_charts)
+foreach(case shell kink plasma)
+    add_test(NAME resistive_wall_${case} COMMAND test_resistive_wall ${case})
+    set_tests_properties(resistive_wall_${case} PROPERTIES TIMEOUT 120
         LABELS "mhd;stability;fast"
         ENVIRONMENT "OMP_NUM_THREADS=2;OPENBLAS_NUM_THREADS=1")
 endforeach()

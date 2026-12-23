@@ -1,0 +1,215 @@
+program test_resistive_wall
+    ! Thin resistive wall around an ideal or resistive plasma
+    ! (docs/stability-flux-coordinates.md, resistive wall), mu0 = 1:
+    !   shell   decay rates of the wall currents and vacuum energy of a growing field,
+    !           slender torus against the cylinder (Bessel functions)
+    !   kink    external (2, 1) kink of a uniform current from the ideal to the wall
+    !           time scale against the dispersion relation of a large aspect ratio
+    !   plasma  wall currents as unknowns of the resistive solver against the vacuum
+    !           energy at the growth rate, and the ideal plasma for eta -> 0
+    use, intrinsic :: iso_fortran_env, only: dp => real64
+    use milca_ideal_flux, only: flux_space_t, flux_space_init
+    use milca_vacuum_family, only: vacuum_matrix
+    use milca_resistive_families, only: resistive_modes
+    use milca_resistive_wall, only: wall_growth
+    use milca_ideal_families, only: family_mode_t
+    use ideal_flux_charts, only: cylinder_t, torus_t
+    use fortnum_special_bessel, only: bessel_in, bessel_kn
+    implicit none
+    real(dp), parameter :: pi = acos(-1.0_dp)
+    ! External kink in units of the plasma radius 0.8825 m: wall radius 1.2 m, major
+    ! radius 10 m, safety factor on the axis.
+    real(dp), parameter :: rw = 1.2_dp/0.8825_dp, major = 10/0.8825_dp, q0 = 1.1_dp
+    character(32) :: mode
+    mode = 'all'
+    if (command_argument_count() > 0) call get_command_argument(1, mode)
+    if (mode == 'all' .or. mode == 'shell') call shell()
+    if (mode == 'all' .or. mode == 'kink') call kink()
+    if (mode == 'all' .or. mode == 'plasma') call plasma()
+    print '(a)', 'PASS resistive wall ('//trim(mode)//')'
+contains
+    !> Phi = c1 I_2(k r) + c2 K_2(k r) inside the wall and c3 K_2(k r) outside, with
+    !> dPhi/dr = b on the wall and gamma s b = (k^2 + 4/r^2) (Phi_out - Phi_in).
+    subroutine shell()
+        real(dp), parameter :: wall = 1.5_dp, s = 0.7_dp, rates(4) = [0.0_dp, 0.3_dp, &
+            3.0_dp, 1e6_dp]
+        type(torus_t) :: torus
+        complex(dp), allocatable :: v(:, :), c(:, :), open(:, :)
+        real(dp), allocatable :: d(:)
+        real(dp) :: skew, x, y, det, inner, transfer, field, k2, want, exact, got, &
+            err(2, 5), limit(2)
+        integer :: j, i, ok, nfp
+        do j = 1, 2
+            nfp = 20*j
+            torus%r0 = nfp; torus%iota = 0.3_dp*nfp
+            call vacuum_matrix(torus, nfp, [2], [nfp + 1], 24, 24, 1.0_dp, .false., v, &
+                skew, ok, wall=wall, conductance=s, coupling=c, decay=d)
+            if (ok /= 0) error stop 'shell'
+            x = (nfp + 1)/torus%r0; y = wall*x
+            ! Units k = 1: Phi on the wall for b = 1 and zero field at the edge, and
+            ! b = 0 on the wall for unit field at the edge.
+            det = di(y)*dk(x) - dk(y)*di(x)
+            inner = (bessel_in(2, y)*dk(x) - bessel_kn(2, y)*di(x))/det
+            transfer = (bessel_in(2, x)*dk(x) - bessel_kn(2, x)*di(x))/det
+            field = (bessel_kn(2, x)*di(y) - bessel_in(2, x)*dk(y))/det
+            k2 = x**2*(1 + 4/y**2)
+            exact = k2*(inner - bessel_kn(2, y)/dk(y))/x/s
+            i = minloc(abs(d - exact), 1)
+            err(j, 5) = abs(d(i)/exact - 1)
+            print '(a,i4,3es14.6)', 'shell: R0/a, decay rate, cylinder, difference', nfp, &
+                d(i), exact, err(j, 5)
+            do i = 1, 4
+                ! b from the jump condition with -(x/y) transfer, the field potential on
+                ! the wall by Green's theorem, then Phi at the edge for unit field there
+                want = field + transfer**2*k2/y/s/(rates(i) + exact)
+                want = -want*(2*torus%iota + nfp + 1)**2/x/torus%r0**3*(2*pi)**2/nfp
+                got = real(v(1, 1)) - sum(abs(c(1, :))**2/(rates(i) + d))
+                err(j, i) = abs(got/want - 1)
+                print '(a,es8.1,3es14.6)', '  growth rate, energy, cylinder, difference', &
+                    rates(i), got, want, err(j, i)
+            end do
+            call vacuum_matrix(torus, nfp, [2], [nfp + 1], 24, 24, 1.0_dp, .false., open, &
+                skew, ok)
+            limit(j) = abs((real(v(1, 1)) - sum(abs(c(1, :))**2/d))/real(open(1, 1)) - 1)
+        end do
+        print '(a,2es10.2)', 'shell: static field against no wall', limit
+        if (any(err(2, :) > 5e-3_dp) .or. any(err(2, :) > err(1, :)/3)) &
+            error stop 'shell: cylinder limit'
+        if (any(limit > 1e-3_dp)) error stop 'shell: static field'
+    end subroutine shell
+
+    subroutine kink()
+        real(dp), parameter :: ratios(5) = [1.0_dp, 10.0_dp, 1e2_dp, 1e3_dp, 1e4_dp]
+        type(flux_space_t) :: space
+        type(family_mode_t) :: fam
+        real(dp) :: got(2), want, change, value
+        integer :: i, j
+        do i = 1, size(ratios)
+            want = relation(ratios(i))
+            do j = 1, 2
+                call kink_space(major*j, ratios(i), .false., space)
+                call wall_growth(space, kink_plasma(major*j), 5.0_dp/3, 1.0_dp, 1e-8_dp, &
+                    fam, got(j), change)
+                if (fam%status /= 0) error stop 'kink: no growth rate'
+                got(j) = got(j)*major*j
+            end do
+            ! The relation drops terms of second order in 1/R0.
+            value = (4*got(2) - got(1))/3
+            print '(a,es8.1,4es13.5,es10.2)', 'kink: tau_w/tau_A, gamma tau_A at R0 and '// &
+                '2 R0, limit, relation, difference', ratios(i), got, value, want, value/want - 1
+            if (abs(value/want - 1) > 0.01_dp) error stop 'kink: dispersion relation'
+        end do
+    end subroutine kink
+
+    subroutine plasma()
+        type(flux_space_t) :: space, frozen
+        type(cylinder_t) :: cyl
+        type(family_mode_t) :: fam
+        complex(dp) :: rate(1), again(1)
+        complex(dp), allocatable :: x(:, :), energy(:, :)
+        real(dp) :: ideal, change, residual(1), dev(3), eta
+        integer :: j, l, ok
+        cyl = kink_plasma(major)
+        call kink_space(major, 10.0_dp, .false., space)
+        call wall_growth(space, cyl, 5.0_dp/3, 1.0_dp, 1e-8_dp, fam, ideal, change)
+        if (fam%status /= 0) error stop 'plasma: ideal'
+        call kink_space(major, 10.0_dp, .true., space)
+        do j = 1, 3
+            eta = 1e-4_dp/10**j
+            if (allocated(x)) deallocate(x)
+            allocate(x(space%ndof, 1))
+            call resistive_modes(space, cyl, 5.0_dp/3, 1.0_dp, eta, &
+                cmplx(1.02_dp*ideal, 0, dp), rate, x, residual, ok)
+            if (ok /= 0 .or. residual(1) > 1e-6_dp) error stop 'plasma: resistive'
+            dev(j) = real(rate(1))/ideal - 1
+            print '(a,es8.1,2es14.6,es11.3)', 'plasma: eta, growth rate, ideal, deviation', &
+                eta, real(rate(1)), ideal, dev(j)
+            if (j > 1) cycle
+            energy = space%vacuum
+            do l = 1, size(space%wall_decay)
+                energy = energy - matmul(space%wall_coupling(:, l:l), &
+                    conjg(transpose(space%wall_coupling(:, l:l)))) &
+                    /(real(rate(1)) + space%wall_decay(l))
+            end do
+            call flux_space_init(frozen, space%edges, 3, [2], [-1], space%nfp, 8, 1, ok, &
+                resistive=.true., vacuum=energy)
+            if (ok /= 0) error stop 'plasma: space'
+            deallocate(x); allocate(x(frozen%ndof, 1))
+            call resistive_modes(frozen, cyl, 5.0_dp/3, 1.0_dp, eta, &
+                1.2_dp*rate(1), again, x, residual, ok)
+            print '(a,4es12.4,es10.2)', 'plasma: wall currents against the energy at gamma', &
+                rate(1), again(1), abs(again(1)/rate(1) - 1)
+            if (ok /= 0 .or. abs(again(1)/rate(1) - 1) > 1e-6_dp) &
+                error stop 'plasma: wall currents'
+        end do
+        if (abs(dev(3)) > 0.02_dp .or. any(abs(dev(2:)) > 0.5_dp*abs(dev(:2)))) &
+            error stop 'plasma: ideal limit'
+    end subroutine plasma
+
+    !> Uniform current with safety factor q0 on the axis and B = 1 there.
+    function kink_plasma(r0) result(cyl)
+        real(dp), intent(in) :: r0
+        type(cylinder_t) :: cyl
+        cyl = cylinder_t(a=1.0_dp, r0=r0, profile=6, twist=1/(q0*r0))
+    end function kink_plasma
+
+    !> The cylinder with the vacuum of a torus of radius r0 in 2 r0 equal periods.
+    subroutine kink_space(r0, ratio, resistive, space)
+        real(dp), intent(in) :: r0, ratio
+        logical, intent(in) :: resistive
+        type(flux_space_t), intent(out) :: space
+        type(torus_t) :: torus
+        complex(dp), allocatable :: v(:, :), c(:, :)
+        real(dp), allocatable :: scale(:)
+        real(dp), allocatable :: d(:)
+        real(dp) :: edges(0:16), skew, bz
+        integer :: ok, nfp, j
+        nfp = nint(2*r0)
+        bz = sqrt(1 - 2/(q0*r0)**2)
+        torus%r0 = r0; torus%iota = 1/(q0*bz)
+        ! tau_w = conductance rw/2, tau_A = r0
+        call vacuum_matrix(torus, nfp, [2], [-1], 24, 16, 1.0_dp, .false., v, skew, ok, &
+            wall=rw, flux=resistive, conductance=2*ratio*r0/rw, coupling=c, decay=d)
+        if (ok /= 0) error stop 'kink: vacuum'
+        ! The torus has B_z = 1 at its edge, and its angles are left-handed, which
+        ! reverses the flux of the potential.
+        scale = [bz, -1.0_dp]
+        do j = 1, size(v, 1)
+            v(j, :) = v(j, :)*scale(j); v(:, j) = v(:, j)*scale(j); c(j, :) = c(j, :)*scale(j)
+        end do
+        edges = [(real(j, dp)/16, j=0, 16)]
+        call flux_space_init(space, edges, 3, [2], [-1], nfp, 8, 1, ok, &
+            resistive=resistive, vacuum=v, wall_coupling=c, wall_decay=d)
+        if (ok /= 0) error stop 'kink: space'
+    end subroutine kink_space
+
+    !> gamma tau_A of the (2, 1) mode for uniform current, a thin wall and large aspect
+    !> ratio: (gamma tau_A q0)^2/(2 D^2) = 1/D - 1/(1 - x g), D = m - n q0,
+    !> x = rw^(-2m), g = gamma tau_w/(gamma tau_w + m).
+    real(dp) function relation(ratio)
+        real(dp), intent(in) :: ratio
+        real(dp), parameter :: delta = 2 - q0, x = (1/rw)**4
+        real(dp) :: lo, hi, g
+        integer :: j
+        lo = 0; hi = 1
+        do j = 1, 200
+            relation = (lo + hi)/2
+            g = relation*ratio/(relation*ratio + 2)
+            if ((relation*q0/delta)**2/2 < 1/delta - 1/(1 - x*g)) then
+                lo = relation
+            else
+                hi = relation
+            end if
+        end do
+    end function relation
+
+    pure real(dp) function di(z)
+        real(dp), intent(in) :: z
+        di = (bessel_in(1, z) + bessel_in(3, z))/2
+    end function di
+
+    pure real(dp) function dk(z)
+        real(dp), intent(in) :: z
+        dk = -(bessel_kn(1, z) + bessel_kn(3, z))/2
+    end function dk
+end program test_resistive_wall

@@ -6,6 +6,6 @@
   growth = 2.5e3
   rows = -1,-2,6, -3,0,10
   cells = 32
-  free = T
+  free = T, nvt = 72, nvz = 48
   pack = 40, pack_w = 0.02, pack_iota = 0.5, axis = 1
 /

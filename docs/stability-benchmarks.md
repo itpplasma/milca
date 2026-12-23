@@ -16,6 +16,7 @@ brackets are the [sources](stability.md#sources), (S3.n) are equations of the so
 | [rotating ellipse, tearing](#tearing-mode-of-a-rotating-ellipse) | CASTOR3D | within 2.4 % with an ideal wall, 3.8 % without a wall |
 | [quasi-helical](#quasi-helical-interchange-4-4) | CASTOR3D | within 6 % |
 | [Hessian of the map energy](#hessian-of-the-map-energy) | own second route | torus 1.3e-6, precise QA energies converge to each other |
+| [external kink, resistive wall](#external-kink-with-a-resistive-wall) | analytic dispersion relation | within 0.6 % for wall times of 1 to 1e4 Alfven times |
 | [local ballooning](#local-ballooning-limit) | COBRAVMEC | within 0.7 % on LHD, W7-X, W7-A and precise QA |
 | [precise QA, resistive](#quasi-axisymmetric-resistive-modes) | M3D-C1 | open: n = 4 within 11 %, n >= 6 up to a factor of 2 apart |
 
@@ -506,6 +507,45 @@ lowest mode of the map enters the flux-coordinate energy on the same state, 8 el
 - With 16 elements and more the smooth state has one unstable direction, the mode (5, -2). The minimiser then
   leaves it for a displaced state of lower energy without unstable directions. A stability analysis
   needs the smooth stationary state, which is continued from 8 elements.
+
+## External kink with a resistive wall
+
+**Case.** Cylinder of [63] with uniform current, no pressure and uniform density: length 2 pi R_0 with
+R_0 = 10 m, plasma radius r_0 = 0.8825 m, safety factor q_0 = 1.1, thin wall at r_w = 1.2 m,
+(m, n) = (2, 1). An ideal wall there stabilizes the mode. tau_A = sqrt(mu_0 rho) R_0/B_0,
+tau_w = mu_0 sigma d r_w/2 with the conductivity sigma and thickness d of the wall. The reference is the
+[relation (L)](stability.md#reference-cases), which holds for large R_0. The MILCA values are for R_0 and
+2 R_0, extrapolated in 1/R_0^2 (`resistive_wall_kink`). The vacuum is that of a torus of radius R_0.
+
+| tau_w/tau_A | gamma tau_A, R_0 | 2 R_0 | extrapolated | (L) | difference |
+|---|---|---|---|---|---|
+| 1 | 2.686e-1 | 2.982e-1 | 3.080e-1 | 3.074e-1 | 0.2 % |
+| 10 | 7.219e-2 | 8.940e-2 | 9.513e-2 | 9.539e-2 | -0.3 % |
+| 1e2 | 7.623e-3 | 9.645e-3 | 1.0319e-2 | 1.0379e-2 | -0.6 % |
+| 1e3 | 7.628e-4 | 9.654e-4 | 1.0329e-3 | 1.0389e-3 | -0.6 % |
+| 1e4 | 7.628e-5 | 9.654e-5 | 1.0329e-4 | 1.0389e-4 | -0.6 % |
+
+Without inertia (L) gives gamma tau_w = 1.04, reached from tau_w/tau_A = 1e2.
+
+**Stellarators.** Wall at b times the edge, growth rates between the limits without a wall and with an ideal
+wall. Precise QA at <beta> = 1 % and 1.075 T, ideal plasma of density 1e-7 kg/m^3, adiabatic index 0,
+harmonics n = -5, m = 6 to 16 and n = -3, m = 2 to 12, b = 1.1. Rotating ellipse without pressure,
+resistivity 1e-5 Ohm m, tearing mode (2, -1) of `examples/stability/tearing_resistive_wall.nml`, b = 1.3.
+
+| Conductance (S) | QA, gamma (1/s) | ellipse, gamma (1/s) |
+|---|---|---|
+| no wall | 3.269e5 | 1822.3 |
+| 1e-2 | | 1822.3 |
+| 1 | 3.256e5 | |
+| 1e2 | 3.150e5 | 1814.4 |
+| 1e3 | 2.967e5 | 1770.8 |
+| 1e4 | 2.903e5 | 1703.3 |
+| 1e5 | 2.894e5 | |
+| 1e7 | 2.894e5 | 1681.6 |
+| ideal wall | 2.894e5 | 1681.6 |
+
+The rates fall monotonically with the conductance and stay between the two limits, as the bounds
+[(W2)](stability.md#bounds-on-the-growth-rate-with-a-resistive-wall) require. The ellipse meets both limits to 2e-5.
 
 ## Tearing mode of a rotating ellipse
 

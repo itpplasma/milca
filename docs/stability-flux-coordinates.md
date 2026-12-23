@@ -552,6 +552,53 @@ because the wall adds no surface term. The integrals between the two surfaces us
 a refined source grid. A wall closer than a twentieth of the grid spacing is
 rejected.
 
+**Resistive wall.** The wall is thin with the conductance s_w, its conductivity times
+its thickness, and has vacuum on both sides. The normal field
+\(\beta=\partial_n\Phi\) is continuous across it. The jump of Phi is the current
+function kappa, and Ohm's law with Faraday's law gives for fields growing as
+exp(gamma t)
+
+\[
+\mu_0\kappa=\Phi_{\rm out}-\Phi_{\rm in},\qquad
+\gamma\beta=-\nabla_s\cdot\left(\frac{1}{s_w}\nabla_s\kappa\right). \tag{S3.37}
+\]
+
+grad_s is the gradient along the wall. The flux through the wall per angle is a sum of
+harmonics with amplitudes b, and x are the edge values of the plasma unknown. (S3.36)
+with dPhi/dn = beta on W, and the exterior problem of the wall, give Phi for b and x.
+A is the area of a period in the angles, R the matrix of
+\(\oint\nabla_s\kappa'^*\cdot\nabla_s\kappa\,dS\), N that of
+\(\oint\beta'^*(\Phi_{\rm in}-\Phi_{\rm out})\,dS\) for x = 0, and C_0 that of
+\(\oint\partial_n\Phi'^*\,\Phi\,dS\) on the edge for b. (S3.37) becomes
+
+\[
+\left(\gamma\,\mu_0s_wA^2R^{-1}+N\right)b=C_0^Hx. \tag{S3.38}
+\]
+
+The eigenvectors of N against \(\mu_0s_wA^2R^{-1}\) are the wall currents around an
+immobile ideal plasma, with the decay rates d_j. In their amplitudes y the energy is
+
+\[
+2\,\delta W_V=x^HWx-2\,{\rm Re}\,y^HC^Hx+\sum_j(d_j+\gamma)|y_j|^2,\qquad
+y_j=\frac{(C^Hx)_j}{d_j+\gamma}, \tag{S3.39}
+\]
+
+W the matrix for the ideal wall and C the coupling C_0 in the amplitudes y.
+gamma = 0 gives the energy without a wall and gamma to infinity that of the ideal wall.
+
+- Resistive plasma: y are further unknowns of (S3.30), d in K and 1 in N.
+- Ideal plasma: above the growth rate with the ideal wall, x follows from y, and
+  gamma is the root of
+
+\[
+\min{\rm eig}\left[\gamma+d-C^H(K+\gamma^2M)^{-1}C\right]=0. \tag{S3.40}
+\]
+
+`milca_resistive_wall` takes x and y at one gamma and the positive root of
+\(\gamma^2x^HMx+\gamma\,y^Hy+Q_0=0\), Q_0 the energy at gamma = 0, as the next gamma.
+By the min-max principle these values rise to the growth rate of the fastest mode, and
+the error is squared in each step.
+
 **Limits.** The family n_0 = 0 is rejected. Its field can link the torus, which
 a single-valued Phi does not describe.
 
@@ -559,6 +606,9 @@ a single-valued Phi does not describe.
 |---|---|
 | `ideal_flux_free` | external kink of the screw pinch with uniform current, exact Bessel vacuum energy: Lambda = -0.20748624 as in the cylinder solver, to 1e-9 for both sets of unknowns |
 | `ideal_flux_vacuum` | vacuum energy of a slender torus against the cylinder: 6.3e-3 at R0/a = 20, 1.45e-3 at R0/a = 40, the curvature error of order (a/R0)^2. Twisted edge with three periods: asymmetry 1.2e-6 and 5.4e-8 on two grids. Wall at 1.5 a against the exact Bessel solution: 5.1e-3 and 1.19e-3 at the same R0/a. Wall at 8 a against no wall: 1.5e-7. Flux of a potential against that of a displacement in the same torus, error of order a/R0 |
+| `resistive_wall_shell` | decay rate of the wall currents and energy at four growth rates, slender torus against the cylinder with Bessel functions: 3.4e-4 and 1.4e-3 at R0/a = 40, falling as (a/R0)^2. Energy at gamma = 0 against no wall: 4e-5 |
+| `resistive_wall_kink` | external (2, 1) kink of a uniform current against the dispersion relation of large aspect ratio, see [resistive wall](stability-benchmarks.md#external-kink-with-a-resistive-wall) |
+| `resistive_wall_plasma` | the kink in a resistive plasma: y as unknowns against the energy (S3.39) at the growth rate, 2e-9. Below the ideal rate by 2.35e-1, 2.6e-2 and 2.7e-3 at eta = 1e-5, 1e-6 and 1e-7, proportional to eta |
 
 [Precise QA](stability-benchmarks.md#free-edge-of-the-precise-quasi-axisymmetric-stellarator)
 compares the stellarator case with TERPSICHORE.
