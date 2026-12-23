@@ -552,6 +552,28 @@ because the wall adds no surface term. The integrals between the two surfaces us
 a refined source grid. A wall closer than a twentieth of the grid spacing is
 rejected.
 
+**Family n_0 = 0.** Its vacuum field can link the torus and is grad Phi plus a sum of
+fields h_i without current and without normal component on the edge and the wall. h_1
+belongs to a net toroidal current in the plasma. Within a wall there is also h_2, of a
+net poloidal current. An ideal plasma has \(\mathbf n\times\mathbf A_1
+=-(\mathbf n\cdot\boldsymbol\xi)\,\mathbf B\) on the edge and an ideal wall
+\(\mathbf n\times\mathbf A_1=0\). With n out of the vacuum and curl a_j = h_j plus a gradient,
+
+\[
+c_i=\int\mathbf B_1\cdot\mathbf h_i\,dV
+=-\oint(\mathbf n\cdot\boldsymbol\xi)\,\mathbf B\cdot\mathbf h_i\,dS,\qquad
+G_{ij}=\int\mathbf h_i\cdot\mathbf h_j\,dV=\oint(\mathbf n\times\mathbf a_j)\cdot\mathbf h_i\,dS.
+\]
+
+grad Phi is orthogonal to every h_i, so the two energies add,
+
+\[
+2\,\delta W_V=-\frac1\mu\oint\Phi^*\,\partial_n\Phi\,dS+\frac1\mu\,c^HG^{-1}c. \tag{S3.41}
+\]
+
+h_1 starts from the field of a unit current along the magnetic axis, h_2 from grad phi with
+the potential -ln R e_z. A solution of the Neumann problem removes the normal components.
+
 **Resistive wall.** The wall is thin with the conductance s_w, its conductivity times
 its thickness, and has vacuum on both sides. The normal field
 \(\beta=\partial_n\Phi\) is continuous across it. The jump of Phi is the current
@@ -599,13 +621,13 @@ gamma = 0 gives the energy without a wall and gamma to infinity that of the idea
 By the min-max principle these values rise to the growth rate of the fastest mode, and
 the error is squared in each step.
 
-**Limits.** The family n_0 = 0 is rejected. Its field can link the torus, which
-a single-valued Phi does not describe.
+**Limits.** The family n_0 = 0 needs an ideal plasma and an ideal wall or none.
 
 | CTest | Reference |
 |---|---|
 | `ideal_flux_free` | external kink of the screw pinch with uniform current, exact Bessel vacuum energy: Lambda = -0.20748624 as in the cylinder solver, to 1e-9 for both sets of unknowns |
 | `ideal_flux_vacuum` | vacuum energy of a slender torus against the cylinder: 6.3e-3 at R0/a = 20, 1.45e-3 at R0/a = 40, the curvature error of order (a/R0)^2. Twisted edge with three periods: asymmetry 1.2e-6 and 5.4e-8 on two grids. Wall at 1.5 a against the exact Bessel solution: 5.1e-3 and 1.19e-3 at the same R0/a. Wall at 8 a against no wall: 1.5e-7. Flux of a potential against that of a displacement in the same torus, error of order a/R0 |
+| `ideal_flux_linked` | family n_0 = 0. Poloidal current between concentric circles at R0/a = 3 against its closed form, 1e-6. Expansion of a slender torus against the inductance of a ring, 2.1e-2, 6.0e-3 and 1.7e-3 at R0/a = 20, 40 and 80, and with a wall against two cylinders, 1.5e-3, 3.7e-4 and 9.3e-5. Twisted torus with three periods, taken as one period or three: 2e-15 |
 | `resistive_wall_shell` | decay rate of the wall currents and energy at four growth rates, slender torus against the cylinder with Bessel functions: 3.4e-4 and 1.4e-3 at R0/a = 40, falling as (a/R0)^2. Energy at gamma = 0 against no wall: 4e-5 |
 | `resistive_wall_kink` | external (2, 1) kink of a uniform current against the dispersion relation of large aspect ratio, see [resistive wall](stability-benchmarks.md#external-kink-with-a-resistive-wall) |
 | `resistive_wall_plasma` | the kink in a resistive plasma: y as unknowns against the energy (S3.39) at the growth rate, 2e-9. Below the ideal rate by 2.35e-1, 2.6e-2 and 2.7e-3 at eta = 1e-5, 1e-6 and 1e-7, proportional to eta |

@@ -50,6 +50,7 @@ program test_ideal_flux
     if (mode == 'all' .or. mode == 'ballooning') call local_limit()
     if (mode == 'all' .or. mode == 'free') call free_edge()
     if (mode == 'all' .or. mode == 'vacuum') call vacuum()
+    if (mode == 'all' .or. mode == 'linked') call linked()
     if (mode == 'all' .or. mode == 'continuum') call continuum()
     if (mode == 'all' .or. mode == 'aligned') call aligned_basis()
     print '(a)', 'PASS ideal flux ('//trim(mode)//')'
@@ -663,9 +664,69 @@ contains
         end do
         if (finer > skew/3 .or. finer > 1e-3_dp) error stop 'vacuum: asymmetry'
         if (maxval(abs(v - w)) > 1e-2_dp*maxval(abs(w))) error stop 'vacuum: convergence'
-        call vacuum_matrix(torus, 3, [1], [3], 28, 16, 1.0_dp, .true., v, skew, ok)
-        if (ok == 0) error stop 'vacuum: family n = 0 accepted'
     end subroutine vacuum
+
+    !> Vacuum energy of the family n = 0 mod nfp, whose field links the torus:
+    !> closed forms, and one surface taken as one period against three periods.
+    subroutine linked()
+        type(torus_t) :: torus
+        complex(dp), allocatable :: v(:, :), w(:, :), u(:, :)
+        integer, parameter :: m(5) = [1, 2, 3, 0, 1], n(5) = [-2, -2, 1, 0, 0]
+        real(dp), parameter :: b = 1.5_dp
+        real(dp) :: skew, err(3, 2), want, r
+        integer :: j, k, ok
+        ! Concentric circles, B of a poloidal current only, displacement 1/sqrt(g):
+        ! c = (2 pi)^2/(nfp sqrt(r^2 - 1)) and G = int R^-2 dV.
+        torus%r0 = 3; torus%iota = 0; r = torus%r0
+        call vacuum_matrix(torus, 2, [0], [0], 24, 12, 1.0_dp, .false., v, skew, ok, wall=b)
+        if (ok /= 0) error stop 'linked: poloidal current'
+        want = (2*pi)**2/(2*(r**2 - 1))/(sqrt(r**2 - 1) - sqrt(r**2 - b**2))
+        print '(a,3es14.6)', 'linked: poloidal current, exact, asymmetry', real(v(1, 1)), &
+            want, skew
+        if (abs(real(v(1, 1))/want - 1) > 1e-6_dp .or. skew > 1e-6_dp) &
+            error stop 'linked: poloidal current differs'
+        do j = 1, 3
+            r = 20*2**(j - 1); torus%r0 = r; torus%iota = 0.3_dp*r
+            ! the external inductance r (ln 8 r - 2) of a ring, and with the wall
+            ! the flux between two cylinders
+            call vacuum_matrix(torus, nint(r), [0], [0], 24, 12, 1.0_dp, .false., v, skew, ok)
+            if (ok /= 0) error stop 'linked: ring'
+            want = (2*pi)**2/r**2*0.3_dp**2/(log(8*r) - 2)
+            err(j, 1) = abs(real(v(1, 1))/want - 1)
+            call vacuum_matrix(torus, nint(r), [0], [0], 24, 12, 1.0_dp, .false., v, skew, ok, &
+                wall=b)
+            if (ok /= 0) error stop 'linked: cylinders'
+            want = (2*pi)**2/r**2*(2/(b**2 - 1) + 0.3_dp**2/log(b))
+            err(j, 2) = abs(real(v(1, 1))/want - 1)
+        end do
+        print '(a,3es10.2)', 'linked: ring at R0/a = 20, 40 and 80, error', err(:, 1)
+        print '(a,3es10.2)', 'linked: cylinders at R0/a = 20, 40 and 80, error', err(:, 2)
+        ! toroidal corrections are of second order in a/R0
+        if (any(err(3, :) > 5e-3_dp) .or. any(err(2:, :) > err(:2, :)/3)) &
+            error stop 'linked: cylinder limit'
+        torus = torus_t(r0=4.0_dp, iota=0.4_dp, helix=0.3_dp, nper=3)
+        do j = 1, 2
+            if (j == 1) then
+                call vacuum_matrix(torus, 1, m, n, 32, 60, 1.0_dp, .true., v, skew, ok)
+                call vacuum_matrix(torus, 3, m(:3), n(:3), 32, 20, 1.0_dp, .true., w, skew, k)
+            else
+                call vacuum_matrix(torus, 1, m, n, 32, 60, 1.0_dp, .true., v, skew, ok, wall=b)
+                call vacuum_matrix(torus, 3, m(:3), n(:3), 32, 20, 1.0_dp, .true., w, skew, k, &
+                    wall=b)
+            end if
+            if (ok /= 0 .or. k /= 0) error stop 'linked: one period'
+            u = 3*w
+            print '(a,2es10.2)', 'linked: one against three periods, coupling to n = 0', &
+                maxval(abs(v(:3, :3) - u))/maxval(abs(u)), &
+                maxval(abs(v(:3, 4:)))/maxval(abs(u))
+            if (maxval(abs(v(:3, :3) - u)) > 1e-6_dp*maxval(abs(u))) &
+                error stop 'linked: one against three periods'
+            if (maxval(abs(v(:3, 4:))) > 1e-6_dp*maxval(abs(u))) &
+                error stop 'linked: families of three periods couple'
+        end do
+        call vacuum_matrix(torus, 3, [1], [3], 28, 16, 1.0_dp, .true., v, skew, ok, flux=.true.)
+        if (ok == 0) error stop 'linked: potential accepted'
+    end subroutine linked
 
     !> Derivatives of I_2 and K_2.
     pure real(dp) function di(z)
