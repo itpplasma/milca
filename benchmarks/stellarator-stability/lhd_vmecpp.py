@@ -121,7 +121,8 @@ def write_wout(out, path):
             d.createVariable(name, "i4")[:] = int(w[name][()])
         d.createVariable("lasym__logical__", "i4")[:] = int(w["lasym"][()])
         for name in ["gamma", "volume", "Aminor_p", "Rmajor_p", "betatotal",
-                     "volavgB", "b0", "wb"]:
+                     "volavgB", "b0", "wb", "betaxis", "rmax_surf",
+                     "rmin_surf"]:
             d.createVariable(name, "f8")[:] = float(w[name][()])
         for name, dim in [("xm", "mn_mode"), ("xn", "mn_mode"),
                           ("xm_nyq", "mn_mode_nyq"),
@@ -134,7 +135,7 @@ def write_wout(out, path):
         for name in ["rmnc", "zmns", "lmns"]:
             d.createVariable(name, "f8", ("radius", "mn_mode"))[:] = \
                 np.array(w[name]).T
-        for name in ["bmnc", "gmnc", "bsupumnc", "bsupvmnc", "bsubumnc",
+        for name in ["bmnc", "gmnc", "bsubsmns", "bsupumnc", "bsupvmnc", "bsubumnc",
                      "bsubvmnc"]:
             d.createVariable(name, "f8", ("radius", "mn_mode_nyq"))[:] = \
                 np.array(w[name]).T
