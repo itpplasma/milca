@@ -288,7 +288,7 @@ stabilises it. The value converges as s_c goes to zero:
 | MILCA | 0.02 | -6.68e-4 |
 | MILCA | 0.01 | -7.97e-4 |
 | MILCA | 0.003 | -8.43e-4 |
-| MILCA | 0.001 | -8.47e-4 |
+| MILCA | 0.001, 0.0001, 0.00001 | -8.460e-4, -8.462e-4, -8.466e-4 |
 | TERPSICHORE, 151, 301, 601 surfaces | none | -9.11e-4, -8.58e-4, -8.42e-4 |
 
 - MILCA counts 4 eigenvalues below -1e-5 for every s_c from 0.03 to 0.001. Only the

@@ -5,6 +5,7 @@
 program mhd_stability
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_stability_driver
+    use milca_stability_convergence, only: device_growth
     use milca_ideal_flux_vmec, only: vmec_flux_t
     implicit none
     real(dp), parameter :: mu0 = 4e-7_dp*acos(-1.0_dp)
@@ -25,11 +26,11 @@ program mhd_stability
     select case (trim(problem))
     case ('ideal')
         eta = 0; viscosity = 0
-        call family_study(trim(equilibrium_file))
+        call device_growth(trim(equilibrium_file))
     case ('resistive')
         if (.not. eta > 0) call fail('resistivity [Ohm m] is missing')
         if (.not. growth > 0) call fail('growth [1/s], the rate to search next to, is missing')
-        call family_study(trim(equilibrium_file))
+        call device_growth(trim(equilibrium_file))
     case ('ballooning')
         if (.not. any(surfaces > 0)) call fail('surfaces are missing')
         call ballooning(trim(equilibrium_file))

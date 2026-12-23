@@ -88,7 +88,8 @@ set_tests_properties(nested_flux_study PROPERTIES TIMEOUT 3600 PROCESSORS 16
 # stage S3).
 add_library(milca_ideal_vmec src/import/ideal_flux_vmec.f90 src/mhd/flux_sfl.f90
     src/import/terpsichore_files.f90 src/import/cobravmec_files.f90
-    src/import/assignments.f90 src/import/stability_driver.f90)
+    src/import/assignments.f90 src/import/stability_driver.f90
+    src/import/stability_convergence.f90)
 target_link_libraries(milca_ideal_vmec PUBLIC milca_mhd milca_importers)
 # Shear-Alfven eigenmodes of the full ideal-MHD operator (docs/alfven.md).
 add_executable(mhd_stability app/mhd_stability.f90)
@@ -181,6 +182,19 @@ if(MILCA_VMECPP AND Python3_FOUND)
         set_tests_properties(stability_program_lhd PROPERTIES
             PASS_REGULAR_EXPRESSION "growth rate .* 1/s, dominant .m, n. +3 +2"
             FIXTURES_REQUIRED lhd_wout TIMEOUT 900 PROCESSORS 8
+            LABELS "mhd;stability;slow"
+            ENVIRONMENT "OMP_NUM_THREADS=8;OPENBLAS_NUM_THREADS=1")
+        # Refinement from 12 cells, which give 4.94e4 1/s, to the converged rate. The
+        # eigenvalue of TERPSICHORE with fewer harmonics is 5.4e4 1/s.
+        file(READ ${CMAKE_BINARY_DIR}/stability_lhd.nml converge)
+        string(REPLACE "cells = 24" "cells = 12, accuracy = 0.15" converge "${converge}")
+        file(WRITE ${CMAKE_BINARY_DIR}/stability_lhd_converge.nml "${converge}")
+        add_test(NAME stability_program_lhd_converge COMMAND mhd_stability
+            ${CMAKE_BINARY_DIR}/stability_lhd_converge.nml)
+        set_tests_properties(stability_program_lhd_converge PROPERTIES
+            PASS_REGULAR_EXPRESSION
+            "family n =  2: growth rate +5\\.[4-8][0-9]+E.04 .- +[1-8]\\.[0-9]+E.03 1/s\n"
+            FIXTURES_REQUIRED lhd_wout TIMEOUT 1800 PROCESSORS 8
             LABELS "mhd;stability;slow"
             ENVIRONMENT "OMP_NUM_THREADS=8;OPENBLAS_NUM_THREADS=1")
         # The same case through the files of TERPSICHORE, whose eigenvalue is
