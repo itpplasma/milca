@@ -299,8 +299,9 @@ stabilises it. The value converges as s_c goes to zero:
 - The densities as unknowns give no eigenvalue below -1e-6.
 - [43], Sec. III B, reports lambda_0 = -5.3365e-4 with (3, -2) from CAS3D2MN
   (incompressible, density 1, 139 harmonics, 48 surfaces). Mode and order of
-  magnitude agree. The kinetic energy and the unit of lambda_0 are not
-  established here, so the values are not compared further.
+  magnitude agree. The kinetic norm is non-physical and its formula is not
+  printed there. The comparison through the ratio of two eigenvalues is case P2 of the
+  [reference cases](stability.md#reference-cases).
 
 ## Precise quasi-axisymmetry
 
