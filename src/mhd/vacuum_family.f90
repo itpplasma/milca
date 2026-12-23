@@ -12,6 +12,7 @@ module milca_vacuum_family
         toroidal_nystrom_surface_gradient, TNYS_OK
     use milca_flux_chart, only: flux_point_t, flux_equilibrium_t
     use milca_ideal_flux_leaves, only: flux_jets_array
+    use fortnum_blas, only: fortnum_zgemm
     use fortnum_lapack_syev, only: fortnum_zhegv
     implicit none
     private
@@ -146,7 +147,7 @@ contains
             call wall_modes()
             if (info /= 0) return
         end if
-        matrix = -op%ht*op%hz/mu*matmul(conjg(transpose(g)), phi(:, :columns))
+        matrix = -op%ht*op%hz/mu*overlap(g, phi(:, :columns))
         asymmetry = maxval(abs(matrix - conjg(transpose(matrix))))/maxval(abs(matrix))
         matrix = (matrix + conjg(transpose(matrix)))/2
         if (linked) then
@@ -215,17 +216,16 @@ contains
             do k = 1, nt*np
                 g_wall(k, :) = g_wall(k, :)*op_wall%jac(k)
             end do
-            jump = element*matmul(conjg(transpose(g_wall(:, columns + 1:))), &
-                phi_wall(:, columns + 1:) - outside)
+            jump = element*overlap(g_wall(:, columns + 1:), phi_wall(:, columns + 1:) - outside)
             jump = (jump + conjg(transpose(jump)))/2
-            resistance = element*matmul(conjg(transpose(current)), current)
+            resistance = element*overlap(current, current)
             copy = resistance
             ! jump R z = area^2 conductance decay z, z^H R z = 1
             call fortnum_zhegv(2, 'V', 'U', nw, jump, nw, copy, nw, rate, work, size(work), &
                 rwork, info)
             if (info /= 0) return
-            coupling = matmul(matmul(element*matmul(conjg(transpose(g)), &
-                phi(:, columns + 1:)), resistance), jump)/(area*sqrt(mu*conductance))
+            coupling = matmul(matmul(element*overlap(g, phi(:, columns + 1:)), &
+                resistance), jump)/(area*sqrt(mu*conductance))
             decay = rate/(area**2*conductance)
             ! Wall modes that the edge does not excite, to well below the asymmetry.
             scale = maxval(sum(abs(coupling)**2, 1)/decay)
@@ -420,4 +420,13 @@ contains
             end do
         end do
     end function wall_points
+
+    function overlap(a, b) result(c)
+        ! a^H b
+        complex(dp), intent(in) :: a(:, :), b(:, :)
+        complex(dp) :: c(size(a, 2), size(b, 2))
+        call fortnum_zgemm('C', 'N', size(a, 2), size(b, 2), size(a, 1), &
+            (1.0_dp, 0.0_dp), a, size(a, 1), b, size(b, 1), (0.0_dp, 0.0_dp), c, &
+            size(c, 1))
+    end function overlap
 end module milca_vacuum_family
