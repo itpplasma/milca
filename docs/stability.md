@@ -647,7 +647,7 @@ no-wall limit or destabilize. These cases are computed, not bounded.
 
 | Ingredient | Needed because | State | Step |
 |---|---|---|---|
-| free-boundary equilibrium from coils at finite pressure, with bootstrap current | sets rotational transform, shear and pressure gradient at the edge | equilibrium solver exists, bootstrap current not coupled | B7 |
+| free-boundary equilibrium from coils at finite pressure, with bootstrap current | sets rotational transform, shear and pressure gradient at the edge | done for quasi-symmetric fields ([bootstrap current](bootstrap-current.md)), a stellarator with coils is open | B7 |
 | moving plasma edge and 3D vacuum | external kink and edge modes | done except the family n0 = 0 | B1, B2 |
 | ideal wall | best case | scaled plasma edge, wall from a file missing | B3 |
 | resistive wall with ports, coils as conductors | growth between the bounds | closed thin wall done, ports and coils missing | B4, B5 |
