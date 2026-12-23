@@ -253,15 +253,48 @@ Performance:
 
 ### P1e open work
 
-- **Stability of actual stellarators.** Coils, profiles and conductors in, growth rates per mode family out, each with its numerical uncertainty: without a wall (worst case) and with an ideal wall (best case), and with the real wall where these two do not decide. For an ideal static plasma the real passive wall lies between the two. It slows a mode without moving the stability limit. With plasma flow, drifts or a resistive plasma the two are no proven bounds. Whether a device counts as stable is decided without a wall and without stabilizing effects that are unproven in experiment ([safe verdict](docs/stability.md#safe-verdict)). Steps and gates in [realistic stellarators](docs/stability.md#realistic-stellarators), in this order:
-  1. B0: magnetic axis without rigid core, automatic convergence, program with input file.
-  2. B0a, done: ideal ballooning limit for n → ∞ on stellarator surfaces, within 0.7 % of [COBRAVMEC](docs/stability-benchmarks.md#local-ballooning-limit).
-  3. B1 to B3: 3D vacuum matrix, free plasma edge, ideal wall. This gives the best and the worst case. [Done](docs/stability-flux-coordinates.md#free-plasma-edge): free edge of an ideal plasma for n0 ≠ 0, without a wall and with an ideal wall of the shape of the edge. Open: n0 = 0, resistive plasma, wall from a file.
-  4. B4 and B5: resistive wall, first closed, then with ports and coils.
-  5. B6: plasma flow and drifts, for which the two limits are no bounds. Expected behaviour only.
-  6. B7: report for precise QA with public coils, then for a device with public data.
+- **Stability of actual stellarators.** Coils, profiles and conductors in, growth rates per mode family out, each with its numerical uncertainty: without a wall (worst case), with an ideal wall (best case) and with the real wall where these two do not decide. Whether a device counts as stable is decided without a wall and without stabilizing effects that are unproven in experiment ([safe verdict](docs/stability.md#safe-verdict)). The table lists the open tasks. Each passes its limiting cases (L), then its second MILCA route (M), then the open-source code (C), then the published result (P), with case, settings, values and tolerances in the [reference cases](docs/stability.md#reference-cases). Steps B0 to B7 and S are specified in [docs/stability.md](docs/stability.md#steps).
 
-  Islands and a stochastic edge follow with stage S9b.
+  | Nr. | Task | Step | Checks |
+  |---|---|---|---|
+  | | **A. Trust in the solver** | | |
+  | 1 | resistive modes of precise QA repeated with the current of force balance | B0 | L4, M1, C2 (a) then (b) |
+  | 2 | W7-X variant with 89 harmonics: the 19 % between MILCA and TERPSICHORE explained | B0 | M5, C1 |
+  | 3 | CAS3D eigenvalues of the W7-X variant in the norm of CAS3D | B0 | P2 |
+  | 4 | magnetic axis without rigid core | B0 | L5, L10, M4, C1 |
+  | 5 | automatic convergence in cells, harmonics and families, with an uncertainty for every rate | B0 | M6, C1 |
+  | 6 | program with one input file | B0 | recorded benchmarks unchanged |
+  | 7 | ideal spectrum of LHD, W7-A, QA and QH from the map lane as second route | S1 | M5 |
+  | | **B. Free edge and ideal wall** | | |
+  | 8 | free edge of a resistive plasma | B2 | L1, L4, M1, M2, C2 (c), C3, P1 |
+  | 9 | vacuum for the family with n = 0 | B1 | L1, L10, C4 |
+  | 10 | ideal wall of any shape from a file | B3 | L1, M2, C1, C4 |
+  | | **C. Conductors** | | |
+  | 11 | closed thin resistive wall | B4 | L2, L3, M2, M3, C2 (d) |
+  | 12 | ports, separate parts and coils as conductors | B5 | M2, M3, C6 |
+  | 13 | feedback coils | B5 | L2 with a feedback current on the wall harmonic, zero gain equals task 12 |
+  | | **D. Device report** | | |
+  | 14 | bootstrap current in the free-boundary equilibrium | B7 | analytic formula for quasi-symmetry against the drift-kinetic current, zero current gives the present equilibrium |
+  | 15 | report for precise QA with public coils | B7 | M1 to M6, C1, C2 |
+  | 16 | report for a device with public coils, wall and profiles | B7 | M1 to M6, C1, C2, then the measured limit as plausibility |
+  | 17 | sensitivity to profiles and coil errors | B7 | M10 |
+  | 18 | time to a converged rate below that of TERPSICHORE at equal error | S10 | C1 |
+  | | **E. Expected behaviour, never part of the verdict** | | |
+  | 19 | flow, diamagnetic drift, parallel viscosity | B6 | L7, L8, M7, C2 (e) |
+  | 20 | kinetic ballooning modes | new | limit of vanishing drift and gyroradius against B0a, then an open gyrokinetic code |
+  | 21 | fast-ion drive of Alfvén modes | [P1h](#p1h-stages-and-benchmarks) A2, A3 | gates of A2 and A3 |
+  | | **F. Islands** | | |
+  | 22 | convergence of the relaxed equilibria (#571, #843) | S9 | L9, C7 |
+  | 23 | stability with islands: slab, cylinder, tokamak | S9 | L9, M9, C7, P3 |
+  | 24 | island divertor | S9b | M9, linear phase of JOREK or M3D-C1 on the same state |
+  | | **G. Design** | | |
+  | 25 | derivatives of growth rates | S5 | M10 |
+  | 26 | certified bounds on eigenvalues | S4 | exact spectra of rung R1 inside the bounds |
+  | 27 | nonlinear outcome of an unstable mode by hand-over of the state to JOREK or M3D-C1 | new | M8, linear rate of the receiving code within the tolerance of C2 or C3 before the nonlinear run |
+
+  Order: 1 to 8, then 11, 14 and 15 as the first complete result, then 9, 10, 12, 13 and 16 to 18. Blocks A to D decide whether an ideal or resistive mode limits a device. E to G follow D, except 22, which is independent. Pellets, disruption loads, runaway electrons and turbulence are not part of this list.
+
+  Without a complete published reference are 13 for a stellarator, 19 in three dimensions, 20 and 24. They rest on limits, the second route and open codes, and their reports say so. 16 waits until coils, wall and profiles of one device are public.
 - Displacement energy D5: xi jets on the shared axisymmetric core and the per-n basis compared with the pulled-back map Hessian, then the gauge complement, the n = 0 prescribed-q Schur reduction and D6 vacuum/surface terms before any external-kink threshold. The strip-current response operator is identified with this operator ([ideal xi](docs/ideal-xi.md)).
 - S0 spectrum: general displacement spaces and gauge complements, vacuum/surface assembly, coupled-poloidal toroidal spectra, toroidal DCON comparison, continuous spectral certification. The global KS3 lift and D6 boundary terms precede free-boundary thresholds. Fixed-wall kink acceptance: CTest gates of at most 60 s and below 1 % relative growth-rate error against the cylinder ([S0](docs/s0-spectrum.md)).
 - Free-boundary stability against DCON on a device state with a matched equilibrium, and the second unstable pair of the bent-cylinder kink checked on an exact toroidal equilibrium ([ideal free boundary](docs/ideal-free-boundary.md)).
