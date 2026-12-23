@@ -7,6 +7,8 @@ program milca_jorek
     use milca_ideal_flux_vmec, only: vmec_flux_t
     use milca_assignments
     implicit none
+    ! Model 183 divides the inertia rho grad(Phi) by B^2 and not the viscous force
+    ! visco grad(Lap Phi), so that visco is the kinematic viscosity over B^2.
     ! Atomic mass unit of JOREK [kg].
     real(dp), parameter :: mu0 = 4e-7_dp*acos(-1.0_dp), unit_mass = 1.660539040e-27_dp
     integer, parameter :: surfaces_grid = 41, angles_grid = 48
@@ -34,6 +36,7 @@ contains
     subroutine to_milca(input, wout, output)
         character(*), intent(in) :: input, wout, output
         type(assignments_t) :: c
+        type(vmec_flux_t) :: eq
         real(dp) :: rho, tau
         integer :: status, unit
         call assignments_read(input, c, status)
@@ -48,13 +51,16 @@ contains
             c%number('central_mass', 2.01410177811_dp)*unit_mass*c%number('rho_0', 1.0_dp)
         ! Time unit of JOREK, sqrt(mu0 rho) for 1 T and 1 m.
         tau = sqrt(mu0*rho)
+        r0 = 0   ! that of the magnetic axis
+        call load(wout, eq)
         open(newunit=unit, file=output, status='replace', action='write', iostat=status)
         if (status /= 0) call fail('cannot write '//output)
         write(unit, '(a)') '&stability', "  equilibrium = '"//wout//"'"
         write(unit, '(a,es13.6)') '  mass_density = ', rho
         write(unit, '(a)') "  problem = 'resistive'"
         write(unit, '(a,es13.6)') '  resistivity = ', c%number('eta', 1e-5_dp)*mu0/tau, &
-            '  viscosity = ', c%number('visco', 1e-5_dp)/tau, &
+            '  viscosity = ', c%number('visco', 1e-5_dp)/tau* &
+            (c%number('F0', eq%b0*r0)/r0)**2, &
             '  gam = ', 5.0_dp/3
         write(unit, '(a,es10.3,a,es13.6,a)') '  growth = ', 0.01_dp/tau, &
             '   ! a guess, 1/s, divided by ', 1/tau, ' the rate of JOREK'
@@ -94,13 +100,13 @@ contains
         call start(unit, directory//'in_relax', eq)
         write(unit, '(a)') ' restart = .t.', ' tstep_n = 1. 10. 100.', ' nstep_n = 20 20 5', &
             ' init_current_prof = .t.', ' time_evol_scheme = "implicit Euler"'
-        call evolution(unit)
+        call evolution(unit, eq)
         call finish(unit)
         call start(unit, directory//'in_full', eq)
         write(unit, '(a)') ' restart = .t.', ' init_current_prof = .f.', ' nstep = 200'
         write(unit, '(a,es12.5,a)') ' tstep = ', 0.1_dp/(growth*tau), &
             '   ! a tenth of the expected growth time'
-        call evolution(unit)
+        call evolution(unit, eq)
         call finish(unit)
         open(newunit=unit, file=directory//'parameter.ini', status='replace', action='write')
         write(unit, '(a)') '  whichInitEquilibrium = 1', '  ProjectName = case', &
@@ -156,8 +162,9 @@ contains
         write(unit, '(a,i0)') ' n_flux = ', surfaces_grid, ' n_tht = ', angles_grid
     end subroutine start
 
-    subroutine evolution(unit)
+    subroutine evolution(unit, eq)
         integer, intent(in) :: unit
+        type(vmec_flux_t), intent(in) :: eq
         real(dp) :: tau
         tau = sqrt(mu0*mass_density)
         write(unit, '(a)') ' keep_current_prof = .t.', ' bc_natural_open = .f.', &
@@ -166,7 +173,8 @@ contains
             ' D_par = 0.', ' D_perp = 0.', ' ZK_par = 0.', ' ZK_perp = 0.', &
             ' heatsource = 0.', ' particlesource = 0.', ' gmres_m = 1000', &
             ' gmres_max_iter = 400'
-        write(unit, '(a,es14.7)') ' eta = ', resistivity*tau/mu0, ' visco = ', viscosity*tau
+        write(unit, '(a,es14.7)') ' eta = ', resistivity*tau/mu0, &
+            ' visco = ', viscosity*tau/eq%b0**2
     end subroutine evolution
 
     subroutine finish(unit)
