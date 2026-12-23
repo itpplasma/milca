@@ -315,6 +315,17 @@ ${CMAKE_SOURCE_DIR}/test/data/m3dc1_qa.C1input m3dc1.nml && cat m3dc1.nml")
 set_tests_properties(m3dc1_files PROPERTIES PASS_REGULAR_EXPRESSION
     "'wout_qa.nc'.*density = +1.67260.E-07.*resistivity = +2.74099.E-04.*viscosity = +2.18121.E.03.*ksides = 4"
     TIMEOUT 60 LABELS "mhd;stability;fast")
+file(WRITE ${CMAKE_BINARY_DIR}/resistive_m3dc1.nml "&stability
+  equilibrium = 'wout_families_vmec_chart.nc', mass_density = 3.344e-7
+  problem = 'resistive', resistivity = 5e-5, viscosity = 0.154, growth = 600
+  rows = -1,0,8
+/
+")
+add_test(NAME m3dc1_files_edge_pressure COMMAND sh -c "$<TARGET_FILE:milca_m3dc1> from-milca \
+resistive_m3dc1.nml C1input_edge && cat C1input_edge" WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+set_tests_properties(m3dc1_files_edge_pressure PROPERTIES
+    PASS_REGULAR_EXPRESSION "pedge = 1e-7.*iohmic_heating = 0"
+    FIXTURES_REQUIRED families_wout TIMEOUT 60 LABELS "mhd;stability;fast")
 add_test(NAME jorek_files COMMAND sh -c "$<TARGET_FILE:milca_jorek> to-milca \
 ${CMAKE_SOURCE_DIR}/test/data/jorek_w7a.in1 wout_families_vmec_chart.nc jorek.nml && cat jorek.nml"
     WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
