@@ -30,7 +30,6 @@ an unexplained result, *missing* a part that is not built.
 | 2D | missing | vacuum and wall, comparison with DCON |
 | 1D | open | growth-rate maxima of two external-kink scans: 0.01060 against 0.0102 ± 0.0002 and 0.001503 against 0.00147 |
 | 1D averaged stellarator | open | beta threshold and width for a locally flattened pressure in Carreras et al. (2001) not reproduced |
-| 3D, resistive | open | precise QA: MILCA grows 1.3 to 2.1 times faster than M3D-C1 for n = 6 and 8, whose runs had too few toroidal planes |
 | 3D, resistive | missing | rotation, change of the resistivity by the mode |
 | 1D, 2D | missing | program and input file |
 | 1D, 2D | missing | resistive wall |
