@@ -23,7 +23,8 @@ an unexplained result, *missing* a part that is not built.
 
 | Model | Kind | Item |
 |---|---|---|
-| 3D | open | modes that reach the axis depend on the radius of the rigid core, and VMEC states give spurious modes for a core below 0.01 in the flux label |
+| 3D | open | modes that reach the axis depend on the radius of the rigid core |
+| 3D, W7-X variant | open | with 89 harmonics the lowest eigenvalue is 19 % below TERPSICHORE |
 | 3D | open | without the setting `aligned` a truncated Fourier set hides pressure-driven modes |
 | 3D, W7-X variant | open | normalisation of the published CAS3D eigenvalue |
 | 3D, precise QA | open | lowest eigenvalue at 1 % beta grows with the range of n, from 2 % beta not converged on a fixed range |

@@ -159,18 +159,18 @@ contains
         real(dp), intent(out) :: weight_form(12, 12), weight_mass(3, 3), jac
         integer, intent(out) :: status
         type(flux_point_t) :: e
-        real(dp) :: b(3), g(3, 3), t(12, 12)
+        real(dp) :: b(3), g(3, 3), q(3), t(12, 12)
         call equilibrium%evaluate(rho, theta, zeta, e)
-        call ideal_weights(e, gam, mu, weight_form, weight_mass, jac, b, g, t, status)
+        call ideal_weights(e, gam, mu, weight_form, weight_mass, jac, b, g, q, t, status)
     end subroutine flux_point
 
-    subroutine ideal_weights(e, gam, mu, weight_form, weight_mass, jac, b, g, t, status)
+    subroutine ideal_weights(e, gam, mu, weight_form, weight_mass, jac, b, g, q, t, status)
         type(flux_point_t), intent(in) :: e
         real(dp), intent(in) :: gam, mu
         real(dp), intent(out) :: weight_form(12, 12), weight_mass(3, 3), jac, b(3), &
-            g(3, 3), t(12, 12)
+            g(3, 3), q(3), t(12, 12)
         integer, intent(out) :: status
-        real(dp) :: q(3), c(12, 12)
+        real(dp) :: c(12, 12)
         status = 1
         call flux_jets_array(e%xu, e%xuu, e%psi1, e%psi2, e%iota, e%iota1, &
             e%pp, e%lam, jac, b, g, q, t)
@@ -198,17 +198,17 @@ contains
             weight_damping(24, 24), jac
         integer, intent(out) :: status
         type(flux_point_t) :: e
-        real(dp) :: b(3), g(3, 3), t(12, 12), r(3, 9), gup(3, 3), h(12, 3), v(12, 3)
+        real(dp) :: b(3), g(3, 3), q(3), t(12, 12), r(3, 9), gup(3, 3), h(12, 3), v(12, 3)
         ! Position of d_i xi_j for that of d_j xi_i in the rows of t.
         integer, parameter :: flip(9) = [4, 7, 10, 5, 8, 11, 6, 9, 12]
         weight_form = 0; weight_damping = 0
         call equilibrium%evaluate(rho, theta, zeta, e)
         call ideal_weights(e, gam, mu, weight_form(1:12, 1:12), weight_mass, &
-            jac, b, g, t, status)
+            jac, b, g, q, t, status)
         if (.not. e%conductivity > 0) status = 1
         if (status /= 0) return
         call flux_potential_array(e%xu, r, gup)
-        call flux_coupling_array(b, g, mu, h, v)
+        call flux_coupling_array(b, g, q, mu, h, v)
         weight_form(1:12, 16:24) = matmul(transpose(t), matmul(h, r))
         weight_form(16:24, 1:12) = matmul(transpose(r), matmul(transpose(v), t))
         weight_form(16:24, 16:24) = matmul(transpose(r), r)/mu
