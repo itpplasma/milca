@@ -202,7 +202,7 @@ contains
         real(dp), allocatable :: edges(:), share(:)
         complex(dp), allocatable :: vacuum(:, :)
         real(dp) :: ia, ib, skew
-        integer :: ok, j, h
+        integer :: ok, j, h, nt, nz
         found_growth = 0
         call load(path, eq)
         call select_chart(eq, ch)
@@ -226,6 +226,9 @@ contains
         end if
         if (ok /= 0) error stop 'harmonics'
         if (conjugates .and. modulo(2*n(1), eq%state%nfp) == 0) call add_conjugates(m, n)
+        ! Products of two harmonics must not alias on the angle grid.
+        nt = max(ntheta, maxval(m) - minval(m) + bm/2)
+        nz = max(nzeta, (maxval(n) - minval(n))/eq%state%nfp + bk/2)
         edges = packed_edges(eq)
         if (free) then
             if (wall > 0) then
@@ -237,10 +240,10 @@ contains
             end if
             if (ok /= 0) error stop 'vacuum'
             print '(a,es10.2)', 'family: free edge, asymmetry of the vacuum matrix', skew
-            call flux_space_init(space, edges, 3, m, n, eq%state%nfp, ntheta, nzeta, ok, &
+            call flux_space_init(space, edges, 3, m, n, eq%state%nfp, nt, nz, ok, &
                 aligned, eta > 0, viscosity > 0, vacuum)
         else
-            call flux_space_init(space, edges, 3, m, n, eq%state%nfp, ntheta, nzeta, ok, &
+            call flux_space_init(space, edges, 3, m, n, eq%state%nfp, nt, nz, ok, &
                 aligned, eta > 0, viscosity > 0)
         end if
         if (ok /= 0) error stop 'space'
