@@ -2,7 +2,7 @@ module milca_stability_driver
     ! Linear stability of a VMEC equilibrium: ideal and resistive modes of one mode
     ! family and the local ballooning limit, controlled by the settings below. Lengths
     ! in m, B in units of B0 = F/r0. The program mhd_stability takes them in SI units.
-    use, intrinsic :: iso_fortran_env, only: dp => real64
+    use, intrinsic :: iso_fortran_env, only: dp => real64, error_unit
     use milca_ideal_flux, only: flux_space_t, flux_space_init, flux_point_t, &
         flux_energy_terms
     use milca_ideal_dw, only: DW_SOUND
@@ -10,6 +10,7 @@ module milca_stability_driver
         family_lowest, family_near, family_identify
     use milca_resistive_families, only: resistive_modes
     use milca_ideal_flux_vmec, only: vmec_flux_t, vmec_flux_read
+    use milca_terpsichore_files, only: terpsichore_equilibrium_read
     use milca_local_ballooning, only: ballooning_t, surface_ballooning, &
         resistive_ballooning
     use milca_flux_chart, only: flux_equilibrium_t
@@ -74,20 +75,31 @@ module milca_stability_driver
     logical :: conjugates = .false.
     ! v_A/r0 [1/s]: growth rates are also printed in 1/s (0: not).
     real(dp) :: unit_rate = 0
+    ! Input of the programs in SI units: VMEC wout file or TERPSICHORE equilibrium, mass
+    ! density on the axis [kg/m^3], resistivity [Ohm m].
+    character(1024) :: equilibrium_file = ''
+    character(16) :: problem = 'ideal'
+    real(dp) :: mass_density = 0, resistivity = 0
+    ! Eigenvalue of the last ideal search and number of eigenvalues below the threshold.
+    real(dp) :: found_lambda = 0
+    integer :: found_below = 0
 contains
     subroutine load(path, eq)
         character(*), intent(in) :: path
         type(vmec_flux_t), intent(out) :: eq
         character(256) :: reason
         integer :: ok
-        if (.not. r0 > 0) then
-            call vmec_flux_read(path, 1.0_dp, eq, ok, reason)
-            if (ok == 0) r0 = axis_radius(eq)
+        if (is_text(path)) then
+            call terpsichore_equilibrium_read(path, r0, eq, ok, reason)
+        else
+            if (.not. r0 > 0) then
+                call vmec_flux_read(path, 1.0_dp, eq, ok, reason)
+                if (ok == 0) r0 = axis_radius(eq)
+            end if
+            call vmec_flux_read(path, r0, eq, ok, reason)
         end if
-        call vmec_flux_read(path, r0, eq, ok, reason)
-        if (ok /= 0) then
-            print '(a)', trim(reason); error stop 'wout file'
-        end if
+        if (ok /= 0) call fail(trim(reason))
+        r0 = eq%r0
         eq%straight = straight
         eq%density_s = density; eq%conductivity_s = conductivity
     end subroutine load
@@ -237,6 +249,7 @@ contains
             return
         end if
         print '(a,i3,a,i5)', 'family: n0', n0, ', eigenvalues below -delta', fam%below
+        found_below = fam%below; found_lambda = fam%lambda*r0**2
         if (expect_below >= 0 .and. fam%below /= expect_below) &
             error stop 'unexpected inertia count'
         if (abs(expect_lambda) > 0) then
@@ -286,6 +299,7 @@ contains
         call family_near(space, ch, gam, 1.0_dp, target/r0**2, modes)
         if (any(modes%status /= 0)) error stop 'eigenvalues near target not found'
         print '(a,i5)', 'family: eigenvalues below target', modes(1)%below
+        found_below = modes(1)%below; found_lambda = modes(1)%lambda*r0**2
         do k = 1, nmodes
             call family_identify(space, ch, modes(k), share)
             both = sum(share, mask=abs(space%m) == abs(modes(k)%m_dom) .and. &
@@ -372,6 +386,50 @@ contains
         end do
         edges(0) = sqrt(core); edges(cells) = 1
     end function packed_edges
+
+    subroutine program_defaults()
+        chart = 'boozer'; aligned = .true.; conjugates = .true.; r0 = 0; core = 1e-3_dp
+        bm = 24; bk = 8; bnt = 96; bnz = 64; ntheta = 64; nzeta = 24; growth = 0
+    end subroutine program_defaults
+
+    subroutine read_program_input(path)
+        ! Namelist &stability of mhd_stability, in SI units.
+        character(*), intent(in) :: path
+        character(1024) :: equilibrium, message
+        integer :: unit, ios
+        namelist /stability/ equilibrium, problem, mass_density, resistivity, n0, rows, &
+            ksides, mstep, mpad, mabs, cells, core, pack, pack_iota, pack_w, axis, &
+            ntheta, nzeta, chart, aligned, conjugates, bns, bm, bk, bnt, bnz, gam, delta, &
+            target, growth, nmodes, density, conductivity, viscosity, r0, free, wall, nvt, &
+            nvz, surfaces, nalpha, nzeta0, points, turns, ntor
+        call program_defaults()
+        equilibrium = ''
+        open(newunit=unit, file=path, status='old', action='read', iostat=ios)
+        if (ios /= 0) call fail('cannot read '//path)
+        read(unit, nml=stability, iostat=ios, iomsg=message)
+        if (ios /= 0) call fail('&stability: '//trim(message))
+        close(unit)
+        if (len_trim(equilibrium) == 0) call fail('equilibrium is missing')
+        equilibrium_file = equilibrium
+    end subroutine read_program_input
+
+    logical function is_text(path)
+        ! netCDF files start with CDF or, as HDF5 files, with byte 137.
+        character(*), intent(in) :: path
+        character(1) :: first
+        integer :: unit, ios
+        open(newunit=unit, file=path, status='old', action='read', access='stream', iostat=ios)
+        if (ios /= 0) call fail('cannot read '//path)
+        read(unit, iostat=ios) first
+        close(unit)
+        is_text = ios == 0 .and. first /= 'C' .and. iachar(first) < 128
+    end function is_text
+
+    subroutine fail(text)
+        character(*), intent(in) :: text
+        write(error_unit, '(a)') 'error: '//text
+        error stop 1
+    end subroutine fail
 
     subroutine print_rate(gamma, md, nd)
         real(dp), intent(in) :: gamma

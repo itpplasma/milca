@@ -129,6 +129,34 @@ It is the limit of infinite n and usually stricter than the global modes. In the
 above each verdict, `gamma^2` and `balance` are the same number from two formulas. If they
 differ by more than a few percent, refine the equilibrium.
 
+## TERPSICHORE files
+
+`milca_terpsichore` runs a TERPSICHORE case in place of `tpr_ap.x`. It takes the deck on
+standard input and the equilibrium in `fort.18`, and writes the eigenvalue to `fort.16`:
+
+```sh
+milca_terpsichore < DECK
+```
+
+```text
+EIGENVALUE FROM WP / WK =   -1.20792165E-04
+```
+
+It also converts the files in both directions:
+
+```sh
+milca_terpsichore to-milca DECK fort.18 INPUT       # input file for mhd_stability
+milca_terpsichore from-milca INPUT DECK fort.18     # files for tpr_ap.x
+```
+
+- `from-milca` needs a VMEC `wout` file and `rows` in `INPUT`.
+- The eigenvalue is \(\omega^2\mu_0\rho\) in T²/m², which needs no mass density. For growth rates
+  in 1/s, set `mass_density` in the input file written by `to-milca`.
+- MILCA uses the harmonics, the free edge and wall, the Boozer table and the shift AL0 < 0 of the
+  deck, and the physical kinetic energy (MODELK = 2). The angle grid NJ, NK is not used.
+  Only walls with NOWALL = -1 are read.
+- `equilibrium` in an input file may be a `fort.18` file as well.
+
 ## Choice of harmonics
 
 - Modes with n and n plus multiples of the number of field periods \(N_P\) are coupled and form a
@@ -158,7 +186,7 @@ Repeat a run with each of these changed. The growth rate should stay the same.
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `equilibrium` | | VMEC `wout` file |
+| `equilibrium` | | VMEC `wout` file or TERPSICHORE equilibrium (`fort.18`) |
 | `mass_density` | | on the axis, kg/m³ |
 | `density` | 1 | mass density over its axis value, polynomial coefficients in the normalised toroidal flux |
 | `problem` | `'ideal'` | `'ideal'`, `'resistive'` or `'ballooning'` |
