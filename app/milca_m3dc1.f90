@@ -118,7 +118,9 @@ contains
             '  iconst_bn = 1', '  com_bc = 0', '  ifixedb = 1', '  nonrect = 1', &
             '! Equilibrium from VMEC and perturbation', '  itaylor = 40', '  bzero = -1.', &
             '  rzero = 1.', '  p0 = 0.01', '  pi0 = 0.005', '  ln = .5', '  eps = 1e-6', &
-            '  pedge = 1e-4', '  idenfunc = 2', '  den_edge = 1.', '  denoff = 1.', &
+            ! Added to the pressure everywhere. Sound along the field slows a
+            ! tearing mode of a cold plasma already at 1e-5.
+            '  pedge = 1e-7', '  idenfunc = 2', '  den_edge = 1.', '  denoff = 1.', &
             '  p1 = -.5', '  p2 = 0', '  basicj_q0 = .6', '  ibasicj_solvep = 1', &
             '! No ohmic heating, surface terms, hyper-resistivity or rescaling', &
             '  iohmic_heating = 0', '  irad_heating = 0', '  isurface = 0', '  ihypeta = 0', &
