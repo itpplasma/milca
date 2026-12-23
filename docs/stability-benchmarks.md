@@ -8,8 +8,8 @@ brackets are the [sources](stability.md#sources), (S3.n) are equations of the so
 | Case | Compared with | Result |
 |---|---|---|
 | [cylinders and tori](#reproduced-benchmarks) | theory, ERATO, MARS, TERPSICHORE | reproduced, exceptions listed |
-| [LHD](#lhd-fixed-boundary-benchmark-n--2-family) | TERPSICHORE | within 2.5 % |
-| [W7-X variant](#w7-x-low-iota-high-mirror-variant-n--2-family) | TERPSICHORE, CAS3D | 7 % with 39 harmonics, 19 % with 89 |
+| [LHD](#lhd-fixed-boundary-benchmark-n--2-family) | TERPSICHORE | within 1.8 % |
+| [W7-X variant](#w7-x-low-iota-high-mirror-variant-n--2-family) | TERPSICHORE, CAS3D | within 0.6 % with 39 and with 89 harmonics |
 | [precise QA, ideal](#precise-quasi-axisymmetry) | TERPSICHORE | 0.1 % (n odd), 5 % (n even, reaches the axis) |
 | [precise QA, free edge](#free-edge-of-the-precise-quasi-axisymmetric-stellarator) | TERPSICHORE | no wall 2.2 % with \|n\| <= 9, gap closes with the table. Ideal wall at 1.1: 0.4 % |
 | [W7-A](#w7-a-tearing-and-ballooning-modes) | CASTOR3D, NIMSTELL, JOREK | tearing 0.5 %, ballooning 1 % of NIMSTELL |
@@ -214,7 +214,7 @@ Fig. 2 of [42]. Both codes use gamma = 0, Boozer angles and one Fourier set:
 MILCA the harmonics exp(i(m theta + n zeta)) with (m, 2) for m = 0 to 15,
 (m, -8) for m = 0 to 9 and (m, 12) for m = 2 to 11, which are the rows
 n = -2, 8, -12 of TERPSICHORE's phase m theta - n phi. MILCA has the rigid core
-at s = 0.03, the aligned unknowns and 48 radial cells.
+at s = 0.003, the aligned unknowns and 48 radial cells.
 
 **Units.** TERPSICHORE prints w = omega^2 mu_0 rho in T^2/m^2, so
 
@@ -229,15 +229,17 @@ F in T m. The factor is 14.8 for this case.
 | beta_0 (%) | TERPSICHORE [42], Table III | TERPSICHORE, reduced kinetic energy, DELTAJP = 4e-2 | TERPSICHORE, perpendicular kinetic energy, DELTAJP = 1e-5 | MILCA |
 |---|---|---|---|---|
 | 0 | - | stable | stable | stable |
-| 2.97 | -4.30e-4 | -3.54e-4 | -6.11e-4 | -5.96e-4 |
-| 3.86 | -1.39e-3 | -1.30e-3 | -1.777e-3 | -1.764e-3 |
-| 4.72 | -2.19e-3 | -2.21e-3 | -2.432e-3 | -2.441e-3 |
-| 5.55 | -2.44e-3 | -2.58e-3 | -2.161e-3 | -2.204e-3 |
+| 2.97 | -4.30e-4 | -3.60e-4 | -6.14e-4 | -6.03e-4 |
+| 3.86 | -1.39e-3 | -1.32e-3 | -1.800e-3 | -1.790e-3 |
+| 4.72 | -2.19e-3 | -2.27e-3 | -2.495e-3 | -2.484e-3 |
+| 5.55 | -2.44e-3 | -2.68e-3 | -2.252e-3 | -2.240e-3 |
 
 - MILCA and TERPSICHORE solve the same problem in the last two columns and agree
-  to 2.4 %, 0.8 %, 0.4 % and 2.0 %.
+  to 1.8 %, 0.5 %, 0.4 % and 0.5 %.
+- The harmonic (0, 2) belongs to the set. TERPSICHORE reads m = 0 only from the rows
+  n > 0. Without it |Lambda| falls by 0.5 to 4 %.
 - [42], Sec. VII, uses the reduced kinetic energy. TERPSICHORE in that setting
-  agrees with the published column to 18 %, 7 %, 1 % and 6 %. [42] gives neither
+  agrees with the published column to 16 %, 5 %, 3 % and 10 %. [42] gives neither
   its resolution nor its value of DELTAJP.
 - At beta_0 = 2.07 % the mode is marginal: -3.0e-6 in [42], -2.9e-5 in
   TERPSICHORE and above -1e-6 in MILCA.
@@ -246,11 +248,11 @@ F in T m. The factor is 14.8 for this case.
 
 | Setting | Lambda |
 |---|---|
-| MILCA, 24, 48, 96 cells | -1.7495e-3, -1.7636e-3, -1.7641e-3 |
+| MILCA, rigid core at s = 0.03, 24, 48, 96 cells | -1.7495e-3, -1.7636e-3, -1.7641e-3 |
 | MILCA, densities as unknowns, 48 cells | stable |
-| MILCA, more m (57 harmonics); also n = -18, 22 (24 cells) | -1.7503e-3; -1.930e-3 |
-| TERPSICHORE, DELTAJP = 4e-2, 4e-3, 4e-4, 1e-5, 1e-8 | -1.32e-3, -1.70e-3, -1.767e-3, -1.775e-3, -1.775e-3 |
-| 99 instead of 301 surfaces, MILCA and TERPSICHORE | -1.775e-3 and -1.864e-3 |
+| MILCA, core at 0.03, more m (57 harmonics); also n = -18, 22 (24 cells) | -1.7503e-3; -1.930e-3 |
+| TERPSICHORE, DELTAJP = 4e-2, 4e-3, 4e-4, 1e-5, 1e-8 | -1.34e-3, -1.72e-3, -1.792e-3, -1.800e-3, -1.800e-3 |
+| 99 instead of 301 surfaces, MILCA and TERPSICHORE | -1.776e-3 (core at 0.03) and -1.888e-3 |
 
 DELTAJP smooths the parallel current at the rational surfaces. TERPSICHORE's
 perpendicular kinetic energy (MODELK = 2) needs the repair of R1.
@@ -286,7 +288,7 @@ stabilises it. The value converges as s_c goes to zero:
 | MILCA | 0.01 | -7.97e-4 |
 | MILCA | 0.003 | -8.43e-4 |
 | MILCA | 0.001 | -8.47e-4 |
-| TERPSICHORE | none | -7.94e-4 |
+| TERPSICHORE, 151, 301, 601 surfaces | none | -9.11e-4, -8.58e-4, -8.42e-4 |
 
 - MILCA counts 4 eigenvalues below -1e-5 for every s_c from 0.03 to 0.001. Only the
   lowest one is compared. At s_c = 0.001 it is the same with 48 cells.
@@ -294,8 +296,11 @@ stabilises it. The value converges as s_c goes to zero:
   -4.36e-4 when the Boozer transform keeps |n| <= 6 periods and unchanged
   between 10 and 14.
 - With 89 harmonics ((m, -2), (m, -7), (m, -12) to m = 20, (m, 3) to 14, (m, 8)
-  to 10) Lambda is -1.25e-3 (s_c = 0.001) in MILCA and -1.05e-3 in TERPSICHORE. This
-  difference of 19 % is open.
+  to 10) Lambda is -1.249e-3 (s_c = 0.001) in MILCA and -1.314e-3, -1.258e-3 and -1.245e-3
+  in TERPSICHORE on 151, 301 and 601 surfaces.
+- The harmonics (0, 3) and (0, 8) carry 16 % of this value. Without them MILCA gives
+  -1.039e-3 and TERPSICHORE -1.051e-3. TERPSICHORE reads m = 0 only from the rows n > 0,
+  so the row n = -3 needs a row n = 3 with m = 0, which `terpsichore_deck.py` adds.
 - The densities as unknowns give no eigenvalue below -1e-6.
 - [43], Sec. III B, reports lambda_0 = -5.3365e-4 with (3, -2) from CAS3D2MN
   (incompressible, density 1, 139 harmonics, 48 surfaces). Mode and order of

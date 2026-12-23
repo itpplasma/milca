@@ -41,8 +41,8 @@ the column `settings` of `ledger.tsv` and `growth/milca.tsv` in the data reposit
 
 | Case | Settings |
 |---|---|
-| LHD | `gam=0 delta=1.5e-5 cells=48 rows=2,0,15,-8,0,9,12,2,11 bm=36 bk=8 bnt=120 bnz=40 ntheta=96 nzeta=24` |
-| W7-X | `r0=10 gam=0 delta=1e-5 cells=24 core=0.01 rows=-2,0,12,3,0,12,-7,0,12 bm=36 bk=14 bnt=144 bnz=80 ntheta=96 nzeta=48` |
+| LHD | `gam=0 delta=1.5e-5 cells=48 core=0.003 rows=2,0,15,-8,0,9,12,2,11 bm=36 bk=8 bnt=120 bnz=40 ntheta=96 nzeta=24` |
+| W7-X | `r0=10 gam=0 delta=1e-5 cells=24 core=0.001 rows=-2,0,12,3,0,12,-7,0,12 bm=36 bk=14 bnt=144 bnz=80 ntheta=96 nzeta=48` |
 | QA, n odd | `r0=1 gam=0 delta=1e-6 cells=24 rows=-1,0,14,1,1,14,-3,0,14,3,1,14,-5,0,14,5,1,14 bm=30 bk=14 bnt=120 bnz=80 ntheta=96 nzeta=48` |
 | QA, n even | `r0=1 gam=0 delta=1e-6 cells=24 core=0.01 rows=0,1,14,-2,0,14,2,1,14,-4,0,14,4,1,14 bm=30 bk=14 bnt=120 bnz=80 ntheta=96 nzeta=48` |
 | QA, resistive, n even | `r0=1 gam=1.6666667 eta=9.3e-7 viscosity=2.8e-5 growth=0.02 nmodes=6 rows=0,1,14,-2,0,14,2,1,14,-4,0,14,4,1,14,-6,0,18,6,1,8,-8,4,24,-10,8,30 cells=32 core=0.003 axis=1 bm=30 bk=14 bnt=120 bnz=80 ntheta=96 nzeta=48` |
@@ -70,18 +70,19 @@ python3 $B/terpsichore_deck.py \
 (cd run && "$tpr" < deck > out.txt && grep "NEGATIVE EIG\|FROM WP" fort.16)
 ```
 
-It prints w = omega^2 mu_0 rho = -1.197e-4 T^2/m^2. Multiplied by (R0^2/F)^2 =
-14.84 m^2/T^2, F the edge poloidal-current function in T m, it is Lambda = -1.777e-3.
-MILCA gives -1.764e-3.
+It prints w = omega^2 mu_0 rho = -1.213e-4 T^2/m^2. Multiplied by (R0^2/F)^2 =
+14.84 m^2/T^2, F the edge poloidal-current function in T m, it is Lambda = -1.800e-3.
+MILCA gives -1.790e-3.
 
 | Case | Arguments of `terpsichore_deck.py`, `TPR_BOOZER_M`, `TPR_BOOZER_N` |
 |---|---|
-| W7-X | `5 2 7 12 96 64 AL0 "2:0:12,-3:1:12,7:0:12"`, 30, 10 |
+| W7-X | `5 2 7 12 96 64 AL0 "2:0:12,-3:0:12,7:0:12"`, 30, 10 |
 | QA, n odd | `2 1 5 14 96 64 AL0 "1:0:14,-1:1:14,3:0:14,-3:1:14,5:0:14,-5:1:14"`, 24, 12 |
 | QA, n even | `2 0 5 14 96 64 AL0 "0:1:14,2:0:14,-2:1:14,4:0:14,-4:1:14"`, 24, 12 |
 
 - The rows `n:mlo:mhi` use TERPSICHORE's phase m theta - n phi. MILCA's harmonic
-  (m, n) has the phase m theta + n zeta and is the row -n.
+  (m, n) has the phase m theta + n zeta and is the row -n. TERPSICHORE reads m = 0 only from
+  rows n > 0, so the script moves (0, n) of a row n < 0 to the row -n.
 - AL0 is a shift in the unit of w, slightly below the expected eigenvalue.
   TERPSICHORE returns the eigenvalue nearest to it and the number of eigenvalues below
   it. The nearest one is the lowest when that number is 0.

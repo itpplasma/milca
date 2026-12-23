@@ -225,13 +225,13 @@ TERPSICHORE on the same equilibrium and Fourier set:
 
 | Case | m, n | MILCA | TERPSICHORE |
 |---|---|---|---|
-| LHD, central beta 2.97 % | 3, 2 | -5.96e-4 | -6.11e-4 |
-| LHD, 3.86 % | 3, 2 | -1.764e-3 | -1.777e-3 |
-| LHD, 4.72 % | 3, 2 | -2.441e-3 | -2.432e-3 |
-| LHD, 5.55 % | 3, 2 | -2.204e-3 | -2.161e-3 |
+| LHD, central beta 2.97 % | 3, 2 | -6.03e-4 | -6.14e-4 |
+| LHD, 3.86 % | 3, 2 | -1.790e-3 | -1.800e-3 |
+| LHD, 4.72 % | 3, 2 | -2.484e-3 | -2.495e-3 |
+| LHD, 5.55 % | 3, 2 | -2.240e-3 | -2.252e-3 |
 | precise QA, 1 % beta, odd n | 12, -5 | -7.091e-3 | -7.096e-3 |
 | precise QA, 1 % beta, even n | 5, -2 | -2.72e-3 | -2.85e-3 |
-| W7-X high-mirror, 1 % beta | 3, -2 | -8.47e-4 | -7.94e-4 |
+| W7-X high-mirror, 1 % beta | 3, -2 | -8.47e-4 | -8.42e-4 |
 
 The last two modes reach the axis, and their MILCA values are for `core=0.001`.
 LHD without pressure and the QA vacuum field are stable in both codes.
