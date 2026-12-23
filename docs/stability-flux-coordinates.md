@@ -37,6 +37,19 @@ couple through the angular Fourier coefficients of T^T C T on a uniform angle
 grid. The identities div B = 0 and sqrt(g) div xi = d_u D^u are checked
 numerically to rounding.
 
+**Current of force balance.** The equilibrium current J in C and in the resistive
+coupling takes only its parallel part from curl B,
+
+\[
+\mathbf J = \frac{(\mathbf J\cdot\mathbf B)\,\mathbf B + \mathbf B\times\nabla p}{B^2},\qquad
+\mu_0\,\mathbf J\cdot\mathbf B = \mathbf B\cdot\nabla\times\mathbf B. \tag{S3.0}
+\]
+
+In exact force balance this is curl B/mu0. An imported state has a force error
+f = curl B x B/mu0 - grad p. With J = curl B/mu0 a displacement alpha B, which
+moves no flux (Q = 0), couples to any other displacement through alpha Q.f and
+gives the energy spurious negative directions.
+
 **Toroidal input.** `milca_ideal_flux_tokamak` turns a poloidal-flux grid
 (G-EQDSK) into a chart, with rho = sqrt(psin/psin_wall) and the PEST or Hamada
 straight-field-line angle of `milca_vacuum_surfaces`, or the geometric angle
@@ -441,10 +454,9 @@ first surfaces carries a current: on the LHD vacuum field (ns = 99,
 mpol = 10, ntor = 6), |curl B|/|B| is 0.33 m^-1 at rho = 0.07 and
 2e-4 m^-1 at rho = 0.7. Without a core, family 2 of that vacuum field has
 17 eigenvalues below -1e-4 omega_A^2 (lowest -0.42), localised in the first
-radial cells and growing in number under refinement. A least-squares spline
-in s through the VMEC data and the axis behaviour rho^min(m, 2 - mod(m, 2))
-do not remove them. The core at s = 0.03 does, and is part of every LHD
-result below.
+radial cells and growing in number under refinement, if J is curl B/mu0. With
+the current of force balance (S3.0) it has none, neither without a core nor with one at
+s = 0.001. The LHD results below use a core at s = 0.03.
 
 ## Unknowns aligned with the field
 

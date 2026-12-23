@@ -15,7 +15,8 @@ program test_ideal_flux
     use milca_vacuum_family, only: vacuum_matrix
     use fortnum_special_bessel, only: bessel_in, bessel_kn
     use ideal_flux_charts, only: cylinder_t, relabeled_t, rippled_t, twisted_t, torus_t
-    use milca_ideal_flux_leaves, only: flux_jets_array
+    use milca_ideal_flux_leaves, only: flux_jets_array, flux_form_matrix_array, &
+        flux_coupling_array
     implicit none
     interface
         subroutine zhegv(itype, jobz, uplo, n, a, lda, b, ldb, w, work, lwork, &
@@ -148,7 +149,8 @@ contains
     subroutine leaves()
         real(dp) :: u(3), xu(3, 3), xuu(3, 3, 3), lam(7), jac, b(3), g(3, 3), &
             q(3), t(12, 12), bref(3), dual(3, 3), bp(3), bm(3), du(3, 3), gfd(3, 3), &
-            h, psi1, psi2, iota, iota1, xp(3), xm(3), afd(3, 3), jets(12), d(3)
+            h, psi1, psi2, iota, iota1, xp(3), xm(3), afd(3, 3), jets(12), d(3), &
+            c(12, 12), hb(12, 3), vb(12, 3), along(12), slope(3)
         integer :: k, s
         h = 1e-5_dp
         do s = 1, 4
@@ -196,6 +198,17 @@ contains
                 error stop 'sqrt(g) div xi /= d_theta D^theta'
             if (abs(jac*(t(4, 12) + t(8, 12) + t(12, 12)) - 1) > 1e-12_dp) &
                 error stop 'sqrt(g) div xi /= d_zeta D^zeta'
+            ! The displacement alpha B moves no flux and does no work without
+            ! pressure, although the forces of this field do not balance.
+            slope = [0.4_dp, -1.1_dp, 0.8_dp]
+            along(1:3) = 0.7_dp*b
+            along(4:12) = reshape(0.7_dp*g + spread(b, 2, 3)*spread(slope, 1, 3), [9])
+            call flux_form_matrix_array(b, g, q, 0.0_dp, 5.0_dp/3, 1.0_dp, c)
+            call flux_coupling_array(b, g, q, 1.0_dp, hb, vb)
+            if (maxval(abs(matmul(c, along))) > 1e-12_dp*maxval(abs(c)) &
+                *maxval(abs(along))) error stop 'work of a displacement along B'
+            if (maxval(abs(matmul(along, hb))) > 1e-12_dp*maxval(abs(hb)) &
+                *maxval(abs(along))) error stop 'resistive work along B'
         end do
         print '(a)', 'leaves: B, grad B, xi and grad xi agree; div B = 0'
     end subroutine leaves

@@ -46,7 +46,7 @@ model.
 |---|---|---|
 | \(\lvert B\rvert\) and Boozer coordinates, LHD | VMEC++, booz_xform, GVEC | agree to 1e-3 in \(\lvert B\rvert\), to 4e-5 in Boozer coordinates |
 | Mercier criterion, LHD | VMEC++ | agrees to 2.5 % |
-| ideal modes: LHD, precise QA, W7-X variant | TERPSICHORE on the same equilibria | agree within 2.4 % (LHD), 0.1 % and 7 % (QA, odd and even n), 0.6 % (W7-X, not converged in MILCA's core radius) |
+| ideal modes: LHD, precise QA, W7-X variant | TERPSICHORE on the same equilibria | agree within 2.4 % (LHD), 0.1 % and 5 % (QA, odd and even n), 7 % (W7-X) |
 | ideal quasi-helical interchange | published CASTOR3D | agrees within 6 %, depending on the parity |
 | resistive tearing modes, W7-A | published CASTOR3D | agree within 0.5 % |
 | resistive ballooning modes, W7-A | published NIMSTELL, CASTOR3D | agree within 1 % (NIMSTELL), 5 % (CASTOR3D) |

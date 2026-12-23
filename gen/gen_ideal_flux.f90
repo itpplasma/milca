@@ -270,15 +270,17 @@ contains
 
     subroutine emit_coupling()
         ! Resistive field b added to Q = curl(xi x B): the work eta . F(b) =
-        ! Q(eta) . b/mu - eta . (j x b) as h(k,l) = d^2/d(eta, C)_k d b_l, and
+        ! Q(eta) . b/mu - eta . (J x b), J the current of force balance, as
+        ! h(k,l) = d^2/d(eta, C)_k d b_l, and
         ! v(k,l) = d^2 (Q(xi) . b/mu)/d(xi, A)_k d b_l of the induction equation.
         type(expr_t) :: bb(3), gg(3, 3), mu, x(3), aa(3, 3), be(3), cur(3), qx(3), &
-            jb(3), work, induction, o(72), vx(12)
-        character(8) :: an(13), on(72)
+            jb(3), work, induction, o(72), vx(12), q(3)
+        character(8) :: an(16), on(72)
         integer :: kk, ll
         do i = 1, 3
             write(an(i), '(a,i1)') 'b', i; bb(i) = sym(trim(an(i)))
             x(i) = sym('u'//achar(48 + i)); be(i) = sym('w'//achar(48 + i))
+            write(an(12 + i), '(a,i1)') 'q', i; q(i) = sym(trim(an(12 + i)))
             do j = 1, 3
                 write(an(3 + i + 3*(j - 1)), '(a,i1,i1)') 'g', i, j
                 gg(i, j) = sym(trim(an(3 + i + 3*(j - 1))))
@@ -287,11 +289,11 @@ contains
             end do
         end do
         vx(1:3) = x
-        an(13) = 'mu'; mu = sym('mu')
-        cur = [gg(3, 2) - gg(2, 3), gg(1, 3) - gg(3, 1), gg(2, 1) - gg(1, 2)]
+        an(16) = 'mu'; mu = sym('mu')
+        cur = balanced_current(bb, gg, q, mu)
         qx = qfield(bb, x, aa, gg); jb = cross(cur, be)
         induction = dot3(qx, be)/mu
-        work = induction - dot3(x, jb)/mu
+        work = induction - dot3(x, jb)
         do ll = 1, 3
             do kk = 1, 12
                 o(kk + 12*(ll - 1)) = diff(diff(work, vx(kk)), be(ll))
@@ -737,11 +739,11 @@ contains
         call writer%line('    real(dp), intent(out) :: r(3,9), gup(3,3)')
         call wrapped_call('flux_potential', args)
         call writer%line('end subroutine flux_potential_array')
-        args = 'b(1),b(2),b(3),'//elements('g', 3, 3)//',mu,'//elements('h', 12, 3) &
+        args = 'b(1),b(2),b(3),'//elements('g', 3, 3)//',q(1),q(2),q(3),mu,'//elements('h', 12, 3) &
             //','//elements('v', 12, 3)
-        call writer%line('pure subroutine flux_coupling_array(b, g, mu, h, v)')
+        call writer%line('pure subroutine flux_coupling_array(b, g, q, mu, h, v)')
         call writer%line('    use, intrinsic :: iso_fortran_env, only: dp => real64')
-        call writer%line('    real(dp), intent(in) :: b(3), g(3,3), mu')
+        call writer%line('    real(dp), intent(in) :: b(3), g(3,3), q(3), mu')
         call writer%line('    real(dp), intent(out) :: h(12,3), v(12,3)')
         call wrapped_call('flux_coupling', args)
         call writer%line('end subroutine flux_coupling_array')
@@ -799,15 +801,14 @@ contains
     end subroutine wrapped_call
 
     function bernstein(bv, gv, p, qv, gam, mu, xv, av, yv, cv) result(form)
-        ! Same Hermitian part of the Eulerian delta W as gen/gen_ideal_dw.f90.
+        ! Same Hermitian part of the Eulerian delta W as gen/gen_ideal_dw.f90,
+        ! with the current of force balance.
         type(expr_t), intent(in) :: bv(3), gv(3, 3), p, qv(3), gam, mu, xv(3), &
             av(3, 3), yv(3), cv(3, 3)
         type(expr_t) :: form, qx(3), qy(3), cur(3), divx, divy, jqx(3), jqy(3)
         integer :: kk
         qx = qfield(bv, xv, av, gv); qy = qfield(bv, yv, cv, gv)
-        cur(1) = (gv(3, 2) - gv(2, 3))/mu
-        cur(2) = (gv(1, 3) - gv(3, 1))/mu
-        cur(3) = (gv(2, 1) - gv(1, 2))/mu
+        cur = balanced_current(bv, gv, qv, mu)
         jqx = cross(cur, qx); jqy = cross(cur, qy)
         divx = av(1, 1) + av(2, 2) + av(3, 3)
         divy = cv(1, 1) + cv(2, 2) + cv(3, 3)
@@ -818,6 +819,22 @@ contains
                 - (yv(kk)*jqx(kk) + xv(kk)*jqy(kk))/2
         end do
     end function bernstein
+
+    function balanced_current(bv, gv, qv, mu) result(cur)
+        ! J = ((J.B) B + B x grad p)/B^2 with J.B from curl B = mu J. Equal to
+        ! curl B/mu in force balance. In an imported state the force error f =
+        ! J x B - grad p of curl B/mu couples a displacement alpha B, which has
+        ! Q = 0, to every other one by alpha Q.f, and gives it negative energy.
+        type(expr_t), intent(in) :: bv(3), gv(3, 3), qv(3), mu
+        type(expr_t) :: cur(3), curl(3), drift(3), parallel
+        integer :: kk
+        curl = [gv(3, 2) - gv(2, 3), gv(1, 3) - gv(3, 1), gv(2, 1) - gv(1, 2)]
+        drift = cross(bv, qv)
+        parallel = dot3(curl, bv)/mu
+        do kk = 1, 3
+            cur(kk) = (parallel*bv(kk) + drift(kk))/dot3(bv, bv)
+        end do
+    end function balanced_current
 
     function qfield(bv, xv, av, gv) result(qv)
         type(expr_t), intent(in) :: bv(3), xv(3), av(3, 3), gv(3, 3)
