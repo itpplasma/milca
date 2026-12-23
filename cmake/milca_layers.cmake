@@ -136,6 +136,8 @@ endfunction()
 
 # Label one test with its model class(es) and tier and record the executables
 # its milca_check_<class> target builds. Tests not configured here are skipped.
+# fo: a new call selects only the test it names.
+set_property(GLOBAL PROPERTY FO_TEST_COMMANDS milca_test_labels)
 function(milca_test_labels test tier)
     cmake_parse_arguments(PARSE_ARGV 2 arg "" "" "CLASSES;TARGETS")
     if(NOT TEST ${test})
