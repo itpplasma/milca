@@ -16,7 +16,7 @@ brackets are the [sources](stability.md#sources), (S3.n) are equations of the so
 | [rotating ellipse, tearing](#tearing-mode-of-a-rotating-ellipse) | CASTOR3D | within 2.4 % with an ideal wall, 3.8 % without a wall |
 | [quasi-helical](#quasi-helical-interchange-4-4) | CASTOR3D | within 6 % |
 | [Hessian of the map energy](#hessian-of-the-map-energy) | own second route | torus 1.3e-6, precise QA energies converge to each other |
-| [external kink, resistive wall](#external-kink-with-a-resistive-wall) | analytic dispersion relation | within 0.6 % for wall times of 1 to 1e4 Alfven times |
+| [external kink, resistive wall](#external-kink-with-a-resistive-wall) | analytic dispersion relation, M3D-C1 | within 0.6 % of the relation for wall times of 1 to 1e4 Alfven times, within 2.4 % of M3D-C1 at 10 and 1e2 |
 | [local ballooning](#local-ballooning-limit) | COBRAVMEC | within 0.7 % on LHD, W7-X, W7-A and precise QA |
 | [precise QA, resistive](#quasi-axisymmetric-resistive-modes) | M3D-C1 | open: n = 4 within 11 %, n >= 6 up to a factor of 2 apart |
 
@@ -526,6 +526,27 @@ tau_w = mu_0 sigma d r_w/2 with the conductivity sigma and thickness d of the wa
 | 1e4 | 7.628e-5 | 9.654e-5 | 1.0329e-4 | 1.0389e-4 | -0.6 % |
 
 Without inertia (L) gives gamma tau_w = 1.04, reached from tau_w/tau_A = 1e2.
+
+**M3D-C1.** The same cylinder without curvature, complex 2D version, n = 1, wall from 1.18 to 1.22 m, plasma
+resistivity eta in units of mu_0 a_0 v_A with a_0 = 1 m, viscosity 1e-5, gamma tau_A:
+
+| tau_w/tau_A | eta | mesh, time step | M3D-C1 | MILCA, extrapolated | (L) |
+|---|---|---|---|---|---|
+| 10 | 1e-7 | 15 mm, 2 tau_A | 9.81e-2 | 9.513e-2 | 9.539e-2 |
+| 10 | 1e-7 | 7.5 mm, 1 tau_A | 9.46e-2 | | |
+| 10 | 1e-6 | 7.5 mm, 1 tau_A | 9.47e-2 | | |
+| 1e2 | 1e-7 | 15 mm, 2 tau_A | 1.0375e-2 | 1.0319e-2 | 1.0379e-2 |
+| 1e2 | 1e-6 | 15 mm, 2 tau_A | 1.0413e-2 | | |
+| 1e2 | 1e-7 | 7.5 mm, 1 tau_A | 1.007e-2 | | |
+| 1e2 | 1e-6 | 7.5 mm, 1 tau_A | 1.008e-2 | | |
+
+- On the finer mesh M3D-C1 lies 0.5 % and 2.4 % below MILCA. The mode is close to marginal: 1 % in the coupling to
+  the wall changes the rate by about 10 %.
+- The plasma stays a good conductor up to r = 0.975 m and carries no current beyond r_0. With the step of the
+  resistivity at r_0 its projection on the mesh leaves up to 1e-3 inside the plasma and the mode does not grow.
+- The density falls to 0.01 beyond r_0. With uniform density the fluid between plasma and wall lowers the rate.
+- The velocity and the field are advanced together (`isplitstep = 0`). The split advance gives 5.85e-2, 7.20e-2,
+  8.18e-2 and 8.80e-2 at 2, 1, 0.5 and 0.25 tau_A for the first row.
 
 **Stellarators.** Wall at b times the edge, growth rates between the limits without a wall and with an ideal
 wall. Precise QA at <beta> = 1 % and 1.075 T, ideal plasma of density 1e-7 kg/m^3, adiabatic index 0,
