@@ -613,21 +613,21 @@ M3D-C1 a wall of 1 cm, resistivity 1e-7 to 1e-6 and viscosity 1e-6. Growth rates
 - MILCA gives 7.32 with 32 and 48 radial cells. A geqdsk file of 1025 points leaves the rate of M3D-C1 at 6.98.
 
 **Stellarators.** Wall at b times the edge, growth rates between the limits without a wall and with an ideal
-wall. Precise QA at <beta> = 1 % and 1.075 T, ideal plasma of density 1e-7 kg/m^3, adiabatic index 0,
+wall. Precise QA at <beta> = 1 % and 1.056 T on the axis, 64 x 32 points on the edge, ideal plasma of density 1e-7 kg/m^3, adiabatic index 0,
 harmonics n = -5, m = 6 to 16 and n = -3, m = 2 to 12, b = 1.1. Rotating ellipse without pressure,
 resistivity 1e-5 Ohm m, tearing mode (2, -1) of `examples/stability/tearing_resistive_wall.nml`, b = 1.3.
 
 | Conductance (S) | QA, gamma (1/s) | ellipse, gamma (1/s) |
 |---|---|---|
-| no wall | 3.269e5 | 1822.3 |
+| no wall | 3.265e5 | 1822.3 |
 | 1e-2 | | 1822.3 |
-| 1 | 3.256e5 | |
-| 1e2 | 3.150e5 | 1814.4 |
-| 1e3 | 2.967e5 | 1770.8 |
-| 1e4 | 2.903e5 | 1703.3 |
-| 1e5 | 2.894e5 | |
-| 1e7 | 2.894e5 | 1681.6 |
-| ideal wall | 2.894e5 | 1681.6 |
+| 1 | 3.263e5 | |
+| 1e2 | 3.155e5 | 1814.4 |
+| 1e3 | 2.966e5 | 1770.8 |
+| 1e4 | 2.901e5 | 1703.3 |
+| 1e5 | 2.892e5 | |
+| 1e7 | 2.891e5 | 1681.6 |
+| ideal wall | 2.891e5 | 1681.6 |
 
 The rates fall monotonically with the conductance and stay between the two limits, as the bounds
 [(W2)](stability.md#bounds-on-the-growth-rate-with-a-resistive-wall) require. The ellipse meets both limits to 2e-5.
