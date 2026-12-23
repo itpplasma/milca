@@ -155,6 +155,8 @@ milca_terpsichore from-milca INPUT DECK fort.18     # files for tpr_ap.x
 - MILCA uses the harmonics, the free edge and wall, the Boozer table and the shift AL0 < 0 of the
   deck, and the physical kinetic energy (MODELK = 2). The angle grid NJ, NK is not used.
   Only walls with NOWALL = -1 are read.
+- In the families n = 0 and \(N_P/2\) MILCA finds the modes of both parities, TERPSICHORE those
+  of PARFAC = 0 or 0.5.
 - `equilibrium` in an input file may be a `fort.18` file as well.
 
 ## COBRAVMEC files
@@ -171,6 +173,31 @@ milca_cobravmec from-milca INPUT in_cobra.EXT
 `from-milca` also writes `wout_EXT.nc`. It adds the entries that `xcobravmec` needs and
 files of VMEC++ lack. Lines given in tokamak labels (`l_tokamak_input = T`) and other than the most
 unstable mode (`kth` > 1) are not available.
+
+## M3D-C1 and JOREK files
+
+M3D-C1 and JOREK follow a resistive mode in time from a VMEC equilibrium. MILCA reads their
+input and writes it from its own:
+
+```sh
+milca_m3dc1 to-milca C1input INPUT
+milca_m3dc1 from-milca INPUT C1input
+
+milca_jorek to-milca IN1 WOUT INPUT
+milca_jorek from-milca INPUT DIRECTORY
+```
+
+- `to-milca` converts resistivity, viscosity and mass density to SI units. `growth` in `INPUT` is only
+  a guess. The comment next to it gives the factor between 1/s and the unit of the other code.
+- `from-milca` needs `problem = 'resistive'`, a fixed edge, uniform density and conductivity, and `rows`.
+- For M3D-C1 add the mesh of the unit circle (`circle.txt`, `part*.smb`) and the `wout` file.
+- For JOREK the directory gets the inputs of all steps and `run.sh`, which compiles the models 180 and
+  183 with the harmonics in `rows`, computes the equilibrium with GVEC and runs JOREK. Put the
+  `wout` file into the directory and start it with
+
+```sh
+JOREK=/path/to/JOREK GVEC=/path/to/gvec/bin ./run.sh
+```
 
 ## Choice of harmonics
 

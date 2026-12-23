@@ -57,6 +57,8 @@ contains
         if (.not. deck%al0 < 0) call fail('AL0 must be negative')
         if (deck%modelk /= 2) write(error_unit, '(a,i0,a)') 'MODELK = ', deck%modelk, &
             ': MILCA uses the full kinetic energy, as MODELK = 2'
+        if (modulo(2*deck%n(1), nfp) == 0) write(error_unit, '(a)') 'MILCA includes both '// &
+            'parities in this family, TERPSICHORE the one of PARFAC'
         gam = 0; nmodes = 1
         bm = deck%mm; bk = max(abs(deck%nmin), deck%nmax); bnt = 4*bm; bnz = 4*bk + 2
         free = deck%ivac > 0; wall = merge(deck%awall, 0.0_dp, free)
@@ -152,6 +154,8 @@ contains
         if ((bm + 1)*(2*bk + 1) - bk < modes) call fail('raise bm or bk, the table is '// &
             'smaller than the spectrum of the equilibrium')
         deck%nsta = eq%state%nfp
+        if (modulo(2*deck%n(1), deck%nsta) == 0) write(error_unit, '(a)') 'PARFAC = 0 '// &
+            'selects one parity in this family. Repeat TERPSICHORE with PARFAC = 0.5'
         if (free) deck%ivac = 32
         if (free) deck%awall = merge(wall, 3.0_dp, wall > 0)
         deck%al0 = merge(target, -1e-2_dp, target < 0)*(eq%b0/r0)**2

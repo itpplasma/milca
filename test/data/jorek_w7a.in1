@@ -1,0 +1,14 @@
+&in1
+ restart = .t.
+ tstep   = 25.
+ eta_T_dependent = .f.
+ visco_T_dependent = .f.
+ F0    = 4.720778214636723
+ rho_0 = 1.0
+ rho_coef(4)  =  1.d0
+ T_0 = 1.256637061435917E-006
+ eta   = 1.d-6
+ visco = 2.d-9
+ eta_num = 0.d-19
+ domm_file = "dc_W7A_unst_1Pa"
+/

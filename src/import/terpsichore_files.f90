@@ -25,6 +25,8 @@ module milca_terpsichore_files
         !> Wall factor, smoothing of the parallel current, kinetic energy, field periods
         !> per stability period, wall selection.
         real(dp) :: awall = 2, deltajp = 1e-5_dp
+        !> Parity of the displacement in the families n = 0 and nfp/2: 0 or 0.5.
+        real(dp) :: parfac = 0
         integer :: modelk = 2, nsta = 1, nowall = -1
         !> Eigenvalue shift omega^2 mu0 rho [T^2/m^2].
         real(dp) :: al0 = 0
@@ -51,6 +53,7 @@ contains
         read(unit, '(//,4i12,//,4i12,//,4i12,//,4i12,//,4i12)', iostat=status) &
             (skip(1:4), k = 1, 5); if (status /= 0) return
         read(unit, '(//,6e12.4,5x,i2)', iostat=status) x, deck%nowall; if (status /= 0) return
+        deck%parfac = x(2)
         read(unit, '(//,6e12.4,5x,i2)', iostat=status) x, skip(1); if (status /= 0) return
         deck%awall = x(1)
         read(unit, '(//,5e12.4)', iostat=status) x(1:5); if (status /= 0) return
@@ -100,7 +103,7 @@ contains
         write(unit, '(a)') 'C', &
             'C    PVAC        PARFAC      QONAX        QN         DSVAC       QVAC    NOWALL'
         ! The vacuum label must not reach the wall. WCT = -99 leaves the wall in place.
-        write(unit, '(6es12.4,5x,i2)') 1.6001_dp, 0.0_dp, 0.65_dp, 0.0_dp, &
+        write(unit, '(6es12.4,5x,i2)') 1.6001_dp, deck%parfac, 0.65_dp, 0.0_dp, &
             min(1.0_dp, max(deck%awall - 1, 0.01_dp)), 1.6001_dp, deck%nowall
         write(unit, '(/,a)') &
             'C    AWALL       EWALL       DWALL       GWALL       DRWAL       DZWAL   NPWALL'
