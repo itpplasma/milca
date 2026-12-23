@@ -4955,3 +4955,16 @@ set_property(SOURCE ${milca_strict_sources} ${milca_test_sources} APPEND PROPERT
 
 # Must follow the last add_executable: wraps test commands of all targets.
 include(cmake/milca_test_output_cap.cmake)
+
+# The time limits belong to the release build. Without optimisation and with
+# -fcheck=all the tests take about five times longer, twice that on a busy runner.
+if(CMAKE_BUILD_TYPE STREQUAL "Debug")
+    get_property(milca_all_tests DIRECTORY PROPERTY TESTS)
+    foreach(test IN LISTS milca_all_tests)
+        get_test_property(${test} TIMEOUT limit)
+        if(limit)
+            math(EXPR limit "10*${limit}")
+            set_tests_properties(${test} PROPERTIES TIMEOUT ${limit})
+        endif()
+    endforeach()
+endif()
