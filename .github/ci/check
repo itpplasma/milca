@@ -13,6 +13,8 @@ base=$(git merge-base HEAD origin/main 2>/dev/null || git rev-parse HEAD~1)
 if [ "$base" = "$candidate" ]; then
     base=$(git rev-parse HEAD~1)
 fi
+# milca_test_labels only labels the test it names, so a new call selects that test.
+git config fo.cmakeTestCommands milca_test_labels
 # fo test builds only what the selected tests need; a merge that affects no
 # test builds nothing.
 fo test --since "$base" -LE slow
