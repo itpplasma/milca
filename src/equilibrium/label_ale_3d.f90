@@ -316,23 +316,36 @@ contains
     end function node_coordinates
 
     subroutine label3d_solve_g(s, profiles, status)
-        !! g minimising W at fixed labels (W is quadratic and convex in g).
+        !! g minimising W at fixed labels.
         type(label3d_t), intent(inout) :: s
         procedure(clebsch_profiles) :: profiles
+        integer, intent(out) :: status
+        real(dp), allocatable :: g(:)
+        if (.not. allocated(s%g)) allocate (s%g(size(s%chi)), source=0.0_dp)
+        g = s%g
+        call eliminate_g(s, profiles, s%chi, s%x, g, status)
+        if (status == 0) s%g = g
+    end subroutine label3d_solve_g
+
+    subroutine eliminate_g(s, profiles, chi, x, g, status)
+        !! g minimising W at chi and X (W is quadratic and convex in g).
+        type(label3d_t), intent(in) :: s
+        procedure(clebsch_profiles) :: profiles
+        real(dp), intent(in) :: chi(:), x(:, :)
+        real(dp), intent(inout) :: g(:)
         integer, intent(out) :: status
         real(dp), allocatable :: grad(:), delta(:)
         type(csr_t) :: hessian
         real(dp) :: energy
         integer :: ntot, i
-        ntot = size(s%chi)
-        if (.not. allocated(s%g)) allocate (s%g(ntot), source=0.0_dp)
-        call clebsch_3d_system(s%derham, s%aquad, s%nt, profiles, s%x(:, 1), s%chi, s%g, energy, &
-                               grad, hessian, s%x, node_coordinates(s, s%x), s%frames)
+        ntot = size(chi)
+        call clebsch_3d_system(s%derham, s%aquad, s%nt, profiles, x(:, 1), chi, g, energy, &
+                               grad, hessian, x, node_coordinates(s, x), s%frames)
         call add_ridge(hessian, ntot, s%ridge)
         allocate (delta(2*ntot))
-        call eu_constrained_solve(hessian, -grad, [(i, i=1, ntot)], 0*s%chi, delta, status)
-        if (status == 0) s%g = s%g + delta(ntot + 1:)
-    end subroutine label3d_solve_g
+        call eu_constrained_solve(hessian, -grad, [(i, i=1, ntot)], 0*chi, delta, status)
+        if (status == 0) g = g + delta(ntot + 1:)
+    end subroutine eliminate_g
 
     real(dp) function label3d_energy(s, profiles) result(energy)
         type(label3d_t), intent(in) :: s
@@ -401,14 +414,16 @@ contains
     end subroutine residual
 
     subroutine label3d_newton(s, profiles, tolerance, max_steps, steps, status)
-        !! Newton on (chi, g, X_k, mu_k) with the cores following X_k. Status
-        !! 0 converged, 1 linear solve, 2 not converged.
+        !! Newton on (chi, g, X_k, mu_k) with the cores following X_k. The line
+        !! search runs on (chi, X_k, mu_k) with g solved for at every trial:
+        !! interpolating g along the step leaves its equation and cuts the
+        !! steps. Status 0 converged, 1 linear solve, 2 not converged.
         type(label3d_t), intent(inout) :: s
         procedure(clebsch_profiles) :: profiles
         real(dp), intent(in) :: tolerance
         integer, intent(in) :: max_steps
         integer, intent(out) :: steps, status
-        real(dp), allocatable :: r(:), rt(:), delta(:), dgdx(:, :)
+        real(dp), allocatable :: r(:), rt(:), delta(:), dgdx(:, :), g(:), chi(:), x(:, :), mu(:)
         type(csr_t) :: hessian, jac_t
         real(dp) :: alpha, r0, rn, dxmax
         integer :: it, k, st, n0, ntot, nf, nt
@@ -451,12 +466,18 @@ contains
             dxmax = maxval(abs(delta(nf + 1:nf + 2*nt)))
             alpha = min(1.0_dp, 0.25_dp*s%cell_size/max(dxmax, tiny(1.0_dp)))
             do k = 1, 10
-                call residual(s, profiles, s%chi + alpha*delta(1:ntot), &
-                              s%g + alpha*delta(ntot + 1:nf), &
-                              s%x + alpha*reshape(delta(nf + 1:nf + 2*nt), [2, nt]), &
-                              s%mu + alpha*delta(nf + 2*nt + 1:), rt)
+                chi = s%chi + alpha*delta(1:ntot)
+                g = s%g + alpha*delta(ntot + 1:nf)
+                x = s%x + alpha*reshape(delta(nf + 1:nf + 2*nt), [2, nt])
+                mu = s%mu + alpha*delta(nf + 2*nt + 1:)
+                call eliminate_g(s, profiles, chi, x, g, st)
+                if (st /= 0) then
+                    status = 1
+                    return
+                end if
+                call residual(s, profiles, chi, g, x, mu, rt)
                 if (norm2(rt) < (1 - alpha/4)*rn) exit
-                alpha = alpha/2
+                if (k < 10) alpha = alpha/2
             end do
             ! adapt the shift: full steps relax it, cut steps raise it
             if (s%use_levenberg) then
@@ -469,10 +490,7 @@ contains
             end if
             if (s%verbose) print '(a,es10.2,a,es10.2,a,es10.2,a,es10.2)', '      alpha', alpha, &
                 '  |dX|', dxmax, '  |dchi|', maxval(abs(delta(1:ntot))), '  trial |r|', norm2(rt)
-            s%chi = s%chi + alpha*delta(1:ntot)
-            s%g = s%g + alpha*delta(ntot + 1:nf)
-            s%x = s%x + alpha*reshape(delta(nf + 1:nf + 2*nt), [2, nt])
-            s%mu = s%mu + alpha*delta(nf + 2*nt + 1:)
+            s%chi = chi; s%g = g; s%x = x; s%mu = mu
             deallocate (delta)
             steps = steps + 1
         end do
