@@ -100,9 +100,14 @@ The other cases use the settings of the table above in the input file, with `bm`
 ## Local ballooning against COBRAVMEC
 
 ```bash
-uv run --no-project --python 3.12 --with netCDF4 python $B/cobra_compare.py \
-    $WOUT xcobravmec build/test_stellarator_benchmarks 0.1 0.5 0.9   # surfaces s
+build/milca_cobravmec from-milca $B/lhd_ballooning.nml run/in_cobra.lhd
+(cd run && xcobravmec in_cobra.lhd F && mv cobra_grate.lhd cobra.txt)
+(cd run && ../build/milca_cobravmec in_cobra.lhd F && paste cobra.txt cobra_grate.lhd)
 ```
+
+Both list s and the growth rate g = gamma sqrt(mu_0 rho) r_0/b_0 of every line, negative when
+stable, with r_0 the centre of the edge in R and b_0^2 = 2 mu_0 p(0)/`betaxis`. The table of
+results has the largest g |g| b_0^2/r_0^2 of the 16 lines.
 
 `xcobravmec` is the program of [STELLOPT](https://github.com/PrincetonUniversity/STELLOPT),
 MIT licence. The [results](../../docs/stability-benchmarks.md#local-ballooning-limit) used
