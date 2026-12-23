@@ -87,13 +87,16 @@ set_tests_properties(nested_flux_study PROPERTIES TIMEOUT 3600 PROCESSORS 16
 # Mode families of 3D equilibria and VMEC wout input (docs/stability-flux-coordinates.md,
 # stage S3).
 add_library(milca_ideal_vmec src/import/ideal_flux_vmec.f90 src/mhd/flux_sfl.f90
-    src/import/terpsichore_files.f90 src/import/stability_driver.f90)
+    src/import/terpsichore_files.f90 src/import/cobravmec_files.f90
+    src/import/stability_driver.f90)
 target_link_libraries(milca_ideal_vmec PUBLIC milca_mhd milca_importers)
 # Shear-Alfven eigenmodes of the full ideal-MHD operator (docs/alfven.md).
 add_executable(mhd_stability app/mhd_stability.f90)
 target_link_libraries(mhd_stability PRIVATE milca_ideal_vmec)
 add_executable(milca_terpsichore app/milca_terpsichore.f90)
 target_link_libraries(milca_terpsichore PRIVATE milca_ideal_vmec)
+add_executable(milca_cobravmec app/milca_cobravmec.f90)
+target_link_libraries(milca_cobravmec PRIVATE milca_ideal_vmec)
 add_executable(ideal_alfven_vmec app/ideal_alfven_vmec.f90)
 target_link_libraries(ideal_alfven_vmec PRIVATE milca_ideal_vmec)
 # Alfven and slow continua of the same operator (docs/alfven.md).
@@ -188,7 +191,7 @@ deck fort.18 && $<TARGET_FILE:milca_terpsichore> < deck" WORKING_DIRECTORY ${lhd
             ENVIRONMENT "OMP_NUM_THREADS=8;OPENBLAS_NUM_THREADS=1")
         # Local ballooning limit -gamma^2 of COBRAVMEC (STELLOPT 7db5c70d) on
         # the same equilibrium, 10 helical wells, zeta0 = 0, 16 field lines
-        # (benchmarks/stellarator-stability/cobra_compare.py): surface, turns, value.
+        # (benchmarks/stellarator-stability/README.md): surface, turns, value.
         foreach(line "0.244897959 1.9087 6.2222e-2" "0.5 1.5945 4.5303e-2"
                 "0.897959184 0.9506 2.0705e-1")
             separate_arguments(line)
@@ -204,6 +207,19 @@ deck fort.18 && $<TARGET_FILE:milca_terpsichore> < deck" WORKING_DIRECTORY ${lhd
                 FIXTURES_REQUIRED lhd_wout TIMEOUT 300 PROCESSORS 4
                 LABELS "mhd;stability;slow" ENVIRONMENT "OMP_NUM_THREADS=4")
         endforeach()
+        # The files of COBRAVMEC, which gives -2.6043e-1 on the line alpha = 90 degrees.
+        file(WRITE ${CMAKE_BINARY_DIR}/ballooning_lhd.nml "&stability
+  equilibrium = '${lhd_dir}/wout_lhd_II_3.86.nc', mass_density = 3.34e-7
+  problem = 'ballooning', surfaces = 0.5, wells = 10, nalpha = 4, nzeta0 = 1
+/
+")
+        add_test(NAME cobravmec_files_lhd COMMAND sh -c
+            "$<TARGET_FILE:milca_cobravmec> from-milca ${CMAKE_BINARY_DIR}/ballooning_lhd.nml \
+in_cobra.lhd && $<TARGET_FILE:milca_cobravmec> in_cobra.lhd" WORKING_DIRECTORY ${lhd_dir})
+        set_tests_properties(cobravmec_files_lhd PROPERTIES
+            PASS_REGULAR_EXPRESSION "alpha +90.000, zeta_k +0.000[ \n]+50 +0.5000 -2.6[01][0-9]+E-01"
+            FIXTURES_REQUIRED lhd_wout TIMEOUT 300 PROCESSORS 4
+            LABELS "mhd;stability;slow" ENVIRONMENT "OMP_NUM_THREADS=4")
         # Boozer chart against booz_xform and GVEC, each when its Python
         # package imports.
         add_test(NAME stellarator_lhd_boozer_table COMMAND test_stellarator_benchmarks
@@ -234,6 +250,10 @@ add_test(NAME terpsichore_files_deck COMMAND test_terpsichore_files deck
 add_test(NAME terpsichore_files_lambda COMMAND test_terpsichore_files lambda)
 set_tests_properties(terpsichore_files_deck terpsichore_files_lambda PROPERTIES
     TIMEOUT 60 LABELS "mhd;stability;fast")
+add_executable(test_cobravmec_files test/test_cobravmec_files.f90)
+target_link_libraries(test_cobravmec_files PRIVATE milca_mhd milca_ideal_vmec)
+add_test(NAME cobravmec_files COMMAND test_cobravmec_files)
+set_tests_properties(cobravmec_files PROPERTIES TIMEOUT 60 LABELS "mhd;stability;fast")
 add_executable(test_ideal_flux_tokamak test/test_ideal_flux_tokamak.f90)
 target_link_libraries(test_ideal_flux_tokamak PRIVATE milca_mhd milca_ideal_vmec)
 foreach(case field invariance mercier aligned)

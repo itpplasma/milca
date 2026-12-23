@@ -537,7 +537,8 @@ Listed is mu_0 rho gamma^2 (S3.31) in T^2/m^2, positive when unstable:
   ranges from 1.04e-2 to 1.56e-2 between 101 and 601 VMEC++ surfaces and 10 to 14
   poloidal harmonics. The codes agree within 3 % on each file.
 
-`benchmarks/stellarator-stability/cobra_compare.py` runs the comparison.
+[`milca_cobravmec`](../benchmarks/stellarator-stability/README.md#local-ballooning-against-cobravmec)
+runs the comparison.
 
 ## Quasi-axisymmetric resistive modes
 

@@ -157,6 +157,21 @@ milca_terpsichore from-milca INPUT DECK fort.18     # files for tpr_ap.x
   Only walls with NOWALL = -1 are read.
 - `equilibrium` in an input file may be a `fort.18` file as well.
 
+## COBRAVMEC files
+
+`milca_cobravmec` runs a COBRAVMEC case in place of `xcobravmec`. It reads `in_cobra.EXT` and
+`wout_EXT.nc` and writes the growth rates to `cobra_grate.EXT`:
+
+```sh
+milca_cobravmec in_cobra.EXT          # or in_cobra.EXT F without screen output
+milca_cobravmec to-milca in_cobra.EXT INPUT
+milca_cobravmec from-milca INPUT in_cobra.EXT
+```
+
+`from-milca` also writes `wout_EXT.nc`. It adds the entries that `xcobravmec` needs and
+files of VMEC++ lack. Lines given in tokamak labels (`l_tokamak_input = T`) and other than the most
+unstable mode (`kth` > 1) are not available.
+
 ## Choice of harmonics
 
 - Modes with n and n plus multiples of the number of field periods \(N_P\) are coupled and form a
@@ -204,6 +219,7 @@ Repeat a run with each of these changed. The growth rate should stay the same.
 | `growth`, `nmodes` | | resistive: rate in 1/s to search next to, number of modes |
 | `surfaces` | | ballooning: normalised toroidal flux of each surface |
 | `nalpha`, `nzeta0`, `turns`, `points` | 16, 8, 10, 1000 | ballooning: field lines, wave-vector angles, toroidal turns and elements of a line |
+| `wells` | 0 | ballooning: length of a line in helical wells to each side, replaces `turns` |
 | `bm`, `bk`, `bnt`, `bnz` | 24, 8, 96, 64 | Boozer coordinates: harmonics and points |
 | `ntheta`, `nzeta` | 64, 24 | integration points |
 | `r0` | axis | reference radius \(R_0\) in m |

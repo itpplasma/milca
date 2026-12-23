@@ -60,9 +60,11 @@ module milca_stability_driver
     integer :: rows(3, 24) = 0
     ! Local ballooning: surfaces in s (0 ends the list), field lines per 2 pi,
     ! zeta0 per field period, toroidal turns (half length over pi) and coarse
-    ! elements of a line, toroidal mode numbers with eta > 0 (0 ends the list).
+    ! elements of a line or, with wells > 0, half length pi (wells - 1/2)/(nfp |iota|) of
+    ! about that many helical wells to a side, toroidal mode numbers with eta > 0
+    ! (0 ends the list).
     real(dp) :: surfaces(64) = 0
-    integer :: nalpha = 16, nzeta0 = 8, points = 1000
+    integer :: nalpha = 16, nzeta0 = 8, points = 1000, wells = 0
     real(dp) :: turns = 10
     integer :: ntor(32) = 0
     ! Free plasma edge on nvt x nvz points per period, with vacuum to infinity or, for
@@ -133,15 +135,18 @@ contains
         type(ballooning_t) :: r
         type(flux_point_t) :: pt
         real(dp), parameter :: pi = acos(-1.0_dp)
-        real(dp) :: gamma, error, best(3)
+        real(dp) :: gamma, error, best(3), half
         integer :: k, i, j, ok
         call load(path, eq)
         call select_chart(eq, ch)
         print '(a,2es16.8)', 'ballooning: B0, r0', eq%b0, r0
         do k = 1, size(surfaces)
             if (surfaces(k) <= 0) exit
+            call ch%evaluate(sqrt(surfaces(k)), 0.0_dp, 0.0_dp, pt)
+            half = turns*pi
+            if (wells > 0) half = pi*(wells - 0.5_dp)/(eq%state%nfp*abs(pt%iota))
             call surface_ballooning(ch, sqrt(surfaces(k)), eq%state%nfp, nalpha, nzeta0, &
-                turns*pi, points, 1.0_dp, r, ok)
+                half, points, 1.0_dp, r, ok)
             if (ok /= 0) error stop 'surface_ballooning'
             print '(a,f7.4,2es16.8,es10.2,2f9.4)', 'ballooning: s, gamma^2, balance, '// &
                 'error, alpha, zeta0', surfaces(k), r%gamma2*r0**2, r%balance*r0**2, &
@@ -160,14 +165,13 @@ contains
             end if
             if (.not. eta > 0) cycle
             ! Growth rate at the toroidal mode numbers ntor on the same lines.
-            call ch%evaluate(sqrt(surfaces(k)), 0.0_dp, 0.0_dp, pt)
             do i = 1, size(ntor)
                 if (ntor(i) <= 0) exit
                 best = 0
                 do j = 0, nalpha*nzeta0 - 1
                     call resistive_ballooning(ch, sqrt(surfaces(k)), &
                         2*pi*mod(j, nalpha)/nalpha, &
-                        2*pi*(j/nalpha)/(eq%state%nfp*nzeta0), turns*pi, points, 1.0_dp, &
+                        2*pi*(j/nalpha)/(eq%state%nfp*nzeta0), half, points, 1.0_dp, &
                         ntor(i)/pt%iota, eta*r0/pt%conductivity, viscosity*r0, gamma, error, ok)
                     if (ok /= 0) error stop 'resistive_ballooning'
                     if (gamma > best(1)) best = [gamma*r0, error*r0, real(j, dp)]
@@ -401,7 +405,7 @@ contains
             ksides, mstep, mpad, mabs, cells, core, pack, pack_iota, pack_w, axis, &
             ntheta, nzeta, chart, aligned, conjugates, bns, bm, bk, bnt, bnz, gam, delta, &
             target, growth, nmodes, density, conductivity, viscosity, r0, free, wall, nvt, &
-            nvz, surfaces, nalpha, nzeta0, points, turns, ntor
+            nvz, surfaces, nalpha, nzeta0, points, turns, wells, ntor
         call program_defaults()
         equilibrium = ''
         open(newunit=unit, file=path, status='old', action='read', iostat=ios)
