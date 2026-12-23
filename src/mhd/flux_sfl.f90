@@ -229,16 +229,17 @@ contains
         type(flux_point_t), intent(out) :: point
         type(flux_point_t) :: e
         real(dp), dimension(2*self%nm) :: v, d1, d2, g0n, g1n, g2n, g0i, g1i, g2i
-        real(dp) :: th, ze, nj(10), ij(10), pj(9), s
+        real(dp) :: c(self%nm), sn(self%nm), th, ze, nj(10), ij(10), pj(9), s
         s = rho**2
         call radial_spline(self%sgrid, self%hn, self%mn, s, v, d1, d2)
         call radial_jets(self, rho, v, d1, d2, g0n, g1n, g2n)
         call radial_spline(self%sgrid, self%hi, self%mi, s, v, d1, d2)
         call radial_jets(self, rho, v, d1, d2, g0i, g1i, g2i)
-        call newton(self, rho, theta, zeta, g0n, g1n, g2n, g0i, g1i, g2i, th, ze)
+        call newton(self, rho, theta, zeta, g0n, g0i, th, ze)
         call self%source%evaluate(rho, th, ze, e)
-        nj = fourier_jet(self, g0n, g1n, g2n, th, ze)
-        ij = fourier_jet(self, g0i, g1i, g2i, th, ze)
+        call phases(self, th, ze, c, sn)
+        nj = fourier_jet(self, g0n, g1n, g2n, c, sn)
+        ij = fourier_jet(self, g0i, g1i, g2i, c, sn)
         ! Jet order (f, f_r, f_t, f_z, f_rr, f_rt, f_rz, f_tt, f_tz, f_zz);
         ! the leaf takes first derivatives, then f_11, f_12, f_22, f_13, f_23,
         ! f_33.
@@ -272,27 +273,27 @@ contains
         call radial_jets(self, rho, v, d1, d2, g0n, g1n, g2n)
         call radial_spline(self%sgrid, self%hi, self%mi, rho**2, v, d1, d2)
         call radial_jets(self, rho, v, d1, d2, g0i, g1i, g2i)
-        call newton(self, rho, theta, zeta, g0n, g1n, g2n, g0i, g1i, g2i, th, ze)
+        call newton(self, rho, theta, zeta, g0n, g0i, th, ze)
     end subroutine sfl_flux_angles
 
-    subroutine newton(self, rho, theta, zeta, g0n, g1n, g2n, g0i, g1i, g2i, th, ze)
+    subroutine newton(self, rho, theta, zeta, g0n, g0i, th, ze)
         ! theta + lambda + iota nu = theta', zeta + nu = zeta' for (theta, zeta).
         class(sfl_flux_t), intent(in) :: self
-        real(dp), intent(in) :: rho, theta, zeta, g0n(:), g1n(:), g2n(:), g0i(:), &
-            g1i(:), g2i(:)
+        real(dp), intent(in) :: rho, theta, zeta, g0n(:), g0i(:)
         real(dp), intent(out) :: th, ze
         type(flux_point_t) :: e
-        real(dp) :: nj(10), ij(10), r1, r2, a11, a12, a21, a22, det, dth, dze
+        real(dp) :: c(self%nm), sn(self%nm), nj(3), ij(3), r1, r2, a11, a12, a21, a22, det, dth, dze
         integer :: it
         th = theta; ze = zeta
         do it = 1, 50
             call self%source%evaluate(rho, th, ze, e)
-            nj = fourier_jet(self, g0n, g1n, g2n, th, ze)
-            ij = fourier_jet(self, g0i, g1i, g2i, th, ze)
+            call phases(self, th, ze, c, sn)
+            nj = fourier_angles(self, g0n, c, sn)
+            ij = fourier_angles(self, g0i, c, sn)
             r1 = th + e%lam0(1) + ij(1) - theta
             r2 = ze + nj(1) - zeta
-            a11 = 1 + e%lam(1) + ij(3); a12 = e%lam(2) + ij(4)
-            a21 = nj(3); a22 = 1 + nj(4)
+            a11 = 1 + e%lam(1) + ij(2); a12 = e%lam(2) + ij(3)
+            a21 = nj(2); a22 = 1 + nj(3)
             det = a11*a22 - a12*a21
             dth = (a22*r1 - a12*r2)/det
             dze = (a11*r2 - a21*r1)/det
@@ -315,23 +316,65 @@ contains
         g2 = 4*rho*p1*d1 + pm*(4*s*d2 + 2*d1)
     end subroutine radial_jets
 
-    pure function fourier_jet(self, g0, g1, g2, th, ze) result(j)
+    pure subroutine phases(self, th, ze, c, sn)
+        ! cos and sin of m th + n ze for every harmonic, from powers of
+        ! exp(i th) and exp(i ze).
+        class(sfl_flux_t), intent(in) :: self
+        real(dp), intent(in) :: th, ze
+        real(dp), intent(out) :: c(:), sn(:)
+        complex(dp) :: et(0:maxval(abs(self%m))), ez(0:maxval(abs(self%n))), e
+        integer :: k
+        et(0) = 1; ez(0) = 1
+        do k = 1, ubound(et, 1)
+            et(k) = et(k - 1)*cmplx(cos(th), sin(th), dp)
+        end do
+        do k = 1, ubound(ez, 1)
+            ez(k) = ez(k - 1)*cmplx(cos(ze), sin(ze), dp)
+        end do
+        do k = 1, self%nm
+            e = merge(et(abs(self%m(k))), conjg(et(abs(self%m(k)))), self%m(k) >= 0) &
+                *merge(ez(abs(self%n(k))), conjg(ez(abs(self%n(k)))), self%n(k) >= 0)
+            c(k) = real(e); sn(k) = aimag(e)
+        end do
+    end subroutine phases
+
+    pure function fourier_angles(self, g0, c, sn) result(j)
+        ! (f, f_t, f_z) of the series with radial coefficients g0.
+        class(sfl_flux_t), intent(in) :: self
+        real(dp), intent(in) :: g0(:), c(:), sn(:)
+        real(dp) :: j(3), u
+        integer :: h, k
+        k = self%nm
+        j = 0
+        do h = 1, k
+            u = g0(k + h)*c(h) - g0(h)*sn(h)
+            j(1) = j(1) + g0(h)*c(h) + g0(k + h)*sn(h)
+            j(2) = j(2) + self%m(h)*u
+            j(3) = j(3) + self%n(h)*u
+        end do
+    end function fourier_angles
+
+    pure function fourier_jet(self, g0, g1, g2, c, sn) result(j)
         ! Jet (f, f_r, f_t, f_z, f_rr, f_rt, f_rz, f_tt, f_tz, f_zz) of the
         ! series with radial coefficient jets g0, g1, g2.
         class(sfl_flux_t), intent(in) :: self
-        real(dp), intent(in) :: g0(:), g1(:), g2(:), th, ze
-        real(dp) :: j(10)
-        real(dp), dimension(self%nm) :: c, sn, m, n, a0, a1, a2, b0, b1, b2, t0, &
-            t1, t2, u0, u1
-        integer :: k
+        real(dp), intent(in) :: g0(:), g1(:), g2(:), c(:), sn(:)
+        real(dp) :: j(10), m, n, t, u
+        integer :: h, k
         k = self%nm
-        m = self%m; n = self%n
-        c = cos(m*th + n*ze); sn = sin(m*th + n*ze)
-        a0 = g0(1:k); a1 = g1(1:k); a2 = g2(1:k)
-        b0 = g0(k + 1:); b1 = g1(k + 1:); b2 = g2(k + 1:)
-        t0 = a0*c + b0*sn; t1 = a1*c + b1*sn; t2 = a2*c + b2*sn
-        u0 = b0*c - a0*sn; u1 = b1*c - a1*sn
-        j = [sum(t0), sum(t1), sum(m*u0), sum(n*u0), sum(t2), sum(m*u1), &
-            sum(n*u1), -sum(m*m*t0), -sum(m*n*t0), -sum(n*n*t0)]
+        j = 0
+        j([1, 3, 4]) = fourier_angles(self, g0, c, sn)
+        do h = 1, k
+            m = self%m(h); n = self%n(h)
+            t = g0(h)*c(h) + g0(k + h)*sn(h)
+            u = g1(k + h)*c(h) - g1(h)*sn(h)
+            j(2) = j(2) + g1(h)*c(h) + g1(k + h)*sn(h)
+            j(5) = j(5) + g2(h)*c(h) + g2(k + h)*sn(h)
+            j(6) = j(6) + m*u
+            j(7) = j(7) + n*u
+            j(8) = j(8) - m*m*t
+            j(9) = j(9) - m*n*t
+            j(10) = j(10) - n*n*t
+        end do
     end function fourier_jet
 end module milca_flux_sfl
