@@ -16,7 +16,7 @@ brackets are the [sources](stability.md#sources), (S3.n) are equations of the so
 | [rotating ellipse, tearing](#tearing-mode-of-a-rotating-ellipse) | CASTOR3D | within 2.4 % with an ideal wall, 3.8 % without a wall |
 | [quasi-helical](#quasi-helical-interchange-4-4) | CASTOR3D | within 6 % |
 | [Hessian of the map energy](#hessian-of-the-map-energy) | own second route | torus 1.3e-6, precise QA energies converge to each other |
-| [external kink, resistive wall](#external-kink-with-a-resistive-wall) | analytic dispersion relation, M3D-C1 | within 0.6 % of the relation for wall times of 1 to 1e4 Alfven times, cylinder within 2.6 % of M3D-C1 at 10 and 1e2, tokamak 2 % at 10 and 10 to 14 % at 1e2 (open) |
+| [external kink, resistive wall](#external-kink-with-a-resistive-wall) | analytic dispersion relation, M3D-C1 | within 0.6 % of the relation for wall times of 1 to 1e4 Alfven times, cylinder within 2.6 % of M3D-C1 at 10 and 1e2, tokamak within 3 % up to 10 and 9.5 % at 1e2 (open) |
 | [local ballooning](#local-ballooning-limit) | COBRAVMEC | within 0.7 % on LHD, W7-X, W7-A and precise QA |
 | [precise QA, resistive](#quasi-axisymmetric-resistive-modes) | M3D-C1 | within 4 % at two viscosities, extrapolated in the time step with 2 % uncertainty |
 
@@ -567,15 +567,19 @@ M3D-C1 a wall of 1 cm, resistivity 1e-7 to 1e-6 and viscosity 1e-6. Growth rates
 
 | tau_w/tau_A | MILCA | M3D-C1 | difference |
 |---|---|---|---|
-| no wall | 7.32 | 6.98 to 7.11 | -4.7 to -2.8 % |
-| 1 | 6.65 | 6.40 | -3.8 % |
+| no wall | 7.32 | 7.11 | -2.8 % |
+| 1 | 6.65 | 6.52 | -2.0 % |
 | 10 | 4.13 | 4.04 | -2.2 % |
-| 1e2 | 0.948 | 0.819 to 0.857 | -14 to -10 % |
+| 1e2 | 0.948 | 0.858 | -9.5 % |
 
-- **Open:** the tolerance of 3 % is missed at 1 and 1e2. At 1e3 M3D-C1 did not reach a growing mode, MILCA gives 0.101.
-- The gap is already there without a wall. Moving the density step of M3D-C1 from 3 cm beyond the edge onto
-  the edge and narrowing it from 2 cm to 5 mm raises its rate from 6.98 to 7.11. The rest is not explained.
-- At 1e2 the rate depends on where the resistivity of M3D-C1 rises beyond the edge, which gives the range.
+- **Open:** the tolerance of 3 % is missed at 1e2. At 1e3 M3D-C1 did not reach a growing mode, MILCA gives 0.101.
+- M3D-C1 needs a plasma of finite density and pressure outside the edge, which MILCA replaces by vacuum. Both lower
+  its rate. The first two rows have the density step on the edge with a half width of 0.005 in normalized flux, the
+  last two at 1.03 with 0.02.
+- No wall: 7.13, 7.11 and 7.08 at an outside pressure of 5e-5, 1e-4 and 2e-4 B^2/mu_0 at 1 T, 7.11 and 7.02 at an
+  outside density of 0.01 and 0.02 of the axis, 6.98 with the wide step at 1.03. Linear extrapolation to
+  vacuum gives 7.23, 1.2 % below MILCA.
+- At 1e2 with the step on the edge: 0.811 and 0.737 at outside pressures of 5e-4 and 1e-3.
 - MILCA gives 7.32 with 32 and 48 radial cells. A geqdsk file of 1025 points leaves the rate of M3D-C1 at 6.98.
 
 **Stellarators.** Wall at b times the edge, growth rates between the limits without a wall and with an ideal
@@ -719,7 +723,7 @@ kinetic energy is constant.
 | eta | nu | M3D-C1, time step 4 | 2 | 1 | 0.5 | extrapolated to 0 | MILCA |
 |---|---|---|---|---|---|---|---|
 | 1e-4 | 1e-3 | 0.0083 | 0.0092 | 0.00945 | | 0.0096 | 0.00996 |
-| 1e-4 | 3e-4 | | 0.0236 | 0.0271 | 0.0292 | 0.0317 | 0.0324 |
+| 1e-4 | 3e-4 | | 0.0238 | 0.0271 | 0.0292 | 0.0317 | 0.0324 |
 
 - The extrapolation is the quadratic through the three time steps. The line through the last two gives 0.0097 and
   0.0314, so its uncertainty is about 1 %. In the second row MILCA is 2 to 3 % above both. The split time advance lowers the rate at a
