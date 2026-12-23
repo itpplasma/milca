@@ -94,6 +94,15 @@ target_link_libraries(milca_ideal_vmec PUBLIC milca_mhd milca_importers)
 # Shear-Alfven eigenmodes of the full ideal-MHD operator (docs/alfven.md).
 add_executable(mhd_stability app/mhd_stability.f90)
 target_link_libraries(mhd_stability PRIVATE milca_ideal_vmec)
+# Second route to the ideal spectrum from the map energy (docs/stability.md, M5).
+add_executable(test_map_spectrum test/test_map_spectrum.f90)
+target_link_libraries(test_map_spectrum PRIVATE milca milca_importers milca_ideal_vmec)
+foreach(case torus qa)
+    add_test(NAME map_spectrum_${case} COMMAND test_map_spectrum ${case})
+    set_tests_properties(map_spectrum_${case} PROPERTIES TIMEOUT 120
+        ENVIRONMENT "OMP_NUM_THREADS=2;OPENBLAS_NUM_THREADS=1")
+    milca_test_labels(map_spectrum_${case} fast CLASSES mhd TARGETS test_map_spectrum)
+endforeach()
 add_executable(milca_terpsichore app/milca_terpsichore.f90)
 target_link_libraries(milca_terpsichore PRIVATE milca_ideal_vmec)
 add_executable(milca_cobravmec app/milca_cobravmec.f90)
