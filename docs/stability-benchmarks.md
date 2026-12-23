@@ -9,8 +9,8 @@ brackets are the [sources](stability.md#sources), (S3.n) are equations of the so
 |---|---|---|
 | [cylinders and tori](#reproduced-benchmarks) | theory, ERATO, MARS, TERPSICHORE | reproduced, exceptions listed |
 | [LHD](#lhd-fixed-boundary-benchmark-n--2-family) | TERPSICHORE | within 2.5 % |
-| [W7-X variant](#w7-x-low-iota-high-mirror-variant-n--2-family) | TERPSICHORE, CAS3D | 1 % at 1 % beta, not converged in the core radius |
-| [precise QA, ideal](#precise-quasi-axisymmetry) | TERPSICHORE | 0.1 % (n odd), 7 % (n even, reaches the axis) |
+| [W7-X variant](#w7-x-low-iota-high-mirror-variant-n--2-family) | TERPSICHORE, CAS3D | 7 % with 39 harmonics, 19 % with 89 |
+| [precise QA, ideal](#precise-quasi-axisymmetry) | TERPSICHORE | 0.1 % (n odd), 5 % (n even, reaches the axis) |
 | [precise QA, free edge](#free-edge-of-the-precise-quasi-axisymmetric-stellarator) | TERPSICHORE | no wall 2.2 % with \|n\| <= 9, gap closes with the table. Ideal wall at 1.1: 0.4 % |
 | [W7-A](#w7-a-tearing-and-ballooning-modes) | CASTOR3D, NIMSTELL, JOREK | tearing 0.5 %, ballooning 1 % of NIMSTELL |
 | [quasi-helical](#quasi-helical-interchange-4-4) | CASTOR3D | within 6 % |
@@ -276,26 +276,26 @@ axis, a minimum of 0.669 near s = 0.1 and 0.827 at the edge ([43]: about 2/3 to
 
 **Result.** The lowest mode of both codes is (3, -2), centred near s = 0.17. It
 reaches the axis, so MILCA's rigid core (displacement zero for s < s_c)
-stabilises it. The value is not converged in s_c:
+stabilises it. The value converges as s_c goes to zero:
 
 | | s_c | Lambda |
 |---|---|---|
 | MILCA | 0.05 | -2.65e-4 |
-| MILCA | 0.03 | -5.03e-4 |
-| MILCA | 0.02 | -6.66e-4 |
-| MILCA | 0.01 | -7.99e-4 |
+| MILCA | 0.03 | -5.04e-4 |
+| MILCA | 0.02 | -6.68e-4 |
+| MILCA | 0.01 | -7.97e-4 |
+| MILCA | 0.003 | -8.43e-4 |
+| MILCA | 0.001 | -8.47e-4 |
 | TERPSICHORE | none | -7.94e-4 |
 
-- MILCA counts 3, 4, 4 and 21 eigenvalues below -1e-5 for s_c = 0.05 to 0.01.
-  Only the lowest one is compared.
-- Below s_c = 0.01 MILCA finds spurious modes from the near-axis current of the
-  VMEC state (Lambda = -3.5e-3 at s_c = 0.003, -0.15 at 0.001).
+- MILCA counts 4 eigenvalues below -1e-5 for every s_c from 0.03 to 0.001. Only the
+  lowest one is compared. At s_c = 0.001 it is the same with 48 cells.
 - With s_c = 0.03 the value is -5.028e-4 with 24, 48 and 96 cells. It is
   -4.36e-4 when the Boozer transform keeps |n| <= 6 periods and unchanged
   between 10 and 14.
 - With 89 harmonics ((m, -2), (m, -7), (m, -12) to m = 20, (m, 3) to 14, (m, 8)
-  to 10) Lambda is -8.48e-4 (s_c = 0.03) and -9.92e-4 (s_c = 0.01) in MILCA and
-  -1.05e-3 in TERPSICHORE.
+  to 10) Lambda is -1.25e-3 (s_c = 0.001) in MILCA and -1.05e-3 in TERPSICHORE. This
+  difference of 19 % is open.
 - The densities as unknowns give no eigenvalue below -1e-6.
 - [43], Sec. III B, reports lambda_0 = -5.3365e-4 with (3, -2) from CAS3D2MN
   (incompressible, density 1, 139 harmonics, 48 surfaces). Mode and order of
@@ -315,7 +315,8 @@ families: n odd and n even, m <= 14, |n| <= 5, gamma = 0.
 | 0 | odd, even | no eigenvalue below -1e-6 | none | |
 | 1 | odd | -7.091e-3 | -7.096e-3 | (12, -5) |
 | 1 | even, s_c = 0.03 | -2.44e-3 | | (5, -2) |
-| 1 | even, s_c = 0.01 | -2.65e-3 | -2.85e-3 (no core) | (5, -2) |
+| 1 | even, s_c = 0.01 | -2.65e-3 | | (5, -2) |
+| 1 | even, s_c = 0.001 | -2.72e-3 | -2.85e-3 (no core) | (5, -2) |
 
 With gamma = 5/3, n even and s_c = 0.01 the lowest eigenvalue is -8.064e-4 for
 |n| <= 4 with m <= 14, 20 and 26, mode (5, -2), and -7.452e-3 for |n| <= 8 with
@@ -329,8 +330,8 @@ surfaces), because the unsmoothed resonant parallel current is singular at the
 rational surfaces inside the plasma. MILCA counts more than 1000 eigenvalues
 below -1e-6.
 
-On 99 surfaces the vacuum field has 60 spurious eigenvalues below -1e-6 in the
-odd family (lowest -3.1e-4). They are gone on 301.
+On 99 surfaces the vacuum field with (m, -3), m = 4 to 11, (m, -5), m = 8 to 14,
+s_c = 0.01 and 16 cells has no eigenvalue below -1e-6.
 
 ## Free edge of the precise quasi-axisymmetric stellarator
 
@@ -514,6 +515,8 @@ planes per field period of cubic elements.
   planes or a harmonic of M3D-C1 that still mixes several modes. Runs with 16 planes are in
   progress, so this case does not verify MILCA for n >= 6.
 - A mesh with four times the triangles changes the M3D-C1 rates by less than 7 %.
+- The MILCA rates were computed with J = curl B/mu0 and not yet repeated with the
+  [current of force balance](stability-flux-coordinates.md#flux-coordinate-oracle).
 - MILCA has 32 cells, s_c = 0.003 and |n| <= 10. The runs return the modes nearest to
   one growth rate, so n = 2 comes from |n| <= 8 (first row: 6) and n = 6 of the last row
   from |n| <= 8.

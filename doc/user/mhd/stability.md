@@ -188,11 +188,10 @@ Defaults: `gam` 5/3, `core` 0.03, `cells` 48, `delta` 1e-4, `growth` 0.01, `nmod
 - **Edge.** A fixed edge hides modes that move the plasma surface. For a verdict on
   a device use `free=T`. For the precise QA stellarator at 1 % beta this doubles
   \(|\Lambda|\).
-- **Equilibrium.** Use at least 301 VMEC surfaces for results. With 99 the vacuum
-  field of a quasi-axisymmetric stellarator shows spurious unstable modes.
-- **Core.** Vary `core`. Modes that reach the axis are stabilised by it, and below
-  0.01 the ideal problem picks up spurious modes from the current that VMEC
-  states carry near the axis.
+- **Equilibrium.** Use at least 301 VMEC surfaces for results.
+- **Core.** Vary `core`. Modes that reach the axis are stabilised by it. At 0.001 the
+  lowest ideal eigenvalue is 0.5 % (W7-X variant) and 2.5 % (precise QA, even n) below
+  that at 0.003 and 0.01.
 - **Range of n.** Pressure-driven modes often grow faster at shorter wavelength.
   Compare codes on the same Fourier set or follow one mode with `target`.
 - **Resistive layer.** Pack at least ten cells into the layer. Its width scales as
@@ -231,11 +230,11 @@ TERPSICHORE on the same equilibrium and Fourier set:
 | LHD, 4.72 % | 3, 2 | -2.441e-3 | -2.432e-3 |
 | LHD, 5.55 % | 3, 2 | -2.204e-3 | -2.161e-3 |
 | precise QA, 1 % beta, odd n | 12, -5 | -7.091e-3 | -7.096e-3 |
-| precise QA, 1 % beta, even n | 5, -2 | -2.65e-3 | -2.85e-3 |
-| W7-X high-mirror, 1 % beta | 3, -2 | -7.99e-4 | -7.94e-4 |
+| precise QA, 1 % beta, even n | 5, -2 | -2.72e-3 | -2.85e-3 |
+| W7-X high-mirror, 1 % beta | 3, -2 | -8.47e-4 | -7.94e-4 |
 
-The last two modes reach the axis, and their MILCA values are not converged in
-`core`. LHD without pressure and the QA vacuum field are stable in both codes.
+The last two modes reach the axis, and their MILCA values are for `core=0.001`.
+LHD without pressure and the QA vacuum field are stable in both codes.
 Cases, resolution studies and published values:
 [specification](https://github.com/itpplasma/milca/blob/main/docs/stability-benchmarks.md#lhd-fixed-boundary-benchmark-n--2-family),
 [inputs](https://github.com/itpplasma/milca/tree/main/benchmarks/stellarator-stability),

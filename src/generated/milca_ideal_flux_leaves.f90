@@ -378,124 +378,146 @@ pure elemental subroutine flux_form_matrix(b1, b2, b3, g11, g21, g31, g12, g22, 
         c0110, c0210, c0310, c0410, c0510, c0610, c0710, c0810, c0910, c1010, c1110, c1210, c0111, c0211, &
         c0311, c0411, c0511, c0611, c0711, c0811, c0911, c1011, c1111, c1211, c0112, c0212, c0312, c0412, &
         c0512, c0612, c0712, c0812, c0912, c1012, c1112, c1212
-    real(dp) :: inv_mu, g22_p_g33, neg_g12, g21_m_g12, neg_g31, g13_m_g31, g11_p_g33, neg_g23, &
-        g32_m_g23, inv_mu_total, g11_p_g22, inv_mu_total_2, half_q1, total, half_g21_m_g12_m_g21, prod, &
-        neg_g31_m_half_g13_m_g31, neg_prod, b2_inv_mu_g22_p_g33, neg_b1_inv_mu_g22_p_g33, total_2, &
-        neg_prod_2, b3_inv_mu_g22_p_g33, prod_2, total_3, inv_mu_total_3, neg_b2_inv_mu_g11_p_g33, half_q2, &
-        total_4, b1_inv_mu_g11_p_g33, half_g32_m_g23_m_g32, prod_3, neg_g12_m_half_g21_m_g12, neg_prod_3, &
-        total_5, prod_4, neg_prod_4, b3_inv_mu_g11_p_g33, total_6, neg_b3_inv_mu_g11_p_g22, half_q3, &
-        total_7, neg_g23_m_half_g32_m_g23, neg_prod_5, b1_inv_mu_g11_p_g22, half_g13_m_g31_m_g13, prod_5, &
-        total_8, b2_inv_mu_g11_p_g22, prod_6, neg_prod_6, total_9, gam_p, b2_sq_inv_mu, b3_sq_inv_mu, &
-        neg_b1_b2_inv_mu, neg_b1_b3_inv_mu, gam_p_p_b3_sq_inv_mu, neg_b2_b3_inv_mu, gam_p_p_b2_sq_inv_mu, &
-        b1_sq_inv_mu, b1_b3_inv_mu, b1_b2_inv_mu, b2_b3_inv_mu, gam_p_p_b1_sq_inv_mu
+    real(dp) :: inv_mu, g22_p_g33, b1_sq, b2_sq, b3_sq, inv_norm_b1_b2_b3_sq, total, total_2, &
+        total_3, total_4, g11_p_g33, total_5, g11_p_g22, total_6, half_q1, total_7, prod, prod_m_g21_inv_mu, &
+        b1_prod_m_g21_inv_mu, neg_prod, neg_g31_inv_mu_m_prod, neg_b1_g31_inv_mu_m_prod, &
+        b2_inv_mu_g22_p_g33, neg_b1_inv_mu_g22_p_g33, prod_2, total_8, neg_b2_g31_inv_mu_m_prod, &
+        b3_inv_mu_g22_p_g33, b3_prod_m_g21_inv_mu, neg_prod_2, total_9, total_10, neg_b2_inv_mu_g11_p_g33, &
+        neg_prod_3, half_q2, total_11, b1_inv_mu_g11_p_g33, prod_3, prod_3_m_g32_inv_mu, &
+        b1_prod_3_m_g32_inv_mu, neg_g12_inv_mu_m_prod_2, neg_prod_4, total_12, b2_prod_3_m_g32_inv_mu, &
+        neg_prod_5, b3_inv_mu_g11_p_g33, total_13, neg_b3_inv_mu_g11_p_g22, half_q3, total_14, &
+        neg_g23_inv_mu_m_prod_3, neg_prod_6, b1_inv_mu_g11_p_g22, prod_2_m_g13_inv_mu, &
+        b2_prod_2_m_g13_inv_mu, total_15, b2_inv_mu_g11_p_g22, b3_prod_2_m_g13_inv_mu, neg_prod_7, total_16, &
+        gam_p, b2_sq_inv_mu, b3_sq_inv_mu, neg_b1_b2_inv_mu, neg_b1_b3_inv_mu, gam_p_p_b3_sq_inv_mu, &
+        neg_b2_b3_inv_mu, gam_p_p_b2_sq_inv_mu, b1_sq_inv_mu, b1_b3_inv_mu, b1_b2_inv_mu, b2_b3_inv_mu, &
+        gam_p_p_b1_sq_inv_mu
 
     inv_mu = 1.0_dp/mu
     g22_p_g33 = g22 + g33
-    neg_g12 = -g12
-    g21_m_g12 = g21 - g12
-    neg_g31 = -g31
-    g13_m_g31 = g13 - g31
+    b1_sq = b1**2
+    b2_sq = b2**2
+    b3_sq = b3**2
+    inv_norm_b1_b2_b3_sq = 1.0_dp/(b1_sq + b2_sq + b3_sq)
+    total = b1*(g32 - g23) + b2*(g13 - g31) + b3*(g21 - g12)
+    total_2 = b1*q2 - b2*q1 + b3*inv_mu*total
+    total_3 = -b1*q3 + b2*inv_mu*total + b3*q1
+    total_4 = b1*inv_mu*total + b2*q3 - b3*q2
     g11_p_g33 = g11 + g33
-    neg_g23 = -g23
-    g32_m_g23 = g32 - g23
-    inv_mu_total = inv_mu*(-g12*g22_p_g33 - g21*g11_p_g33 + g31*g32 - (g31*g32_m_g23 + g21_m_g12* &
-        g22_p_g33)*0.5_dp + (g32*g13_m_g31 + g11_p_g33*g21_m_g12)*0.5_dp)
+    total_5 = g31*g32*inv_mu - inv_norm_b1_b2_b3_sq*(g31*total_4 + g22_p_g33*total_2)*0.5_dp + &
+        inv_norm_b1_b2_b3_sq*(g32*total_3 + g11_p_g33*total_2)*0.5_dp - (g12*inv_mu*g22_p_g33 + g21*inv_mu* &
+        g11_p_g33)
     g11_p_g22 = g11 + g22
-    inv_mu_total_2 = inv_mu*(-g13*g22_p_g33 + g21*g23 - g31*g11_p_g22 + (g21*g32_m_g23 + g13_m_g31* &
-        g22_p_g33)*0.5_dp - (g23*g21_m_g12 + g11_p_g22*g13_m_g31)*0.5_dp)
+    total_6 = g21*g23*inv_mu + inv_norm_b1_b2_b3_sq*(g21*total_4 + g22_p_g33*total_3)*0.5_dp - &
+        inv_norm_b1_b2_b3_sq*(g23*total_2 + g11_p_g22*total_3)*0.5_dp - (g13*inv_mu*g22_p_g33 + g31*inv_mu* &
+        g11_p_g22)
     half_q1 = q1*0.5_dp
-    total = b2*g21*inv_mu + b3*g31*inv_mu + half_q1 - inv_mu*(b2*g21_m_g12 - b3*g13_m_g31)*0.5_dp
-    half_g21_m_g12_m_g21 = -g21 + g21_m_g12*0.5_dp
-    prod = b1*inv_mu*half_g21_m_g12_m_g21
-    neg_g31_m_half_g13_m_g31 = neg_g31 - g13_m_g31*0.5_dp
-    neg_prod = b1*inv_mu*neg_g31_m_half_g13_m_g31
+    total_7 = b2*g21*inv_mu + b3*g31*inv_mu + half_q1 - inv_norm_b1_b2_b3_sq*(b2*total_2 - b3* &
+        total_3)*0.5_dp
+    prod = inv_norm_b1_b2_b3_sq*total_2*0.5_dp
+    prod_m_g21_inv_mu = -g21*inv_mu + prod
+    b1_prod_m_g21_inv_mu = b1*prod_m_g21_inv_mu
+    neg_prod = -inv_norm_b1_b2_b3_sq*total_3*0.5_dp
+    neg_g31_inv_mu_m_prod = -g31*inv_mu - inv_norm_b1_b2_b3_sq*total_3*0.5_dp
+    neg_b1_g31_inv_mu_m_prod = b1*neg_g31_inv_mu_m_prod
     b2_inv_mu_g22_p_g33 = b2*inv_mu*g22_p_g33
     neg_b1_inv_mu_g22_p_g33 = -b1*inv_mu*g22_p_g33
-    total_2 = neg_b1_inv_mu_g22_p_g33 + b3*(g31*inv_mu + inv_mu*g13_m_g31*0.5_dp) + half_q1
-    neg_prod_2 = b2*inv_mu*neg_g31_m_half_g13_m_g31
+    prod_2 = inv_norm_b1_b2_b3_sq*total_3*0.5_dp
+    total_8 = neg_b1_inv_mu_g22_p_g33 + b3*(g31*inv_mu + prod_2) + half_q1
+    neg_b2_g31_inv_mu_m_prod = b2*neg_g31_inv_mu_m_prod
     b3_inv_mu_g22_p_g33 = b3*inv_mu*g22_p_g33
-    prod_2 = b3*inv_mu*half_g21_m_g12_m_g21
-    total_3 = neg_b1_inv_mu_g22_p_g33 + b2*(g21*inv_mu - inv_mu*g21_m_g12*0.5_dp) + half_q1
-    inv_mu_total_3 = inv_mu*(g12*g13 - g23*g11_p_g33 - g32*g11_p_g22 - (g12*g13_m_g31 + g11_p_g33* &
-        g32_m_g23)*0.5_dp + (g13*g21_m_g12 + g11_p_g22*g32_m_g23)*0.5_dp)
+    b3_prod_m_g21_inv_mu = b3*prod_m_g21_inv_mu
+    neg_prod_2 = -inv_norm_b1_b2_b3_sq*total_2*0.5_dp
+    total_9 = neg_b1_inv_mu_g22_p_g33 + b2*(g21*inv_mu - inv_norm_b1_b2_b3_sq*total_2*0.5_dp) + &
+        half_q1
+    total_10 = g12*g13*inv_mu - inv_norm_b1_b2_b3_sq*(g12*total_3 + g11_p_g33*total_4)*0.5_dp + &
+        inv_norm_b1_b2_b3_sq*(g13*total_2 + g11_p_g22*total_4)*0.5_dp - (g23*inv_mu*g11_p_g33 + g32*inv_mu* &
+        g11_p_g22)
     neg_b2_inv_mu_g11_p_g33 = -b2*inv_mu*g11_p_g33
+    neg_prod_3 = -inv_norm_b1_b2_b3_sq*total_4*0.5_dp
     half_q2 = q2*0.5_dp
-    total_4 = neg_b2_inv_mu_g11_p_g33 + b3*(g32*inv_mu - inv_mu*g32_m_g23*0.5_dp) + half_q2
+    total_11 = neg_b2_inv_mu_g11_p_g33 + b3*(g32*inv_mu - inv_norm_b1_b2_b3_sq*total_4*0.5_dp) + &
+        half_q2
     b1_inv_mu_g11_p_g33 = b1*inv_mu*g11_p_g33
-    half_g32_m_g23_m_g32 = -g32 + g32_m_g23*0.5_dp
-    prod_3 = b1*inv_mu*half_g32_m_g23_m_g32
-    neg_g12_m_half_g21_m_g12 = neg_g12 - g21_m_g12*0.5_dp
-    neg_prod_3 = b2*inv_mu*neg_g12_m_half_g21_m_g12
-    total_5 = b1*g12*inv_mu + b3*g32*inv_mu + half_q2 - inv_mu*(-b1*g21_m_g12 + b3*g32_m_g23)*0.5_dp
-    prod_4 = b2*inv_mu*half_g32_m_g23_m_g32
-    neg_prod_4 = b3*inv_mu*neg_g12_m_half_g21_m_g12
+    prod_3 = inv_norm_b1_b2_b3_sq*total_4*0.5_dp
+    prod_3_m_g32_inv_mu = -g32*inv_mu + prod_3
+    b1_prod_3_m_g32_inv_mu = b1*prod_3_m_g32_inv_mu
+    neg_g12_inv_mu_m_prod_2 = -g12*inv_mu - inv_norm_b1_b2_b3_sq*total_2*0.5_dp
+    neg_prod_4 = b2*neg_g12_inv_mu_m_prod_2
+    total_12 = b1*g12*inv_mu + b3*g32*inv_mu + half_q2 - inv_norm_b1_b2_b3_sq*(-b1*total_2 + b3* &
+        total_4)*0.5_dp
+    b2_prod_3_m_g32_inv_mu = b2*prod_3_m_g32_inv_mu
+    neg_prod_5 = b3*neg_g12_inv_mu_m_prod_2
     b3_inv_mu_g11_p_g33 = b3*inv_mu*g11_p_g33
-    total_6 = b1*(g12*inv_mu + inv_mu*g21_m_g12*0.5_dp) - b2*inv_mu*g11_p_g33 + half_q2
+    total_13 = b1*(g12*inv_mu + prod) - b2*inv_mu*g11_p_g33 + half_q2
     neg_b3_inv_mu_g11_p_g22 = -b3*inv_mu*g11_p_g22
     half_q3 = q3*0.5_dp
-    total_7 = b2*(g23*inv_mu + inv_mu*g32_m_g23*0.5_dp) - b3*inv_mu*g11_p_g22 + half_q3
-    neg_g23_m_half_g32_m_g23 = neg_g23 - g32_m_g23*0.5_dp
-    neg_prod_5 = b1*inv_mu*neg_g23_m_half_g32_m_g23
+    total_14 = b2*(g23*inv_mu + prod_3) - b3*inv_mu*g11_p_g22 + half_q3
+    neg_g23_inv_mu_m_prod_3 = -g23*inv_mu - inv_norm_b1_b2_b3_sq*total_4*0.5_dp
+    neg_prod_6 = b1*neg_g23_inv_mu_m_prod_3
     b1_inv_mu_g11_p_g22 = b1*inv_mu*g11_p_g22
-    half_g13_m_g31_m_g13 = -g13 + g13_m_g31*0.5_dp
-    prod_5 = b2*inv_mu*half_g13_m_g31_m_g13
-    total_8 = b1*(g13*inv_mu - inv_mu*g13_m_g31*0.5_dp) - b3*inv_mu*g11_p_g22 + half_q3
+    prod_2_m_g13_inv_mu = -g13*inv_mu + prod_2
+    b2_prod_2_m_g13_inv_mu = b2*prod_2_m_g13_inv_mu
+    total_15 = b1*(g13*inv_mu - inv_norm_b1_b2_b3_sq*total_3*0.5_dp) - b3*inv_mu*g11_p_g22 + half_q3
     b2_inv_mu_g11_p_g22 = b2*inv_mu*g11_p_g22
-    prod_6 = b3*inv_mu*half_g13_m_g31_m_g13
-    neg_prod_6 = b3*inv_mu*neg_g23_m_half_g32_m_g23
-    total_9 = b1*g13*inv_mu + b2*g23*inv_mu + half_q3 - inv_mu*(b1*g13_m_g31 - b2*g32_m_g23)*0.5_dp
+    b3_prod_2_m_g13_inv_mu = b3*prod_2_m_g13_inv_mu
+    neg_prod_7 = b3*neg_g23_inv_mu_m_prod_3
+    total_16 = b1*g13*inv_mu + b2*g23*inv_mu + half_q3 - inv_norm_b1_b2_b3_sq*(b1*total_3 - b2* &
+        total_4)*0.5_dp
     gam_p = gam*p
-    b2_sq_inv_mu = b2**2*inv_mu
-    b3_sq_inv_mu = b3**2*inv_mu
+    b2_sq_inv_mu = b2_sq*inv_mu
+    b3_sq_inv_mu = b3_sq*inv_mu
     neg_b1_b2_inv_mu = -b1*b2*inv_mu
     neg_b1_b3_inv_mu = -b1*b3*inv_mu
     gam_p_p_b3_sq_inv_mu = gam_p + b3_sq_inv_mu
     neg_b2_b3_inv_mu = -b2*b3*inv_mu
     gam_p_p_b2_sq_inv_mu = gam_p + b2_sq_inv_mu
-    b1_sq_inv_mu = b1**2*inv_mu
+    b1_sq_inv_mu = b1_sq*inv_mu
     b1_b3_inv_mu = b1*b3*inv_mu
     b1_b2_inv_mu = b1*b2*inv_mu
     b2_b3_inv_mu = b2*b3*inv_mu
     gam_p_p_b1_sq_inv_mu = gam_p + b1_sq_inv_mu
-    c0101 = inv_mu*(g21**2 + g31**2 + g22_p_g33**2 - (g21*g21_m_g12*2 - g31*g13_m_g31*2)*0.5_dp)
-    c0201 = inv_mu_total
-    c0301 = inv_mu_total_2
-    c0401 = total
-    c0501 = prod
-    c0601 = neg_prod
+    c0101 = g21**2*inv_mu + g31**2*inv_mu + inv_mu*g22_p_g33**2 - inv_norm_b1_b2_b3_sq*(g21*total_2* &
+        2 - g31*total_3*2)*0.5_dp
+    c0201 = total_5
+    c0301 = total_6
+    c0401 = total_7
+    c0501 = b1_prod_m_g21_inv_mu
+    c0601 = neg_b1_g31_inv_mu_m_prod
     c0701 = b2_inv_mu_g22_p_g33
-    c0801 = total_2
-    c0901 = neg_prod_2
+    c0801 = total_8
+    c0901 = neg_b2_g31_inv_mu_m_prod
     c1001 = b3_inv_mu_g22_p_g33
-    c1101 = prod_2
-    c1201 = total_3
-    c0102 = inv_mu_total
-    c0202 = inv_mu*(g12**2 + g32**2 + g11_p_g33**2 - (-g12*g21_m_g12*2 + g32*g32_m_g23*2)*0.5_dp)
-    c0302 = inv_mu_total_3
-    c0402 = total_4
+    c1101 = b3_prod_m_g21_inv_mu
+    c1201 = total_9
+    c0102 = total_5
+    c0202 = g12**2*inv_mu + g32**2*inv_mu + inv_mu*g11_p_g33**2 - inv_norm_b1_b2_b3_sq*(-g12* &
+        total_2*2 + g32*total_4*2)*0.5_dp
+    c0302 = total_10
+    c0402 = total_11
     c0502 = b1_inv_mu_g11_p_g33
-    c0602 = prod_3
-    c0702 = neg_prod_3
-    c0802 = total_5
-    c0902 = prod_4
-    c1002 = neg_prod_4
+    c0602 = b1_prod_3_m_g32_inv_mu
+    c0702 = neg_prod_4
+    c0802 = total_12
+    c0902 = b2_prod_3_m_g32_inv_mu
+    c1002 = neg_prod_5
     c1102 = b3_inv_mu_g11_p_g33
-    c1202 = total_6
-    c0103 = inv_mu_total_2
-    c0203 = inv_mu_total_3
-    c0303 = inv_mu*(g13**2 + g23**2 + g11_p_g22**2 - (g13*g13_m_g31*2 - g23*g32_m_g23*2)*0.5_dp)
-    c0403 = total_7
-    c0503 = neg_prod_5
+    c1202 = total_13
+    c0103 = total_6
+    c0203 = total_10
+    c0303 = g13**2*inv_mu + g23**2*inv_mu + inv_mu*g11_p_g22**2 - inv_norm_b1_b2_b3_sq*(g13*total_3* &
+        2 - g23*total_4*2)*0.5_dp
+    c0403 = total_14
+    c0503 = neg_prod_6
     c0603 = b1_inv_mu_g11_p_g22
-    c0703 = prod_5
-    c0803 = total_8
+    c0703 = b2_prod_2_m_g13_inv_mu
+    c0803 = total_15
     c0903 = b2_inv_mu_g11_p_g22
-    c1003 = prod_6
-    c1103 = neg_prod_6
-    c1203 = total_9
-    c0104 = total
-    c0204 = total_4
-    c0304 = total_7
+    c1003 = b3_prod_2_m_g13_inv_mu
+    c1103 = neg_prod_7
+    c1203 = total_16
+    c0104 = total_7
+    c0204 = total_11
+    c0304 = total_14
     c0404 = gam_p + b2_sq_inv_mu + b3_sq_inv_mu
     c0504 = neg_b1_b2_inv_mu
     c0604 = neg_b1_b3_inv_mu
@@ -505,9 +527,9 @@ pure elemental subroutine flux_form_matrix(b1, b2, b3, g11, g21, g31, g12, g22, 
     c1004 = 0
     c1104 = neg_b2_b3_inv_mu
     c1204 = gam_p_p_b2_sq_inv_mu
-    c0105 = prod
+    c0105 = b1_prod_m_g21_inv_mu
     c0205 = b1_inv_mu_g11_p_g33
-    c0305 = neg_prod_5
+    c0305 = neg_prod_6
     c0405 = neg_b1_b2_inv_mu
     c0505 = b1_sq_inv_mu
     c0605 = 0
@@ -517,8 +539,8 @@ pure elemental subroutine flux_form_matrix(b1, b2, b3, g11, g21, g31, g12, g22, 
     c1005 = 0
     c1105 = b1_b3_inv_mu
     c1205 = neg_b1_b2_inv_mu
-    c0106 = neg_prod
-    c0206 = prod_3
+    c0106 = neg_b1_g31_inv_mu_m_prod
+    c0206 = b1_prod_3_m_g32_inv_mu
     c0306 = b1_inv_mu_g11_p_g22
     c0406 = neg_b1_b3_inv_mu
     c0506 = 0
@@ -530,8 +552,8 @@ pure elemental subroutine flux_form_matrix(b1, b2, b3, g11, g21, g31, g12, g22, 
     c1106 = 0
     c1206 = 0
     c0107 = b2_inv_mu_g22_p_g33
-    c0207 = neg_prod_3
-    c0307 = prod_5
+    c0207 = neg_prod_4
+    c0307 = b2_prod_2_m_g13_inv_mu
     c0407 = 0
     c0507 = 0
     c0607 = 0
@@ -541,9 +563,9 @@ pure elemental subroutine flux_form_matrix(b1, b2, b3, g11, g21, g31, g12, g22, 
     c1007 = b2_b3_inv_mu
     c1107 = 0
     c1207 = neg_b1_b2_inv_mu
-    c0108 = total_2
-    c0208 = total_5
-    c0308 = total_8
+    c0108 = total_8
+    c0208 = total_12
+    c0308 = total_15
     c0408 = gam_p_p_b3_sq_inv_mu
     c0508 = 0
     c0608 = neg_b1_b3_inv_mu
@@ -553,8 +575,8 @@ pure elemental subroutine flux_form_matrix(b1, b2, b3, g11, g21, g31, g12, g22, 
     c1008 = neg_b1_b3_inv_mu
     c1108 = 0
     c1208 = gam_p_p_b1_sq_inv_mu
-    c0109 = neg_prod_2
-    c0209 = prod_4
+    c0109 = neg_b2_g31_inv_mu_m_prod
+    c0209 = b2_prod_3_m_g32_inv_mu
     c0309 = b2_inv_mu_g11_p_g22
     c0409 = neg_b2_b3_inv_mu
     c0509 = 0
@@ -566,8 +588,8 @@ pure elemental subroutine flux_form_matrix(b1, b2, b3, g11, g21, g31, g12, g22, 
     c1109 = 0
     c1209 = 0
     c0110 = b3_inv_mu_g22_p_g33
-    c0210 = neg_prod_4
-    c0310 = prod_6
+    c0210 = neg_prod_5
+    c0310 = b3_prod_2_m_g13_inv_mu
     c0410 = 0
     c0510 = 0
     c0610 = 0
@@ -577,9 +599,9 @@ pure elemental subroutine flux_form_matrix(b1, b2, b3, g11, g21, g31, g12, g22, 
     c1010 = b3_sq_inv_mu
     c1110 = 0
     c1210 = neg_b1_b3_inv_mu
-    c0111 = prod_2
+    c0111 = b3_prod_m_g21_inv_mu
     c0211 = b3_inv_mu_g11_p_g33
-    c0311 = neg_prod_6
+    c0311 = neg_prod_7
     c0411 = neg_b2_b3_inv_mu
     c0511 = b1_b3_inv_mu
     c0611 = 0
@@ -589,9 +611,9 @@ pure elemental subroutine flux_form_matrix(b1, b2, b3, g11, g21, g31, g12, g22, 
     c1011 = 0
     c1111 = b3_sq_inv_mu
     c1211 = neg_b2_b3_inv_mu
-    c0112 = total_3
-    c0212 = total_6
-    c0312 = total_9
+    c0112 = total_9
+    c0212 = total_13
+    c0312 = total_16
     c0412 = gam_p_p_b2_sq_inv_mu
     c0512 = neg_b1_b2_inv_mu
     c0612 = 0
@@ -683,45 +705,47 @@ end subroutine flux_potential
 ! Generator revision: 6c63449d18f6cef64a754c8acfc10412f093347c
 ! Regenerate with: gen_ideal_flux from pinned FortSym build
 
-pure elemental subroutine flux_coupling(b1, b2, b3, g11, g21, g31, g12, g22, g32, g13, g23, g33, mu, &
-        h0101, h0201, h0301, h0401, h0501, h0601, h0701, h0801, h0901, h1001, h1101, h1201, h0102, h0202, &
-        h0302, h0402, h0502, h0602, h0702, h0802, h0902, h1002, h1102, h1202, h0103, h0203, h0303, h0403, &
-        h0503, h0603, h0703, h0803, h0903, h1003, h1103, h1203, v0101, v0201, v0301, v0401, v0501, v0601, &
-        v0701, v0801, v0901, v1001, v1101, v1201, v0102, v0202, v0302, v0402, v0502, v0602, v0702, v0802, &
-        v0902, v1002, v1102, v1202, v0103, v0203, v0303, v0403, v0503, v0603, v0703, v0803, v0903, v1003, &
-        v1103, v1203)
+pure elemental subroutine flux_coupling(b1, b2, b3, g11, g21, g31, g12, g22, g32, g13, g23, g33, q1, &
+        q2, q3, mu, h0101, h0201, h0301, h0401, h0501, h0601, h0701, h0801, h0901, h1001, h1101, h1201, &
+        h0102, h0202, h0302, h0402, h0502, h0602, h0702, h0802, h0902, h1002, h1102, h1202, h0103, h0203, &
+        h0303, h0403, h0503, h0603, h0703, h0803, h0903, h1003, h1103, h1203, v0101, v0201, v0301, v0401, &
+        v0501, v0601, v0701, v0801, v0901, v1001, v1101, v1201, v0102, v0202, v0302, v0402, v0502, v0602, &
+        v0702, v0802, v0902, v1002, v1102, v1202, v0103, v0203, v0303, v0403, v0503, v0603, v0703, v0803, &
+        v0903, v1003, v1103, v1203)
     use, intrinsic :: iso_fortran_env, only: dp => real64
     implicit none
-    real(dp), intent(in) :: b1, b2, b3, g11, g21, g31, g12, g22, g32, g13, g23, g33, mu
+    real(dp), intent(in) :: b1, b2, b3, g11, g21, g31, g12, g22, g32, g13, g23, g33, q1, q2, q3, mu
     real(dp), intent(out) :: h0101, h0201, h0301, h0401, h0501, h0601, h0701, h0801, h0901, h1001, &
         h1101, h1201, h0102, h0202, h0302, h0402, h0502, h0602, h0702, h0802, h0902, h1002, h1102, h1202, &
         h0103, h0203, h0303, h0403, h0503, h0603, h0703, h0803, h0903, h1003, h1103, h1203, v0101, v0201, &
         v0301, v0401, v0501, v0601, v0701, v0801, v0901, v1001, v1101, v1201, v0102, v0202, v0302, v0402, &
         v0502, v0602, v0702, v0802, v0902, v1002, v1102, v1202, v0103, v0203, v0303, v0403, v0503, v0603, &
         v0703, v0803, v0903, v1003, v1103, v1203
-    real(dp) :: inv_mu, inv_mu_g22_p_g33, neg_g21_inv_mu, neg_g31_inv_mu, b2_inv_mu, neg_b1_inv_mu, &
-        b3_inv_mu, neg_g12_inv_mu, inv_mu_g11_p_g33, neg_g32_inv_mu, neg_b2_inv_mu, b1_inv_mu, &
-        neg_g13_inv_mu, neg_g23_inv_mu, inv_mu_g11_p_g22, neg_b3_inv_mu
+    real(dp) :: inv_mu, inv_mu_g22_p_g33, inv_norm_b1_b2_b3_sq, total, prod, neg_g13_inv_mu, prod_2, &
+        b2_inv_mu, neg_b1_inv_mu, b3_inv_mu, neg_g21_inv_mu, inv_mu_g11_p_g33, prod_3, neg_b2_inv_mu, &
+        b1_inv_mu, neg_g32_inv_mu, inv_mu_g11_p_g22, neg_b3_inv_mu
 
     inv_mu = 1.0_dp/mu
     inv_mu_g22_p_g33 = inv_mu*(g22 + g33)
-    neg_g21_inv_mu = -g21*inv_mu
-    neg_g31_inv_mu = -g31*inv_mu
+    inv_norm_b1_b2_b3_sq = 1.0_dp/(b1**2 + b2**2 + b3**2)
+    total = b1*(g32 - g23) + b2*(g13 - g31) + b3*(g21 - g12)
+    prod = inv_norm_b1_b2_b3_sq*(b1*q2 - b2*q1 + b3*inv_mu*total)
+    neg_g13_inv_mu = -g13*inv_mu
+    prod_2 = inv_norm_b1_b2_b3_sq*(-b1*q3 + b2*inv_mu*total + b3*q1)
     b2_inv_mu = b2*inv_mu
     neg_b1_inv_mu = -b1*inv_mu
     b3_inv_mu = b3*inv_mu
-    neg_g12_inv_mu = -g12*inv_mu
+    neg_g21_inv_mu = -g21*inv_mu
     inv_mu_g11_p_g33 = inv_mu*(g11 + g33)
-    neg_g32_inv_mu = -g32*inv_mu
+    prod_3 = inv_norm_b1_b2_b3_sq*(b1*inv_mu*total + b2*q3 - b3*q2)
     neg_b2_inv_mu = -b2*inv_mu
     b1_inv_mu = b1*inv_mu
-    neg_g13_inv_mu = -g13*inv_mu
-    neg_g23_inv_mu = -g23*inv_mu
+    neg_g32_inv_mu = -g32*inv_mu
     inv_mu_g11_p_g22 = inv_mu*(g11 + g22)
     neg_b3_inv_mu = -b3*inv_mu
     h0101 = inv_mu_g22_p_g33
-    h0201 = neg_g21_inv_mu
-    h0301 = neg_g31_inv_mu
+    h0201 = -(g12*inv_mu + prod)
+    h0301 = neg_g13_inv_mu + prod_2
     h0401 = 0
     h0501 = 0
     h0601 = 0
@@ -731,9 +755,9 @@ pure elemental subroutine flux_coupling(b1, b2, b3, g11, g21, g31, g12, g22, g32
     h1001 = b3_inv_mu
     h1101 = 0
     h1201 = neg_b1_inv_mu
-    h0102 = neg_g12_inv_mu
+    h0102 = neg_g21_inv_mu + prod
     h0202 = inv_mu_g11_p_g33
-    h0302 = neg_g32_inv_mu
+    h0302 = -(g23*inv_mu + prod_3)
     h0402 = neg_b2_inv_mu
     h0502 = b1_inv_mu
     h0602 = 0
@@ -743,8 +767,8 @@ pure elemental subroutine flux_coupling(b1, b2, b3, g11, g21, g31, g12, g22, g32
     h1002 = 0
     h1102 = b3_inv_mu
     h1202 = neg_b2_inv_mu
-    h0103 = neg_g13_inv_mu
-    h0203 = neg_g23_inv_mu
+    h0103 = -(g31*inv_mu + prod_2)
+    h0203 = neg_g32_inv_mu + prod_3
     h0303 = inv_mu_g11_p_g22
     h0403 = neg_b3_inv_mu
     h0503 = 0
@@ -756,7 +780,7 @@ pure elemental subroutine flux_coupling(b1, b2, b3, g11, g21, g31, g12, g22, g32
     h1103 = 0
     h1203 = 0
     v0101 = inv_mu_g22_p_g33
-    v0201 = neg_g12_inv_mu
+    v0201 = -g12*inv_mu
     v0301 = neg_g13_inv_mu
     v0401 = 0
     v0501 = 0
@@ -769,7 +793,7 @@ pure elemental subroutine flux_coupling(b1, b2, b3, g11, g21, g31, g12, g22, g32
     v1201 = neg_b1_inv_mu
     v0102 = neg_g21_inv_mu
     v0202 = inv_mu_g11_p_g33
-    v0302 = neg_g23_inv_mu
+    v0302 = -g23*inv_mu
     v0402 = neg_b2_inv_mu
     v0502 = b1_inv_mu
     v0602 = 0
@@ -779,7 +803,7 @@ pure elemental subroutine flux_coupling(b1, b2, b3, g11, g21, g31, g12, g22, g32
     v1002 = 0
     v1102 = b3_inv_mu
     v1202 = neg_b2_inv_mu
-    v0103 = neg_g31_inv_mu
+    v0103 = -g31*inv_mu
     v0203 = neg_g32_inv_mu
     v0303 = inv_mu_g11_p_g22
     v0403 = neg_b3_inv_mu
@@ -1253,20 +1277,21 @@ pure subroutine flux_potential_array(xu, r, gup)
         r(3,8),r(1,9),r(2,9),r(3,9),gup(1,1),gup(2,1),gup(3,1),gup(1, &
         2),gup(2,2),gup(3,2),gup(1,3),gup(2,3),gup(3,3))
 end subroutine flux_potential_array
-pure subroutine flux_coupling_array(b, g, mu, h, v)
+pure subroutine flux_coupling_array(b, g, q, mu, h, v)
     use, intrinsic :: iso_fortran_env, only: dp => real64
-    real(dp), intent(in) :: b(3), g(3,3), mu
+    real(dp), intent(in) :: b(3), g(3,3), q(3), mu
     real(dp), intent(out) :: h(12,3), v(12,3)
     call flux_coupling(b(1),b(2),b(3),g(1,1),g(2,1),g(3,1),g(1,2),g(2, &
-        2),g(3,2),g(1,3),g(2,3),g(3,3),mu,h(1,1),h(2,1),h(3,1),h(4,1), &
-        h(5,1),h(6,1),h(7,1),h(8,1),h(9,1),h(10,1),h(11,1),h(12,1),h(1, &
-        2),h(2,2),h(3,2),h(4,2),h(5,2),h(6,2),h(7,2),h(8,2),h(9,2), &
-        h(10,2),h(11,2),h(12,2),h(1,3),h(2,3),h(3,3),h(4,3),h(5,3),h(6, &
-        3),h(7,3),h(8,3),h(9,3),h(10,3),h(11,3),h(12,3),v(1,1),v(2,1), &
-        v(3,1),v(4,1),v(5,1),v(6,1),v(7,1),v(8,1),v(9,1),v(10,1),v(11, &
-        1),v(12,1),v(1,2),v(2,2),v(3,2),v(4,2),v(5,2),v(6,2),v(7,2), &
-        v(8,2),v(9,2),v(10,2),v(11,2),v(12,2),v(1,3),v(2,3),v(3,3),v(4, &
-        3),v(5,3),v(6,3),v(7,3),v(8,3),v(9,3),v(10,3),v(11,3),v(12,3))
+        2),g(3,2),g(1,3),g(2,3),g(3,3),q(1),q(2),q(3),mu,h(1,1),h(2,1), &
+        h(3,1),h(4,1),h(5,1),h(6,1),h(7,1),h(8,1),h(9,1),h(10,1),h(11, &
+        1),h(12,1),h(1,2),h(2,2),h(3,2),h(4,2),h(5,2),h(6,2),h(7,2), &
+        h(8,2),h(9,2),h(10,2),h(11,2),h(12,2),h(1,3),h(2,3),h(3,3),h(4, &
+        3),h(5,3),h(6,3),h(7,3),h(8,3),h(9,3),h(10,3),h(11,3),h(12,3), &
+        v(1,1),v(2,1),v(3,1),v(4,1),v(5,1),v(6,1),v(7,1),v(8,1),v(9,1), &
+        v(10,1),v(11,1),v(12,1),v(1,2),v(2,2),v(3,2),v(4,2),v(5,2),v(6, &
+        2),v(7,2),v(8,2),v(9,2),v(10,2),v(11,2),v(12,2),v(1,3),v(2,3), &
+        v(3,3),v(4,3),v(5,3),v(6,3),v(7,3),v(8,3),v(9,3),v(10,3),v(11, &
+        3),v(12,3))
 end subroutine flux_coupling_array
 pure subroutine flux_ballooning_array(xu, psi1, iota, iota1, pp, &
         l1, l2, l3, b, g, bz, bb, k, d, e)
