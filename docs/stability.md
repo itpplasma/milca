@@ -799,6 +799,24 @@ and the limits hold. A case with MILCA alone counts as unverified beyond its lim
 | N4 | the plasma of N3 and of the precise QA in a torus with one port, then with one feedback coil | [4] | ThinCurr for the conductors without plasma, M2 and M3 with plasma |
 | N5 | public W7-X state with analytic density and temperature profiles, beta scan | [61] | an open gyrokinetic code, local ideal ballooning limit |
 
+#### Defects in comparison codes
+
+A disagreement that remains after refinement is traced to its cause in MILCA or in the
+comparison code (TERPSICHORE, M3D-C1, JOREK, GPEC, COBRAVMEC, ThinCurr, SPEC). MILCA is
+checked first.
+
+1. Reduce the case until a limit (L) or a third code decides which side is wrong.
+2. Separate resolution, model difference and defect. Only a defect is changed in the code.
+3. Fix a confirmed defect in our fork with the smallest change and a test that fails
+   without it.
+4. Send the fix upstream as a pull request under the rules of that project. Without a
+   known fix, file an issue with the reproducer.
+5. Until it is merged, the comparison names the revision and the fix it ran with, and
+   gives the result without the fix beside it.
+
+A fix is never chosen to match MILCA. Its reason is the equation the code states to solve.
+No code is taken from the comparison code into MILCA.
+
 ### Sources
 
 1. C. Schwab, Phys. Fluids B 5, 3195 (1993).
