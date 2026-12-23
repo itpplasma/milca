@@ -229,7 +229,7 @@ omega^2 -> -3.
   sqrt(g) xi^i carry the factor 1/B^2 in Boozer angles, so a displacement
   constant along the field needs many harmonics. With 36 harmonics the
   densities gave LHD at beta_0 = 3.86 % no unstable mode, the unknown
-  B^2 sqrt(g) xi^rho gave Lambda = -1.764e-3 and TERPSICHORE -1.777e-3. Use
+  B^2 sqrt(g) xi^rho gave Lambda = -1.790e-3 and TERPSICHORE -1.800e-3. Use
   `aligned=T` for pressure-driven modes.
 - **TERPSICHORE model switch.** MODELK = 0 is ideal MHD with a reduced kinetic
   energy, MODELK = 2 with the physical one. Tag 1.2 integrates the tangential
@@ -237,8 +237,12 @@ omega^2 -> -3.
   ([repair](https://github.com/krystophny/terpsichore/pull/5)). The
   current smoothing DELTAJP = 4e-2 of PPPL-3092 lowers |Lambda| of LHD at 3.86 % by 26 %,
   1e-5 is converged.
+- **m = 0 in TERPSICHORE.** The code reads m = 0 only from table rows with n > 0. A row
+  -n without a row n loses the harmonic (0, n). On the W7-X variant this lowered
+  |Lambda| by 16 % and looked like a difference between the codes. Compare the number of
+  harmonics that both codes use.
 - **Surfaces of the VMEC state.** Compare codes on at least 301 surfaces. At 99
-  the two codes differ by 5 % on LHD at 3.86 %, at 301 by 0.8 %, and the QA vacuum
+  TERPSICHORE deviates by 5 % on LHD at 3.86 % from its value at 301, and the QA vacuum
   field shows spurious unstable modes.
 - **Straight-field-line chart of a VMEC state.** The chart theta* = theta +
   lambda uses second derivatives of lambda, which carry the radial error of

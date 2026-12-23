@@ -38,6 +38,16 @@ def main():
         for item in sys.argv[8].split(","):
             n, lo, hi = (int(v) for v in item.split(":"))
             rows[n] = (lo, hi)
+        # TERPSICHORE takes m = 0 from the rows n > 0 only. (0, n) and (0, -n) are
+        # the same real harmonic, so m = 0 of a row n < 0 moves to the row -n.
+        for n in [n for n, (lo, hi) in rows.items() if n < 0 and lo == 0]:
+            rows[n] = (1, rows[n][1])
+            if -n not in rows:
+                rows[-n] = (0, 0)
+            elif rows[-n][0] > 1:
+                sys.exit("m = 0 of the row %d needs the row %d to start at 0 or 1" % (n, -n))
+            else:
+                rows[-n] = (0, rows[-n][1])
     out = []
     out.append("               LHD_n%d\nC\n" % n0)
     out.append("C        MM  NMIN  NMAX   MMS NSMIN NSMAX NPROCS INSOL\n")
