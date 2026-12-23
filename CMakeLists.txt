@@ -3259,6 +3259,8 @@ set_tests_properties(edge_divertor_gs_xdivertor
     edge_divertor_gs_superx edge_divertor_gs_loads PROPERTIES
     FIXTURES_REQUIRED "gs_div_sn;gs_div_shapes" LABELS "edge;slow" PROCESSORS 8
     TIMEOUT 3600 ENVIRONMENT "OMP_NUM_THREADS=8")
+# 12000 core seconds, above an hour on the four cores of a nightly runner
+set_tests_properties(edge_divertor_gs_loads PROPERTIES TIMEOUT 7200)
 add_test(NAME edge_divertor_w7x_app COMMAND bash -c "\"$1\" --or-skip && exec \"$2\" --config \"$3\""
     _ ${CMAKE_SOURCE_DIR}/tools/fetch_coil_data.sh $<TARGET_FILE:edge_divertor>
     ${CMAKE_SOURCE_DIR}/test/edge_divertor_w7x_small.nml
