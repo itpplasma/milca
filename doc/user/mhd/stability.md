@@ -208,21 +208,42 @@ JOREK=/path/to/JOREK GVEC=/path/to/gvec/bin ./run.sh
   both sides.
 - Add neighbouring n of the family and more m until the result no longer changes. Pressure-driven
   modes often grow faster at larger n.
-- Without `rows` the program builds the table from the family `n0` and the \(\iota\) profile.
+- Without `rows` the program builds the table from the family `n0` and the \(\iota\) profile, with
+  `ksides` neighbouring n on both sides and `mpad` extra m.
 
 ## Accuracy
 
-Repeat a run with each of these changed. The growth rate should stay the same.
+With
 
-| Setting | Try |
-|---|---|
-| VMEC surfaces | 99, 199, 399 |
-| `cells` | double |
-| `rows` | more m and n |
-| `core` | 1e-3, 1e-4. Inside this normalised flux the plasma does not move |
-| `bm`, `bk` | highest m, and highest n per field period, of the Boozer coordinates |
-| `ntheta`, `nzeta` | double, integration points per field period |
-| `nvt`, `nvz` | double, points on the free edge per field period |
+```fortran
+  accuracy = 0.05
+```
+
+the program refines the harmonics, the radial cells, the rigid core and the angles one after the
+other. It keeps what changes the growth rate and repeats this until the sum of all changes is below
+5 %, at most six times:
+
+```text
+family n =  2: growth rate  5.5759E+04 +-  2.1743E+03 1/s
+```
+
+`accuracy not reached` means that the rate still changes. For pressure-driven modes that is
+common, because they grow faster at ever larger n. The [ballooning limit](#ballooning-limit) then
+gives their upper end.
+
+A single run without an unstable mode is no proof of stability, since the table of harmonics may be too
+small. For a verdict on a device use
+
+```fortran
+  n0 = -1          ! all families, without rows
+  accuracy = 0.05
+```
+
+It prints one line per family. The device is stable if every family is stable. This takes many runs, so
+start with `cells = 24`.
+
+The uncertainty does not contain the error of the equilibrium. Repeat the run with VMEC files of 99,
+199 and 399 surfaces.
 
 ## All settings
 
@@ -234,7 +255,9 @@ Repeat a run with each of these changed. The growth rate should stay the same.
 | `problem` | `'ideal'` | `'ideal'`, `'resistive'` or `'ballooning'` |
 | `gam` | 5/3 | adiabatic index, 0 for the most unstable limit |
 | `rows` | | n, lowest m, highest m, up to 24 triples |
-| `n0` | 2 | family if `rows` is absent |
+| `n0` | 2 | family if `rows` is absent, -1 for all families |
+| `ksides`, `mpad` | 2, 3 | neighbouring n and extra m of the table if `rows` is absent |
+| `accuracy` | 0 | relative accuracy of the growth rate under refinement, 0 for a single run |
 | `cells`, `core` | 48, 1e-3 | radial cells, normalised flux of the rigid core |
 | `pack`, `pack_w`, `pack_iota`, `axis` | 0 | cells concentrated at \(\iota\) = `pack_iota` and, with `axis`, near the axis |
 | `free`, `wall` | F, 0 | free edge, size of an ideal wall relative to the edge |
@@ -248,7 +271,7 @@ Repeat a run with each of these changed. The growth rate should stay the same.
 | `nalpha`, `nzeta0`, `turns`, `points` | 16, 8, 10, 1000 | ballooning: field lines, wave-vector angles, toroidal turns and elements of a line |
 | `wells` | 0 | ballooning: length of a line in helical wells to each side, replaces `turns` |
 | `bm`, `bk`, `bnt`, `bnz` | 24, 8, 96, 64 | Boozer coordinates: harmonics and points |
-| `ntheta`, `nzeta` | 64, 24 | integration points |
+| `ntheta`, `nzeta` | 64, 24 | integration points, raised by the program if the harmonics need more |
 | `r0` | axis | reference radius \(R_0\) in m |
 
 Lines starting with `family:` are dimensionless, with the Alfvén speed

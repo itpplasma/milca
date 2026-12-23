@@ -82,9 +82,15 @@ module milca_stability_driver
     character(1024) :: equilibrium_file = ''
     character(16) :: problem = 'ideal'
     real(dp) :: mass_density = 0, resistivity = 0
+    ! Relative accuracy of the growth rate under refinement of the settings (0: one run).
+    real(dp) :: accuracy = 0
+    ! Growth rate over v_A/r0 of the last search, the fastest of its modes, 0 if stable.
+    real(dp) :: found_growth = 0
     ! Eigenvalue of the last ideal search and number of eigenvalues below the threshold.
     real(dp) :: found_lambda = 0
     integer :: found_below = 0
+    ! A search near target that does not converge returns found_below = 1 instead of stopping.
+    logical :: near_may_fail = .false.
 contains
     subroutine load(path, eq)
         character(*), intent(in) :: path
@@ -196,7 +202,8 @@ contains
         real(dp), allocatable :: edges(:), share(:)
         complex(dp), allocatable :: vacuum(:, :)
         real(dp) :: ia, ib, skew
-        integer :: ok, j, h
+        integer :: ok, j, h, nt, nz
+        found_growth = 0
         call load(path, eq)
         call select_chart(eq, ch)
         print '(a)', 'family: chart '//trim(chart)
@@ -219,6 +226,9 @@ contains
         end if
         if (ok /= 0) error stop 'harmonics'
         if (conjugates .and. modulo(2*n(1), eq%state%nfp) == 0) call add_conjugates(m, n)
+        ! Products of two harmonics must not alias on the angle grid.
+        nt = max(ntheta, maxval(m) - minval(m) + bm/2)
+        nz = max(nzeta, (maxval(n) - minval(n))/eq%state%nfp + bk/2)
         edges = packed_edges(eq)
         if (free) then
             if (wall > 0) then
@@ -230,10 +240,10 @@ contains
             end if
             if (ok /= 0) error stop 'vacuum'
             print '(a,es10.2)', 'family: free edge, asymmetry of the vacuum matrix', skew
-            call flux_space_init(space, edges, 3, m, n, eq%state%nfp, ntheta, nzeta, ok, &
+            call flux_space_init(space, edges, 3, m, n, eq%state%nfp, nt, nz, ok, &
                 aligned, eta > 0, viscosity > 0, vacuum)
         else
-            call flux_space_init(space, edges, 3, m, n, eq%state%nfp, ntheta, nzeta, ok, &
+            call flux_space_init(space, edges, 3, m, n, eq%state%nfp, nt, nz, ok, &
                 aligned, eta > 0, viscosity > 0)
         end if
         if (ok /= 0) error stop 'space'
@@ -254,6 +264,7 @@ contains
         end if
         print '(a,i3,a,i5)', 'family: n0', n0, ', eigenvalues below -delta', fam%below
         found_below = fam%below; found_lambda = fam%lambda*r0**2
+        found_growth = sqrt(max(-found_lambda, 0.0_dp))
         if (expect_below >= 0 .and. fam%below /= expect_below) &
             error stop 'unexpected inertia count'
         if (abs(expect_lambda) > 0) then
@@ -301,9 +312,14 @@ contains
         real(dp) :: share(space%nh), both
         integer :: k
         call family_near(space, ch, gam, 1.0_dp, target/r0**2, modes)
-        if (any(modes%status /= 0)) error stop 'eigenvalues near target not found'
+        if (any(modes%status /= 0)) then
+            if (.not. near_may_fail) error stop 'eigenvalues near target not found'
+            found_below = 1
+            return
+        end if
         print '(a,i5)', 'family: eigenvalues below target', modes(1)%below
         found_below = modes(1)%below; found_lambda = modes(1)%lambda*r0**2
+        found_growth = sqrt(max(-minval(modes%lambda), 0.0_dp))*r0
         do k = 1, nmodes
             call family_identify(space, ch, modes(k), share)
             both = sum(share, mask=abs(space%m) == abs(modes(k)%m_dom) .and. &
@@ -337,6 +353,7 @@ contains
                 ', share', fam%share, ', resonant rho', fam%rho_res
             if (residual(k) < 1e-2_dp) then
                 call print_rate(real(rates(k))*r0, fam%m_dom, fam%n_dom)
+                found_growth = max(found_growth, real(rates(k))*r0)
             else
                 print '(a)', 'not converged: this pair is no mode, change growth'
             end if
@@ -394,6 +411,7 @@ contains
     subroutine program_defaults()
         chart = 'boozer'; aligned = .true.; conjugates = .true.; r0 = 0; core = 1e-3_dp
         bm = 24; bk = 8; bnt = 96; bnz = 64; ntheta = 64; nzeta = 24; growth = 0
+        ksides = 2
     end subroutine program_defaults
 
     subroutine read_program_input(path)
@@ -405,7 +423,7 @@ contains
             ksides, mstep, mpad, mabs, cells, core, pack, pack_iota, pack_w, axis, &
             ntheta, nzeta, chart, aligned, conjugates, bns, bm, bk, bnt, bnz, gam, delta, &
             target, growth, nmodes, density, conductivity, viscosity, r0, free, wall, nvt, &
-            nvz, surfaces, nalpha, nzeta0, points, turns, wells, ntor
+            nvz, surfaces, nalpha, nzeta0, points, turns, wells, ntor, accuracy
         call program_defaults()
         equilibrium = ''
         open(newunit=unit, file=path, status='old', action='read', iostat=ios)
