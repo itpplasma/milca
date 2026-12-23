@@ -768,7 +768,6 @@ with each other, and their common value is set against both.
 | Id | Source | Case and value | Passed when |
 |---|---|---|---|
 | P1 | CASTOR3D in [59] | rotating ellipse, see below | 5 % at 5e-5 Ohm m |
-| P2 | CAS3D in [43] | W7-X variant, boundary and pressure printed. \(\lambda\) = -5.339e-4 for (3, -2) and -1.0143e-3 for (12, -8), extrapolated in the number of harmonics | ratio 1.900 within 3 %, which is free of the unit of \(\lambda\), then both values with one common factor. The paper states a non-physical norm. The candidate is \(\int(\xi\cdot\nabla s)^2dV\), printed as (41) of [1] for the one-component versions of CAS3D |
 | P3 | CAS3D in [26] | circular tokamak, \(R_0/a\) = 4, \(p=p_0(1-\Psi)^2\), \(q=1.2+4.3\,\Psi^\Gamma\) with the normalized poloidal flux \(\Psi\), mode (5, -4): marginal \(2\mu_0p_0/B_0^2\) = 0.035 for \(\Gamma\) = 3 and 0.0375 for \(\Gamma\) = 5 | 3 %, no eigenvalue is compared |
 | P4 | CASTOR3D and NIMSTELL in [56] | W7-A tearing and ballooning, QH interchange, [done](stability-benchmarks.md#w7-a-tearing-and-ballooning-modes) | repeated after every change of the solver |
 
@@ -776,6 +775,7 @@ with each other, and their common value is set against both.
 
 | Source | Missing | Replaced by |
 |---|---|---|
+| CAS3D, two modes of the W7-X variant [43] | formula of the kinetic norm. The kinetic energy and \(\int(\xi\cdot\nabla s)^2dV\) give [other ratios](stability-benchmarks.md#w7-x-low-iota-high-mirror-variant-n--2-family) of the two eigenvalues | C1 |
 | CASTOR3D with drift, flow and parallel viscosity in a quasi-axisymmetric stellarator [60] | boundary and profiles as numbers. Rates only in figures | L7, L8, M7, C2 (e) |
 | CASTOR3D with drift in tokamaks and a helical core [64] | rotational transform and density only as figures | L8 |
 | MARS-F and CarMa, resistive wall mode of a circular tokamak [65] | pressure and safety factor only as figures | L2, C2 (d) |
