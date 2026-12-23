@@ -147,6 +147,7 @@ set_tests_properties(ideal_families_count ideal_families_harmonics
     ideal_families_chart_invariance
     PROPERTIES TIMEOUT 300 PROCESSORS 4 LABELS "mhd;stability;fast"
     ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
+set_tests_properties(ideal_families_vmec_chart PROPERTIES FIXTURES_SETUP families_wout)
 add_executable(test_stellarator_benchmarks test/test_stellarator_benchmarks.f90)
 target_link_libraries(test_stellarator_benchmarks PRIVATE milca_ideal_vmec)
 # Inward-shifted LHD of Nakamura et al. (1995) on VMEC++ equilibria
@@ -268,7 +269,7 @@ ${back} C1input && $<TARGET_FILE:milca_m3dc1> to-milca C1input c1.nml && cat C1i
             WORKING_DIRECTORY ${lhd_dir})
         add_test(NAME jorek_files_lhd COMMAND sh -c "mkdir -p jorek && \
 $<TARGET_FILE:milca_jorek> from-milca ${back} jorek && $<TARGET_FILE:milca_jorek> to-milca \
-jorek/in_full wout.nc j.nml && cat jorek/run.sh j.nml" WORKING_DIRECTORY ${lhd_dir})
+jorek/in_full wout_lhd_II_3.86.nc j.nml && cat jorek/run.sh j.nml" WORKING_DIRECTORY ${lhd_dir})
         set_tests_properties(m3dc1_files_lhd PROPERTIES PASS_REGULAR_EXPRESSION
             "nperiods = 10.*nplanes = 8.*density = +3.34000.E-07.*resistivity = +1.50000.E-05.*viscosity = +2.50000.E.01")
         set_tests_properties(jorek_files_lhd PROPERTIES PASS_REGULAR_EXPRESSION
@@ -307,17 +308,19 @@ set_tests_properties(terpsichore_files_deck terpsichore_files_lambda PROPERTIES
     TIMEOUT 60 LABELS "mhd;stability;fast")
 # Inputs that ran in M3D-C1 and JOREK. Resistivity etar mu0 v l and viscosity amu v l with
 # v = 1 T/sqrt(mu0 1.6726e-7 kg/m^3) = 2.18122e6 m/s and l = 1 m, and eta sqrt(mu0/rho),
-# visco/sqrt(mu0 rho) with rho = 2.0141 u 1e20 m^-3 (1.938e-6 Ohm m in Patil et al.).
+# visco/sqrt(mu0 rho) (F0/R0)^2 with rho = 2.0141 u 1e20 m^-3 (1.938e-6 Ohm m in Patil et al.)
+# and R0 = 3.001 m, the axis of the analytic wout file at rho = 1e-3.
 add_test(NAME m3dc1_files COMMAND sh -c "$<TARGET_FILE:milca_m3dc1> to-milca \
 ${CMAKE_SOURCE_DIR}/test/data/m3dc1_qa.C1input m3dc1.nml && cat m3dc1.nml")
 set_tests_properties(m3dc1_files PROPERTIES PASS_REGULAR_EXPRESSION
     "'wout_qa.nc'.*density = +1.67260.E-07.*resistivity = +2.74099.E-04.*viscosity = +2.18121.E.03.*ksides = 4"
     TIMEOUT 60 LABELS "mhd;stability;fast")
 add_test(NAME jorek_files COMMAND sh -c "$<TARGET_FILE:milca_jorek> to-milca \
-${CMAKE_SOURCE_DIR}/test/data/jorek_w7a.in1 wout.nc jorek.nml && cat jorek.nml")
+${CMAKE_SOURCE_DIR}/test/data/jorek_w7a.in1 wout_families_vmec_chart.nc jorek.nml && cat jorek.nml"
+    WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
 set_tests_properties(jorek_files PROPERTIES PASS_REGULAR_EXPRESSION
-    "density = +3.34449.E-07.*resistivity = +1.93838.E-06.*viscosity = +3.08503.E-03"
-    TIMEOUT 60 LABELS "mhd;stability;fast")
+    "density = +3.34449.E-07.*resistivity = +1.93838.E-06.*viscosity = +7.6340[45].E-03"
+    FIXTURES_REQUIRED families_wout TIMEOUT 60 LABELS "mhd;stability;fast")
 add_executable(test_cobravmec_files test/test_cobravmec_files.f90)
 target_link_libraries(test_cobravmec_files PRIVATE milca_mhd milca_ideal_vmec)
 add_test(NAME cobravmec_files COMMAND test_cobravmec_files)
