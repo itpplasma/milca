@@ -291,8 +291,12 @@ Performance:
   | 25 | derivatives of growth rates | S5 | M10 |
   | 26 | certified bounds on eigenvalues | S4 | exact spectra of rung R1 inside the bounds |
   | 27 | nonlinear outcome of an unstable mode by hand-over of the state to JOREK or M3D-C1 | new | M8, linear rate of the receiving code within the tolerance of C2 or C3 before the nonlinear run |
+  | | **H. Comparison codes** | | |
+  | 28 | JOREK: cause of the deviation on the rotating ellipse below 5e-6 Ohm m and on W7-A at 1.938e-7 Ohm m | with 8 | C3, N1, [defect procedure](docs/stability.md#defects-in-comparison-codes) |
+  | 29 | JOREK: ideal wall with free boundary runs (iterorganization/JOREK#97) | with 8 | C3 with an ideal wall |
+  | 30 | M3D-C1: cause of the slower growth for n >= 6 on precise QA and of the numerical instability at low viscosity | with 1 | C2 (b), defect procedure |
 
-  Order: 1 to 8, then 11, 14 and 15 as the first complete result, then 9, 10, 12, 13 and 16 to 18. Blocks A to D decide whether an ideal or resistive mode limits a device. E to G follow D, except 22, which is independent. Pellets, disruption loads, runaway electrons and turbulence are not part of this list.
+  Order: 1 to 8, then 11, 14 and 15 as the first complete result, then 9, 10, 12, 13 and 16 to 18. Blocks A to D decide whether an ideal or resistive mode limits a device. E to G follow D, except 22, which is independent. H runs beside the task it names. Pellets, disruption loads, runaway electrons and turbulence are not part of this list.
 
   The list is completed with published data, open-source codes and own calculations only. No task waits for a code that is not open source or for input from its authors. Where a published case lacks input, MILCA defines an [own case](docs/stability.md#own-public-cases) with complete public input and runs the open codes on it.
 
