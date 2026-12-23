@@ -797,7 +797,16 @@ and the limits hold. A case with MILCA alone counts as unverified beyond its lim
 | N2 | precise QA at 1 % beta with a density and an ion temperature profile, uniform toroidal flow and parallel viscosity, each switched on alone | [60], [64] | M3D-C1 for each term that its model contains, L7, L8, M7 |
 | N3 | circular tokamak with analytic pressure and safety factor, closed resistive wall at 1.3 a | [65] | M3D-C1, L2, bounds (W2) |
 | N4 | the plasma of N3 and of the precise QA in a torus with one port, then with one feedback coil | [4] | ThinCurr for the conductors without plasma, M2 and M3 with plasma |
-| N5 | public W7-X state with analytic density and temperature profiles, beta scan | [61] | an open gyrokinetic code, local ideal ballooning limit |
+| N5 | public W7-X state with analytic density and temperature profiles, beta scan | [61] | GX [R14] on the same flux tube with kinetic electrons, local ideal ballooning limit. GENE-X [R15] at small gyroradius as second code, see below |
+
+**Codes for N5.** GX solves the local linear problem with full gyroradius effects,
+reads VMEC files and ships a kinetic ballooning case for a circular tokamak. Its shipped
+W7-X case is electrostatic, so the finite-beta W7-X run starts from the tokamak case.
+GENE-X is global and keeps the gyroradius only in the long-wavelength limit. It is
+compared at \(k_\perp\rho_i\ll1\), first on the circular tokamak. For W7-X at finite beta
+it needs the field of the equilibrium through its FLARE interface, because its built-in
+stellarator fields are vacuum fields. Both runs use \(\delta B_\parallel\), which is off by
+default in both codes.
 
 #### Defects in comparison codes
 
@@ -991,6 +1000,10 @@ comparison records the revision it ran.
 - R12. ThinCurr in the Open FUSION Toolkit, LGPL-3.0,
   https://github.com/OpenFUSIONToolkit/OpenFUSIONToolkit.
 - R13. SPEC, MIT, https://github.com/PrincetonUniversity/SPEC.
+- R14. GX, MIT, https://bitbucket.org/gyrokinetics/gx, read at 3865a53.
+- R15. GENE-X, MPL-2.0, https://gitlab.mpcdf.mpg.de/phoenix-public/genex, read
+  at 7e00e13, with its geometry library PARALLAX,
+  https://gitlab.mpcdf.mpg.de/phoenix-public/parallax, read at d133eff.
 
 STARWALL is used only through [4]. Its public repository,
 https://github.com/iterorganization/STARWALL, is empty as of December 2026.
