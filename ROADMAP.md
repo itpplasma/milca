@@ -266,13 +266,13 @@ Performance:
   | 6 | program with one input file | B0 | recorded benchmarks unchanged |
   | 7 | ideal spectrum of LHD, W7-A, QA and QH from the map lane as second route | S1 | M5 |
   | | **B. Free edge and ideal wall** | | |
-  | 8 | free edge of a resistive plasma | B2 | L1, L4, M1, M2, C2 (c), C3, P1 |
+  | 8 | free edge of a resistive plasma | B2 | L1, L4, M1, M2, C2 (c), C3, P1, N1 |
   | 9 | vacuum for the family with n = 0 | B1 | L1, L10, C4 |
   | 10 | ideal wall of any shape from a file | B3 | L1, M2, C1, C4 |
   | | **C. Conductors** | | |
-  | 11 | closed thin resistive wall | B4 | L2, L3, M2, M3, C2 (d) |
-  | 12 | ports, separate parts and coils as conductors | B5 | M2, M3, C6 |
-  | 13 | feedback coils | B5 | L2 with a feedback current on the wall harmonic, zero gain equals task 12 |
+  | 11 | closed thin resistive wall | B4 | L2, L3, M2, M3, C2 (d), N3 |
+  | 12 | ports, separate parts and coils as conductors | B5 | M2, M3, C6, N4 |
+  | 13 | feedback coils | B5 | L2 with a feedback current on the wall harmonic, zero gain equals task 12, N4 |
   | | **D. Device report** | | |
   | 14 | bootstrap current in the free-boundary equilibrium | B7 | analytic formula for quasi-symmetry against the drift-kinetic current, zero current gives the present equilibrium |
   | 15 | report for precise QA with public coils | B7 | M1 to M6, C1, C2 |
@@ -280,8 +280,8 @@ Performance:
   | 17 | sensitivity to profiles and coil errors | B7 | M10 |
   | 18 | time to a converged rate below that of TERPSICHORE at equal error | S10 | C1 |
   | | **E. Expected behaviour, never part of the verdict** | | |
-  | 19 | flow, diamagnetic drift, parallel viscosity | B6 | L7, L8, M7, C2 (e) |
-  | 20 | kinetic ballooning modes | new | limit of vanishing drift and gyroradius against B0a, then an open gyrokinetic code |
+  | 19 | flow, diamagnetic drift, parallel viscosity | B6 | L7, L8, M7, C2 (e), N2 |
+  | 20 | kinetic ballooning modes | new | limit of vanishing drift and gyroradius against B0a, then N5 |
   | 21 | fast-ion drive of Alfvén modes | [P1h](#p1h-stages-and-benchmarks) A2, A3 | gates of A2 and A3 |
   | | **F. Islands** | | |
   | 22 | convergence of the relaxed equilibria (#571, #843) | S9 | L9, C7 |
@@ -294,7 +294,9 @@ Performance:
 
   Order: 1 to 8, then 11, 14 and 15 as the first complete result, then 9, 10, 12, 13 and 16 to 18. Blocks A to D decide whether an ideal or resistive mode limits a device. E to G follow D, except 22, which is independent. Pellets, disruption loads, runaway electrons and turbulence are not part of this list.
 
-  Without a complete published reference are 13 for a stellarator, 19 in three dimensions, 20 and 24. They rest on limits, the second route and open codes, and their reports say so. 16 waits until coils, wall and profiles of one device are public.
+  The list is completed with published data, open-source codes and own calculations only. No task waits for a code that is not open source or for input from its authors. Where a published case lacks input, MILCA defines an [own case](docs/stability.md#own-public-cases) with complete public input and runs the open codes on it.
+
+  Without a complete published reference are 13 for a stellarator, 19 in three dimensions, 20 and 24. They rest on limits, the second route and open codes on own cases, and their reports say so. 16 starts when coils, wall and profiles of one device are public, and 15 is the final device report until then.
 - Displacement energy D5: xi jets on the shared axisymmetric core and the per-n basis compared with the pulled-back map Hessian, then the gauge complement, the n = 0 prescribed-q Schur reduction and D6 vacuum/surface terms before any external-kink threshold. The strip-current response operator is identified with this operator ([ideal xi](docs/ideal-xi.md)).
 - S0 spectrum: general displacement spaces and gauge complements, vacuum/surface assembly, coupled-poloidal toroidal spectra, toroidal DCON comparison, continuous spectral certification. The global KS3 lift and D6 boundary terms precede free-boundary thresholds. Fixed-wall kink acceptance: CTest gates of at most 60 s and below 1 % relative growth-rate error against the cylinder ([S0](docs/s0-spectrum.md)).
 - Free-boundary stability against DCON on a device state with a matched equilibrium, and the second unstable pair of the bent-cylinder kink checked on an exact toroidal equilibrium ([ideal free boundary](docs/ideal-free-boundary.md)).
