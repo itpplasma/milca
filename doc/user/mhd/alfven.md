@@ -2,25 +2,13 @@
 title: Alfvén waves and fast ions
 ---
 
-\(\Phi\) is the electrostatic potential, \(b=B/|B|\), \(s\) the normalised
-toroidal flux, \(\theta,\varphi_B\) the Boozer angles and \(f=\omega/2\pi\)
-the frequency. QA means quasi-axisymmetric, ITPA the International Tokamak
-Physics Activity. The reduced model keeps the shear Alfvén wave at low beta:
-
-$$
-\int\frac{\mu_0\rho\,\omega^2}{B^2}\nabla\tilde\Phi^*\cdot\nabla\Phi\,dV
-=\int\nabla(b\cdot\nabla\tilde\Phi)^*\cdot\nabla(b\cdot\nabla\Phi)\,dV. \tag{1}
-$$
-
-On one flux surface (1) reduces to the Alfvén continuum. The full model is
-\(Kx=\omega^2Mx\) of [linear stability](stability.html), with pressure,
-current and compression. Derivations, checks and resolution studies:
-[specification](https://github.com/itpplasma/milca/blob/main/docs/alfven.md).
+These programs compute the frequencies of shear Alfvén waves in an equilibrium, the global modes
+in their gaps and the growth rate that fast ions give them.
 
 ## Programs
 
 Every program is called as `program INPUT`. The input is a text file with
-numbers in SI units. The header of each source file defines it line by line.
+numbers in SI units, defined line by line in the header of each source file.
 
 | Program | Problem | Equilibrium file | Output |
 |---|---|---|---|
@@ -31,7 +19,68 @@ numbers in SI units. The header of each source file defines it line by line.
 | [`tae_drive`](https://github.com/itpplasma/milca/blob/main/app/tae_drive.f90) | growth rate from Maxwellian fast ions, axisymmetric | Boozer `.bc` | power per orbit class, growth rate [1/s] |
 | [`orbit_spectrum`](https://github.com/itpplasma/milca/blob/main/app/orbit_spectrum.f90) | resonant torque of thin orbits, axisymmetric | Boozer `.bc` of the field and of the perturbation | torque per bounce harmonic [N m] |
 
-Input of `alfven_continuum`:
+## Continuum from a VMEC file
+
+[`continuum.in`](https://github.com/itpplasma/milca/blob/main/examples/alfven/continuum.in) for the
+[rotating ellipse](stability.html#preparation):
+
+```text
+wout_rotating_ellipse_cold.nc
+10.0 3.34e-8 1.6667
+-1 1 6 0 0
+48 16
+2 16 6
+4
+0.2
+0.4
+0.6
+0.8
+```
+
+| Line | Content |
+|---|---|
+| 1 | `wout` file |
+| 2 | major radius [m], mass density [kg/m³], adiabatic index |
+| 3 | n, lowest m, highest m, lowest and highest k: harmonics n + k times the field periods |
+| 4 | poloidal and toroidal integration points |
+| 5 | angles: 0 VMEC, 1 straight field lines, `2 M K` Boozer with harmonics up to M and K per field period |
+| 6 on | number of surfaces, then the normalised toroidal flux of each on its own line |
+
+```sh
+ideal_continuum_vmec continuum.in
+```
+
+prints flux, frequency in kHz and the share of the motion across the field in the surface: 1 is a shear Alfvén
+wave, 0 a sound wave.
+
+## Global modes from a VMEC file
+
+[`modes.in`](https://github.com/itpplasma/milca/blob/main/examples/alfven/modes.in):
+
+```text
+wout_rotating_ellipse_cold.nc
+10.0 3.34e-8 1.6667
+48 3 0.03 1
+-1 0 6 0 0
+48 16
+60 6
+2 16 6
+```
+
+Line 3 holds the radial cells, the polynomial degree, the radius of the rigid core and 1 for Boozer
+unknowns. Line 6 is the frequency to search next to in kHz and the number of modes. The others are as above.
+
+```sh
+ideal_alfven_vmec modes.in
+```
+
+prints per mode the frequency in kHz, the residual, the three largest harmonics as index and share and the
+radius of the peak. A mode with a frequency inside the continuum is damped and strongly localised.
+Look for frequencies in a gap of the continuum.
+
+## Reduced continuum from a Boozer file
+
+Input of `alfven_continuum`, which keeps the shear Alfvén wave only:
 
 ```text
 tokamak.bc
@@ -51,34 +100,18 @@ Programs that read `.bc` files use the phase \(m\theta-n\varphi_B\) with n over
 the whole torus. Programs that read `wout` files use \(m\theta+n\zeta\), so n
 has the opposite sign.
 
-## Results
+[Comparisons with ALFVEX, STELLGAP and CAS3D](https://github.com/itpplasma/milca/tree/main/benchmarks/alfven)
+are kept with the benchmarks.
 
-| Case | Quantity | Reference | Difference |
-|---|---|---|---|
-| CTOK tokamak | continuum | ALFVEX, STELLGAP | 9.3e-6 at most, 0.50 % on average |
-| precise QA stellarator | continuum | ALFVEX, STELLGAP | 4.5e-5 at most, 0.23 % on average |
-| W7-X, beta 4 % | continuum | ALFVEX, STELLGAP | 2.2e-4 at most, 0.18 % on average |
-| finite-beta QA of Knyazev et al. | continuum | ALFVEX, archived STELLGAP | 1.6e-4 at most, 0.83 % on average |
-| ITPA tokamak | toroidal Alfvén eigenmode (TAE), reduced model, 65.685 kHz | ALFVEX, 65.683 kHz | 2.7e-5 |
-| ITPA tokamak | TAE, full model, 4.013e5 rad/s | CAS3D, published 4.01e5 rad/s | within the published digits |
-| W7-X, beta 4 % | gap modes at 90.238, 100.731 and 231.098 kHz | ALFVEX | at most 1.1e-5, both extrapolated |
+## Model
 
-The W7-X modes peak near the edge and move by 1e-3 with the position of the outer
-boundary, so MILCA's values are extrapolated to s = 1 and those of ALFVEX to
-zero radial spacing.
+The full model is \(Kx=\omega^2Mx\) of [linear stability](stability.html#model), with pressure, current and
+compression. The reduced model keeps the shear Alfvén wave at low beta,
 
-The offset of STELLGAP comes from its angle grid. With a periodic grid it
-differs from MILCA by 1.1e-6 (QA) and 4.3e-6 (W7-X) on average.
+$$
+\int\frac{\mu_0\rho\,\omega^2}{B^2}\nabla\tilde\Phi^*\cdot\nabla\Phi\,dV
+=\int\nabla(b\cdot\nabla\tilde\Phi)^*\cdot\nabla(b\cdot\nabla\Phi)\,dV, \tag{1}
+$$
 
-Input files and commands for MILCA, ALFVEX, STELLGAP and VMEC++:
-[Alfvén benchmark](https://github.com/itpplasma/milca/tree/main/benchmarks/alfven).
-
-## References
-
-- D. A. Spong, E. D'Azevedo and Y. Todo, Phys. Plasmas 17, 022106 (2010),
-  [doi:10.1063/1.3313818](https://doi.org/10.1063/1.3313818): AE3D.
-- A. Könies et al., Nucl. Fusion 58, 126027 (2018),
-  [doi:10.1088/1741-4326/aae4e6](https://doi.org/10.1088/1741-4326/aae4e6):
-  ITPA case.
-- S. Knyazev et al., [arXiv:2603.03118](https://arxiv.org/abs/2603.03118)
-  (2026), data [doi:10.5281/zenodo.21299908](https://doi.org/10.5281/zenodo.21299908).
+with the electrostatic potential \(\Phi\) and \(b=B/|B|\)
+([derivation](https://github.com/itpplasma/milca/blob/main/docs/alfven.md)).

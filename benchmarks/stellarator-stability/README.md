@@ -2,7 +2,7 @@
 
 Fixed-boundary modes on nested VMEC++ equilibria. Equations, cases and results are
 in [stability.md](../../docs/stability-flux-coordinates.md#mode-families-and-vmec-input-stage-s3), a
-first example and the settings in the [user guide](../../doc/user/mhd/stability.md),
+the program for own equilibria in the [user guide](../../doc/user/mhd/stability.md),
 the outputs of all runs in
 [milca-benchmark-data](https://github.com/itpplasma/milca-benchmark-data/tree/main/benchmarks/stellarator-stability).
 
@@ -12,6 +12,7 @@ the outputs of all runs in
 | W7-X low-iota high-mirror variant, Nührenberg (1996) | `w7x_vmecpp.py` | TERPSICHORE, published CAS3D |
 | precise QA, Landreman and Paul (2022) | `qa_vmecpp.py` | TERPSICHORE, M3D-C1 |
 | W7-A tearing and ballooning, Patil et al. (2026) | `w7a_vmecpp.py` | JOREK, published CASTOR3D and NIMSTELL |
+| tearing mode of a rotating ellipse, Kocbay (2026) | `ellipse_vmecpp.py` | published CASTOR3D and JOREK |
 | quasi-helical interchange, Patil et al. (2026) | `qh_vmecpp.py` | published CASTOR3D |
 
 ## Equilibria
@@ -30,6 +31,7 @@ W7X_NS=301 python3 $B/w7x_vmecpp.py "$vmec" 1.0 out       # average beta in %
 $V $B/qa_vmecpp.py 1 out                                  # average beta in %
 W7A_NS=199 $V $B/w7a_vmecpp.py 1 0.01 out                 # tearing: pressure on axis and edge in Pa
 W7A_NS=199 $V $B/w7a_vmecpp.py 5000 1 out                 # ballooning, the second state is 10000 100
+ELLIPSE_NS=799 $V $B/ellipse_vmecpp.py 0.1305 1 out        # d in m, sense of the rotation
 $V $B/qh_vmecpp.py 1.03 2.5 out                           # iota_0, average beta in %
 ```
 
@@ -48,6 +50,7 @@ the column `settings` of `ledger.tsv` and `growth/milca.tsv` in the data reposit
 | QA, resistive, n even | `r0=1 gam=1.6666667 eta=9.3e-7 viscosity=2.8e-5 growth=0.02 nmodes=6 rows=0,1,14,-2,0,14,2,1,14,-4,0,14,4,1,14,-6,0,18,6,1,8,-8,4,24,-10,8,30 cells=32 core=0.003 axis=1 bm=30 bk=14 bnt=120 bnz=80 ntheta=96 nzeta=48` |
 | W7-A tearing | `r0=1.99 gam=1.6666667 rows=-1,-3,7,-6,-3,9,4,-6,5,9,-8,3,-11,-3,11 cells=64 core=0.003 axis=1 pack=60 pack_w=0.02 pack_iota=0.5 eta=2.118e-7 growth=5.67e-3 bm=30 bk=12 bnt=128 bnz=80 ntheta=48 nzeta=20` |
 | W7-A ballooning | `r0=1.99 gam=1.6666667 rows=0,-8,8,-5,5,24,-10,12,40,-15,24,54 cells=32 core=0.04 eta=6.351e-8 growth=0.087 nmodes=4 bm=30 bk=12 bnt=128 bnz=80 ntheta=180 nzeta=24` |
+| ellipse, 5e-5 Ohm m | `r0=10 gam=1.6666667 rows=-1,-4,8,1,-8,4,-3,-2,10,3,-10,2 cells=48 core=0.003 axis=1 pack=60 pack_w=0.02 pack_iota=0.5 eta=3.968e-6 growth=6.98e-3 nmodes=2 bm=24 bk=10 bnt=96 bnz=64 ntheta=48 nzeta=24`, with `free=T growth=0.0177` for the free edge |
 | QH | `r0=11.08 gam=1.6666667 density=1,0,0,0,0,-0.90909090909 cells=32 core=0.01 axis=1 target=-2.04e-3 nmodes=6 bm=32 bk=12 bnt=128 bnz=96 ntheta=128 nzeta=48 rows=-24,-33,-15,-20,-29,-11,-16,-25,-7,-12,-21,-3,-8,-17,1,-4,-13,5,0,-9,9,4,-5,13,8,-1,17,12,3,21,16,7,25,20,11,29,24,15,33` |
 
 W7-A has the resistivity 1.938e-6 Ohm m (tearing) and 5.814e-7 Ohm m (ballooning, 5 kPa),

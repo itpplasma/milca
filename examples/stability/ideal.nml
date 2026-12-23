@@ -1,0 +1,7 @@
+&stability
+  equilibrium = 'wout_rotating_ellipse.nc'
+  mass_density = 3.34e-7
+  problem = 'ideal'
+  rows = -1,-2,8, -3,0,12, -5,4,16
+  cells = 32
+/

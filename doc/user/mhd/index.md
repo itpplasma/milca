@@ -31,55 +31,31 @@ the stated dimension and one family of coupled Fourier harmonics on top.
 | Problem | 1D | 2D | 3D |
 |---|---|---|---|
 | [Equilibrium](equilibrium.html) | force-free pinch | fixed and free boundary | nested surfaces, islands, relaxed regions, free boundary |
-| [Linear stability](stability.html) | ideal external and internal modes, wall, vacuum | ideal, fixed boundary | ideal: fixed or free edge, ideal wall. Resistive: fixed boundary |
+| [Linear stability](stability.html) | ideal external and internal modes, wall, vacuum | ideal, fixed boundary | ideal and resistive, fixed or free edge, ideal wall |
 | [Alfvén waves](alfven.html) | continuum | continuum, gap modes, fast-ion drive | continuum, gap modes |
 | [Response to external coils](response.html) | layer models | shielded, ideal, resistive | not available |
 | [Nonlinear MHD](nonlinear.html) | not available | full visco-resistive MHD, tests only | steady states with one island in a circular torus |
 
-The [benchmarks](benchmarks.html) page lists every comparison with its input
-files. The [gaps and bugs](gaps.html) page lists what is missing or wrong per
-model.
+The [gaps and bugs](gaps.html) page lists what is missing.
 
-## Linear MHD in stellarators
+## Programs
 
-| Subject | Compared with | Result |
-|---|---|---|
-| \(\lvert B\rvert\) and Boozer coordinates, LHD | VMEC++, booz_xform, GVEC | agree to 1e-3 in \(\lvert B\rvert\), to 4e-5 in Boozer coordinates |
-| Mercier criterion, LHD | VMEC++ | agrees to 2.5 % |
-| ideal modes: LHD, precise QA, W7-X variant | TERPSICHORE on the same equilibria | agree within 1.8 % (LHD), 0.1 % and 5 % (QA, odd and even n), 0.6 % (W7-X) |
-| ideal quasi-helical interchange | published CASTOR3D | agrees within 6 %, depending on the parity |
-| resistive tearing modes, W7-A | published CASTOR3D | agree within 0.5 % |
-| resistive ballooning modes, W7-A | published NIMSTELL, CASTOR3D | agree within 1 % (NIMSTELL), 5 % (CASTOR3D) |
-| Alfvén continuum, precise QA and W7-X | ALFVEX, STELLGAP | agree to 2.2e-4 (ALFVEX) and 0.23 % (STELLGAP) |
-| Alfvén gap modes, W7-X | ALFVEX | agree to 1.1e-5 after extrapolation to the plasma edge |
-
-Details: [stability](stability.html#stellarators) and
-[Alfvén waves](alfven.html).
-
-## Other codes
-
-*Run* means that MILCA's comparison ran the code. *Published* means that only
-numbers from papers are used.
-
-| Code | Licence | Problem | Use here |
+| Task | Program | Reads | Page |
 |---|---|---|---|
-| [VMEC++](https://github.com/proximafusion/vmecpp) | MIT | 3D nested equilibrium | run |
-| [DESC](https://github.com/PlasmaControl/DESC) | MIT | 3D nested equilibrium | run |
-| [GVEC](https://gitlab.mpcdf.mpg.de/gvec-group/gvec) | MIT | 3D nested equilibrium | run |
-| [SPEC](https://github.com/PrincetonUniversity/SPEC) | MIT | relaxed 3D equilibrium | run |
-| [SPECTRE](https://gitlab.com/spectre-eq/spectre) | MIT | relaxed 3D equilibrium | run |
-| [FreeGS](https://github.com/freegs-plasma/freegs) | LGPL-3.0 | 2D free boundary | run |
-| [TERPSICHORE](https://gitlab.epfl.ch/spc/public/terpsichore) | Apache-2.0 | 3D linear ideal stability | run |
-| [STELLGAP](https://github.com/ORNL-Fusion/Stellgap) and [AE3D](https://github.com/ORNL-Fusion/AE3D) | MIT | Alfvén continuum and modes | run |
-| [ALFVEX](https://github.com/uwplasma/ALFVEX) (formerly FAX) | MIT | Alfvén continuum and modes | run |
-| [JOREK](https://github.com/iterorganization/JOREK) | LGPL-3.0 | nonlinear reduced and full MHD | run in tokamak geometry |
-| [M3D-C1](https://github.com/PrincetonUniversity/M3DC1) | public source, three-clause BSD terms plus a clause on published enhancements | nonlinear and linear MHD | not run |
-| [GPEC with DCON](https://github.com/PrincetonUniversity/GPEC) | MIT | 2D linear ideal stability and response | conventions only |
-| CAS3D, CASTOR3D, STARWALL | closed | 3D linear stability, walls | published |
+| tokamak equilibrium, fixed or free boundary | `grad_shafranov_demo`, `gs_spline_fixed`, `gs_free`, `gs_spline_free` | namelist, boundary, coils, profiles | [equilibrium](equilibrium.html) |
+| stellarator equilibrium with nested surfaces | `nested_equilibrium` | namelist, or VMEC, GVEC, DESC and SPECTRE input through `milca_import` | [nested equilibrium](../nested-equilibrium.html) |
+| equilibrium with islands | `coil_box_vacuum`, `coil_box_equilibrium`, `milca_mrxmhd` | coils, SPECTRE input | [equilibrium](equilibrium.html) |
+| kink, tearing and ballooning modes | `mhd_stability` | VMEC `wout` | [stability](stability.html) |
+| Alfvén waves and drive by fast ions | `ideal_continuum_vmec`, `ideal_alfven_vmec`, `alfven_continuum`, `alfven_global`, `tae_drive` | VMEC `wout` or Boozer `.bc` | [Alfvén waves](alfven.html) |
+| tokamak in the field of external coils | `gs_vacuum_3d`, `gs_response_3d` | G-EQDSK, coils | [response](response.html) |
+| pressure and field around a magnetic island | `island_heat`, `island_pressure` | arguments | [nonlinear](nonlinear.html) |
+| vacuum response for JOREK | `jorek_vacuum` | JOREK `boundary.txt` | [nonlinear](nonlinear.html) |
 
-## Data
+[Benchmarks](benchmarks.html) lists the comparisons with other codes.
 
-The repository holds input files, recipes and tables of results. Equilibria
+## Equilibria and coils of real devices
+
+Equilibria
 and coils of real devices come from public sources with an open licence.
 [`fetch.py`](https://github.com/itpplasma/milca/tree/main/benchmarks/configurations)
 downloads them and checks their checksums.
