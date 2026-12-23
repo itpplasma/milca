@@ -65,7 +65,7 @@ set_tests_properties(ideal_flux_leaves ideal_flux_kink ideal_flux_uniform
     ENVIRONMENT "OMP_NUM_THREADS=2;OPENBLAS_NUM_THREADS=1")
 add_executable(test_resistive_modes test/test_resistive_modes.f90)
 target_link_libraries(test_resistive_modes PRIVATE milca_ideal_flux_charts)
-foreach(case waves diffusion viscous ideal tearing chart)
+foreach(case waves diffusion viscous ideal tearing chart free)
     add_test(NAME resistive_modes_${case} COMMAND test_resistive_modes ${case})
     set_tests_properties(resistive_modes_${case} PROPERTIES TIMEOUT 120
         LABELS "mhd;stability;fast"
@@ -86,9 +86,12 @@ set_tests_properties(nested_flux_study PROPERTIES TIMEOUT 3600 PROCESSORS 16
     LABELS "mhd;stability;slow" ENVIRONMENT "OMP_NUM_THREADS=16;OPENBLAS_NUM_THREADS=1")
 # Mode families of 3D equilibria and VMEC wout input (docs/stability-flux-coordinates.md,
 # stage S3).
-add_library(milca_ideal_vmec src/import/ideal_flux_vmec.f90 src/mhd/flux_sfl.f90)
+add_library(milca_ideal_vmec src/import/ideal_flux_vmec.f90 src/mhd/flux_sfl.f90
+    src/import/stability_driver.f90)
 target_link_libraries(milca_ideal_vmec PUBLIC milca_mhd milca_importers)
 # Shear-Alfven eigenmodes of the full ideal-MHD operator (docs/alfven.md).
+add_executable(mhd_stability app/mhd_stability.f90)
+target_link_libraries(mhd_stability PRIVATE milca_ideal_vmec)
 add_executable(ideal_alfven_vmec app/ideal_alfven_vmec.f90)
 target_link_libraries(ideal_alfven_vmec PRIVATE milca_ideal_vmec)
 # Alfven and slow continua of the same operator (docs/alfven.md).
@@ -153,6 +156,21 @@ if(MILCA_VMECPP AND Python3_FOUND)
             bnz=24 ntheta=48 nzeta=12 expect_lambda=-1.800e-3 tol=0.06)
         set_tests_properties(stellarator_lhd_field stellarator_lhd_mercier
             stellarator_lhd_vacuum_family stellarator_lhd_terpsichore PROPERTIES
+            FIXTURES_REQUIRED lhd_wout TIMEOUT 900 PROCESSORS 8
+            LABELS "mhd;stability;slow"
+            ENVIRONMENT "OMP_NUM_THREADS=8;OPENBLAS_NUM_THREADS=1")
+        # The program on the same equilibrium in SI units.
+        file(WRITE ${CMAKE_BINARY_DIR}/stability_lhd.nml "&stability
+  equilibrium = '${lhd_dir}/wout_lhd_II_3.86.nc'
+  mass_density = 3.34e-8
+  gam = 0, delta = 1.5e-5, cells = 24, bm = 24, bk = 6, bnt = 64, bnz = 24
+  ntheta = 48, nzeta = 12, rows = 2,0,15, -8,0,9, 12,2,11
+/
+")
+        add_test(NAME stability_program_lhd COMMAND mhd_stability
+            ${CMAKE_BINARY_DIR}/stability_lhd.nml)
+        set_tests_properties(stability_program_lhd PROPERTIES
+            PASS_REGULAR_EXPRESSION "growth rate .* 1/s, dominant .m, n. +3 +2"
             FIXTURES_REQUIRED lhd_wout TIMEOUT 900 PROCESSORS 8
             LABELS "mhd;stability;slow"
             ENVIRONMENT "OMP_NUM_THREADS=8;OPENBLAS_NUM_THREADS=1")

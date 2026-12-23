@@ -8,7 +8,7 @@ $$
 
 The models differ in the topology they allow and in what closes (1).
 [Equilibrium models](../models.html) gives the equation of each, this page
-the program, its files and its benchmarks.
+the program and its files.
 
 \(\psi\) is the poloidal flux per radian, \(q\) the safety factor, \(\iota\)
 the rotational transform, \(s\) the normalised toroidal flux.
@@ -33,11 +33,6 @@ $$
 | free boundary, splines | `gs_spline_free`, `&gs_spline_free` | wall, interface, target, profile, coil and seed files | [free boundary](https://github.com/itpplasma/milca/blob/main/docs/gs-free-boundary.md) |
 
 The [Grad-Shafranov page](../grad-shafranov.html) has a worked example.
-
-Benchmarks:
-[exact fixed-boundary solutions](https://github.com/itpplasma/milca/tree/main/benchmarks/gs-phase1),
-[exact free boundary](https://github.com/itpplasma/milca/tree/main/benchmarks/free-boundary-exact),
-[FreeGS](https://github.com/itpplasma/milca/tree/main/benchmarks/freegs).
 
 ## 3D: nested flux surfaces
 
@@ -70,12 +65,6 @@ Specifications:
 [direct flux map](https://github.com/itpplasma/milca/blob/main/docs/flux-map.md),
 [free boundary](https://github.com/itpplasma/milca/blob/main/docs/ideal-free-boundary.md).
 
-Benchmarks:
-[VMEC++, DESC and GVEC on exact cases](https://github.com/itpplasma/milca/tree/main/benchmarks/nested),
-[21 public device decks](https://github.com/itpplasma/milca/tree/main/benchmarks/devices),
-[spline-Fourier](https://github.com/itpplasma/milca/tree/main/benchmarks/spline-fourier),
-[free boundary](https://github.com/itpplasma/milca/tree/main/benchmarks/free-boundary-sf).
-
 ## 3D: islands and chaotic field lines
 
 \(b=B/|B|\), \(\chi_\parallel\) and \(\chi_\perp\) are heat conductivities
@@ -103,21 +92,4 @@ lines over that many field periods and writes their punctures to
 `coil_box_equilibrium` pressure and beta, and with `island_turns` the island
 points and widths. Both write field-line punctures to `trace_file`.
 
-Benchmarks:
-[LHD coils](https://github.com/itpplasma/milca/tree/main/benchmarks/coil-box-lhd),
-[W7-X coils](https://github.com/itpplasma/milca/tree/main/benchmarks/coil-box-w7x),
-[precise QA coils](https://github.com/itpplasma/milca/tree/main/benchmarks/nn1_qa),
-[Taylor state against SPEC](https://github.com/itpplasma/milca/tree/main/benchmarks/beltrami),
-[MRxMHD against SPECTRE](https://github.com/itpplasma/milca/tree/main/benchmarks/mrxmhd),
-[island with finite pressure against JOREK](https://github.com/itpplasma/milca/tree/main/benchmarks/island-pressure-jorek).
-
-## References
-
-- M. Landreman and R. Jorge, J. Plasma Phys. 86, 905860510 (2020),
-  [doi:10.1017/S002237782000121X](https://doi.org/10.1017/S002237782000121X):
-  Mercier criterion near the axis.
-- M. Landreman and E. Paul, Phys. Rev. Lett. 128, 035001 (2022),
-  [arXiv:2108.03711](https://arxiv.org/abs/2108.03711): precise QA and QH
-  configurations.
-
-The specifications cite the sources of each model.
+[Benchmarks](benchmarks.html) lists the comparisons with other codes.
