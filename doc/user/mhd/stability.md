@@ -74,10 +74,19 @@ Added to `ideal.nml` or `tearing.nml`
 ([`free_edge.nml`](https://github.com/itpplasma/milca/blob/main/examples/stability/free_edge.nml),
 [`tearing_free_edge.nml`](https://github.com/itpplasma/milca/blob/main/examples/stability/tearing_free_edge.nml),
 [`tearing_resistive_wall.nml`](https://github.com/itpplasma/milca/blob/main/examples/stability/tearing_resistive_wall.nml)).
+A wall of another shape comes from a file, `wall_file = 'wall.txt'` in place of `wall`, with one
+harmonic per line in metres:
+
+```text
+# m n RBC ZBS [RBS ZBC], angle m theta - n N_P phi as in a VMEC input
+0 0 10.0 0.0
+1 0  1.4 1.4
+```
+
 Without a wall is the worst case, a wall on the plasma (`free = F`, the default) the best.
 If both agree, a real wall does not change the verdict.
 
-A `wall` without `wall_conductance` is ideal. A wall with finite conductance slows a mode
+A wall without `wall_conductance` is ideal. A wall with finite conductance slows a mode
 that the ideal wall would stabilize to a growth on its own time scale
 \(\mu_0\sigma dr_w/2\), \(\sigma d\) the conductance and \(r_w\) the wall radius. It does
 not make an unstable plasma stable. The wall is closed, thin and uniform. For
@@ -85,7 +94,8 @@ not make an unstable plasma stable. The wall is closed, thin and uniform. For
 
 The grid `nvt` x `nvz` must resolve the shape of the edge and of the wall. The output line
 `asymmetry of the vacuum matrix` measures its error. Raise both numbers until it is below
-1e-2. A free edge is not available for n = 0 and multiples of the number of field periods.
+1e-2. A free edge for n = 0 and multiples of the
+number of field periods needs `problem = 'ideal'` and no `wall_conductance`.
 
 ## Tearing and other resistive modes
 

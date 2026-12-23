@@ -16,6 +16,7 @@ module milca_stability_driver
         resistive_ballooning
     use milca_flux_chart, only: flux_equilibrium_t
     use milca_vacuum_family, only: vacuum_matrix
+    use milca_wall_surface, only: wall_surface_read
     use milca_flux_sfl, only: sfl_flux_t, sfl_flux_init, SFL_BOOZER, SFL_HAMADA
     implicit none
     public
@@ -73,6 +74,8 @@ module milca_stability_driver
     logical :: free = .false.
     integer :: nvt = 48, nvz = 24
     real(dp) :: wall = 0
+    ! Wall from a file of harmonics (milca_wall_surface) in place of wall.
+    character(1024) :: wall_file = ''
     ! Conductivity times thickness of a thin wall, times mu0 v_A (0: ideal wall).
     ! mhd_stability takes it in S.
     real(dp) :: wall_conductance = 0
@@ -205,7 +208,8 @@ contains
         integer, allocatable :: m(:), n(:)
         real(dp), allocatable :: edges(:), share(:)
         complex(dp), allocatable :: vacuum(:, :), coupling(:, :)
-        real(dp), allocatable :: decay(:)
+        real(dp), allocatable :: decay(:), factor, conductance, surface(:, :)
+        character(:), allocatable :: reason
         real(dp) :: ia, ib, skew
         integer :: ok, j, h, nt, nz
         found_growth = 0
@@ -235,20 +239,23 @@ contains
         nt = max(ntheta, maxval(m) - minval(m) + bm/2)
         nz = max(nzeta, (maxval(n) - minval(n))/eq%state%nfp + bk/2)
         edges = packed_edges(eq)
-        if (wall_conductance > 0 .and. .not. (free .and. wall > 1)) &
-            call fail('wall_conductance needs free = T and wall > 1')
+        if (wall > 0 .and. len_trim(wall_file) > 0) call fail('wall and wall_file are both set')
+        if (len_trim(wall_file) > 0 .and. .not. free) call fail('wall_file needs free = T')
+        if (wall_conductance > 0 .and. .not. (free .and. (wall > 1 .or. &
+            len_trim(wall_file) > 0))) &
+            call fail('wall_conductance needs free = T and wall > 1 or wall_file')
         if (free) then
-            if (wall_conductance > 0) then
-                call vacuum_matrix(ch, eq%state%nfp, m, n, nvt, nvz, 1.0_dp, aligned, &
-                    vacuum, skew, ok, wall, eta > 0, wall_conductance, coupling, decay)
-            else if (wall > 0) then
-                call vacuum_matrix(ch, eq%state%nfp, m, n, nvt, nvz, 1.0_dp, aligned, &
-                    vacuum, skew, ok, wall, flux=eta > 0)
-            else
-                call vacuum_matrix(ch, eq%state%nfp, m, n, nvt, nvz, 1.0_dp, aligned, &
-                    vacuum, skew, ok, flux=eta > 0)
+            ! an optional argument is absent while its variable is not allocated
+            if (wall > 0) factor = wall
+            if (wall_conductance > 0) conductance = wall_conductance
+            if (len_trim(wall_file) > 0) then
+                call wall_surface_read(trim(wall_file), eq%state%nfp, nvt, nvz, surface, reason)
+                if (len(reason) > 0) call fail(reason)
             end if
-            if (ok /= 0) error stop 'vacuum'
+            call vacuum_matrix(ch, eq%state%nfp, m, n, nvt, nvz, 1.0_dp, aligned, vacuum, &
+                skew, ok, factor, eta > 0, conductance, coupling, decay, surface)
+            if (ok /= 0) call fail('vacuum: grid too coarse, wall too close or not '// &
+                'around the plasma, or n = 0 with a resistive plasma or wall')
             print '(a,es10.2)', 'family: free edge, asymmetry of the vacuum matrix', skew
             if (allocated(decay)) print '(a,i5,a,2es11.3)', 'family: wall currents', &
                 size(decay), ', decay rates over v_A/r0', minval(decay)*r0, maxval(decay)*r0
@@ -467,7 +474,7 @@ contains
             ksides, mstep, mpad, mabs, cells, core, pack, pack_iota, pack_w, axis, &
             ntheta, nzeta, chart, aligned, conjugates, bns, bm, bk, bnt, bnz, gam, delta, &
             target, growth, nmodes, density, conductivity, viscosity, r0, free, wall, &
-            wall_conductance, nvt, nvz, surfaces, nalpha, nzeta0, points, turns, wells, ntor, accuracy
+            wall_file, wall_conductance, nvt, nvz, surfaces, nalpha, nzeta0, points, turns, wells, ntor, accuracy
         call program_defaults()
         equilibrium = ''
         open(newunit=unit, file=path, status='old', action='read', iostat=ios)

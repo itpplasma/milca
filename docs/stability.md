@@ -649,7 +649,7 @@ no-wall limit or destabilize. These cases are computed, not bounded.
 |---|---|---|---|
 | free-boundary equilibrium from coils at finite pressure, with bootstrap current | sets rotational transform, shear and pressure gradient at the edge | done for quasi-symmetric fields ([bootstrap current](bootstrap-current.md)), a stellarator with coils lacks a reference | B7 |
 | moving plasma edge and 3D vacuum | external kink and edge modes | done, the family n0 = 0 for an ideal plasma and an ideal wall | B1, B2 |
-| ideal wall | best case | scaled plasma edge, wall from a file missing | B3 |
+| ideal wall | best case | done, scaled plasma edge or wall from a file | B3 |
 | resistive wall with ports, coils as conductors | growth between the bounds | closed thin wall done, ports and coils missing | B4, B5 |
 | resistivity profile of the plasma | tearing modes, local layer width | done, power series in s | B2 |
 | local ballooning limit | strictest ideal test at high n, the global solver covers low and medium n | done, against [COBRAVMEC](stability-benchmarks.md#local-ballooning-limit) | B0a |
@@ -671,7 +671,7 @@ The gates are the [reference cases](#reference-cases) below.
 | B0a | done: ideal ballooning equation for \(n\to\infty\) along field lines, largest growth rate over field line and ballooning angle | L6, M6, C5 |
 | B1 | 3D vacuum energy matrix of the plasma edge for every mode family. [Done](stability-flux-coordinates.md#free-plasma-edge). Open: n0 = 0 with a resistive plasma or a resistive wall | L1, C4 |
 | B2 | free plasma edge with this matrix. Done for an ideal and a resistive plasma | L1, L4, M1, M2, C1, C2, C3, P1 |
-| B3 | ideal wall as second surface at a given distance or from a file. Done for the scaled edge. Open: wall from a file | L1, M2, C1, C4 |
+| B3 | ideal wall as second surface at a given distance or from a file. [Done](stability-flux-coordinates.md#free-plasma-edge) | L1, M2, C1, C4 |
 | B4 | closed thin resistive wall: its currents as unknowns of the quadratic eigenproblem. [Done](stability-benchmarks.md#external-kink-with-a-resistive-wall) for n0 ≠ 0 with L2, L3, M2, M3 and the cylinder of C2 (d). Open: tokamak of C2 (d), WG4 | L2, L3, M2, M3, C2, WG2 and WG4 of the [wall model](wall-model.md#6-gates) |
 | B5 | wall with ports and separate parts, resistive and made ideal, coils as conductors, feedback coils | M2, M3, C6 |
 | B6 | equilibrium flow, diamagnetic drift, parallel viscosity, for the expected behaviour only | L7, L8, M7, C2 |
