@@ -16,6 +16,7 @@ the outputs of all runs in
 | quasi-helical interchange, Patil et al. (2026) | `qh_vmecpp.py` | published CASTOR3D |
 | Solov'ev torus, Fu et al. (1992) | `solovev_vmecpp.py` | published ERATO, MARS and TERPSICHORE |
 | circular tokamak with a resistive wall | `tokamak_vmecpp.py` | M3D-C1 |
+| Solov'ev torus and tokamak, n = 1 | `dcon_compare.py` | DCON |
 
 ## Equilibria
 
@@ -122,3 +123,25 @@ commit `7db5c70d`.
 CTest registers `stellarator_lhd_*` (label `slow`) when CMake finds
 `vmec_standalone` (cache variable `MILCA_VMECPP`) and Python with `h5py` and
 `netCDF4`. `lhd_equilibria.cmake` computes their equilibria.
+
+## DCON and GPEC.jl
+
+DCON is part of [GPEC](https://github.com/PrincetonUniversity/GPEC), here `$gpec`, and
+[GPEC.jl](https://github.com/OpenFUSIONToolkit/GPEC) its successor, here `$gpecjl`. DCON runs in a copy of
+`docs/examples/solovev_ideal_example`.
+
+```bash
+cmake --build build --target benchmark_vacuum_matrix
+python3 $B/dcon_compare.py solovev 1.9 sol                # q_0, writes sol.nc
+python3 $B/dcon_compare.py tokamak 3e4 tok                # p_0 in Pa, writes tok.nc and tok.fg
+python3 $B/dcon_compare.py wall tokamak 0.3 wall.txt      # wall_file of mhd_stability
+build/benchmark_vacuum_matrix sol.nc pest 1 -15 11 0 96 16 0 W.txt
+julia -t 16 --project=$gpecjl $B/gpec_vacuum.jl edge.txt 96 64 0
+build/benchmark_vacuum_matrix w7x.nc vmec 1 -6 6 1 72 48 0 W.txt
+```
+
+- Solov'ev torus: `q0` in `sol.in`. Wall: `a` in `vac.in`, 20 for none.
+- Tokamak: `eq_type="fluxgrid"`, `eq_filename="tok.fg"` and `mpsi=128` in `equil.in`.
+- `w7x.nc` is the `wout_file` of `examples/nested-equilibrium/spline-fourier-w7x-standard.nml`.
+- `mhd_stability` needs `free = T`, `rows = -1,-4,16`, `gam = 0`, `delta = 1e-8`, `wall_file`, and for the
+  tokamak `pack = 30, pack_w = 0.02, pack_iota = 0.5`.
