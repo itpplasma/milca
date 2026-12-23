@@ -116,6 +116,9 @@ drift-kinetic solutions (SFINCS) published with them [3]. Quasi-axisymmetric (QA
   \(\iota=-1\) of the mode \((m,n)=(4,4)\). The current lowers \(|\iota|\) to 1.000,
   the resonant displacement grows and with it \(f_t\) and the current.
 
+- Free boundary, QA with the public coils of Wechsung et al., scaled to a minor radius of 1.7 m, beta 0.95 %,
+  \(n_0=10^{20}\) m⁻³, \(T_0=8\) keV: 1.371 MA, last change 7e-6, 6 × 6 Fourier modes.
+
 ## Tests
 
 `bootstrap_current_*`: (2) against simsopt, (3) against quadrature, the extrema of
@@ -124,7 +127,7 @@ equilibrium against the published profiles.
 
 ## Open
 
-- Free boundary of a stellarator with coils.
+- Reference and resolution study for the free boundary of a stellarator with coils.
 - Fields without quasi-symmetry, which need the drift-kinetic current in the loop.
 
 ## References
