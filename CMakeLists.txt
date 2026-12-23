@@ -692,6 +692,7 @@ target_sources(milca_mhd PRIVATE src/generated/milca_ideal_map_leaves.f90
     src/generated/milca_winslow_seed_leaves.f90 src/mhd/winslow_seed.f90 src/mhd/ideal_seed_3d.f90
     src/mhd/spline_fourier_start.f90
     src/mhd/map_spectrum.f90
+    src/mhd/bootstrap_current.f90
     src/mhd/map_3d_loop.f90 src/mhd/map_3d_force.f90 src/mhd/nested_seed_input.f90
     src/equilibrium/spline_ale.f90 src/equilibrium/label_ale.f90 src/equilibrium/label_ale_3d.f90
     src/equilibrium/label_ale_multi.f90)

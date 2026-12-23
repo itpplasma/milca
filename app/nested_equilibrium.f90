@@ -29,6 +29,8 @@ program nested_equilibrium
     use milca_ideal_seed_3d_leaves, only: seed_hermite_profile_jvp
     use milca_equilibrium_chart, only: ideal_chart_t, cylindrical_chart_t, curve_chart_t
     use milca_spline_fourier_map, only: sf_map_enclosed_current
+    use milca_bootstrap_current, only: bootstrap_plasma_t, bootstrap_surface_t, &
+        bootstrap_surfaces, bootstrap_parallel, bootstrap_enclosed
     use milca_spline_fourier_map, only: sf_relaxed_status
     use milca_spline_fourier_map, only: sf_map_t, sf_map_init, sf_map_set_profiles, &
         sf_map_set_boundary, sf_map_initial, sf_map_solve, sf_map_report_t, sf_map_point, &
@@ -117,6 +119,14 @@ program nested_equilibrium
     integer :: max_current_iterations
     real(dp) :: current_tolerance, current_error, solve_tolerance
     integer :: current_iterations
+    ! bootstrap: the current of the formula for quasi-symmetry adds to current(k), and
+    ! the kinetic profiles, coefficients of s^k in m^-3 and eV, give the pressure
+    logical :: bootstrap
+    real(dp) :: density(0:kmax), electron_temperature(0:kmax), ion_temperature(0:kmax)
+    real(dp) :: effective_charge, bootstrap_change
+    integer :: helicity, bootstrap_iterations
+    type(bootstrap_plasma_t) :: plasma
+    real(dp), allocatable :: bootstrap_knots(:), bootstrap_values(:), bootstrap_slopes(:)
     real(dp), allocatable :: boundary(:, :, :), seed_x(:, :, :), coarse_seed(:, :, :)
     real(dp) :: residual, reference, volume, area, magnetic, kinetic, raxis
     real(dp) :: iota_axis, iota_edge, p_axis, unused, ctor
@@ -252,7 +262,8 @@ program nested_equilibrium
         current_method, vacuum_method, vacuum_nystrom_grid, coupling_margin, vacuum, chart, parallel_damping, discretisation, &
             radial_elements, &
         map_mpol, lambda_form, angular_points, raxis_cc, zaxis_cs, direction, direct_chart, &
-        deck_raxis_cc, deck_zaxis_cs
+        deck_raxis_cc, deck_zaxis_cs, &
+        bootstrap, density, electron_temperature, ion_temperature, effective_charge, helicity
 
     nfp = 1; mpol = 1; ntor = 0; phiedge = 1
     rbc = 0; rbs = 0; zbc = 0; zbs = 0; iota = 0; pressure = 0
@@ -277,6 +288,8 @@ program nested_equilibrium
     discretisation = 'triangle'; radial_elements = 8; map_mpol = -1; lambda_form = 'harmonic'
     angular_points = 0; raxis_cc = 0; zaxis_cs = 0; deck_raxis_cc = 0; deck_zaxis_cs = 0
     direction = 'inverse'; direct_chart = 'initial'
+    bootstrap = .false.; density = 0; electron_temperature = 0; ion_temperature = 0
+    effective_charge = 1; helicity = 0
     n_knots = 0; profile_knots = 0; iota_values = 0; iota_slopes = 0
     pressure_values = 0; pressure_slopes = 0; current_values = 0; current_slopes = 0
     call run%start('nested_equilibrium')
@@ -305,6 +318,7 @@ program nested_equilibrium
     if (.not. iota_tolerance > 0) error stop 'nested_equilibrium: iota_tolerance'
     if (iota_nodes > iota_nodes_max .or. (iota_nodes >= 0 .and. iota_nodes < 2)) &
         error stop 'nested_equilibrium: iota_nodes from 2 to 32, or -1'
+    if (bootstrap) call admit_bootstrap()
     if (current_method /= 'legendre' .and. current_method /= 'iota_loop') &
         error stop 'nested_equilibrium: current_method is legendre or iota_loop'
     if (stationary .and. (free_boundary .or. prescribe_current)) &
@@ -341,6 +355,8 @@ program nested_equilibrium
     call run%open_resolved(unit)
     write (unit, nml=nested_input)
     call run%close_resolved(unit)
+
+    if (bootstrap) pressure = kinetic_pressure()
 
     ! boundary(1:4, n, m) = (rc, rs, zc, zs) of cos/sin(m theta - n nfp phi)
     allocate (boundary_input(4, -ntor:ntor, 0:mpol))
@@ -536,6 +552,7 @@ contains
         ! boundary's ntor.
         type(sf_map_t) :: sf
         type(sf_map_report_t) :: sf_report
+        type(bootstrap_surface_t), allocatable :: surfaces(:)
         real(dp) :: raxis_n(0:nmax), zaxis_n(0:nmax), current_edge, x(3), b(3), jac, fold_bound
         character(16) :: count_text
         logical :: folded_map, legendre
@@ -608,10 +625,17 @@ contains
         if (legendre .and. lambda_form /= 'harmonic') call fail('spline_fourier: the' &
             //' prescribed current with free_solver = trust needs lambda_form = harmonic')
         if (legendre) then
+            ! first estimate of the bootstrap current: start map, iota of the input
+            if (bootstrap) then
+                call sf_map_eliminate_lambda(sf, status)
+                if (status /= SF_OK) call fail('spline_fourier: the start map folds')
+            end if
             allocate (sf%current_target(sf%nrad))
             do k = 1, sf%nrad
                 sf%current_target(k) = current_target(sf%rho(k)**2)
             end do
+            bootstrap_iterations = 0
+            if (bootstrap) call bootstrap_update(sf, surfaces)
             call trust_map_solve(sf, sf_report, solve_status, tolerance, -1.0_dp)
         else if (stationary) then
             call sf_pressure_continuation(sf, sf_report, solve_status)
@@ -663,6 +687,7 @@ contains
         case default
             call fail('free_closure must be pressure or flux_surface')
         end select
+        if (bootstrap) call bootstrap_loop(sf, sf_report, surfaces)
         ! the solved iota, interpolated between the radial points (current_iota)
         if (legendre) profile = sf%profile
         call sf_map_fold_check(sf, folded_map, fold_bound)
@@ -702,6 +727,23 @@ contains
         call result%write('betatotal', kinetic/magnetic, '1', 'int p dV / int B^2/2 dV')
         call result%write('energy', magnetic - kinetic, 'T^2 m^3', 'int (B^2/2 - mu0 p) dV')
         call result%write('ctor', current_edge, 'A', 'enclosed toroidal current at the edge')
+        if (bootstrap) then
+            call result%write('bootstrap_current', bootstrap_values(size(bootstrap_values)), 'A', &
+                'enclosed bootstrap current at the edge')
+            call result%write('bootstrap_iterations', real(bootstrap_iterations, dp), '1', &
+                'equilibria solved for the bootstrap current')
+            call result%write('bootstrap_change', bootstrap_change, '1', &
+                'largest change of the bootstrap current in the last update / its maximum')
+            call result%write('s', surfaces%s, '1', 'normalised toroidal flux', dims='surface')
+            call result%write('iota', surfaces%iota, '1', 'rotational transform', dims='surface')
+            call result%write('toroidal_current', surface_current(surfaces), 'A', &
+                'enclosed toroidal current', dims='surface')
+            call result%write('bootstrap_parallel', bootstrap_parallel(surfaces, plasma, nfp), &
+                'T A/m^2', 'bootstrap current <j . B>, positive where it raises current(k)', &
+                dims='surface')
+            call result%write('trapped_fraction', surfaces%trapped, '1', &
+                'effective trapped fraction', dims='surface')
+        end if
         call result%write('force_residual', sf_report%gradient/max(tiny(1.0_dp), &
             sf_report%initial_gradient), '1', 'relative gradient l2')
         call result%write('iterations', real(sf_report%iterations, dp), '1', 'Newton iterations')
@@ -730,6 +772,84 @@ contains
         call result%write('factor_seconds', sf_report%factor_s, 's', 'factorisation and solves')
         call result%close()
         call spline_fourier_export(sf, sf_report)
+    end subroutine
+
+    subroutine admit_bootstrap()
+        if (discretisation /= 'spline_fourier' .or. direction /= 'inverse' .or. &
+            lambda_form /= 'harmonic' .or. stationary) &
+            error stop 'nested_equilibrium: bootstrap needs discretisation = spline_fourier'
+        if (any(pressure /= 0) .or. any(pressure_values /= 0) .or. pressure_type /= 'power_series') &
+            error stop 'nested_equilibrium: bootstrap takes the pressure from the kinetic profiles'
+        if (last(density) + max(last(electron_temperature), last(ion_temperature)) > kmax) &
+            error stop 'nested_equilibrium: the product of the kinetic profiles exceeds degree 32'
+        if (.not. (density(0) > 0 .and. electron_temperature(0) > 0 .and. ion_temperature(0) > 0 &
+            .and. effective_charge >= 1)) &
+            error stop 'nested_equilibrium: bootstrap needs density, temperatures and effective_charge >= 1'
+        if (iota(0) == 0 .and. iota_type == 'power_series') &
+            error stop 'nested_equilibrium: bootstrap needs iota as start value'
+        prescribe_current = .true.; current_method = 'legendre'; free_solver = 'trust'
+        plasma = bootstrap_plasma_t(density, electron_temperature, ion_temperature, &
+            effective_charge, helicity)
+    end subroutine
+
+    function kinetic_pressure() result(p)
+        ! coefficients of n_e T_e + (n_e/Z) T_i in Pa
+        real(dp) :: p(0:kmax), t(0:kmax)
+        integer :: k
+        t = 1.602176634e-19_dp*(electron_temperature + ion_temperature/effective_charge)
+        do k = 0, kmax
+            p(k) = dot_product(density(0:k), t(k:0:-1))
+        end do
+    end function
+
+    pure elemental real(dp) function surface_current(surface) result(value)
+        ! (1/mu0) oint B . e_theta dtheta in A
+        type(bootstrap_surface_t), intent(in) :: surface
+        value = 2*pi*surface%i/mu0
+    end function
+
+    subroutine bootstrap_update(sf, surfaces)
+        ! the bootstrap current of the field of sf joins the prescribed current
+        type(sf_map_t), intent(inout) :: sf
+        type(bootstrap_surface_t), allocatable, intent(out) :: surfaces(:)
+        real(dp), allocatable :: knots(:), values(:), slopes(:)
+        integer :: k, local
+        call bootstrap_surfaces(sf, surfaces, local)
+        if (local /= 0) call fail('bootstrap: a surface average is not finite')
+        call bootstrap_enclosed(sf, surfaces, bootstrap_parallel(surfaces, plasma, nfp), &
+            knots, values, slopes)
+        if (.not. all(ieee_is_finite(values))) call fail('bootstrap: the current is not finite')
+        bootstrap_change = 1
+        if (allocated(bootstrap_values)) bootstrap_change = &
+            maxval(abs(values - bootstrap_values))/max(tiny(1.0_dp), maxval(abs(values)))
+        print '(a,i0,a,es14.6,a,es10.3)', 'bootstrap: equilibria ', bootstrap_iterations, &
+            ', current (A) ', values(size(values)), ', change ', bootstrap_change
+        bootstrap_knots = knots; bootstrap_values = values; bootstrap_slopes = slopes
+        do k = 1, sf%nrad
+            sf%current_target(k) = current_target(sf%rho(k)**2)
+        end do
+    end subroutine
+
+    subroutine bootstrap_loop(sf, sf_report, surfaces)
+        ! Fixed point: the current of the solved equilibrium enters the next solve,
+        ! which starts from the last map.
+        type(sf_map_t), intent(inout) :: sf
+        type(sf_map_report_t), intent(inout) :: sf_report
+        type(bootstrap_surface_t), allocatable, intent(out) :: surfaces(:)
+        free_continuation = .false.; free_mpol_start = 0
+        do bootstrap_iterations = 1, max_current_iterations
+            call bootstrap_update(sf, surfaces)
+            if (bootstrap_change <= current_tolerance) return
+            if (free_boundary) then
+                call spline_fourier_free_boundary(sf, sf_report)
+            else
+                call trust_map_solve(sf, sf_report, solve_status, tolerance, &
+                    sf_report%initial_gradient)
+            end if
+            if (solve_status /= SF_OK) call fail('bootstrap: the equilibrium with the updated' &
+                //' current did not converge')
+        end do
+        call fail('bootstrap: the current did not settle within max_current_iterations')
     end subroutine
 
     recursive subroutine spline_fourier_free_boundary(sf, sf_report)
@@ -3369,13 +3489,18 @@ contains
     real(dp) function current_target(t)
         ! prescribed enclosed toroidal current (A) at normalised toroidal flux t
         real(dp), intent(in) :: t
-        real(dp) :: unused
+        real(dp) :: unused, extra
         integer :: k
         if (current_type == 'hermite') then
             call hermite_profile_evaluate(profile_knots(:n_knots), current_values(:n_knots), &
                 current_slopes(:n_knots), t, current_target, unused)
         else
             current_target = sum(current*t**[(k, k=0, kmax)])
+        end if
+        if (allocated(bootstrap_knots)) then
+            call hermite_profile_evaluate(bootstrap_knots, bootstrap_values, bootstrap_slopes, &
+                t, extra, unused)
+            current_target = current_target + extra
         end if
     end function
 

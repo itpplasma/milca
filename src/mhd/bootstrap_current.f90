@@ -1,0 +1,237 @@
+module milca_bootstrap_current
+    ! Bootstrap current of a quasi-symmetric stellarator or tokamak on the surfaces of a
+    ! spline-Fourier map (docs/bootstrap-current.md).
+    ! Formula: Redl et al., Phys. Plasmas 28, 022502 (2021), as printed with the
+    ! quasi-symmetry mapping in Landreman, Buller and Drevlak, Phys. Plasmas 29, 082501
+    ! (2022), appendix, (A1)-(A16).
+    use, intrinsic :: iso_fortran_env, only: dp => real64
+    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+    use fortnum_polynomial, only: lagrange_weights
+    use fortnum_quadrature, only: gauss_legendre
+    use milca_spline_fourier_leaves, only: sf_point_field
+    use milca_spline_fourier_map, only: sf_map_t, radial_values, point_fields
+    implicit none
+    private
+    public :: bootstrap_plasma_t, bootstrap_surface_t, bootstrap_coefficients
+    public :: bootstrap_surfaces, bootstrap_parallel, bootstrap_enclosed, extremum
+    real(dp), parameter :: pi = acos(-1.0_dp)
+    real(dp), parameter :: elementary = 1.602176634e-19_dp
+
+    !> Ascending coefficients in s of n_e [m^-3], T_e and T_i [eV]. One ion species of
+    !> charge z with n_i = n_e/z. |B| depends on theta_B - helicity nfp phi_B.
+    type :: bootstrap_plasma_t
+        real(dp), allocatable :: density(:), electron(:), ion(:)
+        real(dp) :: z = 1
+        integer :: helicity = 0
+    end type bootstrap_plasma_t
+
+    !> Averages on one surface: s, d psi/d s with psi the toroidal flux over 2 pi [T m^2],
+    !> iota, covariant components i, g of B along theta and phi averaged over the
+    !> angles [T m], <B^2>, <1/B>, (Bmax - Bmin)/(Bmax + Bmin), trapped fraction.
+    type :: bootstrap_surface_t
+        real(dp) :: s = 0, psi_s = 0, iota = 0, i = 0, g = 0, b2 = 0, inverse = 0
+        real(dp) :: eps = 0, trapped = 0
+    end type bootstrap_surface_t
+contains
+    elemental subroutine bootstrap_coefficients(ft, nue, nui, z, l31, l32, alpha)
+        !! (A2)-(A11), L34 = L31.
+        real(dp), intent(in) :: ft, nue, nui, z
+        real(dp), intent(out) :: l31, l32, alpha
+        real(dp) :: x, d, a0, w, zm
+        zm = z - 1
+        x = ft/(1 + 0.67_dp*(1 - 0.7_dp*ft)*sqrt(nue)/(0.56_dp + 0.44_dp*z) &
+            + (0.52_dp + 0.086_dp*sqrt(nue))*(1 + 0.87_dp*ft)*nue/(1 + 1.13_dp*sqrt(zm)))
+        d = z**1.2_dp - 0.71_dp
+        l31 = x*(1 + 0.15_dp/d) + (-0.22_dp*x**2 + 0.01_dp*x**3 + 0.06_dp*x**4)/d
+        x = ft/(1 + 0.23_dp*(1 - 0.96_dp*ft)*sqrt(nue/z) + 0.13_dp*(1 - 0.38_dp*ft)*nue/z**2 &
+            *(sqrt(1 + 2*sqrt(zm)) + ft**2*sqrt((0.075_dp + 0.25_dp*zm**2)*nue)))
+        l32 = (0.1_dp + 0.6_dp*z)/(z*(0.77_dp + 0.63_dp*(1 + zm**1.1_dp)))*(x - x**4) &
+            + 0.7_dp/(1 + 0.2_dp*z)*(x**2 - x**4 - 1.2_dp*(x**3 - x**4)) &
+            + 1.3_dp/(1 + 0.5_dp*z)*x**4
+        x = ft/(1 + 0.87_dp*(1 + 0.39_dp*ft)*sqrt(nue)/(1 + 2.95_dp*zm**2) &
+            + 1.53_dp*(1 - 0.37_dp*ft)*nue*(2 + 0.375_dp*zm))
+        l32 = l32 - (0.4_dp + 1.93_dp*z)/(z*(0.8_dp + 0.6_dp*z))*(x - x**4) &
+            + 5.5_dp/(1.5_dp + 2*z)*(x**2 - x**4 - 0.8_dp*(x**3 - x**4)) &
+            - 1.3_dp/(1 + 0.5_dp*z)*x**4
+        a0 = -(0.62_dp + 0.055_dp*zm)/(0.53_dp + 0.17_dp*zm)*(1 - ft) &
+            /(1 - (0.31_dp - 0.065_dp*zm)*ft - 0.25_dp*ft**2)
+        w = nui**2*ft**6
+        alpha = ((a0 + 0.7_dp*z*sqrt(ft*nui))/(1 + 0.18_dp*sqrt(nui)) - 0.002_dp*w) &
+            /(1 + 0.004_dp*w)
+    end subroutine bootstrap_coefficients
+
+    subroutine bootstrap_surfaces(map, surfaces, status)
+        !! Averages at the radial points of the solved map, from its angular grid.
+        type(sf_map_t), intent(in) :: map
+        type(bootstrap_surface_t), allocatable, intent(out) :: surfaces(:)
+        integer, intent(out) :: status
+        integer, parameter :: nx = 48
+        real(dp) :: a(map%nmode, 0:1, 3), v(map%ntheta, map%nphi, 10), x(nx), w(nx)
+        real(dp), dimension(map%ntheta, map%nphi) :: b, jac
+        real(dp) :: f(3), top, bottom, volume, total, lambda
+        integer :: r, i, j, q
+        call gauss_legendre(nx, x, w)
+        x = (1 + x)/2; w = w/2
+        allocate (surfaces(map%nrad))
+        !$omp parallel do default(shared) private(a, v, b, jac, f, top, bottom, volume, &
+        !$omp total, lambda, i, j, q)
+        do r = 1, map%nrad
+            call radial_values(map, r, map%y, a)
+            call point_fields(map, a, v)
+            associate (o => surfaces(r))
+                o%s = map%rho(r)**2
+                o%psi_s = map%phip(r)/(2*map%rho(r))
+                o%iota = map%chip(r)/map%phip(r)
+                do j = 1, map%nphi
+                    do i = 1, map%ntheta
+                        associate (u => v(i, j, :))
+                            call sf_point_field(u(1), u(2), u(3), u(4), u(5), u(6), u(7), &
+                                u(8), u(9), u(10), map%phip(r), map%chip(r), 0.0_dp, &
+                                map%mu0, f(1), f(2), f(3))
+                            jac(i, j) = u(1)*(u(2)*u(7) - u(3)*u(6))
+                            o%i = o%i + (f(1)*u(3) + f(3)*u(7))/size(b)
+                            o%g = o%g + (f(1)*u(4) + f(2)*u(1) + f(3)*u(8))/size(b)
+                        end associate
+                        b(i, j) = norm2(f)
+                    end do
+                end do
+                volume = sum(jac)
+                o%b2 = sum(jac*b**2)/volume
+                o%inverse = sum(jac/b)/volume
+                top = extremum(b, maxloc(b)); bottom = extremum(b, minloc(b))
+                o%eps = (top - bottom)/(top + bottom)
+                ! (A12) with lambda = (1 - x^2)/Bmax, smooth at the trapping boundary.
+                total = 0
+                do q = 1, nx
+                    lambda = (1 - x(q)**2)/top
+                    total = total + w(q)*2*x(q)/top*lambda*volume &
+                        /sum(jac*sqrt(max(0.0_dp, 1 - lambda*b)))
+                end do
+                o%trapped = 1 - 0.75_dp*o%b2*total
+            end associate
+        end do
+        !$omp end parallel do
+        status = merge(0, 1, all(ieee_is_finite(surfaces%trapped)))
+    end subroutine bootstrap_surfaces
+
+    pure real(dp) function extremum(b, at) result(value)
+        !! Extremum of a periodic grid function from the quadratic through the 3 x 3
+        !! points around at. Along a ridge (helical symmetry) the quadratic is flat, and
+        !! only its curved direction counts.
+        real(dp), intent(in) :: b(:, :)
+        integer, intent(in) :: at(2)
+        real(dp) :: f(-1:1, -1:1), g(2), h(3), c(2), mean, split, angle, e
+        integer :: i, j
+        do j = -1, 1
+            do i = -1, 1
+                f(i, j) = b(modulo(at(1) + i - 1, size(b, 1)) + 1, &
+                    modulo(at(2) + j - 1, size(b, 2)) + 1)
+            end do
+        end do
+        g = [f(1, 0) - f(-1, 0), f(0, 1) - f(0, -1)]/2
+        h = [f(1, 0) - 2*f(0, 0) + f(-1, 0), f(0, 1) - 2*f(0, 0) + f(0, -1), &
+            (f(1, 1) - f(1, -1) - f(-1, 1) + f(-1, -1))/4]
+        mean = (h(1) + h(2))/2; split = hypot((h(1) - h(2))/2, h(3))
+        angle = atan2(2*h(3), h(1) - h(2))/2
+        c = [g(1)*cos(angle) + g(2)*sin(angle), g(2)*cos(angle) - g(1)*sin(angle)]
+        value = f(0, 0)
+        do i = 1, 2
+            e = mean + merge(split, -split, i == 1)
+            if (abs(e) > 0.05_dp*(abs(mean) + split)) value = value - c(i)**2/(2*e)
+        end do
+    end function extremum
+
+    elemental real(dp) function bootstrap_parallel(surface, plasma, nfp) result(jb)
+        !! <j . B> [T A/m^2] of (A1), positive along B for a right-handed (psi, theta, phi).
+        type(bootstrap_surface_t), intent(in) :: surface
+        type(bootstrap_plasma_t), intent(in) :: plasma
+        integer, intent(in) :: nfp
+        real(dp) :: n, te, ti, dn, dte, dti, ni, qr, nue, nui, l31, l32, alpha, m
+        jb = 0
+        call power_series(plasma%density, surface%s, n, dn)
+        call power_series(plasma%electron, surface%s, te, dte)
+        call power_series(plasma%ion, surface%s, ti, dti)
+        if (.not. (n > 0 .and. te > 0 .and. ti > 0)) return
+        m = plasma%helicity*nfp
+        ni = n/plasma%z
+        ! (10), (A13)-(A16)
+        qr = abs((surface%g + surface%iota*surface%i)/(surface%iota - m)*surface%inverse) &
+            /surface%eps**1.5_dp
+        nue = 6.921e-18_dp*qr*n*plasma%z*(31.3_dp - log(sqrt(n)/te))/te**2
+        nui = 4.90e-18_dp*qr*ni*plasma%z**4 &
+            *(30 - log(plasma%z**3*sqrt(ni)/ti**1.5_dp))/ti**2
+        call bootstrap_coefficients(surface%trapped, nue, nui, plasma%z, l31, l32, alpha)
+        jb = -(surface%g + m*surface%i)/(surface%iota - m)/surface%psi_s*elementary &
+            *(l31*(n*te + ni*ti)*dn/n + n*(l31 + l32)*dte + ni*l31*(1 + alpha)*dti)
+    end function bootstrap_parallel
+
+    subroutine bootstrap_enclosed(map, surfaces, jb, knots, current, slopes)
+        !! Enclosed toroidal current I [A] and d I/d s of the parallel current
+        !! jb = <j . B> at the radial points, s = 0 and s = 1. From mu0 j = curl B and
+        !! grad p = j x B, with psi_s = d psi/d s,
+        !!     d I/d s + mu0 p_s/<B^2> I = 2 pi psi_s <j . B>/<B^2>,
+        !! solved with the integrating factor and the polynomial through the points of
+        !! each element.
+        type(sf_map_t), intent(in) :: map
+        type(bootstrap_surface_t), intent(in) :: surfaces(:)
+        real(dp), intent(in) :: jb(:)
+        real(dp), allocatable, intent(out) :: knots(:), current(:), slopes(:)
+        real(dp) :: x(map%ngauss), w(map%ngauss), c(map%ngauss), primitive(map%ngauss, map%ngauss + 1)
+        real(dp) :: rate(map%nrad), source(map%nrad), factor(map%nrad + 1), work(map%nrad)
+        real(dp) :: unused(3), slope, h, edge(2)
+        integer :: ng, nr, e, g, q, k
+        ng = map%ngauss; nr = map%nrad
+        call gauss_legendre(ng, x, w)
+        ! primitive(:, g): weights of the integral from the element start to point g or,
+        ! for g = ng + 1, to its end, on [-1, 1].
+        do g = 1, ng + 1
+            h = 2
+            if (g <= ng) h = 1 + x(g)
+            primitive(:, g) = 0
+            do q = 1, ng
+                call lagrange_weights(ng, h*(1 + x(q))/2 - 1, x, c)
+                primitive(:, g) = primitive(:, g) + w(q)*h/2*c
+            end do
+        end do
+        do k = 1, nr
+            call map%profile%evaluate(surfaces(k)%s, unused(1), unused(2), unused(3), &
+                pressure_slope=slope)
+            rate(k) = slope/surfaces(k)%b2
+            source(k) = 2*pi*surfaces(k)%psi_s*jb(k)/surfaces(k)%b2
+        end do
+        call integrate(rate, work, h)
+        factor = exp([work, h])
+        call integrate(factor(:nr)*source, work, h)
+        allocate (knots(nr + 2), current(nr + 2), slopes(nr + 2))
+        knots = [0.0_dp, surfaces%s, 1.0_dp]
+        current = [0.0_dp, work/factor(:nr), h/factor(nr + 1)]
+        call lagrange_weights(ng, 1.0_dp, x, c)
+        edge = [dot_product(c, rate(nr - ng + 1:)), dot_product(c, source(nr - ng + 1:))]
+        slopes = [0.0_dp, source - rate*current(2:nr + 1), edge(2) - edge(1)*current(nr + 2)]
+    contains
+        subroutine integrate(f, value, total)
+            !! Integral of f ds from 0 to the radial points and to 1.
+            real(dp), intent(in) :: f(:)
+            real(dp), intent(out) :: value(:), total
+            real(dp) :: y(map%ngauss)
+            total = 0
+            do e = 1, map%nelem
+                k = (e - 1)*ng
+                y = f(k + 1:k + ng)*map%rho(k + 1:k + ng)*(map%breaks(e) - map%breaks(e - 1))
+                value(k + 1:k + ng) = total + matmul(y, primitive(:, :ng))
+                total = total + dot_product(y, primitive(:, ng + 1))
+            end do
+        end subroutine integrate
+    end subroutine bootstrap_enclosed
+
+    pure subroutine power_series(c, s, value, slope)
+        real(dp), intent(in) :: c(:), s
+        real(dp), intent(out) :: value, slope
+        integer :: k
+        value = 0; slope = 0
+        do k = size(c), 1, -1
+            slope = value + s*slope
+            value = c(k) + s*value
+        end do
+    end subroutine power_series
+end module milca_bootstrap_current

@@ -1,0 +1,179 @@
+program test_bootstrap_current
+    ! formula: <j . B> of the quasi-symmetric Redl formula against simsopt (MIT,
+    !     https://github.com/hiddenSymmetries/simsopt, j_dot_B_Redl).
+    ! average: surface averages and trapped fraction of B = b0 (1 + e cos theta) with
+    !     Jacobian ~ 1 + w cos theta against adaptive quadrature (SciPy).
+    ! extremum: largest value of B = 1 + 0.1 cos(theta - k phi) between grid points, k = 0, 1,
+    !     and of a single peak.
+    ! current: tokamak with the enclosed current of a prescribed <j . B>. Ampere's law
+    !     on the solved field returns the prescribed <j . B>.
+    use, intrinsic :: iso_fortran_env, only: dp => real64
+    use fortnum_polynomial, only: lagrange_deriv_weights
+    use milca_ideal_seed_3d, only: toroidal_profile_t
+    use milca_spline_fourier_map
+    use milca_spline_fourier_trust, only: sf_trust_solve
+    use fortopt_trust_region, only: trust_region_options_t, trust_region_result_t, &
+        TR_CONVERGED
+    use milca_bootstrap_current
+    implicit none
+    real(dp), parameter :: pi = acos(-1.0_dp), mu0 = 4e-7_dp*pi
+    character(16) :: case
+    call get_command_argument(1, case)
+    select case (case)
+    case ('formula')
+        call formula()
+    case ('average')
+        call average()
+    case ('extremum')
+        call ridge()
+    case ('current')
+        call current()
+    case default
+        error stop 'usage: test_bootstrap_current formula|average|extremum|current'
+    end select
+contains
+    subroutine formula()
+        ! Rows: s = 0.1, 0.5, 0.9. Columns: Z = 1 and 1.8 on a quasi-axisymmetric field,
+        ! a quasi-helical field, collisional plasma with Z = 2.5.
+        real(dp), parameter :: expected(3, 4) = reshape([ &
+            4.157866526147e+06_dp, 7.477131805117e+06_dp, 2.925687964767e+06_dp, &
+            4.139648458308e+06_dp, 7.013857126905e+06_dp, 2.203014333669e+06_dp, &
+            3.640908285019e+05_dp, 7.973344040669e+05_dp, 7.855159168768e+05_dp, &
+            4.396551199378e+01_dp, 3.475397397332e+01_dp, 1.145118066402e+00_dp], [3, 4])
+        real(dp), parameter :: z(4) = [1.0_dp, 1.8_dp, 1.0_dp, 2.5_dp], &
+            scale(4) = [1.0_dp, 1.0_dp, 1.0_dp, 0.02_dp], g(3) = [60.0_dp, 61.0_dp, 62.0_dp]
+        integer, parameter :: helicity(4) = [0, 0, -1, 0], nfp(4) = [2, 2, 4, 2]
+        type(bootstrap_surface_t) :: o(3)
+        type(bootstrap_plasma_t) :: plasma
+        real(dp) :: jb(3)
+        integer :: c
+        o%s = [0.1_dp, 0.5_dp, 0.9_dp]; o%psi_s = 8.5_dp; o%g = g
+        o%iota = [0.42_dp, 0.43_dp, 0.45_dp]
+        o%inverse = [10.0_dp, 10.2_dp, 10.4_dp]/g
+        o%eps = [0.05_dp, 0.1_dp, 0.15_dp]; o%trapped = [0.3_dp, 0.45_dp, 0.55_dp]
+        do c = 1, 4
+            plasma = bootstrap_plasma_t(4.13e20_dp*[1, 0, 0, 0, 0, -1], &
+                scale(c)*12e3_dp*[1, -1], scale(c)*9.6e3_dp*[1.0_dp, -0.9_dp], z(c), helicity(c))
+            jb = bootstrap_parallel(o, plasma, nfp(c))
+            print '(a,i2,3es20.12)', 'formula ', c, jb
+            if (any(abs(jb/expected(:, c) - 1) > 1e-11_dp)) error stop 'formula'
+        end do
+    end subroutine formula
+
+    subroutine average()
+        ! |B| = b0 (1 + e cos theta) and Jacobian ~ 1 + w cos theta, e and w linear in rho.
+        real(dp), parameter :: e_last = 0.2_dp, w_last = 0.3_dp
+        real(dp), parameter :: inverse = 0.9896896369201713_dp, trapped = 0.5194014339356493_dp
+        type(sf_map_t) :: map
+        type(toroidal_profile_t) :: profile
+        type(bootstrap_surface_t), allocatable :: o(:)
+        real(dp) :: boundary(4, 0:0, 0:1), major, tilt, b0, e, w
+        integer :: status, r, k
+        profile%iota = [0.0_dp]; profile%pressure = [0.0_dp]
+        call sf_map_init(map, 1, 12, 0, 4, 3, 0, 0, 0, status, harmonic=.true.)
+        if (status /= SF_OK) error stop 'average: resolution'
+        major = map%rho(map%nrad)/w_last; tilt = e_last/map%rho(map%nrad)
+        call sf_map_set_profiles(map, profile, 2.0_dp)
+        boundary = 0
+        boundary(1, 0, 0) = major; boundary(1, 0, 1) = 1; boundary(4, 0, 1) = 1
+        call sf_map_set_boundary(map, boundary, 0, status)
+        if (status == SF_OK) call sf_map_initial(map, [major], [0.0_dp], status)
+        if (status /= SF_OK) error stop 'average: map'
+        do k = 1, map%nmode
+            map%y(1, k, SF_LAMBDA) = merge(tilt, 0.0_dp, map%m(k) == 1)
+        end do
+        b0 = 2/pi
+        call bootstrap_surfaces(map, o, status)
+        if (status /= 0) error stop 'average: status'
+        do r = 1, map%nrad
+            e = tilt*map%rho(r); w = map%rho(r)/major
+            if (abs(o(r)%b2/b0**2/(1 + e**2/2 + e*w) - 1) > 1e-12_dp) error stop 'average: B^2'
+            if (abs(o(r)%g/(b0*major*(1 + e*w/2)) - 1) > 1e-12_dp) error stop 'average: G'
+            if (abs(o(r)%psi_s*pi - 1) > 1e-12_dp) error stop 'average: flux'
+            if (abs(o(r)%eps/e - 1) > 1e-4_dp) error stop 'average: eps'
+        end do
+        associate (l => o(map%nrad))
+            print '(a,2f14.10)', 'average: trapped fraction ', l%trapped, trapped
+            if (abs(l%inverse*b0/inverse - 1) > 1e-10_dp) error stop 'average: 1/B'
+            if (abs(l%trapped/trapped - 1) > 1e-4_dp) error stop 'average: trapped'
+        end associate
+    end subroutine average
+
+    subroutine ridge()
+        ! The quadratic leaves 0.1 t**2 h**2/8 per angle, h = 2 pi/33, at the distance
+        ! t <= h/2 from the grid point: at most 4.1e-6. Adding the two parabolas of a ridge
+        ! gives 8e-5.
+        integer, parameter :: n = 33
+        real(dp) :: b(n, n), error
+        integer :: i, j, k
+        do k = 0, 2
+            do j = 1, n
+                do i = 1, n
+                    associate (t => 2*pi*i/n - 0.09_dp, p => 2*pi*j/n - 0.05_dp)
+                        b(i, j) = 1 + 0.1_dp*merge(cos(t)*cos(p), cos(t - k*p), k == 2)
+                    end associate
+                end do
+            end do
+            error = extremum(b, maxloc(b)) - 1.1_dp
+            print '(a,i2,es10.2)', 'extremum: case, error ', k, error
+            if (abs(error) > 8.2e-6_dp) error stop 'extremum'
+        end do
+    end subroutine ridge
+
+    subroutine current()
+        ! <j . B> = j0 (1 - s/2) <B^2>, peak beta 4 %. The error in the inner
+        ! elements falls from 1.5e-4 to 3e-5 with 16 elements.
+        type(sf_map_t) :: map
+        type(toroidal_profile_t) :: profile
+        type(trust_region_options_t) :: options
+        type(trust_region_result_t) :: result
+        type(bootstrap_surface_t), allocatable :: o(:)
+        real(dp), allocatable :: jb(:), knots(:), values(:), slopes(:), old(:)
+        real(dp) :: boundary(4, 0:0, 0:1), d(8), di, dg, measured, error
+        integer :: status, pass, k, e, g
+        profile%iota = [0.4_dp]; profile%pressure = 0.02_dp*[1, -1]
+        call sf_map_init(map, 1, 8, 0, 8, 5, 0, 0, 0, status, harmonic=.true.)
+        if (status /= SF_OK) error stop 'current: resolution'
+        call sf_map_set_profiles(map, profile, pi)
+        boundary = 0
+        boundary(1, 0, 0) = 3; boundary(1, 0, 1) = 1; boundary(4, 0, 1) = 1
+        call sf_map_set_boundary(map, boundary, 0, status)
+        if (status == SF_OK) call sf_map_initial(map, [3.0_dp], [0.0_dp], status)
+        if (status /= SF_OK) error stop 'current: map'
+        allocate (map%current_target(map%nrad))
+        do k = 1, map%nrad
+            map%current_target(k) = 6e5_dp*map%rho(k)**2
+        end do
+        options%gradient_tolerance = 1e-10_dp; options%max_iterations = 200
+        do pass = 1, 30
+            call sf_trust_solve(map, options=options, result=result, status=status)
+            if (status /= SF_OK .or. result%status /= TR_CONVERGED) error stop 'current: solve'
+            call bootstrap_surfaces(map, o, status)
+            if (status /= 0) error stop 'current: status'
+            jb = 3e5_dp*(1 - o%s/2)*o%b2
+            call bootstrap_enclosed(map, o, jb, knots, values, slopes)
+            error = 1
+            if (allocated(old)) error = maxval(abs(values - old))/maxval(abs(values))
+            if (error < 1e-9_dp) exit
+            old = values
+            map%current_target = values(2:map%nrad + 1)
+        end do
+        if (error > 1e-9_dp) error stop 'current: no fixed point'
+        ! mu0 <j . B> = (G dI/dpsi - I dG/dpsi) <B^2>/(G + iota I)
+        error = 0
+        do e = 2, map%nelem - 1
+            k = (e - 1)*map%ngauss
+            do g = 1, map%ngauss
+                call lagrange_deriv_weights(map%ngauss, o(k + g)%s, o(k + 1:k + map%ngauss)%s, d)
+                associate (u => o(k + g), all => o(k + 1:k + map%ngauss))
+                    di = dot_product(d, all%i)/u%psi_s; dg = dot_product(d, all%g)/u%psi_s
+                    measured = (u%g*di - u%i*dg)*u%b2/(u%g + u%iota*u%i)/mu0
+                    error = max(error, abs(measured/jb(k + g) - 1))
+                end associate
+            end do
+        end do
+        print '(a,i3,2es12.4)', 'current: passes, edge current (A), largest error ', pass, &
+            values(size(values)), error
+        if (error > 3e-4_dp) error stop 'current: Ampere'
+    end subroutine current
+end program test_bootstrap_current
