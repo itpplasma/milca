@@ -107,8 +107,8 @@ growth rate 1.1220E+03 1/s, dominant (m, n)  -2   1
 ```
 
 - `growth` is a guess. The program returns the `nmodes` modes nearest to it. Start above the
-  expected rate and lower it until a mode appears. If it reports `not converged`, change `growth`.
-  A rate that follows `growth` is no mode.
+  expected rate and halve it as long as the program reports `no mode between 0 and twice growth`.
+  If it reports `not converged`, change `growth`. A rate that follows `growth` is no mode.
 - A resistive mode has a thin layer at the surface where \(m\iota+n=0\), \(\iota\) the rotational
   transform. `pack_iota` is \(\iota\) there, `pack` the enhancement of the cell density and
   `pack_w` its width in the normalised toroidal flux. The layer shrinks as
