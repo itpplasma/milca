@@ -38,7 +38,7 @@ contains
             count(a%n == 2 .and. a%m == 0) == 1 .and. &
             sum(a%m, mask=a%n == -12) == 65, 'harmonics of the deck')
         open(newunit=unit, status='scratch', action='readwrite')
-        a%ivac = 32; a%awall = 1.3_dp
+        a%ivac = 32; a%awall = 1.3_dp; a%parfac = 0.5_dp
         call deck_write(unit, a)
         rewind(unit)
         call deck_read(unit, b, status)
@@ -47,7 +47,8 @@ contains
         call require(all([a%mm, a%nmin, a%nmax, a%nj, a%nk, a%ivac, a%modelk, a%nsta, &
             a%nowall] == [b%mm, b%nmin, b%nmax, b%nj, b%nk, b%ivac, b%modelk, b%nsta, &
             b%nowall]) .and. abs(a%awall - b%awall) < 1e-12_dp .and. &
-            abs(a%al0 - b%al0) < 1e-12_dp, 'written settings')
+            abs(a%parfac - b%parfac) < 1e-12_dp .and. abs(a%al0 - b%al0) < 1e-12_dp, &
+            'written settings')
         call require(size(a%m) == size(b%m), 'written harmonics')
         call require(all(a%m == b%m .and. a%n == b%n), 'written harmonics')
     end subroutine check_deck

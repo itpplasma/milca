@@ -1,0 +1,25 @@
+&inputnl
+	ntimemax = 700 ! number of time steps
+	dt = 1 ! time step
+	linear = 1	! 0 = nonlinear; 1 = linear
+	eqsubtract = 1	! 1 = subtract equilibrium in nonlinear simulations
+      	numvar = 3	! 1 = 2-field; 2 = 4-field; 3 = 6-field
+	itwofluid = 0
+	ion_mass = 1.
+	den0 = 1. 
+	eta0 = 0e-11
+	etar = 1e-4	! resistivity = etar + eta0/T^(3/2)
+      	amu = 1e-3 ! kinematic viscosity 
+	amuc = 1e-3 
+	denm = 1e-8	! density diffusion
+	gam = 1.66666666666667	! adiabatic constant
+	mesh_filename = 'part.smb'
+	nplanes = 16
+	nperiods = 2
+        iread_vmec = 1 
+	ifull_torus = 0
+        vmec_filename = 'wout_qa.nc'
+	b0_norm = 1.e4
+	n0_norm = 1e14
+	l0_norm = 100.
+/

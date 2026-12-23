@@ -88,7 +88,7 @@ set_tests_properties(nested_flux_study PROPERTIES TIMEOUT 3600 PROCESSORS 16
 # stage S3).
 add_library(milca_ideal_vmec src/import/ideal_flux_vmec.f90 src/mhd/flux_sfl.f90
     src/import/terpsichore_files.f90 src/import/cobravmec_files.f90
-    src/import/stability_driver.f90)
+    src/import/assignments.f90 src/import/stability_driver.f90)
 target_link_libraries(milca_ideal_vmec PUBLIC milca_mhd milca_importers)
 # Shear-Alfven eigenmodes of the full ideal-MHD operator (docs/alfven.md).
 add_executable(mhd_stability app/mhd_stability.f90)
@@ -97,6 +97,10 @@ add_executable(milca_terpsichore app/milca_terpsichore.f90)
 target_link_libraries(milca_terpsichore PRIVATE milca_ideal_vmec)
 add_executable(milca_cobravmec app/milca_cobravmec.f90)
 target_link_libraries(milca_cobravmec PRIVATE milca_ideal_vmec)
+add_executable(milca_m3dc1 app/milca_m3dc1.f90)
+target_link_libraries(milca_m3dc1 PRIVATE milca_ideal_vmec)
+add_executable(milca_jorek app/milca_jorek.f90)
+target_link_libraries(milca_jorek PRIVATE milca_ideal_vmec)
 add_executable(ideal_alfven_vmec app/ideal_alfven_vmec.f90)
 target_link_libraries(ideal_alfven_vmec PRIVATE milca_ideal_vmec)
 # Alfven and slow continua of the same operator (docs/alfven.md).
@@ -220,6 +224,26 @@ in_cobra.lhd && $<TARGET_FILE:milca_cobravmec> in_cobra.lhd" WORKING_DIRECTORY $
             PASS_REGULAR_EXPRESSION "alpha +90.000, zeta_k +0.000[ \n]+50 +0.5000 -2.6[01][0-9]+E-01"
             FIXTURES_REQUIRED lhd_wout TIMEOUT 300 PROCESSORS 4
             LABELS "mhd;stability;slow" ENVIRONMENT "OMP_NUM_THREADS=4")
+        # Files for M3D-C1 and JOREK, read back.
+        file(WRITE ${CMAKE_BINARY_DIR}/resistive_lhd.nml "&stability
+  equilibrium = '${lhd_dir}/wout_lhd_II_3.86.nc', mass_density = 3.34e-7
+  problem = 'resistive', resistivity = 1.5e-5, viscosity = 25, growth = 1e4
+  rows = 0,1,9, -10,0,20, 10,1,9
+/
+")
+        set(back "${CMAKE_BINARY_DIR}/resistive_lhd.nml")
+        add_test(NAME m3dc1_files_lhd COMMAND sh -c "$<TARGET_FILE:milca_m3dc1> from-milca \
+${back} C1input && $<TARGET_FILE:milca_m3dc1> to-milca C1input c1.nml && cat C1input c1.nml"
+            WORKING_DIRECTORY ${lhd_dir})
+        add_test(NAME jorek_files_lhd COMMAND sh -c "mkdir -p jorek && \
+$<TARGET_FILE:milca_jorek> from-milca ${back} jorek && $<TARGET_FILE:milca_jorek> to-milca \
+jorek/in_full wout.nc j.nml && cat jorek/run.sh j.nml" WORKING_DIRECTORY ${lhd_dir})
+        set_tests_properties(m3dc1_files_lhd PROPERTIES PASS_REGULAR_EXPRESSION
+            "nperiods = 10.*nplanes = 8.*density = +3.34000.E-07.*resistivity = +1.50000.E-05.*viscosity = +2.50000.E.01")
+        set_tests_properties(jorek_files_lhd PROPERTIES PASS_REGULAR_EXPRESSION
+            "n_tor=3 n_period=10.*density = +3.34000.E-07.*resistivity = +1.50000.E-05.*viscosity = +2.50000.E.01")
+        set_tests_properties(m3dc1_files_lhd jorek_files_lhd PROPERTIES
+            FIXTURES_REQUIRED lhd_wout TIMEOUT 300 LABELS "mhd;stability;slow")
         # Boozer chart against booz_xform and GVEC, each when its Python
         # package imports.
         add_test(NAME stellarator_lhd_boozer_table COMMAND test_stellarator_benchmarks
@@ -249,6 +273,19 @@ add_test(NAME terpsichore_files_deck COMMAND test_terpsichore_files deck
     ${CMAKE_SOURCE_DIR}/test/data/terpsichore_lhd.deck)
 add_test(NAME terpsichore_files_lambda COMMAND test_terpsichore_files lambda)
 set_tests_properties(terpsichore_files_deck terpsichore_files_lambda PROPERTIES
+    TIMEOUT 60 LABELS "mhd;stability;fast")
+# Inputs that ran in M3D-C1 and JOREK. Resistivity etar mu0 v l and viscosity amu v l with
+# v = 1 T/sqrt(mu0 1.6726e-7 kg/m^3) = 2.18122e6 m/s and l = 1 m, and eta sqrt(mu0/rho),
+# visco/sqrt(mu0 rho) with rho = 2.0141 u 1e20 m^-3 (1.938e-6 Ohm m in Patil et al.).
+add_test(NAME m3dc1_files COMMAND sh -c "$<TARGET_FILE:milca_m3dc1> to-milca \
+${CMAKE_SOURCE_DIR}/test/data/m3dc1_qa.C1input m3dc1.nml && cat m3dc1.nml")
+set_tests_properties(m3dc1_files PROPERTIES PASS_REGULAR_EXPRESSION
+    "'wout_qa.nc'.*density = +1.67260.E-07.*resistivity = +2.74099.E-04.*viscosity = +2.18121.E.03.*ksides = 4"
+    TIMEOUT 60 LABELS "mhd;stability;fast")
+add_test(NAME jorek_files COMMAND sh -c "$<TARGET_FILE:milca_jorek> to-milca \
+${CMAKE_SOURCE_DIR}/test/data/jorek_w7a.in1 wout.nc jorek.nml && cat jorek.nml")
+set_tests_properties(jorek_files PROPERTIES PASS_REGULAR_EXPRESSION
+    "density = +3.34449.E-07.*resistivity = +1.93838.E-06.*viscosity = +3.08503.E-03"
     TIMEOUT 60 LABELS "mhd;stability;fast")
 add_executable(test_cobravmec_files test/test_cobravmec_files.f90)
 target_link_libraries(test_cobravmec_files PRIVATE milca_mhd milca_ideal_vmec)

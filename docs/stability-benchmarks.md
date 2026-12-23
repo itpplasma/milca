@@ -10,7 +10,7 @@ brackets are the [sources](stability.md#sources), (S3.n) are equations of the so
 | [cylinders and tori](#reproduced-benchmarks) | theory, ERATO, MARS, TERPSICHORE | reproduced, exceptions listed |
 | [LHD](#lhd-fixed-boundary-benchmark-n--2-family) | TERPSICHORE | within 1.8 % |
 | [W7-X variant](#w7-x-low-iota-high-mirror-variant-n--2-family) | TERPSICHORE, CAS3D | within 0.6 % with 39 and with 89 harmonics |
-| [precise QA, ideal](#precise-quasi-axisymmetry) | TERPSICHORE | 0.1 % (n odd), 5 % (n even, reaches the axis) |
+| [precise QA, ideal](#precise-quasi-axisymmetry) | TERPSICHORE | 0.1 % (n odd), 0.7 % (n even) |
 | [precise QA, free edge](#free-edge-of-the-precise-quasi-axisymmetric-stellarator) | TERPSICHORE | no wall 2.2 % with \|n\| <= 9, gap closes with the table. Ideal wall at 1.1: 0.4 % |
 | [W7-A](#w7-a-tearing-and-ballooning-modes) | CASTOR3D, NIMSTELL, JOREK | tearing 0.5 %, ballooning 1 % of NIMSTELL |
 | [rotating ellipse, tearing](#tearing-mode-of-a-rotating-ellipse) | CASTOR3D | within 2.4 % with an ideal wall, 3.8 % without a wall |
@@ -320,14 +320,15 @@ families: n odd and n even, m <= 14, |n| <= 5, gamma = 0.
 | <beta> (%) | family | MILCA | TERPSICHORE | mode |
 |---|---|---|---|---|
 | 0 | odd, even | no eigenvalue below -1e-6 | none | |
-| 1 | odd | -7.091e-3 | -7.096e-3 | (12, -5) |
-| 1 | even, s_c = 0.03 | -2.44e-3 | | (5, -2) |
-| 1 | even, s_c = 0.01 | -2.65e-3 | | (5, -2) |
-| 1 | even, s_c = 0.001 | -2.72e-3 | -2.85e-3 (no core) | (5, -2) |
-| 1 | even, s_c = 0.00001 | -2.72e-3 | | (5, -2) |
+| 1 | odd, first parity | -7.101e-3 | -7.096e-3 (PARFAC = 0) | (12, -5) |
+| 1 | odd, second parity | -7.099e-3 | -7.095e-3 (PARFAC = 0.5) | (12, -5) |
+| 1 | even, first parity | -2.862e-3 | -2.847e-3 (PARFAC = 0) | (5, -2) |
+| 1 | even, second parity | -3.007e-3 | -2.986e-3 (PARFAC = 0.5) | (5, -2) |
 
-The core does not explain the difference for n even. With both signs of every (m, n) MILCA gives -3.01e-3, s_c = 0.001,
-and TERPSICHORE the same -2.85e-3 on 301 and 601 surfaces.
+The families n_0 = 0 and nfp/2 are their own complex conjugates, so the displacement splits
+into two parities. MILCA computes both in one run when the table holds (m, n) and (-m, -n),
+TERPSICHORE the one of PARFAC. The modes with n even reach the axis. The rigid core at
+s_c = 0.001 changes their eigenvalue by 0.2 % against s_c = 1e-5, the one at 0.01 by 2.7 %.
 
 With gamma = 5/3, n even and s_c = 0.01 the lowest eigenvalue is -8.064e-4 for
 |n| <= 4 with m <= 14, 20 and 26, mode (5, -2), and -7.452e-3 for |n| <= 8 with
