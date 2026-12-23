@@ -95,6 +95,9 @@ contains
             end do
         end do
         inverse%factor%backend_id = FORTSPARSE_BACKEND_NATIVE
+        ! K exceeds gamma^2 M by 1e9 at low growth rates. Without refinement the
+        ! solves then carry relative errors up to 4e-3.
+        inverse%factor%refine = .true.
         inverse%factor%options%symmetry = FORTSPARSE_SYM_GENERAL
         inverse%factor%options%lu_method = FORTSPARSE_LU_SUPERNODAL
         if (native_ordering_available(FORTSPARSE_ORDER_AMD)) &
@@ -107,9 +110,8 @@ contains
         end do
         options%max_basis = 24 + 2*size(growth); options%max_restarts = 60
         options%which = EIGEN_LARGEST_MAGNITUDE
-        ! K exceeds gamma^2 M by 1e9 at low growth rates, so that the solves of a
-        ! stellarator carry relative errors up to 1e-5 and a smaller tolerance is
-        ! not reached. This one leaves 1e-4 |gamma - sigma|.
+        ! The refined solves carry relative errors up to 4e-5. This tolerance leaves
+        ! 1e-4 |gamma - sigma|.
         call krylov_schur(inverse, start, growth, y, bound, 1e-4_dp, options, status, stats)
         call sparse_destroy(inverse%factor)
         if (status /= EIGEN_OK .or. inverse%failed) then
