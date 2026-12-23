@@ -392,3 +392,24 @@ foreach(case homogeneous density_continuum free_kink_wall internal_kink kruskal_
     set_tests_properties(cylinder_benchmark_${case} PROPERTIES TIMEOUT 120 LABELS stability
         ENVIRONMENT "OMP_NUM_THREADS=2;OPENBLAS_NUM_THREADS=1")
 endforeach()
+# Bootstrap current of quasi-symmetric fields (docs/bootstrap-current.md).
+add_executable(test_bootstrap_current test/test_bootstrap_current.f90)
+target_link_libraries(test_bootstrap_current PRIVATE milca_mhd)
+foreach(case formula average extremum current)
+    add_test(NAME bootstrap_current_${case} COMMAND test_bootstrap_current ${case})
+    set_tests_properties(bootstrap_current_${case} PROPERTIES TIMEOUT 120
+        ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
+    milca_test_labels(bootstrap_current_${case} fast CLASSES mhd TARGETS test_bootstrap_current)
+endforeach()
+add_executable(test_bootstrap_app test/test_bootstrap_app.f90)
+target_link_libraries(test_bootstrap_app PRIVATE milca_io)
+add_test(NAME bootstrap_current_published COMMAND ${CMAKE_COMMAND}
+    -DAPP=$<TARGET_FILE:nested_equilibrium>
+    -DCHECK=$<TARGET_FILE:test_bootstrap_app>
+    -DCONFIG=${CMAKE_SOURCE_DIR}/examples/nested-equilibrium/precise-qa-bootstrap.nml
+    -DWORK=${CMAKE_BINARY_DIR}/nested-equilibrium-precise-qa-bootstrap
+    -P ${CMAKE_SOURCE_DIR}/test/check_nested_equilibrium.cmake)
+set_tests_properties(bootstrap_current_published PROPERTIES TIMEOUT 600
+    ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
+milca_test_labels(bootstrap_current_published slow CLASSES mhd
+    TARGETS test_bootstrap_app nested_equilibrium)

@@ -268,7 +268,7 @@ Performance:
   | 12 | ports, separate parts and coils as conductors | B5 | M2, M3, C6, N4 |
   | 13 | feedback coils | B5 | L2 with a feedback current on the wall harmonic, zero gain equals task 12, N4 |
   | | **D. Device report** | | |
-  | 14 | bootstrap current in the free-boundary equilibrium | B7 | analytic formula for quasi-symmetry against the drift-kinetic current, zero current gives the present equilibrium |
+  | 14 | bootstrap current in the free-boundary equilibrium: done with the formula for quasi-symmetry in fixed and free boundary ([results](docs/bootstrap-current.md)), open for a stellarator with coils and for the drift-kinetic current in the loop | B7 | formula against the drift-kinetic current, sum of driven and bootstrap current prescribed gives the same equilibrium |
   | 15 | report for precise QA with public coils | B7 | M1 to M6, C1, C2 |
   | 16 | report for a device with public coils, wall and profiles | B7 | M1 to M6, C1, C2, then the measured limit as plausibility |
   | 17 | sensitivity to profiles and coil errors | B7 | M10 |

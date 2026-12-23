@@ -87,6 +87,10 @@ tokamak and a prescribed current, are in
 | `angular_points(2)` | `spline_fourier`: quadrature points in theta and in phi per period; 0 chooses 4 map_mpol + 1 and 4 map_ntor + 1 | 0, 0 |
 | `prescribe_current` | match the enclosed toroidal current `current(k)` (A, coefficients of s^k) instead of keeping `iota` | false |
 | `max_current_iterations`, `current_tolerance` | Newton steps on iota and the largest iota increment of the last step; with automatic resolution at most a tenth of the active `fourier_tolerance`, `mesh_tolerance` and `iota_tolerance` | 30, 1e-5 |
+| `bootstrap` | `spline_fourier`: add the bootstrap current of a quasi-symmetric field to `current(k)` and take the pressure from the kinetic profiles ([bootstrap current](#bootstrap-current)) | false |
+| `density(k)`, `electron_temperature(k)`, `ion_temperature(k)` | `bootstrap`: electron density (m^-3) and temperatures (eV), coefficients of s^k | 0 |
+| `effective_charge` | `bootstrap`: charge Z of the single ion species, ion density `density`/Z | 1 |
+| `helicity` | `bootstrap`: B depends on theta - `helicity` nfp phi in Boozer angles, 0 for a quasi-axisymmetric field or a tokamak, 1 or -1 for a quasi-helical field | 0 |
 | `iota_nodes`, `iota_tolerance` | Chebyshev-Gauss surfaces of the matched iota polynomial, 2 to 32, or -1 to raise them from 6 under error control | -1, 1e-4 |
 | `free_boundary` | the boundary is the initial guess of a free-boundary solve | false |
 | `mgrid_file`, `extcur(k)` | MAKEGRID mgrid file of the coil groups and the current of group k (VMEC's EXTCUR) | none, 0 |
@@ -105,6 +109,37 @@ tokamak and a prescribed current, are in
 
 The solver and its resolution control are described in the
 [specification](https://github.com/itpplasma/milca/blob/main/docs/nested-equilibrium-input.md).
+
+## Bootstrap current
+
+```sh
+./build/nested_equilibrium --config examples/nested-equilibrium/precise-qa-bootstrap.nml
+```
+
+The input gives density and temperatures instead of `pressure`:
+
+```fortran
+  discretisation = 'spline_fourier', iota(0) = 0.42,
+  bootstrap = .true., helicity = 0,
+  density(0) = 2.38e20, density(5) = -2.38e20,
+  electron_temperature(0:1) = 9450.0, -9450.0,
+  ion_temperature(0:1) = 9450.0, -9450.0,
+```
+
+- `iota` is the start value. The equilibrium and the current are solved in turn
+  until the current changes by less than `current_tolerance`.
+- `current(k)` holds a driven current, zero for a stellarator without one.
+- `free_boundary` works in the same way. A tokamak also needs `free_start = 'deck'`,
+  because its coils alone have no closed flux surface to start from.
+- Keep `iota` away from resonances `nfp`/m. Close to one the current depends on the
+  Fourier resolution, so compare two values of `map_mpol` and `map_ntor`.
+- A quasi-helical field takes `helicity = -1` if its `iota` is negative in the
+  input. The opposite sign gives a current of the wrong size without an error.
+- The result file adds `bootstrap_current` and, against `s`, the profiles `iota`,
+  `toroidal_current` and `bootstrap_parallel` (⟨j·B⟩).
+
+The formula holds for tokamaks and quasi-symmetric fields. For other fields it is
+not valid ([bootstrap current](https://github.com/itpplasma/milca/blob/main/docs/bootstrap-current.md)).
 
 ## Output
 

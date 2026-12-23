@@ -49,7 +49,8 @@ status. User documentation: <https://itpplasma.github.io/milca/>.
   [convergence bounds near a rational edge transform](resonant-boundary-certificate.md)
 - [Exact nested 3D references (Landreman, Issan et al.)](nested-oracles.md)
 - [Input of `nested_equilibrium`](nested-equilibrium-input.md),
-  [spline-Fourier inverse map](spline-fourier-map.md)
+  [spline-Fourier inverse map](spline-fourier-map.md),
+  [bootstrap current](bootstrap-current.md)
 - [Direct flux map](flux-map.md)
 - [Eulerian vector potential and labels](eulerian-3d.md)
 - [Current sheets at rational surfaces (weak ideal, class b)](current-sheet-equilibrium.md)
