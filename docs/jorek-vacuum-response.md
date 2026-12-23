@@ -199,6 +199,9 @@ $\gamma(b)/\gamma(\infty)$, with $b = 4a$ standing in for $\infty$ in JOREK.
 | $10^{-6}$ | 3.12e-4 | 5.99e-4 | 0.12 | 0.46 | 0.1 |
 | $10^{-7}$ | 7.83e-5 | 1.73e-4 | 0.05 | 0.18 | 1 |
 
+JOREK's development branch contains the repair of the ideal-wall limit since df1865c9d. At $b = 1.1a$ it gives
+the growth rate of the repaired version used here to $2\cdot10^{-6}$.
+
 Rates are in JOREK units $1/\sqrt{\mu_0\rho_0}$, $\gamma_a$ is (T3) with the
 wall on the boundary and $\nu = 10^{-7}$ the viscosity.
 

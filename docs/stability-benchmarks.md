@@ -16,7 +16,8 @@ brackets are the [sources](stability.md#sources), (S3.n) are equations of the so
 | [rotating ellipse, tearing](#tearing-mode-of-a-rotating-ellipse) | CASTOR3D | within 2.4 % with an ideal wall, 3.8 % without a wall |
 | [quasi-helical](#quasi-helical-interchange-4-4) | CASTOR3D | within 6 % |
 | [Hessian of the map energy](#hessian-of-the-map-energy) | own second route | torus 1.3e-6, precise QA energies converge to each other |
-| [external kink, resistive wall](#external-kink-with-a-resistive-wall) | analytic dispersion relation, M3D-C1 | within 0.6 % of the relation for wall times of 1 to 1e4 Alfven times, cylinder within 2.6 % of M3D-C1 at 10 and 1e2, tokamak within 3 % up to 10 and 9.5 % at 1e2 (open) |
+| [external kink, resistive wall](#external-kink-with-a-resistive-wall) | analytic dispersion relation, M3D-C1 | within 0.6 % of the relation for wall times of 1 to 1e4 Alfven times, cylinder within 2.6 % of M3D-C1 at 10 and 1e2, tokamak within 3 % up to 10 and 6 % at 1e2 (open) |
+| [vacuum matrix, beta limit](#vacuum-matrix-and-beta-limit-against-dcon-and-gpecjl) | DCON, GPEC.jl | vacuum eigenvalues within 1e-3 on a tokamak and W7-X, beta limits within 0.3 % |
 | [local ballooning](#local-ballooning-limit) | COBRAVMEC | within 0.7 % on LHD, W7-X, W7-A and precise QA |
 | [precise QA, resistive](#quasi-axisymmetric-resistive-modes) | M3D-C1 | within 4 % at two viscosities, extrapolated in the time step with 2 % uncertainty |
 
@@ -586,16 +587,28 @@ M3D-C1 a wall of 1 cm, resistivity 1e-7 to 1e-6 and viscosity 1e-6. Growth rates
 | no wall | 7.32 | 7.11 | -2.8 % |
 | 1 | 6.65 | 6.52 | -2.0 % |
 | 10 | 4.13 | 4.04 | -2.2 % |
-| 1e2 | 0.948 | 0.858 | -9.5 % |
+| 1e2 | 0.948 | 0.858, extrapolated 0.89 | -9.5 %, -6 % |
 
-- **Open:** the tolerance of 3 % is missed at 1e2. At 1e3 M3D-C1 did not reach a growing mode, MILCA gives 0.101.
+- **Open:** the tolerance of 3 % is missed at 1e2 by a factor of two. At 1e3 M3D-C1 did not reach a growing mode, MILCA gives 0.101.
 - M3D-C1 needs a plasma of finite density and pressure outside the edge, which MILCA replaces by vacuum. Both lower
   its rate. The first two rows have the density step on the edge with a half width of 0.005 in normalized flux, the
   last two at 1.03 with 0.02.
 - No wall: 7.13, 7.11 and 7.08 at an outside pressure of 5e-5, 1e-4 and 2e-4 B^2/mu_0 at 1 T, 7.11 and 7.02 at an
   outside density of 0.01 and 0.02 of the axis, 6.98 with the wide step at 1.03. Linear extrapolation to
   vacuum gives 7.23, 1.2 % below MILCA.
-- At 1e2 with the step on the edge: 0.811 and 0.737 at outside pressures of 5e-4 and 1e-3.
+- At 1e2 with the step on the edge, outside pressure p_o in B^2/mu_0 at 1 T:
+
+| wall (cm) | outside density | p_o | rate |
+|---|---|---|---|
+| 1 | 0.03 | 1e-3 | 0.737 |
+| 1 | 0.03 | 5e-4 | 0.811 |
+| 1 | 0.03 | 2e-4 | 0.844 |
+| 1 | 0.06 | 2e-4 | 0.841 |
+| 2 | 0.03 | 2e-4 | 0.824 |
+
+- A thin wall adds 0.020, no outside pressure 0.023 and no outside density 0.003, together 0.89, 6 % below MILCA.
+  The rate at 1e2 is close to its marginal value: the 1.2 % left without a wall count about twice there.
+- At 10 with p_o = 2e-4 and the step on the edge: 4.02 with 1 cm and 4.00 with 2 cm.
 - MILCA gives 7.32 with 32 and 48 radial cells. A geqdsk file of 1025 points leaves the rate of M3D-C1 at 6.98.
 
 **Stellarators.** Wall at b times the edge, growth rates between the limits without a wall and with an ideal
@@ -648,18 +661,31 @@ Growth rates in 1/s of the fastest (2, -1) mode, MILCA with n = +-1 and +-3 on V
 - The circular torus with the same q gives 628 and 366 1/s with an ideal wall and 1600 and 628 1/s with a free edge
   at 5e-5 and 5e-6 Ohm m. Figs. 4.7 and 4.9 of [59] show about 620 and 360 (JOREK), 1600 and 630 (CASTOR3D).
 
-**Viscosity.** eta = 5e-5 Ohm m, ideal wall, 399 surfaces, growth rates in 1/s:
+**Viscosity.** eta = 5e-5 Ohm m, ideal wall, 799 surfaces, growth rates in 1/s:
 
 | nu (m^2/s) | MILCA | JOREK, own run | difference |
 |---|---|---|---|
-| 0 | 653 | 667 [59] | 2.1 % |
-| 0.0652 | 622 | 650 | 4.5 % |
-| 0.154 | 585 | 616 | 5.3 % |
-| 0.5 | 465 | 489 | 5.1 % |
+| 0 | 640 | 667 [59] | 4.2 % |
+| 0.0652 | 610 | 650 | 6.6 % |
+| 0.154 | 573 | 616 | 7.5 % |
+| 0.5 | 459 | 489 | 6.5 % |
 
 - JOREK model 183 with 41 radial surfaces, viscosity matched on the axis as for
   [W7-A](#w7-a-tearing-and-ballooning-modes). 81 surfaces give 648 1/s at 0.0652 m^2/s.
-- With viscosity JOREK is 4.5 to 5.3 % above MILCA, at the edge of the tolerance of 5 %. Not explained.
+- **Open:** with viscosity JOREK is 6.5 to 7.5 % above MILCA, outside the tolerance of 5 %. On the circular torus the
+  full MHD model of M3D-C1 lies 5 % below MILCA.
+
+**Circular torus.** Same q, F and density, ideal wall on the edge, eta = 5e-5 Ohm m, nu = 0.154 m^2/s, uniform
+pressure p. Growth rate of the magnetic energy in M3D-C1, complex 2D version, in v_A at 1 T over 1 m. The time
+step dt is in the inverse unit:
+
+| p (B^2/mu_0 at 1 T) | dt = 10 | 5 | 2.5 | dt -> 0 | MILCA | difference |
+|---|---|---|---|---|---|---|
+| 1e-7 | 2.76e-4 | 3.08e-4 | 3.23e-4 | 3.38e-4 | 3.57e-4 | -5 % |
+| 1e-6 | 2.28e-4 | 2.65e-4 | 2.82e-4 | 3.0e-4 | 3.16e-4 | -5 % |
+
+- A uniform pressure stabilizes the mode through compression. MILCA gives 3.60e-4 at p = 0, 1.99e-4 at 3e-6 and
+  0.72e-4 at 1e-5.
 
 ## Quasi-helical interchange (4, 4)
 
@@ -726,6 +752,46 @@ Listed is mu_0 rho gamma^2 (S3.31) in T^2/m^2, positive when unstable:
 
 [`milca_cobravmec`](../benchmarks/stellarator-stability/README.md#local-ballooning-against-cobravmec)
 runs the comparison.
+
+## Vacuum matrix and beta limit against DCON and GPEC.jl
+
+**Vacuum matrix.** W is the energy of the vacuum field in the harmonics of sqrt(g) B1^rho on the edge. DCON and its
+successor GPEC.jl [R3] print it in the unit of MILCA, so absolute values are compared.
+
+| Edge | wall | harmonics | largest difference of the eigenvalues |
+|---|---|---|---|
+| Solov'ev torus [58], DCON | none | n = 1, m = -15 to 11 | 2e-4 |
+| | 0.24 | n = 1, m = -15 to 11 | 7e-4 |
+| | 0.1 | n = 1, m = -15 to 11 | 1e-3 |
+| W7-X standard, GPEC.jl | none | n_0 = 0, 1 and 2, three n each, m = -6 to 6 | 2e-4 |
+| | 0.1 | n_0 = 1 and 2, three n each, m = -6 to 6 | 3e-4 |
+
+- The wall has a constant distance to the edge, in units of half the extent of the plasma in R.
+- For DCON the matrix contains the factors m - nq, in the PEST angle.
+- On W7-X with the wall the largest eigenvalue converges slowest: GPEC.jl changes it by 7e-3, 2e-3 and 6e-4 between grids
+  of 72 x 48, 96 x 64, 128 x 88 and 160 x 112 points per period, MILCA by 8e-4 and 8e-5 between 72 x 48, 96 x 64 and 120 x 80.
+- For n_0 = 0 GPEC.jl leaves out the fields that link the torus, which `vacuum_matrix` adds. Compared is the rest.
+
+**Limits.** Ideal modes n = 1. The marginal point of DCON is the zero of its smallest energy, that of MILCA the zero of the
+growth rate:
+
+| Case | Quantity | DCON | MILCA | difference |
+|---|---|---|---|---|
+| Solov'ev torus, q_0 = 1.9 | wall distance | 0.2415 | 0.2427 | 0.5 % |
+| q_0 = 1.44 | wall distance | 0.194 | 0.196 | 0.8 % |
+| q_0 = 1.35 | wall distance | 0.257 | 0.260 | 1.1 % |
+| tokamak, no wall | central pressure (Pa) | 3.002e4 | 3.011e4 | 0.3 % |
+| tokamak, wall at 0.3 | central pressure (Pa) | 4.742e4 | 4.746e4 | 0.1 % |
+
+- The Solov'ev torus has a current at the edge and is unstable without a wall at every q_0. 1 % in the wall distance is
+  0.2 % of the wall radius.
+- The tokamak has R_0 = 1 m, a = 0.33 m, elongation 1.6, triangularity 0.2, B_0 = 1 T, the enclosed current
+  360 kA (1 - (1 - s)^2) and the pressure p_0 (1 - s)^2. The limits are beta_N = 2.60 without a wall and 4.18 with it.
+- q = 2 lies inside the tokamak plasma. The growth rate then goes to zero linearly in p_0, with a layer at q = 2 that needs
+  packed cells (`pack = 30`).
+
+`dcon_compare.py`, `vacuum_matrix.f90` and `gpec_vacuum.jl` in
+[benchmarks/stellarator-stability](../benchmarks/stellarator-stability/README.md#dcon-and-gpecjl) make the inputs.
 
 ## Quasi-axisymmetric resistive modes
 
