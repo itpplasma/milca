@@ -4,10 +4,12 @@ module milca_vacuum_family
     ! vacuum field is grad Phi. The edge displacement sets its normal component,
     !   sqrt(g) B1^rho = sqrt(g) B.grad xi^rho,
     ! and the vacuum adds 2 delta W_V = int |B1|^2/mu dV = -(1/mu) oint Phi
-    ! dPhi/dn dS to the energy, a Hermitian form in the edge displacement.
+    ! dPhi/dn dS to the energy, a Hermitian form in the edge displacement. In the
+    ! family n = 0 mod nfp the field also contains the fields that link the torus.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use fortfem_toroidal_nystrom, only: toroidal_nystrom_t, toroidal_nystrom_build, &
-        toroidal_nystrom_family_neumann, toroidal_nystrom_family_annulus, TNYS_OK
+        toroidal_nystrom_family_neumann, toroidal_nystrom_family_annulus, &
+        toroidal_nystrom_surface_gradient, TNYS_OK
     use milca_flux_chart, only: flux_point_t, flux_equilibrium_t
     use milca_ideal_flux_leaves, only: flux_jets_array
     use fortnum_lapack_syev, only: fortnum_zhegv
@@ -22,8 +24,7 @@ contains
         ! exp(i(m theta + n zeta)), the integral of flux_assemble. nt x np
         ! points per period. asymmetry: largest deviation from a Hermitian
         ! matrix over the largest entry, an estimate of its error.
-        ! The family n = 0 mod nfp is rejected: its field can link the torus,
-        ! which a single-valued Phi does not describe.
+        ! The family n = 0 mod nfp is rejected with flux or conductance.
         ! wall > 1: ideal wall, the edge with the distance of each point from the
         ! mean over theta of R and Z at its zeta multiplied by wall. A wall closer
         ! than a twentieth of the grid spacing is rejected.
@@ -51,20 +52,24 @@ contains
         real(dp), parameter :: twopi = 2*acos(-1.0_dp)
         type(toroidal_nystrom_t) :: op, op_wall
         type(flux_point_t) :: e
-        real(dp), allocatable :: x(:, :), w(:, :), wt(:, :), wz(:, :), bt(:, :), bz(:, :)
+        real(dp), allocatable :: x(:, :), w(:, :), wt(:, :), wz(:, :), bt(:, :), bz(:, :), &
+            field(:, :)
         complex(dp), allocatable :: g(:, :), phi(:, :), phi_wall(:, :), g_wall(:, :), &
-            current(:, :)
+            current(:, :), energy(:, :)
         complex(dp) :: wave
-        real(dp) :: jac, b(3), gb(3, 3), q(3), t(12, 12), theta, zeta, orient
+        real(dp) :: jac, b(3), gb(3, 3), q(3), t(12, 12), theta, zeta, orient, skew
         integer :: i, j, k, h, info, columns, fields
+        logical :: linked
         status = 1; asymmetry = huge(1.0_dp)
         if (size(m) < 1 .or. size(n) /= size(m) .or. nfp < 1 .or. .not. mu > 0) return
-        if (any(modulo(n - n(1), nfp) /= 0) .or. modulo(n(1), nfp) == 0) return
+        if (any(modulo(n - n(1), nfp) /= 0)) return
+        linked = modulo(n(1), nfp) == 0
         if (nt <= 2*maxval(abs(m)) .or. np*nfp <= 2*maxval(abs(n))) return
-        allocate (x(3, nt*np), w(nt, np), bt(nt, np), bz(nt, np))
+        allocate (x(3, nt*np), w(nt, np), bt(nt, np), bz(nt, np), field(3, nt*np))
         columns = size(m)
         if (present(flux)) columns = merge(2, 1, flux)*size(m)
         fields = columns
+        if (linked .and. (present(conductance) .or. columns > size(m))) return
         if (present(conductance)) then
             if (.not. (present(wall) .and. present(coupling) .and. present(decay))) return
             if (.not. conductance > 0) return
@@ -80,6 +85,7 @@ contains
                 call flux_jets_array(e%xu, e%xuu, e%psi1, e%psi2, e%iota, e%iota1, &
                     e%pp, e%lam, jac, b, gb, q, t)
                 x(:, i + (j - 1)*nt) = e%x
+                field(:, i + (j - 1)*nt) = b*jac
                 ! xi^rho = w times the unknown; sqrt(g) B^theta, sqrt(g) B^zeta
                 w(i, j) = 1/jac
                 if (aligned) w(i, j) = w(i, j)/dot_product(b, b)
@@ -90,7 +96,7 @@ contains
         end do
         call toroidal_nystrom_build(op, x, nt, np, nfp, info, family=n(1))
         if (info /= TNYS_OK) return
-        wt = matmul(op%dt, w); wz = transpose(matmul(op%dzp, transpose(w)))
+        wt = matmul(op%dt, w); wz = nfp*transpose(matmul(op%dzp, transpose(w)))
         do h = 1, size(m)
             do j = 1, np
                 do i = 1, nt
@@ -130,6 +136,26 @@ contains
         matrix = -op%ht*op%hz/mu*matmul(conjg(transpose(g)), phi(:, :columns))
         asymmetry = maxval(abs(matrix - conjg(transpose(matrix))))/maxval(abs(matrix))
         matrix = (matrix + conjg(transpose(matrix)))/2
+        if (linked) then
+            do h = 1, size(m)
+                do j = 1, np
+                    do i = 1, nt
+                        g(i + (j - 1)*nt, h) = w(i, j)*exp(cmplx(0, &
+                            twopi*(m(h)*(i - 1)/real(nt, dp) &
+                            + n(h)*(j - 1)/real(nfp*np, dp)), dp))
+                    end do
+                end do
+            end do
+            allocate (energy(columns, columns))
+            if (present(wall)) then
+                call linking_energy(equilibrium, op, g, field, energy, skew, info, op_wall)
+            else
+                call linking_energy(equilibrium, op, g, field, energy, skew, info)
+            end if
+            if (info /= TNYS_OK) return
+            matrix = matrix + energy/mu
+            asymmetry = max(asymmetry, skew)
+        end if
         status = 0
     contains
         subroutine wall_flux()
@@ -201,6 +227,144 @@ contains
             coupling = coupling(:, list); decay = decay(list)
         end subroutine keep
     end subroutine vacuum_matrix
+
+    subroutine linking_energy(equilibrium, op, displaced, field, energy, asymmetry, info, &
+            op_wall)
+        ! energy(h1, h2) = int |B1|^2 dV per period of the vacuum fields that link the
+        ! torus, for the edge displacement n.xi dS = displaced dtheta dzeta and the
+        ! field B on the edge.
+        ! Fields h_i without normal component on the surfaces and without
+        ! current in the vacuum: of a net toroidal current in the plasma and,
+        ! within a wall, of a net poloidal current. They are orthogonal to
+        ! grad Phi. n x A1 = -(n.xi) B on the edge gives
+        !   int B1.h_i dV = c_i = oint (n.xi) B.h_i dS up to one common sign,
+        ! and the energy c^H G^-1 c with G_ij = int h_i.h_j dV.
+        class(flux_equilibrium_t), intent(in) :: equilibrium
+        type(toroidal_nystrom_t), intent(in) :: op
+        complex(dp), intent(in) :: displaced(:, :)
+        real(dp), intent(in) :: field(:, :)
+        complex(dp), intent(out) :: energy(:, :)
+        real(dp), intent(out) :: asymmetry
+        integer, intent(out) :: info
+        type(toroidal_nystrom_t), intent(in), optional :: op_wall
+        real(dp), parameter :: twopi = 2*acos(-1.0_dp)
+        real(dp), allocatable :: a(:, :, :, :), hf(:, :, :, :), u(:), grad(:, :)
+        complex(dp), allocatable :: gi(:, :), gw(:, :), ui(:, :), uw(:, :), c(:, :)
+        real(dp) :: gram(2, 2), inverse(2, 2)
+        integer :: f, k, l, nf, n1
+        nf = merge(2, 1, present(op_wall)); n1 = op%n1; asymmetry = 0
+        allocate (a(3, n1, nf, nf), hf(3, n1, nf, nf), u(n1), grad(3, n1))
+        allocate (gi(n1, nf), gw(n1, nf), ui(n1, nf), uw(n1, nf))
+        call source_fields(op, 1)
+        if (present(op_wall)) call source_fields(op_wall, 2)
+        do k = 1, n1
+            gi(k, :) = -matmul(op%normal(:, k), hf(:, k, :, 1))
+            if (present(op_wall)) gw(k, :) = -matmul(op_wall%normal(:, k), hf(:, k, :, 2))
+        end do
+        if (present(op_wall)) then
+            call toroidal_nystrom_family_annulus(op, op_wall, gi, gw, ui, uw, info)
+        else
+            call toroidal_nystrom_family_neumann(op, gi, ui, info)
+        end if
+        if (info /= TNYS_OK) return
+        gram = 0
+        do f = 1, nf
+            u = real(ui(:, f), dp)
+            call toroidal_nystrom_surface_gradient(op, u, grad, info)
+            if (info /= TNYS_OK) return
+            call tangential(op, 1, f)
+            if (.not. present(op_wall)) cycle
+            u = real(uw(:, f), dp)
+            call toroidal_nystrom_surface_gradient(op_wall, u, grad, info)
+            if (info /= TNYS_OK) return
+            call tangential(op_wall, 2, f)
+        end do
+        ! int h_i.h_l dV = oint (n x A_l).h_i dS for the normal out of the vacuum
+        do l = 1, nf
+            do f = 1, nf
+                do k = 1, n1
+                    gram(f, l) = gram(f, l) - op%jac(k)*dot_product( &
+                        cross(op%normal(:, k), a(:, k, l, 1)), hf(:, k, f, 1))
+                    if (present(op_wall)) gram(f, l) = gram(f, l) + op_wall%jac(k) &
+                        *dot_product(cross(op_wall%normal(:, k), a(:, k, l, 2)), &
+                        hf(:, k, f, 2))
+                end do
+            end do
+        end do
+        gram = gram*op%ht*op%hz
+        allocate (c(nf, size(displaced, 2)))
+        do f = 1, nf
+            c(f, :) = op%ht*op%hz*matmul(sum(field*hf(:, :, f, 1), 1), displaced)
+        end do
+        if (nf == 1) then
+            inverse = 0; inverse(1, 1) = 1/gram(1, 1)
+        else
+            asymmetry = abs(gram(1, 2) - gram(2, 1))/sqrt(gram(1, 1)*gram(2, 2))
+            gram(1, 2) = (gram(1, 2) + gram(2, 1))/2
+            inverse = reshape([gram(2, 2), -gram(1, 2), -gram(1, 2), gram(1, 1)], &
+                [2, 2])/(gram(1, 1)*gram(2, 2) - gram(1, 2)**2)
+        end if
+        energy = matmul(conjg(transpose(c)), matmul(inverse(:nf, :nf), c))
+    contains
+        subroutine tangential(surface, side, f)
+            type(toroidal_nystrom_t), intent(in) :: surface
+            integer, intent(in) :: side, f
+            do k = 1, n1
+                hf(:, k, f, side) = hf(:, k, f, side) + grad(:, k) - surface%normal(:, k) &
+                    *dot_product(surface%normal(:, k), hf(:, k, f, side))
+            end do
+        end subroutine tangential
+
+        subroutine source_fields(surface, side)
+            ! Field and vector potential of a unit current along the magnetic
+            ! axis, and grad phi with the potential -ln R e_z.
+            type(toroidal_nystrom_t), intent(in) :: surface
+            integer, intent(in) :: side
+            real(dp), allocatable :: at(:, :), along(:, :)
+            real(dp) :: d(3), radius2, near
+            integer :: points, l
+            points = op%nz
+            call axis_curve(points, at, along)
+            near = huge(1.0_dp)
+            do l = 1, points
+                near = min(near, minval(norm2(op%x - spread(at(:, l), 2, n1), 1)))
+            end do
+            ! the trapezoidal error is exp(-2 pi distance/spacing)
+            points = points*ceiling(6*maxval(norm2(along, 1))/near)
+            call axis_curve(points, at, along)
+            do k = 1, n1
+                hf(:, k, :, side) = 0; a(:, k, :, side) = 0
+                do l = 1, points
+                    d = surface%x(:, k) - at(:, l)
+                    a(:, k, 1, side) = a(:, k, 1, side) + along(:, l)/(2*twopi*norm2(d))
+                    hf(:, k, 1, side) = hf(:, k, 1, side) &
+                        + cross(along(:, l), d)/(2*twopi*norm2(d)**3)
+                end do
+                if (nf == 1) cycle
+                radius2 = sum(surface%x(:2, k)**2)
+                hf(:, k, 2, side) = [-surface%x(2, k), surface%x(1, k), 0.0_dp]/radius2
+                a(3, k, 2, side) = -log(radius2)/2
+            end do
+        end subroutine source_fields
+
+        subroutine axis_curve(points, at, along)
+            integer, intent(in) :: points
+            real(dp), allocatable, intent(out) :: at(:, :), along(:, :)
+            type(flux_point_t) :: axis
+            integer :: l
+            allocate (at(3, points), along(3, points))
+            do l = 1, points
+                call equilibrium%evaluate(1e-3_dp, 0.0_dp, twopi*(l - 1)/points, axis)
+                at(:, l) = axis%x; along(:, l) = axis%xu(:, 3)*twopi/points
+            end do
+        end subroutine axis_curve
+    end subroutine linking_energy
+
+    pure function cross(a, b) result(c)
+        real(dp), intent(in) :: a(3), b(3)
+        real(dp) :: c(3)
+        c = [a(2)*b(3) - a(3)*b(2), a(3)*b(1) - a(1)*b(3), a(1)*b(2) - a(2)*b(1)]
+    end function cross
 
     pure function wall_points(x, nt, np, factor) result(w)
         ! The harmonics m > 0 of R and Z times factor, at the toroidal angle of x.
