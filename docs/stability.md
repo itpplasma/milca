@@ -654,8 +654,8 @@ no-wall limit or destabilize. These cases are computed, not bounded.
 | resistivity profile of the plasma | tearing modes, local layer width | done, power series in s | B2 |
 | local ballooning limit | strictest ideal test at high n, the global solver covers low and medium n | done, against [COBRAVMEC](stability-benchmarks.md#local-ballooning-limit) | B0a |
 | flow and diamagnetic drift | stabilization of wall modes, rotating modes, expected behaviour only | missing | B6 |
-| magnetic axis without rigid core | the solver replaces a small tube around the axis by a rigid conductor, and core modes shift with its radius | missing | B0 |
-| all mode families and converged harmonics | the fastest mode may be in any family | families exist, convergence by hand | B0 |
+| magnetic axis | the solver replaces a small tube around the axis by a rigid conductor, and core modes shift with its radius | done: the eigenvalues of LHD, W7-X and precise QA change by at most 0.2 % between a normalised flux of 1e-3 and 1e-5 in the tube | B0 |
+| all mode families and converged harmonics | the fastest mode may be in any family | done, `n0 = -1` and `accuracy` of `mhd_stability` | B0 |
 | magnetic islands and stochastic edge, as in an island divertor | no nested surfaces there | missing | S9b |
 
 A linear calculation gives the limit and the growth rate, not the amplitude at
@@ -667,7 +667,7 @@ The gates are the [reference cases](#reference-cases) below.
 
 | Step | Content | Gates |
 |---|---|---|
-| B0 | regular magnetic axis instead of the rigid core, automatic convergence in cells, harmonics and mode families, input file and program for one equilibrium | L10, M4, M5, C1. Growth rates of the LHD, W7-A and precise QA and QH benchmarks unchanged within O2 under refinement of every setting |
+| B0 | done except M4 and M5: rigid core small enough to have no effect, automatic convergence in cells, harmonics and mode families, input file and program for one equilibrium | L10, M4, M5, C1. Growth rates of the LHD, W7-A and precise QA and QH benchmarks unchanged within O2 under refinement of every setting |
 | B0a | done: ideal ballooning equation for \(n\to\infty\) along field lines, largest growth rate over field line and ballooning angle | L6, M6, C5 |
 | B1 | 3D vacuum energy matrix of the plasma edge for every mode family. Done for n0 ≠ 0 ([free plasma edge](stability-flux-coordinates.md#free-plasma-edge)). Open: n0 = 0, whose field can link the torus | L1, C4 |
 | B2 | free plasma edge with this matrix. Done for an ideal and a resistive plasma | L1, L4, M1, M2, C1, C2, C3, P1 |
