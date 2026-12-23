@@ -536,7 +536,7 @@ derivative. (S3.35) is then a Hermitian matrix in the edge harmonics of the
 unknown. Its deviation from Hermitian measures the quadrature error.
 
 **Ideal wall.** The wall is the edge with the harmonics m > 0 of R and Z multiplied
-by a factor b > 1. With G = 1/(4 pi |x - x'|), n out of the plasma on the edge P
+by a factor b > 1, or a surface from a file of harmonics that encloses the edge. With G = 1/(4 pi |x - x'|), n out of the plasma on the edge P
 and out of the vacuum on the wall W, Green's identity in the vacuum with
 dPhi/dn = 0 on W reads
 
@@ -628,6 +628,7 @@ the error is squared in each step.
 | `ideal_flux_free` | external kink of the screw pinch with uniform current, exact Bessel vacuum energy: Lambda = -0.20748624 as in the cylinder solver, to 1e-9 for both sets of unknowns |
 | `ideal_flux_vacuum` | vacuum energy of a slender torus against the cylinder: 6.3e-3 at R0/a = 20, 1.45e-3 at R0/a = 40, the curvature error of order (a/R0)^2. Twisted edge with three periods: asymmetry 1.2e-6 and 5.4e-8 on two grids. Wall at 1.5 a against the exact Bessel solution: 5.1e-3 and 1.19e-3 at the same R0/a. Wall at 8 a against no wall: 1.5e-7. Flux of a potential against that of a displacement in the same torus, error of order a/R0 |
 | `ideal_flux_linked` | family n_0 = 0. Poloidal current between concentric circles at R0/a = 3 against its closed form, 1e-6. Expansion of a slender torus against the inductance of a ring, 2.1e-2, 6.0e-3 and 1.7e-3 at R0/a = 20, 40 and 80, and with a wall against two cylinders, 1.5e-3, 3.7e-4 and 9.3e-5. Twisted torus with three periods, taken as one period or three: 2e-15 |
+| `ideal_flux_wall_file` | wall read from a file with a shifted poloidal angle against the enlarged edge: energy 1e-12, wall currents 2e-11. A wall beside the plasma is rejected |
 | `resistive_wall_shell` | decay rate of the wall currents and energy at four growth rates, slender torus against the cylinder with Bessel functions: 3.4e-4 and 1.4e-3 at R0/a = 40, falling as (a/R0)^2. Energy at gamma = 0 against no wall: 4e-5 |
 | `resistive_wall_kink` | external (2, 1) kink of a uniform current against the dispersion relation of large aspect ratio, see [resistive wall](stability-benchmarks.md#external-kink-with-a-resistive-wall) |
 | `resistive_wall_plasma` | the kink in a resistive plasma: y as unknowns against the energy (S3.39) at the growth rate, 2e-9. Below the ideal rate by 2.35e-1, 2.6e-2 and 2.7e-3 at eta = 1e-5, 1e-6 and 1e-7, proportional to eta |

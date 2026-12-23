@@ -13,6 +13,7 @@ program test_ideal_flux
     use milca_ideal_cylinder, only: cylinder_space_t, cylinder_space_init, &
         cylinder_assemble
     use milca_vacuum_family, only: vacuum_matrix
+    use milca_wall_surface, only: wall_surface_read
     use fortnum_special_bessel, only: bessel_in, bessel_kn
     use ideal_flux_charts, only: cylinder_t, relabeled_t, rippled_t, twisted_t, torus_t
     use milca_ideal_flux_leaves, only: flux_jets_array, flux_form_matrix_array, &
@@ -51,6 +52,7 @@ program test_ideal_flux
     if (mode == 'all' .or. mode == 'free') call free_edge()
     if (mode == 'all' .or. mode == 'vacuum') call vacuum()
     if (mode == 'all' .or. mode == 'linked') call linked()
+    if (mode == 'all' .or. mode == 'wall_file') call wall_file()
     if (mode == 'all' .or. mode == 'continuum') call continuum()
     if (mode == 'all' .or. mode == 'aligned') call aligned_basis()
     print '(a)', 'PASS ideal flux ('//trim(mode)//')'
@@ -727,6 +729,58 @@ contains
         call vacuum_matrix(torus, 3, [1], [3], 28, 16, 1.0_dp, .true., v, skew, ok, flux=.true.)
         if (ok == 0) error stop 'linked: potential accepted'
     end subroutine linked
+
+    !> Wall read from a file: the enlarged edge of a twisted torus with three
+    !> periods, its poloidal angle shifted by delta, against the factor wall.
+    subroutine wall_file()
+        real(dp), parameter :: b = 1.5_dp, helix = 0.3_dp, delta = 0.4_dp
+        character(*), parameter :: path = 'ideal_flux_wall.txt'
+        type(torus_t) :: torus
+        complex(dp), allocatable :: v(:, :), w(:, :), cv(:, :), cw(:, :)
+        real(dp), allocatable :: points(:, :), dv(:), dw(:)
+        character(:), allocatable :: reason
+        real(dp) :: skew, c, s, err
+        integer :: unit, ok
+        torus = torus_t(r0=4.0_dp, iota=0.4_dp, helix=helix, nper=3)
+        c = b*cos(delta); s = b*sin(delta)
+        open (newunit=unit, file=path, action='write')
+        write (unit, '(a)') '# m n rbc zbs rbs zbc', '0 0 4 0   # major radius'
+        write (unit, '(a,4es24.16)') '1 0', c, c, -s, s
+        write (unit, '(a,4es24.16)') '1 1', helix*c, -helix*c, -helix*s, -helix*s
+        close (unit)
+        call wall_surface_read(path, 3, 40, 24, points, reason)
+        if (len(reason) > 0) error stop 'wall_file: not read'
+        call vacuum_matrix(torus, 3, [1, 2], [-2, 1], 40, 24, 1.0_dp, .true., w, skew, ok, &
+            wall=b, conductance=0.7_dp, coupling=cw, decay=dw)
+        if (ok /= 0) error stop 'wall_file: factor'
+        call vacuum_matrix(torus, 3, [1, 2], [-2, 1], 40, 24, 1.0_dp, .true., v, skew, ok, &
+            conductance=0.7_dp, coupling=cv, decay=dv, surface=points)
+        if (ok /= 0) error stop 'wall_file: surface'
+        err = maxval(abs(v - w))/maxval(abs(w))
+        ! without inertia the wall currents add coupling coupling^H/decay
+        cv = matmul(cv/spread(dv, 1, 2), conjg(transpose(cv)))
+        cw = matmul(cw/spread(dw, 1, 2), conjg(transpose(cw)))
+        print '(a,2es10.2)', 'wall_file: energy and wall currents against the factor', err, &
+            maxval(abs(cv - cw))/maxval(abs(cw))
+        if (err > 1e-4_dp .or. maxval(abs(cv - cw)) > 1e-4_dp*maxval(abs(cw))) &
+            error stop 'wall_file: differs'
+        ! a wall beside the plasma and one without R > 0
+        open (newunit=unit, file=path, action='write')
+        write (unit, '(a)') '0 0 12 0', '1 0 1.5 1.5'
+        close (unit)
+        call wall_surface_read(path, 3, 40, 24, points, reason)
+        if (len(reason) > 0) error stop 'wall_file: second file not read'
+        call vacuum_matrix(torus, 3, [1, 2], [-2, 1], 40, 24, 1.0_dp, .true., v, skew, ok, &
+            surface=points)
+        if (ok == 0) error stop 'wall_file: wall beside the plasma accepted'
+        open (newunit=unit, file=path, action='write')
+        write (unit, '(a)') '0 0 1 0', '1 0 1.5 1.5'
+        close (unit)
+        call wall_surface_read(path, 3, 40, 24, points, reason)
+        if (len(reason) == 0) error stop 'wall_file: R < 0 accepted'
+        open (newunit=unit, file=path)
+        close (unit, status='delete')
+    end subroutine wall_file
 
     !> Derivatives of I_2 and K_2.
     pure real(dp) function di(z)
