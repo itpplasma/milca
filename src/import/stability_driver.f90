@@ -9,6 +9,7 @@ module milca_stability_driver
     use milca_ideal_families, only: family_harmonics, family_mode_t, &
         family_lowest, family_near, family_identify
     use milca_resistive_families, only: resistive_modes
+    use milca_resistive_wall, only: wall_growth
     use milca_ideal_flux_vmec, only: vmec_flux_t, vmec_flux_read
     use milca_terpsichore_files, only: terpsichore_equilibrium_read
     use milca_local_ballooning, only: ballooning_t, surface_ballooning, &
@@ -72,6 +73,9 @@ module milca_stability_driver
     logical :: free = .false.
     integer :: nvt = 48, nvz = 24
     real(dp) :: wall = 0
+    ! Conductivity times thickness of a thin wall, times mu0 v_A (0: ideal wall).
+    ! mhd_stability takes it in S.
+    real(dp) :: wall_conductance = 0
     ! Complete the table rows by (-m, -n) in the families n0 = 0 and nfp/2, which are
     ! their own complex conjugates.
     logical :: conjugates = .false.
@@ -200,7 +204,8 @@ contains
         class(flux_equilibrium_t), allocatable :: ch
         integer, allocatable :: m(:), n(:)
         real(dp), allocatable :: edges(:), share(:)
-        complex(dp), allocatable :: vacuum(:, :)
+        complex(dp), allocatable :: vacuum(:, :), coupling(:, :)
+        real(dp), allocatable :: decay(:)
         real(dp) :: ia, ib, skew
         integer :: ok, j, h, nt, nz
         found_growth = 0
@@ -230,8 +235,13 @@ contains
         nt = max(ntheta, maxval(m) - minval(m) + bm/2)
         nz = max(nzeta, (maxval(n) - minval(n))/eq%state%nfp + bk/2)
         edges = packed_edges(eq)
+        if (wall_conductance > 0 .and. .not. (free .and. wall > 1)) &
+            call fail('wall_conductance needs free = T and wall > 1')
         if (free) then
-            if (wall > 0) then
+            if (wall_conductance > 0) then
+                call vacuum_matrix(ch, eq%state%nfp, m, n, nvt, nvz, 1.0_dp, aligned, &
+                    vacuum, skew, ok, wall, eta > 0, wall_conductance, coupling, decay)
+            else if (wall > 0) then
                 call vacuum_matrix(ch, eq%state%nfp, m, n, nvt, nvz, 1.0_dp, aligned, &
                     vacuum, skew, ok, wall, flux=eta > 0)
             else
@@ -240,8 +250,10 @@ contains
             end if
             if (ok /= 0) error stop 'vacuum'
             print '(a,es10.2)', 'family: free edge, asymmetry of the vacuum matrix', skew
+            if (allocated(decay)) print '(a,i5,a,2es11.3)', 'family: wall currents', &
+                size(decay), ', decay rates over v_A/r0', minval(decay)*r0, maxval(decay)*r0
             call flux_space_init(space, edges, 3, m, n, eq%state%nfp, nt, nz, ok, &
-                aligned, eta > 0, viscosity > 0, vacuum)
+                aligned, eta > 0, viscosity > 0, vacuum, coupling, decay)
         else
             call flux_space_init(space, edges, 3, m, n, eq%state%nfp, nt, nz, ok, &
                 aligned, eta > 0, viscosity > 0)
@@ -251,6 +263,10 @@ contains
             ', harmonics', size(m), ', unknowns', space%ndof
         if (eta > 0) then
             call resistive_study(space, ch)
+            return
+        end if
+        if (allocated(decay)) then
+            call wall_study(space, ch)
             return
         end if
         if (target < 0) then
@@ -302,6 +318,30 @@ contains
                 terms(DW_SOUND)*r0**2
         end block
     end subroutine family_study
+
+    subroutine wall_study(space, ch)
+        ! Fastest mode of the ideal plasma inside a resistive wall.
+        type(flux_space_t), intent(in) :: space
+        class(flux_equilibrium_t), intent(in) :: ch
+        type(family_mode_t) :: fam
+        real(dp) :: share(space%nh), rate, change
+        integer :: h
+        call wall_growth(space, ch, gam, 1.0_dp, delta/r0**2, fam, rate, change)
+        if (fam%status /= 0) call fail('growth rate with the resistive wall not found')
+        found_growth = rate*r0; found_lambda = -found_growth**2; found_below = 0
+        if (.not. rate > 0) then
+            print '(a)', 'stable without a wall'
+            return
+        end if
+        found_below = 1
+        print '(a,i5)', 'family: eigenvalues below -delta with the wall made ideal', fam%below
+        call family_identify(space, ch, fam, share)
+        call print_rate(found_growth, fam%m_dom, fam%n_dom)
+        do h = 1, space%nh
+            if (share(h) > 0.05_dp) print '(a,2i4,f8.4)', '  (m, n), share', space%m(h), &
+                space%n(h), share(h)
+        end do
+    end subroutine wall_study
 
     subroutine near_study(space, ch)
         ! The nmodes eigenvalues nearest to target with the joint share of the
@@ -422,8 +462,8 @@ contains
         namelist /stability/ equilibrium, problem, mass_density, resistivity, n0, rows, &
             ksides, mstep, mpad, mabs, cells, core, pack, pack_iota, pack_w, axis, &
             ntheta, nzeta, chart, aligned, conjugates, bns, bm, bk, bnt, bnz, gam, delta, &
-            target, growth, nmodes, density, conductivity, viscosity, r0, free, wall, nvt, &
-            nvz, surfaces, nalpha, nzeta0, points, turns, wells, ntor, accuracy
+            target, growth, nmodes, density, conductivity, viscosity, r0, free, wall, &
+            wall_conductance, nvt, nvz, surfaces, nalpha, nzeta0, points, turns, wells, ntor, accuracy
         call program_defaults()
         equilibrium = ''
         open(newunit=unit, file=path, status='old', action='read', iostat=ios)

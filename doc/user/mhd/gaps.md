@@ -25,7 +25,7 @@ an unexplained result, *missing* a part that is not built.
 |---|---|---|
 | 3D | open | without the setting `aligned` a truncated Fourier set hides pressure-driven modes |
 | 3D, precise QA | open | lowest eigenvalue at 1 % beta grows with the range of n, from 2 % beta not converged on a fixed range |
-| 3D | missing | free edge for n = 0 plus multiples of the field periods, wall of a given shape, resistive wall |
+| 3D | missing | free edge for n = 0 plus multiples of the field periods, wall of a given shape, walls with ports |
 | 2D | open | marginal \(\beta_p\) of the internal kink at \(q_0=0.99\) lies 0.015 to 0.021 below the curve of Kerner et al. (1998) |
 | 2D | missing | vacuum and wall, comparison with DCON |
 | 1D | open | growth-rate maxima of two external-kink scans: 0.01060 against 0.0102 ± 0.0002 and 0.001503 against 0.00147 |
@@ -33,7 +33,8 @@ an unexplained result, *missing* a part that is not built.
 | 3D, resistive | open | precise QA: MILCA grows 1.3 to 2.1 times faster than M3D-C1 for n = 6 and 8, whose runs had too few toroidal planes |
 | 3D, resistive | missing | rotation, change of the resistivity by the mode |
 | 1D, 2D | missing | program and input file |
-| all | missing | resistive wall, islands in stability, certified bounds, derivatives of eigenvalues |
+| 1D, 2D | missing | resistive wall |
+| all | missing | islands in stability, certified bounds, derivatives of eigenvalues |
 
 ## Alfvén waves and fast ions
 

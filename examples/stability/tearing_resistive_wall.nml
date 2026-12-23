@@ -1,0 +1,12 @@
+&stability
+  equilibrium = 'wout_rotating_ellipse_cold.nc'
+  mass_density = 3.34e-7
+  problem = 'resistive'
+  resistivity = 1e-5
+  growth = 2.5e3
+  rows = -1,-2,6, -3,0,10
+  cells = 32
+  free = T, nvt = 72, nvz = 48
+  wall = 1.3, wall_conductance = 1e3
+  pack = 40, pack_w = 0.02, pack_iota = 0.5, axis = 1
+/

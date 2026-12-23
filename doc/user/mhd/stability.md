@@ -15,8 +15,8 @@ fast its modes grow. It reads a VMEC `wout` file of a stellarator or tokamak and
 | `'resistive'` | growth rates of tearing and other resistive modes | [`tearing.nml`](https://github.com/itpplasma/milca/blob/main/examples/stability/tearing.nml) |
 | `'ballooning'` | stability of each surface against very short waves across the field | [`ballooning.nml`](https://github.com/itpplasma/milca/blob/main/examples/stability/ballooning.nml) |
 
-The first two run with a fixed plasma edge, a free edge in vacuum or a free edge with an
-ideal wall.
+The first two run with a fixed plasma edge, a free edge in vacuum or a free edge with an ideal
+or resistive wall.
 
 ## Preparation
 
@@ -62,19 +62,30 @@ stable: no eigenvalue below -delta
 This holds for the harmonics in `rows`. A stable device needs the same answer for every
 family of n, see [choice of harmonics](#choice-of-harmonics).
 
-## Free plasma edge and ideal wall
+## Free plasma edge and wall
 
 ```fortran
   free = T       ! the edge moves, vacuum outside
-  wall = 1.3     ! optional: ideal wall, the edge shape enlarged by this factor
+  wall = 1.3     ! optional: wall, the edge shape enlarged by this factor
+  wall_conductance = 7e4  ! optional: conductivity times thickness in S, here 5 cm of steel
 ```
 
 Added to `ideal.nml` or `tearing.nml`
 ([`free_edge.nml`](https://github.com/itpplasma/milca/blob/main/examples/stability/free_edge.nml),
-[`tearing_free_edge.nml`](https://github.com/itpplasma/milca/blob/main/examples/stability/tearing_free_edge.nml)).
+[`tearing_free_edge.nml`](https://github.com/itpplasma/milca/blob/main/examples/stability/tearing_free_edge.nml),
+[`tearing_resistive_wall.nml`](https://github.com/itpplasma/milca/blob/main/examples/stability/tearing_resistive_wall.nml)).
 Without a wall is the worst case, a wall on the plasma (`free = F`, the default) the best.
-If both agree, a real wall does not change the verdict. A free edge is not available for
-n = 0 and multiples of the number of field periods.
+If both agree, a real wall does not change the verdict.
+
+A `wall` without `wall_conductance` is ideal. A wall with finite conductance slows a mode
+that the ideal wall would stabilize to a growth on its own time scale
+\(\mu_0\sigma dr_w/2\), \(\sigma d\) the conductance and \(r_w\) the wall radius. It does
+not make an unstable plasma stable. The wall is closed, thin and uniform. For
+`problem = 'resistive'` set `growth` between the rates without a wall and with the ideal wall.
+
+The grid `nvt` x `nvz` must resolve the shape of the edge and of the wall. The output line
+`asymmetry of the vacuum matrix` measures its error. Raise both numbers until it is below
+1e-2. A free edge is not available for n = 0 and multiples of the number of field periods.
 
 ## Tearing and other resistive modes
 
@@ -106,7 +117,8 @@ growth rate 1.1220E+03 1/s, dominant (m, n)  -2   1
 - `viscosity` in m²/s adds a kinematic viscosity. `conductivity = 1, -0.9` gives the
   conductivity over its axis value as polynomial in the normalised toroidal flux.
 
-With a free edge, the same mode grows at 1.82e3 1/s.
+With a free edge, the same mode grows at 1.82e3 1/s without a wall, at 1.77e3 1/s inside a wall of
+1e3 S at 1.3 times the edge and at 1.68e3 1/s inside an ideal wall there.
 
 ## Ballooning limit
 
@@ -260,7 +272,8 @@ The uncertainty does not contain the error of the equilibrium. Repeat the run wi
 | `accuracy` | 0 | relative accuracy of the growth rate under refinement, 0 for a single run |
 | `cells`, `core` | 48, 1e-3 | radial cells, normalised flux of the rigid core |
 | `pack`, `pack_w`, `pack_iota`, `axis` | 0 | cells concentrated at \(\iota\) = `pack_iota` and, with `axis`, near the axis |
-| `free`, `wall` | F, 0 | free edge, size of an ideal wall relative to the edge |
+| `free`, `wall` | F, 0 | free edge, size of the wall relative to the edge |
+| `wall_conductance` | 0 | conductivity times thickness of the wall in S, 0 for an ideal wall |
 | `nvt`, `nvz` | 48, 24 | points on the free edge |
 | `delta` | 1e-4 | ideal: \((\gamma_g R_0/v_A)^2\) below which a mode counts as stable |
 | `target`, `nmodes` | 0, 1 | ideal: the `nmodes` modes with \(\Lambda\) nearest to `target` < 0 instead of the fastest |
@@ -292,7 +305,7 @@ $$
 index. Resistive modes add Ohm's law with \(\eta J\)
 ([derivation](https://github.com/itpplasma/milca/blob/main/docs/stability-flux-coordinates.md)).
 
-Resistive walls, plasma rotation and islands are [not available](gaps.html).
+Walls with ports, plasma rotation and islands are [not available](gaps.html).
 [Comparisons with other codes](https://github.com/itpplasma/milca/blob/main/docs/stability-benchmarks.md)
 and [how to run them](https://github.com/itpplasma/milca/tree/main/benchmarks/stellarator-stability)
 are kept with the benchmarks.
