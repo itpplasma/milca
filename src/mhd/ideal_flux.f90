@@ -46,11 +46,16 @@ module milca_ideal_flux
         !> the radial unknown (milca_vacuum_family), in a resistive space followed
         !> by the harmonics of the flux sqrt(g) (curl a)^rho. Unallocated for a wall.
         complex(dp), allocatable :: vacuum(:, :)
+        !> Resistive wall: vacuum - sum_j c_j c_j^H/(gamma + d_j) with the columns
+        !> c_j of wall_coupling and d of wall_decay instead of vacuum. A resistive
+        !> space has the amplitudes of these wall currents as its last unknowns.
+        complex(dp), allocatable :: wall_coupling(:, :)
+        real(dp), allocatable :: wall_decay(:)
     end type flux_space_t
 
 contains
     subroutine flux_space_init(space, edges, degree, m, n, nfp, ntheta, nzeta, &
-            status, aligned, resistive, viscous, vacuum)
+            status, aligned, resistive, viscous, vacuum, wall_coupling, wall_decay)
         ! D^rho vanishes on the axis and the wall, D^zeta on the axis, D^theta
         ! on the axis unless |m| = 1, as for the cylinder densities. All n must
         ! lie in one mode family, n = n0 mod nfp: the one-period quadrature
@@ -71,7 +76,8 @@ contains
         integer, intent(in) :: degree, m(:), n(:), nfp, ntheta, nzeta
         integer, intent(out) :: status
         logical, intent(in), optional :: aligned, resistive, viscous
-        complex(dp), intent(in), optional :: vacuum(:, :)
+        complex(dp), intent(in), optional :: vacuum(:, :), wall_coupling(:, :)
+        real(dp), intent(in), optional :: wall_decay(:)
         integer :: ne, k, h, at, next
         logical :: potential, sticky, regular
         status = 1
@@ -84,6 +90,13 @@ contains
         if (present(vacuum)) then
             if (any(shape(vacuum) /= merge(2, 1, potential)*size(m))) return
             space%vacuum = vacuum
+        end if
+        if (present(wall_coupling) .neqv. present(wall_decay)) return
+        if (present(wall_coupling)) then
+            if (.not. present(vacuum)) return
+            if (any(shape(wall_coupling) /= [size(vacuum, 1), size(wall_decay)])) return
+            if (.not. all(wall_decay > 0)) return
+            space%wall_coupling = wall_coupling; space%wall_decay = wall_decay
         end if
         ne = size(edges) - 1
         if (degree < 1 .or. ne < 1 .or. size(m) < 1) return
@@ -149,6 +162,7 @@ contains
                 end if
             end do
         end do
+        if (potential .and. present(wall_decay)) next = next + size(wall_decay)
         space%ndof = next
         status = 0
     end subroutine flux_space_init
@@ -242,7 +256,7 @@ contains
         real(dp), allocatable :: angle(:, :)
         real(dp) :: wa, nu
         integer :: p_, nq, ne, na, nb, nloc, ntrip, nd, e, i, j, h1, h2, d, at, mr
-        integer :: bad, nf
+        integer :: bad, nf, nwall
         logical :: resistive
         call status_set(status, FORTSPARSE_INVALID_MATRIX, 'invalid flux input')
         if (space%ndof < 1) return
@@ -261,7 +275,10 @@ contains
         p_ = space%degree; nq = p_ + 3; ne = size(space%edges) - 1
         na = space%ntheta*space%nzeta
         nb = merge(6*p_ + 3, 3*p_ + 1, resistive); nloc = nb*space%nh
-        ntrip = nloc*nloc*ne
+        ! Elements, then 2*3*nh couplings and a diagonal entry of each wall current.
+        nwall = 0
+        if (resistive .and. allocated(space%wall_decay)) nwall = size(space%wall_decay)
+        ntrip = nloc*nloc*ne + nwall*(6*space%nh + 1)
         allocate(rows(ntrip), cols(ntrip), kval(ntrip), mval(ntrip), angle(2, na), &
             pair(space%nh, space%nh), dlist(2, space%nh*space%nh))
         allocate(dval(merge(ntrip, 0, resistive)), source=(0.0_dp, 0.0_dp))
@@ -330,7 +347,7 @@ contains
             ! Edge values: entry p + 1 of a harmonic holds D^rho, 5p + 2 and
             ! 6p + 3 hold a_theta and a_zeta, whose curl has the radial flux
             ! d_theta a_zeta - d_zeta a_theta.
-            integer :: entry(3*space%nh), column(3*space%nh), edge, h, i, j
+            integer :: entry(3*space%nh), column(3*space%nh), edge, h, i, j, last
             complex(dp) :: factor(3*space%nh)
             edge = merge(3, 1, resistive)*space%nh
             do h = 1, space%nh
@@ -348,6 +365,21 @@ contains
                     kval(at) = kval(at) + conjg(factor(i))*factor(j) &
                         *space%vacuum(column(i), column(j))
                 end do
+            end do
+            ! gamma y = coupling^H x - decay y for the wall currents y
+            last = nloc*nloc*ne
+            do j = 1, nwall
+                do i = 1, edge
+                    at = (ne - 1)*nloc*nloc + (entry(i) - 1)*nloc + entry(i)
+                    rows(last + 1:last + 2) = [rows(at), space%ndof - nwall + j]
+                    cols(last + 1:last + 2) = [space%ndof - nwall + j, rows(at)]
+                    kval(last + 1) = -conjg(factor(i))*space%wall_coupling(column(i), j)
+                    kval(last + 2) = conjg(kval(last + 1))
+                    last = last + 2
+                end do
+                last = last + 1
+                rows(last) = space%ndof - nwall + j; cols(last) = rows(last)
+                kval(last) = space%wall_decay(j); dval(last) = 1
             end do
         end subroutine vacuum_energy
 

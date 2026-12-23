@@ -23,6 +23,7 @@ program mhd_stability
     eta = resistivity/(mu0*unit_rate*r0**2)
     viscosity = viscosity/(unit_rate*r0**2)
     growth = growth/unit_rate
+    wall_conductance = wall_conductance*mu0*unit_rate*r0
     select case (trim(problem))
     case ('ideal')
         eta = 0; viscosity = 0

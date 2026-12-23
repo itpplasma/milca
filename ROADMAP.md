@@ -264,7 +264,7 @@ Performance:
   | 9 | vacuum for the family with n = 0 | B1 | L1, L10, C4 |
   | 10 | ideal wall of any shape from a file | B3 | L1, M2, C1, C4 |
   | | **C. Conductors** | | |
-  | 11 | closed thin resistive wall | B4 | L2, L3, M2, M3, C2 (d), N3 |
+  | 11 | closed thin resistive wall: comparison with M3D-C1 | B4 | C2 (d), N3 |
   | 12 | ports, separate parts and coils as conductors | B5 | M2, M3, C6, N4 |
   | 13 | feedback coils | B5 | L2 with a feedback current on the wall harmonic, zero gain equals task 12, N4 |
   | | **D. Device report** | | |

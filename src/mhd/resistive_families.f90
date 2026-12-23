@@ -70,6 +70,9 @@ contains
                 1 + modulo((k - 1)/space%nr, space%nh), 1 + (k - 1)/(space%nr*space%nh))
             if (j > 0) inverse%potential(j) = .true.
         end do
+        ! The currents of a resistive wall have no inertia either.
+        if (allocated(space%wall_decay)) &
+            inverse%potential(nd - size(space%wall_decay) + 1:) = .true.
         ! The unknowns differ in size by many orders, above all the aligned ones.
         ! The square roots of the diagonals of sigma^2 M, sigma N and M turn the
         ! norm of (xi, a, v) into one of energies and scale the matrix.

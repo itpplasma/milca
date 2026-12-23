@@ -110,7 +110,7 @@ contains
 
     real(dp) function growth_of(path) result(rate)
         character(*), intent(in) :: path
-        if (eta > 0 .or. target < 0) then
+        if (eta > 0 .or. target < 0 .or. wall_conductance > 0) then
             call family_study(path)
             ! Next to the expected rate, not on it, where the shifted matrix is singular and
             ! the inverse iteration stalls.
