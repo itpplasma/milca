@@ -14,11 +14,12 @@ the outputs of all runs in
 | W7-A tearing and ballooning, Patil et al. (2026) | `w7a_vmecpp.py` | JOREK, published CASTOR3D and NIMSTELL |
 | tearing mode of a rotating ellipse, Kocbay (2026) | `ellipse_vmecpp.py` | published CASTOR3D and JOREK |
 | quasi-helical interchange, Patil et al. (2026) | `qh_vmecpp.py` | published CASTOR3D |
+| Solov'ev torus, Fu et al. (1992) | `solovev_vmecpp.py` | published ERATO, MARS and TERPSICHORE |
 
 ## Equilibria
 
-The last three scripts use the [vmecpp](https://pypi.org/project/vmecpp/) package
-and download their input. The first two need the program `vmec_standalone` of
+The last five scripts use the [vmecpp](https://pypi.org/project/vmecpp/) package,
+those for precise QA, W7-A and QH download their input. The first two need the program `vmec_standalone` of
 [VMEC++](https://github.com/proximafusion/vmecpp), here `$vmec`, and `h5py` and
 `netCDF4`. The variables `LHD_NS`, `W7X_NS`, `QA_NS`, `W7A_NS` and `QH_NS` set the
 number of surfaces.
@@ -33,6 +34,7 @@ W7A_NS=199 $V $B/w7a_vmecpp.py 1 0.01 out                 # tearing: pressure on
 W7A_NS=199 $V $B/w7a_vmecpp.py 5000 1 out                 # ballooning, the second state is 10000 100
 ELLIPSE_NS=799 $V $B/ellipse_vmecpp.py 0.1305 1 out        # d in m, sense of the rotation
 $V $B/qh_vmecpp.py 1.03 2.5 out                           # iota_0, average beta in %
+$V $B/solovev_vmecpp.py out                               # 1, 2 and 5 field periods
 ```
 
 ## MILCA
