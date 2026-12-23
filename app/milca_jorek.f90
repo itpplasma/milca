@@ -10,11 +10,14 @@ program milca_jorek
     ! Atomic mass unit of JOREK [kg].
     real(dp), parameter :: mu0 = 4e-7_dp*acos(-1.0_dp), unit_mass = 1.660539040e-27_dp
     integer, parameter :: surfaces_grid = 41, angles_grid = 48
+    ! Without treat_axis the solve of the vacuum field leaves derivatives on the axis
+    ! undetermined and MUMPS stops. All steps of a run need the same treatment.
     character(*), parameter :: solver(*) = [character(32) :: ' use_mumps = .t.', &
         ' use_mumps_eq = .t.', ' use_mumps_prj = .t.', ' use_strumpack = .f.', &
         ' use_strumpack_eq = .f.', ' use_strumpack_prj = .f.', ' iter_precon = 22', &
         ' gmres_4 = 1.d0', ' gmres_tol = 1.d-8', ' regrid = .f.', ' refinement = .f.', &
-        ' nout = 1', ' freeboundary = .f.', ' fix_axis_nodes = .t.']
+        ' nout = 1', ' freeboundary = .f.', ' treat_axis = .t.', &
+        ' fix_axis_nodes = .f.']
     character(1024) :: args(4) = ''
     integer :: k
     do k = 1, min(4, command_argument_count())
@@ -52,7 +55,7 @@ contains
         write(unit, '(a)') "  problem = 'resistive'"
         write(unit, '(a,es13.6)') '  resistivity = ', c%number('eta', 1e-5_dp)*mu0/tau, &
             '  viscosity = ', c%number('visco', 1e-5_dp)/tau, &
-            '  gam = ', c%number('gamma', 5.0_dp/3)
+            '  gam = ', 5.0_dp/3
         write(unit, '(a,es10.3,a,es13.6,a)') '  growth = ', 0.01_dp/tau, &
             '   ! a guess, 1/s, divided by ', 1/tau, ' the rate of JOREK'
         write(unit, '(a)') '  nmodes = 4, n0 = 1   ! n0: family of the harmonics compiled in', '/'
@@ -67,6 +70,7 @@ contains
         call read_program_input(input)
         if (problem /= 'resistive') call fail("needs problem = 'resistive'")
         if (free) call fail('needs a fixed edge')
+        if (abs(gam - 5.0_dp/3) > 1e-6_dp) call fail('JOREK has gam = 5/3')
         if (.not. any(rows /= 0)) call fail('rows are missing in '//input)
         if (any(abs(density(1:)) > 0) .or. any(abs(conductivity(1:)) > 0)) &
             call fail('needs uniform density and conductivity')
@@ -162,8 +166,7 @@ contains
             ' D_par = 0.', ' D_perp = 0.', ' ZK_par = 0.', ' ZK_perp = 0.', &
             ' heatsource = 0.', ' particlesource = 0.', ' gmres_m = 1000', &
             ' gmres_max_iter = 400'
-        write(unit, '(a,es14.7)') ' eta = ', resistivity*tau/mu0, ' visco = ', viscosity*tau, &
-            ' gamma = ', gam
+        write(unit, '(a,es14.7)') ' eta = ', resistivity*tau/mu0, ' visco = ', viscosity*tau
     end subroutine evolution
 
     subroutine finish(unit)

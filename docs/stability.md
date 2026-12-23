@@ -667,7 +667,7 @@ The gates are the [reference cases](#reference-cases) below.
 
 | Step | Content | Gates |
 |---|---|---|
-| B0 | done except M4 and M5: rigid core small enough to have no effect, automatic convergence in cells, harmonics and mode families, input file and program for one equilibrium | L10, M4, M5, C1. Growth rates of the LHD, W7-A and precise QA and QH benchmarks unchanged within O2 under refinement of every setting |
+| B0 | done except M5: rigid core small enough to have no effect, automatic convergence in cells, harmonics and mode families, input file and program for one equilibrium | L10, M4, M5, C1. Growth rates of the LHD, W7-A and precise QA and QH benchmarks unchanged within O2 under refinement of every setting |
 | B0a | done: ideal ballooning equation for \(n\to\infty\) along field lines, largest growth rate over field line and ballooning angle | L6, M6, C5 |
 | B1 | 3D vacuum energy matrix of the plasma edge for every mode family. Done for n0 ≠ 0 ([free plasma edge](stability-flux-coordinates.md#free-plasma-edge)). Open: n0 = 0, whose field can link the torus | L1, C4 |
 | B2 | free plasma edge with this matrix. Done for an ideal and a resistive plasma | L1, L4, M1, M2, C1, C2, C3, P1 |
@@ -737,7 +737,7 @@ part is not tested.
 | M1 | resistive solver at \(\eta\to0\) without viscosity against the ideal solver, for an ideally unstable mode of the cylinder, W7-A, QH and precise QA, fixed and free edge | \(\gamma(\eta)-\gamma(0)\propto\eta\) over two decades and the extrapolated rate within 1e-3. An ideally stable case has \(\gamma\to0\) with the exponent of L4 | ideal energy, equilibrium |
 | M2 | ideal wall at the edge against the fixed edge, wall at infinity against no wall, \(\sigma d\to\infty\) against the ideal wall, \(\sigma d\to0\) against no wall, ports closed against the closed wall | 1e-3 | plasma energy |
 | M3 | bounds (W2) and equal number of unstable modes with a resistive wall and without a wall, for an ideal plasma | exact | plasma energy |
-| M4 | axisymmetric equilibrium in the stellarator solver against the tokamak solver, with one, two and five field periods assigned to it | uncoupled n, same spectrum within O2 | ideal energy |
+| M4 | axisymmetric equilibrium in the stellarator solver against the tokamak solver, with one, two and five field periods assigned to it. [Done](stability-benchmarks.md#axisymmetric-torus-in-the-stellarator-solver) | uncoupled n, same spectrum within O2 | ideal energy |
 | M5 | flux-coordinate solver against the Hessian of the map lane, and PEST, Boozer and Hamada angles against each other | O1 and O2 on LHD, W7-A, precise QA and QH | equilibrium and physics only |
 | M6 | global growth rate at rising n against the local ballooning equation | approached from below, for axisymmetry with a difference proportional to 1/n | equilibrium |
 | M7 | flow, drift and parallel viscosity switched off one by one against the static solver | rounding | everything else |
