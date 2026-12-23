@@ -82,6 +82,7 @@ tokamak and a prescribed current, are in
 | `chart` | `cylindrical`: the map in (R, Z, phi); `deck`: the curve chart along the boundary's m = 0 curve ([chart](#chart)) | `cylindrical` |
 | `discretisation` | `triangle`: triangle-Fourier mode, the map on a disc mesh; `spline_fourier`: spline-Fourier mode, radial B-splines times Fourier modes ([spline-fourier-map](https://github.com/itpplasma/milca/blob/main/docs/spline-fourier-map.md)), cylindrical chart only; a prescribed current is matched at `iota_nodes` Chebyshev-Gauss surfaces (6 if not given) by Broyden steps from the exact fixed-map derivative | `triangle` |
 | `radial_elements`, `map_mpol` | `spline_fourier`: uniform elements in rho of the splines of degree `degree`, and poloidal modes of the map (below `mpol`: `mpol`); `map_ntor` below `ntor` takes `ntor` | 8, -1 |
+| `wout_file` | `spline_fourier` with `direction = 'inverse'`: also write the equilibrium as VMEC `wout` file on 401 surfaces, for example for [`mhd_stability`](mhd/stability.html) | none |
 | `lambda_form` | `spline_fourier`: `harmonic` (rho^m per mode, no relabelling freedom) or `spline` (GVEC's space) | `harmonic` |
 | `raxis_cc(n)`, `zaxis_cs(n)` | `spline_fourier`: start axis R = sum raxis_cc cos(-n nfp phi), Z = sum zaxis_cs sin(-n nfp phi) as in VMEC; all zero takes the area centroid of the boundary section, which can fold the start of a strongly shaped boundary | 0 |
 | `angular_points(2)` | `spline_fourier`: quadrature points in theta and in phi per period; 0 chooses 4 map_mpol + 1 and 4 map_ntor + 1 | 0, 0 |

@@ -94,7 +94,8 @@ set_tests_properties(nested_flux_study PROPERTIES TIMEOUT 3600 PROCESSORS 16
     LABELS "mhd;stability;slow" ENVIRONMENT "OMP_NUM_THREADS=16;OPENBLAS_NUM_THREADS=1")
 # Mode families of 3D equilibria and VMEC wout input (docs/stability-flux-coordinates.md,
 # stage S3).
-add_library(milca_ideal_vmec src/import/ideal_flux_vmec.f90 src/mhd/flux_sfl.f90
+add_library(milca_ideal_vmec src/import/ideal_flux_vmec.f90 src/import/gvec_state.f90
+    src/mhd/flux_sfl.f90
     src/import/terpsichore_files.f90 src/import/cobravmec_files.f90
     src/import/assignments.f90 src/import/stability_driver.f90
     src/import/stability_convergence.f90)
@@ -104,7 +105,7 @@ add_executable(mhd_stability app/mhd_stability.f90)
 target_link_libraries(mhd_stability PRIVATE milca_ideal_vmec)
 # Second route to the ideal spectrum from the map energy (docs/stability.md, M5).
 add_executable(test_map_spectrum test/test_map_spectrum.f90)
-target_link_libraries(test_map_spectrum PRIVATE milca milca_importers milca_ideal_vmec)
+target_link_libraries(test_map_spectrum PRIVATE milca_io milca_ideal_vmec)
 foreach(case torus qa)
     add_test(NAME map_spectrum_${case} COMMAND test_map_spectrum ${case})
     set_tests_properties(map_spectrum_${case} PROPERTIES TIMEOUT 120
@@ -299,6 +300,12 @@ jorek/in_full wout_lhd_II_3.86.nc j.nml && cat jorek/run.sh j.nml" WORKING_DIREC
         endforeach()
     endif()
 endif()
+add_executable(test_gvec_state test/test_gvec_state.f90)
+target_link_libraries(test_gvec_state PRIVATE milca_ideal_vmec)
+add_test(NAME gvec_state_stability_input COMMAND test_gvec_state
+    ${CMAKE_SOURCE_DIR}/test/data/gvec-state/state.dat)
+set_tests_properties(gvec_state_stability_input PROPERTIES
+    TIMEOUT 30 LABELS "mhd;stability;fast" ENVIRONMENT "OMP_NUM_THREADS=2")
 add_executable(test_terpsichore_files test/test_terpsichore_files.f90)
 target_link_libraries(test_terpsichore_files PRIVATE milca_mhd milca_ideal_vmec)
 add_test(NAME terpsichore_files_deck COMMAND test_terpsichore_files deck

@@ -355,6 +355,22 @@ below -1e-6.
 On 99 surfaces the vacuum field with (m, -3), m = 4 to 11, (m, -5), m = 8 to 14,
 s_c = 0.01 and 16 cells has no eigenvalue below -1e-6.
 
+**Three equilibrium codes.** <beta> = 1 %, gamma = 5/3, growth rate in 1/s for 1e20 deuterons per m^3,
+inputs in `examples/stability`. The error is the largest surface mean of |(J x B - grad p)_rho|/|p'|
+on s = 0.1 to 0.9.
+
+| | VMEC++, 199 surfaces | MILCA, m <= 8, n <= 6 | GVEC, m <= 10, n <= 8 |
+|---|---|---|---|
+| error | 0.024 | 0.036 | 0.004 |
+| fixed edge, (12, -5) | 1.2454e5 | 1.2454e5 | 1.2461e5 |
+| free edge, (7, -3) | 1.7883e5 | 1.7940e5 | 1.7905e5 |
+| ballooning, s = 0.1 | 8.079e4 | 8.093e4 | 8.095e4 |
+| ballooning, s = 0.5 | 1.842e5 | 1.835e5 | 1.838e5 |
+| ballooning, s = 0.9 | 2.354e5 | 2.399e5 | 2.353e5 |
+
+MILCA and GVEC leave this equilibrium with more harmonics or iterations
+([rippled minimum](spline-fourier-map.md#unstable-decks)).
+
 ## Free edge of the precise quasi-axisymmetric stellarator
 
 **Case.** The equilibrium above at <beta> = 1 %, 301 surfaces, n odd, gamma = 0. The

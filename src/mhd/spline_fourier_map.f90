@@ -526,16 +526,21 @@ contains
         type(sf_map_t), intent(in) :: map
         logical, intent(out) :: folded
         real(dp), intent(out) :: bound
-        real(dp) :: a(map%nmode, 0:1, 3), jv(map%ftheta, map%fphi, map%nfold)
-        real(dp) :: u(map%ftheta, map%fphi, 5), coef(map%nfold), scale, low
-        complex(dp) :: c(0:map%mpol, -map%ntor:map%ntor), tt(0:map%mpol, map%fphi)
-        complex(dp) :: grid(map%ftheta, map%fphi)
+        ! On the heap: the stack of an OpenMP thread, 512 kB on macOS, is too small.
+        real(dp), allocatable :: a(:, :, :), jv(:, :, :), u(:, :, :), coef(:)
+        complex(dp), allocatable :: c(:, :), tt(:, :), grid(:, :)
+        real(dp) :: scale, low
         integer, parameter :: uvar(5) = [1, 2, 3, 6, 7]
         integer :: e, k, kk, q, i, j, f, d
         folded = .false.
         bound = huge(1.0_dp)
-        !$omp parallel do default(shared) schedule(dynamic) private(e, k, kk, q, i, j, f, d, &
+        !$omp parallel default(shared) private(e, k, kk, q, i, j, f, d, &
         !$omp a, jv, u, coef, scale, low, c, tt, grid) reduction(min:bound) reduction(.or.:folded)
+        allocate (a(map%nmode, 0:1, 3), jv(map%ftheta, map%fphi, map%nfold), &
+            u(map%ftheta, map%fphi, 5), coef(map%nfold), &
+            c(0:map%mpol, -map%ntor:map%ntor), tt(0:map%mpol, map%fphi), &
+            grid(map%ftheta, map%fphi))
+        !$omp do schedule(dynamic)
         do e = 1, map%nelem
             do k = 1, map%nfold
                 do f = 1, 2
@@ -573,7 +578,8 @@ contains
                 end do
             end do
         end do
-        !$omp end parallel do
+        !$omp end do
+        !$omp end parallel
     end subroutine
 
     recursive real(dp) function certified_minimum(coef, depth) result(low)

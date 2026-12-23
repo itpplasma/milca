@@ -12,6 +12,7 @@ module milca_stability_driver
     use milca_resistive_wall, only: wall_growth
     use milca_ideal_flux_vmec, only: vmec_flux_t, vmec_flux_read
     use milca_terpsichore_files, only: terpsichore_equilibrium_read
+    use milca_gvec_state, only: gvec_equilibrium_read, is_gvec_state
     use milca_local_ballooning, only: ballooning_t, surface_ballooning, &
         resistive_ballooning
     use milca_flux_chart, only: flux_equilibrium_t
@@ -84,11 +85,13 @@ module milca_stability_driver
     logical :: conjugates = .false.
     ! v_A/r0 [1/s]: growth rates are also printed in 1/s (0: not).
     real(dp) :: unit_rate = 0
-    ! Input of the programs in SI units: VMEC wout file or TERPSICHORE equilibrium, mass
-    ! density on the axis [kg/m^3], resistivity [Ohm m].
+    ! Input of the programs in SI units: VMEC wout file, GVEC state or TERPSICHORE
+    ! equilibrium, mass density on the axis [kg/m^3], resistivity [Ohm m].
     character(1024) :: equilibrium_file = ''
     character(16) :: problem = 'ideal'
     real(dp) :: mass_density = 0, resistivity = 0
+    ! Error of the force balance above which mhd_stability warns.
+    real(dp), parameter :: force_limit = 0.05_dp
     ! Relative accuracy of the growth rate under refinement of the settings (0: one run).
     real(dp) :: accuracy = 0
     ! Growth rate over v_A/r0 of the last search, the fastest of its modes, 0 if stable.
@@ -104,7 +107,9 @@ contains
         type(vmec_flux_t), intent(out) :: eq
         character(256) :: reason
         integer :: ok
-        if (is_text(path)) then
+        if (is_gvec_state(path)) then
+            call gvec_equilibrium_read(path, r0, eq, ok, reason)
+        else if (is_text(path)) then
             call terpsichore_equilibrium_read(path, r0, eq, ok, reason)
         else
             if (.not. r0 > 0) then
@@ -118,6 +123,71 @@ contains
         eq%straight = straight
         eq%density_s = density; eq%conductivity_s = conductivity
     end subroutine load
+
+    subroutine force_balance(eq)
+        type(vmec_flux_t), intent(in) :: eq
+        real(dp) :: worst
+        worst = force_error(eq)
+        if (.not. worst > 0) return
+        print '(a,es9.1)', 'force balance error relative to the pressure gradient', worst
+        if (worst > force_limit) print '(a)', 'warning: equilibrium not converged, refine '// &
+            'or smooth it before trusting a growth rate'
+    end subroutine force_balance
+
+    real(dp) function force_error(eq) result(worst)
+        ! Largest mean of |(J x B - grad p)_rho|/|dp/drho| over five surfaces. The stability
+        ! solvers take grad p for J x B, so a large error makes their result meaningless.
+        type(vmec_flux_t), intent(in) :: eq
+        real(dp), parameter :: twopi = 2*acos(-1.0_dp), s(5) = [0.1_dp, 0.3_dp, 0.5_dp, &
+            0.7_dp, 0.9_dp], step = 1e-4_dp
+        type(flux_point_t) :: pt
+        real(dp) :: low(3, 3), high(3, 3), bu(3), by(3), x(3), total, error
+        integer :: k, i, j, c, nt, nz
+        nt = 2*maxval(eq%state%m) + 1; nz = 2*nint(maxval(abs(eq%state%xn))/eq%state%nfp) + 1
+        worst = 0; c = 0
+        do k = 1, size(s)
+            error = 0; total = 0
+            !$omp parallel do collapse(2) reduction(+: error, total) default(shared) &
+            !$omp private(pt, low, high, bu, by, x, c)
+            do i = 0, nt - 1
+                do j = 0, nz - 1
+                    x = [sqrt(s(k)), twopi*i/nt, twopi*j/(nz*eq%state%nfp)]
+                    do c = 1, 3
+                        x(c) = x(c) - step
+                        call covariant(eq, x, low(:, c), by, pt)
+                        x(c) = x(c) + 2*step
+                        call covariant(eq, x, high(:, c), by, pt)
+                        x(c) = x(c) - step
+                    end do
+                    low = (high - low)/(2*step)
+                    call covariant(eq, x, bu, by, pt)
+                    error = error + abs((low(1, 3) - low(3, 1))*by(3) &
+                        - (low(2, 1) - low(1, 2))*by(2) - pt%pp)
+                    total = total + abs(pt%pp)
+                end do
+            end do
+            !$omp end parallel do
+            ! Without a pressure gradient there is no scale.
+            if (total/(nt*nz) > 1e-8_dp) worst = max(worst, error/total)
+        end do
+    end function force_error
+
+    subroutine covariant(eq, x, bl, bu, pt)
+        ! Covariant and contravariant components of B in units of B0.
+        type(vmec_flux_t), intent(in) :: eq
+        real(dp), intent(in) :: x(3)
+        real(dp), intent(out) :: bl(3), bu(3)
+        type(flux_point_t), intent(out) :: pt
+        real(dp) :: jac
+        call eq%evaluate(x(1), x(2), x(3), pt)
+        associate (a => pt%xu)
+            jac = a(1, 1)*(a(2, 2)*a(3, 3) - a(3, 2)*a(2, 3)) &
+                - a(2, 1)*(a(1, 2)*a(3, 3) - a(3, 2)*a(1, 3)) &
+                + a(3, 1)*(a(1, 2)*a(2, 3) - a(2, 2)*a(1, 3))
+        end associate
+        bu = pt%psi1/jac*[0.0_dp, pt%iota - pt%lam(2), 1 + pt%lam(1)]
+        bl = matmul(transpose(pt%xu), matmul(pt%xu, bu))
+    end subroutine covariant
 
     subroutine select_chart(eq, ch)
         type(vmec_flux_t), intent(in) :: eq
