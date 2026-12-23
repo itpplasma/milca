@@ -663,17 +663,19 @@ which a mode saturates or the loss of confinement.
 
 #### Steps
 
-| Step | Content | Gate |
+The gates are the [reference cases](#reference-cases) below.
+
+| Step | Content | Gates |
 |---|---|---|
-| B0 | regular magnetic axis instead of the rigid core, automatic convergence in cells and harmonics, input file and program for one equilibrium | growth rates of the LHD, W7-A and precise QA and QH benchmarks unchanged within O2 under refinement of every setting |
-| B0a | ideal ballooning equation for \(n\to\infty\) along field lines of a stellarator surface, largest growth rate over field line and ballooning angle | O7: s-alpha model; COBRAVMEC and DESC on the same precise QA and W7-X states; the global growth rates of B0 approach it from below as n grows |
-| B1 | 3D vacuum energy matrix of the plasma edge for every mode family. Done for n0 ≠ 0 ([free plasma edge](stability-flux-coordinates.md#free-plasma-edge)). Open: n0 = 0, whose field can link the torus | O6 against the exact cylinder limit and against GPEC [58,R3] on the same axisymmetric and stellarator boundary |
-| B2 | free plasma edge with this matrix. Done for an ideal plasma, against TERPSICHORE on the [precise QA](stability-benchmarks.md#free-edge-of-the-precise-quasi-axisymmetric-stellarator). Open: resistive plasma | cylinder kink; axisymmetric torus against the triangle map solver ([free boundary](ideal-free-boundary.md)) and DCON; (2, 1) tearing mode of a rotating ellipse without a wall [59], see below |
-| B3 | ideal wall as second surface at a given distance or from a file. Done for the scaled edge, against the cylinder and TERPSICHORE on the [precise QA](stability-benchmarks.md#free-edge-of-the-precise-quasi-axisymmetric-stellarator). Open: wall from a file and the other gates | cylinder with uniform current, m = 1, q = 0.5: marginal wall at b/a = sqrt(2); vacuum matrix with wall against GPEC [R3]; limits of a wall at the edge and at infinity |
-| B4 | closed thin resistive wall: \(a\) of (W1) as unknown in the quadratic eigenproblem of the resistive solver | WG2 of the [wall model](wall-model.md#6-gates); (W2) and the equal number of unstable modes for every ideal-plasma case; R6 |
-| B5 | wall with ports and separate parts, resistive and made ideal, coils as conductors, feedback coils | WG5: decay times against ThinCurr; O8 against published STARWALL and CASTOR3D cases with complete input |
-| B6 | equilibrium flow, diamagnetic drift, parallel viscosity, for the expected behaviour only | external modes of the quasi-axisymmetric stellarator of [60] |
-| B7 | report for a device: coils, profiles and conductors in, growth rates per family with uncertainty and the case of the table above out | precise QA with public coils first, then a device whose coils, wall and profiles are all public |
+| B0 | regular magnetic axis instead of the rigid core, automatic convergence in cells, harmonics and mode families, input file and program for one equilibrium | L10, M4, M5, C1. Growth rates of the LHD, W7-A and precise QA and QH benchmarks unchanged within O2 under refinement of every setting |
+| B0a | done: ideal ballooning equation for \(n\to\infty\) along field lines, largest growth rate over field line and ballooning angle | L6, M6, C5 |
+| B1 | 3D vacuum energy matrix of the plasma edge for every mode family. Done for n0 ≠ 0 ([free plasma edge](stability-flux-coordinates.md#free-plasma-edge)). Open: n0 = 0, whose field can link the torus | L1, C4 |
+| B2 | free plasma edge with this matrix. Done for an ideal plasma. Open: resistive plasma | L1, L4, M1, M2, C1, C2, C3, P1 |
+| B3 | ideal wall as second surface at a given distance or from a file. Done for the scaled edge. Open: wall from a file | L1, M2, C1, C4 |
+| B4 | closed thin resistive wall: \(a\) of (W1) as unknown in the quadratic eigenproblem of the resistive solver | L2, L3, M2, M3, C2, WG2 and WG4 of the [wall model](wall-model.md#6-gates) |
+| B5 | wall with ports and separate parts, resistive and made ideal, coils as conductors, feedback coils | M2, M3, C6 |
+| B6 | equilibrium flow, diamagnetic drift, parallel viscosity, for the expected behaviour only | L7, L8, M7, C2 |
+| B7 | report for a device: coils, profiles and conductors in, growth rates per family with uncertainty and the case of the table above out | M1 to M6 on the device state, C1 and C2 on the same state |
 
 B0, B0a and B1 are independent. B1 to B3 follow in order and give the best and the
 worst case. B4 and B5 are needed for equilibria between them and for walls with ports.
@@ -688,6 +690,98 @@ without a wall, for an unknown reason. Gate: both CASTOR3D values at
 resistivities, where the result is reported without a tolerance. If the
 boundary and the profiles cannot be rebuilt from the report, the case is not
 comparable.
+
+#### Reference cases
+
+A result is accepted after the four checks of the [roadmap](../ROADMAP.md#current-work-ordered-by-priority),
+in this order: limiting case (L), second MILCA route (M), open-source code (C),
+published result (P). Tolerances are those of [O1 to O8](#observables-and-acceptance-tolerances)
+unless given here. Every run is refined until its own numerical error is below a
+third of the tolerance. A miss is recorded with its cause and not fitted.
+
+**Limiting cases.** Symbols: poloidal and toroidal mode numbers m and n, cylinder
+of length \(2\pi R_0\), plasma radius \(r_0\), axial field \(B_0\), safety factor
+\(q_0\) on the axis, growth rate \(\gamma\),
+\(\tau_A=\sqrt{\mu_0\rho}\,R_0/B_0\), wall radius \(r_w\), thickness \(d\) and
+resistivity \(\eta_w\), \(\tau_w=\mu_0r_wd/(2\eta_w)\), \(\Delta=m-nq_0\) with
+m > 0, \(x=(r_0/r_w)^{2m}\). For uniform current up to \(r_0\), a thin wall and
+large aspect ratio [63, (21)]
+
+\[
+\frac{(\gamma\tau_A)^2q_0^2}{2\Delta^2}=\frac1\Delta-\frac1{1-xg},\qquad
+g=\frac{\gamma\tau_w}{\gamma\tau_w+m}.
+\tag{L}
+\]
+
+\(g=0\) is the case without a wall and \(g=1\) the ideal wall. Without inertia
+\(\gamma\tau_w=m(1-\Delta)/(x-1+\Delta)\).
+
+| Id | Limit | Reference | Passed when |
+|---|---|---|---|
+| L1 | free edge without a wall and with an ideal wall | (L) with \(g=0\) and \(g=1\). Case of [63]: (m, n) = (2, 1), \(R_0\) = 10 m, \(r_0\) = 0.8825 m, \(q_0\) = 1.1, uniform density. Then \(\gamma\tau_A\) = 0.386 without a wall and the marginal wall is at \(r_w\) = 1.569 m. For m = 1 and \(nq_0\) = 0.5 it is at \(\sqrt2\,r_0\) | 1 % after extrapolation in \((nr_w/R_0)^2\), which (L) neglects |
+| L2 | resistive wall | (L) for the case of L1 with \(r_w\) = 1.2 m, where \(\gamma\tau_w\) = 1.04 without inertia. Scan \(\tau_w/\tau_A\) from 1 to 1e4 | 1 % after the same extrapolation |
+| L3 | eigenmodes of the wall alone | long cylindrical shell: \(\gamma=-m/\tau_w\) | order of the discretisation |
+| L4 | tearing mode and resistive kink, fixed and free edge | layer dispersion relation of [linear-mhd-oracles.md](linear-mhd-oracles.md#waves-and-resistive-rates) with the outer solution for the given edge: \(\gamma\propto\eta^{3/5}\) at small \(\Delta'\), \(\eta^{1/3}\) for the (1, 1) mode at ideal marginality | rate within 1 % at the smallest \(\eta\), deviation falling with \(\eta\) |
+| L5 | large aspect ratio | torus and bent stellarator approach the cylinder as \((a/R_0)^2\). Internal kink of Bussac [35] | slope 2, marginal \(\beta_p\) as in R3 |
+| L6 | infinite n | ballooning boundary of the s-alpha model, Mercier and Suydam criteria | O7 |
+| L7 | uniform flow | an axial flow V of the whole cylinder shifts the frequency by \(kV\), with \(k\) the axial wave number, and leaves \(\gamma\) unchanged, without a wall or with an ideal wall | rounding |
+| L8 | diamagnetic drift | \(\gamma^2=\gamma_I^2-\omega_{*i}^2/4\) with the ideal rate \(\gamma_I\) and the ion drift frequency \(\omega_{*i}\), marginal at \(\gamma_I=\omega_{*i}/2\) [64] | 1 % for a mode narrow against the pressure gradient length |
+| L9 | force-free slab and cylinder with islands | \(\Delta'=0\) as stability boundary [27], small-\(\Delta'\) island width [28]. Cylinder of [25]: \(R_0\) = 10, a = 1, \(q=q_0[1+(r/r_0)^2]\), \(r_0\) = 0.81 a, no pressure, (2, 1) marginal at \(q_0\) = 1.01, (1, 1) at \(q_0\) = 1 | OI2, OI3 |
+| L10 | vacuum field without plasma current and pressure | \(\delta W\ge0\), so no mode grows for any edge, wall or resistivity | O1 = 0 in every family |
+
+**Second MILCA route.** Each line states what the two routes share, because a common
+part is not tested.
+
+| Id | Comparison | Passed when | Shared |
+|---|---|---|---|
+| M1 | resistive solver at \(\eta\to0\) without viscosity against the ideal solver, for an ideally unstable mode of the cylinder, W7-A, QH and precise QA, fixed and free edge | \(\gamma(\eta)-\gamma(0)\propto\eta\) over two decades and the extrapolated rate within 1e-3. An ideally stable case has \(\gamma\to0\) with the exponent of L4 | ideal energy, equilibrium |
+| M2 | ideal wall at the edge against the fixed edge, wall at infinity against no wall, \(\sigma d\to\infty\) against the ideal wall, \(\sigma d\to0\) against no wall, ports closed against the closed wall | 1e-3 | plasma energy |
+| M3 | bounds (W2) and equal number of unstable modes with a resistive wall and without a wall, for an ideal plasma | exact | plasma energy |
+| M4 | axisymmetric equilibrium in the stellarator solver against the tokamak solver, with one, two and five field periods assigned to it | uncoupled n, same spectrum within O2 | ideal energy |
+| M5 | flux-coordinate solver against the Hessian of the map lane, and PEST, Boozer and Hamada angles against each other | O1 and O2 on LHD, W7-A, precise QA and QH | equilibrium and physics only |
+| M6 | global growth rate at rising n against the local ballooning equation | approached from below, for axisymmetry with a difference proportional to 1/n | equilibrium |
+| M7 | flow, drift and parallel viscosity switched off one by one against the static solver | rounding | everything else |
+| M8 | eigenvalue against the linear phase of the nonlinear visco-resistive run from a small perturbation | 1 % in \(\gamma\), same dominant harmonics | equations and equilibrium |
+| M9 | island state at island width \(\to0\) against the nested state | OI7 | equilibrium residual |
+| M10 | derivative of a growth rate from the eigenvector against central differences of re-solved equilibria | second order in the step | solver |
+
+**Open-source codes, linear runs.** All codes read the same VMEC++ file, or for an
+axisymmetric case the same profiles. The record holds revision, input and the measured
+growth over time.
+
+| Id | Code and common model | Cases | Rules and tolerance |
+|---|---|---|---|
+| C1 | TERPSICHORE [R1], ideal MHD, fixed edge and ideal wall | LHD, W7-X variant [43], precise QA at 1 %, free edge with walls at 1.1 to 3 times the edge | 3 %. Same harmonic table in both codes, then both tables enlarged until each value changes by less than 1 %. The no-wall case is a wall at 3 with a growing table |
+| C2 | M3D-C1 [R11], linear, one fluid, full MHD with resistivity and viscosity | (a) W7-A (2, -1) tearing mode at 1.938e-6 Ohm m, where MILCA and CASTOR3D agree. (b) Precise QA at 1 %, \(\eta\) and \(\nu\) of the [recorded table](stability-benchmarks.md#quasi-axisymmetric-resistive-modes). (c) Rotating ellipse with an ideal wall on the edge at 5e-5, 5e-6 and 5e-7 Ohm m. (d) Resistive wall: case of L2, then the same tokamak in both codes. (e) Ion drift and gyroviscosity on (a) | 3 % at \(\gamma>10^{-2}\omega_A\). (a) passes before (b) is judged. 8, 16 and 32 toroidal planes per field period until the rate changes by less than 1 %. \(\gamma\) is read only where the logarithmic derivative is constant within 1 % over three growth times, in every harmonic of the mode |
+| C3 | JOREK [R9], linear phase, reduced MHD for stellarators | W7-A tearing at 1.938e-6 and 1.938e-5 Ohm m, W7-A ballooning n = 10, rotating ellipse at 5e-5 Ohm m | 5 %, since the reduced model drops the compression of the field. Below 5e-6 Ohm m on the ellipse without a tolerance |
+| C4 | GPEC and DCON [R2, R3], ideal MHD | vacuum matrix with and without a wall on the Solov'ev torus of [58] (major radius 1 m, minor radius 0.33 m, elongation 1.6, q = 1.9 on the axis, n = 1, m from -15 to 15) and on the W7-X edge for all three mode families. Tokamak no-wall and ideal-wall beta limit | vacuum eigenvalues 1e-3, beta limit 1 % |
+| C5 | COBRAVMEC, local ideal ballooning | done, [results](stability-benchmarks.md#local-ballooning-limit) | O7 |
+| C6 | ThinCurr [67, R12], thin conductors without plasma | first 100 decay times of a plate, a cylinder and a torus, then a torus with one port and a wall in two parts. Response of a loop to a coil at 1 kHz | 1 % and second order in the triangle size |
+| C7 | SPEC [R13], relaxed regions | L9 and the tokamak of P3 | OI4 |
+
+The rotating ellipse decides between two references. Below 5e-6 Ohm m JOREK and
+CASTOR3D differ by more than a factor of 2, so MILCA and M3D-C1 are compared there
+with each other, and their common value is set against both.
+
+**Published results with complete input.**
+
+| Id | Source | Case and value | Passed when |
+|---|---|---|---|
+| P1 | CASTOR3D in [59] | rotating ellipse, see below | 5 % at 5e-5 Ohm m |
+| P2 | CAS3D in [43] | W7-X variant, boundary and pressure printed. \(\lambda\) = -5.339e-4 for (3, -2) and -1.0143e-3 for (12, -8), extrapolated in the number of harmonics | ratio 1.900 within 3 %, which is free of the unit of \(\lambda\), then both values with one common factor. The paper states a non-physical norm. The candidate is \(\int(\xi\cdot\nabla s)^2dV\), printed as (41) of [1] for the one-component versions of CAS3D |
+| P3 | CAS3D in [26] | circular tokamak, \(R_0/a\) = 4, \(p=p_0(1-\Psi)^2\), \(q=1.2+4.3\,\Psi^\Gamma\) with the normalized poloidal flux \(\Psi\), mode (5, -4): marginal \(2\mu_0p_0/B_0^2\) = 0.035 for \(\Gamma\) = 3 and 0.0375 for \(\Gamma\) = 5 | 3 %, no eigenvalue is compared |
+| P4 | CASTOR3D and NIMSTELL in [56] | W7-A tearing and ballooning, QH interchange, [done](stability-benchmarks.md#w7-a-tearing-and-ballooning-modes) | repeated after every change of the solver |
+
+**Published results without complete input.** They show a trend and pass or fail nothing.
+
+| Source | Missing | Replaced by |
+|---|---|---|
+| CASTOR3D with drift, flow and parallel viscosity in a quasi-axisymmetric stellarator [60] | boundary and profiles as numbers. Rates only in figures | L7, L8, M7, C2 (e) |
+| CASTOR3D with drift in tokamaks and a helical core [64] | rotational transform and density only as figures | L8 |
+| MARS-F and CarMa, resistive wall mode of a circular tokamak [65] | pressure and safety factor only as figures | L2, C2 (d) |
+| STARWALL, wall with holes around a tokamak plasma [4] | wall and equilibrium as numbers | M2, M3, C6 |
+| GENE, kinetic ballooning in W7-X, unstable from about 1 % beta against 3 % in ideal MHD [61] | equilibrium file | limit of vanishing drift and gyroradius against B0a, then an open gyrokinetic code on a public W7-X state |
+| W7-AS: average beta 3.4 %, CAS3D finds no unstable mode above 2.5 % [66] | coil currents and profiles as numbers | plausibility of the report of B7 |
 
 ### Sources
 
@@ -822,6 +916,18 @@ comparable.
     stellarators*, ARIES-CS project meeting, 15 September 2005,
     https://ncsx.pppl.gov/ARIES/ARIES_2005/2005_Pres/Turnbul_%20ARIES_05.pdf.
 
+63. N. M. Ferraro, S. C. Jardin, L. L. Lao, M. S. Shephard and F. Zhang, Phys.
+    Plasmas 23, 056114 (2016), doi:10.1063/1.4948722.
+64. E. Strumberger, S. Günter, K. Lackner and J. Puchmayr, J. Plasma Phys.
+    89, 905890309 (2023), doi:10.1017/S0022377823000508.
+65. A. Portone, F. Villone, Y. Liu, R. Albanese and G. Rubinacci, Plasma Phys.
+    Control. Fusion 50, 085004 (2008),
+    doi:10.1088/0741-3335/50/8/085004.
+66. A. Weller et al., Plasma Phys. Control. Fusion 45, A285 (2003).
+67. C. Hansen et al., *ThinCurr: An open-source 3D thin-wall eddy current
+    modeling code for the analysis of large-scale systems of conducting
+    structures*, arXiv:2412.14962 (2024).
+
 Open-source comparators, studied and run, no code taken from them. Each
 comparison records the revision it ran.
 
@@ -846,6 +952,11 @@ comparison records the revision it ran.
 - R9. JOREK (including JOREK3D), LGPL-3.0,
   https://github.com/iterorganization/JOREK.
 - R10. AGNI, MIT, https://github.com/rahulgaur104/AGNI.
+- R11. M3D-C1, BSD-3-Clause-LBNL,
+  https://github.com/PrincetonUniversity/M3DC1.
+- R12. ThinCurr in the Open FUSION Toolkit, LGPL-3.0,
+  https://github.com/OpenFUSIONToolkit/OpenFUSIONToolkit.
+- R13. SPEC, MIT, https://github.com/PrincetonUniversity/SPEC.
 
 STARWALL is used only through [4]. Its public repository,
 https://github.com/iterorganization/STARWALL, is empty as of December 2026.
