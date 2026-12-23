@@ -647,7 +647,7 @@ no-wall limit or destabilize. These cases are computed, not bounded.
 
 | Ingredient | Needed because | State | Step |
 |---|---|---|---|
-| free-boundary equilibrium from coils at finite pressure, with bootstrap current | sets rotational transform, shear and pressure gradient at the edge | done for quasi-symmetric fields ([bootstrap current](bootstrap-current.md)), a stellarator with coils is open | B7 |
+| free-boundary equilibrium from coils at finite pressure, with bootstrap current | sets rotational transform, shear and pressure gradient at the edge | done for quasi-symmetric fields ([bootstrap current](bootstrap-current.md)), a stellarator with coils lacks a reference | B7 |
 | moving plasma edge and 3D vacuum | external kink and edge modes | done except the family n0 = 0 | B1, B2 |
 | ideal wall | best case | scaled plasma edge, wall from a file missing | B3 |
 | resistive wall with ports, coils as conductors | growth between the bounds | closed thin wall done, ports and coils missing | B4, B5 |
@@ -672,7 +672,7 @@ The gates are the [reference cases](#reference-cases) below.
 | B1 | 3D vacuum energy matrix of the plasma edge for every mode family. Done for n0 ≠ 0 ([free plasma edge](stability-flux-coordinates.md#free-plasma-edge)). Open: n0 = 0, whose field can link the torus | L1, C4 |
 | B2 | free plasma edge with this matrix. Done for an ideal and a resistive plasma | L1, L4, M1, M2, C1, C2, C3, P1 |
 | B3 | ideal wall as second surface at a given distance or from a file. Done for the scaled edge. Open: wall from a file | L1, M2, C1, C4 |
-| B4 | closed thin resistive wall: its currents as unknowns of the quadratic eigenproblem. [Done](stability-benchmarks.md#external-kink-with-a-resistive-wall) for n0 ≠ 0 with L2, L3, M2 and M3. Open: C2 (d), WG4 | L2, L3, M2, M3, C2, WG2 and WG4 of the [wall model](wall-model.md#6-gates) |
+| B4 | closed thin resistive wall: its currents as unknowns of the quadratic eigenproblem. [Done](stability-benchmarks.md#external-kink-with-a-resistive-wall) for n0 ≠ 0 with L2, L3, M2, M3 and the cylinder of C2 (d). Open: tokamak of C2 (d), WG4 | L2, L3, M2, M3, C2, WG2 and WG4 of the [wall model](wall-model.md#6-gates) |
 | B5 | wall with ports and separate parts, resistive and made ideal, coils as conductors, feedback coils | M2, M3, C6 |
 | B6 | equilibrium flow, diamagnetic drift, parallel viscosity, for the expected behaviour only | L7, L8, M7, C2 |
 | B7 | report for a device: coils, profiles and conductors in, growth rates per family with uncertainty and the case of the table above out | M1 to M6 on the device state, C1 and C2 on the same state |
