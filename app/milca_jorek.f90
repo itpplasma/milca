@@ -147,7 +147,7 @@ contains
         if (status /= 0) call fail('cannot write '//path)
         write(unit, '(a)') '&in1', solver
         write(unit, '(a,es22.15)') ' F0 = ', eq%b0*r0, ' T_0 = ', &
-            max(mu0*eq%state%presf(1), 1e-12_dp)
+            mu0*eq%state%presf(1)
         write(unit, '(a,es22.15)') ' central_mass = ', 2.01410177811_dp, &
             ' central_density = ', mass_density/(1e20_dp*2.01410177811_dp*unit_mass)
         write(unit, '(a)') ' rho_0 = 1.0', ' rho_1 = 1.0', ' rho_coef(1) = 0.0', &
