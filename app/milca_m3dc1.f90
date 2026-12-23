@@ -120,8 +120,12 @@ contains
             '  rzero = 1.', '  p0 = 0.01', '  pi0 = 0.005', '  ln = .5', '  eps = 1e-6', &
             '  pedge = 1e-4', '  idenfunc = 2', '  den_edge = 1.', '  denoff = 1.', &
             '  p1 = -.5', '  p2 = 0', '  basicj_q0 = .6', '  ibasicj_solvep = 1', &
+            '! No ohmic heating, surface terms, hyper-resistivity or rescaling', &
+            '  iohmic_heating = 0', '  irad_heating = 0', '  isurface = 0', '  ihypeta = 0', &
+            '  max_ke = 0.', &
             '! Numerics', '  eta_mod = 1', '  etaoff = 1.', '  deex = 1.', &
-            '  iwrite_aux_vars = 1', '  iwrite_transport_coeffs = 1', '  ivform = 1', '  jadv = 1', '  regular = 1e-8', &
+            '  iwrite_aux_vars = 1', '  iwrite_transport_coeffs = 1', &
+            '  ivform = 1', '  jadv = 1', '  regular = 1e-8', &
             '  int_pts_main = 12', '  int_pts_aux = 12', '  int_pts_diag = 12', &
             '  ike_harmonics = 4', '  ibh_harmonics = 4', &
             '! Mesh of the unit circle, centred at xzero', "  mesh_filename = 'part.smb'", &
