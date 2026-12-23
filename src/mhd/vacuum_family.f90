@@ -18,7 +18,7 @@ module milca_vacuum_family
     public :: vacuum_matrix
 contains
     subroutine vacuum_matrix(equilibrium, nfp, m, n, nt, np, mu, aligned, matrix, &
-            asymmetry, status, wall, flux, conductance, coupling, decay)
+            asymmetry, status, wall, flux, conductance, coupling, decay, surface)
         ! matrix(h1, h2) = 2 delta W_V per field period for the edge values of
         ! D^rho, or of B^2 D^rho for the aligned unknowns, of the harmonics
         ! exp(i(m theta + n zeta)), the integral of flux_assemble. nt x np
@@ -28,6 +28,9 @@ contains
         ! wall > 1: ideal wall, the edge with the distance of each point from the
         ! mean over theta of R and Z at its zeta multiplied by wall. A wall closer
         ! than a twentieth of the grid spacing is rejected.
+        ! surface(3, nt*np): the wall as points in place of wall, on nt poloidal times
+        ! np toroidal points of one period in uniform angles of any choice. It has to
+        ! enclose the edge.
         ! flux: the harmonics of sqrt(g) B1^rho follow those of the unknown, for
         ! the field of the vector potential of a resistive plasma.
         ! conductance > 0: the wall is thin with mu0 times conductivity times
@@ -49,6 +52,7 @@ contains
         real(dp), intent(in), optional :: conductance
         complex(dp), allocatable, intent(out), optional :: coupling(:, :)
         real(dp), allocatable, intent(out), optional :: decay(:)
+        real(dp), intent(in), optional :: surface(:, :)
         real(dp), parameter :: twopi = 2*acos(-1.0_dp)
         type(toroidal_nystrom_t) :: op, op_wall
         type(flux_point_t) :: e
@@ -59,11 +63,13 @@ contains
         complex(dp) :: wave
         real(dp) :: jac, b(3), gb(3, 3), q(3), t(12, 12), theta, zeta, orient, skew
         integer :: i, j, k, h, info, columns, fields
-        logical :: linked
+        logical :: linked, walled
         status = 1; asymmetry = huge(1.0_dp)
         if (size(m) < 1 .or. size(n) /= size(m) .or. nfp < 1 .or. .not. mu > 0) return
         if (any(modulo(n - n(1), nfp) /= 0)) return
         linked = modulo(n(1), nfp) == 0
+        walled = present(wall) .or. present(surface)
+        if (present(wall) .and. present(surface)) return
         if (nt <= 2*maxval(abs(m)) .or. np*nfp <= 2*maxval(abs(n))) return
         allocate (x(3, nt*np), w(nt, np), bt(nt, np), bz(nt, np), field(3, nt*np))
         columns = size(m)
@@ -71,7 +77,7 @@ contains
         fields = columns
         if (linked .and. (present(conductance) .or. columns > size(m))) return
         if (present(conductance)) then
-            if (.not. (present(wall) .and. present(coupling) .and. present(decay))) return
+            if (.not. (walled .and. present(coupling) .and. present(decay))) return
             if (.not. conductance > 0) return
             fields = columns + (2*(nt/3) + 1)*(2*(np/3) + 1)
         end if
@@ -111,11 +117,18 @@ contains
                 end do
             end do
         end do
-        if (present(wall)) then
-            if (.not. wall > 1) return
-            call toroidal_nystrom_build(op_wall, wall_points(x, nt, np, wall), nt, np, &
-                nfp, info, family=n(1))
-            if (info /= TNYS_OK) return
+        if (walled) then
+            if (present(surface)) then
+                if (size(surface, 1) /= 3 .or. size(surface, 2) /= nt*np) return
+                call toroidal_nystrom_build(op_wall, surface, nt, np, nfp, info, family=n(1))
+                if (info /= TNYS_OK) return
+                if (.not. encloses(op_wall, nfp, x)) return
+            else
+                if (.not. wall > 1) return
+                call toroidal_nystrom_build(op_wall, wall_points(x, nt, np, wall), nt, np, &
+                    nfp, info, family=n(1))
+                if (info /= TNYS_OK) return
+            end if
             ! dPhi/dn = 0 on an ideal wall, the harmonics of its flux on a resistive one
             allocate (phi_wall(nt*np, fields), g_wall(nt*np, fields))
             g_wall = 0
@@ -147,7 +160,7 @@ contains
                 end do
             end do
             allocate (energy(columns, columns))
-            if (present(wall)) then
+            if (walled) then
                 call linking_energy(equilibrium, op, g, field, energy, skew, info, op_wall)
             else
                 call linking_energy(equilibrium, op, g, field, energy, skew, info)
@@ -365,6 +378,31 @@ contains
         real(dp) :: c(3)
         c = [a(2)*b(3) - a(3)*b(2), a(3)*b(1) - a(1)*b(3), a(1)*b(2) - a(2)*b(1)]
     end function cross
+
+    logical function encloses(op, nfp, x)
+        ! Solid angle of the closed surface at every point, 4 pi inside and 0
+        ! outside. The quadrature error close to the surface stays below a half.
+        type(toroidal_nystrom_t), intent(in) :: op
+        integer, intent(in) :: nfp
+        real(dp), intent(in) :: x(:, :)
+        real(dp), parameter :: twopi = 2*acos(-1.0_dp)
+        real(dp) :: angle, d(3), y(3), a
+        integer :: i, k, p
+        encloses = .false.
+        do i = 1, size(x, 2)
+            angle = 0
+            do p = 0, nfp - 1
+                a = twopi*p/nfp
+                y = [cos(a)*x(1, i) + sin(a)*x(2, i), cos(a)*x(2, i) - sin(a)*x(1, i), x(3, i)]
+                do k = 1, op%n1
+                    d = op%x(:, k) - y
+                    angle = angle + op%jac(k)*dot_product(d, op%normal(:, k))/norm2(d)**3
+                end do
+            end do
+            if (.not. abs(angle)*op%ht*op%hz > twopi) return
+        end do
+        encloses = .true.
+    end function encloses
 
     pure function wall_points(x, nt, np, factor) result(w)
         ! The harmonics m > 0 of R and Z times factor, at the toroidal angle of x.
