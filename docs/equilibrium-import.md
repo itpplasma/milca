@@ -8,6 +8,9 @@ input is read but describes physics `nested_equilibrium` does not model (the
 reason goes to stderr), 1 that the input cannot be read. Notes on the
 conversion and its errors follow the namelist group in the written file.
 
+Solved equilibria need no conversion for the stability programs: `mhd_stability` reads VMEC wout files,
+TERPSICHORE's fort.18 and GVEC states ([user guide](../doc/user/mhd/stability.md#equilibrium)).
+
 ## Conventions
 
 Every reader produces one intermediate form, the convention of VMEC:

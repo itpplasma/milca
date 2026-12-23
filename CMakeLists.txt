@@ -3002,7 +3002,8 @@ add_custom_target(milca_build_info
         -P ${CMAKE_SOURCE_DIR}/cmake/milca_build_info.cmake
     BYPRODUCTS ${milca_build_info_inc} VERBATIM)
 add_library(milca_io src/apps/result_io.f90 src/apps/periodic_pair_config.f90
-    src/apps/animation_export.f90 src/apps/mgrid_file.f90 src/apps/edge_impurity_file.f90)
+    src/apps/animation_export.f90 src/apps/mgrid_file.f90 src/apps/edge_impurity_file.f90
+    src/apps/spline_fourier_wout.f90)
 add_dependencies(milca_io milca_build_info)
 # NTV field lines from Boozer files: composes the equilibrium reader with the
 # continuum kernel, so it lives in the application layer.

@@ -3,7 +3,8 @@ title: Linear stability
 ---
 
 `mhd_stability` tells whether an equilibrium with nested flux surfaces is unstable and how
-fast its modes grow. It reads a VMEC `wout` file of a stellarator or tokamak and one input file:
+fast its modes grow. It reads the [equilibrium](#equilibrium) of a stellarator or tokamak and one
+input file:
 
 ```sh
 ./build/mhd_stability INPUT
@@ -18,28 +19,54 @@ fast its modes grow. It reads a VMEC `wout` file of a stellarator or tokamak and
 The first two run with a fixed plasma edge, a free edge in vacuum or a free edge with an ideal
 or resistive wall.
 
-## Preparation
+## Equilibrium
 
-[Build MILCA](../getting-started.html) and compute the equilibrium with VMEC2000 or
-[VMEC++](https://github.com/proximafusion/vmecpp). The examples use a rotating ellipse with
-two field periods, major radius 10 m, minor radius 1 m and 2.5 T, with and without pressure:
+`equilibrium` names the output file of one of these codes:
+
+| Code | File | Example |
+|---|---|---|
+| VMEC2000, [VMEC++](https://github.com/proximafusion/vmecpp) | `wout_*.nc` | `vmecpp input.precise_qa` |
+| [`nested_equilibrium`](../nested-equilibrium.html) of MILCA | the file named by `wout_file` | `nested_equilibrium --config precise_qa.nml` |
+| [GVEC](https://gitlab.mpcdf.mpg.de/gvec-group/gvec) | `*_State_*.dat` | `gvec precise_qa.ini` |
+| TERPSICHORE | `fort.18` | [below](#terpsichore-files) |
+
+The three inputs in
+[`examples/stability`](https://github.com/itpplasma/milca/tree/main/examples/stability) describe the
+same plasma, the precise quasi-axisymmetric stellarator with 1 % beta, major radius 1 m and 1 T.
+The global growth rates agree within 0.4 %, the ballooning rates within 2 %. The tearing examples
+use a rotating ellipse without pressure:
 
 ```sh
 cd examples/stability
-vmecpp input.rotating_ellipse         # or xvmec2000 rotating_ellipse
+vmecpp input.precise_qa               # or xvmec2000 precise_qa
 vmecpp input.rotating_ellipse_cold
 ```
 
 Each example then runs in one to two minutes on 8 cores, set with `OMP_NUM_THREADS=8`.
 
+The program first prints how well the equilibrium balances the forces:
+
+```text
+force balance error relative to the pressure gradient  2.4E-02
+```
+
+Above 5e-2 it warns, and the growth rates can be wrong. There are two causes:
+
+- **Too coarse.** Raise the number of surfaces and harmonics.
+- **Too fine for an unstable plasma.** `nested_equilibrium` and GVEC minimise the energy. With more
+  harmonics, or more iterations in GVEC, they leave the smooth equilibrium along the instability and end in a
+  rippled one. The error then grows with the resolution. Use fewer harmonics (`map_mpol`, `map_ntor`) or stop
+  earlier. The precise quasi-axisymmetric plasma with 1 % beta has an error of 4e-2 for
+  `map_mpol = 8` and 1.7 for 12.
+
 ## Ideal modes
 
 ```fortran
 &stability
-  equilibrium = 'wout_rotating_ellipse.nc'
+  equilibrium = 'wout_precise_qa.nc'
   mass_density = 3.34e-7            ! kg/m^3 on the axis, 1e20 deuterons per m^3
   problem = 'ideal'
-  rows = -1,-2,8, -3,0,12, -5,4,16  ! n, lowest m, highest m
+  rows = -3,2,10, -5,8,16, -7,12,21 ! n, lowest m, highest m
   cells = 32                        ! radial cells
 /
 ```
@@ -49,7 +76,7 @@ Each example then runs in one to two minutes on 8 cores, set with `OMP_NUM_THREA
 ```
 
 ```text
-growth rate 1.0313E+04 1/s, dominant (m, n)   9  -5
+growth rate 1.2454E+05 1/s, dominant (m, n)  12  -5
 ```
 
 The mode is a sum of harmonics \(e^{i(m\theta+n\zeta)}\) with n counted around the whole
@@ -134,7 +161,7 @@ With a free edge, the same mode grows at 1.82e3 1/s without a wall, at 1.77e3 1/
 
 ```fortran
 &stability
-  equilibrium = 'wout_rotating_ellipse.nc'
+  equilibrium = 'wout_precise_qa.nc'
   mass_density = 3.34e-7
   problem = 'ballooning'
   surfaces = 0.1, 0.3, 0.5, 0.7, 0.9   ! normalised toroidal flux
@@ -142,9 +169,9 @@ With a free edge, the same mode grows at 1.82e3 1/s without a wall, at 1.77e3 1/
 ```
 
 ```text
-s 0.1000: stable
-s 0.3000: unstable, growth rate 2.5960E+04 1/s
-s 0.5000: unstable, growth rate 9.0390E+04 1/s
+s 0.1000: unstable, growth rate 8.0791E+04 1/s
+s 0.3000: unstable, growth rate 1.4566E+05 1/s
+s 0.5000: unstable, growth rate 1.8417E+05 1/s
 ```
 
 It is the limit of infinite n and usually stricter than the global modes. In the line
@@ -264,14 +291,14 @@ small. For a verdict on a device use
 It prints one line per family. The device is stable if every family is stable. This takes many runs, so
 start with `cells = 24`.
 
-The uncertainty does not contain the error of the equilibrium. Repeat the run with VMEC files of 99,
-199 and 399 surfaces.
+The uncertainty does not contain the error of the equilibrium. Repeat the run with equilibria of
+different resolution, for VMEC 99, 199 and 399 surfaces.
 
 ## All settings
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `equilibrium` | | VMEC `wout` file or TERPSICHORE equilibrium (`fort.18`) |
+| `equilibrium` | | file of the [equilibrium](#equilibrium) |
 | `mass_density` | | on the axis, kg/m³ |
 | `density` | 1 | mass density over its axis value, polynomial coefficients in the normalised toroidal flux |
 | `problem` | `'ideal'` | `'ideal'`, `'resistive'` or `'ballooning'` |

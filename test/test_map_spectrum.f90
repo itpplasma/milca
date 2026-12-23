@@ -5,16 +5,13 @@ program test_map_spectrum
     ! analytic equilibrium. torus and qa: the lowest map mode has the same quotient of
     ! energy and kinetic energy in the flux-coordinate energy density.
     use, intrinsic :: iso_fortran_env, only: dp => real64
-    use fortnum_bspline, only: bspline_workspace_t, bspline_init, bspline_set_knots, &
-        bspline_eval_deriv
-    use fortnum_status, only: fortnum_status_t
     use milca_ideal_seed_3d, only: toroidal_profile_t
     use milca_equilibrium_import, only: import_profile_t, spline_profile
     use milca_spline_fourier_map
     use milca_map_spectrum, only: map_lowest
     use milca_ideal_flux, only: flux_point, flux_point_t
-    use milca_ideal_flux_vmec, only: vmec_flux_t
-    use milca_vmec_state, only: vmec_state_set, spline_moments
+    use milca_ideal_flux_vmec, only: vmec_flux_t, vmec_flux_read
+    use milca_spline_fourier_wout, only: sf_write_wout
     implicit none
     real(dp), parameter :: pi = acos(-1.0_dp)
     character(16) :: case
@@ -37,7 +34,7 @@ contains
         type(sf_map_t) :: symmetric, map
         type(toroidal_profile_t) :: profile
         real(dp) :: t(nt), r(nk), s(nk), q(nk), major(nt), boundary(4, 0:0, 0:mpol)
-        real(dp) :: h, edge, lowest, quotient
+        real(dp) :: h, edge, lowest, quotient, field
         integer :: i, m, status
         t = [(2*pi*i/nt, i = 1, nt)]
         r = [(a*real(i - 1, dp)/(nk - 1), i = 1, nk)]
@@ -68,10 +65,13 @@ contains
                     map%y(:, i, :) = symmetric%y(:, m, :)
             end do
         end do
-        call compare(map, 1.0_dp, lowest, quotient)
+        call compare(map, 1.0_dp, lowest, quotient, field)
         print '(a,3es16.8)', 'torus: map, flux energy, tokamak solver', lowest, quotient, -tokamak
         if (abs(lowest/tokamak + 1) > 1e-4_dp) error stop 'torus: eigenvalue'
         if (abs(quotient/lowest - 1) > 1e-5_dp) error stop 'torus: energy'
+        print '(a,es10.2)', 'torus: error of R B_phi in the wout file', field - 1
+        ! 3.3e-5 with 12 radial elements, 0.8e-5 with 20.
+        if (abs(field - 1) > 1e-4_dp) error stop 'torus: R B_phi'
     end subroutine torus
 
     subroutine qa()
@@ -158,12 +158,14 @@ contains
         if (status /= SF_OK) error stop 'equilibrium'
     end subroutine solve
 
-    subroutine compare(map, b0, lowest, quotient)
+    subroutine compare(map, b0, lowest, quotient, edge)
         ! lowest: lowest eigenvalue omega^2 mu0 rho of the map Hessian. quotient: the
         ! same quotient of its mode from the energy density in flux coordinates.
         type(sf_map_t), intent(in) :: map
         real(dp), intent(in) :: b0
         real(dp), intent(out) :: lowest, quotient
+        !> R B_phi on the edge.
+        real(dp), intent(out), optional :: edge
         type(vmec_flux_t) :: state
         type(sf_map_t) :: mode
         type(flux_point_t) :: point
@@ -176,7 +178,7 @@ contains
         call map_lowest(map, b0**2, values, status, mode%y)
         if (status /= 0) error stop 'eigenvalue'
         lowest = values(1)
-        call flux_state(map, b0, state)
+        call flux_state(map, state)
         energy = 0; kinetic = 0
         !$omp parallel do schedule(dynamic) reduction(+: energy, kinetic) default(shared) &
         !$omp private(r, i, j, c, q, status, d, jets, form, mass, along, &
@@ -214,7 +216,8 @@ contains
             end do
         end do
         !$omp end parallel do
-        quotient = energy/kinetic*b0**2
+        quotient = energy/kinetic*state%b0**2
+        if (present(edge)) edge = state%b0
     end subroutine compare
 
     function densities(map, mode, at) result(d)
@@ -233,37 +236,17 @@ contains
         d = -v(1)*d
     end function densities
 
-    subroutine flux_state(map, b0, state)
-        ! The map on 801 surfaces as equilibrium of the flux-coordinate solver.
+    subroutine flux_state(map, state)
+        ! The map as equilibrium of the flux-coordinate solver, through its wout file.
         type(sf_map_t), intent(in) :: map
-        real(dp), intent(in) :: b0
         type(vmec_flux_t), intent(out) :: state
-        integer, parameter :: ns = 801
-        type(bspline_workspace_t) :: ws
-        type(fortnum_status_t) :: st
-        real(dp) :: c(map%nbasis, map%nmode, 3), d(0:0, map%nbasis), s, unused
-        real(dp), dimension(map%nmode, ns) :: rmnc, zmns, lmns
-        integer :: j
-        call sf_map_full(map, c)
-        call bspline_init(ws, map%degree + 1, map%nelem + 1, st)
-        call bspline_set_knots(ws, map%breaks, st)
-        allocate (state%iota(1, ns), state%pres(1, ns), state%iota_m(1, ns), &
-            state%pres_m(1, ns))
-        lmns = 0
-        do j = 1, ns
-            s = (j - 1.0_dp)/(ns - 1)
-            call bspline_eval_deriv(ws, sqrt(s), 0, d, st)
-            rmnc(:, j) = matmul(d(0, :), c(:, :, SF_R))
-            zmns(:, j) = matmul(d(0, :), c(:, :, SF_Z))
-            if (j > 1) lmns(:, j) = sqrt((j - 1.5_dp)/(ns - 1))**map%m*map%y(1, :, SF_LAMBDA)
-            call map%profile%evaluate(s, state%iota(1, j), state%pres(1, j), unused)
-        end do
-        call vmec_state_set(state%state, map%nfp, real(map%m, dp), real(map%n*map%nfp, dp), &
-            rmnc, zmns, lmns, map%phiedge)
-        state%r0 = 1; state%b0 = b0
-        state%phis = -map%phiedge/(2*pi*b0)
-        state%pres = state%pres/b0**2
-        call spline_moments(state%state%sf, state%iota(1, :), state%iota_m(1, :))
-        call spline_moments(state%state%sf, state%pres(1, :), state%pres_m(1, :))
+        character(32) :: reason
+        character(*), parameter :: path = 'wout_map_spectrum.nc'
+        integer :: status, unit
+        call sf_write_wout(map, path, 801, status)
+        if (status /= 0) error stop 'wout: write'
+        call vmec_flux_read(path, 1.0_dp, state, status, reason)
+        if (status /= 0) error stop 'wout: read'
+        open (newunit=unit, file=path); close (unit, status='delete')
     end subroutine flux_state
 end program test_map_spectrum
