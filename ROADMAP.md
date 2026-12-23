@@ -258,7 +258,7 @@ Performance:
   | Nr. | Task | Step | Checks |
   |---|---|---|---|
   | | **A. Trust in the solver** | | |
-  | 1 | resistive modes of precise QA repeated with the current of force balance | B0 | L4, M1, C2 (a) then (b) |
+  | 1 | resistive modes of precise QA with the current of force balance: agree with M3D-C1 at two viscosities ([results](docs/stability-benchmarks.md#quasi-axisymmetric-resistive-modes)), open is C2 (a) | B0 | L4, M1, C2 (a) then (b) |
   | | **B. Free edge and ideal wall** | | |
   | 8 | free edge of a resistive plasma: comparison with M3D-C1 and JOREK | B2 | C2 (c), C3 |
   | 9 | vacuum for the family with n = 0 | B1 | L1, L10, C4 |
@@ -288,7 +288,7 @@ Performance:
   | | **H. Comparison codes** | | |
   | 28 | JOREK: cause of the deviation on the rotating ellipse below 5e-6 Ohm m and on W7-A at 1.938e-7 Ohm m | with 8 | C3, N1, [defect procedure](docs/stability.md#defects-in-comparison-codes) |
   | 29 | JOREK: ideal wall with free boundary, run with `develop` that contains iterorganization/JOREK#65 | with 8 | C3 with an ideal wall |
-  | 30 | M3D-C1: cause of the slower growth for n >= 6 on precise QA and of the numerical instability at low viscosity | with 1 | C2 (b), defect procedure |
+  | 30 | M3D-C1: numerical instability at low viscosity on precise QA (the slower growth came from the time step and too few planes) | with 1 | C2 (b), defect procedure |
 
   Order: 1, 8, then 11, 14 and 15 as the first complete result, then 9, 10, 12, 13 and 16 to 18. Blocks A to D decide whether an ideal or resistive mode limits a device. E to G follow D, except 22, which is independent. H runs beside the task it names. Pellets, disruption loads, runaway electrons and turbulence are not part of this list.
 

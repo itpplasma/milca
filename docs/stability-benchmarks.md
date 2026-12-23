@@ -16,9 +16,9 @@ brackets are the [sources](stability.md#sources), (S3.n) are equations of the so
 | [rotating ellipse, tearing](#tearing-mode-of-a-rotating-ellipse) | CASTOR3D | within 2.4 % with an ideal wall, 3.8 % without a wall |
 | [quasi-helical](#quasi-helical-interchange-4-4) | CASTOR3D | within 6 % |
 | [Hessian of the map energy](#hessian-of-the-map-energy) | own second route | torus 1.3e-6, precise QA energies converge to each other |
-| [external kink, resistive wall](#external-kink-with-a-resistive-wall) | analytic dispersion relation, M3D-C1 | within 0.6 % of the relation for wall times of 1 to 1e4 Alfven times, within 2.4 % of M3D-C1 at 10 and 1e2 |
+| [external kink, resistive wall](#external-kink-with-a-resistive-wall) | analytic dispersion relation, M3D-C1 | within 0.6 % of the relation for wall times of 1 to 1e4 Alfven times, within 2.6 % of M3D-C1 at 10 and 1e2 |
 | [local ballooning](#local-ballooning-limit) | COBRAVMEC | within 0.7 % on LHD, W7-X, W7-A and precise QA |
-| [precise QA, resistive](#quasi-axisymmetric-resistive-modes) | M3D-C1 | open: n = 4 within 11 %, n >= 6 up to a factor of 2 apart |
+| [precise QA, resistive](#quasi-axisymmetric-resistive-modes) | M3D-C1 | within 4 % at two viscosities, extrapolated in the time step with 2 % uncertainty |
 
 ## Reproduced benchmarks
 
@@ -537,10 +537,10 @@ resistivity eta in units of mu_0 a_0 v_A with a_0 = 1 m, viscosity 1e-5, gamma t
 | 10 | 1e-6 | 7.5 mm, 1 tau_A | 9.47e-2 | | |
 | 1e2 | 1e-7 | 15 mm, 2 tau_A | 1.0375e-2 | 1.0319e-2 | 1.0379e-2 |
 | 1e2 | 1e-6 | 15 mm, 2 tau_A | 1.0413e-2 | | |
-| 1e2 | 1e-7 | 7.5 mm, 1 tau_A | 1.007e-2 | | |
-| 1e2 | 1e-6 | 7.5 mm, 1 tau_A | 1.008e-2 | | |
+| 1e2 | 1e-7 | 7.5 mm, 1 tau_A | 1.005e-2 | | |
+| 1e2 | 1e-6 | 7.5 mm, 1 tau_A | 1.007e-2 | | |
 
-- On the finer mesh M3D-C1 lies 0.5 % and 2.4 % below MILCA. The mode is close to marginal: 1 % in the coupling to
+- On the finer mesh M3D-C1 lies 0.6 % and 2.6 % below MILCA. The mode is close to marginal: 1 % in the coupling to
   the wall changes the rate by about 10 %.
 - The plasma stays a good conductor up to r = 0.975 m and carries no current beyond r_0. With the step of the
   resistivity at r_0 its projection on the mesh leaves up to 1e-3 inside the plasma and the mode does not grow.
@@ -668,27 +668,20 @@ runs the comparison.
 
 **Case.** The [precise QA](#precise-quasi-axisymmetry) at 1 % beta, n even, wall at the
 boundary with xi = 0, adiabatic index 5/3, uniform density. Resistivity eta,
-kinematic viscosity nu and growth rates are in units of 1 m and the Alfven speed
-at 1 T, those of M3D-C1. All even n couple. The table gives the fastest MILCA
-mode dominated by n and the growth of the n-th harmonic of the pressure in
-M3D-C1, which advances the linearised equations in time with 8 toroidal
-planes per field period of cubic elements.
+kinematic viscosity nu, time and growth rates are in units of 1 m and the Alfven speed
+at 1 T, those of M3D-C1. All even n couple. MILCA gives its fastest mode. M3D-C1 advances the
+linearised equations with 16 toroidal planes of cubic elements per field period until the growth of the
+kinetic energy is constant.
 
-| eta | nu | n = 2: MILCA, M3D-C1 | n = 4 | n = 6 | n = 8 |
-|---|---|---|---|---|---|
-| 1e-6 | 1e-5 | 0.021, 0.028 | 0.030, 0.030 | 0.040, 0.032 | 0.039, 0.031 |
-| 1e-6 | 3e-5 | 0.012, 0.012 | 0.018, 0.016 | 0.021, 0.014 | 0.020, 0.012 |
-| 1e-5 | 3e-5 | 0.033, 0.033 | 0.046, 0.041 | 0.054, 0.038 | 0.061, 0.029 |
+| eta | nu | M3D-C1, time step 4 | 2 | 1 | 0.5 | extrapolated to 0 | MILCA |
+|---|---|---|---|---|---|---|---|
+| 1e-4 | 1e-3 | 0.0083 | 0.0092 | 0.00945 | | 0.0096 | 0.00996 |
+| 1e-4 | 3e-4 | | 0.0236 | 0.0270 | 0.0295 | 0.0325 | 0.0324 |
 
-- The dominant harmonics (10, -4) and (14, -6) are the same in both codes.
-- For n >= 6 M3D-C1 grows more slowly. Two causes are possible, too few toroidal
-  planes or a harmonic of M3D-C1 that still mixes several modes. Runs with 16 planes are in
-  progress, so this case does not verify MILCA for n >= 6.
-- A mesh with four times the triangles changes the M3D-C1 rates by less than 7 %.
-- The MILCA rates were computed with J = curl B/mu0 and not yet repeated with the
-  [current of force balance](stability-flux-coordinates.md#flux-coordinate-oracle).
-- MILCA has 32 cells, s_c = 0.003 and |n| <= 10. The runs return the modes nearest to
-  one growth rate, so n = 2 comes from |n| <= 8 (first row: 6) and n = 6 of the last row
-  from |n| <= 8.
-- For nu = 3e-6 M3D-C1 became unstable numerically. The quasi-helical case gave no
-  growth rate with it.
+- The extrapolation is the quadratic through the three time steps. The line through the last two gives 0.0097 and
+  0.0320, so its uncertainty is about 2 %. The split time advance lowers the rate at a
+  finite step, as for the [resistive wall](#external-kink-with-a-resistive-wall).
+- 32 planes change the rate of the second row by less than 1.5 % at time step 2. 8 planes give 0.0076 instead of 0.0083 in
+  the first row.
+- The fastest MILCA mode of the second row is (13, -6), followed by (9, -4) with 0.0284.
+- At eta = 1e-6 and nu = 1e-5 M3D-C1 becomes unstable numerically.
