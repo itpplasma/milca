@@ -1,11 +1,12 @@
 # Merges land at once, without a required check. After each merge to main the
-# check job builds from its caches and runs the tests the merge affects,
+# check job builds and runs the tests the merge affects,
 # `fo test --since HEAD^` (a squash merge is one commit). The nightly run tests,
 # slow cases included, the cases affected since the commit of the last green
 # nightly run. On Sundays, on manual runs, without a green run to start from,
 # and after a change of the CI setup it tests everything, because a new image
 # or package set changes every case without touching a source. A weekday run
-# of an unchanged main is skipped. Everything runs in the gcc:16 image
+# of an unchanged main is skipped. Only the fo program is cached: moving
+# gigabytes of build products took longer than it saved. Everything runs in the gcc:16 image
 # (GNU Fortran 16 on Debian), with the Debian packages that
 # .github/ci/apt-packages lists, one per line.
 name: ci
@@ -44,7 +45,7 @@ jobs:
       - name: Base packages
         run: |
           apt-get update -qq
-          apt-get install -y -qq --no-install-recommends cmake ninja-build curl ca-certificates ccache jq python3 > /dev/null
+          apt-get install -y -qq --no-install-recommends cmake ninja-build curl ca-certificates jq python3 > /dev/null
           # The image installs GCC under /usr/local; tests that run with a
           # minimal PATH expect a distribution's /usr/bin.
           for t in gcc g++ gfortran cpp gcc-ar gcc-nm gcc-ranlib gcov; do
@@ -65,23 +66,11 @@ jobs:
           echo "FO_COMMIT=$fo" >> "$GITHUB_ENV"
           echo "FO_TOOLS=$RUNNER_TOOL_CACHE/fo-$fo" >> "$GITHUB_ENV"
           echo "FO_CACHE_DIR=$RUNNER_TEMP/fo-cache" >> "$GITHUB_ENV"
-          echo "CCACHE_DIR=$RUNNER_TEMP/ccache" >> "$GITHUB_ENV"
       - name: fo cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.FO_TOOLS }}
           key: fo-gcc16-${{ env.FO_COMMIT }}-fpm-${{ env.FPM_VERSION }}
-      - name: Build cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ${{ env.FO_CACHE_DIR }}
-            ${{ env.CCACHE_DIR }}
-            build/dependencies
-          key: build-${{ env.FO_COMMIT }}-${{ hashFiles('fpm.toml', 'CMakeLists.txt') }}-${{ github.sha }}
-          restore-keys: |
-            build-${{ env.FO_COMMIT }}-${{ hashFiles('fpm.toml', 'CMakeLists.txt') }}-
-            build-${{ env.FO_COMMIT }}-
       - name: fo
         run: |
           # fo at main, built once per commit with fpm's release binary of the
@@ -179,7 +168,7 @@ jobs:
       - name: Base packages
         run: |
           apt-get update -qq
-          apt-get install -y -qq --no-install-recommends cmake ninja-build curl ca-certificates ccache jq python3 > /dev/null
+          apt-get install -y -qq --no-install-recommends cmake ninja-build curl ca-certificates jq python3 > /dev/null
           # The image installs GCC under /usr/local; tests that run with a
           # minimal PATH expect a distribution's /usr/bin.
           for t in gcc g++ gfortran cpp gcc-ar gcc-nm gcc-ranlib gcov; do
@@ -218,25 +207,12 @@ jobs:
           echo "FO_COMMIT=$fo" >> "$GITHUB_ENV"
           echo "FO_TOOLS=$RUNNER_TOOL_CACHE/fo-$fo" >> "$GITHUB_ENV"
           echo "FO_CACHE_DIR=$RUNNER_TEMP/fo-cache" >> "$GITHUB_ENV"
-          echo "CCACHE_DIR=$RUNNER_TEMP/ccache" >> "$GITHUB_ENV"
       - name: fo cache
         if: steps.stale.outputs.skip != '1'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.FO_TOOLS }}
           key: fo-gcc16-${{ env.FO_COMMIT }}-fpm-${{ env.FPM_VERSION }}
-      - name: Build cache
-        if: steps.stale.outputs.skip != '1'
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ${{ env.FO_CACHE_DIR }}
-            ${{ env.CCACHE_DIR }}
-            build/dependencies
-          key: build-${{ env.FO_COMMIT }}-${{ hashFiles('fpm.toml', 'CMakeLists.txt') }}-${{ github.sha }}
-          restore-keys: |
-            build-${{ env.FO_COMMIT }}-${{ hashFiles('fpm.toml', 'CMakeLists.txt') }}-
-            build-${{ env.FO_COMMIT }}-
       - name: fo
         if: steps.stale.outputs.skip != '1'
         run: |
