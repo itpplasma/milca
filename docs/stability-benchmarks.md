@@ -12,11 +12,11 @@ brackets are the [sources](stability.md#sources), (S3.n) are equations of the so
 | [W7-X variant](#w7-x-low-iota-high-mirror-variant-n--2-family) | TERPSICHORE | within 0.6 % with 39 and with 89 harmonics |
 | [precise QA, ideal](#precise-quasi-axisymmetry) | TERPSICHORE | 0.1 % (n odd), 0.7 % (n even) |
 | [precise QA, free edge](#free-edge-of-the-precise-quasi-axisymmetric-stellarator) | TERPSICHORE | no wall 2.2 % with \|n\| <= 9, gap closes with the table. Ideal wall at 1.1: 0.4 % |
-| [W7-A](#w7-a-tearing-and-ballooning-modes) | CASTOR3D, NIMSTELL, JOREK | tearing 0.5 %, ballooning 1 % of NIMSTELL |
+| [W7-A](#w7-a-tearing-and-ballooning-modes) | CASTOR3D, NIMSTELL, JOREK | tearing 0.5 %, with viscosity 0.4 % of JOREK, ballooning 1 % of NIMSTELL |
 | [rotating ellipse, tearing](#tearing-mode-of-a-rotating-ellipse) | CASTOR3D | within 2.4 % with an ideal wall, 3.8 % without a wall |
 | [quasi-helical](#quasi-helical-interchange-4-4) | CASTOR3D | within 6 % |
 | [Hessian of the map energy](#hessian-of-the-map-energy) | own second route | torus 1.3e-6, precise QA energies converge to each other |
-| [external kink, resistive wall](#external-kink-with-a-resistive-wall) | analytic dispersion relation, M3D-C1 | within 0.6 % of the relation for wall times of 1 to 1e4 Alfven times, within 2.6 % of M3D-C1 at 10 and 1e2 |
+| [external kink, resistive wall](#external-kink-with-a-resistive-wall) | analytic dispersion relation, M3D-C1 | within 0.6 % of the relation for wall times of 1 to 1e4 Alfven times, cylinder within 2.6 % of M3D-C1 at 10 and 1e2, tokamak 2 % at 10 and 10 to 14 % at 1e2 (open) |
 | [local ballooning](#local-ballooning-limit) | COBRAVMEC | within 0.7 % on LHD, W7-X, W7-A and precise QA |
 | [precise QA, resistive](#quasi-axisymmetric-resistive-modes) | M3D-C1 | within 4 % at two viscosities, extrapolated in the time step with 2 % uncertainty |
 
@@ -439,6 +439,19 @@ are not resolved radially.
 
 At 100 Pa compression lowers the rate: with adiabatic index 0 it is 1.06e4.
 
+With the uniform kinematic viscosity nu at p_a = 1 Pa and 1.938e-6 Ohm m, growth rates in s^-1:
+
+| nu (m^2/s) | MILCA | JOREK, own run | difference |
+|---|---|---|---|
+| 0 | 1.074e4 | 1.053e4 | 1.9 % |
+| 0.1 | 7.670e3 | 7.680e3 | 0.1 % |
+| 0.3 | 5.757e3 | | |
+| 1 | 3.612e3 | 3.627e3 | 0.4 % |
+| 3 | 1.891e3 | | |
+
+The viscosity of JOREK's model 183 is nu divided by the squared field, matched on the magnetic axis
+(`milca_jorek from-milca`). Its magnetic and kinetic energies grow at the same rate at the end of the runs.
+
 **Ballooning mode, n = 10,** (p_a, p_b) = (5 kPa, 1 Pa) and (10 kPa, 100 Pa),
 p = p_a - (p_a - p_b) s, growth rates in 1e5 s^-1:
 
@@ -548,6 +561,23 @@ resistivity eta in units of mu_0 a_0 v_A with a_0 = 1 m, viscosity 1e-5, gamma t
 - The velocity and the field are advanced together (`isplitstep = 0`). The split advance gives 5.85e-2, 7.20e-2,
   8.18e-2 and 8.80e-2 at 2, 1, 0.5 and 0.25 tau_A for the first row.
 
+**Circular tokamak.** R_0 = 5 m, a = 1 m, F = 5 T m, q = 1.15 on the axis, wall at 1.3 a, no rotation
+(`tokamak_vmecpp.py`). tau_A = R_0/v_A = 5e-6 s. Both codes read the same equilibrium. MILCA uses an ideal plasma,
+M3D-C1 a wall of 1 cm, resistivity 1e-7 to 1e-6 and viscosity 1e-6. Growth rates of the (2, -1) kink in 1e4 1/s:
+
+| tau_w/tau_A | MILCA | M3D-C1 | difference |
+|---|---|---|---|
+| no wall | 7.32 | 6.98 to 7.11 | -4.7 to -2.8 % |
+| 1 | 6.65 | 6.40 | -3.8 % |
+| 10 | 4.13 | 4.04 | -2.2 % |
+| 1e2 | 0.948 | 0.819 to 0.857 | -14 to -10 % |
+
+- **Open:** the tolerance of 3 % is missed at 1 and 1e2. At 1e3 M3D-C1 did not reach a growing mode, MILCA gives 0.101.
+- The gap is already there without a wall. Moving the density step of M3D-C1 from 3 cm beyond the edge onto
+  the edge and narrowing it from 2 cm to 5 mm raises its rate from 6.98 to 7.11. The rest is not explained.
+- At 1e2 the rate depends on where the resistivity of M3D-C1 rises beyond the edge, which gives the range.
+- MILCA gives 7.32 with 32 and 48 radial cells. A geqdsk file of 1025 points leaves the rate of M3D-C1 at 6.98.
+
 **Stellarators.** Wall at b times the edge, growth rates between the limits without a wall and with an ideal
 wall. Precise QA at <beta> = 1 % and 1.075 T, ideal plasma of density 1e-7 kg/m^3, adiabatic index 0,
 harmonics n = -5, m = 6 to 16 and n = -3, m = 2 to 12, b = 1.1. Rotating ellipse without pressure,
@@ -597,6 +627,19 @@ Growth rates in 1/s of the fastest (2, -1) mode, MILCA with n = +-1 and +-3 on V
 - At 5e-8 Ohm m the search returns no converged mode.
 - The circular torus with the same q gives 628 and 366 1/s with an ideal wall and 1600 and 628 1/s with a free edge
   at 5e-5 and 5e-6 Ohm m. Figs. 4.7 and 4.9 of [59] show about 620 and 360 (JOREK), 1600 and 630 (CASTOR3D).
+
+**Viscosity.** eta = 5e-5 Ohm m, ideal wall, 399 surfaces, growth rates in 1/s:
+
+| nu (m^2/s) | MILCA | JOREK, own run | difference |
+|---|---|---|---|
+| 0 | 653 | 667 [59] | 2.1 % |
+| 0.0652 | 622 | 650 | 4.5 % |
+| 0.154 | 585 | 616 | 5.3 % |
+| 0.5 | 465 | 489 | 5.1 % |
+
+- JOREK model 183 with 41 radial surfaces, viscosity matched on the axis as for
+  [W7-A](#w7-a-tearing-and-ballooning-modes). 81 surfaces give 648 1/s at 0.0652 m^2/s.
+- With viscosity JOREK is 4.5 to 5.3 % above MILCA, at the edge of the tolerance of 5 %. Not explained.
 
 ## Quasi-helical interchange (4, 4)
 
@@ -676,10 +719,10 @@ kinetic energy is constant.
 | eta | nu | M3D-C1, time step 4 | 2 | 1 | 0.5 | extrapolated to 0 | MILCA |
 |---|---|---|---|---|---|---|---|
 | 1e-4 | 1e-3 | 0.0083 | 0.0092 | 0.00945 | | 0.0096 | 0.00996 |
-| 1e-4 | 3e-4 | | 0.0236 | 0.0270 | 0.0295 | 0.0325 | 0.0324 |
+| 1e-4 | 3e-4 | | 0.0236 | 0.0271 | 0.0292 | 0.0317 | 0.0324 |
 
 - The extrapolation is the quadratic through the three time steps. The line through the last two gives 0.0097 and
-  0.0320, so its uncertainty is about 2 %. The split time advance lowers the rate at a
+  0.0314, so its uncertainty is about 1 %. In the second row MILCA is 2 to 3 % above both. The split time advance lowers the rate at a
   finite step, as for the [resistive wall](#external-kink-with-a-resistive-wall).
 - 32 planes change the rate of the second row by less than 1.5 % at time step 2. 8 planes give 0.0076 instead of 0.0083 in
   the first row.
