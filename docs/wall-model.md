@@ -164,7 +164,7 @@ inside the plasma, and the single-valued Phi (E6c).
 | WG2 | thin-wall RWM in a cylinder | analytic growth rate of the ideal-wall/no-wall window for a cylindrical plasma with a thin resistive shell | growth rate at the discretisation order, gamma tau_w finite between the limits |
 | WG3 | ideal and no-wall limits | published DCON limits for a reference equilibrium | beta limits within the stated error |
 | WG4 | vertical displacement | analytic n = 0 rigid-displacement growth rate with a resistive wall (elongated cylinder model) | growth rate on the wall time at the discretisation order |
-| WG5 | 3D wall with holes | a toroidal shell with a port: hole currents and decay times against an independent open-source thin-shell code (ThinCurr, OFT) | decay times within the discretisation error |
+| WG5 | 3D wall with holes | a toroidal shell with a port: hole currents and decay times against an independent open-source thin-shell code (ThinCurr, OFT) | decay times within the discretisation error. Met, [results](stability-benchmarks.md#thin-conductors-against-thincurr) |
 | WG6 | wall forces | the published NSTX-like benchmark (Krebs et al.) | forces within the spread of the published codes |
 
 The vacuum response handed to JOREK free-boundary runs is specified in

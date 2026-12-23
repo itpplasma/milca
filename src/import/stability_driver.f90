@@ -80,6 +80,10 @@ module milca_stability_driver
     ! Conductivity times thickness of a thin wall, times mu0 v_A (0: ideal wall).
     ! mhd_stability takes it in S.
     real(dp) :: wall_conductance = 0
+    ! Openings of the wall in every field period, in degrees: poloidal and toroidal
+    ! angle of the centre, poloidal and toroidal width. The angles are those of the
+    ! equilibrium for wall and those of the file for wall_file.
+    real(dp) :: wall_openings(4, 20) = 0
     ! Complete the table rows by (-m, -n) in the families n0 = 0 and nfp/2, which are
     ! their own complex conjugates.
     logical :: conjugates = .false.
@@ -279,6 +283,7 @@ contains
         real(dp), allocatable :: edges(:), share(:)
         complex(dp), allocatable :: vacuum(:, :), coupling(:, :)
         real(dp), allocatable :: decay(:), factor, conductance, surface(:, :)
+        logical, allocatable :: kept(:, :)
         character(:), allocatable :: reason
         real(dp) :: ia, ib, skew
         integer :: ok, j, h, nt, nz
@@ -322,10 +327,17 @@ contains
                 call wall_surface_read(trim(wall_file), eq%state%nfp, nvt, nvz, surface, reason)
                 if (len(reason) > 0) call fail(reason)
             end if
+            if (any(wall_openings(3:, :) > 0)) then
+                if (.not. (wall > 1 .or. len_trim(wall_file) > 0)) &
+                    call fail('wall_openings needs wall > 1 or wall_file')
+                kept = metal_cells(eq%state%nfp)
+                print '(a,f6.3)', 'family: open part of the wall', &
+                    1 - count(kept)/real(size(kept), dp)
+            end if
             call vacuum_matrix(ch, eq%state%nfp, m, n, nvt, nvz, 1.0_dp, aligned, vacuum, &
-                skew, ok, factor, eta > 0, conductance, coupling, decay, surface)
+                skew, ok, factor, eta > 0, conductance, coupling, decay, surface, kept)
             if (ok /= 0) call fail('vacuum: grid too coarse, wall too close or not '// &
-                'around the plasma, or n = 0 with a resistive plasma or wall')
+                'around the plasma, or n = 0 with a resistive plasma or wall or openings')
             print '(a,es10.2)', 'family: free edge, asymmetry of the vacuum matrix', skew
             if (allocated(decay)) print '(a,i5,a,2es11.3)', 'family: wall currents', &
                 size(decay), ', decay rates over v_A/r0', minval(decay)*r0, maxval(decay)*r0
@@ -395,6 +407,27 @@ contains
                 terms(DW_SOUND)*r0**2
         end block
     end subroutine family_study
+
+    function metal_cells(nfp) result(kept)
+        ! Cells of the wall grid whose centre is not in an opening
+        integer, intent(in) :: nfp
+        logical, allocatable :: kept(:, :)
+        real(dp) :: theta, phi, period
+        integer :: i, j, k
+        period = 360.0_dp/nfp
+        allocate (kept(nvt, nvz), source=.true.)
+        do k = 1, size(wall_openings, 2)
+            do j = 1, nvz
+                do i = 1, nvt
+                    theta = 360*(i - 0.5_dp)/nvt - wall_openings(1, k)
+                    phi = period*(j - 0.5_dp)/nvz - wall_openings(2, k)
+                    if (abs(theta - 360*anint(theta/360)) < wall_openings(3, k)/2 .and. &
+                        abs(phi - period*anint(phi/period)) < wall_openings(4, k)/2) &
+                        kept(i, j) = .false.
+                end do
+            end do
+        end do
+    end function metal_cells
 
     subroutine wall_study(space, ch)
         ! Fastest mode of the ideal plasma inside a resistive wall.
@@ -544,7 +577,8 @@ contains
             ksides, mstep, mpad, mabs, cells, core, pack, pack_iota, pack_w, axis, &
             ntheta, nzeta, chart, aligned, conjugates, bns, bm, bk, bnt, bnz, gam, delta, &
             target, growth, nmodes, density, conductivity, viscosity, r0, free, wall, &
-            wall_file, wall_conductance, nvt, nvz, surfaces, nalpha, nzeta0, points, turns, wells, ntor, accuracy
+            wall_file, wall_conductance, wall_openings, nvt, nvz, surfaces, nalpha, nzeta0, &
+            points, turns, wells, ntor, accuracy
         call program_defaults()
         equilibrium = ''
         open(newunit=unit, file=path, status='old', action='read', iostat=ios)

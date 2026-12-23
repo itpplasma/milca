@@ -421,7 +421,7 @@ option(MILCA_BUILD_GLL_SPIKE "Build the axisymmetric matrix-free GLL map experim
 # expression-valued facade #185, batched shape-derivative directions #186,
 # period derivative in the shape tangents #187, polar geometry cached #188,
 # second shape derivatives and transposed shape products #189).
-set(MILCA_FORTFEM_REVISION "2bd8be829872c51499bd63c80f33bae10f44be6c")
+set(MILCA_FORTFEM_REVISION "f2521daa057689a6346e6ba807260debaa38221a")
 FetchContent_Declare(fortfem
     GIT_REPOSITORY https://github.com/lazy-fortran/fortfem.git
     GIT_TAG ${MILCA_FORTFEM_REVISION})
@@ -456,6 +456,7 @@ add_library(milca_spatial ${MILCA_TRIANGLE_SOURCES}
     ${fortfem_SOURCE_DIR}/src/bem/axisymmetric_gs_single_layer_shape_2d.f90
     ${fortfem_SOURCE_DIR}/src/generated/fortfem_toroidal_nystrom_products.f90
     ${fortfem_SOURCE_DIR}/src/bem/toroidal_nystrom_laplace.f90
+    ${fortfem_SOURCE_DIR}/src/bem/laplace_galerkin_3d.f90
     ${fortfem_SOURCE_DIR}/src/estimators/bem_residual_energy.f90
     ${fortfem_SOURCE_DIR}/src/generated/fortfem_nurbs_geometry_products.f90
     ${fortfem_SOURCE_DIR}/src/elements/bspline_feec.f90
@@ -3875,7 +3876,14 @@ target_sources(milca_mhd PRIVATE src/mhd/mhd_mesh.f90 src/mhd/mhd_ampere_n.f90
     src/mhd/mhd_layer_n.f90)
 target_link_libraries(milca_fem2d PUBLIC milca_feec_n)
 target_sources(milca_mhd PRIVATE src/mhd/mhd_perturbation_n.f90)
-target_sources(milca_mhd PRIVATE src/mhd/jorek_vacuum_response.f90)
+target_sources(milca_mhd PRIVATE src/mhd/jorek_vacuum_response.f90 src/mhd/thin_wall.f90)
+add_executable(test_thin_wall test/test_thin_wall.f90)
+target_link_libraries(test_thin_wall PRIVATE milca)
+add_test(NAME thin_wall COMMAND test_thin_wall)
+add_executable(benchmark_thin_wall EXCLUDE_FROM_ALL benchmarks/thin-wall/milca.f90)
+target_link_libraries(benchmark_thin_wall PRIVATE milca)
+set_tests_properties(thin_wall PROPERTIES TIMEOUT 120
+    ENVIRONMENT "OMP_NUM_THREADS=2;OPENBLAS_NUM_THREADS=1")
 add_executable(test_jorek_vacuum_response test/test_jorek_vacuum_response.f90)
 target_link_libraries(test_jorek_vacuum_response PRIVATE milca)
 add_executable(jorek_vacuum app/jorek_vacuum.f90)

@@ -616,12 +616,26 @@ gamma = 0 gives the energy without a wall and gamma to infinity that of the idea
 \min{\rm eig}\left[\gamma+d-C^H(K+\gamma^2M)^{-1}C\right]=0. \tag{S3.40}
 \]
 
-`milca_resistive_wall` takes x and y at one gamma and the positive root of
-\(\gamma^2x^HMx+\gamma\,y^Hy+Q_0=0\), Q_0 the energy at gamma = 0, as the next gamma.
+`milca_resistive_wall` takes x at one gamma. The next gamma is the root of
+\(x^H(K+\gamma^2M)x=\sum_j|(C^Hx)_j|^2/(d_j+\gamma)\).
 By the min-max principle these values rise to the growth rate of the fastest mode, and
 the error is squared in each step.
 
-**Limits.** The family n_0 = 0 needs an ideal plasma and an ideal wall or none.
+**Wall with openings.** The current is \(\mathbf K=\mathbf n\times\nabla_s\kappa\) with a stream function
+\(\kappa\) on the triangles of the wall cells that carry metal (`milca_thin_wall`). \(\kappa\) is constant on each rim,
+with one free constant per rim but the last of each part, and has two jumps on a closed torus. These are the net currents around the openings
+and handles. With the vacuum field without a wall, \(P x\) the flux of the plasma field \(x\) through the current
+functions, \(L\) their inductance and \(R_w\) their resistance,
+
+\[
+2\,\delta W_V=x^HW_0x+x^HP^H\left(L_p+R_w/\gamma\right)^{-1}Px, \qquad L_p=L-L_x, \tag{S3.42}
+\]
+
+\(L_x\) the reduction of the inductance by the plasma edge as an ideal conductor. \(\gamma\to\infty\) gives the ideal wall with
+openings, \(W=W_0+P^HL_p^{-1}P\). The eigenvectors of \(R_w\) against \(L_p\) with rates d give (S3.39) with
+\(C=P^HV\,{\rm diag}\sqrt{d}\), \(V^HL_pV=1\).
+
+**Limits.** The family n_0 = 0 needs an ideal plasma and an ideal closed wall or none.
 
 | CTest | Reference |
 |---|---|
@@ -631,7 +645,10 @@ the error is squared in each step.
 | `ideal_flux_wall_file` | wall read from a file with a shifted poloidal angle against the enlarged edge: energy 1e-12, wall currents 2e-11. A wall beside the plasma is rejected |
 | `resistive_wall_shell` | decay rate of the wall currents and energy at four growth rates, slender torus against the cylinder with Bessel functions: 3.4e-4 and 1.4e-3 at R0/a = 40, falling as (a/R0)^2. Energy at gamma = 0 against no wall: 4e-5 |
 | `resistive_wall_kink` | external (2, 1) kink of a uniform current against the dispersion relation of large aspect ratio, see [resistive wall](stability-benchmarks.md#external-kink-with-a-resistive-wall) |
+| `resistive_wall_distant` | the same kink with a wall at 2.5 a, unstable even if the wall is ideal. The excess over the rate with the ideal wall is proportional to 1/tau_w at tau_w/tau_A = 1e4 and 1e6 and agrees with the dispersion relation |
 | `resistive_wall_plasma` | the kink in a resistive plasma: y as unknowns against the energy (S3.39) at the growth rate, 2e-9. Below the ideal rate by 2.35e-1, 2.6e-2 and 2.7e-3 at eta = 1e-5, 1e-6 and 1e-7, proportional to eta |
+| `resistive_wall_panels` | triangles against the closed wall of (S3.36): 1.9e-2 and 8e-3 on grids of 20 and 30. The energy with openings lies between closed wall and no wall. Matrix Hermitian to the last bit |
+| `thin_wall` | decay times of a sphere against the closed form with order 1.95, a torus, number of net currents for rims, handles and parts |
 
 [Precise QA](stability-benchmarks.md#free-edge-of-the-precise-quasi-axisymmetric-stellarator)
 compares the stellarator case with TERPSICHORE.

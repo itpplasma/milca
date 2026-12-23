@@ -73,7 +73,7 @@ foreach(case waves diffusion viscous ideal tearing chart free)
 endforeach()
 add_executable(test_resistive_wall test/test_resistive_wall.f90)
 target_link_libraries(test_resistive_wall PRIVATE milca_ideal_flux_charts)
-foreach(case shell kink plasma)
+foreach(case shell kink distant plasma panels)
     add_test(NAME resistive_wall_${case} COMMAND test_resistive_wall ${case})
     set_tests_properties(resistive_wall_${case} PROPERTIES TIMEOUT 120
         LABELS "mhd;stability;fast"

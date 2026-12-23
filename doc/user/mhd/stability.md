@@ -116,8 +116,18 @@ If both agree, a real wall does not change the verdict.
 A wall without `wall_conductance` is ideal. A wall with finite conductance slows a mode
 that the ideal wall would stabilize to a growth on its own time scale
 \(\mu_0\sigma dr_w/2\), \(\sigma d\) the conductance and \(r_w\) the wall radius. It does
-not make an unstable plasma stable. The wall is closed, thin and uniform. For
+not make an unstable plasma stable. The wall is thin and uniform. For
 `problem = 'resistive'` set `growth` between the rates without a wall and with the ideal wall.
+
+Openings such as ports and gaps between wall sections, for example two per field period, in degrees:
+
+```fortran
+wall = 1.2, wall_openings(:, 1) = 0, 0, 40, 10, wall_openings(:, 2) = 180, 18, 30, 8
+```
+
+Each has the poloidal and toroidal angle of its centre and its poloidal and toroidal width. A width of 360 cuts the wall into
+separate parts. Openings repeat in every field period and follow the cells of `nvt` x `nvz`, so raise both
+numbers until the rate settles. The family n0 = 0 needs a closed wall.
 
 The grid `nvt` x `nvz` must resolve the shape of the edge and of the wall. The output line
 `asymmetry of the vacuum matrix` measures its error. Raise both numbers until it is below
@@ -311,7 +321,8 @@ different resolution, for VMEC 99, 199 and 399 surfaces.
 | `pack`, `pack_w`, `pack_iota`, `axis` | 0 | cells concentrated at \(\iota\) = `pack_iota` and, with `axis`, near the axis |
 | `free`, `wall` | F, 0 | free edge, size of the wall relative to the edge |
 | `wall_conductance` | 0 | conductivity times thickness of the wall in S, 0 for an ideal wall |
-| `nvt`, `nvz` | 48, 24 | points on the free edge |
+| `wall_openings` | none | up to 20 openings: poloidal and toroidal angle of the centre, poloidal and toroidal width in degrees |
+| `nvt`, `nvz` | 48, 24 | points on the free edge and cells of a wall with openings |
 | `delta` | 1e-4 | ideal: \((\gamma_g R_0/v_A)^2\) below which a mode counts as stable |
 | `target`, `nmodes` | 0, 1 | ideal: the `nmodes` modes with \(\Lambda\) nearest to `target` < 0 instead of the fastest |
 | `resistivity`, `viscosity` | 0 | Ωm, m²/s |
