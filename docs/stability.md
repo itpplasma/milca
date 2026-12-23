@@ -650,7 +650,7 @@ no-wall limit or destabilize. These cases are computed, not bounded.
 | free-boundary equilibrium from coils at finite pressure, with bootstrap current | sets rotational transform, shear and pressure gradient at the edge | done for quasi-symmetric fields ([bootstrap current](bootstrap-current.md)), a stellarator with coils lacks a reference | B7 |
 | moving plasma edge and 3D vacuum | external kink and edge modes | done, the family n0 = 0 for an ideal plasma and an ideal wall | B1, B2 |
 | ideal wall | best case | done, scaled plasma edge or wall from a file | B3 |
-| resistive wall with ports, coils as conductors | growth between the bounds | closed thin wall done, ports and coils missing | B4, B5 |
+| resistive wall with ports, coils as conductors | growth between the bounds | done for a thin wall with openings and separate parts, coils missing | B4, B5 |
 | resistivity profile of the plasma | tearing modes, local layer width | done, power series in s | B2 |
 | local ballooning limit | strictest ideal test at high n, the global solver covers low and medium n | done, against [COBRAVMEC](stability-benchmarks.md#local-ballooning-limit) | B0a |
 | flow and diamagnetic drift | stabilization of wall modes, rotating modes, expected behaviour only | missing | B6 |
@@ -673,7 +673,7 @@ The gates are the [reference cases](#reference-cases) below.
 | B2 | free plasma edge with this matrix. Done for an ideal and a resistive plasma | L1, L4, M1, M2, C1, C2, C3, P1 |
 | B3 | ideal wall as second surface at a given distance or from a file. [Done](stability-flux-coordinates.md#free-plasma-edge) | L1, M2, C1, C4 |
 | B4 | closed thin resistive wall: its currents as unknowns of the quadratic eigenproblem. [Done](stability-benchmarks.md#external-kink-with-a-resistive-wall) for n0 ≠ 0 with L2, L3, M2, M3 and the cylinder of C2 (d). Open: the tokamak of C2 (d) misses 3 % at a wall time of 1e2, WG4 | L2, L3, M2, M3, C2, WG2 and WG4 of the [wall model](wall-model.md#6-gates) |
-| B5 | wall with ports and separate parts, resistive and made ideal, coils as conductors, feedback coils | M2, M3, C6 |
+| B5 | wall with ports and separate parts, resistive and ideal. [Done](stability-benchmarks.md#external-kink-with-a-resistive-wall) for n0 ≠ 0. Open: coils as conductors, feedback coils, N4 | M2, M3, C6 |
 | B6 | equilibrium flow, diamagnetic drift, parallel viscosity, for the expected behaviour only | L7, L8, M7, C2 |
 | B7 | report for a device: coils, profiles and conductors in, growth rates per family with uncertainty and the case of the table above out | M1 to M6 on the device state, C1 and C2 on the same state |
 
@@ -756,7 +756,7 @@ growth over time.
 | C3 | JOREK [R9], linear phase, reduced MHD for stellarators | W7-A tearing at 1.938e-6 and 1.938e-5 Ohm m, W7-A ballooning n = 10, rotating ellipse at 5e-5 Ohm m | 5 %, since the reduced model drops the compression of the field. Below 5e-6 Ohm m on the ellipse without a tolerance |
 | C4 | GPEC and DCON [R2, R3], ideal MHD. [Done](stability-benchmarks.md#vacuum-matrix-and-beta-limit-against-dcon-and-gpecjl) | vacuum matrix with and without a wall on the Solov'ev torus of [58] (major radius 1 m, minor radius 0.33 m, elongation 1.6, q = 1.9 on the axis, n = 1, m from -15 to 15) and on the W7-X edge for all three mode families. Tokamak no-wall and ideal-wall beta limit | vacuum eigenvalues 1e-3, beta limit 1 % |
 | C5 | COBRAVMEC, local ideal ballooning | done, [results](stability-benchmarks.md#local-ballooning-limit) | O7 |
-| C6 | ThinCurr [67, R12], thin conductors without plasma | first 100 decay times of a plate, a cylinder and a torus, then a torus with one port and a wall in two parts. Response of a loop to a coil at 1 kHz | 1 % and second order in the triangle size |
+| C6 | ThinCurr [67, R12], thin conductors without plasma. [Done](stability-benchmarks.md#thin-conductors-against-thincurr) | first 100 decay times of a plate, a cylinder and a torus, then a torus with one port and a wall in two parts. Response of a loop to a coil at 1 kHz | 1 % and second order in the triangle size |
 | C7 | SPEC [R13], relaxed regions | L9 and the tokamak of P3 | OI4 |
 
 The rotating ellipse decides between two references. Below 5e-6 Ohm m JOREK and
