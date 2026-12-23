@@ -1,0 +1,7 @@
+&stability
+  equilibrium = 'out/wout_lhd_II_3.86.nc'
+  mass_density = 3.34e-7
+  problem = 'ballooning', chart = 'vmec'
+  surfaces = 0.1, 0.5, 0.9
+  wells = 10, nalpha = 16, nzeta0 = 1
+/
