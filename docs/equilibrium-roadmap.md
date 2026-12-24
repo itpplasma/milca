@@ -192,7 +192,9 @@ here. Fixed-boundary shape optimisation favours the Lagrangian map (the
 boundary is its parameter, for the flux map it changes the domain).
 Quasi-symmetry measures need Boozer angles on top of θ* in either map.
 Whether TIAGO's free-boundary derivatives are finite differences is
-unchecked.
+unchecked. The parameters, observables and remaining solvers follow the
+[derivative plan](differentiability.md#plan-for-magnetohydrodynamics), steps MD1
+to MD3.
 
 **D2. Exploratory: exact-force-balance solution families and Boozer/Hamada
 consistency**. Can
