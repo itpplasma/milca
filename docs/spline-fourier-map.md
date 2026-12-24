@@ -118,6 +118,19 @@ $$S=C-B^TA^{-1}B,\qquad S\,\delta l=-B^TA^{-1}(-g_X),\qquad \delta X=-A^{-1}(g_X
 
 $n_\mathrm{mode}$ extra band solves per factorisation.
 
+**States without stellarator symmetry.** A boundary with `rbs` or `zbc` adds a second set of the same $(m,n)$,
+
+$$\sigma^R_k=\sin(m_k\theta-n_kN\varphi),\qquad \sigma^{Z,\lambda}_k=\cos(m_k\theta-n_kN\varphi), \tag{18a}$$
+
+which are the waves of (3) after a quarter period, $\sin a=\mathrm{Re}(-ie^{ia})$ and $\cos a=\mathrm{Im}(ie^{ia})$, so the transforms, gradient and
+Hessian stay those of (3) with this factor per mode. The relabelling $\eta(\rho)$ then has $\lambda'=\lambda+\eta(\rho)$ in (16), which (1) does
+not see, since only $\lambda_\theta$ and $\lambda_\varphi$ enter. (17) does not remove it. The gauge is
+
+$$\int_0^{2\pi}\!\!\int_0^{2\pi}R\sin\theta\,d\theta\,d\varphi=0\quad\text{on every surface}, \tag{18b}$$
+
+one coefficient fixed at zero. The input boundary meets it after $\theta\to\theta-\operatorname{atan2}(R^s_{10},R^c_{10})$, VMEC's step for `LASYM`. The free
+boundary and the direct map need stellarator symmetry.
+
 **Curved valley.** The relabelling (16) composes the map with $\psi$, so it is nonlinear in the coefficients and its valley is curved there. The quadratic model holds only in a small region along the valley, and negative curvature does not limit the step: an exact trust-region step (Moré–Sorensen on the band Hessian) ends almost every step on the boundary. In the spline-$\lambda$ space Newton therefore needs tens to hundreds of steps.
 
 **Floor of the harmonic $\lambda$.** Its space lacks the radial freedom of $\lambda$, so its minimum lies above the spline-$\lambda$ one. The difference falls with radial resolution. `lambda_form = 'harmonic'` is the default, `'spline'` is GVEC's space.
@@ -799,6 +812,9 @@ eigenvalues of the dense $H_r$.
 - GVEC traces of a tokamak, a rotating ellipse and QA, step by step.
 - Gradient and Hessian (band, border, corner, boundary slot free) against
   Richardson differences, axis regularity, exact $\lambda$ elimination.
+- Moved origins of $\theta$ and $\varphi$ turn a stellarator-symmetric boundary into one
+  with all four kinds of coefficients and leave the equilibrium unchanged: points and field
+  agree to 5e-13, the energy to roundoff. A torus with `LASYM` agrees with VMEC2000 to the five printed digits of the energy.
 - A tokamak against PARVMEC and the exact volume $2\pi^2R_0ab$.
 - Public GVEC and simsopt decks against GVEC in $W$ and axis.
 - Free-boundary exterior field (F1): dipoles inside the plasma give zero

@@ -37,7 +37,7 @@ module milca_spline_fourier_map
     public :: sf_map_hessian, sf_map_eliminate_lambda, sf_map_solve, sf_map_point
     public :: sf_map_dof, sf_map_report_t, sf_map_axis_rows, sf_map_integrals
     public :: sf_map_fold_check, sf_map_barrier_points
-    public :: sf_map_centroid_axis, sf_map_solve_stationary, sf_map_inertia
+    public :: sf_map_wave, sf_map_centroid_axis, sf_map_solve_stationary, sf_map_inertia
     public :: sf_boundary_force_t, sf_gauge_basis
     public :: sf_map_mode_weights, sf_map_compose, sf_map_set_gauge, sf_gauge_retract
     public :: sf_gauge_quality, gauge_band
@@ -128,6 +128,13 @@ module milca_spline_fourier_map
         real(dp) :: mu0 = 1
         ! modes k: (m, n) with cos/sin(m theta - n nfp phi); (0, 0) first
         integer, allocatable :: m(:), n(:)
+        ! asymmetric: without stellarator symmetry the same (m, n) follow a
+        ! second time with odd(k) = 1. R is cos and Z, lambda are sin in the
+        ! modes with odd = 0, and R is sin and Z, lambda are cos in the others.
+        ! theta -> theta + eta(rho) then leaves the energy unchanged, so sin(theta)
+        ! in R is fixed to zero (sf_map_set_boundary moves the origin of theta)
+        logical :: asymmetric = .false.
+        integer, allocatable :: odd(:)
         ! radial quadrature: rho, weight (with the element Jacobian), element
         real(dp), allocatable :: rho(:), wrad(:)
         integer, allocatable :: elem(:)
@@ -330,13 +337,13 @@ contains
     end function
 
     subroutine sf_map_init(map, nfp, mpol, ntor, nelem, degree, ntheta, nphi, &
-                           ngauss, status, harmonic, annulus)
+                           ngauss, status, harmonic, annulus, asymmetric)
         !! Uniform elements in rho; ntheta, nphi <= 0 choose 4 mpol + 1 and
         !! 4 ntor + 1, ngauss <= 0 chooses degree + 3 points per element.
         type(sf_map_t), intent(out) :: map
         integer, intent(in) :: nfp, mpol, ntor, nelem, degree, ntheta, nphi, ngauss
         integer, intent(out) :: status
-        logical, intent(in), optional :: harmonic, annulus
+        logical, intent(in), optional :: harmonic, annulus, asymmetric
         type(bspline_workspace_t) :: ws
         type(fortnum_status_t) :: fstat
         real(dp), allocatable :: xg(:), wg(:), dv(:, :)
@@ -353,7 +360,10 @@ contains
         if (map%ntheta < 2*mpol + 1 .or. map%nphi < 2*ntor + 1) return
         map%ngauss = merge(ngauss, degree + 3, ngauss > 0)
         map%nmode = 1 + ntor + mpol*(2*ntor + 1)
-        allocate (map%m(map%nmode), map%n(map%nmode))
+        if (present(asymmetric)) map%asymmetric = asymmetric
+        if (map%asymmetric) map%nmode = 2*map%nmode
+        allocate (map%m(map%nmode), map%n(map%nmode), map%odd(map%nmode))
+        map%odd = 0
         k = 0
         do mm = 0, mpol
             do nn = merge(0, -ntor, mm == 0), ntor
@@ -361,6 +371,9 @@ contains
                 map%m(k) = mm; map%n(k) = nn
             end do
         end do
+        if (map%asymmetric) then
+            map%m(k + 1:) = map%m(:k); map%n(k + 1:) = map%n(:k); map%odd(k + 1:) = 1
+        end if
         allocate (map%breaks(0:nelem))
         map%breaks = [(real(e, dp)/nelem, e=0, nelem)]
         call bspline_init(ws, degree + 1, nelem + 1, fstat)
@@ -410,13 +423,21 @@ contains
         end do
         map%fixed(map%nbasis, :, SF_R:SF_Z) = .true.
         if (map%annulus) map%fixed(1, :, SF_R:SF_Z) = .true.
-        map%fixed(:, 1, SF_Z:SF_LAMBDA) = .true.
         if (present(harmonic)) map%harmonic = harmonic
         if (map%harmonic) then
             map%nband = 2
-            map%fixed(:, :, SF_LAMBDA) = .true.
-            map%fixed(1, 2:, SF_LAMBDA) = .false.
+            map%fixed(2:, :, SF_LAMBDA) = .true.
+            map%fixed(1, :, SF_LAMBDA) = .false.
         end if
+        ! the mode (0, 0): its sines vanish and a constant lambda has no effect
+        do k = 1, map%nmode
+            if (map%m(k) /= 0 .or. map%n(k) /= 0) cycle
+            map%fixed(:, k, merge(SF_Z, SF_R, map%odd(k) == 0)) = .true.
+            map%fixed(:, k, SF_LAMBDA) = .true.
+        end do
+        do k = 1, map%nmode
+            if (map%odd(k) == 1 .and. map%m(k) == 1 .and. map%n(k) == 0) map%fixed(:, k, SF_R) = .true.
+        end do
         allocate (map%rpow(0:mpol, map%nrad))
         do mm = 0, mpol
             map%rpow(mm, :) = map%rho**mm
@@ -557,7 +578,8 @@ contains
                 do q = 1, 5
                     c = 0
                     do kk = 1, map%nmode
-                        c(map%m(kk), map%n(kk)) = a(kk, urho(uvar(q)), ufield(uvar(q))) &
+                        c(map%m(kk), map%n(kk)) = c(map%m(kk), map%n(kk)) &
+                            + a(kk, urho(uvar(q)), ufield(uvar(q))) &
                             *factor(map, uvar(q), kk)
                     end do
                     tt = matmul(c, transpose(map%fold_eph))
@@ -755,49 +777,60 @@ contains
 
     subroutine sf_map_set_boundary(map, boundary, nb, status, inner)
         !! boundary(1:4, -nb:nb, 0:mb) = (rc, rs, zc, zs) of cos/sin(m theta -
-        !! n nfp phi); only the stellarator-symmetric rc and zs are admitted.
+        !! n nfp phi). rs and zc need an asymmetric map, which counts theta from
+        !! the angle where sin(theta) vanishes in R.
         !! inner sets the surface rho = 0 of an annulus.
         type(sf_map_t), intent(inout) :: map
         integer, intent(in) :: nb
         real(dp), intent(in) :: boundary(:, -nb:, 0:)
         integer, intent(out) :: status
         logical, intent(in), optional :: inner
-        integer :: k, mb, slot
+        real(dp) :: b(4, -nb:nb, 0:ubound(boundary, 3)), shift
+        integer :: k, mb, slot, m, n, r, z
         status = SF_BAD_INPUT
         mb = ubound(boundary, 3)
-        if (maxval(abs(boundary(2:3, :, :))) > 0) return
+        if (.not. map%asymmetric .and. maxval(abs(boundary(2:3, :, :))) > 0) return
         if (mb > map%mpol .or. nb > map%ntor) return
         slot = map%nbasis
         if (present(inner)) then
             if (inner .and. .not. map%annulus) return
             if (inner) slot = 1
         end if
+        b = boundary
+        if (map%asymmetric .and. mb > 0) then
+            shift = atan2(boundary(2, 0, 1), boundary(1, 0, 1))
+            do m = 1, mb
+                b(1:3:2, :, m) = cos(m*shift)*boundary(1:3:2, :, m) + sin(m*shift)*boundary(2:4:2, :, m)
+                b(2:4:2, :, m) = cos(m*shift)*boundary(2:4:2, :, m) - sin(m*shift)*boundary(1:3:2, :, m)
+            end do
+            b(2, 0, 1) = 0
+        end if
         map%y(slot, :, SF_R:SF_Z) = 0
         do k = 1, map%nmode
-            if (map%m(k) > mb .or. abs(map%n(k)) > nb) cycle
-            if (map%m(k) == 0) then
-                if (map%n(k) == 0) then
-                    map%y(slot, k, SF_R) = boundary(1, 0, 0)
-                else
-                    map%y(slot, k, SF_R) = boundary(1, map%n(k), 0) + boundary(1, -map%n(k), 0)
-                    map%y(slot, k, SF_Z) = boundary(4, map%n(k), 0) - boundary(4, -map%n(k), 0)
-                end if
-            else
-                map%y(slot, k, SF_R) = boundary(1, map%n(k), map%m(k))
-                map%y(slot, k, SF_Z) = boundary(4, map%n(k), map%m(k))
+            m = map%m(k); n = map%n(k)
+            if (m > mb .or. abs(n) > nb) cycle
+            r = 1 + map%odd(k); z = 4 - map%odd(k)
+            map%y(slot, k, SF_R) = b(r, n, m)
+            map%y(slot, k, SF_Z) = b(z, n, m)
+            if (m == 0 .and. n == 0) map%y(slot, k, merge(SF_Z, SF_R, map%odd(k) == 0)) = 0
+            ! m = 0 keeps n > 0: cos is even and sin is odd in n
+            if (m == 0 .and. n > 0) then
+                map%y(slot, k, SF_R) = map%y(slot, k, SF_R) + (1 - 2*map%odd(k))*b(r, -n, m)
+                map%y(slot, k, SF_Z) = map%y(slot, k, SF_Z) - (1 - 2*map%odd(k))*b(z, -n, m)
             end if
         end do
         status = SF_OK
     end subroutine
 
-    subroutine sf_map_initial(map, raxis, zaxis, status, edge_linear, straight)
+    subroutine sf_map_initial(map, raxis, zaxis, status, edge_linear, straight, raxis_sin, zaxis_cos)
         !! Initial map: m = 0 modes (1 - rho^2) axis + rho^2 boundary, m > 0
         !! modes rho^m boundary, interpolated at the Greville abscissae and made
         !! regular by the axis conditions; lambda = 0. edge_linear uses
         !! rho^m exp((m - 1)(1 - rho)) instead, ~ rho^m at the axis with slope 1
         !! at the edge, where rho^m pushes high-m shaping into a thin layer
         !! that folds for strongly shaped sections. raxis(0:ntor) and
-        !! zaxis(0:ntor) are the cos and sin coefficients of the axis. An
+        !! zaxis(0:ntor) are the cos and sin coefficients of the axis,
+        !! raxis_sin and zaxis_cos the others of an asymmetric map. An
         !! annulus interpolates linearly between its two surfaces, which the
         !! Greville interpolant represents exactly. The axis is not used.
         !! straight interpolates x_axis + rho (x_boundary - x_axis) in every
@@ -808,6 +841,7 @@ contains
         real(dp), intent(in) :: raxis(0:), zaxis(0:)
         integer, intent(out) :: status
         logical, intent(in), optional :: edge_linear, straight
+        real(dp), intent(in), optional :: raxis_sin(0:), zaxis_cos(0:)
         type(bspline_workspace_t) :: ws
         type(fortnum_status_t) :: fstat
         real(dp) :: colloc(map%nbasis, map%nbasis), rhs(map%nbasis, 2*map%nmode)
@@ -840,8 +874,13 @@ contains
         do k = 1, map%nmode
             boundary = map%y(map%nbasis, k, SF_R:SF_Z)
             axis = 0
-            if (map%m(k) == 0 .and. map%n(k) <= ubound(raxis, 1)) &
-                axis = [raxis(map%n(k)), zaxis(map%n(k))]
+            if (map%m(k) == 0 .and. map%n(k) <= ubound(raxis, 1)) then
+                if (map%odd(k) == 0) then
+                    axis = [raxis(map%n(k)), zaxis(map%n(k))]
+                else if (present(raxis_sin) .and. present(zaxis_cos)) then
+                    axis = [raxis_sin(map%n(k)), zaxis_cos(map%n(k))]
+                end if
+            end if
             do f = 1, 2
                 if (line) then
                     rhs(:, f + 2*(k - 1)) = (1 - greville)*axis(f) + greville*boundary(f)
@@ -865,16 +904,20 @@ contains
         do k = 1, map%nmode
             map%y(1:map%naxis(min(map%m(k), p + 1)), k, :) = 0
         end do
-        map%y(:, 1, SF_Z:SF_LAMBDA) = 0
+        do k = 1, map%nmode
+            if (map%m(k) == 0 .and. map%n(k) == 0) &
+                map%y(:, k, merge(SF_Z, SF_R, map%odd(k) == 0)) = 0
+        end do
         status = SF_OK
     end subroutine
 
-    subroutine sf_map_centroid_axis(map, raxis, zaxis)
+    subroutine sf_map_centroid_axis(map, raxis, zaxis, raxis_sin, zaxis_cos)
         !! Start axis: the area centroid of the boundary cross-section in
         !! 4 ntor + 1 planes of a period, as cos/sin(-n nfp phi) coefficients.
         !! The boundary's m = 0 curve can lie outside a strongly shaped section.
         type(sf_map_t), intent(in) :: map
         real(dp), intent(out) :: raxis(0:map%ntor), zaxis(0:map%ntor)
+        real(dp), intent(out), optional :: raxis_sin(0:map%ntor), zaxis_cos(0:map%ntor)
         integer, parameter :: nt = 512
         real(dp) :: rc(4*map%ntor + 1), zc(4*map%ntor + 1), r(nt), z(nt), phi, t, ph, cr, area
         integer :: j, i, k, np
@@ -886,8 +929,8 @@ contains
                 t = 2*pi*(i - 1)/nt
                 do k = 1, map%nmode
                     ph = map%m(k)*t - map%n(k)*map%nfp*phi
-                    r(i) = r(i) + map%y(map%nbasis, k, SF_R)*cos(ph)
-                    z(i) = z(i) + map%y(map%nbasis, k, SF_Z)*sin(ph)
+                    r(i) = r(i) + map%y(map%nbasis, k, SF_R)*sf_map_wave(map, k, SF_R, ph)
+                    z(i) = z(i) + map%y(map%nbasis, k, SF_Z)*sf_map_wave(map, k, SF_Z, ph)
                 end do
             end do
             area = 0; rc(j) = 0; zc(j) = 0
@@ -905,6 +948,15 @@ contains
                 phi = 2*pi*(j - 1)/(map%nfp*np)
                 raxis(k) = raxis(k) + rc(j)*cos(k*map%nfp*phi)*merge(1, 2, k == 0)/np
                 zaxis(k) = zaxis(k) - zc(j)*sin(k*map%nfp*phi)*2/np
+            end do
+        end do
+        if (.not. (present(raxis_sin) .and. present(zaxis_cos))) return
+        raxis_sin = 0; zaxis_cos = 0
+        do k = 0, map%ntor
+            do j = 1, np
+                phi = 2*pi*(j - 1)/(map%nfp*np)
+                raxis_sin(k) = raxis_sin(k) - rc(j)*sin(k*map%nfp*phi)*2/np
+                zaxis_cos(k) = zaxis_cos(k) + zc(j)*cos(k*map%nfp*phi)*merge(1, 2, k == 0)/np
             end do
         end do
     end subroutine
@@ -965,12 +1017,28 @@ contains
     end subroutine
 
     pure complex(dp) function factor(map, u, k) result(c)
-        !! (i m)^dtheta (-i n nfp)^dphi of local variable u and mode k.
+        !! (i m)^dtheta (-i n nfp)^dphi of local variable u and mode k. The
+        !! real part (R) or imaginary part (Z, lambda) of its product with
+        !! exp(i (m theta - n nfp phi)) is the variable, for an odd mode after a
+        !! quarter period: Re(-i e^(ia)) = sin a, Im(i e^(ia)) = cos a.
         type(sf_map_t), intent(in) :: map
         integer, intent(in) :: u, k
         c = (1, 0)
         if (utheta(u) == 1) c = c*cmplx(0, map%m(k), dp)
         if (uphi(u) == 1) c = c*cmplx(0, -map%n(k)*map%nfp, dp)
+        if (map%odd(k) == 1) c = c*cmplx(0, merge(-1, 1, ufield(u) == SF_R), dp)
+    end function
+
+    elemental real(dp) function sf_map_wave(map, k, field, angle) result(w)
+        !! cos or sin of angle = m theta - n nfp phi, the one of mode k in field.
+        type(sf_map_t), intent(in) :: map
+        integer, intent(in) :: k, field
+        real(dp), intent(in) :: angle
+        if ((map%odd(k) == 0) .eqv. (field == SF_R)) then
+            w = cos(angle)
+        else
+            w = sin(angle)
+        end if
     end function
 
     pure integer function sf_relaxed_status(status, report, tolerance, gradient_scale) result(final)
@@ -1017,7 +1085,7 @@ contains
         integer :: k
         c = 0
         do k = 1, map%nmode
-            c(map%m(k), map%n(k)) = coef(k)
+            c(map%m(k), map%n(k)) = c(map%m(k), map%n(k)) + coef(k)
         end do
         t = matmul(c, transpose(map%eph(:, -map%ntor:map%ntor)))
         grid = matmul(map%eth(:, 0:map%mpol), t)
@@ -1306,9 +1374,12 @@ contains
             !$omp end parallel do
         end if
         if (map%harmonic) then
-            corner(1, :) = 0; corner(:, 1) = 0; corner(1, 1) = 1
+            do k = 1, map%nmode
+                if (.not. map%fixed(1, k, SF_LAMBDA)) cycle
+                corner(k, :) = 0; corner(:, k) = 0; corner(k, k) = 1
+                if (.not. lambda_only) border(:, k) = 0
+            end do
             if (lambda_only) return
-            border(:, 1) = 0
         end if
         do f = merge(3, 1, lambda_only .and. .not. map%harmonic), &
                 merge(2, 3, map%harmonic)
@@ -1420,10 +1491,10 @@ contains
         real(dp) :: a(map%nmode, 0:1, 3), h(55), w, jac, g(10), weight, ar(map%nmode, 10)
         real(dp) :: gb(5), hb(15)
         real(dp) :: re, im
-        real(dp) :: pa(-2*map%ntor:2*map%ntor, -2*map%mpol:2*map%mpol)
-        real(dp) :: pb(-2*map%ntor:2*map%ntor, -2*map%mpol:2*map%mpol)
-        integer :: first(0:map%mpol), nlo, nhi
-        integer :: qu(10), nsel, np, mt, ntt, i, j, pu, puu, u, uu, p, k, kk, c, cc
+        real(dp) :: pa(-2*map%ntor:2*map%ntor, -2*map%mpol:2*map%mpol, 0:1, 0:1)
+        real(dp) :: pb(-2*map%ntor:2*map%ntor, -2*map%mpol:2*map%mpol, 0:1, 0:1)
+        integer :: first(0:map%mpol), nlo, nhi, o1, o2, odds, half
+        integer :: qu(10, 0:1), nsel, np, mt, ntt, i, j, pu, puu, u, uu, p, k, kk, c, cc
         integer :: o, mm, nn
         nsel = size(sel); np = nsel*(nsel + 1)/2
         mt = 2*map%mpol + 1; ntt = 4*map%ntor + 1
@@ -1479,7 +1550,8 @@ contains
         call dgemm('N', 'N', 2*ntt, 2*mt*np, map%nphi, 1.0_dp, tph, 2*ntt, x, map%nphi, &
             0.0_dp, y, 2*ntt)
         do u = 1, 10
-            qu(u) = utheta(u) + uphi(u) + merge(0, 3, ufield(u) == SF_R)
+            qu(u, 0) = utheta(u) + uphi(u) + merge(0, 3, ufield(u) == SF_R)
+            qu(u, 1) = qu(u, 0) + merge(3, 1, ufield(u) == SF_R)
             do k = 1, map%nmode
                 ar(k, u) = 0.5_dp*real(map%m(k), dp)**utheta(u) &
                     *real(-map%n(k)*map%nfp, dp)**uphi(u)
@@ -1492,6 +1564,7 @@ contains
         ! pair (u, u') is pair (u', u) at the conjugate H, so no block is
         ! transposed and every sum runs down contiguous columns
         gc = 0
+        odds = merge(1, 0, map%asymmetric); half = map%nmode/(1 + odds)
         do puu = 1, nsel
             do pu = 1, nsel
                 p = min(pu, puu) + max(pu, puu)*(max(pu, puu) - 1)/2
@@ -1501,19 +1574,26 @@ contains
                 do mm = -2*map%mpol, 2*map%mpol
                     do nn = -2*map%ntor, 2*map%ntor
                         call lookup(mm, nn, re, im)
-                        pa(nn, mm) = pick(modulo(qu(u) + qu(uu), 4), re, im)
-                        pb(nn, mm) = pick(modulo(qu(u) - qu(uu), 4), re, im)
+                        do o2 = 0, odds
+                            do o1 = 0, odds
+                                pa(nn, mm, o1, o2) = pick(modulo(qu(u, o1) + qu(uu, o2), 4), re, im)
+                                pb(nn, mm, o1, o2) = pick(modulo(qu(u, o1) - qu(uu, o2), 4), re, im)
+                            end do
+                        end do
                     end do
                 end do
                 ! modes come in blocks of one m with contiguous n
                 do kk = 1, map%nmode
-                    do mm = 0, map%mpol
-                        k = first(mm)
-                        nlo = map%n(k); nhi = map%ntor
-                        gc(k:k + nhi - nlo, kk, c, cc) = gc(k:k + nhi - nlo, kk, c, cc) &
-                            + 2*weight*ar(kk, uu)*ar(k:k + nhi - nlo, u) &
-                            *(pa(nlo + map%n(kk):nhi + map%n(kk), mm + map%m(kk)) &
-                            + pb(nlo - map%n(kk):nhi - map%n(kk), mm - map%m(kk)))
+                    o2 = map%odd(kk)
+                    do o1 = 0, odds
+                        do mm = 0, map%mpol
+                            k = first(mm) + o1*half
+                            nlo = map%n(k); nhi = map%ntor
+                            gc(k:k + nhi - nlo, kk, c, cc) = gc(k:k + nhi - nlo, kk, c, cc) &
+                                + 2*weight*ar(kk, uu)*ar(k:k + nhi - nlo, u) &
+                                *(pa(nlo + map%n(kk):nhi + map%n(kk), mm + map%m(kk), o1, o2) &
+                                + pb(nlo - map%n(kk):nhi - map%n(kk), mm - map%m(kk), o1, o2))
+                        end do
                     end do
                 end do
             end do
@@ -1883,7 +1963,7 @@ contains
                     call boundary%shift_parameter(dpar)
                 end if
                 call add_step(map, d)
-                if (map%harmonic) map%y(1, 2:, SF_LAMBDA) = map%y(1, 2:, SF_LAMBDA) + dl(2:nm)
+                if (map%harmonic) map%y(1, :, SF_LAMBDA) = map%y(1, :, SF_LAMBDA) + dl(:nm)
                 t0 = wall_seconds()
                 call sf_map_eliminate_lambda(map, local)
                 report%lambda_solves = report%lambda_solves + 1
@@ -2097,7 +2177,7 @@ contains
             h = 1.0e-6_dp/max(tiny(1.0_dp), maxval(abs(x)))
             map%y = y0
             call add_step(map, h*x)
-            if (map%harmonic) map%y(1, 2:, SF_LAMBDA) = map%y(1, 2:, SF_LAMBDA) + h*xl(2:nm)
+            if (map%harmonic) map%y(1, :, SF_LAMBDA) = map%y(1, :, SF_LAMBDA) + h*xl(:nm)
             call sf_map_eliminate_lambda(map, st)
             call boundary%constraint(map, cs, st)
             slope = (cs - cnow)/h
@@ -2859,7 +2939,7 @@ contains
         do k = 1, map%nmode
             w = sum(dv(0, :)*c(:, k, SF_LAMBDA))
             if (map%harmonic) w = rho**map%m(k)*map%y(1, k, SF_LAMBDA)
-            x(3) = x(3) + w*sin(map%m(k)*theta - map%n(k)*map%nfp*phi)
+            x(3) = x(3) + w*sf_map_wave(map, k, SF_LAMBDA, map%m(k)*theta - map%n(k)*map%nfp*phi)
         end do
         if (.not. rho > 0) then
             ! the axis: no field-line angle, the field needs a limit
@@ -2884,14 +2964,15 @@ contains
         !! Volume, toroidal mean of the cross-section area, int B^2/2 dV,
         !! int mu0 p dV (mu0 = 1 units) by the energy quadrature, and the
         !! enclosed toroidal current (1/mu0_SI) oint B . e_theta dtheta at
-        !! rho = 1, phi = 0 on 8 ntheta points.
+        !! rho = 1 as its mean over the planes, which a prescribed current holds
+        !! and which does not see the force error of a single plane.
         type(sf_map_t), intent(in) :: map
         real(dp), intent(out) :: volume, area, magnetic, kinetic, current
         integer, intent(out) :: status
         real(dp) :: a(map%nmode, 0:1, 3), v(map%ntheta, map%nphi, 10)
         real(dp) :: w(map%ntheta, map%nphi), jac(map%ntheta, map%nphi), weight
-        real(dp) :: x(3), b(3), j1, u(10), t
-        integer :: r, i, local
+        real(dp) :: x(3), b(3), j1, u(10)
+        integer :: r, i, j, local
         volume = 0; area = 0; magnetic = 0; kinetic = 0; current = 0
         status = SF_OK
         do r = 1, map%nrad
@@ -2907,11 +2988,12 @@ contains
             magnetic = magnetic + weight*sum(w + map%pres(r)*jac)
             area = area + map%wrad(r)*2*pi/(map%ntheta*map%nphi)*sum(jac/v(:, :, 1))
         end do
-        do i = 1, 8*map%ntheta
-            t = 2*pi*(i - 0.5_dp)/(8*map%ntheta)
-            call sf_map_point(map, 1.0_dp, t, 0.0_dp, x, b, j1, local, u)
-            if (local /= SF_OK) status = local
-            current = current + (b(1)*u(3) + b(3)*u(7))*2*pi/(8*map%ntheta)
+        do j = 1, map%nphi
+            do i = 1, map%ntheta
+                call sf_map_point(map, 1.0_dp, map%theta(i), map%phi(j), x, b, j1, local, u)
+                if (local /= SF_OK) status = local
+                current = current + (b(1)*u(3) + b(3)*u(7))*2*pi/(map%ntheta*map%nphi)
+            end do
         end do
         current = current/mu0_si
     end subroutine

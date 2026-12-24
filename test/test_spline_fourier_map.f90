@@ -145,7 +145,7 @@ program test_spline_fourier_map
         SF_LAMBDA, sf_map_fold_check, sf_map_solve_stationary, sf_map_compose, sf_map_set_gauge, &
         sf_gauge_basis, &
         sf_gauge_retract, sf_gauge_quality, sf_map_barrier_points, sf_map_enclosed_current, &
-        sf_map_border_width
+        sf_map_border_width, sf_map_centroid_axis
     use milca_ideal_seed_3d, only: toroidal_profile_t
     use sf_map_test_force, only: spring_t
     use milca_spline_fourier_trust, only: sf_trust_solve, sf_trust_problem_t, sf_trust_init, &
@@ -173,6 +173,18 @@ program test_spline_fourier_map
         call check_newton(wsolved(pass))
         if (pass == 2) call check_stationary(wsolved(pass))
     end do
+    do pass = 1, 2
+        call setup(pass == 2, asymmetric=.true.)
+        print '(a)', merge('without symmetry, harmonic lambda', &
+            'without symmetry, spline lambda  ', pass == 2)
+        call perturb()
+        call check_axis()
+        call check_gradient()
+        call check_hessian(.false.)
+        call check_hessian(.true.)
+        call check_elimination()
+    end do
+    call check_shifted()
     ! The two discrete spaces differ by the lambda radial freedom, which
     ! the continuum energy does not see; the difference is truncation.
     call verdict('W(spline lambda) - W(harmonic lambda), relative', &
@@ -911,15 +923,17 @@ contains
         if (.not. value <= tolerance) failures = failures + 1
     end subroutine
 
-    subroutine setup(harmonic, ntheta)
+    subroutine setup(harmonic, ntheta, asymmetric)
         logical, intent(in) :: harmonic
         integer, intent(in), optional :: ntheta
+        logical, intent(in), optional :: asymmetric
         type(toroidal_profile_t) :: profile
         real(dp) :: bnd(4, -1:1, 0:1)
         integer :: nth
         nth = 0
         if (present(ntheta)) nth = ntheta
-        call sf_map_init(map, 3, 3, 2, 4, 3, nth, 0, 0, status, harmonic=harmonic)
+        call sf_map_init(map, 3, 3, 2, 4, 3, nth, 0, 0, status, harmonic=harmonic, &
+            asymmetric=asymmetric)
         if (status /= SF_OK) error stop 'init'
         profile%iota = [0.4_dp, 0.05_dp]
         profile%pressure = [1e-3_dp, -2e-3_dp, 1e-3_dp]
@@ -937,7 +951,8 @@ contains
             do k = 1, map%nmode
                 do slot = 1, map%nbasis
                     if (.not. map%fixed(slot, k, f)) map%y(slot, k, f) = map%y(slot, k, f) &
-                        + merge(0.001_dp, 0.01_dp, slot == map%nbasis)*sin(1.0_dp*slot + 2.0_dp*k &
+                        + merge(0.3_dp, 1.0_dp, map%asymmetric) &
+                        *merge(0.001_dp, 0.01_dp, slot == map%nbasis)*sin(1.0_dp*slot + 2.0_dp*k &
                         + 3.0_dp*f)
                 end do
             end do
@@ -1028,7 +1043,7 @@ contains
             call sf_map_hessian(mp, ab, lambda_only, border, corner)
             if (lambda_only) then
                 hy(1, :, SF_LAMBDA) = matmul(corner, d(1, :, SF_LAMBDA))
-                hy(1, 1, SF_LAMBDA) = 0
+                where (mp%fixed(1, :, SF_LAMBDA)) hy(1, :, SF_LAMBDA) = 0
                 return
             end if
         else
@@ -1058,7 +1073,7 @@ contains
         end do
         if (mp%harmonic) then
             hy(1, :, SF_LAMBDA) = matmul(transpose(border), x) + matmul(corner, d(1, :, SF_LAMBDA))
-            hy(1, 1, SF_LAMBDA) = 0
+            where (mp%fixed(1, :, SF_LAMBDA)) hy(1, :, SF_LAMBDA) = 0
         end if
     end function
 
@@ -1100,6 +1115,48 @@ contains
         print '(a,i0,a,es24.15,a,es10.2)', '  Newton steps ', report%iterations, ', W ', w, &
             ', |g|/|g0| ', report%gradient/report%initial_gradient
         call verdict('Newton status (0: converged)', real(status, dp), 0.0_dp)
+    end subroutine
+
+    subroutine check_shifted()
+        ! With the origins of theta and phi moved, the stellarator-symmetric
+        ! boundary has all four kinds of coefficients and the same equilibrium,
+        ! at the shifted phi. The map finds its origin of theta itself. The angular
+        ! grid moves against the plasma, which changes the solution by the
+        ! quadrature error.
+        real(dp), parameter :: a = 0.7_dp, b = 0.3_dp
+        real(dp) :: bnd(4, -1:1, 0:1), x(3), y(3), field(3), other(3), jac, wsym, worst, d
+        real(dp) :: raxis(0:2), zaxis(0:2), raxis_sin(0:2), zaxis_cos(0:2)
+        type(sf_map_report_t) :: report
+        type(sf_map_t) :: symmetric
+        integer :: i, m, n
+        call setup(.true., ntheta=25)
+        call sf_map_solve(map, 1e-10_dp, 100, report, status)
+        if (status /= SF_OK) error stop 'symmetric reference'
+        symmetric = map; wsym = report%energy
+        call setup(.true., ntheta=25, asymmetric=.true.)
+        bnd = 0
+        bnd(1, 0, 0) = 5; bnd(1, 0, 1) = 1; bnd(4, 0, 1) = 1
+        bnd(1, -1, 1) = 0.3_dp; bnd(4, -1, 1) = -0.3_dp
+        do m = 0, 1
+            do n = -1, 1
+                d = m*a - n*map%nfp*b
+                bnd(2, n, m) = -bnd(1, n, m)*sin(d); bnd(1, n, m) = bnd(1, n, m)*cos(d)
+                bnd(3, n, m) = bnd(4, n, m)*sin(d); bnd(4, n, m) = bnd(4, n, m)*cos(d)
+            end do
+        end do
+        call sf_map_set_boundary(map, bnd, 1, status)
+        call sf_map_centroid_axis(map, raxis, zaxis, raxis_sin, zaxis_cos)
+        call sf_map_initial(map, raxis, zaxis, status, raxis_sin=raxis_sin, zaxis_cos=zaxis_cos)
+        call sf_map_solve(map, 1e-10_dp, 100, report, status)
+        call verdict('shifted origins: Newton status', real(status, dp), 0.0_dp)
+        worst = 0
+        do i = 1, 20
+            call sf_map_point(map, i/20.0_dp, 2.4_dp*i, 0.7_dp*i, x, field, jac, status)
+            call sf_map_point(symmetric, i/20.0_dp, 2.4_dp*i, 0.7_dp*i + b, y, other, jac, status)
+            worst = max(worst, maxval(abs(x(1:2) - y(1:2))), maxval(abs(field - other)))
+        end do
+        call verdict('shifted origins: energy, relative', abs(report%energy - wsym)/abs(wsym), 1e-12_dp)
+        call verdict('shifted origins: points and field', worst, 1e-9_dp)
     end subroutine
 
     subroutine check_stationary(wmin)

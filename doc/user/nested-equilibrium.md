@@ -14,7 +14,7 @@ $$
 for a given plasma boundary, total toroidal flux \(\Phi_\mathrm{edge}\),
 pressure \(p(s)\) and either the rotational transform \(\iota(s)\) or the
 enclosed toroidal current \(I(s)\). Two discretisations of the map are
-available. Boundaries without stellarator symmetry need `triangle`.
+available. A free boundary without stellarator symmetry and `chart = 'deck'` need `triangle`.
 
 | Mode | `discretisation` | Section | Toroidal | Boundary | Prescribed |
 |---|---|---|---|---|---|
@@ -82,7 +82,7 @@ tokamak and a prescribed current, are in
 | `stationary` | solve for a stationary point at fixed boundary and prescribed rotational transform | false |
 | `parallel_damping` | Newton damping of the map's slides along B relative to the Hessian diagonal (fixed boundary; 0 switches it off) | 1e-2 |
 | `chart` | `cylindrical`: the map in (R, Z, phi); `deck`: the curve chart along the boundary's m = 0 curve ([chart](#chart)) | `cylindrical` |
-| `discretisation` | `triangle`: triangle-Fourier mode, the map on a disc mesh, for boundaries without stellarator symmetry; `spline_fourier`: spline-Fourier mode, radial B-splines times Fourier modes ([spline-fourier-map](https://github.com/itpplasma/milca/blob/main/docs/spline-fourier-map.md)), cylindrical chart only. At a fixed boundary the prescribed current holds at every radial point | `spline_fourier` |
+| `discretisation` | `triangle`: triangle-Fourier mode, the map on a disc mesh, for a free boundary without stellarator symmetry and `chart = 'deck'`; `spline_fourier`: spline-Fourier mode, radial B-splines times Fourier modes ([spline-fourier-map](https://github.com/itpplasma/milca/blob/main/docs/spline-fourier-map.md)), cylindrical chart only. At a fixed boundary the prescribed current holds at every radial point | `spline_fourier` |
 | `wout_file` | `spline_fourier` with `direction = 'inverse'`: also write the equilibrium as VMEC `wout` file on 401 surfaces, for example for [`mhd_stability`](mhd/stability.html) | none |
 | `lambda_form` | `spline_fourier`: `harmonic` (rho^m per mode, no relabelling freedom) or `spline` (GVEC's space) | `harmonic` |
 | `raxis_cc(n)`, `zaxis_cs(n)` | `spline_fourier`: start axis R = sum raxis_cc cos(-n nfp phi), Z = sum zaxis_cs sin(-n nfp phi) as in VMEC; all zero takes the area centroid of the boundary section, which can fold the start of a strongly shaped boundary | 0 |

@@ -23,8 +23,9 @@ contains
         type(sf_surfaces_t) :: surfaces
         real(dp), dimension(ns) :: s, iotas, pres, bvco, buco
         real(dp) :: unused, x(3), b(3), jac, v(10)
-        integer :: j, k, l, point_status, file, dims(2), ids(17)
+        integer :: j, k, l, point_status, file, nmode, dims(2), ids(20)
         s = [((j - 1.0_dp)/(ns - 1), j=1, ns)]
+        nmode = count(map%odd == 0)
         iotas = 0; pres = 0; bvco = 0; buco = 0
         call sf_to_surfaces(map, ns, surfaces)
         do j = 2, ns
@@ -46,7 +47,7 @@ contains
         bvco = bvco/(map%nphi*map%ntheta); buco = buco/(map%nphi*map%ntheta)
         status = nf90_create(path, NF90_CLOBBER, file)
         if (status /= NF90_NOERR) return
-        call check(nf90_def_dim(file, 'mn_mode', map%nmode, dims(1)))
+        call check(nf90_def_dim(file, 'mn_mode', nmode, dims(1)))
         call check(nf90_def_dim(file, 'radius', ns, dims(2)))
         call define(1, 'ns', NF90_INT, [integer ::])
         call define(2, 'nfp', NF90_INT, [integer ::])
@@ -65,14 +66,19 @@ contains
         call define(15, 'rmnc', NF90_DOUBLE, dims)
         call define(16, 'zmns', NF90_DOUBLE, dims)
         call define(17, 'lmns', NF90_DOUBLE, dims)
+        if (map%asymmetric) then
+            call define(18, 'rmns', NF90_DOUBLE, dims)
+            call define(19, 'zmnc', NF90_DOUBLE, dims)
+            call define(20, 'lmnc', NF90_DOUBLE, dims)
+        end if
         call check(nf90_enddef(file))
         call check(nf90_put_var(file, ids(1), ns))
         call check(nf90_put_var(file, ids(2), map%nfp))
-        call check(nf90_put_var(file, ids(3), map%nmode))
-        call check(nf90_put_var(file, ids(4), 0))
+        call check(nf90_put_var(file, ids(3), nmode))
+        call check(nf90_put_var(file, ids(4), merge(1, 0, map%asymmetric)))
         call check(nf90_put_var(file, ids(5), -1))
-        call check(nf90_put_var(file, ids(6), real(map%m, dp)))
-        call check(nf90_put_var(file, ids(7), real(map%n*map%nfp, dp)))
+        call check(nf90_put_var(file, ids(6), real(map%m(:nmode), dp)))
+        call check(nf90_put_var(file, ids(7), real(map%n(:nmode)*map%nfp, dp)))
         call check(nf90_put_var(file, ids(8), map%phiedge*s))
         call check(nf90_put_var(file, ids(9), surfaces%iota))
         call check(nf90_put_var(file, ids(10), iotas))
@@ -80,9 +86,14 @@ contains
         call check(nf90_put_var(file, ids(12), pres/mu0))
         call check(nf90_put_var(file, ids(13), bvco))
         call check(nf90_put_var(file, ids(14), buco))
-        call check(nf90_put_var(file, ids(15), surfaces%c(:, :, SF_R)))
-        call check(nf90_put_var(file, ids(16), surfaces%c(:, :, SF_Z)))
-        call check(nf90_put_var(file, ids(17), surfaces%c(:, :, SF_LAMBDA)))
+        call check(nf90_put_var(file, ids(15), surfaces%c(:nmode, :, SF_R)))
+        call check(nf90_put_var(file, ids(16), surfaces%c(:nmode, :, SF_Z)))
+        call check(nf90_put_var(file, ids(17), surfaces%c(:nmode, :, SF_LAMBDA)))
+        if (map%asymmetric) then
+            call check(nf90_put_var(file, ids(18), surfaces%c(nmode + 1:, :, SF_R)))
+            call check(nf90_put_var(file, ids(19), surfaces%c(nmode + 1:, :, SF_Z)))
+            call check(nf90_put_var(file, ids(20), surfaces%c(nmode + 1:, :, SF_LAMBDA)))
+        end if
         call check(nf90_close(file))
     contains
         subroutine check(code)
