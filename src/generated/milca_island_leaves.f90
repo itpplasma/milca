@@ -1375,6 +1375,912 @@ end subroutine segment_field_hessian_outer
 ! Generator revision: 6c63449d18f6cef64a754c8acfc10412f093347c
 ! Regenerate with: gen_islands from pinned FortSym build
 
+pure elemental subroutine segment_pullback(x, y, z, lx, ly, lz, ax, ay, az, mxx, mxy, mxz, myx, myy, &
+        myz, mzx, mzy, mzz, g_x, g_y, g_z, g_lx, g_ly, g_lz)
+    use, intrinsic :: iso_fortran_env, only: dp => real64
+    implicit none
+    real(dp), intent(in) :: x, y, z, lx, ly, lz, ax, ay, az, mxx, mxy, mxz, myx, myy, myz, mzx, mzy, &
+        mzz
+    real(dp), intent(out) :: g_x, g_y, g_z, g_lx, g_ly, g_lz
+    real(dp) :: lx_y_m_ly_x, lz_x_m_lx_z, ly_z_m_lz_y, inv_total, total, x_sq, y_sq, z_sq, &
+        inv_norm_x_y_z, lx_x, ly_y, lz_z, lx_x_p_ly_y_p_lz_z, prod, x_m_lx, x_m_lx_sq, y_m_ly, y_m_ly_sq, &
+        z_m_lz, z_m_lz_sq, inv_sqrt_total, total_2, neg_prod, prod_m_prod, neg_inv_sqrt_total, total_3, &
+        inv_norm_x_y_z_cube, inv_sqrt_total_cube, lx_total_3_m_prod_p_prod, lx_prod_m_prod, &
+        inv_norm_x_y_z_pow5, g_x_prod, g_x_prod_2, neg_prod_2, inv_sqrt_total_pow5, g_x_neg_prod, &
+        g_x_neg_prod_2, prod_2, inv_total_sq, total_sq, ly_sq, lz_sq, norm_sq_ly_lz, total_4, &
+        ly_total_3_m_prod_p_prod, total_5, total_6, prod_3, neg_prod_3, prod_4, total_7, prod_5, neg_prod_4, &
+        lz_total_3_m_prod_p_prod, neg_prod_5, neg_prod_6, prod_6, prod_7, prod_8, g_x_total, g_x_total_2, &
+        total_8, prod_9, prod_10, neg_prod_7, neg_prod_8, prod_11, prod_12, neg_prod_9, neg_prod_10, &
+        total_9, prod_13, prod_14, neg_prod_11, prod_15, neg_prod_12, neg_prod_13, total_4_sq, lx_sq, &
+        norm_sq_lx_lz, ly_prod_m_prod, g_y_prod, g_y_prod_2, g_y_neg_prod, g_y_neg_prod_2, g_y_total, &
+        prod_m_prod_2, total_10, total_11, total_12, total_13, g_z_total, total_7_sq, norm_sq_lx_ly, &
+        lz_prod_m_prod, g_z_prod, g_z_prod_2, g_z_neg_prod, g_z_neg_prod_2, g_z_total_2, g_lx_total, &
+        x_m_two_lx, g_lx_total_2, g_lx_prod, g_lx_prod_2, g_lx_prod_3, ly_y_p_lz_z, prod_16, &
+        prod_p_prod_p_prod_16, g_lx_neg_prod, four_lx_y_m_two_ly_x, prod_17, prod_18, prod_19, g_lx_total_3, &
+        two_lx_z_m_lz_x_m_lx_z, g_lx_total_4, g_lx_total_5, neg_prod_m_prod, g_ly_total, y_m_two_ly, &
+        g_ly_total_2, two_ly_x_m_lx_y_m_ly_x, g_ly_total_3, lx_x_p_lz_z, g_ly_prod, g_ly_prod_2, &
+        g_ly_prod_3, prod_p_prod_p_prod_16_2, g_ly_neg_prod, g_ly_total_4, four_ly_z_m_two_lz_y, &
+        neg_prod_14, prod_m_prod_14_p_prod, g_lz_total, z_m_two_lz, g_lz_total_2, four_lz_x_m_two_lx_z, &
+        prod_m_prod_p_prod, two_lz_y_m_ly_z_m_lz_y, prod_m_prod_14_p_prod_2, lx_x_p_ly_y, g_lz_prod, &
+        g_lz_prod_2, g_lz_prod_3, prod_p_prod_p_prod_16_3, g_lz_neg_prod, g_lz_total_3
+
+    lx_y_m_ly_x = lx*y - ly*x
+    lz_x_m_lx_z = -lx*z + lz*x
+    ly_z_m_lz_y = ly*z - lz*y
+    inv_total = 1.0_dp/(lx_y_m_ly_x**2 + lz_x_m_lx_z**2 + ly_z_m_lz_y**2)
+    total = -ly*lx_y_m_ly_x*2 + lz*lz_x_m_lx_z*2
+    x_sq = x**2
+    y_sq = y**2
+    z_sq = z**2
+    inv_norm_x_y_z = 1.0_dp/sqrt(x_sq + y_sq + z_sq)
+    lx_x = lx*x
+    ly_y = ly*y
+    lz_z = lz*z
+    lx_x_p_ly_y_p_lz_z = lx_x + ly_y + lz_z
+    prod = inv_norm_x_y_z*lx_x_p_ly_y_p_lz_z
+    x_m_lx = x - lx
+    x_m_lx_sq = x_m_lx**2
+    y_m_ly = y - ly
+    y_m_ly_sq = y_m_ly**2
+    z_m_lz = z - lz
+    z_m_lz_sq = z_m_lz**2
+    inv_sqrt_total = 1.0_dp/sqrt(x_m_lx_sq + y_m_ly_sq + z_m_lz_sq)
+    total_2 = lx*x_m_lx + ly*y_m_ly + lz*z_m_lz
+    neg_prod = -inv_sqrt_total*total_2
+    prod_m_prod = prod - inv_sqrt_total*total_2
+    neg_inv_sqrt_total = -inv_sqrt_total
+    total_3 = inv_norm_x_y_z - inv_sqrt_total
+    inv_norm_x_y_z_cube = inv_norm_x_y_z**3
+    inv_sqrt_total_cube = inv_sqrt_total**3
+    lx_total_3_m_prod_p_prod = lx*total_3 - x*inv_norm_x_y_z_cube*lx_x_p_ly_y_p_lz_z + &
+        inv_sqrt_total_cube*x_m_lx*total_2
+    lx_prod_m_prod = lx*(-x*inv_norm_x_y_z_cube*2 + inv_sqrt_total_cube*x_m_lx*2)
+    inv_norm_x_y_z_pow5 = inv_norm_x_y_z**5
+    g_x_prod = x_sq*inv_norm_x_y_z_pow5*lx_x_p_ly_y_p_lz_z
+    g_x_prod_2 = x_sq*inv_norm_x_y_z_pow5*lx_x_p_ly_y_p_lz_z*2
+    neg_prod_2 = -inv_norm_x_y_z_cube*lx_x_p_ly_y_p_lz_z
+    inv_sqrt_total_pow5 = inv_sqrt_total**5
+    g_x_neg_prod = -inv_sqrt_total_pow5*x_m_lx_sq*total_2*2
+    g_x_neg_prod_2 = -inv_sqrt_total_pow5*x_m_lx_sq*total_2
+    prod_2 = inv_sqrt_total_cube*total_2
+    inv_total_sq = inv_total**2
+    total_sq = total**2
+    ly_sq = ly**2
+    lz_sq = lz**2
+    norm_sq_ly_lz = ly_sq + lz_sq
+    total_4 = lx*lx_y_m_ly_x*2 - lz*ly_z_m_lz_y*2
+    ly_total_3_m_prod_p_prod = ly*total_3 - y*inv_norm_x_y_z_cube*lx_x_p_ly_y_p_lz_z + &
+        inv_sqrt_total_cube*y_m_ly*total_2
+    total_5 = lx*(-y*inv_norm_x_y_z_cube + inv_sqrt_total_cube*y_m_ly) - ly*x*inv_norm_x_y_z_cube + &
+        ly*inv_sqrt_total_cube*x_m_lx + x*y*inv_norm_x_y_z_pow5*lx_x_p_ly_y_p_lz_z + x*y* &
+        inv_norm_x_y_z_pow5*lx_x_p_ly_y_p_lz_z*2 - inv_sqrt_total_pow5*x_m_lx*y_m_ly*total_2*2 - &
+        inv_sqrt_total_pow5*x_m_lx*y_m_ly*total_2
+    total_6 = lx*ly*inv_total*ly_z_m_lz_y*prod_m_prod*2 + lz*inv_total*total*prod_m_prod - lz* &
+        lx_total_3_m_prod_p_prod + inv_total_sq*total_4*ly_z_m_lz_y*total*prod_m_prod*2 - inv_total* &
+        lx_total_3_m_prod_p_prod*total_4*ly_z_m_lz_y - inv_total*ly_z_m_lz_y*ly_total_3_m_prod_p_prod* &
+        total + total_5*ly_z_m_lz_y
+    prod_3 = lx*lz*inv_total*ly_z_m_lz_y*prod_m_prod*2
+    neg_prod_3 = -ly*inv_total*total*prod_m_prod
+    prod_4 = ly*lx_total_3_m_prod_p_prod
+    total_7 = -lx*lz_x_m_lx_z*2 + ly*ly_z_m_lz_y*2
+    prod_5 = inv_total_sq*total_7*ly_z_m_lz_y*total*prod_m_prod*2
+    neg_prod_4 = -inv_total*lx_total_3_m_prod_p_prod*total_7*ly_z_m_lz_y
+    lz_total_3_m_prod_p_prod = lz*total_3 - z*inv_norm_x_y_z_cube*lx_x_p_ly_y_p_lz_z + &
+        inv_sqrt_total_cube*z_m_lz*total_2
+    neg_prod_5 = -inv_total*ly_z_m_lz_y*total*lz_total_3_m_prod_p_prod
+    neg_prod_6 = -lz*x*inv_norm_x_y_z_cube
+    prod_6 = lz*inv_sqrt_total_cube*x_m_lx
+    prod_7 = x*z*inv_norm_x_y_z_pow5*lx_x_p_ly_y_p_lz_z
+    prod_8 = x*z*inv_norm_x_y_z_pow5*lx_x_p_ly_y_p_lz_z*2
+    g_x_total = -lx*z*inv_norm_x_y_z_cube - lz*x*inv_norm_x_y_z_cube + prod_6 + prod_7 + prod_8 + &
+        z_m_lz*(lx*inv_sqrt_total_cube - inv_sqrt_total_pow5*x_m_lx*total_2*2 - inv_sqrt_total_pow5*x_m_lx* &
+        total_2)
+    g_x_total_2 = lx_prod_m_prod + g_x_prod + g_x_prod_2 - inv_norm_x_y_z_cube*lx_x_p_ly_y_p_lz_z - &
+        inv_sqrt_total_pow5*x_m_lx_sq*total_2*2 - inv_sqrt_total_pow5*x_m_lx_sq*total_2 + prod_2
+    total_8 = lx*ly*inv_total*lz_x_m_lx_z*prod_m_prod*2 - lz*inv_total*total_4*prod_m_prod + lz* &
+        ly_total_3_m_prod_p_prod + inv_total_sq*lz_x_m_lx_z*total_4*total*prod_m_prod*2 - inv_total* &
+        lz_x_m_lx_z*lx_total_3_m_prod_p_prod*total_4 - inv_total*lz_x_m_lx_z*ly_total_3_m_prod_p_prod* &
+        total + lz_x_m_lx_z*total_5
+    prod_9 = lx*lz*inv_total*lz_x_m_lx_z*prod_m_prod*2
+    prod_10 = lx*inv_total*total*prod_m_prod
+    neg_prod_7 = -lx*lx_total_3_m_prod_p_prod
+    neg_prod_8 = -lz*inv_total*total_7*prod_m_prod
+    prod_11 = lz*lz_total_3_m_prod_p_prod
+    prod_12 = inv_total_sq*lz_x_m_lx_z*total_7*total*prod_m_prod*2
+    neg_prod_9 = -inv_total*lz_x_m_lx_z*lx_total_3_m_prod_p_prod*total_7
+    neg_prod_10 = -inv_total*lz_x_m_lx_z*total*lz_total_3_m_prod_p_prod
+    total_9 = lx*ly*inv_total*lx_y_m_ly_x*prod_m_prod*2 - lx*inv_total*total*prod_m_prod + lx* &
+        lx_total_3_m_prod_p_prod + ly*inv_total*total_4*prod_m_prod - ly*ly_total_3_m_prod_p_prod + &
+        inv_total_sq*lx_y_m_ly_x*total_4*total*prod_m_prod*2 - inv_total*lx_y_m_ly_x* &
+        lx_total_3_m_prod_p_prod*total_4 - inv_total*lx_y_m_ly_x*ly_total_3_m_prod_p_prod*total + &
+        lx_y_m_ly_x*total_5
+    prod_13 = lx*lz*inv_total*lx_y_m_ly_x*prod_m_prod*2
+    prod_14 = ly*inv_total*total_7*prod_m_prod
+    neg_prod_11 = -ly*lz_total_3_m_prod_p_prod
+    prod_15 = inv_total_sq*lx_y_m_ly_x*total_7*total*prod_m_prod*2
+    neg_prod_12 = -inv_total*lx_y_m_ly_x*lx_total_3_m_prod_p_prod*total_7
+    neg_prod_13 = -inv_total*lx_y_m_ly_x*total*lz_total_3_m_prod_p_prod
+    total_4_sq = total_4**2
+    lx_sq = lx**2
+    norm_sq_lx_lz = lx_sq + lz_sq
+    ly_prod_m_prod = ly*(-y*inv_norm_x_y_z_cube*2 + inv_sqrt_total_cube*y_m_ly*2)
+    g_y_prod = y_sq*inv_norm_x_y_z_pow5*lx_x_p_ly_y_p_lz_z
+    g_y_prod_2 = y_sq*inv_norm_x_y_z_pow5*lx_x_p_ly_y_p_lz_z*2
+    g_y_neg_prod = -inv_sqrt_total_pow5*y_m_ly_sq*total_2*2
+    g_y_neg_prod_2 = -inv_sqrt_total_pow5*y_m_ly_sq*total_2
+    g_y_total = ly_prod_m_prod + g_y_prod + g_y_prod_2 - inv_norm_x_y_z_cube*lx_x_p_ly_y_p_lz_z - &
+        inv_sqrt_total_pow5*y_m_ly_sq*total_2*2 - inv_sqrt_total_pow5*y_m_ly_sq*total_2 + prod_2
+    prod_m_prod_2 = -z*inv_norm_x_y_z_cube + inv_sqrt_total_cube*z_m_lz
+    total_10 = ly*prod_m_prod_2 - lz*y*inv_norm_x_y_z_cube + lz*inv_sqrt_total_cube*y_m_ly + y*z* &
+        inv_norm_x_y_z_pow5*lx_x_p_ly_y_p_lz_z + y*z*inv_norm_x_y_z_pow5*lx_x_p_ly_y_p_lz_z*2 - &
+        inv_sqrt_total_pow5*y_m_ly*z_m_lz*total_2*2 - inv_sqrt_total_pow5*y_m_ly*z_m_lz*total_2
+    total_11 = ly*lz*inv_total*ly_z_m_lz_y*prod_m_prod*2 - ly*inv_total*total_4*prod_m_prod + ly* &
+        ly_total_3_m_prod_p_prod + lz*inv_total*total_7*prod_m_prod - lz*lz_total_3_m_prod_p_prod + &
+        inv_total_sq*total_4*total_7*ly_z_m_lz_y*prod_m_prod*2 - inv_total*total_4*ly_z_m_lz_y* &
+        lz_total_3_m_prod_p_prod - inv_total*total_7*ly_z_m_lz_y*ly_total_3_m_prod_p_prod + ly_z_m_lz_y* &
+        total_10
+    total_12 = lx*inv_total*total_4*prod_m_prod - lx*ly_total_3_m_prod_p_prod + ly*lz*inv_total* &
+        lz_x_m_lx_z*prod_m_prod*2 + inv_total_sq*lz_x_m_lx_z*total_4*total_7*prod_m_prod*2 - inv_total* &
+        lz_x_m_lx_z*total_4*lz_total_3_m_prod_p_prod - inv_total*lz_x_m_lx_z*total_7* &
+        ly_total_3_m_prod_p_prod + lz_x_m_lx_z*total_10
+    total_13 = -lx*inv_total*total_7*prod_m_prod + lx*lz_total_3_m_prod_p_prod + ly*lz*inv_total* &
+        lx_y_m_ly_x*prod_m_prod*2 + inv_total_sq*lx_y_m_ly_x*total_4*total_7*prod_m_prod*2 - inv_total* &
+        lx_y_m_ly_x*total_4*lz_total_3_m_prod_p_prod - inv_total*lx_y_m_ly_x*total_7* &
+        ly_total_3_m_prod_p_prod + lx_y_m_ly_x*total_10
+    g_z_total = lx*prod_m_prod_2 - lz*x*inv_norm_x_y_z_cube + prod_6 + prod_7 + prod_8 - &
+        inv_sqrt_total_pow5*x_m_lx*z_m_lz*total_2*2 - inv_sqrt_total_pow5*x_m_lx*z_m_lz*total_2
+    total_7_sq = total_7**2
+    norm_sq_lx_ly = lx_sq + ly_sq
+    lz_prod_m_prod = lz*(-z*inv_norm_x_y_z_cube*2 + inv_sqrt_total_cube*z_m_lz*2)
+    g_z_prod = z_sq*inv_norm_x_y_z_pow5*lx_x_p_ly_y_p_lz_z
+    g_z_prod_2 = z_sq*inv_norm_x_y_z_pow5*lx_x_p_ly_y_p_lz_z*2
+    g_z_neg_prod = -inv_sqrt_total_pow5*z_m_lz_sq*total_2*2
+    g_z_neg_prod_2 = -inv_sqrt_total_pow5*z_m_lz_sq*total_2
+    g_z_total_2 = lz_prod_m_prod + g_z_prod + g_z_prod_2 - inv_norm_x_y_z_cube*lx_x_p_ly_y_p_lz_z - &
+        inv_sqrt_total_pow5*z_m_lz_sq*total_2*2 - inv_sqrt_total_pow5*z_m_lz_sq*total_2 + prod_2
+    g_lx_total = y*lx_y_m_ly_x*2 - z*lz_x_m_lx_z*2
+    x_m_two_lx = x - lx*2
+    g_lx_total_2 = x*inv_norm_x_y_z - inv_sqrt_total_cube*x_m_lx*total_2 - inv_sqrt_total*x_m_two_lx
+    g_lx_prod = inv_sqrt_total_pow5*x_m_lx_sq*total_2
+    g_lx_prod_2 = inv_sqrt_total_pow5*x_m_lx_sq*total_2*2
+    g_lx_prod_3 = inv_sqrt_total_cube*x_m_two_lx*x_m_lx
+    ly_y_p_lz_z = ly_y + lz_z
+    prod_16 = inv_sqrt_total_cube*total_2*0.5_dp
+    prod_p_prod_p_prod_16 = lx*inv_sqrt_total_cube*x_m_lx*0.5_dp + x_sq*inv_norm_x_y_z_cube*0.5_dp + &
+        prod_16
+    g_lx_neg_prod = -prod_p_prod_p_prod_16*2
+    four_lx_y_m_two_ly_x = lx*y*4 - ly*x*2
+    prod_17 = inv_sqrt_total_pow5*x_m_lx*y_m_ly*total_2
+    prod_18 = inv_sqrt_total_pow5*x_m_lx*y_m_ly*total_2*2
+    prod_19 = x*y*inv_norm_x_y_z_cube*0.5_dp
+    g_lx_total_3 = prod_17 + prod_18 + inv_sqrt_total_cube*x_m_two_lx*y_m_ly - (ly* &
+        inv_sqrt_total_cube*x_m_lx*0.5_dp + prod_19)*2
+    two_lx_z_m_lz_x_m_lx_z = lx*z*2 - lz_x_m_lx_z*2
+    g_lx_total_4 = inv_sqrt_total_pow5*x_m_lx*z_m_lz*total_2 + inv_sqrt_total_pow5*x_m_lx*z_m_lz* &
+        total_2*2 + inv_sqrt_total_cube*x_m_two_lx*z_m_lz - (lz*inv_sqrt_total_cube*x_m_lx*0.5_dp + x*z* &
+        inv_norm_x_y_z_cube*0.5_dp)*2
+    g_lx_total_5 = inv_norm_x_y_z + g_lx_prod + g_lx_prod_2 + g_lx_prod_3 - inv_sqrt_total - &
+        prod_p_prod_p_prod_16*2
+    neg_prod_m_prod = -prod_m_prod
+    g_ly_total = -x*lx_y_m_ly_x*2 + z*ly_z_m_lz_y*2
+    y_m_two_ly = y - ly*2
+    g_ly_total_2 = y*inv_norm_x_y_z - inv_sqrt_total_cube*y_m_ly*total_2 - inv_sqrt_total*y_m_two_ly
+    two_ly_x_m_lx_y_m_ly_x = ly*x*2 - lx_y_m_ly_x*2
+    g_ly_total_3 = prod_17 + prod_18 + inv_sqrt_total_cube*x_m_lx*y_m_two_ly - (lx* &
+        inv_sqrt_total_cube*y_m_ly*0.5_dp + prod_19)*2
+    lx_x_p_lz_z = lx_x + lz_z
+    g_ly_prod = inv_sqrt_total_pow5*y_m_ly_sq*total_2
+    g_ly_prod_2 = inv_sqrt_total_pow5*y_m_ly_sq*total_2*2
+    g_ly_prod_3 = inv_sqrt_total_cube*y_m_two_ly*y_m_ly
+    prod_p_prod_p_prod_16_2 = ly*inv_sqrt_total_cube*y_m_ly*0.5_dp + y_sq*inv_norm_x_y_z_cube* &
+        0.5_dp + prod_16
+    g_ly_neg_prod = -prod_p_prod_p_prod_16_2*2
+    g_ly_total_4 = inv_norm_x_y_z + g_ly_prod + g_ly_prod_2 + g_ly_prod_3 - inv_sqrt_total - &
+        prod_p_prod_p_prod_16_2*2
+    four_ly_z_m_two_lz_y = ly*z*4 - lz*y*2
+    neg_prod_14 = -y*z*inv_norm_x_y_z_cube
+    prod_m_prod_14_p_prod = neg_prod_14 + inv_sqrt_total_cube*y_m_two_ly*z_m_lz + y_m_ly*(-lz* &
+        inv_sqrt_total_cube + inv_sqrt_total_pow5*z_m_lz*total_2 + inv_sqrt_total_pow5*z_m_lz*total_2*2)
+    g_lz_total = x*lz_x_m_lx_z*2 - y*ly_z_m_lz_y*2
+    z_m_two_lz = z - lz*2
+    g_lz_total_2 = z*inv_norm_x_y_z - inv_sqrt_total_cube*z_m_lz*total_2 - inv_sqrt_total*z_m_two_lz
+    four_lz_x_m_two_lx_z = -lx*z*2 + lz*x*4
+    prod_m_prod_p_prod = -x*z*inv_norm_x_y_z_cube + inv_sqrt_total_cube*x_m_lx*z_m_two_lz + z_m_lz* &
+        (-lx*inv_sqrt_total_cube + inv_sqrt_total_pow5*x_m_lx*total_2 + inv_sqrt_total_pow5*x_m_lx*total_2* &
+        2)
+    two_lz_y_m_ly_z_m_lz_y = lz*y*2 - ly_z_m_lz_y*2
+    prod_m_prod_14_p_prod_2 = neg_prod_14 + inv_sqrt_total_cube*y_m_ly*z_m_two_lz + z_m_lz*(-ly* &
+        inv_sqrt_total_cube + inv_sqrt_total_pow5*y_m_ly*total_2 + inv_sqrt_total_pow5*y_m_ly*total_2*2)
+    lx_x_p_ly_y = lx_x + ly_y
+    g_lz_prod = inv_sqrt_total_pow5*z_m_lz_sq*total_2
+    g_lz_prod_2 = inv_sqrt_total_pow5*z_m_lz_sq*total_2*2
+    g_lz_prod_3 = inv_sqrt_total_cube*z_m_two_lz*z_m_lz
+    prod_p_prod_p_prod_16_3 = lz*inv_sqrt_total_cube*z_m_lz*0.5_dp + z_sq*inv_norm_x_y_z_cube* &
+        0.5_dp + prod_16
+    g_lz_neg_prod = -prod_p_prod_p_prod_16_3*2
+    g_lz_total_3 = inv_norm_x_y_z + g_lz_prod + g_lz_prod_2 + g_lz_prod_3 - inv_sqrt_total - &
+        prod_p_prod_p_prod_16_3*2
+    g_x = inv_total*(-ax*inv_total*ly_z_m_lz_y*total*prod_m_prod + ax*lx_total_3_m_prod_p_prod* &
+        ly_z_m_lz_y + ay*lz*prod_m_prod - ay*inv_total*lz_x_m_lx_z*total*prod_m_prod + ay*lz_x_m_lx_z* &
+        lx_total_3_m_prod_p_prod - az*ly*prod_m_prod - az*inv_total*lx_y_m_ly_x*total*prod_m_prod + az* &
+        lx_y_m_ly_x*lx_total_3_m_prod_p_prod + mxx*(lx_prod_m_prod + g_x_prod + g_x_prod_2 - &
+        inv_norm_x_y_z_cube*lx_x_p_ly_y_p_lz_z - inv_sqrt_total_pow5*x_m_lx_sq*total_2*2 - &
+        inv_sqrt_total_pow5*x_m_lx_sq*total_2 + prod_2 + inv_total_sq*total_sq*prod_m_prod*2 - inv_total* &
+        norm_sq_ly_lz*prod_m_prod*2 - inv_total*lx_total_3_m_prod_p_prod*total*2)*ly_z_m_lz_y + mxy* &
+        total_6 + mxz*(prod_3 - ly*inv_total*total*prod_m_prod + prod_4 + prod_5 - inv_total* &
+        lx_total_3_m_prod_p_prod*total_7*ly_z_m_lz_y - inv_total*ly_z_m_lz_y*total* &
+        lz_total_3_m_prod_p_prod + g_x_total*ly_z_m_lz_y) + myx*(-lz*inv_total*total*prod_m_prod*2 + lz* &
+        lx_total_3_m_prod_p_prod*2 + inv_total_sq*total_sq*lz_x_m_lx_z*prod_m_prod*2 - inv_total* &
+        norm_sq_ly_lz*lz_x_m_lx_z*prod_m_prod*2 - inv_total*lz_x_m_lx_z*lx_total_3_m_prod_p_prod*total*2 + &
+        lz_x_m_lx_z*g_x_total_2) + myy*total_8 + myz*(prod_9 + prod_10 - lx*lx_total_3_m_prod_p_prod - lz* &
+        inv_total*total_7*prod_m_prod + prod_11 + prod_12 - inv_total*lz_x_m_lx_z*lx_total_3_m_prod_p_prod* &
+        total_7 - inv_total*lz_x_m_lx_z*total*lz_total_3_m_prod_p_prod + g_x_total*lz_x_m_lx_z) + mzx*(ly* &
+        inv_total*total*prod_m_prod*2 - ly*lx_total_3_m_prod_p_prod*2 + inv_total_sq*total_sq*lx_y_m_ly_x* &
+        prod_m_prod*2 - inv_total*norm_sq_ly_lz*lx_y_m_ly_x*prod_m_prod*2 - inv_total*lx_y_m_ly_x* &
+        lx_total_3_m_prod_p_prod*total*2 + lx_y_m_ly_x*g_x_total_2) + mzy*total_9 + mzz*(prod_13 + prod_14 - &
+        ly*lz_total_3_m_prod_p_prod + prod_15 - inv_total*lx_y_m_ly_x*lx_total_3_m_prod_p_prod*total_7 - &
+        inv_total*lx_y_m_ly_x*total*lz_total_3_m_prod_p_prod + lx_y_m_ly_x*g_x_total))
+    g_y = inv_total*(-ax*lz*prod_m_prod - ax*inv_total*total_4*ly_z_m_lz_y*prod_m_prod + ax* &
+        ly_z_m_lz_y*ly_total_3_m_prod_p_prod - ay*inv_total*lz_x_m_lx_z*total_4*prod_m_prod + ay* &
+        lz_x_m_lx_z*ly_total_3_m_prod_p_prod + az*lx*prod_m_prod - az*inv_total*lx_y_m_ly_x*total_4* &
+        prod_m_prod + az*lx_y_m_ly_x*ly_total_3_m_prod_p_prod + mxx*total_6 + mxy*(lz*inv_total*total_4* &
+        prod_m_prod*2 - lz*ly_total_3_m_prod_p_prod*2 + inv_total_sq*total_4_sq*ly_z_m_lz_y*prod_m_prod*2 - &
+        inv_total*norm_sq_lx_lz*ly_z_m_lz_y*prod_m_prod*2 - inv_total*total_4*ly_z_m_lz_y* &
+        ly_total_3_m_prod_p_prod*2 + ly_z_m_lz_y*g_y_total) + mxz*total_11 + myx*total_8 + myy*lz_x_m_lx_z* &
+        (ly_prod_m_prod + g_y_prod + g_y_prod_2 - inv_norm_x_y_z_cube*lx_x_p_ly_y_p_lz_z - &
+        inv_sqrt_total_pow5*y_m_ly_sq*total_2*2 - inv_sqrt_total_pow5*y_m_ly_sq*total_2 + prod_2 + &
+        inv_total_sq*total_4_sq*prod_m_prod*2 - inv_total*norm_sq_lx_lz*prod_m_prod*2 - inv_total*total_4* &
+        ly_total_3_m_prod_p_prod*2) + myz*total_12 + mzx*total_9 + mzy*(-lx*inv_total*total_4*prod_m_prod* &
+        2 + lx*ly_total_3_m_prod_p_prod*2 + inv_total_sq*total_4_sq*lx_y_m_ly_x*prod_m_prod*2 - inv_total* &
+        norm_sq_lx_lz*lx_y_m_ly_x*prod_m_prod*2 - inv_total*lx_y_m_ly_x*total_4*ly_total_3_m_prod_p_prod*2 + &
+        lx_y_m_ly_x*g_y_total) + mzz*total_13)
+    g_z = inv_total*(ax*ly*prod_m_prod - ax*inv_total*total_7*ly_z_m_lz_y*prod_m_prod + ax* &
+        ly_z_m_lz_y*lz_total_3_m_prod_p_prod - ay*lx*prod_m_prod - ay*inv_total*lz_x_m_lx_z*total_7* &
+        prod_m_prod + ay*lz_x_m_lx_z*lz_total_3_m_prod_p_prod - az*inv_total*lx_y_m_ly_x*total_7* &
+        prod_m_prod + az*lx_y_m_ly_x*lz_total_3_m_prod_p_prod + mxx*(prod_3 - ly*inv_total*total* &
+        prod_m_prod + prod_4 + prod_5 - inv_total*lx_total_3_m_prod_p_prod*total_7*ly_z_m_lz_y - inv_total* &
+        ly_z_m_lz_y*total*lz_total_3_m_prod_p_prod + g_z_total*ly_z_m_lz_y) + mxy*total_11 + mxz*(-ly* &
+        inv_total*total_7*prod_m_prod*2 + ly*lz_total_3_m_prod_p_prod*2 + inv_total_sq*total_7_sq* &
+        ly_z_m_lz_y*prod_m_prod*2 - inv_total*norm_sq_lx_ly*ly_z_m_lz_y*prod_m_prod*2 - inv_total*total_7* &
+        ly_z_m_lz_y*lz_total_3_m_prod_p_prod*2 + ly_z_m_lz_y*g_z_total_2) + myx*(prod_9 + prod_10 - lx* &
+        lx_total_3_m_prod_p_prod - lz*inv_total*total_7*prod_m_prod + prod_11 + prod_12 - inv_total* &
+        lz_x_m_lx_z*lx_total_3_m_prod_p_prod*total_7 - inv_total*lz_x_m_lx_z*total* &
+        lz_total_3_m_prod_p_prod + lz_x_m_lx_z*g_z_total) + myy*total_12 + myz*(lx*inv_total*total_7* &
+        prod_m_prod*2 - lx*lz_total_3_m_prod_p_prod*2 + inv_total_sq*total_7_sq*lz_x_m_lx_z*prod_m_prod*2 - &
+        inv_total*norm_sq_lx_ly*lz_x_m_lx_z*prod_m_prod*2 - inv_total*lz_x_m_lx_z*total_7* &
+        lz_total_3_m_prod_p_prod*2 + lz_x_m_lx_z*g_z_total_2) + mzx*(prod_13 + prod_14 - ly* &
+        lz_total_3_m_prod_p_prod + prod_15 - inv_total*lx_y_m_ly_x*lx_total_3_m_prod_p_prod*total_7 - &
+        inv_total*lx_y_m_ly_x*total*lz_total_3_m_prod_p_prod + lx_y_m_ly_x*g_z_total) + mzy*total_13 + mzz* &
+        lx_y_m_ly_x*(lz_prod_m_prod + g_z_prod + g_z_prod_2 - inv_norm_x_y_z_cube*lx_x_p_ly_y_p_lz_z - &
+        inv_sqrt_total_pow5*z_m_lz_sq*total_2*2 - inv_sqrt_total_pow5*z_m_lz_sq*total_2 + prod_2 + &
+        inv_total_sq*total_7_sq*prod_m_prod*2 - inv_total*norm_sq_lx_ly*prod_m_prod*2 - inv_total*total_7* &
+        lz_total_3_m_prod_p_prod*2))
+    g_lx = inv_total*(-ax*inv_total*ly_z_m_lz_y*g_lx_total*prod_m_prod + ax*ly_z_m_lz_y* &
+        g_lx_total_2 - ay*z*prod_m_prod - ay*inv_total*lz_x_m_lx_z*g_lx_total*prod_m_prod + ay*lz_x_m_lx_z* &
+        g_lx_total_2 + az*y*prod_m_prod - az*inv_total*lx_y_m_ly_x*g_lx_total*prod_m_prod + az*lx_y_m_ly_x* &
+        g_lx_total_2 + mxx*(inv_norm_x_y_z + g_lx_prod + g_lx_prod_2 + g_lx_prod_3 - inv_sqrt_total + &
+        inv_total_sq*total*g_lx_total*prod_m_prod*2 - inv_total*lx_total_3_m_prod_p_prod*g_lx_total + &
+        inv_total*ly_y_p_lz_z*prod_m_prod*2 - inv_total*total*g_lx_total_2 - prod_p_prod_p_prod_16*2)* &
+        ly_z_m_lz_y + mxy*(lz*inv_total*g_lx_total*prod_m_prod - lz*g_lx_total_2 + inv_total_sq*total_4* &
+        ly_z_m_lz_y*g_lx_total*prod_m_prod*2 - inv_total*four_lx_y_m_two_ly_x*ly_z_m_lz_y*prod_m_prod - &
+        inv_total*total_4*ly_z_m_lz_y*g_lx_total_2 - inv_total*ly_z_m_lz_y*ly_total_3_m_prod_p_prod* &
+        g_lx_total + ly_z_m_lz_y*g_lx_total_3) + mxz*(-ly*inv_total*g_lx_total*prod_m_prod + ly* &
+        g_lx_total_2 + inv_total_sq*total_7*ly_z_m_lz_y*g_lx_total*prod_m_prod*2 - inv_total* &
+        two_lx_z_m_lz_x_m_lx_z*ly_z_m_lz_y*prod_m_prod - inv_total*total_7*ly_z_m_lz_y*g_lx_total_2 - &
+        inv_total*ly_z_m_lz_y*lz_total_3_m_prod_p_prod*g_lx_total + ly_z_m_lz_y*g_lx_total_4) + myx*(-lz* &
+        inv_total*g_lx_total*prod_m_prod + lz*g_lx_total_2 + z*inv_total*total*prod_m_prod - z* &
+        lx_total_3_m_prod_p_prod + inv_total_sq*lz_x_m_lx_z*total*g_lx_total*prod_m_prod*2 - inv_total* &
+        lz_x_m_lx_z*lx_total_3_m_prod_p_prod*g_lx_total + inv_total*lz_x_m_lx_z*ly_y_p_lz_z*prod_m_prod*2 - &
+        inv_total*lz_x_m_lx_z*total*g_lx_total_2 + g_lx_total_5*lz_x_m_lx_z) + myy*(z*inv_total*total_4* &
+        prod_m_prod - z*ly_total_3_m_prod_p_prod + inv_total_sq*lz_x_m_lx_z*total_4*g_lx_total*prod_m_prod* &
+        2 - inv_total*four_lx_y_m_two_ly_x*lz_x_m_lx_z*prod_m_prod - inv_total*lz_x_m_lx_z*total_4* &
+        g_lx_total_2 - inv_total*lz_x_m_lx_z*ly_total_3_m_prod_p_prod*g_lx_total + lz_x_m_lx_z*g_lx_total_3) &
+        + myz*(lx*inv_total*g_lx_total*prod_m_prod - lx*g_lx_total_2 + z*inv_total*total_7*prod_m_prod - z* &
+        lz_total_3_m_prod_p_prod + inv_total_sq*lz_x_m_lx_z*total_7*g_lx_total*prod_m_prod*2 - inv_total* &
+        lz_x_m_lx_z*two_lx_z_m_lz_x_m_lx_z*prod_m_prod - inv_total*lz_x_m_lx_z*total_7*g_lx_total_2 - &
+        inv_total*lz_x_m_lx_z*lz_total_3_m_prod_p_prod*g_lx_total + lz_x_m_lx_z*g_lx_total_4 - prod_m_prod) &
+        + mzx*(ly*inv_total*g_lx_total*prod_m_prod - ly*g_lx_total_2 - y*inv_total*total*prod_m_prod + y* &
+        lx_total_3_m_prod_p_prod + inv_total_sq*lx_y_m_ly_x*total*g_lx_total*prod_m_prod*2 - inv_total* &
+        lx_y_m_ly_x*lx_total_3_m_prod_p_prod*g_lx_total + inv_total*lx_y_m_ly_x*ly_y_p_lz_z*prod_m_prod*2 - &
+        inv_total*lx_y_m_ly_x*total*g_lx_total_2 + g_lx_total_5*lx_y_m_ly_x) + mzy*(-lx*inv_total* &
+        g_lx_total*prod_m_prod + lx*g_lx_total_2 - y*inv_total*total_4*prod_m_prod + y* &
+        ly_total_3_m_prod_p_prod + prod - inv_sqrt_total*total_2 + inv_total_sq*lx_y_m_ly_x*total_4* &
+        g_lx_total*prod_m_prod*2 - inv_total*lx_y_m_ly_x*four_lx_y_m_two_ly_x*prod_m_prod - inv_total* &
+        lx_y_m_ly_x*total_4*g_lx_total_2 - inv_total*lx_y_m_ly_x*ly_total_3_m_prod_p_prod*g_lx_total + &
+        lx_y_m_ly_x*g_lx_total_3) + mzz*(-y*inv_total*total_7*prod_m_prod + y*lz_total_3_m_prod_p_prod + &
+        inv_total_sq*lx_y_m_ly_x*total_7*g_lx_total*prod_m_prod*2 - inv_total*lx_y_m_ly_x* &
+        two_lx_z_m_lz_x_m_lx_z*prod_m_prod - inv_total*lx_y_m_ly_x*total_7*g_lx_total_2 - inv_total* &
+        lx_y_m_ly_x*lz_total_3_m_prod_p_prod*g_lx_total + lx_y_m_ly_x*g_lx_total_4))
+    g_ly = inv_total*(ax*z*prod_m_prod - ax*inv_total*ly_z_m_lz_y*g_ly_total*prod_m_prod + ax* &
+        ly_z_m_lz_y*g_ly_total_2 - ay*inv_total*lz_x_m_lx_z*g_ly_total*prod_m_prod + ay*lz_x_m_lx_z* &
+        g_ly_total_2 - az*x*prod_m_prod - az*inv_total*lx_y_m_ly_x*g_ly_total*prod_m_prod + az*lx_y_m_ly_x* &
+        g_ly_total_2 + mxx*(-z*inv_total*total*prod_m_prod + z*lx_total_3_m_prod_p_prod + inv_total_sq* &
+        ly_z_m_lz_y*total*g_ly_total*prod_m_prod*2 - inv_total*lx_total_3_m_prod_p_prod*ly_z_m_lz_y* &
+        g_ly_total - inv_total*two_ly_x_m_lx_y_m_ly_x*ly_z_m_lz_y*prod_m_prod - inv_total*ly_z_m_lz_y*total* &
+        g_ly_total_2 + ly_z_m_lz_y*g_ly_total_3) + mxy*(lz*inv_total*g_ly_total*prod_m_prod - lz* &
+        g_ly_total_2 - z*inv_total*total_4*prod_m_prod + z*ly_total_3_m_prod_p_prod + inv_total_sq*total_4* &
+        ly_z_m_lz_y*g_ly_total*prod_m_prod*2 + inv_total*lx_x_p_lz_z*ly_z_m_lz_y*prod_m_prod*2 - inv_total* &
+        total_4*ly_z_m_lz_y*g_ly_total_2 - inv_total*ly_z_m_lz_y*ly_total_3_m_prod_p_prod*g_ly_total + &
+        g_ly_total_4*ly_z_m_lz_y) + mxz*(-ly*inv_total*g_ly_total*prod_m_prod + ly*g_ly_total_2 - z* &
+        inv_total*total_7*prod_m_prod + z*lz_total_3_m_prod_p_prod + prod - inv_sqrt_total*total_2 + &
+        inv_total_sq*total_7*ly_z_m_lz_y*g_ly_total*prod_m_prod*2 - inv_total*total_7*ly_z_m_lz_y* &
+        g_ly_total_2 - inv_total*ly_z_m_lz_y*four_ly_z_m_two_lz_y*prod_m_prod - inv_total*ly_z_m_lz_y* &
+        lz_total_3_m_prod_p_prod*g_ly_total + ly_z_m_lz_y*prod_m_prod_14_p_prod) + myx*(-lz*inv_total* &
+        g_ly_total*prod_m_prod + lz*g_ly_total_2 + inv_total_sq*lz_x_m_lx_z*total*g_ly_total*prod_m_prod*2 - &
+        inv_total*lz_x_m_lx_z*lx_total_3_m_prod_p_prod*g_ly_total - inv_total*lz_x_m_lx_z* &
+        two_ly_x_m_lx_y_m_ly_x*prod_m_prod - inv_total*lz_x_m_lx_z*total*g_ly_total_2 + lz_x_m_lx_z* &
+        g_ly_total_3) + myy*(inv_norm_x_y_z + g_ly_prod + g_ly_prod_2 + g_ly_prod_3 - inv_sqrt_total + &
+        inv_total_sq*total_4*g_ly_total*prod_m_prod*2 + inv_total*lx_x_p_lz_z*prod_m_prod*2 - inv_total* &
+        total_4*g_ly_total_2 - inv_total*ly_total_3_m_prod_p_prod*g_ly_total - prod_p_prod_p_prod_16_2*2)* &
+        lz_x_m_lx_z + myz*(lx*inv_total*g_ly_total*prod_m_prod - lx*g_ly_total_2 + inv_total_sq*lz_x_m_lx_z* &
+        total_7*g_ly_total*prod_m_prod*2 - inv_total*lz_x_m_lx_z*total_7*g_ly_total_2 - inv_total* &
+        lz_x_m_lx_z*four_ly_z_m_two_lz_y*prod_m_prod - inv_total*lz_x_m_lx_z*lz_total_3_m_prod_p_prod* &
+        g_ly_total + lz_x_m_lx_z*prod_m_prod_14_p_prod) + mzx*(ly*inv_total*g_ly_total*prod_m_prod - ly* &
+        g_ly_total_2 + x*inv_total*total*prod_m_prod - x*lx_total_3_m_prod_p_prod + inv_total_sq* &
+        lx_y_m_ly_x*total*g_ly_total*prod_m_prod*2 - inv_total*lx_y_m_ly_x*lx_total_3_m_prod_p_prod* &
+        g_ly_total - inv_total*lx_y_m_ly_x*two_ly_x_m_lx_y_m_ly_x*prod_m_prod - inv_total*lx_y_m_ly_x*total* &
+        g_ly_total_2 + lx_y_m_ly_x*g_ly_total_3 - prod_m_prod) + mzy*(-lx*inv_total*g_ly_total*prod_m_prod + &
+        lx*g_ly_total_2 + x*inv_total*total_4*prod_m_prod - x*ly_total_3_m_prod_p_prod + inv_total_sq* &
+        lx_y_m_ly_x*total_4*g_ly_total*prod_m_prod*2 + inv_total*lx_x_p_lz_z*lx_y_m_ly_x*prod_m_prod*2 - &
+        inv_total*lx_y_m_ly_x*total_4*g_ly_total_2 - inv_total*lx_y_m_ly_x*ly_total_3_m_prod_p_prod* &
+        g_ly_total + g_ly_total_4*lx_y_m_ly_x) + mzz*(x*inv_total*total_7*prod_m_prod - x* &
+        lz_total_3_m_prod_p_prod + inv_total_sq*lx_y_m_ly_x*total_7*g_ly_total*prod_m_prod*2 - inv_total* &
+        lx_y_m_ly_x*total_7*g_ly_total_2 - inv_total*lx_y_m_ly_x*four_ly_z_m_two_lz_y*prod_m_prod - &
+        inv_total*lx_y_m_ly_x*lz_total_3_m_prod_p_prod*g_ly_total + lx_y_m_ly_x*prod_m_prod_14_p_prod))
+    g_lz = inv_total*(-ax*y*prod_m_prod - ax*inv_total*ly_z_m_lz_y*g_lz_total*prod_m_prod + ax* &
+        ly_z_m_lz_y*g_lz_total_2 + ay*x*prod_m_prod - ay*inv_total*lz_x_m_lx_z*g_lz_total*prod_m_prod + ay* &
+        lz_x_m_lx_z*g_lz_total_2 - az*inv_total*lx_y_m_ly_x*g_lz_total*prod_m_prod + az*lx_y_m_ly_x* &
+        g_lz_total_2 + mxx*(y*inv_total*total*prod_m_prod - y*lx_total_3_m_prod_p_prod + inv_total_sq* &
+        ly_z_m_lz_y*total*g_lz_total*prod_m_prod*2 - inv_total*four_lz_x_m_two_lx_z*ly_z_m_lz_y* &
+        prod_m_prod - inv_total*lx_total_3_m_prod_p_prod*ly_z_m_lz_y*g_lz_total - inv_total*ly_z_m_lz_y* &
+        total*g_lz_total_2 + ly_z_m_lz_y*prod_m_prod_p_prod) + mxy*(lz*inv_total*g_lz_total*prod_m_prod - &
+        lz*g_lz_total_2 + y*inv_total*total_4*prod_m_prod - y*ly_total_3_m_prod_p_prod + inv_total_sq* &
+        total_4*ly_z_m_lz_y*g_lz_total*prod_m_prod*2 - inv_total*total_4*ly_z_m_lz_y*g_lz_total_2 - &
+        inv_total*ly_z_m_lz_y*ly_total_3_m_prod_p_prod*g_lz_total - inv_total*ly_z_m_lz_y* &
+        two_lz_y_m_ly_z_m_lz_y*prod_m_prod + ly_z_m_lz_y*prod_m_prod_14_p_prod_2 - prod_m_prod) + mxz*(-ly* &
+        inv_total*g_lz_total*prod_m_prod + ly*g_lz_total_2 + y*inv_total*total_7*prod_m_prod - y* &
+        lz_total_3_m_prod_p_prod + inv_total_sq*total_7*ly_z_m_lz_y*g_lz_total*prod_m_prod*2 + inv_total* &
+        lx_x_p_ly_y*ly_z_m_lz_y*prod_m_prod*2 - inv_total*total_7*ly_z_m_lz_y*g_lz_total_2 - inv_total* &
+        ly_z_m_lz_y*lz_total_3_m_prod_p_prod*g_lz_total + g_lz_total_3*ly_z_m_lz_y) + myx*(-lz*inv_total* &
+        g_lz_total*prod_m_prod + lz*g_lz_total_2 - x*inv_total*total*prod_m_prod + x* &
+        lx_total_3_m_prod_p_prod + prod - inv_sqrt_total*total_2 + inv_total_sq*lz_x_m_lx_z*total* &
+        g_lz_total*prod_m_prod*2 - inv_total*four_lz_x_m_two_lx_z*lz_x_m_lx_z*prod_m_prod - inv_total* &
+        lz_x_m_lx_z*lx_total_3_m_prod_p_prod*g_lz_total - inv_total*lz_x_m_lx_z*total*g_lz_total_2 + &
+        lz_x_m_lx_z*prod_m_prod_p_prod) + myy*(-x*inv_total*total_4*prod_m_prod + x* &
+        ly_total_3_m_prod_p_prod + inv_total_sq*lz_x_m_lx_z*total_4*g_lz_total*prod_m_prod*2 - inv_total* &
+        lz_x_m_lx_z*total_4*g_lz_total_2 - inv_total*lz_x_m_lx_z*ly_total_3_m_prod_p_prod*g_lz_total - &
+        inv_total*lz_x_m_lx_z*two_lz_y_m_ly_z_m_lz_y*prod_m_prod + lz_x_m_lx_z*prod_m_prod_14_p_prod_2) + &
+        myz*(lx*inv_total*g_lz_total*prod_m_prod - lx*g_lz_total_2 - x*inv_total*total_7*prod_m_prod + x* &
+        lz_total_3_m_prod_p_prod + inv_total_sq*lz_x_m_lx_z*total_7*g_lz_total*prod_m_prod*2 + inv_total* &
+        lx_x_p_ly_y*lz_x_m_lx_z*prod_m_prod*2 - inv_total*lz_x_m_lx_z*total_7*g_lz_total_2 - inv_total* &
+        lz_x_m_lx_z*lz_total_3_m_prod_p_prod*g_lz_total + g_lz_total_3*lz_x_m_lx_z) + mzx*(ly*inv_total* &
+        g_lz_total*prod_m_prod - ly*g_lz_total_2 + inv_total_sq*lx_y_m_ly_x*total*g_lz_total*prod_m_prod*2 - &
+        inv_total*lx_y_m_ly_x*four_lz_x_m_two_lx_z*prod_m_prod - inv_total*lx_y_m_ly_x* &
+        lx_total_3_m_prod_p_prod*g_lz_total - inv_total*lx_y_m_ly_x*total*g_lz_total_2 + lx_y_m_ly_x* &
+        prod_m_prod_p_prod) + mzy*(-lx*inv_total*g_lz_total*prod_m_prod + lx*g_lz_total_2 + inv_total_sq* &
+        lx_y_m_ly_x*total_4*g_lz_total*prod_m_prod*2 - inv_total*lx_y_m_ly_x*total_4*g_lz_total_2 - &
+        inv_total*lx_y_m_ly_x*ly_total_3_m_prod_p_prod*g_lz_total - inv_total*lx_y_m_ly_x* &
+        two_lz_y_m_ly_z_m_lz_y*prod_m_prod + lx_y_m_ly_x*prod_m_prod_14_p_prod_2) + mzz*(inv_norm_x_y_z + &
+        g_lz_prod + g_lz_prod_2 + g_lz_prod_3 - inv_sqrt_total + inv_total_sq*total_7*g_lz_total* &
+        prod_m_prod*2 + inv_total*lx_x_p_ly_y*prod_m_prod*2 - inv_total*total_7*g_lz_total_2 - inv_total* &
+        lz_total_3_m_prod_p_prod*g_lz_total - prod_p_prod_p_prod_16_3*2)*lx_y_m_ly_x)
+
+end subroutine segment_pullback
+
+! Generated by fortsym. Do not edit.
+! Generator: gen_islands
+! Generator revision: 6c63449d18f6cef64a754c8acfc10412f093347c
+! Regenerate with: gen_islands from pinned FortSym build
+
+pure elemental subroutine segment_pullback_outer(x, y, z, lx, ly, lz, ax, ay, az, mxx, mxy, mxz, &
+        myx, myy, myz, mzx, mzy, mzz, g_x, g_y, g_z, g_lx, g_ly, g_lz)
+    use, intrinsic :: iso_fortran_env, only: dp => real64
+    implicit none
+    real(dp), intent(in) :: x, y, z, lx, ly, lz, ax, ay, az, mxx, mxy, mxz, myx, myy, myz, mzx, mzy, &
+        mzz
+    real(dp), intent(out) :: g_x, g_y, g_z, g_lx, g_ly, g_lz
+    real(dp) :: x_sq, y_sq, z_sq, norm_sq_x_y_z, norm_x_y_z, neg_lx, x_m_lx, x_m_lx_sq, neg_ly, &
+        y_m_ly, y_m_ly_sq, neg_lz, z_m_lz, z_m_lz_sq, total, sqrt_total, total_2, inv_prod, &
+        norm_x_y_z_p_sqrt_total, ly_z_m_lz_y, inv_sqrt_total, inv_norm_x_y_z, prod_p_two, &
+        x_prod_p_two_m_lx_p_prod, prod_p_sqrt_total_total, total_3, lz_x_m_lx_z, lx_y_m_ly_x, inv_prod_sq, &
+        sq, inv_sqrt_total_cube, prod, prod_2, inv_norm_x_y_z_cube, inv_norm_x_y_z_total_2, g_x_total, &
+        prod_p_prod, neg_eight_prod_p_prod, neg_two_lz_total_3, y_prod_p_two_m_ly_p_prod, &
+        prod_p_sqrt_total_total_2, prod_3, neg_prod, prod_4, prod_5, prod_6, g_x_total_2, total_4, &
+        prod_p_prod_2, neg_prod_2, two_ly_total_3, z_prod_p_two_m_lz_p_prod, prod_p_sqrt_total_total_3, &
+        neg_prod_3, neg_prod_4, prod_7, prod_8, g_x_total_3, total_5, prod_p_prod_3, neg_prod_5, &
+        g_x_total_4, two_lz_total_4, neg_prod_6, neg_two_lx_total_3, two_lz_total_5, neg_prod_7, &
+        two_lx_total_3, neg_two_ly_total_4, neg_prod_8, neg_two_ly_total_5, neg_prod_9, total_6, total_7, &
+        g_y_total, total_6_sq, g_y_neg_prod, g_y_total_2, g_y_neg_prod_2, two_total, g_y_total_3, &
+        neg_prod_10, two_ly_total_4, total_8, prod_9, neg_two_lz_total_5, prod_10, prod_m_prod_p_prod, &
+        prod_11, prod_12, prod_m_prod, total_9, g_y_total_4, neg_prod_11, neg_prod_12, prod_p_prod_4, &
+        neg_prod_13, prod_13, neg_two_lx_total_4, prod_14, neg_prod_14, neg_prod_15, neg_prod_16, &
+        neg_prod_17, two_lx_total_5, prod_15, neg_prod_18, neg_prod_19, neg_prod_20, g_z_total, g_z_total_2, &
+        total_8_sq, g_z_neg_prod, g_z_total_3, g_z_neg_prod_2, g_z_total_4, inv_total, inv_total_2, &
+        inv_total_2_sq, neg_x_m_prod, g_lx_total, inv_norm_x_y_z_sq, inv_total_2_cube, inv_sqrt_total_sq, &
+        prod_m_two, neg_prod_21, neg_inv_sqrt_total, g_lx_total_2, prod_p_prod_5, prod_16, neg_prod_m_prod, &
+        total_10, g_lx_total_3, neg_prod_m_prod_2, prod_17, total_11, g_lx_total_4, prod_18, prod_19, &
+        neg_prod_22, prod_20, prod_21, prod_22, neg_y_m_prod, g_ly_total, total_12, g_ly_total_2, &
+        prod_m_two_2, g_ly_total_3, prod_m_prod_p_prod_2, prod_23, g_ly_total_4, prod_m_prod_m_prod, &
+        neg_prod_m_prod_3, prod_p_prod_6, prod_24, prod_25, neg_z_m_prod, g_lz_total, g_lz_total_2, &
+        g_lz_total_3, prod_m_two_3, g_lz_total_4, neg_prod_m_prod_4, prod_p_prod_7
+
+    x_sq = x**2
+    y_sq = y**2
+    z_sq = z**2
+    norm_sq_x_y_z = x_sq + y_sq + z_sq
+    norm_x_y_z = sqrt(norm_sq_x_y_z)
+    neg_lx = -lx
+    x_m_lx = x - lx
+    x_m_lx_sq = x_m_lx**2
+    neg_ly = -ly
+    y_m_ly = y - ly
+    y_m_ly_sq = y_m_ly**2
+    neg_lz = -lz
+    z_m_lz = z - lz
+    z_m_lz_sq = z_m_lz**2
+    total = x_m_lx_sq + y_m_ly_sq + z_m_lz_sq
+    sqrt_total = sqrt(total)
+    total_2 = x*x_m_lx + y*y_m_ly + z*z_m_lz + norm_x_y_z*sqrt_total
+    inv_prod = 1.0_dp/(norm_x_y_z*sqrt_total*total_2)
+    norm_x_y_z_p_sqrt_total = norm_x_y_z + sqrt_total
+    ly_z_m_lz_y = ly*z - lz*y
+    inv_sqrt_total = 1.0_dp/sqrt_total
+    inv_norm_x_y_z = 1.0_dp/norm_x_y_z
+    prod_p_two = sqrt_total*inv_norm_x_y_z + 2
+    x_prod_p_two_m_lx_p_prod = neg_lx + x*prod_p_two + norm_x_y_z*inv_sqrt_total*x_m_lx
+    prod_p_sqrt_total_total = norm_x_y_z*inv_sqrt_total*x_m_lx*total_2 + sqrt_total*(x* &
+        inv_norm_x_y_z*total_2 + norm_x_y_z*x_prod_p_two_m_lx_p_prod)
+    total_3 = x*inv_norm_x_y_z*0.5_dp + inv_sqrt_total*x_m_lx*0.5_dp
+    lz_x_m_lx_z = -lx*z + lz*x
+    lx_y_m_ly_x = lx*y - ly*x
+    inv_prod_sq = inv_prod**2
+    sq = prod_p_sqrt_total_total**2
+    inv_sqrt_total_cube = inv_sqrt_total**3
+    prod = norm_x_y_z*inv_sqrt_total*total_2
+    prod_2 = norm_x_y_z*inv_sqrt_total
+    inv_norm_x_y_z_cube = inv_norm_x_y_z**3
+    inv_norm_x_y_z_total_2 = inv_norm_x_y_z*total_2
+    g_x_total = x*inv_norm_x_y_z*inv_sqrt_total*x_m_lx*total_2*2 - norm_x_y_z*inv_sqrt_total_cube* &
+        x_m_lx_sq*total_2 + norm_x_y_z*inv_sqrt_total*x_m_lx*x_prod_p_two_m_lx_p_prod*2 + prod + sqrt_total* &
+        (x*inv_norm_x_y_z*x_prod_p_two_m_lx_p_prod*2 + norm_x_y_z*(x*inv_norm_x_y_z*inv_sqrt_total*x_m_lx* &
+        2 - norm_x_y_z*inv_sqrt_total_cube*x_m_lx_sq + prod_2 + sqrt_total*(inv_norm_x_y_z - x_sq* &
+        inv_norm_x_y_z_cube) + 2) - x_sq*inv_norm_x_y_z_cube*total_2 + inv_norm_x_y_z_total_2)
+    prod_p_prod = x_sq*inv_norm_x_y_z_cube*0.125_dp + inv_sqrt_total_cube*x_m_lx_sq*0.125_dp
+    neg_eight_prod_p_prod = -prod_p_prod*8
+    neg_two_lz_total_3 = -lz*total_3*2
+    y_prod_p_two_m_ly_p_prod = neg_ly + y*prod_p_two + norm_x_y_z*inv_sqrt_total*y_m_ly
+    prod_p_sqrt_total_total_2 = norm_x_y_z*inv_sqrt_total*y_m_ly*total_2 + sqrt_total*(y* &
+        inv_norm_x_y_z*total_2 + norm_x_y_z*y_prod_p_two_m_ly_p_prod)
+    prod_3 = y*inv_norm_x_y_z*inv_sqrt_total*x_m_lx*total_2
+    neg_prod = -norm_x_y_z*inv_sqrt_total_cube*x_m_lx*y_m_ly*total_2
+    prod_4 = norm_x_y_z*inv_sqrt_total*x_m_lx*y_prod_p_two_m_ly_p_prod
+    prod_5 = norm_x_y_z*inv_sqrt_total*y_m_ly*x_prod_p_two_m_lx_p_prod
+    prod_6 = y*inv_norm_x_y_z*inv_sqrt_total*x_m_lx
+    g_x_total_2 = x*inv_norm_x_y_z*inv_sqrt_total*y_m_ly*total_2 + prod_3 - norm_x_y_z* &
+        inv_sqrt_total_cube*x_m_lx*y_m_ly*total_2 + prod_4 + prod_5 + sqrt_total*(-x*y*inv_norm_x_y_z_cube* &
+        total_2 + x*inv_norm_x_y_z*y_prod_p_two_m_ly_p_prod + y*inv_norm_x_y_z*x_prod_p_two_m_lx_p_prod + &
+        norm_x_y_z*(x*inv_norm_x_y_z*inv_sqrt_total*y_m_ly + prod_6 - (x*y*sqrt_total*inv_norm_x_y_z_cube* &
+        0.125_dp + norm_x_y_z*inv_sqrt_total_cube*x_m_lx*y_m_ly*0.125_dp)*8))
+    total_4 = y*inv_norm_x_y_z*0.5_dp + inv_sqrt_total*y_m_ly*0.5_dp
+    prod_p_prod_2 = x*y*inv_norm_x_y_z_cube*0.125_dp + inv_sqrt_total_cube*x_m_lx*y_m_ly*0.125_dp
+    neg_prod_2 = -ly_z_m_lz_y*prod_p_prod_2*8
+    two_ly_total_3 = ly*total_3*2
+    z_prod_p_two_m_lz_p_prod = neg_lz + z*prod_p_two + norm_x_y_z*inv_sqrt_total*z_m_lz
+    prod_p_sqrt_total_total_3 = norm_x_y_z*inv_sqrt_total*z_m_lz*total_2 + sqrt_total*(z* &
+        inv_norm_x_y_z*total_2 + norm_x_y_z*z_prod_p_two_m_lz_p_prod)
+    neg_prod_3 = -norm_x_y_z*inv_sqrt_total_cube*x_m_lx*z_m_lz
+    neg_prod_4 = -norm_x_y_z*inv_sqrt_total_cube*x_m_lx*z_m_lz*total_2
+    prod_7 = norm_x_y_z*inv_sqrt_total*x_m_lx*z_prod_p_two_m_lz_p_prod
+    prod_8 = norm_x_y_z*inv_sqrt_total*z_m_lz*x_prod_p_two_m_lx_p_prod
+    g_x_total_3 = x*sqrt_total*inv_norm_x_y_z*z_prod_p_two_m_lz_p_prod + x*inv_norm_x_y_z* &
+        inv_sqrt_total*z_m_lz*total_2 + z*(-x*sqrt_total*inv_norm_x_y_z_cube*total_2 + sqrt_total* &
+        inv_norm_x_y_z*x_prod_p_two_m_lx_p_prod + inv_norm_x_y_z*inv_sqrt_total*x_m_lx*total_2) + &
+        norm_x_y_z*sqrt_total*(x*inv_norm_x_y_z*inv_sqrt_total*z_m_lz + z*(-x*sqrt_total* &
+        inv_norm_x_y_z_cube + inv_norm_x_y_z*inv_sqrt_total*x_m_lx) - norm_x_y_z*inv_sqrt_total_cube*x_m_lx* &
+        z_m_lz) - norm_x_y_z*inv_sqrt_total_cube*x_m_lx*z_m_lz*total_2 + prod_7 + prod_8
+    total_5 = z*inv_norm_x_y_z*0.5_dp + inv_sqrt_total*z_m_lz*0.5_dp
+    prod_p_prod_3 = x*z*inv_norm_x_y_z_cube*0.125_dp + inv_sqrt_total_cube*x_m_lx*z_m_lz*0.125_dp
+    neg_prod_5 = -ly_z_m_lz_y*prod_p_prod_3*8
+    g_x_total_4 = inv_norm_x_y_z + inv_sqrt_total - prod_p_prod*8
+    two_lz_total_4 = lz*total_4*2
+    neg_prod_6 = -lz_x_m_lx_z*prod_p_prod_2*8
+    neg_two_lx_total_3 = -lx*total_3*2
+    two_lz_total_5 = lz*total_5*2
+    neg_prod_7 = -lz_x_m_lx_z*prod_p_prod_3*8
+    two_lx_total_3 = lx*total_3*2
+    neg_two_ly_total_4 = -ly*total_4*2
+    neg_prod_8 = -lx_y_m_ly_x*prod_p_prod_2*8
+    neg_two_ly_total_5 = -ly*total_5*2
+    neg_prod_9 = -lx_y_m_ly_x*prod_p_prod_3*8
+    total_6 = y*sqrt_total*inv_norm_x_y_z*total_2 + norm_x_y_z*(sqrt_total* &
+        y_prod_p_two_m_ly_p_prod + inv_sqrt_total*y_m_ly*total_2)
+    total_7 = x*sqrt_total*inv_norm_x_y_z*total_2 + norm_x_y_z*(sqrt_total* &
+        x_prod_p_two_m_lx_p_prod + inv_sqrt_total*x_m_lx*total_2)
+    g_y_total = x*(-y*sqrt_total*inv_norm_x_y_z_cube*total_2 + sqrt_total*inv_norm_x_y_z* &
+        y_prod_p_two_m_ly_p_prod + inv_norm_x_y_z*inv_sqrt_total*y_m_ly*total_2) + y*sqrt_total* &
+        inv_norm_x_y_z*x_prod_p_two_m_lx_p_prod + prod_3 + norm_x_y_z*sqrt_total*(x*(-y*sqrt_total* &
+        inv_norm_x_y_z_cube + inv_norm_x_y_z*inv_sqrt_total*y_m_ly) + prod_6 - norm_x_y_z* &
+        inv_sqrt_total_cube*x_m_lx*y_m_ly) - norm_x_y_z*inv_sqrt_total_cube*x_m_lx*y_m_ly*total_2 + prod_4 + &
+        prod_5
+    total_6_sq = total_6**2
+    g_y_neg_prod = -y_sq*inv_norm_x_y_z_cube
+    g_y_total_2 = y*inv_norm_x_y_z*inv_sqrt_total*y_m_ly*total_2*2 - norm_x_y_z*inv_sqrt_total_cube* &
+        y_m_ly_sq*total_2 + norm_x_y_z*inv_sqrt_total*y_m_ly*y_prod_p_two_m_ly_p_prod*2 + prod + sqrt_total* &
+        (y*inv_norm_x_y_z*y_prod_p_two_m_ly_p_prod*2 + norm_x_y_z*(y*inv_norm_x_y_z*inv_sqrt_total*y_m_ly* &
+        2 - norm_x_y_z*inv_sqrt_total_cube*y_m_ly_sq + prod_2 + sqrt_total*(inv_norm_x_y_z - y_sq* &
+        inv_norm_x_y_z_cube) + 2) - y_sq*inv_norm_x_y_z_cube*total_2 + inv_norm_x_y_z_total_2)
+    g_y_neg_prod_2 = -inv_sqrt_total_cube*y_m_ly_sq
+    two_total = (inv_norm_x_y_z*0.5_dp + inv_sqrt_total*0.5_dp)*2
+    g_y_total_3 = g_y_neg_prod - inv_sqrt_total_cube*y_m_ly_sq + two_total
+    neg_prod_10 = -ly*inv_prod*norm_x_y_z_p_sqrt_total*total_6
+    two_ly_total_4 = ly*total_4*2
+    total_8 = z*sqrt_total*inv_norm_x_y_z*total_2 + norm_x_y_z*(sqrt_total* &
+        z_prod_p_two_m_lz_p_prod + inv_sqrt_total*z_m_lz*total_2)
+    prod_9 = lz*inv_prod*norm_x_y_z_p_sqrt_total*total_8
+    neg_two_lz_total_5 = -lz*total_5*2
+    prod_10 = inv_prod_sq*norm_x_y_z_p_sqrt_total*ly_z_m_lz_y*total_6*total_8*2
+    prod_m_prod_p_prod = -z*sqrt_total*inv_norm_x_y_z_cube*total_2 + sqrt_total*inv_norm_x_y_z* &
+        z_prod_p_two_m_lz_p_prod + inv_norm_x_y_z*inv_sqrt_total*z_m_lz*total_2
+    prod_11 = z*sqrt_total*inv_norm_x_y_z*y_prod_p_two_m_ly_p_prod
+    prod_12 = z*inv_norm_x_y_z*inv_sqrt_total*y_m_ly*total_2
+    prod_m_prod = -z*sqrt_total*inv_norm_x_y_z_cube + inv_norm_x_y_z*inv_sqrt_total*z_m_lz
+    total_9 = y*prod_m_prod + z*inv_norm_x_y_z*inv_sqrt_total*y_m_ly - norm_x_y_z* &
+        inv_sqrt_total_cube*y_m_ly*z_m_lz
+    g_y_total_4 = y*prod_m_prod_p_prod + prod_11 + prod_12 + norm_x_y_z*sqrt_total*total_9 - &
+        norm_x_y_z*inv_sqrt_total_cube*y_m_ly*z_m_lz*total_2 + norm_x_y_z*inv_sqrt_total*y_m_ly* &
+        z_prod_p_two_m_lz_p_prod + norm_x_y_z*inv_sqrt_total*z_m_lz*y_prod_p_two_m_ly_p_prod
+    neg_prod_11 = -inv_prod*ly_z_m_lz_y*total_6*total_5*2
+    neg_prod_12 = -inv_prod*ly_z_m_lz_y*total_4*total_8*2
+    prod_p_prod_4 = y*z*inv_norm_x_y_z_cube*0.125_dp + inv_sqrt_total_cube*y_m_ly*z_m_lz*0.125_dp
+    neg_prod_13 = -ly_z_m_lz_y*prod_p_prod_4*8
+    prod_13 = lx*inv_prod*norm_x_y_z_p_sqrt_total*total_6
+    neg_two_lx_total_4 = -lx*total_4*2
+    prod_14 = inv_prod_sq*norm_x_y_z_p_sqrt_total*lz_x_m_lx_z*total_6*total_8*2
+    neg_prod_14 = -inv_prod*lz_x_m_lx_z*total_6*total_5*2
+    neg_prod_15 = -inv_prod*lz_x_m_lx_z*total_4*total_8*2
+    neg_prod_16 = -lz_x_m_lx_z*prod_p_prod_4*8
+    neg_prod_17 = -lx*inv_prod*norm_x_y_z_p_sqrt_total*total_8
+    two_lx_total_5 = lx*total_5*2
+    prod_15 = inv_prod_sq*norm_x_y_z_p_sqrt_total*lx_y_m_ly_x*total_6*total_8*2
+    neg_prod_18 = -inv_prod*lx_y_m_ly_x*total_6*total_5*2
+    neg_prod_19 = -inv_prod*lx_y_m_ly_x*total_4*total_8*2
+    neg_prod_20 = -lx_y_m_ly_x*prod_p_prod_4*8
+    g_z_total = x*prod_m_prod_p_prod + z*sqrt_total*inv_norm_x_y_z*x_prod_p_two_m_lx_p_prod + z* &
+        inv_norm_x_y_z*inv_sqrt_total*x_m_lx*total_2 + norm_x_y_z*sqrt_total*(x*prod_m_prod + z* &
+        inv_norm_x_y_z*inv_sqrt_total*x_m_lx - norm_x_y_z*inv_sqrt_total_cube*x_m_lx*z_m_lz) - norm_x_y_z* &
+        inv_sqrt_total_cube*x_m_lx*z_m_lz*total_2 + prod_7 + prod_8
+    g_z_total_2 = -y*z*sqrt_total*inv_norm_x_y_z_cube*total_2 + y*sqrt_total*inv_norm_x_y_z* &
+        z_prod_p_two_m_lz_p_prod + y*inv_norm_x_y_z*inv_sqrt_total*z_m_lz*total_2 + prod_11 + prod_12 + &
+        norm_x_y_z*(sqrt_total*total_9 - inv_sqrt_total_cube*y_m_ly*z_m_lz*total_2 + inv_sqrt_total*y_m_ly* &
+        z_prod_p_two_m_lz_p_prod + inv_sqrt_total*z_m_lz*y_prod_p_two_m_ly_p_prod)
+    total_8_sq = total_8**2
+    g_z_neg_prod = -z_sq*inv_norm_x_y_z_cube
+    g_z_total_3 = z*inv_norm_x_y_z*inv_sqrt_total*z_m_lz*total_2*2 - norm_x_y_z*inv_sqrt_total_cube* &
+        z_m_lz_sq*total_2 + norm_x_y_z*inv_sqrt_total*z_m_lz*z_prod_p_two_m_lz_p_prod*2 + prod + sqrt_total* &
+        (z*inv_norm_x_y_z*z_prod_p_two_m_lz_p_prod*2 + norm_x_y_z*(z*inv_norm_x_y_z*inv_sqrt_total*z_m_lz* &
+        2 - norm_x_y_z*inv_sqrt_total_cube*z_m_lz_sq + prod_2 + sqrt_total*(inv_norm_x_y_z - z_sq* &
+        inv_norm_x_y_z_cube) + 2) - z_sq*inv_norm_x_y_z_cube*total_2 + inv_norm_x_y_z_total_2)
+    g_z_neg_prod_2 = -inv_sqrt_total_cube*z_m_lz_sq
+    g_z_total_4 = g_z_neg_prod - inv_sqrt_total_cube*z_m_lz_sq + two_total
+    inv_total = 1.0_dp/total
+    inv_total_2 = 1.0_dp/total_2
+    inv_total_2_sq = inv_total_2**2
+    neg_x_m_prod = -x - norm_x_y_z*inv_sqrt_total*x_m_lx
+    g_lx_total = sqrt_total*neg_x_m_prod - inv_sqrt_total*x_m_lx*total_2
+    inv_norm_x_y_z_sq = 1.0_dp/norm_sq_x_y_z
+    inv_total_2_cube = inv_total_2**3
+    inv_sqrt_total_sq = inv_sqrt_total**2
+    prod_m_two = inv_sqrt_total_sq*x_m_lx_sq*2 - 2
+    neg_prod_21 = -norm_x_y_z*inv_sqrt_total*total_2
+    neg_inv_sqrt_total = -inv_sqrt_total
+    g_lx_total_2 = -x*inv_norm_x_y_z*inv_sqrt_total*x_m_lx*total_2 + norm_x_y_z*inv_sqrt_total_cube* &
+        x_m_lx_sq*total_2 - norm_x_y_z*inv_sqrt_total*x_m_lx*x_prod_p_two_m_lx_p_prod + norm_x_y_z* &
+        inv_sqrt_total*x_m_lx*neg_x_m_prod - norm_x_y_z*inv_sqrt_total*total_2 + sqrt_total*(x* &
+        inv_norm_x_y_z*neg_x_m_prod + norm_x_y_z*(-x*inv_norm_x_y_z*inv_sqrt_total*x_m_lx + norm_x_y_z* &
+        (inv_sqrt_total_cube*x_m_lx_sq - inv_sqrt_total) - 1))
+    prod_p_prod_5 = inv_norm_x_y_z*inv_total*inv_total_2_sq*norm_x_y_z_p_sqrt_total*g_lx_total + &
+        inv_sqrt_total*inv_prod*x_m_lx
+    prod_16 = inv_sqrt_total_cube*inv_prod*x_m_lx*y_m_ly*ly_z_m_lz_y
+    neg_prod_m_prod = sqrt_total*inv_norm_x_y_z*neg_x_m_prod - inv_norm_x_y_z*inv_sqrt_total*x_m_lx* &
+        total_2
+    total_10 = -y*inv_norm_x_y_z*2 + norm_x_y_z*inv_sqrt_total_sq*y_m_ly*2
+    g_lx_total_3 = y*neg_prod_m_prod + norm_x_y_z*inv_sqrt_total_cube*x_m_lx*y_m_ly*total_2 - &
+        norm_x_y_z*inv_sqrt_total*x_m_lx*y_prod_p_two_m_ly_p_prod + norm_x_y_z*inv_sqrt_total*y_m_ly* &
+        neg_x_m_prod + norm_x_y_z*x_m_lx*total_10*0.5_dp
+    neg_prod_m_prod_2 = -inv_norm_x_y_z*inv_total*inv_total_2_sq*norm_x_y_z_p_sqrt_total* &
+        g_lx_total - inv_sqrt_total*inv_prod*x_m_lx
+    prod_17 = inv_sqrt_total_cube*inv_prod*x_m_lx*z_m_lz*ly_z_m_lz_y
+    total_11 = -z*inv_norm_x_y_z*2 + norm_x_y_z*inv_sqrt_total_sq*z_m_lz*2
+    g_lx_total_4 = z*neg_prod_m_prod + norm_x_y_z*inv_sqrt_total_cube*x_m_lx*z_m_lz*total_2 - &
+        norm_x_y_z*inv_sqrt_total*x_m_lx*z_prod_p_two_m_lz_p_prod + norm_x_y_z*inv_sqrt_total*z_m_lz* &
+        neg_x_m_prod + norm_x_y_z*x_m_lx*total_11*0.5_dp
+    prod_18 = inv_sqrt_total_cube*inv_prod*x_m_lx*y_m_ly*lz_x_m_lx_z
+    prod_19 = inv_sqrt_total_cube*inv_prod*x_m_lx*z_m_lz*lz_x_m_lx_z
+    neg_prod_22 = -inv_prod*norm_x_y_z_p_sqrt_total
+    prod_20 = inv_sqrt_total_cube*inv_prod*x_m_lx*y_m_ly*lx_y_m_ly_x
+    prod_21 = inv_prod*norm_x_y_z_p_sqrt_total
+    prod_22 = inv_sqrt_total_cube*inv_prod*x_m_lx*z_m_lz*lx_y_m_ly_x
+    neg_y_m_prod = -y - norm_x_y_z*inv_sqrt_total*y_m_ly
+    g_ly_total = sqrt_total*neg_y_m_prod - inv_sqrt_total*y_m_ly*total_2
+    total_12 = -x*inv_norm_x_y_z*2 + norm_x_y_z*inv_sqrt_total_sq*x_m_lx*2
+    g_ly_total_2 = x*sqrt_total*inv_norm_x_y_z*neg_y_m_prod - x*inv_norm_x_y_z*inv_sqrt_total* &
+        y_m_ly*total_2 + norm_x_y_z*(inv_sqrt_total_cube*x_m_lx*y_m_ly*total_2 + inv_sqrt_total*x_m_lx* &
+        neg_y_m_prod - inv_sqrt_total*y_m_ly*x_prod_p_two_m_lx_p_prod + y_m_ly*total_12*0.5_dp)
+    prod_m_two_2 = inv_sqrt_total_sq*y_m_ly_sq*2 - 2
+    g_ly_total_3 = y*(sqrt_total*inv_norm_x_y_z*neg_y_m_prod - inv_norm_x_y_z*inv_sqrt_total*y_m_ly* &
+        total_2) + norm_x_y_z*sqrt_total*(-y*inv_norm_x_y_z*inv_sqrt_total*y_m_ly + norm_x_y_z* &
+        (inv_sqrt_total_cube*y_m_ly_sq - inv_sqrt_total) - 1) + norm_x_y_z*inv_sqrt_total_cube*y_m_ly_sq* &
+        total_2 - norm_x_y_z*inv_sqrt_total*y_m_ly*y_prod_p_two_m_ly_p_prod + norm_x_y_z*inv_sqrt_total* &
+        y_m_ly*neg_y_m_prod - norm_x_y_z*inv_sqrt_total*total_2
+    prod_m_prod_p_prod_2 = lz*inv_norm_x_y_z*inv_total*inv_total_2_sq*norm_x_y_z_p_sqrt_total - &
+        inv_norm_x_y_z*inv_total*inv_total_2_sq*ly_z_m_lz_y*total_4*2 + inv_sqrt_total_cube* &
+        inv_norm_x_y_z_sq*inv_total_2_cube*norm_x_y_z_p_sqrt_total*ly_z_m_lz_y*total_6*2
+    prod_23 = inv_sqrt_total_cube*inv_prod*y_m_ly*z_m_lz*ly_z_m_lz_y
+    g_ly_total_4 = z*sqrt_total*inv_norm_x_y_z*neg_y_m_prod + norm_x_y_z*inv_sqrt_total*z_m_lz* &
+        neg_y_m_prod + y_m_ly*(-z*inv_norm_x_y_z*inv_sqrt_total*total_2 + norm_x_y_z*inv_sqrt_total_cube* &
+        z_m_lz*total_2 - norm_x_y_z*inv_sqrt_total*z_prod_p_two_m_lz_p_prod + norm_x_y_z*total_11*0.5_dp)
+    prod_m_prod_m_prod = -ly*inv_norm_x_y_z*inv_total*inv_total_2_sq*norm_x_y_z_p_sqrt_total - &
+        inv_norm_x_y_z*inv_total*inv_total_2_sq*ly_z_m_lz_y*total_5*2 + inv_sqrt_total_cube* &
+        inv_norm_x_y_z_sq*inv_total_2_cube*norm_x_y_z_p_sqrt_total*ly_z_m_lz_y*total_8*2
+    neg_prod_m_prod_3 = -inv_norm_x_y_z*inv_total*inv_total_2_sq*norm_x_y_z_p_sqrt_total* &
+        g_ly_total - inv_sqrt_total*inv_prod*y_m_ly
+    prod_p_prod_6 = inv_norm_x_y_z*inv_total*inv_total_2_sq*norm_x_y_z_p_sqrt_total*g_ly_total + &
+        inv_sqrt_total*inv_prod*y_m_ly
+    prod_24 = inv_sqrt_total_cube*inv_prod*y_m_ly*z_m_lz*lz_x_m_lx_z
+    prod_25 = inv_sqrt_total_cube*inv_prod*y_m_ly*z_m_lz*lx_y_m_ly_x
+    neg_z_m_prod = -z - norm_x_y_z*inv_sqrt_total*z_m_lz
+    g_lz_total = sqrt_total*neg_z_m_prod - inv_sqrt_total*z_m_lz*total_2
+    g_lz_total_2 = x*sqrt_total*inv_norm_x_y_z*neg_z_m_prod + norm_x_y_z*inv_sqrt_total*x_m_lx* &
+        neg_z_m_prod + z_m_lz*(-x*inv_norm_x_y_z*inv_sqrt_total*total_2 + norm_x_y_z*inv_sqrt_total_cube* &
+        x_m_lx*total_2 - norm_x_y_z*inv_sqrt_total*x_prod_p_two_m_lx_p_prod + norm_x_y_z*total_12*0.5_dp)
+    g_lz_total_3 = y*sqrt_total*inv_norm_x_y_z*neg_z_m_prod + norm_x_y_z*inv_sqrt_total*y_m_ly* &
+        neg_z_m_prod + z_m_lz*(-y*inv_norm_x_y_z*inv_sqrt_total*total_2 + norm_x_y_z*inv_sqrt_total_cube* &
+        y_m_ly*total_2 - norm_x_y_z*inv_sqrt_total*y_prod_p_two_m_ly_p_prod + norm_x_y_z*total_10*0.5_dp)
+    prod_m_two_3 = inv_sqrt_total_sq*z_m_lz_sq*2 - 2
+    g_lz_total_4 = -z*inv_norm_x_y_z*inv_sqrt_total*z_m_lz*total_2 + norm_x_y_z*inv_sqrt_total_cube* &
+        z_m_lz_sq*total_2 - norm_x_y_z*inv_sqrt_total*z_m_lz*z_prod_p_two_m_lz_p_prod + norm_x_y_z* &
+        inv_sqrt_total*z_m_lz*neg_z_m_prod - norm_x_y_z*inv_sqrt_total*total_2 + sqrt_total*(z* &
+        inv_norm_x_y_z*neg_z_m_prod + norm_x_y_z*(-z*inv_norm_x_y_z*inv_sqrt_total*z_m_lz + norm_x_y_z* &
+        (inv_sqrt_total_cube*z_m_lz_sq - inv_sqrt_total) - 1))
+    neg_prod_m_prod_4 = -inv_norm_x_y_z*inv_total*inv_total_2_sq*norm_x_y_z_p_sqrt_total* &
+        g_lz_total - inv_sqrt_total*inv_prod*z_m_lz
+    prod_p_prod_7 = inv_norm_x_y_z*inv_total*inv_total_2_sq*norm_x_y_z_p_sqrt_total*g_lz_total + &
+        inv_sqrt_total*inv_prod*z_m_lz
+    g_x = inv_prod*(-ax*inv_prod*norm_x_y_z_p_sqrt_total*ly_z_m_lz_y*prod_p_sqrt_total_total + ax* &
+        ly_z_m_lz_y*total_3*2 + ay*lz*norm_x_y_z_p_sqrt_total - ay*inv_prod*norm_x_y_z_p_sqrt_total* &
+        lz_x_m_lx_z*prod_p_sqrt_total_total + ay*lz_x_m_lx_z*total_3*2 - az*ly*norm_x_y_z_p_sqrt_total - az* &
+        inv_prod*norm_x_y_z_p_sqrt_total*lx_y_m_ly_x*prod_p_sqrt_total_total + az*lx_y_m_ly_x*total_3*2 + &
+        mxx*(inv_norm_x_y_z + inv_sqrt_total + inv_prod_sq*sq*norm_x_y_z_p_sqrt_total*2 - inv_prod* &
+        norm_x_y_z_p_sqrt_total*g_x_total - inv_prod*total_3*prod_p_sqrt_total_total*4 - prod_p_prod*8)* &
+        ly_z_m_lz_y + mxy*(lz*inv_prod*norm_x_y_z_p_sqrt_total*prod_p_sqrt_total_total - lz*total_3*2 + &
+        inv_prod_sq*norm_x_y_z_p_sqrt_total*ly_z_m_lz_y*prod_p_sqrt_total_total*prod_p_sqrt_total_total_2* &
+        2 - inv_prod*norm_x_y_z_p_sqrt_total*ly_z_m_lz_y*g_x_total_2 - inv_prod*ly_z_m_lz_y*total_3* &
+        prod_p_sqrt_total_total_2*2 - inv_prod*ly_z_m_lz_y*total_4*prod_p_sqrt_total_total*2 - ly_z_m_lz_y* &
+        prod_p_prod_2*8) + mxz*(-ly*inv_prod*norm_x_y_z_p_sqrt_total*prod_p_sqrt_total_total + &
+        two_ly_total_3 + inv_prod_sq*norm_x_y_z_p_sqrt_total*ly_z_m_lz_y*prod_p_sqrt_total_total* &
+        prod_p_sqrt_total_total_3*2 - inv_prod*norm_x_y_z_p_sqrt_total*ly_z_m_lz_y*g_x_total_3 - inv_prod* &
+        ly_z_m_lz_y*total_3*prod_p_sqrt_total_total_3*2 - inv_prod*ly_z_m_lz_y*total_5* &
+        prod_p_sqrt_total_total*2 - ly_z_m_lz_y*prod_p_prod_3*8) + myx*(-lz*inv_prod* &
+        norm_x_y_z_p_sqrt_total*prod_p_sqrt_total_total*2 + lz*total_3*4 + inv_prod_sq*sq* &
+        norm_x_y_z_p_sqrt_total*lz_x_m_lx_z*2 - inv_prod*norm_x_y_z_p_sqrt_total*lz_x_m_lx_z*g_x_total - &
+        inv_prod*lz_x_m_lx_z*total_3*prod_p_sqrt_total_total*4 + g_x_total_4*lz_x_m_lx_z) + myy*(-lz* &
+        inv_prod*norm_x_y_z_p_sqrt_total*prod_p_sqrt_total_total_2 + two_lz_total_4 + inv_prod_sq* &
+        norm_x_y_z_p_sqrt_total*lz_x_m_lx_z*prod_p_sqrt_total_total*prod_p_sqrt_total_total_2*2 - inv_prod* &
+        norm_x_y_z_p_sqrt_total*lz_x_m_lx_z*g_x_total_2 - inv_prod*lz_x_m_lx_z*total_3* &
+        prod_p_sqrt_total_total_2*2 - inv_prod*lz_x_m_lx_z*total_4*prod_p_sqrt_total_total*2 - lz_x_m_lx_z* &
+        prod_p_prod_2*8) + myz*(lx*inv_prod*norm_x_y_z_p_sqrt_total*prod_p_sqrt_total_total - lx*total_3*2 - &
+        lz*inv_prod*norm_x_y_z_p_sqrt_total*prod_p_sqrt_total_total_3 + two_lz_total_5 + inv_prod_sq* &
+        norm_x_y_z_p_sqrt_total*lz_x_m_lx_z*prod_p_sqrt_total_total*prod_p_sqrt_total_total_3*2 - inv_prod* &
+        norm_x_y_z_p_sqrt_total*lz_x_m_lx_z*g_x_total_3 - inv_prod*lz_x_m_lx_z*total_3* &
+        prod_p_sqrt_total_total_3*2 - inv_prod*lz_x_m_lx_z*total_5*prod_p_sqrt_total_total*2 - lz_x_m_lx_z* &
+        prod_p_prod_3*8) + mzx*(ly*inv_prod*norm_x_y_z_p_sqrt_total*prod_p_sqrt_total_total*2 - ly*total_3* &
+        4 + inv_prod_sq*sq*norm_x_y_z_p_sqrt_total*lx_y_m_ly_x*2 - inv_prod*norm_x_y_z_p_sqrt_total* &
+        lx_y_m_ly_x*g_x_total - inv_prod*lx_y_m_ly_x*total_3*prod_p_sqrt_total_total*4 + g_x_total_4* &
+        lx_y_m_ly_x) + mzy*(-lx*inv_prod*norm_x_y_z_p_sqrt_total*prod_p_sqrt_total_total + two_lx_total_3 + &
+        ly*inv_prod*norm_x_y_z_p_sqrt_total*prod_p_sqrt_total_total_2 - ly*total_4*2 + inv_prod_sq* &
+        norm_x_y_z_p_sqrt_total*lx_y_m_ly_x*prod_p_sqrt_total_total*prod_p_sqrt_total_total_2*2 - inv_prod* &
+        norm_x_y_z_p_sqrt_total*lx_y_m_ly_x*g_x_total_2 - inv_prod*lx_y_m_ly_x*total_3* &
+        prod_p_sqrt_total_total_2*2 - inv_prod*lx_y_m_ly_x*total_4*prod_p_sqrt_total_total*2 - lx_y_m_ly_x* &
+        prod_p_prod_2*8) + mzz*(ly*inv_prod*norm_x_y_z_p_sqrt_total*prod_p_sqrt_total_total_3 - ly*total_5* &
+        2 + inv_prod_sq*norm_x_y_z_p_sqrt_total*lx_y_m_ly_x*prod_p_sqrt_total_total* &
+        prod_p_sqrt_total_total_3*2 - inv_prod*norm_x_y_z_p_sqrt_total*lx_y_m_ly_x*g_x_total_3 - inv_prod* &
+        lx_y_m_ly_x*total_3*prod_p_sqrt_total_total_3*2 - inv_prod*lx_y_m_ly_x*total_5* &
+        prod_p_sqrt_total_total*2 - lx_y_m_ly_x*prod_p_prod_3*8))
+    g_y = inv_prod*(-ax*lz*norm_x_y_z_p_sqrt_total - ax*inv_prod*norm_x_y_z_p_sqrt_total* &
+        ly_z_m_lz_y*total_6 + ax*ly_z_m_lz_y*total_4*2 - ay*inv_prod*norm_x_y_z_p_sqrt_total*lz_x_m_lx_z* &
+        total_6 + ay*lz_x_m_lx_z*total_4*2 + az*lx*norm_x_y_z_p_sqrt_total - az*inv_prod* &
+        norm_x_y_z_p_sqrt_total*lx_y_m_ly_x*total_6 + az*lx_y_m_ly_x*total_4*2 + mxx*(lz*inv_prod* &
+        norm_x_y_z_p_sqrt_total*total_7 - lz*total_3*2 + inv_prod_sq*norm_x_y_z_p_sqrt_total*ly_z_m_lz_y* &
+        total_7*total_6*2 - inv_prod*norm_x_y_z_p_sqrt_total*ly_z_m_lz_y*g_y_total - inv_prod*ly_z_m_lz_y* &
+        total_7*total_4*2 - inv_prod*ly_z_m_lz_y*total_3*total_6*2 - ly_z_m_lz_y*prod_p_prod_2*8) + mxy*(lz* &
+        inv_prod*norm_x_y_z_p_sqrt_total*total_6*2 - lz*total_4*4 + inv_prod_sq*total_6_sq* &
+        norm_x_y_z_p_sqrt_total*ly_z_m_lz_y*2 - inv_prod*norm_x_y_z_p_sqrt_total*ly_z_m_lz_y*g_y_total_2 - &
+        inv_prod*ly_z_m_lz_y*total_6*total_4*4 + ly_z_m_lz_y*g_y_total_3) + mxz*(neg_prod_10 + &
+        two_ly_total_4 + prod_9 - lz*total_5*2 + prod_10 - inv_prod*norm_x_y_z_p_sqrt_total*ly_z_m_lz_y* &
+        g_y_total_4 - inv_prod*ly_z_m_lz_y*total_6*total_5*2 - inv_prod*ly_z_m_lz_y*total_4*total_8*2 - &
+        ly_z_m_lz_y*prod_p_prod_4*8) + myx*(-lz*inv_prod*norm_x_y_z_p_sqrt_total*total_6 + two_lz_total_4 + &
+        inv_prod_sq*norm_x_y_z_p_sqrt_total*lz_x_m_lx_z*total_7*total_6*2 - inv_prod* &
+        norm_x_y_z_p_sqrt_total*lz_x_m_lx_z*g_y_total - inv_prod*lz_x_m_lx_z*total_7*total_4*2 - inv_prod* &
+        lz_x_m_lx_z*total_3*total_6*2 - lz_x_m_lx_z*prod_p_prod_2*8) + myy*lz_x_m_lx_z*(g_y_neg_prod - &
+        inv_sqrt_total_cube*y_m_ly_sq + inv_prod_sq*total_6_sq*norm_x_y_z_p_sqrt_total*2 - inv_prod* &
+        norm_x_y_z_p_sqrt_total*g_y_total_2 - inv_prod*total_6*total_4*4 + two_total) + myz*(prod_13 - lx* &
+        total_4*2 + prod_14 - inv_prod*norm_x_y_z_p_sqrt_total*lz_x_m_lx_z*g_y_total_4 - inv_prod* &
+        lz_x_m_lx_z*total_6*total_5*2 - inv_prod*lz_x_m_lx_z*total_4*total_8*2 - lz_x_m_lx_z*prod_p_prod_4* &
+        8) + mzx*(-lx*inv_prod*norm_x_y_z_p_sqrt_total*total_7 + two_lx_total_3 + ly*inv_prod* &
+        norm_x_y_z_p_sqrt_total*total_6 - ly*total_4*2 + inv_prod_sq*norm_x_y_z_p_sqrt_total*lx_y_m_ly_x* &
+        total_7*total_6*2 - inv_prod*norm_x_y_z_p_sqrt_total*lx_y_m_ly_x*g_y_total - inv_prod*lx_y_m_ly_x* &
+        total_7*total_4*2 - inv_prod*lx_y_m_ly_x*total_3*total_6*2 - lx_y_m_ly_x*prod_p_prod_2*8) + mzy*(- &
+        lx*inv_prod*norm_x_y_z_p_sqrt_total*total_6*2 + lx*total_4*4 + inv_prod_sq*total_6_sq* &
+        norm_x_y_z_p_sqrt_total*lx_y_m_ly_x*2 - inv_prod*norm_x_y_z_p_sqrt_total*lx_y_m_ly_x*g_y_total_2 - &
+        inv_prod*lx_y_m_ly_x*total_6*total_4*4 + lx_y_m_ly_x*g_y_total_3) + mzz*(neg_prod_17 + &
+        two_lx_total_5 + prod_15 - inv_prod*norm_x_y_z_p_sqrt_total*lx_y_m_ly_x*g_y_total_4 - inv_prod* &
+        lx_y_m_ly_x*total_6*total_5*2 - inv_prod*lx_y_m_ly_x*total_4*total_8*2 - lx_y_m_ly_x*prod_p_prod_4* &
+        8))
+    g_z = inv_prod*(ax*ly*norm_x_y_z_p_sqrt_total - ax*inv_prod*norm_x_y_z_p_sqrt_total*ly_z_m_lz_y* &
+        total_8 + ax*ly_z_m_lz_y*total_5*2 - ay*lx*norm_x_y_z_p_sqrt_total - ay*inv_prod* &
+        norm_x_y_z_p_sqrt_total*lz_x_m_lx_z*total_8 + ay*lz_x_m_lx_z*total_5*2 - az*inv_prod* &
+        norm_x_y_z_p_sqrt_total*lx_y_m_ly_x*total_8 + az*lx_y_m_ly_x*total_5*2 + mxx*(-ly*inv_prod* &
+        norm_x_y_z_p_sqrt_total*total_7 + two_ly_total_3 + inv_prod_sq*norm_x_y_z_p_sqrt_total*ly_z_m_lz_y* &
+        total_7*total_8*2 - inv_prod*norm_x_y_z_p_sqrt_total*ly_z_m_lz_y*g_z_total - inv_prod*ly_z_m_lz_y* &
+        total_7*total_5*2 - inv_prod*ly_z_m_lz_y*total_3*total_8*2 - ly_z_m_lz_y*prod_p_prod_3*8) + mxy* &
+        (neg_prod_10 + two_ly_total_4 + prod_9 - lz*total_5*2 + prod_10 - inv_prod*norm_x_y_z_p_sqrt_total* &
+        ly_z_m_lz_y*g_z_total_2 - inv_prod*ly_z_m_lz_y*total_6*total_5*2 - inv_prod*ly_z_m_lz_y*total_4* &
+        total_8*2 - ly_z_m_lz_y*prod_p_prod_4*8) + mxz*(-ly*inv_prod*norm_x_y_z_p_sqrt_total*total_8*2 + ly* &
+        total_5*4 + inv_prod_sq*total_8_sq*norm_x_y_z_p_sqrt_total*ly_z_m_lz_y*2 - inv_prod* &
+        norm_x_y_z_p_sqrt_total*ly_z_m_lz_y*g_z_total_3 - inv_prod*ly_z_m_lz_y*total_8*total_5*4 + &
+        ly_z_m_lz_y*g_z_total_4) + myx*(lx*inv_prod*norm_x_y_z_p_sqrt_total*total_7 - lx*total_3*2 - lz* &
+        inv_prod*norm_x_y_z_p_sqrt_total*total_8 + two_lz_total_5 + inv_prod_sq*norm_x_y_z_p_sqrt_total* &
+        lz_x_m_lx_z*total_7*total_8*2 - inv_prod*norm_x_y_z_p_sqrt_total*lz_x_m_lx_z*g_z_total - inv_prod* &
+        lz_x_m_lx_z*total_7*total_5*2 - inv_prod*lz_x_m_lx_z*total_3*total_8*2 - lz_x_m_lx_z*prod_p_prod_3* &
+        8) + myy*(prod_13 - lx*total_4*2 + prod_14 - inv_prod*norm_x_y_z_p_sqrt_total*lz_x_m_lx_z* &
+        g_z_total_2 - inv_prod*lz_x_m_lx_z*total_6*total_5*2 - inv_prod*lz_x_m_lx_z*total_4*total_8*2 - &
+        lz_x_m_lx_z*prod_p_prod_4*8) + myz*(lx*inv_prod*norm_x_y_z_p_sqrt_total*total_8*2 - lx*total_5*4 + &
+        inv_prod_sq*total_8_sq*norm_x_y_z_p_sqrt_total*lz_x_m_lx_z*2 - inv_prod*norm_x_y_z_p_sqrt_total* &
+        lz_x_m_lx_z*g_z_total_3 - inv_prod*lz_x_m_lx_z*total_8*total_5*4 + lz_x_m_lx_z*g_z_total_4) + mzx* &
+        (ly*inv_prod*norm_x_y_z_p_sqrt_total*total_8 - ly*total_5*2 + inv_prod_sq*norm_x_y_z_p_sqrt_total* &
+        lx_y_m_ly_x*total_7*total_8*2 - inv_prod*norm_x_y_z_p_sqrt_total*lx_y_m_ly_x*g_z_total - inv_prod* &
+        lx_y_m_ly_x*total_7*total_5*2 - inv_prod*lx_y_m_ly_x*total_3*total_8*2 - lx_y_m_ly_x*prod_p_prod_3* &
+        8) + mzy*(neg_prod_17 + two_lx_total_5 + prod_15 - inv_prod*norm_x_y_z_p_sqrt_total*lx_y_m_ly_x* &
+        g_z_total_2 - inv_prod*lx_y_m_ly_x*total_6*total_5*2 - inv_prod*lx_y_m_ly_x*total_4*total_8*2 - &
+        lx_y_m_ly_x*prod_p_prod_4*8) + mzz*lx_y_m_ly_x*(g_z_neg_prod - inv_sqrt_total_cube*z_m_lz_sq + &
+        inv_prod_sq*total_8_sq*norm_x_y_z_p_sqrt_total*2 - inv_prod*norm_x_y_z_p_sqrt_total*g_z_total_3 - &
+        inv_prod*total_8*total_5*4 + two_total))
+    g_lx = ax*(-inv_norm_x_y_z*inv_total*inv_total_2_sq*norm_x_y_z_p_sqrt_total*ly_z_m_lz_y* &
+        g_lx_total - inv_sqrt_total*inv_prod*x_m_lx*ly_z_m_lz_y) - ay*z*inv_prod*norm_x_y_z_p_sqrt_total - &
+        ay*inv_norm_x_y_z*inv_total*inv_total_2_sq*norm_x_y_z_p_sqrt_total*lz_x_m_lx_z*g_lx_total - ay* &
+        inv_sqrt_total*inv_prod*x_m_lx*lz_x_m_lx_z + az*y*inv_prod*norm_x_y_z_p_sqrt_total - az* &
+        inv_norm_x_y_z*inv_total*inv_total_2_sq*norm_x_y_z_p_sqrt_total*lx_y_m_ly_x*g_lx_total - az* &
+        inv_sqrt_total*inv_prod*x_m_lx*lx_y_m_ly_x + mxx*ly_z_m_lz_y*(-inv_norm_x_y_z*inv_total* &
+        inv_total_2_sq*total_3*g_lx_total*2 + inv_sqrt_total_cube*inv_norm_x_y_z_sq*inv_total_2_cube* &
+        norm_x_y_z_p_sqrt_total*total_7*g_lx_total*2 + inv_sqrt_total*inv_prod_sq*x_m_lx*total_7 + &
+        inv_sqrt_total*inv_prod*prod_m_two*0.5_dp - inv_prod_sq*norm_x_y_z_p_sqrt_total*g_lx_total_2) + mxy* &
+        (lz*prod_p_prod_5 - inv_norm_x_y_z*inv_total*inv_total_2_sq*ly_z_m_lz_y*total_4*g_lx_total*2 + &
+        prod_16 + inv_sqrt_total_cube*inv_norm_x_y_z_sq*inv_total_2_cube*norm_x_y_z_p_sqrt_total* &
+        ly_z_m_lz_y*total_6*g_lx_total*2 + inv_sqrt_total*inv_prod_sq*x_m_lx*ly_z_m_lz_y*total_6 - &
+        inv_prod_sq*norm_x_y_z_p_sqrt_total*ly_z_m_lz_y*g_lx_total_3) + mxz*(ly*neg_prod_m_prod_2 - &
+        inv_norm_x_y_z*inv_total*inv_total_2_sq*ly_z_m_lz_y*total_5*g_lx_total*2 + prod_17 + &
+        inv_sqrt_total_cube*inv_norm_x_y_z_sq*inv_total_2_cube*norm_x_y_z_p_sqrt_total*ly_z_m_lz_y*total_8* &
+        g_lx_total*2 + inv_sqrt_total*inv_prod_sq*x_m_lx*ly_z_m_lz_y*total_8 - inv_prod_sq* &
+        norm_x_y_z_p_sqrt_total*ly_z_m_lz_y*g_lx_total_4) + myx*(lz*neg_prod_m_prod_2 + z*inv_prod_sq* &
+        norm_x_y_z_p_sqrt_total*total_7 - z*inv_prod*total_3*2 - inv_norm_x_y_z*inv_total*inv_total_2_sq* &
+        lz_x_m_lx_z*total_3*g_lx_total*2 + inv_sqrt_total_cube*inv_norm_x_y_z_sq*inv_total_2_cube* &
+        norm_x_y_z_p_sqrt_total*lz_x_m_lx_z*total_7*g_lx_total*2 + inv_sqrt_total*inv_prod_sq*x_m_lx* &
+        lz_x_m_lx_z*total_7 + inv_sqrt_total*inv_prod*lz_x_m_lx_z*prod_m_two*0.5_dp - inv_prod_sq* &
+        norm_x_y_z_p_sqrt_total*lz_x_m_lx_z*g_lx_total_2) + myy*(z*(inv_prod_sq*norm_x_y_z_p_sqrt_total* &
+        total_6 - inv_prod*total_4*2) - inv_norm_x_y_z*inv_total*inv_total_2_sq*lz_x_m_lx_z*total_4* &
+        g_lx_total*2 + prod_18 + inv_sqrt_total_cube*inv_norm_x_y_z_sq*inv_total_2_cube* &
+        norm_x_y_z_p_sqrt_total*lz_x_m_lx_z*total_6*g_lx_total*2 + inv_sqrt_total*inv_prod_sq*x_m_lx* &
+        lz_x_m_lx_z*total_6 - inv_prod_sq*norm_x_y_z_p_sqrt_total*lz_x_m_lx_z*g_lx_total_3) + myz*(lx* &
+        prod_p_prod_5 + z*inv_prod_sq*norm_x_y_z_p_sqrt_total*total_8 - z*inv_prod*total_5*2 - &
+        inv_norm_x_y_z*inv_total*inv_total_2_sq*lz_x_m_lx_z*total_5*g_lx_total*2 + prod_19 + &
+        inv_sqrt_total_cube*inv_norm_x_y_z_sq*inv_total_2_cube*norm_x_y_z_p_sqrt_total*lz_x_m_lx_z*total_8* &
+        g_lx_total*2 + inv_sqrt_total*inv_prod_sq*x_m_lx*lz_x_m_lx_z*total_8 - inv_prod_sq* &
+        norm_x_y_z_p_sqrt_total*lz_x_m_lx_z*g_lx_total_4 - inv_prod*norm_x_y_z_p_sqrt_total) + mzx*(ly* &
+        prod_p_prod_5 - y*inv_prod_sq*norm_x_y_z_p_sqrt_total*total_7 + y*inv_prod*total_3*2 - &
+        inv_norm_x_y_z*inv_total*inv_total_2_sq*lx_y_m_ly_x*total_3*g_lx_total*2 + inv_sqrt_total_cube* &
+        inv_norm_x_y_z_sq*inv_total_2_cube*norm_x_y_z_p_sqrt_total*lx_y_m_ly_x*total_7*g_lx_total*2 + &
+        inv_sqrt_total*inv_prod_sq*x_m_lx*lx_y_m_ly_x*total_7 + inv_sqrt_total*inv_prod*lx_y_m_ly_x* &
+        prod_m_two*0.5_dp - inv_prod_sq*norm_x_y_z_p_sqrt_total*lx_y_m_ly_x*g_lx_total_2) + mzy*(lx* &
+        neg_prod_m_prod_2 - y*inv_prod_sq*norm_x_y_z_p_sqrt_total*total_6 + y*inv_prod*total_4*2 - &
+        inv_norm_x_y_z*inv_total*inv_total_2_sq*lx_y_m_ly_x*total_4*g_lx_total*2 + prod_20 + &
+        inv_sqrt_total_cube*inv_norm_x_y_z_sq*inv_total_2_cube*norm_x_y_z_p_sqrt_total*lx_y_m_ly_x*total_6* &
+        g_lx_total*2 + inv_sqrt_total*inv_prod_sq*x_m_lx*lx_y_m_ly_x*total_6 - inv_prod_sq* &
+        norm_x_y_z_p_sqrt_total*lx_y_m_ly_x*g_lx_total_3 + prod_21) + mzz*(y*(-inv_prod_sq* &
+        norm_x_y_z_p_sqrt_total*total_8 + inv_prod*total_5*2) - inv_norm_x_y_z*inv_total*inv_total_2_sq* &
+        lx_y_m_ly_x*total_5*g_lx_total*2 + prod_22 + inv_sqrt_total_cube*inv_norm_x_y_z_sq*inv_total_2_cube* &
+        norm_x_y_z_p_sqrt_total*lx_y_m_ly_x*total_8*g_lx_total*2 + inv_sqrt_total*inv_prod_sq*x_m_lx* &
+        lx_y_m_ly_x*total_8 - inv_prod_sq*norm_x_y_z_p_sqrt_total*lx_y_m_ly_x*g_lx_total_4)
+    g_ly = ax*(z*inv_prod*norm_x_y_z_p_sqrt_total - inv_norm_x_y_z*inv_total*inv_total_2_sq* &
+        norm_x_y_z_p_sqrt_total*ly_z_m_lz_y*g_ly_total - inv_sqrt_total*inv_prod*y_m_ly*ly_z_m_lz_y) - ay* &
+        inv_norm_x_y_z*inv_total*inv_total_2_sq*norm_x_y_z_p_sqrt_total*lz_x_m_lx_z*g_ly_total - ay* &
+        inv_sqrt_total*inv_prod*y_m_ly*lz_x_m_lx_z - az*x*inv_prod*norm_x_y_z_p_sqrt_total - az* &
+        inv_norm_x_y_z*inv_total*inv_total_2_sq*norm_x_y_z_p_sqrt_total*lx_y_m_ly_x*g_ly_total - az* &
+        inv_sqrt_total*inv_prod*y_m_ly*lx_y_m_ly_x + mxx*(z*(-inv_prod_sq*norm_x_y_z_p_sqrt_total*total_7 + &
+        inv_prod*total_3*2) - inv_norm_x_y_z*inv_total*inv_total_2_sq*ly_z_m_lz_y*total_3*g_ly_total*2 + &
+        prod_16 + inv_sqrt_total_cube*inv_norm_x_y_z_sq*inv_total_2_cube*norm_x_y_z_p_sqrt_total* &
+        ly_z_m_lz_y*total_7*g_ly_total*2 + inv_sqrt_total*inv_prod_sq*y_m_ly*ly_z_m_lz_y*total_7 - &
+        inv_prod_sq*norm_x_y_z_p_sqrt_total*ly_z_m_lz_y*g_ly_total_2) + mxy*(lz*inv_sqrt_total*inv_prod* &
+        y_m_ly - z*inv_prod_sq*norm_x_y_z_p_sqrt_total*total_6 + z*inv_prod*total_4*2 + inv_sqrt_total* &
+        inv_prod_sq*y_m_ly*ly_z_m_lz_y*total_6 + inv_sqrt_total*inv_prod*ly_z_m_lz_y*prod_m_two_2*0.5_dp - &
+        inv_prod_sq*norm_x_y_z_p_sqrt_total*ly_z_m_lz_y*g_ly_total_3 + prod_m_prod_p_prod_2*g_ly_total) + &
+        mxz*(-ly*inv_sqrt_total*inv_prod*y_m_ly - z*inv_prod_sq*norm_x_y_z_p_sqrt_total*total_8 + z* &
+        inv_prod*total_5*2 + prod_23 + inv_sqrt_total*inv_prod_sq*y_m_ly*ly_z_m_lz_y*total_8 - inv_prod_sq* &
+        norm_x_y_z_p_sqrt_total*ly_z_m_lz_y*g_ly_total_4 + prod_21 + prod_m_prod_m_prod*g_ly_total) + myx* &
+        (lz*neg_prod_m_prod_3 - inv_norm_x_y_z*inv_total*inv_total_2_sq*lz_x_m_lx_z*total_3*g_ly_total*2 + &
+        prod_18 + inv_sqrt_total_cube*inv_norm_x_y_z_sq*inv_total_2_cube*norm_x_y_z_p_sqrt_total* &
+        lz_x_m_lx_z*total_7*g_ly_total*2 + inv_sqrt_total*inv_prod_sq*y_m_ly*lz_x_m_lx_z*total_7 - &
+        inv_prod_sq*norm_x_y_z_p_sqrt_total*lz_x_m_lx_z*g_ly_total_2) + myy*lz_x_m_lx_z*(-inv_norm_x_y_z* &
+        inv_total*inv_total_2_sq*total_4*g_ly_total*2 + inv_sqrt_total_cube*inv_norm_x_y_z_sq* &
+        inv_total_2_cube*norm_x_y_z_p_sqrt_total*total_6*g_ly_total*2 + inv_sqrt_total*inv_prod_sq*y_m_ly* &
+        total_6 + inv_sqrt_total*inv_prod*prod_m_two_2*0.5_dp - inv_prod_sq*norm_x_y_z_p_sqrt_total* &
+        g_ly_total_3) + myz*(lx*prod_p_prod_6 - inv_norm_x_y_z*inv_total*inv_total_2_sq*lz_x_m_lx_z*total_5* &
+        g_ly_total*2 + prod_24 + inv_sqrt_total_cube*inv_norm_x_y_z_sq*inv_total_2_cube* &
+        norm_x_y_z_p_sqrt_total*lz_x_m_lx_z*total_8*g_ly_total*2 + inv_sqrt_total*inv_prod_sq*y_m_ly* &
+        lz_x_m_lx_z*total_8 - inv_prod_sq*norm_x_y_z_p_sqrt_total*lz_x_m_lx_z*g_ly_total_4) + mzx*(ly* &
+        prod_p_prod_6 + x*inv_prod_sq*norm_x_y_z_p_sqrt_total*total_7 - x*inv_prod*total_3*2 - &
+        inv_norm_x_y_z*inv_total*inv_total_2_sq*lx_y_m_ly_x*total_3*g_ly_total*2 + prod_20 + &
+        inv_sqrt_total_cube*inv_norm_x_y_z_sq*inv_total_2_cube*norm_x_y_z_p_sqrt_total*lx_y_m_ly_x*total_7* &
+        g_ly_total*2 + inv_sqrt_total*inv_prod_sq*y_m_ly*lx_y_m_ly_x*total_7 - inv_prod_sq* &
+        norm_x_y_z_p_sqrt_total*lx_y_m_ly_x*g_ly_total_2 - inv_prod*norm_x_y_z_p_sqrt_total) + mzy*(lx* &
+        neg_prod_m_prod_3 + x*inv_prod_sq*norm_x_y_z_p_sqrt_total*total_6 - x*inv_prod*total_4*2 - &
+        inv_norm_x_y_z*inv_total*inv_total_2_sq*lx_y_m_ly_x*total_4*g_ly_total*2 + inv_sqrt_total_cube* &
+        inv_norm_x_y_z_sq*inv_total_2_cube*norm_x_y_z_p_sqrt_total*lx_y_m_ly_x*total_6*g_ly_total*2 + &
+        inv_sqrt_total*inv_prod_sq*y_m_ly*lx_y_m_ly_x*total_6 + inv_sqrt_total*inv_prod*lx_y_m_ly_x* &
+        prod_m_two_2*0.5_dp - inv_prod_sq*norm_x_y_z_p_sqrt_total*lx_y_m_ly_x*g_ly_total_3) + mzz*(x* &
+        (inv_prod_sq*norm_x_y_z_p_sqrt_total*total_8 - inv_prod*total_5*2) - inv_norm_x_y_z*inv_total* &
+        inv_total_2_sq*lx_y_m_ly_x*total_5*g_ly_total*2 + prod_25 + inv_sqrt_total_cube*inv_norm_x_y_z_sq* &
+        inv_total_2_cube*norm_x_y_z_p_sqrt_total*lx_y_m_ly_x*total_8*g_ly_total*2 + inv_sqrt_total* &
+        inv_prod_sq*y_m_ly*lx_y_m_ly_x*total_8 - inv_prod_sq*norm_x_y_z_p_sqrt_total*lx_y_m_ly_x* &
+        g_ly_total_4)
+    g_lz = ax*(-y*inv_prod*norm_x_y_z_p_sqrt_total - inv_norm_x_y_z*inv_total*inv_total_2_sq* &
+        norm_x_y_z_p_sqrt_total*ly_z_m_lz_y*g_lz_total - inv_sqrt_total*inv_prod*z_m_lz*ly_z_m_lz_y) + ay*x* &
+        inv_prod*norm_x_y_z_p_sqrt_total - ay*inv_norm_x_y_z*inv_total*inv_total_2_sq* &
+        norm_x_y_z_p_sqrt_total*lz_x_m_lx_z*g_lz_total - ay*inv_sqrt_total*inv_prod*z_m_lz*lz_x_m_lx_z - az* &
+        inv_norm_x_y_z*inv_total*inv_total_2_sq*norm_x_y_z_p_sqrt_total*lx_y_m_ly_x*g_lz_total - az* &
+        inv_sqrt_total*inv_prod*z_m_lz*lx_y_m_ly_x + mxx*(y*(inv_prod_sq*norm_x_y_z_p_sqrt_total*total_7 - &
+        inv_prod*total_3*2) - inv_norm_x_y_z*inv_total*inv_total_2_sq*ly_z_m_lz_y*total_3*g_lz_total*2 + &
+        prod_17 + inv_sqrt_total_cube*inv_norm_x_y_z_sq*inv_total_2_cube*norm_x_y_z_p_sqrt_total* &
+        ly_z_m_lz_y*total_7*g_lz_total*2 + inv_sqrt_total*inv_prod_sq*z_m_lz*ly_z_m_lz_y*total_7 - &
+        inv_prod_sq*norm_x_y_z_p_sqrt_total*ly_z_m_lz_y*g_lz_total_2) + mxy*(lz*inv_sqrt_total*inv_prod* &
+        z_m_lz + y*inv_prod_sq*norm_x_y_z_p_sqrt_total*total_6 - y*inv_prod*total_4*2 + prod_23 + &
+        inv_sqrt_total*inv_prod_sq*z_m_lz*ly_z_m_lz_y*total_6 - inv_prod_sq*norm_x_y_z_p_sqrt_total* &
+        ly_z_m_lz_y*g_lz_total_3 - inv_prod*norm_x_y_z_p_sqrt_total + prod_m_prod_p_prod_2*g_lz_total) + &
+        mxz*(-ly*inv_sqrt_total*inv_prod*z_m_lz + y*inv_prod_sq*norm_x_y_z_p_sqrt_total*total_8 - y* &
+        inv_prod*total_5*2 + inv_sqrt_total*inv_prod_sq*z_m_lz*ly_z_m_lz_y*total_8 + inv_sqrt_total* &
+        inv_prod*ly_z_m_lz_y*prod_m_two_3*0.5_dp - inv_prod_sq*norm_x_y_z_p_sqrt_total*ly_z_m_lz_y* &
+        g_lz_total_4 + prod_m_prod_m_prod*g_lz_total) + myx*(lz*neg_prod_m_prod_4 - x*inv_prod_sq* &
+        norm_x_y_z_p_sqrt_total*total_7 + x*inv_prod*total_3*2 - inv_norm_x_y_z*inv_total*inv_total_2_sq* &
+        lz_x_m_lx_z*total_3*g_lz_total*2 + prod_19 + inv_sqrt_total_cube*inv_norm_x_y_z_sq*inv_total_2_cube* &
+        norm_x_y_z_p_sqrt_total*lz_x_m_lx_z*total_7*g_lz_total*2 + inv_sqrt_total*inv_prod_sq*z_m_lz* &
+        lz_x_m_lx_z*total_7 - inv_prod_sq*norm_x_y_z_p_sqrt_total*lz_x_m_lx_z*g_lz_total_2 + prod_21) + myy* &
+        (x*(-inv_prod_sq*norm_x_y_z_p_sqrt_total*total_6 + inv_prod*total_4*2) - inv_norm_x_y_z*inv_total* &
+        inv_total_2_sq*lz_x_m_lx_z*total_4*g_lz_total*2 + prod_24 + inv_sqrt_total_cube*inv_norm_x_y_z_sq* &
+        inv_total_2_cube*norm_x_y_z_p_sqrt_total*lz_x_m_lx_z*total_6*g_lz_total*2 + inv_sqrt_total* &
+        inv_prod_sq*z_m_lz*lz_x_m_lx_z*total_6 - inv_prod_sq*norm_x_y_z_p_sqrt_total*lz_x_m_lx_z* &
+        g_lz_total_3) + myz*(lx*prod_p_prod_7 - x*inv_prod_sq*norm_x_y_z_p_sqrt_total*total_8 + x*inv_prod* &
+        total_5*2 - inv_norm_x_y_z*inv_total*inv_total_2_sq*lz_x_m_lx_z*total_5*g_lz_total*2 + &
+        inv_sqrt_total_cube*inv_norm_x_y_z_sq*inv_total_2_cube*norm_x_y_z_p_sqrt_total*lz_x_m_lx_z*total_8* &
+        g_lz_total*2 + inv_sqrt_total*inv_prod_sq*z_m_lz*lz_x_m_lx_z*total_8 + inv_sqrt_total*inv_prod* &
+        lz_x_m_lx_z*prod_m_two_3*0.5_dp - inv_prod_sq*norm_x_y_z_p_sqrt_total*lz_x_m_lx_z*g_lz_total_4) + &
+        mzx*(ly*prod_p_prod_7 - inv_norm_x_y_z*inv_total*inv_total_2_sq*lx_y_m_ly_x*total_3*g_lz_total*2 + &
+        prod_22 + inv_sqrt_total_cube*inv_norm_x_y_z_sq*inv_total_2_cube*norm_x_y_z_p_sqrt_total* &
+        lx_y_m_ly_x*total_7*g_lz_total*2 + inv_sqrt_total*inv_prod_sq*z_m_lz*lx_y_m_ly_x*total_7 - &
+        inv_prod_sq*norm_x_y_z_p_sqrt_total*lx_y_m_ly_x*g_lz_total_2) + mzy*(lx*neg_prod_m_prod_4 - &
+        inv_norm_x_y_z*inv_total*inv_total_2_sq*lx_y_m_ly_x*total_4*g_lz_total*2 + prod_25 + &
+        inv_sqrt_total_cube*inv_norm_x_y_z_sq*inv_total_2_cube*norm_x_y_z_p_sqrt_total*lx_y_m_ly_x*total_6* &
+        g_lz_total*2 + inv_sqrt_total*inv_prod_sq*z_m_lz*lx_y_m_ly_x*total_6 - inv_prod_sq* &
+        norm_x_y_z_p_sqrt_total*lx_y_m_ly_x*g_lz_total_3) + mzz*lx_y_m_ly_x*(-inv_norm_x_y_z*inv_total* &
+        inv_total_2_sq*total_5*g_lz_total*2 + inv_sqrt_total_cube*inv_norm_x_y_z_sq*inv_total_2_cube* &
+        norm_x_y_z_p_sqrt_total*total_8*g_lz_total*2 + inv_sqrt_total*inv_prod_sq*z_m_lz*total_8 + &
+        inv_sqrt_total*inv_prod*prod_m_two_3*0.5_dp - inv_prod_sq*norm_x_y_z_p_sqrt_total*g_lz_total_4)
+
+end subroutine segment_pullback_outer
+
+! Generated by fortsym. Do not edit.
+! Generator: gen_islands
+! Generator revision: 6c63449d18f6cef64a754c8acfc10412f093347c
+! Regenerate with: gen_islands from pinned FortSym build
+
 pure elemental subroutine segment_potential_hessian(x, y, z, lx, ly, lz, f, f_x, f_y, f_z, f_xx, &
         f_xy, f_xz, f_yy, f_yz, f_zz)
     use, intrinsic :: iso_fortran_env, only: dp => real64

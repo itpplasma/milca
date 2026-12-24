@@ -20,7 +20,7 @@ module milca_coils_3d
     use milca_island_leaves, only: segment_geometry, segment_field, segment_potential, &
         segment_geometry_jvp, segment_field_jvp, segment_field_hessian, &
         segment_potential_hessian, segment_field_outer, segment_field_outer_jvp, &
-        segment_field_hessian_outer
+        segment_field_hessian_outer, segment_pullback, segment_pullback_outer
     implicit none
     private
 
@@ -41,7 +41,7 @@ module milca_coils_3d
     public :: coil_set_from_polylines, coil_set_read, coil_set_rotated_copy
     public :: coil_read_currents
     public :: coil_set_b_cart, coil_set_modes, coil_synthesis, segment_b
-    public :: coil_set_b_jacobian, segment_b_jacobian
+    public :: coil_set_b_jacobian, segment_b_jacobian, coil_set_b_pullback
     public :: coil_set_a_jacobian, segment_a_jacobian
     public :: coil_set_a_cart, segment_a, segment_region
 
@@ -408,6 +408,50 @@ contains
                 jac = jac + weights(k)*js
             end do
         end do
+    end subroutine
+
+    subroutine coil_set_b_pullback(set, weights, p, a, m, current, points)
+        !! Derivatives of S = sum_k a(:, k).B(p_k) + m(c, i, k) dB_c/dp_i(p_k), B the field
+        !! of coil_set_b_cart, in the coil currents (weights) and in the polyline points
+        !! (the starts set%a of the segments).
+        type(coil_set_t), intent(in) :: set
+        real(dp), intent(in) :: weights(:), p(:, :), a(:, :), m(:, :, :)
+        real(dp), intent(out) :: current(:), points(:, :)
+        real(dp) :: r(3), b(3), jac(3, 3), gr(3), gl(3), l(3)
+        integer :: i, k, s, next
+        current = 0; points = 0
+        !$omp parallel do default(shared) schedule(static) &
+        !$omp private(i, k, s, next, r, b, jac, gr, gl, l) reduction(+: current, points)
+        do i = 1, size(p, 2)
+            do k = 1, set%ncoil
+                do s = set%first(k), set%first(k + 1) - 1
+                    l = set%l(:, s)
+                    r = p(:, i) - set%a(:, s)
+                    call segment_b_jacobian(set%a(:, s), l, p(:, i), b, jac)
+                    current(k) = current(k) + dot_product(a(:, i), b) + sum(m(:, :, i)*jac)
+                    select case (segment_region(r, l))
+                    case (segment_outer)
+                        call segment_pullback_outer(r(1), r(2), r(3), l(1), l(2), l(3), a(1, i), &
+                            a(2, i), a(3, i), m(1, 1, i), m(1, 2, i), m(1, 3, i), m(2, 1, i), &
+                            m(2, 2, i), m(2, 3, i), m(3, 1, i), m(3, 2, i), m(3, 3, i), gr(1), &
+                            gr(2), gr(3), gl(1), gl(2), gl(3))
+                    case (segment_inner)
+                        call segment_pullback(r(1), r(2), r(3), l(1), l(2), l(3), a(1, i), &
+                            a(2, i), a(3, i), m(1, 1, i), m(1, 2, i), m(1, 3, i), m(2, 1, i), &
+                            m(2, 2, i), m(2, 3, i), m(3, 1, i), m(3, 2, i), m(3, 3, i), gr(1), &
+                            gr(2), gr(3), gl(1), gl(2), gl(3))
+                    case default
+                        cycle ! on the segment: singular, as in segment_b
+                    end select
+                    ! The start moves r and l by -1, the end moves l by +1.
+                    next = s + 1
+                    if (next == set%first(k + 1)) next = set%first(k)
+                    points(:, s) = points(:, s) - weights(k)*coil_mu0/(4*pi)*(gr + gl)
+                    points(:, next) = points(:, next) + weights(k)*coil_mu0/(4*pi)*gl
+                end do
+            end do
+        end do
+        !$omp end parallel do
     end subroutine
 
     subroutine coil_set_a_jacobian(set, weights, p, av, jac, hess)
