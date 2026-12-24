@@ -831,6 +831,11 @@ The field \(\mathbf b_1=\mathbf b+\nabla\Phi_b+\sum_hx_h\nabla\Phi_h\) follows o
 \(\boldsymbol\xi_n\) and \(\delta\mathbf B\) around the torus for any number of fields at once. They are linear in the
 fields, so these columns are also the derivatives. The edge must carry no current sheet.
 
+**Field of a mode.** `mode_edge` returns the same two quantities for an eigenmode of a plasma in vacuum without a wall, now
+and a quarter of a cycle later. The virtual casing of [TIAGO](mhd-roadmap.md#division-of-work-with-tiago) turns them into the signals of
+magnetic sensors. Test `mode_edge_field`: for 24 harmonics that break the symmetry of three field periods, the field normal to
+the moved edge vanishes to 1e-7, and the virtual casing gives a changed field inside the plasma of 2e-5 of its parts instead of zero.
+
 **Checks** (`error_field`, `error_field_coil`) on a state with three field periods, window coils and pressure:
 
 - If all coils move as a whole, so does the plasma, at any shape and pressure. Error relative to the norm over the edge:
