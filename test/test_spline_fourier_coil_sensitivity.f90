@@ -1,0 +1,275 @@
+module frozen_vacuum
+    ! The vacuum of a free boundary with the auxiliary surface and the grid of its
+    ! discretisation held, so that all solves are one discrete problem.
+    use milca_spline_fourier_map, only: sf_map_t
+    use milca_spline_fourier_free_boundary, only: sf_vacuum_t
+    implicit none
+    type, extends(sf_vacuum_t) :: frozen_vacuum_t
+        logical :: hold = .false.
+    contains
+        procedure :: rebase => held_rebase
+        procedure :: rebase_due => never_due
+    end type frozen_vacuum_t
+contains
+    subroutine held_rebase(self, map)
+        class(frozen_vacuum_t), intent(inout) :: self
+        type(sf_map_t), intent(in) :: map
+        if (.not. self%hold) call self%sf_vacuum_t%rebase(map)
+    end subroutine held_rebase
+
+    logical function never_due(self, map) result(due)
+        class(frozen_vacuum_t), intent(inout) :: self
+        type(sf_map_t), intent(in) :: map
+        due = .false.
+        if (.not. self%hold) due = self%sf_vacuum_t%rebase_due(map)
+    end function never_due
+end module frozen_vacuum
+
+program test_spline_fourier_coil_sensitivity
+    ! Derivatives of a nested equilibrium with prescribed plasma current and of its
+    ! growth rate and ballooning limit (docs/spline-fourier-map.md, "Derivatives in
+    ! the data"), in fixed boundary and in free boundary between coils: a wire for
+    ! the toroidal field, two loops for the vertical field and one window coil per
+    ! field period, which makes the plasma three-dimensional. Each group of data
+    ! is compared with differences of re-solved equilibria and modes.
+    use, intrinsic :: iso_fortran_env, only: dp => real64
+    use milca_spline_fourier_map, only: sf_map_t, sf_map_init, sf_map_set_profiles, &
+        sf_map_set_boundary, sf_map_centroid_axis, sf_map_initial, SF_OK
+    use milca_spline_fourier_trust, only: sf_trust_solve
+    use milca_spline_fourier_free_boundary, only: sf_vacuum_init, sf_direct_field_t, &
+        sf_external_load
+    use frozen_vacuum, only: frozen_vacuum_t
+    use milca_spline_fourier_sensitivity, only: sf_data_t, sf_linear_t
+    use milca_spline_fourier_flux, only: sf_flux, sf_flux_pullback
+    use milca_ideal_seed_3d, only: toroidal_profile_t
+    use milca_ideal_flux, only: flux_space_t, flux_space_init
+    use milca_ideal_flux_vmec, only: vmec_flux_t
+    use milca_ideal_families, only: family_mode_t, family_lowest
+    use milca_ideal_flux_gradient, only: flux_gradient_t, flux_eigenvalue_gradient, &
+        flux_eigenvalue_jvp
+    use milca_local_ballooning, only: ballooning_t, local_ballooning, ballooning_gradient
+    use milca_coils_3d, only: coil_set_from_polylines
+    use fortopt_trust_region, only: trust_region_options_t, trust_region_result_t
+    implicit none
+    character(8), parameter :: groups(5) = [character(8) :: 'edge', 'current', 'pressure', &
+        'flux', 'all']
+    ! The re-solved states stall at a gradient near 2e-12, so their fourth-order
+    ! differences over 1e-3 carry about 1e-9 of the state and 1e-7 of the slopes.
+    real(dp), parameter :: state_tol = 1e-8_dp, slope_tol = 1e-6_dp, transpose_tol = 1e-9_dp
+    integer, parameter :: ns = 41, m(6) = [1, 0, 2, 1, 2, 3], n(6) = [-1, -1, -1, 1, 1, 1], &
+        nloop = 24
+    real(dp), parameter :: pi = acos(-1.0_dp), mu0 = 4e-7_dp*pi, gam = 5.0_dp/3, half = 12
+    ! Currents: vertical-field loops (two), window coils (two), and their change.
+    real(dp), parameter :: amps(4) = [7.0e5_dp, 7.0e5_dp, 2.0e5_dp, 2.0e5_dp], &
+        damps(4) = [1.0e5_dp, 1.0e5_dp, 0.5e5_dp, 0.5e5_dp]
+    type(sf_map_t) :: base, tangent, up, down, up2, down2
+    type(frozen_vacuum_t) :: vac, other
+    type(sf_linear_t) :: linear
+    type(sf_data_t) :: change, slope(2)
+    type(vmec_flux_t) :: eq, deq
+    type(flux_space_t) :: space
+    type(family_mode_t) :: mode
+    type(ballooning_t) :: line
+    type(flux_gradient_t) :: points(2)
+    real(dp), allocatable :: exact(:, :, :)
+    real(dp) :: along, product, fine, error, h, coil
+    integer :: k, j, ok
+    logical :: free
+    character(8) :: arg
+    call get_command_argument(1, arg)
+    free = arg == 'free'
+    h = 1e-3_dp; coil = 0
+    call solve(base, vac, 0.0_dp)
+    if (free) then
+        vac%hold = .true.
+        call solve(up, vac, 0.0_dp)
+        base%y = up%y; base%chip = up%chip; base%profile = up%profile
+    end if
+    if (free) then
+        call linear%init(base, ok, vac)
+    else
+        call linear%init(base, ok)
+    end if
+    if (ok /= 0) error stop 'factor'
+    call sf_flux(base, ns, 1.0_dp, eq)
+    call flux_space_init(space, [(j/8.0_dp, j=0, 8)], 3, m, n, 2, 16, 10, ok)
+    if (ok /= 0) error stop 'space'
+    call family_lowest(space, eq, gam, 1.0_dp, 1e-6_dp, mode)
+    if (mode%status /= 0) error stop 'mode'
+    call flux_eigenvalue_gradient(space, eq, gam, 1.0_dp, mode%lambda, mode%x, points(1), ok)
+    if (ok /= 0) error stop 'eigenvalue gradient'
+    call local_ballooning(eq, 0.6_dp, 0.7_dp, 0.4_dp, half, 120, 1.0_dp, line, ok)
+    if (ok /= 0) error stop 'field line'
+    call ballooning_gradient(eq, 0.6_dp, line, half, 120, 1.0_dp, points(2), ok)
+    if (ok /= 0) error stop 'ballooning gradient'
+    do j = 1, 2
+        call sf_flux_pullback(linear, ns, 1.0_dp, points(j), slope(j), ok)
+        if (ok /= 0) error stop 'pullback'
+    end do
+    print '(a,2es20.12)', 'eigenvalue, ballooning gamma^2', mode%lambda, line%gamma2
+    do k = 1, size(groups)
+        ! The free boundary takes one mixed direction besides the coil currents.
+        if (free .and. k > 1 .and. k < size(groups)) cycle
+        call direction(k)
+        call linear%tangent(change, tangent, ok)
+        if (ok /= 0) error stop 'tangent'
+        call solve(up, other, h); call solve(down, other, -h)
+        call solve(up2, other, 2*h); call solve(down2, other, -2*h)
+        exact = (8*(up%y - down%y) - (up2%y - down2%y))/(12*h)
+        error = maxval(abs(tangent%y - exact))/maxval(abs(exact))
+        print '(2a,es10.2)', groups(k), ' response of the state', error
+        if (.not. error < state_tol) error stop 'response of the state'
+        call sf_flux(tangent, ns, 1.0_dp, deq)
+        deq%density_s = 0
+        do j = 1, 2
+            along = flux_eigenvalue_jvp(points(j), deq)
+            product = sum(slope(j)%edge*change%edge) &
+                + dot_product(slope(j)%current, change%current) &
+                + dot_product(slope(j)%pressure, change%pressure) + slope(j)%phiedge*change%phiedge
+            fine = (8*(value(up, j) - value(down, j)) - (value(up2, j) - value(down2, j)))/(12*h)
+            print '(a,3es20.12)', groups(k), product, along, fine
+            if (.not. abs(product - along) < transpose_tol*abs(along)) error stop 'transpose'
+            if (.not. abs(product - fine) < slope_tol*abs(fine)) error stop 'slope'
+        end do
+    end do
+    print '(a)', 'PASS derivatives with prescribed current, '//trim(arg)
+contains
+    real(dp) elemental function current(s)
+        real(dp), intent(in) :: s
+        current = 1.1e6_dp*s*(2 - s)
+    end function current
+
+    subroutine direction(group)
+        integer, intent(in) :: group
+        type(sf_direct_field_t) :: field
+        integer :: i
+        change = sf_data_t()
+        allocate (change%edge(base%nmode, 2), change%pressure(3), change%current(base%nrad), &
+            source=0.0_dp)
+        coil = 0
+        if (any(group == [2, 5])) change%current = 2e5_dp*base%rho**2
+        if (any(group == [3, 5])) change%pressure = [0.01_dp, 0.02_dp, -0.03_dp]
+        if (any(group == [4, 5])) change%phiedge = 0.5_dp
+        if (free) then
+            field = coils(damps)
+            if (any(group == [1, 5])) coil = 1
+            field%weight = coil*damps
+            call sf_external_load(vac%sf_vacuum_t, base, field, &
+                merge(mu0*2e5_dp, 0.0_dp, any(group == [2, 5])), change%edge, ok)
+            if (ok /= 0) error stop 'load'
+        else if (any(group == [1, 5])) then
+            do i = 1, base%nmode
+                if (base%m(i) > 2) cycle
+                change%edge(i, 1) = 0.1_dp - 0.02_dp*i
+                if (i > 1) change%edge(i, 2) = 0.05_dp + 0.01_dp*i
+            end do
+        end if
+    end subroutine direction
+
+    function coils(currents) result(field)
+        real(dp), intent(in) :: currents(4)
+        type(sf_direct_field_t) :: field
+        real(dp) :: x(3, 2*nloop + 8), a
+        integer :: i, status
+        do i = 1, nloop
+            a = 2*pi*(i - 1)/nloop
+            x(:, i) = [6*cos(a), 6*sin(a), 4.0_dp]
+            x(:, nloop + i) = [6*cos(a), 6*sin(a), -4.0_dp]
+        end do
+        x(:, 2*nloop + 1:2*nloop + 4) = reshape([4.5_dp, -1.0_dp, 0.0_dp, 6.5_dp, -1.0_dp, &
+            0.0_dp, 6.5_dp, 1.0_dp, 0.0_dp, 4.5_dp, 1.0_dp, 0.0_dp], [3, 4])
+        x(:, 2*nloop + 5:) = x(:, 2*nloop + 1:2*nloop + 4)
+        x(1:2, 2*nloop + 5:) = -x(1:2, 2*nloop + 5:)
+        call coil_set_from_polylines(field%coils, [nloop, nloop, 4, 4], x, status=status)
+        if (status /= 0) error stop 'coils'
+        field%weight = currents
+        allocate (field%y(3, 0), field%q(0))
+    end function coils
+
+    subroutine solve(map, vacuum, step)
+        type(sf_map_t), intent(out) :: map
+        type(frozen_vacuum_t), intent(inout) :: vacuum
+        real(dp), intent(in) :: step
+        type(toroidal_profile_t) :: profile
+        type(trust_region_options_t) :: options
+        type(trust_region_result_t) :: result
+        type(sf_direct_field_t) :: field
+        real(dp) :: boundary(4, -1:1, 0:1), raxis(0:1), zaxis(0:1), axis(3, 64), flux, edge
+        integer :: status, i
+        call sf_map_init(map, 2, 3, 1, 5, 3, 0, 0, 0, status, harmonic=.true.)
+        if (status /= 0) error stop 'init'
+        profile%iota = [0.7_dp, -0.2_dp]; profile%pressure = [0.04_dp, -0.08_dp, 0.04_dp]
+        boundary = 0
+        boundary(1, 0, 0) = 3; boundary(1, 0, 1) = 1; boundary(4, 0, 1) = 1
+        if (.not. free) then
+            boundary(1, 1, 1) = 0.1_dp; boundary(4, 1, 1) = -0.1_dp
+        end if
+        call sf_map_set_boundary(map, boundary, 1, status)
+        if (status /= 0) error stop 'boundary'
+        flux = 3; edge = current(1.0_dp)
+        allocate (map%current_target(map%nrad))
+        map%current_target = current(map%rho**2)
+        if (abs(step) > 0) then
+            profile%pressure = profile%pressure + step*change%pressure
+            if (.not. free) map%y(map%nbasis, :, 1:2) = map%y(map%nbasis, :, 1:2) + step*change%edge
+            map%current_target = map%current_target + step*change%current
+            edge = edge + step*change%current(map%nrad)/map%rho(map%nrad)**2
+            flux = flux + step*change%phiedge
+        end if
+        call sf_map_set_profiles(map, profile, flux)
+        if (vac%hold) then
+            map%y = base%y; map%chip = base%chip
+        else
+            call sf_map_centroid_axis(map, raxis, zaxis)
+            call sf_map_initial(map, raxis, zaxis, status)
+            if (status /= 0) error stop 'start'
+        end if
+        options%max_iterations = 200
+        options%gradient_tolerance = 0; options%relative_tolerance = 1e-11_dp
+        if (free) then
+            map%fixed(map%nbasis, :, 1:2) = .false.
+            map%fixed(map%nbasis, 1, 2) = .true.
+            field = coils(amps + step*coil*damps)
+            field%wire = 3
+            if (vac%hold) then
+                vacuum = vac
+                deallocate (vacuum%external)
+                allocate (vacuum%external, source=field)
+            else
+                do i = 1, size(axis, 2)
+                    axis(:, i) = 3*[cos(2*pi*(i - 1)/64), sin(2*pi*(i - 1)/64), 0.0_dp]
+                end do
+                call sf_vacuum_init(vacuum%sf_vacuum_t, map, field, axis, status)
+                if (status /= SF_OK) error stop 'vacuum'
+                vacuum%nystrom_grid = [20, 12]
+            end if
+            vacuum%circulation = mu0*edge
+            call sf_trust_solve(map, vacuum, options, result, status, slice=.true.)
+        else
+            call sf_trust_solve(map, options=options, result=result, status=status)
+        end if
+        if (status /= 0 .or. result%status /= 0) then
+            print *, 'solve', status, result%status, result%iterations, result%gradient_norm
+            if (status /= 0) error stop 'equilibrium'
+        end if
+    end subroutine solve
+
+    real(dp) function value(map, which)
+        type(sf_map_t), intent(in) :: map
+        integer, intent(in) :: which
+        type(vmec_flux_t) :: moved
+        type(family_mode_t) :: next
+        type(ballooning_t) :: bent
+        integer :: status
+        call sf_flux(map, ns, 1.0_dp, moved)
+        if (which == 1) then
+            call family_lowest(space, moved, gam, 1.0_dp, 1e-6_dp, next)
+            if (next%status /= 0) error stop 're-solved mode'
+            value = next%lambda
+        else
+            call local_ballooning(moved, 0.6_dp, 0.7_dp, 0.4_dp, half, 120, 1.0_dp, bent, status)
+            if (status /= 0) error stop 're-solved line'
+            value = bent%gamma2
+        end if
+    end function value
+end program test_spline_fourier_coil_sensitivity
