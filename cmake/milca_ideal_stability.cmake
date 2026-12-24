@@ -132,7 +132,8 @@ set_tests_properties(spline_fourier_smooth PROPERTIES TIMEOUT 300 PROCESSORS 4
 add_executable(test_error_field test/test_error_field.f90)
 target_link_libraries(test_error_field PRIVATE milca_ideal_vmec)
 add_test(NAME error_field COMMAND test_error_field rigid)
-set_tests_properties(error_field PROPERTIES TIMEOUT 300 PROCESSORS 4
+add_test(NAME mode_edge_field COMMAND test_error_field mode)
+set_tests_properties(error_field mode_edge_field PROPERTIES TIMEOUT 300 PROCESSORS 4
     LABELS "mhd;stability" ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
 add_test(NAME error_field_coil COMMAND test_error_field coil)
 set_tests_properties(error_field_coil PROPERTIES TIMEOUT 1800 PROCESSORS 8

@@ -3,6 +3,7 @@ program test_error_field
     ! field periods. rigid: coils displaced or tilted as a whole take the plasma with them,
     ! which is exact at any shape and pressure. coil: one displaced coil against the
     ! equilibrium of the plasma without symmetry, solved for both signs of the displacement.
+    ! mode: a moving edge without external fields.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_spline_fourier_map, only: sf_map_t, sf_map_init, sf_map_set_profiles, &
         sf_map_set_boundary, sf_map_centroid_axis, sf_map_initial
@@ -12,7 +13,7 @@ program test_error_field
     use milca_toroidal_profile, only: toroidal_profile_t
     use milca_coils_3d, only: coil_set_from_polylines
     use milca_ideal_flux_vmec, only: vmec_flux_t
-    use milca_error_field, only: error_field_response
+    use milca_error_field, only: error_field_response, mode_edge
     use milca_spline_fourier_edge, only: sf_edge_t, sf_edge
     use fortfem_toroidal_nystrom, only: toroidal_nystrom_periodic_derivative
     use fortopt_trust_region, only: trust_region_options_t, trust_region_result_t
@@ -31,13 +32,13 @@ program test_error_field
     integer :: i, j, ok
     call get_command_argument(1, mode)
     select case (mode)
-    case ('rigid')
+    case ('rigid', 'mode')
         current = 0.3e6_dp; pressure = 0.004_dp; loops = 2.8e5_dp; windows = 3.5e5_dp
     case ('coil')
         ! iota below 1/7: no surface in resonance with the displaced coil
         current = 0.1e6_dp; pressure = 0.00044_dp; loops = 0.93e5_dp; windows = 1.2e5_dp
     case default
-        error stop 'usage: test_error_field rigid|coil'
+        error stop 'usage: test_error_field rigid|mode|coil'
     end select
     call solve(map, nfp, 0.0_dp)
     call sf_flux(map, 61, 1.0_dp, eq)
@@ -48,11 +49,14 @@ program test_error_field
         area(i) = norm2(normal(:, i)); normal(:, i) = normal(:, i)/area(i)
     end do
     call along_edge(edge%b, bt, bz)
-    if (mode == 'rigid') then
+    select case (mode)
+    case ('rigid')
         call rigid()
-    else
+    case ('mode')
+        call moving_edge()
+    case default
         call one_coil()
-    end if
+    end select
 contains
     subroutine rigid()
         character(5), parameter :: cases(2) = ['shift', 'tilt ']
@@ -83,6 +87,56 @@ contains
         end do
         print '(a)', 'PASS plasma follows its coils'
     end subroutine rigid
+
+    subroutine moving_edge()
+        ! The field outside a plasma whose edge moves with the symmetry of the periods broken
+        ! and the coils at rest. The total field B stays tangent to the moved edge. The
+        ! currents N x B and charges N.B of the edge give inside minus the field of the coils,
+        !     F = int [(N x B) x K + (N.B) K] dtheta dphi,   K = (x - x')/(4 pi |x - x'|^3),
+        ! N = x_theta x x_phi, so that F does not change.
+        integer, parameter :: ms(24) = [(i - 3, i=0, 7), (i - 3, i=0, 7), (i - 3, i=0, 7)], &
+            ns(24) = [(-2, i=0, 7), (1, i=0, 7), (4, i=0, 7)]
+        complex(dp) :: amplitude(24)
+        real(dp), dimension(3, all) :: tilted, inside
+        real(dp) :: centre(3), size_of, error(2), d(3), n(3), kernel(3), turned(3)
+        integer :: c, k, l
+        do k = 1, 24
+            amplitude(k) = cmplx(sin(2.1_dp*k), cos(3.7_dp*k), dp)*exp(-0.8_dp*abs(ms(k)) - &
+                0.4_dp*abs(ns(k)))
+        end do
+        call mode_edge(eq, nfp, ms, ns, amplitude, [nt, np], 1.0_dp, change, skew, ok)
+        if (ok /= 0) error stop 'mode'
+        do c = 1, 2
+            do k = 1, all
+                tilted(:, k) = cross(change(c)%x_theta(:, k), edge%x_phi(:, k)) &
+                    + cross(edge%x_theta(:, k), change(c)%x_phi(:, k))
+            end do
+            error(1) = norm2(sum(change(c)%b*normal, 1)*area + sum(edge%b*tilted, 1)) &
+                /norm2(sum(edge%b*tilted, 1))
+            error(2) = 0
+            do l = 1, nfp*np, 7
+                centre = sum(edge%x(:, nt*(l - 1) + 1:nt*l), 2)/nt
+                do k = 1, all
+                    d = centre - edge%x(:, k)
+                    n = normal(:, k)*area(k)
+                    kernel = d/(4*pi*norm2(d)**3)
+                    turned = (3*d*dot_product(d, change(c)%x(:, k))/sum(d**2) - change(c)%x(:, k)) &
+                        /(4*pi*norm2(d)**3)
+                    inside(:, k) = cross(cross(tilted(:, k), edge%b(:, k)) &
+                        + cross(n, change(c)%b(:, k)), kernel) + cross(cross(n, edge%b(:, k)), turned) &
+                        + (dot_product(tilted(:, k), edge%b(:, k)) &
+                        + dot_product(n, change(c)%b(:, k)))*kernel
+                end do
+                size_of = sum(norm2(inside, 1))
+                error(2) = max(error(2), norm2(sum(inside, 2))/size_of)
+            end do
+            print '(a,i2,a,2es10.2)', 'phase', c, ': normal field on the moved edge, field inside', &
+                error
+            if (error(1) > 1e-6_dp) error stop 'the field leaves the moved edge'
+            if (error(2) > 1e-4_dp) error stop 'the field outside is not that of a vacuum'
+        end do
+        print '(a)', 'PASS edge of a mode'
+    end subroutine moving_edge
 
     subroutine motion(c, axis, move, turned)
         ! Shift or tilt: displacement of the edge, rotation of its field
