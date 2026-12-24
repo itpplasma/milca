@@ -1,5 +1,5 @@
 module milca_tiago_magnetics
-    ! Magnetic signals of a nested MILCA equilibrium with TIAGO's plasma source, and their
+    ! Magnetic signals of a MILCA equilibrium with TIAGO's plasma source, and their
     ! derivatives in the data of the equilibrium. MILCA gives shape and field of the plasma
     ! edge. TIAGO places the sheet current n x B on it and gives each signal as a sum over
     ! the sheet, with the weights and their derivatives in the edge points.
@@ -26,8 +26,11 @@ module milca_tiago_magnetics
         !> Derivatives of each signal in shape and field of the edge
         type(sf_edge_t), allocatable :: weights(:)
         real(dp), allocatable :: signal(:)
+        !> Derivatives of each signal in the vector potential of from_edge, (3, point, signal)
+        real(dp), allocatable :: potential(:, :, :)
     contains
         procedure :: init => magnetics_init
+        procedure :: from_edge => magnetics_from_edge
         procedure :: change => magnetics_change
         procedure :: tangent => magnetics_tangent
         procedure :: pullback => magnetics_pullback
@@ -42,12 +45,28 @@ contains
         type(magnetic_sensors_t), intent(in) :: sensors
         integer, intent(in) :: ntheta, nphi
         type(sf_edge_t) :: edge
+        real(dp) :: theta(ntheta*nphi), phi(ntheta*nphi)
+        integer :: i, j
+        theta = [((twopi*i/ntheta, i=0, ntheta - 1), j=0, nphi - 1)]
+        phi = [((twopi*j/nphi, i=0, ntheta - 1), j=0, nphi - 1)]
+        call sf_edge(map, theta, phi, edge)
+        call self%from_edge(edge, sensors, ntheta, nphi)
+        self%theta = theta; self%phi = phi
+    end subroutine magnetics_init
+
+    subroutine magnetics_from_edge(self, edge, sensors, ntheta, nphi, potential)
+        !! edge: a flux surface around all currents of the plasma, theta running first. On any
+        !! other surface the flux through it counts too: with the vector potential A of b,
+        !! curl(int (n x A)/r dS)/(4 pi) adds to the potential outside. The derivatives in the
+        !! shape are then not available.
+        class(nested_magnetics_t), intent(out) :: self
+        type(sf_edge_t), intent(in) :: edge
+        type(magnetic_sensors_t), intent(in) :: sensors
+        integer, intent(in) :: ntheta, nphi
+        real(dp), intent(in), optional :: potential(:, :)
         real(dp), allocatable, dimension(:, :, :) :: w, gx, wb, gb
-        real(dp) :: bw(3)
+        real(dp) :: bw(3), area(3), d(3), r
         integer :: i, j, k
-        self%theta = [((twopi*i/ntheta, i=0, ntheta - 1), j=0, nphi - 1)]
-        self%phi = [((twopi*j/nphi, i=0, ntheta - 1), j=0, nphi - 1)]
-        call sf_edge(map, self%theta, self%phi, edge)
         call self%source%init_from_surface(edge%x, edge%x_theta, edge%x_phi, edge%b, &
             twopi/ntheta, twopi/nphi)
         call self%source%potential_weights(sensors%loop_points, sensors%loop_steps, &
@@ -62,7 +81,7 @@ contains
                 ! sheet = c (x_theta x x_phi) x b
                 self%weights(j) = edge
                 self%weights(j)%x = gx(:, :, j)
-                do k = 1, size(self%theta)
+                do k = 1, size(edge%b, 2)
                     bw = c*cross(edge%b(:, k), w(:, k, j))
                     self%weights(j)%x_theta(:, k) = cross(edge%x_phi(:, k), bw)
                     self%weights(j)%x_phi(:, k) = cross(bw, edge%x_theta(:, k))
@@ -71,7 +90,29 @@ contains
                 end do
             end do
         end associate
-    end subroutine magnetics_init
+        if (.not. present(potential)) return
+        ! Curl of the weights above: that of a loop is its field weight
+        call self%source%field_weights(sensors%loop_points, sensors%loop_steps, &
+            sensors%loop_owner, sensors%signals, w)
+        do i = 1, size(sensors%probe_owner)
+            j = sensors%probe_owner(i)
+            do k = 1, size(edge%b, 2)
+                d = sensors%probe_points(:, i) - edge%x(:, k)
+                r = norm2(d)
+                w(:, k, j) = w(:, k, j) + 3*dot_product(d, sensors%probe_axes(:, i))*d/r**5 &
+                    - sensors%probe_axes(:, i)/r**3
+            end do
+        end do
+        allocate (self%potential, mold=w)
+        do j = 1, sensors%signals
+            do k = 1, size(edge%b, 2)
+                area = self%source%sheet_scale*cross(edge%x_theta(:, k), edge%x_phi(:, k))
+                self%potential(:, k, j) = cross(w(:, k, j), area)
+            end do
+            self%signal(j) = self%signal(j) + sum(self%potential(:, :, j)*potential)
+            self%weights(j)%x = 0; self%weights(j)%x_theta = 0; self%weights(j)%x_phi = 0
+        end do
+    end subroutine magnetics_from_edge
 
     pure function magnetics_change(self, edge) result(change)
         !! edge: change of the edge at the points of init, from any source
