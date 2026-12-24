@@ -11,11 +11,13 @@ module milca_local_ballooning
     ! the stability limit. A longer line can only raise gamma^2.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_flux_chart, only: flux_equilibrium_t, flux_point_t
-    use milca_ideal_flux_leaves, only: flux_jets_array, flux_ballooning_array
+    use milca_ideal_flux_leaves, only: flux_jets_array, flux_ballooning_array, &
+        flux_ballooning_gradient_array
+    use milca_ideal_flux_gradient, only: flux_gradient_t, flux_point_dot
     implicit none
     private
     public :: ballooning_t, local_ballooning, surface_ballooning, resistive_ballooning
-    public :: field_line_ballooning
+    public :: field_line_ballooning, ballooning_gradient
 
     !> Largest gamma^2 (units: length of the chart, sqrt(mu rho) and B of the
     !> equilibrium), its discretization error estimate and field line. balance
@@ -66,6 +68,128 @@ contains
         r%alpha = alpha; r%zeta0 = zeta0
         status = 0
     end subroutine local_ballooning
+
+    subroutine ballooning_gradient(equilibrium, rho, line, half, n, mu, gradient, status)
+        ! Derivative of line%gamma2 of local_ballooning, called with the same half,
+        ! n and mu, in the equilibrium at fixed rho, alpha and zeta0. Where alpha
+        ! and zeta0 maximize gamma2 this is the derivative of the maximum. The
+        ! line theta + lambda - iota zeta = alpha moves with lambda and iota, which
+        ! brings in the change of the data along theta.
+        class(flux_equilibrium_t), intent(in) :: equilibrium
+        type(ballooning_t), intent(in) :: line
+        real(dp), intent(in) :: rho, half, mu
+        integer, intent(in) :: n
+        type(flux_gradient_t), intent(out) :: gradient
+        integer, intent(out) :: status
+        real(dp) :: weight(3, 0:4*n), bend(0:4*n), drive(0:4*n, 2), mass(0:4*n), h
+        integer :: i, bad, ok
+        status = 1
+        if (rho <= 0 .or. rho >= 1 .or. half <= 0 .or. n < 8 .or. mod(n, 2) /= 0) return
+        h = half/n
+        allocate (gradient%at(3, 4*n + 1), gradient%point(4*n + 1))
+        bad = 0
+        !$omp parallel do private(ok) reduction(+:bad)
+        do i = 0, 4*n
+            gradient%at([1, 3], i + 1) = [rho, line%zeta0 + (i - 2*n)*h/2]
+            call line_point(equilibrium, rho, line%alpha, line%zeta0, (i - 2*n)*h/2, mu, &
+                bend(i), drive(i, :), mass(i), ok, theta=gradient%at(2, i + 1))
+            bad = bad + ok
+        end do
+        !$omp end parallel do
+        if (bad /= 0) return
+        ! The same extrapolation as for the value.
+        weight = 0
+        call rayleigh(2, h, 4.0_dp/3)
+        call rayleigh(4, 2*h, -1.0_dp/3)
+        gradient%defect = sum(weight(1, :)*bend + weight(2, :)*drive(:, 1) + weight(3, :)*mass)
+        !$omp parallel do
+        do i = 0, 4*n
+            call add_point(gradient%at(:, i + 1), weight(:, i), gradient%point(i + 1))
+        end do
+        !$omp end parallel do
+        status = 0
+    contains
+        subroutine rayleigh(step, width, part)
+            ! d gamma2 = (sum X^2 (d drive - gamma2 d mass) - sum (X'/width)^2 d bend)
+            ! / sum X^2 mass in the eigenvector X of largest_eigenvalue.
+            integer, intent(in) :: step
+            real(dp), intent(in) :: width, part
+            real(dp) :: x(0:4*n/step), value, norm
+            integer :: last
+            last = 4*n/step
+            call largest_eigenvalue(bend(step/2::step), drive(step:4*n - step:step, 1), &
+                mass(step:4*n - step:step), width, value)
+            x = 0
+            call eigenvector(bend(step/2::step), drive(step:4*n - step:step, 1), &
+                mass(step:4*n - step:step), width, value, x(1:last - 1))
+            norm = part/sum(x(1:last - 1)**2*mass(step:4*n - step:step))
+            weight(1, step/2::step) = weight(1, step/2::step) &
+                - norm*((x(1:) - x(:last - 1))/width)**2
+            weight(2, ::step) = weight(2, ::step) + norm*x**2
+            weight(3, ::step) = weight(3, ::step) - norm*value*x**2
+        end subroutine rayleigh
+
+        subroutine add_point(at, c, slope)
+            real(dp), intent(in) :: at(3), c(3)
+            type(flux_point_t), intent(out) :: slope
+            ! Fourth-order difference of the data along theta
+            real(dp), parameter :: step = 1e-3_dp, order(4) = [1, -8, 8, -1]/(12*step)
+            integer, parameter :: shift(4) = [-2, -1, 1, 2]
+            type(flux_point_t) :: e
+            real(dp) :: value, bz, ds(6), along
+            integer :: k
+            call equilibrium%evaluate(at(1), at(2), at(3), e)
+            call flux_ballooning_gradient_array(e%xu, e%xuu, [e%psi1, e%psi2, e%iota, &
+                e%iota1, e%pp, e%density], e%lam, e%lam0(2), at(3) - line%zeta0, mu, c, value, &
+                bz, slope%xu, slope%xuu, ds, slope%lam, slope%lam0(2))
+            slope%psi1 = ds(1); slope%psi2 = ds(2); slope%iota = ds(3); slope%iota1 = ds(4)
+            slope%pp = ds(5); slope%density = ds(6)
+            if (bz < 0) call negate(slope)
+            along = 0
+            do k = 1, 4
+                call equilibrium%evaluate(at(1), at(2) + shift(k)*step, at(3), e)
+                along = along + order(k)*flux_point_dot(slope, e)
+            end do
+            call equilibrium%evaluate(at(1), at(2), at(3), e)
+            slope%iota = slope%iota + along*at(3)/(1 + e%lam(1))
+            slope%lam0(1) = -along/(1 + e%lam(1))
+        end subroutine add_point
+
+        pure subroutine negate(e)
+            type(flux_point_t), intent(inout) :: e
+            e%xu = -e%xu; e%xuu = -e%xuu; e%lam = -e%lam; e%lam0 = -e%lam0
+            e%psi1 = -e%psi1; e%psi2 = -e%psi2; e%iota = -e%iota; e%iota1 = -e%iota1
+            e%pp = -e%pp; e%density = -e%density
+        end subroutine negate
+    end subroutine ballooning_gradient
+
+    pure subroutine eigenvector(bend, drive, mass, h, value, x)
+        ! Of largest_eigenvalue, by inverse iteration next to the eigenvalue. No
+        ! pivoting: above the largest eigenvalue the matrix is definite.
+        real(dp), intent(in) :: bend(:), drive(:), mass(:), h, value
+        real(dp), intent(out) :: x(:)
+        real(dp) :: diag(size(x)), off(size(x)), pivot(size(x))
+        integer :: m, i, it
+        m = size(x)
+        diag = (value + 1e-9_dp*maxval(abs(drive/mass)))*mass - drive &
+            + (bend(1:m) + bend(2:m + 1))/h**2
+        off = -bend(1:m)/h**2
+        pivot(1) = diag(1)
+        do i = 2, m
+            pivot(i) = diag(i) - off(i)**2/pivot(i - 1)
+        end do
+        x = 1
+        do it = 1, 6
+            x = mass*x/sqrt(sum(x**2*mass))
+            do i = 2, m
+                x(i) = x(i) - off(i)/pivot(i - 1)*x(i - 1)
+            end do
+            x(m) = x(m)/pivot(m)
+            do i = m - 1, 1, -1
+                x(i) = (x(i) - off(i + 1)*x(i + 1))/pivot(i)
+            end do
+        end do
+    end subroutine eigenvector
 
     subroutine field_line_ballooning(field, start, gradp, wave, half, n, r, status)
         ! The same limit on a line of any field, so also inside an island and
@@ -262,36 +386,37 @@ contains
     end function positive
 
     subroutine line_point(equilibrium, rho, alpha, zeta0, s, mu, bend, drive, mass, status, &
-            wave2)
+            wave2, theta)
         ! Weights per d zeta at zeta = zeta0 + s: bending, -drive, inertia, and k^2.
         class(flux_equilibrium_t), intent(in) :: equilibrium
         real(dp), intent(in) :: rho, alpha, zeta0, s, mu
         real(dp), intent(out) :: bend, drive(2), mass
         integer, intent(out) :: status
-        real(dp), intent(out), optional :: wave2
+        real(dp), intent(out), optional :: wave2, theta
         type(flux_point_t) :: e
-        real(dp) :: theta, zeta, step, jac, b(3), g(3, 3), q(3), t(12, 12), bz, bb, &
+        real(dp) :: angle, zeta, step, jac, b(3), g(3, 3), q(3), t(12, 12), bz, bb, &
             k(0:2), d(0:1), f(0:1), k2
         integer :: it
         status = 1
         bend = 0; drive = 0; mass = 0
         zeta = zeta0 + s
         call equilibrium%evaluate(rho, alpha, zeta, e)
-        theta = alpha + e%iota*zeta
+        angle = alpha + e%iota*zeta
         do it = 1, 30
-            call equilibrium%evaluate(rho, theta, zeta, e)
-            step = (theta + e%lam0(1) - e%iota*zeta - alpha)/(1 + e%lam(1))
-            theta = theta - step
-            if (abs(step) < 1e-12_dp*(1 + abs(theta))) exit
+            call equilibrium%evaluate(rho, angle, zeta, e)
+            step = (angle + e%lam0(1) - e%iota*zeta - alpha)/(1 + e%lam(1))
+            angle = angle - step
+            if (abs(step) < 1e-12_dp*(1 + abs(angle))) exit
         end do
         if (it > 30) return
-        call equilibrium%evaluate(rho, theta, zeta, e)
+        call equilibrium%evaluate(rho, angle, zeta, e)
         call flux_jets_array(e%xu, e%xuu, e%psi1, e%psi2, e%iota, e%iota1, e%pp, e%lam, &
             jac, b, g, q, t)
         call flux_ballooning_array(e%xu, e%psi1, e%iota, e%iota1, mu*e%pp, e%lam0(2), &
             e%lam(1), e%lam(2), b, g, bz, bb, k, d, f)
         ! grad alpha itself carries -iota' zeta grad psi, so s and not zeta enters.
         k2 = k(0) + s*(k(1) + s*k(2))
+        if (present(theta)) theta = angle
         if (present(wave2)) wave2 = k2
         bend = abs(bz)*k2/bb
         drive = -[d(0) + s*d(1), f(0) + s*f(1)]/abs(bz)

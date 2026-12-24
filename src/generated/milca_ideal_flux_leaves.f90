@@ -631,6 +631,1455 @@ end subroutine flux_form_matrix
 ! Generator revision: 6c63449d18f6cef64a754c8acfc10412f093347c
 ! Regenerate with: gen_ideal_flux from pinned FortSym build
 
+pure elemental subroutine flux_energy_gradient(x11, x21, x31, x12, x22, x32, x13, x23, x33, y111, &
+        y211, y311, y112, y212, y312, y122, y222, y322, y113, y213, y313, y123, y223, y323, y133, y233, &
+        y333, psi1, psi2, iota, iota1, pp, l2, l3, l21, l22, l23, l31, l33, p, density, gam, mu, lambda, d1, &
+        d2, d3, e11, e21, e31, e12, e22, e32, e13, e23, e33, energy, jac, gx11, gx21, gx31, gx12, gx22, &
+        gx32, gx13, gx23, gx33, gy111, gy211, gy311, gy112, gy212, gy312, gy122, gy222, gy322, gy113, gy213, &
+        gy313, gy123, gy223, gy323, gy133, gy233, gy333, gpsi1, gpsi2, giota, giota1, gpp, gl2, gl3, gl21, &
+        gl22, gl23, gl31, gl33, gp, gdensity)
+    use, intrinsic :: iso_fortran_env, only: dp => real64
+    implicit none
+    real(dp), intent(in) :: x11, x21, x31, x12, x22, x32, x13, x23, x33, y111, y211, y311, y112, &
+        y212, y312, y122, y222, y322, y113, y213, y313, y123, y223, y323, y133, y233, y333, psi1, psi2, &
+        iota, iota1, pp, l2, l3, l21, l22, l23, l31, l33, p, density, gam, mu, lambda, d1, d2, d3, e11, e21, &
+        e31, e12, e22, e32, e13, e23, e33
+    real(dp), intent(out) :: energy, jac, gx11, gx21, gx31, gx12, gx22, gx32, gx13, gx23, gx33, &
+        gy111, gy211, gy311, gy112, gy212, gy312, gy122, gy222, gy322, gy113, gy213, gy313, gy123, gy223, &
+        gy323, gy133, gy233, gy333, gpsi1, gpsi2, giota, giota1, gpp, gl2, gl3, gl21, gl22, gl23, gl31, &
+        gl33, gp, gdensity
+    real(dp) :: x22_x33_m_x23_x32, x13_x32_m_x12_x33, x12_x23_m_x13_x22, total, inv_total, &
+        d1_x11_p_d2_x12_p_d3_x13, d1_x21_p_d2_x22_p_d3_x23, d1_x31_p_d2_x32_p_d3_x33, density_total, &
+        inv_total_pow4, d1_y111, d2_y112, d3_y113, e11_x11, e21_x12, e31_x13, x22_y313, neg_x23_y312, &
+        neg_x32_y213, x33_y212, x32_y113, x32_y113_m_x12_y313, x13_y312, x13_y312_m_x33_y112, x12_y213, &
+        neg_x22_y113, x12_y213_m_x22_y113, neg_x13_y212, x23_y112, x23_y112_m_x13_y212, &
+        y111_x22_x33_m_x23_x32, y211_x13_x32_m_x12_x33, y311_x12_x23_m_x13_x22, total_2, total_3, prod, &
+        d1_y112, d2_y122, d3_y123, e12_x11, e22_x12, e32_x13, x22_y323, neg_x23_y322, neg_x32_y223, &
+        x33_y222, x32_y123, x32_y123_m_x12_y323, x13_y322, x13_y322_m_x33_y122, x12_y223, neg_x22_y123, &
+        x12_y223_m_x22_y123, neg_x13_y222, x23_y122, x23_y122_m_x13_y222, y112_x22_x33_m_x23_x32, &
+        y212_x13_x32_m_x12_x33, y312_x12_x23_m_x13_x22, total_4, total_5, x23_x31_m_x21_x33, prod_2, &
+        d1_y113, d2_y123, d3_y133, e13_x11, e23_x12, e33_x13, x22_y333, neg_x23_y323, neg_x32_y233, &
+        x33_y223, x32_y133, x32_y133_m_x12_y333, x13_y323, x13_y323_m_x33_y123, x12_y233, neg_x22_y133, &
+        x12_y233_m_x22_y133, neg_x13_y223, x23_y123, x23_y123_m_x13_y223, y113_x22_x33_m_x23_x32, &
+        y213_x13_x32_m_x12_x33, y313_x12_x23_m_x13_x22, total_6, total_7, x21_x32_m_x22_x31, prod_3, &
+        d1_y211, d2_y212, d3_y213, e11_x21, e21_x22, e31_x23, total_8, prod_4, d1_y212, d2_y222, d3_y223, &
+        e12_x21, e22_x22, e32_x23, total_9, x11_x33_m_x13_x31, prod_5, d1_y213, d2_y223, d3_y233, e13_x21, &
+        e23_x22, e33_x23, total_10, x12_x31_m_x11_x32, prod_6, d1_y311, d2_y312, d3_y313, e11_x31, e21_x32, &
+        e31_x33, total_11, prod_7, d1_y312, d2_y322, d3_y323, e12_x31, e22_x32, e32_x33, total_12, &
+        x13_x21_m_x11_x23, prod_8, d1_y313, d2_y323, d3_y333, e13_x31, e23_x32, e33_x33, total_13, &
+        x11_x22_m_x12_x21, prod_9, total_14, total_14_sq, prod_10, prod_11, prod_12, prod_13, inv_mu, &
+        iota_m_l3, l2_p_one, total_15, prod_p_prod_2_p_prod_3, total_16, prod_p_prod_p_prod, total_17, &
+        prod_p_prod_p_prod_2, l22_x13, neg_l23_x12, y122_iota_m_l3, y123_l2_p_one, total_18, prod_14, &
+        l22_x23, neg_l23_x22, y222_iota_m_l3, y223_l2_p_one, total_19, prod_15, l22_x33, neg_l23_x32, &
+        y322_iota_m_l3, y323_l2_p_one, total_20, prod_16, l23_x13, neg_l33_x12, y123_iota_m_l3, &
+        y133_l2_p_one, total_21, prod_17, l23_x23, neg_l33_x22, y223_iota_m_l3, y233_l2_p_one, total_22, &
+        prod_18, l23_x33, neg_l33_x32, y323_iota_m_l3, y333_l2_p_one, total_23, prod_19, y112_iota_m_l3, &
+        y113_l2_p_one, psi1_total, total_24, x12_total_24, l21_psi1_p_psi2_l2_p_one, prod_20, total_25, &
+        prod_21, y212_iota_m_l3, y213_l2_p_one, psi1_total_2, x22_total_24, prod_22, total_26, prod_23, &
+        y312_iota_m_l3, y313_l2_p_one, psi1_total_3, x32_total_24, prod_24, total_27, prod_25, total_28, &
+        total_29, prod_p_prod_p_prod_3, prod_26, prod_27, prod_28, total_30, total_31, inv_total_pow6, &
+        prod_29, prod_p_prod_p_prod_4, prod_4_p_prod_5_p_prod_6, prod_p_prod_p_prod_5, prod_30, prod_31, &
+        prod_32, total_32, total_33, prod_p_prod_p_prod_6, total_34, prod_33, prod_p_prod_p_prod_7, &
+        prod_p_prod_p_prod_8, prod_7_p_prod_8_p_prod_9, prod_p_prod_p_prod_9, prod_34, prod_35, prod_36, &
+        total_35, total_36, total_37, prod_37, inv_psi1, total_15_sq, total_16_sq, total_17_sq, inv_norm_sq, &
+        inv_total_sq, total_38, total_39
+    real(dp) :: total_40, total_41, prod_m_prod_p_prod, prod_m_prod_p_prod_2, prod_m_prod, neg_prod, &
+        prod_m_prod_p_prod_3, prod_m_prod_2, neg_prod_2, prod_m_prod_3, neg_prod_3, neg_prod_4, prod_38, &
+        neg_prod_5, inv_total_cube, two_gam_p_total_14, prod_39, prod_40, prod_41, x11_total, x21_total, &
+        total_42, total_43, x11_total_2, x21_total_2, total_44, total_45, x11_total_3, x21_total_3, &
+        total_46, total_47, prod_p_prod_p_prod_10, prod_42, prod_43, prod_44, total_48, prod_45, total_49, &
+        prod_46, total_50, prod_47, total_51, prod_48, total_52, prod_49, total_53, prod_50, total_54, &
+        neg_total_54, prod_p_prod_p_prod_11, psi1_total_4, l23_x22, total_55, l33_x22, total_56, &
+        psi1_prod_p_prod, total_57, prod_51, total_58, l23_x12, total_59, prod_52, prod_53, l23_x32, &
+        total_60, prod_54, l33_x12, total_61, prod_55, prod_56, l33_x32, total_62, prod_57, psi1_total_5, &
+        total_63, prod_58, prod_59, total_64, prod_60, total_65, psi1_prod_p_prod_p_prod, pp_prod_m_prod, &
+        psi1_prod_p_prod_2, prod_61, psi1_prod_p_prod_p_prod_2, total_66, psi1_prod_p_prod_p_prod_3, &
+        total_67, psi1_prod_p_prod_3, prod_62, total_68, total_69, pp_prod_m_prod_p_prod, prod_63, &
+        pp_prod_m_prod_2, pp_prod_m_prod_2_p_prod, neg_prod_6, gx11_neg_prod, prod_p_prod_p_prod_12, &
+        prod_p_prod_p_prod_13, total_70, total_71, pp_prod_m_prod_3, pp_prod_m_prod_3_p_prod, &
+        prod_m_prod_p_prod_4, neg_prod_7, gx11_total, prod_p_prod_p_prod_14, prod_p_prod_p_prod_15, &
+        total_72, prod_m_prod_p_prod_5, prod_64, prod_65, prod_p_prod_64_p_prod_65, prod_66, prod_67, &
+        prod_p_prod_66_p_prod_67, prod_68, prod_69, prod_p_prod_68_p_prod_69, prod_m_prod_p_prod_6, prod_70, &
+        neg_prod_8, prod_p_prod_m_prod, neg_prod_9, prod_m_prod_p_prod_7, neg_prod_10, prod_m_prod_4, &
+        prod_m_prod_5, prod_m_prod_6, total_73, prod_71, prod_71_m_prod, prod_72, prod_73, prod_73_p_prod, &
+        neg_prod_11, prod_74, prod_75, prod_74_p_prod_75, prod_76, prod_77, total_74, &
+        prod_p_prod_63_m_prod_6, prod_78, neg_prod_12, gx11_total_2, prod_79, prod_79_p_prod, neg_prod_13, &
+        prod_80, prod_74_p_prod_80, prod_81, prod_73_m_prod, prod_82, prod_83, gx11_total_3, prod_84, &
+        pp_prod_p_prod_p_prod, sq, sq_2, sq_3, density_total_2, neg_prod_14, prod_85, prod_86, neg_prod_15, &
+        neg_prod_16, prod_87, prod_88, prod_89, prod_90, prod_75_p_prod_80, prod_m_prod_p_prod_8, &
+        neg_prod_17, prod_79_m_prod, prod_m_prod_p_prod_9, neg_prod_18, prod_71_p_prod, &
+        prod_p_prod_m_prod_2, neg_prod_19, prod_m_prod_p_prod_10, neg_prod_20, prod_m_prod_p_prod_11, &
+        neg_prod_21, prod_p_prod_m_prod_3, neg_prod_22, prod_m_prod_p_prod_12, neg_prod_23, &
+        prod_m_prod_p_prod_13, neg_prod_24, prod_p_prod_m_prod_4, neg_prod_25, prod_91, prod_92, &
+        neg_prod_26, prod_93, prod_94, neg_prod_27, prod_95, prod_96, prod_97, prod_98, prod_99, &
+        neg_prod_28, prod_100, prod_101, neg_prod_29, prod_102, prod_103, neg_prod_30, prod_104, prod_105, &
+        prod_106, prod_107, prod_108, neg_prod_31, prod_109, prod_110, prod_111, prod_112, prod_113, &
+        prod_114, inv_norm_sq_sq, total_75, neg_prod_32, neg_prod_33, neg_prod_34, neg_prod_35, neg_prod_36, &
+        neg_prod_37, prod_115, prod_116, gx11_total_4, prod_117, prod_118, gx11_total_5, prod_119, prod_120, &
+        gx11_total_6, prod_121, prod_122, gx11_total_7, prod_123, prod_124, gx11_total_8, prod_125, &
+        prod_126, gx11_total_9, prod_127, neg_prod_38, neg_prod_39, neg_prod_40, neg_prod_41, prod_128, &
+        neg_prod_42
+    real(dp) :: neg_prod_43, neg_prod_44, prod_129, neg_prod_45, neg_prod_46, prod_130, prod_131, &
+        d1_y111_p_e11_x11, prod_132, prod_133, d1_y112_p_e12_x11, prod_134, prod_135, d1_y113_p_e13_x11, &
+        prod_136, prod_137, d1_y211_p_e11_x21, prod_138, prod_139, d1_y212_p_e12_x21, prod_140, prod_141, &
+        d1_y213_p_e13_x21, prod_142, prod_143, d1_y311_p_e11_x31, prod_144, prod_145, d1_y312_p_e12_x31, &
+        prod_146, prod_147, d1_y313_p_e13_x31, d2_y112_p_e21_x12, d2_y122_p_e22_x12, d2_y123_p_e23_x12, &
+        d2_y212_p_e21_x22, d2_y222_p_e22_x22, d2_y223_p_e23_x22, d2_y312_p_e21_x32, d2_y322_p_e22_x32, &
+        d2_y323_p_e23_x32, d3_y113_p_e31_x13, d3_y123_p_e32_x13, d3_y133_p_e33_x13, d3_y213_p_e31_x23, &
+        d3_y223_p_e32_x23, d3_y233_p_e33_x23, d3_y313_p_e31_x33, d3_y323_p_e32_x33, d3_y333_p_e33_x33, &
+        prod_148, neg_prod_47, prod_149, prod_150, prod_151, neg_prod_48, prod_152, prod_153, prod_154, &
+        prod_155, neg_prod_49, prod_156, prod_157, neg_prod_50, prod_158, neg_prod_51, prod_159, prod_160, &
+        prod_161, prod_162, neg_prod_52, prod_163, prod_164, prod_165, prod_166, neg_prod_53, prod_167, &
+        prod_168, prod_169, neg_prod_54, prod_170, prod_171, prod_172, prod_173, prod_174, prod_175, &
+        prod_176, gx11_total_10, prod_177, prod_178, prod_179, gx11_total_11, prod_180, prod_181, prod_182, &
+        gx11_total_12, total_76, total_77, total_78, total_79, total_80, neg_prod_55, total_81, total_82, &
+        total_83, total_84, prod_p_prod_64_p_prod_65_2, prod_p_prod_66_p_prod_67_2, &
+        prod_p_prod_68_p_prod_69_2, total_85, total_86, total_87, total_88, total_89, total_90, total_91, &
+        total_92, total_93, total_94, total_95, total_96, total_97, total_98, total_99, total_100, &
+        prod_m_prod_7, prod_m_prod_8, pp_prod_m_prod_4, prod_m_prod_9, total_101, prod_183, &
+        prod_m_prod_p_prod_14, prod_183_m_prod, prod_184, prod_184_p_prod, prod_p_prod_m_prod_5, prod_185, &
+        prod_m_prod_p_prod_15, prod_186, prod_185_p_prod_186, neg_prod_56, neg_prod_57, neg_prod_58, &
+        prod_187, prod_188, neg_prod_59, total_102, total_103, prod_189, total_104, total_105, prod_190, &
+        total_106, total_107, prod_191, total_108, prod_192, total_109, prod_193, total_110, prod_194, &
+        total_111, prod_195, total_112, prod_196, total_113, prod_197, total_114, neg_total_114, total_115, &
+        prod_198, total_116, prod_199, total_117, prod_200, total_118, prod_201, total_119, prod_202, &
+        total_120, prod_203, psi1_total_6, total_121, prod_204, total_122, prod_205, total_123, prod_206, &
+        psi1_prod_p_prod_p_prod_4, psi1_prod_p_prod_4, prod_207, psi1_prod_p_prod_p_prod_5, &
+        psi1_prod_p_prod_5, prod_208, psi1_prod_p_prod_6, prod_209, psi1_prod_p_prod_p_prod_6, total_124, &
+        pp_prod_m_prod_p_prod_2, pp_prod_m_prod_3_p_prod_2, prod_m_prod_p_prod_16, prod_210, neg_prod_60, &
+        total_125, pp_prod_m_prod_2_p_prod_2, prod_p_prod_m_prod_6, prod_211, prod_m_prod_p_prod_17, &
+        prod_212, total_126, pp_prod_m_prod_5, prod_213, prod_213_p_prod, prod_214, prod_214_p_prod_186, &
+        prod_184_m_prod, neg_prod_61, neg_prod_62, neg_prod_63, prod_215, prod_216, prod_217, prod_218, &
+        prod_219, neg_prod_64, prod_220, prod_221, prod_214_p_prod_185, prod_213_m_prod, prod_183_p_prod, &
+        total_127, total_128, total_129, total_130, total_131, total_132, inv_psi1_sq, gpsi1_total, &
+        gpsi1_total_2, gpsi1_total_3, total_133
+
+    x22_x33_m_x23_x32 = x22*x33 - x23*x32
+    x13_x32_m_x12_x33 = -x12*x33 + x13*x32
+    x12_x23_m_x13_x22 = x12*x23 - x13*x22
+    total = x11*x22_x33_m_x23_x32 + x21*x13_x32_m_x12_x33 + x31*x12_x23_m_x13_x22
+    inv_total = 1.0_dp/total
+    d1_x11_p_d2_x12_p_d3_x13 = d1*x11 + d2*x12 + d3*x13
+    d1_x21_p_d2_x22_p_d3_x23 = d1*x21 + d2*x22 + d3*x23
+    d1_x31_p_d2_x32_p_d3_x33 = d1*x31 + d2*x32 + d3*x33
+    density_total = density*(-lambda*(inv_total*d1_x11_p_d2_x12_p_d3_x13)**2 - lambda*(inv_total* &
+        d1_x21_p_d2_x22_p_d3_x23)**2 - lambda*(inv_total*d1_x31_p_d2_x32_p_d3_x33)**2)
+    inv_total_pow4 = inv_total**4
+    d1_y111 = d1*y111
+    d2_y112 = d2*y112
+    d3_y113 = d3*y113
+    e11_x11 = e11*x11
+    e21_x12 = e21*x12
+    e31_x13 = e31*x13
+    x22_y313 = x22*y313
+    neg_x23_y312 = -x23*y312
+    neg_x32_y213 = -x32*y213
+    x33_y212 = x33*y212
+    x32_y113 = x32*y113
+    x32_y113_m_x12_y313 = -x12*y313 + x32_y113
+    x13_y312 = x13*y312
+    x13_y312_m_x33_y112 = x13_y312 - x33*y112
+    x12_y213 = x12*y213
+    neg_x22_y113 = -x22*y113
+    x12_y213_m_x22_y113 = x12_y213 - x22*y113
+    neg_x13_y212 = -x13*y212
+    x23_y112 = x23*y112
+    x23_y112_m_x13_y212 = neg_x13_y212 + x23_y112
+    y111_x22_x33_m_x23_x32 = y111*x22_x33_m_x23_x32
+    y211_x13_x32_m_x12_x33 = y211*x13_x32_m_x12_x33
+    y311_x12_x23_m_x13_x22 = y311*x12_x23_m_x13_x22
+    total_2 = x11*(x22_y313 - x23*y312 - x32*y213 + x33_y212) + x21*x32_y113_m_x12_y313 + x21* &
+        x13_y312_m_x33_y112 + x31*x12_y213_m_x22_y113 + x31*x23_y112_m_x13_y212 + y111_x22_x33_m_x23_x32 + &
+        y211_x13_x32_m_x12_x33 + y311_x12_x23_m_x13_x22
+    total_3 = d1_y111 + d2_y112 + d3_y113 + e11_x11 + e21_x12 + e31_x13 - inv_total* &
+        d1_x11_p_d2_x12_p_d3_x13*total_2
+    prod = total_3*x22_x33_m_x23_x32
+    d1_y112 = d1*y112
+    d2_y122 = d2*y122
+    d3_y123 = d3*y123
+    e12_x11 = e12*x11
+    e22_x12 = e22*x12
+    e32_x13 = e32*x13
+    x22_y323 = x22*y323
+    neg_x23_y322 = -x23*y322
+    neg_x32_y223 = -x32*y223
+    x33_y222 = x33*y222
+    x32_y123 = x32*y123
+    x32_y123_m_x12_y323 = -x12*y323 + x32_y123
+    x13_y322 = x13*y322
+    x13_y322_m_x33_y122 = x13_y322 - x33*y122
+    x12_y223 = x12*y223
+    neg_x22_y123 = -x22*y123
+    x12_y223_m_x22_y123 = x12_y223 - x22*y123
+    neg_x13_y222 = -x13*y222
+    x23_y122 = x23*y122
+    x23_y122_m_x13_y222 = neg_x13_y222 + x23_y122
+    y112_x22_x33_m_x23_x32 = y112*x22_x33_m_x23_x32
+    y212_x13_x32_m_x12_x33 = y212*x13_x32_m_x12_x33
+    y312_x12_x23_m_x13_x22 = y312*x12_x23_m_x13_x22
+    total_4 = x11*(x22_y323 - x23*y322 - x32*y223 + x33_y222) + x21*x32_y123_m_x12_y323 + x21* &
+        x13_y322_m_x33_y122 + x31*x12_y223_m_x22_y123 + x31*x23_y122_m_x13_y222 + y112_x22_x33_m_x23_x32 + &
+        y212_x13_x32_m_x12_x33 + y312_x12_x23_m_x13_x22
+    total_5 = d1_y112 + d2_y122 + d3_y123 + e12_x11 + e22_x12 + e32_x13 - inv_total* &
+        d1_x11_p_d2_x12_p_d3_x13*total_4
+    x23_x31_m_x21_x33 = -x21*x33 + x23*x31
+    prod_2 = total_5*x23_x31_m_x21_x33
+    d1_y113 = d1*y113
+    d2_y123 = d2*y123
+    d3_y133 = d3*y133
+    e13_x11 = e13*x11
+    e23_x12 = e23*x12
+    e33_x13 = e33*x13
+    x22_y333 = x22*y333
+    neg_x23_y323 = -x23*y323
+    neg_x32_y233 = -x32*y233
+    x33_y223 = x33*y223
+    x32_y133 = x32*y133
+    x32_y133_m_x12_y333 = -x12*y333 + x32_y133
+    x13_y323 = x13*y323
+    x13_y323_m_x33_y123 = x13_y323 - x33*y123
+    x12_y233 = x12*y233
+    neg_x22_y133 = -x22*y133
+    x12_y233_m_x22_y133 = x12_y233 - x22*y133
+    neg_x13_y223 = -x13*y223
+    x23_y123 = x23*y123
+    x23_y123_m_x13_y223 = neg_x13_y223 + x23_y123
+    y113_x22_x33_m_x23_x32 = y113*x22_x33_m_x23_x32
+    y213_x13_x32_m_x12_x33 = y213*x13_x32_m_x12_x33
+    y313_x12_x23_m_x13_x22 = y313*x12_x23_m_x13_x22
+    total_6 = x11*(x22_y333 - x23*y323 - x32*y233 + x33_y223) + x21*x32_y133_m_x12_y333 + x21* &
+        x13_y323_m_x33_y123 + x31*x12_y233_m_x22_y133 + x31*x23_y123_m_x13_y223 + y113_x22_x33_m_x23_x32 + &
+        y213_x13_x32_m_x12_x33 + y313_x12_x23_m_x13_x22
+    total_7 = d1_y113 + d2_y123 + d3_y133 + e13_x11 + e23_x12 + e33_x13 - inv_total* &
+        d1_x11_p_d2_x12_p_d3_x13*total_6
+    x21_x32_m_x22_x31 = x21*x32 - x22*x31
+    prod_3 = total_7*x21_x32_m_x22_x31
+    d1_y211 = d1*y211
+    d2_y212 = d2*y212
+    d3_y213 = d3*y213
+    e11_x21 = e11*x21
+    e21_x22 = e21*x22
+    e31_x23 = e31*x23
+    total_8 = d1_y211 + d2_y212 + d3_y213 + e11_x21 + e21_x22 + e31_x23 - inv_total* &
+        d1_x21_p_d2_x22_p_d3_x23*total_2
+    prod_4 = total_8*x13_x32_m_x12_x33
+    d1_y212 = d1*y212
+    d2_y222 = d2*y222
+    d3_y223 = d3*y223
+    e12_x21 = e12*x21
+    e22_x22 = e22*x22
+    e32_x23 = e32*x23
+    total_9 = d1_y212 + d2_y222 + d3_y223 + e12_x21 + e22_x22 + e32_x23 - inv_total* &
+        d1_x21_p_d2_x22_p_d3_x23*total_4
+    x11_x33_m_x13_x31 = x11*x33 - x13*x31
+    prod_5 = total_9*x11_x33_m_x13_x31
+    d1_y213 = d1*y213
+    d2_y223 = d2*y223
+    d3_y233 = d3*y233
+    e13_x21 = e13*x21
+    e23_x22 = e23*x22
+    e33_x23 = e33*x23
+    total_10 = d1_y213 + d2_y223 + d3_y233 + e13_x21 + e23_x22 + e33_x23 - inv_total* &
+        d1_x21_p_d2_x22_p_d3_x23*total_6
+    x12_x31_m_x11_x32 = -x11*x32 + x12*x31
+    prod_6 = total_10*x12_x31_m_x11_x32
+    d1_y311 = d1*y311
+    d2_y312 = d2*y312
+    d3_y313 = d3*y313
+    e11_x31 = e11*x31
+    e21_x32 = e21*x32
+    e31_x33 = e31*x33
+    total_11 = d1_y311 + d2_y312 + d3_y313 + e11_x31 + e21_x32 + e31_x33 - inv_total* &
+        d1_x31_p_d2_x32_p_d3_x33*total_2
+    prod_7 = total_11*x12_x23_m_x13_x22
+    d1_y312 = d1*y312
+    d2_y322 = d2*y322
+    d3_y323 = d3*y323
+    e12_x31 = e12*x31
+    e22_x32 = e22*x32
+    e32_x33 = e32*x33
+    total_12 = d1_y312 + d2_y322 + d3_y323 + e12_x31 + e22_x32 + e32_x33 - inv_total* &
+        d1_x31_p_d2_x32_p_d3_x33*total_4
+    x13_x21_m_x11_x23 = -x11*x23 + x13*x21
+    prod_8 = total_12*x13_x21_m_x11_x23
+    d1_y313 = d1*y313
+    d2_y323 = d2*y323
+    d3_y333 = d3*y333
+    e13_x31 = e13*x31
+    e23_x32 = e23*x32
+    e33_x33 = e33*x33
+    total_13 = d1_y313 + d2_y323 + d3_y333 + e13_x31 + e23_x32 + e33_x33 - inv_total* &
+        d1_x31_p_d2_x32_p_d3_x33*total_6
+    x11_x22_m_x12_x21 = x11*x22 - x12*x21
+    prod_9 = total_13*x11_x22_m_x12_x21
+    total_14 = prod + prod_2 + prod_3 + prod_4 + prod_5 + prod_6 + prod_7 + prod_8 + prod_9
+    total_14_sq = total_14**2
+    prod_10 = gam*p*inv_total_pow4*total_14_sq
+    prod_11 = pp*inv_total_pow4*d1_x11_p_d2_x12_p_d3_x13*x22_x33_m_x23_x32*total_14
+    prod_12 = pp*inv_total_pow4*d1_x21_p_d2_x22_p_d3_x23*x13_x32_m_x12_x33*total_14
+    prod_13 = pp*inv_total_pow4*d1_x31_p_d2_x32_p_d3_x33*x12_x23_m_x13_x22*total_14
+    inv_mu = 1.0_dp/mu
+    iota_m_l3 = iota - l3
+    l2_p_one = l2 + 1
+    total_15 = x12*iota_m_l3 + x13*l2_p_one
+    prod_p_prod_2_p_prod_3 = prod + prod_2 + prod_3
+    total_16 = x22*iota_m_l3 + x23*l2_p_one
+    prod_p_prod_p_prod = total_3*x13_x32_m_x12_x33 + total_5*x11_x33_m_x13_x31 + total_7* &
+        x12_x31_m_x11_x32
+    total_17 = x32*iota_m_l3 + x33*l2_p_one
+    prod_p_prod_p_prod_2 = total_3*x12_x23_m_x13_x22 + total_5*x13_x21_m_x11_x23 + total_7* &
+        x11_x22_m_x12_x21
+    l22_x13 = l22*x13
+    neg_l23_x12 = -l23*x12
+    y122_iota_m_l3 = y122*iota_m_l3
+    y123_l2_p_one = y123*l2_p_one
+    total_18 = l22_x13 - l23*x12 + y122_iota_m_l3 + y123_l2_p_one - inv_total*total_4*total_15
+    prod_14 = psi1*total_18*x23_x31_m_x21_x33
+    l22_x23 = l22*x23
+    neg_l23_x22 = -l23*x22
+    y222_iota_m_l3 = y222*iota_m_l3
+    y223_l2_p_one = y223*l2_p_one
+    total_19 = l22_x23 - l23*x22 + y222_iota_m_l3 + y223_l2_p_one - inv_total*total_4*total_16
+    prod_15 = psi1*total_19*x11_x33_m_x13_x31
+    l22_x33 = l22*x33
+    neg_l23_x32 = -l23*x32
+    y322_iota_m_l3 = y322*iota_m_l3
+    y323_l2_p_one = y323*l2_p_one
+    total_20 = l22_x33 - l23*x32 + y322_iota_m_l3 + y323_l2_p_one - inv_total*total_4*total_17
+    prod_16 = psi1*total_20*x13_x21_m_x11_x23
+    l23_x13 = l23*x13
+    neg_l33_x12 = -l33*x12
+    y123_iota_m_l3 = y123*iota_m_l3
+    y133_l2_p_one = y133*l2_p_one
+    total_21 = l23_x13 - l33*x12 + y123_iota_m_l3 + y133_l2_p_one - inv_total*total_6*total_15
+    prod_17 = psi1*total_21*x21_x32_m_x22_x31
+    l23_x23 = l23*x23
+    neg_l33_x22 = -l33*x22
+    y223_iota_m_l3 = y223*iota_m_l3
+    y233_l2_p_one = y233*l2_p_one
+    total_22 = l23_x23 - l33*x22 + y223_iota_m_l3 + y233_l2_p_one - inv_total*total_6*total_16
+    prod_18 = psi1*total_22*x12_x31_m_x11_x32
+    l23_x33 = l23*x33
+    neg_l33_x32 = -l33*x32
+    y323_iota_m_l3 = y323*iota_m_l3
+    y333_l2_p_one = y333*l2_p_one
+    total_23 = l23_x33 - l33*x32 + y323_iota_m_l3 + y333_l2_p_one - inv_total*total_6*total_17
+    prod_19 = psi1*total_23*x11_x22_m_x12_x21
+    y112_iota_m_l3 = y112*iota_m_l3
+    y113_l2_p_one = y113*l2_p_one
+    psi1_total = psi1*(y112_iota_m_l3 + y113_l2_p_one)
+    total_24 = psi1*(iota1 - l31) + psi2*iota_m_l3
+    x12_total_24 = x12*total_24
+    l21_psi1_p_psi2_l2_p_one = l21*psi1 + psi2*l2_p_one
+    prod_20 = x13*l21_psi1_p_psi2_l2_p_one
+    total_25 = -psi1*inv_total*total_2*total_15 + psi1_total + x12_total_24 + prod_20
+    prod_21 = total_25*x22_x33_m_x23_x32
+    y212_iota_m_l3 = y212*iota_m_l3
+    y213_l2_p_one = y213*l2_p_one
+    psi1_total_2 = psi1*(y212_iota_m_l3 + y213_l2_p_one)
+    x22_total_24 = x22*total_24
+    prod_22 = x23*l21_psi1_p_psi2_l2_p_one
+    total_26 = -psi1*inv_total*total_2*total_16 + psi1_total_2 + x22_total_24 + prod_22
+    prod_23 = total_26*x13_x32_m_x12_x33
+    y312_iota_m_l3 = y312*iota_m_l3
+    y313_l2_p_one = y313*l2_p_one
+    psi1_total_3 = psi1*(y312_iota_m_l3 + y313_l2_p_one)
+    x32_total_24 = x32*total_24
+    prod_24 = x33*l21_psi1_p_psi2_l2_p_one
+    total_27 = -psi1*inv_total*total_2*total_17 + psi1_total_3 + x32_total_24 + prod_24
+    prod_25 = total_27*x12_x23_m_x13_x22
+    total_28 = prod_14 + prod_15 + prod_16 + prod_17 + prod_18 + prod_19 + prod_21 + prod_23 + &
+        prod_25
+    total_29 = prod_14 + prod_17 + prod_21
+    prod_p_prod_p_prod_3 = psi1*total_18*x11_x33_m_x13_x31 + psi1*total_21*x12_x31_m_x11_x32 + &
+        total_25*x13_x32_m_x12_x33
+    prod_26 = psi1*total_18*x13_x21_m_x11_x23
+    prod_27 = psi1*total_21*x11_x22_m_x12_x21
+    prod_28 = total_25*x12_x23_m_x13_x22
+    total_30 = prod_26 + prod_27 + prod_28
+    total_31 = psi1*total_15*prod_p_prod_2_p_prod_3 - psi1*total_15*total_14 + psi1*total_16* &
+        prod_p_prod_p_prod + psi1*total_17*prod_p_prod_p_prod_2 + d1_x11_p_d2_x12_p_d3_x13*total_28 - &
+        d1_x11_p_d2_x12_p_d3_x13*total_29 - d1_x21_p_d2_x22_p_d3_x23*prod_p_prod_p_prod_3 - &
+        d1_x31_p_d2_x32_p_d3_x33*total_30
+    inv_total_pow6 = inv_total**6
+    prod_29 = inv_mu*total_31**2*inv_total_pow6
+    prod_p_prod_p_prod_4 = total_8*x22_x33_m_x23_x32 + total_9*x23_x31_m_x21_x33 + total_10* &
+        x21_x32_m_x22_x31
+    prod_4_p_prod_5_p_prod_6 = prod_4 + prod_5 + prod_6
+    prod_p_prod_p_prod_5 = total_8*x12_x23_m_x13_x22 + total_9*x13_x21_m_x11_x23 + total_10* &
+        x11_x22_m_x12_x21
+    prod_30 = psi1*total_19*x23_x31_m_x21_x33
+    prod_31 = psi1*total_22*x21_x32_m_x22_x31
+    prod_32 = total_26*x22_x33_m_x23_x32
+    total_32 = prod_30 + prod_31 + prod_32
+    total_33 = prod_15 + prod_18 + prod_23
+    prod_p_prod_p_prod_6 = psi1*total_19*x13_x21_m_x11_x23 + psi1*total_22*x11_x22_m_x12_x21 + &
+        total_26*x12_x23_m_x13_x22
+    total_34 = psi1*total_15*prod_p_prod_p_prod_4 - psi1*total_16*total_14 + psi1*total_16* &
+        prod_4_p_prod_5_p_prod_6 + psi1*total_17*prod_p_prod_p_prod_5 - d1_x11_p_d2_x12_p_d3_x13*total_32 + &
+        d1_x21_p_d2_x22_p_d3_x23*total_28 - d1_x21_p_d2_x22_p_d3_x23*total_33 - d1_x31_p_d2_x32_p_d3_x33* &
+        prod_p_prod_p_prod_6
+    prod_33 = inv_mu*total_34**2*inv_total_pow6
+    prod_p_prod_p_prod_7 = total_11*x22_x33_m_x23_x32 + total_12*x23_x31_m_x21_x33 + total_13* &
+        x21_x32_m_x22_x31
+    prod_p_prod_p_prod_8 = total_11*x13_x32_m_x12_x33 + total_12*x11_x33_m_x13_x31 + total_13* &
+        x12_x31_m_x11_x32
+    prod_7_p_prod_8_p_prod_9 = prod_7 + prod_8 + prod_9
+    prod_p_prod_p_prod_9 = psi1*total_20*x23_x31_m_x21_x33 + psi1*total_23*x21_x32_m_x22_x31 + &
+        total_27*x22_x33_m_x23_x32
+    prod_34 = psi1*total_20*x11_x33_m_x13_x31
+    prod_35 = psi1*total_23*x12_x31_m_x11_x32
+    prod_36 = total_27*x13_x32_m_x12_x33
+    total_35 = prod_34 + prod_35 + prod_36
+    total_36 = prod_16 + prod_19 + prod_25
+    total_37 = psi1*total_15*prod_p_prod_p_prod_7 + psi1*total_16*prod_p_prod_p_prod_8 - psi1* &
+        total_17*total_14 + psi1*total_17*prod_7_p_prod_8_p_prod_9 - d1_x11_p_d2_x12_p_d3_x13* &
+        prod_p_prod_p_prod_9 - d1_x21_p_d2_x22_p_d3_x23*total_35 + d1_x31_p_d2_x32_p_d3_x33*total_28 - &
+        d1_x31_p_d2_x32_p_d3_x33*total_36
+    prod_37 = inv_mu*total_37**2*inv_total_pow6
+    inv_psi1 = 1.0_dp/psi1
+    total_15_sq = total_15**2
+    total_16_sq = total_16**2
+    total_17_sq = total_17**2
+    inv_norm_sq = 1.0_dp/(total_15_sq + total_16_sq + total_17_sq)
+    inv_total_sq = inv_total**2
+    total_38 = prod_26 + prod_27 + prod_28 - prod_p_prod_p_prod_9
+    total_39 = prod_30 + prod_31 + prod_32 - prod_p_prod_p_prod_3
+    total_40 = prod_34 + prod_35 + prod_36 - prod_p_prod_p_prod_6
+    total_41 = total_38*total_16 + total_39*total_17 + total_40*total_15
+    prod_m_prod_p_prod = -pp*x12_x23_m_x13_x22*total_15 + pp*x22_x33_m_x23_x32*total_17 + psi1* &
+        inv_mu*inv_total_sq*total_16*total_41
+    prod_m_prod_p_prod_2 = pp*x13_x32_m_x12_x33*total_15 - pp*x22_x33_m_x23_x32*total_16 + psi1* &
+        inv_mu*inv_total_sq*total_17*total_41
+    prod_m_prod = prod_m_prod_p_prod*total_37 - prod_m_prod_p_prod_2*total_34
+    neg_prod = -inv_psi1*inv_norm_sq*inv_total_pow4*d1_x11_p_d2_x12_p_d3_x13*prod_m_prod
+    prod_m_prod_p_prod_3 = pp*x12_x23_m_x13_x22*total_16 - pp*x13_x32_m_x12_x33*total_17 + psi1* &
+        inv_mu*inv_total_sq*total_15*total_41
+    prod_m_prod_2 = -prod_m_prod_p_prod_3*total_37 + prod_m_prod_p_prod_2*total_31
+    neg_prod_2 = -inv_psi1*inv_norm_sq*inv_total_pow4*d1_x21_p_d2_x22_p_d3_x23*prod_m_prod_2
+    prod_m_prod_3 = -prod_m_prod_p_prod*total_31 + prod_m_prod_p_prod_3*total_34
+    neg_prod_3 = -inv_psi1*inv_norm_sq*inv_total_pow4*d1_x31_p_d2_x32_p_d3_x33*prod_m_prod_3
+    neg_prod_4 = -density*lambda*d1_x11_p_d2_x12_p_d3_x13*2
+    prod_38 = pp*inv_total_sq*x22_x33_m_x23_x32*total_14
+    neg_prod_5 = -inv_psi1*inv_norm_sq*inv_total_sq*prod_m_prod
+    inv_total_cube = inv_total**3
+    two_gam_p_total_14 = gam*p*total_14*2
+    prod_39 = pp*d1_x11_p_d2_x12_p_d3_x13*x22_x33_m_x23_x32
+    prod_40 = pp*d1_x21_p_d2_x22_p_d3_x23*x13_x32_m_x12_x33
+    prod_41 = pp*d1_x31_p_d2_x32_p_d3_x33*x12_x23_m_x13_x22
+    x11_total = x11*(x22_y313 + x33_y212 - (x23*y312 + x32*y213))
+    x21_total = x21*(x13_y312 + x32_y113 - (x12*y313 + x33*y112))
+    total_42 = x11_total + x21_total + x31*(x12_y213 - x13*y212 - x22*y113 + x23_y112) + &
+        y111_x22_x33_m_x23_x32 + y211_x13_x32_m_x12_x33 + y311_x12_x23_m_x13_x22
+    total_43 = d1_y211 + d2_y212 + d3_y213 + e11_x21 + e21_x22 + e31_x23 - inv_total* &
+        d1_x21_p_d2_x22_p_d3_x23*total_42
+    x11_total_2 = x11*(x22_y323 + x33_y222 - (x23*y322 + x32*y223))
+    x21_total_2 = x21*(x13_y322 + x32_y123 - (x12*y323 + x33*y122))
+    total_44 = x11_total_2 + x21_total_2 + x31*(x12_y223 - x13*y222 - x22*y123 + x23_y122) + &
+        y112_x22_x33_m_x23_x32 + y212_x13_x32_m_x12_x33 + y312_x12_x23_m_x13_x22
+    total_45 = d1_y212 + d2_y222 + d3_y223 + e12_x21 + e22_x22 + e32_x23 - inv_total* &
+        d1_x21_p_d2_x22_p_d3_x23*total_44
+    x11_total_3 = x11*(x22_y333 + x33_y223 - (x23*y323 + x32*y233))
+    x21_total_3 = x21*(x13_y323 + x32_y133 - (x12*y333 + x33*y123))
+    total_46 = x11_total_3 + x21_total_3 + x31*(x12_y233 - x13*y223 - x22*y133 + x23_y123) + &
+        y113_x22_x33_m_x23_x32 + y213_x13_x32_m_x12_x33 + y313_x12_x23_m_x13_x22
+    total_47 = d1_y213 + d2_y223 + d3_y233 + e13_x21 + e23_x22 + e33_x23 - inv_total* &
+        d1_x21_p_d2_x22_p_d3_x23*total_46
+    prod_p_prod_p_prod_10 = total_43*x22_x33_m_x23_x32 + total_45*x23_x31_m_x21_x33 + total_47* &
+        x21_x32_m_x22_x31
+    prod_42 = total_43*x13_x32_m_x12_x33
+    prod_43 = total_45*x11_x33_m_x13_x31
+    prod_44 = total_47*x12_x31_m_x11_x32
+    total_48 = d1_y111 + d2_y112 + d3_y113 + e11_x11 + e21_x12 + e31_x13 - inv_total* &
+        d1_x11_p_d2_x12_p_d3_x13*total_42
+    prod_45 = total_48*x22_x33_m_x23_x32
+    total_49 = d1_y112 + d2_y122 + d3_y123 + e12_x11 + e22_x12 + e32_x13 - inv_total* &
+        d1_x11_p_d2_x12_p_d3_x13*total_44
+    prod_46 = total_49*x23_x31_m_x21_x33
+    total_50 = d1_y113 + d2_y123 + d3_y133 + e13_x11 + e23_x12 + e33_x13 - inv_total* &
+        d1_x11_p_d2_x12_p_d3_x13*total_46
+    prod_47 = total_50*x21_x32_m_x22_x31
+    total_51 = d1_y311 + d2_y312 + d3_y313 + e11_x31 + e21_x32 + e31_x33 - inv_total* &
+        d1_x31_p_d2_x32_p_d3_x33*total_42
+    prod_48 = total_51*x12_x23_m_x13_x22
+    total_52 = d1_y312 + d2_y322 + d3_y323 + e12_x31 + e22_x32 + e32_x33 - inv_total* &
+        d1_x31_p_d2_x32_p_d3_x33*total_44
+    prod_49 = total_52*x13_x21_m_x11_x23
+    total_53 = d1_y313 + d2_y323 + d3_y333 + e13_x31 + e23_x32 + e33_x33 - inv_total* &
+        d1_x31_p_d2_x32_p_d3_x33*total_46
+    prod_50 = total_53*x11_x22_m_x12_x21
+    total_54 = prod_45 + prod_46 + prod_47 + prod_42 + prod_43 + prod_44 + prod_48 + prod_49 + &
+        prod_50
+    neg_total_54 = -total_54
+    prod_p_prod_p_prod_11 = total_43*x12_x23_m_x13_x22 + total_45*x13_x21_m_x11_x23 + total_47* &
+        x11_x22_m_x12_x21
+    psi1_total_4 = psi1*(total_15*prod_p_prod_p_prod_10 + total_16*(prod_42 + prod_43 + prod_44 - &
+        total_54) + total_17*prod_p_prod_p_prod_11)
+    l23_x22 = l23*x22
+    total_55 = l22_x23 + y222_iota_m_l3 + y223_l2_p_one - (l23_x22 + inv_total*total_44*total_16)
+    l33_x22 = l33*x22
+    total_56 = l23_x23 + y223_iota_m_l3 + y233_l2_p_one - (l33_x22 + inv_total*total_46*total_16)
+    psi1_prod_p_prod = psi1*(total_55*x23_x31_m_x21_x33 + total_56*x21_x32_m_x22_x31)
+    total_57 = psi1*(y212_iota_m_l3 + y213_l2_p_one - inv_total*total_42*total_16) + x22_total_24 + &
+        prod_22
+    prod_51 = total_57*x22_x33_m_x23_x32
+    total_58 = psi1_prod_p_prod + prod_51
+    l23_x12 = l23*x12
+    total_59 = l22_x13 + y122_iota_m_l3 + y123_l2_p_one - (l23_x12 + inv_total*total_44*total_15)
+    prod_52 = total_59*x23_x31_m_x21_x33
+    prod_53 = total_55*x11_x33_m_x13_x31
+    l23_x32 = l23*x32
+    total_60 = l22_x33 + y322_iota_m_l3 + y323_l2_p_one - (l23_x32 + inv_total*total_44*total_17)
+    prod_54 = total_60*x13_x21_m_x11_x23
+    l33_x12 = l33*x12
+    total_61 = l23_x13 + y123_iota_m_l3 + y133_l2_p_one - (l33_x12 + inv_total*total_46*total_15)
+    prod_55 = total_61*x21_x32_m_x22_x31
+    prod_56 = total_56*x12_x31_m_x11_x32
+    l33_x32 = l33*x32
+    total_62 = l23_x33 + y323_iota_m_l3 + y333_l2_p_one - (l33_x32 + inv_total*total_46*total_17)
+    prod_57 = total_62*x11_x22_m_x12_x21
+    psi1_total_5 = psi1*(prod_52 + prod_53 + prod_54 + prod_55 + prod_56 + prod_57)
+    total_63 = psi1*(y112_iota_m_l3 + y113_l2_p_one - inv_total*total_42*total_15) + x12_total_24 + &
+        prod_20
+    prod_58 = total_63*x22_x33_m_x23_x32
+    prod_59 = total_57*x13_x32_m_x12_x33
+    total_64 = psi1*(y312_iota_m_l3 + y313_l2_p_one - inv_total*total_42*total_17) + x32_total_24 + &
+        prod_24
+    prod_60 = total_64*x12_x23_m_x13_x22
+    total_65 = psi1*(prod_53 + prod_56) + prod_59
+    psi1_prod_p_prod_p_prod = psi1*(total_55*x13_x21_m_x11_x23 + total_56*x11_x22_m_x12_x21) + &
+        total_57*x12_x23_m_x13_x22
+    pp_prod_m_prod = pp*(x13_x32_m_x12_x33*total_15 - x22_x33_m_x23_x32*total_16)
+    psi1_prod_p_prod_2 = psi1*(total_59*x13_x21_m_x11_x23 + total_61*x11_x22_m_x12_x21)
+    prod_61 = total_63*x12_x23_m_x13_x22
+    psi1_prod_p_prod_p_prod_2 = psi1*(total_60*x23_x31_m_x21_x33 + total_62*x21_x32_m_x22_x31) + &
+        total_64*x22_x33_m_x23_x32
+    total_66 = psi1_prod_p_prod_2 + prod_61 - psi1_prod_p_prod_p_prod_2
+    psi1_prod_p_prod_p_prod_3 = psi1*(total_59*x11_x33_m_x13_x31 + total_61*x12_x31_m_x11_x32) + &
+        total_63*x13_x32_m_x12_x33
+    total_67 = psi1_prod_p_prod + prod_51 - psi1_prod_p_prod_p_prod_3
+    psi1_prod_p_prod_3 = psi1*(total_60*x11_x33_m_x13_x31 + total_62*x12_x31_m_x11_x32)
+    prod_62 = total_64*x13_x32_m_x12_x33
+    total_68 = psi1_prod_p_prod_3 + prod_62 - psi1_prod_p_prod_p_prod
+    total_69 = total_66*total_16 + total_67*total_17 + total_68*total_15
+    pp_prod_m_prod_p_prod = pp_prod_m_prod + psi1*inv_mu*inv_total_sq*total_17*total_69
+    prod_63 = inv_norm_sq*d1_x11_p_d2_x12_p_d3_x13*pp_prod_m_prod_p_prod
+    pp_prod_m_prod_2 = pp*(x12_x23_m_x13_x22*total_16 - x13_x32_m_x12_x33*total_17)
+    pp_prod_m_prod_2_p_prod = pp_prod_m_prod_2 + psi1*inv_mu*inv_total_sq*total_15*total_69
+    neg_prod_6 = -inv_norm_sq*d1_x31_p_d2_x32_p_d3_x33*pp_prod_m_prod_2_p_prod
+    gx11_neg_prod = -(psi1*inv_mu*inv_total_sq*(psi1_total_4 - d1_x11_p_d2_x12_p_d3_x13*total_58 + &
+        d1_x21_p_d2_x22_p_d3_x23*(psi1_total_5 + prod_58 + prod_59 + prod_60 - total_65) - &
+        d1_x31_p_d2_x32_p_d3_x33*psi1_prod_p_prod_p_prod)*2 + prod_63 - inv_norm_sq* &
+        d1_x31_p_d2_x32_p_d3_x33*pp_prod_m_prod_2_p_prod)*total_16
+    prod_p_prod_p_prod_12 = total_51*x22_x33_m_x23_x32 + total_52*x23_x31_m_x21_x33 + total_53* &
+        x21_x32_m_x22_x31
+    prod_p_prod_p_prod_13 = total_51*x13_x32_m_x12_x33 + total_52*x11_x33_m_x13_x31 + total_53* &
+        x12_x31_m_x11_x32
+    total_70 = psi1_total_5 + prod_58 + prod_59 + prod_60
+    total_71 = psi1*(total_15*prod_p_prod_p_prod_12 + total_16*prod_p_prod_p_prod_13 + total_17* &
+        (prod_48 + prod_49 + prod_50 - total_54)) + d1_x31_p_d2_x32_p_d3_x33*total_70 - &
+        (d1_x11_p_d2_x12_p_d3_x13*psi1_prod_p_prod_p_prod_2 + d1_x21_p_d2_x22_p_d3_x23*(psi1_prod_p_prod_3 + &
+        prod_62) + d1_x31_p_d2_x32_p_d3_x33*(psi1*(prod_54 + prod_57) + prod_60))
+    pp_prod_m_prod_3 = pp*(-x12_x23_m_x13_x22*total_15 + x22_x33_m_x23_x32*total_17)
+    pp_prod_m_prod_3_p_prod = pp_prod_m_prod_3 + psi1*inv_mu*inv_total_sq*total_16*total_69
+    prod_m_prod_p_prod_4 = psi1*inv_mu*inv_total_sq*total_71*2 - inv_norm_sq* &
+        d1_x11_p_d2_x12_p_d3_x13*pp_prod_m_prod_3_p_prod + inv_norm_sq*d1_x21_p_d2_x22_p_d3_x23* &
+        pp_prod_m_prod_2_p_prod
+    neg_prod_7 = -prod_m_prod_p_prod_4*total_17
+    gx11_total = two_gam_p_total_14 + prod_39 + prod_40 + prod_41 - (psi1*inv_mu*inv_total_sq* &
+        (psi1_total_4 - d1_x11_p_d2_x12_p_d3_x13*total_58 + d1_x21_p_d2_x22_p_d3_x23*(psi1_total_5 + &
+        prod_58 + prod_59 + prod_60 - total_65) - d1_x31_p_d2_x32_p_d3_x33*psi1_prod_p_prod_p_prod)*2 + &
+        prod_63 - inv_norm_sq*d1_x31_p_d2_x32_p_d3_x33*pp_prod_m_prod_2_p_prod)*total_16 - &
+        prod_m_prod_p_prod_4*total_17
+    prod_p_prod_p_prod_14 = total_48*x13_x32_m_x12_x33 + total_49*x11_x33_m_x13_x31 + total_50* &
+        x12_x31_m_x11_x32
+    prod_p_prod_p_prod_15 = total_48*x12_x23_m_x13_x22 + total_49*x13_x21_m_x11_x23 + total_50* &
+        x11_x22_m_x12_x21
+    total_72 = psi1*(total_15*(prod_45 + prod_46 + prod_47 - total_54) + total_16* &
+        prod_p_prod_p_prod_14 + total_17*prod_p_prod_p_prod_15) + d1_x11_p_d2_x12_p_d3_x13*(psi1_total_5 + &
+        prod_58 + prod_59 + prod_60 - (psi1*(prod_52 + prod_55) + prod_58)) - d1_x21_p_d2_x22_p_d3_x23* &
+        psi1_prod_p_prod_p_prod_3 - d1_x31_p_d2_x32_p_d3_x33*(psi1_prod_p_prod_2 + prod_61)
+    prod_m_prod_p_prod_5 = psi1*inv_mu*inv_total_sq*total_72*2 - inv_norm_sq* &
+        d1_x21_p_d2_x22_p_d3_x23*pp_prod_m_prod_p_prod + inv_norm_sq*d1_x31_p_d2_x32_p_d3_x33* &
+        pp_prod_m_prod_3_p_prod
+    prod_64 = prod_m_prod_p_prod_5*x12_x23_m_x13_x22*total_17
+    prod_65 = prod_m_prod_p_prod_5*x13_x32_m_x12_x33*total_16
+    prod_p_prod_64_p_prod_65 = gx11_total*x22_x33_m_x23_x32 + prod_64 + prod_65
+    prod_66 = prod_m_prod_p_prod_5*x13_x21_m_x11_x23*total_17
+    prod_67 = prod_m_prod_p_prod_5*x11_x33_m_x13_x31*total_16
+    prod_p_prod_66_p_prod_67 = gx11_total*x23_x31_m_x21_x33 + prod_66 + prod_67
+    prod_68 = prod_m_prod_p_prod_5*x11_x22_m_x12_x21*total_17
+    prod_69 = prod_m_prod_p_prod_5*x12_x31_m_x11_x32*total_16
+    prod_p_prod_68_p_prod_69 = gx11_total*x21_x32_m_x22_x31 + prod_68 + prod_69
+    prod_m_prod_p_prod_6 = inv_mu*inv_total_sq*total_31*2 - inv_psi1*inv_norm_sq* &
+        d1_x21_p_d2_x22_p_d3_x23*prod_m_prod_p_prod_2 + inv_psi1*inv_norm_sq*d1_x31_p_d2_x32_p_d3_x33* &
+        prod_m_prod_p_prod
+    prod_70 = inv_total_sq*total_28*prod_m_prod_p_prod_6
+    neg_prod_8 = -inv_total_sq*total_29*prod_m_prod_p_prod_6
+    prod_p_prod_m_prod = inv_mu*inv_total_sq*total_34*2 + inv_psi1*inv_norm_sq* &
+        d1_x11_p_d2_x12_p_d3_x13*prod_m_prod_p_prod_2 - inv_psi1*inv_norm_sq*d1_x31_p_d2_x32_p_d3_x33* &
+        prod_m_prod_p_prod_3
+    neg_prod_9 = -inv_total_sq*total_32*prod_p_prod_m_prod
+    prod_m_prod_p_prod_7 = inv_mu*inv_total_sq*total_37*2 - inv_psi1*inv_norm_sq* &
+        d1_x11_p_d2_x12_p_d3_x13*prod_m_prod_p_prod + inv_psi1*inv_norm_sq*d1_x21_p_d2_x22_p_d3_x23* &
+        prod_m_prod_p_prod_3
+    neg_prod_10 = -inv_total_sq*prod_p_prod_p_prod_9*prod_m_prod_p_prod_7
+    prod_m_prod_4 = d1_x21_p_d2_x22_p_d3_x23*total_37 - d1_x31_p_d2_x32_p_d3_x33*total_34
+    prod_m_prod_5 = -d1_x11_p_d2_x12_p_d3_x13*total_37 + d1_x31_p_d2_x32_p_d3_x33*total_31
+    prod_m_prod_6 = d1_x11_p_d2_x12_p_d3_x13*total_34 - d1_x21_p_d2_x22_p_d3_x23*total_31
+    total_73 = total_15*prod_m_prod_4 + total_16*prod_m_prod_5 + total_17*prod_m_prod_6
+    prod_71 = inv_mu*inv_norm_sq*inv_total_sq*total_16*total_73
+    prod_71_m_prod = prod_71 - d1_x31_p_d2_x32_p_d3_x33*prod_m_prod_p_prod_6
+    prod_72 = psi1*total_21*prod_71_m_prod
+    prod_73 = inv_mu*inv_norm_sq*inv_total_sq*total_15*total_73
+    prod_73_p_prod = prod_73 + d1_x31_p_d2_x32_p_d3_x33*prod_p_prod_m_prod
+    neg_prod_11 = -psi1*total_22*prod_73_p_prod
+    prod_74 = d1_x11_p_d2_x12_p_d3_x13*prod_m_prod_p_prod_6
+    prod_75 = d1_x21_p_d2_x22_p_d3_x23*prod_p_prod_m_prod
+    prod_74_p_prod_75 = prod_74 + prod_75
+    prod_76 = psi1*total_23*prod_74_p_prod_75
+    prod_77 = total_7*prod_m_prod_p_prod_5*total_17
+    total_74 = psi1_total_4 + d1_x21_p_d2_x22_p_d3_x23*total_70 - (d1_x11_p_d2_x12_p_d3_x13* &
+        total_58 + d1_x21_p_d2_x22_p_d3_x23*total_65 + d1_x31_p_d2_x32_p_d3_x33*psi1_prod_p_prod_p_prod)
+    prod_p_prod_63_m_prod_6 = psi1*inv_mu*inv_total_sq*total_74*2 + prod_63 - inv_norm_sq* &
+        d1_x31_p_d2_x32_p_d3_x33*pp_prod_m_prod_2_p_prod
+    prod_78 = total_10*prod_p_prod_63_m_prod_6*total_17
+    neg_prod_12 = -prod_m_prod_p_prod_5*total_15
+    gx11_total_2 = two_gam_p_total_14 + prod_39 + prod_40 + prod_41 - prod_m_prod_p_prod_5* &
+        total_15 - (psi1*inv_mu*inv_total_sq*(psi1_total_4 - d1_x11_p_d2_x12_p_d3_x13*total_58 + &
+        d1_x21_p_d2_x22_p_d3_x23*(psi1_total_5 + prod_58 + prod_59 + prod_60 - total_65) - &
+        d1_x31_p_d2_x32_p_d3_x33*psi1_prod_p_prod_p_prod)*2 + prod_63 - inv_norm_sq* &
+        d1_x31_p_d2_x32_p_d3_x33*pp_prod_m_prod_2_p_prod)*total_16
+    prod_79 = inv_mu*inv_norm_sq*inv_total_sq*total_17*total_73
+    prod_79_p_prod = prod_79 + d1_x21_p_d2_x22_p_d3_x23*prod_m_prod_p_prod_6
+    neg_prod_13 = -psi1*total_18*prod_79_p_prod
+    prod_80 = d1_x31_p_d2_x32_p_d3_x33*prod_m_prod_p_prod_7
+    prod_74_p_prod_80 = prod_74 + prod_80
+    prod_81 = psi1*total_19*prod_74_p_prod_80
+    prod_73_m_prod = prod_73 - d1_x21_p_d2_x22_p_d3_x23*prod_m_prod_p_prod_7
+    prod_82 = psi1*total_20*prod_73_m_prod
+    prod_83 = total_5*prod_m_prod_p_prod_5*total_16
+    gx11_total_3 = two_gam_p_total_14 + prod_39 + prod_40 + prod_41 - prod_m_prod_p_prod_5* &
+        total_15 - (psi1*inv_mu*inv_total_sq*(psi1_total_4 - d1_x11_p_d2_x12_p_d3_x13*total_58 + &
+        d1_x21_p_d2_x22_p_d3_x23*(psi1_total_5 + prod_58 + prod_59 + prod_60 - total_65) - &
+        d1_x31_p_d2_x32_p_d3_x33*psi1_prod_p_prod_p_prod)*2 + prod_63 - inv_norm_sq* &
+        d1_x31_p_d2_x32_p_d3_x33*pp_prod_m_prod_2_p_prod)*total_16 + prod_p_prod_63_m_prod_6*total_16 - &
+        prod_m_prod_p_prod_4*total_17
+    prod_84 = total_12*prod_m_prod_p_prod_4*total_16
+    pp_prod_p_prod_p_prod = pp*(inv_total_pow4*d1_x11_p_d2_x12_p_d3_x13*x22_x33_m_x23_x32*total_14 + &
+        inv_total_pow4*d1_x21_p_d2_x22_p_d3_x23*x13_x32_m_x12_x33*total_14 + inv_total_pow4* &
+        d1_x31_p_d2_x32_p_d3_x33*x12_x23_m_x13_x22*total_14)
+    sq = d1_x11_p_d2_x12_p_d3_x13**2
+    sq_2 = d1_x21_p_d2_x22_p_d3_x23**2
+    sq_3 = d1_x31_p_d2_x32_p_d3_x33**2
+    density_total_2 = density*(-lambda*sq*2 - lambda*sq_2*2 - lambda*sq_3*2)
+    neg_prod_14 = -pp*inv_psi1*inv_norm_sq*inv_total_sq*x12_x23_m_x13_x22*total_15*prod_m_prod_5*2
+    prod_85 = pp*inv_psi1*inv_norm_sq*inv_total_sq*x12_x23_m_x13_x22*total_16*prod_m_prod_4*2
+    prod_86 = pp*inv_psi1*inv_norm_sq*inv_total_sq*x13_x32_m_x12_x33*total_15*prod_m_prod_6*2
+    neg_prod_15 = -pp*inv_psi1*inv_norm_sq*inv_total_sq*x13_x32_m_x12_x33*total_17*prod_m_prod_4*2
+    neg_prod_16 = -pp*inv_psi1*inv_norm_sq*inv_total_sq*x22_x33_m_x23_x32*total_16*prod_m_prod_6*2
+    prod_87 = pp*inv_psi1*inv_norm_sq*inv_total_sq*x22_x33_m_x23_x32*total_17*prod_m_prod_5*2
+    prod_88 = pp*inv_total_sq*d1_x11_p_d2_x12_p_d3_x13*x22_x33_m_x23_x32*total_14*2
+    prod_89 = pp*inv_total_sq*d1_x21_p_d2_x22_p_d3_x23*x13_x32_m_x12_x33*total_14*2
+    prod_90 = pp*inv_total_sq*d1_x31_p_d2_x32_p_d3_x33*x12_x23_m_x13_x22*total_14*2
+    prod_75_p_prod_80 = prod_75 + prod_80
+    prod_m_prod_p_prod_8 = x12_x23_m_x13_x22*prod_71_m_prod - x13_x32_m_x12_x33*prod_79_p_prod + &
+        x22_x33_m_x23_x32*prod_75_p_prod_80
+    neg_prod_17 = -psi1*inv_total_cube*total_2*total_15*prod_m_prod_p_prod_8*2
+    prod_79_m_prod = prod_79 - d1_x11_p_d2_x12_p_d3_x13*prod_p_prod_m_prod
+    prod_m_prod_p_prod_9 = -x12_x23_m_x13_x22*prod_73_p_prod + x13_x32_m_x12_x33*prod_74_p_prod_80 + &
+        x22_x33_m_x23_x32*prod_79_m_prod
+    neg_prod_18 = -psi1*inv_total_cube*total_2*total_16*prod_m_prod_p_prod_9*2
+    prod_71_p_prod = prod_71 + d1_x11_p_d2_x12_p_d3_x13*prod_m_prod_p_prod_7
+    prod_p_prod_m_prod_2 = x12_x23_m_x13_x22*prod_74_p_prod_75 + x13_x32_m_x12_x33*prod_73_m_prod - &
+        x22_x33_m_x23_x32*prod_71_p_prod
+    neg_prod_19 = -psi1*inv_total_cube*total_2*total_17*prod_p_prod_m_prod_2*2
+    prod_m_prod_p_prod_10 = x13_x21_m_x11_x23*prod_71_m_prod - x11_x33_m_x13_x31*prod_79_p_prod + &
+        x23_x31_m_x21_x33*prod_75_p_prod_80
+    neg_prod_20 = -psi1*inv_total_cube*total_4*total_15*prod_m_prod_p_prod_10*2
+    prod_m_prod_p_prod_11 = -x13_x21_m_x11_x23*prod_73_p_prod + x11_x33_m_x13_x31* &
+        prod_74_p_prod_80 + x23_x31_m_x21_x33*prod_79_m_prod
+    neg_prod_21 = -psi1*inv_total_cube*total_4*total_16*prod_m_prod_p_prod_11*2
+    prod_p_prod_m_prod_3 = x13_x21_m_x11_x23*prod_74_p_prod_75 + x11_x33_m_x13_x31*prod_73_m_prod - &
+        x23_x31_m_x21_x33*prod_71_p_prod
+    neg_prod_22 = -psi1*inv_total_cube*total_4*total_17*prod_p_prod_m_prod_3*2
+    prod_m_prod_p_prod_12 = x11_x22_m_x12_x21*prod_71_m_prod - x12_x31_m_x11_x32*prod_79_p_prod + &
+        x21_x32_m_x22_x31*prod_75_p_prod_80
+    neg_prod_23 = -psi1*inv_total_cube*total_6*total_15*prod_m_prod_p_prod_12*2
+    prod_m_prod_p_prod_13 = -x11_x22_m_x12_x21*prod_73_p_prod + x12_x31_m_x11_x32* &
+        prod_74_p_prod_80 + x21_x32_m_x22_x31*prod_79_m_prod
+    neg_prod_24 = -psi1*inv_total_cube*total_6*total_16*prod_m_prod_p_prod_13*2
+    prod_p_prod_m_prod_4 = x11_x22_m_x12_x21*prod_74_p_prod_75 + x12_x31_m_x11_x32*prod_73_m_prod - &
+        x21_x32_m_x22_x31*prod_71_p_prod
+    neg_prod_25 = -psi1*inv_total_cube*total_6*total_17*prod_p_prod_m_prod_4*2
+    prod_91 = psi1*inv_total_sq*(l22_x13 - l23*x12 + y122_iota_m_l3 + y123_l2_p_one)* &
+        prod_m_prod_p_prod_10
+    prod_92 = psi1*inv_total_sq*total_18*x13_x21_m_x11_x23*prod_71_m_prod
+    neg_prod_26 = -psi1*inv_total_sq*total_18*x11_x33_m_x13_x31*prod_79_p_prod
+    prod_93 = psi1*inv_total_sq*total_18*x23_x31_m_x21_x33*prod_75_p_prod_80
+    prod_94 = psi1*inv_total_sq*(l22_x23 - l23*x22 + y222_iota_m_l3 + y223_l2_p_one)* &
+        prod_m_prod_p_prod_11
+    neg_prod_27 = -psi1*inv_total_sq*total_19*x13_x21_m_x11_x23*prod_73_p_prod
+    prod_95 = psi1*inv_total_sq*total_19*x11_x33_m_x13_x31*prod_74_p_prod_80
+    prod_96 = psi1*inv_total_sq*total_19*x23_x31_m_x21_x33*prod_79_m_prod
+    prod_97 = psi1*inv_total_sq*(l22_x33 - l23*x32 + y322_iota_m_l3 + y323_l2_p_one)* &
+        prod_p_prod_m_prod_3
+    prod_98 = psi1*inv_total_sq*total_20*x13_x21_m_x11_x23*prod_74_p_prod_75
+    prod_99 = psi1*inv_total_sq*total_20*x11_x33_m_x13_x31*prod_73_m_prod
+    neg_prod_28 = -psi1*inv_total_sq*total_20*x23_x31_m_x21_x33*prod_71_p_prod
+    prod_100 = psi1*inv_total_sq*(l23_x13 - l33*x12 + y123_iota_m_l3 + y133_l2_p_one)* &
+        prod_m_prod_p_prod_12
+    prod_101 = psi1*inv_total_sq*total_21*x11_x22_m_x12_x21*prod_71_m_prod
+    neg_prod_29 = -psi1*inv_total_sq*total_21*x12_x31_m_x11_x32*prod_79_p_prod
+    prod_102 = psi1*inv_total_sq*total_21*x21_x32_m_x22_x31*prod_75_p_prod_80
+    prod_103 = psi1*inv_total_sq*(l23_x23 - l33*x22 + y223_iota_m_l3 + y233_l2_p_one)* &
+        prod_m_prod_p_prod_13
+    neg_prod_30 = -psi1*inv_total_sq*total_22*x11_x22_m_x12_x21*prod_73_p_prod
+    prod_104 = psi1*inv_total_sq*total_22*x12_x31_m_x11_x32*prod_74_p_prod_80
+    prod_105 = psi1*inv_total_sq*total_22*x21_x32_m_x22_x31*prod_79_m_prod
+    prod_106 = psi1*inv_total_sq*(l23_x33 - l33*x32 + y323_iota_m_l3 + y333_l2_p_one)* &
+        prod_p_prod_m_prod_4
+    prod_107 = psi1*inv_total_sq*total_23*x11_x22_m_x12_x21*prod_74_p_prod_75
+    prod_108 = psi1*inv_total_sq*total_23*x12_x31_m_x11_x32*prod_73_m_prod
+    neg_prod_31 = -psi1*inv_total_sq*total_23*x21_x32_m_x22_x31*prod_71_p_prod
+    prod_109 = inv_mu*inv_norm_sq*inv_total_pow4*total_38*total_16*total_73
+    prod_110 = inv_mu*inv_norm_sq*inv_total_pow4*total_39*total_17*total_73
+    prod_111 = inv_mu*inv_norm_sq*inv_total_pow4*total_40*total_15*total_73
+    prod_112 = inv_mu*inv_norm_sq*inv_total_pow4*total_15*prod_m_prod_4*total_41
+    prod_113 = inv_mu*inv_norm_sq*inv_total_pow4*total_16*prod_m_prod_5*total_41
+    prod_114 = inv_mu*inv_norm_sq*inv_total_pow4*total_17*prod_m_prod_6*total_41
+    inv_norm_sq_sq = inv_norm_sq**2
+    total_75 = -d1_x11_p_d2_x12_p_d3_x13*prod_m_prod_p_prod*total_37 + d1_x11_p_d2_x12_p_d3_x13* &
+        prod_m_prod_p_prod_2*total_34 + d1_x21_p_d2_x22_p_d3_x23*prod_m_prod_p_prod_3*total_37 - &
+        d1_x21_p_d2_x22_p_d3_x23*prod_m_prod_p_prod_2*total_31 + d1_x31_p_d2_x32_p_d3_x33* &
+        prod_m_prod_p_prod*total_31 - d1_x31_p_d2_x32_p_d3_x33*prod_m_prod_p_prod_3*total_34
+    neg_prod_32 = -inv_psi1*inv_norm_sq_sq*inv_total_sq*total_15_sq*total_75*2
+    neg_prod_33 = -inv_psi1*inv_norm_sq_sq*inv_total_sq*total_16_sq*total_75*2
+    neg_prod_34 = -inv_psi1*inv_norm_sq_sq*inv_total_sq*total_17_sq*total_75*2
+    neg_prod_35 = -inv_psi1*inv_norm_sq*inv_total_sq*d1_x11_p_d2_x12_p_d3_x13*prod_m_prod
+    neg_prod_36 = -inv_psi1*inv_norm_sq*inv_total_sq*d1_x21_p_d2_x22_p_d3_x23*prod_m_prod_2
+    neg_prod_37 = -inv_psi1*inv_norm_sq*inv_total_sq*d1_x31_p_d2_x32_p_d3_x33*prod_m_prod_3
+    prod_115 = prod_p_prod_63_m_prod_6*x12_x23_m_x13_x22*total_17
+    prod_116 = prod_p_prod_63_m_prod_6*total_15*x22_x33_m_x23_x32
+    gx11_total_4 = gx11_total_3*x13_x32_m_x12_x33 + prod_115 + prod_116
+    prod_117 = prod_p_prod_63_m_prod_6*x13_x21_m_x11_x23*total_17
+    prod_118 = prod_p_prod_63_m_prod_6*total_15*x23_x31_m_x21_x33
+    gx11_total_5 = gx11_total_3*x11_x33_m_x13_x31 + prod_117 + prod_118
+    prod_119 = prod_p_prod_63_m_prod_6*x11_x22_m_x12_x21*total_17
+    prod_120 = prod_p_prod_63_m_prod_6*total_15*x21_x32_m_x22_x31
+    gx11_total_6 = gx11_total_3*x12_x31_m_x11_x32 + prod_119 + prod_120
+    prod_121 = prod_m_prod_p_prod_4*x13_x32_m_x12_x33*total_16
+    prod_122 = prod_m_prod_p_prod_4*total_15*x22_x33_m_x23_x32
+    gx11_total_7 = gx11_total_2*x12_x23_m_x13_x22 + prod_121 + prod_122
+    prod_123 = prod_m_prod_p_prod_4*x11_x33_m_x13_x31*total_16
+    prod_124 = prod_m_prod_p_prod_4*total_15*x23_x31_m_x21_x33
+    gx11_total_8 = gx11_total_2*x13_x21_m_x11_x23 + prod_123 + prod_124
+    prod_125 = prod_m_prod_p_prod_4*x12_x31_m_x11_x32*total_16
+    prod_126 = prod_m_prod_p_prod_4*total_15*x21_x32_m_x22_x31
+    gx11_total_9 = gx11_total_2*x11_x22_m_x12_x21 + prod_125 + prod_126
+    prod_127 = inv_total_sq*d1_x11_p_d2_x12_p_d3_x13*total_28*prod_m_prod_p_prod_6
+    neg_prod_38 = -inv_total_sq*d1_x11_p_d2_x12_p_d3_x13*total_29*prod_m_prod_p_prod_6
+    neg_prod_39 = -inv_total_sq*d1_x11_p_d2_x12_p_d3_x13*total_32*prod_p_prod_m_prod
+    neg_prod_40 = -inv_total_sq*d1_x11_p_d2_x12_p_d3_x13*prod_p_prod_p_prod_9*prod_m_prod_p_prod_7
+    neg_prod_41 = -inv_total_sq*d1_x21_p_d2_x22_p_d3_x23*prod_p_prod_p_prod_3*prod_m_prod_p_prod_6
+    prod_128 = inv_total_sq*d1_x21_p_d2_x22_p_d3_x23*total_28*prod_p_prod_m_prod
+    neg_prod_42 = -inv_total_sq*d1_x21_p_d2_x22_p_d3_x23*total_33*prod_p_prod_m_prod
+    neg_prod_43 = -inv_total_sq*d1_x21_p_d2_x22_p_d3_x23*total_35*prod_m_prod_p_prod_7
+    neg_prod_44 = -inv_total_sq*d1_x31_p_d2_x32_p_d3_x33*total_30*prod_m_prod_p_prod_6
+    prod_129 = inv_total_sq*d1_x31_p_d2_x32_p_d3_x33*total_28*prod_m_prod_p_prod_7
+    neg_prod_45 = -inv_total_sq*d1_x31_p_d2_x32_p_d3_x33*prod_p_prod_p_prod_6*prod_p_prod_m_prod
+    neg_prod_46 = -inv_total_sq*d1_x31_p_d2_x32_p_d3_x33*total_36*prod_m_prod_p_prod_7
+    prod_130 = inv_total_sq*total_3*prod_m_prod_p_prod_5*x12_x23_m_x13_x22*total_17
+    prod_131 = inv_total_sq*total_3*prod_m_prod_p_prod_5*x13_x32_m_x12_x33*total_16
+    d1_y111_p_e11_x11 = d1_y111 + e11_x11
+    prod_132 = inv_total_sq*total_5*prod_m_prod_p_prod_5*x13_x21_m_x11_x23*total_17
+    prod_133 = inv_total_sq*total_5*prod_m_prod_p_prod_5*x11_x33_m_x13_x31*total_16
+    d1_y112_p_e12_x11 = d1_y112 + e12_x11
+    prod_134 = inv_total_sq*total_7*prod_m_prod_p_prod_5*x11_x22_m_x12_x21*total_17
+    prod_135 = inv_total_sq*total_7*prod_m_prod_p_prod_5*x12_x31_m_x11_x32*total_16
+    d1_y113_p_e13_x11 = d1_y113 + e13_x11
+    prod_136 = inv_total_sq*total_8*prod_p_prod_63_m_prod_6*x12_x23_m_x13_x22*total_17
+    prod_137 = inv_total_sq*total_8*prod_p_prod_63_m_prod_6*total_15*x22_x33_m_x23_x32
+    d1_y211_p_e11_x21 = d1_y211 + e11_x21
+    prod_138 = inv_total_sq*total_9*prod_p_prod_63_m_prod_6*x13_x21_m_x11_x23*total_17
+    prod_139 = inv_total_sq*total_9*prod_p_prod_63_m_prod_6*total_15*x23_x31_m_x21_x33
+    d1_y212_p_e12_x21 = d1_y212 + e12_x21
+    prod_140 = inv_total_sq*total_10*prod_p_prod_63_m_prod_6*x11_x22_m_x12_x21*total_17
+    prod_141 = inv_total_sq*total_10*prod_p_prod_63_m_prod_6*total_15*x21_x32_m_x22_x31
+    d1_y213_p_e13_x21 = d1_y213 + e13_x21
+    prod_142 = inv_total_sq*total_11*prod_m_prod_p_prod_4*x13_x32_m_x12_x33*total_16
+    prod_143 = inv_total_sq*total_11*prod_m_prod_p_prod_4*total_15*x22_x33_m_x23_x32
+    d1_y311_p_e11_x31 = d1_y311 + e11_x31
+    prod_144 = inv_total_sq*total_12*prod_m_prod_p_prod_4*x11_x33_m_x13_x31*total_16
+    prod_145 = inv_total_sq*total_12*prod_m_prod_p_prod_4*total_15*x23_x31_m_x21_x33
+    d1_y312_p_e12_x31 = d1_y312 + e12_x31
+    prod_146 = inv_total_sq*total_13*prod_m_prod_p_prod_4*x12_x31_m_x11_x32*total_16
+    prod_147 = inv_total_sq*total_13*prod_m_prod_p_prod_4*total_15*x21_x32_m_x22_x31
+    d1_y313_p_e13_x31 = d1_y313 + e13_x31
+    d2_y112_p_e21_x12 = d2_y112 + e21_x12
+    d2_y122_p_e22_x12 = d2_y122 + e22_x12
+    d2_y123_p_e23_x12 = d2_y123 + e23_x12
+    d2_y212_p_e21_x22 = d2_y212 + e21_x22
+    d2_y222_p_e22_x22 = d2_y222 + e22_x22
+    d2_y223_p_e23_x22 = d2_y223 + e23_x22
+    d2_y312_p_e21_x32 = d2_y312 + e21_x32
+    d2_y322_p_e22_x32 = d2_y322 + e22_x32
+    d2_y323_p_e23_x32 = d2_y323 + e23_x32
+    d3_y113_p_e31_x13 = d3_y113 + e31_x13
+    d3_y123_p_e32_x13 = d3_y123 + e32_x13
+    d3_y133_p_e33_x13 = d3_y133 + e33_x13
+    d3_y213_p_e31_x23 = d3_y213 + e31_x23
+    d3_y223_p_e32_x23 = d3_y223 + e32_x23
+    d3_y233_p_e33_x23 = d3_y233 + e33_x23
+    d3_y313_p_e31_x33 = d3_y313 + e31_x33
+    d3_y323_p_e32_x33 = d3_y323 + e32_x33
+    d3_y333_p_e33_x33 = d3_y333 + e33_x33
+    prod_148 = inv_total_sq*prod_m_prod_p_prod_5*total_15*prod_p_prod_2_p_prod_3
+    neg_prod_47 = -inv_total_sq*prod_m_prod_p_prod_5*total_15*total_14
+    prod_149 = inv_total_sq*prod_m_prod_p_prod_5*total_16*prod_p_prod_p_prod
+    prod_150 = inv_total_sq*prod_m_prod_p_prod_5*total_17*prod_p_prod_p_prod_2
+    prod_151 = inv_total_sq*prod_p_prod_63_m_prod_6*total_15*prod_p_prod_p_prod_4
+    neg_prod_48 = -inv_total_sq*prod_p_prod_63_m_prod_6*total_16*total_14
+    prod_152 = inv_total_sq*prod_p_prod_63_m_prod_6*total_16*prod_4_p_prod_5_p_prod_6
+    prod_153 = inv_total_sq*prod_p_prod_63_m_prod_6*total_17*prod_p_prod_p_prod_5
+    prod_154 = inv_total_sq*prod_m_prod_p_prod_4*total_15*prod_p_prod_p_prod_7
+    prod_155 = inv_total_sq*prod_m_prod_p_prod_4*total_16*prod_p_prod_p_prod_8
+    neg_prod_49 = -inv_total_sq*prod_m_prod_p_prod_4*total_17*total_14
+    prod_156 = inv_total_sq*prod_m_prod_p_prod_4*total_17*prod_7_p_prod_8_p_prod_9
+    prod_157 = inv_total_sq*total_25*x12_x23_m_x13_x22*prod_71_m_prod
+    neg_prod_50 = -inv_total_sq*total_25*x13_x32_m_x12_x33*prod_79_p_prod
+    prod_158 = inv_total_sq*total_25*x22_x33_m_x23_x32*prod_75_p_prod_80
+    neg_prod_51 = -inv_total_sq*total_26*x12_x23_m_x13_x22*prod_73_p_prod
+    prod_159 = inv_total_sq*total_26*x13_x32_m_x12_x33*prod_74_p_prod_80
+    prod_160 = inv_total_sq*total_26*x22_x33_m_x23_x32*prod_79_m_prod
+    prod_161 = inv_total_sq*total_27*x12_x23_m_x13_x22*prod_74_p_prod_75
+    prod_162 = inv_total_sq*total_27*x13_x32_m_x12_x33*prod_73_m_prod
+    neg_prod_52 = -inv_total_sq*total_27*x22_x33_m_x23_x32*prod_71_p_prod
+    prod_163 = inv_total_sq*(psi1_total + x12_total_24 + prod_20)*prod_m_prod_p_prod_8
+    prod_164 = inv_total_sq*(psi1_total_2 + x22_total_24 + prod_22)*prod_m_prod_p_prod_9
+    prod_165 = inv_total_sq*(psi1_total_3 + x32_total_24 + prod_24)*prod_p_prod_m_prod_2
+    prod_166 = psi1*total_18*prod_71_m_prod
+    neg_prod_53 = -psi1*total_19*prod_73_p_prod
+    prod_167 = psi1*total_20*prod_74_p_prod_75
+    prod_168 = total_5*prod_m_prod_p_prod_5*total_17
+    prod_169 = total_9*prod_p_prod_63_m_prod_6*total_17
+    neg_prod_54 = -psi1*total_21*prod_79_p_prod
+    prod_170 = psi1*total_22*prod_74_p_prod_80
+    prod_171 = psi1*total_23*prod_73_m_prod
+    prod_172 = total_7*prod_m_prod_p_prod_5*total_16
+    prod_173 = total_13*prod_m_prod_p_prod_4*total_16
+    prod_174 = psi1*total_15*prod_m_prod_p_prod_12
+    prod_175 = psi1*total_16*prod_m_prod_p_prod_13
+    prod_176 = psi1*total_17*prod_p_prod_m_prod_4
+    gx11_total_10 = prod_174 + prod_175 + prod_176 + d1_x11_p_d2_x12_p_d3_x13* &
+        prod_p_prod_68_p_prod_69 + d1_x21_p_d2_x22_p_d3_x23*gx11_total_6 + d1_x31_p_d2_x32_p_d3_x33* &
+        gx11_total_9
+    prod_177 = psi1*total_15*prod_m_prod_p_prod_10
+    prod_178 = psi1*total_16*prod_m_prod_p_prod_11
+    prod_179 = psi1*total_17*prod_p_prod_m_prod_3
+    gx11_total_11 = prod_177 + prod_178 + prod_179 + d1_x11_p_d2_x12_p_d3_x13* &
+        prod_p_prod_66_p_prod_67 + d1_x21_p_d2_x22_p_d3_x23*gx11_total_5 + d1_x31_p_d2_x32_p_d3_x33* &
+        gx11_total_8
+    prod_180 = psi1*total_15*prod_m_prod_p_prod_8
+    prod_181 = psi1*total_16*prod_m_prod_p_prod_9
+    prod_182 = psi1*total_17*prod_p_prod_m_prod_2
+    gx11_total_12 = prod_180 + prod_181 + prod_182 + d1_x11_p_d2_x12_p_d3_x13* &
+        prod_p_prod_64_p_prod_65 + d1_x21_p_d2_x22_p_d3_x23*gx11_total_4 + d1_x31_p_d2_x32_p_d3_x33* &
+        gx11_total_7
+    total_76 = two_gam_p_total_14 + prod_39 + prod_40 + prod_41 - prod_m_prod_p_prod_5*total_15 - &
+        prod_m_prod_p_prod_4*total_17
+    total_77 = total_76*x13_x32_m_x12_x33 + prod_115 + prod_116
+    total_78 = total_76*x11_x33_m_x13_x31 + prod_117 + prod_118
+    total_79 = total_76*x12_x31_m_x11_x32 + prod_119 + prod_120
+    total_80 = -density*lambda*d1_x21_p_d2_x22_p_d3_x23*2 + pp*inv_total_sq*x13_x32_m_x12_x33* &
+        total_14 - inv_psi1*inv_norm_sq*inv_total_sq*prod_m_prod_2 - inv_total_cube*total_2*total_77 - &
+        inv_total_cube*total_4*total_78 - inv_total_cube*total_6*total_79 - inv_total_sq* &
+        prod_p_prod_p_prod_3*prod_m_prod_p_prod_6 + inv_total_sq*total_28*prod_p_prod_m_prod - inv_total_sq* &
+        total_33*prod_p_prod_m_prod - inv_total_sq*total_35*prod_m_prod_p_prod_7
+    neg_prod_55 = -prod_p_prod_63_m_prod_6*total_16
+    total_81 = two_gam_p_total_14 + prod_39 + prod_40 + prod_41 - prod_m_prod_p_prod_5*total_15 - &
+        prod_p_prod_63_m_prod_6*total_16
+    total_82 = prod_166 - psi1*total_19*prod_73_p_prod + prod_167 + prod_168 + prod_169 + total_12* &
+        total_81
+    total_83 = two_gam_p_total_14 + prod_39 + prod_40 + prod_41 - prod_p_prod_63_m_prod_6*total_16 - &
+        prod_m_prod_p_prod_4*total_17
+    total_84 = psi1*total_21*prod_75_p_prod_80 + psi1*total_22*prod_79_m_prod - psi1*total_23* &
+        prod_71_p_prod + total_7*total_83 + total_10*prod_p_prod_63_m_prod_6*total_15 + total_13* &
+        prod_m_prod_p_prod_4*total_15
+    prod_p_prod_64_p_prod_65_2 = total_83*x22_x33_m_x23_x32 + prod_64 + prod_65
+    prod_p_prod_66_p_prod_67_2 = total_83*x23_x31_m_x21_x33 + prod_66 + prod_67
+    prod_p_prod_68_p_prod_69_2 = total_83*x21_x32_m_x22_x31 + prod_68 + prod_69
+    total_85 = total_81*x12_x23_m_x13_x22 + prod_121 + prod_122
+    total_86 = total_81*x13_x21_m_x11_x23 + prod_123 + prod_124
+    total_87 = total_81*x11_x22_m_x12_x21 + prod_125 + prod_126
+    total_88 = density_total_2 - pp*inv_psi1*inv_norm_sq*inv_total_sq*x12_x23_m_x13_x22*total_15* &
+        prod_m_prod_5*2 + prod_85 + prod_86 - pp*inv_psi1*inv_norm_sq*inv_total_sq*x13_x32_m_x12_x33* &
+        total_17*prod_m_prod_4*2 - pp*inv_psi1*inv_norm_sq*inv_total_sq*x22_x33_m_x23_x32*total_16* &
+        prod_m_prod_6*2 + prod_87 + prod_88 + prod_89 + prod_90 - psi1*inv_total_cube*total_2*total_15* &
+        prod_m_prod_p_prod_8*2 - psi1*inv_total_cube*total_2*total_16*prod_m_prod_p_prod_9*2 - psi1* &
+        inv_total_cube*total_2*total_17*prod_p_prod_m_prod_2*2 - psi1*inv_total_cube*total_4*total_15* &
+        prod_m_prod_p_prod_10*2 - psi1*inv_total_cube*total_4*total_16*prod_m_prod_p_prod_11*2 - psi1* &
+        inv_total_cube*total_4*total_17*prod_p_prod_m_prod_3*2 - psi1*inv_total_cube*total_6*total_15* &
+        prod_m_prod_p_prod_12*2 - psi1*inv_total_cube*total_6*total_16*prod_m_prod_p_prod_13*2 - psi1* &
+        inv_total_cube*total_6*total_17*prod_p_prod_m_prod_4*2 + prod_91 + prod_92 - psi1*inv_total_sq* &
+        total_18*x11_x33_m_x13_x31*prod_79_p_prod + prod_93 + prod_94 - psi1*inv_total_sq*total_19* &
+        x13_x21_m_x11_x23*prod_73_p_prod + prod_95 + prod_96 + prod_97 + prod_98 + prod_99 - psi1* &
+        inv_total_sq*total_20*x23_x31_m_x21_x33*prod_71_p_prod + prod_100 + prod_101 - psi1*inv_total_sq* &
+        total_21*x12_x31_m_x11_x32*prod_79_p_prod + prod_102 + prod_103 - psi1*inv_total_sq*total_22* &
+        x11_x22_m_x12_x21*prod_73_p_prod + prod_104 + prod_105 + prod_106 + prod_107 + prod_108 - psi1* &
+        inv_total_sq*total_23*x21_x32_m_x22_x31*prod_71_p_prod + prod_109 + prod_110 + prod_111 + prod_112 + &
+        prod_113 + prod_114 - inv_psi1*inv_norm_sq_sq*inv_total_sq*total_15_sq*total_75*2 - inv_psi1* &
+        inv_norm_sq_sq*inv_total_sq*total_16_sq*total_75*2 - inv_psi1*inv_norm_sq_sq*inv_total_sq* &
+        total_17_sq*total_75*2 - inv_psi1*inv_norm_sq*inv_total_sq*d1_x11_p_d2_x12_p_d3_x13*prod_m_prod - &
+        inv_psi1*inv_norm_sq*inv_total_sq*d1_x21_p_d2_x22_p_d3_x23*prod_m_prod_2 - inv_psi1*inv_norm_sq* &
+        inv_total_sq*d1_x31_p_d2_x32_p_d3_x33*prod_m_prod_3 - inv_total_cube*d1_x11_p_d2_x12_p_d3_x13* &
+        total_2*prod_p_prod_64_p_prod_65_2*2 - inv_total_cube*d1_x11_p_d2_x12_p_d3_x13*total_4* &
+        prod_p_prod_66_p_prod_67_2*2 - inv_total_cube*d1_x11_p_d2_x12_p_d3_x13*total_6* &
+        prod_p_prod_68_p_prod_69_2*2 - inv_total_cube*d1_x21_p_d2_x22_p_d3_x23*total_2*total_77*2 - &
+        inv_total_cube*d1_x21_p_d2_x22_p_d3_x23*total_4*total_78*2 - inv_total_cube* &
+        d1_x21_p_d2_x22_p_d3_x23*total_6*total_79*2 - inv_total_cube*d1_x31_p_d2_x32_p_d3_x33*total_2* &
+        total_85*2 - inv_total_cube*d1_x31_p_d2_x32_p_d3_x33*total_4*total_86*2 - inv_total_cube* &
+        d1_x31_p_d2_x32_p_d3_x33*total_6*total_87*2 + prod_127 - inv_total_sq*d1_x11_p_d2_x12_p_d3_x13* &
+        total_29*prod_m_prod_p_prod_6 - inv_total_sq*d1_x11_p_d2_x12_p_d3_x13*total_32*prod_p_prod_m_prod - &
+        inv_total_sq*d1_x11_p_d2_x12_p_d3_x13*prod_p_prod_p_prod_9*prod_m_prod_p_prod_7 - inv_total_sq* &
+        d1_x21_p_d2_x22_p_d3_x23*prod_p_prod_p_prod_3*prod_m_prod_p_prod_6 + prod_128 - inv_total_sq* &
+        d1_x21_p_d2_x22_p_d3_x23*total_33*prod_p_prod_m_prod - inv_total_sq*d1_x21_p_d2_x22_p_d3_x23* &
+        total_35*prod_m_prod_p_prod_7 - inv_total_sq*d1_x31_p_d2_x32_p_d3_x33*total_30* &
+        prod_m_prod_p_prod_6 + prod_129 - inv_total_sq*d1_x31_p_d2_x32_p_d3_x33*prod_p_prod_p_prod_6* &
+        prod_p_prod_m_prod - inv_total_sq*d1_x31_p_d2_x32_p_d3_x33*total_36*prod_m_prod_p_prod_7 + &
+        inv_total_sq*total_3*total_83*x22_x33_m_x23_x32 + prod_130 + prod_131 + inv_total_sq* &
+        d1_y111_p_e11_x11*prod_p_prod_64_p_prod_65_2 + inv_total_sq*total_5*total_83*x23_x31_m_x21_x33 + &
+        prod_132 + prod_133 + inv_total_sq*d1_y112_p_e12_x11*prod_p_prod_66_p_prod_67_2 + inv_total_sq* &
+        total_7*total_83*x21_x32_m_x22_x31 + prod_134 + prod_135 + inv_total_sq*d1_y113_p_e13_x11* &
+        prod_p_prod_68_p_prod_69_2 + inv_total_sq*total_8*total_76*x13_x32_m_x12_x33 + prod_136 + prod_137 + &
+        inv_total_sq*d1_y211_p_e11_x21*total_77 + inv_total_sq*total_9*total_76*x11_x33_m_x13_x31 + &
+        prod_138 + prod_139 + inv_total_sq*d1_y212_p_e12_x21*total_78 + inv_total_sq*total_10*total_76* &
+        x12_x31_m_x11_x32 + prod_140 + prod_141 + inv_total_sq*d1_y213_p_e13_x21*total_79 + inv_total_sq* &
+        total_11*total_81*x12_x23_m_x13_x22 + prod_142 + prod_143 + inv_total_sq*d1_y311_p_e11_x31* &
+        total_85 + inv_total_sq*total_12*total_81*x13_x21_m_x11_x23 + prod_144 + prod_145 + inv_total_sq* &
+        d1_y312_p_e12_x31*total_86 + inv_total_sq*total_13*total_81*x11_x22_m_x12_x21 + prod_146 + &
+        prod_147 + inv_total_sq*d1_y313_p_e13_x31*total_87 + inv_total_sq*d2_y112_p_e21_x12* &
+        prod_p_prod_64_p_prod_65_2 + inv_total_sq*d2_y122_p_e22_x12*prod_p_prod_66_p_prod_67_2 + &
+        inv_total_sq*d2_y123_p_e23_x12*prod_p_prod_68_p_prod_69_2 + inv_total_sq*d2_y212_p_e21_x22* &
+        total_77 + inv_total_sq*d2_y222_p_e22_x22*total_78 + inv_total_sq*d2_y223_p_e23_x22*total_79 + &
+        inv_total_sq*d2_y312_p_e21_x32*total_85 + inv_total_sq*d2_y322_p_e22_x32*total_86 + inv_total_sq* &
+        d2_y323_p_e23_x32*total_87 + inv_total_sq*d3_y113_p_e31_x13*prod_p_prod_64_p_prod_65_2 + &
+        inv_total_sq*d3_y123_p_e32_x13*prod_p_prod_66_p_prod_67_2 + inv_total_sq*d3_y133_p_e33_x13* &
+        prod_p_prod_68_p_prod_69_2 + inv_total_sq*d3_y213_p_e31_x23*total_77 + inv_total_sq* &
+        d3_y223_p_e32_x23*total_78 + inv_total_sq*d3_y233_p_e33_x23*total_79 + inv_total_sq* &
+        d3_y313_p_e31_x33*total_85 + inv_total_sq*d3_y323_p_e32_x33*total_86 + inv_total_sq* &
+        d3_y333_p_e33_x33*total_87 + prod_148 - inv_total_sq*prod_m_prod_p_prod_5*total_15*total_14 + &
+        prod_149 + prod_150 + prod_151 - inv_total_sq*prod_p_prod_63_m_prod_6*total_16*total_14 + prod_152 + &
+        prod_153 + prod_154 + prod_155 - inv_total_sq*prod_m_prod_p_prod_4*total_17*total_14 + prod_156 + &
+        prod_157 - inv_total_sq*total_25*x13_x32_m_x12_x33*prod_79_p_prod + prod_158 - inv_total_sq* &
+        total_26*x12_x23_m_x13_x22*prod_73_p_prod + prod_159 + prod_160 + prod_161 + prod_162 - &
+        inv_total_sq*total_27*x22_x33_m_x23_x32*prod_71_p_prod + prod_163 + prod_164 + prod_165
+    total_89 = prod_72 - psi1*total_22*prod_73_p_prod + prod_76 + prod_77 + prod_78 + total_13* &
+        total_81
+    total_90 = psi1*total_18*prod_75_p_prod_80 + psi1*total_19*prod_79_m_prod - psi1*total_20* &
+        prod_71_p_prod + total_5*total_83 + total_9*prod_p_prod_63_m_prod_6*total_15 + total_12* &
+        prod_m_prod_p_prod_4*total_15
+    total_91 = prod_174 + prod_175 + prod_176 + d1_x11_p_d2_x12_p_d3_x13* &
+        prod_p_prod_68_p_prod_69_2 + d1_x21_p_d2_x22_p_d3_x23*total_79 + d1_x31_p_d2_x32_p_d3_x33*total_87
+    total_92 = prod_177 + prod_178 + prod_179 + d1_x11_p_d2_x12_p_d3_x13* &
+        prod_p_prod_66_p_prod_67_2 + d1_x21_p_d2_x22_p_d3_x23*total_78 + d1_x31_p_d2_x32_p_d3_x33*total_86
+    total_93 = prod_180 + prod_181 + prod_182 + d1_x11_p_d2_x12_p_d3_x13* &
+        prod_p_prod_64_p_prod_65_2 + d1_x21_p_d2_x22_p_d3_x23*total_77 + d1_x31_p_d2_x32_p_d3_x33*total_85
+    total_94 = -density*lambda*d1_x31_p_d2_x32_p_d3_x33*2 + pp*inv_total_sq*x12_x23_m_x13_x22* &
+        total_14 - inv_psi1*inv_norm_sq*inv_total_sq*prod_m_prod_3 - inv_total_cube*total_2*total_85 - &
+        inv_total_cube*total_4*total_86 - inv_total_cube*total_6*total_87 - inv_total_sq*total_30* &
+        prod_m_prod_p_prod_6 + inv_total_sq*total_28*prod_m_prod_p_prod_7 - inv_total_sq* &
+        prod_p_prod_p_prod_6*prod_p_prod_m_prod - inv_total_sq*total_36*prod_m_prod_p_prod_7
+    total_95 = neg_prod_54 + prod_170 + prod_171 + prod_172 + total_10*total_76 + prod_173
+    total_96 = density_total + prod_10 + prod_11 + prod_12 + prod_13 + prod_29 + prod_33 + prod_37 - &
+        (inv_psi1*inv_norm_sq*inv_total_pow4*d1_x11_p_d2_x12_p_d3_x13*prod_m_prod + inv_psi1*inv_norm_sq* &
+        inv_total_pow4*d1_x21_p_d2_x22_p_d3_x23*prod_m_prod_2 + inv_psi1*inv_norm_sq*inv_total_pow4* &
+        d1_x31_p_d2_x32_p_d3_x33*prod_m_prod_3 + inv_total_sq*total_88)
+    total_97 = neg_prod_13 + prod_81 + prod_82 + prod_83 + total_9*total_76 + prod_84
+    total_98 = neg_prod_4 + prod_38 - inv_psi1*inv_norm_sq*inv_total_sq*prod_m_prod - &
+        inv_total_cube*total_2*prod_p_prod_64_p_prod_65_2 - inv_total_cube*total_4* &
+        prod_p_prod_66_p_prod_67_2 - inv_total_cube*total_6*prod_p_prod_68_p_prod_69_2 + prod_70 - &
+        inv_total_sq*total_29*prod_m_prod_p_prod_6 - inv_total_sq*total_32*prod_p_prod_m_prod - &
+        inv_total_sq*prod_p_prod_p_prod_9*prod_m_prod_p_prod_7
+    total_99 = pp*(-inv_psi1*inv_norm_sq*inv_total_cube*total_15*prod_m_prod_5 + inv_psi1* &
+        inv_norm_sq*inv_total_cube*total_16*prod_m_prod_4 + inv_total_cube*d1_x31_p_d2_x32_p_d3_x33* &
+        total_14) + x31*total_96 - y311*inv_total_pow4*total_93 - y312*inv_total_pow4*total_92 - y313* &
+        inv_total_pow4*total_91 + inv_total_cube*total_3*prod_m_prod_p_prod_5*total_17 + inv_total_cube* &
+        total_8*prod_p_prod_63_m_prod_6*total_17 + inv_total_cube*total_11*total_81 + inv_total_cube* &
+        total_25*prod_71_m_prod - inv_total_cube*total_26*prod_73_p_prod + inv_total_cube*total_27* &
+        prod_74_p_prod_75
+    total_100 = pp*(inv_psi1*inv_norm_sq*inv_total_cube*total_15*prod_m_prod_6 - inv_psi1* &
+        inv_norm_sq*inv_total_cube*total_17*prod_m_prod_4 + inv_total_cube*d1_x21_p_d2_x22_p_d3_x23* &
+        total_14) + x21*total_96 - y211*inv_total_pow4*total_93 - y212*inv_total_pow4*total_92 - y213* &
+        inv_total_pow4*total_91 + inv_total_cube*total_3*prod_m_prod_p_prod_5*total_16 + inv_total_cube* &
+        total_8*total_76 + inv_total_cube*total_11*prod_m_prod_p_prod_4*total_16 - inv_total_cube*total_25* &
+        prod_79_p_prod + inv_total_cube*total_26*prod_74_p_prod_80 + inv_total_cube*total_27*prod_73_m_prod
+    prod_m_prod_7 = -d1_x11_p_d2_x12_p_d3_x13*total_71 + d1_x31_p_d2_x32_p_d3_x33*total_72
+    prod_m_prod_8 = d1_x11_p_d2_x12_p_d3_x13*total_74 - d1_x21_p_d2_x22_p_d3_x23*total_72
+    pp_prod_m_prod_4 = pp*(-inv_psi1*inv_norm_sq*x12_x23_m_x13_x22*prod_m_prod_7 + inv_psi1* &
+        inv_norm_sq*x13_x32_m_x12_x33*prod_m_prod_8)
+    prod_m_prod_9 = d1_x21_p_d2_x22_p_d3_x23*total_71 - d1_x31_p_d2_x32_p_d3_x33*total_74
+    total_101 = total_15*prod_m_prod_9 + total_16*prod_m_prod_7 + total_17*prod_m_prod_8
+    prod_183 = inv_mu*inv_norm_sq*inv_total_sq*total_16*total_101
+    prod_m_prod_p_prod_14 = inv_mu*inv_total_sq*total_72*2 - inv_psi1*inv_norm_sq* &
+        d1_x21_p_d2_x22_p_d3_x23*pp_prod_m_prod_p_prod + inv_psi1*inv_norm_sq*d1_x31_p_d2_x32_p_d3_x33* &
+        pp_prod_m_prod_3_p_prod
+    prod_183_m_prod = prod_183 - d1_x31_p_d2_x32_p_d3_x33*prod_m_prod_p_prod_14
+    prod_184 = inv_mu*inv_norm_sq*inv_total_sq*total_17*total_101
+    prod_184_p_prod = prod_184 + d1_x21_p_d2_x22_p_d3_x23*prod_m_prod_p_prod_14
+    prod_p_prod_m_prod_5 = inv_mu*inv_total_sq*total_74*2 + inv_psi1*inv_norm_sq* &
+        d1_x11_p_d2_x12_p_d3_x13*pp_prod_m_prod_p_prod - inv_psi1*inv_norm_sq*d1_x31_p_d2_x32_p_d3_x33* &
+        pp_prod_m_prod_2_p_prod
+    prod_185 = d1_x21_p_d2_x22_p_d3_x23*prod_p_prod_m_prod_5
+    prod_m_prod_p_prod_15 = inv_mu*inv_total_sq*total_71*2 - inv_psi1*inv_norm_sq* &
+        d1_x11_p_d2_x12_p_d3_x13*pp_prod_m_prod_3_p_prod + inv_psi1*inv_norm_sq*d1_x21_p_d2_x22_p_d3_x23* &
+        pp_prod_m_prod_2_p_prod
+    prod_186 = d1_x31_p_d2_x32_p_d3_x33*prod_m_prod_p_prod_15
+    prod_185_p_prod_186 = prod_185 + prod_186
+    neg_prod_56 = -psi1*inv_total*total_42*(x12_x23_m_x13_x22*prod_183_m_prod - x13_x32_m_x12_x33* &
+        prod_184_p_prod + x22_x33_m_x23_x32*prod_185_p_prod_186)
+    neg_prod_57 = -psi1*inv_total*total_44*(x13_x21_m_x11_x23*prod_183_m_prod - x11_x33_m_x13_x31* &
+        prod_184_p_prod + x23_x31_m_x21_x33*prod_185_p_prod_186)
+    neg_prod_58 = -psi1*inv_total*total_46*(x11_x22_m_x12_x21*prod_183_m_prod - x12_x31_m_x11_x32* &
+        prod_184_p_prod + x21_x32_m_x22_x31*prod_185_p_prod_186)
+    prod_187 = inv_mu*inv_norm_sq*inv_total_sq*total_68*total_101
+    prod_188 = inv_mu*inv_norm_sq*inv_total_sq*prod_m_prod_9*total_69
+    neg_prod_59 = -d1_x31_p_d2_x32_p_d3_x33*pp_prod_m_prod_2_p_prod*total_74
+    total_102 = x11_total + x21_total + x31*(x12_y213 + x23_y112 - (x13*y212 + x22*y113)) + &
+        y111_x22_x33_m_x23_x32 + y211_x13_x32_m_x12_x33 + y311_x12_x23_m_x13_x22
+    total_103 = d1_y111 + d2_y112 + d3_y113 + e11_x11 + e21_x12 + e31_x13 - inv_total* &
+        d1_x11_p_d2_x12_p_d3_x13*total_102
+    prod_189 = total_103*x22_x33_m_x23_x32
+    total_104 = x11_total_2 + x21_total_2 + x31*(x12_y223 + x23_y122 - (x13*y222 + x22*y123)) + &
+        y112_x22_x33_m_x23_x32 + y212_x13_x32_m_x12_x33 + y312_x12_x23_m_x13_x22
+    total_105 = d1_y112 + d2_y122 + d3_y123 + e12_x11 + e22_x12 + e32_x13 - inv_total* &
+        d1_x11_p_d2_x12_p_d3_x13*total_104
+    prod_190 = total_105*x23_x31_m_x21_x33
+    total_106 = x11_total_3 + x21_total_3 + x31*(x12_y233 + x23_y123 - (x13*y223 + x22*y133)) + &
+        y113_x22_x33_m_x23_x32 + y213_x13_x32_m_x12_x33 + y313_x12_x23_m_x13_x22
+    total_107 = d1_y113 + d2_y123 + d3_y133 + e13_x11 + e23_x12 + e33_x13 - inv_total* &
+        d1_x11_p_d2_x12_p_d3_x13*total_106
+    prod_191 = total_107*x21_x32_m_x22_x31
+    total_108 = d1_y211 + d2_y212 + d3_y213 + e11_x21 + e21_x22 + e31_x23 - inv_total* &
+        d1_x21_p_d2_x22_p_d3_x23*total_102
+    prod_192 = total_108*x13_x32_m_x12_x33
+    total_109 = d1_y212 + d2_y222 + d3_y223 + e12_x21 + e22_x22 + e32_x23 - inv_total* &
+        d1_x21_p_d2_x22_p_d3_x23*total_104
+    prod_193 = total_109*x11_x33_m_x13_x31
+    total_110 = d1_y213 + d2_y223 + d3_y233 + e13_x21 + e23_x22 + e33_x23 - inv_total* &
+        d1_x21_p_d2_x22_p_d3_x23*total_106
+    prod_194 = total_110*x12_x31_m_x11_x32
+    total_111 = d1_y311 + d2_y312 + d3_y313 + e11_x31 + e21_x32 + e31_x33 - inv_total* &
+        d1_x31_p_d2_x32_p_d3_x33*total_102
+    prod_195 = total_111*x12_x23_m_x13_x22
+    total_112 = d1_y312 + d2_y322 + d3_y323 + e12_x31 + e22_x32 + e32_x33 - inv_total* &
+        d1_x31_p_d2_x32_p_d3_x33*total_104
+    prod_196 = total_112*x13_x21_m_x11_x23
+    total_113 = d1_y313 + d2_y323 + d3_y333 + e13_x31 + e23_x32 + e33_x33 - inv_total* &
+        d1_x31_p_d2_x32_p_d3_x33*total_106
+    prod_197 = total_113*x11_x22_m_x12_x21
+    total_114 = prod_189 + prod_190 + prod_191 + prod_192 + prod_193 + prod_194 + prod_195 + &
+        prod_196 + prod_197
+    neg_total_114 = -total_114
+    total_115 = l22_x13 + y122_iota_m_l3 + y123_l2_p_one - (l23_x12 + inv_total*total_104*total_15)
+    prod_198 = total_115*x23_x31_m_x21_x33
+    total_116 = l22_x23 + y222_iota_m_l3 + y223_l2_p_one - (l23_x22 + inv_total*total_104*total_16)
+    prod_199 = total_116*x11_x33_m_x13_x31
+    total_117 = l22_x33 + y322_iota_m_l3 + y323_l2_p_one - (l23_x32 + inv_total*total_104*total_17)
+    prod_200 = total_117*x13_x21_m_x11_x23
+    total_118 = l23_x13 + y123_iota_m_l3 + y133_l2_p_one - (l33_x12 + inv_total*total_106*total_15)
+    prod_201 = total_118*x21_x32_m_x22_x31
+    total_119 = l23_x23 + y223_iota_m_l3 + y233_l2_p_one - (l33_x22 + inv_total*total_106*total_16)
+    prod_202 = total_119*x12_x31_m_x11_x32
+    total_120 = l23_x33 + y323_iota_m_l3 + y333_l2_p_one - (l33_x32 + inv_total*total_106*total_17)
+    prod_203 = total_120*x11_x22_m_x12_x21
+    psi1_total_6 = psi1*(prod_198 + prod_199 + prod_200 + prod_201 + prod_202 + prod_203)
+    total_121 = psi1*(y112_iota_m_l3 + y113_l2_p_one - inv_total*total_102*total_15) + &
+        x12_total_24 + prod_20
+    prod_204 = total_121*x22_x33_m_x23_x32
+    total_122 = psi1*(y212_iota_m_l3 + y213_l2_p_one - inv_total*total_102*total_16) + &
+        x22_total_24 + prod_22
+    prod_205 = total_122*x13_x32_m_x12_x33
+    total_123 = psi1*(y312_iota_m_l3 + y313_l2_p_one - inv_total*total_102*total_17) + &
+        x32_total_24 + prod_24
+    prod_206 = total_123*x12_x23_m_x13_x22
+    psi1_prod_p_prod_p_prod_4 = psi1*(total_115*x11_x33_m_x13_x31 + total_118*x12_x31_m_x11_x32) + &
+        total_121*x13_x32_m_x12_x33
+    psi1_prod_p_prod_4 = psi1*(total_115*x13_x21_m_x11_x23 + total_118*x11_x22_m_x12_x21)
+    prod_207 = total_121*x12_x23_m_x13_x22
+    psi1_prod_p_prod_p_prod_5 = psi1*(total_117*x23_x31_m_x21_x33 + total_120*x21_x32_m_x22_x31) + &
+        total_123*x22_x33_m_x23_x32
+    psi1_prod_p_prod_5 = psi1*(total_116*x23_x31_m_x21_x33 + total_119*x21_x32_m_x22_x31)
+    prod_208 = total_122*x22_x33_m_x23_x32
+    psi1_prod_p_prod_6 = psi1*(total_117*x11_x33_m_x13_x31 + total_120*x12_x31_m_x11_x32)
+    prod_209 = total_123*x13_x32_m_x12_x33
+    psi1_prod_p_prod_p_prod_6 = psi1*(total_116*x13_x21_m_x11_x23 + total_119*x11_x22_m_x12_x21) + &
+        total_122*x12_x23_m_x13_x22
+    total_124 = (psi1_prod_p_prod_4 + prod_207 - psi1_prod_p_prod_p_prod_5)*total_16 + &
+        (psi1_prod_p_prod_5 + prod_208 - psi1_prod_p_prod_p_prod_4)*total_17 + (psi1_prod_p_prod_6 + &
+        prod_209 - psi1_prod_p_prod_p_prod_6)*total_15
+    pp_prod_m_prod_p_prod_2 = pp_prod_m_prod + psi1*inv_mu*inv_total_sq*total_17*total_124
+    pp_prod_m_prod_3_p_prod_2 = pp_prod_m_prod_3 + psi1*inv_mu*inv_total_sq*total_16*total_124
+    prod_m_prod_p_prod_16 = psi1*inv_mu*inv_total_sq*(psi1*(total_15*(prod_189 + prod_190 + &
+        prod_191 - total_114) + total_16*(total_103*x13_x32_m_x12_x33 + total_105*x11_x33_m_x13_x31 + &
+        total_107*x12_x31_m_x11_x32) + total_17*(total_103*x12_x23_m_x13_x22 + total_105*x13_x21_m_x11_x23 + &
+        total_107*x11_x22_m_x12_x21)) + d1_x11_p_d2_x12_p_d3_x13*(psi1_total_6 + prod_204 + prod_205 + &
+        prod_206 - (psi1*(prod_198 + prod_201) + prod_204)) - (d1_x21_p_d2_x22_p_d3_x23* &
+        psi1_prod_p_prod_p_prod_4 + d1_x31_p_d2_x32_p_d3_x33*(psi1_prod_p_prod_4 + prod_207)))*2 - &
+        inv_norm_sq*d1_x21_p_d2_x22_p_d3_x23*pp_prod_m_prod_p_prod_2 + inv_norm_sq*d1_x31_p_d2_x32_p_d3_x33* &
+        pp_prod_m_prod_3_p_prod_2
+    prod_210 = prod_m_prod_p_prod_16*(prod_45 + prod_46 + prod_47)
+    neg_prod_60 = -prod_m_prod_p_prod_16*total_54
+    total_125 = psi1_total_6 + prod_204 + prod_205 + prod_206
+    pp_prod_m_prod_2_p_prod_2 = pp_prod_m_prod_2 + psi1*inv_mu*inv_total_sq*total_15*total_124
+    prod_p_prod_m_prod_6 = psi1*inv_mu*inv_total_sq*(psi1*(total_15*(total_108*x22_x33_m_x23_x32 + &
+        total_109*x23_x31_m_x21_x33 + total_110*x21_x32_m_x22_x31) + total_16*(prod_192 + prod_193 + &
+        prod_194 - total_114) + total_17*(total_108*x12_x23_m_x13_x22 + total_109*x13_x21_m_x11_x23 + &
+        total_110*x11_x22_m_x12_x21)) + d1_x21_p_d2_x22_p_d3_x23*total_125 - (d1_x11_p_d2_x12_p_d3_x13* &
+        (psi1_prod_p_prod_5 + prod_208) + d1_x21_p_d2_x22_p_d3_x23*(psi1*(prod_199 + prod_202) + prod_205) + &
+        d1_x31_p_d2_x32_p_d3_x33*psi1_prod_p_prod_p_prod_6))*2 + inv_norm_sq*d1_x11_p_d2_x12_p_d3_x13* &
+        pp_prod_m_prod_p_prod_2 - inv_norm_sq*d1_x31_p_d2_x32_p_d3_x33*pp_prod_m_prod_2_p_prod_2
+    prod_211 = prod_p_prod_m_prod_6*prod_p_prod_p_prod_10
+    prod_m_prod_p_prod_17 = psi1*inv_mu*inv_total_sq*(psi1*(total_15*(total_111*x22_x33_m_x23_x32 + &
+        total_112*x23_x31_m_x21_x33 + total_113*x21_x32_m_x22_x31) + total_16*(total_111*x13_x32_m_x12_x33 + &
+        total_112*x11_x33_m_x13_x31 + total_113*x12_x31_m_x11_x32) + total_17*(prod_195 + prod_196 + &
+        prod_197 - total_114)) + d1_x31_p_d2_x32_p_d3_x33*total_125 - (d1_x11_p_d2_x12_p_d3_x13* &
+        psi1_prod_p_prod_p_prod_5 + d1_x21_p_d2_x22_p_d3_x23*(psi1_prod_p_prod_6 + prod_209) + &
+        d1_x31_p_d2_x32_p_d3_x33*(psi1*(prod_200 + prod_203) + prod_206)))*2 - inv_norm_sq* &
+        d1_x11_p_d2_x12_p_d3_x13*pp_prod_m_prod_3_p_prod_2 + inv_norm_sq*d1_x21_p_d2_x22_p_d3_x23* &
+        pp_prod_m_prod_2_p_prod_2
+    prod_212 = prod_m_prod_p_prod_17*prod_p_prod_p_prod_12
+    total_126 = pp*(-inv_psi1*inv_norm_sq*inv_total_cube*total_16*prod_m_prod_6 + inv_psi1* &
+        inv_norm_sq*inv_total_cube*total_17*prod_m_prod_5 + inv_total_cube*d1_x11_p_d2_x12_p_d3_x13* &
+        total_14) + x11*total_96 - y111*inv_total_pow4*total_93 - y112*inv_total_pow4*total_92 - y113* &
+        inv_total_pow4*total_91 + inv_total_cube*total_3*total_83 + inv_total_cube*total_8* &
+        prod_p_prod_63_m_prod_6*total_15 + inv_total_cube*total_11*prod_m_prod_p_prod_4*total_15 + &
+        inv_total_cube*total_25*prod_75_p_prod_80 + inv_total_cube*total_26*prod_79_m_prod - inv_total_cube* &
+        total_27*prod_71_p_prod
+    pp_prod_m_prod_5 = pp*(inv_psi1*inv_norm_sq*x12_x23_m_x13_x22*prod_m_prod_9 - inv_psi1* &
+        inv_norm_sq*x22_x33_m_x23_x32*prod_m_prod_8)
+    prod_213 = inv_mu*inv_norm_sq*inv_total_sq*total_15*total_101
+    prod_213_p_prod = prod_213 + d1_x31_p_d2_x32_p_d3_x33*prod_p_prod_m_prod_5
+    prod_214 = d1_x11_p_d2_x12_p_d3_x13*prod_m_prod_p_prod_14
+    prod_214_p_prod_186 = prod_214 + prod_186
+    prod_184_m_prod = prod_184 - d1_x11_p_d2_x12_p_d3_x13*prod_p_prod_m_prod_5
+    neg_prod_61 = -psi1*inv_total*total_42*(-x12_x23_m_x13_x22*prod_213_p_prod + x13_x32_m_x12_x33* &
+        prod_214_p_prod_186 + x22_x33_m_x23_x32*prod_184_m_prod)
+    neg_prod_62 = -psi1*inv_total*total_44*(-x13_x21_m_x11_x23*prod_213_p_prod + x11_x33_m_x13_x31* &
+        prod_214_p_prod_186 + x23_x31_m_x21_x33*prod_184_m_prod)
+    neg_prod_63 = -psi1*inv_total*total_46*(-x11_x22_m_x12_x21*prod_213_p_prod + x12_x31_m_x11_x32* &
+        prod_214_p_prod_186 + x21_x32_m_x22_x31*prod_184_m_prod)
+    prod_215 = inv_mu*inv_norm_sq*inv_total_sq*total_66*total_101
+    prod_216 = inv_mu*inv_norm_sq*inv_total_sq*prod_m_prod_7*total_69
+    prod_217 = d1_x11_p_d2_x12_p_d3_x13*(-pp_prod_m_prod_3_p_prod*total_71 + pp_prod_m_prod_p_prod* &
+        total_74)
+    prod_218 = d1_x31_p_d2_x32_p_d3_x33*pp_prod_m_prod_3_p_prod*total_72
+    prod_219 = prod_m_prod_p_prod_16*prod_p_prod_p_prod_14
+    neg_prod_64 = -prod_p_prod_m_prod_6*total_54
+    prod_220 = prod_p_prod_m_prod_6*(prod_42 + prod_43 + prod_44)
+    prod_221 = prod_m_prod_p_prod_17*prod_p_prod_p_prod_13
+    prod_214_p_prod_185 = prod_214 + prod_185
+    prod_213_m_prod = prod_213 - d1_x21_p_d2_x22_p_d3_x23*prod_m_prod_p_prod_15
+    prod_183_p_prod = prod_183 + d1_x11_p_d2_x12_p_d3_x13*prod_m_prod_p_prod_15
+    total_127 = prod_217 + d1_x21_p_d2_x22_p_d3_x23*(pp_prod_m_prod_2_p_prod*total_71 - &
+        pp_prod_m_prod_p_prod*total_72) + prod_218 - d1_x31_p_d2_x32_p_d3_x33*pp_prod_m_prod_2_p_prod* &
+        total_74
+    total_128 = pp*(-inv_psi1*inv_norm_sq*x13_x32_m_x12_x33*prod_m_prod_9 + inv_psi1*inv_norm_sq* &
+        x22_x33_m_x23_x32*prod_m_prod_7) - psi1*inv_total*total_42*(x12_x23_m_x13_x22*prod_214_p_prod_185 + &
+        x13_x32_m_x12_x33*prod_213_m_prod - x22_x33_m_x23_x32*prod_183_p_prod) - psi1*inv_total*total_44* &
+        (x13_x21_m_x11_x23*prod_214_p_prod_185 + x11_x33_m_x13_x31*prod_213_m_prod - x23_x31_m_x21_x33* &
+        prod_183_p_prod) - psi1*inv_total*total_46*(x11_x22_m_x12_x21*prod_214_p_prod_185 + &
+        x12_x31_m_x11_x32*prod_213_m_prod - x21_x32_m_x22_x31*prod_183_p_prod) + inv_mu*inv_norm_sq* &
+        inv_total_sq*total_67*total_101 + inv_mu*inv_norm_sq*inv_total_sq*prod_m_prod_8*total_69 - inv_psi1* &
+        inv_norm_sq_sq*total_17*total_127*2 + prod_m_prod_p_prod_16*prod_p_prod_p_prod_15 + &
+        prod_p_prod_m_prod_6*prod_p_prod_p_prod_11 - prod_m_prod_p_prod_17*total_54 + prod_m_prod_p_prod_17* &
+        (prod_48 + prod_49 + prod_50)
+    total_129 = pp_prod_m_prod_4 - psi1*inv_total*total_42*(x12_x23_m_x13_x22*prod_183_m_prod - &
+        x13_x32_m_x12_x33*prod_184_p_prod + x22_x33_m_x23_x32*prod_185_p_prod_186) - psi1*inv_total* &
+        total_44*(x13_x21_m_x11_x23*prod_183_m_prod - x11_x33_m_x13_x31*prod_184_p_prod + x23_x31_m_x21_x33* &
+        prod_185_p_prod_186) - psi1*inv_total*total_46*(x11_x22_m_x12_x21*prod_183_m_prod - &
+        x12_x31_m_x11_x32*prod_184_p_prod + x21_x32_m_x22_x31*prod_185_p_prod_186) + prod_187 + prod_188 - &
+        inv_psi1*inv_norm_sq_sq*total_15*total_127*2 + prod_210 - prod_m_prod_p_prod_16*total_54 + &
+        prod_211 + prod_212
+    total_130 = pp_prod_m_prod_5 - psi1*inv_total*total_42*(-x12_x23_m_x13_x22*prod_213_p_prod + &
+        x13_x32_m_x12_x33*prod_214_p_prod_186 + x22_x33_m_x23_x32*prod_184_m_prod) - psi1*inv_total* &
+        total_44*(-x13_x21_m_x11_x23*prod_213_p_prod + x11_x33_m_x13_x31*prod_214_p_prod_186 + &
+        x23_x31_m_x21_x33*prod_184_m_prod) - psi1*inv_total*total_46*(-x11_x22_m_x12_x21*prod_213_p_prod + &
+        x12_x31_m_x11_x32*prod_214_p_prod_186 + x21_x32_m_x22_x31*prod_184_m_prod) + prod_215 + prod_216 - &
+        inv_psi1*inv_norm_sq_sq*total_16*total_127*2 + prod_219 - prod_p_prod_m_prod_6*total_54 + prod_220 + &
+        prod_221
+    total_131 = x12*prod_m_prod_p_prod_8 + x22*prod_m_prod_p_prod_9 + x32*prod_p_prod_m_prod_2
+    total_132 = x13*prod_m_prod_p_prod_8 + x23*prod_m_prod_p_prod_9 + x33*prod_p_prod_m_prod_2
+    inv_psi1_sq = inv_psi1**2
+    gpsi1_total = -pp*inv_psi1_sq*inv_norm_sq*x12_x23_m_x13_x22*prod_m_prod_5 + pp*inv_psi1_sq* &
+        inv_norm_sq*x13_x32_m_x12_x33*prod_m_prod_6 + inv_mu*inv_psi1*inv_norm_sq*inv_total_sq*total_40* &
+        total_73 + inv_mu*inv_psi1*inv_norm_sq*inv_total_sq*prod_m_prod_4*total_41 - inv_psi1_sq* &
+        inv_norm_sq_sq*total_15*total_75*2 - inv_total*total_2*prod_m_prod_p_prod_8 - inv_total*total_4* &
+        prod_m_prod_p_prod_10 - inv_total*total_6*prod_m_prod_p_prod_12 + prod_m_prod_p_prod_6* &
+        prod_p_prod_2_p_prod_3 - prod_m_prod_p_prod_6*total_14 + prod_p_prod_m_prod*prod_p_prod_p_prod_4 + &
+        prod_m_prod_p_prod_7*prod_p_prod_p_prod_7
+    gpsi1_total_2 = pp*inv_psi1_sq*inv_norm_sq*x12_x23_m_x13_x22*prod_m_prod_4 - pp*inv_psi1_sq* &
+        inv_norm_sq*x22_x33_m_x23_x32*prod_m_prod_6 + inv_mu*inv_psi1*inv_norm_sq*inv_total_sq*total_38* &
+        total_73 + inv_mu*inv_psi1*inv_norm_sq*inv_total_sq*prod_m_prod_5*total_41 - inv_psi1_sq* &
+        inv_norm_sq_sq*total_16*total_75*2 - inv_total*total_2*prod_m_prod_p_prod_9 - inv_total*total_4* &
+        prod_m_prod_p_prod_11 - inv_total*total_6*prod_m_prod_p_prod_13 + prod_m_prod_p_prod_6* &
+        prod_p_prod_p_prod - prod_p_prod_m_prod*total_14 + prod_p_prod_m_prod*prod_4_p_prod_5_p_prod_6 + &
+        prod_m_prod_p_prod_7*prod_p_prod_p_prod_8
+    gpsi1_total_3 = -pp*inv_psi1_sq*inv_norm_sq*x13_x32_m_x12_x33*prod_m_prod_4 + pp*inv_psi1_sq* &
+        inv_norm_sq*x22_x33_m_x23_x32*prod_m_prod_5 + inv_mu*inv_psi1*inv_norm_sq*inv_total_sq*total_39* &
+        total_73 + inv_mu*inv_psi1*inv_norm_sq*inv_total_sq*prod_m_prod_6*total_41 - inv_psi1_sq* &
+        inv_norm_sq_sq*total_17*total_75*2 - inv_total*total_2*prod_p_prod_m_prod_2 - inv_total*total_4* &
+        prod_p_prod_m_prod_3 - inv_total*total_6*prod_p_prod_m_prod_4 + prod_m_prod_p_prod_6* &
+        prod_p_prod_p_prod_2 + prod_p_prod_m_prod*prod_p_prod_p_prod_5 - prod_m_prod_p_prod_7*total_14 + &
+        prod_m_prod_p_prod_7*prod_7_p_prod_8_p_prod_9
+    total_133 = psi1*y112*prod_m_prod_p_prod_8 + psi1*y122*prod_m_prod_p_prod_10 + psi1*y123* &
+        prod_m_prod_p_prod_12 + psi1*y212*prod_m_prod_p_prod_9 + psi1*y222*prod_m_prod_p_prod_11 + psi1* &
+        y223*prod_m_prod_p_prod_13 + psi1*y312*prod_p_prod_m_prod_2 + psi1*y322*prod_p_prod_m_prod_3 + psi1* &
+        y323*prod_p_prod_m_prod_4 + psi2*total_131 + x12*total_129 + x22*total_130 + x32*total_128
+    energy = (density_total + prod_10 + prod_11 + prod_12 + prod_13 + prod_29 + prod_33 + prod_37 - &
+        inv_psi1*inv_norm_sq*inv_total_pow4*d1_x11_p_d2_x12_p_d3_x13*prod_m_prod - inv_psi1*inv_norm_sq* &
+        inv_total_pow4*d1_x21_p_d2_x22_p_d3_x23*prod_m_prod_2 - inv_psi1*inv_norm_sq*inv_total_pow4* &
+        d1_x31_p_d2_x32_p_d3_x33*prod_m_prod_3)*total
+    jac = total
+    gx11 = d1*inv_total*(neg_prod_4 + prod_38 - inv_psi1*inv_norm_sq*inv_total_sq*prod_m_prod - &
+        inv_total_cube*total_2*prod_p_prod_64_p_prod_65 - inv_total_cube*total_4*prod_p_prod_66_p_prod_67 - &
+        inv_total_cube*total_6*prod_p_prod_68_p_prod_69 + prod_70 - inv_total_sq*total_29* &
+        prod_m_prod_p_prod_6 - inv_total_sq*total_32*prod_p_prod_m_prod - inv_total_sq*prod_p_prod_p_prod_9* &
+        prod_m_prod_p_prod_7) + e11*inv_total_cube*prod_p_prod_64_p_prod_65 + e12*inv_total_cube* &
+        prod_p_prod_66_p_prod_67 + e13*inv_total_cube*prod_p_prod_68_p_prod_69 + x22*inv_total_cube* &
+        (prod_72 - psi1*total_22*prod_73_p_prod + prod_76 + prod_77 + prod_78 + total_13*gx11_total_2) + &
+        x33*inv_total_cube*(neg_prod_13 + prod_81 + prod_82 + prod_83 + total_9*gx11_total_3 + prod_84) + &
+        (density_total + prod_10 + pp_prod_p_prod_p_prod + prod_29 + prod_33 + prod_37 - inv_psi1* &
+        inv_norm_sq*inv_total_pow4*d1_x11_p_d2_x12_p_d3_x13*prod_m_prod - inv_psi1*inv_norm_sq* &
+        inv_total_pow4*d1_x21_p_d2_x22_p_d3_x23*prod_m_prod_2 - inv_psi1*inv_norm_sq*inv_total_pow4* &
+        d1_x31_p_d2_x32_p_d3_x33*prod_m_prod_3 - inv_total_sq*(density_total_2 - pp*inv_psi1*inv_norm_sq* &
+        inv_total_sq*x12_x23_m_x13_x22*total_15*prod_m_prod_5*2 + prod_85 + prod_86 - pp*inv_psi1* &
+        inv_norm_sq*inv_total_sq*x13_x32_m_x12_x33*total_17*prod_m_prod_4*2 - pp*inv_psi1*inv_norm_sq* &
+        inv_total_sq*x22_x33_m_x23_x32*total_16*prod_m_prod_6*2 + prod_87 + prod_88 + prod_89 + prod_90 - &
+        psi1*inv_total_cube*total_2*total_15*prod_m_prod_p_prod_8*2 - psi1*inv_total_cube*total_2*total_16* &
+        prod_m_prod_p_prod_9*2 - psi1*inv_total_cube*total_2*total_17*prod_p_prod_m_prod_2*2 - psi1* &
+        inv_total_cube*total_4*total_15*prod_m_prod_p_prod_10*2 - psi1*inv_total_cube*total_4*total_16* &
+        prod_m_prod_p_prod_11*2 - psi1*inv_total_cube*total_4*total_17*prod_p_prod_m_prod_3*2 - psi1* &
+        inv_total_cube*total_6*total_15*prod_m_prod_p_prod_12*2 - psi1*inv_total_cube*total_6*total_16* &
+        prod_m_prod_p_prod_13*2 - psi1*inv_total_cube*total_6*total_17*prod_p_prod_m_prod_4*2 + prod_91 + &
+        prod_92 - psi1*inv_total_sq*total_18*x11_x33_m_x13_x31*prod_79_p_prod + prod_93 + prod_94 - psi1* &
+        inv_total_sq*total_19*x13_x21_m_x11_x23*prod_73_p_prod + prod_95 + prod_96 + prod_97 + prod_98 + &
+        prod_99 - psi1*inv_total_sq*total_20*x23_x31_m_x21_x33*prod_71_p_prod + prod_100 + prod_101 - psi1* &
+        inv_total_sq*total_21*x12_x31_m_x11_x32*prod_79_p_prod + prod_102 + prod_103 - psi1*inv_total_sq* &
+        total_22*x11_x22_m_x12_x21*prod_73_p_prod + prod_104 + prod_105 + prod_106 + prod_107 + prod_108 - &
+        psi1*inv_total_sq*total_23*x21_x32_m_x22_x31*prod_71_p_prod + prod_109 + prod_110 + prod_111 + &
+        prod_112 + prod_113 + prod_114 - inv_psi1*inv_norm_sq_sq*inv_total_sq*total_15_sq*total_75*2 - &
+        inv_psi1*inv_norm_sq_sq*inv_total_sq*total_16_sq*total_75*2 - inv_psi1*inv_norm_sq_sq*inv_total_sq* &
+        total_17_sq*total_75*2 - inv_psi1*inv_norm_sq*inv_total_sq*d1_x11_p_d2_x12_p_d3_x13*prod_m_prod - &
+        inv_psi1*inv_norm_sq*inv_total_sq*d1_x21_p_d2_x22_p_d3_x23*prod_m_prod_2 - inv_psi1*inv_norm_sq* &
+        inv_total_sq*d1_x31_p_d2_x32_p_d3_x33*prod_m_prod_3 - inv_total_cube*d1_x11_p_d2_x12_p_d3_x13* &
+        total_2*prod_p_prod_64_p_prod_65*2 - inv_total_cube*d1_x11_p_d2_x12_p_d3_x13*total_4* &
+        prod_p_prod_66_p_prod_67*2 - inv_total_cube*d1_x11_p_d2_x12_p_d3_x13*total_6* &
+        prod_p_prod_68_p_prod_69*2 - inv_total_cube*d1_x21_p_d2_x22_p_d3_x23*total_2*gx11_total_4*2 - &
+        inv_total_cube*d1_x21_p_d2_x22_p_d3_x23*total_4*gx11_total_5*2 - inv_total_cube* &
+        d1_x21_p_d2_x22_p_d3_x23*total_6*gx11_total_6*2 - inv_total_cube*d1_x31_p_d2_x32_p_d3_x33*total_2* &
+        gx11_total_7*2 - inv_total_cube*d1_x31_p_d2_x32_p_d3_x33*total_4*gx11_total_8*2 - inv_total_cube* &
+        d1_x31_p_d2_x32_p_d3_x33*total_6*gx11_total_9*2 + prod_127 - inv_total_sq*d1_x11_p_d2_x12_p_d3_x13* &
+        total_29*prod_m_prod_p_prod_6 - inv_total_sq*d1_x11_p_d2_x12_p_d3_x13*total_32*prod_p_prod_m_prod - &
+        inv_total_sq*d1_x11_p_d2_x12_p_d3_x13*prod_p_prod_p_prod_9*prod_m_prod_p_prod_7 - inv_total_sq* &
+        d1_x21_p_d2_x22_p_d3_x23*prod_p_prod_p_prod_3*prod_m_prod_p_prod_6 + prod_128 - inv_total_sq* &
+        d1_x21_p_d2_x22_p_d3_x23*total_33*prod_p_prod_m_prod - inv_total_sq*d1_x21_p_d2_x22_p_d3_x23* &
+        total_35*prod_m_prod_p_prod_7 - inv_total_sq*d1_x31_p_d2_x32_p_d3_x33*total_30* &
+        prod_m_prod_p_prod_6 + prod_129 - inv_total_sq*d1_x31_p_d2_x32_p_d3_x33*prod_p_prod_p_prod_6* &
+        prod_p_prod_m_prod - inv_total_sq*d1_x31_p_d2_x32_p_d3_x33*total_36*prod_m_prod_p_prod_7 + &
+        inv_total_sq*total_3*gx11_total*x22_x33_m_x23_x32 + prod_130 + prod_131 + inv_total_sq* &
+        d1_y111_p_e11_x11*prod_p_prod_64_p_prod_65 + inv_total_sq*total_5*gx11_total*x23_x31_m_x21_x33 + &
+        prod_132 + prod_133 + inv_total_sq*d1_y112_p_e12_x11*prod_p_prod_66_p_prod_67 + inv_total_sq* &
+        total_7*gx11_total*x21_x32_m_x22_x31 + prod_134 + prod_135 + inv_total_sq*d1_y113_p_e13_x11* &
+        prod_p_prod_68_p_prod_69 + inv_total_sq*total_8*gx11_total_3*x13_x32_m_x12_x33 + prod_136 + &
+        prod_137 + inv_total_sq*d1_y211_p_e11_x21*gx11_total_4 + inv_total_sq*total_9*gx11_total_3* &
+        x11_x33_m_x13_x31 + prod_138 + prod_139 + inv_total_sq*d1_y212_p_e12_x21*gx11_total_5 + &
+        inv_total_sq*total_10*gx11_total_3*x12_x31_m_x11_x32 + prod_140 + prod_141 + inv_total_sq* &
+        d1_y213_p_e13_x21*gx11_total_6 + inv_total_sq*total_11*gx11_total_2*x12_x23_m_x13_x22 + prod_142 + &
+        prod_143 + inv_total_sq*d1_y311_p_e11_x31*gx11_total_7 + inv_total_sq*total_12*gx11_total_2* &
+        x13_x21_m_x11_x23 + prod_144 + prod_145 + inv_total_sq*d1_y312_p_e12_x31*gx11_total_8 + &
+        inv_total_sq*total_13*gx11_total_2*x11_x22_m_x12_x21 + prod_146 + prod_147 + inv_total_sq* &
+        d1_y313_p_e13_x31*gx11_total_9 + inv_total_sq*d2_y112_p_e21_x12*prod_p_prod_64_p_prod_65 + &
+        inv_total_sq*d2_y122_p_e22_x12*prod_p_prod_66_p_prod_67 + inv_total_sq*d2_y123_p_e23_x12* &
+        prod_p_prod_68_p_prod_69 + inv_total_sq*d2_y212_p_e21_x22*gx11_total_4 + inv_total_sq* &
+        d2_y222_p_e22_x22*gx11_total_5 + inv_total_sq*d2_y223_p_e23_x22*gx11_total_6 + inv_total_sq* &
+        d2_y312_p_e21_x32*gx11_total_7 + inv_total_sq*d2_y322_p_e22_x32*gx11_total_8 + inv_total_sq* &
+        d2_y323_p_e23_x32*gx11_total_9 + inv_total_sq*d3_y113_p_e31_x13*prod_p_prod_64_p_prod_65 + &
+        inv_total_sq*d3_y123_p_e32_x13*prod_p_prod_66_p_prod_67 + inv_total_sq*d3_y133_p_e33_x13* &
+        prod_p_prod_68_p_prod_69 + inv_total_sq*d3_y213_p_e31_x23*gx11_total_4 + inv_total_sq* &
+        d3_y223_p_e32_x23*gx11_total_5 + inv_total_sq*d3_y233_p_e33_x23*gx11_total_6 + inv_total_sq* &
+        d3_y313_p_e31_x33*gx11_total_7 + inv_total_sq*d3_y323_p_e32_x33*gx11_total_8 + inv_total_sq* &
+        d3_y333_p_e33_x33*gx11_total_9 + prod_148 - inv_total_sq*prod_m_prod_p_prod_5*total_15*total_14 + &
+        prod_149 + prod_150 + prod_151 - inv_total_sq*prod_p_prod_63_m_prod_6*total_16*total_14 + prod_152 + &
+        prod_153 + prod_154 + prod_155 - inv_total_sq*prod_m_prod_p_prod_4*total_17*total_14 + prod_156 + &
+        prod_157 - inv_total_sq*total_25*x13_x32_m_x12_x33*prod_79_p_prod + prod_158 - inv_total_sq* &
+        total_26*x12_x23_m_x13_x22*prod_73_p_prod + prod_159 + prod_160 + prod_161 + prod_162 - &
+        inv_total_sq*total_27*x22_x33_m_x23_x32*prod_71_p_prod + prod_163 + prod_164 + prod_165))* &
+        x22_x33_m_x23_x32 - (x23*inv_total_cube*(prod_166 - psi1*total_19*prod_73_p_prod + prod_167 + &
+        prod_168 + prod_169 + total_12*gx11_total_2) + x32*inv_total_cube*(neg_prod_54 + prod_170 + &
+        prod_171 + prod_172 + total_10*gx11_total_3 + prod_173) + inv_total_pow4*gx11_total_10*(x22_y333 - &
+        x32*y233) + inv_total_pow4*gx11_total_10*(neg_x23_y323 + x33_y223) + inv_total_pow4*gx11_total_11* &
+        (x22_y323 - x32*y223) + inv_total_pow4*gx11_total_11*(neg_x23_y322 + x33_y222) + inv_total_pow4* &
+        gx11_total_12*(x22_y313 - x32*y213) + inv_total_pow4*gx11_total_12*(neg_x23_y312 + x33_y212))
+    gx21 = d1*inv_total*total_80 + e11*inv_total_cube*total_77 + e12*inv_total_cube*total_78 + e13* &
+        inv_total_cube*total_79 + x13*inv_total_cube*total_82 + x32*inv_total_cube*total_84 + &
+        (density_total + prod_10 + pp_prod_p_prod_p_prod + prod_29 + prod_33 + prod_37 - inv_psi1* &
+        inv_norm_sq*inv_total_pow4*d1_x11_p_d2_x12_p_d3_x13*prod_m_prod - inv_psi1*inv_norm_sq* &
+        inv_total_pow4*d1_x21_p_d2_x22_p_d3_x23*prod_m_prod_2 - inv_psi1*inv_norm_sq*inv_total_pow4* &
+        d1_x31_p_d2_x32_p_d3_x33*prod_m_prod_3 - inv_total_sq*total_88)*x13_x32_m_x12_x33 - (x12* &
+        inv_total_cube*total_89 + x33*inv_total_cube*total_90 + inv_total_pow4*total_91* &
+        x32_y133_m_x12_y333 + inv_total_pow4*total_91*x13_y323_m_x33_y123 + inv_total_pow4*total_92* &
+        x32_y123_m_x12_y323 + inv_total_pow4*total_92*x13_y322_m_x33_y122 + inv_total_pow4*total_93* &
+        x32_y113_m_x12_y313 + inv_total_pow4*total_93*x13_y312_m_x33_y112)
+    gx31 = d1*inv_total*total_94 + e11*inv_total_cube*total_85 + e12*inv_total_cube*total_86 + e13* &
+        inv_total_cube*total_87 + x12*inv_total_cube*total_95 + x23*inv_total_cube*total_90 + total_96* &
+        x12_x23_m_x13_x22 - (x13*inv_total_cube*total_97 + x22*inv_total_cube*total_84 + inv_total_pow4* &
+        total_91*x12_y233_m_x22_y133 + inv_total_pow4*total_91*x23_y123_m_x13_y223 + inv_total_pow4* &
+        total_92*x12_y223_m_x22_y123 + inv_total_pow4*total_92*x23_y122_m_x13_y222 + inv_total_pow4* &
+        total_93*x12_y213_m_x22_y113 + inv_total_pow4*total_93*x23_y112_m_x13_y212)
+    gx12 = d2*inv_total*total_98 + e21*inv_total_cube*prod_p_prod_64_p_prod_65_2 + e22* &
+        inv_total_cube*prod_p_prod_66_p_prod_67_2 + e23*inv_total_cube*prod_p_prod_68_p_prod_69_2 + psi1*(- &
+        l23*inv_total_cube*prod_m_prod_p_prod_10 - l33*inv_total_cube*prod_m_prod_p_prod_12) + x21*y313* &
+        inv_total_pow4*total_93 + x21*y323*inv_total_pow4*total_92 + x21*y333*inv_total_pow4*total_91 - x21* &
+        inv_total_cube*total_89 + x23*total_99 - x31*y213*inv_total_pow4*total_93 - x31*y223*inv_total_pow4* &
+        total_92 - x31*y233*inv_total_pow4*total_91 + x31*inv_total_cube*total_95 - x33*total_100 + &
+        inv_total_cube*iota_m_l3*(pp_prod_m_prod_4 - psi1*inv_total*total_42*(x12_x23_m_x13_x22* &
+        prod_183_m_prod - x13_x32_m_x12_x33*prod_184_p_prod + x22_x33_m_x23_x32*prod_185_p_prod_186) - psi1* &
+        inv_total*total_44*(x13_x21_m_x11_x23*prod_183_m_prod - x11_x33_m_x13_x31*prod_184_p_prod + &
+        x23_x31_m_x21_x33*prod_185_p_prod_186) - psi1*inv_total*total_46*(x11_x22_m_x12_x21* &
+        prod_183_m_prod - x12_x31_m_x11_x32*prod_184_p_prod + x21_x32_m_x22_x31*prod_185_p_prod_186) + &
+        prod_187 + prod_188 - inv_psi1*inv_norm_sq_sq*total_15*(d1_x21_p_d2_x22_p_d3_x23* &
+        pp_prod_m_prod_2_p_prod*total_71 - d1_x31_p_d2_x32_p_d3_x33*pp_prod_m_prod_2_p_prod*total_74 + &
+        pp_prod_m_prod_3_p_prod*prod_m_prod_7 + pp_prod_m_prod_p_prod*prod_m_prod_8)*2 + prod_210 - &
+        prod_m_prod_p_prod_16*total_54 + prod_211 + prod_212) + inv_total_cube*total_24*prod_m_prod_p_prod_8
+    gx22 = d2*inv_total*total_80 + e21*inv_total_cube*total_77 + e22*inv_total_cube*total_78 + e23* &
+        inv_total_cube*total_79 + psi1*(-l23*inv_total_cube*prod_m_prod_p_prod_11 - l33*inv_total_cube* &
+        prod_m_prod_p_prod_13) - x11*y313*inv_total_pow4*total_93 - x11*y323*inv_total_pow4*total_92 - x11* &
+        y333*inv_total_pow4*total_91 + x11*inv_total_cube*total_89 - x13*total_99 + x31*y113*inv_total_pow4* &
+        total_93 + x31*y123*inv_total_pow4*total_92 + x31*y133*inv_total_pow4*total_91 - x31*inv_total_cube* &
+        total_84 + x33*total_126 + inv_total_cube*iota_m_l3*(pp_prod_m_prod_5 - psi1*inv_total*total_42*(- &
+        x12_x23_m_x13_x22*prod_213_p_prod + x13_x32_m_x12_x33*prod_214_p_prod_186 + x22_x33_m_x23_x32* &
+        prod_184_m_prod) - psi1*inv_total*total_44*(-x13_x21_m_x11_x23*prod_213_p_prod + x11_x33_m_x13_x31* &
+        prod_214_p_prod_186 + x23_x31_m_x21_x33*prod_184_m_prod) - psi1*inv_total*total_46*(- &
+        x11_x22_m_x12_x21*prod_213_p_prod + x12_x31_m_x11_x32*prod_214_p_prod_186 + x21_x32_m_x22_x31* &
+        prod_184_m_prod) + prod_215 + prod_216 - inv_psi1*inv_norm_sq_sq*total_16*(prod_217 - &
+        d1_x21_p_d2_x22_p_d3_x23*pp_prod_m_prod_p_prod*total_72 + prod_218 + pp_prod_m_prod_2_p_prod* &
+        prod_m_prod_9)*2 + prod_219 - prod_p_prod_m_prod_6*total_54 + prod_220 + prod_221) + inv_total_cube* &
+        total_24*prod_m_prod_p_prod_9
+    gx32 = d2*inv_total*total_94 + e21*inv_total_cube*total_85 + e22*inv_total_cube*total_86 + e23* &
+        inv_total_cube*total_87 + psi1*(-l23*inv_total_cube*prod_p_prod_m_prod_3 - l33*inv_total_cube* &
+        prod_p_prod_m_prod_4) + x11*y213*inv_total_pow4*total_93 + x11*y223*inv_total_pow4*total_92 + x11* &
+        y233*inv_total_pow4*total_91 - x11*inv_total_cube*total_95 + x13*total_100 - x21*y113* &
+        inv_total_pow4*total_93 - x21*y123*inv_total_pow4*total_92 - x21*y133*inv_total_pow4*total_91 + x21* &
+        inv_total_cube*total_84 - x23*total_126 + inv_total_cube*iota_m_l3*total_128 + inv_total_cube* &
+        total_24*prod_p_prod_m_prod_2
+    gx13 = d3*inv_total*total_98 + e31*inv_total_cube*prod_p_prod_64_p_prod_65_2 + e32* &
+        inv_total_cube*prod_p_prod_66_p_prod_67_2 + e33*inv_total_cube*prod_p_prod_68_p_prod_69_2 + psi1* &
+        (l22*inv_total_cube*prod_m_prod_p_prod_10 + l23*inv_total_cube*prod_m_prod_p_prod_12) - x21*y312* &
+        inv_total_pow4*total_93 - x21*y322*inv_total_pow4*total_92 - x21*y323*inv_total_pow4*total_91 + x21* &
+        inv_total_cube*total_82 - x22*total_99 + x31*y212*inv_total_pow4*total_93 + x31*y222*inv_total_pow4* &
+        total_92 + x31*y223*inv_total_pow4*total_91 - x31*inv_total_cube*total_97 + x32*total_100 + &
+        inv_total_cube*l2_p_one*total_129 + inv_total_cube*l21_psi1_p_psi2_l2_p_one*prod_m_prod_p_prod_8
+    gx23 = d3*inv_total*total_80 + e31*inv_total_cube*total_77 + e32*inv_total_cube*total_78 + e33* &
+        inv_total_cube*total_79 + psi1*(l22*inv_total_cube*prod_m_prod_p_prod_11 + l23*inv_total_cube* &
+        prod_m_prod_p_prod_13) + x11*y312*inv_total_pow4*total_93 + x11*y322*inv_total_pow4*total_92 + x11* &
+        y323*inv_total_pow4*total_91 - x11*inv_total_cube*total_82 + x12*total_99 - x31*y112*inv_total_pow4* &
+        total_93 - x31*y122*inv_total_pow4*total_92 - x31*y123*inv_total_pow4*total_91 + x31*inv_total_cube* &
+        total_90 - x32*total_126 + inv_total_cube*l2_p_one*total_130 + inv_total_cube* &
+        l21_psi1_p_psi2_l2_p_one*prod_m_prod_p_prod_9
+    gx33 = d3*inv_total*total_94 + e31*inv_total_cube*total_85 + e32*inv_total_cube*total_86 + e33* &
+        inv_total_cube*total_87 + psi1*(l22*inv_total_cube*prod_p_prod_m_prod_3 + l23*inv_total_cube* &
+        prod_p_prod_m_prod_4) - x11*y212*inv_total_pow4*total_93 - x11*y222*inv_total_pow4*total_92 - x11* &
+        y223*inv_total_pow4*total_91 + x11*inv_total_cube*total_97 - x12*total_100 + x21*y112* &
+        inv_total_pow4*total_93 + x21*y122*inv_total_pow4*total_92 + x21*y123*inv_total_pow4*total_91 - x21* &
+        inv_total_cube*total_90 + x22*total_126 + inv_total_cube*l2_p_one*total_128 + inv_total_cube* &
+        l21_psi1_p_psi2_l2_p_one*prod_p_prod_m_prod_2
+    gy111 = inv_total_cube*(d1*prod_p_prod_64_p_prod_65_2 - inv_total*total_93*x22_x33_m_x23_x32)
+    gy211 = inv_total_cube*(d1*total_77 - inv_total*total_93*x13_x32_m_x12_x33)
+    gy311 = inv_total_cube*(d1*total_85 - inv_total*total_93*x12_x23_m_x13_x22)
+    gy112 = inv_total_cube*(d1*prod_p_prod_66_p_prod_67_2 + d2*prod_p_prod_64_p_prod_65_2 + psi1* &
+        iota_m_l3*prod_m_prod_p_prod_8 + x21*x33*inv_total*total_93 - x23*x31*inv_total*total_93 - &
+        inv_total*total_92*x22_x33_m_x23_x32)
+    gy212 = inv_total_cube*(d1*total_78 + d2*total_77 + psi1*iota_m_l3*prod_m_prod_p_prod_9 - x11* &
+        x33*inv_total*total_93 + x13*x31*inv_total*total_93 - inv_total*total_92*x13_x32_m_x12_x33)
+    gy312 = inv_total_cube*(d1*total_86 + d2*total_85 + psi1*iota_m_l3*prod_p_prod_m_prod_2 + x11* &
+        x23*inv_total*total_93 - x13*x21*inv_total*total_93 - inv_total*total_92*x12_x23_m_x13_x22)
+    gy122 = inv_total_cube*(d2*prod_p_prod_66_p_prod_67_2 + psi1*iota_m_l3*prod_m_prod_p_prod_10 + &
+        x21*x33*inv_total*total_92 - x23*x31*inv_total*total_92)
+    gy222 = inv_total_cube*(d2*total_78 + psi1*iota_m_l3*prod_m_prod_p_prod_11 - x11*x33*inv_total* &
+        total_92 + x13*x31*inv_total*total_92)
+    gy322 = inv_total_cube*(d2*total_86 + psi1*iota_m_l3*prod_p_prod_m_prod_3 + x11*x23*inv_total* &
+        total_92 - x13*x21*inv_total*total_92)
+    gy113 = inv_total_cube*(d1*prod_p_prod_68_p_prod_69_2 + d3*prod_p_prod_64_p_prod_65_2 + psi1* &
+        l2_p_one*prod_m_prod_p_prod_8 - x21*x32*inv_total*total_93 + x22*x31*inv_total*total_93 - inv_total* &
+        total_91*x22_x33_m_x23_x32)
+    gy213 = inv_total_cube*(d1*total_79 + d3*total_77 + psi1*l2_p_one*prod_m_prod_p_prod_9 + x11* &
+        x32*inv_total*total_93 - x12*x31*inv_total*total_93 - inv_total*total_91*x13_x32_m_x12_x33)
+    gy313 = inv_total_cube*(d1*total_87 + d3*total_85 + psi1*l2_p_one*prod_p_prod_m_prod_2 - x11* &
+        x22*inv_total*total_93 + x12*x21*inv_total*total_93 - inv_total*total_91*x12_x23_m_x13_x22)
+    gy123 = inv_total_cube*(d2*prod_p_prod_68_p_prod_69_2 + d3*prod_p_prod_66_p_prod_67_2 + psi1* &
+        iota_m_l3*prod_m_prod_p_prod_12 + psi1*l2_p_one*prod_m_prod_p_prod_10 - x21*x32*inv_total*total_92 + &
+        x21*x33*inv_total*total_91 + x22*x31*inv_total*total_92 - x23*x31*inv_total*total_91)
+    gy223 = inv_total_cube*(d2*total_79 + d3*total_78 + psi1*iota_m_l3*prod_m_prod_p_prod_13 + psi1* &
+        l2_p_one*prod_m_prod_p_prod_11 + x11*x32*inv_total*total_92 - x11*x33*inv_total*total_91 - x12*x31* &
+        inv_total*total_92 + x13*x31*inv_total*total_91)
+    gy323 = inv_total_cube*(d2*total_87 + d3*total_86 + psi1*iota_m_l3*prod_p_prod_m_prod_4 + psi1* &
+        l2_p_one*prod_p_prod_m_prod_3 - x11*x22*inv_total*total_92 + x11*x23*inv_total*total_91 + x12*x21* &
+        inv_total*total_92 - x13*x21*inv_total*total_91)
+    gy133 = inv_total_cube*(d3*prod_p_prod_68_p_prod_69_2 + psi1*l2_p_one*prod_m_prod_p_prod_12 - &
+        x21*x32*inv_total*total_91 + x22*x31*inv_total*total_91)
+    gy233 = inv_total_cube*(d3*total_79 + psi1*l2_p_one*prod_m_prod_p_prod_13 + x11*x32*inv_total* &
+        total_91 - x12*x31*inv_total*total_91)
+    gy333 = inv_total_cube*(d3*total_87 + psi1*l2_p_one*prod_p_prod_m_prod_4 - x11*x22*inv_total* &
+        total_91 + x12*x21*inv_total*total_91)
+    gpsi1 = inv_total_cube*(iota1*total_131 + l21*total_132 + l22*x13*prod_m_prod_p_prod_10 + l22* &
+        x23*prod_m_prod_p_prod_11 + l22*x33*prod_p_prod_m_prod_3 - l23*x12*prod_m_prod_p_prod_10 + l23*x13* &
+        prod_m_prod_p_prod_12 - l23*x22*prod_m_prod_p_prod_11 + l23*x23*prod_m_prod_p_prod_13 - l23*x32* &
+        prod_p_prod_m_prod_3 + l23*x33*prod_p_prod_m_prod_4 - l31*total_131 - l33*x12* &
+        prod_m_prod_p_prod_12 - l33*x22*prod_m_prod_p_prod_13 - l33*x32*prod_p_prod_m_prod_4 + x12* &
+        iota_m_l3*gpsi1_total + x13*l2_p_one*gpsi1_total + x22*iota_m_l3*gpsi1_total_2 + x23*l2_p_one* &
+        gpsi1_total_2 + x32*iota_m_l3*gpsi1_total_3 + x33*l2_p_one*gpsi1_total_3 + y112*iota_m_l3* &
+        prod_m_prod_p_prod_8 + y113*l2_p_one*prod_m_prod_p_prod_8 + y122*iota_m_l3*prod_m_prod_p_prod_10 + &
+        y123*iota_m_l3*prod_m_prod_p_prod_12 + y123*l2_p_one*prod_m_prod_p_prod_10 + y133*l2_p_one* &
+        prod_m_prod_p_prod_12 + y212*iota_m_l3*prod_m_prod_p_prod_9 + y213*l2_p_one*prod_m_prod_p_prod_9 + &
+        y222*iota_m_l3*prod_m_prod_p_prod_11 + y223*iota_m_l3*prod_m_prod_p_prod_13 + y223*l2_p_one* &
+        prod_m_prod_p_prod_11 + y233*l2_p_one*prod_m_prod_p_prod_13 + y312*iota_m_l3*prod_p_prod_m_prod_2 + &
+        y313*l2_p_one*prod_p_prod_m_prod_2 + y322*iota_m_l3*prod_p_prod_m_prod_3 + y323*iota_m_l3* &
+        prod_p_prod_m_prod_4 + y323*l2_p_one*prod_p_prod_m_prod_3 + y333*l2_p_one*prod_p_prod_m_prod_4)
+    gpsi2 = inv_total_cube*(iota_m_l3*total_131 + l2_p_one*total_132)
+    giota = inv_total_cube*total_133
+    giota1 = psi1*inv_total_cube*total_131
+    gpp = inv_total_cube*(-inv_psi1*inv_norm_sq*x12_x23_m_x13_x22*total_15*prod_m_prod_5 + inv_psi1* &
+        inv_norm_sq*x12_x23_m_x13_x22*total_16*prod_m_prod_4 + inv_psi1*inv_norm_sq*x13_x32_m_x12_x33* &
+        total_15*prod_m_prod_6 - inv_psi1*inv_norm_sq*x13_x32_m_x12_x33*total_17*prod_m_prod_4 - inv_psi1* &
+        inv_norm_sq*x22_x33_m_x23_x32*total_16*prod_m_prod_6 + inv_psi1*inv_norm_sq*x22_x33_m_x23_x32* &
+        total_17*prod_m_prod_5 + d1_x11_p_d2_x12_p_d3_x13*x22_x33_m_x23_x32*total_14 + &
+        d1_x21_p_d2_x22_p_d3_x23*x13_x32_m_x12_x33*total_14 + d1_x31_p_d2_x32_p_d3_x33*x12_x23_m_x13_x22* &
+        total_14)
+    gl2 = inv_total_cube*(psi1*y113*prod_m_prod_p_prod_8 + psi1*y123*prod_m_prod_p_prod_10 + psi1* &
+        y133*prod_m_prod_p_prod_12 + psi1*y213*prod_m_prod_p_prod_9 + psi1*y223*prod_m_prod_p_prod_11 + &
+        psi1*y233*prod_m_prod_p_prod_13 + psi1*y313*prod_p_prod_m_prod_2 + psi1*y323*prod_p_prod_m_prod_3 + &
+        psi1*y333*prod_p_prod_m_prod_4 + psi2*total_132 + x13*total_129 + x23*total_130 + x33*total_128)
+    gl3 = -inv_total_cube*total_133
+    gl21 = psi1*inv_total_cube*total_132
+    gl22 = psi1*inv_total_cube*(x13*prod_m_prod_p_prod_10 + x23*prod_m_prod_p_prod_11 + x33* &
+        prod_p_prod_m_prod_3)
+    gl23 = psi1*inv_total_cube*(-x12*prod_m_prod_p_prod_10 + x13*prod_m_prod_p_prod_12 - x22* &
+        prod_m_prod_p_prod_11 + x23*prod_m_prod_p_prod_13 - x32*prod_p_prod_m_prod_3 + x33* &
+        prod_p_prod_m_prod_4)
+    gl31 = -psi1*inv_total_cube*total_131
+    gl33 = -psi1*inv_total_cube*(x12*prod_m_prod_p_prod_12 + x22*prod_m_prod_p_prod_13 + x32* &
+        prod_p_prod_m_prod_4)
+    gp = gam*inv_total_cube*total_14_sq
+    gdensity = -lambda*inv_total*(sq + sq_2 + sq_3)
+
+end subroutine flux_energy_gradient
+
+! Generated by fortsym. Do not edit.
+! Generator: gen_ideal_flux
+! Generator revision: 6c63449d18f6cef64a754c8acfc10412f093347c
+! Regenerate with: gen_ideal_flux from pinned FortSym build
+
 pure elemental subroutine flux_potential(x11, x21, x31, x12, x22, x32, x13, x23, x33, r11, r21, r31, &
         r12, r22, r32, r13, r23, r33, r14, r24, r34, r15, r25, r35, r16, r26, r36, r17, r27, r37, r18, r28, &
         r38, r19, r29, r39, n11, n21, n31, n12, n22, n32, n13, n23, n33)
@@ -1048,6 +2497,607 @@ end subroutine flux_ballooning
 ! Generator revision: 6c63449d18f6cef64a754c8acfc10412f093347c
 ! Regenerate with: gen_ideal_flux from pinned FortSym build
 
+pure elemental subroutine flux_ballooning_gradient(x11, x21, x31, x12, x22, x32, x13, x23, x33, &
+        y111, y211, y311, y112, y212, y312, y122, y222, y322, y113, y213, y313, y123, y223, y323, y133, &
+        y233, y333, psi1, psi2, iota, iota1, pp, l2, l3, l21, l22, l23, l31, l33, l1, density, s, mu, cbend, &
+        cdrive, cmass, value, bz, gx11, gx21, gx31, gx12, gx22, gx32, gx13, gx23, gx33, gy111, gy211, gy311, &
+        gy112, gy212, gy312, gy122, gy222, gy322, gy113, gy213, gy313, gy123, gy223, gy323, gy133, gy233, &
+        gy333, gpsi1, gpsi2, giota, giota1, gpp, gl2, gl3, gl21, gl22, gl23, gl31, gl33, gl1, gdensity)
+    use, intrinsic :: iso_fortran_env, only: dp => real64
+    implicit none
+    real(dp), intent(in) :: x11, x21, x31, x12, x22, x32, x13, x23, x33, y111, y211, y311, y112, &
+        y212, y312, y122, y222, y322, y113, y213, y313, y123, y223, y323, y133, y233, y333, psi1, psi2, &
+        iota, iota1, pp, l2, l3, l21, l22, l23, l31, l33, l1, density, s, mu, cbend, cdrive, cmass
+    real(dp), intent(out) :: value, bz, gx11, gx21, gx31, gx12, gx22, gx32, gx13, gx23, gx33, gy111, &
+        gy211, gy311, gy112, gy212, gy312, gy122, gy222, gy322, gy113, gy213, gy313, gy123, gy223, gy323, &
+        gy133, gy233, gy333, gpsi1, gpsi2, giota, giota1, gpp, gl2, gl3, gl21, gl22, gl23, gl31, gl33, gl1, &
+        gdensity
+    real(dp) :: inv_psi1, iota_m_l3, l2_p_one, total, total_sq, total_2, total_2_sq, total_3, &
+        total_3_sq, inv_norm_sq, x22_x33_m_x23_x32, x13_x32_m_x12_x33, x12_x23_m_x13_x22, total_4, &
+        inv_total_4, inv_total_4_sq, l1_m_iota1_s, x13_x21_m_x11_x23, l3_m_iota, x11_x22_m_x12_x21, &
+        prod_p_prod_p_prod, x11_x33_m_x13_x31, x12_x31_m_x11_x32, prod_p_prod_p_prod_2, x23_x31_m_x21_x33, &
+        x21_x32_m_x22_x31, prod_p_prod_p_prod_3, total_5, total_6, inv_psi1_cube, inv_total_6, l22_x13, &
+        neg_l23_x12, y122_iota_m_l3, y123_l2_p_one, x22_y323, neg_x23_y322, neg_x32_y223, x33_y222, &
+        x32_y123_m_x12_y323, x13_y322_m_x33_y122, x12_y223_m_x22_y123, x23_y122_m_x13_y222, total_7, &
+        total_8, l23_x13, neg_l33_x12, y123_iota_m_l3, y133_l2_p_one, x22_y333, neg_x23_y323, neg_x32_y233, &
+        x33_y223, x32_y133_m_x12_y333, x13_y323_m_x33_y123, x12_y233_m_x22_y133, x23_y123_m_x13_y223, &
+        total_9, total_10, x22_y313, neg_x23_y312, neg_x32_y213, x33_y212, x32_y113_m_x12_y313, &
+        x13_y312_m_x33_y112, x12_y213_m_x22_y113, x23_y112_m_x13_y212, total_11, psi1_total, total_12, &
+        x12_total_12, l21_psi1_p_psi2_l2_p_one, prod, total_13, prod_p_prod_p_prod_4, prod_p_prod_p_prod_5, &
+        prod_p_prod_p_prod_6, prod_p_prod_p_prod_7, prod_m_prod, l22_x23, neg_l23_x22, y222_iota_m_l3, &
+        y223_l2_p_one, total_14, l23_x23, neg_l33_x22, y223_iota_m_l3, y233_l2_p_one, total_15, &
+        psi1_total_2, x22_total_12, prod_2, total_16, prod_p_prod_p_prod_8, prod_p_prod_p_prod_9, &
+        prod_p_prod_p_prod_10, prod_p_prod_p_prod_11, prod_m_prod_2, l22_x33, neg_l23_x32, y322_iota_m_l3, &
+        y323_l2_p_one, total_17, l23_x33, neg_l33_x32, y323_iota_m_l3, y333_l2_p_one, total_18, &
+        psi1_total_3, x32_total_12, prod_3, total_19, prod_p_prod_p_prod_12, prod_p_prod_p_prod_13, &
+        prod_p_prod_p_prod_14, prod_p_prod_p_prod_15, prod_m_prod_3, prod_p_prod_p_prod_16, inv_psi1_sq, &
+        total_4_sq, total_20, total_21, total_22, total_4_cube, inv_total_6_sq, total_4_pow4, total_23, &
+        cbend_total_6_p_prod, prod_m_prod_p_prod, total_24, total_25, prod_m_prod_p_prod_2, total_26, &
+        total_27, prod_m_prod_m_prod, prod_m_prod_p_prod_3, total_28, total_29, total_30, total_31, &
+        total_32, total_33, total_34, total_35, total_36, inv_norm_sq_sq, neg_two_x21_x33_total_21, &
+        two_x23_x31_total_21, neg_prod, two_x11_x33_total_21, neg_two_x13_x31_total_21, neg_prod_2, &
+        neg_two_x11_x23_total_21, two_x13_x21_total_21, neg_prod_3, total_37, total_38, inv_psi1_pow4, &
+        neg_prod_4, neg_prod_5, neg_prod_6, neg_prod_7, neg_prod_8, neg_prod_9, neg_prod_10, neg_prod_11, &
+        neg_prod_12, neg_prod_13, x12_total_33, x22_total_35, x32_total_36, prod_p_prod_p_prod_17
+
+    inv_psi1 = 1.0_dp/psi1
+    iota_m_l3 = iota - l3
+    l2_p_one = l2 + 1
+    total = x12*iota_m_l3 + x13*l2_p_one
+    total_sq = total**2
+    total_2 = x22*iota_m_l3 + x23*l2_p_one
+    total_2_sq = total_2**2
+    total_3 = x32*iota_m_l3 + x33*l2_p_one
+    total_3_sq = total_3**2
+    inv_norm_sq = 1.0_dp/(total_sq + total_2_sq + total_3_sq)
+    x22_x33_m_x23_x32 = x22*x33 - x23*x32
+    x13_x32_m_x12_x33 = -x12*x33 + x13*x32
+    x12_x23_m_x13_x22 = x12*x23 - x13*x22
+    total_4 = x11*x22_x33_m_x23_x32 + x21*x13_x32_m_x12_x33 + x31*x12_x23_m_x13_x22
+    inv_total_4 = 1.0_dp/total_4
+    inv_total_4_sq = inv_total_4**2
+    l1_m_iota1_s = l1 - iota1*s
+    x13_x21_m_x11_x23 = -x11*x23 + x13*x21
+    l3_m_iota = l3 - iota
+    x11_x22_m_x12_x21 = x11*x22 - x12*x21
+    prod_p_prod_p_prod = l1_m_iota1_s*x12_x23_m_x13_x22 + l2_p_one*x13_x21_m_x11_x23 + l3_m_iota* &
+        x11_x22_m_x12_x21
+    x11_x33_m_x13_x31 = x11*x33 - x13*x31
+    x12_x31_m_x11_x32 = -x11*x32 + x12*x31
+    prod_p_prod_p_prod_2 = l1_m_iota1_s*x13_x32_m_x12_x33 + l2_p_one*x11_x33_m_x13_x31 + l3_m_iota* &
+        x12_x31_m_x11_x32
+    x23_x31_m_x21_x33 = -x21*x33 + x23*x31
+    x21_x32_m_x22_x31 = x21*x32 - x22*x31
+    prod_p_prod_p_prod_3 = l1_m_iota1_s*x22_x33_m_x23_x32 + l2_p_one*x23_x31_m_x21_x33 + l3_m_iota* &
+        x21_x32_m_x22_x31
+    total_5 = prod_p_prod_p_prod**2 + prod_p_prod_p_prod_2**2 + prod_p_prod_p_prod_3**2
+    total_6 = x11_x22_m_x12_x21*total_3 + x12_x31_m_x11_x32*total_2 + total*x21_x32_m_x22_x31
+    inv_psi1_cube = inv_psi1**3
+    inv_total_6 = 1.0_dp/total_6
+    l22_x13 = l22*x13
+    neg_l23_x12 = -l23*x12
+    y122_iota_m_l3 = y122*iota_m_l3
+    y123_l2_p_one = y123*l2_p_one
+    x22_y323 = x22*y323
+    neg_x23_y322 = -x23*y322
+    neg_x32_y223 = -x32*y223
+    x33_y222 = x33*y222
+    x32_y123_m_x12_y323 = -x12*y323 + x32*y123
+    x13_y322_m_x33_y122 = x13*y322 - x33*y122
+    x12_y223_m_x22_y123 = x12*y223 - x22*y123
+    x23_y122_m_x13_y222 = -x13*y222 + x23*y122
+    total_7 = x11*(x22_y323 - x23*y322 - x32*y223 + x33_y222) + x21*x32_y123_m_x12_y323 + x21* &
+        x13_y322_m_x33_y122 + x31*x12_y223_m_x22_y123 + x31*x23_y122_m_x13_y222 + y112*x22_x33_m_x23_x32 + &
+        y212*x13_x32_m_x12_x33 + y312*x12_x23_m_x13_x22
+    total_8 = l22_x13 - l23*x12 + y122_iota_m_l3 + y123_l2_p_one - inv_total_4*total_7*total
+    l23_x13 = l23*x13
+    neg_l33_x12 = -l33*x12
+    y123_iota_m_l3 = y123*iota_m_l3
+    y133_l2_p_one = y133*l2_p_one
+    x22_y333 = x22*y333
+    neg_x23_y323 = -x23*y323
+    neg_x32_y233 = -x32*y233
+    x33_y223 = x33*y223
+    x32_y133_m_x12_y333 = -x12*y333 + x32*y133
+    x13_y323_m_x33_y123 = x13*y323 - x33*y123
+    x12_y233_m_x22_y133 = x12*y233 - x22*y133
+    x23_y123_m_x13_y223 = -x13*y223 + x23*y123
+    total_9 = x11*(x22_y333 - x23*y323 - x32*y233 + x33_y223) + x21*x32_y133_m_x12_y333 + x21* &
+        x13_y323_m_x33_y123 + x31*x12_y233_m_x22_y133 + x31*x23_y123_m_x13_y223 + y113*x22_x33_m_x23_x32 + &
+        y213*x13_x32_m_x12_x33 + y313*x12_x23_m_x13_x22
+    total_10 = l23_x13 - l33*x12 + y123_iota_m_l3 + y133_l2_p_one - inv_total_4*total_9*total
+    x22_y313 = x22*y313
+    neg_x23_y312 = -x23*y312
+    neg_x32_y213 = -x32*y213
+    x33_y212 = x33*y212
+    x32_y113_m_x12_y313 = -x12*y313 + x32*y113
+    x13_y312_m_x33_y112 = x13*y312 - x33*y112
+    x12_y213_m_x22_y113 = x12*y213 - x22*y113
+    x23_y112_m_x13_y212 = -x13*y212 + x23*y112
+    total_11 = x11*(x22_y313 - x23*y312 - x32*y213 + x33_y212) + x21*x32_y113_m_x12_y313 + x21* &
+        x13_y312_m_x33_y112 + x31*x12_y213_m_x22_y113 + x31*x23_y112_m_x13_y212 + y111*x22_x33_m_x23_x32 + &
+        y211*x13_x32_m_x12_x33 + y311*x12_x23_m_x13_x22
+    psi1_total = psi1*(y112*iota_m_l3 + y113*l2_p_one)
+    total_12 = psi1*(iota1 - l31) + psi2*iota_m_l3
+    x12_total_12 = x12*total_12
+    l21_psi1_p_psi2_l2_p_one = l21*psi1 + psi2*l2_p_one
+    prod = x13*l21_psi1_p_psi2_l2_p_one
+    total_13 = -psi1*inv_total_4*total_11*total + psi1_total + x12_total_12 + prod
+    prod_p_prod_p_prod_4 = psi1*total_8*x13_x21_m_x11_x23 + psi1*total_10*x11_x22_m_x12_x21 + &
+        total_13*x12_x23_m_x13_x22
+    prod_p_prod_p_prod_5 = psi1*total_8*x11_x33_m_x13_x31 + psi1*total_10*x12_x31_m_x11_x32 + &
+        total_13*x13_x32_m_x12_x33
+    prod_p_prod_p_prod_6 = psi1*total_8*x23_x31_m_x21_x33 + psi1*total_10*x21_x32_m_x22_x31 + &
+        total_13*x22_x33_m_x23_x32
+    prod_p_prod_p_prod_7 = prod_p_prod_p_prod_4*total_3 + prod_p_prod_p_prod_5*total_2 + &
+        prod_p_prod_p_prod_6*total
+    prod_m_prod = total_2*prod_p_prod_p_prod - total_3*prod_p_prod_p_prod_2
+    l22_x23 = l22*x23
+    neg_l23_x22 = -l23*x22
+    y222_iota_m_l3 = y222*iota_m_l3
+    y223_l2_p_one = y223*l2_p_one
+    total_14 = l22_x23 - l23*x22 + y222_iota_m_l3 + y223_l2_p_one - inv_total_4*total_7*total_2
+    l23_x23 = l23*x23
+    neg_l33_x22 = -l33*x22
+    y223_iota_m_l3 = y223*iota_m_l3
+    y233_l2_p_one = y233*l2_p_one
+    total_15 = l23_x23 - l33*x22 + y223_iota_m_l3 + y233_l2_p_one - inv_total_4*total_9*total_2
+    psi1_total_2 = psi1*(y212*iota_m_l3 + y213*l2_p_one)
+    x22_total_12 = x22*total_12
+    prod_2 = x23*l21_psi1_p_psi2_l2_p_one
+    total_16 = -psi1*inv_total_4*total_11*total_2 + psi1_total_2 + x22_total_12 + prod_2
+    prod_p_prod_p_prod_8 = psi1*total_14*x13_x21_m_x11_x23 + psi1*total_15*x11_x22_m_x12_x21 + &
+        total_16*x12_x23_m_x13_x22
+    prod_p_prod_p_prod_9 = psi1*total_14*x11_x33_m_x13_x31 + psi1*total_15*x12_x31_m_x11_x32 + &
+        total_16*x13_x32_m_x12_x33
+    prod_p_prod_p_prod_10 = psi1*total_14*x23_x31_m_x21_x33 + psi1*total_15*x21_x32_m_x22_x31 + &
+        total_16*x22_x33_m_x23_x32
+    prod_p_prod_p_prod_11 = prod_p_prod_p_prod_8*total_3 + prod_p_prod_p_prod_9*total_2 + &
+        prod_p_prod_p_prod_10*total
+    prod_m_prod_2 = -total*prod_p_prod_p_prod + total_3*prod_p_prod_p_prod_3
+    l22_x33 = l22*x33
+    neg_l23_x32 = -l23*x32
+    y322_iota_m_l3 = y322*iota_m_l3
+    y323_l2_p_one = y323*l2_p_one
+    total_17 = l22_x33 - l23*x32 + y322_iota_m_l3 + y323_l2_p_one - inv_total_4*total_7*total_3
+    l23_x33 = l23*x33
+    neg_l33_x32 = -l33*x32
+    y323_iota_m_l3 = y323*iota_m_l3
+    y333_l2_p_one = y333*l2_p_one
+    total_18 = l23_x33 - l33*x32 + y323_iota_m_l3 + y333_l2_p_one - inv_total_4*total_9*total_3
+    psi1_total_3 = psi1*(y312*iota_m_l3 + y313*l2_p_one)
+    x32_total_12 = x32*total_12
+    prod_3 = x33*l21_psi1_p_psi2_l2_p_one
+    total_19 = -psi1*inv_total_4*total_11*total_3 + psi1_total_3 + x32_total_12 + prod_3
+    prod_p_prod_p_prod_12 = psi1*total_17*x13_x21_m_x11_x23 + psi1*total_18*x11_x22_m_x12_x21 + &
+        total_19*x12_x23_m_x13_x22
+    prod_p_prod_p_prod_13 = psi1*total_17*x11_x33_m_x13_x31 + psi1*total_18*x12_x31_m_x11_x32 + &
+        total_19*x13_x32_m_x12_x33
+    prod_p_prod_p_prod_14 = psi1*total_17*x23_x31_m_x21_x33 + psi1*total_18*x21_x32_m_x22_x31 + &
+        total_19*x22_x33_m_x23_x32
+    prod_p_prod_p_prod_15 = prod_p_prod_p_prod_12*total_3 + prod_p_prod_p_prod_13*total_2 + &
+        prod_p_prod_p_prod_14*total
+    prod_m_prod_3 = total*prod_p_prod_p_prod_2 - total_2*prod_p_prod_p_prod_3
+    prod_p_prod_p_prod_16 = prod_p_prod_p_prod_7*prod_m_prod + prod_p_prod_p_prod_11*prod_m_prod_2 + &
+        prod_p_prod_p_prod_15*prod_m_prod_3
+    inv_psi1_sq = inv_psi1**2
+    total_4_sq = total_4**2
+    total_20 = x12_x23_m_x13_x22*total_3 + x13_x32_m_x12_x33*total_2 + total*x22_x33_m_x23_x32
+    total_21 = total*prod_m_prod + total_2*prod_m_prod_2 + total_3*prod_m_prod_3
+    total_22 = x13_x21_m_x11_x23*total_3 + x11_x33_m_x13_x31*total_2 + total*x23_x31_m_x21_x33
+    total_4_cube = total_4**3
+    inv_total_6_sq = inv_total_6**2
+    total_4_pow4 = total_4**4
+    total_23 = cbend*total_5 + cdrive*mu*pp*inv_psi1_cube*inv_norm_sq*total_4_cube*inv_total_6_sq* &
+        prod_p_prod_p_prod_16*2 - cmass*density*mu*inv_psi1_sq*total_4_pow4*inv_total_6_sq*total_5
+    cbend_total_6_p_prod = cbend*total_6 + cmass*density*mu*inv_psi1_sq*total_4_pow4*inv_total_6
+    prod_m_prod_p_prod = cdrive*mu*pp*inv_psi1_cube*inv_norm_sq*total_4_sq*inv_total_6*total* &
+        prod_p_prod_p_prod_11*2 - cdrive*mu*pp*inv_psi1_cube*inv_norm_sq*total_4_sq*inv_total_6*total_2* &
+        prod_p_prod_p_prod_7*2 + inv_total_4*cbend_total_6_p_prod*prod_p_prod_p_prod*2
+    total_24 = -cdrive*mu*pp*inv_psi1_sq*inv_norm_sq*inv_total_6*total_10*total_4*total_3* &
+        prod_m_prod*2 - cdrive*mu*pp*inv_psi1_sq*inv_norm_sq*inv_total_6*total_15*total_4*total_3* &
+        prod_m_prod_2*2 - cdrive*mu*pp*inv_psi1_sq*inv_norm_sq*inv_total_6*total_18*total_4*total_3* &
+        prod_m_prod_3*2 + inv_total_4_sq*total_23*total_3 + inv_total_4*l3_m_iota*prod_m_prod_p_prod
+    total_25 = -cdrive*mu*pp*inv_psi1_sq*inv_norm_sq*inv_total_6*total_8*total_4*total_3* &
+        prod_m_prod*2 - cdrive*mu*pp*inv_psi1_sq*inv_norm_sq*inv_total_6*total_14*total_4*total_3* &
+        prod_m_prod_2*2 - cdrive*mu*pp*inv_psi1_sq*inv_norm_sq*inv_total_6*total_17*total_4*total_3* &
+        prod_m_prod_3*2 + inv_total_4*l2_p_one*prod_m_prod_p_prod
+    prod_m_prod_p_prod_2 = -cdrive*mu*pp*inv_psi1_cube*inv_norm_sq*total_4_sq*inv_total_6*total* &
+        prod_p_prod_p_prod_15*2 + cdrive*mu*pp*inv_psi1_cube*inv_norm_sq*total_4_sq*inv_total_6*total_3* &
+        prod_p_prod_p_prod_7*2 + inv_total_4*cbend_total_6_p_prod*prod_p_prod_p_prod_2*2
+    total_26 = -cdrive*mu*pp*inv_psi1_sq*inv_norm_sq*inv_total_6*total_10*total_4*total_2* &
+        prod_m_prod*2 - cdrive*mu*pp*inv_psi1_sq*inv_norm_sq*inv_total_6*total_15*total_4*total_2* &
+        prod_m_prod_2*2 - cdrive*mu*pp*inv_psi1_sq*inv_norm_sq*inv_total_6*total_18*total_4*total_2* &
+        prod_m_prod_3*2 + inv_total_4_sq*total_23*total_2 + inv_total_4*l3_m_iota*prod_m_prod_p_prod_2
+    total_27 = -cdrive*mu*pp*inv_psi1_sq*inv_norm_sq*inv_total_6*total_8*total_4*total_2* &
+        prod_m_prod*2 - cdrive*mu*pp*inv_psi1_sq*inv_norm_sq*inv_total_6*total_14*total_4*total_2* &
+        prod_m_prod_2*2 - cdrive*mu*pp*inv_psi1_sq*inv_norm_sq*inv_total_6*total_17*total_4*total_2* &
+        prod_m_prod_3*2 + inv_total_4*l2_p_one*prod_m_prod_p_prod_2
+    prod_m_prod_m_prod = -cbend*total_5*total_6 + cdrive*mu*pp*inv_psi1_cube*inv_norm_sq* &
+        total_4_cube*inv_total_6*prod_p_prod_p_prod_16*4 - cmass*density*mu*inv_psi1_sq*total_4_pow4* &
+        inv_total_6*total_5
+    prod_m_prod_p_prod_3 = cdrive*mu*pp*inv_psi1_cube*inv_norm_sq*total_4_sq*inv_total_6*total_2* &
+        prod_p_prod_p_prod_15*2 - cdrive*mu*pp*inv_psi1_cube*inv_norm_sq*total_4_sq*inv_total_6*total_3* &
+        prod_p_prod_p_prod_11*2 + inv_total_4*cbend_total_6_p_prod*prod_p_prod_p_prod_3*2
+    total_28 = -cdrive*mu*pp*inv_psi1_cube*inv_norm_sq*total_4_sq*inv_total_6*total_13* &
+        x12_x23_m_x13_x22*total_3*prod_m_prod*2 - cdrive*mu*pp*inv_psi1_cube*inv_norm_sq*total_4_sq* &
+        inv_total_6*total_13*x13_x32_m_x12_x33*total_2*prod_m_prod*2 - cdrive*mu*pp*inv_psi1_cube* &
+        inv_norm_sq*total_4_sq*inv_total_6*total_13*total*x22_x33_m_x23_x32*prod_m_prod*2 - cdrive*mu*pp* &
+        inv_psi1_cube*inv_norm_sq*total_4_sq*inv_total_6*total_16*x12_x23_m_x13_x22*total_3*prod_m_prod_2* &
+        2 - cdrive*mu*pp*inv_psi1_cube*inv_norm_sq*total_4_sq*inv_total_6*total_16*x13_x32_m_x12_x33* &
+        total_2*prod_m_prod_2*2 - cdrive*mu*pp*inv_psi1_cube*inv_norm_sq*total_4_sq*inv_total_6*total_16* &
+        total*x22_x33_m_x23_x32*prod_m_prod_2*2 - cdrive*mu*pp*inv_psi1_cube*inv_norm_sq*total_4_sq* &
+        inv_total_6*total_19*x12_x23_m_x13_x22*total_3*prod_m_prod_3*2 - cdrive*mu*pp*inv_psi1_cube* &
+        inv_norm_sq*total_4_sq*inv_total_6*total_19*x13_x32_m_x12_x33*total_2*prod_m_prod_3*2 - cdrive*mu* &
+        pp*inv_psi1_cube*inv_norm_sq*total_4_sq*inv_total_6*total_19*total*x22_x33_m_x23_x32*prod_m_prod_3* &
+        2 - cdrive*mu*pp*inv_psi1_cube*inv_norm_sq*total_4_sq*inv_total_6*prod_p_prod_p_prod_4*total_3* &
+        prod_m_prod*2 - cdrive*mu*pp*inv_psi1_cube*inv_norm_sq*total_4_sq*inv_total_6*prod_p_prod_p_prod_5* &
+        total_2*prod_m_prod*2 - cdrive*mu*pp*inv_psi1_cube*inv_norm_sq*total_4_sq*inv_total_6* &
+        prod_p_prod_p_prod_6*total*prod_m_prod*2 - cdrive*mu*pp*inv_psi1_cube*inv_norm_sq*total_4_sq* &
+        inv_total_6*prod_p_prod_p_prod_8*total_3*prod_m_prod_2*2 - cdrive*mu*pp*inv_psi1_cube*inv_norm_sq* &
+        total_4_sq*inv_total_6*prod_p_prod_p_prod_9*total_2*prod_m_prod_2*2 - cdrive*mu*pp*inv_psi1_cube* &
+        inv_norm_sq*total_4_sq*inv_total_6*prod_p_prod_p_prod_10*total*prod_m_prod_2*2 - cdrive*mu*pp* &
+        inv_psi1_cube*inv_norm_sq*total_4_sq*inv_total_6*prod_p_prod_p_prod_12*total_3*prod_m_prod_3*2 - &
+        cdrive*mu*pp*inv_psi1_cube*inv_norm_sq*total_4_sq*inv_total_6*prod_p_prod_p_prod_13*total_2* &
+        prod_m_prod_3*2 - cdrive*mu*pp*inv_psi1_cube*inv_norm_sq*total_4_sq*inv_total_6* &
+        prod_p_prod_p_prod_14*total*prod_m_prod_3*2 - cdrive*mu*pp*inv_psi1_cube*inv_norm_sq*total_4_sq* &
+        inv_total_6*(psi1_total + x12_total_12 + prod)*total_20*prod_m_prod*2 - cdrive*mu*pp*inv_psi1_cube* &
+        inv_norm_sq*total_4_sq*inv_total_6*(psi1_total_2 + x22_total_12 + prod_2)*total_20*prod_m_prod_2*2 - &
+        cdrive*mu*pp*inv_psi1_cube*inv_norm_sq*total_4_sq*inv_total_6*(psi1_total_3 + x32_total_12 + prod_3) &
+        *total_20*prod_m_prod_3*2 + cdrive*mu*pp*inv_psi1_cube*inv_norm_sq*total_4_sq*inv_total_6*total* &
+        prod_p_prod_p_prod*prod_p_prod_p_prod_11*2 - cdrive*mu*pp*inv_psi1_cube*inv_norm_sq*total_4_sq* &
+        inv_total_6*total*prod_p_prod_p_prod_2*prod_p_prod_p_prod_15*2 - cdrive*mu*pp*inv_psi1_cube* &
+        inv_norm_sq*total_4_sq*inv_total_6*total_2*prod_p_prod_p_prod*prod_p_prod_p_prod_7*2 + cdrive*mu*pp* &
+        inv_psi1_cube*inv_norm_sq*total_4_sq*inv_total_6*total_2*prod_p_prod_p_prod_3*prod_p_prod_p_prod_15* &
+        2 + cdrive*mu*pp*inv_psi1_cube*inv_norm_sq*total_4_sq*inv_total_6*total_3*prod_p_prod_p_prod_2* &
+        prod_p_prod_p_prod_7*2 - cdrive*mu*pp*inv_psi1_cube*inv_norm_sq*total_4_sq*inv_total_6*total_3* &
+        prod_p_prod_p_prod_3*prod_p_prod_p_prod_11*2 - cdrive*mu*pp*inv_psi1_sq*inv_norm_sq*total_4_sq* &
+        inv_total_6*(l22_x13 - l23*x12 + y122_iota_m_l3 + y123_l2_p_one)*total_22*prod_m_prod*2 - cdrive*mu* &
+        pp*inv_psi1_sq*inv_norm_sq*total_4_sq*inv_total_6*total_8*x13_x21_m_x11_x23*total_3*prod_m_prod*2 - &
+        cdrive*mu*pp*inv_psi1_sq*inv_norm_sq*total_4_sq*inv_total_6*total_8*x11_x33_m_x13_x31*total_2* &
+        prod_m_prod*2 - cdrive*mu*pp*inv_psi1_sq*inv_norm_sq*total_4_sq*inv_total_6*total_8*total* &
+        x23_x31_m_x21_x33*prod_m_prod*2 - cdrive*mu*pp*inv_psi1_sq*inv_norm_sq*total_4_sq*inv_total_6* &
+        (l22_x23 - l23*x22 + y222_iota_m_l3 + y223_l2_p_one)*total_22*prod_m_prod_2*2 - cdrive*mu*pp* &
+        inv_psi1_sq*inv_norm_sq*total_4_sq*inv_total_6*total_14*x13_x21_m_x11_x23*total_3*prod_m_prod_2*2 - &
+        cdrive*mu*pp*inv_psi1_sq*inv_norm_sq*total_4_sq*inv_total_6*total_14*x11_x33_m_x13_x31*total_2* &
+        prod_m_prod_2*2 - cdrive*mu*pp*inv_psi1_sq*inv_norm_sq*total_4_sq*inv_total_6*total_14*total* &
+        x23_x31_m_x21_x33*prod_m_prod_2*2 - cdrive*mu*pp*inv_psi1_sq*inv_norm_sq*total_4_sq*inv_total_6* &
+        (l22_x33 - l23*x32 + y322_iota_m_l3 + y323_l2_p_one)*total_22*prod_m_prod_3*2 - cdrive*mu*pp* &
+        inv_psi1_sq*inv_norm_sq*total_4_sq*inv_total_6*total_17*x13_x21_m_x11_x23*total_3*prod_m_prod_3*2 - &
+        cdrive*mu*pp*inv_psi1_sq*inv_norm_sq*total_4_sq*inv_total_6*total_17*x11_x33_m_x13_x31*total_2* &
+        prod_m_prod_3*2 - cdrive*mu*pp*inv_psi1_sq*inv_norm_sq*total_4_sq*inv_total_6*total_17*total* &
+        x23_x31_m_x21_x33*prod_m_prod_3*2 - cdrive*mu*pp*inv_psi1_sq*inv_norm_sq*total_4_sq*inv_total_6* &
+        total_10*x11_x22_m_x12_x21*total_3*prod_m_prod*2 - cdrive*mu*pp*inv_psi1_sq*inv_norm_sq*total_4_sq* &
+        inv_total_6*total_10*x12_x31_m_x11_x32*total_2*prod_m_prod*2 - cdrive*mu*pp*inv_psi1_sq*inv_norm_sq* &
+        total_4_sq*inv_total_6*total_10*total*x21_x32_m_x22_x31*prod_m_prod*2 - cdrive*mu*pp*inv_psi1_sq* &
+        inv_norm_sq*total_4_sq*inv_total_6*total_15*x11_x22_m_x12_x21*total_3*prod_m_prod_2*2 - cdrive*mu* &
+        pp*inv_psi1_sq*inv_norm_sq*total_4_sq*inv_total_6*total_15*x12_x31_m_x11_x32*total_2*prod_m_prod_2* &
+        2 - cdrive*mu*pp*inv_psi1_sq*inv_norm_sq*total_4_sq*inv_total_6*total_15*total*x21_x32_m_x22_x31* &
+        prod_m_prod_2*2 - cdrive*mu*pp*inv_psi1_sq*inv_norm_sq*total_4_sq*inv_total_6*total_18* &
+        x11_x22_m_x12_x21*total_3*prod_m_prod_3*2 - cdrive*mu*pp*inv_psi1_sq*inv_norm_sq*total_4_sq* &
+        inv_total_6*total_18*x12_x31_m_x11_x32*total_2*prod_m_prod_3*2 - cdrive*mu*pp*inv_psi1_sq* &
+        inv_norm_sq*total_4_sq*inv_total_6*total_18*total*x21_x32_m_x22_x31*prod_m_prod_3*2 - cdrive*mu*pp* &
+        inv_psi1_sq*inv_norm_sq*total_4_sq*(l23_x13 - l33*x12 + y123_iota_m_l3 + y133_l2_p_one)*prod_m_prod* &
+        2 - cdrive*mu*pp*inv_psi1_sq*inv_norm_sq*total_4_sq*(l23_x23 - l33*x22 + y223_iota_m_l3 + &
+        y233_l2_p_one)*prod_m_prod_2*2 - cdrive*mu*pp*inv_psi1_sq*inv_norm_sq*total_4_sq*(l23_x33 - l33* &
+        x32 + y323_iota_m_l3 + y333_l2_p_one)*prod_m_prod_3*2 + cdrive*mu*pp*inv_psi1_sq*inv_norm_sq* &
+        inv_total_6*total_4*total_11*total*total_20*prod_m_prod*4 + cdrive*mu*pp*inv_psi1_sq*inv_norm_sq* &
+        inv_total_6*total_4*total_11*total_2*total_20*prod_m_prod_2*4 + cdrive*mu*pp*inv_psi1_sq* &
+        inv_norm_sq*inv_total_6*total_4*total_11*total_3*total_20*prod_m_prod_3*4 + cdrive*mu*pp* &
+        inv_psi1_sq*inv_norm_sq*inv_total_6*total_4*total_7*total*total_22*prod_m_prod*4 + cdrive*mu*pp* &
+        inv_psi1_sq*inv_norm_sq*inv_total_6*total_4*total_7*total_2*total_22*prod_m_prod_2*4 + cdrive*mu*pp* &
+        inv_psi1_sq*inv_norm_sq*inv_total_6*total_4*total_7*total_3*total_22*prod_m_prod_3*4 + cdrive*mu*pp* &
+        inv_psi1_sq*inv_norm_sq*total_4*total_9*total*prod_m_prod*4 + cdrive*mu*pp*inv_psi1_sq*inv_norm_sq* &
+        total_4*total_9*total_2*prod_m_prod_2*4 + cdrive*mu*pp*inv_psi1_sq*inv_norm_sq*total_4*total_9* &
+        total_3*prod_m_prod_3*4 + inv_norm_sq*inv_total_4*total_sq*prod_m_prod_m_prod*2 + inv_norm_sq* &
+        inv_total_4*total_2_sq*prod_m_prod_m_prod*2 + inv_norm_sq*inv_total_4*total_3_sq*prod_m_prod_m_prod* &
+        2 + inv_total_4*total_23*x11_x22_m_x12_x21*total_3*2 + inv_total_4*total_23*x12_x31_m_x11_x32* &
+        total_2*2 + inv_total_4*total_23*total*x21_x32_m_x22_x31*2 + l1_m_iota1_s*prod_m_prod_p_prod* &
+        x12_x23_m_x13_x22 + l1_m_iota1_s*prod_m_prod_p_prod_2*x13_x32_m_x12_x33 + l1_m_iota1_s* &
+        prod_m_prod_p_prod_3*x22_x33_m_x23_x32 + l2_p_one*prod_m_prod_p_prod*x13_x21_m_x11_x23 + l2_p_one* &
+        prod_m_prod_p_prod_2*x11_x33_m_x13_x31 + l2_p_one*prod_m_prod_p_prod_3*x23_x31_m_x21_x33 + &
+        l3_m_iota*prod_m_prod_p_prod*x11_x22_m_x12_x21 + l3_m_iota*prod_m_prod_p_prod_2*x12_x31_m_x11_x32 + &
+        l3_m_iota*prod_m_prod_p_prod_3*x21_x32_m_x22_x31
+    total_29 = -cdrive*mu*pp*inv_psi1_sq*inv_norm_sq*inv_total_6*total_10*total_4*total*prod_m_prod* &
+        2 - cdrive*mu*pp*inv_psi1_sq*inv_norm_sq*inv_total_6*total_15*total_4*total*prod_m_prod_2*2 - &
+        cdrive*mu*pp*inv_psi1_sq*inv_norm_sq*inv_total_6*total_18*total_4*total*prod_m_prod_3*2 + &
+        inv_total_4_sq*total_23*total + inv_total_4*l3_m_iota*prod_m_prod_p_prod_3
+    total_30 = -cdrive*mu*pp*inv_psi1_sq*inv_norm_sq*inv_total_6*total_8*total_4*total*prod_m_prod* &
+        2 - cdrive*mu*pp*inv_psi1_sq*inv_norm_sq*inv_total_6*total_14*total_4*total*prod_m_prod_2*2 - &
+        cdrive*mu*pp*inv_psi1_sq*inv_norm_sq*inv_total_6*total_17*total_4*total*prod_m_prod_3*2 + &
+        inv_total_4*l2_p_one*prod_m_prod_p_prod_3
+    total_31 = cdrive*mu*pp*y311*inv_psi1_sq*inv_norm_sq*inv_total_6*total_20*total_21*2 + cdrive* &
+        mu*pp*y312*inv_psi1_sq*inv_norm_sq*inv_total_6*total_22*total_21*2 + cdrive*mu*pp*y313*inv_psi1_sq* &
+        inv_norm_sq*total_21*2 - cdrive*mu*pp*inv_psi1_cube*inv_norm_sq*inv_total_6*total_13*total_4* &
+        total_3*prod_m_prod*2 - cdrive*mu*pp*inv_psi1_cube*inv_norm_sq*inv_total_6*total_16*total_4*total_3* &
+        prod_m_prod_2*2 - cdrive*mu*pp*inv_psi1_cube*inv_norm_sq*inv_total_6*total_19*total_4*total_3* &
+        prod_m_prod_3*2 - x31*inv_total_4_sq*total_28 + inv_total_4*l1_m_iota1_s*prod_m_prod_p_prod
+    total_32 = cdrive*mu*pp*y211*inv_psi1_sq*inv_norm_sq*inv_total_6*total_20*total_21*2 + cdrive* &
+        mu*pp*y212*inv_psi1_sq*inv_norm_sq*inv_total_6*total_22*total_21*2 + cdrive*mu*pp*y213*inv_psi1_sq* &
+        inv_norm_sq*total_21*2 - cdrive*mu*pp*inv_psi1_cube*inv_norm_sq*inv_total_6*total_13*total_4* &
+        total_2*prod_m_prod*2 - cdrive*mu*pp*inv_psi1_cube*inv_norm_sq*inv_total_6*total_16*total_4*total_2* &
+        prod_m_prod_2*2 - cdrive*mu*pp*inv_psi1_cube*inv_norm_sq*inv_total_6*total_19*total_4*total_2* &
+        prod_m_prod_3*2 - x21*inv_total_4_sq*total_28 + inv_total_4*l1_m_iota1_s*prod_m_prod_p_prod_2
+    total_33 = -cdrive*mu*pp*inv_psi1_cube*inv_norm_sq*inv_total_6*prod_p_prod_p_prod_6*total_4* &
+        prod_m_prod*2 - cdrive*mu*pp*inv_psi1_cube*inv_norm_sq*inv_total_6*prod_p_prod_p_prod_10*total_4* &
+        prod_m_prod_2*2 - cdrive*mu*pp*inv_psi1_cube*inv_norm_sq*inv_total_6*prod_p_prod_p_prod_14*total_4* &
+        prod_m_prod_3*2 + cdrive*mu*pp*inv_psi1_cube*inv_norm_sq*inv_total_6*total_4*prod_p_prod_p_prod* &
+        prod_p_prod_p_prod_11*2 - cdrive*mu*pp*inv_psi1_cube*inv_norm_sq*inv_total_6*total_4* &
+        prod_p_prod_p_prod_2*prod_p_prod_p_prod_15*2 + cdrive*mu*pp*inv_psi1_sq*inv_norm_sq*inv_total_6* &
+        total_11*total_20*prod_m_prod*2 + cdrive*mu*pp*inv_psi1_sq*inv_norm_sq*inv_total_6*total_7*total_22* &
+        prod_m_prod*2 + cdrive*mu*pp*inv_psi1_sq*inv_norm_sq*total_9*prod_m_prod*2 + inv_norm_sq* &
+        inv_total_4_sq*prod_m_prod_m_prod*total*2 + inv_total_4_sq*total_23*x21_x32_m_x22_x31
+    total_34 = cdrive*mu*pp*y111*inv_psi1_sq*inv_norm_sq*inv_total_6*total_20*total_21*2 + cdrive* &
+        mu*pp*y112*inv_psi1_sq*inv_norm_sq*inv_total_6*total_22*total_21*2 + cdrive*mu*pp*y113*inv_psi1_sq* &
+        inv_norm_sq*total_21*2 - cdrive*mu*pp*inv_psi1_cube*inv_norm_sq*inv_total_6*total_13*total_4*total* &
+        prod_m_prod*2 - cdrive*mu*pp*inv_psi1_cube*inv_norm_sq*inv_total_6*total_16*total_4*total* &
+        prod_m_prod_2*2 - cdrive*mu*pp*inv_psi1_cube*inv_norm_sq*inv_total_6*total_19*total_4*total* &
+        prod_m_prod_3*2 - x11*inv_total_4_sq*total_28 + inv_total_4*l1_m_iota1_s*prod_m_prod_p_prod_3
+    total_35 = -cdrive*mu*pp*inv_psi1_cube*inv_norm_sq*inv_total_6*prod_p_prod_p_prod_5*total_4* &
+        prod_m_prod*2 - cdrive*mu*pp*inv_psi1_cube*inv_norm_sq*inv_total_6*prod_p_prod_p_prod_9*total_4* &
+        prod_m_prod_2*2 - cdrive*mu*pp*inv_psi1_cube*inv_norm_sq*inv_total_6*prod_p_prod_p_prod_13*total_4* &
+        prod_m_prod_3*2 - cdrive*mu*pp*inv_psi1_cube*inv_norm_sq*inv_total_6*total_4*prod_p_prod_p_prod* &
+        prod_p_prod_p_prod_7*2 + cdrive*mu*pp*inv_psi1_cube*inv_norm_sq*inv_total_6*total_4* &
+        prod_p_prod_p_prod_3*prod_p_prod_p_prod_15*2 + cdrive*mu*pp*inv_psi1_sq*inv_norm_sq*inv_total_6* &
+        total_11*total_20*prod_m_prod_2*2 + cdrive*mu*pp*inv_psi1_sq*inv_norm_sq*inv_total_6*total_7* &
+        total_22*prod_m_prod_2*2 + cdrive*mu*pp*inv_psi1_sq*inv_norm_sq*total_9*prod_m_prod_2*2 + &
+        inv_norm_sq*inv_total_4_sq*prod_m_prod_m_prod*total_2*2 + inv_total_4_sq*total_23*x12_x31_m_x11_x32
+    total_36 = -cdrive*mu*pp*inv_psi1_cube*inv_norm_sq*inv_total_6*prod_p_prod_p_prod_4*total_4* &
+        prod_m_prod*2 - cdrive*mu*pp*inv_psi1_cube*inv_norm_sq*inv_total_6*prod_p_prod_p_prod_8*total_4* &
+        prod_m_prod_2*2 - cdrive*mu*pp*inv_psi1_cube*inv_norm_sq*inv_total_6*prod_p_prod_p_prod_12*total_4* &
+        prod_m_prod_3*2 + cdrive*mu*pp*inv_psi1_cube*inv_norm_sq*inv_total_6*total_4*prod_p_prod_p_prod_2* &
+        prod_p_prod_p_prod_7*2 - cdrive*mu*pp*inv_psi1_cube*inv_norm_sq*inv_total_6*total_4* &
+        prod_p_prod_p_prod_3*prod_p_prod_p_prod_11*2 + cdrive*mu*pp*inv_psi1_sq*inv_norm_sq*inv_total_6* &
+        total_11*total_20*prod_m_prod_3*2 + cdrive*mu*pp*inv_psi1_sq*inv_norm_sq*inv_total_6*total_7* &
+        total_22*prod_m_prod_3*2 + cdrive*mu*pp*inv_psi1_sq*inv_norm_sq*total_9*prod_m_prod_3*2 + &
+        inv_norm_sq*inv_total_4_sq*prod_m_prod_m_prod*total_3*2 + inv_total_4_sq*total_23*x11_x22_m_x12_x21
+    inv_norm_sq_sq = inv_norm_sq**2
+    neg_two_x21_x33_total_21 = -x21*x33*total_21*2
+    two_x23_x31_total_21 = x23*x31*total_21*2
+    neg_prod = -iota_m_l3*total_4*prod_m_prod*2
+    two_x11_x33_total_21 = x11*x33*total_21*2
+    neg_two_x13_x31_total_21 = -x13*x31*total_21*2
+    neg_prod_2 = -iota_m_l3*total_4*prod_m_prod_2*2
+    neg_two_x11_x23_total_21 = -x11*x23*total_21*2
+    two_x13_x21_total_21 = x13*x21*total_21*2
+    neg_prod_3 = -iota_m_l3*total_4*prod_m_prod_3*2
+    total_37 = x12*prod_m_prod + x22*prod_m_prod_2 + x32*prod_m_prod_3
+    total_38 = x13*prod_m_prod + x23*prod_m_prod_2 + x33*prod_m_prod_3
+    inv_psi1_pow4 = inv_psi1**4
+    neg_prod_4 = -cdrive*mu*pp*psi2*inv_psi1_cube*inv_norm_sq*inv_total_6*total_4*total_37*total_20* &
+        2
+    neg_prod_5 = -cdrive*mu*pp*y112*inv_psi1_sq*inv_norm_sq*inv_total_6*total_4*total_20* &
+        prod_m_prod*2
+    neg_prod_6 = -cdrive*mu*pp*y122*inv_psi1_sq*inv_norm_sq*inv_total_6*total_4*total_22* &
+        prod_m_prod*2
+    neg_prod_7 = -cdrive*mu*pp*y123*inv_psi1_sq*inv_norm_sq*total_4*prod_m_prod*2
+    neg_prod_8 = -cdrive*mu*pp*y212*inv_psi1_sq*inv_norm_sq*inv_total_6*total_4*total_20* &
+        prod_m_prod_2*2
+    neg_prod_9 = -cdrive*mu*pp*y222*inv_psi1_sq*inv_norm_sq*inv_total_6*total_4*total_22* &
+        prod_m_prod_2*2
+    neg_prod_10 = -cdrive*mu*pp*y223*inv_psi1_sq*inv_norm_sq*total_4*prod_m_prod_2*2
+    neg_prod_11 = -cdrive*mu*pp*y312*inv_psi1_sq*inv_norm_sq*inv_total_6*total_4*total_20* &
+        prod_m_prod_3*2
+    neg_prod_12 = -cdrive*mu*pp*y322*inv_psi1_sq*inv_norm_sq*inv_total_6*total_4*total_22* &
+        prod_m_prod_3*2
+    neg_prod_13 = -cdrive*mu*pp*y323*inv_psi1_sq*inv_norm_sq*total_4*prod_m_prod_3*2
+    x12_total_33 = x12*total_33
+    x22_total_35 = x22*total_35
+    x32_total_36 = x32*total_36
+    prod_p_prod_p_prod_17 = prod_m_prod_p_prod*x12_x23_m_x13_x22 + prod_m_prod_p_prod_2* &
+        x13_x32_m_x12_x33 + prod_m_prod_p_prod_3*x22_x33_m_x23_x32
+    value = inv_psi1*inv_norm_sq*(cbend*inv_total_4_sq*total_5*total_6 - cdrive*mu*pp*inv_psi1_cube* &
+        inv_norm_sq*inv_total_6*total_4*prod_p_prod_p_prod_16*2 + cmass*density*mu*inv_psi1_sq*total_4_sq* &
+        inv_total_6*total_5)
+    bz = psi1*inv_total_4_sq*total_6
+    gx11 = inv_psi1*inv_norm_sq*(cdrive*mu*pp*inv_psi1_sq*inv_norm_sq*inv_total_6*(x22_y313 - x32* &
+        y213)*total_20*total_21*2 + cdrive*mu*pp*inv_psi1_sq*inv_norm_sq*inv_total_6*(x22_y323 - x32*y223)* &
+        total_22*total_21*2 + cdrive*mu*pp*inv_psi1_sq*inv_norm_sq*inv_total_6*(neg_x23_y312 + x33_y212)* &
+        total_20*total_21*2 + cdrive*mu*pp*inv_psi1_sq*inv_norm_sq*inv_total_6*(neg_x23_y322 + x33_y222)* &
+        total_22*total_21*2 + cdrive*mu*pp*inv_psi1_sq*inv_norm_sq*(x22_y333 - x32*y233)*total_21*2 + &
+        cdrive*mu*pp*inv_psi1_sq*inv_norm_sq*(neg_x23_y323 + x33_y223)*total_21*2 + x22*total_24 - x23* &
+        total_25 - x32*total_26 + x33*total_27 - inv_total_4_sq*total_28*x22_x33_m_x23_x32)
+    gx21 = inv_psi1*inv_norm_sq*(cdrive*mu*pp*inv_psi1_sq*inv_norm_sq*inv_total_6* &
+        x32_y113_m_x12_y313*total_20*total_21*2 + cdrive*mu*pp*inv_psi1_sq*inv_norm_sq*inv_total_6* &
+        x32_y123_m_x12_y323*total_22*total_21*2 + cdrive*mu*pp*inv_psi1_sq*inv_norm_sq*inv_total_6* &
+        x13_y312_m_x33_y112*total_20*total_21*2 + cdrive*mu*pp*inv_psi1_sq*inv_norm_sq*inv_total_6* &
+        x13_y322_m_x33_y122*total_22*total_21*2 + cdrive*mu*pp*inv_psi1_sq*inv_norm_sq*x32_y133_m_x12_y333* &
+        total_21*2 + cdrive*mu*pp*inv_psi1_sq*inv_norm_sq*x13_y323_m_x33_y123*total_21*2 - x12*total_24 + &
+        x13*total_25 + x32*total_29 - x33*total_30 - inv_total_4_sq*total_28*x13_x32_m_x12_x33)
+    gx31 = inv_psi1*inv_norm_sq*(cdrive*mu*pp*inv_psi1_sq*inv_norm_sq*inv_total_6* &
+        x12_y213_m_x22_y113*total_20*total_21*2 + cdrive*mu*pp*inv_psi1_sq*inv_norm_sq*inv_total_6* &
+        x12_y223_m_x22_y123*total_22*total_21*2 + cdrive*mu*pp*inv_psi1_sq*inv_norm_sq*inv_total_6* &
+        x23_y112_m_x13_y212*total_20*total_21*2 + cdrive*mu*pp*inv_psi1_sq*inv_norm_sq*inv_total_6* &
+        x23_y122_m_x13_y222*total_22*total_21*2 + cdrive*mu*pp*inv_psi1_sq*inv_norm_sq*x12_y233_m_x22_y133* &
+        total_21*2 + cdrive*mu*pp*inv_psi1_sq*inv_norm_sq*x23_y123_m_x13_y223*total_21*2 + x12*total_26 - &
+        x13*total_27 - x22*total_29 + x23*total_30 - inv_total_4_sq*total_28*x12_x23_m_x13_x22)
+    gx12 = inv_psi1*inv_norm_sq*(cdrive*l23*mu*pp*inv_psi1_sq*inv_norm_sq*inv_total_6*total_4* &
+        total_22*prod_m_prod*2 + cdrive*l33*mu*pp*inv_psi1_sq*inv_norm_sq*total_4*prod_m_prod*2 - cdrive*mu* &
+        pp*x21*y313*inv_psi1_sq*inv_norm_sq*inv_total_6*total_20*total_21*2 - cdrive*mu*pp*x21*y323* &
+        inv_psi1_sq*inv_norm_sq*inv_total_6*total_22*total_21*2 - cdrive*mu*pp*x21*y333*inv_psi1_sq* &
+        inv_norm_sq*total_21*2 + cdrive*mu*pp*x31*y213*inv_psi1_sq*inv_norm_sq*inv_total_6*total_20* &
+        total_21*2 + cdrive*mu*pp*x31*y223*inv_psi1_sq*inv_norm_sq*inv_total_6*total_22*total_21*2 + cdrive* &
+        mu*pp*x31*y233*inv_psi1_sq*inv_norm_sq*total_21*2 - cdrive*mu*pp*inv_psi1_cube*inv_norm_sq* &
+        inv_total_6*total_12*total_4*total_20*prod_m_prod*2 - x21*total_24 + x23*total_31 + x31*total_26 - &
+        x33*total_32 + iota_m_l3*total_33)
+    gx22 = inv_psi1*inv_norm_sq*(cdrive*l23*mu*pp*inv_psi1_sq*inv_norm_sq*inv_total_6*total_4* &
+        total_22*prod_m_prod_2*2 + cdrive*l33*mu*pp*inv_psi1_sq*inv_norm_sq*total_4*prod_m_prod_2*2 + &
+        cdrive*mu*pp*x11*y313*inv_psi1_sq*inv_norm_sq*inv_total_6*total_20*total_21*2 + cdrive*mu*pp*x11* &
+        y323*inv_psi1_sq*inv_norm_sq*inv_total_6*total_22*total_21*2 + cdrive*mu*pp*x11*y333*inv_psi1_sq* &
+        inv_norm_sq*total_21*2 - cdrive*mu*pp*x31*y113*inv_psi1_sq*inv_norm_sq*inv_total_6*total_20* &
+        total_21*2 - cdrive*mu*pp*x31*y123*inv_psi1_sq*inv_norm_sq*inv_total_6*total_22*total_21*2 - cdrive* &
+        mu*pp*x31*y133*inv_psi1_sq*inv_norm_sq*total_21*2 - cdrive*mu*pp*inv_psi1_cube*inv_norm_sq* &
+        inv_total_6*total_12*total_4*total_20*prod_m_prod_2*2 + x11*total_24 - x13*total_31 - x31*total_29 + &
+        x33*total_34 + iota_m_l3*total_35)
+    gx32 = inv_psi1*inv_norm_sq*(cdrive*l23*mu*pp*inv_psi1_sq*inv_norm_sq*inv_total_6*total_4* &
+        total_22*prod_m_prod_3*2 + cdrive*l33*mu*pp*inv_psi1_sq*inv_norm_sq*total_4*prod_m_prod_3*2 - &
+        cdrive*mu*pp*x11*y213*inv_psi1_sq*inv_norm_sq*inv_total_6*total_20*total_21*2 - cdrive*mu*pp*x11* &
+        y223*inv_psi1_sq*inv_norm_sq*inv_total_6*total_22*total_21*2 - cdrive*mu*pp*x11*y233*inv_psi1_sq* &
+        inv_norm_sq*total_21*2 + cdrive*mu*pp*x21*y113*inv_psi1_sq*inv_norm_sq*inv_total_6*total_20* &
+        total_21*2 + cdrive*mu*pp*x21*y123*inv_psi1_sq*inv_norm_sq*inv_total_6*total_22*total_21*2 + cdrive* &
+        mu*pp*x21*y133*inv_psi1_sq*inv_norm_sq*total_21*2 - cdrive*mu*pp*inv_psi1_cube*inv_norm_sq* &
+        inv_total_6*total_12*total_4*total_20*prod_m_prod_3*2 - x11*total_26 + x13*total_32 + x21*total_29 - &
+        x23*total_34 + iota_m_l3*total_36)
+    gx13 = inv_psi1*inv_norm_sq*(-cdrive*l22*mu*pp*inv_psi1_sq*inv_norm_sq*inv_total_6*total_4* &
+        total_22*prod_m_prod*2 - cdrive*l23*mu*pp*inv_psi1_sq*inv_norm_sq*total_4*prod_m_prod*2 + cdrive*mu* &
+        pp*x21*y312*inv_psi1_sq*inv_norm_sq*inv_total_6*total_20*total_21*2 + cdrive*mu*pp*x21*y322* &
+        inv_psi1_sq*inv_norm_sq*inv_total_6*total_22*total_21*2 + cdrive*mu*pp*x21*y323*inv_psi1_sq* &
+        inv_norm_sq*total_21*2 - cdrive*mu*pp*x31*y212*inv_psi1_sq*inv_norm_sq*inv_total_6*total_20* &
+        total_21*2 - cdrive*mu*pp*x31*y222*inv_psi1_sq*inv_norm_sq*inv_total_6*total_22*total_21*2 - cdrive* &
+        mu*pp*x31*y223*inv_psi1_sq*inv_norm_sq*total_21*2 - cdrive*mu*pp*inv_psi1_cube*inv_norm_sq* &
+        inv_total_6*l21_psi1_p_psi2_l2_p_one*total_4*total_20*prod_m_prod*2 + x21*total_25 - x22*total_31 - &
+        x31*total_27 + x32*total_32 + l2_p_one*total_33)
+    gx23 = inv_psi1*inv_norm_sq*(-cdrive*l22*mu*pp*inv_psi1_sq*inv_norm_sq*inv_total_6*total_4* &
+        total_22*prod_m_prod_2*2 - cdrive*l23*mu*pp*inv_psi1_sq*inv_norm_sq*total_4*prod_m_prod_2*2 - &
+        cdrive*mu*pp*x11*y312*inv_psi1_sq*inv_norm_sq*inv_total_6*total_20*total_21*2 - cdrive*mu*pp*x11* &
+        y322*inv_psi1_sq*inv_norm_sq*inv_total_6*total_22*total_21*2 - cdrive*mu*pp*x11*y323*inv_psi1_sq* &
+        inv_norm_sq*total_21*2 + cdrive*mu*pp*x31*y112*inv_psi1_sq*inv_norm_sq*inv_total_6*total_20* &
+        total_21*2 + cdrive*mu*pp*x31*y122*inv_psi1_sq*inv_norm_sq*inv_total_6*total_22*total_21*2 + cdrive* &
+        mu*pp*x31*y123*inv_psi1_sq*inv_norm_sq*total_21*2 - cdrive*mu*pp*inv_psi1_cube*inv_norm_sq* &
+        inv_total_6*l21_psi1_p_psi2_l2_p_one*total_4*total_20*prod_m_prod_2*2 - x11*total_25 + x12* &
+        total_31 + x31*total_30 - x32*total_34 + l2_p_one*total_35)
+    gx33 = inv_psi1*inv_norm_sq*(-cdrive*l22*mu*pp*inv_psi1_sq*inv_norm_sq*inv_total_6*total_4* &
+        total_22*prod_m_prod_3*2 - cdrive*l23*mu*pp*inv_psi1_sq*inv_norm_sq*total_4*prod_m_prod_3*2 + &
+        cdrive*mu*pp*x11*y212*inv_psi1_sq*inv_norm_sq*inv_total_6*total_20*total_21*2 + cdrive*mu*pp*x11* &
+        y222*inv_psi1_sq*inv_norm_sq*inv_total_6*total_22*total_21*2 + cdrive*mu*pp*x11*y223*inv_psi1_sq* &
+        inv_norm_sq*total_21*2 - cdrive*mu*pp*x21*y112*inv_psi1_sq*inv_norm_sq*inv_total_6*total_20* &
+        total_21*2 - cdrive*mu*pp*x21*y122*inv_psi1_sq*inv_norm_sq*inv_total_6*total_22*total_21*2 - cdrive* &
+        mu*pp*x21*y123*inv_psi1_sq*inv_norm_sq*total_21*2 - cdrive*mu*pp*inv_psi1_cube*inv_norm_sq* &
+        inv_total_6*l21_psi1_p_psi2_l2_p_one*total_4*total_20*prod_m_prod_3*2 + x11*total_27 - x12* &
+        total_32 - x21*total_30 + x22*total_34 + l2_p_one*total_36)
+    gy111 = cdrive*mu*pp*inv_psi1_cube*inv_norm_sq_sq*inv_total_6*x22_x33_m_x23_x32*total_20* &
+        total_21*2
+    gy211 = cdrive*mu*pp*inv_psi1_cube*inv_norm_sq_sq*inv_total_6*x13_x32_m_x12_x33*total_20* &
+        total_21*2
+    gy311 = cdrive*mu*pp*inv_psi1_cube*inv_norm_sq_sq*inv_total_6*x12_x23_m_x13_x22*total_20* &
+        total_21*2
+    gy112 = cdrive*mu*pp*inv_psi1_cube*inv_norm_sq_sq*inv_total_6*(-x21*x33*total_20*total_21*2 + &
+        x23*x31*total_20*total_21*2 - iota_m_l3*total_4*total_20*prod_m_prod*2 + x22_x33_m_x23_x32*total_22* &
+        total_21*2)
+    gy212 = cdrive*mu*pp*inv_psi1_cube*inv_norm_sq_sq*inv_total_6*(x11*x33*total_20*total_21*2 - &
+        x13*x31*total_20*total_21*2 - iota_m_l3*total_4*total_20*prod_m_prod_2*2 + x13_x32_m_x12_x33* &
+        total_22*total_21*2)
+    gy312 = cdrive*mu*pp*inv_psi1_cube*inv_norm_sq_sq*inv_total_6*(-x11*x23*total_20*total_21*2 + &
+        x13*x21*total_20*total_21*2 - iota_m_l3*total_4*total_20*prod_m_prod_3*2 + x12_x23_m_x13_x22* &
+        total_22*total_21*2)
+    gy122 = cdrive*mu*pp*inv_psi1_cube*inv_norm_sq_sq*inv_total_6*(neg_two_x21_x33_total_21 + &
+        two_x23_x31_total_21 - iota_m_l3*total_4*prod_m_prod*2)*total_22
+    gy222 = cdrive*mu*pp*inv_psi1_cube*inv_norm_sq_sq*inv_total_6*(two_x11_x33_total_21 - x13*x31* &
+        total_21*2 - iota_m_l3*total_4*prod_m_prod_2*2)*total_22
+    gy322 = cdrive*mu*pp*inv_psi1_cube*inv_norm_sq_sq*inv_total_6*(neg_two_x11_x23_total_21 + &
+        two_x13_x21_total_21 - iota_m_l3*total_4*prod_m_prod_3*2)*total_22
+    gy113 = cdrive*mu*pp*inv_psi1_cube*inv_norm_sq_sq*(x21*x32*inv_total_6*total_20*total_21*2 - &
+        x22*x31*inv_total_6*total_20*total_21*2 - inv_total_6*l2_p_one*total_4*total_20*prod_m_prod*2 + &
+        x22_x33_m_x23_x32*total_21*2)
+    gy213 = cdrive*mu*pp*inv_psi1_cube*inv_norm_sq_sq*(-x11*x32*inv_total_6*total_20*total_21*2 + &
+        x12*x31*inv_total_6*total_20*total_21*2 - inv_total_6*l2_p_one*total_4*total_20*prod_m_prod_2*2 + &
+        x13_x32_m_x12_x33*total_21*2)
+    gy313 = cdrive*mu*pp*inv_psi1_cube*inv_norm_sq_sq*(x11*x22*inv_total_6*total_20*total_21*2 - &
+        x12*x21*inv_total_6*total_20*total_21*2 - inv_total_6*l2_p_one*total_4*total_20*prod_m_prod_3*2 + &
+        x12_x23_m_x13_x22*total_21*2)
+    gy123 = cdrive*mu*pp*inv_psi1_cube*inv_norm_sq_sq*(x21*x32*inv_total_6*total_22*total_21*2 - &
+        x21*x33*total_21*2 - x22*x31*inv_total_6*total_22*total_21*2 + two_x23_x31_total_21 - inv_total_6* &
+        l2_p_one*total_4*total_22*prod_m_prod*2 - iota_m_l3*total_4*prod_m_prod*2)
+    gy223 = cdrive*mu*pp*inv_psi1_cube*inv_norm_sq_sq*(-x11*x32*inv_total_6*total_22*total_21*2 + &
+        two_x11_x33_total_21 + x12*x31*inv_total_6*total_22*total_21*2 - x13*x31*total_21*2 - inv_total_6* &
+        l2_p_one*total_4*total_22*prod_m_prod_2*2 - iota_m_l3*total_4*prod_m_prod_2*2)
+    gy323 = cdrive*mu*pp*inv_psi1_cube*inv_norm_sq_sq*(x11*x22*inv_total_6*total_22*total_21*2 - &
+        x11*x23*total_21*2 - x12*x21*inv_total_6*total_22*total_21*2 + two_x13_x21_total_21 - inv_total_6* &
+        l2_p_one*total_4*total_22*prod_m_prod_3*2 - iota_m_l3*total_4*prod_m_prod_3*2)
+    gy133 = cdrive*mu*pp*inv_psi1_cube*inv_norm_sq_sq*(x21*x32*total_21*2 - x22*x31*total_21*2 - &
+        l2_p_one*total_4*prod_m_prod*2)
+    gy233 = cdrive*mu*pp*inv_psi1_cube*inv_norm_sq_sq*(-x11*x32*total_21*2 + x12*x31*total_21*2 - &
+        l2_p_one*total_4*prod_m_prod_2*2)
+    gy333 = cdrive*mu*pp*inv_psi1_cube*inv_norm_sq_sq*(x11*x22*total_21*2 - x12*x21*total_21*2 - &
+        l2_p_one*total_4*prod_m_prod_3*2)
+    gpsi1 = inv_psi1_sq*inv_norm_sq*(-cdrive*iota1*mu*pp*inv_psi1_sq*inv_norm_sq*inv_total_6* &
+        total_4*total_37*total_20*2 - cdrive*l21*mu*pp*inv_psi1_sq*inv_norm_sq*inv_total_6*total_4*total_38* &
+        total_20*2 - cdrive*l22*mu*pp*x13*inv_psi1_sq*inv_norm_sq*inv_total_6*total_4*total_22*prod_m_prod* &
+        2 - cdrive*l22*mu*pp*x23*inv_psi1_sq*inv_norm_sq*inv_total_6*total_4*total_22*prod_m_prod_2*2 - &
+        cdrive*l22*mu*pp*x33*inv_psi1_sq*inv_norm_sq*inv_total_6*total_4*total_22*prod_m_prod_3*2 + cdrive* &
+        l23*mu*pp*x12*inv_psi1_sq*inv_norm_sq*inv_total_6*total_4*total_22*prod_m_prod*2 - cdrive*l23*mu*pp* &
+        x13*inv_psi1_sq*inv_norm_sq*total_4*prod_m_prod*2 + cdrive*l23*mu*pp*x22*inv_psi1_sq*inv_norm_sq* &
+        inv_total_6*total_4*total_22*prod_m_prod_2*2 - cdrive*l23*mu*pp*x23*inv_psi1_sq*inv_norm_sq*total_4* &
+        prod_m_prod_2*2 + cdrive*l23*mu*pp*x32*inv_psi1_sq*inv_norm_sq*inv_total_6*total_4*total_22* &
+        prod_m_prod_3*2 - cdrive*l23*mu*pp*x33*inv_psi1_sq*inv_norm_sq*total_4*prod_m_prod_3*2 + cdrive*l31* &
+        mu*pp*inv_psi1_sq*inv_norm_sq*inv_total_6*total_4*total_37*total_20*2 + cdrive*l33*mu*pp*x12* &
+        inv_psi1_sq*inv_norm_sq*total_4*prod_m_prod*2 + cdrive*l33*mu*pp*x22*inv_psi1_sq*inv_norm_sq* &
+        total_4*prod_m_prod_2*2 + cdrive*l33*mu*pp*x32*inv_psi1_sq*inv_norm_sq*total_4*prod_m_prod_3*2 - &
+        cdrive*mu*pp*y112*inv_psi1_sq*inv_norm_sq*inv_total_6*iota_m_l3*total_4*total_20*prod_m_prod*2 - &
+        cdrive*mu*pp*y113*inv_psi1_sq*inv_norm_sq*inv_total_6*l2_p_one*total_4*total_20*prod_m_prod*2 - &
+        cdrive*mu*pp*y122*inv_psi1_sq*inv_norm_sq*inv_total_6*iota_m_l3*total_4*total_22*prod_m_prod*2 - &
+        cdrive*mu*pp*y123*inv_psi1_sq*inv_norm_sq*inv_total_6*l2_p_one*total_4*total_22*prod_m_prod*2 - &
+        cdrive*mu*pp*y123*inv_psi1_sq*inv_norm_sq*iota_m_l3*total_4*prod_m_prod*2 - cdrive*mu*pp*y133* &
+        inv_psi1_sq*inv_norm_sq*l2_p_one*total_4*prod_m_prod*2 - cdrive*mu*pp*y212*inv_psi1_sq*inv_norm_sq* &
+        inv_total_6*iota_m_l3*total_4*total_20*prod_m_prod_2*2 - cdrive*mu*pp*y213*inv_psi1_sq*inv_norm_sq* &
+        inv_total_6*l2_p_one*total_4*total_20*prod_m_prod_2*2 - cdrive*mu*pp*y222*inv_psi1_sq*inv_norm_sq* &
+        inv_total_6*iota_m_l3*total_4*total_22*prod_m_prod_2*2 - cdrive*mu*pp*y223*inv_psi1_sq*inv_norm_sq* &
+        inv_total_6*l2_p_one*total_4*total_22*prod_m_prod_2*2 - cdrive*mu*pp*y223*inv_psi1_sq*inv_norm_sq* &
+        iota_m_l3*total_4*prod_m_prod_2*2 - cdrive*mu*pp*y233*inv_psi1_sq*inv_norm_sq*l2_p_one*total_4* &
+        prod_m_prod_2*2 - cdrive*mu*pp*y312*inv_psi1_sq*inv_norm_sq*inv_total_6*iota_m_l3*total_4*total_20* &
+        prod_m_prod_3*2 - cdrive*mu*pp*y313*inv_psi1_sq*inv_norm_sq*inv_total_6*l2_p_one*total_4*total_20* &
+        prod_m_prod_3*2 - cdrive*mu*pp*y322*inv_psi1_sq*inv_norm_sq*inv_total_6*iota_m_l3*total_4*total_22* &
+        prod_m_prod_3*2 - cdrive*mu*pp*y323*inv_psi1_sq*inv_norm_sq*inv_total_6*l2_p_one*total_4*total_22* &
+        prod_m_prod_3*2 - cdrive*mu*pp*y323*inv_psi1_sq*inv_norm_sq*iota_m_l3*total_4*prod_m_prod_3*2 - &
+        cdrive*mu*pp*y333*inv_psi1_sq*inv_norm_sq*l2_p_one*total_4*prod_m_prod_3*2 + cdrive*mu*pp* &
+        inv_psi1_cube*inv_norm_sq*inv_total_6*total_4*prod_p_prod_p_prod_16*2 + x12*iota_m_l3*total_33 + &
+        x13*l2_p_one*total_33 + x22*iota_m_l3*total_35 + x23*l2_p_one*total_35 + x32*iota_m_l3*total_36 + &
+        x33*l2_p_one*total_36)
+    gpsi2 = -cdrive*mu*pp*inv_psi1_pow4*inv_norm_sq_sq*inv_total_6*total_4*(iota_m_l3*total_37 + &
+        l2_p_one*total_38)*total_20*2
+    giota = inv_psi1*inv_norm_sq*(neg_prod_4 - cdrive*mu*pp*y112*inv_psi1_sq*inv_norm_sq* &
+        inv_total_6*total_4*total_20*prod_m_prod*2 - cdrive*mu*pp*y122*inv_psi1_sq*inv_norm_sq*inv_total_6* &
+        total_4*total_22*prod_m_prod*2 - cdrive*mu*pp*y123*inv_psi1_sq*inv_norm_sq*total_4*prod_m_prod*2 - &
+        cdrive*mu*pp*y212*inv_psi1_sq*inv_norm_sq*inv_total_6*total_4*total_20*prod_m_prod_2*2 - cdrive*mu* &
+        pp*y222*inv_psi1_sq*inv_norm_sq*inv_total_6*total_4*total_22*prod_m_prod_2*2 - cdrive*mu*pp*y223* &
+        inv_psi1_sq*inv_norm_sq*total_4*prod_m_prod_2*2 - cdrive*mu*pp*y312*inv_psi1_sq*inv_norm_sq* &
+        inv_total_6*total_4*total_20*prod_m_prod_3*2 - cdrive*mu*pp*y322*inv_psi1_sq*inv_norm_sq* &
+        inv_total_6*total_4*total_22*prod_m_prod_3*2 - cdrive*mu*pp*y323*inv_psi1_sq*inv_norm_sq*total_4* &
+        prod_m_prod_3*2 + x12_total_33 + x22_total_35 + x32_total_36 - inv_total_4*(prod_m_prod_p_prod* &
+        x11_x22_m_x12_x21 + prod_m_prod_p_prod_2*x12_x31_m_x11_x32 + prod_m_prod_p_prod_3*x21_x32_m_x22_x31) &
+        )
+    giota1 = inv_psi1*inv_norm_sq*(-cdrive*mu*pp*inv_psi1_sq*inv_norm_sq*inv_total_6*total_4* &
+        total_37*total_20*2 - s*inv_total_4*prod_p_prod_p_prod_17)
+    gpp = -cdrive*mu*inv_psi1_pow4*inv_norm_sq_sq*inv_total_6*total_4*prod_p_prod_p_prod_16*2
+    gl2 = inv_psi1*inv_norm_sq*(-cdrive*mu*pp*psi2*inv_psi1_cube*inv_norm_sq*inv_total_6*total_4* &
+        total_38*total_20*2 - cdrive*mu*pp*y113*inv_psi1_sq*inv_norm_sq*inv_total_6*total_4*total_20* &
+        prod_m_prod*2 - cdrive*mu*pp*y123*inv_psi1_sq*inv_norm_sq*inv_total_6*total_4*total_22*prod_m_prod* &
+        2 - cdrive*mu*pp*y133*inv_psi1_sq*inv_norm_sq*total_4*prod_m_prod*2 - cdrive*mu*pp*y213*inv_psi1_sq* &
+        inv_norm_sq*inv_total_6*total_4*total_20*prod_m_prod_2*2 - cdrive*mu*pp*y223*inv_psi1_sq* &
+        inv_norm_sq*inv_total_6*total_4*total_22*prod_m_prod_2*2 - cdrive*mu*pp*y233*inv_psi1_sq* &
+        inv_norm_sq*total_4*prod_m_prod_2*2 - cdrive*mu*pp*y313*inv_psi1_sq*inv_norm_sq*inv_total_6*total_4* &
+        total_20*prod_m_prod_3*2 - cdrive*mu*pp*y323*inv_psi1_sq*inv_norm_sq*inv_total_6*total_4*total_22* &
+        prod_m_prod_3*2 - cdrive*mu*pp*y333*inv_psi1_sq*inv_norm_sq*total_4*prod_m_prod_3*2 + x13*total_33 + &
+        x23*total_35 + x33*total_36 + inv_total_4*prod_m_prod_p_prod*x13_x21_m_x11_x23 + inv_total_4* &
+        prod_m_prod_p_prod_2*x11_x33_m_x13_x31 + inv_total_4*prod_m_prod_p_prod_3*x23_x31_m_x21_x33)
+    gl3 = inv_psi1*inv_norm_sq*(inv_total_4*prod_m_prod_p_prod*x11_x22_m_x12_x21 + inv_total_4* &
+        prod_m_prod_p_prod_2*x12_x31_m_x11_x32 + inv_total_4*prod_m_prod_p_prod_3*x21_x32_m_x22_x31 - &
+        (neg_prod_4 - cdrive*mu*pp*y112*inv_psi1_sq*inv_norm_sq*inv_total_6*total_4*total_20*prod_m_prod*2 - &
+        cdrive*mu*pp*y122*inv_psi1_sq*inv_norm_sq*inv_total_6*total_4*total_22*prod_m_prod*2 - cdrive*mu*pp* &
+        y123*inv_psi1_sq*inv_norm_sq*total_4*prod_m_prod*2 - cdrive*mu*pp*y212*inv_psi1_sq*inv_norm_sq* &
+        inv_total_6*total_4*total_20*prod_m_prod_2*2 - cdrive*mu*pp*y222*inv_psi1_sq*inv_norm_sq* &
+        inv_total_6*total_4*total_22*prod_m_prod_2*2 - cdrive*mu*pp*y223*inv_psi1_sq*inv_norm_sq*total_4* &
+        prod_m_prod_2*2 - cdrive*mu*pp*y312*inv_psi1_sq*inv_norm_sq*inv_total_6*total_4*total_20* &
+        prod_m_prod_3*2 - cdrive*mu*pp*y322*inv_psi1_sq*inv_norm_sq*inv_total_6*total_4*total_22* &
+        prod_m_prod_3*2 - cdrive*mu*pp*y323*inv_psi1_sq*inv_norm_sq*total_4*prod_m_prod_3*2 + x12_total_33 + &
+        x22_total_35 + x32_total_36))
+    gl21 = -cdrive*mu*pp*inv_psi1_cube*inv_norm_sq_sq*inv_total_6*total_4*total_38*total_20*2
+    gl22 = -cdrive*mu*pp*inv_psi1_cube*inv_norm_sq_sq*inv_total_6*total_4*total_38*total_22*2
+    gl23 = cdrive*mu*pp*inv_psi1_cube*inv_norm_sq_sq*total_4*(x12*inv_total_6*total_22*prod_m_prod* &
+        2 - x13*prod_m_prod*2 + x22*inv_total_6*total_22*prod_m_prod_2*2 - x23*prod_m_prod_2*2 + x32* &
+        inv_total_6*total_22*prod_m_prod_3*2 - x33*prod_m_prod_3*2)
+    gl31 = cdrive*mu*pp*inv_psi1_cube*inv_norm_sq_sq*inv_total_6*total_4*total_37*total_20*2
+    gl33 = cdrive*mu*pp*inv_psi1_cube*inv_norm_sq_sq*total_4*total_37*2
+    gl1 = inv_psi1*inv_norm_sq*inv_total_4*prod_p_prod_p_prod_17
+    gdensity = cmass*mu*inv_psi1_cube*inv_norm_sq*total_4_sq*inv_total_6*total_5
+
+end subroutine flux_ballooning_gradient
+
+! Generated by fortsym. Do not edit.
+! Generator: gen_ideal_flux
+! Generator revision: 6c63449d18f6cef64a754c8acfc10412f093347c
+! Regenerate with: gen_ideal_flux from pinned FortSym build
+
 pure elemental subroutine flux_straight_angle(r, r1, r2, r3, r11, r12, r22, r13, r23, r33, z1, z2, &
         z3, z11, z12, z22, z13, z23, z33, l1, l2, l3, l11, l12, l22, l13, l23, l33, sr, sr1, sr2, sr3, sr11, &
         sr12, sr22, sr13, sr23, sr33, sz1, sz2, sz3, sz11, sz12, sz22, sz13, sz23, sz33)
@@ -1266,6 +3316,52 @@ pure subroutine flux_form_matrix_array(b, g, q, p, gam, mu, c)
         12),c(3,12),c(4,12),c(5,12),c(6,12),c(7,12),c(8,12),c(9,12), &
         c(10,12),c(11,12),c(12,12))
 end subroutine flux_form_matrix_array
+pure subroutine flux_energy_gradient_array(xu, xuu, s, lam, &
+        gam, mu, lambda, jets, energy, jac, dxu, dxuu, ds, dlam)
+    ! s = (psi1, psi2, iota, iota1, pp, p, density)
+    use, intrinsic :: iso_fortran_env, only: dp => real64
+    real(dp), intent(in) :: xu(3,3), xuu(3,3,3), s(7), lam(7), &
+        gam, mu, lambda, jets(12)
+    real(dp), intent(out) :: energy, jac, dxu(3,3), dxuu(3,3,3), ds(7), dlam(7)
+    dxuu = 0
+    call flux_energy_gradient(xu(1,1),xu(2,1),xu(3,1),xu(1,2),xu(2,2), &
+        xu(3,2),xu(1,3),xu(2,3),xu(3,3),xuu(1,1,1),xuu(2,1,1),xuu(3,1, &
+        1),xuu(1,1,2),xuu(2,1,2),xuu(3,1,2),xuu(1,2,2),xuu(2,2,2), &
+        xuu(3,2,2),xuu(1,1,3),xuu(2,1,3),xuu(3,1,3),xuu(1,2,3),xuu(2,2, &
+        3),xuu(3,2,3),xuu(1,3,3),xuu(2,3,3),xuu(3,3,3),s(1),s(2),s(3), &
+        s(4),s(5),lam(1),lam(2),lam(3),lam(4),lam(5),lam(6),lam(7), &
+        s(6),s(7),gam,mu,lambda,jets(1),jets(2),jets(3),jets(4), &
+        jets(5),jets(6),jets(7),jets(8),jets(9),jets(10),jets(11), &
+        jets(12),energy,jac,dxu(1,1),dxu(2,1),dxu(3,1),dxu(1,2),dxu(2, &
+        2),dxu(3,2),dxu(1,3),dxu(2,3),dxu(3,3),dxuu(1,1,1),dxuu(2,1,1), &
+        dxuu(3,1,1),dxuu(1,1,2),dxuu(2,1,2),dxuu(3,1,2),dxuu(1,2,2), &
+        dxuu(2,2,2),dxuu(3,2,2),dxuu(1,1,3),dxuu(2,1,3),dxuu(3,1,3), &
+        dxuu(1,2,3),dxuu(2,2,3),dxuu(3,2,3),dxuu(1,3,3),dxuu(2,3,3), &
+        dxuu(3,3,3),ds(1),ds(2),ds(3),ds(4),ds(5),dlam(1),dlam(2), &
+        dlam(3),dlam(4),dlam(5),dlam(6),dlam(7),ds(6),ds(7))
+end subroutine flux_energy_gradient_array
+pure subroutine flux_ballooning_gradient_array(xu, xuu, s, lam, l1, &
+        along, mu, c, value, bz, dxu, dxuu, ds, dlam, dl1)
+    ! s = (psi1, psi2, iota, iota1, pp, density), c = (cbend, cdrive, cmass)
+    use, intrinsic :: iso_fortran_env, only: dp => real64
+    real(dp), intent(in) :: xu(3,3), xuu(3,3,3), s(6), lam(7), l1, along, mu, c(3)
+    real(dp), intent(out) :: value, bz, dxu(3,3), dxuu(3,3,3), ds(6), dlam(7), dl1
+    dxuu = 0
+    call flux_ballooning_gradient(xu(1,1),xu(2,1),xu(3,1),xu(1,2),xu(2, &
+        2),xu(3,2),xu(1,3),xu(2,3),xu(3,3),xuu(1,1,1),xuu(2,1,1),xuu(3, &
+        1,1),xuu(1,1,2),xuu(2,1,2),xuu(3,1,2),xuu(1,2,2),xuu(2,2,2), &
+        xuu(3,2,2),xuu(1,1,3),xuu(2,1,3),xuu(3,1,3),xuu(1,2,3),xuu(2,2, &
+        3),xuu(3,2,3),xuu(1,3,3),xuu(2,3,3),xuu(3,3,3),s(1),s(2),s(3), &
+        s(4),s(5),lam(1),lam(2),lam(3),lam(4),lam(5),lam(6),lam(7),l1, &
+        s(6),along,mu,c(1),c(2),c(3),value,bz,dxu(1,1),dxu(2,1),dxu(3, &
+        1),dxu(1,2),dxu(2,2),dxu(3,2),dxu(1,3),dxu(2,3),dxu(3,3), &
+        dxuu(1,1,1),dxuu(2,1,1),dxuu(3,1,1),dxuu(1,1,2),dxuu(2,1,2), &
+        dxuu(3,1,2),dxuu(1,2,2),dxuu(2,2,2),dxuu(3,2,2),dxuu(1,1,3), &
+        dxuu(2,1,3),dxuu(3,1,3),dxuu(1,2,3),dxuu(2,2,3),dxuu(3,2,3), &
+        dxuu(1,3,3),dxuu(2,3,3),dxuu(3,3,3),ds(1),ds(2),ds(3),ds(4), &
+        ds(5),dlam(1),dlam(2),dlam(3),dlam(4),dlam(5),dlam(6),dlam(7), &
+        dl1,ds(6))
+end subroutine flux_ballooning_gradient_array
 pure subroutine flux_potential_array(xu, r, gup)
     use, intrinsic :: iso_fortran_env, only: dp => real64
     real(dp), intent(in) :: xu(3,3)
