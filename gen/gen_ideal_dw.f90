@@ -42,6 +42,7 @@ program gen_ideal_dw
     call emit_point_adiabatic()
     call emit_point_inertia()
     call emit_screw_pinch()
+    call emit_cylinder_form()
     call emit_intuitive()
     call writer%line('end module milca_ideal_dw_leaves')
     call writer%close()
@@ -353,6 +354,54 @@ contains
             'btp', 'bz', 'bzp'], outn, out)
         call emit_density_jets(r)
     end subroutine emit_screw_pinch
+
+    subroutine emit_cylinder_form()
+        ! Quadratic form a_ij z_i z_j of the shifted energy of a screw pinch,
+        !     2 dW + g2 int |xi|^2 = 2 pi L int a_ij z_i z_j r dr,
+        ! per unit length L, and its derivative along r. B = r b(r) e_theta + bz(r) e_z,
+        ! density 1 and
+        !     xi = (x, i t, i z) exp(i(m theta + k z)),   z_i = (r x', x, d, z),
+        ! d = div xi = (r x' + x - m t)/r - k z in place of t. No entry is singular on
+        ! the axis. gp is the adiabatic index times the pressure.
+        character(4), parameter :: args(12) = [character(4) :: 'r', 'm', 'k', 'g2', 'b', &
+            'bp', 'bpp', 'bz', 'bzp', 'bzpp', 'gp', 'gpp']
+        character(4), parameter :: names(4) = [character(4) :: 'rx', 'x', 'd', 'z']
+        type(expr_t) :: at(12), v(4), t, f, jt, jz, qr, qt, qz, pp, form, out(20)
+        character(8) :: outputs(20)
+        integer :: i, j, l
+        do i = 1, 12
+            at(i) = sym(trim(args(i)))
+        end do
+        do i = 1, 4
+            v(i) = sym(trim(names(i)))
+        end do
+        associate (r => at(1), m => at(2), k => at(3), g2 => at(4), b => at(5), bp => at(6), &
+                bpp => at(7), bz => at(8), bzp => at(9), bzpp => at(10), gp => at(11), &
+                gpp => at(12))
+            t = (v(2) + v(1) - r*(v(3) + k*v(4)))/m
+            f = m*b + k*bz
+            jt = -bzp; jz = 2*b + r*bp
+            pp = jt*bz - jz*r*b
+            ! curl(xi x B) = (i qr, qt, qz) and xi* . (j x Q)
+            qr = f*v(2)
+            qt = -k*(t*bz - v(4)*r*b) - v(1)*b - v(2)*(b + r*bp)
+            qz = -v(2)*bzp - bz*v(3) - f*v(4)
+            form = qr**2 + qt**2 + qz**2 - v(2)*(jt*qz - jz*qt) - f*v(2)*(t*jz - v(4)*jt) &
+                + gp*v(3)**2 + pp*v(2)*v(3) + g2*(v(2)**2 + t**2 + v(4)**2)
+            l = 0
+            do j = 1, 4
+                do i = 1, j
+                    l = l + 1
+                    out(l) = diff(diff(form, v(i)), v(j))/2
+                    out(10 + l) = diff(out(l), r) + diff(out(l), b)*bp + diff(out(l), bp)*bpp &
+                        + diff(out(l), bz)*bzp + diff(out(l), bzp)*bzpp + diff(out(l), gp)*gpp
+                    write(outputs(l), '(a,2i1)') 'a', i, j
+                    write(outputs(10 + l), '(a,2i1)') 'da', i, j
+                end do
+            end do
+        end associate
+        call writer%emit('dw_cylinder_form', args, outputs, out, interval=.true.)
+    end subroutine emit_cylinder_form
 
     subroutine emit_density_jets(r)
         ! Physical components and radial derivatives from the contravariant

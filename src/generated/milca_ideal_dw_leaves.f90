@@ -1009,6 +1009,778 @@ end subroutine dw_cylinder_density_jets
 ! Generator revision: 6c63449d18f6cef64a754c8acfc10412f093347c
 ! Regenerate with: gen_ideal_dw from pinned FortSym build
 
+pure elemental subroutine dw_cylinder_form(r, m, k, g2, b, bp, bpp, bz, bzp, bzpp, gp, gpp, a11, &
+        a12, a22, a13, a23, a33, a14, a24, a34, a44, da11, da12, da22, da13, da23, da33, da14, da24, da34, &
+        da44)
+    use, intrinsic :: iso_fortran_env, only: dp => real64
+    implicit none
+    real(dp), intent(in) :: r, m, k, g2, b, bp, bpp, bz, bzp, bzpp, gp, gpp
+    real(dp), intent(out) :: a11, a12, a22, a13, a23, a33, a14, a24, a34, a44, da11, da12, da22, &
+        da13, da23, da33, da14, da24, da34, da44
+    real(dp) :: inv_m, bz_k_inv_m, b_p_bz_k_inv_m, b_p_bz_k_inv_m_sq, inv_m_sq, total, bp_r, &
+        b_p_bp_r_p_bz_k_inv_m, two_b, two_b_p_bp_r, b_m, bz_k, b_m_p_bz_k, neg_inv_m_b_m_p_bz_k, &
+        neg_b_p_bz_k_inv_m, bzp_sq, b_m_p_bz_k_sq, bz_k_b_p_bz_k_inv_m, g2_inv_m, total_2, neg_prod, &
+        bzp_m_prod, neg_bzp_m_prod, neg_two_g2_r_inv_m_sq, bz_sq, r_sq, k_sq, k_sq_inv_m_sq_r_sq_p_one, &
+        da12_total, da12_prod, inv_m_b_m_p_bz_k, neg_two_two_b_p_bp_r, da22_prod, two_bp_r, da22_total, &
+        two_b_p_two_bp_r, neg_two_g2_inv_m_sq, neg_prod_2, bzp_m, prod
+
+    inv_m = 1.0_dp/m
+    bz_k_inv_m = bz*k*inv_m
+    b_p_bz_k_inv_m = b + bz_k_inv_m
+    b_p_bz_k_inv_m_sq = b_p_bz_k_inv_m**2
+    inv_m_sq = inv_m**2
+    total = b_p_bz_k_inv_m_sq + g2*inv_m_sq
+    bp_r = bp*r
+    b_p_bp_r_p_bz_k_inv_m = b + bp_r + bz_k_inv_m
+    two_b = b*2
+    two_b_p_bp_r = two_b + bp_r
+    b_m = b*m
+    bz_k = bz*k
+    b_m_p_bz_k = b_m + bz_k
+    neg_inv_m_b_m_p_bz_k = -inv_m*b_m_p_bz_k
+    neg_b_p_bz_k_inv_m = -b_p_bz_k_inv_m
+    bzp_sq = bzp**2
+    b_m_p_bz_k_sq = b_m_p_bz_k**2
+    bz_k_b_p_bz_k_inv_m = bz*k*b_p_bz_k_inv_m
+    g2_inv_m = g2*inv_m
+    total_2 = bz_k_b_p_bz_k_inv_m + g2_inv_m
+    neg_prod = -k*r*inv_m*b_p_bp_r_p_bz_k_inv_m*2
+    bzp_m_prod = bzp - k*r*inv_m*two_b_p_bp_r
+    neg_bzp_m_prod = -bzp_m_prod
+    neg_two_g2_r_inv_m_sq = -g2*r*inv_m_sq*2
+    bz_sq = bz**2
+    r_sq = r**2
+    k_sq = k**2
+    k_sq_inv_m_sq_r_sq_p_one = k_sq*inv_m_sq*r_sq + 1
+    da12_total = b + bz_k_inv_m - inv_m*b_m_p_bz_k
+    da12_prod = b_p_bp_r_p_bz_k_inv_m*2
+    inv_m_b_m_p_bz_k = inv_m*b_m_p_bz_k
+    neg_two_two_b_p_bp_r = -two_b_p_bp_r*2
+    da22_prod = b_p_bp_r_p_bz_k_inv_m*4
+    two_bp_r = bp*r*2
+    da22_total = -inv_m*b_m_p_bz_k*2 + da22_prod - (b*3 + two_bp_r + bz_k_inv_m)*2
+    two_b_p_two_bp_r = two_b + two_bp_r
+    neg_two_g2_inv_m_sq = -g2*inv_m_sq*2
+    neg_prod_2 = -bp*r*b_p_bz_k_inv_m*2
+    bzp_m = bzp*m
+    prod = k_sq*inv_m*r_sq*b_p_bz_k_inv_m
+    a11 = total
+    a12 = (g2*inv_m_sq*2 + b_p_bp_r_p_bz_k_inv_m*b_p_bz_k_inv_m*2 + two_b_p_bp_r* &
+        (neg_inv_m_b_m_p_bz_k - b_p_bz_k_inv_m))*0.5_dp
+    a22 = (-inv_m*b_m_p_bz_k*two_b_p_bp_r*2 + (bzp_sq + b_p_bp_r_p_bz_k_inv_m**2 + b_m_p_bz_k_sq + &
+        g2*(inv_m_sq + 1))*2 - (bzp_sq + b_p_bp_r_p_bz_k_inv_m*two_b_p_bp_r)*2)*0.5_dp
+    a13 = -r*inv_m*total_2
+    a23 = (-b*r*two_b_p_bp_r + bz*(bzp - k*r*inv_m*b_p_bp_r_p_bz_k_inv_m*2 - bzp_m_prod) - g2*r* &
+        inv_m_sq*2 + r*inv_m*b_m_p_bz_k*two_b_p_bp_r)*0.5_dp
+    a33 = gp + bz_sq + g2*inv_m_sq*r_sq + bz_sq*k_sq*inv_m_sq*r_sq
+    a14 = -k*r*total
+    a24 = (bzp*b_m_p_bz_k*2 + k*(neg_two_g2_r_inv_m_sq - r*b_p_bp_r_p_bz_k_inv_m*b_p_bz_k_inv_m*2) - &
+        bzp_m_prod*b_m_p_bz_k - (bzp*b_m_p_bz_k - k*r*b_p_bz_k_inv_m*two_b_p_bp_r))*0.5_dp
+    a34 = bz*k_sq*inv_m*r_sq*b_p_bz_k_inv_m + bz*b_m_p_bz_k + g2*k*inv_m_sq*r_sq
+    a44 = b_m_p_bz_k_sq + g2*k_sq_inv_m_sq_r_sq_p_one + k_sq*r_sq*b_p_bz_k_inv_m_sq
+    da11 = b_p_bz_k_inv_m*(bp + bzp*k*inv_m)*2
+    da12 = (bp*da12_total + bp*(da12_prod - (two_b + bp_r + inv_m_b_m_p_bz_k)*2) + bpp*r* &
+        da12_total + bzp*k*inv_m*(da12_prod + b_p_bz_k_inv_m*2 - two_b_p_bp_r*2))*0.5_dp
+    da22 = (bp*da22_total + bp*(da22_prod + b_m_p_bz_k*(m*4 - inv_m*4) - two_b_p_bp_r*2 - (bp_r + &
+        (b + b + bp_r + bz_k_inv_m)*2)*2) + bpp*r*da22_total + bzp*k*(inv_m*b_p_bp_r_p_bz_k_inv_m*4 - inv_m* &
+        two_b_p_bp_r*4 + b_m_p_bz_k*4))*0.5_dp
+    da13 = -inv_m*(bp*bz*k*r + bz_k_b_p_bz_k_inv_m + bzp*k*r*(b + bz*k*inv_m*2) + g2_inv_m)
+    da23 = (b*(-bp*r - two_b_p_bp_r) - bp*bz*k*r*inv_m*2 + bp*r*inv_m*b_m_p_bz_k + bp*r*(-b*2 + &
+        inv_m*b_m_p_bz_k*2) + bpp*r_sq*(-b - bz*k*inv_m + inv_m_b_m_p_bz_k) - bz*k*inv_m* &
+        b_p_bp_r_p_bz_k_inv_m*2 + bz*k*inv_m*two_b_p_two_bp_r + bzp*(bzp + r*(-bz*k_sq*inv_m_sq*2 - k*inv_m* &
+        b_p_bp_r_p_bz_k_inv_m*2 + k*inv_m*two_b_p_bp_r) - bzp_m_prod) - g2*inv_m_sq*2 + inv_m*b_m_p_bz_k* &
+        two_b_p_bp_r)*0.5_dp
+    da33 = gpp + (bz*bzp*k_sq_inv_m_sq_r_sq_p_one + r*inv_m_sq*(g2 + bz_sq*k_sq))*2
+    da14 = k*(neg_prod_2 - bzp*k*r*inv_m*b_p_bz_k_inv_m*2 - total)
+    da24 = (bp*(-k*r*b_p_bp_r_p_bz_k_inv_m*2 - k*r*b_p_bz_k_inv_m*2 + (bzp_m + k*r*inv_m*b_m_p_bz_k) &
+        *2 - (bzp_m - k*r*two_b_p_bp_r) - (bzp_m + k*(-r*b_p_bz_k_inv_m*2 - r*two_b_p_bp_r))) + bpp*k*r_sq* &
+        (inv_m_b_m_p_bz_k - b_p_bz_k_inv_m) + bzp*k*(bzp*2 - k*r*inv_m*b_p_bp_r_p_bz_k_inv_m*2 - k*r*inv_m* &
+        b_p_bz_k_inv_m*2 - bzp_m_prod*2) + k*(neg_prod_2 - g2*inv_m_sq*2 + inv_m*b_m_p_bz_k* &
+        two_b_p_two_bp_r - b_p_bp_r_p_bz_k_inv_m*b_p_bz_k_inv_m*2 + b_p_bz_k_inv_m*two_b_p_two_bp_r))*0.5_dp
+    da34 = bp*bz*(m + k_sq*inv_m*r_sq) + bzp*(b_m + bz*k*2 + bz*k**3*inv_m_sq*r_sq + prod) + k*r* &
+        inv_m*total_2*2
+    da44 = (bp*(m*b_m_p_bz_k + k_sq*r_sq*b_p_bz_k_inv_m) + bzp*k*(b_m + bz_k + prod) + r*k_sq*total) &
+        *2
+
+end subroutine dw_cylinder_form
+
+! Generated by fortsym. Do not edit.
+! Generator: gen_ideal_dw; FortSym 6c63449d18f6cef64a754c8acfc10412f093347c
+! Rigorous leaf: results enclose the exact values.
+elemental subroutine dw_cylinder_form_interval(r, m, k, g2, b, bp, &
+        bpp, bz, bzp, bzpp, gp, gpp, &
+        a11, a12, a22, a13, a23, a33, &
+        a14, a24, a34, a44, da11, da12, &
+        da22, da13, da23, da33, da14, da24, &
+        da34, da44)
+    use, intrinsic :: iso_fortran_env, only: real64
+    use fortnum_interval, only: interval_t, ipoint, iadd, isub, imul, idiv, &
+        ineg, iscale
+    implicit none
+    type(interval_t), intent(in) :: r
+    type(interval_t), intent(in) :: m
+    type(interval_t), intent(in) :: k
+    type(interval_t), intent(in) :: g2
+    type(interval_t), intent(in) :: b
+    type(interval_t), intent(in) :: bp
+    type(interval_t), intent(in) :: bpp
+    type(interval_t), intent(in) :: bz
+    type(interval_t), intent(in) :: bzp
+    type(interval_t), intent(in) :: bzpp
+    type(interval_t), intent(in) :: gp
+    type(interval_t), intent(in) :: gpp
+    type(interval_t), intent(out) :: a11, a12, a22, a13, a23, a33, &
+        a14, a24, a34, a44, da11, da12, &
+        da22, da13, da23, da33, da14, da24, &
+        da34, da44
+    type(interval_t) :: m_sq, g2_over_m_sq, two_g2_over_m_sq, bz_k, bz_k_over_m, neg_b, &
+        neg_b_m_bz_k_over_m, b_m_bz_k_over_m_sq, two_b_m_bz_k_over_m_sq, total, half_total, b_m, &
+        b_m_p_bz_k, two_b, bp_r, two_b_p_bp_r, b_m_p_bz_k_two_b_p_bp_r, quot, &
+        neg_prod, b_p_bp_r, neg_bz_k_over_m, total_2, neg_prod_2, neg_two_prod_2, &
+        two_g2_over_m_sq_m_quot, total_3, total_3_m_two_prod_2, prod, bzp_sq, two_bzp_sq, &
+        two, two_over_m_sq, two_over_m_sq_p_two, g2_two_over_m_sq_p_two, b_m_p_bz_k_sq, two_b_m_p_bz_k_sq, &
+        total_2_sq, two_total_2_sq, two_b_p_bp_r_total_2, total_4, total_5, total_5_m_quot, &
+        total_5_m_quot_m_quot, total_6, total_6_p_two_total_2_sq, total_7, total_7_m_total_4, half_total_7_m_total_4, &
+        bz_k_r, neg_prod_3, neg_prod_3_over_m, neg_two_prod_3_over_m, g2_r, g2_r_over_m_sq, &
+        two_g2_r_over_m_sq, total_8, half_total_8, b_r, b_r_two_b_p_bp_r, bz_bzp, &
+        two_bz_bzp, bz_k_r_total_2, bz_k_r_total_2_over_m, prod_2, r_b_m_p_bz_k, prod_3, &
+        prod_3_over_m, bz_k_r_two_b_p_bp_r, quot_2, bz_bzp_m_quot_2, total_9, total_9_m_bz_bzp, &
+        total_10, total_11, total_11_p_prod_3_over_m, total_12, half_total_12, bz_sq, &
+        bz_sq_k, bz_sq_k_k, bz_sq_k_k_r, bz_sq_k_k_r_r, bz_sq_k_k_r_r_over_m_sq, prod_4, &
+        two_bz_sq, g2_r_r, g2_r_r_over_m_sq, two_g2_r_r_over_m_sq, two_gp, prod_4_p_two_bz_sq, &
+        total_13, total_13_p_two_gp, half_total_13_p_two_gp, g2_k, g2_k_r, g2_k_r_over_m_sq, &
+        two_g2_k_r_over_m_sq, bz_k_r_over_m, neg_b_r, neg_b_r_m_bz_k_r_over_m, neg_prod_4, prod_4_b_m_bz_k_over_m, &
+        prod_5, neg_two_g2_k_r_over_m_sq, total_14, half_total_14, bzp_b_m_p_bz_k, two_bzp_b_m_p_bz_k, &
+        neg_prod_4_total_2, neg_two_prod_4_total_2, k_r, k_r_two_b_p_bp_r, k_r_two_b_p_bp_r_over_m, total_15, &
+        total_15_b_m_p_bz_k, neg_prod_4_two_b_p_bp_r, total_16, total_17, total_18, total_18_m_15_b_m_p_bz_k, &
+        total_19, half_total_19, bz_k_k, bz_k_k_r, neg_prod_5, neg_prod_5_over_m, &
+        neg_two_prod_5_over_m, bz_b_m_p_bz_k, two_bz_b_m_p_bz_k, g2_k_r_r, g2_k_r_r_over_m_sq, two_g2_k_r_r_over_m_sq, &
+        total_20, total_21, half_total_21, k_sq, k_sq_r, k_sq_r_r, &
+        k_sq_r_r_over_m_sq, two_k_sq_r_r_over_m_sq, total_22, g2_total_22, neg_prod_6, prod_6, &
+        two_prod_6, g2_total_22_p_two_prod_6, total_23, half_total_23, neg_two_b_m_bz_k_over_m, two_b_m_bz_k_over_m, &
+        total_24, bp_total_24, half_bp_total_24, zero, neg_k_b_m_bz_k_over_m, quot_3, &
+        two_quot_3, neg_two_quot_3, total_25, bzp_total_25, half_bzp_total_25, half_bp_total_24_p_zero, &
+        total_26, total_26_p_zero, total_26_p_zero_p_zero, m_two_b_p_bp_r, m_two_b_p_bp_r_over_m, b_m_p_bz_k_over_m, &
+        two_b_m_p_bz_k_over_m, two_total_2, total_27, total_28, total_29, total_29_m_two_b_p_bp_r, &
+        total_30, bp_total_30, half_bp_total_30, r_b_m_p_bz_k_over_m, neg_r_b_m_bz_k_over_m, neg_prod_7, &
+        total_31, total_31_m_neg_prod_7, prod_7, half_prod_7, k_two_b_p_bp_r, k_two_b_p_bp_r_over_m, &
+        k_total_2, k_total_2_over_m, two_k_total_2_over_m, total_32, total_33, total_34, &
+        bzp_total_34, half_bzp_total_34, bp_b_m_p_bz_k, bp_b_m_p_bz_k_over_m, neg_bp_b_m_bz_k_over_m, neg_prod_8, &
+        total_35, total_35_m_neg_prod_8, prod_8, total_36, total_37, total_37_p_zero, &
+        total_37_p_zero_p_zero, total_38, m_b_m_p_bz_k, two_m_b_m_p_bz_k, two_b_p_bp_r_m_total_2, total_39, &
+        total_40, total_41, total_42, total_43, total_44, total_45, &
+        total_45_m_two_total_2, total_46, bp_total_46, half_bp_total_46, r_total_2, two_r_total_2, &
+        r_two_b_p_bp_r, r_two_b_p_bp_r_m_total_2, neg_r_b_m_p_bz_k_over_m, total_47, total_47_m_two_r_total_2, total_48, &
+        total_49, total_50, bpp_total_50, half_bpp_total_50, k_b_m_p_bz_k, two_k_b_m_p_bz_k, &
+        total_51, total_52, total_53, total_54, total_55, total_56, &
+        total_57, bzp_total_57, half_bzp_total_57, two_bzp, bzp_p_bzp, two_bzp_p_two_bzp, &
+        total_58, total_58_m_bzp_p_bzp, prod_9, half_prod_9, bp_total_2, two_bp_total_2, &
+        bp_two_b_p_bp_r, total_59, neg_bp_b_m_p_bz_k_over_m, total_60, total_61, total_62, &
+        total_62_m_total_59, total_62_m_total_59_m_59, prod_10, total_63, total_64, total_64_p_half_prod_9, &
+        total_65, total_65_p_prod_10, bp_bz, bp_bz_k, bp_bz_k_r, bp_bz_k_r_over_m, &
+        bz_k_k_r_over_m_sq, two_bz_k_k_r_over_m_sq, neg_k_r_b_m_bz_k_over_m, quot_4, two_quot_4, total_66, &
+        bzp_total_66, half_bzp_total_66, neg_bz_k_b_m_bz_k_over_m, quot_5, two_quot_5, total_67, &
+        half_total_67, zero_m_bp_bz_k_r_over_m, total_68, total_68_p_zero, total_68_p_zero_p_zero, total_69, &
+        two_b_r, two_bz_k_r_over_m, m_r, m_r_two_b_p_bp_r, m_r_two_b_p_bp_r_over_m, two_r_b_m_p_bz_k_over_m, &
+        two_bz_k_r_over_m_m_b_r, total_70, total_71, total_72, total_73, bp_total_73, &
+        half_bp_total_73, b_r_r, bz_k_r_r, bz_k_r_r_over_m, two_bz_k_r_r_over_m, r_sq, &
+        r_sq_b_m_p_bz_k, r_sq_b_m_p_bz_k_over_m, bz_k_r_r_over_m_m_b_r_r, total_74, total_75, bpp_total_75, &
+        half_bpp_total_75, k_r_total_2, k_r_total_2_over_m, two_k_r_total_2_over_m, total_76, total_76_m_bzp, &
+        total_77, total_78, total_78_m_total_15, bzp_total_78_m_total_15, prod_11, two_bz, &
+        two_bz_m_bz, two_bz_m_bz_m_bz, bzpp_two_bz_m_bz_m_bz, prod_12, b_bp, b_bp_r, &
+        b_two_b_p_bp_r, two_bp_bz_k_r_over_m, bp_r_b_m_p_bz_k, bp_r_b_m_p_bz_k_over_m, bz_k_total_2, bz_k_total_2_over_m, &
+        two_bz_k_total_2_over_m, bz_k_two_b_p_bp_r, bz_k_two_b_p_bp_r_over_m, neg_bp_bz_k_r_over_m, total_79, total_80, &
+        total_81, total_82, total_83, total_84, total_84_p_quot, total_84_p_quot_m_79, &
+        prod_13, total_85, total_85_p_prod_11, total_86, total_86_p_zero, total_87, &
+        bz_k_k_r_r, bz_k_k_r_r_over_m_sq, two_bz_k_k_r_r_over_m_sq, norm_sq, norm_sq_p_two_bz, total_88, &
+        bzp_total_88, half_bzp_total_88, bz_sq_k_k_r_over_m_sq, prod_14, prod_14_p_prod_14, total_89, &
+        total_90, half_total_90, gpp_p_zero, gpp_p_zero_p_zero, total_91, total_91_p_zero, &
+        total_92, neg_prod_9, neg_two_prod_4, neg_prod_9_m_two_prod_4, neg_prod_10, neg_half_prod_10, &
+        neg_prod_11, neg_prod_11_over_m, neg_two_prod_11_over_m, neg_prod_6_over_m, neg_two_prod_6_over_m, total_93, &
+        bzp_total_93, half_bzp_total_93, g2_k_over_m_sq, two_g2_k_over_m_sq, prod_15, two_prod_15, &
+        neg_two_g2_k_over_m_sq, total_94, half_total_94, zero_m_half_prod_10, total_95, total_95_p_zero, &
+        total_95_p_zero_p_zero, total_96, bzp_m, two_bzp_m, k_r_b_m_p_bz_k, k_r_b_m_p_bz_k_over_m, &
+        prod_16, two_k_r_total_2, m_total_15, bzp_m_m_k_r_two_b_p_bp_r, total_97, two_bzp_m_p_prod_16, &
+        total_98, total_98_m_two_prod_4, total_99, total_99_m_total_97, bp_total_99_m_total_97, prod_17, &
+        k_r_r, k_r_r_b_m_p_bz_k, k_r_r_b_m_p_bz_k_over_m, neg_prod_12, neg_two_prod_12, total_100, &
+        total_100_m_two_prod_12, prod_18, half_prod_18, bzp_k, two_bzp_k, k_sq_r_total_2, &
+        k_sq_r_total_2_over_m, prod_19, k_total_15, k_sq_r_two_b_p_bp_r, quot_6, bzp_k_m_quot_6, &
+        two_bzp_k_p_prod_19, total_101, total_101_m_k_total_15, total_102, bzp_total_102, half_bzp_total_102, &
+        two_b_m_p_bz_k, total_103, total_103_m_b_m_p_bz_k, prod_20, half_prod_20, bp_k, &
+        neg_prod_13, neg_two_prod_13, neg_prod_14, neg_two_prod_14, bp_k_r, bp_k_r_over_m, &
+        neg_bp_k_r_over_m, total_104, b_m_p_bz_k_total_104, neg_prod_15, neg_prod_13_m_prod_15, total_105, &
+        total_106, total_107, total_108, half_total_108, prod_17_p_half_prod_18, total_109, &
+        total_109_p_half_prod_20, total_110, total_111, bz_k_k_r_r_over_m, two_bz_k_k_r_r_over_m, bz_m, &
+        two_bz_m, total_112, bp_total_112, half_bp_total_112, bz_k_k_k, bz_k_k_k_r, &
+        bz_k_k_k_r_r, bz_k_k_k_r_r_over_m_sq, prod_21, two_bz_k, neg_prod_16, neg_prod_16_over_m, &
+        neg_two_prod_16_over_m, prod_21_p_two_bz_k, total_113, total_114, bzp_total_114, half_bzp_total_114, &
+        neg_prod_17, neg_prod_17_over_m, neg_two_prod_17_over_m, neg_prod_18, neg_prod_18_over_m, neg_two_prod_18_over_m, &
+        total_115, total_116, total_117, half_total_117, half_bp_total_112_p_zero, total_118, &
+        total_118_p_zero, total_118_p_zero_p_zero, total_119, neg_two_prod_16, total_120, total_121, &
+        total_122, bp_total_122, half_bp_total_122, k_cube, k_cube_r, neg_prod_19, &
+        neg_prod_19_over_m, neg_two_prod_19_over_m, total_123, total_124, total_125, bzp_total_125, &
+        half_bzp_total_125, k_sq_r_over_m_sq, two_k_sq_r_over_m_sq, norm_sq_2, g2_norm_2_sq, prod_6_b_m_bz_k_over_m, &
+        prod_22, g2_norm_2_sq_p_prod_22, total_126, half_total_126, half_bp_total_122_p_zero, total_127, &
+        total_127_p_zero, total_127_p_zero_p_zero, total_128
+
+    m_sq = imul(m, m)
+    g2_over_m_sq = idiv(g2, m_sq)
+    two_g2_over_m_sq = iscale(g2_over_m_sq, 2.0_real64)
+    bz_k = imul(bz, k)
+    bz_k_over_m = idiv(bz_k, m)
+    neg_b = ineg(b)
+    neg_b_m_bz_k_over_m = isub(neg_b, bz_k_over_m)
+    b_m_bz_k_over_m_sq = imul(neg_b_m_bz_k_over_m, neg_b_m_bz_k_over_m)
+    two_b_m_bz_k_over_m_sq = iscale(b_m_bz_k_over_m_sq, 2.0_real64)
+    total = iadd(two_g2_over_m_sq, two_b_m_bz_k_over_m_sq)
+    half_total = iscale(total, 0.5_real64)
+    b_m = imul(b, m)
+    b_m_p_bz_k = iadd(b_m, bz_k)
+    two_b = iscale(b, 2.0_real64)
+    bp_r = imul(bp, r)
+    two_b_p_bp_r = iadd(two_b, bp_r)
+    b_m_p_bz_k_two_b_p_bp_r = imul(b_m_p_bz_k, two_b_p_bp_r)
+    quot = idiv(b_m_p_bz_k_two_b_p_bp_r, m)
+    neg_prod = imul(neg_b_m_bz_k_over_m, two_b_p_bp_r)
+    b_p_bp_r = iadd(b, bp_r)
+    neg_bz_k_over_m = ineg(bz_k_over_m)
+    total_2 = isub(neg_bz_k_over_m, b_p_bp_r)
+    neg_prod_2 = imul(neg_b_m_bz_k_over_m, total_2)
+    neg_two_prod_2 = iscale(neg_prod_2, 2.0_real64)
+    two_g2_over_m_sq_m_quot = isub(two_g2_over_m_sq, quot)
+    total_3 = iadd(two_g2_over_m_sq_m_quot, neg_prod)
+    total_3_m_two_prod_2 = iadd(total_3, neg_two_prod_2)
+    prod = iscale(total_3_m_two_prod_2, 0.5_real64)
+    bzp_sq = imul(bzp, bzp)
+    two_bzp_sq = iscale(bzp_sq, 2.0_real64)
+    two = ipoint(2.0_real64)
+    two_over_m_sq = idiv(two, m_sq)
+    two_over_m_sq_p_two = iadd(two_over_m_sq, two)
+    g2_two_over_m_sq_p_two = imul(g2, two_over_m_sq_p_two)
+    b_m_p_bz_k_sq = imul(b_m_p_bz_k, b_m_p_bz_k)
+    two_b_m_p_bz_k_sq = iscale(b_m_p_bz_k_sq, 2.0_real64)
+    total_2_sq = imul(total_2, total_2)
+    two_total_2_sq = iscale(total_2_sq, 2.0_real64)
+    two_b_p_bp_r_total_2 = imul(two_b_p_bp_r, total_2)
+    total_4 = isub(bzp_sq, two_b_p_bp_r_total_2)
+    total_5 = iadd(two_bzp_sq, g2_two_over_m_sq_p_two)
+    total_5_m_quot = isub(total_5, quot)
+    total_5_m_quot_m_quot = isub(total_5_m_quot, quot)
+    total_6 = iadd(total_5_m_quot_m_quot, two_b_m_p_bz_k_sq)
+    total_6_p_two_total_2_sq = iadd(total_6, two_total_2_sq)
+    total_7 = isub(total_6_p_two_total_2_sq, total_4)
+    total_7_m_total_4 = isub(total_7, total_4)
+    half_total_7_m_total_4 = iscale(total_7_m_total_4, 0.5_real64)
+    bz_k_r = imul(bz_k, r)
+    neg_prod_3 = imul(bz_k_r, neg_b_m_bz_k_over_m)
+    neg_prod_3_over_m = idiv(neg_prod_3, m)
+    neg_two_prod_3_over_m = iscale(neg_prod_3_over_m, 2.0_real64)
+    g2_r = imul(g2, r)
+    g2_r_over_m_sq = idiv(g2_r, m_sq)
+    two_g2_r_over_m_sq = iscale(g2_r_over_m_sq, 2.0_real64)
+    total_8 = isub(neg_two_prod_3_over_m, two_g2_r_over_m_sq)
+    half_total_8 = iscale(total_8, 0.5_real64)
+    b_r = imul(b, r)
+    b_r_two_b_p_bp_r = imul(b_r, two_b_p_bp_r)
+    bz_bzp = imul(bz, bzp)
+    two_bz_bzp = iscale(bz_bzp, 2.0_real64)
+    bz_k_r_total_2 = imul(bz_k_r, total_2)
+    bz_k_r_total_2_over_m = idiv(bz_k_r_total_2, m)
+    prod_2 = iscale(bz_k_r_total_2_over_m, 2.0_real64)
+    r_b_m_p_bz_k = imul(r, b_m_p_bz_k)
+    prod_3 = imul(r_b_m_p_bz_k, two_b_p_bp_r)
+    prod_3_over_m = idiv(prod_3, m)
+    bz_k_r_two_b_p_bp_r = imul(bz_k_r, two_b_p_bp_r)
+    quot_2 = idiv(bz_k_r_two_b_p_bp_r, m)
+    bz_bzp_m_quot_2 = isub(bz_bzp, quot_2)
+    total_9 = isub(two_bz_bzp, b_r_two_b_p_bp_r)
+    total_9_m_bz_bzp = isub(total_9, bz_bzp)
+    total_10 = iadd(total_9_m_bz_bzp, prod_2)
+    total_11 = isub(total_10, two_g2_r_over_m_sq)
+    total_11_p_prod_3_over_m = iadd(total_11, prod_3_over_m)
+    total_12 = isub(total_11_p_prod_3_over_m, bz_bzp_m_quot_2)
+    half_total_12 = iscale(total_12, 0.5_real64)
+    bz_sq = imul(bz, bz)
+    bz_sq_k = imul(bz_sq, k)
+    bz_sq_k_k = imul(bz_sq_k, k)
+    bz_sq_k_k_r = imul(bz_sq_k_k, r)
+    bz_sq_k_k_r_r = imul(bz_sq_k_k_r, r)
+    bz_sq_k_k_r_r_over_m_sq = idiv(bz_sq_k_k_r_r, m_sq)
+    prod_4 = iscale(bz_sq_k_k_r_r_over_m_sq, 2.0_real64)
+    two_bz_sq = iscale(bz_sq, 2.0_real64)
+    g2_r_r = imul(g2_r, r)
+    g2_r_r_over_m_sq = idiv(g2_r_r, m_sq)
+    two_g2_r_r_over_m_sq = iscale(g2_r_r_over_m_sq, 2.0_real64)
+    two_gp = iscale(gp, 2.0_real64)
+    prod_4_p_two_bz_sq = iadd(prod_4, two_bz_sq)
+    total_13 = iadd(prod_4_p_two_bz_sq, two_g2_r_r_over_m_sq)
+    total_13_p_two_gp = iadd(total_13, two_gp)
+    half_total_13_p_two_gp = iscale(total_13_p_two_gp, 0.5_real64)
+    g2_k = imul(g2, k)
+    g2_k_r = imul(g2_k, r)
+    g2_k_r_over_m_sq = idiv(g2_k_r, m_sq)
+    two_g2_k_r_over_m_sq = iscale(g2_k_r_over_m_sq, 2.0_real64)
+    bz_k_r_over_m = idiv(bz_k_r, m)
+    neg_b_r = ineg(b_r)
+    neg_b_r_m_bz_k_r_over_m = isub(neg_b_r, bz_k_r_over_m)
+    neg_prod_4 = imul(k, neg_b_r_m_bz_k_r_over_m)
+    prod_4_b_m_bz_k_over_m = imul(neg_prod_4, neg_b_m_bz_k_over_m)
+    prod_5 = iscale(prod_4_b_m_bz_k_over_m, 2.0_real64)
+    neg_two_g2_k_r_over_m_sq = ineg(two_g2_k_r_over_m_sq)
+    total_14 = isub(neg_two_g2_k_r_over_m_sq, prod_5)
+    half_total_14 = iscale(total_14, 0.5_real64)
+    bzp_b_m_p_bz_k = imul(bzp, b_m_p_bz_k)
+    two_bzp_b_m_p_bz_k = iscale(bzp_b_m_p_bz_k, 2.0_real64)
+    neg_prod_4_total_2 = imul(neg_prod_4, total_2)
+    neg_two_prod_4_total_2 = iscale(neg_prod_4_total_2, 2.0_real64)
+    k_r = imul(k, r)
+    k_r_two_b_p_bp_r = imul(k_r, two_b_p_bp_r)
+    k_r_two_b_p_bp_r_over_m = idiv(k_r_two_b_p_bp_r, m)
+    total_15 = isub(bzp, k_r_two_b_p_bp_r_over_m)
+    total_15_b_m_p_bz_k = imul(total_15, b_m_p_bz_k)
+    neg_prod_4_two_b_p_bp_r = imul(neg_prod_4, two_b_p_bp_r)
+    total_16 = iadd(bzp_b_m_p_bz_k, neg_prod_4_two_b_p_bp_r)
+    total_17 = isub(two_bzp_b_m_p_bz_k, two_g2_k_r_over_m_sq)
+    total_18 = isub(total_17, neg_two_prod_4_total_2)
+    total_18_m_15_b_m_p_bz_k = isub(total_18, total_15_b_m_p_bz_k)
+    total_19 = isub(total_18_m_15_b_m_p_bz_k, total_16)
+    half_total_19 = iscale(total_19, 0.5_real64)
+    bz_k_k = imul(bz_k, k)
+    bz_k_k_r = imul(bz_k_k, r)
+    neg_prod_5 = imul(bz_k_k_r, neg_b_r_m_bz_k_r_over_m)
+    neg_prod_5_over_m = idiv(neg_prod_5, m)
+    neg_two_prod_5_over_m = iscale(neg_prod_5_over_m, 2.0_real64)
+    bz_b_m_p_bz_k = imul(bz, b_m_p_bz_k)
+    two_bz_b_m_p_bz_k = iscale(bz_b_m_p_bz_k, 2.0_real64)
+    g2_k_r_r = imul(g2_k_r, r)
+    g2_k_r_r_over_m_sq = idiv(g2_k_r_r, m_sq)
+    two_g2_k_r_r_over_m_sq = iscale(g2_k_r_r_over_m_sq, 2.0_real64)
+    total_20 = isub(two_bz_b_m_p_bz_k, neg_two_prod_5_over_m)
+    total_21 = iadd(total_20, two_g2_k_r_r_over_m_sq)
+    half_total_21 = iscale(total_21, 0.5_real64)
+    k_sq = imul(k, k)
+    k_sq_r = imul(k_sq, r)
+    k_sq_r_r = imul(k_sq_r, r)
+    k_sq_r_r_over_m_sq = idiv(k_sq_r_r, m_sq)
+    two_k_sq_r_r_over_m_sq = iscale(k_sq_r_r_over_m_sq, 2.0_real64)
+    total_22 = iadd(two_k_sq_r_r_over_m_sq, two)
+    g2_total_22 = imul(g2, total_22)
+    neg_prod_6 = imul(k_sq, neg_b_r_m_bz_k_r_over_m)
+    prod_6 = imul(neg_prod_6, neg_b_r_m_bz_k_r_over_m)
+    two_prod_6 = iscale(prod_6, 2.0_real64)
+    g2_total_22_p_two_prod_6 = iadd(g2_total_22, two_prod_6)
+    total_23 = iadd(g2_total_22_p_two_prod_6, two_b_m_p_bz_k_sq)
+    half_total_23 = iscale(total_23, 0.5_real64)
+    neg_two_b_m_bz_k_over_m = iscale(neg_b_m_bz_k_over_m, 2.0_real64)
+    two_b_m_bz_k_over_m = ineg(neg_two_b_m_bz_k_over_m)
+    total_24 = isub(two_b_m_bz_k_over_m, neg_two_b_m_bz_k_over_m)
+    bp_total_24 = imul(bp, total_24)
+    half_bp_total_24 = iscale(bp_total_24, 0.5_real64)
+    zero = ipoint(0.0_real64)
+    neg_k_b_m_bz_k_over_m = imul(k, neg_b_m_bz_k_over_m)
+    quot_3 = idiv(neg_k_b_m_bz_k_over_m, m)
+    two_quot_3 = iscale(quot_3, 2.0_real64)
+    neg_two_quot_3 = ineg(two_quot_3)
+    total_25 = isub(neg_two_quot_3, two_quot_3)
+    bzp_total_25 = imul(bzp, total_25)
+    half_bzp_total_25 = iscale(bzp_total_25, 0.5_real64)
+    half_bp_total_24_p_zero = iadd(half_bp_total_24, zero)
+    total_26 = iadd(half_bp_total_24_p_zero, half_bzp_total_25)
+    total_26_p_zero = iadd(total_26, zero)
+    total_26_p_zero_p_zero = iadd(total_26_p_zero, zero)
+    m_two_b_p_bp_r = imul(m, two_b_p_bp_r)
+    m_two_b_p_bp_r_over_m = idiv(m_two_b_p_bp_r, m)
+    b_m_p_bz_k_over_m = idiv(b_m_p_bz_k, m)
+    two_b_m_p_bz_k_over_m = iscale(b_m_p_bz_k_over_m, 2.0_real64)
+    two_total_2 = iscale(total_2, 2.0_real64)
+    total_27 = isub(neg_two_b_m_bz_k_over_m, m_two_b_p_bp_r_over_m)
+    total_28 = isub(total_27, two_b_m_p_bz_k_over_m)
+    total_29 = isub(total_28, neg_two_b_m_bz_k_over_m)
+    total_29_m_two_b_p_bp_r = isub(total_29, two_b_p_bp_r)
+    total_30 = isub(total_29_m_two_b_p_bp_r, two_total_2)
+    bp_total_30 = imul(bp, total_30)
+    half_bp_total_30 = iscale(bp_total_30, 0.5_real64)
+    r_b_m_p_bz_k_over_m = idiv(r_b_m_p_bz_k, m)
+    neg_r_b_m_bz_k_over_m = imul(r, neg_b_m_bz_k_over_m)
+    neg_prod_7 = iscale(neg_r_b_m_bz_k_over_m, 2.0_real64)
+    total_31 = isub(neg_r_b_m_bz_k_over_m, r_b_m_p_bz_k_over_m)
+    total_31_m_neg_prod_7 = isub(total_31, neg_prod_7)
+    prod_7 = imul(bpp, total_31_m_neg_prod_7)
+    half_prod_7 = iscale(prod_7, 0.5_real64)
+    k_two_b_p_bp_r = imul(k, two_b_p_bp_r)
+    k_two_b_p_bp_r_over_m = idiv(k_two_b_p_bp_r, m)
+    k_total_2 = imul(k, total_2)
+    k_total_2_over_m = idiv(k_total_2, m)
+    two_k_total_2_over_m = iscale(k_total_2_over_m, 2.0_real64)
+    total_32 = isub(neg_two_quot_3, k_two_b_p_bp_r_over_m)
+    total_33 = isub(total_32, k_two_b_p_bp_r_over_m)
+    total_34 = isub(total_33, two_k_total_2_over_m)
+    bzp_total_34 = imul(bzp, total_34)
+    half_bzp_total_34 = iscale(bzp_total_34, 0.5_real64)
+    bp_b_m_p_bz_k = imul(bp, b_m_p_bz_k)
+    bp_b_m_p_bz_k_over_m = idiv(bp_b_m_p_bz_k, m)
+    neg_bp_b_m_bz_k_over_m = imul(bp, neg_b_m_bz_k_over_m)
+    neg_prod_8 = iscale(neg_bp_b_m_bz_k_over_m, 2.0_real64)
+    total_35 = isub(neg_bp_b_m_bz_k_over_m, bp_b_m_p_bz_k_over_m)
+    total_35_m_neg_prod_8 = isub(total_35, neg_prod_8)
+    prod_8 = iscale(total_35_m_neg_prod_8, 0.5_real64)
+    total_36 = iadd(half_bp_total_30, half_prod_7)
+    total_37 = iadd(total_36, half_bzp_total_34)
+    total_37_p_zero = iadd(total_37, zero)
+    total_37_p_zero_p_zero = iadd(total_37_p_zero, zero)
+    total_38 = iadd(total_37_p_zero_p_zero, prod_8)
+    m_b_m_p_bz_k = imul(m, b_m_p_bz_k)
+    two_m_b_m_p_bz_k = iscale(m_b_m_p_bz_k, 2.0_real64)
+    two_b_p_bp_r_m_total_2 = isub(two_b_p_bp_r, two_total_2)
+    total_39 = isub(two_m_b_m_p_bz_k, m_two_b_p_bp_r_over_m)
+    total_40 = isub(total_39, m_two_b_p_bp_r_over_m)
+    total_41 = iadd(total_40, two_m_b_m_p_bz_k)
+    total_42 = isub(total_41, two_b_m_p_bz_k_over_m)
+    total_43 = isub(total_42, two_b_m_p_bz_k_over_m)
+    total_44 = isub(total_43, two_b_p_bp_r_m_total_2)
+    total_45 = isub(total_44, two_b_p_bp_r_m_total_2)
+    total_45_m_two_total_2 = isub(total_45, two_total_2)
+    total_46 = isub(total_45_m_two_total_2, two_total_2)
+    bp_total_46 = imul(bp, total_46)
+    half_bp_total_46 = iscale(bp_total_46, 0.5_real64)
+    r_total_2 = imul(r, total_2)
+    two_r_total_2 = iscale(r_total_2, 2.0_real64)
+    r_two_b_p_bp_r = imul(r, two_b_p_bp_r)
+    r_two_b_p_bp_r_m_total_2 = isub(r_two_b_p_bp_r, r_total_2)
+    neg_r_b_m_p_bz_k_over_m = ineg(r_b_m_p_bz_k_over_m)
+    total_47 = isub(neg_r_b_m_p_bz_k_over_m, r_b_m_p_bz_k_over_m)
+    total_47_m_two_r_total_2 = isub(total_47, two_r_total_2)
+    total_48 = isub(total_47_m_two_r_total_2, two_r_total_2)
+    total_49 = isub(total_48, r_two_b_p_bp_r_m_total_2)
+    total_50 = isub(total_49, r_two_b_p_bp_r_m_total_2)
+    bpp_total_50 = imul(bpp, total_50)
+    half_bpp_total_50 = iscale(bpp_total_50, 0.5_real64)
+    k_b_m_p_bz_k = imul(k, b_m_p_bz_k)
+    two_k_b_m_p_bz_k = iscale(k_b_m_p_bz_k, 2.0_real64)
+    total_51 = isub(two_k_b_m_p_bz_k, k_two_b_p_bp_r_over_m)
+    total_52 = isub(total_51, k_two_b_p_bp_r_over_m)
+    total_53 = isub(total_52, k_two_b_p_bp_r_over_m)
+    total_54 = isub(total_53, k_two_b_p_bp_r_over_m)
+    total_55 = isub(total_54, two_k_total_2_over_m)
+    total_56 = isub(total_55, two_k_total_2_over_m)
+    total_57 = iadd(total_56, two_k_b_m_p_bz_k)
+    bzp_total_57 = imul(bzp, total_57)
+    half_bzp_total_57 = iscale(bzp_total_57, 0.5_real64)
+    two_bzp = iscale(bzp, 2.0_real64)
+    bzp_p_bzp = iadd(bzp, bzp)
+    two_bzp_p_two_bzp = iadd(two_bzp, two_bzp)
+    total_58 = isub(two_bzp_p_two_bzp, bzp_p_bzp)
+    total_58_m_bzp_p_bzp = isub(total_58, bzp_p_bzp)
+    prod_9 = imul(bzpp, total_58_m_bzp_p_bzp)
+    half_prod_9 = iscale(prod_9, 0.5_real64)
+    bp_total_2 = imul(bp, total_2)
+    two_bp_total_2 = iscale(bp_total_2, 2.0_real64)
+    bp_two_b_p_bp_r = imul(bp, two_b_p_bp_r)
+    total_59 = isub(bp_two_b_p_bp_r, bp_total_2)
+    neg_bp_b_m_p_bz_k_over_m = ineg(bp_b_m_p_bz_k_over_m)
+    total_60 = isub(neg_bp_b_m_p_bz_k_over_m, bp_b_m_p_bz_k_over_m)
+    total_61 = isub(total_60, two_bp_total_2)
+    total_62 = isub(total_61, two_bp_total_2)
+    total_62_m_total_59 = isub(total_62, total_59)
+    total_62_m_total_59_m_59 = isub(total_62_m_total_59, total_59)
+    prod_10 = iscale(total_62_m_total_59_m_59, 0.5_real64)
+    total_63 = iadd(half_bp_total_46, half_bpp_total_50)
+    total_64 = iadd(total_63, half_bzp_total_57)
+    total_64_p_half_prod_9 = iadd(total_64, half_prod_9)
+    total_65 = iadd(total_64_p_half_prod_9, zero)
+    total_65_p_prod_10 = iadd(total_65, prod_10)
+    bp_bz = imul(bp, bz)
+    bp_bz_k = imul(bp_bz, k)
+    bp_bz_k_r = imul(bp_bz_k, r)
+    bp_bz_k_r_over_m = idiv(bp_bz_k_r, m)
+    bz_k_k_r_over_m_sq = idiv(bz_k_k_r, m_sq)
+    two_bz_k_k_r_over_m_sq = iscale(bz_k_k_r_over_m_sq, 2.0_real64)
+    neg_k_r_b_m_bz_k_over_m = imul(k_r, neg_b_m_bz_k_over_m)
+    quot_4 = idiv(neg_k_r_b_m_bz_k_over_m, m)
+    two_quot_4 = iscale(quot_4, 2.0_real64)
+    total_66 = isub(two_quot_4, two_bz_k_k_r_over_m_sq)
+    bzp_total_66 = imul(bzp, total_66)
+    half_bzp_total_66 = iscale(bzp_total_66, 0.5_real64)
+    neg_bz_k_b_m_bz_k_over_m = imul(bz_k, neg_b_m_bz_k_over_m)
+    quot_5 = idiv(neg_bz_k_b_m_bz_k_over_m, m)
+    two_quot_5 = iscale(quot_5, 2.0_real64)
+    total_67 = isub(two_quot_5, two_g2_over_m_sq)
+    half_total_67 = iscale(total_67, 0.5_real64)
+    zero_m_bp_bz_k_r_over_m = isub(zero, bp_bz_k_r_over_m)
+    total_68 = iadd(zero_m_bp_bz_k_r_over_m, half_bzp_total_66)
+    total_68_p_zero = iadd(total_68, zero)
+    total_68_p_zero_p_zero = iadd(total_68_p_zero, zero)
+    total_69 = iadd(total_68_p_zero_p_zero, half_total_67)
+    two_b_r = iscale(b_r, 2.0_real64)
+    two_bz_k_r_over_m = iscale(bz_k_r_over_m, 2.0_real64)
+    m_r = imul(m, r)
+    m_r_two_b_p_bp_r = imul(m_r, two_b_p_bp_r)
+    m_r_two_b_p_bp_r_over_m = idiv(m_r_two_b_p_bp_r, m)
+    two_r_b_m_p_bz_k_over_m = iscale(r_b_m_p_bz_k_over_m, 2.0_real64)
+    two_bz_k_r_over_m_m_b_r = isub(two_bz_k_r_over_m, two_b_r)
+    total_70 = isub(two_bz_k_r_over_m_m_b_r, two_bz_k_r_over_m)
+    total_71 = iadd(total_70, m_r_two_b_p_bp_r_over_m)
+    total_72 = iadd(total_71, two_r_b_m_p_bz_k_over_m)
+    total_73 = isub(total_72, r_two_b_p_bp_r)
+    bp_total_73 = imul(bp, total_73)
+    half_bp_total_73 = iscale(bp_total_73, 0.5_real64)
+    b_r_r = imul(b_r, r)
+    bz_k_r_r = imul(bz_k_r, r)
+    bz_k_r_r_over_m = idiv(bz_k_r_r, m)
+    two_bz_k_r_r_over_m = iscale(bz_k_r_r_over_m, 2.0_real64)
+    r_sq = imul(r, r)
+    r_sq_b_m_p_bz_k = imul(r_sq, b_m_p_bz_k)
+    r_sq_b_m_p_bz_k_over_m = idiv(r_sq_b_m_p_bz_k, m)
+    bz_k_r_r_over_m_m_b_r_r = isub(bz_k_r_r_over_m, b_r_r)
+    total_74 = isub(bz_k_r_r_over_m_m_b_r_r, two_bz_k_r_r_over_m)
+    total_75 = iadd(total_74, r_sq_b_m_p_bz_k_over_m)
+    bpp_total_75 = imul(bpp, total_75)
+    half_bpp_total_75 = iscale(bpp_total_75, 0.5_real64)
+    k_r_total_2 = imul(k_r, total_2)
+    k_r_total_2_over_m = idiv(k_r_total_2, m)
+    two_k_r_total_2_over_m = iscale(k_r_total_2_over_m, 2.0_real64)
+    total_76 = isub(two_bzp, two_bz_k_k_r_over_m_sq)
+    total_76_m_bzp = isub(total_76, bzp)
+    total_77 = iadd(total_76_m_bzp, k_r_two_b_p_bp_r_over_m)
+    total_78 = iadd(total_77, two_k_r_total_2_over_m)
+    total_78_m_total_15 = isub(total_78, total_15)
+    bzp_total_78_m_total_15 = imul(bzp, total_78_m_total_15)
+    prod_11 = iscale(bzp_total_78_m_total_15, 0.5_real64)
+    two_bz = iscale(bz, 2.0_real64)
+    two_bz_m_bz = isub(two_bz, bz)
+    two_bz_m_bz_m_bz = isub(two_bz_m_bz, bz)
+    bzpp_two_bz_m_bz_m_bz = imul(bzpp, two_bz_m_bz_m_bz)
+    prod_12 = iscale(bzpp_two_bz_m_bz_m_bz, 0.5_real64)
+    b_bp = imul(b, bp)
+    b_bp_r = imul(b_bp, r)
+    b_two_b_p_bp_r = imul(b, two_b_p_bp_r)
+    two_bp_bz_k_r_over_m = iscale(bp_bz_k_r_over_m, 2.0_real64)
+    bp_r_b_m_p_bz_k = imul(bp_r, b_m_p_bz_k)
+    bp_r_b_m_p_bz_k_over_m = idiv(bp_r_b_m_p_bz_k, m)
+    bz_k_total_2 = imul(bz_k, total_2)
+    bz_k_total_2_over_m = idiv(bz_k_total_2, m)
+    two_bz_k_total_2_over_m = iscale(bz_k_total_2_over_m, 2.0_real64)
+    bz_k_two_b_p_bp_r = imul(bz_k, two_b_p_bp_r)
+    bz_k_two_b_p_bp_r_over_m = idiv(bz_k_two_b_p_bp_r, m)
+    neg_bp_bz_k_r_over_m = ineg(bp_bz_k_r_over_m)
+    total_79 = isub(neg_bp_bz_k_r_over_m, bz_k_two_b_p_bp_r_over_m)
+    total_80 = isub(bp_r_b_m_p_bz_k_over_m, b_bp_r)
+    total_81 = isub(total_80, b_two_b_p_bp_r)
+    total_82 = isub(total_81, two_bp_bz_k_r_over_m)
+    total_83 = iadd(total_82, two_bz_k_total_2_over_m)
+    total_84 = isub(total_83, two_g2_over_m_sq)
+    total_84_p_quot = iadd(total_84, quot)
+    total_84_p_quot_m_79 = isub(total_84_p_quot, total_79)
+    prod_13 = iscale(total_84_p_quot_m_79, 0.5_real64)
+    total_85 = iadd(half_bp_total_73, half_bpp_total_75)
+    total_85_p_prod_11 = iadd(total_85, prod_11)
+    total_86 = iadd(total_85_p_prod_11, prod_12)
+    total_86_p_zero = iadd(total_86, zero)
+    total_87 = iadd(total_86_p_zero, prod_13)
+    bz_k_k_r_r = imul(bz_k_k_r, r)
+    bz_k_k_r_r_over_m_sq = idiv(bz_k_k_r_r, m_sq)
+    two_bz_k_k_r_r_over_m_sq = iscale(bz_k_k_r_r_over_m_sq, 2.0_real64)
+    norm_sq = iadd(two_bz_k_k_r_r_over_m_sq, two_bz_k_k_r_r_over_m_sq)
+    norm_sq_p_two_bz = iadd(norm_sq, two_bz)
+    total_88 = iadd(norm_sq_p_two_bz, two_bz)
+    bzp_total_88 = imul(bzp, total_88)
+    half_bzp_total_88 = iscale(bzp_total_88, 0.5_real64)
+    bz_sq_k_k_r_over_m_sq = idiv(bz_sq_k_k_r, m_sq)
+    prod_14 = iscale(bz_sq_k_k_r_over_m_sq, 2.0_real64)
+    prod_14_p_prod_14 = iadd(prod_14, prod_14)
+    total_89 = iadd(prod_14_p_prod_14, two_g2_r_over_m_sq)
+    total_90 = iadd(total_89, two_g2_r_over_m_sq)
+    half_total_90 = iscale(total_90, 0.5_real64)
+    gpp_p_zero = iadd(gpp, zero)
+    gpp_p_zero_p_zero = iadd(gpp_p_zero, zero)
+    total_91 = iadd(gpp_p_zero_p_zero, half_bzp_total_88)
+    total_91_p_zero = iadd(total_91, zero)
+    total_92 = iadd(total_91_p_zero, half_total_90)
+    neg_prod_9 = iscale(neg_k_r_b_m_bz_k_over_m, 2.0_real64)
+    neg_two_prod_4 = iscale(neg_prod_4, 2.0_real64)
+    neg_prod_9_m_two_prod_4 = iadd(neg_prod_9, neg_two_prod_4)
+    neg_prod_10 = imul(bp, neg_prod_9_m_two_prod_4)
+    neg_half_prod_10 = iscale(neg_prod_10, 0.5_real64)
+    neg_prod_11 = imul(k_sq_r, neg_b_m_bz_k_over_m)
+    neg_prod_11_over_m = idiv(neg_prod_11, m)
+    neg_two_prod_11_over_m = iscale(neg_prod_11_over_m, 2.0_real64)
+    neg_prod_6_over_m = idiv(neg_prod_6, m)
+    neg_two_prod_6_over_m = iscale(neg_prod_6_over_m, 2.0_real64)
+    total_93 = iadd(neg_two_prod_11_over_m, neg_two_prod_6_over_m)
+    bzp_total_93 = imul(bzp, total_93)
+    half_bzp_total_93 = iscale(bzp_total_93, 0.5_real64)
+    g2_k_over_m_sq = idiv(g2_k, m_sq)
+    two_g2_k_over_m_sq = iscale(g2_k_over_m_sq, 2.0_real64)
+    prod_15 = imul(neg_k_b_m_bz_k_over_m, neg_b_m_bz_k_over_m)
+    two_prod_15 = iscale(prod_15, 2.0_real64)
+    neg_two_g2_k_over_m_sq = ineg(two_g2_k_over_m_sq)
+    total_94 = isub(neg_two_g2_k_over_m_sq, two_prod_15)
+    half_total_94 = iscale(total_94, 0.5_real64)
+    zero_m_half_prod_10 = iadd(neg_half_prod_10, zero)
+    total_95 = iadd(zero_m_half_prod_10, half_bzp_total_93)
+    total_95_p_zero = iadd(total_95, zero)
+    total_95_p_zero_p_zero = iadd(total_95_p_zero, zero)
+    total_96 = iadd(total_95_p_zero_p_zero, half_total_94)
+    bzp_m = imul(bzp, m)
+    two_bzp_m = iscale(bzp_m, 2.0_real64)
+    k_r_b_m_p_bz_k = imul(k_r, b_m_p_bz_k)
+    k_r_b_m_p_bz_k_over_m = idiv(k_r_b_m_p_bz_k, m)
+    prod_16 = iscale(k_r_b_m_p_bz_k_over_m, 2.0_real64)
+    two_k_r_total_2 = iscale(k_r_total_2, 2.0_real64)
+    m_total_15 = imul(m, total_15)
+    bzp_m_m_k_r_two_b_p_bp_r = isub(bzp_m, k_r_two_b_p_bp_r)
+    total_97 = iadd(bzp_m_m_k_r_two_b_p_bp_r, neg_two_prod_4)
+    two_bzp_m_p_prod_16 = iadd(two_bzp_m, prod_16)
+    total_98 = iadd(two_bzp_m_p_prod_16, two_k_r_total_2)
+    total_98_m_two_prod_4 = iadd(total_98, neg_two_prod_4)
+    total_99 = isub(total_98_m_two_prod_4, m_total_15)
+    total_99_m_total_97 = isub(total_99, total_97)
+    bp_total_99_m_total_97 = imul(bp, total_99_m_total_97)
+    prod_17 = iscale(bp_total_99_m_total_97, 0.5_real64)
+    k_r_r = imul(k_r, r)
+    k_r_r_b_m_p_bz_k = imul(k_r_r, b_m_p_bz_k)
+    k_r_r_b_m_p_bz_k_over_m = idiv(k_r_r_b_m_p_bz_k, m)
+    neg_prod_12 = imul(k_r, neg_b_r_m_bz_k_r_over_m)
+    neg_two_prod_12 = iscale(neg_prod_12, 2.0_real64)
+    total_100 = isub(k_r_r_b_m_p_bz_k_over_m, neg_prod_12)
+    total_100_m_two_prod_12 = iadd(total_100, neg_two_prod_12)
+    prod_18 = imul(bpp, total_100_m_two_prod_12)
+    half_prod_18 = iscale(prod_18, 0.5_real64)
+    bzp_k = imul(bzp, k)
+    two_bzp_k = iscale(bzp_k, 2.0_real64)
+    k_sq_r_total_2 = imul(k_sq_r, total_2)
+    k_sq_r_total_2_over_m = idiv(k_sq_r_total_2, m)
+    prod_19 = iscale(k_sq_r_total_2_over_m, 2.0_real64)
+    k_total_15 = imul(k, total_15)
+    k_sq_r_two_b_p_bp_r = imul(k_sq_r, two_b_p_bp_r)
+    quot_6 = idiv(k_sq_r_two_b_p_bp_r, m)
+    bzp_k_m_quot_6 = isub(bzp_k, quot_6)
+    two_bzp_k_p_prod_19 = iadd(two_bzp_k, prod_19)
+    total_101 = iadd(two_bzp_k_p_prod_19, neg_two_prod_6_over_m)
+    total_101_m_k_total_15 = isub(total_101, k_total_15)
+    total_102 = isub(total_101_m_k_total_15, bzp_k_m_quot_6)
+    bzp_total_102 = imul(bzp, total_102)
+    half_bzp_total_102 = iscale(bzp_total_102, 0.5_real64)
+    two_b_m_p_bz_k = iscale(b_m_p_bz_k, 2.0_real64)
+    total_103 = isub(two_b_m_p_bz_k, b_m_p_bz_k)
+    total_103_m_b_m_p_bz_k = isub(total_103, b_m_p_bz_k)
+    prod_20 = imul(bzpp, total_103_m_b_m_p_bz_k)
+    half_prod_20 = iscale(prod_20, 0.5_real64)
+    bp_k = imul(bp, k)
+    neg_prod_13 = imul(bp_k, neg_b_r_m_bz_k_r_over_m)
+    neg_two_prod_13 = iscale(neg_prod_13, 2.0_real64)
+    neg_prod_14 = imul(neg_k_b_m_bz_k_over_m, total_2)
+    neg_two_prod_14 = iscale(neg_prod_14, 2.0_real64)
+    bp_k_r = imul(bp_k, r)
+    bp_k_r_over_m = idiv(bp_k_r, m)
+    neg_bp_k_r_over_m = ineg(bp_k_r_over_m)
+    total_104 = isub(neg_bp_k_r_over_m, k_two_b_p_bp_r_over_m)
+    b_m_p_bz_k_total_104 = imul(b_m_p_bz_k, total_104)
+    neg_prod_15 = imul(neg_k_b_m_bz_k_over_m, two_b_p_bp_r)
+    neg_prod_13_m_prod_15 = iadd(neg_prod_13, neg_prod_15)
+    total_105 = isub(neg_two_prod_13, two_g2_k_over_m_sq)
+    total_106 = isub(total_105, neg_two_prod_14)
+    total_107 = isub(total_106, b_m_p_bz_k_total_104)
+    total_108 = isub(total_107, neg_prod_13_m_prod_15)
+    half_total_108 = iscale(total_108, 0.5_real64)
+    prod_17_p_half_prod_18 = iadd(prod_17, half_prod_18)
+    total_109 = iadd(prod_17_p_half_prod_18, half_bzp_total_102)
+    total_109_p_half_prod_20 = iadd(total_109, half_prod_20)
+    total_110 = iadd(total_109_p_half_prod_20, zero)
+    total_111 = iadd(total_110, half_total_108)
+    bz_k_k_r_r_over_m = idiv(bz_k_k_r_r, m)
+    two_bz_k_k_r_r_over_m = iscale(bz_k_k_r_r_over_m, 2.0_real64)
+    bz_m = imul(bz, m)
+    two_bz_m = iscale(bz_m, 2.0_real64)
+    total_112 = iadd(two_bz_k_k_r_r_over_m, two_bz_m)
+    bp_total_112 = imul(bp, total_112)
+    half_bp_total_112 = iscale(bp_total_112, 0.5_real64)
+    bz_k_k_k = imul(bz_k_k, k)
+    bz_k_k_k_r = imul(bz_k_k_k, r)
+    bz_k_k_k_r_r = imul(bz_k_k_k_r, r)
+    bz_k_k_k_r_r_over_m_sq = idiv(bz_k_k_k_r_r, m_sq)
+    prod_21 = iscale(bz_k_k_k_r_r_over_m_sq, 2.0_real64)
+    two_bz_k = iscale(bz_k, 2.0_real64)
+    neg_prod_16 = imul(k_sq_r, neg_b_r_m_bz_k_r_over_m)
+    neg_prod_16_over_m = idiv(neg_prod_16, m)
+    neg_two_prod_16_over_m = iscale(neg_prod_16_over_m, 2.0_real64)
+    prod_21_p_two_bz_k = iadd(prod_21, two_bz_k)
+    total_113 = isub(prod_21_p_two_bz_k, neg_two_prod_16_over_m)
+    total_114 = iadd(total_113, two_b_m_p_bz_k)
+    bzp_total_114 = imul(bzp, total_114)
+    half_bzp_total_114 = iscale(bzp_total_114, 0.5_real64)
+    neg_prod_17 = imul(bz_k_k_r, neg_b_m_bz_k_over_m)
+    neg_prod_17_over_m = idiv(neg_prod_17, m)
+    neg_two_prod_17_over_m = iscale(neg_prod_17_over_m, 2.0_real64)
+    neg_prod_18 = imul(bz_k_k, neg_b_r_m_bz_k_r_over_m)
+    neg_prod_18_over_m = idiv(neg_prod_18, m)
+    neg_two_prod_18_over_m = iscale(neg_prod_18_over_m, 2.0_real64)
+    total_115 = isub(two_g2_k_r_over_m_sq, neg_two_prod_17_over_m)
+    total_116 = isub(total_115, neg_two_prod_18_over_m)
+    total_117 = iadd(total_116, two_g2_k_r_over_m_sq)
+    half_total_117 = iscale(total_117, 0.5_real64)
+    half_bp_total_112_p_zero = iadd(half_bp_total_112, zero)
+    total_118 = iadd(half_bp_total_112_p_zero, half_bzp_total_114)
+    total_118_p_zero = iadd(total_118, zero)
+    total_118_p_zero_p_zero = iadd(total_118_p_zero, zero)
+    total_119 = iadd(total_118_p_zero_p_zero, half_total_117)
+    neg_two_prod_16 = iscale(neg_prod_16, 2.0_real64)
+    total_120 = isub(two_m_b_m_p_bz_k, neg_two_prod_16)
+    total_121 = isub(total_120, neg_two_prod_16)
+    total_122 = iadd(total_121, two_m_b_m_p_bz_k)
+    bp_total_122 = imul(bp, total_122)
+    half_bp_total_122 = iscale(bp_total_122, 0.5_real64)
+    k_cube = imul(k_sq, k)
+    k_cube_r = imul(k_cube, r)
+    neg_prod_19 = imul(k_cube_r, neg_b_r_m_bz_k_r_over_m)
+    neg_prod_19_over_m = idiv(neg_prod_19, m)
+    neg_two_prod_19_over_m = iscale(neg_prod_19_over_m, 2.0_real64)
+    total_123 = isub(two_k_b_m_p_bz_k, neg_two_prod_19_over_m)
+    total_124 = isub(total_123, neg_two_prod_19_over_m)
+    total_125 = iadd(total_124, two_k_b_m_p_bz_k)
+    bzp_total_125 = imul(bzp, total_125)
+    half_bzp_total_125 = iscale(bzp_total_125, 0.5_real64)
+    k_sq_r_over_m_sq = idiv(k_sq_r, m_sq)
+    two_k_sq_r_over_m_sq = iscale(k_sq_r_over_m_sq, 2.0_real64)
+    norm_sq_2 = iadd(two_k_sq_r_over_m_sq, two_k_sq_r_over_m_sq)
+    g2_norm_2_sq = imul(g2, norm_sq_2)
+    prod_6_b_m_bz_k_over_m = imul(neg_prod_6, neg_b_m_bz_k_over_m)
+    prod_22 = iscale(prod_6_b_m_bz_k_over_m, 2.0_real64)
+    g2_norm_2_sq_p_prod_22 = iadd(g2_norm_2_sq, prod_22)
+    total_126 = iadd(g2_norm_2_sq_p_prod_22, prod_22)
+    half_total_126 = iscale(total_126, 0.5_real64)
+    half_bp_total_122_p_zero = iadd(half_bp_total_122, zero)
+    total_127 = iadd(half_bp_total_122_p_zero, half_bzp_total_125)
+    total_127_p_zero = iadd(total_127, zero)
+    total_127_p_zero_p_zero = iadd(total_127_p_zero, zero)
+    total_128 = iadd(total_127_p_zero_p_zero, half_total_126)
+    a11 = half_total
+    a12 = prod
+    a22 = half_total_7_m_total_4
+    a13 = half_total_8
+    a23 = half_total_12
+    a33 = half_total_13_p_two_gp
+    a14 = half_total_14
+    a24 = half_total_19
+    a34 = half_total_21
+    a44 = half_total_23
+    da11 = total_26_p_zero_p_zero
+    da12 = total_38
+    da22 = total_65_p_prod_10
+    da13 = total_69
+    da23 = total_87
+    da33 = total_92
+    da14 = total_96
+    da24 = total_111
+    da34 = total_119
+    da44 = total_128
+end subroutine dw_cylinder_form_interval
+
+! Generated by fortsym. Do not edit.
+! Generator: gen_ideal_dw
+! Generator revision: 6c63449d18f6cef64a754c8acfc10412f093347c
+! Regenerate with: gen_ideal_dw from pinned FortSym build
+
 pure elemental subroutine dw_intuitive(b1, b2, b3, g11, g21, g31, g12, g22, g32, g13, g23, g33, p, &
         q1, q2, q3, gam, mu, x1, x2, x3, a11, a21, a31, a12, a22, a32, a13, a23, a33, y1, y2, y3, c11, c21, &
         c31, c12, c22, c32, c13, c23, c33, bend, comp, sound, current, curv)
