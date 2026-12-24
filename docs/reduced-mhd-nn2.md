@@ -189,11 +189,49 @@ benchmark README):
 `milca_reduced_mhd` uses the NN2 mesh, the P$_k$ Lagrange space and the real
 Fourier blocks of NN2 for all four fields, the NN2 inner products and $\varphi$
 rule, and the same `nc_problem_t` data. The rows are the generated leaf
-`reduced_rows`. Its JVP gives the exact Newton Jacobian. Newton with
-backtracking and the anisotropy continuation follow `nc_solve` and
+`reduced_rows`. Its JVP gives the exact Newton Jacobian. Newton is
+`nc_newton` of the full model and the anisotropy continuation follows
 `nc_continue`. `rm_defect` reports the dropped terms of (D5) to (D7),
 evaluated on the reduced state, relative to the kept terms. `rm_field_t`
 samples $B$ and $p$ for field-line tracing and $c_{21}$.
+
+## Growth rates
+
+Which small perturbations $y\,e^{\gamma t}$ of a state $x = (u, j, p, \Phi)$
+grow? The time-dependent model adds to (D6), (D7) and (D8) the parallel
+electric field of $A = uB_v$, the inertia of the drift
+$v = B_v\times\nabla\Phi/|B_v|^2$ at mass density $\rho$, and the motion of the
+pressure with adiabatic index $\Gamma$:
+
+$$\partial_t u + \frac{B\cdot\nabla\Phi}{|B_v|^2} - \eta j = 0, \tag{G1}$$
+
+$$\nabla\cdot\Big(J - \frac{\rho}{|B_v|^2}\nabla_\perp\partial_t\Phi\Big) = 0, \tag{G2}$$
+
+$$\partial_t p + v\cdot\nabla p + \Gamma p\,\nabla\cdot v = \nabla\cdot(K\nabla p) + S, \tag{G3}$$
+
+with (R2) unchanged. The weak form of the motion in (G3) needs no derivative
+of $B_v$:
+
+$$\langle w, v\cdot\nabla p + \Gamma p\,\nabla\cdot v\rangle
+= \langle w, (1-\Gamma)\,v\cdot\nabla p\rangle - \langle\nabla w, \Gamma p\,v\rangle. \tag{G4}$$
+
+With $\mathcal J$ the Jacobian of the steady rows plus that of (G4) and
+$\mathcal M$ the matrix of the time derivatives,
+
+$$\mathcal J y = -\gamma\,\mathcal M y. \tag{G5}$$
+
+`rm_pencil` assembles $\mathcal J + \sigma\mathcal M$ and $\mathcal M$ from the
+leaves `reduced_rows` and `reduced_motion`, and `shift_invert_spectrum` finds
+the $\gamma$ nearest the shift $\sigma$. The advection of $\Phi$ by the steady
+drift, viscosity and changes of $\rho$ are left out. $\gamma$ depends on
+$\chi_\perp$ and $\eta$ separately, unlike the steady state.
+
+| Test | Reference | Result |
+|---|---|---|
+| 2/1 tearing mode, $q = 1.4(1 + (r/0.7a)^2)$, no pressure, $\eta R_0/(a^2v_A) = 10^{-3}$ | cylinder, Chebyshev collocation: $\gamma R_0/v_A = 2.2762\times10^{-3}$ | P3, 20 rings: $-0.73, -0.19, -0.05\,\%$ at $R_0/a = 20, 40, 80$, as $1/R_0^2$ |
+| same, $\eta R_0/(a^2v_A) = 10^{-4}$ | $5.293\times10^{-3}$ | 24 rings, $R_0/a = 40$: $-0.3\,\%$ |
+| (G4) in $B_v = (F/R)\,e_\varphi$ | $\nabla\cdot v = 2\,\partial_Z\Phi/F$ | $10^{-6}$ |
+| slowest decay of the island state, $s_0 = 0.15$ | current diffusion in a cylinder, $-5.783\,\eta/a^2$ | $-5.90\,\eta/a^2$, P3, 8 rings |
 
 ## Verification
 

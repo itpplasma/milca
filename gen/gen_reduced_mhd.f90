@@ -19,7 +19,7 @@ program gen_reduced_mhd
     type(expr_t) :: delta, zero, one, b(3), bp(3), bv2, z3(3)
     type(expr_t) :: ohm, ohm_full, amp, ampg(3), heat(3), cur(3)
     type(expr_t) :: jperp(3), jreg(3), jpar(3), jperp0(3), jreg0(3)
-    type(expr_t) :: d_ohm, d_amp, d_cur(3)
+    type(expr_t) :: d_ohm, d_amp, d_cur(3), gft(3), pt, rho, gam, vel(3)
     integer :: i
     character(5), parameter :: args(17) = [character(5) :: 'bvr', 'bvp', 'bvz', &
         'gur', 'gup', 'guz', 'jc', 'gpr', 'gpp', 'gpz', 'gfr', 'gfp', 'gfz', &
@@ -75,6 +75,22 @@ program gen_reduced_mhd
     end do
     call w%emit('reduced_defect', [args(:13), args(16:)], [character(5) :: 'd_ohm', 'd_amp', &
         'd_cr', 'd_cp', 'd_cz'], [d_ohm, d_amp, d_cur])
+    ! Time-dependent terms with the drift v = B_v x grad Phi/|B_v|^2. A = u B_v
+    ! adds du/dt to Ohm, inertia adds the polarisation current
+    ! -rho grad_perp dPhi/dt/|B_v|^2 (nn2_current with g_perp = rho/|B_v|^2),
+    ! and the pressure moves by dp/dt + v.grad p + gamma p div v, whose weak form
+    ! dp/dt + (1 - gamma) v.grad p, -gamma p v needs no derivative of B_v.
+    gft = [sym('gftr'), sym('gftp'), sym('gftz')]
+    pt = sym('pt'); rho = sym('rho'); gam = sym('gam')
+    vel = nn2_current(bv, gf, z3, zero, zero, zero)
+    jreg = nn2_current(bv, z3, gft, zero, zero, rho/bv2)
+    do i = 1, 3
+        heat(i) = num(-1)*gam*sym('p')*vel(i)
+    end do
+    call w%emit('reduced_motion', [character(5) :: args(:3), args(8:13), 'p', 'ut', 'pt', &
+        'gftr', 'gftp', 'gftz', 'rho', 'gam'], [character(4) :: 'ohm', 'dp', 'qr', 'qp', &
+        'qz', 'cr', 'cp', 'cz'], [sym('ut'), pt + (one - gam)*dot(vel, gp), heat, jreg], &
+        ad=.true.)
     call w%line('end module milca_reduced_mhd_leaves')
     call w%close()
 contains
