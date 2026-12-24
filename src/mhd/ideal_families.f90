@@ -11,11 +11,13 @@ module milca_ideal_families
     use fortsparse, only: csc_z_t, fortsparse_status_t, FORTSPARSE_OK, csc_matvec, &
         sparse_solver_t, sparse_factor, sparse_solve_block, sparse_destroy, &
         FORTSPARSE_BACKEND_NATIVE, FORTSPARSE_SYM_HERMITIAN, FORTSPARSE_SYM_GENERAL
-    use fortnum_eigen, only: eigen_options_t, EIGEN_OK, EIGEN_NEAREST
+    use fortnum_eigen, only: eigen_options_t, EIGEN_OK, EIGEN_NEAREST, &
+        EIGEN_INVALID
     use fortfem_bspline_feec, only: evaluate_bspline_basis
     use milca_ideal_flux, only: flux_space_t, flux_space_init, flux_assemble, &
         flux_equilibrium_t, flux_point_t
-    use milca_s0_spectrum, only: s0_pencil_t, s0_report_t, s0_prepare, s0_solve
+    use milca_s0_spectrum, only: s0_pencil_t, s0_report_t, s0_prepare, s0_solve, &
+        s0_polish
     implicit none
     private
     public :: family_count, family_harmonics, family_table, family_mode_t, family_lowest, &
@@ -27,6 +29,8 @@ module milca_ideal_families
         !> Eigenvalues below -delta (Sylvester inertia of A + delta M).
         integer :: below = -1
         real(dp) :: lambda = huge(1.0_dp)
+        !> An eigenvalue of the discrete problem lies within error of lambda.
+        real(dp) :: error = huge(1.0_dp)
         complex(dp), allocatable :: x(:)
         !> Dominant harmonic, its share of the normal displacement and the
         !> radius where m iota + n = 0 (-1 without a resonant surface).
@@ -159,11 +163,16 @@ contains
         end do
         if (report%below /= 0) return
         call nearest_modes(pencil, mass, found, report)
+        if (report%status == EIGEN_OK .and. mode%below > 0) then
+            ! An error above that of the bisection: the pair has not converged.
+            if (found(1)%error > 1e-3_dp*abs(found(1)%lambda)) report%status = EIGEN_INVALID
+        end if
         if (report%status /= EIGEN_OK) then
             call bisect()
             return
         end if
-        mode%lambda = found(1)%lambda; mode%status = found(1)%status
+        mode%lambda = found(1)%lambda; mode%error = found(1)%error
+        mode%status = found(1)%status
         call move_alloc(found(1)%x, mode%x)
     contains
         subroutine bisect()
@@ -183,7 +192,7 @@ contains
                     hi = mid
                 end if
             end do
-            mode%lambda = (lo + hi)/2
+            mode%lambda = (lo + hi)/2; mode%error = (hi - lo)/2
             mode%status = 2
         end subroutine bisect
     end subroutine family_lowest
@@ -264,7 +273,7 @@ contains
         type(s0_report_t), intent(out) :: report
         type(eigen_options_t) :: options
         complex(dp) :: omega2(size(modes))
-        complex(dp), allocatable :: start(:), vectors(:, :), mx(:)
+        complex(dp), allocatable :: start(:), vectors(:, :)
         real(dp) :: residuals(size(modes))
         integer :: j, k
         allocate(start(mass%nrow), vectors(mass%nrow, size(modes)))
@@ -280,8 +289,9 @@ contains
             if (abs(aimag(omega2(k))) > 1e-8_dp*abs(omega2(k))) cycle
             if (.not. ieee_is_finite(real(omega2(k)))) cycle
             modes(k)%lambda = real(omega2(k))
-            mx = csc_matvec(mass, vectors(:, k))
-            modes(k)%x = vectors(:, k)/sqrt(real(dot_product(vectors(:, k), mx)))
+            modes(k)%x = vectors(:, k)
+            call s0_polish(pencil, modes(k)%lambda, modes(k)%x, modes(k)%error)
+            if (modes(k)%error < 0) cycle
             modes(k)%status = 0
         end do
     end subroutine nearest_modes

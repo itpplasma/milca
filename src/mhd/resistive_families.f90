@@ -11,7 +11,7 @@ module milca_resistive_families
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
     use fortnum_eigen, only: krylov_schur, eigen_options_t, eigen_stats_t, EIGEN_OK, &
-        EIGEN_LARGEST_MAGNITUDE, eigen_complex_operator_dp_t
+        EIGEN_NOT_CONVERGED, EIGEN_LARGEST_MAGNITUDE, eigen_complex_operator_dp_t
     use fortsparse, only: csc_z_t, csc_matvec, sparse_solver_t, sparse_factor, &
         sparse_solve, sparse_destroy, fortsparse_status_t, FORTSPARSE_OK, &
         FORTSPARSE_BACKEND_NATIVE, FORTSPARSE_SYM_GENERAL, FORTSPARSE_LU_SUPERNODAL, &
@@ -102,7 +102,7 @@ contains
         inverse%factor%options%lu_method = FORTSPARSE_LU_SUPERNODAL
         if (native_ordering_available(FORTSPARSE_ORDER_AMD)) &
             inverse%factor%options%ordering = FORTSPARSE_ORDER_AMD
-        options%max_basis = 24 + 2*size(growth); options%max_restarts = 60
+        options%max_basis = 24 + 2*size(growth)
         options%which = EIGEN_LARGEST_MAGNITUDE
         ! A shift on a growth rate makes the matrix singular and the solves fail. The
         ! second attempt moves it by 1 %.
@@ -122,8 +122,18 @@ contains
             status = 1
             if (info%code /= FORTSPARSE_OK) cycle
             ! The refined solves carry relative errors up to 4e-5. This tolerance leaves
-            ! 1e-4 |gamma - sigma|.
-            call krylov_schur(inverse, start, growth, y, bound, 1e-4_dp, options, status, stats)
+            ! 1e-4 |gamma - sigma|. At low growth rates and close to sigma they carry more and
+            ! the search does not end. The error bound |gamma - sigma|^2 of gamma then decides,
+            ! after a short search and again after the long one.
+            do j = 1, 2
+                options%max_restarts = merge(4, 60, j == 1)
+                call krylov_schur(inverse, start, growth, y, bound, 1e-4_dp, options, status, stats)
+                if (status == EIGEN_NOT_CONVERGED) then
+                    if (all(bound <= 1e-3_dp*abs(inverse%sigma*growth + 1)*abs(growth))) &
+                        status = EIGEN_OK
+                end if
+                if (status /= EIGEN_NOT_CONVERGED) exit
+            end do
             call sparse_destroy(inverse%factor)
             if (status == EIGEN_OK .and. .not. inverse%failed) exit
             status = 1
