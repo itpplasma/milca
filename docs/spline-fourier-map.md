@@ -180,6 +180,38 @@ $j^\rho=0$ only weakly. With the loop on the plane mean both agree to
 $2\times10^{-6}$ m in the axis, $5\times10^{-9}$ in $W_B$ and $2\times10^{-5}$ in
 the edge $\iota$ (the loop's polynomial $\iota$ on 8 surfaces).
 
+## Derivatives in the data
+
+With $y$ the free coefficients and $\vartheta$ the edge coefficients, the
+coefficients of $\iota$ and $\mu_0p$ and the edge flux, the solution has
+$W_y(y,\vartheta)=0$. For an observable $J(y,\vartheta)$:
+
+$$W_{yy}\,\delta y=-W_{y\vartheta}\,\delta\vartheta, \tag{25}$$
+
+$$\frac{dJ}{d\vartheta}=J_\vartheta-\mu^TW_{y\vartheta},\qquad W_{yy}\,\mu=J_y . \tag{26}$$
+
+$W_{yy}$ is the exact Hessian with border and corner of (18), factored once.
+The iteration that found $y$ does not enter.
+
+$W_{y\vartheta}$ needs the mixed derivatives of $w$ in $u$ and the fluxes
+$(f,g)=(\Phi',\iota\Phi')/2\pi$. The magnetic part of $w$ is quadratic in $(f,g)$ and the
+other part linear in $\mu_0p$:
+
+$$f\,\partial_fw_u+g\,\partial_gw_u=2\,w_u|_{p=0},\qquad
+\partial_{\mu_0p}w_u=w_u|_{f=g=0,\ \mu_0p=1}. \tag{27}$$
+
+- `sf_linear_t` (`milca_spline_fourier_sensitivity`) holds the factor, `tangent` is
+  (25) and `adjoint` (26). It covers the fixed boundary with the harmonic $\lambda$ and
+  prescribed $\iota$.
+- `sf_flux_pullback` (`milca_spline_fourier_flux`) gives the derivatives of a
+  [growth rate or ballooning limit](stability-flux-coordinates.md#derivatives-of-the-growth-rate).
+- Open: prescribed current, free boundary with coil currents and coil shapes.
+
+`spline_fourier_sensitivity` checks a torus with two field periods against
+re-solved equilibria, by differences of fourth order in the step. The state
+agrees to $4\times10^{-10}$, the growth rate and the ballooning limit to
+$5\times10^{-9}$, and (25) and (26) agree with each other to $10^{-11}$.
+
 ## GVEC conventions
 
 GVEC's $\zeta=-\varphi$, so a GVEC Fourier mode $(m,n_G)$ is $(m,-n_G/N)$ here, an

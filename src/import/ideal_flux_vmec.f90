@@ -16,13 +16,13 @@ module milca_ideal_flux_vmec
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use netcdf, only: nf90_open, nf90_close, nf90_inq_varid, nf90_get_var, &
         NF90_NOWRITE, NF90_NOERR
-    use milca_vmec_state, only: vmec_state_t, vmec_state_read, vmec_state_jet, &
+    use milca_vmec_state, only: vmec_state_t, vmec_state_read, vmec_state_set, vmec_state_jet, &
         spline_moments, radial_spline
     use milca_ideal_flux, only: flux_equilibrium_t, flux_point_t
     use milca_ideal_flux_leaves, only: flux_toroidal_chart, flux_straight_angle
     implicit none
     private
-    public :: vmec_flux_t, vmec_flux_read
+    public :: vmec_flux_t, vmec_flux_read, vmec_flux_set
 
     real(dp), parameter :: twopi = 2*acos(-1.0_dp), mu0 = 4e-7_dp*acos(-1.0_dp)
 
@@ -86,13 +86,31 @@ contains
             reason = 'vanishing poloidal-current function'; return
         end if
         eq%phis = signgs*eq%state%phiedge/(twopi*eq%b0)
-        eq%iota = reshape(eq%state%iotaf, [1, ns])
-        eq%pres = reshape(mu0*eq%state%presf/eq%b0**2, [1, ns])
-        allocate(eq%iota_m(1, ns), eq%pres_m(1, ns))
-        call spline_moments(eq%state%sf, eq%iota(1, :), eq%iota_m(1, :))
-        call spline_moments(eq%state%sf, eq%pres(1, :), eq%pres_m(1, :))
+        call set_profiles(eq, eq%state%iotaf, mu0*eq%state%presf/eq%b0**2)
         status = 0
     end subroutine vmec_flux_read
+
+    subroutine vmec_flux_set(eq, nfp, xm, xn, c, iota, pres, phis)
+        ! The equilibrium from the coefficients c(mode, surface, 1:3) of R, Z and
+        ! lambda on the grids of a wout file, iota and mu0 p/B0^2 on the full grid
+        ! and Phi_s. It is linear in these data.
+        type(vmec_flux_t), intent(out) :: eq
+        integer, intent(in) :: nfp
+        real(dp), intent(in) :: xm(:), xn(:), c(:, :, :), iota(:), pres(:), phis
+        call vmec_state_set(eq%state, nfp, xm, xn, c(:, :, 1), c(:, :, 2), c(:, :, 3), 0.0_dp)
+        eq%phis = phis
+        call set_profiles(eq, iota, pres)
+    end subroutine vmec_flux_set
+
+    subroutine set_profiles(eq, iota, pres)
+        type(vmec_flux_t), intent(inout) :: eq
+        real(dp), intent(in) :: iota(:), pres(:)
+        eq%iota = reshape(iota, [1, size(iota)])
+        eq%pres = reshape(pres, [1, size(pres)])
+        eq%iota_m = 0*eq%iota; eq%pres_m = 0*eq%pres
+        call spline_moments(eq%state%sf, iota, eq%iota_m(1, :))
+        call spline_moments(eq%state%sf, pres, eq%pres_m(1, :))
+    end subroutine set_profiles
 
     subroutine vmec_evaluate(self, rho, theta, zeta, point)
         class(vmec_flux_t), intent(in) :: self
