@@ -1,0 +1,108 @@
+# Magnetohydrodynamics: state and roadmap
+
+State of 24 December 2026. One order of work for equilibrium, stability, derivatives, error bands and
+nonlinear evolution. Details and gates stay in the linked plans. The [main roadmap](../ROADMAP.md) items are P1b
+(nested surfaces), P1e (stability), P1f (resistive evolution) and P1i (islands).
+
+## Main path
+
+\[
+\text{coils, profiles}\;\to\;\text{equilibrium}\;\to\;\text{field in flux coordinates}\;\to\;
+\text{stability operator}\;\to\;\text{growth rate, bound, derivative}
+\]
+
+| Part | In use | State |
+|---|---|---|
+| Axisymmetric equilibrium | `grad_shafranov`, `gs_spline`, `gs_free_boundary` | fixed and free boundary, derivatives for coil currents and profiles |
+| Nested 3D equilibrium | `spline_fourier_map` and `_trust`, `_free_boundary`, `_sensitivity` | fixed and free boundary, prescribed current, derivatives for edge, profiles and coils |
+| Equilibrium with islands | NN2 (`nonnested_coupled`), its reduction (`reduced_mhd`), MRxMHD (`mrx_*`) | coils in, box boundary. MRxMHD agrees with SPECTRE within 1e-4 mm on the helical-axis case |
+| Linear stability, nested | `ideal_flux`, `vacuum_family`, `thin_wall`, `resistive_families`, `local_ballooning` | ideal, resistive, viscous, free edge, ideal and resistive walls with ports, flow, drifts, ballooning |
+| Linear stability with islands | `reduced_mhd`, `mrx_equilibrium`, `island_ballooning` | reduced MHD, relaxed regions, ballooning on field lines |
+| Nonlinear evolution | `vrmhd_*` | assembled and tested, no program |
+
+Codes agree with this path within 1 % on LHD, W7-X, W7-A and the precise quasi-axisymmetric (QA) stellarator. Rows above
+1 % are open in the [benchmarks](stability-benchmarks.md).
+
+## Structural defects
+
+The solvers in the table share leaves, sparse algebra and Newton drivers. The parts around them do not fit together yet.
+Line counts are for `src/mhd`, `src/equilibrium` and `src/import`, 102 800 lines in 196 files.
+
+| Defect | Evidence |
+|---|---|
+| Parallel nested solvers | besides `spline_fourier_map`: `ideal_map`, `flux_map_3d`, `label_ale*`, `spline_ale`, `eulerian_clebsch`. `nested_equilibrium` still defaults to `ideal_map` |
+| Parallel island solvers | besides NN2: `nonnested_force`, `_relax`, `_newton_mr`, `_beltrami`, `_beltrami_mr` |
+| Code without a program | 60 modules, 22 600 lines, are used by no program in `app`. They are references for tests, features without an input file (`vrmhd_*`, derivatives) or superseded solvers |
+| No equilibrium type for all solvers | stability takes a native equilibrium through a VMEC file. The direct route (`import/spline_fourier_flux.f90`) is used by tests only. Island states have their own readers |
+| Oversized units | `ideal_free_boundary.f90` 7045 lines, `nested_equilibrium.f90` 3750 lines with solver logic in the program, 45 of 1399 MHD procedures above 150 lines |
+| Plans in several files | P1 items, stages S, B, MD, EB and RI in four documents |
+
+Copied text is small: 0.9 % of the lines repeat a block of twelve lines. The duplication is one of methods, not of lines.
+
+## Roadmap
+
+Each step ends with its gate. A to C run in this order. D to G need B2 and are independent of each other.
+
+### A. Verified numbers
+
+| Step | Content | Gate |
+|---|---|---|
+| A1 | repeat the M3D-C1 cases with the toroidal field free at the wall: circular and rotating torus, ellipse, W7-A, resistive QA, resistive wall | every row verified, accepted or open with its cause ([rule](error-control-strategy.md#comparison-of-two-results)) |
+| A2 | quasi-helical case: mode table along the helical coupling, equilibrium that is itself unstable in its field period | band of the equilibrium below 1 %, or the cause documented |
+| A3 | growth rates of island states against M3D-C1 and JOREK | extrapolated in viscosity and resistivity, 1 % |
+
+### B. One structure
+
+| Step | Content | Gate |
+|---|---|---|
+| B1 | `spline_fourier` as default of `nested_equilibrium` | all example inputs converge to the present states |
+| B2 | one equilibrium type with field, metric, pressure, derivatives and error, provided by the axisymmetric, nested, island and imported states. Stability and response take only this type | the same growth rate through the type and through the VMEC file, no solver-specific branch in `mhd_stability` |
+| B3 | removal of superseded nested and island solvers. A solver that serves as independent reference moves to `test/support` | no module in `src` without a program or a planned step |
+| B4 | solver logic from `nested_equilibrium.f90` into the library, `ideal_free_boundary.f90` split into exterior, circuits and solve | unchanged goldens, no procedure above 150 lines in the files touched |
+
+### C. Equilibrium
+
+| Step | Content | Gate |
+|---|---|---|
+| C1 | smooth state of a plasma that is unstable with the periodicity of the machine ([rippled minimum](spline-fourier-map.md#unstable-decks)) | force error falls with refinement on QA at 1 % and the quasi-helical case at 5 % |
+| C2 | islands in real coils at finite pressure: W7-X with 5/5 islands, limit of small islands against the nested state (RI6, OI7) | O and X phase, nested limit within 1 % |
+| C3 | free plasma boundary with islands beyond the box, MRxMHD in the boundary-integral exterior ([#553](https://github.com/itpplasma/milca/pull/553)) | W7-X vacuum field within 1e-4 of Biot-Savart |
+
+### D. Linear stability
+
+| Step | Content | Gate |
+|---|---|---|
+| D1 | mode family n = 0 with a resistive plasma or wall, vertical stability | circular and elongated tokamak |
+| D2 | feedback coils (sensors and gain needed) | ThinCurr for the conductors, tokamak with one coil |
+| D3 | full-MHD growth rates on island states, not only reduced MHD | nested limit, M3D-C1 |
+| D4 | large mode tables beyond the 32-bit limit of matrix entries, real matrices for the self-conjugate families | QA with \|n\| <= 13 on 24 cells |
+
+### E. Error bands
+
+Steps EB1 to EB5 of the [error strategy](error-control-strategy.md#error-bands-of-magnetohydrodynamic-results): algebraic
+error first, then two-sided bounds of ideal eigenvalues, then island states.
+
+### F. Derivatives
+
+Steps MD1 to MD9 of the [derivative plan](differentiability.md#plan-for-magnetohydrodynamics). Open first: field at sensors,
+errors that break the symmetry, free edge and marginal points in stability, adjoint of NN2 for all parameters. Gate: the three
+examples there, optimisation, tolerances and TIAGO inversion.
+
+### G. Nonlinear evolution
+
+| Step | Content | Gate |
+|---|---|---|
+| G1 | time steps of reduced MHD on the NN2 mesh, reusing its residual and Jacobian | linear phase equal to the growth rate, saturated state equal to NN2 |
+| G2 | program for `vrmhd_*`, then stellarators | tearing mode to saturation against JOREK and M3D-C1 |
+| G3 | preconditioner for large parallel heat conduction (RM-B4) | iterations independent of the anisotropy |
+
+Nested solvers get no time evolution, because reconnection breaks their surfaces.
+They keep the steady ideal states and their stability.
+
+## Completion
+
+- One program takes coils and profiles to an equilibrium with or without islands, and one takes that state to growth rates.
+- Each result has a measured error band. The ideal eigenvalue has two-sided bounds.
+- Derivatives of all of them in coils, profiles and error fields drive the three examples.
+- A tearing mode evolves to saturation in a tokamak and in a stellarator.
+- No open row in the benchmarks and no superseded solver in `src`.
