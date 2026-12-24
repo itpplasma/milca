@@ -80,13 +80,17 @@ conductivity, \(\Phi\) the electrostatic potential, \(S\) the heat source and
 | multi-region relaxed MHD (MRxMHD) | Taylor states between ideal interfaces, \([p+B^2/2\mu_0]=0\) | `milca_mrxmhd` | SPECTRE TOML file | [MRxMHD](https://github.com/itpplasma/milca/blob/main/docs/equilibrium-mrxmhd.md) |
 
 ```sh
-milca_mrxmhd INPUT.toml [MPOL NTOR ELEMENTS DEGREE NPERIOD [COILS CURRENTS] [points=FILE] [steps=N] [mint=K]]
+milca_mrxmhd INPUT.toml [MPOL NTOR ELEMENTS DEGREE NPERIOD [COILS CURRENTS] [points=FILE] [steps=N] [mint=K] [stability]]
 ```
 
 writes the interfaces to `INPUT.toml.mrx`. With `NPERIOD` > 0 it follows field
 lines over that many field periods and writes their punctures to
 `INPUT.toml.poincare`. `points=FILE` writes the field at the given points to
 `FILE.B`. All five numbers must precede the options.
+
+`stability` with `mint=K` below MPOL prints the lowest eigenvalues of the energy of the converged state. A negative one
+means that the plasma is unstable to a displacement of the interfaces, with reconnection allowed inside every region. It gives
+no growth rate. The boundary of the plasma is fixed.
 
 `coil_box_vacuum` prints the error against the Biot-Savart field,
 `coil_box_equilibrium` pressure and beta, and with `island_turns` the island

@@ -22,6 +22,7 @@ module milca_mrx_beltrami
         mrx_point_hessian_jvp, mrx_point_field_jvp
     implicit none
     private
+    public :: mrx_helicity_curvature
     public :: mrx_region_t, mrx_init, mrx_set_trace, mrx_solve, mrx_field_grid
     public :: mrx_integrals, mrx_vector_field, mrx_surface_field, mrx_interface_force
     public :: mrx_set_fluxes, mrx_shape_action, mrx_response, mrx_surface_field_jvp
@@ -746,6 +747,15 @@ contains
         y = pack_dofs(reg, reg%y)
         energy = reg%ksign*dot_product(y, band_product(reg%kb, reg%kd, y))/2
         helicity = -reg%ksign*dot_product(y, band_product(reg%kh, reg%kd, y))
+    end subroutine
+
+    subroutine mrx_helicity_curvature(reg, curvature)
+        ! Second derivative in mu of the stationary value of int B^2/2 dV -
+        ! mu/2 int A.B dV at fixed fluxes: -1/2 d(int A.B dV)/dmu
+        type(mrx_region_t), intent(in) :: reg
+        real(dp), intent(out) :: curvature
+        curvature = reg%ksign*dot_product(pack_dofs(reg, reg%dy), &
+            band_product(reg%kh, reg%kd, pack_dofs(reg, reg%y)))
     end subroutine
 
     function pack_dofs(reg, c) result(x)
