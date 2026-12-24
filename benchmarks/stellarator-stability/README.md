@@ -21,6 +21,9 @@ the outputs of all runs in
 `rotating_pinch.py` solves the visco-resistive modes of a screw pinch with flow, ion drift and parallel viscosity on Chebyshev
 points. Its rates are the reference of `resistive_modes_motion`.
 
+`cylinder_tearing.py` solves the tearing mode of the circular tokamak straightened to a cylinder, with its axis, for the
+error of MILCA and M3D-C1.
+
 ## Equilibria
 
 The last six scripts use the [vmecpp](https://pypi.org/project/vmecpp/) package,

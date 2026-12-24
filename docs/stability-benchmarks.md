@@ -739,6 +739,25 @@ step dt is in the inverse unit:
 - A uniform pressure stabilizes the mode through compression. MILCA gives 3.60e-4 at p = 0, 1.99e-4 at 3e-6 and
   0.72e-4 at 1e-5.
 
+**Exact cylinder.** The circular torus straightened to a cylinder of length 2 pi R0, solved to 2e-4 by `cylinder_tearing.py`
+(Chebyshev collocation, independent of both codes). M3D-C1 with the toroidal field free at the wall (`iconst_bz = 0`), R0 = 10 m,
+p = 1e-7, rates in v_A at 1 T over 1 m:
+
+| nu (m^2/s) | dt = 10 | 5 | 2.5 | dt -> 0 | exact | difference |
+|---|---|---|---|---|---|---|
+| 0.150 | 3.237e-4 | 3.596e-4 | 3.784e-4 | 3.97e-4 | 3.983e-4 | -0.3 % |
+
+- With `iconst_bz = 1`, the setting of the M3D-C1 runs below, the boundary condition holds the toroidal field at the wall and
+  the rates are 3.152e-4, 3.480e-4 and 3.617e-4, 3 to 4 % lower. An ideal wall fixes only the normal field.
+- MILCA has no cylinder. Its torus at p = 0 and nu = 0.01546 m^2/s approaches the cylinder. The difference follows
+  -9.3 % (10 m/R0)^2 - 0.25 % from the last two rows:
+
+| R0 (m) | MILCA torus (1/s) | exact cylinder (1/s) | difference |
+|---|---|---|---|
+| 10 | 612.28 | 671.60 | -8.83 % |
+| 20 | 293.41 | 301.14 | -2.57 % |
+| 40 | 103.26 | 104.12 | -0.83 % |
+
 **Error of the nested equilibrium on the ellipse.** iota = 1/2 is resonant with the (4, 2) harmonic of the equilibrium, two
 field periods. Nested surfaces need a current sheet there, on the layer of the tearing mode. Growth rates in 1/s of
 `examples/stability/tearing.nml` (eta = 1e-5 Ohm m, no viscosity, same stability settings) on equilibria of MILCA:
