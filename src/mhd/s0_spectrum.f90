@@ -14,7 +14,8 @@ module milca_s0_spectrum
         FORTSPARSE_INERTIA_UNAVAILABLE
     implicit none
     private
-    public :: s0_pencil_t, s0_report_t, s0_prepare, s0_solve, s0_destroy
+    public :: s0_pencil_t, s0_report_t, s0_prepare, s0_solve, s0_distance, s0_polish, &
+        s0_destroy
     type :: s0_pencil_t
         private
         type(csc_z_t) :: stiffness, mass
@@ -153,6 +154,50 @@ contains
                 solve_mass=solve_m,solve_shift=solve_shift,sigma=pencil%shift)
         end if
     end subroutine s0_solve
+
+    real(dp) function s0_distance(pencil, lambda, x) result(distance)
+        ! An eigenvalue of the Hermitian pencil lies within this distance of lambda:
+        ! |(K - lambda M) x| in the norm of M^(-1) over |x| in that of M. Rounding of the
+        ! residual and of the solve is not bounded. Negative: failed.
+        type(s0_pencil_t), intent(inout) :: pencil
+        real(dp), intent(in) :: lambda
+        complex(dp), intent(in) :: x(:)
+        complex(dp), allocatable :: mx(:), r(:), y(:)
+        type(fortsparse_status_t) :: status
+        distance = -1
+        if (.not. pencil%ready .or. size(x) /= pencil%mass%nrow) return
+        mx = csc_matvec(pencil%mass, x)
+        r = csc_matvec(pencil%stiffness, x) - lambda*mx
+        allocate(y(size(x)))
+        call sparse_solve(pencil%mass_factor, r, y, status)
+        if (status%code /= FORTSPARSE_OK) return
+        distance = sqrt(max(real(dot_product(r, y)), 0.0_dp)/real(dot_product(x, mx)))
+    end function s0_distance
+
+    subroutine s0_polish(pencil, lambda, x, distance)
+        ! Lanczos stops at a residual relative to the norm of K, that of the stiffest
+        ! waves. Inverse iteration at the real shift of the pencil damps them. Each step is
+        ! kept only if it halves the distance. x has unit norm in M on return.
+        type(s0_pencil_t), intent(inout) :: pencil
+        real(dp), intent(inout) :: lambda
+        complex(dp), intent(inout) :: x(:)
+        real(dp), intent(out) :: distance
+        complex(dp) :: y(size(x))
+        type(fortsparse_status_t) :: status
+        real(dp) :: value, closer
+        integer :: step
+        x = x/sqrt(real(dot_product(x, csc_matvec(pencil%mass, x))))
+        distance = s0_distance(pencil, lambda, x)
+        do step = 1, 4
+            call sparse_solve(pencil%shift_factor, csc_matvec(pencil%mass, x), y, status)
+            if (status%code /= FORTSPARSE_OK) return
+            y = y/sqrt(real(dot_product(y, csc_matvec(pencil%mass, y))))
+            value = real(dot_product(y, csc_matvec(pencil%stiffness, y)))
+            closer = s0_distance(pencil, value, y)
+            if (closer < 0 .or. .not. closer < distance/2) return
+            lambda = value; x = y; distance = closer
+        end do
+    end subroutine s0_polish
 
     subroutine pencil_matrix_apply(self, x, y)
         class(pencil_matrix_t), intent(inout) :: self

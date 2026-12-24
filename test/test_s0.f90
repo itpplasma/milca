@@ -4,7 +4,7 @@ program test_s0
     use milca_s0_volume, only: s0_assemble_volume
     use milca_ideal_xi, only: xi_gradient_n, XI_OK
     use milca_s0_spectrum, only: s0_pencil_t, s0_report_t, s0_prepare, &
-        s0_solve, s0_destroy
+        s0_solve, s0_distance, s0_polish, s0_destroy
     use milca_s0_leaves, only: s0_mass_dp, s0_mass_jvp_dp, s0_mass_vjp_dp, &
         s0_mass_sp, s0_alfven_dp, s0_alfven_sp, s0_kink_dp
     use fortsparse, only: csc_z_t, fortsparse_status_t, FORTSPARSE_OK, &
@@ -133,11 +133,43 @@ contains
         end do
         error = abs(real(lambda(1))-exact)/exact
         call expect(error < 0.01_dp,'one percent physical eigenvalue accuracy')
+        call distances(pencil, vectors, real(lambda,dp), ne, complex_shift)
         call s0_destroy(pencil)
         print '(a,i0,a,l1,a,3es14.5,a,2es17.8)', &
             'wave ne=',ne,' complex=',complex_shift,' assembly/factor/solve s=', &
             a_time,f_time,e_time,' omega2=',real(lambda,dp)
     end subroutine wave
+
+    subroutine distances(pencil, v, lambda, ne, complex_shift)
+        ! For x = v1 + e v2 of two eigenvectors, orthonormal in M, the distance of a value
+        ! nu is sqrt(((l1 - nu)^2 + e^2 (l2 - nu)^2)/(1 + e^2)). It encloses an eigenvalue.
+        type(s0_pencil_t), intent(inout) :: pencil
+        complex(dp), intent(in) :: v(:,:)
+        real(dp), intent(in) :: lambda(2)
+        integer, intent(in) :: ne
+        logical, intent(in) :: complex_shift
+        real(dp), parameter :: mix(3) = [0.0_dp, 1e-3_dp, 0.3_dp]
+        real(dp) :: nu, distance, expected
+        complex(dp), allocatable :: x(:)
+        integer :: j
+        do j = 1, 3
+            nu = 0.9_dp*lambda(1)
+            if (j > 1) nu = (lambda(1) + mix(j)**2*lambda(2))/(1 + mix(j)**2)
+            expected = sqrt(((lambda(1) - nu)**2 + mix(j)**2*(lambda(2) - nu)**2)/(1 + mix(j)**2))
+            distance = s0_distance(pencil, nu, 3*(v(:,1) + mix(j)*v(:,2)))
+            print '(a,i0,a,l1,3es14.5)', 'distance ne=', ne, ' complex=', complex_shift, mix(j), &
+                distance, expected
+            call expect(abs(distance - expected) < 1e-6_dp*lambda(1), 'distance in the norm of M^-1')
+            call expect(minval(abs(lambda - nu)) <= distance*(1 + 1e-6_dp), 'enclosed eigenvalue')
+        end do
+        if (complex_shift) return
+        ! The shift 1.5 l1 damps v2 = 4 v1 by 0.2 in each of four steps.
+        x = v(:,1) + mix(3)*v(:,2)
+        call s0_polish(pencil, nu, x, distance)
+        print '(a,2es14.5)', 'polished error, distance', abs(nu - lambda(1)), distance
+        call expect(distance < 1e-2_dp*expected, 'polished distance')
+        call expect(abs(nu - lambda(1)) <= distance, 'polished eigenvalue')
+    end subroutine distances
 
     subroutine continuum()
         ! Straight slab analogue of the cylinder shear continuum: B=Bz(r) ez,

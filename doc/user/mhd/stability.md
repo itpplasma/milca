@@ -331,6 +331,9 @@ matrix entries than the solver can index (`too many entries`). For pressure-driv
 common, because they grow faster at ever larger n. The [ballooning limit](#ballooning-limit) then
 gives their upper end.
 
+`family: solver error of Lambda` is the distance within which the discrete problem has an
+eigenvalue, up to rounding. It does not contain the discretization error, which `accuracy` measures.
+
 A single run without an unstable mode is no proof of stability, since the table of harmonics may be too
 small. For a verdict on a device use
 
