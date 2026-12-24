@@ -26,12 +26,12 @@ Codes agree with this path within 1 % on LHD, W7-X, W7-A and the precise quasi-a
 ## Structural defects
 
 The solvers in the table share leaves, sparse algebra and Newton drivers. The parts around them do not fit together yet.
-Line counts are for `src/mhd`, `src/equilibrium` and `src/import`, 102 800 lines in 196 files.
+Line counts are for `src/mhd`, `src/equilibrium` and `src/import`, 98 900 lines in 190 files.
 
 | Defect | Evidence |
 |---|---|
 | Superseded nested solvers | the map on triangles with its free boundary (`ideal_map*`, `ideal_free_boundary*`, `ideal_fb_nystrom`, `map_equilibrium`, `map_spectrum`, 13 300 lines), replaced by `spline_fourier_*` once B1 passes. `nested_equilibrium` still defaults to it |
-| Code without a program | 60 modules, 22 600 lines, are used by no program in `app`. They are references for tests, features without an input file (`vrmhd_*`, derivatives) or superseded solvers |
+| Code without a program | 26 modules, 11 200 lines, are used by no program in `app`. They are references for tests, features without an input file (`vrmhd_*`, derivatives) or superseded solvers |
 | No equilibrium type for all solvers | stability takes a native equilibrium through a VMEC file. The direct route (`import/spline_fourier_flux.f90`) is used by tests only. Island states have their own readers |
 | Oversized units | `ideal_free_boundary.f90` 7045 lines, `nested_equilibrium.f90` 3750 lines with solver logic in the program, 45 of 1399 MHD procedures above 150 lines |
 | Plans in several files | P1 items, stages S, B, MD, EB and RI in four documents |
@@ -83,9 +83,9 @@ error first, then two-sided bounds of ideal eigenvalues, then island states.
 
 ### F. Derivatives
 
-Steps MD1 to MD9 of the [derivative plan](differentiability.md#plan-for-magnetohydrodynamics). Open first: field at sensors,
-errors that break the symmetry, free edge and marginal points in stability, adjoint of NN2 for all parameters. Gate: the three
-examples there, optimisation, tolerances and TIAGO inversion.
+Steps MD1 to MD9 of the [derivative plan](differentiability.md#plan-for-magnetohydrodynamics). Open first: data for
+[TIAGO](#division-of-work-with-tiago), errors that break the symmetry, free edge and marginal points in stability, adjoint of
+NN2 for all parameters. Gate: the three examples there, optimisation, tolerances and TIAGO inversion.
 
 ### G. Nonlinear evolution
 
@@ -97,6 +97,22 @@ examples there, optimisation, tolerances and TIAGO inversion.
 
 Nested solvers get no time evolution, because reconnection breaks their surfaces.
 They keep the steady ideal states and their stability.
+
+## Division of work with TIAGO
+
+[TIAGO](https://github.com/itpplasma/tiago) infers plasma states from diagnostic signals. MILCA computes the states and their
+derivatives and contains no sensor model, calibration, likelihood, prior or posterior.
+
+| Part | TIAGO at 8ff4d42 | MILCA | Work |
+|---|---|---|---|
+| Magnetic sensors | flux loops, Rogowski coils, probes. Plasma field outside from field and shape of the boundary by virtual casing, with derivatives | field and shape of the boundary | MILCA delivers boundary field and shape with JVP and VJP. For islands and eigenmodes it does so on a closed surface around the plasma. No loop integral or virtual casing of an equilibrium in MILCA |
+| Local and line-integrated diagnostics | Thomson, ECE, interferometer, MSE, XICS, CXRS, soft X-rays on `real_space_state_t`: position and \|B\| over flux label and angles, with parameter derivatives | nested and island states | adapter from the equilibrium type of B2 to `real_space_state_t`. Islands need a label from the field lines, which TIAGO has (`tiago_field_line_labels`) |
+| Fit and uncertainty | Levenberg-Marquardt, Laplace covariance, several local modes, NUTS | JVP and VJP | none in MILCA |
+| Free-boundary derivatives | differences of re-solved VMEC++ states | exact, for currents, coil points, profiles and flux | MILCA as provider replaces the differences |
+| Island width and phase | port of `island_diagnostics`. A line circulates once its poloidal angle passes \(2\pi\) | `island_diagnostics`, derivatives of the periodic orbit. A line circulates once \(m\theta-n\varphi\) passes \(2\pi\), which makes an island too narrow where a lobe spans more than \(2\pi/m\) | one version in libneo with the criterion of TIAGO, used by both |
+| Field of straight coil segments | field and vector potential | the same with first and second derivatives | one version in libneo, used by both |
+
+`benchmarks/tiago-provider` holds the adapters. It fits an island amplitude to MSE angles today and gets the magnetic sensors next.
 
 ## Completion
 
