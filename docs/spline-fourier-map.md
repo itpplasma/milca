@@ -765,29 +765,6 @@ $|g|>\mathrm{tol}^{1/2}|g_0|$ end it the same way with $k$ there, instead of
 raising $\delta$ without end. $k=0$ is reported as no minimum when the
 undamped Newton step folds the map, else as not converged.
 
-**Stationary solve.** `stationary = .true.` follows the branch
-$g(y(s),s)=0$ of $p=s\,p_\mathrm{deck}$ from the minimum at $s=0$:
-
-1. raise $s$ in steps $\Delta s\le1/4$ (first $1/8$), each started from the
-   exact tangent predictor $y+\Delta s\,\dot y$. $W$ is affine in $p$ and
-   $p$ does not enter $\lambda$, so
-   $$\partial_sg=g(y;p_\mathrm{deck})-g(y;0),\qquad K\,(\dot y,\dot\lambda)=-(\partial_sg,0) \tag{U2}$$
-   hold exactly, with the factor of the converged state;
-2. at each $s$, Newton on $g=0$: $K(d,d_\lambda)=-(g,0)$ with the
-   $LDL^T$ factor. $\nabla\tfrac12|g|^2=H_rg$, so $g^TH_rd=-|g|^2<0$ and
-   $d$ is a descent direction of the merit $\tfrac12|g|^2$ for any inertia
-   (Nocedal and Wright, sec. 11.2). Backtracking to
-   $|g(t)|\le(1-10^{-4}t)|g|$ and the fold check globalise it.
-   Intermediate stages stop at $|g|\le10^{-6}g_0$ in at most 25 steps, the
-   last at the tolerance;
-3. a failed stage halves $\Delta s$, a stage of at most 8 steps doubles it.
-
-The result is labelled a stationary point with $k$ negative directions
-(`negative_directions`, `critical_point`), never a minimum. The stationary
-solve needs the harmonic $\lambda$: the spline $\lambda$ leaves the
-relabelling direction with zero curvature, and the undamped step along it
-is undefined. It is limited to a fixed boundary.
-
 **Rippled minimum.** The precise quasi-axisymmetric boundary with
 $p=p_0(1-s)$, $\langle\beta\rangle=1\,\%$ and 8 to 16 elements is unstable to
 ballooning modes. More harmonics admit them, and the energy minimum moves to a
@@ -807,18 +784,11 @@ At 0.4 % the refinement converges. More quadrature points do not change the
 rippled state.
 
 The cause is an ideal mode with the periodicity of the machine. At
-$\langle\beta\rangle=0.9\,\%$ (`examples/stability/precise_qa.nml`, $\iota=0.413$ to 0.426)
+$\langle\beta\rangle=0.9\,\%$ ($\iota=0.413$ to 0.426)
 the smooth state with $m\le6$, $n\le5$ has a non-resonant $(5,-2)$ mode with
 $\omega^2R_0^2/v_A^2=-8.7\times10^{-4}$ in the family $n=0$. From $m\le6$ to $m\le8$ to $m\le10$
 the largest changes of the map are the $(4,2)$, $(6,2)$ and $(3,2)$ harmonics, the
-sidebands of this mode, by 0.7 and 2.6 mm. $\epsilon$ is 0.009, 0.036 and 0.24, and $W$ falls by a
-relative $1.3\times10^{-9}$ and $1.3\times10^{-8}$.
-
-`stationary = .true.` does not recover the smooth state. Started from the solution with
-$m\le6$, Newton for $m\le10$ descends to the ripple without meeting a
-negative direction. The smooth state is therefore no stationary point of the
-truncated energy near marginality. Until the solver can hold it, such a plasma is limited to
-the harmonics below the ripple, with $\epsilon$ as the check.
+sidebands of this mode, by 0.7 and 2.6 mm.
 
 **Known saddle.** A circular tokamak ($R_0=1$ m, $a=0.3$ m) with
 $\iota=-2$ on every surface and $p=10^5(1-s)$ Pa
@@ -827,9 +797,39 @@ displacements have $k\cdot B=0$ everywhere, so field-line bending does not
 oppose the pressure drive. The energy is invariant under rotation in
 $\varphi$, so the axisymmetric equilibrium is stationary for the 3D map.
 With 8 elements, $m\le4$, $n\le2$ the minimiser stops with "no minimum, 2
-negative directions", and the stationary solve returns $W$ of the map
+negative directions", and the smooth solve from $m\le4$, $n=0$ returns $W$ of the map
 without toroidal modes to $10^{-16}$ with $k=2$, the count of negative
 eigenvalues of the dense $H_r$.
+
+### Smooth state
+
+$K$ is the Hessian of $\min_\lambda W$ and $K_0$ that at the minimum without pressure, positive definite. The modes
+
+$$K\,x_j=\mu_jK_0\,x_j,\qquad x_i^TK_0x_j=\delta_{ij} \tag{U2}$$
+
+have $\mu=1$ where the pressure does not act and $\mu<0$ where it wins. $\mu$ does not depend on the mesh. A truncation
+force $h$ displaces a mode by $-h/\mu$, so soft modes, $\mu_j<0.05$, turn a small $h$ into the ripple. They keep the
+amplitude they have in the state with fewer harmonics, all other directions solve the force balance:
+
+$$K\,d=-g+K_0X\,s,\qquad X^TK_0\,d=0,\qquad X=(x_1,x_2,\dots). \tag{U3}$$
+
+The Newton steps end when $g-K_0X\,X^Tg$ vanishes. The remaining force $X^Tg$ (`held_force`) is the error of the held
+amplitudes. `smooth_start = m, n` starts from the minimum with these harmonics and adds two of each per level. The minimum
+has to exist and be smooth. Each level takes 2 to 6 Newton steps.
+
+$\epsilon$ is the largest surface mean of $|(J\times B-\nabla p)_\rho|/|p'|$ on $s=0.1$ to 0.9 (`force_error`), $\gamma$ the
+free-edge growth rate of `examples/stability/free_edge.nml` for the precise quasi-axisymmetric case above:
+
+| harmonics $m$, $n$ up to | 6, 5 | 8, 6 | 10, 8 | 12, 10 |
+|---|---|---|---|---|
+| minimum, $\epsilon$ | 0.009 | 0.036 | | 1.7 |
+| minimum, $\gamma$ (1/s) | 1.789e5 | 1.794e5 | | 1.15e5 |
+| smooth state, $\epsilon$ | | 0.0021 | 0.0011 | 0.0011 |
+| smooth state, $\gamma$ (1/s) | | 1.789e5 | 1.789e5 | 1.789e5 |
+
+VMEC++ gives 1.788e5. In the quasi-helical case at 5 % beta $\epsilon$ stays at 0.02 to 0.05 and grows with the number of
+elements, because the held modes have thin layers, while $X^Tg$ is constant.
+The [growth rate](stability-benchmarks.md#quasi-helical-interchange-4-4) changes by 0.3 % between the starting levels.
 
 ## Reference solutions
 

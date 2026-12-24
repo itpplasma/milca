@@ -44,9 +44,10 @@ level from the last solution (`sf_map_prolong`). A resolution that is given
 stays fixed, and its error is then not estimated. `converged` requires both
 errors within their tolerance.
 
-With `stationary = .true.` the solve follows the branch of stationary points in
-pressure and can return a saddle of the energy
-([unstable decks](spline-fourier-map.md#unstable-decks)).
+`smooth_start = m, n` is for a plasma that is unstable within its field period, where the energy
+minimum is rippled or absent. The minimum with the harmonics m, n is refined to `map_mpol`,
+`map_ntor` with the soft modes held ([smooth state](spline-fourier-map.md#smooth-state)). Fixed
+boundary, prescribed iota or current. `force_error` in the output is the error of the result.
 
 The boundary must run counterclockwise in (R, Z) for increasing theta.
 

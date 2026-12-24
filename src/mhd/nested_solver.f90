@@ -4,8 +4,9 @@ module milca_nested_solver
     !! profiles in the map and nested_options_t are the only inputs. A failure returns
     !! status /= SF_OK and, if no state is worth keeping, a message.
     use, intrinsic :: iso_fortran_env, only: dp => real64
+    use milca_spline_fourier_smooth, only: sf_smooth_solve
     use milca_spline_fourier_map, only: sf_map_t, sf_map_init, sf_map_set_profiles, &
-        sf_map_initial, sf_map_solve, sf_map_report_t, sf_map_point, sf_map_solve_stationary, &
+        sf_map_initial, sf_map_solve, sf_map_report_t, sf_map_point, &
         sf_map_energy, sf_map_eliminate_lambda, sf_map_centroid_axis, sf_map_fold_check, &
         sf_map_free_boundary, sf_map_wave, sf_relaxed_status, SF_OK, SF_FOLDED, SF_R, SF_Z, &
         SF_NOT_CONVERGED
@@ -17,7 +18,7 @@ module milca_nested_solver
     use fortopt_trust_region, only: trust_region_options_t, trust_region_result_t, TR_CONVERGED
     implicit none
     private
-    public :: nested_options_t, nested_fixed_boundary, nested_trust_solve, nested_stationary
+    public :: nested_options_t, nested_fixed_boundary, nested_trust_solve, nested_smooth
     public :: nested_free_boundary, nested_flux_surface, nested_slice_start, nested_vacuum
     public :: nested_newton_estimate
 
@@ -114,92 +115,60 @@ contains
             res%gradients, ', rejected ', res%rejected
     end subroutine
 
-    subroutine nested_stationary(map, options, report, status)
-        !! Minimum at p = 0, then the branch of stationary points g(y(s), s) = 0 of
-        !! p = s p_1 to s = 1 by Newton on g = 0. A finite-pressure state that is a
-        !! saddle of W (Mercier-unstable) is kept instead of being left along its
-        !! unstable directions. Each stage starts from the exact tangent predictor
-        !! y + ds dy/ds and may take 25 Newton steps to 1e-6, the last one to the
-        !! tolerance. The pressure step halves on a failed stage and doubles (up to 1/4)
-        !! after a fast one. report%negative is the inertia at the returned state.
+    subroutine nested_smooth(map, start, options, report, status)
+        !! The minimum with the harmonics start(1), start(2), then two more of each per level
+        !! up to those of map with the soft modes held (sf_smooth_solve).
         type(sf_map_t), intent(inout) :: map
+        integer, intent(in) :: start(2)
         type(nested_options_t), intent(in) :: options
-        type(sf_map_report_t), intent(out) :: report
+        type(sf_map_report_t), intent(inout) :: report
         integer, intent(out) :: status
-        type(sf_map_report_t) :: stage
-        real(dp), allocatable :: p1(:), y0(:, :, :), tangent(:, :, :), tangent0(:, :, :)
-        real(dp) :: scale, step, gref, next, tol
-        p1 = map%pres
-        map%pres = 0
-        call nested_fixed_boundary(map, options, report, status)
-        gref = report%initial_gradient
-        if (options%progress) print '(a,i0,a,i0,es12.4)', 'spline_fourier stationary: p = 0 status ', &
-            status, '  Newton ', report%iterations, report%gradient/gref
-        if (status == SF_OK) then
-            allocate (tangent, mold=map%y)
-            ! the tangent at p = 0 from the converged minimum
-            call sf_map_solve_stationary(map, options%tolerance, options%max_iterations, stage, &
-                status, reference_gradient=gref, pressure_rate=p1, tangent=tangent)
-        end if
-        if (status /= SF_OK) then
-            map%pres = p1
-            return
-        end if
-        scale = 0; step = 0.125_dp
-        do while (scale < 1)
-            y0 = map%y
-            tangent0 = tangent
-            next = min(1.0_dp, scale + step)
-            map%y = y0 + (next - scale)*tangent0
-            map%pres = next*p1
-            ! intermediate stages only have to stay on the branch
-            tol = merge(options%tolerance, max(options%tolerance, 1e-6_dp), next >= 1)
-            call solve_stage()
-            if (status == SF_FOLDED) then
-                ! the predictor folds: restart the stage from the last state
-                map%y = y0
-                call solve_stage()
-            end if
-            call add_work(report, stage)
-            if (options%progress) print '(a,f8.5,4(a,i0))', 'spline_fourier stationary: p scale', &
-                next, ' status ', status, '  Newton ', stage%iterations, '  indefinite steps ', &
-                stage%indefinite_steps, '  negative directions ', stage%negative
-            if (status == SF_OK) then
-                scale = next
-                report%energy = stage%energy; report%gradient = stage%gradient
-                report%indefinite = stage%indefinite
-                report%negative = stage%negative
-                report%inertia_reliable = stage%inertia_reliable
-                if (stage%iterations <= 8) step = min(0.25_dp, 2*step)
-            else
-                map%y = y0
-                tangent = tangent0
-                step = step/2
-                if (step < 1.0_dp/1024) exit
-            end if
+        type(sf_map_t) :: level, last
+        integer, allocatable :: mode(:), old(:)
+        integer :: k, modes(2), top(2)
+        top = [map%mpol, map%ntor]
+        modes = min(start, top)
+        call with_modes(map, modes, options, level, mode, status)
+        if (status /= SF_OK) return
+        call nested_fixed_boundary(level, options, report, status)
+        do while (status == SF_OK .and. any(modes < top))
+            last = level; old = mode
+            modes = min(modes + 2, top)
+            call with_modes(map, modes, options, level, mode, status)
+            if (status /= SF_OK) return
+            level%y(:level%nbasis - 1, :, :) = 0
+            do k = 1, level%nmode
+                if (any(old == mode(k))) level%y(:, k, :) = last%y(:, findloc(old, mode(k), 1), :)
+            end do
+            if (allocated(last%current_target)) level%chip = last%chip
+            call sf_smooth_solve(level, options%tolerance, options%max_iterations, report, status, &
+                options%verbose)
+            if (options%progress) print '(4(a,i0),a,es9.2,a,i0)', 'spline_fourier smooth: map_mpol ', &
+                modes(1), ', map_ntor ', modes(2), ', status ', status, ', held modes ', &
+                report%held, ', force on them ', report%held_force, ', negative directions ', &
+                report%negative
         end do
-        report%initial_gradient = gref
-        map%pres = p1
-        if (scale < 1) status = SF_NOT_CONVERGED
-    contains
-        subroutine solve_stage()
-            call sf_map_solve_stationary(map, tol, min(options%max_iterations, 25), stage, status, &
-                reference_gradient=gref, verbose=options%verbose, pressure_rate=p1, tangent=tangent)
-        end subroutine
+        if (status == SF_OK) map = level
     end subroutine
 
-    pure subroutine add_work(total, stage)
-        type(sf_map_report_t), intent(inout) :: total
-        type(sf_map_report_t), intent(in) :: stage
-        total%iterations = total%iterations + stage%iterations
-        total%factorizations = total%factorizations + stage%factorizations
-        total%lambda_solves = total%lambda_solves + stage%lambda_solves
-        total%folded_trials = total%folded_trials + stage%folded_trials
-        total%indefinite_steps = total%indefinite_steps + stage%indefinite_steps
-        total%energy_s = total%energy_s + stage%energy_s
-        total%hessian_s = total%hessian_s + stage%hessian_s
-        total%factor_s = total%factor_s + stage%factor_s
-        total%fold_s = total%fold_s + stage%fold_s
+    subroutine with_modes(map, modes, options, part, mode, status)
+        !! part: map with the harmonics modes(1), modes(2) only, mode their numbers in map
+        type(sf_map_t), intent(in) :: map
+        integer, intent(in) :: modes(2)
+        type(nested_options_t), intent(in) :: options
+        type(sf_map_t), intent(out) :: part
+        integer, allocatable, intent(out) :: mode(:)
+        integer, intent(out) :: status
+        integer :: k
+        call sf_map_init(part, map%nfp, modes(1), modes(2), map%nelem, map%degree, &
+            options%angular_points(1), options%angular_points(2), 0, status, &
+            harmonic=map%harmonic, asymmetric=map%asymmetric)
+        if (status /= SF_OK) return
+        call sf_map_set_profiles(part, map%profile, map%phiedge)
+        if (allocated(map%current_target)) part%current_target = map%current_target
+        mode = [(findloc(map%m == part%m(k) .and. map%n == part%n(k) .and. &
+            map%odd == part%odd(k), .true., 1), k=1, part%nmode)]
+        part%y = map%y(:, mode, :)
     end subroutine
 
     recursive subroutine nested_free_boundary(map, coils, options, report, status, message, vac, &
@@ -351,17 +320,12 @@ contains
         character(*), intent(out) :: message
         type(sf_map_t) :: coarse
         type(sf_vacuum_t) :: vac
-        integer :: status, k
+        integer :: status
         integer, allocatable :: mode(:)
         message = ''
-        call sf_map_init(coarse, map%nfp, max(options%mpol_start, map%mpol - 4), map%ntor, &
-            map%nelem, map%degree, options%angular_points(1), options%angular_points(2), 0, &
-            status, harmonic=map%harmonic, asymmetric=map%asymmetric)
+        call with_modes(map, [max(options%mpol_start, map%mpol - 4), map%ntor], options, coarse, &
+            mode, status)
         if (status /= SF_OK) return
-        call sf_map_set_profiles(coarse, map%profile, map%phiedge)
-        mode = [(findloc(map%m == coarse%m(k) .and. map%n == coarse%n(k) .and. &
-            map%odd == coarse%odd(k), .true., 1), k=1, coarse%nmode)]
-        coarse%y = map%y(:, mode, :)
         call nested_free_boundary(coarse, coils, options, report, status, message, vac)
         map%y(:, mode, :) = coarse%y
     end subroutine

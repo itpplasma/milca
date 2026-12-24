@@ -3,7 +3,7 @@
 ! pressure drive is not opposed by field-line bending. The axisymmetric
 ! equilibrium is stationary for the 3D map by symmetry and has two negative
 ! directions at this resolution. The minimiser stops with "no minimum, 2
-! negative directions", and stationary = .true. returns that equilibrium.
+! negative directions", and smooth_start = 4, 0 returns that equilibrium.
 &nested_input
   nfp = 1, mpol = 1, ntor = 0
   rbc(0,0) = 1.0, rbc(0,1) = 0.3, zbs(0,1) = 0.3
