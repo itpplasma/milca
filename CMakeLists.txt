@@ -66,7 +66,7 @@ include_directories(${CMAKE_Fortran_MODULE_DIRECTORY})
 set(MILCA_FORTPLOT_REVISION "1645fa41c11b5786c71bc27e5b41dae7c7bbba23")
 set(MILCA_FORTNUM_REVISION "63522fb26f8f0795e3baa6c8287ba522e63f820f")
 set(MILCA_FORTIO_REVISION 32a486e1efa507503b456fe49be4b21e32832459)
-set(MILCA_FORTOPT_REVISION "1189bfa871d720cd5633e4e7750b62863dcd13f2")
+set(MILCA_FORTOPT_REVISION "9d0fb229e91f600856f474564f2091bf36f34605")
 set(FORTPLOT_BUILD_FORTARRAY_ADAPTER OFF CACHE BOOL "" FORCE)
 FetchContent_Declare(fortplot
     GIT_REPOSITORY https://github.com/lazy-fortran/fortplot.git
@@ -2046,6 +2046,28 @@ set_tests_properties(equilibrium_nested_free-boundary-tokamak-spline-fourier PRO
     TIMEOUT 600 PROCESSORS 4 ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
 milca_test_labels(equilibrium_nested_free-boundary-tokamak-spline-fourier fast CLASSES mhd
     TARGETS nested_equilibrium test_nested_equilibrium_app test_mgrid_field)
+# The same tokamak from a start raised by 0.02 m without up-down symmetry: the
+# asymmetric map returns to the up-down symmetric equilibrium.
+# The field 4 lifts the plasma: the asymmetric free boundary against the
+# triangle-Fourier map (boundary_nodes 24, iota_nodes 6) on the same deck,
+# raxis, wb, volume and edge iota as of commit 3a6b4712.
+foreach(case "asymmetric-start|map_mpol = 6, radial_elements = 8;zbc(0,0) = 0.02, zbc(0,1) = 0.04, map_mpol = 6, radial_elements = 8|"
+        "asymmetric|zbc(0,1) = 0.001, extcur(4) = 0.0005, map_mpol = 6, radial_elements = 8|0.9362085 0.0157638471 1.0261103 0.1361097")
+    string(REGEX MATCH "^([^|]*)[|]([^|]*)[|]([^|]*)$" found "${case}")
+    set(name ${CMAKE_MATCH_1})
+    add_test(NAME equilibrium_nested_free-boundary-${name} COMMAND ${CMAKE_COMMAND}
+        -DAPP=$<TARGET_FILE:nested_equilibrium>
+        -DCHECK=$<TARGET_FILE:test_nested_equilibrium_app>
+        -DMGRID=$<TARGET_FILE:test_mgrid_field>
+        -DCONFIG=${CMAKE_SOURCE_DIR}/examples/nested-equilibrium/free-boundary-tokamak.nml
+        -DWORK=${CMAKE_BINARY_DIR}/nested-equilibrium-free-boundary-${name}
+        "-DSETTINGS=${CMAKE_MATCH_2}" "-DEXPECTED=${CMAKE_MATCH_3}"
+        -P ${CMAKE_SOURCE_DIR}/test/check_nested_free_boundary.cmake)
+    set_tests_properties(equilibrium_nested_free-boundary-${name} PROPERTIES
+        TIMEOUT 600 PROCESSORS 4 ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
+    milca_test_labels(equilibrium_nested_free-boundary-${name} fast CLASSES mhd
+        TARGETS nested_equilibrium test_nested_equilibrium_app test_mgrid_field)
+endforeach()
 # Manufactured vacuum free boundary: the rotating ellipse is a flux surface of
 # the coil field by construction, and the free boundary must return it, with
 # Newton and with the trust region in the frozen angle.

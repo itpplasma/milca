@@ -151,16 +151,18 @@ contains
         ! Synthetic axisymmetric coil field of the free-boundary app test,
         ! per unit EXTCUR: 1 the toroidal field 1/R, 2 a uniform vertical
         ! field, 3 grad(Z log R), whose B_Z = log R gives the vertical field
-        ! a decay index. 101 x 101 nodes on [0.55, 1.45] x [-0.45, 0.45].
+        ! a decay index, 4 grad(0.8775 log R - R^2/2 + Z^2), which vanishes near
+        ! the axis and lifts the plasma through group 3's shallow well: a state
+        ! without up-down symmetry. 101 x 101 nodes on [0.55, 1.45] x [-0.45, 0.45].
         character(*), intent(in) :: path
         type(mgrid_t) :: grid
         real(dp) :: r, z
         integer :: i, j, st, nr
         nr = 101
-        grid%ir = nr; grid%jz = nr; grid%kp = 1; grid%nfp = 1; grid%nextcur = 3
+        grid%ir = nr; grid%jz = nr; grid%kp = 1; grid%nfp = 1; grid%nextcur = 4
         grid%rmin = 0.55_dp; grid%rmax = 1.45_dp
         grid%zmin = -0.45_dp; grid%zmax = 0.45_dp
-        allocate (grid%raw_coil_cur(3), grid%b(3, nr, nr, 1, 3))
+        allocate (grid%raw_coil_cur(4), grid%b(3, nr, nr, 1, 4))
         grid%raw_coil_cur = 1
         do j = 1, nr
             z = grid%zmin + (j - 1)*(grid%zmax - grid%zmin)/(nr - 1)
@@ -169,6 +171,7 @@ contains
                 grid%b(:, i, j, 1, 1) = [0.0_dp, 1/r, 0.0_dp]
                 grid%b(:, i, j, 1, 2) = [0.0_dp, 0.0_dp, 1.0_dp]
                 grid%b(:, i, j, 1, 3) = [z/r, 0.0_dp, log(r)]
+                grid%b(:, i, j, 1, 4) = [0.8775_dp/r - r, 0.0_dp, 2*z]
             end do
         end do
         call mgrid_write(path, grid, st)

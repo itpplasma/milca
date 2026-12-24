@@ -36,7 +36,7 @@ program nested_equilibrium
     use milca_spline_fourier_map, only: sf_map_t, sf_map_init, sf_map_set_profiles, &
         sf_map_set_boundary, sf_map_initial, sf_map_solve, sf_map_report_t, sf_map_point, &
         sf_map_solve_stationary, sf_map_energy, sf_map_eliminate_lambda, &
-        sf_map_integrals, sf_map_centroid_axis, sf_map_fold_check, SF_OK, SF_FOLDED, SF_R, SF_Z, &
+        sf_map_integrals, sf_map_centroid_axis, sf_map_fold_check, sf_map_free_boundary, sf_map_wave, SF_OK, SF_FOLDED, SF_R, SF_Z, &
         SF_NOT_CONVERGED, SF_NO_MINIMUM
     use milca_flux_surface_boundary, only: flux_surface_boundary, flux_surface_report_t, &
         flux_surface_toroidal_flux, flux_surface_resample, FS_OK
@@ -661,8 +661,8 @@ contains
         integer :: nt
         nt = map_ntor
         asymmetric = maxval(abs(boundary_input(2:3, :, :))) > 0
-        if (asymmetric .and. (free_boundary .or. direction == 'direct')) call fail('free_boundary and' &
-            //" direction = direct need a stellarator symmetric boundary or discretisation = 'triangle'")
+        if (asymmetric .and. direction == 'direct') call fail('direction = direct needs a stellarator' &
+            //' symmetric boundary')
         call sf_map_init(sf, nfp, map_mpol, nt, radial_elements, degree, angular_points(1), &
             angular_points(2), 0, status, harmonic=lambda_form == 'harmonic', asymmetric=asymmetric)
         if (status /= SF_OK) call fail('spline_fourier: radial_elements >= 2, degree >= 1')
@@ -1046,8 +1046,7 @@ contains
         do pass = 1, 3
             call vacuum_setup(sf, coils, vac)
             vac%stiffness_every = max(1, vacuum_stiffness_every)
-            sf%fixed(sf%nbasis, :, SF_R:SF_Z) = .false.
-            sf%fixed(sf%nbasis, 1, SF_Z) = .true.
+            call sf_map_free_boundary(sf)
             ! Newton at a held plasma current, then the next current by secant
             ! steps on the solution's current, until they agree to the tolerance
             vac%hold_circulation = .true.
@@ -1228,15 +1227,17 @@ contains
         type(sf_map_t), intent(inout) :: sf
         type(sf_map_report_t), intent(inout) :: sf_report
         type(sf_map_t) :: coarse
-        integer :: local
+        integer :: local, k
+        integer, allocatable :: mode(:)
         call sf_map_init(coarse, nfp, max(free_mpol_start, sf%mpol - 4), sf%ntor, radial_elements, &
-            degree, angular_points(1), angular_points(2), 0, local, harmonic=sf%harmonic)
+            degree, angular_points(1), angular_points(2), 0, local, harmonic=sf%harmonic, asymmetric=sf%asymmetric)
         if (local /= SF_OK) return
         call sf_map_set_profiles(coarse, profile, phiedge)
-        ! modes are ordered by m, so the coarse modes are the first ones
-        coarse%y = sf%y(:, :coarse%nmode, :)
+        mode = [(findloc(sf%m == coarse%m(k) .and. sf%n == coarse%n(k) .and. sf%odd == coarse%odd(k), &
+            .true., 1), k=1, coarse%nmode)]
+        coarse%y = sf%y(:, mode, :)
         call spline_fourier_free_boundary(coarse, sf_report)
-        sf%y(:, :coarse%nmode, :) = coarse%y
+        sf%y(:, mode, :) = coarse%y
     end subroutine
 
     subroutine relaxed_free_solve(sf, vac, sf_report, gscale)
@@ -1266,7 +1267,7 @@ contains
             if (solve_status /= SF_NOT_CONVERGED) exit
             if (sf_report%gradient <= tolerance*gscale) exit
             ! at the roundoff floor of the exterior force a cycle stops gaining
-            if (sf_report%gradient <= sqrt(tolerance)*gscale .and. &
+            if (sf_report%at_floor .and. sf_report%gradient <= sqrt(tolerance)*gscale .and. &
                 sf_report%gradient > 0.5_dp*glast) then
                 solve_status = SF_OK
                 exit
@@ -1296,7 +1297,7 @@ contains
         class(sf_external_field_t), allocatable :: coils
         type(flux_surface_report_t) :: closure
         type(sf_map_t) :: change
-        real(dp), allocatable :: r(:, :), z(:, :), dn(:, :), cs(:, :), sn(:, :)
+        real(dp), allocatable :: r(:, :), z(:, :), dn(:, :)
         real(dp), allocatable :: rc(:), zs(:)
         real(dp) :: align, flux, weight, bound, axis_r(0:sf%ntor), axis_z(0:sf%ntor)
         integer :: local, mc, nc, nt, np, k, rung, mk, nk
@@ -1320,13 +1321,8 @@ contains
             mk = max(1, mc/2**rung); nk = max(1, nc/2**rung)
             nt = 4*mk; np = 4*nk
             if (rung == 1) then
-                allocate (r(nt, np), z(nt, np), cs(nt, np), sn(nt, np))
-                r = 0; z = 0
-                do k = 1, sf%nmode
-                    call flux_surface_mode(sf%m(k), sf%n(k), cs, sn)
-                    r = r + sf%y(sf%nbasis, k, SF_R)*cs
-                    z = z + sf%y(sf%nbasis, k, SF_Z)*sn
-                end do
+                allocate (r(nt, np), z(nt, np))
+                call sample_boundary(sf, r, z)
                 call flux_surface_toroidal_flux(coils, nfp, r, z, flux, local)
                 if (local /= 0) call fail('flux_surface: the start boundary sections are not star-shaped')
             else
@@ -1351,16 +1347,11 @@ contains
         ! boundary, and the map folds where the deck's angle is far from it)
         type(sf_map_t), intent(inout) :: sf
         type(sf_map_report_t), intent(inout) :: sf_report
-        real(dp), allocatable :: r(:, :), z(:, :), cs(:, :), sn(:, :)
-        integer :: k, nt, np
+        real(dp), allocatable :: r(:, :), z(:, :)
+        integer :: nt, np
         nt = 4*max(20, 2*sf%mpol + 4); np = 4*max(12, 2*sf%ntor + 4)
-        allocate (r(nt, np), z(nt, np), cs(nt, np), sn(nt, np))
-        r = 0; z = 0
-        do k = 1, sf%nmode
-            call flux_surface_mode(sf%m(k), sf%n(k), cs, sn)
-            r = r + sf%y(sf%nbasis, k, SF_R)*cs
-            z = z + sf%y(sf%nbasis, k, SF_Z)*sn
-        end do
+        allocate (r(nt, np), z(nt, np))
+        call sample_boundary(sf, r, z)
         call slice_angle_start(sf, sf_report, r, z)
     end subroutine
 
@@ -1372,7 +1363,8 @@ contains
         real(dp), intent(in) :: r(:, :), z(:, :)
         type(sf_map_t) :: change
         real(dp), allocatable :: dn(:, :), rc(:), zs(:)
-        real(dp) :: weight, bound, axis_r(0:sf%ntor), axis_z(0:sf%ntor)
+        real(dp) :: weight, bound, axis_r(0:sf%ntor), axis_z(0:sf%ntor), &
+            other_r(0:sf%ntor), other_z(0:sf%ntor)
         integer :: local
         logical :: folded
         ! a sampled angle (the closure's ray angle) has a wide spectrum, the
@@ -1391,12 +1383,13 @@ contains
         sf%y(:, :, SF_R:SF_Z) = sf%y(:, :, SF_R:SF_Z) + change%y(:, :, SF_R:SF_Z)
         call sf_map_fold_check(sf, folded, bound)
         if (folded) then
-            call sf_map_centroid_axis(sf, axis_r, axis_z)
-            call sf_map_initial(sf, axis_r, axis_z, local)
+            call sf_map_centroid_axis(sf, axis_r, axis_z, other_r, other_z)
+            call sf_map_initial(sf, axis_r, axis_z, local, raxis_sin=other_r, zaxis_cos=other_z)
             if (local /= SF_OK) call fail('slice angle: initial map')
             call sf_map_fold_check(sf, folded, bound)
             if (folded) then
-                call sf_map_initial(sf, axis_r, axis_z, local, straight=.true.)
+                call sf_map_initial(sf, axis_r, axis_z, local, straight=.true., raxis_sin=other_r, &
+                    zaxis_cos=other_z)
                 if (local /= SF_OK) call fail('slice angle: initial map')
             end if
         end if
@@ -1410,16 +1403,18 @@ contains
         if (solve_status /= SF_OK) print '(a,i0)', 'spline_fourier: Newton status ', solve_status
     end subroutine
 
-    subroutine flux_surface_mode(m, n, cs, sn)
-        ! cos, sin(m theta_i - n nfp phi_j), theta_i = 2 pi (i - 1)/nt, phi_j = 2 pi (j - 1)/(nfp np)
-        integer, intent(in) :: m, n
-        real(dp), intent(out) :: cs(:, :), sn(:, :)
-        real(dp) :: angle
-        integer :: i, j
-        do j = 1, size(cs, 2)
-            do i = 1, size(cs, 1)
-                angle = 2*pi*(m*real(i - 1, dp)/size(cs, 1) - n*real(j - 1, dp)/size(cs, 2))
-                cs(i, j) = cos(angle); sn(i, j) = sin(angle)
+    subroutine sample_boundary(sf, r, z)
+        ! The boundary at theta_i = 2 pi (i - 1)/nt, phi_j = 2 pi (j - 1)/(nfp np).
+        type(sf_map_t), intent(in) :: sf
+        real(dp), intent(out) :: r(:, :), z(:, :)
+        real(dp) :: theta, phi
+        integer :: i, j, k
+        do j = 1, size(r, 2)
+            phi = 2*pi*(j - 1)/(sf%nfp*size(r, 2))
+            do i = 1, size(r, 1)
+                theta = 2*pi*(i - 1)/size(r, 1)
+                r(i, j) = sum(sf%y(sf%nbasis, :, SF_R)*sf_map_wave(sf, [(k, k=1, sf%nmode)], SF_R, theta, phi))
+                z(i, j) = sum(sf%y(sf%nbasis, :, SF_Z)*sf_map_wave(sf, [(k, k=1, sf%nmode)], SF_Z, theta, phi))
             end do
         end do
     end subroutine

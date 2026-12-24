@@ -39,3 +39,31 @@ python island_centre.py $R/out/vac-m14/poincare.txt box
 At the resolved mode and ring numbers the box field breaks the surfaces
 between the last closed surface and the island chain into thin stochastic
 bands that Biot-Savart does not show.
+
+## Ballooning modes in the edge island
+
+NN2 state in the vacuum field above with 12 rings, a central pressure source and
+$\chi_\parallel/\chi_\perp = 10^4$. `field_line_ballooning` gives the largest
+$\gamma^2\mu_0\rho$ of the
+[local ballooning equation](../../docs/stability-flux-coordinates.md#local-ballooning-limit)
+on field lines of 10 and 20 turns through four rays from the axis to the edge:
+$Z = 0$ at the outboard and inboard side of $\varphi = 0$ and $\pi/5$. The first
+ray crosses the O phase of the 5/5 island at $R = 6.24$ m. Below, the largest
+value on this ray between $R = 6.23$ and $6.26$ m:
+
+| toroidal modes | peak pressure (kPa) | $\langle\beta\rangle$ (%) | $\gamma^2\mu_0\rho$, 10 turns ($10^{-5}$ T²/m²) | 20 turns | 20 turns, second form |
+|---|---|---|---|---|---|
+| 6 | 13.4 | 0.11 | -1.1 | 0.1 | 0.4 |
+| 10 | 16.8 | 0.16 | -0.4 | 0.8 | 1.8 |
+| 10 | 50.1 | 0.48 | 4.4 | 5.7 | 15.4 |
+
+The two forms agree for $\mathbf J\times\mathbf B = \nabla p$, so their difference
+measures the force error of the state. It is as large as $\gamma^2$ or larger in
+all three rows. The sign is open at 13.4 and 16.8 kPa. At 50.1 kPa both forms and
+both lengths are positive at the O phase, which indicates instability without
+bounding it. On the second ray, through the X phase, all lines that stay in the box are
+stable in both forms in all three states.
+
+Open: at $R = 6.246$ m the pressure rises from 0.88 to 1.44 kPa between 6 and 10
+modes at the same source. With $\chi_\parallel/\chi_\perp = 10^4$ the pressure
+still varies along the field lines of the island, which contributes to the force error.

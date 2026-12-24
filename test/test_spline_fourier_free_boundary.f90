@@ -7,7 +7,7 @@ module sf_fb_test_fields
     ! B . n = 0 vanishes, B_e + grad u = 0.
     type, extends(sf_external_field_t) :: dipoles_t
         integer :: nfp = 1
-        real(dp) :: r0 = 1, mz = 1
+        real(dp) :: r0 = 1, mz = 1, turn = 0
     contains
         procedure :: field => dipole_field
         procedure :: field_jacobian => dipole_jacobian
@@ -29,7 +29,7 @@ contains
         b = 0
         do k = 1, size(x, 2)
             do s = 0, self%nfp - 1
-                c = self%r0*[cos(2*acos(-1.0_dp)*s/self%nfp), sin(2*acos(-1.0_dp)*s/self%nfp), 0.0_dp]
+                c = self%r0*[cos(2*acos(-1.0_dp)*s/self%nfp + self%turn), sin(2*acos(-1.0_dp)*s/self%nfp + self%turn), 0.0_dp]
                 r = x(:, k) - c; d = norm2(r)
                 b(:, k) = b(:, k) + 1.0e-7_dp*(3*dot_product(m, r)*r/d**5 - m/d**3)
             end do
@@ -50,7 +50,7 @@ contains
         if (present(h)) h = 0
         do k = 1, size(x, 2)
             do s = 0, self%nfp - 1
-                c = self%r0*[cos(2*acos(-1.0_dp)*s/self%nfp), sin(2*acos(-1.0_dp)*s/self%nfp), 0.0_dp]
+                c = self%r0*[cos(2*acos(-1.0_dp)*s/self%nfp + self%turn), sin(2*acos(-1.0_dp)*s/self%nfp + self%turn), 0.0_dp]
                 r = x(:, k) - c; d = norm2(r); mr = dot_product(m, r)
                 b(:, k) = b(:, k) + 1.0e-7_dp*(3*mr*r/d**5 - m/d**3)
                 do i = 1, 3
@@ -108,10 +108,11 @@ program test_spline_fourier_free_boundary
     ! and the Taylor remainder of third order along a direction of the
     ! boundary coefficients, with the outside dipoles, with the filament off
     ! centre and with their field interpolated from an mgrid table; the rebase
-    ! of the vacuum term to a moved map.
+    ! of the vacuum term to a moved map; the same configuration without
+    ! stellarator symmetry (check_asymmetric).
     use, intrinsic :: iso_fortran_env, only: dp => real64, int64
     use milca_spline_fourier_map, only: sf_map_t, sf_map_init, sf_map_set_boundary, &
-        sf_map_initial, SF_OK, SF_R, SF_Z, sf_map_energy
+        sf_map_initial, sf_map_centroid_axis, sf_map_free_boundary, SF_OK, SF_R, SF_Z, sf_map_energy
     use milca_spline_fourier_free_boundary, only: sf_vacuum_t, sf_vacuum_init, &
         sf_vacuum_field, sf_vacuum_energy, sf_mgrid_field_t, sf_mgrid_field_set_currents
     use milca_ideal_fb_mgrid, only: mgrid_basis_init
@@ -527,8 +528,110 @@ program test_spline_fourier_free_boundary
         print '(a,es10.3)', 'rebase: gradient - differences on the rebased shell ', worst
         call check(worst < 1.0e-7_dp, 'rebase: exact gradient after the rebase')
     end block
+    call check_asymmetric()
     if (.not. ok) error stop 1
 contains
+    subroutine check_asymmetric()
+        ! Turning boundary and dipoles about the vertical axis by three points
+        ! of the 24 x 27 grid fills the sine coefficients of R and the
+        ! cosine coefficients of Z and leaves the vacuum energy unchanged. Then a
+        ! boundary that no turn makes symmetric: exact gradient against
+        ! differences, exact Hessian, and the exact stiffness of the
+        ! boundary-integral force, of the point-source force and of the
+        ! axisymmetric force along one direction against differences.
+        type(sf_vacuum_t) :: vac
+        type(sf_map_t) :: sym, asym
+        type(dipoles_t) :: outside
+        real(dp) :: b(4, -1:1, 0:1), turn, d, e(2), eps
+        real(dp), allocatable :: g(:, :, :), h(:, :), v(:), fp(:), fm(:), ge(:)
+        integer :: m, n, k, kind
+        turn = 3*2*pi/(27*nfp); eps = 1.0e-5_dp
+        outside%nfp = nfp; outside%r0 = 2; outside%mz = 1.0e6_dp
+        b = bnd
+        do m = 0, 1
+            do n = -1, 1
+                d = -n*nfp*turn
+                b(2, n, m) = -bnd(1, n, m)*sin(d); b(1, n, m) = bnd(1, n, m)*cos(d)
+                b(3, n, m) = bnd(4, n, m)*sin(d); b(4, n, m) = bnd(4, n, m)*cos(d)
+            end do
+        end do
+        do k = 1, 2
+            if (k == 2) outside%turn = -turn
+            vac = sf_vacuum_t()
+            if (k == 1) then
+                sym = map
+                call sf_vacuum_init(vac, sym, outside, axis, status)
+            else
+                call asymmetric_map(asym, b, 1)
+                call sf_vacuum_init(vac, asym, outside, axis, status)
+            end if
+            call check(status == SF_OK, 'asymmetric: vacuum init')
+            vac%circulation = 0.5_dp; vac%hold_circulation = .true.; vac%nystrom = .true.
+            vac%nystrom_grid = [24, 27]
+            if (k == 1) call sf_vacuum_energy(vac, sym, e(1), status)
+            if (k == 2) call sf_vacuum_energy(vac, asym, e(2), status)
+        end do
+        print '(a,es10.3)', 'turned torus: change of the vacuum energy ', abs(e(2)/e(1) - 1)
+        call check(abs(e(2)/e(1) - 1) < 1.0e-11_dp, 'turned torus: vacuum energy')
+        b(2, 1, 1) = b(2, 1, 1) + 0.02_dp; b(3, 0, 1) = 0.05_dp; b(3, 0, 0) = 0.03_dp
+        do kind = 1, 4
+            ! 1: energy, 2: boundary integral, 3: point sources, 4: axisymmetric
+            call asymmetric_map(asym, b(:, merge(0, -1, kind == 4):merge(0, 1, kind == 4), :), &
+                merge(0, 1, kind == 4))
+            vac = sf_vacuum_t()
+            call sf_vacuum_init(vac, asym, outside, axis, status)
+            call check(status == SF_OK, 'asymmetric: vacuum init')
+            vac%circulation = 0.5_dp; vac%hold_circulation = .true.; vac%nystrom = .true.
+            vac%nystrom_grid = [24, 27]
+            vac%nystrom = kind /= 3
+            if (kind == 1) call taylor_check(vac, asym, 'asymmetric')
+            if (allocated(v)) deallocate (v, fp, fm, ge, h, g)
+            allocate (v(2*asym%nmode), fp(2*asym%nmode), fm(2*asym%nmode), ge(2*asym%nmode))
+            allocate (h(2*asym%nmode, 2*asym%nmode), g(asym%nbasis, asym%nmode, 3))
+            v = [(cos(1.7_dp*k), k=1, size(v))]
+            where (reshape(asym%fixed(asym%nbasis, :, SF_R:SF_Z), [size(v)])) v = 0
+            if (kind == 1) then
+                call sf_vacuum_energy(vac, asym, d, status, gradient=ge, hessian=h)
+            else
+                call vac%stiffness(asym, h, status)
+            end if
+            call check(status == SF_OK, 'asymmetric: derivative')
+            do k = 1, 2
+                asym%y(asym%nbasis, :, SF_R:SF_Z) = asym%y(asym%nbasis, :, SF_R:SF_Z) &
+                    + merge(1, -2, k == 1)*eps*reshape(v, [asym%nmode, 2])
+                g = 0
+                if (kind == 1) then
+                    call sf_vacuum_energy(vac, asym, e(k), status, gradient=fm)
+                else
+                    call vac%force(asym, g, status)
+                    fm = reshape(g(asym%nbasis, :, SF_R:SF_Z), [size(fm)])
+                end if
+                if (k == 1) fp = fm
+            end do
+            if (kind == 1) then
+                d = abs((e(1) - e(2))/(2*eps) - dot_product(ge, v))/abs(dot_product(ge, v))
+                print '(a,es10.3)', 'asymmetric: gradient of the vacuum energy - differences ', d
+                call check(d < 1.0e-7_dp, 'asymmetric: gradient of the vacuum energy')
+            end if
+            fp = (fp - fm)/(2*eps); fm = matmul(h, v)
+            where (reshape(asym%fixed(asym%nbasis, :, SF_R:SF_Z), [size(v)])) fm = 0
+            d = maxval(abs(fm - fp))/maxval(abs(fp))
+            print '(a,i2,a,es10.3)', 'asymmetric: derivative', kind, ' - differences ', d
+            call check(d < merge(1.0e-5_dp, 1.0e-7_dp, kind == 3), 'asymmetric: derivative')
+        end do
+    end subroutine
+    subroutine asymmetric_map(out, b, ntor)
+        type(sf_map_t), intent(out) :: out
+        real(dp), intent(in) :: b(:, :, :)
+        integer, intent(in) :: ntor
+        real(dp) :: rc(0:ntor), zs(0:ntor), rs(0:ntor), zc(0:ntor)
+        call sf_map_init(out, nfp, 1, ntor, 4, 3, 0, 0, 0, status, asymmetric=.true.)
+        call sf_map_set_boundary(out, b, ntor, status)
+        call sf_map_centroid_axis(out, rc, zs, rs, zc)
+        call sf_map_initial(out, rc, zs, status, raxis_sin=rs, zaxis_cos=zc)
+        call sf_map_free_boundary(out)
+        call check(status == SF_OK, 'asymmetric map')
+    end subroutine
     subroutine taylor_check(vac, fm, label)
         ! E - V at c + h d against its exact gradient g and Hessian H, d a
         ! fixed direction of the free coefficients with max |d| = 1 m:
