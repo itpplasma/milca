@@ -13,6 +13,7 @@
 !!   tearing [NR R0 ETA*R0]:  growth rate of the 2/1 tearing mode at large
 !!                    aspect ratio against the cylindrical reduced-MHD
 !!                    eigenproblem;
+!!   flow:            the same mode with viscosity, at rest and in a rigid rotation;
 !!   fold:            growth rate of an unstable island state against the error field at
 !!                    which that state ceases to exist;
 !!   evolution:       time evolution of the state of fold from its unstable to its saturated
@@ -59,6 +60,8 @@ program test_reduced_mhd
         call check_advection()
     case ('tearing')
         call check_tearing()
+    case ('flow')
+        call check_flow()
     case ('fold')
         call check_fold()
     case ('evolution')
@@ -66,9 +69,26 @@ program test_reduced_mhd
     case ('gradient')
         call check_gradient()
     case default
-        error stop 'usage: test_reduced_mhd leaf | jacobian ORDER | mms ORDER | limit | advection | tearing | fold | evolution | gradient'
+        error stop 'usage: test_reduced_mhd leaf | jacobian ORDER | mms ORDER | limit | advection | tearing | flow | fold | evolution | gradient'
     end select
 contains
+    subroutine check_flow()
+        ! check_tearing with the vorticity w = L f as a field: g w = -F L a + (m/r) j' a +
+        ! nu L w with w = 0 at r = 1. Reference for nu = 1e-6 from the same collocation on
+        ! 60 and 90 radii, equal to 1e-5. A rigid rotation about the axis with the angular
+        ! velocity spin turns the mode with m spin and leaves its growth unchanged.
+        real(dp), parameter :: exact = 1.61197e-3_dp, viscosity = 1.0e-6_dp, spin = 2.0e-4_dp
+        complex(dp) :: rest, turning(2)
+        rest = tearing_rate(14, 1.0e-3_dp, exact, viscosity, 0.0_dp)
+        turning(1) = tearing_rate(14, 1.0e-3_dp, exact, viscosity, spin)
+        turning(2) = tearing_rate(14, 1.0e-3_dp, exact, viscosity, -spin)
+        print '(a, 6es14.6)', 'at rest, in both rotations', rest, turning
+        if (abs(real(rest)/exact - 1) > 0.01_dp) error stop 'viscous growth rate'
+        if (any(abs(real(turning - rest)) > 1.0e-3_dp*spin)) error stop 'growth in the rotation'
+        ! The mode turns slowly on the mesh at rest, which the mean of both directions drops.
+        if (abs(sum(abs(aimag(turning)))/(4*spin) - 1) > 1.0e-3_dp) error stop 'frequency'
+    end subroutine
+
     subroutine check_tearing()
         ! q = 1.4 (1 + (r/0.7)^2), uniform density, zero pressure, times in
         ! R0/v_A. The reference is the largest eigenvalue of
@@ -76,7 +96,31 @@ contains
         ! L = (1/r) d_r r d_r - m^2/r^2, a = f = 0 at r = 1, for m/n = 2/1 and
         ! eta = 1e-3, from a Chebyshev collocation on 60 and 100 radii, which
         ! agree in all digits. The torus differs by O(1/R0^2).
-        real(dp), parameter :: exact = 2.276202e-3_dp, q0 = 1.4_dp, rq = 0.7_dp
+        real(dp), parameter :: exact = 2.276202e-3_dp
+        real(dp) :: eta, rate
+        integer :: nr, clock(3)
+        nr = 14; eta = 1.0e-3_dp
+        if (command_argument_count() > 1) then
+            call get_command_argument(2, arg); read (arg, *) nr
+            call get_command_argument(3, arg); read (arg, *) r_major
+            call get_command_argument(4, arg); read (arg, *) eta
+        end if
+        call system_clock(clock(1), clock(3))
+        rate = real(tearing_rate(nr, eta, 2*exact))
+        call system_clock(clock(2))
+        print '(a, i0, a, f7.1, a, es13.6, a, es10.2, a, f6.1)', 'rings ', nr, ' R0 ', r_major, &
+            ' rate ', rate, ' error ', rate/exact - 1, ' seconds ', &
+            real(clock(2) - clock(1), dp)/clock(3)
+        if (command_argument_count() > 1) return
+        if (abs(rate/exact - 1) > 0.01_dp) error stop 'tearing growth rate'
+    end subroutine
+
+    complex(dp) function tearing_rate(nr, eta, near, viscosity, spin)
+        ! Rate times R0 of the fastest mode next to near on the state of check_tearing.
+        integer, intent(in) :: nr
+        real(dp), intent(in) :: eta, near
+        real(dp), intent(in), optional :: viscosity, spin
+        real(dp), parameter :: q0 = 1.4_dp, rq = 0.7_dp
         type(flux_mesh_t) :: fm
         type(free_b_field_t) :: field
         type(nc_problem_t) :: problem
@@ -87,20 +131,17 @@ contains
         logical, allocatable :: massless(:)
         complex(dp) :: values(2)
         complex(dp), allocatable :: vectors(:, :)
-        real(dp) :: residuals(2), s, eta, rate
-        integer :: nr, i, st, clock(3)
-        nr = 14; eta = 1.0e-3_dp
-        if (command_argument_count() > 1) then
-            call get_command_argument(2, arg); read (arg, *) nr
-            call get_command_argument(3, arg); read (arg, *) r_major
-            call get_command_argument(4, arg); read (arg, *) eta
+        real(dp) :: residuals(2), s
+        integer :: i, st
+        if (present(viscosity)) then
+            motion%vorticity = .true.
+            motion%viscosity = viscosity/r_major
         end if
-        call system_clock(clock(1), clock(3))
         call flux_mesh_build([(real(i, dp)/nr, i=1, nr)], 8, 4096, 3, large_circle, fm, st)
         if (st /= 0) error stop 'mesh'
         call nn_build(fm, 3, 1, [r_major, 0.0_dp], 1.0_dp, r_major, 1.0_dp, field, st)
         if (st /= 0) error stop 'build'
-        lay = rm_layout(field)
+        lay = rm_layout(field, motion)
         problem%g_par = r_major/eta; problem%g_perp = 1.0e-9_dp
         problem%source => heating ! s0 = 0
         problem%closure%drive = 'V'
@@ -110,23 +151,21 @@ contains
             s = ((nodes(1, i) - r_major)**2 + nodes(2, i)**2)/rq**2
             x(lay%iu + i) = rq**2/(2*r_major*q0)*log((1 + s)/(1 + 1/rq**2))
             x(lay%ij + i) = 2/(r_major*q0*(1 + s)**2)
+            if (.not. present(spin)) cycle
+            ! v = grad Phi/|B_v| in the angle and W = -div grad Phi with |B_v| = 1
+            x(lay%iphi + i) = spin/r_major*s*rq**2/2
+            x(lay%iw + i) = -2*spin/r_major
         end do
-        motion%shift = 2*exact/r_major
+        motion%shift = near/r_major
         call rm_pencil(field, problem, x, motion, shifted, mass, massless, st)
         if (st /= 0) error stop 'pencil'
         allocate (vectors(lay%n, size(values)))
         call shift_invert_spectrum(shifted, mass, massless, motion%shift, values, vectors, &
             residuals, st)
         if (st /= 0) error stop 'spectrum'
-        call system_clock(clock(2))
-        rate = maxval(real(values))*r_major
         print '(a, 2(2es13.5, 2x))', 'eigenvalues times R0', values*r_major
-        print '(a, i0, a, f7.1, a, es13.6, a, es10.2, a, f6.1)', 'rings ', nr, ' R0 ', r_major, &
-            ' rate ', rate, ' error ', rate/exact - 1, ' seconds ', &
-            real(clock(2) - clock(1), dp)/clock(3)
-        if (command_argument_count() > 1) return
-        if (abs(rate/exact - 1) > 0.01_dp) error stop 'tearing growth rate'
-    end subroutine
+        tearing_rate = values(maxloc(real(values), 1))*r_major
+    end function
 
     subroutine peaked_current(nr, degree, field, problem, axisymmetric, wall, load, at)
         ! The state of check_fold without its island, the unit error field on the wall and
@@ -663,30 +702,32 @@ contains
         type(free_b_field_t) :: field
         type(nc_problem_t) :: problem
         type(rm_layout_t) :: lay
+        type(rm_motion_t) :: motion
         type(csc_t) :: jac
         real(dp), allocatable :: x(:), v(:), rp(:), rm(:), jv(:)
         logical, allocatable :: fixed(:)
         real(dp) :: h, err
         integer :: st, seed(64)
         call setup(3, order, 1, field, problem)
-        lay = rm_layout(field)
+        ! with the motion of the pressure by the drift and of the vorticity
+        motion%vorticity = .true.; motion%viscosity = 0.3_dp
+        lay = rm_layout(field, motion)
         allocate (x(lay%n), v(lay%n))
         seed = 11
         call random_seed(put=seed(:size_seed()))
         call random_number(x); call random_number(v)
         x = 0.1_dp*(2*x - 1); v = 2*v - 1
-        ! with the motion of the pressure by the drift
-        call rm_jacobian(field, problem, x, jac, st, rm_motion_t())
+        call rm_jacobian(field, problem, x, jac, st, motion)
         if (st /= 0) error stop 'jacobian'
         ! Central differences: the error falls from 3.5e-7 at h = 4e-5 to
         ! 1e-10 at h = 1e-6, the rounding floor eps |r|/(h |J v|).
         h = 1.0e-6_dp
-        call rm_residual(field, problem, x + h*v, rp, st, motion=rm_motion_t())
+        call rm_residual(field, problem, x + h*v, rp, st, motion=motion)
         if (st /= 0) error stop 'residual +'
-        call rm_residual(field, problem, x - h*v, rm, st, motion=rm_motion_t())
+        call rm_residual(field, problem, x - h*v, rm, st, motion=motion)
         if (st /= 0) error stop 'residual -'
         jv = csc_matvec(jac, v)
-        fixed = rm_fixed(field)
+        fixed = rm_fixed(field, motion)
         where (fixed) jv = 0
         err = maxval(abs(jv - (rp - rm)/(2*h)))/maxval(abs(jv))
         print '(a, i0, a, i0, a, es10.2)', 'P', order, ' unknowns ', lay%n, &

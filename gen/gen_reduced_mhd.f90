@@ -20,7 +20,7 @@ program gen_reduced_mhd
     type(expr_t) :: ohm, ohm_full, amp, ampg(3), heat(3), cur(3)
     type(expr_t) :: jperp(3), jreg(3), jpar(3), jperp0(3), jreg0(3)
     type(expr_t) :: d_ohm, d_amp, d_cur(3), gft(3), pt, rho, gam, vel(3)
-    type(expr_t) :: motion(8), direction(16), pencil
+    type(expr_t) :: motion(8), direction(16), pencil, gv(3), flow(3)
     integer :: i, k
     character(4), parameter :: state(16) = [character(4) :: 'gur', 'gup', 'guz', 'jc', &
         'gpr', 'gpp', 'gpz', 'gfr', 'gfp', 'gfz', 'p', 'ut', 'pt', 'gftr', 'gftp', 'gftz']
@@ -96,6 +96,18 @@ program gen_reduced_mhd
     call w%emit('reduced_motion', [character(5) :: args(:3), args(8:13), 'p', 'ut', 'pt', &
         'gftr', 'gftp', 'gftz', 'rho', 'gam'], [character(4) :: 'ohm', 'dp', 'qr', 'qp', &
         'qz', 'cr', 'cp', 'cz'], motion, ad=.true.)
+    ! Motion of the vorticity W = |B_v|^2 div P, P = -rho grad_perp Phi/|B_v|^2. The flux
+    ! (v W - nu grad_perp W)/|B_v|^2 joins the current. Its viscous part dissipates
+    ! nu (rho/|B_v|^2) (|B_v|^2 div(grad_perp Phi/|B_v|^2))^2, the square of the parallel
+    ! vorticity of the drift. The last row, W/|B_v|^2 and P, defines W.
+    gv = [sym('gwr'), sym('gwp'), sym('gwz')]
+    jreg0 = nn2_current(bv, z3, gv, zero, zero, sym('nu')/bv2)
+    do i = 1, 3
+        flow(i) = sym('vort')*vel(i)/bv2 + jreg0(i)
+    end do
+    call w%emit('reduced_vorticity', [character(4) :: args(:3), args(11:13), 'vort', 'gwr', &
+        'gwp', 'gwz', 'rho', 'nu'], [character(3) :: 'cr', 'cp', 'cz', 't', 'tr', 'tp', 'tz'], &
+        [flow, sym('vort')/bv2, nn2_current(bv, z3, gf, zero, zero, rho/bv2)], ad=.true.)
     ! The pencil tested and applied to a mode: s = w . D(rows + motion) v with the
     ! direction v of the state and of its time derivatives. Its reverse
     ! derivative is the one of an eigenvalue in the state, the field and the coefficients.
