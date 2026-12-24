@@ -114,7 +114,8 @@ derivatives and contains no sensor model, calibration, likelihood, prior or post
 | Field of straight coil segments | field and vector potential | the same with first and second derivatives | one version in libneo, used by both |
 
 `benchmarks/tiago-provider` holds the adapters. It fits an island amplitude to MSE angles and gives the signals
-of magnetic sensors outside a nested equilibrium with their derivatives.
+of magnetic sensors outside a nested equilibrium with their derivatives. TIAGO
+[reconstructs](../benchmarks/tiago-provider/README.md#reconstruction-from-magnetic-signals) coil currents, profiles and flux from them.
 
 ## Completion
 

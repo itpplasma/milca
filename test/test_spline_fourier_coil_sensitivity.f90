@@ -136,8 +136,8 @@ program test_spline_fourier_coil_sensitivity
         if (free .and. k > 1 .and. k < 5) cycle
         if (.not. free .and. k == 6) cycle
         call direction(k)
-        ! Moving the coils by h changes the state 150 times less than their currents do, and
-        ! its load is itself a difference, so rounding reaches 2e-9 and 5e-7 of the slopes.
+        ! Moving the coils by h changes the state 150 times less than their currents do, so
+        ! rounding reaches 5e-7 of the slopes in the re-solved states.
         rounding = merge(10, 1, k == 6)
         call linear%tangent(change, tangent, ok)
         if (ok /= 0) error stop 'tangent'
@@ -169,7 +169,7 @@ program test_spline_fourier_coil_sensitivity
             end if
             fine = (8*(value(up, j) - value(down, j)) - (value(up2, j) - value(down2, j)))/(12*h)
             print '(a,3es20.12)', groups(k), product, along, fine
-            if (.not. abs(product - along) < rounding*transpose_tol*abs(along)) &
+            if (.not. abs(product - along) < transpose_tol*abs(along)) &
                 error stop 'transpose'
             if (.not. abs(product - fine) < rounding*slope_tol*abs(fine)) error stop 'slope'
         end do
@@ -196,7 +196,7 @@ contains
 
     subroutine direction(group)
         integer, intent(in) :: group
-        type(sf_direct_field_t) :: field, back
+        type(sf_direct_field_t) :: field
         integer :: i
         change = sf_data_t()
         allocate (change%edge(base%nmode, 2), change%pressure(3), change%current(base%nrad), &
@@ -213,14 +213,11 @@ contains
                 merge(mu0*2e5_dp, 0.0_dp, any(group == [2, 5])), change%edge, ok)
             if (ok /= 0) error stop 'load'
             if (group == 6) then
-                ! The load is linear in the field, so the loads of moved coils are subtracted.
+                ! The derivative of the field, of fourth order in the displacement, from
+                ! displaced coils of both signs in one field: their loads would cancel.
                 shift = 1
-                change%edge = 0
-                do i = 1, 2
-                    field = coils(amps, 5*i*h); back = coils(amps, -5*i*h)
-                    change%edge = change%edge &
-                        + merge(8, -1, i == 1)*(load(field) - load(back))/(60*h)
-                end do
+                field = displaced([-10*h, -5*h, 5*h, 10*h], [1, -8, 8, -1]/(60*h))
+                change%edge = load(field)
             end if
         else if (any(group == [1, 5])) then
             do i = 1, base%nmode
@@ -271,8 +268,16 @@ contains
     function coils(currents, step) result(field)
         real(dp), intent(in) :: currents(4), step
         type(sf_direct_field_t) :: field
+        field = displaced([step], [1.0_dp])
+        field%weight = currents
+    end function coils
+
+    function displaced(steps, weights) result(field)
+        !! Sum over the steps of the coils moved by step*motion() with currents weight*amps
+        real(dp), intent(in) :: steps(:), weights(:)
+        type(sf_direct_field_t) :: field
         real(dp) :: x(3, 2*nloop + 8), a
-        integer :: i, status
+        integer :: i, j, status
         do i = 1, nloop
             a = 2*pi*(i - 1)/nloop
             x(:, i) = [6*cos(a), 6*sin(a), 4.0_dp]
@@ -282,12 +287,13 @@ contains
             0.0_dp, 6.5_dp, 1.0_dp, 0.0_dp, 4.5_dp, 1.0_dp, 0.0_dp], [3, 4])
         x(:, 2*nloop + 5:) = x(:, 2*nloop + 1:2*nloop + 4)
         x(1:2, 2*nloop + 5:) = -x(1:2, 2*nloop + 5:)
-        if (abs(step) > 0) x = x + step*motion()
-        call coil_set_from_polylines(field%coils, [nloop, nloop, 4, 4], x, status=status)
+        call coil_set_from_polylines(field%coils, [([nloop, nloop, 4, 4], j=1, size(steps))], &
+            reshape([(x + steps(j)*motion(), j=1, size(steps))], [3, size(x, 2)*size(steps)]), &
+            status=status)
         if (status /= 0) error stop 'coils'
-        field%weight = currents
+        field%weight = [(weights(j)*amps, j=1, size(steps))]
         allocate (field%y(3, 0), field%q(0))
-    end function coils
+    end function displaced
 
     subroutine solve(map, vacuum, step)
         type(sf_map_t), intent(out) :: map
