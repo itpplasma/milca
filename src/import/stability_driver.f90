@@ -6,7 +6,7 @@ module milca_stability_driver
     use milca_ideal_flux, only: flux_space_t, flux_space_init, flux_point_t, &
         flux_energy_terms
     use milca_ideal_dw, only: DW_SOUND
-    use milca_ideal_families, only: family_harmonics, family_mode_t, &
+    use milca_ideal_families, only: family_harmonics, family_table, family_mode_t, &
         family_lowest, family_near, family_identify
     use milca_resistive_families, only: resistive_modes
     use milca_resistive_wall, only: wall_growth
@@ -87,6 +87,8 @@ module milca_stability_driver
     ! Complete the table rows by (-m, -n) in the families n0 = 0 and nfp/2, which are
     ! their own complex conjugates.
     logical :: conjugates = .false.
+    ! Resonant and shifted windows together (family_table)
+    logical :: search = .false.
     ! v_A/r0 [1/s]: growth rates are also printed in 1/s (0: not).
     real(dp) :: unit_rate = 0
     ! Input of the programs in SI units: VMEC wout file, GVEC state or TERPSICHORE
@@ -301,6 +303,9 @@ contains
                 n = [n, (rows(1, h), j = rows(2, h), rows(3, h))]
             end do
             ok = 0
+        else if (search) then
+            call family_table(eq%state%nfp, n0, ksides, min(ia, ib), max(ia, ib), &
+                mpad, mabs, mstep, m, n, ok)
         else if (mstep == 999) then
             call family_harmonics(eq%state%nfp, n0, ksides, min(ia, ib), max(ia, ib), &
                 mpad, mabs, m, n, ok)
@@ -565,7 +570,7 @@ contains
     subroutine program_defaults()
         chart = 'boozer'; aligned = .true.; conjugates = .true.; r0 = 0; core = 1e-3_dp
         bm = 24; bk = 8; bnt = 96; bnz = 64; ntheta = 64; nzeta = 24; growth = 0
-        ksides = 2
+        ksides = 2; search = .true.
     end subroutine program_defaults
 
     subroutine read_program_input(path)
