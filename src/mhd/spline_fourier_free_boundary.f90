@@ -46,9 +46,23 @@ module milca_spline_fourier_free_boundary
     private
     public :: sf_external_field_t, sf_vacuum_t, sf_vacuum_init, sf_vacuum_field, sf_vacuum_export
     public :: sf_vacuum_circulation, sf_mgrid_field_t, sf_mgrid_field_set_currents
-    public :: sf_external_load
+    public :: sf_external_load, sf_external_pullback
     public :: sf_vacuum_energy, sf_direct_field_t, sf_direct_field_read, sf_direct_field_flip
     real(dp), parameter :: pi = acos(-1.0_dp), mu0_si = 4.0e-7_dp*pi
+    ! Gauss nodes across the shell of swept_volume, and (rg, zg, rgt, zgt) of its
+    ! leaves in the local variables of vacuum_points
+    integer, parameter :: shell_nodes = 16, sweep_vars(4) = [1, 4, 2, 5]
+    interface
+        subroutine dgetrs(trans, n, nrhs, a, lda, ipiv, b, ldb, info)
+            import :: dp
+            character, intent(in) :: trans
+            integer, intent(in) :: n, nrhs, lda, ldb
+            real(dp), intent(in) :: a(lda, *)
+            integer, intent(in) :: ipiv(*)
+            real(dp), intent(inout) :: b(ldb, *)
+            integer, intent(out) :: info
+        end subroutine
+    end interface
     interface
         subroutine dgemm(transa, transb, m, n, k, alpha, a, lda, b, ldb, beta, c, ldc)
             import :: dp
@@ -1343,35 +1357,16 @@ contains
         real(dp), intent(out) :: vol
         integer, intent(out) :: status
         real(dp), intent(out), optional :: gy(:, :), hy(:, :)
-        integer, parameter :: ns = 16
-        ! (rg, zg, rgt, zgt) of the sweep leaves in y
-        integer, parameter :: vm(4) = [1, 4, 2, 5]
-        real(dp) :: sx(ns), sw(ns), ra, za, rap, zap, s, orient, wa, f, df(4), hf(10), c, sn
+        integer, parameter :: ns = shell_nodes, vm(4) = sweep_vars
+        real(dp) :: sx(ns), sw(ns), s, orient, wa, f, df(4), hf(10), c, sn
         real(dp), allocatable :: xq(:, :), be(:, :), je(:, :, :), he(:, :, :, :), pin(:, :)
         integer :: q, k, idx, npt, st, a, b, i, l
         logical :: second
         status = SF_BAD_INPUT
         npt = size(y, 2)
         second = present(hy)
-        call gauss_legendre(ns, sx, sw)
-        sx = 0.5_dp*(sx + 1); sw = 0.5_dp*sw
-        ! P and P_theta: half way from the centre curve to Gamma_0
-        allocate (pin(4, npt), xq(3, ns*npt))
-        pin(1, :) = 0.5_dp*matmul(tc, vac%inner_rc); pin(2, :) = 0.5_dp*matmul(ts, vac%inner_zs)
-        pin(3, :) = -0.5_dp*matmul(ts, map%m*vac%inner_rc)
-        pin(4, :) = 0.5_dp*matmul(tc, map%m*vac%inner_zs)
-        do idx = 1, npt
-            call centre_at(vac, ph(idx), ra, za, rap, zap)
-            pin(1:2, idx) = pin(1:2, idx) + 0.5_dp*[ra, za]
-            ! Gamma beyond P on the ray from the centre curve through P, so
-            ! that the shell keeps clear of the filament
-            if ((y(1, idx) - ra)*(pin(1, idx) - ra) + (y(4, idx) - za)*(pin(2, idx) - za) &
-                <= (pin(1, idx) - ra)**2 + (pin(2, idx) - za)**2) return
-            do q = 1, ns
-                xq(:, q + (idx - 1)*ns) = [(pin(1, idx) + sx(q)*(y(1, idx) - pin(1, idx))) &
-                    *[cos(ph(idx)), sin(ph(idx))], pin(2, idx) + sx(q)*(y(4, idx) - pin(2, idx))]
-            end do
-        end do
+        call shell_points(vac, map, y, ph, tc, ts, sx, sw, pin, xq, orient, st)
+        if (st /= SF_OK) return
         if (second) then
             call external_jacobian(vac, xq, be, je, st, he)
         else
@@ -1379,7 +1374,6 @@ contains
         end if
         if (st /= 0) return
         wa = 4*pi**2/npt
-        orient = sign(1.0_dp, sum((y(1, :) - pin(1, :))*y(5, :) - y(2, :)*(y(4, :) - pin(2, :))))
         if (present(gy)) gy = 0
         if (second) hy = 0
         vol = 0
@@ -1413,6 +1407,43 @@ contains
         status = SF_OK
         if (.not. ieee_is_finite(vol)) status = SF_BAD_INPUT
     end subroutine
+
+    subroutine shell_points(vac, map, y, ph, tc, ts, sx, sw, pin, xq, orient, status)
+        ! The Gauss nodes sx, weights sw and points xq (nodes fastest) of the shell of
+        ! swept_volume, pin its inner surface (R, Z, R_theta, Z_theta).
+        type(sf_vacuum_t), intent(in) :: vac
+        type(sf_map_t), intent(in) :: map
+        real(dp), intent(in) :: y(:, :), ph(:), tc(:, :), ts(:, :)
+        real(dp), intent(out) :: sx(shell_nodes), sw(shell_nodes), orient
+        real(dp), allocatable, intent(out) :: pin(:, :), xq(:, :)
+        integer, intent(out) :: status
+        real(dp) :: ra, za, rap, zap
+        integer :: idx, q, npt
+        status = SF_BAD_INPUT
+        npt = size(y, 2)
+        call gauss_legendre(shell_nodes, sx, sw)
+        sx = 0.5_dp*(sx + 1); sw = 0.5_dp*sw
+        ! P and P_theta: half way from the centre curve to Gamma_0
+        allocate (pin(4, npt), xq(3, shell_nodes*npt))
+        pin(1, :) = 0.5_dp*matmul(tc, vac%inner_rc); pin(2, :) = 0.5_dp*matmul(ts, vac%inner_zs)
+        pin(3, :) = -0.5_dp*matmul(ts, map%m*vac%inner_rc)
+        pin(4, :) = 0.5_dp*matmul(tc, map%m*vac%inner_zs)
+        do idx = 1, npt
+            call centre_at(vac, ph(idx), ra, za, rap, zap)
+            pin(1:2, idx) = pin(1:2, idx) + 0.5_dp*[ra, za]
+            ! Gamma beyond P on the ray from the centre curve through P, so
+            ! that the shell keeps clear of the filament
+            if ((y(1, idx) - ra)*(pin(1, idx) - ra) + (y(4, idx) - za)*(pin(2, idx) - za) &
+                <= (pin(1, idx) - ra)**2 + (pin(2, idx) - za)**2) return
+            do q = 1, shell_nodes
+                xq(:, q + (idx - 1)*shell_nodes) = [(pin(1, idx) + sx(q)*(y(1, idx) &
+                    - pin(1, idx)))*[cos(ph(idx)), sin(ph(idx))], &
+                    pin(2, idx) + sx(q)*(y(4, idx) - pin(2, idx))]
+            end do
+        end do
+        orient = sign(1.0_dp, sum((y(1, :) - pin(1, :))*y(5, :) - y(2, :)*(y(4, :) - pin(2, :))))
+        status = SF_OK
+    end subroutine shell_points
 
     pure subroutine sweep_jet(v, s, inner, c, sn, orient, b, j, f, df, h, hf)
         ! integrand of swept_volume at a Gauss point, its gradient in v = (rg,
@@ -1512,17 +1543,6 @@ contains
         real(dp), intent(out) :: value
         integer, intent(out) :: status
         real(dp), intent(out), optional :: gradient(:), hessian(:, :)
-        interface
-            subroutine dgetrs(trans, n, nrhs, a, lda, ipiv, b, ldb, info)
-                import :: dp
-                character, intent(in) :: trans
-                integer, intent(in) :: n, nrhs, lda, ldb
-                real(dp), intent(in) :: a(lda, *)
-                integer, intent(in) :: ipiv(*)
-                real(dp), intent(inout) :: b(ldb, *)
-                integer, intent(out) :: info
-            end subroutine
-        end interface
         type(toroidal_nystrom_t) :: op
         real(dp), allocatable :: x(:, :), y(:, :), ph(:), tc(:, :), ts(:, :), be(:, :)
         real(dp), allocatable :: je(:, :, :), he(:, :, :, :), g(:), gg(:), gy(:, :), ggy(:, :)
@@ -1689,6 +1709,116 @@ contains
             call vacuum_boundary_energy(moved, map, value, status, gradient)
         end subroutine at
     end subroutine sf_external_load
+
+    subroutine sf_external_pullback(vac, map, v, x, a, m, circulation, status)
+        ! Transpose of sf_external_load: for a boundary direction v (mode, R:Z),
+        !     sum v load(dB, dGamma) = sum_k a(:, k).dB(x_k) + m(c, i, k) d(dB_c)/dx_i(x_k)
+        !                              + circulation dGamma
+        ! for every change dB of the external field with the field periods of map. As e
+        ! is quadratic in B, this is the derivative along v of de/dB, with
+        !     de/dB = d(vol)/dB - w/2 u dG/dB + s dg/dB,  s = S^T v_a,
+        ! on the points of sf_vacuum_energy, u and v_a its potential and adjoint. The
+        ! points move with the boundary, which gives m.
+        type(sf_vacuum_t), intent(in) :: vac
+        type(sf_map_t), intent(in) :: map
+        real(dp), intent(in) :: v(:, :)
+        real(dp), allocatable, intent(out) :: x(:, :), a(:, :), m(:, :, :)
+        real(dp), intent(out) :: circulation
+        integer, intent(out) :: status
+        type(sf_vacuum_t) :: now
+        type(toroidal_nystrom_t) :: op
+        real(dp), allocatable :: xg(:, :), y(:, :), ph(:), tc(:, :), ts(:, :), be(:, :), &
+            je(:, :, :), g(:), gg(:), dg(:), dgg(:), u(:), du(:, :), va(:, :), dva(:, :), &
+            dy(:, :), dx(:, :, :), sv(:, :), kw(:, :), svt(:, :), kwt(:, :), s(:), ds(:), &
+            pin(:, :), xq(:, :), columns(:, :)
+        real(dp) :: direction(2*map%nmode), unit(6, 1), gy(6), ggy(6), w, sx(shell_nodes), &
+            sw(shell_nodes), orient, jac, djac(4), e(3), cg, cgg, zero(3, 3), &
+            bi(3), ji(3, 3), move(3)
+        integer :: nt, np, npt, st, i, k, q, c, info
+        status = SF_BAD_INPUT
+        now = vac
+        now%rc = map%y(map%nbasis, :, SF_R); now%zs = map%y(map%nbasis, :, SF_Z)
+        direction = reshape(merge(0.0_dp, v, map%fixed(map%nbasis, :, [SF_R, SF_Z])), &
+            [2*map%nmode])
+        call nystrom_grid(now, map, nt, np)
+        npt = nt*np; w = 4*pi**2/npt; zero = 0
+        call vacuum_points(now, map, nt, np, ph, tc, ts, y, xg)
+        call toroidal_nystrom_build(op, xg, nt, np, now%nfp, st)
+        if (st /= TNYS_OK) return
+        call external_jacobian(now, xg, be, je, st)
+        if (st /= 0) return
+        ! The motion of the local variables and points along v
+        allocate (dy(6, npt), dx(3, npt, 1), columns(npt, 2*map%nmode))
+        do k = 1, 6
+            unit = 0; unit(k, 1) = 1
+            call point_columns(map, now%nfp, tc, ts, spread(unit(:, 1), 2, npt), columns)
+            dy(k, :) = matmul(columns, direction)
+        end do
+        dx(1, :, 1) = dy(1, :)*cos(ph); dx(2, :, 1) = dy(1, :)*sin(ph); dx(3, :, 1) = dy(4, :)
+        allocate (g(npt), gg(npt), dg(npt), dgg(npt), u(npt), va(npt, 1), dva(npt, 1), &
+            sv(npt, 1), kw(npt, 1), du(npt, 1), svt(npt, 1), kwt(npt, 1))
+        do i = 1, npt
+            call point_jet(y(:, i), ph(i), be(:, i), je(:, :, i), g(i), gg(i), gy, ggy)
+            dg(i) = dot_product(gy, dy(:, i)); dgg(i) = dot_product(ggy, dy(:, i))
+        end do
+        call toroidal_nystrom_exterior_neumann(op, g, u, st)
+        if (st /= TNYS_OK) return
+        va(:, 1) = 0.5_dp*w*gg
+        call dgetrs('T', npt, 1, op%factors, npt, op%pivots, va, npt, info)
+        if (info /= 0) return
+        call toroidal_nystrom_operator_jvp_many(op, dx, g, u, sv, kw, st)
+        if (st /= TNYS_OK) return
+        kw(:, 1) = kw(:, 1) - sv(:, 1) - matmul(op%single, dg)
+        call toroidal_nystrom_solve_many(op, kw, du, st)
+        if (st /= TNYS_OK) return
+        call toroidal_nystrom_operator_jvp_transpose_many(op, dx, va(:, 1), va(:, 1), svt, kwt, st)
+        if (st /= TNYS_OK) return
+        dva(:, 1) = 0.5_dp*w*dgg + kwt(:, 1)
+        call dgetrs('T', npt, 1, op%factors, npt, op%pivots, dva, npt, info)
+        if (info /= 0) return
+        s = matmul(va(:, 1), op%single); ds = svt(:, 1) + matmul(dva(:, 1), op%single)
+        call shell_points(now, map, y, ph, tc, ts, sx, sw, pin, xq, orient, st)
+        if (st /= SF_OK) return
+        deallocate (be, je)
+        allocate (a(3, npt*(1 + shell_nodes)), m(3, 3, npt*(1 + shell_nodes)))
+        x = reshape([xg, xq], [3, npt*(1 + shell_nodes)])
+        do i = 1, npt
+            do c = 1, 3
+                ! g and G = g |N| are linear in B: their factors of B_c
+                e = 0; e(c) = 1
+                call point_jet(y(:, i), ph(i), e, zero, cg, cgg, gy, ggy)
+                a(c, i) = ds(i)*cg + s(i)*dot_product(gy, dy(:, i)) &
+                    - 0.5_dp*w*(du(i, 1)*cgg + u(i)*dot_product(ggy, dy(:, i)))
+                m(c, :, i) = (s(i)*cg - 0.5_dp*w*u(i)*cgg)*dx(:, i, 1)
+            end do
+        end do
+        call external_jacobian(now, xq, be, je, st)
+        if (st /= 0) return
+        e = [sqrt(2.0_dp), 0.0_dp, 0.0_dp]
+        do i = 1, npt
+            do q = 1, shell_nodes
+                k = q + (i - 1)*shell_nodes
+                ! |B|^2/2 = 1 leaves the volume element
+                call sweep_jet(y(sweep_vars, i), sx(q), pin(:, i), cos(ph(i)), sin(ph(i)), &
+                    orient, e, zero, jac, djac)
+                move = sx(q)*dx(:, i, 1)
+                a(:, npt + k) = sw(q)*w*(dot_product(djac, dy(sweep_vars, i))*be(:, k) &
+                    + jac*matmul(je(:, :, k), move))
+                do c = 1, 3
+                    m(c, :, npt + k) = sw(q)*w*jac*be(c, k)*move
+                end do
+            end do
+        end do
+        circulation = 0
+        !$omp parallel do default(shared) private(k, bi, ji) schedule(static) &
+        !$omp reduction(+: circulation)
+        do k = 1, size(x, 2)
+            call coil_set_b_jacobian(now%filament, [-1/mu0_si], x(:, k), bi, ji)
+            circulation = circulation + dot_product(a(:, k), bi) + sum(m(:, :, k)*ji)
+        end do
+        !$omp end parallel do
+        status = SF_OK
+    end subroutine sf_external_pullback
 
     subroutine varied_field(self, x, b, status)
         class(varied_field_t), intent(in) :: self

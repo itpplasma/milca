@@ -217,9 +217,18 @@ The difference is exact because $E$ is quadratic in $B_e$.
 - `sf_external_load` (`milca_spline_fourier_free_boundary`) is (28) for a change of
   the coil field and of the circulation. In free boundary `adjoint` returns the
   factor $-\mu$ of this load.
+- `sf_external_pullback` transposes (28): it turns $-\mu$ into weights $a_k$, $m_k$ at
+  fixed points $x_k$ on and inside the edge,
+
+  $$dJ=\sum_k a_k\cdot\delta B_e(x_k)+m_k:\nabla\delta B_e(x_k), \tag{29}$$
+
+  and `coil_set_b_pullback` (`milca_coils_3d`) gives from them the derivatives in the
+  current and every polyline point of each coil. One adjoint solve so serves any
+  number of coil parameters: shape, displacement, tilt, current. The change of the
+  coils must keep the field periods and the stellarator symmetry of the state.
 - `sf_flux_pullback` (`milca_spline_fourier_flux`) gives the derivatives of a
   [growth rate or ballooning limit](stability-flux-coordinates.md#derivatives-of-the-growth-rate).
-- Open: one adjoint of (28) for many coil parameters, coil shapes.
+- Open: errors that break the symmetry of the state.
 
 `spline_fourier_sensitivity` checks a torus with two field periods against
 re-solved equilibria, by differences of fourth order in the step. The state
@@ -230,6 +239,10 @@ current, the second between a wire, two loops and two window coils whose current
 change. The state agrees to $3\times10^{-10}$, the growth rate and the ballooning
 limit to $2\times10^{-8}$. The re-solved states keep the exterior source surface of
 the unchanged state. Placing it anew changes the difference quotients by 1 to 3 %.
+The second test also displaces all coil points and compares the derivatives from (29)
+with re-solved equilibria: $4\times10^{-7}$ in the growth rate, $10^{-7}$ in the
+ballooning limit. `coil_pullback` checks (29) against (28) to $10^{-14}$ for the
+currents and $2\times10^{-10}$ for the shape.
 
 ## GVEC conventions
 
