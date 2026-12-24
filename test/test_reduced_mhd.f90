@@ -15,6 +15,9 @@
 !!                    eigenproblem;
 !!   fold:            growth rate of an unstable island state against the error field at
 !!                    which that state ceases to exist;
+!!   evolution:       time evolution of the state of fold from its unstable to its saturated
+!!                    island: growth rate and order of the time step in the linear phase, and
+!!                    the end state against the steady solver;
 !!   gradient:        derivatives of the growth rate of an island state in the current of a
 !!                    coil, the wall data, the heat source and the coefficients against
 !!                    differences of re-solved states and modes.
@@ -27,6 +30,7 @@ program test_reduced_mhd
         nc_trig, nc_layout_t, nc_layout, nc_continue
     use milca_reduced_mhd, only: rm_layout_t, rm_layout, rm_residual, rm_jacobian, &
         rm_solve, rm_exact_load, rm_fixed, rm_continue, rm_motion_t, rm_pencil
+    use milca_reduced_mhd_evolution, only: rm_evolution_t, rm_evolution_init, rm_step, rm_evolve
     use milca_reduced_mhd_gradient, only: rm_gradient_t, rm_eigenvalue_gradient
     use milca_shift_invert, only: shift_invert_spectrum
     use milca_reduced_mhd_leaves, only: reduced_rows, reduced_rows_jvp, &
@@ -57,10 +61,12 @@ program test_reduced_mhd
         call check_tearing()
     case ('fold')
         call check_fold()
+    case ('evolution')
+        call check_evolution()
     case ('gradient')
         call check_gradient()
     case default
-        error stop 'usage: test_reduced_mhd leaf | jacobian ORDER | mms ORDER | limit | advection | tearing | fold | gradient'
+        error stop 'usage: test_reduced_mhd leaf | jacobian ORDER | mms ORDER | limit | advection | tearing | fold | evolution | gradient'
     end select
 contains
     subroutine check_tearing()
@@ -122,34 +128,24 @@ contains
         if (abs(rate/exact - 1) > 0.01_dp) error stop 'tearing growth rate'
     end subroutine
 
-    subroutine check_fold()
-        ! The tearing-unstable current profile of check_tearing, more peaked, held by its
-        ! own loop voltage, in an error field u = eps r^2 cos(2 theta - phi) on the wall.
-        ! The island state that starts from the axisymmetric one is unstable. It meets the
-        ! state with the larger, saturated island at eps_c and vanishes there. Near eps_c
-        ! its amplitude A at the resonance and its growth rate g obey
-        !   (A_c - A)^2 ~ eps_c - eps,   g^2 ~ eps_c - eps.
-        ! The nonlinear solutions alone give eps_c from A, the eigenvalues alone from g.
+    subroutine peaked_current(nr, degree, field, problem, axisymmetric, wall, load, at)
+        ! The state of check_fold without its island, the unit error field on the wall and
+        ! the loop voltage as a load. Node at lies closest to the resonance at Z = 0.
+        integer, intent(in) :: nr, degree
+        type(free_b_field_t), intent(out) :: field
+        type(nc_problem_t), intent(out) :: problem
+        real(dp), allocatable, intent(out) :: axisymmetric(:), wall(:), load(:)
+        integer, intent(out) :: at
         real(dp), parameter :: q0 = 1.4_dp, rq = 0.5_dp, eta = 1.0e-3_dp
-        real(dp), parameter :: level(5) = [1.0e-6_dp, 2.0e-6_dp, 4.4e-6_dp, 4.55e-6_dp, 4.62e-6_dp]
-        integer, parameter :: nr = 8
         type(flux_mesh_t) :: fm
-        type(free_b_field_t) :: field
-        type(nc_problem_t) :: problem
-        type(nc_report_t) :: report
         type(rm_layout_t) :: lay
-        type(rm_motion_t) :: motion
-        type(csc_t) :: shifted, mass
-        real(dp), allocatable :: axisymmetric(:), wall(:), x(:), load(:), nodes(:, :)
-        logical, allocatable :: massless(:), fixed(:)
-        complex(dp) :: values(2)
-        complex(dp), allocatable :: vectors(:, :)
-        real(dp) :: residuals(2), s, r, th, rs, amplitude(5), rate(4:5), from_rate, from_shape
-        integer :: i, k, st, at
+        real(dp), allocatable :: nodes(:, :)
+        real(dp) :: s, r, th, rs
+        integer :: i, st
         rs = rq*sqrt(2/q0 - 1)
-        call flux_mesh_build(packed_rings(nr, rs), 8, 4096, 3, large_circle, fm, st)
+        call flux_mesh_build(packed_rings(nr, rs), 8, 4096, degree, large_circle, fm, st)
         if (st /= 0) error stop 'mesh'
-        call nn_build(fm, 3, 1, [r_major, 0.0_dp], 1.0_dp, r_major, 1.0_dp, field, st)
+        call nn_build(fm, degree, 1, [r_major, 0.0_dp], 1.0_dp, r_major, 1.0_dp, field, st)
         if (st /= 0) error stop 'build'
         lay = rm_layout(field)
         ! Without g_perp the steady layer of a small island has no width.
@@ -157,7 +153,6 @@ contains
         problem%source => heating ! s0 = 0
         problem%closure%drive = 'V'
         allocate (axisymmetric(lay%n), wall(lay%n), source=0.0_dp)
-        allocate (vectors(lay%n, 2))
         call meridian_lagrange_nodes(field%fs, nodes)
         at = 1
         do i = 1, lay%n0
@@ -171,9 +166,107 @@ contains
             if (norm2(nodes(:, i) - [r_major + rs, 0.0_dp]) < &
                 norm2(nodes(:, at) - [r_major + rs, 0.0_dp])) at = i
         end do
-        fixed = rm_fixed(field)
         call rm_residual(field, problem, axisymmetric, load, st)
         if (st /= 0) error stop 'load'
+    end subroutine
+
+    subroutine check_evolution()
+        ! An unstable island state of check_fold, moved along its mode. It has to grow at the
+        ! rate of the eigenvalue solver, with an error of order 2 in the step, and to end
+        ! in the saturated island of the steady solver.
+        type(free_b_field_t), target :: field
+        type(nc_problem_t), target :: problem
+        type(nc_report_t) :: report
+        type(rm_layout_t) :: lay
+        type(rm_motion_t) :: motion
+        type(rm_evolution_t) :: evolution
+        type(csc_t) :: shifted, mass
+        real(dp), allocatable :: axisymmetric(:), wall(:), load(:), steady(:), mode(:), x(:)
+        logical, allocatable :: massless(:), fixed(:)
+        complex(dp) :: values(2)
+        complex(dp), allocatable :: vectors(:, :)
+        real(dp) :: residuals(2), rate, growth(2), dt, error, size0
+        integer :: at, k, st, j, steps
+        call peaked_current(6, 2, field, problem, axisymmetric, wall, load, at)
+        lay = rm_layout(field)
+        fixed = rm_fixed(field)
+        steady = axisymmetric
+        do k = 1, 2
+            steady(lay%ip + 1:lay%ip + lay%n0) = 1.0e-24_dp
+            where (fixed) steady = axisymmetric + 2.0e-6_dp*k*wall
+            call rm_solve(field, problem, steady, report, st, tol=1.0e-10_dp, load=load)
+            if (st /= 0) error stop 'island state'
+        end do
+        motion%shift = 1.0e-3_dp/r_major
+        allocate (vectors(lay%n, 2))
+        call rm_pencil(field, problem, steady, motion, shifted, mass, massless, st)
+        if (st /= 0) error stop 'pencil'
+        call shift_invert_spectrum(shifted, mass, massless, motion%shift, values, vectors, &
+            residuals, st)
+        if (st /= 0) error stop 'spectrum'
+        k = minloc(real(values), 1); rate = real(values(k))
+        mode = real(vectors(:, k)/vectors(lay%iu + lay%n0 + at, k))
+        print '(a, 2es14.6)', 'growth rates', real(values)*r_major
+        motion%shift = 0
+        call rm_evolution_init(evolution, field, problem, motion, st, load)
+        if (st /= 0) error stop 'evolution'
+        size0 = 1.0e-4_dp*abs(steady(lay%iu + lay%n0 + at))
+        do j = 1, 2
+            steps = 4*2**(j - 1); dt = 1/(rate*steps)
+            x = steady + size0*mode
+            do k = 1, steps
+                call rm_step(evolution, x, dt, error, report, st)
+                if (st /= 0) error stop 'step'
+            end do
+            growth(j) = log((x(lay%iu + lay%n0 + at) - steady(lay%iu + lay%n0 + at))/size0)
+            print '(a, i3, a, f12.8, a, es9.2, i3)', 'steps', steps, ' growth', growth(j), &
+                ' error of the last step, Newton steps', error, report%newton_steps
+        end do
+        if (abs((4*growth(2) - growth(1))/3 - 1) > 2.0e-4_dp) error stop 'growth'
+        if (abs((growth(1) - 1)/(growth(2) - 1) - 4) > 0.5_dp) error stop 'order'
+        ! This sign leads to the island in the stable phase of the error field.
+        x = steady + 1.0e-2_dp*abs(steady(lay%iu + lay%n0 + at))*mode
+        dt = 0.1_dp/rate
+        call rm_evolve(evolution, x, 100/rate, dt, 1.0e-2_dp, report, steps, st)
+        if (st /= 0) error stop 'saturation'
+        mode = x
+        call rm_solve(field, problem, mode, report, st, tol=1.0e-10_dp, load=load)
+        if (st /= 0) error stop 'saturated state'
+        print '(a, 3es16.8, i4)', 'amplitude: unstable state, evolution, steady solver', &
+            steady(lay%iu + lay%n0 + at), x(lay%iu + lay%n0 + at), mode(lay%iu + lay%n0 + at), &
+            steps
+        ! The slowest mode of the saturated island has decayed to 3e-7 by then.
+        if (abs(x(lay%iu + lay%n0 + at)/mode(lay%iu + lay%n0 + at) - 1) > 1.0e-6_dp) &
+            error stop 'evolution and steady solver'
+        if (mode(lay%iu + lay%n0 + at) < 3*abs(steady(lay%iu + lay%n0 + at))) &
+            error stop 'the island did not grow'
+    end subroutine
+
+    subroutine check_fold()
+        ! The tearing-unstable current profile of check_tearing, more peaked, held by its
+        ! own loop voltage, in an error field u = eps r^2 cos(2 theta - phi) on the wall.
+        ! The island state that starts from the axisymmetric one is unstable. It meets the
+        ! state with the larger, saturated island at eps_c and vanishes there. Near eps_c
+        ! its amplitude A at the resonance and its growth rate g obey
+        !   (A_c - A)^2 ~ eps_c - eps,   g^2 ~ eps_c - eps.
+        ! The nonlinear solutions alone give eps_c from A, the eigenvalues alone from g.
+        real(dp), parameter :: level(5) = [1.0e-6_dp, 2.0e-6_dp, 4.4e-6_dp, 4.55e-6_dp, 4.62e-6_dp]
+        type(free_b_field_t) :: field
+        type(nc_problem_t) :: problem
+        type(nc_report_t) :: report
+        type(rm_layout_t) :: lay
+        type(rm_motion_t) :: motion
+        type(csc_t) :: shifted, mass
+        real(dp), allocatable :: axisymmetric(:), wall(:), x(:), load(:)
+        logical, allocatable :: massless(:), fixed(:)
+        complex(dp) :: values(2)
+        complex(dp), allocatable :: vectors(:, :)
+        real(dp) :: residuals(2), amplitude(5), rate(4:5), from_rate, from_shape
+        integer :: k, st, at
+        call peaked_current(8, 3, field, problem, axisymmetric, wall, load, at)
+        lay = rm_layout(field)
+        allocate (vectors(lay%n, 2))
+        fixed = rm_fixed(field)
         x = axisymmetric
         motion%shift = 1.5e-3_dp/r_major
         do k = 1, size(level)
@@ -582,14 +675,15 @@ contains
         call random_seed(put=seed(:size_seed()))
         call random_number(x); call random_number(v)
         x = 0.1_dp*(2*x - 1); v = 2*v - 1
-        call rm_jacobian(field, problem, x, jac, st)
+        ! with the motion of the pressure by the drift
+        call rm_jacobian(field, problem, x, jac, st, rm_motion_t())
         if (st /= 0) error stop 'jacobian'
         ! Central differences: the error falls from 3.5e-7 at h = 4e-5 to
         ! 1e-10 at h = 1e-6, the rounding floor eps |r|/(h |J v|).
         h = 1.0e-6_dp
-        call rm_residual(field, problem, x + h*v, rp, st)
+        call rm_residual(field, problem, x + h*v, rp, st, motion=rm_motion_t())
         if (st /= 0) error stop 'residual +'
-        call rm_residual(field, problem, x - h*v, rm, st)
+        call rm_residual(field, problem, x - h*v, rm, st, motion=rm_motion_t())
         if (st /= 0) error stop 'residual -'
         jv = csc_matvec(jac, v)
         fixed = rm_fixed(field)

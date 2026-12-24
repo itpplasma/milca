@@ -278,6 +278,43 @@ states and modes, for a complex $\gamma$ of a heated plasma:
 
 At the end of the branch above $\mathcal J_0$ is singular, and the derivative is infinite.
 
+## Evolution
+
+How does an unstable state move on, and where does it end? With the steady rows
+$\mathcal R$, the pressure motion $\mathcal V$ of (G4) and the load $\ell$
+(loop voltage), (G1) to (G3) read
+
+$$\mathcal M\,\partial_t x + \mathcal N(x) = 0,\qquad
+\mathcal N = \mathcal R + \mathcal V - \ell. \tag{E1}$$
+
+Ampère's law (R2) has no time derivative, so $\mathcal M$ is singular.
+`rm_step` takes a step $\Delta t$ in two implicit stages with
+$g = 1 - 1/\sqrt2$, an L-stable method of order 2:
+
+$$\mathcal M\,\frac{x_1 - x}{g\,\Delta t} + \mathcal N(x_1) = 0,\qquad
+k = \frac{x_1 - x}{g\,\Delta t}, \tag{E2}$$
+
+$$\mathcal M\,\frac{x_2 - x - (1-g)\,\Delta t\,k}{g\,\Delta t} + \mathcal N(x_2) = 0. \tag{E3}$$
+
+$x_2$ is the new state and meets (R2) itself. Each stage is one call of `nc_newton` with the
+Jacobian of the growth rates. The change of $u$ against the solution of order 1,
+$x_2 - x - \Delta t\,k$, sets the step in `rm_evolve`. As in (G5), the advection of $\Phi$
+by the drift, viscosity and changes of $\rho$ are left out. The advection matters once the
+flow crosses the island faster than the island grows.
+
+Test `reduced_mhd_evolution`: the unstable island above at $\varepsilon = 4\times10^{-6}$
+(P2, 6 rings), moved by $10^{-4}$ of its amplitude for the linear phase and by $10^{-2}$ for
+the nonlinear one.
+
+| Quantity | Evolution | Reference |
+|---|---|---|
+| growth in the time $1/\gamma$, 4 and 8 steps | 1.0025, 1.0007 | 1 from (G5) |
+| same, extrapolated to $\Delta t\to0$ | 1.00005 | 1 |
+| $10^6u$ at the resonance after $100/\gamma$, 27 steps, start $-0.569$ | 4.00894 | 4.00894 from the steady solver |
+
+Moved the other way, the island first grows in the unstable phase of the error field, and the
+phase mode then turns it.
+
 ## Verification
 
 - Leaves against the closed forms (D4) to (D8): $2\times10^{-15}$. Leaf
@@ -306,5 +343,6 @@ At the end of the branch above $\mathcal J_0$ is singular, and the derivative is
   $\eta_{0\to 1}\simeq-\lambda^\dagger R_\mathrm{NN2}(Lx_\mathrm{red})$
   ([DESIGN](../DESIGN.md)) needs a lift of $u$ into the NN2 $H(\mathrm{curl})$
   space and is not implemented. `rm_defect` sizes the dropped terms only.
+- The evolution has no advection of the vorticity, viscosity or changing wall data.
 - Mapped domains, conductivity shapes, loop voltage and fitted sources are
   rejected.

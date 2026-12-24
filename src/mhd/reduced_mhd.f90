@@ -30,7 +30,7 @@ module milca_reduced_mhd
         nc_source_data, nc_trig, newton_system_t, nc_newton, reduced_system, reserve
     use milca_island_closure, only: ISLAND_INVALID, ISLAND_NULL_FIELD, ISLAND_BAD_DATA
     use milca_reduced_mhd_leaves, only: reduced_rows, reduced_rows_jvp, &
-        reduced_field, reduced_defect, reduced_motion_jvp
+        reduced_field, reduced_defect, reduced_motion, reduced_motion_jvp
     implicit none
     private
     public :: rm_layout_t, rm_layout, rm_fixed, rm_validate, rm_residual
@@ -151,18 +151,20 @@ contains
         message = 'Reduced-MHD candidate; Dirichlet data supplied in the seed'
     end subroutine
 
-    subroutine rm_residual(field, problem, x, r, status, load)
-        ! Weak residual with zero fixed rows, minus the optional weak load.
+    subroutine rm_residual(field, problem, x, r, status, load, motion)
+        ! Weak residual with zero fixed rows, minus the optional weak load. motion adds
+        ! the motion of the pressure by the drift, without the time derivatives.
         type(free_b_field_t), intent(in) :: field
         type(nc_problem_t), intent(in) :: problem
         real(dp), intent(in) :: x(:)
         real(dp), allocatable, intent(out) :: r(:)
         integer, intent(out) :: status
         real(dp), intent(in), optional :: load(:)
+        type(rm_motion_t), intent(in), optional :: motion
         character(160) :: message
         call rm_validate(field, problem, status, message)
         if (status /= 0) return
-        call assemble(field, problem, x, .false., status, r=r)
+        call assemble(field, problem, x, .false., status, r=r, motion=motion)
         if (status /= 0) return
         status = 1
         if (present(load)) then
@@ -174,17 +176,19 @@ contains
         status = 0
     end subroutine
 
-    subroutine rm_jacobian(field, problem, x, jac, status)
-        ! Exact Jacobian of the residual before the Dirichlet reduction.
+    subroutine rm_jacobian(field, problem, x, jac, status, motion)
+        ! Exact Jacobian of the residual before the Dirichlet reduction, plus the matrix
+        ! of the time derivatives times motion%shift.
         type(free_b_field_t), intent(in) :: field
         type(nc_problem_t), intent(in) :: problem
         real(dp), intent(in) :: x(:)
         type(csc_t), intent(out) :: jac
         integer, intent(out) :: status
+        type(rm_motion_t), intent(in), optional :: motion
         character(160) :: message
         call rm_validate(field, problem, status, message)
         if (status /= 0) return
-        call assemble(field, problem, x, .true., status, jac=jac)
+        call assemble(field, problem, x, .true., status, jac=jac, motion=motion)
     end subroutine
 
     subroutine rm_pencil(field, problem, x, motion, shifted, mass, massless, status)
@@ -294,7 +298,7 @@ contains
                     off(k + 1) = count(abs(jl(:, :, k)) > 0)
                 else
                     call element(field, problem, lay, nphi, x, t, rl(:, k), &
-                        ker(:, :, :, :, :, :, k), ierr, exact=exact)
+                        ker(:, :, :, :, :, :, k), ierr, exact=exact, motion=motion)
                 end if
                 call local_map(field, lay, t, gl(:, k))
                 failure = max(failure, ierr)
@@ -362,7 +366,7 @@ contains
             0, 5, 6, 7, 0, 8, 9, 10], [4, 4])
         integer :: q, j, k, kk, a, c, bk, bl, n0, nb, i
         logical :: jacobian
-        real(dp) :: moving(4, 4, 4, 4)
+        real(dp) :: moving(4, 4, 4, 4), moved(8)
         integer :: static
         static = 1
         if (present(motion)) static = merge(0, 1, motion%mass_only)
@@ -423,6 +427,13 @@ contains
                 rows(:, 2) = out(2:5)
                 rows(:, 3) = [-src, out(6:8)]
                 rows(:, 4) = [0.0_dp, out(9:11)]
+                if (present(motion)) then
+                    call reduced_motion(bv(1), bv(2), bv(3), g(1, 3), g(2, 3), g(3, 3), &
+                        g(1, 4), g(2, 4), g(3, 4), f(3), 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, &
+                        0.0_dp, motion%density, motion%gamma, moved(1), moved(2), moved(3), &
+                        moved(4), moved(5), moved(6), moved(7), moved(8))
+                    rows(:, 3) = rows(:, 3) + moved(2:5)
+                end if
                 tw(1, :) = tr; tw(2, :) = tr; tw(3, :) = dtr; tw(4, :) = tr
                 do k = 1, 4
                     do a = 1, 4

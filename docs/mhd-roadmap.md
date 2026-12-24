@@ -93,7 +93,7 @@ NN2 for all parameters. Gate: the three examples there, optimisation, tolerances
 
 | Step | Content | Gate |
 |---|---|---|
-| G1 | time steps of reduced MHD on the NN2 mesh, reusing its residual and Jacobian | linear phase equal to the growth rate, saturated state equal to NN2 |
+| G1 | [time steps of reduced MHD](reduced-mhd-nn2.md#evolution) on the NN2 mesh, reusing its residual and Jacobian. Done | linear phase equal to the growth rate to 5e-5, saturated island equal to the steady solver to 1e-6 |
 | G2 | program for `vrmhd_*`, then stellarators | tearing mode to saturation against JOREK and M3D-C1 |
 | G3 | preconditioner for large parallel heat conduction (RM-B4) | iterations independent of the anisotropy |
 
