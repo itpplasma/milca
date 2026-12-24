@@ -22,7 +22,7 @@ module milca_vacuum_family
 contains
     subroutine vacuum_matrix(equilibrium, nfp, m, n, nt, np, mu, aligned, matrix, &
             asymmetry, status, wall, flux, conductance, coupling, decay, surface, kept, circuits, &
-            loop, edge_field, applied, drive)
+            loop, edge_field, applied, drive, applied_field)
         ! matrix(h1, h2) = 2 delta W_V per field period for the edge values of
         ! D^rho, or of B^2 D^rho for the aligned unknowns, of the harmonics
         ! exp(i(m theta + n zeta)), the integral of flux_assemble. nt x np
@@ -54,10 +54,11 @@ contains
         ! coupling and decay then keep all currents.
         ! edge_field(3, nt*np, size(m)): B1 on the edge for each unknown, for a displacement
         ! without conductors that carry a resistive or a shorted current.
-        ! applied(3, nt*np*nfp): a field of external currents on the edge around the whole
-        ! torus. drive(size(m)): its force on the unknowns next to an ideal plasma at rest, so
-        ! that the energy is x^H matrix x + 2 Re x^H drive. The family has to break the
-        ! symmetry of the periods, since the field of the others can link the torus.
+        ! applied(3, nt*np*nfp, :): fields of external currents on the edge around the whole
+        ! torus. drive(size(m), :): their force on the unknowns next to an ideal plasma at rest,
+        ! so that the energy is x^H matrix x + 2 Re x^H drive. applied_field(3, nt*np, :): the
+        ! field on the edge next to a plasma at rest, its part in the family. The family has
+        ! to break the symmetry of the periods, since the field of the others can link the torus.
         class(flux_equilibrium_t), intent(in) :: equilibrium
         integer, intent(in) :: nfp, m(:), n(:), nt, np
         real(dp), intent(in) :: mu
@@ -75,15 +76,15 @@ contains
         type(coil_circuits_t), intent(in), optional :: circuits
         type(feedback_loop_t), intent(out), optional :: loop
         complex(dp), allocatable, intent(out), optional :: edge_field(:, :, :)
-        real(dp), intent(in), optional :: applied(:, :)
-        complex(dp), allocatable, intent(out), optional :: drive(:)
+        real(dp), intent(in), optional :: applied(:, :, :)
+        complex(dp), allocatable, intent(out), optional :: drive(:, :), applied_field(:, :, :)
         real(dp), parameter :: twopi = 2*acos(-1.0_dp)
         type(toroidal_nystrom_t) :: op, op_wall
         type(flux_point_t) :: e
         real(dp), allocatable :: x(:, :), w(:, :), wt(:, :), wz(:, :), bt(:, :), bz(:, :), &
             field(:, :)
         complex(dp), allocatable :: g(:, :), phi(:, :), phi_wall(:, :), g_wall(:, :), &
-            current(:, :)
+            current(:, :), external(:, :, :)
         complex(dp) :: wave
         real(dp) :: jac, b(3), gb(3, 3), q(3), t(12, 12), theta, zeta, orient, skew
         integer :: i, j, k, h, info, columns, fields
@@ -116,9 +117,11 @@ contains
         if (present(edge_field) .and. (resistive .or. open .or. columns > size(m))) return
         if (present(applied)) then
             if (.not. present(drive) .or. linked .or. resistive .or. open) return
-            if (columns > size(m) .or. any(shape(applied) /= [3, nt*np*nfp])) return
+            if (columns > size(m) .or. size(applied, 1) /= 3) return
+            if (size(applied, 2) /= nt*np*nfp) return
         end if
         fields = columns
+        if (present(applied)) fields = columns + size(applied, 3)
         if (resistive) then
             if (.not. (present(coupling) .and. present(decay))) return
             if (.not. (walled .or. present(circuits))) return
@@ -163,6 +166,13 @@ contains
                 end do
             end do
         end do
+        if (present(applied)) then
+            call project()
+            ! grad Phi_b cancels the normal component of the external field
+            do k = 1, nt*np
+                g(k, columns + 1:) = -matmul(op%normal(:, k), external(:, k, :))
+            end do
+        end if
         if (walled) then
             if (present(surface)) then
                 if (size(surface, 1) /= 3 .or. size(surface, 2) /= nt*np) return
@@ -216,61 +226,79 @@ contains
         matrix = (matrix + conjg(transpose(matrix)))/2
         status = 0
     contains
-        subroutine external_drive()
-            ! Field b of the family and the field grad Phi_b that cancels its normal
-            ! component press on the displaced edge. The second part follows from the
-            ! potentials of the unknowns, because the vacuum operator is Hermitian.
-            complex(dp) :: b(3), moved(nt*np, size(m)), pressure(nt*np, 1), normal(nt*np, 1)
+        subroutine project()
+            ! Part of the external fields in the family, in the first period
             real(dp) :: angle
             integer :: p
+            allocate (external(3, nt*np, size(applied, 3)), source=(0.0_dp, 0.0_dp))
+            do p = 0, nfp - 1
+                angle = twopi*p/nfp
+                associate (at => applied(:, p*nt*np + 1:(p + 1)*nt*np, :), &
+                        phase => exp(cmplx(0, -n(1)*angle, dp))/nfp)
+                    external(1, :, :) = external(1, :, :) &
+                        + phase*(cos(angle)*at(1, :, :) + sin(angle)*at(2, :, :))
+                    external(2, :, :) = external(2, :, :) &
+                        + phase*(cos(angle)*at(2, :, :) - sin(angle)*at(1, :, :))
+                    external(3, :, :) = external(3, :, :) + phase*at(3, :, :)
+                end associate
+            end do
+        end subroutine project
+
+        subroutine external_drive()
+            ! Field b of the family and the field grad Phi_b that cancels its normal
+            ! component press on the displaced edge.
+            complex(dp) :: moved(nt*np, size(m)), pressure(nt*np, fields - columns)
+            do h = 1, fields - columns
+                external(:, :, h) = external(:, :, h) &
+                    + potential_gradient(columns + h, -sum(op%normal*external(:, :, h), 1))
+            end do
             do j = 1, np
                 do i = 1, nt
                     k = i + (j - 1)*nt
-                    b = 0
-                    do p = 0, nfp - 1
-                        angle = twopi*p/nfp
-                        associate (at => applied(:, k + p*nt*np))
-                            b = b + exp(cmplx(0, -n(1)*angle, dp))/nfp*[ &
-                                cos(angle)*at(1) + sin(angle)*at(2), &
-                                cos(angle)*at(2) - sin(angle)*at(1), at(3)]
-                        end associate
-                    end do
-                    pressure(k, 1) = orient*(bt(i, j)*sum(op%xt(:, k)*b) &
-                        + bz(i, j)*sum(op%xz(:, k)*b))
-                    normal(k, 1) = op%jac(k)*sum(op%normal(:, k)*b)
+                    pressure(k, :) = orient*(bt(i, j)*matmul(op%xt(:, k), external(:, k, :)) &
+                        + bz(i, j)*matmul(op%xz(:, k), external(:, k, :)))
                     moved(k, :) = w(i, j)*exp(cmplx(0, twopi*(m*(i - 1)/real(nt, dp) &
                         + n*(j - 1)/real(nfp*np, dp)), dp))
                 end do
             end do
-            drive = op%ht*op%hz/mu*reshape(overlap(moved, pressure) &
-                + overlap(phi, normal), [size(m)])
+            drive = op%ht*op%hz/mu*overlap(moved, pressure)
+            if (present(applied_field)) call move_alloc(external, applied_field)
         end subroutine external_drive
 
-        subroutine vacuum_field()
-            ! grad Phi from its normal and tangential derivatives, and the linking fields
-            ! with the amplitudes G^-1 c. Phi is periodic up to the phase of the family.
-            complex(dp) :: ut(nt, np), uz(nt, np), u(nt, np), phase(np), a(2)
+        function potential_gradient(column, normal) result(field)
+            ! grad Phi of a column of phi from its normal and tangential derivatives. Phi is
+            ! periodic up to the phase of the family.
+            integer, intent(in) :: column
+            complex(dp), intent(in) :: normal(:)
+            complex(dp) :: field(3, nt*np), ut(nt, np), uz(nt, np), u(nt, np), phase(np), a(2)
             real(dp) :: metric(2, 2)
-            allocate (edge_field(3, nt*np, size(m)))
             phase = exp(cmplx(0, twopi*n(1)*[(j - 1, j=1, np)]/real(nfp*np, dp), dp))
+            u = reshape(phi(:, column), [nt, np])*conjg(spread(phase, 1, nt))
+            ut = matmul(op%dt, u)
+            uz = nfp*transpose(matmul(op%dzp, transpose(u))) + cmplx(0, n(1), dp)*u
+            do j = 1, np
+                do i = 1, nt
+                    k = i + (j - 1)*nt
+                    associate (xt => op%xt(:, k), xz => op%xz(:, k))
+                        metric(1, :) = [dot_product(xz, xz), -dot_product(xt, xz)]
+                        metric(2, :) = [metric(1, 2), dot_product(xt, xt)]
+                        a = matmul(metric, phase(j)*[ut(i, j), uz(i, j)])/op%jac(k)**2
+                        field(:, k) = xt*a(1) + xz*a(2) + op%normal(:, k)*normal(k)
+                    end associate
+                end do
+            end do
+        end function potential_gradient
+
+        subroutine vacuum_field()
+            ! grad Phi and the linking fields with the amplitudes G^-1 c
+            allocate (edge_field(3, nt*np, size(m)))
             do h = 1, size(m)
-                u = reshape(phi(:, h), [nt, np])*conjg(spread(phase, 1, nt))
-                ut = matmul(op%dt, u)
-                uz = nfp*transpose(matmul(op%dzp, transpose(u))) + cmplx(0, n(1), dp)*u
-                do j = 1, np
-                    do i = 1, nt
-                        k = i + (j - 1)*nt
-                        associate (xt => op%xt(:, k), xz => op%xz(:, k))
-                            metric(1, :) = [dot_product(xz, xz), -dot_product(xt, xz)]
-                            metric(2, :) = [metric(1, 2), dot_product(xt, xt)]
-                            a = matmul(metric, phase(j)*[ut(i, j), uz(i, j)])/op%jac(k)**2
-                            ! g holds dPhi/dn times the area element here
-                            edge_field(:, k, h) = xt*a(1) + xz*a(2) &
-                                + op%normal(:, k)*g(k, h)/op%jac(k)
-                        end associate
-                        if (linked) edge_field(:, k, h) = edge_field(:, k, h) &
-                            + matmul(h_in(:, k, :, 1), matmul(inverse, linking(:, h)))
-                    end do
+                ! g holds dPhi/dn times the area element here
+                edge_field(:, :, h) = potential_gradient(h, g(:, h)/op%jac)
+                if (.not. linked) cycle
+                do k = 1, nt*np
+                    edge_field(:, k, h) = edge_field(:, k, h) &
+                        + matmul(h_in(:, k, :, 1), matmul(inverse, linking(:, h)))
                 end do
             end do
         end subroutine vacuum_field
