@@ -15,6 +15,7 @@ module milca_local_ballooning
     implicit none
     private
     public :: ballooning_t, local_ballooning, surface_ballooning, resistive_ballooning
+    public :: field_line_ballooning
 
     !> Largest gamma^2 (units: length of the chart, sqrt(mu rho) and B of the
     !> equilibrium), its discretization error estimate and field line. balance
@@ -25,6 +26,15 @@ module milca_local_ballooning
         real(dp) :: balance = -huge(1.0_dp)
         real(dp) :: alpha = 0, zeta0 = 0
     end type ballooning_t
+
+    abstract interface
+        subroutine line_field_t(x, b, db)
+            ! B and db(i, j) = dB_i/dx_j at the Cartesian point x
+            import :: dp
+            real(dp), intent(in) :: x(3)
+            real(dp), intent(out) :: b(3), db(3, 3)
+        end subroutine line_field_t
+    end interface
 contains
     subroutine local_ballooning(equilibrium, rho, alpha, zeta0, half, n, mu, r, status)
         ! Field line |zeta - zeta0| <= half with 2 n elements. Second-order
@@ -35,8 +45,8 @@ contains
         type(ballooning_t), intent(out) :: r
         integer, intent(out) :: status
         real(dp), allocatable :: bend(:), drive(:, :), mass(:)
-        real(dp) :: h, fine(2), coarse(2), value(2)
-        integer :: i, k, bad, ok
+        real(dp) :: h
+        integer :: i, bad, ok
         status = 1
         if (rho <= 0 .or. rho >= 1 .or. half <= 0 .or. n < 8 .or. mod(n, 2) /= 0) return
         ! Points at quarter widths of the coarse elements: nodes and midpoints
@@ -52,6 +62,90 @@ contains
         end do
         !$omp end parallel do
         if (bad /= 0) return
+        r = extrapolated(bend, drive, mass, h, n)
+        r%alpha = alpha; r%zeta0 = zeta0
+        status = 0
+    end subroutine local_ballooning
+
+    subroutine field_line_ballooning(field, start, gradp, wave, half, n, r, status)
+        ! The same limit on a line of any field, so also inside an island and
+        ! next to its separatrix. gradp = mu grad p and wave = k at the start
+        ! point, both normal to B. half is the length int dl/B to each side.
+        ! gamma2 is in units of 1/(mu rho). B.grad f = 0 and div B = 0 carry a
+        ! gradient along the line by dk/dt = -(grad B).k with dx/dt = B, and
+        ! p'(psi) = B.(grad p x k)/B^2 stays constant.
+        procedure(line_field_t) :: field
+        real(dp), intent(in) :: start(3), gradp(3), wave(3), half
+        integer, intent(in) :: n
+        type(ballooning_t), intent(out) :: r
+        integer, intent(out) :: status
+        integer, parameter :: substeps = 4
+        real(dp) :: bend(0:4*n), drive(0:4*n, 2), mass(0:4*n), y(3, 3), b(3), db(3, 3), h, dt, pp
+        integer :: i, j, side
+        status = 1
+        if (half <= 0 .or. n < 8 .or. mod(n, 2) /= 0) return
+        call field(start, b, db)
+        if (abs(dot_product(b, wave)) > 1e-8_dp*norm2(b)*norm2(wave)) return
+        if (abs(dot_product(b, gradp)) > 1e-8_dp*norm2(b)*norm2(gradp)) return
+        pp = dot_product(b, cross(gradp, wave))/dot_product(b, b)
+        h = half/n
+        do side = -1, 1, 2
+            y = reshape([start, wave, gradp], [3, 3])
+            dt = side*h/(2*substeps)
+            call weights(2*n)
+            do i = 1, 2*n
+                do j = 1, substeps
+                    call advance()
+                end do
+                call weights(2*n + side*i)
+            end do
+        end do
+        if (.not. all(abs(drive) < huge(1.0_dp)) .or. .not. all(mass > 0)) return
+        r = extrapolated(bend, drive, mass, h, n)
+        status = 0
+    contains
+        subroutine weights(at)
+            integer, intent(in) :: at
+            real(dp) :: bb, curvature(3)
+            call field(y(:, 1), b, db)
+            bb = dot_product(b, b)
+            mass(at) = dot_product(y(:, 2), y(:, 2))/bb
+            bend(at) = mass(at)
+            curvature = matmul(db, b)/bb
+            drive(at, 1) = -2*pp*dot_product(curvature, cross(b, y(:, 2)))/bb
+            curvature = (y(:, 3) + matmul(b, db))/bb
+            drive(at, 2) = -2*pp*dot_product(curvature, cross(b, y(:, 2)))/bb
+        end subroutine weights
+
+        subroutine advance()
+            real(dp) :: k1(3, 3), k2(3, 3), k3(3, 3), k4(3, 3)
+            k1 = slope(y)
+            k2 = slope(y + dt/2*k1)
+            k3 = slope(y + dt/2*k2)
+            k4 = slope(y + dt*k3)
+            y = y + dt/6*(k1 + 2*k2 + 2*k3 + k4)
+        end subroutine advance
+
+        function slope(z) result(dz)
+            real(dp), intent(in) :: z(3, 3)
+            real(dp) :: dz(3, 3)
+            call field(z(:, 1), dz(:, 1), db)
+            dz(:, 2:3) = -matmul(transpose(db), z(:, 2:3))
+        end function slope
+    end subroutine field_line_ballooning
+
+    pure function cross(a, b) result(c)
+        real(dp), intent(in) :: a(3), b(3)
+        real(dp) :: c(3)
+        c = [a(2)*b(3) - a(3)*b(2), a(3)*b(1) - a(1)*b(3), a(1)*b(2) - a(2)*b(1)]
+    end function cross
+
+    function extrapolated(bend, drive, mass, h, n) result(r)
+        integer, intent(in) :: n
+        real(dp), intent(in) :: bend(0:4*n), drive(0:4*n, 2), mass(0:4*n), h
+        type(ballooning_t) :: r
+        real(dp) :: fine(2), coarse(2), value(2)
+        integer :: k
         do k = 1, 2
             call largest_eigenvalue(bend(1::2), drive(2:4*n - 2:2, k), &
                 mass(2:4*n - 2:2), h, fine(k))
@@ -59,9 +153,10 @@ contains
                 mass(4:4*n - 4:4), 2*h, coarse(k))
         end do
         value = (4*fine - coarse)/3
-        r = ballooning_t(value(1), abs(fine(1) - coarse(1))/3, value(2), alpha, zeta0)
-        status = 0
-    end subroutine local_ballooning
+        r%gamma2 = value(1)
+        r%error = abs(fine(1) - coarse(1))/3
+        r%balance = value(2)
+    end function extrapolated
 
     subroutine surface_ballooning(equilibrium, rho, nfp, nalpha, nzeta0, half, n, mu, &
             r, status)
