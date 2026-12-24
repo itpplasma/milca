@@ -270,6 +270,8 @@ Harmonics $m\le M$, $|n|\le N$, interface modes up to $K$, degree 5:
 | 16, 12, 12 | 10 | 7e-11 | 3.9e-10 | 1.2e-9, 1.9e-9 | |
 
 - The multipliers $\mu_i$ stay below 6e-12 1/m, since the current is zero.
+- SPECTRE agrees within its own change with resolution. Largest distance of the interfaces 1, 2 from those of
+  MILCA (16, 12, 12): 1.9e-4 mm, 3.0e-4 mm with 6 modes and 8e-5 mm, 2e-5 mm with 8 modes, its force error 3e-13.
 - The input's own interfaces fail as a start. The solver restarts from traced flux surfaces and needs one step.
 
 ## Derivatives and status
