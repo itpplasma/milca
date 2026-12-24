@@ -8,7 +8,8 @@ program mhd_stability
     use milca_stability_convergence, only: device_growth
     use milca_ideal_flux_vmec, only: vmec_flux_t
     implicit none
-    real(dp), parameter :: mu0 = 4e-7_dp*acos(-1.0_dp)
+    real(dp), parameter :: mu0 = 4e-7_dp*acos(-1.0_dp), atomic_mass = 1.66053906892e-27_dp, &
+        charge = 1.602176634e-19_dp
     character(1024) :: input
     type(vmec_flux_t) :: eq
     if (command_argument_count() /= 1) call fail('usage: mhd_stability INPUT')
@@ -23,11 +24,17 @@ program mhd_stability
     ! Settings of the driver in units of mu0 v_A r0, v_A r0 and v_A/r0.
     eta = resistivity/(mu0*unit_rate*r0**2)
     viscosity = viscosity/(unit_rate*r0**2)
+    parallel_viscosity = parallel_viscosity/(unit_rate*r0**2)
+    rotation = rotation/unit_rate; frequency = frequency/unit_rate
+    ! Ion inertial length v_A/Omega_i
+    ion_drift = ion_pressure*ion_mass*atomic_mass*unit_rate*r0/(charge*eq%b0)
     growth = growth/unit_rate
     wall_conductance = wall_conductance*mu0*unit_rate*r0
     select case (trim(problem))
     case ('ideal')
         eta = 0; viscosity = 0
+        if (parallel_viscosity > 0 .or. any(rotation /= 0) .or. ion_drift /= 0) &
+            call fail("rotation, ion_pressure and parallel_viscosity need problem = 'resistive'")
         call device_growth(trim(equilibrium_file))
     case ('resistive')
         if (.not. eta > 0) call fail('resistivity [Ohm m] is missing')

@@ -164,6 +164,20 @@ growth rate 1.1220E+03 1/s, dominant (m, n)  -2   1
 - `viscosity` in m²/s adds a kinematic viscosity. `conductivity = 1, -0.9` gives the
   conductivity over its axis value as polynomial in the normalised toroidal flux.
 
+Flow, ion drift and parallel viscosity enter resistive modes:
+
+```fortran
+rotation = 200, -200              ! rad/s, angular velocity along the toroidal angle, polynomial
+frequency = 100                   ! 1/s, imaginary part of the start value
+ion_pressure = 0.5, ion_mass = 2  ! share of the ions in the pressure, mass over charge in u
+parallel_viscosity = 10           ! m^2/s
+```
+
+- A mode in a rotating plasma has the frequency \(-n\Omega\), \(\Omega\) the angular velocity where it sits.
+  Set `frequency` close to it, otherwise the search does not converge.
+- The rotation is that of a tokamak or a quasi-axisymmetric field. It must be slower than the
+  sound speed, because the centrifugal force is left out.
+
 With a free edge, the same mode grows at 1.82e3 1/s without a wall, at 1.77e3 1/s inside a wall of
 1e3 S at 1.3 times the edge and at 1.68e3 1/s inside an ideal wall there.
 
@@ -328,7 +342,9 @@ different resolution, for VMEC 99, 199 and 399 surfaces.
 | `nvt`, `nvz` | 48, 24 | points on the free edge and cells of a wall with openings |
 | `delta` | 1e-4 | ideal: \((\gamma_g R_0/v_A)^2\) below which a mode counts as stable |
 | `target`, `nmodes` | 0, 1 | ideal: the `nmodes` modes with \(\Lambda\) nearest to `target` < 0 instead of the fastest |
-| `resistivity`, `viscosity` | 0 | Ωm, m²/s |
+| `resistivity`, `viscosity`, `parallel_viscosity` | 0 | Ωm, m²/s, m²/s |
+| `rotation`, `frequency` | 0 | resistive: angular velocity along the toroidal angle in rad/s, polynomial coefficients, and frequency to search next to in 1/s |
+| `ion_pressure`, `ion_mass` | 0, 2.0141 | resistive: share of the ions in the pressure for their drift, 0 for none, and mass over charge in u |
 | `conductivity` | 1 | conductivity over its axis value, polynomial coefficients |
 | `growth`, `nmodes` | | resistive: rate in 1/s to search next to, number of modes |
 | `surfaces` | | ballooning: normalised toroidal flux of each surface |

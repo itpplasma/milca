@@ -24,6 +24,8 @@ module milca_flux_chart
         real(dp) :: p = 0, pp = 0, density = 0
         !> Electric conductivity relative to 1/eta, eta the resistivity of the problem.
         real(dp) :: conductivity = 1
+        !> Angular velocity of a flow along zeta and its first two derivatives in rho.
+        real(dp) :: rotation(0:2) = 0
     end type flux_point_t
 
     !> An equilibrium on nested surfaces, evaluated pointwise.

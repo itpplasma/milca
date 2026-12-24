@@ -14,6 +14,7 @@ brackets are the [sources](stability.md#sources), (S3.n) are equations of the so
 | [precise QA, free edge](#free-edge-of-the-precise-quasi-axisymmetric-stellarator) | TERPSICHORE | no wall 2.2 % with \|n\| <= 9, gap closes with the table. Ideal wall at 1.1: 0.4 % |
 | [W7-A](#w7-a-tearing-and-ballooning-modes) | CASTOR3D, NIMSTELL, JOREK | tearing 0.5 %, with viscosity 0.4 % of JOREK, ballooning 1 % of NIMSTELL |
 | [rotating ellipse, tearing](#tearing-mode-of-a-rotating-ellipse) | CASTOR3D | within 2.4 % with an ideal wall, 3.8 % without a wall |
+| [rotating torus](#tearing-mode-of-a-rotating-torus) | M3D-C1 | change of the tearing rate by rotation within 4 % |
 | [quasi-helical](#quasi-helical-interchange-4-4) | CASTOR3D | within 6 % |
 | [Hessian of the map energy](#hessian-of-the-map-energy) | own second route | torus 1.3e-6, precise QA energies converge to each other |
 | [external kink, resistive wall](#external-kink-with-a-resistive-wall) | analytic dispersion relation, M3D-C1 | within 0.6 % of the relation for wall times of 1 to 1e4 Alfven times, cylinder within 2.6 % of M3D-C1 at 10 and 1e2, tokamak within 3 % up to 10 and 6 % at 1e2 (open) |
@@ -710,6 +711,49 @@ step dt is in the inverse unit:
 
 - A uniform pressure stabilizes the mode through compression. MILCA gives 3.60e-4 at p = 0, 1.99e-4 at 3e-6 and
   0.72e-4 at 1e-5.
+
+**M3D-C1 on the ellipse.** Three-dimensional version, eta = 5e-5 Ohm m, nu = 0.154 m^2/s, growth rates in the same unit:
+
+| dt = 20 | 10 | 5 | dt -> 0 | MILCA | JOREK, own run |
+|---|---|---|---|---|---|
+| 1.48e-4 | 2.37e-4 | 2.88e-4 | 3.46e-4 +- 2 % | 3.71e-4 | 3.98e-4 |
+
+The two codes with full MHD differ by 7 % on the ellipse and by 5 % on the circular torus. JOREK lies above both on the ellipse only.
+
+## Tearing mode of a rotating torus
+
+**Case.** The circular torus of the [last section](#tearing-mode-of-a-rotating-ellipse) at p = 1e-7 B^2/mu_0, rotating rigidly around
+its axis of symmetry with Omega. MILCA drops the centrifugal force. In M3D-C1 the density stays uniform in time, so that the
+centrifugal force cannot drive the mode. Growth rate relative to Omega = 0:
+
+| Omega (rad/s) | MILCA (1/s) | relative | M3D-C1, dt = 5 | relative | difference |
+|---|---|---|---|---|---|
+| 0 | 557.4 | 1 | 3.11e-4 | 1 | |
+| 50 | 554.0 | 0.994 | | | |
+| 100 | 543.5 | 0.975 | | | |
+| 200 | 498.6 | 0.894 | 2.74e-4 | 0.881 | -1.5 % |
+| 300 | 407.2 | 0.730 | 2.18e-4 | 0.701 | -4 % |
+
+- Both codes slow the mode by the Coriolis force in proportion to Omega^2 at small Omega.
+- At 200 rad/s and dt = 2.5 M3D-C1 gives 2.90e-4.
+- MILCA alone: a parallel viscosity of 1, 100 and 1e4 m^2/s gives 557.4, 557.4 and 550.2 1/s. Above 500 rad/s it finds no converged mode.
+
+**Precise QA.** The [resistive case](#quasi-axisymmetric-resistive-modes) with eta = 3.545e-4 Ohm m, nu = 846 m^2/s, density 1e-7 kg/m^3, MILCA
+alone:
+
+| Added term | gamma (1e4 1/s) | frequency (1e4 rad/s) |
+|---|---|---|
+| none | 9.220 | 0 |
+| rotation, 2e4 rad/s | 6.341 | 10.60 |
+| rotation, 5e4 rad/s | 3.639 | 28.29 |
+| ion drift, ions with 10 % of the pressure | 9.218 | -0.175 |
+| 30 % | 9.195 | -0.524 |
+| 50 % | 9.150 | -0.869 |
+| parallel viscosity, 8.46e3 m^2/s | 9.222 | |
+| 8.46e4 m^2/s | 9.237 | |
+| 8.46e5 m^2/s | 9.360 | |
+
+With half the pressure in the ions the drift lowers the rate by 0.8 %. A rotation of 2e4 rad/s lowers it by 31 %.
 
 ## Quasi-helical interchange (4, 4)
 
