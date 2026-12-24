@@ -4021,7 +4021,8 @@ target_sources(milca_mhd PRIVATE src/mhd/nonnested_profile.f90
     src/mhd/island_provider.f90 src/mhd/frozen_current.f90)
 # Reduced MHD as the declared reduction of NN2: docs/reduced-mhd-nn2.md.
 target_sources(milca_mhd PRIVATE src/generated/milca_reduced_mhd_leaves.f90
-    src/mhd/reduced_mhd.f90 src/mhd/reduced_mhd_gradient.f90)
+    src/mhd/reduced_mhd.f90 src/mhd/reduced_mhd_gradient.f90
+    src/mhd/reduced_mhd_evolution.f90)
 add_executable(test_reduced_mhd test/test_reduced_mhd.f90)
 target_link_libraries(test_reduced_mhd PRIVATE island_heat_case)
 add_test(NAME reduced_mhd_leaf COMMAND test_reduced_mhd leaf)
@@ -4037,8 +4038,9 @@ add_test(NAME reduced_mhd_pressure_advection COMMAND test_reduced_mhd advection)
 add_test(NAME reduced_mhd_tearing_growth COMMAND test_reduced_mhd tearing)
 add_test(NAME reduced_mhd_island_state_fold COMMAND test_reduced_mhd fold)
 add_test(NAME reduced_mhd_growth_gradient COMMAND test_reduced_mhd gradient)
+add_test(NAME reduced_mhd_evolution COMMAND test_reduced_mhd evolution)
 set_tests_properties(reduced_mhd_pressure_advection reduced_mhd_tearing_growth
-    reduced_mhd_growth_gradient PROPERTIES TIMEOUT 300)
+    reduced_mhd_growth_gradient reduced_mhd_evolution PROPERTIES TIMEOUT 300)
 set_tests_properties(reduced_mhd_manufactured_p2 reduced_mhd_manufactured_p3
     reduced_mhd_low_beta_limit
     PROPERTIES TIMEOUT 600 PROCESSORS 8 ENVIRONMENT "OMP_NUM_THREADS=8")
