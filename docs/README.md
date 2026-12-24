@@ -79,6 +79,7 @@ status. User documentation: <https://itpplasma.github.io/milca/>.
 Overview with programs, comparisons and open problems:
 [magnetohydrodynamics](https://itpplasma.github.io/milca/page/user/mhd/index.html).
 
+- [State and roadmap](mhd-roadmap.md)
 - [Stability, response and bifurcation](stability.md)
 - [Ideal displacement energy](ideal-xi.md),
   [S0 physical-mass spectrum](s0-spectrum.md),

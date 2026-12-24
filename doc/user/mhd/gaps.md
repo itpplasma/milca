@@ -3,7 +3,8 @@ title: MHD gaps and bugs
 ---
 
 State of December 2026. *Bug* means wrong behaviour of existing code, *open*
-an unexplained result, *missing* a part that is not built.
+an unexplained result, *missing* a part that is not built. The order of work is in the
+[roadmap](https://github.com/itpplasma/milca/blob/main/docs/mhd-roadmap.md).
 
 ## Equilibrium
 
@@ -13,8 +14,6 @@ an unexplained result, *missing* a part that is not built.
 | nested 3D, free boundary | limit | with the default `free_angle = 'frozen'` and few poloidal modes the solution depends on the start. The slice angle does not have this limit |
 | vacuum with islands | bug | island tests fail on macOS arm64 ([#466](https://github.com/itpplasma/milca/issues/466)) |
 | Grad-Shafranov, response | bug | tests with tolerances at rounding level fail on macOS arm64 ([#544](https://github.com/itpplasma/milca/issues/544)) |
-| multi-region relaxed MHD | open | interfaces must change by less than 1e-6 when the Fourier resolution doubles, which fails for W7-X and is not shown for another case ([#571](https://github.com/itpplasma/milca/issues/571)) |
-| multi-region relaxed MHD | open | no convergence on SPECTRE's QA test input ([#843](https://github.com/itpplasma/milca/issues/843)) |
 | multi-region relaxed MHD | open | the [W7-X vacuum field](https://github.com/itpplasma/milca/tree/main/benchmarks/mrxmhd) differs from Biot-Savart by up to 1.2e-2, the gate is 1e-4 |
 | multi-region relaxed MHD | open | the LHD input is not published, because its field parameters derive from experiment data |
 | multi-region relaxed MHD | missing | free boundary without SPECTRE's vacuum data ([draft #553](https://github.com/itpplasma/milca/pull/553)) |
@@ -25,15 +24,15 @@ an unexplained result, *missing* a part that is not built.
 |---|---|---|
 | 3D | open | without the setting `aligned` a truncated Fourier set hides pressure-driven modes |
 | 3D, precise QA | open | lowest eigenvalue at 1 % beta grows with the range of n, from 2 % beta not converged on a fixed range |
-| 3D | missing | free edge for n = 0 plus multiples of the field periods, wall of a given shape, walls with ports |
+| 3D | missing | n = 0 plus multiples of the field periods with a free edge and a resistive plasma or wall, feedback coils |
 | 2D | open | marginal \(\beta_p\) of the internal kink at \(q_0=0.99\) lies 0.015 to 0.021 below the curve of Kerner et al. (1998) |
-| 2D | missing | vacuum and wall, comparison with DCON |
 | 1D | open | growth-rate maxima of two external-kink scans: 0.01060 against 0.0102 ± 0.0002 and 0.001503 against 0.00147 |
 | 1D averaged stellarator | open | beta threshold and width for a locally flattened pressure in Carreras et al. (2001) not reproduced |
-| 3D, resistive | missing | rotation, change of the resistivity by the mode |
+| 3D, resistive | missing | change of the resistivity by the mode |
 | 1D, 2D | missing | program and input file |
 | 1D, 2D | missing | resistive wall |
-| all | missing | islands in stability, certified bounds, derivatives of eigenvalues |
+| islands | missing | growth rates in full MHD. Reduced MHD, relaxed regions and ballooning are available |
+| all | missing | certified bounds, derivatives with a free edge, of marginal points and of resistive modes |
 
 ## Alfvén waves and fast ions
 
