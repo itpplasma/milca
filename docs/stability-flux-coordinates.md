@@ -755,6 +755,19 @@ openings, \(W=W_0+P^HL_p^{-1}P\). The eigenvectors of \(R_w\) against \(L_p\) wi
 Coils that map to each other from period to period carry \(I\,e^{2\pi in_0q/N_p}\) in period q. The self-inductance of a round wire of
 radius \(a_c\) is that of filaments at the distance \(a_ce^{-1/4}\), the geometric mean distance of a uniform current.
 
+**Feedback.** Sensor k is a loop without current with the flux \(\Psi_k\), and the voltage \(V_k=-G\Psi_k\) drives coil k, G the
+complex gain. (S3.48) with the field \(\mathbf T_k\) of a unit current in the loop gives \(\Psi=S\kappa+P_sx\). In the
+amplitudes \(\kappa=Vu_0\) of (S3.39), \(V^HR_wV=1\), and with \(u=D^{-1}(u_0+C^Hx)\), \(D={\rm diag}(d)\),
+
+\[
+\left[\gamma+D-C^HEC+GF\left(SV(D-C^HEC)+P_sEC\right)\right]u=0,\qquad E=(K+\gamma^2M)^{-1}, \tag{S3.49}
+\]
+
+F the amplitudes that unit voltages drive, the rows of the driven coils in \(V^H\). G = 0 is (S3.40). The matrix has no
+symmetry. \(\gamma\) is its rightmost eigenvalue, found by secant steps in \(E(\gamma)\). The eigenvectors lie in the span of
+\((\sigma+D)^{-1}[C^H,F]\). `feedback_growth` takes three \(\sigma\) per decade across the decay rates and reports the residual of
+the full matrix. The plasma must be stable with ideal conductors.
+
 | CTest | Reference |
 |---|---|
 | `ideal_flux_free` | external kink of the screw pinch with uniform current, exact Bessel vacuum energy: Lambda = -0.20748624 as in the cylinder solver, to 1e-9 for both sets of unknowns |
@@ -768,6 +781,8 @@ radius \(a_c\) is that of filaments at the distance \(a_ce^{-1/4}\), the geometr
 | `resistive_wall_panels` | families n = 3 and 0: triangles against the closed wall, second order in the grid, extrapolated difference 3.6e-5 and 3.1e-4. The energy with openings lies between closed wall and no wall. Matrix Hermitian to the last bit |
 | `resistive_wall_coils` | decay time of a shorted ring against mu a (ln(8a/a_c) - 7/4)/(2 pi a R'), a the radius of the ring and R' the resistance per length: 2.4e-4. Four rings around a torus against narrow strips of the wall with the same geometric mean distance: 5.6e-2, 2.7e-2 at half the width. A strip beside a ring against two strips: 1.4e-2 |
 | `resistive_wall_linked` | family n_0 = 0. Energy at gamma = 0 against no wall, twisted harmonics included: 2.3e-5 and 1.6e-7 on two grids. Decay rate of the net poloidal current between circles at R0/a = 3 against its closed form: 1e-14. Five decay rates of toroidal currents around an ideal conductor against coaxial filaments: 7e-6. Energy of a displacement against that of its vector potential: 4e-14. Decay rate of a shorted ring next to the edge against filaments: 2.7e-5 |
+| `resistive_wall_feedback` | external kink between saddle coils, each with a sensor on its own wire. \((\gamma+G)\Psi=-R_w\kappa\) then shifts every rate by -G, for complex G and through the phase from period to period: 3e-4 of G |
+| `vertical_stability_feedback` | [closed loop of the vertical instability](stability-benchmarks.md#feedback-coils) against filaments beside the straight ellipse |
 | `vertical_stability` | [growth rate of the vertical instability](stability-benchmarks.md#vertical-instability) against the straight ellipse |
 | `thin_wall` | decay times of a sphere against the closed form with order 1.95, a torus, number of net currents for rims, handles and parts |
 

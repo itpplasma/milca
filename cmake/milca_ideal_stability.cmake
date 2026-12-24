@@ -82,7 +82,7 @@ foreach(case waves diffusion viscous motion rotation drift ideal tearing chart f
 endforeach()
 add_executable(test_resistive_wall test/test_resistive_wall.f90)
 target_link_libraries(test_resistive_wall PRIVATE milca_ideal_flux_charts)
-foreach(case shell kink distant plasma panels coils linked)
+foreach(case shell kink distant plasma panels coils linked feedback)
     add_test(NAME resistive_wall_${case} COMMAND test_resistive_wall ${case})
     set_tests_properties(resistive_wall_${case} PROPERTIES TIMEOUT 120
         LABELS "mhd;stability;fast"
@@ -118,7 +118,8 @@ set_tests_properties(ideal_flux_vmec_gradient PROPERTIES TIMEOUT 300)
 add_executable(test_vertical_stability test/test_vertical_stability.f90)
 target_link_libraries(test_vertical_stability PRIVATE milca_ideal_vmec)
 add_test(NAME vertical_stability COMMAND test_vertical_stability)
-set_tests_properties(vertical_stability PROPERTIES TIMEOUT 300 PROCESSORS 4
+add_test(NAME vertical_stability_feedback COMMAND test_vertical_stability feedback)
+set_tests_properties(vertical_stability vertical_stability_feedback PROPERTIES TIMEOUT 300 PROCESSORS 4
     LABELS "mhd;stability;fast" ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
 add_executable(test_spline_fourier_sensitivity test/test_spline_fourier_sensitivity.f90)
 target_link_libraries(test_spline_fourier_sensitivity PRIVATE milca_ideal_vmec milca_io)

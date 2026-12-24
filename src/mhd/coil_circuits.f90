@@ -6,22 +6,34 @@ module milca_coil_circuits
     use milca_coils_3d, only: coil_set_t, segment_b, coil_mu0
     implicit none
     private
-    public :: coil_circuits_t, coil_family
+    public :: coil_circuits_t, feedback_loop_t, coil_family
 
     type :: coil_circuits_t
         !> All coils of the torus
         type(coil_set_t) :: coils
         !> Radius of the conductor and resistance per length. 0: ideal conductor.
         real(dp) :: radius = 0, resistance = 0
+        !> Flux loops. The loops that repeat from period to period form one sensor, as the
+        !> coils form one circuit, and sensor k drives circuit k, both in the order of
+        !> their first loop.
+        type(coil_set_t), allocatable :: sensors
     end type coil_circuits_t
+
+    !> Fluxes of the sensors and voltages of the coils in the amplitudes u of the wall
+    !> currents (docs/stability-flux-coordinates.md, feedback): flux pickup u + edge x,
+    !> amplitudes driven by the voltages drive V
+    type :: feedback_loop_t
+        complex(dp), allocatable :: pickup(:, :), edge(:, :), drive(:, :)
+    end type feedback_loop_t
 contains
     subroutine coil_family(circuits, nfp, n0, mu, targets, inductance, dissipation, field, &
-            stations, along, coil, status, vector)
+            stations, along, coil, status, vector, part)
         ! Coils that repeat in each of nfp periods with currents in the family
         ! I(turned by 2 pi/nfp) = I exp(2 pi i n0/nfp). inductance and dissipation are per
         ! period, field(:, j, p) and vector(:, j, p) are the field and the vector potential of
         ! unit current j at targets(:, p). A coil that a turn maps to itself carries no current. The flux of another field
         ! curl A through current j is the sum of A(stations).along over coil == j.
+        ! part(j): share of the coils of current j that one period holds, 1 if nfp of them.
         ! status 1: a coil has no counterpart in the next period or bad input.
         type(coil_circuits_t), intent(in) :: circuits
         integer, intent(in) :: nfp, n0
@@ -32,6 +44,7 @@ contains
         integer, allocatable, intent(out) :: coil(:)
         integer, intent(out) :: status
         complex(dp), allocatable, intent(out), optional :: vector(:, :, :)
+        real(dp), allocatable, intent(out), optional :: part(:)
         real(dp), parameter :: twopi = 2*acos(-1.0_dp), &
             s(3) = 0.5_dp + sqrt(0.15_dp)*[-1, 0, 1], w(3) = [5, 8, 5]/18.0_dp
         integer, allocatable :: next(:), current(:), owner(:)
@@ -73,6 +86,7 @@ contains
             end do
         end do
         if (unknowns == 0) return
+        if (present(part)) part = share(:unknowns)
         q = 0
         do j = 1, unknowns
             q = q + 3*(circuits%coils%first(owner(j) + 1) - circuits%coils%first(owner(j)))

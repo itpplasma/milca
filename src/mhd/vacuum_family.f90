@@ -13,7 +13,7 @@ module milca_vacuum_family
     use milca_flux_chart, only: flux_point_t, flux_equilibrium_t
     use milca_ideal_flux_leaves, only: flux_jets_array
     use milca_thin_wall, only: thin_wall_family
-    use milca_coil_circuits, only: coil_circuits_t, coil_family
+    use milca_coil_circuits, only: coil_circuits_t, feedback_loop_t, coil_family
     use fortnum_blas, only: fortnum_zgemm
     use fortnum_lapack_syev, only: fortnum_zhegv
     implicit none
@@ -21,7 +21,8 @@ module milca_vacuum_family
     public :: vacuum_matrix
 contains
     subroutine vacuum_matrix(equilibrium, nfp, m, n, nt, np, mu, aligned, matrix, &
-            asymmetry, status, wall, flux, conductance, coupling, decay, surface, kept, circuits)
+            asymmetry, status, wall, flux, conductance, coupling, decay, surface, kept, circuits, &
+            loop)
         ! matrix(h1, h2) = 2 delta W_V per field period for the edge values of
         ! D^rho, or of B^2 D^rho for the aligned unknowns, of the harmonics
         ! exp(i(m theta + n zeta)), the integral of flux_assemble. nt x np
@@ -49,6 +50,8 @@ contains
         ! circuits: shorted coils outside the edge, with or without a wall, their resistance
         ! per length in units of mu. They carry the currents of the wall in coupling and
         ! decay. Wall and coils are both ideal or both resistive.
+        ! loop: response of circuits%sensors, for resistive conductors and a displacement.
+        ! coupling and decay then keep all currents.
         class(flux_equilibrium_t), intent(in) :: equilibrium
         integer, intent(in) :: nfp, m(:), n(:), nt, np
         real(dp), intent(in) :: mu
@@ -64,6 +67,7 @@ contains
         real(dp), intent(in), optional :: surface(:, :)
         logical, intent(in), optional :: kept(:, :)
         type(coil_circuits_t), intent(in), optional :: circuits
+        type(feedback_loop_t), intent(out), optional :: loop
         real(dp), parameter :: twopi = 2*acos(-1.0_dp)
         type(toroidal_nystrom_t) :: op, op_wall
         type(flux_point_t) :: e
@@ -96,6 +100,10 @@ contains
         columns = size(m)
         if (present(flux)) columns = merge(2, 1, flux)*size(m) &
             + merge(1, 0, flux .and. any(m == 0 .and. n == 0))
+        if (present(loop)) then
+            if (.not. (present(circuits) .and. resistive) .or. columns > size(m)) return
+            if (.not. allocated(circuits%sensors)) return
+        end if
         fields = columns
         if (resistive) then
             if (.not. (present(coupling) .and. present(decay))) return
@@ -370,10 +378,11 @@ contains
             complex(dp), allocatable :: inductance(:, :), resistance(:, :), source(:, :, :), &
                 vector(:, :, :), normal(:, :), reaction(:, :), t(:, :, :), a(:, :, :), &
                 h1(:, :, :), flux_edge(:, :), part(:, :), turn(:), work(:)
-            real(dp), allocatable :: rate(:), rwork(:)
+            real(dp), allocatable :: rate(:), rwork(:), share(:)
             real(dp) :: element, scale, skewness
-            integer :: nw
-            call conductors(inductance, resistance, source, vector)
+            integer, allocatable :: driven(:)
+            integer :: nw, all_loops
+            call conductors(inductance, resistance, source, vector, driven, share)
             if (info /= 0) return
             nw = size(inductance, 1)
             element = op%ht*op%hz
@@ -413,6 +422,16 @@ contains
                 /maxval(abs(inductance))
             asymmetry = max(asymmetry, skewness)
             inductance = (inductance + conjg(transpose(inductance)))/2
+            if (present(loop)) then
+                ! The last loops are the sensors, which carry no current.
+                all_loops = nw; nw = size(resistance, 1)
+                loop%pickup = inductance(nw + 1:, :nw); loop%edge = flux_edge(nw + 1:, :)
+                do k = 1, all_loops - nw
+                    loop%pickup(k, :) = loop%pickup(k, :)/share(nw + k)
+                    loop%edge(k, :) = loop%edge(k, :)/share(nw + k)
+                end do
+                inductance = inductance(:nw, :nw); flux_edge = flux_edge(:nw, :)
+            end if
             ! L_p z = R z/d, z^H R z = 1
             allocate (rate(nw), rwork(3*nw), work(33*nw))
             call fortnum_zhegv(1, 'V', 'U', nw, inductance, nw, resistance, nw, rate, work, &
@@ -430,65 +449,110 @@ contains
             end do
             if (.not. resistive) return
             coupling = flux_edge; decay = rate
+            if (present(loop)) then
+                loop%pickup = matmul(loop%pickup, inductance)
+                allocate (loop%drive(nw, size(driven)))
+                do k = 1, size(driven)
+                    loop%drive(:, k) = share(driven(k))*conjg(inductance(driven(k), :))
+                end do
+                return
+            end if
             scale = maxval(sum(abs(coupling)**2, 1)/decay)
             call keep(sum(abs(coupling)**2, 1)/decay > 1e-10_dp*scale)
         end subroutine open_wall
 
-        subroutine conductors(inductance, resistance, source, vector)
-            ! Unknowns of the wall followed by those of the coils, field and vector potential
-            ! of their unit currents at the edge
+        subroutine conductors(inductance, resistance, source, vector, driven, share)
+            ! Unknowns of the wall followed by those of the coils and, without resistance, of
+            ! the sensors, field and vector potential of their unit currents at the edge.
+            ! driven(k): unknown of the coil that sensor k drives, share: part of coil_family
             complex(dp), allocatable, intent(out) :: inductance(:, :), resistance(:, :), &
                 source(:, :, :), vector(:, :, :)
+            integer, allocatable, intent(out) :: driven(:)
+            real(dp), allocatable, intent(out) :: share(:)
             complex(dp), allocatable :: wall_l(:, :), wall_r(:, :), wall_b(:, :, :), &
                 wall_a(:, :, :), coil_l(:, :), coil_r(:, :), coil_b(:, :, :), &
-                coil_a(:, :, :), potential(:, :, :)
-            real(dp), allocatable :: metal(:, :), stations(:, :), steps(:, :)
-            integer, allocatable :: coil(:)
+                coil_a(:, :, :), potential(:, :, :), loop_l(:, :), loop_r(:, :), &
+                loop_b(:, :, :), loop_a(:, :, :)
+            real(dp), allocatable :: metal(:, :), stations(:, :), steps(:, :), at(:, :), &
+                along_loop(:, :), part(:), loop_part(:)
+            integer, allocatable :: coil(:), loop_of(:)
             logical, allocatable :: cells(:, :)
+            type(coil_circuits_t) :: sensors
             real(dp) :: sheet
-            integer :: nw, nc, q
-            if (present(circuits)) then
-                call coil_family(circuits, nfp, n(1), mu, op%x, coil_l, coil_r, coil_b, &
-                    stations, steps, coil, info, coil_a)
-                if (info /= 0) return
-                ! An ideal coil needs a norm of its current as well.
-                if (.not. resistive) coil_r = coil_l
-                if (.not. walled) then
-                    inductance = coil_l; resistance = coil_r; source = coil_b
-                    vector = coil_a
-                    return
+            integer :: nw, nc, ns, q, points
+            if (walled) then
+                if (present(surface)) then
+                    metal = surface
+                else
+                    metal = wall_points(x, nt, np, wall)
                 end if
+                allocate (cells(nt, np), source=.true.)
+                if (present(kept)) cells = kept
+                sheet = mu
+                if (present(conductance)) sheet = mu/conductance
             end if
-            if (present(surface)) then
-                metal = surface
-            else
-                metal = wall_points(x, nt, np, wall)
-            end if
-            allocate (cells(nt, np), source=.true.)
-            if (present(kept)) cells = kept
-            sheet = mu
-            if (present(conductance)) sheet = mu/conductance
             if (.not. present(circuits)) then
                 call thin_wall_family(metal, nt, np, nfp, n(1), cells, mu, sheet, op%x, &
                     inductance, resistance, source, info, vector=vector)
                 return
             end if
-            call thin_wall_family(metal, nt, np, nfp, n(1), cells, mu, sheet, op%x, wall_l, &
-                wall_r, wall_b, info, stations, potential, wall_a)
+            ns = 0; points = nt*np
+            allocate (at(3, 0))
+            if (present(loop)) then
+                sensors%coils = circuits%sensors; sensors%radius = circuits%radius
+                call coil_family(sensors, nfp, n(1), mu, op%x, loop_l, loop_r, loop_b, at, &
+                    along_loop, loop_of, info, loop_a, loop_part)
+                if (info /= 0) return
+                ns = size(loop_l, 1)
+            end if
+            call coil_family(circuits, nfp, n(1), mu, reshape([op%x, at], [3, points + size(at, 2)]), &
+                coil_l, coil_r, coil_b, stations, steps, coil, info, coil_a, part)
             if (info /= 0) return
-            nw = size(wall_l, 1); nc = size(coil_l, 1)
-            allocate (inductance(nw + nc, nw + nc), resistance(nw + nc, nw + nc), &
-                source(3, nw + nc, nt*np), vector(3, nw + nc, nt*np))
+            nc = size(coil_l, 1)
+            if (ns > nc) then
+                info = 1; return
+            end if
+            ! An ideal coil needs a norm of its current as well.
+            if (.not. resistive) coil_r = coil_l
+            nw = 0
+            if (walled) then
+                call thin_wall_family(metal, nt, np, nfp, n(1), cells, mu, sheet, op%x, wall_l, &
+                    wall_r, wall_b, info, reshape([stations, at], [3, size(coil) + size(at, 2)]), &
+                    potential, wall_a)
+                if (info /= 0) return
+                nw = size(wall_l, 1)
+            end if
+            allocate (inductance(nw + nc + ns, nw + nc + ns), resistance(nw + nc, nw + nc), &
+                source(3, nw + nc + ns, points), vector(3, nw + nc + ns, points))
             inductance = 0; resistance = 0
-            inductance(:nw, :nw) = wall_l; inductance(nw + 1:, nw + 1:) = coil_l
-            resistance(:nw, :nw) = wall_r; resistance(nw + 1:, nw + 1:) = coil_r
-            source(:, :nw, :) = wall_b; source(:, nw + 1:, :) = coil_b
-            vector(:, :nw, :) = wall_a; vector(:, nw + 1:, :) = coil_a
-            do q = 1, size(coil)
-                inductance(nw + coil(q), :nw) = inductance(nw + coil(q), :nw) &
-                    + matmul(steps(:, q), potential(:, :, q))
-            end do
-            inductance(:nw, nw + 1:) = conjg(transpose(inductance(nw + 1:, :nw)))
+            driven = [(nw + q, q=1, ns)]; share = [(1.0_dp, q=1, nw), part]
+            inductance(nw + 1:nw + nc, nw + 1:nw + nc) = coil_l
+            resistance(nw + 1:, nw + 1:) = coil_r
+            source(:, nw + 1:nw + nc, :) = coil_b(:, :, :points)
+            vector(:, nw + 1:nw + nc, :) = coil_a(:, :, :points)
+            if (walled) then
+                inductance(:nw, :nw) = wall_l; resistance(:nw, :nw) = wall_r
+                source(:, :nw, :) = wall_b; vector(:, :nw, :) = wall_a
+                do q = 1, size(coil)
+                    inductance(nw + coil(q), :nw) = inductance(nw + coil(q), :nw) &
+                        + matmul(steps(:, q), potential(:, :, q))
+                end do
+            end if
+            if (ns > 0) then
+                share = [share, loop_part]
+                inductance(nw + nc + 1:, nw + nc + 1:) = loop_l
+                source(:, nw + nc + 1:, :) = loop_b; vector(:, nw + nc + 1:, :) = loop_a
+                do q = 1, size(loop_of)
+                    k = nw + nc + loop_of(q)
+                    inductance(k, nw + 1:nw + nc) = inductance(k, nw + 1:nw + nc) &
+                        + matmul(along_loop(:, q), coil_a(:, :, points + q))
+                    if (walled) inductance(k, :nw) = inductance(k, :nw) &
+                        + matmul(along_loop(:, q), potential(:, :, size(coil) + q))
+                end do
+                inductance(:nw + nc, nw + nc + 1:) = &
+                    conjg(transpose(inductance(nw + nc + 1:, :nw + nc)))
+            end if
+            inductance(:nw, nw + 1:nw + nc) = conjg(transpose(inductance(nw + 1:nw + nc, :nw)))
         end subroutine conductors
 
         subroutine keep(chosen)
