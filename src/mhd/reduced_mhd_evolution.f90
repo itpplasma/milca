@@ -3,7 +3,8 @@ module milca_reduced_mhd_evolution
     ! (docs/reduced-mhd-nn2.md, "Evolution"). With the steady rows R, the motion of the
     ! pressure V and the constant matrix M of the time derivatives
     !     M dx/dt + R(x) + V(x) = load.
-    ! u, the drift and p carry time derivatives. Ampere's law has none, so M is singular.
+    ! u, the drift and p carry time derivatives. Ampere's law and the
+    ! definition of W have none, so M is singular.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_equilibrium_nonnested, only: free_b_field_t
     use milca_nonnested_coupled, only: nc_problem_t, nc_report_t, newton_system_t, nc_newton
@@ -38,7 +39,7 @@ contains
         type(rm_motion_t) :: only
         real(dp), allocatable :: zero(:)
         integer :: i
-        lay = rm_layout(field)
+        lay = rm_layout(field, motion)
         self%field => field; self%problem => problem; self%motion = motion
         only = motion
         only%shift = 1; only%mass_only = .true.
@@ -52,11 +53,11 @@ contains
             self%weak = load
             status = 0
         end if
-        self%mask = rm_fixed(field)
+        self%mask = rm_fixed(field, motion)
         self%load = merge(0.0_dp, abs(self%weak), self%mask)
         self%rep = [(i, i=1, lay%n)]
-        self%before = [(i*lay%nv, i=0, 3)]
-        self%last = [(i*lay%nv, i=1, 4)]
+        self%before = [(i*lay%nv, i=0, lay%fields - 1)]
+        self%last = [(i*lay%nv, i=1, lay%fields)]
     end subroutine rm_evolution_init
 
     subroutine rm_step(self, x, dt, error, report, status, tol)
@@ -92,7 +93,7 @@ contains
         rate = (y - x)/(g*dt)
         call stage(x + (1 - g)*dt*rate)
         if (status /= 0) return
-        lay = rm_layout(self%field)
+        lay = rm_layout(self%field, self%motion)
         error = max(relative(lay%iu + 1, lay%iu + lay%n0), &
             relative(lay%iu + lay%n0 + 1, lay%iu + lay%nv))
         x = y

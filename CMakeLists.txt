@@ -4036,10 +4036,11 @@ add_test(NAME reduced_mhd_manufactured_p3 COMMAND test_reduced_mhd mms 3 4)
 add_test(NAME reduced_mhd_low_beta_limit COMMAND test_reduced_mhd limit)
 add_test(NAME reduced_mhd_pressure_advection COMMAND test_reduced_mhd advection)
 add_test(NAME reduced_mhd_tearing_growth COMMAND test_reduced_mhd tearing)
+add_test(NAME reduced_mhd_tearing_flow COMMAND test_reduced_mhd flow)
 add_test(NAME reduced_mhd_island_state_fold COMMAND test_reduced_mhd fold)
 add_test(NAME reduced_mhd_growth_gradient COMMAND test_reduced_mhd gradient)
 add_test(NAME reduced_mhd_evolution COMMAND test_reduced_mhd evolution)
-set_tests_properties(reduced_mhd_pressure_advection reduced_mhd_tearing_growth
+set_tests_properties(reduced_mhd_pressure_advection reduced_mhd_tearing_growth reduced_mhd_tearing_flow
     reduced_mhd_growth_gradient reduced_mhd_evolution PROPERTIES TIMEOUT 300)
 set_tests_properties(reduced_mhd_manufactured_p2 reduced_mhd_manufactured_p3
     reduced_mhd_low_beta_limit
