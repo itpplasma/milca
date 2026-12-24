@@ -52,7 +52,7 @@ force balance error relative to the pressure gradient  2.4E-02
 
 Above 5e-2 it warns, and the growth rates can be wrong. There are two causes:
 
-- **Too coarse.** Raise the number of surfaces and harmonics.
+- **Too coarse.** Raise the number of surfaces (`radial_elements` in `nested_equilibrium`) and harmonics.
 - **Too fine for an unstable plasma.** `nested_equilibrium` and GVEC minimise the energy. With more
   harmonics, or more iterations in GVEC, they leave the smooth equilibrium along the instability and end in a
   rippled one. The error then grows with the resolution. Use fewer harmonics (`map_mpol`, `map_ntor`) or stop
