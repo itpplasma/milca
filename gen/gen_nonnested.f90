@@ -174,9 +174,44 @@ program gen_nonnested
     call w%emit('meridian_map_jacobian', ['g11', 'g12', 'g21', 'g22', 'up1', &
         'up2', 'x1 ', 'y1 '], [dfnames, 'jac'], &
         [df(1, :), df(2, :), df(3, :), det(df)], ad=.true.)
+    call emit_cartesian_gradient()
     call w%line('end module milca_nonnested_leaves')
     call w%close()
 contains
+    subroutine emit_cartesian_gradient()
+        ! Cartesian components b and derivatives g_ij = d b_i/d x_j of a field
+        ! with physical components (br, bp, bz) and their derivatives along
+        ! R, phi and Z, at c = cos(phi), s = sin(phi): the chain rule with
+        ! dR = (c, s, 0), dphi = (-s, c, 0)/R, dZ = (0, 0, 1).
+        type(expr_t) :: v(3), dv(3, 3), c, s, field(3), g(3, 3), dq(3, 3), rate(3)
+        character(4) :: args(15), names(12)
+        character(*), parameter :: comp(3) = ['r', 'p', 'z']
+        integer :: i, a
+        c = sym('c'); s = sym('s')
+        args(:6) = [character(4) :: 'r', 'c', 's', 'br', 'bp', 'bz']
+        v = [br, bp, bz]
+        do a = 1, 3
+            do i = 1, 3
+                args(3 + 3*a + i) = 'b'//comp(i)//'_'//comp(a)
+                dv(i, a) = sym(args(3 + 3*a + i))
+                names(3*a + i) = 'g'//achar(48 + i)//achar(48 + a)
+            end do
+        end do
+        names(:3) = ['b1  ', 'b2  ', 'b3  ']
+        field = [c*br - s*bp, s*br + c*bp, bz]
+        dq(:, 1) = [c, 0 - s/r, num(0)]
+        dq(:, 2) = [s, c/r, num(0)]
+        dq(:, 3) = [num(0), num(0), num(1)]
+        do a = 1, 3
+            do i = 1, 3
+                rate(i) = dv(i, 1)*dq(1, a) + dv(i, 2)*dq(2, a) + dv(i, 3)*dq(3, a)
+            end do
+            g(:, a) = jvp(field, [c, s, v], [0 - s*dq(2, a), c*dq(2, a), rate])
+        end do
+        call w%emit('cartesian_field_gradient', args, names, &
+            [field, g(:, 1), g(:, 2), g(:, 3)])
+    end subroutine
+
     subroutine emit_fieldline_jets()
         ! Chain rule of fieldline_velocity as JVPs in the jet symbols: the
         ! (R, Z) derivatives of B to second order give those of the velocity,

@@ -181,6 +181,10 @@ p'(\psi)=\frac{\mathbf B\cdot(\nabla p\times\mathbf k)}{B^2}=\text{const},\qquad
   gamma^2 mu_0 rho is 0.072, 0.159, 0.102 and 0.013 at 0.1, 0.3, 0.4 and 0.6 of the distance from the
   O-point to the X-point, and negative from 0.8 to the separatrix. Lines started
   at two places of one surface agree to 1e-6 (at 0.1).
+- NN1 and NN2 states (`nn_gradient`): B is averaged at the nodes and the continuous
+  interpolant is differentiated. On the Solov'ev equilibrium (P3, 8, 16 and 32 rings)
+  B converges with order 2.9 and grad B with 2.4, and gamma^2 is within 2e-4 of the
+  exact field.
 
 **Finite n.** With the wave number w = n/iota, resistivity eta and kinematic
 viscosity nu, the local equation becomes
@@ -202,6 +206,7 @@ its fastest mode at n = 4 as well, with 0.0086, and 0.0166 without compression.
 | Test | Reference |
 |---|---|
 | `ideal_flux_ballooning` | screw pinch without shear, B_theta = c r B_z, line of half length L R_0: gamma^2 = 4 c^4 r^2/B^2 - (pi/(2 L R_0))^2 and the cubic equation of (S3.33) for gamma, to 1e-9. A sheared pinch in a twisted 3D chart gives the same gamma^2 to 1e-9 |
+| `nonnested_ballooning_solovev` | gamma^2 on the exact Solov'ev field against the field solved by NN1, to 1e-3 |
 | `stellarator_lhd_cobravmec_*` | COBRAVMEC on LHD, three surfaces, to 0.5 % |
 
 ## Mode families and VMEC input (stage S3)
