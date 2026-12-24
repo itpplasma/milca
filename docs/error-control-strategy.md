@@ -77,7 +77,8 @@ a coarse run, \(D\) is wide and nearly any result matches.
 **Order of work.**
 
 1. Remove input differences instead of budgeting them: same equilibrium data,
-   profiles, wall, normalisation and model terms in both codes. Only a difference that
+   profiles, wall, boundary condition of every advanced field, normalisation and model
+   terms in both codes. Only a difference that
    cannot be removed enters \(D\).
 2. Fix the observable, the refinement series and the target before the comparison.
    The target is \(D\le1\,\%\) of the scale of the observable, or less where the
