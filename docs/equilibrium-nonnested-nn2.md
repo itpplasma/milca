@@ -248,6 +248,18 @@ point does not depend on the path. The check is a second run with 2-decade
 steps on the coarsest mesh, agreeing blockwise within 1e-6 of the block
 maximum in A, p and V.
 
+### Derivatives in the data
+
+An observable $Q(x)$ of a converged state $R(x, \theta) = 0$ needs one transposed solve for all data $\theta$
+(`nc_state_gradient`):
+
+$$\frac{dQ}{d\theta} = -\mu^T\partial_\theta R,\qquad R_x^T\mu = \partial_x Q. \tag{G1}$$
+
+The data are the external field at every quadrature point, the boundary data, the residual (sources), $\chi_\parallel$,
+$\chi_\perp$, $g_\parallel$, $g_\perp$ and the net current. The product of the external-field part with the field of a unit
+coil current is the derivative in that current. Test `island_provider_data_p2`: random functional of an island state,
+seven data against central differences of re-solved states, largest error $3\times10^{-8}$ of the functional.
+
 ### Closed-line pollution
 
 With rational iota every field line closes, and the discrete b.grad has a

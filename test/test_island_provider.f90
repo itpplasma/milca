@@ -7,10 +7,14 @@ program test_island_provider
     !   nested k nr: epsilon = 0 equals the axisymmetric N = 0 NN2 solve and
     !     has no n >= 1 response; mode-0 deviation O(epsilon^2) and the
     !     n >= 1 response O(epsilon); parallel defect falls with the ratio.
+    !   data k nr: derivatives of a functional of an island state in an external field, the
+    !     boundary data, the transport coefficients and the net current from one adjoint
+    !     solve (nc_state_gradient) against central differences of converged solves.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use island_a_fixture, only: island_a_setup, shell_source, island_a_sample_points
     use nn_vacuum_fixture, only: field, r0
-    use milca_nonnested_coupled, only: nc_problem_t, nc_layout_t, nc_layout
+    use milca_nonnested_coupled, only: nc_problem_t, nc_layout_t, nc_layout, &
+        nc_background, nc_gradient_t, nc_state_gradient
     use milca_island_provider, only: island_provider_t, island_provider_init, &
         island_provider_solve, island_provider_sample, island_provider_jvp, &
         island_provider_vjp, island_provider_provenance, IP_NTHETA, IP_OK, &
@@ -30,6 +34,8 @@ program test_island_provider
         call nested_case()
     case ('vacuum')
         call vacuum_case()
+    case ('data')
+        call data_case()
     case default
         error stop 'mode'
     end select
@@ -151,6 +157,76 @@ contains
                 error stop 'adjoint pairing'
         end do
         print '(a)', 'PASS: closure A+D provider implicit JVP/VJP'
+    end subroutine
+
+    subroutine data_case()
+        integer, parameter :: all = 7
+        character(10), parameter :: names(all) = [character(10) :: 'field', 'boundary', &
+            'chi_par', 'chi_perp', 'g_par', 'g_perp', 'I_phi']
+        type(island_provider_t) :: prov
+        type(nc_layout_t) :: lay
+        type(nc_gradient_t) :: gradient
+        real(dp), allocatable :: unit(:, :, :, :), weight(:), slope(:)
+        real(dp) :: base(all), p(all), exact(all), q(2), h, worst
+        integer :: i, j, st
+        call make(prov, 0.5_dp, 1.0e2_dp, 1)
+        lay = nc_layout(prov%field)
+        call nc_background(prov%field, prov%problem, stray, st)
+        if (st /= 0) error stop 'background'
+        unit = prov%problem%background
+        base = [0.02_dp, 0.5_dp, prov%problem%chi_par, prov%problem%chi_perp, &
+            prov%problem%g_par, prov%problem%g_perp, 1.0e6_dp]
+        call solve_data(prov, unit, base)
+        ! p, Phi and A, each relative to its largest value
+        allocate (weight(lay%n), slope(lay%n))
+        call random_seed(put=[(17 + i, i=1, 64)])
+        call random_number(weight)
+        slope = 0
+        slope(:lay%il) = (weight(:lay%il) - 0.5_dp)/maxval(abs(prov%x(:lay%il)))
+        slope(lay%ip + 1:lay%iphi) = weight(lay%ip + 1:lay%iphi)/maxval(abs(prov%x(lay%ip + 1:lay%iphi)))
+        slope(lay%iphi + 1:lay%iv - 1) = weight(lay%iphi + 1:lay%iv - 1) &
+            /maxval(abs(prov%x(lay%iphi + 1:lay%iv - 1)))
+        call nc_state_gradient(prov%field, prov%problem, prov%x, slope, gradient, st)
+        if (st /= 0) error stop 'gradient'
+        exact(1) = sum(gradient%background*unit)
+        exact(2) = dot_product(gradient%wall, prov%perturbation)
+        exact(3:6) = gradient%transport
+        exact(7) = gradient%current
+        worst = 0
+        do i = 1, all
+            h = 1.0e-4_dp*base(i)
+            do j = 1, 2
+                p = base
+                p(i) = base(i) + (3 - 2*j)*h
+                call solve_data(prov, unit, p)
+                q(j) = dot_product(slope, prov%x)
+            end do
+            q(1) = (q(1) - q(2))/(2*h)
+            print '(a, 2es18.9, es9.1)', names(i), exact(i)*base(i), q(1)*base(i), abs(exact(i)/q(1) - 1)
+            worst = max(worst, abs(exact(i) - q(1))*base(i) &
+                /max(abs(exact(i)*base(i)), abs(dot_product(slope, prov%x))))
+        end do
+        print '(a, es18.9, a, es9.1)', 'functional', dot_product(slope, prov%x), ' largest error', worst
+        ! The differences carry the square of the step, 1e-8, and the solves, 1e-13/1e-4.
+        if (worst > 1.0e-6_dp) error stop 'derivative of an island state'
+    end subroutine
+
+    subroutine solve_data(prov, unit, p)
+        type(island_provider_t), intent(inout) :: prov
+        real(dp), intent(in) :: unit(:, :, :, :), p(:)
+        integer :: st
+        prov%problem%background = p(1)*unit
+        prov%problem%chi_perp = p(4)
+        prov%problem%g_par = p(5); prov%problem%g_perp = p(6)
+        call island_provider_solve(prov, [1.0_dp, p(2), p(7), p(3)], st, tol=1.0e-13_dp)
+        if (st /= IP_OK) error stop 'solve'
+    end subroutine
+
+    subroutine stray(x, b)
+        ! A vertical field that turns with the angle phi, grad of R Z cos(phi)
+        real(dp), intent(in) :: x(3)
+        real(dp), intent(out) :: b(3)
+        b = [x(2)*cos(x(3)), -x(2)*sin(x(3)), x(1)*cos(x(3))]
     end subroutine
 
     subroutine nested_case()
