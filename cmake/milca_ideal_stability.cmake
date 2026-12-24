@@ -211,6 +211,17 @@ if(MILCA_VMECPP AND Python3_FOUND)
             FIXTURES_REQUIRED lhd_wout TIMEOUT 900 PROCESSORS 8
             LABELS "mhd;stability;slow"
             ENVIRONMENT "OMP_NUM_THREADS=8;OPENBLAS_NUM_THREADS=1")
+        # The entries of 6000 cells overflow the index of the solver.
+        file(READ ${CMAKE_BINARY_DIR}/stability_lhd.nml too_large)
+        string(REPLACE "cells = 24" "cells = 6000" too_large "${too_large}")
+        file(WRITE ${CMAKE_BINARY_DIR}/stability_lhd_too_large.nml "${too_large}")
+        add_test(NAME stability_program_too_large COMMAND mhd_stability
+            ${CMAKE_BINARY_DIR}/stability_lhd_too_large.nml)
+        set_tests_properties(stability_program_too_large PROPERTIES
+            PASS_REGULAR_EXPRESSION "error: too many entries in the matrix"
+            FIXTURES_REQUIRED lhd_wout TIMEOUT 120
+            LABELS "mhd;stability;slow"
+            ENVIRONMENT "OMP_NUM_THREADS=8;OPENBLAS_NUM_THREADS=1")
         # Refinement from 12 cells, which give 4.94e4 1/s, to the converged rate. The
         # eigenvalue of TERPSICHORE with fewer harmonics is 5.4e4 1/s.
         file(READ ${CMAKE_BINARY_DIR}/stability_lhd.nml converge)

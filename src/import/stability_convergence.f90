@@ -87,7 +87,15 @@ contains
             do k = 1, GROUPS
                 call settings_get(base)
                 call refine(k, eq%state%nfp, iota)
+                size_may_fail = .true.
                 refined = growth_of(path)
+                size_may_fail = .false.
+                if (too_large) then
+                    call settings_put(base)
+                    print '(3a)', 'refined ', trim(names(k)), ': too many entries in the matrix'
+                    uncertainty = sum(abs(change))
+                    return
+                end if
                 change(k) = refined - rate
                 limit = accuracy*max(refined, rate, sqrt(delta))
                 print '(3a,es11.4,a,es9.1,a)', 'refined ', names(k), ': growth rate', &
@@ -124,7 +132,8 @@ contains
                 call family_study(path)
                 target = 0; near_may_fail = .false.
             end if
-            if (found_below > 0) call family_study(path)
+            if (found_below > 0 .and. .not. too_large) call family_study(path)
+            if (too_large) return
             known = 0
             if (found_growth > 0) known = found_lambda
         end if
