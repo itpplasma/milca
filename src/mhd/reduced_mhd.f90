@@ -27,7 +27,7 @@ module milca_reduced_mhd
     use milca_equilibrium_nonnested, only: free_b_field_t, nn_locate
     use milca_nonnested_mapped, only: nn_vector_field_i
     use milca_nonnested_coupled, only: nc_problem_t, nc_report_t, nc_validate, &
-        nc_source_data, nc_trig, newton_system_t, nc_newton, reduced_system
+        nc_source_data, nc_trig, newton_system_t, nc_newton, reduced_system, reserve
     use milca_island_closure, only: ISLAND_INVALID, ISLAND_NULL_FIELD, ISLAND_BAD_DATA
     use milca_reduced_mhd_leaves, only: reduced_rows, reduced_rows_jvp, &
         reduced_field, reduced_defect, reduced_motion_jvp
@@ -582,22 +582,6 @@ contains
                 rows(c) = gl(i); cols(c) = gl(j); vals(c) = jl(i, j)
             end do
         end do
-    end subroutine
-
-    subroutine reserve(rows, cols, vals, need)
-        integer, allocatable, intent(inout) :: rows(:), cols(:)
-        real(dp), allocatable, intent(inout) :: vals(:)
-        integer(int64), intent(in) :: need
-        integer, allocatable :: ri(:), ci(:)
-        real(dp), allocatable :: vi(:)
-        integer(int64) :: n
-        if (need <= size(rows, kind=int64)) return
-        n = max(need, 2*size(rows, kind=int64))
-        allocate (ri(n), ci(n), vi(n))
-        ri(:size(rows, kind=int64)) = rows; ci(:size(cols, kind=int64)) = cols
-        vi(:size(vals, kind=int64)) = vals
-        call move_alloc(ri, rows); call move_alloc(ci, cols)
-        call move_alloc(vi, vals)
     end subroutine
 
     subroutine reduced_residual(self, x, r, status)

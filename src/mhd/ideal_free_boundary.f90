@@ -1565,20 +1565,14 @@ contains
         real(dp), intent(out), optional :: fdot(15)
         real(dp) :: q(3), qd(3, 3), gt(3), gg(3), pos(3), d1(3, 3), d2(3, 3, 3)
         real(dp) :: d3(3, 3, 3, 3), dx(3, 3), gd(12), hd(12, 12), dv(12, 15)
-        real(dp) :: hflat(78), gm(3, 3), bb, gb(9), hb(45), det0
-        integer :: a, i, k, m, n, r, c
+        real(dp) :: bb, gb(9), hb(45), det0
+        integer :: i, n, r, c
         logical :: barrier
         call shell_jet(fb, xs, phi, e, g, j, q, qd, gt)
         call fb%plasma%chart%jet(q, pos, d1, d2, d3)
         dx = matmul(d1, qd)
         gg = gt + fb%f_vac*qd(3, :) + fb%circulation*[fb%theta_s(:, g, e), 0.0_dp]
-        call vacuum_energy_density(dx(1, 1), dx(2, 1), dx(3, 1), dx(1, 2), &
-            dx(2, 2), dx(3, 2), dx(1, 3), dx(2, 3), dx(3, 3), gg(1), gg(2), gg(3), &
-            fb%mu0, fb%plasma%sigma, w, jac)
-        call vacuum_energy_gradient(dx(1, 1), dx(2, 1), dx(3, 1), dx(1, 2), &
-            dx(2, 2), dx(3, 2), dx(1, 3), dx(2, 3), dx(3, 3), gg(1), gg(2), gg(3), &
-            fb%mu0, fb%plasma%sigma, gd(1), gd(2), gd(3), gd(4), gd(5), gd(6), &
-            gd(7), gd(8), gd(9), gd(10), gd(11), gd(12))
+        call vacuum_density(fb, dx, gg, w, jac, gd)
         ! Fold barrier (ideal_fb_t%fold_mu): L carries -E_v, so +B enters as
         ! -B in the vacuum density.
         det0 = fb%det(g, e)
@@ -1596,30 +1590,14 @@ contains
             gd(1:9) = gd(1:9) - gb
         end if
         dv = 0
+        call chart_columns(fb, d1, d2, qd, dv)
         do i = 1, 3
-            do a = 1, 3
-                r = a + 3*(i - 1)
-                do m = 1, 3
-                    dv(r, m) = dot_product(d2(a, :, m), qd(:, i))
-                end do
-                do k = 1, 3
-                    dv(r, 3 + k + 3*(i - 1)) = d1(a, k)
-                end do
-            end do
-            dv(9 + i, 6 + 3*(i - 1)) = fb%f_vac
             dv(9 + i, 12 + i) = 1
         end do
         gv = matmul(gd, dv)
         hv = 0
         if (.not. (want_hessian .or. present(fdot))) return
-        call hessian_leaf(hflat)
-        n = 0
-        do c = 1, 12
-            do r = 1, c
-                n = n + 1
-                hd(r, c) = hflat(n); hd(c, r) = hflat(n)
-            end do
-        end do
+        call vacuum_density_hessian(fb, dx, gg, hd)
         if (barrier) then
             call fold_barrier_hessian(dx(1, 1), dx(2, 1), dx(3, 1), dx(1, 2), &
                 dx(2, 2), dx(3, 2), dx(1, 3), dx(2, 3), dx(3, 3), fb%plasma%sigma, &
@@ -1648,6 +1626,76 @@ contains
         end if
         if (.not. want_hessian) return
         hv = matmul(transpose(dv), matmul(hd, dv))
+        call chart_curvature(gd, qd, d2, d3, hv)
+    end subroutine
+
+    subroutine vacuum_density(fb, dx, gg, w, jac, gd)
+        ! (|grad u|^2/2 mu0) J and its derivatives with respect to (dx/ds, du/ds).
+        type(ideal_fb_t), intent(in) :: fb
+        real(dp), intent(in) :: dx(3, 3), gg(3)
+        real(dp), intent(out) :: w, jac, gd(12)
+        call vacuum_energy_density(dx(1, 1), dx(2, 1), dx(3, 1), dx(1, 2), &
+            dx(2, 2), dx(3, 2), dx(1, 3), dx(2, 3), dx(3, 3), gg(1), gg(2), gg(3), &
+            fb%mu0, fb%plasma%sigma, w, jac)
+        call vacuum_energy_gradient(dx(1, 1), dx(2, 1), dx(3, 1), dx(1, 2), &
+            dx(2, 2), dx(3, 2), dx(1, 3), dx(2, 3), dx(3, 3), gg(1), gg(2), gg(3), &
+            fb%mu0, fb%plasma%sigma, gd(1), gd(2), gd(3), gd(4), gd(5), gd(6), &
+            gd(7), gd(8), gd(9), gd(10), gd(11), gd(12))
+    end subroutine
+
+    subroutine vacuum_density_hessian(fb, dx, gg, hd)
+        type(ideal_fb_t), intent(in) :: fb
+        real(dp), intent(in) :: dx(3, 3), gg(3)
+        real(dp), intent(out) :: hd(12, 12)
+        real(dp) :: t(78)
+        integer :: n, r, c
+        call vacuum_energy_hessian(dx(1, 1), dx(2, 1), dx(3, 1), dx(1, 2), &
+            dx(2, 2), dx(3, 2), dx(1, 3), dx(2, 3), dx(3, 3), gg(1), gg(2), &
+            gg(3), fb%mu0, fb%plasma%sigma, t(1), t(2), t(3), t(4), t(5), t(6), &
+            t(7), t(8), t(9), t(10), t(11), t(12), t(13), t(14), t(15), t(16), &
+            t(17), t(18), t(19), t(20), t(21), t(22), t(23), t(24), t(25), &
+            t(26), t(27), t(28), t(29), t(30), t(31), t(32), t(33), t(34), &
+            t(35), t(36), t(37), t(38), t(39), t(40), t(41), t(42), t(43), &
+            t(44), t(45), t(46), t(47), t(48), t(49), t(50), t(51), t(52), &
+            t(53), t(54), t(55), t(56), t(57), t(58), t(59), t(60), t(61), &
+            t(62), t(63), t(64), t(65), t(66), t(67), t(68), t(69), t(70), &
+            t(71), t(72), t(73), t(74), t(75), t(76), t(77), t(78))
+        n = 0
+        do c = 1, 12
+            do r = 1, c
+                n = n + 1
+                hd(r, c) = t(n); hd(c, r) = t(n)
+            end do
+        end do
+    end subroutine
+
+    subroutine chart_columns(fb, d1, d2, qd, dv)
+        ! d(dx/ds, F_vac dq_3/ds)/dv for v = (q(1:3), Q(k,i) at 3 + k + 3(i-1)),
+        ! added to dv, which the caller has set to zero.
+        type(ideal_fb_t), intent(in) :: fb
+        real(dp), intent(in) :: d1(3, 3), d2(3, 3, 3), qd(3, 3)
+        real(dp), intent(inout) :: dv(:, :)
+        integer :: a, i, k, m, r
+        do i = 1, 3
+            do a = 1, 3
+                r = a + 3*(i - 1)
+                do m = 1, 3
+                    dv(r, m) = dot_product(d2(a, :, m), qd(:, i))
+                end do
+                do k = 1, 3
+                    dv(r, 3 + k + 3*(i - 1)) = d1(a, k)
+                end do
+            end do
+            dv(9 + i, 6 + 3*(i - 1)) = fb%f_vac
+        end do
+    end subroutine
+
+    subroutine chart_curvature(gd, qd, d2, d3, hv)
+        ! Second derivatives of the chart in the Hessian with respect to v.
+        real(dp), intent(in) :: gd(12), qd(3, 3), d2(3, 3, 3), d3(3, 3, 3, 3)
+        real(dp), intent(inout) :: hv(:, :)
+        real(dp) :: gm(3, 3)
+        integer :: a, i, k, m, n, r
         gm = reshape(gd(1:9), [3, 3])
         do m = 1, 3
             do n = 1, 3
@@ -1666,21 +1714,6 @@ contains
                 end do
             end do
         end do
-    contains
-        subroutine hessian_leaf(t)
-            real(dp), intent(out) :: t(78)
-            call vacuum_energy_hessian(dx(1, 1), dx(2, 1), dx(3, 1), dx(1, 2), &
-                dx(2, 2), dx(3, 2), dx(1, 3), dx(2, 3), dx(3, 3), gg(1), gg(2), &
-                gg(3), fb%mu0, fb%plasma%sigma, t(1), t(2), t(3), t(4), t(5), t(6), &
-                t(7), t(8), t(9), t(10), t(11), t(12), t(13), t(14), t(15), t(16), &
-                t(17), t(18), t(19), t(20), t(21), t(22), t(23), t(24), t(25), &
-                t(26), t(27), t(28), t(29), t(30), t(31), t(32), t(33), t(34), &
-                t(35), t(36), t(37), t(38), t(39), t(40), t(41), t(42), t(43), &
-                t(44), t(45), t(46), t(47), t(48), t(49), t(50), t(51), t(52), &
-                t(53), t(54), t(55), t(56), t(57), t(58), t(59), t(60), t(61), &
-                t(62), t(63), t(64), t(65), t(66), t(67), t(68), t(69), t(70), &
-                t(71), t(72), t(73), t(74), t(75), t(76), t(77), t(78))
-        end subroutine
     end subroutine
 
     subroutine local_rows(fb, g, j, rows)
@@ -6330,8 +6363,8 @@ contains
         logical, intent(in) :: want_hessian
         real(dp) :: q(3), qd(3, 3), gg(3), pos(3), d1(3, 3), d2(3, 3, 3)
         real(dp) :: d3(3, 3, 3, 3), dx(3, 3), gd(12), hd(12, 12), dv(12, 12)
-        real(dp) :: hflat(78), gm(3, 3), jac, tt, dt
-        integer :: a, i, k, m, n, r, c, node
+        real(dp) :: jac, tt, dt
+        integer :: a, m, node
         q = 0; qd = 0
         do a = 1, fb%nloc
             node = fb%plasma%conn(a, e)
@@ -6347,71 +6380,15 @@ contains
         call fb%plasma%chart%jet(q, pos, d1, d2, d3)
         dx = matmul(d1, qd)
         gg = fb%f_vac*qd(3, :)
-        call vacuum_energy_density(dx(1, 1), dx(2, 1), dx(3, 1), dx(1, 2), &
-            dx(2, 2), dx(3, 2), dx(1, 3), dx(2, 3), dx(3, 3), gg(1), gg(2), gg(3), &
-            fb%mu0, fb%plasma%sigma, w, jac)
-        call vacuum_energy_gradient(dx(1, 1), dx(2, 1), dx(3, 1), dx(1, 2), &
-            dx(2, 2), dx(3, 2), dx(1, 3), dx(2, 3), dx(3, 3), gg(1), gg(2), gg(3), &
-            fb%mu0, fb%plasma%sigma, gd(1), gd(2), gd(3), gd(4), gd(5), gd(6), &
-            gd(7), gd(8), gd(9), gd(10), gd(11), gd(12))
+        call vacuum_density(fb, dx, gg, w, jac, gd)
         dv = 0
-        do i = 1, 3
-            do a = 1, 3
-                r = a + 3*(i - 1)
-                do m = 1, 3
-                    dv(r, m) = dot_product(d2(a, :, m), qd(:, i))
-                end do
-                do k = 1, 3
-                    dv(r, 3 + k + 3*(i - 1)) = d1(a, k)
-                end do
-            end do
-            dv(9 + i, 6 + 3*(i - 1)) = fb%f_vac
-        end do
+        call chart_columns(fb, d1, d2, qd, dv)
         gv = matmul(gd, dv)
         hv = 0
         if (.not. want_hessian) return
-        call vacuum_energy_hessian(dx(1, 1), dx(2, 1), dx(3, 1), dx(1, 2), &
-            dx(2, 2), dx(3, 2), dx(1, 3), dx(2, 3), dx(3, 3), gg(1), gg(2), &
-            gg(3), fb%mu0, fb%plasma%sigma, hflat(1), hflat(2), hflat(3), hflat(4), &
-            hflat(5), hflat(6), hflat(7), hflat(8), hflat(9), hflat(10), hflat(11), &
-            hflat(12), hflat(13), hflat(14), hflat(15), hflat(16), hflat(17), &
-            hflat(18), hflat(19), hflat(20), hflat(21), hflat(22), hflat(23), &
-            hflat(24), hflat(25), hflat(26), hflat(27), hflat(28), hflat(29), &
-            hflat(30), hflat(31), hflat(32), hflat(33), hflat(34), hflat(35), &
-            hflat(36), hflat(37), hflat(38), hflat(39), hflat(40), hflat(41), &
-            hflat(42), hflat(43), hflat(44), hflat(45), hflat(46), hflat(47), &
-            hflat(48), hflat(49), hflat(50), hflat(51), hflat(52), hflat(53), &
-            hflat(54), hflat(55), hflat(56), hflat(57), hflat(58), hflat(59), &
-            hflat(60), hflat(61), hflat(62), hflat(63), hflat(64), hflat(65), &
-            hflat(66), hflat(67), hflat(68), hflat(69), hflat(70), hflat(71), &
-            hflat(72), hflat(73), hflat(74), hflat(75), hflat(76), hflat(77), &
-            hflat(78))
-        n = 0
-        do c = 1, 12
-            do r = 1, c
-                n = n + 1
-                hd(r, c) = hflat(n); hd(c, r) = hflat(n)
-            end do
-        end do
+        call vacuum_density_hessian(fb, dx, gg, hd)
         hv = matmul(transpose(dv), matmul(hd, dv))
-        gm = reshape(gd(1:9), [3, 3])
-        do m = 1, 3
-            do n = 1, 3
-                do i = 1, 3
-                    do a = 1, 3
-                        hv(m, n) = hv(m, n) + gm(a, i)*dot_product(d3(a, :, m, n), &
-                            qd(:, i))
-                    end do
-                end do
-            end do
-            do i = 1, 3
-                do k = 1, 3
-                    r = 3 + k + 3*(i - 1)
-                    hv(m, r) = hv(m, r) + dot_product(gm(:, i), d2(:, k, m))
-                    hv(r, m) = hv(m, r)
-                end do
-            end do
-        end do
+        call chart_curvature(gd, qd, d2, d3, hv)
     end subroutine toroidal_point
 
     subroutine toroidal_energy(fb, energy, grad)
