@@ -52,8 +52,8 @@ contains
         ! decay. Wall and coils are both ideal or both resistive.
         ! loop: response of circuits%sensors, for resistive conductors and a displacement.
         ! coupling and decay then keep all currents.
-        ! edge_field(3, nt*np, size(m)): B1 on the edge for each unknown, for a displacement
-        ! without conductors that carry a resistive or a shorted current.
+        ! edge_field(3, nt*np, :): B1 on the edge for each unknown, for a displacement next to
+        ! no wall or a closed one, and then for each current of a resistive wall in decay.
         ! applied(3, nt*np*nfp, :): fields of external currents on the edge around the whole
         ! torus. drive(size(m), :): their force on the unknowns next to an ideal plasma at rest,
         ! so that the energy is x^H matrix x + 2 Re x^H drive. applied_field(3, nt*np, :): the
@@ -89,7 +89,8 @@ contains
         real(dp) :: jac, b(3), gb(3, 3), q(3), t(12, 12), theta, zeta, orient, skew
         integer :: i, j, k, h, info, columns, fields
         real(dp), allocatable :: h_in(:, :, :, :), h_out(:, :, :, :), inverse(:, :), inverse_out(:, :)
-        complex(dp), allocatable :: linking(:, :), linking_wall(:, :), linking_out(:, :)
+        complex(dp), allocatable :: linking(:, :), linking_wall(:, :), linking_out(:, :), &
+            wall_flow(:, :)
         integer, allocatable :: m_wall(:), n_wall(:)
         logical :: linked, walled, open, resistive
         status = 1; asymmetry = huge(1.0_dp)
@@ -114,7 +115,7 @@ contains
             if (.not. (present(circuits) .and. resistive) .or. columns > size(m)) return
             if (.not. allocated(circuits%sensors)) return
         end if
-        if (present(edge_field) .and. (resistive .or. open .or. columns > size(m))) return
+        if (present(edge_field) .and. (open .or. columns > size(m))) return
         if (present(applied)) then
             if (.not. present(drive) .or. linked .or. resistive .or. open) return
             if (columns > size(m) .or. size(applied, 1) /= 3) return
@@ -290,15 +291,31 @@ contains
         end function potential_gradient
 
         subroutine vacuum_field()
-            ! grad Phi and the linking fields with the amplitudes G^-1 c
-            allocate (edge_field(3, nt*np, size(m)))
-            do h = 1, size(m)
-                ! g holds dPhi/dn times the area element here
-                edge_field(:, :, h) = potential_gradient(h, g(:, h)/op%jac)
+            ! grad Phi and the linking fields with the amplitudes G^-1 c. wall_flow holds the
+            ! fluxes of the wall currents in decay.
+            complex(dp), allocatable :: loops(:, :)
+            integer :: nw
+            nw = 0
+            if (resistive) nw = size(decay)
+            if (linked) loops = linking
+            if (resistive) then
+                phi = reshape([phi(:, :size(m)), matmul(phi(:, columns + 1:), wall_flow)], &
+                    [nt*np, size(m) + nw])
+                if (linked) loops = reshape([linking, matmul(linking_wall, wall_flow)], &
+                    [size(linking, 1), size(m) + nw])
+            end if
+            allocate (edge_field(3, nt*np, size(m) + nw))
+            do h = 1, size(m) + nw
+                if (h <= size(m)) then
+                    ! g holds dPhi/dn times the area element here
+                    edge_field(:, :, h) = potential_gradient(h, g(:, h)/op%jac)
+                else
+                    edge_field(:, :, h) = potential_gradient(h, [(cmplx(0, 0, dp), k=1, nt*np)])
+                end if
                 if (.not. linked) cycle
                 do k = 1, nt*np
                     edge_field(:, k, h) = edge_field(:, k, h) &
-                        + matmul(h_in(:, k, :, 1), matmul(inverse, linking(:, h)))
+                        + matmul(h_in(:, k, :, 1), matmul(inverse, loops(:, h)))
                 end do
             end do
         end subroutine vacuum_field
@@ -392,7 +409,8 @@ contains
             call fortnum_zhegv(2, 'V', 'U', nw, jump, nw, copy, nw, rate, work, size(work), &
                 rwork, info)
             if (info /= 0) return
-            coupling = matmul(matmul(exchange, resistance), jump)/(area*sqrt(mu*conductance))
+            wall_flow = matmul(resistance, jump)*sqrt(mu/conductance)/area
+            coupling = matmul(exchange, wall_flow)/mu
             decay = rate/(area**2*conductance)
             ! Wall modes that the edge does not excite, to well below the asymmetry.
             scale = maxval(sum(abs(coupling)**2, 1)/decay)
@@ -664,6 +682,7 @@ contains
             integer :: l
             list = pack([(l, l=1, size(chosen))], chosen)
             coupling = coupling(:, list); decay = decay(list)
+            if (allocated(wall_flow)) wall_flow = wall_flow(:, list)
         end subroutine keep
     end subroutine vacuum_matrix
 

@@ -7,14 +7,15 @@ program test_vmec_flux_gradient
     ! passes the same checks. The origins of both angles are moved off the symmetry
     ! planes, so that all modes of a state without stellarator symmetry take part. This
     ! leaves the eigenvalue unchanged. With a free edge the vacuum outside adds its energy,
-    ! in the family n = 1 and in n = 0, whose field links the torus, without a wall and with
-    ! an ideal one at rest.
+    ! in the family n = 1 and in n = 0, whose field links the torus, without a wall, with
+    ! an ideal and with a resistive one at rest, whose conductance is one more parameter.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_ideal_flux, only: flux_space_t, flux_space_init
     use milca_ideal_families, only: family_mode_t, family_lowest
     use milca_ideal_flux_gradient, only: flux_gradient_t, flux_eigenvalue_gradient, &
         flux_eigenvalue_jvp
     use milca_vacuum_family, only: vacuum_matrix
+    use milca_resistive_wall, only: wall_growth
     use milca_local_ballooning, only: ballooning_t, local_ballooning, ballooning_gradient
     use milca_ideal_flux_vmec, only: vmec_flux_t, vmec_flux_set
     use milca_vmec_flux_gradient, only: vmec_gradient_t, vmec_flux_pullback
@@ -38,10 +39,12 @@ program test_vmec_flux_gradient
     type(ballooning_t) :: line
     logical :: local = .false., free = .false.
     integer, parameter :: grid(2) = [28, 20]
+    real(dp), parameter :: rate = 0.2_dp
     integer, allocatable :: ms(:), ns_f(:)
     real(dp), allocatable :: surface(:, :)
+    real(dp), allocatable :: conductance
     integer :: case
-    real(dp) :: along, product, fine, coarse, s
+    real(dp) :: along, product, fine, s
     integer :: j, ok
     do j = 1, ns
         s = (j - 1.0_dp)/(ns - 1)
@@ -69,25 +72,30 @@ program test_vmec_flux_gradient
     print '(a,es20.12)', 'eigenvalue', mode%lambda
     call compare()
     free = .true.
-    do case = 1, 4
+    do case = 1, 6
         ! (0, 0) has no displacement of the edge that a constant can represent
-        ms = merge(m, [1, 0, 2, 1, 2, 3], case < 3)
-        ns_f = merge(n, [0, 2, 0, 2, 2, 2], case < 3)
-        if (mod(case, 2) == 0) then
+        ms = merge(m, [1, 0, 2, 1, 2, 3], any(case == [1, 2, 5]))
+        ns_f = merge(n, [0, 2, 0, 2, 2, 2], any(case == [1, 2, 5]))
+        if (case > 4) conductance = 3.0_dp
+        if (mod(case, 2) == 0 .or. case > 4) then
             surface = around(1.6_dp)
         else if (allocated(surface)) then
             deallocate (surface)
         end if
-        call free_space(state(base, .false.))
-        call family_lowest(space, state(base, .false.), gam, 1.0_dp, 1e-6_dp, mode)
-        if (mode%status /= 0) error stop 'free mode'
+        call free_mode(state(base, .false.), mode)
+        if (case == 6) then
+            ! Stable without a wall: the energy only
+            call vacuum_energy()
+            exit
+        end if
         call flux_eigenvalue_gradient(space, state(base, .false.), gam, 1.0_dp, mode%lambda, &
-            mode%x, points, ok, vacuum_grid=grid, surface=surface)
+            mode%x, points, ok, vacuum_grid=grid, surface=surface, conductance=conductance)
         if (ok /= 0) error stop 'free gradient'
-        print '(a,i0,a,l1,a,es20.12,es10.2)', 'free edge, family ', modulo(ns_f(1), 2), &
-            ', wall ', allocated(surface), ', eigenvalue, defect ', mode%lambda, points%defect
+        print '(a,i0,2(a,l1),a,es20.12,es10.2)', 'free edge, family ', modulo(ns_f(1), 2), &
+            ', wall ', allocated(surface), ', resistive ', allocated(conductance), ', eigenvalue, defect ', mode%lambda, points%defect
         if (abs(points%defect) > 1e-8_dp*abs(mode%lambda)) error stop 'energy of the vacuum'
         call compare()
+        if (allocated(conductance)) call wall_conductance()
         call vacuum_energy()
     end do
     free = .false.
@@ -114,33 +122,63 @@ contains
         end do
     end subroutine move
 
-    subroutine free_space(eq)
+    subroutine free_mode(eq, mode)
         type(vmec_flux_t), intent(in) :: eq
-        complex(dp), allocatable :: vacuum(:, :)
-        real(dp) :: skew
+        type(family_mode_t), intent(out) :: mode
+        complex(dp), allocatable :: vacuum(:, :), coupling(:, :)
+        real(dp), allocatable :: decay(:)
+        real(dp) :: skew, growth, step
         call vacuum_matrix(eq, 2, ms, ns_f, grid(1), grid(2), 1.0_dp, .false., vacuum, skew, ok, &
-            surface=surface)
+            surface=surface, conductance=conductance, coupling=coupling, decay=decay)
         if (ok /= 0) error stop 'vacuum'
-        call flux_space_init(space, [(j/8.0_dp, j=0, 8)], 3, ms, ns_f, 2, 20, 12, ok, vacuum=vacuum)
+        call flux_space_init(space, [(j/8.0_dp, j=0, 8)], 3, ms, ns_f, 2, 20, 12, ok, &
+            vacuum=vacuum, wall_coupling=coupling, wall_decay=decay)
         if (ok /= 0) error stop 'free space'
-    end subroutine free_space
+        if (allocated(conductance)) then
+            call wall_growth(space, eq, gam, 1.0_dp, 1e-6_dp, mode, growth, step)
+        else
+            call family_lowest(space, eq, gam, 1.0_dp, 1e-6_dp, mode)
+        end if
+        if (mode%status /= 0) error stop 'free mode'
+    end subroutine free_mode
+
+    subroutine wall_conductance()
+        ! Differences of order 4 in its logarithm
+        real(dp), parameter :: d = 1e-2_dp
+        real(dp) :: value(-2:2), start
+        integer :: k
+        start = conductance
+        do k = -2, 2
+            conductance = start*exp(k*d)
+            value(k) = resolved(0.0_dp)
+        end do
+        conductance = start
+        fine = (8*(value(1) - value(-1)) - value(2) + value(-2))/(12*d)
+        print '(a,2es20.12)', 'conductance', points%conductance, fine
+        if (abs(points%conductance - fine) > 1e-6_dp*abs(fine)) error stop 'conductance'
+    end subroutine wall_conductance
 
     subroutine vacuum_energy()
         ! Its derivative at one displacement of the edge, whose share in an eigenvalue of
-        ! the family n = 0 is small
+        ! the family n = 0 is small. With a resistive wall that of the energy at one growth rate,
+        ! which the gradient returns times 1 - conductance/(2 rate^2).
         type(flux_gradient_t) :: part
         complex(dp) :: x(space%ndof), edge(size(ms))
+        real(dp) :: lambda
         integer :: i, k
+        lambda = 0
+        if (allocated(conductance)) lambda = -rate**2
         edge = [(cmplx(1 + 0.2_dp*i, 0.5_dp - 0.3_dp*i, dp), i=1, size(ms))]
         x = 0; x(space%radial_dof(space%nr, :)) = edge
-        call flux_eigenvalue_gradient(space, state(base, .false.), gam, 1.0_dp, 0.0_dp, x, part, &
-            ok, vacuum_grid=grid, surface=surface)
+        call flux_eigenvalue_gradient(space, state(base, .false.), gam, 1.0_dp, lambda, x, part, &
+            ok, vacuum_grid=grid, surface=surface, conductance=conductance)
         if (ok /= 0) error stop 'vacuum gradient'
         points%at = part%at(:, size(part%point) - grid(1)*grid(2) + 1:)
         points%point = part%point(size(part%point) - grid(1)*grid(2) + 1:)
         do k = 1, 2
             change = direction(k)
-            along = flux_eigenvalue_jvp(points, state(change, .true.))
+            along = flux_eigenvalue_jvp(points, state(change, .true.)) &
+                /(1 - part%conductance/(2*rate**2))
             fine = (8*(energy(h, edge) - energy(-h, edge)) - energy(2*h, edge) &
                 + energy(-2*h, edge))/(12*h)
             print '(2a,2es20.12)', groups(k), ' vacuum energy', along, fine
@@ -151,12 +189,16 @@ contains
     real(dp) function energy(step, edge)
         real(dp), intent(in) :: step
         complex(dp), intent(in) :: edge(:)
-        complex(dp), allocatable :: vacuum(:, :)
+        complex(dp), allocatable :: vacuum(:, :), coupling(:, :)
+        real(dp), allocatable :: decay(:)
         real(dp) :: skew
         call vacuum_matrix(state(shifted(step), .false.), 2, ms, ns_f, grid(1), grid(2), 1.0_dp, &
-            .false., vacuum, skew, ok, surface=surface)
+            .false., vacuum, skew, ok, surface=surface, conductance=conductance, &
+            coupling=coupling, decay=decay)
         if (ok /= 0) error stop 'moved vacuum'
         energy = real(dot_product(edge, matmul(vacuum, edge)), dp)
+        if (allocated(conductance)) energy = energy &
+            - sum(abs(matmul(conjg(transpose(coupling)), edge))**2/(decay + rate))
     end function energy
 
     function around(radius) result(x)
@@ -183,9 +225,7 @@ contains
             product = sum(slope%rmnc*change%r) + sum(slope%zmns*change%z) + sum(slope%lmns*change%l) &
                 + dot_product(slope%iota, change%iota) + dot_product(slope%pres, change%p) &
                 + slope%phis*change%flux
-            coarse = (resolved(2*h) - resolved(-2*h))/(4*h)
-            fine = (resolved(h) - resolved(-h))/(2*h)
-            fine = fine + (fine - coarse)/3
+            fine = difference()
             print '(a,3es20.12)', groups(k), product, along, fine
             if (abs(product - along) > 1e-11_dp*abs(along)) error stop 'transpose'
             ! The vacuum term is the derivative before discretisation: its error is 1e-5 on
@@ -194,6 +234,16 @@ contains
                 error stop 'difference'
         end do
     end subroutine compare
+
+    real(dp) function difference() result(slope)
+        ! Differences over h, 2h and 4h, extrapolated to order 6. At order 4 their error
+        ! exceeds 1e-7 for the changes of lambda.
+        real(dp) :: d(3)
+        integer :: k
+        d = [((resolved(2.0_dp**(k - 1)*h) - resolved(-2.0_dp**(k - 1)*h))/(2.0_dp**k*h), k=1, 3)]
+        d(:2) = d(:2) + (d(:2) - d(2:))/3
+        slope = d(1) + (d(1) - d(2))/15
+    end function difference
 
     function state(d, tangent) result(eq)
         ! The change of a state is a state of the changes at zero density.
@@ -249,8 +299,11 @@ contains
             resolved = bent%gamma2
             return
         end if
-        if (free) call free_space(state(d, .false.))
-        call family_lowest(space, state(d, .false.), gam, 1.0_dp, 1e-6_dp, moved)
+        if (free) then
+            call free_mode(state(d, .false.), moved)
+        else
+            call family_lowest(space, state(d, .false.), gam, 1.0_dp, 1e-6_dp, moved)
+        end if
         if (moved%status /= 0) error stop 're-solved mode'
         resolved = moved%lambda
     end function resolved
