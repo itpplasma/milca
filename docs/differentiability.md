@@ -592,7 +592,7 @@ Present state:
 | Solver | Available | Missing |
 |---|---|---|
 | Axisymmetric free boundary | value, JVP, VJP for coil currents and profiles (`milca_gs_free`) | coil geometry |
-| Nested 3D, fixed and free boundary | solve with the exact Hessian for given parameter loads, JVP and VJP of the residual for circuit currents, [edge, profiles and flux to state and growth rate](spline-fourier-map.md#derivatives-in-the-data) in fixed boundary | coil geometry, one operation in free boundary, errors without field periodicity |
+| Nested 3D, fixed and free boundary | solve with the exact Hessian for given parameter loads, JVP and VJP of the residual for circuit currents, [edge, profiles, current and flux to state and growth rate](spline-fourier-map.md#derivatives-in-the-data) in fixed and free boundary, coil currents one at a time | coil geometry, adjoint for many coil parameters, errors without field periodicity |
 | Relaxed regions (MRxMHD) | exact Jacobian, shape and flux response | adjoint, parameters, observables |
 | NN2 with islands | JVP, VJP, tangent and adjoint solve, periodic-line and residue derivatives, provider for a few parameters | full parameter set, second derivatives |
 | Reduced NN2 | exact Jacobian | adjoint solve, parameters |

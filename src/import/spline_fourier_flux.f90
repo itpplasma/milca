@@ -47,6 +47,7 @@ contains
         surfaces%c = reshape([slope%rmnc, slope%zmns, slope%lmns], [shape(slope%rmnc), 3])
         surfaces%iota = slope%iota; surfaces%pres = slope%pres/b0**2
         call sf_from_surfaces(linear%map, surfaces, y, gradient%iota, gradient%pressure)
+        ! With a prescribed current these are derivatives in the resulting iota.
         gradient%phiedge = -slope%phis/(twopi*b0)
         allocate (gradient%edge(linear%map%nmode, 2), source=0.0_dp)
         call linear%adjoint(y, gradient, status)

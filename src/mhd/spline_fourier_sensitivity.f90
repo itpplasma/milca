@@ -1,15 +1,18 @@
 module milca_spline_fourier_sensitivity
     ! Response of a solved spline-Fourier equilibrium to its data theta, and the
     ! transpose (docs/spline-fourier-map.md, "Derivatives in the data"). The
-    ! gradient of the energy W(y, theta) vanishes at the solution, so
-    !     K dy = -W_ytheta dtheta,   dJ/dtheta = J_theta - lambda^T W_ytheta,
+    ! gradient of the energy F(y, theta) vanishes at the solution, so
+    !     K dy = -F_ytheta dtheta,   dJ/dtheta = J_theta - lambda^T F_ytheta,
     !     K lambda = J_y,
-    ! with the exact Hessian K = W_yy, factored once for any number of changes
-    ! and observables J. The iteration that found y does not enter.
+    ! with the exact Hessian K = F_yy, factored once for any number of changes
+    ! and observables J. The iteration that found y does not enter. A prescribed
+    ! current makes iota part of y. In free boundary y contains the edge, F the
+    ! vacuum energy, and K is bordered by the rows that fix the poloidal angle.
     use, intrinsic :: iso_fortran_env, only: dp => real64
-    use milca_spline_fourier_map, only: sf_map_t, sf_map_hessian, sf_map_dof, radial_values, &
-        point_fields, add_point_gradient, indefinite_factor_t, indefinite_factor, &
-        indefinite_solve, SF_OK, SF_BAD_INPUT, SF_LAMBDA
+    use milca_spline_fourier_map, only: sf_map_t, sf_map_dof, radial_values, point_fields, &
+        add_point_gradient, current_weight, current_iota, indefinite_factor_t, &
+        indefinite_factor, indefinite_solve, sf_boundary_force_t, SF_OK, SF_BAD_INPUT, SF_LAMBDA
+    use milca_spline_fourier_trust, only: sf_trust_problem_t, sf_trust_init
     use milca_spline_fourier_leaves, only: sf_point_gradient, sf_point_hessian, &
         sf_point_chip_hessian
     use milca_spline_fourier_surfaces, only: sf_profile_basis
@@ -17,16 +20,20 @@ module milca_spline_fourier_sensitivity
     private
     public :: sf_data_t, sf_linear_t
 
-    !> A change of the data, or the derivatives of an observable in them: R and Z
-    !> of the edge (mode, field), the coefficients of iota and mu0 p
-    !> (sf_profile_basis) and the edge flux.
+    !> A change of the data, or the derivatives of an observable in them.
     type :: sf_data_t
-        real(dp), allocatable :: edge(:, :), iota(:), pressure(:)
+        !> R and Z of the edge (mode, field). In free boundary, the change of the
+        !> gradient of the vacuum energy in them (sf_external_load).
+        real(dp), allocatable :: edge(:, :)
+        !> Coefficients of iota and mu0 p (sf_profile_basis). With a prescribed
+        !> current, the enclosed current (A) at the radial points instead of iota.
+        real(dp), allocatable :: iota(:), pressure(:), current(:)
         real(dp) :: phiedge = 0
     end type sf_data_t
 
     type :: sf_linear_t
         type(sf_map_t) :: map
+        logical :: free = .false.
         type(indefinite_factor_t) :: factor
         real(dp), allocatable :: basis_iota(:, :), basis_pressure(:, :)
     contains
@@ -37,22 +44,55 @@ module milca_spline_fourier_sensitivity
 
     real(dp), parameter :: pi = acos(-1.0_dp)
 contains
-    subroutine linear_init(self, map, status)
-        !! map is a converged state with the harmonic lambda and prescribed iota.
+    subroutine linear_init(self, map, status, boundary)
+        !! map is a converged state with the harmonic lambda. boundary: the vacuum
+        !! of a free boundary at fixed circulation, for which the current must be
+        !! prescribed.
         class(sf_linear_t), intent(out) :: self
         type(sf_map_t), intent(in) :: map
         integer, intent(out) :: status
-        real(dp), allocatable :: ab(:, :), border(:, :), corner(:, :)
-        integer :: n
+        class(sf_boundary_force_t), target, intent(inout), optional :: boundary
+        type(sf_trust_problem_t) :: p
+        real(dp), allocatable :: x(:), g(:), a(:, :), s(:, :), mu(:), border(:, :), corner(:, :)
+        real(dp) :: f
+        integer, allocatable :: pivot(:)
+        integer :: m, nb, st
+        interface
+            subroutine dgesv(n, nrhs, a, lda, ipiv, b, ldb, info)
+                import :: dp
+                integer, intent(in) :: n, nrhs, lda, ldb
+                real(dp), intent(inout) :: a(lda, *), b(ldb, *)
+                integer, intent(out) :: ipiv(*), info
+            end subroutine dgesv
+        end interface
+        self%free = present(boundary)
         status = SF_BAD_INPUT
-        if (.not. map%harmonic .or. map%annulus .or. allocated(map%current_target)) return
-        self%map = map
+        if (.not. map%harmonic .or. map%annulus) return
+        if (self%free .and. .not. allocated(map%current_target)) return
+        call sf_trust_init(p, map, boundary, x, status, slice=self%free)
+        if (status /= SF_OK) return
+        status = SF_BAD_INPUT
+        allocate (g(p%n))
+        call p%evaluate(x, f, st, g)
+        if (st /= 0) return
+        call p%hessian(x, st)
+        if (st /= 0) return
+        m = p%constraint_count(); nb = size(p%border, 2)
+        allocate (border(p%n, nb + m), corner(nb + m, nb + m), a(m, p%n), source=0.0_dp)
+        if (m > 0) then
+            ! Hessian of the Lagrangian with the least-squares multipliers mu
+            call p%constraint_jacobian(x, a, st)
+            s = matmul(a, transpose(a)); mu = -matmul(a, g)
+            allocate (pivot(m))
+            call dgesv(m, 1, s, m, pivot, mu, m, st)
+            if (st /= 0) return
+            call p%constraint_curvature(mu, 0.0_dp, st)
+        end if
+        border(:, :nb) = p%border; border(:, nb + 1:) = transpose(a)
+        corner(:nb, :nb) = p%corner
+        self%map = p%map
         call sf_profile_basis(map%profile, map%rho**2, self%basis_iota, self%basis_pressure)
-        n = map%nbasis*map%nband*map%nmode
-        allocate (ab((map%degree + 1)*map%nband*map%nmode, n))
-        allocate (border(n, map%nmode), corner(map%nmode, map%nmode))
-        call sf_map_hessian(map, ab, .false., border, corner)
-        call indefinite_factor(map, ab, self%factor, status, border, corner)
+        call indefinite_factor(map, p%ab, self%factor, status, border, corner)
     end subroutine linear_init
 
     subroutine linear_tangent(self, change, response, status)
@@ -62,17 +102,19 @@ contains
         type(sf_data_t), intent(in) :: change
         type(sf_map_t), intent(out) :: response
         integer, intent(out) :: status
-        real(dp), allocatable :: load(:, :, :), unused(:, :)
+        real(dp), allocatable :: load(:, :, :), slope(:, :), chip(:), extra(:)
         real(dp) :: flux(3, self%map%nrad)
         associate (map => self%map)
             response = map
             response%y = 0
-            response%y(map%nbasis, :, 1:2) = change%edge
-            if (allocated(map%profile%iota_values)) then
-                call response%profile%set_hermite_iota(map%profile%iota_knots, &
-                    change%iota(:size(change%iota)/2), change%iota(size(change%iota)/2 + 1:))
-            else
-                response%profile%iota = change%iota
+            if (.not. self%free) response%y(map%nbasis, :, 1:2) = change%edge
+            response%phiedge = change%phiedge
+            flux(1, :) = change%phiedge*map%rho/pi
+            flux(2, :) = 0
+            if (.not. allocated(map%current_target)) then
+                call set_iota(response, change%iota)
+                flux(2, :) = matmul(self%basis_iota, change%iota)*map%phip &
+                    + map%chip/map%phip*flux(1, :)
             end if
             if (allocated(map%profile%pressure_values)) then
                 call response%profile%set_hermite_pressure(map%profile%pressure_knots, &
@@ -81,94 +123,158 @@ contains
             else
                 response%profile%pressure = change%pressure
             end if
-            response%phiedge = change%phiedge
-            flux(1, :) = change%phiedge*map%rho/pi
-            flux(2, :) = matmul(self%basis_iota, change%iota)*map%phip &
-                + map%chip/map%phip*flux(1, :)
             flux(3, :) = matmul(self%basis_pressure, change%pressure)
-            call second_variation(map, response%y, flux, load, unused)
-            call solve(self, -load, response%y, status)
-            response%y(map%nbasis, :, 1:2) = change%edge
+            call second_variation(map, response%y, flux, load, slope)
+            if (self%free) load(map%nbasis, :, 1:2) = load(map%nbasis, :, 1:2) + change%edge
+            allocate (chip(map%nrad), source=0.0_dp)
+            if (allocated(map%current_target)) then
+                extra = slope(2, :) - weighted(map, change%current)
+                call solve(self, -load, -extra, response%y, chip, status)
+                ! iota = chip/phip
+                response%chip = chip - map%chip/map%phip*flux(1, :)
+                call current_iota(response)
+            else
+                call solve(self, -load, chip, response%y, chip, status)
+            end if
+            if (.not. self%free) response%y(map%nbasis, :, 1:2) = change%edge
         end associate
     end subroutine linear_tangent
 
     subroutine linear_adjoint(self, y, gradient, status)
         !! y holds the derivatives of an observable in the state, gradient its
-        !! explicit derivatives in the data on entry and the total ones on exit.
+        !! explicit derivatives in the data on entry (iota of a prescribed current
+        !! included) and the total ones on exit.
         class(sf_linear_t), intent(inout) :: self
         real(dp), intent(in) :: y(:, :, :)
         type(sf_data_t), intent(inout) :: gradient
         integer, intent(out) :: status
         real(dp), allocatable :: lambda(:, :, :), product(:, :, :), slope(:, :)
-        real(dp) :: flux(3, self%map%nrad)
+        real(dp) :: flux(3, self%map%nrad), chip(self%map%nrad), iota(self%map%nrad)
         associate (map => self%map)
             allocate (lambda, mold=map%y)
-            call solve(self, y, lambda, status)
+            iota = 0
+            if (allocated(map%current_target)) call iota_transpose(map, gradient%iota, iota)
+            call solve(self, y, iota/map%phip, lambda, chip, status)
             if (status /= SF_OK) return
-            flux = 0
+            flux = 0; flux(2, :) = chip
             call second_variation(map, lambda, flux, product, slope)
-            gradient%edge = gradient%edge + y(map%nbasis, :, 1:2) - product(map%nbasis, :, 1:2)
-            gradient%iota = gradient%iota - matmul(slope(2, :)*map%phip, self%basis_iota)
+            if (self%free) then
+                gradient%edge = -lambda(map%nbasis, :, 1:2)
+            else
+                gradient%edge = gradient%edge + y(map%nbasis, :, 1:2) &
+                    - product(map%nbasis, :, 1:2)
+            end if
             gradient%pressure = gradient%pressure - matmul(slope(3, :), self%basis_pressure)
-            gradient%phiedge = gradient%phiedge &
-                - sum((slope(1, :) + map%chip/map%phip*slope(2, :))*map%rho)/pi
+            if (allocated(map%current_target)) then
+                gradient%current = weighted(map, chip)
+                gradient%iota = 0*gradient%iota
+                slope(1, :) = slope(1, :) + map%chip/map%phip**2*iota
+            else
+                gradient%iota = gradient%iota - matmul(slope(2, :)*map%phip, self%basis_iota)
+                slope(1, :) = slope(1, :) + map%chip/map%phip*slope(2, :)
+            end if
+            gradient%phiedge = gradient%phiedge - sum(slope(1, :)*map%rho)/pi
         end associate
     end subroutine linear_adjoint
 
-    subroutine solve(self, b, x, status)
-        !! K x = b on the free coefficients, x = 0 on the fixed ones.
+    subroutine set_iota(map, c)
+        type(sf_map_t), intent(inout) :: map
+        real(dp), intent(in) :: c(:)
+        if (allocated(map%profile%iota_values)) then
+            call map%profile%set_hermite_iota(map%profile%iota_knots, c(:size(c)/2), &
+                c(size(c)/2 + 1:))
+        else
+            map%profile%iota = c
+        end if
+    end subroutine set_iota
+
+    subroutine iota_transpose(map, coefficients, iota)
+        !! Derivatives in the Hermite coefficients that current_iota makes of iota
+        !! at the radial points become derivatives in these values.
+        type(sf_map_t), intent(in) :: map
+        real(dp), intent(in) :: coefficients(:)
+        real(dp), intent(out) :: iota(:)
+        type(sf_map_t) :: unit
+        integer :: r
+        unit = map
+        do r = 1, map%nrad
+            unit%chip = 0; unit%chip(r) = map%phip(r)
+            call current_iota(unit)
+            iota(r) = dot_product(coefficients, [unit%profile%iota_values, &
+                unit%profile%iota_slopes])
+        end do
+    end subroutine iota_transpose
+
+    function weighted(map, current) result(c)
+        !! The current's weight in F_chip, current_weight for any current.
+        type(sf_map_t), intent(in) :: map
+        real(dp), intent(in) :: current(:)
+        real(dp) :: c(size(current))
+        type(sf_map_t) :: other
+        allocate (other%wrad, source=map%wrad)
+        allocate (other%current_target, source=current)
+        other%mu0 = map%mu0; other%nrad = map%nrad
+        c = current_weight(other)
+    end function weighted
+
+    subroutine solve(self, b, bchip, x, chip, status)
+        !! K (x, chip) = (b, bchip) on the free coefficients, x = 0 on the fixed ones.
         type(sf_linear_t), intent(inout) :: self
-        real(dp), intent(in) :: b(:, :, :)
-        real(dp), intent(out) :: x(:, :, :)
+        real(dp), intent(in) :: b(:, :, :), bchip(:)
+        real(dp), intent(inout) :: x(:, :, :), chip(:)
         integer, intent(out) :: status
         real(dp) :: rhs(self%factor%n), sol(self%factor%n), rl(self%factor%nl), xl(self%factor%nl)
-        integer :: slot, k, f, g
+        integer :: slot, k, f, nm
         associate (map => self%map)
+            nm = map%nmode
             rhs = 0
             do f = 1, 2
-                do k = 1, map%nmode
+                do k = 1, nm
                     do slot = 1, map%nbasis
                         if (.not. map%fixed(slot, k, f)) rhs(sf_map_dof(map, slot, k, f)) = &
                             b(slot, k, f)
                     end do
                 end do
             end do
-            rl = b(1, :, SF_LAMBDA)
+            rl = 0
             ! lambda has no constant: its unit row stays zero.
-            rl(1) = 0
+            rl(2:nm) = b(1, 2:, SF_LAMBDA)
+            if (allocated(map%current_target)) rl(nm + 1:nm + map%nrad) = bchip
             call indefinite_solve(self%factor, rhs, sol, xl, status, rl)
             if (status /= SF_OK) return
             x = 0
             do f = 1, 2
-                do k = 1, map%nmode
+                do k = 1, nm
                     do slot = 1, map%nbasis
-                        g = sf_map_dof(map, slot, k, f)
-                        if (.not. map%fixed(slot, k, f)) x(slot, k, f) = sol(g)
+                        if (.not. map%fixed(slot, k, f)) x(slot, k, f) = &
+                            sol(sf_map_dof(map, slot, k, f))
                     end do
                 end do
             end do
-            x(1, 2:, SF_LAMBDA) = xl(2:)
+            x(1, 2:, SF_LAMBDA) = xl(2:nm)
+            if (allocated(map%current_target)) chip = xl(nm + 1:nm + map%nrad)
         end associate
     end subroutine solve
 
     subroutine second_variation(map, dy, flux, product, slope)
-        !! product = W_yy dy + W_yf df on every coefficient, the fixed ones
-        !! included, and slope = W_fy dy for f = (Phi'/2 pi, iota Phi'/2 pi, mu0 p)
-        !! at the radial points. The magnetic part of the point energy is
+        !! For the plasma energy W and f = (Phi'/2 pi, iota Phi'/2 pi, mu0 p) at the
+        !! radial points: product = W_yy dy + W_yf df on every coefficient, the
+        !! fixed ones included, and slope = W_fy dy + W_ff df without the second
+        !! derivatives in f_1 alone, which no caller needs. The magnetic part of the point energy is
         !! quadratic in the two fluxes, so Euler's identity gives its derivative
         !! in the first from the one in the second. The pressure part is linear.
         type(sf_map_t), intent(in) :: map
         real(dp), intent(in) :: dy(:, :, :), flux(:, :)
         real(dp), allocatable, intent(out) :: product(:, :, :), slope(:, :)
         real(dp) :: a(map%nmode, 0:1, 3), v(map%ntheta, map%nphi, 10), dv(map%ntheta, map%nphi, 10)
-        real(dp) :: gp(map%ntheta, map%nphi, 10), mixed(10, 3), h(10, 10), weight
+        real(dp) :: gp(map%ntheta, map%nphi, 10), mixed(10, 3), h(10, 10), ff(2), weight
         integer :: color, ee, r, i, j
         allocate (product, mold=dy)
         allocate (slope(3, map%nrad))
         product = 0; slope = 0
         do color = 0, map%degree
             !$omp parallel do schedule(dynamic) default(shared) &
-            !$omp private(ee, r, a, v, dv, gp, mixed, h, weight, i, j)
+            !$omp private(ee, r, a, v, dv, gp, mixed, h, ff, weight, i, j)
             do ee = 1, map%nelem
                 if (mod(ee, map%degree + 1) /= color) cycle
                 do r = (ee - 1)*map%ngauss + 1, ee*map%ngauss
@@ -180,9 +286,11 @@ contains
                     do j = 1, map%nphi
                         do i = 1, map%ntheta
                             call point(v(i, j, :), map%phip(r), map%chip(r), map%pres(r), &
-                                map%mu0, h, mixed)
+                                map%mu0, h, mixed, ff)
                             gp(i, j, :) = matmul(h, dv(i, j, :)) + matmul(mixed, flux(:, r))
                             slope(:, r) = slope(:, r) + weight*matmul(dv(i, j, :), mixed)
+                            slope(1, r) = slope(1, r) + weight*ff(1)*flux(2, r)
+                            slope(2, r) = slope(2, r) + weight*dot_product(ff, flux(:2, r))
                         end do
                     end do
                     call add_point_gradient(map, r, weight, gp, product)
@@ -192,9 +300,10 @@ contains
         end do
     end subroutine second_variation
 
-    pure subroutine point(v, phip, chip, pres, mu0, h, mixed)
+    pure subroutine point(v, phip, chip, pres, mu0, h, mixed, ff)
+        !! Second derivatives in v, in v and f, and ff = (w_12, w_22) in the fluxes.
         real(dp), intent(in) :: v(10), phip, chip, pres, mu0
-        real(dp), intent(out) :: h(10, 10), mixed(10, 3)
+        real(dp), intent(out) :: h(10, 10), mixed(10, 3), ff(2)
         real(dp) :: g(10), c(10), p(55), w, jac, gc, hcc
         integer :: i, j
         call sf_point_hessian(v(1), v(2), v(3), v(4), v(5), v(6), v(7), v(8), v(9), v(10), &
@@ -213,6 +322,7 @@ contains
             phip, chip, pres, mu0, gc, c(1), c(2), c(3), c(4), c(5), c(6), c(7), c(8), c(9), &
             c(10), hcc)
         mixed(:, 2) = c
+        ff = [(gc - chip*hcc)/phip, hcc]
         call sf_point_gradient(v(1), v(2), v(3), v(4), v(5), v(6), v(7), v(8), v(9), v(10), &
             phip, chip, 0.0_dp, mu0, w, jac, g(1), g(2), g(3), g(4), g(5), g(6), g(7), g(8), &
             g(9), g(10))
