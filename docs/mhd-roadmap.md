@@ -86,7 +86,7 @@ error first, then two-sided bounds of ideal eigenvalues, then island states.
 
 Steps MD1 to MD9 of the [derivative plan](differentiability.md#plan-for-magnetohydrodynamics). Done: edge field of nested states with
 magnetic sensors of [TIAGO](#division-of-work-with-tiago), displacement and field of the edge of an ideal plasma in
-[external fields that break the symmetry](stability-flux-coordinates.md#free-plasma-edge), used by TIAGO to infer displaced coils. Open first: edge field of islands and modes, resistive wall and marginal points in stability, adjoint of
+[external fields that break the symmetry](stability-flux-coordinates.md#free-plasma-edge), used by TIAGO to infer displaced coils. A closed resistive wall is part of the growth-rate gradient. Open first: edge field of islands and modes, marginal points in stability, adjoint of
 NN2 for all parameters. Gate: the three examples there, optimisation, tolerances and TIAGO inversion.
 
 ### G. Nonlinear evolution

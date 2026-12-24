@@ -25,13 +25,17 @@ module milca_ideal_flux_gradient
         type(flux_point_t), allocatable :: point(:)
         !> Eigenvalue equation in the eigenvector, zero for an eigenpair.
         real(dp) :: defect = 0
+        !> Derivative in the logarithm of the conductance of a resistive wall.
+        real(dp) :: conductance = 0
     end type flux_gradient_t
 contains
     subroutine flux_eigenvalue_gradient(space, equilibrium, gam, mu, lambda, x, &
-            gradient, status, vacuum_grid, surface)
+            gradient, status, vacuum_grid, surface, conductance)
         ! Not for an aligned space, whose basis depends on the equilibrium.
         ! vacuum_grid: points of the vacuum matrix of a space with a free edge, in theta and
-        ! in zeta per period. surface: the points of its ideal wall, which stays at rest.
+        ! in zeta per period. surface: the points of its wall, which stays at rest.
+        ! conductance: that of vacuum_matrix for a closed resistive wall. lambda is then -gamma^2
+        ! for the growth rate gamma of the mode x of wall_growth.
         type(flux_space_t), intent(in) :: space
         class(flux_equilibrium_t), intent(in) :: equilibrium
         real(dp), intent(in) :: gam, mu, lambda
@@ -39,13 +43,15 @@ contains
         type(flux_gradient_t), intent(out) :: gradient
         integer, intent(out) :: status
         integer, intent(in), optional :: vacuum_grid(2)
-        real(dp), intent(in), optional :: surface(:, :)
+        real(dp), intent(in), optional :: surface(:, :), conductance
         real(dp), parameter :: twopi = 2*acos(-1.0_dp)
-        real(dp) :: xq(space%degree + 3), wq(space%degree + 3), wa, defect
+        real(dp) :: xq(space%degree + 3), wq(space%degree + 3), wa, defect, currents, rate
         integer :: el, iq, i, j, k, nq, na, ne, nv, ok, bad
         status = 1
         if (size(x) /= space%ndof .or. space%aligned) return
-        if (allocated(space%potential_dof) .or. allocated(space%wall_decay)) return
+        if (allocated(space%potential_dof)) return
+        if (allocated(space%wall_decay) .neqv. present(conductance)) return
+        if (present(conductance) .and. .not. (present(surface) .and. lambda < 0)) return
         if (allocated(space%vacuum) .neqv. present(vacuum_grid)) return
         nq = size(xq); na = space%ntheta*space%nzeta
         ne = na*nq*(size(space%edges) - 1); nv = 0
@@ -77,6 +83,13 @@ contains
             if (ok /= 0) return
         end if
         gradient%defect = defect
+        if (present(conductance)) then
+            ! The energy Q(x, gamma) vanishes. Its derivative in gamma is that of gamma^2 x^H M x
+            ! and the sum of |y|^2 over the wall currents y.
+            rate = sqrt(-lambda)
+            gradient%conductance = rate*currents
+            call scale_points(2*rate/(2*rate + currents))
+        end if
         if (bad == 0 .and. ieee_is_finite(defect)) status = 0
     contains
         subroutine add_point(at, weight, slope, defect, ok)
@@ -108,28 +121,51 @@ contains
             end do
         end subroutine add_point
 
+        subroutine scale_points(factor)
+            real(dp), intent(in) :: factor
+            gradient%conductance = factor*gradient%conductance
+            do k = 1, size(gradient%point)
+                associate (s => gradient%point(k))
+                    s%x = factor*s%x; s%xu = factor*s%xu; s%xuu = factor*s%xuu
+                    s%lam = factor*s%lam; s%psi1 = factor*s%psi1; s%psi2 = factor*s%psi2
+                    s%iota = factor*s%iota; s%iota1 = factor*s%iota1
+                    s%p = factor*s%p; s%pp = factor*s%pp; s%density = factor*s%density
+                end associate
+            end do
+        end subroutine scale_points
+
         subroutine add_vacuum(nt, np, ok)
             ! The vacuum energy is the maximum over the curl-free fields H of
             ! -int |H|^2 + 2 Re int B1.H^* and the second integral one over the edge, with
             ! H = B1 at the maximum. Its change is that of these integrals at fixed H:
-            ! no operator of the vacuum is differentiated.
+            ! no operator of the vacuum is differentiated. The energy is also stationary in the
+            ! currents of a resistive wall, whose field is part of H.
             integer, intent(in) :: nt, np
             integer, intent(out) :: ok
-            complex(dp), allocatable :: matrix(:, :), fields(:, :, :), edge(:)
+            complex(dp), allocatable :: matrix(:, :), fields(:, :, :), edge(:), coupling(:, :), &
+                sources(:)
+            real(dp), allocatable :: decay(:)
             complex(dp) :: field(3), xi, flux, along(2)
             real(dp) :: skew, area(3), jac, weight, slope_jac, slope_b(2), orient, bt, bz
             type(flux_point_t) :: e
             integer :: h
             call vacuum_matrix(equilibrium, space%nfp, space%m, space%n, nt, np, mu, .false., &
-                matrix, skew, ok, surface=surface, edge_field=fields)
+                matrix, skew, ok, surface=surface, edge_field=fields, conductance=conductance, &
+                coupling=coupling, decay=decay)
             if (ok /= 0) return
             edge = x(space%radial_dof(space%nr, :))
+            sources = edge
+            if (present(conductance)) then
+                sources = matmul(conjg(transpose(coupling)), edge)/(decay + sqrt(-lambda))
+                currents = sum(abs(sources)**2)
+                sources = [edge, sources]
+            end if
             do j = 1, np
                 do i = 1, nt
                     k = ne + i + nt*(j - 1)
                     gradient%at(:, k) = [1.0_dp, twopi*(i - 1)/nt, twopi*(j - 1)/(space%nfp*np)]
                     call equilibrium%evaluate(1.0_dp, gradient%at(2, k), gradient%at(3, k), e)
-                    field = matmul(fields(:, i + nt*(j - 1), :), edge)
+                    field = matmul(fields(:, i + nt*(j - 1), :), sources)
                     area = cross(e%xu(:, 2), e%xu(:, 3))
                     jac = dot_product(e%xu(:, 1), area); orient = sign(1.0_dp, jac)
                     area = orient*area
