@@ -13,8 +13,10 @@ program coil_box_equilibrium
     !! Usage: coil_box_equilibrium input.nml   (namelists /box/, /plasma/)
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use coil_box_geometry
+    use milca_nonnested_gradient, only: nn_gradient_t, nn_gradient
+    use milca_local_ballooning, only: ballooning_t, field_line_ballooning
     use coil_box_setup, only: box_build, poincare, island_chains, section
-    use milca_coils_3d, only: coil_mu0
+    use milca_coils_3d, only: coil_mu0, coil_set_b_jacobian
     use milca_equilibrium_nonnested, only: free_b_field_t, nn_fourier_value
     use milca_equilibrium_state, only: EQ_VALUES, EQ_BR, EQ_BZ, EQ_BPHI
     use milca_nonnested_mapped, only: nn_map_t, nn_map_point, nn_split_field_t
@@ -68,10 +70,18 @@ program coil_box_equilibrium
     ! phi (0: about isotropic in arc length on the mean wall).
     character(len=16) :: exterior = 'panels'
     integer :: nystrom_nt = 48, nystrom_np = 0
+    ! The state is read from this file if it exists, else written to it.
+    character(len=512) :: state_file = ''
+    ! Ideal ballooning limit on the field lines through ballooning_points
+    ! points of each ray (R, Z, R, Z, phi in rad), followed for
+    ! ballooning_turns toroidal turns to each side.
+    real(dp) :: ballooning_ray(5, 8) = 0, ballooning_turns = 6
+    integer :: ballooning_points = 0
     namelist /plasma/ axis_rc, axis_zs, source_peak, source_width, chi_perp, &
         chi_ratio, g_par, g_ratio, decades, newton_tolerance, beta_range, &
         source_steps, source_halvings, plasma_current, free_boundary, trace_states, bem_nphi, &
-        bem_degree, bem_max_degree, exterior, nystrom_nt, nystrom_np
+        bem_degree, bem_max_degree, exterior, nystrom_nt, nystrom_np, state_file, &
+        ballooning_ray, ballooning_turns, ballooning_points
     type(nn_exterior_t) :: exterior_map
     type(bem_pair_options_t) :: bem_options
     type(bem_pair_report_t) :: bem_report
@@ -81,6 +91,7 @@ program coil_box_equilibrium
     type(nc_layout_t) :: lay
     type(nc_report_t) :: report, report_last
     type(nn_split_field_t) :: total
+    type(nn_gradient_t), pointer :: response => null()
     real(dp), allocatable :: x(:), x_last(:), x_prev(:), wall_grid(:, :)
     real(dp) :: pmax, pmean, b2mean, volume, peak, distance
     real(dp) :: fraction, increment, trial, f_prev
@@ -135,6 +146,8 @@ program coil_box_equilibrium
             bem_report%error_ratio
         if (st /= 0) error stop 'free-boundary exterior'
     end if
+    solve: block
+    if (state_loaded()) exit solve
     if (source_steps < 1) error stop 'source_steps'
     steps_done = 1
     peak = source_peak
@@ -207,6 +220,8 @@ program coil_box_equilibrium
         end if
         increment = increment/2
     end do
+    if (len_trim(state_file) > 0) call save_state()
+    end block solve
     call moments(field, total, map, nphi, pmax, pmean, b2mean, volume)
     call system_clock(c1)
     write (*, '(a,es11.3,a,es11.3,a,es11.3,a,es11.3,a,es11.3,a,f9.1)') &
@@ -224,6 +239,7 @@ program coil_box_equilibrium
         if (distance > max_trace_distance) error stop 'trace distance'
     end if
     if (len_trim(section_file) > 0) call section(total, field, map, trim(section_file))
+    if (ballooning_points > 0) call ballooning()
     if (any(island_turns > 0)) then
         call island_chains(total, field, map, period, island_turns, island_m, island_n, &
             island_bracket, island_reach, distance)
@@ -232,6 +248,86 @@ program coil_box_equilibrium
         if (distance > max_island_distance) error stop 'island distance'
     end if
 contains
+    logical function state_loaded() result(loaded)
+        integer :: u, n
+        loaded = .false.
+        if (len_trim(state_file) == 0) return
+        inquire (file=trim(state_file), exist=loaded)
+        if (.not. loaded) return
+        open (newunit=u, file=trim(state_file), access='stream', form='unformatted', status='old')
+        read (u) n
+        if (n /= size(x)) error stop 'state_file belongs to another discretisation'
+        read (u) x, report%voltage
+        close (u)
+        call nc_store(field, x, st)
+        if (st /= 0) error stop 'store of the state read'
+    end function
+
+    subroutine save_state()
+        integer :: u
+        open (newunit=u, file=trim(state_file), access='stream', form='unformatted', &
+            status='replace')
+        write (u) size(x), x, report%voltage
+        close (u)
+    end subroutine
+
+    subroutine ballooning()
+        ! gamma^2 mu0 rho in T^2/m^2 at the wave vector B x grad p of the
+        ! start point, on lines of the given and of twice the length. The
+        ! second form of the drive differs by the defect of force balance.
+        type(nn_gradient_t), target :: jets
+        type(ballooning_t) :: short, long
+        real(dp) :: start(3), b(3), db(3, 3), p, gp(3), wave(3), s, half, c
+        real(dp), allocatable :: row(:, :)
+        integer :: ray, i, k, bad, nray
+        call nn_gradient(field, jets, bad, map)
+        if (bad /= 0) error stop 'derivatives of the state'
+        response => jets
+        nray = count(ballooning_ray(1, :) > 0)
+        allocate (row(8, nray*ballooning_points))
+        !$omp parallel do schedule(dynamic) default(shared) &
+        !$omp private(ray, i, s, start, b, db, p, gp, wave, half, short, long, bad, c)
+        do k = 1, size(row, 2)
+            ray = (k - 1)/ballooning_points + 1
+            i = k - (ray - 1)*ballooning_points
+            s = real(i - 1, dp)/max(1, ballooning_points - 1)
+            start(:2) = (1 - s)*ballooning_ray(1:2, ray) + s*ballooning_ray(3:4, ray)
+            row(:2, k) = start(:2); row(3:, k) = -huge(1.0_dp)
+            c = start(1)
+            start = [c*cos(ballooning_ray(5, ray)), c*sin(ballooning_ray(5, ray)), start(2)]
+            call line_field(start, b, db)
+            call jets%pressure(start, p, gp)
+            gp = coil_mu0*(gp - b*dot_product(b, gp)/dot_product(b, b))
+            wave = [b(2)*gp(3) - b(3)*gp(2), b(3)*gp(1) - b(1)*gp(3), b(1)*gp(2) - b(2)*gp(1)]
+            wave = wave/norm2(wave)
+            row(3:4, k) = [p, norm2(gp)/coil_mu0]
+            half = ballooning_turns*2*acos(-1.0_dp)*c/norm2(b)
+            call field_line_ballooning(line_field, start, gp, wave, half, &
+                nint(100*ballooning_turns)*2, short, bad)
+            if (bad /= 0) cycle
+            row(5, k) = short%gamma2
+            call field_line_ballooning(line_field, start, gp, wave, 2*half, &
+                nint(100*ballooning_turns)*4, long, bad)
+            if (bad == 0) row(6:8, k) = [long%gamma2, long%balance, long%error]
+        end do
+        !$omp end parallel do
+        write (*, '(a)') 'ballooning: ray, R, Z, p, |grad p|, gamma^2 mu0 rho at the length, '// &
+            'at twice the length, second form, error'
+        do k = 1, size(row, 2)
+            write (*, '(a,i3,2f10.5,6es13.4)') 'ballooning ', (k - 1)/ballooning_points + 1, row(:, k)
+        end do
+    end subroutine
+
+    subroutine line_field(x, b, db)
+        ! Coils in closed form plus the plasma field of the solve.
+        real(dp), intent(in) :: x(3)
+        real(dp), intent(out) :: b(3), db(3, 3)
+        real(dp) :: bc(3), dbc(3, 3)
+        call response%cartesian(x, b, db)
+        call coil_set_b_jacobian(coils, weights, x, bc, dbc)
+        b = b + bc; db = db + dbc
+    end subroutine
+
     integer function isotropic_np(nt) result(np)
         ! Grid spacing about equal in arc length on the mean wall: np P
         ! points per turn of length 2 pi R0 for nt along its perimeter.

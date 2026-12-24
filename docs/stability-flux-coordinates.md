@@ -185,6 +185,9 @@ p'(\psi)=\frac{\mathbf B\cdot(\nabla p\times\mathbf k)}{B^2}=\text{const},\qquad
   interpolant is differentiated. On the Solov'ev equilibrium (P3, 8, 16 and 32 rings)
   B converges with order 2.9 and grad B with 2.4, and gamma^2 is within 2e-4 of the
   exact field.
+- States in a mapped box: the nodes hold the physical components of the field, the map gives the derivatives. In a turning
+  ellipse (P3, 3 and 6 rings) B is within 3e-4 and 8e-5, grad B within 2 % and 1 % and grad p within 5e-4 and 2e-4
+  (`nonnested_mapped_derivatives`). `coil_box_equilibrium` adds the closed-form field of the coils and its gradient.
 - Next to a 2/1 island of a tokamak with R_0/a = 10, lines through the O phase are
   unstable where those through the X phase are stable
   ([benchmark](../benchmarks/island-ballooning/README.md)).
