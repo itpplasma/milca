@@ -7,7 +7,12 @@
 !!                    (2) of island-heat-jorek on 8, 16, 32 rings, L2 order of
 !!                    u, j, p and Phi;
 !!   limit:           the island-pressure case at s0 = 0.04, 0.02, 0.01: p and
-!!                    Phi of the reduced and the full NN2 model differ by O(beta).
+!!                    Phi of the reduced and the full NN2 model differ by O(beta);
+!!   advection:       the pressure advection of a given drift in the field
+!!                    F/R against v.grad p + gamma p div v, div v = 2 dPhi/dZ/F;
+!!   tearing [NR R0 ETA*R0]:  growth rate of the 2/1 tearing mode at large
+!!                    aspect ratio against the cylindrical reduced-MHD
+!!                    eigenproblem.
 program test_reduced_mhd
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use island_heat_case, only: circle_map, island_b, r0, gauss
@@ -16,15 +21,17 @@ program test_reduced_mhd
     use milca_nonnested_coupled, only: nc_problem_t, nc_report_t, nc_background, &
         nc_trig, nc_layout_t, nc_layout, nc_continue
     use milca_reduced_mhd, only: rm_layout_t, rm_layout, rm_residual, rm_jacobian, &
-        rm_solve, rm_exact_load, rm_fixed, rm_continue
+        rm_solve, rm_exact_load, rm_fixed, rm_continue, rm_motion_t, rm_pencil
+    use milca_shift_invert, only: shift_invert_spectrum
     use milca_reduced_mhd_leaves, only: reduced_rows, reduced_rows_jvp, &
         reduced_defect
-    use fortfem_meridian_feec_n, only: meridian_qgrad
+    use fortfem_meridian_feec_n, only: meridian_qgrad, meridian_lagrange_nodes
     use fortsparse, only: csc_t, csc_matvec
     implicit none
     character(32) :: mode, arg
     integer :: order
     real(dp) :: s0 = 0 ! source amplitude of the limit case
+    real(dp) :: r_major = 40 ! major radius of the tearing case, a = 1
     call get_command_argument(1, mode)
     select case (trim(mode))
     case ('leaf')
@@ -37,10 +44,140 @@ program test_reduced_mhd
         call check_mms(order)
     case ('limit')
         call check_limit()
+    case ('advection')
+        call check_advection()
+    case ('tearing')
+        call check_tearing()
     case default
-        error stop 'usage: test_reduced_mhd leaf | jacobian ORDER | mms ORDER | limit'
+        error stop 'usage: test_reduced_mhd leaf | jacobian ORDER | mms ORDER | limit | advection | tearing'
     end select
 contains
+    subroutine check_tearing()
+        ! q = 1.4 (1 + (r/0.7)^2), uniform density, zero pressure, times in
+        ! R0/v_A. The reference is the largest eigenvalue of
+        !   g a = F f + eta L a,  g L f = -F L a + (m/r) j' a,  F = m/q - n,
+        ! L = (1/r) d_r r d_r - m^2/r^2, a = f = 0 at r = 1, for m/n = 2/1 and
+        ! eta = 1e-3, from a Chebyshev collocation on 60 and 100 radii, which
+        ! agree in all digits. The torus differs by O(1/R0^2).
+        real(dp), parameter :: exact = 2.276202e-3_dp, q0 = 1.4_dp, rq = 0.7_dp
+        type(flux_mesh_t) :: fm
+        type(free_b_field_t) :: field
+        type(nc_problem_t) :: problem
+        type(rm_layout_t) :: lay
+        type(rm_motion_t) :: motion
+        type(csc_t) :: shifted, mass
+        real(dp), allocatable :: x(:), nodes(:, :)
+        logical, allocatable :: massless(:)
+        complex(dp) :: values(2)
+        complex(dp), allocatable :: vectors(:, :)
+        real(dp) :: residuals(2), s, eta, rate
+        integer :: nr, i, st, clock(3)
+        nr = 14; eta = 1.0e-3_dp
+        if (command_argument_count() > 1) then
+            call get_command_argument(2, arg); read (arg, *) nr
+            call get_command_argument(3, arg); read (arg, *) r_major
+            call get_command_argument(4, arg); read (arg, *) eta
+        end if
+        call system_clock(clock(1), clock(3))
+        call flux_mesh_build([(real(i, dp)/nr, i=1, nr)], 8, 4096, 3, large_circle, fm, st)
+        if (st /= 0) error stop 'mesh'
+        call nn_build(fm, 3, 1, [r_major, 0.0_dp], 1.0_dp, r_major, 1.0_dp, field, st)
+        if (st /= 0) error stop 'build'
+        lay = rm_layout(field)
+        problem%g_par = r_major/eta; problem%g_perp = 1.0e-9_dp
+        problem%source => heating ! s0 = 0
+        problem%closure%drive = 'V'
+        allocate (x(lay%n), source=0.0_dp)
+        call meridian_lagrange_nodes(field%fs, nodes)
+        do i = 1, lay%n0
+            s = ((nodes(1, i) - r_major)**2 + nodes(2, i)**2)/rq**2
+            x(lay%iu + i) = rq**2/(2*r_major*q0)*log((1 + s)/(1 + 1/rq**2))
+            x(lay%ij + i) = 2/(r_major*q0*(1 + s)**2)
+        end do
+        motion%shift = 2*exact/r_major
+        call rm_pencil(field, problem, x, motion, shifted, mass, massless, st)
+        if (st /= 0) error stop 'pencil'
+        allocate (vectors(lay%n, size(values)))
+        call shift_invert_spectrum(shifted, mass, massless, motion%shift, values, vectors, &
+            residuals, st)
+        if (st /= 0) error stop 'spectrum'
+        call system_clock(clock(2))
+        rate = maxval(real(values))*r_major
+        print '(a, 2(2es13.5, 2x))', 'eigenvalues times R0', values*r_major
+        print '(a, i0, a, f7.1, a, es13.6, a, es10.2, a, f6.1)', 'rings ', nr, ' R0 ', r_major, &
+            ' rate ', rate, ' error ', rate/exact - 1, ' seconds ', &
+            real(clock(2) - clock(1), dp)/clock(3)
+        if (command_argument_count() > 1) return
+        if (abs(rate/exact - 1) > 0.01_dp) error stop 'tearing growth rate'
+    end subroutine
+
+    subroutine check_advection()
+        ! v = B x grad Phi/B^2 = (R/F)(Phi_Z, -Phi_R) in B = F/R e_phi. With
+        ! x = R - R0, Phi = (1 - r^2) (x + 2 Z), p = 1 + x + Z/2 and the test
+        ! function w = 1 - r^2, which vanishes on the wall, the weak row equals
+        ! the integral of w (v.grad p + gamma p div v), taken here by the
+        ! polar midpoint rule.
+        real(dp), parameter :: gam = 5.0_dp/3
+        integer, parameter :: nu = 2000, nt = 64
+        type(flux_mesh_t) :: fm
+        type(free_b_field_t) :: field
+        type(nc_problem_t) :: problem
+        type(rm_layout_t) :: lay
+        type(rm_motion_t) :: motion
+        type(csc_t) :: moving, mass, steady
+        real(dp), allocatable :: x(:), y(:), w(:), nodes(:, :)
+        logical, allocatable :: massless(:)
+        real(dp) :: u, th, xx, z, s, pr, exact, got, store, exact_store, area
+        integer :: i, j, st
+        r_major = 3
+        call flux_mesh_build([(real(i, dp)/6, i=1, 6)], 8, 4096, 3, large_circle, fm, st)
+        if (st /= 0) error stop 'mesh'
+        call nn_build(fm, 4, 0, [r_major, 0.0_dp], 1.0_dp, 2*r_major, 1.0_dp, field, st)
+        if (st /= 0) error stop 'build'
+        lay = rm_layout(field)
+        problem%g_perp = 1.0e-3_dp; problem%source => heating; problem%closure%drive = 'V'
+        call meridian_lagrange_nodes(field%fs, nodes)
+        allocate (x(lay%n), y(lay%n), w(lay%n), source=0.0_dp)
+        do i = 1, lay%n0
+            xx = nodes(1, i) - r_major; z = nodes(2, i); s = 1 - xx**2 - z**2
+            x(lay%ip + i) = 1 + xx + z/2
+            y(lay%iphi + i) = s*(xx + 2*z)
+            w(lay%ip + i) = s
+        end do
+        motion%gamma = gam
+        call rm_pencil(field, problem, x, motion, moving, mass, massless, st)
+        if (st /= 0) error stop 'pencil'
+        call rm_jacobian(field, problem, x, steady, st)
+        if (st /= 0) error stop 'jacobian'
+        got = dot_product(w, csc_matvec(moving, y) - csc_matvec(steady, y))
+        store = dot_product(w, csc_matvec(mass, w))
+        exact = 0; exact_store = 0
+        do i = 1, nu
+            u = (i - 0.5_dp)/nu
+            do j = 1, nt
+                th = 2*acos(-1.0_dp)*j/nt
+                xx = u*cos(th); z = u*sin(th); s = 1 - u*u; pr = 1 + xx + z/2
+                area = (r_major + xx)*u*2*acos(-1.0_dp)/nt/nu
+                associate (f_r => s - 2*xx*(xx + 2*z), f_z => 2*s - 2*z*(xx + 2*z), &
+                        f => 2*r_major)
+                    exact = exact + area*s*((r_major + xx)/f*(f_z - f_r/2) &
+                        + gam*pr*2*f_z/f)
+                end associate
+                exact_store = exact_store + area*s*s
+            end do
+        end do
+        print '(a, 2es20.12)', 'advection of p, exact ', got, exact
+        print '(a, 2es20.12)', 'mass of p, exact      ', store, exact_store
+        if (abs(got/exact - 1) > 1.0e-5_dp) error stop 'pressure advection'
+        if (abs(store/exact_store - 1) > 1.0e-5_dp) error stop 'pressure mass'
+    end subroutine
+
+    subroutine large_circle(u, theta, x)
+        real(dp), intent(in) :: u, theta
+        real(dp), intent(out) :: x(2)
+        x = [r_major + u*cos(theta), u*sin(theta)]
+    end subroutine
+
     subroutine check_leaf()
         ! Closed forms of the reduced rows written from the model equations
         ! of docs/reduced-mhd-nn2.md, not from the NN2 leaves.

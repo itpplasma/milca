@@ -27,21 +27,37 @@ module milca_reduced_mhd
     use milca_equilibrium_nonnested, only: free_b_field_t, nn_locate
     use milca_nonnested_mapped, only: nn_vector_field_i
     use milca_nonnested_coupled, only: nc_problem_t, nc_report_t, nc_validate, &
-        nc_source_data, nc_trig, nc_newton_step, nc_abs_matvec
+        nc_source_data, nc_trig, newton_system_t, nc_newton, reduced_system
     use milca_island_closure, only: ISLAND_INVALID, ISLAND_NULL_FIELD, ISLAND_BAD_DATA
     use milca_reduced_mhd_leaves, only: reduced_rows, reduced_rows_jvp, &
-        reduced_field, reduced_defect
+        reduced_field, reduced_defect, reduced_motion_jvp
     implicit none
     private
     public :: rm_layout_t, rm_layout, rm_fixed, rm_validate, rm_residual
     public :: rm_jacobian, rm_solve, rm_continue, rm_exact_load, rm_defect
-    public :: rm_field_t, rm_exact_i
+    public :: rm_field_t, rm_exact_i, rm_motion_t, rm_pencil
 
     type :: rm_layout_t
         ! Block n holds toroidal mode n*period; phi samples span one period.
         integer :: modes = 0, nb = 1, n0 = 0, nv = 0, period = 1
         integer :: iu = 0, ij = 0, ip = 0, iphi = 0, n = 0
     end type
+
+    ! Density and adiabatic index of the time-dependent rows, and the factor
+    ! of the time derivatives in the assembled matrix.
+    type :: rm_motion_t
+        real(dp) :: density = 1, gamma = 5.0_dp/3, shift = 0
+        logical :: mass_only = .false.
+    end type
+
+    type, extends(newton_system_t) :: reduced_system_t
+        type(free_b_field_t), pointer :: field => null()
+        type(nc_problem_t), pointer :: problem => null()
+        real(dp), allocatable :: weak(:) ! optional weak load of rm_residual
+    contains
+        procedure :: residual => reduced_residual
+        procedure :: jacobian => reduced_jacobian
+    end type reduced_system_t
 
     abstract interface
         subroutine rm_exact_i(x, phi, f, g)
@@ -171,6 +187,42 @@ contains
         call assemble(field, problem, x, .true., status, jac=jac)
     end subroutine
 
+    subroutine rm_pencil(field, problem, x, motion, shifted, mass, massless, status)
+        ! Linearisation M dy/dt = -J y about the state x of
+        !     du/dt + B.grad Phi/|B_v|^2 - j/g_par = 0,
+        !     div(J - rho grad_perp dPhi/dt/|B_v|^2) = 0,
+        !     dp/dt + v.grad p + gamma p div v = div(K grad p) + S,
+        ! with Ampere unchanged. shifted = J + shift M with unit rows on the wall.
+        ! x need not be stationary: its residual acts as a frozen source.
+        type(free_b_field_t), intent(in) :: field
+        type(nc_problem_t), intent(in) :: problem
+        real(dp), intent(in) :: x(:)
+        type(rm_motion_t), intent(in) :: motion
+        type(csc_t), intent(out) :: shifted, mass
+        logical, allocatable, intent(out) :: massless(:)
+        integer, intent(out) :: status
+        type(rm_layout_t) :: lay
+        type(rm_motion_t) :: only
+        type(csc_t) :: full
+        logical, allocatable :: fixed(:)
+        character(160) :: message
+        integer :: i
+        call rm_validate(field, problem, status, message)
+        if (status /= 0) return
+        call assemble(field, problem, x, .true., status, jac=full, motion=motion)
+        if (status /= 0) return
+        lay = rm_layout(field)
+        fixed = rm_fixed(field)
+        call reduced_system(full, fixed, [(i, i=1, lay%n)], shifted, status)
+        if (status /= 0) return
+        only = motion
+        only%shift = 1; only%mass_only = .true.
+        call assemble(field, problem, x, .true., status, jac=mass, motion=only)
+        if (status /= 0) return
+        massless = fixed
+        massless(lay%ij + 1:lay%ip) = .true.
+    end subroutine
+
     subroutine rm_exact_load(field, problem, exact, load, status)
         ! Weak residual of the exact fields at the quadrature points: the
         ! manufactured load for which exact solves the continuous rows.
@@ -190,7 +242,7 @@ contains
         call assemble(field, problem, x, .false., status, r=load, exact=exact)
     end subroutine
 
-    subroutine assemble(field, problem, x, want, status, r, jac, exact)
+    subroutine assemble(field, problem, x, want, status, r, jac, exact, motion)
         type(free_b_field_t), intent(in) :: field
         type(nc_problem_t), intent(in) :: problem
         real(dp), intent(in) :: x(:)
@@ -199,6 +251,7 @@ contains
         real(dp), allocatable, intent(out), optional :: r(:)
         type(csc_t), intent(out), optional :: jac
         procedure(rm_exact_i), optional :: exact
+        type(rm_motion_t), intent(in), optional :: motion
         type(rm_layout_t) :: lay
         type(fortsparse_status_t) :: st
         real(dp), allocatable :: rl(:, :), jl(:, :, :), vals(:), ker(:, :, :, :, :, :, :)
@@ -231,13 +284,13 @@ contains
             failure = 0
             off = 0
             !$omp parallel do default(none) shared(field, problem, lay, nphi, x, t0, &
-            !$omp& t1, want, rl, jl, ker, gl, off) private(t, k, ierr) &
+            !$omp& t1, want, rl, jl, ker, gl, off, motion) private(t, k, ierr) &
             !$omp& schedule(static) reduction(max:failure)
             do t = t0, t1
                 k = t - t0 + 1
                 if (want) then
                     call element(field, problem, lay, nphi, x, t, rl(:, k), &
-                        ker(:, :, :, :, :, :, k), ierr, jl(:, :, k), exact)
+                        ker(:, :, :, :, :, :, k), ierr, jl(:, :, k), exact, motion)
                     off(k + 1) = count(abs(jl(:, :, k)) > 0)
                 else
                     call element(field, problem, lay, nphi, x, t, rl(:, k), &
@@ -279,7 +332,8 @@ contains
         status = 0
     end subroutine
 
-    subroutine element(field, problem, lay, nphi, x, t, rl, ker, status, jl, exact)
+    subroutine element(field, problem, lay, nphi, x, t, rl, ker, status, jl, exact, &
+            motion)
         ! Local rows and columns [u | j | p | Phi], each block-major with
         ! n0 = nl0 entries per block. A test or trial function of a block
         ! has the components (value, d_R, d_phi/R, d_Z) = (val tr, grad_R tr,
@@ -296,6 +350,7 @@ contains
         integer, intent(out) :: status
         real(dp), intent(out), optional :: jl(:, :)
         procedure(rm_exact_i), optional :: exact
+        type(rm_motion_t), intent(in), optional :: motion
         real(dp) :: val(field%fs%nl0), grad(2, field%fs%nl0), xq(2), wq, rr, w
         real(dp) :: cl(field%fs%nl0, lay%nb, 4), fv(lay%nb, 4), fr(lay%nb, 4), &
             fz(lay%nb, 4), tr(lay%nb), dtr(lay%nb), tw(4, lay%nb), phi, two_pi
@@ -307,6 +362,10 @@ contains
             0, 5, 6, 7, 0, 8, 9, 10], [4, 4])
         integer :: q, j, k, kk, a, c, bk, bl, n0, nb, i
         logical :: jacobian
+        real(dp) :: moving(4, 4, 4, 4)
+        integer :: static
+        static = 1
+        if (present(motion)) static = merge(0, 1, motion%mass_only)
         status = 1
         rl = 0; ker = 0; cl = 0
         n0 = field%fs%nl0; nb = lay%nb
@@ -383,14 +442,16 @@ contains
                         dout(4, i), dout(5, i), dout(6, i), dout(7, i), dout(8, i), &
                         dout(9, i), dout(10, i), dout(11, i))
                 end do
+                if (present(motion)) call time_terms()
                 do kk = 1, 4
                     ! m(a, c): row component a of each row by trial component c.
                     do k = 1, 4
                         m = 0
                         do c = 1, 4
-                            if (sk(c, kk) == 0) cycle
+                            if (sk(c, kk) == 0 .or. static == 0) cycle
                             m(:, c) = row_tangent(k, dout(:, sk(c, kk)))
                         end do
+                        if (present(motion)) m = m + moving(:, :, k, kk)
                         if (.not. any(abs(m) > 0)) cycle
                         do bl = 1, nb
                             do bk = 1, nb
@@ -415,6 +476,39 @@ contains
         end do
         status = 0
     contains
+        subroutine time_terms()
+            ! moving(a, c, k, kk): tangent of component a of row k by trial
+            ! component c of field kk of the time derivatives, times the shift,
+            ! and of the advection of p.
+            real(dp) :: d(8), dgp(3), dgf(3), dgt(3), dp0, du, dpt
+            integer :: kk, c
+            moving = 0
+            do kk = 1, 4
+                if (kk == 2) cycle
+                do c = 1, 4
+                    if (kk == 1 .and. c > 1 .or. kk == 4 .and. c == 1) cycle
+                    dgp = 0; dgf = 0; dgt = 0; dp0 = 0; du = 0; dpt = 0
+                    if (kk == 1) du = motion%shift
+                    if (kk == 3 .and. c == 1) then
+                        dpt = motion%shift; dp0 = static
+                    end if
+                    if (kk == 3 .and. c > 1) dgp(c - 1) = static
+                    if (kk == 4) then
+                        dgt(c - 1) = motion%shift; dgf(c - 1) = static
+                    end if
+                    call reduced_motion_jvp(bv(1), bv(2), bv(3), g(1, 3), g(2, 3), &
+                        g(3, 3), g(1, 4), g(2, 4), g(3, 4), f(3), 0.0_dp, 0.0_dp, &
+                        0.0_dp, 0.0_dp, 0.0_dp, motion%density, motion%gamma, &
+                        0.0_dp, 0.0_dp, 0.0_dp, dgp(1), dgp(2), dgp(3), dgf(1), &
+                        dgf(2), dgf(3), dp0, du, dpt, dgt(1), dgt(2), dgt(3), 0.0_dp, &
+                        0.0_dp, d(1), d(2), d(3), d(4), d(5), d(6), d(7), d(8))
+                    moving(1, c, 1, kk) = d(1)
+                    moving(:, c, 3, kk) = d(2:5)
+                    moving(2:4, c, 4, kk) = d(6:8)
+                end do
+            end do
+        end subroutine
+
         pure function row_tangent(k, d) result(v)
             ! Tangent of the row integrand k from the tangent d of the outputs.
             integer, intent(in) :: k
@@ -506,13 +600,27 @@ contains
         call move_alloc(vi, vals)
     end subroutine
 
+    subroutine reduced_residual(self, x, r, status)
+        class(reduced_system_t), intent(in) :: self
+        real(dp), intent(in) :: x(:)
+        real(dp), allocatable, intent(out) :: r(:)
+        integer, intent(out) :: status
+        call rm_residual(self%field, self%problem, x, r, status, self%weak)
+    end subroutine reduced_residual
+
+    subroutine reduced_jacobian(self, x, jac, status)
+        class(reduced_system_t), intent(in) :: self
+        real(dp), intent(in) :: x(:)
+        type(csc_t), intent(out) :: jac
+        integer, intent(out) :: status
+        call rm_jacobian(self%field, self%problem, x, jac, status)
+    end subroutine reduced_jacobian
+
     subroutine rm_solve(field, problem, x, report, status, tol, max_steps, load)
-        ! Newton with the exact Jacobian and residual backtracking on the
-        ! blockwise normwise backward error |r|/(|J| m + |load|), m = |x| plus
-        ! the block maximum, as nc_solve. On entry x is the seed with the
+        ! Newton solution (nc_newton). On entry x is the seed with the
         ! Dirichlet data in its fixed entries. On exit field%p holds p.
-        type(free_b_field_t), intent(inout) :: field
-        type(nc_problem_t), intent(in) :: problem
+        type(free_b_field_t), intent(inout), target :: field
+        type(nc_problem_t), intent(in), target :: problem
         real(dp), intent(inout) :: x(:)
         type(nc_report_t), intent(out) :: report
         integer, intent(out) :: status
@@ -520,16 +628,12 @@ contains
         integer, intent(in), optional :: max_steps
         real(dp), intent(in), optional :: load(:)
         type(rm_layout_t) :: lay
-        type(csc_t) :: jac
-        type(sparse_solver_t) :: solver
-        real(dp), allocatable :: r(:), dx(:), trial(:), scale(:), rt(:), weak(:)
+        type(reduced_system_t) :: system
+        real(dp), allocatable :: weak(:)
         logical, allocatable :: mask(:)
-        integer, allocatable :: rep(:)
-        real(dp) :: target, merit, merit_trial, alpha, w(4)
-        integer :: it, steps, st, ls, i
+        real(dp) :: target
+        integer :: steps, st, i
         character(160) :: why
-        logical :: factored
-        factored = .false.
         target = 1.0e-11_dp; steps = 30
         if (present(tol)) target = tol
         if (present(max_steps)) steps = min(max_steps, 40)
@@ -539,7 +643,6 @@ contains
         lay = rm_layout(field)
         if (size(x) /= lay%n) return
         mask = rm_fixed(field)
-        rep = [(i, i=1, lay%n)]
         allocate (weak(lay%n))
         call source_scale(field, problem, lay, weak, st)
         if (st /= 0) return
@@ -548,46 +651,17 @@ contains
             weak = weak + abs(load)
         end if
         where (mask) weak = 0
-        w = huge(1.0_dp)
-        why = ''
-        do it = 0, steps
-            if (it == 0) call rm_residual(field, problem, x, r, st, load)
-            if (st /= 0) exit
-            call rm_jacobian(field, problem, x, jac, st)
-            if (st /= 0) exit
-            scale = nc_abs_matvec(jac, magnitude(x, lay)) + weak
-            call backward(r, scale, lay, w)
-            report%history(it) = maxval(w); report%residual(:4) = w
-            report%newton_steps = it
-            if (maxval(w) <= target) exit
-            if (it == steps) exit
-            call nc_newton_step(jac, mask, rep, -r, solver, factored, dx, st, why)
-            if (st /= 0) exit
-            scale = nc_abs_matvec(jac, magnitude(abs(x) + abs(dx), lay)) + weak
-            call backward(r, scale, lay, w)
-            merit = sum(w**2)
-            alpha = 1
-            do ls = 1, 12
-                trial = x + alpha*dx
-                call rm_residual(field, problem, trial, rt, st, load)
-                if (st == 0) then
-                    call backward(rt, scale, lay, w)
-                    merit_trial = sum(w**2)
-                    if (merit_trial < merit) exit
-                end if
-                alpha = alpha/2
-            end do
-            if (ls > 12) then
-                if (st == 0) then
-                    st = 1
-                    why = 'No residual decrease in 12 line-search halvings'
-                end if
-                exit
-            end if
-            x = trial
-            call move_alloc(rt, r)
-        end do
-        if (factored) call sparse_destroy(solver)
+        system%field => field; system%problem => problem
+        if (present(load)) system%weak = load
+        system%mask = mask; system%load = weak
+        system%rep = [(i, i=1, lay%n)]
+        system%before = [(i*lay%nv, i=0, 3)]
+        system%last = [(i*lay%nv, i=1, 4)]
+        call nc_newton(system, x, report, st, target, steps, why)
+        if (st == -1) then
+            status = 1
+            return
+        end if
         if (st /= 0) then
             status = st
             select case (st)
@@ -601,8 +675,6 @@ contains
             end select
             return
         end if
-        status = 1
-        if (maxval(w) > target) return
         field%p = x(lay%ip + 1:lay%ip + lay%nv)
         status = 0
     end subroutine
@@ -625,31 +697,6 @@ contains
         call assemble(field, drive, x0, .false., status, r=r0)
         if (status /= 0) return
         weak(lay%ip + 1:lay%iphi) = abs(r0(lay%ip + 1:lay%iphi))
-    end subroutine
-
-    function magnitude(x, lay) result(m)
-        ! |x| plus the block maximum, so that a block that vanishes in the
-        ! seed still sets the scale of the rows it couples to.
-        real(dp), intent(in) :: x(:)
-        type(rm_layout_t), intent(in) :: lay
-        real(dp) :: m(size(x))
-        integer :: k, lo, hi
-        do k = 0, 3
-            lo = k*lay%nv + 1; hi = (k + 1)*lay%nv
-            m(lo:hi) = abs(x(lo:hi)) + maxval(abs(x(lo:hi)))
-        end do
-    end function
-
-    subroutine backward(r, scale, lay, w)
-        ! Blockwise normwise backward error |r_blk|/| |J| m + |load| |_blk.
-        real(dp), intent(in) :: r(:), scale(:)
-        type(rm_layout_t), intent(in) :: lay
-        real(dp), intent(out) :: w(4)
-        integer :: k, lo, hi
-        do k = 0, 3
-            lo = k*lay%nv + 1; hi = (k + 1)*lay%nv
-            w(k + 1) = norm2(r(lo:hi))/max(tiny(1.0_dp), norm2(scale(lo:hi)))
-        end do
     end subroutine
 
     subroutine rm_continue(field, problem, x, report, status, tol, decades, &

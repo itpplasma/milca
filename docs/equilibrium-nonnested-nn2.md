@@ -204,11 +204,19 @@ curl^T M2 curl and M1 grad, so the constant blocks are exact.
   inner-wall V0 nodes as a floating conductor. Its mode-0 lambda and Phi
   nodes are tied to one unknown each, which removes the null space and
   imposes zero net current into the wall.
-- Newton. A general sparse LU (MUMPS unsymmetric, otherwise SuperLU) with
-  backtracking on the blockwise backward error |r|/(|J| m), where m is |x|
-  plus the block maximum and the source load |<v, S>| is included. The line
-  search is scaled by |J|(|x| + |dx|) so that a seed with p = 0 or Phi = 0 is
-  admissible. A later step first runs FGMRES on the current exact Jacobian,
+- Newton. `nc_newton` drives the full and the reduced model with a general
+  sparse LU (MUMPS unsymmetric, otherwise SuperLU). The residual measure is the
+  blockwise backward error |r|/(|J| m), where m is |x| plus the block maximum
+  and the source load |<v, S>| is included. The line search is scaled by
+  |J|(|x| + |dx|) so that a seed with p = 0 or Phi = 0 is admissible. It takes a
+  step that lowers this measure or passes the natural monotonicity test of
+  Deuflhard:
+  the next correction with the same factors must be shorter than the present one. The
+  residual alone rejects good steps at a high anisotropy, where it mixes rows
+  that differ by chi_par/chi_perp: a 2/1 island at 1e8 took 389 steps with
+  the residual test and takes 21 with both. Convergence needs the backward
+  error below the tolerance and a remaining correction below 1e-8 of the
+  block maximum. A later step first runs FGMRES on the current exact Jacobian,
   right-preconditioned by the LU of an earlier step, and accepts it at
   relative residual 1e-10 within 20 iterations, otherwise it refactors.
   Tangents and adjoints of a converged state are solves with that Jacobian.
@@ -252,8 +260,21 @@ satisfies. Ampere tested with a function constant on a closed line then
 forces g_perp grad Phi to carry the mismatch, so Phi grows like
 g_par/g_perp and feeds V through Ohm's law. The amplitude depends on the
 discrete line closure of each mesh, not on h alone, so it is not monotone
-in the mesh size. P3 reduces the B error enough to suppress it at
-chi_par/chi_perp = 1e6, so NN2 comparisons at ratios >= 1e6 use P3. A
+in the mesh size. On Landreman family 1 with four toroidal modes the relative errors
+of the converged states against the exact one are:
+
+| chi_par/chi_perp | element | rings | B | p | V | Phi |
+|---|---|---|---|---|---|---|
+| 1e4 | P2 | 4, 8, 16 | | | 3.4e-4, 1.2e-4, 3.1e-5 | 1.6e-2, 5.1e-3, 1.2e-3 |
+| 1e6 | P2 | 4, 8, 16 | | | 8.6e-5, 6.3e-5, 2.5e-5 | 0.09, 0.82, 0.68 |
+| 1e4 | P3 | 8, 16 | 5.7e-5, 7.4e-6 | 4.7e-6, 2.0e-6 | 2.7e-6, 3.4e-7 | 4.2e-5, 2.6e-5 |
+| 1e6 | P3 | 8, 16 | 5.9e-5, 1.2e-5 | 7.7e-5, 4.7e-5 | 4.4e-7, 3.4e-7 | 0.10, 0.06 |
+
+At 1e4 P3 has the orders 2.9 in B and 3.0 in V. At 1e6 the order in B drops to 2.3
+and the pressure error is 20 times larger, so P3 weakens the pollution without
+removing it. On 4 rings at 1e6 the residual of the seed is below the tolerance, but
+its Newton correction is 240 times the state, and no solution is found. A result at
+1e6 on closed lines needs a mesh refinement of the quantity in question. A
 robust P2 would need a closed-line gauge for Phi paired with a matching
 source so that weak Ampere stays solvable, or a ratio-dependent mesh.
 
