@@ -111,8 +111,8 @@ derivatives and contains no sensor model, calibration, likelihood, prior or post
 | Local and line-integrated diagnostics | Thomson, ECE, interferometer, MSE, XICS, CXRS, soft X-rays on `real_space_state_t`: position and \|B\| over flux label and angles, with parameter derivatives | nested and island states | adapter from the two equilibrium types of B2 to `real_space_state_t`. Islands need a label from the field lines, which TIAGO has (`tiago_field_line_labels`) |
 | Fit and uncertainty | Levenberg-Marquardt, Laplace covariance, several local modes, NUTS | JVP and VJP | none in MILCA |
 | Free-boundary derivatives | differences of re-solved VMEC++ states | exact, for currents, coil points, profiles and flux | MILCA as provider replaces the differences |
-| Island width and phase | port of `island_diagnostics`. A line circulates once its poloidal angle passes \(2\pi\) | `island_diagnostics`, derivatives of the periodic orbit. A line circulates once \(m\theta-n\varphi\) passes \(2\pi\), which makes an island too narrow where a lobe spans more than \(2\pi/m\) | one version in libneo with the criterion of TIAGO, used by both |
-| Field of straight coil segments | field and vector potential | the same with first and second derivatives | one version in libneo, used by both |
+| Island width and phase | uses libneo | uses libneo, derivatives of the periodic orbit | done: `neo_island_measure` of libneo. A line circulates once its poloidal angle passes \(2\pi\) relative to the island |
+| Field of straight coil segments | field and vector potential, vectorised over the points | the same with first and second derivatives per point | none. The common part is one closed formula, and the two loops serve different uses |
 
 `benchmarks/tiago-provider` holds the adapters. It fits an island amplitude to MSE angles and gives the signals
 of magnetic sensors outside a nested equilibrium with their derivatives. TIAGO

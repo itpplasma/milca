@@ -33,12 +33,14 @@ contains
             rs = points(1, j) - field%shift*sin(field%periods*phi)
             x = rs - centre(1); z = merge(-points(2, j), points(2, j), field%mirror)
             r = sqrt(x*x + z*z)
-            if (r < 0.2_dp .or. r > 1.3_dp) then
+            if (r > 1.3_dp) then
                 statuses(j) = 1
                 cycle
             end if
             theta = atan2(z, x)
-            vr = -2*field%eps*sin(2*theta - phi - field%alpha)/r
+            ! Pure rotation around the axis, where the perturbation is singular
+            vr = 0
+            if (r > 0.2_dp) vr = -2*field%eps*sin(2*theta - phi - field%alpha)/r
             vt = 0.5_dp + shear*(r*r/2 - is)
             ! dR/dphi = R B_R/B_phi: the unshifted velocity plus d shift/d phi
             values(EQ_BR, j) = (vr*cos(theta) - r*vt*sin(theta) + field%shift*field%periods* &
@@ -53,11 +55,12 @@ end module
 program test_island_diagnostics
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use island_diagnostic_fixture, only: pendulum_t, centre, is, shear
-    use milca_island_diagnostics, only: island_trace_options_t, island_point_t, &
-                       island_width_t, island_trace, island_periodic_point, island_width
+    use milca_island_diagnostics, only: equilibrium_lines
+    use neo_island_measure, only: trace_options_t, island_point_t, &
+                       island_width_t, field_line_trace, periodic_point, island_width
     implicit none
     type(pendulum_t) :: field
-    type(island_trace_options_t) :: opt
+    type(trace_options_t) :: opt
     type(island_point_t) :: op, xp
     type(island_width_t) :: width
     real(dp), parameter :: pi = acos(-1.0_dp)
@@ -67,10 +70,10 @@ program test_island_diagnostics
     r = sqrt(2*is); theta = field%alpha/2
     start = centre + r*[cos(theta), sin(theta)]
     opt%root_tol = 1.0e-8_dp
-    call island_trace(field, start, 0.0_dp, 1.0_dp, opt, finish, st)
+    call field_line_trace(equilibrium_lines(field), start, 0.0_dp, 1.0_dp, opt, finish, st)
     if (st /= 0) error stop 'trace'
     if (norm2(finish - (2*centre - start)) > 1.0e-7_dp) error stop 'one turn'
-    call island_periodic_point(field, start + [0.002_dp, -0.003_dp], &
+    call periodic_point(equilibrium_lines(field), start + [0.002_dp, -0.003_dp], &
                                0.0_dp, 2, centre, 2, 1, opt, op)
     if (op%status /= 0) error stop 'two-turn O root'
     expected = (1 - cos(4*pi*2*sqrt(shear*field%eps)))/2
@@ -83,7 +86,7 @@ program test_island_diagnostics
     if (abs(op%determinant - 1) > 1.0e-4_dp) error stop 'flux preservation'
     theta = (pi + field%alpha)/2
     start = centre + r*[cos(theta), sin(theta)]
-    call island_periodic_point(field, start, 0.0_dp, 2, centre, 2, 1, opt, xp)
+    call periodic_point(equilibrium_lines(field), start, 0.0_dp, 2, centre, 2, 1, opt, xp)
     if (xp%status /= 0 .or. xp%residue >= 0) error stop 'X root'
     expected = (1 - cosh(4*pi*2*sqrt(shear*field%eps)))/2
     if (abs(xp%residue - expected) > 1.0e-4_dp) error stop 'hyperbolic residue'
@@ -93,10 +96,9 @@ program test_island_diagnostics
         delta = 2*sqrt(field%eps/shear)
         exact_edges = sqrt(2*[is - delta, is + delta])
         theta = field%alpha/2
-        call island_width(field, [r - 0.18_dp, r + 0.18_dp], r, centre, &
+        call island_width(equilibrium_lines(field), [r - 0.18_dp, r + 0.18_dp], r, centre, &
                           [cos(theta), sin(theta)], 0.0_dp, &
-                          64.0_dp*sqrt(eps(1)/eps(j)), 2, 1, opt, &
-                          action_label, 'I = r^2/2 [m^2]', width, scans=16)
+                          128.0_dp*sqrt(eps(1)/eps(j)), 2.0_dp, opt, width, scans=16)
         if (width%status /= 0) error stop 'width diagnostic'
         widths(j) = width%metres
         print '(a,5es13.5)', 'eps/width/error/trace/duration ', eps(j), widths(j), &
@@ -104,17 +106,13 @@ program test_island_diagnostics
             width%trace_error, width%duration_error
         if (maxval(abs(width%edge - exact_edges)) > 2*width%scan_error) &
             error stop 'pendulum separatrix width'
-        if (abs(width%label_width - 2*delta) > 2*width%scan_error) &
-            error stop 'declared radial label'
     end do
-    ! Shifted geometry, shift 1 m > island radius 0.71 m: sampled on the 4
-    ! sections per turn the width is that of the unshifted pendulum.
+    ! Shifted geometry, shift 1 m > island radius 0.71 m: on the
+    ! section the width is that of the unshifted pendulum.
     field%eps = eps(1); field%shift = 1; field%periods = 4
-    opt%section_periods = 4
     theta = field%alpha/2
-    call island_width(field, [r - 0.18_dp, r + 0.18_dp], r, centre, &
-                      [cos(theta), sin(theta)], 0.0_dp, 64.0_dp, 2, 1, opt, &
-                      action_label, 'I = r^2/2 [m^2]', width, scans=16)
+    call island_width(equilibrium_lines(field), [r - 0.18_dp, r + 0.18_dp], r, centre, &
+                      [cos(theta), sin(theta)], 0.0_dp, 128.0_dp, 2.0_dp, opt, width, scans=16)
     print '(a,i0,2es13.5)', 'shifted axis: status, width, unshifted width ', width%status, &
         width%metres, widths(1)
     if (width%status /= 0) error stop 'shifted-axis width diagnostic'
@@ -123,15 +121,14 @@ program test_island_diagnostics
     ! -alpha/2 and the width is unchanged.
     field%mirror = .true.
     theta = -field%alpha/2
-    call island_width(field, [r - 0.18_dp, r + 0.18_dp], r, centre, &
-                      [cos(theta), sin(theta)], 0.0_dp, 64.0_dp, 2, 1, opt, &
-                      action_label, 'I = r^2/2 [m^2]', width, scans=16)
+    call island_width(equilibrium_lines(field), [r - 0.18_dp, r + 0.18_dp], r, centre, &
+                      [cos(theta), sin(theta)], 0.0_dp, 128.0_dp, 2.0_dp, opt, width, scans=16)
     print '(a,i0,2es13.5)', 'mirrored: status, width, unshifted width ', width%status, &
         width%metres, widths(1)
     if (width%status /= 0) error stop 'mirrored width diagnostic'
     if (abs(width%metres - widths(1)) > 2*width%scan_error) error stop 'mirrored width'
     field%mirror = .false.
-    field%shift = 0; field%periods = 1; opt%section_periods = 0
+    field%shift = 0; field%periods = 1
     exponent = log(widths(1)/widths(3))/log(eps(1)/eps(3))
     print '(a,f10.6)', 'pendulum width exponent ', exponent
     if (abs(exponent - 0.5_dp) > 0.05_dp) error stop 'pendulum scaling'
@@ -139,21 +136,16 @@ program test_island_diagnostics
     ! at this section. A failed fallback must retain unresolved status.
     field%alpha = 0.6_dp; qseed = centre + [r, 0.0_dp]
     opt%max_steps = 1
-    call island_periodic_point(field, qseed, 0.0_dp, 2, centre, 2, 1, opt, op, &
-                               symmetry_bracket=[10.6_dp, 10.8_dp])
+    call periodic_point(equilibrium_lines(field), qseed, 0.0_dp, 2, centre, 2, 1, opt, op, &
+                               bracket=[10.6_dp, 10.8_dp])
     if (op%status == 0) error stop 'failed trace accepted as root'
     opt%max_steps = 200000
     field%zero_toroidal = .true.
-    call island_trace(field, start, 0.0_dp, 1.0_dp, opt, finish, st)
+    call field_line_trace(equilibrium_lines(field), start, 0.0_dp, 1.0_dp, opt, finish, st)
     if (st == 0) error stop 'zero toroidal field accepted'
     field%zero_toroidal = .false.
-    call island_trace(field, centre, 0.0_dp, 1.0_dp, opt, finish, st)
+    call field_line_trace(equilibrium_lines(field), centre + [1.4_dp, 0.0_dp], 0.0_dp, 1.0_dp, &
+        opt, finish, st)
     if (st == 0) error stop 'domain failure ignored'
     print '(a)', 'PASS: reusable N-turn island diagnostics against pendulum oracle'
-contains
-    function action_label(x) result(label)
-        real(dp), intent(in) :: x(2)
-        real(dp) :: label
-        label = sum((x - centre)**2)/2
-    end function
 end program

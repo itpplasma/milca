@@ -9,14 +9,16 @@ module nn_vacuum_fixture
     use milca_island_leaves, only: segment_potential
     use milca_nonnested_leaves, only: vacuum_gauge
     use milca_equilibrium_state, only: equilibrium_field_t
-    use milca_island_diagnostics, only: island_trace_options_t, island_point_t, &
-                           island_trace, island_symmetry_point, island_periodic_point, &
-                                        island_stability, island_libration_edge
+    use milca_island_diagnostics, only: equilibrium_lines, equilibrium_lines_t
+    use neo_island_measure, only: trace_options_t, island_point_t, &
+                           field_line_trace, symmetry_point, periodic_point, &
+                                        map_stability, libration_edge
     use milca_mhd_mesh, only: flux_mesh_t, flux_mesh_build
     use fortfem_mesh_2d, only: mesh_2d_t
     implicit none
     real(dp), parameter :: pi = acos(-1.0_dp), r0 = 6, ftor = 100
     real(dp), parameter :: current = 5.0e6_dp, excursion = 0.02_dp
+    real(dp), parameter :: scan_step = 5.0e-4_dp
     integer, parameter :: segments = 192, nphi = 32, nmodes = 3
     type(coil_set_t) :: coils
     type(free_b_field_t) :: field
@@ -26,7 +28,28 @@ module nn_vacuum_fixture
         procedure :: sample => direct_sample
     end type
     type(direct_coil_field_t) :: direct_coil
+    type, extends(equilibrium_lines_t) :: coil_lines_t
+        ! The coil and the hole of the mesh about it are not part of the vacuum. The
+        ! island is measured about the circle R = r0, Z = 0, a field line of this field.
+    contains
+        procedure :: sample => coil_lines_sample
+    end type
 contains
+    function coil_lines(field) result(lines)
+        class(equilibrium_field_t), intent(in), target :: field
+        type(coil_lines_t) :: lines
+        lines%field => field
+    end function
+    subroutine coil_lines_sample(self, x, b, status)
+        class(coil_lines_t), intent(in) :: self
+        real(dp), intent(in) :: x(3)
+        real(dp), intent(out) :: b(3)
+        integer, intent(out) :: status
+        b = [0, 1, 0]
+        status = 0
+        if (norm2(x([1, 3]) - [r0, 0.0_dp]) > 1.0e-6_dp) &
+            call self%equilibrium_lines_t%sample(x, b, status)
+    end subroutine
     subroutine solve_vacuum(nr, order, modes)
         integer, intent(in) :: nr, order, modes
         type(flux_mesh_t) :: fm
@@ -171,20 +194,18 @@ contains
             values(EQ_BPHI, i) = b(2)
         end do
     end subroutine
-    subroutine orbit(start, turns, steps, direct, finish, span)
+    subroutine orbit(start, turns, steps, direct, finish)
         real(dp), intent(in) :: start(2), turns
         integer, intent(in) :: steps
         logical, intent(in) :: direct
-        real(dp), intent(out) :: finish(2), span
-        type(island_trace_options_t) :: opt
+        real(dp), intent(out) :: finish(2)
+        type(trace_options_t) :: opt
         integer :: st
         opt%fixed_steps = steps
         if (direct) then
-            call island_trace(direct_coil, start, 0.0_dp, turns, opt, finish, &
-                              st, [r0, 0.0_dp], 1, -1, span)
+            call field_line_trace(equilibrium_lines(direct_coil), start, 0.0_dp, turns, opt, finish, st)
         else
-            call island_trace(field, start, 0.0_dp, turns, opt, finish, &
-                              st, [r0, 0.0_dp], 1, -1, span)
+            call field_line_trace(equilibrium_lines(field), start, 0.0_dp, turns, opt, finish, st)
         end if
         if (st /= 0) error stop 'island trace domain or integration failure'
     end subroutine
@@ -192,15 +213,15 @@ contains
         real(dp), intent(in) :: left, right
         logical, intent(in) :: direct
         integer, intent(in) :: steps
-        type(island_trace_options_t) :: opt
+        type(trace_options_t) :: opt
         real(dp) :: point(2)
         integer :: st
         opt%fixed_steps = steps; opt%root_tol = 1.0e-8_dp
         if (direct) then
-            call island_symmetry_point(direct_coil, [left, right], 0.0_dp, &
+            call symmetry_point(equilibrium_lines(direct_coil), [left, right], 0.0_dp, &
                                        1.0_dp, opt, point, st)
         else
-            call island_symmetry_point(field, [left, right], 0.0_dp, &
+            call symmetry_point(equilibrium_lines(field), [left, right], 0.0_dp, &
                                        1.0_dp, opt, point, st)
         end if
         if (st /= 0) error stop 'periodic orbit not bracketed'
@@ -210,14 +231,14 @@ contains
         real(dp), intent(in) :: seed
         real(dp), intent(out) :: root(2)
         logical, intent(in) :: direct
-        type(island_trace_options_t) :: opt
+        type(trace_options_t) :: opt
         type(island_point_t) :: report
         opt%fixed_steps = 512; opt%root_tol = 2.0e-5_dp
         if (direct) then
-            call island_periodic_point(direct_coil, [seed, 0.0_dp], 0.0_dp, &
+            call periodic_point(equilibrium_lines(direct_coil), [seed, 0.0_dp], 0.0_dp, &
                                        1, [r0, 0.0_dp], 1, -1, opt, report)
         else
-            call island_periodic_point(field, [seed, 0.0_dp], 0.0_dp, &
+            call periodic_point(equilibrium_lines(field), [seed, 0.0_dp], 0.0_dp, &
                                        1, [r0, 0.0_dp], 1, -1, opt, report)
         end if
         print '(a,i0,a,es12.4)', 'periodic status ', report%status, &
@@ -229,36 +250,57 @@ contains
         real(dp), intent(in) :: root(2)
         logical, intent(in) :: direct
         real(dp), intent(out) :: trace, defect
-        type(island_trace_options_t) :: opt
+        type(trace_options_t) :: opt
         real(dp) :: jac(2, 2)
         integer :: st
         opt%fixed_steps = 512; opt%map_delta = 1.0e-4_dp
         if (direct) then
-            call island_stability(direct_coil, root, 0.0_dp, 1.0_dp, opt, &
+            call map_stability(equilibrium_lines(direct_coil), root, 0.0_dp, 1.0_dp, opt, &
                                   jac, defect, st)
         else
-            call island_stability(field, root, 0.0_dp, 1.0_dp, opt, &
+            call map_stability(equilibrium_lines(field), root, 0.0_dp, 1.0_dp, opt, &
                                   jac, defect, st)
         end if
         if (st /= 0) error stop 'stability trace'
         trace = jac(1, 1) + jac(2, 2)
     end subroutine
     real(dp) function island_edge(outside, inside, direct, turns, steps) result(edge)
+        ! Distance from the coil of the innermost line that circulates within turns. Trapped and
+        ! circulating lines alternate in a layer 8 mm wide, where the bisection ends at any of
+        ! their borders. From there lines are traced at the resolution of the bisection until
+        ! none within 8 mm circulates.
         real(dp), intent(in) :: outside, inside, turns
         logical, intent(in) :: direct
         integer, intent(in) :: steps
-        type(island_trace_options_t) :: opt
-        integer :: st
+        integer, parameter :: scans = 9
+        real(dp), parameter :: layer = 8.0e-3_dp
+        type(trace_options_t) :: opt
+        type(coil_lines_t) :: lines
+        real(dp) :: step, unused
+        logical, allocatable :: circulates(:)
+        integer :: st, i, bad
         opt%fixed_steps = steps
-        if (direct) then
-            call island_libration_edge(direct_coil, outside, inside, &
-                                [r0, 0.0_dp], [-1.0_dp, 0.0_dp], 0.0_dp, turns, 1, -1, &
-                                       opt, edge, st, scans=9)
-        else
-            call island_libration_edge(field, outside, inside, &
-                                [r0, 0.0_dp], [-1.0_dp, 0.0_dp], 0.0_dp, turns, 1, -1, &
-                                       opt, edge, st, scans=9)
-        end if
+        lines = coil_lines(field)
+        if (direct) lines = coil_lines(direct_coil)
+        call libration_edge(lines, outside, inside, [r0, 0.0_dp], [-1.0_dp, 0.0_dp], 0.0_dp, &
+            turns, 1.0_dp, opt, edge, st, scans=scans)
         if (st /= 0) error stop 'island edge bracket or trace'
+        step = (inside - outside)/2**scans
+        allocate (circulates(ceiling(layer/abs(step))))
+        do
+            bad = 0
+            !$omp parallel do default(shared) private(st, unused) reduction(max: bad) schedule(dynamic)
+            do i = 1, size(circulates)
+                ! Status 3: the line is trapped.
+                call libration_edge(lines, edge + i*step, inside, [r0, 0.0_dp], &
+                    [-1.0_dp, 0.0_dp], 0.0_dp, turns, 1.0_dp, opt, unused, st, scans=1)
+                circulates(i) = st == 0
+                if (st /= 0 .and. st /= 3) bad = 1
+            end do
+            !$omp end parallel do
+            if (bad /= 0) error stop 'island edge trace'
+            if (.not. any(circulates)) exit
+            edge = edge + findloc(circulates, .true., 1, back=.true.)*step
+        end do
     end function
 end module

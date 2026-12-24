@@ -1,24 +1,25 @@
 program test_island_vacuum_oracle
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use nn_vacuum_fixture, only: make_coil, coils, current, r0, ftor, field, &
-                                 direct_coil, direct_field, solve_vacuum, orbit
+                                 direct_coil, direct_field, solve_vacuum, orbit, coil_lines
     use milca_coil_quadrature_field, only: coil_quadrature_field_t, &
                                            coil_quadrature_init
     use milca_equilibrium_state, only: EQ_VALUES, EQ_BR, EQ_BZ, EQ_BPHI
-    use milca_island_diagnostics, only: island_trace_options_t, island_point_t, &
-                    island_width_t, island_periodic_point, island_width, island_trace, &
-                                        island_stability
+    use milca_island_diagnostics, only: equilibrium_lines
+    use neo_island_measure, only: trace_options_t, island_point_t, &
+                    island_width_t, periodic_point, island_width, field_line_trace, &
+                                        map_stability
     use fortnum_multiroot, only: multiroot_hybrids
     use fortnum_status, only: fortnum_status_t
     implicit none
     type(coil_quadrature_field_t) :: quad, fine
-    type(island_trace_options_t) :: opt, reference_opt
+    type(trace_options_t) :: opt, reference_opt
     type(island_point_t) :: op, xp, ref_o, ref_x
     type(island_width_t) :: width, ref_width
     type(fortnum_status_t) :: stat
     real(dp) :: points(3, 64), values(EQ_VALUES, 64), finer(EQ_VALUES, 64)
     real(dp) :: exact(3), err, quad_err, phase_error(4), width_error(4), rate, phase_rate
-    real(dp) :: map512(2), map1024(2), span, root(2), residual(2), jc(2, 2), jf(2, 2)
+    real(dp) :: map512(2), map1024(2), root(2), residual(2), jc(2, 2), jf(2, 2)
     real(dp) :: closure, floor_error
     integer :: st, statuses(64), j, k, base, lev, levels, n
     logical :: bad_points
@@ -62,16 +63,16 @@ program test_island_vacuum_oracle
         call old_residual(root, residual)
         print '(a,i0,a,3es14.6)', 'legacy status ', stat%code, ' root/closure ', &
             root, norm2(residual)
-        call orbit(root, 1.0_dp, 512, .false., map512, span)
-        call orbit(root, 1.0_dp, 1024, .false., map1024, span)
+        call orbit(root, 1.0_dp, 512, .false., map512)
+        call orbit(root, 1.0_dp, 1024, .false., map1024)
         floor_error = norm2(map512 - map1024)
         opt%fixed_steps = 512; opt%map_delta = 6.055454452393343e-6_dp*r0
-        call island_stability(field, root, 0.0_dp, 1.0_dp, opt, jc, closure, st)
+        call map_stability(equilibrium_lines(field), root, 0.0_dp, 1.0_dp, opt, jc, closure, st)
         opt%fixed_steps = 1024
-        call island_stability(field, root, 0.0_dp, 1.0_dp, opt, jf, closure, st)
+        call map_stability(equilibrium_lines(field), root, 0.0_dp, 1.0_dp, opt, jf, closure, st)
         print '(a,2es14.6)', 'map step-doubling / Jacobian schedule change ', &
             floor_error, maxval(abs(jc - jf))
-        opt = island_trace_options_t()
+        opt = trace_options_t()
         opt%rtol = 1.0e-9_dp; opt%atol = 1.0e-11_dp
         opt%root_tol = 2.0e-6_dp
         call measure_points()
@@ -85,14 +86,14 @@ program test_island_vacuum_oracle
     opt%rtol = 1.0e-10_dp; opt%atol = 1.0e-12_dp
     opt%max_step = 2*acos(-1.0_dp)/256; opt%max_steps = 1000000
     reference_opt = opt; reference_opt%fixed_steps = 0
-    call island_periodic_point(quad, [5.52_dp, 0.0_dp], 0.0_dp, 1, &
+    call periodic_point(equilibrium_lines(quad), [5.52_dp, 0.0_dp], 0.0_dp, 1, &
                                [r0, 0.0_dp], 1, -1, reference_opt, ref_o)
-    call island_periodic_point(quad, [6.7_dp, 0.0_dp], 0.0_dp, 1, &
+    call periodic_point(equilibrium_lines(quad), [6.7_dp, 0.0_dp], 0.0_dp, 1, &
                                [r0, 0.0_dp], 1, -1, reference_opt, ref_x)
     if (ref_o%status /= 0 .or. ref_x%status /= 0) error stop 'oracle O/X'
-    call island_width(direct_coil, [0.36_dp, 0.63_dp], 0.48_dp, [r0, 0.0_dp], &
-                      [-1.0_dp, 0.0_dp], 0.0_dp, 32.0_dp, 1, -1, opt, radius, &
-                      'u = distance from (6,0) [m]', ref_width, scans=16)
+    call island_width(coil_lines(direct_coil), [0.36_dp, 0.63_dp], 0.48_dp, [r0, 0.0_dp], &
+                      [-1.0_dp, 0.0_dp], 0.0_dp, 32.0_dp, 1.0_dp, opt, ref_width, &
+                      scans=16)
     if (ref_width%status /= 0) error stop 'oracle width'
     print '(a,5es14.6)', 'oracle width / trace / duration / scan / phase ', &
         ref_width%metres, ref_width%trace_error, ref_width%duration_error, &
@@ -103,9 +104,9 @@ program test_island_vacuum_oracle
         call solve_vacuum(n, k, 3)
         call measure_points()
         if (op%status /= 0 .or. xp%status /= 0) bad_points = .true.
-        call island_width(field, [0.36_dp, 0.63_dp], 0.48_dp, [r0, 0.0_dp], &
-                          [-1.0_dp, 0.0_dp], 0.0_dp, 32.0_dp, 1, -1, opt, radius, &
-                          'u = distance from (6,0) [m]', width, scans=16)
+        call island_width(coil_lines(field), [0.36_dp, 0.63_dp], 0.48_dp, [r0, 0.0_dp], &
+                          [-1.0_dp, 0.0_dp], 0.0_dp, 32.0_dp, 1.0_dp, opt, width, &
+                          scans=16)
         if (width%status /= 0) then
             print '(a,3i10)', 'width failure degree/nr/status ', k, n, width%status
             error stop 'FEEC width'
@@ -130,21 +131,16 @@ program test_island_vacuum_oracle
         error stop 'phase does not converge within tracing indicator'
     print '(a)', 'PASS: finite-time vacuum width/phase comparison; enclosure unavailable'
 contains
-    function radius(x) result(u)
-        real(dp), intent(in) :: x(2)
-        real(dp) :: u
-        u = norm2(x - [r0, 0.0_dp])
-    end function
     subroutine old_residual(x, f, ctx)
         real(dp), intent(in) :: x(:)
         real(dp), intent(out) :: f(:)
         class(*), intent(in), optional :: ctx
-        real(dp) :: finish(2), range
-        call orbit(x, 1.0_dp, 512, .false., finish, range)
+        real(dp) :: finish(2)
+        call orbit(x, 1.0_dp, 512, .false., finish)
         f = finish - x
     end subroutine
     subroutine measure_points()
-        type(island_trace_options_t) :: point_opt
+        type(trace_options_t) :: point_opt
         point_opt = opt
         point_opt%fixed_steps = 0
         point_opt%rtol = min(point_opt%rtol, 1.0e-11_dp)
@@ -152,13 +148,12 @@ contains
         point_opt%max_step = min(point_opt%max_step, 2*acos(-1.0_dp)/512)
         point_opt%map_delta = 1.0e-4_dp
         point_opt%root_tol = 2.0e-6_dp
-        call island_periodic_point(field, [5.52_dp, 0.0_dp], 0.0_dp, 1, &
+        call periodic_point(equilibrium_lines(field), [5.52_dp, 0.0_dp], 0.0_dp, 1, &
                                  [r0, 0.0_dp], 1, -1, point_opt, op, [5.49_dp, 5.54_dp])
-        call island_periodic_point(field, [6.7_dp, 0.0_dp], 0.0_dp, 1, &
+        call periodic_point(equilibrium_lines(field), [6.7_dp, 0.0_dp], 0.0_dp, 1, &
                                  [r0, 0.0_dp], 1, -1, point_opt, xp, [6.69_dp, 6.72_dp])
-        print '(a,2i3,a,4es13.5,a,2l2)', 'O/X statuses ', op%status, xp%status, &
-            ' closure/residue ', op%closure, xp%closure, op%residue, xp%residue, &
-            ' symmetry ', op%used_symmetry, xp%used_symmetry
+        print '(a,2i3,a,4es13.5)', 'O/X statuses ', op%status, xp%status, &
+            ' closure/residue ', op%closure, xp%closure, op%residue, xp%residue
         if (op%status == 0) then
             if (op%residue <= 0 .or. op%residue >= 1) error stop 'O classification'
         end if
