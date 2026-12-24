@@ -147,10 +147,11 @@ contains
                 hole(:, i) = [5*cos(2*pi*i/40), 5*sin(2*pi*i/40), 0.3_dp]
             end do
             call thin_wall_linkage(wall, mu, loop, flux)
-            tube = abs(dot_product(flux, current(:, k)))/(r0 - s)
+            ! signed as the current pattern, whose sign is arbitrary
+            tube = dot_product(flux, current(:, k))/(r0 - s)
             call thin_wall_linkage(wall, mu, hole, flux)
             coarse = fine
-            fine = [time(k), abs(dot_product(field(2, 1, :), current(:, k)))/tube, &
+            fine = [time(k), abs(dot_product(field(2, 1, :), current(:, k))/tube), &
                 dot_product(flux, current(:, k))/tube]
         end do
         if (wall%handles /= 2 .or. wall%unknowns /= size(x, 2) + 1) error stop 'torus unknowns'
