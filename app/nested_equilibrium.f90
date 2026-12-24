@@ -586,7 +586,9 @@ contains
                 'nested_equilibrium: direction = direct needs map_mpol, map_ntor and radial_elements'
         end if
         map_mpol = max(merge(6, map_mpol, automatic_mpol), mpol)
-        map_ntor = max(map_ntor, ntor)
+        ! with the toroidal modes of the boundary alone the map can fold or have
+        ! no minimum (fold-between-planes)
+        map_ntor = merge(ntor + 2, max(map_ntor, ntor), automatic_ntor)
         if (automatic_mesh) radial_elements = 8
         if (direction == 'direct') then
             call sf_start(sf)
@@ -653,18 +655,30 @@ contains
     subroutine sf_start(sf)
         ! The start map at map_mpol, map_ntor and radial_elements, without folds.
         type(sf_map_t), intent(out) :: sf
-        real(dp) :: raxis_n(0:nmax), zaxis_n(0:nmax), fold_bound
-        logical :: folded_map
+        real(dp), dimension(0:nmax) :: raxis_n, zaxis_n, raxis_sin, zaxis_cos
+        real(dp) :: fold_bound
+        logical :: folded_map, asymmetric
         integer :: nt
         nt = map_ntor
+        asymmetric = maxval(abs(boundary_input(2:3, :, :))) > 0
+        if (asymmetric .and. (free_boundary .or. direction == 'direct')) call fail('free_boundary and' &
+            //" direction = direct need a stellarator symmetric boundary or discretisation = 'triangle'")
         call sf_map_init(sf, nfp, map_mpol, nt, radial_elements, degree, angular_points(1), &
-            angular_points(2), 0, status, harmonic=lambda_form == 'harmonic')
+            angular_points(2), 0, status, harmonic=lambda_form == 'harmonic', asymmetric=asymmetric)
         if (status /= SF_OK) call fail('spline_fourier: radial_elements >= 2, degree >= 1')
         call sf_map_set_profiles(sf, profile, phiedge)
         call sf_map_set_boundary(sf, boundary_input, ntor, status)
-        if (status /= SF_OK) call fail("the boundary is not stellarator symmetric, which needs" &
-            //" discretisation = 'triangle'")
-        call sf_map_centroid_axis(sf, raxis_n(0:nt), zaxis_n(0:nt))
+        if (status /= SF_OK) call fail('spline_fourier: boundary')
+        call sf_map_centroid_axis(sf, raxis_n(0:nt), zaxis_n(0:nt), raxis_sin(0:nt), zaxis_cos(0:nt))
+        if (asymmetric) then
+            ! the input has no sine of the axis R and no cosine of its Z
+            call sf_map_initial(sf, raxis_n(0:nt), zaxis_n(0:nt), status, &
+                raxis_sin=raxis_sin(0:nt), zaxis_cos=zaxis_cos(0:nt))
+            if (status /= SF_OK) call fail('spline_fourier: initial map')
+            call sf_map_fold_check(sf, folded_map, fold_bound)
+            if (folded_map) call sf_harmonic_start(sf)
+            return
+        end if
         if (maxval(abs(raxis_cc)) > 0) then
             raxis_n(0:nt) = raxis_cc(0:nt); zaxis_n(0:nt) = zaxis_cs(0:nt)
         end if
@@ -862,7 +876,7 @@ contains
         call result%write('map_mpol', real(map_mpol, dp), '1', 'poloidal modes of the map')
         call result%write('map_ntor', real(map_ntor, dp), '1', 'toroidal modes of the map')
         call result%write('radial_elements', real(radial_elements, dp), '1', 'radial elements')
-        if (automatic_ntor) call result%write('fourier_error', fourier_error, '1', &
+        if (automatic_mpol .or. automatic_ntor) call result%write('fourier_error', fourier_error, '1', &
             'largest change of wb (relative), raxis/aminor_p and iota on axis and edge' &
             //' from the last raise of the modes')
         if (automatic_mesh) call result%write('mesh_error', mesh_error, '1', &

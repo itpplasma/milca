@@ -75,16 +75,14 @@ pointwise iota.
 The resolution is chosen by the change of the observables between levels:
 wb (relative), raxis/aminor_p and iota on axis and edge.
 
-`spline_fourier` starts at `map_mpol` = max(6, `mpol`), `map_ntor` = `ntor` and
-8 radial elements. It raises `map_mpol` and `map_ntor` together by 2 until the
+`spline_fourier` starts at `map_mpol` = max(6, `mpol`), `map_ntor` = `ntor` + 2 (0 for an
+axisymmetric boundary) and 8 radial elements. It raises `map_mpol` and `map_ntor` together by 2 until the
 change, `fourier_error`, is at most `fourier_tolerance`, then `radial_elements`
 by the factor 3/2 until `mesh_error` is at most `mesh_tolerance`, and repeats
 both until each is met by its first refinement. A fixed boundary starts each
 level from the last solution (`sf_map_prolong`). A resolution that is given
 stays fixed, and its error is then not estimated. `converged` requires both
-errors within their tolerance. For the QI input (`qi-nfp2-current-free.nml`)
-the changes are 1.3e-1, 4.5e-3, 6.8e-4 and 2.6e-5 up to `map_mpol` = 14 and
-`map_ntor` = 10.
+errors within their tolerance.
 
 At a fixed boundary `spline_fourier` holds the prescribed current at every
 radial quadrature point by the Legendre transform in iota

@@ -144,6 +144,9 @@ contains
         end do
         nfp = dims(1); ns = dims(4)
         xm = vector('xm'); xn = vector('xn'); xmn = vector('xm_nyq'); xnn = vector('xn_nyq')
+        ! its tables hold stellarator-symmetric harmonics only
+        one = vector('lasym__logical__'); if (ok) ok = nint(one(1)) == 0
+        if (.not. ok) return
         one = vector('wb'); if (ok) wb = one(1)
         one = vector('gamma'); if (ok) gamma = one(1)
         iota = vector('iotas'); mass = vector('mass'); pres = vector('pres')
