@@ -12,7 +12,9 @@
 !!                    F/R against v.grad p + gamma p div v, div v = 2 dPhi/dZ/F;
 !!   tearing [NR R0 ETA*R0]:  growth rate of the 2/1 tearing mode at large
 !!                    aspect ratio against the cylindrical reduced-MHD
-!!                    eigenproblem.
+!!                    eigenproblem;
+!!   fold:            growth rate of an unstable island state against the error field at
+!!                    which that state ceases to exist.
 program test_reduced_mhd
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use island_heat_case, only: circle_map, island_b, r0, gauss
@@ -48,8 +50,10 @@ program test_reduced_mhd
         call check_advection()
     case ('tearing')
         call check_tearing()
+    case ('fold')
+        call check_fold()
     case default
-        error stop 'usage: test_reduced_mhd leaf | jacobian ORDER | mms ORDER | limit | advection | tearing'
+        error stop 'usage: test_reduced_mhd leaf | jacobian ORDER | mms ORDER | limit | advection | tearing | fold'
     end select
 contains
     subroutine check_tearing()
@@ -110,6 +114,112 @@ contains
         if (command_argument_count() > 1) return
         if (abs(rate/exact - 1) > 0.01_dp) error stop 'tearing growth rate'
     end subroutine
+
+    subroutine check_fold()
+        ! The tearing-unstable current profile of check_tearing, more peaked, held by its
+        ! own loop voltage, in an error field u = eps r^2 cos(2 theta - phi) on the wall.
+        ! The island state that starts from the axisymmetric one is unstable. It meets the
+        ! state with the larger, saturated island at eps_c and vanishes there. Near eps_c
+        ! its amplitude A at the resonance and its growth rate g obey
+        !   (A_c - A)^2 ~ eps_c - eps,   g^2 ~ eps_c - eps.
+        ! The nonlinear solutions alone give eps_c from A, the eigenvalues alone from g.
+        real(dp), parameter :: q0 = 1.4_dp, rq = 0.5_dp, eta = 1.0e-3_dp
+        real(dp), parameter :: level(5) = [1.0e-6_dp, 2.0e-6_dp, 4.4e-6_dp, 4.55e-6_dp, 4.62e-6_dp]
+        integer, parameter :: nr = 8
+        type(flux_mesh_t) :: fm
+        type(free_b_field_t) :: field
+        type(nc_problem_t) :: problem
+        type(nc_report_t) :: report
+        type(rm_layout_t) :: lay
+        type(rm_motion_t) :: motion
+        type(csc_t) :: shifted, mass
+        real(dp), allocatable :: axisymmetric(:), wall(:), x(:), load(:), nodes(:, :)
+        logical, allocatable :: massless(:), fixed(:)
+        complex(dp) :: values(2)
+        complex(dp), allocatable :: vectors(:, :)
+        real(dp) :: residuals(2), s, r, th, rs, amplitude(5), rate(4:5), from_rate, from_shape
+        integer :: i, k, st, at
+        rs = rq*sqrt(2/q0 - 1)
+        call flux_mesh_build(packed_rings(nr, rs), 8, 4096, 3, large_circle, fm, st)
+        if (st /= 0) error stop 'mesh'
+        call nn_build(fm, 3, 1, [r_major, 0.0_dp], 1.0_dp, r_major, 1.0_dp, field, st)
+        if (st /= 0) error stop 'build'
+        lay = rm_layout(field)
+        ! Without g_perp the steady layer of a small island has no width.
+        problem%g_par = r_major/eta; problem%g_perp = 1.0e-5_dp
+        problem%source => heating ! s0 = 0
+        problem%closure%drive = 'V'
+        allocate (axisymmetric(lay%n), wall(lay%n), source=0.0_dp)
+        allocate (vectors(lay%n, 2))
+        call meridian_lagrange_nodes(field%fs, nodes)
+        at = 1
+        do i = 1, lay%n0
+            r = hypot(nodes(1, i) - r_major, nodes(2, i))
+            th = atan2(nodes(2, i), nodes(1, i) - r_major)
+            s = (r/rq)**2
+            axisymmetric(lay%iu + i) = rq**2/(2*r_major*q0)*log((1 + s)/(1 + 1/rq**2))
+            axisymmetric(lay%ij + i) = 2/(r_major*q0*(1 + s)**2)
+            wall(lay%iu + lay%n0 + i) = r**2*cos(2*th)
+            wall(lay%iu + 2*lay%n0 + i) = r**2*sin(2*th)
+            if (norm2(nodes(:, i) - [r_major + rs, 0.0_dp]) < &
+                norm2(nodes(:, at) - [r_major + rs, 0.0_dp])) at = i
+        end do
+        fixed = rm_fixed(field)
+        call rm_residual(field, problem, axisymmetric, load, st)
+        if (st /= 0) error stop 'load'
+        x = axisymmetric
+        motion%shift = 1.5e-3_dp/r_major
+        do k = 1, size(level)
+            ! Rounding in the pressure, which is zero, must not keep Newton from converging.
+            x(lay%ip + 1:lay%ip + lay%n0) = 1.0e-24_dp
+            where (fixed) x = axisymmetric + level(k)*wall
+            call rm_solve(field, problem, x, report, st, tol=1.0e-10_dp, load=load)
+            if (st /= 0) error stop 'island state'
+            if (report%newton_steps > 8) error stop 'Newton steps'
+            amplitude(k) = x(lay%iu + lay%n0 + at)
+            if (k < 4) cycle
+            call rm_pencil(field, problem, x, motion, shifted, mass, massless, st)
+            if (st /= 0) error stop 'pencil'
+            call shift_invert_spectrum(shifted, mass, massless, motion%shift, values, vectors, &
+                residuals, st)
+            if (st /= 0) error stop 'spectrum'
+            ! The other one shifts the phase of the island and stays unstable.
+            rate(k) = minval(real(values))*r_major
+            print '(a, es9.2, a, es12.4, a, 2es12.4)', 'error field', level(k), ' amplitude', &
+                amplitude(k), ' growth rates', real(values)*r_major
+        end do
+        from_rate = level(5) + rate(5)**2*(level(5) - level(4))/(rate(4)**2 - rate(5)**2)
+        from_shape = fold_of(level(3:5), amplitude(3:5))
+        print '(a, 2es12.4)', 'end of the branch from the growth rate, from the amplitude', &
+            from_rate, from_shape
+        if (abs(from_rate/from_shape - 1) > 0.002_dp) error stop 'fold'
+    end subroutine
+
+    real(dp) function fold_of(e, a) result(ec)
+        ! e = ec - c (ac - a)^2 through three points.
+        real(dp), intent(in) :: e(3), a(3)
+        real(dp) :: d1, d2, c, ac
+        d1 = (e(2) - e(1))/(a(2) - a(1)); d2 = (e(3) - e(2))/(a(3) - a(2))
+        c = -(d2 - d1)/(a(3) - a(1))
+        ac = (a(1) + a(2))/2 + d1/(2*c)
+        ec = e(3) + c*(ac - a(3))**2
+    end function
+
+    function packed_rings(nr, rs) result(u)
+        ! Radii with the density 1 + 4 exp(-((r - rs)/0.12)^2).
+        integer, intent(in) :: nr
+        real(dp), intent(in) :: rs
+        integer, parameter :: fine = 2000
+        real(dp) :: u(nr), c(0:fine)
+        integer :: i, k
+        c(0) = 0
+        do i = 1, fine
+            c(i) = c(i - 1) + 1 + 4*exp(-(((i - 0.5_dp)/fine - rs)/0.12_dp)**2)
+        end do
+        do k = 1, nr
+            u(k) = real(minloc(abs(c - k*c(fine)/nr), 1) - 1, dp)/fine
+        end do
+    end function
 
     subroutine check_advection()
         ! v = B x grad Phi/B^2 = (R/F)(Phi_Z, -Phi_R) in B = F/R e_phi. With
