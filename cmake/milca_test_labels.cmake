@@ -1,33 +1,3 @@
-foreach(k 2 3)
-    foreach(geometry cylinder circle helix)
-        milca_test_labels(ideal_fb_chart_surface_${geometry}_p${k} fast
-            CLASSES mhd equilibrium TARGETS test_ideal_fb_surface)
-    endforeach()
-endforeach()
-milca_test_labels(ideal_fb_chart_surface_invalid fast CLASSES mhd equilibrium
-    TARGETS test_ideal_fb_surface)
-milca_test_labels(ideal_fb_chart_surface_circulant fast CLASSES mhd equilibrium
-    TARGETS test_ideal_fb_surface)
-milca_test_labels(ideal_fb_exterior_frozen_derivatives fast CLASSES mhd
-    TARGETS test_ideal_free_boundary)
-milca_test_labels(ideal_fb_circuits_derivatives fast CLASSES mhd
-    TARGETS test_ideal_fb_circuits)
-milca_test_labels(ideal_fb_circuits_exterior3d fast CLASSES mhd
-    TARGETS test_ideal_fb_circuits)
-milca_test_labels(ideal_fb_traces3d_axisymmetric fast CLASSES mhd
-    TARGETS test_ideal_fb_traces3d)
-milca_test_labels(ideal_fb_traces3d_helical fast CLASSES mhd
-    TARGETS test_ideal_fb_traces3d)
-milca_test_labels(ideal_fb_traces3d_makegrid fast CLASSES mhd
-    TARGETS test_ideal_fb_traces3d)
-milca_test_labels(ideal_fb_traces3d_curve_hessian fast CLASSES mhd
-    TARGETS test_ideal_fb_traces3d)
-milca_test_labels(ideal_fb_exterior3d_periodic slow CLASSES mhd
-    TARGETS test_ideal_fb_traces3d)
-milca_test_labels(ideal_fb_landreman_axisymmetric_circuits fast CLASSES mhd
-    TARGETS test_landreman_free_boundary)
-milca_test_labels(ideal_fb_landreman_helical_circuits fast CLASSES mhd
-    TARGETS test_landreman_free_boundary)
 milca_test_labels(nonnested_exterior_frozen_sphere_oracle fast CLASSES mhd
     TARGETS test_nonnested_exterior_operators)
 milca_test_labels(nonnested_exterior_3d_vacuum_pilot slow CLASSES mhd
@@ -164,96 +134,6 @@ milca_test_labels(grad_shafranov_profile_mu0_nan fast CLASSES equilibrium
     TARGETS test_gs_profile_domain)
 milca_test_labels(grad_shafranov_p2_profile_mu0_nan fast CLASSES equilibrium
     TARGETS test_gs_profile_domain)
-milca_test_labels(deck_chart fast CLASSES mhd
-    TARGETS test_deck_chart)
-milca_test_labels(ideal_fb_bem_analytic fast CLASSES mhd
-    TARGETS test_ideal_fb_bem_analytic)
-milca_test_labels(ideal_fb_schur_spectrum fast CLASSES mhd
-    TARGETS test_ideal_free_boundary)
-milca_test_labels(ideal_fb_external_kink fast CLASSES mhd
-    TARGETS test_ideal_free_boundary)
-milca_test_labels(ideal_fb_derivatives fast CLASSES mhd
-    TARGETS test_ideal_free_boundary)
-milca_test_labels(ideal_fb_vertical_newton fast CLASSES mhd
-    TARGETS test_ideal_free_boundary)
-milca_test_labels(field_shell_locate_exact fast CLASSES field
-    TARGETS test_field_shell)
-milca_test_labels(ideal_fb_vacuum_exact_n0_p2 fast CLASSES mhd
-    TARGETS test_ideal_free_boundary)
-milca_test_labels(ideal_fb_vacuum_exact_n0_p3 fast CLASSES mhd
-    TARGETS test_ideal_free_boundary)
-milca_test_labels(ideal_fb_vacuum_gamma_c_independence_n3 fast CLASSES mhd
-    TARGETS test_ideal_free_boundary)
-milca_test_labels(ideal_fb_slide_gauge_curl_free fast CLASSES mhd
-    TARGETS test_ideal_free_boundary)
-milca_test_labels(ideal_fb_hypotheses_bordering fast CLASSES mhd
-    TARGETS test_ideal_free_boundary)
-milca_test_labels(ideal_fb_negative_curvature fast CLASSES mhd
-    TARGETS test_ideal_free_boundary)
-milca_test_labels(ideal_map_derivatives_and_rotation_null fast CLASSES mhd
-    TARGETS test_ideal_map_axisymmetric)
-milca_test_labels(ideal_map_factor_cache fast CLASSES mhd
-    TARGETS test_ideal_map_axisymmetric)
-milca_test_labels(ideal_map_masked_factor_step fast CLASSES mhd
-    TARGETS test_ideal_map_axisymmetric)
-milca_test_labels(ideal_map_krylov_step fast CLASSES mhd
-    TARGETS test_ideal_map_axisymmetric)
-milca_test_labels(ideal_map_lagged_hessian fast CLASSES mhd
-    TARGETS test_ideal_map_axisymmetric)
-milca_test_labels(ideal_map_continuation fast CLASSES mhd
-    TARGETS test_ideal_map_axisymmetric)
-milca_test_labels(ideal_map_hessian_sum_factorisation_oracle fast CLASSES mhd
-    TARGETS test_ideal_map_hessian)
-foreach(degree RANGE 4 6)
-    milca_test_labels(ideal_map_hessian_p${degree}_oracle fast CLASSES mhd
-        TARGETS test_ideal_map_hessian)
-endforeach()
-milca_test_labels(ideal_map_curve_chart_landreman fast CLASSES mhd
-    TARGETS test_curve_chart_solver)
-milca_test_labels(ideal_map_curve_chart_figure8 fast CLASSES mhd
-    TARGETS test_curve_chart_solver)
-milca_test_labels(ideal_map_n3_leakage fast CLASSES mhd
-    TARGETS test_ideal_map_axisymmetric)
-milca_test_labels(ideal_map_n0_solovev_a3_p2 slow CLASSES mhd
-    TARGETS test_ideal_map_axisymmetric)
-milca_test_labels(ideal_map_n0_shaped_solovev_p2 slow CLASSES mhd
-    TARGETS test_ideal_map_axisymmetric)
-milca_test_labels(ideal_map_n0_solovev_a3_p3 slow CLASSES mhd
-    TARGETS test_ideal_map_axisymmetric)
-milca_test_labels(ideal_map_triangle_lagrange_p2_p8 fast CLASSES mhd
-    TARGETS test_ideal_map_axisymmetric)
-milca_test_labels(ideal_map_n0_shaped_solovev_p4 fast CLASSES mhd
-    TARGETS test_ideal_map_axisymmetric)
-milca_test_labels(ideal_map_n0_shaped_solovev_p5 fast CLASSES mhd
-    TARGETS test_ideal_map_axisymmetric)
-milca_test_labels(ideal_map_n0_shaped_solovev_p6 fast CLASSES mhd
-    TARGETS test_ideal_map_axisymmetric)
-milca_test_labels(ideal_map_n0_shaped_solovev_p3 slow CLASSES mhd
-    TARGETS test_ideal_map_axisymmetric)
-milca_test_labels(ideal_map_n0_seed_return_a3_p2 slow CLASSES mhd
-    TARGETS test_ideal_map_axisymmetric)
-milca_test_labels(ideal_map_n0_seed_return_shaped_p2 slow CLASSES mhd
-    TARGETS test_ideal_map_axisymmetric)
-milca_test_labels(ideal_map_n0_seed_return_a3_p3 slow CLASSES mhd
-    TARGETS test_ideal_map_axisymmetric)
-milca_test_labels(ideal_map_reduced_omega_derivatives fast CLASSES mhd
-    TARGETS test_ideal_map_axisymmetric)
-milca_test_labels(ideal_map_nested_slide_null_p2 fast CLASSES mhd
-    TARGETS test_ideal_map_axisymmetric)
-milca_test_labels(ideal_map_nested_slide_null_p3 fast CLASSES mhd
-    TARGETS test_ideal_map_axisymmetric)
-milca_test_labels(ideal_map_n0_seed_nested_a3_p2 slow CLASSES mhd
-    TARGETS test_ideal_map_axisymmetric)
-milca_test_labels(ideal_map_n0_seed_nested_a3_p3 slow CLASSES mhd
-    TARGETS test_ideal_map_axisymmetric)
-milca_test_labels(ideal_map_n0_seed_nested_shaped_p3 slow CLASSES mhd
-    TARGETS test_ideal_map_axisymmetric)
-milca_test_labels(ideal_map_parallel_mass fast CLASSES mhd
-    TARGETS test_ideal_map_parallel)
-milca_test_labels(ideal_map_parallel_damping_p2 fast CLASSES mhd
-    TARGETS test_ideal_map_parallel)
-milca_test_labels(ideal_map_n0_normalised_residual_a3_p2 fast CLASSES mhd
-    TARGETS test_ideal_map_axisymmetric)
 milca_test_labels(gs_coils_independent_oracles fast CLASSES equilibrium
     TARGETS test_gs_coils)
 milca_test_labels(gs_coupling_t1_vacuum_coil_flux fast CLASSES equilibrium
@@ -521,12 +401,6 @@ milca_test_labels(grad_shafranov_curved_readback fast CLASSES equilibrium
     TARGETS test_gs_curved_readback)
 milca_test_labels(grad_shafranov_p3_curved_readback fast CLASSES equilibrium
     TARGETS test_gs_curved_readback)
-foreach(case r0 rp rm zp zm el gzm)
-    milca_test_labels(gs_free_3d_nl3a_fixture_return_${case} slow CLASSES mhd
-        TARGETS gs_free_3d gs_free)
-endforeach()
-milca_test_labels(gs_free_3d_fixture_hypotheses slow CLASSES mhd
-    TARGETS gs_free_3d gs_free)
 milca_test_labels(gs_free_app_contract fast CLASSES equilibrium TARGETS gs_free)
 milca_test_labels(grad_shafranov_p2_readback_order fast CLASSES equilibrium
     TARGETS test_gs_readback_order)
@@ -896,12 +770,6 @@ if(TARGET gen_curve_chart)
     milca_test_labels(equilibrium_curve_chart_regeneration fast CLASSES equilibrium
         TARGETS gen_curve_chart)
 endif()
-milca_test_labels(ideal_fb_landreman_axisymmetric fast CLASSES mhd
-    TARGETS test_landreman_free_boundary)
-milca_test_labels(ideal_fb_landreman_bem3d16_axisymmetric slow CLASSES mhd equilibrium
-    TARGETS test_landreman_free_boundary)
-milca_test_labels(ideal_fb_landreman_bem3d_axisymmetric slow CLASSES mhd equilibrium
-    TARGETS test_landreman_free_boundary)
 
 milca_test_labels(cpu_precision_gs_comparison performance CLASSES mhd
     TARGETS benchmark_cpu_precision)
@@ -957,10 +825,6 @@ milca_test_labels(equilibrium_nested_fresh-directory fast CLASSES apps
     TARGETS nested_equilibrium test_nested_equilibrium_app)
 milca_test_labels(equilibrium_nested_qi-nfp2-current-free slow CLASSES apps equilibrium
     TARGETS nested_equilibrium test_nested_equilibrium_app)
-foreach(k 2 3)
-    milca_test_labels(equilibrium_core_map_state_p${k} fast CLASSES mhd
-        TARGETS test_map_equilibrium)
-endforeach()
 
 milca_test_labels(ideal_xi_hessian_and_analytic_limits fast CLASSES mhd
     TARGETS test_ideal_xi)
@@ -968,30 +832,10 @@ if(TARGET gen_ideal_xi)
     milca_test_labels(ideal_xi_exact_identity_and_regeneration fast CLASSES mhd
         TARGETS gen_ideal_xi)
 endif()
-milca_test_labels(ideal_seed_boundary_label fast CLASSES mhd
-    TARGETS test_ideal_map_axisymmetric)
 
-milca_test_labels(ideal_seed_3d_boundary_profiles fast CLASSES mhd
-    TARGETS test_ideal_seed_3d)
-milca_test_labels(ideal_map_field_angle fast CLASSES mhd
-    TARGETS test_ideal_map_field_angle)
-milca_test_labels(equilibrium_map_3d_loop fast CLASSES mhd
-    TARGETS test_map_3d_loop)
-milca_test_labels(ideal_map_hvp fast CLASSES mhd
-    TARGETS test_ideal_map_hvp)
-milca_test_labels(ideal_map_relabel fast CLASSES mhd
-    TARGETS test_ideal_map_relabel)
-milca_test_labels(ideal_map_mode_pc fast CLASSES mhd
-    TARGETS test_ideal_map_mode_pc)
-milca_test_labels(ideal_map_matrix_free fast CLASSES mhd
-    TARGETS test_ideal_map_matrix_free)
-milca_test_labels(ideal_seed_3d_winslow fast CLASSES mhd
-    TARGETS test_winslow_seed)
-milca_test_labels(ideal_seed_3d_winslow_helias slow CLASSES mhd
-    TARGETS test_winslow_seed)
-milca_test_labels(ideal_seed_3d_hermite_profile fast CLASSES mhd
+milca_test_labels(toroidal_profile_hermite fast CLASSES mhd
     TARGETS test_toroidal_profile_hermite)
-milca_test_labels(ideal_seed_3d_nested_input fast CLASSES mhd
+milca_test_labels(nested_seed_input fast CLASSES mhd
     TARGETS test_nested_seed_input)
 if(TARGET gen_homma)
     milca_test_labels(homma_leaves_regeneration fast CLASSES continuum
@@ -1002,8 +846,6 @@ if(TARGET gen_fp_relaxation)
         TARGETS gen_fp_relaxation)
 endif()
 if(TARGET gen_ideal_field_angle)
-    milca_test_labels(ideal_field_angle_regeneration fast CLASSES mhd
-        TARGETS gen_ideal_field_angle)
     milca_test_labels(ideal_map_leaves_regeneration fast CLASSES mhd
         TARGETS gen_ideal_map)
     milca_test_labels(spline_fourier_leaves_regeneration fast CLASSES mhd
@@ -1013,9 +855,9 @@ if(TARGET gen_winslow_seed)
     milca_test_labels(winslow_seed_regeneration fast CLASSES mhd
         TARGETS gen_winslow_seed)
 endif()
-if(TARGET gen_ideal_seed_3d)
-    milca_test_labels(ideal_seed_3d_regeneration fast CLASSES mhd
-        TARGETS gen_ideal_seed_3d)
+if(TARGET gen_toroidal_profile)
+    milca_test_labels(toroidal_profile_regeneration fast CLASSES mhd
+        TARGETS gen_toroidal_profile)
 endif()
 
 
@@ -1065,26 +907,8 @@ foreach(case seed none ladder leaves)
     milca_test_labels(island_seed_${case} fast CLASSES mhd TARGETS test_island_seed)
 endforeach()
 milca_test_labels(s0_toroidal_continuum_gap fast CLASSES mhd TARGETS test_s0_tae)
-milca_test_labels(s0_external_kink_rigid_growth fast CLASSES mhd
-    TARGETS test_ideal_free_boundary)
-milca_test_labels(equilibrium_map_3d_readback fast CLASSES mhd
-    TARGETS test_map_3d_equilibrium)
-if(TARGET gen_map_3d_readback)
-    milca_test_labels(equilibrium_map_3d_regeneration fast CLASSES mhd
-        TARGETS gen_map_3d_readback)
-endif()
 
-milca_test_labels(equilibrium_forward_landreman_sheared fast CLASSES mhd
-    TARGETS test_equilibrium_3d)
-milca_test_labels(equilibrium_d8_landreman_3d_integer fast CLASSES mhd
-    TARGETS test_equilibrium_3d)
-milca_test_labels(equilibrium_d8_issan_3d_integer fast CLASSES mhd
-    TARGETS test_equilibrium_3d)
 
-milca_test_labels(equilibrium_d8_landreman_3d_p3 fast CLASSES mhd
-    TARGETS test_equilibrium_3d)
-milca_test_labels(equilibrium_d8_landreman_3d_p3_24 fast CLASSES mhd
-    TARGETS test_equilibrium_3d)
 
 foreach(gate rotation translation screw manufactured limit derivatives guards)
     milca_test_labels(grad_shafranov_rm0_${gate} fast CLASSES equilibrium

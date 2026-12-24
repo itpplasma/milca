@@ -5,7 +5,7 @@ program test_map_spectrum
     ! analytic equilibrium. torus and qa: the lowest map mode has the same quotient of
     ! energy and kinetic energy in the flux-coordinate energy density.
     use, intrinsic :: iso_fortran_env, only: dp => real64
-    use milca_ideal_seed_3d, only: toroidal_profile_t
+    use milca_toroidal_profile, only: toroidal_profile_t
     use milca_equilibrium_import, only: import_profile_t, spline_profile
     use milca_spline_fourier_map
     use milca_map_spectrum, only: map_lowest

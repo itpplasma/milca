@@ -3,7 +3,7 @@
 Formulation of weak ideal MHD equilibria, class (b) of the
 [solution-space contract](equilibria-inference.md#solution-classes),
 in the frozen-in map lane. The plasma energy and its discretization are in
-[ideal-map-3d.md](ideal-map-3d.md), the plasma–vacuum interface in
+[ideal-xi.md](ideal-xi.md#frozen-in-energy-and-batched-form), the plasma–vacuum interface in
 [free-boundary-theory.md](free-boundary-theory.md), the linear per-n response
 with shielding sheets in [mhd-linear-response.md](mhd-linear-response.md).
 

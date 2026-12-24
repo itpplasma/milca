@@ -20,7 +20,7 @@ program test_spline_fourier_flux_map
         sfu_energy, sfu_hessian, sfu_solve, sfu_dof, sfu_point, sfu_set_chart, &
         sfu_chart_terms, sfu_circulation, sfu_move_chart, SFU_OK
     use milca_spline_fourier_free_boundary, only: sf_vacuum_circulation
-    use milca_ideal_seed_3d, only: toroidal_profile_t
+    use milca_toroidal_profile, only: toroidal_profile_t
     implicit none
     type(sf_map_t) :: chart, basis, inverse
     type(sfu_map_t) :: fm

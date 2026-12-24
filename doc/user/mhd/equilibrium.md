@@ -60,10 +60,9 @@ Examples:
 [exact 3D solutions of Landreman and of Issan et al.](https://github.com/itpplasma/milca/tree/main/examples/nested-oracles).
 
 Specifications:
-[triangle-Fourier](https://github.com/itpplasma/milca/blob/main/docs/ideal-map-3d.md),
 [spline-Fourier](https://github.com/itpplasma/milca/blob/main/docs/spline-fourier-map.md),
 [direct flux map](https://github.com/itpplasma/milca/blob/main/docs/flux-map.md),
-[free boundary](https://github.com/itpplasma/milca/blob/main/docs/ideal-free-boundary.md).
+[free boundary](https://github.com/itpplasma/milca/blob/main/docs/spline-fourier-map.md#free-boundary).
 
 ## 3D: islands and chaotic field lines
 

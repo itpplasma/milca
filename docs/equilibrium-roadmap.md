@@ -6,7 +6,7 @@ and separate physical models where flux surfaces do not exist.
 | Layer | Content |
 |---|---|
 | Shared infrastructure | spline de Rham spaces, Winslow meshes, coil fields, vacuum (BEM, exterior map), Newton with exact derivatives, gauge constraints, continuation, verification |
-| Ideal model (surfaces exact) | the Cartesian flux map u: space → flux disc ([flux-map.md](flux-map.md)) and the Lagrangian map X: flux disc → space (`nested_equilibrium`, [ideal-map-3d.md](ideal-map-3d.md)); P3 selects the core |
+| Ideal model (surfaces exact) | the Cartesian flux map u: space → flux disc ([flux-map.md](flux-map.md)) and the Lagrangian map X: flux disc → space (`nested_equilibrium`, [spline-fourier-map.md](spline-fourier-map.md)); P3 selects the core |
 | Models without imposed surfaces | Grad–Shafranov (axisymmetric, X-points), NN1 (vacuum), Beltrami volumes, NN2 with transport closure ([NN2](equilibrium-nonnested-nn2.md)), used at separatrices, X-lines, open field lines and in chaotic volumes ([flux-map.md](flux-map.md), 5a) |
 | Interface | one physical state and diagnostics: reconstruction, ideal stability, linear response, heat loads |
 
@@ -164,11 +164,7 @@ Then 3D with NN1 (vacuum) outside, then the physical interface to NN2
 curve with a regular frame and a check that the swept domain does not
 overlap itself. Strongly shaped QI and rounded triangular sections need local
 resolution at the corners. The 3D spaces are global in the toroidal direction,
-and a ridge that rotates with the section may need a local basis. CTH-like
-decks fold the shell of the cylindrical chart (helical swing larger than the
-margin). `milca_deck_chart` builds the axis-following chart, which
-`nested_equilibrium` takes with `chart = 'deck'` in fixed boundary. The
-free-boundary shell on it is open.
+and a ridge that rotates with the section may need a local basis.
 
 **P6. Stress test and beyond.** A triangular figure-eight: scan of the
 corner rounding against GVEC and DESC on the same smooth equilibrium (an
@@ -181,9 +177,7 @@ optimisation.** The implicit tangent and adjoint from the factorised Newton
 matrix replace re-solved equilibria per parameter, independent of the map
 direction. It is attached to the map with a working free boundary, the
 Lagrangian map (axisymmetric free boundary, exterior operator with analytic
-derivatives). The error of the 3D curve-chart free boundary
-(`fb3d_synthetic`) against its oracle is set by the coil ripple of the oracle,
-not by toroidal resolution. First gate, independent of P0–P3: the exact axisymmetric
+derivatives). First gate, independent of P0–P3: the exact axisymmetric
 free-boundary Solov'ev case ([benchmark](../benchmarks/free-boundary-exact/README.md))
 with coil currents and profile parameters, sensitivities against re-solved
 finite differences. Then a provider for TIAGO behind the boundary of

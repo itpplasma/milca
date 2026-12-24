@@ -126,7 +126,7 @@ contains
         print '(a,2f7.3)', 'observed orders ', &
             log(normalized(1)/normalized(2))/log(2.0_dp), rate
         if (rate < order) error stop 'psi-lane D3 order below K'
-        ! TODO(N1): the same gate for the map lane once ideal_map is on main.
+        ! TODO(N1): the same gate for the nested map (docs/mhd-roadmap.md, B2).
         print '(a)', 'PASS: D3 residual'
     end subroutine
 

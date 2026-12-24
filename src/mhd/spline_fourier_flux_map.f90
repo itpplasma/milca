@@ -29,7 +29,7 @@ module milca_spline_fourier_flux_map
     use milca_flux_map_leaves, only: flux_map_energy_3d_batch, &
         flux_map_energy_3d_gradient_batch, flux_map_energy_3d_value_batch, &
         flux_map_energy_chart_batch, flux_map_force_3d
-    use milca_ideal_seed_3d, only: toroidal_profile_t
+    use milca_toroidal_profile, only: toroidal_profile_t
     use milca_inertia_newton, only: inertia_newton_t, inertia_newton_accept
     implicit none
     private

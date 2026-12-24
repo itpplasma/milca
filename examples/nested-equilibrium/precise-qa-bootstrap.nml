@@ -172,7 +172,7 @@
   zbs(5,6) = -1.115195518e-04,
   rbc(6,6) = 3.001323625e-05,
   zbs(6,6) = 3.695269021e-05,
-  discretisation = 'spline_fourier', map_mpol = 6, map_ntor = 6, radial_elements = 8,
+  map_mpol = 6, map_ntor = 6, radial_elements = 8,
   iota(0) = 0.42, tolerance = 1e-9, current_tolerance = 1e-3,
   bootstrap = .true., helicity = 0,
   density(0) = 2.38e20, density(5) = -2.38e20,

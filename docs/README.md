@@ -39,13 +39,8 @@ status. User documentation: <https://itpplasma.github.io/milca/>.
 
 - [Common equilibrium core](equilibrium-core.md) and
   [verification harness](equilibrium-harness.md)
-- [Ideal frozen-in map equilibrium](ideal-map-3d.md),
-  [boundary and profile initializer](ideal-seed-3d.md),
-  [GLL map experiment](ideal-map-gll.md)
 - Free boundary: [formulation and proof obligations](free-boundary-theory.md),
-  [map-lane free boundary](ideal-free-boundary.md),
-  [circuit currents as parameters](free-boundary-nested-map-3d.md),
-  [chart-backed coupling surface](free-boundary-chart-surface.md),
+  [solver](spline-fourier-map.md#free-boundary),
   [convergence bounds near a rational edge transform](resonant-boundary-certificate.md)
 - [Exact nested 3D references (Landreman, Issan et al.)](nested-oracles.md)
 - [Input of `nested_equilibrium`](nested-equilibrium-input.md),

@@ -45,7 +45,7 @@ milca)
     "$R/build/milca_import" --format vmec input.case nested.nml > import.log 2>&1
     closure=pressure; [ ${variant%%-*} = flux ] && closure=flux_surface
     ntor=$(awk -F= '/^ *NTOR/ {print $2+0}' input.case)
-    sed -i "s|^&nested_input|\&nested_input\n  discretisation = 'spline_fourier', radial_elements = 8, degree = 3, map_mpol = $mp, map_ntor = $ntor, tolerance = 1e-10, max_iterations = 400, vacuum_method = '${variant#*-}', free_closure = '$closure',|" nested.nml
+    sed -i "s|^&nested_input|\&nested_input\n  radial_elements = 8, degree = 3, map_mpol = $mp, map_ntor = $ntor, tolerance = 1e-10, max_iterations = 400, vacuum_method = '${variant#*-}', free_closure = '$closure',|" nested.nml
     MILCA_NESTED_EXPORT=$W/out $GUARD $TIME timeout 20000 "$R/build/nested_equilibrium" --config nested.nml > run.log 2>&1; rc=$?
     out=out/surface_s1.00.txt ;;
 esac

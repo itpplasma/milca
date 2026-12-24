@@ -22,7 +22,7 @@ module milca_spline_fourier_map
     use milca_spline_fourier_leaves, only: sf_point_energy, sf_point_gradient, &
         sf_point_hessian, sf_point_field, sf_point_barrier, sf_point_barrier_gradient, &
         sf_point_barrier_hessian, sf_point_chip_gradient, sf_point_chip_hessian
-    use milca_ideal_seed_3d, only: toroidal_profile_t
+    use milca_toroidal_profile, only: toroidal_profile_t
     use milca_inertia_newton, only: inertia_newton_t, inertia_newton_accept
     use fortsparse, only: sparse_solver_t, sparse_refactor, sparse_solve, sparse_inertia, &
         fortsparse_status_t, status_ok, FORTSPARSE_BACKEND_NATIVE, FORTSPARSE_SYM_INDEFINITE, &

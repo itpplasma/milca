@@ -348,17 +348,6 @@ Oracles (`test_flux_map_force`):
 
     2πB₀R₀ (R₀ − √(R₀² − r²)) = sΦ,   θ* = 2 atan(√((R₀ − r)/(R₀ + r)) tan(θ/2)).
 
-### Wall layer of the Lagrangian map
-
-The energy does not penalise tangential sliding of the labels at the pinned
-wall. The part of the boundary field-line angle above `angle_mpol` (the
-field angle of [ideal-seed-3d.md](ideal-seed-3d.md)) therefore goes into a
-shear layer one cell wide at the wall, a perpendicular sheet current, which
-costs energy only through its volume. Energy and self-convergence at fixed
-`angle_mpol` do not show it, the outer bands of η_B do. The outer η_B is
-therefore a convergence criterion of the Lagrangian map and `angle_mpol` belongs to
-the refinement ladder (QA needs `angle_mpol = 8`, the importer default).
-Analysis: [force residuals as error measures](https://github.com/itpplasma/writeups/blob/main/theory/force_residual_measures.md).
 
 ## 5. Solver: gauge constraint, step acceptance and continuation
 

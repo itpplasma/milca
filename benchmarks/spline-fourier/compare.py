@@ -3,7 +3,7 @@
 For every case in RUNROOT/runs/<case>/<code>/out (MILCA, VMEC++) and, with
 --gvec GVECROOT, GVECROOT/<case>/<level>/export (GVEC): the rms and max
 distance of the s = 0.25 and 0.5 surfaces from the same surface of each
-code's finest run (MILCA sf-REF, triangle tri-fine, VMEC++ vmecpp-201, GVEC
+code's finest run (MILCA sf-REF, VMEC++ vmecpp-201, GVEC
 REF), the energy int (B^2/2 - mu0 p) dV, Newton steps and wall time.
 Distances use benchmarks/label-qa/compare.py's curve distance on the 64
 planes of one period.
@@ -21,7 +21,7 @@ import numpy as np
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "label-qa"))
 from compare import curve_distance, plane_of, planes  # noqa: E402
 
-FINEST = {"sf": "sf-REF", "tri": "tri-fine", "vmecpp": "vmecpp-201", "gvec": "gvec-REF"}
+FINEST = {"sf": "sf-REF", "vmecpp": "vmecpp-201", "gvec": "gvec-REF"}
 SURFACES = ("0.25", "0.50")
 
 

@@ -89,7 +89,7 @@ program exterior_bench
     use milca_spline_fourier_free_boundary, only: sf_vacuum_t, sf_vacuum_init, &
         sf_vacuum_field, sf_mgrid_field_t, sf_mgrid_field_set_currents
     use milca_mgrid_file, only: mgrid_t, mgrid_read
-    use milca_ideal_fb_mgrid, only: mgrid_basis_init
+    use milca_mgrid_basis, only: mgrid_basis_init
     implicit none
     real(dp), parameter :: pi = acos(-1.0_dp), mu0 = 4.0e-7_dp*pi
     integer, parameter :: naxis = 256

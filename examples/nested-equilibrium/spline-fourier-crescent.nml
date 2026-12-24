@@ -8,7 +8,7 @@
   zbs(0,1) = 1.15553, zbs(0,2) = 0.19887, zbs(0,3) = 0.1703, zbs(0,4) = 0.02653, zbs(0,5) = 0.00655, zbs(0,6) = 0.001
   phiedge = 1.0
   iota = 0.5, 0.2
-  discretisation = 'spline_fourier', radial_elements = 8, degree = 3
+  radial_elements = 8, degree = 3
   angular_points = 25, 1
   map_mpol = 6, tolerance = 1e-10
 /

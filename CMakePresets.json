@@ -23,7 +23,7 @@
                    {"name":"formal","configurePreset":"formal","output":{"outputOnFailure":true}},
                    {"name":"native-sparse","configurePreset":"cpu",
                     "output":{"outputOnFailure":true},"execution":{"jobs":4},
-                    "filter":{"include":{"name":"^(gs_free_boundary_t7_.*|gs_native_adapter_contract|grad_shafranov_csr_direct_newton_oracles|nonnested_coupled_solovev_p2|gs_free_boundary_t3_manufactured_newton|ideal_fb_derivatives|ideal_fb_vertical_newton|ideal_map_derivatives_and_rotation_null|ideal_map_reduced_omega_derivatives)$"}}},
+                    "filter":{"include":{"name":"^(gs_free_boundary_t7_.*|gs_native_adapter_contract|grad_shafranov_csr_direct_newton_oracles|nonnested_coupled_solovev_p2|gs_free_boundary_t3_manufactured_newton|spline_fourier_exact_landreman)$"}}},
                    {"name":"dev-fast","configurePreset":"dev-fast",
                     "output":{"outputOnFailure":true},
                     "execution":{"jobs":32},

@@ -23,7 +23,7 @@ if(KEYS AND EXISTS "${KEYS}")
 endif()
 file(READ "${WORK}/base.nml" nml)
 string(REPLACE "&nested_input" "&nested_input
-  discretisation = 'spline_fourier', radial_elements = ${elements}, degree = ${degree},
+  radial_elements = ${elements}, degree = ${degree},
   map_mpol = ${mpol}, map_ntor = ${ntor}, lambda_form = 'spline', tolerance = 1e-10,
   max_iterations = 400, ${extra} ${EXTRA}" nml "${nml}")
 file(WRITE "${WORK}/case.nml" "${nml}")

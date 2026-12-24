@@ -6,7 +6,7 @@ Refines [R12](../ROADMAP.md) and [equilibria-inference.md](equilibria-inference.
 
 MILCA has a 2D ψ Grad–Shafranov lane (fixed, prescribed-q, free boundary with
 coils and inverse, CHEASE/FreeGS/CEDRES++ class), the frozen-in map lane N1
-(`ideal_map`, VMEC/GVEC/DESC class), the per-n linear response lane L3–L8
+(`spline_fourier_map`, VMEC/GVEC/DESC class), the per-n linear response lane L3–L8
 (MARS-F/GPEC class) and a non-nested Eulerian branch (MRX/HINT class). With
 separate state, residual, boundary coupling, readback and tests these would be
 four codes. They are constrained parametrisations of one problem. Each lane keeps its unknowns
@@ -269,13 +269,8 @@ lane:
    and seeds lane B, which must stay stationary to discretisation accuracy.
 5. The D5 identities.
 
-The first free-boundary case is `ideal_fb_landreman_axisymmetric`
-([Landreman benchmark](ideal-free-boundary.md#landreman-axisymmetric-benchmark)).
-It checks Landreman E0 through the N = 0 map solve, source-fit vacuum drive,
-S0 distance and field/pressure refinement, and solves the same ring-coil drive
-through `gs_free`. Closed-line cases test stationarity only.
-The [harness and case registry](equilibrium-harness.md) routes map and
-manufactured ψ ladders through one report contract, including ψ return
+The [harness and case registry](equilibrium-harness.md) routes the
+manufactured ψ ladders through one report contract, including return
 ladders for ±15 mm axis offsets and 2 % elongation. Reports name their residual
 norms and unavailable state and derivative bounds.
 
@@ -303,17 +298,12 @@ gradient descent is not an acceptance path.
 | `gs_csr`, `gs_direct`, `gs_options`, `gs_timers` | core infrastructure |
 | `coils_3d` | core (boundary layer) |
 | `vacuum_surfaces` | import adapter + SFL harmonics on D7 |
-| `ideal_map` (N1) | map lane; `ideal_chart_t` → core chart; Hessian assembly → D5 |
+| `spline_fourier_map` | map lane; Hessian assembly → D5 |
 
 Core state and adapters: `equilibrium_state` (𝒮, evaluator
 `equilibrium_field_t`), `equilibrium_chart` (`ideal_chart_t`, cylindrical),
-`gs_equilibrium` (ψ → 𝒮), `equilibrium_residual` (D3, FortSym stress leaf),
-`map_equilibrium` (N = 0 cylindrical maps, physical B from the generated
-Piola leaf including ω shear) and `map_3d_equilibrium` (cylindrical Fourier
-maps, see [ideal-seed-3d.md](ideal-seed-3d.md)). Both adapters check the
-supplied reference form against the frozen quadrature data and report a
-candidate. `map_equilibrium` rejects curved charts and nonzero Fourier maps.
-The D8 consumers of `map_3d_equilibrium` report a named free-gradient norm.
+`gs_equilibrium` (ψ → 𝒮), `equilibrium_residual` (D3, FortSym stress leaf).
+An adapter of the nested map is open ([roadmap](mhd-roadmap.md), B2).
 
 The core is mostly existing `gs_*` code behind ψ-specific interfaces, not new
 code.

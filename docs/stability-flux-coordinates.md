@@ -74,8 +74,7 @@ Z-pinch of [12], Sect. 11.4.4).
 per unit 4 pi^2 R0, with G = phi/phi' at the edge from modified Bessel
 functions (conducting wall at b, or decay to infinity). On the
 uniform-current case with q = 0.5
-([ideal-free-boundary.md](ideal-free-boundary.md#independent-cylindrical-external-kink),
-`ideal_cylinder_free`) the rigid m = 1 displacement is exactly representable
+(`ideal_cylinder_free`) the rigid m = 1 displacement is exactly representable
 in the hybrid space and has the analytic plasma-plus-vacuum quotient
 q^2 - 1 + f (q - 1)^2. The lowest eigenvalue lies below it (Ritz bound) and
 tends to 2q(q - 1) as ka -> 0. A conducting wall stabilizes monotonically as

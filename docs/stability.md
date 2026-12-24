@@ -11,8 +11,7 @@
 Walls (ideal, thin resistive with holes, feedback coils) and the resistive-wall
 mode eigenproblem are specified in [wall-model.md](wall-model.md). The
 plasma-volume spectral solver with physical inertia and shift targeting is in
-[s0-spectrum.md](s0-spectrum.md), and the free-boundary Hessian of the map lane
-in [ideal-free-boundary.md](ideal-free-boundary.md).
+[s0-spectrum.md](s0-spectrum.md).
 
 ## Principle
 
@@ -243,12 +242,7 @@ Stability is an analysis of MILCA's one model, not a second solver
   lane. Alignment with flux surfaces, where they exist, comes from the
   map lane's Lagrangian reference mesh (an O-grid on the reference flux
   levels), not from constructing flux coordinates. States without nested
-  surfaces use compatible spaces of the free-B lane. For gamma > 0 the map
-  lane carries the parallel displacement as a third unknown, with a free
-  boundary or a fixed wall
-  ([ideal-free-boundary.md](ideal-free-boundary.md#physical-inertia)). A
-  screw pinch bent to major radius R0 approaches the cylinder oracle as
-  (a/R0)^2.
+  surfaces use compatible spaces of the free-B lane.
 - **Resistive and viscous spectra** are the eigenproblem of the Jacobian of
   the visco-resistive section residual with its mass
   ([nonlinear-resistive-mhd.md](nonlinear-resistive-mhd.md),
@@ -378,7 +372,7 @@ not widened to absorb it.
 
 - **Energy source.** One FortSym definition generates the primal, tangent and
   adjoint leaves. `gen/milca_symbolic_ideal.f90` holds the frozen-in energy of
-  [ideal-map-3d.md](ideal-map-3d.md), from which the map, xi, GLL and
+  [ideal-xi.md](ideal-xi.md), from which the map, xi and
   current-sheet leaves are generated. `gen/gen_ideal_dw.f90` emits the
   Hermitian part of the Eulerian delta W (`dw_bernstein`), the adiabatic
   Lagrangian Hessian (`dw_lagrange`), the free-boundary vacuum and surface
@@ -407,7 +401,7 @@ not widened to absorb it.
   and G-EQDSK states are seeds or adapters. The equilibrium force residual
   and its error enter the error ledger of every stability result.
 - **Vacuum.** The exterior energy uses the Steklov-Poincare map of the
-  boundary-element operators ([ideal-free-boundary.md](ideal-free-boundary.md)):
+  boundary-element operators:
   exact to infinity, with an ideal wall or coils as additional boundaries.
   The thin resistive wall is a surface current potential on the wall,
   following the formulation published in [4].
@@ -502,7 +496,7 @@ A rung starts after the earlier one passes or its failure is recorded.
 |---|---|---|---|
 | R0 | algebraic identities of delta W: self-adjointness, equivalence of the two forms, the three gamma closures | FortSym proof, repeated in SymPy | - |
 | R1 | homogeneous slab and cylinder | exact Alfven and slow continua and fast modes [12] | O4, O5 |
-| R2 | screw pinch | Newcomb criterion [16], Suydam [12], external kink of the uniform-current cylinder, all in [linear-mhd-oracles.md](linear-mhd-oracles.md) and [ideal-free-boundary.md](ideal-free-boundary.md) | O1, O2, O7 |
+| R2 | screw pinch | Newcomb criterion [16], Suydam [12], external kink of the uniform-current cylinder, all in [linear-mhd-oracles.md](linear-mhd-oracles.md) | O1, O2, O7 |
 | R3 | axisymmetric torus | Bussac internal kink, published PEST cases [17], DCON in GPEC run on the same input [R2]; toroidal Alfven gap and its eigenmodes | O1, O2, O4, O5, O6, O7 |
 | R4 | low-shear stellarator, low-n and Mercier modes | TERPSICHORE published cases [7] and runs on the same VMEC input [R1] | O1, O2, O7 |
 | R5 | stellarator configurations with published CAS3D inputs | CAS3D published results [1,2,3] where the published inputs suffice | O1, O2, O3, O4 |
