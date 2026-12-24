@@ -26,3 +26,15 @@ add_test(NAME tiago_island_direct COMMAND test_tiago_island direct 8 3 3)
 set_tests_properties(tiago_island_direct PROPERTIES
     LABELS "mhd;tiago" PROCESSORS 8 TIMEOUT 2400
     ENVIRONMENT "OMP_NUM_THREADS=8;OPENBLAS_NUM_THREADS=1")
+# Magnetic sensors outside a nested equilibrium.
+add_library(milca_tiago_magnetics STATIC
+    "${MILCA_TIAGO_SOURCE_DIR}/src/solver/plasma_field_source.f90"
+    "${MILCA_TIAGO_SOURCE_DIR}/src/solver/plasma_support.f90"
+    "${CMAKE_CURRENT_LIST_DIR}/nested_magnetics.f90")
+target_link_libraries(milca_tiago_magnetics PUBLIC milca_mhd fortio::fortio)
+add_executable(test_tiago_magnetics "${CMAKE_CURRENT_LIST_DIR}/test_tiago_magnetics.f90")
+target_link_libraries(test_tiago_magnetics PRIVATE milca_tiago_magnetics)
+add_test(NAME tiago_magnetics COMMAND test_tiago_magnetics)
+set_tests_properties(tiago_magnetics PROPERTIES
+    LABELS "mhd;tiago" PROCESSORS 4 TIMEOUT 300
+    ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")

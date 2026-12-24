@@ -1,6 +1,6 @@
 program test_spline_fourier_sensitivity
     ! Derivatives of a solved nested equilibrium with two field periods and of its
-    ! growth rate and ballooning limit in the edge, the iota and pressure
+    ! growth rate, ballooning limit and field on the edge in the edge, the iota and pressure
     ! coefficients and the edge flux (docs/spline-fourier-map.md, "Derivatives in
     ! the data"). For each group of data: the response of the state against
     ! differences of re-solved equilibria, one gradient against that response, and
@@ -14,8 +14,9 @@ program test_spline_fourier_sensitivity
         sf_map_report_t
     use milca_spline_fourier_sensitivity, only: sf_data_t, sf_linear_t
     use milca_spline_fourier_flux, only: sf_flux, sf_flux_pullback
+    use milca_spline_fourier_edge, only: sf_edge_t, sf_edge, sf_edge_tangent, sf_edge_pullback
     use milca_toroidal_profile, only: toroidal_profile_t
-    use milca_ideal_flux, only: flux_space_t, flux_space_init
+    use milca_ideal_flux, only: flux_space_t, flux_space_init, flux_point_t
     use milca_ideal_flux_vmec, only: vmec_flux_t, vmec_flux_read
     use milca_spline_fourier_wout, only: sf_write_wout
     use milca_ideal_families, only: family_mode_t, family_lowest
@@ -29,13 +30,17 @@ program test_spline_fourier_sensitivity
     real(dp), parameter :: b0 = 0.9_dp, gam = 5.0_dp/3, h = 1e-3_dp, half = 12
     type(sf_map_t) :: base, tangent, up, down, up2, down2
     type(sf_linear_t) :: linear
-    type(sf_data_t) :: change, slope(2)
+    type(sf_data_t) :: change, slope(3)
     type(vmec_flux_t) :: eq, deq
     type(flux_space_t) :: space
     type(family_mode_t) :: mode
     type(ballooning_t) :: line
     type(flux_gradient_t) :: points(2)
     real(dp), allocatable :: exact(:, :, :)
+    ! An observable of the shape and field at some points of the edge
+    real(dp), parameter :: theta(4) = [0.3_dp, 1.9_dp, 3.4_dp, 5.2_dp], &
+        phi(4) = [0.1_dp, 0.8_dp, 1.7_dp, 2.9_dp]
+    type(sf_edge_t) :: weights, dedge
     character(16) :: argument
     logical :: asymmetric
     real(dp) :: along, product, fine, error, origin = 0, reference(2)
@@ -68,6 +73,11 @@ program test_spline_fourier_sensitivity
         call sf_flux_pullback(linear, ns, b0, points(j), slope(j), ok)
         if (ok /= 0) error stop 'pullback'
     end do
+    weights%x = spread_out(0.3_dp); weights%x_theta = spread_out(0.7_dp)
+    weights%x_phi = spread_out(1.1_dp); weights%b = spread_out(1.6_dp)
+    call sf_edge_pullback(linear, theta, phi, weights, slope(3), ok)
+    if (ok /= 0) error stop 'edge pullback'
+    call edge_checks()
     print '(a,2es20.12)', 'eigenvalue, ballooning gamma^2', mode%lambda, line%gamma2
     if (asymmetric) then
         print '(a,2es10.2)', 'change by the origin of phi', [mode%lambda, line%gamma2]/reference - 1
@@ -85,8 +95,13 @@ program test_spline_fourier_sensitivity
         if (error > 1e-8_dp) error stop 'state response'
         call sf_flux(tangent, ns, b0, deq)
         deq%density_s = 0
-        do j = 1, 2
-            along = flux_eigenvalue_jvp(points(j), deq)
+        call sf_edge_tangent(base, tangent, theta, phi, dedge)
+        do j = 1, 3
+            if (j < 3) then
+                along = flux_eigenvalue_jvp(points(j), deq)
+            else
+                along = observable(dedge)
+            end if
             product = sum(slope(j)%edge*change%edge) + dot_product(slope(j)%iota, change%iota) &
                 + dot_product(slope(j)%pressure, change%pressure) + slope(j)%phiedge*change%phiedge
             fine = (8*(value(up, j) - value(down, j)) - (value(up2, j) - value(down2, j)))/(12*h)
@@ -116,6 +131,55 @@ contains
         if (any(group == [3, 5])) d%pressure = [0.01_dp, 0.02_dp, -0.03_dp]
         if (any(group == [4, 5])) d%phiedge = 0.5_dp
     end function direction
+
+    function spread_out(start) result(w)
+        real(dp), intent(in) :: start
+        real(dp) :: w(3, size(theta))
+        integer :: i
+        w = reshape([(sin(start + 2.3_dp*i), i=1, size(w))], shape(w))
+    end function spread_out
+
+    real(dp) function observable(edge)
+        type(sf_edge_t), intent(in) :: edge
+        observable = sum(weights%x*edge%x) + sum(weights%x_theta*edge%x_theta) &
+            + sum(weights%x_phi*edge%x_phi) + sum(weights%b*edge%b)
+    end function observable
+
+    subroutine edge_checks()
+        ! The tangents are derivatives of the position, the field is that of the flux
+        ! coordinates and tangent to the edge.
+        type(sf_edge_t) :: edge, near(2)
+        type(flux_point_t) :: pt
+        real(dp) :: field(3), jac, error(4)
+        real(dp), parameter :: d = 1e-5_dp
+        integer :: i
+        call sf_edge(base, theta, phi, edge)
+        call sf_edge(base, theta + d, phi, near(1)); call sf_edge(base, theta - d, phi, near(2))
+        error(1) = maxval(abs((near(1)%x - near(2)%x)/(2*d) - edge%x_theta))
+        call sf_edge(base, theta, phi + d, near(1)); call sf_edge(base, theta, phi - d, near(2))
+        error(2) = maxval(abs((near(1)%x - near(2)%x)/(2*d) - edge%x_phi))
+        error(3:) = 0
+        do i = 1, size(theta)
+            call eq%evaluate(1.0_dp, theta(i), phi(i), pt)
+            associate (a => pt%xu)
+                jac = dot_product(a(:, 1), cross(a(:, 2), a(:, 3)))
+                field = b0*pt%psi1/jac*((pt%iota - pt%lam(2))*a(:, 2) + (1 + pt%lam(1))*a(:, 3))
+            end associate
+            error(3) = max(error(3), maxval(abs(field - edge%b(:, i))))
+            field = cross(edge%x_theta(:, i), edge%x_phi(:, i))
+            error(4) = max(error(4), abs(dot_product(field, edge%b(:, i)))/norm2(field))
+        end do
+        print '(a,4es10.2)', 'edge: tangents, field against flux coordinates, normal field', error
+        ! The surfaces of eq are interpolated in the radius.
+        if (any(error([1, 2]) > 1e-8_dp) .or. error(3) > 1e-5_dp .or. error(4) > 1e-13_dp) &
+            error stop 'edge'
+    end subroutine edge_checks
+
+    pure function cross(a, b) result(c)
+        real(dp), intent(in) :: a(3), b(3)
+        real(dp) :: c(3)
+        c = [a(2)*b(3) - a(3)*b(2), a(3)*b(1) - a(1)*b(3), a(1)*b(2) - a(2)*b(1)]
+    end function cross
 
     subroutine through_file(lambda)
         ! The same equilibrium from its VMEC file, in units of its own field on the axis.
@@ -177,7 +241,13 @@ contains
         type(vmec_flux_t) :: moved
         type(family_mode_t) :: other
         type(ballooning_t) :: bent
+        type(sf_edge_t) :: edge
         integer :: status
+        if (which == 3) then
+            call sf_edge(map, theta, phi, edge)
+            value = observable(edge)
+            return
+        end if
         call sf_flux(map, ns, b0, moved)
         if (which == 1) then
             call family_lowest(space, moved, gam, 1.0_dp, 1e-6_dp, other)
