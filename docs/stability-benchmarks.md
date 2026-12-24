@@ -15,7 +15,7 @@ their bands are measured and the causes are shown (step EB6).
 | [LHD](#lhd-fixed-boundary-benchmark-n--2-family) | TERPSICHORE | 0.4 % at beta_0 = 2.97 %, 0.03 % above, extrapolated in the surfaces |
 | [W7-X variant](#w7-x-low-iota-high-mirror-variant-n--2-family) | TERPSICHORE | within 0.6 % with 39 and with 89 harmonics |
 | [precise QA, ideal](#precise-quasi-axisymmetry) | TERPSICHORE | 0.1 % (n odd), 0.7 % (n even) |
-| [precise QA, free edge](#free-edge-of-the-precise-quasi-axisymmetric-stellarator) | TERPSICHORE | no wall 2.2 % with \|n\| <= 9, gap closes with the table. Ideal wall at 1.1: 0.4 % |
+| [precise QA, free edge](#free-edge-of-the-precise-quasi-axisymmetric-stellarator) | TERPSICHORE | 0.2 % with \|n\| <= 13 and a wall at twice the edge. The gap closes with the mode table |
 | [W7-A](#w7-a-tearing-and-ballooning-modes) | CASTOR3D, NIMSTELL, JOREK | tearing 0.5 %, with viscosity 0.4 % of JOREK, ballooning 1 % of NIMSTELL |
 | [rotating ellipse, tearing](#tearing-mode-of-a-rotating-ellipse) | CASTOR3D | within 2.4 % with an ideal wall, 3.8 % without a wall |
 | [rotating torus](#tearing-mode-of-a-rotating-torus) | M3D-C1 | change of the tearing rate by rotation within 4 % |
@@ -394,26 +394,26 @@ MILCA and GVEC leave this equilibrium with more harmonics or iterations
 **Case.** The equilibrium above at <beta> = 1 %, 301 surfaces, n odd, gamma = 0. The
 plasma edge moves ([free plasma edge](stability-flux-coordinates.md#free-plasma-edge)).
 
-**No wall.** TERPSICHORE needs an ideal wall, here the edge with its harmonics
-m > 0 multiplied by 2 or 3.
+**Distant wall.** Ideal wall in both codes, the edge with its harmonics m > 0 multiplied by 2. Lambda with
+R_0 = 1 m and B_0 = 1.075 T.
 
 | edge | n, m | MILCA | TERPSICHORE | difference |
 |---|---|---|---|---|
 | fixed | \|n\| <= 5, m <= 14 | -7.095e-3 | -7.096e-3 | 0.01 % |
-| free | \|n\| = 3, one sign, 4 <= m <= 11 | -9.16e-3 | -7.58e-3 | 21 % |
-| free | \|n\| <= 5, m <= 20 | -1.633e-2 | -1.531e-2 | 6.7 % |
-| free | \|n\| <= 9, m <= 20 | -1.697e-2 | -1.661e-2 | 2.2 % |
+| free | \|n\| <= 5, m <= 20 | -1.6299e-2 | -1.5245e-2 | 6.9 % |
+| free | \|n\| <= 9, m <= 20 | -1.6963e-2 | -1.6644e-2 | 1.9 % |
+| free | \|n\| <= 13, m <= 24 | -1.6969e-2 | -1.6933e-2 | 0.2 % |
 
 - The free edge more than doubles the lowest eigenvalue. With |n| <= 5 the mode is
   (7, -3) and with |n| <= 9 it is (12, -5).
 - The difference comes from the vacuum. TERPSICHORE expands the vacuum potential in
   the harmonics of the mode table, which overestimates the stabilizing vacuum energy.
   MILCA's boundary integral has no such truncation. The gap closes as the table
-  grows.
+  grows and has one sign, as that cause requires.
 - TERPSICHORE changes by less than 0.1 % between the walls at 2 and 3 and between 16
-  and 32 radial vacuum cells. MILCA changes by 0.1 % between 48 x 24 and 72 x 32
-  points on the edge per field period.
-- The eigenvalue is not converged in n: |n| <= 9 instead of 5 adds 4 % in MILCA.
+  and 32 radial vacuum cells. MILCA changes by 3e-4 between 48 x 24, 72 x 36 and 96 x 48
+  points on the edge per field period and by less than 1e-4 between 10, 16 and 24 radial cells.
+- MILCA is converged in the table: |n| <= 9 instead of 5 adds 4 %, |n| <= 13 and m <= 24 add 0.04 %.
 
 **Ideal wall.** Edge harmonics m > 0 multiplied by b in both codes, |n| <= 5,
 m <= 14, mode (7, -3):
@@ -430,7 +430,7 @@ m <= 14, mode (7, -3):
 
 - No wall stabilizes the mode. At b = 1.2 the growth rate falls by 8 % and at 1.1
   by 16 %, still 27 % above the fixed edge.
-- The codes approach each other with a nearer wall.
+- The codes approach each other with a nearer wall. The rest at a distant wall is the short table |n| <= 5, as above.
 - MILCA changes by less than 1e-4 between 48 x 32 and 72 x 48 points per period at
   b = 1.6 and between 64 x 48 and 64 x 64 at b = 1.3. TERPSICHORE changes by up
   to 0.2 % with the spacing of its vacuum surfaces.
