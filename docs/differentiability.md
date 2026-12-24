@@ -622,7 +622,7 @@ and VJP, to the tolerances of O9 in [stability](stability.md#observables-and-acc
 | MD3 | islands: the same for NN2, reduced NN2 and MRxMHD with resonant field, residue, O and X points | manufactured states, re-solved island cases |
 | MD4 | ideal stability: growth rates, energy eigenvalues, marginal pressure and wall position, Mercier and ballooning (S5) | cylinder and Solov'ev kink, R3 and R5 of the stability plan |
 | MD5 | non-Hermitian spectra: tearing index, resistive, viscous and resistive-wall growth rates and frequencies | tearing in the cylinder, resistive-wall modes |
-| MD6 | growth rates on island states | nested limit, MD4 and MD5 |
+| MD6 | growth rates on island states. Done for reduced MHD ([G8](reduced-mhd-nn2.md#growth-rates)) | nested limit, MD4 and MD5 |
 | MD7 | plasma response: perturbed field on a closed surface around the plasma and mode shape, JVP and VJP. [TIAGO](mhd-roadmap.md#division-of-work-with-tiago) turns it into sensor signals | linear response of the axisymmetric benchmarks |
 | MD8 | second derivatives \(Hv\), errors that break the symmetry of the state | loss at an optimum and spread against re-solved random coil errors |
 | MD9 | steady states of the visco-resistive model, then time evolution with checkpoints where a use needs it | re-solved steady states |

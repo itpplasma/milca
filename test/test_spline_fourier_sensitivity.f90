@@ -7,6 +7,7 @@ program test_spline_fourier_sensitivity
     ! both against differences of the re-solved equilibrium and mode. asymmetric: the
     ! origin of phi moved off the symmetry plane, solved without stellarator symmetry.
     ! The eigenvalue and, on the moved field line, the ballooning limit stay the same.
+    ! In both cases the VMEC file of the state gives the same eigenvalue.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_spline_fourier_map, only: sf_map_t, sf_map_init, sf_map_set_profiles, &
         sf_map_set_boundary, sf_map_centroid_axis, sf_map_initial, sf_map_solve, &
@@ -15,7 +16,8 @@ program test_spline_fourier_sensitivity
     use milca_spline_fourier_flux, only: sf_flux, sf_flux_pullback
     use milca_toroidal_profile, only: toroidal_profile_t
     use milca_ideal_flux, only: flux_space_t, flux_space_init
-    use milca_ideal_flux_vmec, only: vmec_flux_t
+    use milca_ideal_flux_vmec, only: vmec_flux_t, vmec_flux_read
+    use milca_spline_fourier_wout, only: sf_write_wout
     use milca_ideal_families, only: family_mode_t, family_lowest
     use milca_ideal_flux_gradient, only: flux_gradient_t, flux_eigenvalue_gradient, &
         flux_eigenvalue_jvp
@@ -54,6 +56,7 @@ program test_spline_fourier_sensitivity
     call sf_flux(base, ns, b0, eq)
     call family_lowest(space, eq, gam, 1.0_dp, 1e-6_dp, mode)
     if (mode%status /= 0) error stop 'mode'
+    call through_file(mode%lambda)
     call flux_eigenvalue_gradient(space, eq, gam, 1.0_dp, mode%lambda, mode%x, points(1), ok)
     if (ok /= 0) error stop 'eigenvalue gradient'
     call local_ballooning(eq, 0.6_dp, 0.7_dp + 0.88_dp*origin, 0.4_dp - origin, half, 120, &
@@ -113,6 +116,26 @@ contains
         if (any(group == [3, 5])) d%pressure = [0.01_dp, 0.02_dp, -0.03_dp]
         if (any(group == [4, 5])) d%phiedge = 0.5_dp
     end function direction
+
+    subroutine through_file(lambda)
+        ! The same equilibrium from its VMEC file, in units of its own field on the axis.
+        real(dp), intent(in) :: lambda
+        type(vmec_flux_t) :: file
+        type(family_mode_t) :: again
+        character(200) :: path, reason
+        real(dp) :: change
+        integer :: ok
+        path = 'wout_spline_fourier_sensitivity_'//trim(argument)//'.nc'
+        call sf_write_wout(base, trim(path), ns, ok)
+        if (ok /= 0) error stop 'write the file'
+        call vmec_flux_read(path, 1.0_dp, file, ok, reason)
+        if (ok /= 0) error stop 'read the file'
+        call family_lowest(space, file, gam, 1.0_dp, 1e-6_dp, again)
+        if (again%status /= 0) error stop 'mode of the file'
+        change = again%lambda*(file%b0/b0)**2/lambda - 1
+        print '(a,es10.2)', 'change by the VMEC file', change
+        if (abs(change) > 1e-10_dp) error stop 'VMEC file'
+    end subroutine through_file
 
     subroutine solve(map, step)
         type(sf_map_t), intent(out) :: map

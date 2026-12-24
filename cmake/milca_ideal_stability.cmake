@@ -116,7 +116,7 @@ target_link_libraries(test_vmec_flux_gradient PRIVATE milca_ideal_vmec)
 add_test(NAME ideal_flux_vmec_gradient COMMAND test_vmec_flux_gradient)
 set_tests_properties(ideal_flux_vmec_gradient PROPERTIES TIMEOUT 300)
 add_executable(test_spline_fourier_sensitivity test/test_spline_fourier_sensitivity.f90)
-target_link_libraries(test_spline_fourier_sensitivity PRIVATE milca_ideal_vmec)
+target_link_libraries(test_spline_fourier_sensitivity PRIVATE milca_ideal_vmec milca_io)
 add_test(NAME spline_fourier_sensitivity COMMAND test_spline_fourier_sensitivity)
 add_test(NAME spline_fourier_sensitivity_asymmetric
     COMMAND test_spline_fourier_sensitivity asymmetric)

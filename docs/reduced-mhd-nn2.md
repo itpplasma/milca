@@ -253,6 +253,31 @@ $0.01\,\%$ (test `reduced_mhd_island_state_fold`), and on 16 rings
 $5.143\times10^{-6}$, 0.4 % above 12 rings. The mode that shifts the phase of
 the island stays unstable at $7.4\times10^{-4}$.
 
+**Derivatives of a growth rate.** The data $\theta$ are the external field $B_v$ (currents
+and positions of coils), the wall data, the heat source and the coefficients. They
+change the state, $\mathcal R(x, \theta) = 0$ with $\mathcal J_0 = \partial_x\mathcal R$, and
+the matrices of (G5). With the left mode $z^T(\mathcal J + \gamma\mathcal M) = 0$ and
+
+$$S = z^T(\mathcal J + \gamma\mathcal M)\,y, \tag{G6}$$
+
+$$\mathcal J_0^T w = \partial_x S, \tag{G7}$$
+
+the derivative needs one transposed eigenvalue problem and one transposed solve for all $\theta$ together:
+
+$$\frac{d\gamma}{d\theta} = -\frac{\partial_\theta S - w^T\partial_\theta\mathcal R}{z^T\mathcal M y}. \tag{G8}$$
+
+`rm_eigenvalue_gradient` returns it for $B_v$ at every quadrature point, so that a sum with
+the field of a unit current is the derivative in that current. $\partial_x S$ contains second
+derivatives of the rows and comes from the generated leaf `reduced_pencil`. The test
+`reduced_mhd_growth_gradient` compares ten parameters with central differences of re-solved island
+states and modes, for a complex $\gamma$ of a heated plasma:
+
+| Step of the differences, relative change of $\gamma$ | $3\times10^{-4}$ | $1\times10^{-4}$ |
+|---|---|---|
+| largest error relative to $\max(\lvert\gamma\rvert, \lvert\theta\,d\gamma/d\theta\rvert)$ | $1.7\times10^{-6}$ | $2.2\times10^{-7}$ |
+
+At the end of the branch above $\mathcal J_0$ is singular, and the derivative is infinite.
+
 ## Verification
 
 - Leaves against the closed forms (D4) to (D8): $2\times10^{-15}$. Leaf

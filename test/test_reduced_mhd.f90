@@ -14,7 +14,10 @@
 !!                    aspect ratio against the cylindrical reduced-MHD
 !!                    eigenproblem;
 !!   fold:            growth rate of an unstable island state against the error field at
-!!                    which that state ceases to exist.
+!!                    which that state ceases to exist;
+!!   gradient:        derivatives of the growth rate of an island state in the current of a
+!!                    coil, the wall data, the heat source and the coefficients against
+!!                    differences of re-solved states and modes.
 program test_reduced_mhd
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use island_heat_case, only: circle_map, island_b, r0, gauss
@@ -24,6 +27,7 @@ program test_reduced_mhd
         nc_trig, nc_layout_t, nc_layout, nc_continue
     use milca_reduced_mhd, only: rm_layout_t, rm_layout, rm_residual, rm_jacobian, &
         rm_solve, rm_exact_load, rm_fixed, rm_continue, rm_motion_t, rm_pencil
+    use milca_reduced_mhd_gradient, only: rm_gradient_t, rm_eigenvalue_gradient
     use milca_shift_invert, only: shift_invert_spectrum
     use milca_reduced_mhd_leaves, only: reduced_rows, reduced_rows_jvp, &
         reduced_defect
@@ -33,7 +37,8 @@ program test_reduced_mhd
     character(32) :: mode, arg
     integer :: order
     real(dp) :: s0 = 0 ! source amplitude of the limit case
-    real(dp) :: r_major = 40 ! major radius of the tearing case, a = 1
+    real(dp), parameter :: r_large = 40
+    real(dp) :: r_major = r_large ! major radius of the tearing case, a = 1
     call get_command_argument(1, mode)
     select case (trim(mode))
     case ('leaf')
@@ -52,8 +57,10 @@ program test_reduced_mhd
         call check_tearing()
     case ('fold')
         call check_fold()
+    case ('gradient')
+        call check_gradient()
     case default
-        error stop 'usage: test_reduced_mhd leaf | jacobian ORDER | mms ORDER | limit | advection | tearing | fold'
+        error stop 'usage: test_reduced_mhd leaf | jacobian ORDER | mms ORDER | limit | advection | tearing | fold | gradient'
     end select
 contains
     subroutine check_tearing()
@@ -193,6 +200,168 @@ contains
         print '(a, 2es12.4)', 'end of the branch from the growth rate, from the amplitude', &
             from_rate, from_shape
         if (abs(from_rate/from_shape - 1) > 0.002_dp) error stop 'fold'
+    end subroutine
+
+    subroutine check_gradient()
+        ! The island state of check_fold with a heated plasma, next to a helical pair of
+        ! windings. The derivatives see the state, its modes and the left mode at once.
+        real(dp), parameter :: q0 = 1.4_dp, rq = 0.5_dp, eta = 1.0e-3_dp
+        integer, parameter :: nr = 6, COIL = 1, LEVEL = 2, SOURCE = 3, CHI_PAR = 4, &
+            CHI_PERP = 5, G_PAR = 6, G_PERP = 7, RHO = 8, GAM = 9, MODE_G = 10, ALL = 10
+        character(12), parameter :: names(ALL) = [character(12) :: 'coil current', &
+            'wall data', 'heat source', 'chi_par', 'chi_perp', 'g_par', 'g_perp', &
+            'density', 'gamma', 'mode g_par']
+        real(dp), parameter :: base(ALL) = [2.0e-6_dp, 2.0e-6_dp, 4.0e-3_dp, 1.0e3_dp, &
+            1.0_dp, r_large/eta, 1.0e-5_dp, 1.0_dp, 5.0_dp/3, 1.0_dp]
+        type(flux_mesh_t) :: fm
+        type(free_b_field_t) :: field
+        type(rm_layout_t) :: lay
+        type(rm_gradient_t) :: gradient
+        type(nc_problem_t) :: problem, modes
+        type(rm_motion_t) :: motion
+        real(dp), allocatable :: axisymmetric(:), wall(:), x(:), load(:), nodes(:, :)
+        real(dp), allocatable :: unit(:, :, :, :), change(:), r_heated(:)
+        complex(dp), allocatable :: v(:), vm(:)
+        complex(dp) :: lambda, moved(2), slope(ALL), difference
+        real(dp) :: p(ALL), h, r, th, s, worst
+        integer :: i, k, st
+        r_major = r_large
+        call flux_mesh_build(packed_rings(nr, rq*sqrt(2/q0 - 1)), 8, 4096, 2, large_circle, &
+            fm, st)
+        if (st /= 0) error stop 'mesh'
+        call nn_build(fm, 2, 1, [r_major, 0.0_dp], 1.0_dp, r_major, 1.0_dp, field, st)
+        if (st /= 0) error stop 'build'
+        lay = rm_layout(field)
+        problem%source => central_heating
+        problem%closure%drive = 'V'
+        call nc_background(field, problem, winding, st)
+        if (st /= 0) error stop 'background'
+        unit = problem%background
+        allocate (axisymmetric(lay%n), wall(lay%n), source=0.0_dp)
+        call meridian_lagrange_nodes(field%fs, nodes)
+        do i = 1, lay%n0
+            r = hypot(nodes(1, i) - r_major, nodes(2, i))
+            th = atan2(nodes(2, i), nodes(1, i) - r_major)
+            s = (r/rq)**2
+            axisymmetric(lay%iu + i) = rq**2/(2*r_major*q0)*log((1 + s)/(1 + 1/rq**2))
+            axisymmetric(lay%ij + i) = 2/(r_major*q0*(1 + s)**2)
+            wall(lay%iu + lay%n0 + i) = r**2*cos(2*th)
+            wall(lay%iu + 2*lay%n0 + i) = r**2*sin(2*th)
+        end do
+        x = axisymmetric
+        call apply(base, 0*unit, field, problem, modes, motion, x, axisymmetric)
+        s0 = 0
+        call rm_residual(field, problem, axisymmetric, load, st)
+        if (st /= 0) error stop 'load'
+        lambda = 0
+        call apply(base, unit, field, problem, modes, motion, x, axisymmetric + base(LEVEL)*wall)
+        call growth(field, problem, modes, motion, load, x, lambda, v)
+        call rm_eigenvalue_gradient(field, problem, modes, x, motion, lambda, v, &
+            gradient, st)
+        if (st /= 0) error stop 'gradient'
+        slope(COIL) = sum(gradient%background*unit)
+        slope(LEVEL) = sum(gradient%wall*wall)
+        s0 = 0
+        call rm_residual(field, problem, x, change, st)
+        s0 = 1
+        call rm_residual(field, problem, x, r_heated, st)
+        slope(SOURCE) = sum(gradient%residual*(r_heated - change))
+        slope(CHI_PAR:G_PERP) = gradient%steady + gradient%transport
+        slope(RHO) = gradient%density; slope(GAM) = gradient%gamma
+        slope(MODE_G) = gradient%transport(3)*base(G_PAR)
+        worst = 0
+        do k = 1, ALL
+            ! A step that changes the eigenvalue by at most 1e-4 of itself.
+            h = 1.0e-4_dp*base(k)*min(1.0_dp, abs(lambda/(slope(k)*base(k))))
+            do i = 1, 2
+                p = base
+                p(k) = base(k) + (3 - 2*i)*h
+                moved(i) = lambda
+                change = x
+                call apply(p, unit, field, problem, modes, motion, change, &
+                    axisymmetric + p(LEVEL)*wall)
+                call growth(field, problem, modes, motion, load, change, &
+                    moved(i), vm)
+            end do
+            difference = (moved(1) - moved(2))/(2*h)
+            print '(a, 2(2es18.9, 2x), es9.1)', names(k), slope(k)*base(k), &
+                difference*base(k), abs(slope(k)/difference - 1)
+            worst = max(worst, abs(slope(k) - difference)*base(k) &
+                /max(abs(lambda), abs(slope(k)*base(k))))
+        end do
+        print '(a, 2es14.6, a, es9.1)', 'growth rate', lambda, ' largest error', worst
+        ! The differences have an error of the order of 1e-7.
+        if (worst > 1.0e-6_dp) error stop 'derivative of the growth rate'
+    end subroutine
+
+    subroutine apply(p, unit, field, problem, modes, motion, x, data)
+        ! The parameters of check_gradient. data is the wall data of x.
+        real(dp), intent(in) :: p(:), unit(:, :, :, :), data(:)
+        type(free_b_field_t), intent(in) :: field
+        type(nc_problem_t), intent(inout) :: problem, modes
+        type(rm_motion_t), intent(out) :: motion
+        real(dp), intent(inout) :: x(:)
+        problem%background = p(1)*unit
+        where (rm_fixed(field)) x = data
+        s0 = p(3)
+        problem%chi_par = p(4); problem%chi_perp = p(5)
+        problem%g_par = p(6); problem%g_perp = p(7)
+        modes = problem
+        modes%g_par = p(10)*p(6)
+        motion%density = p(8); motion%gamma = p(9)
+        motion%shift = 1.5e-3_dp/r_major
+    end subroutine
+
+    subroutine growth(field, problem, modes, motion, load, x, lambda, v)
+        ! The mode nearest to lambda, the fastest one for lambda = 0.
+        type(free_b_field_t), intent(inout) :: field
+        type(nc_problem_t), intent(inout) :: problem
+        type(nc_problem_t), intent(in) :: modes
+        type(rm_motion_t), intent(in) :: motion
+        real(dp), intent(in) :: load(:)
+        real(dp), intent(inout) :: x(:)
+        complex(dp), intent(inout) :: lambda
+        complex(dp), allocatable, intent(out) :: v(:)
+        type(nc_report_t) :: report
+        type(csc_t) :: shifted, mass
+        logical, allocatable :: massless(:)
+        complex(dp) :: values(4)
+        complex(dp), allocatable :: vectors(:, :)
+        real(dp) :: residuals(4)
+        integer :: st, k
+        call rm_solve(field, problem, x, report, st, tol=1.0e-12_dp, load=load)
+        if (st /= 0) print '(a)', trim(report%message)
+        if (st /= 0) error stop 'island state'
+        call rm_pencil(field, modes, x, motion, shifted, mass, massless, st)
+        if (st /= 0) error stop 'pencil'
+        allocate (vectors(size(x), size(values)))
+        call shift_invert_spectrum(shifted, mass, massless, motion%shift, values, &
+            vectors, residuals, st)
+        if (st /= 0) error stop 'spectrum'
+        if (abs(lambda) > 0) then
+            k = minloc(abs(values - lambda), 1)
+        else
+            print '(a, 4(2es12.4, 2x))', 'eigenvalues', values
+            k = maxloc(real(values), 1)
+        end if
+        lambda = values(k); v = vectors(:, k)
+    end subroutine
+
+    real(dp) function central_heating(x) result(s)
+        real(dp), intent(in) :: x(2)
+        s = s0*exp(-4*((x(1) - r_major)**2 + x(2)**2))
+    end function
+
+    subroutine winding(x, b)
+        ! grad chi, chi = r^2 cos(2 theta - phi) next to a helical winding of unit current,
+        ! and a vertical field.
+        real(dp), intent(in) :: x(3)
+        real(dp), intent(out) :: b(3)
+        associate (a => x(1) - r_major, z => x(2))
+            b(1) = 2*(a*cos(x(3)) + z*sin(x(3)))
+            b(2) = ((a**2 - z**2)*(-sin(x(3))) + 2*a*z*cos(x(3)))/x(1)
+            b(3) = 2*(a*sin(x(3)) - z*cos(x(3))) + 1
+        end associate
     end subroutine
 
     real(dp) function fold_of(e, a) result(ec)
