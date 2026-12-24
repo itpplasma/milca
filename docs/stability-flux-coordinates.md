@@ -714,25 +714,46 @@ gamma = 0 gives the energy without a wall and gamma to infinity that of the idea
 By the min-max principle these values rise to the growth rate of the fastest mode, and
 the error is squared in each step.
 
+**Net currents of the wall.** In the family n_0 = 0 a wall also carries a net toroidal and a net poloidal current. Their
+unknowns are the constant tangential vector potentials \(A_\zeta\) and \(A_\theta\) of the wall, the loop voltages, next to
+the fluxes b. They replace the flux with m = n = 0, which vanishes. The linking fields h_i of (S3.41) then see the edge
+and the wall,
+
+\[
+c_i=\oint_{\rm edge}(\mathbf n\times\mathbf A_1)\cdot\mathbf h_i\,dS
++\oint_W(\mathbf n\times\mathbf A_1)\cdot\mathbf h_i\,dS, \tag{S3.47}
+\]
+
+n out of the vacuum, and outside the wall there is one more, that of a net toroidal current. \(c^HG^{-1}c/\mu\) of both
+regions adds to N, C_0 and W. The resistance matrix R takes the current functions \(\kappa=\theta\) and \(\zeta\) for
+the net currents. A resistive plasma has \(\mathbf A_1=\boldsymbol\xi\times\mathbf B+\mathbf a\) on its edge, with the
+loop parts of a as unknowns.
+
 **Wall with openings.** The current is \(\mathbf K=\mathbf n\times\nabla_s\kappa\) with a stream function
 \(\kappa\) on the triangles of the wall cells that carry metal (`milca_thin_wall`). \(\kappa\) is constant on each rim,
 with one free constant per rim but the last of each part, and has two jumps on a closed torus. These are the net currents around the openings
-and handles. With the vacuum field without a wall, \(P x\) the flux of the plasma field \(x\) through the current
+and handles. In the family n_0 = 0 a wall that closes round the torus has both jumps as unknowns, the net currents. With the vacuum field without a wall, \(P x\) the flux of the plasma field \(x\) through the current
 functions, \(L\) their inductance and \(R_w\) their resistance,
 
 \[
 2\,\delta W_V=x^HW_0x+x^HP^H\left(L_p+R_w/\gamma\right)^{-1}Px, \qquad L_p=L-L_x, \tag{S3.42}
 \]
 
-\(L_x\) the reduction of the inductance by the plasma edge as an ideal conductor. \(\gamma\to\infty\) gives the ideal wall with
+\(L_x\) the reduction of the inductance by the plasma edge as an ideal conductor. \(\mathbf T_j\) is the field of a unit
+current j next to this conductor, \(\mathbf A_j\) the potential of the current alone, n out of the vacuum. \(\mathbf T_j\) has
+\(\mathbf n\times\mathbf A=0\) on the edge, hence
+
+\[
+(Px)_j=-\frac1\mu\oint(\mathbf n\times\mathbf A_1)\cdot\mathbf T_j^*\,dS,\qquad
+(L_x)_{ij}=-\frac1\mu\oint(\mathbf n\times\mathbf A_j)\cdot\mathbf T_i^*\,dS. \tag{S3.48}
+\]
+\(\gamma\to\infty\) gives the ideal wall with
 openings, \(W=W_0+P^HL_p^{-1}P\). The eigenvectors of \(R_w\) against \(L_p\) with rates d give (S3.39) with
 \(C=P^HV\,{\rm diag}\sqrt{d}\), \(V^HL_pV=1\).
 
 **Shorted coils.** Each coil is a closed filament with one unknown current in the same vector \(\kappa\) (`milca_coil_circuits`).
 Coils that map to each other from period to period carry \(I\,e^{2\pi in_0q/N_p}\) in period q. The self-inductance of a round wire of
 radius \(a_c\) is that of filaments at the distance \(a_ce^{-1/4}\), the geometric mean distance of a uniform current.
-
-**Limits.** The family n_0 = 0 needs an ideal plasma and an ideal closed wall or none.
 
 | CTest | Reference |
 |---|---|
@@ -744,8 +765,10 @@ radius \(a_c\) is that of filaments at the distance \(a_ce^{-1/4}\), the geometr
 | `resistive_wall_kink` | external (2, 1) kink of a uniform current against the dispersion relation of large aspect ratio, see [resistive wall](stability-benchmarks.md#external-kink-with-a-resistive-wall) |
 | `resistive_wall_distant` | the same kink with a wall at 2.5 a, unstable even if the wall is ideal. The excess over the rate with the ideal wall is proportional to 1/tau_w at tau_w/tau_A = 1e4 and 1e6 and agrees with the dispersion relation |
 | `resistive_wall_plasma` | the kink in a resistive plasma: y as unknowns against the energy (S3.39) at the growth rate, 2e-9. Below the ideal rate by 2.35e-1, 2.6e-2 and 2.7e-3 at eta = 1e-5, 1e-6 and 1e-7, proportional to eta |
-| `resistive_wall_panels` | triangles against the closed wall of (S3.36): 1.9e-2 and 8e-3 on grids of 20 and 30. The energy with openings lies between closed wall and no wall. Matrix Hermitian to the last bit |
+| `resistive_wall_panels` | families n = 3 and 0: triangles against the closed wall, second order in the grid, extrapolated difference 3.6e-5 and 3.1e-4. The energy with openings lies between closed wall and no wall. Matrix Hermitian to the last bit |
 | `resistive_wall_coils` | decay time of a shorted ring against mu a (ln(8a/a_c) - 7/4)/(2 pi a R'), a the radius of the ring and R' the resistance per length: 2.4e-4. Four rings around a torus against narrow strips of the wall with the same geometric mean distance: 5.6e-2, 2.7e-2 at half the width. A strip beside a ring against two strips: 1.4e-2 |
+| `resistive_wall_linked` | family n_0 = 0. Energy at gamma = 0 against no wall, twisted harmonics included: 2.3e-5 and 1.6e-7 on two grids. Decay rate of the net poloidal current between circles at R0/a = 3 against its closed form: 1e-14. Five decay rates of toroidal currents around an ideal conductor against coaxial filaments: 7e-6. Energy of a displacement against that of its vector potential: 4e-14. Decay rate of a shorted ring next to the edge against filaments: 2.7e-5 |
+| `vertical_stability` | [growth rate of the vertical instability](stability-benchmarks.md#vertical-instability) against the straight ellipse |
 | `thin_wall` | decay times of a sphere against the closed form with order 1.95, a torus, number of net currents for rims, handles and parts |
 
 [Precise QA](stability-benchmarks.md#free-edge-of-the-precise-quasi-axisymmetric-stellarator)

@@ -435,7 +435,7 @@ contains
     end subroutine thin_wall_field
 
     subroutine thin_wall_family(points, nt, np, nfp, n0, kept, mu, resistance, targets, &
-            inductance, dissipation, field, status, stations, potential)
+            inductance, dissipation, field, status, stations, potential, vector)
         ! Currents of a toroidal wall whose shape and openings repeat in each of its
         ! nfp periods, for the family psi(phi + 2 pi/nfp) = psi(phi) exp(2 pi i n0/nfp).
         ! points(3, nt*np): one period on a grid of poloidal times toroidal angle.
@@ -443,9 +443,9 @@ contains
         ! (i + 1, j + 1). resistance is the resistivity over the thickness.
         ! inductance and dissipation are per period. field(:, j, p) is the field of
         ! the unit current j at targets(:, p) in the first period and potential(:, j, p)
-        ! its vector potential at stations(:, p).
-        ! status 2: n0 = 0 mod nfp, whose net currents need the fluxes that link the
-        ! plasma.
+        ! its vector potential at stations(:, p), vector(:, j, p) that at targets(:, p).
+        ! The last unknowns of the family n0 = 0 mod nfp are the net currents of a wall
+        ! that closes round the torus.
         real(dp), intent(in) :: points(:, :), mu, resistance, targets(:, :)
         integer, intent(in) :: nt, np, nfp, n0
         logical, intent(in) :: kept(:, :)
@@ -453,16 +453,15 @@ contains
             field(:, :, :)
         integer, intent(out) :: status
         real(dp), intent(in), optional :: stations(:, :)
-        complex(dp), allocatable, intent(out), optional :: potential(:, :, :)
+        complex(dp), allocatable, intent(out), optional :: potential(:, :, :), vector(:, :, :)
         real(dp), parameter :: twopi = 2*acos(-1.0_dp)
         type(thin_wall_t) :: wall
         integer, allocatable :: triangles(:, :), column(:, :)
-        real(dp), allocatable :: x(:, :), pairs(:, :)
+        ! sheet(:, k, t): current on triangle t of the unknown column(k, t)
+        real(dp), allocatable :: x(:, :), pairs(:, :), sheet(:, :, :)
         complex(dp), allocatable :: factor(:, :), average(:, :)
         real(dp) :: gradient(3), value
         integer :: base, unknowns, p, i, j, k, l, t, c, q
-        status = 2
-        if (modulo(n0, nfp) == 0) return
         status = 1
         if (any(shape(kept) /= [nt, np]) .or. size(points, 2) /= nt*np) return
         base = 2*count(kept)
@@ -488,13 +487,13 @@ contains
         allocate (inductance(unknowns, unknowns), dissipation(unknowns, unknowns), &
             source=(0.0_dp, 0.0_dp))
         do t = 1, base
-            do k = 1, 3
-                do l = 1, 3
+            do k = 1, size(column, 1)
+                do l = 1, size(column, 1)
                     i = column(k, t); j = column(l, t)
                     if (i == 0 .or. j == 0) cycle
                     dissipation(i, j) = dissipation(i, j) + conjg(factor(k, t))*factor(l, t) &
                         *resistance*wall%area(t) &
-                        *dot_product(wall%current(:, k, t), wall%current(:, l, t))
+                        *dot_product(sheet(:, k, t), sheet(:, l, t))
                 end do
             end do
         end do
@@ -505,31 +504,36 @@ contains
             if (allocated(average)) deallocate (average)
             allocate (average(base, unknowns), source=(0.0_dp, 0.0_dp))
             do t = 1, size(wall%area)
-                do k = 1, 3
+                do k = 1, size(column, 1)
                     j = column(k, t)
                     if (j > 0) average(:, j) = average(:, j) &
-                        + pairs(:, t)*(mu*factor(k, t)*wall%current(c, k, t))
+                        + pairs(:, t)*(mu*factor(k, t)*sheet(c, k, t))
                 end do
             end do
             do t = 1, base
-                do k = 1, 3
+                do k = 1, size(column, 1)
                     i = column(k, t)
                     if (i > 0) inductance(i, :) = inductance(i, :) &
-                        + conjg(factor(k, t))*wall%current(c, k, t)*average(t, :)
+                        + conjg(factor(k, t))*sheet(c, k, t)*average(t, :)
                 end do
             end do
         end do
         inductance = (inductance + conjg(transpose(inductance)))/2
         allocate (field(3, unknowns, size(targets, 2)), source=(0.0_dp, 0.0_dp))
+        if (present(vector)) allocate (vector(3, unknowns, size(targets, 2)), &
+            source=(0.0_dp, 0.0_dp))
         !$omp parallel do private(t, k, j, value, gradient)
         do q = 1, size(targets, 2)
             do t = 1, size(wall%area)
                 call laplace_triangle_potential(targets(:, q), &
                     wall%vertices(:, wall%triangles(:, t)), value, gradient)
-                do k = 1, 3
+                do k = 1, size(column, 1)
                     j = column(k, t)
-                    if (j > 0) field(:, j, q) = field(:, j, q) &
-                        + mu*factor(k, t)*cross(gradient, wall%current(:, k, t))
+                    if (j == 0) cycle
+                    field(:, j, q) = field(:, j, q) &
+                        + mu*factor(k, t)*cross(gradient, sheet(:, k, t))
+                    if (present(vector)) vector(:, j, q) = vector(:, j, q) &
+                        + mu*factor(k, t)*value*sheet(:, k, t)
                 end do
             end do
         end do
@@ -540,10 +544,10 @@ contains
             do t = 1, size(wall%area)
                 call laplace_triangle_potential(stations(:, q), &
                     wall%vertices(:, wall%triangles(:, t)), value)
-                do k = 1, 3
+                do k = 1, size(column, 1)
                     j = column(k, t)
                     if (j > 0) potential(:, j, q) = potential(:, j, q) &
-                        + mu*factor(k, t)*value*wall%current(:, k, t)
+                        + mu*factor(k, t)*value*sheet(:, k, t)
                 end do
             end do
         end do
@@ -559,6 +563,7 @@ contains
             integer :: v, g, h, turns(nt*np*nfp), first(nt*np*nfp), id(nt*np*nfp)
             logical :: used(nt*np*nfp), done(wall%parts), constant
             complex(dp) :: phase(0:nfp - 1)
+            real(dp) :: mean(3)
             phase = [(exp(cmplx(0, twopi*modulo(n0*q, nfp)/nfp, dp)), q=0, nfp - 1)]
             used = .false.
             do t = 1, size(triangles, 2)
@@ -601,7 +606,25 @@ contains
                     id(v) = 0
                 end if
             end do
-            allocate (column(3, size(triangles, 2)), factor(3, size(triangles, 2)))
+            ! The mean over all turns of a net current belongs to the family n0 = 0.
+            h = 0
+            if (modulo(n0, nfp) == 0) h = wall%handles
+            allocate (column(3 + h, size(triangles, 2)), factor(3 + h, size(triangles, 2)), &
+                sheet(3, 3 + h, size(triangles, 2)))
+            sheet(:, :3, :) = wall%current
+            do k = 1, h
+                do t = 1, base
+                    mean = 0
+                    do q = 0, nfp - 1
+                        mean = mean + turned(wall%handle(:, t + q*base, k), -twopi*q/nfp)/nfp
+                    end do
+                    do q = 0, nfp - 1
+                        sheet(:, 3 + k, t + q*base) = turned(mean, twopi*q/nfp)
+                    end do
+                end do
+                column(3 + k, :) = unknowns + k; factor(3 + k, :) = 1
+            end do
+            unknowns = unknowns + h
             do t = 1, size(triangles, 2)
                 do k = 1, 3
                     g = wall%group(wall%triangles(k, t))
