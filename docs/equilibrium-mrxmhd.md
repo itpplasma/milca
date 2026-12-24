@@ -252,6 +252,26 @@ moves interface 1 by up to 8.9 mm (mean 1.9 mm), interface 2 by up to 1.6 mm
 W3 is therefore the comparison with SPECTRE, and the resolution criterion is
 shown on a case without low-order rationals next to the interfaces.
 
+**M2, resolution.** A torus with a helical axis (`benchmarks/mrxmhd/helical_axis.toml`): three field
+periods, zero current, interfaces at 0.2 and 0.6 of the toroidal flux. Boundary in m:
+
+$$
+R=5+0.4\cos 3\varphi+0.6\cos\theta+0.03\cos(\theta-3\varphi),\qquad
+Z=0.4\sin 3\varphi+0.6\sin\theta-0.03\sin(\theta-3\varphi).
+$$
+
+The rotational transform is 0.077, at least 0.02 away from every $n/m$ with $m\le10$.
+Harmonics $m\le M$, $|n|\le N$, interface modes up to $K$, degree 5:
+
+| M, N, K | radial elements | max of $f/\langle B^2/2\mu_0\rangle$, resolved | pointwise | change of interface 1, 2 (m) | $\sigma_\mathrm{min}$ of the Jacobian |
+|---|---|---|---|---|---|
+| 6, 4, 6 | 8 | 7e-11 | 4.8e-6 | | 7.171e-5 |
+| 8, 6, 8 | 10 | 7e-11 | 7.8e-8 | 5.3e-6, 2.9e-7 | 7.170e-5 |
+| 16, 12, 12 | 10 | 7e-11 | 3.9e-10 | 1.2e-9, 1.9e-9 | |
+
+- The multipliers $\mu_i$ stay below 6e-12 1/m, since the current is zero.
+- The input's own interfaces fail as a start. The solver restarts from traced flux surfaces and needs one step.
+
 ## Derivatives and status
 
 Jacobian–vector and vector–Jacobian products of (6) and (7) come from the

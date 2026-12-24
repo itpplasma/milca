@@ -9,6 +9,7 @@ regions with $\nabla\times B=\mu B$
 |---|---|
 | `w7x_island.toml` | W7-X, fixed boundary, three regions without current or pressure, $\iota=1$ island chain in the middle region |
 | `w7x_vacuum.toml` | W7-X, free boundary in vacuum, two plasma regions and the region up to a computational boundary |
+| `helical_axis.toml` | torus with a helical axis, fixed boundary, three regions without current, no low-order rational surface ([resolution study](../../docs/equilibrium-mrxmhd.md#gates)): `milca_mrxmhd helical_axis.toml 8 6 10 5 0 mint=8` |
 | `compare_spectre.py` | distance in mm between the interfaces of MILCA and SPECTRE |
 | `tearing_cylinder.py` | marginal q_0 of relaxed regions against the zero of the tearing index |
 | `field_vs_biot_savart.py` | relative error of MILCA's field against the coil field |
