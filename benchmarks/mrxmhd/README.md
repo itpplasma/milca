@@ -10,6 +10,7 @@ regions with $\nabla\times B=\mu B$
 | `w7x_island.toml` | W7-X, fixed boundary, three regions without current or pressure, $\iota=1$ island chain in the middle region |
 | `w7x_vacuum.toml` | W7-X, free boundary in vacuum, two plasma regions and the region up to a computational boundary |
 | `compare_spectre.py` | distance in mm between the interfaces of MILCA and SPECTRE |
+| `tearing_cylinder.py` | marginal q_0 of relaxed regions against the zero of the tearing index |
 | `field_vs_biot_savart.py` | relative error of MILCA's field against the coil field |
 
 Both inputs derive from the W7-X coils of
@@ -74,7 +75,7 @@ They cover exact Beltrami fields, two regions, and the vacuum field of the
   experiment data.
 - On SPECTRE's test input
   [`tests/wrapper/qa_3vol_light.toml`](https://gitlab.com/spectre-eq/spectre/-/blob/f4745f7/tests/wrapper/qa_3vol_light.toml)
-  MILCA's Newton iteration stops unconverged after 20 steps, with a pressure
-  imbalance of 2e-2 relative to the magnetic pressure, and the program exits
-  with status 0 ([#843](https://github.com/itpplasma/milca/issues/843)). Whether SPECTRE
-  converges on it has not been checked.
+  MILCA's Newton iteration stops unconverged and the program exits with status 1
+  ([#843](https://github.com/itpplasma/milca/issues/843)). The pressure imbalance relative to the magnetic
+  pressure is 1.6e-2 with the harmonics of the input (m up to 3, n up to 1) and 4e-3 with m up to 8 and n up to 6. The
+  grid of the inner region folds on the way. Whether SPECTRE converges on it has not been checked.

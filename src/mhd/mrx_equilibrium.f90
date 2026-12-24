@@ -18,13 +18,13 @@ module milca_mrx_equilibrium
     use milca_spline_fourier_map, only: sf_map_t, sf_map_init, sf_map_initial, sf_map_fold_check, SF_OK, &
         sf_analyse => analyse, sf_synthesize => synthesize
     use milca_mrx_beltrami, only: mrx_region_t, mrx_init, mrx_solve, mrx_set_fluxes, &
-        mrx_shape_action, mrx_response, mrx_surface_field_jvp, mrx_flux_response, mrx_point_b, mrx_point_b_jacobian, &
+        mrx_shape_action, mrx_response, mrx_surface_field_jvp, mrx_flux_response, mrx_point_b, mrx_point_b_jacobian, mrx_helicity_curvature, &
         mrx_set_normal, mrx_asym_map, MRX_OK
     implicit none
     private
     public :: mrx_equilibrium_t, mrx_eq_init, mrx_eq_residual, mrx_eq_jacobian, mrx_eq_solve
     public :: mrx_eq_circulations, mrx_eq_check, mrx_eq_poincare, mrx_eq_periodic_orbits
-    public :: mrx_eq_fixed_points
+    public :: mrx_eq_fixed_points, mrx_eq_second_variation, mrx_eq_full_torus
     integer, parameter, public :: MRX_EQ_OK = 0, MRX_EQ_BAD_INPUT = 1, MRX_EQ_FAILED = 2, &
         MRX_EQ_NOT_CONVERGED = 3
     real(dp), parameter :: pi = acos(-1.0_dp)
@@ -94,6 +94,9 @@ contains
         status = MRX_EQ_BAD_INPUT
         eq%nreg = size(x, 3)
         if (eq%nreg < 1 .or. any([size(mu), size(pres), size(psi_t), size(psi_p)] /= eq%nreg)) return
+        if (present(mint)) then
+            if (mint < 0 .or. mint > mpol) return
+        end if
         if (present(c_out) .neqv. present(c_in)) return
         if (present(c_out)) then
             if (size(c_out) /= eq%nreg .or. size(c_in) /= eq%nreg) return
@@ -117,10 +120,7 @@ contains
         end do
         eq%nmode = eq%map(1)%nmode
         eq%kmode = [(i, i=1, eq%nmode)]
-        if (present(mint)) then
-            if (mint < 0 .or. mint > mpol) return
-            eq%kmode = pack(eq%kmode, eq%map(1)%m <= mint)
-        end if
+        if (present(mint)) eq%kmode = pack(eq%kmode, eq%map(1)%m <= mint)
         eq%asym = size(x, 2) == 4
         if (eq%asym) then
             eq%rsaxis = [(0.0_dp, i=0, ntor)]; eq%zcaxis = eq%rsaxis
@@ -383,13 +383,15 @@ contains
         status = MRX_EQ_OK
     end subroutine
 
-    subroutine mrx_eq_jacobian(eq, jac, status)
+    subroutine mrx_eq_jacobian(eq, jac, status, weight)
         ! jac(:, c) = d res/d unknown c, exact: interface columns from the
         ! shape response of the two neighbouring regions, mu and psi_p columns
-        ! from the region's own response.
+        ! from the region's own response. weight(:, :, j) multiplies the force on
+        ! interface j before its projection.
         type(mrx_equilibrium_t), intent(inout) :: eq
         real(dp), intent(out) :: jac(:, :)
         integer, intent(out) :: status
+        real(dp), intent(in), optional :: weight(:, :, :)
         type(sf_map_t) :: dmap
         real(dp), allocatable :: r(:), dy(:, :, :), dx(:, :), zero(:, :), dga(:, :, :), dm(:, :, :)
         integer :: j, c, side, ireg, o, st, fail
@@ -430,7 +432,7 @@ contains
                         fail = max(fail, MRX_EQ_FAILED)
                         exit
                     end if
-                    call region_column(eq, ireg, dm, dy, j, dx, jac(:, o + c), st)
+                    call region_column(eq, ireg, dm, dy, j, dx, jac(:, o + c), st, weight)
                     if (st /= MRX_EQ_OK) fail = max(fail, st)
                 end do
             end do
@@ -442,7 +444,173 @@ contains
         if (eq%current) call constraint_columns(eq, jac, status)
     end subroutine
 
-    subroutine region_column(eq, ireg, dmap, dy, moved, dx, col, status)
+    subroutine mrx_eq_full_torus(eq, full, status)
+        ! The same state as one period of the whole torus without stellarator symmetry, so
+        ! that its displacements include all n and both parities. The field gets one more
+        ! toroidal harmonic of the period than the displacements.
+        type(mrx_equilibrium_t), intent(in) :: eq
+        type(mrx_equilibrium_t), intent(out) :: full
+        integer, intent(out) :: status
+        type(sf_map_t) :: map
+        real(dp), allocatable :: x(:, :, :), axis(:, :)
+        integer :: k, l, ntor
+        status = MRX_EQ_BAD_INPUT
+        if (eq%vacuum) return
+        associate (m => eq%map(1))
+            ntor = (m%ntor + 1)*m%nfp
+            call sf_map_init(map, 1, m%mpol, ntor, m%nelem, m%degree, 0, 0, 0, status)
+            if (status /= SF_OK) return
+            allocate (x(map%nmode, 4, eq%nreg), axis(0:ntor, 4), source=0.0_dp)
+            do k = 1, m%nmode
+                do l = 1, map%nmode
+                    if (map%m(l) == m%m(k) .and. map%n(l) == m%nfp*m%n(k)) &
+                        x(l, :size(eq%x, 2), :) = eq%x(k, :, :)
+                end do
+            end do
+            do k = 0, m%ntor
+                axis(k*m%nfp, 1) = eq%raxis(k); axis(k*m%nfp, 2) = eq%zaxis(k)
+                if (.not. eq%asym) cycle
+                axis(k*m%nfp, 3) = eq%rsaxis(k); axis(k*m%nfp, 4) = eq%zcaxis(k)
+            end do
+            call mrx_eq_init(full, 1, m%mpol, ntor, m%nelem, m%degree, x, axis(:, 1), axis(:, 2), &
+                eq%mu, eq%pres, eq%psi_t, eq%psi_p, status, rsaxis=axis(:, 3), zcaxis=axis(:, 4), &
+                mint=maxval(m%m(eq%kmode)))
+            if (status /= MRX_EQ_OK) return
+            full%kmode = pack(full%kmode, abs(full%map(1)%n(full%kmode)) <= m%ntor*m%nfp)
+        end associate
+    end subroutine
+
+    subroutine mrx_eq_second_variation(eq, index, k, area, asymmetry, status)
+        ! Second variation of the energy of the regions with the fluxes, the helicity and
+        ! p V**index fixed in each of them (docs/equilibrium-mrxmhd.md, (8) and (9)). The
+        ! unknowns are the interface displacements xi of direction(), k and area are per
+        ! field period: 2 delta W = xi^T k xi, integral of (xi.n)^2 dS = xi^T area xi.
+        ! asymmetry is that of k before it is symmetrized.
+        type(mrx_equilibrium_t), intent(inout) :: eq
+        real(dp), intent(in) :: index
+        real(dp), allocatable, intent(out) :: k(:, :), area(:, :)
+        real(dp), intent(out) :: asymmetry
+        integer, intent(out) :: status
+        real(dp), allocatable :: jac(:, :), w(:, :, :), column(:), volume(:), dv(:, :), &
+            rt(:, :), zt(:, :), rp(:, :), zp(:, :), r(:, :), zero(:, :), dm(:, :, :), square(:, :)
+        real(dp) :: cell, curvature, v
+        integer :: nu, n, i, j, o, c
+        status = MRX_EQ_BAD_INPUT
+        if (eq%vacuum .or. eq%nreg < 2) return
+        nu = nunk(eq); n = (eq%nreg - 1)*nu
+        associate (m => eq%map(1))
+            allocate (jac(nsize(eq), nsize(eq)), w(m%ntheta, m%nphi, eq%nreg - 1), &
+                rt(m%ntheta, m%nphi), zt(m%ntheta, m%nphi), column(nsize(eq)), &
+                volume(eq%nreg), dv(n, eq%nreg), zero(eq%nmode, size(eq%x, 2)), &
+                dm(m%nbasis, eq%nmode, merge(4, 2, eq%asym)))
+            cell = 4*pi**2/m%nfp
+        end associate
+        allocate (k(n, n), area(n, n), source=0.0_dp)
+        zero = 0; dm = 0; dv = 0; volume = 0
+        ! dS.(Z_theta, -R_theta) = R (R_theta^2 + Z_theta^2) dtheta dphi for a
+        ! counterclockwise theta, the opposite for a clockwise one
+        do i = 1, eq%nreg
+            call tangent(eq%map(1), eq%x(:, :, i), rt, zt)
+            call section(eq, i, r, rp, zp)
+            v = cell*sum(r**2*zt)/(2*size(r))
+            volume(i) = volume(i) + v
+            if (i == eq%nreg) exit
+            volume(i + 1) = volume(i + 1) - v
+            w(:, :, i) = sign(1.0_dp, v)*r*(rt**2 + zt**2)
+            o = (i - 1)*nu
+            call force_rows(eq, w(:, :, i), dv(o + 1:o + nu, i))
+            dv(o + 1:o + nu, i) = dv(o + 1:o + nu, i)*inner(eq, cell)
+            dv(o + 1:o + nu, i + 1) = -dv(o + 1:o + nu, i)
+            ! (xi.n)^2 dS = xi^2 (R (R_theta^2 + Z_theta^2))^2/|x_theta x x_phi| dtheta dphi
+            square = w(:, :, i)**2/sqrt((r*zt)**2 + (r*rt)**2 + (zt*rp - rt*zp)**2)
+            do c = 1, nu
+                call force_rows(eq, square*pattern(eq, c), column(:nu))
+                area(o + 1:o + nu, o + c) = column(:nu)*inner(eq, cell)
+            end do
+        end do
+        volume = abs(volume)
+        call mrx_eq_jacobian(eq, jac, status, w)
+        if (status /= MRX_EQ_OK) return
+        do i = 1, eq%nreg - 1
+            o = (i - 1)*nu
+            do c = 1, n
+                k(o + 1:o + nu, c) = jac(o + 1:o + nu, c)*eq%scale(i)*inner(eq, cell)
+            end do
+        end do
+        do i = 1, eq%nreg
+            ! mu follows from the fixed helicity: the Schur complement in mu of
+            ! W + mu (helicity term), whose mu mu entry is curvature.
+            call mrx_helicity_curvature(eq%reg(i), curvature)
+            curvature = curvature/eq%map(1)%nfp
+            column = 0
+            call region_column(eq, i, dm, eq%reg(i)%dy, 0, zero, column, status, w)
+            if (status /= MRX_EQ_OK) return
+            do j = 1, eq%nreg - 1
+                o = (j - 1)*nu
+                column(o + 1:o + nu) = column(o + 1:o + nu)*eq%scale(j)*inner(eq, cell)
+            end do
+            do c = 1, n
+                k(:, c) = k(:, c) - column(:n)*column(c)/curvature &
+                    + index*eq%pres(i)/volume(i)*dv(:, i)*dv(c, i)
+            end do
+        end do
+        asymmetry = maxval(abs(k - transpose(k)))/maxval(abs(k))
+        k = (k + transpose(k))/2
+        area = (area + transpose(area))/2
+    end subroutine
+
+    pure function inner(eq, cell) result(f)
+        ! factor from the coefficients of force_rows to integrals over a period
+        type(mrx_equilibrium_t), intent(in) :: eq
+        real(dp), intent(in) :: cell
+        real(dp) :: f(nunk(eq))
+        f = cell/2
+        if (eq%kmode(1) == 1) f(1) = cell
+    end function
+
+    function pattern(eq, c) result(f)
+        ! cos or sin of displacement c on the grid, as in direction()
+        type(mrx_equilibrium_t), intent(in) :: eq
+        integer, intent(in) :: c
+        real(dp) :: f(eq%map(1)%ntheta, eq%map(1)%nphi)
+        complex(dp) :: e(eq%nmode), grid(eq%map(1)%ntheta, eq%map(1)%nphi)
+        integer :: nk
+        nk = size(eq%kmode)
+        e = 0
+        if (c <= nk) then
+            e(eq%kmode(c)) = 1
+        else
+            e(eq%kmode(c - nk + 1)) = 1
+        end if
+        call sf_synthesize(eq%map(1), e, grid)
+        f = merge(real(grid), aimag(grid), c <= nk)
+    end function
+
+    subroutine section(eq, i, r, rp, zp)
+        ! R and the derivatives of R and Z in phi on surface i
+        type(mrx_equilibrium_t), intent(in) :: eq
+        integer, intent(in) :: i
+        real(dp), allocatable, intent(out) :: r(:, :), rp(:, :), zp(:, :)
+        complex(dp) :: grid(eq%map(1)%ntheta, eq%map(1)%nphi), c(eq%nmode)
+        real(dp) :: n(eq%nmode)
+        n = eq%map(1)%n*eq%map(1)%nfp
+        ! coefficients of the phase m theta - n phi, d/dphi cos = n sin
+        c = eq%x(:, 1, i)
+        call sf_synthesize(eq%map(1), c, grid); r = real(grid)
+        c = n*eq%x(:, 1, i)
+        call sf_synthesize(eq%map(1), c, grid); rp = aimag(grid)
+        c = n*eq%x(:, 2, i)
+        call sf_synthesize(eq%map(1), c, grid); zp = -real(grid)
+        if (.not. eq%asym) return
+        c = eq%x(:, 3, i)
+        call sf_synthesize(eq%map(1), c, grid); r = r + aimag(grid)
+        c = n*eq%x(:, 3, i)
+        call sf_synthesize(eq%map(1), c, grid); rp = rp - real(grid)
+        c = n*eq%x(:, 4, i)
+        call sf_synthesize(eq%map(1), c, grid); zp = zp + aimag(grid)
+    end subroutine
+
+    subroutine region_column(eq, ireg, dmap, dy, moved, dx, col, status, weight)
         ! Add to col the change of the force at the surfaces of region ireg and
         ! of its circulations when its map changes by dmap and its potential
         ! by dy; surface moved (0: none) changes by dx.
@@ -451,8 +619,9 @@ contains
         real(dp), intent(in) :: dmap(:, :, :), dy(:, :, :), dx(:, :)
         real(dp), intent(inout) :: col(:)
         integer, intent(out) :: status
+        real(dp), intent(in), optional :: weight(:, :, :)
         real(dp), allocatable :: b(:, :, :), db(:, :, :), rt(:, :), zt(:, :), drt(:, :), dzt(:, :)
-        real(dp), allocatable :: tmp(:)
+        real(dp), allocatable :: tmp(:), f(:, :)
         real(dp) :: rho, dc
         integer :: iface, o
         associate (m => eq%map(1))
@@ -469,7 +638,9 @@ contains
             if (iface <= eq%nreg - 1) then
                 ! B^2/2 outside the interface counts +, inside -
                 o = (iface - 1)*nunk(eq)
-                call force_rows(eq, merge(-1, 1, iface == ireg)*sum(b*db, 3)/eq%scale(iface), tmp)
+                f = merge(-1, 1, iface == ireg)*sum(b*db, 3)/eq%scale(iface)
+                if (present(weight)) f = f*weight(:, :, iface)
+                call force_rows(eq, f, tmp)
                 col(o + 1:o + nunk(eq)) = col(o + 1:o + nunk(eq)) + tmp
             end if
             if (eq%current .and. eq%vacuum .and. ireg == eq%nreg) then

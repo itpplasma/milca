@@ -141,6 +141,52 @@ $(J^TJ+\lambda\,\mathrm{diag}\,J^TJ)\,s=-J^Tr$ follow. It stops on the resolved 
 $\max|f_i|/\langle B^2/2\rangle$ also contains the harmonics beyond the
 resolution and is the discretisation error of the balance.
 
+## Second variation
+
+The energy $W$ is (1) without the helicity term. At fixed fluxes, helicity and $p_iV_i^\gamma$ in every region
+its first variation is $\delta W=\sum_i\int f_i\,\xi_i\cdot dS$, with $f_i$ the outer minus the inner total pressure. In
+equilibrium $f_i=0$, so only the change of $f_i$ enters the second variation,
+
+$$2\,\delta W=\xi^TK\xi,\qquad K_{ik,jl}=\int\cos(\alpha_k)\,\frac{\partial f_i}{\partial\xi_{jl}}\bigg|_{\Psi,H,pV^\gamma}w_i\,d\theta\,d\varphi,\qquad w_i=R\,(R_\theta^2+Z_\theta^2), \tag{8}$$
+
+$\alpha_k$ the phase of (6a) and $w_i\cos\alpha_k\,d\theta d\varphi$ the volume that displacement k sweeps. Equation (7) gives the
+derivative at fixed $\mu$. The helicity fixes $\mu_i$ and the volume $V_i$ fixes $p_i$:
+
+$$K=K_\mu-\sum_i\frac{c_ic_i^T}{\kappa_i}+\sum_i\frac{\gamma p_i}{V_i}\,\frac{\partial V_i}{\partial\xi}\frac{\partial V_i}{\partial\xi}^T,\qquad c_i=\int\cos(\alpha)\,\frac{\partial f}{\partial\mu_i}\,w\,d\theta d\varphi,\qquad \kappa_i=-\frac1{2\mu_0}\frac{\partial}{\partial\mu_i}\int_{\mathcal V_i}A\cdot B\,dV. \tag{9}$$
+
+The state is unstable if K has a negative eigenvalue. The field in a region reconnects freely, so this contains tearing modes
+at the rational surfaces inside it. K is symmetric only if the displacements stay below the resolution of the field
+in m and n (`mint`). `mrx_eq_second_variation` also returns $\int(\xi\cdot n)^2dS$ as the norm.
+
+`mrx_eq_full_torus` takes the whole torus as one period without stellarator symmetry, so that K contains all mode families.
+`milca_mrxmhd INPUT.toml ... mint=K stability` prints its lowest eigenvalues.
+
+`mrx_stability` compares:
+
+| Check | Difference |
+|---|---|
+| three regions of a circular torus against the screw pinch, whose perturbed field solves $\nabla\times b=\mu b$ in r, m = 1 to 3 | 1.9e-3 at $R_0/a=10$, 4.8e-4 at 20 |
+| second difference of W with the fluxes, helicity and $pV^\gamma$ held, twisted torus with pressure | 2e-6 |
+| asymmetry of K with m $\le$ 5 and a field up to m = 8 | 9e-8 |
+| one period against the whole torus, two periods | 7e-6 |
+| the torus turned about its axis, without stellarator symmetry | 2e-12 |
+
+**Island in a stellarator.** W7-X vacuum field with the 5/5 island between two interfaces, `benchmarks/mrxmhd/w7x_island.toml`
+with m $\le$ 8 and n $\le$ 4 per period: no unstable displacement over the whole torus, lowest eigenvalue 0.090 T²/m for (1, -1). A vacuum
+field has the lowest energy for its fluxes and must be stable.
+
+**Tearing boundary.** Cylinder with $R_0=10$, a = 1, no pressure, $q=q_0[1+(r/0.81)^2]$, mode (2, 1), a relaxed layer of width w
+around q = 2 and N + 1 further regions on each side (`benchmarks/mrxmhd/tearing_cylinder.py`). Marginal $q_0$:
+
+| w | N = 16 | 32 | 64 | 128 | N → ∞ |
+|---|---|---|---|---|---|
+| 0.1 | 1.020 | 1.031 | | | 1.041 |
+| 0.05 | | 1.005 | 1.012 | | 1.019 |
+| 0.025 | | | 0.998 | 1.003 | 1.009 |
+
+For $w\to0$ this tends to 0.999. The tearing index $\Delta'$ of the continuous profile vanishes at 0.998. The published value is
+1.01 ([L9](stability.md)).
+
 ## Input and output
 
 Input: SPECTRE TOML in toroidal geometry (`igeometry` 3) through
