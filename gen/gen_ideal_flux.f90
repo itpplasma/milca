@@ -12,6 +12,7 @@ program gen_ideal_flux
     use fortsym_expr, only: expr_t, sym, sin, cos, operator(+), operator(-), &
         operator(*), operator(/), operator(**)
     use fortsym_diff, only: diff
+    use fortsym_products, only: vjp
     use milca_gen_support, only: leaf_writer_t, fortsym_revision
     implicit none
     type(leaf_writer_t) :: writer
@@ -119,12 +120,14 @@ program gen_ideal_flux
     call writer%emit('flux_metric', inames(1:27), [character(8) :: 'jacr', &
         'gr1', 'gr2', 'gr3', 'gz1', 'gz2', 'gz3'], [jacu(1), dual(:, 1), dual(:, 3)])
     call emit_form_matrix()
+    call emit_energy_gradient()
     call emit_potential()
     call emit_coupling()
     call emit_stream()
     call emit_toroidal_chart()
     call emit_force()
     call emit_ballooning()
+    call emit_ballooning_gradient()
     call emit_straight_angle()
     call emit_angle_change()
     ! Covariant B_theta, B_zeta and sqrt(g), the data of the Boozer and
@@ -233,6 +236,41 @@ contains
         call writer%emit('flux_form_matrix', [character(8) :: names(1:15), &
             names(16), names(17), names(18)], cn, cm)
     end subroutine emit_form_matrix
+
+    subroutine emit_energy_gradient()
+        ! sqrt(g) (form(xi, xi) - lambda rho |xi|^2) of real density jets and its
+        ! gradient in the equilibrium data. For an eigenpair this is the
+        ! derivative of the eigenvalue (docs/stability-flux-coordinates.md).
+        type(expr_t) :: energy, p, rho, gam, mu, lambda, x(3), ad(3, 3)
+        type(expr_t) :: variables(41), roots(43), weight(1)
+        character(8) :: names(56), outputs(43)
+        integer :: ii, jj
+        p = sym('p'); rho = sym('density'); gam = sym('gam'); mu = sym('mu')
+        lambda = sym('lambda')
+        x = xi; ad = a
+        energy = bernstein(b, g, p, gp, gam, mu, x, ad, x, ad)
+        do ii = 1, 3
+            energy = energy - lambda*rho*x(ii)**2
+        end do
+        energy = jac*energy
+        names(1:39) = inames
+        names(40:44) = [character(8) :: 'p', 'density', 'gam', 'mu', 'lambda']
+        do ii = 1, 3
+            write(names(44 + ii), '(a,i1)') 'd', ii
+            do jj = 1, 3
+                write(names(44 + ii + 3*jj), '(a,i1,i1)') 'e', ii, jj
+            end do
+        end do
+        do ii = 1, 41
+            variables(ii) = sym(trim(names(ii)))
+            outputs(2 + ii) = 'g'//trim(names(ii))
+        end do
+        outputs(1:2) = [character(8) :: 'energy', 'jac']
+        weight(1) = 1 + 0*psi1
+        roots(1) = energy; roots(2) = jac
+        roots(3:) = vjp(roots(1:1), variables, weight)
+        call writer%emit('flux_energy_gradient', names, outputs, roots)
+    end subroutine emit_energy_gradient
 
     subroutine emit_potential()
         ! Vector potential a = a_u grad u: curl a = sum_u x_u eps_uvw d_v a_w /
@@ -451,6 +489,37 @@ contains
             2*pp/psi1*dot3(curv, bxb)/b2**2, 2*pp/psi1*dot3(grb, bxa)/b2**2, &
             2*pp/psi1*dot3(grb, bxb)/b2**2])
     end subroutine emit_ballooning
+
+    subroutine emit_ballooning_gradient()
+        ! cbend |k|^2 B^zeta/B^2 - cdrive (d0 + d1 s)/B^zeta
+        ! + cmass mu rho |k|^2/(B^2 B^zeta), the weights of the ballooning
+        ! equation along the line up to the sign of B^zeta, and its gradient in
+        ! the equilibrium data (docs/stability-flux-coordinates.md).
+        type(expr_t) :: ka(3), curv(3), b2, bz, k2, s, mu, value
+        type(expr_t) :: variables(41), roots(43), weight(1)
+        character(8) :: names(46), outputs(43)
+        integer :: ii
+        s = sym('s'); mu = sym('mu')
+        do ii = 1, 3
+            ka(ii) = (sym('l1') - s*iota1)*dual(ii, 1) + (1 + lu(2))*dual(ii, 2) &
+                + (lu(3) - iota)*dual(ii, 3)
+            curv(ii) = g(ii, 1)*b(1) + g(ii, 2)*b(2) + g(ii, 3)*b(3)
+        end do
+        b2 = dot3(b, b); bz = dot3(b, dual(:, 3)); k2 = dot3(ka, ka)
+        value = sym('cbend')*k2*bz/b2 + sym('cmass')*mu*sym('density')*k2/(b2*bz) &
+            - sym('cdrive')*2*mu*pp/psi1*dot3(curv, cross(b, ka))/(b2**2*bz)
+        names(1:39) = inames
+        names(40:46) = [character(8) :: 'l1', 'density', 's', 'mu', 'cbend', 'cdrive', 'cmass']
+        do ii = 1, 41
+            variables(ii) = sym(trim(names(ii)))
+            outputs(2 + ii) = 'g'//trim(names(ii))
+        end do
+        outputs(1:2) = [character(8) :: 'value', 'bz']
+        weight(1) = 1 + 0*psi1
+        roots(1) = value; roots(2) = bz
+        roots(3:) = vjp(roots(1:1), variables, weight)
+        call writer%emit('flux_ballooning_gradient', names, outputs, roots)
+    end subroutine emit_ballooning_gradient
 
     subroutine emit_straight_angle()
         ! Jets of R and Z in (rho, theta*, zeta), theta* = theta + lambda,
@@ -676,6 +745,7 @@ contains
         call writer%line('    real(dp), intent(out) :: c(12,12)')
         call wrapped_call('flux_form_matrix', args)
         call writer%line('end subroutine flux_form_matrix_array')
+        call emit_gradient_wrappers()
         call emit_resistive_wrappers()
         call emit_ballooning_wrapper()
         args = args(1:index(args, 'p,gam,mu') - 1)//'mu,f(1),f(2),f(3)'
@@ -729,6 +799,61 @@ contains
         call wrapped_call('flux_stream', args)
         call writer%line('end subroutine flux_stream_array')
     end subroutine emit_wrappers
+
+    subroutine emit_gradient_wrappers()
+        ! The gradient in the symmetric xuu(:, u, v) stands at u <= v, zero below.
+        character(:), allocatable :: given, slope
+        character(24) :: item
+        integer :: ii
+        call gradient_arguments(given, slope)
+        given = given//',s(6),s(7),gam,mu,lambda'; slope = slope//',ds(6),ds(7)'
+        do ii = 1, 12
+            write(item, '(a,i0,a)') ',jets(', ii, ')'
+            given = given//trim(item)
+        end do
+        call writer%line('pure subroutine flux_energy_gradient_array(xu, xuu, s, lam, &')
+        call writer%line('        gam, mu, lambda, jets, energy, jac, dxu, dxuu, ds, dlam)')
+        call writer%line('    ! s = (psi1, psi2, iota, iota1, pp, p, density)')
+        call writer%line('    use, intrinsic :: iso_fortran_env, only: dp => real64')
+        call writer%line('    real(dp), intent(in) :: xu(3,3), xuu(3,3,3), s(7), lam(7), &')
+        call writer%line('        gam, mu, lambda, jets(12)')
+        call writer%line('    real(dp), intent(out) :: energy, jac, dxu(3,3), dxuu(3,3,3), ds(7), dlam(7)')
+        call writer%line('    dxuu = 0')
+        call wrapped_call('flux_energy_gradient', given//',energy,jac,'//slope)
+        call writer%line('end subroutine flux_energy_gradient_array')
+        call gradient_arguments(given, slope)
+        call writer%line('pure subroutine flux_ballooning_gradient_array(xu, xuu, s, lam, l1, &')
+        call writer%line('        along, mu, c, value, bz, dxu, dxuu, ds, dlam, dl1)')
+        call writer%line('    ! s = (psi1, psi2, iota, iota1, pp, density), c = (cbend, cdrive, cmass)')
+        call writer%line('    use, intrinsic :: iso_fortran_env, only: dp => real64')
+        call writer%line('    real(dp), intent(in) :: xu(3,3), xuu(3,3,3), s(6), lam(7), l1, along, mu, c(3)')
+        call writer%line('    real(dp), intent(out) :: value, bz, dxu(3,3), dxuu(3,3,3), ds(6), dlam(7), dl1')
+        call writer%line('    dxuu = 0')
+        call wrapped_call('flux_ballooning_gradient', given &
+            //',l1,s(6),along,mu,c(1),c(2),c(3),value,bz,'//slope//',dl1,ds(6)')
+        call writer%line('end subroutine flux_ballooning_gradient_array')
+    end subroutine emit_gradient_wrappers
+
+    subroutine gradient_arguments(given, slope)
+        ! The equilibrium data of inputs() and their derivatives.
+        character(:), allocatable, intent(out) :: given, slope
+        character(24) :: item
+        integer :: ii, uu, vv
+        given = elements('xu', 3, 3)//','; slope = elements('dxu', 3, 3)//','
+        do vv = 1, 3
+            do uu = 1, vv
+                do ii = 1, 3
+                    write(item, '(a,i1,a,i1,a,i1,a)') 'xuu(', ii, ',', uu, ',', vv, '),'
+                    given = given//trim(item); slope = slope//'d'//trim(item)
+                end do
+            end do
+        end do
+        given = given//'s(1),s(2),s(3),s(4),s(5)'; slope = slope//'ds(1),ds(2),ds(3),ds(4),ds(5)'
+        do ii = 1, 7
+            write(item, '(a,i1,a)') 'lam(', ii, ')'
+            given = given//','//trim(item); slope = slope//',d'//trim(item)
+        end do
+    end subroutine gradient_arguments
 
     subroutine emit_resistive_wrappers()
         character(:), allocatable :: args
