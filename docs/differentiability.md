@@ -636,4 +636,6 @@ Three examples close the plan:
    samples.
 3. Inversion: TIAGO recovers currents, profiles and an error field from
    synthetic magnetic signals, with MILCA as provider and the VMEC++ path of
-   TIAGO as reference where nested surfaces exist.
+   TIAGO as reference where nested surfaces exist. Done for
+   [currents, profiles and flux](../benchmarks/tiago-provider/README.md#reconstruction-from-magnetic-signals)
+   without error field.

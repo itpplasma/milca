@@ -38,3 +38,16 @@ add_test(NAME tiago_magnetics COMMAND test_tiago_magnetics)
 set_tests_properties(tiago_magnetics PROPERTIES
     LABELS "mhd;tiago" PROCESSORS 4 TIMEOUT 300
     ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
+# Coil currents, profiles and flux from the magnetic sensors.
+add_library(milca_tiago_reconstruction STATIC
+    "${MILCA_TIAGO_SOURCE_DIR}/src/solver/coil_kernels.f90"
+    "${CMAKE_CURRENT_LIST_DIR}/nested_posterior.f90")
+target_link_libraries(milca_tiago_reconstruction PUBLIC
+    milca_tiago_magnetics tiago_inference_core)
+add_executable(test_tiago_reconstruction
+    "${CMAKE_CURRENT_LIST_DIR}/test_tiago_reconstruction.f90")
+target_link_libraries(test_tiago_reconstruction PRIVATE milca_tiago_reconstruction)
+add_test(NAME tiago_reconstruction COMMAND test_tiago_reconstruction)
+set_tests_properties(tiago_reconstruction PROPERTIES
+    LABELS "mhd;tiago" PROCESSORS 4 TIMEOUT 900
+    ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
