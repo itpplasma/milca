@@ -2,7 +2,7 @@ program milca_mrxmhd
     ! Multi-region relaxed equilibrium from a SPECTRE input
     ! (docs/equilibrium-mrxmhd.md):
     !     milca_mrxmhd INPUT.toml [mpol ntor nelem degree nperiod [COILS CURRENTS]]
-    !                  [points=FILE] [steps=N] [mint=K]
+    !                  [points=FILE] [steps=N] [mint=K] [stability]
     ! Stellarator-symmetric surfaces, lconstraint 0 (mu and fluxes given) or
     ! 3 at zero current. Free boundary (lfreebound 1) adds the vacuum region
     ! up to the computational boundary with SPECTRE's vns, curtor and curpol. The interfaces of the input start
@@ -17,6 +17,7 @@ program milca_mrxmhd
     ! steps=N: RK4 steps per field period of the field-line map (default
     ! 128), the same at every resolution so that residues compare.
     ! mint=K: interface displacement modes m <= K < mpol (default mpol).
+    ! stability: lowest eigenvalues of the second variation of the energy over the whole torus.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_import_desc_spectre, only: spectre_mrx_t, import_spectre_mrx
     use milca_mrx_beltrami, only: mrx_field_grid, mrx_point_field_at
@@ -26,7 +27,7 @@ program milca_mrxmhd
         sf_map_centroid_axis, SF_OK
     use milca_mrx_equilibrium, only: mrx_equilibrium_t, mrx_eq_init, mrx_eq_solve, &
         mrx_eq_circulations, mrx_eq_check, mrx_eq_poincare, mrx_eq_periodic_orbits, &
-        mrx_eq_fixed_points, MRX_EQ_OK
+        mrx_eq_fixed_points, mrx_eq_full_torus, mrx_eq_second_variation, MRX_EQ_OK
     implicit none
     type(spectre_mrx_t) :: d
     type(sf_map_t) :: scratch
@@ -36,7 +37,7 @@ program milca_mrxmhd
     real(dp), allocatable :: x(:, :, :), psi_t(:), psi_p(:), zero(:), c_out(:), c_in(:)
     real(dp), allocatable :: raxis(:), zaxis(:), bnd(:, :, :), bn(:), bnc(:), xa(:, :, :), currents(:)
     type(coil_set_t) :: coils
-    logical :: use_coils, solved
+    logical :: use_coils, solved, variation
     character(len=:), allocatable :: points_file
     real(dp) :: c_phi
     integer :: mpol, ntor, nelem, degree, i, status, iterations, u, k, nb, mb, nperiod, l, ip, nreg
@@ -58,6 +59,7 @@ program milca_mrxmhd
     points_file = ''
     nstep = 128
     mint = -1
+    variation = .false.
     do i = 7, command_argument_count()
         call get_command_argument(i, arg)
         if (index(arg, 'points=') == 1) then
@@ -66,11 +68,12 @@ program milca_mrxmhd
             read (arg(7:), *) nstep
         else if (index(arg, 'mint=') == 1) then
             read (arg(6:), *) mint
+        else if (arg == 'stability') then
+            variation = .true.
         else if (i == 7 .and. command_argument_count() >= 8) then
             use_coils = .true.
         end if
     end do
-    mpol = min(mpol, d%mpol); ntor = min(ntor, d%ntor)
     if (d%lconstraint /= 0 .and. d%lconstraint /= 3) error stop 'lconstraint other than 0 or 3'
     if (d%lconstraint == 3 .and. maxval(abs([d%ivolume, d%isurf])) > 1e-10_dp) &
         error stop 'lconstraint 3 with nonzero current: sign convention not verified'
@@ -78,7 +81,8 @@ program milca_mrxmhd
     if (status /= SF_OK) error stop 'resolution'
     nreg = d%nvol + merge(1, 0, d%freebound)
     allocate (x(scratch%nmode, 2, nreg))
-    nb = ntor; mb = mpol
+    ! The state may need more harmonics than the surfaces of the input have.
+    nb = min(ntor, d%ntor); mb = min(mpol, d%mpol)
     allocate (bnd(4, -nb:nb, 0:mb))
     do i = 1, nreg
         bnd = 0
@@ -106,9 +110,11 @@ program milca_mrxmhd
         do k = 1, scratch%nmode
             if (scratch%m(k) == 0) then
                 bn(k) = 0
-                if (scratch%n(k) > 0) bn(k) = d%vns(scratch%n(k), 0) - d%vns(-scratch%n(k), 0)
+                if (scratch%n(k) > 0 .and. scratch%n(k) <= d%ntor) bn(k) = d%vns(scratch%n(k), 0) - d%vns(-scratch%n(k), 0)
             else
-                bn(k) = d%vns(scratch%n(k), scratch%m(k))
+                bn(k) = 0
+                if (scratch%m(k) <= d%mpol .and. abs(scratch%n(k)) <= d%ntor) &
+                    bn(k) = d%vns(scratch%n(k), scratch%m(k))
             end if
         end do
         if (use_coils) then
@@ -211,6 +217,7 @@ program milca_mrxmhd
     close (u)
     if (len(points_file) > 0) call field_at_points(points_file)
     if (.not. solved) error stop 'not converged or folded'
+    if (variation) call stability()
     if (nperiod > 0) then
         allocate (pts(4, nperiod))
         open (newunit=u, file=trim(path)//'.poincare', status='replace', action='write')
@@ -267,6 +274,42 @@ program milca_mrxmhd
         end do
     end if
 contains
+    subroutine stability()
+        interface
+            subroutine dsygv(itype, jobz, uplo, n, a, lda, b, ldb, w, work, lwork, info)
+                import :: dp
+                integer, intent(in) :: itype, n, lda, ldb, lwork
+                character, intent(in) :: jobz, uplo
+                real(dp), intent(inout) :: a(lda, *), b(ldb, *)
+                real(dp), intent(out) :: w(*), work(*)
+                integer, intent(out) :: info
+            end subroutine dsygv
+        end interface
+        type(mrx_equilibrium_t) :: full
+        real(dp), allocatable :: energy(:, :), area(:, :), values(:), work(:), share(:)
+        real(dp) :: skew
+        integer :: j, n, nk, at, mode, info
+        if (use_coils .or. eq%vacuum) error stop 'stability needs a fixed boundary'
+        if (maxval(eq%map(1)%m(eq%kmode)) >= mpol) error stop 'stability needs mint=K below mpol'
+        call mrx_eq_full_torus(eq, full, info)
+        if (info /= MRX_EQ_OK) error stop 'stability: whole torus'
+        call mrx_eq_second_variation(full, 5/3.0_dp, energy, area, skew, info)
+        if (info /= MRX_EQ_OK) error stop 'stability: second variation'
+        n = size(energy, 1); nk = size(full%kmode)
+        allocate (values(n), work(64*n))
+        call dsygv(1, 'V', 'U', n, energy, n, area, n, values, work, size(work), info)
+        if (info /= 0) error stop 'stability: eigenvalues'
+        print '(a,i0,a,es9.2)', 'unstable displacements ', count(values < 0), ', asymmetry ', skew
+        do j = 1, min(n, max(4, min(20, count(values < 0))))
+            share = energy(:, j)**2
+            at = modulo(maxloc(share, 1) - 1, 2*nk - 1) + 1
+            mode = full%kmode(merge(at, at - nk + 1, at <= nk))
+            print '(a,es12.4,a,2i4,a,i0)', 'energy per area and displacement^2 (T^2/m) ', values(j), &
+                ', (m, n) ', full%map(1)%m(mode), full%map(1)%n(mode), ', interface ', &
+                (maxloc(share, 1) - 1)/(2*nk - 1) + 1
+        end do
+    end subroutine
+
     subroutine field_at_points(file)
         ! B at the points (phi R Z) of file: the region and (rho, theta) of each
         ! point by Newton on (R, Z)(rho, theta) at its phi, regions in turn

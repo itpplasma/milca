@@ -523,7 +523,7 @@ not reconstructed from figures by fitting.
 | S6 | error-controlled adaptivity of the mesh and the harmonic window (dual-weighted residuals) | the one-sided-window trap of the [lessons page](lessons/ideal-mhd-stability.md) detected automatically | S1 |
 | S7 | ballooning; global-to-local limit; published Mercier profiles | O7 on R2 to R4 | S1 |
 | S8 | resistive and viscous spectra from the visco-resistive Jacobian; thin resistive wall, flow and drifts in steps B4 to B6 | ideal limit equals S1; RM-B2 tearing; R6; B4 to B6 | S1, S2 |
-| S9 | island states: K of the closure residual with M in a declared constraint class, compatible spaces without global surfaces | RI1 to RI4; OI7 on the nested limit; no pollution (O5) | S1, S8 |
+| S9 | island states: K of the closure residual with M in a declared constraint class, compatible spaces without global surfaces. [Relaxed class done](equilibrium-mrxmhd.md#second-variation), the tearing boundary of the cylinder in RI3 within 0.2 % | RI1 to RI4; OI7 on the nested limit; no pollution (O5) | S1, S8 |
 | S9b | stellarators with islands | RI5 (also needs S8), RI6 | S9, S3 |
 | S11 | stability report for an actual stellarator, step B7 | B7 | S2, S3, S8, P1b E4 |
 | S10 | performance: supernodal and dense-front complex factors in FortSparse, matrix-free and block eigensolvers | O10 against TERPSICHORE and DCON at matched accuracy | S1 |
@@ -656,7 +656,7 @@ no-wall limit or destabilize. These cases are computed, not bounded.
 | flow and diamagnetic drift | stabilization of wall modes, rotating modes, expected behaviour only | missing | B6 |
 | magnetic axis | the solver replaces a small tube around the axis by a rigid conductor, and core modes shift with its radius | done: the eigenvalues of LHD, W7-X and precise QA change by at most 0.2 % between a normalised flux of 1e-3 and 1e-5 in the tube | B0 |
 | all mode families and converged harmonics | the fastest mode may be in any family | done, `n0 = -1` and `accuracy` of `mhd_stability` | B0 |
-| magnetic islands and stochastic edge, as in an island divertor | no nested surfaces there | missing | S9b |
+| magnetic islands and stochastic edge, as in an island divertor | no nested surfaces there | stability boundary with [relaxed regions](equilibrium-mrxmhd.md#second-variation) around the islands done, growth rates missing | S9b |
 
 A linear calculation gives the limit and the growth rate, not the amplitude at
 which a mode saturates or the loss of confinement.
