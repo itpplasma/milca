@@ -435,14 +435,15 @@ contains
     end subroutine thin_wall_field
 
     subroutine thin_wall_family(points, nt, np, nfp, n0, kept, mu, resistance, targets, &
-            inductance, dissipation, field, status)
+            inductance, dissipation, field, status, stations, potential)
         ! Currents of a toroidal wall whose shape and openings repeat in each of its
         ! nfp periods, for the family psi(phi + 2 pi/nfp) = psi(phi) exp(2 pi i n0/nfp).
         ! points(3, nt*np): one period on a grid of poloidal times toroidal angle.
         ! kept(nt, np): cells with metal, cell (i, j) between the points (i, j) and
         ! (i + 1, j + 1). resistance is the resistivity over the thickness.
         ! inductance and dissipation are per period. field(:, j, p) is the field of
-        ! the unit current j at targets(:, p) in the first period.
+        ! the unit current j at targets(:, p) in the first period and potential(:, j, p)
+        ! its vector potential at stations(:, p).
         ! status 2: n0 = 0 mod nfp, whose net currents need the fluxes that link the
         ! plasma.
         real(dp), intent(in) :: points(:, :), mu, resistance, targets(:, :)
@@ -451,11 +452,13 @@ contains
         complex(dp), allocatable, intent(out) :: inductance(:, :), dissipation(:, :), &
             field(:, :, :)
         integer, intent(out) :: status
+        real(dp), intent(in), optional :: stations(:, :)
+        complex(dp), allocatable, intent(out), optional :: potential(:, :, :)
         real(dp), parameter :: twopi = 2*acos(-1.0_dp)
         type(thin_wall_t) :: wall
         integer, allocatable :: triangles(:, :), column(:, :)
         real(dp), allocatable :: x(:, :), pairs(:, :)
-        complex(dp), allocatable :: factor(:, :), potential(:, :)
+        complex(dp), allocatable :: factor(:, :), average(:, :)
         real(dp) :: gradient(3), value
         integer :: base, unknowns, p, i, j, k, l, t, c, q
         status = 2
@@ -499,12 +502,12 @@ contains
             wall%triangles(:, :base), wall%triangles, 2, pairs, status)
         if (status /= 0) return
         do c = 1, 3
-            if (allocated(potential)) deallocate (potential)
-            allocate (potential(base, unknowns), source=(0.0_dp, 0.0_dp))
+            if (allocated(average)) deallocate (average)
+            allocate (average(base, unknowns), source=(0.0_dp, 0.0_dp))
             do t = 1, size(wall%area)
                 do k = 1, 3
                     j = column(k, t)
-                    if (j > 0) potential(:, j) = potential(:, j) &
+                    if (j > 0) average(:, j) = average(:, j) &
                         + pairs(:, t)*(mu*factor(k, t)*wall%current(c, k, t))
                 end do
             end do
@@ -512,7 +515,7 @@ contains
                 do k = 1, 3
                     i = column(k, t)
                     if (i > 0) inductance(i, :) = inductance(i, :) &
-                        + conjg(factor(k, t))*wall%current(c, k, t)*potential(t, :)
+                        + conjg(factor(k, t))*wall%current(c, k, t)*average(t, :)
                 end do
             end do
         end do
@@ -527,6 +530,20 @@ contains
                     j = column(k, t)
                     if (j > 0) field(:, j, q) = field(:, j, q) &
                         + mu*factor(k, t)*cross(gradient, wall%current(:, k, t))
+                end do
+            end do
+        end do
+        if (.not. (present(stations) .and. present(potential))) return
+        allocate (potential(3, unknowns, size(stations, 2)), source=(0.0_dp, 0.0_dp))
+        !$omp parallel do private(t, k, j, value)
+        do q = 1, size(stations, 2)
+            do t = 1, size(wall%area)
+                call laplace_triangle_potential(stations(:, q), &
+                    wall%vertices(:, wall%triangles(:, t)), value)
+                do k = 1, 3
+                    j = column(k, t)
+                    if (j > 0) potential(:, j, q) = potential(:, j, q) &
+                        + mu*factor(k, t)*value*wall%current(:, k, t)
                 end do
             end do
         end do

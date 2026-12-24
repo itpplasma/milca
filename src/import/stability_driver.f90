@@ -18,6 +18,8 @@ module milca_stability_driver
     use milca_flux_chart, only: flux_equilibrium_t
     use milca_vacuum_family, only: vacuum_matrix
     use milca_wall_surface, only: wall_surface_read
+    use milca_coil_circuits, only: coil_circuits_t
+    use milca_makegrid_circuits, only: makegrid_circuits_read
     use milca_flux_sfl, only: sfl_flux_t, sfl_flux_init, SFL_BOOZER, SFL_HAMADA
     implicit none
     public
@@ -91,6 +93,10 @@ module milca_stability_driver
     ! angle of the centre, poloidal and toroidal width. The angles are those of the
     ! equilibrium for wall and those of the file for wall_file.
     real(dp) :: wall_openings(4, 20) = 0
+    ! Shorted coils of a MAKEGRID file, each a closed round wire of this radius [m] with
+    ! this resistance per length over mu0 v_A (0: ideal). mhd_stability takes it in Ohm/m.
+    character(1024) :: coil_file = ''
+    real(dp) :: coil_radius = 0, coil_resistance = 0
     ! Complete the table rows by (-m, -n) in the families n0 = 0 and nfp/2, which are
     ! their own complex conjugates.
     logical :: conjugates = .false.
@@ -294,6 +300,7 @@ contains
         complex(dp), allocatable :: vacuum(:, :), coupling(:, :)
         real(dp), allocatable :: decay(:), factor, conductance, surface(:, :)
         logical, allocatable :: kept(:, :)
+        type(coil_circuits_t), allocatable :: circuits
         character(:), allocatable :: reason
         real(dp) :: ia, ib, skew
         integer :: ok, j, h, nt, nz
@@ -347,10 +354,14 @@ contains
                 print '(a,f6.3)', 'family: open part of the wall', &
                     1 - count(kept)/real(size(kept), dp)
             end if
+            if (len_trim(coil_file) > 0) then
+                allocate (circuits)
+                call read_coils(circuits)
+            end if
             call vacuum_matrix(ch, eq%state%nfp, m, n, nvt, nvz, 1.0_dp, aligned, vacuum, &
-                skew, ok, factor, eta > 0, conductance, coupling, decay, surface, kept)
+                skew, ok, factor, eta > 0, conductance, coupling, decay, surface, kept, circuits)
             if (ok /= 0) call fail('vacuum: grid too coarse, wall too close or not '// &
-                'around the plasma, or n = 0 with a resistive plasma or wall or openings')
+                'around the plasma, or n = 0 with a resistive plasma or wall, openings or coils')
             print '(a,es10.2)', 'family: free edge, asymmetry of the vacuum matrix', skew
             if (allocated(decay)) print '(a,i5,a,2es11.3)', 'family: wall currents', &
                 size(decay), ', decay rates over v_A/r0', minval(decay)*r0, maxval(decay)*r0
@@ -420,6 +431,22 @@ contains
                 terms(DW_SOUND)*r0**2
         end block
     end subroutine family_study
+
+    subroutine read_coils(circuits)
+        type(coil_circuits_t), intent(out) :: circuits
+        integer, allocatable :: circuit(:)
+        real(dp), allocatable :: turns(:)
+        character(256) :: message
+        integer :: count, ok
+        if (.not. coil_radius > 0) call fail('coil_file needs coil_radius')
+        if ((wall > 1 .or. len_trim(wall_file) > 0) .and. &
+            (wall_conductance > 0 .neqv. coil_resistance > 0)) &
+            call fail('wall and coils must both be ideal or both have a resistance')
+        call makegrid_circuits_read(trim(coil_file), circuits%coils, circuit, turns, count, ok)
+        if (ok /= 0) call fail('cannot read coils from '//trim(coil_file))
+        circuits%radius = coil_radius; circuits%resistance = coil_resistance
+        print '(a,i5)', 'family: coils', circuits%coils%ncoil
+    end subroutine read_coils
 
     function metal_cells(nfp) result(kept)
         ! Cells of the wall grid whose centre is not in an opening
@@ -593,7 +620,8 @@ contains
             ntheta, nzeta, chart, aligned, conjugates, bns, bm, bk, bnt, bnz, gam, delta, &
             target, growth, nmodes, density, conductivity, viscosity, r0, free, wall, &
             parallel_viscosity, rotation, frequency, ion_pressure, ion_mass, &
-            wall_file, wall_conductance, wall_openings, nvt, nvz, surfaces, nalpha, nzeta0, &
+            wall_file, wall_conductance, wall_openings, coil_file, coil_radius, &
+            coil_resistance, nvt, nvz, surfaces, nalpha, nzeta0, &
             points, turns, wells, ntor, accuracy
         call program_defaults()
         equilibrium = ''

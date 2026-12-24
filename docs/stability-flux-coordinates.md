@@ -635,6 +635,10 @@ functions, \(L\) their inductance and \(R_w\) their resistance,
 openings, \(W=W_0+P^HL_p^{-1}P\). The eigenvectors of \(R_w\) against \(L_p\) with rates d give (S3.39) with
 \(C=P^HV\,{\rm diag}\sqrt{d}\), \(V^HL_pV=1\).
 
+**Shorted coils.** Each coil is a closed filament with one unknown current in the same vector \(\kappa\) (`milca_coil_circuits`).
+Coils that map to each other from period to period carry \(I\,e^{2\pi in_0q/N_p}\) in period q. The self-inductance of a round wire of
+radius \(a_c\) is that of filaments at the distance \(a_ce^{-1/4}\), the geometric mean distance of a uniform current.
+
 **Limits.** The family n_0 = 0 needs an ideal plasma and an ideal closed wall or none.
 
 | CTest | Reference |
@@ -648,6 +652,7 @@ openings, \(W=W_0+P^HL_p^{-1}P\). The eigenvectors of \(R_w\) against \(L_p\) wi
 | `resistive_wall_distant` | the same kink with a wall at 2.5 a, unstable even if the wall is ideal. The excess over the rate with the ideal wall is proportional to 1/tau_w at tau_w/tau_A = 1e4 and 1e6 and agrees with the dispersion relation |
 | `resistive_wall_plasma` | the kink in a resistive plasma: y as unknowns against the energy (S3.39) at the growth rate, 2e-9. Below the ideal rate by 2.35e-1, 2.6e-2 and 2.7e-3 at eta = 1e-5, 1e-6 and 1e-7, proportional to eta |
 | `resistive_wall_panels` | triangles against the closed wall of (S3.36): 1.9e-2 and 8e-3 on grids of 20 and 30. The energy with openings lies between closed wall and no wall. Matrix Hermitian to the last bit |
+| `resistive_wall_coils` | decay time of a shorted ring against mu a (ln(8a/a_c) - 7/4)/(2 pi a R'), a the radius of the ring and R' the resistance per length: 2.4e-4. Four rings around a torus against narrow strips of the wall with the same geometric mean distance: 5.6e-2, 2.7e-2 at half the width. A strip beside a ring against two strips: 1.4e-2 |
 | `thin_wall` | decay times of a sphere against the closed form with order 1.95, a torus, number of net currents for rims, handles and parts |
 
 [Precise QA](stability-benchmarks.md#free-edge-of-the-precise-quasi-axisymmetric-stellarator)

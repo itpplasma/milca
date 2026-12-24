@@ -129,6 +129,16 @@ Each has the poloidal and toroidal angle of its centre and its poloidal and toro
 separate parts. Openings repeat in every field period and follow the cells of `nvt` x `nvz`, so raise both
 numbers until the rate settles. The family n0 = 0 needs a closed wall.
 
+Closed coils in which the mode induces currents, with or without a wall, come from a MAKEGRID file:
+
+```fortran
+coil_file = 'coils.device', coil_radius = 0.02, coil_resistance = 1e-4
+```
+
+`coil_radius` is the radius of the conductor in m, `coil_resistance` its resistance per length in Ohm/m, 0 for an
+ideal conductor. The file holds the coils of the whole torus. Their equilibrium currents do not enter.
+Wall and coils are both ideal or both resistive. Coils do not work with the family n0 = 0.
+
 The grid `nvt` x `nvz` must resolve the shape of the edge and of the wall. The output line
 `asymmetry of the vacuum matrix` measures its error. Raise both numbers until it is below
 1e-2. A free edge for n = 0 and multiples of the
@@ -339,6 +349,8 @@ different resolution, for VMEC 99, 199 and 399 surfaces.
 | `free`, `wall` | F, 0 | free edge, size of the wall relative to the edge |
 | `wall_conductance` | 0 | conductivity times thickness of the wall in S, 0 for an ideal wall |
 | `wall_openings` | none | up to 20 openings: poloidal and toroidal angle of the centre, poloidal and toroidal width in degrees |
+| `coil_file` | none | MAKEGRID file of closed coils that carry induced currents |
+| `coil_radius`, `coil_resistance` | 0, 0 | radius of the conductor in m, resistance per length in Ohm/m, 0 for an ideal conductor |
 | `nvt`, `nvz` | 48, 24 | points on the free edge and cells of a wall with openings |
 | `delta` | 1e-4 | ideal: \((\gamma_g R_0/v_A)^2\) below which a mode counts as stable |
 | `target`, `nmodes` | 0, 1 | ideal: the `nmodes` modes with \(\Lambda\) nearest to `target` < 0 instead of the fastest |
