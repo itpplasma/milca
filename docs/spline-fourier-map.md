@@ -769,6 +769,20 @@ growth rate of `examples/stability/free_edge.nml`:
 At 0.4 % the refinement converges. More quadrature points do not change the
 rippled state.
 
+The cause is an ideal mode with the periodicity of the machine. At
+$\langle\beta\rangle=0.9\,\%$ (`examples/stability/precise_qa.nml`, $\iota=0.413$ to 0.426)
+the smooth state with $m\le6$, $n\le5$ has a non-resonant $(5,-2)$ mode with
+$\omega^2R_0^2/v_A^2=-8.7\times10^{-4}$ in the family $n=0$. From $m\le6$ to $m\le8$ to $m\le10$
+the largest changes of the map are the $(4,2)$, $(6,2)$ and $(3,2)$ harmonics, the
+sidebands of this mode, by 0.7 and 2.6 mm. $\epsilon$ is 0.009, 0.036 and 0.24, and $W$ falls by a
+relative $1.3\times10^{-9}$ and $1.3\times10^{-8}$.
+
+`stationary = .true.` does not recover the smooth state. Started from the solution with
+$m\le6$, Newton for $m\le10$ descends to the ripple without meeting a
+negative direction. The smooth state is therefore no stationary point of the
+truncated energy near marginality. Until the solver can hold it, such a plasma is limited to
+the harmonics below the ripple, with $\epsilon$ as the check.
+
 **Known saddle.** A circular tokamak ($R_0=1$ m, $a=0.3$ m) with
 $\iota=-2$ on every surface and $p=10^5(1-s)$ Pa
 (`examples/nested-equilibrium/spline-fourier-saddle.nml`): $(m,n)=(1,2)$
