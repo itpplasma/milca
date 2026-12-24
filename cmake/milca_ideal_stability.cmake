@@ -30,6 +30,11 @@ set_tests_properties(ideal_cylinder_uniform ideal_cylinder_kink ideal_cylinder_l
     ideal_cylinder_free
     PROPERTIES TIMEOUT 120 LABELS "mhd;stability;fast"
     ENVIRONMENT "OMP_NUM_THREADS=2;OPENBLAS_NUM_THREADS=1")
+target_sources(milca_mhd PRIVATE src/mhd/cylinder_bounds.f90)
+add_executable(test_cylinder_bounds test/test_cylinder_bounds.f90)
+target_link_libraries(test_cylinder_bounds PRIVATE milca_mhd)
+add_test(NAME ideal_cylinder_bounds COMMAND test_cylinder_bounds)
+set_tests_properties(ideal_cylinder_bounds PROPERTIES TIMEOUT 120 LABELS "mhd;stability;fast")
 target_sources(milca_mhd PRIVATE src/generated/milca_ideal_flux_leaves.f90)
 set_source_files_properties(src/generated/milca_ideal_flux_leaves.f90 PROPERTIES
     COMPILE_OPTIONS "$<$<Fortran_COMPILER_ID:GNU>:-Wno-unused-dummy-argument>")

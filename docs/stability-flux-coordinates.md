@@ -878,6 +878,51 @@ fields, so these columns are also the derivatives. The edge must carry no curren
 [Precise QA](stability-benchmarks.md#free-edge-of-the-precise-quasi-axisymmetric-stellarator)
 compares the stellarator case with TERPSICHORE.
 
+## Bounds in the cylinder
+
+`milca_cylinder_bounds` proves two bounds of the lowest eigenvalue \(\omega^2<0\) of a screw pinch,
+
+\[
+\mathbf B=r\,b(r^2)\,\mathbf e_\theta+B_z(r^2)\,\mathbf e_z,\qquad
+\boldsymbol\xi=(x,\,i t,\,i\zeta)\,e^{i(m\theta+kz)},\qquad x(a)=0,
+\]
+
+with polynomials b and B_z, density 1 and the wall on the plasma. Growth at a rate g has the
+energy per 2 pi of the length
+
+\[
+E(\xi)=2\,\delta W+g^2\!\int|\xi|^2=\int_0^a a_{ij}(r)\,z_iz_j\,r\,dr,\qquad
+z=\big(rx',\;x,\;\nabla\!\cdot\xi,\;\zeta\big), \tag{S3.53}
+\]
+
+so \(\omega^2\ge-g^2\) if E > 0 for all displacements, and \(\omega^2<-g^2\) if E < 0 for one. The
+leaf `dw_cylinder_form` emits \(a_{ij}\) and \(a_{ij}'\) for floating point and for intervals.
+
+**Lower bound.** For any continuous w(r) the edge condition gives \(\int(r^2wx^2)'dr=0\) and
+
+\[
+E=\int_0^a\Big[a_{ij}z_iz_j+2w\,(rx')\,x+(2w+rw')\,x^2\Big]\,r\,dr. \tag{S3.54}
+\]
+
+E is positive if the matrix of the bracket is positive definite at every r. Interval elimination
+decides that on each cell. The displacement \(x_0\) that solves the Euler equation at a slightly
+smaller rate has no zero, and with its flux \(y_0=\tfrac12\partial a/\partial(rx')\) the choice
+\(w=-y_0/x_0\) makes the matrix definite.
+
+**Upper bound.** E of the displacement \(x_0\) with \(x_0(a)=0\). The quadrature error on a cell of
+length h is at most \(\tfrac{h^2}{8}(\max f'-\min f')\).
+
+Floating point only proposes w and x_0. An error there widens the bounds or makes the proof
+fail.
+
+| Test `ideal_cylinder_bounds` | Value | (upper - lower)/\|omega^2\| |
+|---|---|---|
+| b = 1, B_z uniform, \(\nabla\cdot\xi=0\), m = 1, 2, -3 | exact (Bessel functions), inside | 1e-6, 1e-6, 2e-6 |
+| compressible, sheared field, m = 1, -2, 1 | hybrid elements of degree 3 on 64 cells, inside | 1e-6, 1e-6, 2e-6 |
+
+A request of 1e-6 takes 0.3 s on 12 threads. Open: a free edge, m = 0, and the same construction for coupled
+harmonics, where w is a Hermitian matrix.
+
 ## Resistive modes
 
 The perturbed field is the ideal one plus the curl of a vector potential a, and
