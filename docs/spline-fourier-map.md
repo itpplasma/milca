@@ -241,6 +241,8 @@ The difference is exact because $E$ is quadratic in $B_e$.
   coils must keep the field periods and the stellarator symmetry of the state.
 - `sf_flux_pullback` (`milca_spline_fourier_flux`) gives the derivatives of a
   [growth rate or ballooning limit](stability-flux-coordinates.md#derivatives-of-the-growth-rate).
+- `sf_edge_tangent` and `sf_edge_pullback` do the same for the
+  [field on the plasma edge](#field-on-the-plasma-edge).
 - Open: errors that break the symmetry of the state.
 
 `spline_fourier_sensitivity` checks a torus with two field periods against
@@ -258,6 +260,27 @@ The second test also displaces all coil points and compares the derivatives from
 with re-solved equilibria: $4\times10^{-7}$ in the growth rate, $10^{-7}$ in the
 ballooning limit. `coil_pullback` checks (29) against (28) to $10^{-14}$ for the
 currents and $2\times10^{-10}$ for the shape.
+
+## Field on the plasma edge
+
+Outside the plasma its currents give the field of the sheet current
+
+$$\mu_0\mathbf K=\mathbf n\times\mathbf B,\qquad
+\mu_0\mathbf K\,dS=(\mathbf x_\theta\times\mathbf x_\varphi)\times\mathbf B\,d\theta\,d\varphi \tag{30}$$
+
+on the edge, up to the orientation of $\mathbf n$. The signal $s$ of a magnetic sensor is therefore a function of the position
+$\mathbf x$, its derivatives $\mathbf x_\theta,\mathbf x_\varphi$ and the field $\mathbf B$ there:
+
+- `sf_edge` (`milca_spline_fourier_edge`) returns these four vectors at given angles,
+  `sf_edge_tangent` their change with the state (25).
+- `sf_edge_pullback` takes $\partial s/\partial(\mathbf x,\mathbf x_\theta,\mathbf x_\varphi,\mathbf B)$ and returns
+  $ds/d\vartheta$ through (26).
+
+[TIAGO](../benchmarks/tiago-provider/README.md#magnetic-sensors) computes $s$ and these partial derivatives.
+
+The tests of the [data derivatives](#derivatives-in-the-data) include a weighted sum of the four vectors. It agrees
+with re-solved equilibria to $10^{-9}$, and (25) with (26) to $10^{-10}$, in fixed and free boundary, with prescribed
+$\iota$ and prescribed current, with and without stellarator symmetry, and for currents and shape of the coils.
 
 ## GVEC conventions
 

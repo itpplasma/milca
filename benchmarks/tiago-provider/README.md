@@ -1,4 +1,6 @@
-# Island reconstruction with TIAGO
+# Diagnostics of TIAGO on MILCA equilibria
+
+## Island reconstruction
 
 Reconstruction of the perturbation amplitude of a synthetic helical-coil
 annulus from point polarisation angles. MILCA supplies its fixed-wall
@@ -7,7 +9,7 @@ nonnested stationary field and implicit derivatives
 its motional Stark effect (MSE) polarisation operator and maximum a posteriori
 (MAP) optimiser. The adapter copies neither implementation.
 
-## Cases
+### Cases
 
 Geometry, coils and observations are synthetic. Sixteen channels are fitted,
 and eight at a different toroidal plane are held out. The only inferred
@@ -20,7 +22,7 @@ and parallel diffusion are fixed. The angle uncertainty is 1e-4 rad.
 | `tiago_island_pressure` | regularised finite-pressure stationary model |
 | `tiago_island_direct` (slow) | observations from the segment Biot–Savart field of the coil with all toroidal harmonics, fitted with the P3, nr = 8, three-mode provider |
 
-## Acceptance checks
+### Acceptance checks
 
 - Zero and nonzero perturbations.
 - Independently initialised finite differences of the composed field and
@@ -39,6 +41,24 @@ closure is not automatically ideal MHD or multi-region relaxed MHD. Physical
 force-balance defects and numerical refinement are separate acceptance
 conditions.
 
+## Magnetic sensors
+
+`milca_tiago_magnetics` gives the signals of flux loops, probes and Rogowski coils outside a nested equilibrium.
+MILCA supplies [field and shape of the plasma edge](../../docs/spline-fourier-map.md#field-on-the-plasma-edge), TIAGO
+the sheet current and the sensor weights. Coil contributions are TIAGO's and not included.
+
+`tiago_magnetics` uses a torus with two field periods, a central pressure of 0.04 T²/μ0 and iota from 0.54 to 0.64:
+
+- The Rogowski coil gives the plasma current of the state to 1.1e-4. The rest is current through the edge of the
+  discrete state and falls with the resolution:
+
+  | harmonics (m, n) | 3, 1 | 5, 2 | 8, 4 | 10, 6 |
+  |---|---|---|---|---|
+  | relative difference | 6.5e-4 | 1.1e-4 | 3.9e-5 | 1.4e-5 |
+
+- Derivatives in edge shape, iota, pressure and flux agree with re-solved equilibria to 5e-9, forward and reverse
+  derivatives with each other to 3e-14.
+
 ## Commands
 
 Configure with `-DMILCA_TIAGO_SOURCE_DIR=/path/to/tiago`, a TIAGO tree that
@@ -46,6 +66,6 @@ provides `cmake/TiagoInferenceCore.cmake`. The adapter links the `fortnum`
 target selected by MILCA.
 
 ```sh
-cmake --build build --target test_tiago_island
-ctest --test-dir build -R '^tiago_island_(vacuum|pressure)$' --output-on-failure
+cmake --build build --target test_tiago_island test_tiago_magnetics
+ctest --test-dir build -R '^tiago_(island_(vacuum|pressure)|magnetics)$' --output-on-failure
 ```
