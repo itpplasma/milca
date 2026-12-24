@@ -21,7 +21,7 @@ program test_ideal_families
     use netcdf, only: nf90_create, nf90_def_dim, nf90_def_var, nf90_enddef, &
         nf90_put_var, nf90_close, NF90_CLOBBER, NF90_DOUBLE, NF90_INT, NF90_NOERR
     use milca_ideal_flux, only: flux_space_t, flux_space_init, flux_point_t
-    use milca_ideal_families, only: family_count, family_harmonics, &
+    use milca_ideal_families, only: family_count, family_harmonics, family_table, &
         family_mode_t, family_lowest, family_near, family_identify
     use milca_ideal_flux_vmec, only: vmec_flux_t, vmec_flux_read
     use milca_ideal_flux_leaves, only: flux_jets_array
@@ -87,6 +87,13 @@ contains
         if (ok /= 0 .or. maxval(abs(m)) > 10) error stop 'clipping'
         call family_harmonics(10, 2, 1, -0.4_dp, 1.2_dp, 2, 10, m, n, ok)
         if (ok == 0) error stop 'transform range through zero accepted'
+        ! Table of a search: resonant and shifted windows, each harmonic once
+        call family_table(10, 2, 1, 0.4_dp, 1.2_dp, 2, 40, 2, m, n, ok)
+        if (ok /= 0) error stop 'table'
+        if (count(n == -8 .and. m >= 4 .and. m <= 22) /= 19) error stop 'resonant sideband -8'
+        if (count(n == 12 .and. m >= -32 .and. m <= -8) /= 25) error stop 'resonant sideband 12'
+        if (count(n == 12 .and. m >= -5 .and. m <= 3) /= 9) error stop 'shifted sideband 12'
+        if (any([(count(m == m(j) .and. n == n(j)) /= 1, j=1, size(m))])) error stop 'repeated harmonic'
         print '(a)', 'harmonics: windows of family 2 of nfp = 10, accepted as one family'
     end subroutine harmonics
 

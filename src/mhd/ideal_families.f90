@@ -16,7 +16,7 @@ module milca_ideal_families
     use milca_s0_spectrum, only: s0_pencil_t, s0_report_t, s0_prepare, s0_solve
     implicit none
     private
-    public :: family_count, family_harmonics, family_mode_t, family_lowest, &
+    public :: family_count, family_harmonics, family_table, family_mode_t, family_lowest, &
         family_near, family_identify
 
     !> Lowest eigenvalue of one family and its mode.
@@ -98,6 +98,26 @@ contains
             lo = max(lo, -mabs); hi = min(hi, mabs)
         end subroutine window
     end subroutine family_harmonics
+
+    subroutine family_table(nfp, n0, ksides, iota_lo, iota_hi, mpad, mabs, mstep, m, n, status)
+        ! Harmonics for a search over a whole family: every m resonant with its n, since
+        ! the fastest mode may belong to a sideband, and the shifted windows of mstep,
+        ! which a mode of the lowest n couples to without resonance.
+        integer, intent(in) :: nfp, n0, ksides, mpad, mabs, mstep
+        real(dp), intent(in) :: iota_lo, iota_hi
+        integer, allocatable, intent(out) :: m(:), n(:)
+        integer, intent(out) :: status
+        integer, allocatable :: ms(:), ns(:)
+        integer :: j
+        call family_harmonics(nfp, n0, ksides, iota_lo, iota_hi, mpad, mabs, m, n, status)
+        if (status /= 0) return
+        call family_harmonics(nfp, n0, ksides, iota_lo, iota_hi, mpad, mabs, ms, ns, status, mstep)
+        if (status /= 0) return
+        do j = 1, size(ms)
+            if (any(m == ms(j) .and. n == ns(j))) cycle
+            m = [m, ms(j)]; n = [n, ns(j)]
+        end do
+    end subroutine family_table
 
     subroutine family_lowest(space, equilibrium, gam, mu, delta, mode)
         ! Inertia of A + delta M, then the lowest eigenvalue: the shift is
