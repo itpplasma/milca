@@ -695,9 +695,7 @@ target_sources(milca_mhd PRIVATE src/generated/milca_ideal_map_leaves.f90
     src/mhd/spline_fourier_start.f90
     src/mhd/map_spectrum.f90
     src/mhd/bootstrap_current.f90
-    src/mhd/map_3d_loop.f90 src/mhd/map_3d_force.f90 src/mhd/nested_seed_input.f90
-    src/equilibrium/spline_ale.f90 src/equilibrium/label_ale.f90 src/equilibrium/label_ale_3d.f90
-    src/equilibrium/label_ale_multi.f90)
+    src/mhd/map_3d_loop.f90 src/mhd/map_3d_force.f90 src/mhd/nested_seed_input.f90)
 set_source_files_properties(src/generated/milca_ideal_map_leaves.f90
     src/generated/milca_mrx_beltrami_leaves.f90
     PROPERTIES COMPILE_OPTIONS "$<$<Fortran_COMPILER_ID:GNU>:-Wno-unused-dummy-argument>")
@@ -1181,7 +1179,8 @@ target_link_libraries(test_vacuum_torus_3d PRIVATE milca)
 add_test(NAME vacuum_torus_3d_gate_g1 COMMAND test_vacuum_torus_3d)
 add_library(milca_eulerian_test STATIC test/eulerian_solovev_fields.f90
     test/support/solovev_doublet.f90 test/support/landreman_sections.f90
-    test/support/flux_map_sections.f90 test/support/flux_map_vmec.f90)
+    test/support/spline_geometry.f90 test/support/flux_map_sections.f90
+    test/support/flux_map_vmec.f90)
 target_link_libraries(milca_eulerian_test PUBLIC milca milca_importers)
 add_executable(test_eulerian_solovev_labels test/test_eulerian_solovev_labels.f90)
 target_link_libraries(test_eulerian_solovev_labels PRIVATE milca_eulerian_test)
@@ -1225,20 +1224,8 @@ add_test(NAME flux_map_benchmark_integer_deck_field COMMAND ${CMAKE_COMMAND}
     -P ${CMAKE_SOURCE_DIR}/test/check_flux_map_integer_deck.cmake)
 set_tests_properties(flux_map_benchmark_integer_deck_field PROPERTIES TIMEOUT 60 LABELS fast
     ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
-# gate A1 (docs/equilibrium-roadmap.md at 4f81e8b3): label lane on an ALE mesh, one axis
-add_executable(test_label_ale_axisym test/test_label_ale_axisym.f90)
-target_link_libraries(test_label_ale_axisym PRIVATE milca_eulerian_test)
-add_test(NAME label_ale_axisym_gate_a1 COMMAND test_label_ale_axisym)
 add_executable(test_label_angle_forms test/test_label_angle_forms.f90)
 target_link_libraries(test_label_angle_forms PRIVATE milca_eulerian_test)
-add_executable(test_label_ale_3d test/test_label_ale_3d.f90)
-target_link_libraries(test_label_ale_3d PRIVATE milca_eulerian_test)
-add_test(NAME label_ale_3d_gate_a1 COMMAND test_label_ale_3d)
-add_executable(test_label_ale_qa test/test_label_ale_qa.f90)
-target_link_libraries(test_label_ale_qa PRIVATE milca_eulerian_test milca_importers)
-add_executable(test_label_ale_doublet test/test_label_ale_doublet.f90)
-target_link_libraries(test_label_ale_doublet PRIVATE milca_eulerian_test)
-add_test(NAME label_ale_doublet_gate_a2a COMMAND test_label_ale_doublet)
 add_executable(test_label_ale_doublet_clebsch test/test_label_ale_doublet_clebsch.f90)
 target_link_libraries(test_label_ale_doublet_clebsch PRIVATE milca_eulerian_test)
 add_test(NAME label_ale_doublet_clebsch_gate_e2 COMMAND test_label_ale_doublet_clebsch)
@@ -4521,8 +4508,7 @@ set_tests_properties(nonnested_coupled_closed_line_p3
     TIMEOUT 3600 ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
 # NN1 on a phi-dependent (mapped) domain: docs/nn1-mapped-3d.md.
 target_sources(milca_mhd PRIVATE src/mhd/nonnested_mapped.f90
-    src/mhd/nonnested_newton_mr.f90
-    src/mhd/nonnested_beltrami.f90 src/mhd/nonnested_beltrami_mr.f90
+    src/mhd/nonnested_beltrami.f90
     src/mhd/nonnested_relax.f90 src/mhd/nonnested_force.f90
     src/generated/milca_metriplectic_leaves.f90)
 set_source_files_properties(src/generated/milca_metriplectic_leaves.f90
@@ -4591,34 +4577,6 @@ foreach(k 2 3)
     endforeach()
 endforeach()
 
-# Matrix-free MINRES / Newton-MR Taylor closure (opt-in), against the
-# factored path: docs/nonnested-newton-mr.md.
-foreach(case constraints vacuum)
-    add_test(NAME nonnested_beltrami_${case}_mr
-        COMMAND test_nonnested_beltrami ${case} 2 mr)
-    set_tests_properties(nonnested_beltrami_${case}_mr PROPERTIES
-        TIMEOUT 60 PROCESSORS 4
-        ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
-endforeach()
-foreach(k 2 3)
-    foreach(case manufactured lundquist)
-        add_test(NAME nonnested_beltrami_${case}_p${k}_mr
-            COMMAND test_nonnested_beltrami ${case} ${k} mr)
-        set_tests_properties(nonnested_beltrami_${case}_p${k}_mr PROPERTIES
-            TIMEOUT 600 PROCESSORS 4
-            ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
-    endforeach()
-endforeach()
-add_executable(test_nonnested_beltrami_mr test/test_nonnested_beltrami_mr.f90)
-target_link_libraries(test_nonnested_beltrami_mr PRIVATE milca)
-add_test(NAME nonnested_beltrami_mr_agreement
-    COMMAND test_nonnested_beltrami_mr agree 2 2 2)
-add_test(NAME nonnested_beltrami_mr_block_ladder
-    COMMAND test_nonnested_beltrami_mr ladder block 2 2 4.5 0.1 0 2 4 8)
-set_tests_properties(nonnested_beltrami_mr_agreement nonnested_beltrami_mr_block_ladder
-    PROPERTIES TIMEOUT 120 PROCESSORS 4
-    ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
-
 add_executable(test_nonnested_relax test/test_nonnested_relax.f90)
 target_link_libraries(test_nonnested_relax PRIVATE milca_nn_vacuum_test)
 foreach(case taylor ideal)
@@ -4685,17 +4643,6 @@ foreach(mapped_case point_oracles cartesian_identity cartesian_quadrature cartes
         PROCESSORS 4 TIMEOUT 120
         ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
 endforeach()
-
-# Matrix-free Newton-MR for mapped NN1: docs/nonnested-newton-mr.md.
-add_executable(test_nonnested_newton_mr test/test_nonnested_newton_mr.f90)
-target_link_libraries(test_nonnested_newton_mr PRIVATE milca)
-add_test(NAME nonnested_newton_mr_agreement
-    COMMAND test_nonnested_newton_mr agree 4 4)
-add_test(NAME nonnested_newton_mr_lumped_ladder
-    COMMAND test_nonnested_newton_mr ladder lumped 4 2 4 8)
-set_tests_properties(nonnested_newton_mr_agreement nonnested_newton_mr_lumped_ladder
-    PROPERTIES TIMEOUT 900 PROCESSORS 4
-    ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
 
 # Precise-QA vacuum benchmark of mapped NN1: docs/nn1-qa-benchmark.md.
 add_executable(test_nonnested_qa test/test_nonnested_qa.f90)

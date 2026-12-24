@@ -57,11 +57,6 @@ trace derivatives and continuous error enclosures are not provided, and the
 bound status is `unavailable`. A discrete residual is not a field-error
 certificate.
 
-The matrix-free option `beltrami_prepare(..., mr=...)` solves the same saddle
-system by block-preconditioned MINRES and the helicity constraint by Newton-MR,
-without inertia diagnostics
-([nonnested-newton-mr.md](nonnested-newton-mr.md#taylorbeltrami-closure-minres-on-the-saddle-system)).
-
 ## Resonances and constraints
 
 The solve uses symmetric-indefinite LDLT, with AMD where available, after

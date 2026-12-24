@@ -30,8 +30,7 @@ Line counts are for `src/mhd`, `src/equilibrium` and `src/import`, 102 800 lines
 
 | Defect | Evidence |
 |---|---|
-| Superseded nested solvers | label solvers on a moving mesh (`label_ale`, `_multi`, `_3d`, 2100 lines), replaced by the flux map. The map on triangles with its free boundary (`ideal_map*`, `ideal_free_boundary*`, `ideal_fb_nystrom`, `map_equilibrium`, `map_spectrum`, 13 300 lines), replaced by `spline_fourier_*` once B1 passes. `nested_equilibrium` still defaults to it |
-| Unused solver variants with islands | iterative Newton and Beltrami solves `nonnested_newton_mr`, `nonnested_beltrami_mr` (1200 lines) |
+| Superseded nested solvers | the map on triangles with its free boundary (`ideal_map*`, `ideal_free_boundary*`, `ideal_fb_nystrom`, `map_equilibrium`, `map_spectrum`, 13 300 lines), replaced by `spline_fourier_*` once B1 passes. `nested_equilibrium` still defaults to it |
 | Code without a program | 60 modules, 22 600 lines, are used by no program in `app`. They are references for tests, features without an input file (`vrmhd_*`, derivatives) or superseded solvers |
 | No equilibrium type for all solvers | stability takes a native equilibrium through a VMEC file. The direct route (`import/spline_fourier_flux.f90`) is used by tests only. Island states have their own readers |
 | Oversized units | `ideal_free_boundary.f90` 7045 lines, `nested_equilibrium.f90` 3750 lines with solver logic in the program, 45 of 1399 MHD procedures above 150 lines |

@@ -33,7 +33,7 @@ program test_flux_map_axisym
     use fortfem_spline_derham, only: spline_derham_t, spline_derham_build, &
         spline_derham_boundary_dofs, spline_derham_project
     use milca_eulerian_clebsch, only: clebsch_node_gradients
-    use milca_spline_ale, only: spline_geometry_dofs
+    use spline_geometry, only: spline_geometry_dofs
     use fortfem_parameter_continuation, only: continuation_options_t, &
         continuation_report_t, continuation_run
     use milca_flux_map, only: flux_map_t, flux_map_init, flux_map_system, &

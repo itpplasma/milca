@@ -71,8 +71,8 @@ kernels), in order of expected payoff:
    stiffness. It replaces the assembled Hessian and FortSparse factorization in
    the [harness](equilibrium-harness.md) as the default path. For the
    Taylor/Beltrami closure, MINRES acts on the symmetric indefinite saddle
-   system and Newton-MR on the helicity-constrained Lagrangian
-   ([nonnested-newton-mr.md](nonnested-newton-mr.md)).
+   system and Newton-MR on the helicity-constrained Lagrangian.
+   A prototype of both without a program that used it is at 44463cbb.
 2. **Parallel-only Levenberg–Marquardt term.** Damping on the v ∥ B component
    only, the near-null mode of the second variation, instead of diagonal
    damping of all unknowns (`parallel_damping` of the [ideal map](ideal-map-3d.md)
