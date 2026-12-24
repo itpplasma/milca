@@ -16,7 +16,11 @@ contract needed to strengthen it later.
    semantics from the same mathematical definition. Nonlinear/equilibrium/
    linear/eigen solves are differentiated at equation level, not through
    incidental iterations. Nonsmooth events and unavailable derivatives are
-   explicit, never silently approximated.
+   explicit, never silently approximated. The derivatives serve three uses with
+   one set of parameters and one interface: design optimization, propagation of
+   engineering tolerances and error fields, and inversion of diagnostic data in
+   TIAGO. A solver counts as complete when its observables serve all three
+   ([requirements](docs/differentiability.md#uses-of-the-derivatives)).
 3. **Error control and certification by construction.** A numerical answer is
    incomplete without an error/status contract. The fast solver is untrusted.
    Strict residuals, independent checks and interval/ball or other rigorous

@@ -271,7 +271,7 @@ Performance:
   | 14 | bootstrap current in the free-boundary equilibrium: done with the formula for quasi-symmetry in fixed and free boundary ([results](docs/bootstrap-current.md)), open are a reference for a stellarator with coils and the drift-kinetic current in the loop | B7 | formula against the drift-kinetic current, sum of driven and bootstrap current prescribed gives the same equilibrium |
   | 15 | report for precise QA with public coils | B7 | M1 to M6, C1, C2 |
   | 16 | report for a device with public coils, wall and profiles | B7 | M1 to M6, C1, C2, then the measured limit as plausibility |
-  | 17 | sensitivity to profiles and coil errors | B7 | M10 |
+  | 17 | sensitivity to profiles, coil errors and error fields | B7, MD8 of the [derivative plan](docs/differentiability.md#plan-for-magnetohydrodynamics) | M10, spread against re-solved random errors |
   | 18 | time to a converged rate below that of TERPSICHORE at equal error | S10 | C1 |
   | | **E. Expected behaviour, never part of the verdict** | | |
   | 19 | flow, diamagnetic drift, parallel viscosity | B6 | L7, L8, M7, C2 (e), N2 |
@@ -282,7 +282,8 @@ Performance:
   | 23 | stability with islands: slab, cylinder, tokamak | S9 | L9, M9, C7, P3 |
   | 24 | island divertor | S9b | M9, linear phase of JOREK or M3D-C1 on the same state |
   | | **G. Design** | | |
-  | 25 | derivatives of growth rates | S5 | M10 |
+  | 25 | derivatives of all MHD solvers for design, engineering tolerances and diagnostic inversion | MD1 to MD9 of the [derivative plan](docs/differentiability.md#plan-for-magnetohydrodynamics), S5 | M10, gate of each step |
+  | 25a | the three uses end to end: coil design with a growth-rate constraint, random coil errors, inversion of synthetic signals in TIAGO | after 25 | examples 1 to 3 of the plan |
   | 26 | certified bounds on eigenvalues | S4 | exact spectra of rung R1 inside the bounds |
   | 27 | nonlinear outcome of an unstable mode by hand-over of the state to JOREK or M3D-C1 | new | M8, linear rate of the receiving code within the tolerance of C2 or C3 before the nonlinear run |
   | | **H. Comparison codes** | | |
