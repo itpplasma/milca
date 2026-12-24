@@ -22,7 +22,7 @@ module milca_vacuum_family
 contains
     subroutine vacuum_matrix(equilibrium, nfp, m, n, nt, np, mu, aligned, matrix, &
             asymmetry, status, wall, flux, conductance, coupling, decay, surface, kept, circuits, &
-            loop, edge_field)
+            loop, edge_field, applied, drive)
         ! matrix(h1, h2) = 2 delta W_V per field period for the edge values of
         ! D^rho, or of B^2 D^rho for the aligned unknowns, of the harmonics
         ! exp(i(m theta + n zeta)), the integral of flux_assemble. nt x np
@@ -54,6 +54,10 @@ contains
         ! coupling and decay then keep all currents.
         ! edge_field(3, nt*np, size(m)): B1 on the edge for each unknown, for a displacement
         ! without conductors that carry a resistive or a shorted current.
+        ! applied(3, nt*np*nfp): a field of external currents on the edge around the whole
+        ! torus. drive(size(m)): its force on the unknowns next to an ideal plasma at rest, so
+        ! that the energy is x^H matrix x + 2 Re x^H drive. The family has to break the
+        ! symmetry of the periods, since the field of the others can link the torus.
         class(flux_equilibrium_t), intent(in) :: equilibrium
         integer, intent(in) :: nfp, m(:), n(:), nt, np
         real(dp), intent(in) :: mu
@@ -71,6 +75,8 @@ contains
         type(coil_circuits_t), intent(in), optional :: circuits
         type(feedback_loop_t), intent(out), optional :: loop
         complex(dp), allocatable, intent(out), optional :: edge_field(:, :, :)
+        real(dp), intent(in), optional :: applied(:, :)
+        complex(dp), allocatable, intent(out), optional :: drive(:)
         real(dp), parameter :: twopi = 2*acos(-1.0_dp)
         type(toroidal_nystrom_t) :: op, op_wall
         type(flux_point_t) :: e
@@ -108,6 +114,10 @@ contains
             if (.not. allocated(circuits%sensors)) return
         end if
         if (present(edge_field) .and. (resistive .or. open .or. columns > size(m))) return
+        if (present(applied)) then
+            if (.not. present(drive) .or. linked .or. resistive .or. open) return
+            if (columns > size(m) .or. any(shape(applied) /= [3, nt*np*nfp])) return
+        end if
         fields = columns
         if (resistive) then
             if (.not. (present(coupling) .and. present(decay))) return
@@ -200,11 +210,42 @@ contains
             asymmetry = max(asymmetry, skew)
         end if
         if (present(edge_field)) call vacuum_field()
+        if (present(applied)) call external_drive()
         ! The added terms are Hermitian up to rounding only, which the sparse
         ! factorization rejects.
         matrix = (matrix + conjg(transpose(matrix)))/2
         status = 0
     contains
+        subroutine external_drive()
+            ! Field b of the family and the field grad Phi_b that cancels its normal
+            ! component press on the displaced edge. The second part follows from the
+            ! potentials of the unknowns, because the vacuum operator is Hermitian.
+            complex(dp) :: b(3), moved(nt*np, size(m)), pressure(nt*np, 1), normal(nt*np, 1)
+            real(dp) :: angle
+            integer :: p
+            do j = 1, np
+                do i = 1, nt
+                    k = i + (j - 1)*nt
+                    b = 0
+                    do p = 0, nfp - 1
+                        angle = twopi*p/nfp
+                        associate (at => applied(:, k + p*nt*np))
+                            b = b + exp(cmplx(0, -n(1)*angle, dp))/nfp*[ &
+                                cos(angle)*at(1) + sin(angle)*at(2), &
+                                cos(angle)*at(2) - sin(angle)*at(1), at(3)]
+                        end associate
+                    end do
+                    pressure(k, 1) = orient*(bt(i, j)*sum(op%xt(:, k)*b) &
+                        + bz(i, j)*sum(op%xz(:, k)*b))
+                    normal(k, 1) = op%jac(k)*sum(op%normal(:, k)*b)
+                    moved(k, :) = w(i, j)*exp(cmplx(0, twopi*(m*(i - 1)/real(nt, dp) &
+                        + n*(j - 1)/real(nfp*np, dp)), dp))
+                end do
+            end do
+            drive = op%ht*op%hz/mu*reshape(overlap(moved, pressure) &
+                + overlap(phi, normal), [size(m)])
+        end subroutine external_drive
+
         subroutine vacuum_field()
             ! grad Phi from its normal and tangential derivatives, and the linking fields
             ! with the amplitudes G^-1 c. Phi is periodic up to the phase of the family.
