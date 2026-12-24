@@ -357,6 +357,33 @@ with code 2. Concurrent
 calls from several threads are safe: the BEM cache, option reading and timers
 are guarded, and each call owns its mesh, system and factor.
 
+`milca_nested_fixed` (src/mhd/nested_operation.f90) is the fixed-boundary
+nested equilibrium on the [spline-Fourier map](spline-fourier-map.md) in SI
+units, from the boundary harmonics \(b\), the power series of \(\iota\) (or of
+the enclosed toroidal current, `ncurr = 1`) and of \(p\) in the normalised
+toroidal flux \(s\), and the edge flux to the harmonics of \(R\), \(Z\),
+\(\lambda\) and \(\iota\) on `ns` surfaces in the layout and conventions of a
+VMEC `wout` file. The state \(y\) minimises the energy \(W\). With
+\(\vartheta\) the inputs and \(x=Ey\) the outputs,
+
+\[
+W_{yy}\,\delta y=-W_{y\vartheta}\,\delta\vartheta,\quad \delta x=E\,\delta y,
+\qquad
+W_{yy}\,\mu=E^T\bar x,\quad \bar\vartheta=-W_{y\vartheta}^T\mu,
+\]
+
+with the exact Hessian of the returned state
+([derivation](spline-fourier-map.md#derivatives-in-the-data)). The harmonic
+\(\lambda\) fixes the poloidal angle, so \(W_{yy}\) is regular at a minimum. All
+inputs are differentiable. A state without convergence gives code 2, a singular
+Hessian code 3. For a torus with two field periods and
+\(\beta\approx1\,\%\), the tangent agrees with differences of fourth order
+of re-solved equilibria to \(10^{-8}\) and the adjoint with the tangent to
+\(3\times10^{-12}\), for both `ncurr` (`nested_operation_iota`,
+`nested_operation_current`). On a similar torus, \(|B|_{mn}\) in Boozer
+coordinates differs from VMEC++ by \(6\times10^{-5}B_{00}\) at 101 and
+\(2\times10^{-5}B_{00}\) at 201 surfaces of VMEC++.
+
 ## Linear solves, roots and eigenproblems
 
 Do not differentiate through iterative solvers when the exact implicit rule is

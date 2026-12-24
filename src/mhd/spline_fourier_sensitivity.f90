@@ -154,6 +154,8 @@ contains
             allocate (lambda, mold=map%y)
             iota = 0
             if (allocated(map%current_target)) call iota_transpose(map, gradient%iota, iota)
+            ! solve sets chip only where a prescribed current makes it an unknown.
+            chip = 0
             call solve(self, y, iota/map%phip, lambda, chip, status)
             if (status /= SF_OK) return
             flux = 0; flux(2, :) = chip

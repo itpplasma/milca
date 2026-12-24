@@ -37,11 +37,21 @@ foreach(group derivatives events references convergence)
     milca_test_labels(equilibrium_gs_free_operation_${group} slow CLASSES equilibrium
         TARGETS test_gs_free_operation)
 endforeach()
+add_executable(test_nested_operation test/test_nested_operation.f90)
+target_link_libraries(test_nested_operation PRIVATE milca)
+foreach(drive iota current)
+    add_test(NAME nested_operation_${drive} COMMAND test_nested_operation ${drive})
+    set_tests_properties(nested_operation_${drive} PROPERTIES TIMEOUT 300
+        ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
+    milca_test_labels(nested_operation_${drive} fast CLASSES mhd
+        TARGETS test_nested_operation)
+endforeach()
 
 if(MILCA_OPERATIONS_TREE)
-    # All equilibrium objects, so that every entry point is exported.
-    add_library(milca_operations SHARED $<TARGET_OBJECTS:milca_equilibrium>)
-    target_link_libraries(milca_operations PRIVATE milca_equilibrium)
+    # All objects of the layers with operations, so that every entry point is exported.
+    add_library(milca_operations SHARED $<TARGET_OBJECTS:milca_equilibrium>
+        $<TARGET_OBJECTS:milca_mhd>)
+    target_link_libraries(milca_operations PRIVATE milca_mhd milca_equilibrium)
     # Export the operation entry points only.
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         target_link_options(milca_operations PRIVATE
@@ -103,6 +113,15 @@ elseif(MILCA_BUILD_OPERATIONS)
             ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
         milca_test_labels(equilibrium_gs_solovev_operation_python fast
             CLASSES equilibrium TARGETS milca_operations)
+        add_test(NAME nested_operation_python
+            COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_SOURCE_DIR}/test/check_nested_operation.py
+                ${MILCA_OPERATIONS_LIBRARY})
+        set_tests_properties(nested_operation_python PROPERTIES
+            TIMEOUT 120 SKIP_RETURN_CODE 77
+            ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
+        milca_test_labels(nested_operation_python fast
+            CLASSES mhd TARGETS milca_operations)
         add_test(NAME equilibrium_gs_free_operation_python
             COMMAND ${Python3_EXECUTABLE}
                 ${CMAKE_SOURCE_DIR}/test/check_gs_free_operation.py
