@@ -7,7 +7,8 @@
 # With VACUA (for example "bem;shell") the solves run at the first margin
 # with each vacuum instead, and must give the same equilibrium. SETTINGS
 # (namelist settings separated by ";") runs one solve per entry instead, for
-# example two discretisations of the same deck. The first
+# example two discretisations of the same deck. TRIANGLE solves on the
+# triangle-Fourier map, which Gamma_c and vacuum belong to. The first
 # solve exports its surfaces (MILCA_NESTED_EXPORT), and the exported s = 1
 # surface must enclose the solved volume.
 file(MAKE_DIRECTORY "${WORK}")
@@ -37,6 +38,9 @@ foreach(case ${cases})
     else()
         set(margin ${case})
         set(setting "coupling_margin = ${case}")
+    endif()
+    if(TRIANGLE)
+        string(APPEND setting ", discretisation = 'triangle', boundary_nodes = 24, iota_nodes = 6")
     endif()
     file(MAKE_DIRECTORY "${WORK}/margin-${margin}/output")
     string(REPLACE "extcur(1)" "${setting}, extcur(1)" text "${deck}")

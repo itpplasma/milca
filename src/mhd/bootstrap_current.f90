@@ -66,13 +66,15 @@ contains
         type(bootstrap_surface_t), allocatable, intent(out) :: surfaces(:)
         integer, intent(out) :: status
         integer, parameter :: nx = 48
-        real(dp) :: a(map%nmode, 0:1, 3), v(map%ntheta, map%nphi, 10), x(nx), w(nx)
-        real(dp), dimension(map%ntheta, map%nphi) :: b, jac
+        ! On the heap: the stack of an OpenMP thread, 512 kB on macOS, is too small.
+        real(dp), allocatable :: a(:, :, :), v(:, :, :), b(:, :), jac(:, :)
+        real(dp) :: x(nx), w(nx)
         real(dp) :: f(3), top, bottom, volume, total, lambda
         integer :: r, i, j, q
         call gauss_legendre(nx, x, w)
         x = (1 + x)/2; w = w/2
-        allocate (surfaces(map%nrad))
+        allocate (surfaces(map%nrad), a(map%nmode, 0:1, 3), v(map%ntheta, map%nphi, 10), &
+            b(map%ntheta, map%nphi), jac(map%ntheta, map%nphi))
         !$omp parallel do default(shared) private(a, v, b, jac, f, top, bottom, volume, &
         !$omp total, lambda, i, j, q)
         do r = 1, map%nrad

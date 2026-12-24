@@ -5,5 +5,5 @@
   profile_knots = 0.0, 0.4, 1.0,
   iota_values = 0.4, 0.48, 0.6, iota_slopes = 0.2, 0.2, 0.2,
   pressure_values = 0.0, 0.0, 0.0, pressure_slopes = 0.0, 0.0, 0.0,
-  boundary_nodes = 16, degree = 3, angle_mpol = 2, tolerance = 1e-8
+  degree = 3, tolerance = 1e-8
 /
