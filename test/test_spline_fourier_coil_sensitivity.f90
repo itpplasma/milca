@@ -37,7 +37,7 @@ program test_spline_fourier_coil_sensitivity
         sf_map_set_boundary, sf_map_centroid_axis, sf_map_initial, SF_OK
     use milca_spline_fourier_trust, only: sf_trust_solve
     use milca_spline_fourier_free_boundary, only: sf_vacuum_init, sf_direct_field_t, &
-        sf_external_load
+        sf_external_load, sf_external_pullback
     use frozen_vacuum, only: frozen_vacuum_t
     use milca_spline_fourier_sensitivity, only: sf_data_t, sf_linear_t
     use milca_spline_fourier_flux, only: sf_flux, sf_flux_pullback
@@ -48,16 +48,17 @@ program test_spline_fourier_coil_sensitivity
     use milca_ideal_flux_gradient, only: flux_gradient_t, flux_eigenvalue_gradient, &
         flux_eigenvalue_jvp
     use milca_local_ballooning, only: ballooning_t, local_ballooning, ballooning_gradient
-    use milca_coils_3d, only: coil_set_from_polylines
+    use milca_coils_3d, only: coil_set_from_polylines, coil_set_b_pullback
     use fortopt_trust_region, only: trust_region_options_t, trust_region_result_t
     implicit none
-    character(8), parameter :: groups(5) = [character(8) :: 'edge', 'current', 'pressure', &
-        'flux', 'all']
+    character(8), parameter :: groups(6) = [character(8) :: 'edge', 'current', 'pressure', &
+        'flux', 'all', 'shape']
     ! The re-solved states stall at a gradient near 2e-12, so their fourth-order
     ! differences over 1e-3 carry about 1e-9 of the state and 1e-7 of the slopes.
     real(dp), parameter :: state_tol = 1e-8_dp, slope_tol = 1e-6_dp, transpose_tol = 1e-9_dp
     integer, parameter :: ns = 41, m(6) = [1, 0, 2, 1, 2, 3], n(6) = [-1, -1, -1, 1, 1, 1], &
         nloop = 24
+    real(dp) :: circulation_slope(2)
     real(dp), parameter :: pi = acos(-1.0_dp), mu0 = 4e-7_dp*pi, gam = 5.0_dp/3, half = 12
     ! Currents: vertical-field loops (two), window coils (two), and their change.
     real(dp), parameter :: amps(4) = [7.0e5_dp, 7.0e5_dp, 2.0e5_dp, 2.0e5_dp], &
@@ -72,13 +73,16 @@ program test_spline_fourier_coil_sensitivity
     type(ballooning_t) :: line
     type(flux_gradient_t) :: points(2)
     real(dp), allocatable :: exact(:, :, :)
-    real(dp) :: along, product, fine, error, h, coil
+    real(dp), allocatable :: x(:, :), weight(:, :), gradient_weight(:, :, :)
+    type(sf_direct_field_t) :: field
+    real(dp) :: along, product, fine, error, h, coil, shift, &
+        coil_slope(4, 2), shape_slope(3, 2*nloop + 8, 2)
     integer :: k, j, ok
     logical :: free
     character(8) :: arg
     call get_command_argument(1, arg)
     free = arg == 'free'
-    h = 1e-3_dp; coil = 0
+    h = 1e-3_dp; coil = 0; shift = 0
     call solve(base, vac, 0.0_dp)
     if (free) then
         vac%hold = .true.
@@ -105,11 +109,19 @@ program test_spline_fourier_coil_sensitivity
     do j = 1, 2
         call sf_flux_pullback(linear, ns, 1.0_dp, points(j), slope(j), ok)
         if (ok /= 0) error stop 'pullback'
+        if (.not. free) cycle
+        call sf_external_pullback(vac%sf_vacuum_t, base, slope(j)%edge, x, weight, &
+            gradient_weight, circulation_slope(j), ok)
+        if (ok /= 0) error stop 'pullback to the exterior field'
+        field = coils(amps, 0.0_dp)
+        call coil_set_b_pullback(field%coils, amps, x, weight, gradient_weight, &
+            coil_slope(:, j), shape_slope(:, :, j))
     end do
     print '(a,2es20.12)', 'eigenvalue, ballooning gamma^2', mode%lambda, line%gamma2
     do k = 1, size(groups)
-        ! The free boundary takes one mixed direction besides the coil currents.
-        if (free .and. k > 1 .and. k < size(groups)) cycle
+        ! The free boundary takes the coil currents, one mixed direction and the coil shape.
+        if (free .and. k > 1 .and. k < 5) cycle
+        if (.not. free .and. k == 6) cycle
         call direction(k)
         call linear%tangent(change, tangent, ok)
         if (ok /= 0) error stop 'tangent'
@@ -126,6 +138,13 @@ program test_spline_fourier_coil_sensitivity
             product = sum(slope(j)%edge*change%edge) &
                 + dot_product(slope(j)%current, change%current) &
                 + dot_product(slope(j)%pressure, change%pressure) + slope(j)%phiedge*change%phiedge
+            if (free) then
+                ! The same product from the derivatives in the currents and points of the coils
+                product = product - sum(slope(j)%edge*change%edge) &
+                    + coil*dot_product(coil_slope(:, j), damps) &
+                    + shift*sum(shape_slope(:, :, j)*motion())
+                if (k == 5) product = product + circulation_slope(j)*mu0*2e5_dp
+            end if
             fine = (8*(value(up, j) - value(down, j)) - (value(up2, j) - value(down2, j)))/(12*h)
             print '(a,3es20.12)', groups(k), product, along, fine
             if (.not. abs(product - along) < transpose_tol*abs(along)) error stop 'transpose'
@@ -141,22 +160,32 @@ contains
 
     subroutine direction(group)
         integer, intent(in) :: group
-        type(sf_direct_field_t) :: field
+        type(sf_direct_field_t) :: field, back
         integer :: i
         change = sf_data_t()
         allocate (change%edge(base%nmode, 2), change%pressure(3), change%current(base%nrad), &
             source=0.0_dp)
-        coil = 0
+        coil = 0; shift = 0
         if (any(group == [2, 5])) change%current = 2e5_dp*base%rho**2
         if (any(group == [3, 5])) change%pressure = [0.01_dp, 0.02_dp, -0.03_dp]
         if (any(group == [4, 5])) change%phiedge = 0.5_dp
         if (free) then
-            field = coils(damps)
+            field = coils(damps, 0.0_dp)
             if (any(group == [1, 5])) coil = 1
             field%weight = coil*damps
             call sf_external_load(vac%sf_vacuum_t, base, field, &
                 merge(mu0*2e5_dp, 0.0_dp, any(group == [2, 5])), change%edge, ok)
             if (ok /= 0) error stop 'load'
+            if (group == 6) then
+                ! The load is linear in the field, so the loads of moved coils are subtracted.
+                shift = 1
+                change%edge = 0
+                do i = 1, 2
+                    field = coils(amps, 5*i*h); back = coils(amps, -5*i*h)
+                    change%edge = change%edge &
+                        + merge(8, -1, i == 1)*(load(field) - load(back))/(60*h)
+                end do
+            end if
         else if (any(group == [1, 5])) then
             do i = 1, base%nmode
                 if (base%m(i) > 2) cycle
@@ -166,8 +195,45 @@ contains
         end if
     end subroutine direction
 
-    function coils(currents) result(field)
-        real(dp), intent(in) :: currents(4)
+    function load(field) result(edge)
+        type(sf_direct_field_t), intent(in) :: field
+        real(dp) :: edge(base%nmode, 2)
+        integer :: status
+        call sf_external_load(vac%sf_vacuum_t, base, field, 0.0_dp, edge, status)
+        if (status /= 0) error stop 'load of moved coils'
+    end function load
+
+    function motion() result(dx)
+        ! Loops warped and window coils displaced with the two field periods
+        real(dp) :: dx(3, 2*nloop + 8)
+        integer :: i, half
+        half = nloop/2
+        do i = 1, half
+            dx(:, i) = warp(i); dx(:, half + i) = turned(warp(i))
+            dx(:, nloop + i) = warp(half + i); dx(:, nloop + half + i) = turned(warp(half + i))
+        end do
+        do i = 1, 4
+            dx(:, 2*nloop + i) = warp(nloop + i); dx(:, 2*nloop + 4 + i) = turned(warp(nloop + i))
+        end do
+    end function motion
+
+    pure function warp(i) result(d)
+        integer, intent(in) :: i
+        real(dp) :: d(3)
+        ! 0.04 mm at the step 1e-3. The differences of the state are off by 4e-4 at 1 mm
+        ! and by the fourth power of the step below, the growth rate by 5e-6.
+        d = 0.04_dp*[sin(1.0_dp*i), cos(2.0_dp*i), sin(3.0_dp*i)]
+    end function warp
+
+    pure function turned(d) result(t)
+        ! Half a turn about the z axis
+        real(dp), intent(in) :: d(3)
+        real(dp) :: t(3)
+        t = [-d(1), -d(2), d(3)]
+    end function turned
+
+    function coils(currents, step) result(field)
+        real(dp), intent(in) :: currents(4), step
         type(sf_direct_field_t) :: field
         real(dp) :: x(3, 2*nloop + 8), a
         integer :: i, status
@@ -180,6 +246,7 @@ contains
             0.0_dp, 6.5_dp, 1.0_dp, 0.0_dp, 4.5_dp, 1.0_dp, 0.0_dp], [3, 4])
         x(:, 2*nloop + 5:) = x(:, 2*nloop + 1:2*nloop + 4)
         x(1:2, 2*nloop + 5:) = -x(1:2, 2*nloop + 5:)
+        if (abs(step) > 0) x = x + step*motion()
         call coil_set_from_polylines(field%coils, [nloop, nloop, 4, 4], x, status=status)
         if (status /= 0) error stop 'coils'
         field%weight = currents
@@ -229,7 +296,7 @@ contains
         if (free) then
             map%fixed(map%nbasis, :, 1:2) = .false.
             map%fixed(map%nbasis, 1, 2) = .true.
-            field = coils(amps + step*coil*damps)
+            field = coils(amps + step*coil*damps, step*shift)
             field%wire = 3
             if (vac%hold) then
                 vacuum = vac

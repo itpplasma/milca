@@ -60,6 +60,8 @@ program gen_islands
         'bp_rr'], out1)
     call emit_field_hessian('segment_field_hessian', .false.)
     call emit_field_hessian('segment_field_hessian_outer', .true.)
+    call emit_segment_pullback('segment_pullback', .false.)
+    call emit_segment_pullback('segment_pullback_outer', .true.)
     call emit_potential_hessian()
     call emit_cylindrical_to_cartesian()
     ! Integral of 1/distance along a finite straight segment; coefficient
@@ -271,6 +273,32 @@ contains
             end do
         end do
         call w%emit(name, ['x ', 'y ', 'z ', 'lx', 'ly', 'lz'], names, out)
+    end subroutine
+
+    subroutine emit_segment_pullback(name, outer)
+        ! Derivatives of a.b + sum m_ci db_c/dx_i in the point (x, y, z) and the
+        ! segment vector (lx, ly, lz) at fixed weights a and m, for b in the form
+        ! of segment_b_expr.
+        character(*), intent(in) :: name
+        logical, intent(in) :: outer
+        character(len=1), parameter :: comp(3) = ['x', 'y', 'z']
+        type(expr_t) :: p(3), l(3), val(3), total
+        character(len=3) :: args(18)
+        integer :: c, i
+        p = [x, y, z]; l = [lx, ly, lz]
+        val = segment_b_expr(p, outer)
+        args(:6) = [character(len=3) :: 'x', 'y', 'z', 'lx', 'ly', 'lz']
+        do c = 1, 3
+            args(6 + c) = 'a'//comp(c)
+            if (c == 1) total = sym(trim(args(7)))*val(1)
+            if (c > 1) total = total + sym(trim(args(6 + c)))*val(c)
+            do i = 1, 3
+                args(9 + 3*(c - 1) + i) = 'm'//comp(c)//comp(i)
+                total = total + sym(args(9 + 3*(c - 1) + i))*diff(val(c), p(i))
+            end do
+        end do
+        call w%emit(name, args, [character(len=4) :: 'g_x', 'g_y', 'g_z', 'g_lx', 'g_ly', &
+            'g_lz'], [(diff(total, p(i)), i=1, 3), (diff(total, l(i)), i=1, 3)])
     end subroutine
 
     subroutine emit_potential_hessian()
