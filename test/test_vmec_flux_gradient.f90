@@ -6,12 +6,15 @@ program test_vmec_flux_gradient
     ! and for each group of data alone. The ballooning limit on one field line
     ! passes the same checks. The origins of both angles are moved off the symmetry
     ! planes, so that all modes of a state without stellarator symmetry take part. This
-    ! leaves the eigenvalue unchanged.
+    ! leaves the eigenvalue unchanged. With a free edge the vacuum outside adds its energy,
+    ! in the family n = 1 and in n = 0, whose field links the torus, without a wall and with
+    ! an ideal one at rest.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_ideal_flux, only: flux_space_t, flux_space_init
     use milca_ideal_families, only: family_mode_t, family_lowest
     use milca_ideal_flux_gradient, only: flux_gradient_t, flux_eigenvalue_gradient, &
         flux_eigenvalue_jvp
+    use milca_vacuum_family, only: vacuum_matrix
     use milca_local_ballooning, only: ballooning_t, local_ballooning, ballooning_gradient
     use milca_ideal_flux_vmec, only: vmec_flux_t, vmec_flux_set
     use milca_vmec_flux_gradient, only: vmec_gradient_t, vmec_flux_pullback
@@ -33,7 +36,11 @@ program test_vmec_flux_gradient
     type(flux_gradient_t) :: points
     type(vmec_gradient_t) :: slope
     type(ballooning_t) :: line
-    logical :: local = .false.
+    logical :: local = .false., free = .false.
+    integer, parameter :: grid(2) = [28, 20]
+    integer, allocatable :: ms(:), ns_f(:)
+    real(dp), allocatable :: surface(:, :)
+    integer :: case
     real(dp) :: along, product, fine, coarse, s
     integer :: j, ok
     do j = 1, ns
@@ -61,6 +68,29 @@ program test_vmec_flux_gradient
     if (ok /= 0) error stop 'gradient'
     print '(a,es20.12)', 'eigenvalue', mode%lambda
     call compare()
+    free = .true.
+    do case = 1, 4
+        ! (0, 0) has no displacement of the edge that a constant can represent
+        ms = merge(m, [1, 0, 2, 1, 2, 3], case < 3)
+        ns_f = merge(n, [0, 2, 0, 2, 2, 2], case < 3)
+        if (mod(case, 2) == 0) then
+            surface = around(1.6_dp)
+        else if (allocated(surface)) then
+            deallocate (surface)
+        end if
+        call free_space(state(base, .false.))
+        call family_lowest(space, state(base, .false.), gam, 1.0_dp, 1e-6_dp, mode)
+        if (mode%status /= 0) error stop 'free mode'
+        call flux_eigenvalue_gradient(space, state(base, .false.), gam, 1.0_dp, mode%lambda, &
+            mode%x, points, ok, vacuum_grid=grid, surface=surface)
+        if (ok /= 0) error stop 'free gradient'
+        print '(a,i0,a,l1,a,es20.12,es10.2)', 'free edge, family ', modulo(ns_f(1), 2), &
+            ', wall ', allocated(surface), ', eigenvalue, defect ', mode%lambda, points%defect
+        if (abs(points%defect) > 1e-8_dp*abs(mode%lambda)) error stop 'energy of the vacuum'
+        call compare()
+        call vacuum_energy()
+    end do
+    free = .false.
     local = .true.
     call local_ballooning(state(base, .false.), 0.6_dp, 0.7_dp, 0.4_dp, 12.0_dp, 120, 1.0_dp, &
         line, ok)
@@ -84,6 +114,65 @@ contains
         end do
     end subroutine move
 
+    subroutine free_space(eq)
+        type(vmec_flux_t), intent(in) :: eq
+        complex(dp), allocatable :: vacuum(:, :)
+        real(dp) :: skew
+        call vacuum_matrix(eq, 2, ms, ns_f, grid(1), grid(2), 1.0_dp, .false., vacuum, skew, ok, &
+            surface=surface)
+        if (ok /= 0) error stop 'vacuum'
+        call flux_space_init(space, [(j/8.0_dp, j=0, 8)], 3, ms, ns_f, 2, 20, 12, ok, vacuum=vacuum)
+        if (ok /= 0) error stop 'free space'
+    end subroutine free_space
+
+    subroutine vacuum_energy()
+        ! Its derivative at one displacement of the edge, whose share in an eigenvalue of
+        ! the family n = 0 is small
+        type(flux_gradient_t) :: part
+        complex(dp) :: x(space%ndof), edge(size(ms))
+        integer :: i, k
+        edge = [(cmplx(1 + 0.2_dp*i, 0.5_dp - 0.3_dp*i, dp), i=1, size(ms))]
+        x = 0; x(space%radial_dof(space%nr, :)) = edge
+        call flux_eigenvalue_gradient(space, state(base, .false.), gam, 1.0_dp, 0.0_dp, x, part, &
+            ok, vacuum_grid=grid, surface=surface)
+        if (ok /= 0) error stop 'vacuum gradient'
+        points%at = part%at(:, size(part%point) - grid(1)*grid(2) + 1:)
+        points%point = part%point(size(part%point) - grid(1)*grid(2) + 1:)
+        do k = 1, 2
+            change = direction(k)
+            along = flux_eigenvalue_jvp(points, state(change, .true.))
+            fine = (8*(energy(h, edge) - energy(-h, edge)) - energy(2*h, edge) &
+                + energy(-2*h, edge))/(12*h)
+            print '(2a,2es20.12)', groups(k), ' vacuum energy', along, fine
+            if (abs(along - fine) > 5e-5_dp*abs(fine)) error stop 'vacuum energy'
+        end do
+    end subroutine vacuum_energy
+
+    real(dp) function energy(step, edge)
+        real(dp), intent(in) :: step
+        complex(dp), intent(in) :: edge(:)
+        complex(dp), allocatable :: vacuum(:, :)
+        real(dp) :: skew
+        call vacuum_matrix(state(shifted(step), .false.), 2, ms, ns_f, grid(1), grid(2), 1.0_dp, &
+            .false., vacuum, skew, ok, surface=surface)
+        if (ok /= 0) error stop 'moved vacuum'
+        energy = real(dot_product(edge, matmul(vacuum, edge)), dp)
+    end function energy
+
+    function around(radius) result(x)
+        ! Torus around the plasma, points of one period
+        real(dp), intent(in) :: radius
+        real(dp) :: x(3, grid(1)*grid(2)), a, b
+        integer :: i, k
+        do k = 1, grid(2)
+            do i = 1, grid(1)
+                a = 2*acos(-1.0_dp)*(i - 1)/grid(1); b = acos(-1.0_dp)*(k - 1)/grid(2)
+                x(:, i + grid(1)*(k - 1)) = [(3 + radius*cos(a))*cos(b), &
+                    (3 + radius*cos(a))*sin(b), radius*sin(a)]
+            end do
+        end do
+    end function around
+
     subroutine compare()
         integer :: k
         call vmec_flux_pullback(state(base, .false.), points, slope, ok)
@@ -99,7 +188,10 @@ contains
             fine = fine + (fine - coarse)/3
             print '(a,3es20.12)', groups(k), product, along, fine
             if (abs(product - along) > 1e-11_dp*abs(along)) error stop 'transpose'
-            if (abs(product - fine) > 1e-7_dp*abs(fine)) error stop 'difference'
+            ! The vacuum term is the derivative before discretisation: its error is 1e-5 on
+            ! this grid and 1e-6 on 40 x 28 points.
+            if (abs(product - fine) > merge(5e-5_dp, 1e-7_dp, free)*abs(fine)) &
+                error stop 'difference'
         end do
     end subroutine compare
 
@@ -136,14 +228,20 @@ contains
         if (any(group == [5, 6])) d%flux = -0.2_dp
     end function direction
 
+    function shifted(step) result(d)
+        real(dp), intent(in) :: step
+        type(data_t) :: d
+        d%r = base%r + step*change%r; d%z = base%z + step*change%z
+        d%l = base%l + step*change%l; d%iota = base%iota + step*change%iota
+        d%p = base%p + step*change%p; d%flux = base%flux + step*change%flux
+    end function shifted
+
     real(dp) function resolved(step)
         real(dp), intent(in) :: step
         type(family_mode_t) :: moved
         type(ballooning_t) :: bent
         type(data_t) :: d
-        d%r = base%r + step*change%r; d%z = base%z + step*change%z
-        d%l = base%l + step*change%l; d%iota = base%iota + step*change%iota
-        d%p = base%p + step*change%p; d%flux = base%flux + step*change%flux
+        d = shifted(step)
         if (local) then
             call local_ballooning(state(d, .false.), 0.6_dp, 0.7_dp, 0.4_dp, 12.0_dp, 120, &
                 1.0_dp, bent, ok)
@@ -151,6 +249,7 @@ contains
             resolved = bent%gamma2
             return
         end if
+        if (free) call free_space(state(d, .false.))
         call family_lowest(space, state(d, .false.), gam, 1.0_dp, 1e-6_dp, moved)
         if (moved%status /= 0) error stop 're-solved mode'
         resolved = moved%lambda
