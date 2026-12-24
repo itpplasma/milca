@@ -136,6 +136,13 @@ endforeach()
 # Shear-Alfven eigenmodes of the full ideal-MHD operator (docs/alfven.md).
 add_executable(mhd_stability app/mhd_stability.f90)
 target_link_libraries(mhd_stability PRIVATE milca_ideal_vmec)
+add_test(NAME stability_equilibrium_band COMMAND ${CMAKE_COMMAND}
+    -DEQUILIBRIUM=$<TARGET_FILE:nested_equilibrium> -DSTABILITY=$<TARGET_FILE:mhd_stability>
+    -DDECK=${CMAKE_SOURCE_DIR}/examples/stability/precise_qa.nml
+    -DWORK=${CMAKE_BINARY_DIR}/stability-equilibrium-band
+    -P ${CMAKE_SOURCE_DIR}/test/check_stability_equilibrium_band.cmake)
+set_tests_properties(stability_equilibrium_band PROPERTIES TIMEOUT 300 PROCESSORS 4
+    ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
 # Second route to the ideal spectrum from the map energy (docs/stability.md, M5).
 add_executable(test_map_spectrum test/test_map_spectrum.f90)
 target_link_libraries(test_map_spectrum PRIVATE milca_io milca_ideal_vmec)

@@ -107,6 +107,9 @@ module milca_stability_driver
     ! Input of the programs in SI units: VMEC wout file, GVEC state or TERPSICHORE
     ! equilibrium, mass density on the axis [kg/m^3], resistivity [Ohm m].
     character(1024) :: equilibrium_file = ''
+    ! The same equilibrium with a finer resolution: its change of the growth rate adds to
+    ! the uncertainty.
+    character(1024) :: equilibrium_fine = ''
     character(16) :: problem = 'ideal'
     real(dp) :: mass_density = 0, resistivity = 0
     ! Error of the force balance above which mhd_stability warns.
@@ -633,7 +636,7 @@ contains
             parallel_viscosity, rotation, frequency, ion_pressure, ion_mass, &
             wall_file, wall_conductance, wall_openings, coil_file, coil_radius, &
             coil_resistance, nvt, nvz, surfaces, nalpha, nzeta0, &
-            points, turns, wells, ntor, accuracy
+            points, turns, wells, ntor, accuracy, equilibrium_fine
         call program_defaults()
         equilibrium = ''
         open(newunit=unit, file=path, status='old', action='read', iostat=ios)

@@ -1,7 +1,8 @@
 module milca_stability_convergence
     ! Growth rate of one mode family with a numerical uncertainty. The groups of settings
     ! are refined one after the other, and a refinement that changes the rate noticeably is
-    ! kept. This is repeated until the changes of one pass sum up to the tolerance.
+    ! kept. This is repeated until the changes of one pass sum up to the tolerance. The change
+    ! with a better resolved equilibrium adds to the uncertainty.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_stability_driver
     use milca_ideal_flux, only: flux_point_t
@@ -34,14 +35,16 @@ contains
         first = n0; last = n0
         if (n0 == -1) then
             if (any(rows /= 0)) call fail('n0 = -1 (all families) needs a run without rows')
-            ! A single run can miss the unstable mode, so the harmonics are always refined.
-            if (.not. accuracy > 0) accuracy = 0.05_dp
             first = 0; last = eq%state%nfp/2
             if (free) then
                 first = 1; last = (eq%state%nfp - 1)/2
                 print '(a)', 'families n = 0 and nfp/2 are left out with a free edge'
             end if
         end if
+        ! A single run can miss the unstable mode of a family, and the change with a finer
+        ! equilibrium means nothing next to unknown errors of the settings.
+        if ((n0 == -1 .or. len_trim(equilibrium_fine) > 0) .and. .not. accuracy > 0) &
+            accuracy = 0.01_dp
         call settings_get(start)
         guess = growth
         do member = first, last
@@ -49,6 +52,8 @@ contains
             uncertainty = 0; status = 0
             if (accuracy > 0) then
                 call converged_growth(path, accuracy, rate, uncertainty, status)
+                if (len_trim(equilibrium_fine) > 0 .and. .not. too_large) &
+                    call add_equilibrium_error(eq%b0, rate, uncertainty, status)
                 call settings_put(start)
             else
                 call family_study(path)
@@ -115,6 +120,23 @@ contains
             end if
         end do
     end subroutine converged_growth
+
+    subroutine add_equilibrium_error(b0, rate, uncertainty, status)
+        ! The finer equilibrium gives the rate, and its change adds to the uncertainty.
+        real(dp), intent(in) :: b0
+        real(dp), intent(inout) :: rate, uncertainty
+        integer, intent(inout) :: status
+        type(vmec_flux_t) :: eq
+        real(dp) :: fine
+        call load(trim(equilibrium_fine), eq)
+        ! Rates are in units of v_A/r0 with the field b0 of the equilibrium in use.
+        fine = growth_of(trim(equilibrium_fine))*eq%b0/b0
+        print '(2(a,es11.4),a)', 'finer equilibrium: growth rate', fine*unit_rate, &
+            ' 1/s, change', (fine - rate)*unit_rate, ' 1/s'
+        uncertainty = uncertainty + abs(fine - rate)
+        if (uncertainty > accuracy*max(fine, rate, sqrt(delta))) status = 1
+        rate = fine
+    end subroutine add_equilibrium_error
 
     real(dp) function growth_of(path) result(rate)
         character(*), intent(in) :: path
