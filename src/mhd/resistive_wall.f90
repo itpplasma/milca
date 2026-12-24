@@ -10,13 +10,11 @@ module milca_resistive_wall
     ! follows the flux of sensors add a matrix without symmetry.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_value, ieee_quiet_nan
-    use fortsparse, only: csc_z_t, csc_matvec, sparse_solver_t, sparse_factor, &
-        sparse_solve_block, sparse_destroy, fortsparse_status_t, FORTSPARSE_OK, &
-        FORTSPARSE_BACKEND_NATIVE, FORTSPARSE_SYM_HERMITIAN, FORTSPARSE_SYM_GENERAL
+    use fortsparse, only: csc_z_t, csc_matvec, fortsparse_status_t, FORTSPARSE_OK
     use fortnum_lapack_syev, only: fortnum_zhegv
     use fortnum_lapack_geev, only: fortnum_zgeev
     use milca_ideal_flux, only: flux_space_t, flux_assemble, flux_equilibrium_t
-    use milca_ideal_families, only: family_mode_t, family_lowest
+    use milca_ideal_families, only: family_mode_t, family_lowest, edge_response
     use milca_coil_circuits, only: feedback_loop_t
     implicit none
     private
@@ -105,7 +103,8 @@ contains
             real(dp), allocatable :: values(:), rwork(:)
             integer :: n, j, info
             n = size(space%wall_decay)
-            call edge_response(space, stiffness, mass, cmplx(growth**2, 0, dp), response, status)
+            call edge_response(space, stiffness, mass, cmplx(growth**2, 0, dp), &
+                unit_forces(space%nh), response, status)
             if (status%code /= FORTSPARSE_OK) return
             small = -matmul(conjg(transpose(space%wall_coupling)), &
                 matmul(response(edge, :), space%wall_coupling))
@@ -160,7 +159,8 @@ contains
         call flux_assemble(space, equilibrium, gam, mu, stiffness, mass, status)
         if (status%code /= FORTSPARSE_OK) return
         edge = space%radial_dof(space%nr, :)
-        call edge_response(space, stiffness, mass, (0.0_dp, 0.0_dp), response, status)
+        call edge_response(space, stiffness, mass, (0.0_dp, 0.0_dp), &
+            unit_forces(space%nh), response, status)
         if (status%code /= FORTSPARSE_OK) return
         static = response(edge, :)
         call small_basis()
@@ -231,7 +231,8 @@ contains
             rate = start; now = start; old = 0; f_old = 0
             do step = 1, steps
                 if (.not. ieee_is_finite(abs(now))) exit
-                call edge_response(space, stiffness, mass, now**2, response, status)
+                call edge_response(space, stiffness, mass, now**2, unit_forces(space%nh), &
+                    response, status)
                 if (status%code /= FORTSPARSE_OK) exit
                 f = next_to(response(edge, :), gain(k), now, right) - now
                 rate = now + f
@@ -276,32 +277,13 @@ contains
         end function next_to
     end subroutine feedback_growth
 
-    subroutine edge_response(space, stiffness, mass, square, response, status)
-        ! (K + square M)^(-1) for unit forces on the edge values of the radial unknown, the
-        ! only ones on which currents outside the plasma act
-        type(flux_space_t), intent(in) :: space
-        type(csc_z_t), intent(in) :: stiffness, mass
-        complex(dp), intent(in) :: square
-        complex(dp), allocatable, intent(out) :: response(:, :)
-        type(fortsparse_status_t), intent(out) :: status
-        type(csc_z_t) :: shifted
-        type(sparse_solver_t) :: factor
-        complex(dp), allocatable :: unit(:, :)
+    pure function unit_forces(n) result(unit)
+        integer, intent(in) :: n
+        complex(dp) :: unit(n, n)
         integer :: h
-        allocate (unit(space%ndof, space%nh), source=(0.0_dp, 0.0_dp))
-        allocate (response(space%ndof, space%nh))
-        do h = 1, space%nh
-            unit(space%radial_dof(space%nr, h), h) = 1
+        unit = 0
+        do h = 1, n
+            unit(h, h) = 1
         end do
-        shifted = stiffness
-        shifted%val = stiffness%val + square*mass%val
-        factor%backend_id = FORTSPARSE_BACKEND_NATIVE
-        factor%options%symmetry = merge(FORTSPARSE_SYM_GENERAL, FORTSPARSE_SYM_HERMITIAN, &
-            abs(aimag(square)) > 0)
-        factor%refine = .true.
-        call sparse_factor(factor, shifted, status)
-        if (status%code /= FORTSPARSE_OK) return
-        call sparse_solve_block(factor, unit, response, status)
-        call sparse_destroy(factor)
-    end subroutine edge_response
+    end function unit_forces
 end module milca_resistive_wall

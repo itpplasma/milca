@@ -85,7 +85,8 @@ error first, then two-sided bounds of ideal eigenvalues, then island states.
 ### F. Derivatives
 
 Steps MD1 to MD9 of the [derivative plan](differentiability.md#plan-for-magnetohydrodynamics). Done: edge field of nested states with
-magnetic sensors of [TIAGO](#division-of-work-with-tiago). Open first: edge field of islands and modes, errors that break the symmetry, resistive wall and marginal points in stability, adjoint of
+magnetic sensors of [TIAGO](#division-of-work-with-tiago), response of an ideal plasma to
+[errors that break the symmetry](stability-flux-coordinates.md#free-plasma-edge). Open first: derivatives of that response, edge field of islands and modes, resistive wall and marginal points in stability, adjoint of
 NN2 for all parameters. Gate: the three examples there, optimisation, tolerances and TIAGO inversion.
 
 ### G. Nonlinear evolution

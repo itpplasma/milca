@@ -8,7 +8,9 @@ module milca_ideal_families
     ! (integer division).
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
-    use fortsparse, only: csc_z_t, fortsparse_status_t, FORTSPARSE_OK, csc_matvec
+    use fortsparse, only: csc_z_t, fortsparse_status_t, FORTSPARSE_OK, csc_matvec, &
+        sparse_solver_t, sparse_factor, sparse_solve_block, sparse_destroy, &
+        FORTSPARSE_BACKEND_NATIVE, FORTSPARSE_SYM_HERMITIAN, FORTSPARSE_SYM_GENERAL
     use fortnum_eigen, only: eigen_options_t, EIGEN_OK, EIGEN_NEAREST
     use fortfem_bspline_feec, only: evaluate_bspline_basis
     use milca_ideal_flux, only: flux_space_t, flux_space_init, flux_assemble, &
@@ -17,7 +19,7 @@ module milca_ideal_families
     implicit none
     private
     public :: family_count, family_harmonics, family_table, family_mode_t, family_lowest, &
-        family_near, family_identify
+        family_near, family_identify, family_response, edge_response
 
     !> Lowest eigenvalue of one family and its mode.
     type :: family_mode_t
@@ -205,6 +207,58 @@ contains
         modes%below = int(report%below)
         call nearest_modes(pencil, mass, modes, report)
     end subroutine family_near
+
+    subroutine family_response(space, equilibrium, gam, mu, delta, drive, x, status)
+        ! Static displacement x of a stable plasma under a force drive on the edge values of
+        ! the radial unknown (vacuum_matrix), K x = -drive. Displacements along B cost no
+        ! energy at gam = 0: K + delta M replaces K, which changes x by the order of
+        ! delta over the lowest eigenvalue that the force excites.
+        type(flux_space_t), intent(in) :: space
+        class(flux_equilibrium_t), intent(in) :: equilibrium
+        real(dp), intent(in) :: gam, mu, delta
+        complex(dp), intent(in) :: drive(:)
+        complex(dp), allocatable, intent(out) :: x(:)
+        integer, intent(out) :: status
+        type(csc_z_t) :: stiffness, mass
+        type(fortsparse_status_t) :: info
+        complex(dp), allocatable :: response(:, :)
+        status = 1
+        if (.not. allocated(space%vacuum) .or. allocated(space%wall_decay)) return
+        if (allocated(space%potential_dof) .or. size(drive) /= space%nh) return
+        call flux_assemble(space, equilibrium, gam, mu, stiffness, mass, info)
+        if (info%code /= FORTSPARSE_OK) return
+        call edge_response(space, stiffness, mass, cmplx(delta, 0, dp), &
+            reshape(-drive, [space%nh, 1]), response, info)
+        if (info%code /= FORTSPARSE_OK) return
+        x = response(:, 1)
+        status = 0
+    end subroutine family_response
+
+    subroutine edge_response(space, stiffness, mass, square, force, response, status)
+        ! (K + square M)^(-1) for the columns force(space%nh, :) on the edge values of the
+        ! radial unknown, the only ones on which currents outside the plasma act
+        type(flux_space_t), intent(in) :: space
+        type(csc_z_t), intent(in) :: stiffness, mass
+        complex(dp), intent(in) :: square, force(:, :)
+        complex(dp), allocatable, intent(out) :: response(:, :)
+        type(fortsparse_status_t), intent(out) :: status
+        type(csc_z_t) :: shifted
+        type(sparse_solver_t) :: factor
+        complex(dp), allocatable :: right(:, :)
+        allocate (right(space%ndof, size(force, 2)), source=(0.0_dp, 0.0_dp))
+        allocate (response(space%ndof, size(force, 2)))
+        right(space%radial_dof(space%nr, :), :) = force
+        shifted = stiffness
+        shifted%val = stiffness%val + square*mass%val
+        factor%backend_id = FORTSPARSE_BACKEND_NATIVE
+        factor%options%symmetry = merge(FORTSPARSE_SYM_GENERAL, FORTSPARSE_SYM_HERMITIAN, &
+            abs(aimag(square)) > 0)
+        factor%refine = .true.
+        call sparse_factor(factor, shifted, status)
+        if (status%code /= FORTSPARSE_OK) return
+        call sparse_solve_block(factor, right, response, status)
+        call sparse_destroy(factor)
+    end subroutine edge_response
 
     subroutine nearest_modes(pencil, mass, modes, report)
         ! Shift-invert Lanczos at the shift of the pencil.

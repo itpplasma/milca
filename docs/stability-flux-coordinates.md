@@ -796,6 +796,32 @@ symmetry. \(\gamma\) is its rightmost eigenvalue, found by secant steps in \(E(\
 \((\sigma+D)^{-1}[C^H,F]\). `feedback_growth` takes three \(\sigma\) per decade across the decay rates and reports the residual of
 the full matrix. The plasma must be stable with ideal conductors.
 
+**Static response to an external field.** Currents outside the plasma add a small field \(\mathbf b\) that breaks the symmetry of
+the periods. With \(\Phi_b\) the potential in the vacuum that cancels its normal component on the edge, n out of the plasma and
+\(\Phi_h\) the potential (S3.36) of the unknown h, the displacement x of a stable ideal plasma follows from
+
+\[
+Kx=-f,\qquad
+f_h=\frac1\mu\oint(\mathbf n\cdot\boldsymbol\xi_h)^*\,\mathbf B\cdot(\mathbf b+\nabla\Phi_b)\,dS
+=\frac1\mu\oint\left[(\mathbf n\cdot\boldsymbol\xi_h)^*\,\mathbf B\cdot\mathbf b+\Phi_h^*\,\mathbf n\cdot\mathbf b\right]dS.
+\tag{S3.51}
+\]
+
+The second form needs no further vacuum solution. `vacuum_matrix` returns f and `family_response` x. A displacement along B
+costs no energy at \(\Gamma=0\), so \(K+\delta M\) replaces K, M the inertia and \(\delta\) small.
+
+If all coils move as a whole, so does the plasma, at any shape and pressure. `error_field` checks this for a state with three
+field periods, window coils and pressure. The edge harmonic (m, n) of the perturbed normal field is \(m\iota+n\) times the
+displacement. Largest error of any harmonic, relative to the largest one, and error of the work \(x^Hf\):
+
+| equilibrium harmonics (m, n) up to | (5, 2) | (6, 3) |
+|---|---|---|
+| shift of the coils, normal field | 1.3e-3 | 1.1e-3 |
+| tilt of the coils, normal field | 1.4e-3 | 7e-4 |
+| work, shift and tilt | 4e-5 | 4e-5 |
+
+The displacement itself has larger errors next to a resonance, because its restoring force falls as \((m\iota+n)^2\).
+
 | CTest | Reference |
 |---|---|
 | `ideal_flux_free` | external kink of the screw pinch with uniform current, exact Bessel vacuum energy: Lambda = -0.20748624 as in the cylinder solver, to 1e-9 for both sets of unknowns |

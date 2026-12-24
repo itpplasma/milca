@@ -115,6 +115,12 @@ add_executable(test_vmec_flux_gradient test/test_vmec_flux_gradient.f90)
 target_link_libraries(test_vmec_flux_gradient PRIVATE milca_ideal_vmec)
 add_test(NAME ideal_flux_vmec_gradient COMMAND test_vmec_flux_gradient)
 set_tests_properties(ideal_flux_vmec_gradient PROPERTIES TIMEOUT 300)
+# Rigid displacement of plasma and coils.
+add_executable(test_error_field test/test_error_field.f90)
+target_link_libraries(test_error_field PRIVATE milca_ideal_vmec)
+add_test(NAME error_field COMMAND test_error_field)
+set_tests_properties(error_field PROPERTIES TIMEOUT 300 PROCESSORS 4
+    LABELS "mhd;stability" ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
 add_executable(test_vertical_stability test/test_vertical_stability.f90)
 target_link_libraries(test_vertical_stability PRIVATE milca_ideal_vmec)
 add_test(NAME vertical_stability COMMAND test_vertical_stability)
