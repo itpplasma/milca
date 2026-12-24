@@ -119,15 +119,18 @@ contains
         end do
     end subroutine family_table
 
-    subroutine family_lowest(space, equilibrium, gam, mu, delta, mode)
+    subroutine family_lowest(space, equilibrium, gam, mu, delta, mode, count_stable)
         ! Inertia of A + delta M, then the lowest eigenvalue: the shift is
         ! lowered until the LDL^H inertia counts no eigenvalue below it and
         ! shift-invert Lanczos takes the eigenvalue nearest to it. The
-        ! eigenvector is normalised to x^H M x = 1.
+        ! eigenvector is normalised to x^H M x = 1. The continua of a stable
+        ! family accumulate at zero, where Lanczos can stall: count_stable
+        ! leaves out its eigenvalue.
         type(flux_space_t), intent(in) :: space
         class(flux_equilibrium_t), intent(in) :: equilibrium
         real(dp), intent(in) :: gam, mu, delta
         type(family_mode_t), intent(out) :: mode
+        logical, intent(in), optional :: count_stable
         type(csc_z_t) :: stiffness, mass
         type(fortsparse_status_t) :: status
         type(s0_pencil_t) :: pencil
@@ -141,11 +144,16 @@ contains
         call s0_prepare(pencil, stiffness, mass, cmplx(-delta, 0, dp), report)
         if (report%below < 0) return
         mode%below = int(report%below)
-        shift = -max(delta, 1e-3_dp)
+        if (mode%below == 0 .and. present(count_stable)) then
+            if (count_stable) return
+        end if
+        ! A shift within a factor 4 of an unstable eigenvalue keeps it apart
+        ! from the cluster at zero.
+        shift = merge(-4*delta, -max(delta, 1e-3_dp), mode%below > 0)
         do j = 1, 60
             call s0_prepare(pencil, stiffness, mass, cmplx(shift, 0, dp), report)
             if (report%below == 0) exit
-            shift = 2*shift
+            shift = 4*shift
         end do
         if (report%below /= 0) return
         call nearest_modes(pencil, mass, found, report)

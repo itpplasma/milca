@@ -984,22 +984,38 @@ successor GPEC.jl [R3] print it in the unit of MILCA, so absolute values are com
 - For n_0 = 0 GPEC.jl leaves out the fields that link the torus, which `vacuum_matrix` adds. Compared is the rest.
 
 **Limits.** Ideal modes n = 1. The marginal point of DCON is the zero of its smallest energy, that of MILCA the zero of the
-growth rate:
+growth rate gamma, from p_0 - p_c = a gamma^2 + b gamma through three growth rates for the pressure limits p_c. The term in
+gamma is the layer at q = 2:
 
 | Case | Quantity | DCON | MILCA | difference |
 |---|---|---|---|---|
 | Solov'ev torus, q_0 = 1.9 | wall distance | 0.2415 | 0.2427 | 0.5 % |
 | q_0 = 1.44 | wall distance | 0.194 | 0.196 | 0.8 % |
 | q_0 = 1.35 | wall distance | 0.257 | 0.260 | 1.1 % |
-| tokamak, no wall | central pressure (Pa) | 3.002e4 | 3.011e4 | 0.3 % |
+| tokamak, no wall | central pressure (Pa) | 3.002e4 | 3.005e4 | 0.1 % |
 | tokamak, wall at 0.3 | central pressure (Pa) | 4.742e4 | 4.746e4 | 0.1 % |
+| tokamak without up-down symmetry, no wall | central pressure (Pa) | 2.695e4 | 2.702e4 | 0.3 % |
 
 - The Solov'ev torus has a current at the edge and is unstable without a wall at every q_0. 1 % in the wall distance is
   0.2 % of the wall radius.
 - The tokamak has R_0 = 1 m, a = 0.33 m, elongation 1.6, triangularity 0.2, B_0 = 1 T, the enclosed current
   360 kA (1 - (1 - s)^2) and the pressure p_0 (1 - s)^2. The limits are beta_N = 2.60 without a wall and 4.18 with it.
-- q = 2 lies inside the tokamak plasma. The growth rate then goes to zero linearly in p_0, with a layer at q = 2 that needs
-  packed cells (`pack = 30`).
+- The tokamak without up-down symmetry has triangularity 0.45 above and 0 below, otherwise the data of the row above.
+- Growth rates without a wall, with 33 poloidal harmonics and 256 cells packed at q = 2 (`pack = 100, pack_w = 0.01`):
+
+  | up-down symmetric, p_0 (Pa) | 3.02e4 | 3.05e4 | 3.1e4 | 3.2e4 |
+  |---|---|---|---|---|
+  | gamma (1/s) | 4.78e3 | 1.33e4 | 2.54e4 | 4.65e4 |
+  | **not symmetric, p_0 (Pa)** | 2.72e4 | 2.74e4 | 2.8e4 | 2.9e4 |
+  | gamma (1/s) | 4.92e3 | 8.80e3 | 1.70e4 | 2.68e4 |
+
+  The fit through three of the rates gives the pressure of the fourth to 0.3 %, and p_c changes by 0.07 % with the choice.
+  Without symmetry the plasma is stable at 2.70e4 Pa. At 2.72e4 Pa 55 harmonics or 400 cells change gamma by 3 %, which
+  is 0.02 % in p_c.
+- DCON ends the plasma at a normalised flux of 0.999. With 0.9999 its limit without symmetry falls from 2.697e4 to 2.693e4 Pa.
+- Without symmetry the equilibrium needs the free lambda (`lambda_form = 'spline'`). With the harmonic lambda the poloidal angle
+  turns fast below the edge, the 401 surfaces of the file do not resolve it, and DCON's energy at 2.70e4 Pa changes from -0.012 to
+  -0.006 between 160 and 320 surfaces instead of from -0.0048 to -0.0039.
 
 `dcon_compare.py`, `vacuum_matrix.f90` and `gpec_vacuum.jl` in
 [benchmarks/stellarator-stability](../benchmarks/stellarator-stability/README.md#dcon-and-gpecjl) make the inputs.

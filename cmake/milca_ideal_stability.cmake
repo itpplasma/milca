@@ -118,7 +118,10 @@ set_tests_properties(ideal_flux_vmec_gradient PROPERTIES TIMEOUT 300)
 add_executable(test_spline_fourier_sensitivity test/test_spline_fourier_sensitivity.f90)
 target_link_libraries(test_spline_fourier_sensitivity PRIVATE milca_ideal_vmec)
 add_test(NAME spline_fourier_sensitivity COMMAND test_spline_fourier_sensitivity)
-set_tests_properties(spline_fourier_sensitivity PROPERTIES TIMEOUT 300 PROCESSORS 4
+add_test(NAME spline_fourier_sensitivity_asymmetric
+    COMMAND test_spline_fourier_sensitivity asymmetric)
+set_tests_properties(spline_fourier_sensitivity
+    spline_fourier_sensitivity_asymmetric PROPERTIES TIMEOUT 300 PROCESSORS 4
     ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
 add_executable(test_coil_pullback test/test_coil_pullback.f90)
 target_link_libraries(test_coil_pullback PRIVATE milca_ideal_vmec)
@@ -356,7 +359,7 @@ endif()
 add_executable(test_gvec_state test/test_gvec_state.f90)
 target_link_libraries(test_gvec_state PRIVATE milca_ideal_vmec)
 add_test(NAME gvec_state_stability_input COMMAND test_gvec_state
-    ${CMAKE_SOURCE_DIR}/test/data/gvec-state/state.dat)
+    ${CMAKE_SOURCE_DIR}/test/data/gvec-state)
 set_tests_properties(gvec_state_stability_input PROPERTIES
     TIMEOUT 30 LABELS "mhd;stability;fast" ENVIRONMENT "OMP_NUM_THREADS=2")
 add_executable(test_terpsichore_files test/test_terpsichore_files.f90)

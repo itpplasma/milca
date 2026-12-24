@@ -256,7 +256,9 @@ for l = 2 torsatrons ([7], p. 1405).
 the [flux-coordinate oracle](#flux-coordinate-oracle), counts the eigenvalues
 below -delta by the LDL^H inertia of A + delta M (O1), lowers a shift until
 the inertia counts none below it and takes the eigenvalue nearest to it by
-shift-invert Lanczos. `family_identify` gives the share of each harmonic in
+shift-invert Lanczos. The continuum at zero
+spreads by round-off to about 1e-7 v_A^2/R0^2 on 256 packed cells, and a smaller
+delta counts it as unstable without a change of the lowest eigenvalue. `family_identify` gives the share of each harmonic in
 the radial integral of |D^rho|^2, the dominant harmonic and the radius where
 m iota + n = 0.
 
@@ -279,6 +281,14 @@ With sqrt(g_rho) = 2 rho sqrt(g_s) this is the field of milca_ideal_flux for
 
 \[
 \psi'(\rho) = 2\rho\,\Phi_s,\qquad \psi'' = 2\Phi_s. \tag{S3.5}
+\]
+
+A state without stellarator symmetry (`lasym` files, GVEC's `_sincos_`, native states with `rbs` or `zbc`)
+repeats its modes with the phase pi/2:
+
+\[
+R=\sum_k R_k\cos\alpha_k,\quad (Z,\lambda)=\sum_k (Z_k,\lambda_k)\sin\alpha_k,\quad
+\alpha_k=m_k\theta-n_k\zeta-o_k\pi/2,\quad o_k\in\{0,1\}. \tag{S3.5a}
 \]
 
 iota and p are cubic splines in s. B is in units of B_0 = |F|/R_0, F the
@@ -460,7 +470,7 @@ against phi, so GVEC is evaluated at -zeta_B.
 | `ideal_families_harmonics` | the windows (S3.3) of family 2 of N_P = 10 and their acceptance as one family |
 | `ideal_families_cylinder` | straight cylinder read as a 3-period chart: lowest eigenvalue and inertia of a family equal the minimum and the sum over its uncoupled single harmonics, the resonant radius the analytic one to 1e-4 |
 | `ideal_families_hard_core` | rigid core at rho_c = 0.3: the five lowest eigenvalues of (m, n) = (1, -1) and (2, -1) equal those of the independent hard-core space of `milca_ideal_cylinder` to 1e-8 of the lowest |
-| `ideal_families_vmec_chart` | analytic 3D chart written as a wout file, reproduced to 1e-14, and in the straight-field-line angle B at one physical point to 1e-12 and the Mercier terms to 4e-14 |
+| `ideal_families_vmec_chart` | analytic 3D chart written as a wout file, reproduced to 1e-14, with both angle origins moved and written with `lasym` to 3e-13, and in the straight-field-line angle B at one physical point to 1e-12 and the Mercier terms to 4e-14 |
 | `ideal_families_gamma_bound` | K(5/3) - K(0) = 5/3 (K(1) - K(0)) to 4e-14 and every eigenvalue at gamma = 5/3 at or above the one at gamma = 0 (S3.11) |
 | `ideal_families_twisted` | cylinder in a helically twisted angle (two field periods, lambda depending on theta - 2 zeta): Mercier terms of the straight chart to 2e-13 |
 | `ideal_families_sfl_chart` | generic PEST angle over the wout chart against the VMEC adapter's straight angle to 4e-16; Mercier terms of the slid cylinder (`slid_t`, zeta_geometric = zeta + 0.2 rho sin(theta - 2 zeta)) in its Boozer and Hamada angles to 3e-13; Boozer B_theta, B_zeta and Hamada sqrt(g) constant on a surface to 4e-8 |
@@ -585,7 +595,7 @@ the product with a change and the VMEC coefficients follow from the same routine
 | Test | Content |
 |---|---|
 | `ideal_flux_gradient` | kink of a screw pinch in a twisted chart with two field periods: lambda scales as 1/rho, B^2 and 1/L^2 to 1e-13. The derivatives in radius, length and twist of the chart agree with differences of re-solved eigenvalues to 5e-10. The ballooning limit on one line passes the same checks to 3e-10 |
-| `ideal_flux_vmec_gradient` | derivatives in the coefficients of a VMEC state with two field periods: the sum over the coefficients equals the derivative along the changed state to 1e-13. Differences of re-solved eigenvalues approach it with order 4, to 3e-8. For the ballooning limit both agree to 1e-9 |
+| `ideal_flux_vmec_gradient` | derivatives in the coefficients of a VMEC state with two field periods and both angle origins off the symmetry planes, which changes the eigenvalue by 2e-8: the sum over the coefficients equals the derivative along the changed state to 1e-13. Differences of re-solved eigenvalues approach it with order 4, to 3e-8. For the ballooning limit both agree to 1e-9 |
 
 ## Free plasma edge
 

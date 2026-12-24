@@ -2,16 +2,19 @@ module milca_vmec_state
     !! The interior state of a VMEC wout file as a candidate for MILCA's own
     !! models (residual check, start of a re-solve): R, Z on the full grid,
     !! lambda on the half grid, evaluated at any (s, theta, zeta) and inverted
-    !! at a point (R, Z, zeta) -> (s, theta). Stellarator-symmetric states
-    !! only (lasym refused).
+    !! at a point (R, Z, zeta) -> (s, theta).
     !!
     !! Conventions of the wout file: s is the normalized toroidal flux on the
-    !! full grid s_j = (j - 1)/(ns - 1); angles m theta - n zeta with xn
-    !! including nfp and zeta the cylindrical angle; the straight-field-line
+    !! full grid s_j = (j - 1)/(ns - 1); angles a = m theta - n zeta with
+    !! xn including nfp and zeta the cylindrical angle; the straight-field-line
     !! angle is theta* = theta + lambda. Radial interpolation keeps the
     !! regularity at the axis: a coefficient of poloidal mode m >= 1 is
     !! rho^m g(s), rho = sqrt(s), g linear in s between grid surfaces
     !! (extrapolated linearly at the axis and beyond the last surface).
+    !!
+    !! R is a sum of cos(a - odd pi/2), Z and lambda of sin(a - odd pi/2). A state
+    !! without stellarator symmetry repeats its modes with odd = 1, where they stand
+    !! for sin(a) in R and -cos(a) in Z and lambda.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use netcdf, only: nf90_open, nf90_close, nf90_inq_varid, nf90_get_var, nf90_inquire_variable, &
         nf90_inquire_dimension, NF90_NOWRITE, NF90_NOERR
@@ -22,7 +25,7 @@ module milca_vmec_state
         integer :: ns = 0, nfp = 1, mnmax = 0
         real(dp) :: phiedge = 0
         real(dp), allocatable :: xm(:), xn(:)
-        integer, allocatable :: m(:)
+        integer, allocatable :: m(:), odd(:)
         !! g of R, Z (full grid) and of lambda (half grid; index j = 1 holds
         !! the extrapolation to s = 0), (mode, surface)
         real(dp), allocatable :: gr(:, :), gz(:, :), gl(:, :)
@@ -35,6 +38,7 @@ module milca_vmec_state
     end type vmec_state_t
 
     public :: vmec_state_read, vmec_state_set, vmec_state_eval, vmec_state_invert, vmec_state_jet
+    public :: vmec_state_angle
     public :: spline_moments, radial_spline
 
 contains
@@ -47,6 +51,7 @@ contains
         character(*), intent(out) :: reason
         integer :: ncid, lasym, j, nfp
         real(dp), allocatable :: rmnc(:, :), zmns(:, :), lmns(:, :), phi(:), xm(:), xn(:)
+        real(dp), allocatable :: rmns(:, :), zmnc(:, :), lmnc(:, :)
         logical :: ok
 
         status = 1
@@ -60,22 +65,32 @@ contains
         ok = ok .and. vector('xm', xm) .and. vector('xn', xn) .and. &
             vector('iotaf', st%iotaf) .and. vector('presf', st%presf) .and. vector('phi', phi)
         ok = ok .and. matrix('rmnc', rmnc) .and. matrix('zmns', zmns) .and. matrix('lmns', lmns)
+        if (ok .and. lasym /= 0) ok = matrix('rmns', rmns) .and. matrix('zmnc', zmnc) &
+            .and. matrix('lmnc', lmnc)
         j = nf90_close(ncid)
         if (.not. ok) then
             reason = 'incomplete wout file '//trim(path)
-            return
-        end if
-        if (lasym /= 0) then
-            reason = 'non-symmetric (lasym) wout states are not supported'
             return
         end if
         if (st%ns < 4) then
             reason = 'the wout file needs at least 4 surfaces'
             return
         end if
-        call vmec_state_set(st, nfp, xm, xn, rmnc, zmns, lmns, phi(st%ns))
+        if (lasym == 0) then
+            call vmec_state_set(st, nfp, xm, xn, rmnc, zmns, lmns, phi(st%ns))
+        else
+            call vmec_state_set(st, nfp, [xm, xm], [xn, xn], stack(rmnc, rmns), &
+                stack(zmns, -zmnc), stack(lmns, -lmnc), phi(st%ns), &
+                [(0, j=1, size(xm)), (1, j=1, size(xm))])
+        end if
         status = 0
     contains
+        pure function stack(even, odd) result(both)
+            real(dp), intent(in) :: even(:, :), odd(:, :)
+            real(dp) :: both(2*size(even, 1), size(even, 2))
+            both(:size(even, 1), :) = even
+            both(size(even, 1) + 1:, :) = odd
+        end function stack
         logical function scalar(name, value)
             character(*), intent(in) :: name
             integer, intent(out) :: value
@@ -113,13 +128,15 @@ contains
         end function matrix
     end subroutine vmec_state_read
 
-    subroutine vmec_state_set(st, nfp, xm, xn, rmnc, zmns, lmns, phiedge)
+    subroutine vmec_state_set(st, nfp, xm, xn, rmnc, zmns, lmns, phiedge, odd)
         !! The state from its Fourier coefficients (mode, surface): rmnc, zmns
         !! on the full grid, lmns on the half grid (column 1 unused), as in a
-        !! wout file. iotaf and presf are left to the caller.
+        !! wout file. iotaf and presf are left to the caller. odd (default 0) selects
+        !! the parity of each mode.
         type(vmec_state_t), intent(inout) :: st
         integer, intent(in) :: nfp
         real(dp), intent(in) :: xm(:), xn(:), rmnc(:, :), zmns(:, :), lmns(:, :), phiedge
+        integer, intent(in), optional :: odd(:)
         integer :: j, k, last
 
         st%ns = size(rmnc, 2)
@@ -131,6 +148,8 @@ contains
         if (allocated(st%gr)) deallocate (st%gr, st%gz, st%gl, st%mr, st%mz, st%ml, st%hr, &
                                           st%hz, st%hl)
         st%m = nint(st%xm)
+        st%odd = 0*st%m
+        if (present(odd)) st%odd = odd
         st%sf = [((j - 1.0_dp)/(st%ns - 1), j=1, st%ns)]
         st%sh = [((j - 1.5_dp)/(st%ns - 1), j=1, st%ns)]
         st%sh(1) = 0
@@ -174,6 +193,14 @@ contains
             call spline_moments(st%sh, st%hl(k, :), st%ml(k, :))
         end do
     end subroutine vmec_state_set
+
+    pure function vmec_state_angle(st, theta, zeta) result(angle)
+        !! Argument of the cosine (R) and sine (Z, lambda) of every mode.
+        type(vmec_state_t), intent(in) :: st
+        real(dp), intent(in) :: theta, zeta
+        real(dp) :: angle(st%mnmax)
+        angle = st%xm*theta - st%xn*zeta - st%odd*acos(0.0_dp)
+    end function vmec_state_angle
 
     pure real(dp) function extrapolate(x, y, x0)
         real(dp), intent(in) :: x(2), y(2), x0
@@ -307,7 +334,7 @@ contains
         pm = rho**st%parity
         p1 = st%parity
         p2 = 0
-        ang = st%xm*theta - st%xn*zeta
+        ang = vmec_state_angle(st, theta, zeta)
         c = cos(ang)
         sn = sin(ang)
         do pass = 1, 3
@@ -367,7 +394,7 @@ contains
         elsewhere
             dpm = 0
         end where
-        ang = st%xm*theta - st%xn*zeta
+        ang = vmec_state_angle(st, theta, zeta)
         c = cos(ang)
         sn = sin(ang)
         r = sum(pm*vr*c)

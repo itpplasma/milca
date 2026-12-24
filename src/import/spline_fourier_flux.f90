@@ -26,7 +26,7 @@ contains
         type(sf_surfaces_t) :: surfaces
         call sf_to_surfaces(map, ns, surfaces)
         call vmec_flux_set(eq, map%nfp, real(map%m, dp), real(map%n*map%nfp, dp), surfaces%c, &
-            surfaces%iota, surfaces%pres/b0**2, -map%phiedge/(twopi*b0))
+            surfaces%iota, surfaces%pres/b0**2, -map%phiedge/(twopi*b0), map%odd)
     end subroutine sf_flux
 
     subroutine sf_flux_pullback(linear, ns, b0, points, gradient, status)

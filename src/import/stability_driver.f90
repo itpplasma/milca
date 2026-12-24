@@ -62,11 +62,12 @@ module milca_stability_driver
     ! Chart of the Fourier set: 'vmec' (with straight: PEST), 'boozer' or
     ! 'hamada' over the VMEC angle, nu on bns surfaces with m <= bm, |n| <=
     ! bk nfp from bnt x bnz points per period. Radial cells packed around
-    ! the surface iota = pack_iota with density 1 + pack exp(-((s - s0)/
-    ! pack_w)^2) + axis/sqrt(s) in s (both 0: uniform in s).
+    ! the surfaces iota = pack_iota (0: none) with density 1 + sum of pack
+    ! exp(-((s - s0)/pack_w)^2) + axis/sqrt(s) in s (both 0: uniform in s).
     character(8) :: chart = 'vmec'
     integer :: bns = 101, bm = 24, bk = 4, bnt = 64, bnz = 24
-    real(dp) :: pack = 0, pack_iota = 2.0_dp/3, pack_w = 0.04_dp, axis = 0
+    real(dp) :: pack = 0, pack_iota(4) = [2.0_dp/3, 0.0_dp, 0.0_dp, 0.0_dp]
+    real(dp) :: pack_w = 0.04_dp, axis = 0
     ! Explicit Fourier set instead of the windows: rows (n, mlo, mhi), up to
     ! 24, a row of zeros ends the list.
     integer :: rows(3, 24) = 0
@@ -400,7 +401,7 @@ contains
             call near_study(space, ch)
             return
         end if
-        call family_lowest(space, ch, gam, 1.0_dp, delta/r0**2, fam)
+        call family_lowest(space, ch, gam, 1.0_dp, delta/r0**2, fam, unit_rate > 0)
         if (unit_rate > 0 .and. fam%below == 0) then
             print '(a)', 'stable: no eigenvalue below -delta'
             return
@@ -575,35 +576,36 @@ contains
     end subroutine resistive_study
 
     function packed_edges(eq) result(edges)
-        ! Cell edges in rho: equal shares of int (1 + pack exp(-((s - s0)/
+        ! Cell edges in rho: equal shares of int (1 + pack sum exp(-((s - s0)/
         ! pack_w)^2) + axis/sqrt(s)) ds on [core, 1], s0 where iota = pack_iota
         ! (bisection).
         type(vmec_flux_t), intent(in) :: eq
         real(dp), allocatable :: edges(:)
         integer, parameter :: nf = 20000
-        real(dp) :: sf(0:nf), cum(0:nf), s0, lo, hi, target, fl
+        real(dp) :: sf(0:nf), cum(0:nf), density(nf), s0, lo, hi, target, fl
         type(flux_point_t) :: pt
-        integer :: j, i
-        s0 = 0.5_dp
-        if (pack > 0) then
+        integer :: j, i, k
+        sf = [(core + (1 - core)*real(i, dp)/nf, i = 0, nf)]
+        density = 1 + axis/sqrt((sf(1:) + sf(:nf - 1))/2)
+        do k = 1, size(pack_iota)
+            if (.not. (pack > 0 .and. abs(pack_iota(k)) > 0)) cycle
             lo = core; hi = 1
-            call eq%evaluate(sqrt(lo), 0.0_dp, 0.0_dp, pt); fl = pt%iota - pack_iota
+            call eq%evaluate(sqrt(lo), 0.0_dp, 0.0_dp, pt); fl = pt%iota - pack_iota(k)
             do j = 1, 60
                 s0 = (lo + hi)/2
                 call eq%evaluate(sqrt(s0), 0.0_dp, 0.0_dp, pt)
-                if ((pt%iota - pack_iota)*fl > 0) then
+                if ((pt%iota - pack_iota(k))*fl > 0) then
                     lo = s0
                 else
                     hi = s0
                 end if
             end do
             print '(a,f8.5)', 'family: cells packed at s', s0
-        end if
-        sf = [(core + (1 - core)*real(i, dp)/nf, i = 0, nf)]
+            density = density + pack*exp(-(((sf(1:) + sf(:nf - 1))/2 - s0)/pack_w)**2)
+        end do
         cum(0) = 0
         do i = 1, nf
-            cum(i) = cum(i - 1) + (sf(i) - sf(i - 1))*(1 + pack*exp(-(((sf(i) &
-                + sf(i - 1))/2 - s0)/pack_w)**2) + axis/sqrt((sf(i) + sf(i - 1))/2))
+            cum(i) = cum(i - 1) + (sf(i) - sf(i - 1))*density(i)
         end do
         allocate(edges(0:cells))
         i = 1
