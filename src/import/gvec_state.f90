@@ -50,7 +50,7 @@ contains
             xm(:), xn(:), c(:, :)
         real(dp), dimension(NS) :: iota, pressure
         real(dp) :: s(NS)
-        integer, allocatable :: mn(:, :)
+        integer, allocatable :: mn(:, :), odd(:)
         integer :: unit, elements, grid, nfp, rest(3), hmap, j, k
         reason = 'cannot read GVEC state '//path
         open (newunit=unit, file=path, status='old', action='read', iostat=status)
@@ -83,9 +83,6 @@ contains
         if (hmap /= 1) then
             reason = 'GVEC state: only the torus chart (which_hmap = 1) is supported'; return
         end if
-        if (x1%kind /= 2 .or. x2%kind /= 1 .or. la%kind /= 1) then
-            reason = 'GVEC state without stellarator symmetry is not supported'; return
-        end if
         if (any([x1%continuity - x1%degree, x2%continuity - x2%degree, &
             la%continuity - la%degree] /= -1)) then
             reason = 'GVEC state: the continuity must be one below the spline degree'; return
@@ -95,17 +92,24 @@ contains
         call add_modes(mn, x2%mn)
         call add_modes(mn, la%mn)
         xm = real(mn(1, :), dp); xn = -real(mn(2, :), dp)
+        ! Without stellarator symmetry the second half holds sin in R and -cos in Z and
+        ! lambda (vmec_state_t).
+        odd = 0*mn(1, :)
+        if (any([x1%kind, x2%kind, la%kind] /= [2, 1, 1])) then
+            xm = [xm, xm]; xn = [xn, xn]; odd = [odd, odd + 1]
+        end if
         s = [((j - 1.0_dp)/(NS - 1), j=1, NS)]
         block
             real(dp), dimension(size(xm), NS) :: r, z, lam
             r = 0; z = 0; lam = 0
             do j = 1, NS
-                call place(x1, sqrt(s(j)), r(:, j))
-                call place(x2, sqrt(s(j)), z(:, j))
-                if (j > 1) call place(la, sqrt(s(j) - s(2)/2), lam(:, j))
+                call place(x1, sqrt(s(j)), 1, r(:, j))
+                call place(x2, sqrt(s(j)), 0, z(:, j))
+                if (j > 1) call place(la, sqrt(s(j) - s(2)/2), 0, lam(:, j))
             end do
             ! signgs = -1 as in vmec_flux_read.
-            call vmec_state_set(eq%state, nfp, xm, xn, r, z, lam, -twopi*points(2, x1%nbase))
+            call vmec_state_set(eq%state, nfp, xm, xn, r, z, lam, -twopi*points(2, x1%nbase), &
+                odd)
         end block
         ! iota and p are given at the interpolation points of the X1 splines.
         call start(x1%degree)
@@ -126,7 +130,7 @@ contains
         end do
         eq%phis = points(2, x1%nbase)
         eq%r0 = r0
-        if (.not. r0 > 0) eq%r0 = sum(eq%state%gr(:, 1), mask=mn(1, :) == 0 .and. mn(2, :) == 0)
+        if (.not. r0 > 0) eq%r0 = sum(eq%state%gr(:, 1), mask=nint(xm) == 0 .and. nint(xn) == 0 .and. odd == 0)
         eq%b0 = abs(edge_current(eq, iota(NS)))/eq%r0
         if (.not. eq%b0 > 0) then
             status = 1; reason = 'vanishing poloidal-current function'; return
@@ -166,18 +170,28 @@ contains
             call bspline_set_knots(ws, breaks, info)
         end subroutine start
 
-        subroutine place(field, rho, row)
-            ! The coefficients of the field at rho into its rows of the table.
+        subroutine place(field, rho, other, row)
+            ! The coefficients of the field at rho into its rows of the table. other: odd of
+            ! the sine modes, 1 for R and 0 for Z and lambda.
             type(field_t), intent(in) :: field
             real(dp), intent(in) :: rho
+            integer, intent(in) :: other
             real(dp), intent(inout) :: row(:)
             real(dp) :: b(0:0, field%nbase)
-            integer :: i
+            integer :: i, at, sines
+            ! GVEC lists the sine modes, never (0, 0), before the cosine modes.
+            sines = merge(field%modes, 0, field%kind == 1)
+            if (field%kind == 3) sines = (field%modes - 1 + field%skip)/2
             call start(field%degree)
             call bspline_eval_deriv(ws, rho, 0, b, info)
             do i = 1, field%modes
-                where (mn(1, :) == field%mn(1, i) .and. mn(2, :) == field%mn(2, i)) &
-                    row = dot_product(b(0, :), field%c(:, i))
+                at = findloc(mn(1, :) == field%mn(1, i) .and. mn(2, :) == field%mn(2, i), .true., 1)
+                if (merge(other, 1 - other, i <= sines) == 0) then
+                    row(at) = dot_product(b(0, :), field%c(:, i))
+                else
+                    row(size(mn, 2) + at) = merge(1, -1, other == 1)*dot_product(b(0, :), &
+                        field%c(:, i))
+                end if
             end do
         end subroutine place
     end subroutine gvec_equilibrium_read

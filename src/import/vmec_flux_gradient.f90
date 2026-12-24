@@ -6,7 +6,8 @@ module milca_vmec_flux_gradient
     ! radial interpolation enters through its action on unit vectors, so its
     ! formulas stay in milca_vmec_state.
     use, intrinsic :: iso_fortran_env, only: dp => real64
-    use milca_vmec_state, only: vmec_state_t, vmec_state_set, spline_moments, radial_spline
+    use milca_vmec_state, only: vmec_state_t, vmec_state_set, vmec_state_angle, &
+        spline_moments, radial_spline
     use milca_ideal_flux_vmec, only: vmec_flux_t
     use milca_ideal_flux, only: flux_point_t
     use milca_ideal_flux_gradient, only: flux_gradient_t
@@ -131,7 +132,7 @@ contains
         ! d_rho, d_zeta of lambda_zeta in the order of vmec_state_jet.
         jet(:, 3) = [e%lam0(1), e%lam0(2), e%lam(1), e%lam(2), e%lam0(3), e%lam(3), e%lam(6), &
             e%lam(4), e%lam(5), e%lam(7)]
-        angle = st%xm*at(2) - st%xn*at(3)
+        angle = vmec_state_angle(st, at(2), at(3))
         pm = rho**st%parity
         do f = 1, 3
             ! even: the function of the angle, odd: its derivative

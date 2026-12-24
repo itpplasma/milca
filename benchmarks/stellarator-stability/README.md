@@ -140,6 +140,7 @@ DCON is part of [GPEC](https://github.com/PrincetonUniversity/GPEC), here `$gpec
 cmake --build build --target benchmark_vacuum_matrix
 python3 $B/dcon_compare.py solovev 1.9 sol                # q_0, writes sol.nc
 python3 $B/dcon_compare.py tokamak 3e4 tok                # p_0 in Pa, writes tok.nc and tok.fg
+python3 $B/dcon_compare.py lopsided 2.7e4 lop             # without up-down symmetry
 python3 $B/dcon_compare.py wall tokamak 0.3 wall.txt      # wall_file of mhd_stability
 build/benchmark_vacuum_matrix sol.nc pest 1 -15 11 0 96 16 0 W.txt
 julia -t 16 --project=$gpecjl $B/gpec_vacuum.jl edge.txt 96 64 0
@@ -150,4 +151,5 @@ build/benchmark_vacuum_matrix w7x.nc vmec 1 -6 6 1 72 48 0 W.txt
 - Tokamak: `eq_type="fluxgrid"`, `eq_filename="tok.fg"` and `mpsi=128` in `equil.in`.
 - `w7x.nc` is the `wout_file` of `examples/nested-equilibrium/spline-fourier-w7x-standard.nml`.
 - `mhd_stability` needs `free = T`, `rows = -1,-4,16`, `gam = 0`, `delta = 1e-8`, `wall_file`, and for the
-  tokamak `pack = 30, pack_w = 0.02, pack_iota = 0.5`.
+  tokamak `pack = 30, pack_w = 0.02, pack_iota = 0.5`. The limits without a wall need
+  `rows = -1,-8,24`, `delta = 1e-6`, `cells = 256`, `pack = 100, pack_w = 0.01, pack_iota = 0.5`.

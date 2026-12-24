@@ -4,7 +4,9 @@ program test_spline_fourier_sensitivity
     ! coefficients and the edge flux (docs/spline-fourier-map.md, "Derivatives in
     ! the data"). For each group of data: the response of the state against
     ! differences of re-solved equilibria, one gradient against that response, and
-    ! both against differences of the re-solved equilibrium and mode.
+    ! both against differences of the re-solved equilibrium and mode. asymmetric: the
+    ! origin of phi moved off the symmetry plane, solved without stellarator symmetry.
+    ! The eigenvalue and, on the moved field line, the ballooning limit stay the same.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_spline_fourier_map, only: sf_map_t, sf_map_init, sf_map_set_profiles, &
         sf_map_set_boundary, sf_map_centroid_axis, sf_map_initial, sf_map_solve, &
@@ -32,19 +34,30 @@ program test_spline_fourier_sensitivity
     type(ballooning_t) :: line
     type(flux_gradient_t) :: points(2)
     real(dp), allocatable :: exact(:, :, :)
-    real(dp) :: along, product, fine, error
+    character(16) :: argument
+    logical :: asymmetric
+    real(dp) :: along, product, fine, error, origin = 0, reference(2)
     integer :: k, j, ok
+    argument = ''
+    if (command_argument_count() > 0) call get_command_argument(1, argument)
+    asymmetric = argument == 'asymmetric'
+    call flux_space_init(space, [(j/8.0_dp, j=0, 8)], 3, m, n, 2, 28, 18, ok)
+    if (ok /= 0) error stop 'space'
+    if (asymmetric) then
+        call solve(base, 0.0_dp)
+        reference = [value(base, 1), value(base, 2)]
+        origin = 0.3_dp
+    end if
     call solve(base, 0.0_dp)
     call linear%init(base, ok)
     if (ok /= 0) error stop 'factor'
     call sf_flux(base, ns, b0, eq)
-    call flux_space_init(space, [(j/8.0_dp, j=0, 8)], 3, m, n, 2, 16, 10, ok)
-    if (ok /= 0) error stop 'space'
     call family_lowest(space, eq, gam, 1.0_dp, 1e-6_dp, mode)
     if (mode%status /= 0) error stop 'mode'
     call flux_eigenvalue_gradient(space, eq, gam, 1.0_dp, mode%lambda, mode%x, points(1), ok)
     if (ok /= 0) error stop 'eigenvalue gradient'
-    call local_ballooning(eq, 0.6_dp, 0.7_dp, 0.4_dp, half, 120, 1.0_dp, line, ok)
+    call local_ballooning(eq, 0.6_dp, 0.7_dp + 0.88_dp*origin, 0.4_dp - origin, half, 120, &
+        1.0_dp, line, ok)
     if (ok /= 0) error stop 'field line'
     call ballooning_gradient(eq, 0.6_dp, line, half, 120, 1.0_dp, points(2), ok)
     if (ok /= 0) error stop 'ballooning gradient'
@@ -53,6 +66,10 @@ program test_spline_fourier_sensitivity
         if (ok /= 0) error stop 'pullback'
     end do
     print '(a,2es20.12)', 'eigenvalue, ballooning gamma^2', mode%lambda, line%gamma2
+    if (asymmetric) then
+        print '(a,2es10.2)', 'change by the origin of phi', [mode%lambda, line%gamma2]/reference - 1
+        if (any(abs([mode%lambda, line%gamma2]/reference - 1) > 1e-10_dp)) error stop 'origin of phi'
+    end if
     do k = 1, size(groups)
         change = direction(k)
         call linear%tangent(change, tangent, ok)
@@ -80,13 +97,16 @@ contains
     function direction(group) result(d)
         integer, intent(in) :: group
         type(sf_data_t) :: d
-        integer :: i
+        integer :: i, l
         allocate (d%edge(base%nmode, 2), d%iota(2), d%pressure(3), source=0.0_dp)
         if (any(group == [1, 5])) then
             do i = 1, base%nmode
-                if (base%m(i) > 2) cycle
-                d%edge(i, 1) = 0.1_dp - 0.02_dp*i
-                if (i > 1) d%edge(i, 2) = 0.05_dp + 0.01_dp*i
+                ! R of (0, 0) and (1, 0) with odd = 1 fixes the origin of theta
+                if (base%m(i) > 2 .or. (base%n(i) == 0 .and. base%odd(i) == 1)) cycle
+                l = i
+                if (base%odd(i) == 1) l = i - base%nmode/2
+                d%edge(i, 1) = 0.1_dp - 0.02_dp*l
+                if (i > 1) d%edge(i, 2) = 0.05_dp + 0.01_dp*l
             end do
         end if
         if (any(group == [2, 5])) d%iota = [0.3_dp, -0.4_dp]
@@ -101,12 +121,13 @@ contains
         type(sf_map_report_t) :: report
         real(dp) :: boundary(4, -1:1, 0:1), raxis(0:1), zaxis(0:1)
         integer :: status
-        call sf_map_init(map, 2, 3, 1, 5, 3, 0, 0, 0, status, harmonic=.true.)
+        call sf_map_init(map, 2, 3, 1, 5, 3, 31, 19, 0, status, harmonic=.true., asymmetric=origin > 0)
         if (status /= 0) error stop 'init'
         profile%iota = [0.7_dp, 0.5_dp]; profile%pressure = [0.04_dp, -0.08_dp, 0.04_dp]
         boundary = 0
         boundary(1, 0, 0) = 3; boundary(1, 0, 1) = 1; boundary(4, 0, 1) = 1
-        boundary(1, 1, 1) = 0.1_dp; boundary(4, 1, 1) = -0.1_dp
+        boundary(1, 1, 1) = 0.1_dp*cos(2*origin); boundary(4, 1, 1) = -boundary(1, 1, 1)
+        boundary(2:3, 1, 1) = 0.1_dp*sin(2*origin)
         call sf_map_set_boundary(map, boundary, 1, status)
         if (status /= 0) error stop 'boundary'
         if (abs(step) > 0) then
@@ -140,7 +161,8 @@ contains
             if (other%status /= 0) error stop 're-solved mode'
             value = other%lambda
         else
-            call local_ballooning(moved, 0.6_dp, 0.7_dp, 0.4_dp, half, 120, 1.0_dp, bent, status)
+            call local_ballooning(moved, 0.6_dp, 0.7_dp + 0.88_dp*origin, &
+                0.4_dp - origin, half, 120, 1.0_dp, bent, status)
             if (status /= 0) error stop 're-solved line'
             value = bent%gamma2
         end if

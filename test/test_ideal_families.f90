@@ -389,6 +389,37 @@ contains
             print '(a,es10.2)', 'vmec_chart: Mercier terms, straight vs VMEC angle', dev
             if (dev > 1e-9_dp) error stop 'straight angle changes the Mercier terms'
         end block
+        ! The same chart with both origins moved off the symmetry planes, written with
+        ! the harmonics of a file with lasym. The torus is turned back by the origin of zeta.
+        block
+            real(dp), parameter :: origin(2) = [0.7_dp, 0.4_dp]
+            real(dp) :: turn(3, 3), move(mn)
+            type(vmec_flux_t) :: free
+            move = xm*origin(1) - xn*origin(2)
+            call write_wout('wout_families_asymmetric.nc', xm, xn, &
+                spread(cos(move), 2, ns)*rmnc, &
+                spread(cos(move), 2, ns)*zmns, &
+                spread(cos(move), 2, ns)*lmns, phi, iotaf, presf, bvco, -1, &
+                -spread(sin(move), 2, ns)*rmnc, &
+                spread(sin(move), 2, ns)*zmns, &
+                spread(sin(move), 2, ns)*lmns)
+            call vmec_flux_read('wout_families_asymmetric.nc', r0, free, ok, reason)
+            if (ok /= 0) error stop 'vmec_flux_read, lasym'
+            turn = reshape([cos(origin(2)), sin(origin(2)), 0.0_dp, -sin(origin(2)), &
+                cos(origin(2)), 0.0_dp, 0.0_dp, 0.0_dp, 1.0_dp], [3, 3])
+            dev = 0
+            do trial = 1, 6
+                u = [0.15_dp*trial, 0.9_dp*trial, 0.37_dp*trial - 0.5_dp]
+                call free%evaluate(u(1), u(2), u(3), got)
+                call chart(u + [0.0_dp, origin], want)
+                scale = 1 + maxval(abs(want%xuu))
+                dev = max(dev, maxval(abs(matmul(turn, got%xu) - want%xu))/scale, &
+                    maxval(abs(reshape(matmul(turn, reshape(got%xuu, [3, 9])), [3, 3, 3]) &
+                    - want%xuu))/scale, maxval(abs(got%lam - want%lam)))
+            end do
+            print '(a,es10.2)', 'vmec_chart: lasym, max deviation from the analytic chart', dev
+            if (dev > 1e-9_dp) error stop 'chart without stellarator symmetry'
+        end block
     end subroutine vmec_chart
 
     subroutine chart(u, pt)
@@ -434,12 +465,13 @@ contains
     end subroutine chart
 
     subroutine write_wout(path, xm, xn, rmnc, zmns, lmns, phi, iotaf, presf, bvco, &
-            signgs)
+            signgs, rmns, zmnc, lmnc)
         character(*), intent(in) :: path
         real(dp), intent(in) :: xm(:), xn(:), rmnc(:, :), zmns(:, :), lmns(:, :), &
             phi(:), iotaf(:), presf(:), bvco(:)
         integer, intent(in) :: signgs
-        integer :: ncid, dr, dm, v(14), code
+        real(dp), intent(in), optional :: rmns(:, :), zmnc(:, :), lmnc(:, :)
+        integer :: ncid, dr, dm, v(17), code
         code = nf90_create(path, NF90_CLOBBER, ncid)
         code = code + nf90_def_dim(ncid, 'radius', size(phi), dr)
         code = code + nf90_def_dim(ncid, 'mn_mode', size(xm), dm)
@@ -457,11 +489,16 @@ contains
         code = code + nf90_def_var(ncid, 'rmnc', NF90_DOUBLE, [dm, dr], v(12))
         code = code + nf90_def_var(ncid, 'zmns', NF90_DOUBLE, [dm, dr], v(13))
         code = code + nf90_def_var(ncid, 'lmns', NF90_DOUBLE, [dm, dr], v(14))
+        if (present(rmns)) then
+            code = code + nf90_def_var(ncid, 'rmns', NF90_DOUBLE, [dm, dr], v(15))
+            code = code + nf90_def_var(ncid, 'zmnc', NF90_DOUBLE, [dm, dr], v(16))
+            code = code + nf90_def_var(ncid, 'lmnc', NF90_DOUBLE, [dm, dr], v(17))
+        end if
         code = code + nf90_enddef(ncid)
         code = code + nf90_put_var(ncid, v(1), size(phi))
         code = code + nf90_put_var(ncid, v(2), 1)
         code = code + nf90_put_var(ncid, v(3), size(xm))
-        code = code + nf90_put_var(ncid, v(4), 0)
+        code = code + nf90_put_var(ncid, v(4), merge(1, 0, present(rmns)))
         code = code + nf90_put_var(ncid, v(5), signgs)
         code = code + nf90_put_var(ncid, v(6), xm)
         code = code + nf90_put_var(ncid, v(7), xn)
@@ -472,6 +509,11 @@ contains
         code = code + nf90_put_var(ncid, v(12), rmnc)
         code = code + nf90_put_var(ncid, v(13), zmns)
         code = code + nf90_put_var(ncid, v(14), lmns)
+        if (present(rmns)) then
+            code = code + nf90_put_var(ncid, v(15), rmns)
+            code = code + nf90_put_var(ncid, v(16), zmnc)
+            code = code + nf90_put_var(ncid, v(17), lmnc)
+        end if
         code = code + nf90_close(ncid)
         if (code /= NF90_NOERR) error stop 'wout fixture'
     end subroutine write_wout
