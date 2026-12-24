@@ -726,8 +726,6 @@ contains
             if (maxval(abs(v(:3, 4:))) > 1e-6_dp*maxval(abs(u))) &
                 error stop 'linked: families of three periods couple'
         end do
-        call vacuum_matrix(torus, 3, [1], [3], 28, 16, 1.0_dp, .true., v, skew, ok, flux=.true.)
-        if (ok == 0) error stop 'linked: potential accepted'
     end subroutine linked
 
     !> Wall read from a file: the enlarged edge of a twisted torus with three

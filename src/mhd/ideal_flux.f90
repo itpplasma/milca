@@ -88,7 +88,8 @@ contains
         if (present(aligned)) space%aligned = aligned
         if (space%aligned .and. .not. edges(0) > 0) return
         if (present(vacuum)) then
-            if (any(shape(vacuum) /= merge(2, 1, potential)*size(m))) return
+            if (any(shape(vacuum) /= merge(2, 1, potential)*size(m) &
+                + merge(1, 0, potential .and. any(m == 0 .and. n == 0)))) return
             space%vacuum = vacuum
         end if
         if (present(wall_coupling) .neqv. present(wall_decay)) return
@@ -442,6 +443,9 @@ contains
                 column(space%nh + h) = space%nh + h; column(2*space%nh + h) = space%nh + h
                 factor(space%nh + h) = cmplx(0, -space%n(h), dp)
                 factor(2*space%nh + h) = cmplx(0, space%m(h), dp)
+                if (space%m(h) /= 0 .or. space%n(h) /= 0) cycle
+                column(space%nh + h) = 2*space%nh + 1
+                factor(space%nh + h) = 1; factor(2*space%nh + h) = 1
             end do
             do j = 1, edge
                 do i = 1, edge

@@ -16,11 +16,11 @@ module milca_coil_circuits
     end type coil_circuits_t
 contains
     subroutine coil_family(circuits, nfp, n0, mu, targets, inductance, dissipation, field, &
-            stations, along, coil, status)
+            stations, along, coil, status, vector)
         ! Coils that repeat in each of nfp periods with currents in the family
         ! I(turned by 2 pi/nfp) = I exp(2 pi i n0/nfp). inductance and dissipation are per
-        ! period, field(:, j, p) is the field of unit current j at targets(:, p). A
-        ! coil that a turn maps to itself carries no current. The flux of another field
+        ! period, field(:, j, p) and vector(:, j, p) are the field and the vector potential of
+        ! unit current j at targets(:, p). A coil that a turn maps to itself carries no current. The flux of another field
         ! curl A through current j is the sum of A(stations).along over coil == j.
         ! status 1: a coil has no counterpart in the next period or bad input.
         type(coil_circuits_t), intent(in) :: circuits
@@ -31,6 +31,7 @@ contains
         real(dp), allocatable, intent(out) :: stations(:, :), along(:, :)
         integer, allocatable, intent(out) :: coil(:)
         integer, intent(out) :: status
+        complex(dp), allocatable, intent(out), optional :: vector(:, :, :)
         real(dp), parameter :: twopi = 2*acos(-1.0_dp), &
             s(3) = 0.5_dp + sqrt(0.15_dp)*[-1, 0, 1], w(3) = [5, 8, 5]/18.0_dp
         integer, allocatable :: next(:), current(:), owner(:)
@@ -104,10 +105,14 @@ contains
             end do
         end do
         inductance = (inductance + conjg(transpose(inductance)))/2
+        if (present(vector)) allocate (vector(3, unknowns, size(targets, 2)), &
+            source=(0.0_dp, 0.0_dp))
         !$omp parallel do private(k, i)
         do q = 1, size(targets, 2)
             do k = 1, n
                 if (current(k) < 1) cycle
+                if (present(vector)) vector(:, current(k), q) = vector(:, current(k), q) &
+                    + mu*factor(k)*filament_potential(circuits%coils, k, targets(:, q), 0.0_dp)
                 do i = circuits%coils%first(k), circuits%coils%first(k + 1) - 1
                     field(:, current(k), q) = field(:, current(k), q) + mu/coil_mu0*factor(k) &
                         *segment_b(circuits%coils%a(:, i), circuits%coils%l(:, i), targets(:, q))

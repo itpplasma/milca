@@ -127,7 +127,7 @@ wall = 1.2, wall_openings(:, 1) = 0, 0, 40, 10, wall_openings(:, 2) = 180, 18, 3
 
 Each has the poloidal and toroidal angle of its centre and its poloidal and toroidal width. A width of 360 cuts the wall into
 separate parts. Openings repeat in every field period and follow the cells of `nvt` x `nvz`, so raise both
-numbers until the rate settles. The family n0 = 0 needs a closed wall.
+numbers until the rate settles.
 
 Closed coils in which the mode induces currents, with or without a wall, come from a MAKEGRID file:
 
@@ -137,12 +137,14 @@ coil_file = 'coils.device', coil_radius = 0.02, coil_resistance = 1e-4
 
 `coil_radius` is the radius of the conductor in m, `coil_resistance` its resistance per length in Ohm/m, 0 for an
 ideal conductor. The file holds the coils of the whole torus. Their equilibrium currents do not enter.
-Wall and coils are both ideal or both resistive. Coils do not work with the family n0 = 0.
+Wall and coils are both ideal or both resistive.
 
 The grid `nvt` x `nvz` must resolve the shape of the edge and of the wall. The output line
 `asymmetry of the vacuum matrix` measures its error. Raise both numbers until it is below
-1e-2. A free edge for n = 0 and multiples of the
-number of field periods needs `problem = 'ideal'` and no `wall_conductance`.
+1e-2.
+
+The family n0 = 0 with `free = T` contains the vertical instability of an elongated tokamak. A resistive wall slows it
+to the time scale of the wall if it is stable with an ideal one.
 
 ## Tearing and other resistive modes
 
