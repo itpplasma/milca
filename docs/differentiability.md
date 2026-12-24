@@ -597,7 +597,7 @@ Present state:
 | NN2 with islands | JVP, VJP, tangent and adjoint solve, periodic-line and residue derivatives, provider for a few parameters | full parameter set, second derivatives |
 | Reduced NN2 | exact Jacobian | adjoint solve, parameters |
 | Visco-resistive | exact Jacobian, VJP on the 2D section | VJP in 3D, steady-state adjoint |
-| Growth rates, marginal points, ballooning, tearing index | ideal growth rate at a fixed wall and ballooning limit in the [data of a VMEC state](stability-flux-coordinates.md#derivatives-of-the-growth-rate) and in the edge, profiles and flux of a [native equilibrium](spline-fourier-map.md#derivatives-in-the-data) | free edge, marginal points, non-Hermitian spectra |
+| Growth rates, marginal points, ballooning, tearing index | ideal growth rate at a fixed wall or with a [free edge](stability-flux-coordinates.md#free-plasma-edge), and ballooning limit, in the [data of a VMEC state](stability-flux-coordinates.md#derivatives-of-the-growth-rate) and in the edge, profiles and flux of a [native equilibrium](spline-fourier-map.md#derivatives-in-the-data) | resistive wall, marginal points, non-Hermitian spectra |
 
 For a simple eigenvalue of \(A(U,\theta)y=\sigma M(U,\theta)y\) with left vector
 \(w\), \(w^\dagger My=1\), and an equilibrium \(R(U,\theta)=0\):

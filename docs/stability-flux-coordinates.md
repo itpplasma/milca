@@ -566,9 +566,8 @@ the quotient is stationary there.
   therefore a `vmec_flux_t` of the changed coefficients at zero density, and
   `vmec_flux_pullback` (`milca_vmec_flux_gradient`) turns one gradient into the
   derivatives in R_mn, Z_mn, lambda_mn, iota, p on every surface and in the edge flux.
-- Open: the free edge, whose vacuum energy changes with the edge, the
-  unknowns aligned with the field, whose basis changes with B, and the link to
-  coils.
+- A [free edge](#free-plasma-edge) without a wall or with an ideal wall at rest adds the change of its vacuum energy.
+- Open: a resistive wall, coils, the unknowns aligned with the field, whose basis changes with B, and marginal points.
 - `sf_flux_pullback` continues to the edge, the profiles and the flux of a
   [native equilibrium](spline-fourier-map.md#derivatives-in-the-data).
 
@@ -663,6 +662,35 @@ grad Phi is orthogonal to every h_i, so the two energies add,
 \[
 2\,\delta W_V=-\frac1\mu\oint\Phi^*\,\partial_n\Phi\,dS+\frac1\mu\,c^HG^{-1}c. \tag{S3.41}
 \]
+
+**Change with the equilibrium.** With the edge displacement \(\xi=\xi^\rho\), \(\beta^i=\sqrt g\,B^i\) for \(i=\theta,\zeta\) and
+\(s\) the sign of \(\sqrt g\), the energy is a maximum over all fields H in the vacuum with curl H = 0 and no normal component on the wall,
+
+\[
+2\mu\,\delta W_V=\max_{\mathbf H}\Big[-\int_{\rm vacuum}|\mathbf H|^2dV
++2s\,{\rm Re}\oint\xi\,\beta^i\,\mathbf x_i\cdot\mathbf H^*\,d\theta\,d\zeta\Big],
+\]
+
+reached by the perturbed field H = B_1. Its change is therefore the change of the bracket at fixed H. The edge moves by
+\(\delta\mathbf x\), and \(\delta(\mathbf x_i\cdot\mathbf H)=\partial_i(\delta\mathbf x\cdot\mathbf H)\) at fixed H without curl. With the area
+normal \(\mathbf N=s\,\mathbf x_\theta\times\mathbf x_\zeta\) out of the plasma and
+\(s\,\beta^i\partial_i\xi=\mathbf N\cdot\mathbf H\) of (S3.34):
+
+\[
+2\mu\,\delta(\delta W_V)=\oint\Big[|\mathbf H|^2\,\mathbf N\cdot\delta\mathbf x
+-2\,{\rm Re}\,(\mathbf N\cdot\mathbf H)^*\,\mathbf H\cdot\delta\mathbf x
++2s\,{\rm Re}\,\delta(\xi\beta^i)\,\mathbf x_i\cdot\mathbf H^*\Big]d\theta\,d\zeta. \tag{S3.50}
+\]
+
+The unknown D^rho stays fixed, so \(\delta\xi=-\xi\,\delta\sqrt g/\sqrt g\). No operator of the vacuum is differentiated, and one
+vacuum solution serves every parameter. (S3.50) is the derivative before discretisation. `ideal_flux_vmec_gradient` compares it
+with re-solved states with two field periods in the families n_0 = 0 and 1, without a wall and with an ideal wall. The largest
+relative difference is
+
+| points in theta x zeta | 28 x 20 | 40 x 28 | 56 x 40 |
+|---|---|---|---|
+| eigenvalue, n_0 = 1 | 2e-5 | 4e-6 | 7e-7 |
+| vacuum energy of one displacement, n_0 = 0 and 1 | 3e-5 | 3e-6 | |
 
 h_1 starts from the field of a unit current along the magnetic axis, h_2 from grad phi with
 the potential -ln R e_z. A solution of the Neumann problem removes the normal components.
