@@ -46,8 +46,9 @@ program island_ballooning
     use milca_nonnested_coupled, only: nc_problem_t, nc_layout_t, nc_report_t, nc_layout, nc_continue
     use milca_nonnested_residual, only: nn_residual
     use milca_equilibrium_residual, only: equilibrium_residual_t
-    use milca_island_diagnostics, only: island_trace_options_t, island_point_t, &
-        island_periodic_point, island_trace
+    use milca_island_diagnostics, only: equilibrium_lines
+    use neo_island_measure, only: trace_options_t, island_point_t, &
+        periodic_point, field_line_trace
     use milca_equilibrium_state, only: EQ_VALUES, EQ_BR, EQ_BZ, EQ_BPHI, EQ_P
     use milca_nonnested_gradient, only: nn_gradient_t, nn_gradient
     use milca_local_ballooning, only: ballooning_t, field_line_ballooning
@@ -62,7 +63,7 @@ program island_ballooning
     type(nc_report_t) :: report
     type(nn_report_t) :: vr
     type(equilibrium_residual_t) :: stress
-    type(island_trace_options_t) :: opt
+    type(trace_options_t) :: opt
     type(island_point_t) :: op, xp
     type(ballooning_t) :: r, cell
     real(dp) :: rad(-8:12, 0:1), rates(-8:12, 0:1, 3), defect(-8:12, 0:1, 3)
@@ -152,11 +153,11 @@ program island_ballooning
     end if
     rs = sqrt((2 - q0)/qc)
     do j = 0, 5
-        call island_periodic_point(field, [r0 + rs + 0.02_dp*j - 0.05_dp, 0.0_dp], 0.0_dp, 2, [r0, 0.0_dp], 2, 1, opt, op)
+        call periodic_point(equilibrium_lines(field), [r0 + rs + 0.02_dp*j - 0.05_dp, 0.0_dp], 0.0_dp, 2, [r0, 0.0_dp], 2, 1, opt, op)
         if (op%status == 0) exit
     end do
     do j = 0, 5
-        call island_periodic_point(field, [r0 - 0.04_dp + 0.02_dp*j, rs - 0.02_dp], 0.0_dp, 2, [r0, 0.0_dp], 2, 1, opt, xp)
+        call periodic_point(equilibrium_lines(field), [r0 - 0.04_dp + 0.02_dp*j, rs - 0.02_dp], 0.0_dp, 2, [r0, 0.0_dp], 2, 1, opt, xp)
         if (xp%status == 0) exit
     end do
     if (op%residue < 0) print '(a)', 'phases exchanged: phi = 0 is the X phase'
@@ -209,7 +210,7 @@ contains
         integer :: i, bad
         x(:, 0) = [start, 0.0_dp]
         do i = 1, 4*turns
-            call island_trace(field, x(:, i - 1), pi/2*(i - 1), 0.25_dp, opt, x(:, i), bad)
+            call field_line_trace(equilibrium_lines(field), x(:, i - 1), pi/2*(i - 1), 0.25_dp, opt, x(:, i), bad)
             if (bad /= 0) error stop 'line'
         end do
         axis = sum(x(1, :))/size(x, 2)

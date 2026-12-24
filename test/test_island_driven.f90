@@ -45,8 +45,9 @@ program test_island_driven
     use fortfem_meridian_feec_n, only: meridian_lagrange_nodes
     use milca_nonnested_coupled, only: nc_problem_t, nc_layout_t, nc_report_t, &
                                        nc_layout, nc_continue
-    use milca_island_diagnostics, only: island_trace_options_t, island_point_t, &
-                       island_width_t, island_trace, island_periodic_point, island_width
+    use milca_island_diagnostics, only: equilibrium_lines
+    use neo_island_measure, only: trace_options_t, island_point_t, &
+                       island_width_t, field_line_trace, periodic_point, island_width
     use milca_equilibrium_state, only: EQ_VALUES, EQ_BR, EQ_BZ, EQ_BPHI
     use milca_nonnested_residual, only: nn_residual
     use milca_equilibrium_residual, only: equilibrium_residual_t
@@ -60,7 +61,7 @@ program test_island_driven
     type(nc_layout_t) :: lay
     type(nc_report_t) :: report
     type(nn_report_t) :: vacuum_report
-    type(island_trace_options_t) :: opt
+    type(trace_options_t) :: opt
     type(island_point_t) :: op, xp
     type(island_width_t) :: width
     type(equilibrium_residual_t) :: stress
@@ -182,15 +183,15 @@ program test_island_driven
         theory = 4*sqrt(abs(amplitude*response(8)/r0)/(rs/(2*r0)*shear/rs))
         phase = 0
         if (response(8) < 0) phase = pi/2
-        call island_periodic_point(field, centre + rs*[cos(phase), sin(phase)], &
+        call periodic_point(equilibrium_lines(field), centre + rs*[cos(phase), sin(phase)], &
                                    0.0_dp, 2, centre, 2, 1, opt, op)
         if (stable_case) then
             ! The stable response puts X off Z=0. No Z=0 symmetry bracket applies.
-            call island_periodic_point(field, &
+            call periodic_point(equilibrium_lines(field), &
                 centre + rs*[cos(phase + pi/2), sin(phase + pi/2)], &
                 0.0_dp, 2, centre, 2, 1, opt, xp)
         else
-            call island_periodic_point(field, &
+            call periodic_point(equilibrium_lines(field), &
                 centre + rs*[cos(phase + pi/2), sin(phase + pi/2)], &
                 0.0_dp, 2, centre, 2, 1, opt, xp, [r0 + 0.4_dp, r0 + 0.9_dp])
         end if
@@ -202,9 +203,9 @@ program test_island_driven
         inside = norm2(op%x - centre)
         ! Stronger fixed-step ladders are explicit in the error ledger.
         opt%fixed_steps = 512
-        call island_width(field, [max(0.1_dp, inside - 1.5_dp*theory), &
+        call island_width(equilibrium_lines(field), [max(0.1_dp, inside - 1.5_dp*theory), &
                      min(0.98_dp, inside + 1.5_dp*theory)], inside, centre, direction, &
-                          0.0_dp, 64.0_dp, 2, 1, opt, minor_radius, 'r [m]', width)
+                          0.0_dp, 128.0_dp, 2.0_dp, opt, width)
         opt%fixed_steps = 0
         if (width%status /= 0) error stop 'driven width unresolved'
         widths(lev) = width%metres
@@ -323,9 +324,4 @@ contains
                 rad, f, radial(ir + 1)
         end do
     end subroutine
-    function minor_radius(x) result(u)
-        real(dp), intent(in) :: x(2)
-        real(dp) :: u
-        u = norm2(x - centre)
-    end function
 end program

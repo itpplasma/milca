@@ -79,13 +79,14 @@ program test_island_orbit_derivative
     ! Parameter derivatives of island periodic orbits and residues against
     ! the analytic pendulum, against central differences of re-solved orbits
     ! of the helical-coil vacuum field, and the field-line map Jacobian
-    ! against island_stability's centred map differences.
+    ! against map_stability's centred map differences.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use island_orbit_pendulum, only: pendulum_jet_t, centre, is, shear
     use nn_vacuum_fixture, only: coils, make_coil, r0, ftor, current
     use milca_coil_jet_field, only: coil_jet_field_t
-    use milca_island_diagnostics, only: island_trace_options_t, island_trace, &
-        island_stability
+    use milca_island_diagnostics, only: equilibrium_lines
+    use neo_island_measure, only: trace_options_t, field_line_trace, &
+        map_stability
     use milca_island_sensitivity, only: island_orbit_derivative_t, &
         island_orbit_derivative
     implicit none
@@ -108,7 +109,7 @@ program test_island_orbit_derivative
 contains
     subroutine pendulum_case()
         type(pendulum_jet_t) :: field, tangents(2)
-        type(island_trace_options_t) :: opt
+        type(trace_options_t) :: opt
         type(island_orbit_derivative_t) :: o, xp
         real(dp) :: r, theta, nu, rate, dx_alpha(2)
         opt%fixed_steps = 256; opt%root_tol = 1.0e-12_dp
@@ -162,7 +163,7 @@ contains
         real(dp), intent(in) :: i, f, seed(2)
         type(island_orbit_derivative_t), intent(out) :: report
         type(coil_jet_field_t) :: base, tangents(2)
-        type(island_trace_options_t) :: opt
+        type(trace_options_t) :: opt
         opt%fixed_steps = 256; opt%root_tol = 1.0e-12_dp
         call coil_fields(i, f, base, tangents)
         call island_orbit_derivative(base, tangents, seed, 0.0_dp, 1, opt, report)
@@ -178,15 +179,15 @@ contains
         real(dp), intent(in) :: seed(2)
         type(island_orbit_derivative_t) :: o, plus, minus
         type(coil_jet_field_t) :: base, tangents(2)
-        type(island_trace_options_t) :: opt
+        type(trace_options_t) :: opt
         real(dp) :: jac(2, 2), finish(2), closure, kappa(2), h, ex(2:7), er(2:7)
         integer :: p, k, st
         call coil_solve(current, ftor, seed, o)
         ! The same discrete map without variational components closes at x.
         opt%fixed_steps = 256; opt%map_delta = 1.0e-5_dp
         call coil_fields(current, ftor, base, tangents)
-        call island_trace(base, o%x, 0.0_dp, 1.0_dp, opt, finish, st)
-        call island_stability(base, o%x, 0.0_dp, 1.0_dp, opt, jac, closure, st)
+        call field_line_trace(equilibrium_lines(base), o%x, 0.0_dp, 1.0_dp, opt, finish, st)
+        call map_stability(equilibrium_lines(base), o%x, 0.0_dp, 1.0_dp, opt, jac, closure, st)
         if (st /= 0) error stop 'coil stability'
         print '(a,2f12.8,a,i0,a,es10.2,a,f12.8,a,es10.2,a,es10.2)', 'x ', o%x, &
             ' newton ', o%newton_steps, ' closure ', norm2(finish - o%x), &

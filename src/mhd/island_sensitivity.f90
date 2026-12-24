@@ -10,7 +10,7 @@ module milca_island_sensitivity
     use milca_equilibrium_state, only: field_jet_t, EQ_JET, EQ_BPHI
     use milca_nonnested_leaves, only: fieldline_jet, fieldline_tangent_jet
     use milca_island_leaves, only: poincare_invariants, poincare_invariants_jvp
-    use milca_island_diagnostics, only: island_trace_options_t
+    use neo_island_measure, only: trace_options_t
     use fortnum_ode, only: ode_problem_t, ode_workspace_t, ode_solution_t, &
                            ode_integrate
     use fortnum_ode_cash_karp, only: cash_karp_step
@@ -52,7 +52,7 @@ contains
         class(field_jet_t), intent(in) :: field, tangents(:)
         real(dp), intent(in) :: seed(2), phi0
         integer, intent(in) :: turns
-        type(island_trace_options_t), intent(in) :: opt
+        type(trace_options_t), intent(in) :: opt
         type(island_orbit_derivative_t), intent(out) :: report
         real(dp), allocatable :: y(:)
         real(dp) :: x(2), a(2, 2), ainv(2, 2), det, hess(2, 2, 2)
@@ -116,7 +116,7 @@ contains
         class(field_jet_t), intent(in), target :: field, tangents(:)
         real(dp), intent(in) :: x(2), phi0
         integer, intent(in) :: turns, np
-        type(island_trace_options_t), intent(in) :: opt
+        type(trace_options_t), intent(in) :: opt
         real(dp), allocatable, intent(out) :: y(:)
         integer, intent(out) :: status
         type(ode_problem_t) :: problem
@@ -127,7 +127,9 @@ contains
                                  next(:), err(:)
         real(dp) :: h
         integer :: n, j, count, nfev
-        integer, target :: fault
+        ! gfortran takes everything behind a class(*), intent(in) context as unchanged by
+        ! the call. volatile keeps it from using the old value of a flag set there.
+        integer, target, volatile :: fault
         type(variational_context_t) :: context
         context%field => field; context%tangents => tangents; context%fault => fault
         n = 6

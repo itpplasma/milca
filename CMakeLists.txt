@@ -110,9 +110,9 @@ add_library(milca_ode
     ${fortnum_SOURCE_DIR}/src/ode/fortnum_ode_geometric.f90)
 target_link_libraries(milca_ode PUBLIC fortnum)
 # MAKEGRID coils reader with circuit groups (itpplasma/libneo#469) and the ten-column
-# Boozer .bc reader (itpplasma/libneo#509) from libneo main.
-# Only its two dependency-free modules are compiled; libneo itself is not configured.
-set(MILCA_LIBNEO_REVISION "94f59c176714c8598ca1b43607a353b29a2ca2a7")
+# Boozer .bc reader (itpplasma/libneo#509) and the measurement of islands shared with
+# TIAGO, from libneo main. Only these modules are compiled; libneo itself is not configured.
+set(MILCA_LIBNEO_REVISION "3c71bc4f690ea46aa1ea3fe2067a3056cb234e2d")
 # SOURCE_SUBDIR names a directory without CMakeLists.txt, so MakeAvailable only
 # populates; unlike a direct FetchContent_Populate it honours dependency
 # providers and FETCHCONTENT_SOURCE_DIR_LIBNEO in disconnected builds.
@@ -124,7 +124,9 @@ FetchContent_MakeAvailable(libneo)
 add_library(milca_libneo_coils
     ${libneo_SOURCE_DIR}/src/field/biotsavart.f90
     ${libneo_SOURCE_DIR}/src/field/makegrid_coils.f90
-    ${libneo_SOURCE_DIR}/src/field/bc_file.f90)
+    ${libneo_SOURCE_DIR}/src/field/bc_file.f90
+    ${libneo_SOURCE_DIR}/src/island_measure.f90)
+target_link_libraries(milca_libneo_coils PUBLIC fortnum)
 # Generated derivative families retain the primal ABI even for constant partials.
 # Unused primal arguments are intentional; keep other diagnostics enabled.
 set_source_files_properties(src/generated/milca_leaves.f90

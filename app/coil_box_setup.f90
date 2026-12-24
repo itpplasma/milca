@@ -9,8 +9,9 @@ module coil_box_setup
     use milca_coils_3d, only: coil_mu0
     use milca_equilibrium_state, only: equilibrium_field_t, EQ_BR, EQ_BPHI, EQ_BZ, EQ_P, &
         EQ_VALUES
-    use milca_island_diagnostics, only: island_trace_options_t, island_trace, &
-        island_point_t, island_width_t, island_periodic_point, island_width
+    use milca_island_diagnostics, only: equilibrium_lines
+    use neo_island_measure, only: trace_options_t, field_line_trace, &
+        island_point_t, island_width_t, periodic_point, island_width
     use milca_mhd_mesh, only: flux_mesh_t, flux_mesh_build
     use milca_equilibrium_nonnested, only: free_b_field_t, nn_build
     use milca_nonnested_mapped, only: nn_map_t, nn_map_build, nn_map_point, nn_map_position
@@ -120,7 +121,7 @@ contains
         ! over the periods that both lines of a start reached.
         real(dp), intent(out), optional :: distance
         type(coil_field_t) :: cq
-        type(island_trace_options_t) :: opt
+        type(trace_options_t) :: opt
         ! Section points of each line in the box (kind 1) and in the direct
         ! field (kind 2), -1 after a failed trace, and the period of failure.
         real(dp), allocatable :: path(:, :, :, :)
@@ -154,10 +155,10 @@ contains
                         exit
                     end if
                     path(:, k, kind, i) = y
-                    call island_trace(field, x, 0.0_dp, 1.0_dp/period, opt, fin, st)
+                    call field_line_trace(equilibrium_lines(field), x, 0.0_dp, 1.0_dp/period, opt, fin, st)
                 else
                     path(:, k, kind, i) = x
-                    call island_trace(cq, x, 0.0_dp, 1.0_dp/period, opt, fin, st)
+                    call field_line_trace(equilibrium_lines(cq), x, 0.0_dp, 1.0_dp/period, opt, fin, st)
                 end if
                 if (st /= 0) then
                     last(kind, i) = k
@@ -259,12 +260,10 @@ contains
         ! in both fields; huge when a chain is missing in either.
         real(dp), intent(out) :: distance
         type(coil_field_t) :: cq
-        type(island_trace_options_t) :: opt
+        type(trace_options_t) :: opt
         real(dp) :: c(2), cp(2), pts(2, 2)
         integer :: k, st
         distance = 0
-        ! the axis moves with phi: the libration test samples the sections
-        opt%section_periods = period
         c = ref_centre()
         call nn_map_position(base, map, c, 0.0_dp, cp, st)
         if (st /= 0) error stop 'island_chains: section centre'
@@ -293,8 +292,8 @@ contains
             integer :: j, st
             character(5) :: name
             name = merge('box  ', 'coils', mapped)
-            call island_periodic_point(f, [sum(b)/2, 0.0_dp], 0.0_dp, turns(k), centre, &
-                m(k), n(k), opt, pt, symmetry_bracket=b)
+            call periodic_point(equilibrium_lines(f), [sum(b)/2, 0.0_dp], 0.0_dp, turns(k), centre, &
+                m(k), n(k), opt, pt, bracket=b)
             if (pt%status /= 0) then
                 write (*, '(i5,1x,a,a,i0)') k, name, ' no periodic point, status ', pt%status
                 x = huge(1.0_dp)
@@ -306,8 +305,9 @@ contains
             tried = pt%residue > 0 .and. pt%residue < 1 .and. reach(k) > 0
             if (tried) then
                 s = norm2(pt%x - centre); dir = (pt%x - centre)/s
-                call island_width(f, [s - reach(k), s + reach(k)], s, centre, dir, 0.0_dp, &
-                    real(32*turns(k), dp), m(k), n(k), opt, section_r, 'R (m)', wd)
+                call island_width(equilibrium_lines(f), &
+                    [s - reach(k), s + reach(k)], s, centre, dir, 0.0_dp, &
+                    real(32*m(k)*turns(k), dp), real(turns(k), dp), opt, wd)
                 if (wd%status == 0) then
                     do j = 1, 2
                         y = centre + wd%edge(j)*dir
@@ -343,11 +343,5 @@ contains
             end do
         end function
     end subroutine
-
-    pure function section_r(x) result(r)
-        real(dp), intent(in) :: x(2)
-        real(dp) :: r
-        r = x(1)
-    end function
 
 end module coil_box_setup

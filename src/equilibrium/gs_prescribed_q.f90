@@ -150,7 +150,9 @@ contains
         real(dp) :: pressure, fprobe, jacobian_seconds, solve_seconds
         real(dp) :: t_load, t_response, t_readback
         integer :: n, nb, nr, na, nu, i, j, k, element, newton
-        integer, target :: calls, failure
+        ! gfortran takes everything behind a class(*), intent(in) context as unchanged by
+        ! the call. volatile keeps it from using the old value of a flag set there.
+        integer, target, volatile :: calls, failure
         logical :: exact, talk, uniform_grid, good, regularized, adaptive, converged
         real(dp), allocatable :: smooth_rows(:, :)
         real(dp), allocatable, target :: wsqrt(:), sample_now(:)

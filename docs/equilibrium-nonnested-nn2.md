@@ -368,7 +368,8 @@ and is not an NN2 reference.
 
 ## Island diagnostics
 
-`milca_island_diagnostics` takes any `equilibrium_field_t`. It traces
+`neo_island_measure` of libneo, shared with TIAGO, measures islands. `equilibrium_lines` of
+`milca_island_diagnostics` passes it any `equilibrium_field_t`. It traces
 `d(R,Z)/dphi = R (B_R,B_Z)/B_phi` with FortNum Cash--Karp, adaptive with
 declared absolute/relative tolerances or on a fixed-step ladder. The chart
 requires nonzero B_phi and R > 0 along the trace. The section angle, the
@@ -378,10 +379,9 @@ Phase is `m atan2(Z-Zc,R-Rc) - n phi` modulo 2 pi. The residue is Greene's
 periodic point, without assuming canonical (R,Z) coordinates away from it.
 
 Fixed points use FortNum Newton with a centred map Jacobian at a declared
-displacement. The symmetry fallback bisects the half-period Z return on
-Z = 0 when the caller supplies a bracket, and a seed that does not close is
-refined by complete-map Newton. Both routes are checked against the
-complete N-turn closure. A reflected continuous coil does not guarantee a
+displacement. If Newton fails and the caller supplies a bracket, the point whose Z
+returns to 0 after half the turns starts complete-map Newton again. Both
+routes are checked against the complete N-turn closure. A reflected continuous coil does not guarantee a
 reflected triangulation, so a small half-turn residual alone never
 establishes an FEEC periodic orbit.
 
@@ -396,9 +396,8 @@ changes are unavailable.
 Position, residue and phase indicators compare two solves with tracing
 tolerances divided by eight, maximum step halved and map displacement
 halved (or a doubled fixed-step count). They are refinement indicators, not
-certified error bars. Width is the finite-time helical libration on a
-declared straight section chord, reported with its radius label and units.
-Its indicators are trace refinement, doubled observation time and radial
+certified error bars. Width is the finite-time libration on a declared
+straight chord of the section. Its indicators are trace refinement, doubled observation time and radial
 bracket resolution. It does not claim an invariant separatrix in a
 stochastic layer. An exact pendulum map is the regression oracle for this
 finite-time width, N = 2 points, phase, residue and determinant.

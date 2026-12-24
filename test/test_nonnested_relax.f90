@@ -278,12 +278,8 @@ contains
             xpoint, .false.)
         call stability(xpoint, .false., tr, defect)
         if (tr <= 2) error stop 'X point lost'
-        !$omp parallel sections default(shared)
-        !$omp section
         lower = island_edge(0.36_dp, 0.48_dp, .false., 32.0_dp, 256)
-        !$omp section
         upper = island_edge(0.63_dp, 0.48_dp, .false., 32.0_dp, 256)
-        !$omp end parallel sections
         width = upper - lower
         print '(a,5es14.6)', 'O(R,Z), X(R,Z), width ', opoint, xpoint, width
     end subroutine

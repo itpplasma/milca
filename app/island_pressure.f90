@@ -93,8 +93,9 @@ program island_pressure
     use milca_shift_invert, only: shift_invert_spectrum
     use fortsparse, only: csc_t
     use milca_equilibrium_state, only: equilibrium_field_t
-    use milca_island_diagnostics, only: island_trace_options_t, island_point_t, &
-        island_periodic_point
+    use milca_island_diagnostics, only: equilibrium_lines
+    use neo_island_measure, only: trace_options_t, island_point_t, &
+        periodic_point
     implicit none
     integer, parameter :: npts = 99
     type(flux_mesh_t) :: fm
@@ -107,7 +108,7 @@ program island_pressure
     type(nc_layout_t) :: lay
     type(rm_layout_t) :: rlay
     type(nc_report_t) :: report
-    type(island_trace_options_t) :: opt
+    type(trace_options_t) :: opt
     type(island_point_t) :: pt
     real(dp), allocatable :: x(:), rings(:)
     real(dp) :: ratio, g_par, g_ratio, p_b, u, th, pts(3, 4), val(EQ_VALUES, 4), seeds(2, 4)
@@ -191,10 +192,10 @@ program island_pressure
     opt%rtol = 1.0e-9_dp; opt%atol = 1.0e-11_dp; opt%root_tol = 2.0e-6_dp
     do k = 1, 8
         if (k <= 4) then
-            call island_periodic_point(vacuum, seeds(:, k), 0.0_dp, 2, [3.0_dp, 0.0_dp], &
+            call periodic_point(equilibrium_lines(vacuum), seeds(:, k), 0.0_dp, 2, [3.0_dp, 0.0_dp], &
                 2, 1, opt, pt)
         else
-            call island_periodic_point(solved, seeds(:, k - 4), 0.0_dp, 2, [3.0_dp, 0.0_dp], &
+            call periodic_point(equilibrium_lines(solved), seeds(:, k - 4), 0.0_dp, 2, [3.0_dp, 0.0_dp], &
                 2, 1, opt, pt)
         end if
         print '(a, a, i0, a, 2f10.6, a, f10.6, a, f10.6, a, es10.2, a, es10.2)', &
