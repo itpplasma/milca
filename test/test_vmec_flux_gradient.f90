@@ -25,7 +25,7 @@ program test_vmec_flux_gradient
         'pressure', 'flux', 'all']
     integer, parameter :: odd(mn) = [0, 0, 0, 0, 0, 1, 1, 1, 1, 1]
     real(dp), parameter :: xm(mn) = [0, 1, 1, 1, 0, 0, 1, 1, 1, 0], &
-        xn(mn) = [0, 0, 2, 2, 2, 0, 0, 2, 2, 2], gam = 5.0_dp/3, h = 1.8e-4_dp, &
+        xn(mn) = [0, 0, 2, 2, 2, 0, 0, 2, 2, 2], gam = 5.0_dp/3, h = 2.5e-4_dp, &
         origin(2) = [0.7_dp, 0.4_dp]
     type :: data_t
         real(dp) :: r(mn, ns) = 0, z(mn, ns) = 0, l(mn, ns) = 0, iota(ns) = 0, p(ns) = 0, &
@@ -230,7 +230,9 @@ contains
             if (abs(product - along) > 1e-11_dp*abs(along)) error stop 'transpose'
             ! The vacuum term is the derivative before discretisation: its error is 1e-5 on
             ! this grid and 1e-6 on 40 x 28 points.
-            if (abs(product - fine) > merge(5e-5_dp, 1e-7_dp, free)*abs(fine)) &
+            ! The eigenvalue is rounded at 1e-14, which the weights of the differences turn
+            ! into at most 1.7e-14/h.
+            if (abs(product - fine) > merge(5e-5_dp, 1e-7_dp, free)*abs(fine) + 1.7e-14_dp/h) &
                 error stop 'difference'
         end do
     end subroutine compare
