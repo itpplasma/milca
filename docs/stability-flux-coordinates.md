@@ -524,6 +524,62 @@ D^\zeta = \sqrt g\,\mu B^\zeta - \frac{\eta B_\theta}{B^2}, \tag{S3.24}
 the dots the part of xi^rho along the radial coordinate line. They need a rigid
 core and Boozer angles.
 
+## Derivatives of the growth rate
+
+For an eigenpair K x = lambda M x of the Hermitian ideal problem with
+x^H M x = 1 and lambda a simple eigenvalue,
+
+\[
+\delta\lambda=x^H(\delta K-\lambda\,\delta M)x
+=\sum_q w_q\Big[\frac{\partial e}{\partial E}\Big]_q\cdot\delta E_q,\qquad
+e=|\sqrt g|\,\big(\mathcal W(\xi,\xi)-\lambda\rho|\xi|^2\big).
+\]
+
+q runs over the quadrature points of the assembly with weights w_q. E holds
+the data of the equilibrium at a point: the first and second derivatives of
+the chart, psi', psi'', iota, iota', the derivatives of lambda, p, p' and rho.
+W is the energy density of the assembly. The change of x drops out, since
+the quotient is stationary there.
+
+- `flux_eigenvalue_gradient` (`milca_ideal_flux_gradient`) returns the
+  derivatives at all points in one pass, and `flux_eigenvalue_jvp` their product
+  with the change of an equilibrium at fixed (rho, theta, zeta). The cost does not
+  grow with the number of parameters.
+- The leaf `flux_energy_gradient` of `gen/gen_ideal_flux.f90` emits e and its
+  derivatives.
+- A `vmec_flux_t` is linear in its data in the VMEC angle. The change of a state is
+  therefore a `vmec_flux_t` of the changed coefficients at zero density, and
+  `vmec_flux_pullback` (`milca_vmec_flux_gradient`) turns one gradient into the
+  derivatives in R_mn, Z_mn, lambda_mn, iota, p on every surface and in the edge flux.
+- Open: the free edge, whose vacuum energy changes with the edge, the
+  unknowns aligned with the field, whose basis changes with B, and the change
+  of the equilibrium with its parameters.
+
+The ballooning limit gamma^2 on one field line is a quotient too. With its
+eigenvector X at fixed rho, alpha and zeta_0,
+
+\[
+\delta\gamma^2=\frac{-\int\big[\delta b\,X'^2+\delta d\,X^2+\gamma^2\,\delta m\,X^2\big]d\zeta}
+{\int m\,X^2 d\zeta},\qquad
+b=\frac{k^2B^\zeta}{B^2},\quad d=\frac{D}{B^\zeta},\quad m=\frac{\mu\rho k^2}{B^2B^\zeta}.
+\]
+
+The line theta + lambda - iota zeta = alpha moves with the equilibrium,
+
+\[
+\delta\theta=\frac{\zeta\,\delta\iota-\delta\lambda}{1+\lambda_\theta},
+\]
+
+which adds the change of b, d and m along theta. At the maximum over alpha and
+zeta_0 the result is the derivative of the maximum. `ballooning_gradient`
+(`milca_local_ballooning`) returns it in the same form as the growth rate, so
+the product with a change and the VMEC coefficients follow from the same routines.
+
+| Test | Content |
+|---|---|
+| `ideal_flux_gradient` | kink of a screw pinch in a twisted chart with two field periods: lambda scales as 1/rho, B^2 and 1/L^2 to 1e-13. The derivatives in radius, length and twist of the chart agree with differences of re-solved eigenvalues to 5e-10. The ballooning limit on one line passes the same checks to 3e-10 |
+| `ideal_flux_vmec_gradient` | derivatives in the coefficients of a VMEC state with two field periods: the sum over the coefficients equals the derivative along the changed state to 1e-13. Differences of re-solved eigenvalues approach it with order 4, to 3e-8. For the ballooning limit both agree to 1e-9 |
+
 ## Free plasma edge
 
 At a fixed edge D^rho vanishes at rho = 1. At a free edge its boundary value is

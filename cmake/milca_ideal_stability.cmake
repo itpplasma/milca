@@ -46,11 +46,16 @@ if(TARGET milca_gen_support)
     set_tests_properties(ideal_flux_exact_identities_and_regeneration PROPERTIES
         TIMEOUT 600 LABELS "mhd;stability")
 endif()
-target_sources(milca_mhd PRIVATE src/mhd/flux_chart.f90 src/mhd/ideal_flux.f90 src/mhd/ideal_flux_tokamak.f90
+target_sources(milca_mhd PRIVATE src/mhd/flux_chart.f90 src/mhd/ideal_flux.f90
+    src/mhd/ideal_flux_gradient.f90 src/mhd/ideal_flux_tokamak.f90
     src/mhd/ideal_mercier.f90 src/mhd/local_ballooning.f90 src/mhd/vacuum_family.f90 src/mhd/wall_surface.f90 src/mhd/nested_flux.f90 src/mhd/ideal_families.f90
     src/mhd/resistive_families.f90 src/mhd/resistive_wall.f90)
 add_library(milca_ideal_flux_charts STATIC test/support/ideal_flux_charts.f90)
 target_link_libraries(milca_ideal_flux_charts PUBLIC milca_mhd)
+add_executable(test_ideal_flux_gradient test/test_ideal_flux_gradient.f90)
+target_link_libraries(test_ideal_flux_gradient PRIVATE milca_ideal_flux_charts)
+add_test(NAME ideal_flux_gradient COMMAND test_ideal_flux_gradient)
+set_tests_properties(ideal_flux_gradient PROPERTIES TIMEOUT 300)
 add_executable(test_ideal_flux test/test_ideal_flux.f90)
 target_link_libraries(test_ideal_flux PRIVATE milca_ideal_flux_charts)
 foreach(case leaves kink uniform family energy spectrum mercier ballooning continuum
@@ -99,12 +104,17 @@ set_tests_properties(nested_flux_study PROPERTIES TIMEOUT 3600 PROCESSORS 16
     LABELS "mhd;stability;slow" ENVIRONMENT "OMP_NUM_THREADS=16;OPENBLAS_NUM_THREADS=1")
 # Mode families of 3D equilibria and VMEC wout input (docs/stability-flux-coordinates.md,
 # stage S3).
-add_library(milca_ideal_vmec src/import/ideal_flux_vmec.f90 src/import/gvec_state.f90
+add_library(milca_ideal_vmec src/import/ideal_flux_vmec.f90
+    src/import/vmec_flux_gradient.f90 src/import/gvec_state.f90
     src/mhd/flux_sfl.f90
     src/import/terpsichore_files.f90 src/import/cobravmec_files.f90
     src/import/assignments.f90 src/import/stability_driver.f90
     src/import/stability_convergence.f90)
 target_link_libraries(milca_ideal_vmec PUBLIC milca_mhd milca_importers)
+add_executable(test_vmec_flux_gradient test/test_vmec_flux_gradient.f90)
+target_link_libraries(test_vmec_flux_gradient PRIVATE milca_ideal_vmec)
+add_test(NAME ideal_flux_vmec_gradient COMMAND test_vmec_flux_gradient)
+set_tests_properties(ideal_flux_vmec_gradient PROPERTIES TIMEOUT 300)
 # Shear-Alfven eigenmodes of the full ideal-MHD operator (docs/alfven.md).
 add_executable(mhd_stability app/mhd_stability.f90)
 target_link_libraries(mhd_stability PRIVATE milca_ideal_vmec)
