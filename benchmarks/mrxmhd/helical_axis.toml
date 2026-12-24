@@ -1,0 +1,197 @@
+[physics]
+igeometry = 3
+nfp = 3
+nvol = 3
+mpol = 3
+ntor = 1
+lconstraint = 3
+mupfits = 128
+ladiabatic = 0
+mupftol = 1e-10
+rpol = 1.0
+rtor = 1.0
+lreflect = 0
+lfreebound = 0
+phiedge = 1.0
+curtor = 1.0381235802e-09
+curpol = 0.0
+gamma = 0.0
+pscale = 0.0
+enforce_stell_sym = true
+lrad = [7, 5, 5]
+pl = [0, 0, 0]
+ql = [0, 0, 0]
+pr = [0, 0, 0]
+qr = [0, 0, 0]
+lp = [0, 0, 0]
+lq = [0, 0, 0]
+rp = [0, 0, 0]
+rq = [0, 0, 0]
+tflux = [0.2, 0.6, 1.0]
+pflux = [0.0, 0.0, 0.0]
+pressure = [0.0, 0.0, 0.0]
+adiabatic = [0.0, 0.0, 0.0]
+mu = [0.0, 0.0, 0.0]
+ivolume = [0.0, 0.0, 0.0]
+iota = [-0.25, -0.23082, -0.2, -0.19]
+oita = [-0.25, -0.23082, -0.2, -0.19]
+isurf = [0.0, 0.0, 0.0]
+helicity = [-115.5779793557946, -107.4750041496517, -1148.051392916677]
+rac = [5.0, 0.25]
+zas = [0.0, -0.25]
+ras = [0.0, 0.0]
+zac = [0.0, 0.0]
+
+[physics.rbc]
+"(0, 0)" = 5
+"(0, 1)" = 0.4
+"(1, 0)" = 0.6
+"(1, 1)" = 0.03
+
+[physics.zbs]
+"(0, 1)" = -0.4
+"(1, 0)" = 0.6
+"(1, 1)" = -0.03
+
+[physics.rbs]
+
+[physics.zbc]
+
+[physics.rwc]
+"(0, 0)" = 5
+"(0, 1)" = 0.4
+"(1, 0)" = 0.6
+"(1, 1)" = 0.03
+
+[physics.zws]
+"(0, 1)" = -0.4
+"(1, 0)" = 0.6
+"(1, 1)" = -0.03
+
+[physics.rws]
+
+[physics.zwc]
+
+[physics.vns]
+
+[physics.bns]
+
+[physics.vnc]
+
+[physics.bnc]
+
+[physics.allrzrz.interface_1.rbc]
+"(0, 0)" = 5
+"(0, 1)" = 0.4
+"(1, 0)" = 0.3
+"(1, 1)" = 0.015
+
+[physics.allrzrz.interface_1.zbs]
+"(0, 1)" = -0.4
+"(1, 0)" = 0.3
+"(1, 1)" = -0.015
+
+[physics.allrzrz.interface_1.rbs]
+
+[physics.allrzrz.interface_1.zbc]
+
+[physics.allrzrz.interface_2.rbc]
+"(0, 0)" = 5
+"(0, 1)" = 0.4
+"(1, 0)" = 0.465
+"(1, 1)" = 0.02325
+
+[physics.allrzrz.interface_2.zbs]
+"(0, 1)" = -0.4
+"(1, 0)" = 0.465
+"(1, 1)" = -0.02325
+
+[physics.allrzrz.interface_2.rbs]
+
+[physics.allrzrz.interface_2.zbc]
+
+[physics.allrzrz.interface_3.rbc]
+"(0, 0)" = 5
+"(0, 1)" = 0.4
+"(1, 0)" = 0.6
+"(1, 1)" = 0.03
+
+[physics.allrzrz.interface_3.zbs]
+"(0, 1)" = -0.4
+"(1, 0)" = 0.6
+"(1, 1)" = -0.03
+
+[physics.allrzrz.interface_3.rbs]
+
+[physics.allrzrz.interface_3.zbc]
+
+[numeric]
+linitialize = 0
+lautoinitbn = 1
+lzerovac = 0
+ndiscrete = 2
+nquad = -1
+impol = -4
+intor = -4
+lsparse = 0
+lsvdiota = 0
+imethod = 3
+iorder = 2
+iprecon = 1
+iotatol = -1.0
+mregular = -1
+lrzaxis = 2
+ntoraxis = 3
+lvcgrid = 0
+
+[local]
+linitgues = 1
+lposdef = 0
+maxrndgues = 1.0
+
+[diagnostics]
+odetol = 1e-07
+absreq = 1e-08
+relreq = 1e-08
+absacc = 0.0001
+epsr = 1e-08
+nppts = 0
+ppts = 0.0
+nptrj = [3, 3, 3]
+lhevalues = false
+lhevectors = false
+lhmatrix = false
+dpp = -1
+dqq = -1
+lerrortype = 0
+drz = 1e-05
+lcheck = 0
+ltiming = false
+ltransform = false
+fudge = 1.0
+scaling = 1.0
+
+[global]
+lfindzero = 0
+escale = 0.0
+opsilon = 1.0
+pcondense = 4.0
+epsilon = 1.0
+wpoloidal = 1.0
+upsilon = 1.0
+forcetol = 1e-12
+c05xmax = 1e-06
+c05xtol = 1e-12
+c05factor = 0.01
+lreadgf = false
+mfreeits = 0
+bnstol = 1e-06
+bnsblend = 0.666
+gbntol = 1e-06
+gbnbld = 0.666
+vcasingeps = 1e-12
+vcasingtol = 1e-08
+vcasingits = 8
+vcasingper = 1
+vcnt = 256
+vcnz = 256
