@@ -11,7 +11,10 @@
 !! and the parallel current from the reduced Ampere law.
 !! Prints the resonant field c21, the 2/1 O and X points of the total field
 !! and p at phi = 0 along the rays theta = 0, pi/2, pi, 3 pi/2.
-!! usage: island_pressure RATIO NR ORDER MODES S0 G_PAR [P_B [G_PAR/G_PERP [MODEL]]]
+!! usage: island_pressure RATIO NR ORDER MODES S0 G_PAR [P_B [G_PAR/G_PERP [MODEL [CHI_PERP SHIFT]]]]
+!! With CHI_PERP the reduced state is followed by its growth rates nearest
+!! SHIFT, for unit density, gamma = 5/3 and the diffusivities CHI_PERP and
+!! RATIO CHI_PERP.
 module island_pressure_case
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use island_heat_case, only: island_b, gauss
@@ -86,7 +89,9 @@ program island_pressure
     use milca_nonnested_coupled, only: nc_problem_t, nc_layout_t, nc_report_t, &
         nc_layout, nc_continue, nc_background
     use milca_reduced_mhd, only: rm_layout_t, rm_layout, rm_continue, rm_field_t, &
-        rm_defect
+        rm_defect, rm_motion_t, rm_pencil
+    use milca_shift_invert, only: shift_invert_spectrum
+    use fortsparse, only: csc_t
     use milca_equilibrium_state, only: equilibrium_field_t
     use milca_island_diagnostics, only: island_trace_options_t, island_point_t, &
         island_periodic_point
@@ -174,6 +179,7 @@ program island_pressure
         print '(a, 3es10.2)', '# dropped/kept: Ohm |B|^2, Ampere B_v.J_perp, J_perp(B) ', &
             defect
     end if
+    if (command_argument_count() >= 11) call growth()
     do i = 1, 3
         u = 0.65_dp + 0.05_dp*(i - 1)
         cv = resonant(vacuum, u); ct = resonant(solved, u)
@@ -207,4 +213,39 @@ program island_pressure
         if (any(sts /= 0)) error stop 'sample'
         print '(f8.5, 4es17.9)', u, val(EQ_P, :)
     end do
+contains
+    subroutine growth()
+        ! The state depends on chi_par/chi_perp only, its growth rates on both.
+        type(nc_problem_t) :: dynamic
+        type(rm_motion_t) :: motion
+        type(csc_t) :: shifted, mass
+        logical, allocatable :: massless(:)
+        complex(dp) :: values(4)
+        complex(dp), allocatable :: vectors(:, :)
+        real(dp) :: residuals(4), chi, weight(0:32)
+        integer :: j, n
+        if (model /= 'reduced') error stop 'growth rates need MODEL = reduced'
+        call get_command_argument(10, arg); read (arg, *) chi
+        call get_command_argument(11, arg); read (arg, *) motion%shift
+        dynamic = problem
+        dynamic%chi_perp = chi; dynamic%chi_par = ratio*chi
+        call rm_pencil(plasma, dynamic, x, motion, shifted, mass, massless, st)
+        if (st /= 0) error stop 'pencil'
+        allocate (vectors(rlay%n, size(values)))
+        call shift_invert_spectrum(shifted, mass, massless, motion%shift, values, vectors, &
+            residuals, st)
+        if (st /= 0) error stop 'spectrum'
+        do j = 1, size(values)
+            weight = 0
+            do n = 0, 2*rlay%modes
+                associate (part => vectors(rlay%iphi + n*rlay%n0 + 1:rlay%iphi &
+                        + (n + 1)*rlay%n0, j))
+                    weight((n + 1)/2) = weight((n + 1)/2) + sum(abs(part)**2)
+                end associate
+            end do
+            weight = sqrt(weight/sum(weight))
+            print '(a, 2es14.6, a, es9.1, a, *(f7.4))', '# growth rate, frequency ', &
+                values(j), ' residual ', residuals(j), ' |Phi_n| ', weight(:rlay%modes)
+        end do
+    end subroutine
 end program

@@ -4,8 +4,7 @@ module milca_vrmhd_steady
     !! to zero as the residual falls (switched evolution relaxation).
     !! See docs/vrmhd-cylinder.md#stationary-solve.
     use, intrinsic :: iso_fortran_env, only: dp => real64
-    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_value, &
-        ieee_quiet_nan
+    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
     use milca_vrmhd_parameters, only: vrmhd_parameters_t
     use milca_vrmhd_section, only: vrmhd_section_t, vrmhd_section_jacobian
     use milca_vrmhd_stationary, only: vrmhd_stationary_t, vrmhd_stationary_residual, &
@@ -15,8 +14,7 @@ module milca_vrmhd_steady
         sparse_factor_stats, sparse_factor_stats_t, &
         FORTSPARSE_LU_SUPERNODAL
     use fortnum_krylov, only: real_linear_operator_t, real_fgmres
-    use fortnum_eigen, only: krylov_schur, eigen_options_t, eigen_stats_t, &
-        eigen_real_operator_dp_t, EIGEN_LARGEST_MAGNITUDE
+    use milca_shift_invert, only: shift_invert_spectrum
     implicit none
     private
 
@@ -62,16 +60,6 @@ module milca_vrmhd_steady
         integer :: failures = 0
     contains
         procedure :: apply => factor_apply
-    end type
-
-    !> (R_U + sigma M)^(-1) M with the factor and mass it captures.
-    type, extends(eigen_real_operator_dp_t) :: shift_invert_t
-        type(csc_t) :: mass
-        type(sparse_solver_t) :: solver
-        logical, allocatable :: massless(:)
-        integer :: ndof = 0
-    contains
-        procedure :: apply => shift_invert_apply
     end type
 contains
     subroutine vrmhd_steady_solve(op, steady, p, boundary, source, load, u, &
@@ -229,14 +217,10 @@ contains
         real(dp), intent(out) :: residuals(:)
         integer, intent(out) :: info
         type(vrmhd_section_t) :: held
-        type(csc_t) :: shifted
-        type(shift_invert_t) :: transform
-        type(fortsparse_status_t) :: st
-        type(eigen_options_t) :: options
-        type(eigen_stats_t) :: stats
-        real(dp), allocatable :: start(:), zero(:)
-        complex(dp), allocatable :: theta(:)
-        integer :: status, i
+        type(csc_t) :: shifted, mass
+        real(dp), allocatable :: zero(:)
+        logical, allocatable :: massless(:)
+        integer :: status
         info = -1
         held = op
         held%fixed = op%fixed .or. frozen
@@ -245,42 +229,12 @@ contains
         if (status /= 0) return
         allocate (zero(op%ndof), source=0.0_dp)
         call vrmhd_section_jacobian(held, p, u(:op%ndof), zero, source, 1.0_dp, &
-            transform%mass, status, mass_only=.true.)
+            mass, status, mass_only=.true.)
         if (status /= 0) return
-        allocate (transform%massless(steady%ndof), source=.true.)
-        transform%massless(:op%ndof) = held%fixed
-        transform%ndof = op%ndof
-        transform%solver%options%lu_method = FORTSPARSE_LU_SUPERNODAL
-        call sparse_factor(transform%solver, shifted, st)
-        if (.not. status_ok(st)) return
-        allocate (start(steady%ndof), theta(size(values)))
-        do i = 1, steady%ndof
-            start(i) = sin(1.7_dp*i) + 0.3_dp*cos(0.37_dp*i*i)
-        end do
-        where (transform%massless) start = 0
-        options%max_basis = max(40, 4*size(values))
-        options%retain = max(2*size(values), 20)
-        options%max_restarts = 300
-        options%which = EIGEN_LARGEST_MAGNITUDE
-        call krylov_schur(transform, start, theta, vectors, residuals, 1.0e-10_dp, &
-            options, info, stats)
-        call sparse_free(transform%solver)
-        values = sigma - 1/theta
-    end subroutine
-
-    subroutine shift_invert_apply(self, x, y)
-        class(shift_invert_t), intent(inout) :: self
-        real(dp), intent(in) :: x(:)
-        real(dp), intent(out) :: y(:)
-        real(dp), allocatable :: mx(:)
-        type(fortsparse_status_t) :: st
-        allocate (mx(size(x)), source=0.0_dp)
-        mx(:self%ndof) = csc_matvec(self%mass, merge(0.0_dp, x(:self%ndof), &
-            self%massless(:self%ndof)))
-        where (self%massless) mx = 0
-        call sparse_solve(self%solver, mx, y, st)
-        ! A failed solve must not pass as an eigenvector image.
-        if (.not. status_ok(st)) y = ieee_value(1.0_dp, ieee_quiet_nan)
+        allocate (massless(steady%ndof), source=.true.)
+        massless(:op%ndof) = held%fixed
+        call shift_invert_spectrum(shifted, mass, massless, sigma, values, vectors, &
+            residuals, info)
     end subroutine
 
     subroutine matrix_apply(self, input, output)

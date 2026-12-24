@@ -75,7 +75,7 @@ module milca_nonnested_coupled
     public :: nc_scalar3_i, nc_continue, nc_validate, nc_jvp, nc_vjp, nc_trig
     public :: nc_source_data, nc_factor_reduced, nc_background
     public :: nc_tangent_t, nc_tangent_factor, nc_tangent_solve, nc_tangent_free
-    public :: nc_newton_step, nc_abs_matvec
+    public :: newton_system_t, nc_newton, reduced_system
 
     abstract interface
         function nc_scalar3_i(x, phi) result(w)
@@ -161,6 +161,48 @@ module milca_nonnested_coupled
     ! Smallest assembly batch; jacobian_ops takes two elements per thread
     ! if that is more, so that no thread idles.
     integer, parameter :: chunk = 64
+    ! Relative correction that a converged Newton solve may still ask for.
+    real(dp), parameter :: correction_tol = 1.0e-8_dp
+
+    !> A nonlinear system for nc_newton. Block k of the unknowns holds the
+    !> entries before(k) + 1 to last(k). Entries with mask are fixed, entry i is
+    !> tied to rep(i), load is the absolute weak source. multiplier is a block
+    !> that vanishes at the solution and carries rounding only, 0 for none.
+    type, abstract :: newton_system_t
+        logical, allocatable :: mask(:)
+        integer, allocatable :: rep(:), before(:), last(:)
+        real(dp), allocatable :: load(:)
+        integer :: multiplier = 0
+    contains
+        procedure(newton_residual_i), deferred :: residual
+        procedure(newton_jacobian_i), deferred :: jacobian
+    end type newton_system_t
+
+    abstract interface
+        subroutine newton_residual_i(self, x, r, status)
+            import :: newton_system_t, dp
+            class(newton_system_t), intent(in) :: self
+            real(dp), intent(in) :: x(:)
+            real(dp), allocatable, intent(out) :: r(:)
+            integer, intent(out) :: status
+        end subroutine newton_residual_i
+        subroutine newton_jacobian_i(self, x, jac, status)
+            import :: newton_system_t, csc_t, dp
+            class(newton_system_t), intent(in) :: self
+            real(dp), intent(in) :: x(:)
+            type(csc_t), intent(out) :: jac
+            integer, intent(out) :: status
+        end subroutine newton_jacobian_i
+    end interface
+
+    type, extends(newton_system_t) :: coupled_system_t
+        type(free_b_field_t), pointer :: field => null()
+        type(nc_problem_t), pointer :: problem => null()
+        type(nc_ops_t), pointer :: ops => null()
+    contains
+        procedure :: residual => coupled_residual
+        procedure :: jacobian => coupled_jacobian
+    end type coupled_system_t
 
     ! One stage of nc_continue: nc_solve at the anisotropy of s = t.
     type, extends(continuation_stage_t) :: anisotropy_stage_t
@@ -569,32 +611,29 @@ contains
     end subroutine
 
     subroutine nc_solve(field, problem, x, report, status, tol, max_steps)
-        ! Newton with the exact Jacobian and residual backtracking. On entry
+        ! Newton solution of the coupled problem (nc_newton). On entry
         ! x is the seed; its fixed entries are the boundary data and tied
         ! entries must agree. On exit the field holds B = curl A (all
         ! modes), psi = a of mode 0 and the transported p blocks.
         ! Tangents and adjoints of the converged state are solves with the
         ! same Jacobian (equation level); the iteration is not differentiated.
-        type(free_b_field_t), intent(inout) :: field
-        type(nc_problem_t), intent(in) :: problem
+        type(free_b_field_t), intent(inout), target :: field
+        type(nc_problem_t), intent(in), target :: problem
         real(dp), intent(inout) :: x(:)
         type(nc_report_t), intent(out) :: report
         integer, intent(out) :: status
         real(dp), intent(in), optional :: tol
         integer, intent(in), optional :: max_steps
         type(nc_layout_t) :: lay
-        type(nc_ops_t) :: ops
-        type(csc_t) :: jac
-        type(sparse_solver_t) :: solver
-        real(dp), allocatable :: r(:), dx(:), trial(:), scale(:), rt(:), load(:)
+        type(nc_ops_t), target :: ops
+        type(coupled_system_t) :: system
+        real(dp), allocatable :: load(:)
         logical, allocatable :: mask(:)
         integer, allocatable :: rep(:)
-        real(dp) :: target, merit, merit_trial, alpha, w(5)
-        integer :: it, steps, st, ls
+        real(dp) :: target
+        integer :: steps, st
         character(160) :: why
-        logical :: factored
         status = 1
-        factored = .false.
         target = 1.0e-11_dp; steps = 30
         if (present(tol)) target = tol
         if (present(max_steps)) steps = min(max_steps, 40)
@@ -630,53 +669,13 @@ contains
                 end if
             end if
         end if
-        w = huge(1.0_dp)
-        why = ''
-        do it = 0, steps
-            ! After a step, r is already the residual of the accepted trial.
-            if (it == 0) call residual_ops(field, problem, ops, x, r, st)
-            if (st /= 0) exit
-            call jacobian_ops(field, problem, ops, x, jac, st)
-            if (st /= 0) exit
-            ! Normwise backward error |r|/(|J||x| + |load|): the load keeps
-            ! the pressure rows scaled when the seed has p = 0.
-            scale = nc_abs_matvec(jac, magnitude(x, lay)) + load
-            call nc_reduce(field, problem, scale)
-            call backward(r, scale, lay, w)
-            report%history(it) = maxval(w); report%residual = w
-            report%newton_steps = it
-            if (maxval(w) <= target) exit
-            if (it == steps) exit
-            call nc_newton_step(jac, mask, rep, -r, solver, factored, dx, st, why)
-            if (st /= 0) exit
-            ! The line search scales by |J|(|x| + |dx|): a block that is zero
-            ! in x (p or Phi of a vacuum seed) is scaled by its step.
-            scale = nc_abs_matvec(jac, magnitude(abs(x) + abs(dx), lay)) + load
-            call nc_reduce(field, problem, scale)
-            call backward(r, scale, lay, w)
-            merit = sum(w**2)
-            alpha = 1
-            do ls = 1, 12
-                trial = x + alpha*dx
-                call residual_ops(field, problem, ops, trial, rt, st)
-                if (st == 0) then
-                    call backward(rt, scale, lay, w)
-                    merit_trial = sum(w**2)
-                    if (merit_trial < merit) exit
-                end if
-                alpha = alpha/2
-            end do
-            if (ls > 12) then
-                if (st == 0) then
-                    st = 1
-                    why = 'No residual decrease in 12 line-search halvings'
-                end if
-                exit
-            end if
-            x = trial
-            call move_alloc(rt, r)
-        end do
-        if (factored) call sparse_destroy(solver)
+        system%field => field; system%problem => problem; system%ops => ops
+        system%mask = mask; system%rep = rep; system%load = load
+        system%before = [lay%ia, lay%il, lay%ip, lay%iphi, lay%iv - 1]
+        system%last = [lay%il, lay%ip, lay%iphi, lay%iv - 1, lay%iv]
+        system%multiplier = 2
+        call nc_newton(system, x, report, st, target, steps, why)
+        if (st == -1) return
         if (st /= 0) then
             status = st
             select case (st)
@@ -692,7 +691,6 @@ contains
             end select
             return
         end if
-        if (maxval(w) > target) return
         call nc_store(field, x, st)
         if (st /= 0) return
         report%voltage = x(lay%iv)
@@ -701,6 +699,157 @@ contains
         if (st /= 0) return
         status = 0
     end subroutine
+
+    subroutine coupled_residual(self, x, r, status)
+        class(coupled_system_t), intent(in) :: self
+        real(dp), intent(in) :: x(:)
+        real(dp), allocatable, intent(out) :: r(:)
+        integer, intent(out) :: status
+        call residual_ops(self%field, self%problem, self%ops, x, r, status)
+    end subroutine coupled_residual
+
+    subroutine coupled_jacobian(self, x, jac, status)
+        class(coupled_system_t), intent(in) :: self
+        real(dp), intent(in) :: x(:)
+        type(csc_t), intent(out) :: jac
+        integer, intent(out) :: status
+        call jacobian_ops(self%field, self%problem, self%ops, x, jac, status)
+    end subroutine coupled_jacobian
+
+    subroutine nc_newton(system, x, report, status, tol, steps, why)
+        ! Newton with the exact Jacobian. A step is accepted when the
+        ! correction that the same Jacobian still asks for shrinks (Deuflhard's
+        ! natural monotonicity test) or when the residual falls. The residual
+        ! alone misleads at large chi_par/chi_perp: it grows with chi_par
+        ! times the small field error of a good step. Converged is a blockwise
+        ! backward error |r|/(|J||x| + load) <= tol with a small correction, or
+        ! kept over two more steps where rounding sets the correction (a block
+        ! that vanishes). At high anisotropy a small residual alone can belong
+        ! to a near-singular Jacobian, far from the solution.
+        ! status is 0, -1 (not converged) or the assembly's code.
+        class(newton_system_t), intent(in) :: system
+        real(dp), intent(inout) :: x(:)
+        type(nc_report_t), intent(inout) :: report
+        integer, intent(out) :: status
+        real(dp), intent(in) :: tol
+        integer, intent(in) :: steps
+        character(*), intent(out) :: why
+        type(csc_t) :: jac
+        type(sparse_solver_t) :: solver
+        real(dp), allocatable :: r(:), rt(:), dx(:), trial(:), scale(:)
+        real(dp) :: w(size(system%last)), merit, alpha, left
+        integer :: it, extra, ls, nb
+        logical :: factored
+        ! No correction is known before the first step, so one is always taken.
+        factored = .false.; why = ''; left = huge(1.0_dp); extra = 0
+        nb = size(system%last)
+        do it = 0, steps
+            ! After a step, r is already the residual of the accepted trial.
+            if (it == 0) call system%residual(x, r, status)
+            if (status /= 0) exit
+            call system%jacobian(x, jac, status)
+            if (status /= 0) exit
+            ! The load keeps the pressure rows scaled when the seed has p = 0.
+            scale = row_scale(x)
+            w = backward(r)
+            report%history(it) = maxval(w); report%residual(:nb) = w
+            report%newton_steps = it
+            if (maxval(w) <= tol) then
+                if (left <= correction_tol .or. extra == 2) exit
+                extra = extra + 1
+            else
+                extra = 0
+            end if
+            if (it == steps) then
+                if (extra < 2) status = -1
+                exit
+            end if
+            call nc_newton_step(jac, system%mask, system%rep, -r, solver, factored, dx, &
+                status, why)
+            if (status /= 0) exit
+            ! The line search scales by |J|(|x| + |dx|): a block that is zero
+            ! in x (p or Phi of a vacuum seed) is scaled by its step.
+            scale = row_scale(abs(x) + abs(dx))
+            merit = sum(backward(r)**2)
+            alpha = 1
+            do ls = 1, 12
+                trial = x + alpha*dx
+                call system%residual(trial, rt, status)
+                if (status == 0) then
+                    if (correction_shrinks()) exit
+                    if (sum(backward(rt)**2) < merit) exit
+                end if
+                alpha = alpha/2
+            end do
+            if (ls > 12) then
+                ! At the rounding floor no step helps a solved state.
+                if (extra == 2 .or. (extra == 1 .and. left <= sqrt(tol))) then
+                    status = 0
+                else if (status == 0) then
+                    status = 1
+                    why = 'No step decreases the residual or the correction'
+                end if
+                exit
+            end if
+            x = trial
+            call move_alloc(rt, r)
+        end do
+        if (factored) call sparse_destroy(solver)
+    contains
+        function row_scale(size_of) result(rows)
+            ! |J| m + load with m = |x| plus the block maximum, so that a block
+            ! that vanishes still sets the scale of the rows it couples to.
+            real(dp), intent(in) :: size_of(:)
+            real(dp) :: rows(size(size_of))
+            integer :: k, i
+            do k = 1, nb
+                associate (lo => system%before(k) + 1, hi => system%last(k))
+                    rows(lo:hi) = abs(size_of(lo:hi)) + maxval(abs(size_of(lo:hi)))
+                end associate
+            end do
+            rows = nc_abs_matvec(jac, rows) + system%load
+            do i = 1, size(rows)
+                if (system%rep(i) == i) cycle
+                rows(system%rep(i)) = rows(system%rep(i)) + rows(i)
+                rows(i) = 0
+            end do
+        end function row_scale
+
+        function backward(v) result(e)
+            real(dp), intent(in) :: v(:)
+            real(dp) :: e(nb)
+            integer :: k
+            do k = 1, nb
+                associate (lo => system%before(k) + 1, hi => system%last(k))
+                    e(k) = norm2(v(lo:hi))/max(tiny(1.0_dp), norm2(scale(lo:hi)))
+                end associate
+            end do
+        end function backward
+
+        logical function correction_shrinks()
+            ! |next| < (1 - alpha/2)|dx| for the correction next after the
+            ! step, each block scaled by its size. |next| estimates the
+            ! relative error that remains.
+            real(dp), allocatable :: next(:)
+            real(dp) :: change(2), block_size
+            integer :: k, bad
+            correction_shrinks = .false.
+            call nc_newton_step(jac, system%mask, system%rep, -rt, solver, factored, next, &
+                bad, why)
+            if (bad /= 0) return
+            change = 0
+            do k = 1, nb
+                if (k == system%multiplier) cycle
+                associate (lo => system%before(k) + 1, hi => system%last(k))
+                    block_size = norm2(x(lo:hi)) + norm2(dx(lo:hi))
+                    if (block_size <= 0) cycle
+                    change = change + ([norm2(next(lo:hi)), norm2(dx(lo:hi))]/block_size)**2
+                end associate
+            end do
+            left = sqrt(change(1))
+            correction_shrinks = change(1) < (1 - alpha/2)**2*change(2)
+        end function correction_shrinks
+    end subroutine nc_newton
 
     subroutine nc_continue(field, problem, x, report, status, tol, decades, &
             max_steps)
@@ -1422,34 +1571,6 @@ contains
             end do
         end do
     end function
-
-    function magnitude(x, lay) result(m)
-        ! |x| plus the block maximum, so that a block that vanishes (the
-        ! seed's A_pol or Phi) still sets the scale of the rows it couples to.
-        real(dp), intent(in) :: x(:)
-        type(nc_layout_t), intent(in) :: lay
-        real(dp) :: m(size(x))
-        integer :: lo(5), hi(5), k
-        lo = [lay%ia, lay%il, lay%ip, lay%iphi, lay%iv - 1] + 1
-        hi = [lay%il, lay%ip, lay%iphi, lay%iv - 1, lay%iv]
-        do k = 1, 5
-            m(lo(k):hi(k)) = abs(x(lo(k):hi(k))) + maxval(abs(x(lo(k):hi(k))))
-        end do
-    end function
-
-    subroutine backward(r, scale, lay, w)
-        ! Blockwise normwise backward error |r_blk| / | |J| |x| |_blk.
-        real(dp), intent(in) :: r(:), scale(:)
-        type(nc_layout_t), intent(in) :: lay
-        real(dp), intent(out) :: w(5)
-        integer :: lo(5), hi(5), k
-        lo = [lay%ia, lay%il, lay%ip, lay%iphi, lay%iv - 1] + 1
-        hi = [lay%il, lay%ip, lay%iphi, lay%iv - 1, lay%iv]
-        do k = 1, 5
-            w(k) = norm2(r(lo(k):hi(k)))/max(tiny(1.0_dp), &
-                norm2(scale(lo(k):hi(k))))
-        end do
-    end subroutine
 
     subroutine nc_newton_step(a, fixed, rep, rhs, solver, factored, x, status, message)
         ! Newton increment from the reduced system: fixed dofs have zero
