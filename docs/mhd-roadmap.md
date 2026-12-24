@@ -30,8 +30,8 @@ Line counts are for `src/mhd`, `src/equilibrium` and `src/import`, 102 800 lines
 
 | Defect | Evidence |
 |---|---|
-| Parallel nested solvers | besides `spline_fourier_map`: `ideal_map`, `flux_map_3d`, `label_ale*`, `spline_ale`, `eulerian_clebsch`. `nested_equilibrium` still defaults to `ideal_map` |
-| Parallel island solvers | besides NN2: `nonnested_force`, `_relax`, `_newton_mr`, `_beltrami`, `_beltrami_mr` |
+| Superseded nested solvers | label solvers on a moving mesh (`label_ale`, `_multi`, `_3d`, 2100 lines), replaced by the flux map. The map on triangles with its free boundary (`ideal_map*`, `ideal_free_boundary*`, `ideal_fb_nystrom`, `map_equilibrium`, `map_spectrum`, 13 300 lines), replaced by `spline_fourier_*` once B1 passes. `nested_equilibrium` still defaults to it |
+| Unused solver variants with islands | iterative Newton and Beltrami solves `nonnested_newton_mr`, `nonnested_beltrami_mr` (1200 lines) |
 | Code without a program | 60 modules, 22 600 lines, are used by no program in `app`. They are references for tests, features without an input file (`vrmhd_*`, derivatives) or superseded solvers |
 | No equilibrium type for all solvers | stability takes a native equilibrium through a VMEC file. The direct route (`import/spline_fourier_flux.f90`) is used by tests only. Island states have their own readers |
 | Oversized units | `ideal_free_boundary.f90` 7045 lines, `nested_equilibrium.f90` 3750 lines with solver logic in the program, 45 of 1399 MHD procedures above 150 lines |
@@ -57,7 +57,7 @@ Each step ends with its gate. A to C run in this order. D to G need B2 and are i
 |---|---|---|
 | B1 | `spline_fourier` as default of `nested_equilibrium` | all example inputs converge to the present states |
 | B2 | one equilibrium type with field, metric, pressure, derivatives and error, provided by the axisymmetric, nested, island and imported states. Stability and response take only this type | the same growth rate through the type and through the VMEC file, no solver-specific branch in `mhd_stability` |
-| B3 | removal of superseded nested and island solvers. A solver that serves as independent reference moves to `test/support` | no module in `src` without a program or a planned step |
+| B3 | removal of the superseded solvers above. The flux map (`flux_map_3d`), the relaxation (`nonnested_relax`) and the Beltrami solve (`nonnested_beltrami`) stay as independent checks | no module in `src` without a program or a planned step |
 | B4 | solver logic from `nested_equilibrium.f90` into the library, `ideal_free_boundary.f90` split into exterior, circuits and solve | unchanged goldens, no procedure above 150 lines in the files touched |
 
 ### C. Equilibrium
@@ -73,7 +73,7 @@ Each step ends with its gate. A to C run in this order. D to G need B2 and are i
 | Step | Content | Gate |
 |---|---|---|
 | D1 | mode family n = 0 with a resistive plasma or wall, vertical stability | circular and elongated tokamak |
-| D2 | feedback coils (sensors and gain needed) | ThinCurr for the conductors, tokamak with one coil |
+| D2 | feedback coils: sensors of the poloidal field inside the wall on the outboard midplane, coils outside the wall, voltage \(L\dot I+RI=-K\,b_s\) with a complex gain K per toroidal mode. Scan of amplitude and phase of K. K = 0 is the shorted coil that exists | K = 0 equals the shorted coils, ThinCurr for the conductors, critical gain in the cylinder against the dispersion relation, then tokamak and QA |
 | D3 | full-MHD growth rates on island states, not only reduced MHD | nested limit, M3D-C1 |
 | D4 | large mode tables beyond the 32-bit limit of matrix entries, real matrices for the self-conjugate families | QA with \|n\| <= 13 on 24 cells |
 
