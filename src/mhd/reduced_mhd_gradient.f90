@@ -5,6 +5,7 @@ module milca_reduced_mhd_gradient
     !   S = y^T (J + lambda M) v,  J_0^T w = dS/dx,  J_0 = dR/dx,
     ! a change of the data changes lambda by -(dS - w^T dR)/(y^T M v), where S and R
     ! are taken at fixed x, v and y. J and J_0 may differ in their transport coefficients.
+    ! An observable Q(x) of the state alone changes by dQ = -w^T dR, J_0^T w = dQ/dx.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use fortfem_meridian_feec_n, only: meridian_qgrad
     use fortsparse, only: csc_t, csc_matvec, csc_transpose, sparse_solver_t, &
@@ -19,13 +20,13 @@ module milca_reduced_mhd_gradient
     use milca_shift_invert, only: shift_invert_spectrum
     implicit none
     private
-    public :: rm_gradient_t, rm_eigenvalue_gradient
+    public :: rm_gradient_t, rm_eigenvalue_gradient, rm_state_gradient
 
     ! d lambda = sum(background*dB) + sum(wall*dx) + sum(residual*dR)
     !   + sum(steady*dc_0) + sum(transport*dc) + density*drho + gamma*dgamma
     ! for changes dB of problem%background, dx of the wall data, dR of the residual at
     ! fixed x (sources), dc_0 and dc of (chi_par, chi_perp, g_par, g_perp) in the state
-    ! and in its modes.
+    ! and in its modes. The same for an observable of the state in place of lambda.
     type :: rm_gradient_t
         complex(dp), allocatable :: background(:, :, :, :), wall(:), residual(:)
         complex(dp) :: steady(4) = 0, transport(4) = 0, density = 0, gamma = 0
@@ -42,54 +43,77 @@ contains
         complex(dp), intent(in) :: lambda, v(:)
         type(rm_gradient_t), intent(out) :: gradient
         integer, intent(out) :: status
-        type(csc_t) :: shifted, mass, full, reduced
-        type(sparse_solver_t) :: solver
-        type(fortsparse_status_t) :: st
+        type(csc_t) :: shifted, mass
         type(rm_gradient_t) :: held
-        logical, allocatable :: massless(:), fixed(:)
-        complex(dp), allocatable :: y(:), w(:), slope(:), unused(:)
-        real(dp), allocatable :: part(:, :), rhs(:)
+        logical, allocatable :: massless(:)
+        complex(dp), allocatable :: y(:), slope(:)
         complex(dp) :: norm
-        integer :: i, k
         status = 1
         if (motion%vorticity) return
         call rm_pencil(field, modes, x, motion, shifted, mass, massless, status)
         if (status /= 0) return
         call left_vector(shifted, mass, massless, motion%shift, lambda, y, status)
         if (status /= 0) return
-        fixed = rm_fixed(field)
         norm = sum(y*merge((0.0_dp, 0.0_dp), cmplx(csc_matvec(mass, real(v)), &
             csc_matvec(mass, aimag(v)), dp), massless))
         call sweep(field, modes, x, y, gradient, slope, status, v, lambda, motion)
         if (status /= 0) return
-        call rm_jacobian(field, state, x, full, status)
+        call rm_state_gradient(field, state, x, slope, held, status)
         if (status /= 0) return
+        gradient%wall = -held%wall/norm
+        gradient%residual = -held%residual/norm
+        gradient%background = -(gradient%background + held%background)/norm
+        gradient%steady = -held%steady/norm
+        gradient%transport = -gradient%transport/norm
+        gradient%density = -gradient%density/norm
+        gradient%gamma = -gradient%gamma/norm
+    end subroutine
+
+    subroutine rm_state_gradient(field, problem, x, slope, gradient, status)
+        ! Derivatives of an observable Q of the state x that solves problem, slope = dQ/dx.
+        type(free_b_field_t), intent(in) :: field
+        type(nc_problem_t), intent(in) :: problem
+        real(dp), intent(in) :: x(:)
+        complex(dp), intent(in) :: slope(:)
+        type(rm_gradient_t), intent(out) :: gradient
+        integer, intent(out) :: status
+        type(csc_t) :: full, reduced
+        type(sparse_solver_t) :: solver
+        type(fortsparse_status_t) :: st
+        logical, allocatable :: fixed(:)
+        complex(dp), allocatable :: w(:), unused(:)
+        real(dp), allocatable :: part(:, :), rhs(:)
+        integer :: i, k
+        call rm_jacobian(field, problem, x, full, status)
+        if (status /= 0) return
+        status = 1
+        if (size(slope) /= size(x)) return
+        fixed = rm_fixed(field)
         call reduced_system(full, fixed, [(i, i=1, size(x))], reduced, status)
         if (status /= 0) return
         call nc_factor_reduced(reduced, solver, status)
         if (status /= 0) return
-        allocate (part(size(x), 2))
+        allocate (part(size(x), 2), source=0.0_dp)
         do k = 1, 2
             rhs = merge(0.0_dp, merge(real(slope), aimag(slope), k == 1), fixed)
+            if (.not. any(abs(rhs) > 0)) cycle
             call sparse_solve_op(solver, rhs, part(:, k), FORTSPARSE_OP_TRANSPOSE, st)
             if (.not. status_ok(st)) status = 1
         end do
         call sparse_destroy(solver)
         if (status /= 0) return
         w = merge((0.0_dp, 0.0_dp), cmplx(part(:, 1), part(:, 2), dp), fixed)
-        call sweep(field, state, x, w, held, unused, status)
+        call sweep(field, problem, x, w, gradient, unused, status)
         if (status /= 0) return
         call csc_transpose(full, reduced, st)
         status = merge(0, 1, status_ok(st))
         if (status /= 0) return
-        slope = slope - cmplx(csc_matvec(reduced, real(w)), csc_matvec(reduced, aimag(w)), dp)
-        gradient%wall = merge(-slope/norm, (0.0_dp, 0.0_dp), fixed)
-        gradient%residual = w/norm
-        gradient%background = -(gradient%background - held%background)/norm
-        gradient%steady = held%transport/norm
-        gradient%transport = -gradient%transport/norm
-        gradient%density = -gradient%density/norm
-        gradient%gamma = -gradient%gamma/norm
+        gradient%wall = merge(slope - cmplx(csc_matvec(reduced, real(w)), &
+            csc_matvec(reduced, aimag(w)), dp), (0.0_dp, 0.0_dp), fixed)
+        gradient%residual = -w
+        gradient%background = -gradient%background
+        gradient%steady = -gradient%transport
+        gradient%transport = 0
     end subroutine
 
     subroutine left_vector(shifted, mass, massless, shift, lambda, y, status)

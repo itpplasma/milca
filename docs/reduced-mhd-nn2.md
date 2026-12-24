@@ -278,6 +278,14 @@ states and modes, for a complex $\gamma$ of a heated plasma:
 
 At the end of the branch above $\mathcal J_0$ is singular, and the derivative is infinite.
 
+**Derivatives of a state.** An observable $Q(x)$ of the island state, such as the resonant flux, needs one transposed
+solve for all data (`rm_state_gradient`):
+
+$$\frac{dQ}{d\theta} = -w^T\partial_\theta\mathcal R,\qquad \mathcal J_0^T w = \partial_x Q. \tag{G9}$$
+
+The same test compares the derivative of the flux at the resonance in the coil current, the wall data, the heat source
+and the four transport coefficients with re-solved states: largest error $4\times10^{-7}$ of the larger of flux and response.
+
 ## Evolution
 
 How does an unstable state move on, and where does it end? With the steady rows

@@ -32,7 +32,8 @@ program test_reduced_mhd
     use milca_reduced_mhd, only: rm_layout_t, rm_layout, rm_residual, rm_jacobian, &
         rm_solve, rm_exact_load, rm_fixed, rm_continue, rm_motion_t, rm_pencil
     use milca_reduced_mhd_evolution, only: rm_evolution_t, rm_evolution_init, rm_step, rm_evolve
-    use milca_reduced_mhd_gradient, only: rm_gradient_t, rm_eigenvalue_gradient
+    use milca_reduced_mhd_gradient, only: rm_gradient_t, rm_eigenvalue_gradient, &
+        rm_state_gradient
     use milca_shift_invert, only: shift_invert_spectrum
     use milca_reduced_mhd_leaves, only: reduced_rows, reduced_rows_jvp, &
         reduced_defect
@@ -337,6 +338,7 @@ contains
     subroutine check_gradient()
         ! The island state of check_fold with a heated plasma, next to a helical pair of
         ! windings. The derivatives see the state, its modes and the left mode at once.
+        ! Also those of the island flux at the resonance, an observable of the state.
         real(dp), parameter :: q0 = 1.4_dp, rq = 0.5_dp, eta = 1.0e-3_dp
         integer, parameter :: nr = 6, COIL = 1, LEVEL = 2, SOURCE = 3, CHI_PAR = 4, &
             CHI_PERP = 5, G_PAR = 6, G_PERP = 7, RHO = 8, GAM = 9, MODE_G = 10, ALL = 10
@@ -348,15 +350,15 @@ contains
         type(flux_mesh_t) :: fm
         type(free_b_field_t) :: field
         type(rm_layout_t) :: lay
-        type(rm_gradient_t) :: gradient
+        type(rm_gradient_t) :: gradient, of_flux
         type(nc_problem_t) :: problem, modes
         type(rm_motion_t) :: motion
         real(dp), allocatable :: axisymmetric(:), wall(:), x(:), load(:), nodes(:, :)
         real(dp), allocatable :: unit(:, :, :, :), change(:), r_heated(:)
-        complex(dp), allocatable :: v(:), vm(:)
+        complex(dp), allocatable :: v(:), vm(:), probe(:)
         complex(dp) :: lambda, moved(2), slope(ALL), difference
-        real(dp) :: p(ALL), h, r, th, s, worst
-        integer :: i, k, st
+        real(dp) :: p(ALL), h, r, th, s, worst, flux(2), flux_slope(ALL), worst_flux
+        integer :: i, k, st, at
         r_major = r_large
         call flux_mesh_build(packed_rings(nr, rq*sqrt(2/q0 - 1)), 8, 4096, 2, large_circle, &
             fm, st)
@@ -391,6 +393,11 @@ contains
         call rm_eigenvalue_gradient(field, problem, modes, x, motion, lambda, v, &
             gradient, st)
         if (st /= 0) error stop 'gradient'
+        at = minloc((nodes(1, :) - r_major - rq*sqrt(2/q0 - 1))**2 + nodes(2, :)**2, 1) + lay%n0
+        allocate (probe(lay%n), source=(0.0_dp, 0.0_dp))
+        probe(at) = 1
+        call rm_state_gradient(field, problem, x, probe, of_flux, st)
+        if (st /= 0) error stop 'gradient of the island flux'
         slope(COIL) = sum(gradient%background*unit)
         slope(LEVEL) = sum(gradient%wall*wall)
         s0 = 0
@@ -399,9 +406,14 @@ contains
         call rm_residual(field, problem, x, r_heated, st)
         slope(SOURCE) = sum(gradient%residual*(r_heated - change))
         slope(CHI_PAR:G_PERP) = gradient%steady + gradient%transport
+        flux_slope = 0
+        flux_slope(COIL) = sum(real(of_flux%background)*unit)
+        flux_slope(LEVEL) = sum(real(of_flux%wall)*wall)
+        flux_slope(SOURCE) = sum(real(of_flux%residual)*(r_heated - change))
+        flux_slope(CHI_PAR:G_PERP) = real(of_flux%steady)
         slope(RHO) = gradient%density; slope(GAM) = gradient%gamma
         slope(MODE_G) = gradient%transport(3)*base(G_PAR)
-        worst = 0
+        worst = 0; worst_flux = 0
         do k = 1, ALL
             ! A step that changes the eigenvalue by at most 1e-4 of itself.
             h = 1.0e-4_dp*base(k)*min(1.0_dp, abs(lambda/(slope(k)*base(k))))
@@ -414,13 +426,20 @@ contains
                     axisymmetric + p(LEVEL)*wall)
                 call growth(field, problem, modes, motion, load, change, &
                     moved(i), vm)
+                flux(i) = change(at)
             end do
             difference = (moved(1) - moved(2))/(2*h)
             print '(a, 2(2es18.9, 2x), es9.1)', names(k), slope(k)*base(k), &
                 difference*base(k), abs(slope(k)/difference - 1)
             worst = max(worst, abs(slope(k) - difference)*base(k) &
                 /max(abs(lambda), abs(slope(k)*base(k))))
+            flux(1) = (flux(1) - flux(2))/(2*h)
+            print '(12x, 2es18.9)', flux_slope(k)*base(k), flux(1)*base(k)
+            worst_flux = max(worst_flux, abs(flux_slope(k) - flux(1))*base(k) &
+                /max(abs(x(at)), abs(flux_slope(k)*base(k))))
         end do
+        print '(a, es14.6, a, es9.1)', 'island flux', x(at), ' largest error', worst_flux
+        if (worst_flux > 1.0e-6_dp) error stop 'derivative of the island flux'
         print '(a, 2es14.6, a, es9.1)', 'growth rate', lambda, ' largest error', worst
         ! The differences have an error of the order of 1e-7.
         if (worst > 1.0e-6_dp) error stop 'derivative of the growth rate'
