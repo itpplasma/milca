@@ -90,14 +90,15 @@ contains
         status = 0
     end subroutine vmec_flux_read
 
-    subroutine vmec_flux_set(eq, nfp, xm, xn, c, iota, pres, phis)
+    subroutine vmec_flux_set(eq, nfp, xm, xn, c, iota, pres, phis, odd)
         ! The equilibrium from the coefficients c(mode, surface, 1:3) of R, Z and
         ! lambda on the grids of a wout file, iota and mu0 p/B0^2 on the full grid
-        ! and Phi_s. It is linear in these data.
+        ! and Phi_s. It is linear in these data. odd: parity of the modes (vmec_state_set).
         type(vmec_flux_t), intent(out) :: eq
         integer, intent(in) :: nfp
         real(dp), intent(in) :: xm(:), xn(:), c(:, :, :), iota(:), pres(:), phis
-        call vmec_state_set(eq%state, nfp, xm, xn, c(:, :, 1), c(:, :, 2), c(:, :, 3), 0.0_dp)
+        integer, intent(in), optional :: odd(:)
+        call vmec_state_set(eq%state, nfp, xm, xn, c(:, :, 1), c(:, :, 2), c(:, :, 3), 0.0_dp, odd)
         eq%phis = phis
         call set_profiles(eq, iota, pres)
     end subroutine vmec_flux_set

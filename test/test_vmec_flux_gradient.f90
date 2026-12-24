@@ -4,7 +4,9 @@ program test_vmec_flux_gradient
     ! gradient against the derivative along the changed state itself and against
     ! differences of re-solved eigenvalues, for a change of every coefficient
     ! and for each group of data alone. The ballooning limit on one field line
-    ! passes the same checks.
+    ! passes the same checks. The origins of both angles are moved off the symmetry
+    ! planes, so that all modes of a state without stellarator symmetry take part. This
+    ! leaves the eigenvalue unchanged.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_ideal_flux, only: flux_space_t, flux_space_init
     use milca_ideal_families, only: family_mode_t, family_lowest
@@ -14,16 +16,18 @@ program test_vmec_flux_gradient
     use milca_ideal_flux_vmec, only: vmec_flux_t, vmec_flux_set
     use milca_vmec_flux_gradient, only: vmec_gradient_t, vmec_flux_pullback
     implicit none
-    integer, parameter :: ns = 21, mn = 5, m(6) = [1, 0, 2, 1, 2, 3], n(6) = [-1, -1, -1, 1, 1, 1]
+    integer, parameter :: ns = 21, half = 5, mn = 2*half, m(6) = [1, 0, 2, 1, 2, 3], n(6) = [-1, -1, -1, 1, 1, 1]
     character(8), parameter :: groups(6) = [character(8) :: 'R, Z', 'lambda', 'iota', &
         'pressure', 'flux', 'all']
-    real(dp), parameter :: xm(mn) = [0, 1, 1, 1, 0], xn(mn) = [0, 0, 2, 2, 2], &
-        gam = 5.0_dp/3, h = 2.5e-4_dp
+    integer, parameter :: odd(mn) = [0, 0, 0, 0, 0, 1, 1, 1, 1, 1]
+    real(dp), parameter :: xm(mn) = [0, 1, 1, 1, 0, 0, 1, 1, 1, 0], &
+        xn(mn) = [0, 0, 2, 2, 2, 0, 0, 2, 2, 2], gam = 5.0_dp/3, h = 1.8e-4_dp, &
+        origin(2) = [0.7_dp, 0.4_dp]
     type :: data_t
         real(dp) :: r(mn, ns) = 0, z(mn, ns) = 0, l(mn, ns) = 0, iota(ns) = 0, p(ns) = 0, &
             flux = 0
     end type data_t
-    type(data_t) :: base, change
+    type(data_t) :: base, change, symmetric
     type(flux_space_t) :: space
     type(family_mode_t) :: mode
     type(flux_gradient_t) :: points
@@ -34,17 +38,24 @@ program test_vmec_flux_gradient
     integer :: j, ok
     do j = 1, ns
         s = (j - 1.0_dp)/(ns - 1)
-        base%r(:, j) = [3.0_dp, sqrt(s), 0.1_dp*sqrt(s), 0.0_dp, 0.05_dp*(1 - s)]
-        base%z(:, j) = [0.0_dp, sqrt(s), -0.1_dp*sqrt(s), 0.0_dp, 0.05_dp*(1 - s)]
+        base%r(:half, j) = [3.0_dp, sqrt(s), 0.1_dp*sqrt(s), 0.0_dp, 0.05_dp*(1 - s)]
+        base%z(:half, j) = [0.0_dp, sqrt(s), -0.1_dp*sqrt(s), 0.0_dp, 0.05_dp*(1 - s)]
         if (j > 1) base%l(4, j) = 0.1_dp*sqrt((j - 1.5_dp)/(ns - 1))
         base%iota(j) = 0.7_dp + 0.5_dp*s
         base%p(j) = 0.05_dp*(1 - s)**2
     end do
     base%flux = -0.5_dp
-    call flux_space_init(space, [(j/8.0_dp, j=0, 8)], 3, m, n, 2, 16, 10, ok)
+    symmetric = base
+    call move(base%r); call move(base%z); call move(base%l)
+    call flux_space_init(space, [(j/8.0_dp, j=0, 8)], 3, m, n, 2, 20, 12, ok)
     if (ok /= 0) error stop 'space'
+    call family_lowest(space, state(symmetric, .false.), gam, 1.0_dp, 1e-6_dp, mode)
+    if (mode%status /= 0) error stop 'mode'
+    fine = mode%lambda
     call family_lowest(space, state(base, .false.), gam, 1.0_dp, 1e-6_dp, mode)
     if (mode%status /= 0) error stop 'mode'
+    print '(a,2es20.12)', 'eigenvalue, origins on and off the symmetry planes', fine, mode%lambda
+    if (abs(mode%lambda/fine - 1) > 1e-7_dp) error stop 'moved origins change the eigenvalue'
     call flux_eigenvalue_gradient(space, state(base, .false.), gam, 1.0_dp, mode%lambda, &
         mode%x, points, ok)
     if (ok /= 0) error stop 'gradient'
@@ -60,6 +71,19 @@ program test_vmec_flux_gradient
     call compare()
     print '(a)', 'PASS growth-rate gradient in the coefficients of a VMEC state'
 contains
+    subroutine move(c)
+        ! cos(a + d) = cos(d) cos(a) - sin(d) sin(a) and sin(a + d) = cos(d) sin(a)
+        ! - sin(d) (-cos(a)) with d = m theta0 - n zeta0.
+        real(dp), intent(inout) :: c(:, :)
+        integer :: k
+        real(dp) :: d
+        do k = 1, half
+            d = xm(k)*origin(1) - xn(k)*origin(2)
+            c(half + k, :) = -sin(d)*c(k, :)
+            c(k, :) = cos(d)*c(k, :)
+        end do
+    end subroutine move
+
     subroutine compare()
         integer :: k
         call vmec_flux_pullback(state(base, .false.), points, slope, ok)
@@ -85,7 +109,7 @@ contains
         logical, intent(in) :: tangent
         type(vmec_flux_t) :: eq
         call vmec_flux_set(eq, 2, xm, xn, reshape([d%r, d%z, d%l], [mn, ns, 3]), d%iota, d%p, &
-            d%flux)
+            d%flux, odd)
         if (tangent) eq%density_s = 0
     end function state
 
@@ -100,7 +124,7 @@ contains
             do c = 1, mn
                 w = 1; if (xm(c) > 0) w = sqrt(x)
                 if (any(group == [1, 6])) d%r(c, i) = w*(0.1_dp*c + 0.2_dp*x)
-                if (any(group == [1, 6]) .and. c > 1) d%z(c, i) = w*(0.3_dp - 0.05_dp*c*x)
+                if (any(group == [1, 6]) .and. c /= 1) d%z(c, i) = w*(0.3_dp - 0.05_dp*c*x)
                 if (any(group == [2, 6]) .and. c > 1 .and. i > 1) then
                     if (xm(c) > 0) w = sqrt((i - 1.5_dp)/(ns - 1))
                     d%l(c, i) = w*(0.2_dp + 0.1_dp*c*x)

@@ -133,7 +133,7 @@ boundary this coefficient has neither a row nor a column in the exterior stiffne
 
 **Curved valley.** The relabelling (16) composes the map with $\psi$, so it is nonlinear in the coefficients and its valley is curved there. The quadratic model holds only in a small region along the valley, and negative curvature does not limit the step: an exact trust-region step (Moré–Sorensen on the band Hessian) ends almost every step on the boundary. In the spline-$\lambda$ space Newton therefore needs tens to hundreds of steps.
 
-**Floor of the harmonic $\lambda$.** Its space lacks the radial freedom of $\lambda$, so its minimum lies above the spline-$\lambda$ one. The difference falls with radial resolution. `lambda_form = 'harmonic'` is the default, `'spline'` is GVEC's space.
+**Floor of the harmonic $\lambda$.** Its space lacks the radial freedom of $\lambda$, so its minimum lies above the spline-$\lambda$ one. The difference falls with radial resolution. In an up-down asymmetric tokamak (triangularity 0.45 above, 0 below) $\theta$ then turns against the magnetic angle by 0.07 rad within the outer fifth of the radius. The mean force error at $s=0.5$ falls from 9e-3 of the largest pressure gradient with 16 elements to 2e-5 with 48. `lambda_form = 'harmonic'` is the default, `'spline'` is GVEC's space.
 
 **Newton.** $(H+\delta\,\mathrm{diag}H_{XX})d=-g$, $\delta$ raised on a failed
 Cholesky or a rejected ratio test with the predicted decrease
@@ -246,7 +246,9 @@ The difference is exact because $E$ is quadratic in $B_e$.
 `spline_fourier_sensitivity` checks a torus with two field periods against
 re-solved equilibria, by differences of fourth order in the step. The state
 agrees to $4\times10^{-10}$, the growth rate and the ballooning limit to
-$5\times10^{-9}$, and (25) and (26) agree with each other to $10^{-11}$.
+$5\times10^{-9}$, and (25) and (26) agree with each other to $10^{-11}$. `spline_fourier_sensitivity_asymmetric`
+repeats this with the origin of $\varphi$ off the symmetry plane, in the space without stellarator symmetry (18a). The growth
+rate and the ballooning limit change by $10^{-13}$.
 `spline_fourier_current_sensitivity_fixed` and `_free` do the same with a prescribed
 current, the second between a wire, two loops and two window coils whose currents
 change. The state agrees to $3\times10^{-10}$, the growth rate and the ballooning
