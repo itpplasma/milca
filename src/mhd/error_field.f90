@@ -1,0 +1,156 @@
+module milca_error_field
+    !! Static response of a stable ideal plasma to external fields that break the symmetry of
+    !! its field periods (docs/stability-flux-coordinates.md, "Static response"). The change
+    !! of the edge is linear in the fields, so its columns are also its derivatives.
+    use, intrinsic :: iso_fortran_env, only: dp => real64
+    use fortfem_toroidal_nystrom, only: toroidal_nystrom_periodic_derivative
+    use milca_flux_chart, only: flux_point_t, flux_equilibrium_t
+    use milca_ideal_flux, only: flux_space_t, flux_space_init
+    use milca_ideal_families, only: family_response
+    use milca_spline_fourier_edge, only: sf_edge_t
+    use milca_vacuum_family, only: vacuum_matrix
+    implicit none
+    private
+    public :: error_field_response
+
+    real(dp), parameter :: twopi = 2*acos(-1.0_dp)
+contains
+    subroutine error_field_response(equilibrium, nfp, mmax, nmax, cells, grid, mu, applied, &
+            change, asymmetry, status)
+        !! applied(3, grid(1)*grid(2)*nfp, :): the external fields on the edge at theta =
+        !! 2 pi i/grid(1), zeta = 2 pi j/(nfp grid(2)) around the torus, i running first.
+        !! change(k): how field k moves the edge at these points, and the change of the field
+        !! there on its outside, including the external one. The edge must have no current
+        !! sheet. mmax, nmax: harmonics of the response in theta and in field periods. mu: 1
+        !! or mu0, the unit of the pressure. asymmetry: that of the vacuum matrix, an error
+        !! estimate. status /= 0 also without broken symmetry (nfp = 1).
+        class(flux_equilibrium_t), intent(in) :: equilibrium
+        integer, intent(in) :: nfp, mmax, nmax, cells, grid(2)
+        real(dp), intent(in) :: mu, applied(:, :, :)
+        type(sf_edge_t), allocatable, intent(out) :: change(:)
+        real(dp), intent(out) :: asymmetry
+        integer, intent(out) :: status
+        ! Inertia that makes displacements along B unique, relative to the bending energy
+        real(dp), parameter :: inertia = 1e-8_dp
+        type(flux_space_t) :: space
+        integer, allocatable :: m(:), n(:)
+        complex(dp), allocatable :: vacuum(:, :), drive(:, :), outer(:, :, :), x(:, :), &
+            unit(:, :, :), edge(:, :), wave(:)
+        real(dp), allocatable :: moved(:, :), field(:, :, :)
+        real(dp) :: skew
+        integer :: family, first, i, j, k, period, columns, points
+        columns = size(applied, 3); points = product(grid)
+        asymmetry = 0; status = 1
+        if (nfp < 2 .or. size(applied, 2) /= points*nfp) return
+        allocate (moved(points*nfp, columns), source=0.0_dp)
+        allocate (field(3, points*nfp, columns), source=0.0_dp)
+        do family = 1, nfp/2
+            ! A family that is its own conjugate needs both signs of every n
+            first = merge(-nmax - 1, -nmax, 2*family == nfp)
+            m = [((i, i=-mmax, mmax), j=first, nmax)]
+            n = [((nfp*j + family, i=-mmax, mmax), j=first, nmax)]
+            call vacuum_matrix(equilibrium, nfp, m, n, grid(1), grid(2), mu, .false., vacuum, &
+                skew, status, edge_field=unit, applied=applied, drive=drive, applied_field=outer)
+            if (status /= 0) return
+            asymmetry = max(asymmetry, skew)
+            call flux_space_init(space, [(k/real(cells, dp), k=0, cells)], 3, m, n, nfp, &
+                4*mmax + 4, 4*nmax + 12, status, vacuum=vacuum)
+            if (status /= 0) return
+            call family_response(space, equilibrium, 0.0_dp, mu, inertia, drive, x, status)
+            if (status /= 0) return
+            edge = x(space%radial_dof(space%nr, :), :)
+            do k = 1, points
+                outer(:, k, :) = outer(:, k, :) + matmul(unit(:, k, :), edge)
+            end do
+            do period = 0, nfp - 1
+                do j = 1, grid(2)
+                    do i = 1, grid(1)
+                        k = i + grid(1)*(j - 1)
+                        wave = exp(cmplx(0, twopi*(m*(i - 1)/real(grid(1), dp) &
+                            + n*(period/real(nfp, dp) + (j - 1)/real(nfp*grid(2), dp))), dp))
+                        call add(k + points*period, twopi*period/nfp, matmul(wave, edge), &
+                            outer(:, k, :)*exp(cmplx(0, twopi*family*period/nfp, dp)))
+                    end do
+                end do
+            end do
+        end do
+        call edge_change()
+    contains
+        subroutine add(at, turn, xi, b)
+            ! The family and its conjugate, which is the family itself for 2 family = nfp
+            integer, intent(in) :: at
+            real(dp), intent(in) :: turn
+            complex(dp), intent(in) :: xi(:), b(:, :)
+            integer :: twice
+            twice = merge(1, 2, 2*family == nfp)
+            moved(at, :) = moved(at, :) + twice*real(xi, dp)
+            field(1, at, :) = field(1, at, :) + twice*real(cos(turn)*b(1, :) - sin(turn)*b(2, :), dp)
+            field(2, at, :) = field(2, at, :) + twice*real(cos(turn)*b(2, :) + sin(turn)*b(1, :), dp)
+            field(3, at, :) = field(3, at, :) + twice*real(b(3, :), dp)
+        end subroutine add
+
+        subroutine edge_change()
+            ! The unknown is the displacement times the area vector x_theta x x_zeta. The
+            ! field follows the edge, which adds the displacement times its normal gradient.
+            real(dp) :: dt(grid(1), grid(1)), dz(nfp*grid(2), nfp*grid(2)), b(3, points*nfp), &
+                bt(3, points*nfp), bz(3, points*nfp), normal(3, points*nfp), &
+                slope(3, points*nfp), dual(3, 2)
+            type(flux_point_t) :: e
+            integer :: at, c, l, last
+            last = nfp*grid(2)
+            dt = toroidal_nystrom_periodic_derivative(grid(1))
+            dz = toroidal_nystrom_periodic_derivative(last)
+            do l = 1, last
+                do i = 1, grid(1)
+                    at = i + grid(1)*(l - 1)
+                    call equilibrium%evaluate(1.0_dp, twopi*(i - 1)/grid(1), twopi*(l - 1)/last, e)
+                    normal(:, at) = cross(e%xu(:, 2), e%xu(:, 3))
+                    b(:, at) = e%psi1*((e%iota - e%lam(2))*e%xu(:, 2) + (1 + e%lam(1))*e%xu(:, 3)) &
+                        /dot_product(e%xu(:, 1), normal(:, at))
+                    slope(:, at) = normal(:, at)/sum(normal(:, at)**2)
+                end do
+            end do
+            call derivatives(b, dt, dz, bt, bz)
+            do l = 1, last
+                do i = 1, grid(1)
+                    at = i + grid(1)*(l - 1)
+                    call equilibrium%evaluate(1.0_dp, twopi*(i - 1)/grid(1), twopi*(l - 1)/last, e)
+                    ! curl B = 0 and div B = 0 give the derivative along the area vector
+                    ! from those along the edge
+                    dual(:, 1) = cross(e%xu(:, 3), slope(:, at))
+                    dual(:, 2) = cross(slope(:, at), e%xu(:, 2))
+                    b(:, at) = dual(:, 1)*sum(normal(:, at)*bt(:, at)) &
+                        + dual(:, 2)*sum(normal(:, at)*bz(:, at)) - normal(:, at) &
+                        *(sum(dual(:, 1)*bt(:, at)) + sum(dual(:, 2)*bz(:, at)))
+                    normal(:, at) = slope(:, at)
+                    slope(:, at) = b(:, at)*sum(normal(:, at)**2)
+                end do
+            end do
+            allocate (change(columns))
+            do c = 1, columns
+                allocate (change(c)%x_theta(3, points*nfp), change(c)%x_phi(3, points*nfp))
+                change(c)%x = normal*spread(moved(:, c), 1, 3)
+                change(c)%b = field(:, :, c) + slope*spread(moved(:, c), 1, 3)
+                call derivatives(change(c)%x, dt, dz, change(c)%x_theta, change(c)%x_phi)
+            end do
+        end subroutine edge_change
+    end subroutine error_field_response
+
+    subroutine derivatives(f, dt, dz, ft, fz)
+        real(dp), intent(in) :: f(:, :), dt(:, :), dz(:, :)
+        real(dp), intent(out) :: ft(:, :), fz(:, :)
+        real(dp) :: plane(size(dt, 1), size(dz, 1))
+        integer :: c
+        do c = 1, 3
+            plane = reshape(f(c, :), shape(plane))
+            ft(c, :) = reshape(matmul(dt, plane), [size(f, 2)])
+            fz(c, :) = reshape(matmul(plane, transpose(dz)), [size(f, 2)])
+        end do
+    end subroutine derivatives
+
+    pure function cross(a, b) result(c)
+        real(dp), intent(in) :: a(3), b(3)
+        real(dp) :: c(3)
+        c = [a(2)*b(3) - a(3)*b(2), a(3)*b(1) - a(1)*b(3), a(1)*b(2) - a(2)*b(1)]
+    end function cross
+end module milca_error_field

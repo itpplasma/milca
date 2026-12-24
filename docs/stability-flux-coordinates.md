@@ -807,20 +807,46 @@ f_h=\frac1\mu\oint(\mathbf n\cdot\boldsymbol\xi_h)^*\,\mathbf B\cdot(\mathbf b+\
 \tag{S3.51}
 \]
 
-The second form needs no further vacuum solution. `vacuum_matrix` returns f and `family_response` x. A displacement along B
-costs no energy at \(\Gamma=0\), so \(K+\delta M\) replaces K, M the inertia and \(\delta\) small.
+A displacement along B costs no energy at \(\Gamma=0\), so \(K+\delta M\) replaces K, M the inertia and \(\delta\) small.
 
-If all coils move as a whole, so does the plasma, at any shape and pressure. `error_field` checks this for a state with three
-field periods, window coils and pressure. The edge harmonic (m, n) of the perturbed normal field is \(m\iota+n\) times the
-displacement. Largest error of any harmonic, relative to the largest one, and error of the work \(x^Hf\):
+The field \(\mathbf b_1=\mathbf b+\nabla\Phi_b+\sum_hx_h\nabla\Phi_h\) follows on the original edge. On the edge that moves by
+\(\boldsymbol\xi_n=(\mathbf n\cdot\boldsymbol\xi)\,\mathbf n\) the field changes by
 
-| equilibrium harmonics (m, n) up to | (5, 2) | (6, 3) |
-|---|---|---|
-| shift of the coils, normal field | 1.3e-3 | 1.1e-3 |
-| tilt of the coils, normal field | 1.4e-3 | 7e-4 |
-| work, shift and tilt | 4e-5 | 4e-5 |
+\[
+\delta\mathbf B=\mathbf b_1+(\mathbf n\cdot\boldsymbol\xi)\,\partial_n\mathbf B,\qquad
+\partial_n\mathbf B=\sum_{i=\theta,\zeta}\left[\mathbf e^i(\mathbf n\cdot\partial_i\mathbf B)
+-\mathbf n\,(\mathbf e^i\cdot\partial_i\mathbf B)\right]. \tag{S3.52}
+\]
 
-The displacement itself has larger errors next to a resonance, because its restoring force falls as \((m\iota+n)^2\).
+\(\mathbf e^i\) are the dual vectors in the edge, and the second equation is curl B = 0 and div B = 0. `error_field_response` returns
+\(\boldsymbol\xi_n\) and \(\delta\mathbf B\) around the torus for any number of fields at once. They are linear in the
+fields, so these columns are also the derivatives. The edge must carry no current sheet.
+
+**Checks** (`error_field`, `error_field_coil`) on a state with three field periods, window coils and pressure:
+
+- If all coils move as a whole, so does the plasma, at any shape and pressure. Error relative to the norm over the edge:
+
+  | motion | displacement | field |
+  |---|---|---|
+  | shift | 1.6e-3 | 9e-4 |
+  | tilt | 1.5e-3 | 1.3e-3 |
+
+- One window coil moved outward, against free-boundary equilibria without symmetry at +-2 cm. Displacement times area in
+  units of m^2 per m, iota from 0.127 to 0.055:
+
+  | m, n | re-solved, m <= 5 | re-solved, m <= 8 | response |
+  |---|---|---|---|
+  | 1, -1 | -7.707e-4 | -7.713e-4 | -7.712e-4 |
+  | 2, -1 | -8.715e-4 | -8.761e-4 | -8.759e-4 |
+  | 3, -1 | -5.631e-4 | -5.871e-4 | -5.867e-4 |
+  | 4, -1 | -2.448e-4 | -3.225e-4 | -3.217e-4 |
+  | 1, 1 | 7.281e-4 | 7.281e-4 | 7.281e-4 |
+  | 2, 1 | 7.006e-4 | 7.005e-4 | 7.006e-4 |
+
+  Over all harmonics the difference is 0.6 % in the displacement and 1.9 % in the field.
+- **Limit:** where iota passes n/m of the external field, the ideal plasma shields it by a current sheet. With iota from
+  0.375 to 0.163 the harmonics (4, -1) and (5, -1) then differ by more than their size between both solutions, the
+  others agree to 1e-3.
 
 | CTest | Reference |
 |---|---|

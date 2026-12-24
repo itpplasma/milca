@@ -1,6 +1,7 @@
 program test_tiago_reconstruction
-    ! Coil currents, plasma current, pressure and flux of a three-dimensional free-boundary
-    ! plasma from synthetic magnetic signals with noise. The signals come from a state with
+    ! Coil currents, plasma current, pressure, flux and position of a three-dimensional free-
+    ! boundary plasma from synthetic magnetic signals with noise. Coils and plasma are displaced
+    ! as a whole, which the truth contains exactly as the opposite displacement of the sensors. The signals come from a state with
     ! more harmonics and elements than the fit has. Differences of re-solved equilibria check
     ! the Jacobian.
     use, intrinsic :: iso_fortran_env, only: dp => real64, int64
@@ -13,24 +14,28 @@ program test_tiago_reconstruction
     use milca_tiago_nested_posterior, only: nested_posterior_t
     use tiago_inference_engines, only: map_fit, laplace, laplace_t
     implicit none
-    real(dp), parameter :: pi = acos(-1.0_dp), h = 1e-3_dp, noise = 3e-3_dp
+    real(dp), parameter :: pi = acos(-1.0_dp), noise = 3e-3_dp, &
+        h(8) = [1e-3_dp, 1e-3_dp, 1e-3_dp, 1e-3_dp, 1e-3_dp, 1e-3_dp, 0.5_dp, 0.5_dp]
     integer, parameter :: probes = 12, planes = 2, loops = 6, turns = 120, nloop = 24
-    character(16), parameter :: names(6) = [character(16) :: 'loop current', 'window current', &
-        'plasma current 1', 'plasma current 2', 'axis pressure', 'edge flux']
-    real(dp), parameter :: truth(6) = [1.05_dp, 0.93_dp, 1.04_dp, 0.95_dp, 1.10_dp, 0.98_dp]
+    character(16), parameter :: names(8) = [character(16) :: 'loop current', 'window current', &
+        'plasma current 1', 'plasma current 2', 'axis pressure', 'edge flux', &
+        'shift along x', 'shift along y']
+    real(dp), parameter :: truth(8) = [1.05_dp, 0.93_dp, 1.04_dp, 0.95_dp, 1.10_dp, 0.98_dp, &
+        0.8_dp, -0.5_dp], centimetre = 0.01_dp
     type(nested_posterior_t) :: fine, model
-    type(laplace_t) :: spread
+    type(laplace_t) :: fit
     type(rng_t) :: rng
     type(fortnum_status_t) :: seeded
     character(:), allocatable :: message
     real(dp), allocatable :: exact(:), signal(:), jac(:, :), up(:), down(:), z(:)
-    real(dp) :: theta(6), current(2), error, deviation
+    real(dp), parameter :: start(8) = [1, 1, 1, 1, 1, 1, 0, 0]
+    real(dp) :: theta(8), current(2), error, deviation
     integer :: k, steps, signals
     logical :: ok, converged
-    call setup(fine, 5, 2, 7, [28, 16])
-    call fine%predict(truth, exact, ok)
+    call setup(fine, 5, 2, 7, [28, 16], -centimetre*[truth(7:8), 0.0_dp])
+    call fine%predict([truth(:6), 0.0_dp, 0.0_dp], exact, ok)
     if (.not. ok) error stop 'truth'
-    call setup(model, 4, 1, 5, [20, 12])
+    call setup(model, 4, 1, 5, [20, 12], [0.0_dp, 0.0_dp, 0.0_dp])
     signals = size(exact)
     allocate (model%sigma(signals), z(signals))
     model%sigma(:planes*probes) = noise*maxval(abs(exact(:planes*probes)))
@@ -47,57 +52,65 @@ program test_tiago_reconstruction
     end do
     model%observed = exact + model%sigma*z
 
-    theta = 1
+    theta = start
     call model%predict(theta, signal, ok, jac)
     if (.not. ok) error stop 'Jacobian'
-    do k = 1, 6
-        theta = 1; theta(k) = 1 + h
+    do k = 1, 8
+        theta = start; theta(k) = start(k) + h(k)
         call model%predict(theta, up, ok)
-        theta(k) = 1 - h
+        theta(k) = start(k) - h(k)
         call model%predict(theta, down, ok)
-        error = maxval(abs((up - down)/(2*h) - jac(:, k)))/maxval(abs(jac(:, k)))
+        error = maxval(abs((up - down)/(2*h(k)) - jac(:, k)))/maxval(abs(jac(:, k)))
         print '(2a,es10.2)', names(k), ' Jacobian against differences', error
         ! Each solve places the exterior source surface anew, which changes differences by up
         ! to 3e-2. spline_fourier_current_sensitivity_free holds it and reaches 1e-9.
         if (.not. error < 3e-2_dp) error stop 'Jacobian'
     end do
-    theta = 1
+    theta = start
     call map_fit(model, theta, 20, steps, message, converged, 1e-4_dp)
     print '(a,i0,a)', message//' after ', steps, ' steps'
     if (.not. converged) error stop 'fit'
-    call laplace(model, theta, spread)
-    if (spread%info /= 0) error stop 'covariance'
+    call laplace(model, theta, fit)
+    if (fit%info /= 0) error stop 'covariance'
     print '(a)', 'parameter / truth, found, standard deviation, error over it'
-    do k = 1, 6
-        print '(a,3f12.6,f8.2)', names(k), truth(k), theta(k), sqrt(spread%cov(k, k)), &
-            (theta(k) - truth(k))/sqrt(spread%cov(k, k))
+    do k = 1, 8
+        print '(a,3f12.6,f8.2)', names(k), truth(k), theta(k), sqrt(fit%cov(k, k)), &
+            (theta(k) - truth(k))/sqrt(fit%cov(k, k))
     end do
-    print '(a,f8.2,a,i0)', 'chi**2 ', spread%chi2, ' of ', signals
+    print '(a,f8.2,a,i0)', 'chi**2 ', fit%chi2, ' of ', signals
     ! Four standard deviations are exceeded by chance once in 16000 numbers.
-    if (any(abs([(theta(k) - truth(k), k=1, 6)]) > 4*sqrt([(spread%cov(k, k), k=1, 6)]))) &
+    if (any(abs([(theta(k) - truth(k), k=1, 8)]) > 4*sqrt([(fit%cov(k, k), k=1, 8)]))) &
         error stop 'parameters'
-    if (abs(spread%chi2 - signals) > 4*sqrt(2.0_dp*signals)) error stop 'misfit'
+    if (abs(fit%chi2 - signals) > 4*sqrt(2.0_dp*signals)) error stop 'misfit'
     ! Signals outside the plasma fix its total current and hardly the profile of it.
     current = model%unit(3:4)
     error = dot_product(current, theta(3:4) - truth(3:4))/dot_product(current, truth(3:4))
-    deviation = sqrt(dot_product(current, matmul(spread%cov(3:4, 3:4), current))) &
+    deviation = sqrt(dot_product(current, matmul(fit%cov(3:4, 3:4), current))) &
         /dot_product(current, truth(3:4))
     print '(a,2es10.2)', 'total current: relative error, standard deviation', error, deviation
     if (abs(error) > 4*deviation .or. deviation > 1e-2_dp) error stop 'total current'
 contains
-    subroutine setup(self, mpol, ntor, nelem, grid)
+    subroutine setup(self, mpol, ntor, nelem, grid, moved)
         type(nested_posterior_t), intent(out) :: self
         integer, intent(in) :: mpol, ntor, nelem, grid(2)
+        real(dp), intent(in) :: moved(3)
         type(sf_map_t) :: map
         type(toroidal_profile_t) :: profile
         real(dp) :: boundary(4, -1:1, 0:1), raxis(0:ntor), zaxis(0:ntor)
-        integer :: status
+        integer :: status, i
         self%groups = 2
-        self%unit = [5.6e5_dp, 4.5e5_dp, 1.1e6_dp, -0.55e6_dp, 0.015_dp, 3.0_dp]
-        allocate (self%prior_mean(6), source=1.0_dp); allocate (self%prior_sd(6), source=0.3_dp)
+        self%unit = [5.6e5_dp, 4.5e5_dp, 1.1e6_dp, -0.55e6_dp, 0.015_dp, 3.0_dp, 1.0_dp, 1.0_dp]
+        self%prior_mean = start; self%prior_sd = [(0.3_dp, i=1, 6), 1.0_dp, 1.0_dp]
         self%pressure_shape = [1.0_dp, -2.0_dp, 1.0_dp]
         self%wire = 3; self%vacuum_grid = grid
         call coils(self); call sensors(self%sensors)
+        self%sensors%probe_points = self%sensors%probe_points &
+            + spread(moved, 2, size(self%sensors%probe_points, 2))
+        self%sensors%loop_points = self%sensors%loop_points &
+            + spread(moved, 2, size(self%sensors%loop_points, 2))
+        allocate (self%patterns(3, size(self%vertices, 2), 2), source=0.0_dp)
+        self%patterns(1, :, 1) = centimetre; self%patterns(2, :, 2) = centimetre
+        self%wire_moves = reshape([centimetre, 0.0_dp, 0.0_dp, 0.0_dp, centimetre, 0.0_dp], [3, 2])
         call sf_map_init(map, 2, mpol, ntor, nelem, 3, 0, 0, 0, status, harmonic=.true.)
         if (status /= 0) error stop 'init'
         profile%iota = [0.7_dp, -0.2_dp]; profile%pressure = 0.015_dp*self%pressure_shape

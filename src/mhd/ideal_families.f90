@@ -209,29 +209,25 @@ contains
     end subroutine family_near
 
     subroutine family_response(space, equilibrium, gam, mu, delta, drive, x, status)
-        ! Static displacement x of a stable plasma under a force drive on the edge values of
-        ! the radial unknown (vacuum_matrix), K x = -drive. Displacements along B cost no
+        ! Static displacements x(:, k) of a stable plasma under forces drive(:, k) on the edge
+        ! values of the radial unknown (vacuum_matrix), K x = -drive. Displacements along B cost no
         ! energy at gam = 0: K + delta M replaces K, which changes x by the order of
         ! delta over the lowest eigenvalue that the force excites.
         type(flux_space_t), intent(in) :: space
         class(flux_equilibrium_t), intent(in) :: equilibrium
         real(dp), intent(in) :: gam, mu, delta
-        complex(dp), intent(in) :: drive(:)
-        complex(dp), allocatable, intent(out) :: x(:)
+        complex(dp), intent(in) :: drive(:, :)
+        complex(dp), allocatable, intent(out) :: x(:, :)
         integer, intent(out) :: status
         type(csc_z_t) :: stiffness, mass
         type(fortsparse_status_t) :: info
-        complex(dp), allocatable :: response(:, :)
         status = 1
         if (.not. allocated(space%vacuum) .or. allocated(space%wall_decay)) return
-        if (allocated(space%potential_dof) .or. size(drive) /= space%nh) return
+        if (allocated(space%potential_dof) .or. size(drive, 1) /= space%nh) return
         call flux_assemble(space, equilibrium, gam, mu, stiffness, mass, info)
         if (info%code /= FORTSPARSE_OK) return
-        call edge_response(space, stiffness, mass, cmplx(delta, 0, dp), &
-            reshape(-drive, [space%nh, 1]), response, info)
-        if (info%code /= FORTSPARSE_OK) return
-        x = response(:, 1)
-        status = 0
+        call edge_response(space, stiffness, mass, cmplx(delta, 0, dp), -drive, x, info)
+        if (info%code == FORTSPARSE_OK) status = 0
     end subroutine family_response
 
     subroutine edge_response(space, stiffness, mass, square, force, response, status)
