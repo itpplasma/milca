@@ -185,6 +185,9 @@ p'(\psi)=\frac{\mathbf B\cdot(\nabla p\times\mathbf k)}{B^2}=\text{const},\qquad
   interpolant is differentiated. On the Solov'ev equilibrium (P3, 8, 16 and 32 rings)
   B converges with order 2.9 and grad B with 2.4, and gamma^2 is within 2e-4 of the
   exact field.
+- Next to a 2/1 island of a tokamak with R_0/a = 10, lines through the O phase are
+  unstable where those through the X phase are stable
+  ([benchmark](../benchmarks/island-ballooning/README.md)).
 
 **Finite n.** With the wave number w = n/iota, resistivity eta and kinematic
 viscosity nu, the local equation becomes
