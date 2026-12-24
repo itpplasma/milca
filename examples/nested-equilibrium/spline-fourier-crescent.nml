@@ -10,5 +10,5 @@
   iota = 0.5, 0.2
   discretisation = 'spline_fourier', radial_elements = 8, degree = 3
   angular_points = 25, 1
-  tolerance = 1e-10
+  map_mpol = 6, tolerance = 1e-10
 /

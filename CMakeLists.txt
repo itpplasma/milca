@@ -1965,17 +1965,18 @@ add_executable(test_nested_equilibrium_app test/test_nested_equilibrium_app.f90)
 target_link_libraries(test_nested_equilibrium_app PRIVATE milca_io)
 # PARVMEC (ns 101, mpol 8) on the same inputs: raxis, wb and, for iota, the
 # exact volume 2 pi^2 R a^2; GVEC gives raxis 3.03683 m for the iota case.
-# wrong-sign-start: the same deck started from iota = +0.3; bean-continuation-fold:
-# the same deck solved at 24 boundary nodes from its seed; fold-between-planes:
+# bean: VMEC++ at ns 401 and mpol 12 (wb 9.044949 at ns 201). axis-current-free:
+# VMEC++ at ns 401 and mpol 10, whose axis moves by 0.5 mm from ns 201.
+# wrong-sign-start: the same deck started from iota = +0.3; fold-between-planes:
 # the same deck solved directly with map_ntor = 5.
 foreach(case IN ITEMS "circular-tokamak|3.0366;0.0750949;59.2176264"
         "circular-tokamak-hermite|3.0366;0.0750949;59.2176264"
         "circular-tokamak-current|3.04266;0.0755050"
         "circular-tokamak-current-hermite|3.04266;0.0755050"
-        "doubled-boundary|failure" "axis-current-free|failure"
+        "doubled-boundary|failure" "axis-current-free|3.0205173;0.0746466963;59.2176264"
         "wrong-sign-start|3.02142;0.0746517" "vanishing-current|failure;iota"
         "vanishing-current-ladder|failure;iota"
-        "bean-continuation-fold|3.546325;9.045291"
+        "bean|3.5461236;9.0449385;109.6183096"
         "fold-between-planes|4.982840;1676.8216")
     string(REPLACE "|" ";" parts "${case}")
     list(GET parts 0 name)
@@ -2038,7 +2039,7 @@ add_test(NAME equilibrium_nested_free-boundary-tokamak-spline-fourier COMMAND ${
     -DMGRID=$<TARGET_FILE:test_mgrid_field>
     -DCONFIG=${CMAKE_SOURCE_DIR}/examples/nested-equilibrium/free-boundary-tokamak.nml
     -DWORK=${CMAKE_BINARY_DIR}/nested-equilibrium-free-boundary-tokamak-spline-fourier
-    "-DSETTINGS=coupling_margin = 0.6;discretisation = \"spline_fourier\", map_mpol = 6, radial_elements = 8"
+    "-DSETTINGS=coupling_margin = 0.6, discretisation = 'triangle', boundary_nodes = 24, iota_nodes = 6;map_mpol = 6, radial_elements = 8"
     -P ${CMAKE_SOURCE_DIR}/test/check_nested_free_boundary.cmake)
 set_tests_properties(equilibrium_nested_free-boundary-tokamak-spline-fourier PROPERTIES
     TIMEOUT 600 PROCESSORS 4 ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
@@ -4791,6 +4792,7 @@ add_test(NAME equilibrium_nested_free-boundary-tokamak COMMAND ${CMAKE_COMMAND}
     -DMGRID=$<TARGET_FILE:test_mgrid_field>
     -DCONFIG=${CMAKE_SOURCE_DIR}/examples/nested-equilibrium/free-boundary-tokamak.nml
     -DWORK=${CMAKE_BINARY_DIR}/nested-equilibrium-free-boundary-tokamak
+    "-DTRIANGLE=ON"
     -P ${CMAKE_SOURCE_DIR}/test/check_nested_free_boundary.cmake)
 set_tests_properties(equilibrium_nested_free-boundary-tokamak PROPERTIES
     TIMEOUT 600 PROCESSORS 4 ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
@@ -4806,6 +4808,7 @@ add_test(NAME equilibrium_nested_free-boundary-tokamak-vacua COMMAND ${CMAKE_COM
     -DCONFIG=${CMAKE_SOURCE_DIR}/examples/nested-equilibrium/free-boundary-tokamak.nml
     -DWORK=${CMAKE_BINARY_DIR}/nested-equilibrium-free-boundary-tokamak-vacua
     "-DVACUA=bem;shell;nystrom"
+    "-DTRIANGLE=ON"
     -P ${CMAKE_SOURCE_DIR}/test/check_nested_free_boundary.cmake)
 set_tests_properties(equilibrium_nested_free-boundary-tokamak-vacua PROPERTIES
     TIMEOUT 900 PROCESSORS 4 ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")

@@ -266,11 +266,14 @@ contains
         type(sf_map_t), intent(in) :: map
         real(dp), intent(in) :: dy(:, :, :), flux(:, :)
         real(dp), allocatable, intent(out) :: product(:, :, :), slope(:, :)
-        real(dp) :: a(map%nmode, 0:1, 3), v(map%ntheta, map%nphi, 10), dv(map%ntheta, map%nphi, 10)
-        real(dp) :: gp(map%ntheta, map%nphi, 10), mixed(10, 3), h(10, 10), ff(2), weight
+        ! On the heap: the stack of an OpenMP thread, 512 kB on macOS, is too small.
+        real(dp), allocatable :: a(:, :, :), v(:, :, :), dv(:, :, :), gp(:, :, :)
+        real(dp) :: mixed(10, 3), h(10, 10), ff(2), weight
         integer :: color, ee, r, i, j
         allocate (product, mold=dy)
         allocate (slope(3, map%nrad))
+        allocate (a(map%nmode, 0:1, 3), v(map%ntheta, map%nphi, 10), dv(map%ntheta, map%nphi, 10), &
+            gp(map%ntheta, map%nphi, 10))
         product = 0; slope = 0
         do color = 0, map%degree
             !$omp parallel do schedule(dynamic) default(shared) &

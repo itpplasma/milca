@@ -45,7 +45,7 @@ program nested_equilibrium
     use milca_spline_fourier_free_boundary, only: sf_direct_field_t, sf_direct_field_read, &
         sf_direct_field_flip, sf_vacuum_t, sf_vacuum_init, sf_mgrid_field_t, sf_vacuum_export, &
         sf_vacuum_circulation, sf_external_field_t, sf_mgrid_field_set_currents
-    use milca_spline_fourier_start, only: sf_map_harmonic_start
+    use milca_spline_fourier_start, only: sf_map_harmonic_start, sf_map_prolong
     use milca_makegrid_circuits, only: makegrid_circuits_read
     use milca_spline_fourier_flux_map, only: sfu_map_t, sfu_report_t, sfu_init, sfu_start, &
         sfu_solve, sfu_point, sfu_surface_point, sfu_energy, sfu_solve_free, sfu_circulation, &
@@ -85,7 +85,7 @@ program nested_equilibrium
     integer :: iota_nodes, iota_level
     integer, parameter :: store_knots = 129, iota_nodes_max = 32
     integer, parameter :: mesh_nodes(7) = [16, 24, 32, 48, 64, 96, 128]
-    logical :: automatic_ntor, automatic_mesh, automatic_iota
+    logical :: automatic_mpol, automatic_ntor, automatic_mesh, automatic_iota
     logical :: mesh_confirmed, modes_confirmed, iota_confirmed, converged
     logical :: iota_vanishes = .false.
     ! the solved map of the level folds at the volume-integral points
@@ -287,7 +287,7 @@ program nested_equilibrium
     vacuum_method = 'nystrom'; vacuum_nystrom_grid = 0
     coupling_margin = 0.5_dp; vacuum = 'auto'; chart = 'cylindrical'
     iota_type = 'power_series'; pressure_type = 'power_series'; current_type = 'power_series'
-    discretisation = 'triangle'; radial_elements = 8; map_mpol = -1; lambda_form = 'harmonic'
+    discretisation = 'spline_fourier'; radial_elements = -1; map_mpol = -1; lambda_form = 'harmonic'
     angular_points = 0; raxis_cc = 0; zaxis_cs = 0; deck_raxis_cc = 0; deck_zaxis_cs = 0
     direction = 'inverse'; direct_chart = 'initial'
     bootstrap = .false.; density = 0; electron_temperature = 0; ion_temperature = 0
@@ -382,7 +382,8 @@ program nested_equilibrium
         profile_knots(:n_knots), mu0*pressure_values(:n_knots), mu0*pressure_slopes(:n_knots))
     call profile%evaluate(0.0_dp, iota_axis, p_axis, unused)
     call profile%evaluate(1.0_dp, iota_edge, unused, unused)
-    if (prescribe_current .and. all(boundary_input(:, -ntor:-1, :) == 0) .and. &
+    if (discretisation == 'triangle' .and. prescribe_current .and. &
+        all(boundary_input(:, -ntor:-1, :) == 0) .and. &
         all(boundary_input(:, 1:ntor, :) == 0)) call admit_axisymmetric_current()
 
     if (len_trim(wout_file) > 0 .and. (discretisation /= 'spline_fourier' .or. &
@@ -554,17 +555,16 @@ program nested_equilibrium
 contains
 
     subroutine spline_fourier_equilibrium()
-        ! Cylindrical chart, stellarator symmetry; map_ntor < 0 takes the
-        ! boundary's ntor.
+        ! Cylindrical chart, stellarator symmetry. A resolution given as -1 is
+        ! raised until the observables change by at most their tolerance.
         type(sf_map_t) :: sf
         type(sf_map_report_t) :: sf_report
         type(bootstrap_surface_t), allocatable :: surfaces(:)
-        real(dp) :: raxis_n(0:nmax), zaxis_n(0:nmax), current_edge, x(3), b(3), jac, fold_bound
-        character(16) :: count_text
-        logical :: folded_map, legendre
-        integer :: mp, nt, k
+        real(dp) :: current_edge, fold_bound
         if (chart /= 'cylindrical') &
-            error stop 'nested_equilibrium: spline_fourier needs the cylindrical chart'
+            error stop "nested_equilibrium: chart = deck needs discretisation = 'triangle'"
+        if (boundary_nodes >= 0) &
+            error stop "nested_equilibrium: boundary_nodes needs discretisation = 'triangle'"
         if (direction /= 'inverse' .and. direction /= 'direct') &
             error stop 'nested_equilibrium: direction is inverse or direct'
         if (direction == 'direct' .and. prescribe_current) &
@@ -575,14 +575,95 @@ contains
             error stop 'nested_equilibrium: lambda_form is spline or harmonic'
         if (stationary .and. lambda_form /= 'harmonic') &
             error stop 'nested_equilibrium: stationary spline_fourier needs lambda_form = harmonic'
-        mp = merge(map_mpol, mpol, map_mpol >= mpol)
-        nt = merge(map_ntor, ntor, map_ntor >= ntor)
-        call sf_map_init(sf, nfp, mp, nt, radial_elements, degree, angular_points(1), &
+        automatic_mpol = map_mpol < 0
+        automatic_ntor = map_ntor < 0 .and. ntor > 0
+        automatic_mesh = radial_elements < 0
+        if ((automatic_mpol .and. angular_points(1) > 0) .or. &
+            (automatic_ntor .and. angular_points(2) > 0)) &
+            error stop 'nested_equilibrium: angular_points need map_mpol and map_ntor'
+        if (direction == 'direct') then
+            if (automatic_mpol .or. automatic_ntor .or. automatic_mesh) error stop &
+                'nested_equilibrium: direction = direct needs map_mpol, map_ntor and radial_elements'
+        end if
+        map_mpol = max(merge(6, map_mpol, automatic_mpol), mpol)
+        map_ntor = max(map_ntor, ntor)
+        if (automatic_mesh) radial_elements = 8
+        if (direction == 'direct') then
+            call sf_start(sf)
+            call direct_spline_fourier(sf, map_mpol, map_ntor)
+            return
+        end if
+        mesh_error = 0; fourier_error = 0
+        ! the change between levels measures truncation only if the current is
+        ! matched well below it
+        if (automatic_mpol .or. automatic_ntor) &
+            current_tolerance = min(current_tolerance, fourier_tolerance/10)
+        if (automatic_mesh) current_tolerance = min(current_tolerance, mesh_tolerance/10)
+        call sf_level(sf, sf_report, surfaces, current_edge, fold_bound)
+        do
+            modes_confirmed = .true.; mesh_confirmed = .true.
+            if (automatic_mpol .or. automatic_ntor) &
+                call sf_raise(.true., modes_confirmed, sf, sf_report, surfaces, current_edge, fold_bound)
+            if (automatic_mesh) call sf_raise(.false., mesh_confirmed, sf, sf_report, &
+                surfaces, current_edge, fold_bound)
+            if (.not. (automatic_mesh .and. (automatic_mpol .or. automatic_ntor))) exit
+            if (modes_confirmed .and. mesh_confirmed) exit
+        end do
+        converged = solve_status == SF_OK .and. fourier_error <= fourier_tolerance .and. &
+            mesh_error <= mesh_tolerance
+        call sf_result(sf, sf_report, surfaces, current_edge, fold_bound)
+    end subroutine
+
+    subroutine sf_raise(modes, confirmed, sf, sf_report, surfaces, current_edge, fold_bound)
+        ! Levels of map_mpol + 2 and map_ntor + 2, or of 3/2 the radial
+        ! elements, until the change is within its tolerance. confirmed when
+        ! the first one is, or when no further level reduces the change.
+        logical, intent(in) :: modes
+        logical, intent(out) :: confirmed
+        type(sf_map_t), intent(inout) :: sf
+        type(sf_map_report_t), intent(inout) :: sf_report
+        type(bootstrap_surface_t), allocatable, intent(inout) :: surfaces(:)
+        real(dp), intent(inout) :: current_edge, fold_bound
+        real(dp) :: error, before, target
+        integer :: k
+        target = merge(fourier_tolerance, mesh_tolerance, modes)
+        before = huge(1.0_dp)
+        do k = 1, 12
+            previous_observed = observed
+            if (modes) then
+                if (automatic_mpol) map_mpol = map_mpol + 2
+                if (automatic_ntor) map_ntor = map_ntor + 2
+                if (map_mpol > mmax .or. map_ntor > nmax) &
+                    call fail('spline_fourier: fourier_tolerance needs more modes than admitted')
+            else
+                radial_elements = (3*radial_elements + 1)/2
+            end if
+            call sf_level(sf, sf_report, surfaces, current_edge, fold_bound)
+            error = change()
+            print '(3(a,i0),a,es10.3)', 'spline_fourier level: map_mpol ', map_mpol, &
+                ', map_ntor ', map_ntor, ', radial_elements ', radial_elements, ', change ', error
+            if (modes) fourier_error = error
+            if (.not. modes) mesh_error = error
+            if (error <= target .or. error >= before .or. solve_status /= SF_OK) exit
+            before = error
+        end do
+        confirmed = k == 1 .or. error > target
+    end subroutine
+
+    subroutine sf_start(sf)
+        ! The start map at map_mpol, map_ntor and radial_elements, without folds.
+        type(sf_map_t), intent(out) :: sf
+        real(dp) :: raxis_n(0:nmax), zaxis_n(0:nmax), fold_bound
+        logical :: folded_map
+        integer :: nt
+        nt = map_ntor
+        call sf_map_init(sf, nfp, map_mpol, nt, radial_elements, degree, angular_points(1), &
             angular_points(2), 0, status, harmonic=lambda_form == 'harmonic')
         if (status /= SF_OK) call fail('spline_fourier: radial_elements >= 2, degree >= 1')
         call sf_map_set_profiles(sf, profile, phiedge)
         call sf_map_set_boundary(sf, boundary_input, ntor, status)
-        if (status /= SF_OK) call fail('spline_fourier: the boundary is not stellarator symmetric')
+        if (status /= SF_OK) call fail("the boundary is not stellarator symmetric, which needs" &
+            //" discretisation = 'triangle'")
         call sf_map_centroid_axis(sf, raxis_n(0:nt), zaxis_n(0:nt))
         if (maxval(abs(raxis_cc)) > 0) then
             raxis_n(0:nt) = raxis_cc(0:nt); zaxis_n(0:nt) = zaxis_cs(0:nt)
@@ -623,11 +704,41 @@ contains
             ! a section star-shaped about no point (ARIES-CS crescent)
             if (folded_map) call sf_harmonic_start(sf)
         end if
-        if (direction == 'direct') then
-            call direct_spline_fourier(sf, mp, nt)
-            return
+    end subroutine
+
+    subroutine sf_level(sf, sf_report, surfaces, current_edge, fold_bound)
+        ! The equilibrium at map_mpol, map_ntor and radial_elements from a cold
+        ! start, its integrals and observables.
+        type(sf_map_t), intent(inout) :: sf
+        type(sf_map_report_t), intent(inout) :: sf_report
+        type(bootstrap_surface_t), allocatable, intent(out) :: surfaces(:)
+        real(dp), intent(out) :: current_edge, fold_bound
+        type(sf_map_t) :: last_level, cold
+        real(dp) :: x(3), b(3), jac, gscale
+        logical :: folded_map, legendre
+        integer :: k
+        ! a fixed boundary starts from the last level, against the gradient of
+        ! the first cold start
+        gscale = -1
+        if (allocated(sf%y) .and. .not. free_boundary) then
+            last_level = sf; gscale = sf_report%initial_gradient
         end if
-        legendre = prescribe_current .and. free_solver == 'trust' .and. current_method == 'legendre'
+        call sf_start(sf)
+        if (gscale > 0) then
+            cold = sf
+            call sf_map_prolong(last_level, sf, status)
+            folded_map = status /= SF_OK
+            if (.not. folded_map) call sf_map_fold_check(sf, folded_map, fold_bound)
+            if (folded_map) then
+                sf = cold; gscale = -1
+            end if
+        end if
+        ! I_target(rho) at every radial point by the Legendre transform in iota.
+        ! The polynomial through iota_nodes of the iota loop is wrong by 0.006
+        ! on the edge of the QI deck however many nodes it has
+        legendre = prescribe_current .and. current_method == 'legendre' .and. &
+            (free_solver == 'trust' .or. (.not. free_boundary .and. .not. stationary &
+            .and. lambda_form == 'harmonic'))
         if (legendre .and. lambda_form /= 'harmonic') call fail('spline_fourier: the' &
             //' prescribed current with free_solver = trust needs lambda_form = harmonic')
         if (legendre) then
@@ -642,14 +753,29 @@ contains
             end do
             bootstrap_iterations = 0
             if (bootstrap) call bootstrap_update(sf, surfaces)
-            call trust_map_solve(sf, sf_report, solve_status, tolerance, -1.0_dp)
+            call trust_map_solve(sf, sf_report, solve_status, tolerance, gscale)
         else if (stationary) then
             call sf_pressure_continuation(sf, sf_report, solve_status)
             if (solve_status == SF_OK) print '(a,i0,a)', 'spline_fourier: stationary point with ', &
                 sf_report%negative, ' negative directions'
+        else if (gscale > 0) then
+            call sf_map_solve(sf, tolerance, max_iterations, sf_report, solve_status, &
+                verbose=sf_verbose(), gradient_scale=gscale)
         else
             call sf_map_solve(sf, tolerance, max_iterations, sf_report, solve_status, &
                 verbose=sf_verbose())
+        end if
+        ! a tokamak without current: its field lines close toroidally and
+        ! span no flux surface
+        if (legendre) then
+            call sf_map_eliminate_lambda(sf, status)
+            iota_vanishes = status == SF_OK
+            do k = 1, sf%nrad
+                if (.not. iota_vanishes) exit
+                call sf%profile%evaluate(sf%rho(k)**2, iota_edge, unused, unused)
+                iota_vanishes = abs(iota_edge) <= current_tolerance
+            end do
+            if (iota_vanishes) call fail('iota vanishes within current_tolerance on every surface')
         end if
         if (solve_status /= SF_OK) print '(a,i0)', 'spline_fourier: Newton status ', solve_status
         if (solve_status == SF_FOLDED) call fail('spline_fourier: the start map folds')
@@ -708,12 +834,23 @@ contains
         end do
         call profile%evaluate(0.0_dp, iota_axis, p_axis, unused)
         call profile%evaluate(1.0_dp, iota_edge, unused, unused)
+        observed = [magnetic, raxis/sqrt(area/pi), iota_axis, iota_edge]
+    end subroutine
+
+    subroutine sf_result(sf, sf_report, surfaces, current_edge, fold_bound)
+        type(sf_map_t), intent(inout) :: sf
+        type(sf_map_report_t), intent(in) :: sf_report
+        type(bootstrap_surface_t), allocatable, intent(in) :: surfaces(:)
+        real(dp), intent(in) :: current_edge, fold_bound
+        character(16) :: count_text
+        call profile%evaluate(0.0_dp, iota_axis, p_axis, unused)
+        call profile%evaluate(1.0_dp, iota_edge, unused, unused)
         call result%create(run)
         call result%attribute('physical_model', trim(merge('free-boundary ', 'fixed-boundary', &
             free_boundary))//' nested ideal MHD, prescribed '//trim(merge('current', 'iota   ', &
             prescribe_current)))
         call result%attribute('discretisation', 'spline_fourier')
-        if (prescribe_current .and. .not. legendre) then
+        if (prescribe_current .and. .not. allocated(sf%current_target)) then
             call result%write('current_error', current_error, '1', &
                 'largest iota change of the last Newton step on the prescribed current')
             call result%write('current_iterations', real(current_iterations, dp), '1', &
@@ -721,7 +858,15 @@ contains
             call result%write('iota_nodes', real(iota_level, dp), '1', &
                 'Chebyshev-Gauss surfaces of the polynomial iota matched to the current')
         end if
-        call result%attribute('converged', merge('true ', 'false', solve_status == SF_OK))
+        call result%attribute('converged', merge('true ', 'false', converged))
+        call result%write('map_mpol', real(map_mpol, dp), '1', 'poloidal modes of the map')
+        call result%write('map_ntor', real(map_ntor, dp), '1', 'toroidal modes of the map')
+        call result%write('radial_elements', real(radial_elements, dp), '1', 'radial elements')
+        if (automatic_ntor) call result%write('fourier_error', fourier_error, '1', &
+            'largest change of wb (relative), raxis/aminor_p and iota on axis and edge' &
+            //' from the last raise of the modes')
+        if (automatic_mesh) call result%write('mesh_error', mesh_error, '1', &
+            'the same change from the last raise of radial_elements')
         call result%write('volume_p', volume, 'm^3', 'plasma volume')
         call result%write('aminor_p', sqrt(area/pi), 'm', 'sqrt of mean cross-section area / pi')
         call result%write('rmajor_p', volume/(2*pi*area), 'm', 'volume / (2 pi mean area)')

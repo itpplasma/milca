@@ -56,7 +56,7 @@ quadrature reveals a fold in the geometry or flux labels.
 
 From the checkout root, `build` is the absolute CMake build path, `deck` the
 prescribed-transform VMEC input, `nested_deck` the same case in MILCA's
-`nested_input` syntax and `xvmec` the stock VMEC2000 executable. Timing
+`nested_input` syntax with `discretisation = 'triangle'` and `xvmec` the stock VMEC2000 executable. Timing
 comparisons use the same CPU allocation and binding for all codes.
 
 ```sh
@@ -95,7 +95,7 @@ Replace the importer's `angle_mpol = 8, max_iterations = 400,` line
 inside the `nested_input` group with these controls.
 
 ```fortran
-stationary = .true.,
+discretisation = 'triangle', stationary = .true.,
 degree = 4, boundary_nodes = 16, map_ntor = 8, angle_mpol = 6,
 ladder_nodes = 12, ladder_degree = 3,
 tolerance = 1e-5, max_iterations = 48,

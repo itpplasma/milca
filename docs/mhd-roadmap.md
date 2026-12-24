@@ -30,7 +30,7 @@ Line counts are for `src/mhd`, `src/equilibrium` and `src/import`, 98 900 lines 
 
 | Defect | Evidence |
 |---|---|
-| Superseded nested solvers | the map on triangles with its free boundary (`ideal_map*`, `ideal_free_boundary*`, `ideal_fb_nystrom`, `map_equilibrium`, `map_spectrum`, 13 300 lines), replaced by `spline_fourier_*` once B1 passes. `nested_equilibrium` still defaults to it |
+| Superseded nested solvers | the map on triangles with its free boundary (`ideal_map*`, `ideal_free_boundary*`, `ideal_fb_nystrom`, `map_equilibrium`, `map_spectrum`, 13 300 lines), replaced by `spline_fourier_*`. It remains for boundaries without stellarator symmetry and the axis-following chart until B1a passes |
 | Code without a program | 58 modules, 18 900 lines, are used by no program in `app`. They are references for tests, features without an input file (`vrmhd_*`, derivatives) or superseded solvers |
 | No equilibrium type for all solvers | stability takes a native equilibrium through a VMEC file. The direct route (`import/spline_fourier_flux.f90`) is used by tests only. Island states have their own readers |
 | Oversized units | `ideal_free_boundary.f90` 7045 lines, `nested_equilibrium.f90` 3750 lines with solver logic in the program, 45 of 1399 MHD procedures above 150 lines |
@@ -54,7 +54,7 @@ Each step ends with its gate. A to C run in this order. D to G need B2 and are i
 
 | Step | Content | Gate |
 |---|---|---|
-| B1 | `spline_fourier` as default of `nested_equilibrium` | all example inputs converge to the present states |
+| B1a | states without stellarator symmetry in `spline_fourier` and in the stability solvers, then removal of the superseded nested solvers | the asymmetric example inputs converge to the present states, and the growth rates agree with an independent code |
 | B2 | one equilibrium type with field, metric, pressure, derivatives and error, provided by the axisymmetric, nested, island and imported states. Stability and response take only this type | the same growth rate through the type and through the VMEC file, no solver-specific branch in `mhd_stability` |
 | B3 | removal of the superseded solvers above. The flux map (`flux_map_3d`), the relaxation (`nonnested_relax`) and the Beltrami solve (`nonnested_beltrami`) stay as independent checks | no module in `src` without a program or a planned step |
 | B4 | solver logic from `nested_equilibrium.f90` into the library, `ideal_free_boundary.f90` split into exterior, circuits and solve | unchanged goldens, no procedure above 150 lines in the files touched |
