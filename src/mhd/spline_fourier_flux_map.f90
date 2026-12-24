@@ -519,8 +519,9 @@ contains
         real(dp), intent(out) :: energy
         integer, intent(out) :: status
         real(dp), intent(out), optional :: gradient(:, :, :), magnetic
-        real(dp) :: lv(fm%b%ntheta, fm%b%nphi, nl), gp(fm%b%ntheta, fm%b%nphi, nl), bw(0:1)
-        real(dp), allocatable :: w(:, :), jac(:, :), gsum(:, :, :)
+        ! On the heap: the stack of an OpenMP thread, 512 kB on macOS, is too small.
+        real(dp), allocatable :: lv(:, :, :), gp(:, :, :), w(:, :), jac(:, :), gsum(:, :, :)
+        real(dp) :: bw(0:1)
         real(dp) :: weight, wsum, psum, jmin, det, s, tau(3), gq(3), pr(3)
         real(dp) :: wc(0:fm%b%degree), pc(0:fm%b%degree)
         integer :: rs(fm%b%nelem*fm%b%ngauss), r, i, j, k, c, ee, p, order
@@ -550,7 +551,8 @@ contains
         !$omp s, tau, gq, pr) reduction(+:wc, pc, gsum) reduction(min:jmin)
         block
             type(kernel_work_t) :: work
-            allocate (w(fm%b%ntheta, fm%b%nphi), jac(fm%b%ntheta, fm%b%nphi))
+            allocate (lv(fm%b%ntheta, fm%b%nphi, nl), gp(fm%b%ntheta, fm%b%nphi, nl), &
+                w(fm%b%ntheta, fm%b%nphi), jac(fm%b%ntheta, fm%b%nphi))
             !$omp do schedule(dynamic)
             do k = 1, size(rs)
                 r = rs(k)
@@ -574,7 +576,7 @@ contains
                 if (want) call assemble(fm, r, bw, weight, gp, gsum)
             end do
             !$omp end do
-            deallocate (w, jac)
+            deallocate (lv, gp, w, jac)
         end block
         !$omp end parallel
         wsum = 0; psum = 0

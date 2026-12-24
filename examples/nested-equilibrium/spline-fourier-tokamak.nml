@@ -8,5 +8,5 @@
   pressure = 2.0e4, -4.0e4, 2.0e4
   discretisation = 'spline_fourier', radial_elements = 8, degree = 3
   angular_points = 17, 1
-  tolerance = 1e-10
+  map_mpol = 4, tolerance = 1e-10
 /

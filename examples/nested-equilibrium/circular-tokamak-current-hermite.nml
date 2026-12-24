@@ -4,5 +4,5 @@
   iota(0) = 0.3, prescribe_current = .true., current_type = 'hermite', n_knots = 2,
   profile_knots = 0.0, 1.0, current_values = 0.0, 340876.0,
   current_slopes = 340876.0, 340876.0,
-  boundary_nodes = 16, degree = 3, angle_mpol = 2, tolerance = 1e-8
+  degree = 3, tolerance = 1e-8
 /

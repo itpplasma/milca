@@ -6,8 +6,10 @@ program test_spline_fourier_start
     ! (argument: its VMEC input).
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_spline_fourier_map, only: sf_map_t, sf_map_init, sf_map_set_boundary, &
-        sf_map_initial, sf_map_centroid_axis, sf_map_fold_check, SF_OK
-    use milca_spline_fourier_start, only: sf_map_harmonic_start
+        sf_map_initial, sf_map_centroid_axis, sf_map_fold_check, sf_map_point, &
+        sf_map_set_profiles, SF_OK
+    use milca_spline_fourier_start, only: sf_map_harmonic_start, sf_map_prolong
+    use milca_ideal_seed_3d, only: toroidal_profile_t
     use milca_equilibrium_import, only: imported_equilibrium_t, IMPORT_OK
     use milca_import_any, only: import_equilibrium
     implicit none
@@ -87,5 +89,38 @@ contains
         print '(a,a,l2,a,es10.3,a,f7.2,a)', name, ': harmonic start folds', folded, &
             ', Jacobian bound', bound, ', ', real(count1 - count0, dp)/rate, ' s'
         ok = ok .and. .not. folded .and. bound > 0
+        call check_prolong(name, map, b)
+    end subroutine
+
+    subroutine check_prolong(name, map, b)
+        ! The splines on 16 elements and the modes up to mpol + 2, ntor + 1
+        ! contain the state on 8 elements: sf_map_prolong keeps every point.
+        character(*), intent(in) :: name
+        type(sf_map_t), intent(inout) :: map
+        real(dp), intent(in) :: b(:, :, 0:)
+        type(sf_map_t) :: fine
+        type(toroidal_profile_t) :: profile
+        real(dp) :: x(3), y(3), field(3), jac, worst, rho, theta, phi
+        integer :: status, i
+        call sf_map_init(fine, map%nfp, map%mpol + 2, map%ntor + 1, 16, map%degree, 0, 0, 0, status, &
+            harmonic=.true.)
+        if (status == SF_OK) call sf_map_set_boundary(fine, b, map%ntor, status)
+        if (status == SF_OK) call sf_map_prolong(map, fine, status)
+        worst = huge(1.0_dp)
+        if (status == SF_OK) then
+            ! sf_map_point needs a profile, the compared points do not depend on it
+            profile%iota = [0.5_dp]; profile%pressure = [0.0_dp]
+            call sf_map_set_profiles(map, profile, 1.0_dp)
+            call sf_map_set_profiles(fine, profile, 1.0_dp)
+            worst = 0
+            do i = 1, 40
+                rho = (i - 0.5_dp)/40; theta = 2.4_dp*i; phi = 0.7_dp*i
+                call sf_map_point(map, rho, theta, phi, x, field, jac, status)
+                call sf_map_point(fine, rho, theta, phi, y, field, jac, status)
+                worst = max(worst, maxval(abs(x - y)))
+            end do
+        end if
+        print '(a,a,es10.3)', name, ': largest change of a point by prolongation (m)', worst
+        ok = ok .and. worst < 1e-11_dp
     end subroutine
 end program test_spline_fourier_start

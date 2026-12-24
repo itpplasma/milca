@@ -1065,14 +1065,16 @@ contains
         real(dp), intent(out) :: energy
         integer, intent(out) :: status
         real(dp), intent(out), optional :: gradient(:, :, :), magnetic, min_jacobian, gchip(:)
-        real(dp) :: a(map%nmode, 0:1, 3), v(map%ntheta, map%nphi, 10)
-        real(dp) :: w(map%ntheta, map%nphi), jac(map%ntheta, map%nphi), gc(map%ntheta, map%nphi)
-        real(dp) :: gp(map%ntheta, map%nphi, 10), weight, wsum, psum, jmin
+        ! On the heap: the stack of an OpenMP thread, 512 kB on macOS, is too small.
+        real(dp), allocatable :: a(:, :, :), v(:, :, :), gp(:, :, :), w(:, :), jac(:, :), gc(:, :)
+        real(dp) :: weight, wsum, psum, jmin
         integer :: r, i, j, color, ee
         logical :: want
         want = present(gradient)
         if (want) gradient = 0
         wsum = 0; psum = 0; jmin = huge(1.0_dp)
+        allocate (a(map%nmode, 0:1, 3), v(map%ntheta, map%nphi, 10), gp(map%ntheta, map%nphi, 10), &
+            w(map%ntheta, map%nphi), jac(map%ntheta, map%nphi), gc(map%ntheta, map%nphi))
         do color = 0, map%degree
             !$omp parallel do schedule(dynamic) default(shared) &
             !$omp private(ee, r, a, v, w, jac, gp, gc, weight, i, j) &
@@ -1183,9 +1185,11 @@ contains
         type(sf_map_t), intent(in) :: map
         integer, intent(in) :: r
         real(dp), intent(out) :: column(:, :, :), diagonal
-        real(dp) :: a(map%nmode, 0:1, 3), v(map%ntheta, map%nphi, 10)
-        real(dp) :: hc(map%ntheta, map%nphi, 10), gc(map%ntheta, map%nphi), hcc(map%ntheta, map%nphi)
+        ! On the heap: the stack of an OpenMP thread, 512 kB on macOS, is too small.
+        real(dp), allocatable :: a(:, :, :), v(:, :, :), hc(:, :, :), gc(:, :), hcc(:, :)
         real(dp) :: weight
+        allocate (a(map%nmode, 0:1, 3), v(map%ntheta, map%nphi, 10), hc(map%ntheta, map%nphi, 10), &
+            gc(map%ntheta, map%nphi), hcc(map%ntheta, map%nphi))
         call radial_values(map, r, map%y, a)
         call point_fields(map, a, v)
         weight = map%wrad(r)*4*pi**2/(map%ntheta*map%nphi)

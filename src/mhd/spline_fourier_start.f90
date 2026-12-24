@@ -13,7 +13,7 @@ module milca_spline_fourier_start
     !! decided by sf_map_fold_check.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_spline_fourier_map, only: sf_map_t, SF_OK, SF_BAD_INPUT, SF_FOLDED, &
-        SF_R, SF_Z, SF_LAMBDA
+        SF_R, SF_Z, SF_LAMBDA, sf_map_radial_basis
     use milca_ideal_seed_3d, only: ideal_seed_disk_mesh
     use milca_grad_shafranov, only: gs_state_t
     use milca_winslow_seed, only: winslow_disc_t, winslow_disc_init, winslow_disc_solve, &
@@ -22,7 +22,7 @@ module milca_spline_fourier_start
     use milca_triangle_basis, only: triangle_basis_jet
     implicit none
     private
-    public :: sf_map_harmonic_start
+    public :: sf_map_harmonic_start, sf_map_prolong
 
     real(dp), parameter :: pi = acos(-1.0_dp)
 
@@ -178,11 +178,8 @@ contains
         real(dp), intent(in) :: values(:, :, :, :)
         integer, intent(out) :: status
         real(dp) :: tc(map%nrad, 0:map%mpol, map%nphi, 2), ts(map%nrad, 0:map%mpol, map%nphi, 2)
-        real(dp) :: coef(map%nrad), cp(map%nphi), sp(map%nphi), g(map%nbasis, map%nbasis)
-        real(dp) :: b(map%nbasis), scale
-        integer :: f, mm, k, r, s, t, a, c, nfree, info, idx(map%nbasis)
-        real(dp), allocatable :: gf(:, :), bf(:)
-        status = 1
+        real(dp) :: coef(map%nrad, 2), cp(map%nphi), sp(map%nphi), scale
+        integer :: f, mm, k, r
         do f = 1, 2
             do mm = 0, map%mpol
                 do r = 1, map%nrad
@@ -195,46 +192,86 @@ contains
             mm = map%m(k)
             cp = cos(map%n(k)*map%nfp*map%phi); sp = sin(map%n(k)*map%nfp*map%phi)
             scale = merge(1.0_dp, 2.0_dp, mm == 0 .and. map%n(k) == 0)/(map%ntheta*map%nphi)
-            g = 0
-            do r = 1, map%nrad
-                do a = 0, map%degree
-                    do c = 0, map%degree
-                        g(map%elem(r) + a, map%elem(r) + c) = g(map%elem(r) + a, map%elem(r) + c) &
-                            + map%wrad(r)*map%psi(a, 0, mm, r)*map%psi(c, 0, mm, r)
-                    end do
-                end do
-            end do
-            do f = 1, 2
-                ! cos(m theta - n N phi) and sin(m theta - n N phi)
-                if (f == SF_R) then
-                    coef = scale*(matmul(tc(:, mm, :, f), cp) + matmul(ts(:, mm, :, f), sp))
-                else
-                    coef = scale*(matmul(ts(:, mm, :, f), cp) - matmul(tc(:, mm, :, f), sp))
-                end if
-                b = 0
-                do r = 1, map%nrad
-                    do a = 0, map%degree
-                        b(map%elem(r) + a) = b(map%elem(r) + a) &
-                            + map%wrad(r)*map%psi(a, 0, mm, r)*coef(r)
-                    end do
-                end do
-                b = b - g(:, map%nbasis)*map%y(map%nbasis, k, f)
-                nfree = 0
-                do s = 1, map%nbasis - 1
-                    if (map%fixed(s, k, f)) cycle
-                    nfree = nfree + 1
-                    idx(nfree) = s
-                end do
-                if (nfree == 0) cycle
-                gf = g(idx(:nfree), idx(:nfree))
-                bf = b(idx(:nfree))
-                call dposv('U', nfree, 1, gf, nfree, bf, nfree, info)
-                if (info /= 0) return
-                do t = 1, nfree
-                    map%y(idx(t), k, f) = bf(t)
+            ! cos(m theta - n N phi) and sin(m theta - n N phi)
+            coef(:, SF_R) = scale*(matmul(tc(:, mm, :, 1), cp) + matmul(ts(:, mm, :, 1), sp))
+            coef(:, SF_Z) = scale*(matmul(ts(:, mm, :, 2), cp) - matmul(tc(:, mm, :, 2), sp))
+            call fit_mode(map, k, coef, status)
+            if (status /= 0) return
+        end do
+    end subroutine
+
+    subroutine fit_mode(map, k, coef, status)
+        ! R, Z of mode k from their values coef(r, f) at the radial points
+        type(sf_map_t), intent(inout) :: map
+        integer, intent(in) :: k
+        real(dp), intent(in) :: coef(:, :)
+        integer, intent(out) :: status
+        real(dp) :: g(map%nbasis, map%nbasis), b(map%nbasis)
+        real(dp), allocatable :: gf(:, :), bf(:)
+        integer :: f, r, s, a, c, mm, nfree, info, idx(map%nbasis)
+        mm = map%m(k)
+        g = 0
+        do r = 1, map%nrad
+            do a = 0, map%degree
+                do c = 0, map%degree
+                    g(map%elem(r) + a, map%elem(r) + c) = g(map%elem(r) + a, map%elem(r) + c) &
+                        + map%wrad(r)*map%psi(a, 0, mm, r)*map%psi(c, 0, mm, r)
                 end do
             end do
         end do
+        status = 1
+        do f = 1, 2
+            b = 0
+            do r = 1, map%nrad
+                do a = 0, map%degree
+                    b(map%elem(r) + a) = b(map%elem(r) + a) &
+                        + map%wrad(r)*map%psi(a, 0, mm, r)*coef(r, f)
+                end do
+            end do
+            b = b - g(:, map%nbasis)*map%y(map%nbasis, k, f)
+            nfree = 0
+            do s = 1, map%nbasis - 1
+                if (map%fixed(s, k, f)) cycle
+                nfree = nfree + 1
+                idx(nfree) = s
+            end do
+            if (nfree == 0) cycle
+            gf = g(idx(:nfree), idx(:nfree))
+            bf = b(idx(:nfree))
+            call dposv('U', nfree, 1, gf, nfree, bf, nfree, info)
+            if (info /= 0) return
+            map%y(idx(:nfree), k, f) = bf
+        end do
         status = 0
+    end subroutine
+
+    subroutine sf_map_prolong(from, map, status)
+        !! R and Z of map below its boundary slot from the state from of the
+        !! same boundary with fewer modes or other radial elements: the modes
+        !! of from fitted in rho, the others zero. Exact where the splines of
+        !! map contain those of from. lambda = 0.
+        type(sf_map_t), intent(in) :: from
+        type(sf_map_t), intent(inout) :: map
+        integer, intent(out) :: status
+        real(dp) :: psi(0:from%degree, 0:0, 0:from%mpol, map%nrad), coef(map%nrad, 2)
+        integer :: k, l, r, e(map%nrad)
+        status = SF_BAD_INPUT
+        if (from%nfp /= map%nfp .or. from%mpol > map%mpol .or. from%ntor > map%ntor) return
+        do r = 1, map%nrad
+            call sf_map_radial_basis(from, map%rho(r), e(r), psi(:, :, :, r), status)
+            if (status /= SF_OK) return
+        end do
+        map%y(:map%nbasis - 1, :, :) = 0
+        map%y(:, :, SF_LAMBDA) = 0
+        do k = 1, map%nmode
+            l = findloc(from%m == map%m(k) .and. from%n == map%n(k), .true., 1)
+            if (l == 0) cycle
+            do r = 1, map%nrad
+                coef(r, :) = matmul(psi(:, 0, map%m(k), r), from%y(e(r):e(r) + from%degree, l, 1:2))
+            end do
+            call fit_mode(map, k, coef, status)
+            if (status /= 0) return
+        end do
+        status = SF_OK
     end subroutine
 end module milca_spline_fourier_start

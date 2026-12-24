@@ -1,7 +1,8 @@
 # Nested equilibrium from a boundary and profiles
 
 `nested_equilibrium --config FILE` solves the fixed-boundary nested 3D map
-equilibrium ([ideal-seed-3d](ideal-seed-3d.md)) for a boundary, a toroidal flux and prescribed profiles, or with
+equilibrium on splines times Fourier modes ([spline-fourier-map](spline-fourier-map.md), the default) or on triangles
+times Fourier modes ([ideal-seed-3d](ideal-seed-3d.md)) for a boundary, a toroidal flux and prescribed profiles, or with
 `free_boundary` the free-boundary equilibrium in the field of coil groups
 ([free boundary](#free-boundary)), and writes the solved
 state's global quantities to `output/nested_equilibrium.nc`. `milca_import` writes
@@ -72,8 +73,26 @@ ladder whose change does not shrink stops there: the mesh then limits the
 pointwise iota.
 
 The resolution is chosen by the change of the observables between levels:
-wb (relative), raxis/aminor_p and iota on axis and edge. With
-`boundary_nodes = -1` the mesh runs through 16, 24, 32, 48, 64, 96 and 128
+wb (relative), raxis/aminor_p and iota on axis and edge.
+
+`spline_fourier` starts at `map_mpol` = max(6, `mpol`), `map_ntor` = `ntor` and
+8 radial elements. It raises `map_mpol` and `map_ntor` together by 2 until the
+change, `fourier_error`, is at most `fourier_tolerance`, then `radial_elements`
+by the factor 3/2 until `mesh_error` is at most `mesh_tolerance`, and repeats
+both until each is met by its first refinement. A fixed boundary starts each
+level from the last solution (`sf_map_prolong`). A resolution that is given
+stays fixed, and its error is then not estimated. `converged` requires both
+errors within their tolerance. For the QI input (`qi-nfp2-current-free.nml`)
+the changes are 1.3e-1, 4.5e-3, 6.8e-4 and 2.6e-5 up to `map_mpol` = 14 and
+`map_ntor` = 10.
+
+At a fixed boundary `spline_fourier` holds the prescribed current at every
+radial quadrature point by the Legendre transform in iota
+([spline-fourier-map](spline-fourier-map.md)), without the polynomial of (1). On the QI input the
+polynomial leaves the edge iota at -0.436 for 6, 8 and 12 nodes. The transform
+gives -0.4418 at the same `map_mpol` = 8 and `map_ntor` = 6, VMEC -0.4417.
+
+`triangle`: with `boundary_nodes = -1` the mesh runs through 16, 24, 32, 48, 64, 96 and 128
 boundary nodes at fixed `degree` until that change, `mesh_error`, is at most
 `mesh_tolerance`. The interior map needs more toroidal harmonics than the
 boundary: the equilibrium inside a boundary with `ntor` modes is not limited
