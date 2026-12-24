@@ -12,7 +12,7 @@ their bands are measured and the causes are shown (step EB6).
 | Case | Compared with | Result |
 |---|---|---|
 | [cylinders and tori](#reproduced-benchmarks) | theory, ERATO, MARS, TERPSICHORE | reproduced, exceptions listed |
-| [LHD](#lhd-fixed-boundary-benchmark-n--2-family) | TERPSICHORE | within 1.8 % |
+| [LHD](#lhd-fixed-boundary-benchmark-n--2-family) | TERPSICHORE | 0.4 % at beta_0 = 2.97 %, 0.03 % above, extrapolated in the surfaces |
 | [W7-X variant](#w7-x-low-iota-high-mirror-variant-n--2-family) | TERPSICHORE | within 0.6 % with 39 and with 89 harmonics |
 | [precise QA, ideal](#precise-quasi-axisymmetry) | TERPSICHORE | 0.1 % (n odd), 0.7 % (n even) |
 | [precise QA, free edge](#free-edge-of-the-precise-quasi-axisymmetric-stellarator) | TERPSICHORE | no wall 2.2 % with \|n\| <= 9, gap closes with the table. Ideal wall at 1.1: 0.4 % |
@@ -245,8 +245,18 @@ F in T m. The factor is 14.8 for this case.
 | 4.72 | -2.19e-3 | -2.27e-3 | -2.495e-3 | -2.484e-3 |
 | 5.55 | -2.44e-3 | -2.68e-3 | -2.252e-3 | -2.240e-3 |
 
-- MILCA and TERPSICHORE solve the same problem in the last two columns and agree
-  to 1.8 %, 0.5 %, 0.4 % and 0.5 %.
+- MILCA and TERPSICHORE solve the same problem in the last two columns. TERPSICHORE is lower by the same
+  1.0e-5 to 1.2e-5 at every beta_0, the error of its radial mesh, which is that of the equilibrium:
+
+| beta_0 (%) | TERPSICHORE, 151 | 301 surfaces | extrapolated | MILCA, 151 | 301 surfaces | extrapolated | difference |
+|---|---|---|---|---|---|---|---|
+| 2.97 | -6.406e-4 | -6.139e-4 | -6.051e-4 | -6.059e-4 | -6.035e-4 | -6.028e-4 | 0.38 % |
+| 3.86 | -1.831e-3 | -1.800e-3 | -1.790e-3 | -1.803e-3 | -1.793e-3 | -1.789e-3 | 0.03 % |
+| 4.72 | -2.538e-3 | -2.495e-3 | -2.481e-3 | -2.510e-3 | -2.488e-3 | -2.480e-3 | 0.02 % |
+| 5.55 | -2.311e-3 | -2.252e-3 | -2.232e-3 | -2.277e-3 | -2.243e-3 | -2.232e-3 | 0.02 % |
+
+- The extrapolation is of second order. At 2.97 % and 601 surfaces TERPSICHORE gives -6.073e-4, its two changes have the ratio 4.04,
+  and MILCA gives -6.030e-4. MILCA runs here with the settings of `milca_terpsichore`.
 - The harmonic (0, 2) belongs to the set. TERPSICHORE reads m = 0 only from the rows
   n > 0. Without it |Lambda| falls by 0.5 to 4 %.
 - [42], Sec. VII, uses the reduced kinetic energy. TERPSICHORE in that setting
