@@ -25,6 +25,62 @@ FortAD, analytical formulas, finite differences and complex-step checks are
 independent verification tools. LLVM/Enzyme is optional and must never limit the
 supported Fortran compiler set.
 
+## Uses of the derivatives
+
+A model has a state \(U\), parameters \(\theta\), a residual
+\(R(U,\theta)=0\) and observables \(Q(U,\theta)\). Its derivatives serve three
+uses:
+
+| Use | Parameters | Observables | Needed action |
+|---|---|---|---|
+| Design, e.g. stellarator coils | many: coil shape and current, boundary, profiles | few objectives and constraints | \(\bar Q^\dagger\,dQ/d\theta\) by one adjoint solve per objective |
+| Engineering tolerances and error fields | coil displacement, tilt, shape and current error, external error field, wall and profile uncertainty, with covariance \(C\) | the same, with their spread | first and second derivatives, below |
+| Diagnostic inversion in TIAGO | coil currents, profiles, boundary, resistivity, error field | many signals from \(B\), \(p\), flows, perturbed fields, frequencies and growth rates | JVP and VJP of the full map from \(\theta\) to signals |
+
+- All uses share one parameter set, with units and one definition per
+  parameter, and one operation interface of value, JVP, VJP and status
+  ([operations](#operations-for-python-frameworks)). A coil displacement is the
+  same parameter in design and in a tolerance study.
+- Optimisers, tolerance distributions, likelihoods and priors stay with the
+  consumer. MILCA returns values, derivatives, numerical error and status.
+- A parameter that breaks field periodicity or stellarator symmetry needs a
+  state space that contains the broken symmetry. A solver that cannot represent
+  it returns an unavailable status, not zero.
+
+**Tolerances.** With \(S=dQ/d\theta\), \(H=d^2Q/d\theta^2\) and small Gaussian
+errors of covariance \(C\),
+
+\[
+\langle\delta Q\rangle=\tfrac12\operatorname{tr}(HC),\qquad
+\operatorname{var}Q=SCS^\dagger+\tfrac12\operatorname{tr}\big((HC)^2\big).
+\]
+
+The first derivative does not suffice in two common cases:
+
+- At an unconstrained optimum over the same parameters \(S=0\), so the loss
+  comes from \(H\).
+- An error that breaks a symmetry of the state changes a simple eigenvalue only
+  at second order, because the first-order term couples different symmetry
+  families. An \(n=1\) error field on an axisymmetric state is an example. A
+  perturbation that couples a degenerate pair, toroidal number \(2n\) for modes
+  \(\pm n\), splits it at first order and is treated as a matrix problem.
+
+With the Lagrangian \(L=Q-\lambda^\dagger R\) and a direction \(v\), the product
+\(Hv\) costs one tangent and one further adjoint solve with the same factor:
+
+\[
+R_U\,\delta U=-R_\theta v,\qquad
+R_U^\dagger\delta\lambda=L_{UU}\delta U+L_{U\theta}v,\qquad
+Hv=L_{\theta U}\delta U+L_{\theta\theta}v-R_\theta^\dagger\delta\lambda.
+\]
+
+**Limits.** The width of an island opened by a resonant error field \(b\) grows
+as \(\sqrt{|b|}\) and has no derivative at \(b=0\). The resonant field and the
+residue of the periodic line are the smooth observables. The maximum over modes
+has a kink where two growth rates cross, so the leading modes are returned
+separately. Near a marginal point of the equilibrium residual \(R_U\) is nearly
+singular, and the status reports its smallest singular value or an estimate.
+
 ## Symbolic source and generated families
 
 A local symbolic definition should be able to emit a family such as
@@ -528,3 +584,56 @@ linearized residual at the candidate alone is insufficient. Record event
 margins and explicitly unavailable derivatives. Interval gradients for the
 supported smooth cases are required outputs when requested. Lean assurance
 is optional and does not replace the Fortran containment argument.
+
+## Plan for magnetohydrodynamics
+
+Present state:
+
+| Solver | Available | Missing |
+|---|---|---|
+| Axisymmetric free boundary | value, JVP, VJP for coil currents and profiles (`milca_gs_free`) | coil geometry |
+| Nested 3D, fixed and free boundary | solve with the exact Hessian for given parameter loads, JVP and VJP of the residual for circuit currents | one operation from parameters to observables, coil geometry, boundary, profiles, errors without field periodicity |
+| Relaxed regions (MRxMHD) | exact Jacobian, shape and flux response | adjoint, parameters, observables |
+| NN2 with islands | JVP, VJP, tangent and adjoint solve, periodic-line and residue derivatives, provider for a few parameters | full parameter set, second derivatives |
+| Reduced NN2 | exact Jacobian | adjoint solve, parameters |
+| Visco-resistive | exact Jacobian, VJP on the 2D section | VJP in 3D, steady-state adjoint |
+| Growth rates, marginal points, ballooning, tearing index | formula of [stability](stability.md#formulation) | all derivatives |
+
+For a simple eigenvalue of \(A(U,\theta)y=\sigma M(U,\theta)y\) with left vector
+\(w\), \(w^\dagger My=1\), and an equilibrium \(R(U,\theta)=0\):
+
+\[
+\frac{d\sigma}{d\theta}=w^\dagger(A_\theta-\sigma M_\theta)y-\lambda^\dagger R_\theta,
+\qquad R_U^\dagger\lambda=\big[w^\dagger(A_U-\sigma M_U)y\big]^\dagger .
+\]
+
+Ideal MHD has \(w=y\). Resistivity, viscosity, a resistive wall and flow need
+the left vector from the transposed factor.
+
+Steps, in order of dependence. Each is checked with exact cases where they exist,
+with differences of re-solved states, and with the identity
+\(\langle\bar Q,\delta Q\rangle=\langle\bar\theta,\delta\theta\rangle\) of JVP
+and VJP, to the tolerances of O9 in [stability](stability.md#observables-and-acceptance-tolerances).
+
+| Step | Content | Gate |
+|---|---|---|
+| MD1 | shared MHD parameters: coil currents, coil geometry with rigid displacement and tilt, boundary, profiles, external error field, wall and transport coefficients | field derivatives of displaced coils against analytic loops |
+| MD2 | nested equilibria: one operation from MD1 parameters to field, iota, magnetic well, quasisymmetry error and boundary, in fixed and free boundary | exact free-boundary Solov'ev case, re-solved 3D cases |
+| MD3 | islands: the same for NN2, reduced NN2 and MRxMHD with resonant field, residue, O and X points | manufactured states, re-solved island cases |
+| MD4 | ideal stability: growth rates, energy eigenvalues, marginal pressure and wall position, Mercier and ballooning (S5) | cylinder and Solov'ev kink, R3 and R5 of the stability plan |
+| MD5 | non-Hermitian spectra: tearing index, resistive, viscous and resistive-wall growth rates and frequencies | tearing in the cylinder, resistive-wall modes |
+| MD6 | growth rates on island states | nested limit, MD4 and MD5 |
+| MD7 | plasma response: perturbed field at sensors and mode shape, JVP and VJP | linear response of the axisymmetric benchmarks |
+| MD8 | second derivatives \(Hv\), errors that break the symmetry of the state | loss at an optimum and spread against re-solved random coil errors |
+| MD9 | steady states of the visco-resistive model, then time evolution with checkpoints where a use needs it | re-solved steady states |
+
+Three examples close the plan:
+
+1. Design: coils of a public quasisymmetric stellarator with a growth-rate
+   constraint, gradient against differences.
+2. Tolerances: the same coils with random displacements and an error field, the
+   spread of growth rate and resonant field from MD2 to MD8 against re-solved
+   samples.
+3. Inversion: TIAGO recovers currents, profiles and an error field from
+   synthetic magnetic signals, with MILCA as provider and the VMEC++ path of
+   TIAGO as reference where nested surfaces exist.

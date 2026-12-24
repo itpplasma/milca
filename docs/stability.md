@@ -519,7 +519,7 @@ not reconstructed from figures by fitting.
 | S2 | free boundary on the same operator (boundary-element exterior); W_P, W_V, W_T; toroidal vacuum of the flux-coordinate oracle; stellarators in steps B1 to B3 of [realistic stellarators](#realistic-stellarators) | R2 external kink and marginal wall; R3 O6 against DCON; B1 to B3 | S1 |
 | S3 | stellarator map equilibria and mode families | R4, R5 against TERPSICHORE and published CAS3D | S1, P1b E2 |
 | S4 | certified two-sided eigenvalue bounds (Rayleigh-Ritz above, Lehmann-Goerisch or residual enclosure below) and interval inertia | O1 certified, O2 enclosed on R2, R3 | S1 |
-| S5 | adjoint derivatives of growth rates and marginal points through the equilibrium | O9; O3 as beta scans on R3, R5 | S1, S2 |
+| S5 | adjoint derivatives of growth rates and marginal points through the equilibrium for design, tolerances and inversion, steps MD4 to MD8 of the [derivative plan](differentiability.md#plan-for-magnetohydrodynamics) | O9; O3 as beta scans on R3, R5 | S1, S2 |
 | S6 | error-controlled adaptivity of the mesh and the harmonic window (dual-weighted residuals) | the one-sided-window trap of the [lessons page](lessons/ideal-mhd-stability.md) detected automatically | S1 |
 | S7 | ballooning; global-to-local limit; published Mercier profiles | O7 on R2 to R4 | S1 |
 | S8 | resistive and viscous spectra from the visco-resistive Jacobian; thin resistive wall, flow and drifts in steps B4 to B6 | ideal limit equals S1; RM-B2 tearing; R6; B4 to B6 | S1, S2 |

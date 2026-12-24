@@ -122,7 +122,10 @@ These are not catalogue scope and are not waived by YAGNI:
 
 - one authoritative mathematical/physical definition;
 - differentiability by construction for smooth production operators, with
-  primal/JVP/VJP consistency and equation-level implicit derivatives;
+  primal/JVP/VJP consistency and equation-level implicit derivatives, usable
+  for design optimization, engineering tolerances and error fields, and
+  diagnostic inversion in TIAGO
+  ([requirements](docs/differentiability.md#uses-of-the-derivatives));
 - explicit numerical error control and a certification path, with the fast
   solver treated as untrusted;
 - separation of numerical, model, input/reconstruction and stochastic
