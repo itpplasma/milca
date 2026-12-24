@@ -29,7 +29,7 @@ module milca_island_provider
     use fortsparse, only: csc_t, csc_matvec, csc_transpose, &
         fortsparse_status_t, status_ok
     use milca_mhd_mesh, only: flux_mesh_locate
-    use milca_equilibrium_nonnested, only: free_b_field_t, nn_point
+    use milca_equilibrium_nonnested, only: free_b_field_t, nn_point, nn_locate
     use milca_equilibrium_state, only: EQ_VALUES, EQ_BR, EQ_BZ, EQ_BPHI, EQ_P
     use milca_nonnested_coupled, only: nc_problem_t, nc_layout_t, nc_layout, &
         nc_report_t, nc_solve, nc_continue, nc_residual, nc_store, nc_fixed, &
@@ -220,15 +220,70 @@ contains
         end function
     end subroutine
 
-    subroutine island_provider_sample(prov, xyz, values, status)
+    subroutine island_provider_sample(prov, xyz, values, status, potential)
+        ! potential(3, :): A at the points, of the field without F_vac/R e_phi
         type(island_provider_t), intent(in) :: prov
         real(dp), intent(in) :: xyz(:, :)
         real(dp), intent(out) :: values(:, :)
         integer, intent(out) :: status
+        real(dp), intent(out), optional :: potential(:, :)
         status = IP_NOT_SOLVED
         values = 0
         if (.not. prov%solved) return
         call evaluate(prov%field, xyz, values, status)
+        if (present(potential) .and. status == IP_OK) &
+            call evaluate_potential(prov%field, prov%x, xyz, potential, status)
+    end subroutine
+
+    subroutine evaluate_potential(field, x, xyz, potential, status)
+        type(free_b_field_t), intent(in) :: field
+        real(dp), intent(in) :: x(:), xyz(:, :)
+        real(dp), intent(out) :: potential(:, :)
+        integer, intent(out) :: status
+        type(nc_layout_t) :: lay
+        real(dp), allocatable :: tr(:), v1(:, :)
+        real(dp) :: rzp(3), xi, eta, y(2), a(3)
+        integer :: j, l, t, blk, st, failure
+        lay = nc_layout(field)
+        potential = 0
+        status = IP_BAD_INPUT
+        if (any(shape(potential) /= [3, size(xyz, 2)])) return
+        failure = 0
+        allocate (tr(lay%nb), v1(3, field%fs%sp(1)%nloc))
+        !$omp parallel do default(shared) schedule(static) reduction(max:failure) &
+        !$omp& private(j, l, t, blk, st, rzp, xi, eta, y, a) firstprivate(tr, v1)
+        do j = 1, size(xyz, 2)
+            rzp = cylindrical(xyz(:, j))
+            call nn_locate(field, rzp, t, xi, eta, st)
+            if (st == 0) call meridian_point_basis(field%fs, field%pb, 1, t, xi, eta, y, v1, st)
+            failure = max(failure, abs(st))
+            if (st /= 0) cycle
+            call harmonics(lay, rzp(3), tr)
+            a = 0
+            do blk = 1, lay%nb
+                do l = 1, field%fs%sp(1)%nloc
+                    a = a + tr(blk)*field%fs%sp(1)%sgn(l, t)*v1(:, l) &
+                        *x(lay%ia + (blk - 1)*lay%na1 + field%fs%sp(1)%dof(l, t))
+                end do
+            end do
+            potential(:, j) = [a(1)*cos(rzp(3)) - a(2)*sin(rzp(3)), &
+                a(1)*sin(rzp(3)) + a(2)*cos(rzp(3)), a(3)]
+        end do
+        !$omp end parallel do
+        status = IP_OK
+        if (failure /= 0) status = IP_OUTSIDE
+    end subroutine
+
+    pure subroutine harmonics(lay, phi, tr)
+        ! Real Fourier blocks 1, cos and sin of n periods
+        type(nc_layout_t), intent(in) :: lay
+        real(dp), intent(in) :: phi
+        real(dp), intent(out) :: tr(:)
+        integer :: n
+        tr(1) = 1
+        do n = 1, lay%modes
+            tr(2*n) = cos(n*lay%period*phi); tr(2*n + 1) = sin(n*lay%period*phi)
+        end do
     end subroutine
 
     subroutine evaluate(field, xyz, values, status)
@@ -325,13 +380,14 @@ contains
         status = IP_OK
     end subroutine
 
-    subroutine island_provider_jvp(prov, xyz, dtheta, dvalues, status, dx)
+    subroutine island_provider_jvp(prov, xyz, dtheta, dvalues, status, dx, dpotential)
         ! dvalues = d[B_x, B_y, B_z, p](xyz)/dtheta . dtheta.
         type(island_provider_t), intent(inout) :: prov
         real(dp), intent(in) :: xyz(:, :), dtheta(IP_NTHETA)
         real(dp), intent(out) :: dvalues(:, :)
         integer, intent(out) :: status
         real(dp), allocatable, intent(out), optional :: dx(:)
+        real(dp), intent(out), optional :: dpotential(:, :)
         type(free_b_field_t) :: tangent_field
         real(dp), allocatable :: g(:, :), d(:, :), y(:)
         integer :: st
@@ -349,10 +405,13 @@ contains
         call nc_store(tangent_field, y, st)
         if (st /= 0) return
         call evaluate(tangent_field, xyz, dvalues, status)
+        if (present(dpotential) .and. status == IP_OK) &
+            call evaluate_potential(tangent_field, y, xyz, dpotential, status)
         if (present(dx)) call move_alloc(y, dx)
     end subroutine
 
-    subroutine island_provider_vjp(prov, xyz, weight, theta_bar, status)
+    subroutine island_provider_vjp(prov, xyz, weight, theta_bar, status, potential)
+        ! potential(3, :): weights of the vector potential.
         ! theta_bar = (d[B_x, B_y, B_z, p](xyz)/dtheta)^T weight, by one
         ! transposed solve: c = H^T weight, J_red^T mu = E^T c,
         ! theta_bar_k = -mu . dR/dtheta_k + c . d_k.
@@ -360,14 +419,18 @@ contains
         real(dp), intent(in) :: xyz(:, :), weight(:, :)
         real(dp), intent(out) :: theta_bar(IP_NTHETA)
         integer, intent(out) :: status
+        real(dp), intent(in), optional :: potential(:, :)
         real(dp), allocatable :: g(:, :), d(:, :), c(:), mu(:)
         integer :: st, k
         theta_bar = 0
         status = IP_BAD_INPUT
         if (any(shape(weight) /= [4, size(xyz, 2)])) return
+        if (present(potential)) then
+            if (any(shape(potential) /= [3, size(xyz, 2)])) return
+        end if
         call linearise(prov, g, d, status)
         if (status /= IP_OK) return
-        call observation_transpose(prov, xyz, weight, c, status)
+        call observation_transpose(prov, xyz, weight, c, status, potential)
         if (status /= IP_OK) return
         call nc_tangent_solve(prov%tangent, c, mu, st, adjoint=.true.)
         status = IP_DERIVATIVE_UNAVAILABLE
@@ -378,13 +441,14 @@ contains
         status = IP_OK
     end subroutine
 
-    subroutine observation_transpose(prov, xyz, weight, c, status)
+    subroutine observation_transpose(prov, xyz, weight, c, status, potential)
         ! c = H^T weight, with H the linear map from the state to Cartesian
         ! [B, p] samples (B = curl A in FortFEM's real Fourier blocks).
         type(island_provider_t), intent(inout) :: prov
         real(dp), intent(in) :: xyz(:, :), weight(:, :)
         real(dp), allocatable, intent(out) :: c(:)
         integer, intent(out) :: status
+        real(dp), intent(in), optional :: potential(:, :)
         type(nc_layout_t) :: lay
         type(csc_t) :: curl
         type(fortsparse_status_t) :: fst
@@ -393,7 +457,7 @@ contains
         lay = nc_layout(prov%field)
         status = IP_DERIVATIVE_UNAVAILABLE
         if (prov%curl_t%nrow == 0) then
-            call meridian_fourier_curl(prov%field%fs, lay%modes, curl, st)
+            call meridian_fourier_curl(prov%field%fs, lay%modes, curl, st, lay%period)
             if (st /= 0) return
             call csc_transpose(curl, prov%curl_t, fst)
             if (.not. status_ok(fst)) return
@@ -404,7 +468,12 @@ contains
         !$omp parallel do default(shared) private(j, st) schedule(static) &
         !$omp& reduction(max:failure)
         do j = 1, size(xyz, 2)
-            call scatter_point(prov%field, lay, xyz(:, j), weight(:, j), c, bbar, st)
+            if (present(potential)) then
+                call scatter_point(prov%field, lay, xyz(:, j), weight(:, j), c, bbar, st, &
+                    potential(:, j))
+            else
+                call scatter_point(prov%field, lay, xyz(:, j), weight(:, j), c, bbar, st)
+            end if
             failure = max(failure, st)
         end do
         !$omp end parallel do
@@ -415,16 +484,18 @@ contains
         status = IP_OK
     end subroutine
 
-    subroutine scatter_point(field, lay, p, w, c, bbar, status)
-        ! Transpose of nn_point's B and p evaluation at one Cartesian point.
+    subroutine scatter_point(field, lay, p, w, c, bbar, status, wa)
+        ! Transpose of the evaluation of B, p and A at one Cartesian point.
         type(free_b_field_t), intent(in) :: field
         type(nc_layout_t), intent(in) :: lay
         real(dp), intent(in) :: p(3), w(4)
         real(dp), intent(inout) :: c(:), bbar(:)
         integer, intent(out) :: status
+        real(dp), intent(in), optional :: wa(3)
         real(dp) :: rzp(3), u, theta, xi, eta, x(2), wc(3), tr(lay%nb)
         real(dp) :: v2(3, field%fs%sp(2)%nloc), v0(3, field%fs%nl0), contrib
-        integer :: t, n, blk, j, i
+        real(dp) :: v1(3, field%fs%sp(1)%nloc)
+        integer :: t, blk, j, i
         status = 1
         rzp = cylindrical(p)
         call field%coordinates(field%centre, field%radial_scale, rzp(:2), u, theta)
@@ -437,13 +508,8 @@ contains
         if (status /= 0) return
         call meridian_point_basis(field%fs, field%pb, 0, t, xi, eta, x, v0, status)
         if (status /= 0) return
-        ! Cylindrical cotangent (R, phi, Z) of the Cartesian B weight.
-        wc = [w(1)*cos(rzp(3)) + w(2)*sin(rzp(3)), &
-            -w(1)*sin(rzp(3)) + w(2)*cos(rzp(3)), w(3)]
-        tr(1) = 1
-        do n = 1, lay%modes
-            tr(2*n) = cos(n*rzp(3)); tr(2*n + 1) = sin(n*rzp(3))
-        end do
+        wc = cylindrical_weight(w(1:3), rzp(3))
+        call harmonics(lay, rzp(3), tr)
         do blk = 1, lay%nb
             do j = 1, field%fs%sp(2)%nloc
                 i = (blk - 1)*lay%nb2 + field%fs%sp(2)%dof(j, t)
@@ -458,8 +524,26 @@ contains
                 c(i) = c(i) + contrib
             end do
         end do
-        status = 0
+        if (.not. present(wa)) return
+        call meridian_point_basis(field%fs, field%pb, 1, t, xi, eta, x, v1, status)
+        if (status /= 0) return
+        wc = cylindrical_weight(wa, rzp(3))
+        do blk = 1, lay%nb
+            do j = 1, field%fs%sp(1)%nloc
+                i = lay%ia + (blk - 1)*lay%na1 + field%fs%sp(1)%dof(j, t)
+                contrib = tr(blk)*field%fs%sp(1)%sgn(j, t)*dot_product(v1(:, j), wc)
+                !$omp atomic update
+                c(i) = c(i) + contrib
+            end do
+        end do
     end subroutine
+
+    pure function cylindrical_weight(w, phi) result(wc)
+        ! Cylindrical cotangent (R, phi, Z) of a Cartesian weight
+        real(dp), intent(in) :: w(3), phi
+        real(dp) :: wc(3)
+        wc = [w(1)*cos(phi) + w(2)*sin(phi), -w(1)*sin(phi) + w(2)*cos(phi), w(3)]
+    end function
 
     function island_provider_provenance(prov) result(text)
         ! key=value record for the consumer's provenance ledger. The MILCA
