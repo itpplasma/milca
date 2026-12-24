@@ -22,6 +22,7 @@ their bands are measured and the causes are shown (step EB6).
 | [quasi-helical](#quasi-helical-interchange-4-4) | CASTOR3D | within 6 % |
 | [Hessian of the map energy](#hessian-of-the-map-energy) | own second route | torus 1.3e-6, precise QA energies converge to each other |
 | [external kink, resistive wall](#external-kink-with-a-resistive-wall) | analytic dispersion relation, M3D-C1 | within 0.6 % of the relation for wall times of 1 to 1e4 Alfven times, cylinder within 2.6 % of M3D-C1 at 10 and 1e2, tokamak within 3 % up to 10 and 6 % at 1e2 (open) |
+| [vertical instability](#vertical-instability) | straight ellipse | within 6e-4 without a wall, with an ideal and with a resistive wall |
 | [vacuum matrix, beta limit](#vacuum-matrix-and-beta-limit-against-dcon-and-gpecjl) | DCON, GPEC.jl | vacuum eigenvalues within 3e-4 on a tokamak and W7-X, beta limits within 0.3 % |
 | [thin conductors](#thin-conductors-against-thincurr) | ThinCurr | 100 decay times within 6e-5 and response at 1 kHz within 5e-5 on 48 cells |
 | [device report](#stability-report-for-precise-quasi-axisymmetric-coils) | none, own prediction | precise QA coils at 10.7 m and 0.9 % beta: ideally unstable with every wall |
@@ -679,6 +680,36 @@ ideal wall at 1.3 a, 48 x 24 cells per period, width of the openings rounded to 
 | 8 x 10 loops | 5.60 |
 
 A poloidal ring links only the toroidal flux, which this kink leaves unchanged. The loops link the radial field and slow it.
+
+## Vertical instability
+
+**Case.** Force-free tokamak with elliptic section, semiaxes a = 1 and b = 1.6, uniform iota = 0.5, family n = 0, inside a
+confocal elliptic wall. In the limit of large R0 the plasma shifts rigidly. The elliptic coordinate mu of the edge is
+\(\mu_0\), that of the wall \(\mu_w\), and a frozen-in plasma gives
+
+\[
+\frac{\gamma^2R_0^2}{v_A^2}=\iota^2\left(1-\frac ab S\right),
+\]
+
+with S = 1 without a wall and \(S=\coth(\mu_w-\mu_0)\) for an ideal wall. A thin wall with the product s of vacuum permeability,
+conductivity and thickness has the jump \([\partial_\mu\psi]=\gamma s h\psi\) of the perturbed flux function, h the length
+per angle, and S follows from a small matrix in the harmonics of the angle. Growth rates \(\gamma R_0/v_A\), s in units of \(R_0/(a v_A)\):
+
+| wall semiaxis along Z | s | R0 = 20 | 40 | extrapolated | straight | difference |
+|---|---|---|---|---|---|---|
+| no wall | | 0.30400 | 0.30550 | 0.30600 | 0.30619 | -6e-4 |
+| 2.4 | ideal | stable | stable | stable | stable | |
+| 2.4 | 10 | 0.12804 | 0.12867 | 0.12888 | 0.12894 | -4e-4 |
+| 2.4 | 100 | 0.01910 | 0.01925 | 0.01930 | 0.01931 | -5e-4 |
+| 3.5 | ideal | 0.19900 | 0.19913 | 0.19918 | 0.19919 | -5e-5 |
+| 3.5 | 10 | 0.22866 | 0.22885 | 0.22891 | 0.22893 | -9e-5 |
+| 3.5 | 100 | 0.20350 | 0.20363 | 0.20367 | 0.20368 | -5e-5 |
+
+- Values of the test `vertical_stability`, from an equilibrium in memory to the growth rate.
+- The solver has a rigid core of radius \(\sqrt{s_c}\). It lowers \(\gamma^2\) by 9e-4 at \(s_c=10^{-4}\) and by 1e-4 at \(10^{-5}\).
+- A plasma of resistivity 1e-4, 1e-5 and 1e-6 in units of \(\mu_0av_A\) grows more slowly than the ideal one by 15 %, 4.0 % and 0.6 % with the wall at 2.4 and s = 10.
+- **Open:** no other code at low aspect ratio. The vacuum with its wall currents is verified there against coaxial filaments
+  (`resistive_wall_linked`).
 
 ## Tearing mode of a rotating ellipse
 

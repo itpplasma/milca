@@ -368,7 +368,7 @@ contains
             call vacuum_matrix(ch, eq%state%nfp, m, n, nvt, nvz, 1.0_dp, aligned, vacuum, &
                 skew, ok, factor, eta > 0, conductance, coupling, decay, surface, kept, circuits)
             if (ok /= 0) call fail('vacuum: grid too coarse, wall too close or not '// &
-                'around the plasma, or n = 0 with a resistive plasma or wall, openings or coils')
+                'around the plasma')
             print '(a,es10.2)', 'family: free edge, asymmetry of the vacuum matrix', skew
             if (allocated(decay)) print '(a,i5,a,2es11.3)', 'family: wall currents', &
                 size(decay), ', decay rates over v_A/r0', minval(decay)*r0, maxval(decay)*r0

@@ -644,7 +644,7 @@ no-wall limit or destabilize. These cases are computed, not bounded.
 | Ingredient | Needed because | State | Step |
 |---|---|---|---|
 | free-boundary equilibrium from coils at finite pressure, with bootstrap current | sets rotational transform, shear and pressure gradient at the edge | done for quasi-symmetric fields ([bootstrap current](bootstrap-current.md)), a stellarator with coils lacks a reference | B7 |
-| moving plasma edge and 3D vacuum | external kink and edge modes | done, the family n0 = 0 for an ideal plasma and an ideal wall | B1, B2 |
+| moving plasma edge and 3D vacuum | external kink and edge modes | done | B1, B2 |
 | ideal wall | best case | done, scaled plasma edge or wall from a file | B3 |
 | resistive wall with ports, coils as conductors | growth between the bounds | done for a thin wall with openings and separate parts and for shorted coils | B4, B5 |
 | resistivity profile of the plasma | tearing modes, local layer width | done, power series in s | B2 |
@@ -665,7 +665,7 @@ The gates are the [reference cases](#reference-cases) below.
 |---|---|---|
 | B0 | done: rigid core small enough to have no effect, automatic convergence in cells, harmonics and mode families, input file and program for one equilibrium | L10, M4, M5, C1. Growth rates of the LHD, W7-A and precise QA and QH benchmarks unchanged within O2 under refinement of every setting |
 | B0a | done: ideal ballooning equation for \(n\to\infty\) along field lines, largest growth rate over field line and ballooning angle | L6, M6, C5 |
-| B1 | 3D vacuum energy matrix of the plasma edge for every mode family. [Done](stability-flux-coordinates.md#free-plasma-edge). Open: n0 = 0 with a resistive plasma or a resistive wall | L1, C4 |
+| B1 | 3D vacuum energy matrix of the plasma edge for every mode family. [Done](stability-flux-coordinates.md#free-plasma-edge). | L1, C4 |
 | B2 | free plasma edge with this matrix. Done for an ideal and a resistive plasma | L1, L4, M1, M2, C1, C2, C3, P1 |
 | B3 | ideal wall as second surface at a given distance or from a file. [Done](stability-flux-coordinates.md#free-plasma-edge) | L1, M2, C1, C4 |
 | B4 | closed thin resistive wall: its currents as unknowns of the quadratic eigenproblem. [Done](stability-benchmarks.md#external-kink-with-a-resistive-wall) for n0 ≠ 0 with L2, L3, M2, M3 and the cylinder of C2 (d). Open: the tokamak of C2 (d) misses 3 % at a wall time of 1e2, WG4 | L2, L3, M2, M3, C2, WG2 and WG4 of the [wall model](wall-model.md#6-gates) |
