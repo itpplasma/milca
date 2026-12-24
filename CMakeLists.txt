@@ -4170,7 +4170,7 @@ target_link_libraries(test_island_provider PRIVATE milca_nn_vacuum_test)
 # Study driver (flattening scan, Poincare data); run by scripts, not CTest.
 add_executable(study_island_closure_a test/study_island_closure_a.f90)
 target_link_libraries(study_island_closure_a PRIVATE milca_nn_vacuum_test)
-foreach(case tangent nested vacuum)
+foreach(case tangent nested vacuum data)
     add_test(NAME island_provider_${case}_p2 COMMAND test_island_provider ${case} 2 4)
     set_tests_properties(island_provider_${case}_p2 PROPERTIES TIMEOUT 900
         PROCESSORS 4 ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")

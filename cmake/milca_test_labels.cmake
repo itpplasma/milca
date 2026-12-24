@@ -897,6 +897,8 @@ milca_test_labels(island_provider_nested_p2 fast CLASSES mhd
     TARGETS test_island_provider)
 milca_test_labels(island_provider_vacuum_p2 fast CLASSES mhd
     TARGETS test_island_provider)
+milca_test_labels(island_provider_data_p2 fast CLASSES mhd
+    TARGETS test_island_provider)
 foreach(case vacuum pressure)
     milca_test_labels(tiago_island_${case} fast CLASSES mhd
         TARGETS test_tiago_island)
