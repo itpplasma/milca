@@ -41,6 +41,8 @@ module milca_spline_fourier_map
     public :: sf_boundary_force_t, sf_gauge_basis
     public :: sf_map_mode_weights, sf_map_compose, sf_map_set_gauge, sf_gauge_retract
     public :: sf_gauge_quality, gauge_band
+    ! Linear algebra of the solved state for milca_spline_fourier_sensitivity.
+    public :: add_point_gradient, indefinite_factor_t, indefinite_factor, indefinite_solve
     ! Basis and transform helpers for the relaxed regions (milca_mrx_beltrami).
     public :: radial_values, point_fields, analyse, synthesize, sf_map_radial_basis
     integer, parameter, public :: SF_OK = 0, SF_BAD_INPUT = 1, SF_FOLDED = 2, &
@@ -2730,18 +2732,20 @@ contains
         status = SF_OK
     end subroutine
 
-    subroutine indefinite_solve(fac, b, x, xl, status)
-        !! K (x, xl) = (b, 0) on the factor of indefinite_factor; xl the lambda
-        !! part (harmonic lambda only)
+    subroutine indefinite_solve(fac, b, x, xl, status, bl)
+        !! K (x, xl) = (b, bl) on the factor of indefinite_factor, bl = 0 when
+        !! absent; xl, bl the lambda part (harmonic lambda only)
         type(indefinite_factor_t), intent(inout) :: fac
         real(dp), intent(in) :: b(:)
         real(dp), intent(out) :: x(:), xl(:)
         integer, intent(out) :: status
+        real(dp), intent(in), optional :: bl(:)
         type(fortsparse_status_t) :: sst
         real(dp) :: rhs(fac%n + fac%nl), sol(fac%n + fac%nl)
         status = SF_SINGULAR
         rhs = 0
         rhs(1:fac%n) = fac%scale(1:fac%n)*b
+        if (present(bl)) rhs(fac%n + 1:) = fac%scale(fac%n + 1:)*bl
         call sparse_solve(fac%solver, rhs, sol, sst)
         if (.not. status_ok(sst)) return
         sol = fac%scale*sol

@@ -11,9 +11,8 @@ program test_vmec_flux_gradient
     use milca_ideal_flux_gradient, only: flux_gradient_t, flux_eigenvalue_gradient, &
         flux_eigenvalue_jvp
     use milca_local_ballooning, only: ballooning_t, local_ballooning, ballooning_gradient
-    use milca_ideal_flux_vmec, only: vmec_flux_t
+    use milca_ideal_flux_vmec, only: vmec_flux_t, vmec_flux_set
     use milca_vmec_flux_gradient, only: vmec_gradient_t, vmec_flux_pullback
-    use milca_vmec_state, only: vmec_state_set, spline_moments
     implicit none
     integer, parameter :: ns = 21, mn = 5, m(6) = [1, 0, 2, 1, 2, 3], n(6) = [-1, -1, -1, 1, 1, 1]
     character(8), parameter :: groups(6) = [character(8) :: 'R, Z', 'lambda', 'iota', &
@@ -85,12 +84,8 @@ contains
         type(data_t), intent(in) :: d
         logical, intent(in) :: tangent
         type(vmec_flux_t) :: eq
-        call vmec_state_set(eq%state, 2, xm, xn, d%r, d%z, d%l, 0.0_dp)
-        eq%phis = d%flux
-        eq%iota = reshape(d%iota, [1, ns]); eq%pres = reshape(d%p, [1, ns])
-        allocate (eq%iota_m(1, ns), eq%pres_m(1, ns))
-        call spline_moments(eq%state%sf, d%iota, eq%iota_m(1, :))
-        call spline_moments(eq%state%sf, d%p, eq%pres_m(1, :))
+        call vmec_flux_set(eq, 2, xm, xn, reshape([d%r, d%z, d%l], [mn, ns, 3]), d%iota, d%p, &
+            d%flux)
         if (tangent) eq%density_s = 0
     end function state
 

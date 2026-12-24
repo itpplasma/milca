@@ -592,12 +592,12 @@ Present state:
 | Solver | Available | Missing |
 |---|---|---|
 | Axisymmetric free boundary | value, JVP, VJP for coil currents and profiles (`milca_gs_free`) | coil geometry |
-| Nested 3D, fixed and free boundary | solve with the exact Hessian for given parameter loads, JVP and VJP of the residual for circuit currents | one operation from parameters to observables, coil geometry, boundary, profiles, errors without field periodicity |
+| Nested 3D, fixed and free boundary | solve with the exact Hessian for given parameter loads, JVP and VJP of the residual for circuit currents, [edge, profiles and flux to state and growth rate](spline-fourier-map.md#derivatives-in-the-data) in fixed boundary | coil geometry, one operation in free boundary, errors without field periodicity |
 | Relaxed regions (MRxMHD) | exact Jacobian, shape and flux response | adjoint, parameters, observables |
 | NN2 with islands | JVP, VJP, tangent and adjoint solve, periodic-line and residue derivatives, provider for a few parameters | full parameter set, second derivatives |
 | Reduced NN2 | exact Jacobian | adjoint solve, parameters |
 | Visco-resistive | exact Jacobian, VJP on the 2D section | VJP in 3D, steady-state adjoint |
-| Growth rates, marginal points, ballooning, tearing index | ideal growth rate at a fixed wall and ballooning limit in the [data of a VMEC state](stability-flux-coordinates.md#derivatives-of-the-growth-rate) | link to equilibrium parameters, free edge, marginal points, non-Hermitian spectra |
+| Growth rates, marginal points, ballooning, tearing index | ideal growth rate at a fixed wall and ballooning limit in the [data of a VMEC state](stability-flux-coordinates.md#derivatives-of-the-growth-rate) and in the edge, profiles and flux of a [native equilibrium](spline-fourier-map.md#derivatives-in-the-data) | link to coils, free edge, marginal points, non-Hermitian spectra |
 
 For a simple eigenvalue of \(A(U,\theta)y=\sigma M(U,\theta)y\) with left vector
 \(w\), \(w^\dagger My=1\), and an equilibrium \(R(U,\theta)=0\):

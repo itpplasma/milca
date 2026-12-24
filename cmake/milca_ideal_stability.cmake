@@ -105,7 +105,8 @@ set_tests_properties(nested_flux_study PROPERTIES TIMEOUT 3600 PROCESSORS 16
 # Mode families of 3D equilibria and VMEC wout input (docs/stability-flux-coordinates.md,
 # stage S3).
 add_library(milca_ideal_vmec src/import/ideal_flux_vmec.f90
-    src/import/vmec_flux_gradient.f90 src/import/gvec_state.f90
+    src/import/vmec_flux_gradient.f90 src/import/spline_fourier_flux.f90
+    src/import/gvec_state.f90
     src/mhd/flux_sfl.f90
     src/import/terpsichore_files.f90 src/import/cobravmec_files.f90
     src/import/assignments.f90 src/import/stability_driver.f90
@@ -115,6 +116,11 @@ add_executable(test_vmec_flux_gradient test/test_vmec_flux_gradient.f90)
 target_link_libraries(test_vmec_flux_gradient PRIVATE milca_ideal_vmec)
 add_test(NAME ideal_flux_vmec_gradient COMMAND test_vmec_flux_gradient)
 set_tests_properties(ideal_flux_vmec_gradient PROPERTIES TIMEOUT 300)
+add_executable(test_spline_fourier_sensitivity test/test_spline_fourier_sensitivity.f90)
+target_link_libraries(test_spline_fourier_sensitivity PRIVATE milca_ideal_vmec)
+add_test(NAME spline_fourier_sensitivity COMMAND test_spline_fourier_sensitivity)
+set_tests_properties(spline_fourier_sensitivity PROPERTIES TIMEOUT 300 PROCESSORS 4
+    ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
 # Shear-Alfven eigenmodes of the full ideal-MHD operator (docs/alfven.md).
 add_executable(mhd_stability app/mhd_stability.f90)
 target_link_libraries(mhd_stability PRIVATE milca_ideal_vmec)
