@@ -128,6 +128,9 @@ These are not catalogue scope and are not waived by YAGNI:
   ([requirements](docs/differentiability.md#uses-of-the-derivatives));
 - explicit numerical error control and a certification path, with the fast
   solver treated as untrusted;
+- comparisons judged by the error bands of both sides and the sensitivity to
+  known input differences
+  ([rule](docs/error-control-strategy.md#comparison-of-two-results));
 - separation of numerical, model, input/reconstruction and stochastic
   uncertainty;
 - preservation or explicit accounting of physical structure/invariants;
