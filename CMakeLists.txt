@@ -688,6 +688,7 @@ target_sources(milca_mhd PRIVATE src/generated/milca_ideal_map_leaves.f90
     src/generated/milca_toroidal_profile_leaves.f90
     src/generated/milca_winslow_seed_leaves.f90 src/mhd/winslow_seed.f90 src/mhd/toroidal_profile.f90
     src/mhd/spline_fourier_start.f90
+    src/mhd/spline_fourier_smooth.f90
     src/mhd/nested_solver.f90
     src/mhd/nested_current.f90
     src/mhd/map_spectrum.f90
@@ -716,7 +717,7 @@ set_tests_properties(spline_fourier_start PROPERTIES
 milca_test_labels(spline_fourier_start fast CLASSES mhd
     TARGETS test_spline_fourier_start)
 # A known saddle (docs/spline-fourier-map.md#unstable-decks): the minimiser
-# reports no minimum, the stationary solve returns the axisymmetric
+# reports no minimum, the smooth solve returns the axisymmetric
 # equilibrium with the inertia of the dense reduced Hessian.
 add_executable(test_spline_fourier_saddle test/test_spline_fourier_saddle.f90)
 target_link_libraries(test_spline_fourier_saddle PRIVATE milca)
@@ -1710,7 +1711,7 @@ set_tests_properties(pp_fusion_export_contract PROPERTIES PROCESSORS 4)
 add_executable(nested_oracle_export app/nested_oracle_export.f90)
 target_link_libraries(nested_oracle_export PRIVATE milca milca_io)
 add_executable(nested_equilibrium app/nested_equilibrium.f90)
-target_link_libraries(nested_equilibrium PRIVATE milca milca_io)
+target_link_libraries(nested_equilibrium PRIVATE milca milca_io milca_ideal_vmec)
 add_executable(test_nested_equilibrium_app test/test_nested_equilibrium_app.f90)
 target_link_libraries(test_nested_equilibrium_app PRIVATE milca_io)
 # PARVMEC (ns 101, mpol 8) on the same inputs: raxis, wb and, for iota, the
@@ -1861,7 +1862,7 @@ add_test(NAME equilibrium_nested_spline-fourier-crescent-axis COMMAND ${CMAKE_CO
 set_tests_properties(equilibrium_nested_spline-fourier-crescent-axis PROPERTIES
     ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
 # A known saddle: the minimiser stops with "no minimum, 2 negative
-# directions", and the stationary solve returns the axisymmetric equilibrium
+# directions", and smooth_start gives the axisymmetric equilibrium
 # (raxis and wb of the same deck with map_ntor = 0, and the exact volume).
 add_test(NAME equilibrium_nested_spline-fourier-saddle COMMAND ${CMAKE_COMMAND}
     -DAPP=$<TARGET_FILE:nested_equilibrium>
@@ -1870,15 +1871,15 @@ add_test(NAME equilibrium_nested_spline-fourier-saddle COMMAND ${CMAKE_COMMAND}
     -DWORK=${CMAKE_BINARY_DIR}/nested-equilibrium-spline-fourier-saddle
     "-DEXPECTED=failure 'no minimum, 2 negative directions'"
     -P ${CMAKE_SOURCE_DIR}/test/check_nested_equilibrium.cmake)
-add_test(NAME equilibrium_nested_spline-fourier-saddle-stationary COMMAND ${CMAKE_COMMAND}
+add_test(NAME equilibrium_nested_spline-fourier-saddle-smooth COMMAND ${CMAKE_COMMAND}
     -DAPP=$<TARGET_FILE:nested_equilibrium>
     -DCHECK=$<TARGET_FILE:test_nested_equilibrium_app>
     -DCONFIG=${CMAKE_SOURCE_DIR}/examples/nested-equilibrium/spline-fourier-saddle.nml
-    -DWORK=${CMAKE_BINARY_DIR}/nested-equilibrium-spline-fourier-saddle-stationary
-    "-DSETTINGS=stationary = .true.,"
+    -DWORK=${CMAKE_BINARY_DIR}/nested-equilibrium-spline-fourier-saddle-smooth
+    "-DSETTINGS=smooth_start = 4, 0,"
     "-DEXPECTED=1.01367869 0.324945488 1.77652879"
     -P ${CMAKE_SOURCE_DIR}/test/check_nested_equilibrium.cmake)
-foreach(name saddle saddle-stationary)
+foreach(name saddle saddle-smooth)
     set_tests_properties(equilibrium_nested_spline-fourier-${name} PROPERTIES
         ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
 endforeach()

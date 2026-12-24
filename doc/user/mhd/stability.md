@@ -55,9 +55,10 @@ Above 5e-2 it warns, and the growth rates can be wrong. There are two causes:
 - **Too coarse.** Raise the number of surfaces (`radial_elements` in `nested_equilibrium`) and harmonics.
 - **Too fine for an unstable plasma.** `nested_equilibrium` and GVEC minimise the energy. With more
   harmonics, or more iterations in GVEC, they leave the smooth equilibrium along the instability and end in a
-  rippled one. The error then grows with the resolution. Use fewer harmonics (`map_mpol`, `map_ntor`) or stop
-  earlier. The precise quasi-axisymmetric plasma with 1 % beta has an error of 4e-2 for
-  `map_mpol = 8` and 1.7 for 12.
+  rippled one. The error then grows with the resolution. In `nested_equilibrium` set `smooth_start = m, n`
+  to harmonics whose minimum is still smooth. The refinement to `map_mpol`, `map_ntor` then stays smooth.
+  For the precise quasi-axisymmetric plasma with 1 % beta and `smooth_start = 6, 5` the error is 1e-3 at
+  `map_mpol = 10`. The minimum has 4e-2 at 8 and 1.7 at 12. In GVEC stop earlier.
 
 ## Ideal modes
 

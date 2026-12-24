@@ -22,7 +22,7 @@ module milca_ideal_flux_vmec
     use milca_ideal_flux_leaves, only: flux_toroidal_chart, flux_straight_angle
     implicit none
     private
-    public :: vmec_flux_t, vmec_flux_read, vmec_flux_set
+    public :: vmec_flux_t, vmec_flux_read, vmec_flux_set, vmec_force_error
 
     real(dp), parameter :: twopi = 2*acos(-1.0_dp), mu0 = 4e-7_dp*acos(-1.0_dp)
 
@@ -189,4 +189,59 @@ contains
         end do
         point%rotation = [turn(0), 2*rho*turn(1), 2*turn(1) + 4*s*turn(2)]
     end subroutine vmec_evaluate
+
+    real(dp) function vmec_force_error(eq) result(worst)
+        ! Largest mean of |(J x B - grad p)_rho|/|dp/drho| over five surfaces. The stability
+        ! solvers take grad p for J x B, so a large error makes their result meaningless.
+        type(vmec_flux_t), intent(in) :: eq
+        real(dp), parameter :: twopi = 2*acos(-1.0_dp), s(5) = [0.1_dp, 0.3_dp, 0.5_dp, &
+            0.7_dp, 0.9_dp], step = 1e-4_dp
+        type(flux_point_t) :: pt
+        real(dp) :: low(3, 3), high(3, 3), bu(3), by(3), x(3), total, error
+        integer :: k, i, j, c, nt, nz
+        nt = 2*maxval(eq%state%m) + 1; nz = 2*nint(maxval(abs(eq%state%xn))/eq%state%nfp) + 1
+        worst = 0; c = 0
+        do k = 1, size(s)
+            error = 0; total = 0
+            !$omp parallel do collapse(2) reduction(+: error, total) default(shared) &
+            !$omp private(pt, low, high, bu, by, x, c)
+            do i = 0, nt - 1
+                do j = 0, nz - 1
+                    x = [sqrt(s(k)), twopi*i/nt, twopi*j/(nz*eq%state%nfp)]
+                    do c = 1, 3
+                        x(c) = x(c) - step
+                        call covariant(eq, x, low(:, c), by, pt)
+                        x(c) = x(c) + 2*step
+                        call covariant(eq, x, high(:, c), by, pt)
+                        x(c) = x(c) - step
+                    end do
+                    low = (high - low)/(2*step)
+                    call covariant(eq, x, bu, by, pt)
+                    error = error + abs((low(1, 3) - low(3, 1))*by(3) &
+                        - (low(2, 1) - low(1, 2))*by(2) - pt%pp)
+                    total = total + abs(pt%pp)
+                end do
+            end do
+            !$omp end parallel do
+            ! Without a pressure gradient there is no scale.
+            if (total/(nt*nz) > 1e-8_dp) worst = max(worst, error/total)
+        end do
+    end function vmec_force_error
+
+    subroutine covariant(eq, x, bl, bu, pt)
+        ! Covariant and contravariant components of B in units of B0.
+        type(vmec_flux_t), intent(in) :: eq
+        real(dp), intent(in) :: x(3)
+        real(dp), intent(out) :: bl(3), bu(3)
+        type(flux_point_t), intent(out) :: pt
+        real(dp) :: jac
+        call eq%evaluate(x(1), x(2), x(3), pt)
+        associate (a => pt%xu)
+            jac = a(1, 1)*(a(2, 2)*a(3, 3) - a(3, 2)*a(2, 3)) &
+                - a(2, 1)*(a(1, 2)*a(3, 3) - a(3, 2)*a(1, 3)) &
+                + a(3, 1)*(a(1, 2)*a(2, 3) - a(2, 2)*a(1, 3))
+        end associate
+        bu = pt%psi1/jac*[0.0_dp, pt%iota - pt%lam(2), 1 + pt%lam(1)]
+        bl = matmul(transpose(pt%xu), matmul(pt%xu, bu))
+    end subroutine covariant
 end module milca_ideal_flux_vmec

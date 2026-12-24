@@ -6,20 +6,21 @@ program test_spline_fourier_saddle
     ! phi, so its gradient there has no n /= 0 part) and has negative
     ! directions. Checks:
     ! - the minimiser stops with SF_NO_MINIMUM and k > 0 negative directions;
-    ! - the stationary solve returns the axisymmetric equilibrium (W of the
-    !   map without toroidal modes) and reports k negative directions;
+    ! - with the soft modes held at zero (sf_smooth_solve) the result is the axisymmetric
+    !   equilibrium (W of the map without toroidal modes) with k negative directions;
     ! - k equals the count of negative eigenvalues of the dense reduced
     !   Hessian A - B C^-1 B^T over the free coefficients (LAPACK dsyev), an
     !   oracle independent of the LDL^T inertia.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_spline_fourier_map, only: sf_map_t, sf_map_init, sf_map_set_profiles, &
         sf_map_set_boundary, sf_map_initial, sf_map_centroid_axis, sf_map_solve, &
-        sf_map_solve_stationary, sf_map_report_t, sf_map_hessian, sf_map_dof, SF_OK, &
+        sf_map_report_t, sf_map_hessian, sf_map_dof, SF_OK, &
         SF_NO_MINIMUM, SF_R, SF_Z
+    use milca_spline_fourier_smooth, only: sf_smooth_solve
     use milca_toroidal_profile, only: toroidal_profile_t
     implicit none
     real(dp), parameter :: pi = acos(-1.0_dp), mu0 = 4e-7_dp*pi
-    type(sf_map_t) :: map
+    type(sf_map_t) :: map, axisymmetric
     type(sf_map_report_t) :: report
     real(dp) :: w0
     integer :: status, k, dense
@@ -27,7 +28,7 @@ program test_spline_fourier_saddle
     ok = .true.
     call setup(map, 0)
     call sf_map_solve(map, 1e-10_dp, 100, report, status)
-    w0 = report%energy
+    w0 = report%energy; axisymmetric = map
     print '(a,i0,a,i0,es24.15)', 'axisymmetric minimiser: status ', status, &
         ', negative directions ', report%negative, w0
     ok = ok .and. status == SF_OK .and. report%negative == 0
@@ -37,10 +38,15 @@ program test_spline_fourier_saddle
         ', negative directions ', report%negative
     ok = ok .and. status == SF_NO_MINIMUM .and. report%negative > 0
     call setup(map, 2)
-    call sf_map_solve_stationary(map, 1e-10_dp, 50, report, status)
+    map%y(:map%nbasis - 1, :, :) = 0
+    do k = 1, axisymmetric%nmode
+        map%y(:, findloc(map%m == axisymmetric%m(k) .and. map%n == 0, .true., 1), :) = &
+            axisymmetric%y(:, k, :)
+    end do
+    call sf_smooth_solve(map, 1e-10_dp, 50, report, status)
     k = report%negative
     dense = dense_negative(map)
-    print '(a,i0,a,i0,a,i0,a,es10.2)', 'stationary solve: status ', status, &
+    print '(a,i0,a,i0,a,i0,a,es10.2)', 'smooth solve: status ', status, &
         ', negative directions ', k, ' (dense eigenvalues ', dense, '), W/W_axisymmetric - 1 ', &
         report%energy/w0 - 1
     ok = ok .and. status == SF_OK .and. k > 0 .and. k == dense .and. report%inertia_reliable

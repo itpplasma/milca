@@ -117,23 +117,20 @@ program test_spline_fourier_map
     !    folds between two of them, and passes the unfolded map; the fold
     !    barrier on the points of the fold check: its Taylor remainders with
     !    the exact gradient and Hessian fall as h^2 and h^3;
-    ! 7. the stationary Newton (band LU on indefinite Hessians), harmonic
-    !    lambda, from a perturbed map where the Hessian is indefinite reaches
-    !    the minimiser's state;
-    ! 8. the free-boundary angle remap restores the reference spacing;
-    ! 9. the free-boundary Newton converges with a bordered parameter whose
+    ! 7. the free-boundary angle remap restores the reference spacing;
+    ! 8. the free-boundary Newton converges with a bordered parameter whose
     !    own correction raises the merit;
-    ! 10. the free-boundary trust-region Newton (fortopt) on the energy W + e,
+    ! 9. the free-boundary trust-region Newton (fortopt) on the energy W + e,
     !    along the fold barrier path, ends where its gradient vanishes;
-    ! 11. on the gauge slice of least spectral width (Riemannian trust region
+    ! 10. on the gauge slice of least spectral width (Riemannian trust region
     !    with retraction) it ends on the slice, c = 0, where the gradient is
     !    normal to it: g = -A^T mu with the multipliers fitted here;
-    ! 12. a torus of circles about a helical axis, sampled in a distorted
+    ! 11. a torus of circles about a helical axis, sampled in a distorted
     !    angle, comes back from sf_slice_boundary as its exact modes in the
     !    uniform angle, which minimises the width, on the slice c = 0;
-    ! 13. a shaped section, whose relabelling stages end at the roundoff of
+    ! 12. a shaped section, whose relabelling stages end at the roundoff of
     !    the width gradient, gives the same boundary from two sample angles;
-    ! 14. prescribed current (check_current): Ampere at every radial point
+    ! 13. prescribed current (check_current): Ampere at every radial point
     !    after the joint (lambda, chip) elimination, Taylor remainders of W_I,
     !    and the fixed-boundary trust-region solve of W_I.
     use, intrinsic :: iso_fortran_env, only: dp => real64
@@ -142,7 +139,7 @@ program test_spline_fourier_map
     use milca_spline_fourier_map, only: sf_map_t, sf_map_init, sf_map_set_profiles, &
         sf_map_set_boundary, sf_map_initial, sf_map_energy, sf_map_hessian, sf_map_dof, &
         sf_map_eliminate_lambda, sf_map_point, sf_map_solve, sf_map_report_t, SF_OK, &
-        SF_LAMBDA, sf_map_fold_check, sf_map_solve_stationary, sf_map_compose, sf_map_set_gauge, &
+        SF_LAMBDA, sf_map_fold_check, sf_map_compose, sf_map_set_gauge, &
         sf_gauge_basis, &
         sf_gauge_retract, sf_gauge_quality, sf_map_barrier_points, sf_map_enclosed_current, &
         sf_map_border_width, sf_map_centroid_axis, sf_map_free_boundary
@@ -171,7 +168,6 @@ program test_spline_fourier_map
         call check_elimination()
         call setup(pass == 2)
         call check_newton(wsolved(pass))
-        if (pass == 2) call check_stationary(wsolved(pass))
     end do
     do pass = 1, 2
         call setup(pass == 2, asymmetric=.true.)
@@ -1174,27 +1170,5 @@ contains
         end do
         call verdict('shifted origins: energy, relative', abs(report%energy - wsym)/abs(wsym), 1e-12_dp)
         call verdict('shifted origins: points and field', worst, 1e-9_dp)
-    end subroutine
-
-    subroutine check_stationary(wmin)
-        real(dp), intent(in) :: wmin
-        type(sf_map_report_t) :: report
-        integer :: slot, k, f
-        do f = 1, 2
-            do k = 2, map%nmode
-                do slot = 1, map%nbasis
-                    if (.not. map%fixed(slot, k, f)) map%y(slot, k, f) = map%y(slot, k, f) &
-                        + 0.01_dp*sin(1.0_dp*slot + 2.0_dp*k + 3.0_dp*f)
-                end do
-            end do
-        end do
-        call sf_map_solve_stationary(map, 1e-10_dp, 100, report, status)
-        print '(a,i0,a,i0,a,es24.15)', '  stationary Newton steps ', report%iterations, &
-            ', on indefinite Hessians ', report%indefinite_steps, ', W ', report%energy
-        call verdict('stationary status (0: converged)', real(status, dp), 0.0_dp)
-        call verdict('stationary steps on indefinite Hessians > 0 (0: yes)', &
-            merge(0.0_dp, 1.0_dp, report%indefinite_steps > 0), 0.0_dp)
-        call verdict('|W(stationary) - W(minimiser)| / |W|', abs(report%energy - wmin)/abs(wmin), &
-            1e-11_dp)
     end subroutine
 end program test_spline_fourier_map

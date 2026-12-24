@@ -20,8 +20,10 @@ program nested_equilibrium
         sf_direct_field_flip, sf_vacuum_t, sf_mgrid_field_t, sf_vacuum_export, &
         sf_external_field_t, sf_mgrid_field_set_currents
     use milca_spline_fourier_start, only: sf_map_start, sf_map_prolong
+    use milca_spline_fourier_flux, only: sf_flux
+    use milca_ideal_flux_vmec, only: vmec_flux_t, vmec_force_error
     use milca_nested_solver, only: nested_options_t, nested_fixed_boundary, nested_trust_solve, &
-        nested_stationary, nested_free_boundary, nested_flux_surface, nested_slice_start, &
+        nested_smooth, nested_free_boundary, nested_flux_surface, nested_slice_start, &
         nested_vacuum, nested_newton_estimate
     use milca_nested_current, only: nested_match_current, nested_iota_surfaces
     use milca_makegrid_circuits, only: makegrid_circuits_read
@@ -60,7 +62,10 @@ program nested_equilibrium
     real(dp) :: profile_knots(knot_max), iota_values(knot_max), iota_slopes(knot_max)
     real(dp) :: pressure_values(knot_max), pressure_slopes(knot_max)
     real(dp) :: current_values(knot_max), current_slopes(knot_max)
-    logical :: prescribe_current, stationary
+    logical :: prescribe_current
+    ! smooth state of a plasma unstable within its field period: harmonics of the coarse minimum
+    integer :: smooth_start(2)
+    logical :: smooth
     integer :: max_current_iterations
     real(dp) :: current_tolerance, current_error
     integer :: current_iterations
@@ -162,7 +167,7 @@ program nested_equilibrium
     ! axis guess of an imported deck: the start axis when the centroid axis folds
     real(dp) :: deck_raxis_cc(0:nmax), deck_zaxis_cs(0:nmax)
     namelist /nested_input/ nfp, mpol, ntor, rbc, rbs, zbc, zbs, phiedge, &
-        iota, pressure, degree, tolerance, max_iterations, stationary, prescribe_current, current, max_current_iterations, &
+        iota, pressure, degree, tolerance, max_iterations, smooth_start, prescribe_current, current, max_current_iterations, &
         current_tolerance, iota_type, pressure_type, &
         current_type, n_knots, profile_knots, iota_values, iota_slopes, pressure_values, &
         pressure_slopes, current_values, current_slopes, map_ntor, fourier_tolerance, mesh_tolerance, &
@@ -180,7 +185,7 @@ program nested_equilibrium
     ! edge field, which at 8 elements is 5x smaller at degree 5 than 3
     ! (docs/spline-fourier-map.md#free-boundary)
     degree = 5; tolerance = 1e-8_dp; max_iterations = 200
-    stationary = .false.
+    smooth_start = 0
     prescribe_current = .false.; current = 0; max_current_iterations = 30
     current_tolerance = 1e-5_dp
     map_ntor = -1; fourier_tolerance = 1e-4_dp
@@ -226,8 +231,10 @@ program nested_equilibrium
     if (bootstrap) call admit_bootstrap()
     if (current_method /= 'legendre' .and. current_method /= 'iota_loop') &
         error stop 'nested_equilibrium: current_method is legendre or iota_loop'
-    if (stationary .and. (free_boundary .or. prescribe_current)) &
-        error stop 'nested_equilibrium: stationary requires a fixed boundary and prescribed iota'
+    smooth = any(smooth_start > 0)
+    if (smooth .and. (free_boundary .or. direction == 'direct' &
+        .or. (prescribe_current .and. current_method /= 'legendre'))) error stop 'nested_equilibrium:' &
+        //' smooth_start needs a fixed boundary, direction = inverse and current_method = legendre'
     if (free_boundary .and. len_trim(mgrid_file) == 0 .and. len_trim(external_sources) == 0 &
         .and. len_trim(coils_file) == 0) &
         error stop 'nested_equilibrium: free_boundary needs mgrid_file, coils_file or external_sources'
@@ -284,8 +291,8 @@ contains
             error stop 'nested_equilibrium: direct free_boundary needs direct_chart = solved'
         if (lambda_form /= 'spline' .and. lambda_form /= 'harmonic') &
             error stop 'nested_equilibrium: lambda_form is spline or harmonic'
-        if (stationary .and. lambda_form /= 'harmonic') &
-            error stop 'nested_equilibrium: stationary spline_fourier needs lambda_form = harmonic'
+        if (smooth .and. lambda_form /= 'harmonic') &
+            error stop 'nested_equilibrium: smooth_start needs lambda_form = harmonic'
         automatic_mpol = map_mpol < 0
         automatic_ntor = map_ntor < 0 .and. ntor > 0
         automatic_mesh = radial_elements < 0
@@ -414,8 +421,7 @@ contains
         ! The polynomial through iota_nodes of the iota loop is wrong by 0.006
         ! on the edge of the QI deck however many nodes it has
         legendre = prescribe_current .and. current_method == 'legendre' .and. &
-            (free_solver == 'trust' .or. (.not. free_boundary .and. .not. stationary &
-            .and. lambda_form == 'harmonic'))
+            (free_solver == 'trust' .or. (.not. free_boundary .and. lambda_form == 'harmonic'))
         if (legendre .and. lambda_form /= 'harmonic') call fail('spline_fourier: the' &
             //' prescribed current with free_solver = trust needs lambda_form = harmonic')
         if (legendre) then
@@ -430,11 +436,13 @@ contains
             end do
             bootstrap_iterations = 0
             if (bootstrap) call bootstrap_update(sf, surfaces)
-            call nested_trust_solve(sf, options, tolerance, gscale, sf_report, solve_status)
-        else if (stationary) then
-            call nested_stationary(sf, options, sf_report, solve_status)
-            if (solve_status == SF_OK) print '(a,i0,a)', 'spline_fourier: stationary point with ', &
-                sf_report%negative, ' negative directions'
+            if (smooth) then
+                call nested_smooth(sf, smooth_start, options, sf_report, solve_status)
+            else
+                call nested_trust_solve(sf, options, tolerance, gscale, sf_report, solve_status)
+            end if
+        else if (smooth) then
+            call nested_smooth(sf, smooth_start, options, sf_report, solve_status)
         else if (gscale > 0) then
             call nested_fixed_boundary(sf, options, sf_report, solve_status, gscale)
         else
@@ -513,7 +521,7 @@ contains
         type(sf_map_report_t), intent(in) :: sf_report
         type(bootstrap_surface_t), allocatable, intent(in) :: surfaces(:)
         real(dp), intent(in) :: current_edge, fold_bound
-        character(16) :: count_text
+        type(vmec_flux_t) :: flux
         call profile%evaluate(0.0_dp, iota_axis, p_axis, unused)
         call profile%evaluate(1.0_dp, iota_edge, unused, unused)
         call result%create(run)
@@ -572,17 +580,24 @@ contains
             'certified lower bound of the Jacobian / its maximum (sf_map_fold_check)')
         call result%write('folded_trials', real(sf_report%folded_trials, dp), '1', &
             'Newton trials rejected because the map folds between quadrature points')
-        call result%write('indefinite_steps', real(sf_report%indefinite_steps, dp), '1', &
-            'stationary Newton steps on an indefinite Hessian (unstable directions)')
+        if (maxval(abs(sf%pres)) > 0) then
+            call sf_flux(sf, 401, 1.0_dp, flux)
+            call result%write('force_error', vmec_force_error(flux), '1', 'largest surface mean of' &
+                //' |(J x B - grad p)_rho|/|dp/drho| on s = 0.1, 0.3, ..., 0.9')
+        end if
+        if (smooth) then
+            call result%write('held_modes', real(sf_report%held, dp), '1', &
+                'soft modes held at their amplitude in the coarser state')
+            call result%write('held_force', sf_report%held_force, '1', &
+                'force on the held modes, norm dual to the stiffness without pressure')
+        end if
         call result%write('hessian_indefinite', merge(1.0_dp, 0.0_dp, sf_report%negative > 0), &
             '1', '1 if the Hessian at the returned state has negative directions')
         call result%write('negative_directions', real(sf_report%negative, dp), '1', &
             'negative eigenvalues of the exact Hessian of min_lambda W at the returned state'// &
             ' (-1: not computed)')
-        if (stationary) then
-            write (count_text, '(i0)') sf_report%negative
-            call result%attribute('critical_point', 'stationary point with '// &
-                trim(count_text)//' negative directions')
+        if (smooth) then
+            call result%attribute('critical_point', 'smooth state with held soft modes')
         else
             call result%attribute('critical_point', trim(merge('minimum         ', &
                 'stationary point', sf_report%negative == 0)))
@@ -601,7 +616,7 @@ contains
 
     subroutine admit_bootstrap()
         if (direction /= 'inverse' .or. &
-            lambda_form /= 'harmonic' .or. stationary) &
+            lambda_form /= 'harmonic') &
             error stop 'nested_equilibrium: bootstrap needs direction = inverse'
         if (any(pressure /= 0) .or. any(pressure_values /= 0) .or. pressure_type /= 'power_series') &
             error stop 'nested_equilibrium: bootstrap takes the pressure from the kinetic profiles'
@@ -667,6 +682,8 @@ contains
             if (bootstrap_change <= current_tolerance) return
             if (free_boundary) then
                 call spline_fourier_free_boundary(sf, sf_report)
+            else if (smooth) then
+                call nested_smooth(sf, smooth_start, options, sf_report, solve_status)
             else
                 call nested_trust_solve(sf, options, tolerance, (sf_report%initial_gradient), &
                     sf_report, solve_status)
@@ -905,11 +922,7 @@ contains
         integer :: rate, count0, count1, i, j, k, local
         call system_clock(count0, rate)
         if (direct_chart == 'solved') then
-            if (stationary) then
-                call nested_stationary(sf, options, sf_report, solve_status)
-            else
-                call nested_fixed_boundary(sf, options, sf_report, solve_status)
-            end if
+            call nested_fixed_boundary(sf, options, sf_report, solve_status)
             if (solve_status /= SF_OK) call fail('spline_fourier: the chart solve did not converge')
             ! the free-boundary inverse map starts the direct map inside its Newton
             ! region; from the fixed-boundary chart the soft edge modes of u stall it
@@ -1050,7 +1063,7 @@ contains
         write (k, '(i0)') report%negative
         reason = 'spline_fourier: no minimum, '//trim(k)//' negative directions'
         if (report%negative == 0) reason = reason//', the Newton step folds the map'
-        reason = reason//' (stationary = .true. solves for the stationary point)'
+        reason = reason//' (smooth_start gives the smooth state)'
     end function
 
     logical function sf_verbose()
