@@ -56,7 +56,7 @@ contains
         type(eigen_stats_t) :: stats
         complex(dp), allocatable :: start(:), y(:, :), kx(:), nx(:), mx(:)
         real(dp), allocatable :: bound(:)
-        integer :: i, j, k, nd
+        integer :: i, j, k, nd, attempt
         status = 1; growth = 0; x = 0; residual = huge(1.0_dp)
         nd = space%ndof
         if (.not. allocated(space%potential_dof)) return
@@ -66,7 +66,6 @@ contains
             resistivity=eta, viscosity=viscosity, damping=inverse%damping, drift=drift, &
             parallel_viscosity=parallel_viscosity)
         if (info%code /= FORTSPARSE_OK) return
-        inverse%sigma = sigma
         allocate(inverse%potential(nd), source=.false.)
         do k = 1, size(space%potential_dof)
             j = space%potential_dof(1 + modulo(k - 1, space%nr), &
@@ -91,40 +90,47 @@ contains
                 end if
             end do
         end do
-        shifted = stiffness
-        do j = 1, nd
-            do k = shifted%col_ptr(j), shifted%col_ptr(j + 1) - 1
-                i = shifted%row_idx(k)
-                shifted%val(k) = (stiffness%val(k) + sigma*inverse%damping%val(k) &
-                    + sigma**2*inverse%mass%val(k)) &
-                    /(inverse%weight(i)*inverse%weight(j))
-            end do
+        allocate(start(2*nd), y(2*nd, size(growth)), bound(size(growth)))
+        do j = 1, 2*nd
+            start(j) = cmplx(sin(1.3_dp*j), cos(0.7_dp*j), dp)
         end do
-        inverse%factor%backend_id = FORTSPARSE_BACKEND_NATIVE
         ! K exceeds gamma^2 M by 1e9 at low growth rates. Without refinement the
         ! solves then carry relative errors up to 4e-3.
+        inverse%factor%backend_id = FORTSPARSE_BACKEND_NATIVE
         inverse%factor%refine = .true.
         inverse%factor%options%symmetry = FORTSPARSE_SYM_GENERAL
         inverse%factor%options%lu_method = FORTSPARSE_LU_SUPERNODAL
         if (native_ordering_available(FORTSPARSE_ORDER_AMD)) &
             inverse%factor%options%ordering = FORTSPARSE_ORDER_AMD
-        call sparse_factor(inverse%factor, shifted, info)
-        if (info%code /= FORTSPARSE_OK) return
-        allocate(start(2*nd), y(2*nd, size(growth)), bound(size(growth)))
-        do j = 1, 2*nd
-            start(j) = cmplx(sin(1.3_dp*j), cos(0.7_dp*j), dp)
-        end do
         options%max_basis = 24 + 2*size(growth); options%max_restarts = 60
         options%which = EIGEN_LARGEST_MAGNITUDE
-        ! The refined solves carry relative errors up to 4e-5. This tolerance leaves
-        ! 1e-4 |gamma - sigma|.
-        call krylov_schur(inverse, start, growth, y, bound, 1e-4_dp, options, status, stats)
-        call sparse_destroy(inverse%factor)
-        if (status /= EIGEN_OK .or. inverse%failed) then
-            status = 1; return
-        end if
+        ! A shift on a growth rate makes the matrix singular and the solves fail. The
+        ! second attempt moves it by 1 %.
+        do attempt = 1, 2
+            inverse%sigma = sigma*(1 + 0.01_dp*(attempt - 1))
+            inverse%failed = .false.
+            shifted = stiffness
+            do j = 1, nd
+                do k = shifted%col_ptr(j), shifted%col_ptr(j + 1) - 1
+                    i = shifted%row_idx(k)
+                    shifted%val(k) = (stiffness%val(k) + inverse%sigma*inverse%damping%val(k) &
+                        + inverse%sigma**2*inverse%mass%val(k)) &
+                        /(inverse%weight(i)*inverse%weight(j))
+                end do
+            end do
+            call sparse_factor(inverse%factor, shifted, info)
+            status = 1
+            if (info%code /= FORTSPARSE_OK) cycle
+            ! The refined solves carry relative errors up to 4e-5. This tolerance leaves
+            ! 1e-4 |gamma - sigma|.
+            call krylov_schur(inverse, start, growth, y, bound, 1e-4_dp, options, status, stats)
+            call sparse_destroy(inverse%factor)
+            if (status == EIGEN_OK .and. .not. inverse%failed) exit
+            status = 1
+        end do
+        if (status /= EIGEN_OK) return
         do k = 1, size(growth)
-            growth(k) = sigma + 1/growth(k)
+            growth(k) = inverse%sigma + 1/growth(k)
             x(:, k) = y(:nd, k)/inverse%weight(:nd)
             kx = csc_matvec(stiffness, x(:, k))
             nx = growth(k)*csc_matvec(inverse%damping, x(:, k))
