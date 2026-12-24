@@ -9,7 +9,7 @@ module milca_stability_driver
     use milca_ideal_families, only: family_harmonics, family_table, family_mode_t, &
         family_lowest, family_near, family_identify
     use milca_resistive_families, only: resistive_modes
-    use milca_resistive_wall, only: wall_growth
+    use milca_resistive_wall, only: wall_growth, feedback_growth
     use milca_ideal_flux_vmec, only: vmec_flux_t, vmec_flux_read
     use milca_terpsichore_files, only: terpsichore_equilibrium_read
     use milca_gvec_state, only: gvec_equilibrium_read, is_gvec_state
@@ -18,7 +18,7 @@ module milca_stability_driver
     use milca_flux_chart, only: flux_equilibrium_t
     use milca_vacuum_family, only: vacuum_matrix
     use milca_wall_surface, only: wall_surface_read
-    use milca_coil_circuits, only: coil_circuits_t
+    use milca_coil_circuits, only: coil_circuits_t, feedback_loop_t
     use milca_makegrid_circuits, only: makegrid_circuits_read
     use milca_flux_sfl, only: sfl_flux_t, sfl_flux_init, SFL_BOOZER, SFL_HAMADA
     implicit none
@@ -98,6 +98,11 @@ module milca_stability_driver
     ! this resistance per length over mu0 v_A (0: ideal). mhd_stability takes it in Ohm/m.
     character(1024) :: coil_file = ''
     real(dp) :: coil_radius = 0, coil_resistance = 0
+    ! Flux loops of a MAKEGRID file. Each drives one coil with the voltage -gain
+    ! exp(i phase) times its flux, for every pair of a gain over v_A/r0 and a phase in
+    ! degrees. mhd_stability takes the gain in 1/s.
+    character(1024) :: sensor_file = ''
+    real(dp) :: feedback_gain(40) = 0, feedback_phase(36) = 0
     ! Complete the table rows by (-m, -n) in the families n0 = 0 and nfp/2, which are
     ! their own complex conjugates.
     logical :: conjugates = .false.
@@ -308,6 +313,7 @@ contains
         real(dp), allocatable :: decay(:), factor, conductance, surface(:, :)
         logical, allocatable :: kept(:, :)
         type(coil_circuits_t), allocatable :: circuits
+        type(feedback_loop_t), allocatable :: loop
         character(:), allocatable :: reason
         real(dp) :: ia, ib, skew
         integer :: ok, j, h, nt, nz
@@ -365,8 +371,15 @@ contains
                 allocate (circuits)
                 call read_coils(circuits)
             end if
+            if (len_trim(sensor_file) > 0) then
+                if (.not. (allocated(circuits) .and. coil_resistance > 0)) &
+                    call fail('sensor_file needs coil_file and coil_resistance')
+                if (eta > 0) call fail("sensor_file needs problem = 'ideal'")
+                allocate (loop)
+            end if
             call vacuum_matrix(ch, eq%state%nfp, m, n, nvt, nvz, 1.0_dp, aligned, vacuum, &
-                skew, ok, factor, eta > 0, conductance, coupling, decay, surface, kept, circuits)
+                skew, ok, factor, eta > 0, conductance, coupling, decay, surface, kept, circuits, &
+                loop)
             if (ok /= 0) call fail('vacuum: grid too coarse, wall too close or not '// &
                 'around the plasma')
             print '(a,es10.2)', 'family: free edge, asymmetry of the vacuum matrix', skew
@@ -391,6 +404,10 @@ contains
         end if
         if (eta > 0) then
             call resistive_study(space, ch)
+            return
+        end if
+        if (allocated(loop)) then
+            call feedback_study(space, ch, loop)
             return
         end if
         if (allocated(decay)) then
@@ -461,6 +478,11 @@ contains
         if (ok /= 0) call fail('cannot read coils from '//trim(coil_file))
         circuits%radius = coil_radius; circuits%resistance = coil_resistance
         print '(a,i5)', 'family: coils', circuits%coils%ncoil
+        if (len_trim(sensor_file) == 0) return
+        deallocate (circuit, turns); allocate (circuits%sensors)
+        call makegrid_circuits_read(trim(sensor_file), circuits%sensors, circuit, turns, &
+            count, ok)
+        if (ok /= 0) call fail('cannot read flux loops from '//trim(sensor_file))
     end subroutine read_coils
 
     function metal_cells(nfp) result(kept)
@@ -507,6 +529,39 @@ contains
                 space%n(h), share(h)
         end do
     end subroutine wall_study
+
+    subroutine feedback_study(space, ch, loop)
+        ! Rate of the slowest decaying or fastest growing mode without voltage and for every
+        ! gain and phase. found_growth is that without voltage.
+        type(flux_space_t), intent(in) :: space
+        class(flux_equilibrium_t), intent(in) :: ch
+        type(feedback_loop_t), intent(in) :: loop
+        real(dp), parameter :: degree = acos(-1.0_dp)/180
+        complex(dp), allocatable :: rate(:)
+        real(dp), allocatable :: gain(:), phase(:), change(:)
+        real(dp) :: unit
+        integer :: below, k, i, last
+        last = findloc(feedback_phase /= 0, .true., 1, back=.true.)
+        gain = [0.0_dp]; phase = [0.0_dp]
+        do k = 1, findloc(feedback_gain /= 0, .true., 1, back=.true.)
+            gain = [gain, (feedback_gain(k), i=1, max(last, 1))]
+            phase = [phase, feedback_phase(:max(last, 1))]
+        end do
+        allocate (rate(size(gain)), change(size(gain)))
+        call feedback_growth(space, ch, gam, 1.0_dp, delta/r0**2, loop, &
+            gain*exp(cmplx(0, phase*degree, dp))/r0, below, rate, change)
+        if (below > 0) call fail('the plasma is unstable with ideal wall and coils')
+        if (below < 0) call fail('stability with ideal wall and coils not found')
+        unit = merge(unit_rate, 1.0_dp, unit_rate > 0)
+        print '(a)', 'feedback: gain, phase [degrees], growth rate, frequency'
+        do k = 1, size(gain)
+            print '(es12.4,f8.1,2es12.4,a)', gain(k)*unit, phase(k), rate(k)*r0*unit, &
+                trim(merge(' not converged', repeat(' ', 14), change(k) > 1e-6_dp))
+        end do
+        if (change(1) > 1e-6_dp) call fail('growth rate without voltage not found')
+        found_growth = max(real(rate(1))*r0, 0.0_dp); found_lambda = -found_growth**2
+        found_below = merge(1, 0, found_growth > 0)
+    end subroutine feedback_study
 
     subroutine near_study(space, ch)
         ! The nmodes eigenvalues nearest to target with the joint share of the
@@ -637,8 +692,8 @@ contains
             target, growth, nmodes, density, conductivity, viscosity, r0, free, wall, &
             parallel_viscosity, rotation, frequency, ion_pressure, ion_mass, &
             wall_file, wall_conductance, wall_openings, coil_file, coil_radius, &
-            coil_resistance, nvt, nvz, surfaces, nalpha, nzeta0, &
-            points, turns, wells, ntor, accuracy, equilibrium_fine
+            coil_resistance, sensor_file, feedback_gain, feedback_phase, nvt, nvz, &
+            surfaces, nalpha, nzeta0, points, turns, wells, ntor, accuracy, equilibrium_fine
         call program_defaults()
         equilibrium = ''
         open(newunit=unit, file=path, status='old', action='read', iostat=ios)

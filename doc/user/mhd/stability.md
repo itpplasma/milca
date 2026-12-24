@@ -139,6 +139,17 @@ coil_file = 'coils.device', coil_radius = 0.02, coil_resistance = 1e-4
 ideal conductor. The file holds the coils of the whole torus. Their equilibrium currents do not enter.
 Wall and coils are both ideal or both resistive.
 
+Feedback coils get a voltage from flux loops, with an ideal plasma:
+
+```fortran
+sensor_file = 'loops.device', feedback_gain = 1e2, 3e2, 1e3, feedback_phase = 0, 60, 120
+```
+
+Loop k of this MAKEGRID file drives coil k of `coil_file` with the voltage -gain exp(i phase) times its flux. Loops and coils that repeat
+from period to period count as one, in the order of the first of them. Coils beyond the number of loops stay shorted. The program prints the
+growth rate and frequency of the most unstable or slowest decaying mode without voltage and for each gain in 1/s and phase in degrees. A negative rate is stable.
+Feedback acts on modes that ideal conductors would stabilize, and the program stops for others.
+
 The grid `nvt` x `nvz` must resolve the shape of the edge and of the wall. The output line
 `asymmetry of the vacuum matrix` measures its error. Raise both numbers until it is below
 1e-2.
@@ -369,6 +380,8 @@ nested surfaces need a current sheet.
 | `wall_openings` | none | up to 20 openings: poloidal and toroidal angle of the centre, poloidal and toroidal width in degrees |
 | `coil_file` | none | MAKEGRID file of closed coils that carry induced currents |
 | `coil_radius`, `coil_resistance` | 0, 0 | radius of the conductor in m, resistance per length in Ohm/m, 0 for an ideal conductor |
+| `sensor_file` | none | MAKEGRID file of the flux loops that drive the first coils of `coil_file` |
+| `feedback_gain`, `feedback_phase` | none, 0 | up to 40 gains, voltage over flux, in 1/s, and up to 36 phases in degrees |
 | `nvt`, `nvz` | 48, 24 | points on the free edge and cells of a wall with openings |
 | `delta` | 1e-4 | ideal: \((\gamma_g R_0/v_A)^2\) below which a mode counts as stable |
 | `target`, `nmodes` | 0, 1 | ideal: the `nmodes` modes with \(\Lambda\) nearest to `target` < 0 instead of the fastest |

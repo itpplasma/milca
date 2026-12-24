@@ -22,6 +22,7 @@ their bands are measured and the causes are shown (step EB6).
 | [quasi-helical](#quasi-helical-interchange-4-4) | CASTOR3D | within 6 % |
 | [Hessian of the map energy](#hessian-of-the-map-energy) | own second route | torus 1.3e-6, precise QA energies converge to each other |
 | [external kink, resistive wall](#external-kink-with-a-resistive-wall) | analytic dispersion relation, M3D-C1 | within 0.6 % of the relation for wall times of 1 to 1e4 Alfven times, cylinder within 2.6 % of M3D-C1 at 10 and 1e2, tokamak within 3 % up to 10 and 6 % at 1e2 (open) |
+| [feedback coils](#feedback-coils) | straight ellipse with filaments | within 5e-5 v_A/R0 for real and complex gains |
 | [vertical instability](#vertical-instability) | straight ellipse | within 6e-4 without a wall, with an ideal and with a resistive wall |
 | [vacuum matrix, beta limit](#vacuum-matrix-and-beta-limit-against-dcon-and-gpecjl) | DCON, GPEC.jl | vacuum eigenvalues within 3e-4 on a tokamak and W7-X, beta limits within 0.3 % |
 | [thin conductors](#thin-conductors-against-thincurr) | ThinCurr | 100 decay times within 6e-5 and response at 1 kHz within 5e-5 on 48 cells |
@@ -710,6 +711,40 @@ per angle, and S follows from a small matrix in the harmonics of the angle. Grow
 - A plasma of resistivity 1e-4, 1e-5 and 1e-6 in units of \(\mu_0av_A\) grows more slowly than the ideal one by 15 %, 4.0 % and 0.6 % with the wall at 2.4 and s = 10.
 - **Open:** no other code at low aspect ratio. The vacuum with its wall currents is verified there against coaxial filaments
   (`resistive_wall_linked`).
+
+## Feedback coils
+
+**Vertical instability.** The ellipse above without a wall, four coils at \((\pm1.5,\pm2.2)\) with the voltage -G times the flux of loops at
+\((\pm1.1,\pm1.6)\), and four shorted coils at \((\pm0.8,\pm1.9)\). The reference replaces the torus by straight filaments beside the
+ellipse, whose harmonics decouple in elliptic coordinates. Rates and G in \(v_A/R_0\):
+
+| G | R0 = 20 | 40 | extrapolated | straight | difference |
+|---|---|---|---|---|---|
+| 0 | 0.04712 | 0.04759 | 0.04775 | 0.04779 | 4e-5 |
+| 0.02 | 0.03764 | 0.03809 | 0.03823 | 0.03827 | 4e-5 |
+| 0.1 | -0.02053 + 0.01087 i | -0.02033 + 0.01093 i | -0.02026 + 0.01094 i | -0.02025 + 0.01096 i | 2e-5 |
+| 0.3 | -0.06630 + 0.04847 i | -0.06637 + 0.04874 i | -0.06639 + 0.04883 i | -0.06642 + 0.04885 i | 4e-5 |
+| 0.1 + 0.1 i | 0.01101 - 0.05845 i | 0.01145 - 0.05871 i | 0.01159 - 0.05879 i | 0.01163 - 0.05882 i | 5e-5 |
+
+- Values of the test `vertical_stability_feedback`, harmonics up to |m| = 10. R0 = 40 and 80 leave 0.5e-5 to 2.4e-5.
+
+**External kink.** The [circular tokamak](#external-kink-with-a-resistive-wall) of 5 m with a wall of 1e6 S at 1.3 a. Ten loops per turn at 1.2 a
+inside the wall drive ten coils at 1.5 a outside, in 1, 4 or 8 rows around the section (`saddle_loops.py`). Coils of 2 cm radius and
+1e-5 Ohm/m. Growth rates of the (2, -1) kink in 1/s, G real and in 1/s:
+
+| G | 1 row, 60 degrees | 4 rows | 8 rows |
+|---|---|---|---|
+| 0 | 6.17 | 6.09 | 6.06 |
+| 1e2 | 5.58 | 3.20 | 1.43 |
+| 3e2 | 5.01 | 1.74 | -1.48 |
+| 1e3 | 4.49 | 1.17 | -1.60 |
+| 1e4 | 4.18 | 0.97 | -1.70 |
+
+- Eight rows stabilise the kink from G = 149 1/s on. 36 x 40 and 48 x 56 cells of the wall give 148 and 149.
+- One row does not at any gain, because it holds the flux only on the outboard side. Phases between 60 and 300 degrees raise the rate at
+  G >= 1e3. The phases phi and -phi give the same rate, as they must in a plasma that is symmetric about the midplane.
+- **Open:** no other code, and no stellarator case. The [QA device](#stability-report-for-precise-quasi-axisymmetric-coils) is unstable with an ideal
+  wall, which feedback cannot change.
 
 ## Tearing mode of a rotating ellipse
 
