@@ -13,7 +13,8 @@ module milca_spline_fourier_start
     !! decided by sf_map_fold_check.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_spline_fourier_map, only: sf_map_t, SF_OK, SF_BAD_INPUT, SF_FOLDED, &
-        SF_R, SF_Z, SF_LAMBDA, sf_map_radial_basis, sf_map_wave
+        SF_R, SF_Z, SF_LAMBDA, sf_map_radial_basis, sf_map_wave, sf_map_initial, &
+        sf_map_centroid_axis, sf_map_fold_check, sf_map_point
     use milca_grad_shafranov, only: gs_state_t
     use milca_winslow_seed, only: winslow_disc_t, winslow_disc_mesh, winslow_disc_init, winslow_disc_solve, &
         WINSLOW_OK
@@ -21,7 +22,7 @@ module milca_spline_fourier_start
     use milca_triangle_basis, only: triangle_basis_jet
     implicit none
     private
-    public :: sf_map_harmonic_start, sf_map_prolong, sf_map_project
+    public :: sf_map_harmonic_start, sf_map_prolong, sf_map_project, sf_map_start
 
     real(dp), parameter :: pi = acos(-1.0_dp)
 
@@ -35,6 +36,119 @@ module milca_spline_fourier_start
         end subroutine
     end interface
 contains
+
+    subroutine sf_map_start(map, status, message, axis_r, axis_z, hint_r, hint_z, progress)
+        !! A start map without folds at the boundary and the profiles of map. The axis
+        !! R = sum axis_r(n) cos(n nfp phi), Z = -sum axis_z(n) sin(n nfp phi), n = 0..ntor,
+        !! is the centroid of the sections unless axis_r is given and not zero. Strongly
+        !! shaped sections (W7-X bean) fold about the centroid. Then follow the axis hint_r,
+        !! hint_z, the one with the largest smallest section Jacobian (VMEC's guess),
+        !! straight lines from it, and the harmonic map, which needs no axis and holds for a
+        !! section star-shaped about no point (ARIES-CS crescent).
+        type(sf_map_t), intent(inout) :: map
+        integer, intent(out) :: status
+        character(*), intent(out) :: message
+        real(dp), intent(in), optional :: axis_r(0:), axis_z(0:), hint_r(0:), hint_z(0:)
+        logical, intent(in), optional :: progress
+        real(dp), dimension(0:map%ntor) :: r, z, r_sin, z_cos
+        real(dp) :: bound
+        logical :: folded, given, show
+        integer :: attempt
+        show = .false.; message = ''
+        if (present(progress)) show = progress
+        call sf_map_centroid_axis(map, r, z, r_sin, z_cos)
+        given = .false.
+        if (present(axis_r) .and. .not. map%asymmetric) given = maxval(abs(axis_r)) > 0
+        if (given) then
+            r = axis_r(0:map%ntor); z = axis_z(0:map%ntor)
+        end if
+        do attempt = 1, 4
+            select case (attempt)
+            case (2)
+                if (.not. present(hint_r)) cycle
+                if (.not. maxval(abs(hint_r)) > 0) cycle
+                if (show) print '(a)', 'spline_fourier: start map folds about the centroid axis;' &
+                    //' taking the axis of the deck'
+                r = hint_r(0:map%ntor); z = hint_z(0:map%ntor)
+            case (3)
+                if (show) print '(a)', 'spline_fourier: start map folds; taking the axis of' &
+                    //' largest smallest section Jacobian'
+                call widest_axis(map, r, z)
+            case (4)
+                if (show) print '(a)', 'spline_fourier: start map folds; straight from the axis'
+            end select
+            if (map%asymmetric) then
+                call sf_map_initial(map, r, z, status, raxis_sin=r_sin, zaxis_cos=z_cos)
+            else
+                call sf_map_initial(map, r, z, status, straight=attempt == 4)
+            end if
+            if (status /= SF_OK) message = 'spline_fourier: initial map'
+            if (status /= SF_OK) return
+            call sf_map_fold_check(map, folded, bound)
+            if (.not. folded) return
+            if (given .or. map%asymmetric) exit
+        end do
+        if (show .and. given) print '(a)', 'spline_fourier: start map folds about the given axis'
+        call sf_map_harmonic_start(map, status)
+        if (status /= SF_OK) message = 'spline_fourier: a section has no harmonic map'
+        if (status /= SF_OK) return
+        call sf_map_fold_check(map, folded, bound)
+        if (show) print '(a,es9.2)', 'spline_fourier: harmonic start map of every section,' &
+            //' Jacobian bound ', bound
+        if (.not. folded) return
+        status = SF_FOLDED
+        message = 'spline_fourier: the projected harmonic start map folds; raise ' &
+            //'radial_elements, map_mpol or map_ntor'
+    end subroutine
+
+    subroutine widest_axis(map, axis_r, axis_z)
+        !! Per plane the point x0 that maximises min_theta (x_b - x0) x x_b', the Jacobian
+        !! of the straight interpolation from x0 to the boundary x_b, on a 41 x 41 grid over
+        !! the section and a 21 x 21 grid around the best node, then the cos and
+        !! sin(-n nfp phi) coefficients of the axis.
+        type(sf_map_t), intent(in) :: map
+        real(dp), intent(out) :: axis_r(0:map%ntor), axis_z(0:map%ntor)
+        integer, parameter :: ntheta = 128, grid(2) = [41, 21]
+        real(dp), dimension(ntheta) :: rb, zb, rt, zt
+        real(dp) :: r0(4*map%ntor + 4), z0(4*map%ntor + 4), x(3), b(3), jac, phi
+        real(dp) :: lo(2), h(2), c(2), trial(2), best, worst, orient
+        integer :: np, i, j, k, p, q, a, local
+        np = size(r0)
+        do j = 1, np
+            phi = 2*pi*(j - 1)/(map%nfp*np)
+            do i = 1, ntheta
+                call sf_map_point(map, 1.0_dp, 2*pi*(i - 1)/ntheta, phi, x, b, jac, local)
+                rb(i) = x(1); zb(i) = x(2)
+            end do
+            rt = (cshift(rb, 1) - cshift(rb, -1))*ntheta/(4*pi)
+            zt = (cshift(zb, 1) - cshift(zb, -1))*ntheta/(4*pi)
+            orient = sign(1.0_dp, sum(rb*zt - zb*rt))
+            lo = [minval(rb), minval(zb)]
+            h = ([maxval(rb), maxval(zb)] - lo)/(grid(1) - 1)
+            best = -huge(1.0_dp); c = lo + h*(grid(1) - 1)/2
+            do a = 1, 2
+                if (a == 2) then
+                    h = 2*h/(grid(2) - 1)
+                    lo = c - h*(grid(2) - 1)/2
+                end if
+                do p = 0, grid(a) - 1
+                    do q = 0, grid(a) - 1
+                        trial = lo + h*[p, q]
+                        worst = orient*minval((rb - trial(1))*zt - (zb - trial(2))*rt)
+                        if (worst > best) then
+                            best = worst; c = trial
+                        end if
+                    end do
+                end do
+            end do
+            r0(j) = c(1); z0(j) = c(2)
+        end do
+        do k = 0, map%ntor
+            axis_r(k) = 2*sum(r0*cos(k*2*pi*[(j - 1, j = 1, np)]/np))/np
+            axis_z(k) = -2*sum(z0*sin(k*2*pi*[(j - 1, j = 1, np)]/np))/np
+        end do
+        axis_r(0) = axis_r(0)/2; axis_z(0) = 0
+    end subroutine
 
     subroutine sf_map_harmonic_start(map, status, boundary_nodes, degree)
         !! Replace R and Z of map below its boundary slot by the projected
