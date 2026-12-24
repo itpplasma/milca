@@ -4,6 +4,9 @@ program test_resistive_modes
     !   waves    damped torsional Alfven waves of a uniform field, exact
     !   diffusion axial current in a plasma of nonuniform conductivity, exact
     !   viscous  damped sound waves across the field and shear flow, exact
+    !   motion   sheared flow, ion drift and viscosities, independent solver
+    !   rotation rigid rotation, exact shift of the frequency
+    !   drift    ion drift against its dispersion relation
     !   ideal    internal kink of a screw pinch for eta -> 0, ideal eigenvalue
     !   tearing  m = 1 tearing mode of a force-free field with analytic Delta'
     !   chart    the tearing mode in a helically twisted angle
@@ -26,6 +29,9 @@ program test_resistive_modes
     if (mode == 'all' .or. mode == 'waves') call waves()
     if (mode == 'all' .or. mode == 'diffusion') call diffusion()
     if (mode == 'all' .or. mode == 'viscous') call viscous()
+    if (mode == 'all' .or. mode == 'motion') call motion()
+    if (mode == 'all' .or. mode == 'rotation') call rotation()
+    if (mode == 'all' .or. mode == 'drift') call drift()
     if (mode == 'all' .or. mode == 'ideal') call ideal()
     if (mode == 'all' .or. mode == 'tearing') call tearing()
     if (mode == 'all' .or. mode == 'chart') call chart()
@@ -120,6 +126,81 @@ contains
             error stop 'the ideal limit is not reached'
     end subroutine ideal
 
+    !> Sheared axial flow, ion drift and viscosities in a pinch between two conductors.
+    !> Reference: rotating_pinch.py of benchmarks/stellarator-stability, primitive
+    !> variables v, A and p1 on 48 Chebyshev points, converged to 2e-6, and to 4e-5 on 80
+    !> points with nu > 0.
+    subroutine motion()
+        integer, parameter :: cases = 6
+        !> Shear of the flow, drift, parallel and isotropic viscosity
+        real(dp), parameter :: input(4, cases) = reshape([ &
+            0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.1_dp, 0.0_dp, 0.0_dp, 0.0_dp, &
+            0.0_dp, 0.3_dp, 0.0_dp, 0.0_dp, 0.1_dp, 0.0_dp, 0.02_dp, 0.0_dp, &
+            0.1_dp, 0.0_dp, 0.0_dp, 2e-3_dp, 0.1_dp, 0.3_dp, 0.02_dp, 1e-3_dp], [4, cases])
+        complex(dp), parameter :: want(cases) = [(0.0942454_dp, 0.0_dp), &
+            (0.0871033_dp, 0.1060581_dp), (0.0577064_dp, 0.0762767_dp), &
+            (0.0870902_dp, 0.1060602_dp), (0.0408655_dp, 0.0952710_dp), &
+            (0.0285131_dp, 0.1410254_dp)]
+        type(cylinder_t) :: cyl
+        complex(dp) :: got
+        integer :: j
+        cyl = cylinder_t(a=1.0_dp, r0=2.0_dp, profile=5, twist=0.5_dp)
+        do j = 1, cases
+            cyl%rotation = input(1, j)*[0.5_dp, 1.0_dp]
+            if (input(4, j) > 0) then
+                got = growth(cyl, 0.3_dp + 0.7_dp*uniform(24), [1], [-1], 1, 4, 1, &
+                    5.0_dp/3, 1e-3_dp, 1.02_dp*want(j), input(4, j), drift=input(2, j), &
+                    parallel=input(3, j))
+            else
+                got = growth(cyl, 0.3_dp + 0.7_dp*uniform(24), [1], [-1], 1, 4, 1, &
+                    5.0_dp/3, 1e-3_dp, 1.02_dp*want(j), drift=input(2, j), &
+                    parallel=input(3, j))
+            end if
+            print '(a,2(2f12.7,2x))', 'motion: growth rate, reference', got, want(j)
+            if (abs(got - want(j)) > merge(5e-5_dp, 1e-5_dp, input(4, j) > 0)) &
+                error stop 'motion: primitive variables'
+        end do
+    end subroutine motion
+
+    !> A rigid rotation of the whole plasma only shifts the frequency by n times its
+    !> angular velocity, with every other term switched on.
+    subroutine rotation()
+        type(cylinder_t) :: cyl
+        complex(dp) :: rest, got
+        real(dp), parameter :: omega = 0.15_dp
+        cyl = cylinder_t(a=1.0_dp, r0=2.0_dp, profile=5, twist=0.5_dp)
+        rest = growth(cyl, uniform(12), [2], [-2], 1, 4, 1, 5.0_dp/3, 1e-3_dp, &
+            (0.05_dp, 0.05_dp), 1e-3_dp, drift=0.1_dp, parallel=0.02_dp)
+        cyl%rotation = [omega, 0.0_dp]
+        got = growth(cyl, uniform(12), [2], [-2], 1, 4, 1, 5.0_dp/3, 1e-3_dp, &
+            rest + cmplx(0.01_dp, 2*omega, dp), 1e-3_dp, drift=0.1_dp, parallel=0.02_dp)
+        print '(a,2(2f13.9,2x))', 'rotation: at rest, rotating', rest, got
+        if (abs(got - rest - cmplx(0, 2*omega, dp)) > 1e-9_dp) error stop 'rotation: rigid'
+    end subroutine rotation
+
+    !> gamma = sqrt(gamma_I^2 - omega^2/4) + i omega/2 for the uniform drift frequency
+    !> omega of a parabolic pressure, with an error of order 1/m^2.
+    subroutine drift()
+        type(cylinder_t) :: cyl
+        complex(dp) :: ideal, got
+        real(dp) :: omega, err(2)
+        integer :: j, m
+        cyl = cylinder_t(a=1.0_dp, r0=2.0_dp, profile=5, twist=0.5_dp)
+        do j = 1, 2
+            m = 4*j - 2
+            ideal = growth(cyl, 0.3_dp + 0.7_dp*uniform(12), [m], [-m], 1, 4, 1, 5.0_dp/3, &
+                1e-7_dp, (0.3_dp, 0.0_dp))
+            ! k.v = drift m p'/r for the drift velocity v, p' = -r/2
+            omega = 1.6_dp*real(ideal)
+            got = growth(cyl, 0.3_dp + 0.7_dp*uniform(12), [m], [-m], 1, 4, 1, 5.0_dp/3, &
+                1e-7_dp, real(ideal)*(0.63_dp, 0.84_dp), drift=2*omega/m)
+            err(j) = abs(got/real(ideal) - (0.6_dp, 0.8_dp))
+            print '(a,i3,2f11.7,es10.2)', 'drift: m, gamma over the ideal rate, error', m, &
+                got/real(ideal), err(j)
+        end do
+        if (err(2) > 1e-3_dp .or. err(2) > err(1)/4) error stop 'drift: dispersion relation'
+    end subroutine drift
+
     !> Constant-psi and resistive-inertial layer with the analytic Delta' of the
     !> force-free field. The next order of the layer theory is eta^(2/5) smaller, a
     !> factor 2.5 per decade of eta.
@@ -209,12 +290,12 @@ contains
 
     !> Growth rate nearest to sigma, with no slip at the wall for a viscosity nu.
     function growth(equilibrium, edges, m, n, nfp, ntheta, nzeta, gam, eta, sigma, nu, &
-            vacuum) result(rate)
+            vacuum, drift, parallel) result(rate)
         class(flux_equilibrium_t), intent(in) :: equilibrium
         real(dp), intent(in) :: edges(:), gam, eta
         integer, intent(in) :: m(:), n(:), nfp, ntheta, nzeta
         complex(dp), intent(in) :: sigma
-        real(dp), intent(in), optional :: nu
+        real(dp), intent(in), optional :: nu, drift, parallel
         complex(dp), intent(in), optional :: vacuum(:, :)
         complex(dp) :: rate, rates(1)
         complex(dp), allocatable :: x(:, :)
@@ -226,7 +307,7 @@ contains
         if (ok /= 0) error stop 'space'
         allocate(x(space%ndof, 1))
         call resistive_modes(space, equilibrium, gam, 1.0_dp, eta, sigma, rates, x, &
-            residual, ok, nu)
+            residual, ok, nu, drift, parallel)
         if (ok /= 0) error stop 'eigenvalue search'
         if (residual(1) > 1e-6_dp) error stop 'residual of the quadratic problem'
         rate = rates(1)

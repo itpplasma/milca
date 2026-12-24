@@ -18,6 +18,9 @@ the outputs of all runs in
 | circular tokamak with a resistive wall | `tokamak_vmecpp.py` | M3D-C1 |
 | Solov'ev torus and tokamak, n = 1 | `dcon_compare.py` | DCON |
 
+`rotating_pinch.py` solves the visco-resistive modes of a screw pinch with flow, ion drift and parallel viscosity on Chebyshev
+points. Its rates are the reference of `resistive_modes_motion`.
+
 ## Equilibria
 
 The last six scripts use the [vmecpp](https://pypi.org/project/vmecpp/) package,

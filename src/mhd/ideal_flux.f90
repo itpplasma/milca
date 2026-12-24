@@ -202,23 +202,36 @@ contains
     end subroutine ideal_weights
 
     subroutine resistive_point(equilibrium, rho, theta, zeta, gam, mu, eta, nu, &
-            weight_form, weight_mass, weight_damping, jac, status)
+            drift, parallel, weight_form, weight_mass, weight_damping, weight_velocity, &
+            rotation, jac, status)
         ! flux_point for the jets of (D, a), those of a after those of D in the
         ! same order. With b = curl a and the ideal form W the rows are
         ! W(eta, xi) + Q(eta) . b/mu - eta . (j x b) for the momentum balance
         ! and curl a' . (Q(xi) + b)/mu for Ohm's law. The damping holds
         ! a' . a/eta on the surface, with the relative conductivity of the
-        ! equilibrium, and the viscous work nu grad eta : (grad xi + (grad xi)^T).
+        ! equilibrium, and weight_velocity, the work on the velocity of the viscosity
+        !   nu grad eta : (grad v + (grad v)^T)
+        !   + 3 parallel (b.grad eta.b - div eta/3)(b.grad v.b - div v/3), b = B/|B|,
+        ! and of the ion drift, drift the ion inertial length times the share of the ions
+        ! in the pressure. A flow V = rotation x_zeta makes v = gamma xi + V.grad xi
+        ! - xi.grad V and adds the inertia V.grad v + v.grad V to weight_velocity, whose
+        ! product with rotation d_zeta xi is left to the caller, which knows the harmonic.
+        ! The centrifugal force is left out as in the equilibrium. Transport is written
+        ! antisymmetric, so that it does no work also where div(rho V) /= 0
+        ! (S3.43)-(S3.46).
         class(flux_equilibrium_t), intent(in) :: equilibrium
-        real(dp), intent(in) :: rho, theta, zeta, gam, mu, eta, nu
+        real(dp), intent(in) :: rho, theta, zeta, gam, mu, eta, nu, drift, parallel
         real(dp), intent(out) :: weight_form(24, 24), weight_mass(3, 3), &
-            weight_damping(24, 24), jac
+            weight_damping(24, 24), weight_velocity(12, 12), rotation, jac
         integer, intent(out) :: status
         type(flux_point_t) :: e
-        real(dp) :: b(3), g(3, 3), q(3), t(12, 12), r(3, 9), gup(3, 3), h(12, 3), v(12, 3)
+        real(dp) :: b(3), g(3, 3), q(3), t(12, 12), r(3, 9), gup(3, 3), h(12, 3), v(12, 3), &
+            across(3, 3), strain(1, 12), velocity(3), advection(3, 12), &
+            shear(12, 12), deform(3, 3)
+        integer :: j
         ! Position of d_i xi_j for that of d_j xi_i in the rows of t.
         integer, parameter :: flip(9) = [4, 7, 10, 5, 8, 11, 6, 9, 12]
-        weight_form = 0; weight_damping = 0
+        weight_form = 0; weight_damping = 0; weight_velocity = 0; rotation = 0
         call equilibrium%evaluate(rho, theta, zeta, e)
         call ideal_weights(e, gam, mu, weight_form(1:12, 1:12), weight_mass, &
             jac, b, g, q, t, status)
@@ -229,32 +242,98 @@ contains
         weight_form(1:12, 16:24) = matmul(transpose(t), matmul(h, r))
         weight_form(16:24, 1:12) = matmul(transpose(r), matmul(transpose(v), t))
         weight_form(16:24, 16:24) = matmul(transpose(r), r)/mu
-        weight_damping(1:12, 1:12) = nu*matmul(transpose(t(4:12, :)), t(4:12, :) + t(flip, :))
+        weight_velocity = nu*matmul(transpose(t(4:12, :)), t(4:12, :) + t(flip, :))
+        if (parallel > 0) then
+            strain = 0
+            do j = 1, 3
+                strain(1, :) = strain(1, :) - t(4*j, :)/3 &
+                    + b(j)*matmul(b, t(1 + 3*j:3 + 3*j, :))/dot_product(b, b)
+            end do
+            weight_velocity = weight_velocity + 3*parallel*matmul(transpose(strain), strain)
+        end if
+        if (drift /= 0) then
+            velocity = drift*[b(2)*q(3) - b(3)*q(2), b(3)*q(1) - b(1)*q(3), &
+                b(1)*q(2) - b(2)*q(1)]/dot_product(b, b)
+            across = t(1:3, 1:3) - spread(b, 2, 3)*spread(matmul(b, t(1:3, 1:3)), 1, 3) &
+                /dot_product(b, b)
+            call transport(0.5_dp, across, directional(velocity), weight_velocity)
+        end if
+        weight_damping(1:12, 1:12) = weight_velocity
         weight_damping(13:15, 13:15) = gup*e%conductivity/eta
+        if (all(e%rotation == 0)) return
+        rotation = e%rotation(0)
+        advection = directional(rotation*e%xu(:, 3))
+        call transport(e%density, t(1:3, 1:3), advection, weight_damping(1:12, 1:12))
+        ! v.grad V = v^u d_u(rotation x_zeta)
+        do j = 1, 3
+            deform(:, j) = rotation*e%xuu(:, 3, j)/jac
+        end do
+        deform(:, 1) = deform(:, 1) + e%rotation(1)*e%xu(:, 3)/jac
+        weight_velocity(:, 1:3) = weight_velocity(:, 1:3) &
+            - e%density*matmul(transpose(advection), t(1:3, 1:3))
+        weight_velocity(1:3, 1:3) = weight_velocity(1:3, 1:3) &
+            + e%density*matmul(transpose(t(1:3, 1:3)), deform)
+        ! The derivatives of rotation in the jets of d_zeta(rotation D) and in those of
+        ! -xi.grad V, whose D^zeta is -rotation' D^rho.
+        shear = 0
+        do j = 4, 6
+            shear(j, j + 6) = e%rotation(1)
+        end do
+        do j = 0, 3
+            shear(3 + 3*j, 1 + 3*j) = -e%rotation(1)
+        end do
+        shear(6, 1) = -e%rotation(2)
+        weight_form(1:12, 1:12) = weight_form(1:12, 1:12) + matmul(weight_velocity, shear)
+        ! Lie derivative of the one-form a along V
+        weight_form(13:15, 22:24) = weight_form(13:15, 22:24) + rotation*gup*e%conductivity/eta
+        weight_form(13:15, 15) = weight_form(13:15, 15) &
+            + e%rotation(1)*gup(:, 1)*e%conductivity/eta
+    contains
+        subroutine transport(factor, values, advected, weight)
+            ! factor (eta . V.grad xi - V.grad eta . xi), values the rows of xi
+            real(dp), intent(in) :: factor, values(3, 3), advected(3, 12)
+            real(dp), intent(inout) :: weight(12, 12)
+            real(dp) :: product(3, 12)
+            product = factor*matmul(transpose(values), advected)
+            weight(1:3, :) = weight(1:3, :) + product
+            weight(:, 1:3) = weight(:, 1:3) - transpose(product)
+        end subroutine transport
+
+        function directional(speed) result(rows)
+            ! speed.grad xi from the jets of the densities
+            real(dp), intent(in) :: speed(3)
+            real(dp) :: rows(3, 12)
+            integer :: k
+            rows = 0
+            do k = 1, 3
+                rows = rows + speed(k)*t(1 + 3*k:3 + 3*k, :)
+            end do
+        end function directional
     end subroutine resistive_point
 
     subroutine flux_assemble(space, equilibrium, gam, mu, stiffness, mass, status, &
-            resistivity, viscosity, damping)
+            resistivity, viscosity, damping, drift, parallel_viscosity)
         ! Weights: Gauss in rho, trapezoidal in theta and zeta (one field
         ! period), times |sqrt(g)|. The common factor nfp cancels. Harmonic
         ! pairs couple through the angular Fourier coefficient of T^T C T at
         ! their difference (dm, dn); each basis jet has four nonzero entries.
         ! A resistive space needs damping, the matrix of the terms in gamma, and
         ! the resistivity at relative conductivity 1 in units of mu0 v_A L, the
-        ! units of the equilibrium (resistive_point). The viscosity is in units of rho v_A L. The three
+        ! units of the equilibrium (resistive_point). The viscosities are in units of rho v_A L, the
+        ! drift in L. The three
         ! matrices share one sparsity pattern, the stiffness is not Hermitian.
         type(flux_space_t), intent(in) :: space
         class(flux_equilibrium_t), intent(in) :: equilibrium
         real(dp), intent(in) :: gam, mu
         type(csc_z_t), intent(out) :: stiffness, mass
         type(fortsparse_status_t), intent(out) :: status
-        real(dp), intent(in), optional :: resistivity, viscosity
+        real(dp), intent(in), optional :: resistivity, viscosity, drift, parallel_viscosity
         type(csc_z_t), intent(out), optional :: damping
         real(dp), parameter :: twopi = 2*acos(-1.0_dp)
         integer, allocatable :: rows(:), cols(:), pair(:, :), dlist(:, :)
         complex(dp), allocatable :: kval(:), mval(:), dval(:), wave(:, :)
         real(dp), allocatable :: angle(:, :)
-        real(dp) :: wa, nu
+        real(dp) :: wa, nu, inertial, parallel
         integer :: p_, nq, ne, na, nb, nloc, ntrip, nd, e, i, j, h1, h2, d, at, mr
         integer :: bad, nf, nwall
         logical :: resistive
@@ -268,6 +347,11 @@ contains
         nu = 0
         if (present(viscosity)) nu = viscosity
         if (.not. ieee_is_finite(nu) .or. nu < 0) return
+        inertial = 0; parallel = 0
+        if (present(drift)) inertial = drift
+        if (present(parallel_viscosity)) parallel = parallel_viscosity
+        if (.not. ieee_is_finite(inertial)) return
+        if (.not. ieee_is_finite(parallel) .or. parallel < 0) return
         if (resistive) then
             if (.not. ieee_is_finite(resistivity) .or. .not. resistivity > 0) return
         end if
@@ -389,22 +473,25 @@ contains
             integer, intent(in) :: e
             integer, intent(inout) :: bad
             complex(dp) :: fk(4*nf, 4*nf, nd), fm(3, 3, nd), jv(4, nloc)
-            complex(dp), allocatable :: fd(:, :, :)
-            real(dp), allocatable :: wd(:, :, :)
+            complex(dp), allocatable :: fd(:, :, :), fv(:, :, :)
+            real(dp), allocatable :: wd(:, :, :), wv(:, :, :)
             real(dp) :: wf(4*nf, 4*nf, na), wm(3, 3, na), xq(nq), wq(nq), &
-                wf1(4*nf, 4*nf), wm1(3, 3), wd1(24, 24), jac, am(12, 12)
+                wf1(4*nf, 4*nf), wm1(3, 3), wd1(24, 24), wv1(12, 12), rotation, jac, am(12, 12)
             real(dp), allocatable :: sv(:), sd(:), tv(:), td(:)
             logical :: outer
             integer :: dofs(nloc), harm(nloc), comp(nloc), q, a, l, c, k, first, ok
             integer :: ii, jj, ia, ib, dd, base, hh, at, row(4), col(4)
             call gauss_legendre_ab(nq, space%edges(e - 1), space%edges(e), xq, wq)
             base = (e - 1)*nloc*nloc
-            if (resistive) allocate(fd(24, 24, nd), wd(24, 24, na))
+            if (resistive) allocate(fd(24, 24, nd), wd(24, 24, na), &
+                fv(12, 12, nd), wv(12, 12, na))
+            rotation = 0
             do q = 1, nq
                 do a = 1, na
                     if (resistive) then
                         call resistive_point(equilibrium, xq(q), angle(1, a), &
-                            angle(2, a), gam, mu, resistivity, nu, wf1, wm1, wd1, jac, ok)
+                            angle(2, a), gam, mu, resistivity, nu, inertial, parallel, wf1, &
+                            wm1, wd1, wv1, rotation, jac, ok)
                     else
                         call flux_point(equilibrium, xq(q), angle(1, a), angle(2, a), &
                             gam, mu, wf1, wm1, jac, ok)
@@ -421,12 +508,15 @@ contains
                         wf1(:, 1:12) = matmul(wf1(:, 1:12), am)
                         wf1(1:12, :) = matmul(transpose(am), wf1(1:12, :))
                         wm1 = matmul(transpose(am(1:3, 1:3)), matmul(wm1, am(1:3, 1:3)))
-                        if (resistive) wd1(1:12, 1:12) = matmul(transpose(am), &
-                            matmul(wd1(1:12, 1:12), am))
+                        if (resistive) then
+                            wd1(1:12, 1:12) = matmul(transpose(am), matmul(wd1(1:12, 1:12), am))
+                            wv1 = matmul(transpose(am), matmul(wv1, am))
+                        end if
                     end if
                     wf(:, :, a) = wa*abs(jac)*wf1
                     wm(:, :, a) = wa*abs(jac)*wm1
-                    if (resistive) wd(:, :, a) = wa*abs(jac)*wd1
+                    if (.not. resistive) cycle
+                    wd(:, :, a) = wa*abs(jac)*wd1; wv(:, :, a) = wa*abs(jac)*wv1
                 end do
                 do dd = 1, nd
                     fk(:, :, dd) = 0; fm(:, :, dd) = 0
@@ -435,9 +525,10 @@ contains
                         fm(:, :, dd) = fm(:, :, dd) + wm(:, :, a)*wave(a, dd)
                     end do
                     if (.not. resistive) cycle
-                    fd(:, :, dd) = 0
+                    fd(:, :, dd) = 0; fv(:, :, dd) = 0
                     do a = 1, na
                         fd(:, :, dd) = fd(:, :, dd) + wd(:, :, a)*wave(a, dd)
+                        fv(:, :, dd) = fv(:, :, dd) + wv(:, :, a)*wave(a, dd)
                     end do
                 end do
                 call evaluate_bspline_basis(space%knots, p_, xq(q), sv, sd, ok)
@@ -484,6 +575,10 @@ contains
                         if (resistive) dval(at) = dval(at) + &
                             wq(q)*contract(fd(row, col, dd), jv(:, ii), jv(:, jj))
                         if (max(comp(ii), comp(jj)) > 3) cycle
+                        ! The part rotation d_zeta xi of the velocity
+                        if (rotation /= 0) kval(at) = kval(at) + wq(q)*rotation &
+                            *cmplx(0, space%n(harm(jj)), dp) &
+                            *contract(fv(row, col, dd), jv(:, ii), jv(:, jj))
                         mval(at) = mval(at) + wq(q)*(conjg(jv(1, ii)) &
                             *fm(comp(ii), comp(jj), dd)*jv(1, jj))
                     end do

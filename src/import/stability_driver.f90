@@ -43,6 +43,13 @@ module milca_stability_driver
     ! number of growth rates Gamma = gamma r0/v_A searched next to growth. The
     ! kinematic viscosity over v_A r0 enters with eta > 0 only.
     real(dp) :: eta = 0, viscosity = 0, growth = 0.01_dp
+    ! With eta > 0: viscosity along the field over v_A r0, angular velocity of a flow
+    ! along zeta over v_A/r0 (coefficients in s), ion inertial length [m] times the
+    ! share of the ions in the pressure and imaginary part of the start value.
+    ! mhd_stability takes them in m^2/s and 1/s, the ion drift as ion_pressure and
+    ! ion_mass, share of the pressure and mass over charge in atomic units.
+    real(dp) :: parallel_viscosity = 0, rotation(0:8) = 0, ion_drift = 0, frequency = 0
+    real(dp) :: ion_pressure = 0, ion_mass = 2.0141_dp
     integer :: nmodes = 1
     ! Mass density relative to that of Lambda, power series in s.
     real(dp) :: density(0:8) = [1, 0, 0, 0, 0, 0, 0, 0, 0]
@@ -128,6 +135,7 @@ contains
         r0 = eq%r0
         eq%straight = straight
         eq%density_s = density; eq%conductivity_s = conductivity
+        if (r0 > 0) eq%rotation_s = rotation/r0
     end subroutine load
 
     subroutine force_balance(eq)
@@ -497,8 +505,8 @@ contains
         real(dp) :: residual(nmodes), share(space%nh)
         integer :: ok, k, h
         allocate(x(space%ndof, nmodes))
-        call resistive_modes(space, ch, gam, 1.0_dp, eta*r0, cmplx(growth/r0, 0, dp), &
-            rates, x, residual, ok, viscosity*r0)
+        call resistive_modes(space, ch, gam, 1.0_dp, eta*r0, cmplx(growth/r0, frequency/r0, dp), &
+            rates, x, residual, ok, viscosity*r0, ion_drift, parallel_viscosity*r0)
         if (ok /= 0) error stop 'resistive growth rate not found'
         do k = 1, nmodes
             fam%x = x(:, k)
@@ -508,6 +516,8 @@ contains
                 ', share', fam%share, ', resonant rho', fam%rho_res
             if (residual(k) < 1e-2_dp) then
                 call print_rate(real(rates(k))*r0, fam%m_dom, fam%n_dom)
+                if (unit_rate > 0 .and. abs(aimag(rates(k))) > 1e-3_dp*abs(rates(k))) &
+                    print '(a,es11.4,a)', 'frequency  ', aimag(rates(k))*r0*unit_rate, ' 1/s'
                 found_growth = max(found_growth, real(rates(k))*r0)
             else if (abs(rates(k)) < 1e-2_dp*growth/r0) then
                 ! Gradients a = grad chi do not change the field. They are modes with
@@ -582,6 +592,7 @@ contains
             ksides, mstep, mpad, mabs, cells, core, pack, pack_iota, pack_w, axis, &
             ntheta, nzeta, chart, aligned, conjugates, bns, bm, bk, bnt, bnz, gam, delta, &
             target, growth, nmodes, density, conductivity, viscosity, r0, free, wall, &
+            parallel_viscosity, rotation, frequency, ion_pressure, ion_mass, &
             wall_file, wall_conductance, wall_openings, nvt, nvz, surfaces, nalpha, nzeta0, &
             points, turns, wells, ntor, accuracy
         call program_defaults()

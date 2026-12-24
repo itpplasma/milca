@@ -37,6 +37,8 @@ module milca_ideal_flux_vmec
         real(dp) :: density_s(0:8) = [1, 0, 0, 0, 0, 0, 0, 0, 0]
         !> Relative electric conductivity sum_k conductivity_s(k) s^k.
         real(dp) :: conductivity_s(0:8) = [1, 0, 0, 0, 0, 0, 0, 0, 0]
+        !> Angular velocity sum_k rotation_s(k) s^k of a flow along zeta in v_A/m.
+        real(dp) :: rotation_s(0:8) = 0
         !> iota and mu0 p/B0^2 on the full grid with their spline moments.
         real(dp), allocatable :: iota(:, :), iota_m(:, :), pres(:, :), pres_m(:, :)
     contains
@@ -98,6 +100,7 @@ contains
         type(flux_point_t), intent(out) :: point
         real(dp) :: rj(10), zj(10), lj(10), sr(10), sz(10), v(1), d1(1), d2(1), s, &
             th, step
+        real(dp) :: turn(0:2)
         integer :: it
         s = rho**2
         if (self%straight) then
@@ -154,9 +157,17 @@ contains
         point%lam0 = [lj(1), lj(2), lj(5)]
         point%density = self%density_s(8)
         point%conductivity = self%conductivity_s(8)
+        turn = 0
         do it = 7, 0, -1
             point%density = point%density*s + self%density_s(it)
             point%conductivity = point%conductivity*s + self%conductivity_s(it)
         end do
+        ! Value and derivatives in s, then in rho
+        do it = 8, 0, -1
+            turn(2) = turn(2)*s + 2*turn(1)
+            turn(1) = turn(1)*s + turn(0)
+            turn(0) = turn(0)*s + self%rotation_s(it)
+        end do
+        point%rotation = [turn(0), 2*rho*turn(1), 2*turn(1) + 4*s*turn(2)]
     end subroutine vmec_evaluate
 end module milca_ideal_flux_vmec

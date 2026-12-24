@@ -723,6 +723,51 @@ at 1 Pa and eta = 1.938e-6 Ohm m grows 5.3 % faster with 1 - 0.9 s and the same 
 at iota = 1/2. The perturbation leaves eta unchanged. In a plasma whose temperature moves
 with the field this omits the term eta_1 J of Ohm's law and with it rippling modes.
 
+**Flow, ion drift and parallel viscosity.** The plasma rotates with
+\(\mathbf V=\Omega(\rho)\,\mathbf x_\zeta\), the toroidal flow of a tokamak and, in the Boozer
+angles, the flow along the symmetry of a quasi-axisymmetric field, where it keeps its flux
+surfaces and \(\nabla\cdot\mathbf V=0\). The perturbed velocity is
+
+\[
+\mathbf v=(\gamma+\mathcal L)\boldsymbol\xi,\qquad
+\mathcal L\boldsymbol\xi=\mathbf V\cdot\nabla\boldsymbol\xi-\boldsymbol\xi\cdot\nabla\mathbf V,\qquad
+\sqrt g\,(\mathcal L\boldsymbol\xi)^u=\Omega\,\partial_\zeta D^u-\delta^u_\zeta\,\Omega' D^\rho. \tag{S3.43}
+\]
+
+The inertia in (S3.28) becomes
+
+\[
+\int\!\rho\,\boldsymbol\xi'\!\cdot(\gamma\mathbf v+\mathbf V\cdot\nabla\mathbf v
++\mathbf v\cdot\nabla\mathbf V)\,dV
++\int\!\rho\,\boldsymbol\xi'_\perp\!\cdot(\mathbf v_{*i}\cdot\nabla)\mathbf v_\perp dV,\qquad
+\rho\,\mathbf v_{*i}=\frac{m_i}{Z_ie}\frac{\mathbf B\times\nabla p_i}{B^2}. \tag{S3.44}
+\]
+
+- The perturbed density times \(\mathbf V\cdot\nabla\mathbf V\), the centrifugal force, is dropped, as in
+  the equilibrium. It is of order \((V/c_s)^2\), \(c_s\) the sound speed.
+- The last term is what the ion drift \(\mathbf v_{*i}\) leaves after the cancellation with the
+  gyroviscous stress. A uniform drift frequency \(\omega_{*i}\) gives
+  \(\gamma^2=\gamma_I^2-\omega_{*i}^2/4\) [64]. The drift of the electrons in Ohm's law is dropped.
+- Both transport terms are assembled as \(\tfrac12[\boldsymbol\xi'\cdot(\mathbf w\cdot\nabla)\mathbf v
+  -(\mathbf w\cdot\nabla)\boldsymbol\xi'\cdot\mathbf v]\), w the transporting velocity, and do no work.
+
+The viscous work acts on v and gains the stress along the unit vector b of B,
+
+\[
+3\int\!\rho_0\nu_\parallel\Big(\mathbf b\cdot\nabla\boldsymbol\xi'\cdot\mathbf b-\tfrac13\nabla\cdot\boldsymbol\xi'\Big)
+\Big(\mathbf b\cdot\nabla\mathbf v\cdot\mathbf b-\tfrac13\nabla\cdot\mathbf v\Big)dV. \tag{S3.45}
+\]
+
+In Ohm's law the flow carries the one-form a, up to a gradient that changes no field:
+
+\[
+\gamma\,a_u+\Omega\,\partial_\zeta a_u+\delta_u^\rho\,\Omega' a_\zeta
+=-\frac{\eta}{\mu_0}(\nabla\times\mathbf B_1)_u. \tag{S3.46}
+\]
+
+A rigid rotation shifts every \(\gamma\) by \(-in\Omega\) in a cylinder. In a torus the Coriolis force
+\(2\rho\,\mathbf v\cdot\nabla\mathbf V\) acts in addition.
+
 **Discretisation.** The unknowns are the covariant components a_rho, one spline
 degree lower than a_theta and a_zeta, in the Fourier set of xi. a_theta and
 a_zeta vanish at the wall and at the rigid core. The leaves `flux_potential`
@@ -755,6 +800,9 @@ tearing index, and mu_0 = 1:
 | `resistive_modes_waves` | damped torsional Alfven waves of a uniform field, gamma^2 + eta (k^2 + k_z^2) gamma + k_z^2 v_A^2 = 0 with J_0(k a) = 0, to 1e-7 |
 | `resistive_modes_diffusion` | axial current in a uniform field with 1/eta = r^2/eta_0: a_z = J_0(j r^2), gamma = -4 j^2 eta_0 with J_0(j) = 0, to 8e-9 with sixth order in the cell size |
 | `resistive_modes_viscous` | uniform axial field with nu > 0: damped fast wave, (gamma + 2 nu k^2)(gamma + eta k^2) + k^2 v_A^2 = 0 with J_1(k a) = 0, to 1e-6, and axial flow, gamma = -nu k^2 with J_0(k a) = 0, with fourth order in the cell size |
+| `resistive_modes_motion` | screw pinch between two conductors with sheared axial flow, ion drift, parallel and isotropic viscosity, alone and together, against `rotating_pinch.py`: velocity, vector potential and pressure on Chebyshev points. Differences below 1e-5, with isotropic viscosity 4e-5 |
+| `resistive_modes_rotation` | rigid rotation with all terms: frequency shifted by n Omega and the same growth rate, 1e-9 |
+| `resistive_modes_drift` | gamma^2 = gamma_I^2 - omega^2/4 at omega = 1.6 gamma_I: 4.2e-3 at m = 2 and 8e-4 at m = 6 |
 | `resistive_modes_ideal` | internal kink of a screw pinch: the distance to the ideal growth rate is proportional to eta, 1.8e-6 at eta = 1e-6 |
 | `resistive_modes_tearing` | m = 1 tearing mode of a force-free cylinder with analytic Delta': growth rate of the layer dispersion relation to 3.5 %, 1.4 % and 0.6 % at eta = 1e-5, 1e-6 and 1e-7 |
 | `resistive_modes_chart` | the tearing mode in a helically twisted angle with two field periods: the same growth rate, to 1.7e-5 |
