@@ -4119,7 +4119,8 @@ set_tests_properties(mhd_newcomb_screw_pinch_limit PROPERTIES TIMEOUT 900
 
 # NN1: closed free-B states and the vacuum / axisymmetric-pressure restrictions.
 target_sources(milca_mhd PRIVATE src/generated/milca_nonnested_leaves.f90
-    src/mhd/equilibrium_nonnested.f90 src/mhd/nonnested_residual.f90)
+    src/mhd/equilibrium_nonnested.f90 src/mhd/nonnested_residual.f90
+    src/mhd/nonnested_gradient.f90)
 set_source_files_properties(src/generated/milca_nonnested_leaves.f90
     PROPERTIES COMPILE_OPTIONS "$<$<Fortran_COMPILER_ID:GNU>:-Wno-unused-dummy-argument>")
 
@@ -4132,6 +4133,11 @@ foreach(k 2 3)
     set_tests_properties(nonnested_n0_solovev_p${k} PROPERTIES TIMEOUT 600
         ENVIRONMENT "OMP_NUM_THREADS=4")
 endforeach()
+add_executable(test_nonnested_ballooning test/test_nonnested_ballooning.f90)
+target_link_libraries(test_nonnested_ballooning PRIVATE milca_nn_solovev_test)
+add_test(NAME nonnested_ballooning_solovev COMMAND test_nonnested_ballooning)
+set_tests_properties(nonnested_ballooning_solovev PROPERTIES TIMEOUT 60
+    ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
 # Equilibrated energy bound of the N = 0 restriction against the Solov'ev flux.
 target_sources(milca_mhd PRIVATE src/mhd/nonnested_error.f90)
 add_executable(test_nonnested_error test/test_nonnested_error.f90)
