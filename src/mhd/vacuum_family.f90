@@ -22,7 +22,7 @@ module milca_vacuum_family
 contains
     subroutine vacuum_matrix(equilibrium, nfp, m, n, nt, np, mu, aligned, matrix, &
             asymmetry, status, wall, flux, conductance, coupling, decay, surface, kept, circuits, &
-            loop)
+            loop, edge_field)
         ! matrix(h1, h2) = 2 delta W_V per field period for the edge values of
         ! D^rho, or of B^2 D^rho for the aligned unknowns, of the harmonics
         ! exp(i(m theta + n zeta)), the integral of flux_assemble. nt x np
@@ -52,6 +52,8 @@ contains
         ! decay. Wall and coils are both ideal or both resistive.
         ! loop: response of circuits%sensors, for resistive conductors and a displacement.
         ! coupling and decay then keep all currents.
+        ! edge_field(3, nt*np, size(m)): B1 on the edge for each unknown, for a displacement
+        ! without conductors that carry a resistive or a shorted current.
         class(flux_equilibrium_t), intent(in) :: equilibrium
         integer, intent(in) :: nfp, m(:), n(:), nt, np
         real(dp), intent(in) :: mu
@@ -68,6 +70,7 @@ contains
         logical, intent(in), optional :: kept(:, :)
         type(coil_circuits_t), intent(in), optional :: circuits
         type(feedback_loop_t), intent(out), optional :: loop
+        complex(dp), allocatable, intent(out), optional :: edge_field(:, :, :)
         real(dp), parameter :: twopi = 2*acos(-1.0_dp)
         type(toroidal_nystrom_t) :: op, op_wall
         type(flux_point_t) :: e
@@ -104,6 +107,7 @@ contains
             if (.not. (present(circuits) .and. resistive) .or. columns > size(m)) return
             if (.not. allocated(circuits%sensors)) return
         end if
+        if (present(edge_field) .and. (resistive .or. open .or. columns > size(m))) return
         fields = columns
         if (resistive) then
             if (.not. (present(coupling) .and. present(decay))) return
@@ -195,11 +199,41 @@ contains
             matrix = matrix + matmul(conjg(transpose(linking)), matmul(inverse, linking))/mu
             asymmetry = max(asymmetry, skew)
         end if
+        if (present(edge_field)) call vacuum_field()
         ! The added terms are Hermitian up to rounding only, which the sparse
         ! factorization rejects.
         matrix = (matrix + conjg(transpose(matrix)))/2
         status = 0
     contains
+        subroutine vacuum_field()
+            ! grad Phi from its normal and tangential derivatives, and the linking fields
+            ! with the amplitudes G^-1 c. Phi is periodic up to the phase of the family.
+            complex(dp) :: ut(nt, np), uz(nt, np), u(nt, np), phase(np), a(2)
+            real(dp) :: metric(2, 2)
+            allocate (edge_field(3, nt*np, size(m)))
+            phase = exp(cmplx(0, twopi*n(1)*[(j - 1, j=1, np)]/real(nfp*np, dp), dp))
+            do h = 1, size(m)
+                u = reshape(phi(:, h), [nt, np])*conjg(spread(phase, 1, nt))
+                ut = matmul(op%dt, u)
+                uz = nfp*transpose(matmul(op%dzp, transpose(u))) + cmplx(0, n(1), dp)*u
+                do j = 1, np
+                    do i = 1, nt
+                        k = i + (j - 1)*nt
+                        associate (xt => op%xt(:, k), xz => op%xz(:, k))
+                            metric(1, :) = [dot_product(xz, xz), -dot_product(xt, xz)]
+                            metric(2, :) = [metric(1, 2), dot_product(xt, xt)]
+                            a = matmul(metric, phase(j)*[ut(i, j), uz(i, j)])/op%jac(k)**2
+                            ! g holds dPhi/dn times the area element here
+                            edge_field(:, k, h) = xt*a(1) + xz*a(2) &
+                                + op%normal(:, k)*g(k, h)/op%jac(k)
+                        end associate
+                        if (linked) edge_field(:, k, h) = edge_field(:, k, h) &
+                            + matmul(h_in(:, k, :, 1), matmul(inverse, linking(:, h)))
+                    end do
+                end do
+            end do
+        end subroutine vacuum_field
+
         subroutine linking_edge()
             ! c_i of the linking fields h_i for the unknowns of the edge
             if (walled .and. .not. open) then

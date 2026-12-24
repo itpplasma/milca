@@ -178,5 +178,7 @@ contains
                 jet(place(i), f) = sum(e%xu*xu) + sum(e%xuu*xuu)
             end do
         end do
+        jet(1, 1) = jet(1, 1) + e%x(1)*cos(zeta) + e%x(2)*sin(zeta)
+        jet(1, 2) = jet(1, 2) + e%x(3)
     end subroutine chart_transpose
 end module milca_vmec_flux_gradient

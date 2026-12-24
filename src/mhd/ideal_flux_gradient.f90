@@ -11,6 +11,7 @@ module milca_ideal_flux_gradient
     use milca_flux_chart, only: flux_point_t, flux_equilibrium_t
     use milca_ideal_flux, only: flux_space_t, density_jets
     use milca_ideal_flux_leaves, only: flux_energy_gradient_array
+    use milca_vacuum_family, only: vacuum_matrix
     implicit none
     private
     public :: flux_gradient_t, flux_eigenvalue_gradient, flux_eigenvalue_jvp, flux_point_dot
@@ -27,23 +28,29 @@ module milca_ideal_flux_gradient
     end type flux_gradient_t
 contains
     subroutine flux_eigenvalue_gradient(space, equilibrium, gam, mu, lambda, x, &
-            gradient, status)
-        ! Fixed wall or core only: the vacuum energy of a free edge depends on
-        ! the equilibrium too, and so does the basis of an aligned space.
+            gradient, status, vacuum_grid, surface)
+        ! Not for an aligned space, whose basis depends on the equilibrium.
+        ! vacuum_grid: points of the vacuum matrix of a space with a free edge, in theta and
+        ! in zeta per period. surface: the points of its ideal wall, which stays at rest.
         type(flux_space_t), intent(in) :: space
         class(flux_equilibrium_t), intent(in) :: equilibrium
         real(dp), intent(in) :: gam, mu, lambda
         complex(dp), intent(in) :: x(:)
         type(flux_gradient_t), intent(out) :: gradient
         integer, intent(out) :: status
+        integer, intent(in), optional :: vacuum_grid(2)
+        real(dp), intent(in), optional :: surface(:, :)
         real(dp), parameter :: twopi = 2*acos(-1.0_dp)
         real(dp) :: xq(space%degree + 3), wq(space%degree + 3), wa, defect
-        integer :: el, iq, i, j, k, nq, na, ok, bad
+        integer :: el, iq, i, j, k, nq, na, ne, nv, ok, bad
         status = 1
         if (size(x) /= space%ndof .or. space%aligned) return
-        if (allocated(space%vacuum) .or. allocated(space%potential_dof)) return
+        if (allocated(space%potential_dof) .or. allocated(space%wall_decay)) return
+        if (allocated(space%vacuum) .neqv. present(vacuum_grid)) return
         nq = size(xq); na = space%ntheta*space%nzeta
-        allocate (gradient%at(3, na*nq*(size(space%edges) - 1)))
+        ne = na*nq*(size(space%edges) - 1); nv = 0
+        if (present(vacuum_grid)) nv = product(vacuum_grid)
+        allocate (gradient%at(3, ne + nv))
         allocate (gradient%point(size(gradient%at, 2)))
         wa = twopi/space%ntheta*(twopi/(space%nfp*space%nzeta))
         bad = 0; defect = 0
@@ -65,6 +72,10 @@ contains
             end do
         end do
         !$omp end parallel do
+        if (nv > 0) then
+            call add_vacuum(vacuum_grid(1), vacuum_grid(2), ok)
+            if (ok /= 0) return
+        end if
         gradient%defect = defect
         if (bad == 0 .and. ieee_is_finite(defect)) status = 0
     contains
@@ -96,6 +107,53 @@ contains
                 slope%density = slope%density + w*ds(7)
             end do
         end subroutine add_point
+
+        subroutine add_vacuum(nt, np, ok)
+            ! The vacuum energy is the maximum over the curl-free fields H of
+            ! -int |H|^2 + 2 Re int B1.H^* and the second integral one over the edge, with
+            ! H = B1 at the maximum. Its change is that of these integrals at fixed H:
+            ! no operator of the vacuum is differentiated.
+            integer, intent(in) :: nt, np
+            integer, intent(out) :: ok
+            complex(dp), allocatable :: matrix(:, :), fields(:, :, :), edge(:)
+            complex(dp) :: field(3), xi, flux, along(2)
+            real(dp) :: skew, area(3), jac, weight, slope_jac, slope_b(2), orient, bt, bz
+            type(flux_point_t) :: e
+            integer :: h
+            call vacuum_matrix(equilibrium, space%nfp, space%m, space%n, nt, np, mu, .false., &
+                matrix, skew, ok, surface=surface, edge_field=fields)
+            if (ok /= 0) return
+            edge = x(space%radial_dof(space%nr, :))
+            do j = 1, np
+                do i = 1, nt
+                    k = ne + i + nt*(j - 1)
+                    gradient%at(:, k) = [1.0_dp, twopi*(i - 1)/nt, twopi*(j - 1)/(space%nfp*np)]
+                    call equilibrium%evaluate(1.0_dp, gradient%at(2, k), gradient%at(3, k), e)
+                    field = matmul(fields(:, i + nt*(j - 1), :), edge)
+                    area = cross(e%xu(:, 2), e%xu(:, 3))
+                    jac = dot_product(e%xu(:, 1), area); orient = sign(1.0_dp, jac)
+                    area = orient*area
+                    xi = sum(edge*[(exp(cmplx(0, space%m(h)*gradient%at(2, k) &
+                        + space%n(h)*gradient%at(3, k), dp)), h=1, space%nh)])/jac
+                    flux = sum(area*field)
+                    along = matmul(transpose(e%xu(:, 2:3)), field)
+                    bt = e%psi1*(e%iota - e%lam(2)); bz = e%psi1*(1 + e%lam(1))
+                    weight = twopi**2/(nt*np*space%nfp)/mu
+                    defect = defect + weight*orient*real(xi*conjg(bt*along(1) + bz*along(2)), dp)
+                    slope_b = 2*weight*orient*real(xi*conjg(along), dp)
+                    slope_jac = -(slope_b(1)*bt + slope_b(2)*bz)/jac
+                    associate (s => gradient%point(k))
+                        s%x = weight*(sum(abs(field)**2)*area - 2*real(conjg(flux)*field, dp))
+                        s%xu(:, 1) = slope_jac*orient*area
+                        s%xu(:, 2) = slope_jac*cross(e%xu(:, 3), e%xu(:, 1))
+                        s%xu(:, 3) = slope_jac*cross(e%xu(:, 1), e%xu(:, 2))
+                        s%psi1 = (slope_b(1)*bt + slope_b(2)*bz)/e%psi1
+                        s%iota = slope_b(1)*e%psi1
+                        s%lam(1) = slope_b(2)*e%psi1; s%lam(2) = -slope_b(1)*e%psi1
+                    end associate
+                end do
+            end do
+        end subroutine add_vacuum
     end subroutine flux_eigenvalue_gradient
 
     real(dp) function flux_eigenvalue_jvp(gradient, tangent) result(change)
@@ -114,10 +172,17 @@ contains
         !$omp end parallel do
     end function flux_eigenvalue_jvp
 
+    pure function cross(a, b) result(c)
+        real(dp), intent(in) :: a(3), b(3)
+        real(dp) :: c(3)
+        c = [a(2)*b(3) - a(3)*b(2), a(3)*b(1) - a(1)*b(3), a(1)*b(2) - a(2)*b(1)]
+    end function cross
+
     pure real(dp) function flux_point_dot(g, e) result(product)
         ! Derivatives times a change of the equilibrium data at one point.
         type(flux_point_t), intent(in) :: g, e
-        product = sum(g%xu*e%xu) + sum(g%xuu*e%xuu) + sum(g%lam*e%lam) + sum(g%lam0*e%lam0) &
+        product = dot_product(g%x, e%x) + sum(g%xu*e%xu) + sum(g%xuu*e%xuu) &
+            + sum(g%lam*e%lam) + sum(g%lam0*e%lam0) &
             + g%psi1*e%psi1 + g%psi2*e%psi2 + g%iota*e%iota + g%iota1*e%iota1 &
             + g%pp*e%pp + g%p*e%p + g%density*e%density
     end function flux_point_dot
