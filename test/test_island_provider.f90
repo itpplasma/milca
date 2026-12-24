@@ -156,8 +156,55 @@ contains
             if (abs(lhs - rhs) > 1.0e-9_dp*sum(abs(tbar*dth))) &
                 error stop 'adjoint pairing'
         end do
+        call period_pairing()
         print '(a)', 'PASS: closure A+D provider implicit JVP/VJP'
     end subroutine
+
+    subroutine period_pairing()
+        ! B, p and A on three field periods, and curl A = B from differences of A
+        type(island_provider_t) :: prov
+        type(nc_problem_t) :: problem
+        real(dp), allocatable :: base(:), perturbation(:), xyz(:, :), w(:, :), jv(:, :), &
+            wa(:, :), ja(:, :), near(:, :), a(:, :), b(:, :)
+        real(dp), parameter :: h = 1e-5_dp
+        real(dp) :: dth(IP_NTHETA), tbar(IP_NTHETA), lhs, rhs, curl(3)
+        integer :: st, n, i, j
+        call island_a_setup(4, 2, 1, base, perturbation, problem)
+        field%period = 3
+        call island_provider_init(prov, field, problem, base, perturbation, shell_source, &
+            [1.0_dp, 0.1_dp, 0.0_dp, 1.0e2_dp], 0.9_dp, 1.0e5_dp, 'three-periods', st)
+        if (st /= IP_OK) error stop 'three periods'
+        call island_provider_solve(prov, prov%theta, st)
+        if (st /= IP_OK) error stop 'solve on three periods'
+        xyz = island_a_sample_points()
+        n = size(xyz, 2)
+        allocate (w(4, n), jv(4, n), wa(3, n), ja(3, n), near(3, 6*n), a(3, 6*n), b(4, 6*n))
+        call random_number(w); call random_number(wa)
+        w(1:3, :) = 1e3_dp*(w(1:3, :) - 0.5_dp); wa = 1e3_dp*(wa - 0.5_dp)
+        dth = [0.3_dp, -0.7_dp, 1.1_dp, 13.0_dp]
+        call island_provider_jvp(prov, xyz, dth, jv, st, dpotential=ja)
+        if (st /= IP_OK) error stop 'jvp on three periods'
+        call island_provider_vjp(prov, xyz, w, tbar, st, potential=wa)
+        if (st /= IP_OK) error stop 'vjp on three periods'
+        lhs = sum(w*jv) + sum(wa*ja); rhs = dot_product(tbar, dth)
+        print '(a,2es24.15)', 'three periods, pairing with the potential', lhs, rhs
+        if (abs(lhs - rhs) > 1e-9_dp*sum(abs(tbar*dth))) error stop 'pairing on three periods'
+        do i = 1, n
+            do j = 1, 3
+                near(:, 6*i - 6 + 2*j - 1) = xyz(:, i); near(:, 6*i - 6 + 2*j) = xyz(:, i)
+                near(j, 6*i - 6 + 2*j - 1) = xyz(j, i) + h; near(j, 6*i - 6 + 2*j) = xyz(j, i) - h
+            end do
+        end do
+        call island_provider_jvp(prov, near, dth, b, st, dpotential=a)
+        if (st /= IP_OK) error stop 'potential next to the points'
+        do i = 1, n
+            associate (d => (a(:, 6*i - 5:6*i:2) - a(:, 6*i - 4:6*i:2))/(2*h))
+                curl = [d(3, 2) - d(2, 3), d(1, 3) - d(3, 1), d(2, 1) - d(1, 2)]
+            end associate
+            if (maxval(abs(curl - jv(1:3, i))) > 1e-6_dp*maxval(abs(jv(1:3, :)))) &
+                error stop 'curl of the potential'
+        end do
+    end subroutine period_pairing
 
     subroutine data_case()
         integer, parameter :: all = 7

@@ -59,6 +59,22 @@ the sheet current and the sensor weights. Coil contributions are TIAGO's and not
 - Derivatives in edge shape, iota, pressure and flux agree with re-solved equilibria to 5e-9, forward and reverse
   derivatives with each other to 3e-14.
 
+### States with islands
+
+`tiago_island_magnetics` takes the field and the vector potential of an [island state](#island-reconstruction) on a torus around the
+islands (`island_provider_sample`). Such a torus is no flux surface, so its normal field counts too. With the outer normal n
+the plasma potential outside is
+
+$$\mathbf A(\mathbf x)=\frac1{4\pi}\oint\frac{\mathbf n\times\mathbf B}{r}\,dS+\nabla\times\frac1{4\pi}\oint\frac{\mathbf n\times\mathbf A}{r}\,dS+\nabla\chi .$$
+
+Without the second term the probe signals are wrong by 3 to 8 %.
+
+- Without plasma the signals of probes, loop and Rogowski coil are those of the helical coil inside the torus. Largest
+  difference from Biot-Savart: 0.4 % with 4 rings of degree 2, 0.03 % with degree 3.
+- The flux through a loop is that of the field on its disk to 1e-7.
+- Derivatives in heat source, resonant field and parallel conduction agree with re-solved states to 1e-6 and in forward and
+  reverse direction with each other to 1e-8.
+
 ## Reconstruction from magnetic signals
 
 `tiago_reconstruction` recovers coil currents, plasma current, axis pressure, edge flux and a displacement of a free-boundary plasma
@@ -93,7 +109,7 @@ provides `cmake/TiagoInferenceCore.cmake`. The adapter links the `fortnum`
 target selected by MILCA.
 
 ```sh
-cmake --build build --target test_tiago_island test_tiago_magnetics \
+cmake --build build --target test_tiago_island test_tiago_magnetics test_tiago_island_magnetics \
   test_tiago_reconstruction
-ctest --test-dir build -R '^tiago_(island_(vacuum|pressure)|magnetics|reconstruction)$' --output-on-failure
+ctest --test-dir build -R '^tiago_(island_(vacuum|pressure|magnetics)|magnetics|reconstruction)$' --output-on-failure
 ```

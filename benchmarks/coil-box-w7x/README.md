@@ -67,3 +67,9 @@ stable in both forms in all three states.
 Open: at $R = 6.246$ m the pressure rises from 0.88 to 1.44 kPa between 6 and 10
 modes at the same source. With $\chi_\parallel/\chi_\perp = 10^4$ the pressure
 still varies along the field lines of the island, which contributes to the force error.
+
+The same state with 6 modes and $\chi_\parallel/\chi_\perp = 10^8$ has a peak pressure of
+8.5 Pa instead of 13.4 kPa. Surfaces exist in the core, so $\chi_\perp$ alone should
+limit the pressure there. The discretization error of the parallel conduction acts like a
+cross-field conduction of $1.6\cdot10^{-5}\chi_\parallel$, which at $10^4$ is $0.16\,\chi_\perp$ and
+of the size of the 25 % between 6 and 10 modes. Larger ratios need more modes and rings.
