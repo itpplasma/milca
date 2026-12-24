@@ -53,9 +53,11 @@ program test_spline_fourier_coil_sensitivity
     implicit none
     character(8), parameter :: groups(6) = [character(8) :: 'edge', 'current', 'pressure', &
         'flux', 'all', 'shape']
-    ! The re-solved states stall at a gradient near 2e-12, so their fourth-order
-    ! differences over 1e-3 carry about 1e-9 of the state and 1e-7 of the slopes.
-    real(dp), parameter :: state_tol = 1e-8_dp, slope_tol = 1e-6_dp, transpose_tol = 1e-9_dp
+    ! The re-solved states stall at a gradient near 2e-12 and repeat to a few 1e-14
+    ! (steps of 0.25 to 4e-3: the error falls as 1/h, then grows as h**4). Differences
+    ! over h carry that over h whatever the size of the response, and 1e-7 of the slopes.
+    real(dp), parameter :: state_tol = 1e-9_dp, state_noise = 1e-13_dp, &
+        slope_tol = 1e-6_dp, transpose_tol = 1e-9_dp
     integer, parameter :: ns = 41, m(6) = [1, 0, 2, 1, 2, 3], n(6) = [-1, -1, -1, 1, 1, 1], &
         nloop = 24
     real(dp) :: circulation_slope(2)
@@ -75,7 +77,7 @@ program test_spline_fourier_coil_sensitivity
     real(dp), allocatable :: exact(:, :, :)
     real(dp), allocatable :: x(:, :), weight(:, :), gradient_weight(:, :, :)
     type(sf_direct_field_t) :: field
-    real(dp) :: along, product, fine, error, h, coil, shift, &
+    real(dp) :: rounding, along, product, fine, error, h, coil, shift, &
         coil_slope(4, 2), shape_slope(3, 2*nloop + 8, 2)
     integer :: k, j, ok
     logical :: free
@@ -123,6 +125,9 @@ program test_spline_fourier_coil_sensitivity
         if (free .and. k > 1 .and. k < 5) cycle
         if (.not. free .and. k == 6) cycle
         call direction(k)
+        ! Moving the coils by h changes the state 150 times less than their currents do, and
+        ! its load is itself a difference, so rounding reaches 2e-9 and 5e-7 of the slopes.
+        rounding = merge(10, 1, k == 6)
         call linear%tangent(change, tangent, ok)
         if (ok /= 0) error stop 'tangent'
         call solve(up, other, h); call solve(down, other, -h)
@@ -130,7 +135,8 @@ program test_spline_fourier_coil_sensitivity
         exact = (8*(up%y - down%y) - (up2%y - down2%y))/(12*h)
         error = maxval(abs(tangent%y - exact))/maxval(abs(exact))
         print '(2a,es10.2)', groups(k), ' response of the state', error
-        if (.not. error < state_tol) error stop 'response of the state'
+        if (.not. error < state_tol + state_noise/(h*maxval(abs(exact)))) &
+            error stop 'response of the state'
         call sf_flux(tangent, ns, 1.0_dp, deq)
         deq%density_s = 0
         do j = 1, 2
@@ -147,8 +153,9 @@ program test_spline_fourier_coil_sensitivity
             end if
             fine = (8*(value(up, j) - value(down, j)) - (value(up2, j) - value(down2, j)))/(12*h)
             print '(a,3es20.12)', groups(k), product, along, fine
-            if (.not. abs(product - along) < transpose_tol*abs(along)) error stop 'transpose'
-            if (.not. abs(product - fine) < slope_tol*abs(fine)) error stop 'slope'
+            if (.not. abs(product - along) < rounding*transpose_tol*abs(along)) &
+                error stop 'transpose'
+            if (.not. abs(product - fine) < rounding*slope_tol*abs(fine)) error stop 'slope'
         end do
     end do
     print '(a)', 'PASS derivatives with prescribed current, '//trim(arg)
