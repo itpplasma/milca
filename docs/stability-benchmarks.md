@@ -852,18 +852,21 @@ The two codes with full MHD differ by 7 % on the ellipse and by 5 % on the circu
 
 **Case.** The circular torus of the [last section](#tearing-mode-of-a-rotating-ellipse) at p = 1e-7 B^2/mu_0, rotating rigidly around
 its axis of symmetry with Omega. MILCA drops the centrifugal force. In M3D-C1 the density stays uniform in time, so that the
-centrifugal force cannot drive the mode. Growth rate relative to Omega = 0:
+centrifugal force cannot drive the mode. M3D-C1 with the toroidal field free at the wall (`iconst_bz = 0`). Growth rate
+relative to Omega = 0:
 
 | Omega (rad/s) | MILCA (1/s) | relative | M3D-C1, dt = 5 | relative | difference |
 |---|---|---|---|---|---|
-| 0 | 557.4 | 1 | 3.11e-4 | 1 | |
+| 0 | 557.4 | 1 | 3.220e-4 | 1 | |
 | 50 | 554.0 | 0.994 | | | |
 | 100 | 543.5 | 0.975 | | | |
-| 200 | 498.6 | 0.894 | 2.74e-4 | 0.881 | -1.5 % |
-| 300 | 407.2 | 0.730 | 2.18e-4 | 0.701 | -4 % |
+| 200 | 498.6 | 0.894 | 2.865e-4 | 0.890 | -0.5 % |
+| 300 | 407.2 | 0.730 | 2.333e-4 | 0.725 | -0.8 % |
 
 - Both codes slow the mode by the Coriolis force in proportion to Omega^2 at small Omega.
-- At 200 rad/s and dt = 2.5 M3D-C1 gives 2.90e-4.
+- With the toroidal field held at the wall (`iconst_bz = 1`) M3D-C1 gives 0.881 and 0.701, 1.5 and 4 % below MILCA. An
+  ideal wall fixes only the normal field.
+- The M3D-C1 rates still fall by 0.3 and 1.2 % over the last half of the runs at 200 and 300 rad/s.
 - MILCA alone: a parallel viscosity of 1, 100 and 1e4 m^2/s gives 557.4, 557.4 and 550.2 1/s. Above 500 rad/s it finds no converged mode.
 
 **Precise QA.** The [resistive case](#quasi-axisymmetric-resistive-modes) with eta = 3.545e-4 Ohm m, nu = 846 m^2/s, density 1e-7 kg/m^3, MILCA
