@@ -27,7 +27,7 @@ end module frozen_vacuum
 
 program test_spline_fourier_coil_sensitivity
     ! Derivatives of a nested equilibrium with prescribed plasma current and of its
-    ! growth rate and ballooning limit (docs/spline-fourier-map.md, "Derivatives in
+    ! growth rate, ballooning limit and field on the edge (docs/spline-fourier-map.md, "Derivatives in
     ! the data"), in fixed boundary and in free boundary between coils: a wire for
     ! the toroidal field, two loops for the vertical field and one window coil per
     ! field period, which makes the plasma three-dimensional. Each group of data
@@ -41,6 +41,7 @@ program test_spline_fourier_coil_sensitivity
     use frozen_vacuum, only: frozen_vacuum_t
     use milca_spline_fourier_sensitivity, only: sf_data_t, sf_linear_t
     use milca_spline_fourier_flux, only: sf_flux, sf_flux_pullback
+    use milca_spline_fourier_edge, only: sf_edge_t, sf_edge, sf_edge_tangent, sf_edge_pullback
     use milca_toroidal_profile, only: toroidal_profile_t
     use milca_ideal_flux, only: flux_space_t, flux_space_init
     use milca_ideal_flux_vmec, only: vmec_flux_t
@@ -60,7 +61,7 @@ program test_spline_fourier_coil_sensitivity
         slope_tol = 1e-6_dp, transpose_tol = 1e-9_dp
     integer, parameter :: ns = 41, m(6) = [1, 0, 2, 1, 2, 3], n(6) = [-1, -1, -1, 1, 1, 1], &
         nloop = 24
-    real(dp) :: circulation_slope(2)
+    real(dp) :: circulation_slope(3)
     real(dp), parameter :: pi = acos(-1.0_dp), mu0 = 4e-7_dp*pi, gam = 5.0_dp/3, half = 12
     ! Currents: vertical-field loops (two), window coils (two), and their change.
     real(dp), parameter :: amps(4) = [7.0e5_dp, 7.0e5_dp, 2.0e5_dp, 2.0e5_dp], &
@@ -68,7 +69,7 @@ program test_spline_fourier_coil_sensitivity
     type(sf_map_t) :: base, tangent, up, down, up2, down2
     type(frozen_vacuum_t) :: vac, other
     type(sf_linear_t) :: linear
-    type(sf_data_t) :: change, slope(2)
+    type(sf_data_t) :: change, slope(3)
     type(vmec_flux_t) :: eq, deq
     type(flux_space_t) :: space
     type(family_mode_t) :: mode
@@ -78,7 +79,11 @@ program test_spline_fourier_coil_sensitivity
     real(dp), allocatable :: x(:, :), weight(:, :), gradient_weight(:, :, :)
     type(sf_direct_field_t) :: field
     real(dp) :: rounding, along, product, fine, error, h, coil, shift, &
-        coil_slope(4, 2), shape_slope(3, 2*nloop + 8, 2)
+        coil_slope(4, 3), shape_slope(3, 2*nloop + 8, 3)
+    ! An observable of the shape and field at some points of the edge
+    real(dp), parameter :: theta(4) = [0.3_dp, 1.9_dp, 3.4_dp, 5.2_dp], &
+        phi(4) = [0.1_dp, 0.8_dp, 1.7_dp, 2.9_dp]
+    type(sf_edge_t) :: weights, dedge
     integer :: k, j, ok
     logical :: free
     character(8) :: arg
@@ -108,8 +113,14 @@ program test_spline_fourier_coil_sensitivity
     if (ok /= 0) error stop 'field line'
     call ballooning_gradient(eq, 0.6_dp, line, half, 120, 1.0_dp, points(2), ok)
     if (ok /= 0) error stop 'ballooning gradient'
-    do j = 1, 2
-        call sf_flux_pullback(linear, ns, 1.0_dp, points(j), slope(j), ok)
+    weights%x = spread_out(0.3_dp); weights%x_theta = spread_out(0.7_dp)
+    weights%x_phi = spread_out(1.1_dp); weights%b = spread_out(1.6_dp)
+    do j = 1, 3
+        if (j < 3) then
+            call sf_flux_pullback(linear, ns, 1.0_dp, points(j), slope(j), ok)
+        else
+            call sf_edge_pullback(linear, theta, phi, weights, slope(3), ok)
+        end if
         if (ok /= 0) error stop 'pullback'
         if (.not. free) cycle
         call sf_external_pullback(vac%sf_vacuum_t, base, slope(j)%edge, x, weight, &
@@ -139,8 +150,13 @@ program test_spline_fourier_coil_sensitivity
             error stop 'response of the state'
         call sf_flux(tangent, ns, 1.0_dp, deq)
         deq%density_s = 0
-        do j = 1, 2
-            along = flux_eigenvalue_jvp(points(j), deq)
+        call sf_edge_tangent(base, tangent, theta, phi, dedge)
+        do j = 1, 3
+            if (j < 3) then
+                along = flux_eigenvalue_jvp(points(j), deq)
+            else
+                along = observable(dedge)
+            end if
             product = sum(slope(j)%edge*change%edge) &
                 + dot_product(slope(j)%current, change%current) &
                 + dot_product(slope(j)%pressure, change%pressure) + slope(j)%phiedge*change%phiedge
@@ -160,6 +176,19 @@ program test_spline_fourier_coil_sensitivity
     end do
     print '(a)', 'PASS derivatives with prescribed current, '//trim(arg)
 contains
+    function spread_out(start) result(w)
+        real(dp), intent(in) :: start
+        real(dp) :: w(3, size(theta))
+        integer :: i
+        w = reshape([(sin(start + 2.3_dp*i), i=1, size(w))], shape(w))
+    end function spread_out
+
+    real(dp) function observable(edge)
+        type(sf_edge_t), intent(in) :: edge
+        observable = sum(weights%x*edge%x) + sum(weights%x_theta*edge%x_theta) &
+            + sum(weights%x_phi*edge%x_phi) + sum(weights%b*edge%b)
+    end function observable
+
     real(dp) elemental function current(s)
         real(dp), intent(in) :: s
         current = 1.1e6_dp*s*(2 - s)
@@ -334,7 +363,13 @@ contains
         type(vmec_flux_t) :: moved
         type(family_mode_t) :: next
         type(ballooning_t) :: bent
+        type(sf_edge_t) :: edge
         integer :: status
+        if (which == 3) then
+            call sf_edge(map, theta, phi, edge)
+            value = observable(edge)
+            return
+        end if
         call sf_flux(map, ns, 1.0_dp, moved)
         if (which == 1) then
             call family_lowest(space, moved, gam, 1.0_dp, 1e-6_dp, next)

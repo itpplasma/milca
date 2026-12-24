@@ -679,6 +679,7 @@ add_test(NAME equilibrium_d8_registry_contract COMMAND test_equilibrium_harness)
 target_sources(milca_mhd PRIVATE src/generated/milca_ideal_map_leaves.f90
     src/generated/milca_spline_fourier_leaves.f90 src/mhd/spline_fourier_map.f90
     src/mhd/spline_fourier_surfaces.f90 src/mhd/spline_fourier_sensitivity.f90
+    src/mhd/spline_fourier_edge.f90
     src/mhd/spline_fourier_flux_map.f90 src/generated/milca_sf_vacuum_leaves.f90
     src/mhd/spline_fourier_free_boundary.f90 src/mhd/spline_fourier_trust.f90
     src/mhd/flux_surface_boundary.f90
