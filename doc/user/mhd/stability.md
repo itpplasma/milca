@@ -269,6 +269,8 @@ JOREK=/path/to/JOREK GVEC=/path/to/gvec/bin ./run.sh
   modes often grow faster at larger n.
 - Without `rows` the program builds the table from the family `n0` and the \(\iota\) profile, with
   `ksides` neighbouring n on both sides and `mpad` extra m.
+  The table also holds the m of the lowest n shifted by `mstep` per neighbouring n, which couple to it
+  in torsatrons.
 
 ## Accuracy
 
@@ -316,6 +318,7 @@ different resolution, for VMEC 99, 199 and 399 surfaces.
 | `rows` | | n, lowest m, highest m, up to 24 triples |
 | `n0` | 2 | family if `rows` is absent, -1 for all families |
 | `ksides`, `mpad` | 2, 3 | neighbouring n and extra m of the table if `rows` is absent |
+| `mstep` | 2 | shift in m per neighbouring n, see above |
 | `accuracy` | 0 | relative accuracy of the growth rate under refinement, 0 for a single run |
 | `cells`, `core` | 48, 1e-3 | radial cells, normalised flux of the rigid core |
 | `pack`, `pack_w`, `pack_iota`, `axis` | 0 | cells concentrated at \(\iota\) = `pack_iota` and, with `axis`, near the axis |
