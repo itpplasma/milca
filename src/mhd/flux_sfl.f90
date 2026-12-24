@@ -261,6 +261,7 @@ contains
         point%iota = e%iota; point%iota1 = e%iota1
         point%p = e%p; point%pp = e%pp; point%density = e%density
         point%conductivity = e%conductivity
+        point%rotation = e%rotation
     end subroutine sfl_evaluate
 
     subroutine sfl_flux_angles(self, rho, theta, zeta, th, ze)

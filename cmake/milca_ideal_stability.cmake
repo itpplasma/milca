@@ -65,7 +65,7 @@ set_tests_properties(ideal_flux_leaves ideal_flux_kink ideal_flux_uniform
     ENVIRONMENT "OMP_NUM_THREADS=2;OPENBLAS_NUM_THREADS=1")
 add_executable(test_resistive_modes test/test_resistive_modes.f90)
 target_link_libraries(test_resistive_modes PRIVATE milca_ideal_flux_charts)
-foreach(case waves diffusion viscous ideal tearing chart free)
+foreach(case waves diffusion viscous motion rotation drift ideal tearing chart free)
     add_test(NAME resistive_modes_${case} COMMAND test_resistive_modes ${case})
     set_tests_properties(resistive_modes_${case} PROPERTIES TIMEOUT 120
         LABELS "mhd;stability;fast"

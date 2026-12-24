@@ -16,6 +16,8 @@ module ideal_flux_charts
         !> Profile 6: Btheta = twist r, Bz^2 = 1 - 2 twist^2 r^2, no pressure.
         !> Relative conductivity conductivity(0) + conductivity(1) rho^2.
         real(dp) :: conductivity(0:1) = [1, 0]
+        !> Angular velocity along zeta: rotation(0) + rotation(1) rho^2.
+        real(dp) :: rotation(0:1) = 0
     contains
         procedure :: evaluate => cylinder
     end type cylinder_t
@@ -133,6 +135,8 @@ contains
         point%lam = 0
         point%p = p; point%pp = cyl_a*pp; point%density = 1
         point%conductivity = self%conductivity(0) + self%conductivity(1)*rho**2
+        point%rotation = [self%rotation(0) + self%rotation(1)*rho**2, &
+            2*self%rotation(1)*rho, 2*self%rotation(1)]
     end subroutine cylinder
 
     subroutine relabeled(self, rho, theta, zeta, point)

@@ -653,7 +653,7 @@ no-wall limit or destabilize. These cases are computed, not bounded.
 | resistive wall with ports, coils as conductors | growth between the bounds | done for a thin wall with openings and separate parts, coils missing | B4, B5 |
 | resistivity profile of the plasma | tearing modes, local layer width | done, power series in s | B2 |
 | local ballooning limit | strictest ideal test at high n, the global solver covers low and medium n | done, against [COBRAVMEC](stability-benchmarks.md#local-ballooning-limit) | B0a |
-| flow and diamagnetic drift | stabilization of wall modes, rotating modes, expected behaviour only | missing | B6 |
+| flow and diamagnetic drift | stabilization of wall modes, rotating modes, expected behaviour only | done for a resistive plasma and a flow along the symmetry angle | B6 |
 | magnetic axis | the solver replaces a small tube around the axis by a rigid conductor, and core modes shift with its radius | done: the eigenvalues of LHD, W7-X and precise QA change by at most 0.2 % between a normalised flux of 1e-3 and 1e-5 in the tube | B0 |
 | all mode families and converged harmonics | the fastest mode may be in any family | done, `n0 = -1` and `accuracy` of `mhd_stability` | B0 |
 | magnetic islands and stochastic edge, as in an island divertor | no nested surfaces there | stability boundary with [relaxed regions](equilibrium-mrxmhd.md#second-variation) around the islands done, growth rates missing | S9b |
@@ -674,7 +674,7 @@ The gates are the [reference cases](#reference-cases) below.
 | B3 | ideal wall as second surface at a given distance or from a file. [Done](stability-flux-coordinates.md#free-plasma-edge) | L1, M2, C1, C4 |
 | B4 | closed thin resistive wall: its currents as unknowns of the quadratic eigenproblem. [Done](stability-benchmarks.md#external-kink-with-a-resistive-wall) for n0 ≠ 0 with L2, L3, M2, M3 and the cylinder of C2 (d). Open: the tokamak of C2 (d) misses 3 % at a wall time of 1e2, WG4 | L2, L3, M2, M3, C2, WG2 and WG4 of the [wall model](wall-model.md#6-gates) |
 | B5 | wall with ports and separate parts, resistive and ideal. [Done](stability-benchmarks.md#external-kink-with-a-resistive-wall) for n0 ≠ 0. Open: coils as conductors, feedback coils, N4 | M2, M3, C6 |
-| B6 | equilibrium flow, diamagnetic drift, parallel viscosity, for the expected behaviour only | L7, L8, M7, C2 |
+| B6 | equilibrium flow, diamagnetic drift, parallel viscosity, for the expected behaviour only. [Done](stability-flux-coordinates.md#resistive-modes) with L7, L8 and M7, C2 (e) in the [benchmarks](stability-benchmarks.md#tearing-mode-of-a-rotating-torus) | L7, L8, M7, C2 |
 | B7 | report for a device: coils, profiles and conductors in, growth rates per family with uncertainty and the case of the table above out | M1 to M6 on the device state, C1 and C2 on the same state |
 
 B0, B0a and B1 are independent. B1 to B3 follow in order and give the best and the

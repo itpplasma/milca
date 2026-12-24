@@ -3,7 +3,8 @@ module milca_resistive_families
     ! (docs/stability-flux-coordinates.md, resistive modes). With xi, a proportional to
     ! exp(gamma t) the space of milca_ideal_flux gives
     !   K x + gamma N x + gamma^2 M x = 0,   x = (xi, a),
-    ! M the inertia of xi and N the mass a . a/eta with the viscous work. The first-order form in
+    ! M the inertia of xi and N the mass a . a/eta with the viscous work and the
+    ! transport of a flow and of the ion drift. The first-order form in
     ! (x, v), v = gamma xi, is searched next to a shift sigma: one sparse LU of
     ! K + sigma N + sigma^2 M and Krylov-Schur for the largest
     ! 1/(gamma - sigma).
@@ -33,12 +34,13 @@ module milca_resistive_families
     end type inverse_t
 contains
     subroutine resistive_modes(space, equilibrium, gam, mu, eta, sigma, growth, x, &
-            residual, status, viscosity)
+            residual, status, viscosity, drift, parallel_viscosity)
         ! The size(growth) growth rates nearest to sigma, their fields x(:, k)
         ! in the unknowns of space and the residuals of the quadratic problem
         ! relative to the sum of its terms. gamma and sigma are in units of
-        ! v_A/L, eta in units of mu0 v_A L and viscosity in units of rho v_A L,
-        ! those of the equilibrium.
+        ! v_A/L, eta in units of mu0 v_A L, the viscosities in units of rho v_A L and
+        ! drift, the ion inertial length times the share of the ions in the pressure,
+        ! in L, those of the equilibrium.
         type(flux_space_t), intent(in) :: space
         class(flux_equilibrium_t), intent(in) :: equilibrium
         real(dp), intent(in) :: gam, mu, eta
@@ -46,7 +48,7 @@ contains
         complex(dp), intent(out) :: growth(:), x(:, :)
         real(dp), intent(out) :: residual(:)
         integer, intent(out) :: status
-        real(dp), intent(in), optional :: viscosity
+        real(dp), intent(in), optional :: viscosity, drift, parallel_viscosity
         type(csc_z_t) :: stiffness, shifted
         type(fortsparse_status_t) :: info
         type(inverse_t) :: inverse
@@ -61,7 +63,8 @@ contains
         if (size(x, 1) /= nd .or. size(x, 2) /= size(growth)) return
         if (size(residual) /= size(growth) .or. size(growth) < 1) return
         call flux_assemble(space, equilibrium, gam, mu, stiffness, inverse%mass, info, &
-            resistivity=eta, viscosity=viscosity, damping=inverse%damping)
+            resistivity=eta, viscosity=viscosity, damping=inverse%damping, drift=drift, &
+            parallel_viscosity=parallel_viscosity)
         if (info%code /= FORTSPARSE_OK) return
         inverse%sigma = sigma
         allocate(inverse%potential(nd), source=.false.)
