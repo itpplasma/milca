@@ -2,7 +2,7 @@
 
 - Scope: static ideal MHD, scalar pressure, nested plasma region Ω (solid torus) bounded by the material surface Γ_p, vacuum shell V between Γ_p and a fixed closed surface Γ_c, coils outside Γ_c. SI units. Smooth (C²) data up to Γ_p; the Sobolev version is not claimed.
 - Geometry is chart-abstract: the map is X = H∘q with H an `ideal_chart_t` jet (cylindrical, or the curve frame H = Γ(q3) + q1 N(q3) + q2 B(q3)). Only X, DX, det DX and dH appear. The exterior is an abstract Steklov–Poincaré operator S on Γ_c; per-n toroidal modes are one realisation.
-- Owning specification: [free-boundary-theory.md](../../docs/free-boundary-theory.md), obligations FB-A1, FB-A2, FB-B1. Implementation: [ideal-free-boundary.md](../../docs/ideal-free-boundary.md).
+- Owning specification: [free-boundary-theory.md](../../docs/free-boundary-theory.md), obligations FB-A1, FB-A2, FB-B1. Implementation: [ideal-free-boundary.md](https://github.com/itpplasma/milca/blob/c2649e45/docs/ideal-free-boundary.md).
 - Status labels: **proved** (complete argument here), **cited** (verified primary reference, not reproduced), **hypothesis**, **open**. Repairs from the independent proof audit of 2026-10-19 are marked **verified** (re-derived in the audit and the repair) or **hypothesis**.
 
 ## 1. Data and unknowns
@@ -27,7 +27,7 @@ W_p=\int_{\hat\Omega_p}\Big(\frac{|DX\,\hat b|^2}{2\mu_0 J}-\hat p\,J\Big)ds,
 E_v=\int_V\frac{|\nabla\Phi|^2}2\,dV+\frac12\langle S u,u\rangle_{\Gamma_c}-\langle h,\tilde\Phi\rangle_{\Gamma_c},\qquad u=\tilde\Phi|_{\Gamma_c}-a .
 \]
 
-This is the N4 functional of [ideal-free-boundary.md](../../docs/ideal-free-boundary.md) ("Formulation"), written for an abstract S. Both shell terms are pulled back to Ω̂_s through X. The pulled-back density |cof(DX) g|²/(2J), g = DΦ, is the generated leaf `gen/gen_vacuum_shell.f90`.
+This is the N4 functional of [ideal-free-boundary.md](https://github.com/itpplasma/milca/blob/c2649e45/docs/ideal-free-boundary.md) ("Formulation"), written for an abstract S. Both shell terms are pulled back to Ω̂_s through X. The pulled-back density |cof(DX) g|²/(2J), g = DΦ, is the generated leaf `gen/gen_vacuum_shell.f90`.
 
 ## 3. Variation in Φ̃: vacuum magnetostatics (proved)
 
@@ -79,7 +79,7 @@ de[\theta]=-\oint_{\partial V}\theta\cdot T_v n_V\,dS=\oint_{\Gamma_p}\frac{|B_v
 
 The second equality uses ∂_{n_V}Φ = 0 on Γ_p, and n_V = −n is the shell normal there. The periods of the multivalued part do not change: periods of closed forms are topological. The code's τ₁ = dq3 is a fixed physical form and is not transported. Its pulled-back change is exact, d/dt X_t^*dq3 = L_θ dq3 = d(θ·∇q3), with θ·∇q3 single valued (∇q3 is) and zero on Γ_c. It is therefore a single-valued variation of Φ̃ vanishing on Γ_c, and by Φ̃-stationarity it does not change de (**verified**, Cartan formula, repair 2026-10-19). τ₂ = dθ̂/2π is a reference form and is transported.
 
-- Only ξ·n on Γ_p remains. The interior values of the shell map are a continuum gauge of the reduced functional e(X), equivalently of L at Φ̃ = Φ̃*(X). For L at arbitrary Φ̃ it is a gauge only together with the transport Φ̃ → Φ̃∘ψ of the potential (wording repair 2026-10-19, **verified**). The discrete shell energy does, which is why N4 imposes the harmonic-extension constraint and re-solves its multipliers ([ideal-free-boundary.md](../../docs/ideal-free-boundary.md), "Solver revision", item 2).
+- Only ξ·n on Γ_p remains. The interior values of the shell map are a continuum gauge of the reduced functional e(X), equivalently of L at Φ̃ = Φ̃*(X). For L at arbitrary Φ̃ it is a gauge only together with the transport Φ̃ → Φ̃∘ψ of the potential (wording repair 2026-10-19, **verified**). The discrete shell energy does, which is why N4 imposes the harmonic-extension constraint and re-solves its multipliers ([ideal-free-boundary.md](https://github.com/itpplasma/milca/blob/c2649e45/docs/ideal-free-boundary.md), "Solver revision", item 2).
 
 ## 6. Result (proved)
 

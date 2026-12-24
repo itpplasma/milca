@@ -40,16 +40,6 @@ if(NOT TARGET milca_mhd)
         PROPERTIES LABELS "mhd;performance")
     return()
 endif()
-add_executable(benchmark_equilibrium_cpu
-    app/benchmark_equilibrium_cpu.f90 test/support/ideal_map_cases.f90)
-target_link_libraries(benchmark_equilibrium_cpu PRIVATE milca_mhd)
-# The oracle is also compiled by an existing test executable. Keep this
-# executable's support modules private to avoid duplicate module producers.
-file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/cpu-profile-modules)
-set_target_properties(benchmark_equilibrium_cpu PROPERTIES
-    Fortran_MODULE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/cpu-profile-modules)
-target_include_directories(benchmark_equilibrium_cpu PRIVATE
-    ${CMAKE_CURRENT_BINARY_DIR}/cpu-profile-modules)
 # Compile unchanged source slices, as for MILCA's existing FortNum targets.
 # Separate names preserve the production dependency pins and FP64 default.
 include(FetchContent)

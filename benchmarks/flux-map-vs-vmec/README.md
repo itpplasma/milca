@@ -56,11 +56,11 @@ quadrature reveals a fold in the geometry or flux labels.
 
 From the checkout root, `build` is the absolute CMake build path, `deck` the
 prescribed-transform VMEC input, `nested_deck` the same case in MILCA's
-`nested_input` syntax with `discretisation = 'triangle'` and `xvmec` the stock VMEC2000 executable. Timing
+`nested_input` syntax and `xvmec` the stock VMEC2000 executable. Timing
 comparisons use the same CPU allocation and binding for all codes.
 
 ```sh
-cmake --build "$build" --target test_equilibrium_3d test_flux_map_qa nested_equilibrium milca_import
+cmake --build "$build" --target test_spline_fourier_exact test_flux_map_qa nested_equilibrium milca_import
 benchmarks/flux-map-vs-vmec/run_flux_map.sh "$build" "$deck" flux-map 3:4:21 8
 OMP_NUM_THREADS=8 OPENBLAS_NUM_THREADS=1 MILCA_NESTED_EXPORT="$PWD/lagrangian" \
   "$build/nested_equilibrium" --config "$nested_deck"
@@ -72,7 +72,7 @@ MILCA_FM3_VMEC="$PWD/stock/wout_benchmark.nc" \
 The sheared flux-map case runs at seven planes per field period.
 
 ```sh
-"$build/test_equilibrium_3d" deck input.landreman-sheared landreman-sheared
+"$build/test_spline_fourier_exact" deck input.landreman-sheared landreman-sheared
 MILCA_FM3_EXACT=landreman-sheared \
   benchmarks/flux-map-vs-vmec/run_flux_map.sh "$build" input.landreman-sheared flux-map-sheared 2:4:7 8 2:2:7
 ```
@@ -91,13 +91,10 @@ saddle at the prescribed rotational transform. Import the same deck.
 "$build/milca_import" --format vmec input.landreman-sheared landreman-sheared.nml
 ```
 
-Replace the importer's `angle_mpol = 8, max_iterations = 400,` line
-inside the `nested_input` group with these controls.
+Add these controls to the `nested_input` group.
 
 ```fortran
-discretisation = 'triangle', stationary = .true.,
-degree = 4, boundary_nodes = 16, map_ntor = 8, angle_mpol = 6,
-ladder_nodes = 12, ladder_degree = 3,
+stationary = .true., radial_elements = 8, map_mpol = 8, map_ntor = 8,
 tolerance = 1e-5, max_iterations = 48,
 ```
 

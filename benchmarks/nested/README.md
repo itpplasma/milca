@@ -43,12 +43,8 @@ surface distances, a D3 dual norm or error bounds.
 - C, the number of spatial coefficients: R/Z/lambda in VMEC++
   (`ns * mnmax * 3`, doubled when nonsymmetric) and DESC (actual basis sizes),
   X1/X2/lambda in GVEC (radial degree-5 B-spline basis times the Fourier mode
-  count per field), three map-coordinate fields in MILCA. C precedes axis,
-  boundary and gauge constraints. MILCA also reports its free reduced
-  unknowns. MILCA uses meridional triangular Pk elements (P2 and P3 in
-  `ideal_seed_disk_mesh`) and `2*N+1` toroidal modes, so its poloidal
-  resolution is the mesh. `pK-nN-bB` denotes degree K, N toroidal harmonics
-  and B boundary nodes, with poloidal boundary modes through 8.
+  count per field) and in MILCA (R/Z/lambda). C precedes axis, boundary and
+  gauge constraints.
 - VMEC `FTOL` is a squared force stopping criterion (`FTOL=1e-8` is 1e-4 in
   that norm), not an error bound on B. DESC and GVEC use 1e-6 stopping
   tolerances. On QA, tightening FTOL from 1e-8 to 1e-12 at fixed resolution
@@ -93,6 +89,9 @@ none of the physics. VMEC uses the radial splines of SIMSOPT.
 
 ## Limits of the exact references
 
+The numbers of this section are from MILCA's former map on triangles (b boundary
+nodes), removed after [c2649e45](https://github.com/itpplasma/milca/blob/c2649e45/docs/ideal-map-3d.md).
+
 The exact references are stationary points, not necessarily energy minima.
 
 **Integer family.** Landreman (tau = 0, eps = 0.5, delta = 1/64) has
@@ -108,7 +107,7 @@ eigenvector (confirmed by second differences of the energy). With eps = 0.01,
 independent of the size of the 3D shaping, and from b = 20 on the solved
 energy lies below the exact energy. The reference is
 an unstable, internal-kink-like stationary point. An energy minimiser that
-accepts only energy-decreasing steps (`ideal_map_solve`) converges to the
+accepts only energy-decreasing steps converges to the
 saturated helical state instead. VMEC++ shows the same (1,1) mode. The family
 checks B and coarse discretisations, but its pressure and label metric is not
 a convergence oracle beyond b = 12. The instability of the continuum
@@ -118,21 +117,9 @@ equilibrium is inferred from these discrete results, not proven.
 2.7996 at the axis to 2.8104 at the edge) reaches the map seed through
 `milca_nested_seed_input`.
 
-1. The frozen form of the seed has a uniform toroidal-flux density in the
-   reference angle, and the position gauge fixes the wall nodes in both
-   directions (`ideal_map_position_gauge` in `ideal_map.f90`,
-   `ideal_seed_3d.f90` also pins the wall omega). The wall angle is then a
-   constraint, and the exact state is admissible only when the boundary is
-   given in the straight-field-line angle with geometric phi. The exported
-   integer-family angle is that angle, the sheared chart angle is not, and the
-   axisymmetric control eps = 0 then stalls with an (m,n) = (1,0) label
-   defect. The opt-in boundary field-line angle of the frozen field
-   (`ideal_seed_3d_init(..., angle_mpol=M, angle_ntor=N)`,
-   [seed contract](../../docs/ideal-seed-3d.md)) keeps the wall pinned and
-   relabels the frozen field along its surfaces, which makes the chart-angle
-   boundary admissible. On the axisymmetric control (N = 0, M = b/2) it
-   converges without an energy below the exact one (`ideal_map_field_angle`).
-   With N > 0 it also opens the 3D saddles below, so it is off by default.
+1. With the wall angle pinned, the exact state is admissible only when the
+   boundary is given in the straight-field-line angle with geometric phi. The
+   exported integer-family angle is that angle, the sheared chart angle is not.
 2. With the straight-field-line wall, eps = 1.2 and N = 6, the state near the
    exact one is a saddle. The Jacobi-scaled Hessian has negative doubly
    degenerate pairs whose eigenvectors are dominated by (2,3) label

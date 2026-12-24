@@ -1,12 +1,14 @@
 # Free-boundary equilibrium: native formulation and proof obligations
 
-Mathematical formulation of the free-boundary map-lane equilibrium and its
-numbered proof obligations. Implementation: `src/mhd/ideal_free_boundary.f90`.
+Formulation of the free boundary with a vacuum shell between the plasma and a
+fixed coupling surface, and its numbered proof obligations. The
+[implementation](https://github.com/itpplasma/milca/blob/c2649e45/docs/ideal-free-boundary.md) on triangles is removed. The
+[spline-Fourier map](spline-fourier-map.md#free-boundary) puts the exterior
+integral equation on the plasma boundary itself.
 Related documents:
 
-- implementation: [ideal-free-boundary.md](ideal-free-boundary.md) (N4);
 - boundary layer: [equilibrium-core.md](equilibrium-core.md) D6;
-- plasma energy: [ideal-map-3d.md](ideal-map-3d.md) (N1);
+- plasma energy: [ideal-xi.md](ideal-xi.md) (N1);
 - certificate semantics: [certification.md](certification.md);
 - figure-8 geometry: [geometry.md](geometry.md#figure-8-and-geometry-gates).
 
@@ -28,7 +30,7 @@ boundary push).
 - Reference domain Ω̂ = Ω̂_p ∪ Ω̂_s: a curved P_k reference mesh of the region inside Γ̂_c, with the plasma boundary Γ̂_p as an internal chain, times a reference angle φ̂ (Fourier, n ∈ nfp ℤ).
 - Map X = H∘q. The chart H is an `ideal_chart_t` and enters only through its jet (H, dH, d²H, d³H). Two charts:
   - cylindrical;
-  - curve frame H = Γ(q3) + q1 N(q3) + q2 B(q3) (`curve_chart_t`, see [chart contract](ideal-map-3d.md#curve-chart-fourier-axis-and-projected-guide-g-frame)), required for figure-8 ([Plunk et al. 2025](https://doi.org/10.1088/1361-6587/adb64b), [Hindenlang, Plunk and Maj, arXiv:2410.17595](https://arxiv.org/abs/2410.17595)).
+  - curve frame H = Γ(q3) + q1 N(q3) + q2 B(q3) (`curve_chart_t`, see [chart contract](https://github.com/itpplasma/milca/blob/c2649e45/docs/ideal-map-3d.md#curve-chart-fourier-axis-and-projected-guide-g-frame)), required for figure-8 ([Plunk et al. 2025](https://doi.org/10.1088/1361-6587/adb64b), [Hindenlang, Plunk and Maj, arXiv:2410.17595](https://arxiv.org/abs/2410.17595)).
 - Every statement below uses only X, DX, det DX, dH and the chart coordinate q3. No statement needs a global cylindrical angle.
 - Chart hypothesis (per case): det dH > 0 on the image (within the frame's injectivity radius for a curve frame), and B·∇q3 > 0 on the plasma (field lines advance in q3).
 

@@ -39,7 +39,7 @@ program test_equilibrium_harness
     type(equilibrium_run_report_t) :: report
     integer :: state, status
     state = 0
-    call equilibrium_case('solovev', 'psi', spec, status)
+    call equilibrium_case('limiter-jump', 'map', spec, status)
     if (status /= D8_BAD_INPUT) error stop 'unsupported lane admitted'
     call equilibrium_start('zp', start, status)
     if (status /= 0) error stop 'vertical offset missing'
@@ -48,29 +48,29 @@ program test_equilibrium_harness
     call equilibrium_start('el', start, status)
     if (abs(start%elongation - 0.02_dp) > 1e-15_dp) &
         error stop 'elongation fraction'
-    call run_equilibrium_case('solovev', 'psi', equilibrium_resolution_t(), &
+    call run_equilibrium_case('limiter-jump', 'map', equilibrium_resolution_t(), &
         'legacy', solve, state, report, equilibrium)
     if (state /= 0 .or. report%status /= D8_BAD_INPUT) &
         error stop 'invalid case ran the solver'
-    call run_equilibrium_case('solovev', 'map', equilibrium_resolution_t(1, 24), &
+    call run_equilibrium_case('limiter-jump', 'psi', equilibrium_resolution_t(1, 24), &
         'legacy', solve, state, report, equilibrium)
     if (state /= 0 .or. report%status /= D8_BAD_INPUT) &
         error stop 'unsupported resolution ran the solver'
-    call run_equilibrium_case('solovev', 'map', equilibrium_resolution_t(), &
+    call run_equilibrium_case('limiter-jump', 'psi', equilibrium_resolution_t(), &
         'legacy', solve, state, report, equilibrium)
     if (state /= 1 .or. report%status /= 0) error stop 'native state not returned'
     if (.not. allocated(equilibrium%field)) error stop 'core state not returned'
-    if (equilibrium%lane /= 'map') error stop 'core lane provenance'
+    if (equilibrium%lane /= 'psi') error stop 'core lane provenance'
     if (report%claim /= 'candidate' .or. report%state_bound_status /= 'unavailable') &
         error stop 'oracle comparison promoted to a certificate'
-    call run_equilibrium_case('solovev', 'map', equilibrium_resolution_t(), &
+    call run_equilibrium_case('limiter-jump', 'psi', equilibrium_resolution_t(), &
         'legacy', incomplete, state, report, equilibrium)
     if (report%status /= D8_BAD_REPORT) error stop 'missing evidence accepted'
-    call run_equilibrium_case('solovev', 'map', equilibrium_resolution_t(), &
+    call run_equilibrium_case('limiter-jump', 'psi', equilibrium_resolution_t(), &
         'legacy', without_state, state, report, equilibrium)
     if (report%status /= D8_BAD_REPORT) error stop 'missing core state accepted'
     state = -1
-    call run_equilibrium_case('solovev', 'map', equilibrium_resolution_t(), &
+    call run_equilibrium_case('limiter-jump', 'psi', equilibrium_resolution_t(), &
         'legacy', solve, state, report, equilibrium)
     if (report%status /= D8_BAD_REPORT) error stop 'NaN accepted'
 contains
@@ -81,7 +81,7 @@ contains
         class(*), intent(inout) :: state
         type(equilibrium_run_report_t), intent(inout) :: report
         type(equilibrium_state_t), intent(out) :: equilibrium
-        if (spec%lane /= 'map' .or. resolution%degree /= 2) return
+        if (spec%lane /= 'psi' .or. resolution%degree /= 2) return
         if (start%name /= 'legacy') return
         select type (state)
             type is (integer)

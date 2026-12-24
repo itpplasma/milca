@@ -46,17 +46,3 @@ ladder.sh CASE XVMEC PYTHON MILCA_BUILD THREADS
 `ladder.sh` runs the speed and accuracy ladders of VMEC2000, VMEC++ (Python
 package) and MILCA on the case directory. The VMEC error decreases at first
 order in 1/ns.
-
-## MILCA free-boundary settings
-
-- Axisymmetric decks seed again from the solved boundary until wb and the
-  axis change by less than 1e-5, first on 16 boundary nodes, then once or
-  twice on the requested mesh. Without this, the frozen field of the seed
-  carries its field-line labelling through the free-boundary solve.
-- Plasma-boundary single layer: near/far Gauss orders and graded radial
-  points 4/3/8 up to 24 boundary nodes, 6/4/12 up to 48, 8/6/20 above
-  (`MILCA_BEM_ORDERS` overrides). FortFEM assembles each separated panel pair
-  once.
-- The Newton step is capped at 5 % of the plasma extent (`MILCA_STEP_CAP`
-  overrides).
-- `MILCA_FB_PROFILE=1` prints the wall time of the free-boundary pieces.

@@ -23,7 +23,7 @@ module milca_spline_fourier_free_boundary
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
     use milca_coils_3d, only: coil_set_t, coil_set_from_polylines, coil_set_b_cart, &
         coil_set_b_jacobian
-    use milca_ideal_fb_mgrid, only: mgrid_basis_t
+    use milca_mgrid_basis, only: mgrid_basis_t
     use fortnum_quadrature, only: gauss_legendre
     use fortnum_status, only: fortnum_status_t, FORTNUM_OK
     use fortnum_tensor_bspline, only: tensor_bspline_t, tensor_bspline_init, &

@@ -162,7 +162,7 @@ alternative field equation to a model instead of deriving it.
 | visco-resistive MHD | [nonlinear resistive MHD](https://github.com/itpplasma/milca/blob/main/docs/nonlinear-resistive-mhd.md), [section](https://github.com/itpplasma/milca/blob/main/docs/vrmhd-section.md) |
 | linear MHD response, ideal energy | [linear response](https://github.com/itpplasma/milca/blob/main/docs/mhd-linear-response.md), [ideal energy](https://github.com/itpplasma/milca/blob/main/docs/ideal-xi.md) |
 | axisymmetric equilibria | [Grad-Shafranov](https://github.com/itpplasma/milca/blob/main/docs/grad-shafranov.md), [free boundary](https://github.com/itpplasma/milca/blob/main/docs/gs-free-boundary.md), [inverse](https://github.com/itpplasma/milca/blob/main/docs/gs-inverse.md) |
-| 3D equilibria | [ideal maps](https://github.com/itpplasma/milca/blob/main/docs/ideal-map-3d.md), [non-nested](https://github.com/itpplasma/milca/blob/main/docs/equilibrium-nonnested.md), [Taylor](https://github.com/itpplasma/milca/blob/main/docs/equilibrium-beltrami.md) |
+| 3D equilibria | [spline-Fourier map](https://github.com/itpplasma/milca/blob/main/docs/spline-fourier-map.md), [non-nested](https://github.com/itpplasma/milca/blob/main/docs/equilibrium-nonnested.md), [Taylor](https://github.com/itpplasma/milca/blob/main/docs/equilibrium-beltrami.md) |
 | edge | [edge physics](https://github.com/itpplasma/milca/blob/main/docs/edge-physics.md) |
 | reacting plasmas, radiation | [reacting](https://github.com/itpplasma/milca/blob/main/docs/reacting-partially-ionized.md), [radiation](https://github.com/itpplasma/milca/blob/main/docs/radiation.md) |
 | macro transport | [transport and multiscale](https://github.com/itpplasma/milca/blob/main/docs/transport-multiscale.md) |

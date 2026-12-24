@@ -28,11 +28,12 @@ PY
 done
 fi
 "$build/milca_import" --format vmec "$dir/input.solovev_exact" "$dir/milca.nml" > /dev/null 2>&1
-for nb in 12 16 24 32 48; do
-    w=$dir/milca-nb$nb; mkdir -p "$w/output"; cp "$dir/mgrid_solovev_exact.nc" "$w/"
-    sed "s/  angle_mpol = 8/  discretisation = 'triangle', vacuum = 'bem', boundary_nodes = $nb, angle_mpol = 8/" "$dir/milca.nml" > "$w/in.nml"
+for level in "6 6" "8 8" "12 10" "16 12"; do
+    read -r ne mp <<< "$level"
+    w=$dir/milca-e$ne-m$mp; mkdir -p "$w/output"; cp "$dir/mgrid_solovev_exact.nc" "$w/"
+    sed "s/  max_iterations = 400/  radial_elements = $ne, map_mpol = $mp, max_iterations = 400/" "$dir/milca.nml" > "$w/in.nml"
     t0=$(python3 -c 'import time;print(time.time())')
     (cd "$w" && OMP_NUM_THREADS=$threads "$build/nested_equilibrium" --config in.nml > log 2>&1)
     t1=$(python3 -c 'import time;print(time.time())')
-    row MILCA "$nb boundary nodes" "$(python3 -c "print(f'{$t1-$t0:.2f}s')")" "$w/output/nested_equilibrium.nc"
+    row MILCA "elements $ne mpol $mp" "$(python3 -c "print(f'{$t1-$t0:.2f}s')")" "$w/output/nested_equilibrium.nc"
 done

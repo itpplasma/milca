@@ -3,7 +3,7 @@ program test_toroidal_profile_hermite
     ! polynomial profiles exactly: values, the iota integral from the axis, and
     ! the shifted iota. The polynomial profile is the independent oracle.
     use, intrinsic :: iso_fortran_env, only: dp => real64
-    use milca_ideal_seed_3d, only: toroidal_profile_t
+    use milca_toroidal_profile, only: toroidal_profile_t
     implicit none
     real(dp), parameter :: knots(5) = [0.0_dp, 0.07_dp, 0.3_dp, 0.81_dp, 1.0_dp]
     real(dp), parameter :: ci(4) = [0.4_dp, 0.2_dp, -0.35_dp, 0.12_dp]

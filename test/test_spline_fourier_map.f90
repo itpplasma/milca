@@ -146,7 +146,7 @@ program test_spline_fourier_map
         sf_gauge_basis, &
         sf_gauge_retract, sf_gauge_quality, sf_map_barrier_points, sf_map_enclosed_current, &
         sf_map_border_width, sf_map_centroid_axis, sf_map_free_boundary
-    use milca_ideal_seed_3d, only: toroidal_profile_t
+    use milca_toroidal_profile, only: toroidal_profile_t
     use sf_map_test_force, only: spring_t
     use milca_spline_fourier_trust, only: sf_trust_solve, sf_trust_problem_t, sf_trust_init, &
         sf_slice_boundary, sf_trust_tangent

@@ -528,9 +528,7 @@ contains
                     ') = ', eq%extcur(k), ','
             end do
         end if
-        ! a foreign boundary angle is not a field-line angle; order 4 leaves
-        ! a wall layer on QA (docs/flux-map.md), 8 resolves it
-        write (unit, '(a)') '  angle_mpol = 8, max_iterations = 400,'
+        write (unit, '(a)') '  max_iterations = 400,'
         write (unit, '(a)') '/'
         write (unit, '(a)') 'imported from '//trim(eq%format)//' input '//trim(eq%source)
         write (unit, '(a)') 'largest boundary displacement left out: '//real_text(eq%geometry_error)//' m'

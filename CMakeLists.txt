@@ -405,7 +405,6 @@ target_sources(milca_quantum PRIVATE src/generated/milca_pp_fusion_leaves.f90
 set_source_files_properties(src/generated/milca_coulomb_encounter_leaves.f90
     PROPERTIES COMPILE_OPTIONS "$<$<Fortran_COMPILER_ID:GNU>:-Wno-unused-dummy-argument>")
 target_link_libraries(milca_core PUBLIC fortnum_lapack77)
-option(MILCA_BUILD_GLL_SPIKE "Build the axisymmetric matrix-free GLL map experiment" OFF)
 # FortFEM main (block_csc assembly, Hiptmair-Xu, circulant BEM with per-harmonic
 # Steklov form #144, exact FEEC tables, split stretched BEM fans #145,
 # second-kind Nedelec edges #148, exact moment gradients #149 and the
@@ -481,14 +480,14 @@ add_library(milca_spatial ${MILCA_TRIANGLE_SOURCES}
     ${fortfem_SOURCE_DIR}/src/discretisation/spline_derham.f90)
 target_link_libraries(milca_spatial PUBLIC milca_ode milca_intervals milca_field)
 # Field layer: what a client needs to evaluate a MILCA field at physical points
-# (charts, triangle bases, free-boundary shell kernels). FortNum only.
+# (charts, triangle bases). FortNum only.
 target_sources(milca_field PRIVATE
     ${fortfem_SOURCE_DIR}/src/generated/fortfem_reference_basis_products.f90
     ${fortfem_SOURCE_DIR}/src/generated/fortfem_lagrange_product_jets.f90
     src/generated/milca_segment_leaves.f90 src/fem2d/triangle_basis.f90
     src/generated/milca_equilibrium_core_leaves.f90
     src/generated/milca_curve_chart_leaves.f90
-    src/equilibrium/equilibrium_chart.f90 src/equilibrium/deck_chart.f90 src/field/field_shell.f90)
+    src/equilibrium/equilibrium_chart.f90)
 # The upstream BEM assembly (panel-pair colouring) is threaded with OpenMP.
 if(MILCA_ENABLE_OPENMP)
     target_link_libraries(milca_spatial PUBLIC OpenMP::OpenMP_Fortran)
@@ -677,12 +676,7 @@ target_sources(milca_equilibrium PRIVATE src/equilibrium/equilibrium_harness.f90
 add_executable(test_equilibrium_harness test/test_equilibrium_harness.f90)
 target_link_libraries(test_equilibrium_harness PRIVATE milca)
 add_test(NAME equilibrium_d8_registry_contract COMMAND test_equilibrium_harness)
-# N1: nonlinear 3D frozen-in energy map (fixed boundary), DESIGN 3D lane.
 target_sources(milca_mhd PRIVATE src/generated/milca_ideal_map_leaves.f90
-    src/mhd/ideal_map.f90 src/mhd/ideal_map_mode_pc.f90 src/mhd/ideal_map_krylov.f90 src/mhd/ideal_map_matrix_free.f90 src/mhd/map_3d_equilibrium.f90
-    src/mhd/equilibrium_3d_driver.f90
-    src/generated/milca_map_3d_readback_leaves.f90 src/mhd/ideal_seed.f90
-    src/generated/milca_ideal_field_angle_leaves.f90
     src/generated/milca_spline_fourier_leaves.f90 src/mhd/spline_fourier_map.f90
     src/mhd/spline_fourier_surfaces.f90 src/mhd/spline_fourier_sensitivity.f90
     src/mhd/spline_fourier_flux_map.f90 src/generated/milca_sf_vacuum_leaves.f90
@@ -690,12 +684,12 @@ target_sources(milca_mhd PRIVATE src/generated/milca_ideal_map_leaves.f90
     src/mhd/flux_surface_boundary.f90
     src/generated/milca_mrx_beltrami_leaves.f90 src/mhd/mrx_beltrami.f90 src/mhd/mrx_equilibrium.f90
     src/mhd/mrx_coils.f90
-    src/generated/milca_ideal_seed_3d_leaves.f90
-    src/generated/milca_winslow_seed_leaves.f90 src/mhd/winslow_seed.f90 src/mhd/ideal_seed_3d.f90
+    src/generated/milca_toroidal_profile_leaves.f90
+    src/generated/milca_winslow_seed_leaves.f90 src/mhd/winslow_seed.f90 src/mhd/toroidal_profile.f90
     src/mhd/spline_fourier_start.f90
     src/mhd/map_spectrum.f90
     src/mhd/bootstrap_current.f90
-    src/mhd/map_3d_loop.f90 src/mhd/map_3d_force.f90 src/mhd/nested_seed_input.f90)
+    src/mhd/nested_seed_input.f90)
 set_source_files_properties(src/generated/milca_ideal_map_leaves.f90
     src/generated/milca_mrx_beltrami_leaves.f90
     PROPERTIES COMPILE_OPTIONS "$<$<Fortran_COMPILER_ID:GNU>:-Wno-unused-dummy-argument>")
@@ -819,14 +813,8 @@ foreach(case tokamak rotating_ellipse qa)
         TARGETS test_spline_fourier_gvec)
 endforeach()
 # N4: 3D free boundary of the map lane (Gamma_c shell, per-n exterior).
-target_sources(milca_mhd PRIVATE src/generated/milca_vacuum_shell_leaves.f90
-    src/generated/milca_fold_barrier_leaves.f90
-    src/generated/milca_fb_nystrom_flux_leaves.f90 src/mhd/ideal_free_boundary.f90
-    src/mhd/ideal_fb_bem.f90 src/mhd/inertia_newton.f90 src/mhd/exterior_nystrom.f90
-    src/mhd/ideal_fb_nystrom.f90)
-set_source_files_properties(src/generated/milca_vacuum_shell_leaves.f90
-    src/generated/milca_fold_barrier_leaves.f90
-    src/generated/milca_fb_nystrom_flux_leaves.f90
+target_sources(milca_mhd PRIVATE src/mhd/inertia_newton.f90)
+set_source_files_properties(
     PROPERTIES COMPILE_OPTIONS "$<$<Fortran_COMPILER_ID:GNU>:-Wno-unused-dummy-argument>")
 target_sources(milca_equilibrium PRIVATE
     src/generated/milca_nested_oracle_leaves.f90 src/equilibrium/nested_oracles.f90)
@@ -864,262 +852,24 @@ target_link_libraries(test_nested_oracles PRIVATE milca)
 add_test(NAME equilibrium_nested_exact_oracles COMMAND test_nested_oracles)
 set_tests_properties(equilibrium_nested_exact_oracles PROPERTIES
     ENVIRONMENT "OMP_NUM_THREADS=4" PROCESSORS 4)
-target_sources(milca_mhd PRIVATE src/generated/milca_landreman_leaves.f90
-    src/mhd/landreman_benchmark.f90)
-set_source_files_properties(src/generated/milca_landreman_leaves.f90 PROPERTIES
-    COMPILE_OPTIONS "$<$<Fortran_COMPILER_ID:GNU>:-Wno-unused-dummy-argument>")
-add_executable(test_landreman_free_boundary test/test_landreman_free_boundary.f90)
-target_link_libraries(test_landreman_free_boundary PRIVATE milca)
-add_test(NAME ideal_fb_landreman_axisymmetric COMMAND test_landreman_free_boundary)
-set_tests_properties(ideal_fb_landreman_axisymmetric PROPERTIES
-    TIMEOUT 180 PROCESSORS 2 ENVIRONMENT "OMP_NUM_THREADS=2;OPENBLAS_NUM_THREADS=1")
-# E3.3: the same cases through the full-surface R2 BEM exterior (24 rotated
-# sectors, block-circulant assembly, per-harmonic Steklov form), compared
-# with the per-n exterior. bem3d16 is the chain=16 level only; the two-level
-# gate with its refinement checks runs nightly (.github/ci/nightly).
-add_test(NAME ideal_fb_landreman_bem3d16_axisymmetric
-    COMMAND test_landreman_free_boundary bem3d16)
-add_test(NAME ideal_fb_landreman_bem3d_axisymmetric
-    COMMAND test_landreman_free_boundary bem3d)
-set_tests_properties(ideal_fb_landreman_bem3d16_axisymmetric PROPERTIES
-    TIMEOUT 600 PROCESSORS 4 ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
-set_tests_properties(ideal_fb_landreman_bem3d_axisymmetric PROPERTIES
-    TIMEOUT 1800 PROCESSORS 4 ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
-add_executable(test_ideal_free_boundary test/test_ideal_free_boundary.f90
-    test/generated/ideal_fb_kink_leaves.f90)
-target_link_libraries(test_ideal_free_boundary PRIVATE milca)
-add_test(NAME ideal_fb_schur_spectrum COMMAND test_ideal_free_boundary spectrum)
-add_executable(test_deck_chart test/test_deck_chart.f90)
-target_link_libraries(test_deck_chart PRIVATE milca)
-add_test(NAME deck_chart COMMAND test_deck_chart)
-add_executable(test_ideal_fb_bem_analytic test/test_ideal_fb_bem_analytic.f90)
-target_link_libraries(test_ideal_fb_bem_analytic PRIVATE milca)
-add_test(NAME ideal_fb_bem_analytic COMMAND test_ideal_fb_bem_analytic)
-set_tests_properties(ideal_fb_schur_spectrum PROPERTIES ENVIRONMENT
-    "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4 TIMEOUT 120)
-add_test(NAME ideal_fb_physical_kink COMMAND test_ideal_free_boundary kink_mass)
-set_tests_properties(ideal_fb_physical_kink PROPERTIES ENVIRONMENT
-    "OMP_NUM_THREADS=8;OPENBLAS_NUM_THREADS=1" PROCESSORS 8 TIMEOUT 300
-    LABELS "mhd;stability;slow")
-add_test(NAME ideal_fb_fixed_kink COMMAND test_ideal_free_boundary fixed_kink)
-set_tests_properties(ideal_fb_fixed_kink PROPERTIES ENVIRONMENT
-    "OMP_NUM_THREADS=8;OPENBLAS_NUM_THREADS=1" PROCESSORS 8 TIMEOUT 300
-    LABELS "mhd;stability;slow")
-add_test(NAME ideal_fb_fixed_pinch COMMAND test_ideal_free_boundary fixed_pinch)
-set_tests_properties(ideal_fb_fixed_pinch PROPERTIES ENVIRONMENT
-    "OMP_NUM_THREADS=8;OPENBLAS_NUM_THREADS=1" PROCESSORS 8 TIMEOUT 300
-    LABELS "mhd;stability;slow")
-add_test(NAME ideal_fb_external_kink COMMAND test_ideal_free_boundary kink)
-set_tests_properties(ideal_fb_external_kink PROPERTIES ENVIRONMENT
-    "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4 TIMEOUT 120)
-add_test(NAME ideal_fb_derivatives COMMAND test_ideal_free_boundary derivatives)
-add_test(NAME ideal_fb_level_transfer COMMAND test_ideal_free_boundary transfer)
-milca_test_labels(ideal_fb_level_transfer fast CLASSES mhd
-    TARGETS test_ideal_free_boundary)
-add_test(NAME ideal_fb_watchdog COMMAND test_ideal_free_boundary watchdog)
-milca_test_labels(ideal_fb_watchdog fast CLASSES mhd
-    TARGETS test_ideal_free_boundary)
-add_test(NAME ideal_fb_bem_derivatives COMMAND test_ideal_free_boundary bem)
-milca_test_labels(ideal_fb_bem_derivatives fast CLASSES mhd
-    TARGETS test_ideal_free_boundary)
-add_test(NAME ideal_fb_bem_angle COMMAND test_ideal_free_boundary bem_angle)
-milca_test_labels(ideal_fb_bem_angle fast CLASSES mhd
-    TARGETS test_ideal_free_boundary)
-add_test(NAME ideal_fb_nystrom COMMAND test_ideal_free_boundary nystrom)
-milca_test_labels(ideal_fb_nystrom fast CLASSES mhd
-    TARGETS test_ideal_free_boundary)
-add_test(NAME ideal_fb_vertical_newton COMMAND test_ideal_free_boundary vertical)
-add_executable(test_field_shell test/test_field_shell.f90)
-target_link_libraries(test_field_shell PRIVATE milca_field)
-add_test(NAME field_shell_locate_exact COMMAND test_field_shell)
-foreach(k 2 3)
-    add_test(NAME ideal_fb_vacuum_exact_n0_p${k} COMMAND test_ideal_free_boundary vacuum ${k})
-endforeach()
-add_test(NAME ideal_fb_vacuum_gamma_c_independence_n3
-    COMMAND test_ideal_free_boundary vacuum3d 3)
-add_test(NAME ideal_fb_slide_gauge_curl_free COMMAND test_ideal_free_boundary slide)
-add_test(NAME ideal_fb_hypotheses_bordering COMMAND test_ideal_free_boundary hypotheses)
-add_test(NAME ideal_fb_negative_curvature COMMAND test_ideal_free_boundary curvature)
-set_tests_properties(ideal_fb_derivatives ideal_fb_vertical_newton
-    ideal_fb_slide_gauge_curl_free ideal_fb_hypotheses_bordering
-    ideal_fb_negative_curvature
-    ideal_fb_vacuum_exact_n0_p2
-    ideal_fb_vacuum_exact_n0_p3 ideal_fb_vacuum_gamma_c_independence_n3 PROPERTIES
-    TIMEOUT 600 ENVIRONMENT "OMP_NUM_THREADS=4")
-# One compiled ideal_map_cases module shared by the ideal map test programs.
-add_library(milca_ideal_map_cases_test STATIC test/support/ideal_map_cases.f90)
-target_link_libraries(milca_ideal_map_cases_test PUBLIC milca)
-add_executable(test_ideal_map_axisymmetric test/test_ideal_map_axisymmetric.f90)
-target_link_libraries(test_ideal_map_axisymmetric PRIVATE milca_ideal_map_cases_test)
-# Parallel-only Levenberg-Marquardt term (docs/ideal-map-3d.md).
-add_executable(test_ideal_map_parallel test/test_ideal_map_parallel.f90)
-target_link_libraries(test_ideal_map_parallel PRIVATE milca_ideal_map_cases_test)
-add_test(NAME ideal_map_parallel_mass COMMAND test_ideal_map_parallel unit 32 2)
-add_test(NAME ideal_map_parallel_damping_p2
-    COMMAND test_ideal_map_parallel compare 32 2)
-set_tests_properties(ideal_map_parallel_mass ideal_map_parallel_damping_p2
-    PROPERTIES TIMEOUT 600 PROCESSORS 2
-    ENVIRONMENT "OMP_NUM_THREADS=2;OPENBLAS_NUM_THREADS=1")
-add_executable(test_ideal_map_hessian test/test_ideal_map_hessian.f90
-    test/support/ideal_map_hessian_oracle.f90)
-target_link_libraries(test_ideal_map_hessian PRIVATE milca)
-add_test(NAME ideal_map_hessian_sum_factorisation_oracle COMMAND test_ideal_map_hessian)
-set_tests_properties(ideal_map_hessian_sum_factorisation_oracle PROPERTIES TIMEOUT 120
-    PROCESSORS 2 ENVIRONMENT "OMP_NUM_THREADS=2;OPENBLAS_NUM_THREADS=1")
-foreach(degree RANGE 4 6)
-    add_test(NAME ideal_map_hessian_p${degree}_oracle
-        COMMAND test_ideal_map_hessian ${degree})
-    set_tests_properties(ideal_map_hessian_p${degree}_oracle PROPERTIES TIMEOUT 120
-        PROCESSORS 2 ENVIRONMENT "OMP_NUM_THREADS=2;OPENBLAS_NUM_THREADS=1")
-endforeach()
-add_executable(test_equilibrium_3d test/test_equilibrium_3d.f90)
-target_link_libraries(test_equilibrium_3d PRIVATE milca)
-add_test(NAME equilibrium_forward_landreman_sheared COMMAND test_equilibrium_3d sheared-forward)
-set_tests_properties(equilibrium_forward_landreman_sheared PROPERTIES PROCESSORS 8 TIMEOUT 120
-    ENVIRONMENT "OMP_NUM_THREADS=8;OPENBLAS_NUM_THREADS=1;OMP_WAIT_POLICY=passive")
-# Arguments: TAU MPOL NTOR NODES DEGREE and B/p/label gates at about twice the
-# observed sampled errors recorded in docs/ideal-seed-3d.md; the P3 case also
-# solves the coarse P2 level and requires every error to decrease.
-add_test(NAME equilibrium_d8_landreman_3d_integer
-    COMMAND test_equilibrium_3d 0 2 2 8 2 0.075 0.19 0.35)
-add_test(NAME equilibrium_d8_landreman_3d_p3
-    COMMAND test_equilibrium_3d 0 4 4 16 3 2.3e-3 2.2e-2 3.3e-2 2 2 8 2)
-set_tests_properties(equilibrium_d8_landreman_3d_p3 PROPERTIES PROCESSORS 4 TIMEOUT 180)
-# 24 boundary nodes: the damped Hessian is indefinite near the solution
-# (relabelling near-nulls), which the inertia-controlled Newton must pass.
-add_test(NAME equilibrium_d8_landreman_3d_p3_24
-    COMMAND test_equilibrium_3d 0 4 4 24 3 2e-3 1.5e-2 2.2e-2 2 2 8 2)
-set_tests_properties(equilibrium_d8_landreman_3d_p3_24 PROPERTIES PROCESSORS 4 TIMEOUT 180)
-add_test(NAME equilibrium_d8_issan_3d_integer
-    COMMAND test_equilibrium_3d 0.4 2 2 8 2 0.055 0.14 0.26)
-set_tests_properties(equilibrium_d8_landreman_3d_integer equilibrium_d8_issan_3d_integer
-    PROPERTIES PROCESSORS 4 TIMEOUT 60)
-add_executable(test_map_3d_equilibrium test/test_map_3d_equilibrium.f90)
-target_link_libraries(test_map_3d_equilibrium PRIVATE milca)
-add_test(NAME equilibrium_map_3d_readback COMMAND test_map_3d_equilibrium)
-set_tests_properties(equilibrium_map_3d_readback PROPERTIES PROCESSORS 4 TIMEOUT 60)
-add_executable(test_ideal_seed_3d test/test_ideal_seed_3d.f90)
-target_link_libraries(test_ideal_seed_3d PRIVATE milca)
-add_test(NAME ideal_seed_3d_boundary_profiles COMMAND test_ideal_seed_3d)
-set_tests_properties(ideal_seed_3d_boundary_profiles PROPERTIES PROCESSORS 4 TIMEOUT 60)
 add_executable(test_nested_seed_input test/test_nested_seed_input.f90)
 target_link_libraries(test_nested_seed_input PRIVATE milca)
-add_executable(test_ideal_map_field_angle test/test_ideal_map_field_angle.f90)
-target_link_libraries(test_ideal_map_field_angle PRIVATE milca)
-add_test(NAME ideal_map_field_angle COMMAND test_ideal_map_field_angle)
-set_tests_properties(ideal_map_field_angle PROPERTIES PROCESSORS 4 TIMEOUT 120
-    ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
-add_executable(test_map_3d_loop test/test_map_3d_loop.f90)
-target_link_libraries(test_map_3d_loop PRIVATE milca)
-add_test(NAME equilibrium_map_3d_loop COMMAND test_map_3d_loop)
-set_tests_properties(equilibrium_map_3d_loop PROPERTIES PROCESSORS 1 TIMEOUT 60)
-add_executable(test_ideal_map_hvp test/test_ideal_map_hvp.f90)
-target_link_libraries(test_ideal_map_hvp PRIVATE milca)
-add_test(NAME ideal_map_hvp COMMAND test_ideal_map_hvp)
-set_tests_properties(ideal_map_hvp PROPERTIES PROCESSORS 4
-    ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
-add_executable(test_ideal_map_relabel test/test_ideal_map_relabel.f90)
-target_link_libraries(test_ideal_map_relabel PRIVATE milca)
-add_test(NAME ideal_map_relabel COMMAND test_ideal_map_relabel)
-set_tests_properties(ideal_map_relabel PROPERTIES PROCESSORS 4
-    ENVIRONMENT "OMP_NUM_THREADS=4")
-add_executable(test_ideal_map_mode_pc test/test_ideal_map_mode_pc.f90)
-target_link_libraries(test_ideal_map_mode_pc PRIVATE milca)
-add_test(NAME ideal_map_mode_pc COMMAND test_ideal_map_mode_pc)
-set_tests_properties(ideal_map_mode_pc PROPERTIES PROCESSORS 4
-    ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
-add_executable(test_ideal_map_matrix_free test/test_ideal_map_matrix_free.f90)
-target_link_libraries(test_ideal_map_matrix_free PRIVATE milca)
-add_test(NAME ideal_map_matrix_free COMMAND test_ideal_map_matrix_free)
-set_tests_properties(ideal_map_matrix_free PROPERTIES PROCESSORS 4
-    ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
-add_executable(test_winslow_seed test/test_winslow_seed.f90)
-target_link_libraries(test_winslow_seed PRIVATE milca)
-add_test(NAME ideal_seed_3d_winslow COMMAND test_winslow_seed)
-set_tests_properties(ideal_seed_3d_winslow PROPERTIES PROCESSORS 4 TIMEOUT 120
-    ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
-add_test(NAME ideal_seed_3d_winslow_helias COMMAND test_winslow_seed helias)
-set_tests_properties(ideal_seed_3d_winslow_helias PROPERTIES PROCESSORS 4 TIMEOUT 1800
-    ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
 add_executable(test_toroidal_profile_hermite test/test_toroidal_profile_hermite.f90)
 target_link_libraries(test_toroidal_profile_hermite PRIVATE milca)
-add_test(NAME ideal_seed_3d_hermite_profile COMMAND test_toroidal_profile_hermite)
-add_test(NAME ideal_seed_3d_nested_input COMMAND test_nested_seed_input)
-set_tests_properties(ideal_seed_3d_nested_input PROPERTIES PROCESSORS 4 TIMEOUT 120
+# Exact three-dimensional equilibria with pressure, the last one without
+# stellarator symmetry.
+add_executable(test_spline_fourier_exact test/test_spline_fourier_exact.f90)
+target_link_libraries(test_spline_fourier_exact PRIVATE milca)
+foreach(case landreman sheared issan)
+    add_test(NAME spline_fourier_exact_${case} COMMAND test_spline_fourier_exact ${case})
+    set_tests_properties(spline_fourier_exact_${case} PROPERTIES PROCESSORS 4 TIMEOUT 300
+        ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
+    milca_test_labels(spline_fourier_exact_${case} fast CLASSES mhd TARGETS test_spline_fourier_exact)
+endforeach()
+add_test(NAME toroidal_profile_hermite COMMAND test_toroidal_profile_hermite)
+add_test(NAME nested_seed_input COMMAND test_nested_seed_input)
+set_tests_properties(nested_seed_input PROPERTIES PROCESSORS 4 TIMEOUT 120
     ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
-add_test(NAME ideal_seed_boundary_label
-    COMMAND test_ideal_map_axisymmetric seedboundary)
-add_test(NAME ideal_map_derivatives_and_rotation_null
-    COMMAND test_ideal_map_axisymmetric derivatives)
-add_test(NAME ideal_map_n3_leakage COMMAND test_ideal_map_axisymmetric leakage)
-foreach(k 2 3)
-    add_test(NAME ideal_map_n0_solovev_a3_p${k}
-        COMMAND test_ideal_map_axisymmetric solovev ${k})
-    add_test(NAME ideal_map_n0_shaped_solovev_p${k}
-        COMMAND test_ideal_map_axisymmetric shaped ${k})
-endforeach()
-# Shaped Solovev ladders at degrees 4 - 6 against the exact flux (no 2D GS
-# oracle above P3), and the Lagrange jets and curved meshes for degrees 2 .. 8.
-add_test(NAME ideal_map_triangle_lagrange_p2_p8
-    COMMAND test_ideal_map_axisymmetric basis)
-foreach(k 4 5 6)
-    add_test(NAME ideal_map_n0_shaped_solovev_p${k}
-        COMMAND test_ideal_map_axisymmetric shapedho ${k})
-    set_tests_properties(ideal_map_n0_shaped_solovev_p${k} PROPERTIES
-        TIMEOUT 1800 PROCESSORS 4 ENVIRONMENT OMP_NUM_THREADS=4)
-endforeach()
-# Three-mesh scientific regression ladders reserve four threads.
-set_tests_properties(ideal_map_n3_leakage ideal_map_n0_solovev_a3_p2
-    ideal_map_n0_solovev_a3_p3 ideal_map_n0_shaped_solovev_p2 PROPERTIES
-    TIMEOUT 900 PROCESSORS 4 ENVIRONMENT OMP_NUM_THREADS=4)
-# Nested seed with offset axis must return, at order k + 1.
-add_test(NAME ideal_map_n0_seed_return_a3_p2 COMMAND test_ideal_map_axisymmetric seed 2)
-add_test(NAME ideal_map_n0_seed_return_shaped_p2
-    COMMAND test_ideal_map_axisymmetric seedshaped 2)
-# P3 ladder: transversal gauge weight 1e-2, initial damping 1e-6, stop at
-# 1e-11 x the seed gradient (docs/ideal-map-3d.md). Shaped P3 is open.
-add_test(NAME ideal_map_n0_seed_return_a3_p3
-    COMMAND test_ideal_map_axisymmetric seed 3 v 7 -1 1 1e-6 1e-2 1e-11)
-set_tests_properties(ideal_map_n0_seed_return_a3_p3
-    PROPERTIES TIMEOUT 2400 PROCESSORS 4 ENVIRONMENT OMP_NUM_THREADS=4)
-set_tests_properties(ideal_map_n0_seed_return_shaped_p2
-    PROPERTIES TIMEOUT 2400 PROCESSORS 4 ENVIRONMENT OMP_NUM_THREADS=4)
-# Nested solve: omega eliminated exactly (no gauge form), Newton on W_red(nu)
-# with the Schur-complement step; LM damping 1e-4 on nu only (1e-6 reached a
-# second stationary point with higher W on the P2 ladder).
-add_test(NAME ideal_map_reduced_omega_derivatives
-    COMMAND test_ideal_map_axisymmetric reduced)
-# Field-line slides g b_pol (and, at P3, the r^2-weighted translation) are
-# near-nulls of W_red that vanish with h; the nested axis basis removes them.
-# omega = f(chi) is a near-null of W at fixed nu (probes 7, 8), removed by
-# the omega gauge moments.
-foreach(k 2 3)
-    add_test(NAME ideal_map_nested_slide_null_p${k}
-        COMMAND test_ideal_map_axisymmetric gauge ${k})
-endforeach()
-add_test(NAME ideal_map_n0_seed_nested_a3_p2
-    COMMAND test_ideal_map_axisymmetric seed 2 v 7 -1 1 1e-4 -1 1e-11 n)
-add_test(NAME ideal_map_n0_seed_nested_a3_p3
-    COMMAND test_ideal_map_axisymmetric seed 3 v 7 -1 1 1e-4 -1 1e-11 n)
-add_test(NAME ideal_map_n0_seed_nested_shaped_p3
-    COMMAND test_ideal_map_axisymmetric seedshaped 3 v 7 -1 1 1e-4 -1 1e-11 n)
-set_tests_properties(ideal_map_n0_seed_nested_a3_p2 ideal_map_n0_seed_nested_a3_p3
-    PROPERTIES TIMEOUT 2400 PROCESSORS 4 ENVIRONMENT OMP_NUM_THREADS=4)
-set_tests_properties(ideal_map_n0_seed_nested_shaped_p3
-    PROPERTIES TIMEOUT 4800 PROCESSORS 4 ENVIRONMENT OMP_NUM_THREADS=4)
-add_test(NAME ideal_map_factor_cache COMMAND test_ideal_map_axisymmetric factor 2)
-add_test(NAME ideal_map_masked_factor_step COMMAND test_ideal_map_axisymmetric factorstep 2)
-add_test(NAME ideal_map_continuation COMMAND test_ideal_map_axisymmetric continuation 4)
-set_tests_properties(ideal_map_continuation
-    PROPERTIES PROCESSORS 4 ENVIRONMENT OMP_NUM_THREADS=4)
-add_test(NAME ideal_map_n0_normalised_residual_a3_p2
-    COMMAND test_ideal_map_axisymmetric residual 2)
-set_tests_properties(ideal_map_n0_normalised_residual_a3_p2
-    PROPERTIES TIMEOUT 900 PROCESSORS 4 ENVIRONMENT OMP_NUM_THREADS=4)
-set_tests_properties(ideal_map_n0_seed_return_a3_p2
-    PROPERTIES TIMEOUT 1800 PROCESSORS 4 ENVIRONMENT OMP_NUM_THREADS=4)
-set_tests_properties(ideal_map_n0_shaped_solovev_p3 PROPERTIES
-    TIMEOUT 2400 PROCESSORS 4 ENVIRONMENT OMP_NUM_THREADS=4)
 # gs_coupling and gs_free_boundary threads come from the project-wide MILCA_ENABLE_OPENMP option.
 add_executable(test_gs_coils test/test_gs_coils.f90)
 target_link_libraries(test_gs_coils PRIVATE milca)
@@ -1207,9 +957,6 @@ target_link_libraries(test_flux_map_3d PRIVATE milca_eulerian_test)
 add_test(NAME flux_map_3d_gate_f2a COMMAND test_flux_map_3d solovev)
 add_test(NAME flux_map_3d_axisymmetric_gate_f2a COMMAND test_flux_map_3d solovev 3 1)
 add_test(NAME flux_map_3d_gate_f2b COMMAND test_flux_map_3d landreman)
-add_executable(test_equilibrium_map_inverse test/test_equilibrium_map_inverse.f90)
-target_link_libraries(test_equilibrium_map_inverse PRIVATE milca_eulerian_test)
-add_test(NAME equilibrium_map_inverse_solovev COMMAND test_equilibrium_map_inverse)
 add_executable(test_flux_map_force test/test_flux_map_force.f90)
 target_link_libraries(test_flux_map_force PRIVATE milca_eulerian_test)
 add_test(NAME flux_map_force_balance COMMAND test_flux_map_force)
@@ -1219,7 +966,7 @@ add_test(NAME flux_map_benchmark_wall_toroidal_interpolation COMMAND test_flux_m
     "${CMAKE_SOURCE_DIR}/benchmarks/flux-map-standard/li383/input.li383-iota" unused wall)
 set_tests_properties(flux_map_benchmark_wall_toroidal_interpolation PROPERTIES TIMEOUT 20)
 add_test(NAME flux_map_benchmark_integer_deck_field COMMAND ${CMAKE_COMMAND}
-    -DDECKGEN=$<TARGET_FILE:test_equilibrium_3d> -DFLUX_MAP=$<TARGET_FILE:test_flux_map_qa>
+    -DDECKGEN=$<TARGET_FILE:test_spline_fourier_exact> -DFLUX_MAP=$<TARGET_FILE:test_flux_map_qa>
     -DWORK=${CMAKE_BINARY_DIR}/flux-map-integer-deck
     -P ${CMAKE_SOURCE_DIR}/test/check_flux_map_integer_deck.cmake)
 set_tests_properties(flux_map_benchmark_integer_deck_field PROPERTIES TIMEOUT 60 LABELS fast
@@ -2031,41 +1778,27 @@ add_test(NAME equilibrium_nested_spline-fourier-current-legendre COMMAND ${CMAKE
     -P ${CMAKE_SOURCE_DIR}/test/check_nested_current_legendre.cmake)
 set_tests_properties(equilibrium_nested_spline-fourier-current-legendre PROPERTIES
     ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
-# The spline-Fourier free boundary at its defaults (Nystrom exterior,
-# pressure balance, prescribed current) against the triangle-Fourier lane on
-# the same deck: one equilibrium.
-add_test(NAME equilibrium_nested_free-boundary-tokamak-spline-fourier COMMAND ${CMAKE_COMMAND}
-    -DAPP=$<TARGET_FILE:nested_equilibrium>
-    -DCHECK=$<TARGET_FILE:test_nested_equilibrium_app>
-    -DMGRID=$<TARGET_FILE:test_mgrid_field>
-    -DCONFIG=${CMAKE_SOURCE_DIR}/examples/nested-equilibrium/free-boundary-tokamak.nml
-    -DWORK=${CMAKE_BINARY_DIR}/nested-equilibrium-free-boundary-tokamak-spline-fourier
-    "-DSETTINGS=coupling_margin = 0.6, discretisation = 'triangle', boundary_nodes = 24, iota_nodes = 6;map_mpol = 6, radial_elements = 8"
-    -P ${CMAKE_SOURCE_DIR}/test/check_nested_free_boundary.cmake)
-set_tests_properties(equilibrium_nested_free-boundary-tokamak-spline-fourier PROPERTIES
-    TIMEOUT 600 PROCESSORS 4 ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
-milca_test_labels(equilibrium_nested_free-boundary-tokamak-spline-fourier fast CLASSES mhd
-    TARGETS nested_equilibrium test_nested_equilibrium_app test_mgrid_field)
-# The same tokamak from a start raised by 0.02 m without up-down symmetry: the
-# asymmetric map returns to the up-down symmetric equilibrium.
-# The field 4 lifts the plasma: the asymmetric free boundary against the
-# triangle-Fourier map (boundary_nodes 24, iota_nodes 6) on the same deck,
-# raxis, wb, volume and edge iota as of commit 3a6b4712.
-foreach(case "asymmetric-start|map_mpol = 6, radial_elements = 8;zbc(0,0) = 0.02, zbc(0,1) = 0.04, map_mpol = 6, radial_elements = 8|"
+# Free boundary at the defaults (Nystrom exterior, pressure balance, prescribed
+# current) on the synthetic coil field of test_mgrid_field. EXPECTED: raxis, wb,
+# volume and edge iota of the removed map on triangles (commit c2649e45,
+# boundary_nodes 24, iota_nodes 6, with vacuum = 'shell' and, for the
+# asymmetric case, 'bem'). symmetric: also from a start raised by 0.02 m without
+# up-down symmetry. asymmetric: field 4 lifts the plasma.
+foreach(case "symmetric|map_mpol = 6, radial_elements = 8;zbc(0,0) = 0.02, zbc(0,1) = 0.04, map_mpol = 6, radial_elements = 8|0.936792552 0.0157638570 1.02741505 0.136209303"
         "asymmetric|zbc(0,1) = 0.001, extcur(4) = 0.0005, map_mpol = 6, radial_elements = 8|0.9362085 0.0157638471 1.0261103 0.1361097")
     string(REGEX MATCH "^([^|]*)[|]([^|]*)[|]([^|]*)$" found "${case}")
-    set(name ${CMAKE_MATCH_1})
-    add_test(NAME equilibrium_nested_free-boundary-${name} COMMAND ${CMAKE_COMMAND}
+    set(name equilibrium_nested_free-boundary-${CMAKE_MATCH_1})
+    add_test(NAME ${name} COMMAND ${CMAKE_COMMAND}
         -DAPP=$<TARGET_FILE:nested_equilibrium>
         -DCHECK=$<TARGET_FILE:test_nested_equilibrium_app>
         -DMGRID=$<TARGET_FILE:test_mgrid_field>
         -DCONFIG=${CMAKE_SOURCE_DIR}/examples/nested-equilibrium/free-boundary-tokamak.nml
-        -DWORK=${CMAKE_BINARY_DIR}/nested-equilibrium-free-boundary-${name}
+        -DWORK=${CMAKE_BINARY_DIR}/${name}
         "-DSETTINGS=${CMAKE_MATCH_2}" "-DEXPECTED=${CMAKE_MATCH_3}"
         -P ${CMAKE_SOURCE_DIR}/test/check_nested_free_boundary.cmake)
-    set_tests_properties(equilibrium_nested_free-boundary-${name} PROPERTIES
+    set_tests_properties(${name} PROPERTIES
         TIMEOUT 600 PROCESSORS 4 ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
-    milca_test_labels(equilibrium_nested_free-boundary-${name} fast CLASSES mhd
+    milca_test_labels(${name} fast CLASSES mhd
         TARGETS nested_equilibrium test_nested_equilibrium_app test_mgrid_field)
 endforeach()
 # Manufactured vacuum free boundary: the rotating ellipse is a flux surface of
@@ -2077,7 +1810,7 @@ add_test(NAME equilibrium_nested_free-boundary-manufactured-ellipse COMMAND ${CM
     -DAPP=$<TARGET_FILE:nested_equilibrium>
     -DGEN=$<TARGET_FILE:test_manufactured_ellipse>
     -DWORK=${CMAKE_BINARY_DIR}/nested-equilibrium-free-boundary-manufactured-ellipse
-    "-DSETTINGS=discretisation = 'spline_fourier', map_mpol = 6, map_ntor = 4, radial_elements = 8, tolerance = 1e-10, free_closure = 'pressure',;discretisation = 'spline_fourier', map_mpol = 6, map_ntor = 4, radial_elements = 8, tolerance = 1e-10, free_closure = 'pressure', free_solver = 'trust', free_start = 'deck',"
+    "-DSETTINGS=map_mpol = 6, map_ntor = 4, radial_elements = 8, tolerance = 1e-10, free_closure = 'pressure',;map_mpol = 6, map_ntor = 4, radial_elements = 8, tolerance = 1e-10, free_closure = 'pressure', free_solver = 'trust', free_start = 'deck',"
     -DTOL=1e-6
     -P ${CMAKE_SOURCE_DIR}/test/check_manufactured_ellipse.cmake)
 set_tests_properties(equilibrium_nested_free-boundary-manufactured-ellipse PROPERTIES
@@ -2094,7 +1827,7 @@ add_test(NAME equilibrium_nested_free-boundary-far-start COMMAND ${CMAKE_COMMAND
     -DMGRID=$<TARGET_FILE:test_mgrid_field>
     -DCONFIG=${CMAKE_SOURCE_DIR}/examples/nested-equilibrium/free-boundary-tokamak.nml
     -DWORK=${CMAKE_BINARY_DIR}/nested-equilibrium-free-boundary-far-start
-    "-DSETTINGS=discretisation = 'spline_fourier', free_angle = 'slice', map_mpol = 4, radial_elements = 6, vacuum_nystrom_grid = 24, 48,"
+    "-DSETTINGS=free_angle = 'slice', map_mpol = 4, radial_elements = 6, vacuum_nystrom_grid = 24, 48,"
     "-DFROM=rbc(0,0) = 0.945" "-DTO=rbc(0,0) = 1.095" -DSCALE=0.1
     -P ${CMAKE_SOURCE_DIR}/test/check_nested_far_start.cmake)
 set_tests_properties(equilibrium_nested_free-boundary-far-start PROPERTIES
@@ -2231,17 +1964,6 @@ add_test(NAME equilibrium_nested_qi-nfp2-current-free COMMAND ${CMAKE_COMMAND}
 set_tests_properties(equilibrium_nested_qi-nfp2-current-free PROPERTIES
     TIMEOUT 1800 PROCESSORS 8
     ENVIRONMENT "OMP_NUM_THREADS=8;OPENBLAS_NUM_THREADS=1")
-# The helical ellipse in the deck chart against the same deck in the
-# cylindrical chart.
-add_test(NAME equilibrium_nested_deck-chart COMMAND ${CMAKE_COMMAND}
-    -DAPP=$<TARGET_FILE:nested_equilibrium>
-    -DCHECK=$<TARGET_FILE:test_nested_equilibrium_app>
-    -DCONFIG=${CMAKE_SOURCE_DIR}/examples/nested-equilibrium/helical-ellipse-deck-chart.nml
-    -DREFERENCE=${CMAKE_SOURCE_DIR}/examples/nested-equilibrium/helical-ellipse.nml
-    -DWORK=${CMAKE_BINARY_DIR}/nested-equilibrium-deck-chart
-    -P ${CMAKE_SOURCE_DIR}/test/check_nested_equilibrium.cmake)
-set_tests_properties(equilibrium_nested_deck-chart PROPERTIES
-    ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
 add_executable(pp_fusion_eft_export app/pp_fusion_eft_export.f90)
 add_dependencies(pp_fusion_eft_export milca_build_info)
 target_include_directories(pp_fusion_eft_export PRIVATE ${CMAKE_BINARY_DIR}/result_include)
@@ -2387,8 +2109,6 @@ if(MILCA_FORTSYM_BUILD)
             -DWORK=${CMAKE_BINARY_DIR}/rm0_regeneration
             -DLEAF=milca_gs_symmetry_leaves.f90
             -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
-    add_executable(gen_ideal_fb_kink gen/gen_ideal_fb_kink.f90)
-    target_link_libraries(gen_ideal_fb_kink PRIVATE milca_gen_support)
     add_executable(test_gs_symbolic test/test_gs_symbolic.f90)
     target_link_libraries(test_gs_symbolic PRIVATE milca_gen_support)
     add_test(NAME grad_shafranov_symbolic_identities COMMAND test_gs_symbolic)
@@ -2454,12 +2174,10 @@ if(MILCA_FORTSYM_BUILD)
         COMMAND test_gs_variational_identities ${gs_check_dir}/wrong_weight.f90)
     set_tests_properties(grad_shafranov_rejects_wrong_weak_source_weight PROPERTIES
         WILL_FAIL TRUE WORKING_DIRECTORY ${gs_check_dir}/wrong_weight)
-    foreach(generator vrmhd_leaves gs_error grad_shafranov ideal_map ideal_gll ideal_xi
-            ideal_response_error equilibrium_core curve_chart ideal_seed_3d map_3d_readback
-            ideal_field_angle spline_fourier_map mrx_beltrami nonnested reduced_mhd islands metriplectic
-            vacuum_shell fold_barrier
-            fb_nystrom_flux sf_vacuum
-            landreman nested_oracles winslow_seed eulerian_clebsch flux_map
+    foreach(generator vrmhd_leaves gs_error grad_shafranov ideal_map ideal_xi
+            ideal_response_error equilibrium_core curve_chart toroidal_profile
+            spline_fourier_map mrx_beltrami nonnested reduced_mhd islands metriplectic
+            sf_vacuum nested_oracles winslow_seed eulerian_clebsch flux_map
             response_strip_jets
             response_fluid
             alfven_continuum orbit_spectrum gs_coarea gs_free_figures gs_inverse boozer_file boozer_orbit dk_pitch dk_mono dk_ambipolar dk_hp dk_ntv dk_collop ntv_boozer
@@ -2481,14 +2199,6 @@ if(MILCA_FORTSYM_BUILD)
         -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
     milca_test_labels(gs_free_figures_leaf_regeneration fast CLASSES equilibrium
         TARGETS gen_gs_free_figures)
-    add_test(NAME fb_nystrom_flux_leaf_regeneration COMMAND ${CMAKE_COMMAND}
-        -DGENERATOR=$<TARGET_FILE:gen_fb_nystrom_flux>
-        -DEXPECTED=${CMAKE_SOURCE_DIR}/src/generated/milca_fb_nystrom_flux_leaves.f90
-        -DWORK=${CMAKE_BINARY_DIR}/fb-nystrom-flux-regeneration
-        -DLEAF=milca_fb_nystrom_flux_leaves.f90
-        -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
-    milca_test_labels(fb_nystrom_flux_leaf_regeneration fast CLASSES mhd
-        TARGETS gen_fb_nystrom_flux)
     add_test(NAME sf_vacuum_leaf_regeneration COMMAND ${CMAKE_COMMAND}
         -DGENERATOR=$<TARGET_FILE:gen_sf_vacuum>
         -DEXPECTED=${CMAKE_SOURCE_DIR}/src/generated/milca_sf_vacuum_leaves.f90
@@ -2666,12 +2376,6 @@ if(MILCA_FORTSYM_BUILD)
         -DEXPECTED=${CMAKE_SOURCE_DIR}/src/generated/milca_nested_oracle_leaves.f90
         -DWORK=${CMAKE_BINARY_DIR}/nested-oracle-regeneration
         -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_nested_oracle_regeneration.cmake)
-    add_test(NAME ideal_field_angle_regeneration COMMAND ${CMAKE_COMMAND}
-        -DGENERATOR=$<TARGET_FILE:gen_ideal_field_angle>
-        -DLEAF=milca_ideal_field_angle_leaves.f90
-        -DEXPECTED=${CMAKE_SOURCE_DIR}/src/generated/milca_ideal_field_angle_leaves.f90
-        -DWORK=${CMAKE_BINARY_DIR}/ideal-field-angle-regeneration
-        -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
     add_test(NAME homma_leaves_regeneration COMMAND ${CMAKE_COMMAND}
         -DGENERATOR=$<TARGET_FILE:gen_homma>
         -DLEAF=milca_homma_leaves.f90
@@ -2718,16 +2422,11 @@ if(MILCA_FORTSYM_BUILD)
         -DEXPECTED=${CMAKE_SOURCE_DIR}/src/generated/milca_winslow_seed_leaves.f90
         -DWORK=${CMAKE_BINARY_DIR}/winslow-seed-regeneration
         -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
-    add_test(NAME ideal_seed_3d_regeneration COMMAND ${CMAKE_COMMAND}
-        -DGENERATOR=$<TARGET_FILE:gen_ideal_seed_3d>
-        -DEXPECTED=${CMAKE_SOURCE_DIR}/src/generated/milca_ideal_seed_3d_leaves.f90
+    add_test(NAME toroidal_profile_regeneration COMMAND ${CMAKE_COMMAND}
+        -DGENERATOR=$<TARGET_FILE:gen_toroidal_profile>
+        -DEXPECTED=${CMAKE_SOURCE_DIR}/src/generated/milca_toroidal_profile_leaves.f90
         -DWORK=${CMAKE_BINARY_DIR}/ideal-seed-3d-regeneration
-        -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_ideal_seed_3d_regeneration.cmake)
-    add_test(NAME equilibrium_map_3d_regeneration COMMAND ${CMAKE_COMMAND}
-        -DGENERATOR=$<TARGET_FILE:gen_map_3d_readback>
-        -DEXPECTED=${CMAKE_SOURCE_DIR}/src/generated/milca_map_3d_readback_leaves.f90
-        -DWORK=${CMAKE_BINARY_DIR}/map-3d-readback-regeneration
-        -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_map_3d_readback_regeneration.cmake)
+        -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_toroidal_profile_regeneration.cmake)
     add_executable(check_response_strip_current gen/check_response_strip_current.f90)
     target_link_libraries(check_response_strip_current PRIVATE milca_gen_support)
     add_test(NAME response_strip_current_exact_identities
@@ -3606,30 +3305,9 @@ add_executable(gs_load_bench app/gs_load_bench.f90)
 target_link_libraries(gs_load_bench PRIVATE milca)
 add_executable(gs_free app/gs_free.f90)
 target_link_libraries(gs_free PRIVATE milca_io fortplot)
-add_executable(gs_free_3d app/gs_free_3d.f90)
-target_link_libraries(gs_free_3d PRIVATE milca)
 # NL-3a on the gs_free fixture (N = 0): reproduce the 2D free boundary and
 # return from +-15 mm R/Z and +2 % elongation offset starts.
 # One registered test per start case (see milca_test_labels.cmake).
-foreach(case r0 rp rm zp zm el gzm)
-    add_test(NAME gs_free_3d_nl3a_fixture_return_${case} COMMAND ${CMAKE_COMMAND}
-        -DAPP=$<TARGET_FILE:gs_free_3d> -DGS_FREE=$<TARGET_FILE:gs_free>
-        -DFIXTURES=${CMAKE_SOURCE_DIR}/test/fixtures/gs_free
-        -DWORK=${CMAKE_BINARY_DIR}/gs_free_3d_return_${case} -DCASE=${case}
-        -DDISTANCE_LIMIT=1.0e-4 -DDEFECT_LIMIT=1.0e-4
-        -P ${CMAKE_SOURCE_DIR}/test/gs_free_3d_return.cmake)
-    set_tests_properties(gs_free_3d_nl3a_fixture_return_${case} PROPERTIES
-        TIMEOUT 3600 ENVIRONMENT "OMP_NUM_THREADS=4")
-endforeach()
-# Discrete hypotheses (FB-A2, FB-D2) at converged fixture states: A_h + S_h > 0,
-# [grad C; M] of full row rank and one negative direction of S_red (vertical).
-add_test(NAME gs_free_3d_fixture_hypotheses COMMAND ${CMAKE_COMMAND}
-    -DAPP=$<TARGET_FILE:gs_free_3d> -DGS_FREE=$<TARGET_FILE:gs_free>
-    -DFIXTURES=${CMAKE_SOURCE_DIR}/test/fixtures/gs_free -DMODE=hypotheses
-    -DWORK=${CMAKE_BINARY_DIR}/gs_free_3d_hypotheses -DDISTANCE_LIMIT=1.0e-4
-    -DDEFECT_LIMIT=1.0e-4 -P ${CMAKE_SOURCE_DIR}/test/gs_free_3d_return.cmake)
-set_tests_properties(gs_free_3d_fixture_hypotheses PROPERTIES TIMEOUT 3600
-    ENVIRONMENT "OMP_NUM_THREADS=4")
 add_test(NAME gs_free_app_contract COMMAND ${CMAKE_COMMAND}
     -DAPP=$<TARGET_FILE:gs_free> -DFIXTURES=${CMAKE_SOURCE_DIR}/test/fixtures/gs_free
     -DWORK=${CMAKE_BINARY_DIR}/gs_free_app
@@ -3692,7 +3370,6 @@ target_link_libraries(test_ideal_xi PRIVATE milca_mhd)
 add_test(NAME ideal_xi_hessian_and_analytic_limits COMMAND test_ideal_xi)
 set_tests_properties(ideal_xi_hessian_and_analytic_limits PROPERTIES
     ENVIRONMENT "OMP_NUM_THREADS=2" PROCESSORS 2)
-target_sources(milca_mhd PRIVATE src/mhd/map_equilibrium.f90)
 target_sources(milca_equilibrium PRIVATE src/equilibrium/equilibrium_state.f90 src/equilibrium/gs_equilibrium.f90
     src/equilibrium/equilibrium_residual.f90 src/equilibrium/equilibrium_readback.f90
     src/equilibrium/equilibrium_certificate.f90 src/equilibrium/gs_certificate.f90
@@ -3724,13 +3401,6 @@ set_source_files_properties(test/test_curve_chart.f90 PROPERTIES Fortran_PREPROC
 target_link_libraries(test_curve_chart PRIVATE milca_equilibrium)
 foreach(mode circle jets tube periodic invalid)
     add_test(NAME equilibrium_curve_chart_${mode} COMMAND test_curve_chart ${mode})
-endforeach()
-add_executable(test_curve_chart_solver test/test_curve_chart_solver.f90)
-target_link_libraries(test_curve_chart_solver PRIVATE milca_mhd)
-foreach(mode landreman figure8)
-    add_test(NAME ideal_map_curve_chart_${mode} COMMAND test_curve_chart_solver ${mode})
-    set_tests_properties(ideal_map_curve_chart_${mode} PROPERTIES TIMEOUT 120
-        PROCESSORS 4 ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
 endforeach()
 foreach(k 2 3)
     add_test(NAME equilibrium_core_d7_readback_p${k}
@@ -4749,13 +4419,6 @@ endforeach()
 
 include(cmake/milca_cpu_precision.cmake)
 
-add_executable(test_map_equilibrium test/test_map_equilibrium.f90)
-target_link_libraries(test_map_equilibrium PRIVATE milca_mhd)
-foreach(k 2 3)
-    add_test(NAME equilibrium_core_map_state_p${k} COMMAND test_map_equilibrium ${k})
-    set_tests_properties(equilibrium_core_map_state_p${k} PROPERTIES
-        PROCESSORS 8 TIMEOUT 120 ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
-endforeach()
 
 option(MILCA_BUILD_CUDA_PRECISION_BENCHMARK
     "Build experimental CUDA equilibrium precision benchmark" OFF)
@@ -4770,7 +4433,6 @@ include(cmake/milca_operations.cmake)
 include(cmake/milca_separatrix.cmake)
 include(cmake/milca_current_sheet.cmake)
 include(cmake/milca_drift_turbulence.cmake)
-# Existing PR47 R2 consumer, recovered on current providers; no selector adoption.
 target_sources(milca_feec_n PRIVATE
     ${fortfem_SOURCE_DIR}/src/generated/fortfem_parametric_bem_products.f90
     ${fortfem_SOURCE_DIR}/src/generated/fortfem_bem_high_order_products.f90
@@ -4780,107 +4442,13 @@ target_sources(milca_feec_n PRIVATE
     ${fortfem_SOURCE_DIR}/src/bem/parametric_bem_high_order.f90
     ${fortfem_SOURCE_DIR}/src/bem/bem_circulant.f90
     ${fortfem_SOURCE_DIR}/src/bem/exterior_harmonic_fields.f90)
-target_sources(milca_equilibrium PRIVATE src/equilibrium/equilibrium_boundary_3d.f90)
-target_sources(milca_mhd PRIVATE src/mhd/ideal_free_boundary_bem3d.f90)
-add_executable(test_ideal_fb_surface test/test_ideal_fb_surface.f90)
-target_link_libraries(test_ideal_fb_surface PRIVATE milca)
-foreach(k 2 3)
-    foreach(geometry cylinder circle helix)
-        add_test(NAME ideal_fb_chart_surface_${geometry}_p${k}
-            COMMAND test_ideal_fb_surface ${geometry} ${k})
-    endforeach()
-endforeach()
-add_test(NAME ideal_fb_chart_surface_invalid COMMAND test_ideal_fb_surface invalid)
-add_test(NAME ideal_fb_chart_surface_circulant COMMAND test_ideal_fb_surface circulant)
-set_tests_properties(ideal_fb_chart_surface_circulant PROPERTIES
-    TIMEOUT 120 PROCESSORS 4 ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
-add_test(NAME ideal_fb_exterior_frozen_derivatives
-    COMMAND test_ideal_free_boundary frozen-exterior)
-set_tests_properties(ideal_fb_exterior_frozen_derivatives PROPERTIES
-    TIMEOUT 300 PROCESSORS 4 ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
-# Circuit currents as parameters of the nested-map free-boundary residual.
-target_sources(milca_mhd PRIVATE src/mhd/ideal_fb_circuits.f90 src/mhd/ideal_fb_mgrid.f90
-    src/mhd/ideal_fb_nested.f90)
-# mgrid coil-group fields as a free-boundary field basis (synthetic files).
+# mgrid coil-group fields of the free boundary (synthetic files).
+target_sources(milca_mhd PRIVATE src/mhd/mgrid_basis.f90)
 add_executable(test_mgrid_field test/test_mgrid_field.f90)
 target_link_libraries(test_mgrid_field PRIVATE milca milca_io)
-add_test(NAME ideal_fb_mgrid_field COMMAND test_mgrid_field
+add_test(NAME mgrid_field COMMAND test_mgrid_field
     WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
-milca_test_labels(ideal_fb_mgrid_field fast CLASSES mhd TARGETS test_mgrid_field)
-# nested_equilibrium in free boundary on the synthetic coil field of
-# test_mgrid_field: converged, and independent of the coupling surface.
-add_test(NAME equilibrium_nested_free-boundary-tokamak COMMAND ${CMAKE_COMMAND}
-    -DAPP=$<TARGET_FILE:nested_equilibrium>
-    -DCHECK=$<TARGET_FILE:test_nested_equilibrium_app>
-    -DMGRID=$<TARGET_FILE:test_mgrid_field>
-    -DCONFIG=${CMAKE_SOURCE_DIR}/examples/nested-equilibrium/free-boundary-tokamak.nml
-    -DWORK=${CMAKE_BINARY_DIR}/nested-equilibrium-free-boundary-tokamak
-    "-DTRIANGLE=ON"
-    -P ${CMAKE_SOURCE_DIR}/test/check_nested_free_boundary.cmake)
-set_tests_properties(equilibrium_nested_free-boundary-tokamak PROPERTIES
-    TIMEOUT 600 PROCESSORS 4 ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
-milca_test_labels(equilibrium_nested_free-boundary-tokamak fast CLASSES mhd
-    TARGETS nested_equilibrium test_nested_equilibrium_app test_mgrid_field)
-# The same deck with the vacuum on Gamma_p (sheet current and boundary
-# integral equation) and with the shell to Gamma_c:
-# two discretisations of one exterior give one equilibrium.
-add_test(NAME equilibrium_nested_free-boundary-tokamak-vacua COMMAND ${CMAKE_COMMAND}
-    -DAPP=$<TARGET_FILE:nested_equilibrium>
-    -DCHECK=$<TARGET_FILE:test_nested_equilibrium_app>
-    -DMGRID=$<TARGET_FILE:test_mgrid_field>
-    -DCONFIG=${CMAKE_SOURCE_DIR}/examples/nested-equilibrium/free-boundary-tokamak.nml
-    -DWORK=${CMAKE_BINARY_DIR}/nested-equilibrium-free-boundary-tokamak-vacua
-    "-DVACUA=bem;shell;nystrom"
-    "-DTRIANGLE=ON"
-    -P ${CMAKE_SOURCE_DIR}/test/check_nested_free_boundary.cmake)
-set_tests_properties(equilibrium_nested_free-boundary-tokamak-vacua PROPERTIES
-    TIMEOUT 900 PROCESSORS 4 ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
-milca_test_labels(equilibrium_nested_free-boundary-tokamak-vacua slow CLASSES mhd
-    TARGETS nested_equilibrium test_nested_equilibrium_app test_mgrid_field)
-add_executable(test_ideal_fb_circuits test/test_ideal_fb_circuits.f90)
-target_link_libraries(test_ideal_fb_circuits PRIVATE milca)
-add_test(NAME ideal_fb_circuits_derivatives COMMAND test_ideal_fb_circuits derivatives)
-add_test(NAME ideal_fb_circuits_exterior3d COMMAND test_ideal_fb_circuits exterior3d)
-add_executable(test_ideal_fb_traces3d test/test_ideal_fb_traces3d.f90)
-target_link_libraries(test_ideal_fb_traces3d PRIVATE milca)
-add_test(NAME ideal_fb_traces3d_axisymmetric COMMAND test_ideal_fb_traces3d axisymmetric)
-add_test(NAME ideal_fb_traces3d_helical COMMAND test_ideal_fb_traces3d helical)
-add_test(NAME ideal_fb_traces3d_makegrid COMMAND test_ideal_fb_traces3d makegrid)
-add_test(NAME ideal_fb_traces3d_curve_hessian COMMAND test_ideal_fb_traces3d curve-hessian)
-add_test(NAME ideal_fb_exterior3d_periodic COMMAND test_ideal_fb_traces3d exterior)
-set_tests_properties(ideal_fb_exterior3d_periodic PROPERTIES
-    TIMEOUT 1200 PROCESSORS 4 ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
-# Synthetic nfp = 3 free-boundary case against VMEC++ (benchmarks/fb3d-synthetic).
-add_executable(fb3d_synthetic app/fb3d_synthetic.f90)
-target_link_libraries(fb3d_synthetic PRIVATE milca)
-add_test(NAME ideal_fb_landreman_axisymmetric_circuits
-    COMMAND test_landreman_free_boundary circuits)
-add_test(NAME ideal_fb_landreman_helical_circuits
-    COMMAND test_landreman_free_boundary helical)
-set_tests_properties(ideal_fb_circuits_derivatives ideal_fb_circuits_exterior3d
-    PROPERTIES TIMEOUT 300 PROCESSORS 4
-    ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
-set_tests_properties(ideal_fb_landreman_axisymmetric_circuits
-    ideal_fb_landreman_helical_circuits PROPERTIES
-    TIMEOUT 600 PROCESSORS 2 ENVIRONMENT "OMP_NUM_THREADS=2;OPENBLAS_NUM_THREADS=1")
-
-if(MILCA_BUILD_GLL_SPIKE)
-    if(NOT MILCA_ENABLE_OPENMP)
-        message(FATAL_ERROR "The GLL spike requires MILCA_ENABLE_OPENMP=ON")
-    endif()
-    add_subdirectory(benchmarks/gll)
-    add_test(NAME ideal_gll_coupled_block_oracle COMMAND test_gll_block_preconditioner)
-    set_tests_properties(ideal_gll_coupled_block_oracle PROPERTIES
-        TIMEOUT 60 PROCESSORS 1
-        ENVIRONMENT "OMP_NUM_THREADS=1;OPENBLAS_NUM_THREADS=1;OMP_WAIT_POLICY=passive")
-    foreach(p 4 6 8)
-        add_test(NAME ideal_gll_derivatives_p${p}
-            COMMAND benchmark_ideal_gll ${p} 1 3)
-        set_tests_properties(ideal_gll_derivatives_p${p} PROPERTIES
-            TIMEOUT 120 PROCESSORS 2
-            ENVIRONMENT "OMP_NUM_THREADS=2;OPENBLAS_NUM_THREADS=1;OMP_WAIT_POLICY=passive")
-    endforeach()
-endif()
+milca_test_labels(mgrid_field fast CLASSES mhd TARGETS test_mgrid_field)
 include(cmake/milca_libneo.cmake)
 set(MILCA_TIAGO_SOURCE_DIR "" CACHE PATH "TIAGO source for the optional island inference benchmark")
 if(MILCA_TIAGO_SOURCE_DIR)
@@ -4967,7 +4535,6 @@ list(APPEND milca_strict_sources ${CMAKE_CURRENT_SOURCE_DIR}/src/quantum/coulomb
 file(GLOB_RECURSE milca_test_sources CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/test/*.f90)
 set_property(SOURCE ${milca_strict_sources} ${milca_test_sources} APPEND PROPERTY COMPILE_OPTIONS
     -fno-fast-math -ffp-contract=off)
-
 
 # Must follow the last add_executable: wraps test commands of all targets.
 include(cmake/milca_test_output_cap.cmake)

@@ -26,7 +26,7 @@ program test_flux_map_qa
     !! (milca_flux_map_force; with the stages argument "vmec" only this).
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_equilibrium_import, only: imported_equilibrium_t, IMPORT_OK
-    use milca_ideal_seed_3d, only: hermite_profile_evaluate
+    use milca_toroidal_profile, only: hermite_profile_evaluate
     use milca_import_vmec, only: import_vmec
     use milca_eulerian_clebsch, only: clebsch_nfp
     use milca_flux_map_3d, only: flux_map3d_system, flux_map3d_solve

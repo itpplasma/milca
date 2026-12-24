@@ -3,8 +3,6 @@ module milca_equilibrium_chart
     ! X = H(q) from chart coordinates q into Cartesian space, with the jet H,
     ! dH, d2H, d3H. Lanes see the chart only through `jet`; a curve-following
     ! frame extends ideal_chart_t and changes nothing else.
-    ! This is the chart of the N1 map lane (ideal_map), lifted unchanged into
-    ! the core; ideal_map uses it.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_value, &
         ieee_quiet_nan

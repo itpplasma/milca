@@ -3,7 +3,7 @@ module milca_spline_fourier_surfaces
     ! layout of a VMEC wout file (R, Z, iota and p on the full grid, lambda on the
     ! half grid), and the transpose of this linear map.
     use, intrinsic :: iso_fortran_env, only: dp => real64
-    use milca_ideal_seed_3d, only: toroidal_profile_t
+    use milca_toroidal_profile, only: toroidal_profile_t
     use milca_spline_fourier_map, only: sf_map_t, sf_map_radial_basis, SF_LAMBDA
     implicit none
     private

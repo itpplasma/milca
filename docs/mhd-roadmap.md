@@ -26,14 +26,13 @@ Codes agree with this path within 1 % on LHD, W7-X, W7-A and the precise quasi-a
 ## Structural defects
 
 The solvers in the table share leaves, sparse algebra and Newton drivers. The parts around them do not fit together yet.
-Line counts are for `src/mhd`, `src/equilibrium` and `src/import`, 98 900 lines in 190 files.
+Line counts are for `src/mhd`, `src/equilibrium` and `src/import`, 82 200 lines in 169 files.
 
 | Defect | Evidence |
 |---|---|
-| Superseded nested solvers | the map on triangles with its free boundary (`ideal_map*`, `ideal_free_boundary*`, `ideal_fb_nystrom`, `map_equilibrium`, `map_spectrum`, 13 300 lines), replaced by `spline_fourier_*`. It is removed after B1a |
-| Code without a program | 58 modules, 18 900 lines, are used by no program in `app`. They are references for tests, features without an input file (`vrmhd_*`, derivatives) or superseded solvers |
+| Code without a program | 55 modules, 19 800 lines, are used by no program in `app`. They are independent checks (`flux_map*`, `nonnested_relax`), references for tests or features without an input file (`vrmhd_*`, derivatives) |
 | No equilibrium type for all solvers | stability takes a native equilibrium through a VMEC file. The direct route (`import/spline_fourier_flux.f90`) is used by tests only. Island states have their own readers |
-| Oversized units | `ideal_free_boundary.f90` 7045 lines, `nested_equilibrium.f90` 3750 lines with solver logic in the program, 45 of 1399 MHD procedures above 150 lines |
+| Oversized units | `nested_equilibrium.f90` 1935 lines with solver logic in the program, `spline_fourier_map.f90` 3087 lines, 22 of 1283 procedures in `src/mhd` above 150 lines |
 | Plans in several files | P1 items, stages S, B, MD, EB and RI in four documents |
 
 Copied text is small: 0.9 % of the lines repeat a block of twelve lines. The duplication is one of methods, not of lines.
@@ -54,11 +53,11 @@ Each step ends with its gate. A to C run in this order. D to G need B2 and are i
 
 | Step | Content | Gate |
 |---|---|---|
-| B1a | free boundary without stellarator symmetry in `spline_fourier` (done), then removal of the superseded nested solvers. The axis-following chart is not carried over: it only re-expresses boundaries given in $(R,Z)$, which the map solves without it | an asymmetric free boundary agrees with the map on triangles, whose values stay in the test |
+| B1a (done) | free boundary without stellarator symmetry in `spline_fourier`, removal of the map on triangles with its free boundary | an asymmetric free boundary agrees with the map on triangles, whose values stay in the test |
 | B1b | stability of states without stellarator symmetry (`lasym` VMEC files are refused now), for up-down asymmetric tokamaks | a symmetric state with moved angle origins keeps its growth rates, an asymmetric tokamak agrees with an independent code |
-| B2 | one equilibrium type with field, metric, pressure, derivatives and error, provided by the axisymmetric, nested, island and imported states. Stability and response take only this type | the same growth rate through the type and through the VMEC file, no solver-specific branch in `mhd_stability` |
-| B3 | removal of the superseded solvers above. The flux map (`flux_map_3d`), the relaxation (`nonnested_relax`) and the Beltrami solve (`nonnested_beltrami`) stay as independent checks | no module in `src` without a program or a planned step |
-| B4 | solver logic from `nested_equilibrium.f90` into the library, `ideal_free_boundary.f90` split into exterior, circuits and solve | unchanged goldens, no procedure above 150 lines in the files touched |
+| B2 | one interface to all equilibria: field, metric, pressure, derivatives and error at a point. The kinds stay distinct and add their own data: nested states flux coordinates and rotational transform, island states their mesh, relaxed states (MRxMHD) their regions and the pressure jumps at the interfaces. A stability method names the data it needs and refuses a state without them. The interface also carries the forward and reverse derivative of its data with respect to the inputs of the equilibrium (JVP and VJP), so that a stability result differentiates through it | the same growth rate through the interface and through the VMEC file, the derivative of a growth rate for a coil current equals re-solved differences for a nested and an island state |
+| B3 (done) | removal of the superseded solvers. The flux map (`flux_map_3d`), the relaxation (`nonnested_relax`) and the Beltrami solve (`nonnested_beltrami`) stay as independent checks | no module in `src` without a program or a planned step |
+| B4 | solver logic from `nested_equilibrium.f90` into the library | unchanged goldens, no procedure above 150 lines in the files touched |
 
 ### C. Equilibrium
 
@@ -67,6 +66,7 @@ Each step ends with its gate. A to C run in this order. D to G need B2 and are i
 | C1 | smooth state of a plasma that is unstable with the periodicity of the machine ([rippled minimum](spline-fourier-map.md#unstable-decks)) | force error falls with refinement on QA at 1 % and the quasi-helical case at 5 % |
 | C2 | islands in real coils at finite pressure: W7-X with 5/5 islands, limit of small islands against the nested state (RI6, OI7) | O and X phase, nested limit within 1 % |
 | C3 | free plasma boundary with islands beyond the box, MRxMHD in the boundary-integral exterior ([#553](https://github.com/itpplasma/milca/pull/553)) | W7-X vacuum field within 1e-4 of Biot-Savart |
+| C4 | nested states whose axis is no function of the toroidal angle, such as a figure-eight: the curve chart (`curve_chart_t`) in the spline-Fourier map. Only the removed map on triangles solved them | the Landreman axisymmetric state in the curve chart, a figure-eight against GVEC |
 
 ### D. Linear stability
 

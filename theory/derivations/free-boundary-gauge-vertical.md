@@ -29,7 +29,7 @@
 \mathfrak g_X\cap\{\xi\cdot\nabla q_3=0\}=\Big\{\xi_f=f(\chi)\,\frac{\nabla\chi\times\nabla q_3}{B\cdot\nabla q_3}\Big\}.
 \]
 
-- Axisymmetric cylindrical case: ∇χ×∇φ = ∇^⊥χ/R and B·∇φ = B_φ/R, so ξ_f = f∇^⊥χ/B_φ with b3 = B_φ (the toroidal-flux density in dR dZ). This is the null of `slide_directions` (`src/mhd/ideal_free_boundary.f90:1345–1360`) and of [ideal-free-boundary.md](../../docs/ideal-free-boundary.md), "Relabelling (slide) gauge".
+- Axisymmetric cylindrical case: ∇χ×∇φ = ∇^⊥χ/R and B·∇φ = B_φ/R, so ξ_f = f∇^⊥χ/B_φ with b3 = B_φ (the toroidal-flux density in dR dZ). This is the null of `slide_directions` (`src/mhd/ideal_free_boundary.f90:1345–1360`) and of [ideal-free-boundary.md](https://github.com/itpplasma/milca/blob/c2649e45/docs/ideal-free-boundary.md), "Relabelling (slide) gauge".
 - Consequences:
   - The general 3D null (stellarator, figure-8 chart) is still one function of χ, but ξ_f has every reference Fourier mode when B and χ do. The present n = 0-only gauge is the axisymmetric special case (gap FB-C6).
   - The parallel relabelling ξ = λB is in 𝔤_X, since i_B(i_B dV) = 0. The position gauge removes it because λB·∇q3 ≠ 0 under H0.
@@ -86,7 +86,7 @@ For the code's partition φ_l ≥ 0 (C¹, one per element layer, Λ_l(χ) = −�
 - At the axis, m_ξ = O(χ − χ_a) (volume of a thin tube times a bounded integrand) and w ≍ (χ − χ_a) under H0. So f stays bounded. Smoothness of f across the axis and the Sobolev version are a **hypothesis**.
 - Hence G_∞ removes exactly the relabelling null and leaves every curl-free displacement free (**proved**, continuum, smooth ξ).
 
-(v) **Finite gauge.** The code imposes only L + 1 moments. They fix the w-weighted projection of f onto span{φ_l}; f orthogonal to it stays null in the continuum. Discretely those f oscillate within one element layer. The claim that they are not near-null of the discrete Hessian ("stiff") is a **hypothesis** with numerical evidence only: all six fixture starts converge to ≤ 4.4e-11 σV ([ideal-free-boundary.md](../../docs/ideal-free-boundary.md), lines 285–291). The discrete curl-free defect ratio 1.9e-3 → 5.4e-4 under refinement (line 284) is consistent with (i) and is not a proof.
+(v) **Finite gauge.** The code imposes only L + 1 moments. They fix the w-weighted projection of f onto span{φ_l}; f orthogonal to it stays null in the continuum. Discretely those f oscillate within one element layer. The claim that they are not near-null of the discrete Hessian ("stiff") is a **hypothesis** with numerical evidence only: all six fixture starts converge to ≤ 4.4e-11 σV ([ideal-free-boundary.md](https://github.com/itpplasma/milca/blob/c2649e45/docs/ideal-free-boundary.md), lines 285–291). The discrete curl-free defect ratio 1.9e-3 → 5.4e-4 under refinement (line 284) is consistent with (i) and is not a proof.
 
 ## 3. The gauged stationary point is an equilibrium (proved, continuum)
 
@@ -94,7 +94,7 @@ The bordered system solves ∇L(X) + Σ_l μ_l ∇M_l = 0 on position-gauged var
 - ⟨∇L, ξ_{φ_k}⟩ = 0 by the invariance identity (X ∈ P_g);
 - ⟨∇M_l, ξ_{φ_k}⟩ = A_lk(X). A is a Gram matrix only at X₀, where the moments are fixed functionals built from X₀ (section 2 iii). For X ≠ X₀ it is nonsingular by continuity only, in a neighbourhood of X₀ whose radius is not quantified (**proved**, local; repair 2026-10-19).
 
-Hence, for X in that neighbourhood, μ = 0 and ∇L(X) = 0 on position-gauged variations. By "Position-gauged stationarity is full stationarity" (section 1), ∇L(X) = 0 for all ξ. The result is local near X₀ and depends on that step (**verified**, audit 2026-10-19). The same argument applies to the code's projected form (`project_slide`): if the projected gradient Π g vanishes, then g = Σ μ_l s_l, so μA = 0 and μ = 0. The gauge multiplier vanishes at a solution, which justifies taking the merit with the multiplier removed ([ideal-free-boundary.md](../../docs/ideal-free-boundary.md), "Relabelling (slide) gauge"). Discretely, μ = O(discretisation) is a **hypothesis**.
+Hence, for X in that neighbourhood, μ = 0 and ∇L(X) = 0 on position-gauged variations. By "Position-gauged stationarity is full stationarity" (section 1), ∇L(X) = 0 for all ξ. The result is local near X₀ and depends on that step (**verified**, audit 2026-10-19). The same argument applies to the code's projected form (`project_slide`): if the projected gradient Π g vanishes, then g = Σ μ_l s_l, so μA = 0 and μ = 0. The gauge multiplier vanishes at a solution, which justifies taking the merit with the multiplier removed ([ideal-free-boundary.md](https://github.com/itpplasma/milca/blob/c2649e45/docs/ideal-free-boundary.md), "Relabelling (slide) gauge"). Discretely, μ = O(discretisation) is a **hypothesis**.
 
 ## 4. Bordered matrix lemma (proved)
 
@@ -146,7 +146,7 @@ K_{\rm full}=\begin{pmatrix}H_{qq}&H_{q\Phi}&\nabla C^T&M^T\\H_{\Phi q}&H_{\Phi\
   - ITER: K_Z = −5.4e6 against K_R = +2.5e8;
   - n = 0 shifted inverse iteration finds the vertical negative eigenvalue (−3.9e-7, ITER r0).
   
-  So neg(S_red) ≥ 1 at fixed currents ([ideal-free-boundary.md](../../docs/ideal-free-boundary.md), lines 80–86 and NL-3a). K_R and K_Z re-solve shell, Φ̃ and λ for a rigid shift, so they are Rayleigh numerators of S_red (rigid shifts are curl-free and satisfy M = 0 by section 2 i). That neg(S_red) = 1 at the n = 0 fixture states (no other n = 0 negative mode) is a **hypothesis**: the probe found one.
+  So neg(S_red) ≥ 1 at fixed currents ([ideal-free-boundary.md](https://github.com/itpplasma/milca/blob/c2649e45/docs/ideal-free-boundary.md), lines 80–86 and NL-3a). K_R and K_Z re-solve shell, Φ̃ and λ for a rigid shift, so they are Rayleigh numerators of S_red (rigid shifts are curl-free and satisfy M = 0 by section 2 i). That neg(S_red) = 1 at the n = 0 fixture states (no other n = 0 negative mode) is a **hypothesis**: the probe found one.
 - Nonsingularity condition (proved, conditional on (V)): K_full is nonsingular iff R has full row rank and S_red is nonsingular. Proof: Lemma B1 on the whole KKT matrix with constraint rows [R 0] gives "full rank and diag(Z, I)ᵀ H diag(Z, I) nonsingular"; under (V) the latter is nonsingular iff its Schur complement S_red is. Without (V), only the Lemma B1 form on the whole KKT matrix holds. The negative vertical eigenvalue is harmless.
   - Singularity occurs exactly when S_red has a zero eigenvalue. Along a continuation path this need not be a sign crossing. It includes marginal vertical stability (K_Z → 0), folds of the equilibrium branch, branch points (e.g. the up-down-symmetric pitchfork at K_Z = 0) and any other marginal mode (**verified** correction, repair 2026-10-19).
   - The eigenvalues depend continuously on the parameters, so the Morse index is constant along a path on which S_red stays nonsingular.
@@ -160,7 +160,7 @@ K_{\rm full}=\begin{pmatrix}H_{qq}&H_{q\Phi}&\nabla C^T&M^T\\H_{\Phi q}&H_{\Phi\
 
 ## 7. The vertical-coordinate restriction is not a gauge (proved)
 
-- The "Coupled vertical Newton coordinate" solves Pᵀ∇L = 0 with P = [T v]: T holds the normal n = 0 node directions, v the rigid Z shift ([ideal-free-boundary.md](../../docs/ideal-free-boundary.md), lines 303–330).
+- The "Coupled vertical Newton coordinate" solves Pᵀ∇L = 0 with P = [T v]: T holds the normal n = 0 node directions, v the rigid Z shift ([ideal-free-boundary.md](https://github.com/itpplasma/milca/blob/c2649e45/docs/ideal-free-boundary.md), lines 303–330).
 - This is the stationarity of L restricted to range P. It implies ∇L = 0 only if ∇L has no component orthogonal to range P. The tangential components (including the net R force where the surface tangent is R) are discarded.
   - Counterexample (numerical, from the N4 doc): `tangential_gauge` stops the rp start with Γ_p moved −0.18 mm instead of −15 mm and a net rigid R force of 1.4e3 J/m.
 - The slide gauge removes only ξ_f (section 2), and its multiplier vanishes at solutions (section 3).

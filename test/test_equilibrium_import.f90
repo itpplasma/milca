@@ -119,7 +119,7 @@ contains
         ! the declarations of app/nested_equilibrium.f90
         character(*), intent(in) :: file
         integer, parameter :: mmax = 64, nmax = 32, kmax = 32, knot_max = 1024
-        integer :: nfp, mpol, ntor, angle_mpol, max_iterations, n_knots, unit, ios
+        integer :: nfp, mpol, ntor, max_iterations, n_knots, unit, ios
         real(dp) :: phiedge, rbc(-nmax:nmax, 0:mmax), rbs(-nmax:nmax, 0:mmax)
         real(dp) :: zbc(-nmax:nmax, 0:mmax), zbs(-nmax:nmax, 0:mmax)
         real(dp) :: iota(0:kmax), pressure(0:kmax), current(0:kmax)
@@ -129,7 +129,7 @@ contains
         character(16) :: iota_type, pressure_type, current_type
         logical :: prescribe_current
         namelist /nested_input/ nfp, mpol, ntor, rbc, rbs, zbc, zbs, phiedge, iota, pressure, &
-            angle_mpol, max_iterations, prescribe_current, current, iota_type, pressure_type, &
+            max_iterations, prescribe_current, current, iota_type, pressure_type, &
             current_type, n_knots, profile_knots, iota_values, iota_slopes, pressure_values, &
             pressure_slopes, current_values, current_slopes
         rbc = 0; zbs = 0; iota = 0

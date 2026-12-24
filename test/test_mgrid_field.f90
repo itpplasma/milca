@@ -5,17 +5,16 @@ program test_mgrid_field
     !   2: Phi = Z log R                      (B_R = Z/R, B_Z = log R)
     !   3: Phi = Z (R0/R)^N cos(N phi)        (N = nfp, grid harmonic 1)
     !      + Z (R0/R)^(2N) sin(2 N phi)/2     (grid harmonic 2)
-    ! Checks: file round trip, harmonics against the exact ones at points off
+    ! Checks: file round trip, the field against the exact one at points off
     ! the nodes with the error falling as h^(p+1) for p = 3 and 5, a raw
-    ! grid scaled by EXTCUR alone, unresolved harmonics zero, and rejection
-    ! of points outside the grid; no coil found in the vacuum field and a
-    ! current sheet found where it is; the Cartesian field gradient against
+    ! grid scaled by EXTCUR alone, and rejection of points outside the grid;
+    ! the Cartesian field gradient against
     ! central differences of the field; the spline through the grid nodes
     ! and its second derivatives continuous across the node planes, where
     ! those of the local interpolant jump.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_mgrid_file, only: mgrid_t, mgrid_read, mgrid_write
-    use milca_ideal_fb_mgrid, only: mgrid_basis_t, mgrid_basis_init, mgrid_current_nodes
+    use milca_mgrid_basis, only: mgrid_basis_init
     use milca_spline_fourier_free_boundary, only: sf_mgrid_field_t, sf_mgrid_field_set_currents
     implicit none
     real(dp), parameter :: pi = acos(-1.0_dp), r0 = 1.5_dp
@@ -50,7 +49,6 @@ program test_mgrid_field
     if (error(2, 1) > 8e-5_dp .or. error(2, 2) > 8e-7_dp) &
         error stop 'interpolation error'
     call raw_mode_and_bounds()
-    call coil_detection()
     call field_jacobian_check()
     call coil_passage()
     call few_planes()
@@ -108,12 +106,11 @@ contains
         integer, intent(in) :: nr, degree
         logical, intent(in) :: round_trip
         type(mgrid_t) :: grid, back
-        type(mgrid_basis_t) :: basis
-        real(dp) :: bcos(3, 0:ntor, 3, npoint), bsin(3, 0:ntor, 3, npoint)
-        real(dp) :: b(3, 3), sum(3, 3), phi
-        integer :: st, q, j, k
+        type(sf_mgrid_field_t) :: field
+        real(dp) :: x(3, npoint*7), b(3, npoint*7), e(3, 3), want(3), phi, current(3)
+        integer :: st, q, j, g, i
         character(256) :: message
-        call synthetic(grid, nr, 'S', 1.0_dp)
+        call synthetic(grid, nr, 'S', 1.0_dp, planes=3*nr)
         call mgrid_write('mgrid_synthetic.nc', grid, st)
         if (st /= 0) error stop 'mgrid write'
         call mgrid_read('mgrid_synthetic.nc', back, st, message)
@@ -125,24 +122,29 @@ contains
             if (any(back%b /= grid%b) .or. back%rmax /= grid%rmax) &
                 error stop 'round trip data'
         end if
-        call mgrid_basis_init(basis, back%b, back%nfp, back%rmin, back%rmax, &
+        call mgrid_basis_init(field%basis, back%b, back%nfp, back%rmin, back%rmax, &
             back%zmin, back%zmax, back%unit_scale(), degree, st)
         if (st /= 0) error stop 'basis init'
-        call basis%sample(points, nfp, ntor, bcos, bsin, st)
-        if (st /= 0) error stop 'basis sample'
-        ! grid harmonic 3 of the field period is unresolved by kp = 8 planes
-        ! (Nyquist 4) only from k = 4 on; the field has none at k = 3
         worst = 0
-        do q = 1, npoint
-            do j = 0, 6
-                phi = 2*pi*j/(7*nfp)
-                sum = 0
-                do k = 0, ntor
-                    sum = sum + bcos(:, k, :, q)*cos(k*nfp*phi) + bsin(:, k, :, q) &
-                        *sin(k*nfp*phi)
+        do g = 1, 3
+            current = 0; current(g) = 1
+            call sf_mgrid_field_set_currents(field, current, st)
+            if (st /= 0) error stop 'currents'
+            do q = 1, npoint
+                do j = 0, 6
+                    phi = 2*pi*j/(7*nfp)
+                    x(:, 7*(q - 1) + j + 1) = [points(1, q)*cos(phi), points(1, q)*sin(phi), points(2, q)]
                 end do
-                call exact(points(1, q), points(2, q), phi, b)
-                worst = max(worst, maxval(abs(sum - b)))
+            end do
+            call field%field(x, b, st)
+            if (st /= 0) error stop 'field'
+            do q = 1, npoint
+                do j = 0, 6
+                    i = 7*(q - 1) + j + 1; phi = 2*pi*j/(7*nfp)
+                    call exact(points(1, q), points(2, q), phi, e)
+                    want = [e(1, g)*cos(phi) - e(2, g)*sin(phi), e(1, g)*sin(phi) + e(2, g)*cos(phi), e(3, g)]
+                    worst = max(worst, maxval(abs(b(:, i) - want)))
+                end do
             end do
         end do
     end function
@@ -421,70 +423,32 @@ contains
         print '(a)', 'few planes: axisymmetric field on 1 and 3 planes reproduced'
     end subroutine
 
-    subroutine coil_detection()
-        ! The analytic groups are curl free on the 3D grid (kp = 8): no node
-        ! may be flagged. Adding the sheet B_Z = tanh((R - 1.5)/0.02), whose
-        ! toroidal current density -B_Z'(R) sits at R = 1.5, flags nodes there
-        ! only.
-        type(mgrid_t) :: grid
-        type(mgrid_basis_t) :: basis
-        real(dp), allocatable :: points(:, :), b(:, :, :, :, :)
-        real(dp) :: r
-        integer :: st, i
-        call synthetic(grid, 64, 'S', 1.0_dp)
-        call mgrid_basis_init(basis, grid%b, nfp, grid%rmin, grid%rmax, grid%zmin, &
-            grid%zmax, grid%unit_scale(), 5, st)
-        call mgrid_current_nodes(basis, [1.0_dp, 1.0_dp, 1.0_dp], points)
-        if (size(points, 2) /= 0) error stop 'coil found in a vacuum field'
-        allocate (b(3, 64, 64, kp, 4))
-        b(:, :, :, :, :3) = grid%b
-        b(:, :, :, :, 4) = 0
-        do i = 1, 64
-            r = grid%rmin + (i - 1)*(grid%rmax - grid%rmin)/63
-            b(3, i, :, :, 4) = tanh((r - 1.5_dp)/0.02_dp)
-        end do
-        call mgrid_basis_init(basis, b, nfp, grid%rmin, grid%rmax, grid%zmin, &
-            grid%zmax, [1.0_dp, 1.0_dp, 1.0_dp, 1.0_dp], 5, st)
-        call mgrid_current_nodes(basis, [1.0_dp, 1.0_dp, 1.0_dp, 1.0_dp], points)
-        if (size(points, 2) == 0) error stop 'current sheet not found'
-        if (maxval(abs(points(1, :) - 1.5_dp)) > 0.2_dp) &
-            error stop 'coil nodes misplaced'
-        print '(a,i0,a,2f7.3)', 'current sheet: ', size(points, 2), ' nodes in R ', &
-            minval(points(1, :)), maxval(points(1, :))
-    end subroutine
-
     subroutine raw_mode_and_bounds()
         ! VMEC2000 and VMEC++ multiply every grid by EXTCUR and never divide
         ! by raw_coil_cur, also in mode 'R'
         type(mgrid_t) :: grid, back
-        type(mgrid_basis_t) :: scaled, raw
-        real(dp) :: c1(3, 0:ntor, 3, npoint), s1(3, 0:ntor, 3, npoint)
-        real(dp) :: c2(3, 0:ntor, 3, npoint), s2(3, 0:ntor, 3, npoint)
-        real(dp) :: outside(2, 1), co(3, 0:ntor, 3, 1), so(3, 0:ntor, 3, 1)
+        type(sf_mgrid_field_t) :: scaled, raw
+        real(dp) :: x(3, npoint), b1(3, npoint), b2(3, npoint)
         integer :: st
         character(256) :: message
         call synthetic(grid, 32, 'S', 1.0_dp)
-        call mgrid_basis_init(scaled, grid%b, nfp, grid%rmin, grid%rmax, grid%zmin, &
+        call mgrid_basis_init(scaled%basis, grid%b, nfp, grid%rmin, grid%rmax, grid%zmin, &
             grid%zmax, grid%unit_scale(), 5, st)
         call synthetic(grid, 32, 'R', 2.5_dp)
         grid%b = grid%b/2.5_dp
         call mgrid_write('mgrid_synthetic_raw.nc', grid, st)
         call mgrid_read('mgrid_synthetic_raw.nc', back, st, message)
         if (st /= 0 .or. back%mode /= 'R') error stop 'raw mode read'
-        call mgrid_basis_init(raw, back%b, nfp, back%rmin, back%rmax, back%zmin, &
+        call mgrid_basis_init(raw%basis, back%b, nfp, back%rmin, back%rmax, back%zmin, &
             back%zmax, back%unit_scale(), 5, st)
-        call scaled%sample(points, nfp, ntor, c1, s1, st)
-        call raw%sample(points, nfp, ntor, c2, s2, st)
-        if (maxval(abs(c1 - c2)) + maxval(abs(s1 - s2)) > 1e-14_dp) &
-            error stop 'raw scaling'
-        ! grid harmonics 1 and 2 only: k = 3 is absent from the field, zero
-        if (maxval(abs(c1(:, 3, :, :))) + maxval(abs(s1(:, 3, :, :))) > 1e-13_dp) &
-            error stop 'absent harmonic'
-        outside(:, 1) = [0.5_dp, 0.0_dp]
-        call scaled%sample(outside, nfp, ntor, co, so, st)
+        call sf_mgrid_field_set_currents(scaled, [0.7_dp, -1.3_dp, 2.1_dp], st)
+        call sf_mgrid_field_set_currents(raw, [0.7_dp, -1.3_dp, 2.1_dp], st)
+        x(1, :) = points(1, :); x(2, :) = 0; x(3, :) = points(2, :)
+        call scaled%field(x, b1, st)
+        call raw%field(x, b2, st)
+        if (maxval(abs(b1 - b2)) > 1e-13_dp) error stop 'raw scaling'
+        x(1, 1) = 0.5_dp
+        call scaled%field(x, b1, st)
         if (st == 0) error stop 'point outside the grid accepted'
-        ! a plasma nfp that is not a multiple of the grid's is rejected
-        call scaled%sample(points, 2, ntor, c1, s1, st)
-        if (st == 0) error stop 'incompatible nfp accepted'
     end subroutine
 end program test_mgrid_field

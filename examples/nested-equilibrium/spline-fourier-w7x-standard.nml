@@ -2,7 +2,7 @@
 ! (MIT), boundary cut to m <= 6, |n| <= 6, iota a degree-7 fit to VMEC++ at zero current; the deck's
 ! axis is the start axis because the start map folds about the section centroid.
 &nested_input
-  discretisation = 'spline_fourier', radial_elements = 8, degree = 3, map_mpol = 6, map_ntor = 6, tolerance = 1e-10, max_iterations = 400,
+  radial_elements = 8, degree = 3, map_mpol = 6, map_ntor = 6, tolerance = 1e-10, max_iterations = 400,
   nfp = 5, mpol = 6, ntor = 6, phiedge =  2.1907426999999999E+000,
   rbc(0,0) =  5.5198474997502007E+000,
   rbc(1,0) =  2.7547178638052222E-001,

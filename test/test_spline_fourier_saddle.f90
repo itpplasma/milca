@@ -16,7 +16,7 @@ program test_spline_fourier_saddle
         sf_map_set_boundary, sf_map_initial, sf_map_centroid_axis, sf_map_solve, &
         sf_map_solve_stationary, sf_map_report_t, sf_map_hessian, sf_map_dof, SF_OK, &
         SF_NO_MINIMUM, SF_R, SF_Z
-    use milca_ideal_seed_3d, only: toroidal_profile_t
+    use milca_toroidal_profile, only: toroidal_profile_t
     implicit none
     real(dp), parameter :: pi = acos(-1.0_dp), mu0 = 4e-7_dp*pi
     type(sf_map_t) :: map

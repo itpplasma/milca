@@ -147,7 +147,7 @@ contains
     end subroutine unstable_limit
 
     subroutine external_kink()
-        ! docs/ideal-free-boundary.md: B = (-y, x, Bz), p = 1 - r^2, a = mu = rho
+        ! uniform-current cylinder: B = (-y, x, Bz), p = 1 - r^2, a = mu = rho
         ! = 1, m = 1, kz = -0.1, q = -kz Bz = 0.5. The rigid displacement
         ! (X = r, T = i, Z = 0) has omega^2 = q^2 - 1 + f (q - 1)^2 with the
         ! vacuum factor f = K_1/(K_1 + ka K_0); for ka = 0.1, -0.50601.

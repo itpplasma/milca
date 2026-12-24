@@ -9,7 +9,7 @@ from them. Sources are in
 
 **Frozen-in map and Eulerian relaxation.** milca's nested 3D formulation
 minimizes the energy over a map from a reference domain
-([ideal map](ideal-map-3d.md)). Field lines move with the map, so the topology
+([spline-Fourier map](spline-fourier-map.md)). Field lines move with the map, so the topology
 is preserved exactly. MRX evolves B on a fixed mesh by δB = curl(v × B), the
 linearized form of the same frozen-in transport, and topology changes only by
 grid-scale reconnection. Both discretize the same second variation (the δ²W
@@ -75,8 +75,7 @@ kernels), in order of expected payoff:
    A prototype of both without a program that used it is at 44463cbb.
 2. **Parallel-only Levenberg–Marquardt term.** Damping on the v ∥ B component
    only, the near-null mode of the second variation, instead of diagonal
-   damping of all unknowns (`parallel_damping` of the [ideal map](ideal-map-3d.md)
-   Newton). The NN2 coupled Newton has A as unknown, and v ∥ B maps to
+   damping of all unknowns ([prototype](https://github.com/itpplasma/milca/blob/c2649e45/docs/ideal-map-3d.md)). The NN2 coupled Newton has A as unknown, and v ∥ B maps to
    dA = v × B = 0, so NN2 has no parallel near-null mode to damp.
 3. **Harmonic deflation and the potential-velocity force.** Harmonic forms are
    computed per geometry and projected out of every solve. The force is

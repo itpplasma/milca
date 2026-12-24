@@ -1,6 +1,6 @@
 module milca_symbolic_ideal
     ! Frozen-in (Kruskal-Kulsrud) ideal-MHD energy density per reference volume,
-    ! derived in docs/ideal-map-3d.md: B = F b / J with J = sigma det F, and
+    ! derived in docs/ideal-xi.md: B = F b / J with J = sigma det F, and
     ! w(F) = |F b|^2 / (2 mu J) - p J at frozen pressure p (gamma = 0).
     use fortsym_expr, only: expr_t, operator(+), operator(-), operator(*), &
         operator(/), operator(**)

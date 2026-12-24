@@ -25,7 +25,7 @@
   pressure(0) = 7917.18,
   pressure(1) = -7917.18,
   raxis_cc = 1.0, 0.17, zaxis_cs = 0.0, -0.13,
-  discretisation = 'spline_fourier', map_mpol = 8, map_ntor = 6, radial_elements = 8,
+  map_mpol = 8, map_ntor = 6, radial_elements = 8,
   max_iterations = 400,
   wout_file = 'wout_precise_qa_milca.nc'
 /
