@@ -624,7 +624,7 @@ Present state:
 | NN2 with islands | JVP, VJP, tangent and adjoint solve, periodic-line and residue derivatives, provider for a few parameters | full parameter set, second derivatives |
 | Reduced NN2 | exact Jacobian | adjoint solve, parameters |
 | Visco-resistive | exact Jacobian, VJP on the 2D section | VJP in 3D, steady-state adjoint |
-| Growth rates, marginal points, ballooning, tearing index | ideal growth rate at a fixed wall or with a [free edge](stability-flux-coordinates.md#free-plasma-edge) and a closed ideal or resistive wall, and ballooning limit, in the [data of a VMEC state](stability-flux-coordinates.md#derivatives-of-the-growth-rate) and in the edge, profiles and flux of a [native equilibrium](spline-fourier-map.md#derivatives-in-the-data) | walls with openings, marginal points, non-Hermitian spectra |
+| Growth rates, marginal points, ballooning, tearing index | ideal growth rate at a fixed wall or with a [free edge](stability-flux-coordinates.md#free-plasma-edge) and a closed ideal or resistive wall, and ballooning limit, in the [data of a VMEC state](stability-flux-coordinates.md#derivatives-of-the-growth-rate) and in the edge, profiles and flux of a [native equilibrium](spline-fourier-map.md#derivatives-in-the-data) | walls with openings, non-Hermitian spectra |
 
 For a simple eigenvalue of \(A(U,\theta)y=\sigma M(U,\theta)y\) with left vector
 \(w\), \(w^\dagger My=1\), and an equilibrium \(R(U,\theta)=0\):
@@ -632,6 +632,15 @@ For a simple eigenvalue of \(A(U,\theta)y=\sigma M(U,\theta)y\) with left vector
 \[
 \frac{d\sigma}{d\theta}=w^\dagger(A_\theta-\sigma M_\theta)y-\lambda^\dagger R_\theta,
 \qquad R_U^\dagger\lambda=\big[w^\dagger(A_U-\sigma M_U)y\big]^\dagger .
+\]
+
+A limit \(p_c\) of a profile amplitude p follows from the growth rates \(\gamma_i\) at three amplitudes,
+\(p_i=p_c+a\gamma_i^2+b\gamma_i\) ([limits](stability-benchmarks.md#vacuum-matrix-and-beta-limit-against-dcon-and-gpecjl)), and its
+derivative from theirs:
+
+\[
+\frac{dp_c}{d\theta}=-\sum_i w_i\,(2a\gamma_i+b)\,\frac{d\gamma_i}{d\theta},\qquad
+w_i=\prod_{j\ne i}\frac{\gamma_j}{\gamma_j-\gamma_i}.
 \]
 
 Ideal MHD has \(w=y\). Resistivity, viscosity, a resistive wall and flow need
@@ -647,10 +656,10 @@ and VJP, to the tolerances of O9 in [stability](stability.md#observables-and-acc
 | MD1 | shared MHD parameters: coil currents, coil geometry with rigid displacement and tilt, boundary, profiles, external error field, wall and transport coefficients | field derivatives of displaced coils against analytic loops |
 | MD2 | nested equilibria: one operation from MD1 parameters to field, iota, magnetic well, quasisymmetry error and boundary, in fixed and free boundary | exact free-boundary Solov'ev case, re-solved 3D cases |
 | MD3 | islands: the same for NN2, reduced NN2 and MRxMHD with resonant field, residue, O and X points | manufactured states, re-solved island cases |
-| MD4 | ideal stability: growth rates, energy eigenvalues, marginal pressure and wall position, Mercier and ballooning (S5) | cylinder and Solov'ev kink, R3 and R5 of the stability plan |
+| MD4 | ideal stability: growth rates, energy eigenvalues, marginal pressure and wall position, Mercier and ballooning (S5). Open: wall position | cylinder and Solov'ev kink, R3 and R5 of the stability plan |
 | MD5 | non-Hermitian spectra: tearing index, resistive, viscous and resistive-wall growth rates and frequencies. Done for an ideal plasma with a closed resistive wall | tearing in the cylinder, resistive-wall modes |
 | MD6 | growth rates on island states. Done for reduced MHD ([G8](reduced-mhd-nn2.md#growth-rates)) | nested limit, MD4 and MD5 |
-| MD7 | plasma response: perturbed field on a closed surface around the plasma and mode shape, JVP and VJP. [TIAGO](mhd-roadmap.md#division-of-work-with-tiago) turns it into sensor signals. [Static response of an ideal plasma](stability-flux-coordinates.md#free-plasma-edge) done, with edge displacement and field per external field. Open: its derivatives in the equilibrium, resistive plasmas | rigid displacement of plasma and coils, linear response of the axisymmetric benchmarks |
+| MD7 | plasma response: perturbed field on a closed surface around the plasma and mode shape, JVP and VJP. [TIAGO](mhd-roadmap.md#division-of-work-with-tiago) turns it into sensor signals. [Static response of an ideal plasma](stability-flux-coordinates.md#free-plasma-edge) done, with edge displacement and field per external field, and the same for [eigenmodes](stability-flux-coordinates.md#free-plasma-edge) without a wall. Open: derivatives in the equilibrium, resistive plasmas | rigid displacement of plasma and coils, linear response of the axisymmetric benchmarks |
 | MD8 | second derivatives \(Hv\), errors that break the symmetry of the state | loss at an optimum and spread against re-solved random coil errors |
 | MD9 | steady states of the visco-resistive model, then time evolution with checkpoints where a use needs it | re-solved steady states |
 

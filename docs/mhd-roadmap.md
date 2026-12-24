@@ -86,7 +86,7 @@ error first, then two-sided bounds of ideal eigenvalues, then island states.
 
 Steps MD1 to MD9 of the [derivative plan](differentiability.md#plan-for-magnetohydrodynamics). Done: edge field of nested states with
 magnetic sensors of [TIAGO](#division-of-work-with-tiago), displacement and field of the edge of an ideal plasma in
-[external fields that break the symmetry](stability-flux-coordinates.md#free-plasma-edge), used by TIAGO to infer displaced coils. A closed resistive wall is part of the growth-rate gradient. Open first: edge field of islands and modes, marginal points in stability, adjoint of
+[external fields that break the symmetry](stability-flux-coordinates.md#free-plasma-edge), used by TIAGO to infer displaced coils. A closed resistive wall is part of the growth-rate gradient. The edge field of an eigenmode is available for TIAGO. Open first: edge field of islands, adjoint of
 NN2 for all parameters. Gate: the three examples there, optimisation, tolerances and TIAGO inversion.
 
 ### G. Nonlinear evolution
@@ -107,7 +107,7 @@ derivatives and contains no sensor model, calibration, likelihood, prior or post
 
 | Part | TIAGO at 8ff4d42 | MILCA | Work |
 |---|---|---|---|
-| Magnetic sensors | flux loops, Rogowski coils, probes. Plasma field outside from field and shape of the boundary by virtual casing, with derivatives | field and shape of the boundary | done for [nested states](spline-fourier-map.md#field-on-the-plasma-edge) with JVP and VJP. Open for islands and eigenmodes, on a closed surface around the plasma. No loop integral or virtual casing of an equilibrium in MILCA |
+| Magnetic sensors | flux loops, Rogowski coils, probes. Plasma field outside from field and shape of the boundary by virtual casing, with derivatives | field and shape of the boundary | done for [nested states](spline-fourier-map.md#field-on-the-plasma-edge) with JVP and VJP. [Eigenmodes](stability-flux-coordinates.md#free-plasma-edge) done without a wall. Open for islands, on a closed surface around the plasma. No loop integral or virtual casing of an equilibrium in MILCA |
 | Local and line-integrated diagnostics | Thomson, ECE, interferometer, MSE, XICS, CXRS, soft X-rays on `real_space_state_t`: position and \|B\| over flux label and angles, with parameter derivatives | nested and island states | adapter from the two equilibrium types of B2 to `real_space_state_t`. Islands need a label from the field lines, which TIAGO has (`tiago_field_line_labels`) |
 | Fit and uncertainty | Levenberg-Marquardt, Laplace covariance, several local modes, NUTS | JVP and VJP | none in MILCA |
 | Free-boundary derivatives | differences of re-solved VMEC++ states | exact, for currents, coil points, profiles and flux | MILCA as provider replaces the differences |
