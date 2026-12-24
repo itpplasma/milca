@@ -3881,7 +3881,8 @@ target_sources(milca_mhd PRIVATE src/mhd/mhd_mesh.f90 src/mhd/mhd_ampere_n.f90
     src/mhd/mhd_layer_n.f90)
 target_link_libraries(milca_fem2d PUBLIC milca_feec_n)
 target_sources(milca_mhd PRIVATE src/mhd/mhd_perturbation_n.f90)
-target_sources(milca_mhd PRIVATE src/mhd/jorek_vacuum_response.f90 src/mhd/thin_wall.f90)
+target_sources(milca_mhd PRIVATE src/mhd/jorek_vacuum_response.f90 src/mhd/thin_wall.f90
+    src/mhd/coil_circuits.f90)
 add_executable(test_thin_wall test/test_thin_wall.f90)
 target_link_libraries(test_thin_wall PRIVATE milca)
 add_test(NAME thin_wall COMMAND test_thin_wall)
