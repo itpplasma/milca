@@ -13,7 +13,7 @@ module milca_spline_fourier_start
     !! decided by sf_map_fold_check.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_spline_fourier_map, only: sf_map_t, SF_OK, SF_BAD_INPUT, SF_FOLDED, &
-        SF_R, SF_Z, SF_LAMBDA, sf_map_radial_basis
+        SF_R, SF_Z, SF_LAMBDA, sf_map_radial_basis, sf_map_wave
     use milca_ideal_seed_3d, only: ideal_seed_disk_mesh
     use milca_grad_shafranov, only: gs_state_t
     use milca_winslow_seed, only: winslow_disc_t, winslow_disc_init, winslow_disc_solve, &
@@ -71,7 +71,7 @@ contains
         ! the first from the straight map from the mean boundary point; the
         ! untangling of the Winslow solve admits folded starts.
         plane_status = WINSLOW_OK
-        do j = 1, (map%nphi + 1)/2
+        do j = 1, merge(map%nphi, (map%nphi + 1)/2, map%asymmetric)
             centre = 0
             do i = 1, map%ntheta
                 centre = centre + boundary_point(map, map%theta(i), map%phi(j))/map%ntheta
@@ -97,7 +97,7 @@ contains
                         shapes(:, r, i))
                 end do
             end do
-            if (2*j == map%nphi + 1) cycle
+            if (map%asymmetric .or. 2*j == map%nphi + 1) cycle
             do i = 1, map%ntheta
                 values(1, :, map%ntheta + 1 - i, map%nphi + 1 - j) = values(1, :, i, j)
                 values(2, :, map%ntheta + 1 - i, map%nphi + 1 - j) = -values(2, :, i, j)
@@ -122,8 +122,8 @@ contains
         x = 0
         do k = 1, map%nmode
             ph = map%m(k)*theta - map%n(k)*map%nfp*phi
-            x(1) = x(1) + map%y(map%nbasis, k, SF_R)*cos(ph)
-            x(2) = x(2) + map%y(map%nbasis, k, SF_Z)*sin(ph)
+            x(1) = x(1) + map%y(map%nbasis, k, SF_R)*sf_map_wave(map, k, SF_R, ph)
+            x(2) = x(2) + map%y(map%nbasis, k, SF_Z)*sf_map_wave(map, k, SF_Z, ph)
         end do
     end function
 
@@ -178,7 +178,7 @@ contains
         real(dp), intent(in) :: values(:, :, :, :)
         integer, intent(out) :: status
         real(dp) :: tc(map%nrad, 0:map%mpol, map%nphi, 2), ts(map%nrad, 0:map%mpol, map%nphi, 2)
-        real(dp) :: coef(map%nrad, 2), cp(map%nphi), sp(map%nphi), scale
+        real(dp) :: coef(map%nrad, 2), even(map%nrad), odd(map%nrad), cp(map%nphi), sp(map%nphi), scale
         integer :: f, mm, k, r
         do f = 1, 2
             do mm = 0, map%mpol
@@ -192,9 +192,12 @@ contains
             mm = map%m(k)
             cp = cos(map%n(k)*map%nfp*map%phi); sp = sin(map%n(k)*map%nfp*map%phi)
             scale = merge(1.0_dp, 2.0_dp, mm == 0 .and. map%n(k) == 0)/(map%ntheta*map%nphi)
-            ! cos(m theta - n N phi) and sin(m theta - n N phi)
-            coef(:, SF_R) = scale*(matmul(tc(:, mm, :, 1), cp) + matmul(ts(:, mm, :, 1), sp))
-            coef(:, SF_Z) = scale*(matmul(ts(:, mm, :, 2), cp) - matmul(tc(:, mm, :, 2), sp))
+            do f = SF_R, SF_Z
+                ! cos(m theta - n N phi) and sin(m theta - n N phi)
+                even = matmul(tc(:, mm, :, f), cp) + matmul(ts(:, mm, :, f), sp)
+                odd = matmul(ts(:, mm, :, f), cp) - matmul(tc(:, mm, :, f), sp)
+                coef(:, f) = scale*merge(even, odd, (map%odd(k) == 0) .eqv. (f == SF_R))
+            end do
             call fit_mode(map, k, coef, status)
             if (status /= 0) return
         end do
@@ -264,7 +267,7 @@ contains
         map%y(:map%nbasis - 1, :, :) = 0
         map%y(:, :, SF_LAMBDA) = 0
         do k = 1, map%nmode
-            l = findloc(from%m == map%m(k) .and. from%n == map%n(k), .true., 1)
+            l = findloc(from%m == map%m(k) .and. from%n == map%n(k) .and. from%odd == map%odd(k), .true., 1)
             if (l == 0) cycle
             do r = 1, map%nrad
                 coef(r, :) = matmul(psi(:, 0, map%m(k), r), from%y(e(r):e(r) + from%degree, l, 1:2))
