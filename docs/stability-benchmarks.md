@@ -20,6 +20,7 @@ brackets are the [sources](stability.md#sources), (S3.n) are equations of the so
 | [external kink, resistive wall](#external-kink-with-a-resistive-wall) | analytic dispersion relation, M3D-C1 | within 0.6 % of the relation for wall times of 1 to 1e4 Alfven times, cylinder within 2.6 % of M3D-C1 at 10 and 1e2, tokamak within 3 % up to 10 and 6 % at 1e2 (open) |
 | [vacuum matrix, beta limit](#vacuum-matrix-and-beta-limit-against-dcon-and-gpecjl) | DCON, GPEC.jl | vacuum eigenvalues within 3e-4 on a tokamak and W7-X, beta limits within 0.3 % |
 | [thin conductors](#thin-conductors-against-thincurr) | ThinCurr | 100 decay times within 6e-5 and response at 1 kHz within 5e-5 on 48 cells |
+| [device report](#stability-report-for-precise-quasi-axisymmetric-coils) | none, own prediction | precise QA coils at 10.7 m and 0.9 % beta: ideally unstable with every wall |
 | [local ballooning](#local-ballooning-limit) | COBRAVMEC | within 0.7 % on LHD, W7-X, W7-A and precise QA |
 | [precise QA, resistive](#quasi-axisymmetric-resistive-modes) | M3D-C1 | within 4 % at two viscosities, extrapolated in the time step with 2 % uncertainty |
 
@@ -707,7 +708,7 @@ Growth rates in 1/s of the fastest (2, -1) mode, MILCA with n = +-1 and +-3 on V
 - JOREK model 183 with 41 radial surfaces, viscosity matched on the axis as for
   [W7-A](#w7-a-tearing-and-ballooning-modes). 81 surfaces give 648 1/s at 0.0652 m^2/s.
 - **Outside the tolerance of 5 %:** with viscosity JOREK is 6.5 to 7.5 % above MILCA. On the circular torus with the same
-  settings and nu = 0.154 m^2/s JOREK gives 546 1/s and MILCA 557, a difference of -2 %. The excess therefore belongs to the
+  settings and nu = 0.154 m^2/s JOREK gives 542 1/s and MILCA 557, a difference of -3 %. The excess therefore belongs to the
   (4, -2) resonance of the ellipse equilibrium.
 - A plasma that slides along the wall changes MILCA from 459 to 460 1/s at 0.5 m^2/s, a Crank-Nicolson step changes JOREK by
   0.08 %. MILCA on the GVEC equilibrium that JOREK uses gives 560 1/s, on VMEC++ 573.
@@ -797,6 +798,67 @@ where the rate no longer depends on eta.
 With adiabatic index 0 the same states have many (4, 4) modes near the axis, whose
 eigenvalues depend on s_c. TERPSICHORE's lowest one, on |n| <= 8, lies among
 them. This limit is not compared.
+
+## Stability report for precise quasi-axisymmetric coils
+
+The [report](stability.md) of step B7 for a plasma in the 16 published coils of the precise quasi-axisymmetric stellarator
+([simsopt](https://github.com/hiddenSymmetries/simsopt), `biot_savart_opt.json`), scaled to major radius 10.7 m and 5.95 T.
+
+**Safe verdict: unstable**, without a wall, with an ideal wall down to 1.1 times the plasma edge, and in the ballooning limit.
+
+| State | Value |
+|---|---|
+| density | 1e20 (1 - s^5) m^-3 |
+| electron and ion temperature | 8 (1 - s) keV |
+| pressure on the axis, average beta | 256 kPa, 0.9 % |
+| bootstrap current | 1.37 MA |
+| rotational transform, axis and edge | 0.42, 0.58, largest 0.60 at s = 0.8 |
+| mass density for the growth rates | 4.15e-7 kg/m^3 |
+
+`nested_equilibrium` finds the free plasma edge and the bootstrap current together. The edge, pressure and transform are then
+solved again with 16 radial elements and 8 x 8 harmonics. The mean force balance error is at most 4.4 % of grad p. With 8
+radial elements it is 15 %, and the growth rates change by at most 1.5 %, for n even at b = 1.1 by 5 %.
+
+**Ideal modes.** Largest growth rate in 1e4 1/s. The wall is the plasma edge with its harmonics m > 0 multiplied by b.
+
+| b | n even, up to 4 | mode | n odd, up to 5 | mode |
+|---|---|---|---|---|
+| no wall | 5.99 | (7, -4) | 8.30 | (2, -1) |
+| 1.5 | 5.66 | (7, -4) | 3.19 | (5, -3) |
+| 1.3 | 5.18 | (7, -4) | 2.74 | (5, -3) |
+| 1.2 | 4.46 | (7, -4) | 2.35 | (5, -3) |
+| 1.1 | 1.55 | (7, -4) | 1.75 | (5, -3) |
+
+- The external (2, -1) kink needs the free edge. A wall at 1.5 removes it. The pressure-driven modes inside the plasma remain.
+- 24 and 48 radial cells agree to 1e-4.
+- The table is a lower bound, because more n raise the rates. At b = 1.3 (1e4 1/s, 24 cells):
+
+| largest n | n even | mode | n odd | mode |
+|---|---|---|---|---|
+| 4, 5 | 5.18 | (7, -4) | 2.74 | (5, -3) |
+| the same with 5 more m on both sides | 5.51 | (7, -4) | 2.75 | (5, -3) |
+| 6, 7 | 6.55 | (7, -4) | 2.78 | (5, -3) |
+| 6, 9 with 8 more m | 6.95 | (7, -4) | 4.96 | (12, -7) |
+| 8, 9 with 5 more m | 7.04 | (7, -4) | 4.95 | (12, -7) |
+
+- The ballooning limit gives the upper end.
+- A wall of finite conductivity lies between no wall and the ideal wall. Both are unstable on the ideal time scale, so its conductivity
+  does not enter the verdict.
+- Resistivity of 1e-9 to 1e-6 Ohm m changes the (5, -3) mode by less than 1 %, computed with 8
+  radial elements of the equilibrium and 44 harmonics.
+
+**Ballooning limit.** 16 field lines, 8 ballooning angles, 10 toroidal turns:
+
+| s | 0.1 | 0.2 | 0.3 | 0.4 | 0.5 | 0.6 | 0.7 | 0.8 | 0.9 | 0.95 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| growth rate (1e4 1/s) | stable | 1.85 | 2.68 | 1.39 | 1.87 | 4.09 | 6.22 | 11.1 | 10.8 | stable |
+
+**Expected behaviour, not in the verdict.** Ion drift, rotation and kinetic effects of thermal ions lower the rates of modes with
+large n. Their size is not computed here. Fast ions and kinetic ballooning need their own test.
+
+The coils were optimised for quasi-symmetry only, without a magnetic well, and at zero pressure.
+
+Inputs and outputs: [device-qa](https://github.com/itpplasma/milca-benchmark-data/tree/main/benchmarks/stellarator-stability/device-qa).
 
 ## Local ballooning limit
 

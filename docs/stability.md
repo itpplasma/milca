@@ -675,7 +675,7 @@ The gates are the [reference cases](#reference-cases) below.
 | B4 | closed thin resistive wall: its currents as unknowns of the quadratic eigenproblem. [Done](stability-benchmarks.md#external-kink-with-a-resistive-wall) for n0 ≠ 0 with L2, L3, M2, M3 and the cylinder of C2 (d). Open: the tokamak of C2 (d) misses 3 % at a wall time of 1e2, WG4 | L2, L3, M2, M3, C2, WG2 and WG4 of the [wall model](wall-model.md#6-gates) |
 | B5 | wall with ports and separate parts, resistive and ideal. [Done](stability-benchmarks.md#external-kink-with-a-resistive-wall) for n0 ≠ 0, with shorted coils. Open: feedback coils, N4 | M2, M3, C6 |
 | B6 | equilibrium flow, diamagnetic drift, parallel viscosity, for the expected behaviour only. [Done](stability-flux-coordinates.md#resistive-modes) with L7, L8 and M7, C2 (e) in the [benchmarks](stability-benchmarks.md#tearing-mode-of-a-rotating-torus) | L7, L8, M7, C2 |
-| B7 | report for a device: coils, profiles and conductors in, growth rates per family with uncertainty and the case of the table above out | M1 to M6 on the device state, C1 and C2 on the same state |
+| B7 | report for a device: coils, profiles and conductors in, growth rates per family with uncertainty and the case of the table above out. [First report](stability-benchmarks.md#stability-report-for-precise-quasi-axisymmetric-coils) on precise quasi-axisymmetric coils. Open: a device whose measured limit is known, C1 and C2 on the same state | M1 to M6 on the device state, C1 and C2 on the same state |
 
 B0, B0a and B1 are independent. B1 to B3 follow in order and give the best and the
 worst case. B4 and B5 are needed for equilibria between them and for walls with ports.

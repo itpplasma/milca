@@ -175,6 +175,16 @@ in m and n (`mint`). `mrx_eq_second_variation` also returns $\int(\xi\cdot n)^2d
 with m $\le$ 8 and n $\le$ 4 per period: no unstable displacement over the whole torus, lowest eigenvalue 0.090 T²/m for (1, -1). A vacuum
 field has the lowest energy for its fluxes and must be stable.
 
+With pressure steps at the two interfaces, m $\le$ 6, average field 2.45 T ($B^2/2$ = 3.0 T²):
+
+| $\mu_0p$ of core / island region (T²) | unstable displacements | lowest eigenvalue (T²/m) |
+|---|---|---|
+| 0.0062 / 0.0031 | 0 | 0.0901 |
+| 0.031 / 0.0155 | 0 | 0.0912 |
+| 0.124 / 0.062 | 0 | 0.0947 |
+
+The last case has an average pressure of 2.9 % of $B^2/2$. Steps with m > 6 are not covered.
+
 **Tearing boundary.** Cylinder with $R_0=10$, a = 1, no pressure, $q=q_0[1+(r/0.81)^2]$, mode (2, 1), a relaxed layer of width w
 around q = 2 and N + 1 further regions on each side (`benchmarks/mrxmhd/tearing_cylinder.py`). Marginal $q_0$:
 
