@@ -46,7 +46,7 @@ Each step ends with its gate. A to C run in this order. D to G need B2 and are i
 | Step | Content | Gate |
 |---|---|---|
 | A1 | repeat the M3D-C1 cases with the toroidal field free at the wall: circular and rotating torus, ellipse, W7-A, resistive QA, resistive wall | every row verified, accepted or open with its cause ([rule](error-control-strategy.md#comparison-of-two-results)) |
-| A2 | quasi-helical case: mode table along the helical coupling, equilibrium that is itself unstable in its field period | band of the equilibrium below 1 %, or the cause documented |
+| A2 (done) | quasi-helical case: mode table along the helical coupling, equilibrium that is itself unstable in its field period | band of the equilibrium below 1 %, or the cause documented |
 | A3 | growth rates of island states against M3D-C1 and JOREK | extrapolated in viscosity and resistivity, 1 % |
 
 ### B. One structure
@@ -63,7 +63,7 @@ Each step ends with its gate. A to C run in this order. D to G need B2 and are i
 
 | Step | Content | Gate |
 |---|---|---|
-| C1 | smooth state of a plasma that is unstable with the periodicity of the machine ([rippled minimum](spline-fourier-map.md#unstable-decks)) | force error falls with refinement on QA at 1 % and the quasi-helical case at 5 % |
+| C1 (done) | [smooth state](spline-fourier-map.md#smooth-state) of a plasma that is unstable with the periodicity of the machine | QA at 1 %: force error 9e-3, 2e-3, 1e-3 on three levels, growth rate as in VMEC++ within 1e-3. Quasi-helical case at 5 %: growth rate within 0.3 % for three starts, force error 0.02 in thin layers of the held modes |
 | C2 | islands in real coils at finite pressure: W7-X with 5/5 islands, limit of small islands against the nested state (RI6, OI7) | O and X phase, nested limit within 1 % |
 | C3 | free plasma boundary with islands beyond the box, MRxMHD in the boundary-integral exterior ([#553](https://github.com/itpplasma/milca/pull/553)) | W7-X vacuum field within 1e-4 of Biot-Savart |
 | C4 | nested states whose axis is no function of the toroidal angle, such as a figure-eight: the curve chart (`curve_chart_t`) in the spline-Fourier map. Only the removed map on triangles solved them | the Landreman axisymmetric state in the curve chart, a figure-eight against GVEC |

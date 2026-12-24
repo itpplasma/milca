@@ -115,6 +115,13 @@ add_executable(test_vmec_flux_gradient test/test_vmec_flux_gradient.f90)
 target_link_libraries(test_vmec_flux_gradient PRIVATE milca_ideal_vmec)
 add_test(NAME ideal_flux_vmec_gradient COMMAND test_vmec_flux_gradient)
 set_tests_properties(ideal_flux_vmec_gradient PROPERTIES TIMEOUT 300)
+# Force error of a plasma that is unstable within its field period.
+add_executable(test_spline_fourier_smooth test/test_spline_fourier_smooth.f90)
+target_link_libraries(test_spline_fourier_smooth PRIVATE milca_ideal_vmec)
+add_test(NAME spline_fourier_smooth COMMAND test_spline_fourier_smooth
+    ${CMAKE_SOURCE_DIR}/examples/stability/precise_qa.nml)
+set_tests_properties(spline_fourier_smooth PROPERTIES TIMEOUT 300 PROCESSORS 4
+    LABELS "mhd;equilibrium" ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
 # Rigid displacement of plasma and coils.
 add_executable(test_error_field test/test_error_field.f90)
 target_link_libraries(test_error_field PRIVATE milca_ideal_vmec)

@@ -42,7 +42,8 @@ $V $B/qa_vmecpp.py 1 out                                  # average beta in %
 W7A_NS=199 $V $B/w7a_vmecpp.py 1 0.01 out                 # tearing: pressure on axis and edge in Pa
 W7A_NS=199 $V $B/w7a_vmecpp.py 5000 1 out                 # ballooning, the second state is 10000 100
 ELLIPSE_NS=799 $V $B/ellipse_vmecpp.py 0.1305 1 out        # d in m, sense of the rotation
-$V $B/qh_vmecpp.py 1.03 2.5 out                           # iota_0, average beta in %
+$V $B/qh_vmecpp.py 1.02 2.5 out                           # iota_0, average beta in %
+$V $B/nested_deck.py out/wout_qh_1.02_2.5.nc 10 10 8 6,6 qh.nml       # MILCA deck with the same boundary and profiles
 $V $B/solovev_vmecpp.py out                               # 1, 2 and 5 field periods
 $V $B/tokamak_vmecpp.py out                               # also writes a geqdsk file
 python3 $B/saddle_loops.py 5 1.5 8 10 40 34 > coils.txt   # 1 and 4 rows are 60 degrees wide
@@ -65,10 +66,10 @@ the column `settings` of `ledger.tsv` and `growth/milca.tsv` in the data reposit
 | W7-A tearing | `r0=1.99 gam=1.6666667 rows=-1,-3,7,-6,-3,9,4,-6,5,9,-8,3,-11,-3,11 cells=64 core=0.003 axis=1 pack=60 pack_w=0.02 pack_iota=0.5 eta=2.118e-7 growth=5.67e-3 bm=30 bk=12 bnt=128 bnz=80 ntheta=48 nzeta=20` |
 | W7-A ballooning | `r0=1.99 gam=1.6666667 rows=0,-8,8,-5,5,24,-10,12,40,-15,24,54 cells=32 core=0.04 eta=6.351e-8 growth=0.087 nmodes=4 bm=30 bk=12 bnt=128 bnz=80 ntheta=180 nzeta=24` |
 | ellipse, 5e-5 Ohm m | `r0=10 gam=1.6666667 rows=-1,-4,8,1,-8,4,-3,-2,10,3,-10,2 cells=48 core=0.003 axis=1 pack=60 pack_w=0.02 pack_iota=0.5 eta=3.968e-6 growth=6.98e-3 nmodes=2 bm=24 bk=10 bnt=96 bnz=64 ntheta=48 nzeta=24`, with `free=T growth=0.0177` for the free edge |
-| QH | `r0=11.08 gam=1.6666667 density=1,0,0,0,0,-0.90909090909 cells=32 core=0.01 axis=1 target=-2.04e-3 nmodes=6 bm=32 bk=12 bnt=128 bnz=96 ntheta=128 nzeta=48 rows=-24,-33,-15,-20,-29,-11,-16,-25,-7,-12,-21,-3,-8,-17,1,-4,-13,5,0,-9,9,4,-5,13,8,-1,17,12,3,21,16,7,25,20,11,29,24,15,33` |
+| QH | `target=-3.9e-3 nmodes=4 cells=24 core=0.002 conjugates=T bm=40 bk=10 rows=0,0,9,4,-8,10,8,-7,11,12,-6,12,16,-5,13,20,-4,14` in `mhd_stability` |
 
 W7-A has the resistivity 1.938e-6 Ohm m (tearing) and 5.814e-7 Ohm m (ballooning, 5 kPa),
-QH is the state iota_0 = 1.03 at 2.5 % beta. `ladder.sbatch` runs a radial and Fourier
+QH is the state iota_0 = 1.02 at 2.5 % beta, solved again with the deck of `nested_deck.py`. `ladder.sbatch` runs a radial and Fourier
 ladder of MILCA and TERPSICHORE as a Slurm job.
 
 ## TERPSICHORE

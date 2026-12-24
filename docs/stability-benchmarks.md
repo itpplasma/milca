@@ -19,7 +19,7 @@ their bands are measured and the causes are shown (step EB6).
 | [W7-A](#w7-a-tearing-and-ballooning-modes) | CASTOR3D, NIMSTELL, JOREK | tearing 0.5 %, with viscosity 0.4 % of JOREK, ballooning 1 % of NIMSTELL |
 | [rotating ellipse, tearing](#tearing-mode-of-a-rotating-ellipse) | CASTOR3D | within 2.4 % with an ideal wall, 3.8 % without a wall |
 | [rotating torus](#tearing-mode-of-a-rotating-torus) | M3D-C1 | change of the tearing rate by rotation within 4 % |
-| [quasi-helical](#quasi-helical-interchange-4-4) | CASTOR3D | within 6 % |
+| [quasi-helical](#quasi-helical-interchange-4-4) | CASTOR3D | within 2.4 % |
 | [Hessian of the map energy](#hessian-of-the-map-energy) | own second route | torus 1.3e-6, precise QA energies converge to each other |
 | [external kink, resistive wall](#external-kink-with-a-resistive-wall) | analytic dispersion relation, M3D-C1 | within 0.6 % of the relation for wall times of 1 to 1e4 Alfven times, cylinder within 2.6 % of M3D-C1 at 10 and 1e2, tokamak within 3 % up to 10 and 6 % at 1e2 (open) |
 | [feedback coils](#feedback-coils) | straight ellipse with filaments | within 5e-5 v_A/R0 for real and complex gains |
@@ -379,16 +379,16 @@ s_c = 0.01 and 16 cells has no eigenvalue below -1e-6.
 inputs in `examples/stability`. The error is the largest surface mean of |(J x B - grad p)_rho|/|p'|
 on s = 0.1 to 0.9.
 
-| | VMEC++, 199 surfaces | MILCA, m <= 8, n <= 6 | GVEC, m <= 10, n <= 8 |
+| | VMEC++, 199 surfaces | MILCA, m <= 10, n <= 8 | GVEC, m <= 10, n <= 8 |
 |---|---|---|---|
-| error | 0.024 | 0.036 | 0.004 |
-| fixed edge, (12, -5) | 1.2454e5 | 1.2454e5 | 1.2461e5 |
-| free edge, (7, -3) | 1.7883e5 | 1.7940e5 | 1.7905e5 |
-| ballooning, s = 0.1 | 8.079e4 | 8.093e4 | 8.095e4 |
-| ballooning, s = 0.5 | 1.842e5 | 1.835e5 | 1.838e5 |
-| ballooning, s = 0.9 | 2.354e5 | 2.399e5 | 2.353e5 |
+| error | 0.024 | 0.001 | 0.004 |
+| fixed edge, (12, -5) | 1.2454e5 | 1.2456e5 | 1.2461e5 |
+| free edge, (7, -3) | 1.7883e5 | 1.7888e5 | 1.7905e5 |
+| ballooning, s = 0.1 | 8.079e4 | 8.080e4 | 8.095e4 |
+| ballooning, s = 0.5 | 1.842e5 | 1.843e5 | 1.838e5 |
+| ballooning, s = 0.9 | 2.354e5 | 2.358e5 | 2.353e5 |
 
-MILCA and GVEC leave this equilibrium with more harmonics or iterations
+MILCA solves for the [smooth state](spline-fourier-map.md#smooth-state). GVEC leaves this equilibrium with more iterations
 ([rippled minimum](spline-fourier-map.md#unstable-decks)).
 
 ## Free edge of the precise quasi-axisymmetric stellarator
@@ -895,23 +895,28 @@ surfaces (`qh_vmecpp.py`). R_0 = 11.08 m, v_A/R_0 = 9.90e5 s^-1 at 2.5 % and
 1.002e6 s^-1 at 5 %. Adiabatic index 5/3, no resistivity. [56] uses eta = 1.847e-8 Ohm m,
 where the rate no longer depends on eta.
 
-| iota_0 | <beta> (%) | MILCA, two (4, 4) modes (s^-1) | CASTOR3D (s^-1) |
-|---|---|---|---|
-| 1.02 | 2.5 | 6.28e4, 6.02e4 | 6.2e4 |
-| 1.03 | 2.5 | 4.72e4, 4.32e4 | 4.5e4 |
-| 1.02 | 5 | 1.067e5, 1.032e5 | 1.10e5 |
-| 1.03 | 5 | 0.986e5, 0.953e5 | 1.005e5 |
+The equilibrium is unstable within its own field period, so an energy minimum
+does not converge with resolution. MILCA therefore takes the [smooth state](spline-fourier-map.md#smooth-state)
+with the boundary and profiles of the VMEC++ file (`nested_deck.py`), map harmonics m, |n| <= 10 and
+start level 6, 6.
 
-- MILCA lies within 5 % of CASTOR3D at 2.5 % beta, one mode above and one below,
-  and 2 to 6 % below at 5 %.
-- The family n_0 = 0 holds both stellarator-symmetric parities (S3.2). The
-  parity of the two modes was not determined, and [56] does not state that of its mode.
-- MILCA has 247 harmonics (n = -24 to 24), 32 cells and s_c = 0.01. s_c from 0.003
-  to 0.02 changes the rate of the fastest (4, 4) mode by up to 8 %, because the mode
-  extends to the axis. With s_c <= 0.005 more than two (4, 4) modes appear.
-- At iota_0 = 1.03 and 2.5 % the rate changes by 8 % for a change of iota_0 by
-  0.002.
-- Modes near (15, 16) and (19, 20) grow at similar rates in MILCA.
+| iota_0 | <beta> (%) | MILCA, two (4, 4) modes (s^-1) | CASTOR3D (s^-1) | difference (%) | range for iota_0 +- 0.005 (%) |
+|---|---|---|---|---|---|
+| 1.02 | 2.5 | 6.23e4, 6.22e4 | 6.2e4 | +0.5 | 14 |
+| 1.03 | 2.5 | 4.53e4, 4.51e4 | 4.5e4 | +0.7 | 19 |
+| 1.02 | 5 | 1.074e5, 1.072e5 | 1.10e5 | -2.4 | 3.5 |
+| 1.03 | 5 | 0.999e5, 0.998e5 | 1.005e5 | -0.6 | 3.5 |
+
+- The last column is the slope between the two iota_0 times the rounding of iota_0 in [56],
+  so the 2.4 % is accepted as input precision.
+- Equilibrium: 1.077e5, 1.074e5 and 1.075e5 s^-1 with 10, 12 and 12 harmonics and three start
+  levels at iota_0 = 1.02 and 5 %, 1.077e5 s^-1 with 12 and 16 instead of 8 elements.
+- Stability: harmonics n = 4k with |k| <= 5 and m = k - 9 to k + 9. |k| <= 4 changes the (4, 4)
+  rates by 0.6 % at most, two more m on each side by 0.1 %, 48 instead of 32 cells by less than 0.1 %.
+- The VMEC++ state with 301 surfaces has a force error of 7.4 % and splits the pair to
+  1.067e5 and 1.032e5 s^-1.
+- (8, 8) and (12, 12) modes grow at up to 1.16e5 s^-1 at 5 %. Their rates still depend on the highest k, so they
+  are not compared.
 
 With adiabatic index 0 the same states have many (4, 4) modes near the axis, whose
 eigenvalues depend on s_c. TERPSICHORE's lowest one, on |n| <= 8, lies among

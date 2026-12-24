@@ -37,7 +37,7 @@ module milca_spline_fourier_map
     public :: sf_map_hessian, sf_map_eliminate_lambda, sf_map_solve, sf_map_point
     public :: sf_map_dof, sf_map_report_t, sf_map_axis_rows, sf_map_integrals
     public :: sf_map_fold_check, sf_map_barrier_points
-    public :: sf_map_angle, sf_map_wave, sf_map_fix_origin, sf_map_free_boundary, sf_map_centroid_axis, sf_map_solve_stationary, sf_map_inertia
+    public :: sf_map_angle, sf_map_wave, sf_map_fix_origin, sf_map_free_boundary, sf_map_centroid_axis, sf_map_inertia, add_step
     public :: sf_boundary_force_t, sf_gauge_basis
     public :: sf_map_mode_weights, sf_map_compose, sf_map_set_gauge, sf_gauge_retract
     public :: sf_gauge_quality, gauge_band
@@ -216,9 +216,10 @@ module milca_spline_fourier_map
         integer :: remaps = 0
         ! Newton trials rejected because the map folds between quadrature points
         integer :: folded_trials = 0
-        ! stationary solve: Newton steps taken on an indefinite Hessian, and
+        ! smooth state (milca_spline_fourier_smooth): held modes and the force on them
+        integer :: held = 0
+        real(dp) :: held_force = 0
         ! whether the Hessian at the returned state is indefinite (no Cholesky)
-        integer :: indefinite_steps = 0
         logical :: indefinite = .false.
         ! negative eigenvalues of the exact Hessian of min_lambda W at the
         ! returned state (-1: not computed), and whether the inertia count is
@@ -2600,187 +2601,6 @@ contains
         end do
         gv(idx) = matmul(transpose(tmat), gv(idx))
         if (present(border)) border(idx, :) = matmul(transpose(tmat), border(idx, :))
-    end subroutine
-
-    subroutine sf_map_solve_stationary(map, tolerance, max_iterations, report, status, &
-                                       reference_gradient, verbose, pressure_rate, tangent)
-        !! Newton on the stationarity g = 0 of the reduced energy min_lambda W,
-        !! for states that are saddles of W (an ideal-unstable equilibrium,
-        !! e.g. Mercier-unstable at finite pressure). A minimiser leaves such a
-        !! state along its unstable directions once the resolution admits
-        !! them; this keeps the branch. The step solves the bordered system
-        !! K (d, d_lambda) = (-g, 0) with the symmetric indefinite factor of
-        !! the exact Hessian (Bunch-Kaufman LDL^T), whose inertia gives the
-        !! number of negative directions. d is a descent direction of the merit
-        !! |g|^2/2, whose gradient is H g, so a backtracking line search with
-        !! the sufficient decrease |g(t)| <= (1 - 1e-4 t) |g| and the fold
-        !! check globalises it (Nocedal and Wright, sec. 11.2). Converged when
-        !! |g| <= tolerance g_ref, g_ref the initial gradient or
-        !! reference_gradient; report%negative is then the inertia at the
-        !! returned state. With pressure_rate (dp/ds at the radial points of a
-        !! pressure p = s p_rate), tangent is the exact tangent dy/ds of the
-        !! branch g(y(s), s) = 0 there: g is affine in p, so dg/ds = g(y; p_rate)
-        !! - g(y; 0) holds exactly, and K dy/ds = -(dg/ds, 0). Needs the harmonic
-        !! lambda: the spline lambda leaves the relabelling direction with zero
-        !! curvature, and an undamped step along it is undefined.
-        type(sf_map_t), intent(inout) :: map
-        real(dp), intent(in) :: tolerance
-        integer, intent(in) :: max_iterations
-        type(sf_map_report_t), intent(out) :: report
-        integer, intent(out) :: status
-        real(dp), intent(in), optional :: reference_gradient
-        logical, intent(in), optional :: verbose
-        real(dp), intent(in), optional :: pressure_rate(:)
-        real(dp), intent(out), optional :: tangent(:, :, :)
-        type(indefinite_factor_t) :: fac
-        real(dp), allocatable :: ab(:, :), g(:, :, :), gv(:), d(:)
-        real(dp), allocatable :: y0(:, :, :), border(:, :), corner(:, :), dl(:)
-        real(dp) :: energy, trial, gnorm, gtrial, gref, t, t0, bound
-        integer :: n, kd, it, ls, local, nm
-        logical :: talk, accepted, folded
-        talk = .false.
-        if (present(verbose)) talk = verbose
-        nm = map%nmode
-        n = map%nbasis*map%nband*nm
-        kd = (map%degree + 1)*map%nband*nm - 1
-        status = SF_BAD_INPUT
-        ! a prescribed current widens the border (sf_map_border_width)
-        if (.not. map%harmonic .or. allocated(map%current_target)) return
-        if (present(tangent) .neqv. present(pressure_rate)) return
-        allocate (ab(kd + 1, n), g(map%nbasis, nm, 3), gv(n), d(n), border(n, nm), &
-            corner(nm, nm), dl(nm))
-        call sf_map_fold_check(map, folded, bound)
-        status = SF_FOLDED
-        if (folded) return
-        t0 = wall_seconds()
-        call sf_map_eliminate_lambda(map, status)
-        report%lambda_solves = 1
-        if (status /= SF_OK) return
-        call sf_map_energy(map, energy, status, gradient=g)
-        report%energy_s = report%energy_s + wall_seconds() - t0
-        if (status /= SF_OK) return
-        gnorm = norm2(g)
-        report%initial_gradient = gnorm
-        gref = gnorm
-        if (present(reference_gradient)) gref = reference_gradient
-        do it = 1, max_iterations + 1
-            report%iterations = it - 1
-            report%energy = energy; report%gradient = gnorm
-            call factor_here(status)
-            if (status /= SF_OK) return
-            if (talk) print '(a,i4,es24.15,es11.3,a,i0)', 'spline-Fourier stationary ', it - 1, &
-                energy, gnorm/max(tiny(1.0_dp), gref), ', negative directions ', report%negative
-            if (gnorm <= tolerance*gref) then
-                if (present(tangent)) call branch_tangent(status)
-                return
-            end if
-            if (it > max_iterations) exit
-            if (report%negative > 0) report%indefinite_steps = report%indefinite_steps + 1
-            t0 = wall_seconds()
-            call indefinite_solve(fac, -gv, d, dl, status)
-            report%factor_s = report%factor_s + wall_seconds() - t0
-            if (status /= SF_OK) return
-            y0 = map%y
-            t = 1
-            accepted = .false.
-            do ls = 1, 30
-                map%y = y0
-                call add_step(map, t*d)
-                map%y(1, 2:, SF_LAMBDA) = map%y(1, 2:, SF_LAMBDA) + t*dl(2:)
-                t0 = wall_seconds()
-                call sf_map_eliminate_lambda(map, local)
-                report%lambda_solves = report%lambda_solves + 1
-                gtrial = huge(1.0_dp)
-                if (local == SF_OK) then
-                    call sf_map_energy(map, trial, local, gradient=g)
-                    if (local == SF_OK) gtrial = norm2(g)
-                end if
-                report%energy_s = report%energy_s + wall_seconds() - t0
-                if (local == SF_OK) then
-                    t0 = wall_seconds()
-                    call sf_map_fold_check(map, folded, bound)
-                    report%fold_s = report%fold_s + wall_seconds() - t0
-                    if (folded) then
-                        local = SF_FOLDED
-                        report%folded_trials = report%folded_trials + 1
-                    end if
-                end if
-                if (talk) print '(a,i3,3es12.4)', '  line search ', ls, t, energy - trial, &
-                    gtrial/max(tiny(1.0_dp), gref)
-                accepted = local == SF_OK .and. gtrial <= (1 - 1e-4_dp*t)*gnorm
-                if (accepted) exit
-                t = t/2
-            end do
-            if (.not. accepted) then
-                map%y = y0
-                call sf_map_eliminate_lambda(map, local)
-                call sf_map_energy(map, energy, local, gradient=g)
-                status = SF_NOT_CONVERGED
-                return
-            end if
-            report%damping = t
-            energy = trial; gnorm = gtrial
-        end do
-        status = SF_NOT_CONVERGED
-    contains
-        subroutine factor_here(st)
-            ! exact Hessian at the current state, its indefinite factor and
-            ! inertia, and the gradient in the band order
-            integer, intent(out) :: st
-            integer :: slot, k, f
-            t0 = wall_seconds()
-            call sf_map_hessian(map, ab, .false., border, corner)
-            report%hessian_s = report%hessian_s + wall_seconds() - t0
-            t0 = wall_seconds()
-            call indefinite_factor(map, ab, fac, st, border, corner)
-            report%factorizations = report%factorizations + 1
-            report%factor_s = report%factor_s + wall_seconds() - t0
-            report%negative = fac%inertia(1)
-            report%inertia_reliable = fac%reliable
-            report%indefinite = fac%inertia(1) > 0
-            do slot = 1, map%nbasis
-                do f = 1, map%nband
-                    do k = 1, nm
-                        gv(sf_map_dof(map, slot, k, f)) = g(slot, k, f)
-                    end do
-                end do
-            end do
-        end subroutine
-
-        subroutine branch_tangent(st)
-            integer, intent(out) :: st
-            real(dp), allocatable :: pres(:), g1(:, :, :), rate(:), tv(:), tl(:)
-            real(dp) :: unused
-            integer :: slot, k, f
-            pres = map%pres
-            allocate (g1, mold=g)
-            map%pres = pressure_rate
-            call sf_map_energy(map, unused, st, gradient=g1)
-            map%pres = 0
-            if (st == SF_OK) call sf_map_energy(map, unused, st, gradient=g)
-            map%pres = pres
-            if (st /= SF_OK) return
-            allocate (rate(n), tv(n), tl(nm))
-            do slot = 1, map%nbasis
-                do f = 1, map%nband
-                    do k = 1, nm
-                        rate(sf_map_dof(map, slot, k, f)) = g1(slot, k, f) - g(slot, k, f)
-                    end do
-                end do
-            end do
-            call indefinite_solve(fac, -rate, tv, tl, st)
-            if (st /= SF_OK) return
-            tangent = 0
-            do slot = 1, map%nbasis
-                do f = 1, map%nband
-                    do k = 1, nm
-                        if (.not. map%fixed(slot, k, f)) &
-                            tangent(slot, k, f) = tv(sf_map_dof(map, slot, k, f))
-                    end do
-                end do
-            end do
-            tangent(1, 2:, SF_LAMBDA) = tl(2:)
-        end subroutine
     end subroutine
 
     subroutine indefinite_factor(map, ab, fac, status, border, corner)

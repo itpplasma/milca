@@ -5,8 +5,7 @@ program test_gvec_state
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_flux_chart, only: flux_point_t
     use milca_gvec_state, only: gvec_equilibrium_read, is_gvec_state
-    use milca_ideal_flux_vmec, only: vmec_flux_t
-    use milca_stability_driver, only: force_error
+    use milca_ideal_flux_vmec, only: vmec_flux_t, vmec_force_error
     implicit none
     real(dp), parameter :: mu0 = 4e-7_dp*acos(-1.0_dp)
     ! rho, theta, zeta, iota, p [Pa], x [m], B [T].
@@ -54,12 +53,12 @@ program test_gvec_state
     call compare(trim(folder)//'/asymmetric.dat', ref_asymmetric)
     call compare(trim(folder)//'/state.dat', ref)
     ! With twice the pressure gradient J x B balances half of it.
-    error = force_error(eq)
+    error = vmec_force_error(eq)
     print '(a,es10.2)', 'force error', error
     call require(error < 0.05_dp, 'force balance')
     eq%pres = 2*eq%pres; eq%pres_m = 2*eq%pres_m
-    print '(a,es10.2)', 'force error, twice the pressure', force_error(eq)
-    call require(abs(force_error(eq) - 0.5_dp) < 0.025_dp, 'imbalance not found')
+    print '(a,es10.2)', 'force error, twice the pressure', vmec_force_error(eq)
+    call require(abs(vmec_force_error(eq) - 0.5_dp) < 0.025_dp, 'imbalance not found')
 contains
     subroutine compare(path, ref)
         character(*), intent(in) :: path

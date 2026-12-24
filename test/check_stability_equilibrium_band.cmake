@@ -14,7 +14,7 @@ endfunction()
 foreach(size "4;3" "6;5")
     list(GET size 0 mpol)
     list(GET size 1 ntor)
-    string(REGEX REPLACE "map_mpol = 8, map_ntor = 6, radial_elements = 8"
+    string(REGEX REPLACE "map_mpol = 10, map_ntor = 8, radial_elements = 8"
         "map_mpol = ${mpol}, map_ntor = ${ntor}, radial_elements = ${mpol}" level "${deck}")
     string(REPLACE "wout_precise_qa_milca" "wout_${mpol}" level "${level}")
     file(WRITE "${WORK}/${mpol}.nml" "${level}")
