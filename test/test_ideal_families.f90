@@ -134,6 +134,8 @@ contains
             print '(a,i2,a,i4,a,2es18.10,a,2i4,f8.4)', 'cylinder family', n0, &
                 ': below', fam%below, ', lowest family/singles', fam%lambda, lowest, &
                 ', dominant (m, n), share', fam%m_dom, fam%n_dom, fam%share
+            print '(a,es10.2)', '  relative solver error', fam%error/abs(fam%lambda)
+            if (.not. fam%error < 1e-9_dp*abs(fam%lambda)) error stop 'solver error'
             if (fam%below /= below) error stop 'family inertia'
             if (abs(fam%lambda - lowest) > 1e-9_dp*abs(lowest)) error stop 'family lowest'
             ! Family 0 holds (m, n) and (-m, -n), whose eigenvalues coincide in

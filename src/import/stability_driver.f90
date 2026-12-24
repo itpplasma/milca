@@ -392,6 +392,7 @@ contains
         print '(a,es12.4,a,2i4,a,f6.3,a,f7.4)', 'family: lowest Lambda', &
             fam%lambda*r0**2, ', dominant (m, n)', fam%m_dom, fam%n_dom, &
             ', share', fam%share, ', resonant rho', fam%rho_res
+        print '(a,es9.1)', 'family: solver error of Lambda', fam%error*r0**2
         call print_rate(sqrt(max(-fam%lambda, 0.0_dp))*r0, fam%m_dom, fam%n_dom)
         do h = 1, size(m)
             if (share(h) > 0.05_dp) print '(a,2i4,f8.4)', '  (m, n), share', m(h), &

@@ -140,7 +140,7 @@ of the spectrum the distance is at most \(\lVert r\rVert_{M^{-1}}^2/g\).
 
 | Step | Content | Status it reaches | Gate |
 |---|---|---|---|
-| EB1 | algebraic error of each growth rate and state, from residual and factor | indicator, for Hermitian pencils certified-discrete with outward arithmetic | contains the value of a higher precision |
+| EB1 | algebraic error of each growth rate and state, from residual and factor. Ideal modes: \(\lVert r\rVert_{M^{-1}}\) is printed as `solver error of Lambda`, done. Open: outward arithmetic, the equilibrium state | indicator, for Hermitian pencils certified-discrete with outward arithmetic | contains the value of a higher precision |
 | EB2 | discretisation error of growth rates: refinement of the harmonics, cells, core and angles (`accuracy`) and of the equilibrium (`equilibrium_fine` of `mhd_stability`, [done](../doc/user/mhd/stability.md#accuracy)). A re-solve costs as much as the adjoint residual in the richer space and has no linearisation error. Open: efficiency index | indicator | efficiency index 0.5 to 2 on Solov'ev, cylinder and re-solved 3D cases |
 | EB3 | two-sided bounds of ideal eigenvalues, stage S4 of the [stability plan](stability.md#stages) | certified-discrete, certified-continuous in the cylinder | contains the analytic value |
 | EB4 | the same estimate for island states (NN2, MRxMHD) and non-Hermitian spectra, with left and right vectors and the condition number of the eigenvalue | indicator | manufactured states, tearing in the cylinder |
