@@ -73,6 +73,7 @@ module milca_nonnested_coupled
     public :: nc_problem_t, nc_layout_t, nc_report_t, nc_layout, nc_residual
     public :: nc_jacobian, nc_solve, nc_fixed, nc_store, nc_reduce
     public :: nc_scalar3_i, nc_continue, nc_validate, nc_jvp, nc_vjp, nc_trig
+    public :: nc_state_gradient
     public :: nc_source_data, nc_factor_reduced, nc_background
     public :: nc_tangent_t, nc_tangent_factor, nc_tangent_solve, nc_tangent_free
     public :: newton_system_t, nc_newton, reduced_system, reserve
@@ -152,6 +153,15 @@ module milca_nonnested_coupled
         logical, allocatable :: fixed(:)
         integer, allocatable :: rep(:)
         logical :: factored = .false.
+    end type
+
+    ! dQ = sum(background*dB) + sum(wall*dx) + sum(residual*dR) + sum(transport*dc)
+    !   + current*dI for changes dB of problem%background, dx of the fixed entries of the
+    ! state, dR of the residual at fixed x (sources), dc of (chi_par, chi_perp, g_par,
+    ! g_perp) and dI of the net current. nc_vjp fills background and transport only.
+    type, public :: nc_gradient_t
+        real(dp), allocatable :: background(:, :, :, :), wall(:), residual(:)
+        real(dp) :: transport(4) = 0, current = 0
     end type
 
     interface nc_trig
@@ -1830,17 +1840,42 @@ contains
         call jvp_ops(field, problem, ops, x, direction, output, status)
     end subroutine
 
-    subroutine nc_vjp(field, problem, x, weight, output, status)
+    subroutine nc_state_gradient(field, problem, x, slope, gradient, status)
+        ! Derivatives of an observable Q of the state x that solves problem, slope = dQ/dx:
+        ! dQ = slope.dx with J dx = -dR gives dQ = -mu.dR, J^T mu = slope.
+        type(free_b_field_t), intent(in) :: field
+        type(nc_problem_t), intent(in) :: problem
+        real(dp), intent(in) :: x(:), slope(:)
+        type(nc_gradient_t), intent(out) :: gradient
+        integer, intent(out) :: status
+        type(nc_tangent_t) :: tangent
+        real(dp), allocatable :: mu(:), moved(:)
+        call nc_tangent_factor(field, problem, x, tangent, status)
+        if (status == 0) call nc_tangent_solve(tangent, slope, mu, status, adjoint=.true.)
+        if (status == 0) call nc_vjp(field, problem, x, -mu, moved, status, gradient)
+        if (status == 0) then
+            gradient%wall = merge(slope + moved, 0.0_dp, tangent%fixed)
+            gradient%residual = -mu
+            gradient%current = mu(size(mu))
+        end if
+        call nc_tangent_free(tangent)
+    end subroutine
+
+    subroutine nc_vjp(field, problem, x, weight, output, status, data)
         ! Transpose of nc_jvp in the Euclidean coefficient pairing. Reverse
         ! the row reduction before testing and retain boundary input columns.
+        ! data: derivatives of weight.R in the background and the coefficients.
         type(free_b_field_t), intent(in) :: field
         type(nc_problem_t), intent(in) :: problem
         real(dp), intent(in) :: x(:), weight(:)
         real(dp), allocatable, intent(out) :: output(:)
         integer, intent(out) :: status
+        type(nc_gradient_t), intent(out), optional :: data
         type(nc_ops_t) :: ops
         type(nc_layout_t) :: lay
         type(csc_t) :: ct, st, et
+        real(dp), allocatable :: background(:, :, :, :)
+        real(dp) :: transport(4)
         type(fortsparse_status_t) :: sparse_status
         type(fortnum_fft_plan_t) :: plan
         type(fortnum_fft_workspace_t) :: work
@@ -1873,12 +1908,13 @@ contains
         nt = field%fs%mm%topology%n_triangles
         n0 = field%fs%nl0; n2 = field%fs%sp(2)%nloc
         allocate (rb(n2*lay%nb, nt), rs(2*n0*lay%nb + 1, nt))
-        failure = 0
+        allocate (background(3, ops%nphi, field%fs%nq, nt))
+        failure = 0; transport = 0
         !$omp parallel do default(shared) private(t, local_status) &
-        !$omp& firstprivate(work) schedule(static) reduction(max:failure)
+        !$omp& firstprivate(work) schedule(static) reduction(max:failure) reduction(+:transport)
         do t = 1, nt
             call element_vjp(field, problem, lay, ops%nphi, b, x, w, t, &
-                rb(:, t), rs(:, t), plan, work, local_status)
+                rb(:, t), rs(:, t), background(:, :, :, t), transport, plan, work, local_status)
             failure = max(failure, local_status)
         end do
         !$omp end parallel do
@@ -1911,17 +1947,21 @@ contains
         end do
         output(:lay%na) = output(:lay%na) + csc_matvec(ct, dual_b)
         if (.not. all(ieee_is_finite(output))) return
+        if (present(data)) then
+            data%background = background; data%transport = transport
+        end if
         status = 0
     end subroutine
 
     subroutine element_vjp(field, problem, lay, nphi, b, x, weight, t, rb, rs, &
-                           plan, work, status)
+                           background, transport, plan, work, status)
         type(free_b_field_t), intent(in) :: field
         type(nc_problem_t), intent(in) :: problem
         type(nc_layout_t), intent(in) :: lay
         integer, intent(in) :: nphi, t
         real(dp), intent(in) :: b(:), x(:), weight(:)
-        real(dp), intent(out) :: rb(:), rs(:)
+        real(dp), intent(out) :: rb(:), rs(:), background(:, :, :)
+        real(dp), intent(inout) :: transport(4)
         type(fortnum_fft_plan_t), intent(in) :: plan
         type(fortnum_fft_workspace_t), intent(inout) :: work
         integer, intent(out) :: status
@@ -1987,6 +2027,9 @@ contains
                     w(4, j), w(5, j), w(6, j), gq(1), gq(2), gq(3), &
                     gq(4), gq(5), gq(6), gq(7), gq(8))
                 gu(:6, j) = gu(:6, j) + gq(:6)
+                background(:, j, q) = wq/nphi*gu(:3, j)
+                ! gpar = g_par times its shape
+                transport = transport + wq/nphi*[gq(7:8), dummy(1)*gpar/problem%g_par, dummy(2)]
                 gu(1:3, j) = matmul(transpose(pb), gu(1:3, j))
                 gu(4:6, j) = matmul(transpose(pq), gu(4:6, j))
                 gu(7:9, j) = matmul(transpose(pq), gu(7:9, j))
