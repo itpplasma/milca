@@ -4184,6 +4184,8 @@ add_test(NAME island_driven_stable_outer_reference
 add_test(NAME island_zero_beta_ohmic COMMAND test_island_driven base 3 4 1)
 set_tests_properties(island_zero_beta_ohmic PROPERTIES TIMEOUT 60 PROCESSORS 4
     ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
+add_executable(island_ballooning app/island_ballooning.f90)
+target_link_libraries(island_ballooning PRIVATE milca_mhd)
 # The NN2 driven and stable gates (test_island_driven driven|stable 3 8 1)
 # are open studies, not registered: docs/island-driven-cylinder.md.
 target_link_libraries(test_island_diagnostics PRIVATE milca_mhd)
