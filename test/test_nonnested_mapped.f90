@@ -226,7 +226,8 @@ program test_nonnested_mapped
     use nn_mapped_fixture
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
     use milca_equilibrium_chart, only: cylindrical_chart_t
-    use fortfem_meridian_feec_n, only: meridian_qpoint, meridian_qgrad
+    use fortfem_meridian_feec_n, only: meridian_qpoint, meridian_qgrad, meridian_lagrange_nodes
+    use milca_nonnested_gradient, only: nn_gradient_t, nn_gradient
     use milca_mhd_mesh, only: flux_mesh_t, flux_mesh_build
     use milca_equilibrium_nonnested, only: free_b_field_t, nn_report_t, nn_build, &
         nn_solve
@@ -242,6 +243,7 @@ program test_nonnested_mapped
     integer :: i, fixed_arg, st
     real(dp) :: min_order = 1.7_dp
     real(dp), allocatable :: errs(:)
+    real(dp) :: grads(3, 2), rel
     call get_command_argument(1, mode)
     if (command_argument_count() > 1) then
         call get_command_argument(2, arg)
@@ -287,12 +289,20 @@ program test_nonnested_mapped
         if (size(errs) > 1) then
             if (errs(size(errs)) > 0.5_dp*errs(1)) error stop 'mode ladder stalls'
         end if
+    case ('gradient')
+        ! P3 elements: B of order 3, its averaged derivative of order 1 at least.
+        do i = 1, 2
+            call ellipse_case(3*i, 10, rel, 3, grads(:, i))
+        end do
+        if (any(log(grads(:, 1)/grads(:, 2))/log(2.0_dp) < [1.7_dp, 0.8_dp, 1.6_dp])) &
+            error stop 'order of the mapped derivatives'
+        if (any(grads(:, 2) > [1.0e-4_dp, 1.2e-2_dp, 2.0e-4_dp])) error stop 'mapped derivatives'
     case ('zero_forcing')
         call zero_forcing_residual()
     case ('period')
         call period_case()
     case default
-        error stop 'usage: identity | hladder | modes | point_oracles | cartesian_* | &
+        error stop 'usage: identity | gradient | hladder | modes | point_oracles | cartesian_* | &
             &zero_forcing | period'
     end select
 contains
@@ -839,9 +849,11 @@ contains
         if (abs(err - err_ref) > 1.0e-9_dp*dev) error stop 'identity error mismatch'
     end subroutine
 
-    subroutine ellipse_case(nr, modes, rel)
+    subroutine ellipse_case(nr, modes, rel, order, grad_error)
         integer, intent(in) :: nr, modes
         real(dp), intent(out) :: rel
+        integer, intent(in), optional :: order
+        real(dp), intent(out), optional :: grad_error(3)
         type(free_b_field_t), target :: field
         type(nn_map_t), target :: map
         type(nn_mapped_report_t) :: report
@@ -850,7 +862,7 @@ contains
         integer :: st, nphi, c0, c1, rate
         nphi = 4*modes + 4
         call system_clock(c0, rate)
-        call make_field(nr, modes, field)
+        call make_field(nr, modes, field, order)
         call nn_map_build(field%fs, 2, 8, ellipse_map, map, st)
         if (st /= 0) error stop 'ellipse map'
         call nn_mapped_data(field, map, nphi, potential, data, st)
@@ -868,7 +880,86 @@ contains
             ' div=', report%divergence, ' s=', real(c1 - c0, dp)/rate
         if (report%divergence > 1.0e-12_dp) error stop 'mapped divergence identity'
         if (report%residual > 1.0e-9_dp) error stop 'mapped residual'
+        if (.not. present(grad_error)) return
+        call gradient_errors(field, map, grad_error)
+        write (*, '(a,3es10.3)') '  relative errors of B, grad B and grad p at points ', grad_error
     end subroutine
+
+    subroutine gradient_errors(field, map, error)
+        ! The field and its derivatives at physical points of the turning
+        ! ellipse, against the closed form (differences of a harmonic
+        ! polynomial and 1/R field), and a pressure R Z.
+        type(free_b_field_t), intent(inout), target :: field
+        type(nn_map_t), intent(in), target :: map
+        real(dp), intent(out) :: error(3)
+        type(nn_gradient_t) :: jets
+        real(dp) :: x(3), b(3), db(3, 3), be(3), dbe(3, 3), bp(3), bm(3), y(2), p, gp(3), r, phi
+        real(dp) :: norm(3)
+        real(dp), parameter :: h = 1.0e-4_dp
+        integer :: i, j, st
+        call mapped_pressure(field, map)
+        call nn_gradient(field, jets, st, map)
+        if (st /= 0) error stop 'mapped gradient'
+        error = 0; norm = 0
+        do i = 1, 4
+            do j = 1, 24
+                phi = 0.61_dp*j
+                call circle(0.2_dp*i + 0.013_dp, 1.17_dp*j, y)
+                call ellipse_map(y, phi, y)
+                r = y(1)
+                x = [r*cos(phi), r*sin(phi), y(2)]
+                call cartesian_field(x, be)
+                do st = 1, 3
+                    bp = x; bm = x; bp(st) = x(st) + h; bm(st) = x(st) - h
+                    call cartesian_field(bp, bp); call cartesian_field(bm, bm)
+                    dbe(:, st) = (bp - bm)/(2*h)
+                end do
+                call jets%cartesian(x, b, db)
+                call jets%pressure(x, p, gp)
+                error = error + [sum((b - be)**2), sum((db - dbe)**2), &
+                    sum((gp - [cos(phi)*y(2), sin(phi)*y(2), r])**2)]
+                norm = norm + [sum(be**2), sum(dbe**2), y(2)**2 + r**2]
+            end do
+        end do
+        error = sqrt(error/norm)
+    end subroutine
+
+    subroutine mapped_pressure(field, map)
+        ! p = R Z of the physical point, interpolated at the nodes.
+        type(free_b_field_t), intent(inout) :: field
+        type(nn_map_t), intent(in) :: map
+        integer, parameter :: np = 24, top = 4
+        real(dp), allocatable :: nodes(:, :)
+        real(dp) :: phi, y(2)
+        integer :: i, j, n, n0
+        n0 = field%fs%n0
+        call meridian_lagrange_nodes(field%fs, nodes)
+        if (allocated(field%p)) deallocate (field%p)
+        allocate (field%p(n0*(2*top + 1)), source=0.0_dp)
+        do j = 0, np - 1
+            phi = 2*pi*j/np
+            do i = 1, n0
+                y(1) = nodes(1, i) + dot_product(map%d(i, 1, :), wave(map%modes, phi))
+                y(2) = nodes(2, i) + dot_product(map%d(i, 2, :), wave(map%modes, phi))
+                field%p(i) = field%p(i) + y(1)*y(2)/np
+                do n = 1, top
+                    field%p((2*n - 1)*n0 + i) = field%p((2*n - 1)*n0 + i) + 2*y(1)*y(2)*cos(n*phi)/np
+                    field%p(2*n*n0 + i) = field%p(2*n*n0 + i) + 2*y(1)*y(2)*sin(n*phi)/np
+                end do
+            end do
+        end do
+    end subroutine
+
+    pure function wave(modes, phi) result(w)
+        integer, intent(in) :: modes
+        real(dp), intent(in) :: phi
+        real(dp) :: w(0:2*modes)
+        integer :: n
+        w(0) = 1
+        do n = 1, modes
+            w(2*n - 1) = cos(n*phi); w(2*n) = sin(n*phi)
+        end do
+    end function
 
     subroutine period_case()
         ! Two field periods (pi-periodic ellipse and field): the period-2

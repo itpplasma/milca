@@ -249,8 +249,8 @@ $\varepsilon_c - \varepsilon$. The growth rates give
 $\varepsilon_c = 5.12\times10^{-6}$, and the steady equations have no solution
 near this branch at $5.125\times10^{-6}$. On 8 rings
 $\varepsilon_c = 4.670\times10^{-6}$ from $\gamma$ and from $A$, equal within
-$0.01\,\%$ (test `reduced_mhd_island_state_fold`). The mesh moves
-$\varepsilon_c$ by 10 % from 8 to 12 rings. The mode that shifts the phase of
+$0.01\,\%$ (test `reduced_mhd_island_state_fold`), and on 16 rings
+$5.143\times10^{-6}$, 0.4 % above 12 rings. The mode that shifts the phase of
 the island stays unstable at $7.4\times10^{-4}$.
 
 ## Verification

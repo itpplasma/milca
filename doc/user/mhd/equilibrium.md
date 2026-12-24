@@ -96,4 +96,10 @@ no growth rate. The boundary of the plasma is fixed.
 `coil_box_equilibrium` pressure and beta, and with `island_turns` the island
 points and widths. Both write field-line punctures to `trace_file`.
 
+In `&plasma`, `state_file` keeps the solved state, and a second run with the same `&box` reads it instead of solving.
+`ballooning_points = 41` with up to eight rays `ballooning_ray(:,k) = R1, Z1, R2, Z2, phi` prints the ideal
+ballooning limit \(\gamma^2\mu_0\rho\) in T²/m² on the field lines through 41 points of every ray, also inside islands. A
+positive value is unstable. `ballooning_turns` is the length to each side in toroidal turns. The table also holds the value at twice
+the length and that of a second form of the drive, which differs from the first by the error of the force balance.
+
 [Benchmarks](benchmarks.html) lists the comparisons with other codes.

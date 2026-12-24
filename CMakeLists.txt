@@ -4672,9 +4672,11 @@ add_test(NAME nonnested_mapped_zero_forcing_residual
     COMMAND test_nonnested_mapped zero_forcing)
 add_test(NAME nonnested_mapped_period
     COMMAND test_nonnested_mapped period)
+add_test(NAME nonnested_mapped_derivatives
+    COMMAND test_nonnested_mapped gradient)
 set_tests_properties(nonnested_mapped_identity_regression
     nonnested_mapped_ellipse_h_ladder nonnested_mapped_ellipse_mode_ladder
-    nonnested_mapped_zero_forcing_residual nonnested_mapped_period
+    nonnested_mapped_zero_forcing_residual nonnested_mapped_period nonnested_mapped_derivatives
     PROPERTIES TIMEOUT 900 PROCESSORS 4 ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
 foreach(mapped_case point_oracles cartesian_identity cartesian_quadrature cartesian_vacuum)
     add_test(NAME nonnested_mapped_${mapped_case}
