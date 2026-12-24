@@ -1,0 +1,148 @@
+program test_spline_fourier_sensitivity
+    ! Derivatives of a solved nested equilibrium with two field periods and of its
+    ! growth rate and ballooning limit in the edge, the iota and pressure
+    ! coefficients and the edge flux (docs/spline-fourier-map.md, "Derivatives in
+    ! the data"). For each group of data: the response of the state against
+    ! differences of re-solved equilibria, one gradient against that response, and
+    ! both against differences of the re-solved equilibrium and mode.
+    use, intrinsic :: iso_fortran_env, only: dp => real64
+    use milca_spline_fourier_map, only: sf_map_t, sf_map_init, sf_map_set_profiles, &
+        sf_map_set_boundary, sf_map_centroid_axis, sf_map_initial, sf_map_solve, &
+        sf_map_report_t
+    use milca_spline_fourier_sensitivity, only: sf_data_t, sf_linear_t
+    use milca_spline_fourier_flux, only: sf_flux, sf_flux_pullback
+    use milca_ideal_seed_3d, only: toroidal_profile_t
+    use milca_ideal_flux, only: flux_space_t, flux_space_init
+    use milca_ideal_flux_vmec, only: vmec_flux_t
+    use milca_ideal_families, only: family_mode_t, family_lowest
+    use milca_ideal_flux_gradient, only: flux_gradient_t, flux_eigenvalue_gradient, &
+        flux_eigenvalue_jvp
+    use milca_local_ballooning, only: ballooning_t, local_ballooning, ballooning_gradient
+    implicit none
+    character(8), parameter :: groups(5) = [character(8) :: 'edge', 'iota', 'pressure', &
+        'flux', 'all']
+    integer, parameter :: ns = 41, m(6) = [1, 0, 2, 1, 2, 3], n(6) = [-1, -1, -1, 1, 1, 1]
+    real(dp), parameter :: b0 = 0.9_dp, gam = 5.0_dp/3, h = 1e-3_dp, half = 12
+    type(sf_map_t) :: base, tangent, up, down, up2, down2
+    type(sf_linear_t) :: linear
+    type(sf_data_t) :: change, slope(2)
+    type(vmec_flux_t) :: eq, deq
+    type(flux_space_t) :: space
+    type(family_mode_t) :: mode
+    type(ballooning_t) :: line
+    type(flux_gradient_t) :: points(2)
+    real(dp), allocatable :: exact(:, :, :)
+    real(dp) :: along, product, fine, error
+    integer :: k, j, ok
+    call solve(base, 0.0_dp)
+    call linear%init(base, ok)
+    if (ok /= 0) error stop 'factor'
+    call sf_flux(base, ns, b0, eq)
+    call flux_space_init(space, [(j/8.0_dp, j=0, 8)], 3, m, n, 2, 16, 10, ok)
+    if (ok /= 0) error stop 'space'
+    call family_lowest(space, eq, gam, 1.0_dp, 1e-6_dp, mode)
+    if (mode%status /= 0) error stop 'mode'
+    call flux_eigenvalue_gradient(space, eq, gam, 1.0_dp, mode%lambda, mode%x, points(1), ok)
+    if (ok /= 0) error stop 'eigenvalue gradient'
+    call local_ballooning(eq, 0.6_dp, 0.7_dp, 0.4_dp, half, 120, 1.0_dp, line, ok)
+    if (ok /= 0) error stop 'field line'
+    call ballooning_gradient(eq, 0.6_dp, line, half, 120, 1.0_dp, points(2), ok)
+    if (ok /= 0) error stop 'ballooning gradient'
+    do j = 1, 2
+        call sf_flux_pullback(linear, ns, b0, points(j), slope(j), ok)
+        if (ok /= 0) error stop 'pullback'
+    end do
+    print '(a,2es20.12)', 'eigenvalue, ballooning gamma^2', mode%lambda, line%gamma2
+    do k = 1, size(groups)
+        change = direction(k)
+        call linear%tangent(change, tangent, ok)
+        if (ok /= 0) error stop 'tangent'
+        call solve(up, h); call solve(down, -h); call solve(up2, 2*h); call solve(down2, -2*h)
+        ! Difference of fourth order in the step
+        exact = (8*(up%y - down%y) - (up2%y - down2%y))/(12*h)
+        error = maxval(abs(tangent%y - exact))/maxval(abs(exact))
+        print '(2a,es10.2)', groups(k), ' response of the state', error
+        if (error > 1e-8_dp) error stop 'state response'
+        call sf_flux(tangent, ns, b0, deq)
+        deq%density_s = 0
+        do j = 1, 2
+            along = flux_eigenvalue_jvp(points(j), deq)
+            product = sum(slope(j)%edge*change%edge) + dot_product(slope(j)%iota, change%iota) &
+                + dot_product(slope(j)%pressure, change%pressure) + slope(j)%phiedge*change%phiedge
+            fine = (8*(value(up, j) - value(down, j)) - (value(up2, j) - value(down2, j)))/(12*h)
+            print '(a,3es20.12)', groups(k), product, along, fine
+            if (abs(product - along) > 1e-9_dp*abs(along)) error stop 'transpose'
+            if (abs(product - fine) > 1e-7_dp*abs(fine)) error stop 'difference'
+        end do
+    end do
+    print '(a)', 'PASS derivatives of a nested equilibrium and its stability'
+contains
+    function direction(group) result(d)
+        integer, intent(in) :: group
+        type(sf_data_t) :: d
+        integer :: i
+        allocate (d%edge(base%nmode, 2), d%iota(2), d%pressure(3), source=0.0_dp)
+        if (any(group == [1, 5])) then
+            do i = 1, base%nmode
+                if (base%m(i) > 2) cycle
+                d%edge(i, 1) = 0.1_dp - 0.02_dp*i
+                if (i > 1) d%edge(i, 2) = 0.05_dp + 0.01_dp*i
+            end do
+        end if
+        if (any(group == [2, 5])) d%iota = [0.3_dp, -0.4_dp]
+        if (any(group == [3, 5])) d%pressure = [0.01_dp, 0.02_dp, -0.03_dp]
+        if (any(group == [4, 5])) d%phiedge = 0.5_dp
+    end function direction
+
+    subroutine solve(map, step)
+        type(sf_map_t), intent(out) :: map
+        real(dp), intent(in) :: step
+        type(toroidal_profile_t) :: profile
+        type(sf_map_report_t) :: report
+        real(dp) :: boundary(4, -1:1, 0:1), raxis(0:1), zaxis(0:1)
+        integer :: status
+        call sf_map_init(map, 2, 3, 1, 5, 3, 0, 0, 0, status, harmonic=.true.)
+        if (status /= 0) error stop 'init'
+        profile%iota = [0.7_dp, 0.5_dp]; profile%pressure = [0.04_dp, -0.08_dp, 0.04_dp]
+        boundary = 0
+        boundary(1, 0, 0) = 3; boundary(1, 0, 1) = 1; boundary(4, 0, 1) = 1
+        boundary(1, 1, 1) = 0.1_dp; boundary(4, 1, 1) = -0.1_dp
+        call sf_map_set_boundary(map, boundary, 1, status)
+        if (status /= 0) error stop 'boundary'
+        if (abs(step) > 0) then
+            profile%iota = profile%iota + step*change%iota
+            profile%pressure = profile%pressure + step*change%pressure
+            map%y(map%nbasis, :, 1:2) = map%y(map%nbasis, :, 1:2) + step*change%edge
+            call sf_map_set_profiles(map, profile, 3.0_dp + step*change%phiedge)
+        else
+            call sf_map_set_profiles(map, profile, 3.0_dp)
+        end if
+        call sf_map_centroid_axis(map, raxis, zaxis)
+        call sf_map_initial(map, raxis, zaxis, status)
+        if (status /= 0) error stop 'start'
+        call sf_map_solve(map, 1e-13_dp, 100, report, status)
+        if (status /= 0) then
+            print *, 'solve', status, report%iterations, report%gradient, report%initial_gradient
+            error stop 'equilibrium'
+        end if
+    end subroutine solve
+
+    real(dp) function value(map, which)
+        type(sf_map_t), intent(in) :: map
+        integer, intent(in) :: which
+        type(vmec_flux_t) :: moved
+        type(family_mode_t) :: other
+        type(ballooning_t) :: bent
+        integer :: status
+        call sf_flux(map, ns, b0, moved)
+        if (which == 1) then
+            call family_lowest(space, moved, gam, 1.0_dp, 1e-6_dp, other)
+            if (other%status /= 0) error stop 're-solved mode'
+            value = other%lambda
+        else
+            call local_ballooning(moved, 0.6_dp, 0.7_dp, 0.4_dp, half, 120, 1.0_dp, bent, status)
+            if (status /= 0) error stop 're-solved line'
+            value = bent%gamma2
+        end if
+    end function value
+end program test_spline_fourier_sensitivity

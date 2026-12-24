@@ -555,8 +555,10 @@ the quotient is stationary there.
   `vmec_flux_pullback` (`milca_vmec_flux_gradient`) turns one gradient into the
   derivatives in R_mn, Z_mn, lambda_mn, iota, p on every surface and in the edge flux.
 - Open: the free edge, whose vacuum energy changes with the edge, the
-  unknowns aligned with the field, whose basis changes with B, and the change
-  of the equilibrium with its parameters.
+  unknowns aligned with the field, whose basis changes with B, and the link to
+  coils.
+- `sf_flux_pullback` continues to the edge, the profiles and the flux of a
+  [native equilibrium](spline-fourier-map.md#derivatives-in-the-data).
 
 The ballooning limit gamma^2 on one field line is a quotient too. With its
 eigenvector X at fixed rho, alpha and zeta_0,

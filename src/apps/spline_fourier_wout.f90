@@ -6,11 +6,8 @@ module milca_spline_fourier_wout
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use netcdf, only: nf90_create, nf90_close, nf90_def_dim, nf90_def_var, nf90_enddef, &
         nf90_put_var, NF90_CLOBBER, NF90_DOUBLE, NF90_INT, NF90_NOERR
-    use fortnum_bspline, only: bspline_workspace_t, bspline_init, bspline_set_knots, &
-        bspline_eval_deriv
-    use fortnum_status, only: fortnum_status_t
-    use milca_spline_fourier_map, only: sf_map_t, sf_map_full, sf_map_point, SF_R, SF_Z, &
-        SF_LAMBDA
+    use milca_spline_fourier_map, only: sf_map_t, sf_map_point, SF_R, SF_Z, SF_LAMBDA
+    use milca_spline_fourier_surfaces, only: sf_surfaces_t, sf_to_surfaces
     implicit none
     private
     public :: sf_write_wout
@@ -23,19 +20,14 @@ contains
         integer, intent(in) :: ns
         !> 0, or the error code of netCDF.
         integer, intent(out) :: status
-        real(dp), dimension(map%nmode, ns) :: rmnc, zmns, lmns
-        real(dp), dimension(ns) :: s, iotaf, iotas, presf, pres, bvco, buco
+        type(sf_surfaces_t) :: surfaces
+        real(dp), dimension(ns) :: s, iotas, pres, bvco, buco
         real(dp) :: unused, x(3), b(3), jac, v(10)
         integer :: j, k, l, point_status, file, dims(2), ids(17)
         s = [((j - 1.0_dp)/(ns - 1), j=1, ns)]
-        iotas = 0; pres = 0; bvco = 0; buco = 0; lmns = 0
-        do j = 1, ns
-            rmnc(:, j) = coefficients(SF_R, s(j))
-            zmns(:, j) = coefficients(SF_Z, s(j))
-            call map%profile%evaluate(s(j), iotaf(j), presf(j), unused)
-            if (j == 1) cycle
-            ! lambda, the profiles and the currents lie on VMEC's half grid.
-            lmns(:, j) = coefficients(SF_LAMBDA, s(j) - s(2)/2)
+        iotas = 0; pres = 0; bvco = 0; buco = 0
+        call sf_to_surfaces(map, ns, surfaces)
+        do j = 2, ns
             call map%profile%evaluate(s(j) - s(2)/2, iotas(j), pres(j), unused)
         end do
         !$omp parallel do collapse(2) reduction(+: bvco, buco) default(shared) &
@@ -82,15 +74,15 @@ contains
         call check(nf90_put_var(file, ids(6), real(map%m, dp)))
         call check(nf90_put_var(file, ids(7), real(map%n*map%nfp, dp)))
         call check(nf90_put_var(file, ids(8), map%phiedge*s))
-        call check(nf90_put_var(file, ids(9), iotaf))
+        call check(nf90_put_var(file, ids(9), surfaces%iota))
         call check(nf90_put_var(file, ids(10), iotas))
-        call check(nf90_put_var(file, ids(11), presf/mu0))
+        call check(nf90_put_var(file, ids(11), surfaces%pres/mu0))
         call check(nf90_put_var(file, ids(12), pres/mu0))
         call check(nf90_put_var(file, ids(13), bvco))
         call check(nf90_put_var(file, ids(14), buco))
-        call check(nf90_put_var(file, ids(15), rmnc))
-        call check(nf90_put_var(file, ids(16), zmns))
-        call check(nf90_put_var(file, ids(17), lmns))
+        call check(nf90_put_var(file, ids(15), surfaces%c(:, :, SF_R)))
+        call check(nf90_put_var(file, ids(16), surfaces%c(:, :, SF_Z)))
+        call check(nf90_put_var(file, ids(17), surfaces%c(:, :, SF_LAMBDA)))
         call check(nf90_close(file))
     contains
         subroutine check(code)
@@ -103,22 +95,5 @@ contains
             character(*), intent(in) :: name
             call check(nf90_def_var(file, name, kind, shape, ids(k)))
         end subroutine define
-
-        function coefficients(field, flux) result(values)
-            integer, intent(in) :: field
-            real(dp), intent(in) :: flux
-            real(dp) :: values(map%nmode), c(map%nbasis, map%nmode, 3), basis(0:0, map%nbasis)
-            type(bspline_workspace_t) :: ws
-            type(fortnum_status_t) :: st
-            if (field == SF_LAMBDA .and. map%harmonic) then
-                values = sqrt(flux)**map%m*map%y(1, :, SF_LAMBDA)
-                return
-            end if
-            call sf_map_full(map, c)
-            call bspline_init(ws, map%degree + 1, map%nelem + 1, st)
-            call bspline_set_knots(ws, map%breaks, st)
-            call bspline_eval_deriv(ws, sqrt(flux), 0, basis, st)
-            values = matmul(basis(0, :), c(:, :, field))
-        end function coefficients
     end subroutine sf_write_wout
 end module milca_spline_fourier_wout
