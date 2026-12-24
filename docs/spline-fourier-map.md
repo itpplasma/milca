@@ -178,7 +178,7 @@ $$B_{g,n_\mathrm{mode}+r}=\frac{\partial^2W_h}{\partial x_g\,\partial\chi_r},\qq
 
 The fixed boundary is one trust-region solve of $W_I$ (`sf_trust_solve` without a boundary term), the free boundary one solve of $W_I-W_v$ at the circulation $\mu_{0,\mathrm{SI}}I_*(1)$: no $\iota$ loop, no circulation passes. Between the radial points $\iota$ is the cubic Hermite in $s$ through $\chi_r/\Phi'_r$ (`current_iota`).
 
-With `prescribe_current` and `free_solver = 'trust'`, $W_I$ is the default (`current_method = 'legendre'`). `current_method = 'iota_loop'` runs the $\iota$ loop (`sf_match_current`) instead: Broyden's method on $\iota$ at `iota_nodes` surfaces, with the map solved again at fixed $\iota$ in every step. `free_solver = 'newton'` always runs the loop.
+With `prescribe_current` and `free_solver = 'trust'`, $W_I$ is the default (`current_method = 'legendre'`). `current_method = 'iota_loop'` runs the $\iota$ loop (`nested_match_current`) instead: Broyden's method on $\iota$ at `iota_nodes` surfaces, with the map solved again at fixed $\iota$ in every step. `free_solver = 'newton'` always runs the loop.
 
 | deck, 16 threads | $\iota$ loop | $W_I$, trust region | $\Delta r_\mathrm{axis}$ | $\Delta W_B/W_B$ | $\Delta\iota_\mathrm{edge}$ |
 |---|---|---|---|---|---|

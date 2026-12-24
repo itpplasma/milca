@@ -32,7 +32,7 @@ Line counts are for `src/mhd`, `src/equilibrium` and `src/import`, 82 200 lines 
 |---|---|
 | Code without a program | 55 modules, 19 800 lines, are used by no program in `app`. They are independent checks (`flux_map*`, `nonnested_relax`), references for tests or features without an input file (`vrmhd_*`, derivatives) |
 | No equilibrium type for all solvers | stability takes a native equilibrium through a VMEC file. The direct route (`import/spline_fourier_flux.f90`) is used by tests only. Island states have their own readers |
-| Oversized units | `nested_equilibrium.f90` 1935 lines with solver logic in the program, `spline_fourier_map.f90` 3087 lines, 22 of 1283 procedures in `src/mhd` above 150 lines |
+| Oversized units | `spline_fourier_map.f90` 3087 lines, 22 of 1283 procedures in `src/mhd` above 150 lines |
 | Plans in several files | P1 items, stages S, B, MD, EB and RI in four documents |
 
 Copied text is small: 0.9 % of the lines repeat a block of twelve lines. The duplication is one of methods, not of lines.
@@ -57,7 +57,7 @@ Each step ends with its gate. A to C run in this order. D to G need B2 and are i
 | B1b (done) | stability of states without stellarator symmetry from VMEC, GVEC and MILCA, for up-down asymmetric tokamaks | a symmetric state with moved angle origins keeps its growth rates, an asymmetric tokamak agrees with an independent code |
 | B2 (done) | two interfaces, by the data a method needs. Nested states of VMEC, GVEC and MILCA are a `flux_equilibrium_t`: flux coordinates, rotational transform, pressure and their derivatives at a point. States with islands are an `equilibrium_field_t`: field and pressure at a point. No method accepts both, so there is no common parent, and the compiler refuses a state without the data. Derivatives of a growth rate run through `sf_flux_pullback` and `rm_eigenvalue_gradient` to coils, boundary and profiles | same growth rate from the state in memory and from its VMEC file (1e-11), derivative of a growth rate for a coil current equal to re-solved differences for a nested (2e-8) and an island state (2e-7) |
 | B3 (done) | removal of the superseded solvers. The flux map (`flux_map_3d`), the relaxation (`nonnested_relax`) and the Beltrami solve (`nonnested_beltrami`) stay as independent checks | no module in `src` without a program or a planned step |
-| B4 | solver logic from `nested_equilibrium.f90` into the library | unchanged goldens, no procedure above 150 lines in the files touched |
+| B4 (done) | solver logic from `nested_equilibrium.f90` into the library: `milca_nested_solver` for fixed and free boundary, `milca_nested_current` for a prescribed current | unchanged goldens, no procedure above 150 lines in the files touched |
 
 ### C. Equilibrium
 

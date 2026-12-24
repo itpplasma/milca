@@ -1,6 +1,6 @@
 # Prescribed current on the spline-Fourier map, the deck CONFIG with SETTINGS
 # (namelist entries ending in a comma) placed before prescribe_current, solved
-# with free_solver = 'trust' by the iota loop (sf_match_current, selected by
+# with free_solver = 'trust' by the iota loop (nested_match_current, selected by
 # current_method = 'iota_loop') and at the default current_method by
 # trust-region solves of the Legendre transform W_I. The results must agree
 # to SCALE times the tolerances of CHECK, with the loop's result as
