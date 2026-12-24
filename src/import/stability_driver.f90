@@ -120,6 +120,9 @@ module milca_stability_driver
     integer :: found_below = 0
     ! A search near target that does not converge returns found_below = 1 instead of stopping.
     logical :: near_may_fail = .false.
+    ! family_study needed a larger matrix than the solver can index. It then stops, or
+    ! returns if size_may_fail.
+    logical :: too_large = .false., size_may_fail = .false.
 contains
     subroutine load(path, eq)
         character(*), intent(in) :: path
@@ -304,7 +307,7 @@ contains
         character(:), allocatable :: reason
         real(dp) :: ia, ib, skew
         integer :: ok, j, h, nt, nz
-        found_growth = 0
+        found_growth = 0; too_large = .false.
         call load(path, eq)
         call select_chart(eq, ch)
         print '(a)', 'family: chart '//trim(chart)
@@ -374,6 +377,14 @@ contains
         if (ok /= 0) error stop 'space'
         print '(a,2f9.4,a,i4,a,i7)', 'family: iota axis, edge', ia, ib, &
             ', harmonics', size(m), ', unknowns', space%ndof
+        ! A cell couples all its unknowns, 10/9 of ndof/cells with the shared nodes. The real
+        ! form of the complex matrix has four times its entries.
+        too_large = merge(1, 4, eta > 0)*(10/9.0_dp*space%ndof)**2/cells > huge(1)
+        if (too_large) then
+            if (.not. size_may_fail) call fail('too many entries in the matrix, use '// &
+                'fewer harmonics or cells')
+            return
+        end if
         if (eta > 0) then
             call resistive_study(space, ch)
             return

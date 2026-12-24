@@ -312,7 +312,8 @@ other. It keeps what changes the growth rate and repeats this until the sum of a
 family n =  2: growth rate  5.5759E+04 +-  2.1743E+03 1/s
 ```
 
-`accuracy not reached` means that the rate still changes. For pressure-driven modes that is
+`accuracy not reached` means that the rate still changes, or that the next refinement needs more
+matrix entries than the solver can index (`too many entries`). For pressure-driven modes that is
 common, because they grow faster at ever larger n. The [ballooning limit](#ballooning-limit) then
 gives their upper end.
 
