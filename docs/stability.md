@@ -349,9 +349,9 @@ difference between the two finest levels of a refinement sequence that shows
 the expected convergence rate, or an a posteriori estimate once one is
 available. The reference column bounds the difference to a named reference.
 Every tolerance is relative, with the absolute floor given where the
-observable can cross zero. The verdict on a comparison follows from the
-[error bands of both sides](error-control-strategy.md#comparison-of-two-results).
-A deviation inside the tolerance but outside the bands has a cause to be found.
+observable can cross zero. Passing a tolerance is necessary, not sufficient: the
+status of a comparison follows from the
+[rule for comparisons](error-control-strategy.md#comparison-of-two-results).
 
 | Id | Observable | Internal | Against references |
 |---|---|---|---|

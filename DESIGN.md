@@ -26,9 +26,9 @@ contract needed to strengthen it later.
    Strict residuals, independent checks and interval/ball or other rigorous
    bounds are developed wherever the mathematics permits. Numerical error,
    model-reduction error, input/reconstruction uncertainty and stochastic
-   sampling error remain distinct. Two results are compared through their error
-   bands and the effect of their known input differences, not through a fixed
-   percentage alone
+   sampling error remain distinct. A match inside a wide error band proves
+   nothing. A comparison counts as verified when deviation and measured bands are
+   both at most 1 % and no unexplained pattern remains
    ([rule](docs/error-control-strategy.md#comparison-of-two-results)).
 4. **Structure preservation.** Conservation, symmetries, Hamiltonian/Poisson or
    metriplectic structure, entropy production, positivity and

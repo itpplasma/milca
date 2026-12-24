@@ -5,6 +5,10 @@ solver](stability-flux-coordinates.md). A short comparison is in the [user
 guide](../doc/user/mhd/stability.md#comparison-with-other-codes). Numbers in
 brackets are the [sources](stability.md#sources), (S3.n) are equations of the solver.
 
+Rows that deviate by more than 1 % are open or undecided under the
+[rule for comparisons](error-control-strategy.md#comparison-of-two-results) until
+their bands are measured and the causes are shown (step EB6).
+
 | Case | Compared with | Result |
 |---|---|---|
 | [cylinders and tori](#reproduced-benchmarks) | theory, ERATO, MARS, TERPSICHORE | reproduced, exceptions listed |
