@@ -39,16 +39,24 @@ def curve(modes, phi, nfp, nt):
     return np.c_[r, z]
 
 
+def distance(points, polygon):
+    # To the edges, not the corners, whose spacing would set a floor of 0.5 mm.
+    edge = np.roll(polygon, -1, axis=0) - polygon
+    to = points[:, None, :] - polygon[None, :, :]
+    s = np.clip((to * edge).sum(2) / (edge**2).sum(1), 0, 1)
+    return np.linalg.norm(to - s[:, :, None] * edge, axis=2).min(axis=1)
+
+
 def main():
     mil = milca_surfaces(sys.argv[1])
     spx, nfp = spectre_surfaces(sys.argv[2])
     for i, (a, b) in enumerate(zip(mil, spx), start=1):
         dmax, dmean = 0.0, []
         for phi in np.linspace(0, np.pi / nfp, 5):
-            ca, cb = curve(a, phi, nfp, 256), curve(b, phi, nfp, 4096)
-            d = np.min(np.linalg.norm(ca[:, None, :] - cb[None, :, :], axis=2), axis=1)
+            ca, cb = curve(a, phi, nfp, 256), curve(b, phi, nfp, 16384)
+            d = distance(ca, cb)
             dmax, dmean = max(dmax, d.max()), dmean + [d.mean()]
-        print(f"surface {i}: max {1e3 * dmax:.3f} mm, mean {1e3 * np.mean(dmean):.3f} mm")
+        print(f"surface {i}: max {1e3 * dmax:.2e} mm, mean {1e3 * np.mean(dmean):.2e} mm")
 
 
 if __name__ == "__main__":

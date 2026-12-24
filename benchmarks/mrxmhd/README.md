@@ -43,6 +43,10 @@ elements, spline degree and field periods of the Poincaré section. MILCA takes
 Interface 1 lies next to the island chain in low shear and is not converged
 ([#571](https://github.com/itpplasma/milca/issues/571)).
 
+On `helical_axis.toml` with 8 modes the largest distance is 8e-5 mm. SPECTRE takes
+2 h 20 min for it, started from MILCA's interfaces. Started from the input, its force
+error is still 9e-9 after 7500 steps in 4 h, 0.18 mm away.
+
 ## Vacuum field against Biot-Savart
 
 ```sh
