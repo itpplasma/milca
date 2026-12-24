@@ -91,8 +91,8 @@ contains
         call check(nf90_put_var(file, ids(17), surfaces%c(:nmode, :, SF_LAMBDA)))
         if (map%asymmetric) then
             call check(nf90_put_var(file, ids(18), surfaces%c(nmode + 1:, :, SF_R)))
-            call check(nf90_put_var(file, ids(19), surfaces%c(nmode + 1:, :, SF_Z)))
-            call check(nf90_put_var(file, ids(20), surfaces%c(nmode + 1:, :, SF_LAMBDA)))
+            call check(nf90_put_var(file, ids(19), -surfaces%c(nmode + 1:, :, SF_Z)))
+            call check(nf90_put_var(file, ids(20), -surfaces%c(nmode + 1:, :, SF_LAMBDA)))
         end if
         call check(nf90_close(file))
     contains

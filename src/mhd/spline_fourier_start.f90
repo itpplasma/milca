@@ -117,13 +117,12 @@ contains
         ! (R, Z) of the boundary slot
         type(sf_map_t), intent(in) :: map
         real(dp), intent(in) :: theta, phi
-        real(dp) :: x(2), ph
+        real(dp) :: x(2)
         integer :: k
         x = 0
         do k = 1, map%nmode
-            ph = map%m(k)*theta - map%n(k)*map%nfp*phi
-            x(1) = x(1) + map%y(map%nbasis, k, SF_R)*sf_map_wave(map, k, SF_R, ph)
-            x(2) = x(2) + map%y(map%nbasis, k, SF_Z)*sf_map_wave(map, k, SF_Z, ph)
+            x(1) = x(1) + map%y(map%nbasis, k, SF_R)*sf_map_wave(map, k, SF_R, theta, phi)
+            x(2) = x(2) + map%y(map%nbasis, k, SF_Z)*sf_map_wave(map, k, SF_Z, theta, phi)
         end do
     end function
 
@@ -193,10 +192,15 @@ contains
             cp = cos(map%n(k)*map%nfp*map%phi); sp = sin(map%n(k)*map%nfp*map%phi)
             scale = merge(1.0_dp, 2.0_dp, mm == 0 .and. map%n(k) == 0)/(map%ntheta*map%nphi)
             do f = SF_R, SF_Z
-                ! cos(m theta - n N phi) and sin(m theta - n N phi)
+                ! cos(m theta - n N phi) and sin(m theta - n N phi), the
+                ! functions of the mode (sf_map_angle)
                 even = matmul(tc(:, mm, :, f), cp) + matmul(ts(:, mm, :, f), sp)
                 odd = matmul(ts(:, mm, :, f), cp) - matmul(tc(:, mm, :, f), sp)
-                coef(:, f) = scale*merge(even, odd, (map%odd(k) == 0) .eqv. (f == SF_R))
+                if (map%odd(k) == 0) then
+                    coef(:, f) = scale*merge(even, odd, f == SF_R)
+                else
+                    coef(:, f) = scale*merge(odd, -even, f == SF_R)
+                end if
             end do
             call fit_mode(map, k, coef, status)
             if (status /= 0) return

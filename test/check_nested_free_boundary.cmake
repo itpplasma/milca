@@ -7,7 +7,8 @@
 # With VACUA (for example "bem;shell") the solves run at the first margin
 # with each vacuum instead, and must give the same equilibrium. SETTINGS
 # (namelist settings separated by ";") runs one solve per entry instead, for
-# example two discretisations of the same deck. TRIANGLE solves on the
+# example two discretisations of the same deck. With EXPECTED ("raxis wb
+# volume iota_edge") every solve must give these values. TRIANGLE solves on the
 # triangle-Fourier map, which Gamma_c and vacuum belong to. The first
 # solve exports its surfaces (MILCA_NESTED_EXPORT), and the exported s = 1
 # surface must enclose the solved volume.
@@ -18,7 +19,7 @@ if(NOT status EQUAL 0)
     message(FATAL_ERROR "synthetic mgrid failed: ${output}${errors}")
 endif()
 file(READ "${CONFIG}" deck)
-set(values "")
+set(values "${EXPECTED}")
 if(DEFINED SETTINGS)
     set(cases ${SETTINGS})
 elseif(DEFINED VACUA)

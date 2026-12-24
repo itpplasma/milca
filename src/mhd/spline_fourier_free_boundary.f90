@@ -31,7 +31,7 @@ module milca_spline_fourier_free_boundary
     use milca_island_leaves, only: cylindrical_field_jacobian, cylindrical_field_hessian
     use milca_sf_vacuum_leaves, only: sfv_point_jet1, sfv_point_jet2, sfv_sweep_jet1, &
         sfv_sweep_jet2
-    use milca_spline_fourier_map, only: sf_map_t, sf_map_point, sf_boundary_force_t, &
+    use milca_spline_fourier_map, only: sf_map_t, sf_map_angle, sf_map_point, sf_boundary_force_t, &
         SF_OK, SF_BAD_INPUT, SF_R, SF_Z
     use fortfem_toroidal_nystrom, only: toroidal_nystrom_t, toroidal_nystrom_build, &
         toroidal_nystrom_exterior_neumann, toroidal_nystrom_surface_gradient, TNYS_OK, &
@@ -141,9 +141,11 @@ module milca_spline_fourier_free_boundary
     end type
 
     type, extends(sf_boundary_force_t) :: sf_vacuum_t
-        ! Gamma: R = sum rc cos(m theta - n nfp phi), Z = sum zs sin(...)
+        ! Gamma: R = sum rc cos(m theta - n nfp phi - phase), Z = sum zs sin(...),
+        ! phase = odd pi/2 as in sf_map_angle
         integer :: nfp = 1
         integer, allocatable :: m(:), n(:)
+        real(dp), allocatable :: phase(:)
         real(dp), allocatable :: rc(:), zs(:)
         class(sf_external_field_t), allocatable :: external
         type(coil_set_t) :: filament
@@ -185,11 +187,12 @@ module milca_spline_fourier_free_boundary
         ! equals the circulation of the plasma field on Gamma
         real(dp) :: circulation_scale = 1
         ! smooth centre curve of the vacuum volume term, R = sum ar(n) cos(n
-        ! nfp phi), Z = sum az(n) sin(n nfp phi) fitted to the filament, and
+        ! nfp phi), Z = sum az(n) sin(n nfp phi) fitted to the filament (and
+        ! the other parity as, ac of an asymmetric map), and
         ! the boundary Gamma_0 whose half way to it is the inner surface of
         ! the volume term (swept_volume), both fixed between rebases
         ! (sf_vacuum_energy)
-        real(dp), allocatable :: ar(:), az(:), inner_rc(:), inner_zs(:)
+        real(dp), allocatable :: ar(:), az(:), as(:), ac(:), inner_rc(:), inner_zs(:)
         ! the default Nystrom grid fixed by rebase: its point count follows
         ! the minor radius, and a jump within one minimisation would make the
         ! discrete energy discontinuous
@@ -512,7 +515,7 @@ contains
         integer :: k
         r = 0; z = 0; rt = 0; rp = 0; zt = 0; zp = 0
         do k = 1, size(vac%m)
-            a = vac%m(k)*theta - vac%n(k)*vac%nfp*phi
+            a = vac%m(k)*theta - vac%n(k)*vac%nfp*phi - vac%phase(k)
             c = cos(a); s = sin(a)
             r = r + vac%rc(k)*c; z = z + vac%zs(k)*s
             rt = rt - vac%rc(k)*vac%m(k)*s; rp = rp + vac%rc(k)*vac%n(k)*vac%nfp*s
@@ -553,7 +556,7 @@ contains
         if (present(alpha)) al = alpha
         if (.not. (al > 0 .and. al < 1)) return
         allocate (vac%external, source=external)
-        vac%nfp = map%nfp; vac%m = map%m; vac%n = map%n
+        vac%nfp = map%nfp; vac%m = map%m; vac%n = map%n; vac%phase = map%odd*pi/2
         vac%rc = map%y(map%nbasis, :, SF_R); vac%zs = map%y(map%nbasis, :, SF_Z)
         r0 = vac%rc(1)
         minor = sqrt(sum(merge(vac%rc**2 + vac%zs**2, 0.0_dp, vac%m == 1))/2)
@@ -819,7 +822,7 @@ contains
         do idx = 1, npt
             nr = nrm(1, idx)*cos(ph(idx)) + nrm(2, idx)*sin(ph(idx))
             do k = 1, map%nmode
-                a = map%m(k)*th(idx) - map%n(k)*map%nfp*ph(idx)
+                a = sf_map_angle(map, k, th(idx), ph(idx))
                 fvec(k) = fvec(k) + half(idx)*cos(a)*nr
                 fvec(map%nmode + k) = fvec(map%nmode + k) + half(idx)*sin(a)*nrm(3, idx)
             end do
@@ -878,7 +881,7 @@ contains
             half = 0.5_dp*sum(bt(:, idx)**2)*4*pi**2/npt
             nr = nrm(1, idx)*cos(ph(idx)) + nrm(2, idx)*sin(ph(idx))
             do k = 1, map%nmode
-                a = map%m(k)*th(idx) - map%n(k)*map%nfp*ph(idx)
+                a = sf_map_angle(map, k, th(idx), ph(idx))
                 fvec(k) = fvec(k) + half*cos(a)*nr
                 fvec(map%nmode + k) = fvec(map%nmode + k) + half*sin(a)*nrm(3, idx)
             end do
@@ -934,8 +937,8 @@ contains
             nrm = cross(xp(:, i), xt(:, i))
             half = 0.5_dp*sum(bt**2)*4*pi**2/nt
             do k = 1, map%nmode
-                fvec(k) = fvec(k) + half*cos(map%m(k)*th(i))*nrm(1)
-                fvec(map%nmode + k) = fvec(map%nmode + k) + half*sin(map%m(k)*th(i))*nrm(3)
+                fvec(k) = fvec(k) + half*cos(sf_map_angle(map, k, th(i), 0.0_dp))*nrm(1)
+                fvec(map%nmode + k) = fvec(map%nmode + k) + half*sin(sf_map_angle(map, k, th(i), 0.0_dp))*nrm(3)
             end do
         end do
         vac%solves = vac%solves + 1
@@ -1017,7 +1020,10 @@ contains
         w = 4*pi**2/nt
         allocate (tc(nt, nm), ts(nt, nm), pr(nt, ncol), pz(nt, ncol))
         do i = 1, nt
-            tc(i, :) = cos(map%m*th(i)); ts(i, :) = sin(map%m*th(i))
+            do k = 1, nm
+                tc(i, k) = cos(sf_map_angle(map, k, th(i), 0.0_dp))
+                ts(i, k) = sin(sf_map_angle(map, k, th(i), 0.0_dp))
+            end do
         end do
         do col = 1, ncol
             do i = 1, nt
@@ -1045,7 +1051,7 @@ contains
             integer, intent(in) :: c, ii
             real(dp) :: l
             k = mod(c - 1, nm) + 1; is_r = c <= nm; mm = map%m(k)
-            ca = cos(mm*th(ii)); sa = sin(mm*th(ii))
+            ca = cos(sf_map_angle(map, k, th(ii), 0.0_dp)); sa = sin(sf_map_angle(map, k, th(ii), 0.0_dp))
             if (is_r) then
                 dx = [ca, 0.0_dp, 0.0_dp]; dxt = [-mm*sa, 0.0_dp, 0.0_dp]; dxp = [0.0_dp, ca, 0.0_dp]
             else
@@ -1146,7 +1152,7 @@ contains
             k = mod(col - 1, map%nmode) + 1; is_r = col <= map%nmode
             mm = map%m(k); nn = map%n(k)
             do idx = 1, npt
-                ar = mm*th(idx) - nn*map%nfp*ph(idx)
+                ar = sf_map_angle(map, k, th(idx), ph(idx))
                 ca = cos(ar); sa = sin(ar); cp = cos(ph(idx)); sp = sin(ph(idx))
                 if (is_r) then
                     dx(:, idx, col) = ca*[cp, sp, 0.0_dp]
@@ -1183,7 +1189,7 @@ contains
         do idx = 1, npt
             nrr(idx) = nrm(1, idx)*cos(ph(idx)) + nrm(2, idx)*sin(ph(idx))
             do row = 1, map%nmode
-                ar = map%m(row)*th(idx) - map%n(row)*map%nfp*ph(idx)
+                ar = sf_map_angle(map, row, th(idx), ph(idx))
                 tc(idx, row) = cos(ar); ts(idx, row) = sin(ar)
             end do
         end do
@@ -1207,7 +1213,7 @@ contains
 
     subroutine vacuum_points(vac, map, nt, np, ph, tc, ts, y, x)
         ! The uniform nt x np grid of a period (theta fastest): phi, the mode
-        ! tables tc, ts (npt, nmode) of cos, sin (m theta - n nfp phi), the local
+        ! tables tc, ts (npt, nmode) of cos, sin (sf_map_angle), the local
         ! variables y = (R, R_theta, R_phi, Z, Z_theta, Z_phi) of Gamma and the
         ! Cartesian points x.
         type(sf_vacuum_t), intent(in) :: vac
@@ -1223,7 +1229,7 @@ contains
                 idx = i + (j - 1)*nt
                 ph(idx) = 2*pi*(j - 1)/(np*vac%nfp)
                 do k = 1, map%nmode
-                    a = map%m(k)*2*pi*(i - 1)/nt - map%n(k)*vac%nfp*ph(idx)
+                    a = sf_map_angle(map, k, 2*pi*(i - 1)/nt, ph(idx))
                     tc(idx, k) = cos(a); ts(idx, k) = sin(a)
                 end do
             end do
@@ -1474,7 +1480,7 @@ contains
         ! coordinates, harmonics n nfp up to a quarter of its points per period
         type(sf_vacuum_t), intent(inout) :: vac
         real(dp), intent(in) :: axis_points(:, :)
-        real(dp), allocatable :: ac(:, :), as(:, :), r(:), z(:), ph(:)
+        real(dp), allocatable :: ac(:, :), as(:, :), r(:), z(:), ph(:), both(:)
         integer :: k, n, nh, np_
         np_ = size(axis_points, 2)
         nh = max(0, min(16, np_/(4*vac%nfp)))
@@ -1487,9 +1493,18 @@ contains
                 if (n > 0) as(k, n) = sin(n*vac%nfp*ph(k))
             end do
         end do
-        allocate (vac%ar(0:nh), vac%az(0:nh))
-        vac%ar(:) = lstsq(ac, r); vac%az = 0
-        if (nh > 0) vac%az(1:) = lstsq(as, z)
+        if (allocated(vac%ar)) deallocate (vac%ar, vac%az, vac%as, vac%ac)
+        allocate (vac%ar(0:nh), vac%az(0:nh), vac%as(0:nh), vac%ac(0:nh))
+        vac%ar(:) = 0; vac%az = 0; vac%as = 0; vac%ac = 0
+        if (any(vac%phase > 0)) then
+            both = lstsq(reshape([ac, as], [np_, 2*nh + 1]), r)
+            vac%ar(:) = both(:nh + 1); vac%as(1:) = both(nh + 2:)
+            both = lstsq(reshape([ac, as], [np_, 2*nh + 1]), z)
+            vac%ac(:) = both(:nh + 1); vac%az(1:) = both(nh + 2:)
+        else
+            vac%ar(:) = lstsq(ac, r)
+            if (nh > 0) vac%az(1:) = lstsq(as, z)
+        end if
     contains
         function lstsq(a, b) result(c)
             real(dp), intent(in) :: a(:, :), b(:)
@@ -1512,11 +1527,13 @@ contains
         type(sf_vacuum_t), intent(in) :: vac
         real(dp), intent(in) :: phi
         real(dp), intent(out) :: r, z, rp, zp
+        real(dp) :: c, s
         integer :: n
         r = 0; z = 0; rp = 0; zp = 0
         do n = 0, ubound(vac%ar, 1)
-            r = r + vac%ar(n)*cos(n*vac%nfp*phi); rp = rp - n*vac%nfp*vac%ar(n)*sin(n*vac%nfp*phi)
-            z = z + vac%az(n)*sin(n*vac%nfp*phi); zp = zp + n*vac%nfp*vac%az(n)*cos(n*vac%nfp*phi)
+            c = cos(n*vac%nfp*phi); s = sin(n*vac%nfp*phi)
+            r = r + vac%ar(n)*c + vac%as(n)*s; rp = rp + n*vac%nfp*(vac%as(n)*c - vac%ar(n)*s)
+            z = z + vac%az(n)*s + vac%ac(n)*c; zp = zp + n*vac%nfp*(vac%az(n)*c - vac%ac(n)*s)
         end do
     end subroutine
 
@@ -1873,7 +1890,6 @@ contains
         if (st == SF_OK .and. all(ieee_is_finite(axis))) then
             call coil_set_from_polylines(self%filament, [nax], axis, status=st)
             if (st == 0) then
-                if (allocated(self%ar)) deallocate (self%ar, self%az)
                 call fit_centre(self, axis)
             end if
         end if
@@ -2026,30 +2042,18 @@ contains
         if (self%nystrom .and. .not. all(map%n == 0)) then
             call nystrom_stiffness(self, map, h, status)
             if (status /= SF_OK) return
-            do col = 1, 2*map%nmode
-                k = mod(col - 1, map%nmode) + 1; f = merge(SF_R, SF_Z, col <= map%nmode)
-                if (map%fixed(map%nbasis, k, f)) h(:, col) = 0
-            end do
             call finish()
             return
         end if
         if (self%nystrom .and. .not. self%differenced) then
             call axisymmetric_stiffness(self, map, h, status)
             if (status /= SF_OK) return
-            do col = 1, 2*map%nmode
-                k = mod(col - 1, map%nmode) + 1; f = merge(SF_R, SF_Z, col <= map%nmode)
-                if (map%fixed(map%nbasis, k, f)) h(:, col) = 0
-            end do
             call finish()
             return
         end if
         if (.not. self%differenced .and. .not. self%nystrom) then
             call force_derivative(self, map, h, status)
             if (status /= SF_OK) return
-            do col = 1, 2*map%nmode
-                k = mod(col - 1, map%nmode) + 1; f = merge(SF_R, SF_Z, col <= map%nmode)
-                if (map%fixed(map%nbasis, k, f)) h(:, col) = 0
-            end do
             call finish()
             return
         end if
@@ -2069,6 +2073,14 @@ contains
         call finish()
     contains
         subroutine finish()
+            ! a fixed coefficient has neither a column nor a row: its force is
+            ! balanced by nothing and would spoil the symmetrised matrix
+            do col = 1, 2*map%nmode
+                k = mod(col - 1, map%nmode) + 1; f = merge(SF_R, SF_Z, col <= map%nmode)
+                if (map%fixed(map%nbasis, k, f)) then
+                    h(:, col) = 0; h(col, :) = 0
+                end if
+            end do
             self%asymmetry = maxval(abs(h - transpose(h)))/max(tiny(1.0_dp), maxval(abs(h)))
             if (self%symmetric) h = 0.5_dp*(h + transpose(h))
             self%h_last = h
@@ -2208,7 +2220,7 @@ contains
         er = [cos(phi), sin(phi), 0.0_dp]; ep = [-sin(phi), cos(phi), 0.0_dp]
         ez = [0.0_dp, 0.0_dp, 1.0_dp]
         do k = 1, map%nmode
-            a = vac%m(k)*theta - vac%n(k)*vac%nfp*phi
+            a = vac%m(k)*theta - vac%n(k)*vac%nfp*phi - vac%phase(k)
             ca = cos(a); sa = sin(a)
             v(:, k) = ca*er
             vt = -vac%m(k)*sa*er
