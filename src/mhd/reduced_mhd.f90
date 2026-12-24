@@ -13,7 +13,9 @@ module milca_reduced_mhd
     !     current  <grad v, -j B + B_v x grad p/|B_v|^2 - g_perp grad_perp Phi> = 0,
     ! where perp is perpendicular to B_v and the integrands are the leaves
     ! reduced_rows of gen/gen_reduced_mhd.f90. u, j, Phi vanish and p = p_b
-    ! on the wall; these Dirichlet data come from the seed. The inner
+    ! on the wall; these Dirichlet data come from the seed. With
+    ! rm_motion_t%vorticity a fifth field W = -|B_v|^2 div(rho grad_perp Phi/|B_v|^2),
+    ! zero on the wall, carries the advection and the viscosity of the flow. The inner
     ! products are those of NN2 (R dR dZ times the phi mean on nphi points).
     use, intrinsic :: iso_fortran_env, only: dp => real64, int64
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
@@ -30,7 +32,8 @@ module milca_reduced_mhd
         nc_source_data, nc_trig, newton_system_t, nc_newton, reduced_system, reserve
     use milca_island_closure, only: ISLAND_INVALID, ISLAND_NULL_FIELD, ISLAND_BAD_DATA
     use milca_reduced_mhd_leaves, only: reduced_rows, reduced_rows_jvp, &
-        reduced_field, reduced_defect, reduced_motion, reduced_motion_jvp
+        reduced_field, reduced_defect, reduced_motion, reduced_motion_jvp, &
+        reduced_vorticity, reduced_vorticity_jvp
     implicit none
     private
     public :: rm_layout_t, rm_layout, rm_fixed, rm_validate, rm_residual
@@ -40,14 +43,16 @@ module milca_reduced_mhd
     type :: rm_layout_t
         ! Block n holds toroidal mode n*period; phi samples span one period.
         integer :: modes = 0, nb = 1, n0 = 0, nv = 0, period = 1
-        integer :: iu = 0, ij = 0, ip = 0, iphi = 0, n = 0
+        integer :: iu = 0, ij = 0, ip = 0, iphi = 0, iw = 0, n = 0, fields = 4
     end type
 
     ! Density and adiabatic index of the time-dependent rows, and the factor
-    ! of the time derivatives in the assembled matrix.
+    ! of the time derivatives in the assembled matrix. vorticity adds the field W with
+    ! the advection of W by the drift and the kinematic viscosity.
     type :: rm_motion_t
         real(dp) :: density = 1, gamma = 5.0_dp/3, shift = 0
-        logical :: mass_only = .false.
+        real(dp) :: viscosity = 0
+        logical :: mass_only = .false., vorticity = .false.
     end type
 
     type, extends(newton_system_t) :: reduced_system_t
@@ -93,25 +98,29 @@ module milca_reduced_mhd
     ! Element rows and Jacobian columns per assembly batch.
     integer, parameter :: chunk = 64
 contains
-    function rm_layout(field) result(lay)
+    function rm_layout(field, motion) result(lay)
         type(free_b_field_t), intent(in) :: field
+        type(rm_motion_t), intent(in), optional :: motion
         type(rm_layout_t) :: lay
         lay%modes = ubound(field%b, 2); lay%nb = 2*lay%modes + 1
         lay%period = field%period; lay%n0 = field%fs%n0
         lay%nv = lay%n0*lay%nb
         lay%iu = 0; lay%ij = lay%nv; lay%ip = 2*lay%nv; lay%iphi = 3*lay%nv
-        lay%n = 4*lay%nv
+        lay%iw = 4*lay%nv
+        if (present(motion)) lay%fields = merge(5, 4, motion%vorticity)
+        lay%n = lay%fields*lay%nv
     end function
 
-    function rm_fixed(field) result(mask)
-        ! Dirichlet dofs: the wall nodes of u, j, p and Phi in every block.
+    function rm_fixed(field, motion) result(mask)
+        ! Dirichlet dofs: the wall nodes of every field in every block.
         type(free_b_field_t), intent(in) :: field
+        type(rm_motion_t), intent(in), optional :: motion
         logical, allocatable :: mask(:)
         type(rm_layout_t) :: lay
         integer :: k
-        lay = rm_layout(field)
+        lay = rm_layout(field, motion)
         allocate (mask(lay%n))
-        do k = 0, 4*lay%nb - 1
+        do k = 0, lay%fields*lay%nb - 1
             mask(k*lay%n0 + 1:(k + 1)*lay%n0) = field%fs%sp(0)%bnd
         end do
     end function
@@ -171,7 +180,7 @@ contains
             if (size(load) /= size(r)) return
             r = r - load
         end if
-        where (rm_fixed(field)) r = 0
+        where (rm_fixed(field, motion)) r = 0
         if (.not. all(ieee_is_finite(r))) return
         status = 0
     end subroutine
@@ -215,8 +224,8 @@ contains
         if (status /= 0) return
         call assemble(field, problem, x, .true., status, jac=full, motion=motion)
         if (status /= 0) return
-        lay = rm_layout(field)
-        fixed = rm_fixed(field)
+        lay = rm_layout(field, motion)
+        fixed = rm_fixed(field, motion)
         call reduced_system(full, fixed, [(i, i=1, lay%n)], shifted, status)
         if (status /= 0) return
         only = motion
@@ -225,6 +234,7 @@ contains
         if (status /= 0) return
         massless = fixed
         massless(lay%ij + 1:lay%ip) = .true.
+        massless(lay%iw + 1:) = .true.
     end subroutine
 
     subroutine rm_exact_load(field, problem, exact, load, status)
@@ -264,17 +274,17 @@ contains
         integer(int64) :: total
         integer :: t, t0, t1, nt, nr, nc, k, ierr, failure, nphi
         status = 1
-        lay = rm_layout(field)
+        lay = rm_layout(field, motion)
         if (size(x) /= lay%n) return
         if (.not. all(ieee_is_finite(x))) return
         nphi = 4*lay%modes + 1
         if (problem%nphi > 0) nphi = problem%nphi
         nt = field%fs%mm%topology%n_triangles
-        nr = 4*field%fs%nl0*lay%nb
+        nr = lay%fields*field%fs%nl0*lay%nb
         nc = min(chunk, nt)
         allocate (rl(nr, nc), gl(nr, nc), off(nc + 1), rows(16), cols(16), vals(16))
         if (want) then
-            allocate (jl(nr, nr, nc), ker(4, 4, lay%nb, lay%nb, 4, 4, nc))
+            allocate (jl(nr, nr, nc), ker(4, 4, lay%nb, lay%nb, lay%fields, lay%fields, nc))
         else
             allocate (jl(1, 1, 1), ker(1, 1, 1, 1, 1, 1, nc))
         end if
@@ -338,7 +348,7 @@ contains
 
     subroutine element(field, problem, lay, nphi, x, t, rl, ker, status, jl, exact, &
             motion)
-        ! Local rows and columns [u | j | p | Phi], each block-major with
+        ! Local rows and columns [u | j | p | Phi | W], each block-major with
         ! n0 = nl0 entries per block. A test or trial function of a block
         ! has the components (value, d_R, d_phi/R, d_Z) = (val tr, grad_R tr,
         ! val dtr/R, grad_Z tr); the phi samples are summed into 4x4 kernels
@@ -349,24 +359,24 @@ contains
         integer, intent(in) :: nphi, t
         real(dp), intent(in) :: x(:)
         real(dp), intent(out) :: rl(:)
-        ! Scratch (4, 4, nb, nb, 4, 4) of the Jacobian, used only with jl.
+        ! Scratch (4, 4, nb, nb, fields, fields) of the Jacobian, used only with jl.
         real(dp), intent(out) :: ker(:, :, :, :, :, :)
         integer, intent(out) :: status
         real(dp), intent(out), optional :: jl(:, :)
         procedure(rm_exact_i), optional :: exact
         type(rm_motion_t), intent(in), optional :: motion
         real(dp) :: val(field%fs%nl0), grad(2, field%fs%nl0), xq(2), wq, rr, w
-        real(dp) :: cl(field%fs%nl0, lay%nb, 4), fv(lay%nb, 4), fr(lay%nb, 4), &
-            fz(lay%nb, 4), tr(lay%nb), dtr(lay%nb), tw(4, lay%nb), phi, two_pi
-        real(dp) :: bv(3), f(4), g(3, 4), out(11), dout(11, 10), e(10), src, &
-            flux(3), drive, rows(4, 4), m(4, 4), basis(4, field%fs%nl0), &
-            acc(4, lay%nb, 4)
+        real(dp) :: cl(field%fs%nl0, lay%nb, lay%fields), fv(lay%nb, lay%fields), &
+            fr(lay%nb, lay%fields), fz(lay%nb, lay%fields), tr(lay%nb), dtr(lay%nb), tw(4, lay%nb), phi, two_pi
+        real(dp) :: bv(3), f(5), g(3, 5), out(11), dout(11, 10), e(10), src, &
+            flux(3), drive, rows(4, 5), m(4, 4), basis(4, field%fs%nl0), &
+            acc(4, lay%nb, lay%fields)
         ! Trial component c of field k carried by the state entry sk(c, k).
-        integer, parameter :: sk(4, 4) = reshape([0, 1, 2, 3, 4, 0, 0, 0, &
-            0, 5, 6, 7, 0, 8, 9, 10], [4, 4])
+        integer, parameter :: sk(4, 5) = reshape([0, 1, 2, 3, 4, 0, 0, 0, &
+            0, 5, 6, 7, 0, 8, 9, 10, 0, 0, 0, 0], [4, 5])
         integer :: q, j, k, kk, a, c, bk, bl, n0, nb, i
         logical :: jacobian
-        real(dp) :: moving(4, 4, 4, 4), moved(8)
+        real(dp) :: moving(4, 4, 5, 5), moved(8), swirl(7)
         integer :: static
         static = 1
         if (present(motion)) static = merge(0, 1, motion%mass_only)
@@ -376,7 +386,7 @@ contains
         jacobian = present(jl)
         if (jacobian) jl = 0
         two_pi = 2*acos(-1.0_dp)
-        do k = 1, 4
+        do k = 1, lay%fields
             do bk = 1, nb
                 cl(:, bk, k) = x((k - 1)*lay%nv + (bk - 1)*lay%n0 &
                     + field%fs%sp(0)%dof(:, t))
@@ -387,7 +397,7 @@ contains
             if (status /= 0) return
             status = 1
             rr = xq(1)
-            do k = 1, 4
+            do k = 1, lay%fields
                 fv(:, k) = matmul(val, cl(:, :, k))
                 fr(:, k) = matmul(grad(1, :), cl(:, :, k))
                 fz(:, k) = matmul(grad(2, :), cl(:, :, k))
@@ -399,9 +409,9 @@ contains
                 phi = two_pi*(j - 1)/(nphi*lay%period)
                 call nc_trig(lay%modes, phi, tr, dtr, lay%period)
                 if (present(exact)) then
-                    call exact(xq, phi, f, g)
+                    call exact(xq, phi, f(:4), g(:, :4))
                 else
-                    do k = 1, 4
+                    do k = 1, lay%fields
                         f(k) = dot_product(fv(:, k), tr)
                         g(:, k) = [dot_product(fr(:, k), tr), &
                             dot_product(fv(:, k), dtr)/rr, dot_product(fz(:, k), tr)]
@@ -434,8 +444,15 @@ contains
                         moved(4), moved(5), moved(6), moved(7), moved(8))
                     rows(:, 3) = rows(:, 3) + moved(2:5)
                 end if
+                if (lay%fields == 5) then
+                    call reduced_vorticity(bv(1), bv(2), bv(3), g(1, 4), g(2, 4), g(3, 4), &
+                        f(5), g(1, 5), g(2, 5), g(3, 5), motion%density, motion%viscosity, &
+                        swirl(1), swirl(2), swirl(3), swirl(4), swirl(5), swirl(6), swirl(7))
+                    rows(2:4, 4) = rows(2:4, 4) + swirl(1:3)
+                    rows(:, 5) = swirl(4:7)
+                end if
                 tw(1, :) = tr; tw(2, :) = tr; tw(3, :) = dtr; tw(4, :) = tr
-                do k = 1, 4
+                do k = 1, lay%fields
                     do a = 1, 4
                         acc(a, :, k) = acc(a, :, k) + w*rows(a, k)*tw(a, :)
                     end do
@@ -454,9 +471,10 @@ contains
                         dout(9, i), dout(10, i), dout(11, i))
                 end do
                 if (present(motion)) call time_terms()
-                do kk = 1, 4
+                if (lay%fields == 5 .and. static == 1) call vorticity_terms()
+                do kk = 1, lay%fields
                     ! m(a, c): row component a of each row by trial component c.
-                    do k = 1, 4
+                    do k = 1, lay%fields
                         m = 0
                         do c = 1, 4
                             if (sk(c, kk) == 0 .or. static == 0) cycle
@@ -477,7 +495,7 @@ contains
             end do
             basis(1, :) = val; basis(2, :) = grad(1, :)
             basis(3, :) = val/rr; basis(4, :) = grad(2, :)
-            do k = 1, 4
+            do k = 1, lay%fields
                 do bk = 1, nb
                     i = (k - 1)*n0*nb + (bk - 1)*n0
                     rl(i + 1:i + n0) = rl(i + 1:i + n0) + matmul(acc(:, bk, k), basis)
@@ -520,6 +538,32 @@ contains
             end do
         end subroutine
 
+        subroutine vorticity_terms()
+            ! The part of moving with the field W in its row or its column.
+            real(dp) :: d(7), dgf(3), dgw(3), dw
+            integer :: kk, c
+            do kk = 4, 5
+                do c = 1, 4
+                    dgf = 0; dgw = 0; dw = 0
+                    if (c == 1) then
+                        if (kk == 4) cycle
+                        dw = 1
+                    else if (kk == 4) then
+                        dgf(c - 1) = 1
+                    else
+                        dgw(c - 1) = 1
+                    end if
+                    call reduced_vorticity_jvp(bv(1), bv(2), bv(3), g(1, 4), g(2, 4), &
+                        g(3, 4), f(5), g(1, 5), g(2, 5), g(3, 5), motion%density, &
+                        motion%viscosity, 0.0_dp, 0.0_dp, 0.0_dp, dgf(1), dgf(2), dgf(3), &
+                        dw, dgw(1), dgw(2), dgw(3), 0.0_dp, 0.0_dp, d(1), d(2), d(3), d(4), &
+                        d(5), d(6), d(7))
+                    moving(2:4, c, 4, kk) = moving(2:4, c, 4, kk) + d(1:3)
+                    moving(:, c, 5, kk) = d(4:7)
+                end do
+            end do
+        end subroutine
+
         pure function row_tangent(k, d) result(v)
             ! Tangent of the row integrand k from the tangent d of the outputs.
             integer, intent(in) :: k
@@ -532,8 +576,10 @@ contains
                 v = d(2:5)
             case (3)
                 v = [0.0_dp, d(6:8)]
-            case default
+            case (4)
                 v = [0.0_dp, d(9:11)]
+            case default
+                v = 0
             end select
         end function
 
@@ -541,8 +587,8 @@ contains
             ! jl += basis^T kernel basis for every field and block pair.
             real(dp) :: left(4, field%fs%nl0)
             integer :: r0, c0
-            do kk = 1, 4
-                do k = 1, 4
+            do kk = 1, lay%fields
+                do k = 1, lay%fields
                     if (.not. any(abs(ker(:, :, :, :, k, kk)) > 0)) cycle
                     do bl = 1, nb
                         c0 = (kk - 1)*n0*nb + (bl - 1)*n0
@@ -568,7 +614,7 @@ contains
         integer :: k, bk, n0, o
         gl = 0
         n0 = field%fs%nl0
-        do k = 1, 4
+        do k = 1, lay%fields
             do bk = 1, lay%nb
                 o = (k - 1)*n0*lay%nb + (bk - 1)*n0
                 gl(o + 1:o + n0) = (k - 1)*lay%nv + (bk - 1)*lay%n0 &

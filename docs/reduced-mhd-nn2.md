@@ -223,7 +223,7 @@ $$\mathcal J y = -\gamma\,\mathcal M y. \tag{G5}$$
 `rm_pencil` assembles $\mathcal J + \sigma\mathcal M$ and $\mathcal M$ from the
 leaves `reduced_rows` and `reduced_motion`, and `shift_invert_spectrum` finds
 the $\gamma$ nearest the shift $\sigma$. The advection of $\Phi$ by the steady
-drift, viscosity and changes of $\rho$ are left out. $\gamma$ depends on
+drift and viscosity enter with (E5), changes of $\rho$ are left out. $\gamma$ depends on
 $\chi_\perp$ and $\eta$ separately, unlike the steady state.
 
 | Test | Reference | Result |
@@ -298,9 +298,30 @@ $$\mathcal M\,\frac{x_2 - x - (1-g)\,\Delta t\,k}{g\,\Delta t} + \mathcal N(x_2)
 
 $x_2$ is the new state and meets (R2) itself. Each stage is one call of `nc_newton` with the
 Jacobian of the growth rates. The change of $u$ against the solution of order 1,
-$x_2 - x - \Delta t\,k$, sets the step in `rm_evolve`. As in (G5), the advection of $\Phi$
-by the drift, viscosity and changes of $\rho$ are left out. The advection matters once the
-flow crosses the island faster than the island grows.
+$x_2 - x - \Delta t\,k$, sets the step in `rm_evolve`. Changes of $\rho$ are left out.
+
+**Advection and viscosity of the flow.** `rm_motion_t%vorticity` adds a fifth field, the parallel
+vorticity of the drift times $\rho\lvert B_v\rvert$ with opposite sign, $W = 0$ on the wall:
+
+$$\langle w, W/B_v^2\rangle - \langle\nabla w, \rho\nabla_\perp\Phi/B_v^2\rangle = 0, \tag{E4}$$
+
+and in (R4) the flux
+
+$$\langle\nabla w, (W v - \nu\nabla_\perp W)/B_v^2\rangle. \tag{E5}$$
+
+- $w = \Phi$ in (E5): the advection does no work because $v\perp\nabla\Phi$, and the viscosity dissipates
+  $\nu W^2/(\rho B_v^2)$.
+- Dropped: the gradient of $\rho v^2/2$ across a gradient of $B_v^2$, of relative order $a/R_0$.
+- Without (E5) a saturated tearing island is unstable to a rotation that the missing advection
+  cannot balance. In a circular torus ($R_0/a = 10$, $q = 2$ at $0.86\,a$) its energy decays to 6 % within
+  $30/\gamma$. With (E5) the island stays.
+- One toroidal mode is not enough: with $n\le1$ the island ends with 16 times the energy of $n\le2$.
+
+| Test `reduced_mhd_tearing_flow`, case of `reduced_mhd_tearing_growth` | Result | Reference |
+|---|---|---|
+| $\gamma R_0/v_A$ at $\nu R_0/(a^2v_A) = 10^{-6}$, $R_0/a = 40$ | $1.6069\times10^{-3}$ | $1.6120\times10^{-3}$, cylinder, Chebyshev collocation |
+| frequency in a rigid rotation $\Omega$ | $1.99993\,\Omega$ | $2\,\Omega$ |
+| change of $\gamma$ by the rotation | $1.4\times10^{-4}\,\Omega$ | 0 |
 
 Test `reduced_mhd_evolution`: the unstable island above at $\varepsilon = 4\times10^{-6}$
 (P2, 6 rings), moved by $10^{-4}$ of its amplitude for the linear phase and by $10^{-2}$ for
@@ -343,6 +364,6 @@ phase mode then turns it.
   $\eta_{0\to 1}\simeq-\lambda^\dagger R_\mathrm{NN2}(Lx_\mathrm{red})$
   ([DESIGN](../DESIGN.md)) needs a lift of $u$ into the NN2 $H(\mathrm{curl})$
   space and is not implemented. `rm_defect` sizes the dropped terms only.
-- The evolution has no advection of the vorticity, viscosity or changing wall data.
+- The evolution has no changing wall data, and `rm_eigenvalue_gradient` takes no viscosity.
 - Mapped domains, conductivity shapes, loop voltage and fitted sources are
   rejected.

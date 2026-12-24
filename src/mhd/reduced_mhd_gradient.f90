@@ -33,7 +33,8 @@ module milca_reduced_mhd_gradient
 contains
     subroutine rm_eigenvalue_gradient(field, state, modes, x, motion, lambda, v, &
             gradient, status)
-        ! x solves the problem state, and lambda, v belong to the pencil of modes.
+        ! x solves the problem state, and lambda, v belong to the pencil of modes without
+        ! the vorticity as a field.
         type(free_b_field_t), intent(in) :: field
         type(nc_problem_t), intent(in) :: state, modes
         real(dp), intent(in) :: x(:)
@@ -50,6 +51,8 @@ contains
         real(dp), allocatable :: part(:, :), rhs(:)
         complex(dp) :: norm
         integer :: i, k
+        status = 1
+        if (motion%vorticity) return
         call rm_pencil(field, modes, x, motion, shifted, mass, massless, status)
         if (status /= 0) return
         call left_vector(shifted, mass, massless, motion%shift, lambda, y, status)
