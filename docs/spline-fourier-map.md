@@ -200,17 +200,36 @@ other part linear in $\mu_0p$:
 $$f\,\partial_fw_u+g\,\partial_gw_u=2\,w_u|_{p=0},\qquad
 \partial_{\mu_0p}w_u=w_u|_{f=g=0,\ \mu_0p=1}. \tag{27}$$
 
+With a prescribed current $I(s)$, $\iota$ at the radial points belongs to $y$ and $I$ to
+$\vartheta$. In free boundary the edge belongs to $y$ as well, and $W$ contains the
+vacuum energy $E(y,B_e)$ at fixed circulation of (F1). Rows that fix the poloidal
+angle border $W_{yy}$, with multipliers from least squares. The exterior field
+enters only through
+
+$$W_{y\vartheta}\,\delta\vartheta=E_y(B_e+\delta B_e)-E_y(B_e)\ \text{to first order}
+=\tfrac12\big[E_y(B_e+\delta B_e)-E_y(B_e-\delta B_e)\big]. \tag{28}$$
+
+The difference is exact because $E$ is quadratic in $B_e$.
+
 - `sf_linear_t` (`milca_spline_fourier_sensitivity`) holds the factor, `tangent` is
-  (25) and `adjoint` (26). It covers the fixed boundary with the harmonic $\lambda$ and
-  prescribed $\iota$.
+  (25) and `adjoint` (26), for the harmonic $\lambda$, prescribed $\iota$ or current, fixed
+  or free boundary (prescribed current only).
+- `sf_external_load` (`milca_spline_fourier_free_boundary`) is (28) for a change of
+  the coil field and of the circulation. In free boundary `adjoint` returns the
+  factor $-\mu$ of this load.
 - `sf_flux_pullback` (`milca_spline_fourier_flux`) gives the derivatives of a
   [growth rate or ballooning limit](stability-flux-coordinates.md#derivatives-of-the-growth-rate).
-- Open: prescribed current, free boundary with coil currents and coil shapes.
+- Open: one adjoint of (28) for many coil parameters, coil shapes.
 
 `spline_fourier_sensitivity` checks a torus with two field periods against
 re-solved equilibria, by differences of fourth order in the step. The state
 agrees to $4\times10^{-10}$, the growth rate and the ballooning limit to
 $5\times10^{-9}$, and (25) and (26) agree with each other to $10^{-11}$.
+`spline_fourier_current_sensitivity_fixed` and `_free` do the same with a prescribed
+current, the second between a wire, two loops and two window coils whose currents
+change. The state agrees to $3\times10^{-10}$, the growth rate and the ballooning
+limit to $2\times10^{-8}$. The re-solved states keep the exterior source surface of
+the unchanged state. Placing it anew changes the difference quotients by 1 to 3 %.
 
 ## GVEC conventions
 

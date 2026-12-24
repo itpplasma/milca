@@ -46,6 +46,7 @@ module milca_spline_fourier_free_boundary
     private
     public :: sf_external_field_t, sf_vacuum_t, sf_vacuum_init, sf_vacuum_field, sf_vacuum_export
     public :: sf_vacuum_circulation, sf_mgrid_field_t, sf_mgrid_field_set_currents
+    public :: sf_external_load
     public :: sf_vacuum_energy, sf_direct_field_t, sf_direct_field_read, sf_direct_field_flip
     real(dp), parameter :: pi = acos(-1.0_dp), mu0_si = 4.0e-7_dp*pi
     interface
@@ -114,6 +115,15 @@ module milca_spline_fourier_free_boundary
     contains
         procedure :: field => direct_field
         procedure :: field_jacobian => direct_field_jacobian
+    end type
+
+    ! base + step change, for the derivative in the external field.
+    type, extends(sf_external_field_t) :: varied_field_t
+        class(sf_external_field_t), allocatable :: base, change
+        real(dp) :: step = 0
+    contains
+        procedure :: field => varied_field
+        procedure :: field_jacobian => varied_jacobian
     end type
 
     type, extends(sf_boundary_force_t) :: sf_vacuum_t
@@ -1636,6 +1646,77 @@ contains
             end do
         end subroutine
     end subroutine
+
+    subroutine sf_external_load(vac, map, change, circulation, load, status)
+        ! Change of the gradient of e = V - E (vacuum_boundary_energy) in the
+        ! boundary coefficients (mode, R:Z) when the external field changes by
+        ! change and the circulation by circulation, both to first order. e is
+        ! quadratic in the total external field, so the central difference is
+        ! exact for any step. The step makes both parts equal in size.
+        type(sf_vacuum_t), intent(in) :: vac
+        type(sf_map_t), intent(in) :: map
+        class(sf_external_field_t), intent(in) :: change
+        real(dp), intent(in) :: circulation
+        real(dp), intent(out) :: load(:, :)
+        integer, intent(out) :: status
+        type(sf_vacuum_t) :: moved
+        type(varied_field_t) :: field
+        real(dp) :: value, plus(2*map%nmode), minus(2*map%nmode), b(3, 1), db(3, 1), x(3, 1), step
+        x(:, 1) = [sum(map%y(map%nbasis, :, SF_R)), 0.0_dp, 0.0_dp]
+        call external_total(vac, x, b, status)
+        if (status /= 0) return
+        allocate (moved%external, source=change)
+        moved%filament = vac%filament; moved%circulation = circulation
+        call external_total(moved, x, db, status)
+        if (status /= 0) return
+        step = 1
+        if (norm2(db) > 0) step = norm2(b)/norm2(db)
+        allocate (field%base, source=vac%external)
+        allocate (field%change, source=change)
+        moved = vac
+        call at(step, plus)
+        if (status /= SF_OK) return
+        call at(-step, minus)
+        load = reshape((plus - minus)/(2*step), shape(load))
+    contains
+        subroutine at(s, gradient)
+            real(dp), intent(in) :: s
+            real(dp), intent(out) :: gradient(:)
+            field%step = s
+            deallocate (moved%external)
+            allocate (moved%external, source=field)
+            moved%circulation = vac%circulation + s*circulation
+            call vacuum_boundary_energy(moved, map, value, status, gradient)
+        end subroutine at
+    end subroutine sf_external_load
+
+    subroutine varied_field(self, x, b, status)
+        class(varied_field_t), intent(in) :: self
+        real(dp), intent(in) :: x(:, :)
+        real(dp), intent(out) :: b(:, :)
+        integer, intent(out) :: status
+        real(dp) :: db(size(b, 1), size(b, 2))
+        call self%base%field(x, b, status)
+        if (status /= 0) return
+        call self%change%field(x, db, status)
+        b = b + self%step*db
+    end subroutine varied_field
+
+    subroutine varied_jacobian(self, x, b, j, status, h)
+        class(varied_field_t), intent(in) :: self
+        real(dp), intent(in) :: x(:, :)
+        real(dp), intent(out) :: b(:, :), j(:, :, :)
+        integer, intent(out) :: status
+        real(dp), intent(out), optional :: h(:, :, :, :)
+        real(dp) :: db(3, size(x, 2)), dj(3, 3, size(x, 2))
+        real(dp), allocatable :: dh(:, :, :, :)
+        if (present(h)) allocate (dh, mold=h)
+        call self%base%field_jacobian(x, b, j, status, h)
+        if (status /= 0) return
+        call self%change%field_jacobian(x, db, dj, status, dh)
+        b = b + self%step*db; j = j + self%step*dj
+        if (present(h)) h = h + self%step*dh
+    end subroutine varied_jacobian
 
     subroutine vacuum_rebase(self, map)
         ! the filament on the magnetic axis of map, the centre curve fitted to

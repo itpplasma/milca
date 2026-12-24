@@ -42,7 +42,8 @@ module milca_spline_fourier_map
     public :: sf_map_mode_weights, sf_map_compose, sf_map_set_gauge, sf_gauge_retract
     public :: sf_gauge_quality, gauge_band
     ! Linear algebra of the solved state for milca_spline_fourier_sensitivity.
-    public :: add_point_gradient, indefinite_factor_t, indefinite_factor, indefinite_solve
+    public :: add_point_gradient, current_weight, current_iota
+    public :: indefinite_factor_t, indefinite_factor, indefinite_solve
     ! Basis and transform helpers for the relaxed regions (milca_mrx_beltrami).
     public :: radial_values, point_fields, analyse, synthesize, sf_map_radial_basis
     integer, parameter, public :: SF_OK = 0, SF_BAD_INPUT = 1, SF_FOLDED = 2, &
@@ -2650,8 +2651,8 @@ contains
     end subroutine
 
     subroutine indefinite_factor(map, ab, fac, status, border, corner)
-        !! Factor K = [A B; B^T C] (A the band ab, B, C the harmonic lambda
-        !! border and corner) as P^T D K D P = L B L^T by the sparse
+        !! Factor K = [A B; B^T C] (A the band ab, B, C the border and corner of
+        !! the harmonic lambda and of any further unknowns or constraints) as P^T D K D P = L B L^T by the sparse
         !! Bunch-Kaufman LDL^T of FortSparse in natural order, which keeps the
         !! band and fills the lambda rows. D = diag(max_j |K_ij|)^(-1/2) is a
         !! congruence, so B has the inertia of K (Sylvester). The fixed rows
@@ -2671,7 +2672,7 @@ contains
         status = SF_SINGULAR
         n = size(ab, 2); kd = size(ab, 1) - 1
         nl = 0
-        if (map%harmonic) nl = map%nmode
+        if (present(border)) nl = size(border, 2)
         nn = n + nl
         fac%n = n; fac%nl = nl; fac%inertia = -1; fac%reliable = .false.
         if (allocated(fac%scale)) deallocate (fac%scale)

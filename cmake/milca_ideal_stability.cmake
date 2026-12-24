@@ -121,6 +121,14 @@ target_link_libraries(test_spline_fourier_sensitivity PRIVATE milca_ideal_vmec)
 add_test(NAME spline_fourier_sensitivity COMMAND test_spline_fourier_sensitivity)
 set_tests_properties(spline_fourier_sensitivity PROPERTIES TIMEOUT 300 PROCESSORS 4
     ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
+add_executable(test_spline_fourier_coil_sensitivity test/test_spline_fourier_coil_sensitivity.f90)
+target_link_libraries(test_spline_fourier_coil_sensitivity PRIVATE milca_ideal_vmec)
+foreach(kind fixed free)
+    add_test(NAME spline_fourier_current_sensitivity_${kind}
+        COMMAND test_spline_fourier_coil_sensitivity ${kind})
+    set_tests_properties(spline_fourier_current_sensitivity_${kind} PROPERTIES TIMEOUT 600
+        PROCESSORS 4 ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
+endforeach()
 # Shear-Alfven eigenmodes of the full ideal-MHD operator (docs/alfven.md).
 add_executable(mhd_stability app/mhd_stability.f90)
 target_link_libraries(mhd_stability PRIVATE milca_ideal_vmec)
