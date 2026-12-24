@@ -31,6 +31,7 @@ program mhd_stability
     growth = growth/unit_rate
     wall_conductance = wall_conductance*mu0*unit_rate*r0
     coil_resistance = coil_resistance/(mu0*unit_rate*r0)
+    feedback_gain = feedback_gain/unit_rate
     select case (trim(problem))
     case ('ideal')
         eta = 0; viscosity = 0

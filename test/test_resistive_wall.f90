@@ -13,15 +13,18 @@ program test_resistive_wall
     !   linked  family n = 0 with the net currents of the wall: decay rates against axisymmetric
     !           current rings and the closed form of the poloidal current, static field against
     !           no wall
+    !   feedback  kink between saddle coils, each with the voltage -K times the flux of a loop on
+    !           its own wire. Induction and voltage are then both proportional to the flux
+    !           of the coil, and every rate shifts by -K
     !   coils   shorted ring against its closed form, rings against narrow strips
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_ideal_flux, only: flux_space_t, flux_space_init
     use milca_flux_chart, only: flux_point_t
     use milca_vacuum_family, only: vacuum_matrix
     use milca_resistive_families, only: resistive_modes
-    use milca_resistive_wall, only: wall_growth
+    use milca_resistive_wall, only: wall_growth, feedback_growth
     use milca_coils_3d, only: coil_set_t, coil_set_from_polylines
-    use milca_coil_circuits, only: coil_circuits_t, coil_family
+    use milca_coil_circuits, only: coil_circuits_t, feedback_loop_t, coil_family
     use milca_ideal_families, only: family_mode_t, family_lowest
     use ideal_flux_charts, only: cylinder_t, torus_t
     use fortnum_special_bessel, only: bessel_in, bessel_kn
@@ -46,6 +49,7 @@ program test_resistive_wall
     end if
     if (mode == 'all' .or. mode == 'coils') call coils()
     if (mode == 'all' .or. mode == 'linked') call linked()
+    if (mode == 'all' .or. mode == 'feedback') call feedback()
     print '(a)', 'PASS resistive wall ('//trim(mode)//')'
 contains
     !> Phi = c1 I_2(k r) + c2 K_2(k r) inside the wall and c3 K_2(k r) outside, with
@@ -505,6 +509,85 @@ contains
         if (abs((4*excess(1, 2) - excess(1, 1))/3/want - 1) > 0.05_dp) &
             error stop 'distant: dispersion relation'
     end subroutine distant
+
+    subroutine feedback()
+        integer, parameter :: rows = 8, nfp = nint(2*major)
+        real(dp), parameter :: wire = 5e-4_dp, radius = 1.15_dp
+        complex(dp), parameter :: gain(4) = [(0.0_dp, 0.0_dp), (3e-5_dp, 0.0_dp), &
+            (0.0_dp, 3e-5_dp), (-2e-5_dp, 1e-5_dp)]
+        type(torus_t) :: torus
+        type(flux_space_t) :: space
+        type(coil_circuits_t) :: circuits
+        type(feedback_loop_t) :: loop
+        complex(dp), allocatable :: v(:, :), c(:, :)
+        real(dp), allocatable :: d(:)
+        complex(dp) :: rate(size(gain), 2), mean(size(gain)), turn
+        real(dp) :: change(size(gain)), bz, skew, error
+        integer :: ok, below, i, j
+        bz = sqrt(1 - 2/(q0*major)**2)
+        torus%r0 = major; torus%iota = 1/(q0*bz)
+        circuits%coils = saddles(rows, nfp, radius, 0)
+        ! Slow rates, at which the inertia of the plasma does not matter
+        circuits%radius = wire; circuits%resistance = 2e-5_dp
+        do i = 1, 2
+            ! The loop lies at the geometric mean distance of the wire, inside and outside of
+            ! it, and is listed from the next period on, which multiplies its flux by the
+            ! phase of the family.
+            circuits%sensors = saddles(rows, nfp, radius + (2*i - 3)*wire*exp(-0.25_dp), 1)
+            call vacuum_matrix(torus, nfp, [2], [-1], 32, 24, 1.0_dp, .false., v, skew, ok, &
+                coupling=c, decay=d, circuits=circuits, loop=loop)
+            if (ok /= 0) error stop 'feedback: vacuum'
+            ! B_z = 1 at the edge of the torus
+            v = v*bz**2; c = c*bz; loop%edge = loop%edge*bz
+            call flux_space_init(space, [(real(j, dp)/16, j=0, 16)], 3, [2], [-1], nfp, 8, 1, &
+                ok, vacuum=v, wall_coupling=c, wall_decay=d)
+            if (ok /= 0) error stop 'feedback: space'
+            call feedback_growth(space, kink_plasma(major), 5.0_dp/3, 1.0_dp, 1e-8_dp, loop, &
+                gain, below, rate(:, i), change)
+            if (below /= 0 .or. any(change > 1e-6_dp)) error stop 'feedback: rate'
+        end do
+        mean = sum(rate, 2)/2
+        turn = exp(cmplx(0, -2*pi/nfp, dp))
+        do j = 1, size(gain)
+            error = abs(mean(j) - mean(1) + gain(j)*turn)
+            print '(a,6es12.4,es10.2)', 'feedback: K, rate, shifted rate, difference', gain(j), &
+                mean(j), mean(1) - gain(j)*turn, error
+            ! second order in the distance between loop and wire
+            if (error > 2e-3_dp*abs(gain(j))) error stop 'feedback: shift'
+        end do
+        if (.not. real(mean(1)) > 0) error stop 'feedback: stable kink'
+    end subroutine feedback
+
+    !> rows x count rectangular loops on the circular torus of this radius that nearly touch,
+    !> from period first on
+    function saddles(rows, count, radius, first) result(set)
+        integer, intent(in) :: rows, count, first
+        real(dp), intent(in) :: radius
+        type(coil_set_t) :: set
+        integer, parameter :: side = 12
+        real(dp), parameter :: part = 0.9_dp
+        real(dp) :: x(3, 4*side*rows*count), u, theta, phi, r
+        integer :: i, j, k, q, ok
+        q = 0
+        do k = 0, count - 1
+            do j = 1, rows
+                do i = 0, 4*side - 1
+                    u = real(modulo(i, side), dp)/side
+                    select case (i/side)
+                    case (0); theta = u; phi = 0
+                    case (1); theta = 1; phi = u
+                    case (2); theta = 1 - u; phi = 1
+                    case default; theta = 0; phi = 1 - u
+                    end select
+                    theta = 2*pi*(j + part*theta)/rows; phi = 2*pi*(k + first + part*phi)/count
+                    r = major + radius*cos(theta); q = q + 1
+                    x(:, q) = [r*cos(phi), r*sin(phi), radius*sin(theta)]
+                end do
+            end do
+        end do
+        call coil_set_from_polylines(set, spread(4*side, 1, rows*count), x, status=ok)
+        if (ok /= 0) error stop 'saddles'
+    end function saddles
 
     subroutine plasma()
         type(flux_space_t) :: space, frozen

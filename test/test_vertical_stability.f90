@@ -19,7 +19,10 @@ program test_vertical_stability
     use milca_ideal_flux, only: flux_space_t, flux_space_init
     use milca_ideal_families, only: family_mode_t, family_lowest
     use milca_vacuum_family, only: vacuum_matrix
-    use milca_resistive_wall, only: wall_growth
+    use milca_resistive_wall, only: wall_growth, feedback_growth
+    use milca_coil_circuits, only: coil_circuits_t, feedback_loop_t
+    use milca_coils_3d, only: coil_set_t, coil_set_from_polylines
+    use fortnum_lapack_geev, only: fortnum_zgeev
     use milca_resistive_families, only: resistive_modes
     implicit none
     real(dp), parameter :: pi = acos(-1.0_dp), b = 1.6_dp, iota = 0.5_dp
@@ -35,6 +38,11 @@ program test_vertical_stability
     do k = 1, 2
         call equilibrium(20*k, eq(k))
     end do
+    if (command_argument_count() > 0) then
+        call feedback()
+        print '(a)', 'PASS feedback of the vertical position'
+        stop
+    end if
     do j = 1, size(walls)
         do i = min(j, 2), size(conductances)
             do k = 1, 2
@@ -156,6 +164,152 @@ contains
             end if
         end do
     end function straight
+
+    !> Coils whose voltage is -K times the flux of a loop each, without a wall: closed-loop
+    !> rate for real and complex K against filaments beside the straight ellipse. The coils
+    !> carry the only currents, four with a loop and four shorted.
+    subroutine feedback()
+        integer, parameter :: m(21) = [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6, 7, -7, 8, &
+            -8, 9, -9, 10, -10], n(21) = 0
+        real(dp), parameter :: coils(2, 8) = reshape([1.5_dp, 2.2_dp, 1.5_dp, -2.2_dp, &
+            -1.5_dp, 2.2_dp, -1.5_dp, -2.2_dp, 0.8_dp, 1.9_dp, 0.8_dp, -1.9_dp, &
+            -0.8_dp, 1.9_dp, -0.8_dp, -1.9_dp], [2, 8]), &
+            loops(2, 4) = reshape([1.1_dp, 1.6_dp, 1.1_dp, -1.6_dp, -1.1_dp, 1.6_dp, &
+            -1.1_dp, -1.6_dp], [2, 4]), wire = 0.1_dp, ohm = 0.02_dp
+        complex(dp), parameter :: gain(5) = [(0.0_dp, 0.0_dp), (0.02_dp, 0.0_dp), &
+            (0.1_dp, 0.0_dp), (0.3_dp, 0.0_dp), (0.1_dp, 0.1_dp)]
+        complex(dp) :: rate(size(gain), 2), limit, want
+        type(flux_space_t) :: space
+        type(family_mode_t) :: mode
+        type(coil_circuits_t) :: circuits
+        type(feedback_loop_t) :: loop
+        complex(dp), allocatable :: vacuum(:, :), coupling(:, :)
+        real(dp), allocatable :: decay(:)
+        real(dp) :: skew, change(size(gain)), shorted, last
+        integer :: i, k, j, ok, below
+        do k = 1, 2
+            circuits%coils = rings(coils, 20*k)
+            circuits%sensors = rings(loops, 20*k)
+            circuits%radius = wire; circuits%resistance = ohm/(20*k)
+            call vacuum_matrix(eq(k), 20*k, m, n, nt, np, 1.0_dp, .false., vacuum, skew, ok, &
+                coupling=coupling, decay=decay, circuits=circuits, loop=loop)
+            if (ok /= 0) error stop 'feedback: vacuum'
+            call flux_space_init(space, [3e-3_dp, (j/8.0_dp, j=1, 8)], 3, m, n, 20*k, 32, 1, ok, &
+                vacuum=vacuum, wall_coupling=coupling, wall_decay=decay)
+            if (ok /= 0) error stop 'feedback: space'
+            call feedback_growth(space, eq(k), 5.0_dp/3, 1.0_dp, 1e-8_dp, loop, gain/(20*k), &
+                below, rate(:, k), change)
+            print '(a,i4,es9.1,10f10.5)', 'feedback: below, change, rates', below, maxval(change), &
+                20*k*rate(:, k)
+            if (below /= 0 .or. any(change > 1e-6_dp)) error stop 'feedback: rate'
+            call wall_growth(space, eq(k), 5.0_dp/3, 1.0_dp, 1e-8_dp, mode, shorted, last)
+            if (mode%status /= 0) error stop 'feedback: shorted'
+            print '(a,es10.2)', 'feedback: K = 0 against shorted coils', &
+                abs(rate(1, k)/shorted - 1)
+            if (abs(rate(1, k)/shorted - 1) > 1e-6_dp) error stop 'feedback: K = 0'
+            rate(:, k) = rate(:, k)*20*k
+        end do
+        do i = 1, size(gain)
+            if (aimag(rate(i, 1))*aimag(rate(i, 2)) < 0) rate(i, 1) = conjg(rate(i, 1))
+            limit = (4*rate(i, 2) - rate(i, 1))/3
+            want = loop_rate(coils, loops, wire, ohm, gain(i))
+            if (.not. abs(aimag(gain(i))) > 0) limit = cmplx(real(limit), abs(aimag(limit)), dp)
+            print '(a,8f10.5,es10.2)', 'feedback: K, rate at R = 20, 40 to infinity, straight', &
+                gain(i), rate(i, 1), limit, want, abs(limit - want)
+            ! The remaining 5e-5 fall by half at twice the radii.
+            if (abs(limit - want) > 1e-4_dp) error stop 'feedback: straight ellipse'
+        end do
+    end subroutine feedback
+
+    !> Rings around the axis of symmetry at (x, Z) from the centre of the section
+    function rings(at, major) result(set)
+        real(dp), intent(in) :: at(:, :)
+        integer, intent(in) :: major
+        type(coil_set_t) :: set
+        real(dp) :: points(3, 24*major, size(at, 2)), phi
+        integer :: i, j, ok
+        do j = 1, size(at, 2)
+            do i = 1, 24*major
+                phi = 2*pi*i/(24*major)
+                points(:, i, j) = [(major + at(1, j))*cos(phi), (major + at(1, j))*sin(phi), &
+                    at(2, j)]
+            end do
+        end do
+        call coil_set_from_polylines(set, [(24*major, j=1, size(at, 2))], &
+            reshape(points, [3, 24*major*size(at, 2)]), status=ok)
+        if (ok /= 0) error stop 'rings'
+    end function rings
+
+    !> Rate of the coils beside the straight ellipse, units R/v_A: the rightmost root of
+    !> rate L(rate) I + ohm I = -K S(rate) I with the inductances L of the coils and S of loops
+    !> and coils next to the plasma
+    complex(dp) function loop_rate(coils, loops, wire, ohm, k) result(rate)
+        real(dp), intent(in) :: coils(:, :), loops(:, :), wire, ohm
+        complex(dp), intent(in) :: k
+        integer, parameter :: steps = 200
+        complex(dp) :: l(size(coils, 2), size(coils, 2)), a(size(coils, 2), size(coils, 2)), &
+            w(size(coils, 2)), none(1, 1), work(4*size(coils, 2)), old
+        real(dp) :: rwork(2*size(coils, 2))
+        integer :: i, j, c, step, info
+        c = size(coils, 2); rate = 0
+        do step = 1, steps
+            do j = 1, c
+                do i = 1, c
+                    l(i, j) = flux_of(coils(:, i), coils(:, j), wire*exp(-0.25_dp), rate)
+                    a(i, j) = 0
+                    if (i <= size(loops, 2)) &
+                        a(i, j) = -k*flux_of(loops(:, i), coils(:, j), 0.0_dp, rate)
+                end do
+                a(j, j) = a(j, j) - ohm
+            end do
+            do j = 1, c
+                do i = 1, c
+                    if (i == j) cycle
+                    a(i, :) = a(i, :) - l(i, j)/l(j, j)*a(j, :)
+                    l(i, j + 1:) = l(i, j + 1:) - l(i, j)/l(j, j)*l(j, j + 1:)
+                end do
+            end do
+            do j = 1, c
+                a(j, :) = a(j, :)/l(j, j)
+            end do
+            call fortnum_zgeev('N', 'N', c, a, c, w, none, 1, none, 1, work, size(work), rwork, info)
+            if (info /= 0) error stop 'loop_rate'
+            old = rate
+            ! of a conjugate pair the root with the positive imaginary part
+            if (step == 1) rate = w(maxloc(real(w) + 1e-3_dp*aimag(w), 1))
+            if (step > 1) rate = w(minloc(abs(w - old), 1))
+            if (abs(rate - old) < 1e-12_dp) return
+        end do
+        error stop 'loop_rate: no convergence'
+    end function loop_rate
+
+    !> Flux per length through a filament at p for a unit current at q, points (x, Z), beside
+    !> the ellipse with uniform current (mu0 = 1). Elliptic coordinates with the foci on the
+    !> Z axis. An edge harmonic k of the flux function has the slope k T_k inside,
+    !> T_k = tanh(k mu_0) for cos(k theta) and its inverse for sin(k theta), and the
+    !> displaced edge current adds g = b + 1/b. The inertia of the rigid shift k = 1 along Z
+    !> lowers g.
+    complex(dp) function flux_of(p, q, near, rate) result(flux)
+        real(dp), intent(in) :: p(2), q(2), near
+        complex(dp), intent(in) :: rate
+        complex(dp) :: at_p, at_q, g
+        real(dp) :: focus, edge, slope_in, outer
+        integer :: k
+        focus = sqrt(b**2 - 1); edge = atanh(1/b)
+        at_p = acosh(cmplx(p(2), p(1), dp)/focus); at_q = acosh(cmplx(q(2), q(1), dp)/focus)
+        flux = -log(max(norm2(p - q), near))/(2*pi)
+        do k = 1, 60
+            outer = exp(-k*(real(at_p) + real(at_q) - 2*edge))/(pi*k)
+            g = b + 1/b
+            if (k == 1) g = g - b*rate**2/iota**2
+            slope_in = k*tanh(k*edge)
+            flux = flux + outer*exp(-k*edge)*cosh(k*edge)*g/(slope_in + k - g) &
+                *cos(k*aimag(at_p))*cos(k*aimag(at_q))
+            slope_in = k/tanh(k*edge); g = b + 1/b
+            flux = flux + outer*exp(-k*edge)*sinh(k*edge)*g/(slope_in + k - g) &
+                *sin(k*aimag(at_p))*sin(k*aimag(at_q))
+        end do
+    end function flux_of
 
     !> S for the amplitudes w_k of cos(k theta), k = 1, 3, ..., on the wall
     real(dp) function slope(wall, conductance, rate)

@@ -16,6 +16,7 @@ the outputs of all runs in
 | quasi-helical interchange, Patil et al. (2026) | `qh_vmecpp.py` | published CASTOR3D |
 | Solov'ev torus, Fu et al. (1992) | `solovev_vmecpp.py` | published ERATO, MARS and TERPSICHORE |
 | circular tokamak with a resistive wall | `tokamak_vmecpp.py` | M3D-C1 |
+| the same with feedback coils | `saddle_loops.py` writes coils and flux loops | none |
 | Solov'ev torus and tokamak, n = 1 | `dcon_compare.py` | DCON |
 
 `rotating_pinch.py` solves the visco-resistive modes of a screw pinch with flow, ion drift and parallel viscosity on Chebyshev
@@ -44,6 +45,8 @@ ELLIPSE_NS=799 $V $B/ellipse_vmecpp.py 0.1305 1 out        # d in m, sense of th
 $V $B/qh_vmecpp.py 1.03 2.5 out                           # iota_0, average beta in %
 $V $B/solovev_vmecpp.py out                               # 1, 2 and 5 field periods
 $V $B/tokamak_vmecpp.py out                               # also writes a geqdsk file
+python3 $B/saddle_loops.py 5 1.5 8 10 40 34 > coils.txt   # 1 and 4 rows are 60 degrees wide
+python3 $B/saddle_loops.py 5 1.2 8 10 40 30 > loops.txt   # 4 rows 60, 1 row 40 degrees
 ```
 
 ## MILCA
