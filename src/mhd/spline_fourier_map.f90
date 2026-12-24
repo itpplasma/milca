@@ -37,7 +37,7 @@ module milca_spline_fourier_map
     public :: sf_map_hessian, sf_map_eliminate_lambda, sf_map_solve, sf_map_point
     public :: sf_map_dof, sf_map_report_t, sf_map_axis_rows, sf_map_integrals
     public :: sf_map_fold_check, sf_map_barrier_points
-    public :: sf_map_wave, sf_map_centroid_axis, sf_map_solve_stationary, sf_map_inertia
+    public :: sf_map_angle, sf_map_wave, sf_map_fix_origin, sf_map_free_boundary, sf_map_centroid_axis, sf_map_solve_stationary, sf_map_inertia
     public :: sf_boundary_force_t, sf_gauge_basis
     public :: sf_map_mode_weights, sf_map_compose, sf_map_set_gauge, sf_gauge_retract
     public :: sf_gauge_quality, gauge_band
@@ -129,8 +129,9 @@ module milca_spline_fourier_map
         ! modes k: (m, n) with cos/sin(m theta - n nfp phi); (0, 0) first
         integer, allocatable :: m(:), n(:)
         ! asymmetric: without stellarator symmetry the same (m, n) follow a
-        ! second time with odd(k) = 1. R is cos and Z, lambda are sin in the
-        ! modes with odd = 0, and R is sin and Z, lambda are cos in the others.
+        ! second time with odd(k) = 1. R is cos and Z, lambda are sin of
+        ! sf_map_angle, m theta - n nfp phi - odd pi/2, so that the second modes
+        ! are sin(m theta - n nfp phi) in R and -cos(m theta - n nfp phi) in Z, lambda.
         ! theta -> theta + eta(rho) then leaves the energy unchanged, so sin(theta)
         ! in R is fixed to zero (sf_map_set_boundary moves the origin of theta)
         logical :: asymmetric = .false.
@@ -232,6 +233,9 @@ module milca_spline_fourier_map
         ! step (m), and the Levenberg shifts of these steps (0: full Newton)
         real(dp) :: boundary_step = 0, boundary_step_previous = 0
         real(dp) :: boundary_step_damping = 0, boundary_step_previous_damping = 0
+        ! the last undamped step predicts an energy change within the roundoff
+        ! of the energy: the state cannot be resolved further
+        logical :: at_floor = .false.
     end type
     ! Symmetric indefinite factor P^T D K D P = L B L^T (FortSparse
     ! Bunch-Kaufman LDL^T, 1x1 and 2x2 pivots) of the exact Hessian K, the
@@ -429,14 +433,10 @@ contains
             map%fixed(2:, :, SF_LAMBDA) = .true.
             map%fixed(1, :, SF_LAMBDA) = .false.
         end if
-        ! the mode (0, 0): its sines vanish and a constant lambda has no effect
-        do k = 1, map%nmode
-            if (map%m(k) /= 0 .or. map%n(k) /= 0) cycle
-            map%fixed(:, k, merge(SF_Z, SF_R, map%odd(k) == 0)) = .true.
-            map%fixed(:, k, SF_LAMBDA) = .true.
-        end do
-        do k = 1, map%nmode
-            if (map%odd(k) == 1 .and. map%m(k) == 1 .and. map%n(k) == 0) map%fixed(:, k, SF_R) = .true.
+        ! a constant lambda has no effect
+        where (spread(map%m == 0 .and. map%n == 0, 1, map%nbasis)) map%fixed(:, :, SF_LAMBDA) = .true.
+        do r = 1, map%nbasis
+            call fix_gauge(map, r)
         end do
         allocate (map%rpow(0:mpol, map%nrad))
         do mm = 0, mpol
@@ -785,7 +785,6 @@ contains
         real(dp), intent(in) :: boundary(:, -nb:, 0:)
         integer, intent(out) :: status
         logical, intent(in), optional :: inner
-        real(dp) :: b(4, -nb:nb, 0:ubound(boundary, 3)), shift
         integer :: k, mb, slot, m, n, r, z
         status = SF_BAD_INPUT
         mb = ubound(boundary, 3)
@@ -796,30 +795,66 @@ contains
             if (inner .and. .not. map%annulus) return
             if (inner) slot = 1
         end if
-        b = boundary
-        if (map%asymmetric .and. mb > 0) then
-            shift = atan2(boundary(2, 0, 1), boundary(1, 0, 1))
-            do m = 1, mb
-                b(1:3:2, :, m) = cos(m*shift)*boundary(1:3:2, :, m) + sin(m*shift)*boundary(2:4:2, :, m)
-                b(2:4:2, :, m) = cos(m*shift)*boundary(2:4:2, :, m) - sin(m*shift)*boundary(1:3:2, :, m)
-            end do
-            b(2, 0, 1) = 0
-        end if
         map%y(slot, :, SF_R:SF_Z) = 0
         do k = 1, map%nmode
             m = map%m(k); n = map%n(k)
             if (m > mb .or. abs(n) > nb) cycle
             r = 1 + map%odd(k); z = 4 - map%odd(k)
-            map%y(slot, k, SF_R) = b(r, n, m)
-            map%y(slot, k, SF_Z) = b(z, n, m)
+            map%y(slot, k, SF_R) = boundary(r, n, m)
+            map%y(slot, k, SF_Z) = (1 - 2*map%odd(k))*boundary(z, n, m)
             if (m == 0 .and. n == 0) map%y(slot, k, merge(SF_Z, SF_R, map%odd(k) == 0)) = 0
             ! m = 0 keeps n > 0: cos is even and sin is odd in n
             if (m == 0 .and. n > 0) then
-                map%y(slot, k, SF_R) = map%y(slot, k, SF_R) + (1 - 2*map%odd(k))*b(r, -n, m)
-                map%y(slot, k, SF_Z) = map%y(slot, k, SF_Z) - (1 - 2*map%odd(k))*b(z, -n, m)
+                map%y(slot, k, SF_R) = map%y(slot, k, SF_R) + (1 - 2*map%odd(k))*boundary(r, -n, m)
+                map%y(slot, k, SF_Z) = map%y(slot, k, SF_Z) - boundary(z, -n, m)
             end if
         end do
+        call sf_map_fix_origin(map, slot)
         status = SF_OK
+    end subroutine
+
+    subroutine fix_gauge(map, slot)
+        !! Fix the coefficients of R and Z that are zero in one slot: the sines
+        !! of the mode (0, 0) and, in an asymmetric map, sin(theta) in R.
+        type(sf_map_t), intent(inout) :: map
+        integer, intent(in) :: slot
+        integer :: k
+        do k = 1, map%nmode
+            if (map%n(k) /= 0) cycle
+            if (map%m(k) == 0) map%fixed(slot, k, merge(SF_Z, SF_R, map%odd(k) == 0)) = .true.
+            if (map%m(k) == 1 .and. map%odd(k) == 1) map%fixed(slot, k, SF_R) = .true.
+        end do
+    end subroutine
+
+    subroutine sf_map_free_boundary(map)
+        !! R and Z of the boundary slot become unknowns.
+        type(sf_map_t), intent(inout) :: map
+        map%fixed(map%nbasis, :, SF_R:SF_Z) = .false.
+        call fix_gauge(map, map%nbasis)
+    end subroutine
+
+    subroutine sf_map_fix_origin(map, slot)
+        !! Move the origin of theta in one slot of an asymmetric map to where
+        !! sin(theta) vanishes in R.
+        type(sf_map_t), intent(inout) :: map
+        integer, intent(in) :: slot
+        real(dp) :: shift, c(3), s(3), ca, sa
+        integer :: k, half, one
+        if (.not. map%asymmetric) return
+        half = map%nmode/2
+        one = findloc(map%m == 1 .and. map%n == 0, .true., 1)
+        if (one == 0) return
+        shift = atan2(map%y(slot, half + one, SF_R), map%y(slot, one, SF_R))
+        do k = 1, half
+            c = map%y(slot, k, :); s = map%y(slot, half + k, :)
+            ca = cos(map%m(k)*shift); sa = sin(map%m(k)*shift)
+            map%y(slot, k, SF_R:SF_Z) = ca*c(:2) + sa*s(:2)
+            map%y(slot, half + k, SF_R:SF_Z) = ca*s(:2) - sa*c(:2)
+            if (map%harmonic) cycle
+            map%y(slot, k, SF_LAMBDA) = ca*c(3) + sa*s(3)
+            map%y(slot, half + k, SF_LAMBDA) = ca*s(3) - sa*c(3)
+        end do
+        map%y(slot, half + one, SF_R) = 0
     end subroutine
 
     subroutine sf_map_initial(map, raxis, zaxis, status, edge_linear, straight, raxis_sin, zaxis_cos)
@@ -878,7 +913,7 @@ contains
                 if (map%odd(k) == 0) then
                     axis = [raxis(map%n(k)), zaxis(map%n(k))]
                 else if (present(raxis_sin) .and. present(zaxis_cos)) then
-                    axis = [raxis_sin(map%n(k)), zaxis_cos(map%n(k))]
+                    axis = [raxis_sin(map%n(k)), -zaxis_cos(map%n(k))]
                 end if
             end if
             do f = 1, 2
@@ -919,7 +954,7 @@ contains
         real(dp), intent(out) :: raxis(0:map%ntor), zaxis(0:map%ntor)
         real(dp), intent(out), optional :: raxis_sin(0:map%ntor), zaxis_cos(0:map%ntor)
         integer, parameter :: nt = 512
-        real(dp) :: rc(4*map%ntor + 1), zc(4*map%ntor + 1), r(nt), z(nt), phi, t, ph, cr, area
+        real(dp) :: rc(4*map%ntor + 1), zc(4*map%ntor + 1), r(nt), z(nt), phi, t, cr, area
         integer :: j, i, k, np
         np = 4*map%ntor + 1
         do j = 1, np
@@ -928,9 +963,8 @@ contains
             do i = 1, nt
                 t = 2*pi*(i - 1)/nt
                 do k = 1, map%nmode
-                    ph = map%m(k)*t - map%n(k)*map%nfp*phi
-                    r(i) = r(i) + map%y(map%nbasis, k, SF_R)*sf_map_wave(map, k, SF_R, ph)
-                    z(i) = z(i) + map%y(map%nbasis, k, SF_Z)*sf_map_wave(map, k, SF_Z, ph)
+                    r(i) = r(i) + map%y(map%nbasis, k, SF_R)*sf_map_wave(map, k, SF_R, t, phi)
+                    z(i) = z(i) + map%y(map%nbasis, k, SF_Z)*sf_map_wave(map, k, SF_Z, t, phi)
                 end do
             end do
             area = 0; rc(j) = 0; zc(j) = 0
@@ -1019,25 +1053,33 @@ contains
     pure complex(dp) function factor(map, u, k) result(c)
         !! (i m)^dtheta (-i n nfp)^dphi of local variable u and mode k. The
         !! real part (R) or imaginary part (Z, lambda) of its product with
-        !! exp(i (m theta - n nfp phi)) is the variable, for an odd mode after a
-        !! quarter period: Re(-i e^(ia)) = sin a, Im(i e^(ia)) = cos a.
+        !! exp(i (m theta - n nfp phi)) is the variable, for an odd mode with
+        !! the phase -pi/2 of sf_map_angle.
         type(sf_map_t), intent(in) :: map
         integer, intent(in) :: u, k
         c = (1, 0)
         if (utheta(u) == 1) c = c*cmplx(0, map%m(k), dp)
         if (uphi(u) == 1) c = c*cmplx(0, -map%n(k)*map%nfp, dp)
-        if (map%odd(k) == 1) c = c*cmplx(0, merge(-1, 1, ufield(u) == SF_R), dp)
+        if (map%odd(k) == 1) c = c*(0, -1)
     end function
 
-    elemental real(dp) function sf_map_wave(map, k, field, angle) result(w)
-        !! cos or sin of angle = m theta - n nfp phi, the one of mode k in field.
+    elemental real(dp) function sf_map_angle(map, k, theta, phi) result(angle)
+        !! Argument of the cosine (R) and sine (Z, lambda) of mode k.
+        type(sf_map_t), intent(in) :: map
+        integer, intent(in) :: k
+        real(dp), intent(in) :: theta, phi
+        angle = map%m(k)*theta - map%n(k)*map%nfp*phi - map%odd(k)*pi/2
+    end function
+
+    elemental real(dp) function sf_map_wave(map, k, field, theta, phi) result(w)
+        !! The function of mode k in field.
         type(sf_map_t), intent(in) :: map
         integer, intent(in) :: k, field
-        real(dp), intent(in) :: angle
-        if ((map%odd(k) == 0) .eqv. (field == SF_R)) then
-            w = cos(angle)
+        real(dp), intent(in) :: theta, phi
+        if (field == SF_R) then
+            w = cos(sf_map_angle(map, k, theta, phi))
         else
-            w = sin(angle)
+            w = sin(sf_map_angle(map, k, theta, phi))
         end if
     end function
 
@@ -1065,7 +1107,7 @@ contains
             do i = 1, map%ntheta
                 dr = 0; dz = 0; rt = 0; zt = 0
                 do k = 1, map%nmode
-                    phase = map%m(k)*map%theta(i) - map%n(k)*map%nfp*map%phi(j)
+                    phase = sf_map_angle(map, k, map%theta(i), map%phi(j))
                     dr = dr + (map%y(map%nbasis, k, SF_R) - y0(map%nbasis, k, SF_R))*cos(phase)
                     dz = dz + (map%y(map%nbasis, k, SF_Z) - y0(map%nbasis, k, SF_Z))*sin(phase)
                     rt = rt - map%m(k)*y0(map%nbasis, k, SF_R)*sin(phase)
@@ -1551,7 +1593,7 @@ contains
             0.0_dp, y, 2*ntt)
         do u = 1, 10
             qu(u, 0) = utheta(u) + uphi(u) + merge(0, 3, ufield(u) == SF_R)
-            qu(u, 1) = qu(u, 0) + merge(3, 1, ufield(u) == SF_R)
+            qu(u, 1) = qu(u, 0) + 3
             do k = 1, map%nmode
                 ar(k, u) = 0.5_dp*real(map%m(k), dp)**utheta(u) &
                     *real(-map%n(k)*map%nfp, dp)**uphi(u)
@@ -1775,7 +1817,7 @@ contains
         logical :: talk, accepted, folded
         ! fixed boundary: the delta = 0 factor of this and of the last accepted
         ! step failed, and the delta = 0 trial of this step folded
-        logical :: indefinite_now, last_indefinite, newton_folded
+        logical :: indefinite_now, last_indefinite, newton_folded, floor_first
         talk = .false.
         indefinite_now = .false.; last_indefinite = .false.; newton_folded = .false.
         if (present(verbose)) talk = verbose
@@ -1917,7 +1959,7 @@ contains
             ! before raising it (raising from the rejected value made the
             ! shift oscillate for 30 steps on the CTH-like deck)
             if (present(boundary)) delta = opt%delta_last/3
-            accepted = .false.
+            accepted = .false.; floor_first = .false.
             do attempt = 1, 60
                 t0 = wall_seconds()
                 fac = ab
@@ -1950,6 +1992,12 @@ contains
                 end if
                 ! model decrease with the undamped H: -g.d/2 + delta d.diag.d/2
                 predicted = -0.5_dp*dot_product(gv, d) + 0.5_dp*delta*sum(abs(diag)*d**2)
+                ! a gradient that stalls is at its roundoff floor only when the
+                ! undamped step has nothing left to gain: damped steps gain as
+                ! little while the boundary still moves by 0.1 mm a step
+                report%at_floor = .not. delta > 0 .and. predicted <= &
+                    opt%roundoff_band*epsilon(1.0_dp)*abs(energy)
+                if (attempt == 1) floor_first = report%at_floor
                 if (present(boundary)) d(gidx) = matmul(tgauge, d(gidx))
                 y0 = map%y
                 if (bord) then
@@ -2019,9 +2067,10 @@ contains
             if (.not. accepted) then
                 call sf_map_energy(map, energy, status, gradient=g)
                 status = SF_NOT_CONVERGED
+                report%at_floor = floor_first
                 ! free boundary at the roundoff floor of its gradient
-                if (present(boundary) .and. gnorm <= sqrt(tolerance)*report%initial_gradient) &
-                    status = SF_OK
+                if (present(boundary) .and. report%at_floor .and. &
+                    gnorm <= sqrt(tolerance)*report%initial_gradient) status = SF_OK
                 report%fold_limited = newton_folded
                 if (.not. present(boundary)) call no_minimum()
                 return
@@ -2079,7 +2128,8 @@ contains
             report%damping = delta
             ! free boundary: |g| stalls at the roundoff floor of the exterior
             ! force (about 1e-9 of |g_0| on the axisymmetric Solov'ev deck)
-            if (present(boundary)) stalled = merge(stalled + 1, 0, gtrial > 0.9_dp*gprev)
+            if (present(boundary)) stalled = merge(stalled + 1, 0, &
+                gtrial > 0.9_dp*gprev .and. report%at_floor)
             if (stalled >= 3 .and. gnorm <= sqrt(tolerance)*report%initial_gradient .and. &
                 abs(cnow) <= sqrt(tolerance)) then
                 report%iterations = it; report%energy = energy; report%gradient = gnorm
@@ -2196,7 +2246,8 @@ contains
         !! the Hessian. The step of the boundary coefficients is restricted to
         !! the complement of these directions at the current boundary,
         !!     int (dR R_theta + dZ Z_theta) sin(m theta - n nfp phi) = 0,
-        !! one row per sin mode: d_B = P z with P the null space of the rows.
+        !! one row per sin mode: d_B = P z with P the null space of the rows. The
+        !! constant relabelling of an asymmetric map has no row, as sin(theta) in R is fixed.
         !! The band (rows and columns of the boundary dofs idx), gv and border
         !! are transformed to z (gauge_band); tmat = [P, 0] maps z back, the
         !! last nf - keep z are unit rows.
@@ -2206,8 +2257,8 @@ contains
         integer, intent(out) :: keep
         real(dp), allocatable :: c(:, :), sv(:), vt(:, :), work(:)
         real(dp), allocatable :: tcos(:, :), tsin(:, :), rt(:), zt(:), b(:, :)
-        real(dp) :: a, lw(1)
-        integer :: nm, nf, k, i, it, ip, info, l, npt, q, rank
+        real(dp) :: lw(1)
+        integer :: nm, nf, k, i, info, l, npt, rank
         integer, allocatable :: jpvt(:)
         integer, allocatable :: field(:), mode(:)
         nm = map%nmode
@@ -2233,15 +2284,7 @@ contains
         ! of trigonometric calls per point, mode and coefficient
         npt = map%ntheta*map%nphi
         allocate (tcos(npt, nm), tsin(npt, nm), rt(npt), zt(npt), b(npt, nf))
-        do ip = 1, map%nphi
-            do it = 1, map%ntheta
-                q = it + (ip - 1)*map%ntheta
-                do k = 1, nm
-                    a = map%m(k)*map%theta(it) - map%n(k)*map%nfp*map%phi(ip)
-                    tcos(q, k) = cos(a); tsin(q, k) = sin(a)
-                end do
-            end do
-        end do
+        call grid_tables(map, tcos, tsin)
         rt = -matmul(tsin, map%y(map%nbasis, :, SF_R)*map%m)
         zt = matmul(tcos, map%y(map%nbasis, :, SF_Z)*map%m)
         do i = 1, nf
@@ -2252,6 +2295,7 @@ contains
             end if
         end do
         c = matmul(transpose(tsin), b)/npt
+        where (spread(map%m == 0 .and. map%n == 0, 2, nf)) c = 0
         ! null space of c: pivoted QR of c^T, the rank from |R_ii| > 1e-10
         ! |R_11| and the trailing columns of Q
         allocate (sv(nm), vt(nf, max(nf, nm)), jpvt(nm))
@@ -2314,6 +2358,7 @@ contains
         real(dp), allocatable :: w(:, :), tcos(:, :), tsin(:, :), es(:), dv(:, :)
         real(dp) :: a, f
         integer :: npt, it, ip, q, k, b, nm
+        logical :: mean
         nm = map%nmode
         npt = map%ntheta*map%nphi
         allocate (w(map%nbasis, nm), tcos(npt, nm), tsin(npt, nm), es(npt), dv(npt, 3))
@@ -2327,7 +2372,7 @@ contains
                 do it = 1, map%ntheta
                     q = it + (ip - 1)*map%ntheta
                     do k = 1, nm
-                        a = map%m(k)*(map%theta(it) + es(q)) - map%n(k)*map%nfp*map%phi(ip)
+                        a = sf_map_angle(map, k, map%theta(it) + es(q), map%phi(ip))
                         dv(q, 1) = dv(q, 1) + map%y(b, k, SF_R)*(cos(a) - tcos(q, k))
                         dv(q, 2) = dv(q, 2) + map%y(b, k, SF_Z)*(sin(a) - tsin(q, k))
                         dv(q, 3) = dv(q, 3) + map%y(b, k, SF_LAMBDA)*(sin(a) - tsin(q, k))
@@ -2340,12 +2385,16 @@ contains
                 dv(:, 3) = dv(:, 3) + es
             end if
             do k = 1, nm
-                f = merge(1.0_dp, 2.0_dp, k == 1)/npt
-                map%y(b, k, SF_R) = map%y(b, k, SF_R) + f*dot_product(dv(:, 1), tcos(:, k))
-                if (k == 1) cycle
-                map%y(b, k, SF_Z) = map%y(b, k, SF_Z) + f*dot_product(dv(:, 2), tsin(:, k))
-                map%y(b, k, SF_LAMBDA) = map%y(b, k, SF_LAMBDA) + f*dot_product(dv(:, 3), tsin(:, k))
+                mean = map%m(k) == 0 .and. map%n(k) == 0
+                f = merge(1.0_dp, 2.0_dp, mean)/npt
+                if (.not. mean .or. map%odd(k) == 0) &
+                    map%y(b, k, SF_R) = map%y(b, k, SF_R) + f*dot_product(dv(:, 1), tcos(:, k))
+                if (.not. mean .or. map%odd(k) == 1) &
+                    map%y(b, k, SF_Z) = map%y(b, k, SF_Z) + f*dot_product(dv(:, 2), tsin(:, k))
+                if (.not. mean) &
+                    map%y(b, k, SF_LAMBDA) = map%y(b, k, SF_LAMBDA) + f*dot_product(dv(:, 3), tsin(:, k))
             end do
+            call sf_map_fix_origin(map, b)
         end do
     end subroutine
 
@@ -2359,7 +2408,7 @@ contains
             do it = 1, map%ntheta
                 q = it + (ip - 1)*map%ntheta
                 do k = 1, map%nmode
-                    a = map%m(k)*map%theta(it) - map%n(k)*map%nfp*map%phi(ip)
+                    a = sf_map_angle(map, k, map%theta(it), map%phi(ip))
                     tcos(q, k) = cos(a); tsin(q, k) = sin(a)
                 end do
             end do
@@ -2427,7 +2476,7 @@ contains
             end do
         end do
         do k = 1, map%nmode
-            eta(k) = merge(0.0_dp, 2*dot_product(etaq, tsin(:, k))/npt, k == 1)
+            eta(k) = merge(1.0_dp, 2.0_dp, map%m(k) == 0 .and. map%n(k) == 0)*dot_product(etaq, tsin(:, k))/npt
         end do
         call sf_map_compose(map, eta)
     end subroutine
@@ -2447,7 +2496,7 @@ contains
             t = 2*pi*(i - 1)/na
             rt = 0; zt = 0
             do k = 1, map%nmode
-                a = map%m(k)*t - map%n(k)*map%nfp*phi
+                a = sf_map_angle(map, k, t, phi)
                 rt = rt - map%m(k)*rc(k)*sin(a)
                 zt = zt + map%m(k)*zs(k)*cos(a)
             end do
@@ -2939,7 +2988,7 @@ contains
         do k = 1, map%nmode
             w = sum(dv(0, :)*c(:, k, SF_LAMBDA))
             if (map%harmonic) w = rho**map%m(k)*map%y(1, k, SF_LAMBDA)
-            x(3) = x(3) + w*sf_map_wave(map, k, SF_LAMBDA, map%m(k)*theta - map%n(k)*map%nfp*phi)
+            x(3) = x(3) + w*sf_map_wave(map, k, SF_LAMBDA, theta, phi)
         end do
         if (.not. rho > 0) then
             ! the axis: no field-line angle, the field needs a limit

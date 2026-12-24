@@ -145,7 +145,7 @@ program test_spline_fourier_map
         SF_LAMBDA, sf_map_fold_check, sf_map_solve_stationary, sf_map_compose, sf_map_set_gauge, &
         sf_gauge_basis, &
         sf_gauge_retract, sf_gauge_quality, sf_map_barrier_points, sf_map_enclosed_current, &
-        sf_map_border_width, sf_map_centroid_axis
+        sf_map_border_width, sf_map_centroid_axis, sf_map_free_boundary
     use milca_ideal_seed_3d, only: toroidal_profile_t
     use sf_map_test_force, only: spring_t
     use milca_spline_fourier_trust, only: sf_trust_solve, sf_trust_problem_t, sf_trust_init, &
@@ -206,7 +206,8 @@ program test_spline_fourier_map
     call check_relabel()
     call check_bordered()
     call check_trust()
-    call check_slice()
+    call check_slice(.false.)
+    call check_slice(.true.)
     call check_tangent()
     call check_slice_boundary()
     call check_slice_boundary_shaped()
@@ -582,11 +583,13 @@ contains
             real(changed, dp), 0.0_dp)
     end subroutine
 
-    subroutine check_slice()
+    subroutine check_slice(asymmetric)
         ! The spring of check_trust with the boundary free on the slice c(y) =
         ! dM/d eta = 0: at the end c = 0 and the least-squares residual of
         ! g + A^T mu vanishes, both computed here from the problem's
-        ! constraints, its Jacobian and the energies.
+        ! constraints, its Jacobian and the energies. asymmetric: a boundary
+        ! without stellarator symmetry.
+        logical, intent(in) :: asymmetric
         type(spring_t) :: spring
         type(sf_map_report_t) :: report
         type(trust_region_options_t) :: opt
@@ -595,11 +598,18 @@ contains
         real(dp), allocatable :: g(:, :, :), ab(:, :), border(:, :), corner(:, :), x(:)
         real(dp), allocatable :: c(:), a(:, :), gv(:), mu(:), r0(:)
         real(dp) :: w, gres, gres0
+        real(dp) :: bnd(4, -1:1, 0:1), raxis(0:2), zaxis(0:2), raxis_sin(0:2), zaxis_cos(0:2)
         integer :: k, n, kd, m
-        call setup(.true.)
+        call setup(.true., asymmetric=asymmetric)
+        if (asymmetric) then
+            bnd = shifted_boundary(0.7_dp, 0.3_dp)
+            bnd(2, 1, 1) = bnd(2, 1, 1) + 0.1_dp; bnd(3, 0, 1) = bnd(3, 0, 1) + 0.2_dp
+            call sf_map_set_boundary(map, bnd, 1, status)
+            call sf_map_centroid_axis(map, raxis, zaxis, raxis_sin, zaxis_cos)
+            call sf_map_initial(map, raxis, zaxis, status, raxis_sin=raxis_sin, zaxis_cos=zaxis_cos)
+        end if
         call sf_map_solve(map, 1e-12_dp, 100, report, status)
-        map%fixed(map%nbasis, :, 1:2) = .false.
-        map%fixed(map%nbasis, 1, 2) = .true.
+        call sf_map_free_boundary(map)
         allocate (g(map%nbasis, map%nmode, 3))
         call sf_map_energy(map, w, status, gradient=g)
         spring%g0 = g(map%nbasis, :, 1:2); spring%y0 = map%y(map%nbasis, :, 1:2)
@@ -608,7 +618,7 @@ contains
         call sf_map_hessian(map, ab, .false., border, corner)
         spring%kappa = 10*maxval(abs(ab(1, n - map%nband*map%nmode + 1:)))
         do k = 1, map%nmode
-            if (map%m(k) == 1 .and. map%n(k) == 0) spring%k1 = k
+            if (map%m(k) == 1 .and. map%n(k) == 0 .and. map%odd(k) == 0) spring%k1 = k
         end do
         spring%a = 1e-2_dp*spring%kappa; spring%b = 0; spring%p = 1
         call sf_trust_init(prob, map, spring, x, status, slice=.true.)
@@ -620,7 +630,7 @@ contains
         m = prob%constraint_count()
         allocate (c(m))
         call prob%constraints(x, c, status)
-        print '(a,i0,a,i0,a,es10.2,a,es10.2)', '  slice: status ', res%status, ', iterations ', &
+        print '(a,l2,a,i0,a,i0,a,es10.2,a,es10.2)', '  slice: asymmetric', asymmetric, ', status ', res%status, ', iterations ', &
             res%iterations, ', |c| ', norm2(c), ', |g + A^T mu|/start ', gres/gres0
         call verdict('slice: status (0: converged)', real(res%status, dp), 0.0_dp)
         call verdict('slice: |c|', norm2(c), 1e-10_dp)
@@ -1117,23 +1127,11 @@ contains
         call verdict('Newton status (0: converged)', real(status, dp), 0.0_dp)
     end subroutine
 
-    subroutine check_shifted()
-        ! With the origins of theta and phi moved, the stellarator-symmetric
-        ! boundary has all four kinds of coefficients and the same equilibrium,
-        ! at the shifted phi. The map finds its origin of theta itself. The angular
-        ! grid moves against the plasma, which changes the solution by the
-        ! quadrature error.
-        real(dp), parameter :: a = 0.7_dp, b = 0.3_dp
-        real(dp) :: bnd(4, -1:1, 0:1), x(3), y(3), field(3), other(3), jac, wsym, worst, d
-        real(dp) :: raxis(0:2), zaxis(0:2), raxis_sin(0:2), zaxis_cos(0:2)
-        type(sf_map_report_t) :: report
-        type(sf_map_t) :: symmetric
-        integer :: i, m, n
-        call setup(.true., ntheta=25)
-        call sf_map_solve(map, 1e-10_dp, 100, report, status)
-        if (status /= SF_OK) error stop 'symmetric reference'
-        symmetric = map; wsym = report%energy
-        call setup(.true., ntheta=25, asymmetric=.true.)
+    function shifted_boundary(a, b) result(bnd)
+        ! the boundary of setup at theta + a, phi + b
+        real(dp), intent(in) :: a, b
+        real(dp) :: bnd(4, -1:1, 0:1), d
+        integer :: m, n
         bnd = 0
         bnd(1, 0, 0) = 5; bnd(1, 0, 1) = 1; bnd(4, 0, 1) = 1
         bnd(1, -1, 1) = 0.3_dp; bnd(4, -1, 1) = -0.3_dp
@@ -1144,7 +1142,26 @@ contains
                 bnd(3, n, m) = bnd(4, n, m)*sin(d); bnd(4, n, m) = bnd(4, n, m)*cos(d)
             end do
         end do
-        call sf_map_set_boundary(map, bnd, 1, status)
+    end function
+
+    subroutine check_shifted()
+        ! With the origins of theta and phi moved, the stellarator-symmetric
+        ! boundary has all four kinds of coefficients and the same equilibrium,
+        ! at the shifted phi. The map finds its origin of theta itself. The angular
+        ! grid moves against the plasma, which changes the solution by the
+        ! quadrature error.
+        real(dp), parameter :: a = 0.7_dp, b = 0.3_dp
+        real(dp) :: x(3), y(3), field(3), other(3), jac, wsym, worst
+        real(dp) :: raxis(0:2), zaxis(0:2), raxis_sin(0:2), zaxis_cos(0:2)
+        type(sf_map_report_t) :: report
+        type(sf_map_t) :: symmetric
+        integer :: i
+        call setup(.true., ntheta=25)
+        call sf_map_solve(map, 1e-10_dp, 100, report, status)
+        if (status /= SF_OK) error stop 'symmetric reference'
+        symmetric = map; wsym = report%energy
+        call setup(.true., ntheta=25, asymmetric=.true.)
+        call sf_map_set_boundary(map, shifted_boundary(a, b), 1, status)
         call sf_map_centroid_axis(map, raxis, zaxis, raxis_sin, zaxis_cos)
         call sf_map_initial(map, raxis, zaxis, status, raxis_sin=raxis_sin, zaxis_cos=zaxis_cos)
         call sf_map_solve(map, 1e-10_dp, 100, report, status)

@@ -478,8 +478,6 @@ contains
         write (unit, '(a)') '&nested_input'
         write (unit, '(a,i0,a,i0,a,i0,a,es24.16e3,a)') '  nfp = ', eq%nfp, ', mpol = ', mpol, &
             ', ntor = ', ntor, ', phiedge = ', eq%phiedge, ','
-        if (eq%free_boundary .and. any([eq%rbs(-ntor:ntor, 0:mpol), eq%zbc(-ntor:ntor, 0:mpol)] /= 0)) &
-            write (unit, '(a)') "  discretisation = 'triangle',"
         do m = 0, mpol
             do n = -ntor, ntor
                 call coefficient('rbc', eq%rbc(n, m))

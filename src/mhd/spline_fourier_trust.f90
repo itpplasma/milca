@@ -42,7 +42,7 @@ module milca_spline_fourier_trust
     use fortopt_trust_region, only: trust_region_newton, trust_region_options_t, &
         trust_region_result_t, TR_CONVERGED, TR_STALLED
     use fortopt_dense_problem, only: dense_problem_t
-    use milca_spline_fourier_map, only: sf_map_t, sf_boundary_force_t, sf_map_dof, &
+    use milca_spline_fourier_map, only: sf_map_t, sf_boundary_force_t, sf_map_dof, sf_map_angle, sf_map_fix_origin, &
         sf_map_energy, sf_map_hessian, sf_map_eliminate_lambda, sf_map_fold_check, &
         sf_gauge_basis, gauge_band, SF_OK, SF_R, SF_Z, SF_BAD_INPUT, SF_NOT_CONVERGED, sf_map_set_gauge, &
         sf_gauge_retract, sf_gauge_quality, sf_map_barrier_points, sf_map_border_width
@@ -60,6 +60,8 @@ module milca_spline_fourier_trust
         ! the gauge slice of least spectral width instead of the frozen gauge;
         ! map grid tables of the modes, the spectral width at the start
         logical :: slice = .false.
+        ! and the modes of the relabellings, one row of the slice each
+        integer, allocatable :: rows(:)
         real(dp), allocatable :: tc(:, :), ts(:, :)
         real(dp) :: width0 = 1, yref_r10 = 0, yref_z10 = 0
         ! frozen gauge basis tgauge = [P, 0], boundary dofs gidx and their
@@ -134,6 +136,13 @@ module milca_spline_fourier_trust
             real(dp), intent(inout) :: a(lda, *)
             integer, intent(out) :: info
         end subroutine
+        subroutine dgemm(transa, transb, m, n, k, alpha, a, lda, b, ldb, beta, c, ldc)
+            import :: dp
+            character, intent(in) :: transa, transb
+            integer, intent(in) :: m, n, k, lda, ldb, ldc
+            real(dp), intent(in) :: alpha, beta, a(lda, *), b(ldb, *)
+            real(dp), intent(inout) :: c(ldc, *)
+        end subroutine
         subroutine dgesv(n, nrhs, a, lda, ipiv, b, ldb, info)
             import :: dp
             integer, intent(in) :: n, nrhs, lda, ldb
@@ -187,13 +196,14 @@ contains
             do i = 1, problem%keep
                 problem%tgauge(i, i) = 1
             end do
+            problem%rows = pack([(k, k=1, map%nmode)], map%m /= 0 .or. map%n /= 0)
             allocate (problem%tc(map%ntheta*map%nphi, map%nmode), &
                 problem%ts(map%ntheta*map%nphi, map%nmode))
             do ip = 1, map%nphi
                 do it = 1, map%ntheta
                     q = it + (ip - 1)*map%ntheta
                     do k = 1, map%nmode
-                        a = map%m(k)*map%theta(it) - map%n(k)*map%nfp*map%phi(ip)
+                        a = sf_map_angle(map, k, map%theta(it), map%phi(ip))
                         problem%tc(q, k) = cos(a); problem%ts(q, k) = sin(a)
                     end do
                 end do
@@ -201,7 +211,7 @@ contains
             problem%width0 = max(sum(real(map%m, dp)**4*(map%y(map%nbasis, :, SF_R)**2 &
                 + map%y(map%nbasis, :, SF_Z)**2)), tiny(1.0_dp))
             do k = 1, map%nmode
-                if (map%m(k) == 1 .and. map%n(k) == 0) then
+                if (map%m(k) == 1 .and. map%n(k) == 0 .and. map%odd(k) == 0) then
                     problem%yref_r10 = map%y(map%nbasis, k, SF_R)
                     problem%yref_z10 = map%y(map%nbasis, k, SF_Z)
                 end if
@@ -248,6 +258,7 @@ contains
         real(dp), allocatable, intent(out) :: rc(:), zs(:), dn(:, :)
         integer, intent(out) :: status
         type(plane_width_t) :: plane
+        type(sf_map_t) :: moved
         type(trust_region_options_t) :: options
         type(trust_region_result_t) :: result
         real(dp), allocatable :: cg(:, :), sg(:, :), w(:), yr(:, :), yz(:, :), tr(:, :), tz(:, :)
@@ -305,16 +316,20 @@ contains
         do j = 1, np
             do i = 1, ne
                 do k = 1, nm
-                    a = 2*pi*(map%m(k)*real(i - 1, dp)/ne - map%n(k)*real(j - 1, dp)/np)
+                    a = sf_map_angle(map, k, 2*pi*(i - 1)/ne, 2*pi*(j - 1)/(map%nfp*np))
                     cg(i + (j - 1)*ne, k) = cos(a); sg(i + (j - 1)*ne, k) = sin(a)
                 end do
             end do
         end do
-        w = merge(1.0_dp, 2.0_dp, [(k == 1, k=1, nm)])/(ne*np)
+        w = merge(1.0_dp, 2.0_dp, map%m == 0 .and. map%n == 0)/(ne*np)
         rc = w*matmul(transpose(cg), reshape(yr, [ne*np]))
         zs = w*matmul(transpose(sg), reshape(yz, [ne*np]))
         dn = ((yr - reshape(matmul(cg, rc), [ne, np]))*tz - (yz - reshape(matmul(sg, zs), [ne, np]))*tr) &
             /hypot(tr, tz)
+        moved = map
+        moved%y(map%nbasis, :, SF_R) = rc; moved%y(map%nbasis, :, SF_Z) = zs
+        call sf_map_fix_origin(moved, map%nbasis)
+        rc = moved%y(map%nbasis, :, SF_R); zs = moved%y(map%nbasis, :, SF_Z)
         status = merge(SF_OK, SF_NOT_CONVERGED, failed == 0)
     end subroutine
 
@@ -924,7 +939,9 @@ contains
         self%ay = self%border
         call dpbtrs('L', self%n, self%kd, nb, self%fac, self%kd + 1, self%ay, self%n, info)
         if (info /= 0) return
-        self%schur = self%corner - matmul(transpose(self%border), self%ay)
+        self%schur = self%corner
+        call dgemm('T', 'N', nb, nb, self%n, -1.0_dp, self%border, self%n, self%ay, self%n, &
+            1.0_dp, self%schur, nb)
         call dpotrf('L', nb, self%schur, nb, info)
         positive = info == 0
     end subroutine
@@ -964,10 +981,10 @@ contains
     end subroutine
 
     integer function slice_count(self) result(m)
-        ! one constraint per relabelling mode sin(m theta - n nfp phi), all
-        ! modes but (0, 0)
+        ! one constraint per relabelling mode sin(alpha_j), all modes but (0, 0),
+        ! which the axis of the angle fixes (sf_map_fix_origin)
         class(sf_trust_problem_t), intent(inout) :: self
-        m = merge(self%nm - 1, 0, self%slice)
+        m = merge(size(self%rows), 0, self%slice)
     end function
 
     subroutine slice_fields(self, rt, zt, ha, hb, w)
@@ -1002,22 +1019,23 @@ contains
         ! stationary to first order (they only rotate power within each m),
         ! so their rows fix the angle origin per plane instead by the linear
         ! polar condition of VMEC's m = 1 constraint, R_(1,n) - R_(1,-n) +
-        ! Z_(1,n) - Z_(1,-n) = 0, scaled by |R_(1,0)| + |Z_(1,0)|.
+        ! Z_(1,n) - Z_(1,-n) = 0, scaled by |R_(1,0)| + |Z_(1,0)|. The odd modes
+        ! of an asymmetric map have + in place of the two minus signs.
         class(sf_trust_problem_t), intent(inout) :: self
         real(dp), intent(out) :: c(:)
         real(dp), allocatable :: rt(:), zt(:), ha(:), hb(:), w(:)
         integer :: j, kp, km
-        real(dp) :: sc
+        real(dp) :: sc, sign
         call slice_fields(self, rt, zt, ha, hb, w)
-        c = 2*matmul(transpose(self%ts(:, 2:)), rt*ha + zt*hb)
+        c = 2*matmul(transpose(self%ts(:, self%rows)), rt*ha + zt*hb)
         sc = polar_scale(self)
-        do j = 2, self%nm
-            if (self%map%m(j) /= 0) cycle
-            call polar_modes(self, self%map%n(j), kp, km)
-            c(j - 1) = 0
-            if (kp > 0) c(j - 1) = c(j - 1) + (self%map%y(self%map%nbasis, kp, SF_R) &
+        do j = 1, size(self%rows)
+            if (self%map%m(self%rows(j)) /= 0) cycle
+            call polar_modes(self, self%rows(j), kp, km, sign)
+            c(j) = 0
+            if (kp > 0) c(j) = c(j) + (self%map%y(self%map%nbasis, kp, SF_R) &
                 + self%map%y(self%map%nbasis, kp, SF_Z))/sc
-            if (km > 0) c(j - 1) = c(j - 1) - (self%map%y(self%map%nbasis, km, SF_R) &
+            if (km > 0) c(j) = c(j) + sign*(self%map%y(self%map%nbasis, km, SF_R) &
                 + self%map%y(self%map%nbasis, km, SF_Z))/sc
         end do
     end subroutine
@@ -1027,22 +1045,25 @@ contains
         integer :: k
         sc = 0
         do k = 1, self%nm
-            if (self%map%m(k) == 1 .and. self%map%n(k) == 0) sc = abs(self%yref_r10) + abs(self%yref_z10)
+            if (self%map%m(k) == 1 .and. self%map%n(k) == 0 .and. self%map%odd(k) == 0) sc = abs(self%yref_r10) + abs(self%yref_z10)
         end do
         sc = max(sc, tiny(1.0_dp))
     end function
 
-    subroutine polar_modes(self, n, kp, km)
-        ! the modes (1, n) and (1, -n), 0 where absent
+    subroutine polar_modes(self, j, kp, km, sign)
+        ! the modes (1, n) and (1, -n) of the row of mode j = (0, n), 0 where
+        ! absent, and the sign of the second
         class(sf_trust_problem_t), intent(in) :: self
-        integer, intent(in) :: n
+        integer, intent(in) :: j
         integer, intent(out) :: kp, km
+        real(dp), intent(out) :: sign
         integer :: k
         kp = 0; km = 0
+        sign = merge(-1, 1, self%map%odd(j) == 0)
         do k = 1, self%nm
-            if (self%map%m(k) /= 1) cycle
-            if (self%map%n(k) == n) kp = k
-            if (self%map%n(k) == -n) km = k
+            if (self%map%m(k) /= 1 .or. self%map%odd(k) /= self%map%odd(j)) cycle
+            if (self%map%n(k) == self%map%n(j)) kp = k
+            if (self%map%n(k) == -self%map%n(j)) km = k
         end do
     end subroutine
 
@@ -1061,6 +1082,7 @@ contains
         real(dp), intent(out) :: a(:, :)
         real(dp), allocatable :: rt(:), zt(:), ha(:), hb(:), w(:), dr(:, :), dz(:, :)
         integer :: i, q, k, fl, l, j, kp, km
+        real(dp) :: sign
         call slice_fields(self, rt, zt, ha, hb, w)
         ! d(R_theta A)/dR_l = -m_l sin_l A + R_theta w_l cos_l, likewise for Z
         allocate (dr(size(rt), self%nm), dz(size(rt), self%nm))
@@ -1068,18 +1090,18 @@ contains
             dr(:, l) = -self%map%m(l)*self%ts(:, l)*ha + rt*w(l)*self%tc(:, l)
             dz(:, l) = self%map%m(l)*self%tc(:, l)*hb + zt*w(l)*self%ts(:, l)
         end do
-        dr = 2*matmul(transpose(self%ts(:, 2:)), dr)
-        dz = 2*matmul(transpose(self%ts(:, 2:)), dz)
+        dr = 2*matmul(transpose(self%ts(:, self%rows)), dr)
+        dz = 2*matmul(transpose(self%ts(:, self%rows)), dz)
         ! the polar rows (constant)
-        do j = 2, self%nm
-            if (self%map%m(j) /= 0) cycle
-            call polar_modes(self, self%map%n(j), kp, km)
-            dr(j - 1, :) = 0; dz(j - 1, :) = 0
+        do j = 1, size(self%rows)
+            if (self%map%m(self%rows(j)) /= 0) cycle
+            call polar_modes(self, self%rows(j), kp, km, sign)
+            dr(j, :) = 0; dz(j, :) = 0
             if (kp > 0) then
-                dr(j - 1, kp) = 1/polar_scale(self); dz(j - 1, kp) = 1/polar_scale(self)
+                dr(j, kp) = 1/polar_scale(self); dz(j, kp) = 1/polar_scale(self)
             end if
             if (km > 0) then
-                dr(j - 1, km) = -1/polar_scale(self); dz(j - 1, km) = -1/polar_scale(self)
+                dr(j, km) = sign/polar_scale(self); dz(j, km) = sign/polar_scale(self)
             end if
         end do
         a = 0
@@ -1110,12 +1132,12 @@ contains
         status = OPT_OK
         if (.not. self%slice) return
         self%ab = self%ab_base
-        allocate (a(self%nm - 1, self%n))
+        allocate (a(size(self%rows), self%n))
         call slice_jacobian_map(self, a)
         ata = rho*matmul(transpose(a(:, self%gidx)), a(:, self%gidx))
         call slice_fields(self, rt, zt, ha, hb, w)
         ! the polar rows are linear: no curvature
-        sm = matmul(self%ts(:, 2:), merge(0.0_dp, mu, self%map%m(2:) == 0))
+        sm = matmul(self%ts(:, self%rows), merge(0.0_dp, mu, self%map%m(self%rows) == 0))
         allocate (p1(size(sm), self%nm), p2(size(sm), self%nm))
         do l = 1, self%nm
             p1(:, l) = sm*self%map%m(l)*self%ts(:, l); p2(:, l) = w(l)*self%tc(:, l)
@@ -1160,7 +1182,7 @@ contains
             status = 3
             return
         end if
-        m = self%nm - 1; nb = size(self%gidx)
+        m = size(self%rows); nb = size(self%gidx)
         allocate (c(m), ct(m), a(m, self%n), ab(m, nb), s(m, m), z(m), step(nb), piv(m))
         call slice_constraints(self, x, c, status)
         do it = 1, 50
