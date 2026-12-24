@@ -208,7 +208,7 @@ contains
         real(dp), parameter :: etas(3) = [1e-5_dp, 1e-6_dp, 1e-7_dp]
         type(cylinder_t) :: cyl
         real(dp) :: rs, fp, dprime, want, dev(3)
-        complex(dp) :: got
+        complex(dp) :: got, again
         integer :: j, ok
         call resonance(rs, fp, dprime)
         cyl = cylinder_t(a=1.0_dp, r0=1/kz, profile=4, alpha=alpha)
@@ -222,6 +222,10 @@ contains
                 etas(j), real(got), want, dev(j), ', rs, Delta''', rs, dprime
         end do
         if (dev(3) > 0.01_dp .or. any(dev(2:) > dev(:2)/2)) error stop 'tearing growth rate'
+        ! A start value on the eigenvalue makes the shifted matrix singular
+        again = growth(cyl, packed(60, rs, 0.01_dp), [1], [1], 1, 4, 1, 0.0_dp, etas(3), got)
+        print '(a,es10.2)', 'tearing: start on the eigenvalue, change', abs(again/got - 1)
+        if (abs(again/got - 1) > 1e-5_dp) error stop 'start on the eigenvalue'
     end subroutine tearing
 
     !> The same mode in the angle theta with geometric angle theta + k rho^2
