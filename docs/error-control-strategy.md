@@ -57,7 +57,7 @@ finite-sample Tier P statements.
 
 Results \(Q_1\), \(Q_2\) of two solvers, or of a solver and a measurement, have
 numerical error bands \(e_1\), \(e_2\) and inputs that differ by known
-\(\delta\theta_i\). The deviation that these explain is at most
+\(\delta\theta_i\). The deviation that these can explain is at most
 
 \[
 D=\Big|\sum_i\frac{\partial Q}{\partial\theta_i}\,\delta\theta_i\Big|+e_1+e_2+e_\mathrm{lin},
@@ -70,22 +70,56 @@ bounds \(|\delta\theta_i|\le\Delta_i\) contribute
 \(\sum_i|\partial_iQ|\,\Delta_i\). Deterministic parts add linearly. A
 statistical input error enters as an interval of stated confidence.
 
-| Finding | Verdict |
-|---|---|
-| \(\lvert Q_1-Q_2\rvert\le D\), and \(D\) within the tolerance of the observable | agreement |
-| \(\lvert Q_1-Q_2\rvert\le D\), but \(D\) larger than the tolerance | not decided, refine the side with the larger band |
-| \(\lvert Q_1-Q_2\rvert>D\), models identical | defect in a solver, a setup or a band, also when the deviation is within the tolerance |
-| \(\lvert Q_1-Q_2\rvert>D\), models differ | effect of the model, to be shown by a scan of the term that differs |
+\(D\) is an upper limit for what may be left unexplained, not evidence. A match
+inside \(D\) only excludes defects larger than \(D\): with a sensitive observable or
+a coarse run, \(D\) is wide and nearly any result matches.
 
-- The tolerance states the accuracy that a use needs. The band states where the
-  solution lies. Neither replaces the other, and neither is widened after the
-  comparison.
-- The band of a comparison code comes from its own refinement in mesh, planes and
-  time step. A published value without one has an unknown band, and the comparison
-  is recorded without a verdict on the solver.
-- With estimated bands the verdict is an indicator, with enclosures a proof.
+**Order of work.**
+
+1. Remove input differences instead of budgeting them: same equilibrium data,
+   profiles, wall, normalisation and model terms in both codes. Only a difference that
+   cannot be removed enters \(D\).
+2. Fix the observable, the refinement series and the target before the comparison.
+   The target is \(D\le1\,\%\) of the scale of the observable, or less where the
+   purpose needs it.
+3. Measure \(e_1\) and \(e_2\) by refining each side in every direction (mesh, modes,
+   planes, time step, box). Assumed or fitted bands do not count.
+4. Refine the side with the larger band until the target is met.
+5. Compare more than one number: a scan in a parameter, the mode shape or the profile,
+   with sign and phase.
+
+**Verdict.**
+
+| Status | Conditions |
+|---|---|
+| verified | deviation and \(D\) both at most 1 %, and no pattern in the deviations |
+| accepted with explained deviation | all four conditions below |
+| undecided | deviation inside \(D\), \(D\) above 1 %. Not listed as agreement |
+| open | deviation outside \(D\), or any pattern without a shown cause, however small |
+
+A pattern is an offset or shift, one sign over a scan, a trend with a parameter or
+with resolution, a wrong phase, a wrong convergence order, or a jump. It points to a
+defect also below 1 %, and it is traced to its cause and fixed.
+
+A deviation or a band above 1 % is accepted only if
+
+1. it lies inside \(D\) with measured bands,
+2. every part of it has a shown cause: changing that one term, input or resolution
+   alone removes the predicted amount,
+3. nothing else in the comparison looks odd,
+4. the next refinement is prohibitively expensive, with its estimated time and memory
+   recorded.
+
+- Tolerances state the accuracy that a use needs. Passing one is not a verdict, and
+  neither tolerance nor band is widened after the comparison.
+- A high sensitivity is a finding about the case. The comparison then uses a less
+  sensitive case or observable as well.
+- A comparison code gets the same scrutiny as MILCA. A published value without a
+  refinement series has an unknown band, so its row is undecided unless the
+  deviation is below the printed accuracy.
 - Near a marginal point \(\gamma\propto\sqrt{\theta-\theta_c}\), so \(\gamma\) has no
   useful linearisation. The comparison uses \(\gamma^2\) or \(\theta_c\).
+- With estimated bands a verdict is an indicator, with enclosures a proof.
 
 ## Error bands of magnetohydrodynamic results
 
@@ -110,7 +144,7 @@ of the spectrum the distance is at most \(\lVert r\rVert_{M^{-1}}^2/g\).
 | EB3 | two-sided bounds of ideal eigenvalues, stage S4 of the [stability plan](stability.md#stages) | certified-discrete, certified-continuous in the cylinder | contains the analytic value |
 | EB4 | the same estimate for island states (NN2, MRxMHD) and non-Hermitian spectra, with left and right vectors and the condition number of the eigenvalue | indicator | manufactured states, tearing in the cylinder |
 | EB5 | stability constant and nonlinear remainder of the nested equilibrium (Newton-Kantorovich) | certified-discrete, continuous bound open | contains re-solved states |
-| EB6 | table of the benchmarks with \(Q_1\), \(Q_2\), \(e_1\), \(e_2\), input term and verdict | | every row of [stability benchmarks](stability-benchmarks.md) |
+| EB6 | table of the benchmarks with \(Q_1\), \(Q_2\), \(e_1\), \(e_2\), input term, patterns and status, then work on every row that is undecided or open | | no row of [stability benchmarks](stability-benchmarks.md) without a status |
 
 EB1, EB2 and EB6 come first, because they decide open comparisons. The derivatives
 of steps MD2 to MD6 of the

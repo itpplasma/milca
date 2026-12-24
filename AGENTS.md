@@ -128,8 +128,11 @@ These are not catalogue scope and are not waived by YAGNI:
   ([requirements](docs/differentiability.md#uses-of-the-derivatives));
 - explicit numerical error control and a certification path, with the fast
   solver treated as untrusted;
-- comparisons judged by the error bands of both sides and the sensitivity to
-  known input differences
+- benchmarks are verified only with deviation and measured bands of both sides at
+  most 1 % and no unexplained shift, trend, sign or phase. A match inside a wide
+  band or a tolerance is no evidence. Anything odd is traced and fixed. More than
+  1 % is accepted only when every part has a shown cause and the next refinement
+  is prohibitively expensive, with its cost recorded
   ([rule](docs/error-control-strategy.md#comparison-of-two-results));
 - separation of numerical, model, input/reconstruction and stochastic
   uncertainty;
