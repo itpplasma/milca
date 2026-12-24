@@ -687,6 +687,8 @@ target_sources(milca_mhd PRIVATE src/generated/milca_ideal_map_leaves.f90
     src/generated/milca_toroidal_profile_leaves.f90
     src/generated/milca_winslow_seed_leaves.f90 src/mhd/winslow_seed.f90 src/mhd/toroidal_profile.f90
     src/mhd/spline_fourier_start.f90
+    src/mhd/nested_solver.f90
+    src/mhd/nested_current.f90
     src/mhd/map_spectrum.f90
     src/mhd/bootstrap_current.f90
     src/mhd/nested_seed_input.f90)

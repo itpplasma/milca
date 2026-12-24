@@ -11,24 +11,19 @@ program nested_equilibrium
     use milca_toroidal_profile, only: toroidal_profile_t, hermite_profile_evaluate
     use milca_result_io, only: run_t, result_file_t
     use milca_spline_fourier_wout, only: sf_write_wout
-    use fortnum_polynomial, only: lagrange_weights, lagrange_deriv_weights
-    use milca_spline_fourier_map, only: sf_map_enclosed_current
     use milca_bootstrap_current, only: bootstrap_plasma_t, bootstrap_surface_t, &
         bootstrap_surfaces, bootstrap_parallel, bootstrap_enclosed
-    use milca_spline_fourier_map, only: sf_relaxed_status
     use milca_spline_fourier_map, only: sf_map_t, sf_map_init, sf_map_set_profiles, &
-        sf_map_set_boundary, sf_map_initial, sf_map_solve, sf_map_report_t, sf_map_point, &
-        sf_map_solve_stationary, sf_map_energy, sf_map_eliminate_lambda, &
-        sf_map_integrals, sf_map_centroid_axis, sf_map_fold_check, sf_map_free_boundary, sf_map_wave, SF_OK, SF_FOLDED, SF_R, SF_Z, &
-        SF_NOT_CONVERGED, SF_NO_MINIMUM
-    use milca_flux_surface_boundary, only: flux_surface_boundary, flux_surface_report_t, &
-        flux_surface_toroidal_flux, flux_surface_resample, FS_OK
-    use milca_spline_fourier_trust, only: sf_trust_solve, sf_slice_boundary, sf_trust_tangent
-    use fortopt_trust_region, only: trust_region_options_t, trust_region_result_t, TR_CONVERGED
+        sf_map_set_boundary, sf_map_report_t, sf_map_point, sf_map_eliminate_lambda, &
+        sf_map_integrals, sf_map_fold_check, SF_OK, SF_FOLDED, SF_NOT_CONVERGED, SF_NO_MINIMUM
     use milca_spline_fourier_free_boundary, only: sf_direct_field_t, sf_direct_field_read, &
-        sf_direct_field_flip, sf_vacuum_t, sf_vacuum_init, sf_mgrid_field_t, sf_vacuum_export, &
-        sf_vacuum_circulation, sf_external_field_t, sf_mgrid_field_set_currents
-    use milca_spline_fourier_start, only: sf_map_harmonic_start, sf_map_prolong
+        sf_direct_field_flip, sf_vacuum_t, sf_mgrid_field_t, sf_vacuum_export, &
+        sf_external_field_t, sf_mgrid_field_set_currents
+    use milca_spline_fourier_start, only: sf_map_start, sf_map_prolong
+    use milca_nested_solver, only: nested_options_t, nested_fixed_boundary, nested_trust_solve, &
+        nested_stationary, nested_free_boundary, nested_flux_surface, nested_slice_start, &
+        nested_vacuum, nested_newton_estimate
+    use milca_nested_current, only: nested_match_current, nested_iota_surfaces
     use milca_makegrid_circuits, only: makegrid_circuits_read
     use milca_spline_fourier_flux_map, only: sfu_map_t, sfu_report_t, sfu_init, sfu_start, &
         sfu_solve, sfu_point, sfu_surface_point, sfu_energy, sfu_solve_free, sfu_circulation, &
@@ -47,9 +42,9 @@ program nested_equilibrium
     integer :: unit, ios, status, solve_status
     integer :: map_ntor
     ! iota of the current matching: polynomial through iota_nodes
-    ! Chebyshev-Gauss surfaces, stored as a Hermite profile on store_knots
+    ! Chebyshev-Gauss surfaces
     integer :: iota_nodes, iota_level
-    integer, parameter :: store_knots = 129, iota_nodes_max = 32
+    integer, parameter :: iota_nodes_max = 32
     logical :: automatic_mpol, automatic_ntor, automatic_mesh
     logical :: mesh_confirmed, modes_confirmed, converged
     logical :: iota_vanishes = .false.
@@ -83,6 +78,8 @@ program nested_equilibrium
     type(result_file_t) :: result
     type(toroidal_profile_t) :: profile
     character(256) :: message
+    type(nested_options_t) :: options
+    class(sf_external_field_t), allocatable :: coils
     ! Free boundary: coil groups of mgrid_file scaled by extcur, mgrid
     ! interpolation degree in (R, Z).
     integer, parameter :: extcur_max = 512
@@ -257,6 +254,18 @@ program nested_equilibrium
     call profile%evaluate(1.0_dp, iota_edge, unused, unused)
     if (len_trim(wout_file) > 0 .and. direction /= 'inverse') &
         error stop "nested_equilibrium: wout_file needs direction = 'inverse'"
+    select case (trim(vacuum_method))
+    case ('sources', 'nystrom')
+    case default
+        call fail('vacuum_method must be sources or nystrom')
+    end select
+    options = nested_options_t(tolerance=tolerance, max_iterations=max_iterations, progress=.true., &
+        verbose=sf_verbose(), trust=free_solver == 'trust', slice=free_angle == 'slice', &
+        continuation=free_continuation .and. free_start == 'flux_surface', bordered=free_bordered, &
+        mpol_start=free_mpol_start, angular_points=angular_points, &
+        nystrom=vacuum_method == 'nystrom', nystrom_grid=vacuum_nystrom_grid, &
+        sources=vacuum_sources, alpha=vacuum_alpha, misfit=vacuum_tolerance, &
+        stiffness_every=vacuum_stiffness_every, surface_modes=flux_surface_modes)
     call spline_fourier_equilibrium()
 contains
 
@@ -357,9 +366,7 @@ contains
     subroutine sf_start(sf)
         ! The start map at map_mpol, map_ntor and radial_elements, without folds.
         type(sf_map_t), intent(out) :: sf
-        real(dp), dimension(0:nmax) :: raxis_n, zaxis_n, raxis_sin, zaxis_cos
-        real(dp) :: fold_bound
-        logical :: folded_map, asymmetric
+        logical :: asymmetric
         integer :: nt
         nt = map_ntor
         asymmetric = maxval(abs(boundary_input(2:3, :, :))) > 0
@@ -371,55 +378,9 @@ contains
         call sf_map_set_profiles(sf, profile, phiedge)
         call sf_map_set_boundary(sf, boundary_input, ntor, status)
         if (status /= SF_OK) call fail('spline_fourier: boundary')
-        call sf_map_centroid_axis(sf, raxis_n(0:nt), zaxis_n(0:nt), raxis_sin(0:nt), zaxis_cos(0:nt))
-        if (asymmetric) then
-            ! the input has no sine of the axis R and no cosine of its Z
-            call sf_map_initial(sf, raxis_n(0:nt), zaxis_n(0:nt), status, &
-                raxis_sin=raxis_sin(0:nt), zaxis_cos=zaxis_cos(0:nt))
-            if (status /= SF_OK) call fail('spline_fourier: initial map')
-            call sf_map_fold_check(sf, folded_map, fold_bound)
-            if (folded_map) call sf_harmonic_start(sf)
-            return
-        end if
-        if (maxval(abs(raxis_cc)) > 0) then
-            raxis_n(0:nt) = raxis_cc(0:nt); zaxis_n(0:nt) = zaxis_cs(0:nt)
-        end if
-        call sf_map_initial(sf, raxis_n(0:nt), zaxis_n(0:nt), status)
-        if (status /= SF_OK) call fail('spline_fourier: initial map')
-        call sf_map_fold_check(sf, folded_map, fold_bound)
-        if (folded_map .and. maxval(abs(raxis_cc)) > 0) then
-            print '(a)', 'spline_fourier: start map folds about the given axis'
-            call sf_harmonic_start(sf)
-        else if (folded_map) then
-            ! strongly shaped sections (W7-X bean) fold about the centroid
-            ! axis: the deck's axis, else the axis that maximises the
-            ! smallest section Jacobian (VMEC's guess), else straight lines
-            ! from that axis
-            if (maxval(abs(deck_raxis_cc)) > 0) then
-                print '(a)', 'spline_fourier: start map folds about the centroid axis; ' &
-                    //'taking the axis of the deck'
-                raxis_n(0:nt) = deck_raxis_cc(0:nt); zaxis_n(0:nt) = deck_zaxis_cs(0:nt)
-                call sf_map_initial(sf, raxis_n(0:nt), zaxis_n(0:nt), status)
-                if (status /= SF_OK) call fail('spline_fourier: initial map')
-                call sf_map_fold_check(sf, folded_map, fold_bound)
-            end if
-            if (folded_map) then
-                print '(a)', 'spline_fourier: start map folds; taking the axis of largest ' &
-                    //'smallest section Jacobian'
-                call sf_guess_axis(sf, nt, raxis_n(0:nt), zaxis_n(0:nt))
-                call sf_map_initial(sf, raxis_n(0:nt), zaxis_n(0:nt), status)
-                if (status /= SF_OK) call fail('spline_fourier: initial map')
-                call sf_map_fold_check(sf, folded_map, fold_bound)
-            end if
-            if (folded_map) then
-                print '(a)', 'spline_fourier: start map folds; straight from the axis'
-                call sf_map_initial(sf, raxis_n(0:nt), zaxis_n(0:nt), status, straight=.true.)
-                if (status /= SF_OK) call fail('spline_fourier: initial map')
-                call sf_map_fold_check(sf, folded_map, fold_bound)
-            end if
-            ! a section star-shaped about no point (ARIES-CS crescent)
-            if (folded_map) call sf_harmonic_start(sf)
-        end if
+        call sf_map_start(sf, status, message, axis_r=raxis_cc, axis_z=zaxis_cs, &
+            hint_r=deck_raxis_cc, hint_z=deck_zaxis_cs, progress=.true.)
+        if (status /= SF_OK) call fail(trim(message))
     end subroutine
 
     subroutine sf_level(sf, sf_report, surfaces, current_edge, fold_bound)
@@ -469,17 +430,15 @@ contains
             end do
             bootstrap_iterations = 0
             if (bootstrap) call bootstrap_update(sf, surfaces)
-            call trust_map_solve(sf, sf_report, solve_status, tolerance, gscale)
+            call nested_trust_solve(sf, options, tolerance, gscale, sf_report, solve_status)
         else if (stationary) then
-            call sf_pressure_continuation(sf, sf_report, solve_status)
+            call nested_stationary(sf, options, sf_report, solve_status)
             if (solve_status == SF_OK) print '(a,i0,a)', 'spline_fourier: stationary point with ', &
                 sf_report%negative, ' negative directions'
         else if (gscale > 0) then
-            call sf_map_solve(sf, tolerance, max_iterations, sf_report, solve_status, &
-                verbose=sf_verbose(), gradient_scale=gscale)
+            call nested_fixed_boundary(sf, options, sf_report, solve_status, gscale)
         else
-            call sf_map_solve(sf, tolerance, max_iterations, sf_report, solve_status, &
-                verbose=sf_verbose())
+            call nested_fixed_boundary(sf, options, sf_report, solve_status)
         end if
         ! a tokamak without current: its field lines close toroidally and
         ! span no flux surface
@@ -496,7 +455,7 @@ contains
         if (solve_status /= SF_OK) print '(a,i0)', 'spline_fourier: Newton status ', solve_status
         if (solve_status == SF_FOLDED) call fail('spline_fourier: the start map folds')
         if (solve_status == SF_NO_MINIMUM) call fail(no_minimum(sf_report))
-        if (prescribe_current .and. .not. legendre) call sf_match_current(sf, sf_report, .false.)
+        if (prescribe_current .and. .not. legendre) call match_current(sf, sf_report, .false.)
         ! auto: without pressure and current the field inside is the coil
         ! field, so the boundary is its flux surface (B . n = 0), which near a
         ! rational edge iota is far stiffer than pressure balance
@@ -514,23 +473,19 @@ contains
             ! iota in equilibrium there
             if (free_solver == 'trust' .and. (free_start == 'flux_surface' .or. &
                 free_angle == 'slice')) then
-                if (free_start == 'flux_surface') then
-                    call spline_fourier_flux_surface(sf, sf_report)
-                else
-                    call deck_slice_start(sf, sf_report)
-                end if
-                if (prescribe_current .and. .not. legendre) call sf_match_current(sf, sf_report, .false.)
+                call flux_surface_start(sf, sf_report, closed=free_start == 'flux_surface')
+                if (prescribe_current .and. .not. legendre) call match_current(sf, sf_report, .false.)
             end if
             call spline_fourier_free_boundary(sf, sf_report)
-            if (prescribe_current .and. .not. legendre) call sf_match_current(sf, sf_report, .true.)
+            if (prescribe_current .and. .not. legendre) call match_current(sf, sf_report, .true.)
         case ('flux_surface')
             ! with pressure or current the exterior field is tangent to every
             ! boundary by construction, and only pressure balance closes it
             if (any(pressure /= 0) .or. any(pressure_values /= 0)) &
                 call fail('free_closure = flux_surface needs zero pressure')
-            call spline_fourier_flux_surface(sf, sf_report)
+            call flux_surface_start(sf, sf_report, closed=.true.)
             if (prescribe_current .and. .not. legendre) &
-                call sf_match_current(sf, sf_report, .false.)
+                call match_current(sf, sf_report, .false.)
         case ('none')
         case default
             call fail('free_closure must be pressure or flux_surface')
@@ -706,15 +661,15 @@ contains
         type(sf_map_t), intent(inout) :: sf
         type(sf_map_report_t), intent(inout) :: sf_report
         type(bootstrap_surface_t), allocatable, intent(out) :: surfaces(:)
-        free_continuation = .false.; free_mpol_start = 0
+        options%continuation = .false.; options%mpol_start = 0
         do bootstrap_iterations = 1, max_current_iterations
             call bootstrap_update(sf, surfaces)
             if (bootstrap_change <= current_tolerance) return
             if (free_boundary) then
                 call spline_fourier_free_boundary(sf, sf_report)
             else
-                call trust_map_solve(sf, sf_report, solve_status, tolerance, &
-                    sf_report%initial_gradient)
+                call nested_trust_solve(sf, options, tolerance, (sf_report%initial_gradient), &
+                    sf_report, solve_status)
             end if
             if (solve_status /= SF_OK) call fail('bootstrap: the equilibrium with the updated' &
                 //' current did not converge')
@@ -722,399 +677,39 @@ contains
         call fail('bootstrap: the current did not settle within max_current_iterations')
     end subroutine
 
-    recursive subroutine spline_fourier_free_boundary(sf, sf_report)
-        ! From the fixed-boundary solution of the deck's boundary: the coil
-        ! groups of mgrid_file at extcur, the plasma current on a filament
-        ! along the start axis, the boundary slot free
-        ! (milca_spline_fourier_free_boundary).
+    subroutine spline_fourier_free_boundary(sf, sf_report)
         type(sf_map_t), intent(inout) :: sf
         type(sf_map_report_t), intent(inout) :: sf_report
-        class(sf_external_field_t), allocatable :: coils
         type(sf_vacuum_t) :: vac
-        real(dp) :: gamma_old, gscale, gamma_new, f_new, gamma_prev, f_prev, tol_pass, gamma_scale
-        integer :: local, k, pass
-        logical :: warm
-        type(sf_map_report_t) :: inner
-        warm = free_mpol_start > 0 .and. sf%mpol > free_mpol_start
-        if (warm) then
-            call free_boundary_start(sf, sf_report)
-            ! the interior at the coarse boundary, the higher modes included
-            call sf_map_solve(sf, tolerance, max_iterations, inner, local, verbose=sf_verbose(), &
-                gradient_scale=sf_report%initial_gradient)
-        end if
-        ! with vacuum_tolerance, the sources are refined on the solved
-        ! boundary and the solve repeated until its misfit is within it
-        do pass = 1, 3
-            call vacuum_setup(sf, coils, vac)
-            vac%stiffness_every = max(1, vacuum_stiffness_every)
-            call sf_map_free_boundary(sf)
-            ! Newton at a held plasma current, then the next current by secant
-            ! steps on the solution's current, until they agree to the tolerance
-            vac%hold_circulation = .true.
-            call sf_vacuum_circulation(sf, vac%circulation, local, gamma_scale)
-            ! prescribed current with iota eliminated: the circulation is the
-            ! edge current (circulation mu0 I, as sf_map_enclosed_current)
-            if (allocated(sf%current_target)) vac%circulation = mu0*current_target(1.0_dp)
-            ! the circulation as a Newton unknown (bordered system) instead of
-            ! secant passes, each a Newton solve of its own
-            vac%bordered = free_bordered .and. free_solver /= 'trust'
-            vac%circulation_scale = max(tiny(1.0_dp), gamma_scale)
-            tol_pass = tolerance
-            do k = 1, 30
-                if (free_solver == 'trust') then
-                    if (k == 1) gscale = sf_report%initial_gradient
-                    if (k > 1) tol_pass = max(tolerance, 1e-2_dp*abs(f_new/gamma_scale))
-                    if (k == 1 .and. free_continuation .and. free_start == 'flux_surface' &
-                        .and. any(sf%pres /= 0)) then
-                        call free_pressure_continuation(sf, sf_report, vac, solve_status, gscale)
-                    else
-                        call trust_map_solve(sf, sf_report, solve_status, tol_pass, gscale, vac)
-                    end if
-                else if (k == 1) then
-                    solve_status = SF_NOT_CONVERGED
-                    if (warm) then
-                        ! from the coarse free boundary plain Newton takes 7
-                        ! steps at mpol 10 instead of 16 relaxed ones, but
-                        ! stalls on some decks: 8 steps, else the relaxation
-                        gscale = sf_report%initial_gradient
-                        call sf_map_solve(sf, tolerance, 8, sf_report, solve_status, &
-                            verbose=sf_verbose(), boundary=vac, gradient_scale=gscale)
-                    end if
-                    if (solve_status /= SF_OK) call relaxed_free_solve(sf, vac, sf_report, gscale)
-                else
-                    ! the next secant step moves the state by about the
-                    ! current misfit, so a tighter gradient is wasted
-                    tol_pass = max(tolerance, 1e-2_dp*abs(f_new/gamma_scale))
-                    call sf_map_solve(sf, tol_pass, max_iterations, sf_report, solve_status, &
-                        verbose=sf_verbose(), boundary=vac, gradient_scale=gscale)
-                end if
-                ! secant on f(Gamma) = Gamma_plasma(Gamma) - Gamma
-                gamma_old = vac%circulation
-                call sf_vacuum_circulation(sf, gamma_new, local)
-                f_new = gamma_new - gamma_old
-                print '(a,i0,a,i0,a,i0,a,f9.2,a,es20.12,es10.2)', 'spline_fourier free boundary: status ', &
-                    solve_status, ', Newton ', sf_report%iterations, ', vacuum fits ', vac%solves, &
-                    ', vacuum s ', vac%field_seconds, ', circulation T m ', gamma_new, f_new/gamma_scale
-                if (sf_report%boundary_step > 0) print '(a,es10.3,a,es10.3,a,es10.3)', &
-                    'spline_fourier free boundary: last Newton correction of the boundary (m) ', &
-                    sf_report%boundary_step, ', Levenberg shift ', sf_report%boundary_step_damping, &
-                    ', h ', boundary_newton_h(sf_report)
-                if (solve_status /= SF_OK .and. solve_status /= SF_NOT_CONVERGED) exit
-                if (allocated(sf%current_target)) exit
-                if (abs(f_new) <= tolerance*gamma_scale .and. tol_pass <= tolerance) exit
-                if (k == 1 .or. f_new == f_prev) then
-                    vac%circulation = gamma_new
-                else
-                    vac%circulation = gamma_old - f_new*(gamma_old - gamma_prev)/(f_new - f_prev)
-                end if
-                gamma_prev = gamma_old; f_prev = f_new
-            end do
-            print '(a,es10.3,a,i0,a,es10.3)', 'spline_fourier free boundary: Neumann fit residual ', &
-                vac%fit_residual, ', sources ', size(vac%ys, 2), ', stiffness asymmetry ', vac%asymmetry
-            if (solve_status == SF_FOLDED) call fail('spline_fourier: the free-boundary map folds')
-            call export_vacuum(vac)
-            if (.not. vacuum_tolerance > 0 .or. vac%fit_residual <= vacuum_tolerance) exit
-        end do
-        ! the exported state stays for diagnosis, but it is no equilibrium
-        if (solve_status /= SF_OK) call fail('spline_fourier: the free boundary did not converge')
-    end subroutine
-
-    subroutine trust_map_solve(sf, sf_report, status, tol, gscale, vac)
-        ! one trust-region Newton on W - W_v at the held circulation, or with
-        ! no vac on W at the fixed boundary, to |g| <= tol gscale (gscale < 0:
-        ! the start's gradient, the scale of the fixed-boundary solve)
-        type(sf_map_t), intent(inout) :: sf
-        type(sf_map_report_t), intent(inout) :: sf_report
-        integer, intent(out) :: status
-        real(dp), intent(in) :: tol, gscale
-        type(sf_vacuum_t), intent(inout), optional :: vac
-        type(trust_region_options_t) :: opt
-        type(trust_region_result_t) :: res
-        real(dp), allocatable :: g(:, :, :)
-        real(dp) :: energy
-        opt%gradient_tolerance = tol*gscale
-        if (gscale < 0) then
-            call sf_map_eliminate_lambda(sf, status)
-            if (status /= SF_OK) return
-            allocate (g(sf%nbasis, sf%nmode, 3))
-            call sf_map_energy(sf, energy, status, gradient=g)
-            if (status /= SF_OK) return
-            sf_report%initial_gradient = norm2(g)
-            opt%gradient_tolerance = tol*norm2(g)
-        end if
-        opt%relative_tolerance = 0
-        opt%max_iterations = max_iterations
-        opt%verbose = sf_verbose()
-        if (present(vac)) then
-            call sf_trust_solve(sf, vac, opt, res, status, slice=free_angle == 'slice')
+        call external_coils(sf)
+        if (allocated(sf%current_target)) then
+            ! the circulation is the edge current (circulation mu0 I, as
+            ! sf_map_enclosed_current)
+            call nested_free_boundary(sf, coils, options, sf_report, solve_status, message, vac, &
+                circulation=mu0*current_target(1.0_dp))
         else
-            call sf_trust_solve(sf, options=opt, result=res, status=status)
+            call nested_free_boundary(sf, coils, options, sf_report, solve_status, message, vac)
         end if
-        if (status /= SF_OK) return
-        status = merge(SF_OK, SF_NOT_CONVERGED, res%status == TR_CONVERGED)
-        sf_report%iterations = res%iterations
-        sf_report%gradient = res%gradient_norm
-        sf_report%factorizations = res%factorizations
-        if (sf_verbose()) print '(a,i0,a,i0,a,i0,a,i0,a,i0)', 'trust region: status ', res%status, &
-            ', iterations ', res%iterations, ', evaluations ', res%evaluations, ', gradients ', &
-            res%gradients, ', rejected ', res%rejected
+        ! the exported state stays for diagnosis, but it is no equilibrium
+        if (solve_status == SF_OK .or. solve_status == SF_NOT_CONVERGED) call export_vacuum(vac)
+        if (len_trim(message) > 0) call fail(trim(message))
     end subroutine
 
-    subroutine free_pressure_continuation(sf, sf_report, vac, status, gscale)
-        ! The energy minimum at zero pressure from the start (the vacuum flux
-        ! surface or the deck's boundary), then the pressure scale lambda from
-        ! 0 to 1: the predictor y + dlambda dy/dlambda with the exact tangent
-        ! (sf_trust_tangent), the trust region at the new pressure as
-        ! corrector, to 1e-6 of the gradient scale before the last step.
-        ! dlambda starts at 1/4, doubles after a corrector of at most 8 steps
-        ! (up to 1/2) and halves after a failed one. A state whose Hessian is
-        ! not positive definite on the slice ends the continuation: no minimum
-        ! is left to follow, and the state keeps its pressure scale.
+    subroutine flux_surface_start(sf, sf_report, closed)
+        ! The boundary becomes the flux surface of the coil field (closed) or
+        ! stays the one of the deck, in the slice angle.
         type(sf_map_t), intent(inout) :: sf
         type(sf_map_report_t), intent(inout) :: sf_report
-        type(sf_vacuum_t), intent(inout) :: vac
-        integer, intent(out) :: status
-        real(dp), intent(in) :: gscale
-        type(sf_map_report_t) :: stage
-        real(dp), allocatable :: p1(:), y0(:, :, :), dy(:, :, :)
-        real(dp) :: lam, dlam, next, bound
-        integer :: local, steps
-        logical :: positive, folded
-        p1 = sf%pres
-        sf%pres = 0
-        call trust_map_solve(sf, sf_report, status, tolerance, gscale, vac)
-        steps = sf_report%iterations
-        print '(a,i0,a,i0)', 'pressure continuation: lambda 0 status ', status, ', trust steps ', &
-            sf_report%iterations
-        lam = 0; dlam = 0.25_dp
-        do while (status == SF_OK .and. lam < 1)
-            call sf_trust_tangent(sf, p1, dy, positive, local, vac, slice=free_angle == 'slice')
-            if (local /= SF_OK) call fail('pressure continuation: no tangent')
-            if (.not. positive) then
-                print '(a,f8.5,a)', 'pressure continuation: at lambda', lam, ' the Hessian is not' &
-                    //' positive definite on the slice: no minimum to follow, the continuation stops'
-                status = SF_NOT_CONVERGED
-                exit
-            end if
-            y0 = sf%y
-            next = min(1.0_dp, lam + dlam)
-            sf%y(:, :, SF_R:SF_Z) = y0(:, :, SF_R:SF_Z) + (next - lam)*dy(:, :, SF_R:SF_Z)
-            call sf_map_fold_check(sf, folded, bound)
-            if (folded) sf%y = y0
-            sf%pres = next*p1
-            call trust_map_solve(sf, stage, local, merge(tolerance, max(tolerance, 1e-6_dp), &
-                next >= 1), gscale, vac)
-            steps = steps + stage%iterations
-            print '(a,f8.5,a,i0,a,i0,a,l2)', 'pressure continuation: lambda', next, ' status ', &
-                local, ', trust steps ', stage%iterations, ', predictor folded', folded
-            if (local == SF_OK) then
-                lam = next
-                sf_report%gradient = stage%gradient
-                if (stage%iterations <= 8) dlam = min(0.5_dp, 2*dlam)
-            else
-                sf%y = y0; sf%pres = lam*p1
-                dlam = dlam/2
-                if (dlam < 1.0_dp/64) status = SF_NOT_CONVERGED
-            end if
-        end do
-        sf_report%iterations = steps
-        if (lam < 1) print '(a,f8.5)', 'pressure continuation: ended at the pressure scale', lam
-    end subroutine
-
-    recursive subroutine free_boundary_start(sf, sf_report)
-        ! A cold free-boundary start takes 12 Newton steps at mpol 6 and 44 at
-        ! mpol 14 on the CTH-like deck, so the modes up to mpol - 4 are solved
-        ! first and the remaining ones start from the fixed-boundary state.
-        type(sf_map_t), intent(inout) :: sf
-        type(sf_map_report_t), intent(inout) :: sf_report
-        type(sf_map_t) :: coarse
-        integer :: local, k
-        integer, allocatable :: mode(:)
-        call sf_map_init(coarse, nfp, max(free_mpol_start, sf%mpol - 4), sf%ntor, radial_elements, &
-            degree, angular_points(1), angular_points(2), 0, local, harmonic=sf%harmonic, asymmetric=sf%asymmetric)
-        if (local /= SF_OK) return
-        call sf_map_set_profiles(coarse, profile, phiedge)
-        mode = [(findloc(sf%m == coarse%m(k) .and. sf%n == coarse%n(k) .and. sf%odd == coarse%odd(k), &
-            .true., 1), k=1, coarse%nmode)]
-        coarse%y = sf%y(:, mode, :)
-        call spline_fourier_free_boundary(coarse, sf_report)
-        sf%y(:, mode, :) = coarse%y
-    end subroutine
-
-    subroutine relaxed_free_solve(sf, vac, sf_report, gscale)
-        ! The first free-boundary solve from the fixed-boundary state: four
-        ! free-boundary Newton steps, then the interior relaxed at the new
-        ! boundary, until converged. The surfaces next to the boundary relabel
-        ! with little curvature, and a free-boundary Newton step in these
-        ! directions overshoots (95 damped steps on the CTH-like deck at L2,
-        ! 32 with the relaxation).
-        type(sf_map_t), intent(inout) :: sf
-        type(sf_vacuum_t), intent(inout) :: vac
-        type(sf_map_report_t), intent(inout) :: sf_report
-        real(dp), intent(out) :: gscale
-        integer, parameter :: free_steps = 4
-        logical, allocatable :: free(:, :, :)
-        type(sf_map_report_t) :: inner
-        integer :: cycle_, steps, local
-        real(dp) :: glast
-        ! the gradient scale of the problem is that of the fixed-boundary
-        ! start: relative to its own start, a free boundary that the fixed
-        ! one nearly balances (Solov'ev, 1e-13) asks for 1e-23 and stalls
-        gscale = sf_report%initial_gradient; steps = 0; glast = huge(1.0_dp)
-        do cycle_ = 1, max(1, max_iterations/free_steps)
-            call sf_map_solve(sf, tolerance, free_steps, sf_report, solve_status, &
-                verbose=sf_verbose(), boundary=vac, gradient_scale=gscale)
-            steps = steps + sf_report%iterations
-            if (solve_status /= SF_NOT_CONVERGED) exit
-            if (sf_report%gradient <= tolerance*gscale) exit
-            ! at the roundoff floor of the exterior force a cycle stops gaining
-            if (sf_report%at_floor .and. sf_report%gradient <= sqrt(tolerance)*gscale .and. &
-                sf_report%gradient > 0.5_dp*glast) then
-                solve_status = SF_OK
-                exit
-            end if
-            glast = sf_report%gradient
-            free = sf%fixed
-            sf%fixed(sf%nbasis, :, SF_R:SF_Z) = .true.
-            ! the free-boundary scale: an interior already relaxed to roundoff
-            ! must not be driven 1e-10 below its own tiny gradient
-            call sf_map_solve(sf, tolerance, max_iterations, inner, local, verbose=sf_verbose(), &
-                gradient_scale=gscale)
-            sf%fixed = free
-        end do
-        ! only a solve that ran to its step limit carries a gradient; a failed
-        ! one returns its status with an empty report
-        solve_status = sf_relaxed_status(solve_status, sf_report, tolerance, gscale)
-        sf_report%iterations = steps
-    end subroutine
-
-    subroutine spline_fourier_flux_surface(sf, sf_report)
-        ! The boundary becomes the flux surface of the coil field that encloses
-        ! phiedge, in the slice angle of the trust region, then the interior is
-        ! solved at it: the vacuum free boundary, or the start of the energy
-        ! solve (free_solver = 'trust').
-        type(sf_map_t), intent(inout) :: sf
-        type(sf_map_report_t), intent(inout) :: sf_report
-        class(sf_external_field_t), allocatable :: coils
-        type(flux_surface_report_t) :: closure
-        real(dp), allocatable :: r(:, :), z(:, :)
-        real(dp) :: align, flux
-        integer :: local, mc, nc, nt, np, rung, mk, nk
-        call external_coils(sf, coils, align)
-        ! displacement modes beyond the map's, on a grid that holds their
-        ! products: with 16 and 8 the HSX closure kept rms B.n/|B| = 1.7e-3
-        ! and missed the traced surface by 1.6 mm, with 24 and 16 1.4e-4 and
-        ! 0.25 mm at the same cost. The slice transfer resolves the angle
-        ! with about twice the map's poloidal modes, and with fewer it left
-        ! several times the truncation of the map modes.
-        mc = max(20, 2*sf%mpol + 4); nc = max(12, 2*sf%ntor + 4)
-        if (all(flux_surface_modes > 0)) then
-            mc = flux_surface_modes(1); nc = flux_surface_modes(2)
+        logical, intent(in) :: closed
+        real(dp), allocatable :: r(:, :), z(:, :), left(:, :)
+        if (closed) then
+            call external_coils(sf)
+            call nested_flux_surface(sf, coils, options, sf_report, solve_status, message, r, z, left)
+        else
+            call nested_slice_start(sf, options, sf_report, solve_status, message, r, z, left)
         end if
-        ! the far start converges first on half the modes, where its many
-        ! trust-region steps are cheap, and the full modes, whose dense QR
-        ! costs ~ modes^3, take a few steps from there. A quarter first left
-        ! the samples an angle that the slice transfer handled worse.
-        do rung = 1, 0, -1
-            mk = max(1, mc/2**rung); nk = max(1, nc/2**rung)
-            nt = 4*mk; np = 4*nk
-            if (rung == 1) then
-                allocate (r(nt, np), z(nt, np))
-                call sample_boundary(sf, r, z)
-                call flux_surface_toroidal_flux(coils, nfp, r, z, flux, local)
-                if (local /= 0) call fail('flux_surface: the start boundary sections are not star-shaped')
-            else
-                r = flux_surface_resample(r, nt, np); z = flux_surface_resample(z, nt, np)
-            end if
-            call flux_surface_boundary(coils, nfp, mk, nk, sign(phiedge, flux), r, z, closure)
-            print '(a,i0,a,i0,a,i0,a,i0,a,i0,a,es9.2,a,f7.2,a,f7.2,a)', 'flux-surface closure: modes ', &
-                mk, ', ', nk, ': status ', closure%status, ', trust-region steps ', closure%iterations, &
-                ' (rejected ', closure%rejected, '), last correction (m) ', closure%correction, &
-                ', ', closure%seconds, ' s (Jacobians ', closure%jacobian_seconds, ' s)'
-        end do
-        print '(a,es9.2,a,es9.2,a,es13.6)', 'flux-surface closure: rms B.n/|B| ', &
-            closure%normal_field_start, ' -> ', closure%normal_field, ', toroidal flux (Wb) ', closure%flux
-        if (closure%status /= FS_OK) call fail('flux_surface: the closure did not converge')
-        call slice_angle_start(sf, sf_report, r, z)
-    end subroutine
-
-    subroutine deck_slice_start(sf, sf_report)
-        ! free_start = 'deck' with the slice angle: the deck's boundary, sampled
-        ! on the grid of the closure's full modes, in the slice angle, and the
-        ! interior solved at it (the slice retraction alone relabels only the
-        ! boundary, and the map folds where the deck's angle is far from it)
-        type(sf_map_t), intent(inout) :: sf
-        type(sf_map_report_t), intent(inout) :: sf_report
-        real(dp), allocatable :: r(:, :), z(:, :)
-        integer :: nt, np
-        nt = 4*max(20, 2*sf%mpol + 4); np = 4*max(12, 2*sf%ntor + 4)
-        allocate (r(nt, np), z(nt, np))
-        call sample_boundary(sf, r, z)
-        call slice_angle_start(sf, sf_report, r, z)
-    end subroutine
-
-    subroutine slice_angle_start(sf, sf_report, r, z)
-        ! The closed surface sampled as (r, z) becomes the boundary of sf in the
-        ! slice angle of the trust region, and the interior is solved at it.
-        type(sf_map_t), intent(inout) :: sf
-        type(sf_map_report_t), intent(inout) :: sf_report
-        real(dp), intent(in) :: r(:, :), z(:, :)
-        type(sf_map_t) :: change
-        real(dp), allocatable :: dn(:, :), rc(:), zs(:)
-        real(dp) :: weight, bound, axis_r(0:sf%ntor), axis_z(0:sf%ntor), &
-            other_r(0:sf%ntor), other_z(0:sf%ntor)
-        integer :: local
-        logical :: folded
-        ! a sampled angle (the closure's ray angle) has a wide spectrum, the
-        ! slice angle the narrowest the map can hold
-        call sf_slice_boundary(sf, r, z, rc, zs, dn, local)
-        if (local /= SF_OK) call fail('slice angle: none found on the start surface')
-        ! the interior follows the boundary change with the rho^m map of
-        ! sf_map_initial and starts again from the new boundary where that
-        ! folds (CTH-like start 6 cm off)
-        change = sf
-        change%y(sf%nbasis, :, SF_R) = rc - sf%y(sf%nbasis, :, SF_R)
-        change%y(sf%nbasis, :, SF_Z) = zs - sf%y(sf%nbasis, :, SF_Z)
-        axis_r = 0; axis_z = 0
-        call sf_map_initial(change, axis_r, axis_z, local)
-        if (local /= SF_OK) call fail('slice angle: initial map')
-        sf%y(:, :, SF_R:SF_Z) = sf%y(:, :, SF_R:SF_Z) + change%y(:, :, SF_R:SF_Z)
-        call sf_map_fold_check(sf, folded, bound)
-        if (folded) then
-            call sf_map_centroid_axis(sf, axis_r, axis_z, other_r, other_z)
-            call sf_map_initial(sf, axis_r, axis_z, local, raxis_sin=other_r, zaxis_cos=other_z)
-            if (local /= SF_OK) call fail('slice angle: initial map')
-            call sf_map_fold_check(sf, folded, bound)
-            if (folded) then
-                call sf_map_initial(sf, axis_r, axis_z, local, straight=.true., raxis_sin=other_r, &
-                    zaxis_cos=other_z)
-                if (local /= SF_OK) call fail('slice angle: initial map')
-            end if
-        end if
-        print '(a,es9.2)', 'slice angle: largest normal distance of the start surface left out by the map modes (m) ', &
-            maxval(abs(dn))
-        call flux_surface_export(r, z, dn)
-        ! same gradient scale as the solve at the deck's boundary
-        weight = sf_report%initial_gradient
-        call sf_map_solve(sf, tolerance, max_iterations, sf_report, solve_status, verbose=sf_verbose(), &
-            gradient_scale=weight)
-        if (solve_status /= SF_OK) print '(a,i0)', 'spline_fourier: Newton status ', solve_status
-    end subroutine
-
-    subroutine sample_boundary(sf, r, z)
-        ! The boundary at theta_i = 2 pi (i - 1)/nt, phi_j = 2 pi (j - 1)/(nfp np).
-        type(sf_map_t), intent(in) :: sf
-        real(dp), intent(out) :: r(:, :), z(:, :)
-        real(dp) :: theta, phi
-        integer :: i, j, k
-        do j = 1, size(r, 2)
-            phi = 2*pi*(j - 1)/(sf%nfp*size(r, 2))
-            do i = 1, size(r, 1)
-                theta = 2*pi*(i - 1)/size(r, 1)
-                r(i, j) = sum(sf%y(sf%nbasis, :, SF_R)*sf_map_wave(sf, [(k, k=1, sf%nmode)], SF_R, theta, phi))
-                z(i, j) = sum(sf%y(sf%nbasis, :, SF_Z)*sf_map_wave(sf, [(k, k=1, sf%nmode)], SF_Z, theta, phi))
-            end do
-        end do
+        if (len_trim(message) > 0) call fail(trim(message))
+        call flux_surface_export(r, z, left)
     end subroutine
 
     subroutine flux_surface_export(r, z, dn)
@@ -1145,81 +740,14 @@ contains
         close (unit)
     end subroutine
 
-    pure real(dp) function boundary_newton_h(report) result(h)
-        ! Computed Kantorovich estimate 2 |dx_k|/|dx_(k-1)| of the last two
-        ! boundary corrections, below 1/2 inside the region of quadratic
-        ! convergence. -1: fewer than two full Newton steps in the last solve.
-        type(sf_map_report_t), intent(in) :: report
-        h = -1
-        if (report%boundary_step_previous > 0 .and. report%boundary_step_damping == 0 .and. &
-            report%boundary_step_previous_damping == 0) &
-            h = 2*report%boundary_step/report%boundary_step_previous
-    end function
-
-    subroutine vacuum_setup(sf, coils, vac)
-        ! The coil groups of mgrid_file at extcur and the exterior of the
-        ! boundary of sf, with the plasma current on a filament along its axis.
-        type(sf_map_t), intent(in) :: sf
-        class(sf_external_field_t), allocatable, intent(out) :: coils
-        type(sf_vacuum_t), intent(out) :: vac
-        real(dp), allocatable :: axis(:, :)
-        real(dp) :: x(3), b(3), jac, phi, align
-        real(dp), allocatable :: g(:, :, :)
-        integer :: local, k, nax, ns(2), level
-        call external_coils(sf, coils, align)
-        print '(a,f8.4)', 'spline_fourier free boundary: mean B . B_coil / |B| |B_coil| at the edge ', &
-            align
-        nax = 64*nfp
-        allocate (axis(3, nax))
-        do k = 1, nax
-            phi = 2*pi*(k - 1)/nax
-            call sf_map_point(sf, 0.0_dp, 0.0_dp, phi, x, b, jac, local)
-            axis(:, k) = [x(1)*cos(phi), x(1)*sin(phi), x(2)]
-        end do
-        if (vacuum_sources(1) > 0) then
-            call sf_vacuum_init(vac, sf, coils, axis, local, alpha=vacuum_alpha, &
-                nsource=vacuum_sources)
-        else
-            call sf_vacuum_init(vac, sf, coils, axis, local, alpha=vacuum_alpha)
-        end if
-        if (local /= SF_OK) call fail('spline_fourier: free-boundary vacuum setup')
-        vac%stiffness_every = max(1, vacuum_stiffness_every)
-        select case (trim(vacuum_method))
-        case ('sources')
-        case ('nystrom')
-            vac%nystrom = .true.; vac%nystrom_grid = vacuum_nystrom_grid
-            return
-        case default
-            call fail('vacuum_method must be sources or nystrom')
-        end select
-        if (.not. vacuum_tolerance > 0) return
-        allocate (g(sf%nbasis, sf%nmode, sf%nband))
-        do level = 0, 8
-            g = 0
-            call vac%force(sf, g, local)
-            if (local /= SF_OK) call fail('spline_fourier: free-boundary vacuum fit')
-            print '(a,2i5,a,es10.3)', 'spline_fourier free boundary: sources ', vac%nst, &
-                (vac%nb - 1)/2, ', Neumann misfit ', vac%fit_residual
-            if (vac%fit_residual <= vacuum_tolerance) return
-            ns = [ceiling(1.5_dp*vac%nst), ceiling(1.5_dp*max(1, (vac%nb - 1)/2))]
-            if (all(sf%n == 0)) ns(2) = 0
-            vac = sf_vacuum_t()
-            call sf_vacuum_init(vac, sf, coils, axis, local, alpha=vacuum_alpha, nsource=ns)
-            if (local /= SF_OK) call fail('spline_fourier: free-boundary vacuum setup')
-            vac%stiffness_every = max(1, vacuum_stiffness_every)
-        end do
-        call fail('spline_fourier: vacuum_tolerance not reached with 8 refinements')
-    end subroutine
-
     subroutine direct_free_boundary(fm, sf, report)
         ! The direct map with the last slot of the chart sf free
-        ! (sfu_solve_free), the exterior of vacuum_setup, the plasma current
+        ! (sfu_solve_free), the exterior of nested_vacuum, the plasma current
         ! held per solve and corrected by secant steps as in
         ! spline_fourier_free_boundary.
         type(sfu_map_t), intent(inout) :: fm
         type(sf_map_t), intent(inout) :: sf
         type(sfu_report_t), intent(inout) :: report
-        class(sf_external_field_t), allocatable :: coils
         type(sf_vacuum_t) :: vac
         type(sf_map_t) :: start
         real(dp) :: gamma_old, gamma_new, f_new, gamma_prev, f_prev, gscale
@@ -1228,7 +756,9 @@ contains
         ! boundary and the solve repeated until its misfit is within it
         start = sf
         do pass = 1, 3
-            call vacuum_setup(sf, coils, vac)
+            call external_coils(sf)
+            call nested_vacuum(sf, coils, options, vac, local, message)
+            if (local /= SF_OK) call fail(trim(message))
             vac%hold_circulation = .true.
             ! the Schur complement is solved by LU: Newton takes the exact dF/dc
             vac%symmetric = .false.
@@ -1298,20 +828,20 @@ contains
         end do
     end function
 
-    subroutine external_coils(sf, coils, align)
+    subroutine external_coils(sf)
         ! The coil field: the groups of mgrid_file at extcur, or the sources
         ! of external_sources. The import may reverse B (theta flip for a
         ! negative toroidal flux); B -> -B with all coil currents reversed is
-        ! the same equilibrium.
+        ! the same equilibrium. Read once.
         type(sf_map_t), intent(in) :: sf
-        class(sf_external_field_t), allocatable, intent(out) :: coils
-        real(dp), intent(out) :: align
         type(sf_mgrid_field_t) :: grid_field
         type(sf_direct_field_t) :: direct
         type(mgrid_t) :: grid
         integer, allocatable :: circuit(:)
         real(dp), allocatable :: turns(:)
+        real(dp) :: align
         integer :: local, ncircuit
+        if (allocated(coils)) return
         if (len_trim(external_sources) > 0 .or. len_trim(coils_file) > 0) then
             if (len_trim(external_sources) > 0) then
                 call sf_direct_field_read(direct, trim(external_sources), local)
@@ -1327,19 +857,21 @@ contains
             call coil_alignment(sf, direct, align)
             if (align < 0) call sf_direct_field_flip(direct)
             allocate (coils, source=direct)
-            return
+        else
+            call mgrid_read(trim(mgrid_file), grid, local, message)
+            if (local /= 0) call fail('mgrid: '//trim(message))
+            if (mod(nfp, grid%nfp) /= 0) call fail('mgrid: the field periods of the grid do not divide nfp')
+            call mgrid_basis_init(grid_field%basis, grid%b, grid%nfp, grid%rmin, grid%rmax, &
+                grid%zmin, grid%zmax, grid%unit_scale(), mgrid_degree, local)
+            if (local /= 0) call fail('mgrid: invalid grid or mgrid_degree (1, 3 or 5)')
+            call sf_mgrid_field_set_currents(grid_field, extcur(:grid%nextcur), local)
+            if (local /= 0) call fail('mgrid: interpolant')
+            call coil_alignment(sf, grid_field, align)
+            if (align < 0) call sf_mgrid_field_set_currents(grid_field, -grid_field%extcur, local)
+            allocate (coils, source=grid_field)
         end if
-        call mgrid_read(trim(mgrid_file), grid, local, message)
-        if (local /= 0) call fail('mgrid: '//trim(message))
-        if (mod(nfp, grid%nfp) /= 0) call fail('mgrid: the field periods of the grid do not divide nfp')
-        call mgrid_basis_init(grid_field%basis, grid%b, grid%nfp, grid%rmin, grid%rmax, &
-            grid%zmin, grid%zmax, grid%unit_scale(), mgrid_degree, local)
-        if (local /= 0) call fail('mgrid: invalid grid or mgrid_degree (1, 3 or 5)')
-        call sf_mgrid_field_set_currents(grid_field, extcur(:grid%nextcur), local)
-        if (local /= 0) call fail('mgrid: interpolant')
-        call coil_alignment(sf, grid_field, align)
-        if (align < 0) call sf_mgrid_field_set_currents(grid_field, -grid_field%extcur, local)
-        allocate (coils, source=grid_field)
+        print '(a,f8.4)', 'spline_fourier free boundary: mean B . B_coil / |B| |B_coil| at the edge ', &
+            align
     end subroutine
 
     subroutine coil_alignment(sf, coils, align)
@@ -1374,10 +906,9 @@ contains
         call system_clock(count0, rate)
         if (direct_chart == 'solved') then
             if (stationary) then
-                call sf_pressure_continuation(sf, sf_report, solve_status)
+                call nested_stationary(sf, options, sf_report, solve_status)
             else
-                call sf_map_solve(sf, tolerance, max_iterations, sf_report, solve_status, &
-                    verbose=sf_verbose())
+                call nested_fixed_boundary(sf, options, sf_report, solve_status)
             end if
             if (solve_status /= SF_OK) call fail('spline_fourier: the chart solve did not converge')
             ! the free-boundary inverse map starts the direct map inside its Newton
@@ -1510,91 +1041,6 @@ contains
         close (uu)
     end subroutine
 
-    subroutine sf_pressure_continuation(sf, report, status)
-        ! stationary = .true.: minimise at p = 0, then follow the branch of
-        ! stationary points g(y(s), s) = 0 of p = s p_deck to s = 1 by Newton
-        ! on g = 0 (sf_map_solve_stationary). A finite-pressure state that is
-        ! a saddle of W (Mercier-unstable decks) is kept instead of being left
-        ! along its unstable directions. Each stage starts from the exact
-        ! tangent predictor y + ds dy/ds of the last state and may take 25
-        ! Newton steps to 1e-6 (the final one to the tolerance). The pressure
-        ! step halves on a failed stage and doubles (up to 1/4) after a fast
-        ! one. report%negative is the inertia at the returned state.
-        type(sf_map_t), intent(inout) :: sf
-        type(sf_map_report_t), intent(out) :: report
-        integer, intent(out) :: status
-        type(sf_map_report_t) :: stage
-        real(dp), allocatable :: p0(:), y0(:, :, :), tangent(:, :, :), tangent0(:, :, :)
-        real(dp) :: scale, step, gref, next, tol
-        p0 = sf%pres
-        sf%pres = 0
-        call sf_map_solve(sf, tolerance, max_iterations, report, status, verbose=sf_verbose())
-        gref = report%initial_gradient
-        print '(a,i0,a,i0,es12.4)', 'spline_fourier stationary: p = 0 status ', status, &
-            '  Newton ', report%iterations, report%gradient/gref
-        if (status /= SF_OK) then
-            sf%pres = p0
-            return
-        end if
-        allocate (tangent, mold=sf%y)
-        ! the tangent at p = 0 from the converged minimum
-        call sf_map_solve_stationary(sf, tolerance, max_iterations, stage, status, &
-            reference_gradient=gref, pressure_rate=p0, tangent=tangent)
-        if (status /= SF_OK) then
-            sf%pres = p0
-            return
-        end if
-        scale = 0; step = 0.125_dp
-        do while (scale < 1)
-            y0 = sf%y
-            tangent0 = tangent
-            next = min(1.0_dp, scale + step)
-            sf%y = y0 + (next - scale)*tangent0
-            sf%pres = next*p0
-            ! intermediate stages only have to stay on the branch
-            tol = merge(tolerance, max(tolerance, 1e-6_dp), next >= 1)
-            call sf_map_solve_stationary(sf, tol, min(max_iterations, 25), stage, status, &
-                reference_gradient=gref, verbose=sf_verbose(), pressure_rate=p0, &
-                tangent=tangent)
-            if (status == SF_FOLDED) then
-                ! the predictor folds: restart the stage from the last state
-                sf%y = y0
-                call sf_map_solve_stationary(sf, tol, min(max_iterations, 25), stage, &
-                    status, reference_gradient=gref, verbose=sf_verbose(), &
-                    pressure_rate=p0, tangent=tangent)
-            end if
-            report%iterations = report%iterations + stage%iterations
-            report%factorizations = report%factorizations + stage%factorizations
-            report%lambda_solves = report%lambda_solves + stage%lambda_solves
-            report%folded_trials = report%folded_trials + stage%folded_trials
-            report%indefinite_steps = report%indefinite_steps + stage%indefinite_steps
-            report%energy_s = report%energy_s + stage%energy_s
-            report%hessian_s = report%hessian_s + stage%hessian_s
-            report%factor_s = report%factor_s + stage%factor_s
-            report%fold_s = report%fold_s + stage%fold_s
-            print '(a,f8.5,a,i0,a,i0,a,i0,a,i0)', 'spline_fourier stationary: p scale', &
-                next, ' status ', status, '  Newton ', stage%iterations, &
-                '  indefinite steps ', stage%indefinite_steps, '  negative directions ', &
-                stage%negative
-            if (status == SF_OK) then
-                scale = next
-                report%energy = stage%energy; report%gradient = stage%gradient
-                report%indefinite = stage%indefinite
-                report%negative = stage%negative
-                report%inertia_reliable = stage%inertia_reliable
-                if (stage%iterations <= 8) step = min(0.25_dp, 2*step)
-            else
-                sf%y = y0
-                tangent = tangent0
-                step = step/2
-                if (step < 1.0_dp/1024) exit
-            end if
-        end do
-        report%initial_gradient = gref
-        sf%pres = p0
-        if (scale < 1) status = SF_NOT_CONVERGED
-    end subroutine
-
     function no_minimum(report) result(reason)
         ! the minimiser's diagnosis (sf_map_solve): no minimum, with the
         ! negative directions of the exact Hessian where it stopped
@@ -1680,7 +1126,7 @@ contains
             ', "unknowns": ', count(.not. sf%fixed), ', "newton_steps": ', &
             sf_report%iterations, ', "converged": ', trim(merge('true ', 'false', &
             solve_status == SF_OK)), ', "boundary_correction_m": ', sf_report%boundary_step, &
-            ', "newton_h": ', boundary_newton_h(sf_report), '}'
+            ', "newton_h": ', nested_newton_estimate(sf_report), '}'
         close (u)
     end subroutine
 
@@ -1705,201 +1151,34 @@ contains
             maxval(abs(observed(2:) - previous_observed(2:))))
     end function
 
-    subroutine sf_harmonic_start(sf)
-        ! the projected per-plane Winslow map, which needs no axis and folds
-        ! only through the projection (milca_spline_fourier_start)
-        type(sf_map_t), intent(inout) :: sf
-        real(dp) :: bound
-        integer :: local, count0, count1, rate
-        logical :: folded
-        call system_clock(count0, rate)
-        call sf_map_harmonic_start(sf, local)
-        if (local /= SF_OK) call fail('spline_fourier: a section has no harmonic map')
-        call sf_map_fold_check(sf, folded, bound)
-        call system_clock(count1)
-        print '(a,f7.2,a,es9.2)', 'spline_fourier: harmonic start map of every section in ', &
-            real(count1 - count0, dp)/rate, ' s, Jacobian bound ', bound
-        if (folded) call fail('spline_fourier: the projected harmonic start map folds; raise ' &
-            //'radial_elements, map_mpol or map_ntor')
-    end subroutine
-
-    subroutine sf_guess_axis(sf, nt, raxis_n, zaxis_n)
-        ! Per plane the point x0 that maximises min_theta (x_b - x0) x x_b',
-        ! the Jacobian of the straight interpolation from x0 to the boundary
-        ! x_b, on a 41 x 41 grid over the section and a 21 x 21 grid around
-        ! the best node, then the cos and sin(-n nfp phi) coefficients of the axis.
-        type(sf_map_t), intent(in) :: sf
-        integer, intent(in) :: nt
-        real(dp), intent(out) :: raxis_n(0:nt), zaxis_n(0:nt)
-        integer, parameter :: ntheta = 128, ngrid = 41, nfine = 21
-        real(dp) :: rb(ntheta), zb(ntheta), rt(ntheta), zt(ntheta), x(3), b(3), jac
-        real(dp) :: r0(4*nt + 4), z0(4*nt + 4), phi, lo(2), hi(2), best, c(2), h(2), worst, orient
-        integer :: np, i, j, k, a, local
-        np = 4*nt + 4
-        do j = 1, np
-            phi = 2*pi*(j - 1)/(nfp*np)
-            do i = 1, ntheta
-                call sf_map_point(sf, 1.0_dp, 2*pi*(i - 1)/ntheta, phi, x, b, jac, local)
-                rb(i) = x(1); zb(i) = x(2)
-            end do
-            rt = (cshift(rb, 1) - cshift(rb, -1))*ntheta/(4*pi)
-            zt = (cshift(zb, 1) - cshift(zb, -1))*ntheta/(4*pi)
-            orient = sign(1.0_dp, sum(rb*zt - zb*rt))
-            lo = [minval(rb), minval(zb)]; hi = [maxval(rb), maxval(zb)]
-            best = -huge(1.0_dp); c = 0.5_dp*(lo + hi)
-            h = (hi - lo)/(ngrid - 1)
-            do a = 1, 2
-                k = merge(ngrid, nfine, a == 1)
-                block
-                    real(dp) :: base(2), trial(2)
-                    integer :: p, q
-                    base = merge(lo, c - h*(k - 1)/2, a == 1)
-                    do p = 0, k - 1
-                        do q = 0, k - 1
-                            trial = base + h*[p, q]
-                            worst = orient*minval((rb - trial(1))*zt - (zb - trial(2))*rt)
-                            if (worst > best) then
-                                best = worst; c = trial
-                            end if
-                        end do
-                    end do
-                end block
-                h = 2*h/(nfine - 1)
-            end do
-            r0(j) = c(1); z0(j) = c(2)
-        end do
-        do k = 0, nt
-            raxis_n(k) = 2*sum(r0*cos(k*2*pi*[(j - 1, j = 1, np)]/np))/np
-            zaxis_n(k) = -2*sum(z0*sin(k*2*pi*[(j - 1, j = 1, np)]/np))/np
-        end do
-        raxis_n(0) = raxis_n(0)/2; zaxis_n(0) = 0
-    end subroutine
-
     logical function vacuum_deck()
         ! zero pressure and a prescribed current that vanishes everywhere
         vacuum_deck = all(pressure == 0) .and. all(pressure_values == 0) .and. &
             prescribe_current .and. all(current == 0) .and. all(current_values == 0)
     end function
 
-    subroutine sf_match_current(sf, sf_report, free)
-        ! Prescribed enclosed toroidal current on the spline-Fourier map:
-        ! iota is the polynomial through its values c_j at the Chebyshev-Gauss
-        ! surfaces s_j (iota_nodes, 6 if not given), and F_j(c) = I(s_j) -
-        ! I_target(s_j) = 0 is solved by Broyden's method on the map in
-        ! equilibrium, from the exact fixed-map Jacobian diag(dI_j/diota_j)
-        ! (sf_map_enclosed_current). Every step solves the map again, with the
-        ! free boundary when free.
+    subroutine match_current(sf, sf_report, free)
+        ! nested_match_current on iota_nodes surfaces (6 if not given)
         type(sf_map_t), intent(inout) :: sf
         type(sf_map_report_t), intent(inout) :: sf_report
         logical, intent(in) :: free
-        real(dp), allocatable :: s(:), c(:), target(:), measured(:), slope(:), g(:), g_old(:)
-        real(dp), allocatable :: jac(:, :), step(:, :), dc(:)
-        real(dp) :: unused1, unused2, error, full_tolerance, scale
-        integer :: n, j, k, info, local, start_mpol
-        integer, allocatable :: pivot(:)
-        logical :: inexact
-        n = merge(6, iota_nodes, iota_nodes < 2)
-        full_tolerance = tolerance; inexact = .false.
-        ! the gradient scale of the cold solve: a warm one starts near
-        ! equilibrium, and relative to its own small gradient the free
-        ! boundary that follows chased the roundoff floor (CTH-like deck)
-        scale = sf_report%initial_gradient
-        s = iota_surfaces(n)
-        allocate (c(n), target(n), measured(n), slope(n), g(n), g_old(n), jac(n, n), step(n, 1), &
-            dc(n), pivot(n))
-        do j = 1, n
-            target(j) = current_target(s(j))
-            call profile%evaluate(s(j), c(j), unused1, unused2)
-        end do
-        call set_iota(c)
-        call sf_map_set_profiles(sf, profile, phiedge)
-        error = huge(1.0_dp)
-        do k = 0, max_current_iterations
-            if (k > 0) then
-                if (free) then
-                    ! warm from the last free boundary: no coarse start again.
-                    ! The solve is only as tight as the last iota step asks
-                    ! (1e-2 of it, at most 1e-4), and a full one, once the
-                    ! step is within current_tolerance, ends the loop (else
-                    ! it ran on to steps of 1e-8). The current misfit is no
-                    ! measure: against a zero target 0.4 A gave 1e-4, and the
-                    ! loop circled at 0.4 A.
-                    start_mpol = free_mpol_start; free_mpol_start = 0
-                    tolerance = max(full_tolerance, min(1e-4_dp, 1e-2_dp*error))
-                    if (error <= current_tolerance) tolerance = full_tolerance
-                    inexact = tolerance > full_tolerance
-                    call spline_fourier_free_boundary(sf, sf_report)
-                    tolerance = full_tolerance
-                    free_mpol_start = start_mpol
-                else
-                    call sf_map_solve(sf, tolerance, max_iterations, sf_report, solve_status, &
-                        verbose=sf_verbose(), gradient_scale=scale)
-                    if (solve_status == SF_FOLDED) call fail('spline_fourier: the map folds ' &
-                        //'with the iota of the prescribed current')
-                end if
-            end if
-            do j = 1, n
-                call sf_map_enclosed_current(sf, sqrt(s(j)), measured(j), slope(j), local)
-                if (local /= SF_OK) call fail('spline_fourier: enclosed current')
-            end do
-            g = measured - target
-            if (k == 0) then
-                jac = 0
-                do j = 1, n
-                    jac(j, j) = slope(j)
-                end do
-            else
-                ! Broyden's update from the last step dc
-                jac = jac + matmul(reshape(g - g_old - matmul(jac, dc), [n, 1]), &
-                    reshape(dc, [1, n]))/dot_product(dc, dc)
-            end if
-            current_iterations = k
-            current_error = error
-            if (error <= current_tolerance .and. .not. inexact) exit
-            step(:, 1) = -g
-            block
-                real(dp) :: a(n, n)
-                a = jac
-                call dgesv(n, 1, a, n, pivot, step, n, info)
-            end block
-            if (info /= 0) call fail('spline_fourier: the current Jacobian is singular')
-            dc = step(:, 1)
-            error = maxval(abs(dc))
-            print '(a,i3,a,es10.3,a,es10.3)', 'spline_fourier current iteration ', k, &
-                ': largest current misfit (A) ', maxval(abs(g)), ', iota increment ', error
-            g_old = g
-            c = c + dc
-            call set_iota(c)
-            call sf_map_set_profiles(sf, profile, phiedge)
-        end do
-        if (error > current_tolerance) print '(a)', 'spline_fourier: the prescribed current ' &
-            //'is not matched within max_current_iterations'
-        iota_level = n
+        type(sf_vacuum_t) :: vac
+        real(dp), allocatable :: target(:)
+        integer :: j
+        iota_level = merge(6, iota_nodes, iota_nodes < 2)
+        target = nested_iota_surfaces(iota_level)
+        target = [(current_target(target(j)), j=1, iota_level)]
+        if (free) then
+            call nested_match_current(sf, target, options, current_tolerance, max_current_iterations, &
+                sf_report, solve_status, message, current_iterations, current_error, coils, vac)
+            if (current_iterations > 0) call export_vacuum(vac)
+        else
+            call nested_match_current(sf, target, options, current_tolerance, max_current_iterations, &
+                sf_report, solve_status, message, current_iterations, current_error)
+        end if
+        if (len_trim(message) > 0) call fail(trim(message))
+        profile = sf%profile
     end subroutine
-
-    subroutine set_iota(c)
-        ! the polynomial through the values c at the Chebyshev-Gauss surfaces,
-        ! stored by its values and slopes on store_knots uniform knots
-        real(dp), intent(in) :: c(:)
-        real(dp) :: t(store_knots), value(store_knots), slope(store_knots)
-        real(dp) :: w(size(c)), dw(size(c))
-        integer :: k
-        do k = 1, store_knots
-            t(k) = real(k - 1, dp)/(store_knots - 1)
-            call lagrange_weights(size(c), t(k), iota_surfaces(size(c)), w)
-            call lagrange_deriv_weights(size(c), t(k), iota_surfaces(size(c)), dw)
-            value(k) = dot_product(w, c); slope(k) = dot_product(dw, c)
-        end do
-        call profile%set_hermite_iota(t, value, slope)
-    end subroutine
-
-    pure function iota_surfaces(n) result(x)
-        ! Chebyshev-Gauss surfaces, which exclude the axis
-        integer, intent(in) :: n
-        real(dp) :: x(n)
-        integer :: k
-        x = [((1 - cos((2*k - 1)*pi/(2*n)))/2, k=1, n)]
-    end function
 
     real(dp) function current_target(t)
         ! prescribed enclosed toroidal current (A) at normalised toroidal flux t
