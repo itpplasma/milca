@@ -402,7 +402,9 @@ contains
         integer, intent(out) :: status
         type(fortnum_status_t) :: root_status
         real(dp) :: check_flux, root(1)
-        integer, target :: failed
+        ! gfortran takes everything behind a class(*), intent(in) context as unchanged by
+        ! the call. volatile keeps it from using the old value of a flag set there.
+        integer, target, volatile :: failed
         integer :: ierr
         type(profile_residual_t) :: equation
         status = 1

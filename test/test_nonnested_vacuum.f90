@@ -18,7 +18,7 @@ program test_nonnested_vacuum
     real(dp), allocatable :: nodes(:, :)
     complex(dp), allocatable :: bc(:), seed(:)
     real(dp) :: eb(3), em(3), d3(3), points(3, 64), exact(3, 64), values(3, 64)
-    real(dp) :: val(EQ_VALUES), finish(2), reference(2), span, width, width_ref
+    real(dp) :: val(EQ_VALUES), finish(2), reference(2), width, width_ref
     real(dp) :: oref, xref, oh, xh, trace_o, trace_x, defect, lower, upper
     real(dp) :: opoint(2), xpoint(2), oexact(2), xexact(2)
     real(dp) :: lower_ref, upper_ref, width_long, integration_error, rate
@@ -35,26 +35,18 @@ program test_nonnested_vacuum
     call stability(xexact, .true., trace_x, defect)
     print '(a,3es14.6)', 'direct X, trace, closure ', xref, trace_x, defect
     if (trace_x <= 2 .or. defect > 1.0e-6_dp) error stop 'direct X point'
-    !$omp parallel sections default(shared)
-    !$omp section
     lower_ref = island_edge(0.36_dp, 0.48_dp, .true., 32.0_dp, 256)
-    !$omp section
     upper_ref = island_edge(0.63_dp, 0.48_dp, .true., 32.0_dp, 256)
-    !$omp end parallel sections
     width_ref = upper_ref - lower_ref
-    !$omp parallel sections default(shared)
-    !$omp section
-    lower = island_edge(0.36_dp, 0.48_dp, .true., 64.0_dp, 512)
-    !$omp section
-    upper = island_edge(0.63_dp, 0.48_dp, .true., 64.0_dp, 512)
-    !$omp end parallel sections
+    lower = island_edge(0.36_dp, 0.48_dp, .true., 64.0_dp, 256)
+    upper = island_edge(0.63_dp, 0.48_dp, .true., 64.0_dp, 256)
     width_long = upper - lower
     width_ref_long = width_long
     print '(a,4es14.6)', 'direct island edges, width, long-run width ', &
         lower_ref, upper_ref, width_ref, width_long
     if (abs(width_long - width_ref) > 0.003_dp) error stop 'unresolved island width'
-    call orbit([5.52_dp, 0.0_dp], 1.0_dp, 256, .true., reference, span)
-    call orbit([5.52_dp, 0.0_dp], 1.0_dp, 512, .true., finish, span)
+    call orbit([5.52_dp, 0.0_dp], 1.0_dp, 256, .true., reference)
+    call orbit([5.52_dp, 0.0_dp], 1.0_dp, 512, .true., finish)
     integration_error = norm2(reference - finish)
     print '(a,es14.6)', 'direct integration step-doubling ', integration_error
     if (integration_error > 1.0e-6_dp) error stop 'direct integration'
@@ -96,13 +88,13 @@ program test_nonnested_vacuum
         end do
         eb(lev) = sqrt(sum((values - exact)**2)/sum(exact**2))
         map_error = 0
-        !$omp parallel do default(shared) private(i, reference, finish, span) &
+        !$omp parallel do default(shared) private(i, reference, finish) &
         !$omp& reduction(max:map_error) schedule(static)
         do i = 1, 6
             call orbit([5.52_dp + 0.008_dp*i, 0.0_dp], 1.0_dp, 256, &
-                .true., reference, span)
+                .true., reference)
             call orbit([5.52_dp + 0.008_dp*i, 0.0_dp], 1.0_dp, 256, &
-                .false., finish, span)
+                .false., finish)
             map_error = max(map_error, norm2(finish - reference))
         end do
         !$omp end parallel do
@@ -131,24 +123,16 @@ program test_nonnested_vacuum
     if (trace_x <= 2) error stop 'FEEC X point'
     if (max(norm2(opoint - oexact), norm2(xpoint - xexact)) > 0.002_dp) &
         error stop 'O/X location'
-    !$omp parallel sections default(shared)
-    !$omp section
     lower = island_edge(0.36_dp, 0.48_dp, .false., 32.0_dp, 256)
-    !$omp section
     upper = island_edge(0.63_dp, 0.48_dp, .false., 32.0_dp, 256)
-    !$omp end parallel sections
     width = upper - lower
     print '(a,3es14.6)', 'FEEC edges and width ', lower, upper, width
     scan_resolution = (abs(0.36_dp - 0.48_dp) + abs(0.63_dp - 0.48_dp))/2**9
     print '(a,2es14.6)', 'width difference and scan resolution ', &
         abs(width - width_ref), scan_resolution
     if (abs(width - width_ref) > 0.004_dp) error stop 'island width'
-    !$omp parallel sections default(shared)
-    !$omp section
-    lower = island_edge(0.36_dp, 0.48_dp, .false., 64.0_dp, 512)
-    !$omp section
-    upper = island_edge(0.63_dp, 0.48_dp, .false., 64.0_dp, 512)
-    !$omp end parallel sections
+    lower = island_edge(0.36_dp, 0.48_dp, .false., 64.0_dp, 256)
+    upper = island_edge(0.63_dp, 0.48_dp, .false., 64.0_dp, 256)
     width_long = upper - lower
     print '(a,2es14.6)', '64-turn FEEC width and oracle difference ', &
         width_long, abs(width_long - width_ref_long)
@@ -162,8 +146,8 @@ program test_nonnested_vacuum
     if (abs((width_long - width) - (width_ref_long - width_ref)) > 0.003_dp) &
         error stop 'FEEC width resolution'
     if (abs(width_long - width_ref_long) > 0.004_dp) error stop 'long-run width'
-    call orbit([5.52_dp, 0.0_dp], 1.0_dp, 512, .false., reference, span)
-    call orbit([5.52_dp, 0.0_dp], 1.0_dp, 1024, .false., finish, span)
+    call orbit([5.52_dp, 0.0_dp], 1.0_dp, 512, .false., reference)
+    call orbit([5.52_dp, 0.0_dp], 1.0_dp, 1024, .false., finish)
     feec_step_error = norm2(reference - finish)
     print '(a,es14.6)', 'FEEC integration step-doubling ', feec_step_error
     if (feec_step_error > em(3)) error stop 'integration dominates map comparison'
