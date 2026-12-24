@@ -233,6 +233,26 @@ $\chi_\perp$ and $\eta$ separately, unlike the steady state.
 | (G4) in $B_v = (F/R)\,e_\varphi$ | $\nabla\cdot v = 2\,\partial_Z\Phi/F$ | $10^{-6}$ |
 | slowest decay of the island state, $s_0 = 0.15$ | current diffusion in a cylinder, $-5.783\,\eta/a^2$ | $-5.90\,\eta/a^2$, P3, 8 rings |
 
+An unstable island state: the tearing-unstable cylinder with
+$q = 1.4(1 + (r/0.5a)^2)$, $\eta R_0/(a^2v_A) = 10^{-3}$, $R_0/a = 40$ and
+$g_\perp = 10^{-5}$, in an error field $u = \varepsilon r^2\cos(2\theta-\varphi)$
+on the wall. The mode that changes the island amplitude $A$ slows down with
+$\varepsilon$ (P3, 12 rings packed at $q = 2$):
+
+| $\varepsilon/10^{-6}$ | 0 | 2 | 3 | 4 | 4.8 | 5.06 | 5.09 |
+|---|---|---|---|---|---|---|---|
+| $\gamma R_0/v_A\,/\,10^{-4}$ | 8.86 | 8.21 | 7.30 | 5.73 | 3.32 | 1.49 | 1.03 |
+
+The branch ends at $\varepsilon_c$, where it meets the state with the larger,
+saturated island. There $\gamma^2$ and $(A_c - A)^2$ vanish linearly in
+$\varepsilon_c - \varepsilon$. The growth rates give
+$\varepsilon_c = 5.12\times10^{-6}$, and the steady equations have no solution
+near this branch at $5.125\times10^{-6}$. On 8 rings
+$\varepsilon_c = 4.670\times10^{-6}$ from $\gamma$ and from $A$, equal within
+$0.01\,\%$ (test `reduced_mhd_island_state_fold`). The mesh moves
+$\varepsilon_c$ by 10 % from 8 to 12 rings. The mode that shifts the phase of
+the island stays unstable at $7.4\times10^{-4}$.
+
 ## Verification
 
 - Leaves against the closed forms (D4) to (D8): $2\times10^{-15}$. Leaf

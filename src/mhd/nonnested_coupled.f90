@@ -739,7 +739,7 @@ contains
         real(dp), allocatable :: r(:), rt(:), dx(:), trial(:), scale(:)
         real(dp) :: w(size(system%last)), merit, alpha, left
         integer :: it, extra, ls, nb
-        logical :: factored
+        logical :: factored, silent(size(system%last))
         ! No correction is known before the first step, so one is always taken.
         factored = .false.; why = ''; left = huge(1.0_dp); extra = 0
         nb = size(system%last)
@@ -799,15 +799,28 @@ contains
         function row_scale(size_of) result(rows)
             ! |J| m + load with m = |x| plus the block maximum, so that a block
             ! that vanishes still sets the scale of the rows it couples to.
+            ! Also marks the silent blocks: without load and too small to change
+            ! the rows of any other block, they hold only rounding, whose
+            ! relative size says nothing about convergence.
             real(dp), intent(in) :: size_of(:)
-            real(dp) :: rows(size(size_of))
+            real(dp) :: rows(size(size_of)), part(size(size_of), nb), effect
             integer :: k, i
             do k = 1, nb
                 associate (lo => system%before(k) + 1, hi => system%last(k))
+                    rows = 0
                     rows(lo:hi) = abs(size_of(lo:hi)) + maxval(abs(size_of(lo:hi)))
+                    part(:, k) = nc_abs_matvec(jac, rows)
                 end associate
             end do
-            rows = nc_abs_matvec(jac, rows) + system%load
+            rows = sum(part, 2) + system%load
+            do k = 1, nb
+                associate (lo => system%before(k) + 1, hi => system%last(k))
+                    part(lo:hi, k) = 0
+                    effect = maxval(part(:, k)/max(tiny(1.0_dp), rows))
+                    silent(k) = effect > 0 .and. effect <= epsilon(1.0_dp) &
+                        .and. all(system%load(lo:hi) <= 0)
+                end associate
+            end do
             do i = 1, size(rows)
                 if (system%rep(i) == i) cycle
                 rows(system%rep(i)) = rows(system%rep(i)) + rows(i)
@@ -819,7 +832,9 @@ contains
             real(dp), intent(in) :: v(:)
             real(dp) :: e(nb)
             integer :: k
+            e = 0
             do k = 1, nb
+                if (silent(k)) cycle
                 associate (lo => system%before(k) + 1, hi => system%last(k))
                     e(k) = norm2(v(lo:hi))/max(tiny(1.0_dp), norm2(scale(lo:hi)))
                 end associate
@@ -839,7 +854,7 @@ contains
             if (bad /= 0) return
             change = 0
             do k = 1, nb
-                if (k == system%multiplier) cycle
+                if (k == system%multiplier .or. silent(k)) cycle
                 associate (lo => system%before(k) + 1, hi => system%last(k))
                     block_size = norm2(x(lo:hi)) + norm2(dx(lo:hi))
                     if (block_size <= 0) cycle
