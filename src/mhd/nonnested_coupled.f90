@@ -75,7 +75,7 @@ module milca_nonnested_coupled
     public :: nc_scalar3_i, nc_continue, nc_validate, nc_jvp, nc_vjp, nc_trig
     public :: nc_source_data, nc_factor_reduced, nc_background
     public :: nc_tangent_t, nc_tangent_factor, nc_tangent_solve, nc_tangent_free
-    public :: newton_system_t, nc_newton, reduced_system
+    public :: newton_system_t, nc_newton, reduced_system, reserve
 
     abstract interface
         function nc_scalar3_i(x, phi) result(w)
@@ -1559,6 +1559,7 @@ contains
     end subroutine
 
     subroutine reserve(rows, cols, vals, need)
+        ! Room for need triplets, the ones held are kept.
         integer, allocatable, intent(inout) :: rows(:), cols(:)
         real(dp), allocatable, intent(inout) :: vals(:)
         integer(int64), intent(in) :: need
