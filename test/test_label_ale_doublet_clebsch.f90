@@ -50,7 +50,7 @@ program test_label_ale_doublet_clebsch
     use fortsparse_csr, only: csr_t
     use milca_eulerian_vacuum, only: eu_constrained_solve
     use milca_eulerian_clebsch, only: clebsch_node_gradients
-    use milca_spline_ale, only: spline_geometry_dofs
+    use spline_geometry, only: spline_geometry_dofs
     use solovev_label_fields, only: triplet_list
     use solovev_doublet, only: solovev_doublet_t, doublet_f0
     implicit none
