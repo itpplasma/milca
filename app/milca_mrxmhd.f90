@@ -6,7 +6,7 @@ program milca_mrxmhd
     ! Stellarator-symmetric surfaces, lconstraint 0 (mu and fluxes given) or
     ! 3 at zero current. Free boundary (lfreebound 1) adds the vacuum region
     ! up to the computational boundary with SPECTRE's vns, curtor and curpol. The interfaces of the input start
-    ! Newton. Writes the Newton history, mu, the poloidal fluxes and the force
+    ! Newton. If it fails with a fixed boundary, flux surfaces of the field without current do. Writes the Newton history, mu, the poloidal fluxes and the force
     ! residual to standard output and the interfaces to INPUT.toml.mrx. With
     ! nperiod > 0 also a Poincare section at phi = 0 (8 lines per region over
     ! nperiod field periods) to INPUT.toml.poincare. With a coil table and
@@ -27,7 +27,7 @@ program milca_mrxmhd
         sf_map_centroid_axis, SF_OK
     use milca_mrx_equilibrium, only: mrx_equilibrium_t, mrx_eq_init, mrx_eq_solve, &
         mrx_eq_circulations, mrx_eq_check, mrx_eq_poincare, mrx_eq_periodic_orbits, &
-        mrx_eq_fixed_points, mrx_eq_full_torus, mrx_eq_second_variation, MRX_EQ_OK
+        mrx_eq_fixed_points, mrx_eq_traced_start, mrx_eq_full_torus, mrx_eq_second_variation, MRX_EQ_OK
     implicit none
     type(spectre_mrx_t) :: d
     type(sf_map_t) :: scratch
@@ -140,14 +140,8 @@ program milca_mrxmhd
                              [d%pressure(:d%nvol), 0.0_dp], psi_t, psi_p, status, c_out=zero, c_in=zero, &
                              bn=bn, c_phi=d%curpol, mint=merge(mint, mpol, mint >= 0))
         end if
-    else if (d%lconstraint == 3) then
-        call mrx_eq_init(eq, d%nfp, mpol, ntor, nelem, degree, x, raxis, zaxis, d%mu(:d%nvol), &
-                         d%pressure(:d%nvol), psi_t, psi_p, status, c_out=zero, c_in=zero, &
-                         mint=merge(mint, mpol, mint >= 0))
     else
-        call mrx_eq_init(eq, d%nfp, mpol, ntor, nelem, degree, x, raxis, zaxis, d%mu(:d%nvol), &
-                         d%pressure(:d%nvol), psi_t, psi_p, status, &
-                         mint=merge(mint, mpol, mint >= 0))
+        call fixed_boundary()
     end if
     if (status /= MRX_EQ_OK) error stop 'initial state'
     print '(a,i0,a,i0,a,i0,a,i0,a,i0)', 'regions ', nreg, '  mpol ', mpol, '  ntor ', ntor, &
@@ -156,6 +150,9 @@ program milca_mrxmhd
     call mrx_eq_check(eq, max(1, (eq%nreg*eq%nmode)/3), 1e-6_dp, jerr, status)
     print '(a,es10.3)', 'Jacobian against central differences, max rel. ', jerr
     call mrx_eq_solve(eq, 1e-10_dp, 20, iterations, status, verbose=.true.)
+    if (.not. d%freebound .and. nreg > 1) then
+        if (status /= MRX_EQ_OK .or. folded()) call restart_from_surfaces()
+    end if
     call cpu_time(t1)
     call system_clock(w1)
     solved = status == MRX_EQ_OK
@@ -356,6 +353,57 @@ contains
         close (uin); close (uout)
         print '(a,i0,a,i0,a)', 'field at ', npt, ' points (', nmiss, ' not located)'
     end subroutine
+
+    subroutine fixed_boundary()
+        if (d%lconstraint == 3) then
+            call mrx_eq_init(eq, d%nfp, mpol, ntor, nelem, degree, x, raxis, zaxis, d%mu(:d%nvol), &
+                             d%pressure(:d%nvol), psi_t, psi_p, status, c_out=zero, c_in=zero, &
+                             mint=merge(mint, mpol, mint >= 0))
+        else
+            call mrx_eq_init(eq, d%nfp, mpol, ntor, nelem, degree, x, raxis, zaxis, d%mu(:d%nvol), &
+                             d%pressure(:d%nvol), psi_t, psi_p, status, &
+                             mint=merge(mint, mpol, mint >= 0))
+        end if
+    end subroutine
+
+    subroutine restart_from_surfaces()
+        ! The interfaces of the input can lie too far from the equilibrium for Newton.
+        real(dp), allocatable :: traced(:, :, :), ra(:), za(:)
+        type(mrx_equilibrium_t) :: first
+        integer :: state, steps
+        traced = x; ra = raxis; za = zaxis
+        scratch%y(scratch%nbasis, :, 1:2) = x(:, :, nreg)
+        call sf_map_centroid_axis(scratch, ra, za)
+        call mrx_eq_traced_start(d%nfp, mpol, ntor, nelem, degree, x(:, :, nreg), ra, za, &
+                                 d%tflux(:nreg - 1)/d%tflux(nreg), traced(:, :, :nreg - 1), state)
+        if (state /= MRX_EQ_OK) return
+        print '(a)', 'restart from flux surfaces of the field without current'
+        first = eq; state = status; steps = iterations
+        x = traced; raxis = ra; zaxis = za
+        call fixed_boundary()
+        if (status == MRX_EQ_OK) call mrx_eq_solve(eq, 1e-10_dp, 20, iterations, status, verbose=.true.)
+        if (status == MRX_EQ_OK .or. state /= MRX_EQ_OK) return
+        eq = first; status = state; iterations = steps
+    end subroutine
+
+    logical function folded()
+        ! whether the Jacobian of a region changes sign
+        real(dp), allocatable :: xg(:, :, :), bg(:, :, :), jg(:, :)
+        real(dp) :: low, high
+        integer :: ir, ik
+        folded = .false.
+        do ir = 1, nreg
+            allocate (xg(eq%map(ir)%ntheta, eq%map(ir)%nphi, 3), bg(eq%map(ir)%ntheta, eq%map(ir)%nphi, 3), &
+                      jg(eq%map(ir)%ntheta, eq%map(ir)%nphi))
+            low = huge(low); high = -huge(high)
+            do ik = 1, eq%map(ir)%nrad
+                call mrx_field_grid(eq%reg(ir), eq%map(ir), ik, xg, bg, jg)
+                low = min(low, minval(jg)); high = max(high, maxval(jg))
+            end do
+            folded = folded .or. low*high <= 0
+            deallocate (xg, bg, jg)
+        end do
+    end function
 
     real(dp) function raxis_at(phi)
         real(dp), intent(in) :: phi

@@ -24,6 +24,7 @@ module milca_mrx_equilibrium
     private
     public :: mrx_equilibrium_t, mrx_eq_init, mrx_eq_residual, mrx_eq_jacobian, mrx_eq_solve
     public :: mrx_eq_circulations, mrx_eq_check, mrx_eq_poincare, mrx_eq_periodic_orbits
+    public :: mrx_eq_traced_start
     public :: mrx_eq_fixed_points, mrx_eq_second_variation, mrx_eq_full_torus
     integer, parameter, public :: MRX_EQ_OK = 0, MRX_EQ_BAD_INPUT = 1, MRX_EQ_FAILED = 2, &
         MRX_EQ_NOT_CONVERGED = 3
@@ -955,6 +956,175 @@ contains
             pts(:, ip) = [rz, y(1), modulo(y(2), 2*pi)]
         end do
         status = MRX_EQ_OK
+    end subroutine
+
+    subroutine mrx_eq_traced_start(nfp, mpol, ntor, nelem, degree, edge, raxis, zaxis, fraction, &
+            x, status)
+        ! Interfaces x(:, :, i) that enclose the fraction(i) of the toroidal flux: flux
+        ! surfaces of the field without current in the whole volume inside edge. They are
+        ! the equilibrium without pressure and current, and the start where the interfaces
+        ! of an input lie too far from the surfaces for Newton. Their angle is that of the
+        ! map of the volume, which ends at the points of edge. Status MRX_EQ_FAILED: the
+        ! field has no such surface around the axis raxis, zaxis of the map.
+        integer, intent(in) :: nfp, mpol, ntor, nelem, degree
+        real(dp), intent(in) :: edge(:, :), fraction(:)
+        real(dp), intent(inout) :: raxis(0:), zaxis(0:)
+        real(dp), intent(out) :: x(:, :, :)
+        integer, intent(out) :: status
+        type(mrx_equilibrium_t) :: eq
+        real(dp), allocatable :: rho(:, :), r(:, :), z(:, :), c(:)
+        real(dp) :: lo, hi, mid, flux, b(3), rz(2)
+        integer :: i, j, k, it, st
+        ! The second pass has the axis of the map on the magnetic axis of the first.
+        do it = 1, 2
+            call mrx_eq_init(eq, nfp, mpol, ntor, nelem, degree, reshape(edge, [size(edge, 1), 2, 1]), &
+                raxis, zaxis, [0.0_dp], [0.0_dp], [1.0_dp], [0.0_dp], status, &
+                c_out=[0.0_dp], c_in=[0.0_dp])
+            if (status == MRX_EQ_OK) call mrx_eq_solve(eq, 1e-10_dp, 5, i, status)
+            if (status == MRX_EQ_OK .and. it == 1) call magnetic_axis(eq, raxis, zaxis, status)
+            if (status /= MRX_EQ_OK) return
+        end do
+        status = MRX_EQ_FAILED
+        associate (m => eq%map(1))
+            allocate (rho(m%ntheta, m%nphi), r(m%ntheta, m%nphi), z(m%ntheta, m%nphi), c(m%nmode))
+            do i = 1, size(fraction)
+                lo = 0; hi = 1
+                do it = 1, 20
+                    mid = (lo + hi)/2
+                    call surface(eq, mid, c, flux)
+                    if (flux < fraction(i)) lo = mid
+                    if (flux >= fraction(i)) hi = mid
+                end do
+                call surface(eq, hi, c, flux)
+                if (abs(flux/fraction(i) - 1) > 1e-2_dp) return
+                do k = 1, m%nphi
+                    do j = 1, m%ntheta
+                        rho(j, k) = sum(c*cos(m%m*m%theta(j) - m%n*nfp*m%phi(k)))
+                        call mrx_point_b(eq%reg(1), m, rho(j, k), m%theta(j), m%phi(k), b, rz, st)
+                        if (st /= MRX_OK) return
+                        r(j, k) = rz(1); z(j, k) = rz(2)
+                    end do
+                end do
+                x(:, :, i) = 0
+                call project(m, r, .true., x(:, 1, i))
+                call project(m, z, .false., x(2:, 2, i))
+            end do
+        end associate
+        status = MRX_EQ_OK
+    end subroutine
+
+    subroutine magnetic_axis(eq, raxis, zaxis, status)
+        ! Cos R and sin(-n nfp phi) Z coefficients of the closed line of region 1 that repeats
+        ! in every period and crosses Z = 0 at phi = 0.
+        type(mrx_equilibrium_t), intent(in) :: eq
+        real(dp), intent(out) :: raxis(0:), zaxis(0:)
+        integer, intent(out) :: status
+        integer, parameter :: scan = 40, steps = 64
+        real(dp) :: y(2), y0(2), b(3), here(2), there(2), best, s, t(2, 2), dphi, phi, move(2), det
+        integer :: i, k, n, np
+        best = huge(best)
+        dphi = 2*pi/eq%map(1)%nfp
+        do i = -scan, scan
+            if (i == 0) cycle
+            y = [0.9_dp*abs(i)/scan, merge(0.0_dp, pi, i > 0)]
+            y0 = y
+            call mrx_point_b(eq%reg(1), eq%map(1), y(1), y(2), 0.0_dp, b, here, status)
+            call follow(eq, 1, y, 0.0_dp, dphi, steps, status)
+            if (status /= MRX_OK) return
+            call mrx_point_b(eq%reg(1), eq%map(1), min(y(1), 1.0_dp), y(2), 0.0_dp, b, there, status)
+            s = norm2(there - here)
+            if (s < best) then
+                best = s; move = y0
+            end if
+        end do
+        y0 = move
+        do i = 1, 30
+            y = y0; t = reshape([1, 0, 0, 1], [2, 2])
+            call follow(eq, 1, y, 0.0_dp, dphi, steps, status, t)
+            if (status /= MRX_OK) return
+            y = y - y0; y(2) = modulo(y(2) + pi, 2*pi) - pi
+            t(1, 1) = t(1, 1) - 1; t(2, 2) = t(2, 2) - 1
+            det = t(1, 1)*t(2, 2) - t(1, 2)*t(2, 1)
+            move = -[t(2, 2)*y(1) - t(1, 2)*y(2), -t(2, 1)*y(1) + t(1, 1)*y(2)]/det
+            if (abs(move(1)) > 0.05_dp) move = move*0.05_dp/abs(move(1))
+            y0 = y0 + move
+            if (maxval(abs(move)) < 1e-10_dp) exit
+        end do
+        status = MRX_EQ_FAILED
+        if (i > 30 .or. y0(1) <= 0 .or. y0(1) >= 1) return
+        np = 4*ubound(raxis, 1) + 1
+        raxis = 0; zaxis = 0
+        do k = 0, np - 1
+            phi = k*dphi/np
+            call mrx_point_b(eq%reg(1), eq%map(1), y0(1), y0(2), phi, b, here, i)
+            if (i /= MRX_OK) return
+            do n = 0, ubound(raxis, 1)
+                raxis(n) = raxis(n) + here(1)*cos(n*eq%map(1)%nfp*phi)*merge(1, 2, n == 0)/np
+                zaxis(n) = zaxis(n) - here(2)*sin(n*eq%map(1)%nfp*phi)*2/np
+            end do
+            call follow(eq, 1, y0, phi, phi + dphi/np, steps, i)
+            if (i /= MRX_OK) return
+        end do
+        status = MRX_EQ_OK
+    end subroutine
+
+    subroutine surface(eq, rho0, c, flux)
+        ! Cosine series rho(theta, phi) of the surface of the line through (rho0, theta = 0,
+        ! phi = 0) in region 1 and the toroidal flux inside it, 0 if the line does not
+        ! encircle the axis of the map or its points do not lie on one surface.
+        type(mrx_equilibrium_t), intent(in) :: eq
+        real(dp), intent(in) :: rho0
+        real(dp), intent(out) :: c(:), flux
+        integer, parameter :: periods = 120, radii = 24
+        real(dp), allocatable :: a(:, :), d(:, :), point(:)
+        real(dp) :: y(2), dphi
+        real(dp) :: g(size(c), size(c)), rhs(size(c), 1), th, b(3), rz(2), at
+        integer :: i, j, k, st, piv(size(c)), info, planes, steps
+        interface
+            subroutine dgesv(n, nrhs, a, lda, ipiv, b, ldb, info)
+                import :: dp
+                integer, intent(in) :: n, nrhs, lda, ldb
+                real(dp), intent(inout) :: a(lda, *), b(ldb, *)
+                integer, intent(out) :: ipiv(*), info
+            end subroutine
+        end interface
+        flux = 0; c = 0
+        y = [rho0, 0.0_dp]
+        associate (m => eq%map(1))
+            ! more planes than 2 ntor, so that no two harmonics agree on all of them
+            planes = 3*m%ntor + 2
+            steps = max(4, 64/planes)
+            allocate (a(periods*planes, size(c)), d(periods*planes, 1), point(periods*planes))
+            dphi = 2*pi/(m%nfp*planes)
+            do i = 1, size(d)
+                a(i, :) = cos(m%m*y(2) - m%n*m%nfp*(i - 1)*dphi)
+                d(i, 1) = y(1); point(i) = modulo(y(2), 2*pi)
+                call follow(eq, 1, y, (i - 1)*dphi, i*dphi, steps, st)
+                if (st /= MRX_OK) return
+            end do
+            do i = 1, 12
+                if (.not. any(int(point*12/(2*pi)) == i - 1)) return
+            end do
+            g = matmul(transpose(a), a)
+            rhs = matmul(transpose(a), d)
+            do k = 1, size(c)
+                g(k, k) = g(k, k) + 1e-10_dp*size(d)
+            end do
+            call dgesv(size(c), 1, g, size(c), piv, rhs, size(c), info)
+            if (info /= 0) return
+            c = rhs(:, 1)
+            if (maxval(abs(matmul(a, c) - d(:, 1))) > 0.05_dp*rho0) return
+            do j = 0, m%ntheta - 1
+                th = 2*pi*j/m%ntheta
+                at = sum(c*cos(m%m*th))
+                do k = 1, radii
+                    call mrx_point_b(eq%reg(1), m, at*(k - 0.5_dp)/radii, th, 0.0_dp, b, rz, st)
+                    if (st /= MRX_OK) return
+                    flux = flux + b(3)*at/radii*2*pi/m%ntheta
+                end do
+            end do
+        end associate
+        flux = abs(flux)
     end subroutine
 
     subroutine follow(eq, ireg, y, phi0, phi1, nstep, status, tangent)

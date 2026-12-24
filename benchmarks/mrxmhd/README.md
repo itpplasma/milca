@@ -73,9 +73,8 @@ They cover exact Beltrami fields, two regions, and the vacuum field of the
 
 - The LHD input is not published, because its field parameters derive from
   experiment data.
-- On SPECTRE's test input
-  [`tests/wrapper/qa_3vol_light.toml`](https://gitlab.com/spectre-eq/spectre/-/blob/f4745f7/tests/wrapper/qa_3vol_light.toml)
-  MILCA's Newton iteration stops unconverged and the program exits with status 1
-  ([#843](https://github.com/itpplasma/milca/issues/843)). The pressure imbalance relative to the magnetic
-  pressure is 1.6e-2 with the harmonics of the input (m up to 3, n up to 1) and 4e-3 with m up to 8 and n up to 6. The
-  grid of the inner region folds on the way. Whether SPECTRE converges on it has not been checked.
+- SPECTRE has not been run on its test input
+  [`tests/wrapper/qa_3vol_light.toml`](https://gitlab.com/spectre-eq/spectre/-/blob/f4745f7/tests/wrapper/qa_3vol_light.toml),
+  which its own tests never solve. MILCA converges on it from
+  [flux surfaces of the field without current](../../docs/equilibrium-mrxmhd.md#interface-solve-and-derivatives):
+  `milca_mrxmhd qa_3vol_light.toml 8 6 8 4`. With the harmonics of the file or n up to 4 it stops unconverged.
