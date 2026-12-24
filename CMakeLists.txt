@@ -747,6 +747,11 @@ add_executable(test_mrx_stability test/test_mrx_stability.f90)
 target_link_libraries(test_mrx_stability PRIVATE milca)
 add_test(NAME mrx_stability COMMAND test_mrx_stability)
 milca_test_labels(mrx_stability fast CLASSES mhd TARGETS test_mrx_stability)
+
+add_executable(test_mrx_traced_start test/test_mrx_traced_start.f90)
+target_link_libraries(test_mrx_traced_start PRIVATE milca)
+add_test(NAME mrx_traced_start COMMAND test_mrx_traced_start)
+milca_test_labels(mrx_traced_start fast CLASSES mhd TARGETS test_mrx_traced_start)
 # Boundary and coils of the precise QA case, downloaded from simsopt and
 # converted by benchmarks/nn1_qa/qa_data.py.
 find_package(Python3 COMPONENTS Interpreter REQUIRED)

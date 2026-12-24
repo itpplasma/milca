@@ -141,6 +141,25 @@ $(J^TJ+\lambda\,\mathrm{diag}\,J^TJ)\,s=-J^Tr$ follow. It stops on the resolved 
 $\max|f_i|/\langle B^2/2\rangle$ also contains the harmonics beyond the
 resolution and is the discretisation error of the balance.
 
+**Start from field lines.** Newton fails when the interfaces of the input lie far from the equilibrium, for example as scaled
+copies of the boundary around a strongly shifted axis. With a fixed boundary `milca_mrxmhd` then takes flux surfaces of the
+field without current in the whole volume (`mrx_eq_traced_start`):
+
+1. solve the volume as one region with $\mu=0$, find its magnetic axis and solve again with the axis of the map there,
+2. trace a line from $(\rho_0,\theta=0)$ and fit $\rho(\theta,\varphi)=\sum_k\rho_k\cos(m_k\theta-n_kN\varphi)$ to its points,
+3. choose $\rho_0$ by bisection so that the surface encloses the toroidal flux $\sum_{j\le i}\Psi_{t,j}$.
+
+Without pressure and current these surfaces are the equilibrium. `mrx_traced_start` checks this on a rotating ellipse with a
+helical axis, where the total pressure jumps by at most 2.4e-4 of $\langle B^2/2\rangle$ before any Newton step. Example:
+SPECTRE's `tests/wrapper/qa_3vol_light.toml`, a precise quasi-axisymmetric vacuum with interfaces at 0.2 and 0.6 of the flux.
+
+| m, n up to | elements | from the input: largest resolved force | from the lines: Newton steps to 1e-10 | pointwise force |
+|---|---|---|---|---|
+| 8, 6 | 8 | 2.0e-2, not converged | 3 | 1.2e-2 |
+| 12, 8 (displacement m $\le$ 8) | 10 | | 2 | 2.8e-3 |
+
+With n $\le$ 4 the surfaces are not resolved, Newton stalls at 5e-5 and the program exits with an error.
+
 ## Second variation
 
 The energy $W$ is (1) without the helicity term. At fixed fluxes, helicity and $p_iV_i^\gamma$ in every region
