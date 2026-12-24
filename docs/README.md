@@ -90,6 +90,7 @@ Overview with programs, comparisons and open problems:
   [response calibration and qualification](response-qualification.md)
 - [Drift kinetics: neoclassical transport and NTV](drift-kinetics.md)
 - [Drift-wave turbulence: spectra and transport coefficients](drift-turbulence.md)
+- [Gyrofluid layer response at one rational surface](layer-gyrofluid.md)
 
 ## Nonlinear MHD, walls and vacuum response
 
