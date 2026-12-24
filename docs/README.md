@@ -60,7 +60,7 @@ status. User documentation: <https://itpplasma.github.io/milca/>.
 - [Equilibria with islands](island-equilibrium.md),
   [island driven by an external field in a cylinder](island-driven-cylinder.md)
 - [NN1: vacuum and Solov'ev on the FEEC complex](equilibrium-nonnested.md),
-  [mapped 3D domains](nn1-mapped-3d.md) and their [matrix-free Newton-MR solve](nonnested-newton-mr.md),
+  [mapped 3D domains](nn1-mapped-3d.md),
   [quasi-axisymmetric vacuum benchmark](nn1-qa-benchmark.md)
 - [NN2: resistive relaxed lane](equilibrium-nonnested-nn2.md),
   [frozen fitted profiles](nonnested-profiles.md),

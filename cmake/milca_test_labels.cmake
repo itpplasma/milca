@@ -753,10 +753,6 @@ foreach(mapped_case point_oracles cartesian_identity cartesian_quadrature cartes
     milca_test_labels(nonnested_mapped_${mapped_case} fast CLASSES mhd
         TARGETS test_nonnested_mapped)
 endforeach()
-milca_test_labels(nonnested_newton_mr_agreement fast CLASSES mhd
-    TARGETS test_nonnested_newton_mr)
-milca_test_labels(nonnested_newton_mr_lumped_ladder fast CLASSES mhd
-    TARGETS test_nonnested_newton_mr)
 milca_test_labels(nonnested_qa_oracle_check fast CLASSES mhd TARGETS test_nonnested_qa)
 foreach(case hodge solovev beltrami shell sheet)
     milca_test_labels(nonnested_force_${case} fast CLASSES mhd
@@ -789,20 +785,6 @@ milca_test_labels(nonnested_beltrami_resonance fast CLASSES mhd
     TARGETS test_nonnested_beltrami)
 milca_test_labels(nonnested_beltrami_constraints fast CLASSES mhd
     TARGETS test_nonnested_beltrami)
-milca_test_labels(nonnested_beltrami_constraints_mr fast CLASSES mhd
-    TARGETS test_nonnested_beltrami)
-milca_test_labels(nonnested_beltrami_vacuum_mr fast CLASSES mhd
-    TARGETS test_nonnested_beltrami)
-foreach(k 2 3)
-    foreach(case manufactured lundquist)
-        milca_test_labels(nonnested_beltrami_${case}_p${k}_mr fast CLASSES mhd
-            TARGETS test_nonnested_beltrami)
-    endforeach()
-endforeach()
-milca_test_labels(nonnested_beltrami_mr_agreement fast CLASSES mhd
-    TARGETS test_nonnested_beltrami_mr)
-milca_test_labels(nonnested_beltrami_mr_block_ladder fast CLASSES mhd
-    TARGETS test_nonnested_beltrami_mr)
 foreach(k 2 3)
     foreach(case manufactured lundquist vacuum)
         milca_test_labels(nonnested_beltrami_${case}_p${k} slow CLASSES mhd
@@ -1256,9 +1238,6 @@ foreach(entry
         "equilibrium_map_inverse_solovev test_equilibrium_map_inverse"
         "flux_map_force_balance test_flux_map_force"
         "flux_map_benchmark_wall_toroidal_interpolation test_flux_map_qa"
-        "label_ale_axisym_gate_a1 test_label_ale_axisym"
-        "label_ale_3d_gate_a1 test_label_ale_3d"
-        "label_ale_doublet_gate_a2a test_label_ale_doublet"
         "label_ale_doublet_clebsch_gate_e2 test_label_ale_doublet_clebsch"
         "eulerian_clebsch_3d_gate_e3 test_eulerian_clebsch_3d"
         "eulerian_clebsch_doublet_fit_gate_e2a test_eulerian_clebsch_doublet_fit"
@@ -1286,7 +1265,7 @@ milca_test_labels(eulerian_clebsch_free_boundary_3d_exterior slow CLASSES equili
 # A landing waits for the tests it affects, so those stay under a minute; a
 # longer test runs nightly, where a failure is bisected to its change. Each
 # test here took over 60 s in the nightly run of 2026-11-25.
-foreach(test eulerian_clebsch_landreman_newton_gate_e4 label_ale_3d_gate_a1
+foreach(test eulerian_clebsch_landreman_newton_gate_e4
         vrmhd_harmonics_mixed_decoupling vrmhd_stationary_solve
         vrmhd_fourier_nonlinear_manufactured_equal vrmhd_section_mixed_mms_p2
         vrmhd_harmonics_helical flux_map_axisym_gate_f1

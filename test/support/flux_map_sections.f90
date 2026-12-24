@@ -21,7 +21,7 @@ module flux_map_sections
     use fortfem_spline_derham, only: spline_derham_t, spline_derham_build, &
         spline_derham_boundary_dofs, spline_derham_project, spline_derham_t_basis
     use milca_eulerian_clebsch, only: clebsch_node_gradients, clebsch_nfp
-    use milca_spline_ale, only: spline_geometry_dofs, spline_set_geometry
+    use spline_geometry, only: spline_geometry_dofs, spline_set_geometry
     use milca_flux_map, only: flux_map_profiles
     use milca_flux_map_3d, only: flux_map3d_system, flux_map3d_t, flux_map3d_init, &
         flux_map3d_point, flux_map3d_expand_symmetric, flux_map3d_section_basis
