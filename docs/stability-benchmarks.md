@@ -788,22 +788,37 @@ Growth rates in 1/s of the fastest (2, -1) mode, MILCA with n = +-1 and +-3 on V
 - JOREK model 183 with 41 radial surfaces, viscosity matched on the axis as for
   [W7-A](#w7-a-tearing-and-ballooning-modes). 81 surfaces give 648 1/s at 0.0652 m^2/s.
 - **Outside the tolerance of 5 %:** with viscosity JOREK is 6.5 to 7.5 % above MILCA. On the circular torus with the same
-  settings and nu = 0.154 m^2/s JOREK gives 542 1/s and MILCA 557, a difference of -3 %. The excess therefore belongs to the
+  settings and nu = 0.154 m^2/s JOREK is 2 % [below MILCA](#tearing-mode-of-a-rotating-ellipse). The excess therefore belongs to the
   (4, -2) resonance of the ellipse equilibrium.
 - A plasma that slides along the wall changes MILCA from 459 to 460 1/s at 0.5 m^2/s, a Crank-Nicolson step changes JOREK by
   0.08 %. MILCA on the GVEC equilibrium that JOREK uses gives 560 1/s, on VMEC++ 573.
 
 **Circular torus.** Same q, F and density, ideal wall on the edge, eta = 5e-5 Ohm m, nu = 0.154 m^2/s, uniform
-pressure p. Growth rate of the magnetic energy in M3D-C1, complex 2D version, in v_A at 1 T over 1 m. The time
-step dt is in the inverse unit:
+pressure p. Growth rate of the magnetic energy in M3D-C1, complex 2D version with the toroidal field free at the wall
+(`iconst_bz = 0`), in v_A at 1 T over 1 m. The time step dt is in the inverse unit:
 
-| p (B^2/mu_0 at 1 T) | dt = 10 | 5 | 2.5 | dt -> 0 | MILCA | difference |
-|---|---|---|---|---|---|---|
-| 1e-7 | 2.76e-4 | 3.08e-4 | 3.23e-4 | 3.38e-4 | 3.57e-4 | -5 % |
-| 1e-6 | 2.28e-4 | 2.65e-4 | 2.82e-4 | 3.0e-4 | 3.16e-4 | -5 % |
+| p (B^2/mu_0 at 1 T) | dt = 10 | 5 | 2.5 | 1.25 | dt -> 0 | MILCA | difference |
+|---|---|---|---|---|---|---|---|
+| 1e-7 | 2.827e-4 | 3.182e-4 | 3.372e-4 | 3.469e-4 | 3.57e-4 | 3.57e-4 | 0 % |
+| 1e-6 | 2.346e-4 | 2.754e-4 | 2.945e-4 | | 3.14e-4 | 3.16e-4 | -0.6 % |
 
+- The changes halve with dt, which gives the limit. A finer mesh changes the rate by 0.1 %.
 - A uniform pressure stabilizes the mode through compression. MILCA gives 3.60e-4 at p = 0, 1.99e-4 at 3e-6 and
   0.72e-4 at 1e-5.
+
+**JOREK on the circular torus.** Model 183 (reduced MHD), p = 0, nu = 0.1546 m^2/s, 41 radial surfaces, growth rates in 1/s.
+JOREK sets the vorticity to zero at the wall, so the plasma slips along it. MILCA has no slip. The effect of slip comes from the
+straightened cylinder (`cylinder_tearing.py R0 0.1546 8e-4 slip`, below):
+
+| R0 (m) | MILCA | slip | MILCA with slip | JOREK | difference |
+|---|---|---|---|---|---|
+| 10 | 556.2 | 0 % | 556.2 | 545.3 | -2.0 % |
+| 20 | 239.3 | -0.3 % | 238.5 | 237.0 | -0.6 % |
+| 40 | 55.7 | -11.4 % | 49.4 | 49.2 | -0.4 % |
+
+- The rest falls with the aspect ratio, as the reduced equations require.
+- Half the time step changes the rate at R0 = 20 m by less than 0.1 %. 81 radial surfaces give 49.2 at 40 m, 81 radial
+  or 96 poloidal ones 545.8 and 545.2 at 10 m.
 
 **Exact cylinder.** The circular torus straightened to a cylinder of length 2 pi R0, solved to 2e-4 by `cylinder_tearing.py`
 (Chebyshev collocation, independent of both codes). M3D-C1 with the toroidal field free at the wall (`iconst_bz = 0`), R0 = 10 m,
@@ -846,7 +861,7 @@ field periods. Nested surfaces need a current sheet there, on the layer of the t
 |---|---|---|---|---|---|
 | 1.48e-4 | 2.37e-4 | 2.88e-4 | 3.46e-4 +- 2 % | 3.71e-4 | 3.98e-4 |
 
-The two codes with full MHD differ by 7 % on the ellipse and by 5 % on the circular torus. JOREK lies above both on the ellipse only.
+The two codes with full MHD differ by 7 % on the ellipse, while they agree within 0.6 % on the circular torus. JOREK lies above both on the ellipse only.
 
 ## Tearing mode of a rotating torus
 

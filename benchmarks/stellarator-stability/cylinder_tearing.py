@@ -1,11 +1,11 @@
 """Visco-resistive full-MHD growth rate of exp(i (2 theta - z/R0)) in a cylinder of radius 1 m.
 
-    cylinder_tearing.py R0 VISCOSITY [PRESSURE]     (m, m^2/s, Pa)
+    cylinder_tearing.py R0 VISCOSITY [PRESSURE] [slip]     (m, m^2/s, Pa)
 
 The straight counterpart of the circular torus of tokamak_vmecpp.py: B_z = 0.65 T on the wall, axial
 current proportional to 1 - psi/psi_edge, q = 1.106 on the axis, uniform density and pressure, no slip on
 an ideal wall. Chebyshev collocation in r for (v, B1, p1), generalized eigenvalue
-problem by shift and invert. Independent of MILCA and M3D-C1. Prints 1/s for two resolutions.
+problem by shift and invert. With slip the wall has zero vorticity instead, the condition of JOREK. Independent of MILCA and M3D-C1. Prints 1/s for two resolutions.
 """
 import sys
 
@@ -36,7 +36,7 @@ def chebyshev(n):
     return d - np.diag(d.sum(1)), x
 
 
-def growth_rate(n, r0, viscosity, pressure, guess):
+def growth_rate(n, r0, viscosity, pressure, guess, slip=False):
     """Growth rate in 1/s, the eigenvalue nearest to guess."""
     eta, nu, p = RESISTIVITY / MU0 * UNIT, viscosity * UNIT, MU0 * pressure
     d, x = chebyshev(n)
@@ -84,8 +84,9 @@ def growth_rate(n, r0, viscosity, pressure, guess):
 
     for i, u in enumerate(v + b):
         condition(i * n1 + n, u[n])        # the axis
-    for i in range(3):
-        condition(i * n1, v[i][0])         # no slip
+    condition(0, v[0][0])
+    condition(n1, curl(v)[2][0] if slip else v[1][0])
+    condition(2 * n1, curl(v)[1][0] if slip else v[2][0])
     condition(3 * n1, b[0][0])             # ideal wall
     condition(4 * n1, j[2][0])
     condition(5 * n1, j[1][0])
@@ -98,5 +99,6 @@ def growth_rate(n, r0, viscosity, pressure, guess):
 if __name__ == "__main__":
     r0, nu = float(sys.argv[1]), float(sys.argv[2])
     p = float(sys.argv[3]) if len(sys.argv) > 3 else 0.08
+    slip = len(sys.argv) > 4 and sys.argv[4] == "slip"
     for n in (80, 120):
-        print(f"R0 {r0:g} m, viscosity {nu:g} m^2/s, N {n}: {growth_rate(n, r0, nu, p, 6e3 / r0):.3f} 1/s")
+        print(f"R0 {r0:g} m, viscosity {nu:g} m^2/s, N {n}: {growth_rate(n, r0, nu, p, 6e3 / r0, slip):.3f} 1/s")

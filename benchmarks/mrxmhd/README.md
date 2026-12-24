@@ -32,16 +32,17 @@ python3 benchmarks/mrxmhd/compare_spectre.py w7x_island.toml.mrx w7x_island_opt.
 
 The arguments of `milca_mrxmhd` are poloidal and toroidal modes, radial
 elements, spline degree and field periods of the Poincaré section. MILCA takes
-22 s on 8 threads, SPECTRE 2 h on 16. Distance to SPECTRE at 12 modes:
+22 s on 8 threads, SPECTRE 4.5 h on 16. Distance to SPECTRE at 12 modes:
 
 | MILCA modes, elements | interface 1, max / mean (mm) | interface 2, max / mean (mm) |
 |---|---|---|
-| 8, 8 | 11.1 / 2.7 | 1.3 / 0.6 |
-| 12, 8 | 4.8 / 1.3 | 2.6 / 0.8 |
-| 12, 16 | 5.9 / 1.4 | 3.4 / 1.0 |
+| 8, 8 | 11.9 / 2.8 | 1.4 / 0.5 |
+| 12, 8 | 5.4 / 1.5 | 2.5 / 0.7 |
+| 12, 16 | 6.3 / 1.6 | 3.3 / 0.9 |
 
-Interface 1 lies next to the island chain in low shear and is not converged
-([#571](https://github.com/itpplasma/milca/issues/571)).
+Interface 1 lies next to the island chain in low shear, and neither code has converged there
+([#571](https://github.com/itpplasma/milca/issues/571)). SPECTRE stops at 300 iterations. A second
+run of 300 iterations from its result moves the maxima by 0.2 to 0.5 mm and leaves a force error of 1e-5.
 
 On `helical_axis.toml` with 8 modes the largest distance is 8e-5 mm. SPECTRE takes
 2 h 20 min for it, started from MILCA's interfaces. Started from the input, its force
