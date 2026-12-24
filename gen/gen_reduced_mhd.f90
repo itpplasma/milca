@@ -20,7 +20,12 @@ program gen_reduced_mhd
     type(expr_t) :: ohm, ohm_full, amp, ampg(3), heat(3), cur(3)
     type(expr_t) :: jperp(3), jreg(3), jpar(3), jperp0(3), jreg0(3)
     type(expr_t) :: d_ohm, d_amp, d_cur(3), gft(3), pt, rho, gam, vel(3)
-    integer :: i
+    type(expr_t) :: motion(8), direction(16), pencil
+    integer :: i, k
+    character(4), parameter :: state(16) = [character(4) :: 'gur', 'gup', 'guz', 'jc', &
+        'gpr', 'gpp', 'gpz', 'gfr', 'gfp', 'gfz', 'p', 'ut', 'pt', 'gftr', 'gftp', 'gftz']
+    character(3), parameter :: tests(12) = [character(3) :: 'wo', 'wa', 'war', 'wap', &
+        'waz', 'wp', 'wpr', 'wpp', 'wpz', 'wcr', 'wcp', 'wcz']
     character(5), parameter :: args(17) = [character(5) :: 'bvr', 'bvp', 'bvz', &
         'gur', 'gup', 'guz', 'jc', 'gpr', 'gpp', 'gpz', 'gfr', 'gfp', 'gfz', &
         'cpar', 'cperp', 'gpar', 'gperp']
@@ -87,10 +92,27 @@ program gen_reduced_mhd
     do i = 1, 3
         heat(i) = num(-1)*gam*sym('p')*vel(i)
     end do
+    motion = [sym('ut'), pt + (one - gam)*dot(vel, gp), heat, jreg]
     call w%emit('reduced_motion', [character(5) :: args(:3), args(8:13), 'p', 'ut', 'pt', &
         'gftr', 'gftp', 'gftz', 'rho', 'gam'], [character(4) :: 'ohm', 'dp', 'qr', 'qp', &
-        'qz', 'cr', 'cp', 'cz'], [sym('ut'), pt + (one - gam)*dot(vel, gp), heat, jreg], &
-        ad=.true.)
+        'qz', 'cr', 'cp', 'cz'], motion, ad=.true.)
+    ! The pencil tested and applied to a mode: s = w . D(rows + motion) v with the
+    ! direction v of the state and of its time derivatives. Its reverse
+    ! derivative is the one of an eigenvalue in the state, the field and the coefficients.
+    do i = 1, size(state)
+        direction(i) = sym('v'//trim(state(i)))
+    end do
+    pencil = zero
+    associate (rows => [ohm + motion(1), amp, ampg, motion(2), at(nn2_heat_flux(b, gp, &
+            cpar, cperp), one) + heat, cur + jreg])
+        do i = 1, size(rows)
+            do k = 1, size(state)
+                pencil = pencil + sym(trim(tests(i)))*diff(rows(i), sym(trim(state(k))))*direction(k)
+            end do
+        end do
+    end associate
+    call w%emit('reduced_pencil', [character(5) :: args, 'p', 'rho', 'gam', &
+        'v'//state, tests], ['s'], [pencil], ad=.true.)
     call w%line('end module milca_reduced_mhd_leaves')
     call w%close()
 contains
