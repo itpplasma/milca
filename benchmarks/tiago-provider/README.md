@@ -61,25 +61,30 @@ the sheet current and the sensor weights. Coil contributions are TIAGO's and not
 
 ## Reconstruction from magnetic signals
 
-`tiago_reconstruction` recovers coil currents, plasma current, axis pressure and edge flux of a free-boundary plasma
+`tiago_reconstruction` recovers coil currents, plasma current, axis pressure, edge flux and a displacement of a free-boundary plasma
 with two field periods from 24 probes, 6 toroidal flux loops and a Rogowski coil. TIAGO fits and gives the covariance,
 MILCA solves the equilibrium and gives the exact Jacobian (`milca_tiago_nested_posterior`). The signals carry 0.3 %
 noise and come from an equilibrium with more harmonics and elements, whose signals differ from the fit resolution by less
-than 0.3 standard deviations. Values are relative to the start of the fit, the prior has a standard deviation of 0.3:
+than 0.3 standard deviations. Values are relative to the start of the fit, the prior has a standard deviation of 0.3 and of 1 cm for a shift:
 
 | parameter | truth | found | standard deviation |
 |---|---|---|---|
-| loop current | 1.050 | 1.0523 | 0.0014 |
-| window coil current | 0.930 | 0.9321 | 0.0028 |
+| loop current | 1.050 | 1.0513 | 0.0015 |
+| window coil current | 0.930 | 0.9273 | 0.0045 |
 | plasma current, term s | 1.040 | 1.05 | 0.12 |
 | plasma current, term s² | 0.950 | 0.97 | 0.24 |
-| axis pressure | 1.100 | 1.11 | 0.10 |
+| axis pressure | 1.100 | 1.10 | 0.10 |
 | edge flux | 0.980 | 0.97 | 0.08 |
+| shift along x | 8 mm | 5.2 mm | 2.0 mm |
+| shift along y | -5 mm | -0.9 mm | 3.2 mm |
 
-- The fit takes 8 steps, chi² is 30.5 for 31 signals.
-- Signals outside the plasma fix its total current to a standard deviation of 0.12 % (error 0.013 %) and hardly its
+- The fit takes 8 steps, chi² is 26.7 for 31 signals.
+- The shift moves all coils and the plasma against the sensors. The plasma follows by the
+  [response of an ideal plasma](../../docs/stability-flux-coordinates.md#free-plasma-edge), linear in the shift. The signals of the truth
+  are exact, from displaced sensors. `patterns` takes any displacement of the coil vertices.
+- Signals outside the plasma fix its total current to a standard deviation of 0.12 % (error 0.024 %) and hardly its
   profile, the two terms above.
-- Open: error fields that break the symmetry, comparison with TIAGO's VMEC++ path.
+- Open: comparison with TIAGO's VMEC++ path.
 
 ## Commands
 

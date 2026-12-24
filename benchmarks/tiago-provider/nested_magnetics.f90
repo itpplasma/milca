@@ -28,6 +28,7 @@ module milca_tiago_magnetics
         real(dp), allocatable :: signal(:)
     contains
         procedure :: init => magnetics_init
+        procedure :: change => magnetics_change
         procedure :: tangent => magnetics_tangent
         procedure :: pullback => magnetics_pullback
     end type nested_magnetics_t
@@ -72,20 +73,28 @@ contains
         end associate
     end subroutine magnetics_init
 
-    function magnetics_tangent(self, map, response) result(change)
-        !! response: change of the state from sf_linear_t%tangent
+    pure function magnetics_change(self, edge) result(change)
+        !! edge: change of the edge at the points of init, from any source
         class(nested_magnetics_t), intent(in) :: self
-        type(sf_map_t), intent(in) :: map, response
+        type(sf_edge_t), intent(in) :: edge
         real(dp) :: change(size(self%signal))
-        type(sf_edge_t) :: edge
         integer :: j
-        call sf_edge_tangent(map, response, self%theta, self%phi, edge)
         do j = 1, size(change)
             associate (w => self%weights(j))
                 change(j) = sum(w%x*edge%x) + sum(w%x_theta*edge%x_theta) &
                     + sum(w%x_phi*edge%x_phi) + sum(w%b*edge%b)
             end associate
         end do
+    end function magnetics_change
+
+    function magnetics_tangent(self, map, response) result(change)
+        !! response: change of the state from sf_linear_t%tangent
+        class(nested_magnetics_t), intent(in) :: self
+        type(sf_map_t), intent(in) :: map, response
+        real(dp) :: change(size(self%signal))
+        type(sf_edge_t) :: edge
+        call sf_edge_tangent(map, response, self%theta, self%phi, edge)
+        change = self%change(edge)
     end function magnetics_tangent
 
     subroutine magnetics_pullback(self, linear, signal, gradient, status)

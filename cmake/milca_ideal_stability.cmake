@@ -104,7 +104,7 @@ set_tests_properties(nested_flux_study PROPERTIES TIMEOUT 3600 PROCESSORS 16
 # Mode families of 3D equilibria and VMEC wout input (docs/stability-flux-coordinates.md,
 # stage S3).
 add_library(milca_ideal_vmec src/import/ideal_flux_vmec.f90
-    src/import/vmec_flux_gradient.f90 src/import/spline_fourier_flux.f90
+    src/import/vmec_flux_gradient.f90 src/import/spline_fourier_flux.f90 src/mhd/error_field.f90
     src/import/gvec_state.f90
     src/mhd/flux_sfl.f90
     src/import/terpsichore_files.f90 src/import/cobravmec_files.f90
@@ -122,12 +122,16 @@ add_test(NAME spline_fourier_smooth COMMAND test_spline_fourier_smooth
     ${CMAKE_SOURCE_DIR}/examples/stability/precise_qa.nml)
 set_tests_properties(spline_fourier_smooth PROPERTIES TIMEOUT 300 PROCESSORS 4
     LABELS "mhd;equilibrium" ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
-# Rigid displacement of plasma and coils.
+# Coils displaced as a whole, exact, and one coil against an equilibrium without symmetry,
+# which takes minutes.
 add_executable(test_error_field test/test_error_field.f90)
 target_link_libraries(test_error_field PRIVATE milca_ideal_vmec)
-add_test(NAME error_field COMMAND test_error_field)
+add_test(NAME error_field COMMAND test_error_field rigid)
 set_tests_properties(error_field PROPERTIES TIMEOUT 300 PROCESSORS 4
     LABELS "mhd;stability" ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
+add_test(NAME error_field_coil COMMAND test_error_field coil)
+set_tests_properties(error_field_coil PROPERTIES TIMEOUT 1800 PROCESSORS 8
+    LABELS "mhd;stability;slow" ENVIRONMENT "OMP_NUM_THREADS=8;OPENBLAS_NUM_THREADS=1")
 add_executable(test_vertical_stability test/test_vertical_stability.f90)
 target_link_libraries(test_vertical_stability PRIVATE milca_ideal_vmec)
 add_test(NAME vertical_stability COMMAND test_vertical_stability)
