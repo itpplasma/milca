@@ -10,11 +10,14 @@ program test_resistive_wall
     !           energy at the growth rate, and the ideal plasma for eta -> 0
     !   panels  triangulated wall without openings against the closed wall, and with
     !           openings between that and no wall
+    !   coils   shorted ring against its closed form, rings against narrow strips
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_ideal_flux, only: flux_space_t, flux_space_init
     use milca_vacuum_family, only: vacuum_matrix
     use milca_resistive_families, only: resistive_modes
     use milca_resistive_wall, only: wall_growth
+    use milca_coils_3d, only: coil_set_t, coil_set_from_polylines
+    use milca_coil_circuits, only: coil_circuits_t, coil_family
     use milca_ideal_families, only: family_mode_t, family_lowest
     use ideal_flux_charts, only: cylinder_t, torus_t
     use fortnum_special_bessel, only: bessel_in, bessel_kn
@@ -33,6 +36,7 @@ program test_resistive_wall
     if (mode == 'all' .or. mode == 'distant') call distant()
     if (mode == 'all' .or. mode == 'plasma') call plasma()
     if (mode == 'all' .or. mode == 'panels') call panels()
+    if (mode == 'all' .or. mode == 'coils') call coils()
     print '(a)', 'PASS resistive wall ('//trim(mode)//')'
 contains
     !> Phi = c1 I_2(k r) + c2 K_2(k r) inside the wall and c3 K_2(k r) outside, with
@@ -134,6 +138,102 @@ contains
         print '(a,4f8.4)', 'panels: energy added with openings over that without', part
         if (any(part < 0.5_dp) .or. any(part > 0.99_dp)) error stop 'panels: openings'
     end subroutine panels
+
+    !> Coils: decay of a shorted ring against its closed form, and rings around the plasma
+    !> against the same conductors as narrow strips of the triangulated wall.
+    subroutine coils()
+        integer, parameter :: m(3) = [2, 1, 3], n(3) = [-1, 3, -5], points = 240
+        real(dp), parameter :: wire = 0.02_dp, ring = 0.5_dp, sheet = 0.7_dp
+        type(torus_t) :: torus
+        type(coil_circuits_t) :: circuits
+        complex(dp), allocatable :: v(:, :), c(:, :), got(:, :), want(:, :), none(:, :), &
+            l(:, :), r(:, :), b(:, :, :)
+        real(dp), allocatable :: d(:), stations(:, :), along(:, :)
+        integer, allocatable :: coil(:)
+        logical, allocatable :: kept(:, :)
+        real(dp) :: skew, exact, err(2), width
+        integer :: i, j, g, ok
+        circuits%radius = wire; circuits%resistance = 0.3_dp
+        call rings(3, 50.0_dp, ring, 0.0_dp, circuits%coils)
+        call coil_family(circuits, 3, 1, 1.0_dp, reshape([0.0_dp, 0.0_dp, 0.0_dp], [3, 1]), &
+            l, r, b, stations, along, coil, ok)
+        if (ok /= 0 .or. size(l) /= 1) error stop 'coils: ring'
+        exact = ring*(log(8*ring/wire) - 1.75_dp)/(2*pi*ring*circuits%resistance)
+        print '(a,2f12.8)', 'coils: decay time of a ring, exact', real(l(1, 1)/r(1, 1)), exact
+        if (abs(real(l(1, 1)/r(1, 1))/exact - 1) > 1e-3_dp) error stop 'coils: ring'
+        ! A ring around the axis of symmetry belongs to all three periods, one third to each.
+        call coil_set_from_polylines(circuits%coils, [points], reshape([([ring*cos(2*pi*i/points), &
+            ring*sin(2*pi*i/points), 0.1_dp], i=1, points)], [3, points]), status=ok)
+        call coil_family(circuits, 3, 0, 1.0_dp, reshape([0.0_dp, 0.0_dp, 0.0_dp], [3, 1]), &
+            l, r, b, stations, along, coil, ok)
+        if (ok /= 0 .or. size(l) /= 1) error stop 'coils: ring around the axis'
+        exact = ring*(log(8*ring/wire) - 1.75_dp)/3
+        print '(a,2f12.8)', 'coils: inductance per period, exact', real(l(1, 1)), exact
+        if (abs(real(l(1, 1))/exact - 1) > 1e-3_dp .or. abs(real(r(1, 1)) &
+            /(2*pi*ring*circuits%resistance/3) - 1) > 1e-3_dp) error stop 'coils: share'
+        torus%r0 = 3; torus%iota = 0.3_dp
+        call vacuum_matrix(torus, 4, m, n, 32, 32, 1.0_dp, .false., none, skew, ok)
+        do j = 1, 2
+            g = 16*j
+            allocate (kept(32, g), source=.false.)
+            kept(:, 1) = .true.
+            call vacuum_matrix(torus, 4, m, n, 32, g, 1.0_dp, .false., v, skew, ok, &
+                wall=1.5_dp, conductance=sheet, coupling=c, decay=d, kept=kept)
+            if (ok /= 0) error stop 'coils: strips'
+            want = energies(v, c, d) - energies(none, c(:, :0), d(:0))
+            ! A strip of this width with a uniform current has the geometric mean distance
+            ! width exp(-3/2), a round wire radius exp(-1/4).
+            width = 3*pi/2/g
+            circuits%radius = width*exp(-1.25_dp); circuits%resistance = 1/(sheet*width)
+            call rings(4, 3.0_dp, 1.5_dp, pi/4/g, circuits%coils)
+            call vacuum_matrix(torus, 4, m, n, 32, 32, 1.0_dp, .false., v, skew, ok, &
+                coupling=c, decay=d, circuits=circuits)
+            if (ok /= 0) error stop 'coils: wires'
+            got = energies(v, c, d) - energies(none, c(:, :0), d(:0))
+            err(j) = maxval(abs(got - want))/maxval(abs(want))
+            print '(a,f6.3,2es10.2,a,es9.1)', 'coils: strip width, difference, energy added', &
+                width, err(j), maxval(abs(want)), ', asymmetry', skew
+            deallocate (kept)
+        end do
+        if (err(2) > 0.03_dp .or. err(2) > 0.7_dp*err(1)) error stop 'coils: strips'
+        ! The next strip but one as a coil beside the first as a wall, against both as a wall
+        allocate (kept(32, g), source=.false.)
+        kept(:, [1, 3]) = .true.
+        call vacuum_matrix(torus, 4, m, n, 32, g, 1.0_dp, .false., v, skew, ok, &
+            wall=1.5_dp, conductance=sheet, coupling=c, decay=d, kept=kept)
+        if (ok /= 0) error stop 'coils: two strips'
+        want = energies(v, c, d) - energies(none, c(:, :0), d(:0))
+        kept(:, 3) = .false.
+        call rings(4, 3.0_dp, 1.5_dp, 5*pi/4/g, circuits%coils)
+        call vacuum_matrix(torus, 4, m, n, 32, g, 1.0_dp, .false., v, skew, ok, &
+            wall=1.5_dp, conductance=sheet, coupling=c, decay=d, kept=kept, circuits=circuits)
+        if (ok /= 0) error stop 'coils: strip and wire'
+        got = energies(v, c, d) - energies(none, c(:, :0), d(:0))
+        err(1) = maxval(abs(got - want))/maxval(abs(want))
+        print '(a,es10.2)', 'coils: a strip beside a wire against two strips, difference', err(1)
+        if (err(1) > 0.03_dp) error stop 'coils: strip and wire'
+    end subroutine coils
+
+    !> Circles of the given radius around the section centre at major radius r0, one in
+    !> each of count periods at the toroidal angle phi
+    subroutine rings(count, r0, radius, phi, set)
+        integer, intent(in) :: count
+        real(dp), intent(in) :: r0, radius, phi
+        type(coil_set_t), intent(out) :: set
+        integer, parameter :: points = 240
+        real(dp) :: x(3, points*count), t, p, r
+        integer :: i, k, ok
+        do k = 1, count
+            p = phi + 2*pi*(k - 1)/count
+            do i = 1, points
+                t = 2*pi*(i - 1)/points
+                r = r0 + radius*cos(t)
+                x(:, i + points*(k - 1)) = [r*cos(p), r*sin(p), radius*sin(t)]
+            end do
+        end do
+        call coil_set_from_polylines(set, spread(points, 1, count), x, status=ok)
+        if (ok /= 0) error stop 'rings'
+    end subroutine rings
 
     !> The energy at the four growth rates of panels, one after the other
     function energies(v, c, d) result(e)

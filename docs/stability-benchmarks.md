@@ -653,6 +653,18 @@ ideal wall at 1.3 a, 48 x 24 cells per period, width of the openings rounded to 
 - With conductivity times thickness 1e3, 1e4, 1e5, 1e6 and 1e7 S that slit gives 2.931, 1.951, 1.726, 1.698 and 1.695, the closed wall
   0.610, 0.0633, 0.00637 and 0.000637 up to 1e6 S. The closed wall slows the kink to the wall time, the slit leaves it on the Alfven time.
 
+**Shorted coils.** The same tokamak without a wall, ideal conductors of 2 cm radius on the surface at 1.3 a:
+
+| Conductors | gamma (1e4 1/s) |
+|---|---|
+| none | 7.32 |
+| 10 to 80 poloidal rings | 7.32 |
+| 10 loops, outboard, 90 degrees x 36 degrees | 6.89 |
+| 4 x 10 loops around the section | 6.22 |
+| 8 x 10 loops | 5.60 |
+
+A poloidal ring links only the toroidal flux, which this kink leaves unchanged. The loops link the radial field and slow it.
+
 ## Tearing mode of a rotating ellipse
 
 **Case.** Kocbay [59], Sect. 4.3: two field periods, major radius 10 m, minor radius 1 m, F = 6.5 T m,

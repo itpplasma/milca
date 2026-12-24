@@ -30,6 +30,7 @@ program mhd_stability
     ion_drift = ion_pressure*ion_mass*atomic_mass*unit_rate*r0/(charge*eq%b0)
     growth = growth/unit_rate
     wall_conductance = wall_conductance*mu0*unit_rate*r0
+    coil_resistance = coil_resistance/(mu0*unit_rate*r0)
     select case (trim(problem))
     case ('ideal')
         eta = 0; viscosity = 0

@@ -13,6 +13,7 @@ module milca_vacuum_family
     use milca_flux_chart, only: flux_point_t, flux_equilibrium_t
     use milca_ideal_flux_leaves, only: flux_jets_array
     use milca_thin_wall, only: thin_wall_family
+    use milca_coil_circuits, only: coil_circuits_t, coil_family
     use fortnum_blas, only: fortnum_zgemm
     use fortnum_lapack_syev, only: fortnum_zhegv
     implicit none
@@ -20,7 +21,7 @@ module milca_vacuum_family
     public :: vacuum_matrix
 contains
     subroutine vacuum_matrix(equilibrium, nfp, m, n, nt, np, mu, aligned, matrix, &
-            asymmetry, status, wall, flux, conductance, coupling, decay, surface, kept)
+            asymmetry, status, wall, flux, conductance, coupling, decay, surface, kept, circuits)
         ! matrix(h1, h2) = 2 delta W_V per field period for the edge values of
         ! D^rho, or of B^2 D^rho for the aligned unknowns, of the harmonics
         ! exp(i(m theta + n zeta)), the integral of flux_assemble. nt x np
@@ -45,6 +46,9 @@ contains
         ! kept(nt, np): the wall has metal in these cells of its grid only, the same in
         ! each period. Its currents are then those of a triangulated wall
         ! (milca_thin_wall). The family n = 0 mod nfp is rejected.
+        ! circuits: shorted coils outside the edge, with or without a wall, their resistance
+        ! per length in units of mu. They carry the currents of the wall in coupling and
+        ! decay. Wall and coils are both ideal or both resistive.
         class(flux_equilibrium_t), intent(in) :: equilibrium
         integer, intent(in) :: nfp, m(:), n(:), nt, np
         real(dp), intent(in) :: mu
@@ -59,6 +63,7 @@ contains
         real(dp), allocatable, intent(out), optional :: decay(:)
         real(dp), intent(in), optional :: surface(:, :)
         logical, intent(in), optional :: kept(:, :)
+        type(coil_circuits_t), intent(in), optional :: circuits
         real(dp), parameter :: twopi = 2*acos(-1.0_dp)
         type(toroidal_nystrom_t) :: op, op_wall
         type(flux_point_t) :: e
@@ -69,24 +74,33 @@ contains
         complex(dp) :: wave
         real(dp) :: jac, b(3), gb(3, 3), q(3), t(12, 12), theta, zeta, orient, skew
         integer :: i, j, k, h, info, columns, fields
-        logical :: linked, walled, open
+        logical :: linked, walled, open, resistive
         status = 1; asymmetry = huge(1.0_dp)
         if (size(m) < 1 .or. size(n) /= size(m) .or. nfp < 1 .or. .not. mu > 0) return
         if (any(modulo(n - n(1), nfp) /= 0)) return
         linked = modulo(n(1), nfp) == 0
         walled = present(wall) .or. present(surface)
         if (present(wall) .and. present(surface)) return
-        open = present(kept)
-        if (open .and. (linked .or. .not. walled)) return
+        if (present(kept) .and. .not. walled) return
+        open = present(kept) .or. present(circuits)
+        if (open .and. linked) return
+        resistive = present(conductance)
+        if (present(circuits)) then
+            if (walled .and. (resistive .neqv. circuits%resistance > 0)) return
+            resistive = circuits%resistance > 0
+        end if
         if (nt <= 2*maxval(abs(m)) .or. np*nfp <= 2*maxval(abs(n))) return
         allocate (x(3, nt*np), w(nt, np), bt(nt, np), bz(nt, np), field(3, nt*np))
         columns = size(m)
         if (present(flux)) columns = merge(2, 1, flux)*size(m)
         fields = columns
-        if (linked .and. (present(conductance) .or. columns > size(m))) return
-        if (present(conductance)) then
-            if (.not. (walled .and. present(coupling) .and. present(decay))) return
-            if (.not. conductance > 0) return
+        if (linked .and. (resistive .or. columns > size(m))) return
+        if (resistive) then
+            if (.not. (present(coupling) .and. present(decay))) return
+            if (.not. (walled .or. present(circuits))) return
+            if (present(conductance)) then
+                if (.not. (walled .and. conductance > 0)) return
+            end if
             if (.not. open) fields = columns + (2*(nt/3) + 1)*(2*(np/3) + 1)
         end if
         allocate (g(nt*np, fields), phi(nt*np, fields))
@@ -249,7 +263,7 @@ contains
         end subroutine wall_modes
 
         subroutine open_wall()
-            ! Wall currents I with the inductance L_p next to the immobile plasma, the
+            ! Wall and coil currents I with the inductance L_p next to the immobile plasma, the
             ! resistance R and the flux P x of the field of the edge, both per period:
             !   lambda (L_p I + P x) + R I = 0
             ! adds x^H P^H L_p^(-1) P x for lambda -> infinity. B_j is the field of a
@@ -260,18 +274,10 @@ contains
             complex(dp), allocatable :: inductance(:, :), resistance(:, :), source(:, :, :), &
                 normal(:, :), reaction(:, :), potential(:, :), waves(:, :), amplitudes(:, :), &
                 along(:, :), flux_edge(:, :), work(:)
-            real(dp), allocatable :: rate(:), rwork(:), metal(:, :)
-            real(dp) :: element, sheet, scale, skewness
+            real(dp), allocatable :: rate(:), rwork(:)
+            real(dp) :: element, scale, skewness
             integer :: nw, mw, nh, at, modes
-            if (present(surface)) then
-                metal = surface
-            else
-                metal = wall_points(x, nt, np, wall)
-            end if
-            sheet = mu
-            if (present(conductance)) sheet = mu/conductance
-            call thin_wall_family(metal, nt, np, nfp, n(1), kept, mu, sheet, op%x, inductance, &
-                resistance, source, info)
+            call conductors(inductance, resistance, source)
             if (info /= 0) return
             nw = size(inductance, 1)
             element = op%ht*op%hz
@@ -335,11 +341,64 @@ contains
                     conjg(transpose(flux_edge(:, k:k))))
                 flux_edge(:, k) = rate(k)*flux_edge(:, k)
             end do
-            if (.not. present(conductance)) return
+            if (.not. resistive) return
             coupling = flux_edge; decay = rate
             scale = maxval(sum(abs(coupling)**2, 1)/decay)
             call keep(sum(abs(coupling)**2, 1)/decay > 1e-10_dp*scale)
         end subroutine open_wall
+
+        subroutine conductors(inductance, resistance, source)
+            ! Unknowns of the wall followed by those of the coils
+            complex(dp), allocatable, intent(out) :: inductance(:, :), resistance(:, :), &
+                source(:, :, :)
+            complex(dp), allocatable :: wall_l(:, :), wall_r(:, :), wall_b(:, :, :), &
+                coil_l(:, :), coil_r(:, :), coil_b(:, :, :), potential(:, :, :)
+            real(dp), allocatable :: metal(:, :), stations(:, :), steps(:, :)
+            integer, allocatable :: coil(:)
+            logical, allocatable :: cells(:, :)
+            real(dp) :: sheet
+            integer :: nw, nc, q
+            if (present(circuits)) then
+                call coil_family(circuits, nfp, n(1), mu, op%x, coil_l, coil_r, coil_b, &
+                    stations, steps, coil, info)
+                if (info /= 0) return
+                ! An ideal coil needs a norm of its current as well.
+                if (.not. resistive) coil_r = coil_l
+                if (.not. walled) then
+                    inductance = coil_l; resistance = coil_r; source = coil_b
+                    return
+                end if
+            end if
+            if (present(surface)) then
+                metal = surface
+            else
+                metal = wall_points(x, nt, np, wall)
+            end if
+            allocate (cells(nt, np), source=.true.)
+            if (present(kept)) cells = kept
+            sheet = mu
+            if (present(conductance)) sheet = mu/conductance
+            if (.not. present(circuits)) then
+                call thin_wall_family(metal, nt, np, nfp, n(1), cells, mu, sheet, op%x, &
+                    inductance, resistance, source, info)
+                return
+            end if
+            call thin_wall_family(metal, nt, np, nfp, n(1), cells, mu, sheet, op%x, wall_l, &
+                wall_r, wall_b, info, stations, potential)
+            if (info /= 0) return
+            nw = size(wall_l, 1); nc = size(coil_l, 1)
+            allocate (inductance(nw + nc, nw + nc), resistance(nw + nc, nw + nc), &
+                source(3, nw + nc, nt*np))
+            inductance = 0; resistance = 0
+            inductance(:nw, :nw) = wall_l; inductance(nw + 1:, nw + 1:) = coil_l
+            resistance(:nw, :nw) = wall_r; resistance(nw + 1:, nw + 1:) = coil_r
+            source(:, :nw, :) = wall_b; source(:, nw + 1:, :) = coil_b
+            do q = 1, size(coil)
+                inductance(nw + coil(q), :nw) = inductance(nw + coil(q), :nw) &
+                    + matmul(steps(:, q), potential(:, :, q))
+            end do
+            inductance(:nw, nw + 1:) = conjg(transpose(inductance(nw + 1:, :nw)))
+        end subroutine conductors
 
         subroutine keep(chosen)
             logical, intent(in) :: chosen(:)
