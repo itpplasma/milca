@@ -53,6 +53,69 @@ statistical interval are distinct states. Batch-means/CLT intervals are
 statistical with mixing assumptions, neither deterministic bounds nor
 finite-sample Tier P statements.
 
+## Comparison of two results
+
+Results \(Q_1\), \(Q_2\) of two solvers, or of a solver and a measurement, have
+numerical error bands \(e_1\), \(e_2\) and inputs that differ by known
+\(\delta\theta_i\). The deviation that these explain is at most
+
+\[
+D=\Big|\sum_i\frac{\partial Q}{\partial\theta_i}\,\delta\theta_i\Big|+e_1+e_2+e_\mathrm{lin},
+\]
+
+with the [derivatives](differentiability.md#uses-of-the-derivatives) of the
+equilibrium and the observable. \(e_\mathrm{lin}\) is the second-order remainder,
+from \(H\) or from a re-solve at \(\theta+\delta\theta\). Inputs known only within
+bounds \(|\delta\theta_i|\le\Delta_i\) contribute
+\(\sum_i|\partial_iQ|\,\Delta_i\). Deterministic parts add linearly. A
+statistical input error enters as an interval of stated confidence.
+
+| Finding | Verdict |
+|---|---|
+| \(\lvert Q_1-Q_2\rvert\le D\), and \(D\) within the tolerance of the observable | agreement |
+| \(\lvert Q_1-Q_2\rvert\le D\), but \(D\) larger than the tolerance | not decided, refine the side with the larger band |
+| \(\lvert Q_1-Q_2\rvert>D\), models identical | defect in a solver, a setup or a band, also when the deviation is within the tolerance |
+| \(\lvert Q_1-Q_2\rvert>D\), models differ | effect of the model, to be shown by a scan of the term that differs |
+
+- The tolerance states the accuracy that a use needs. The band states where the
+  solution lies. Neither replaces the other, and neither is widened after the
+  comparison.
+- The band of a comparison code comes from its own refinement in mesh, planes and
+  time step. A published value without one has an unknown band, and the comparison
+  is recorded without a verdict on the solver.
+- With estimated bands the verdict is an indicator, with enclosures a proof.
+- Near a marginal point \(\gamma\propto\sqrt{\theta-\theta_c}\), so \(\gamma\) has no
+  useful linearisation. The comparison uses \(\gamma^2\) or \(\theta_c\).
+
+## Error bands of magnetohydrodynamic results
+
+Equilibria and growth rates are candidates today. Their errors come from
+refinement series. For a discrete state \(U_h\) with residual \(R\) and
+an adjoint \(\lambda\) of the observable in a richer space,
+
+\[
+Q(U)-Q(U_h)\approx-\lambda^\dagger R(U_h),
+\]
+
+which is an indicator. A bound needs a stability constant and a nonlinear
+remainder. For a Hermitian pencil \(A-\mu M\) the residual
+\(r=Ay-\bar\mu My\), \(y^\dagger My=1\), gives an eigenvalue within
+\(\lVert r\rVert_{M^{-1}}\) of \(\bar\mu\), and with a proven gap \(g\) to the rest
+of the spectrum the distance is at most \(\lVert r\rVert_{M^{-1}}^2/g\).
+
+| Step | Content | Status it reaches | Gate |
+|---|---|---|---|
+| EB1 | algebraic error of each growth rate and state, from residual and factor | indicator, for Hermitian pencils certified-discrete with outward arithmetic | contains the value of a higher precision |
+| EB2 | discretisation error of nested equilibria and ideal growth rates by the adjoint residual in a richer radial and Fourier space, propagated from the equilibrium to the growth rate | indicator | efficiency index 0.5 to 2 on Solov'ev, cylinder and re-solved 3D cases |
+| EB3 | two-sided bounds of ideal eigenvalues, stage S4 of the [stability plan](stability.md#stages) | certified-discrete, certified-continuous in the cylinder | contains the analytic value |
+| EB4 | the same estimate for island states (NN2, MRxMHD) and non-Hermitian spectra, with left and right vectors and the condition number of the eigenvalue | indicator | manufactured states, tearing in the cylinder |
+| EB5 | stability constant and nonlinear remainder of the nested equilibrium (Newton-Kantorovich) | certified-discrete, continuous bound open | contains re-solved states |
+| EB6 | table of the benchmarks with \(Q_1\), \(Q_2\), \(e_1\), \(e_2\), input term and verdict | | every row of [stability benchmarks](stability-benchmarks.md) |
+
+EB1, EB2 and EB6 come first, because they decide open comparisons. The derivatives
+of steps MD2 to MD6 of the
+[derivative plan](differentiability.md#plan-for-magnetohydrodynamics) are their input.
+
 ## Probabilistic estimators for deterministic computations
 
 The probability space can be the estimator's own randomness while
