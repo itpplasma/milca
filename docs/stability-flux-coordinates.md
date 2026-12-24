@@ -167,6 +167,21 @@ D = \frac{2\mu_0p'(\psi)}{B^2}\,\boldsymbol\kappa\cdot(\mathbf B\times\mathbf k)
   B^2 kappa_perp = grad_perp(mu_0 p + B^2/2). The difference of the two growth
   rates is an estimate for the error of the equilibrium.
 
+**Fields without global surfaces.** Inside an island, `field_line_ballooning` needs only B and
+grad B in Cartesian coordinates, and mu_0 grad p and k at the start of the line. From
+B.grad alpha = 0 and div B = 0
+
+\[
+\frac{d\mathbf x}{dt}=\mathbf B,\qquad \frac{d\mathbf k}{dt}=-(\nabla\mathbf B)\cdot\mathbf k,\qquad
+p'(\psi)=\frac{\mathbf B\cdot(\nabla p\times\mathbf k)}{B^2}=\text{const},\qquad dt=\frac{dl}{B}.
+\]
+
+- Sheared screw pinch: equal to the flux-coordinate solver to 1e-9.
+- Island chain psi = ln(cosh x + 0.3 cos y), mu_0 p = 0.455 exp(-2 psi), B_z = 1, an exact equilibrium.
+  gamma^2 mu_0 rho is 0.072, 0.159, 0.102 and 0.013 at 0.1, 0.3, 0.4 and 0.6 of the distance from the
+  O-point to the X-point, and negative from 0.8 to the separatrix. Lines started
+  at two places of one surface agree to 1e-6 (at 0.1).
+
 **Finite n.** With the wave number w = n/iota, resistivity eta and kinematic
 viscosity nu, the local equation becomes
 

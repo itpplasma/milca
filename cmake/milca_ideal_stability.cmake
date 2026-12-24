@@ -63,6 +63,11 @@ set_tests_properties(ideal_flux_leaves ideal_flux_kink ideal_flux_uniform
     ideal_flux_vacuum ideal_flux_linked ideal_flux_wall_file
     PROPERTIES TIMEOUT 120 LABELS "mhd;stability;fast"
     ENVIRONMENT "OMP_NUM_THREADS=2;OPENBLAS_NUM_THREADS=1")
+add_executable(test_island_ballooning test/test_island_ballooning.f90)
+target_link_libraries(test_island_ballooning PRIVATE milca_ideal_flux_charts)
+add_test(NAME island_ballooning COMMAND test_island_ballooning)
+milca_test_labels(island_ballooning fast CLASSES mhd TARGETS test_island_ballooning)
+
 add_executable(test_resistive_modes test/test_resistive_modes.f90)
 target_link_libraries(test_resistive_modes PRIVATE milca_ideal_flux_charts)
 foreach(case waves diffusion viscous motion rotation drift ideal tearing chart free)
