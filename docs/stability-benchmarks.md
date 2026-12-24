@@ -729,6 +729,22 @@ step dt is in the inverse unit:
 - A uniform pressure stabilizes the mode through compression. MILCA gives 3.60e-4 at p = 0, 1.99e-4 at 3e-6 and
   0.72e-4 at 1e-5.
 
+**Error of the nested equilibrium on the ellipse.** iota = 1/2 is resonant with the (4, 2) harmonic of the equilibrium, two
+field periods. Nested surfaces need a current sheet there, on the layer of the tearing mode. Growth rates in 1/s of
+`examples/stability/tearing.nml` (eta = 1e-5 Ohm m, no viscosity, same stability settings) on equilibria of MILCA:
+
+| harmonics of the map | 4 | 8 | 16 | 32 radial elements |
+|---|---|---|---|---|
+| m <= 6, n <= 4 | 1128 | 1111 | 1098 | 1103 |
+
+| harmonics of the map | 3 | 6 | 12 | 24 radial elements |
+|---|---|---|---|---|
+| m <= 3, n <= 2, without (4, 2) | 1118 | 1117 | 1123 | 1119 |
+
+- With (4, 2) the rate scatters by +-1.4 % and does not converge, without it by +-0.3 %. dR/ds of (4, 2) at the surface even changes
+  sign between 8, 16 and 32 elements. VMEC++ gives 1122.
+- The equilibrium alone therefore limits this case to 1.4 %. The larger differences of JOREK and M3D-C1 are open.
+
 **M3D-C1 on the ellipse.** Three-dimensional version, eta = 5e-5 Ohm m, nu = 0.154 m^2/s, growth rates in the same unit:
 
 | dt = 20 | 10 | 5 | dt -> 0 | MILCA | JOREK, own run |

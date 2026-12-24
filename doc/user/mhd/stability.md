@@ -301,12 +301,12 @@ JOREK=/path/to/JOREK GVEC=/path/to/gvec/bin ./run.sh
 With
 
 ```fortran
-  accuracy = 0.05
+  accuracy = 0.01
 ```
 
 the program refines the harmonics, the radial cells, the rigid core and the angles one after the
 other. It keeps what changes the growth rate and repeats this until the sum of all changes is below
-5 %, at most six times:
+1 %, at most six times:
 
 ```text
 family n =  2: growth rate  5.5759E+04 +-  2.1743E+03 1/s
@@ -321,21 +321,36 @@ A single run without an unstable mode is no proof of stability, since the table 
 small. For a verdict on a device use
 
 ```fortran
-  n0 = -1          ! all families, without rows
-  accuracy = 0.05
+  n0 = -1          ! all families, without rows, accuracy = 0.01 by default
 ```
 
 It prints one line per family. The device is stable if every family is stable. This takes many runs, so
 start with `cells = 24`.
 
-The uncertainty does not contain the error of the equilibrium. Repeat the run with equilibria of
-different resolution, for VMEC 99, 199 and 399 surfaces.
+The error of the equilibrium enters with a second file of the same equilibrium at a finer
+resolution, for example 199 and 399 surfaces of VMEC or the radial elements of MILCA doubled:
+
+```fortran
+  equilibrium = 'wout_199.nc', equilibrium_fine = 'wout_399.nc'
+```
+
+The program then prints the rate of the finer one and adds the change to the uncertainty:
+
+```text
+finer equilibrium: growth rate 1.3245E+05 1/s, change 1.3718E+03 1/s
+```
+
+If the change does not shrink from one refinement to the next, the equilibrium itself does not
+converge. Two causes are known: a plasma that is ideally unstable to a mode with the periodicity
+of the machine, and a rational surface \(\iota=nN_P/m\) inside the plasma, \(N_P\) the number of field periods, where
+nested surfaces need a current sheet.
 
 ## All settings
 
 | Setting | Default | Meaning |
 |---|---|---|
 | `equilibrium` | | file of the [equilibrium](#equilibrium) |
+| `equilibrium_fine` | | the same equilibrium with a finer resolution, for the [uncertainty](#accuracy) |
 | `mass_density` | | on the axis, kg/m³ |
 | `density` | 1 | mass density over its axis value, polynomial coefficients in the normalised toroidal flux |
 | `problem` | `'ideal'` | `'ideal'`, `'resistive'` or `'ballooning'` |
