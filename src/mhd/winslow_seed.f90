@@ -1,5 +1,5 @@
 module milca_winslow_seed
-    ! Seed of the nested map by the Winslow map of each toroidal plane: the
+    ! Start of the nested map by the Winslow map of each toroidal plane: the
     ! plane coordinates X = (q1, q2) of the interior nodes minimise
     ! E = int |A|_F^2 / det A dy, A = dX/dy on the reference disk, which is the
     ! Dirichlet energy of the inverse map y(X). Its minimiser is injective for
@@ -10,12 +10,12 @@ module milca_winslow_seed
     ! exists exactly when the section is bounded by a Jordan curve (Rado-
     ! Kneser-Choquet applied to the harmonic inverse), so a plane is admitted
     ! only if its boundary polygon is simple. Boundary nodes keep their
-    ! positions; the plane solutions are projected onto the map's toroidal
-    ! modes by least squares.
+    ! positions.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
-    use milca_ideal_map, only: ideal_map_t
-    use milca_triangle_basis, only: triangle_basis_jet
+    use milca_grad_shafranov, only: gs_state_t, initialize_gs
+    use milca_toroidal_profile_leaves, only: seed_disk_boundary
+    use milca_triangle_basis, only: triangle_basis_jet, TRIANGLE_MAX_DEGREE
     use fortfem_triangle_duffy_quadrature, only: triangle_duffy_quadrature
     use milca_winslow_seed_leaves, only: winslow_density, winslow_gradient, &
         winslow_hessian, winslow_folded_density, winslow_folded_gradient, &
@@ -24,11 +24,12 @@ module milca_winslow_seed
         fortsparse_status_t, status_ok, FORTSPARSE_BACKEND_NATIVE, FORTSPARSE_SYM_GENERAL, FORTSPARSE_ORDER_AMD
     implicit none
     private
-    public :: winslow_seed, winslow_plane_energy, winslow_disc_init, winslow_disc_solve, &
+    public :: winslow_disc_mesh, winslow_disc_init, winslow_disc_solve, &
         WINSLOW_OK, WINSLOW_FAILED, WINSLOW_NOT_SIMPLE
 
     ! WINSLOW_NOT_SIMPLE: a section boundary is not a simple closed polygon,
     ! so no injective map exists
+    real(dp), parameter :: pi = acos(-1.0_dp)
     integer, parameter :: WINSLOW_OK = 0, WINSLOW_FAILED = 1, WINSLOW_NOT_SIMPLE = 2
 
     ! The disc mesh of a plane (reference nodes, cells, boundary flags) and
@@ -53,52 +54,30 @@ module milca_winslow_seed
     end type
 contains
 
-    subroutine winslow_seed(map, status, tolerance)
-        ! Replace map%x(1:2, :, :) by the plane-wise Winslow maps; status
-        ! WINSLOW_FAILED when a plane does not reach a map with positive
-        ! determinants and a gradient below tolerance times the energy per
-        ! length of the section (default 1e-10).
-        type(ideal_map_t), intent(inout) :: map
+    subroutine winslow_disc_mesh(mesh, boundary_nodes, degree, status)
+        ! The unit disc about (2, 0) in triangles of the degree
+        type(gs_state_t), intent(out) :: mesh
+        integer, intent(in) :: boundary_nodes, degree
         integer, intent(out) :: status
-        real(dp), intent(in), optional :: tolerance
-        type(winslow_disc_t) :: plane
-        real(dp), allocatable :: planes(:, :, :), normal(:, :), rhs(:, :)
-        integer :: j, m, a, info, plane_status(map%nphi)
-        integer, allocatable :: pivot(:)
+        real(dp) :: points(2, boundary_nodes), h
+        integer :: j
         status = WINSLOW_FAILED
-        call winslow_disc_init(plane, map%reference, map%conn, map%boundary)
-        allocate (planes(2, map%nodes, map%nphi))
-        !$omp parallel do default(shared) private(a) schedule(static) if(map%nphi > 1)
-        do j = 1, map%nphi
-            do a = 1, map%nodes
-                planes(:, a, j) = matmul(map%x(1:2, :, a), map%trig(:, j))
-            end do
-            call winslow_disc_solve(plane, planes(:, :, j), plane_status(j), tolerance)
+        if (degree < 2 .or. degree > TRIANGLE_MAX_DEGREE) return
+        ! Fewer, larger cells are the point of the high orders; the periodic
+        ! boundary spline needs four nodes.
+        if (boundary_nodes < merge(8, 4, degree <= 3)) return
+        do j = 1, boundary_nodes
+            call disc_boundary(real(j - 1, dp)/boundary_nodes, points(:, j))
         end do
-        !$omp end parallel do
-        do j = 1, map%nphi
-            if (plane_status(j) == WINSLOW_OK) cycle
-            status = plane_status(j)
-            return
-        end do
-        ! least squares on the plane values: (T T^t) c = T X
-        allocate (normal(map%nmode, map%nmode), rhs(map%nmode, 2*map%nodes), &
-            pivot(map%nmode))
-        normal = matmul(map%trig, transpose(map%trig))
-        do a = 1, map%nodes
-            do m = 1, 2
-                rhs(:, 2*(a - 1) + m) = matmul(map%trig, planes(m, a, :))
-            end do
-        end do
-        call dgesv(map%nmode, 2*map%nodes, normal, map%nmode, pivot, rhs, map%nmode, info)
-        if (info /= 0) return
-        do a = 1, map%nodes
-            if (map%boundary(a)) cycle
-            do m = 1, 2
-                map%x(m, :, a) = rhs(:, 2*(a - 1) + m)
-            end do
-        end do
-        status = WINSLOW_OK
+        h = 2*pi/boundary_nodes
+        call initialize_gs(mesh, points, h*h/2, status, degree, curve=disc_boundary, &
+            geometry_only=.true.)
+    end subroutine
+
+    subroutine disc_boundary(t, point)
+        real(dp), intent(in) :: t
+        real(dp), intent(out) :: point(2)
+        call seed_disk_boundary(t, pi, point(1), point(2))
     end subroutine
 
     subroutine winslow_disc_init(disc, reference, conn, boundary)
@@ -113,8 +92,10 @@ contains
 
     subroutine winslow_disc_solve(disc, x, status, tolerance)
         ! The Winslow map x(2, nodes) of one plane with the boundary nodes as
-        ! given; the interior is the start, folded or not. status as
-        ! winslow_seed.
+        ! given; the interior is the start, folded or not. WINSLOW_FAILED when
+        ! it does not reach a map with positive determinants and a gradient
+        ! below tolerance times the energy per length of the section (default
+        ! 1e-10).
         type(winslow_disc_t), intent(in) :: disc
         real(dp), intent(inout) :: x(:, :)
         integer, intent(out) :: status
@@ -132,16 +113,6 @@ contains
         x(2, :) = orientation*x(2, :)
         call plane_solve(disc, x, tol, status)
         x(2, :) = orientation*x(2, :)
-    end subroutine
-
-    subroutine winslow_plane_energy(map, x, eps, energy, min_det)
-        ! E and the smallest determinant of A of plane coordinates x(2, nodes)
-        type(ideal_map_t), intent(in) :: map
-        real(dp), intent(in) :: x(:, :), eps
-        real(dp), intent(out) :: energy, min_det
-        type(winslow_disc_t) :: plane
-        call plane_setup(plane, map%reference, map%conn, map%boundary)
-        call plane_energy(plane, x, eps, energy, min_det)
     end subroutine
 
     subroutine plane_setup(plane, reference, conn, boundary)

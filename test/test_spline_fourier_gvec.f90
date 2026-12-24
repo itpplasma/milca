@@ -9,7 +9,7 @@ program test_spline_fourier_gvec
     use milca_spline_fourier_map, only: sf_map_t, sf_map_init, sf_map_set_profiles, &
         sf_map_set_boundary, sf_map_initial, sf_map_full, sf_map_set_full, sf_map_energy, &
         sf_map_point, sf_map_axis_rows, sf_map_solve, sf_map_report_t, SF_OK
-    use milca_ideal_seed_3d, only: toroidal_profile_t
+    use milca_toroidal_profile, only: toroidal_profile_t
     use fortnum_bspline, only: bspline_workspace_t, bspline_init, bspline_set_knots, &
         bspline_eval_deriv
     use fortnum_status, only: fortnum_status_t

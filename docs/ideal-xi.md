@@ -86,9 +86,9 @@ These analytic limits take priority over code comparisons.
 ## Frozen-in energy and batched form
 
 `gen/milca_symbolic_ideal.f90` defines the frozen-in energy density
-\(w(F)=|Fb|^2/(2\mu_0 J)-pJ\), \(J=\sigma\det F\), from
-[ideal-map-3d.md](ideal-map-3d.md). The map, xi, GLL and current-sheet
-generators use it.
+\(w(F)=|Fb|^2/(2\mu_0 J)-pJ\), \(J=\sigma\det F\): \(B=Fb/J\) is the
+push-forward of a closed flux density \(b\), so B stays divergence-free and
+every label keeps its flux. The map, xi and current-sheet generators use it.
 The adiabatic extension and the Eulerian delta-W form used for global
 stability are in `gen/gen_ideal_dw.f90`
 ([stability.md](stability.md#global-3d-ideal-mhd-stability-p1e)).

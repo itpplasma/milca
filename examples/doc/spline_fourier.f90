@@ -7,7 +7,7 @@ program spline_fourier
     use milca_spline_fourier_map, only: sf_map_t, sf_map_init, sf_map_set_profiles, &
         sf_map_set_boundary, sf_map_initial, sf_map_solve, sf_map_point, &
         sf_map_report_t, SF_OK
-    use milca_ideal_seed_3d, only: toroidal_profile_t
+    use milca_toroidal_profile, only: toroidal_profile_t
     use fortplot, only: figure, subplot, plot, xlabel, ylabel, title, legend, savefig
     implicit none
     real(dp), parameter :: pi = acos(-1.0_dp)

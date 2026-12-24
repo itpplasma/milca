@@ -20,7 +20,7 @@ open repository [milca-benchmark-data](https://github.com/itpplasma/milca-benchm
 | [spline-Fourier map](https://github.com/itpplasma/milca/tree/main/benchmarks/spline-fourier) | 2D, 3D | VMEC++, GVEC |
 | [map from space to flux coordinates](https://github.com/itpplasma/milca/tree/main/benchmarks/flux-map-standard) and [against VMEC2000](https://github.com/itpplasma/milca/tree/main/benchmarks/flux-map-vs-vmec) | 2D, 3D | VMEC++, VMEC2000 |
 | [flux labels on the quasi-axisymmetric (QA) stellarator](https://github.com/itpplasma/milca/tree/main/benchmarks/label-qa) | 3D | QA vacuum field |
-| [free boundary](https://github.com/itpplasma/milca/tree/main/benchmarks/free-boundary-sf), [synthetic case](https://github.com/itpplasma/milca/tree/main/benchmarks/fb3d-synthetic) | 2D, 3D | VMEC++ |
+| [free boundary](https://github.com/itpplasma/milca/tree/main/benchmarks/free-boundary-sf) | 2D, 3D | VMEC++ |
 | [traced vacuum boundary](https://github.com/itpplasma/milca/tree/main/benchmarks/free-boundary-reference) | 3D | field lines of public coils |
 | [QA vacuum field](https://github.com/itpplasma/milca/tree/main/benchmarks/nn1_qa) | 3D | Biot-Savart |
 | [LHD coils](https://github.com/itpplasma/milca/tree/main/benchmarks/coil-box-lhd), [W7-X coils](https://github.com/itpplasma/milca/tree/main/benchmarks/coil-box-w7x) | 3D | Biot-Savart |

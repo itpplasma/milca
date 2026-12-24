@@ -9,7 +9,7 @@ program test_spline_fourier_start
         sf_map_initial, sf_map_centroid_axis, sf_map_fold_check, sf_map_point, &
         sf_map_set_profiles, SF_OK
     use milca_spline_fourier_start, only: sf_map_harmonic_start, sf_map_prolong
-    use milca_ideal_seed_3d, only: toroidal_profile_t
+    use milca_toroidal_profile, only: toroidal_profile_t
     use milca_equilibrium_import, only: imported_equilibrium_t, IMPORT_OK
     use milca_import_any, only: import_equilibrium
     implicit none

@@ -112,9 +112,7 @@ These are design points, not measured reactor operation.
 - [Landreman 2026, arXiv:2609.26742](https://arxiv.org/abs/2609.26742) gives
   analytic, non-axisymmetric toroidal MHD equilibria (steady Euler flows) with
   exact nested surfaces. They are counterexamples to Grad's conjecture and
-  exact 3D benchmarks. Its ε = 0 equations (7)–(8) are re-derived in
-  `gen/gen_landreman.f90`. The full 3D families are not. See the
-  [free-boundary benchmark](ideal-free-boundary.md#landreman-axisymmetric-benchmark).
+  exact 3D benchmarks. See the [oracles](nested-oracles.md).
 - [Gómez-Serrano, Liehr and Taylor 2026, arXiv:2609.24739](https://arxiv.org/abs/2609.24739)
   give a Lean-certified family of smooth counterexamples to Grad's conjecture
   with cyclic symmetry (abstract only).

@@ -3,7 +3,7 @@
 Question: which discrete formulation solves 3D ideal-MHD equilibria with
 nested or several regions in Eulerian unknowns on FortFEM's spline de Rham
 complex, with no gauge in the physics and no material map
-([ideal-map-3d.md](ideal-map-3d.md))?
+([ideal-xi.md](ideal-xi.md))?
 
 ## 1. Model
 

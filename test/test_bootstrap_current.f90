@@ -9,7 +9,7 @@ program test_bootstrap_current
     !     on the solved field returns the prescribed <j . B>.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use fortnum_polynomial, only: lagrange_deriv_weights
-    use milca_ideal_seed_3d, only: toroidal_profile_t
+    use milca_toroidal_profile, only: toroidal_profile_t
     use milca_spline_fourier_map
     use milca_spline_fourier_trust, only: sf_trust_solve
     use fortopt_trust_region, only: trust_region_options_t, trust_region_result_t, &

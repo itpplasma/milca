@@ -59,8 +59,8 @@ boundary measure, so that (R1) evaluated with the expansion equals (R1)
 evaluated with the exact $B_\mathrm{tan}$ for every test function.
 
 The exterior problems use FortFEM's toroidal-mode Steklov-Poincare maps $S_n$
-(axisymmetric $\Gamma$, as in `ideal_free_boundary`) and, for a 3D wall,
-`milca_exterior_nystrom` ([nonnested-exterior-operators.md](nonnested-exterior-operators.md)).
+(axisymmetric $\Gamma$) and, for a 3D wall, the Nystrom exterior
+([nonnested-exterior-operators.md](nonnested-exterior-operators.md)).
 With the conormal flux $t = R\,\partial_n u = \partial_s\Psi$, the trace basis
 $\phi_i$ of the boundary-element curve and $b_k$ as above,
 

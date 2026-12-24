@@ -15,7 +15,7 @@ Module `milca_spline_fourier_map`, mode `discretisation = 'spline_fourier'` of
 
 Find the ideal equilibrium with prescribed $p(s)$ and $\iota(s)$, or the
 enclosed toroidal current (`prescribe_current`), as the minimiser of the
-frozen-flux energy of the map lane ([ideal-map-3d](ideal-map-3d.md)), on a tensor-product basis whose Hessian is
+frozen-flux energy ([ideal-xi](ideal-xi.md#frozen-in-energy-and-batched-form)), on a tensor-product basis whose Hessian is
 block banded in $\rho$.
 
 ## Model
@@ -761,8 +761,7 @@ The result is labelled a stationary point with $k$ negative directions
 (`negative_directions`, `critical_point`), never a minimum. The stationary
 solve needs the harmonic $\lambda$: the spline $\lambda$ leaves the
 relabelling direction with zero curvature, and the undamped step along it
-is undefined. The triangle-Fourier mode takes its own continuation
-(`tri_pressure_continuation`). It is limited to a fixed boundary.
+is undefined. It is limited to a fixed boundary.
 
 **Rippled minimum.** The precise quasi-axisymmetric boundary with
 $p=p_0(1-s)$, $\langle\beta\rangle=1\,\%$ and 8 to 16 elements is unstable to

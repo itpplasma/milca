@@ -16,9 +16,7 @@ evolution.
   elements). The forward model takes I as input (prescribed, or from a circuit
   evolution). The inverse problem (TIAGO) treats I as unknowns with priors.
   MILCA returns u and the derivatives du/dI = -J^-1 dF/dI on the Newton
-  factorisation (extra right-hand sides), and the JVP/VJP of observables, as
-  the map lane's circuit interface already does
-  ([free-boundary-nested-map-3d.md](free-boundary-nested-map-3d.md)).
+  factorisation (extra right-hand sides), and the JVP/VJP of observables ([nested free boundary](spline-fourier-map.md#derivatives-in-the-data)).
 - **Symbolic and differentiable.** The pointwise terms (the field and energy
   of a circuit element on a quadrature point, the thin-wall magnetic and
   dissipation densities, the Ohm's-law and circuit couplings) are FortSym

@@ -82,7 +82,7 @@ program test_flux_surface_boundary
     use milca_flux_surface_boundary, only: flux_surface_boundary, flux_surface_report_t, &
         flux_surface_toroidal_flux, flux_surface_problem_t, flux_surface_problem_init, FS_OK
     use milca_spline_fourier_free_boundary, only: sf_mgrid_field_t, sf_mgrid_field_set_currents
-    use milca_ideal_fb_mgrid, only: mgrid_basis_init
+    use milca_mgrid_basis, only: mgrid_basis_init
     use flux_surface_test_field, only: helical_field_t, r0, shift, nfp
     implicit none
     integer, parameter :: nt = 64, np = 32

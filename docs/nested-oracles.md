@@ -203,10 +203,6 @@ from the exact B on that chart. The leaf `nested_sheared_axis_well` supplies
 the volume and toroidal-flux densities per unit label and their second
 rho-derivatives, which give the near-axis magnetic well.
 
-The oracles do not enter a solve. `ideal_seed_3d_init` and
-`map_3d_equilibrium` ([ideal-seed-3d.md](ideal-seed-3d.md)) supply the 3D map
-path. The integer family enters as the D8 cases `landreman_3d_nested` and
-`issan_3d_nonsymmetric`. Only boundary, toroidal flux and profiles enter the
-initializer, and the oracle fields enter diagnostics only. The sheared family
-is not a D8 case. The axisymmetric `map_equilibrium` returns `EQ_UNAVAILABLE`
-for `ntor/=0`.
+The spline-Fourier map takes the exact surfaces, flux and profiles of all three
+families in `test_spline_fourier_exact`: its field and force converge to the
+exact ones.

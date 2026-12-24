@@ -115,7 +115,7 @@ program test_spline_fourier_free_boundary
         sf_map_initial, sf_map_centroid_axis, sf_map_free_boundary, SF_OK, SF_R, SF_Z, sf_map_energy
     use milca_spline_fourier_free_boundary, only: sf_vacuum_t, sf_vacuum_init, &
         sf_vacuum_field, sf_vacuum_energy, sf_mgrid_field_t, sf_mgrid_field_set_currents
-    use milca_ideal_fb_mgrid, only: mgrid_basis_init
+    use milca_mgrid_basis, only: mgrid_basis_init
     use sf_fb_test_fields, only: dipoles_t, no_field_t
     implicit none
     real(dp), parameter :: pi = acos(-1.0_dp)

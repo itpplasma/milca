@@ -6,7 +6,6 @@ module milca_equilibrium_harness
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
     use milca_equilibrium_state, only: equilibrium_state_t
-    use milca_triangle_basis, only: TRIANGLE_MAX_DEGREE
     implicit none
     private
     public :: equilibrium_case_t, equilibrium_resolution_t, equilibrium_start_t
@@ -22,18 +21,10 @@ module milca_equilibrium_harness
         character(80) :: oracle
     end type
     type(equilibrium_case_t), parameter :: cases(*) = [ &
-        equilibrium_case_t('landreman_3d_nested', 'map', &
-            'Landreman exact nested reference; supplied boundary and toroidal profiles'), &
-        equilibrium_case_t('issan_3d_nonsymmetric', 'map', &
-            'Issan exact nested reference; supplied boundary and toroidal profiles'), &
-        equilibrium_case_t('solovev', 'map', 'Solovev A3; independent 2D GS'), &
         equilibrium_case_t('cerfon-iter-0', 'psi', 'Cerfon-Freidberg symmetric ITER A=0'), &
         equilibrium_case_t('cerfon-iter-155', 'psi', 'Cerfon-Freidberg symmetric ITER A=-0.155'), &
         equilibrium_case_t('cerfon-nstx-0', 'psi', 'Cerfon-Freidberg symmetric NSTX A=0'), &
         equilibrium_case_t('cerfon-nstx-1', 'psi', 'Cerfon-Freidberg symmetric NSTX A=1'), &
-        equilibrium_case_t('shaped', 'map', 'shaped Solovev; independent 2D GS'), &
-        equilibrium_case_t('seed', 'map', 'nested A3; exact flux and 2D GS'), &
-        equilibrium_case_t('seedshaped', 'map', 'nested shaped; exact flux and 2D GS'), &
         equilibrium_case_t('limiter-jump', 'psi', 'manufactured compact flux bump'), &
         equilibrium_case_t('limiter-smooth', 'psi', 'manufactured compact flux bump'), &
         equilibrium_case_t('targets-jump', 'psi', 'manufactured compact flux bump'), &
@@ -156,14 +147,9 @@ contains
         report%oracle = spec%oracle
         call equilibrium_start(start_name, start, status)
         if (status /= D8_OK) return
-        ! The psi lane needs the GS solver (P2/P3); the isoparametric map lane
-        ! admits every Lagrange degree of the triangle basis.
-        if (resolution%degree < 2) return
-        if (resolution%degree > merge(TRIANGLE_MAX_DEGREE, 3, lane == 'map')) return
-        if (resolution%boundary_nodes < merge(8, 4, resolution%degree <= 3)) return
-        ! Map seeds are the retained interior pullback or nested-axis seed;
-        ! the free-boundary offset registry currently belongs to the psi lane.
-        if (lane == 'map' .and. start_name /= 'legacy') return
+        ! the GS solver takes P2 and P3
+        if (resolution%degree < 2 .or. resolution%degree > 3) return
+        if (resolution%boundary_nodes < 4) return
         report%status = D8_BAD_REPORT
         call solve(spec, resolution, start, state, report, equilibrium)
         if (report%status /= D8_OK) return

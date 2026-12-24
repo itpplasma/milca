@@ -11,7 +11,7 @@ program test_spline_fourier_sensitivity
         sf_map_report_t
     use milca_spline_fourier_sensitivity, only: sf_data_t, sf_linear_t
     use milca_spline_fourier_flux, only: sf_flux, sf_flux_pullback
-    use milca_ideal_seed_3d, only: toroidal_profile_t
+    use milca_toroidal_profile, only: toroidal_profile_t
     use milca_ideal_flux, only: flux_space_t, flux_space_init
     use milca_ideal_flux_vmec, only: vmec_flux_t
     use milca_ideal_families, only: family_mode_t, family_lowest

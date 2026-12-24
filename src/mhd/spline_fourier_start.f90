@@ -14,15 +14,14 @@ module milca_spline_fourier_start
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_spline_fourier_map, only: sf_map_t, SF_OK, SF_BAD_INPUT, SF_FOLDED, &
         SF_R, SF_Z, SF_LAMBDA, sf_map_radial_basis, sf_map_wave
-    use milca_ideal_seed_3d, only: ideal_seed_disk_mesh
     use milca_grad_shafranov, only: gs_state_t
-    use milca_winslow_seed, only: winslow_disc_t, winslow_disc_init, winslow_disc_solve, &
+    use milca_winslow_seed, only: winslow_disc_t, winslow_disc_mesh, winslow_disc_init, winslow_disc_solve, &
         WINSLOW_OK
     use milca_curved_triangle, only: triangle_locate
     use milca_triangle_basis, only: triangle_basis_jet
     implicit none
     private
-    public :: sf_map_harmonic_start, sf_map_prolong
+    public :: sf_map_harmonic_start, sf_map_prolong, sf_map_project
 
     real(dp), parameter :: pi = acos(-1.0_dp)
 
@@ -58,7 +57,7 @@ contains
         if (present(boundary_nodes)) nb = boundary_nodes
         fe = 3
         if (present(degree)) fe = degree
-        call ideal_seed_disk_mesh(mesh, nb, fe, local)
+        call winslow_disc_mesh(mesh, nb, fe, local)
         if (local /= 0) return
         call winslow_disc_init(disc, mesh%points, mesh%triangles, mesh%boundary)
         call locate_samples(map, mesh, cells, shapes, local)
@@ -107,7 +106,7 @@ contains
             status = merge(SF_FOLDED, SF_BAD_INPUT, all(plane_status <= 1))
             return
         end if
-        call project(map, values, local)
+        call sf_map_project(map, values, local)
         if (local /= 0) return
         map%y(:, :, SF_LAMBDA) = 0
         status = SF_OK
@@ -168,8 +167,9 @@ contains
         status = 0
     end subroutine
 
-    subroutine project(map, values, status)
-        ! Fourier coefficients a_k(rho_r) of the samples on the uniform angles,
+    subroutine sf_map_project(map, values, status)
+        !! R and Z of map below its boundary slot from values(R:Z, r, i, j) at
+        !! rho_r, theta_i, phi_j: Fourier coefficients a_k(rho_r) of the samples on the uniform angles,
         ! then per mode and field the least-squares fit
         ! min sum_r w_r (sum_s y_s psi_s(rho_r) - a_k(rho_r))^2 over the free
         ! slots s, the boundary slot held

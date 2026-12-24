@@ -10,7 +10,7 @@
   phiedge = 1.0
   iota = -2.0
   pressure = 1.0e5, -1.0e5
-  discretisation = 'spline_fourier', radial_elements = 8, degree = 3
+  radial_elements = 8, degree = 3
   map_mpol = 4, map_ntor = 2
   tolerance = 1e-10
 /

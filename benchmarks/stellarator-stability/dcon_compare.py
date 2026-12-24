@@ -48,7 +48,7 @@ def solve(case, name, phiedge, profiles, mpol):
     text += [f'  rbc(0,{m}) = {rbc[m]:.15g}, zbs(0,{m}) = {zbs[m]:.15g},'
              for m in range(mpol + 1)]
     text += profiles
-    text += ["  discretisation = 'spline_fourier', radial_elements = 16,",
+    text += ["  radial_elements = 16,",
              f"  map_mpol = {mpol + 4}, map_ntor = 0, raxis_cc = 1.0,",
              f"  max_iterations = 400, wout_file = '{name}.nc'", '/']
     with open(name + '.nml', 'w') as f:
