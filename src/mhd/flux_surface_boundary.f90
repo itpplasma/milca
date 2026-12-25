@@ -2,20 +2,24 @@
 !> (docs/resonant-boundary-certificate.md, equations (2) to (4)).
 !>
 !> The boundary is sampled as R(theta_i, phi_j), Z(theta_i, phi_j) on a uniform
-!> grid over one field period. Each point moves on the ray from the centroid c_j
-!> of its start section through its start position x_0,
-!>   (R, Z) = x_0 + w e,   e = (x_0 - c_j)/|x_0 - c_j|,   w = sum_k c_k {cos, sin}(m theta - k nfp phi),
-!> so sections stay star-shaped about c_j while w > -|x_0 - c_j|, and the points keep
-!> the smooth angular distribution of the start. The coefficients c minimise |F|^2,
+!> grid over one field period. Each point moves along a fixed direction e of its section,
+!>   (R, Z) = x_0 + w e,   w = sum_k c_k {cos, sin}(m theta - k nfp phi).
+!> e is the ray (x_0 - c_j)/|x_0 - c_j| from the centroid c_j of the start section,
+!> which gives w the narrowest spectrum. If a start section is not star-shaped about
+!> its centroid, e = (Z_theta, -R_theta)/l in every section, the normal with the mean l
+!> of |x_theta|, transverse to any section and without harmonics beyond those of the
+!> start. The points keep the smooth angular distribution of the start. The
+!> coefficients c minimise |F|^2,
 !>   F_ij = B.N/(sum |B|^2 |N|^2)_0^(1/2),   F_last = (Phi - Phi_0)/|Phi_0|,
 !> N = x_theta x x_phi from spectral derivatives, Phi the enclosed toroidal flux
 !> and the subscript 0 the start, by the trust-region Levenberg-Marquardt method
 !> of fortopt with the exact Jacobian
 !>   d(B.N) = (grad B dx).N + B.(dx_theta x x_phi + x_theta x dx_phi)
 !> and the exact first variation of the discrete flux integral, both from the
-!> field gradient of sf_external_field_t%field_jacobian. A trial on which a
-!> section is not star-shaped or leaves the field grid is rejected.
-!> The report carries the largest change of w in the last accepted step.
+!> field gradient of sf_external_field_t%field_jacobian. A trial on which e is no
+!> longer transverse to a section (on rays: a section not star-shaped about c_j)
+!> or a section leaves the field grid is rejected.
+!> The report carries the largest displacement in the last accepted step.
 module milca_flux_surface_boundary
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_spline_fourier_free_boundary, only: sf_external_field_t
@@ -27,9 +31,9 @@ module milca_flux_surface_boundary
     public :: flux_surface_report_t, flux_surface_boundary, flux_surface_toroidal_flux
     public :: flux_surface_resample
     public :: flux_surface_problem_t, flux_surface_problem_init
-    public :: FS_OK, FS_NOT_CONVERGED, FS_NOT_STAR_SHAPED, FS_SOLVE_FAILED, FS_FIELD_FAILED
+    public :: FS_OK, FS_NOT_CONVERGED, FS_FOLDED, FS_SOLVE_FAILED, FS_FIELD_FAILED
 
-    integer, parameter :: FS_OK = 0, FS_NOT_CONVERGED = 1, FS_NOT_STAR_SHAPED = 3, &
+    integer, parameter :: FS_OK = 0, FS_NOT_CONVERGED = 1, FS_FOLDED = 3, &
         FS_SOLVE_FAILED = 4, FS_FIELD_FAILED = 5
     integer, parameter :: nrho = 16
     real(dp), parameter :: pi = acos(-1.0_dp)
@@ -38,7 +42,7 @@ module milca_flux_surface_boundary
         integer :: status = FS_NOT_CONVERGED
         !> trust-region iterations and rejected trial steps
         integer :: iterations = 0, rejected = 0
-        !> largest change of w in the last accepted step (m)
+        !> largest displacement in the last accepted step (m)
         real(dp) :: correction = huge(1.0_dp)
         !> rms of B.n/|B| on the start and on the final boundary
         real(dp) :: normal_field_start = 0.0_dp, normal_field = 0.0_dp
@@ -54,9 +58,11 @@ module milca_flux_surface_boundary
         class(sf_external_field_t), pointer :: field => null()
         integer :: nfp = 1, nt = 0, np = 0, nb = 0
         real(dp) :: target_flux = 0.0_dp, normal_scale = 1.0_dp
+        !> 1 for sections that run counter-clockwise in (R, Z), else -1
+        real(dp) :: orient = 1.0_dp
         real(dp), allocatable :: r0(:, :), z0(:, :), er(:, :), ez(:, :), w(:, :)
         real(dp), allocatable :: basis(:, :, :), dth(:, :), dph(:, :)
-        !> of the last residual call: 0, 1 a section not star-shaped, 2 field failed
+        !> of the last residual call: 0, 1 a section turned against e, 2 field failed
         integer :: info = 0
         real(dp) :: flux = 0.0_dp, normal_field = 0.0_dp, correction = huge(1.0_dp)
         real(dp) :: jacobian_seconds = 0.0_dp
@@ -94,7 +100,7 @@ contains
         call problem%residual(c, f, status)
         report%normal_field_start = problem%normal_field
         if (status /= OPT_OK) then
-            report%status = merge(FS_NOT_STAR_SHAPED, FS_FIELD_FAILED, problem%info == 1)
+            report%status = merge(FS_FOLDED, FS_FIELD_FAILED, problem%info == 1)
             return
         end if
         options%reduction_tolerance = 1.0e-10_dp
@@ -130,7 +136,7 @@ contains
         integer, intent(in) :: nfp, mpol, ntor
         real(dp), intent(in) :: target_flux, r(:, :), z(:, :)
         real(dp), allocatable :: rt(:, :), zt(:, :), rp(:, :), zp(:, :), b(:, :), rho(:, :)
-        real(dp) :: n3(3)
+        real(dp) :: n3(3), length
         integer :: nt, np, i, j, status
 
         nt = size(r, 1); np = size(r, 2)
@@ -146,6 +152,7 @@ contains
         problem%r0 = r; problem%z0 = z
         allocate (problem%er(nt, np), problem%ez(nt, np), problem%w(nt, np))
         problem%w = 0
+        call tangents(problem, r, z, rt, zt, rp, zp)
         do j = 1, np
             problem%er(:, j) = r(:, j) - sum(r(:, j))/nt
             problem%ez(:, j) = z(:, j) - sum(z(:, j))/nt
@@ -153,7 +160,12 @@ contains
         rho = hypot(problem%er, problem%ez)
         problem%er = problem%er/rho
         problem%ez = problem%ez/rho
-        call tangents(problem, r, z, rt, zt, rp, zp)
+        problem%orient = sign(1.0_dp, sum(zt*problem%er - rt*problem%ez))
+        if (any(problem%orient*(zt*problem%er - rt*problem%ez) <= 0)) then
+            length = sum(hypot(rt, zt))/(nt*np)
+            problem%er = problem%orient*zt/length
+            problem%ez = -problem%orient*rt/length
+        end if
         call sample(field, nfp, r, z, b, status)
         problem%normal_scale = 1
         if (status == 0) then
@@ -189,13 +201,17 @@ contains
         call flux_surface_toroidal_flux(self%field, self%nfp, r, z, self%flux, self%info)
         status = OPT_DOMAIN
         if (self%info /= 0) return
+        call tangents(self, r, z, rt, zt, rp, zp)
+        if (any(self%orient*(zt*self%er - rt*self%ez) <= 0)) then
+            self%info = 1
+            return
+        end if
         allocate (b(3, nt*np))
         call sample(self%field, self%nfp, r, z, b, info)
         if (info /= 0) then
             self%info = 2
             return
         end if
-        call tangents(self, r, z, rt, zt, rp, zp)
         ratio = 0
         do j = 1, np
             do i = 1, nt
@@ -281,7 +297,7 @@ contains
         real(dp), intent(in) :: x(:)
         real(dp), allocatable :: w(:, :)
         w = reshape(matmul(reshape(self%basis, [self%nt*self%np, self%nb]), x), [self%nt, self%np])
-        self%correction = maxval(abs(w - self%w))
+        self%correction = maxval(abs(w - self%w)*hypot(self%er, self%ez))
         self%w = w
     end subroutine problem_accepted
 
@@ -331,7 +347,9 @@ contains
     end subroutine cylindrical_jet
 
     !> Toroidal flux of the field through the sections phi_j, averaged over the planes.
-    !> Each section must be star-shaped about its centroid (info = 1 otherwise; 2: field failed).
+    !> The rays from the centroid cover a section that is not star-shaped about it
+    !> several times, and the sign of jac cancels all but one, so the field only has to
+    !> be regular on them (info = 2: field failed).
     subroutine flux_surface_toroidal_flux(field, nfp, r, z, flux, info)
         class(sf_external_field_t), intent(in) :: field
         integer, intent(in) :: nfp
@@ -364,7 +382,6 @@ contains
             do q = 1, nrho
                 do i = 1, nt
                     jac = orient*((r(i, j) - r0)*zt(i) - (z(i, j) - z0)*rt(i))
-                    if (jac <= 0) info = 1
                     flux = flux + wrho(q)*rho(q)*jac*b(2, i + (q - 1)*nt)*2*pi/(nt*np)
                 end do
             end do

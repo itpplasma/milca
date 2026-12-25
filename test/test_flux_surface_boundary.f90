@@ -97,7 +97,7 @@ program test_flux_surface_boundary
     call flux_surface_toroidal_flux(field, nfp, r, z, flux, info)
     call check(info == 0 .and. abs(flux - pi*(0.19_dp**2 + 0.5_dp*(0.004_dp**2 + 0.003_dp**2 + 0.002_dp**2))) &
         < 1.0e-12_dp, 'enclosed flux of the start boundary')
-    call taylor_remainder()
+    call taylor_remainder(r, z)
     call flux_surface_boundary(field, nfp, 16, 8, pi*a**2, r, z, report, tolerance=1.0e-12_dp)
     error = distance(r, z)
     print '(a,i0,a,i0,a,es9.2,a,es9.2,a,es9.2)', 'near start: iterations ', report%iterations, &
@@ -109,6 +109,7 @@ program test_flux_surface_boundary
     call check(report%normal_field < 1.0e-6_dp .and. report%normal_field_start > 1.0e-3_dp, 'normal field removed')
     call check(report%iterations <= 8, 'at most 8 steps from near the surface')
     call far_start()
+    call bean_start()
     call tabulated_field()
     print '(a)', 'PASS flux-surface boundary'
 
@@ -148,7 +149,8 @@ contains
     end function distance
 
     !> |F(c + t v) - F(c) - t J v| falls as t^2, for the normal-field rows and for the flux row
-    subroutine taylor_remainder()
+    subroutine taylor_remainder(r, z)
+        real(dp), intent(in) :: r(:, :), z(:, :)
         type(flux_surface_problem_t) :: problem
         real(dp), allocatable :: c(:), v(:), f0(:), ft(:), jac(:, :), jv(:)
         real(dp) :: e(5), ef(5), t
@@ -188,6 +190,25 @@ contains
             ' rejected ', report%rejected, ' B.n/B ', report%normal_field, ' error ', error
         call check(report%status == FS_OK .and. error < 5.0e-6_dp, 'far start: exact flux surface')
     end subroutine far_start
+
+    !> Sections x = 0.15 cos(theta) + bend cos(2 theta), y = 0.22 sin(theta) about the
+    !> helical axis enclose the flux pi 0.15 0.22, since B_phi = 1, and are not star-shaped
+    !> about their centroid for bend > 0.15/sqrt(2)
+    subroutine bean_start()
+        real(dp), parameter :: bend = 0.12_dp
+        real(dp) :: rb(nt, np), zb(nt, np), theta, phi
+        integer :: i, j
+        do j = 1, np
+            do i = 1, nt
+                theta = 2*pi*(i - 1)/nt; phi = 2*pi*(j - 1)/(nfp*np)
+                rb(i, j) = r0 + shift*cos(nfp*phi) + 0.15_dp*cos(theta) + bend*cos(2*theta)
+                zb(i, j) = shift*sin(nfp*phi) + 0.22_dp*sin(theta)
+            end do
+        end do
+        call flux_surface_toroidal_flux(field, nfp, rb, zb, flux, info)
+        call check(info == 0 .and. abs(flux - pi*0.15_dp*0.22_dp) < 1.0e-12_dp, 'enclosed flux of a bean')
+        call taylor_remainder(rb, zb)
+    end subroutine bean_start
 
     !> The same field tabulated on an mgrid and interpolated locally, off the nodes and planes.
     subroutine tabulated_field()

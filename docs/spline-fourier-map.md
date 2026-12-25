@@ -631,8 +631,9 @@ closed by pressure balance. It is the flux surface of the coil field that
 encloses `phiedge` ([derivation](resonant-boundary-certificate.md), equations
 (2) to (4)), and the interior is then solved at that boundary. Each boundary
 point moves by $w$ on the ray from the centroid of its start section through
-its start position, so the sections stay star-shaped and the points keep the
-angles of the start. The Fourier coefficients of $w$ minimise
+its start position. Where a start section is not star-shaped about its centroid,
+as the bean of W7-X, the points move along the normals of the sections instead.
+The Fourier coefficients of $w$ minimise
 
 $$
 \frac{\sum_{ij}(\mathbf B\cdot\mathbf N)_{ij}^2}{\sum_{ij}\big(|\mathbf B|^2|\mathbf N|^2\big)_{0,ij}}+\Big(\frac{\Phi-\Phi_0}{\Phi_0}\Big)^2
@@ -648,8 +649,8 @@ $$
 $$
 
 and the exact first variation of the discrete flux integral. A trial step on
-which a section is not star-shaped or leaves the field grid is rejected and the
-trust region shrinks. Where the interior of the deck folds under the new
+which the direction of motion is no longer transverse to a section, or a section
+leaves the field grid, is rejected and the trust region shrinks. Where the interior of the deck folds under the new
 boundary, the map starts again from it about the centroid axis. `flux_surface_modes` sets the poloidal and toroidal mode
 numbers of $w$, by default $\max(20,2M+4)$ and $\max(12,2N+4)$ for map modes
 $M,N$. The far start is first solved with half of them, where its many steps
@@ -708,7 +709,8 @@ and at finite pressure it is the vacuum end of a pressure continuation.
 - On the flux surface the Jacobian has the singular values $\Phi'|m\iota-n|$. Pressure balance has $(m\iota-n)^2$.
 - With pressure or plasma current the exterior field is tangent to every boundary by construction, so $\mathbf B\cdot\mathbf N=0$ closes nothing and pressure balance remains the closure. The deck is refused.
 - The coil field is interpolated locally in $R$, $Z$ and $\varphi$ (degree `mgrid_degree`). At fixed $(R,Z)$ the toroidal Fourier series of a modular-coil field does not converge where the circle passes a coil: for the QA coils below, 36 planes and harmonics up to 17 give a field wrong by up to 30 % on the boundary.
-- The toroidal flux is integrated over sections that must be star-shaped about their centroid.
+- The toroidal flux is integrated on the rays from the centroid of each section with the sign of their Jacobian, so it holds for sections that are not star-shaped as long as the coil field is regular on the rays.
+- Along the normals the closure needs a start near the surface: from a bean in place of a circle, 0.1 m away at a minor radius of 0.2 m, it stops in a local minimum with $\mathbf B\cdot\mathbf N/|\mathbf B||\mathbf N|$ of 5 %. Above 1 % the run fails.
 
 Distance of the boundary from the field-line-traced flux surface, in the
 poloidal planes, 8 radial elements of degree 3:
