@@ -492,6 +492,40 @@ exactly, so $B = B_c$. A background with $\nabla\times B_c \ne 0$ keeps
 neither Ampere's law nor the force balance, as in
 [island-pressure-jorek](../benchmarks/island-pressure-jorek/README.md).
 
+## Nested equilibrium as input
+
+What pressure and bootstrap current does a plasma have in real coils once islands may form? `coil_box_equilibrium` takes both
+from a nested equilibrium of the same coils with the surfaces $s = \rho^2$, Jacobian $\mathcal J$ and pressure $p_0(\rho)$:
+
+- `flux_label_t` finds $(\rho, \theta, \zeta)$ of every quadrature point by Newton's method.
+- The heat source holds $p_0$. For $\chi_\parallel \to \infty$ the pressure is constant on a surface, and the average of
+  $-\nabla\cdot(\chi_\perp\nabla p) = S$ over the angles gives
+
+$$S = -\frac{\chi_\perp}{\langle\mathcal J\rangle}\frac{d}{d\rho}\Big(\langle\mathcal J|\nabla\rho|^2\rangle\frac{dp_0}{d\rho}\Big). \tag{N1}$$
+
+  With $p_0'(1) = 0$ no heat leaves the plasma, and the pressure outside is zero.
+- The current $(k\cdot\nabla p)B$ has $k$ of the [reduced model](reduced-mhd-nn2.md#bootstrap-current), zero outside the plasma, and there
+  is no loop voltage.
+
+Without islands the state is then the nested one, with its pressure, net current and rotational transform.
+
+The precise QA stellarator of the [coil tolerances](../benchmarks/coil-tolerances/README.md) at 256 kPa on the axis and a bootstrap current of
+1.37 MA, `coil_box_equilibrium` with a free boundary, 8 rings of elements of degree 3, five toroidal modes and
+$\chi_\parallel/\chi_\perp = 10^4$:
+
+| | nested | box | difference |
+|---|---|---|---|
+| $p$ on the axis (kPa) | 256.3 | 256.3 | 0 % |
+| net current (MA), 12 rings of degree 2 | 1.371 | 1.347 | -1.7 % |
+| $\iota$ at $s = 0.33$ | 0.5435 | 0.5505 | 1.3 % |
+| 0.46 | 0.5620 | 0.5710 | 1.6 % |
+| 0.58 | 0.5793 | 0.5820 | 0.5 % |
+| 0.73 | 0.5949 | 0.5963 | 0.2 % |
+
+- The coils alone have $\iota = 0.41$.
+- 12 rings of degree 2 give the same $\iota$ within 0.0007.
+- **Open:** the surfaces in the box deviate from the nested ones by up to 4 % of the radius at the edge, mostly with $m = 3$.
+
 ## Frozen-current field
 
 `milca_frozen_current` computes the field of a prescribed current density

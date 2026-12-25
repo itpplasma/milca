@@ -3485,7 +3485,7 @@ target_link_libraries(milca_coil_box PUBLIC milca)
 add_executable(coil_box_vacuum app/coil_box_vacuum.f90)
 target_link_libraries(coil_box_vacuum PRIVATE milca_coil_box)
 add_executable(coil_box_equilibrium app/coil_box_equilibrium.f90)
-target_link_libraries(coil_box_equilibrium PRIVATE milca_coil_box)
+target_link_libraries(coil_box_equilibrium PRIVATE milca_coil_box milca_ideal_vmec)
 # Coil-driven vacuum in a mapped box against direct Biot-Savart (synthetic).
 add_test(NAME coil_box_vacuum_synthetic COMMAND coil_box_vacuum case.nml
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/test/data/coil_box)

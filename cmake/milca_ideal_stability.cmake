@@ -50,7 +50,7 @@ if(TARGET milca_gen_support)
     set_tests_properties(ideal_flux_exact_identities_and_regeneration PROPERTIES
         TIMEOUT 600 LABELS "mhd;stability")
 endif()
-target_sources(milca_mhd PRIVATE src/mhd/flux_chart.f90 src/mhd/ideal_flux.f90
+target_sources(milca_mhd PRIVATE src/mhd/flux_chart.f90 src/mhd/flux_label.f90 src/mhd/ideal_flux.f90
     src/mhd/ideal_flux_gradient.f90 src/mhd/ideal_flux_tokamak.f90
     src/mhd/ideal_mercier.f90 src/mhd/local_ballooning.f90 src/mhd/vacuum_family.f90 src/mhd/vacuum_gradient.f90 src/mhd/wall_surface.f90 src/mhd/nested_flux.f90 src/mhd/ideal_families.f90
     src/mhd/resistive_families.f90 src/mhd/resistive_gradient.f90 src/mhd/resistive_wall.f90)
@@ -515,7 +515,7 @@ endforeach()
 # Bootstrap current of quasi-symmetric fields (docs/bootstrap-current.md).
 add_executable(test_bootstrap_current test/test_bootstrap_current.f90)
 target_link_libraries(test_bootstrap_current PRIVATE milca_ideal_flux_charts)
-foreach(case formula average chart extremum current)
+foreach(case formula average chart label extremum current)
     add_test(NAME bootstrap_current_${case} COMMAND test_bootstrap_current ${case})
     set_tests_properties(bootstrap_current_${case} PROPERTIES TIMEOUT 120
         ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)

@@ -156,3 +156,20 @@ integrated exactly per ring edge. In $\varphi$ the trace is a trigonometric
 polynomial of degree modes $P$, sampled exactly for $n_p > 2\,$modes. The
 Nystrom rule converges fast only for a grid about isotropic in arc length,
 $n_p P \approx 2\pi R_0 n_t/L_\theta$ with $L_\theta$ the wall perimeter.
+
+### Net toroidal current
+
+A net plasma current $I$ gives the exterior field a circulation about the torus, which no single-valued $u$ has:
+
+$$B = -\nabla u + c\,h,\qquad \nabla\times h = \nabla\cdot h = 0,\quad n\cdot h|_\Gamma = 0,\quad \int_\mathrm{ext} h\cdot\nabla u\,dV = 0. \tag{N4}$$
+
+$h$ is the field $h_0$ of a current along the mean line of the wall minus the gradient of the decaying $w$ with
+$\partial_n w = n\cdot h_0$. On the wall it is the closed form $d\chi + \kappa\,d\theta$. With $B = \nabla\times A$ and (N4),
+
+$$c\,L = \int_\mathrm{ext} B\cdot h\,dV = \Big|\oint A\wedge(d\chi + \kappa\,d\theta)\Big| = |d^T a|,\qquad L = \int_\mathrm{ext}|h|^2 dV, \tag{N5}$$
+
+$$H \leftarrow H + \frac{d\,d^T}{2\pi L}. \tag{N6}$$
+
+$d$ contains the mean toroidal component of $A$, so (N6) fixes this component, a gauge without net current. Ampere's law on $\Gamma$ then
+holds for any $I$, prescribed or driven by the bootstrap current. For a current ring inside a circular and a rotating elliptic
+wall the energy agrees with the exact one to $7\cdot10^{-5}$ and $6\cdot10^{-5}$ (`nonnested_exterior_nystrom`).
