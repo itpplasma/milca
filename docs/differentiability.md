@@ -666,11 +666,12 @@ and VJP, to the tolerances of O9 in [stability](stability.md#observables-and-acc
 Three examples close the plan:
 
 1. Design: coils of a public quasisymmetric stellarator with a growth-rate
-   constraint, gradient against differences. [Gradient and optimization](../benchmarks/coil-tolerances/README.md) done, 42 % lower
-   rate after 18 steps. Open: constraints on quasi-symmetry and coil distance.
+   constraint, gradient against differences. [Done](../benchmarks/coil-tolerances/README.md): 59 % lower
+   rate after 20 steps with limits on the deviation from quasi-symmetry and the distance of the coils.
 2. Tolerances: the same coils with random displacements and an error field, the
    spread of growth rate and resonant field from MD2 to MD8 against re-solved
-   samples. [Growth rate](../benchmarks/coil-tolerances/README.md) done to first order.
+   samples. [Growth rate and resonant field](../benchmarks/coil-tolerances/README.md) done to first order, the
+   resonant field without the response of the plasma.
 3. Inversion: TIAGO recovers currents, profiles and an error field from
    synthetic magnetic signals, with MILCA as provider and the VMEC++ path of
    TIAGO as reference where nested surfaces exist. Done for

@@ -1,7 +1,7 @@
 # Growth rate and coil errors
 
-Derivative of an ideal growth rate in every point of the coils, used for the spread from random coil
-errors and for a step of a coil optimization, against re-solved states.
+Derivatives of an ideal growth rate and of a resonant field in every point of the coils, used for the spread from random coil
+errors and for a coil optimization, against re-solved states.
 
 **Case.** Precise quasi-axisymmetric coils scaled to 10.7 m
 ([`coils.qa`](https://github.com/itpplasma/milca-benchmark-data/tree/main/benchmarks/stellarator-stability/device-qa),
@@ -48,22 +48,40 @@ The error of the derivative comes from the finite set of harmonics. The derivati
 mode, while the re-solved state has its own, and only a complete set makes the growth rate independent of them. With 68 harmonics
 on 6 cells instead of 152 on 8, derivative and central difference are -397 and -437, an error of 9 %.
 
-**Optimization.** `optimize.sh 18 4.1e4` moves the coils step by step to a lower growth rate. Each step takes the smallest
-displacement from the first coils, in the norm of the errors above, that lowers the linear growth rate to the next goal. The result:
+**Resonant field.** `resonant_field.py wout.nc coils.qa 3.324 2 1 0.001 1 40` gives the harmonic (2, 1) of the error field on the
+surface iota = 1/2 (s = 0.10) for the same random errors, its derivative in every coil point and the island it opens. The plasma is not allowed to respond,
+which would screen the field.
 
-| | first coils | after 18 steps |
-|---|---|---|
-| growth rate (1/s) | 8.23e4 | 4.77e4 |
-| displacement, root mean square and largest (m) | 0 | 0.18, 0.48 |
-| rotational transform on the axis, edge | 0.453, 0.583 | 0.508, 0.606 |
-| volume (m^3) | 629 | 630 |
-| smallest distance of two coils (m) | 1.02 | 0.78 |
-| deviation from quasi-axisymmetry (s = 0.25, 0.95) | 0.9e-2, 1.9e-2 | 1.8e-2, 2.4e-2 |
+| | harmonic (Wb) |
+|---|---|
+| spread from the derivative, all 16 coils | 6.8e-5 |
+| coils 1, 2, 3, 4 | 2.1e-5, 1.9e-5, 1.5e-5, 1.2e-5 |
+| spread of 40 displaced sets of coils | 6.3e-5 |
+| largest difference between derivative and displaced coils | 1.5e-7 |
 
-- The deviation is the rms on a surface of (iota B x grad B . grad psi - G B . grad B)/B^3 with the poloidal flux function G = R B_phi.
+- The median island is 0.018 wide in s, and 95 % of the islands are narrower than 0.025.
+- For one set of errors the width of the traced island is 0.0162, the formula gives 0.0161.
+- Errors that hardly change the growth rate (5e-4) open an island of 2 % of the flux, so the resonant field sets the tolerance.
+
+**Optimization.** `optimize.sh STEPS RATE` moves the coils step by step to a lower growth rate. Each step takes the smallest
+displacement from the first coils, in the norm of the errors above, that lowers the linear growth rate to the next goal. `SYMMETRY` limits the deviation from
+quasi-symmetry and `DISTANCE` the distance of two coils:
+
+| | first coils | 18 steps without limits | 20 steps, `SYMMETRY=1.5e-2 DISTANCE=1.0` |
+|---|---|---|---|
+| growth rate (1/s) | 8.23e4 | 4.77e4 | 3.35e4 |
+| displacement, root mean square and largest (m) | 0 | 0.18, 0.48 | 0.24, 0.46 |
+| rotational transform on the axis, edge | 0.453, 0.583 | 0.508, 0.606 | 0.498, 0.596 |
+| volume (m^3) | 629 | 630 | 618 |
+| smallest distance of two coils (m) | 1.02 | 0.78 | 1.00 |
+| deviation from quasi-symmetry | 1.51e-2 | 2.1e-2 | 1.51e-2 |
+
+- The deviation is the rms on the surfaces s = 0.25 and 0.95 of (iota B x grad B . grad psi - G B . grad B)/B^3 with the poloidal flux function G = R B_phi.
 - Two modes limit the rate. (2, -1) is the fastest at first, (5, -3) after a step that lowers it alone. Steps from the
   gradient of the fastest mode alone therefore jump between 7.0e4 and 7.6e4 1/s without progress. `towards` keeps the linear rates of all
   earlier results at the goal and moves on from there.
-- A step takes 8 to 10 minutes on 44 cores. One step from the first coils predicted 6.17e4 and gave 6.95e4 1/s.
-- Pressure and plasma current are held. The quasi-symmetry, the distance of the coils and modes of the family of even n are not part of the goal,
-  so this shows the use of the derivative and is no design.
+- The deviation from quasi-symmetry needs the same treatment. With the linear deviation of the newest result alone, steps of 40 mm cross
+  the valley back and forth and the deviation grows to 2.0e-2. With those of all results and steps of at most 25 mm it returns to the limit.
+- A step takes 2 to 5 minutes on 44 cores. Step 21 changes the rate by 0.7 %. One step from the first coils predicted 6.17e4 and gave 6.95e4 1/s.
+- Pressure and plasma current are held. Modes of the family of even n are not part of the goal,
+  so this shows the use of the derivatives and is no design.
