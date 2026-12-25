@@ -50,7 +50,7 @@ if(TARGET milca_gen_support)
     set_tests_properties(ideal_flux_exact_identities_and_regeneration PROPERTIES
         TIMEOUT 600 LABELS "mhd;stability")
 endif()
-target_sources(milca_mhd PRIVATE src/mhd/flux_chart.f90 src/mhd/flux_label.f90 src/mhd/ideal_flux.f90
+target_sources(milca_mhd PRIVATE src/mhd/reduced_state.f90 src/mhd/flux_chart.f90 src/mhd/flux_label.f90 src/mhd/ideal_flux.f90
     src/mhd/ideal_flux_gradient.f90 src/mhd/ideal_flux_tokamak.f90
     src/mhd/ideal_mercier.f90 src/mhd/local_ballooning.f90 src/mhd/vacuum_family.f90 src/mhd/vacuum_gradient.f90 src/mhd/wall_surface.f90 src/mhd/nested_flux.f90 src/mhd/ideal_families.f90
     src/mhd/resistive_families.f90 src/mhd/resistive_gradient.f90 src/mhd/resistive_wall.f90)
@@ -180,6 +180,13 @@ add_test(NAME reduced_tearing_program COMMAND ${CMAKE_COMMAND} -E chdir ${CMAKE_
         && $<TARGET_FILE:test_reduced_tearing> $<TARGET_FILE:reduced_tearing>")
 file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/reduced-tearing)
 set_tests_properties(reduced_tearing_program PROPERTIES TIMEOUT 300 PROCESSORS 4 LABELS "mhd;stability"
+    ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
+add_executable(test_reduced_state test/test_reduced_state.f90)
+target_link_libraries(test_reduced_state PRIVATE milca_ideal_vmec)
+add_test(NAME reduced_state_ellipse COMMAND ${CMAKE_COMMAND} -E chdir ${CMAKE_BINARY_DIR}/reduced-tearing
+    sh -c "$<TARGET_FILE:nested_equilibrium> --config ${CMAKE_SOURCE_DIR}/test/data/rotating_ellipse.nml \
+        && $<TARGET_FILE:test_reduced_state> wout_ellipse.nc")
+set_tests_properties(reduced_state_ellipse PROPERTIES TIMEOUT 120 PROCESSORS 4 LABELS "mhd;stability"
     ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
 add_test(NAME stability_equilibrium_band COMMAND ${CMAKE_COMMAND}
     -DEQUILIBRIUM=$<TARGET_FILE:nested_equilibrium> -DSTABILITY=$<TARGET_FILE:mhd_stability>

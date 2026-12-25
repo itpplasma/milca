@@ -33,11 +33,11 @@ perpendicular conductivity that regularises the potential (default ratio
 `RATIO`). The default model is `full`. Both programs print profiles, the
 second also the resonant field and the O and X points.
 
-## Tearing mode of a tokamak up to saturation
+## Tearing mode up to saturation
 
-`reduced_tearing` follows a tearing mode of a tokamak through its growth to the saturated island,
+`reduced_tearing` follows a tearing mode of a tokamak or stellarator through its growth to the saturated island,
 in [reduced MHD](https://github.com/itpplasma/milca/blob/main/docs/reduced-mhd-nn2.md#evolution) with resistivity,
-viscosity, heat conduction and bootstrap current. The equilibrium is an axisymmetric VMEC file. A loop voltage holds its
+viscosity, heat conduction and bootstrap current. The equilibrium is a VMEC file. A loop voltage holds its
 current and a heat source its pressure.
 
 ```sh
@@ -63,6 +63,7 @@ The [input](https://github.com/itpplasma/milca/blob/main/examples/stability/tear
 
 It prints the energy of the poloidal field in each toroidal harmonic, the phase of n = 1 and the number of time steps.
 With `modes = 1` a saturated island is far too large, so compare two values of `modes`.
+In a stellarator `modes` also has to resolve the shape of the flux surfaces, otherwise the program stops.
 Compare two values of `rings` as well. The energy of the island
 [converges slowly](https://github.com/itpplasma/milca/blob/main/docs/stability-benchmarks.md#saturation-of-a-tearing-mode), 12 rings of degree 3 are within 3 %.
 

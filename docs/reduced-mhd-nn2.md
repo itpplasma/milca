@@ -344,6 +344,48 @@ the nonlinear one.
 Moved the other way, the island first grows in the unstable phase of the error field, and the
 phase mode then turns it.
 
+## Mapped domains
+
+`problem%map` puts the reduced model on the image of the mesh under a map $(R, Z)(x, \varphi)$, such as the plasma of a stellarator.
+Gradients of the reference domain become physical ones by the frame of the map, and its volume factor multiplies the rows.
+The derivatives of `rm_defect` and `reduced_mhd_gradient` with respect to data refuse a map.
+
+Test `reduced_mhd_mapped`: a manufactured solution on a tilted, elongated and helically shifted domain with $n\le4$, elements of degree 2.
+The errors of $u$, $j$, $p$ and $\Phi$ fall with the orders 2.84, 2.71, 2.77 and 3.47 from 8 to 16 rings, expected 3. The Jacobian agrees with
+differences of the residual to $10^{-10}$.
+
+## Nested equilibrium as initial state
+
+`rm_nested_state` turns an equilibrium with field $B$, current $J$ and pressure $p$ on nested surfaces, of a tokamak or a stellarator,
+into the fields $u, j, p$ of the model. A disc is mapped onto the surfaces (previous section), with their label and poloidal angle as
+polar coordinates. The external field is the vacuum field inside the edge,
+
+$$B_v = F\nabla\varphi + \nabla\chi,\qquad \langle\nabla v, B_v\rangle = 0\quad\forall\,v, \tag{S1}$$
+
+with the constant $F$ equal to $RB_\varphi$ of the equilibrium on the edge, averaged over both angles. The test functions $v$ are free on the edge, so
+$B_v$ is tangential to it. The plasma field and the current follow from
+
+$$\langle\nabla v\times B_v, \nabla u\times B_v\rangle = \langle\nabla v\times B_v, B\rangle,\qquad v = u = 0\text{ on the edge}, \tag{S2}$$
+
+$$\langle v, |B_v|^2 j\rangle = -\langle v, J\cdot B_v\rangle. \tag{S3}$$
+
+$\nabla\times B_v = 0$ and (S2) give $\langle\nabla v\times B_v, B\rangle = \langle v, J\cdot B_v\rangle$, so $u$ and $j$ meet Ampère's law (R2). In a tokamak
+$\chi = 0$ and $Fu$ is the poloidal flux. $\partial_t x$ of (E1) starts at zero because the load $\ell$ balances the state.
+
+- The toroidal angle of the equilibrium has to be the geometric one. Harmonics up to `modes` have to resolve the surfaces to $10^{-3}$ of
+  the minor radius. Otherwise the call fails.
+- Dropped: $\delta B_\parallel$ of (D1), of relative size $(a/qR_0)^2$. The tilt of $B_v$ against the surfaces turns it into a field across them.
+
+Test `reduced_state_ellipse`: [rotating ellipse](stability-benchmarks.md#tearing-mode-of-a-rotating-ellipse), harmonics up to 3, degree 2.
+$(a/qR_0)^2 = 0.01$ and the tilt 0.05 allow a field across the surfaces of $5\times10^{-4}$.
+
+| Rings | field across the surfaces, rms over the field | residual of (R2) over its terms |
+|---|---|---|
+| 4 | 3.6e-4 | 1.6e-4 |
+| 8 | 2.0e-4 | 5.1e-5 |
+
+Without $\chi$ the first number is 1.5e-2.
+
 ## Bootstrap current
 
 How large does an island grow that flattens the pressure and with it the bootstrap current? The current $(k\cdot\nabla p)B$ of
