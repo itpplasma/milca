@@ -1735,7 +1735,9 @@ contains
         ! is quadratic in B, this is the derivative along v of de/dB, with
         !     de/dB = d(vol)/dB - w/2 u dG/dB + s dg/dB,  s = S^T v_a,
         ! on the points of sf_vacuum_energy, u and v_a its potential and adjoint. The
-        ! points move with the boundary, which gives m.
+        ! points move with the boundary, which gives m. They are repeated in every field
+        ! period with a share of the weights. So a change without the field periods, such as that
+        ! of one coil, gives the response to its mean over them.
         type(sf_vacuum_t), intent(in) :: vac
         type(sf_map_t), intent(in) :: map
         real(dp), intent(in) :: v(:, :)
@@ -1834,8 +1836,31 @@ contains
             circulation = circulation + dot_product(a(:, k), bi) + sum(m(:, :, k)*ji)
         end do
         !$omp end parallel do
+        call repeat_periods(now%nfp, x, a, m)
         status = SF_OK
     end subroutine sf_external_pullback
+
+    subroutine repeat_periods(nfp, x, a, m)
+        ! The points of one field period with their weights, turned into all and shared among them
+        integer, intent(in) :: nfp
+        real(dp), allocatable, intent(inout) :: x(:, :), a(:, :), m(:, :, :)
+        real(dp) :: turn(3, 3), phi
+        integer :: k, i, n, at
+        n = size(x, 2)
+        a = a/nfp; m = m/nfp
+        x = reshape(x, [3, nfp*n], pad=x); a = reshape(a, [3, nfp*n], pad=a)
+        m = reshape(m, [3, 3, nfp*n], pad=m)
+        do k = 1, nfp - 1
+            phi = 2*pi*k/nfp
+            turn = reshape([cos(phi), sin(phi), 0.0_dp, -sin(phi), cos(phi), 0.0_dp, 0.0_dp, &
+                0.0_dp, 1.0_dp], [3, 3])
+            do i = 1, n
+                at = k*n + i
+                x(:, at) = matmul(turn, x(:, i)); a(:, at) = matmul(turn, a(:, i))
+                m(:, :, at) = matmul(turn, matmul(m(:, :, i), transpose(turn)))
+            end do
+        end do
+    end subroutine repeat_periods
 
     subroutine varied_field(self, x, b, status)
         class(varied_field_t), intent(in) :: self

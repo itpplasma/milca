@@ -127,6 +127,10 @@ module milca_stability_driver
     ! Eigenvalue of the last ideal search and number of eigenvalues below the threshold.
     real(dp) :: found_lambda = 0
     integer :: found_below = 0
+    ! Equilibrium in place of the file, and the mode of the last ideal search with its space.
+    type(vmec_flux_t), allocatable :: given
+    type(flux_space_t) :: found_space
+    type(family_mode_t) :: found_mode
     ! A search near target that does not converge returns found_below = 1 instead of stopping.
     logical :: near_may_fail = .false.
     ! family_study needed a larger matrix than the solver can index. It then stops, or
@@ -138,7 +142,10 @@ contains
         type(vmec_flux_t), intent(out) :: eq
         character(256) :: reason
         integer :: ok
-        if (is_gvec_state(path)) then
+        ok = 0
+        if (allocated(given)) then
+            eq = given
+        else if (is_gvec_state(path)) then
             call gvec_equilibrium_read(path, r0, eq, ok, reason)
         else if (is_text(path)) then
             call terpsichore_equilibrium_read(path, r0, eq, ok, reason)
@@ -150,7 +157,7 @@ contains
             call vmec_flux_read(path, r0, eq, ok, reason)
         end if
         if (ok /= 0) call fail(trim(reason))
-        r0 = eq%r0
+        if (.not. allocated(given)) r0 = eq%r0
         eq%straight = straight
         eq%density_s = density; eq%conductivity_s = conductivity
         if (r0 > 0) eq%rotation_s = rotation/r0
@@ -262,7 +269,7 @@ contains
         character(:), allocatable :: reason
         real(dp) :: ia, ib, skew
         integer :: ok, j, h, nt, nz
-        found_growth = 0; too_large = .false.
+        found_growth = 0; too_large = .false.; found_mode = family_mode_t()
         call load(path, eq)
         call select_chart(eq, ch)
         print '(a)', 'family: chart '//trim(chart)
@@ -364,6 +371,7 @@ contains
             return
         end if
         call family_lowest(space, ch, gam, 1.0_dp, delta/r0**2, fam, unit_rate > 0)
+        found_space = space; found_mode = fam
         if (unit_rate > 0 .and. fam%below == 0) then
             print '(a)', 'stable: no eigenvalue below -delta'
             return
@@ -389,6 +397,7 @@ contains
         end if
         allocate(share(size(m)))
         call family_identify(space, ch, fam, share)
+        found_mode = fam
         print '(a,es12.4,a,2i4,a,f6.3,a,f7.4)', 'family: lowest Lambda', &
             fam%lambda*r0**2, ', dominant (m, n)', fam%m_dom, fam%n_dom, &
             ', share', fam%share, ', resonant rho', fam%rho_res
@@ -647,7 +656,6 @@ contains
         read(unit, nml=stability, iostat=ios, iomsg=message)
         if (ios /= 0) call fail('&stability: '//trim(message))
         close(unit)
-        if (len_trim(equilibrium) == 0) call fail('equilibrium is missing')
         equilibrium_file = equilibrium
     end subroutine read_program_input
 

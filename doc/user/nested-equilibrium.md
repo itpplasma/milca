@@ -74,6 +74,8 @@ tokamak and a prescribed current, are in
 | `tolerance`, `max_iterations` | free reduced-gradient reduction and Newton limit per level | 1e-8, 200 |
 | `stationary` | solve for a stationary point at fixed boundary and prescribed rotational transform | false |
 | `wout_file` | with `direction = 'inverse'`: also write the equilibrium as VMEC `wout` file on 401 surfaces, for example for [`mhd_stability`](mhd/stability.html) | none |
+| `coils_file` | free boundary: MAKEGRID file of coil polylines instead of `mgrid_file` | none |
+| `coil_growth_file` | free boundary with `coils_file` and `prescribe_current`: input of [`mhd_stability`](mhd/stability.html) for an ideal mode with `free = T`; writes its growth rate and the [derivatives in every coil](#growth-rate-and-coils) | none |
 | `lambda_form` | `harmonic` (rho^m per mode, no relabelling freedom) or `spline` (GVEC's space) | `harmonic` |
 | `raxis_cc(n)`, `zaxis_cs(n)` | start axis R = sum raxis_cc cos(-n nfp phi), Z = sum zaxis_cs sin(-n nfp phi) as in VMEC; all zero takes the area centroid of the boundary section, which can fold the start of a strongly shaped boundary | 0 |
 | `angular_points(2)` | quadrature points in theta and in phi per period; 0 chooses 4 map_mpol + 1 and 4 map_ntor + 1, required with automatic modes | 0, 0 |
@@ -130,6 +132,21 @@ The input gives density and temperatures instead of `pressure`:
 
 The formula holds for tokamaks and quasi-symmetric fields. For other fields it is
 not valid ([bootstrap current](https://github.com/itpplasma/milca/blob/main/docs/bootstrap-current.md)).
+
+## Growth rate and coils
+
+With `coil_growth_file` the result file adds
+
+| Name | Content |
+|---|---|
+| `growth_rate`, `growth_mode` | rate (1/s) of the fastest ideal mode, 0 if stable, and its largest harmonic (m, n) |
+| `growth_coil_current(coil)` | derivative in the logarithm of each coil current (1/s) |
+| `growth_coil_points(xyz, point)` | derivative in each coil point (1/(s m)) |
+| `coil_points(xyz, point)`, `coil_current(coil)`, `coil_first(coil)` | the coils, `coil_first` the first point of each |
+
+The plasma current and the pressure profile stay fixed, and the plasma follows the coils.
+[Example](https://github.com/itpplasma/milca/tree/main/benchmarks/coil-tolerances): coil
+tolerances from random errors, and a step of a coil optimization.
 
 ## Output
 

@@ -78,6 +78,15 @@ its straight segments are evaluated by Biot-Savart (coils_3d), coil group k at
 `extcur(k)` times the current column of the file. It may be combined with
 `external_sources`.
 
+`coil_growth_file` names a file with the namelist `&stability` of
+[`mhd_stability`](../doc/user/mhd/stability.md) for an ideal mode with `free = T`. The result
+file then holds `growth_rate` (1/s), `growth_mode` (m, n), and of the coils of `coils_file` the
+derivatives `growth_coil_current` (1/s per relative change of a current) and
+`growth_coil_points` (1/(s m), every point of every coil), with `coil_points`, `coil_current`
+and `coil_first`, the first point of each coil. It needs a converged state in pressure balance
+with `prescribe_current`. One adjoint solve gives all derivatives
+([equations](spline-fourier-map.md#derivatives-in-the-data)).
+
 The boundary of the map is free, and the exterior field solves the
 boundary integral equation (`vacuum_method = 'nystrom'`, the default) or is a
 fit of point sources inside the plasma to the Neumann data of the coil field

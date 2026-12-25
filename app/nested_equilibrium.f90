@@ -27,6 +27,7 @@ program nested_equilibrium
         nested_vacuum, nested_newton_estimate
     use milca_nested_current, only: nested_match_current, nested_iota_surfaces
     use milca_makegrid_circuits, only: makegrid_circuits_read
+    use milca_coil_growth, only: coil_growth_t, coil_growth
     use milca_spline_fourier_flux_map, only: sfu_map_t, sfu_report_t, sfu_init, sfu_start, &
         sfu_solve, sfu_point, sfu_surface_point, sfu_energy, sfu_solve_free, sfu_circulation, &
         SFU_OK, SFU_NOT_CONVERGED
@@ -96,6 +97,10 @@ program nested_equilibrium
     ! coils_file: a MAKEGRID coils file evaluated by Biot-Savart instead of
     ! mgrid_file, coil group k at extcur(k) times its current column
     character(512) :: coils_file
+    ! coil_growth_file: input of mhd_stability for an ideal mode, whose growth rate and its
+    ! derivatives in the coils of coils_file are written with the equilibrium
+    character(512) :: coil_growth_file
+    type(sf_vacuum_t) :: exterior
     real(dp) :: extcur(extcur_max)
     integer :: mgrid_degree
     ! Free boundary: exterior sources on the boundary with its
@@ -177,7 +182,8 @@ program nested_equilibrium
         current_method, vacuum_method, vacuum_nystrom_grid, radial_elements, &
         map_mpol, lambda_form, angular_points, raxis_cc, zaxis_cs, direction, direct_chart, &
         deck_raxis_cc, deck_zaxis_cs, &
-        bootstrap, density, electron_temperature, ion_temperature, effective_charge, helicity, wout_file
+        bootstrap, density, electron_temperature, ion_temperature, effective_charge, helicity, wout_file, &
+        coil_growth_file
 
     nfp = 1; mpol = 1; ntor = 0; phiedge = 1
     rbc = 0; rbs = 0; zbc = 0; zbs = 0; iota = 0; pressure = 0
@@ -191,7 +197,7 @@ program nested_equilibrium
     map_ntor = -1; fourier_tolerance = 1e-4_dp
     mesh_tolerance = 1e-4_dp
     iota_nodes = -1
-    wout_file = ''
+    wout_file = ''; coil_growth_file = ''
     free_boundary = .false.; mgrid_file = ''; external_sources = ''; coils_file = ''; extcur = 0; mgrid_degree = 5
     vacuum_alpha = 0.6_dp; vacuum_sources = 0; vacuum_tolerance = 0; vacuum_stiffness_every = 1; free_mpol_start = 6
     free_bordered = .true.; free_solver = 'newton'; free_angle = 'frozen'
@@ -606,6 +612,7 @@ contains
         call result%write('energy_seconds', sf_report%energy_s, 's', 'energy, gradient, lambda')
         call result%write('hessian_seconds', sf_report%hessian_s, 's', 'Hessian assembly')
         call result%write('factor_seconds', sf_report%factor_s, 's', 'factorisation and solves')
+        if (len_trim(coil_growth_file) > 0) call coil_derivatives(sf)
         call result%close()
         if (len_trim(wout_file) > 0 .and. solve_status == SF_OK) then
             call sf_write_wout(sf, trim(wout_file), 401, status)
@@ -694,21 +701,50 @@ contains
         call fail('bootstrap: the current did not settle within max_current_iterations')
     end subroutine
 
+    subroutine coil_derivatives(sf)
+        type(sf_map_t), intent(in) :: sf
+        type(coil_growth_t) :: growth
+        character(:), allocatable :: reason
+        real(dp), allocatable :: current(:)
+        integer :: k
+        if (.not. (free_boundary .and. free_closure == 'pressure' .and. len_trim(coils_file) > 0 .and. &
+            solve_status == SF_OK)) &
+            call fail('coil_growth_file needs a converged free boundary with pressure balance and coils_file')
+        select type (coils)
+        type is (sf_direct_field_t)
+            call coil_growth(sf, exterior, coils, trim(coil_growth_file), growth, reason)
+            if (len(reason) > 0) call fail('coil_growth_file: '//reason)
+            call result%write('growth_rate', growth%rate, '1/s', &
+                'largest growth rate of the mode family of coil_growth_file, 0 if stable')
+            if (.not. growth%rate > 0) return
+            call result%write('growth_mode', real([growth%m, growth%n], dp), '1', &
+                'largest harmonic of the mode', dims='m_n')
+            call result%write('growth_coil_current', growth%current, '1/s', &
+                'd growth_rate / d ln(current) of each coil', dims='coil')
+            call result%write('growth_coil_points', growth%points, '1/s/m', &
+                'd growth_rate / d point of the coils', dims='xyz,point')
+            current = coils%weight
+            call result%write('coil_current', current, 'A', 'current of each coil', dims='coil')
+            call result%write('coil_points', coils%coils%a, 'm', 'points of the coils', dims='xyz,point')
+            call result%write('coil_first', [(real(coils%coils%first(k), dp), k=1, coils%coils%ncoil)], &
+                '1', 'first point of each coil', dims='coil')
+        end select
+    end subroutine
+
     subroutine spline_fourier_free_boundary(sf, sf_report)
         type(sf_map_t), intent(inout) :: sf
         type(sf_map_report_t), intent(inout) :: sf_report
-        type(sf_vacuum_t) :: vac
         call external_coils(sf)
         if (allocated(sf%current_target)) then
             ! the circulation is the edge current (circulation mu0 I, as
             ! sf_map_enclosed_current)
-            call nested_free_boundary(sf, coils, options, sf_report, solve_status, message, vac, &
+            call nested_free_boundary(sf, coils, options, sf_report, solve_status, message, exterior, &
                 circulation=mu0*current_target(1.0_dp))
         else
-            call nested_free_boundary(sf, coils, options, sf_report, solve_status, message, vac)
+            call nested_free_boundary(sf, coils, options, sf_report, solve_status, message, exterior)
         end if
         ! the exported state stays for diagnosis, but it is no equilibrium
-        if (solve_status == SF_OK .or. solve_status == SF_NOT_CONVERGED) call export_vacuum(vac)
+        if (solve_status == SF_OK .or. solve_status == SF_NOT_CONVERGED) call export_vacuum(exterior)
         if (len_trim(message) > 0) call fail(trim(message))
     end subroutine
 

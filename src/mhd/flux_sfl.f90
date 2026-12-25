@@ -15,8 +15,8 @@ module milca_flux_sfl
     use milca_vmec_state, only: spline_moments, radial_spline
     implicit none
     private
-    public :: sfl_flux_t, sfl_flux_init, sfl_flux_angles, SFL_BOOZER, SFL_HAMADA, &
-        SFL_PEST
+    public :: sfl_flux_t, sfl_flux_init, sfl_flux_angles, sfl_flux_pullback, &
+        SFL_BOOZER, SFL_HAMADA, SFL_PEST
 
     integer, parameter :: SFL_BOOZER = 1, SFL_HAMADA = 2, SFL_PEST = 3
     real(dp), parameter :: twopi = 2*acos(-1.0_dp)
@@ -228,24 +228,8 @@ contains
         real(dp), intent(in) :: rho, theta, zeta
         type(flux_point_t), intent(out) :: point
         type(flux_point_t) :: e
-        real(dp), dimension(2*self%nm) :: v, d1, d2, g0n, g1n, g2n, g0i, g1i, g2i
-        real(dp) :: c(self%nm), sn(self%nm), th, ze, nj(10), ij(10), pj(9), s
-        s = rho**2
-        call radial_spline(self%sgrid, self%hn, self%mn, s, v, d1, d2)
-        call radial_jets(self, rho, v, d1, d2, g0n, g1n, g2n)
-        call radial_spline(self%sgrid, self%hi, self%mi, s, v, d1, d2)
-        call radial_jets(self, rho, v, d1, d2, g0i, g1i, g2i)
-        call newton(self, rho, theta, zeta, g0n, g0i, th, ze)
-        call self%source%evaluate(rho, th, ze, e)
-        call phases(self, th, ze, c, sn)
-        nj = fourier_jet(self, g0n, g1n, g2n, c, sn)
-        ij = fourier_jet(self, g0i, g1i, g2i, c, sn)
-        ! Jet order (f, f_r, f_t, f_z, f_rr, f_rt, f_rz, f_tt, f_tz, f_zz);
-        ! the leaf takes first derivatives, then f_11, f_12, f_22, f_13, f_23,
-        ! f_33.
-        pj = [e%lam0(2) + ij(2), e%lam(1) + ij(3), e%lam(2) + ij(4), &
-            e%lam0(3) + ij(5), e%lam(3) + ij(6), e%lam(4) + ij(8), &
-            e%lam(6) + ij(7), e%lam(5) + ij(9), e%lam(7) + ij(10)]
+        real(dp) :: th, ze, nj(10), pj(9)
+        call angle_jets(self, rho, theta, zeta, th, ze, e, pj, nj)
         call flux_angle_change(e%xu(:, 1), e%xu(:, 2), e%xu(:, 3), e%xuu(:, 1, 1), &
             e%xuu(:, 1, 2), e%xuu(:, 2, 2), e%xuu(:, 1, 3), e%xuu(:, 2, 3), &
             e%xuu(:, 3, 3), pj(1), pj(2), pj(3), pj(4), pj(5), pj(6), pj(7), pj(8), &
@@ -263,6 +247,78 @@ contains
         point%conductivity = e%conductivity
         point%rotation = e%rotation
     end subroutine sfl_evaluate
+
+    subroutine angle_jets(self, rho, theta, zeta, th, ze, e, pj, nj)
+        ! Source angles (th, ze) of the point (rho, theta', zeta'), the source data e there
+        ! and the jets of p = theta' - theta and nu = zeta' - zeta: nj in the order (f, f_r, f_t,
+        ! f_z, f_rr, f_rt, f_rz, f_tt, f_tz, f_zz), pj in that of the leaf, the first
+        ! derivatives, then f_11, f_12, f_22, f_13, f_23, f_33.
+        class(sfl_flux_t), intent(in) :: self
+        real(dp), intent(in) :: rho, theta, zeta
+        real(dp), intent(out) :: th, ze, pj(9), nj(10)
+        type(flux_point_t), intent(out) :: e
+        real(dp), dimension(2*self%nm) :: v, d1, d2, g0n, g1n, g2n, g0i, g1i, g2i
+        real(dp) :: c(self%nm), sn(self%nm), ij(10), s
+        s = rho**2
+        call radial_spline(self%sgrid, self%hn, self%mn, s, v, d1, d2)
+        call radial_jets(self, rho, v, d1, d2, g0n, g1n, g2n)
+        call radial_spline(self%sgrid, self%hi, self%mi, s, v, d1, d2)
+        call radial_jets(self, rho, v, d1, d2, g0i, g1i, g2i)
+        call newton(self, rho, theta, zeta, g0n, g0i, th, ze)
+        call self%source%evaluate(rho, th, ze, e)
+        call phases(self, th, ze, c, sn)
+        nj = fourier_jet(self, g0n, g1n, g2n, c, sn)
+        ij = fourier_jet(self, g0i, g1i, g2i, c, sn)
+        pj = [e%lam0(2) + ij(2), e%lam(1) + ij(3), e%lam(2) + ij(4), &
+            e%lam0(3) + ij(5), e%lam(3) + ij(6), e%lam(4) + ij(8), &
+            e%lam(6) + ij(7), e%lam(5) + ij(9), e%lam(7) + ij(10)]
+    end subroutine angle_jets
+
+    subroutine sfl_flux_pullback(self, at, slope)
+        ! Turns the derivatives slope of a number in the data of this chart at the points at
+        ! into those in the data of the source chart, and at into the source angles. The change
+        ! of angles stays that of self, so harmonics in the new angles are a fixed basis.
+        ! In these angles a change of lambda and iota has the stream function
+        ! delta lambda + nu delta iota.
+        class(sfl_flux_t), intent(in) :: self
+        real(dp), intent(inout) :: at(:, :)
+        type(flux_point_t), intent(inout) :: slope(:)
+        type(flux_point_t) :: e, new
+        real(dp) :: t(9, 9), one(9, 9), f(9), th, ze, pj(9), nj(10)
+        integer, parameter :: u(9) = [1, 2, 3, 1, 1, 2, 1, 2, 3], v(9) = [0, 0, 0, 1, 2, 2, 3, 3, 3]
+        integer :: i, j, k
+        one = 0
+        do i = 1, 9
+            one(i, i) = 1
+        end do
+        !$omp parallel do default(shared) private(e, new, t, f, th, ze, pj, nj, i, j)
+        do k = 1, size(slope)
+            call angle_jets(self, at(1, k), at(2, k), at(3, k), th, ze, e, pj, nj)
+            ! t: matrix of the leaf, which is linear in the jet of the function
+            call flux_angle_change(one(:, 1), one(:, 2), one(:, 3), one(:, 4), one(:, 5), &
+                one(:, 6), one(:, 7), one(:, 8), one(:, 9), pj(1), pj(2), pj(3), pj(4), pj(5), &
+                pj(6), pj(7), pj(8), pj(9), nj(2), nj(3), nj(4), nj(5), nj(6), nj(8), nj(7), &
+                nj(9), nj(10), t(:, 1), t(:, 2), t(:, 3), t(:, 4), t(:, 5), t(:, 6), t(:, 7), &
+                t(:, 8), t(:, 9))
+            new = slope(k); new%xu = 0; new%xuu = 0
+            do i = 1, 3
+                f = matmul(t, [slope(k)%xu(i, :), (slope(k)%xuu(i, u(j), v(j)), j=4, 9)])
+                new%xu(i, :) = f(:3)
+                do j = 4, 9
+                    new%xuu(i, u(j), v(j)) = f(j)
+                end do
+            end do
+            associate (l => slope(k)%lam)
+                f = matmul(t, [0.0_dp, l(1), l(2), 0.0_dp, l(3), l(4), l(6), l(5), l(7)])
+            end associate
+            new%lam = [f(2), f(3), f(5), f(6), f(8), f(7), f(9)]
+            new%iota = new%iota + dot_product(new%lam, nj([3, 4, 6, 8, 9, 7, 10]))
+            new%iota1 = new%iota1 + new%lam(3)*nj(3) + new%lam(6)*nj(4)
+            slope(k) = new
+            at(2:3, k) = [th, ze]
+        end do
+        !$omp end parallel do
+    end subroutine sfl_flux_pullback
 
     subroutine sfl_flux_angles(self, rho, theta, zeta, th, ze)
         ! Source angles (th, ze) of the point (rho, theta', zeta').
