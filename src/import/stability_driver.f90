@@ -8,6 +8,7 @@ module milca_stability_driver
     use milca_ideal_dw, only: DW_SOUND
     use milca_ideal_families, only: family_harmonics, family_table, family_mode_t, &
         family_lowest, family_near, family_identify
+    use milca_family_bounds, only: family_lower_bound
     use milca_resistive_families, only: resistive_modes
     use milca_resistive_wall, only: wall_growth, feedback_growth
     use milca_ideal_flux_vmec, only: vmec_force_error, vmec_flux_t, vmec_flux_read
@@ -122,6 +123,9 @@ module milca_stability_driver
     real(dp), parameter :: force_limit = 0.05_dp
     ! Relative accuracy of the growth rate under refinement of the settings (0: one run).
     real(dp) :: accuracy = 0
+    ! Relative distance in Lambda at which a lower bound for every radial shape of the harmonics
+    ! is tried first (0: none).
+    real(dp) :: bound = 0
     ! Growth rate over v_A/r0 of the last search, the fastest of its modes, 0 if stable.
     real(dp) :: found_growth = 0
     ! Eigenvalue of the last ideal search and number of eigenvalues below the threshold.
@@ -267,7 +271,7 @@ contains
         type(coil_circuits_t), allocatable :: circuits
         type(feedback_loop_t), allocatable :: loop
         character(:), allocatable :: reason
-        real(dp) :: ia, ib, skew
+        real(dp) :: ia, ib, skew, lower
         integer :: ok, j, h, nt, nz
         found_growth = 0; too_large = .false.; found_mode = family_mode_t()
         call load(path, eq)
@@ -403,6 +407,15 @@ contains
             ', share', fam%share, ', resonant rho', fam%rho_res
         print '(a,es9.1)', 'family: solver error of Lambda', fam%error*r0**2
         call print_rate(sqrt(max(-fam%lambda, 0.0_dp))*r0, fam%m_dom, fam%n_dom)
+        if (bound > 0 .and. .not. accuracy > 0) then
+            call family_lower_bound(space, ch, gam, 1.0_dp, fam%lambda, lower, ok, bound)
+            if (ok == 0) then
+                print '(a,es12.4,a,es12.4)', 'upper bound for any radial shape of these harmonics: Gamma', &
+                    sqrt(-lower)*r0, ', growth rate in 1/s', sqrt(-lower)*r0*unit_rate
+            else
+                print '(a)', 'no bound of the growth rate found'
+            end if
+        end if
         do h = 1, size(m)
             if (share(h) > 0.05_dp) print '(a,2i4,f8.4)', '  (m, n), share', m(h), &
                 n(h), share(h)
@@ -648,7 +661,7 @@ contains
             parallel_viscosity, rotation, frequency, ion_pressure, ion_mass, &
             wall_file, wall_conductance, wall_openings, coil_file, coil_radius, &
             coil_resistance, sensor_file, feedback_gain, feedback_phase, nvt, nvz, &
-            surfaces, nalpha, nzeta0, points, turns, wells, ntor, accuracy, equilibrium_fine
+            surfaces, nalpha, nzeta0, points, turns, wells, ntor, accuracy, bound, equilibrium_fine
         call program_defaults()
         equilibrium = ''
         open(newunit=unit, file=path, status='old', action='read', iostat=ios)

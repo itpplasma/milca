@@ -514,7 +514,7 @@ not reconstructed from figures by fitting.
 | S1 | global ideal spectrum of the D5 operator at solved axisymmetric and 3D map equilibria, O-grid reference mesh, adiabatic term | R1 to R3 against the oracles (cylinder kink, Solov'ev internal kink to 1e-4) and DCON and TERPSICHORE on the same states | - |
 | S2 | free boundary on the same operator (boundary-element exterior); W_P, W_V, W_T; toroidal vacuum of the flux-coordinate oracle; stellarators in steps B1 to B3 of [realistic stellarators](#realistic-stellarators) | R2 external kink and marginal wall; R3 O6 against DCON; B1 to B3 | S1 |
 | S3 | stellarator map equilibria and mode families | R4, R5 against TERPSICHORE and published CAS3D | S1, P1b E2 |
-| S4 | certified two-sided eigenvalue bounds (Rayleigh-Ritz above, Lehmann-Goerisch or residual enclosure below) and interval inertia | O1 certified, O2 enclosed on R2, R3 | S1 |
+| S4 | certified two-sided eigenvalue bounds (Rayleigh-Ritz above, [Newcomb's criterion for coupled harmonics](stability-flux-coordinates.md#bounds-for-coupled-harmonics) below, done in the radius) and interval inertia | O1 certified, O2 enclosed on R2, R3 | S1 |
 | S5 | adjoint derivatives of growth rates and marginal points through the equilibrium for design, tolerances and inversion, steps MD4 to MD8 of the [derivative plan](differentiability.md#plan-for-magnetohydrodynamics) | O9; O3 as beta scans on R3, R5 | S1, S2 |
 | S6 | error-controlled adaptivity of the mesh and the harmonic window (dual-weighted residuals) | the one-sided-window trap of the [lessons page](lessons/ideal-mhd-stability.md) detected automatically | S1 |
 | S7 | ballooning; global-to-local limit; published Mercier profiles | O7 on R2 to R4 | S1 |

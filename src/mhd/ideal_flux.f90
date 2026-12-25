@@ -27,7 +27,7 @@ module milca_ideal_flux
     private
     public :: flux_space_t, flux_space_init, flux_assemble, flux_equilibrium_t
     public :: flux_point_t, flux_point, flux_energy_terms, flux_normal_spectrum, density_jets
-    public :: flux_continuum
+    public :: flux_continuum, flux_radial_form
 
     type :: flux_space_t
         integer :: degree = 0, nh = 0, nr = 0, ndof = 0, ntheta = 0, nzeta = 0
@@ -331,11 +331,11 @@ contains
         real(dp), intent(in), optional :: resistivity, viscosity, drift, parallel_viscosity
         type(csc_z_t), intent(out), optional :: damping
         real(dp), parameter :: twopi = 2*acos(-1.0_dp)
-        integer, allocatable :: rows(:), cols(:), pair(:, :), dlist(:, :)
+        integer, allocatable :: rows(:), cols(:), pair(:, :)
         complex(dp), allocatable :: kval(:), mval(:), dval(:), wave(:, :)
         real(dp), allocatable :: angle(:, :)
         real(dp) :: wa, nu, inertial, parallel
-        integer :: p_, nq, ne, na, nb, nloc, ntrip, nd, e, i, j, h1, h2, d, at, mr
+        integer :: p_, nq, ne, na, nb, nloc, ntrip, nd, e, i, j, at, mr
         integer :: bad, nf, nwall
         logical :: resistive
         call status_set(status, FORTSPARSE_INVALID_MATRIX, 'invalid flux input')
@@ -364,38 +364,11 @@ contains
         nwall = 0
         if (resistive .and. allocated(space%wall_decay)) nwall = size(space%wall_decay)
         ntrip = nloc*nloc*ne + nwall*(6*space%nh + 1)
-        allocate(rows(ntrip), cols(ntrip), kval(ntrip), mval(ntrip), angle(2, na), &
-            pair(space%nh, space%nh), dlist(2, space%nh*space%nh))
+        allocate(rows(ntrip), cols(ntrip), kval(ntrip), mval(ntrip))
         allocate(dval(merge(ntrip, 0, resistive)), source=(0.0_dp, 0.0_dp))
         rows = 1; cols = 1; kval = 0; mval = 0
-        do j = 1, space%nzeta
-            do i = 1, space%ntheta
-                angle(:, i + space%ntheta*(j - 1)) = [twopi*(i - 1)/space%ntheta, &
-                    twopi*(j - 1)/(space%nfp*space%nzeta)]
-            end do
-        end do
-        ! Distinct differences (m2 - m1, n2 - n1) and their phase factors.
-        nd = 0
-        do h2 = 1, space%nh
-            do h1 = 1, space%nh
-                pair(h1, h2) = 0
-                do d = 1, nd
-                    if (dlist(1, d) == space%m(h2) - space%m(h1) .and. &
-                        dlist(2, d) == space%n(h2) - space%n(h1)) pair(h1, h2) = d
-                end do
-                if (pair(h1, h2) == 0) then
-                    nd = nd + 1
-                    dlist(:, nd) = [space%m(h2) - space%m(h1), &
-                        space%n(h2) - space%n(h1)]
-                    pair(h1, h2) = nd
-                end if
-            end do
-        end do
-        allocate(wave(na, nd))
-        do d = 1, nd
-            wave(:, d) = exp(cmplx(0, dlist(1, d)*angle(1, :) &
-                + dlist(2, d)*angle(2, :), dp))
-        end do
+        call harmonic_pairs(space, angle, pair, wave)
+        nd = size(wave, 2)
         wa = (twopi/space%ntheta)*(twopi/(space%nfp*space%nzeta))
         bad = 0
         !$omp parallel do default(shared) private(e) reduction(+:bad) schedule(dynamic)
@@ -478,8 +451,8 @@ contains
             integer, intent(inout) :: bad
             complex(dp) :: fk(4*nf, 4*nf, nd), fm(3, 3, nd), jv(4, nloc)
             complex(dp), allocatable :: fd(:, :, :), fv(:, :, :)
-            real(dp), allocatable :: wd(:, :, :), wv(:, :, :)
-            real(dp) :: wf(4*nf, 4*nf, na), wm(3, 3, na), xq(nq), wq(nq), &
+            real(dp), allocatable :: wd(:, :, :), wv(:, :, :), wf(:, :, :), wm(:, :, :)
+            real(dp) :: xq(nq), wq(nq), &
                 wf1(4*nf, 4*nf), wm1(3, 3), wd1(24, 24), wv1(12, 12), rotation, jac, am(12, 12)
             real(dp), allocatable :: sv(:), sd(:), tv(:), td(:)
             logical :: outer
@@ -488,18 +461,19 @@ contains
             call gauss_legendre_ab(nq, space%edges(e - 1), space%edges(e), xq, wq)
             base = (e - 1)*nloc*nloc
             if (resistive) allocate(fd(24, 24, nd), wd(24, 24, na), &
-                fv(12, 12, nd), wv(12, 12, na))
+                fv(12, 12, nd), wv(12, 12, na), wf(24, 24, na), wm(3, 3, na))
             rotation = 0
             do q = 1, nq
-                do a = 1, na
-                    if (resistive) then
-                        call resistive_point(equilibrium, xq(q), angle(1, a), &
-                            angle(2, a), gam, mu, resistivity, nu, inertial, parallel, wf1, &
-                            wm1, wd1, wv1, rotation, jac, ok)
-                    else
-                        call flux_point(equilibrium, xq(q), angle(1, a), angle(2, a), &
-                            gam, mu, wf1, wm1, jac, ok)
+                if (.not. resistive) then
+                    call angular_form(space, equilibrium, gam, mu, xq(q), angle, wave, fk, fm, ok)
+                    if (ok /= 0) then
+                        bad = bad + 1; return
                     end if
+                end if
+                do a = 1, merge(na, 0, resistive)
+                    call resistive_point(equilibrium, xq(q), angle(1, a), &
+                        angle(2, a), gam, mu, resistivity, nu, inertial, parallel, wf1, &
+                        wm1, wd1, wv1, rotation, jac, ok)
                     if (ok /= 0) then
                         bad = bad + 1; return
                     end if
@@ -512,23 +486,19 @@ contains
                         wf1(:, 1:12) = matmul(wf1(:, 1:12), am)
                         wf1(1:12, :) = matmul(transpose(am), wf1(1:12, :))
                         wm1 = matmul(transpose(am(1:3, 1:3)), matmul(wm1, am(1:3, 1:3)))
-                        if (resistive) then
-                            wd1(1:12, 1:12) = matmul(transpose(am), matmul(wd1(1:12, 1:12), am))
-                            wv1 = matmul(transpose(am), matmul(wv1, am))
-                        end if
+                        wd1(1:12, 1:12) = matmul(transpose(am), matmul(wd1(1:12, 1:12), am))
+                        wv1 = matmul(transpose(am), matmul(wv1, am))
                     end if
                     wf(:, :, a) = wa*abs(jac)*wf1
                     wm(:, :, a) = wa*abs(jac)*wm1
-                    if (.not. resistive) cycle
                     wd(:, :, a) = wa*abs(jac)*wd1; wv(:, :, a) = wa*abs(jac)*wv1
                 end do
-                do dd = 1, nd
+                do dd = 1, merge(nd, 0, resistive)
                     fk(:, :, dd) = 0; fm(:, :, dd) = 0
                     do a = 1, na
                         fk(:, :, dd) = fk(:, :, dd) + wf(:, :, a)*wave(a, dd)
                         fm(:, :, dd) = fm(:, :, dd) + wm(:, :, a)*wave(a, dd)
                     end do
-                    if (.not. resistive) cycle
                     fd(:, :, dd) = 0; fv(:, :, dd) = 0
                     do a = 1, na
                         fd(:, :, dd) = fd(:, :, dd) + wd(:, :, a)*wave(a, dd)
@@ -618,6 +588,144 @@ contains
                 cmplx(0, space%m(h)*value, dp), cmplx(0, space%n(h)*value, dp)]
         end subroutine set_jet
     end subroutine flux_assemble
+
+    subroutine harmonic_pairs(space, angle, pair, wave)
+        ! Angle grid of one field period, and the distinct differences (m2 - m1, n2 - n1) of the
+        ! harmonics, pair(h1, h2) their index and wave their phase factors on the grid.
+        type(flux_space_t), intent(in) :: space
+        real(dp), allocatable, intent(out) :: angle(:, :)
+        integer, allocatable, intent(out) :: pair(:, :)
+        complex(dp), allocatable, intent(out) :: wave(:, :)
+        real(dp), parameter :: twopi = 2*acos(-1.0_dp)
+        integer, allocatable :: dlist(:, :)
+        integer :: i, j, d, nd, h1, h2
+        allocate(angle(2, space%ntheta*space%nzeta), pair(space%nh, space%nh), &
+            dlist(2, space%nh*space%nh))
+        do j = 1, space%nzeta
+            do i = 1, space%ntheta
+                angle(:, i + space%ntheta*(j - 1)) = [twopi*(i - 1)/space%ntheta, &
+                    twopi*(j - 1)/(space%nfp*space%nzeta)]
+            end do
+        end do
+        nd = 0
+        do h2 = 1, space%nh
+            do h1 = 1, space%nh
+                pair(h1, h2) = 0
+                do d = 1, nd
+                    if (dlist(1, d) == space%m(h2) - space%m(h1) .and. &
+                        dlist(2, d) == space%n(h2) - space%n(h1)) pair(h1, h2) = d
+                end do
+                if (pair(h1, h2) == 0) then
+                    nd = nd + 1
+                    dlist(:, nd) = [space%m(h2) - space%m(h1), &
+                        space%n(h2) - space%n(h1)]
+                    pair(h1, h2) = nd
+                end if
+            end do
+        end do
+        allocate(wave(size(angle, 2), nd))
+        do d = 1, nd
+            wave(:, d) = exp(cmplx(0, dlist(1, d)*angle(1, :) &
+                + dlist(2, d)*angle(2, :), dp))
+        end do
+    end subroutine harmonic_pairs
+
+    subroutine angular_form(space, equilibrium, gam, mu, rho, angle, wave, form, mass, status)
+        ! Angular Fourier coefficients of the ideal form and mass of the jets on the surface rho,
+        ! times |sqrt(g)|, for the differences of the harmonics in wave.
+        type(flux_space_t), intent(in) :: space
+        class(flux_equilibrium_t), intent(in) :: equilibrium
+        real(dp), intent(in) :: gam, mu, rho, angle(:, :)
+        complex(dp), intent(in) :: wave(:, :)
+        complex(dp), intent(out) :: form(12, 12, size(wave, 2)), mass(3, 3, size(wave, 2))
+        integer, intent(out) :: status
+        real(dp), parameter :: twopi = 2*acos(-1.0_dp)
+        real(dp), allocatable :: wf(:, :, :), wm(:, :, :)
+        real(dp) :: wf1(12, 12), wm1(3, 3), am(12, 12), jac, wa
+        integer :: a
+        allocate(wf(12, 12, size(wave, 1)), wm(3, 3, size(wave, 1)))
+        wa = (twopi/space%ntheta)*(twopi/(space%nfp*space%nzeta))
+        do a = 1, size(wave, 1)
+            call flux_point(equilibrium, rho, angle(1, a), angle(2, a), gam, mu, wf1, wm1, jac, status)
+            if (status /= 0) return
+            if (space%aligned) then
+                call aligned_jets(equilibrium, rho, angle(1, a), angle(2, a), am, status)
+                if (status /= 0) return
+                wf1 = matmul(transpose(am), matmul(wf1, am))
+                wm1 = matmul(transpose(am(1:3, 1:3)), matmul(wm1, am(1:3, 1:3)))
+            end if
+            wf(:, :, a) = wa*abs(jac)*wf1
+            wm(:, :, a) = wa*abs(jac)*wm1
+        end do
+        form = reshape(cmplx(matmul(reshape(wf, [144, size(wave, 1)]), real(wave)), &
+            matmul(reshape(wf, [144, size(wave, 1)]), aimag(wave)), dp), shape(form))
+        mass = reshape(cmplx(matmul(reshape(wm, [9, size(wave, 1)]), real(wave)), &
+            matmul(reshape(wm, [9, size(wave, 1)]), aimag(wave)), dp), shape(mass))
+    end subroutine angular_form
+
+    subroutine flux_radial_form(space, equilibrium, gam, mu, rho, stiffness, mass, status)
+        ! Hermitian matrices of the energies z^H stiffness z and z^H mass z per unit of rho at the
+        ! surfaces rho, z = (dD^rho/drho, D^rho, D^theta, D^zeta) of all harmonics in this order, in
+        ! the normalisation of flux_assemble.
+        type(flux_space_t), intent(in) :: space
+        class(flux_equilibrium_t), intent(in) :: equilibrium
+        real(dp), intent(in) :: gam, mu, rho(:)
+        complex(dp), intent(out) :: stiffness(:, :, :), mass(:, :, :)
+        integer, intent(out) :: status
+        integer, allocatable :: pair(:, :)
+        real(dp), allocatable :: angle(:, :)
+        complex(dp), allocatable :: wave(:, :)
+        integer :: q, bad
+        call harmonic_pairs(space, angle, pair, wave)
+        bad = 0
+        !$omp parallel do default(shared) private(q) reduction(+:bad) schedule(dynamic)
+        do q = 1, size(rho)
+            call surface(q, bad)
+        end do
+        !$omp end parallel do
+        status = merge(1, 0, bad /= 0)
+    contains
+        subroutine surface(q, bad)
+            integer, intent(in) :: q
+            integer, intent(inout) :: bad
+            complex(dp), allocatable :: form(:, :, :), inertia(:, :, :)
+            complex(dp) :: left(12, 4), right(12, 4)
+            integer :: h1, h2, at(4), to(4), ok
+            allocate(form(12, 12, size(wave, 2)), inertia(3, 3, size(wave, 2)))
+            call angular_form(space, equilibrium, gam, mu, rho(q), angle, wave, form, inertia, ok)
+            bad = bad + ok
+            if (ok /= 0) return
+            stiffness(:, :, q) = 0; mass(:, :, q) = 0
+            do h2 = 1, space%nh
+                right = jets(h2)
+                to = h2 + space%nh*[0, 1, 2, 3]
+                do h1 = 1, space%nh
+                    left = jets(h1)
+                    at = h1 + space%nh*[0, 1, 2, 3]
+                    stiffness(at, to, q) = matmul(conjg(transpose(left)), &
+                        matmul(form(:, :, pair(h1, h2)), right))
+                    mass(at(2:), to(2:), q) = inertia(:, :, pair(h1, h2))
+                end do
+            end do
+            stiffness(:, :, q) = (stiffness(:, :, q) + conjg(transpose(stiffness(:, :, q))))/2
+            mass(:, :, q) = (mass(:, :, q) + conjg(transpose(mass(:, :, q))))/2
+        end subroutine surface
+
+        pure function jets(h) result(j)
+            ! The energy holds no radial derivative of D^theta and D^zeta.
+            integer, intent(in) :: h
+            complex(dp) :: j(12, 4)
+            integer :: c
+            j = 0
+            j(4, 1) = 1
+            do c = 1, 3
+                j(c, c + 1) = 1
+                j(6 + c, c + 1) = cmplx(0, space%m(h), dp)
+                j(9 + c, c + 1) = cmplx(0, space%n(h), dp)
+            end do
+        end function jets
+    end subroutine flux_radial_form
+
     subroutine flux_energy_terms(space, equilibrium, gam, mu, x, terms, total, status)
         ! Twice the potential energy of the field x per field period, on the
         ! quadrature of flux_assemble: the intuitive-form terms (index DW_* of
