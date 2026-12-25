@@ -7,6 +7,7 @@ program test_bootstrap_current
     !     chart, and k . grad p = c dp/ds of the vector k.
     ! extremum: largest value of B = 1 + 0.1 cos(theta - k phi) between grid points, k = 0, 1,
     !     and of a single peak.
+    ! label: flux coordinates of points of a three-dimensional chart.
     ! current: tokamak with the enclosed current of a prescribed <j . B>. Ampere's law
     !     on the solved field returns the prescribed <j . B>.
     use, intrinsic :: iso_fortran_env, only: dp => real64
@@ -17,7 +18,8 @@ program test_bootstrap_current
     use fortopt_trust_region, only: trust_region_options_t, trust_region_result_t, &
         TR_CONVERGED
     use milca_flux_chart, only: flux_point_t
-    use ideal_flux_charts, only: circle_t
+    use milca_flux_label, only: flux_label_t, flux_label_build, flux_heat_source
+    use ideal_flux_charts, only: circle_t, cylinder_t, rippled_t
     use milca_bootstrap_current
     implicit none
     real(dp), parameter :: pi = acos(-1.0_dp), mu0 = 4e-7_dp*pi
@@ -30,12 +32,14 @@ program test_bootstrap_current
         call average()
     case ('chart')
         call chart()
+    case ('label')
+        call label()
     case ('extremum')
         call ridge()
     case ('current')
         call current()
     case default
-        error stop 'usage: test_bootstrap_current formula|average|chart|extremum|current'
+        error stop 'usage: test_bootstrap_current formula|average|chart|label|extremum|current'
     end select
 contains
     subroutine formula()
@@ -112,6 +116,7 @@ contains
         type(flux_point_t) :: point
         type(bootstrap_surface_t), allocatable :: o(:), mirror(:)
         type(bootstrap_plasma_t) :: plasma
+        type(bootstrap_field_t) :: field
         real(dp) :: e, w, grad(3), slope
         integer :: status, r
         eq%major = 1/0.3_dp; eq%tilt = 0.2_dp
@@ -147,7 +152,48 @@ contains
         e = e*mirror(1)%b2/bootstrap_parallel(o(1), plasma, 1)
         print '(a,2es10.2)', 'chart: error of <j . B> from k ', e - 1
         if (abs(e - 1) > 1e-12_dp) error stop 'chart: k'
+        ! The same vector from the position of the point. The table of the ratio has 200 intervals.
+        call bootstrap_field_build(eq, 1, unit, plasma, field, status)
+        if (status /= 0) error stop 'chart: field'
+        grad = bootstrap_vector(bootstrap_ratio(mirror(1), plasma, 1), rho(1), point%xu)
+        grad = [grad(1)*cos(0.3_dp) + grad(2)*sin(0.3_dp), grad(2)*cos(0.3_dp) - grad(1)*sin(0.3_dp), grad(3)]
+        e = maxval(abs(field%at([norm2(point%x(:2)), point%x(3), 0.3_dp]) - grad))/norm2(grad)
+        print '(a,es10.2)', 'chart: error of k at a point ', e
+        if (e > 1e-5_dp) error stop 'chart: k at a point'
+        if (any(field%at([eq%major + 1.1_dp, 0.0_dp, 0.3_dp]) /= 0)) error stop 'chart: k outside'
     end subroutine chart
+
+    subroutine label()
+        ! Points of a three-dimensional chart and one outside its edge
+        type(rippled_t) :: eq
+        type(flux_label_t) :: labels
+        type(flux_point_t) :: p, q
+        type(cylinder_t) :: cylinder
+        real(dp) :: u(3), v(3), miss, error, source(0:50)
+        integer :: i
+        call flux_label_build(eq, 2, labels)
+        error = 0
+        do i = 1, 200
+            u = [modulo(0.618_dp*i, 1.0_dp), 2*pi*modulo(0.414_dp*i, 1.0_dp), 2*pi*modulo(0.732_dp*i, 1.0_dp)]
+            call eq%evaluate(u(1), u(2), u(3), p)
+            call labels%find(p%x, v, q, miss)
+            error = max(error, abs(v(1) - u(1)), u(1)*abs(sin((v(2) - u(2))/2)), abs(sin((v(3) - u(3))/2)))
+        end do
+        print '(a,es10.2)', 'label: error of rho, theta, zeta ', error
+        if (error > 1e-10_dp) error stop 'label: inside'
+        call eq%evaluate(1.0_dp, 0.8_dp, 0.5_dp, p)
+        u = [p%xu(2, 2)*p%xu(3, 3) - p%xu(3, 2)*p%xu(2, 3), p%xu(3, 2)*p%xu(1, 3) - p%xu(1, 2)*p%xu(3, 3), &
+            p%xu(1, 2)*p%xu(2, 3) - p%xu(2, 2)*p%xu(1, 3)]
+        call labels%find(p%x - 0.05_dp*u/norm2(u), v, q, miss)
+        print '(a,2es24.16)', 'label: outside ', miss, v(1)
+        if (miss < 0.049_dp .or. v(1) < 1 - 1e-12_dp) error stop 'label: outside'
+        ! Pressure with the slope -2 twist^2 rho in a cylinder
+        cylinder%profile = 5
+        call flux_heat_source(cylinder, 1, source)
+        error = maxval(abs(source/(4*cylinder%twist**2) - 1))
+        print '(a,es10.2)', 'label: error of the heat source ', error
+        if (error > 1e-10_dp) error stop 'label: heat source'
+    end subroutine label
 
     subroutine ridge()
         ! The quadratic leaves 0.1 t**2 h**2/8 per angle, h = 2 pi/33, at the distance

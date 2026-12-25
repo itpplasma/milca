@@ -10,8 +10,8 @@ program reduced_tearing
     use milca_ideal_flux_vmec, only: vmec_flux_t, vmec_flux_read
     use milca_equilibrium_nonnested, only: free_b_field_t, nn_build
     use milca_nonnested_coupled, only: nc_problem_t, nc_report_t, nc_tabulate
-    use milca_bootstrap_current, only: bootstrap_plasma_t, bootstrap_surface_t, bootstrap_ratio, &
-        bootstrap_chart_surfaces, bootstrap_vector
+    use milca_flux_label, only: flux_label_t, flux_label_build
+    use milca_bootstrap_current, only: bootstrap_plasma_t, bootstrap_field_t, bootstrap_field_build
     use milca_reduced_mhd, only: rm_layout_t, rm_layout, rm_residual, rm_jacobian, rm_pencil, &
         rm_motion_t
     use milca_reduced_mhd_evolution, only: rm_evolution_t, rm_evolution_init, rm_evolve
@@ -19,6 +19,9 @@ program reduced_tearing
     use fortfem_meridian_feec_n, only: meridian_lagrange_nodes
     use fortsparse, only: csc_t
     implicit none
+    ! Internal procedures are passed as arguments. With static host variables
+    ! they need no trampoline.
+    save
     real(dp), parameter :: twopi = 2*acos(-1.0_dp), mu0 = 2*twopi*1.0e-7_dp
     integer, parameter :: fine = 800 ! points of the profiles
     character(1024) :: equilibrium = ''
@@ -36,7 +39,9 @@ program reduced_tearing
         amplitude, tolerance, q, rings, degree, modes, outputs, &
         chi_parallel, chi_perp, density, electron_temperature, ion_temperature, effective_charge
     type(flux_mesh_t) :: mesh
-    type(vmec_flux_t) :: eq
+    type(vmec_flux_t), target :: eq
+    type(flux_label_t) :: labels
+    type(bootstrap_field_t) :: drive
     type(free_b_field_t), target :: field
     type(nc_problem_t), target :: problem
     type(nc_report_t) :: report
@@ -47,7 +52,7 @@ program reduced_tearing
     real(dp), allocatable :: nodes(:, :), x(:), load(:)
     logical, allocatable :: massless(:)
     character(1024) :: arg, reason
-    real(dp) :: psi(0:fine), ff(0:fine), pp(0:fine), pressure(0:fine), ratio(0:fine)
+    real(dp) :: psi(0:fine), ff(0:fine), pp(0:fine), pressure(0:fine), sense
     real(dp) :: residuals(2), f_vac, axis(2), dt, unit, rho
     integer :: i, st, steps, io
     if (command_argument_count() /= 1) call fail('usage: reduced_tearing INPUT')
@@ -63,6 +68,7 @@ program reduced_tearing
     call vmec_flux_read(trim(equilibrium), 1.0_dp, eq, st, reason)
     if (st /= 0) call fail(trim(equilibrium)//': '//trim(reason))
     call profiles()
+    call flux_label_build(eq, 1, labels)
     if (density(1) > 0) call bootstrap_profile()
     call flux_mesh_build(packed(rings, resonance()), 8, 4096, degree, surface, mesh, st)
     if (st /= 0) call fail('the mesh on the flux surfaces is not valid')
@@ -150,7 +156,7 @@ contains
         m = q; centre = resonance()
         k = log(m/(m + 2))/(2*log(centre))
         do i = 1, lay%n0
-            rho = label(nodes(:, i), p)
+            rho = label(nodes(:, i))
             angle = m*atan2(nodes(2, i) - axis(2), nodes(1, i) - axis(1))
             if (field%fs%sp(0)%bnd(i)) cycle
             rho = amplitude*psi(fine)/f_vac*rho**(k*m)*(1 - rho**(2*k)) &
@@ -203,26 +209,24 @@ contains
     end subroutine
 
     subroutine bootstrap_profile()
-        ! ratio = c of k = c grad s/|grad s|^2. The solver has the plasma current against B, so c
-        ! is positive for a bootstrap current along the plasma current.
-        type(bootstrap_plasma_t) :: plasma
-        type(bootstrap_surface_t), allocatable :: surfaces(:)
-        real(dp) :: rho(fine), s, p
+        type(flux_point_t) :: p
+        real(dp) :: s, expected
         integer :: j
         real(dp), parameter :: elementary = 1.602176634e-19_dp
-        plasma = bootstrap_plasma_t(density, electron_temperature, ion_temperature, effective_charge, 0)
-        rho = [(j/real(fine, dp), j=1, fine)]
         do j = 0, fine, fine/8
             s = (j/real(fine, dp))**2
-            p = mu0*elementary*series(density, s)*(series(electron_temperature, s) &
+            expected = mu0*elementary*series(density, s)*(series(electron_temperature, s) &
                 + series(ion_temperature, s)/effective_charge)
-            if (abs(p - pressure(j)) > 1.0e-2_dp*pressure(0)) &
+            if (abs(expected - pressure(j)) > 1.0e-2_dp*pressure(0)) &
                 call fail('density and temperatures do not give the pressure of the equilibrium')
         end do
-        call bootstrap_chart_surfaces(eq, 1, eq%b0, rho, 64, 1, surfaces, st)
+        call bootstrap_field_build(eq, 1, eq%b0, bootstrap_plasma_t(density, electron_temperature, &
+            ion_temperature, effective_charge, 0), drive, st)
         if (st /= 0) call fail('bootstrap current')
-        ratio(1:) = -bootstrap_ratio(surfaces, plasma, 1)*sign(1.0_dp, surfaces(fine)%i/surfaces(fine)%psi_s)
-        ratio(0) = ratio(1)
+        ! j . B has the sign of iota times the handedness of the chart in the equilibrium and is
+        ! negative in the solver.
+        call eq%evaluate(0.5_dp, 0.0_dp, 0.0_dp, p)
+        sense = -sign(1.0_dp, p%iota*dot_product(p%xu(:, 1), cross(p%xu(:, 2), p%xu(:, 3))))
     end subroutine
 
     pure real(dp) function series(c, s)
@@ -237,10 +241,7 @@ contains
     subroutine bootstrap(x, v)
         real(dp), intent(in) :: x(3)
         real(dp), intent(out) :: v(3)
-        type(flux_point_t) :: p
-        real(dp) :: rho
-        rho = label(x(1:2), p)
-        v = bootstrap_vector(table(ratio, rho), rho, p%xu)
+        v = sense*drive%at(x)
     end subroutine
 
     real(dp) function resonance()
@@ -254,33 +255,15 @@ contains
         call fail('the safety factor does not reach q')
     end function
 
-    real(dp) function label(point, chart)
-        ! rho of a point (R, Z) by Newton's method in (rho cos theta, rho sin theta), which
-        ! is regular on the axis. The first guess is an ellipse around the axis.
+    real(dp) function label(point)
+        ! rho of a point (R, Z)
         real(dp), intent(in) :: point(2)
-        type(flux_point_t), intent(out), optional :: chart
-        type(flux_point_t) :: p, right, top
-        real(dp) :: y(2), theta, d(2), a(2, 2)
-        integer :: it
-        call eq%evaluate(1.0_dp, 0.0_dp, 0.0_dp, right)
-        call eq%evaluate(1.0_dp, twopi/4, 0.0_dp, top)
-        y = (point - axis)/[norm2(right%x(1:2)) - axis(1), top%x(3) - axis(2)]
-        if (norm2(y) > 1) y = y/norm2(y)
-        do it = 1, 40
-            label = max(1.0e-6_dp, norm2(y)); theta = atan2(y(2), y(1))
-            call eq%evaluate(min(label, 1.0_dp), theta, 0.0_dp, p)
-            d = point - [norm2(p%x(1:2)), p%x(3)]
-            if (norm2(d) < 1.0e-11_dp) exit
-            a(:, 1) = cos(theta)*p%xu([1, 3], 1) - sin(theta)*p%xu([1, 3], 2)/label
-            a(:, 2) = sin(theta)*p%xu([1, 3], 1) + cos(theta)*p%xu([1, 3], 2)/label
-            y = y + [a(2, 2)*d(1) - a(1, 2)*d(2), a(1, 1)*d(2) - a(2, 1)*d(1)] &
-                /(a(1, 1)*a(2, 2) - a(1, 2)*a(2, 1))
-            if (norm2(y) > 1) y = y/norm2(y)
-        end do
+        type(flux_point_t) :: p
+        real(dp) :: u(3), miss
+        call labels%find([point(1), 0.0_dp, point(2)], u, p, miss)
         ! Edges of the mesh are curves of the element order and cut the last surface.
-        if (norm2(d) > 1.0e-3_dp*norm2(right%x(1:2))) call fail('a node lies outside the surfaces')
-        label = min(label, 1.0_dp)
-        if (present(chart)) chart = p
+        if (miss > 1.0e-3_dp*axis(1)) call fail('a node lies outside the surfaces')
+        label = u(1)
     end function
 
     pure real(dp) function table(f, rho)

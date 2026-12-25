@@ -7,7 +7,7 @@ module nn_exterior_nystrom_case
     implicit none
     real(dp), parameter :: pi = acos(-1.0_dp), r0 = 3.0_dp, minor = 0.5_dp
     integer, parameter :: per = 3, nring = 256
-    logical :: warped = .false.
+    logical :: warped = .false., current = .false.
 contains
     subroutine mapping(u, theta, x)
         real(dp), intent(in) :: u, theta
@@ -48,11 +48,29 @@ contains
                      m(1)*r(2) - m(2)*r(1)]/d**3
         end do
     end subroutine
+    subroutine current_ring(x, b, a)
+        ! A current about the axis at (r0 + 0.08, -0.05), off the mean line of
+        ! the wall, so that the wall potential of the harmonic field matters.
+        real(dp), intent(in) :: x(3)
+        real(dp), intent(out) :: b(3), a(3)
+        real(dp) :: r(3), l(3), phi
+        integer :: q
+        b = 0; a = 0
+        do q = 0, nring - 1
+            phi = 2*pi*q/nring
+            r = x - [(r0 + 0.08_dp)*cos(phi), (r0 + 0.08_dp)*sin(phi), -0.05_dp]
+            l = [-sin(phi), cos(phi), 0.0_dp]*(r0 + 0.08_dp)*2*pi/nring
+            a = a + l/norm2(r)
+            b = b + [l(2)*r(3) - l(3)*r(2), l(3)*r(1) - l(1)*r(3), &
+                     l(1)*r(2) - l(2)*r(1)]/norm2(r)**3
+        end do
+    end subroutine
     subroutine potential(x, a)
         real(dp), intent(in) :: x(3)
         real(dp), intent(out) :: a(3)
         real(dp) :: u, b(3), rho, z
         call dipoles(x, u, b, a)
+        if (current) call current_ring(x, b, a)
         rho = hypot(hypot(x(1), x(2)) - r0, x(3))
         z = min(max((rho - 0.15_dp)/0.15_dp, 0.0_dp), 1.0_dp)
         a = a*z**3*(10 - 15*z + 6*z*z)
@@ -61,18 +79,43 @@ contains
         ! The wall on the Nystrom grid of one period.
         integer, intent(in) :: nt, np
         real(dp), allocatable, intent(out) :: x(:, :)
-        real(dp) :: rz(2), phi
         integer :: i, j
         allocate (x(3, nt*np))
         do j = 1, np
-            phi = 2*pi*(j - 1)/(np*per)
             do i = 1, nt
-                call mapping(1.0_dp, 2*pi*(i - 1)/nt, rz)
-                call warp(rz, phi, rz)
-                x(:, i + (j - 1)*nt) = [rz(1)*cos(phi), rz(1)*sin(phi), rz(2)]
+                x(:, i + (j - 1)*nt) = wall_point(2*pi*(i - 1)/nt, 2*pi*(j - 1)/(np*per))
             end do
         end do
     end subroutine
+    real(dp) function current_energy() result(q)
+        ! int_ext |B|^2 = -int n.(A x B) dS, trapezoidal, with the tangents of
+        ! the wall by central differences.
+        integer, parameter :: n = 192
+        real(dp), parameter :: d = 1.0e-4_dp
+        real(dp) :: x(3), b(3), a(3), t(3), z(3), ab(3)
+        integer :: i, j
+        q = 0
+        do j = 0, n - 1
+            do i = 0, n - 1
+                associate (th => 2*pi*i/n, phi => 2*pi*j/n)
+                    x = wall_point(th, phi)
+                    t = (wall_point(th + d, phi) - wall_point(th - d, phi))/(2*d)
+                    z = (wall_point(th, phi + d) - wall_point(th, phi - d))/(2*d)
+                end associate
+                call current_ring(x, b, a)
+                ab = [a(2)*b(3) - a(3)*b(2), a(3)*b(1) - a(1)*b(3), a(1)*b(2) - a(2)*b(1)]
+                q = q + (2*pi/n)**2*(ab(1)*(t(2)*z(3) - t(3)*z(2)) &
+                    + ab(2)*(t(3)*z(1) - t(1)*z(3)) + ab(3)*(t(1)*z(2) - t(2)*z(1)))
+            end do
+        end do
+    end function
+    function wall_point(th, phi) result(x)
+        real(dp), intent(in) :: th, phi
+        real(dp) :: x(3), rz(2)
+        call mapping(1.0_dp, th, rz)
+        call warp(rz, phi, rz)
+        x = [rz(1)*cos(phi), rz(1)*sin(phi), rz(2)]
+    end function
     real(dp) function exact_energy() result(q)
         ! int_ext |B|^2 = int u n.B dS on the circular wall, trapezoidal.
         integer, parameter :: n = 256
@@ -98,7 +141,8 @@ program test_nonnested_exterior_nystrom
     ! Exterior energy a^T H a = int_ext |B|^2/(2 pi) of the high-order Nystrom
     ! wall (X2): against the exact energy of a dipole ring inside a circular
     ! torus, its convergence in the Nystrom grid, and against the Galerkin
-    ! panel map (X3) on a wall rotating with the field period.
+    ! panel map (X3) on a wall rotating with the field period. The same for a
+    ! net toroidal current on both walls.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use nn_exterior_nystrom_case
     use milca_mhd_mesh, only: flux_mesh_t, flux_mesh_build
@@ -111,13 +155,13 @@ program test_nonnested_exterior_nystrom
     use fortfem_parametric_bem_high_order, only: bem_pair_options_t, bem_pair_report_t
     use fortsparse, only: csc_matvec
     implicit none
-    integer, parameter :: modes = 1, nphi = 8
+    integer :: modes = 1, nphi = 8
     integer, parameter :: grids(2, 4) = &
         reshape([24, 48, 32, 64, 48, 96, 64, 128], [2, 4])
     type(free_b_field_t) :: field
     type(nn_map_t), target :: map
     real(dp), allocatable :: a(:)
-    real(dp) :: exact, energy(4), error(4), galerkin, difference
+    real(dp) :: exact, energy(4), error(4), galerkin, difference, net
     integer :: status, g
     call build(8, 64)
     exact = exact_energy()/(2*pi)
@@ -133,7 +177,24 @@ program test_nonnested_exterior_nystrom
         call require(abs(energy(g) - energy(4)) &
             < 0.5_dp*abs(energy(g - 1) - energy(4)), 'convergence in the Nystrom grid')
     end do
-    warped = .true.
+    current = .true.
+    do g = 1, 2
+        warped = g == 2
+        ! The rotating ellipse has the harmonic 2 P.
+        if (warped) then
+            modes = 4; nphi = 20
+        end if
+        call build(8, 64)
+        exact = current_energy()/(2*pi)
+        energy(1) = nystrom_energy(grids(1, 2), grids(2, 2))
+        print '(a,2es16.8,a,es10.2)', 'net current: exact, Nystrom ', exact, energy(1), &
+            ' relative error ', abs(energy(1) - exact)/exact
+        call require(abs(energy(1) - exact) < 1.0e-3_dp*exact, 'exterior of a net current')
+        ! The ring has mu0 I/(4 pi) = 1 along phi.
+        print '(a,es10.2)', 'relative error of the net current ', net/(4*pi) - 1
+        call require(abs(net - 4*pi) < 1.0e-3_dp*4*pi, 'net current')
+    end do
+    current = .false.; modes = 1; nphi = 8
     call build(4, 16)
     energy(1) = nystrom_energy(grids(1, 3), grids(2, 3))
     galerkin = panel_energy()
@@ -170,6 +231,7 @@ contains
         call nn_attach_exterior_nystrom(field, problem, x, nt, np, exterior, status)
         call require(status == 0, 'Nystrom exterior')
         e = dot_product(a, csc_matvec(problem%exterior, a))
+        net = dot_product(exterior%current_row, a(exterior%magnetic_dofs))
     end function
     real(dp) function panel_energy() result(e)
         type(nc_problem_t) :: problem

@@ -101,4 +101,11 @@ ballooning limit \(\gamma^2\mu_0\rho\) in T²/m² on the field lines through 41 
 positive value is unstable. `ballooning_turns` is the length to each side in toroidal turns. The table also holds the value at twice
 the length and that of a second form of the drive, which differs from the first by the error of the force balance.
 
+With `nested_file`, a nested equilibrium of the same coils in VMEC format, and `source_peak = 1` the heat source is the
+one that holds the pressure of that equilibrium as long as no island forms. The pressure has to reach the edge with zero slope.
+The entries `density` (m^-3), `electron_temperature`, `ion_temperature` (eV, coefficients in the normalized toroidal flux),
+`effective_charge` and `helicity` add the
+[bootstrap current](https://github.com/itpplasma/milca/blob/main/docs/equilibrium-nonnested-nn2.md#nested-equilibrium-as-input) of a
+quasi-symmetric field. There is then no loop voltage.
+
 [Benchmarks](benchmarks.html) lists the comparisons with other codes.

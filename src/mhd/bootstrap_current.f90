@@ -9,13 +9,14 @@ module milca_bootstrap_current
     use fortnum_polynomial, only: lagrange_weights
     use fortnum_quadrature, only: gauss_legendre
     use milca_flux_chart, only: flux_equilibrium_t, flux_point_t
+    use milca_flux_label, only: flux_label_t, flux_label_build, flux_table
     use milca_spline_fourier_leaves, only: sf_point_field
     use milca_spline_fourier_map, only: sf_map_t, radial_values, point_fields
     implicit none
     private
     public :: bootstrap_plasma_t, bootstrap_surface_t, bootstrap_coefficients
     public :: bootstrap_surfaces, bootstrap_chart_surfaces, bootstrap_parallel, bootstrap_enclosed
-    public :: bootstrap_ratio, bootstrap_vector, extremum
+    public :: bootstrap_ratio, bootstrap_vector, extremum, bootstrap_field_t, bootstrap_field_build
     real(dp), parameter :: pi = acos(-1.0_dp)
     real(dp), parameter :: elementary = 1.602176634e-19_dp
 
@@ -34,6 +35,14 @@ module milca_bootstrap_current
         real(dp) :: s = 0, psi_s = 0, iota = 0, i = 0, g = 0, b2 = 0, inverse = 0
         real(dp) :: eps = 0, trapped = 0
     end type bootstrap_surface_t
+
+    !> k of the current (k . grad p) B at any point of a nested equilibrium.
+    type :: bootstrap_field_t
+        type(flux_label_t) :: label
+        real(dp), allocatable :: ratio(:) ! at rho = 0, 1/n, ..., 1
+    contains
+        procedure :: at => bootstrap_field_at
+    end type bootstrap_field_t
 contains
     elemental subroutine bootstrap_coefficients(ft, nue, nui, z, l31, l32, alpha)
         !! (A2)-(A11), L34 = L31.
@@ -242,6 +251,38 @@ contains
         normal = cross(xu(:, 2), xu(:, 3))
         k = ratio/(2*rho)*dot_product(xu(:, 1), normal)*normal/dot_product(normal, normal)
     end function bootstrap_vector
+
+    subroutine bootstrap_field_build(eq, nfp, unit, plasma, field, status)
+        !! eq has to outlive field. unit: field of eq [T].
+        class(flux_equilibrium_t), intent(in), target :: eq
+        integer, intent(in) :: nfp
+        real(dp), intent(in) :: unit
+        type(bootstrap_plasma_t), intent(in) :: plasma
+        type(bootstrap_field_t), intent(out) :: field
+        integer, intent(out) :: status
+        integer, parameter :: n = 200
+        type(bootstrap_surface_t), allocatable :: surfaces(:)
+        integer :: j
+        call bootstrap_chart_surfaces(eq, nfp, unit, [(j/real(n, dp), j=1, n)], 64, 32, surfaces, status)
+        if (status /= 0) return
+        allocate (field%ratio(0:n))
+        field%ratio(1:) = bootstrap_ratio(surfaces, plasma, nfp)
+        field%ratio(0) = field%ratio(1)
+        call flux_label_build(eq, nfp, field%label)
+    end subroutine bootstrap_field_build
+
+    function bootstrap_field_at(self, x) result(k)
+        !! Cylindrical components (R, phi, Z) at x = (R, Z, phi), zero outside the plasma.
+        class(bootstrap_field_t), intent(in) :: self
+        real(dp), intent(in) :: x(3)
+        real(dp) :: k(3), u(3), miss
+        type(flux_point_t) :: p
+        k = 0
+        call self%label%find([x(1)*cos(x(3)), x(1)*sin(x(3)), x(2)], u, p, miss)
+        if (miss > 1.0e-9_dp*x(1)) return
+        k = bootstrap_vector(flux_table(self%ratio, u(1)), u(1), p%xu)
+        k = [k(1)*cos(x(3)) + k(2)*sin(x(3)), k(2)*cos(x(3)) - k(1)*sin(x(3)), k(3)]
+    end function bootstrap_field_at
 
     subroutine bootstrap_enclosed(map, surfaces, jb, knots, current, slopes)
         !! Enclosed toroidal current I [A] and d I/d s of the parallel current

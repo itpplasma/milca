@@ -75,6 +75,7 @@ contains
         type(flux_point_t), intent(out) :: point
         real(dp) :: r, t
         t = self%side*theta; r = self%major + rho*cos(t)
+        point%x = [r*cos(zeta), r*sin(zeta), -rho*sin(t)]
         point%xu(:, 1) = [cos(t)*cos(zeta), cos(t)*sin(zeta), -sin(t)]
         point%xu(:, 2) = -self%side*rho*[sin(t)*cos(zeta), sin(t)*sin(zeta), cos(t)]
         point%xu(:, 3) = r*[-sin(zeta), cos(zeta), 0.0_dp]
@@ -280,6 +281,7 @@ contains
         end do
         big = r0 + rho*c + d*rho*c2
         e = [cos(zeta), sin(zeta), 0.0_dp]; ep = [-sin(zeta), cos(zeta), 0.0_dp]
+        point%x = big*e + [0.0_dp, 0.0_dp, rho*s - d*rho*s2]
         do i = 1, 3
             point%xu(:, i) = rr(i)*e + [0.0_dp, 0.0_dp, zz(i)]
         end do
