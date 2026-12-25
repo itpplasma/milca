@@ -86,7 +86,7 @@ error first, then two-sided bounds of ideal eigenvalues, then island states.
 
 Steps MD1 to MD9 of the [derivative plan](differentiability.md#plan-for-magnetohydrodynamics). Done: edge field of nested states with
 magnetic sensors of [TIAGO](#division-of-work-with-tiago), displacement and field of the edge of an ideal plasma in
-[external fields that break the symmetry](stability-flux-coordinates.md#free-plasma-edge), used by TIAGO to infer displaced coils. Resistive walls, closed or with openings, and shorted coils are part of the growth-rate gradient. Resistive and viscous modes with a fixed edge have it too. The edge field of an eigenmode is available for TIAGO. NN2 has the adjoint of a state in
+[external fields that break the symmetry](stability-flux-coordinates.md#free-plasma-edge), used by TIAGO to infer displaced coils. Resistive walls, closed or with openings, and shorted coils are part of the growth-rate gradient. Resistive and viscous modes have it too, with a fixed and a free edge. The edge field of an eigenmode is available for TIAGO. NN2 has the adjoint of a state in
 external field, boundary data, source, transport and current. The growth rate of a plasma with free edge has the derivatives in every
 coil point and current, [checked on displaced coils](../benchmarks/coil-tolerances/README.md), and in the position of a closed ideal or resistive wall. The field of states with islands on a surface around them has derivatives in the data of the state. Gate: the three examples there, optimisation, tolerances and TIAGO inversion.
 
@@ -97,6 +97,9 @@ coil point and current, [checked on displaced coils](../benchmarks/coil-toleranc
 | G1 | [time steps of reduced MHD](reduced-mhd-nn2.md#evolution) on the NN2 mesh, reusing its residual and Jacobian. Done | linear phase equal to the growth rate to 5e-5, saturated island equal to the steady solver to 1e-6 |
 | G2 | program for `vrmhd_*`, then stellarators | tearing mode to saturation against JOREK and M3D-C1 |
 | G3 | preconditioner for large parallel heat conduction (RM-B4) | iterations independent of the anisotropy |
+| G4 | neoclassical tearing modes: bootstrap current that follows the pressure in the island, in Ohm's law of NN2 and of its evolution. First J = C grad p, then the [formula for quasi-symmetry](bootstrap-current.md). Needs G2, and G3 for flat pressure in small islands | saturated width in a slab as in [Balkovic et al. 2024](https://doi.org/10.1088/1361-6587/ad97dd) and the modified Rutherford equation, (2, 1) mode of a tokamak against M3D-C1, then a quasi-symmetric stellarator |
+
+G4 gives drive and saturation. The smallest island that grows depends on drift-kinetic ions and stays open.
 
 Nested solvers get no time evolution, because reconnection breaks their surfaces.
 They keep the steady ideal states and their stability.

@@ -15,18 +15,21 @@ module milca_resistive_gradient
     use milca_flux_chart, only: flux_point_t, flux_equilibrium_t
     use milca_ideal_flux, only: flux_space_t, flux_assemble, density_jets
     use milca_ideal_flux_leaves, only: flux_resistive_gradient_array
+    use milca_coil_circuits, only: coil_circuits_t
     use milca_ideal_flux_gradient, only: flux_gradient_t
+    use milca_vacuum_gradient, only: vacuum_energy_gradient
     implicit none
     private
     public :: resistive_growth_gradient
 contains
     subroutine resistive_growth_gradient(space, equilibrium, gam, mu, eta, growth, x, gradient, &
-            status, viscosity, part)
+            status, viscosity, part, vacuum_grid, surface, conductance, kept, circuits)
         ! gradient: derivatives of Re(part growth) for the growth rate and field of
         ! resistive_modes, part = 1 by default and -i for the frequency. gradient%resistivity is
         ! the derivative in the logarithm of eta, that of the conductivity of a point is not
-        ! returned. gradient%defect: relative residual of the left vector. Not for an aligned
-        ! space, whose basis depends on the equilibrium, a free edge or a flow.
+        ! returned. gradient%defect: relative residual of the left vector. vacuum_grid, surface,
+        ! conductance, kept, circuits and gradient%wall: see flux_eigenvalue_gradient. Not for an
+        ! aligned space, whose basis depends on the equilibrium, or a flow.
         type(flux_space_t), intent(in) :: space
         class(flux_equilibrium_t), intent(in) :: equilibrium
         real(dp), intent(in) :: gam, mu, eta
@@ -35,17 +38,26 @@ contains
         integer, intent(out) :: status
         real(dp), intent(in), optional :: viscosity
         complex(dp), intent(in), optional :: part
+        integer, intent(in), optional :: vacuum_grid(2)
+        real(dp), intent(in), optional :: surface(:, :), conductance
+        logical, intent(in), optional :: kept(:, :)
+        type(coil_circuits_t), intent(in), optional :: circuits
         real(dp), parameter :: twopi = 2*acos(-1.0_dp)
         type(csc_z_t) :: stiffness, mass, damping
         type(fortsparse_status_t) :: info
         complex(dp), allocatable :: y(:), growing(:)
         real(dp) :: scale
-        complex(dp) :: slope
-        real(dp) :: xq(space%degree + 3), wq(space%degree + 3), wa, nu, value
-        integer :: el, iq, i, j, k, nq, na, ok, bad
+        complex(dp) :: slope, currents
+        real(dp) :: xq(space%degree + 3), wq(space%degree + 3), wa, nu, value, outside
+        logical :: resistive
+        integer :: el, iq, i, j, k, nq, na, ne, nv, ok, bad
         status = 1
         if (.not. allocated(space%potential_dof)) return
-        if (size(x) /= space%ndof .or. space%aligned .or. allocated(space%vacuum)) return
+        if (size(x) /= space%ndof .or. space%aligned) return
+        if (allocated(space%vacuum) .neqv. present(vacuum_grid)) return
+        resistive = present(conductance)
+        if (present(circuits)) resistive = resistive .or. circuits%resistance > 0
+        if (allocated(space%wall_decay) .neqv. resistive) return
         nu = 0
         if (present(viscosity)) nu = viscosity
         call flux_assemble(space, equilibrium, gam, mu, stiffness, mass, info, resistivity=eta, &
@@ -68,7 +80,9 @@ contains
             if (j > 0) gradient%resistivity = gradient%resistivity - real(conjg(y(j))*growing(j), dp)
         end do
         nq = size(xq); na = space%ntheta*space%nzeta
-        allocate (gradient%at(3, na*nq*(size(space%edges) - 1)))
+        ne = na*nq*(size(space%edges) - 1); nv = 0
+        if (present(vacuum_grid)) nv = product(vacuum_grid)
+        allocate (gradient%at(3, ne + nv))
         allocate (gradient%point(size(gradient%at, 2)))
         wa = twopi/space%ntheta*(twopi/(space%nfp*space%nzeta))
         bad = 0; value = 0
@@ -90,6 +104,14 @@ contains
             end do
         end do
         !$omp end parallel do
+        if (nv > 0) then
+            call vacuum_energy_gradient(space, equilibrium, vacuum_grid, mu, y, x, growth, &
+                gradient%at(:, ne + 1:), gradient%point(ne + 1:), gradient%wall, outside, &
+                currents, ok, surface, conductance, kept, circuits)
+            if (ok /= 0) return
+            value = value + outside
+            gradient%conductance = real(growth*currents, dp)
+        end if
         ! The sum over the points repeats y^H P x of the matrices.
         gradient%defect = max(gradient%defect, abs(value)/scale)
         if (bad == 0 .and. ieee_is_finite(value)) status = 0
