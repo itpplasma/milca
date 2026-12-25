@@ -218,7 +218,7 @@ Both brackets and $q$ are those of the isotropic energy at the pressures $p_*$ a
 - $\tau>0$ excludes the firehose instability. The Hessian in $\lambda$ stays positive definite as long as $\tau-2e\,h_{ee}>0$, the mirror criterion, and the elimination fails beyond it.
 - A prescribed current is that of $\tau B$. It equals the current of $B$ at an edge without anisotropic pressure.
 - $f$ has a singular third derivative at $b=1$. Where $B$ crosses $B_c$ the solution converges algebraically.
-- The stability programs need $p=p(s)$. `sf_flux` gives them no number for the pressure, and `wout_file` is refused.
+- The second variation of (24a) gives the [ideal modes with the periods of the equilibrium](stability-benchmarks.md#hessian-of-the-map-energy), a lower bound with respect to the kinetic response of the fast particles for $\partial F/\partial E<0$. The flux-coordinate stability programs need $p=p(s)$. `sf_flux` gives them no number for the pressure, and `wout_file` is refused.
 
 Checks (`hot_pressure`): $h$ and $p_\perp$ of (24c) against velocity integrals of $F$, $10^{-8}$. (24b) on solved tokamaks by finite differences, relative to $\nabla B^2/2$:
 

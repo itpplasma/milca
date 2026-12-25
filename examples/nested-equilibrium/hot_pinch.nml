@@ -1,0 +1,7 @@
+! Torus of aspect ratio 26.7 with T_perp = 3 T_par, unstable to the mode m = 1, n = 12.
+&nested_input
+  nfp = 12, mpol = 1, ntor = 0, phiedge = 4.3317186e-3
+  rbc(0,0) = 1, rbc(0,1) = 0.0375, zbs(0,1) = 0.0375
+  iota = 8, 8, hot_pressure = 79577.4715, -79577.4715, hot_anisotropy = 3, hot_critical_field = 0.8
+  map_mpol = 6, map_ntor = 1, degree = 3, radial_elements = 24, smooth_start = 6, 0, mass_density = 1e-7
+/

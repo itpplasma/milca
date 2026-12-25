@@ -126,7 +126,7 @@ derivatives in coils, boundary and profiles.
 | neoclassical tearing modes: smallest island that grows | assess | drive and saturation done, threshold needs drift-kinetic ions | G4 |
 | rotation against an error field: shielding or penetration | assess, tolerances | reduced MHD [done](stability-benchmarks.md#penetration-of-an-error-field) | H5 |
 | Alfven eigenmodes and their drive by fast ions | assess | [linear, axisymmetric drive](alfven.md) | outside this plan |
-| pressure of fast ions along and across the field | assess, reconstruct | equilibrium [done](spline-fourier-map.md#anisotropic-pressure), D. Open: stability | H6 |
+| pressure of fast ions along and across the field | assess, reconstruct | equilibrium [done](spline-fourier-map.md#anisotropic-pressure), D. Modes with the periods of the equilibrium [done](stability-benchmarks.md#hessian-of-the-map-energy). Open: resistive modes, plasma edge that moves | H6 |
 | signals of magnetic sensors and MSE, nested and with islands | reconstruct | done, D | |
 | response to coils that break the symmetry | reconstruct, tolerances | done, D in the coils and in the equilibrium | |
 | plasma current that still diffuses | reconstruct | done with [`current_diffusion`](current-diffusion.md), D | H8 |
@@ -139,7 +139,7 @@ derivatives in coils, boundary and profiles.
 | H3 (torus done) | [`toroidal_evolution`](vrmhd-torus.md#program): toroidal harmonics about an axisymmetric state. Open: a stellarator | linear tearing rate within 0.06 % of the flux-coordinate solver. Open: energy of the saturated island at large aspect ratio against the cylinder |
 | H4 | `toroidal_evolution` for a pressure-driven mode, which reduced MHD without parallel flow suppresses, above the ideal limit | growth rate of the linear solver, energy balance, two resolutions |
 | H5 (done) | [reduced MHD with a rotating plasma and a static error field](stability-benchmarks.md#penetration-of-an-error-field) | threshold within 2.8 % of a cylinder, of which 2 % vanish with (a/R_0)^2 |
-| H6 (done) | [pressure with two components](spline-fourier-map.md#anisotropic-pressure) in the nested solver, fixed and free boundary | divergence of the stress tensor falls to 2e-4 of the magnetic pressure gradient, isotropic limit exact, derivatives within 2e-8. Open: a published equilibrium, stability |
+| H6 (done) | [pressure with two components](spline-fourier-map.md#anisotropic-pressure) in the nested solver, fixed and free boundary | divergence of the stress tensor falls to 2e-4 of the magnetic pressure gradient, isotropic limit exact, derivatives within 2e-8, ideal modes within 2e-4 of the straight pinch. Open: a published equilibrium |
 | H7 (done) | [family n = 0 plus multiples of the periods](stability-benchmarks.md#external-kink-with-a-resistive-wall) with free edge, wall and resistive plasma | closed against triangulated wall within 0.1 %, limits without a wall and with an ideal one within 0.3 % |
 | H8 (done) | [current diffusion](current-diffusion.md) between equilibria, with bootstrap current, program `current_diffusion` | decay of the current in a cylinder, \(5.783\,\eta/a^2\), within 5e-6. Bootstrap current of the nested solver within 0.12 %. [Derivatives](current-diffusion.md#derivatives) equal to differences |
 

@@ -23,6 +23,7 @@ The status follows the [rule for comparisons](error-control-strategy.md#comparis
 | [tearing mode in full MHD](#tearing-mode-of-a-cylinder-in-full-mhd) | own reduced-MHD solution | linear rate, energy and decay rate of the island of a long cylinder within 0.1 %, 0.1 % and 1 % | verified |
 | [quasi-helical](#quasi-helical-interchange-4-4) | CASTOR3D | within 2.4 % | undecided: the source rounds iota_0 |
 | [Hessian of the map energy](#hessian-of-the-map-energy) | own second route | torus 1.3e-6, precise QA energies converge to each other | verified |
+| [the same with anisotropic pressure](#hessian-of-the-map-energy) | straight pinch, own radial eigenproblem | torus within 2e-4 of the pinch in the limit of large aspect ratio, for T_perp = T_par and 3 T_par | verified |
 | [external kink, resistive wall](#external-kink-with-a-resistive-wall) | analytic dispersion relation, M3D-C1 | within 0.6 % of the relation for wall times of 1 to 1e4 Alfven times, cylinder within 0.1 % of M3D-C1 at 10 and 1.4 % at 1e2, tokamak within 1 % where M3D-C1 is extrapolated to vacuum, 1.3 % elsewhere | verified against the relation, undecided against M3D-C1: 1.3 % in the cylinder at 1e2 unexplained |
 | [feedback coils](#feedback-coils) | straight ellipse with filaments | within 5e-5 v_A/R0 for real and complex gains | verified |
 | [vertical instability](#vertical-instability) | straight ellipse | within 6e-4 without a wall, with an ideal and with a resistive wall | verified |
@@ -606,6 +607,16 @@ lowest mode of the map enters the flux-coordinate energy on the same state, 8 el
 - With 16 elements and more the smooth state has one unstable direction, the mode (5, -2). The minimiser then
   leaves it for a displaced state of lower energy without unstable directions. A stability analysis
   needs the smooth stationary state, which is continued from 8 elements.
+
+**Anisotropic pressure.** Torus of radius 1 and minor radius e with T_perp = t T_par,
+p_par(s) = 0.1 (1 - s) at B = 0.8, iota e = 0.6 - 0.3 s, mode m = 1, n = 0.45/e. As e -> 0 it is a straight pinch
+with B(0) = 1, whose radial eigenproblem is solved separately from the second variation of int (B^2/2 - h(s, B)) dV
+(`map_spectrum_pinch`). omega^2 mu0 rho e^2, 24 cubic elements:
+
+| t | pinch | torus - pinch, e = 0.075 | 0.0375 | 0.01875 | extrapolated in e^2 |
+|---|---|---|---|---|---|
+| 1 | -4.2427e-3 | 1.76e-4 | 4.34e-5 | 1.13e-5 | 6e-7 |
+| 3 | -5.7853e-3 | -6.21e-4 | -1.43e-4 | -3.49e-5 | 1.2e-6 |
 
 ## External kink with a resistive wall
 

@@ -74,7 +74,8 @@ tokamak and a prescribed current, are in
 | `degree` | degree of the splines | 5 |
 | `mesh_tolerance` | largest accepted `mesh_error` with automatic `radial_elements` | 1e-4 |
 | `tolerance`, `max_iterations` | free reduced-gradient reduction and Newton limit per level | 1e-8, 200 |
-| `stationary` | solve for a stationary point at fixed boundary and prescribed rotational transform | false |
+| `smooth_start` | m, n: fixed boundary only, the smooth state of a plasma unstable within its field period, started from the minimum with these harmonics. The minimum with more harmonics is a displaced state | 0, 0 |
+| `mass_density` | mass density (kg/m^3) of the [lowest ideal mode](#lowest-ideal-mode), fixed boundary only; 0 leaves it out | 0 |
 | `wout_file` | with `direction = 'inverse'`: also write the equilibrium as VMEC `wout` file on 401 surfaces, for example for [`mhd_stability`](mhd/stability.html) | none |
 | `coils_file` | free boundary: MAKEGRID file of coil polylines instead of `mgrid_file` | none |
 | `coil_growth_file` | free boundary with `coils_file` and `prescribe_current`: input of [`mhd_stability`](mhd/stability.html) for an ideal mode with `free = T`; writes its growth rate and the [derivatives in every coil](#growth-rate-and-coils) | none |
@@ -153,6 +154,21 @@ The input gives density and temperatures instead of `pressure`:
 
 The formula holds for tokamaks and quasi-symmetric fields. For other fields it is
 not valid ([bootstrap current](https://github.com/itpplasma/milca/blob/main/docs/bootstrap-current.md)).
+
+## Lowest ideal mode
+
+With `mass_density` the program also solves for the lowest ideal mode at a fixed boundary, adiabatic index 0 and
+frozen fluxes, from the second variation of the energy, and writes `lowest_growth_rate` (1/s), or `lowest_frequency`
+(rad/s) of a stable plasma. The mode has the field periods and the stellarator symmetry of the equilibrium and the
+harmonics `map_mpol`, `map_ntor`. For every toroidal mode number give the boundary with `nfp = 1`.
+
+`hot_pressure` counts with both its components. The fast particles keep their distribution on the displaced
+surfaces, and their kinetic response is left out. It is stabilising where the distribution falls with the energy,
+which holds for B >= `hot_critical_field` everywhere, so the plasma is then at least as stable as computed.
+[`mhd_stability`](mhd/stability.html) takes p = p(s) only.
+
+`examples/nested-equilibrium/hot_pinch.nml` has T_perp = 3 T_par and the unstable mode m = 1, n = 12. Its growth
+rate is 4.46e6 1/s, that of the straight pinch 4.39e6 1/s, and 3.54e6 1/s with T_perp = T_par at the same parallel pressure.
 
 ## Growth rate and coils
 

@@ -24,6 +24,7 @@ program nested_equilibrium
     use milca_spline_fourier_start, only: sf_map_start, sf_map_prolong
     use milca_spline_fourier_flux, only: sf_flux
     use milca_ideal_flux_vmec, only: vmec_flux_t, vmec_force_error
+    use milca_map_spectrum, only: map_lowest
     use milca_nested_solver, only: nested_options_t, nested_fixed_boundary, nested_trust_solve, &
         nested_smooth, nested_free_boundary, nested_flux_surface, nested_slice_start, &
         nested_vacuum, nested_newton_estimate
@@ -65,6 +66,8 @@ program nested_equilibrium
     ! T_perp/T_par
     real(dp) :: hot_pressure(0:kmax), hot_anisotropy, hot_critical_field
     type(hot_pressure_t), allocatable :: hot
+    ! mass density [kg/m^3] of the lowest ideal mode with the symmetry of the map (0: not computed)
+    real(dp) :: mass_density
     character(16) :: iota_type, pressure_type, current_type
     integer :: n_knots
     real(dp) :: profile_knots(knot_max), iota_values(knot_max), iota_slopes(knot_max)
@@ -202,11 +205,12 @@ program nested_equilibrium
         map_mpol, lambda_form, angular_points, raxis_cc, zaxis_cs, direction, direct_chart, &
         deck_raxis_cc, deck_zaxis_cs, curve_c, curve_s, normal_c, normal_s, &
         bootstrap, density, electron_temperature, ion_temperature, effective_charge, helicity, wout_file, &
-        coil_growth_file, displaced_coils, symmetry_surfaces, hot_pressure, hot_anisotropy, hot_critical_field
+        coil_growth_file, displaced_coils, symmetry_surfaces, hot_pressure, hot_anisotropy, hot_critical_field, &
+        mass_density
 
     nfp = 1; mpol = 1; ntor = 0; phiedge = 1
     rbc = 0; rbs = 0; zbc = 0; zbs = 0; iota = 0; pressure = 0
-    hot_pressure = 0; hot_anisotropy = 1; hot_critical_field = 0
+    hot_pressure = 0; hot_anisotropy = 1; hot_critical_field = 0; mass_density = 0
     ! near a resonance the free boundary amplifies the radial error of the
     ! edge field, which at 8 elements is 5x smaller at degree 5 than 3
     ! (docs/spline-fourier-map.md#free-boundary)
@@ -296,6 +300,9 @@ program nested_equilibrium
             .or. len_trim(coil_growth_file) > 0) error stop 'nested_equilibrium: hot_pressure excludes' &
             //" direction = 'direct', bootstrap, wout_file and coil_growth_file, which need p = p(s)"
     end if
+    if (mass_density > 0 .and. (direction /= 'inverse' .or. free_boundary .or. along_curve .or. &
+        lambda_form /= 'harmonic')) error stop 'nested_equilibrium: mass_density needs a fixed boundary,' &
+        //" direction = 'inverse' and lambda_form = 'harmonic'"
     call profile%evaluate(0.0_dp, iota_axis, p_axis, unused)
     call profile%evaluate(1.0_dp, iota_edge, unused, unused)
     if (len_trim(wout_file) > 0 .and. direction /= 'inverse') &
@@ -559,6 +566,24 @@ contains
         observed = [magnetic, raxis/sqrt(area/pi), iota_axis, iota_edge]
     end subroutine
 
+    subroutine lowest_mode(sf)
+        type(sf_map_t), intent(in) :: sf
+        type(sf_map_t) :: frozen
+        real(dp) :: lowest(1)
+        integer :: status
+        ! The ideal motion freezes iota, whatever determined it.
+        frozen = sf
+        if (allocated(frozen%current_target)) deallocate (frozen%current_target)
+        call map_lowest(frozen, 2*magnetic/volume/raxis**2, lowest, status)
+        if (status /= 0) call fail('lowest ideal mode not found')
+        call result%write('lowest_growth_rate', sqrt(max(-lowest(1), 0.0_dp)/(mu0*mass_density)), '1/s', &
+            'growth rate of the lowest ideal mode with the periods and symmetry of the map, adiabatic index 0')
+        call result%write('lowest_frequency', sqrt(max(lowest(1), 0.0_dp)/(mu0*mass_density)), 'rad/s', &
+            'its frequency where it is stable')
+        print '(a,es12.5,a)', 'lowest ideal mode: growth rate ', &
+            sqrt(max(-lowest(1), 0.0_dp)/(mu0*mass_density)), ' 1/s'
+    end subroutine lowest_mode
+
     subroutine sf_result(sf, sf_report, surfaces, current_edge, fold_bound)
         type(sf_map_t), intent(inout) :: sf
         type(sf_map_report_t), intent(in) :: sf_report
@@ -638,6 +663,7 @@ contains
             call result%write('held_force', sf_report%held_force, '1', &
                 'force on the held modes, norm dual to the stiffness without pressure')
         end if
+        if (mass_density > 0) call lowest_mode(sf)
         call result%write('hessian_indefinite', merge(1.0_dp, 0.0_dp, sf_report%negative > 0), &
             '1', '1 if the Hessian at the returned state has negative directions')
         call result%write('negative_directions', real(sf_report%negative, dp), '1', &
