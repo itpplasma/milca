@@ -1,6 +1,6 @@
 """Island driven by an error field, with a bootstrap current: reference for the island solver of reduced MHD.
 
-helical_island.py [HARMONICS ELEMENTS]            the island of the test reduced_mhd_bootstrap (default 1 14)
+helical_island.py [HARMONICS ELEMENTS CHI]        the island of the test reduced_mhd_bootstrap (default 1 14 1e8)
 helical_island.py drive W HARMONICS ELEMENTS RATIO  coefficient of the modified Rutherford equation, see drive()
 
 Straight cylinder of radius 1 and length 2 pi R0, B0 = 1. The fields depend on r and zeta = m theta + n z/R0,
@@ -160,11 +160,11 @@ RS = RQ * np.sqrt(M / N / Q0 - 1)
 SHEAR = 2 * (RS / RQ) ** 2 / (1 + (RS / RQ) ** 2)
 
 
-def island(harmonics, elements):
+def island(harmonics, elements, chi=1e8):
     state = Island(M, N, 40.0, Q0, RQ, 1e-3 / 40, harmonics, packed(elements, RS, 0.08))
     for state.c in (0.0, 4e4):
         state.x = state.start.copy()
-        state.follow(2e-5, 1e8, 10)
+        state.follow(2e-5, chi, 10)
         print(f"c {state.c:.0e} flux of the island {state.flux(RS):.6e}")
 
 
@@ -214,4 +214,4 @@ if __name__ == "__main__":
     if sys.argv[1:2] == ["drive"]:
         drive(float(sys.argv[2]), int(sys.argv[3]), int(sys.argv[4]), float(sys.argv[5]))
     else:
-        island(*map(int, sys.argv[1:] or (1, 14)))
+        island(*map(int, sys.argv[1:3] or (1, 14)), *map(float, sys.argv[3:]))
