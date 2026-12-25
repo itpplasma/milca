@@ -12,7 +12,7 @@ The status follows the [rule for comparisons](error-control-strategy.md#comparis
 | [cylinders and tori](#reproduced-benchmarks) | theory, ERATO, MARS, TERPSICHORE | reproduced, exceptions listed | verified, exceptions open |
 | [LHD](#lhd-fixed-boundary-benchmark-n--2-family) | TERPSICHORE | 0.4 % at beta_0 = 2.97 %, 0.03 % above, extrapolated in the surfaces | verified |
 | [W7-X variant](#w7-x-low-iota-high-mirror-variant-n--2-family) | TERPSICHORE | within 0.6 % with 39 and with 89 harmonics | verified |
-| [W7-X, low iota to standard](#w7-x-from-low-iota-to-the-standard-high-mirror-variant) | CAS3D [43] | same modes and ratio at zero well, stable from a well of 0.3 to 0.4 % on | agreement in trend, eigenvalues not comparable |
+| [W7-X, low iota to standard](#w7-x-from-low-iota-to-the-standard-high-mirror-variant) | CAS3D [43] | same modes and ratio at zero well, only weak modes from a well of 0.4 % on | agreement in trend, eigenvalues not comparable |
 | [precise QA, ideal](#precise-quasi-axisymmetry) | TERPSICHORE | 0.1 % (n odd), 0.7 % (n even) | verified |
 | [precise QA, free edge](#free-edge-of-the-precise-quasi-axisymmetric-stellarator) | TERPSICHORE | 0.2 % with \|n\| <= 13 and a wall at twice the edge. The gap closes with the mode table | verified |
 | [W7-A](#w7-a-tearing-and-ballooning-modes) | CASTOR3D, NIMSTELL, JOREK, M3D-C1 | tearing 0.5 %, with viscosity 0.4 % of JOREK, ballooning 1 % of NIMSTELL | undecided: published rates without a band |
@@ -350,17 +350,17 @@ beyond those listed. The eigenvalues of [43] are read from its Fig. 8 and have t
 |---|---|---|---|---|---|
 | 0 | 0.03 | (6, -4) | -28 | -14.5 | 41 |
 | 0 | 0.03 | (3, -2) | -16 | -8.3 | 38 |
-| 0.12 | 0.15 | (19, -13) | -16 | none, none, -22.3 | 45, 89, 128 |
+| 0.12 | 0.15 | (19, -13) | -16 | none, none, -22.3, -28.9 | 45, 89, 128, 224 |
 | 0.12 | 0.15 | (16, -11) | -13 | none, none | 85, 119 |
-| 0.235 | 0.28 | (10, -7) | -10 | -7.4, -8.1, -15.2 | 56, 78, 133 |
+| 0.235 | 0.28 | (10, -7) | -10 | -7.4, -8.1, -15.2, -17.3 | 56, 78, 133, 226 |
 | 0.235 | 0.28 | (13, -9) | -1 | (20, -14) instead, -4.7 | 75 |
-| 0.35 | 0.40 | (18, -13) | -3 | none, none | 89, 127 |
+| 0.35 | 0.40 | (18, -13) | -3 | none, none, (25, -18) near the axis instead, -3.1 | 89, 127, 223 |
 | 0.35 | 0.40 | (22, -16) | -2 | not searched | |
 | 1 | 1.1 | | none | none, none | 101, 107 |
 
 - **Agreement in trend.** Both codes find the same modes at T = 0 with the same ratio of the two eigenvalues (1.75 and 1.76), modes of
-  higher order at larger T, and stability from a well of 0.3 to 0.4 % on. MILCA's Mercier criterion at s = 0.3 changes sign at 0.34 %.
-- **Not a test of eigenvalues.** For T > 0 the values of MILCA still change by a factor of 2 with the number of harmonics, and the set of 60 harmonics
+  higher order at larger T, and only weak modes from a well of 0.4 % on. MILCA's Mercier criterion at s = 0.3 changes sign at 0.34 %.
+- **Not a test of eigenvalues.** For T > 0 the values of MILCA change by a factor of 2 between 60 and 200 harmonics, and the set of 60 harmonics
   of [43] is printed for another equilibrium only. [43] also flattens the pressure at iota = 5/7, which these equilibria do not.
 - "None" counts to -1e-7 for the largest number of harmonics. The force balance at T = 1 is not converged (error 8 % of the pressure gradient,
   1 to 3 % for T <= 0.35).
@@ -411,12 +411,13 @@ s_c = 0.01 and 16 cells has no eigenvalue below -1e-6.
 | 2 | 5.9 | none | -2.0e-5 |
 | 3 | 8.4 | none | -9.0e-4, (5, -2) |
 
-- Up to 2 % the well removes the unstable modes of the precise boundary (-7.1e-3 and -3.0e-3 at 1 %). The value of -2e-5 for even n is there without
+- Up to 2 % the well removes the unstable modes with low mode numbers of the precise boundary (-7.1e-3 and -3.0e-3 at 1 %). The value of -2e-5 for even n is there without
   pressure too, where every mode is stable, and is the same with 24 and 48 cells. It is the error of the equilibrium, not an instability.
 - At 3 % the transform on the axis has fallen to 0.395. The surface iota = 0.4 lies in the plasma and its (5, -2) mode is unstable.
 - Odd n at 1 % stays stable with |n| <= 11 and m <= 32.
 - The Mercier criterion is violated on every surface from 2 % on, because the resonant parallel current outweighs the well.
-  Localized modes of higher order can therefore still be unstable.
+  Localized modes of higher order are therefore still unstable. With |n| <= 11 and m <= 32, 26 of them appear for odd n at 2 %, the lowest a
+  (12, -5) mode with -7.9e-4.
 
 **Three equilibrium codes.** <beta> = 1 %, gamma = 5/3, growth rate in 1/s for 1e20 deuterons per m^3,
 inputs in `examples/stability`. The error is the largest surface mean of |(J x B - grad p)_rho|/|p'|
