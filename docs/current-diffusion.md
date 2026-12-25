@@ -1,0 +1,48 @@
+# Current diffusion between equilibria
+
+How does the current of a plasma on nested flux surfaces relax while the pressure and the plasma edge stay?
+
+## Equation
+
+$\psi$ and $\chi$ are the toroidal and poloidal flux over $2\pi$, $\iota = \chi'$ with $' = d/d\psi$, and $\theta$, $\zeta$ angles in
+which $B = \nabla\psi\times\nabla\theta + \nabla\zeta\times\nabla\chi$. $\langle\cdot\rangle$ is the average over a flux surface, $V$ the
+enclosed volume, $\eta$ the resistivity along $B$ and $J_d$ the current driven without a loop voltage, such as the bootstrap current.
+With $A = \psi\nabla\theta - \chi\nabla\zeta$ and the flux $\psi$ frozen in the surfaces,
+
+$$\langle E\cdot B\rangle = \frac{4\pi^2}{V'}\,\frac{\partial\chi}{\partial t},\qquad
+\langle E\cdot B\rangle = \eta\,\langle(J - J_d)\cdot B\rangle. \tag{C1}$$
+
+$I$ and $G$ are the averages of the covariant components $B_\theta$ and $B_\zeta$ over both angles. Ampere's law gives
+
+$$\mu_0\langle J\cdot B\rangle = \frac{4\pi^2}{V'}\,(G I' - I G'). \tag{C2}$$
+
+(C2) in (C1), differentiated in $\psi$:
+
+$$\frac{\partial\iota}{\partial t} = \frac{\partial}{\partial\psi}\Big[\frac{\eta}{\mu_0}(G I' - I G')
+- \eta\,\langle J_d\cdot B\rangle\frac{V'}{4\pi^2}\Big]. \tag{C3}$$
+
+$I$ is linear in $\iota$. With the metric $g$, the Jacobian $\sqrt g$ of $(\rho, \theta, \zeta)$, $\rho = \sqrt s$, $s$ the normalised
+toroidal flux, and the stream function $\lambda$ of VMEC,
+
+$$I = \frac{d\psi}{d\rho}(S_{11}\,\iota + S_{12}),\qquad
+S_{11} = \overline{g_{\theta\theta}/\sqrt g},\qquad
+S_{12} = \overline{[(1 + \lambda_\theta)g_{\theta\zeta} - \lambda_\zeta g_{\theta\theta}]/\sqrt g}, \tag{C4}$$
+
+where the bar averages over both angles. At the edge either $I$ is held, which is the enclosed current $2\pi I/\mu_0$, or the bracket of (C3)
+equals the loop voltage over $2\pi$.
+
+The shape of the surfaces and $G$ stay those of the start. A new equilibrium with the resulting $\iota$ updates them.
+
+## Solver
+
+`milca_current_diffusion` uses finite volumes in $s$ and an L-stable method of order 2. (C3) is linear in $\iota$, so one factorisation serves all
+steps. `current_diffusion` ([input](../doc/user/mhd/current-diffusion.md)) reads a VMEC file and writes $\iota$ for `nested_equilibrium`.
+
+| Test `current_diffusion_cylinder`, 100 cells | Reference | Relative error |
+|---|---|---|
+| decay without loop voltage | $5.783\,\eta/(\mu_0a^2)$ | 5e-6 |
+| relaxation at a held current | $14.682\,\eta/(\mu_0a^2)$ | 2e-5 |
+| $\iota$ of a driven current density $j_0$ without loop voltage | $\mu_0j_0R_0/(2B)$ | 2e-13 |
+
+Test `current_diffusion_bootstrap`: in a circular tokamak (R_0/a = 10) without loop voltage 13.47 kA remain. `nested_equilibrium` obtains a
+bootstrap current of 13.45 kA by a radial integral over the same surfaces.

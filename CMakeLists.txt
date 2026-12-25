@@ -724,6 +724,7 @@ target_sources(milca_mhd PRIVATE src/generated/milca_ideal_map_leaves.f90
     src/mhd/nested_operation.f90
     src/mhd/map_spectrum.f90
     src/mhd/bootstrap_current.f90
+    src/mhd/current_diffusion.f90
     src/mhd/nested_seed_input.f90)
 set_source_files_properties(src/generated/milca_ideal_map_leaves.f90
     src/generated/milca_mrx_beltrami_leaves.f90

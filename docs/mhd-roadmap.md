@@ -129,7 +129,7 @@ derivatives in coils, boundary and profiles.
 | pressure of fast ions along and across the field | assess, reconstruct | missing | H6 |
 | signals of magnetic sensors and MSE, nested and with islands | reconstruct | done, D | |
 | response to coils that break the symmetry | reconstruct, tolerances | done, D in the coils and in the equilibrium | |
-| plasma current that still diffuses | reconstruct | prescribed current profile only | H8 |
+| plasma current that still diffuses | reconstruct | done with [`current_diffusion`](current-diffusion.md). Open: D | H8 |
 
 ### H. Open needs, in this order
 
@@ -141,7 +141,7 @@ derivatives in coils, boundary and profiles.
 | H5 | reduced MHD with a rotating plasma and a static error field | torque balance and penetration threshold of a cylinder |
 | H6 | pressure with two components in the nested solver | published equilibria with anisotropic pressure, isotropic limit |
 | H7 | the missing family of the first table | cylinder and torus cases of the other families |
-| H8 | current diffusion between equilibria | decay of the current in a cylinder, \(5.783\,\eta/a^2\) |
+| H8 (done) | [current diffusion](current-diffusion.md) between equilibria, with bootstrap current, program `current_diffusion` | decay of the current in a cylinder, \(5.783\,\eta/a^2\), within 5e-6. Bootstrap current of the nested solver within 0.12 %. Open: derivatives |
 
 ## Division of work with TIAGO
 
