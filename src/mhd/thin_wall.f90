@@ -8,12 +8,14 @@ module milca_thin_wall
     ! surface. psi is fixed at one point of each separate part.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use fortfem_laplace_galerkin_3d, only: assemble_laplace_single_layer_p0_block_3d, &
-        laplace_triangle_potential
+        laplace_single_layer_p0_vertex_gradient_3d, laplace_triangle_potential
+    use fortfem_triangle_duffy_quadrature, only: triangle_duffy_quadrature
     use fortnum_lapack_syev, only: fortnum_dsygv
     implicit none
     private
     public :: thin_wall_t, thin_wall_build, thin_wall_inductance, thin_wall_resistance, &
-        thin_wall_decay, thin_wall_linkage, thin_wall_field, thin_wall_family
+        thin_wall_decay, thin_wall_linkage, thin_wall_field, thin_wall_family, &
+        thin_wall_stations, thin_wall_family_gradient
 
     type :: thin_wall_t
         integer :: unknowns = 0, handles = 0, parts = 0
@@ -32,6 +34,20 @@ module milca_thin_wall
         ! unknown unknowns - handles + j
         real(dp), allocatable :: handle(:, :, :)
     end type thin_wall_t
+
+    !> Wall that repeats in each period, for one mode family: the first base triangles are those
+    !> of one period, and triangle t carries the current sum_k factor(k, t) sheet(:, k, t) of the
+    !> unknown column(k, t), none for column 0.
+    type :: wall_family_t
+        type(thin_wall_t) :: wall
+        integer :: base = 0, unknowns = 0
+        integer, allocatable :: column(:, :)
+        complex(dp), allocatable :: factor(:, :)
+        real(dp), allocatable :: sheet(:, :, :)
+    end type wall_family_t
+    real(dp), parameter :: twopi = 2*acos(-1.0_dp)
+    !> Order of the triangle rules between the parts of a wall and for fields from outside
+    integer, parameter :: order = 2, station_order = 4
 contains
     subroutine thin_wall_build(vertices, triangles, wall, status)
         ! status 1: not a surface (an edge with more than two triangles, a
@@ -454,36 +470,15 @@ contains
         integer, intent(out) :: status
         real(dp), intent(in), optional :: stations(:, :)
         complex(dp), allocatable, intent(out), optional :: potential(:, :, :), vector(:, :, :)
-        real(dp), parameter :: twopi = 2*acos(-1.0_dp)
-        type(thin_wall_t) :: wall
-        integer, allocatable :: triangles(:, :), column(:, :)
-        ! sheet(:, k, t): current on triangle t of the unknown column(k, t)
-        real(dp), allocatable :: x(:, :), pairs(:, :), sheet(:, :, :)
-        complex(dp), allocatable :: factor(:, :), average(:, :)
+        type(wall_family_t) :: family
+        real(dp), allocatable :: pairs(:, :)
+        complex(dp), allocatable :: average(:, :)
         real(dp) :: gradient(3), value
-        integer :: base, unknowns, p, i, j, k, l, t, c, q
-        status = 1
-        if (any(shape(kept) /= [nt, np]) .or. size(points, 2) /= nt*np) return
-        base = 2*count(kept)
-        if (base == 0) return
-        allocate (x(3, nt*np*nfp), triangles(3, base*nfp))
-        t = 0
-        do p = 0, nfp - 1
-            do k = 1, nt*np
-                x(:, k + p*nt*np) = turned(points(:, k), twopi*p/nfp)
-            end do
-            do j = 1, np
-                do i = 1, nt
-                    if (.not. kept(i, j)) cycle
-                    triangles(:, t + 1) = [node(i, j), node(i + 1, j), node(i + 1, j + 1)]
-                    triangles(:, t + 2) = [node(i, j), node(i + 1, j + 1), node(i, j + 1)]
-                    t = t + 2
-                end do
-            end do
-        end do
-        call thin_wall_build(x, triangles, wall, status)
+        integer :: i, j, k, l, t, c, q
+        call family_build(points, nt, np, nfp, n0, kept, family, status)
         if (status /= 0) return
-        call family_unknowns()
+        associate (wall => family%wall, base => family%base, unknowns => family%unknowns, &
+                column => family%column, factor => family%factor, sheet => family%sheet)
         allocate (inductance(unknowns, unknowns), dissipation(unknowns, unknowns), &
             source=(0.0_dp, 0.0_dp))
         do t = 1, base
@@ -498,7 +493,7 @@ contains
             end do
         end do
         call assemble_laplace_single_layer_p0_block_3d(wall%vertices, &
-            wall%triangles(:, :base), wall%triangles, 2, pairs, status)
+            wall%triangles(:, :base), wall%triangles, order, pairs, status)
         if (status /= 0) return
         do c = 1, 3
             if (allocated(average)) deallocate (average)
@@ -551,15 +546,58 @@ contains
                 end do
             end do
         end do
+        end associate
+    end subroutine thin_wall_family
+
+    subroutine family_build(points, nt, np, nfp, n0, kept, family, status)
+        ! Arguments as in thin_wall_family
+        real(dp), intent(in) :: points(:, :)
+        integer, intent(in) :: nt, np, nfp, n0
+        logical, intent(in) :: kept(:, :)
+        type(wall_family_t), intent(out) :: family
+        integer, intent(out) :: status
+        integer, allocatable :: triangles(:, :)
+        real(dp), allocatable :: x(:, :)
+        integer :: p, i, j, k, t, q
+        status = 1
+        if (any(shape(kept) /= [nt, np]) .or. size(points, 2) /= nt*np) return
+        family%base = 2*count(kept)
+        if (family%base == 0) return
+        allocate (x(3, nt*np*nfp), triangles(3, family%base*nfp))
+        t = 0
+        do p = 0, nfp - 1
+            do k = 1, nt*np
+                x(:, k + p*nt*np) = turned(points(:, k), twopi*p/nfp)
+            end do
+            do j = 1, np
+                do i = 1, nt
+                    if (.not. kept(i, j)) cycle
+                    triangles(:, t + 1) = [node(i, j), node(i + 1, j), node(i + 1, j + 1)]
+                    triangles(:, t + 2) = [node(i, j), node(i + 1, j + 1), node(i, j + 1)]
+                    t = t + 2
+                end do
+            end do
+        end do
+        call thin_wall_build(x, triangles, family%wall, status)
+        if (status /= 0) return
+        associate (wall => family%wall, base => family%base, unknowns => family%unknowns)
+            call family_unknowns(wall, base, unknowns, family%column, family%factor, family%sheet)
+        end associate
     contains
         integer function node(i, j)
             integer, intent(in) :: i, j
             node = modulo(i - 1, nt) + 1 + modulo(j - 1 + p*np, np*nfp)*nt
         end function node
 
-        subroutine family_unknowns()
+        subroutine family_unknowns(wall, base, unknowns, column, factor, sheet)
             ! column(k, t) and factor(k, t): psi at vertex k of triangle t is factor
             ! times the unknown column, zero for column 0.
+            type(thin_wall_t), intent(in) :: wall
+            integer, intent(in) :: base
+            integer, intent(out) :: unknowns
+            integer, allocatable, intent(out) :: column(:, :)
+            complex(dp), allocatable, intent(out) :: factor(:, :)
+            real(dp), allocatable, intent(out) :: sheet(:, :, :)
             integer :: v, g, h, turns(nt*np*nfp), first(nt*np*nfp), id(nt*np*nfp)
             logical :: used(nt*np*nfp), done(wall%parts), constant
             complex(dp) :: phase(0:nfp - 1)
@@ -632,7 +670,145 @@ contains
                 end do
             end do
         end subroutine family_unknowns
-    end subroutine thin_wall_family
+    end subroutine family_build
+
+    function thin_wall_stations(points, nt, np, nfp, kept) result(x)
+        ! Points on the triangles of one period for thin_wall_family_gradient
+        real(dp), intent(in) :: points(:, :)
+        integer, intent(in) :: nt, np, nfp
+        logical, intent(in) :: kept(:, :)
+        real(dp), allocatable :: x(:, :), xi(:), eta(:), weights(:)
+        type(wall_family_t) :: family
+        integer :: t, q, status
+        allocate (x(3, 0))
+        call family_build(points, nt, np, nfp, 0, kept, family, status)
+        if (status /= 0) return
+        call triangle_duffy_quadrature(station_order, xi, eta, weights, status)
+        if (status /= 0) return
+        deallocate (x)
+        allocate (x(3, size(xi)*family%base))
+        do t = 1, family%base
+            associate (v => family%wall%vertices(:, family%wall%triangles(:, t)))
+                do q = 1, size(xi)
+                    x(:, q + size(xi)*(t - 1)) = matmul(v, [1 - xi(q) - eta(q), xi(q), eta(q)])
+                end do
+            end associate
+        end do
+    end function thin_wall_stations
+
+    subroutine thin_wall_family_gradient(points, nt, np, nfp, n0, kept, mu, resistance, rate, &
+            left, right, field_left, field_right, gradient, status)
+        ! Derivative of the energy per period, stationary in all currents and fields, in points,
+        ! which move alike in each period. left, right: currents y and x of thin_wall_family,
+        ! field_left, field_right: fields of all other sources with them at thin_wall_stations.
+        ! With psi fixed at the vertices the change is that of
+        !   -Re int int mu K_y^*.K_x/(4 pi r) - Re int resistance K_y^*.K_x/rate
+        ! and of the flux from outside, int d.(K x B) for a displacement d.
+        real(dp), intent(in) :: points(:, :), mu, resistance
+        integer, intent(in) :: nt, np, nfp, n0
+        logical, intent(in) :: kept(:, :)
+        complex(dp), intent(in) :: rate, left(:), right(:), field_left(:, :), field_right(:, :)
+        real(dp), allocatable, intent(out) :: gradient(:, :)
+        integer, intent(out) :: status
+        type(wall_family_t) :: family
+        real(dp), allocatable :: pairs(:, :), factors(:, :), at(:, :), shrink(:), &
+            xi(:), eta(:), weights(:)
+        complex(dp), allocatable :: ky(:, :), kx(:, :), ay(:, :), ax(:, :)
+        real(dp) :: force(3), share(3)
+        integer :: t, k, q, c, base
+        call family_build(points, nt, np, nfp, n0, kept, family, status)
+        if (status /= 0) return
+        base = family%base
+        associate (wall => family%wall)
+            allocate (ky(3, size(wall%area)), kx(3, size(wall%area)), source=(0.0_dp, 0.0_dp))
+            do t = 1, size(wall%area)
+                do k = 1, size(family%column, 1)
+                    c = family%column(k, t)
+                    if (c == 0) cycle
+                    ky(:, t) = ky(:, t) + family%factor(k, t)*left(c)*family%sheet(:, k, t)
+                    kx(:, t) = kx(:, t) + family%factor(k, t)*right(c)*family%sheet(:, k, t)
+                end do
+            end do
+            call assemble_laplace_single_layer_p0_block_3d(wall%vertices, &
+                wall%triangles(:, :base), wall%triangles, order, pairs, status)
+            if (status /= 0) return
+            factors = -mu*real(matmul(conjg(transpose(ky(:, :base))), kx), dp)
+            call laplace_single_layer_p0_vertex_gradient_3d(wall%vertices, &
+                wall%triangles(:, :base), wall%triangles, order, factors, at, status)
+            if (status /= 0) return
+            ! K = k/area with k linear in the vertices. shrink: derivative in log(1/area)
+            allocate (shrink(size(wall%area)), source=0.0_dp)
+            shrink(:base) = sum(factors*pairs, 2)
+            shrink = shrink + sum(factors*pairs, 1)
+            ! Derivatives in k_y^* of the first and in k_x of the second triangle
+            allocate (ax(3, size(wall%area)), ay(3, size(wall%area)), source=(0.0_dp, 0.0_dp))
+            ax(:, :base) = -mu*matmul(kx, transpose(pairs))
+            ay = -mu*matmul(ky(:, :base), pairs)
+            do t = 1, merge(base, 0, resistance > 0)
+                associate (weight => resistance*wall%area(t)/rate)
+                    shrink(t) = shrink(t) - real(weight*dot_product(ky(:, t), kx(:, t)), dp)
+                    ax(:, t) = ax(:, t) - weight*kx(:, t)
+                    ay(:, t) = ay(:, t) - conjg(weight)*ky(:, t)
+                end associate
+            end do
+            do t = 1, size(wall%area)
+                call move_current(ky(:, t), ax(:, t))
+                call move_current(kx(:, t), ay(:, t))
+            end do
+            call triangle_duffy_quadrature(station_order, xi, eta, weights, status)
+            if (status /= 0) return
+            if (any([size(field_left, 2), size(field_right, 2)] /= size(xi)*base)) then
+                status = 1; return
+            end if
+            do t = 1, base
+                do q = 1, size(xi)
+                    k = q + size(xi)*(t - 1)
+                    force = -2*wall%area(t)*weights(q)*( &
+                        across(ky(:, t), field_right(:, k)) + across(kx(:, t), field_left(:, k)))
+                    share = [1 - xi(q) - eta(q), xi(q), eta(q)]
+                    do c = 1, 3
+                        at(:, wall%triangles(c, t)) = at(:, wall%triangles(c, t)) + share(c)*force
+                    end do
+                end do
+            end do
+            allocate (gradient(3, nt*np), source=0.0_dp)
+            do k = 1, size(at, 2)
+                c = modulo(k - 1, nt*np) + 1
+                gradient(:, c) = gradient(:, c) + turned(at(:, k), -twopi*((k - 1)/(nt*np))/nfp)
+            end do
+        end associate
+    contains
+        subroutine move_current(current, slope)
+            ! current = sum_k psi_k (x_(k+1) - x_(k+2))/(2 area) with psi_1 = 0 on triangle t and
+            ! Re slope^*.d(area current)/area, with the area in shrink once for each of both
+            complex(dp), intent(in) :: current(3), slope(3)
+            complex(dp) :: psi(3)
+            real(dp) :: e2(3), e3(3), normal(3), pull(3)
+            integer :: l
+            associate (v => family%wall%triangles(:, t), area => family%wall%area(t))
+                e2 = family%wall%vertices(:, v(2)) - family%wall%vertices(:, v(1))
+                e3 = family%wall%vertices(:, v(3)) - family%wall%vertices(:, v(1))
+                normal = cross(e2, e3)/(2*area)
+                ! 2 area current = psi_2 e3 - psi_3 e2
+                psi = [cmplx(0, 0, dp), sum(current*cross(normal, e2)), sum(current*cross(normal, e3))]
+                do l = 1, 3
+                    pull = real(conjg(psi(modulo(l + 1, 3) + 1) - psi(modulo(l, 3) + 1))*slope, dp) &
+                        /(2*area)
+                    at(:, v(l)) = at(:, v(l)) + pull
+                    pull = cross(normal, family%wall%vertices(:, v(modulo(l + 1, 3) + 1)) &
+                        - family%wall%vertices(:, v(modulo(l, 3) + 1)))/(2*area)
+                    at(:, v(l)) = at(:, v(l)) - 0.5_dp*shrink(t)*pull
+                end do
+            end associate
+        end subroutine move_current
+
+        pure function across(k, b) result(f)
+            ! Re(k^* x b)
+            complex(dp), intent(in) :: k(3), b(3)
+            real(dp) :: f(3)
+            f = cross(real(k, dp), real(b, dp)) + cross(aimag(k), aimag(b))
+        end function across
+    end subroutine thin_wall_family_gradient
 
     pure function turned(x, angle) result(y)
         real(dp), intent(in) :: x(3), angle

@@ -282,33 +282,52 @@ contains
 
     subroutine emit_resistive_gradient()
         ! sqrt(g) times the bilinear density of K + gamma N + gamma^2 M of a resistive plasma
-        ! with viscosity (docs/stability-flux-coordinates.md, resistive modes), and its gradient
-        ! in the equilibrium data. Left jets c of (D, a), right jets s of (D, a) in K, those of
-        ! gamma (D, a) in n and gamma^2 D in m, a jet of a being (a, a_rho, a_theta, a_zeta).
+        ! with viscosity, flow V = r0(rho) x_zeta and ion drift (docs/stability-flux-coordinates.md,
+        ! resistive modes), and its gradient in the equilibrium data and eta. Left jets c of (D, a),
+        ! right jets s of (D, a) in K, those of gamma (D, a) in n, gamma^2 D in m and d_zeta D in z,
+        ! a jet of a being (a, a_rho, a_theta, a_zeta). r1, r2: derivatives of r0.
         type(expr_t) :: p, rho, gam, mu, eta, nu, left(24), right(24), slow(24), fast(3), &
             y(3), c(3, 3), x(3), ad(3, 3), v(3), w(3, 3), inertia(3), unused(3, 3), bl(3), br(3), &
-            ql(3), qr(3), force(3), work, metric, variables(41), roots(43), weight(1), nothing(3, 3)
-        character(8) :: names(120), outputs(43)
-        integer :: ii, jj
+            ql(3), qr(3), force(3), work, metric, variables(45), roots(47), weight(1), nothing(3, 3), &
+            turning(12), rot(0:2), drift, parallel, moving(12), v0(3), w0(3, 3), flow(3), slip(3), &
+            lie(3), deform(3), rate
+        character(8) :: names(137), outputs(47)
+        integer :: ii, jj, uu
         p = sym('p'); rho = sym('density'); gam = sym('gam'); mu = sym('mu')
         eta = sym('eta'); nu = sym('nu')
         names(1:39) = inames
-        names(40:45) = [character(8) :: 'p', 'density', 'gam', 'mu', 'eta', 'nu']
+        names(40:49) = [character(8) :: 'p', 'density', 'r0', 'r1', 'r2', 'eta', 'gam', 'mu', 'nu', &
+            'drift']
+        names(137) = 'parallel'
+        rot = [sym('r0'), sym('r1'), sym('r2')]; drift = sym('drift'); parallel = sym('parallel')
         do ii = 1, 24
-            write(names(45 + ii), '(a,i2.2)') 'c', ii
-            write(names(69 + ii), '(a,i2.2)') 's', ii
-            write(names(93 + ii), '(a,i2.2)') 'n', ii
-            left(ii) = sym(trim(names(45 + ii))); right(ii) = sym(trim(names(69 + ii)))
-            slow(ii) = sym(trim(names(93 + ii)))
+            write(names(49 + ii), '(a,i2.2)') 'c', ii
+            write(names(73 + ii), '(a,i2.2)') 's', ii
+            write(names(97 + ii), '(a,i2.2)') 'n', ii
+            left(ii) = sym(trim(names(49 + ii))); right(ii) = sym(trim(names(73 + ii)))
+            slow(ii) = sym(trim(names(97 + ii)))
         end do
         do ii = 1, 3
-            write(names(117 + ii), '(a,i1)') 'm', ii
-            fast(ii) = sym(trim(names(117 + ii)))
+            write(names(121 + ii), '(a,i1)') 'm', ii
+            fast(ii) = sym(trim(names(121 + ii)))
         end do
+        do ii = 1, 12
+            write(names(124 + ii), '(a,i2.2)') 'z', ii
+            turning(ii) = sym(trim(names(124 + ii)))
+        end do
+        ! Jets of the velocity gamma xi + V.grad xi - xi.grad V: the density D of the last two
+        ! terms is r0 d_zeta D without r1 D^rho in its zeta component.
+        do ii = 1, 12
+            moving(ii) = slow(ii) + rot(0)*turning(ii)
+            if (ii > 3 .and. ii < 7) moving(ii) = moving(ii) + rot(1)*turning(ii - 3)
+            if (modulo(ii, 3) == 0) moving(ii) = moving(ii) - rot(1)*right(ii - 2)
+        end do
+        moving(6) = moving(6) - rot(2)*right(1)
         nothing = zero
         call displacement(left(1:3), reshape(left(4:12), [3, 3]), y, c)
         call displacement(right(1:3), reshape(right(4:12), [3, 3]), x, ad)
-        call displacement(slow(1:3), reshape(slow(4:12), [3, 3]), v, w)
+        call displacement(slow(1:3), reshape(slow(4:12), [3, 3]), v0, w0)
+        call displacement(moving(1:3), reshape(moving(4:12), [3, 3]), v, w)
         call displacement(fast, nothing, inertia, unused)
         bl = curl(left(16:24)); br = curl(right(16:24))
         ql = qfield(b, y, c, g); qr = qfield(b, x, ad, g)
@@ -316,14 +335,36 @@ contains
         work = bernstein(b, g, p, gp, gam, mu, x, ad, y, c) &
             + (dot3(ql, br) + dot3(bl, qr) + dot3(bl, br))/mu - dot3(y, force) &
             + rho*dot3(y, inertia)
+        ! Inertia rho (V.grad v + v.grad V), transport antisymmetric
+        do ii = 1, 3
+            flow(ii) = rot(0)*xu(ii, 3)
+            lie(ii) = v(ii) - v0(ii)
+        end do
+        work = work + rho*(dot3(y, along(flow, w0)) - dot3(along(flow, c), v))
+        do uu = 1, 3
+            do ii = 1, 3
+                deform(ii) = rot(0)*xuu(ii, 3, uu)
+                if (uu == 1) deform(ii) = deform(ii) + rot(1)*xu(ii, 3)
+            end do
+            work = work + rho*dot3(y, deform)*dot3(dual(:, uu), lie)
+        end do
+        ! Ion drift of the part across B and viscosity along it
+        slip = cross(b, gp)
+        do ii = 1, 3
+            slip(ii) = drift*slip(ii)/dot3(b, b)
+        end do
+        work = work + (across(y, along(slip, w)) - across(along(slip, c), v))/2 &
+            + 3*parallel*strain(c)*strain(w)
         do jj = 1, 3
+            rate = slow(12 + jj) + rot(0)*right(21 + jj)
+            if (jj == 1) rate = rate + rot(1)*right(15)
             do ii = 1, 3
                 metric = dot3(dual(:, ii), dual(:, jj))
                 work = work + nu*c(ii, jj)*(w(ii, jj) + w(jj, ii)) &
-                    + left(12 + ii)*metric*slow(12 + jj)/eta
+                    + left(12 + ii)*metric*rate/eta
             end do
         end do
-        do ii = 1, 41
+        do ii = 1, 45
             variables(ii) = sym(trim(names(ii)))
             outputs(2 + ii) = 'g'//trim(names(ii))
         end do
@@ -333,6 +374,28 @@ contains
         roots(3:) = vjp(roots(1:1), variables, weight)
         call writer%emit('flux_resistive_gradient', names, outputs, roots)
     end subroutine emit_resistive_gradient
+
+    function along(speed, slopes) result(change)
+        ! speed.grad of a vector with d_j of its component i in slopes(i, j)
+        type(expr_t), intent(in) :: speed(3), slopes(3, 3)
+        type(expr_t) :: change(3)
+        integer :: l
+        do l = 1, 3
+            change(l) = dot3(slopes(l, :), speed)
+        end do
+    end function along
+
+    type(expr_t) function across(p1, p2)
+        type(expr_t), intent(in) :: p1(3), p2(3)
+        ! Product of the parts across B
+        across = dot3(p1, p2) - dot3(b, p1)*dot3(b, p2)/dot3(b, b)
+    end function across
+
+    type(expr_t) function strain(slopes)
+        type(expr_t), intent(in) :: slopes(3, 3)
+        ! Along B, without the expansion
+        strain = dot3(b, along(b, slopes))/dot3(b, b) - (slopes(1, 1) + slopes(2, 2) + slopes(3, 3))/3
+    end function strain
 
     function curl(slopes) result(field)
         ! curl a of a = a_u grad u from (a_rho(3), a_theta(3), a_zeta(3))
@@ -900,17 +963,22 @@ contains
         call writer%line('    dxuu = 0')
         call wrapped_call('flux_energy_gradient', given//',energy,jac,'//slope)
         call writer%line('end subroutine flux_energy_gradient_array')
-        given = given(:index(given, ',s(6)') - 1)//',s(6),s(7),gam,mu,eta,nu,'//elements('left', 24) &
-            //','//elements('right', 24)//','//elements('slow', 24)//','//elements('fast', 3)
+        given = given(:index(given, ',s(6)') - 1)//',s(6),s(7),rotation(0),rotation(1),rotation(2),eta,gam,mu,nu,drift,' &
+            //elements('left', 24)//','//elements('right', 24)//','//elements('slow', 24)//',' &
+            //elements('fast', 3)//','//elements('turning', 12)//',parallel'
         call writer%line('pure subroutine flux_resistive_gradient_array(xu, xuu, s, lam, &')
-        call writer%line('        gam, mu, eta, nu, left, right, slow, fast, value, jac, dxu, dxuu, ds, dlam)')
+        call writer%line('        rotation, eta, gam, mu, nu, drift, parallel, left, right, slow, fast, turning, &')
+        call writer%line('        value, jac, dxu, dxuu, ds, dlam, drotation, deta)')
         call writer%line('    ! s = (psi1, psi2, iota, iota1, pp, p, density)')
         call writer%line('    use, intrinsic :: iso_fortran_env, only: dp => real64')
         call writer%line('    real(dp), intent(in) :: xu(3,3), xuu(3,3,3), s(7), lam(7), &')
-        call writer%line('        gam, mu, eta, nu, left(24), right(24), slow(24), fast(3)')
-        call writer%line('    real(dp), intent(out) :: value, jac, dxu(3,3), dxuu(3,3,3), ds(7), dlam(7)')
+        call writer%line('        rotation(0:2), eta, gam, mu, nu, drift, parallel, left(24), right(24), slow(24), &')
+        call writer%line('        fast(3), turning(12)')
+        call writer%line('    real(dp), intent(out) :: value, jac, dxu(3,3), dxuu(3,3,3), ds(7), dlam(7), &')
+        call writer%line('        drotation(0:2), deta')
         call writer%line('    dxuu = 0')
-        call wrapped_call('flux_resistive_gradient', given//',value,jac,'//slope)
+        call wrapped_call('flux_resistive_gradient', given//',value,jac,'//slope &
+            //',drotation(0),drotation(1),drotation(2),deta')
         call writer%line('end subroutine flux_resistive_gradient_array')
         call gradient_arguments(given, slope)
         call writer%line('pure subroutine flux_ballooning_gradient_array(xu, xuu, s, lam, l1, &')

@@ -22,7 +22,7 @@ module milca_vacuum_family
 contains
     subroutine vacuum_matrix(equilibrium, nfp, m, n, nt, np, mu, aligned, matrix, &
             asymmetry, status, wall, flux, conductance, coupling, decay, surface, kept, circuits, &
-            loop, edge_field, applied, drive, applied_field, wall_field)
+            loop, edge_field, applied, drive, applied_field, wall_field, conductor_current)
         ! matrix(h1, h2) = 2 delta W_V per field period for the edge values of
         ! D^rho, or of B^2 D^rho for the aligned unknowns, of the harmonics
         ! exp(i(m theta + n zeta)), the integral of flux_assemble. nt x np
@@ -56,6 +56,8 @@ contains
         ! conductors, and then for each current of resistive ones in decay.
         ! wall_field(3, nt*np, :, 2): the same on the inner and the outer side of a closed wall,
         ! not allocated without one.
+        ! conductor_current(:, :): currents of an open wall, then of the coils, for the columns of
+        ! edge_field.
         ! applied(3, nt*np*nfp, :): fields of external currents on the edge around the whole
         ! torus. drive(size(m), :): their force on the unknowns next to an ideal plasma at rest,
         ! so that the energy is x^H matrix x + 2 Re x^H drive. applied_field(3, nt*np, :): the
@@ -78,7 +80,7 @@ contains
         type(coil_circuits_t), intent(in), optional :: circuits
         type(feedback_loop_t), intent(out), optional :: loop
         complex(dp), allocatable, intent(out), optional :: edge_field(:, :, :), &
-            wall_field(:, :, :, :)
+            wall_field(:, :, :, :), conductor_current(:, :)
         real(dp), intent(in), optional :: applied(:, :, :)
         complex(dp), allocatable, intent(out), optional :: drive(:, :), applied_field(:, :, :)
         real(dp), parameter :: twopi = 2*acos(-1.0_dp)
@@ -93,7 +95,7 @@ contains
         integer :: i, j, k, h, info, columns, fields
         real(dp), allocatable :: h_in(:, :, :, :), h_out(:, :, :, :), inverse(:, :), inverse_out(:, :)
         complex(dp), allocatable :: linking(:, :), linking_wall(:, :), linking_out(:, :), &
-            wall_flow(:, :), current_field(:, :, :), flow(:, :)
+            wall_flow(:, :), current_field(:, :, :), flow(:, :), modes(:, :)
         integer, allocatable :: m_wall(:), n_wall(:)
         logical :: linked, walled, open, resistive
         status = 1; asymmetry = huge(1.0_dp)
@@ -341,6 +343,10 @@ contains
             end do
             if (resistive) edge_field = reshape([edge_field, current_field], &
                 [3, nt*np, columns + size(decay)])
+            if (.not. present(conductor_current)) return
+            conductor_current = -matmul(modes, conjg(transpose(flow)))
+            if (resistive) conductor_current = reshape([conductor_current, &
+                modes*spread(decay, 1, size(modes, 1))], [size(modes, 1), columns + size(decay)])
         end subroutine vacuum_field
 
         subroutine field_on_wall()
@@ -636,7 +642,7 @@ contains
                         current_field(:, k, i) = tangential(op, k, t(k, i, :))
                     end do
                 end do
-                flow = flux_edge
+                flow = flux_edge; modes = inductance
             end if
             if (.not. resistive) return
             coupling = flux_edge; decay = rate
@@ -755,6 +761,7 @@ contains
             if (allocated(wall_flow)) wall_flow = wall_flow(:, list)
             if (allocated(flow)) then
                 flow = flow(:, list); current_field = current_field(:, :, list)
+                modes = modes(:, list)
             end if
         end subroutine keep
     end subroutine vacuum_matrix
