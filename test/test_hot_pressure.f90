@@ -18,7 +18,7 @@ program test_hot_pressure
     implicit none
     type(hot_pressure_t) :: hot
     type(sf_data_t) :: change
-    real(dp) :: ellipse = 0.1_dp
+    real(dp) :: ellipse = 0.1_dp, iota(2) = [0.42_dp, 0.06_dp]
     hot%profile = [0.02_dp, -0.02_dp]; hot%anisotropy = 3; hot%critical_field = 0.95_dp
     call closure()
     call isotropic()
@@ -78,12 +78,13 @@ contains
         integer :: status
         call sf_map_init(map, 2, modes(1), modes(2), elements, 4, 0, 0, 0, status, harmonic=.true.)
         if (status /= 0) error stop 'init'
-        profile%iota = [0.42_dp, 0.06_dp]; profile%pressure = [0.01_dp, -0.01_dp]
+        profile%iota = iota; profile%pressure = [0.01_dp, -0.01_dp]
         if (present(pressure)) profile%pressure = pressure
         boundary = 0; flux = 3
         boundary(1, 0, 0) = 3; boundary(1, 0, 1) = 1; boundary(4, 0, 1) = 1
         boundary(1, 1, 1) = ellipse; boundary(4, 1, 1) = -ellipse
         call sf_map_set_boundary(map, boundary, 1, status)
+        if (status /= 0) error stop 'boundary'
         if (abs(step) > 0) then
             profile%iota = profile%iota + step*change%iota
             profile%pressure = profile%pressure + step*change%pressure
@@ -122,30 +123,35 @@ contains
     end subroutine isotropic
 
     subroutine balance()
-        integer, parameter :: modes(2, 3) = reshape([4, 2, 6, 3, 8, 4], [2, 3])
+        ! m, n and radial elements
+        integer, parameter :: tokamak(3, 3) = reshape([4, 1, 6, 6, 1, 8, 8, 1, 10], [3, 3]), &
+            stellarator(3, 3) = reshape([5, 3, 6, 7, 3, 9, 10, 3, 14], [3, 3])
         type(sf_map_t) :: map
         type(hot_pressure_t) :: species
-        real(dp) :: residual(3), plain
-        integer :: k, side
-        ! Axisymmetric, without the singular currents of resonant surfaces, and B on one side of
-        ! B_c, where the closure is analytic. Across B_c it has a singular third derivative.
-        ellipse = 0
-        species = hot
-        do side = 1, 2
-            species%critical_field = merge(0.3_dp, 2.0_dp, side == 1)
+        real(dp) :: residual(3), plain, usual(2)
+        integer :: k, side, mesh(3)
+        ! B on one side of B_c, where the closure is analytic. Across B_c it has a singular third
+        ! derivative. The third case is a stellarator without resonances of low order, whose
+        ! singular currents would end the convergence.
+        species = hot; usual = iota
+        do side = 1, 3
+            ellipse = merge(0.1_dp, 0.0_dp, side == 3)
+            if (side == 3) iota = [0.447_dp, 0.012_dp]
+            species%critical_field = merge(2.0_dp, 0.3_dp, side == 2)
             do k = 1, 3
-                call solve(map, modes(:, k), 4 + 2*k, 0.0_dp, species)
+                mesh = merge(stellarator(:, k), tokamak(:, k), side == 3)
+                call solve(map, mesh(1:2), mesh(3), 0.0_dp, species)
                 residual(k) = force(map, species)
             end do
             ! The equilibrium with an isotropic pressure instead is no solution.
-            call solve(map, modes(:, 3), 10, 0.0_dp, pressure=[0.03_dp, -0.03_dp])
+            call solve(map, mesh(1:2), mesh(3), 0.0_dp, pressure=[0.03_dp, -0.03_dp])
             plain = force(map, species)
             print '(a,3es10.2,a,es10.2)', 'balance: force over grad B^2/2', residual, &
                 ', isotropic state', plain
             if (residual(3) > 1e-3_dp .or. residual(3) > 0.4_dp*residual(2)) error stop 'force balance'
             if (plain < 30*residual(3)) error stop 'the balance does not see the anisotropy'
         end do
-        ellipse = 0.1_dp
+        iota = usual
     end subroutine balance
 
     real(dp) function force(map, species)

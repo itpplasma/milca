@@ -220,12 +220,16 @@ Both brackets and $q$ are those of the isotropic energy at the pressures $p_*$ a
 - $f$ has a singular third derivative at $b=1$. Where $B$ crosses $B_c$ the solution converges algebraically.
 - The second variation of (24a) gives the [ideal modes with the periods of the equilibrium](stability-benchmarks.md#hessian-of-the-map-energy), a lower bound with respect to the kinetic response of the fast particles for $\partial F/\partial E<0$. The flux-coordinate stability programs need $p=p(s)$. `sf_flux` gives them no number for the pressure, and `wout_file` is refused.
 
-Checks (`hot_pressure`): $h$ and $p_\perp$ of (24c) against velocity integrals of $F$, $10^{-8}$. (24b) on solved tokamaks by finite differences, relative to $\nabla B^2/2$:
+Checks (`hot_pressure`): $h$ and $p_\perp$ of (24c) against velocity integrals of $F$, $10^{-8}$. (24b) on solved equilibria by finite differences, relative to $\nabla B^2/2$. The stellarator is a rotating ellipse with two field periods and $\iota=0.447+0.012s$, free of resonances with $m<22$. With $\iota=0.42+0.06s$, across 4/9, the residual stays at 1.5e-3.
 
 | $m_\mathrm{max}$, elements | 4, 6 | 6, 8 | 8, 10 | isotropic pressure instead |
 | --- | --- | --- | --- | --- |
 | $B>B_c$, $t=3$ | 2.3e-3 | 9.2e-4 | 1.9e-4 | 4.1e-2 |
 | $B<B_c$, $t=3$ | 2.9e-3 | 1.2e-3 | 2.4e-4 | 3.5e-2 |
+
+| stellarator, $B<B_c$, $t=3$: $m_\mathrm{max}$, elements | 5, 6 | 7, 9 | 10, 14 | 13, 18 | isotropic pressure instead |
+| --- | --- | --- | --- | --- | --- |
+| $n_\mathrm{max}=3$ | 2.1e-3 | 7.9e-4 | 2.4e-4 | 6.7e-5 | 4.1e-2 |
 
 The derivatives (25) and (26) in the edge, $\iota$, $p$, $p_h$ and the edge flux agree with differences of solved equilibria to $2\cdot10^{-8}$.
 
