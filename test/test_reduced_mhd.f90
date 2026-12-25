@@ -61,6 +61,8 @@ program test_reduced_mhd
         call check_advection()
     case ('tearing')
         call check_tearing()
+    case ('neoclassical')
+        call check_neoclassical()
     case ('flow')
         call check_flow()
     case ('fold')
@@ -72,7 +74,7 @@ program test_reduced_mhd
     case ('gradient')
         call check_gradient()
     case default
-        error stop 'usage: test_reduced_mhd leaf | jacobian ORDER | mms ORDER | limit | advection | tearing | flow | fold | evolution | gradient | bootstrap'
+        error stop 'usage: test_reduced_mhd leaf | jacobian ORDER | mms ORDER | limit | advection | tearing | neoclassical | flow | fold | evolution | gradient | bootstrap'
     end select
 contains
     subroutine check_flow()
@@ -118,12 +120,33 @@ contains
         if (abs(rate/exact - 1) > 0.01_dp) error stop 'tearing growth rate'
     end subroutine
 
-    complex(dp) function tearing_rate(nr, eta, near, viscosity, spin)
+    subroutine check_neoclassical()
+        ! check_tearing with the pressure p0 = 1 - r^2 and the bootstrap current boot r p':
+        !   g a = F f + eta (L a + boot r p'),  g p = (m/r) p0' f + chi L p - par F (F p - (m/r) p0' a)
+        ! with chi = 1e-3 and par = 2.5. Reference: benchmarks/reduced-mhd/cylinder_growth.py,
+        ! 60 and 100 radii, equal to 8e-5.
+        real(dp), parameter :: boot(2) = [0.1_dp, -0.1_dp], exact(2) = [3.636653e-3_dp, 1.21643e-3_dp]
+        real(dp) :: rate(2)
+        integer :: k, nr
+        nr = 14
+        call get_command_argument(2, arg); if (arg /= '') read (arg, *) nr
+        call get_command_argument(3, arg); if (arg /= '') read (arg, *) r_major
+        do k = 1, 2
+            rate(k) = real(tearing_rate(nr, 1.0e-3_dp, 1.2_dp*exact(k), boot=boot(k)))
+        end do
+        print '(a, 2es14.6, a, 2es9.1)', 'rates with bootstrap current ', rate, ' error', rate/exact - 1
+        if (command_argument_count() > 1) return
+        if (any(abs(rate/exact - 1) > 0.01_dp)) error stop 'growth rate with bootstrap current'
+    end subroutine
+
+    complex(dp) function tearing_rate(nr, eta, near, viscosity, spin, boot)
         ! Rate times R0 of the fastest mode next to near on the state of check_tearing.
         integer, intent(in) :: nr
         real(dp), intent(in) :: eta, near
-        real(dp), intent(in), optional :: viscosity, spin
+        real(dp), intent(in), optional :: viscosity, spin, boot
         real(dp), parameter :: q0 = 1.4_dp, rq = 0.7_dp
+        ! Small enough for a pressure without force
+        real(dp), parameter :: pressure = 1.0e-9_dp
         type(flux_mesh_t) :: fm
         type(free_b_field_t) :: field
         type(nc_problem_t) :: problem
@@ -154,11 +177,18 @@ contains
             s = ((nodes(1, i) - r_major)**2 + nodes(2, i)**2)/rq**2
             x(lay%iu + i) = rq**2/(2*r_major*q0)*log((1 + s)/(1 + 1/rq**2))
             x(lay%ij + i) = 2/(r_major*q0*(1 + s)**2)
+            if (present(boot)) x(lay%ip + i) = pressure*(1 - s*rq**2)
             if (.not. present(spin)) cycle
             ! v = grad Phi/|B_v| in the angle and W = -div grad Phi with |B_v| = 1
             x(lay%iphi + i) = spin/r_major*s*rq**2/2
             x(lay%iw + i) = -2*spin/r_major
         end do
+        if (present(boot)) then
+            problem%chi_perp = 1.0e-3_dp/r_major; problem%chi_par = 2.5_dp*r_major
+            call nc_tabulate(field, problem, minor_radius, problem%bootstrap, st)
+            if (st /= 0) error stop 'bootstrap'
+            problem%bootstrap = boot/(pressure*r_major)*problem%bootstrap
+        end if
         motion%shift = near/r_major
         call rm_pencil(field, problem, x, motion, shifted, mass, massless, st)
         if (st /= 0) error stop 'pencil'
