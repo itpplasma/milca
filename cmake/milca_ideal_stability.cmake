@@ -57,7 +57,7 @@ target_sources(milca_mhd PRIVATE src/mhd/flux_chart.f90 src/mhd/ideal_flux.f90
 add_library(milca_ideal_flux_charts STATIC test/support/ideal_flux_charts.f90)
 target_link_libraries(milca_ideal_flux_charts PUBLIC milca_mhd)
 add_executable(test_ideal_flux_gradient test/test_ideal_flux_gradient.f90)
-target_link_libraries(test_ideal_flux_gradient PRIVATE milca_ideal_flux_charts)
+target_link_libraries(test_ideal_flux_gradient PRIVATE milca_ideal_flux_charts milca_ideal_vmec)
 add_test(NAME ideal_flux_gradient COMMAND test_ideal_flux_gradient)
 set_tests_properties(ideal_flux_gradient PROPERTIES TIMEOUT 300)
 add_executable(test_ideal_flux test/test_ideal_flux.f90)
@@ -114,12 +114,13 @@ add_library(milca_ideal_vmec src/import/ideal_flux_vmec.f90
     src/mhd/flux_sfl.f90
     src/import/terpsichore_files.f90 src/import/cobravmec_files.f90
     src/import/assignments.f90 src/import/stability_driver.f90
-    src/import/stability_convergence.f90)
+    src/import/stability_convergence.f90
+    src/import/coil_growth.f90)
 target_link_libraries(milca_ideal_vmec PUBLIC milca_mhd milca_importers)
 add_executable(test_vmec_flux_gradient test/test_vmec_flux_gradient.f90)
 target_link_libraries(test_vmec_flux_gradient PRIVATE milca_ideal_vmec)
 add_test(NAME ideal_flux_vmec_gradient COMMAND test_vmec_flux_gradient)
-set_tests_properties(ideal_flux_vmec_gradient PROPERTIES TIMEOUT 300)
+set_tests_properties(ideal_flux_vmec_gradient PROPERTIES TIMEOUT 900)
 # Force error of a plasma that is unstable within its field period.
 add_executable(test_spline_fourier_smooth test/test_spline_fourier_smooth.f90)
 target_link_libraries(test_spline_fourier_smooth PRIVATE milca_ideal_vmec)
@@ -158,7 +159,7 @@ add_test(NAME coil_pullback COMMAND test_coil_pullback)
 set_tests_properties(coil_pullback PROPERTIES TIMEOUT 120)
 add_executable(test_spline_fourier_coil_sensitivity test/test_spline_fourier_coil_sensitivity.f90)
 target_link_libraries(test_spline_fourier_coil_sensitivity PRIVATE milca_ideal_vmec)
-foreach(kind fixed free)
+foreach(kind fixed free kink)
     add_test(NAME spline_fourier_current_sensitivity_${kind}
         COMMAND test_spline_fourier_coil_sensitivity ${kind})
     set_tests_properties(spline_fourier_current_sensitivity_${kind} PROPERTIES TIMEOUT 600

@@ -619,7 +619,7 @@ Present state:
 | Solver | Available | Missing |
 |---|---|---|
 | Axisymmetric free boundary | value, JVP, VJP for coil currents and profiles (`milca_gs_free`) | coil geometry |
-| Nested 3D, fixed and free boundary | solve with the exact Hessian for given parameter loads, JVP and VJP of the residual for circuit currents, [edge, profiles, current and flux to state and growth rate](spline-fourier-map.md#derivatives-in-the-data) in fixed and free boundary, currents and points of the coils, [field and shape of the plasma edge](spline-fourier-map.md#field-on-the-plasma-edge), linear response to [errors that break the symmetry](stability-flux-coordinates.md#free-plasma-edge) | field inside the plasma |
+| Nested 3D, fixed and free boundary | solve with the exact Hessian for given parameter loads, JVP and VJP of the residual for circuit currents, [edge, profiles, current and flux to state and growth rate](spline-fourier-map.md#derivatives-in-the-data) in fixed and free boundary, [growth rate in currents and points of the coils](../benchmarks/coil-tolerances/README.md), [field and shape of the plasma edge](spline-fourier-map.md#field-on-the-plasma-edge), linear response to [errors that break the symmetry](stability-flux-coordinates.md#free-plasma-edge) | field inside the plasma |
 | Relaxed regions (MRxMHD) | exact Jacobian, shape and flux response | adjoint, parameters, observables |
 | NN2 with islands | JVP, VJP, tangent and adjoint solve, periodic-line and residue derivatives, [adjoint of a state](equilibrium-nonnested-nn2.md#derivatives-in-the-data) in external field, boundary data, source, transport coefficients and net current | shape of the mesh, second derivatives |
 | Reduced NN2 | [adjoint of a state and of its growth rates](reduced-mhd-nn2.md#growth-rates) in external field, wall data, sources and transport coefficients | second derivatives of a state |
@@ -656,8 +656,8 @@ and VJP, to the tolerances of O9 in [stability](stability.md#observables-and-acc
 | MD1 | shared MHD parameters: coil currents, coil geometry with rigid displacement and tilt, boundary, profiles, external error field, wall and transport coefficients | field derivatives of displaced coils against analytic loops |
 | MD2 | nested equilibria: one operation from MD1 parameters to field, iota, magnetic well, quasisymmetry error and boundary, in fixed and free boundary | exact free-boundary Solov'ev case, re-solved 3D cases |
 | MD3 | islands: the same for NN2, reduced NN2 and MRxMHD with resonant field, residue, O and X points. Done for the states of [NN2](equilibrium-nonnested-nn2.md#derivatives-in-the-data) and [reduced NN2](reduced-mhd-nn2.md#growth-rates) | manufactured states, re-solved island cases |
-| MD4 | ideal stability: growth rates, energy eigenvalues, marginal pressure and wall position, Mercier and ballooning (S5). Open: wall position | cylinder and Solov'ev kink, R3 and R5 of the stability plan |
-| MD5 | non-Hermitian spectra: tearing index, resistive, viscous and resistive-wall growth rates and frequencies. Done for an ideal plasma with a closed resistive wall | tearing in the cylinder, resistive-wall modes |
+| MD4 | ideal stability: growth rates, energy eigenvalues, marginal pressure and wall position, Mercier and ballooning (S5). Done, the [wall position](stability-flux-coordinates.md#derivatives-of-the-growth-rate) for an ideal and a resistive wall | cylinder and Solov'ev kink, R3 and R5 of the stability plan |
+| MD5 | non-Hermitian spectra: tearing index, resistive, viscous and resistive-wall growth rates and frequencies. Done for an ideal plasma with resistive walls, closed or with openings, and coils | tearing in the cylinder, resistive-wall modes |
 | MD6 | growth rates on island states. Done for reduced MHD ([G8](reduced-mhd-nn2.md#growth-rates)) | nested limit, MD4 and MD5 |
 | MD7 | plasma response: perturbed field on a closed surface around the plasma and mode shape, JVP and VJP. [TIAGO](mhd-roadmap.md#division-of-work-with-tiago) turns it into sensor signals. [Static response of an ideal plasma](stability-flux-coordinates.md#free-plasma-edge) done, with edge displacement and field per external field, and the same for [eigenmodes](stability-flux-coordinates.md#free-plasma-edge) without a wall. Open: derivatives in the equilibrium, resistive plasmas | rigid displacement of plasma and coils, linear response of the axisymmetric benchmarks |
 | MD8 | second derivatives \(Hv\), errors that break the symmetry of the state | loss at an optimum and spread against re-solved random coil errors |
@@ -666,10 +666,11 @@ and VJP, to the tolerances of O9 in [stability](stability.md#observables-and-acc
 Three examples close the plan:
 
 1. Design: coils of a public quasisymmetric stellarator with a growth-rate
-   constraint, gradient against differences.
+   constraint, gradient against differences. [Gradient and one descent step](../benchmarks/coil-tolerances/README.md) done.
+   Open: the optimization.
 2. Tolerances: the same coils with random displacements and an error field, the
    spread of growth rate and resonant field from MD2 to MD8 against re-solved
-   samples.
+   samples. [Growth rate](../benchmarks/coil-tolerances/README.md) done to first order.
 3. Inversion: TIAGO recovers currents, profiles and an error field from
    synthetic magnetic signals, with MILCA as provider and the VMEC++ path of
    TIAGO as reference where nested surfaces exist. Done for

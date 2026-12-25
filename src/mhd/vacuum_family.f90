@@ -22,7 +22,7 @@ module milca_vacuum_family
 contains
     subroutine vacuum_matrix(equilibrium, nfp, m, n, nt, np, mu, aligned, matrix, &
             asymmetry, status, wall, flux, conductance, coupling, decay, surface, kept, circuits, &
-            loop, edge_field, applied, drive, applied_field)
+            loop, edge_field, applied, drive, applied_field, wall_field)
         ! matrix(h1, h2) = 2 delta W_V per field period for the edge values of
         ! D^rho, or of B^2 D^rho for the aligned unknowns, of the harmonics
         ! exp(i(m theta + n zeta)), the integral of flux_assemble. nt x np
@@ -53,7 +53,9 @@ contains
         ! loop: response of circuits%sensors, for resistive conductors and a displacement.
         ! coupling and decay then keep all currents.
         ! edge_field(3, nt*np, :): B1 on the edge for each unknown, for a displacement next to
-        ! no wall or a closed one, and then for each current of a resistive wall in decay.
+        ! ideal conductors, and then for each current of resistive ones in decay.
+        ! wall_field(3, nt*np, :, 2): the same on the inner and the outer side of a closed wall,
+        ! not allocated without one.
         ! applied(3, nt*np*nfp, :): fields of external currents on the edge around the whole
         ! torus. drive(size(m), :): their force on the unknowns next to an ideal plasma at rest,
         ! so that the energy is x^H matrix x + 2 Re x^H drive. applied_field(3, nt*np, :): the
@@ -75,7 +77,8 @@ contains
         logical, intent(in), optional :: kept(:, :)
         type(coil_circuits_t), intent(in), optional :: circuits
         type(feedback_loop_t), intent(out), optional :: loop
-        complex(dp), allocatable, intent(out), optional :: edge_field(:, :, :)
+        complex(dp), allocatable, intent(out), optional :: edge_field(:, :, :), &
+            wall_field(:, :, :, :)
         real(dp), intent(in), optional :: applied(:, :, :)
         complex(dp), allocatable, intent(out), optional :: drive(:, :), applied_field(:, :, :)
         real(dp), parameter :: twopi = 2*acos(-1.0_dp)
@@ -84,13 +87,13 @@ contains
         real(dp), allocatable :: x(:, :), w(:, :), wt(:, :), wz(:, :), bt(:, :), bz(:, :), &
             field(:, :)
         complex(dp), allocatable :: g(:, :), phi(:, :), phi_wall(:, :), g_wall(:, :), &
-            current(:, :), external(:, :, :)
+            current(:, :), external(:, :, :), outside(:, :)
         complex(dp) :: wave
         real(dp) :: jac, b(3), gb(3, 3), q(3), t(12, 12), theta, zeta, orient, skew
         integer :: i, j, k, h, info, columns, fields
         real(dp), allocatable :: h_in(:, :, :, :), h_out(:, :, :, :), inverse(:, :), inverse_out(:, :)
         complex(dp), allocatable :: linking(:, :), linking_wall(:, :), linking_out(:, :), &
-            wall_flow(:, :)
+            wall_flow(:, :), current_field(:, :, :), flow(:, :)
         integer, allocatable :: m_wall(:), n_wall(:)
         logical :: linked, walled, open, resistive
         status = 1; asymmetry = huge(1.0_dp)
@@ -115,7 +118,8 @@ contains
             if (.not. (present(circuits) .and. resistive) .or. columns > size(m)) return
             if (.not. allocated(circuits%sensors)) return
         end if
-        if (present(edge_field) .and. (open .or. columns > size(m))) return
+        if (present(edge_field) .and. (present(loop) .or. columns > size(m))) return
+        if (present(wall_field) .and. .not. present(edge_field)) return
         if (present(applied)) then
             if (.not. present(drive) .or. linked .or. resistive .or. open) return
             if (columns > size(m) .or. size(applied, 1) /= 3) return
@@ -221,6 +225,7 @@ contains
             asymmetry = max(asymmetry, skew)
         end if
         if (present(edge_field)) call vacuum_field()
+        if (present(wall_field) .and. walled .and. .not. open) call field_on_wall()
         if (present(applied)) call external_drive()
         ! The added terms are Hermitian up to rounding only, which the sparse
         ! factorization rejects.
@@ -251,7 +256,7 @@ contains
             complex(dp) :: moved(nt*np, size(m)), pressure(nt*np, fields - columns)
             do h = 1, fields - columns
                 external(:, :, h) = external(:, :, h) &
-                    + potential_gradient(columns + h, -sum(op%normal*external(:, :, h), 1))
+                    + potential_gradient(op, phi(:, columns + h), -sum(op%normal*external(:, :, h), 1))
             end do
             do j = 1, np
                 do i = 1, nt
@@ -266,29 +271,37 @@ contains
             if (present(applied_field)) call move_alloc(external, applied_field)
         end subroutine external_drive
 
-        function potential_gradient(column, normal) result(field)
-            ! grad Phi of a column of phi from its normal and tangential derivatives. Phi is
+        function potential_gradient(at, potential, normal) result(field)
+            ! grad Phi on a surface from its normal derivative and the values. Phi is
             ! periodic up to the phase of the family.
-            integer, intent(in) :: column
-            complex(dp), intent(in) :: normal(:)
-            complex(dp) :: field(3, nt*np), ut(nt, np), uz(nt, np), u(nt, np), phase(np), a(2)
-            real(dp) :: metric(2, 2)
+            type(toroidal_nystrom_t), intent(in) :: at
+            complex(dp), intent(in) :: potential(:), normal(:)
+            complex(dp) :: field(3, nt*np), ut(nt, np), uz(nt, np), u(nt, np), phase(np)
             phase = exp(cmplx(0, twopi*n(1)*[(j - 1, j=1, np)]/real(nfp*np, dp), dp))
-            u = reshape(phi(:, column), [nt, np])*conjg(spread(phase, 1, nt))
-            ut = matmul(op%dt, u)
-            uz = nfp*transpose(matmul(op%dzp, transpose(u))) + cmplx(0, n(1), dp)*u
+            u = reshape(potential, [nt, np])*conjg(spread(phase, 1, nt))
+            ut = matmul(at%dt, u)
+            uz = nfp*transpose(matmul(at%dzp, transpose(u))) + cmplx(0, n(1), dp)*u
             do j = 1, np
                 do i = 1, nt
                     k = i + (j - 1)*nt
-                    associate (xt => op%xt(:, k), xz => op%xz(:, k))
-                        metric(1, :) = [dot_product(xz, xz), -dot_product(xt, xz)]
-                        metric(2, :) = [metric(1, 2), dot_product(xt, xt)]
-                        a = matmul(metric, phase(j)*[ut(i, j), uz(i, j)])/op%jac(k)**2
-                        field(:, k) = xt*a(1) + xz*a(2) + op%normal(:, k)*normal(k)
-                    end associate
+                    field(:, k) = tangential(at, k, phase(j)*[ut(i, j), uz(i, j)]) &
+                        + at%normal(:, k)*normal(k)
                 end do
             end do
         end function potential_gradient
+
+        pure function tangential(at, k, covariant) result(field)
+            ! Vector in the surface at point k from its products with x_theta and x_zeta
+            type(toroidal_nystrom_t), intent(in) :: at
+            integer, intent(in) :: k
+            complex(dp), intent(in) :: covariant(2)
+            complex(dp) :: field(3)
+            associate (xt => at%xt(:, k), xz => at%xz(:, k))
+                field = (xt*(dot_product(xz, xz)*covariant(1) - dot_product(xt, xz)*covariant(2)) &
+                    + xz*(dot_product(xt, xt)*covariant(2) - dot_product(xt, xz)*covariant(1))) &
+                    /at%jac(k)**2
+            end associate
+        end function tangential
 
         subroutine vacuum_field()
             ! grad Phi and the linking fields with the amplitudes G^-1 c. wall_flow holds the
@@ -296,9 +309,9 @@ contains
             complex(dp), allocatable :: loops(:, :)
             integer :: nw
             nw = 0
-            if (resistive) nw = size(decay)
+            if (resistive .and. .not. open) nw = size(decay)
             if (linked) loops = linking
-            if (resistive) then
+            if (nw > 0) then
                 phi = reshape([phi(:, :size(m)), matmul(phi(:, columns + 1:), wall_flow)], &
                     [nt*np, size(m) + nw])
                 if (linked) loops = reshape([linking, matmul(linking_wall, wall_flow)], &
@@ -308,9 +321,9 @@ contains
             do h = 1, size(m) + nw
                 if (h <= size(m)) then
                     ! g holds dPhi/dn times the area element here
-                    edge_field(:, :, h) = potential_gradient(h, g(:, h)/op%jac)
+                    edge_field(:, :, h) = potential_gradient(op, phi(:, h), g(:, h)/op%jac)
                 else
-                    edge_field(:, :, h) = potential_gradient(h, [(cmplx(0, 0, dp), k=1, nt*np)])
+                    edge_field(:, :, h) = potential_gradient(op, phi(:, h), [(cmplx(0, 0, dp), k=1, nt*np)])
                 end if
                 if (.not. linked) cycle
                 do k = 1, nt*np
@@ -318,7 +331,53 @@ contains
                         + matmul(h_in(:, k, :, 1), matmul(inverse, loops(:, h)))
                 end do
             end do
+            if (.not. open) return
+            ! The currents next to ideal conductors are -coupling^H x, those of resistive ones
+            ! differ from them by decay times the amplitudes.
+            do k = 1, nt*np
+                edge_field(:, k, :) = edge_field(:, k, :) &
+                    - matmul(current_field(:, k, :), conjg(transpose(flow)))
+                if (resistive) current_field(:, k, :) = current_field(:, k, :)*spread(decay, 1, 3)
+            end do
+            if (resistive) edge_field = reshape([edge_field, current_field], &
+                [3, nt*np, size(m) + size(decay)])
         end subroutine vacuum_field
+
+        subroutine field_on_wall()
+            complex(dp), allocatable :: normal(:, :)
+            integer :: nw
+            nw = 0
+            if (resistive) nw = size(decay)
+            allocate (wall_field(3, nt*np, size(m) + nw, 2), source=(0.0_dp, 0.0_dp))
+            if (resistive) then
+                phi_wall = reshape([phi_wall(:, :size(m)), &
+                    matmul(phi_wall(:, columns + 1:), wall_flow)], [nt*np, size(m) + nw])
+                outside = matmul(outside, wall_flow)
+                ! g_wall holds dPhi/dn times the area element here
+                normal = matmul(g_wall(:, columns + 1:), wall_flow)/spread(op_wall%jac, 2, nw)
+            end if
+            do h = 1, size(m)
+                wall_field(:, :, h, 1) = potential_gradient(op_wall, phi_wall(:, h), &
+                    [(cmplx(0, 0, dp), k=1, nt*np)])
+            end do
+            do h = 1, nw
+                wall_field(:, :, size(m) + h, 1) = &
+                    potential_gradient(op_wall, phi_wall(:, size(m) + h), normal(:, h))
+                wall_field(:, :, size(m) + h, 2) = &
+                    potential_gradient(op_wall, outside(:, h), normal(:, h))
+            end do
+            if (.not. linked) return
+            do k = 1, nt*np
+                wall_field(:, k, :size(m), 1) = wall_field(:, k, :size(m), 1) &
+                    + matmul(h_in(:, k, :, 2), matmul(inverse, linking))
+                if (nw == 0) cycle
+                wall_field(:, k, size(m) + 1:, 1) = wall_field(:, k, size(m) + 1:, 1) &
+                    + matmul(h_in(:, k, :, 2), matmul(inverse, matmul(linking_wall, wall_flow)))
+                ! The normal of linking_out points into the outer region
+                wall_field(:, k, size(m) + 1:, 2) = wall_field(:, k, size(m) + 1:, 2) &
+                    - matmul(h_out(:, k, :, 1), matmul(inverse_out, matmul(linking_out, wall_flow)))
+            end do
+        end subroutine field_on_wall
 
         subroutine linking_edge()
             ! c_i of the linking fields h_i for the unknowns of the edge
@@ -374,7 +433,7 @@ contains
             ! Flux b and current function c on the wall: lambda area b = R c/s,
             ! with R the form of |grad c|^2 and s the conductance, and
             ! mu0 c = Phi_outside - Phi_inside.
-            complex(dp), allocatable :: outside(:, :), resistance(:, :), copy(:, :), &
+            complex(dp), allocatable :: resistance(:, :), copy(:, :), &
                 jump(:, :), exchange(:, :), work(:)
             real(dp), allocatable :: rate(:), rwork(:)
             real(dp) :: element, area, scale
@@ -568,6 +627,17 @@ contains
                     conjg(transpose(flux_edge(:, k:k))))
                 flux_edge(:, k) = rate(k)*flux_edge(:, k)
             end do
+            if (present(edge_field)) then
+                ! Field of each current next to the immobile plasma, without normal component
+                allocate (current_field(3, nt*np, nw))
+                t(:, :, 1) = matmul(t(:, :, 1), inductance); t(:, :, 2) = matmul(t(:, :, 2), inductance)
+                do i = 1, nw
+                    do k = 1, nt*np
+                        current_field(:, k, i) = tangential(op, k, t(k, i, :))
+                    end do
+                end do
+                flow = flux_edge
+            end if
             if (.not. resistive) return
             coupling = flux_edge; decay = rate
             if (present(loop)) then
@@ -683,6 +753,9 @@ contains
             list = pack([(l, l=1, size(chosen))], chosen)
             coupling = coupling(:, list); decay = decay(list)
             if (allocated(wall_flow)) wall_flow = wall_flow(:, list)
+            if (allocated(flow)) then
+                flow = flow(:, list); current_field = current_field(:, :, list)
+            end if
         end subroutine keep
     end subroutine vacuum_matrix
 

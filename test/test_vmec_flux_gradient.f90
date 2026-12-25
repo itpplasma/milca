@@ -8,7 +8,8 @@ program test_vmec_flux_gradient
     ! planes, so that all modes of a state without stellarator symmetry take part. This
     ! leaves the eigenvalue unchanged. With a free edge the vacuum outside adds its energy,
     ! in the family n = 1 and in n = 0, whose field links the torus, without a wall, with
-    ! an ideal and with a resistive one at rest, whose conductance is one more parameter.
+    ! an ideal and with a resistive one. The position of the ideal wall and the conductance of
+    ! the resistive one are further parameters. Last with an opening in the wall and with coils.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_ideal_flux, only: flux_space_t, flux_space_init
     use milca_ideal_families, only: family_mode_t, family_lowest
@@ -16,6 +17,8 @@ program test_vmec_flux_gradient
         flux_eigenvalue_jvp
     use milca_vacuum_family, only: vacuum_matrix
     use milca_resistive_wall, only: wall_growth
+    use milca_coil_circuits, only: coil_circuits_t
+    use milca_coils_3d, only: coil_set_from_polylines
     use milca_local_ballooning, only: ballooning_t, local_ballooning, ballooning_gradient
     use milca_ideal_flux_vmec, only: vmec_flux_t, vmec_flux_set
     use milca_vmec_flux_gradient, only: vmec_gradient_t, vmec_flux_pullback
@@ -43,7 +46,9 @@ program test_vmec_flux_gradient
     integer, allocatable :: ms(:), ns_f(:)
     real(dp), allocatable :: surface(:, :)
     real(dp), allocatable :: conductance
-    integer :: case
+    logical, allocatable :: kept(:, :)
+    type(coil_circuits_t), allocatable :: circuits
+    integer :: case = 0
     real(dp) :: along, product, fine, s
     integer :: j, ok
     do j = 1, ns
@@ -72,30 +77,42 @@ program test_vmec_flux_gradient
     print '(a,es20.12)', 'eigenvalue', mode%lambda
     call compare()
     free = .true.
-    do case = 1, 6
+    do case = 1, 10
         ! (0, 0) has no displacement of the edge that a constant can represent
-        ms = merge(m, [1, 0, 2, 1, 2, 3], any(case == [1, 2, 5]))
-        ns_f = merge(n, [0, 2, 0, 2, 2, 2], any(case == [1, 2, 5]))
-        if (case > 4) conductance = 3.0_dp
-        if (mod(case, 2) == 0 .or. case > 4) then
+        ms = merge(m, [1, 0, 2, 1, 2, 3], any(case == [1, 2, 5, 7, 9]))
+        ns_f = merge(n, [0, 2, 0, 2, 2, 2], any(case == [1, 2, 5, 7, 9]))
+        if (allocated(conductance)) deallocate (conductance)
+        if (any(case == [5, 6, 7, 8])) conductance = 3.0_dp
+        if (any(case == [2, 4, 5, 6, 7, 8, 9])) then
             surface = around(1.6_dp)
         else if (allocated(surface)) then
             deallocate (surface)
         end if
+        if (case == 7) then
+            allocate (kept(grid(1), grid(2)), source=.true.)
+            kept(:5, 4:9) = .false.
+            circuits = windows()
+        else if (case > 7) then
+            if (case == 10) deallocate (kept)
+            circuits%resistance = merge(0.05_dp, 0.0_dp, case == 8)
+        end if
         call free_mode(state(base, .false.), mode)
-        if (case == 6) then
+        if (any(case == [6, 8])) then
             ! Stable without a wall: the energy only
             call vacuum_energy()
-            exit
+            cycle
         end if
         call flux_eigenvalue_gradient(space, state(base, .false.), gam, 1.0_dp, mode%lambda, &
-            mode%x, points, ok, vacuum_grid=grid, surface=surface, conductance=conductance)
+            mode%x, points, ok, vacuum_grid=grid, surface=surface, conductance=conductance, &
+            kept=kept, circuits=circuits)
         if (ok /= 0) error stop 'free gradient'
-        print '(a,i0,2(a,l1),a,es20.12,es10.2)', 'free edge, family ', modulo(ns_f(1), 2), &
-            ', wall ', allocated(surface), ', resistive ', allocated(conductance), ', eigenvalue, defect ', mode%lambda, points%defect
+        print '(a,i0,3(a,l1),a,es20.12,es10.2)', 'free edge, family ', modulo(ns_f(1), 2), &
+            ', wall ', allocated(surface), ', coils ', allocated(circuits), ', resistive ', allocated(conductance), &
+            ', eigenvalue, defect ', mode%lambda, points%defect
         if (abs(points%defect) > 1e-8_dp*abs(mode%lambda)) error stop 'energy of the vacuum'
         call compare()
         if (allocated(conductance)) call wall_conductance()
+        if (allocated(points%wall)) call wall_position()
         call vacuum_energy()
     end do
     free = .false.
@@ -129,7 +146,8 @@ contains
         real(dp), allocatable :: decay(:)
         real(dp) :: skew, growth, step
         call vacuum_matrix(eq, 2, ms, ns_f, grid(1), grid(2), 1.0_dp, .false., vacuum, skew, ok, &
-            surface=surface, conductance=conductance, coupling=coupling, decay=decay)
+            surface=surface, conductance=conductance, coupling=coupling, decay=decay, &
+            kept=kept, circuits=circuits)
         if (ok /= 0) error stop 'vacuum'
         call flux_space_init(space, [(j/8.0_dp, j=0, 8)], 3, ms, ns_f, 2, 20, 12, ok, &
             vacuum=vacuum, wall_coupling=coupling, wall_decay=decay)
@@ -143,20 +161,55 @@ contains
     end subroutine free_mode
 
     subroutine wall_conductance()
-        ! Differences of order 4 in its logarithm
+        ! Differences of order 4 in its logarithm, that of the coils with it
         real(dp), parameter :: d = 1e-2_dp
-        real(dp) :: value(-2:2), start
+        real(dp) :: value(-2:2), start, ohm
         integer :: k
         start = conductance
+        ohm = 0
+        if (allocated(circuits)) ohm = circuits%resistance
         do k = -2, 2
             conductance = start*exp(k*d)
+            if (allocated(circuits)) circuits%resistance = ohm*exp(-k*d)
             value(k) = resolved(0.0_dp)
         end do
         conductance = start
+        if (allocated(circuits)) circuits%resistance = ohm
         fine = (8*(value(1) - value(-1)) - value(2) + value(-2))/(12*d)
         print '(a,2es20.12)', 'conductance', points%conductance, fine
         if (abs(points%conductance - fine) > 1e-6_dp*abs(fine)) error stop 'conductance'
     end subroutine wall_conductance
+
+    function wall_shift() result(dx)
+        ! A smooth displacement of the points of the wall, along and across it
+        real(dp) :: dx(3, grid(1)*grid(2)), a, b
+        integer :: i, k
+        do k = 1, grid(2)
+            do i = 1, grid(1)
+                a = 2*acos(-1.0_dp)*(i - 1)/grid(1); b = 2*acos(-1.0_dp)*(k - 1)/grid(2)
+                ! turned with the toroidal angle b/2 of the point
+                dx(:, i + grid(1)*(k - 1)) = [(1 + cos(a + b))*cos(b/2) - sin(a)*sin(b/2), &
+                    (1 + cos(a + b))*sin(b/2) + sin(a)*cos(b/2), 0.5_dp*sin(a - b) + cos(2*a)]
+            end do
+        end do
+    end function wall_shift
+
+    subroutine wall_position()
+        real(dp), parameter :: d = 2e-3_dp
+        real(dp) :: value(-2:2), start(3, grid(1)*grid(2)), dx(3, grid(1)*grid(2))
+        integer :: k
+        start = surface
+        dx = wall_shift()
+        do k = -2, 2
+            surface = start + k*d*dx
+            value(k) = resolved(0.0_dp)
+        end do
+        surface = start
+        fine = (8*(value(1) - value(-1)) - value(2) + value(-2))/(12*d)
+        along = sum(points%wall*dx)
+        print '(a,2es20.12)', 'wall position', along, fine
+        if (abs(along - fine) > 1e-4_dp*abs(fine)) error stop 'wall position'
+    end subroutine wall_position
 
     subroutine vacuum_energy()
         ! Its derivative at one displacement of the edge, whose share in an eigenvalue of
@@ -164,17 +217,32 @@ contains
         ! which the gradient returns times 1 - conductance/(2 rate^2).
         type(flux_gradient_t) :: part
         complex(dp) :: x(space%ndof), edge(size(ms))
-        real(dp) :: lambda
+        real(dp) :: lambda, value(-2:2), start(3, grid(1)*grid(2)), dx(3, grid(1)*grid(2))
         integer :: i, k
         lambda = 0
         if (allocated(conductance)) lambda = -rate**2
         edge = [(cmplx(1 + 0.2_dp*i, 0.5_dp - 0.3_dp*i, dp), i=1, size(ms))]
         x = 0; x(space%radial_dof(space%nr, :)) = edge
         call flux_eigenvalue_gradient(space, state(base, .false.), gam, 1.0_dp, lambda, x, part, &
-            ok, vacuum_grid=grid, surface=surface, conductance=conductance)
+            ok, vacuum_grid=grid, surface=surface, conductance=conductance, &
+            kept=kept, circuits=circuits)
         if (ok /= 0) error stop 'vacuum gradient'
         points%at = part%at(:, size(part%point) - grid(1)*grid(2) + 1:)
         points%point = part%point(size(part%point) - grid(1)*grid(2) + 1:)
+        if (allocated(part%wall) .and. lambda < 0) then
+            start = surface
+            dx = wall_shift()
+            do k = -2, 2
+                surface = start + k*2e-3_dp*dx
+                value(k) = energy(0.0_dp, edge)
+            end do
+            surface = start
+            fine = (8*(value(1) - value(-1)) - value(2) + value(-2))/(12*2e-3_dp)
+            along = sum(part%wall*dx)/(1 - part%conductance/(2*rate**2))
+            print '(a,2es20.12)', 'wall position, vacuum energy', along, fine
+            ! 2.6e-4 on this grid, 2e-6 on 40 x 28 points
+            if (abs(along - fine) > 4e-4_dp*abs(fine)) error stop 'wall position in the energy'
+        end if
         do k = 1, 2
             change = direction(k)
             along = flux_eigenvalue_jvp(points, state(change, .true.)) &
@@ -182,7 +250,8 @@ contains
             fine = (8*(energy(h, edge) - energy(-h, edge)) - energy(2*h, edge) &
                 + energy(-2*h, edge))/(12*h)
             print '(2a,2es20.12)', groups(k), ' vacuum energy', along, fine
-            if (abs(along - fine) > 5e-5_dp*abs(fine)) error stop 'vacuum energy'
+            ! With openings and coils 1.8e-4 on this grid, 1.2e-5 on 40 x 28 points
+            if (abs(along - fine) > merge(3e-4_dp, 5e-5_dp, allocated(circuits))*abs(fine)) error stop 'vacuum energy'
         end do
     end subroutine vacuum_energy
 
@@ -194,12 +263,32 @@ contains
         real(dp) :: skew
         call vacuum_matrix(state(shifted(step), .false.), 2, ms, ns_f, grid(1), grid(2), 1.0_dp, &
             .false., vacuum, skew, ok, surface=surface, conductance=conductance, &
-            coupling=coupling, decay=decay)
+            coupling=coupling, decay=decay, &
+            kept=kept, circuits=circuits)
         if (ok /= 0) error stop 'moved vacuum'
         energy = real(dot_product(edge, matmul(vacuum, edge)), dp)
         if (allocated(conductance)) energy = energy &
             - sum(abs(matmul(conjg(transpose(coupling)), edge))**2/(decay + rate))
     end function energy
+
+    function windows() result(circuits)
+        ! A ring facing the plasma in each period, outside the wall
+        type(coil_circuits_t) :: circuits
+        integer, parameter :: turns = 48
+        real(dp) :: x(3, 2*turns), a, b
+        integer :: i, k
+        do k = 0, 1
+            b = 0.3_dp + k*acos(-1.0_dp)
+            do i = 1, turns
+                a = 2*acos(-1.0_dp)*(i - 1)/turns
+                x(:, i + k*turns) = [5*cos(b) - 0.8_dp*cos(a)*sin(b), &
+                    5*sin(b) + 0.8_dp*cos(a)*cos(b), 0.8_dp*sin(a) + 0.2_dp]
+            end do
+        end do
+        call coil_set_from_polylines(circuits%coils, [turns, turns], x, status=ok)
+        if (ok /= 0) error stop 'coils'
+        circuits%radius = 0.1_dp; circuits%resistance = 0.05_dp
+    end function windows
 
     function around(radius) result(x)
         ! Torus around the plasma, points of one period
@@ -219,7 +308,7 @@ contains
         integer :: k
         call vmec_flux_pullback(state(base, .false.), points, slope, ok)
         if (ok /= 0) error stop 'pullback'
-        do k = 1, size(groups)
+        do k = merge(6, 1, case > 6 .and. free), size(groups)
             change = direction(k)
             along = flux_eigenvalue_jvp(points, state(change, .true.))
             product = sum(slope%rmnc*change%r) + sum(slope%zmns*change%z) + sum(slope%lmns*change%l) &
@@ -232,8 +321,9 @@ contains
             ! this grid and 1e-6 on 40 x 28 points.
             ! The eigenvalue is rounded at 1e-14, which the weights of the differences turn
             ! into at most 1.7e-14/h.
-            if (abs(product - fine) > merge(5e-5_dp, 1e-7_dp, free)*abs(fine) + 1.7e-14_dp/h) &
-                error stop 'difference'
+            ! With openings and coils it is 7e-4 here and 8e-5 there.
+            if (abs(product - fine) > merge(merge(1e-3_dp, 5e-5_dp, allocated(circuits)), 1e-7_dp, &
+                free)*abs(fine) + 1.7e-14_dp/h) error stop 'difference'
         end do
     end subroutine compare
 

@@ -237,10 +237,18 @@ The difference is exact because $E$ is quadratic in $B_e$.
 
   and `coil_set_b_pullback` (`milca_coils_3d`) gives from them the derivatives in the
   current and every polyline point of each coil. One adjoint solve so serves any
-  number of coil parameters: shape, displacement, tilt, current. The change of the
-  coils must keep the field periods and the stellarator symmetry of the state.
+  number of coil parameters: shape, displacement, tilt, current. The points $x_k$ cover all
+  field periods, so the change of a single coil gives the response to its mean over the
+  periods. Numbers that keep their value under the rotation by a period have no other response of
+  first order, such as the growth rate of a [family](stability-flux-coordinates.md) $n_0$ with
+  $2n_0$ a multiple of the field periods. In the other families $n_0$ and $-n_0$ have the same
+  rate, and an error with the toroidal number $2n_0$ splits it in first order.
 - `sf_flux_pullback` (`milca_spline_fourier_flux`) gives the derivatives of a
   [growth rate or ballooning limit](stability-flux-coordinates.md#derivatives-of-the-growth-rate).
+- `coil_growth` (`milca_coil_growth`) joins these steps: growth rate of the fastest ideal mode
+  with a free edge, its derivatives in the logarithm of every coil current and in every
+  coil point. `nested_equilibrium` writes them with
+  [`coil_growth_file`](../doc/user/nested-equilibrium.md).
 - `sf_edge_tangent` and `sf_edge_pullback` do the same for the
   [field on the plasma edge](#field-on-the-plasma-edge).
 - Open: errors that break the symmetry of the state.
@@ -258,7 +266,8 @@ limit to $2\times10^{-8}$. The re-solved states keep the exterior source surface
 the unchanged state. Placing it anew changes the difference quotients by 1 to 3 %.
 The second test also displaces all coil points and compares the derivatives from (29)
 with re-solved equilibria: $4\times10^{-7}$ in the growth rate, $10^{-7}$ in the
-ballooning limit. `coil_pullback` checks (29) against (28) to $10^{-14}$ for the
+ballooning limit. `spline_fourier_current_sensitivity_kink` checks `coil_growth` on an external
+kink (2, -1) to $4\times10^{-5}$, the error of the vacuum matrix on 48 x 24 points. `coil_pullback` checks (29) against (28) to $10^{-14}$ for the
 currents and $2\times10^{-10}$ for the shape.
 
 ## Field on the plasma edge

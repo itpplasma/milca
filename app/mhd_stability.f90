@@ -15,6 +15,7 @@ program mhd_stability
     if (command_argument_count() /= 1) call fail('usage: mhd_stability INPUT')
     call get_command_argument(1, input)
     call read_program_input(trim(input))
+    if (len_trim(equilibrium_file) == 0) call fail('equilibrium is missing')
     if (.not. mass_density > 0) call fail('mass_density [kg/m^3] is missing')
     call load(trim(equilibrium_file), eq)
     unit_rate = eq%b0/sqrt(mu0*mass_density)/r0
