@@ -347,8 +347,8 @@ contains
         print '(a,2f9.4,a,i4,a,i7)', 'family: iota axis, edge', ia, ib, &
             ', harmonics', size(m), ', unknowns', space%ndof
         ! A cell couples all its unknowns, 10/9 of ndof/cells with the shared nodes. The real
-        ! form of the complex matrix has four times its entries.
-        too_large = merge(1, 4, eta > 0)*(10/9.0_dp*space%ndof)**2/cells > huge(1)
+        ! form of the complex matrix of an ideal plasma has four times its entries without stellarator symmetry.
+        too_large = merge(1, 4, eta > 0 .or. all(eq%state%odd == 0))*(10/9.0_dp*space%ndof)**2/cells > huge(1)
         if (too_large) then
             if (.not. size_may_fail) call fail('too many entries in the matrix, use '// &
                 'fewer harmonics or cells')

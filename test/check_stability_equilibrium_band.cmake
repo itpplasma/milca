@@ -40,3 +40,21 @@ math(EXPR error "${CMAKE_MATCH_1}${CMAKE_MATCH_2} - ${expected}")
 if(error GREATER 5 OR error LESS -5)
     message(FATAL_ERROR "direct run ${direct}, with band ${band}")
 endif()
+# A table around n = -5 converges to 1.585e5 1/s and misses the faster modes at n = -9 to -13. Their own table
+# gives a lower bound of the rate, which the refined run must reach.
+file(WRITE "${WORK}/refined.nml" "&stability equilibrium = 'wout_6.nc',
+    accuracy = 0.1, gam = 0, rows = -5,11,13, ${settings} /\n")
+file(WRITE "${WORK}/bound.nml" "&stability equilibrium = 'wout_6.nc',
+    gam = 0, rows = -9,18,25, -11,22,30, -13,27,35, ${settings} /\n")
+run(refined ${STABILITY} refined.nml)
+run(bound ${STABILITY} bound.nml)
+if(NOT bound MATCHES "growth rate +${number} 1/s")
+    message(FATAL_ERROR "no growth rate: ${bound}")
+endif()
+set(expected ${CMAKE_MATCH_1}${CMAKE_MATCH_2})
+if(NOT refined MATCHES "family n = +1: growth rate +${number} ")
+    message(FATAL_ERROR "no refined growth rate: ${refined}")
+endif()
+if("${CMAKE_MATCH_1}${CMAKE_MATCH_2}" LESS "${expected}")
+    message(FATAL_ERROR "missed the faster mode of ${bound} in ${refined}")
+endif()

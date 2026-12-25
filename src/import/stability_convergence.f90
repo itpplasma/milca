@@ -1,7 +1,8 @@
 module milca_stability_convergence
     ! Growth rate of one mode family with a numerical uncertainty. The groups of settings
     ! are refined one after the other, and a refinement that changes the rate noticeably is
-    ! kept. This is repeated until the changes of one pass sum up to the tolerance. The change
+    ! kept. This is repeated until the changes of one pass sum up to the tolerance and the next
+    ! toroidal mode numbers of the family hold no faster ideal mode. The change
     ! with a better resolved equilibrium adds to the uncertainty.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_stability_driver
@@ -88,7 +89,7 @@ contains
         call eq%evaluate(1.0_dp, 0.0_dp, 0.0_dp, pt); iota(2) = pt%iota
         rate = growth_of(path)
         change = 0; status = 1
-        do pass = 1, 6
+        do pass = 1, 8
             do k = 1, GROUPS
                 call settings_get(base)
                 call refine(k, eq%state%nfp, iota)
@@ -115,11 +116,49 @@ contains
             end do
             uncertainty = sum(abs(change))
             if (k > GROUPS .and. uncertainty <= limit) then
+                if (faster_beyond(path, eq%state%nfp, iota, rate, limit)) cycle
                 status = 0
                 return
             end if
         end do
     end subroutine converged_growth
+
+    logical function faster_beyond(path, nfp, iota, rate, limit) result(faster)
+        ! Small changes with more harmonics do not exclude a faster mode with a higher n that is not in
+        ! the table. If the next four n of the family hold one, they become the table.
+        character(*), intent(in) :: path
+        integer, intent(in) :: nfp
+        real(dp), intent(in) :: iota(2), limit
+        real(dp), intent(inout) :: rate
+        type(settings_t) :: base
+        real(dp) :: beyond, held, m(2)
+        integer :: used, last, n, k
+        faster = .false.
+        if (eta > 0 .or. minval(abs(iota)) < 0.01_dp) return
+        call settings_get(base)
+        held = known; known = 0
+        used = count(any(rows /= 0, dim=1))
+        last = n0 + ksides*nfp
+        if (used > 0) last = rows(1, maxloc(abs(rows(1, :used)), dim=1))
+        rows = 0
+        do k = 1, 4
+            n = last + sign(k*nfp, last)
+            m = -n/iota
+            rows(:, k) = [n, floor(minval(m)) - 3, ceiling(maxval(m)) + 3]
+        end do
+        size_may_fail = .true.
+        beyond = growth_of(path)
+        size_may_fail = .false.
+        faster = beyond > rate + limit .and. .not. too_large
+        if (.not. faster) then
+            call settings_put(base)
+            known = held; too_large = .false.
+            return
+        end if
+        print '(2(a,i4),a,es11.4,a)', 'faster mode from n =', rows(1, 1), ' to', n, &
+            ': growth rate', beyond*unit_rate, ' 1/s'
+        rate = beyond
+    end function faster_beyond
 
     subroutine add_equilibrium_error(b0, rate, uncertainty, status)
         ! The finer equilibrium gives the rate, and its change adds to the uncertainty.
