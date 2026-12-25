@@ -1,9 +1,9 @@
 module milca_vrmhd_fourier_nonlinear
-    use, intrinsic :: iso_fortran_env, only: dp => real64, wp => real128
+    use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_vrmhd_parameters, only: vrmhd_parameters_t
     use milca_vrmhd_fourier, only: vrmhd_fourier_t, vrmhd_fourier_data
     use milca_vrmhd_section, only: vrmhd_section_test
-    use milca_vrmhd_point, only: vrmhd_point, vrmhd_point_matrix
+    use milca_vrmhd_point, only: vrmhd_point_flux, vrmhd_point_matrix, ntest, test_slots
     use fortsparse, only: csc_t, csc_from_triplet, fortsparse_status_t, status_ok
     implicit none
     private
@@ -59,52 +59,98 @@ contains
         real(dp), intent(in) :: source(:, :, :, :)
         real(dp), intent(out) :: residual(op%ndof), tangent(op%ndof)
         integer, intent(out) :: status
-        real(dp) :: basis(36, op%section%nlocal*sum(op%copies))
-        real(dp) :: local_r(op%section%nlocal*sum(op%copies))
-        real(dp) :: local_j(op%section%nlocal*sum(op%copies))
-        real(dp) :: x(2), weight, v(36), vd(12), dv(36), dvd(12), test(19)
-        real(dp) :: value, derivative, theta
-        integer :: map(op%section%nlocal*sum(op%copies))
-        integer :: t, q, a, i, row, st, fail, na, nl, section_column
+        ! Fields v, dv and the rates of each harmonic, first as they are, then for the orbit
+        ! derivative; fluxes of the residual and its tangent against both kinds of tests
+        real(dp) :: basis(36, op%section%nlocal), orbit(36, op%section%nlocal)
+        real(dp) :: field(36, 4, 2, sum(op%copies)), flux(19, 6, 2, 2, sum(op%copies))
+        real(dp) :: local(op%section%nlocal, sum(op%copies), 2)
+        real(dp) :: x(2), weight, v(36, 4), point(19, 6), tangent_point(19, 6), test(19, 2)
+        real(dp) :: wave(size(source, 2), 2, sum(op%copies))
+        integer :: first(sum(op%copies)), t, q, a, i, c, k, row, st, fail, na, nc
         residual = 0; tangent = 0
         status = 2
         if (.not. valid_source(op, source)) return
-        na = size(source, 2); nl = size(map); fail = 0
+        na = size(source, 2); nc = size(first); fail = 0
+        call orbit_waves(op, na, first, wave)
         !$omp parallel do default(shared) schedule(static) &
-        !$omp private(t,q,a,i,row,st,basis,map,local_r,local_j,x,weight,v,vd, &
-        !$omp dv,dvd,test,value,derivative,theta,section_column) reduction(max:fail)
+        !$omp private(t,q,a,i,c,k,row,st,basis,orbit,field,flux,local,x,weight,v,point, &
+        !$omp tangent_point,test) reduction(max:fail)
         do t = 1, op%section%fs%mm%topology%n_triangles
-            local_r = 0; local_j = 0
+            local = 0
             do q = 1, op%section%fs%nq
+                call vrmhd_fourier_data(op, t, q, x, weight, basis, orbit, st)
+                if (st /= 0) then
+                    fail = 1; cycle
+                end if
+                associate (map => op%section%map(:, t))
+                    do c = 1, nc
+                        field(:, :, 1, c) = matmul(basis, reshape([u(first(c) + map), &
+                            du(first(c) + map), ud(first(c) + map), dud(first(c) + map)], [size(map), 4]))
+                        field(:, :, 2, c) = matmul(orbit, reshape([u(first(c) + map), &
+                            du(first(c) + map), ud(first(c) + map), dud(first(c) + map)], [size(map), 4]))
+                    end do
+                end associate
+                flux = 0
                 do a = 1, na
-                    theta = 2*acos(-1.0_dp)*real(a-1, dp)/na
-                    call vrmhd_fourier_nonlinear_basis(op, t, q, theta, x, &
-                        weight, basis, map, st)
-                    if (st /= 0) then
-                        fail = 1; cycle
-                    end if
-                    v = matmul(basis, u(map)); vd = matmul(basis(:12, :), ud(map))
-                    dv = matmul(basis, du(map)); dvd = matmul(basis(:12, :), dud(map))
-                    do i = 1, nl
-                        section_column = modulo(i-1, op%section%nlocal) + 1
-                        row = op%section%row(section_column)
-                        call vrmhd_section_test(row, basis(:, i), test)
-                        call vrmhd_point(p, row, v(:33), dv(:33), vd, dvd, test, &
-                            source(:, a, q, t), value, derivative)
-                        local_r(i) = local_r(i) + weight/na*value
-                        local_j(i) = local_j(i) + weight/na*derivative
+                    v = 0
+                    do c = 1, nc
+                        v = v + wave(a, 1, c)*field(:, :, 1, c) + wave(a, 2, c)*field(:, :, 2, c)
+                    end do
+                    call vrmhd_point_flux(p, v(:33, 1), v(:33, 2), v(:12, 3), v(:12, 4), &
+                        source(:, a, q, t), point, tangent_point)
+                    do c = 1, nc
+                        do k = 1, 2
+                            flux(:, :, 1, k, c) = flux(:, :, 1, k, c) + weight/na*wave(a, k, c)*point
+                            flux(:, :, 2, k, c) = flux(:, :, 2, k, c) + weight/na*wave(a, k, c)*tangent_point
+                        end do
+                    end do
+                end do
+                do i = 1, op%section%nlocal
+                    row = op%section%row(i)
+                    call vrmhd_section_test(row, basis(:, i), test(:, 1))
+                    call vrmhd_section_test(row, orbit(:, i), test(:, 2))
+                    do c = 1, nc
+                        do k = 1, 2
+                            local(i, c, k) = local(i, c, k) + sum(test*flux(:, row, k, :, c))
+                        end do
                     end do
                 end do
             end do
-            do i = 1, nl
-                !$omp atomic update
-                residual(map(i)) = residual(map(i)) + local_r(i)
-                !$omp atomic update
-                tangent(map(i)) = tangent(map(i)) + local_j(i)
+            do c = 1, nc
+                do i = 1, op%section%nlocal
+                    !$omp atomic update
+                    residual(first(c) + op%section%map(i, t)) = residual(first(c) + op%section%map(i, t)) + local(i, c, 1)
+                    !$omp atomic update
+                    tangent(first(c) + op%section%map(i, t)) = tangent(first(c) + op%section%map(i, t)) + local(i, c, 2)
+                end do
             end do
         end do
         !$omp end parallel do
         status = fail
+    end subroutine
+
+    pure subroutine orbit_waves(op, angles, first, wave)
+        ! Position of each copy of the section in the unknowns, its factor cos or sin at the angles
+        ! of the average and the derivative of that factor along the orbit
+        type(vrmhd_fourier_t), intent(in) :: op
+        integer, intent(in) :: angles
+        integer, intent(out) :: first(:)
+        real(dp), intent(out) :: wave(:, :, :)
+        real(dp) :: angle, kappa
+        integer :: a, b, c, k
+        k = 0
+        do b = 1, size(op%harmonic)
+            kappa = op%harmonic(b)/op%orbit_scale
+            do c = 1, op%copies(b)
+                k = k + 1
+                first(k) = op%offset(b) + (c - 1)*op%section%ndof
+                do a = 1, angles
+                    angle = op%harmonic(b)*2*acos(-1.0_dp)*(a - 1)/angles
+                    if (c == 1) wave(a, :, k) = [cos(angle), -kappa*sin(angle)]
+                    if (c == 2) wave(a, :, k) = [sin(angle), kappa*cos(angle)]
+                end do
+            end do
+        end do
     end subroutine
 
     subroutine vrmhd_fourier_nonlinear_jacobian(op, p, u, ud, source, shift, jac, &
@@ -115,65 +161,108 @@ contains
         real(dp), intent(in) :: source(:, :, :, :)
         type(csc_t), intent(out) :: jac
         integer, intent(out) :: status
-        real(dp) :: basis(36, op%section%nlocal*sum(op%copies))
-        real(dp) :: trial(45, op%section%nlocal*sum(op%copies))
-        real(dp) :: action(19, op%section%nlocal*sum(op%copies), 6)
-        real(wp), allocatable :: local(:, :)
-        real(dp) :: x(2), weight, v(36), vd(12), test(19), kmat(19, 45, 6), theta
-        integer :: map(op%section%nlocal*sum(op%copies))
+        integer, parameter :: slots = sum(ntest)
+        ! At each angle the derivative of the point fluxes acts on the section basis, first as it is, then
+        ! on its orbit derivative. pair holds the products of two harmonics at the angles.
+        real(dp), allocatable :: action(:, :, :, :), mixed(:, :, :, :, :), local(:, :, :, :)
+        real(dp), allocatable :: basis(:, :), orbit(:, :), pair(:, :, :, :, :)
+        real(dp) :: wave(size(source, 2), 2, sum(op%copies)), field(36, 2, 2, sum(op%copies)), v(36, 2)
+        real(dp) :: x(2), weight, test(19, 2), kmat(19, 45, 6)
         integer, allocatable :: rows(:), columns(:)
         real(dp), allocatable :: values(:)
         type(fortsparse_status_t) :: sparse_status
-        integer :: t, q, a, i, j, row, st, fail, na, nl, nt, pos, section_column
+        integer :: first(sum(op%copies)), start(6)
+        integer :: t, q, a, i, j, k, c, d, row, st, fail, na, nl, nc, nt, pos
         status = 2
         if (.not. valid_source(op, source)) return
-        na = size(source, 2); nl = size(map)
+        na = size(source, 2); nl = op%section%nlocal; nc = size(first)
         nt = op%section%fs%mm%topology%n_triangles
-        allocate (rows(nl*nl*nt), columns(nl*nl*nt), values(nl*nl*nt))
+        call orbit_waves(op, na, first, wave)
+        allocate (pair(na, 2, 2, nc, nc))
+        do d = 1, nc
+            do c = 1, nc
+                do k = 1, 2
+                    do j = 1, 2
+                        pair(:, j, k, c, d) = wave(:, k, c)*wave(:, j, d)/na
+                    end do
+                end do
+            end do
+        end do
+        start(1) = 0
+        do row = 2, 6
+            start(row) = start(row - 1) + ntest(row - 1)
+        end do
+        allocate (rows((nl*nc)**2*nt), columns((nl*nc)**2*nt), values((nl*nc)**2*nt))
         fail = 0
         !$omp parallel default(shared) &
-        !$omp private(t,q,a,i,j,row,st,basis,trial,action,local,x,weight,v,vd,test, &
-        !$omp kmat,theta,map,pos,section_column) reduction(max:fail)
-        ! Harmonic pairs make this block too large for a worker thread stack.
-        allocate (local(nl, nl))
+        !$omp private(t,q,a,i,j,k,c,d,row,st,basis,orbit,action,mixed,local,field,x,weight,v,test, &
+        !$omp kmat,pos) reduction(max:fail)
+        ! Too large for the stack of a worker thread
+        allocate (basis(36, nl), orbit(36, nl), action(slots, nl, na, 2), mixed(slots, nl, 2, nc, nc), &
+            local(nl, nc, nl, nc))
         !$omp do schedule(static)
         do t = 1, nt
             local = 0
             do q = 1, op%section%fs%nq
-                do a = 1, na
-                    theta = 2*acos(-1.0_dp)*real(a-1, dp)/na
-                    call vrmhd_fourier_nonlinear_basis(op, t, q, theta, x, &
-                        weight, basis, map, st)
-                    if (st /= 0) then
-                        fail = 1; cycle
-                    end if
-                    v = matmul(basis, u(map)); vd = matmul(basis(:12, :), ud(map))
-                    call vrmhd_point_matrix(p, v(:33), vd, source(:, a, q, t), &
-                        shift, kmat)
-                    trial(:33, :) = basis(:33, :); trial(34:, :) = basis(:12, :)
-                    do row = 1, 6
-                        action(:, :, row) = matmul(kmat(:, :, row), trial)
+                call vrmhd_fourier_data(op, t, q, x, weight, basis, orbit, st)
+                if (st /= 0) then
+                    fail = 1; cycle
+                end if
+                associate (map => op%section%map(:, t))
+                    do c = 1, nc
+                        field(:, 1, 1, c) = matmul(basis, u(first(c) + map))
+                        field(:, 2, 1, c) = matmul(basis, ud(first(c) + map))
+                        field(:, 1, 2, c) = matmul(orbit, u(first(c) + map))
+                        field(:, 2, 2, c) = matmul(orbit, ud(first(c) + map))
                     end do
-                    do i = 1, nl
-                        section_column = modulo(i-1, op%section%nlocal) + 1
-                        row = op%section%row(section_column)
-                        call vrmhd_section_test(row, basis(:, i), test)
-                        local(i, :) = local(i, :) + real(weight/na, wp) &
-                            *real(matmul(test, action(:, :, row)), wp)
+                end associate
+                do a = 1, na
+                    v = 0
+                    do c = 1, nc
+                        v = v + wave(a, 1, c)*field(:, :, 1, c) + wave(a, 2, c)*field(:, :, 2, c)
+                    end do
+                    call vrmhd_point_matrix(p, v(:33, 1), v(:12, 2), source(:, a, q, t), shift, kmat)
+                    ! The rates of the trial fields are those fields times the shift.
+                    kmat(:, :12, :) = kmat(:, :12, :) + kmat(:, 34:, :)
+                    do row = 1, 6
+                        associate (s => test_slots(:ntest(row), row), at => start(row))
+                            action(at + 1:at + ntest(row), :, a, 1) = matmul(kmat(s, :33, row), basis(:33, :))
+                            action(at + 1:at + ntest(row), :, a, 2) = matmul(kmat(s, :33, row), orbit(:33, :))
+                        end associate
+                    end do
+                end do
+                mixed = reshape(matmul(reshape(action, [slots*nl, 2*na]), &
+                    reshape(pair, [2*na, 2*nc*nc])), shape(mixed))
+                do i = 1, nl
+                    row = op%section%row(i)
+                    call vrmhd_section_test(row, basis(:, i), test(:, 1))
+                    call vrmhd_section_test(row, orbit(:, i), test(:, 2))
+                    test = weight*test
+                    do d = 1, nc
+                        do c = 1, nc
+                            do k = 1, 2
+                                associate (s => test_slots(:ntest(row), row), at => start(row))
+                                    local(i, c, :, d) = local(i, c, :, d) &
+                                        + matmul(test(s, k), mixed(at + 1:at + ntest(row), :, k, c, d))
+                                end associate
+                            end do
+                        end do
                     end do
                 end do
             end do
-            pos = (t-1)*nl*nl
-            do j = 1, nl
-                do i = 1, nl
-                    pos = pos + 1
-                    rows(pos) = map(i); columns(pos) = map(j)
-                    values(pos) = real(local(i, j), dp)
+            pos = (t - 1)*(nl*nc)**2
+            do d = 1, nc
+                do j = 1, nl
+                    do c = 1, nc
+                        rows(pos + 1:pos + nl) = first(c) + op%section%map(:, t)
+                        columns(pos + 1:pos + nl) = first(d) + op%section%map(j, t)
+                        values(pos + 1:pos + nl) = local(:, c, j, d)
+                        pos = pos + nl
+                    end do
                 end do
             end do
         end do
         !$omp end do
-        deallocate (local)
         !$omp end parallel
         status = fail
         if (status /= 0) return

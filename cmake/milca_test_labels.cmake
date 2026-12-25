@@ -983,7 +983,7 @@ milca_test_labels(vrmhd_harmonics_spectra_fine slow CLASSES mhd
 milca_test_labels(vrmhd_mms_fourier_regeneration fast CLASSES mhd
     TARGETS gen_vrmhd_mms_fourier)
 
-foreach(gate coupling energy)
+foreach(gate coupling derivatives energy preconditioner)
     milca_test_labels(vrmhd_fourier_nonlinear_${gate} fast CLASSES mhd
         TARGETS test_vrmhd_fourier_nonlinear)
 endforeach()
@@ -1003,9 +1003,6 @@ milca_test_labels(vrmhd_helical_nonlinear_manufactured_equal fast
 milca_test_labels(vrmhd_helical_nonlinear_manufactured_mixed slow
     CLASSES mhd TARGETS test_vrmhd_harmonics)
 
-milca_test_labels(vrmhd_fourier_nonlinear_derivatives slow CLASSES mhd
-    TARGETS test_vrmhd_fourier_nonlinear)
-
 foreach(family equal mixed)
     foreach(gate boundary equilibrium width ledger graded)
         milca_test_labels(vrmhd_island_${gate}_${family} fast CLASSES mhd
@@ -1018,6 +1015,8 @@ milca_test_labels(vrmhd_cylinder_linear slow CLASSES mhd TARGETS test_vrmhd_cyli
 milca_test_labels(vrmhd_rotation fast CLASSES mhd TARGETS test_vrmhd_rotation)
 milca_test_labels(helical_evolution_linear fast CLASSES mhd apps TARGETS test_helical_evolution helical_evolution)
 milca_test_labels(helical_evolution_saturation slow CLASSES mhd apps TARGETS test_helical_evolution helical_evolution)
+milca_test_labels(toroidal_evolution_linear slow CLASSES mhd apps TARGETS test_toroidal_evolution toroidal_evolution)
+milca_test_labels(toroidal_evolution_evolution fast CLASSES mhd apps TARGETS test_toroidal_evolution toroidal_evolution)
 milca_test_labels(vrmhd_torus_shafranov slow CLASSES mhd TARGETS test_vrmhd_torus)
 milca_test_labels(vrmhd_torus_lift slow CLASSES mhd TARGETS test_vrmhd_torus)
 milca_test_labels(vrmhd_island_induction_mixed fast CLASSES mhd

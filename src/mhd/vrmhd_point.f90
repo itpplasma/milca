@@ -16,11 +16,12 @@ module milca_vrmhd_point
     implicit none
     private
     public :: vrmhd_point, vrmhd_point_matrix, vrmhd_point_flux
-    integer, parameter :: ntest(6) = [4, 12, 6, 6, 4, 4]
+    !> Number of test data that enter each row and their slots.
+    integer, parameter, public :: ntest(6) = [4, 12, 6, 6, 4, 4]
     !> Cost of one vrmhd_point_matrix call in vrmhd_point evaluations: one
     !> reverse sweep, about two evaluations, per test slot.
     integer, parameter, public :: VRMHD_POINT_MATRIX_CALLS = 2*sum(ntest)
-    integer, parameter :: test_slots(12, 6) = reshape([ &
+    integer, parameter, public :: test_slots(12, 6) = reshape([ &
         1, 2, 3, 4, 0, 0, 0, 0, 0, 0, 0, 0, &
         5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, &
         5, 6, 7, 17, 18, 19, 0, 0, 0, 0, 0, 0, &

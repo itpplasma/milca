@@ -1,0 +1,14 @@
+! Tearing mode of a circular torus from its growth to the saturated island, for toroidal_evolution
+! (doc/user/mhd/nonlinear.md#mode-of-a-circular-torus)
+&torus
+  m = 2, n = 1
+  r0 = 10
+  q0 = 1.5, q_width = 0.7, q_power = 2
+  beta_poloidal = 4.87e-3, isothermal = .true.
+  lundquist = 3.3333333e4, prandtl = 0.1
+  growth = 1.5e-3
+  rings = 12, degree = 3, packing = 2
+  harmonics = 2
+  seed = 1e-6              ! largest velocity of the mode at the start
+  duration = 16000, output_step = 200
+/

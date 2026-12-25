@@ -332,6 +332,9 @@ $$\langle\nabla w, (W v - \nu\nabla_\perp W)/B_v^2\rangle. \tag{E5}$$
 
 - $w = \Phi$ in (E5): the advection does no work because $v\perp\nabla\Phi$, and the viscosity dissipates
   $\nu W^2/(\rho B_v^2)$.
+- Without a flow along $B$ the compression $\Gamma p\,\nabla\cdot v$ of (G3) cannot vanish in a curved field, which suppresses pressure-driven modes.
+  An infernal (2, 1) mode ($R_0/a = 10$, 1.2 % beta on the axis) grows at 2.0e3 1/s in full ideal MHD. (G1) to (G3) have no such mode with
+  $\Gamma = 5/3$. With $\Gamma = 0$ it grows at 6.0e3 1/s, faster by the missing inertia of the parallel flow, $\sqrt{1 + 2q^2} = 3.0$.
 - Dropped: the gradient of $\rho v^2/2$ across a gradient of $B_v^2$, of relative order $a/R_0$.
 - $\nu$ is uniform. JOREK's reduced model has $\nu B_v^2$ in its place, which lowers the energy of a
   [saturated tearing mode](stability-benchmarks.md#saturation-of-a-tearing-mode) by 1.5 %.
