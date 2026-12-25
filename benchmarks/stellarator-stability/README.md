@@ -25,6 +25,9 @@ points. Its rates are the reference of `resistive_modes_motion`.
 `cylinder_tearing.py` solves the tearing mode of the circular tokamak straightened to a cylinder, with its axis, for the
 error of MILCA and M3D-C1.
 
+`cylinder_wall_kink.py R0 TAU [THICKNESS ROUT]` solves the external kink of a cylinder of finite length with a resistive wall
+of finite thickness, the reference for M3D-C1.
+
 ## Equilibria
 
 The last six scripts use the [vmecpp](https://pypi.org/project/vmecpp/) package,
