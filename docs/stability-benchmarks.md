@@ -5,30 +5,29 @@ solver](stability-flux-coordinates.md). A short comparison is in the [user
 guide](../doc/user/mhd/stability.md#comparison-with-other-codes). Numbers in
 brackets are the [sources](stability.md#sources), (S3.n) are equations of the solver.
 
-Rows that deviate by more than 1 % are open or undecided under the
-[rule for comparisons](error-control-strategy.md#comparison-of-two-results) until
-their bands are measured and the causes are shown (step EB6).
+The status follows the [rule for comparisons](error-control-strategy.md#comparison-of-two-results).
 
-| Case | Compared with | Result |
-|---|---|---|
-| [cylinders and tori](#reproduced-benchmarks) | theory, ERATO, MARS, TERPSICHORE | reproduced, exceptions listed |
-| [LHD](#lhd-fixed-boundary-benchmark-n--2-family) | TERPSICHORE | 0.4 % at beta_0 = 2.97 %, 0.03 % above, extrapolated in the surfaces |
-| [W7-X variant](#w7-x-low-iota-high-mirror-variant-n--2-family) | TERPSICHORE | within 0.6 % with 39 and with 89 harmonics |
-| [precise QA, ideal](#precise-quasi-axisymmetry) | TERPSICHORE | 0.1 % (n odd), 0.7 % (n even) |
-| [precise QA, free edge](#free-edge-of-the-precise-quasi-axisymmetric-stellarator) | TERPSICHORE | 0.2 % with \|n\| <= 13 and a wall at twice the edge. The gap closes with the mode table |
-| [W7-A](#w7-a-tearing-and-ballooning-modes) | CASTOR3D, NIMSTELL, JOREK | tearing 0.5 %, with viscosity 0.4 % of JOREK, ballooning 1 % of NIMSTELL |
-| [rotating ellipse, tearing](#tearing-mode-of-a-rotating-ellipse) | CASTOR3D | within 2.4 % with an ideal wall, 3.8 % without a wall |
-| [rotating torus](#tearing-mode-of-a-rotating-torus) | M3D-C1 | change of the tearing rate by rotation within 4 % |
-| [quasi-helical](#quasi-helical-interchange-4-4) | CASTOR3D | within 2.4 % |
-| [Hessian of the map energy](#hessian-of-the-map-energy) | own second route | torus 1.3e-6, precise QA energies converge to each other |
-| [external kink, resistive wall](#external-kink-with-a-resistive-wall) | analytic dispersion relation, M3D-C1 | within 0.6 % of the relation for wall times of 1 to 1e4 Alfven times, cylinder within 2.6 % of M3D-C1 at 10 and 1e2, tokamak within 3 % up to 10 and 6 % at 1e2 (open) |
-| [feedback coils](#feedback-coils) | straight ellipse with filaments | within 5e-5 v_A/R0 for real and complex gains |
-| [vertical instability](#vertical-instability) | straight ellipse | within 6e-4 without a wall, with an ideal and with a resistive wall |
-| [vacuum matrix, beta limit](#vacuum-matrix-and-beta-limit-against-dcon-and-gpecjl) | DCON, GPEC.jl | vacuum eigenvalues within 3e-4 on a tokamak and W7-X, beta limits within 0.3 % |
-| [thin conductors](#thin-conductors-against-thincurr) | ThinCurr | 100 decay times within 6e-5 and response at 1 kHz within 5e-5 on 48 cells |
-| [device report](#stability-report-for-precise-quasi-axisymmetric-coils) | none, own prediction | precise QA coils at 10.7 m and 0.9 % beta: ideally unstable with every wall |
-| [local ballooning](#local-ballooning-limit) | COBRAVMEC | within 0.7 % on LHD, W7-X, W7-A and precise QA |
-| [precise QA, resistive](#quasi-axisymmetric-resistive-modes) | M3D-C1 | within 4 % at two viscosities, extrapolated in the time step with 2 % uncertainty |
+| Case | Compared with | Result | Status |
+|---|---|---|---|
+| [cylinders and tori](#reproduced-benchmarks) | theory, ERATO, MARS, TERPSICHORE | reproduced, exceptions listed | verified, exceptions open |
+| [LHD](#lhd-fixed-boundary-benchmark-n--2-family) | TERPSICHORE | 0.4 % at beta_0 = 2.97 %, 0.03 % above, extrapolated in the surfaces | verified |
+| [W7-X variant](#w7-x-low-iota-high-mirror-variant-n--2-family) | TERPSICHORE | within 0.6 % with 39 and with 89 harmonics | verified |
+| [precise QA, ideal](#precise-quasi-axisymmetry) | TERPSICHORE | 0.1 % (n odd), 0.7 % (n even) | verified |
+| [precise QA, free edge](#free-edge-of-the-precise-quasi-axisymmetric-stellarator) | TERPSICHORE | 0.2 % with \|n\| <= 13 and a wall at twice the edge. The gap closes with the mode table | verified |
+| [W7-A](#w7-a-tearing-and-ballooning-modes) | CASTOR3D, NIMSTELL, JOREK, M3D-C1 | tearing 0.5 %, with viscosity 0.4 % of JOREK, ballooning 1 % of NIMSTELL | undecided: published rates without a band |
+| [rotating ellipse, tearing](#tearing-mode-of-a-rotating-ellipse) | CASTOR3D | within 2.4 % with an ideal wall, 3.8 % without a wall | undecided: the equilibrium alone allows 1.4 %, with viscosity M3D-C1 is 3 % below and JOREK 7 % above MILCA |
+| [rotating torus](#tearing-mode-of-a-rotating-torus) | M3D-C1 | change of the tearing rate by rotation within 0.8 % | verified |
+| [tearing mode, saturation](#saturation-of-a-tearing-mode) | JOREK | energy after 20 ms 2.7 % above JOREK with 12 rings, 7 % with 8 | undecided: 16 rings of degree 3 are missing |
+| [quasi-helical](#quasi-helical-interchange-4-4) | CASTOR3D | within 2.4 % | undecided: the source rounds iota_0 |
+| [Hessian of the map energy](#hessian-of-the-map-energy) | own second route | torus 1.3e-6, precise QA energies converge to each other | verified |
+| [external kink, resistive wall](#external-kink-with-a-resistive-wall) | analytic dispersion relation, M3D-C1 | within 0.6 % of the relation for wall times of 1 to 1e4 Alfven times, cylinder within 0.1 % of M3D-C1 at 10 and 1.4 % at 1e2, tokamak within 1 % where M3D-C1 is extrapolated to vacuum, 1.3 % elsewhere | verified against the relation, undecided against M3D-C1: 1.3 % in the cylinder at 1e2 unexplained |
+| [feedback coils](#feedback-coils) | straight ellipse with filaments | within 5e-5 v_A/R0 for real and complex gains | verified |
+| [vertical instability](#vertical-instability) | straight ellipse | within 6e-4 without a wall, with an ideal and with a resistive wall | verified |
+| [vacuum matrix, beta limit](#vacuum-matrix-and-beta-limit-against-dcon-and-gpecjl) | DCON, GPEC.jl | vacuum eigenvalues within 3e-4 on a tokamak and W7-X, beta limits within 0.3 % | verified |
+| [thin conductors](#thin-conductors-against-thincurr) | ThinCurr | 100 decay times within 6e-5 and response at 1 kHz within 5e-5 on 48 cells | verified |
+| [device report](#stability-report-for-precise-quasi-axisymmetric-coils) | none, own prediction | precise QA coils at 10.7 m and 0.9 % beta: ideally unstable with every wall | prediction |
+| [local ballooning](#local-ballooning-limit) | COBRAVMEC | within 0.7 % on LHD, W7-X, W7-A and precise QA | verified |
+| [precise QA, resistive](#quasi-axisymmetric-resistive-modes) | M3D-C1 | within 1.2 % at two viscosities, extrapolated in the time step, of which 0.7 % come from 16 toroidal planes | accepted |
 
 ## Reproduced benchmarks
 
@@ -488,6 +487,10 @@ With the uniform kinematic viscosity nu at p_a = 1 Pa and 1.938e-6 Ohm m, growth
 The viscosity of JOREK's model 183 is nu divided by the squared field, matched on the magnetic axis
 (`milca_jorek from-milca`). Its magnetic and kinetic energies grow at the same rate at the end of the runs.
 
+M3D-C1 at nu = 0.1 m^2/s, three-dimensional version with the toroidal field free at the wall, gives 5.66e3, 6.36e3 and 6.83e3 1/s
+with time steps of 0.65, 0.32 and 0.16 us. The changes fall by a factor of 1.5 per halving. With factors between 1.5 and 2 for the
+smaller steps the limit lies between 7.3e3 and 7.8e3 1/s, around MILCA and JOREK.
+
 **Ballooning mode, n = 10,** (p_a, p_b) = (5 kPa, 1 Pa) and (10 kPa, 100 Pa),
 p = p_a - (p_a - p_b) s, growth rates in 1e5 s^-1:
 
@@ -576,59 +579,73 @@ tau_w = mu_0 sigma d r_w/2 with the conductivity sigma and thickness d of the wa
 
 Without inertia (L) gives gamma tau_w = 1.04, reached from tau_w/tau_A = 1e2.
 
-**M3D-C1.** The same cylinder without curvature, complex 2D version, n = 1, wall from 1.18 to 1.22 m, plasma
-resistivity eta in units of mu_0 a_0 v_A with a_0 = 1 m, viscosity 1e-5, gamma tau_A:
+**M3D-C1.** The same cylinder without curvature, complex 2D version, n = 1, wall from 1.18 to 1.22 m, ideal outer
+boundary at 5 m, B_z uniform, pressure balancing the pinch, plasma resistivity 1e-7 mu_0 a_0 v_A with a_0 = 1 m.
+The toroidal field is free at the outer boundary (`iconst_bz = 0`), the pressure outside the plasma is p_o in
+B^2/mu_0 at 1 T. At R_0 = 10 m the length of the cylinder matters. `cylinder_wall_kink.py` has the exact incompressible solution
+for it, which gives (L) to 1e-4 at 1000 m:
 
-| tau_w/tau_A | eta | mesh, time step | M3D-C1 | MILCA, extrapolated | (L) |
-|---|---|---|---|---|---|
-| 10 | 1e-7 | 15 mm, 2 tau_A | 9.81e-2 | 9.513e-2 | 9.539e-2 |
-| 10 | 1e-7 | 7.5 mm, 1 tau_A | 9.46e-2 | | |
-| 10 | 1e-6 | 7.5 mm, 1 tau_A | 9.47e-2 | | |
-| 1e2 | 1e-7 | 15 mm, 2 tau_A | 1.0375e-2 | 1.0319e-2 | 1.0379e-2 |
-| 1e2 | 1e-6 | 15 mm, 2 tau_A | 1.0413e-2 | | |
-| 1e2 | 1e-7 | 7.5 mm, 1 tau_A | 1.005e-2 | | |
-| 1e2 | 1e-6 | 7.5 mm, 1 tau_A | 1.007e-2 | | |
+| tau_w/tau_A | (L) | exact, 10 m, thin wall | exact, wall and boundary of M3D-C1 |
+|---|---|---|---|
+| 10 | 9.539e-2 | 9.727e-2 | 9.575e-2 |
+| 1e2 | 1.0379e-2 | 1.0614e-2 | 1.0415e-2 |
 
-- On the finer mesh M3D-C1 lies 0.6 % and 2.6 % below MILCA. The mode is close to marginal: 1 % in the coupling to
-  the wall changes the rate by about 10 %.
-- The plasma stays a good conductor up to r = 0.975 m and carries no current beyond r_0. With the step of the
-  resistivity at r_0 its projection on the mesh leaves up to 1e-3 inside the plasma and the mode does not grow.
+gamma tau_A of M3D-C1 against the last column. r_c is the radius where the resistivity rises from that of the
+plasma to that of the vacuum, nu the viscosity and p_o the pressure outside the plasma:
+
+| tau_w/tau_A | R_0 | r_c | nu | p_o | M3D-C1 | exact | difference |
+|---|---|---|---|---|---|---|---|
+| 10 | 10 m | 0.975 m | 1e-6 | 1e-4 | 9.569e-2 | 9.575e-2 | -0.1 % |
+| 1e2 | 10 m | 0.975 m | 1e-5 | 1e-4 | 1.0564e-2 | 1.0415e-2 | 1.4 % |
+| 1e2 | 10 m | 1.025 m | 1e-5 | 1e-4 | 1.0453e-2 | 1.0415e-2 | 0.4 % |
+| 1e2 | 10 m | 1.025 m | 1e-6 | 1e-5 | 1.0551e-2 | 1.0415e-2 | 1.3 % |
+| 1e2 | 100 m | 1.025 m | 1e-6 | 1e-5 | 1.009e-2 to 1.016e-2 | 1.0189e-2 | -1.0 to -0.3 % |
+
+nu and p_o at 100 m are scaled to the same ratio to the time and the poloidal field as at 10 m.
+
+- The difference at 1e2 is not explained, so this row stays undecided. In the limit without viscosity and outer pressure
+  1.3 % remain at 10 m and vanish within the scatter at 100 m. A change of the plasma energy by 0.24 % suffices for it,
+  because that energy nearly cancels the one of the vacuum.
+- Changes of the rate at 1e2 and 10 m: 0.7 % for ten times the resistivity, -0.1 % without Ohmic heating, less than 0.05 %
+  for adiabatic index 1 instead of 5/3, 0.4 % for 10, none for half the time step.
+- The mesh has cells of 1.25 to 5 mm at the faces of the wall.
+- The plasma stays a good conductor up to r_c and carries no current beyond r_0. With r_c = r_0 the projection of the step on
+  the mesh leaves a resistivity of up to 1e-3 inside the plasma. For r_c between them its tail makes the rate depend on
+  the resistivity.
 - The density falls to 0.01 beyond r_0. With uniform density the fluid between plasma and wall lowers the rate.
-- The velocity and the field are advanced together (`isplitstep = 0`). The split advance gives 5.85e-2, 7.20e-2,
-  8.18e-2 and 8.80e-2 at 2, 1, 0.5 and 0.25 tau_A for the first row.
+- The velocity and the field are advanced together (`isplitstep = 0`). The split advance lowers the rate at 1
+  by 10 % at 0.25 tau_A and by 40 % at 2 tau_A on a 15 mm mesh.
 
 **Circular tokamak.** R_0 = 5 m, a = 1 m, F = 5 T m, q = 1.15 on the axis, wall at 1.3 a, no rotation
-(`tokamak_vmecpp.py`). tau_A = R_0/v_A = 5e-6 s. Both codes read the same equilibrium. MILCA uses an ideal plasma,
-M3D-C1 a wall of 1 cm, resistivity 1e-7 to 1e-6 and viscosity 1e-6. Growth rates of the (2, -1) kink in 1e4 1/s:
+(`tokamak_vmecpp.py`). tau_A = R_0/v_A = 5e-6 s. Both codes read the same equilibrium. MILCA uses an ideal plasma in
+vacuum and a thin wall, M3D-C1 a wall of 1 cm, resistivity 1e-7, viscosity 1e-6, `iconst_bz = 0` and a plasma of density
+0.01 and pressure p_o outside the edge. Growth rates of the (2, -1) kink in 1e4 1/s:
 
-| tau_w/tau_A | MILCA | M3D-C1 | difference |
-|---|---|---|---|
-| no wall | 7.32 | 7.11 | -2.8 % |
-| 1 | 6.65 | 6.52 | -2.0 % |
-| 10 | 4.13 | 4.04 | -2.2 % |
-| 1e2 | 0.948 | 0.858, extrapolated 0.89 | -9.5 %, -6 % |
+| tau_w/tau_A | MILCA | M3D-C1 | p_o | difference | M3D-C1, extrapolated | difference |
+|---|---|---|---|---|---|---|
+| no wall | 7.32 | 7.165 | 5e-5 | -2.1 % | 7.27 | -0.7 % |
+| 1 | 6.65 | 6.561 | 1e-4 | -1.3 % | | |
+| 10 | 4.13 | 4.079 | 2e-4 | -1.2 % | | |
+| 1e2 | 0.948 | 0.949 | 2e-5 | 0.1 % | 0.946 to 0.957 | -0.2 to 0.9 % |
 
-- **Open:** the tolerance of 3 % is missed at 1e2 by a factor of two. At 1e3 M3D-C1 did not reach a growing mode, MILCA gives 0.101.
-- M3D-C1 needs a plasma of finite density and pressure outside the edge, which MILCA replaces by vacuum. Both lower
-  its rate. The first two rows have the density step on the edge with a half width of 0.005 in normalized flux, the
-  last two at 1.03 with 0.02.
-- No wall: 7.13, 7.11 and 7.08 at an outside pressure of 5e-5, 1e-4 and 2e-4 B^2/mu_0 at 1 T, 7.11 and 7.02 at an
-  outside density of 0.01 and 0.02 of the axis, 6.98 with the wide step at 1.03. Linear extrapolation to
-  vacuum gives 7.23, 1.2 % below MILCA.
-- At 1e2 with the step on the edge, outside pressure p_o in B^2/mu_0 at 1 T:
+- No wall: 7.123, 7.151 and 7.165 at p_o = 2e-4, 1e-4 and 5e-5, and 7.059 with an outside density of 0.02. Both effects
+  extrapolated linearly give 7.27.
+- 10: a wall of 2 cm gives 4.051, so a thin one adds 0.028.
+- 1e2, dependence on mesh and p_o:
 
-| wall (cm) | outside density | p_o | rate |
-|---|---|---|---|
-| 1 | 0.01 | 1e-3 | 0.737 |
-| 1 | 0.01 | 5e-4 | 0.811 |
-| 1 | 0.03 | 2e-4 | 0.844 |
-| 1 | 0.06 | 2e-4 | 0.841 |
-| 2 | 0.03 | 2e-4 | 0.824 |
+| mesh (mm) | p_o = 5e-4 | 2e-4 | 1e-4 | 5e-5 | 2e-5 | 2e-5, viscosity 1e-7 |
+|---|---|---|---|---|---|---|
+| 7.5 | 0.911 | 0.941 | 0.951 | 0.965 | 0.970 | |
+| 5 | | | 0.940 | | 0.953 | 0.956 |
+| 3.75 | | | 0.933 | | 0.946 | 0.949 |
 
-- A thin wall adds 0.020, no outside pressure 0.023 and no outside density 0.003, together 0.89, 6 % below MILCA.
-  The rate at 1e2 is close to its marginal value: the 1.2 % left without a wall count about twice there.
-- At 10 with p_o = 2e-4 and the step on the edge: 4.02 with 1 cm and 4.00 with 2 cm.
-- MILCA gives 7.32 with 32 and 48 radial cells. A geqdsk file of 1025 points leaves the rate of M3D-C1 at 6.98.
+- Extrapolation at 1e2: the last column gives 0.928 or 0.940 on an infinitely fine mesh, for an error of first or second
+  order. A thin wall adds 0.010, an outer boundary at infinity instead of 4 a 0.004, both from
+  the thin-wall relation, no outside pressure 0.003. An outside density of 0.03 changes the rate by 0.1 %.
+- The mode at 1e2 is close to marginal. 1 % in the rate without a wall changes it by 5 %.
+- With the toroidal field held at the outer boundary (`iconst_bz = 1`), which is no property of a wall, M3D-C1 gives 0.86 at
+  1e2.
+- MILCA gives 7.32 with 32 and 48 radial cells, and 0.101 at 1e3.
 
 **Stellarators.** Wall at b times the edge, growth rates between the limits without a wall and with an ideal
 wall. Precise QA at <beta> = 1 % and 1.056 T on the axis, 64 x 32 points on the edge, ideal plasma of density 1e-7 kg/m^3, adiabatic index 0,
@@ -788,7 +805,7 @@ Growth rates in 1/s of the fastest (2, -1) mode, MILCA with n = +-1 and +-3 on V
 - JOREK model 183 with 41 radial surfaces, viscosity matched on the axis as for
   [W7-A](#w7-a-tearing-and-ballooning-modes). 81 surfaces give 648 1/s at 0.0652 m^2/s.
 - **Outside the tolerance of 5 %:** with viscosity JOREK is 6.5 to 7.5 % above MILCA. On the circular torus with the same
-  settings and nu = 0.154 m^2/s JOREK is 2 % [below MILCA](#tearing-mode-of-a-rotating-ellipse). The excess therefore belongs to the
+  settings and nu = 0.154 m^2/s JOREK is 2 % [below MILCA](#tearing-mode-of-a-rotating-ellipse), as its reduced equations require. The excess therefore belongs to the
   (4, -2) resonance of the ellipse equilibrium.
 - A plasma that slides along the wall changes MILCA from 459 to 460 1/s at 0.5 m^2/s, a Crank-Nicolson step changes JOREK by
   0.08 %. MILCA on the GVEC equilibrium that JOREK uses gives 560 1/s, on VMEC++ 573.
@@ -806,18 +823,25 @@ pressure p. Growth rate of the magnetic energy in M3D-C1, complex 2D version wit
 - A uniform pressure stabilizes the mode through compression. MILCA gives 3.60e-4 at p = 0, 1.99e-4 at 3e-6 and
   0.72e-4 at 1e-5.
 
-**JOREK on the circular torus.** Model 183 (reduced MHD), p = 0, nu = 0.1546 m^2/s, 41 radial surfaces, growth rates in 1/s.
-JOREK sets the vorticity to zero at the wall, so the plasma slips along it. MILCA has no slip. The effect of slip comes from the
-straightened cylinder (`cylinder_tearing.py R0 0.1546 8e-4 slip`, below):
+**JOREK on the circular torus.** Model 183 (reduced MHD), p = 0, 41 radial surfaces, against the
+[reduced model of MILCA](reduced-mhd-nn2.md#evolution) (`reduced_tearing`, elements of degree 3, 10 to 12 rings) with the same
+wall condition, zero vorticity. Both codes read the same rotational transform. Growth rates in 1/s:
 
-| R0 (m) | MILCA | slip | MILCA with slip | JOREK | difference |
+| R0 (m) | nu (m^2/s) | JOREK | MILCA, reduced | difference | MILCA, full MHD |
 |---|---|---|---|---|---|
-| 10 | 556.2 | 0 % | 556.2 | 545.3 | -2.0 % |
-| 20 | 239.3 | -0.3 % | 238.5 | 237.0 | -0.6 % |
-| 40 | 55.7 | -11.4 % | 49.4 | 49.2 | -0.4 % |
+| 10 | 0 | 615.7 | 614.9 | -0.1 % | 629.0 |
+| 10 | 0.0155 | 607.6 | 606.6 | -0.2 % | 620.8 |
+| 10 | 0.1546 | 545.3 | 543.3 | -0.4 % | 558.5 |
+| 20 | 0.1546 | 237.0 | 236.4 | -0.3 % | 239.3 |
+| 40 | 0.1546 | 49.2 | 49.0 | -0.4 % | 55.7, 49.4 with slip |
 
-- The rest falls with the aspect ratio, as the reduced equations require.
-- Half the time step changes the rate at R0 = 20 m by less than 0.1 %. 81 radial surfaces give 49.2 at 40 m, 81 radial
+- The reduced equations lower the rate by 2.3 % at 10 m and 1.2 % at 20 m. At 40 m the slip of the plasma along the wall
+  matters, 11 % by `cylinder_tearing.py R0 0.1546 8e-4 slip` (below), 0.3 % at 20 m and nothing at 10 m.
+- The energy of the poloidal field agrees to 1e-5.
+- The equilibrium decides at this level. JOREK's file at 10 m has q = 2.593 on the edge, the file of the other sections
+  2.588, which changes the reduced rate by 0.3 to 0.5 %. The reduced model has a constant R B_phi. Its current follows from its own
+  Ampere's law, and 0.3 % less current on the axis lowers the rate by 2.4 %.
+- Half the time step changes the rate of JOREK at 20 m by less than 0.1 %. 81 radial surfaces give 49.2 at 40 m, 81 radial
   or 96 poloidal ones 545.8 and 545.2 at 10 m.
 
 **Exact cylinder.** The circular torus straightened to a cylinder of length 2 pi R0, solved to 2e-4 by `cylinder_tearing.py`
@@ -830,14 +854,14 @@ p = 1e-7, rates in v_A at 1 T over 1 m:
 
 - With `iconst_bz = 1`, the setting of the M3D-C1 runs below, the boundary condition holds the toroidal field at the wall and
   the rates are 3.152e-4, 3.480e-4 and 3.617e-4, 3 to 4 % lower. An ideal wall fixes only the normal field.
-- MILCA has no cylinder. Its torus at p = 0 and nu = 0.01546 m^2/s approaches the cylinder. The difference follows
-  -9.3 % (10 m/R0)^2 - 0.25 % from the last two rows:
+- MILCA has no cylinder. Its torus at p = 0 and nu = 0.01546 m^2/s approaches the cylinder. Twice the cells or a wider
+  packing at the resonance change the torus by 0.02 % at 20 m:
 
 | R0 (m) | MILCA torus (1/s) | exact cylinder (1/s) | difference |
 |---|---|---|---|
-| 10 | 612.28 | 671.60 | -8.83 % |
-| 20 | 293.41 | 301.14 | -2.57 % |
-| 40 | 103.26 | 104.12 | -0.83 % |
+| 10 | 618.8 | 671.60 | -7.86 % |
+| 20 | 293.4 | 301.14 | -2.57 % |
+| 40 | 103.3 | 104.12 | -0.83 % |
 
 **Error of the nested equilibrium on the ellipse.** iota = 1/2 is resonant with the (4, 2) harmonic of the equilibrium, two
 field periods. Nested surfaces need a current sheet there, on the layer of the tearing mode. Growth rates in 1/s of
@@ -857,11 +881,13 @@ field periods. Nested surfaces need a current sheet there, on the layer of the t
 
 **M3D-C1 on the ellipse.** Three-dimensional version, eta = 5e-5 Ohm m, nu = 0.154 m^2/s, growth rates in the same unit:
 
-| dt = 20 | 10 | 5 | dt -> 0 | MILCA | JOREK, own run |
+| dt = 5 | 2.5 | 1.25 | dt -> 0 | MILCA | JOREK, own run |
 |---|---|---|---|---|---|
-| 1.48e-4 | 2.37e-4 | 2.88e-4 | 3.46e-4 +- 2 % | 3.71e-4 | 3.98e-4 |
+| 2.98e-4 | 3.285e-4 | 3.45e-4 | 3.6e-4 | 3.71e-4 | 3.98e-4 |
 
-The two codes with full MHD differ by 7 % on the ellipse, while they agree within 0.6 % on the circular torus. JOREK lies above both on the ellipse only.
+The toroidal field is free at the wall (`iconst_bz = 0`). The changes with dt fall by a factor of 1.9 per
+halving, which gives 3.62e-4 to 3.64e-4 at dt -> 0, 2 to 3 % below MILCA. The rate at dt = 1.25 still rises by 1 % in 750 Alfven times,
+so the true limit lies closer to MILCA.
 
 ## Tearing mode of a rotating torus
 
@@ -900,6 +926,36 @@ alone:
 | 8.46e5 m^2/s | 9.360 | |
 
 With half the pressure in the ions the drift lowers the rate by 0.8 %. A rotation of 2e4 rad/s lowers it by 31 %.
+
+## Saturation of a tearing mode
+
+**Case.** The (2, -1) mode of the [circular torus](#tearing-mode-of-a-rotating-ellipse) at R_0 = 10 m, p = 0, eta = 5e-5 Ohm m,
+nu = 0.1546 m^2/s, from its growth to the saturated island. A loop voltage holds the current of the equilibrium. Both codes solve
+reduced MHD with toroidal modes n <= 3 and the same rotational transform: JOREK model 183 with 41 x 48 bicubic elements
+and time steps of 0.17 ms, MILCA `reduced_tearing` (`examples/stability/tearing_evolution.nml`) with 8 to 16 rings of elements
+of degree 2 and 3. JOREK's energies are scaled to the energy 5.035e4 J of the equilibrium field in MILCA.
+
+Energy of the poloidal field in n = 1 (J). The time counts from the passage through 0.1 J:
+
+| time (ms) | JOREK | degree 2, 8 rings | 10 | 14 | 16 | degree 3, 8 rings | 12 |
+|---|---|---|---|---|---|---|---|
+| 4 | 0.727 | 0.796 | 0.779 | 0.751 | 0.750 | 0.750 | 0.738 |
+| 6 | 0.445 | 0.567 | 0.530 | 0.488 | 0.484 | 0.489 | 0.465 |
+| 8 | 0.326 | 0.451 | 0.409 | 0.365 | 0.360 | 0.363 | 0.340 |
+| 10 | 0.347 | 0.460 | 0.421 | 0.383 | 0.380 | 0.378 | 0.360 |
+| 12 | 0.412 | 0.498 | 0.469 | 0.440 | 0.438 | 0.434 | 0.422 |
+| 14 | 0.432 | 0.510 | 0.485 | 0.458 | 0.456 | 0.454 | 0.443 |
+| 16 | 0.412 | 0.503 | 0.474 | 0.443 | 0.440 | 0.440 | 0.424 |
+| 18 | 0.398 | 0.496 | 0.464 | 0.430 | 0.426 | 0.426 | 0.409 |
+| 20 | 0.398 | 0.496 | 0.464 | 0.430 | 0.427 | 0.426 | 0.409 |
+
+- Both codes reach the same sequence of overshoot, minimum and damped oscillation around the saturated island.
+- The difference falls with refinement at every time after the peak: with degree 3 from 7 % at 8 rings to 2.7 % at 12 rings after 20 ms,
+  as for an order of 2.3.
+- MILCA with 8 rings of degree 3 settles at 0.431 J from 40 to 56 ms.
+- JOREK with 81 radial elements, 96 poloidal ones or half the time step changes its energies by 0.1 % up to 20 ms. Later the run with 81
+  radial elements oscillates differently, 0.423 J instead of 0.404 J after 24 ms.
+- n <= 2 instead of n <= 3 changes the energy after 20 ms by 7 % with 8 rings of degree 2. More than n <= 3 is not tested.
 
 ## Quasi-helical interchange (4, 4)
 
@@ -1118,15 +1174,15 @@ at 1 T, those of M3D-C1. All even n couple. MILCA gives its fastest mode. M3D-C1
 linearised equations with 16 toroidal planes of cubic elements per field period until the growth of the
 kinetic energy is constant.
 
-| eta | nu | M3D-C1, time step 4 | 2 | 1 | 0.5 | extrapolated to 0 | MILCA |
-|---|---|---|---|---|---|---|---|
-| 1e-4 | 1e-3 | 0.0083 | 0.0092 | 0.00945 | | 0.0096 | 0.00996 |
-| 1e-4 | 3e-4 | | 0.0238 | 0.0271 | 0.0292 | 0.0317 | 0.0324 |
+| eta | nu | M3D-C1, time step 2 | 1 | 0.5 | 0.25 | extrapolated to 0 | MILCA | difference |
+|---|---|---|---|---|---|---|---|---|
+| 1e-4 | 1e-3 | 0.00944 | 0.00979 | 0.00986 | | 0.0099 | 0.00996 | 1.0 % |
+| 1e-4 | 3e-4 | 0.02397 | 0.02737 | 0.02950 | 0.03071 | 0.0320 | 0.0324 | 1.2 % |
 
-- The extrapolation is the quadratic through the three time steps. The line through the last two gives 0.0097 and
-  0.0314, so its uncertainty is about 1 %. In the second row MILCA is 2 to 3 % above both. The split time advance lowers the rate at a
-  finite step, as for the [resistive wall](#external-kink-with-a-resistive-wall).
-- 32 planes change the rate of the second row by less than 1.5 % at time step 2. 8 planes give 0.0076 instead of 0.0083 in
-  the first row.
+- The toroidal field is free at the wall (`iconst_bz = 0`). The extrapolation is the quadratic through the last three time steps, the line
+  through the last two gives 0.0319 in the second row. The split time advance lowers the rate at a finite step, as for the
+  [resistive wall](#external-kink-with-a-resistive-wall).
+- 32 toroidal planes raise the rate of the second row at time step 2 by 0.7 %, from 0.02397 to 0.02413. This leaves 0.5 % of its
+  difference.
 - The fastest MILCA mode of the second row is (13, -6), followed by (9, -4) with 0.0284.
 - At eta = 1e-6 and nu = 1e-5 M3D-C1 becomes unstable numerically.

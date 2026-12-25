@@ -63,6 +63,8 @@ The [input](https://github.com/itpplasma/milca/blob/main/examples/stability/tear
 
 It prints the energy of the poloidal field in each toroidal harmonic, the phase of n = 1 and the number of time steps.
 With `modes = 1` a saturated island is far too large, so compare two values of `modes`.
+Compare two values of `rings` as well. The energy of the island
+[converges slowly](https://github.com/itpplasma/milca/blob/main/docs/stability-benchmarks.md#saturation-of-a-tearing-mode), 12 rings of degree 3 are within 3 %.
 
 A neoclassical tearing mode needs no other program. In
 [this tokamak](https://github.com/itpplasma/milca/blob/main/examples/stability/neoclassical_tokamak.nml) the (2, 1) mode is
