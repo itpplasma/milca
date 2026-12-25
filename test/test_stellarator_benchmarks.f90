@@ -32,7 +32,7 @@ program test_stellarator_benchmarks
     use milca_ideal_flux_leaves, only: flux_covariant
     implicit none
     namelist /family/ n0, cells, mpad, ksides, mstep, mabs, ntheta, nzeta, &
-        expect_below, core, gam, delta, straight, rows, chart, bns, bm, bk, bnt, &
+        expect_below, core, gam, delta, rows, chart, bns, bm, bk, bnt, &
         bnz, pack, pack_iota, pack_w, axis, aligned, r0, expect_lambda, tol, density, &
         conductivity, &
         target, eta, viscosity, growth, nmodes, surfaces, nalpha, nzeta0, turns, &

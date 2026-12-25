@@ -1,0 +1,8 @@
+! Tearing mode of a rotating ellipse with four field periods in full MHD, for stellarator_evolution
+! (doc/user/mhd/nonlinear.md#mode-of-a-stellarator). First nested_equilibrium --config rotating_ellipse_four.nml
+&evolution
+  equilibrium = 'wout_ellipse_four.nc'
+  mass_density = 3.344e-7, resistivity = 5e-5, viscosity = 0.1546, isothermal = .true.
+  rings = 9, sectors = 32, degree = 2, modes = 9, period = 1, q = 2
+  growth = 620
+/

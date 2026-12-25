@@ -4,11 +4,14 @@ module milca_vrmhd_fourier_nonlinear
     use milca_vrmhd_fourier, only: vrmhd_fourier_t, vrmhd_fourier_data
     use milca_vrmhd_section, only: vrmhd_section_test
     use milca_vrmhd_point, only: vrmhd_point_flux, vrmhd_point_matrix, ntest, test_slots
+    use milca_vrmhd_map, only: vrmhd_frame_fields, vrmhd_frame_fluxes, vrmhd_frame_matrix
     use fortsparse, only: csc_t, csc_from_triplet, fortsparse_status_t, status_ok
     implicit none
     private
     public :: vrmhd_fourier_nonlinear_residual, vrmhd_fourier_nonlinear_jacobian
     public :: vrmhd_fourier_nonlinear_basis
+    public :: vrmhd_fourier_points, vrmhd_fourier_points_apply, vrmhd_fourier_points_assemble
+    integer, parameter :: slots = sum(ntest)
 contains
     ! theta is the dimensionless orbit angle; the physical derivative is n/r0.
     subroutine vrmhd_fourier_nonlinear_basis(op, t, q, theta, x, weight, basis, &
@@ -96,8 +99,13 @@ contains
                     do c = 1, nc
                         v = v + wave(a, 1, c)*field(:, :, 1, c) + wave(a, 2, c)*field(:, :, 2, c)
                     end do
+                    if (allocated(op%frame)) call vrmhd_frame_fields(op%frame(a, q, t), v)
                     call vrmhd_point_flux(p, v(:33, 1), v(:33, 2), v(:12, 3), v(:12, 4), &
                         source(:, a, q, t), point, tangent_point)
+                    if (allocated(op%frame)) then
+                        call vrmhd_frame_fluxes(op%frame(a, q, t), point)
+                        call vrmhd_frame_fluxes(op%frame(a, q, t), tangent_point)
+                    end if
                     do c = 1, nc
                         do k = 1, 2
                             flux(:, :, 1, k, c) = flux(:, :, 1, k, c) + weight/na*wave(a, k, c)*point
@@ -153,57 +161,40 @@ contains
         end do
     end subroutine
 
-    subroutine vrmhd_fourier_nonlinear_jacobian(op, p, u, ud, source, shift, jac, &
-            status)
+    subroutine vrmhd_fourier_nonlinear_jacobian(op, p, u, ud, source, shift, jac, status)
         type(vrmhd_fourier_t), intent(in) :: op
         type(vrmhd_parameters_t), intent(in) :: p
         real(dp), intent(in) :: u(op%ndof), ud(op%ndof), shift
         real(dp), intent(in) :: source(:, :, :, :)
         type(csc_t), intent(out) :: jac
         integer, intent(out) :: status
-        integer, parameter :: slots = sum(ntest)
-        ! At each angle the derivative of the point fluxes acts on the section basis, first as it is, then
-        ! on its orbit derivative. pair holds the products of two harmonics at the angles.
-        real(dp), allocatable :: action(:, :, :, :), mixed(:, :, :, :, :), local(:, :, :, :)
-        real(dp), allocatable :: basis(:, :), orbit(:, :), pair(:, :, :, :, :)
+        real(dp), allocatable :: points(:, :, :, :, :)
+        call vrmhd_fourier_points(op, p, u, ud, source, shift, points, status)
+        if (status == 0) call vrmhd_fourier_points_assemble(op, points, .true., jac, status)
+    end subroutine
+
+    subroutine vrmhd_fourier_points(op, p, u, ud, source, shift, points, status)
+        !! Derivatives points(flux, field, angle, quadrature point, triangle) of the point fluxes, in the order
+        !! of the rows and their test_slots, with respect to the section data 1 to 33 of the torus and
+        !! shift times their rates
+        type(vrmhd_fourier_t), intent(in) :: op
+        type(vrmhd_parameters_t), intent(in) :: p
+        real(dp), intent(in) :: u(op%ndof), ud(op%ndof), shift
+        real(dp), intent(in) :: source(:, :, :, :)
+        real(dp), allocatable, intent(inout) :: points(:, :, :, :, :)
+        integer, intent(out) :: status
+        real(dp) :: basis(36, op%section%nlocal), orbit(36, op%section%nlocal), x(2), weight, kmat(19, 45, 6)
         real(dp) :: wave(size(source, 2), 2, sum(op%copies)), field(36, 2, 2, sum(op%copies)), v(36, 2)
-        real(dp) :: x(2), weight, test(19, 2), kmat(19, 45, 6)
-        integer, allocatable :: rows(:), columns(:)
-        real(dp), allocatable :: values(:)
-        type(fortsparse_status_t) :: sparse_status
-        integer :: first(sum(op%copies)), start(6)
-        integer :: t, q, a, i, j, k, c, d, row, st, fail, na, nl, nc, nt, pos
+        integer :: first(sum(op%copies)), t, q, a, c, row, at, st, fail, na, nc
         status = 2
         if (.not. valid_source(op, source)) return
-        na = size(source, 2); nl = op%section%nlocal; nc = size(first)
-        nt = op%section%fs%mm%topology%n_triangles
+        na = size(source, 2); nc = size(first); fail = 0
+        if (.not. allocated(points)) allocate (points(slots, 33, na, size(source, 3), size(source, 4)))
         call orbit_waves(op, na, first, wave)
-        allocate (pair(na, 2, 2, nc, nc))
-        do d = 1, nc
-            do c = 1, nc
-                do k = 1, 2
-                    do j = 1, 2
-                        pair(:, j, k, c, d) = wave(:, k, c)*wave(:, j, d)/na
-                    end do
-                end do
-            end do
-        end do
-        start(1) = 0
-        do row = 2, 6
-            start(row) = start(row - 1) + ntest(row - 1)
-        end do
-        allocate (rows((nl*nc)**2*nt), columns((nl*nc)**2*nt), values((nl*nc)**2*nt))
-        fail = 0
-        !$omp parallel default(shared) &
-        !$omp private(t,q,a,i,j,k,c,d,row,st,basis,orbit,action,mixed,local,field,x,weight,v,test, &
-        !$omp kmat,pos) reduction(max:fail)
-        ! Too large for the stack of a worker thread
-        allocate (basis(36, nl), orbit(36, nl), action(slots, nl, na, 2), mixed(slots, nl, 2, nc, nc), &
-            local(nl, nc, nl, nc))
-        !$omp do schedule(static)
-        do t = 1, nt
-            local = 0
-            do q = 1, op%section%fs%nq
+        !$omp parallel do default(shared) schedule(static) private(t, q, a, c, row, at, st, basis, orbit, x, &
+        !$omp weight, field, v, kmat) reduction(max:fail)
+        do t = 1, size(points, 5)
+            do q = 1, size(points, 4)
                 call vrmhd_fourier_data(op, t, q, x, weight, basis, orbit, st)
                 if (st /= 0) then
                     fail = 1; cycle
@@ -221,44 +212,163 @@ contains
                     do c = 1, nc
                         v = v + wave(a, 1, c)*field(:, :, 1, c) + wave(a, 2, c)*field(:, :, 2, c)
                     end do
+                    if (allocated(op%frame)) call vrmhd_frame_fields(op%frame(a, q, t), v)
                     call vrmhd_point_matrix(p, v(:33, 1), v(:12, 2), source(:, a, q, t), shift, kmat)
-                    ! The rates of the trial fields are those fields times the shift.
                     kmat(:, :12, :) = kmat(:, :12, :) + kmat(:, 34:, :)
+                    if (allocated(op%frame)) call vrmhd_frame_matrix(op%frame(a, q, t), kmat)
+                    at = 0
                     do row = 1, 6
-                        associate (s => test_slots(:ntest(row), row), at => start(row))
-                            action(at + 1:at + ntest(row), :, a, 1) = matmul(kmat(s, :33, row), basis(:33, :))
-                            action(at + 1:at + ntest(row), :, a, 2) = matmul(kmat(s, :33, row), orbit(:33, :))
-                        end associate
+                        points(at + 1:at + ntest(row), :, a, q, t) = kmat(test_slots(:ntest(row), row), :33, row)
+                        at = at + ntest(row)
                     end do
                 end do
+            end do
+        end do
+        !$omp end parallel do
+        status = fail
+    end subroutine
+
+    subroutine vrmhd_fourier_points_apply(op, points, du, jv, status)
+        !! Product of the matrix of vrmhd_fourier_points_assemble with du
+        type(vrmhd_fourier_t), intent(in) :: op
+        real(dp), intent(in) :: points(:, :, :, :, :), du(op%ndof)
+        real(dp), intent(out) :: jv(op%ndof)
+        integer, intent(out) :: status
+        real(dp) :: basis(36, op%section%nlocal), orbit(36, op%section%nlocal), x(2), weight
+        real(dp) :: field(36, 2, sum(op%copies)), v(36), h(slots), flux(slots, 2, sum(op%copies)), test(19)
+        real(dp) :: local(op%section%nlocal, sum(op%copies)), wave(size(points, 3), 2, sum(op%copies))
+        integer :: first(sum(op%copies)), t, q, a, c, i, k, row, st, fail, na, nc
+        na = size(points, 3); nc = size(first); fail = 0; jv = 0
+        call orbit_waves(op, na, first, wave)
+        !$omp parallel do default(shared) schedule(static) private(t, q, a, c, i, k, row, st, basis, orbit, x, &
+        !$omp weight, field, v, h, flux, test, local) reduction(max:fail)
+        do t = 1, size(points, 5)
+            local = 0
+            do q = 1, size(points, 4)
+                call vrmhd_fourier_data(op, t, q, x, weight, basis, orbit, st)
+                if (st /= 0) then
+                    fail = 1; cycle
+                end if
+                do c = 1, nc
+                    field(:, 1, c) = matmul(basis, du(first(c) + op%section%map(:, t)))
+                    field(:, 2, c) = matmul(orbit, du(first(c) + op%section%map(:, t)))
+                end do
+                flux = 0
+                do a = 1, na
+                    v = 0
+                    do c = 1, nc
+                        v = v + wave(a, 1, c)*field(:, 1, c) + wave(a, 2, c)*field(:, 2, c)
+                    end do
+                    h = weight/na*matmul(points(:, :, a, q, t), v(:33))
+                    do c = 1, nc
+                        do k = 1, 2
+                            flux(:, k, c) = flux(:, k, c) + wave(a, k, c)*h
+                        end do
+                    end do
+                end do
+                do i = 1, op%section%nlocal
+                    row = op%section%row(i)
+                    associate (s => test_slots(:ntest(row), row), at => sum(ntest(:row - 1)))
+                        do k = 1, 2
+                            if (k == 1) call vrmhd_section_test(row, basis(:, i), test)
+                            if (k == 2) call vrmhd_section_test(row, orbit(:, i), test)
+                            do c = 1, nc
+                                local(i, c) = local(i, c) + dot_product(test(s), flux(at + 1:at + ntest(row), k, c))
+                            end do
+                        end do
+                    end associate
+                end do
+            end do
+            do c = 1, nc
+                do i = 1, op%section%nlocal
+                    !$omp atomic update
+                    jv(first(c) + op%section%map(i, t)) = jv(first(c) + op%section%map(i, t)) + local(i, c)
+                end do
+            end do
+        end do
+        !$omp end parallel do
+        status = fail
+    end subroutine
+
+    subroutine vrmhd_fourier_points_assemble(op, points, complete, jac, status)
+        !! Sparse matrix of the linearisation. Not complete: without the blocks between harmonics that the
+        !! shape of the domain does not couple
+        type(vrmhd_fourier_t), intent(in) :: op
+        real(dp), intent(in) :: points(:, :, :, :, :)
+        logical, intent(in) :: complete
+        type(csc_t), intent(out) :: jac
+        integer, intent(out) :: status
+        ! At each angle the derivative of the point fluxes acts on the section basis, first as it is, then
+        ! on its orbit derivative. pair holds the products of the harmonics tests(c) and trials(c) at the
+        ! angles.
+        real(dp), allocatable :: action(:, :, :, :), mixed(:, :, :, :), local(:, :, :)
+        real(dp), allocatable :: basis(:, :), orbit(:, :), pair(:, :, :, :)
+        integer, allocatable :: tests(:), trials(:), rows(:), columns(:)
+        logical, allocatable :: linked(:)
+        integer :: owner(sum(op%copies)), first(sum(op%copies))
+        real(dp) :: wave(size(points, 3), 2, sum(op%copies)), x(2), weight, test(19, 2)
+        real(dp), allocatable :: values(:)
+        type(fortsparse_status_t) :: sparse_status
+        integer :: t, q, a, i, j, k, c, d, row, st, fail, na, nl, nc, nt, np, pos
+        na = size(points, 3); nl = op%section%nlocal; nc = size(first); nt = size(points, 5)
+        call orbit_waves(op, na, first, wave)
+        owner = [((k, c=1, op%copies(k)), k=1, size(op%harmonic))]
+        linked = [((complete .or. coupled(op, owner(c), owner(d)), c=1, nc), d=1, nc)]
+        tests = pack([((c, c=1, nc), d=1, nc)], linked)
+        trials = pack([((d, c=1, nc), d=1, nc)], linked)
+        np = size(tests)
+        allocate (pair(na, 2, 2, np))
+        do c = 1, np
+            do k = 1, 2
+                do j = 1, 2
+                    pair(:, j, k, c) = wave(:, k, tests(c))*wave(:, j, trials(c))/na
+                end do
+            end do
+        end do
+        allocate (rows(nl**2*np*nt), columns(nl**2*np*nt), values(nl**2*np*nt))
+        fail = 0
+        !$omp parallel default(shared) &
+        !$omp private(t,q,a,i,j,k,c,row,st,basis,orbit,action,mixed,local,x,weight,test,pos) &
+        !$omp reduction(max:fail)
+        ! Too large for the stack of a worker thread
+        allocate (basis(36, nl), orbit(36, nl), action(slots, nl, na, 2), mixed(slots, nl, 2, np), &
+            local(nl, nl, np))
+        !$omp do schedule(static)
+        do t = 1, nt
+            local = 0
+            do q = 1, op%section%fs%nq
+                call vrmhd_fourier_data(op, t, q, x, weight, basis, orbit, st)
+                if (st /= 0) then
+                    fail = 1; cycle
+                end if
+                do a = 1, na
+                    action(:, :, a, 1) = matmul(points(:, :, a, q, t), basis(:33, :))
+                    action(:, :, a, 2) = matmul(points(:, :, a, q, t), orbit(:33, :))
+                end do
                 mixed = reshape(matmul(reshape(action, [slots*nl, 2*na]), &
-                    reshape(pair, [2*na, 2*nc*nc])), shape(mixed))
+                    reshape(pair, [2*na, 2*np])), shape(mixed))
                 do i = 1, nl
                     row = op%section%row(i)
                     call vrmhd_section_test(row, basis(:, i), test(:, 1))
                     call vrmhd_section_test(row, orbit(:, i), test(:, 2))
                     test = weight*test
-                    do d = 1, nc
-                        do c = 1, nc
+                    associate (s => test_slots(:ntest(row), row), at => sum(ntest(:row - 1)))
+                        do c = 1, np
                             do k = 1, 2
-                                associate (s => test_slots(:ntest(row), row), at => start(row))
-                                    local(i, c, :, d) = local(i, c, :, d) &
-                                        + matmul(test(s, k), mixed(at + 1:at + ntest(row), :, k, c, d))
-                                end associate
+                                local(i, :, c) = local(i, :, c) &
+                                    + matmul(test(s, k), mixed(at + 1:at + ntest(row), :, k, c))
                             end do
                         end do
-                    end do
+                    end associate
                 end do
             end do
-            pos = (t - 1)*(nl*nc)**2
-            do d = 1, nc
+            pos = (t - 1)*nl**2*np
+            do c = 1, np
                 do j = 1, nl
-                    do c = 1, nc
-                        rows(pos + 1:pos + nl) = first(c) + op%section%map(:, t)
-                        columns(pos + 1:pos + nl) = first(d) + op%section%map(j, t)
-                        values(pos + 1:pos + nl) = local(:, c, j, d)
-                        pos = pos + nl
-                    end do
+                    rows(pos + 1:pos + nl) = first(tests(c)) + op%section%map(:, t)
+                    columns(pos + 1:pos + nl) = first(trials(c)) + op%section%map(j, t)
+                    values(pos + 1:pos + nl) = local(:, j, c)
+                    pos = pos + nl
                 end do
             end do
         end do
@@ -271,6 +381,15 @@ contains
         if (.not. status_ok(sparse_status)) status = 1
     end subroutine
 
+    pure logical function coupled(op, b, c)
+        ! A shape that repeats itself couples the harmonics n and n' if it has n - n' or n + n'.
+        type(vrmhd_fourier_t), intent(in) :: op
+        integer, intent(in) :: b, c
+        coupled = b == c
+        if (op%periods > 0) coupled = mod(op%harmonic(b) - op%harmonic(c), op%periods) == 0 .or. &
+            mod(op%harmonic(b) + op%harmonic(c), op%periods) == 0
+    end function
+
     logical function valid_source(op, source) result(valid)
         type(vrmhd_fourier_t), intent(in) :: op
         real(dp), intent(in) :: source(:, :, :, :)
@@ -278,5 +397,6 @@ contains
             .and. size(source, 3) == op%section%fs%nq &
             .and. size(source, 4) == op%section%fs%mm%topology%n_triangles &
             .and. any(op%harmonic == 0)
+        if (allocated(op%frame)) valid = valid .and. size(op%frame, 1) == size(source, 2)
     end function
 end module milca_vrmhd_fourier_nonlinear

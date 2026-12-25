@@ -156,6 +156,7 @@ target_sources(milca_mhd PRIVATE src/generated/milca_vrmhd_leaves.f90
     src/generated/milca_vrmhd_section_leaves.f90
     src/mhd/vrmhd_point.f90 src/mhd/vrmhd_section.f90
     src/mhd/vrmhd_boundary.f90 src/mhd/vrmhd_stationary.f90
+    src/mhd/vrmhd_map.f90
     src/mhd/vrmhd_drive.f90 src/mhd/vrmhd_evolve.f90 src/mhd/vrmhd_fourier.f90
     src/mhd/vrmhd_fourier_nonlinear.f90 src/mhd/vrmhd_fourier_evolve.f90
     src/generated/milca_vrmhd_cylinder_leaves.f90 src/mhd/vrmhd_cylinder.f90
@@ -296,9 +297,13 @@ add_library(milca_vrmhd_mms_fourier_test STATIC
     test/support/vrmhd_mms_fourier_leaves.f90
     test/support/vrmhd_mms_nonlinear_leaves.f90)
 target_link_libraries(milca_vrmhd_mms_fourier_test PUBLIC milca_mhd)
+add_executable(test_vrmhd_map test/test_vrmhd_map.f90)
+target_link_libraries(test_vrmhd_map PRIVATE milca_mhd)
+add_test(NAME vrmhd_map COMMAND test_vrmhd_map)
+set_tests_properties(vrmhd_map PROPERTIES LABELS rm3b TIMEOUT 30)
 add_executable(test_vrmhd_fourier_nonlinear test/test_vrmhd_fourier_nonlinear.f90)
 target_link_libraries(test_vrmhd_fourier_nonlinear PRIVATE milca_mhd)
-foreach(gate coupling derivatives energy preconditioner)
+foreach(gate coupling derivatives energy preconditioner mapped)
     add_test(NAME vrmhd_fourier_nonlinear_${gate}
         COMMAND test_vrmhd_fourier_nonlinear ${gate})
     set_tests_properties(vrmhd_fourier_nonlinear_${gate} PROPERTIES LABELS rm3b

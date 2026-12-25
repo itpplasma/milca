@@ -985,7 +985,7 @@ milca_test_labels(vrmhd_harmonics_spectra_fine slow CLASSES mhd
 milca_test_labels(vrmhd_mms_fourier_regeneration fast CLASSES mhd
     TARGETS gen_vrmhd_mms_fourier)
 
-foreach(gate coupling derivatives energy preconditioner)
+foreach(gate coupling derivatives energy preconditioner mapped)
     milca_test_labels(vrmhd_fourier_nonlinear_${gate} fast CLASSES mhd
         TARGETS test_vrmhd_fourier_nonlinear)
 endforeach()

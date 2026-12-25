@@ -18,7 +18,7 @@ nonlinear evolution. Details and gates stay in the linked plans. The [main roadm
 | Equilibrium with islands | NN2 (`nonnested_coupled`), its reduction (`reduced_mhd`), MRxMHD (`mrx_*`) | coils in, box boundary. MRxMHD agrees with SPECTRE within 1e-4 mm on the helical-axis case |
 | Linear stability, nested | `ideal_flux`, `vacuum_family`, `thin_wall`, `resistive_families`, `local_ballooning` | ideal, resistive, viscous, free edge, ideal and resistive walls with ports, flow, drifts, ballooning |
 | Linear stability with islands | `reduced_mhd`, `vrmhd_*`, `mrx_equilibrium`, `island_ballooning` | reduced MHD, full MHD in a straight cylinder, relaxed regions, ballooning on field lines |
-| Nonlinear evolution | `reduced_mhd` and `vrmhd_*`, programs `reduced_tearing`, `helical_evolution` and `toroidal_evolution` | tokamaks and stellarators, pressure, bootstrap current, viscosity, saturated islands. Visco-resistive full MHD in a straight cylinder and an axisymmetric torus |
+| Nonlinear evolution | `reduced_mhd` and `vrmhd_*`, programs `reduced_tearing`, `helical_evolution`, `toroidal_evolution` and `stellarator_evolution` | tokamaks and stellarators, pressure, bootstrap current, viscosity, saturated islands. Visco-resistive full MHD in a straight cylinder and an axisymmetric torus |
 
 Codes agree with this path within 1 % on LHD, W7-X, W7-A and the precise quasi-axisymmetric (QA) stellarator. Rows above
 1 % are open in the [benchmarks](stability-benchmarks.md).
@@ -122,7 +122,7 @@ derivatives in coils, boundary and profiles.
 | growth rates of stellarators with islands | assess | reduced MHD done, [saturated island of an ellipse](stability-benchmarks.md#saturation-of-a-tearing-mode) stable, [W7-X in its coils](../benchmarks/coil-box-w7x/README.md#growth-rates-of-the-box-state) runs. Open: convergence in the toroidal harmonics on a device | S9b |
 | tearing mode up to saturation | assess | reduced MHD done in tokamaks, [in a stellarator](stability-benchmarks.md#saturation-of-a-tearing-mode) without a second code | G2 |
 | pressure-driven modes up to saturation, whether a linear limit is a hard one | assess | program exists, no case | H4 |
-| full MHD in a torus with islands: compression and parallel flow | assess | cylinder and axisymmetric torus done, saturated island of the torus and stellarators open | H3 |
+| full MHD in a torus with islands: compression and parallel flow | assess | cylinder and axisymmetric torus done up to saturation, linear modes of [stellarators](stability-benchmarks.md#tearing-mode-of-a-rotating-ellipse-in-full-mhd) done. Open: saturated island of a stellarator | H3 |
 | neoclassical tearing modes: smallest island that grows | assess | drive and saturation done, threshold needs drift-kinetic ions | G4 |
 | rotation against an error field: shielding or penetration | assess, tolerances | reduced MHD [done](stability-benchmarks.md#penetration-of-an-error-field) | H5 |
 | Alfven eigenmodes and their drive by fast ions | assess | [linear, axisymmetric drive](alfven.md) | outside this plan |
@@ -136,7 +136,7 @@ derivatives in coils, boundary and profiles.
 | Step | Content | Gate |
 |---|---|---|
 | H2 (done) | [second derivatives](../benchmarks/coil-tolerances/README.md) of growth rate and resonant field along any direction (MD8), mean and spread for random coil errors | curvature from derivatives and from rates within 2.3 % along the steepest direction, four random pairs of coil sets. Open: errors that break the symmetry |
-| H3 (torus done) | [`toroidal_evolution`](vrmhd-torus.md#program): toroidal harmonics about an axisymmetric state. Open: a stellarator | linear tearing rate within 0.06 % of the flux-coordinate solver. Open: energy of the saturated island at large aspect ratio against the cylinder |
+| H3 (saturation in a stellarator open) | [`toroidal_evolution`](vrmhd-torus.md#program) with toroidal harmonics about an axisymmetric state, [`stellarator_evolution`](vrmhd-torus.md#mapped-torus) on the mapped torus | linear rate within 0.06 % of the flux-coordinate solver in a torus and 0.6 % in a [rotating ellipse](stability-benchmarks.md#tearing-mode-of-a-rotating-ellipse-in-full-mhd). Energy of the saturated island of the torus within 0.2 % of the cylinder. Open: saturated island of the ellipse |
 | H4 | `toroidal_evolution` for a pressure-driven mode, which reduced MHD without parallel flow suppresses, above the ideal limit | growth rate of the linear solver, energy balance, two resolutions |
 | H5 (done) | [reduced MHD with a rotating plasma and a static error field](stability-benchmarks.md#penetration-of-an-error-field) | threshold within 2.8 % of a cylinder, of which 2 % vanish with (a/R_0)^2 |
 | H6 (done) | [pressure with two components](spline-fourier-map.md#anisotropic-pressure) in the nested solver, fixed and free boundary | divergence of the stress tensor falls to 2e-4 of the magnetic pressure gradient, isotropic limit exact, derivatives within 2e-8, ideal modes within 2e-4 of the straight pinch. Open: a published equilibrium |

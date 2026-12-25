@@ -415,7 +415,9 @@ nested surfaces need a current sheet.
 | `surfaces` | | ballooning: normalised toroidal flux of each surface |
 | `nalpha`, `nzeta0`, `turns`, `points` | 16, 8, 10, 1000 | ballooning: field lines, wave-vector angles, toroidal turns and elements of a line |
 | `wells` | 0 | ballooning: length of a line in helical wells to each side, replaces `turns` |
-| `bm`, `bk`, `bnt`, `bnz` | 24, 8, 96, 64 | Boozer coordinates: harmonics and points |
+| `chart` | `'boozer'` | angles of the harmonics: `'boozer'`, `'hamada'`, `'pest'` (straight field lines at the toroidal angle of the equilibrium) or `'vmec'`. The Boozer angles need the fewest harmonics |
+| `aligned` | T | unknowns that follow the field, which needs fewer harmonics in Boozer angles |
+| `bm`, `bk`, `bnt`, `bnz` | 24, 8, 96, 64 | Boozer or Hamada angles: harmonics and points |
 | `ntheta`, `nzeta` | 64, 24 | integration points, raised by the program if the harmonics need more |
 | `r0` | axis | reference radius \(R_0\) in m |
 

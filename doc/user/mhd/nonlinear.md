@@ -194,3 +194,41 @@ It prints the two rates next to `growth`, and over time the energies of field an
   degree 3 it is 3.5 % and 0.06 %
   ([comparison](https://github.com/itpplasma/milca/blob/main/docs/stability-benchmarks.md#tearing-mode-of-a-torus-in-full-mhd)).
 - Start from a small `seed`. A large one excites Alfven waves, which force short time steps.
+- The resistivity is \((T/T_0)^{-3/2}/S\) with the axis temperature \(T_0\) and `lundquist` \(S\). For a comparison with `mhd_stability` give that
+  program the `conductivity` \((T/T_0)^{3/2}\). In an `equilibrium` from a file the source \(J_s\) carries the whole current.
+- Heat and particle diffusion lower the rate of a pressure-driven mode.
+
+## Mode of a stellarator
+
+`stellarator_evolution` does the same for a VMEC equilibrium of any shape. Example, a rotating ellipse with four field periods:
+
+```sh
+nested_equilibrium --config rotating_ellipse_four.nml
+stellarator_evolution stellarator_evolution.nml
+```
+
+The [input](https://github.com/itpplasma/milca/blob/main/examples/stability/stellarator_evolution.nml) is a namelist `&evolution` in SI units:
+
+| Entry | Meaning | Default |
+|---|---|---|
+| `equilibrium` | VMEC file | |
+| `mass_density`, `resistivity`, `viscosity` | kg/m³, Ωm, m²/s, uniform | |
+| `pressure` | added to that of the equilibrium, in Pa | 0 |
+| `isothermal` | the temperature stays that of the start | F |
+| `chi_parallel`, `chi_perp`, `diffusion` | diffusivities of heat along and across the field and of particles, m²/s | 0 |
+| `rings`, `sectors`, `degree` | mesh: rings, most edges on a ring (8, 16, 32, ...), degree of density and temperature, one less than that of the other fields | 8, 32, 3 |
+| `q` | the rings are denser where the safety factor has this value | |
+| `modes`, `period` | toroidal mode numbers 0, `period`, 2 `period`, ... up to `modes` | 2, 1 |
+| `growth` | the mode with the rate next to this one is searched, in 1/s | |
+| `duration`, `outputs` | time in s, 0 stops after the linear rate, and number of printed times | 0, 40 |
+| `seed` | largest velocity of the mode at the start over the Alfvén speed | 1e-6 |
+| `tolerance` | relative error of a time step | 1e-4 |
+
+It prints the growth rate, and over time the change of the magnetic energy and the kinetic energy of each toroidal mode number.
+
+- Choose `growth` somewhat above the expected rate.
+- `modes` has to include the harmonics of the equilibrium itself and those that couple to the mode. With four field periods the equilibrium has n = 4 and 8, and
+  n = 1 couples to 3, 5, 7 and 9: `modes = 5` gives a [rate](https://github.com/itpplasma/milca/blob/main/docs/stability-benchmarks.md#tearing-mode-of-a-rotating-ellipse-in-full-mhd) 0.8 % higher than `modes = 9`.
+- The factor of the coupled harmonics sets the memory: 45 GB with 8 rings of degree 3 and `modes = 5`, 49 GB with 9 rings of degree 2 and `modes = 9`.
+- The mode should not be resonant with the shape itself. An equilibrium on nested surfaces has a singular current on such a surface, and
+  the growth rate then depends on its resolution.

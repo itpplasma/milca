@@ -28,13 +28,12 @@ module milca_stability_driver
     ! core at s = core, extra poloidal numbers mpad on each side of the
     ! resonant window, sidebands |k| <= ksides shifted by k mstep (mstep =
     ! 999: resonant sideband windows), |m| <= mabs, angle grid per field
-    ! period, adiabatic index, straight-field-line angle, threshold delta of
+    ! period, adiabatic index, threshold delta of
     ! the inertia count
     ! in units of omega_A^2 and the expected count (-1: not checked).
     integer :: n0 = 2, cells = 48, mpad = 3, ksides = 1, mstep = 2, mabs = 60, &
         ntheta = 96, nzeta = 16, expect_below = -1
     real(dp) :: core = 0.03_dp, gam = 5.0_dp/3, delta = 1e-4_dp
-    logical :: straight = .false.
     ! Unknowns (B^2 D^rho, mu, eta) instead of the densities (Boozer angles).
     logical :: aligned = .false.
     ! Expected lowest Lambda with relative tolerance (0: not checked).
@@ -60,8 +59,8 @@ module milca_stability_driver
     real(dp) :: conductivity(0:8) = [1, 0, 0, 0, 0, 0, 0, 0, 0]
     ! Reference radius of B0 and of Lambda = lambda r0^2 (0: that of the magnetic axis).
     real(dp) :: r0 = 3.9_dp
-    ! Chart of the Fourier set: 'vmec' (with straight: PEST), 'boozer' or
-    ! 'hamada' over the VMEC angle, nu on bns surfaces with m <= bm, |n| <=
+    ! Chart of the Fourier set: 'vmec', 'pest' (angle theta + lambda of straight
+    ! field lines at the angle zeta of VMEC), 'boozer' or 'hamada' over the VMEC angle, nu on bns surfaces with m <= bm, |n| <=
     ! bk nfp from bnt x bnz points per period. Radial cells packed around
     ! the surfaces iota = pack_iota (0: none) with density 1 + sum of pack
     ! exp(-((s - s0)/pack_w)^2) + axis/sqrt(s) in s (both 0: uniform in s).
@@ -162,7 +161,7 @@ contains
         end if
         if (ok /= 0) call fail(trim(reason))
         if (.not. allocated(given)) r0 = eq%r0
-        eq%straight = straight
+        eq%straight = chart == 'pest'
         eq%density_s = density; eq%conductivity_s = conductivity
         if (r0 > 0) eq%rotation_s = rotation/r0
     end subroutine load
@@ -183,7 +182,7 @@ contains
         type(sfl_flux_t) :: sfl
         integer :: ok
         select case (trim(chart))
-        case ('vmec')
+        case ('vmec', 'pest')
             allocate(ch, source=eq)
         case ('boozer', 'hamada')
             call sfl_flux_init(sfl, eq, merge(SFL_BOOZER, SFL_HAMADA, chart == 'boozer'), &

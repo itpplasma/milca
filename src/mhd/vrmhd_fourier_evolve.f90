@@ -1,22 +1,28 @@
 module milca_vrmhd_fourier_evolve
     !! Time evolution of the harmonics about an invariant state in the Weyl gauge as a FortNum BDF
     !! problem (docs/vrmhd-section.md#time-evolution). The Newton steps are solved by FGMRES with
-    !! the exact linearisation, preconditioned by the harmonics without their coupling. Once the
-    !! harmonics are too large for that, the coupled linearisation is factored.
+    !! the exact linearisation, preconditioned by the harmonics without the coupling by their
+    !! amplitude. Once they are too large for that, the coupled linearisation is factored. Harmonics
+    !! coupled by the shape of the torus are always factored together: without their coupling, a flow
+    !! that is nearly incompressible on the torus is not so for the preconditioner.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan
     use milca_vrmhd_parameters, only: vrmhd_parameters_t
     use milca_vrmhd_fourier, only: vrmhd_fourier_t, vrmhd_fourier_jacobian, vrmhd_fourier_data, &
         vrmhd_fourier_wavenumber
-    use milca_vrmhd_fourier_nonlinear, only: vrmhd_fourier_nonlinear_residual, &
-        vrmhd_fourier_nonlinear_jacobian
+    use milca_vrmhd_fourier_nonlinear, only: vrmhd_fourier_nonlinear_residual, vrmhd_fourier_points, &
+        vrmhd_fourier_points_apply, vrmhd_fourier_points_assemble
+    use milca_vrmhd_map, only: vrmhd_frame_fields
+    use fortnum_krylov, only: real_linear_operator_t, real_fgmres, KRYLOV_OK
+    use fortnum_eigen, only: krylov_schur, eigen_options_t, eigen_stats_t, eigen_real_operator_dp_t, &
+        EIGEN_LARGEST_MAGNITUDE
     use fortnum_ode_bdf, only: bdf_problem_t
     use fortsparse, only: csc_t, csc_from_triplet, sparse_solver_t, sparse_factor, sparse_refactor, &
         sparse_solve, fortsparse_status_t, status_ok, FORTSPARSE_LU_SUPERNODAL
     implicit none
     private
     public :: vrmhd_fourier_evolve_t, vrmhd_fourier_evolve_build, vrmhd_fourier_evolve_expand
-    public :: vrmhd_fourier_energies
+    public :: vrmhd_fourier_evolve_spectrum, vrmhd_fourier_energies, vrmhd_fourier_mapped_energies
 
     !> The unknowns y are the coefficients u of the harmonics that are not fixed.
     type, extends(bdf_problem_t) :: vrmhd_fourier_evolve_t
@@ -33,6 +39,8 @@ module milca_vrmhd_fourier_evolve
         !> Whether the factor contains the coupling of the harmonics
         logical :: coupled = .false.
         real(dp), allocatable :: u(:), ud(:)
+        !> Linearisation at u and ud at every point, kept for the products
+        real(dp), allocatable :: points(:, :, :, :, :)
         real(dp) :: alpha = 0, factored_alpha = 0
         type(sparse_solver_t) :: solver
     contains
@@ -41,9 +49,22 @@ module milca_vrmhd_fourier_evolve
         procedure :: apply => fourier_apply
         procedure :: precondition => fourier_precondition
     end type
+
+    type, extends(real_linear_operator_t) :: preconditioner_t
+        type(vrmhd_fourier_evolve_t), pointer :: problem => null()
+    contains
+        procedure :: apply => preconditioner_apply
+    end type
+
+    type, extends(eigen_real_operator_dp_t) :: inverse_t
+        type(vrmhd_fourier_evolve_t), pointer :: problem => null()
+    contains
+        procedure :: apply => inverse_apply
+    end type
 contains
     subroutine vrmhd_fourier_evolve_build(problem, op, p, source, load, lift, angles, status)
-        !! source, load: of the invariant section. lift: coefficients whose fixed ones are kept.
+        !! source: of the invariant section. load: of the invariant section or of all harmonics. lift:
+        !! coefficients whose fixed ones are kept.
         !! angles: points on the orbit, at least 4 times the highest harmonic plus 1.
         type(vrmhd_fourier_evolve_t), intent(out) :: problem
         type(vrmhd_fourier_t), intent(in), target :: op
@@ -54,12 +75,16 @@ contains
         integer :: b
         status = 1
         if (angles < 4*maxval(op%harmonic) + 1 .or. size(lift) /= op%ndof) return
+        if (all(size(load) /= [op%section%ndof, op%ndof])) return
         problem%op => op; problem%p = p
         problem%source = spread(source, 2, angles)
         allocate (problem%load(op%ndof), source=0.0_dp)
-        do b = 1, size(op%harmonic)
-            if (op%harmonic(b) == 0) problem%load(op%offset(b) + 1:op%offset(b) + op%section%ndof) = load
-        end do
+        if (size(load) == op%ndof) then
+            problem%load = load
+        else
+            b = findloc(op%harmonic, 0, 1)
+            problem%load(op%offset(b) + 1:op%offset(b) + op%section%ndof) = load
+        end if
         problem%free = [(.not. op%section%fixed, b=1, sum(op%copies))]
         problem%lift = merge(0.0_dp, lift, problem%free)
         problem%solver%options%lu_method = FORTSPARSE_LU_SUPERNODAL
@@ -107,7 +132,8 @@ contains
         call vrmhd_fourier_evolve_expand(self, y, self%u)
         self%ud = unpack(ydot, self%free, 0*self%u)
         self%alpha = alpha
-        status = 0
+        call vrmhd_fourier_points(self%op, self%p, self%u, self%ud, self%source, alpha, self%points, status)
+        if (status /= 0) return
         if (self%factorizations > 0 .and. self%products <= self%krylov_refactor .and. &
             abs(alpha - self%factored_alpha) <= self%shift_tolerance*abs(self%factored_alpha)) then
             self%products = 0
@@ -118,9 +144,8 @@ contains
             self%coupled = .true.; same_pattern = .false.
         end if
         self%products = 0
-        if (self%coupled) then
-            call vrmhd_fourier_nonlinear_jacobian(self%op, self%p, self%u, self%ud, self%source, &
-                alpha, jacobian, status)
+        if (self%coupled .or. allocated(self%op%frame)) then
+            call vrmhd_fourier_points_assemble(self%op, self%points, self%coupled, jacobian, status)
         else
             b = findloc(self%op%harmonic, 0, 1)
             first = self%op%offset(b) + 1; last = self%op%offset(b) + self%op%section%ndof
@@ -174,13 +199,11 @@ contains
         class(vrmhd_fourier_evolve_t), intent(inout) :: self
         real(dp), intent(in) :: input(:)
         real(dp), intent(out) :: output(:)
-        real(dp), allocatable :: du(:), r(:), jv(:)
+        real(dp), allocatable :: jv(:)
         integer :: status
         self%products = self%products + 1
-        allocate (r(self%op%ndof), jv(self%op%ndof))
-        du = unpack(input, self%free, 0*self%u)
-        call vrmhd_fourier_nonlinear_residual(self%op, self%p, self%u, self%ud, du, self%alpha*du, &
-            self%source, r, jv, status)
+        allocate (jv(self%op%ndof))
+        call vrmhd_fourier_points_apply(self%op, self%points, unpack(input, self%free, 0*self%u), jv, status)
         if (status == 0) then
             output = pack(jv, self%free)
         else
@@ -198,6 +221,74 @@ contains
         b = r
         call sparse_solve(self%solver, b, z, st)
         status = merge(0, 1, status_ok(st))
+    end subroutine
+
+    subroutine vrmhd_fourier_evolve_spectrum(problem, y, sigma, values, vectors, residuals, info)
+        !! Growth rates about the stationary unknowns y nearest the rate sigma > 0. A
+        !! positive sigma keeps the gradients in A, which have the rate 0, away.
+        type(vrmhd_fourier_evolve_t), intent(inout), target :: problem
+        real(dp), intent(in) :: y(:), sigma
+        complex(dp), intent(out) :: values(:), vectors(:, :)
+        real(dp), intent(out) :: residuals(:)
+        integer, intent(out) :: info
+        type(inverse_t) :: inverse
+        type(eigen_options_t) :: options
+        type(eigen_stats_t) :: stats
+        complex(dp) :: theta(size(values))
+        real(dp) :: start(size(y)), image(size(y))
+        integer :: i
+        call problem%linearize(0.0_dp, y, 0*y, sigma, info)
+        if (info /= 0) return
+        inverse%problem => problem
+        do i = 1, size(y)
+            start(i) = sin(1.7_dp*i) + 0.3_dp*cos(0.37_dp*i*i)
+        end do
+        ! Into the range of the inverse, where the algebraic rows hold
+        call inverse%apply(start, image)
+        options%max_basis = max(24, 4*size(values))
+        options%retain = max(2*size(values), 12)
+        options%max_restarts = 20
+        options%which = EIGEN_LARGEST_MAGNITUDE
+        call krylov_schur(inverse, image, theta, vectors, residuals, 1.0e-6_dp, options, info, stats)
+        values = sigma - 1/theta
+        residuals = residuals/abs(theta)
+    end subroutine
+
+    subroutine inverse_apply(self, x, y)
+        ! (J + sigma M)^-1 M x
+        class(inverse_t), intent(inout) :: self
+        real(dp), intent(in) :: x(:)
+        real(dp), intent(out) :: y(:)
+        type(preconditioner_t) :: preconditioner
+        real(dp), allocatable :: zero(:), r(:), jv(:), mx(:)
+        real(dp) :: residual, size_of
+        integer :: status, info, iterations
+        y = 0
+        associate (problem => self%problem)
+            allocate (zero(problem%op%ndof), source=0.0_dp)
+            allocate (r(problem%op%ndof), jv(problem%op%ndof))
+            call vrmhd_fourier_nonlinear_residual(problem%op, problem%p, problem%u, problem%ud, zero, &
+                unpack(x, problem%free, zero), problem%source, r, jv, status)
+            mx = pack(jv, problem%free)
+            size_of = norm2(mx)
+            ! The search passes real and imaginary parts, of which one can vanish.
+            if (status == 0 .and. .not. size_of > 0) return
+            mx = mx/size_of
+            preconditioner%problem => problem
+            call real_fgmres(problem, preconditioner, mx, y, 1.0e-8_dp, 400, 80, info, iterations, residual)
+            y = y*size_of
+            ! A failed solve must not pass as the image of a mode.
+            if (status /= 0 .or. info /= KRYLOV_OK) y = ieee_value(1.0_dp, ieee_quiet_nan)
+        end associate
+    end subroutine
+
+    subroutine preconditioner_apply(self, input, output)
+        class(preconditioner_t), intent(inout) :: self
+        real(dp), intent(in) :: input(:)
+        real(dp), intent(out) :: output(:)
+        integer :: status
+        call self%problem%precondition(input, output, status)
+        if (status /= 0) output = ieee_value(1.0_dp, ieee_quiet_nan)
     end subroutine
 
     subroutine vrmhd_fourier_energies(op, mu0, u, magnetic, kinetic, status)
@@ -231,6 +322,53 @@ contains
                     end do
                 end do
             end associate
+        end do
+    end subroutine
+
+    subroutine vrmhd_fourier_mapped_energies(op, mu0, u, magnetic, kinetic, status)
+        !! int B^2/(2 mu0) of all harmonics on a mapped torus, and int rho v^2/2 of each harmonic of v alone
+        type(vrmhd_fourier_t), intent(in) :: op
+        real(dp), intent(in) :: mu0, u(:)
+        real(dp), intent(out) :: magnetic, kinetic(:)
+        integer, intent(out) :: status
+        real(dp) :: basis(36, op%section%nlocal), orbit(36, op%section%nlocal), x(2), weight, angle, wave(2)
+        real(dp) :: part(36, sum(op%copies)), turn(36, sum(op%copies)), fields(36, 1), v(3)
+        integer :: t, q, a, b, c, k, angles
+        magnetic = 0; kinetic = 0; status = 0
+        angles = size(op%frame, 1)
+        do t = 1, op%section%fs%mm%topology%n_triangles
+            do q = 1, op%section%fs%nq
+                call vrmhd_fourier_data(op, t, q, x, weight, basis, orbit, status)
+                if (status /= 0) return
+                weight = weight*2*acos(-1.0_dp)*op%orbit_scale/angles
+                k = 0
+                do b = 1, size(op%harmonic)
+                    do c = 1, op%copies(b)
+                        k = k + 1
+                        associate (local => u(op%offset(b) + (c - 1)*op%section%ndof + op%section%map(:, t)))
+                            part(:, k) = matmul(basis, local); turn(:, k) = matmul(orbit, local)
+                        end associate
+                    end do
+                end do
+                do a = 1, angles
+                    fields = 0; k = 0
+                    do b = 1, size(op%harmonic)
+                        angle = op%harmonic(b)*2*acos(-1.0_dp)*(a - 1)/angles
+                        v = 0
+                        do c = 1, op%copies(b)
+                            k = k + 1
+                            wave = [cos(angle), -sin(angle)]
+                            if (c == 2) wave = [sin(angle), cos(angle)]
+                            fields(:, 1) = fields(:, 1) + wave(1)*part(:, k) &
+                                + wave(2)*vrmhd_fourier_wavenumber(op, b)*turn(:, k)
+                            v = v + wave(1)*part(2:4, k)
+                        end do
+                        kinetic(b) = kinetic(b) + weight*op%frame(a, q, t)%det*part(1, 1)*sum(v**2)/2
+                    end do
+                    call vrmhd_frame_fields(op%frame(a, q, t), fields)
+                    magnetic = magnetic + weight*op%frame(a, q, t)%det*sum(fields(25:27, 1)**2)/(2*mu0)
+                end do
+            end do
         end do
     end subroutine
 end module milca_vrmhd_fourier_evolve
