@@ -75,7 +75,7 @@ Each step ends with its gate. A to C run in this order. D to G need B2 and are i
 | D1 (done) | mode family n = 0 with a resistive plasma, wall with openings and shorted coils, vertical stability | wall currents at low aspect ratio (7e-6), growth rate of an elongated tokamak in the limit of large radius (6e-4) |
 | D2 (done) | [feedback coils](stability-benchmarks.md#feedback-coils): flux loops drive coils with a complex gain per mode family, scan of amplitude and phase. Open: a stellarator whose fastest mode an ideal wall stabilizes | shorted coils at zero gain (1e-10), vertical instability against filaments (5e-5), shift of the rates by a loop on its own coil (3e-4 of the gain) |
 | D3 | full-MHD growth rates on island states, not only reduced MHD | nested limit, M3D-C1 |
-| D4 | large mode tables beyond the 32-bit limit of matrix entries, real matrices for the self-conjugate families | QA with \|n\| <= 13 on 24 cells |
+| D4 | large mode tables beyond the 32-bit limit of matrix entries. [Real matrices](stability-flux-coordinates.md#real-matrices) for equilibria with stellarator symmetry done | QA with \|n\| <= 13 on 24 cells |
 
 ### E. Error bands
 

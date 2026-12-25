@@ -262,6 +262,17 @@ delta counts it as unstable without a change of the lowest eigenvalue. `family_i
 the radial integral of |D^rho|^2, the dominant harmonic and the radius where
 m iota + n = 0.
 
+<a id="real-matrices"></a>**Real matrices.** Stellarator symmetry maps (theta, zeta) to (-theta, -zeta) and turns D^rho against the other two components, so in the
+harmonics e^(i(m theta + n zeta)) every entry of A and M that couples D^rho to another component is imaginary and the rest is real. With
+D = i for one kind of unknown and 1 for the other
+
+    conj(D) A D x = lambda conj(D) M D x
+
+is real. `s0_prepare` finds D from the entries and keeps the complex form if there is none. The forbidden parts are rounding,
+4e-11 of the diagonal on precise QA and W7-X, and are set to zero, up to a limit of 1e-8. The real LDL^T has a quarter of the entries of
+the real embedding of a complex matrix. Precise QA with a well, 109 harmonics on 24 cells: 26 s and 5.1 GB instead of 83 s and 10.8 GB, eigenvalue equal to
+five digits. The factor of M is kept for all shifts.
+
 **Rigid core.** With edges(0) = rho_c > 0 the space is an annulus around a
 rigid conducting core: D^rho vanishes at rho_c, D^theta and D^zeta are free.
 

@@ -16,7 +16,7 @@ module milca_ideal_families
     use fortfem_bspline_feec, only: evaluate_bspline_basis
     use milca_ideal_flux, only: flux_space_t, flux_space_init, flux_assemble, &
         flux_equilibrium_t, flux_point_t
-    use milca_s0_spectrum, only: s0_pencil_t, s0_report_t, s0_prepare, s0_solve, &
+    use milca_s0_spectrum, only: s0_pencil_t, s0_report_t, s0_prepare, s0_shift, s0_solve, &
         s0_polish
     implicit none
     private
@@ -157,7 +157,7 @@ contains
         ! from the cluster at zero.
         shift = merge(-4*delta, -max(delta, 1e-3_dp), mode%below > 0)
         do j = 1, 60
-            call s0_prepare(pencil, stiffness, mass, cmplx(shift, 0, dp), report)
+            call s0_shift(pencil, cmplx(shift, 0, dp), report)
             if (report%below == 0) exit
             shift = 4*shift
         end do
@@ -184,7 +184,7 @@ contains
             lo = shift; hi = -delta
             do while (hi - lo > 1e-3_dp*abs(hi))
                 mid = (lo + hi)/2
-                call s0_prepare(pencil, stiffness, mass, cmplx(mid, 0, dp), report)
+                call s0_shift(pencil, cmplx(mid, 0, dp), report)
                 if (report%below < 0) return
                 if (report%below == 0) then
                     lo = mid

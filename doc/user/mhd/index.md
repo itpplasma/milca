@@ -34,7 +34,7 @@ the stated dimension and one family of coupled Fourier harmonics on top.
 | [Linear stability](stability.html) | ideal external and internal modes, wall, vacuum | ideal, fixed boundary | ideal and resistive, fixed or free edge, ideal or resistive wall |
 | [Alfvén waves](alfven.html) | continuum | continuum, gap modes, fast-ion drive | continuum, gap modes |
 | [Response to external coils](response.html) | layer models | shielded, ideal, resistive | not available |
-| [Nonlinear MHD](nonlinear.html) | not available | full visco-resistive MHD, tests only | steady states with one island in a circular torus |
+| [Nonlinear MHD](nonlinear.html) | not available | full visco-resistive MHD, tests only | reduced MHD: tearing modes of tokamaks and stellarators up to saturation, with bootstrap current. Steady states with one island in a circular torus |
 
 The [gaps and bugs](gaps.html) page lists what is missing.
 
@@ -48,6 +48,7 @@ The [gaps and bugs](gaps.html) page lists what is missing.
 | kink, tearing and ballooning modes | `mhd_stability` | VMEC `wout` | [stability](stability.html) |
 | Alfvén waves and drive by fast ions | `ideal_continuum_vmec`, `ideal_alfven_vmec`, `alfven_continuum`, `alfven_global`, `tae_drive` | VMEC `wout` or Boozer `.bc` | [Alfvén waves](alfven.html) |
 | tokamak in the field of external coils | `gs_vacuum_3d`, `gs_response_3d` | G-EQDSK, coils | [response](response.html) |
+| tearing mode up to saturation | `reduced_tearing` | namelist, VMEC `wout` | [nonlinear](nonlinear.html) |
 | pressure and field around a magnetic island | `island_heat`, `island_pressure` | arguments | [nonlinear](nonlinear.html) |
 | vacuum response for JOREK | `jorek_vacuum` | JOREK `boundary.txt` | [nonlinear](nonlinear.html) |
 
