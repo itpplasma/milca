@@ -10,6 +10,7 @@ program test_vmec_flux_gradient
     ! in the family n = 1 and in n = 0, whose field links the torus, without a wall, with
     ! an ideal and with a resistive one. The position of the ideal wall and the conductance of
     ! the resistive one are further parameters. Last with an opening in the wall and with coils.
+    ! With the argument resistive the growth rate of a resistive and viscous plasma instead.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_ideal_flux, only: flux_space_t, flux_space_init
     use milca_ideal_families, only: family_mode_t, family_lowest
@@ -17,6 +18,8 @@ program test_vmec_flux_gradient
         flux_eigenvalue_jvp
     use milca_vacuum_family, only: vacuum_matrix
     use milca_resistive_wall, only: wall_growth
+    use milca_resistive_families, only: resistive_modes
+    use milca_resistive_gradient, only: resistive_growth_gradient
     use milca_coil_circuits, only: coil_circuits_t
     use milca_coils_3d, only: coil_set_from_polylines
     use milca_local_ballooning, only: ballooning_t, local_ballooning, ballooning_gradient
@@ -40,7 +43,11 @@ program test_vmec_flux_gradient
     type(flux_gradient_t) :: points
     type(vmec_gradient_t) :: slope
     type(ballooning_t) :: line
-    logical :: local = .false., free = .false.
+    logical :: local = .false., free = .false., resistive = .false.
+    character(16) :: mode_of_test = ''
+    real(dp), parameter :: nu = 2e-3_dp
+    real(dp) :: eta = 1e-3_dp
+    complex(dp) :: rate_near = (-0.057_dp, 0.67_dp), part = (1.0_dp, 0.0_dp)
     integer, parameter :: grid(2) = [28, 20]
     real(dp), parameter :: rate = 0.2_dp
     integer, allocatable :: ms(:), ns_f(:)
@@ -62,6 +69,11 @@ program test_vmec_flux_gradient
     base%flux = -0.5_dp
     symmetric = base
     call move(base%r); call move(base%z); call move(base%l)
+    call get_command_argument(1, mode_of_test)
+    if (mode_of_test == 'resistive') then
+        call resistive_rate()
+        stop
+    end if
     call flux_space_init(space, [(j/8.0_dp, j=0, 8)], 3, m, n, 2, 20, 12, ok)
     if (ok /= 0) error stop 'space'
     call family_lowest(space, state(symmetric, .false.), gam, 1.0_dp, 1e-6_dp, mode)
@@ -138,6 +150,52 @@ contains
             c(k, :) = cos(d)*c(k, :)
         end do
     end subroutine move
+
+    subroutine resistive_rate()
+        complex(dp) :: gamma
+        complex(dp), allocatable :: field(:)
+        real(dp), parameter :: d = 1e-3_dp
+        real(dp) :: value(-2:2), start
+        integer :: k
+        resistive = .true.
+        call flux_space_init(space, [(j/8.0_dp, j=0, 8)], 3, m, n, 2, 20, 12, ok, resistive=.true., &
+            viscous=.true.)
+        if (ok /= 0) error stop 'resistive space'
+        call resistive_mode(state(base, .false.), gamma, field)
+        rate_near = gamma*(1 + 1e-4_dp)
+        do k = 1, 2
+            part = merge((1.0_dp, 0.0_dp), (0.0_dp, -1.0_dp), k == 1)
+            if (k == 2 .and. abs(aimag(gamma)) < 1e-6_dp*abs(gamma)) exit
+            call resistive_growth_gradient(space, state(base, .false.), gam, 1.0_dp, eta, gamma, &
+                field, points, ok, viscosity=nu, part=part)
+            if (ok /= 0) error stop 'resistive gradient'
+            print '(a,2es20.12,es10.2)', 'resistive growth rate, defect', gamma, points%defect
+            call compare()
+        end do
+        start = eta
+        do k = -2, 2
+            eta = start*exp(k*d)
+            value(k) = resolved(0.0_dp)
+        end do
+        eta = start
+        fine = (8*(value(1) - value(-1)) - value(2) + value(-2))/(12*d)
+        print '(a,2es20.12)', 'resistivity', points%resistivity, fine
+        if (abs(points%resistivity - fine) > 1e-6_dp*abs(fine)) error stop 'resistivity'
+        print '(a)', 'PASS resistive growth rate'
+    end subroutine resistive_rate
+
+    subroutine resistive_mode(eq, gamma, field)
+        type(vmec_flux_t), intent(in) :: eq
+        complex(dp), intent(out) :: gamma
+        complex(dp), allocatable, intent(out) :: field(:)
+        complex(dp), allocatable :: x(:, :)
+        complex(dp) :: rates(1)
+        real(dp) :: residual(1)
+        allocate (x(space%ndof, 1))
+        call resistive_modes(space, eq, gam, 1.0_dp, eta, rate_near, rates, x, residual, ok, nu)
+        if (ok /= 0) error stop 'resistive mode'
+        gamma = rates(1); field = x(:, 1)
+    end subroutine resistive_mode
 
     subroutine free_mode(eq, mode)
         type(vmec_flux_t), intent(in) :: eq
@@ -320,10 +378,10 @@ contains
             ! The vacuum term is the derivative before discretisation: its error is 1e-5 on
             ! this grid and 1e-6 on 40 x 28 points.
             ! The eigenvalue is rounded at 1e-14, which the weights of the differences turn
-            ! into at most 1.7e-14/h.
+            ! into at most 1.7e-14/h. The search for a resistive mode leaves 1e-13.
             ! With openings and coils it is 7e-4 here and 8e-5 there.
             if (abs(product - fine) > merge(merge(1e-3_dp, 5e-5_dp, allocated(circuits)), 1e-7_dp, &
-                free)*abs(fine) + 1.7e-14_dp/h) error stop 'difference'
+                free)*abs(fine) + merge(1e-13_dp, 1.7e-14_dp, resistive)/h) error stop 'difference'
         end do
     end subroutine compare
 
@@ -383,7 +441,14 @@ contains
         type(family_mode_t) :: moved
         type(ballooning_t) :: bent
         type(data_t) :: d
+        complex(dp) :: gamma
+        complex(dp), allocatable :: field(:)
         d = shifted(step)
+        if (resistive) then
+            call resistive_mode(state(d, .false.), gamma, field)
+            resolved = real(part*gamma, dp)
+            return
+        end if
         if (local) then
             call local_ballooning(state(d, .false.), 0.6_dp, 0.7_dp, 0.4_dp, 12.0_dp, 120, &
                 1.0_dp, bent, ok)
