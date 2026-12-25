@@ -93,5 +93,6 @@
   raxis_cc = 10.6743, 1.73576, 0.18311, 0.0197878, zaxis_cs = -0, 1.52695, 0.17533, 0.0194884,
   map_mpol = 6, map_ntor = 6, radial_elements = 8, max_iterations = 400,
   free_boundary = .true., coils_file = 'coils.qa', extcur(1) = 3.324, free_solver = 'trust', lambda_form = 'harmonic',
-  free_angle = 'slice', free_start = 'deck', free_continuation = .false., wout_file = 'wout_coils.nc', coil_growth_file = 'growth.nml'
+  free_angle = 'slice', free_start = 'deck', free_continuation = .false., wout_file = 'wout_coils.nc', coil_growth_file = 'growth.nml',
+  symmetry_surfaces = 0.25, 0.95
 /

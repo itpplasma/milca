@@ -87,6 +87,10 @@ and `coil_first`, the first point of each coil. It needs a converged state in pr
 with `prescribe_current`. One adjoint solve gives all derivatives
 ([equations](spline-fourier-map.md#derivatives-in-the-data)).
 
+`symmetry_surfaces` lists up to 16 values of s between 0 and 1. The result file then holds `symmetry_error`, the root mean square
+[deviation from quasi-symmetry](stability-flux-coordinates.md#deviation-from-quasi-symmetry) with the helicity `helicity` on
+these surfaces, and its derivatives `symmetry_coil_current` and `symmetry_coil_points` (1/m), under the same conditions.
+
 The boundary of the map is free, and the exterior field solves the
 boundary integral equation (`vacuum_method = 'nystrom'`, the default) or is a
 fit of point sources inside the plasma to the Neumann data of the coil field

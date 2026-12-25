@@ -15,23 +15,26 @@ towards RESULT RATE LENGTH FIRST COILS OUT [EARLIER ...]
                              growth rate to RATE. Smallest: in the norm of the errors of `spread` with
                              the correlation length LENGTH. COILS are the coils of RESULT. The step also
                              keeps the linear growth rates of the results EARLIER at RATE, whose fastest
-                             mode can be another one
+                             mode can be another one. Limits from the environment: SYMMETRY, largest
+                             deviation from quasi-symmetry, for a result with symmetry_surfaces, and
+                             DISTANCE (m), smallest distance between the points of two coils
 """
+import os
 import sys
 
 import numpy as np
 from netCDF4 import Dataset
 
 
-def load(path):
+def load(path, value="growth_rate", slope="growth"):
     with Dataset(path) as f:
         f.set_auto_mask(False)
-        x, g = (f[k][:] for k in ("coil_points", "growth_coil_points"))
+        x, g = (f[k][:] for k in ("coil_points", f"{slope}_coil_points"))
         if x.shape[0] != 3:
             x, g = x.T, g.T
         first = f["coil_first"][:].astype(int) - 1
-        return x.T, g.T, np.append(first, x.shape[1]), float(f["growth_rate"][...]), \
-            f["growth_coil_current"][:]
+        return x.T, g.T, np.append(first, x.shape[1]), float(f[value][...]), \
+            f[f"{slope}_coil_current"][:]
 
 
 def covariance(x, sigma, length):
@@ -44,9 +47,9 @@ def covariance(x, sigma, length):
     return sigma**2 * c / c[0, 0]
 
 
-def symmetric(x, d, periods):
-    # Mean over the rotations by a field period and the half turn about the x axis
-    out = np.zeros_like(d)
+def images(x, periods):
+    # Rotations by a field period and the half turn about the x axis, and the points they exchange
+    out = []
     for k in range(periods):
         a = 2 * np.pi * k / periods
         turn = np.array([[np.cos(a), -np.sin(a), 0], [np.sin(a), np.cos(a), 0], [0, 0, 1]])
@@ -56,8 +59,24 @@ def symmetric(x, d, periods):
             near = np.argmin(((image[:, None, :] - x[None]) ** 2).sum(-1), axis=1)
             if np.abs(x[near] - image).max() > 1e-6 * np.abs(x).max():
                 sys.exit("the coils do not have the symmetry")
-            out += d[near] @ t
-    return out / (2 * periods)
+            out.append((near, t))
+    return out
+
+
+def symmetric(x, d, periods):
+    # Mean over the images
+    return sum(d[near] @ t for near, t in images(x, periods)) / (2 * periods)
+
+
+def distances(x, first, limit, periods):
+    # Smallest distance, and for each point of the coils of half a period with another coil closer
+    # than 1.2 limit: both points, distance and direction
+    coil = np.repeat(np.arange(len(first) - 1), np.diff(first))
+    d = np.linalg.norm(x[:, None] - x, axis=2)
+    d[coil[:, None] == coil] = np.inf
+    half = first[(len(first) - 1) // (2 * periods)]
+    pairs = [(i, int(np.argmin(d[i]))) for i in range(half)]
+    return d.min(), [(i, j, d[i, j], (x[i] - x[j]) / d[i, j]) for i, j in pairs if d[i, j] < 1.2 * limit]
 
 
 def write(coils, out, first, d):
@@ -109,23 +128,50 @@ def main():
         target, length = map(float, sys.argv[3:5])
         origin, coils, out = sys.argv[5:8]
         moved = x - points(origin, first)
-        # min |d| with rate_k + g_k.(d - moved_k) <= target, by d = -sum_k c_k S C g_k with c_k >= 0
-        # from Hildreth's iteration. S keeps the symmetry of the coils.
+        # min |d| with rate_k + g_k.(d - moved_k) <= target and the same for the limits, by
+        # d = -sum_k c_k S C g_k with c_k >= 0 from Hildreth's iteration. S keeps the symmetry of the coils.
         start = points(origin, first)
-        rows, smooth, room = [], [], []
+        turns = images(start, periods(coils))
+        spread = [covariance(start[a:b], 1.0, length) for a, b in zip(first[:-1], first[1:])]
+        rows, room = [], []
         for name in [path, *sys.argv[8:]]:
             xk, gk, _, rk, _ = load(name)
-            sk = np.concatenate([covariance(start[a:b], 1.0, length) @ gk[a:b]
-                                 for a, b in zip(first[:-1], first[1:])])
             rows.append(gk)
-            smooth.append(symmetric(start, sk, periods(coils)))
             room.append(target - rk + (gk * (xk - start)).sum())
+        results = len(rows)
+        if "SYMMETRY" in os.environ:
+            _, gk, _, deviation, _ = load(path, "symmetry_error", "symmetry")
+            print(f"deviation from quasi-symmetry {deviation:.4e}")
+            rows.append(gk)
+            room.append(float(os.environ["SYMMETRY"]) - deviation + (gk * moved).sum())
+        if "DISTANCE" in os.environ:
+            limit = float(os.environ["DISTANCE"])
+            nearest, close = distances(x, first, limit, periods(coils))
+            print(f"smallest distance of two coils {nearest:.4f} m, {len(close)} close points")
+            for i, j, value, along in close:
+                g_ij = np.zeros_like(x)
+                g_ij[i], g_ij[j] = -along, along
+                rows.append(g_ij)
+                room.append(value - limit + (g_ij * moved).sum())
+        smooth = []
+        for r in rows:
+            r = sum(r[near] @ t for near, t in turns) / len(turns)
+            smooth.append(np.concatenate([c @ r[a:b] for c, a, b in zip(spread, first[:-1], first[1:])]))
         gram = np.array([[(a * b).sum() for b in smooth] for a in rows])
+        size = np.sqrt(np.diag(gram))
+        gram /= size[:, None] * size
+        room = np.array(room) / size
         c = np.zeros(len(rows))
         for _ in range(20000):
+            before = c.copy()
             for k in range(len(c)):
-                c[k] = max(0.0, c[k] - (room[k] + gram[k] @ c) / gram[k, k])
-        print("weights of the results", " ".join(f"{v:.2e}" for v in c / c.sum()))
+                c[k] = max(0.0, c[k] - room[k] - gram[k] @ c)
+            if np.abs(c - before).max() < 1e-10 * np.abs(c).max():
+                break
+        else:
+            print("no displacement meets all limits")
+        c /= size
+        print("weights of the results", " ".join(f"{v:.2e}" for v in c[:results] / c[:results].sum()))
         d = -sum(v * m for v, m in zip(c, smooth))
         rms = np.sqrt((d**2).sum(axis=1).mean())
         print(f"from the first coils: root mean square {rms:.3e} m,"

@@ -50,7 +50,9 @@ program test_spline_fourier_coil_sensitivity
         flux_eigenvalue_jvp
     use milca_local_ballooning, only: ballooning_t, local_ballooning, ballooning_gradient
     use milca_coils_3d, only: coil_set_from_polylines, coil_set_b_pullback
-    use milca_coil_growth, only: coil_growth_t, coil_growth
+    use milca_coil_growth, only: coil_slope_t, coil_growth_t, coil_growth, coil_symmetry
+    use milca_flux_symmetry, only: flux_symmetry_error
+    use milca_flux_sfl, only: sfl_flux_t, sfl_flux_init, SFL_BOOZER
     use milca_stability_driver, only: given, family_study, found_growth, r0, mass_density
     use fortopt_trust_region, only: trust_region_options_t, trust_region_result_t
     implicit none
@@ -89,6 +91,11 @@ program test_spline_fourier_coil_sensitivity
     integer :: k, j, ok, io
     logical :: free, kink ! kink: uniform current, for an external mode (2, -1)
     type(coil_growth_t) :: growth
+    type(coil_slope_t) :: symmetry
+    type(sfl_flux_t) :: boozer
+    real(dp) :: deviation, same
+    ! The deviation from quasi-helical symmetry on two surfaces
+    real(dp), parameter :: surfaces(2) = [0.3_dp, 0.9_dp]
     character(:), allocatable :: reason
     character(8) :: arg
     call get_command_argument(1, arg)
@@ -150,12 +157,19 @@ program test_spline_fourier_coil_sensitivity
             "conjugates = F, cells = 8, core = 0, nvt = 48, nvz = 24, ntheta = 24, nzeta = 10 /"
         close (io)
         field = coils(amps, 0.0_dp)
-        call coil_growth(base, vac%sf_vacuum_t, field, 'coil_growth_test.nml', growth, reason)
+        call coil_growth(linear, base, vac%sf_vacuum_t, field, 'coil_growth_test.nml', growth, reason)
         if (len(reason) > 0) then
             print '(a)', reason
             error stop 'coil_growth'
         end if
         if (.not. growth%rate > 0) error stop 'coil_growth needs an unstable mode'
+        call coil_symmetry(linear, base, vac%sf_vacuum_t, field, surfaces, 1, deviation, symmetry, ok)
+        if (ok /= 0) error stop 'coil_symmetry'
+        same = asymmetry(base, .true.)
+        print '(a,2es20.12)', 'deviation from quasi-symmetry, in Boozer angles', deviation, same
+        ! 2.5e-5 for every resolution of the Boozer angles: the averages of B_theta and B_zeta depend on
+        ! the angles by the current through the surface, which only the exact equilibrium has not.
+        if (.not. abs(deviation - same) < 1e-4_dp*deviation) error stop 'deviation in Boozer angles'
     end if
     do k = 1, size(groups)
         ! The free boundary takes the coil currents, one mixed direction and the coil shape.
@@ -206,9 +220,27 @@ program test_spline_fourier_coil_sensitivity
         ! The derivative is that of the exact vacuum energy: 3.1e-4, 1.0e-4 and 3.8e-5 on
         ! 24 x 12, 32 x 16 and 48 x 24 points.
         if (.not. abs(product - fine) < 1e-4_dp*abs(fine)) error stop 'slope of the rate'
+        product = coil*dot_product(symmetry%current/amps, damps) + shift*sum(symmetry%points*motion())
+        fine = (8*(asymmetry(up) - asymmetry(down)) - (asymmetry(up2) - asymmetry(down2)))/(12*h)
+        print '(2a,2es20.12)', groups(k), ' deviation from quasi-symmetry', product, fine
+        if (.not. abs(product - fine) < rounding*slope_tol*abs(fine)) error stop 'slope of the deviation'
     end do
     print '(a)', 'PASS derivatives with prescribed current, '//trim(arg)
 contains
+    real(dp) function asymmetry(map, straight)
+        type(sf_map_t), intent(in) :: map
+        logical, intent(in), optional :: straight ! in Boozer angles
+        type(vmec_flux_t) :: chart
+        call sf_flux(map, 401, 1.0_dp, chart)
+        if (present(straight)) then
+            call sfl_flux_init(boozer, chart, SFL_BOOZER, map%nfp, 65, 12, 8, 48, 32, ok)
+            if (ok /= 0) error stop 'Boozer angles'
+            call flux_symmetry_error(boozer, sqrt(surfaces), 1, map%nfp, [32, 16], asymmetry)
+        else
+            call flux_symmetry_error(chart, sqrt(surfaces), 1, map%nfp, [32, 16], asymmetry)
+        end if
+    end function asymmetry
+
     function spread_out(start) result(w)
         real(dp), intent(in) :: start
         real(dp) :: w(3, size(theta))
