@@ -1,0 +1,1 @@
+&stability mass_density=4.15e-7, free=T, delta=1e-6, n0=1, cells=8, nvt=96, nvz=64, mpad=6, ksides=2 /

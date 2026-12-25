@@ -50,6 +50,8 @@ program test_spline_fourier_coil_sensitivity
         flux_eigenvalue_jvp
     use milca_local_ballooning, only: ballooning_t, local_ballooning, ballooning_gradient
     use milca_coils_3d, only: coil_set_from_polylines, coil_set_b_pullback
+    use milca_coil_growth, only: coil_growth_t, coil_growth
+    use milca_stability_driver, only: given, family_study, found_growth, r0, mass_density
     use fortopt_trust_region, only: trust_region_options_t, trust_region_result_t
     implicit none
     character(8), parameter :: groups(6) = [character(8) :: 'edge', 'current', 'pressure', &
@@ -84,11 +86,14 @@ program test_spline_fourier_coil_sensitivity
     real(dp), parameter :: theta(4) = [0.3_dp, 1.9_dp, 3.4_dp, 5.2_dp], &
         phi(4) = [0.1_dp, 0.8_dp, 1.7_dp, 2.9_dp]
     type(sf_edge_t) :: weights, dedge
-    integer :: k, j, ok
-    logical :: free
+    integer :: k, j, ok, io
+    logical :: free, kink ! kink: uniform current, for an external mode (2, -1)
+    type(coil_growth_t) :: growth
+    character(:), allocatable :: reason
     character(8) :: arg
     call get_command_argument(1, arg)
-    free = arg == 'free'
+    kink = arg == 'kink'
+    free = arg == 'free' .or. kink
     h = 1e-3_dp; coil = 0; shift = 0
     call solve(base, vac, 0.0_dp)
     if (free) then
@@ -129,8 +134,29 @@ program test_spline_fourier_coil_sensitivity
         field = coils(amps, 0.0_dp)
         call coil_set_b_pullback(field%coils, amps, x, weight, gradient_weight, &
             coil_slope(:, j), shape_slope(:, :, j))
+        ! The two window coils are images of each other
+        error = abs(coil_slope(3, j) - coil_slope(4, j))/abs(coil_slope(3, j))
+        do k = 1, 4
+            error = max(error, maxval(abs(shape_slope(:, 2*nloop + 4 + k, j) &
+                - turned(shape_slope(:, 2*nloop + k, j))))/maxval(abs(shape_slope(:, :, j))))
+        end do
+        if (.not. error < 1e-10_dp) error stop 'derivatives of equivalent coils'
     end do
     print '(a,2es20.12)', 'eigenvalue, ballooning gamma^2', mode%lambda, line%gamma2
+    if (kink) then
+        ! The growth rate of a mode with a free edge as nested_equilibrium returns it
+        open (newunit=io, file='coil_growth_test.nml', status='replace')
+        write (io, '(a)') "&stability mass_density = 1e-7, free = T, chart = 'vmec', rows = -1,1,4, "// &
+            "conjugates = F, cells = 8, core = 0, nvt = 48, nvz = 24, ntheta = 24, nzeta = 10 /"
+        close (io)
+        field = coils(amps, 0.0_dp)
+        call coil_growth(base, vac%sf_vacuum_t, field, 'coil_growth_test.nml', growth, reason)
+        if (len(reason) > 0) then
+            print '(a)', reason
+            error stop 'coil_growth'
+        end if
+        if (.not. growth%rate > 0) error stop 'coil_growth needs an unstable mode'
+    end if
     do k = 1, size(groups)
         ! The free boundary takes the coil currents, one mixed direction and the coil shape.
         if (free .and. k > 1 .and. k < 5) cycle
@@ -173,6 +199,13 @@ program test_spline_fourier_coil_sensitivity
                 error stop 'transpose'
             if (.not. abs(product - fine) < rounding*slope_tol*abs(fine)) error stop 'slope'
         end do
+        if (.not. kink .or. k == 5) cycle
+        product = coil*dot_product(growth%current/amps, damps) + shift*sum(growth%points*motion())
+        fine = (8*(rate(up) - rate(down)) - (rate(up2) - rate(down2)))/(12*h)
+        print '(2a,2es20.12)', groups(k), ' growth rate', product, fine
+        ! The derivative is that of the exact vacuum energy: 3.1e-4, 1.0e-4 and 3.8e-5 on
+        ! 24 x 12, 32 x 16 and 48 x 24 points.
+        if (.not. abs(product - fine) < 1e-4_dp*abs(fine)) error stop 'slope of the rate'
     end do
     print '(a)', 'PASS derivatives with prescribed current, '//trim(arg)
 contains
@@ -191,7 +224,7 @@ contains
 
     real(dp) elemental function current(s)
         real(dp), intent(in) :: s
-        current = 1.1e6_dp*s*(2 - s)
+        current = merge(0.98e6_dp*s, 1.1e6_dp*s*(2 - s), kink)
     end function current
 
     subroutine direction(group)
@@ -362,6 +395,15 @@ contains
             if (status /= 0) error stop 'equilibrium'
         end if
     end subroutine solve
+
+    real(dp) function rate(map)
+        type(sf_map_t), intent(in) :: map
+        type(vmec_flux_t) :: moved
+        call sf_flux(map, 401, 1.0_dp, moved)
+        given = moved
+        call family_study('')
+        rate = found_growth/(r0*sqrt(mu0*mass_density))
+    end function rate
 
     real(dp) function value(map, which)
         type(sf_map_t), intent(in) :: map

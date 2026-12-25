@@ -11,7 +11,7 @@ module milca_resistive_wall
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_value, ieee_quiet_nan
     use fortsparse, only: csc_z_t, csc_matvec, fortsparse_status_t, FORTSPARSE_OK
-    use fortnum_lapack_syev, only: fortnum_zhegv
+    use fortnum_lapack_syev, only: fortnum_zheev
     use fortnum_lapack_geev, only: fortnum_zgeev
     use milca_ideal_flux, only: flux_space_t, flux_assemble, flux_equilibrium_t
     use milca_ideal_families, only: family_mode_t, family_lowest, edge_response
@@ -98,27 +98,52 @@ contains
         end function stationary_rate
 
         subroutine wall_mode()
-            ! Lowest eigenvalue and unit eigenvector y of the small matrix
-            complex(dp), allocatable :: small(:, :), one(:, :), work(:)
-            real(dp), allocatable :: values(:), rwork(:)
+            ! Lowest eigenvalue and unit eigenvector y of the small matrix D + growth - B^H B,
+            ! where B^H B = C^H (K + growth^2 M)^(-1) C has the rank of the harmonics only.
+            ! lowest is where the largest eigenvalue of B (D + growth - lowest)^(-1) B^H, which
+            ! rises and is convex below the smallest decay rate, passes one.
+            complex(dp), allocatable :: modes(:, :), b(:, :), a(:, :), work(:)
+            real(dp), allocatable :: values(:), rwork(:), decay(:)
+            real(dp) :: low, high, next, first
             integer :: n, j, info
-            n = size(space%wall_decay)
+            n = space%nh
             call edge_response(space, stiffness, mass, cmplx(growth**2, 0, dp), &
-                unit_forces(space%nh), response, status)
+                unit_forces(n), response, status)
             if (status%code /= FORTSPARSE_OK) return
-            small = -matmul(conjg(transpose(space%wall_coupling)), &
-                matmul(response(edge, :), space%wall_coupling))
-            small = (small + conjg(transpose(small)))/2
-            allocate(one(n, n), source=(0.0_dp, 0.0_dp))
-            allocate(values(n), rwork(3*n), work(33*n))
+            allocate (values(n), rwork(3*n), work(33*n))
+            modes = response(edge, :)
+            modes = (modes + conjg(transpose(modes)))/2
+            call fortnum_zheev('V', 'U', n, modes, n, values, work, size(work), rwork, info)
+            ! Above the growth rate with an ideal wall the response is positive.
+            if (info /= 0 .or. values(1) < -1e-8_dp*values(n)) then
+                status%code = FORTSPARSE_OK + 1; return
+            end if
+            b = matmul(conjg(transpose(modes)), space%wall_coupling)
             do j = 1, n
-                small(j, j) = small(j, j) + space%wall_decay(j) + growth
-                one(j, j) = 1
+                b(j, :) = sqrt(max(values(j), 0.0_dp))*b(j, :)
             end do
-            call fortnum_zhegv(1, 'V', 'U', n, small, n, one, n, values, work, size(work), &
-                rwork, info)
-            if (info /= 0) status%code = FORTSPARSE_OK + 1
-            lowest = values(1); y = small(:, 1)
+            decay = space%wall_decay + growth
+            first = minval(decay)
+            low = first - sum(abs(b)**2); high = first
+            lowest = merge(0.0_dp, (low + high)/2, low < 0)
+            do
+                a = matmul(b/spread(decay - lowest, 1, n), conjg(transpose(b)))
+                call fortnum_zheev('V', 'U', n, a, n, values, work, size(work), rwork, info)
+                if (info /= 0) then
+                    status%code = FORTSPARSE_OK + 1; return
+                end if
+                y = conjg(matmul(conjg(a(:, n)), b))/(decay - lowest)
+                if (values(n) > 1) then
+                    high = lowest
+                else
+                    low = lowest
+                end if
+                next = lowest - (values(n) - 1)/sum(abs(y)**2)
+                if (.not. (next > low .and. next < high)) next = (low + high)/2
+                if (abs(next - lowest) <= 4*epsilon(1.0_dp)*max(abs(lowest), first)) exit
+                lowest = next
+            end do
+            y = y/norm2(abs(y))
         end subroutine wall_mode
     end subroutine wall_growth
 
