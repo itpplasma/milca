@@ -226,7 +226,7 @@ The [input](https://github.com/itpplasma/milca/blob/main/examples/stability/stel
 
 It prints the growth rate, and over time the change of the magnetic energy and the kinetic energy of each toroidal mode number.
 
-- Choose `growth` somewhat above the expected rate.
+- Choose `growth` 10 to 30 % above the expected rate. The solves fail next to the rate itself, and the program says so.
 - `modes` has to include the harmonics of the equilibrium itself and those that couple to the mode. With four field periods the equilibrium has n = 4 and 8, and
   n = 1 couples to 3, 5, 7 and 9: `modes = 5` gives a [rate](https://github.com/itpplasma/milca/blob/main/docs/stability-benchmarks.md#tearing-mode-of-a-rotating-ellipse-in-full-mhd) 0.8 % higher than `modes = 9`.
 - The factor of the coupled harmonics sets the memory: 45 GB with 8 rings of degree 3 and `modes = 5`, 49 GB with 9 rings of degree 2 and `modes = 9`.
