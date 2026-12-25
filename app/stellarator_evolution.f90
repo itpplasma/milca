@@ -11,7 +11,7 @@ program stellarator_evolution
     use milca_vrmhd_fourier, only: vrmhd_fourier_t
     use milca_vrmhd_fourier_evolve, only: vrmhd_fourier_evolve_t, vrmhd_fourier_evolve_build, &
         vrmhd_fourier_evolve_expand, vrmhd_fourier_evolve_spectrum, vrmhd_fourier_mapped_energies
-    use milca_vrmhd_fourier_nonlinear, only: vrmhd_fourier_nonlinear_residual
+    use milca_vrmhd_fourier_nonlinear, only: vrmhd_fourier_nonlinear_residual, VRMHD_NEGATIVE
     use milca_vrmhd_nested, only: vrmhd_nested_state
     use milca_vrmhd_parameters, only: vrmhd_parameters_t
     implicit none
@@ -153,6 +153,8 @@ contains
         do k = 0, outputs
             if (k > 0) then
                 call bdf_integrate_to(problem, state, k*step, options, report, info)
+                if (info%code /= FORTNUM_OK .and. report%callback_status == VRMHD_NEGATIVE) &
+                    call fail('time step: the density or a temperature falls below zero')
                 if (info%code /= FORTNUM_OK) call fail('time step')
                 steps = steps + report%accepted
             end if

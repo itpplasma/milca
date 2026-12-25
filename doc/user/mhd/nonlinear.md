@@ -194,6 +194,7 @@ It prints the two rates next to `growth`, and over time the energies of field an
   degree 3 it is 3.5 % and 0.06 %
   ([comparison](https://github.com/itpplasma/milca/blob/main/docs/stability-benchmarks.md#tearing-mode-of-a-torus-in-full-mhd)).
 - Start from a small `seed`. A large one excites Alfven waves, which force short time steps.
+- `the density or a temperature falls below zero` ends a run in which the mode has emptied or cooled a place completely. The resistivity is undefined there.
 - The resistivity is \((T/T_0)^{-3/2}/S\) with the axis temperature \(T_0\) and `lundquist` \(S\). For a comparison with `mhd_stability` give that
   program the `conductivity` \((T/T_0)^{3/2}\). In an `equilibrium` from a file the source \(J_s\) carries the whole current.
 - Heat and particle diffusion lower the rate of a pressure-driven mode.

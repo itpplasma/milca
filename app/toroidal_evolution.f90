@@ -11,6 +11,7 @@ program toroidal_evolution
     use milca_vrmhd_drive, only: vrmhd_drive_build, VRMHD_LOOP_VOLTAGE_SOURCE
     use milca_vrmhd_steady, only: vrmhd_steady_solve, vrmhd_steady_options_t, vrmhd_steady_report_t
     use milca_vrmhd_fourier, only: vrmhd_fourier_t, vrmhd_fourier_build, vrmhd_fourier_spectrum
+    use milca_vrmhd_fourier_nonlinear, only: VRMHD_NEGATIVE
     use milca_vrmhd_fourier_evolve, only: vrmhd_fourier_evolve_t, vrmhd_fourier_evolve_build, &
         vrmhd_fourier_evolve_expand, vrmhd_fourier_energies
     use fortnum_ode_bdf, only: bdf_options_t, bdf_state_t, bdf_report_t, bdf_init, bdf_integrate_to
@@ -260,6 +261,8 @@ contains
                 (magnetic(k), kinetic(k), k=1, harmonics + 1)
             if (state%t >= duration) exit
             call bdf_integrate_to(problem, state, min(state%t + output_step, duration), options, report, info)
+            if (info%code /= FORTNUM_OK .and. report%callback_status == VRMHD_NEGATIVE) &
+                call fail('time step: the density or a temperature falls below zero')
             if (info%code /= FORTNUM_OK) call fail('time step')
             steps = steps + report%accepted
         end do
