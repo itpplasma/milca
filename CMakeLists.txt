@@ -422,7 +422,7 @@ target_link_libraries(milca_core PUBLIC fortnum_lapack77)
 # expression-valued facade #185, batched shape-derivative directions #186,
 # period derivative in the shape tangents #187, polar geometry cached #188,
 # second shape derivatives and transposed shape products #189).
-set(MILCA_FORTFEM_REVISION "f2521daa057689a6346e6ba807260debaa38221a")
+set(MILCA_FORTFEM_REVISION "0b80904c7bd3214e03d29a0b6b70bd39d53e500b")
 FetchContent_Declare(fortfem
     GIT_REPOSITORY https://github.com/lazy-fortran/fortfem.git
     GIT_TAG ${MILCA_FORTFEM_REVISION})

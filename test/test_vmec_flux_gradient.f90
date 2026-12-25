@@ -1,3 +1,27 @@
+module spinning_vmec
+    use, intrinsic :: iso_fortran_env, only: dp => real64
+    use milca_flux_chart, only: flux_point_t, flux_equilibrium_t
+    use milca_ideal_flux_vmec, only: vmec_flux_t
+    implicit none
+    private
+    public :: spinning_t
+    !> The state of a VMEC file with the angular velocity spin (1 + rho - 2 rho^2)
+    type, extends(flux_equilibrium_t) :: spinning_t
+        type(vmec_flux_t) :: rest
+        real(dp) :: spin = 0
+    contains
+        procedure :: evaluate => spinning_evaluate
+    end type spinning_t
+contains
+    subroutine spinning_evaluate(self, rho, theta, zeta, point)
+        class(spinning_t), intent(in) :: self
+        real(dp), intent(in) :: rho, theta, zeta
+        type(flux_point_t), intent(out) :: point
+        call self%rest%evaluate(rho, theta, zeta, point)
+        point%rotation = self%spin*[1 + rho - 2*rho**2, 1 - 4*rho, -4.0_dp]
+    end subroutine spinning_evaluate
+end module spinning_vmec
+
 program test_vmec_flux_gradient
     ! Derivative of an ideal eigenvalue in the Fourier coefficients of a VMEC
     ! state with two field periods (docs/stability-flux-coordinates.md): one
@@ -22,7 +46,10 @@ program test_vmec_flux_gradient
     use milca_resistive_families, only: resistive_modes
     use milca_resistive_gradient, only: resistive_growth_gradient
     use milca_coil_circuits, only: coil_circuits_t
-    use milca_coils_3d, only: coil_set_from_polylines
+    use milca_vacuum_gradient, only: vacuum_energy_gradient
+    use milca_flux_chart, only: flux_point_t
+    use spinning_vmec, only: spinning_t
+    use milca_coils_3d, only: coil_set_t, coil_set_from_polylines
     use milca_local_ballooning, only: ballooning_t, local_ballooning, ballooning_gradient
     use milca_ideal_flux_vmec, only: vmec_flux_t, vmec_flux_set
     use milca_vmec_flux_gradient, only: vmec_gradient_t, vmec_flux_pullback
@@ -47,7 +74,7 @@ program test_vmec_flux_gradient
     logical :: local = .false., free = .false., resistive = .false.
     character(16) :: mode_of_test = ''
     real(dp), parameter :: nu = 2e-3_dp
-    real(dp) :: eta = 1e-3_dp
+    real(dp) :: eta = 1e-3_dp, spin = 0, drift = 0, along_field = 0
     complex(dp) :: rate_near = (-0.057_dp, 0.67_dp), part = (1.0_dp, 0.0_dp)
     integer, parameter :: grid(2) = [28, 20]
     real(dp), parameter :: rate = 0.2_dp
@@ -75,6 +102,10 @@ program test_vmec_flux_gradient
     call get_command_argument(1, mode_of_test)
     if (mode_of_test == 'resistive') then
         call resistive_rate()
+        print '(a)', 'flow, ion drift and parallel viscosity'
+        spin = 0.05_dp; drift = 0.08_dp; along_field = 3e-3_dp
+        call resistive_rate()
+        spin = 0; drift = 0; along_field = 0
         free = .true.
         do case = 1, 4
             ms = merge([1, 0, 2, 1, 2, 3], [0, 0, 1, 1, 2, 2], case < 4)
@@ -126,6 +157,7 @@ program test_vmec_flux_gradient
         if (any(case == [6, 8])) then
             ! Stable without a wall: the energy only
             call vacuum_energy()
+            if (case == 8) call two_modes()
             cycle
         end if
         call flux_eigenvalue_gradient(space, state(base, .false.), gam, 1.0_dp, mode%lambda, &
@@ -138,7 +170,7 @@ program test_vmec_flux_gradient
         if (abs(points%defect) > 1e-8_dp*abs(mode%lambda)) error stop 'energy of the vacuum'
         call compare()
         if (allocated(conductance)) call wall_conductance()
-        if (allocated(points%wall)) call wall_position()
+        if (allocated(points%wall) .and. .not. allocated(circuits)) call wall_position()
         call vacuum_energy()
     end do
     free = .false.
@@ -187,14 +219,16 @@ contains
         do k = 1, 2
             part = merge((1.0_dp, 0.0_dp), (0.0_dp, -1.0_dp), k == 1)
             if (k == 2 .and. abs(aimag(gamma)) < 1e-6_dp*abs(gamma)) exit
-            call resistive_growth_gradient(space, state(base, .false.), gam, 1.0_dp, eta, gamma, &
+            call resistive_growth_gradient(space, spinning_t(state(base, .false.), spin), gam, 1.0_dp, eta, gamma, &
                 field, points, ok, viscosity=nu, part=part, vacuum_grid=points_of_edge, &
-                surface=surface, conductance=conductance, kept=kept, circuits=circuits)
+                surface=surface, conductance=conductance, kept=kept, circuits=circuits, drift=drift, &
+                parallel_viscosity=along_field)
             if (ok /= 0) error stop 'resistive gradient'
             print '(a,2es20.12,es10.2)', 'resistive growth rate, defect', gamma, points%defect
             call compare()
             if (allocated(conductance)) call wall_conductance()
-            if (allocated(points%wall)) call wall_position()
+            if (allocated(points%wall) .and. .not. allocated(circuits)) call wall_position()
+            if (spin > 0) call flow_speed()
             start = eta
             do j = -2, 2
                 eta = start*exp(j*d)
@@ -207,6 +241,29 @@ contains
         end do
     end subroutine resistive_rate
 
+    subroutine flow_speed()
+        real(dp), parameter :: d = 1e-3_dp
+        real(dp) :: value(-2:2), start
+        type(flux_point_t) :: e
+        type(spinning_t) :: flowing
+        integer :: k
+        start = spin
+        flowing = spinning_t(state(base, .false.), 1.0_dp)
+        along = 0
+        do k = 1, size(points%point)
+            call flowing%evaluate(points%at(1, k), points%at(2, k), points%at(3, k), e)
+            along = along + dot_product(points%point(k)%rotation, e%rotation)
+        end do
+        do k = -2, 2
+            spin = start + k*d
+            value(k) = resolved(0.0_dp)
+        end do
+        spin = start
+        fine = (8*(value(1) - value(-1)) - value(2) + value(-2))/(12*d)
+        print '(a,2es20.12)', 'flow speed', along, fine
+        if (abs(along - fine) > 1e-6_dp*abs(fine)) error stop 'flow speed'
+    end subroutine flow_speed
+
     subroutine resistive_mode(eq, gamma, field)
         type(vmec_flux_t), intent(in) :: eq
         complex(dp), intent(out) :: gamma
@@ -216,7 +273,8 @@ contains
         real(dp) :: residual(1)
         if (free) call free_space(eq)
         allocate (x(space%ndof, 1))
-        call resistive_modes(space, eq, gam, 1.0_dp, eta, rate_near, rates, x, residual, ok, nu)
+        call resistive_modes(space, spinning_t(eq, spin), gam, 1.0_dp, eta, rate_near, rates, x, residual, &
+            ok, nu, drift, along_field)
         if (ok /= 0) error stop 'resistive mode'
         gamma = rates(1); field = x(:, 1)
     end subroutine resistive_mode
@@ -302,6 +360,34 @@ contains
             error stop 'wall position'
     end subroutine wall_position
 
+    real(dp) function coil_change(slope) result(change)
+        type(flux_gradient_t), intent(in) :: slope
+        type(coil_set_t) :: moved, start
+        moved = bent(1.0_dp); start = bent(0.0_dp)
+        change = sum(slope%coils*(moved%a - start%a))
+    end function coil_change
+
+    function bent(step) result(coils)
+        ! The ring shifted, tilted and bent, alike in both periods
+        real(dp), intent(in) :: step
+        type(coil_set_t) :: coils
+        type(coil_circuits_t) :: rings
+        real(dp) :: x(3, 96), a, b
+        integer :: i, k
+        rings = windows()
+        do k = 0, 1
+            b = 0.3_dp + k*acos(-1.0_dp)
+            do i = 1, 48
+                a = 2*acos(-1.0_dp)*(i - 1)/48
+                x(:, i + 48*k) = rings%coils%a(:, i + 48*k) + step*[ &
+                    (0.5_dp + cos(a))*cos(b) - (0.3_dp + sin(a))*sin(b), &
+                    (0.5_dp + cos(a))*sin(b) + (0.3_dp + sin(a))*cos(b), 0.4_dp + 0.6_dp*cos(2*a)]
+            end do
+        end do
+        call coil_set_from_polylines(coils, [48, 48], x, status=ok)
+        if (ok /= 0) error stop 'bent coils'
+    end function bent
+
     subroutine vacuum_energy()
         ! Its derivative at one displacement of the edge, whose share in an eigenvalue of
         ! the family n = 0 is small. With a resistive wall that of the energy at one growth rate,
@@ -320,7 +406,7 @@ contains
         if (ok /= 0) error stop 'vacuum gradient'
         points%at = part%at(:, size(part%point) - grid(1)*grid(2) + 1:)
         points%point = part%point(size(part%point) - grid(1)*grid(2) + 1:)
-        if (allocated(part%wall) .and. lambda < 0) then
+        if (allocated(part%wall) .and. (lambda < 0 .or. allocated(kept))) then
             start = surface
             dx = wall_shift()
             do k = -2, 2
@@ -331,8 +417,21 @@ contains
             fine = (8*(value(1) - value(-1)) - value(2) + value(-2))/(12*2e-3_dp)
             along = sum(part%wall*dx)/(1 - part%conductance/(2*rate**2))
             print '(a,2es20.12)', 'wall position, vacuum energy', along, fine
-            ! 2.6e-4 on this grid, 2e-6 on 40 x 28 points
-            if (abs(along - fine) > 4e-4_dp*abs(fine)) error stop 'wall position in the energy'
+            ! 2.6e-4 on this grid, 2e-6 on 40 x 28 points, with openings and coils 1.2e-2 and 1.3e-3
+            if (abs(along - fine) > merge(2e-2_dp, 4e-4_dp, allocated(kept))*abs(fine)) &
+                error stop 'wall position in the energy'
+        end if
+        if (allocated(circuits)) then
+            do k = -2, 2
+                circuits%coils = bent(k*2e-3_dp)
+                value(k) = energy(0.0_dp, edge)
+            end do
+            circuits%coils = bent(0.0_dp)
+            fine = (8*(value(1) - value(-1)) - value(2) + value(-2))/(12*2e-3_dp)
+            along = coil_change(part)/(1 - part%conductance/(2*rate**2))
+            print '(a,2es20.12)', 'coil position, vacuum energy', along, fine
+            ! 1.1e-3 to 4.6e-3 on this grid, 6e-7 to 2.6e-5 on 40 x 28 points
+            if (abs(along - fine) > 6e-3_dp*abs(fine)) error stop 'coil position in the energy'
         end if
         do k = 1, 2
             change = direction(k)
@@ -345,6 +444,48 @@ contains
             if (abs(along - fine) > merge(3e-4_dp, 5e-5_dp, allocated(circuits))*abs(fine)) error stop 'vacuum energy'
         end do
     end subroutine vacuum_energy
+
+    subroutine two_modes()
+        ! Re y^H W(gamma) x for two edge values and a complex rate, as in a resistive plasma
+        complex(dp), parameter :: gamma = (0.2_dp, 0.3_dp)
+        real(dp), parameter :: d = 2e-3_dp
+        complex(dp) :: x(space%ndof), y(space%ndof), currents
+        complex(dp), allocatable :: vacuum(:, :), coupling(:, :), left(:), right(:)
+        real(dp), allocatable :: decay(:), wall(:, :), coils(:, :)
+        real(dp) :: at(3, grid(1)*grid(2)), value(-1:1, 2), skew, start(3, grid(1)*grid(2)), &
+            dx(3, grid(1)*grid(2)), outside
+        type(flux_point_t) :: point(grid(1)*grid(2))
+        type(flux_gradient_t) :: part
+        integer :: i, k
+        right = [(cmplx(1 + 0.2_dp*i, 0.5_dp - 0.3_dp*i, dp), i=1, size(ms))]
+        left = [(cmplx(0.4_dp*i - 1, 0.3_dp + 0.1_dp*i, dp), i=1, size(ms))]
+        x = 0; x(space%radial_dof(space%nr, :)) = right
+        y = 0; y(space%radial_dof(space%nr, :)) = left
+        call vacuum_energy_gradient(space, state(base, .false.), grid, 1.0_dp, y, x, gamma, at, point, &
+            wall, outside, currents, ok, surface, conductance, kept, circuits, coils)
+        if (ok /= 0) error stop 'gradient of two modes'
+        start = surface; dx = wall_shift()
+        do i = 1, 2
+            do k = -1, 1
+                if (i == 1) surface = start + k*d*dx
+                if (i == 2) circuits%coils = bent(k*d)
+                call vacuum_matrix(state(base, .false.), 2, ms, ns_f, grid(1), grid(2), 1.0_dp, &
+                    .false., vacuum, skew, ok, surface=surface, conductance=conductance, &
+                    coupling=coupling, decay=decay, kept=kept, circuits=circuits)
+                if (ok /= 0) error stop 'moved conductors'
+                value(k, i) = real(dot_product(left, matmul(vacuum, right)) - sum(conjg(matmul( &
+                    conjg(transpose(coupling)), left))*matmul(conjg(transpose(coupling)), right) &
+                    /(decay + gamma)), dp)
+            end do
+            surface = start; circuits%coils = bent(0.0_dp)
+        end do
+        part%coils = coils
+        print '(a,2es20.12)', 'two modes, wall position', sum(wall*dx), (value(1, 1) - value(-1, 1))/(2*d)
+        print '(a,2es20.12)', 'two modes, coil position', coil_change(part), (value(1, 2) - value(-1, 2))/(2*d)
+        ! 1.5e-2 and 2.2e-3 on this grid, 1.3e-3 and 1.9e-5 on 40 x 28 points
+        if (abs(2*d*sum(wall*dx)/(value(1, 1) - value(-1, 1)) - 1) > 2e-2_dp) error stop 'two modes, wall'
+        if (abs(2*d*coil_change(part)/(value(1, 2) - value(-1, 2)) - 1) > 6e-3_dp) error stop 'two modes, coils'
+    end subroutine two_modes
 
     real(dp) function energy(step, edge)
         real(dp), intent(in) :: step
