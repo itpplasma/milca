@@ -931,6 +931,25 @@ The field \(\mathbf b_1=\mathbf b+\nabla\Phi_b+\sum_hx_h\nabla\Phi_h\) follows o
 \(\boldsymbol\xi_n\) and \(\delta\mathbf B\) around the torus for any number of fields at once. They are linear in the
 fields, so these columns are also the derivatives. The edge must carry no current sheet.
 
+**Derivative of the response in the equilibrium.** A sensor s has the field \(\mathbf b_s\) of a unit current, for a probe that of a
+dipole along its axis. The flux of the plasma response to \(\mathbf b\) through it is, by reciprocity, minus the energy that both
+fields share in the presence of the plasma,
+
+\[
+\mu_0\Psi_s=-\mu E(\mathbf b_s,\mathbf b),\qquad
+E(\mathbf b_s,\mathbf b)=x_s^HKx+x_s^Hf+f_s^Hx+E_0(\mathbf b_s,\mathbf b),
+\]
+
+x and x_s the displacements by both fields and E_0 the energy they share next to a plasma at rest. E is stationary in x and
+x_s, so a change of the equilibrium with coils and sensors at rest changes only the coefficients of the energy density and the edge,
+
+\[
+\mu_0\,\delta\Psi_s=-\mu\,\delta E\big|_{x,\,x_s,\,\mathbf b_1,\,\mathbf b_{1,s}},
+\]
+
+the terms of the growth rate with two different modes. One solution per sensor gives the derivative in all parameters.
+`error_field_gradient` returns it for `flux_eigenvalue_jvp` and `sf_flux_pullback`.
+
 **Field of a mode.** `mode_edge` returns the same two quantities for an eigenmode of a plasma in vacuum without a wall, now
 and a quarter of a cycle later. The virtual casing of [TIAGO](mhd-roadmap.md#division-of-work-with-tiago) turns them into the signals of
 magnetic sensors. Test `mode_edge_field`: for 24 harmonics that break the symmetry of three field periods, the field normal to
@@ -958,6 +977,13 @@ the moved edge vanishes to 1e-7, and the virtual casing gives a changed field in
   | 2, 1 | 7.006e-4 | 7.005e-4 | 7.006e-4 |
 
   Over all harmonics the difference is 0.6 % in the displacement and 1.9 % in the field.
+- Derivative of the field at two probes outside the plasma for one displaced window coil, against re-solved equilibria at +-1 % of the
+  pressure or of the window currents (`error_field_gradient`). The largest difference is the discretisation error of the equilibrium:
+
+  | radial cells of the equilibrium | 6 | 10 | 14 |
+  |---|---|---|---|
+  | difference | 2.3 % | 0.9 % | 0.4 % |
+
 - **Limit:** where iota passes n/m of the external field, the ideal plasma shields it by a current sheet. With iota from
   0.375 to 0.163 the harmonics (4, -1) and (5, -1) then differ by more than their size between both solutions, the
   others agree to 1e-3.

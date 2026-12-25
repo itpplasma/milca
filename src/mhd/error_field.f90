@@ -8,13 +8,18 @@ module milca_error_field
     use milca_flux_chart, only: flux_point_t, flux_equilibrium_t
     use milca_ideal_flux, only: flux_space_t, flux_space_init
     use milca_ideal_families, only: family_response
+    use milca_ideal_flux_gradient, only: flux_gradient_t, flux_form_points, &
+        flux_form_gradient, flux_point_scaled
+    use milca_vacuum_gradient, only: edge_energy_gradient
     use milca_spline_fourier_edge, only: sf_edge_t
     use milca_vacuum_family, only: vacuum_matrix
     implicit none
     private
-    public :: error_field_response, mode_edge
+    public :: error_field_response, error_field_gradient, mode_edge
 
     real(dp), parameter :: twopi = 2*acos(-1.0_dp)
+    ! Inertia that makes displacements along B unique, relative to the bending energy
+    real(dp), parameter :: inertia = 1e-8_dp
 contains
     subroutine error_field_response(equilibrium, nfp, mmax, nmax, cells, grid, mu, applied, &
             change, asymmetry, status)
@@ -31,42 +36,146 @@ contains
         type(sf_edge_t), allocatable, intent(out) :: change(:)
         real(dp), intent(out) :: asymmetry
         integer, intent(out) :: status
-        ! Inertia that makes displacements along B unique, relative to the bending energy
-        real(dp), parameter :: inertia = 1e-8_dp
         type(flux_space_t) :: space
-        integer, allocatable :: m(:), n(:)
-        complex(dp), allocatable :: vacuum(:, :), drive(:, :), outer(:, :, :), x(:, :), &
-            unit(:, :, :), edge(:, :)
+        complex(dp), allocatable :: outer(:, :, :), x(:, :)
         real(dp), allocatable :: moved(:, :), field(:, :, :)
         real(dp) :: skew
-        integer :: family, first, i, j, k, columns, points
+        integer :: family, columns, points
         columns = size(applied, 3); points = product(grid)
         asymmetry = 0; status = 1
         if (nfp < 2 .or. size(applied, 2) /= points*nfp) return
         allocate (moved(points*nfp, columns), source=0.0_dp)
         allocate (field(3, points*nfp, columns), source=0.0_dp)
         do family = 1, nfp/2
-            ! A family that is its own conjugate needs both signs of every n
-            first = merge(-nmax - 1, -nmax, 2*family == nfp)
-            m = [((i, i=-mmax, mmax), j=first, nmax)]
-            n = [((nfp*j + family, i=-mmax, mmax), j=first, nmax)]
-            call vacuum_matrix(equilibrium, nfp, m, n, grid(1), grid(2), mu, .false., vacuum, &
-                skew, status, edge_field=unit, applied=applied, drive=drive, applied_field=outer)
+            call respond(equilibrium, nfp, family, mmax, nmax, cells, grid, mu, applied, space, x, &
+                outer, skew, status)
             if (status /= 0) return
             asymmetry = max(asymmetry, skew)
-            call flux_space_init(space, [(k/real(cells, dp), k=0, cells)], 3, m, n, nfp, &
-                4*mmax + 4, 4*nmax + 12, status, vacuum=vacuum)
-            if (status /= 0) return
-            call family_response(space, equilibrium, 0.0_dp, mu, inertia, drive, x, status)
-            if (status /= 0) return
-            edge = x(space%radial_dof(space%nr, :), :)
-            do k = 1, points
-                outer(:, k, :) = outer(:, k, :) + matmul(unit(:, k, :), edge)
-            end do
-            call add_family(nfp, family, m, n, grid, edge, outer, moved, field)
+            call add_family(nfp, family, space%m, space%n, grid, &
+                x(space%radial_dof(space%nr, :), :), outer, moved, field)
         end do
         call edge_change(equilibrium, nfp, grid, moved, field, change)
     end subroutine error_field_response
+
+    subroutine error_field_gradient(equilibrium, nfp, mmax, nmax, cells, grid, mu, applied, &
+            sensors, gradient, asymmetry, status)
+        !! Derivatives of the signals of sensors outside the plasma in the equilibrium. applied(3, :):
+        !! one external field, sensors(3, :, s): the field of a unit current in sensor s, both on
+        !! the edge as in error_field_response, of coils at rest in space, without mu0. The signal
+        !! of s is the flux of the response of the plasma to applied through the sensor, for a probe
+        !! the component of the field along the dipole whose field sensors holds. A change of the
+        !! equilibrium changes it by flux_eigenvalue_jvp(gradient(s), change). The other
+        !! arguments are those of error_field_response.
+        class(flux_equilibrium_t), intent(in) :: equilibrium
+        integer, intent(in) :: nfp, mmax, nmax, cells, grid(2)
+        real(dp), intent(in) :: mu, applied(:, :), sensors(:, :, :)
+        type(flux_gradient_t), allocatable, intent(out) :: gradient(:)
+        real(dp), intent(out) :: asymmetry
+        integer, intent(out) :: status
+        type(flux_space_t) :: space
+        type(flux_gradient_t) :: part
+        type(flux_point_t) :: e
+        complex(dp), allocatable :: outer(:, :, :), x(:, :), edge(:, :), wave(:)
+        real(dp), allocatable :: all_fields(:, :, :)
+        real(dp) :: skew, energy, jac, weight
+        integer :: family, s, i, j, k, points, last, volume
+        points = product(grid); last = size(sensors, 3) + 1
+        asymmetry = 0; status = 1
+        if (nfp < 2 .or. size(applied, 2) /= points*nfp .or. size(sensors, 2) /= points*nfp) return
+        allocate (all_fields(3, points*nfp, last), gradient(last - 1))
+        all_fields(:, :, :last - 1) = sensors; all_fields(:, :, last) = applied
+        do family = 1, nfp/2
+            call respond(equilibrium, nfp, family, mmax, nmax, cells, grid, mu, all_fields, space, &
+                x, outer, skew, status)
+            if (status /= 0) return
+            asymmetry = max(asymmetry, skew)
+            edge = x(space%radial_dof(space%nr, :), :)
+            volume = flux_form_points(space)
+            ! The signal is minus the energy that sensor and applied field share: the product of
+            ! the real fields around the torus is that of the amplitudes on all periods, counted
+            ! twice if the family is not its own conjugate.
+            weight = -mu*nfp*merge(1, 2, 2*family == nfp)
+            do s = 1, last - 1
+                allocate (part%at(3, volume + points), part%point(volume + points))
+                call flux_form_gradient(space, equilibrium, 0.0_dp, mu, -inertia, x(:, s), &
+                    x(:, last), part%at(:, :volume), part%point(:volume), energy, status)
+                if (status /= 0) return
+                !$omp parallel do default(shared) private(i, j, k, e, jac, wave, energy)
+                do j = 1, grid(2)
+                    do i = 1, grid(1)
+                        k = i + grid(1)*(j - 1)
+                        associate (at => part%at(:, volume + k))
+                            at = [1.0_dp, twopi*(i - 1)/grid(1), twopi*(j - 1)/(nfp*grid(2))]
+                            call equilibrium%evaluate(at(1), at(2), at(3), e)
+                            jac = dot_product(e%xu(:, 1), cross(e%xu(:, 2), e%xu(:, 3)))
+                            wave = exp(cmplx(0, space%m*at(2) + space%n*at(3), dp))/jac
+                        end associate
+                        energy = 0
+                        call edge_energy_gradient(e, twopi**2/(points*nfp)/mu, outer(:, k, s), &
+                            outer(:, k, last), [sum(wave*edge(:, s)), (0.0_dp, 0.0_dp), &
+                            (0.0_dp, 0.0_dp)], [sum(wave*edge(:, last)), (0.0_dp, 0.0_dp), &
+                            (0.0_dp, 0.0_dp)], energy, part%point(volume + k))
+                    end do
+                end do
+                !$omp end parallel do
+                call append_scaled(gradient(s), part, weight)
+                deallocate (part%at, part%point)
+            end do
+        end do
+    end subroutine error_field_gradient
+
+    subroutine respond(equilibrium, nfp, family, mmax, nmax, cells, grid, mu, applied, space, x, &
+            outer, asymmetry, status)
+        ! Displacements x(:, k) of a family under the external fields applied(:, :, k) and the
+        ! perturbed fields outer(:, :, k) at rest on one period of the edge.
+        class(flux_equilibrium_t), intent(in) :: equilibrium
+        integer, intent(in) :: nfp, family, mmax, nmax, cells, grid(2)
+        real(dp), intent(in) :: mu, applied(:, :, :)
+        type(flux_space_t), intent(out) :: space
+        complex(dp), allocatable, intent(out) :: x(:, :), outer(:, :, :)
+        real(dp), intent(out) :: asymmetry
+        integer, intent(out) :: status
+        integer, allocatable :: m(:), n(:)
+        complex(dp), allocatable :: vacuum(:, :), drive(:, :), unit(:, :, :), edge(:, :)
+        integer :: first, i, j, k
+        ! A family that is its own conjugate needs both signs of every n
+        first = merge(-nmax - 1, -nmax, 2*family == nfp)
+        m = [((i, i=-mmax, mmax), j=first, nmax)]
+        n = [((nfp*j + family, i=-mmax, mmax), j=first, nmax)]
+        call vacuum_matrix(equilibrium, nfp, m, n, grid(1), grid(2), mu, .false., vacuum, &
+            asymmetry, status, edge_field=unit, applied=applied, drive=drive, applied_field=outer)
+        if (status /= 0) return
+        call flux_space_init(space, [(k/real(cells, dp), k=0, cells)], 3, m, n, nfp, &
+            4*mmax + 4, 4*nmax + 12, status, vacuum=vacuum)
+        if (status /= 0) return
+        call family_response(space, equilibrium, 0.0_dp, mu, inertia, drive, x, status)
+        if (status /= 0) return
+        edge = x(space%radial_dof(space%nr, :), :)
+        do k = 1, product(grid)
+            outer(:, k, :) = outer(:, k, :) + matmul(unit(:, k, :), edge)
+        end do
+    end subroutine respond
+
+    subroutine append_scaled(total, part, factor)
+        type(flux_gradient_t), intent(inout) :: total
+        type(flux_gradient_t), intent(in) :: part
+        real(dp), intent(in) :: factor
+        type(flux_point_t), allocatable :: points(:)
+        integer :: k, old
+        old = 0
+        if (allocated(total%point)) old = size(total%point)
+        allocate (points(old + size(part%point)))
+        if (old > 0) points(:old) = total%point
+        do k = 1, size(part%point)
+            points(old + k) = flux_point_scaled(part%point(k), factor)
+        end do
+        call move_alloc(points, total%point)
+        if (old > 0) then
+            total%at = reshape([total%at, part%at], [3, size(total%point)])
+        else
+            total%at = part%at
+        end if
+    end subroutine append_scaled
 
     subroutine mode_edge(equilibrium, nfp, m, n, amplitude, grid, mu, change, asymmetry, status)
         !! Edge of a mode of a plasma in vacuum without a wall. amplitude: its radial unknown

@@ -16,6 +16,7 @@ module milca_ideal_flux_gradient
     implicit none
     private
     public :: flux_gradient_t, flux_eigenvalue_gradient, flux_eigenvalue_jvp, flux_point_dot
+    public :: flux_form_points, flux_form_gradient, flux_point_scaled
 
     !> Derivative of an eigenvalue in the equilibrium data at a set of points.
     type :: flux_gradient_t
@@ -55,10 +56,9 @@ contains
         real(dp), intent(in), optional :: surface(:, :), conductance
         logical, intent(in), optional :: kept(:, :)
         type(coil_circuits_t), intent(in), optional :: circuits
-        real(dp), parameter :: twopi = 2*acos(-1.0_dp)
-        real(dp) :: xq(space%degree + 3), wq(space%degree + 3), wa, defect, outside, rate
+        real(dp) :: defect, outside, rate
         complex(dp) :: currents
-        integer :: el, iq, i, j, k, nq, na, ne, nv, ok, bad
+        integer :: k, ne, nv, ok
         logical :: resistive
         status = 1
         if (size(x) /= space%ndof .or. space%aligned) return
@@ -68,31 +68,13 @@ contains
         if (allocated(space%wall_decay) .neqv. resistive) return
         if (resistive .and. .not. lambda < 0) return
         if (allocated(space%vacuum) .neqv. present(vacuum_grid)) return
-        nq = size(xq); na = space%ntheta*space%nzeta
-        ne = na*nq*(size(space%edges) - 1); nv = 0
+        ne = flux_form_points(space); nv = 0
         if (present(vacuum_grid)) nv = product(vacuum_grid)
         allocate (gradient%at(3, ne + nv))
         allocate (gradient%point(size(gradient%at, 2)))
-        wa = twopi/space%ntheta*(twopi/(space%nfp*space%nzeta))
-        bad = 0; defect = 0
-        !$omp parallel do default(shared) schedule(dynamic) reduction(+: bad, defect) &
-        !$omp private(iq, i, j, k, xq, wq, ok)
-        do el = 1, size(space%edges) - 1
-            call gauss_legendre_ab(nq, space%edges(el - 1), space%edges(el), xq, wq)
-            do iq = 1, nq
-                do j = 1, space%nzeta
-                    do i = 1, space%ntheta
-                        k = i + space%ntheta*(j - 1) + na*(iq - 1 + nq*(el - 1))
-                        gradient%at(:, k) = [xq(iq), twopi*(i - 1)/space%ntheta, &
-                            twopi*(j - 1)/(space%nfp*space%nzeta)]
-                        call add_point(gradient%at(:, k), wq(iq)*wa, gradient%point(k), &
-                            defect, ok)
-                        bad = bad + ok
-                    end do
-                end do
-            end do
-        end do
-        !$omp end parallel do
+        call flux_form_gradient(space, equilibrium, gam, mu, lambda, x, x, gradient%at(:, :ne), &
+            gradient%point(:ne), defect, ok)
+        if (ok /= 0) return
         if (nv > 0) then
             call vacuum_energy_gradient(space, equilibrium, vacuum_grid, mu, x, x, &
                 cmplx(sqrt(max(-lambda, 0.0_dp)), 0, dp), gradient%at(:, ne + 1:), &
@@ -109,52 +91,98 @@ contains
             gradient%conductance = rate*real(currents, dp)
             call scale_points(2*rate/(2*rate + real(currents, dp)))
         end if
-        if (bad == 0 .and. ieee_is_finite(defect)) status = 0
+        if (ieee_is_finite(defect)) status = 0
     contains
-        subroutine add_point(at, weight, slope, defect, ok)
-            real(dp), intent(in) :: at(3), weight
-            type(flux_point_t), intent(out) :: slope
-            real(dp), intent(inout) :: defect
-            integer, intent(out) :: ok
-            type(flux_point_t) :: e
-            complex(dp) :: jets(12)
-            real(dp) :: part(12), energy, jac, dxu(3, 3), dxuu(3, 3, 3), ds(7), dlam(7), w
-            integer :: half
-            call density_jets(space, x, at(1), at(2), at(3), jets, ok)
-            if (ok /= 0) return
-            call equilibrium%evaluate(at(1), at(2), at(3), e)
-            ! The form is real, so real and imaginary part of the mode add.
-            do half = 1, 2
-                part = real(merge(jets, (0.0_dp, -1.0_dp)*jets, half == 1), dp)
-                call flux_energy_gradient_array(e%xu, e%xuu, [e%psi1, e%psi2, e%iota, &
-                    e%iota1, e%pp, e%p, e%density], e%lam, gam, mu, lambda, part, energy, &
-                    jac, dxu, dxuu, ds, dlam)
-                w = sign(weight, jac)
-                defect = defect + w*energy
-                slope%xu = slope%xu + w*dxu; slope%xuu = slope%xuu + w*dxuu
-                slope%lam = slope%lam + w*dlam
-                slope%psi1 = slope%psi1 + w*ds(1); slope%psi2 = slope%psi2 + w*ds(2)
-                slope%iota = slope%iota + w*ds(3); slope%iota1 = slope%iota1 + w*ds(4)
-                slope%pp = slope%pp + w*ds(5); slope%p = slope%p + w*ds(6)
-                slope%density = slope%density + w*ds(7)
-            end do
-        end subroutine add_point
-
         subroutine scale_points(factor)
             real(dp), intent(in) :: factor
             gradient%conductance = factor*gradient%conductance
             if (allocated(gradient%wall)) gradient%wall = factor*gradient%wall
             if (allocated(gradient%coils)) gradient%coils = factor*gradient%coils
             do k = 1, size(gradient%point)
-                associate (s => gradient%point(k))
-                    s%x = factor*s%x; s%xu = factor*s%xu; s%xuu = factor*s%xuu
-                    s%lam = factor*s%lam; s%psi1 = factor*s%psi1; s%psi2 = factor*s%psi2
-                    s%iota = factor*s%iota; s%iota1 = factor*s%iota1
-                    s%p = factor*s%p; s%pp = factor*s%pp; s%density = factor*s%density
-                end associate
+                gradient%point(k) = flux_point_scaled(gradient%point(k), factor)
             end do
         end subroutine scale_points
     end subroutine flux_eigenvalue_gradient
+
+    pure integer function flux_form_points(space) result(points)
+        ! Number of points of flux_form_gradient
+        type(flux_space_t), intent(in) :: space
+        points = space%ntheta*space%nzeta*(space%degree + 3)*(size(space%edges) - 1)
+    end function flux_form_points
+
+    subroutine flux_form_gradient(space, equilibrium, gam, mu, lambda, left, right, at, point, &
+            value, status)
+        ! value: Re y^H (K - lambda M) x of the plasma for y = left and x = right. at, point: the
+        ! points of the volume and the derivatives of value in their data at fixed y and x. The
+        ! form is symmetric, so it is a quarter of the difference of those of x + y and x - y.
+        type(flux_space_t), intent(in) :: space
+        class(flux_equilibrium_t), intent(in) :: equilibrium
+        real(dp), intent(in) :: gam, mu, lambda
+        complex(dp), intent(in) :: left(:), right(:)
+        real(dp), intent(out) :: at(:, :)
+        type(flux_point_t), intent(out) :: point(:)
+        real(dp), intent(out) :: value
+        integer, intent(out) :: status
+        real(dp), parameter :: twopi = 2*acos(-1.0_dp)
+        real(dp) :: xq(space%degree + 3), wq(space%degree + 3), wa
+        integer :: el, iq, i, j, k, nq, na, ok, bad
+        nq = size(xq); na = space%ntheta*space%nzeta
+        wa = twopi/space%ntheta*(twopi/(space%nfp*space%nzeta))
+        bad = 0; value = 0
+        !$omp parallel do default(shared) schedule(dynamic) reduction(+: bad, value) &
+        !$omp private(iq, i, j, k, xq, wq, ok)
+        do el = 1, size(space%edges) - 1
+            call gauss_legendre_ab(nq, space%edges(el - 1), space%edges(el), xq, wq)
+            do iq = 1, nq
+                do j = 1, space%nzeta
+                    do i = 1, space%ntheta
+                        k = i + space%ntheta*(j - 1) + na*(iq - 1 + nq*(el - 1))
+                        at(:, k) = [xq(iq), twopi*(i - 1)/space%ntheta, &
+                            twopi*(j - 1)/(space%nfp*space%nzeta)]
+                        call add_point(at(:, k), wq(iq)*wa, point(k), value, ok)
+                        bad = bad + ok
+                    end do
+                end do
+            end do
+        end do
+        !$omp end parallel do
+        status = merge(0, 1, bad == 0)
+    contains
+        subroutine add_point(at, weight, slope, total, ok)
+            real(dp), intent(in) :: at(3), weight
+            type(flux_point_t), intent(out) :: slope
+            real(dp), intent(inout) :: total
+            integer, intent(out) :: ok
+            type(flux_point_t) :: e
+            complex(dp) :: jets(12, 2), both(12)
+            real(dp) :: part(12), energy, jac, dxu(3, 3), dxuu(3, 3, 3), ds(7), dlam(7), w
+            integer :: half, side
+            call density_jets(space, right, at(1), at(2), at(3), jets(:, 1), ok)
+            if (ok /= 0) return
+            call density_jets(space, left, at(1), at(2), at(3), jets(:, 2), ok)
+            if (ok /= 0) return
+            call equilibrium%evaluate(at(1), at(2), at(3), e)
+            do side = 1, -1, -2
+                both = (jets(:, 1) + side*jets(:, 2))/2
+                if (.not. any(abs(both) > 0)) cycle
+                ! The form is real, so real and imaginary part of the mode add.
+                do half = 1, 2
+                    part = real(merge(both, (0.0_dp, -1.0_dp)*both, half == 1), dp)
+                    call flux_energy_gradient_array(e%xu, e%xuu, [e%psi1, e%psi2, e%iota, &
+                        e%iota1, e%pp, e%p, e%density], e%lam, gam, mu, lambda, part, energy, &
+                        jac, dxu, dxuu, ds, dlam)
+                    w = side*sign(weight, jac)
+                    total = total + w*energy
+                    slope%xu = slope%xu + w*dxu; slope%xuu = slope%xuu + w*dxuu
+                    slope%lam = slope%lam + w*dlam
+                    slope%psi1 = slope%psi1 + w*ds(1); slope%psi2 = slope%psi2 + w*ds(2)
+                    slope%iota = slope%iota + w*ds(3); slope%iota1 = slope%iota1 + w*ds(4)
+                    slope%pp = slope%pp + w*ds(5); slope%p = slope%p + w*ds(6)
+                    slope%density = slope%density + w*ds(7)
+                end do
+            end do
+        end subroutine add_point
+    end subroutine flux_form_gradient
 
     real(dp) function flux_eigenvalue_jvp(gradient, tangent) result(change)
         ! Change of the eigenvalue for the change of the equilibrium whose point
@@ -171,6 +199,18 @@ contains
         end do
         !$omp end parallel do
     end function flux_eigenvalue_jvp
+
+    pure function flux_point_scaled(e, factor) result(s)
+        type(flux_point_t), intent(in) :: e
+        real(dp), intent(in) :: factor
+        type(flux_point_t) :: s
+        s = e
+        s%x = factor*e%x; s%xu = factor*e%xu; s%xuu = factor*e%xuu
+        s%lam = factor*e%lam; s%lam0 = factor*e%lam0; s%psi1 = factor*e%psi1; s%psi2 = factor*e%psi2
+        s%iota = factor*e%iota; s%iota1 = factor*e%iota1
+        s%p = factor*e%p; s%pp = factor*e%pp; s%density = factor*e%density
+        s%rotation = factor*e%rotation
+    end function flux_point_scaled
 
     pure real(dp) function flux_point_dot(g, e) result(product)
         ! Derivatives times a change of the equilibrium data at one point.

@@ -12,7 +12,7 @@ module milca_vacuum_gradient
     use milca_vacuum_family, only: vacuum_matrix
     implicit none
     private
-    public :: vacuum_energy_gradient
+    public :: vacuum_energy_gradient, edge_energy_gradient
     real(dp), parameter :: twopi = 2*acos(-1.0_dp)
 contains
     subroutine vacuum_energy_gradient(space, equilibrium, grid, mu, left, right, rate, at, &
@@ -47,8 +47,8 @@ contains
         complex(dp), allocatable :: matrix(:, :), fields(:, :, :), coupling(:, :), &
             on_wall(:, :, :, :), sy(:), sx(:)
         real(dp), allocatable :: decay(:)
-        complex(dp) :: hy(3), hx(3), ay(3), ax(3), ty(2), tx(2), wave(space%nh)
-        real(dp) :: skew, area(3), jac, weight, slope_jac, slope_b(2), orient, bt, bz
+        complex(dp) :: hy(3), hx(3), wave(space%nh)
+        real(dp) :: skew, jac
         type(flux_point_t) :: e
         integer :: i, j, k, nt, np
         nt = grid(1); np = grid(2)
@@ -78,28 +78,11 @@ contains
                 at(:, k) = [1.0_dp, twopi*(i - 1)/nt, twopi*(j - 1)/(space%nfp*np)]
                 call equilibrium%evaluate(1.0_dp, at(2, k), at(3, k), e)
                 hy = matmul(fields(:, k, :), sy); hx = matmul(fields(:, k, :), sx)
-                area = cross(e%xu(:, 2), e%xu(:, 3))
-                jac = dot_product(e%xu(:, 1), area); orient = sign(1.0_dp, jac)
-                area = orient*area
+                jac = dot_product(e%xu(:, 1), cross(e%xu(:, 2), e%xu(:, 3)))
                 wave = exp(cmplx(0, space%m*at(2, k) + space%n*at(3, k), dp))
-                ay = displacement_and_potential(left, wave, jac)
-                ax = displacement_and_potential(right, wave, jac)
-                ty = matmul(transpose(e%xu(:, 2:3)), hy); tx = matmul(transpose(e%xu(:, 2:3)), hx)
-                bt = e%psi1*(e%iota - e%lam(2)); bz = e%psi1*(1 + e%lam(1))
-                weight = twopi**2/(nt*np*space%nfp)/mu
-                energy = energy + weight*orient*real(conjg(ay(1)*bt + ay(3))*tx(1) &
-                    + conjg(ay(1)*bz - ay(2))*tx(2), dp)
-                slope_b = weight*orient*real(conjg(ay(1))*tx + ax(1)*conjg(ty), dp)
-                slope_jac = -(slope_b(1)*bt + slope_b(2)*bz)/jac
-                associate (s => point(k))
-                    s%x = weight*stress(area, hy, hx)
-                    s%xu(:, 1) = slope_jac*orient*area
-                    s%xu(:, 2) = slope_jac*cross(e%xu(:, 3), e%xu(:, 1))
-                    s%xu(:, 3) = slope_jac*cross(e%xu(:, 1), e%xu(:, 2))
-                    s%psi1 = (slope_b(1)*bt + slope_b(2)*bz)/e%psi1
-                    s%iota = slope_b(1)*e%psi1
-                    s%lam(1) = slope_b(2)*e%psi1; s%lam(2) = -slope_b(1)*e%psi1
-                end associate
+                call edge_energy_gradient(e, twopi**2/(nt*np*space%nfp)/mu, hy, hx, &
+                    displacement_and_potential(left, wave, jac), &
+                    displacement_and_potential(right, wave, jac), energy, point(k))
             end do
         end do
     contains
@@ -301,6 +284,35 @@ contains
             end do
         end subroutine move_wall
     end subroutine vacuum_energy_gradient
+
+    pure subroutine edge_energy_gradient(e, weight, hy, hx, ay, ax, energy, s)
+        ! Edge term of the energy above at one point, added to energy, and the derivatives of the
+        ! energy in the data of that point at fixed fields hy, hx. ay, ax: xi^rho, a_theta and
+        ! a_zeta, whose xi^rho is the unknown over the Jacobian.
+        type(flux_point_t), intent(in) :: e
+        real(dp), intent(in) :: weight
+        complex(dp), intent(in) :: hy(3), hx(3), ay(3), ax(3)
+        real(dp), intent(inout) :: energy
+        type(flux_point_t), intent(out) :: s
+        complex(dp) :: ty(2), tx(2)
+        real(dp) :: area(3), jac, slope_jac, slope_b(2), orient, bt, bz
+        area = cross(e%xu(:, 2), e%xu(:, 3))
+        jac = dot_product(e%xu(:, 1), area); orient = sign(1.0_dp, jac)
+        area = orient*area
+        ty = matmul(transpose(e%xu(:, 2:3)), hy); tx = matmul(transpose(e%xu(:, 2:3)), hx)
+        bt = e%psi1*(e%iota - e%lam(2)); bz = e%psi1*(1 + e%lam(1))
+        energy = energy + weight*orient*real(conjg(ay(1)*bt + ay(3))*tx(1) &
+            + conjg(ay(1)*bz - ay(2))*tx(2), dp)
+        slope_b = weight*orient*real(conjg(ay(1))*tx + ax(1)*conjg(ty), dp)
+        slope_jac = -(slope_b(1)*bt + slope_b(2)*bz)/jac
+        s%x = weight*stress(area, hy, hx)
+        s%xu(:, 1) = slope_jac*orient*area
+        s%xu(:, 2) = slope_jac*cross(e%xu(:, 3), e%xu(:, 1))
+        s%xu(:, 3) = slope_jac*cross(e%xu(:, 1), e%xu(:, 2))
+        s%psi1 = (slope_b(1)*bt + slope_b(2)*bz)/e%psi1
+        s%iota = slope_b(1)*e%psi1
+        s%lam(1) = slope_b(2)*e%psi1; s%lam(2) = -slope_b(1)*e%psi1
+    end subroutine edge_energy_gradient
 
     pure function stress(area, hy, hx) result(f)
         ! Re(hy^*.hx area - (area.hy)^* hx - (area.hx) hy^*)

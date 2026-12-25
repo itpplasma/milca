@@ -1,9 +1,39 @@
+module error_field_difference
+    use, intrinsic :: iso_fortran_env, only: dp => real64
+    use milca_flux_chart, only: flux_equilibrium_t, flux_point_t
+    use milca_ideal_flux_vmec, only: vmec_flux_t
+    implicit none
+    !> Difference quotient of two equilibria at fixed coordinates
+    type, extends(flux_equilibrium_t) :: difference_t
+        type(vmec_flux_t) :: side(2)
+        real(dp) :: step = 1
+    contains
+        procedure :: evaluate => difference_evaluate
+    end type difference_t
+contains
+    subroutine difference_evaluate(self, rho, theta, zeta, point)
+        class(difference_t), intent(in) :: self
+        real(dp), intent(in) :: rho, theta, zeta
+        type(flux_point_t), intent(out) :: point
+        type(flux_point_t) :: a, b
+        call self%side(1)%evaluate(rho, theta, zeta, a)
+        call self%side(2)%evaluate(rho, theta, zeta, b)
+        point%x = (a%x - b%x)/self%step; point%xu = (a%xu - b%xu)/self%step
+        point%xuu = (a%xuu - b%xuu)/self%step; point%lam = (a%lam - b%lam)/self%step
+        point%psi1 = (a%psi1 - b%psi1)/self%step; point%psi2 = (a%psi2 - b%psi2)/self%step
+        point%iota = (a%iota - b%iota)/self%step; point%iota1 = (a%iota1 - b%iota1)/self%step
+        point%p = (a%p - b%p)/self%step; point%pp = (a%pp - b%pp)/self%step
+        point%density = (a%density - b%density)/self%step
+    end subroutine difference_evaluate
+end module error_field_difference
+
 program test_error_field
     ! Response of a free-boundary stellarator to fields that break the symmetry of its three
     ! field periods. rigid: coils displaced or tilted as a whole take the plasma with them,
     ! which is exact at any shape and pressure. coil: one displaced coil against the
     ! equilibrium of the plasma without symmetry, solved for both signs of the displacement.
-    ! mode: a moving edge without external fields.
+    ! mode: a moving edge without external fields. gradient: derivative of the field of the
+    ! plasma at two probes, for another pressure and other coil currents.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_spline_fourier_map, only: sf_map_t, sf_map_init, sf_map_set_profiles, &
         sf_map_set_boundary, sf_map_centroid_axis, sf_map_initial
@@ -13,7 +43,9 @@ program test_error_field
     use milca_toroidal_profile, only: toroidal_profile_t
     use milca_coils_3d, only: coil_set_from_polylines
     use milca_ideal_flux_vmec, only: vmec_flux_t
-    use milca_error_field, only: error_field_response, mode_edge
+    use milca_error_field, only: error_field_response, error_field_gradient, mode_edge
+    use error_field_difference, only: difference_t
+    use milca_ideal_flux_gradient, only: flux_gradient_t, flux_eigenvalue_jvp
     use milca_spline_fourier_edge, only: sf_edge_t, sf_edge
     use fortfem_toroidal_nystrom, only: toroidal_nystrom_periodic_derivative
     use fortopt_trust_region, only: trust_region_options_t, trust_region_result_t
@@ -24,23 +56,27 @@ program test_error_field
     !> Plasma current (A), pressure on the axis (T**2), currents of the loops and windows (A)
     real(dp) :: current, pressure, loops, windows
     type(sf_map_t) :: map
+    !> Start of the next solution
+    real(dp), allocatable :: start(:, :, :)
     type(vmec_flux_t) :: eq
     type(sf_edge_t) :: edge
     type(sf_edge_t), allocatable :: change(:)
     real(dp), allocatable :: applied(:, :, :), normal(:, :), area(:), bt(:, :), bz(:, :)
     real(dp) :: skew
-    integer :: i, j, ok
+    integer :: i, j, ok, cells
     call get_command_argument(1, mode)
     select case (mode)
     case ('rigid', 'mode')
         current = 0.3e6_dp; pressure = 0.004_dp; loops = 2.8e5_dp; windows = 3.5e5_dp
-    case ('coil')
+    case ('coil', 'gradient')
         ! iota below 1/7: no surface in resonance with the displaced coil
         current = 0.1e6_dp; pressure = 0.00044_dp; loops = 0.93e5_dp; windows = 1.2e5_dp
     case default
-        error stop 'usage: test_error_field rigid|mode|coil'
+        error stop 'usage: test_error_field rigid|mode|coil|gradient'
     end select
+    cells = merge(10, 6, mode == 'gradient')
     call solve(map, nfp, 0.0_dp)
+    if (mode == 'gradient') start = map%y
     call sf_flux(map, 61, 1.0_dp, eq)
     call edge_of(map, edge)
     allocate (normal(3, all), area(all), bt(3, all), bz(3, all))
@@ -54,6 +90,8 @@ program test_error_field
         call rigid()
     case ('mode')
         call moving_edge()
+    case ('gradient')
+        call signal_gradient()
     case default
         call one_coil()
     end select
@@ -87,6 +125,123 @@ contains
         end do
         print '(a)', 'PASS plasma follows its coils'
     end subroutine rigid
+
+    subroutine signal_gradient()
+        ! The first window moves and the plasma responds. Its field at probes outside, from the
+        ! virtual casing of the moved edge, is differenced between re-solved equilibria.
+        integer, parameter :: probes = 2
+        real(dp), parameter :: step = 0.01_dp
+        real(dp), parameter :: place(3, probes) = reshape([-4.0_dp, 3.4_dp, 1.0_dp, &
+            -1.0_dp, 1.0_dp, 0.3_dp], [3, probes])
+        real(dp), parameter :: dipole(3, probes) = reshape([0.3_dp, 0.5_dp, 1.0_dp, &
+            1.0_dp, -0.4_dp, 0.6_dp], [3, probes])
+        type(flux_gradient_t), allocatable :: gradient(:)
+        type(difference_t) :: tangent
+        type(sf_map_t) :: other
+        type(sf_edge_t) :: moved
+        real(dp) :: sensors(3, all, probes), field(3, all, 1), signal(probes, 2), quotient, &
+            derivative, error, kept
+        integer :: side, s, parameter
+        allocate (applied(3, all, 1))
+        call window_field(edge%x, applied(:, :, 1))
+        do s = 1, probes
+            call dipole_field(edge%x, place(:, s), dipole(:, s), sensors(:, :, s))
+        end do
+        call error_field_gradient(eq, nfp, 7, 2, 6, [nt, np], 1.0_dp, applied(:, :, 1), sensors, &
+            gradient, skew, ok)
+        if (ok /= 0) error stop 'gradient'
+        do parameter = 1, 2
+            do side = 1, 2
+                associate (sign_of => merge(1, -1, side == 1)*step)
+                    if (parameter == 1) then
+                        kept = pressure; pressure = kept*(1 + sign_of)
+                        call solve(other, nfp, 0.0_dp)
+                        pressure = kept
+                    else
+                        kept = windows; windows = kept*(1 + sign_of)
+                        call solve(other, nfp, 0.0_dp)
+                        windows = kept
+                    end if
+                end associate
+                call sf_flux(other, 61, 1.0_dp, tangent%side(side))
+                call edge_of(other, moved)
+                call window_field(moved%x, field(:, :, 1))
+                call error_field_response(tangent%side(side), nfp, 7, 2, 6, [nt, np], 1.0_dp, field, &
+                    change, skew, ok)
+                if (ok /= 0) error stop 'response'
+                do s = 1, probes
+                    signal(s, side) = dot_product(dipole(:, s), casing(moved, change(1), place(:, s)))
+                end do
+            end do
+            tangent%step = 2*step
+            do s = 1, probes
+                quotient = (signal(s, 1) - signal(s, 2))/(2*step)
+                derivative = flux_eigenvalue_jvp(gradient(s), tangent)
+                error = abs(derivative/quotient - 1)
+                print '(2i3,a,3es14.5,es10.2)', parameter, s, ': signal, difference, derivative, error', &
+                    sum(signal(s, :))/2, quotient, derivative, error
+                ! 2.3 %, 0.9 % and 0.4 % with 6, 10 and 14 cells of the equilibrium
+                if (error > 1e-2_dp) error stop 'derivative of a signal'
+            end do
+        end do
+        print '(a)', 'PASS derivative of the response in the equilibrium'
+    end subroutine signal_gradient
+
+    subroutine window_field(x, b)
+        ! Change of the field per displacement of the first window at the currents of the start
+        real(dp), intent(in) :: x(:, :)
+        real(dp), intent(out) :: b(:, :)
+        real(dp), parameter :: step = 1e-3_dp
+        type(sf_direct_field_t) :: field
+        real(dp) :: side(3, size(x, 2), 2), grad(3, 3, size(x, 2)), now
+        integer :: k
+        now = windows; windows = 1.2e5_dp
+        do k = 1, 2
+            call coils(field, merge(step, -step, k == 1))
+            call field%field_jacobian(x, side(:, :, k), grad, ok)
+            if (ok /= 0) error stop 'field'
+        end do
+        windows = now
+        b = (side(:, :, 1) - side(:, :, 2))/(2*step)
+    end subroutine window_field
+
+    subroutine dipole_field(x, at, moment, b)
+        real(dp), intent(in) :: x(:, :), at(3), moment(3)
+        real(dp), intent(out) :: b(:, :)
+        real(dp) :: d(3), r
+        integer :: k
+        do k = 1, size(x, 2)
+            d = x(:, k) - at; r = norm2(d)
+            b(:, k) = (3*d*dot_product(d, moment)/r**2 - moment)/(4*pi*r**3)
+        end do
+    end subroutine dipole_field
+
+    function casing(surface, change, at) result(b)
+        ! Change of the field of the plasma at a point outside, from the currents N x B and charges
+        ! N.B of the moved edge, N its area vector out of the plasma
+        type(sf_edge_t), intent(in) :: surface, change
+        real(dp), intent(in) :: at(3)
+        real(dp) :: b(3), d(3), n(3), tilted(3), kernel(3), turned(3), outward, centre(3)
+        integer :: k
+        b = 0
+        centre = sum(surface%x(:, :nt), 2)/nt
+        outward = sign(1.0_dp, dot_product(surface%x(:, 1) - centre, &
+            cross(surface%x_theta(:, 1), surface%x_phi(:, 1))))
+        do k = 1, all
+            d = at - surface%x(:, k)
+            n = outward*cross(surface%x_theta(:, k), surface%x_phi(:, k))
+            tilted = outward*(cross(change%x_theta(:, k), surface%x_phi(:, k)) &
+                + cross(surface%x_theta(:, k), change%x_phi(:, k)))
+            kernel = d/(4*pi*norm2(d)**3)
+            turned = (3*d*dot_product(d, change%x(:, k))/sum(d**2) - change%x(:, k)) &
+                /(4*pi*norm2(d)**3)
+            b = b + cross(cross(tilted, surface%b(:, k)) + cross(n, change%b(:, k)), kernel) &
+                + cross(cross(n, surface%b(:, k)), turned) &
+                + (dot_product(tilted, surface%b(:, k)) + dot_product(n, change%b(:, k)))*kernel &
+                + dot_product(n, surface%b(:, k))*turned
+        end do
+        b = b*(2*pi)**2/all
+    end function casing
 
     subroutine moving_edge()
         ! The field outside a plasma whose edge moves with the symmetry of the periods broken
@@ -266,7 +421,7 @@ contains
         real(dp) :: boundary(4, -1:1, 0:1), raxis(0:8), zaxis(0:8), ring(3, 64)
         integer :: status, i, ntor
         ntor = merge(2, 8, periods == nfp)
-        call sf_map_init(map, periods, 5, ntor, 6, 3, 0, 0, 0, status, harmonic=.true.)
+        call sf_map_init(map, periods, 5, ntor, cells, 3, 0, 0, 0, status, harmonic=.true.)
         if (status /= 0) error stop 'init'
         profile%iota = [0.4_dp]; profile%pressure = pressure*[1.0_dp, -2.0_dp, 1.0_dp]
         boundary = 0
@@ -278,6 +433,7 @@ contains
         call sf_map_centroid_axis(map, raxis(:ntor), zaxis(:ntor))
         call sf_map_initial(map, raxis(:ntor), zaxis(:ntor), status)
         if (status /= 0) error stop 'start'
+        if (allocated(start)) map%y = start
         map%fixed(map%nbasis, :, 1:2) = .false.
         map%fixed(map%nbasis, 1, 2) = .true.
         call coils(field, outward)

@@ -148,6 +148,9 @@ set_tests_properties(error_field mode_edge_field PROPERTIES TIMEOUT 300 PROCESSO
 add_test(NAME error_field_coil COMMAND test_error_field coil)
 set_tests_properties(error_field_coil PROPERTIES TIMEOUT 1800 PROCESSORS 8
     LABELS "mhd;stability;slow" ENVIRONMENT "OMP_NUM_THREADS=8;OPENBLAS_NUM_THREADS=1")
+add_test(NAME error_field_gradient COMMAND test_error_field gradient)
+set_tests_properties(error_field_gradient PROPERTIES TIMEOUT 900 PROCESSORS 8
+    LABELS "mhd;stability;slow" ENVIRONMENT "OMP_NUM_THREADS=8;OPENBLAS_NUM_THREADS=1")
 add_executable(test_vertical_stability test/test_vertical_stability.f90)
 target_link_libraries(test_vertical_stability PRIVATE milca_ideal_vmec)
 add_test(NAME vertical_stability COMMAND test_vertical_stability)
