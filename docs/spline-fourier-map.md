@@ -193,6 +193,42 @@ $j^\rho=0$ only weakly. With the loop on the plane mean both agree to
 $2\times10^{-6}$ m in the axis, $5\times10^{-9}$ in $W_B$ and $2\times10^{-5}$ in
 the edge $\iota$ (the loop's polynomial $\iota$ on 8 surfaces).
 
+## Anisotropic pressure
+
+A species with the temperatures $T_\parallel$ and $T_\perp$ along and across the field adds the parallel pressure $h(s,B)$. The energy becomes
+
+$$W=\int\Big(\frac{B^2}{2\mu_0}-p(s)-h(s,B)\Big)dV,\qquad p_\perp=h-B\,\partial_Bh, \tag{24a}$$
+
+and with $\tau=1-\mu_0(p_\parallel-p_\perp)/B^2$ its stationary points satisfy
+
+$$\nabla\cdot\Big[\Big(p+p_\perp+\frac{B^2}{2\mu_0}\Big)\mathsf I-\frac{\tau}{\mu_0}BB\Big]=0 . \tag{24b}$$
+
+The distribution $F\propto\exp(-\mu B_c/T_\perp-|E-\mu B_c|/T_\parallel)$, $E$ the energy, $\mu$ the magnetic moment and $B_c$ a constant field, gives with $b=B/B_c$, $t=T_\perp/T_\parallel$ and $u=t(1-b)$
+
+$$h=p_h(s)\,b\,f(u),\qquad f=\begin{cases}1/(1-u),&b\ge1\\(1+u-2u^{5/2})/(1-u^2),&b<1 .\end{cases} \tag{24c}$$
+
+For $t=1$ and $b\ge1$ everywhere $h=p_h(s)$ is isotropic.
+
+With $e=B^2/2\mu_0$, the point energy $w_0=Je$ of the field alone, $\tau=1-h_e$ and $p_*=(p+h-eh_e)/\tau$, the derivatives of $w=w_0-J(p+h)$ are
+
+$$dw=\tau\,(dw_0-p_*\,dJ),\qquad d^2w=\tau\,(d^2w_0-p_*\,d^2J)-\frac{h_{ee}}J\,q\otimes q,\qquad q=dw_0-e\,dJ . \tag{24d}$$
+
+Both brackets and $q$ are those of the isotropic energy at the pressures $p_*$ and $e$, so no further leaves of the map are needed (`milca_hot_pressure`). $W$ is no longer quadratic in $\lambda$, and the elimination iterates Newton's method.
+
+- $\tau>0$ excludes the firehose instability. The Hessian in $\lambda$ stays positive definite as long as $\tau-2e\,h_{ee}>0$, the mirror criterion, and the elimination fails beyond it.
+- A prescribed current is that of $\tau B$. It equals the current of $B$ at an edge without anisotropic pressure.
+- $f$ has a singular third derivative at $b=1$. Where $B$ crosses $B_c$ the solution converges algebraically.
+- The stability programs need $p=p(s)$. `sf_flux` gives them no number for the pressure, and `wout_file` is refused.
+
+Checks (`hot_pressure`): $h$ and $p_\perp$ of (24c) against velocity integrals of $F$, $10^{-8}$. (24b) on solved tokamaks by finite differences, relative to $\nabla B^2/2$:
+
+| $m_\mathrm{max}$, elements | 4, 6 | 6, 8 | 8, 10 | isotropic pressure instead |
+| --- | --- | --- | --- | --- |
+| $B>B_c$, $t=3$ | 2.3e-3 | 9.2e-4 | 1.9e-4 | 4.1e-2 |
+| $B<B_c$, $t=3$ | 2.9e-3 | 1.2e-3 | 2.4e-4 | 3.5e-2 |
+
+The derivatives (25) and (26) in the edge, $\iota$, $p$, $p_h$ and the edge flux agree with differences of solved equilibria to $2\cdot10^{-8}$.
+
 ## Derivatives in the data
 
 With $y$ the free coefficients and $\vartheta$ the edge coefficients, the

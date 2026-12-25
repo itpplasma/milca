@@ -132,7 +132,8 @@ program test_spline_fourier_map
     !    the width gradient, gives the same boundary from two sample angles;
     ! 13. prescribed current (check_current): Ampere at every radial point
     !    after the joint (lambda, chip) elimination, Taylor remainders of W_I,
-    !    and the fixed-boundary trust-region solve of W_I.
+    !    and the fixed-boundary trust-region solve of W_I;
+    ! 14. 2. to 5. with an anisotropic pressure.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_spline_fourier_map, only: sf_relaxed_status, sf_map_report_t, SF_BAD_INPUT, &
         SF_NOT_CONVERGED, SF_FOLDED
@@ -144,6 +145,7 @@ program test_spline_fourier_map
         sf_gauge_retract, sf_gauge_quality, sf_map_barrier_points, sf_map_enclosed_current, &
         sf_map_border_width, sf_map_centroid_axis, sf_map_free_boundary
     use milca_toroidal_profile, only: toroidal_profile_t
+    use milca_hot_pressure, only: hot_pressure_t
     use sf_map_test_force, only: spring_t
     use milca_spline_fourier_trust, only: sf_trust_solve, sf_trust_problem_t, sf_trust_init, &
         sf_slice_boundary, sf_trust_tangent
@@ -152,9 +154,12 @@ program test_spline_fourier_map
     real(dp), parameter :: pi = acos(-1.0_dp), mu0_si = 4e-7_dp*pi
     type(sf_map_t) :: map, probe, fm
     real(dp), allocatable :: fold_y0(:, :, :)
-    real(dp) :: h, wsolved(2)
+    real(dp) :: h, wsolved(2), whot
+    type(hot_pressure_t) :: hot
     integer :: status, failures, pass
     failures = 0
+    ! The field on the axis is 0.32 T, so that both branches of the closure are met.
+    hot%profile = [2e-3_dp, -2e-3_dp]; hot%anisotropy = 2; hot%critical_field = 0.32_dp
     ! Richardson differences: O(h^4) truncation, roundoff ~ eps W/(h |g.d|)
     h = 1e-5_dp
     do pass = 1, 2
@@ -179,6 +184,20 @@ program test_spline_fourier_map
         call check_hessian(.false.)
         call check_hessian(.true.)
         call check_elimination()
+    end do
+    do pass = 1, 2
+        call setup(pass == 2)
+        call sf_map_set_profiles(map, map%profile, map%phiedge, hot)
+        print '(a)', merge('anisotropic pressure, harmonic lambda', &
+            'anisotropic pressure, spline lambda  ', pass == 2)
+        call perturb()
+        call check_gradient()
+        call check_hessian(.false.)
+        call check_hessian(.true.)
+        call check_elimination()
+        call setup(pass == 2)
+        call sf_map_set_profiles(map, map%profile, map%phiedge, hot)
+        call check_newton(whot)
     end do
     call check_shifted()
     ! The two discrete spaces differ by the lambda radial freedom, which

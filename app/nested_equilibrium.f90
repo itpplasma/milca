@@ -14,6 +14,7 @@ program nested_equilibrium
     use milca_bootstrap_current, only: bootstrap_plasma_t, bootstrap_surface_t, &
         bootstrap_surfaces, bootstrap_parallel, bootstrap_enclosed
     use milca_equilibrium_chart, only: curve_chart_t
+    use milca_hot_pressure, only: hot_pressure_t
     use milca_spline_fourier_map, only: sf_map_t, sf_map_init, sf_map_set_curve, sf_map_set_profiles, &
         sf_map_set_boundary, sf_map_report_t, sf_map_point, sf_map_eliminate_lambda, &
         sf_map_integrals, sf_map_fold_check, SF_OK, SF_FOLDED, SF_NOT_CONVERGED, SF_NO_MINIMUM
@@ -60,6 +61,10 @@ program nested_equilibrium
     real(dp) :: rbc(-nmax:nmax, 0:mmax), rbs(-nmax:nmax, 0:mmax)
     real(dp) :: zbc(-nmax:nmax, 0:mmax), zbs(-nmax:nmax, 0:mmax)
     real(dp) :: iota(0:kmax), pressure(0:kmax), current(0:kmax)
+    ! bi-Maxwellian species: parallel pressure (Pa) where B = hot_critical_field (T), and
+    ! T_perp/T_par
+    real(dp) :: hot_pressure(0:kmax), hot_anisotropy, hot_critical_field
+    type(hot_pressure_t), allocatable :: hot
     character(16) :: iota_type, pressure_type, current_type
     integer :: n_knots
     real(dp) :: profile_knots(knot_max), iota_values(knot_max), iota_slopes(knot_max)
@@ -197,10 +202,11 @@ program nested_equilibrium
         map_mpol, lambda_form, angular_points, raxis_cc, zaxis_cs, direction, direct_chart, &
         deck_raxis_cc, deck_zaxis_cs, curve_c, curve_s, normal_c, normal_s, &
         bootstrap, density, electron_temperature, ion_temperature, effective_charge, helicity, wout_file, &
-        coil_growth_file, displaced_coils, symmetry_surfaces
+        coil_growth_file, displaced_coils, symmetry_surfaces, hot_pressure, hot_anisotropy, hot_critical_field
 
     nfp = 1; mpol = 1; ntor = 0; phiedge = 1
     rbc = 0; rbs = 0; zbc = 0; zbs = 0; iota = 0; pressure = 0
+    hot_pressure = 0; hot_anisotropy = 1; hot_critical_field = 0
     ! near a resonance the free boundary amplifies the radial error of the
     ! edge field, which at 8 elements is 5x smaller at degree 5 than 3
     ! (docs/spline-fourier-map.md#free-boundary)
@@ -280,6 +286,16 @@ program nested_equilibrium
         iota_values(:n_knots), iota_slopes(:n_knots))
     if (pressure_type == 'hermite') call profile%set_hermite_pressure( &
         profile_knots(:n_knots), mu0*pressure_values(:n_knots), mu0*pressure_slopes(:n_knots))
+    if (any(abs(hot_pressure) > 0)) then
+        allocate (hot)
+        hot%profile = mu0*hot_pressure(0:last(hot_pressure))
+        hot%anisotropy = hot_anisotropy; hot%critical_field = hot_critical_field
+        if (.not. hot%valid()) error stop 'nested_equilibrium: hot_pressure needs' &
+            //' hot_critical_field > 0 and hot_anisotropy > 0'
+        if (direction /= 'inverse' .or. bootstrap .or. len_trim(wout_file) > 0 &
+            .or. len_trim(coil_growth_file) > 0) error stop 'nested_equilibrium: hot_pressure excludes' &
+            //" direction = 'direct', bootstrap, wout_file and coil_growth_file, which need p = p(s)"
+    end if
     call profile%evaluate(0.0_dp, iota_axis, p_axis, unused)
     call profile%evaluate(1.0_dp, iota_edge, unused, unused)
     if (len_trim(wout_file) > 0 .and. direction /= 'inverse') &
@@ -409,7 +425,7 @@ contains
             call sf_map_set_curve(sf, curve, status)
             if (status /= SF_OK) call fail('spline_fourier: curve')
         end if
-        call sf_map_set_profiles(sf, profile, phiedge)
+        call sf_map_set_profiles(sf, profile, phiedge, hot)
         call sf_map_set_boundary(sf, boundary_input, ntor, status)
         if (status /= SF_OK) call fail('spline_fourier: boundary')
         call sf_map_start(sf, status, message, axis_r=raxis_cc, axis_z=zaxis_cs, &
@@ -516,7 +532,7 @@ contains
         case ('flux_surface')
             ! with pressure or current the exterior field is tangent to every
             ! boundary by construction, and only pressure balance closes it
-            if (any(pressure /= 0) .or. any(pressure_values /= 0)) &
+            if (any(pressure /= 0) .or. any(pressure_values /= 0) .or. allocated(hot)) &
                 call fail('free_closure = flux_surface needs zero pressure')
             call flux_surface_start(sf, sf_report, closed=.true.)
             if (prescribe_current .and. .not. legendre) &
@@ -1321,7 +1337,7 @@ contains
 
     logical function vacuum_deck()
         ! zero pressure and a prescribed current that vanishes everywhere
-        vacuum_deck = all(pressure == 0) .and. all(pressure_values == 0) .and. &
+        vacuum_deck = all(pressure == 0) .and. all(pressure_values == 0) .and. .not. allocated(hot) .and. &
             prescribe_current .and. all(current == 0) .and. all(current_values == 0)
     end function
 

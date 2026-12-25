@@ -10,6 +10,7 @@ module milca_spline_fourier_flux
     use milca_ideal_flux_vmec, only: vmec_flux_t, vmec_flux_set
     use milca_ideal_flux_gradient, only: flux_gradient_t
     use milca_vmec_flux_gradient, only: vmec_gradient_t, vmec_flux_pullback
+    use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan
     implicit none
     private
     public :: sf_flux, sf_flux_pullback
@@ -25,6 +26,8 @@ contains
         type(vmec_flux_t), intent(out) :: eq
         type(sf_surfaces_t) :: surfaces
         call sf_to_surfaces(map, ns, surfaces)
+        ! The stability programs need p = p(s). Without it their results have to be no numbers.
+        if (allocated(map%hot)) surfaces%pres = ieee_value(1.0_dp, ieee_quiet_nan)
         call vmec_flux_set(eq, map%nfp, real(map%m, dp), real(map%n*map%nfp, dp), surfaces%c, &
             surfaces%iota, surfaces%pres/b0**2, -map%phiedge/(twopi*b0), map%odd)
     end subroutine sf_flux

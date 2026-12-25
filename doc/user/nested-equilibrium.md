@@ -67,6 +67,7 @@ tokamak and a prescribed current, are in
 | `phiedge` | total toroidal flux (Wb), positive | 1 |
 | `curve_c(xyz,k)`, `curve_s(xyz,k)`, `normal_c(xyz,k)`, `normal_s(xyz,k)` | [plasma along a curve](#plasma-along-a-curve): cos and sin coefficients of a closed curve and its normal, k per turn | 0 |
 | `iota(k)`, `pressure(k)` | coefficients of s^k, s the normalized toroidal flux; pressure in Pa | 0 |
+| `hot_pressure(k)`, `hot_anisotropy`, `hot_critical_field` | further species with T_perp/T_par = `hot_anisotropy`: its parallel pressure (Pa) where B = `hot_critical_field` (T), coefficients of s^k ([model](https://github.com/itpplasma/milca/blob/main/docs/spline-fourier-map.md#anisotropic-pressure)). Excludes `wout_file` and `bootstrap` | 0, 1, 0 |
 | `iota_type`, `pressure_type`, `current_type` | `power_series` (the coefficients above and `current(k)`) or `hermite` | `power_series` |
 | `n_knots`, `profile_knots(:)` | knots 0 = s_1 < ... < s_K = 1 of the `hermite` profiles, K at most 1024 | 0 |
 | `iota_values(:)`, `iota_slopes(:)`, `pressure_values(:)`, `pressure_slopes(:)`, `current_values(:)`, `current_slopes(:)` | values and s-derivatives at the knots of a piecewise cubic Hermite profile; pressure in Pa, current in A | 0 |

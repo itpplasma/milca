@@ -5,7 +5,7 @@ module milca_spline_fourier_wout
     ! only the radial grid changes.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use netcdf, only: nf90_create, nf90_close, nf90_def_dim, nf90_def_var, nf90_enddef, &
-        nf90_put_var, NF90_CLOBBER, NF90_DOUBLE, NF90_INT, NF90_NOERR
+        nf90_put_var, NF90_CLOBBER, NF90_DOUBLE, NF90_INT, NF90_NOERR, NF90_EINVAL
     use milca_spline_fourier_map, only: sf_map_t, sf_map_point, SF_R, SF_Z, SF_LAMBDA
     use milca_spline_fourier_surfaces, only: sf_surfaces_t, sf_to_surfaces
     implicit none
@@ -24,6 +24,9 @@ contains
         real(dp), dimension(ns) :: s, iotas, pres, bvco, buco
         real(dp) :: unused, x(3), b(3), jac, v(10)
         integer :: j, k, l, point_status, file, nmode, dims(2), ids(20)
+        ! The file has no place for an anisotropic pressure.
+        status = NF90_EINVAL
+        if (allocated(map%hot)) return
         s = [((j - 1.0_dp)/(ns - 1), j=1, ns)]
         nmode = count(map%odd == 0)
         iotas = 0; pres = 0; bvco = 0; buco = 0

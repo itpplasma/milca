@@ -23,6 +23,8 @@ module milca_spline_fourier_map
         sf_point_hessian, sf_point_field, sf_point_barrier, sf_point_barrier_gradient, &
         sf_point_barrier_hessian, sf_point_chip_gradient, sf_point_chip_hessian
     use milca_equilibrium_chart, only: curve_chart_t
+    use milca_hot_pressure, only: hot_pressure_t, hot_point_t, hot_point, hot_gradient, hot_hessian, &
+        hot_chip_hessian
     use milca_toroidal_profile, only: toroidal_profile_t
     use milca_inertia_newton, only: inertia_newton_t, inertia_newton_accept
     use fortsparse, only: sparse_solver_t, sparse_refactor, sparse_solve, sparse_inertia, &
@@ -155,6 +157,9 @@ module milca_spline_fourier_map
         complex(dp), allocatable :: eth(:, :), eph(:, :)
         ! profiles at the radial points: Phi'/(2 pi), iota Phi'/(2 pi), mu0 p
         real(dp), allocatable :: phip(:), chip(:), pres(:)
+        ! Anisotropic pressure of a further species, hot_pres its profile at the radial points
+        type(hot_pressure_t), allocatable :: hot
+        real(dp), allocatable :: hot_pres(:)
         ! prescribed current (allocated, harmonic lambda): the enclosed
         ! toroidal current I_r (A, as sf_map_enclosed_current) at the radial
         ! points. chip is then minimised with lambda in the Legendre transform
@@ -848,12 +853,13 @@ contains
         status = SF_OK
     end subroutine
 
-    subroutine sf_map_set_profiles(map, profile, phiedge)
+    subroutine sf_map_set_profiles(map, profile, phiedge, hot)
         !! Phi = phiedge rho^2, so Phi'/(2 pi) = phiedge rho/pi; profile is in
         !! s = rho^2 with mu0 p.
         type(sf_map_t), intent(inout) :: map
         type(toroidal_profile_t), intent(in) :: profile
         real(dp), intent(in) :: phiedge
+        type(hot_pressure_t), intent(in), optional :: hot !! in the units of profile
         real(dp) :: iota, p, unused
         integer :: r
         map%profile = profile; map%phiedge = phiedge
@@ -863,6 +869,10 @@ contains
             map%chip(r) = iota*map%phip(r)
             map%pres(r) = p
         end do
+        if (present(hot)) then
+            map%hot = hot
+            map%hot_pres = [(hot%at(map%rho(r)**2), r=1, map%nrad)]
+        end if
     end subroutine
 
     subroutine sf_map_set_boundary(map, boundary, nb, status, inner)
@@ -1276,18 +1286,19 @@ contains
         real(dp), intent(out), optional :: gradient(:, :, :), magnetic, min_jacobian, gchip(:)
         ! On the heap: the stack of an OpenMP thread, 512 kB on macOS, is too small.
         real(dp), allocatable :: a(:, :, :), v(:, :, :), gp(:, :, :), w(:, :), jac(:, :), gc(:, :)
-        real(dp) :: weight, wsum, psum, jmin
+        type(hot_point_t) :: at
+        real(dp) :: weight, wsum, psum, hsum, jmin
         integer :: r, i, j, color, ee
         logical :: want
         want = present(gradient)
         if (want) gradient = 0
-        wsum = 0; psum = 0; jmin = huge(1.0_dp)
+        wsum = 0; psum = 0; hsum = 0; jmin = huge(1.0_dp)
         allocate (a(map%nmode, 0:1, 3), v(map%ntheta, map%nphi, 10), gp(map%ntheta, map%nphi, 10), &
             w(map%ntheta, map%nphi), jac(map%ntheta, map%nphi), gc(map%ntheta, map%nphi))
         do color = 0, map%degree
             !$omp parallel do schedule(dynamic) default(shared) &
-            !$omp private(ee, r, a, v, w, jac, gp, gc, weight, i, j) &
-            !$omp reduction(+:wsum, psum) reduction(min:jmin)
+            !$omp private(ee, r, a, v, w, jac, gp, gc, weight, i, j, at) &
+            !$omp reduction(+:wsum, psum, hsum) reduction(min:jmin)
             do ee = 1, map%nelem
                 if (mod(ee, map%degree + 1) /= color) cycle
                 do r = (ee - 1)*map%ngauss + 1, ee*map%ngauss
@@ -1302,6 +1313,17 @@ contains
                     else if (map%barrier) then
                         call sf_point_barrier(v(:, :, 1), v(:, :, 2), v(:, :, 3), v(:, :, 6), &
                             v(:, :, 7), w, jac)
+                    else if (allocated(map%hot)) then
+                        do j = 1, map%nphi
+                            do i = 1, map%ntheta
+                                at = hot_point(map%hot, map%hot_pres(r), v(i, j, :), map%phip(r), &
+                                    map%chip(r), map%pres(r), map%mu0)
+                                w(i, j) = at%w; jac(i, j) = at%jac
+                                hsum = hsum - weight*at%parallel*at%jac
+                                if (want .or. present(gchip)) call hot_gradient(at, v(i, j, :), &
+                                    map%phip(r), map%chip(r), map%mu0, gp(i, j, :), gc(i, j))
+                            end do
+                        end do
                     else if (want) then
                         do j = 1, map%nphi
                             do i = 1, map%ntheta
@@ -1319,13 +1341,12 @@ contains
                             v(:, :, 5), v(:, :, 6), v(:, :, 7), v(:, :, 8), v(:, :, 9), &
                             v(:, :, 10), map%phip(r), map%chip(r), map%pres(r), map%mu0, w, jac)
                     end if
-                    if (present(gchip)) then
+                    if (present(gchip) .and. .not. allocated(map%hot)) &
                         call sf_point_chip_gradient(v(:, :, 1), v(:, :, 2), v(:, :, 3), &
                             v(:, :, 4), v(:, :, 5), v(:, :, 6), v(:, :, 7), v(:, :, 8), &
                             v(:, :, 9), v(:, :, 10), map%phip(r), map%chip(r), map%pres(r), &
                             map%mu0, gc)
-                        gchip(r) = weight*sum(gc)
-                    end if
+                    if (present(gchip)) gchip(r) = weight*sum(gc)
                     wsum = wsum + weight*sum(w)
                     psum = psum - weight*map%pres(r)*sum(jac)
                     jmin = min(jmin, minval(jac))
@@ -1339,7 +1360,7 @@ contains
             energy = energy - sum(current_weight(map)*map%chip)
             if (present(gchip)) gchip = gchip - current_weight(map)
         end if
-        if (present(magnetic)) magnetic = wsum - psum
+        if (present(magnetic)) magnetic = wsum - psum - hsum
         if (present(min_jacobian)) min_jacobian = jmin
         if (want) where (map%fixed) gradient = 0
         status = SF_OK
@@ -1412,16 +1433,27 @@ contains
         ! On the heap: the stack of an OpenMP thread, 512 kB on macOS, is too small.
         real(dp), allocatable :: a(:, :, :), v(:, :, :), hc(:, :, :), gc(:, :), hcc(:, :)
         real(dp) :: weight
+        integer :: i, j
         allocate (a(map%nmode, 0:1, 3), v(map%ntheta, map%nphi, 10), hc(map%ntheta, map%nphi, 10), &
             gc(map%ntheta, map%nphi), hcc(map%ntheta, map%nphi))
         call radial_values(map, r, map%y, a)
         call point_fields(map, a, v)
         weight = map%wrad(r)*4*pi**2/(map%ntheta*map%nphi)
-        call sf_point_chip_hessian(v(:, :, 1), v(:, :, 2), v(:, :, 3), v(:, :, 4), v(:, :, 5), &
-            v(:, :, 6), v(:, :, 7), v(:, :, 8), v(:, :, 9), v(:, :, 10), map%phip(r), &
-            map%chip(r), map%pres(r), map%mu0, gc, hc(:, :, 1), hc(:, :, 2), hc(:, :, 3), &
-            hc(:, :, 4), hc(:, :, 5), hc(:, :, 6), hc(:, :, 7), hc(:, :, 8), hc(:, :, 9), &
-            hc(:, :, 10), hcc)
+        if (allocated(map%hot)) then
+            do j = 1, map%nphi
+                do i = 1, map%ntheta
+                    call hot_chip_hessian(hot_point(map%hot, map%hot_pres(r), v(i, j, :), &
+                        map%phip(r), map%chip(r), map%pres(r), map%mu0), v(i, j, :), map%phip(r), &
+                        map%chip(r), map%mu0, hc(i, j, :), hcc(i, j))
+                end do
+            end do
+        else
+            call sf_point_chip_hessian(v(:, :, 1), v(:, :, 2), v(:, :, 3), v(:, :, 4), &
+                v(:, :, 5), v(:, :, 6), v(:, :, 7), v(:, :, 8), v(:, :, 9), v(:, :, 10), &
+                map%phip(r), map%chip(r), map%pres(r), map%mu0, gc, hc(:, :, 1), hc(:, :, 2), &
+                hc(:, :, 3), hc(:, :, 4), hc(:, :, 5), hc(:, :, 6), hc(:, :, 7), hc(:, :, 8), &
+                hc(:, :, 9), hc(:, :, 10), hcc)
+        end if
         column = 0
         call add_point_gradient(map, r, weight, hc, column)
         where (map%fixed) column = 0
@@ -1677,6 +1709,10 @@ contains
                             h(bvar(puu) + bvar(pu)*(bvar(pu) - 1)/2) = hb(p)
                         end do
                     end do
+                else if (allocated(map%hot)) then
+                    call hot_hessian(hot_point(map%hot, map%hot_pres(r), v(i, j, :), map%phip(r), &
+                        map%chip(r), map%pres(r), map%mu0), v(i, j, :), map%phip(r), map%chip(r), &
+                        map%mu0, h)
                 else
                     call sf_point_hessian(v(i, j, 1), v(i, j, 2), v(i, j, 3), v(i, j, 4), &
                         v(i, j, 5), v(i, j, 6), v(i, j, 7), v(i, j, 8), v(i, j, 9), &
@@ -1792,11 +1828,12 @@ contains
         !! its exact minimiser (two steps remove the roundoff of the first).
         !! With a prescribed current W_I is a positive definite quadratic in
         !! (lambda, chip) (the Gram form of gen/gen_spline_fourier_map.f90),
-        !! minimised jointly in the same way.
+        !! minimised jointly in the same way. An anisotropic pressure adds terms of
+        !! higher order: the steps go on until rounding ends the fall of the gradient.
         type(sf_map_t), intent(inout) :: map
         integer, intent(out) :: status
         real(dp), allocatable :: ab(:, :), g(:, :, :), rhs(:), corner(:, :), gchip(:)
-        real(dp) :: energy
+        real(dp) :: energy, size_of, last
         integer :: n, kd, info, it, slot, k, nm, nb
         logical :: current
         current = allocated(map%current_target)
@@ -1811,13 +1848,17 @@ contains
             allocate (ab(kd + 1, n))
         end if
         allocate (g(map%nbasis, nm, 3), rhs(max(n, nb)), gchip(map%nrad))
-        do it = 1, 2
+        gchip = 0; last = huge(1.0_dp)
+        do it = 1, merge(20, 2, allocated(map%hot))
             if (current) then
                 call sf_map_energy(map, energy, status, gradient=g, gchip=gchip)
             else
                 call sf_map_energy(map, energy, status, gradient=g)
             end if
             if (status /= SF_OK) return
+            size_of = norm2([norm2(g(:, :, SF_LAMBDA)), norm2(gchip)])
+            if (it > 2 .and. size_of > 0.1_dp*last) exit
+            last = size_of
             if (map%harmonic) then
                 call sf_map_hessian(map, ab, .true., corner=corner)
                 rhs(1:nm) = -g(1, :, SF_LAMBDA)
@@ -2952,7 +2993,7 @@ contains
 
     subroutine sf_map_integrals(map, volume, area, magnetic, kinetic, current, status)
         !! Volume, toroidal mean of the cross-section area, int B^2/2 dV,
-        !! int mu0 p dV (mu0 = 1 units) by the energy quadrature, and the
+        !! int mu0 (p + (p_par + 2 p_perp)/3) dV (mu0 = 1 units) by the energy quadrature, and the
         !! enclosed toroidal current (1/mu0_SI) oint B . e_theta dtheta at
         !! rho = 1 as its mean over the planes, which a prescribed current holds
         !! and which does not see the force error of a single plane.
@@ -2962,6 +3003,7 @@ contains
         real(dp) :: a(map%nmode, 0:1, 3), v(map%ntheta, map%nphi, 10)
         real(dp) :: w(map%ntheta, map%nphi), jac(map%ntheta, map%nphi), weight
         real(dp) :: x(3), b(3), j1, u(10)
+        type(hot_point_t) :: at
         integer :: r, i, j, local
         volume = 0; area = 0; magnetic = 0; kinetic = 0; current = 0
         status = SF_OK
@@ -2970,12 +3012,21 @@ contains
             call point_fields(map, a, v)
             call sf_point_energy(v(:, :, 1), v(:, :, 2), v(:, :, 3), v(:, :, 4), &
                 v(:, :, 5), v(:, :, 6), v(:, :, 7), v(:, :, 8), v(:, :, 9), &
-                v(:, :, 10), map%phip(r), map%chip(r), map%pres(r), map%mu0, w, jac)
+                v(:, :, 10), map%phip(r), map%chip(r), 0.0_dp, map%mu0, w, jac)
             if (.not. minval(jac) > 0) status = SF_FOLDED
             weight = map%wrad(r)*4*pi**2/(map%ntheta*map%nphi)
             volume = volume + weight*sum(jac)
             kinetic = kinetic + weight*map%pres(r)*sum(jac)
-            magnetic = magnetic + weight*sum(w + map%pres(r)*jac)
+            magnetic = magnetic + weight*sum(w)
+            if (allocated(map%hot)) then
+                do j = 1, map%nphi
+                    do i = 1, map%ntheta
+                        at = hot_point(map%hot, map%hot_pres(r), v(i, j, :), map%phip(r), &
+                            map%chip(r), map%pres(r), map%mu0)
+                        kinetic = kinetic + weight*at%jac*(at%parallel + 2*at%perpendicular)/3
+                    end do
+                end do
+            end if
             area = area + map%wrad(r)*2*pi/(map%ntheta*map%nphi)*sum(jac/v(:, :, 1))
         end do
         do j = 1, map%nphi
