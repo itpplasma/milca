@@ -62,6 +62,8 @@ The [input](https://github.com/itpplasma/milca/blob/main/examples/stability/tear
 | `rings`, `degree`, `modes` | radial rings, element degree (1 to 3), highest toroidal mode number | 12, 2, 2 |
 | `q` | rings are packed at this safety factor | 2 |
 | `tolerance` | relative error of one time step | 1e-2 |
+| `rotation` | coefficients in s of the angular frequency \(d\Phi/d\psi\) in rad/s, \(\Phi\) the electric potential, \(\psi\) the toroidal flux over \(2\pi\). A torque holds it. It and its derivative have to vanish at the edge | 0 |
+| `error_field` | normal field in T at the edge with poloidal mode number `q` and n = 1 at the end of the run. It grows linearly from 0 | 0 |
 | `eigenvalues`, `near` | number of modes of the final state to print, those nearest to the growth rate `near` in 1/s | 0, 0 |
 
 It prints the energy of the poloidal field in each toroidal harmonic, the phase of n = 1 and the number of time steps.
@@ -153,6 +155,18 @@ steady, and stable if no rate is positive. An island has one rate
 next to zero, that of its rotation, which vanishes with a finer mesh. Only rates
 next to `near` are found, so give several values from zero to above the linear rate. With 12 rings instead of the 8 of the example the energy of
 the island is [within 0.5 % of reduced MHD](https://github.com/itpplasma/milca/blob/main/docs/stability-benchmarks.md#tearing-mode-of-a-cylinder-in-full-mhd). Compare two values of `rings`.
+
+## Penetration of an error field
+
+A static error field brakes the rotation of the plasma at its resonant surface. Above a threshold the rotation there stops
+and the field opens an island. `reduced_tearing` with `rotation` and `error_field` follows this
+([example](https://github.com/itpplasma/milca/blob/main/examples/stability/error_field.nml), equilibrium from
+`nested_equilibrium --config rotating_tokamak.nml`). The last three columns of the output are the resonant flux as the normal field
+\(m\psi/a\) in T, its phase and the rotation at the resonance in rad/s. The threshold is the field at which the rotation has fallen to
+one half. It depends on the ramp if that is not slow against the viscous time \(a^2/(5.8\,\nu)\).
+
+The model has no flow along the field, so `rotation` is the drift across it, and viscosity alone couples the
+resonance to the edge.
 
 ## Mode of a circular torus
 

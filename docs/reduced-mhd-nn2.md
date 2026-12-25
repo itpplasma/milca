@@ -321,6 +321,11 @@ $x_2$ is the new state and meets (R2) itself. Each stage is one call of `nc_newt
 Jacobian of the growth rates. The change of $u$ against the solution of order 1,
 $x_2 - x - \Delta t\,k$, sets the step in `rm_evolve`. Changes of $\rho$ are left out.
 
+**Error field and rotation.** `rm_evolution_t%wall_rate` moves the wall data of $u$ with a constant rate, which gives an error field that grows in time.
+`reduced_tearing` starts with $\Phi = -\int_\rho^1\Omega\,d\psi$ for the rotation $\Omega(s)$. The load $\ell$ contains the
+torque that holds it. The rotation shields the resonance until the torque of the field stops it
+([benchmark](stability-benchmarks.md#penetration-of-an-error-field)).
+
 **Advection and viscosity of the flow.** `rm_motion_t%vorticity` adds a fifth field, the parallel
 vorticity of the drift times $\rho\lvert B_v\rvert$ with opposite sign, $W = 0$ on the wall:
 
@@ -500,6 +505,6 @@ $p = p_0(1 - r^2)$ and the bootstrap current $\pm0.2\,r^2$ over $B_0/R_0$, for a
   $\eta_{0\to 1}\simeq-\lambda^\dagger R_\mathrm{NN2}(Lx_\mathrm{red})$
   ([DESIGN](../DESIGN.md)) needs a lift of $u$ into the NN2 $H(\mathrm{curl})$
   space and is not implemented. `rm_defect` sizes the dropped terms only.
-- The evolution has no changing wall data, and `rm_eigenvalue_gradient` takes no viscosity.
+- The wall data change linearly in time at most, and `rm_eigenvalue_gradient` takes no viscosity.
 - Mapped domains, conductivity shapes, loop voltage and fitted sources are
   rejected.

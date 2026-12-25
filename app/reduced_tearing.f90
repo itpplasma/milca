@@ -7,16 +7,18 @@ program reduced_tearing
     use, intrinsic :: iso_fortran_env, only: dp => real64, error_unit
     use milca_flux_chart, only: flux_point_t
     use milca_ideal_flux_vmec, only: vmec_flux_t, vmec_flux_read
-    use milca_equilibrium_nonnested, only: free_b_field_t
+    use milca_equilibrium_nonnested, only: free_b_field_t, nn_locate
     use milca_nonnested_mapped, only: nn_map_t
     use milca_reduced_state, only: rm_nested_state
-    use milca_nonnested_coupled, only: nc_problem_t, nc_report_t, nc_tabulate
+    use milca_nested_disc, only: nested_disc_rings
+    use milca_nonnested_coupled, only: nc_problem_t, nc_report_t, nc_tabulate, reduced_system
     use milca_bootstrap_current, only: bootstrap_plasma_t, bootstrap_field_t, bootstrap_field_build
-    use milca_reduced_mhd, only: rm_layout_t, rm_layout, rm_residual, rm_jacobian, rm_pencil, rm_motion_t
+    use milca_reduced_mhd, only: rm_layout_t, rm_layout, rm_residual, rm_jacobian, rm_pencil, rm_motion_t, rm_fixed
     use milca_reduced_mhd_evolution, only: rm_evolution_t, rm_evolution_init, rm_evolve
     use milca_shift_invert, only: shift_invert_spectrum
-    use fortfem_meridian_feec_n, only: meridian_lagrange_nodes
-    use fortsparse, only: csc_t
+    use fortfem_meridian_feec_n, only: meridian_lagrange_nodes, meridian_point_basis
+    use fortsparse, only: csc_t, sparse_solver_t, sparse_factor, sparse_solve, fortsparse_status_t, &
+        status_ok
     implicit none
     ! Internal procedures are passed as arguments. With static host variables
     ! they need no trampoline.
@@ -35,10 +37,14 @@ program reduced_tearing
     ! eigenvalues: number of modes about the final state, those nearest to the rate near [1/s]
     integer :: rings = 12, degree = 2, modes = 2, outputs = 40, eigenvalues = 0
     real(dp) :: near = 0
+    ! Coefficients in s of the rotation dPhi/dpsi [rad/s], Phi the electric potential and psi the toroidal
+    ! flux over 2 pi. error_field: normal field [T] on the wall of poloidal mode number q at n = 1 at the end
+    ! of the run, which grows in time from 0.
+    real(dp) :: rotation(10) = 0, error_field = 0
     namelist /evolution/ equilibrium, mass_density, resistivity, viscosity, growth, duration, &
         amplitude, tolerance, q, rings, degree, modes, outputs, &
         chi_parallel, chi_perp, density, electron_temperature, ion_temperature, effective_charge, &
-        eigenvalues, near
+        eigenvalues, near, rotation, error_field
     type(nn_map_t), target :: map
     type(vmec_flux_t), target :: eq
     type(bootstrap_field_t) :: drive
@@ -53,7 +59,8 @@ program reduced_tearing
     logical, allocatable :: massless(:)
     character(1024) :: arg, reason
     type(flux_point_t) :: centre
-    real(dp) :: residuals(2), flux, pressure, dt, unit
+    real(dp) :: radius_at_q
+    real(dp) :: residuals(2), flux, pressure, dt, unit, field_to_flux
     integer :: i, st, steps, io
     if (command_argument_count() /= 1) call fail('usage: reduced_tearing INPUT')
     call get_command_argument(1, arg)
@@ -70,11 +77,14 @@ program reduced_tearing
     call eq%evaluate(1.0e-6_dp, 0.0_dp, 0.0_dp, centre)
     pressure = centre%p*eq%b0**2
     if (density(1) > 0) call bootstrap_profile()
-    call rm_nested_state(eq, eq%b0, packed(rings, resonance()), degree, modes, field, problem, map, x, &
+    radius_at_q = resonance()
+    call rm_nested_state(eq, eq%b0, nested_disc_rings(rings, radius_at_q), degree, modes, field, problem, map, x, &
         st, reason)
     if (st /= 0) call fail(trim(reason))
     lay = rm_layout(field)
     flux = poloidal_flux()/field%f_vac
+    ! From the amplitude of a normal field m psi/a at the edge to that of u
+    field_to_flux = radius()*field%centre(1)/(q*field%f_vac)
     problem%g_par = mu0/(resistivity*unit); problem%g_perp = 1.0e-9_dp
     problem%source => nothing
     problem%closure%drive = 'V'
@@ -87,15 +97,16 @@ program reduced_tearing
         call nc_tabulate(field, problem, bootstrap, problem%bootstrap, st)
         if (st /= 0) call fail('bootstrap current')
     end if
-    ! The residual of the equilibrium is the loop voltage and the heating that hold it.
-    call rm_residual(field, problem, x, load, st)
-    if (st == 0) call rm_jacobian(field, problem, x, ampere, st)
+    call rm_jacobian(field, problem, x, ampere, st)
     if (st /= 0) call fail('assembly')
     motion%vorticity = .true.; motion%viscosity = viscosity*unit
     motion%shift = growth*unit
     lay = rm_layout(field, motion)
     x = [x, [(0.0_dp, i=size(x) + 1, lay%n)]]
-    load = [load, [(0.0_dp, i=size(load) + 1, lay%n)]]
+    if (any(abs(rotation) > 0)) call rotate()
+    ! The residual is the loop voltage, the heating and the torque that hold the equilibrium.
+    call rm_residual(field, problem, x, load, st, motion=motion)
+    if (st /= 0) call fail('assembly')
     if (growth > 0) then
         call linear_mode()
     else
@@ -106,7 +117,13 @@ program reduced_tearing
     motion%shift = 0
     call rm_evolution_init(flow, field, problem, motion, st, load)
     if (st /= 0) call fail('assembly')
-    print '(a)', '# time [s], energy of the poloidal field [J] for n = 0, 1, ..., phase of n = 1, steps'
+    if (abs(error_field) > 0) then
+        allocate (flow%wall_rate(lay%n), source=0.0_dp)
+        call helical_flux(error_field*field_to_flux*unit/duration, 1.0_dp, .true., flow%wall_rate)
+        flow%least = norm2(flow%wall_rate)*duration/unit
+    end if
+    print '(a)', '# time [s], energy of the poloidal field [J] for n = 0, 1, ..., phase of n = 1, steps,', &
+        '# at the resonance: flux m psi/a [T], its phase, rotation [rad/s]'
     dt = duration/unit/(10*outputs); steps = 0
     call energies(0.0_dp)
     do i = 1, outputs
@@ -159,20 +176,83 @@ contains
     subroutine seed()
         ! Adds the helical flux of an island with the poloidal mode number q at n = 1. The
         ! peak of rho^m (1 - rho^2) is moved to the resonance by a power of rho.
-        real(dp) :: angle, m, k, peak, rho, sense
-        m = q; peak = resonance()
-        k = log(m/(m + 2))/(2*log(peak))
-        ! The field lines turn by theta = sense iota phi in the plane (R, Z).
-        sense = sign(1.0_dp, -centre%iota*dot_product(centre%xu(:, 1), cross(centre%xu(:, 2), centre%xu(:, 3))))
+        real(dp) :: k, peak
+        peak = radius_at_q
+        k = log(q/(q + 2))/(2*log(peak))
+        call helical_flux(amplitude*flux/(peak**(k*q)*(1 - peak**(2*k))), k, .false., x)
+    end subroutine
+
+    subroutine helical_flux(size_of, k, wall, y)
+        ! Adds to u in y the part n = 1 size_of rho^(k m) (1 - rho^(2 k)) cos(m theta - phi), m = q,
+        ! on the wall size_of cos(m theta - phi)
+        real(dp), intent(in) :: size_of, k
+        logical, intent(in) :: wall
+        real(dp), intent(inout) :: y(:)
+        real(dp) :: angle, rho
         call meridian_lagrange_nodes(field%fs, nodes)
         do i = 1, lay%n0
-            if (field%fs%sp(0)%bnd(i)) cycle
-            rho = norm2(nodes(:, i) - field%centre)/maxval(norm2(nodes - spread(field%centre, 2, lay%n0), 1))
-            angle = m*atan2(nodes(2, i) - field%centre(2), nodes(1, i) - field%centre(1))
-            rho = amplitude*flux*rho**(k*m)*(1 - rho**(2*k))/(peak**(k*m)*(1 - peak**(2*k)))
-            x(lay%iu + lay%n0 + i) = x(lay%iu + lay%n0 + i) + rho*cos(angle)
-            x(lay%iu + 2*lay%n0 + i) = x(lay%iu + 2*lay%n0 + i) + sense*rho*sin(angle)
+            if (field%fs%sp(0)%bnd(i) .neqv. wall) cycle
+            rho = norm2(nodes(:, i) - field%centre)/radius()
+            angle = q*atan2(nodes(2, i) - field%centre(2), nodes(1, i) - field%centre(1))
+            if (.not. wall) rho = rho**(k*q)*(1 - rho**(2*k))
+            y(lay%iu + lay%n0 + i) = y(lay%iu + lay%n0 + i) + size_of*rho*cos(angle)
+            y(lay%iu + 2*lay%n0 + i) = y(lay%iu + 2*lay%n0 + i) + sense()*size_of*rho*sin(angle)
         end do
+    end subroutine
+
+    real(dp) function sense()
+        ! The field lines turn by theta = sense iota phi in the plane (R, Z).
+        sense = sign(1.0_dp, -centre%iota*dot_product(centre%xu(:, 1), cross(centre%xu(:, 2), centre%xu(:, 3))))
+    end function
+
+    real(dp) function radius()
+        ! Of the reference disc
+        call meridian_lagrange_nodes(field%fs, nodes)
+        radius = maxval(norm2(nodes - spread(field%centre, 2, lay%n0), 1))
+    end function
+
+    subroutine rotate()
+        ! Potential Phi = -int_rho^1 rotation dpsi of the flow, psi the toroidal flux over 2 pi, and its
+        ! vorticity
+        type(flux_point_t) :: p
+        type(csc_t) :: jac, definition
+        type(sparse_solver_t) :: solver
+        type(fortsparse_status_t) :: info
+        integer, parameter :: n = 2000
+        real(dp) :: phi(0:n), rho
+        real(dp), allocatable :: r(:), w(:)
+        logical, allocatable :: known(:)
+        integer :: j
+        ! The wall holds Phi = W = 0, and a flow along it would be braked by the error field in a thin layer.
+        if (abs(sum(rotation)) + abs(dot_product(rotation, [(real(j - 1, dp), j=1, size(rotation))])) &
+            > 1.0e-6_dp*maxval(abs(rotation))) &
+            call fail('rotation and its derivative in s have to vanish at the edge')
+        phi(n) = 0
+        do j = n, 1, -1
+            rho = (j - 0.5_dp)/n
+            call eq%evaluate(rho, 0.0_dp, 0.0_dp, p)
+            phi(j - 1) = phi(j) - series(rotation, rho**2)*unit*p%psi1*eq%b0/n
+        end do
+        call meridian_lagrange_nodes(field%fs, nodes)
+        do i = 1, lay%n0
+            rho = min(norm2(nodes(:, i) - field%centre)/radius(), 1.0_dp)*n
+            j = min(int(rho), n - 1)
+            x(lay%iphi + i) = phi(j) + (rho - j)*(phi(j + 1) - phi(j))
+        end do
+        ! The rows of W are linear in it.
+        call rm_residual(field, problem, x, r, st, motion=motion)
+        if (st == 0) call rm_jacobian(field, problem, x, jac, st, motion)
+        if (st /= 0) call fail('assembly')
+        known = rm_fixed(field, motion)
+        known(:lay%iw) = .true.
+        call reduced_system(jac, known, [(i, i=1, lay%n)], definition, st)
+        if (st /= 0) call fail('assembly')
+        r = merge(0.0_dp, -r, known)
+        allocate (w(lay%n))
+        call sparse_factor(solver, definition, info)
+        if (status_ok(info)) call sparse_solve(solver, r, w, info)
+        if (.not. status_ok(info)) call fail('vorticity of the rotation')
+        x = x + w
     end subroutine
 
     real(dp) function poloidal_flux()
@@ -224,31 +304,17 @@ contains
     real(dp) function resonance()
         type(flux_point_t) :: p
         integer, parameter :: n = 800
-        real(dp) :: iota
+        real(dp) :: miss, before
         integer :: j
+        before = 0
         do j = 1, n
-            resonance = j/real(n, dp)
-            iota = abs(p%iota)
-            call eq%evaluate(resonance, 0.0_dp, 0.0_dp, p)
-            if (j > 1 .and. (iota*q - 1)*(abs(p%iota)*q - 1) <= 0) return
+            call eq%evaluate(j/real(n, dp), 0.0_dp, 0.0_dp, p)
+            miss = abs(p%iota)*q - 1
+            resonance = (j - miss/(miss - before))/n
+            if (j > 1 .and. miss*before <= 0) return
+            before = miss
         end do
         call fail('the safety factor does not reach q')
-    end function
-
-    function packed(count, centre) result(u)
-        ! Rings, five times as dense at centre as far from it
-        integer, intent(in) :: count
-        real(dp), intent(in) :: centre
-        integer, parameter :: n = 2000
-        real(dp) :: u(count), c(0:n)
-        integer :: k
-        c(0) = 0
-        do k = 1, n
-            c(k) = c(k - 1) + 1 + 4*exp(-(((k - 0.5_dp)/n - centre)/0.12_dp)**2)
-        end do
-        do k = 1, count
-            u(k) = real(minloc(abs(c - k*c(n)/count), 1) - 1, dp)/n
-        end do
     end function
 
     real(dp) function nothing(x)
@@ -278,8 +344,37 @@ contains
         i_max = maxloc(x(lay%iu + lay%n0 + 1:lay%iu + 2*lay%n0)**2 &
             + x(lay%iu + 2*lay%n0 + 1:lay%iu + 3*lay%n0)**2, 1)
         print '(es13.6, *(es14.6))', time, e, atan2(x(lay%iu + 2*lay%n0 + i_max), &
-            x(lay%iu + lay%n0 + i_max)), real(steps, dp)
+            x(lay%iu + lay%n0 + i_max)), real(steps, dp), at_resonance()
     end subroutine
+
+    function at_resonance() result(values)
+        ! Amplitude and phase of the part cos(m theta - phi) of the flux as the normal field m psi/a [T]
+        ! of a wall there, and the rotation dPhi/dpsi [rad/s]
+        real(dp) :: values(3)
+        integer, parameter :: points = 64
+        type(flux_point_t) :: p
+        complex(dp) :: part
+        real(dp) :: angle, xy(2), xi, eta, slope, direction(2)
+        real(dp), allocatable :: value(:, :), gradient(:, :)
+        integer :: j, t
+        allocate (value(3, field%fs%nl0), gradient(2, field%fs%nl0))
+        part = 0; slope = 0
+        do j = 1, points
+            angle = twopi*(j - 0.5_dp)/points
+            direction = [cos(angle), sin(angle)]
+            call nn_locate(field, field%centre + radius_at_q*radius()*direction, t, xi, eta, st)
+            if (st == 0) call meridian_point_basis(field%fs, field%pb, 0, t, xi, eta, xy, value, st, grad=gradient)
+            if (st /= 0) call fail('point on the resonance')
+            associate (dof => field%fs%sp(0)%dof(:, t))
+                part = part + exp(cmplx(0, -q*angle, dp))/points*cmplx( &
+                    dot_product(value(1, :), x(lay%iu + lay%n0 + dof)), &
+                    sense()*dot_product(value(1, :), x(lay%iu + 2*lay%n0 + dof)), dp)
+                slope = slope + dot_product(matmul(direction, gradient), x(lay%iphi + dof))/points
+            end associate
+        end do
+        call eq%evaluate(radius_at_q, 0.0_dp, 0.0_dp, p)
+        values = [abs(part)/field_to_flux, atan2(aimag(part), real(part)), slope*radius()/(p%psi1*eq%b0*unit)]
+    end function
 
     pure function cross(a, b) result(c)
         real(dp), intent(in) :: a(3), b(3)

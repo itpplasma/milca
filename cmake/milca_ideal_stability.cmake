@@ -50,7 +50,7 @@ if(TARGET milca_gen_support)
     set_tests_properties(ideal_flux_exact_identities_and_regeneration PROPERTIES
         TIMEOUT 600 LABELS "mhd;stability")
 endif()
-target_sources(milca_mhd PRIVATE src/mhd/reduced_state.f90 src/mhd/flux_chart.f90 src/mhd/flux_label.f90 src/mhd/ideal_flux.f90
+target_sources(milca_mhd PRIVATE src/mhd/nested_disc.f90 src/mhd/reduced_state.f90 src/mhd/flux_chart.f90 src/mhd/flux_label.f90 src/mhd/ideal_flux.f90
     src/mhd/family_bounds.f90 src/mhd/ideal_flux_gradient.f90 src/mhd/flux_symmetry.f90 src/mhd/ideal_flux_tokamak.f90
     src/mhd/ideal_mercier.f90 src/mhd/local_ballooning.f90 src/mhd/vacuum_family.f90 src/mhd/vacuum_gradient.f90 src/mhd/wall_surface.f90 src/mhd/nested_flux.f90 src/mhd/ideal_families.f90
     src/mhd/resistive_families.f90 src/mhd/resistive_gradient.f90 src/mhd/resistive_wall.f90)
@@ -194,6 +194,12 @@ add_test(NAME reduced_tearing_program COMMAND ${CMAKE_COMMAND} -E chdir ${CMAKE_
 file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/reduced-tearing)
 set_tests_properties(reduced_tearing_program PROPERTIES TIMEOUT 300 PROCESSORS 4 LABELS "mhd;stability"
     ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
+add_executable(test_error_field_penetration test/test_error_field_penetration.f90)
+add_test(NAME reduced_tearing_error_field COMMAND ${CMAKE_COMMAND} -E chdir ${CMAKE_BINARY_DIR}/reduced-tearing
+    sh -c "$<TARGET_FILE:nested_equilibrium> --config ${CMAKE_SOURCE_DIR}/examples/stability/rotating_tokamak.nml \
+        && $<TARGET_FILE:test_error_field_penetration> $<TARGET_FILE:reduced_tearing> ${CMAKE_SOURCE_DIR}/examples/stability/error_field.nml")
+set_tests_properties(reduced_tearing_error_field PROPERTIES TIMEOUT 900 PROCESSORS 8 LABELS "mhd;stability"
+    ENVIRONMENT "OMP_NUM_THREADS=8;OPENBLAS_NUM_THREADS=1;OMP_STACKSIZE=512M")
 add_executable(test_reduced_state test/test_reduced_state.f90)
 target_link_libraries(test_reduced_state PRIVATE milca_ideal_vmec)
 add_test(NAME reduced_state_ellipse COMMAND ${CMAKE_COMMAND} -E chdir ${CMAKE_BINARY_DIR}/reduced-tearing

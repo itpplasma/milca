@@ -23,6 +23,10 @@ module milca_reduced_mhd_evolution
         type(rm_motion_t) :: motion
         type(csc_t) :: mass
         real(dp), allocatable :: weak(:), base(:)
+        !> Rates of the wall data, constant in time. Without them the wall data stay.
+        real(dp), allocatable :: wall_rate(:)
+        !> Smallest norm of u that the error of a step is relative to, for a field that starts at 0
+        real(dp) :: least = tiny(1.0_dp)
     contains
         procedure :: residual => stage_residual
         procedure :: jacobian => stage_jacobian
@@ -77,7 +81,7 @@ contains
         !     M (x1 - x)/(g dt) + N(x1) = 0,   k = (x1 - x)/(g dt),
         !     M (x2 - x - (1 - g) dt k)/(g dt) + N(x2) = 0,
         ! N the other rows. x2 meets the rows without a time derivative at the new time. The
-        ! wall data are those of x. error is the difference to the solution x + dt k of
+        ! wall data are those of x and move with wall_rate. error is the difference to the solution x + dt k of
         ! order 1 in u, for the axisymmetric and the helical part each relative to that part.
         ! x is unchanged if status is not 0.
         type(rm_evolution_t), intent(inout) :: self
@@ -99,19 +103,20 @@ contains
         if (present(tol)) target = tol
         self%motion%shift = 1/(g*dt)
         y = x
-        call stage(x)
+        call stage(x, g*dt)
         if (status /= 0) return
         rate = (y - x)/(g*dt)
-        call stage(x + (1 - g)*dt*rate)
+        call stage(x + (1 - g)*dt*rate, dt)
         if (status /= 0) return
         lay = rm_layout(self%field, self%motion)
         error = max(relative(lay%iu + 1, lay%iu + lay%n0), &
             relative(lay%iu + lay%n0 + 1, lay%iu + lay%nv))
         x = y
     contains
-        subroutine stage(base)
-            real(dp), intent(in) :: base(:)
+        subroutine stage(base, time)
+            real(dp), intent(in) :: base(:), time
             self%base = base
+            if (allocated(self%wall_rate)) where (self%mask) y = x + time*self%wall_rate
             call nc_newton(self, y, report, status, target, steps, why)
             if (status /= 0) report%message = why
         end subroutine stage
@@ -119,7 +124,7 @@ contains
         real(dp) function relative(first, last)
             integer, intent(in) :: first, last
             relative = norm2(y(first:last) - x(first:last) - dt*rate(first:last)) &
-                /max(norm2(y(first:last)), tiny(1.0_dp))
+                /max(norm2(y(first:last)), self%least)
         end function relative
     end subroutine rm_step
 
