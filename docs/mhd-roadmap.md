@@ -129,7 +129,7 @@ derivatives in coils, boundary and profiles.
 | pressure of fast ions along and across the field | assess, reconstruct | equilibrium [done](spline-fourier-map.md#anisotropic-pressure), D. Open: stability | H6 |
 | signals of magnetic sensors and MSE, nested and with islands | reconstruct | done, D | |
 | response to coils that break the symmetry | reconstruct, tolerances | done, D in the coils and in the equilibrium | |
-| plasma current that still diffuses | reconstruct | done with [`current_diffusion`](current-diffusion.md). Open: D | H8 |
+| plasma current that still diffuses | reconstruct | done with [`current_diffusion`](current-diffusion.md), D | H8 |
 
 ### H. Open needs, in this order
 
@@ -141,7 +141,7 @@ derivatives in coils, boundary and profiles.
 | H5 (done) | [reduced MHD with a rotating plasma and a static error field](stability-benchmarks.md#penetration-of-an-error-field) | threshold within 2.8 % of a cylinder, of which 2 % vanish with (a/R_0)^2 |
 | H6 (done) | [pressure with two components](spline-fourier-map.md#anisotropic-pressure) in the nested solver, fixed and free boundary | divergence of the stress tensor falls to 2e-4 of the magnetic pressure gradient, isotropic limit exact, derivatives within 2e-8. Open: a published equilibrium, stability |
 | H7 (done) | [family n = 0 plus multiples of the periods](stability-benchmarks.md#external-kink-with-a-resistive-wall) with free edge, wall and resistive plasma | closed against triangulated wall within 0.1 %, limits without a wall and with an ideal one within 0.3 % |
-| H8 (done) | [current diffusion](current-diffusion.md) between equilibria, with bootstrap current, program `current_diffusion` | decay of the current in a cylinder, \(5.783\,\eta/a^2\), within 5e-6. Bootstrap current of the nested solver within 0.12 %. Open: derivatives |
+| H8 (done) | [current diffusion](current-diffusion.md) between equilibria, with bootstrap current, program `current_diffusion` | decay of the current in a cylinder, \(5.783\,\eta/a^2\), within 5e-6. Bootstrap current of the nested solver within 0.12 %. [Derivatives](current-diffusion.md#derivatives) equal to differences |
 
 ## Division of work with TIAGO
 

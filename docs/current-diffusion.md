@@ -46,3 +46,13 @@ steps. `current_diffusion` ([input](../doc/user/mhd/current-diffusion.md)) reads
 
 Test `current_diffusion_bootstrap`: in a circular tokamak (R_0/a = 10) without loop voltage 13.47 kA remain. `nested_equilibrium` obtains a
 bootstrap current of 13.45 kA by a radial integral over the same surfaces.
+
+## Derivatives
+
+`current_diffusion_gradient` differentiates a function of the final $\iota$ by the adjoint of the discrete steps and of (C4): in $\iota$ of the
+start, in $\eta$ and $\langle J_d\cdot B\rangle$ at the faces, in the loop voltage and in the equilibrium at the points of the surface averages. From
+these points `vmec_flux_pullback` gives the derivatives in the Fourier coefficients and profiles of a VMEC state.
+$\langle J_d\cdot B\rangle$ is an independent input, its own dependence on the equilibrium is not included.
+
+Test `current_diffusion_gradient` compares each input with central differences on a sheared, non-axisymmetric chart. With the step halved the
+difference falls by 4, down to 2e-6, and to 1e-10 for the inputs that enter linearly.
