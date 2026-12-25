@@ -11,17 +11,19 @@
 !! and the parallel current from the reduced Ampere law.
 !! Prints the resonant field c21, the 2/1 O and X points of the total field
 !! and p at phi = 0 along the rays theta = 0, pi/2, pi, 3 pi/2.
-!! usage: island_pressure RATIO NR ORDER MODES S0 G_PAR [P_B [G_PAR/G_PERP [MODEL [CHI_PERP SHIFT]]]]
+!! usage: island_pressure RATIO NR ORDER MODES S0 G_PAR [P_B [G_PAR/G_PERP [MODEL [CHI_PERP SHIFT [VISCOSITY]]]]]
 !! With CHI_PERP the reduced state is followed by its growth rates nearest
 !! SHIFT, for unit density, gamma = 5/3 and the diffusivities CHI_PERP and
-!! RATIO CHI_PERP.
+!! RATIO CHI_PERP. With VISCOSITY the state is the steady one of the evolution
+!! with this kinematic viscosity instead, reached in growing time steps, and
+!! SHIFT is not used.
 module island_pressure_case
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use island_heat_case, only: island_b, gauss
     use milca_equilibrium_state, only: equilibrium_field_t, EQ_BR, EQ_BZ, EQ_BPHI, EQ_VALUES
     use milca_equilibrium_nonnested, only: free_b_field_t
     implicit none
-    real(dp) :: s0 = 0
+    real(dp) :: s0 = 0, chi = 1
 
     ! B_ext plus the plasma field of the coupled solve.
     type, extends(equilibrium_field_t) :: total_field_t
@@ -32,7 +34,7 @@ module island_pressure_case
 contains
     real(dp) function source(x) result(s)
         real(dp), intent(in) :: x(2)
-        s = s0*gauss(x)
+        s = chi*s0*gauss(x)
     end function
 
     subroutine total_sample(field, points, values, statuses)
@@ -90,6 +92,7 @@ program island_pressure
         nc_layout, nc_continue, nc_background
     use milca_reduced_mhd, only: rm_layout_t, rm_layout, rm_continue, rm_field_t, &
         rm_defect, rm_motion_t, rm_pencil
+    use milca_reduced_mhd_evolution, only: rm_evolution_t, rm_evolution_init, rm_step
     use milca_shift_invert, only: shift_invert_spectrum
     use fortsparse, only: csc_t
     use milca_equilibrium_state, only: equilibrium_field_t
@@ -162,6 +165,7 @@ program island_pressure
         call rm_continue(plasma, problem, x, report, st)
         k = rlay%n
         if (st == 0) phimax = maxval(abs(x(rlay%iphi + 1:rlay%iphi + rlay%nv)))
+        if (command_argument_count() >= 12 .and. st == 0) call viscous_state()
         reduced%mesh => plasma; reduced%x = x; reduced%background => island_b
         solved => reduced
     end if
@@ -180,7 +184,7 @@ program island_pressure
         print '(a, 3es10.2)', '# dropped/kept: Ohm |B|^2, Ampere B_v.J_perp, J_perp(B) ', &
             defect
     end if
-    if (command_argument_count() >= 11) call growth()
+    if (command_argument_count() == 11) call growth()
     do i = 1, 3
         u = 0.65_dp + 0.05_dp*(i - 1)
         cv = resonant(vacuum, u); ct = resonant(solved, u)
@@ -215,6 +219,37 @@ program island_pressure
         print '(f8.5, 4es17.9)', u, val(EQ_P, :)
     end do
 contains
+    subroutine viscous_state()
+        type(nc_problem_t), target :: dynamic
+        type(rm_motion_t) :: motion
+        type(rm_evolution_t) :: flow
+        real(dp), allocatable :: y(:), last(:)
+        real(dp) :: dt, error, change
+        integer :: k
+        call get_command_argument(10, arg); read (arg, *) chi
+        call get_command_argument(12, arg); read (arg, *) motion%viscosity
+        motion%vorticity = .true.
+        dynamic = problem
+        dynamic%chi_perp = chi; dynamic%chi_par = ratio*chi
+        allocate (y(rlay%n + rlay%nv)); y = 0; y(:rlay%n) = x
+        call rm_evolution_init(flow, plasma, dynamic, motion, st)
+        if (st /= 0) error stop 'evolution'
+        dt = 1; change = 1
+        do k = 1, 80
+            last = y
+            call rm_step(flow, y, dt, error, report, st, tol=1.0e-8_dp)
+            if (st /= 0) then
+                dt = dt/4
+                cycle
+            end if
+            change = norm2(y(:rlay%nv) - last(:rlay%nv))/norm2(y(:rlay%nv))
+            if (dt > 1.0e6_dp .and. change < 1.0e-8_dp) exit
+            dt = 2*dt
+        end do
+        if (k > 80) error stop 'viscous steady state'
+        x = y(:rlay%n)
+    end subroutine
+
     subroutine growth()
         ! The state depends on chi_par/chi_perp only, its growth rates on both.
         type(nc_problem_t) :: dynamic
@@ -223,7 +258,7 @@ contains
         logical, allocatable :: massless(:)
         complex(dp) :: values(4)
         complex(dp), allocatable :: vectors(:, :)
-        real(dp) :: residuals(4), chi, weight(0:32)
+        real(dp) :: residuals(4), weight(0:32)
         integer :: j, n
         if (model /= 'reduced') error stop 'growth rates need MODEL = reduced'
         call get_command_argument(10, arg); read (arg, *) chi

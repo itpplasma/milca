@@ -21,7 +21,7 @@ for the full field, or its
 
 ```sh
 island_heat     RATIO NR ORDER MODES NPHI
-island_pressure RATIO NR ORDER MODES S0 SIGMA_PAR [P_B [SIGMA_PAR/SIGMA_PERP [full|reduced]]]
+island_pressure RATIO NR ORDER MODES S0 SIGMA_PAR [P_B [SIGMA_PAR/SIGMA_PERP [full|reduced [CHI_PERP SHIFT [VISCOSITY]]]]]
 ```
 
 `RATIO` is \(\chi_\parallel/\chi_\perp\), `NR` the number of radial rings,
@@ -30,7 +30,9 @@ the number of toroidal planes. The heat source is
 \(S=\)`S0`\(\,\chi_\perp e^{-(r/0.3a)^2}\) at distance r from the axis and minor
 radius a. `P_B` is the wall pressure (default 0). `SIGMA_PERP` is a small
 perpendicular conductivity that regularises the potential (default ratio
-`RATIO`). The default model is `full`. Both programs print profiles, the
+`RATIO`). The default model is `full`.
+The reduced model with `CHI_PERP` prints the growth rates of the state nearest to `SHIFT`. With `VISCOSITY` it includes the
+steady flow of a plasma of unit density instead. Both programs print profiles, the
 second also the resonant field and the O and X points.
 
 ## Tearing mode up to saturation

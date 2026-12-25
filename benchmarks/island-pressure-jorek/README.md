@@ -1,4 +1,4 @@
-# Coupled finite-pressure island: MILCA NN2 against JOREK model 183
+# Coupled finite-pressure island: MILCA NN2 against JOREK model 183 and M3D-C1
 
 Steady state of the island case of [island-heat-jorek](../island-heat-jorek/README.md)
 in which the pressure acts back on the field. Both codes take the field (2)
@@ -206,6 +206,38 @@ reduced model's change from $\sigma_\parallel/\sigma_\perp = 10^9$ to
 $10^{10}$ (0.08 to 0.10 %) and its discretisation are of the same size, and
 JOREK's flow and $\Phi$ closure are not separated from them.
 
+## M3D-C1
+
+M3D-C1 (full MHD in three dimensions, 12 toroidal planes of 3456 triangles with edges of 0.042 to 0.060) solves the same case with resistivity
+$\eta$, kinematic viscosity $\nu = \eta$, $\chi_\perp = 10^{-2}$ and $\chi_\parallel/\chi_\perp = 10^5$, in units with $a = |B| = \rho = \mu_0 = 1$.
+The flow of the steady state carries heat and exerts a viscous force, so it changes the island until $\eta$ and $\nu$ are small. The reduced
+model includes both as the steady state of its time evolution:
+`island_pressure 1e5 12 3 2 0.15 1e4 1e-6 1e10 reduced 1e-2 0 1e-4` with $\sigma_\parallel = 1/\eta = 10^4$ and $\nu = 10^{-4}$ as last argument.
+
+$|c_{21}|$ in units of $10^{-4}$. The column MILCA is the reduced model with viscosity plus the difference of full and reduced model without
+viscosity, 0.094, 0.104 and 0.075 at the three radii:
+
+| $\eta = \nu$ | $u$ | M3D-C1, $\Delta t = 50$ (40 in the last block) | 20 | 10 | $\Delta t\to0$ | MILCA, reduced | MILCA | MILCA/M3D-C1 - 1 |
+|---|---|---|---|---|---|---|---|---|
+| $10^{-4}$ | 0.65 | 6.868 | 6.725 | 6.653 | 6.582 | 6.520 | 6.614 | 0.5 % |
+| | 0.70 | 7.211 | 7.050 | 6.968 | 6.886 | 6.813 | 6.917 | 0.4 % |
+| | 0.75 | 7.560 | 7.385 | 7.293 | 7.201 | 7.122 | 7.196 | -0.1 % |
+| $3\times10^{-5}$ | 0.65 | | 6.462 | 6.425 | 6.388 | 6.315 | 6.409 | 0.3 % |
+| | 0.70 | | 6.744 | 6.688 | 6.632 | 6.573 | 6.677 | 0.7 % |
+| | 0.75 | | 7.062 | 7.003 | 6.944 | 6.884 | 6.958 | 0.2 % |
+| $10^{-5}$ | 0.65 | 6.258 | 6.262 | 6.276 | 6.290 | 6.220 | 6.314 | 0.4 % |
+| | 0.70 | 6.553 | 6.525 | 6.524 | 6.523 | 6.458 | 6.562 | 0.6 % |
+| | 0.75 | 6.893 | 6.849 | 6.842 | 6.836 | 6.776 | 6.851 | 0.2 % |
+
+- Both codes agree within 0.7 % at all three viscosities.
+- The steady state of M3D-C1 depends on the time step because the code advances flow, field and pressure one after the other. $\Delta t\to0$
+  is linear in $\Delta t$ from 20 and 10. It changes $|c_{21}|$ by up to 1.3 % and is the largest uncertainty.
+- The runs with $\Delta t = 10$ start from $\Delta t = 20$. For $\eta\ge3\times10^{-5}$ their values are extrapolated in time from the last three slices,
+  by at most 0.3 %.
+- Without viscosity and flow the full model gives 6.206, 6.438 and 6.768 (32 rings).
+- The Gaussian heat source of M3D-C1 contains a factor $1/R$. The runs use it without this factor (`ri_79` in `transport.f90`), as (1) has none.
+- `m3dc1.py time_NNN.h5` evaluates $c_{21}$ and pressure profiles from the output.
+
 ## Files
 
 - `input`: model-183 namelist. `input_init` and `gvec2jorek.dat` are those
@@ -224,5 +256,5 @@ JOREK's flow and $\Phi$ closure are not separated from them.
   of JOREK's own pressure with that field.
 - `cont.sh RUN_DIR NSTEP TSTEP [N_TOR]`: continues a run from its last restart.
 - MILCA: `island_pressure RATIO NR ORDER MODES S0 SIGMA_PAR [P_B [SIGMA_PAR/SIGMA_PERP [MODEL]]]`,
-  `MODEL` = `full` (default) or `reduced`, prints $c_{21}$, the O and X
+  `MODEL` = `full` (default) or `reduced`, with `CHI_PERP SHIFT VISCOSITY` after it a viscous steady state (section M3D-C1), prints $c_{21}$, the O and X
   points and the $p$ profiles.
