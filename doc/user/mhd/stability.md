@@ -335,6 +335,22 @@ gives their upper end.
 `family: solver error of Lambda` is the distance within which the discrete problem has an
 eigenvalue, up to rounding. It does not contain the discretization error, which `accuracy` measures.
 
+With
+
+```fortran
+  bound = 1e-3
+```
+
+a single run of `problem = 'ideal'` also prints a rate that no mode of these harmonics exceeds, whatever its radial shape:
+
+```text
+growth rate 1.4339E+05 1/s, dominant (m, n)   7  -3
+upper bound for any radial shape of these harmonics: Gamma  8.9552E-02, growth rate in 1/s  1.4346E+05
+```
+
+The true rate for the table of harmonics lies between the two lines. `bound` is the relative distance in \(\Lambda\) that is tried first, and the program goes up to
+larger distances where it fails. The bound costs about ten times the search ([method](https://github.com/itpplasma/milca/blob/main/docs/stability-flux-coordinates.md#bounds-for-coupled-harmonics)).
+
 A single run without an unstable mode is no proof of stability, since the table of harmonics may be too
 small. For a verdict on a device use
 
@@ -378,6 +394,7 @@ nested surfaces need a current sheet.
 | `ksides`, `mpad` | 2, 3 | neighbouring n and extra m of the table if `rows` is absent |
 | `mstep` | 2 | shift in m per neighbouring n, see above |
 | `accuracy` | 0 | relative accuracy of the growth rate under refinement, 0 for a single run |
+| `bound` | 0 | ideal: distance of the [upper bound](#accuracy) of the rate that is tried first, 0 for none, only with `accuracy` = 0 |
 | `cells`, `core` | 48, 1e-3 | radial cells, normalised flux of the rigid core |
 | `pack`, `pack_w`, `pack_iota`, `axis` | 0 | cells concentrated at \(\iota\) = `pack_iota` and, with `axis`, near the axis |
 | `free`, `wall` | F, 0 | free edge, size of the wall relative to the edge |

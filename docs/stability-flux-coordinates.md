@@ -1042,7 +1042,53 @@ fail.
 | compressible, sheared field, m = 0, 1, -2, 1 | hybrid elements of degree 3 on 64 cells, inside | 1e-6 |
 | the same with a free edge, wall at 1.3 and 2 or none, m = 0, 1, 2, -1 | the same elements with the vacuum in Bessel functions, inside | 1e-6 |
 
-A request of 1e-6 takes 0.3 s on 12 threads. Open: the same construction for coupled harmonics, where w is a Hermitian matrix.
+A request of 1e-6 takes 0.3 s on 12 threads.
+
+## Bounds for coupled harmonics
+
+`milca_family_bounds` bounds the eigenvalues of a mode family from below for a given table of harmonics, whatever the radial shape. With u the
+vector of the radial unknowns \(D^\rho_h\), v that of \(D^\theta_h,D^\zeta_h\) and V the energy of the vacuum,
+
+\[
+E(u,v)=2\,\delta W+g^2\!\int\!\varrho|\xi|^2=\int_{\rho_0}^1 z^HS(\rho)\,z\,d\rho+u(1)^HV\,u(1),\qquad
+z=(u',\,u,\,v),\qquad S=K+g^2M. \tag{S3.54a}
+\]
+
+No eigenvalue lies below \(-g^2\) if E > 0 for all (u, v). For an invertible matrix \(U(\rho)\), \(u=Uw\) and a Hermitian \(H(\rho)\), the
+condition u = 0 on the core gives
+
+\[
+E=\int_{\rho_0}^1\Big[z^HSz+\frac{d}{d\rho}\big(w^HHw\big)\Big]d\rho+u(1)^H\big[V-U^{-H}HU^{-1}\big]_{\rho=1}u(1). \tag{S3.54b}
+\]
+
+E > 0 follows if the matrix of the bracket is positive definite in \((w',w,v)\) at every \(\rho\) and so is that of the edge. The second condition is
+absent for a wall on the plasma. The choice is
+
+\[
+H=-\tfrac12\big(U^HP+P^HU\big),\qquad P=AU'+BU,\qquad P'=B^HU'+CU, \tag{S3.54c}
+\]
+
+with A, B, C the blocks of S after elimination of v, at a rate slightly below g. This solution of the Euler equation starts with U = 0
+just inside the core. It stays invertible if no mode grows faster, which is Newcomb's criterion.
+
+- S is a polynomial of degree 8 on each section of the radius, U and P are polynomials of degree 7 on each cell. The matrix G of (S3.54b) then is a
+  polynomial \(\sum_kG_kT_k\) of degree 22. With \(G_0=LL^H\) it is positive definite if \(\sum_{k\ge1}\lVert L^{-1}G_kL^{-H}\rVert<1\). Otherwise the cell is halved.
+- The last coefficient of S enters the sum once more in place of the remainder. A section is halved if this takes half of the margin.
+- The remainder of S and rounding are estimated and not enclosed. The bound therefore is certified in the radius for the given harmonics and angular quadrature,
+  up to these two estimates. The error of the table of harmonics is not part of it.
+- The eigenvalue of the elements is the bound from the other side.
+
+| Case | elements, \(\Lambda\) or rate | bound | distance |
+|---|---|---|---|
+| cylinder kink, m = 1, 48 cells of degree 3 | -0.0960213 | -0.0960309 | 1.0e-4 as requested |
+| the same with \(B^2D^\rho\) as unknown | -0.0960213 | -0.0960309 | 1.0e-4 |
+| the same in helically twisted angles, 5 coupled harmonics | -0.768238 | -0.768315 | 1.0e-4 |
+| external kink of the cylinder, 3 harmonics with vacuum | -0.207486 | -0.207507 | 1.0e-4 |
+| precise QA with free edge, 12 harmonics, 12 cells | 1.4339e5 1/s | 1.4346e5 1/s | 5e-4 of the rate |
+
+The first four take less than half a second each (test `ideal_family_bounds`), the last one a minute on 10 threads, most of it for S. Started from 0.9 of the
+eigenvalue, the search passes the wrong value and ends below the eigenvalue. The bound needs a core \(\rho_0>0\)
+and does not cover a resistive wall.
 
 ## Resistive modes
 
