@@ -1012,6 +1012,7 @@ Energy of the poloidal field in n = 1 (J). The time counts from the passage thro
   4 ms, 2 % after 8 to 10 ms and 1.5 % after 18 ms. 16 rings with this change are 0.6 to 1.7 % above JOREK from 4 to 18 ms. This rest is not
   explained. The time step of MILCA, its kinetic terms left out and the linear rate (0.2 %) do not contribute.
 - MILCA settles at 0.415 J with 16 rings and 0.416 J with 12. JOREK oscillates between 0.387 and 0.423 J from 22 to 34 ms.
+- The oscillation around the saturated island has [613 rad/s](reduced-mhd-nn2.md#growth-rates) in MILCA and 575 to 617 rad/s in JOREK.
 - JOREK with 81 radial elements, 96 poloidal ones or half the time step changes its energies by 0.1 % up to 20 ms. Later the run with 81
   radial elements oscillates differently, 0.423 J instead of 0.404 J after 24 ms.
 - n <= 2 instead of n <= 3 changes the energy after 20 ms by 7 % with 8 rings of degree 2. More than n <= 3 is not tested.

@@ -32,10 +32,13 @@ program reduced_tearing
     ! Coefficients in s of n_e [m^-3], T_e and T_i [eV] and the ion charge for the bootstrap current
     real(dp) :: density(10) = 0, electron_temperature(10) = 0, ion_temperature(10) = 0
     real(dp) :: effective_charge = 1
-    integer :: rings = 12, degree = 2, modes = 2, outputs = 40
+    ! eigenvalues: number of modes about the final state, those nearest to the rate near [1/s]
+    integer :: rings = 12, degree = 2, modes = 2, outputs = 40, eigenvalues = 0
+    real(dp) :: near = 0
     namelist /evolution/ equilibrium, mass_density, resistivity, viscosity, growth, duration, &
         amplitude, tolerance, q, rings, degree, modes, outputs, &
-        chi_parallel, chi_perp, density, electron_temperature, ion_temperature, effective_charge
+        chi_parallel, chi_perp, density, electron_temperature, ion_temperature, effective_charge, &
+        eigenvalues, near
     type(nn_map_t), target :: map
     type(vmec_flux_t), target :: eq
     type(bootstrap_field_t) :: drive
@@ -111,6 +114,7 @@ program reduced_tearing
         if (st /= 0) call fail(trim(report%message))
         call energies(i*duration/outputs)
     end do
+    if (eigenvalues > 0) call final_modes()
 contains
     subroutine fail(message)
         character(*), intent(in) :: message
@@ -132,6 +136,24 @@ contains
         if (.not. real(values(1)) > 0) call fail('the mode next to growth is stable')
         vectors(:, 1) = amplitude*flux*vectors(:, 1)/maxval(abs(vectors(lay%iu + 1:lay%iu + lay%nv, 1)))
         x = x + real(vectors(:, 1))
+    end subroutine
+
+    subroutine final_modes()
+        ! Growth rates about the final state, an island if the evolution has saturated. In a
+        ! tokamak one of them is zero, the rotation of the island.
+        complex(dp) :: values(eigenvalues)
+        complex(dp), allocatable :: vectors(:, :)
+        real(dp) :: errors(eigenvalues)
+        allocate (vectors(lay%n, eigenvalues))
+        motion%shift = near*unit
+        call rm_pencil(field, problem, x, motion, shifted, mass, massless, st)
+        if (st == 0) call shift_invert_spectrum(shifted, mass, massless, motion%shift, values, &
+            vectors, errors, st)
+        if (st /= 0) call fail('no modes of the final state found next to near')
+        print '(a)', '# modes of the final state: growth rate [1/s], frequency [rad/s], residual'
+        do i = 1, eigenvalues
+            print '(a, 2es14.6, es10.1)', 'mode', real(values(i))/unit, aimag(values(i))/unit, errors(i)
+        end do
     end subroutine
 
     subroutine seed()

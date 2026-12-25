@@ -62,8 +62,11 @@ The [input](https://github.com/itpplasma/milca/blob/main/examples/stability/tear
 | `rings`, `degree`, `modes` | radial rings, element degree (1 to 3), highest toroidal mode number | 12, 2, 2 |
 | `q` | rings are packed at this safety factor | 2 |
 | `tolerance` | relative error of one time step | 1e-2 |
+| `eigenvalues`, `near` | number of modes of the final state to print, those nearest to the growth rate `near` in 1/s | 0, 0 |
 
 It prints the energy of the poloidal field in each toroidal harmonic, the phase of n = 1 and the number of time steps.
+With `eigenvalues` it also prints growth rates and frequencies of small changes of the final state. If the evolution has
+saturated, these tell whether the island is stable and how it oscillates around the saturated size.
 With `modes = 1` a saturated island is far too large, so compare two values of `modes`.
 In a stellarator `modes` also has to resolve the shape of the flux surfaces, otherwise the program stops.
 Compare two values of `rings` as well. The energy of the island
