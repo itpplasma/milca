@@ -14,6 +14,11 @@ program test_cylinder_bounds
     call against_elements(1, [1.0_dp, 0.0_dp], -0.55_dp)
     call against_elements(-2, [1.0_dp, 0.0_dp], 1.1_dp)
     call against_elements(1, [1.0_dp, -0.4_dp], -0.4_dp)
+    ! Plasma in vacuum, to an ideal wall and to infinity
+    call against_elements(2, [1.0_dp, 0.0_dp], -1.1_dp, 1.3_dp)
+    call against_elements(1, [1.0_dp, -0.4_dp], -0.3_dp, 2.0_dp)
+    call against_elements(2, [1.0_dp, 0.0_dp], -1.1_dp, 0.0_dp)
+    call against_elements(-1, [1.0_dp, 0.0_dp], 0.4_dp, 0.0_dp)
     call stable()
     print '(a)', 'PASS bounds in the cylinder'
 contains
@@ -73,11 +78,12 @@ contains
         end do
     end function root
 
-    subroutine against_elements(m, b, k)
+    subroutine against_elements(m, b, k, wall)
         ! Compressible plasma with a sheared field. The elements give a value above the
         ! exact one, up to rounding.
         integer, intent(in) :: m
         real(dp), intent(in) :: b(:), k
+        real(dp), intent(in), optional :: wall
         type(cylinder_space_t) :: space
         type(csc_z_t) :: stiffness, mass
         type(fortsparse_status_t) :: ok
@@ -89,9 +95,12 @@ contains
         real(dp) :: lower, upper, value
         integer :: status, i
         pinch = screw_pinch_t(b=b, bz=[1.5_dp, 0.25_dp], edge_pressure=0.05_dp, m=m, k=k)
+        if (present(wall)) then
+            pinch%free = .true.; pinch%wall = wall; pinch%edge_pressure = 0
+        end if
         call screw_pinch_bounds(pinch, lower, upper, status)
         if (status /= 0) error stop 'no bounds with shear'
-        call cylinder_space_init(space, [(i/64.0_dp, i=0, 64)], 3, m, k, status)
+        call cylinder_space_init(space, [(i/64.0_dp, i=0, 64)], 3, m, k, status, wall)
         if (status /= 0) error stop 'space'
         call cylinder_assemble(space, sheared, pinch%gam, 1.0_dp, stiffness, mass, ok)
         if (ok%code /= FORTSPARSE_OK) error stop 'assembly'
