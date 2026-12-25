@@ -68,21 +68,65 @@ contains
     end subroutine
 
     pure subroutine vrmhd_frame_matrix(frame, kmat)
-        !! kmat(test, field, row) between data of the image to that between data of the torus
+        !! kmat(test, field, row) between data of the image to that between data of the torus: the
+        !! blocks of vrmhd_frame_fields on the fields and of vrmhd_frame_fluxes on the tests
         type(vrmhd_frame_t), intent(in) :: frame
         real(dp), intent(inout) :: kmat(:, :, :)
-        real(dp) :: transform(36, 33)
-        integer :: j, row
-        transform = 0
-        do j = 1, 33
-            transform(j, j) = 1
-        end do
-        call vrmhd_frame_fields(frame, transform)
+        integer, parameter :: covariant(5) = [5, 8, 13, 28, 31]
+        real(dp) :: fields(3, 3), tests(3, 3), curl(3, 3)
+        integer :: row, i
+        fields = transpose(frame%inverse)
+        curl = frame%f/frame%det
+        tests = frame%det*frame%inverse
         do row = 1, 6
-            kmat(:, :33, row) = matmul(kmat(:, :33, row), transform(:33, :))
+            do i = 1, 5
+                call fields_block(kmat(:, :, row), covariant(i), 1, fields)
+            end do
+            do i = 16, 18
+                call fields_block(kmat(:, :, row), i, 3, fields)
+            end do
+            call fields_block(kmat(:, :, row), 25, 1, curl)
+            select case (row)
+            case (1, 5, 6)
+                kmat(1, :33, row) = frame%det*kmat(1, :33, row)
+                call tests_block(kmat(:, :, row), 2, 1, tests)
+            case (2)
+                kmat(5:7, :33, row) = frame%det*kmat(5:7, :33, row)
+                do i = 8, 10
+                    call tests_block(kmat(:, :, row), i, 3, tests)
+                end do
+            case (3, 4)
+                call tests_block(kmat(:, :, row), 5, 1, tests)
+                call tests_block(kmat(:, :, row), 17, 1, transpose(frame%f))
+            end select
         end do
-        do j = 1, 33
-            call vrmhd_frame_fluxes(frame, kmat(:, j, :))
-        end do
+    contains
+        pure subroutine fields_block(k, first, step, m)
+            real(dp), intent(inout) :: k(:, :)
+            integer, intent(in) :: first, step
+            real(dp), intent(in) :: m(3, 3)
+            real(dp) :: k1, k2, k3
+            integer :: j
+            do j = 1, size(k, 1)
+                k1 = k(j, first); k2 = k(j, first + step); k3 = k(j, first + 2*step)
+                k(j, first) = k1*m(1, 1) + k2*m(2, 1) + k3*m(3, 1)
+                k(j, first + step) = k1*m(1, 2) + k2*m(2, 2) + k3*m(3, 2)
+                k(j, first + 2*step) = k1*m(1, 3) + k2*m(2, 3) + k3*m(3, 3)
+            end do
+        end subroutine
+
+        pure subroutine tests_block(k, first, step, m)
+            real(dp), intent(inout) :: k(:, :)
+            integer, intent(in) :: first, step
+            real(dp), intent(in) :: m(3, 3)
+            real(dp) :: k1, k2, k3
+            integer :: j
+            do j = 1, 33
+                k1 = k(first, j); k2 = k(first + step, j); k3 = k(first + 2*step, j)
+                k(first, j) = m(1, 1)*k1 + m(1, 2)*k2 + m(1, 3)*k3
+                k(first + step, j) = m(2, 1)*k1 + m(2, 2)*k2 + m(2, 3)*k3
+                k(first + 2*step, j) = m(3, 1)*k1 + m(3, 2)*k2 + m(3, 3)*k3
+            end do
+        end subroutine
     end subroutine
 end module milca_vrmhd_map

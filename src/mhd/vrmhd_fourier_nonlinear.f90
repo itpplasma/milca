@@ -303,18 +303,19 @@ contains
         logical, intent(in) :: complete
         type(csc_t), intent(out) :: jac
         integer, intent(out) :: status
-        ! At each angle the derivative of the point fluxes acts on the section basis, first as it is, then
-        ! on its orbit derivative. pair holds the products of the harmonics tests(c) and trials(c) at the
-        ! angles.
-        real(dp), allocatable :: action(:, :, :, :), mixed(:, :, :, :), local(:, :, :)
-        real(dp), allocatable :: basis(:, :), orbit(:, :), pair(:, :, :, :)
+        ! The average of points times the factors of two harmonics is a sum of the few Fourier components
+        ! of points in the angle that waves holds. moment(:, :, j, k, m) is the element matrix of
+        ! component m between the section tests and basis functions, both first as they are, then for the
+        ! orbit derivative. weights are the components of the factors of the pair tests(c), trials(c).
+        real(dp), allocatable :: basis(:, :), orbit(:, :), component(:, :, :), half(:, :), weighted(:, :, :)
+        real(dp), allocatable :: moment(:, :, :, :, :), local(:, :, :), waves(:, :), weights(:, :, :, :)
         integer, allocatable :: tests(:), trials(:), rows(:), columns(:)
         logical, allocatable :: linked(:)
-        integer :: owner(sum(op%copies)), first(sum(op%copies))
-        real(dp) :: wave(size(points, 3), 2, sum(op%copies)), x(2), weight, test(19, 2)
+        integer :: owner(sum(op%copies)), first(sum(op%copies)), low(6), high(6)
+        real(dp) :: wave(size(points, 3), 2, sum(op%copies)), x(2), weight, test(19), angle
         real(dp), allocatable :: values(:)
         type(fortsparse_status_t) :: sparse_status
-        integer :: t, q, a, i, j, k, c, d, row, st, fail, na, nl, nc, nt, np, pos
+        integer :: t, q, i, j, k, m, c, d, row, at, st, fail, na, nl, nc, nt, np, pos
         na = size(points, 3); nl = op%section%nlocal; nc = size(first); nt = size(points, 5)
         call orbit_waves(op, na, first, wave)
         owner = [((k, c=1, op%copies(k)), k=1, size(op%harmonic))]
@@ -322,51 +323,74 @@ contains
         tests = pack([((c, c=1, nc), d=1, nc)], linked)
         trials = pack([((d, c=1, nc), d=1, nc)], linked)
         np = size(tests)
-        allocate (pair(na, 2, 2, np))
+        allocate (waves(na, 0))
+        do m = 0, 2*maxval(op%harmonic)
+            associate (a => op%harmonic(owner(tests)), b => op%harmonic(owner(trials)))
+                if (.not. any(abs(a - b) == m .or. a + b == m)) cycle
+            end associate
+            angle = 2*acos(-1.0_dp)*m/na
+            waves = reshape([waves, [(cos(angle*k), k=0, na - 1)]], [na, size(waves, 2) + 1])
+            if (m > 0) waves = reshape([waves, [(sin(angle*k), k=0, na - 1)]], [na, size(waves, 2) + 1])
+        end do
+        allocate (weights(2, 2, size(waves, 2), np))
         do c = 1, np
-            do k = 1, 2
-                do j = 1, 2
-                    pair(:, j, k, c) = wave(:, k, tests(c))*wave(:, j, trials(c))/na
+            do m = 1, size(waves, 2)
+                do k = 1, 2
+                    do j = 1, 2
+                        weights(j, k, m, c) = sum(waves(:, m)*wave(:, k, tests(c))*wave(:, j, trials(c))) &
+                            /(na*sum(waves(:, m)**2))
+                    end do
                 end do
             end do
+        end do
+        do row = 1, 6
+            low(row) = findloc(op%section%row, row, 1); high(row) = findloc(op%section%row, row, 1, back=.true.)
         end do
         allocate (rows(nl**2*np*nt), columns(nl**2*np*nt), values(nl**2*np*nt))
         fail = 0
         !$omp parallel default(shared) &
-        !$omp private(t,q,a,i,j,k,c,row,st,basis,orbit,action,mixed,local,x,weight,test,pos) &
+        !$omp private(t,q,i,j,k,m,c,row,at,st,basis,orbit,component,half,weighted,moment,local,x,weight,test,pos) &
         !$omp reduction(max:fail)
         ! Too large for the stack of a worker thread
-        allocate (basis(36, nl), orbit(36, nl), action(slots, nl, na, 2), mixed(slots, nl, 2, np), &
-            local(nl, nl, np))
+        allocate (basis(36, nl), orbit(36, nl), component(slots, 33, size(waves, 2)), half(slots, nl), &
+            weighted(slots, nl, 2), moment(nl, nl, 2, 2, size(waves, 2)), local(nl, nl, np))
         !$omp do schedule(static)
         do t = 1, nt
-            local = 0
+            moment = 0
             do q = 1, op%section%fs%nq
                 call vrmhd_fourier_data(op, t, q, x, weight, basis, orbit, st)
                 if (st /= 0) then
                     fail = 1; cycle
                 end if
-                do a = 1, na
-                    action(:, :, a, 1) = matmul(points(:, :, a, q, t), basis(:33, :))
-                    action(:, :, a, 2) = matmul(points(:, :, a, q, t), orbit(:33, :))
-                end do
-                mixed = reshape(matmul(reshape(action, [slots*nl, 2*na]), &
-                    reshape(pair, [2*na, 2*np])), shape(mixed))
                 do i = 1, nl
                     row = op%section%row(i)
-                    call vrmhd_section_test(row, basis(:, i), test(:, 1))
-                    call vrmhd_section_test(row, orbit(:, i), test(:, 2))
-                    test = weight*test
                     associate (s => test_slots(:ntest(row), row), at => sum(ntest(:row - 1)))
-                        do c = 1, np
-                            do k = 1, 2
-                                local(i, :, c) = local(i, :, c) &
-                                    + matmul(test(s, k), mixed(at + 1:at + ntest(row), :, k, c))
-                            end do
-                        end do
+                        call vrmhd_section_test(row, basis(:, i), test)
+                        weighted(at + 1:at + ntest(row), i, 1) = weight*test(s)
+                        call vrmhd_section_test(row, orbit(:, i), test)
+                        weighted(at + 1:at + ntest(row), i, 2) = weight*test(s)
                     end associate
                 end do
+                component = reshape(matmul(reshape(points(:, :, :, q, t), [slots*33, na]), waves), shape(component))
+                do m = 1, size(waves, 2)
+                    do j = 1, 2
+                        if (j == 1) half = matmul(component(:, :, m), basis(:33, :))
+                        if (j == 2) half = matmul(component(:, :, m), orbit(:33, :))
+                        do k = 1, 2
+                            at = 0
+                            do row = 1, 6
+                                associate (f => at + 1, l => at + ntest(row), a => low(row), b => high(row))
+                                    moment(a:b, :, j, k, m) = moment(a:b, :, j, k, m) &
+                                        + matmul(transpose(weighted(f:l, a:b, k)), half(f:l, :))
+                                end associate
+                                at = at + ntest(row)
+                            end do
+                        end do
+                    end do
+                end do
             end do
+            local = reshape(matmul(reshape(moment, [nl**2, 4*size(waves, 2)]), &
+                reshape(weights, [4*size(waves, 2), np])), shape(local))
             pos = (t - 1)*nl**2*np
             do c = 1, np
                 do j = 1, nl
