@@ -30,8 +30,10 @@ module milca_ideal_flux_gradient
         real(dp) :: conductance = 0
         !> Derivative in the logarithm of the resistivity (milca_resistive_gradient).
         real(dp) :: resistivity = 0
-        !> Derivatives in the points of a closed wall, (3, point).
+        !> Derivatives in the points of a wall, (3, point).
         real(dp), allocatable :: wall(:, :)
+        !> Derivatives in the first point of each segment of the coils, each coil moved alone.
+        real(dp), allocatable :: coils(:, :)
     end type flux_gradient_t
 contains
     subroutine flux_eigenvalue_gradient(space, equilibrium, gam, mu, lambda, x, &
@@ -39,7 +41,7 @@ contains
         ! Not for an aligned space, whose basis depends on the equilibrium.
         ! vacuum_grid: points of the vacuum matrix of a space with a free edge, in theta and
         ! in zeta per period. surface: the points of its wall. gradient%wall holds the derivatives
-        ! in them for a closed wall, those of point and vmec_gradient_t belong to conductors at
+        ! in them, gradient%coils those in the points of the coils. The others belong to conductors at
         ! rest. conductance, kept, circuits: those of vacuum_matrix. With a resistive wall or
         ! resistive coils lambda is -gamma^2 for the growth rate gamma of the mode x of
         ! wall_growth, and gradient%conductance belongs to all conductors together.
@@ -95,7 +97,7 @@ contains
             call vacuum_energy_gradient(space, equilibrium, vacuum_grid, mu, x, x, &
                 cmplx(sqrt(max(-lambda, 0.0_dp)), 0, dp), gradient%at(:, ne + 1:), &
                 gradient%point(ne + 1:), gradient%wall, outside, currents, ok, surface, &
-                conductance, kept, circuits)
+                conductance, kept, circuits, gradient%coils)
             if (ok /= 0) return
             defect = defect + outside
         end if
@@ -142,6 +144,7 @@ contains
             real(dp), intent(in) :: factor
             gradient%conductance = factor*gradient%conductance
             if (allocated(gradient%wall)) gradient%wall = factor*gradient%wall
+            if (allocated(gradient%coils)) gradient%coils = factor*gradient%coils
             do k = 1, size(gradient%point)
                 associate (s => gradient%point(k))
                     s%x = factor*s%x; s%xu = factor*s%xu; s%xuu = factor*s%xuu
@@ -175,6 +178,6 @@ contains
         product = dot_product(g%x, e%x) + sum(g%xu*e%xu) + sum(g%xuu*e%xuu) &
             + sum(g%lam*e%lam) + sum(g%lam0*e%lam0) &
             + g%psi1*e%psi1 + g%psi2*e%psi2 + g%iota*e%iota + g%iota1*e%iota1 &
-            + g%pp*e%pp + g%p*e%p + g%density*e%density
+            + g%pp*e%pp + g%p*e%p + g%density*e%density + dot_product(g%rotation, e%rotation)
     end function flux_point_dot
 end module milca_ideal_flux_gradient

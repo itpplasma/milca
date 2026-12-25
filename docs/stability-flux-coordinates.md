@@ -595,8 +595,9 @@ the quotient is stationary there.
   \]
 
   the index a for the vector potential. `resistive_growth_gradient` returns the derivatives of the growth rate or of the
-  frequency, viscosity included. The left vector needs one more factorization, and the leaf
-  `flux_resistive_gradient` emits \(\mathbf y^H\delta P\,\mathbf x\) at a point.
+  frequency, with viscosity, flow and ion drift. The left vector needs one more factorization, and the leaf
+  `flux_resistive_gradient` emits \(\mathbf y^H\delta P\,\mathbf x\) at a point. A flow adds the derivatives in the angular
+  velocity and its first two derivatives in rho.
 - With a free edge P contains the matrix W of the vacuum and of the currents in walls and coils. (S3.50) holds with a left and
   a right field: every product \({\rm Re}\,u^*v\) of one mode becomes \(\tfrac12{\rm Re}\,(u_y^*v_x+v_y^*u_x)\), H_y the field of
   the edge values y next to conductors at the rate \(\gamma^*\). The tangential potential on the edge adds
@@ -615,7 +616,23 @@ the quotient is stationary there.
   relation, and returns the derivatives at the source angles.
 - A wall with openings and coils at rest: the energy (S3.42) is stationary in all their currents, so (S3.50) holds with the
   field of the currents \(-\big(L_p+R_w/\gamma\big)^{-1}Px\) in H. No inductance is differentiated.
-- Open: a resistive plasma with flow or drift, the position of coils and of walls with openings, the unknowns aligned with the field, whose basis changes with B, and marginal points.
+- Shorted coils moved by \(\mathbf d\): at fixed currents the flux of a closed line changes by
+  \(\oint\mathbf d\cdot(d\mathbf l\times\mathbf B)\) and its length by \(\oint d\mathbf l\cdot\mathbf d'/|\mathbf l'|\). With the coil
+  currents y, x of the left and right mode and the resistance r per length, the energy per period changes by
+
+  \[
+  -\frac1{N_P}{\rm Re}\sum_{\rm coils}\oint\Big(y^*\,\mathbf d\cdot(d\mathbf l\times\mathbf B_x)
+  +x\,\mathbf d\cdot(d\mathbf l\times\mathbf B_y^*)+\frac{r}{\gamma}y^*x\,d(\delta l)\Big).
+  \]
+
+  B is the field of plasma, wall and all coils. That of the plasma follows from the total field H on its edge, as the field of
+  the charge \(\mathbf n\cdot\mathbf H\) and the current \(\mathbf n\times\mathbf H\), to which currents outside add nothing.
+  `gradient%coils` holds the derivatives in the points of each coil moved alone (`coil_family_gradient`).
+- A wall with openings moved by d, its stream function \(\kappa\) fixed at the grid points: the flux from plasma and coils changes by
+  \(\int\mathbf d\cdot(\mathbf K\times\mathbf B)\,dS\). For the flux of the wall itself the product of area and \(\mathbf K\) of a triangle is
+  linear in its corners, and the integrals of \(1/(4\pi r)\) between triangles are differentiated in closed form
+  (`thin_wall_family_gradient`). `gradient%wall` holds the derivatives in the points of the wall.
+- Open: the unknowns aligned with the field, whose basis changes with B, and marginal points.
 - `sf_flux_pullback` continues to the edge, the profiles and the flux of a
   [native equilibrium](spline-fourier-map.md#derivatives-in-the-data).
 
@@ -642,8 +659,8 @@ the product with a change and the VMEC coefficients follow from the same routine
 | Test | Content |
 |---|---|
 | `ideal_flux_gradient` | kink of a screw pinch in a twisted chart with two field periods: lambda scales as 1/rho, B^2 and 1/L^2 to 1e-13. The derivatives in radius, length and twist of the chart agree with differences of re-solved eigenvalues to 5e-10. The ballooning limit on one line passes the same checks to 3e-10. With the harmonics in the Boozer angles of a chart whose toroidal angle is off the geometric one, the derivatives in radius and length agree to 7e-9 |
-| `ideal_flux_vmec_gradient` | derivatives in the coefficients of a VMEC state with two field periods and both angle origins off the symmetry planes, which changes the eigenvalue by 2e-8: the sum over the coefficients equals the derivative along the changed state to 1e-13. Differences of re-solved eigenvalues approach it to 2e-8 at order 6. For the ballooning limit both agree to 1e-9. With a free edge the displacement of an ideal wall agrees to 2e-5. With a resistive wall the growth rate agrees to 2e-5 on 28 x 20 points, its derivative in the conductance to 5e-11, in the position of the wall to 4e-6. For n = 0, where the wall carries net currents, the energy agrees to 1e-4. With a coil per period and an opening in the wall the change by all data agrees to 7e-4 for an ideal and 6e-5 for a resistive wall, 8e-5 and 7e-6 on 40 x 28 points |
-| `resistive_modes_gradient` | the same state with resistivity and viscosity: growth rate and frequency of a damped wave in all data agree with differences of re-solved modes to 1e-8, in the resistivity to 2.5e-8. With a free edge, without a wall, with an ideal and with a resistive one, and for n = 0 to 6.5e-5 on 28 x 20 points of the edge and 6e-6 on 40 x 28, in the position of the wall to 1.1e-4 and 2.3e-5, in its conductance to 4e-8 |
+| `ideal_flux_vmec_gradient` | derivatives in the coefficients of a VMEC state with two field periods and both angle origins off the symmetry planes, which changes the eigenvalue by 2e-8: the sum over the coefficients equals the derivative along the changed state to 1e-13. Differences of re-solved eigenvalues approach it to 2e-8 at order 6. For the ballooning limit both agree to 1e-9. With a free edge the displacement of an ideal wall agrees to 2e-5. With a resistive wall the growth rate agrees to 2e-5 on 28 x 20 points, its derivative in the conductance to 5e-11, in the position of the wall to 4e-6. For n = 0, where the wall carries net currents, the energy agrees to 1e-4. With a coil per period and an opening in the wall the change by all data agrees to 7e-4 for an ideal and 6e-5 for a resistive wall, 8e-5 and 7e-6 on 40 x 28 points. The vacuum energy agrees in the position of the coils to 5e-3 and 5e-5 on these grids, in that of the wall with an opening to 1.5e-2 and 1.3e-3, also for different left and right modes at a complex rate |
+| `resistive_modes_gradient` | the same state with resistivity and viscosity: growth rate and frequency of a damped wave in all data agree with differences of re-solved modes to 1e-8, in the resistivity to 2.5e-8. With flow, ion drift and viscosity along the field they agree to 4e-9, in the speed of the flow to 1.3e-7. With a free edge, without a wall, with an ideal and with a resistive one, and for n = 0 to 6.5e-5 on 28 x 20 points of the edge and 6e-6 on 40 x 28, in the position of the wall to 1.1e-4 and 2.3e-5, in its conductance to 4e-8 |
 
 ## Free plasma edge
 
