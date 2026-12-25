@@ -4,7 +4,7 @@ program test_s0
     use milca_s0_volume, only: s0_assemble_volume
     use milca_ideal_xi, only: xi_gradient_n, XI_OK
     use milca_s0_spectrum, only: s0_pencil_t, s0_report_t, s0_prepare, &
-        s0_solve, s0_distance, s0_polish, s0_destroy
+        s0_shift, s0_solve, s0_distance, s0_polish, s0_destroy
     use milca_s0_leaves, only: s0_mass_dp, s0_mass_jvp_dp, s0_mass_vjp_dp, &
         s0_mass_sp, s0_alfven_dp, s0_alfven_sp, s0_kink_dp
     use fortsparse, only: csc_z_t, fortsparse_status_t, FORTSPARSE_OK, &
@@ -22,6 +22,7 @@ program test_s0
         call cylinder_continuum()
     case('contracts')
         call contracts()
+        call phases()
     case('timing')
         call get_command_argument(2,arg); read(arg,*) ne
         call get_command_argument(3,arg); read(arg,*) repeats
@@ -38,6 +39,59 @@ program test_s0
         print '(a,3es14.5)', 'P1 physical relative errors: ',errors
     end select
 contains
+    subroutine phases()
+        ! Mass-spring pencil K = D T conj(D), M = D S conj(D), T = tridiag(-1, 2, -1), S = tridiag(1, 4, 1)/6 with the
+        ! eigenvalues 6 (1 - c)/(2 + c), c = cos(j pi/(n + 1)), for every unitary diagonal D. Quarter turns, as from
+        ! stellarator symmetry, allow a real factor with less than half of the entries of the general one.
+        integer, parameter :: n = 40
+        integer(int64) :: entries(2)
+        integer :: row(3*n), col(3*n), i, j, k, nnz
+        complex(dp) :: a(3*n), b(3*n), d(n), start(n), lambda(1), x(n, 1)
+        real(dp) :: c, exact(3), res(1), distance, value
+        type(csc_z_t) :: stiffness, mass
+        type(fortsparse_status_t) :: status
+        type(s0_pencil_t) :: pencil
+        type(s0_report_t) :: report
+        type(eigen_options_t) :: options
+        do j = 1, 3
+            c = cos(j*acos(-1.0_dp)/(n + 1))
+            exact(j) = 6*(1 - c)/(2 + c)
+        end do
+        do k = 1, 2
+            do i = 1, n
+                d(i) = merge((0.0_dp, 1.0_dp)**(i*i/3), exp(cmplx(0, 0.3_dp*i*i, dp)), k == 1)
+            end do
+            nnz = 0
+            do j = 1, n
+                do i = max(1, j - 1), min(n, j + 1)
+                    nnz = nnz + 1; row(nnz) = i; col(nnz) = j
+                    a(nnz) = d(i)*conjg(d(j))*merge(2, -1, i == j)
+                    b(nnz) = d(i)*conjg(d(j))*merge(4, 1, i == j)/6
+                end do
+            end do
+            call csc_from_triplet(n, n, row(:nnz), col(:nnz), a(:nnz), stiffness, status)
+            call csc_from_triplet(n, n, row(:nnz), col(:nnz), b(:nnz), mass, status)
+            call s0_prepare(pencil, stiffness, mass, (0.0_dp, 0.0_dp), report)
+            call expect(report%status == EIGEN_OK .and. report%below == 0, 'phases: inertia below the spectrum')
+            entries(k) = report%factor%factor_nnz
+            call s0_shift(pencil, cmplx((exact(2) + exact(3))/2, 0, dp), report)
+            call expect(report%status == EIGEN_OK .and. report%below == 2 .and. report%above == n - 2, &
+                'phases: inertia at the second shift')
+            call s0_shift(pencil, cmplx(1.1_dp*exact(2), 0, dp), report)
+            start = [(cmplx(sin(1.4_dp*i), cos(1.7_dp*i), dp), i=1, n)]
+            options%max_basis = 20; options%max_restarts = 40; options%which = EIGEN_NEAREST
+            call s0_solve(pencil, start, 1.0e-10_dp, options, lambda, x, res, report)
+            call expect(report%status == EIGEN_OK, 'phases: eigenvalue')
+            value = real(lambda(1))
+            call s0_polish(pencil, value, x(:, 1), distance)
+            call expect(abs(value - exact(2)) < 1.0e-12_dp .and. distance < 1.0e-12_dp, 'phases: exact eigenvalue')
+            call expect(norm2(abs(csc_matvec(stiffness, x(:, 1)) - value*csc_matvec(mass, x(:, 1)))) < 1.0e-12_dp, &
+                'phases: residual of the pencil that was passed in')
+        end do
+        call expect(2*entries(1) < entries(2), 'phases: real factor')
+        call s0_destroy(pencil)
+    end subroutine phases
+
     subroutine expect(condition,label)
         logical, intent(in) :: condition
         character(*), intent(in) :: label

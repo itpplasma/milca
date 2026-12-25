@@ -23,7 +23,7 @@ an unexplained result, *missing* a part that is not built. The order of work is 
 | Model | Kind | Item |
 |---|---|---|
 | 3D | open | without the setting `aligned` a truncated Fourier set hides pressure-driven modes |
-| 3D, precise QA | open | lowest eigenvalue at 1 % beta grows with the range of n, from 2 % beta not converged on a fixed range |
+| 3D, precise QA | open | from 2 % beta the lowest eigenvalue does not converge on a fixed range of n |
 | 3D | missing | n = 0 plus multiples of the field periods with a free edge and a resistive plasma or wall, feedback coils |
 | 2D | open | marginal \(\beta_p\) of the internal kink at \(q_0=0.99\) lies 0.015 to 0.021 below the curve of Kerner et al. (1998) |
 | 1D | open | growth-rate maxima of two external-kink scans: 0.01060 against 0.0102 ± 0.0002 and 0.001503 against 0.00147 |
@@ -32,7 +32,7 @@ an unexplained result, *missing* a part that is not built. The order of work is 
 | 1D, 2D | missing | program and input file |
 | 1D, 2D | missing | resistive wall |
 | islands | missing | growth rates in full MHD. Reduced MHD, relaxed regions and ballooning are available |
-| all | missing | certified bounds, derivatives with a free edge, of marginal points and of resistive modes |
+| all | missing | proven bounds of growth rates in a torus, available for the cylinder. Derivatives of marginal points |
 
 ## Alfvén waves and fast ions
 
@@ -57,7 +57,8 @@ an unexplained result, *missing* a part that is not built. The order of work is 
 | Model | Kind | Item |
 |---|---|---|
 | visco-resistive | missing | application and input file, 3D states, stellarators, preconditioner for large \(\chi_\parallel/\chi_\perp\) |
-| visco-resistive | missing | comparison with JOREK, M3D-C1 or NIMROD |
+| visco-resistive | missing | comparison with JOREK, M3D-C1 or NIMROD, available for [reduced MHD](https://github.com/itpplasma/milca/blob/main/docs/stability-benchmarks.md#saturation-of-a-tearing-mode) |
+| reduced | open | neoclassical tearing modes against JOREK |
 | island against JOREK | open | the remaining difference of 0.3 % at 2 % beta is not split into resolution, flow and closure |
 | vacuum response for JOREK | open | no-wall tearing rate 1.4 to 2.2 times cylinder theory at \(q_0=1.06\), 0.23 to 0.85 times at \(q_0=1.71\) |
 | vacuum response for JOREK | missing | n = 0, coils, resistive wall, stellarator boundary |
