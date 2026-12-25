@@ -548,7 +548,8 @@ contains
         integer :: k
         call vmec_flux_pullback(state(base, .false.), points, slope, ok)
         if (ok /= 0) error stop 'pullback'
-        do k = merge(6, 1, case > 6 .and. free), size(groups)
+        ! Beyond these cases only the change of everything at once, which saves most of the solves.
+        do k = merge(6, 1, free .and. case > merge(1, 6, resistive)), size(groups)
             change = direction(k)
             along = flux_eigenvalue_jvp(points, state(change, .true.))
             product = sum(slope%rmnc*change%r) + sum(slope%zmns*change%z) + sum(slope%lmns*change%l) &
