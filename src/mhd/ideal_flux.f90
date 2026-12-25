@@ -766,16 +766,19 @@ contains
     end subroutine flux_normal_spectrum
 
     subroutine density_jets(space, x, rho, theta, zeta, jets, status)
-        ! (D, D_rho, D_theta, D_zeta) of the field x at one point.
+        ! (D, D_rho, D_theta, D_zeta) of the field x at one point, with 24 jets followed by the
+        ! same of the vector potential of a resistive space.
         type(flux_space_t), intent(in) :: space
         complex(dp), intent(in) :: x(:)
         real(dp), intent(in) :: rho, theta, zeta
-        complex(dp), intent(out) :: jets(12)
+        complex(dp), intent(out) :: jets(:)
         integer, intent(out) :: status
         real(dp), allocatable :: sv(:), sd(:), tv(:), td(:)
         complex(dp) :: ph, v, s
-        integer :: h, k, c, dof
-        jets = 0
+        integer :: h, k, c, dof, at
+        logical :: outer
+        jets = 0; status = 1
+        if (size(jets) /= 12 .and. .not. (size(jets) == 24 .and. allocated(space%potential_dof))) return
         call evaluate_bspline_basis(space%knots, space%degree, rho, sv, sd, status)
         if (status /= 0) return
         call evaluate_bspline_basis(space%knots(2:size(space%knots) - 1), &
@@ -783,28 +786,33 @@ contains
         if (status /= 0) return
         do h = 1, space%nh
             ph = exp(cmplx(0, space%m(h)*theta + space%n(h)*zeta, dp))
-            do c = 1, 3
+            do c = 1, size(jets)/4
                 v = 0; s = 0
-                do k = 1, merge(space%nr, space%nr - 1, c == 1)
+                ! D^rho, a_theta and a_zeta in S_p, the others in S_(p-1)
+                outer = c == 1 .or. c > 4
+                do k = 1, merge(space%nr, space%nr - 1, outer)
                     select case (c)
                     case (1)
                         dof = space%radial_dof(k, h)
                     case (2)
                         dof = space%theta_dof(k, h)
-                    case default
+                    case (3)
                         dof = space%zeta_dof(k, h)
+                    case default
+                        dof = space%potential_dof(k, h, c - 3)
                     end select
                     if (dof == 0) cycle
-                    if (c == 1) then
+                    if (outer) then
                         v = v + x(dof)*sv(k); s = s + x(dof)*sd(k)
                     else
                         v = v + x(dof)*tv(k); s = s + x(dof)*td(k)
                     end if
                 end do
-                jets(c) = jets(c) + v*ph
-                jets(3 + c) = jets(3 + c) + s*ph
-                jets(6 + c) = jets(6 + c) + cmplx(0, space%m(h), dp)*v*ph
-                jets(9 + c) = jets(9 + c) + cmplx(0, space%n(h), dp)*v*ph
+                at = merge(c, c + 9, c < 4)
+                jets(at) = jets(at) + v*ph
+                jets(3 + at) = jets(3 + at) + s*ph
+                jets(6 + at) = jets(6 + at) + cmplx(0, space%m(h), dp)*v*ph
+                jets(9 + at) = jets(9 + at) + cmplx(0, space%n(h), dp)*v*ph
             end do
         end do
     end subroutine density_jets

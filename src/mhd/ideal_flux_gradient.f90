@@ -29,6 +29,8 @@ module milca_ideal_flux_gradient
         real(dp) :: defect = 0
         !> Derivative in the logarithm of the conductance of a resistive wall and coils.
         real(dp) :: conductance = 0
+        !> Derivative in the logarithm of the resistivity (milca_resistive_gradient).
+        real(dp) :: resistivity = 0
         !> Derivatives in the points of a closed wall, (3, point).
         real(dp), allocatable :: wall(:, :)
     end type flux_gradient_t
