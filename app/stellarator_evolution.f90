@@ -10,7 +10,8 @@ program stellarator_evolution
     use milca_nested_disc, only: nested_disc_rings
     use milca_vrmhd_fourier, only: vrmhd_fourier_t
     use milca_vrmhd_fourier_evolve, only: vrmhd_fourier_evolve_t, vrmhd_fourier_evolve_build, &
-        vrmhd_fourier_evolve_expand, vrmhd_fourier_evolve_spectrum, vrmhd_fourier_mapped_energies
+        vrmhd_fourier_evolve_expand, vrmhd_fourier_evolve_spectrum, vrmhd_fourier_mapped_energies, &
+        vrmhd_fourier_evolve_amplitudes
     use milca_vrmhd_fourier_nonlinear, only: vrmhd_fourier_nonlinear_residual, VRMHD_NEGATIVE
     use milca_vrmhd_nested, only: vrmhd_nested_state
     use milca_vrmhd_parameters, only: vrmhd_parameters_t
@@ -143,7 +144,8 @@ contains
         slope = size_of*(real(rate)*mode(:, 1) - aimag(rate)*mode(:, 2))
         step = duration/unit/outputs
         options%initial_step = min(step, 0.01_dp/abs(rate)); options%max_step = step
-        options%rtol = tolerance; options%atol = tolerance*seed*eq%b0
+        options%rtol = tolerance
+        options%atol_each = tolerance*vrmhd_fourier_evolve_amplitudes(problem, all - u)
         ! A solve that needs more has a poor factor, which the next attempt replaces.
         options%max_krylov = options%restart
         call bdf_init(state, 0.0_dp, pack(all, problem%free), options, info, derivative=pack(slope, problem%free))

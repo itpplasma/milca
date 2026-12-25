@@ -22,6 +22,7 @@ module milca_vrmhd_fourier_evolve
     implicit none
     private
     public :: vrmhd_fourier_evolve_t, vrmhd_fourier_evolve_build, vrmhd_fourier_evolve_expand
+    public :: vrmhd_fourier_evolve_amplitudes
     public :: vrmhd_fourier_evolve_spectrum, vrmhd_fourier_energies, vrmhd_fourier_mapped_energies
 
     !> The unknowns y are the coefficients u of the harmonics that are not fixed.
@@ -103,6 +104,24 @@ contains
         real(dp), intent(out) :: u(:)
         u = unpack(y, problem%free, problem%lift)
     end subroutine
+
+    pure function vrmhd_fourier_evolve_amplitudes(problem, change) result(amplitude)
+        !! For every unknown the largest coefficient of change in the same field over all harmonics, as the
+        !! scale of its errors. The fields have different units. The smallest scale serves a field without
+        !! a change.
+        type(vrmhd_fourier_evolve_t), intent(in) :: problem
+        real(dp), intent(in) :: change(:)
+        real(dp), allocatable :: amplitude(:), section(:, :)
+        integer :: k
+        ! One column for each harmonic
+        section = reshape(abs(change), [problem%op%section%ndof, size(change)/problem%op%section%ndof])
+        associate (o => problem%op%section%offset)
+            do k = 1, size(o) - 1
+                section(o(k) + 1:o(k + 1), :) = maxval(section(o(k) + 1:o(k + 1), :))
+            end do
+        end associate
+        amplitude = pack(max(section, minval(section, section > 0)), reshape(problem%free, shape(section)))
+    end function
 
     subroutine fourier_evaluate(self, t, y, ydot, residual, status)
         class(vrmhd_fourier_evolve_t), intent(inout) :: self

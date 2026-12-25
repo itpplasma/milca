@@ -13,7 +13,7 @@ program toroidal_evolution
     use milca_vrmhd_fourier, only: vrmhd_fourier_t, vrmhd_fourier_build, vrmhd_fourier_spectrum
     use milca_vrmhd_fourier_nonlinear, only: VRMHD_NEGATIVE
     use milca_vrmhd_fourier_evolve, only: vrmhd_fourier_evolve_t, vrmhd_fourier_evolve_build, &
-        vrmhd_fourier_evolve_expand, vrmhd_fourier_energies
+        vrmhd_fourier_evolve_expand, vrmhd_fourier_energies, vrmhd_fourier_evolve_amplitudes
     use fortnum_ode_bdf, only: bdf_options_t, bdf_state_t, bdf_report_t, bdf_init, bdf_integrate_to
     use fortnum_status, only: fortnum_status_t, FORTNUM_OK
     use milca_gs_profile_law, only: gs_profile_law_t
@@ -246,7 +246,8 @@ contains
         call vrmhd_fourier_evolve_build(problem, coupled, p, source, load, all, 4*harmonics*n + 1, st)
         if (st /= 0) call fail('evolution')
         options%initial_step = 1
-        options%rtol = tolerance; options%atol = tolerance*seed
+        options%rtol = tolerance
+        options%atol_each = tolerance*vrmhd_fourier_evolve_amplitudes(problem, [0*u(:ns), all(ns + 1:)])
         options%max_step = output_step
         ! A solve that needs more has a poor factor, which the next attempt replaces.
         options%max_krylov = options%restart
