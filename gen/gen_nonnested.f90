@@ -56,7 +56,7 @@ program gen_nonnested
         ['krr', 'krp', 'krz', 'kpp', 'kpz', 'kzz'], conductivity, ad=.true.)
     ! NN2 coupled lane. Transport flux K grad p and the current
     !     J = B x grad p / |B|^2 + g_par b b.E - G grad Phi,
-    !     G = g_par b b + g_perp (I - b b),  E = ephi e_phi,
+    !     G = g_par b b + g_perp (I - b b),  E = ephi e_phi, + (k.grad p) B,
     ! all in physical (R, phi, Z) components. Their JVPs in (B, grad p,
     ! grad Phi, ephi) are the Newton blocks of milca_nonnested_coupled.
     bg = br*gpr + bphi*gpp + bz*gpz
@@ -66,10 +66,10 @@ program gen_nonnested
         ['qr', 'qp', 'qz'], flux, ad=.true.)
     bf = br*gfr + bphi*gfp + bz*gfz
     current = nn2_current([br, bphi, bz], [gpr, gpp, gpz], [gfr, gfp, gfz], ephi, &
-        gpar, gperp)
+        gpar, gperp, [sym('kr'), sym('kp'), sym('kz')])
     call w%emit('coupled_current', &
         ['br   ', 'bphi ', 'bz   ', 'gpr  ', 'gpp  ', 'gpz  ', 'gfr  ', &
-        'gfp  ', 'gfz  ', 'ephi ', 'gpar ', 'gperp'], &
+        'gfp  ', 'gfz  ', 'ephi ', 'gpar ', 'gperp', 'kr   ', 'kp   ', 'kz   '], &
         ['jr', 'jp', 'jz'], current, ad=.true.)
     ! I1 physical defects, separate from weak equation residuals and D3.
     ! b.grad p and the force carried by -g_perp (I-bb) grad Phi.

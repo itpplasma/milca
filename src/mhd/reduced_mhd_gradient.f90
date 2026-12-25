@@ -13,7 +13,7 @@ module milca_reduced_mhd_gradient
         status_ok
     use milca_equilibrium_nonnested, only: free_b_field_t
     use milca_nonnested_coupled, only: nc_problem_t, nc_trig, nc_factor_reduced, &
-        reduced_system
+        reduced_system, nc_bootstrap
     use milca_reduced_mhd, only: rm_layout_t, rm_layout, rm_fixed, rm_jacobian, &
         rm_motion_t, rm_pencil
     use milca_reduced_mhd_leaves, only: reduced_rows_vjp, reduced_pencil_vjp
@@ -24,11 +24,12 @@ module milca_reduced_mhd_gradient
 
     ! d lambda = sum(background*dB) + sum(wall*dx) + sum(residual*dR)
     !   + sum(steady*dc_0) + sum(transport*dc) + density*drho + gamma*dgamma
-    ! for changes dB of problem%background, dx of the wall data, dR of the residual at
+    !   + sum(bootstrap*dk)
+    ! for changes dB of problem%background, dk of problem%bootstrap, dx of the wall data, dR of the residual at
     ! fixed x (sources), dc_0 and dc of (chi_par, chi_perp, g_par, g_perp) in the state
     ! and in its modes. The same for an observable of the state in place of lambda.
     type :: rm_gradient_t
-        complex(dp), allocatable :: background(:, :, :, :), wall(:), residual(:)
+        complex(dp), allocatable :: background(:, :, :, :), bootstrap(:, :, :, :), wall(:), residual(:)
         complex(dp) :: steady(4) = 0, transport(4) = 0, density = 0, gamma = 0
     end type
 contains
@@ -63,6 +64,7 @@ contains
         gradient%wall = -held%wall/norm
         gradient%residual = -held%residual/norm
         gradient%background = -(gradient%background + held%background)/norm
+        gradient%bootstrap = -(gradient%bootstrap + held%bootstrap)/norm
         gradient%steady = -held%steady/norm
         gradient%transport = -gradient%transport/norm
         gradient%density = -gradient%density/norm
@@ -112,6 +114,7 @@ contains
             csc_matvec(reduced, aimag(w)), dp), (0.0_dp, 0.0_dp), fixed)
         gradient%residual = -w
         gradient%background = -gradient%background
+        gradient%bootstrap = -gradient%bootstrap
         gradient%steady = -gradient%transport
         gradient%transport = 0
     end subroutine
@@ -155,13 +158,14 @@ contains
         complex(dp), intent(in), optional :: v(:), lambda
         type(rm_motion_t), intent(in), optional :: motion
         type(rm_layout_t) :: lay
-        complex(dp), allocatable :: background(:, :, :, :)
+        complex(dp), allocatable :: background(:, :, :, :), bootstrap(:, :, :, :)
         complex(dp) :: coefficients(6)
         integer :: t, nphi, failure
         lay = rm_layout(field)
         nphi = 4*lay%modes + 1
         if (problem%nphi > 0) nphi = problem%nphi
         allocate (background(3, nphi, field%fs%nq, field%fs%mm%topology%n_triangles))
+        allocate (bootstrap, mold=background)
         allocate (slope(lay%n), source=(0.0_dp, 0.0_dp))
         coefficients = 0; failure = 0
         !$omp parallel do default(shared) private(t) schedule(static) &
@@ -172,6 +176,7 @@ contains
         !$omp end parallel do
         status = failure
         call move_alloc(background, gradient%background)
+        call move_alloc(bootstrap, gradient%bootstrap)
         gradient%transport = coefficients(:4)
         gradient%density = coefficients(5); gradient%gamma = coefficients(6)
     contains
@@ -180,8 +185,8 @@ contains
             complex(dp), intent(inout) :: slope(:), coefficients(:)
             integer, intent(inout) :: failure
             real(dp) :: val(field%fs%nl0), grad(2, field%fs%nl0), basis(4, field%fs%nl0)
-            real(dp) :: xq(2), wq, phi, tw(4, lay%nb), a(20), fields(4, 4)
-            complex(dp) :: local(field%fs%nl0, lay%nb, 4, 3), rows(4, 4), g(20)
+            real(dp) :: xq(2), wq, phi, tw(4, lay%nb), a(23), fields(4, 4)
+            complex(dp) :: local(field%fs%nl0, lay%nb, 4, 3), rows(4, 4), g(23)
             complex(dp) :: direction(4, 4), at(4, 4), acc(4, lay%nb, 4)
             integer :: dof(field%fs%nl0), q, j, k, bk, st
             dof = field%fs%sp(0)%dof(:, t)
@@ -209,18 +214,19 @@ contains
                     rows = at_point(basis, tw, local(:, :, :, 2))
                     a = [0.0_dp, 0.0_dp, 0.0_dp, fields(2:4, 1), fields(1, 2), &
                         fields(2:4, 3), fields(2:4, 4), problem%chi_par, problem%chi_perp, &
-                        problem%g_par, problem%g_perp, fields(1, 3), 0.0_dp, 0.0_dp]
+                        problem%g_par, problem%g_perp, fields(1, 3), 0.0_dp, 0.0_dp, &
+                        nc_bootstrap(problem, j, q, t)]
                     if (allocated(problem%background)) a(:3) = problem%background(:, j, q, t)
                     a(2) = a(2) + field%f_vac/xq(1)
                     if (present(v)) then
-                        a(19:) = [motion%density, motion%gamma]
+                        a(19:20) = [motion%density, motion%gamma]
                         direction = at_point(basis, tw, local(:, :, :, 3))
                         g = pencil_slope(a, direction, lambda*direction, rows)
                     else
                         g = cmplx(row_slope(a, real(rows)), row_slope(a, aimag(rows)), dp)
                     end if
                     g = g*wq/nphi
-                    background(:, j, q, t) = g(:3)
+                    background(:, j, q, t) = g(:3); bootstrap(:, j, q, t) = g(21:)
                     coefficients = coefficients + [g(14:17), g(19:20)]
                     at = 0
                     at(2:4, 1) = g(4:6); at(1, 2) = g(7); at(2:4, 3) = g(8:10)
@@ -255,23 +261,24 @@ contains
     function pencil_slope(a, v, vt, w) result(g)
         ! Derivative of the bilinear form in the point data a, for complex directions v
         ! with time derivatives vt, and tests w.
-        real(dp), intent(in) :: a(20)
+        real(dp), intent(in) :: a(23)
         complex(dp), intent(in) :: v(4, 4), vt(4, 4), w(4, 4)
-        complex(dp) :: g(20)
+        complex(dp) :: g(23)
         g = cmplx(one(real(v), real(vt), real(w)) - one(aimag(v), aimag(vt), aimag(w)), &
             one(real(v), real(vt), aimag(w)) + one(aimag(v), aimag(vt), real(w)), dp)
     contains
         function one(v, vt, w) result(g)
             real(dp), intent(in) :: v(4, 4), vt(4, 4), w(4, 4)
-            real(dp) :: g(20), unused(28)
+            real(dp) :: g(23), unused(28)
             call reduced_pencil_vjp(a(1), a(2), a(3), a(4), a(5), a(6), a(7), a(8), a(9), &
                 a(10), a(11), a(12), a(13), a(14), a(15), a(16), a(17), a(18), a(19), a(20), &
+                a(21), a(22), a(23), &
                 v(2, 1), v(3, 1), v(4, 1), v(1, 2), v(2, 3), v(3, 3), v(4, 3), v(2, 4), &
                 v(3, 4), v(4, 4), v(1, 3), vt(1, 1), vt(1, 3), vt(2, 4), vt(3, 4), vt(4, 4), &
                 w(1, 1), w(1, 2), w(2, 2), w(3, 2), w(4, 2), w(1, 3), w(2, 3), w(3, 3), &
                 w(4, 3), w(2, 4), w(3, 4), w(4, 4), 1.0_dp, &
                 g(1), g(2), g(3), g(4), g(5), g(6), g(7), g(8), g(9), g(10), g(11), g(12), &
-                g(13), g(14), g(15), g(16), g(17), g(18), g(19), g(20), unused(1), &
+                g(13), g(14), g(15), g(16), g(17), g(18), g(19), g(20), g(21), g(22), g(23), unused(1), &
                 unused(2), unused(3), unused(4), unused(5), unused(6), unused(7), unused(8), &
                 unused(9), unused(10), unused(11), unused(12), unused(13), unused(14), &
                 unused(15), unused(16), unused(17), unused(18), unused(19), unused(20), &
@@ -282,13 +289,13 @@ contains
 
     function row_slope(a, w) result(g)
         ! Derivative of the residual rows tested with w in the point data a.
-        real(dp), intent(in) :: a(20), w(4, 4)
-        real(dp) :: g(20)
+        real(dp), intent(in) :: a(23), w(4, 4)
+        real(dp) :: g(23)
         g = 0
         call reduced_rows_vjp(a(1), a(2), a(3), a(4), a(5), a(6), a(7), a(8), a(9), a(10), &
-            a(11), a(12), a(13), a(14), a(15), a(16), a(17), w(1, 1), w(1, 2), w(2, 2), &
+            a(11), a(12), a(13), a(14), a(15), a(16), a(17), a(21), a(22), a(23), w(1, 1), w(1, 2), w(2, 2), &
             w(3, 2), w(4, 2), w(2, 3), w(3, 3), w(4, 3), w(2, 4), w(3, 4), w(4, 4), &
             g(1), g(2), g(3), g(4), g(5), g(6), g(7), g(8), g(9), g(10), g(11), g(12), &
-            g(13), g(14), g(15), g(16), g(17))
+            g(13), g(14), g(15), g(16), g(17), g(21), g(22), g(23))
     end function
 end module milca_reduced_mhd_gradient

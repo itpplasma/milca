@@ -14,7 +14,7 @@ program test_island_provider
     use island_a_fixture, only: island_a_setup, shell_source, island_a_sample_points
     use nn_vacuum_fixture, only: field, r0
     use milca_nonnested_coupled, only: nc_problem_t, nc_layout_t, nc_layout, &
-        nc_background, nc_gradient_t, nc_state_gradient
+        nc_background, nc_tabulate, nc_gradient_t, nc_state_gradient
     use milca_island_provider, only: island_provider_t, island_provider_init, &
         island_provider_solve, island_provider_sample, island_provider_jvp, &
         island_provider_vjp, island_provider_provenance, IP_NTHETA, IP_OK, &
@@ -207,13 +207,13 @@ contains
     end subroutine period_pairing
 
     subroutine data_case()
-        integer, parameter :: all = 7
+        integer, parameter :: all = 8
         character(10), parameter :: names(all) = [character(10) :: 'field', 'boundary', &
-            'chi_par', 'chi_perp', 'g_par', 'g_perp', 'I_phi']
+            'chi_par', 'chi_perp', 'g_par', 'g_perp', 'I_phi', 'bootstrap']
         type(island_provider_t) :: prov
         type(nc_layout_t) :: lay
         type(nc_gradient_t) :: gradient
-        real(dp), allocatable :: unit(:, :, :, :), weight(:), slope(:)
+        real(dp), allocatable :: unit(:, :, :, :), outward(:, :, :, :), weight(:), slope(:)
         real(dp) :: base(all), p(all), exact(all), q(2), h, worst
         integer :: i, j, st
         call make(prov, 0.5_dp, 1.0e2_dp, 1)
@@ -221,9 +221,11 @@ contains
         call nc_background(prov%field, prov%problem, stray, st)
         if (st /= 0) error stop 'background'
         unit = prov%problem%background
+        call nc_tabulate(prov%field, prov%problem, stray, outward, st)
+        if (st /= 0) error stop 'bootstrap'
         base = [0.02_dp, 0.5_dp, prov%problem%chi_par, prov%problem%chi_perp, &
-            prov%problem%g_par, prov%problem%g_perp, 1.0e6_dp]
-        call solve_data(prov, unit, base)
+            prov%problem%g_par, prov%problem%g_perp, 1.0e6_dp, 1.0e-3_dp]
+        call solve_data(prov, unit, outward, base)
         ! p, Phi and A, each relative to its largest value
         allocate (weight(lay%n), slope(lay%n))
         call random_seed(put=[(17 + i, i=1, 64)])
@@ -239,13 +241,14 @@ contains
         exact(2) = dot_product(gradient%wall, prov%perturbation)
         exact(3:6) = gradient%transport
         exact(7) = gradient%current
+        exact(8) = sum(gradient%bootstrap*outward)
         worst = 0
         do i = 1, all
             h = 1.0e-4_dp*base(i)
             do j = 1, 2
                 p = base
                 p(i) = base(i) + (3 - 2*j)*h
-                call solve_data(prov, unit, p)
+                call solve_data(prov, unit, outward, p)
                 q(j) = dot_product(slope, prov%x)
             end do
             q(1) = (q(1) - q(2))/(2*h)
@@ -258,11 +261,11 @@ contains
         if (worst > 1.0e-6_dp) error stop 'derivative of an island state'
     end subroutine
 
-    subroutine solve_data(prov, unit, p)
+    subroutine solve_data(prov, unit, outward, p)
         type(island_provider_t), intent(inout) :: prov
-        real(dp), intent(in) :: unit(:, :, :, :), p(:)
+        real(dp), intent(in) :: unit(:, :, :, :), outward(:, :, :, :), p(:)
         integer :: st
-        prov%problem%background = p(1)*unit
+        prov%problem%background = p(1)*unit; prov%problem%bootstrap = p(8)*outward
         prov%problem%chi_perp = p(4)
         prov%problem%g_par = p(5); prov%problem%g_perp = p(6)
         call island_provider_solve(prov, [1.0_dp, p(2), p(7), p(3)], st, tol=1.0e-13_dp)

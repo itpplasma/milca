@@ -26,6 +26,7 @@ program gen_reduced_mhd
         'gpr', 'gpp', 'gpz', 'gfr', 'gfp', 'gfz', 'p', 'ut', 'pt', 'gftr', 'gftp', 'gftz']
     character(3), parameter :: tests(12) = [character(3) :: 'wo', 'wa', 'war', 'wap', &
         'waz', 'wp', 'wpr', 'wpp', 'wpz', 'wcr', 'wcp', 'wcz']
+    type(expr_t) :: boot(3)
     character(5), parameter :: args(17) = [character(5) :: 'bvr', 'bvp', 'bvz', &
         'gur', 'gup', 'guz', 'jc', 'gpr', 'gpp', 'gpz', 'gfr', 'gfp', 'gfz', &
         'cpar', 'cperp', 'gpar', 'gperp']
@@ -59,7 +60,10 @@ program gen_reduced_mhd
     end do
     ! Ohm row: B_v.(J_aux - J_par)/(g_par |B_v|^2) with J_aux = -j B.
     ohm_full = (dot(bv, (-jc)*b) - dot(bv, jpar))/(gpar*bv2)
-    ohm = order1(ohm_full)
+    ! The bootstrap current (boot.grad p) B is a part of j without an electric field.
+    boot = [sym('kr'), sym('kp'), sym('kz')]
+    ohm = order1(ohm_full - dot(bv, nn2_current(b, gp, z3, zero, zero, zero, boot) &
+        - nn2_current(b, gp, z3, zero, zero, zero))/(gpar*bv2))
     ! Ampere row, test dA = v B_v: grad v . (B_v x B_p) - v B_v.J with
     ! J = -j B + J_perp0 + J_reg0.
     ampg = at(cross(bv, bp), one)
@@ -68,12 +72,12 @@ program gen_reduced_mhd
     do i = 1, 3
         cur(i) = order1((-jc)*b(i)) + jperp0(i) + jreg0(i)
     end do
-    call w%emit('reduced_rows', args, [character(4) :: 'ohm', 'amp', 'ampr', &
+    call w%emit('reduced_rows', [character(5) :: args, 'kr', 'kp', 'kz'], [character(4) :: 'ohm', 'amp', 'ampr', &
         'ampp', 'ampz', 'qr', 'qp', 'qz', 'cr', 'cp', 'cz'], &
         [ohm, amp, ampg, heat, cur], ad=.true.)
     ! Remainders of the truncations at delta = 1, and the B_v.J_perp that
     ! the Ampere row drops.
-    d_ohm = at(ohm_full, one) - ohm
+    d_ohm = at(ohm_full, one) - order1(ohm_full)
     d_amp = at(-dot(bv, jperp + jreg), one)
     do i = 1, 3
         d_cur(i) = at(jperp(i) + jreg(i), one) - jperp0(i) - jreg0(i)
@@ -124,7 +128,7 @@ program gen_reduced_mhd
         end do
     end associate
     call w%emit('reduced_pencil', [character(5) :: args, 'p', 'rho', 'gam', &
-        'v'//state, tests], ['s'], [pencil], ad=.true.)
+        'kr', 'kp', 'kz', 'v'//state, tests], ['s'], [pencil], ad=.true.)
     call w%line('end module milca_reduced_mhd_leaves')
     call w%close()
 contains

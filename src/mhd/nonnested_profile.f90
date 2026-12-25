@@ -144,7 +144,7 @@ contains
             call coupled_current(b(1), b(2), b(3), gradp(1, i), gradp(2, i), &
                              gradp(3, i), gradphi(1, i), gradphi(2, i), gradphi(3, i), &
                       self%voltage/(2*acos(-1.0_dp)*x(1, i)), self%g_par, self%g_perp, &
-                                 j(1), j(2), j(3))
+                                 0.0_dp, 0.0_dp, 0.0_dp, j(1), j(2), j(3))
             call profile_current_diagnostic(b(1), b(2), b(3), j(1), j(2), j(3), &
                                 gradp(1, i), gradp(2, i), gradp(3, i), 0.0_dp, 0.0_dp, &
                                             lambda(i), parallel_p)
@@ -267,11 +267,11 @@ contains
             ephi = voltage/(2*acos(-1.0_dp)*x(1, i))
             call coupled_current(b(1), b(2), b(3), gradp(1, i), gradp(2, i), &
                        gradp(3, i), gradphi(1, i), gradphi(2, i), gradphi(3, i), ephi, &
-                                 self%g_par, self%g_perp, j(1), j(2), j(3))
+                                 self%g_par, self%g_perp, 0.0_dp, 0.0_dp, 0.0_dp, j(1), j(2), j(3))
             call coupled_current(bs(1), bs(2), bs(3), gp(1, i), gp(2, i), &
                                  gp(3, i), gf(1, i), gf(2, i), gf(3, i), &
                                  self%voltage/(2*acos(-1.0_dp)*x(1, i)), self%g_par, &
-                                 self%g_perp, js(1), js(2), js(3))
+                                 self%g_perp, 0.0_dp, 0.0_dp, 0.0_dp, js(1), js(2), js(3))
             call profile_current_diagnostic(b(1), b(2), b(3), j(1), j(2), j(3), &
                        gradp(1, i), gradp(2, i), gradp(3, i), drive(i), lam(i), dl, par)
             call profile_current_diagnostic(bs(1), bs(2), bs(3), js(1), js(2), &

@@ -27,7 +27,7 @@ program test_reduced_mhd
     use island_heat_case, only: circle_map, island_b, r0, gauss
     use milca_mhd_mesh, only: flux_mesh_t, flux_mesh_build
     use milca_equilibrium_nonnested, only: free_b_field_t, nn_build
-    use milca_nonnested_coupled, only: nc_problem_t, nc_report_t, nc_background, &
+    use milca_nonnested_coupled, only: nc_problem_t, nc_report_t, nc_background, nc_tabulate, &
         nc_trig, nc_layout_t, nc_layout, nc_continue
     use milca_reduced_mhd, only: rm_layout_t, rm_layout, rm_residual, rm_jacobian, &
         rm_solve, rm_exact_load, rm_fixed, rm_continue, rm_motion_t, rm_pencil
@@ -65,12 +65,14 @@ program test_reduced_mhd
         call check_flow()
     case ('fold')
         call check_fold()
+    case ('bootstrap')
+        call check_bootstrap()
     case ('evolution')
         call check_evolution()
     case ('gradient')
         call check_gradient()
     case default
-        error stop 'usage: test_reduced_mhd leaf | jacobian ORDER | mms ORDER | limit | advection | tearing | flow | fold | evolution | gradient'
+        error stop 'usage: test_reduced_mhd leaf | jacobian ORDER | mms ORDER | limit | advection | tearing | flow | fold | evolution | gradient | bootstrap'
     end select
 contains
     subroutine check_flow()
@@ -168,22 +170,29 @@ contains
         tearing_rate = values(maxloc(real(values), 1))*r_major
     end function
 
-    subroutine peaked_current(nr, degree, field, problem, axisymmetric, wall, load, at)
+    subroutine peaked_current(nr, degree, field, problem, axisymmetric, wall, load, at, q0, rq, harmonic)
         ! The state of check_fold without its island, the unit error field on the wall and
-        ! the loop voltage as a load. Node at lies closest to the resonance at Z = 0.
+        ! the loop voltage as a load. harmonic: poloidal one of the error field, 2 by default,
+        ! where q equals it. Then a ring passes through the resonance. Node at lies closest to the resonance at Z = 0.
         integer, intent(in) :: nr, degree
         type(free_b_field_t), intent(out) :: field
         type(nc_problem_t), intent(out) :: problem
         real(dp), allocatable, intent(out) :: axisymmetric(:), wall(:), load(:)
         integer, intent(out) :: at
-        real(dp), parameter :: q0 = 1.4_dp, rq = 0.5_dp, eta = 1.0e-3_dp
+        real(dp), intent(in) :: q0, rq
+        integer, intent(in), optional :: harmonic
+        real(dp), parameter :: eta = 1.0e-3_dp
         type(flux_mesh_t) :: fm
         type(rm_layout_t) :: lay
         real(dp), allocatable :: nodes(:, :)
-        real(dp) :: s, r, th, rs
-        integer :: i, st
-        rs = rq*sqrt(2/q0 - 1)
-        call flux_mesh_build(packed_rings(nr, rs), 8, 4096, degree, large_circle, fm, st)
+        real(dp) :: s, r, th, rs, rings(nr)
+        integer :: i, st, m
+        m = 2
+        if (present(harmonic)) m = harmonic
+        rs = rq*sqrt(m/q0 - 1)
+        rings = packed_rings(nr, rs)
+        if (present(harmonic)) rings(minloc(abs(rings - rs))) = rs
+        call flux_mesh_build(rings, 8, 4096, degree, large_circle, fm, st)
         if (st /= 0) error stop 'mesh'
         call nn_build(fm, degree, 1, [r_major, 0.0_dp], 1.0_dp, r_major, 1.0_dp, field, st)
         if (st /= 0) error stop 'build'
@@ -201,14 +210,79 @@ contains
             s = (r/rq)**2
             axisymmetric(lay%iu + i) = rq**2/(2*r_major*q0)*log((1 + s)/(1 + 1/rq**2))
             axisymmetric(lay%ij + i) = 2/(r_major*q0*(1 + s)**2)
-            wall(lay%iu + lay%n0 + i) = r**2*cos(2*th)
-            wall(lay%iu + 2*lay%n0 + i) = r**2*sin(2*th)
+            wall(lay%iu + lay%n0 + i) = r**m*cos(m*th)
+            wall(lay%iu + 2*lay%n0 + i) = r**m*sin(m*th)
             if (norm2(nodes(:, i) - [r_major + rs, 0.0_dp]) < &
                 norm2(nodes(:, at) - [r_major + rs, 0.0_dp])) at = i
         end do
         call rm_residual(field, problem, axisymmetric, load, st)
         if (st /= 0) error stop 'load'
     end subroutine
+
+    subroutine check_bootstrap()
+        ! An island (3, 1) that an error field drives in q = 2.05 (1 + (r/0.9)^2), p = p0 (1 - r^2)
+        ! and the bootstrap current (c r dp/dr) B, chi_par/chi_perp = g_par/g_perp = 1e8.
+        ! Reference for the flux of the island at the resonance: benchmarks/reduced-mhd/
+        ! helical_island.py, the same equations in a straight cylinder with one harmonic, equal
+        ! on 14 and 24 radial elements to 4e-5. The torus differs by O(1/R0^2).
+        real(dp), parameter :: q0 = 2.05_dp, rq = 0.9_dp, c = 4.0e4_dp, seed = 2.0e-5_dp, &
+            exact(2) = [4.154628e-6_dp, 4.536525e-6_dp]
+        type(free_b_field_t) :: field
+        type(nc_problem_t) :: problem
+        type(nc_report_t) :: report
+        type(rm_layout_t) :: lay
+        real(dp), allocatable :: axisymmetric(:), wall(:), load(:), x(:), nodes(:, :), outward(:, :, :, :)
+        logical, allocatable :: fixed(:)
+        real(dp) :: flux(2), ratio
+        integer :: nr, i, k, st, at, opposite
+        nr = 8
+        call get_command_argument(2, arg); if (arg /= '') read (arg, *) nr
+        call get_command_argument(3, arg); if (arg /= '') read (arg, *) r_major
+        s0 = 0
+        call peaked_current(nr, 3, field, problem, axisymmetric, wall, load, at, q0, rq, 3)
+        lay = rm_layout(field)
+        problem%source => even
+        s0 = 4.0e-8_dp
+        call meridian_lagrange_nodes(field%fs, nodes)
+        do i = 1, lay%n0
+            axisymmetric(lay%ip + i) = s0/4*(1 - (nodes(1, i) - r_major)**2 - nodes(2, i)**2)
+        end do
+        call nc_tabulate(field, problem, minor_radius, outward, st)
+        if (st /= 0) error stop 'bootstrap'
+        opposite = minloc((nodes(1, :) + nodes(1, at) - 2*r_major)**2 + nodes(2, :)**2, 1)
+        fixed = rm_fixed(field)
+        do k = 1, 2
+            problem%bootstrap = (k - 1)*c*outward
+            if (k == 1) then
+                x = axisymmetric
+                where (fixed) x = axisymmetric + seed*wall
+                ratio = 1
+            end if
+            do
+                ratio = min(100*ratio, 1.0e8_dp)
+                problem%chi_par = ratio; problem%g_perp = problem%g_par/ratio
+                call rm_residual(field, problem, axisymmetric, load, st)
+                if (st /= 0) error stop 'load'
+                call rm_solve(field, problem, x, report, st, tol=1.0e-9_dp, load=load)
+                if (st /= 0) error stop 'island state'
+                if (ratio >= 1.0e8_dp) exit
+            end do
+            ! Opposite nodes cancel the neighbouring harmonics, which are of the order 1/R0.
+            flux(k) = abs(x(lay%iu + lay%n0 + at) - x(lay%iu + lay%n0 + opposite))/2
+        end do
+        print '(a, 2es14.6, a, 2es9.1, a, es9.1)', 'island flux without and with bootstrap current', flux, &
+            ' error', flux/exact - 1, ' of the change', (flux(2) - flux(1))/(exact(2) - exact(1)) - 1
+        if (command_argument_count() > 1) return
+        ! 6, 8 and 10 rings leave 1.3e-2, 2.4e-3 and 4e-4, in the change 0.12, 0.025 and 5e-3.
+        if (any(abs(flux/exact - 1) > 5.0e-3_dp)) error stop 'island flux'
+        if (abs((flux(2) - flux(1))/(exact(2) - exact(1)) - 1) > 0.05_dp) &
+            error stop 'drive of the bootstrap current'
+    end subroutine
+
+    real(dp) function even(x) result(s)
+        real(dp), intent(in) :: x(2)
+        s = s0 + 0*x(1)
+    end function
 
     subroutine check_evolution()
         ! An unstable island state of check_fold, moved along its mode. It has to grow at the
@@ -227,7 +301,7 @@ contains
         complex(dp), allocatable :: vectors(:, :)
         real(dp) :: residuals(2), rate, growth(2), dt, error, size0
         integer :: at, k, st, j, steps
-        call peaked_current(6, 2, field, problem, axisymmetric, wall, load, at)
+        call peaked_current(6, 2, field, problem, axisymmetric, wall, load, at, 1.4_dp, 0.5_dp)
         lay = rm_layout(field)
         fixed = rm_fixed(field)
         steady = axisymmetric
@@ -303,7 +377,7 @@ contains
         complex(dp), allocatable :: vectors(:, :)
         real(dp) :: residuals(2), amplitude(5), rate(4:5), from_rate, from_shape
         integer :: k, st, at
-        call peaked_current(8, 3, field, problem, axisymmetric, wall, load, at)
+        call peaked_current(8, 3, field, problem, axisymmetric, wall, load, at, 1.4_dp, 0.5_dp)
         lay = rm_layout(field)
         allocate (vectors(lay%n, 2))
         fixed = rm_fixed(field)
@@ -341,12 +415,12 @@ contains
         ! Also those of the island flux at the resonance, an observable of the state.
         real(dp), parameter :: q0 = 1.4_dp, rq = 0.5_dp, eta = 1.0e-3_dp
         integer, parameter :: nr = 6, COIL = 1, LEVEL = 2, SOURCE = 3, CHI_PAR = 4, &
-            CHI_PERP = 5, G_PAR = 6, G_PERP = 7, RHO = 8, GAM = 9, MODE_G = 10, ALL = 10
+            CHI_PERP = 5, G_PAR = 6, G_PERP = 7, RHO = 8, GAM = 9, MODE_G = 10, BOOT = 11, ALL = 11
         character(12), parameter :: names(ALL) = [character(12) :: 'coil current', &
             'wall data', 'heat source', 'chi_par', 'chi_perp', 'g_par', 'g_perp', &
-            'density', 'gamma', 'mode g_par']
+            'density', 'gamma', 'mode g_par', 'bootstrap']
         real(dp), parameter :: base(ALL) = [2.0e-6_dp, 2.0e-6_dp, 4.0e-3_dp, 1.0e3_dp, &
-            1.0_dp, r_large/eta, 1.0e-5_dp, 1.0_dp, 5.0_dp/3, 1.0_dp]
+            1.0_dp, r_large/eta, 1.0e-5_dp, 1.0_dp, 5.0_dp/3, 1.0_dp, 0.1_dp/r_large]
         type(flux_mesh_t) :: fm
         type(free_b_field_t) :: field
         type(rm_layout_t) :: lay
@@ -354,7 +428,7 @@ contains
         type(nc_problem_t) :: problem, modes
         type(rm_motion_t) :: motion
         real(dp), allocatable :: axisymmetric(:), wall(:), x(:), load(:), nodes(:, :)
-        real(dp), allocatable :: unit(:, :, :, :), change(:), r_heated(:)
+        real(dp), allocatable :: unit(:, :, :, :), outward(:, :, :, :), change(:), r_heated(:)
         complex(dp), allocatable :: v(:), vm(:), probe(:)
         complex(dp) :: lambda, moved(2), slope(ALL), difference
         real(dp) :: p(ALL), h, r, th, s, worst, flux(2), flux_slope(ALL), worst_flux
@@ -371,6 +445,8 @@ contains
         call nc_background(field, problem, winding, st)
         if (st /= 0) error stop 'background'
         unit = problem%background
+        call nc_tabulate(field, problem, minor_radius, outward, st)
+        if (st /= 0) error stop 'bootstrap'
         allocate (axisymmetric(lay%n), wall(lay%n), source=0.0_dp)
         call meridian_lagrange_nodes(field%fs, nodes)
         do i = 1, lay%n0
@@ -383,12 +459,12 @@ contains
             wall(lay%iu + 2*lay%n0 + i) = r**2*sin(2*th)
         end do
         x = axisymmetric
-        call apply(base, 0*unit, field, problem, modes, motion, x, axisymmetric)
+        call apply(base, 0*unit, 0*outward, field, problem, modes, motion, x, axisymmetric)
         s0 = 0
         call rm_residual(field, problem, axisymmetric, load, st)
         if (st /= 0) error stop 'load'
         lambda = 0
-        call apply(base, unit, field, problem, modes, motion, x, axisymmetric + base(LEVEL)*wall)
+        call apply(base, unit, outward, field, problem, modes, motion, x, axisymmetric + base(LEVEL)*wall)
         call growth(field, problem, modes, motion, load, x, lambda, v)
         call rm_eigenvalue_gradient(field, problem, modes, x, motion, lambda, v, &
             gradient, st)
@@ -412,6 +488,8 @@ contains
         flux_slope(SOURCE) = sum(real(of_flux%residual)*(r_heated - change))
         flux_slope(CHI_PAR:G_PERP) = real(of_flux%steady)
         slope(RHO) = gradient%density; slope(GAM) = gradient%gamma
+        slope(BOOT) = sum(gradient%bootstrap*outward)
+        flux_slope(BOOT) = sum(real(of_flux%bootstrap)*outward)
         slope(MODE_G) = gradient%transport(3)*base(G_PAR)
         worst = 0; worst_flux = 0
         do k = 1, ALL
@@ -422,7 +500,7 @@ contains
                 p(k) = base(k) + (3 - 2*i)*h
                 moved(i) = lambda
                 change = x
-                call apply(p, unit, field, problem, modes, motion, change, &
+                call apply(p, unit, outward, field, problem, modes, motion, change, &
                     axisymmetric + p(LEVEL)*wall)
                 call growth(field, problem, modes, motion, load, change, &
                     moved(i), vm)
@@ -445,14 +523,20 @@ contains
         if (worst > 1.0e-6_dp) error stop 'derivative of the growth rate'
     end subroutine
 
-    subroutine apply(p, unit, field, problem, modes, motion, x, data)
+    subroutine minor_radius(x, k)
+        real(dp), intent(in) :: x(3)
+        real(dp), intent(out) :: k(3)
+        k = [x(1) - r_major, 0.0_dp, x(2)]
+    end subroutine
+
+    subroutine apply(p, unit, outward, field, problem, modes, motion, x, data)
         ! The parameters of check_gradient. data is the wall data of x.
-        real(dp), intent(in) :: p(:), unit(:, :, :, :), data(:)
+        real(dp), intent(in) :: p(:), unit(:, :, :, :), outward(:, :, :, :), data(:)
         type(free_b_field_t), intent(in) :: field
         type(nc_problem_t), intent(inout) :: problem, modes
         type(rm_motion_t), intent(out) :: motion
         real(dp), intent(inout) :: x(:)
-        problem%background = p(1)*unit
+        problem%background = p(1)*unit; problem%bootstrap = p(11)*outward
         where (rm_fixed(field)) x = data
         s0 = p(3)
         problem%chi_par = p(4); problem%chi_perp = p(5)
@@ -611,8 +695,8 @@ contains
     subroutine check_leaf()
         ! Closed forms of the reduced rows written from the model equations
         ! of docs/reduced-mhd-nn2.md, not from the NN2 leaves.
-        real(dp) :: s(17), bv(3), gu(3), gp(3), gf(3), jc, cpar, cperp, gpar, gperp
-        real(dp) :: b(3), bh(3), bv2, ref(11), out(11), d(5), dref(5), e(17), h
+        real(dp) :: s(20), bv(3), gu(3), gp(3), gf(3), jc, cpar, cperp, gpar, gperp
+        real(dp) :: b(3), bh(3), bv2, ref(11), out(11), d(5), dref(5), e(20), h
         real(dp) :: plus(11), minus(11), dout(11), err, ferr, scale
         integer :: k, i, seed(64)
         seed = 7
@@ -623,13 +707,14 @@ contains
             s(1:13) = 2*s(1:13) - 1
             s(2) = s(2) + 2 ! B_v mostly toroidal, as for a tokamak
             s(4:6) = 0.1_dp*s(4:6)
+            s(18:) = 2*s(18:) - 1
             s(14:17) = [10 + 90*s(14), 1 + s(15), 1 + 9*s(16), 0.01_dp + s(17)]
             bv = s(1:3); gu = s(4:6); jc = s(7); gp = s(8:10); gf = s(11:13)
             cpar = s(14); cperp = s(15); gpar = s(16); gperp = s(17)
             bv2 = dot_product(bv, bv)
             b = bv + cross(gu, bv)
             bh = b/norm2(b)
-            ref(1) = dot_product(b, gf)/bv2 - jc/gpar
+            ref(1) = dot_product(b, gf)/bv2 - (jc + dot_product(s(18:), gp))/gpar
             ref(2) = jc*bv2
             ref(3:5) = bv2*gu - dot_product(bv, gu)*bv
             ref(6:8) = cperp*gp + (cpar - cperp)*dot_product(bh, gp)*bh
@@ -656,9 +741,9 @@ contains
             call rows(s + h*e, plus)
             call rows(s - h*e, minus)
             call reduced_rows_jvp(s(1), s(2), s(3), s(4), s(5), s(6), s(7), s(8), &
-                s(9), s(10), s(11), s(12), s(13), s(14), s(15), s(16), s(17), e(1), &
+                s(9), s(10), s(11), s(12), s(13), s(14), s(15), s(16), s(17), s(18), s(19), s(20), e(1), &
                 e(2), e(3), e(4), e(5), e(6), e(7), e(8), e(9), e(10), e(11), e(12), &
-                e(13), e(14), e(15), e(16), e(17), dout(1), dout(2), dout(3), &
+                e(13), e(14), e(15), e(16), e(17), e(18), e(19), e(20), dout(1), dout(2), dout(3), &
                 dout(4), dout(5), dout(6), dout(7), dout(8), dout(9), dout(10), &
                 dout(11))
             do i = 1, 11
@@ -677,10 +762,10 @@ contains
     end function
 
     subroutine rows(s, out)
-        real(dp), intent(in) :: s(17)
+        real(dp), intent(in) :: s(20)
         real(dp), intent(out) :: out(11)
         call reduced_rows(s(1), s(2), s(3), s(4), s(5), s(6), s(7), s(8), s(9), &
-            s(10), s(11), s(12), s(13), s(14), s(15), s(16), s(17), out(1), out(2), &
+            s(10), s(11), s(12), s(13), s(14), s(15), s(16), s(17), s(18), s(19), s(20), out(1), out(2), &
             out(3), out(4), out(5), out(6), out(7), out(8), out(9), out(10), out(11))
     end subroutine
 

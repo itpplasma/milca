@@ -7,11 +7,11 @@ module milca_reduced_mhd
     !     x = [u | j | p | Phi],
     ! with B = B_v + grad u x B_v and B_v = background + F_vac/R e_phi. The
     ! rows, for test functions v with zero trace, are
-    !     Ohm      <v, B.grad Phi/|B_v|^2 - j/g_par> = 0,
+    !     Ohm      <v, B.grad Phi/|B_v|^2 - (j + k.grad p)/g_par> = 0,
     !     Ampere   <grad v, |B_v|^2 grad_perp u> + <v, |B_v|^2 j> = 0,
     !     pressure <grad v, K grad p> - <v, S> = 0,
     !     current  <grad v, -j B + B_v x grad p/|B_v|^2 - g_perp grad_perp Phi> = 0,
-    ! where perp is perpendicular to B_v and the integrands are the leaves
+    ! where k is problem%bootstrap, perp is perpendicular to B_v and the integrands are the leaves
     ! reduced_rows of gen/gen_reduced_mhd.f90. u, j, Phi vanish and p = p_b
     ! on the wall; these Dirichlet data come from the seed. With
     ! rm_motion_t%vorticity a fifth field W = -|B_v|^2 div(rho grad_perp Phi/|B_v|^2),
@@ -29,7 +29,7 @@ module milca_reduced_mhd
     use milca_equilibrium_nonnested, only: free_b_field_t, nn_locate
     use milca_nonnested_mapped, only: nn_vector_field_i
     use milca_nonnested_coupled, only: nc_problem_t, nc_report_t, nc_validate, &
-        nc_source_data, nc_trig, newton_system_t, nc_newton, reduced_system, reserve
+        nc_source_data, nc_trig, newton_system_t, nc_newton, reduced_system, reserve, nc_bootstrap
     use milca_island_closure, only: ISLAND_INVALID, ISLAND_NULL_FIELD, ISLAND_BAD_DATA
     use milca_reduced_mhd_leaves, only: reduced_rows, reduced_rows_jvp, &
         reduced_field, reduced_defect, reduced_motion, reduced_motion_jvp, &
@@ -150,6 +150,10 @@ contains
         nphi = 4*ubound(field%b, 2) + 1
         if (problem%nphi > 0) nphi = problem%nphi
         if (nphi < 2*ubound(field%b, 2) + 1) return
+        if (allocated(problem%bootstrap)) then
+            if (any(shape(problem%bootstrap) /= [3, nphi, field%fs%nq, &
+                    field%fs%mm%topology%n_triangles])) return
+        end if
         if (.not. allocated(problem%background)) then
             if (.not. abs(field%f_vac) > 0) return
         else if (any(shape(problem%background) /= [3, nphi, field%fs%nq, &
@@ -368,7 +372,7 @@ contains
         real(dp) :: val(field%fs%nl0), grad(2, field%fs%nl0), xq(2), wq, rr, w
         real(dp) :: cl(field%fs%nl0, lay%nb, lay%fields), fv(lay%nb, lay%fields), &
             fr(lay%nb, lay%fields), fz(lay%nb, lay%fields), tr(lay%nb), dtr(lay%nb), tw(4, lay%nb), phi, two_pi
-        real(dp) :: bv(3), f(5), g(3, 5), out(11), dout(11, 10), e(10), src, &
+        real(dp) :: bv(3), boot(3), f(5), g(3, 5), out(11), dout(11, 10), e(10), src, &
             flux(3), drive, rows(4, 5), m(4, 4), basis(4, field%fs%nl0), &
             acc(4, lay%nb, lay%fields)
         ! Trial component c of field k carried by the state entry sk(c, k).
@@ -427,10 +431,11 @@ contains
                 call nc_source_data(problem, xq, phi, src, flux, drive, status)
                 if (status /= 0) return
                 status = 1
+                boot = nc_bootstrap(problem, j, q, t)
                 call reduced_rows(bv(1), bv(2), bv(3), g(1, 1), g(2, 1), g(3, 1), &
                     f(2), g(1, 3), g(2, 3), g(3, 3), g(1, 4), g(2, 4), g(3, 4), &
                     problem%chi_par, problem%chi_perp, problem%g_par, problem%g_perp, &
-                    out(1), out(2), out(3), out(4), out(5), out(6), out(7), out(8), &
+                    boot(1), boot(2), boot(3), out(1), out(2), out(3), out(4), out(5), out(6), out(7), out(8), &
                     out(9), out(10), out(11))
                 ! Row integrands (value, R, phi, Z): Ohm, Ampere, pressure, current.
                 rows(:, 1) = [out(1), 0.0_dp, 0.0_dp, 0.0_dp]
@@ -464,9 +469,10 @@ contains
                     call reduced_rows_jvp(bv(1), bv(2), bv(3), g(1, 1), g(2, 1), &
                         g(3, 1), f(2), g(1, 3), g(2, 3), g(3, 3), g(1, 4), g(2, 4), &
                         g(3, 4), problem%chi_par, problem%chi_perp, problem%g_par, &
-                        problem%g_perp, 0.0_dp, 0.0_dp, 0.0_dp, e(1), e(2), e(3), &
+                        problem%g_perp, boot(1), boot(2), boot(3), &
+                        0.0_dp, 0.0_dp, 0.0_dp, e(1), e(2), e(3), &
                         e(4), e(5), e(6), e(7), e(8), e(9), e(10), 0.0_dp, 0.0_dp, &
-                        0.0_dp, 0.0_dp, dout(1, i), dout(2, i), dout(3, i), &
+                        0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, dout(1, i), dout(2, i), dout(3, i), &
                         dout(4, i), dout(5, i), dout(6, i), dout(7, i), dout(8, i), &
                         dout(9, i), dout(10, i), dout(11, i))
                 end do
@@ -818,7 +824,7 @@ contains
         integer, intent(out) :: status
         type(rm_layout_t) :: lay
         real(dp) :: val(field%fs%nl0), grad(2, field%fs%nl0), c(field%fs%nl0), xq(2), &
-            wq, rr, w, phi, f(4), g(3, 4), bv(3), out(11), d(5), sums(6)
+            wq, rr, w, phi, f(4), g(3, 4), bv(3), boot(3), out(11), d(5), sums(6)
         real(dp), allocatable :: tr(:), dtr(:)
         character(160) :: message
         integer :: t, q, j, k, bk, nphi, modes, period, failure, st
@@ -834,7 +840,7 @@ contains
         sums = 0; failure = 0
         !$omp parallel default(none) shared(field, problem, lay, nphi, x) &
         !$omp& firstprivate(modes, period) private(t, q, j, k, bk, val, grad, c, xq, &
-        !$omp& wq, rr, w, phi, f, g, bv, out, d, tr, dtr, st) reduction(+:sums) &
+        !$omp& wq, rr, w, phi, f, g, bv, boot, out, d, tr, dtr, st) reduction(+:sums) &
         !$omp& reduction(max:failure)
         allocate (tr(2*modes + 1), dtr(2*modes + 1))
         !$omp do schedule(static)
@@ -864,17 +870,19 @@ contains
                     if (allocated(problem%background)) &
                         bv = problem%background(:, j, q, t)
                     bv(2) = bv(2) + field%f_vac/rr
+                    boot = nc_bootstrap(problem, j, q, t)
                     call reduced_rows(bv(1), bv(2), bv(3), g(1, 1), g(2, 1), g(3, 1), &
                         f(2), g(1, 3), g(2, 3), g(3, 3), g(1, 4), g(2, 4), g(3, 4), &
                         problem%chi_par, problem%chi_perp, problem%g_par, &
-                        problem%g_perp, out(1), out(2), out(3), out(4), out(5), &
+                        problem%g_perp, boot(1), boot(2), boot(3), out(1), out(2), out(3), out(4), out(5), &
                         out(6), out(7), out(8), out(9), out(10), out(11))
                     call reduced_defect(bv(1), bv(2), bv(3), g(1, 1), g(2, 1), &
                         g(3, 1), f(2), g(1, 3), g(2, 3), g(3, 3), g(1, 4), g(2, 4), &
                         g(3, 4), problem%g_par, problem%g_perp, d(1), d(2), d(3), &
                         d(4), d(5))
                     sums(1) = sums(1) + w*d(1)**2
-                    sums(2) = sums(2) + w*(out(1) + f(2)/problem%g_par)**2
+                    sums(2) = sums(2) &
+                        + w*(out(1) + (f(2) + dot_product(boot, g(:, 3)))/problem%g_par)**2
                     sums(3) = sums(3) + w*d(2)**2
                     sums(4) = sums(4) + w*out(2)**2
                     sums(5) = sums(5) + w*sum(d(3:5)**2)

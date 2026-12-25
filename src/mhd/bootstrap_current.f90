@@ -8,12 +8,14 @@ module milca_bootstrap_current
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
     use fortnum_polynomial, only: lagrange_weights
     use fortnum_quadrature, only: gauss_legendre
+    use milca_flux_chart, only: flux_equilibrium_t, flux_point_t
     use milca_spline_fourier_leaves, only: sf_point_field
     use milca_spline_fourier_map, only: sf_map_t, radial_values, point_fields
     implicit none
     private
     public :: bootstrap_plasma_t, bootstrap_surface_t, bootstrap_coefficients
-    public :: bootstrap_surfaces, bootstrap_parallel, bootstrap_enclosed, extremum
+    public :: bootstrap_surfaces, bootstrap_chart_surfaces, bootstrap_parallel, bootstrap_enclosed
+    public :: bootstrap_ratio, bootstrap_vector, extremum
     real(dp), parameter :: pi = acos(-1.0_dp)
     real(dp), parameter :: elementary = 1.602176634e-19_dp
 
@@ -65,18 +67,13 @@ contains
         type(sf_map_t), intent(in) :: map
         type(bootstrap_surface_t), allocatable, intent(out) :: surfaces(:)
         integer, intent(out) :: status
-        integer, parameter :: nx = 48
         ! On the heap: the stack of an OpenMP thread, 512 kB on macOS, is too small.
         real(dp), allocatable :: a(:, :, :), v(:, :, :), b(:, :), jac(:, :)
-        real(dp) :: x(nx), w(nx)
-        real(dp) :: f(3), top, bottom, volume, total, lambda
-        integer :: r, i, j, q
-        call gauss_legendre(nx, x, w)
-        x = (1 + x)/2; w = w/2
+        real(dp) :: f(3)
+        integer :: r, i, j
         allocate (surfaces(map%nrad), a(map%nmode, 0:1, 3), v(map%ntheta, map%nphi, 10), &
             b(map%ntheta, map%nphi), jac(map%ntheta, map%nphi))
-        !$omp parallel do default(shared) private(a, v, b, jac, f, top, bottom, volume, &
-        !$omp total, lambda, i, j, q)
+        !$omp parallel do default(shared) private(a, v, b, jac, f, i, j)
         do r = 1, map%nrad
             call radial_values(map, r, map%y, a)
             call point_fields(map, a, v)
@@ -97,24 +94,78 @@ contains
                         b(i, j) = norm2(f)
                     end do
                 end do
-                volume = sum(jac)
-                o%b2 = sum(jac*b**2)/volume
-                o%inverse = sum(jac/b)/volume
-                top = extremum(b, maxloc(b)); bottom = extremum(b, minloc(b))
-                o%eps = (top - bottom)/(top + bottom)
-                ! (A12) with lambda = (1 - x^2)/Bmax, smooth at the trapping boundary.
-                total = 0
-                do q = 1, nx
-                    lambda = (1 - x(q)**2)/top
-                    total = total + w(q)*2*x(q)/top*lambda*volume &
-                        /sum(jac*sqrt(max(0.0_dp, 1 - lambda*b)))
-                end do
-                o%trapped = 1 - 0.75_dp*o%b2*total
+                call average(b, jac, o)
             end associate
         end do
         !$omp end parallel do
         status = merge(0, 1, all(ieee_is_finite(surfaces%trapped)))
     end subroutine bootstrap_surfaces
+
+    subroutine bootstrap_chart_surfaces(eq, nfp, unit, rho, ntheta, nphi, surfaces, status)
+        !! Averages at rho = sqrt(s) of a flux chart with the magnetic field in units of unit [T],
+        !! from ntheta x nphi angles of one field period. The formula does not depend on the
+        !! handedness of the chart: psi_s, iota, i and the helicity change sign together.
+        class(flux_equilibrium_t), intent(in) :: eq
+        integer, intent(in) :: nfp, ntheta, nphi
+        real(dp), intent(in) :: unit, rho(:)
+        type(bootstrap_surface_t), allocatable, intent(out) :: surfaces(:)
+        integer, intent(out) :: status
+        real(dp), allocatable :: b(:, :), jac(:, :)
+        type(flux_point_t) :: p
+        real(dp) :: f(3)
+        integer :: r, i, j
+        allocate (surfaces(size(rho)), b(ntheta, nphi), jac(ntheta, nphi))
+        !$omp parallel do default(shared) private(b, jac, p, f, i, j)
+        do r = 1, size(rho)
+            associate (o => surfaces(r))
+                do j = 1, nphi
+                    do i = 1, ntheta
+                        call eq%evaluate(rho(r), 2*pi*i/ntheta, 2*pi*j/(nphi*nfp), p)
+                        jac(i, j) = dot_product(p%xu(:, 1), cross(p%xu(:, 2), p%xu(:, 3)))
+                        f = unit*p%psi1/jac(i, j)*((p%iota - p%lam(2))*p%xu(:, 2) &
+                            + (1 + p%lam(1))*p%xu(:, 3))
+                        o%i = o%i + dot_product(f, p%xu(:, 2))/size(b)
+                        o%g = o%g + dot_product(f, p%xu(:, 3))/size(b)
+                        b(i, j) = norm2(f)
+                    end do
+                end do
+                o%s = rho(r)**2; o%psi_s = unit*p%psi1/(2*rho(r)); o%iota = p%iota
+                call average(b, abs(jac), o)
+            end associate
+        end do
+        !$omp end parallel do
+        status = merge(0, 1, all(ieee_is_finite(surfaces%trapped)))
+    end subroutine bootstrap_chart_surfaces
+
+    subroutine average(b, jac, o)
+        !! <B^2>, <1/B>, modulation of |B| and trapped fraction (A12) from |B| and the Jacobian.
+        real(dp), intent(in) :: b(:, :), jac(:, :)
+        type(bootstrap_surface_t), intent(inout) :: o
+        integer, parameter :: nx = 48
+        real(dp) :: x(nx), w(nx), top, bottom, volume, total, lambda
+        integer :: q
+        call gauss_legendre(nx, x, w)
+        x = (1 + x)/2; w = w/2
+        volume = sum(jac)
+        o%b2 = sum(jac*b**2)/volume
+        o%inverse = sum(jac/b)/volume
+        top = extremum(b, maxloc(b)); bottom = extremum(b, minloc(b))
+        o%eps = (top - bottom)/(top + bottom)
+        ! lambda = (1 - x^2)/Bmax, smooth at the trapping boundary.
+        total = 0
+        do q = 1, nx
+            lambda = (1 - x(q)**2)/top
+            total = total + w(q)*2*x(q)/top*lambda*volume &
+                /sum(jac*sqrt(max(0.0_dp, 1 - lambda*b)))
+        end do
+        o%trapped = 1 - 0.75_dp*o%b2*total
+    end subroutine average
+
+    pure function cross(a, b) result(c)
+        real(dp), intent(in) :: a(3), b(3)
+        real(dp) :: c(3)
+        c = [a(2)*b(3) - a(3)*b(2), a(3)*b(1) - a(1)*b(3), a(1)*b(2) - a(2)*b(1)]
+    end function cross
 
     pure real(dp) function extremum(b, at) result(value)
         !! Extremum of a periodic grid function from the quadratic through the 3 x 3
@@ -156,16 +207,41 @@ contains
         if (.not. (n > 0 .and. te > 0 .and. ti > 0)) return
         m = plasma%helicity*nfp
         ni = n/plasma%z
-        ! (10), (A13)-(A16)
+        ! (10), (A13)-(A16). The Coulomb logarithms are positive also at an edge that is cold
+        ! up to rounding.
         qr = abs((surface%g + surface%iota*surface%i)/(surface%iota - m)*surface%inverse) &
             /surface%eps**1.5_dp
-        nue = 6.921e-18_dp*qr*n*plasma%z*(31.3_dp - log(sqrt(n)/te))/te**2
+        nue = 6.921e-18_dp*qr*n*plasma%z*max(1.0_dp, 31.3_dp - log(sqrt(n)/te))/te**2
         nui = 4.90e-18_dp*qr*ni*plasma%z**4 &
-            *(30 - log(plasma%z**3*sqrt(ni)/ti**1.5_dp))/ti**2
+            *max(1.0_dp, 30 - log(plasma%z**3*sqrt(ni)/ti**1.5_dp))/ti**2
         call bootstrap_coefficients(surface%trapped, nue, nui, plasma%z, l31, l32, alpha)
         jb = -(surface%g + m*surface%i)/(surface%iota - m)/surface%psi_s*elementary &
             *(l31*(n*te + ni*ti)*dn/n + n*(l31 + l32)*dte + ni*l31*(1 + alpha)*dti)
     end function bootstrap_parallel
+
+    elemental real(dp) function bootstrap_ratio(surface, plasma, nfp) result(c)
+        !! c = <j . B>/(<B^2> dp/ds) [1/T], zero where the pressure is flat. The current
+        !! c (dp/ds) B then has the average <j . B>.
+        type(bootstrap_surface_t), intent(in) :: surface
+        type(bootstrap_plasma_t), intent(in) :: plasma
+        integer, intent(in) :: nfp
+        real(dp) :: n, te, ti, dn, dte, dti, slope
+        call power_series(plasma%density, surface%s, n, dn)
+        call power_series(plasma%electron, surface%s, te, dte)
+        call power_series(plasma%ion, surface%s, ti, dti)
+        slope = elementary*(dn*(te + ti/plasma%z) + n*(dte + dti/plasma%z))
+        c = 0
+        if (slope /= 0) c = bootstrap_parallel(surface, plasma, nfp)/(surface%b2*slope)
+    end function bootstrap_ratio
+
+    pure function bootstrap_vector(ratio, rho, xu) result(k)
+        !! k = ratio grad s/|grad s|^2, s = rho^2, for the current (k . grad p) B of the island
+        !! solvers. xu: derivatives of the position in (rho, theta, zeta); k has its basis.
+        real(dp), intent(in) :: ratio, rho, xu(3, 3)
+        real(dp) :: k(3), normal(3)
+        normal = cross(xu(:, 2), xu(:, 3))
+        k = ratio/(2*rho)*dot_product(xu(:, 1), normal)*normal/dot_product(normal, normal)
+    end function bootstrap_vector
 
     subroutine bootstrap_enclosed(map, surfaces, jb, knots, current, slopes)
         !! Enclosed toroidal current I [A] and d I/d s of the parallel current

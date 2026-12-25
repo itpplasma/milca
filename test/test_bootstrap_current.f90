@@ -3,6 +3,8 @@ program test_bootstrap_current
     !     https://github.com/hiddenSymmetries/simsopt, j_dot_B_Redl).
     ! average: surface averages and trapped fraction of B = b0 (1 + e cos theta) with
     !     Jacobian ~ 1 + w cos theta against adaptive quadrature (SciPy).
+    ! chart: the averages of the same field from a flux chart, its formula in a left-handed
+    !     chart, and k . grad p = c dp/ds of the vector k.
     ! extremum: largest value of B = 1 + 0.1 cos(theta - k phi) between grid points, k = 0, 1,
     !     and of a single peak.
     ! current: tokamak with the enclosed current of a prescribed <j . B>. Ampere's law
@@ -14,6 +16,8 @@ program test_bootstrap_current
     use milca_spline_fourier_trust, only: sf_trust_solve
     use fortopt_trust_region, only: trust_region_options_t, trust_region_result_t, &
         TR_CONVERGED
+    use milca_flux_chart, only: flux_point_t
+    use ideal_flux_charts, only: circle_t
     use milca_bootstrap_current
     implicit none
     real(dp), parameter :: pi = acos(-1.0_dp), mu0 = 4e-7_dp*pi
@@ -24,12 +28,14 @@ program test_bootstrap_current
         call formula()
     case ('average')
         call average()
+    case ('chart')
+        call chart()
     case ('extremum')
         call ridge()
     case ('current')
         call current()
     case default
-        error stop 'usage: test_bootstrap_current formula|average|extremum|current'
+        error stop 'usage: test_bootstrap_current formula|average|chart|extremum|current'
     end select
 contains
     subroutine formula()
@@ -98,6 +104,50 @@ contains
             if (abs(l%trapped/trapped - 1) > 1e-4_dp) error stop 'average: trapped'
         end associate
     end subroutine average
+
+    subroutine chart()
+        real(dp), parameter :: rho(2) = [0.5_dp, 1.0_dp], unit = 2.0_dp
+        real(dp), parameter :: inverse = 0.9896896369201713_dp, trapped = 0.5194014339356493_dp
+        type(circle_t) :: eq
+        type(flux_point_t) :: point
+        type(bootstrap_surface_t), allocatable :: o(:), mirror(:)
+        type(bootstrap_plasma_t) :: plasma
+        real(dp) :: e, w, grad(3), slope
+        integer :: status, r
+        eq%major = 1/0.3_dp; eq%tilt = 0.2_dp
+        call bootstrap_chart_surfaces(eq, 1, unit, rho, 33, 1, o, status)
+        if (status /= 0) error stop 'chart: status'
+        do r = 1, 2
+            e = eq%tilt*rho(r); w = rho(r)/eq%major
+            if (abs(o(r)%b2/unit**2/(1 + e**2/2 + e*w) - 1) > 1e-12_dp) error stop 'chart: B^2'
+            if (abs(o(r)%g/(unit*eq%major*(1 + e*w/2)) - 1) > 1e-12_dp) error stop 'chart: G'
+            if (abs(o(r)%psi_s/(unit/2) - 1) > 1e-12_dp) error stop 'chart: flux'
+        end do
+        if (abs(o(2)%inverse*unit/inverse - 1) > 1e-10_dp) error stop 'chart: 1/B'
+        if (abs(o(2)%trapped/trapped - 1) > 1e-4_dp) error stop 'chart: trapped'
+        eq%iota = 0.4_dp
+        plasma = bootstrap_plasma_t(1e20_dp*[1.0_dp, -0.5_dp], 4e3_dp*[1.0_dp, -0.9_dp], &
+            3e3_dp*[1.0_dp, -0.8_dp], 1.5_dp, 0)
+        call bootstrap_chart_surfaces(eq, 1, unit, rho, 33, 1, o, status)
+        eq%side = -1
+        call bootstrap_chart_surfaces(eq, 1, unit, rho, 33, 1, mirror, status)
+        if (.not. any(abs(o%i) > 0.1_dp)) error stop 'chart: I'
+        if (any(abs(bootstrap_parallel(mirror, plasma, 1)/bootstrap_parallel(o, plasma, 1) - 1) &
+            > 1e-12_dp)) error stop 'chart: handedness'
+        plasma%electron = [1e-13_dp, -1e-13_dp]; plasma%ion = plasma%electron
+        if (.not. all(abs(bootstrap_parallel(o, plasma, 1)) < 1)) error stop 'chart: cold plasma'
+        plasma%electron = 4e3_dp*[1.0_dp, -0.9_dp]; plasma%ion = 3e3_dp*[1.0_dp, -0.8_dp]
+        ! dp/ds at s = 1/4 from the product rule
+        slope = 1.602176634e-19_dp*1e20_dp*(-0.5_dp*(4e3_dp*0.775_dp + 3e3_dp*0.8_dp/1.5_dp) &
+            + 0.875_dp*(-3.6e3_dp - 2.4e3_dp/1.5_dp))
+        call eq%evaluate(rho(1), 0.7_dp, 0.3_dp, point)
+        grad = [cos(0.7_dp)*cos(0.3_dp), cos(0.7_dp)*sin(0.3_dp), sin(0.7_dp)]
+        grad = slope*2*rho(1)*grad
+        e = dot_product(bootstrap_vector(bootstrap_ratio(mirror(1), plasma, 1), rho(1), point%xu), grad)
+        e = e*mirror(1)%b2/bootstrap_parallel(o(1), plasma, 1)
+        print '(a,2es10.2)', 'chart: error of <j . B> from k ', e - 1
+        if (abs(e - 1) > 1e-12_dp) error stop 'chart: k'
+    end subroutine chart
 
     subroutine ridge()
         ! The quadratic leaves 0.1 t**2 h**2/8 per angle, h = 2 pi/33, at the distance
