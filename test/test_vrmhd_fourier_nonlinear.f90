@@ -498,5 +498,13 @@ contains
         call vrmhd_fourier_nonlinear_residual(op, p, u, zero, zero, zero, &
             source(:, :8, :, :), r, unused, status)
         call require(status /= 0, 'underresolved angular product rule is rejected')
+        ! T_e = 1 + c cos(theta) is negative at theta = pi*8/9 for c > 1/cos(pi/9) = 1.064
+        lo = op%offset(3)+op%section%offset(5)
+        u(lo+1:lo+n0) = 1.05_dp
+        call vrmhd_fourier_nonlinear_residual(op, p, u, zero, zero, zero, source, r, unused, status)
+        call require(status == 0, 'positive electron temperature')
+        u(lo+1:lo+n0) = -1.05_dp
+        call vrmhd_fourier_nonlinear_residual(op, p, u, zero, zero, zero, source, r, unused, status)
+        call require(status == VRMHD_NEGATIVE, 'negative electron temperature is reported')
     end subroutine
 end program

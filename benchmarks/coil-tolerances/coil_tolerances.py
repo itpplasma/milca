@@ -8,6 +8,8 @@ sample RESULT SIGMA LENGTH SEED COILS OUT [REVERSED]
                              one such sample. Writes the MAKEGRID file COILS with its part that
                              keeps the symmetry of the coils and prints the linear change. REVERSED: the
                              file with the opposite displacement
+break RESULT SIGMA LENGTH SEED COILS OUT [REVERSED]
+                             the same with the part of the sample that breaks the symmetry
 second RESULT SIGMA LENGTH OUT REVERSED [OUT REVERSED ...]
                              mean and spread of the growth rate to second order, from a RESULT
                              whose displaced_coils are these files
@@ -219,7 +221,7 @@ def main():
         d -= moved
         d *= min(1.0, float(os.environ.get("STEP", "inf")) / np.sqrt((d**2).sum(axis=1).mean()))
         print(f"linear change {(g * d).sum():.5e} 1/s")
-    elif command == "sample":
+    elif command in ("sample", "break"):
         sigma, length = map(float, sys.argv[3:5])
         rng = np.random.default_rng(int(sys.argv[5]))
         coils, out = sys.argv[6:8]
@@ -227,7 +229,8 @@ def main():
         for a, b in zip(first[:-1], first[1:]):
             w, v = np.linalg.eigh(covariance(x[a:b], sigma, length))
             d[a:b] = v @ (np.sqrt(np.maximum(w, 0))[:, None] * rng.standard_normal((b - a, 3)))
-        d = symmetric(x, d, periods(coils))
+        kept = symmetric(x, d, periods(coils))
+        d = kept if command == "sample" else d - kept
         print(f"linear change {(g * d).sum():.5e} 1/s")
         if len(sys.argv) > 8:
             write(coils, sys.argv[8], first, -d)

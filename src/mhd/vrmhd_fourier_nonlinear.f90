@@ -8,10 +8,14 @@ module milca_vrmhd_fourier_nonlinear
     use fortsparse, only: csc_t, csc_from_triplet, fortsparse_status_t, status_ok
     implicit none
     private
+    public :: VRMHD_NEGATIVE
     public :: vrmhd_fourier_nonlinear_residual, vrmhd_fourier_nonlinear_jacobian
     public :: vrmhd_fourier_nonlinear_basis
     public :: vrmhd_fourier_points, vrmhd_fourier_points_apply, vrmhd_fourier_points_assemble
     integer, parameter :: slots = sum(ntest)
+    !> Status of a state whose density or a temperature is negative at a quadrature point: the
+    !> transport coefficients are not defined there.
+    integer, parameter :: VRMHD_NEGATIVE = 3
 contains
     ! theta is the dimensionless orbit angle; the physical derivative is n/r0.
     subroutine vrmhd_fourier_nonlinear_basis(op, t, q, theta, x, weight, basis, &
@@ -100,6 +104,7 @@ contains
                         v = v + wave(a, 1, c)*field(:, :, 1, c) + wave(a, 2, c)*field(:, :, 2, c)
                     end do
                     if (allocated(op%frame)) call vrmhd_frame_fields(op%frame(a, q, t), v)
+                    if (minval(v([1, 11, 12], 1)) < 0) fail = VRMHD_NEGATIVE
                     call vrmhd_point_flux(p, v(:33, 1), v(:33, 2), v(:12, 3), v(:12, 4), &
                         source(:, a, q, t), point, tangent_point)
                     if (allocated(op%frame)) then

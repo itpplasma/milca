@@ -1,0 +1,12 @@
+! Resistive pressure-driven modes of a circular tokamak from their growth to saturation, for toroidal_evolution
+! (doc/user/mhd/nonlinear.md#mode-of-a-circular-torus). First nested_equilibrium --config pressure_tokamak.nml
+&torus
+  m = 8, n = 4, equilibrium = 'wout_pressure_tokamak.nc'
+  lundquist = 1e5, prandtl = 10
+  chi_perpendicular = 1e-5, chi_ratio = 1, density_diffusion = 1e-5
+  growth = 3.4e-3
+  rings = 12, degree = 3, packing = 2
+  harmonics = 2
+  seed = 1e-6
+  duration = 8000, output_step = 100
+/

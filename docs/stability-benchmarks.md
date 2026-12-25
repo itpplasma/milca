@@ -23,6 +23,7 @@ The status follows the [rule for comparisons](error-control-strategy.md#comparis
 | [tearing mode in full MHD](#tearing-mode-of-a-cylinder-in-full-mhd) | own reduced-MHD solution | linear rate, energy and decay rate of the island of a long cylinder within 0.1 %, 0.1 % and 1 % | verified |
 | [the same in a torus](#tearing-mode-of-a-torus-in-full-mhd) | flux-coordinate solver, own cylinder | linear rate within 0.06 %, energy of the island at R_0 = 10 a within 0.2 % of the cylinder | verified |
 | [the same in a stellarator](#tearing-mode-of-a-rotating-ellipse-in-full-mhd) | flux-coordinate solver | linear rate of a rotating ellipse within 0.6 % | verified, saturation open |
+| [pressure-driven modes in full MHD](#pressure-driven-modes-of-a-torus-in-full-mhd) | flux-coordinate solver | linear rates of a tokamak at n = 2 and 4 within 1.0 to 1.6 %, 4.3 % at n = 2 with low viscosity | undecided: the extrapolation to zero diffusion explains part of the 4.3 %. Saturation open |
 | [quasi-helical](#quasi-helical-interchange-4-4) | CASTOR3D | within 2.4 % | undecided: the source rounds iota_0 |
 | [Hessian of the map energy](#hessian-of-the-map-energy) | own second route | torus 1.3e-6, precise QA energies converge to each other | verified |
 | [the same with anisotropic pressure](#hessian-of-the-map-energy) | straight pinch, own radial eigenproblem | torus within 2e-4 of the pinch in the limit of large aspect ratio, for T_perp = T_par and 3 T_par | verified |
@@ -1163,6 +1164,30 @@ Linear rate of the (2, 1) mode at a pressure of 1.3e-6 B_0^2/mu_0 on the axis:
 
 - The saturated energy is extrapolated with an exponential from t = 14000 to 16000, 4.887e-5 from t = 12000. It differs from the cylinder by 0.2 %.
 
+## Pressure-driven modes of a torus in full MHD
+
+**Case.** A circular tokamak with R_0 = 10 minor radii, q = 1.92 on the axis and 4.8 at the edge (`examples/stability/pressure_tokamak.nml`), S = 1e5 on
+the axis, resistivity proportional to T^(-3/2). The ideal modes n = 1, 2 and 4 are stable. `mhd_stability` has the same resistivity profile and no
+diffusion of heat and particles. `toroidal_evolution` needs some, here equal diffusivities chi, extrapolated to zero from the two smallest.
+
+Growth rates in units of 1e-3 v_A/a, with the Alfven speed v_A and the minor radius a, elements of degree 3 on 12 to 18 rings:
+
+| n | Prandtl number | chi = 1e-6 | 1e-7 | 3e-8 | chi to 0 | `mhd_stability` | difference |
+|---|---|---|---|---|---|---|---|
+| 2 | 10 | 1.873 | 2.120 | 2.164 | 2.183 | 2.206 | -1.0 % |
+| 2 | 1 | 2.899 | 3.495 | 3.560 | 3.588 | 3.748 | -4.3 % |
+| 4 | 10 | 5.391 | 5.614 | | 5.639 | 5.728 | -1.6 % |
+| 4 | 1 | 10.47 | 10.82 | | 10.85 | 11.01 | -1.4 % |
+
+- `toroidal_evolution` adds 5 % of the axis pressure to keep the edge warm, 9 % at q = 2. This stiffens the plasma against compression.
+  `mhd_stability` takes it through an adiabatic index of 1.82 instead of 5/3, which lowers its rates by 0.6 to 2.5 %.
+- Two errors make the difference at n = 2 and Prandtl number 1 too large. 24 instead of 18 rings raise the rate by 0.6 %. The slope in chi grows toward
+  zero, 0.65 per 1e-6 between 3e-7 and 1e-7 and 0.93 between 1e-7 and 3e-8, so the linear extrapolation is too low.
+- Diffusion closes the spectrum. At chi = 1e-5 and Prandtl number 10, n = 4 grows at 3.20 and n = 6 at 1.27, against 5.39 and 5.00 at 1e-6.
+- Uniform resistivity instead of the profile gives 1.955 instead of 2.261 at n = 2 and Prandtl number 10.
+- Next to each other lie several unstable modes. At Prandtl number 1 a search that returned one mode found 3.07 at n = 2 and 8.41 at n = 4 instead of the
+  fastest ones.
+
 ## Tearing mode of a rotating ellipse in full MHD
 
 **Case.** A rotating ellipse with four field periods, major radius 10 m, minor radius 1 m and q = 2 inside the plasma
@@ -1172,16 +1197,16 @@ flux coordinates on the same equilibrium. The surface q = 2 is not resonant with
 
 Rate of the (2, -1) mode in 1/s at a viscosity of 0.1546 m^2/s:
 
-| `modes` | degree 2, 9 rings | degree 3, 8 rings | degree 3, 12 rings |
-|---|---|---|---|
-| 3 | | | 511.1 |
-| 5 | 508.8 | 511.1 | 511.6 |
-| 9 | 504.6 | | |
-| 13 | 504.6 | | |
+| `modes` | degree 2, 9 rings | degree 2, 12 rings | degree 3, 8 rings | degree 3, 12 rings |
+|---|---|---|---|---|
+| 3 | | | | 511.1 |
+| 5 | 508.8 | | 511.1 | 511.6 |
+| 9 | 504.6 | 506.8 | | |
+| 13 | 504.6 | | | |
 
 - `mhd_stability` gives 502.3 with 32 cells and 503.3 with 48, extrapolated 504.3.
 - `modes = 9` is needed. The equilibrium has the harmonics n = 4 and 8, and n = 8 couples n = 1 to 7 and 9.
-- The finer mesh raises the rate by 2.7 at `modes = 5`. Added to 504.6 this is 507.3, 0.6 % above `mhd_stability`.
+- With 12 rings the rate is 0.5 % above `mhd_stability`. The mesh of degree 3 raises the rate by 2.7 at `modes = 5`, which gives 507.3 or 0.6 %.
 - At a tenth of the viscosity 9 rings of degree 2 give 571.1 against 569.0, 0.4 % apart.
 - The circular torus in the same program has 482.2 against 481.9.
 
