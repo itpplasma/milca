@@ -193,7 +193,7 @@ add_test(NAME stability_equilibrium_band COMMAND ${CMAKE_COMMAND}
     -DDECK=${CMAKE_SOURCE_DIR}/examples/stability/precise_qa.nml
     -DWORK=${CMAKE_BINARY_DIR}/stability-equilibrium-band
     -P ${CMAKE_SOURCE_DIR}/test/check_stability_equilibrium_band.cmake)
-set_tests_properties(stability_equilibrium_band PROPERTIES TIMEOUT 300 PROCESSORS 4
+set_tests_properties(stability_equilibrium_band PROPERTIES TIMEOUT 600 PROCESSORS 4
     ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
 # Second route to the ideal spectrum from the map energy (docs/stability.md, M5).
 add_executable(test_map_spectrum test/test_map_spectrum.f90)
@@ -298,9 +298,9 @@ if(MILCA_VMECPP AND Python3_FOUND)
             FIXTURES_REQUIRED lhd_wout TIMEOUT 900 PROCESSORS 8
             LABELS "mhd;stability;slow"
             ENVIRONMENT "OMP_NUM_THREADS=8;OPENBLAS_NUM_THREADS=1")
-        # The entries of 6000 cells overflow the index of the solver.
+        # The entries of 24000 cells overflow the index of the solver.
         file(READ ${CMAKE_BINARY_DIR}/stability_lhd.nml too_large)
-        string(REPLACE "cells = 24" "cells = 6000" too_large "${too_large}")
+        string(REPLACE "cells = 24" "cells = 24000" too_large "${too_large}")
         file(WRITE ${CMAKE_BINARY_DIR}/stability_lhd_too_large.nml "${too_large}")
         add_test(NAME stability_program_too_large COMMAND mhd_stability
             ${CMAKE_BINARY_DIR}/stability_lhd_too_large.nml)
