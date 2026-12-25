@@ -85,6 +85,7 @@ module milca_spline_fourier_trust
         procedure :: hessian => trust_hessian
         procedure :: factor => trust_factor
         procedure :: solve => trust_solve
+        procedure :: solve_many => trust_solve_many
         procedure :: apply => trust_apply
         procedure :: scaling => trust_scaling
         procedure :: constraint_count => slice_count
@@ -947,17 +948,28 @@ contains
     end subroutine
 
     subroutine trust_solve(self, rhs, status)
-        ! (B + shift D)^-1 rhs: the joint system with no lambda (or chip)
-        ! right-hand side
         class(sf_trust_problem_t), intent(inout) :: self
         real(dp), intent(inout) :: rhs(:)
         integer, intent(out) :: status
-        real(dp) :: xl(size(self%border, 2))
-        integer :: info
-        call dpbtrs('L', self%n, self%kd, 1, self%fac, self%kd + 1, rhs, self%n, info)
-        xl = -matmul(transpose(self%border), rhs)
-        call dpotrs('L', size(xl), 1, self%schur, size(xl), xl, size(xl), info)
-        rhs = rhs - matmul(self%ay, xl)
+        real(dp) :: block(size(rhs), 1)
+        block(:, 1) = rhs
+        call self%solve_many(block, status)
+        rhs = block(:, 1)
+    end subroutine
+
+    subroutine trust_solve_many(self, rhs, status)
+        ! (B + shift D)^-1 rhs: the joint system with no lambda (or chip)
+        ! right-hand side
+        class(sf_trust_problem_t), intent(inout) :: self
+        real(dp), intent(inout) :: rhs(:, :)
+        integer, intent(out) :: status
+        real(dp) :: xl(size(self%border, 2), size(rhs, 2))
+        integer :: info, nb, nr
+        nb = size(xl, 1); nr = size(xl, 2)
+        call dpbtrs('L', self%n, self%kd, nr, self%fac, self%kd + 1, rhs, self%n, info)
+        call dgemm('T', 'N', nb, nr, self%n, -1.0_dp, self%border, self%n, rhs, self%n, 0.0_dp, xl, nb)
+        call dpotrs('L', nb, nr, self%schur, nb, xl, nb, info)
+        call dgemm('N', 'N', self%n, nr, nb, -1.0_dp, self%ay, self%n, xl, nb, 1.0_dp, rhs, self%n)
         status = merge(OPT_OK, OPT_FAILED, info == 0)
     end subroutine
 

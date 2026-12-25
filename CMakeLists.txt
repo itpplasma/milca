@@ -64,9 +64,9 @@ set(CMAKE_Fortran_MODULE_DIRECTORY ${CMAKE_BINARY_DIR}/modules)
 include_directories(${CMAKE_Fortran_MODULE_DIRECTORY})
 # Dependency pins: one source used by FetchContent and by result provenance.
 set(MILCA_FORTPLOT_REVISION "1645fa41c11b5786c71bc27e5b41dae7c7bbba23")
-set(MILCA_FORTNUM_REVISION "63522fb26f8f0795e3baa6c8287ba522e63f820f")
+set(MILCA_FORTNUM_REVISION "2a5fe85fc674e9d418a88e9907d985963216a471")
 set(MILCA_FORTIO_REVISION 32a486e1efa507503b456fe49be4b21e32832459)
-set(MILCA_FORTOPT_REVISION "45b257ebea7ceb297f2a3a2947b8b8183b20298c")
+set(MILCA_FORTOPT_REVISION "5da6f8bbf82444d80e253b827bc354e0c4a0c8af")
 set(FORTPLOT_BUILD_FORTARRAY_ADAPTER OFF CACHE BOOL "" FORCE)
 FetchContent_Declare(fortplot
     GIT_REPOSITORY https://github.com/lazy-fortran/fortplot.git
