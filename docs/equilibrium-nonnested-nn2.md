@@ -39,6 +39,13 @@ B_h = F_vac/R e_phi and the normal trace of B on the boundary are data.
    closed surfaces and carries the O(g_perp) perpendicular current that
    the ideal limit removes. The inductive field drives parallel current
    only. g_par may be a declared profile g_par(x) = g0 w(x).
+   `nc_problem_t%bootstrap` holds an optional vector field k and adds the
+   current (k.grad p) B, which needs no electric field. With a flux label s
+   of the state without islands and a flux function c, k = c grad s/|grad s|^2
+   gives the bootstrap current c dp/ds B, which vanishes where an island
+   flattens the pressure. [Its drive of an
+   island](reduced-mhd-nn2.md#bootstrap-current) is verified in the reduced
+   model.
 3. Current continuity. The weak Ampere system is solvable only when
    <grad chi, J> = 0 for all chi in V0. This condition is the Phi equation:
 

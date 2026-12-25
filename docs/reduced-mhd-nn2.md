@@ -344,6 +344,52 @@ the nonlinear one.
 Moved the other way, the island first grows in the unstable phase of the error field, and the
 phase mode then turns it.
 
+## Bootstrap current
+
+How large does an island grow that flattens the pressure and with it the bootstrap current? The current $(k\cdot\nabla p)B$ of
+[NN2](equilibrium-nonnested-nn2.md#continuous-problem) is part of $j$ in Ohm's law (D6):
+
+$$\langle v, B\cdot\nabla\Phi/|B_v|^2 - \eta\,(j + k\cdot\nabla p)\rangle = 0. \tag{B1}$$
+
+`problem%bootstrap` holds $k$. For a tokamak or a quasi-symmetric field `bootstrap_ratio` and `bootstrap_vector` give
+$k = c\,\nabla s/|\nabla s|^2$, $c = \langle j\cdot B\rangle/(\langle B^2\rangle\,dp/ds)$, from the
+[formula](bootstrap-current.md) on the surfaces $s$ of the nested equilibrium. The derivatives of a state and of its growth rates include $k$ (`gradient%bootstrap`).
+
+**Drive of a small island.** Island of full width $w$ at the resonance $r_s$, $x = r - r_s$, helical angle $\zeta$, helical flux
+$\tfrac12\chi''x^2 + u_1\cos\zeta$, $k = \kappa\hat r$, $\chi_\parallel/\chi_\perp\to\infty$. With $\Omega = 8x^2/w^2 - \cos\zeta$, $X = \sqrt{\Omega + \cos\zeta}$ and
+the mean $\langle\cdot\rangle$ over $\zeta$, the pressure is constant for $\Omega < 1$, and the conserved heat flux gives outside
+
+$$\partial_x p = p_0'\,X/\langle X\rangle. \tag{B2}$$
+
+$j$ is constant on a surface and equals the surface average of the bootstrap current, whose change is
+
+$$\kappa p_0'\,g(\Omega),\qquad g = -1\ (\Omega < 1),\qquad g = \frac{1}{\langle X\rangle\langle1/X\rangle} - 1\ (\Omega > 1). \tag{B3}$$
+
+Ampère's law integrated over the island, with $w^2 = 16|u_1/\chi''|$, adds to the stability index $\Delta'$ of the tearing mode
+
+$$\Delta_b = -\frac{16 I}{\sqrt2}\,\frac{\kappa p_0'}{\chi'' w} = 6.340\,\frac{\kappa p_0'}{\chi'' w},\qquad
+I = \int_{-1}^\infty g\,\langle\cos\zeta/X\rangle\,d\Omega = -0.5604. \tag{B4}$$
+
+A stable tearing mode, $\Delta' < 0$, therefore keeps an island where $\Delta' + \Delta_b = 0$.
+
+**Reference at finite width.** `benchmarks/reduced-mhd/helical_island.py` solves the model with harmonics $0..N$ of $\zeta$ in a
+straight cylinder. Its coefficient in (B4) at $w = 0.037$ to $0.039$ approaches the limit $6.340$ as the critical width $w_c$ of
+[Fitzpatrick 1995](https://doi.org/10.1063/1.871434), below which the pressure does not flatten, decreases ($N = 4$, at $w_c/w = 0.6$
+within 0.3 % of $N = 7$):
+
+| $w_c/w$ | 1.2 | 0.8 | 0.6 | 0.45 |
+|---|---|---|---|---|
+| coefficient | 2.415 | 4.223 | 5.518 | 6.185 |
+
+**Test `reduced_mhd_bootstrap`.** (3, 1) island of width 0.11 in an error field, $q = 2.05(1 + (r/0.9)^2)$, $R_0/a = 40$,
+$\chi_\parallel/\chi_\perp = 10^8$, $N = 1$. Flux $u_1$ of the island at the resonance against the reference:
+
+| rings of degree 3 | without $k$ | with $k$ | change by $k$ |
+|---|---|---|---|
+| 6 | -3.4e-3 | -1.3e-2 | -12 % |
+| 8 | -2.9e-4 | -2.4e-3 | -2.5 % |
+| 10 | 3.8e-4 | -7.6e-5 | -0.5 % |
+
 ## Verification
 
 - Leaves against the closed forms (D4) to (D8): $2\times10^{-15}$. Leaf

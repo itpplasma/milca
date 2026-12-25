@@ -4,7 +4,7 @@ module ideal_flux_charts
     use milca_ideal_flux, only: flux_equilibrium_t, flux_point_t
     implicit none
     private
-    public :: cylinder_t, relabeled_t, rippled_t, twisted_t, slid_t, torus_t
+    public :: cylinder_t, relabeled_t, rippled_t, twisted_t, slid_t, torus_t, circle_t
     !> Straight periodic cylinder x = (a rho cos t, a rho sin t, R0 zeta).
     type, extends(flux_equilibrium_t) :: cylinder_t
         real(dp) :: a = 1, r0 = 1
@@ -61,7 +61,27 @@ module ideal_flux_charts
     contains
         procedure :: evaluate => torus
     end type torus_t
+    !> Torus R = major + rho cos(theta) with |B| = 1 + tilt rho cos(theta) for iota = 0 and a
+    !> right-handed (side = 1) or left-handed chart: no equilibrium and no second derivatives.
+    type, extends(flux_equilibrium_t) :: circle_t
+        real(dp) :: major = 0, tilt = 0, iota = 0, side = 1
+    contains
+        procedure :: evaluate => circle
+    end type circle_t
 contains
+    subroutine circle(self, rho, theta, zeta, point)
+        class(circle_t), intent(in) :: self
+        real(dp), intent(in) :: rho, theta, zeta
+        type(flux_point_t), intent(out) :: point
+        real(dp) :: r, t
+        t = self%side*theta; r = self%major + rho*cos(t)
+        point%xu(:, 1) = [cos(t)*cos(zeta), cos(t)*sin(zeta), -sin(t)]
+        point%xu(:, 2) = -self%side*rho*[sin(t)*cos(zeta), sin(t)*sin(zeta), cos(t)]
+        point%xu(:, 3) = r*[-sin(zeta), cos(zeta), 0.0_dp]
+        point%psi1 = self%side*rho; point%iota = self%side*self%iota
+        point%lam(1) = self%tilt*rho*cos(t)
+    end subroutine circle
+
     subroutine torus(self, rho, theta, zeta, point)
         class(torus_t), intent(in) :: self
         real(dp), intent(in) :: rho, theta, zeta

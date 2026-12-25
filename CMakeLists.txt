@@ -4042,8 +4042,9 @@ add_test(NAME reduced_mhd_tearing_flow COMMAND test_reduced_mhd flow)
 add_test(NAME reduced_mhd_island_state_fold COMMAND test_reduced_mhd fold)
 add_test(NAME reduced_mhd_growth_gradient COMMAND test_reduced_mhd gradient)
 add_test(NAME reduced_mhd_evolution COMMAND test_reduced_mhd evolution)
+add_test(NAME reduced_mhd_bootstrap COMMAND test_reduced_mhd bootstrap)
 set_tests_properties(reduced_mhd_pressure_advection reduced_mhd_tearing_growth reduced_mhd_tearing_flow
-    reduced_mhd_growth_gradient reduced_mhd_evolution PROPERTIES TIMEOUT 300)
+    reduced_mhd_growth_gradient reduced_mhd_evolution reduced_mhd_bootstrap PROPERTIES TIMEOUT 300)
 set_tests_properties(reduced_mhd_manufactured_p2 reduced_mhd_manufactured_p3
     reduced_mhd_low_beta_limit
     PROPERTIES TIMEOUT 600 PROCESSORS 8 ENVIRONMENT "OMP_NUM_THREADS=8")

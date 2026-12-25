@@ -65,11 +65,11 @@ end subroutine reduced_field_vjp
 ! Regenerate with: gen_reduced_mhd from pinned FortSym build
 
 pure elemental subroutine reduced_rows(bvr, bvp, bvz, gur, gup, guz, jc, gpr, gpp, gpz, gfr, gfp, &
-        gfz, cpar, cperp, gpar, gperp, ohm, amp, ampr, ampp, ampz, qr, qp, qz, cr, cp, cz)
+        gfz, cpar, cperp, gpar, gperp, kr, kp, kz, ohm, amp, ampr, ampp, ampz, qr, qp, qz, cr, cp, cz)
     use, intrinsic :: iso_fortran_env, only: dp => real64
     implicit none
     real(dp), intent(in) :: bvr, bvp, bvz, gur, gup, guz, jc, gpr, gpp, gpz, gfr, gfp, gfz, cpar, &
-        cperp, gpar, gperp
+        cperp, gpar, gperp, kr, kp, kz
     real(dp), intent(out) :: ohm, amp, ampr, ampp, ampz, qr, qp, qz, cr, cp, cz
     real(dp) :: bvp_sq, bvr_sq, bvz_sq, norm_sq_bvp_bvr_bvz, total, inv_norm_bvp_bvr_bvz_sq, &
         neg_bvp_guz, bvz_gup, bvz_gup_m_bvp_guz, bvp_gur, neg_bvr_gup, bvp_gur_m_bvr_gup, bvr_guz, &
@@ -99,9 +99,9 @@ pure elemental subroutine reduced_rows(bvr, bvp, bvz, gur, gup, guz, jc, gpr, gp
     cpar_m_cperp = cpar - cperp
     prod_p_prod_p_prod = gpp*bvp_p_bvr_guz_m_bvz_gur + gpr*bvr_m_bvp_guz_p_bvz_gup + gpz* &
         bvz_p_bvp_gur_m_bvr_gup
-    ohm = (gpar*total - jc*bvp_sq - jc*bvr_sq - jc*bvz_sq)/(gpar*norm_sq_bvp_bvr_bvz) + &
-        inv_norm_bvp_bvr_bvz_sq*(bvp*gfz*gur + bvr*gfp*guz - bvr*gfz*gup - bvz*gfp*gur + gfr* &
-        bvz_gup_m_bvp_guz)
+    ohm = -(gpp*kp + gpr*kr + gpz*kz)/gpar + (gpar*total - jc*bvp_sq - jc*bvr_sq - jc*bvz_sq)/(gpar* &
+        norm_sq_bvp_bvr_bvz) + inv_norm_bvp_bvr_bvz_sq*(bvp*gfz*gur + bvr*gfp*guz - bvr*gfz*gup - bvz*gfp* &
+        gur + gfr*bvz_gup_m_bvp_guz)
     amp = jc*norm_sq_bvp_bvr_bvz
     ampr = bvp*bvp_gur_m_bvr_gup - bvz*bvr_guz_m_bvz_gur
     ampp = -bvr*bvp_gur_m_bvr_gup + bvz*bvz_gup_m_bvp_guz
@@ -124,37 +124,38 @@ end subroutine reduced_rows
 ! Regenerate with: gen_reduced_mhd from pinned FortSym build
 
 pure elemental subroutine reduced_rows_jvp(bvr, bvp, bvz, gur, gup, guz, jc, gpr, gpp, gpz, gfr, &
-        gfp, gfz, cpar, cperp, gpar, gperp, dbvr, dbvp, dbvz, dgur, dgup, dguz, djc, dgpr, dgpp, dgpz, dgfr, &
-        dgfp, dgfz, dcpar, dcperp, dgpar, dgperp, dohm, damp, dampr, dampp, dampz, dqr, dqp, dqz, dcr, dcp, &
-        dcz)
+        gfp, gfz, cpar, cperp, gpar, gperp, kr, kp, kz, dbvr, dbvp, dbvz, dgur, dgup, dguz, djc, dgpr, dgpp, &
+        dgpz, dgfr, dgfp, dgfz, dcpar, dcperp, dgpar, dgperp, dkr, dkp, dkz, dohm, damp, dampr, dampp, &
+        dampz, dqr, dqp, dqz, dcr, dcp, dcz)
     use, intrinsic :: iso_fortran_env, only: dp => real64
     implicit none
     real(dp), intent(in) :: bvr, bvp, bvz, gur, gup, guz, jc, gpr, gpp, gpz, gfr, gfp, gfz, cpar, &
-        cperp, gpar, gperp, dbvr, dbvp, dbvz, dgur, dgup, dguz, djc, dgpr, dgpp, dgpz, dgfr, dgfp, dgfz, &
-        dcpar, dcperp, dgpar, dgperp
+        cperp, gpar, gperp, kr, kp, kz, dbvr, dbvp, dbvz, dgur, dgup, dguz, djc, dgpr, dgpp, dgpz, dgfr, &
+        dgfp, dgfz, dcpar, dcperp, dgpar, dgperp, dkr, dkp, dkz
     real(dp), intent(out) :: dohm, damp, dampr, dampp, dampz, dqr, dqp, dqz, dcr, dcp, dcz
-    real(dp) :: bvp_sq, bvr_sq, bvz_sq, norm_sq_bvp_bvr_bvz, dohm_recip, total, total_2, &
-        inv_norm_bvp_bvr_bvz_sq, inv_pow4, total_3, neg_bvp_guz, bvz_gup, bvz_gup_m_bvp_guz, bvp_dgur, &
-        dbvp_gur, bvr_dgup_p_dbvr_gup, neg_bvr_dgup_p_dbvr_gup, total_4, bvp_gur, neg_bvr_gup, &
+    real(dp) :: inv_gpar, bvp_sq, bvr_sq, bvz_sq, norm_sq_bvp_bvr_bvz, dohm_recip, &
+        inv_norm_bvp_bvr_bvz_sq, inv_pow4, total, neg_bvp_guz, bvz_gup, bvz_gup_m_bvp_guz, total_2, total_3, &
+        bvp_dgur, dbvp_gur, bvr_dgup_p_dbvr_gup, neg_bvr_dgup_p_dbvr_gup, total_4, bvp_gur, neg_bvr_gup, &
         bvp_gur_m_bvr_gup, bvr_dguz, dbvr_guz, bvz_dgur_p_dbvz_gur, neg_bvz_dgur_p_dbvz_gur, total_5, &
         bvr_guz, neg_bvz_gur, bvr_guz_m_bvz_gur, bvz_dgup, dbvz_gup, bvp_dguz_p_dbvp_guz, &
         neg_bvp_dguz_p_dbvp_guz, total_6, bvp_p_bvr_guz_m_bvz_gur, bvr_m_bvp_guz_p_bvz_gup, &
         bvz_p_bvp_gur_m_bvr_gup, inv_sq_p_sq_p_sq, cpar_m_cperp, total_7, prod_p_prod_p_prod, total_8, &
         total_9, prod_m_prod_p_prod
 
+    inv_gpar = 1.0_dp/gpar
     bvp_sq = bvp**2
     bvr_sq = bvr**2
     bvz_sq = bvz**2
     norm_sq_bvp_bvr_bvz = bvp_sq + bvr_sq + bvz_sq
     dohm_recip = 1.0_dp/(gpar*norm_sq_bvp_bvr_bvz)
-    total = bvp*dbvp*2 + bvr*dbvr*2 + bvz*dbvz*2
-    total_2 = bvp*gfp + bvr*gfr + bvz*gfz
     inv_norm_bvp_bvr_bvz_sq = 1.0_dp/norm_sq_bvp_bvr_bvz
     inv_pow4 = inv_norm_bvp_bvr_bvz_sq**2
-    total_3 = bvp*dbvp + bvr*dbvr + bvz*dbvz
+    total = bvp*dbvp + bvr*dbvr + bvz*dbvz
     neg_bvp_guz = -bvp*guz
     bvz_gup = bvz*gup
     bvz_gup_m_bvp_guz = neg_bvp_guz + bvz_gup
+    total_2 = bvp*dbvp*2 + bvr*dbvr*2 + bvz*dbvz*2
+    total_3 = bvp*gfp + bvr*gfr + bvz*gfz
     bvp_dgur = bvp*dgur
     dbvp_gur = dbvp*gur
     bvr_dgup_p_dbvr_gup = bvr*dgup + dbvr*gup
@@ -192,15 +193,17 @@ pure elemental subroutine reduced_rows_jvp(bvr, bvp, bvz, gur, gup, guz, jc, gpr
         total_9)*2 + inv_sq_p_sq_p_sq*cpar_m_cperp*(dgpp*bvp_p_bvr_guz_m_bvz_gur + dgpr* &
         bvr_m_bvp_guz_p_bvz_gup + dgpz*bvz_p_bvp_gur_m_bvr_gup + gpp*total_8 + gpr*total_7 + gpz*total_9) + &
         inv_sq_p_sq_p_sq*(dcpar - dcperp)*prod_p_prod_p_prod
-    dohm = -dohm_recip**2*(dgpar*bvp_sq + dgpar*bvr_sq + dgpar*bvz_sq + gpar*total)*(gpar*total_2 - &
-        jc*bvp_sq - jc*bvr_sq - jc*bvz_sq) + dohm_recip*(bvp*(-dbvp*jc*2 + dgfp*gpar + dgpar*gfp) - bvr* &
-        dbvr*jc*2 + bvr*dgfr*gpar + bvr*dgpar*gfr - bvz*dbvz*jc*2 + bvz*dgfz*gpar + bvz*dgpar*gfz + dbvp* &
-        gfp*gpar + dbvr*gfr*gpar + dbvz*gfz*gpar - djc*bvp_sq - djc*bvr_sq - djc*bvz_sq) - inv_pow4*total_3* &
-        (bvp*gfz*gur + bvr*gfp*guz - bvr*gfz*gup - bvz*gfp*gur + gfr*bvz_gup_m_bvp_guz)*2 + &
+    dohm = dgpar*inv_gpar**2*(gpp*kp + gpr*kr + gpz*kz) + dohm_recip*(bvp*(-dbvp*jc*2 + dgfp*gpar + &
+        dgpar*gfp) - bvr*dbvr*jc*2 + bvr*dgfr*gpar + bvr*dgpar*gfr - bvz*dbvz*jc*2 + bvz*dgfz*gpar + bvz* &
+        dgpar*gfz + dbvp*gfp*gpar + dbvr*gfr*gpar + dbvz*gfz*gpar - djc*bvp_sq - djc*bvr_sq - djc*bvz_sq) - &
+        inv_pow4*total*(bvp*gfz*gur + bvr*gfp*guz - bvr*gfz*gup - bvz*gfp*gur + gfr*bvz_gup_m_bvp_guz)*2 + &
         inv_norm_bvp_bvr_bvz_sq*(bvp*dgfz*gur + bvp*dgur*gfz - bvp*dguz*gfr + bvr*dgfp*guz - bvr*dgfz*gup - &
         bvr*dgup*gfz + bvr*dguz*gfp - bvz*dgfp*gur + bvz*dgup*gfr - bvz*dgur*gfp - dbvp*gfr*guz + dbvp*gfz* &
-        gur + dbvr*gfp*guz - dbvr*gfz*gup - dbvz*gfp*gur + dbvz*gfr*gup + dgfr*bvz_gup_m_bvp_guz)
-    damp = djc*bvp_sq + djc*bvr_sq + djc*bvz_sq + jc*total
+        gur + dbvr*gfp*guz - dbvr*gfz*gup - dbvz*gfp*gur + dbvz*gfr*gup + dgfr*bvz_gup_m_bvp_guz) - &
+        (inv_gpar*(dgpp*kp + dgpr*kr + dgpz*kz + dkp*gpp + dkr*gpr + dkz*gpz) + dohm_recip**2*(dgpar* &
+        bvp_sq + dgpar*bvr_sq + dgpar*bvz_sq + gpar*total_2)*(gpar*total_3 - jc*bvp_sq - jc*bvr_sq - jc* &
+        bvz_sq))
+    damp = djc*bvp_sq + djc*bvr_sq + djc*bvz_sq + jc*total_2
     dampr = bvp*total_4 + dbvp*bvp_gur_m_bvr_gup - (bvz*total_5 + dbvz*bvr_guz_m_bvz_gur)
     dampp = bvz*total_6 + dbvz*bvz_gup_m_bvp_guz - (bvr*total_4 + dbvr*bvp_gur_m_bvr_gup)
     dampz = bvr*total_5 + dbvr*bvr_guz_m_bvz_gur - (bvp*total_6 + dbvp*bvz_gup_m_bvp_guz)
@@ -210,24 +213,24 @@ pure elemental subroutine reduced_rows_jvp(bvr, bvp, bvz, gur, gup, guz, jc, gpr
         bvp_p_bvr_guz_m_bvz_gur*prod_m_prod_p_prod
     dqz = cperp*dgpz + dcperp*gpz + inv_sq_p_sq_p_sq*cpar_m_cperp*total_9*prod_p_prod_p_prod + &
         bvz_p_bvp_gur_m_bvr_gup*prod_m_prod_p_prod
-    dcr = bvp*(dguz*jc + djc*guz) - bvr*djc - bvr*gperp*inv_pow4*total_3*total_2*2 - bvz*dgup*jc - &
-        bvz*djc*gup + dbvp*guz*jc - dbvr*jc - dbvz*gup*jc - dgfr*gperp - dgperp*gfr - inv_pow4*total_3*(bvp* &
+    dcr = bvp*(dguz*jc + djc*guz) - bvr*djc - bvr*gperp*inv_pow4*total*total_3*2 - bvz*dgup*jc - &
+        bvz*djc*gup + dbvp*guz*jc - dbvr*jc - dbvz*gup*jc - dgfr*gperp - dgperp*gfr - inv_pow4*total*(bvp* &
         gpz - bvz*gpp)*2 + inv_norm_bvp_bvr_bvz_sq*(bvp*dgpz + dbvp*gpz - (bvz*dgpp + dbvz*gpp)) + &
         inv_norm_bvp_bvr_bvz_sq*(bvp*(bvr*dgfp*gperp + bvr*dgperp*gfp + dbvr*gfp*gperp) + bvr*bvz*dgfz* &
         gperp + bvr*bvz*dgperp*gfz + bvr*dbvp*gfp*gperp + bvr*dbvr*gfr*gperp*2 + bvr*dbvz*gfz*gperp + bvz* &
         dbvr*gfz*gperp + dgfr*gperp*bvr_sq + dgperp*gfr*bvr_sq)
-    dcp = -bvp*gperp*inv_pow4*total_3*total_2*2 + bvz*dgur*jc + bvz*djc*gur + dbvz*gur*jc - &
-        inv_pow4*total_3*(-bvr*gpz + bvz*gpr)*2 + inv_norm_bvp_bvr_bvz_sq*(bvp*(bvr*dgfr*gperp + bvr*dgperp* &
-        gfr + bvz*dgfz*gperp + bvz*dgperp*gfz + dbvp*gfp*gperp*2 + dbvr*gfr*gperp + dbvz*gfz*gperp) + bvr* &
-        dbvp*gfr*gperp + bvz*dbvp*gfz*gperp + dgfp*gperp*bvp_sq + dgperp*gfp*bvp_sq) + &
-        inv_norm_bvp_bvr_bvz_sq*(bvz*dgpr + dbvz*gpr - (bvr*dgpz + dbvr*gpz)) - (bvp*djc + bvr*dguz*jc + &
-        bvr*djc*guz + dbvp*jc + dbvr*guz*jc + dgfp*gperp + dgperp*gfp)
-    dcz = bvp*(-dgur*jc - djc*gur) + bvr*dgup*jc + bvr*djc*gup - bvz*djc - bvz*gperp*inv_pow4* &
-        total_3*total_2*2 - dbvp*gur*jc + dbvr*gup*jc - dbvz*jc - dgfz*gperp - dgperp*gfz - inv_pow4* &
-        total_3*(-bvp*gpr + bvr*gpp)*2 + inv_norm_bvp_bvr_bvz_sq*(bvp*(bvz*dgfp*gperp + bvz*dgperp*gfp + &
-        dbvz*gfp*gperp) + bvr*bvz*dgfr*gperp + bvr*bvz*dgperp*gfr + bvr*dbvz*gfr*gperp + bvz*dbvp*gfp* &
-        gperp + bvz*dbvr*gfr*gperp + bvz*dbvz*gfz*gperp*2 + dgfz*gperp*bvz_sq + dgperp*gfz*bvz_sq) + &
-        inv_norm_bvp_bvr_bvz_sq*(bvr*dgpp + dbvr*gpp - (bvp*dgpr + dbvp*gpr))
+    dcp = -bvp*gperp*inv_pow4*total*total_3*2 + bvz*dgur*jc + bvz*djc*gur + dbvz*gur*jc - inv_pow4* &
+        total*(-bvr*gpz + bvz*gpr)*2 + inv_norm_bvp_bvr_bvz_sq*(bvp*(bvr*dgfr*gperp + bvr*dgperp*gfr + bvz* &
+        dgfz*gperp + bvz*dgperp*gfz + dbvp*gfp*gperp*2 + dbvr*gfr*gperp + dbvz*gfz*gperp) + bvr*dbvp*gfr* &
+        gperp + bvz*dbvp*gfz*gperp + dgfp*gperp*bvp_sq + dgperp*gfp*bvp_sq) + inv_norm_bvp_bvr_bvz_sq*(bvz* &
+        dgpr + dbvz*gpr - (bvr*dgpz + dbvr*gpz)) - (bvp*djc + bvr*dguz*jc + bvr*djc*guz + dbvp*jc + dbvr* &
+        guz*jc + dgfp*gperp + dgperp*gfp)
+    dcz = bvp*(-dgur*jc - djc*gur) + bvr*dgup*jc + bvr*djc*gup - bvz*djc - bvz*gperp*inv_pow4*total* &
+        total_3*2 - dbvp*gur*jc + dbvr*gup*jc - dbvz*jc - dgfz*gperp - dgperp*gfz - inv_pow4*total*(-bvp* &
+        gpr + bvr*gpp)*2 + inv_norm_bvp_bvr_bvz_sq*(bvp*(bvz*dgfp*gperp + bvz*dgperp*gfp + dbvz*gfp*gperp) + &
+        bvr*bvz*dgfr*gperp + bvr*bvz*dgperp*gfr + bvr*dbvz*gfr*gperp + bvz*dbvp*gfp*gperp + bvz*dbvr*gfr* &
+        gperp + bvz*dbvz*gfz*gperp*2 + dgfz*gperp*bvz_sq + dgperp*gfz*bvz_sq) + inv_norm_bvp_bvr_bvz_sq* &
+        (bvr*dgpp + dbvr*gpp - (bvp*dgpr + dbvp*gpr))
 
 end subroutine reduced_rows_jvp
 
@@ -237,23 +240,22 @@ end subroutine reduced_rows_jvp
 ! Regenerate with: gen_reduced_mhd from pinned FortSym build
 
 pure elemental subroutine reduced_rows_vjp(bvr, bvp, bvz, gur, gup, guz, jc, gpr, gpp, gpz, gfr, &
-        gfp, gfz, cpar, cperp, gpar, gperp, bohm, bamp, bampr, bampp, bampz, bqr, bqp, bqz, bcr, bcp, bcz, &
-        gbvr, gbvp, gbvz, ggur, ggup, gguz, gjc, ggpr, ggpp, ggpz, ggfr, ggfp, ggfz, gcpar, gcperp, ggpar, &
-        ggperp)
+        gfp, gfz, cpar, cperp, gpar, gperp, kr, kp, kz, bohm, bamp, bampr, bampp, bampz, bqr, bqp, bqz, bcr, &
+        bcp, bcz, gbvr, gbvp, gbvz, ggur, ggup, gguz, gjc, ggpr, ggpp, ggpz, ggfr, ggfp, ggfz, gcpar, &
+        gcperp, ggpar, ggperp, gkr, gkp, gkz)
     use, intrinsic :: iso_fortran_env, only: dp => real64
     implicit none
     real(dp), intent(in) :: bvr, bvp, bvz, gur, gup, guz, jc, gpr, gpp, gpz, gfr, gfp, gfz, cpar, &
-        cperp, gpar, gperp, bohm, bamp, bampr, bampp, bampz, bqr, bqp, bqz, bcr, bcp, bcz
+        cperp, gpar, gperp, kr, kp, kz, bohm, bamp, bampr, bampp, bampz, bqr, bqp, bqz, bcr, bcp, bcz
     real(dp), intent(out) :: gbvr, gbvp, gbvz, ggur, ggup, gguz, gjc, ggpr, ggpp, ggpz, ggfr, ggfp, &
-        ggfz, gcpar, gcperp, ggpar, ggperp
+        ggfz, gcpar, gcperp, ggpar, ggperp, gkr, gkp, gkz
     real(dp) :: bvp_gur, neg_bvr_gup, bvp_gur_m_bvr_gup, bvr_guz, neg_bvz_gur, bvr_guz_m_bvz_gur, &
         bvp_sq, bvr_sq, bvz_sq, norm_sq_bvp_bvr_bvz, inv_norm_bvp_bvr_bvz_sq, bvp_p_bvr_guz_m_bvz_gur, &
         neg_bvp_guz, bvz_gup, bvr_m_bvp_guz_p_bvz_gup, bvz_p_bvp_gur_m_bvr_gup, inv_sq_p_sq_p_sq, &
-        cpar_m_cperp, prod_p_prod_p_prod, recip, inv_gpar, inv_pow4, bvp_gfp, bvr_gfr, bvz_gfz, total, &
-        total_2, bcp_total, bcr_bvr_gperp_total, bcr_bvp_gpz_m_bvz_gpp, bcz_bvz_gperp_total, &
-        bcz_bvr_gpp_m_bvp_gpr, bvr_gfp_guz, neg_bvr_gfz_gup, neg_bvz_gfp_gur, bvz_gup_m_bvp_guz, &
-        prod_p_prod_p_prod_2, inv_sq_p_sq_p_sq_sq, total_3, total_4, neg_prod, jc_bamp_m_bohm_recip, &
-        neg_inv_pow4_total, total_5, prod, prod_2
+        cpar_m_cperp, prod_p_prod_p_prod, recip, inv_gpar, inv_pow4, total, total_2, bcp_total, &
+        bcr_bvr_gperp_total, bcr_bvp_gpz_m_bvz_gpp, bcz_bvz_gperp_total, bcz_bvr_gpp_m_bvp_gpr, bvr_gfp_guz, &
+        neg_bvr_gfz_gup, neg_bvz_gfp_gur, bvz_gup_m_bvp_guz, prod_p_prod_p_prod_2, inv_sq_p_sq_p_sq_sq, &
+        total_3, total_4, neg_prod, jc_bamp_m_bohm_recip, neg_inv_pow4_total, total_5, prod, prod_2, inv_sq
 
     bvp_gur = bvp*gur
     neg_bvr_gup = -bvr*gup
@@ -279,10 +281,7 @@ pure elemental subroutine reduced_rows_vjp(bvr, bvp, bvz, gur, gup, guz, jc, gpr
     recip = 1.0_dp/(gpar*norm_sq_bvp_bvr_bvz)
     inv_gpar = 1.0_dp/gpar
     inv_pow4 = inv_norm_bvp_bvr_bvz_sq**2
-    bvp_gfp = bvp*gfp
-    bvr_gfr = bvr*gfr
-    bvz_gfz = bvz*gfz
-    total = bvp_gfp + bvr_gfr + bvz_gfz
+    total = bvp*gfp + bvr*gfr + bvz*gfz
     total_2 = gpar*total - jc*bvp_sq - jc*bvr_sq - jc*bvz_sq
     bcp_total = bcp*(bvp*gperp*total - bvr*gpz + bvz*gpr)
     bcr_bvr_gperp_total = bcr*bvr*gperp*total
@@ -312,6 +311,7 @@ pure elemental subroutine reduced_rows_vjp(bvr, bvp, bvz, gur, gup, guz, jc, gpr
         prod_p_prod_p_prod_2*prod_p_prod_p_prod*2)
     prod = bcp*bvp*gperp*inv_norm_bvp_bvr_bvz_sq
     prod_2 = bohm*inv_norm_bvp_bvr_bvz_sq
+    inv_sq = recip**2
     gbvr = -bampp*bvp_gur_m_bvr_gup + bampz*bvr_guz_m_bvz_gur + bcp*(bvp*gfr*gperp* &
         inv_norm_bvp_bvr_bvz_sq - gpz*inv_norm_bvp_bvr_bvz_sq - guz*jc) + bcr*bvp*gfp*gperp* &
         inv_norm_bvp_bvr_bvz_sq + bcr*bvz*gfz*gperp*inv_norm_bvp_bvr_bvz_sq - bcr*jc + bcz*bvz*gfr*gperp* &
@@ -355,12 +355,12 @@ pure elemental subroutine reduced_rows_vjp(bvr, bvp, bvz, gur, gup, guz, jc, gpr
     gjc = bamp*norm_sq_bvp_bvr_bvz - bcp*bvp - bcp*bvr*guz + bcp*bvz*gur + bcr*bvp*guz - bcr*bvr - &
         bcr*bvz*gup - bcz*bvp*gur + bcz*bvr*gup - bcz*bvz - bohm*bvp_sq*recip - bohm*bvr_sq*recip - bohm* &
         bvz_sq*recip
-    ggpr = bcp*bvz*inv_norm_bvp_bvr_bvz_sq - bcz*bvp*inv_norm_bvp_bvr_bvz_sq + bqr*cperp + &
-        inv_sq_p_sq_p_sq*bvr_m_bvp_guz_p_bvz_gup*cpar_m_cperp*prod_p_prod_p_prod_2
-    ggpp = -bcr*bvz*inv_norm_bvp_bvr_bvz_sq + bcz*bvr*inv_norm_bvp_bvr_bvz_sq + bqp*cperp + &
-        inv_sq_p_sq_p_sq*bvp_p_bvr_guz_m_bvz_gur*cpar_m_cperp*prod_p_prod_p_prod_2
-    ggpz = -bcp*bvr*inv_norm_bvp_bvr_bvz_sq + bcr*bvp*inv_norm_bvp_bvr_bvz_sq + bqz*cperp + &
-        inv_sq_p_sq_p_sq*bvz_p_bvp_gur_m_bvr_gup*cpar_m_cperp*prod_p_prod_p_prod_2
+    ggpr = bcp*bvz*inv_norm_bvp_bvr_bvz_sq + bqr*cperp + inv_sq_p_sq_p_sq*bvr_m_bvp_guz_p_bvz_gup* &
+        cpar_m_cperp*prod_p_prod_p_prod_2 - (bcz*bvp*inv_norm_bvp_bvr_bvz_sq + bohm*kr*inv_gpar)
+    ggpp = bcz*bvr*inv_norm_bvp_bvr_bvz_sq + bqp*cperp + inv_sq_p_sq_p_sq*bvp_p_bvr_guz_m_bvz_gur* &
+        cpar_m_cperp*prod_p_prod_p_prod_2 - (bcr*bvz*inv_norm_bvp_bvr_bvz_sq + bohm*kp*inv_gpar)
+    ggpz = bcr*bvp*inv_norm_bvp_bvr_bvz_sq + bqz*cperp + inv_sq_p_sq_p_sq*bvz_p_bvp_gur_m_bvr_gup* &
+        cpar_m_cperp*prod_p_prod_p_prod_2 - (bcp*bvr*inv_norm_bvp_bvr_bvz_sq + bohm*kz*inv_gpar)
     ggfr = bcr*gperp*bvr_sq*inv_norm_bvp_bvr_bvz_sq - bcr*gperp - bohm*bvp*guz* &
         inv_norm_bvp_bvr_bvz_sq + bohm*bvz*gup*inv_norm_bvp_bvr_bvz_sq + bvr*(prod + bcz*bvz*gperp* &
         inv_norm_bvp_bvr_bvz_sq + prod_2)
@@ -373,13 +373,16 @@ pure elemental subroutine reduced_rows_vjp(bvr, bvp, bvz, gur, gup, guz, jc, gpr
         inv_norm_bvp_bvr_bvz_sq + prod_2)
     gcpar = inv_sq_p_sq_p_sq*prod_p_prod_p_prod_2*prod_p_prod_p_prod
     gcperp = bqp*gpp + bqr*gpr + bqz*gpz - inv_sq_p_sq_p_sq*prod_p_prod_p_prod_2*prod_p_prod_p_prod
-    ggpar = bohm*recip*(bvp_gfp + bvr_gfr + bvz_gfz - bvp_sq*recip*total_2 - bvr_sq*recip*total_2 - &
-        bvz_sq*recip*total_2)
+    ggpar = bohm*(bvp*gfp*recip + bvr*gfr*recip + bvz*gfz*recip - bvp_sq*inv_sq*total_2 - bvr_sq* &
+        inv_sq*total_2 - bvz_sq*inv_sq*total_2 + inv_gpar**2*(gpp*kp + gpr*kr + gpz*kz))
     ggperp = bcp*bvp*bvz*gfz*inv_norm_bvp_bvr_bvz_sq + bcp*gfp*bvp_sq*inv_norm_bvp_bvr_bvz_sq - bcp* &
         gfp + bcr*gfr*bvr_sq*inv_norm_bvp_bvr_bvz_sq - bcr*gfr + bcz*bvp*bvz*gfp*inv_norm_bvp_bvr_bvz_sq + &
         bcz*gfz*bvz_sq*inv_norm_bvp_bvr_bvz_sq - bcz*gfz + bvr*(bcp*bvp*gfr*inv_norm_bvp_bvr_bvz_sq + bcr* &
         bvp*gfp*inv_norm_bvp_bvr_bvz_sq + bcr*bvz*gfz*inv_norm_bvp_bvr_bvz_sq + bcz*bvz*gfr* &
         inv_norm_bvp_bvr_bvz_sq)
+    gkr = -bohm*gpr*inv_gpar
+    gkp = -bohm*gpp*inv_gpar
+    gkz = -bohm*gpz*inv_gpar
 
 end subroutine reduced_rows_vjp
 
@@ -751,20 +754,21 @@ end subroutine reduced_vorticity_vjp
 ! Regenerate with: gen_reduced_mhd from pinned FortSym build
 
 pure elemental subroutine reduced_pencil(bvr, bvp, bvz, gur, gup, guz, jc, gpr, gpp, gpz, gfr, gfp, &
-        gfz, cpar, cperp, gpar, gperp, p, rho, gam, vgur, vgup, vguz, vjc, vgpr, vgpp, vgpz, vgfr, vgfp, &
-        vgfz, vp, vut, vpt, vgftr, vgftp, vgftz, wo, wa, war, wap, waz, wp, wpr, wpp, wpz, wcr, wcp, wcz, s)
+        gfz, cpar, cperp, gpar, gperp, p, rho, gam, kr, kp, kz, vgur, vgup, vguz, vjc, vgpr, vgpp, vgpz, &
+        vgfr, vgfp, vgfz, vp, vut, vpt, vgftr, vgftp, vgftz, wo, wa, war, wap, waz, wp, wpr, wpp, wpz, wcr, &
+        wcp, wcz, s)
     use, intrinsic :: iso_fortran_env, only: dp => real64
     implicit none
     real(dp), intent(in) :: bvr, bvp, bvz, gur, gup, guz, jc, gpr, gpp, gpz, gfr, gfp, gfz, cpar, &
-        cperp, gpar, gperp, p, rho, gam, vgur, vgup, vguz, vjc, vgpr, vgpp, vgpz, vgfr, vgfp, vgfz, vp, vut, &
-        vpt, vgftr, vgftp, vgftz, wo, wa, war, wap, waz, wp, wpr, wpp, wpz, wcr, wcp, wcz
+        cperp, gpar, gperp, p, rho, gam, kr, kp, kz, vgur, vgup, vguz, vjc, vgpr, vgpp, vgpz, vgfr, vgfp, &
+        vgfz, vp, vut, vpt, vgftr, vgftp, vgftz, wo, wa, war, wap, waz, wp, wpr, wpp, wpz, wcr, wcp, wcz
     real(dp), intent(out) :: s
     real(dp) :: bvp_sq, bvr_sq, bvz_sq, norm_sq_bvp_bvr_bvz, inv_norm_bvp_bvr_bvz_sq, inv_pow4, &
         bvz_gfr, bvz_gfr_m_bvr_gfz, neg_bvz_gfp, bvp_gfz_m_bvz_gfp, bvr_gfp, bvr_gfp_m_bvp_gfr, prod_m_one, &
-        prod_m_one_2, prod_m_one_3, bvp_p_bvr_guz_m_bvz_gur, neg_bvr_gpz, bvz_gpr, bvz_gpr_m_bvr_gpz, &
-        bvr_m_bvp_guz_p_bvz_gup, bvp_gpz, neg_bvz_gpp, bvp_gpz_m_bvz_gpp, bvz_p_bvp_gur_m_bvr_gup, &
-        neg_bvp_gpr, bvr_gpp, bvr_gpp_m_bvp_gpr, sq, sq_2, sq_3, inv_sq_p_sq_2_p_sq_3, cpar_m_cperp, &
-        prod_m_prod, prod_p_prod_p_prod, prod_m_prod_2, prod_m_prod_3
+        prod_m_one_2, prod_m_one_3, inv_gpar, bvp_p_bvr_guz_m_bvz_gur, neg_bvr_gpz, bvz_gpr, &
+        bvz_gpr_m_bvr_gpz, bvr_m_bvp_guz_p_bvz_gup, bvp_gpz, neg_bvz_gpp, bvp_gpz_m_bvz_gpp, &
+        bvz_p_bvp_gur_m_bvr_gup, neg_bvp_gpr, bvr_gpp, bvr_gpp_m_bvp_gpr, sq, sq_2, sq_3, &
+        inv_sq_p_sq_2_p_sq_3, cpar_m_cperp, prod_m_prod, prod_p_prod_p_prod, prod_m_prod_2, prod_m_prod_3
 
     bvp_sq = bvp**2
     bvr_sq = bvr**2
@@ -781,6 +785,7 @@ pure elemental subroutine reduced_pencil(bvr, bvp, bvz, gur, gup, guz, jc, gpr, 
     prod_m_one = bvp_sq*inv_norm_bvp_bvr_bvz_sq - 1
     prod_m_one_2 = bvr_sq*inv_norm_bvp_bvr_bvz_sq - 1
     prod_m_one_3 = bvz_sq*inv_norm_bvp_bvr_bvz_sq - 1
+    inv_gpar = 1.0_dp/gpar
     bvp_p_bvr_guz_m_bvz_gur = bvp + bvr*guz - bvz*gur
     neg_bvr_gpz = -bvr*gpz
     bvz_gpr = bvz*gpr
@@ -818,20 +823,21 @@ pure elemental subroutine reduced_pencil(bvr, bvp, bvz, gur, gup, guz, jc, gpr, 
         bvz*vgpr*wcp*inv_norm_bvp_bvr_bvz_sq - gam*vp*wpp*inv_norm_bvp_bvr_bvz_sq*bvz_gfr_m_bvr_gfz - gam* &
         vp*wpr*inv_norm_bvp_bvr_bvz_sq*bvp_gfz_m_bvz_gfp - gam*vp*wpz*inv_norm_bvp_bvr_bvz_sq* &
         bvr_gfp_m_bvp_gfr + gperp*vgfp*wcp*prod_m_one + gperp*vgfr*wcr*prod_m_one_2 + gperp*vgfz*wcz* &
-        prod_m_one_3 + rho*vgftp*wcp*inv_norm_bvp_bvr_bvz_sq*prod_m_one + rho*vgftr*wcr* &
-        inv_norm_bvp_bvr_bvz_sq*prod_m_one_2 + rho*vgftz*wcz*inv_norm_bvp_bvr_bvz_sq*prod_m_one_3 + vgfp*wo* &
-        inv_norm_bvp_bvr_bvz_sq*bvp_p_bvr_guz_m_bvz_gur + vgfp*wp*inv_norm_bvp_bvr_bvz_sq*(bvr*gpz - bvz* &
-        gpr + gam*bvz_gpr_m_bvr_gpz) + vgfr*wo*inv_norm_bvp_bvr_bvz_sq*bvr_m_bvp_guz_p_bvz_gup + vgfr*wp* &
-        inv_norm_bvp_bvr_bvz_sq*(-bvp*gpz + bvz*gpp + gam*bvp_gpz_m_bvz_gpp) + vgfz*wo* &
-        inv_norm_bvp_bvr_bvz_sq*bvz_p_bvp_gur_m_bvr_gup + vgfz*wp*inv_norm_bvp_bvr_bvz_sq*(bvp*gpr - bvr* &
-        gpp + gam*bvr_gpp_m_bvp_gpr) + vgpp*wp*inv_norm_bvp_bvr_bvz_sq*(bvr*(gam*gfz - gfz) - bvz*gam*gfr + &
-        bvz_gfr) + vgpp*wpp*(cperp + sq*inv_sq_p_sq_2_p_sq_3*cpar_m_cperp) + vgpp*wpr*inv_sq_p_sq_2_p_sq_3* &
-        bvp_p_bvr_guz_m_bvz_gur*bvr_m_bvp_guz_p_bvz_gup*cpar_m_cperp + vgpp*wpz*inv_sq_p_sq_2_p_sq_3* &
-        bvp_p_bvr_guz_m_bvz_gur*bvz_p_bvp_gur_m_bvr_gup*cpar_m_cperp + vgpr*wp*inv_norm_bvp_bvr_bvz_sq*(bvp* &
-        (gfz - gam*gfz) + bvz*gam*gfp - bvz*gfp) + vgpr*wpp*inv_sq_p_sq_2_p_sq_3*bvp_p_bvr_guz_m_bvz_gur* &
-        bvr_m_bvp_guz_p_bvz_gup*cpar_m_cperp + vgpr*wpr*(cperp + sq_2*inv_sq_p_sq_2_p_sq_3*cpar_m_cperp) + &
-        vgpr*wpz*inv_sq_p_sq_2_p_sq_3*bvr_m_bvp_guz_p_bvz_gup*bvz_p_bvp_gur_m_bvr_gup*cpar_m_cperp + vgpz* &
-        wp*inv_norm_bvp_bvr_bvz_sq*(bvp*(gam*gfr - gfr) - bvr*gam*gfp + bvr_gfp) + vgpz*wpp* &
+        prod_m_one_3 - kp*vgpp*wo*inv_gpar - kr*vgpr*wo*inv_gpar - kz*vgpz*wo*inv_gpar + rho*vgftp*wcp* &
+        inv_norm_bvp_bvr_bvz_sq*prod_m_one + rho*vgftr*wcr*inv_norm_bvp_bvr_bvz_sq*prod_m_one_2 + rho*vgftz* &
+        wcz*inv_norm_bvp_bvr_bvz_sq*prod_m_one_3 + vgfp*wo*inv_norm_bvp_bvr_bvz_sq*bvp_p_bvr_guz_m_bvz_gur + &
+        vgfp*wp*inv_norm_bvp_bvr_bvz_sq*(bvr*gpz - bvz*gpr + gam*bvz_gpr_m_bvr_gpz) + vgfr*wo* &
+        inv_norm_bvp_bvr_bvz_sq*bvr_m_bvp_guz_p_bvz_gup + vgfr*wp*inv_norm_bvp_bvr_bvz_sq*(-bvp*gpz + bvz* &
+        gpp + gam*bvp_gpz_m_bvz_gpp) + vgfz*wo*inv_norm_bvp_bvr_bvz_sq*bvz_p_bvp_gur_m_bvr_gup + vgfz*wp* &
+        inv_norm_bvp_bvr_bvz_sq*(bvp*gpr - bvr*gpp + gam*bvr_gpp_m_bvp_gpr) + vgpp*wp* &
+        inv_norm_bvp_bvr_bvz_sq*(bvr*(gam*gfz - gfz) - bvz*gam*gfr + bvz_gfr) + vgpp*wpp*(cperp + sq* &
+        inv_sq_p_sq_2_p_sq_3*cpar_m_cperp) + vgpp*wpr*inv_sq_p_sq_2_p_sq_3*bvp_p_bvr_guz_m_bvz_gur* &
+        bvr_m_bvp_guz_p_bvz_gup*cpar_m_cperp + vgpp*wpz*inv_sq_p_sq_2_p_sq_3*bvp_p_bvr_guz_m_bvz_gur* &
+        bvz_p_bvp_gur_m_bvr_gup*cpar_m_cperp + vgpr*wp*inv_norm_bvp_bvr_bvz_sq*(bvp*(gfz - gam*gfz) + bvz* &
+        gam*gfp - bvz*gfp) + vgpr*wpp*inv_sq_p_sq_2_p_sq_3*bvp_p_bvr_guz_m_bvz_gur*bvr_m_bvp_guz_p_bvz_gup* &
+        cpar_m_cperp + vgpr*wpr*(cperp + sq_2*inv_sq_p_sq_2_p_sq_3*cpar_m_cperp) + vgpr*wpz* &
+        inv_sq_p_sq_2_p_sq_3*bvr_m_bvp_guz_p_bvz_gup*bvz_p_bvp_gur_m_bvr_gup*cpar_m_cperp + vgpz*wp* &
+        inv_norm_bvp_bvr_bvz_sq*(bvp*(gam*gfr - gfr) - bvr*gam*gfp + bvr_gfp) + vgpz*wpp* &
         inv_sq_p_sq_2_p_sq_3*bvp_p_bvr_guz_m_bvz_gur*bvz_p_bvp_gur_m_bvr_gup*cpar_m_cperp + vgpz*wpr* &
         inv_sq_p_sq_2_p_sq_3*bvr_m_bvp_guz_p_bvz_gup*bvz_p_bvp_gur_m_bvr_gup*cpar_m_cperp + vgpz*wpz* &
         (cperp + sq_3*inv_sq_p_sq_2_p_sq_3*cpar_m_cperp) + vgup*wap*(bvr_sq + bvz_sq) + vgup*wo* &
@@ -855,7 +861,7 @@ pure elemental subroutine reduced_pencil(bvr, bvp, bvz, gur, gup, guz, jc, gpr, 
         bvr_m_bvp_guz_p_bvz_gup*bvr_gpp_m_bvp_gpr) + vguz*wpz*inv_sq_p_sq_2_p_sq_3*bvz_p_bvp_gur_m_bvr_gup* &
         cpar_m_cperp*(neg_bvp_gpr + bvr_gpp - inv_sq_p_sq_2_p_sq_3*prod_m_prod_3*prod_p_prod_p_prod) + vjc* &
         wa*norm_sq_bvp_bvr_bvz - vjc*wcp*bvp_p_bvr_guz_m_bvz_gur - vjc*wcr*bvr_m_bvp_guz_p_bvz_gup - vjc* &
-        wcz*bvz_p_bvp_gur_m_bvr_gup - vjc*wo/gpar + vpt*wp + vut*wo
+        wcz*bvz_p_bvp_gur_m_bvr_gup - vjc*wo*inv_gpar + vpt*wp + vut*wo
 
 end subroutine reduced_pencil
 
@@ -865,37 +871,38 @@ end subroutine reduced_pencil
 ! Regenerate with: gen_reduced_mhd from pinned FortSym build
 
 pure elemental subroutine reduced_pencil_jvp(bvr, bvp, bvz, gur, gup, guz, jc, gpr, gpp, gpz, gfr, &
-        gfp, gfz, cpar, cperp, gpar, gperp, p, rho, gam, vgur, vgup, vguz, vjc, vgpr, vgpp, vgpz, vgfr, &
-        vgfp, vgfz, vp, vut, vpt, vgftr, vgftp, vgftz, wo, wa, war, wap, waz, wp, wpr, wpp, wpz, wcr, wcp, &
-        wcz, dbvr, dbvp, dbvz, dgur, dgup, dguz, djc, dgpr, dgpp, dgpz, dgfr, dgfp, dgfz, dcpar, dcperp, &
-        dgpar, dgperp, dp, drho, dgam, dvgur, dvgup, dvguz, dvjc, dvgpr, dvgpp, dvgpz, dvgfr, dvgfp, dvgfz, &
-        dvp, dvut, dvpt, dvgftr, dvgftp, dvgftz, dwo, dwa, dwar, dwap, dwaz, dwp, dwpr, dwpp, dwpz, dwcr, &
-        dwcp, dwcz, ds)
+        gfp, gfz, cpar, cperp, gpar, gperp, p, rho, gam, kr, kp, kz, vgur, vgup, vguz, vjc, vgpr, vgpp, &
+        vgpz, vgfr, vgfp, vgfz, vp, vut, vpt, vgftr, vgftp, vgftz, wo, wa, war, wap, waz, wp, wpr, wpp, wpz, &
+        wcr, wcp, wcz, dbvr, dbvp, dbvz, dgur, dgup, dguz, djc, dgpr, dgpp, dgpz, dgfr, dgfp, dgfz, dcpar, &
+        dcperp, dgpar, dgperp, dp, drho, dgam, dkr, dkp, dkz, dvgur, dvgup, dvguz, dvjc, dvgpr, dvgpp, &
+        dvgpz, dvgfr, dvgfp, dvgfz, dvp, dvut, dvpt, dvgftr, dvgftp, dvgftz, dwo, dwa, dwar, dwap, dwaz, &
+        dwp, dwpr, dwpp, dwpz, dwcr, dwcp, dwcz, ds)
     use, intrinsic :: iso_fortran_env, only: fortsym_real64 => real64
     implicit none
     real(fortsym_real64), intent(in) :: bvr, bvp, bvz, gur, gup, guz, jc, gpr, gpp, gpz, gfr, gfp, &
-        gfz, cpar, cperp, gpar, gperp, p, rho, gam, vgur, vgup, vguz, vjc, vgpr, vgpp, vgpz, vgfr, vgfp, &
-        vgfz, vp, vut, vpt, vgftr, vgftp, vgftz, wo, wa, war, wap, waz, wp, wpr, wpp, wpz, wcr, wcp, wcz, &
-        dbvr, dbvp, dbvz, dgur, dgup, dguz, djc, dgpr, dgpp, dgpz, dgfr, dgfp, dgfz, dcpar, dcperp, dgpar, &
-        dgperp, dp, drho, dgam, dvgur, dvgup, dvguz, dvjc, dvgpr, dvgpp, dvgpz, dvgfr, dvgfp, dvgfz, dvp, &
-        dvut, dvpt, dvgftr, dvgftp, dvgftz, dwo, dwa, dwar, dwap, dwaz, dwp, dwpr, dwpp, dwpz, dwcr, dwcp, &
-        dwcz
+        gfz, cpar, cperp, gpar, gperp, p, rho, gam, kr, kp, kz, vgur, vgup, vguz, vjc, vgpr, vgpp, vgpz, &
+        vgfr, vgfp, vgfz, vp, vut, vpt, vgftr, vgftp, vgftz, wo, wa, war, wap, waz, wp, wpr, wpp, wpz, wcr, &
+        wcp, wcz, dbvr, dbvp, dbvz, dgur, dgup, dguz, djc, dgpr, dgpp, dgpz, dgfr, dgfp, dgfz, dcpar, &
+        dcperp, dgpar, dgperp, dp, drho, dgam, dkr, dkp, dkz, dvgur, dvgup, dvguz, dvjc, dvgpr, dvgpp, &
+        dvgpz, dvgfr, dvgfp, dvgfz, dvp, dvut, dvpt, dvgftr, dvgftp, dvgftz, dwo, dwa, dwar, dwap, dwaz, &
+        dwp, dwpr, dwpp, dwpz, dwcr, dwcp, dwcz
     real(fortsym_real64), intent(out) :: ds
     real(fortsym_real64) :: bvp_sq, bvr_sq, bvz_sq, norm_sq_bvp_bvr_bvz, inv_norm_bvp_bvr_bvz_sq, &
         inv_pow4, bvp_dbvp, bvr_dbvr, bvz_dbvz, ds_total, inv_pow6, bvz_gfr, bvz_gfr_m_bvr_gfz, neg_bvz_gfp, &
-        bvp_gfz_m_bvz_gfp, bvr_gfp, bvr_gfp_m_bvp_gfr, inv_gpar, prod_m_one, bvr_guz, neg_bvz_gur, &
-        bvp_p_bvr_guz_m_bvz_gur, neg_bvr_gpz, bvz_gpr, bvz_gpr_m_bvr_gpz, ds_total_2, prod_m_one_2, &
-        neg_bvp_guz, bvz_gup, bvr_m_bvp_guz_p_bvz_gup, bvp_gpz, neg_bvz_gpp, bvp_gpz_m_bvz_gpp, ds_total_3, &
-        prod_m_one_3, bvp_gur, neg_bvr_gup, bvz_p_bvp_gur_m_bvr_gup, neg_bvp_gpr, bvr_gpp, &
-        bvr_gpp_m_bvp_gpr, ds_total_4, ds_total_5, sq, sq_2, sq_3, inv_sq_p_sq_2_p_sq_3, cpar_m_cperp, &
-        cperp_p_prod, ds_total_6, cperp_p_prod_2, ds_total_7, cperp_p_prod_3, norm_sq_bvr_bvz, prod_m_prod, &
-        prod_p_prod_p_prod, bvz_gpr_m_bvr_gpz_m_prod, ds_total_8, prod_m_prod_m_prod, norm_sq_bvp_bvz, &
-        prod_m_prod_2, prod_m_prod_m_prod_2, bvp_gpz_m_bvz_gpp_m_prod, ds_total_9, norm_sq_bvp_bvr, &
-        prod_m_prod_3, ds_total_10, prod_m_prod_m_prod_3, bvr_gpp_m_bvp_gpr_m_prod, bvz_dgfr, dbvz_gfr, &
-        ds_total_11, bvp_dgfz, dbvp_gfz, ds_total_12, bvr_dgfp, dbvr_gfp, ds_total_13, bvr_dguz, dbvr_guz, &
-        bvz_dgur_p_dbvz_gur, neg_bvz_dgur_p_dbvz_gur, bvr_dgpz, dbvr_gpz, bvz_dgup, dbvz_gup, &
-        bvp_dguz_p_dbvp_guz, neg_bvp_dguz_p_dbvp_guz, bvz_dgpp, dbvz_gpp, neg_drho, ds_prod, bvp_dgur, &
-        dbvp_gur, bvr_dgup_p_dbvr_gup, neg_bvr_dgup_p_dbvr_gup, bvp_dgpr, dbvp_gpr, dcpar_m_dcperp, &
+        bvp_gfz_m_bvz_gfp, bvr_gfp, bvr_gfp_m_bvp_gfr, inv_gpar, inv_gpar_sq, prod_m_one, bvr_guz, &
+        neg_bvz_gur, bvp_p_bvr_guz_m_bvz_gur, neg_bvr_gpz, bvz_gpr, bvz_gpr_m_bvr_gpz, ds_total_2, &
+        prod_m_one_2, neg_bvp_guz, bvz_gup, bvr_m_bvp_guz_p_bvz_gup, bvp_gpz, neg_bvz_gpp, &
+        bvp_gpz_m_bvz_gpp, ds_total_3, prod_m_one_3, bvp_gur, neg_bvr_gup, bvz_p_bvp_gur_m_bvr_gup, &
+        neg_bvp_gpr, bvr_gpp, bvr_gpp_m_bvp_gpr, ds_total_4, ds_total_5, sq, sq_2, sq_3, &
+        inv_sq_p_sq_2_p_sq_3, cpar_m_cperp, cperp_p_prod, ds_total_6, cperp_p_prod_2, ds_total_7, &
+        cperp_p_prod_3, norm_sq_bvr_bvz, prod_m_prod, prod_p_prod_p_prod, bvz_gpr_m_bvr_gpz_m_prod, &
+        ds_total_8, prod_m_prod_m_prod, norm_sq_bvp_bvz, prod_m_prod_2, prod_m_prod_m_prod_2, &
+        bvp_gpz_m_bvz_gpp_m_prod, ds_total_9, norm_sq_bvp_bvr, prod_m_prod_3, ds_total_10, &
+        prod_m_prod_m_prod_3, bvr_gpp_m_bvp_gpr_m_prod, bvz_dgfr, dbvz_gfr, ds_total_11, bvp_dgfz, dbvp_gfz, &
+        ds_total_12, bvr_dgfp, dbvr_gfp, ds_total_13, bvr_dguz, dbvr_guz, bvz_dgur_p_dbvz_gur, &
+        neg_bvz_dgur_p_dbvz_gur, bvr_dgpz, dbvr_gpz, bvz_dgup, dbvz_gup, bvp_dguz_p_dbvp_guz, &
+        neg_bvp_dguz_p_dbvp_guz, bvz_dgpp, dbvz_gpp, neg_drho, ds_prod, bvp_dgur, dbvp_gur, &
+        bvr_dgup_p_dbvr_gup, neg_bvr_dgup_p_dbvr_gup, bvp_dgpr, dbvp_gpr, dcpar_m_dcperp, &
         inv_sq_p_sq_2_p_sq_3_sq, ds_total_14, ds_total_15, ds_total_16, prod_p_prod_p_prod_2, ds_total_17, &
         ds_total_18, ds_total_19, ds_total_20, ds_total_21, ds_total_22, ds_total_23
 
@@ -917,6 +924,7 @@ pure elemental subroutine reduced_pencil_jvp(bvr, bvp, bvz, gur, gup, guz, jc, g
     bvr_gfp = bvr*gfp
     bvr_gfp_m_bvp_gfr = -bvp*gfr + bvr_gfp
     inv_gpar = 1.0_fortsym_real64/gpar
+    inv_gpar_sq = inv_gpar**2
     prod_m_one = bvp_sq*inv_norm_bvp_bvr_bvz_sq - 1
     bvr_guz = bvr*guz
     neg_bvz_gur = -bvz*gur
@@ -1093,80 +1101,83 @@ pure elemental subroutine reduced_pencil_jvp(bvr, bvp, bvz, gur, gup, guz, jc, g
         wcr + dbvz*jc*vgur*wcp - dbvz*vgpp*wcr*inv_norm_bvp_bvr_bvz_sq + dbvz*vgpr*wcp* &
         inv_norm_bvp_bvr_bvz_sq - dgam*vp*wpp*inv_norm_bvp_bvr_bvz_sq*bvz_gfr_m_bvr_gfz - dgam*vp*wpr* &
         inv_norm_bvp_bvr_bvz_sq*bvp_gfz_m_bvz_gfp - dgam*vp*wpz*inv_norm_bvp_bvr_bvz_sq*bvr_gfp_m_bvp_gfr + &
-        dgpar*vjc*wo*inv_gpar**2 + dvgfp*gperp*wcp*prod_m_one + dvgfp*wo*inv_norm_bvp_bvr_bvz_sq* &
-        bvp_p_bvr_guz_m_bvz_gur + dvgfp*wp*inv_norm_bvp_bvr_bvz_sq*ds_total_2 + dvgfr*gperp*wcr* &
-        prod_m_one_2 + dvgfr*wo*inv_norm_bvp_bvr_bvz_sq*bvr_m_bvp_guz_p_bvz_gup + dvgfr*wp* &
-        inv_norm_bvp_bvr_bvz_sq*ds_total_3 + dvgftp*rho*wcp*inv_norm_bvp_bvr_bvz_sq*prod_m_one + dvgftr*rho* &
-        wcr*inv_norm_bvp_bvr_bvz_sq*prod_m_one_2 + dvgftz*rho*wcz*inv_norm_bvp_bvr_bvz_sq*prod_m_one_3 + &
-        dvgfz*gperp*wcz*prod_m_one_3 + dvgfz*wo*inv_norm_bvp_bvr_bvz_sq*bvz_p_bvp_gur_m_bvr_gup + dvgfz*wp* &
-        inv_norm_bvp_bvr_bvz_sq*ds_total_4 + dvgpp*wp*inv_norm_bvp_bvr_bvz_sq*ds_total_5 + dvgpp*wpp* &
+        dgpar*kp*vgpp*wo*inv_gpar_sq + dgpar*kr*vgpr*wo*inv_gpar_sq + dgpar*kz*vgpz*wo*inv_gpar_sq + dgpar* &
+        vjc*wo*inv_gpar_sq - dkp*vgpp*wo*inv_gpar - dkr*vgpr*wo*inv_gpar - dkz*vgpz*wo*inv_gpar + dvgfp* &
+        gperp*wcp*prod_m_one + dvgfp*wo*inv_norm_bvp_bvr_bvz_sq*bvp_p_bvr_guz_m_bvz_gur + dvgfp*wp* &
+        inv_norm_bvp_bvr_bvz_sq*ds_total_2 + dvgfr*gperp*wcr*prod_m_one_2 + dvgfr*wo* &
+        inv_norm_bvp_bvr_bvz_sq*bvr_m_bvp_guz_p_bvz_gup + dvgfr*wp*inv_norm_bvp_bvr_bvz_sq*ds_total_3 + &
+        dvgftp*rho*wcp*inv_norm_bvp_bvr_bvz_sq*prod_m_one + dvgftr*rho*wcr*inv_norm_bvp_bvr_bvz_sq* &
+        prod_m_one_2 + dvgftz*rho*wcz*inv_norm_bvp_bvr_bvz_sq*prod_m_one_3 + dvgfz*gperp*wcz*prod_m_one_3 + &
+        dvgfz*wo*inv_norm_bvp_bvr_bvz_sq*bvz_p_bvp_gur_m_bvr_gup + dvgfz*wp*inv_norm_bvp_bvr_bvz_sq* &
+        ds_total_4 - dvgpp*kp*wo*inv_gpar + dvgpp*wp*inv_norm_bvp_bvr_bvz_sq*ds_total_5 + dvgpp*wpp* &
         cperp_p_prod + dvgpp*wpr*inv_sq_p_sq_2_p_sq_3*bvp_p_bvr_guz_m_bvz_gur*bvr_m_bvp_guz_p_bvz_gup* &
         cpar_m_cperp + dvgpp*wpz*inv_sq_p_sq_2_p_sq_3*bvp_p_bvr_guz_m_bvz_gur*bvz_p_bvp_gur_m_bvr_gup* &
-        cpar_m_cperp + dvgpr*wp*inv_norm_bvp_bvr_bvz_sq*ds_total_6 + dvgpr*wpp*inv_sq_p_sq_2_p_sq_3* &
-        bvp_p_bvr_guz_m_bvz_gur*bvr_m_bvp_guz_p_bvz_gup*cpar_m_cperp + dvgpr*wpr*cperp_p_prod_2 + dvgpr*wpz* &
-        inv_sq_p_sq_2_p_sq_3*bvr_m_bvp_guz_p_bvz_gup*bvz_p_bvp_gur_m_bvr_gup*cpar_m_cperp + dvgpz*wp* &
-        inv_norm_bvp_bvr_bvz_sq*ds_total_7 + dvgpz*wpp*inv_sq_p_sq_2_p_sq_3*bvp_p_bvr_guz_m_bvz_gur* &
-        bvz_p_bvp_gur_m_bvr_gup*cpar_m_cperp + dvgpz*wpr*inv_sq_p_sq_2_p_sq_3*bvr_m_bvp_guz_p_bvz_gup* &
-        bvz_p_bvp_gur_m_bvr_gup*cpar_m_cperp + dvgpz*wpz*cperp_p_prod_3 + dvgup*wap*norm_sq_bvr_bvz + dvgup* &
-        wo*inv_norm_bvp_bvr_bvz_sq*bvz_gfr_m_bvr_gfz + dvgup*wpp*inv_sq_p_sq_2_p_sq_3* &
-        bvp_p_bvr_guz_m_bvz_gur*cpar_m_cperp*bvz_gpr_m_bvr_gpz_m_prod + dvgup*wpr*inv_sq_p_sq_2_p_sq_3* &
-        cpar_m_cperp*ds_total_8 + dvgup*wpz*inv_sq_p_sq_2_p_sq_3*cpar_m_cperp*prod_m_prod_m_prod + dvgur* &
-        war*norm_sq_bvp_bvz + dvgur*wo*inv_norm_bvp_bvr_bvz_sq*bvp_gfz_m_bvz_gfp + dvgur*wpp* &
-        inv_sq_p_sq_2_p_sq_3*cpar_m_cperp*prod_m_prod_m_prod_2 + dvgur*wpr*inv_sq_p_sq_2_p_sq_3* &
-        bvr_m_bvp_guz_p_bvz_gup*cpar_m_cperp*bvp_gpz_m_bvz_gpp_m_prod + dvgur*wpz*inv_sq_p_sq_2_p_sq_3* &
-        cpar_m_cperp*ds_total_9 + dvguz*waz*norm_sq_bvp_bvr + dvguz*wo*inv_norm_bvp_bvr_bvz_sq* &
-        bvr_gfp_m_bvp_gfr + dvguz*wpp*inv_sq_p_sq_2_p_sq_3*cpar_m_cperp*ds_total_10 + dvguz*wpr* &
-        inv_sq_p_sq_2_p_sq_3*cpar_m_cperp*prod_m_prod_m_prod_3 + dvguz*wpz*inv_sq_p_sq_2_p_sq_3* &
-        bvz_p_bvp_gur_m_bvr_gup*cpar_m_cperp*bvr_gpp_m_bvp_gpr_m_prod + dvjc*wa*norm_sq_bvp_bvr_bvz - dvjc* &
-        wcp*bvp_p_bvr_guz_m_bvz_gur - dvjc*wcr*bvr_m_bvp_guz_p_bvz_gup - dvjc*wcz*bvz_p_bvp_gur_m_bvr_gup - &
-        dvjc*wo*inv_gpar - dvp*gam*wpp*inv_norm_bvp_bvr_bvz_sq*bvz_gfr_m_bvr_gfz - dvp*gam*wpr* &
-        inv_norm_bvp_bvr_bvz_sq*bvp_gfz_m_bvz_gfp - dvp*gam*wpz*inv_norm_bvp_bvr_bvz_sq*bvr_gfp_m_bvp_gfr + &
-        dvpt*wp + dvut*wo + dwa*vjc*norm_sq_bvp_bvr_bvz + dwap*vgup*norm_sq_bvr_bvz + dwar*vgur* &
-        norm_sq_bvp_bvz + dwaz*vguz*norm_sq_bvp_bvr + dwcp*gperp*vgfp*prod_m_one + dwcp*rho*vgftp* &
-        inv_norm_bvp_bvr_bvz_sq*prod_m_one - dwcp*vjc*bvp_p_bvr_guz_m_bvz_gur + dwcr*gperp*vgfr* &
-        prod_m_one_2 + dwcr*rho*vgftr*inv_norm_bvp_bvr_bvz_sq*prod_m_one_2 - dwcr*vjc* &
+        cpar_m_cperp - dvgpr*kr*wo*inv_gpar + dvgpr*wp*inv_norm_bvp_bvr_bvz_sq*ds_total_6 + dvgpr*wpp* &
+        inv_sq_p_sq_2_p_sq_3*bvp_p_bvr_guz_m_bvz_gur*bvr_m_bvp_guz_p_bvz_gup*cpar_m_cperp + dvgpr*wpr* &
+        cperp_p_prod_2 + dvgpr*wpz*inv_sq_p_sq_2_p_sq_3*bvr_m_bvp_guz_p_bvz_gup*bvz_p_bvp_gur_m_bvr_gup* &
+        cpar_m_cperp - dvgpz*kz*wo*inv_gpar + dvgpz*wp*inv_norm_bvp_bvr_bvz_sq*ds_total_7 + dvgpz*wpp* &
+        inv_sq_p_sq_2_p_sq_3*bvp_p_bvr_guz_m_bvz_gur*bvz_p_bvp_gur_m_bvr_gup*cpar_m_cperp + dvgpz*wpr* &
+        inv_sq_p_sq_2_p_sq_3*bvr_m_bvp_guz_p_bvz_gup*bvz_p_bvp_gur_m_bvr_gup*cpar_m_cperp + dvgpz*wpz* &
+        cperp_p_prod_3 + dvgup*wap*norm_sq_bvr_bvz + dvgup*wo*inv_norm_bvp_bvr_bvz_sq*bvz_gfr_m_bvr_gfz + &
+        dvgup*wpp*inv_sq_p_sq_2_p_sq_3*bvp_p_bvr_guz_m_bvz_gur*cpar_m_cperp*bvz_gpr_m_bvr_gpz_m_prod + &
+        dvgup*wpr*inv_sq_p_sq_2_p_sq_3*cpar_m_cperp*ds_total_8 + dvgup*wpz*inv_sq_p_sq_2_p_sq_3* &
+        cpar_m_cperp*prod_m_prod_m_prod + dvgur*war*norm_sq_bvp_bvz + dvgur*wo*inv_norm_bvp_bvr_bvz_sq* &
+        bvp_gfz_m_bvz_gfp + dvgur*wpp*inv_sq_p_sq_2_p_sq_3*cpar_m_cperp*prod_m_prod_m_prod_2 + dvgur*wpr* &
+        inv_sq_p_sq_2_p_sq_3*bvr_m_bvp_guz_p_bvz_gup*cpar_m_cperp*bvp_gpz_m_bvz_gpp_m_prod + dvgur*wpz* &
+        inv_sq_p_sq_2_p_sq_3*cpar_m_cperp*ds_total_9 + dvguz*waz*norm_sq_bvp_bvr + dvguz*wo* &
+        inv_norm_bvp_bvr_bvz_sq*bvr_gfp_m_bvp_gfr + dvguz*wpp*inv_sq_p_sq_2_p_sq_3*cpar_m_cperp* &
+        ds_total_10 + dvguz*wpr*inv_sq_p_sq_2_p_sq_3*cpar_m_cperp*prod_m_prod_m_prod_3 + dvguz*wpz* &
+        inv_sq_p_sq_2_p_sq_3*bvz_p_bvp_gur_m_bvr_gup*cpar_m_cperp*bvr_gpp_m_bvp_gpr_m_prod + dvjc*wa* &
+        norm_sq_bvp_bvr_bvz - dvjc*wcp*bvp_p_bvr_guz_m_bvz_gur - dvjc*wcr*bvr_m_bvp_guz_p_bvz_gup - dvjc* &
+        wcz*bvz_p_bvp_gur_m_bvr_gup - dvjc*wo*inv_gpar - dvp*gam*wpp*inv_norm_bvp_bvr_bvz_sq* &
+        bvz_gfr_m_bvr_gfz - dvp*gam*wpr*inv_norm_bvp_bvr_bvz_sq*bvp_gfz_m_bvz_gfp - dvp*gam*wpz* &
+        inv_norm_bvp_bvr_bvz_sq*bvr_gfp_m_bvp_gfr + dvpt*wp + dvut*wo + dwa*vjc*norm_sq_bvp_bvr_bvz + dwap* &
+        vgup*norm_sq_bvr_bvz + dwar*vgur*norm_sq_bvp_bvz + dwaz*vguz*norm_sq_bvp_bvr + dwcp*gperp*vgfp* &
+        prod_m_one + dwcp*rho*vgftp*inv_norm_bvp_bvr_bvz_sq*prod_m_one - dwcp*vjc*bvp_p_bvr_guz_m_bvz_gur + &
+        dwcr*gperp*vgfr*prod_m_one_2 + dwcr*rho*vgftr*inv_norm_bvp_bvr_bvz_sq*prod_m_one_2 - dwcr*vjc* &
         bvr_m_bvp_guz_p_bvz_gup + dwcz*gperp*vgfz*prod_m_one_3 + dwcz*rho*vgftz*inv_norm_bvp_bvr_bvz_sq* &
-        prod_m_one_3 - dwcz*vjc*bvz_p_bvp_gur_m_bvr_gup + dwo*vgfp*inv_norm_bvp_bvr_bvz_sq* &
-        bvp_p_bvr_guz_m_bvz_gur + dwo*vgfr*inv_norm_bvp_bvr_bvz_sq*bvr_m_bvp_guz_p_bvz_gup + dwo*vgfz* &
-        inv_norm_bvp_bvr_bvz_sq*bvz_p_bvp_gur_m_bvr_gup + dwo*vgup*inv_norm_bvp_bvr_bvz_sq* &
-        bvz_gfr_m_bvr_gfz + dwo*vgur*inv_norm_bvp_bvr_bvz_sq*bvp_gfz_m_bvz_gfp + dwo*vguz* &
-        inv_norm_bvp_bvr_bvz_sq*bvr_gfp_m_bvp_gfr - dwo*vjc*inv_gpar + dwo*vut + dwp*vgfp* &
-        inv_norm_bvp_bvr_bvz_sq*ds_total_2 + dwp*vgfr*inv_norm_bvp_bvr_bvz_sq*ds_total_3 + dwp*vgfz* &
-        inv_norm_bvp_bvr_bvz_sq*ds_total_4 + dwp*vgpp*inv_norm_bvp_bvr_bvz_sq*ds_total_5 + dwp*vgpr* &
-        inv_norm_bvp_bvr_bvz_sq*ds_total_6 + dwp*vgpz*inv_norm_bvp_bvr_bvz_sq*ds_total_7 + dwp*vpt - dwpp* &
-        gam*vp*inv_norm_bvp_bvr_bvz_sq*bvz_gfr_m_bvr_gfz + dwpp*vgpp*cperp_p_prod + dwpp*vgpr* &
-        inv_sq_p_sq_2_p_sq_3*bvp_p_bvr_guz_m_bvz_gur*bvr_m_bvp_guz_p_bvz_gup*cpar_m_cperp + dwpp*vgpz* &
-        inv_sq_p_sq_2_p_sq_3*bvp_p_bvr_guz_m_bvz_gur*bvz_p_bvp_gur_m_bvr_gup*cpar_m_cperp + dwpp*vgup* &
-        inv_sq_p_sq_2_p_sq_3*bvp_p_bvr_guz_m_bvz_gur*cpar_m_cperp*bvz_gpr_m_bvr_gpz_m_prod + dwpp*vgur* &
-        inv_sq_p_sq_2_p_sq_3*cpar_m_cperp*prod_m_prod_m_prod_2 + dwpp*vguz*inv_sq_p_sq_2_p_sq_3* &
-        cpar_m_cperp*ds_total_10 - dwpr*gam*vp*inv_norm_bvp_bvr_bvz_sq*bvp_gfz_m_bvz_gfp + dwpr*vgpp* &
-        inv_sq_p_sq_2_p_sq_3*bvp_p_bvr_guz_m_bvz_gur*bvr_m_bvp_guz_p_bvz_gup*cpar_m_cperp + dwpr*vgpr* &
-        cperp_p_prod_2 + dwpr*vgpz*inv_sq_p_sq_2_p_sq_3*bvr_m_bvp_guz_p_bvz_gup*bvz_p_bvp_gur_m_bvr_gup* &
-        cpar_m_cperp + dwpr*vgup*inv_sq_p_sq_2_p_sq_3*cpar_m_cperp*ds_total_8 + dwpr*vgur* &
-        inv_sq_p_sq_2_p_sq_3*bvr_m_bvp_guz_p_bvz_gup*cpar_m_cperp*bvp_gpz_m_bvz_gpp_m_prod + dwpr*vguz* &
-        inv_sq_p_sq_2_p_sq_3*cpar_m_cperp*prod_m_prod_m_prod_3 - dwpz*gam*vp*inv_norm_bvp_bvr_bvz_sq* &
-        bvr_gfp_m_bvp_gfr + dwpz*vgpp*inv_sq_p_sq_2_p_sq_3*bvp_p_bvr_guz_m_bvz_gur*bvz_p_bvp_gur_m_bvr_gup* &
-        cpar_m_cperp + dwpz*vgpr*inv_sq_p_sq_2_p_sq_3*bvr_m_bvp_guz_p_bvz_gup*bvz_p_bvp_gur_m_bvr_gup* &
-        cpar_m_cperp + dwpz*vgpz*cperp_p_prod_3 + dwpz*vgup*inv_sq_p_sq_2_p_sq_3*cpar_m_cperp* &
-        prod_m_prod_m_prod + dwpz*vgur*inv_sq_p_sq_2_p_sq_3*cpar_m_cperp*ds_total_9 + dwpz*vguz* &
-        inv_sq_p_sq_2_p_sq_3*bvz_p_bvp_gur_m_bvr_gup*cpar_m_cperp*bvr_gpp_m_bvp_gpr_m_prod + gam*vp*wpp* &
-        inv_pow4*ds_total*bvz_gfr_m_bvr_gfz*2 - gam*vp*wpp*inv_norm_bvp_bvr_bvz_sq*ds_total_11 + gam*vp*wpr* &
-        inv_pow4*ds_total*bvp_gfz_m_bvz_gfp*2 - gam*vp*wpr*inv_norm_bvp_bvr_bvz_sq*ds_total_12 + gam*vp*wpz* &
-        inv_pow4*ds_total*bvr_gfp_m_bvp_gfr*2 - gam*vp*wpz*inv_norm_bvp_bvr_bvz_sq*ds_total_13 + vgfp*wcp* &
-        (bvp*dbvp*gperp*inv_norm_bvp_bvr_bvz_sq*2 + dgperp*prod_m_one - gperp*bvp_sq*inv_pow4*ds_total*2) + &
-        vgfp*wo*inv_norm_bvp_bvr_bvz_sq*(dbvp - bvp*inv_norm_bvp_bvr_bvz_sq*ds_total*2 + bvr_dguz + &
-        dbvr_guz - inv_norm_bvp_bvr_bvz_sq*ds_total*(bvr_guz - bvz*gur)*2 - bvz_dgur_p_dbvz_gur) - vgfp*wp* &
-        inv_pow4*ds_total*ds_total_2*2 + vgfp*wp*inv_norm_bvp_bvr_bvz_sq*(bvr_dgpz - bvr*dgpz*gam + bvz* &
-        dgpr*gam - bvz*dgpr - dbvr*gam*gpz + dbvr_gpz + dbvz*gam*gpr - dbvz*gpr + dgam*bvz_gpr_m_bvr_gpz) + &
-        vgfr*wcr*(bvr*dbvr*gperp*inv_norm_bvp_bvr_bvz_sq*2 + dgperp*prod_m_one_2 - gperp*bvr_sq*inv_pow4* &
-        ds_total*2) + vgfr*wo*inv_norm_bvp_bvr_bvz_sq*(dbvr - bvr*inv_norm_bvp_bvr_bvz_sq*ds_total*2 + &
-        bvz_dgup + dbvz_gup - inv_norm_bvp_bvr_bvz_sq*ds_total*(neg_bvp_guz + bvz_gup)*2 - &
-        bvp_dguz_p_dbvp_guz) - vgfr*wp*inv_pow4*ds_total*ds_total_3*2 + vgfr*wp*inv_norm_bvp_bvr_bvz_sq* &
-        (bvp*dgpz*gam - bvp*dgpz + bvz_dgpp - bvz*dgpp*gam + dbvp*gam*gpz - dbvp*gpz - dbvz*gam*gpp + &
-        dbvz_gpp + dgam*bvp_gpz_m_bvz_gpp) + vgftp*wcp*inv_norm_bvp_bvr_bvz_sq*(bvp*dbvp*rho* &
-        inv_norm_bvp_bvr_bvz_sq*2 + drho*bvp_sq*inv_norm_bvp_bvr_bvz_sq - drho - rho*bvp_sq*inv_pow4* &
-        ds_total*4 + ds_prod) + vgftr*wcr*inv_norm_bvp_bvr_bvz_sq*(bvr*dbvr*rho*inv_norm_bvp_bvr_bvz_sq*2 + &
-        drho*bvr_sq*inv_norm_bvp_bvr_bvz_sq - drho - rho*bvr_sq*inv_pow4*ds_total*4 + ds_prod) + vgftz*wcz* &
+        prod_m_one_3 - dwcz*vjc*bvz_p_bvp_gur_m_bvr_gup - dwo*kp*vgpp*inv_gpar - dwo*kr*vgpr*inv_gpar - dwo* &
+        kz*vgpz*inv_gpar + dwo*vgfp*inv_norm_bvp_bvr_bvz_sq*bvp_p_bvr_guz_m_bvz_gur + dwo*vgfr* &
+        inv_norm_bvp_bvr_bvz_sq*bvr_m_bvp_guz_p_bvz_gup + dwo*vgfz*inv_norm_bvp_bvr_bvz_sq* &
+        bvz_p_bvp_gur_m_bvr_gup + dwo*vgup*inv_norm_bvp_bvr_bvz_sq*bvz_gfr_m_bvr_gfz + dwo*vgur* &
+        inv_norm_bvp_bvr_bvz_sq*bvp_gfz_m_bvz_gfp + dwo*vguz*inv_norm_bvp_bvr_bvz_sq*bvr_gfp_m_bvp_gfr - &
+        dwo*vjc*inv_gpar + dwo*vut + dwp*vgfp*inv_norm_bvp_bvr_bvz_sq*ds_total_2 + dwp*vgfr* &
+        inv_norm_bvp_bvr_bvz_sq*ds_total_3 + dwp*vgfz*inv_norm_bvp_bvr_bvz_sq*ds_total_4 + dwp*vgpp* &
+        inv_norm_bvp_bvr_bvz_sq*ds_total_5 + dwp*vgpr*inv_norm_bvp_bvr_bvz_sq*ds_total_6 + dwp*vgpz* &
+        inv_norm_bvp_bvr_bvz_sq*ds_total_7 + dwp*vpt - dwpp*gam*vp*inv_norm_bvp_bvr_bvz_sq* &
+        bvz_gfr_m_bvr_gfz + dwpp*vgpp*cperp_p_prod + dwpp*vgpr*inv_sq_p_sq_2_p_sq_3*bvp_p_bvr_guz_m_bvz_gur* &
+        bvr_m_bvp_guz_p_bvz_gup*cpar_m_cperp + dwpp*vgpz*inv_sq_p_sq_2_p_sq_3*bvp_p_bvr_guz_m_bvz_gur* &
+        bvz_p_bvp_gur_m_bvr_gup*cpar_m_cperp + dwpp*vgup*inv_sq_p_sq_2_p_sq_3*bvp_p_bvr_guz_m_bvz_gur* &
+        cpar_m_cperp*bvz_gpr_m_bvr_gpz_m_prod + dwpp*vgur*inv_sq_p_sq_2_p_sq_3*cpar_m_cperp* &
+        prod_m_prod_m_prod_2 + dwpp*vguz*inv_sq_p_sq_2_p_sq_3*cpar_m_cperp*ds_total_10 - dwpr*gam*vp* &
+        inv_norm_bvp_bvr_bvz_sq*bvp_gfz_m_bvz_gfp + dwpr*vgpp*inv_sq_p_sq_2_p_sq_3*bvp_p_bvr_guz_m_bvz_gur* &
+        bvr_m_bvp_guz_p_bvz_gup*cpar_m_cperp + dwpr*vgpr*cperp_p_prod_2 + dwpr*vgpz*inv_sq_p_sq_2_p_sq_3* &
+        bvr_m_bvp_guz_p_bvz_gup*bvz_p_bvp_gur_m_bvr_gup*cpar_m_cperp + dwpr*vgup*inv_sq_p_sq_2_p_sq_3* &
+        cpar_m_cperp*ds_total_8 + dwpr*vgur*inv_sq_p_sq_2_p_sq_3*bvr_m_bvp_guz_p_bvz_gup*cpar_m_cperp* &
+        bvp_gpz_m_bvz_gpp_m_prod + dwpr*vguz*inv_sq_p_sq_2_p_sq_3*cpar_m_cperp*prod_m_prod_m_prod_3 - dwpz* &
+        gam*vp*inv_norm_bvp_bvr_bvz_sq*bvr_gfp_m_bvp_gfr + dwpz*vgpp*inv_sq_p_sq_2_p_sq_3* &
+        bvp_p_bvr_guz_m_bvz_gur*bvz_p_bvp_gur_m_bvr_gup*cpar_m_cperp + dwpz*vgpr*inv_sq_p_sq_2_p_sq_3* &
+        bvr_m_bvp_guz_p_bvz_gup*bvz_p_bvp_gur_m_bvr_gup*cpar_m_cperp + dwpz*vgpz*cperp_p_prod_3 + dwpz*vgup* &
+        inv_sq_p_sq_2_p_sq_3*cpar_m_cperp*prod_m_prod_m_prod + dwpz*vgur*inv_sq_p_sq_2_p_sq_3*cpar_m_cperp* &
+        ds_total_9 + dwpz*vguz*inv_sq_p_sq_2_p_sq_3*bvz_p_bvp_gur_m_bvr_gup*cpar_m_cperp* &
+        bvr_gpp_m_bvp_gpr_m_prod + gam*vp*wpp*inv_pow4*ds_total*bvz_gfr_m_bvr_gfz*2 - gam*vp*wpp* &
+        inv_norm_bvp_bvr_bvz_sq*ds_total_11 + gam*vp*wpr*inv_pow4*ds_total*bvp_gfz_m_bvz_gfp*2 - gam*vp*wpr* &
+        inv_norm_bvp_bvr_bvz_sq*ds_total_12 + gam*vp*wpz*inv_pow4*ds_total*bvr_gfp_m_bvp_gfr*2 - gam*vp*wpz* &
+        inv_norm_bvp_bvr_bvz_sq*ds_total_13 + vgfp*wcp*(bvp*dbvp*gperp*inv_norm_bvp_bvr_bvz_sq*2 + dgperp* &
+        prod_m_one - gperp*bvp_sq*inv_pow4*ds_total*2) + vgfp*wo*inv_norm_bvp_bvr_bvz_sq*(dbvp - bvp* &
+        inv_norm_bvp_bvr_bvz_sq*ds_total*2 + bvr_dguz + dbvr_guz - inv_norm_bvp_bvr_bvz_sq*ds_total* &
+        (bvr_guz - bvz*gur)*2 - bvz_dgur_p_dbvz_gur) - vgfp*wp*inv_pow4*ds_total*ds_total_2*2 + vgfp*wp* &
+        inv_norm_bvp_bvr_bvz_sq*(bvr_dgpz - bvr*dgpz*gam + bvz*dgpr*gam - bvz*dgpr - dbvr*gam*gpz + &
+        dbvr_gpz + dbvz*gam*gpr - dbvz*gpr + dgam*bvz_gpr_m_bvr_gpz) + vgfr*wcr*(bvr*dbvr*gperp* &
+        inv_norm_bvp_bvr_bvz_sq*2 + dgperp*prod_m_one_2 - gperp*bvr_sq*inv_pow4*ds_total*2) + vgfr*wo* &
+        inv_norm_bvp_bvr_bvz_sq*(dbvr - bvr*inv_norm_bvp_bvr_bvz_sq*ds_total*2 + bvz_dgup + dbvz_gup - &
+        inv_norm_bvp_bvr_bvz_sq*ds_total*(neg_bvp_guz + bvz_gup)*2 - bvp_dguz_p_dbvp_guz) - vgfr*wp* &
+        inv_pow4*ds_total*ds_total_3*2 + vgfr*wp*inv_norm_bvp_bvr_bvz_sq*(bvp*dgpz*gam - bvp*dgpz + &
+        bvz_dgpp - bvz*dgpp*gam + dbvp*gam*gpz - dbvp*gpz - dbvz*gam*gpp + dbvz_gpp + dgam* &
+        bvp_gpz_m_bvz_gpp) + vgftp*wcp*inv_norm_bvp_bvr_bvz_sq*(bvp*dbvp*rho*inv_norm_bvp_bvr_bvz_sq*2 + &
+        drho*bvp_sq*inv_norm_bvp_bvr_bvz_sq - drho - rho*bvp_sq*inv_pow4*ds_total*4 + ds_prod) + vgftr*wcr* &
+        inv_norm_bvp_bvr_bvz_sq*(bvr*dbvr*rho*inv_norm_bvp_bvr_bvz_sq*2 + drho*bvr_sq* &
+        inv_norm_bvp_bvr_bvz_sq - drho - rho*bvr_sq*inv_pow4*ds_total*4 + ds_prod) + vgftz*wcz* &
         inv_norm_bvp_bvr_bvz_sq*(bvz*dbvz*rho*inv_norm_bvp_bvr_bvz_sq*2 + drho*bvz_sq* &
         inv_norm_bvp_bvr_bvz_sq - drho - rho*bvz_sq*inv_pow4*ds_total*4 + ds_prod) + vgfz*wcz*(bvz*dbvz* &
         gperp*inv_norm_bvp_bvr_bvz_sq*2 + dgperp*prod_m_one_3 - gperp*bvz_sq*inv_pow4*ds_total*2) + vgfz*wo* &
@@ -1314,21 +1325,21 @@ end subroutine reduced_pencil_jvp
 ! Regenerate with: gen_reduced_mhd from pinned FortSym build
 
 pure elemental subroutine reduced_pencil_vjp(bvr, bvp, bvz, gur, gup, guz, jc, gpr, gpp, gpz, gfr, &
-        gfp, gfz, cpar, cperp, gpar, gperp, p, rho, gam, vgur, vgup, vguz, vjc, vgpr, vgpp, vgpz, vgfr, &
-        vgfp, vgfz, vp, vut, vpt, vgftr, vgftp, vgftz, wo, wa, war, wap, waz, wp, wpr, wpp, wpz, wcr, wcp, &
-        wcz, bs, gbvr, gbvp, gbvz, ggur, ggup, gguz, gjc, ggpr, ggpp, ggpz, ggfr, ggfp, ggfz, gcpar, gcperp, &
-        ggpar, ggperp, gp, grho, ggam, gvgur, gvgup, gvguz, gvjc, gvgpr, gvgpp, gvgpz, gvgfr, gvgfp, gvgfz, &
-        gvp, gvut, gvpt, gvgftr, gvgftp, gvgftz, gwo, gwa, gwar, gwap, gwaz, gwp, gwpr, gwpp, gwpz, gwcr, &
-        gwcp, gwcz)
+        gfp, gfz, cpar, cperp, gpar, gperp, p, rho, gam, kr, kp, kz, vgur, vgup, vguz, vjc, vgpr, vgpp, &
+        vgpz, vgfr, vgfp, vgfz, vp, vut, vpt, vgftr, vgftp, vgftz, wo, wa, war, wap, waz, wp, wpr, wpp, wpz, &
+        wcr, wcp, wcz, bs, gbvr, gbvp, gbvz, ggur, ggup, gguz, gjc, ggpr, ggpp, ggpz, ggfr, ggfp, ggfz, &
+        gcpar, gcperp, ggpar, ggperp, gp, grho, ggam, gkr, gkp, gkz, gvgur, gvgup, gvguz, gvjc, gvgpr, &
+        gvgpp, gvgpz, gvgfr, gvgfp, gvgfz, gvp, gvut, gvpt, gvgftr, gvgftp, gvgftz, gwo, gwa, gwar, gwap, &
+        gwaz, gwp, gwpr, gwpp, gwpz, gwcr, gwcp, gwcz)
     use, intrinsic :: iso_fortran_env, only: dp => real64
     implicit none
     real(dp), intent(in) :: bvr, bvp, bvz, gur, gup, guz, jc, gpr, gpp, gpz, gfr, gfp, gfz, cpar, &
-        cperp, gpar, gperp, p, rho, gam, vgur, vgup, vguz, vjc, vgpr, vgpp, vgpz, vgfr, vgfp, vgfz, vp, vut, &
-        vpt, vgftr, vgftp, vgftz, wo, wa, war, wap, waz, wp, wpr, wpp, wpz, wcr, wcp, wcz, bs
+        cperp, gpar, gperp, p, rho, gam, kr, kp, kz, vgur, vgup, vguz, vjc, vgpr, vgpp, vgpz, vgfr, vgfp, &
+        vgfz, vp, vut, vpt, vgftr, vgftp, vgftz, wo, wa, war, wap, waz, wp, wpr, wpp, wpz, wcr, wcp, wcz, bs
     real(dp), intent(out) :: gbvr, gbvp, gbvz, ggur, ggup, gguz, gjc, ggpr, ggpp, ggpz, ggfr, ggfp, &
-        ggfz, gcpar, gcperp, ggpar, ggperp, gp, grho, ggam, gvgur, gvgup, gvguz, gvjc, gvgpr, gvgpp, gvgpz, &
-        gvgfr, gvgfp, gvgfz, gvp, gvut, gvpt, gvgftr, gvgftp, gvgftz, gwo, gwa, gwar, gwap, gwaz, gwp, gwpr, &
-        gwpp, gwpz, gwcr, gwcp, gwcz
+        ggfz, gcpar, gcperp, ggpar, ggperp, gp, grho, ggam, gkr, gkp, gkz, gvgur, gvgup, gvguz, gvjc, gvgpr, &
+        gvgpp, gvgpz, gvgfr, gvgfp, gvgfz, gvp, gvut, gvpt, gvgftr, gvgftp, gvgftz, gwo, gwa, gwar, gwap, &
+        gwaz, gwp, gwpr, gwpp, gwpz, gwcr, gwcp, gwcz
     real(dp) :: bvp_sq, bvr_sq, bvz_sq, norm_sq_bvp_bvr_bvz, inv_norm_bvp_bvr_bvz_sq, inv_pow4, &
         bvr_guz, neg_bvz_gur, bvp_p_bvr_guz_m_bvz_gur, sq, neg_bvp_guz, bvz_gup, bvr_m_bvp_guz_p_bvz_gup, &
         sq_2, bvp_gur, neg_bvr_gup, bvz_p_bvp_gur_m_bvr_gup, sq_3, inv_sq_p_sq_2_p_sq_3, &
@@ -1761,7 +1772,7 @@ pure elemental subroutine reduced_pencil_vjp(bvr, bvp, bvz, gur, gup, guz, jc, g
         total_6)
     gcpar = bs*inv_sq_p_sq_2_p_sq_3*total_15
     gcperp = bs*(vgpp_wpp + vgpr_wpr + vgpz_wpz - inv_sq_p_sq_2_p_sq_3*total_15)
-    ggpar = bs*vjc*wo*inv_gpar**2
+    ggpar = bs*wo*inv_gpar**2*(vjc + kp*vgpp + kr*vgpr + kz*vgpz)
     ggperp = bs*(bvp*bvr*vgfp*wcr*inv_norm_bvp_bvr_bvz_sq + bvp*bvr*vgfr*wcp* &
         inv_norm_bvp_bvr_bvz_sq + bvp*bvz*vgfp*wcz*inv_norm_bvp_bvr_bvz_sq + bvp*bvz*vgfz*wcp* &
         inv_norm_bvp_bvr_bvz_sq + bvr*bvz*vgfr*wcz*inv_norm_bvp_bvr_bvz_sq + bvr*bvz*vgfz*wcr* &
@@ -1779,6 +1790,9 @@ pure elemental subroutine reduced_pencil_vjp(bvr, bvp, bvz, gur, gup, guz, jc, g
         wp - bvr*gpz*vgfp*wp - bvr*p*vgfp*wpz + bvr*p*vgfz*wpp + bvz*gfp*vgpr*wp - bvz*gfr*vgpp*wp - bvz* &
         gpp*vgfr*wp + bvz*gpr*vgfp*wp + bvz*p*vgfp*wpr - bvz*p*vgfr*wpp - vp*wpp*bvz_gfr_m_bvr_gfz - vp*wpr* &
         bvp_gfz_m_bvz_gfp - vp*wpz*bvr_gfp_m_bvp_gfr)
+    gkr = -bs*vgpr*wo*inv_gpar
+    gkp = -bs*vgpp*wo*inv_gpar
+    gkz = -bs*vgpz*wo*inv_gpar
     gvgur = bs*(-bvp*bvr*wap - bvp*jc*wcz - bvr*bvz*waz + bvz*jc*wcp + war*norm_sq_bvp_bvz + wo* &
         inv_norm_bvp_bvr_bvz_sq*bvp_gfz_m_bvz_gfp + wpp*inv_sq_p_sq_2_p_sq_3*cpar_m_cperp* &
         prod_m_prod_m_prod + wpr*inv_sq_p_sq_2_p_sq_3*bvr_m_bvp_guz_p_bvz_gup*cpar_m_cperp* &
@@ -1793,16 +1807,16 @@ pure elemental subroutine reduced_pencil_vjp(bvr, bvp, bvz, gur, gup, guz, jc, g
         bvz_p_bvp_gur_m_bvr_gup*cpar_m_cperp*bvr_gpp_m_bvp_gpr_m_prod)
     gvjc = bs*(-bvp*gur*wcz + bvp*guz*wcr - bvp*wcp + bvr*gup*wcz - bvr*guz*wcp - bvr*wcr - bvz*gup* &
         wcr + bvz*gur*wcp - bvz*wcz + wa*bvp_sq + wa*bvr_sq + wa*bvz_sq - wo*inv_gpar)
-    gvgpr = bs*(-bvp*wcz*inv_norm_bvp_bvr_bvz_sq + bvz*wcp*inv_norm_bvp_bvr_bvz_sq + wp* &
-        inv_norm_bvp_bvr_bvz_sq*total_3 + wpp*inv_sq_p_sq_2_p_sq_3*bvp_p_bvr_guz_m_bvz_gur* &
+    gvgpr = bs*(-bvp*wcz*inv_norm_bvp_bvr_bvz_sq + bvz*wcp*inv_norm_bvp_bvr_bvz_sq - kr*wo* &
+        inv_gpar + wp*inv_norm_bvp_bvr_bvz_sq*total_3 + wpp*inv_sq_p_sq_2_p_sq_3*bvp_p_bvr_guz_m_bvz_gur* &
         bvr_m_bvp_guz_p_bvz_gup*cpar_m_cperp + wpr*cperp_p_prod + wpz*inv_sq_p_sq_2_p_sq_3* &
         bvr_m_bvp_guz_p_bvz_gup*bvz_p_bvp_gur_m_bvr_gup*cpar_m_cperp)
-    gvgpp = bs*(bvr*wcz*inv_norm_bvp_bvr_bvz_sq - bvz*wcr*inv_norm_bvp_bvr_bvz_sq + wp* &
-        inv_norm_bvp_bvr_bvz_sq*total_2 + wpp*cperp_p_prod_2 + wpr*inv_sq_p_sq_2_p_sq_3* &
+    gvgpp = bs*(bvr*wcz*inv_norm_bvp_bvr_bvz_sq - bvz*wcr*inv_norm_bvp_bvr_bvz_sq - kp*wo*inv_gpar + &
+        wp*inv_norm_bvp_bvr_bvz_sq*total_2 + wpp*cperp_p_prod_2 + wpr*inv_sq_p_sq_2_p_sq_3* &
         bvp_p_bvr_guz_m_bvz_gur*bvr_m_bvp_guz_p_bvz_gup*cpar_m_cperp + wpz*inv_sq_p_sq_2_p_sq_3* &
         bvp_p_bvr_guz_m_bvz_gur*bvz_p_bvp_gur_m_bvr_gup*cpar_m_cperp)
-    gvgpz = bs*(bvp*wcr*inv_norm_bvp_bvr_bvz_sq - bvr*wcp*inv_norm_bvp_bvr_bvz_sq + wp* &
-        inv_norm_bvp_bvr_bvz_sq*total_4 + wpp*inv_sq_p_sq_2_p_sq_3*bvp_p_bvr_guz_m_bvz_gur* &
+    gvgpz = bs*(bvp*wcr*inv_norm_bvp_bvr_bvz_sq - bvr*wcp*inv_norm_bvp_bvr_bvz_sq - kz*wo*inv_gpar + &
+        wp*inv_norm_bvp_bvr_bvz_sq*total_4 + wpp*inv_sq_p_sq_2_p_sq_3*bvp_p_bvr_guz_m_bvz_gur* &
         bvz_p_bvp_gur_m_bvr_gup*cpar_m_cperp + wpr*inv_sq_p_sq_2_p_sq_3*bvr_m_bvp_guz_p_bvz_gup* &
         bvz_p_bvp_gur_m_bvr_gup*cpar_m_cperp + wpz*cperp_p_prod_3)
     gvgfr = bs*inv_norm_bvp_bvr_bvz_sq*(bvp*bvr*gperp*wcp + bvp*gam*p*wpz + bvr*bvz*gperp*wcz - bvz* &
@@ -1824,11 +1838,11 @@ pure elemental subroutine reduced_pencil_vjp(bvr, bvp, bvz, gur, gup, guz, jc, g
         inv_norm_bvp_bvr_bvz_sq + wcp*prod_m_one_2)
     gvgftz = bs*rho*inv_norm_bvp_bvr_bvz_sq*(bvp*bvz*wcp*inv_norm_bvp_bvr_bvz_sq + bvr*bvz*wcr* &
         inv_norm_bvp_bvr_bvz_sq + wcz*prod_m_one_3)
-    gwo = bs*(vut + vgfp*inv_norm_bvp_bvr_bvz_sq*bvp_p_bvr_guz_m_bvz_gur + vgfr* &
-        inv_norm_bvp_bvr_bvz_sq*bvr_m_bvp_guz_p_bvz_gup + vgfz*inv_norm_bvp_bvr_bvz_sq* &
-        bvz_p_bvp_gur_m_bvr_gup + vgup*inv_norm_bvp_bvr_bvz_sq*bvz_gfr_m_bvr_gfz + vgur* &
-        inv_norm_bvp_bvr_bvz_sq*bvp_gfz_m_bvz_gfp + vguz*inv_norm_bvp_bvr_bvz_sq*bvr_gfp_m_bvp_gfr - vjc* &
-        inv_gpar)
+    gwo = bs*(vut - kp*vgpp*inv_gpar - kr*vgpr*inv_gpar - kz*vgpz*inv_gpar + vgfp* &
+        inv_norm_bvp_bvr_bvz_sq*bvp_p_bvr_guz_m_bvz_gur + vgfr*inv_norm_bvp_bvr_bvz_sq* &
+        bvr_m_bvp_guz_p_bvz_gup + vgfz*inv_norm_bvp_bvr_bvz_sq*bvz_p_bvp_gur_m_bvr_gup + vgup* &
+        inv_norm_bvp_bvr_bvz_sq*bvz_gfr_m_bvr_gfz + vgur*inv_norm_bvp_bvr_bvz_sq*bvp_gfz_m_bvz_gfp + vguz* &
+        inv_norm_bvp_bvr_bvz_sq*bvr_gfp_m_bvp_gfr - vjc*inv_gpar)
     gwa = bs*vjc*norm_sq_bvp_bvr_bvz
     gwar = bs*(-bvp*bvr*vgup - bvr*bvz*vguz + vgur*norm_sq_bvp_bvz)
     gwap = bs*(-bvp*bvr*vgur - bvp*bvz*vguz + vgup*norm_sq_bvr_bvz)
