@@ -915,7 +915,7 @@ compares the stellarator case with TERPSICHORE.
 \boldsymbol\xi=(x,\,i t,\,i\zeta)\,e^{i(m\theta+kz)},\qquad x(a)=0,
 \]
 
-with polynomials b and B_z, density 1 and the wall on the plasma. Growth at a rate g has the
+with polynomials b and B_z, density 1 and the wall on the plasma, or a free edge (below). Growth at a rate g has the
 energy per 2 pi of the length
 
 \[
@@ -940,6 +940,20 @@ smaller rate has no zero, and with its flux \(y_0=\tfrac12\partial a/\partial(rx
 **Upper bound.** E of the displacement \(x_0\) with \(x_0(a)=0\). The quadrature error on a cell of
 length h is at most \(\tfrac{h^2}{8}(\max f'-\min f')\).
 
+**Free edge.** With p(a) = 0 and continuous B the vacuum adds \(v\,\psi(a)^2\), \(\psi=rb_r=rFx\), \(F=mb+kB_z\). The best
+\(b_\theta,b_z\) at \(\nabla\cdot\mathbf b=0\) leave, for any W(r) and an end R of the vacuum,
+
+\[
+v\,\psi(a)^2=\min_\psi\int_a^R\Big[\frac{r\,\psi'^2}{m^2+k^2r^2}+\frac{\psi^2}{r}\Big]dr
+=\min_\psi\Big\{\int_a^R\Big[\frac{r\,\psi'^2}{m^2+k^2r^2}+2W\psi\psi'+\Big(W'+\frac1r\Big)\psi^2\Big]dr
++W(a)\psi(a)^2-W(R)\psi(R)^2\Big\}.
+\]
+
+- A positive bracket proves \(v\ge W(a)\). An ideal wall at R has \(\psi(R)=0\). Without a wall \(W=1/(|k|r+|m|)\) keeps the
+  bracket positive for all r and bounds the energy beyond R.
+- The integral of one \(\psi\) with \(\psi(R)=0\) bounds v from above.
+- E > 0 needs in addition \(vF^2\ge w(a)\), and the upper bound of \(\omega^2\) adds \(vF^2a^2x_0(a)^2\) to E.
+
 Floating point only proposes w and x_0. An error there widens the bounds or makes the proof
 fail.
 
@@ -947,8 +961,9 @@ fail.
 |---|---|---|
 | b = 1, B_z uniform, \(\nabla\cdot\xi=0\), m = 1, 2, -3 | exact (Bessel functions), inside | 1e-6, 1e-6, 2e-6 |
 | compressible, sheared field, m = 1, -2, 1 | hybrid elements of degree 3 on 64 cells, inside | 1e-6, 1e-6, 2e-6 |
+| the same with a free edge, wall at 1.3 and 2 or none, m = 1, 2, -1 | the same elements with the vacuum in Bessel functions, inside | 1e-6 |
 
-A request of 1e-6 takes 0.3 s on 12 threads. Open: a free edge, m = 0, and the same construction for coupled
+A request of 1e-6 takes 0.3 s on 12 threads. Open: m = 0, and the same construction for coupled
 harmonics, where w is a Hermitian matrix.
 
 ## Resistive modes

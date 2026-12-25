@@ -1,6 +1,6 @@
 module milca_cylinder_bounds
     ! Proven bounds of the lowest ideal-MHD eigenvalue omega^2 < 0 of a screw pinch with a
-    ! wall on the plasma (docs/stability-flux-coordinates.md, "Bounds in the cylinder").
+    ! wall on the plasma or in vacuum (docs/stability-flux-coordinates.md, "Bounds in the cylinder").
     !
     ! With z = (r x', x, div xi, xi_z) and a(r; g2) the form of dw_cylinder_form,
     !     E(xi) = int (a_ij z_i z_j) r dr = 2 dW + g2 int |xi|^2.
@@ -9,6 +9,7 @@ module milca_cylinder_bounds
     ! the integral of d(r^2 w x^2)/dr being zero. If the matrix of the bracket is positive
     ! definite at every r, then E > 0 and omega^2 >= -g2.
     ! Upper bound: E(xi) < 0 for one displacement xi gives omega^2 < -g2.
+    ! A free edge adds v psi(a)^2 with psi = r b_r = r F x, and v itself is bounded in the same way.
     ! w and xi come from the solution in floating point. Interval arithmetic decides both.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use fortnum_interval, only: interval_t, interval, operator(+), operator(-), operator(*), &
@@ -30,6 +31,10 @@ module milca_cylinder_bounds
         logical :: incompressible = .false.
         integer :: m = 1
         real(dp) :: k = 1
+        !> Plasma in vacuum, up to an ideal wall at the radius wall or to infinity (wall = 0).
+        !> B is continuous at the edge, so that edge_pressure = 0.
+        logical :: free = .false.
+        real(dp) :: wall = 0
     end type screw_pinch_t
 
     !> At the nodes, in units of r^(|m| - 1): x, y (shoot) and their slopes, and div xi and xi_z
@@ -51,6 +56,7 @@ contains
         integer, parameter :: coarse = 200, n = 1000, tries = 6
         real(dp), allocatable :: r(:)
         type(solution_t) :: trial
+        type(interval_t) :: edge
         real(dp) :: rate2, from, to, step, weaker, aim
         integer :: i
         logical :: crosses
@@ -60,20 +66,28 @@ contains
         if (.not. (allocated(pinch%b) .and. allocated(pinch%bz)) .or. pinch%m == 0 .or. &
             .not. (pinch%a > 0 .and. aim > 0)) return
         if (size(pinch%b) < 1 .or. size(pinch%bz) < 1) return
+        edge = interval(0.0_dp)
+        if (pinch%free) then
+            if (abs(pinch%edge_pressure) > 0) return
+            if (pinch%wall > 0 .and. .not. pinch%wall > pinch%a) return
+            if (.not. (pinch%wall > 0 .or. abs(pinch%k) > 0)) return
+            call vacuum_energy(pinch, edge, status)
+            if (status /= 0) return
+        end if
         status = 2
         r = grid(pinch%a, coarse)
         from = 1.0e-10_dp
-        call shoot(pinch, from, r, crosses)
+        call shoot(pinch, from, r, crosses, edge)
         if (.not. crosses) return
         to = 2*from
         do
-            call shoot(pinch, to, r, crosses)
+            call shoot(pinch, to, r, crosses, edge)
             if (.not. crosses) exit
             from = to; to = 4*to
         end do
         do while (to - from > 1.0e-13_dp*to)
             rate2 = (from + to)/2
-            call shoot(pinch, rate2, r, crosses)
+            call shoot(pinch, rate2, r, crosses, edge)
             if (crosses) then
                 from = rate2
             else
@@ -88,22 +102,22 @@ contains
             ! at the edge, above the errors of the cubics and of rounding.
             weaker = step
             do
-                call shoot(pinch, to*(1 + step), r, crosses, trial, weaker)
+                call shoot(pinch, to*(1 + step), r, crosses, edge, trial, weaker)
                 if (.not. crosses .or. weaker < 1.0e-6_dp*step) exit
                 weaker = weaker/4
             end do
             if (crosses) cycle
             rate2 = to*(1 + 2*step)
-            if (.not. positive(pinch, rate2, r, trial)) cycle
+            if (.not. positive(pinch, rate2, r, trial, edge)) cycle
             lower = -rate2
             exit
         end do
-        call shoot(pinch, to, r, crosses, trial)
-        trial%x(n) = 0
+        call shoot(pinch, to, r, crosses, edge, trial)
+        if (.not. pinch%free) trial%x(n) = 0
         do i = 0, tries
             step = aim/3*4.0_dp**i
             rate2 = to*(1 - step)
-            if (.not. negative(pinch, rate2, r, trial)) cycle
+            if (.not. negative(pinch, rate2, r, trial, edge)) cycle
             upper = -rate2
             exit
         end do
@@ -180,15 +194,17 @@ contains
         end function drop
     end function profiles
 
-    subroutine shoot(pinch, g2, r, crosses, solution, weaker)
+    subroutine shoot(pinch, g2, r, crosses, edge, solution, weaker)
         ! The displacement x(r) that leaves E stationary and is regular on the axis, with
         ! y = P r x' + Q x in floating point:
         !     r x' = (y - Q x)/P,   r y' = Q r x' + S x - 2 y.
-        ! crosses: x has a zero in (0, a], so that omega^2 < -g2 up to rounding.
+        ! crosses: x has a zero in (0, a], or its energy with that of the vacuum, edge x^2, is
+        ! negative, so that omega^2 < -g2 up to rounding.
         ! weaker: P (1 - weaker) in place of P.
         type(screw_pinch_t), intent(in) :: pinch
         real(dp), intent(in) :: g2, r(0:)
         logical, intent(out) :: crosses
+        type(interval_t), intent(in) :: edge
         type(solution_t), intent(out), optional :: solution
         real(dp), intent(in), optional :: weaker
         real(dp) :: at, u(2), c(3), side(2, 2), h
@@ -223,6 +239,7 @@ contains
             end if
             if (present(solution)) call store(i)
         end do
+        if (pinch%free) crosses = u(2) + edge%lo*u(1) <= 0
     contains
         subroutine reduced(at, c, side)
             ! The form at the best div xi and xi_z = -side (r x', x): P, Q, S
@@ -285,7 +302,7 @@ contains
         end subroutine store
     end subroutine shoot
 
-    logical function positive(pinch, g2, r, s)
+    logical function positive(pinch, g2, r, s, edge)
         ! Whether the matrix of the bracket is proven positive definite on [0, a] for
         ! w = -y/x, x and y the cubics with the values and slopes of s at the nodes. Row and
         ! column of the second variable carry the factor x > 0, which removes all quotients
@@ -293,8 +310,16 @@ contains
         type(screw_pinch_t), intent(in) :: pinch
         real(dp), intent(in) :: g2, r(0:)
         type(solution_t), intent(in) :: s
+        type(interval_t), intent(in) :: edge
+        type(interval_t) :: rest
         integer :: i
         positive = .true.
+        if (pinch%free) then
+            ! a^2 (edge - w) x^2 is what the integrated term leaves on the edge
+            i = ubound(r, 1)
+            rest = interval(s%y(i)) + interval(edge%lo)*interval(s%x(i))
+            positive = rest%lo >= 0
+        end if
         !$omp parallel do schedule(dynamic, 32) reduction(.and.:positive)
         do i = 1, ubound(r, 1)
             if (positive) positive = part(i, 0.0_dp, 1.0_dp, 0)
@@ -362,13 +387,14 @@ contains
         end function eliminate
     end function positive
 
-    logical function negative(pinch, g2, r, s)
+    logical function negative(pinch, g2, r, s, edge)
         ! Whether E < 0 is proven for x = r^(|m| - 1) times the cubic with the values and
         ! slopes of s at the nodes, and div xi and xi_z linear between their values there,
         ! times the same power.
         type(screw_pinch_t), intent(in) :: pinch
         real(dp), intent(in) :: g2, r(0:)
         type(solution_t), intent(in) :: s
+        type(interval_t), intent(in) :: edge
         type(interval_t) :: total
         type(idual_t) :: f
         integer, parameter :: parts = 32 ! a power of two, so that the ends are exact
@@ -389,6 +415,13 @@ contains
         end do
         !$omp end parallel do
         total = interval(0.0_dp)
+        if (pinch%free) then
+            total = interval(s%x(ubound(r, 1)))
+            total = interval(edge%hi)*(total*total)
+            do i = 1, 2*abs(pinch%m)
+                total = total*interval(pinch%a)
+            end do
+        end if
         do i = 1, size(cell)
             total = total + cell(i)
         end do
@@ -428,6 +461,160 @@ contains
             line = dual(interval(left) + rise*t, rise)
         end function line
     end function negative
+
+    subroutine vacuum_energy(pinch, edge, status)
+        ! edge = F^2 v, F = m b + k bz at r = a, with the least energy v psi(a)^2 of the vacuum
+        !     int [P psi'^2 + psi^2/r] dr,   P = r/(m^2 + k^2 r^2),   psi = r b_r,
+        ! where div b = 0 and the best b_theta and b_z are used. psi = 0 on the wall. With a
+        ! function W >= 0 the energy is
+        !     int [P psi'^2 + 2 W psi psi' + (W' + 1/r) psi^2] dr + W(a) psi(a)^2 - W psi^2 at the end,
+        ! hence v >= W(a) if the bracket is positive. W = 1/(|k| r + |m|) is such a function for
+        ! all r and bounds the energy beyond the last node without a wall.
+        type(screw_pinch_t), intent(in) :: pinch
+        type(interval_t), intent(out) :: edge
+        integer, intent(out) :: status
+        integer, parameter :: n = 1000, parts = 32, tries = 8
+        real(dp), parameter :: l = 1.0_dp/parts, first = 1.0e-9_dp
+        real(dp) :: r(0:n), last, weaker
+        type(solution_t) :: s
+        type(interval_t) :: low, high, squared, total, cell(n), start
+        type(idual_t) :: f
+        integer :: i, j
+        logical :: proven
+        status = 3
+        last = pinch%wall
+        if (.not. last > 0) last = pinch%a + 14/abs(pinch%k)
+        r = [(pinch%a*(last/pinch%a)**(real(i, dp)/n), i=0, n)]
+        r(0) = pinch%a; r(n) = last
+        proven = .false.
+        do i = 1, tries
+            weaker = first*8.0_dp**i
+            if (pinch%wall > 0) then
+                call inwards(1.0e-8_dp, -1.0_dp, weaker)
+            else
+                start = interval(1.0_dp)/(interval(abs(pinch%k))*interval(last) + interval(abs(pinch%m)))
+                call inwards(1.0_dp, -start%lo*(1 - 1.0e-12_dp), weaker)
+            end if
+            proven = .true.
+            if (.not. pinch%wall > 0) then
+                low = -(interval(s%y(n))/interval(s%x(n)))
+                proven = low%hi <= start%lo
+            end if
+            !$omp parallel do schedule(dynamic, 32) reduction(.and.:proven)
+            do j = 1, n
+                if (proven) proven = part(j, 0.0_dp, 1.0_dp, 0)
+            end do
+            !$omp end parallel do
+            if (proven) exit
+        end do
+        if (.not. proven) return
+        low = -(interval(s%y(0))/interval(s%x(0)))
+        ! One flux with psi = 0 at the last node, and beyond
+        call inwards(0.0_dp, -1.0_dp, 0.0_dp)
+        !$omp parallel do schedule(static) private(j, f, total)
+        do i = 1, n
+            total = interval(0.0_dp)
+            do j = 1, parts
+                f = density(i, interval((j - 0.5_dp)*l))
+                total = total + f%v*l
+                f = density(i, interval((j - 1)*l, j*l))
+                total = total + interval(-1.0_dp, 1.0_dp)*interval(width(f%d(1)))*(l*l/8)
+            end do
+            cell(i) = total
+        end do
+        !$omp end parallel do
+        total = interval(0.0_dp)
+        do i = 1, n
+            total = total + cell(i)
+        end do
+        high = total/(interval(s%x(0))*interval(s%x(0)))
+        squared = resonance()
+        squared = squared*squared
+        edge = squared*interval(max(low%lo, 0.0_dp), high%hi)
+        status = 0
+    contains
+        pure function resonance() result(f)
+            type(interval_t) :: f, c(8)
+            c = profiles(pinch, interval(pinch%a))
+            f = interval(pinch%m)*c(1) + interval(pinch%k)*c(4)
+        end function resonance
+
+        subroutine inwards(psi, eta, weaker)
+            ! psi' = eta/((1 - weaker) P), eta' = psi/r from the last node to the edge, so that
+            ! W = -eta/psi leaves the margin weaker eta^2 in the determinant of the bracket.
+            ! Scaled to psi = 1 at the edge.
+            real(dp), intent(in) :: psi, eta, weaker
+            integer, parameter :: steps = 4
+            real(dp) :: u(2), k1(2), k2(2), k3(2), k4(2), at, h, scale
+            integer :: i, j
+            s%x = r; s%dx = r; s%y = r; s%dy = r
+            u = [psi, eta]
+            do i = n, 0, -1
+                if (i < n) then
+                    h = (r(i) - r(i + 1))/steps
+                    do j = 1, steps
+                        at = r(i + 1) + (j - 1)*h
+                        k1 = slope(at, u, weaker); k2 = slope(at + h/2, u + h/2*k1, weaker)
+                        k3 = slope(at + h/2, u + h/2*k2, weaker); k4 = slope(at + h, u + h*k3, weaker)
+                        u = u + h/6*(k1 + 2*k2 + 2*k3 + k4)
+                    end do
+                end if
+                k1 = slope(r(i), u, weaker)
+                s%x(i) = u(1); s%dx(i) = k1(1); s%y(i) = u(2); s%dy(i) = k1(2)
+            end do
+            scale = 1/u(1)
+            s%x = scale*s%x; s%dx = scale*s%dx; s%y = scale*s%y; s%dy = scale*s%dy
+        end subroutine inwards
+
+        pure function slope(at, u, weaker) result(du)
+            real(dp), intent(in) :: at, u(2), weaker
+            real(dp) :: du(2)
+            du = [u(2)*(pinch%m**2 + (pinch%k*at)**2)/(at*(1 - weaker)), u(1)/at]
+        end function slope
+
+        subroutine jets(i, t, radius, weight, psi, dpsi, eta, deta)
+            integer, intent(in) :: i
+            type(interval_t), intent(in) :: t
+            type(idual_t), intent(out) :: radius, weight, psi, dpsi, eta, deta
+            type(interval_t) :: h, jet(3), k2
+            h = interval(r(i)) - interval(r(i - 1))
+            radius = dual(interval(r(i - 1)) + h*t, h)
+            k2 = interval(pinch%k)*interval(pinch%k)
+            weight = radius/(radius*radius*k2 + dual(interval(real(pinch%m, dp)**2), interval(0.0_dp)))
+            jet = cubic(s%x(i - 1), s%x(i), s%dx(i - 1), s%dx(i), h, t)
+            psi = dual(jet(1), jet(2)); dpsi = dual(jet(2)/h, jet(3)/h)
+            jet = cubic(s%y(i - 1), s%y(i), s%dy(i - 1), s%dy(i), h, t)
+            eta = dual(jet(1), jet(2)); deta = dual(jet(2)/h, jet(3)/h)
+        end subroutine jets
+
+        recursive logical function part(i, from, to, depth) result(yes)
+            ! psi^2 times the determinant of the bracket on the part from..to of cell i
+            integer, intent(in) :: i, depth
+            real(dp), intent(in) :: from, to
+            integer, parameter :: deepest = 14
+            real(dp) :: centre
+            type(idual_t) :: whole, middle, psi, radius, weight, dpsi, eta, deta
+            type(interval_t) :: value
+            centre = (from + to)/2
+            call jets(i, interval(centre), radius, weight, psi, dpsi, eta, deta)
+            middle = weight*(psi*psi/radius - (deta*psi - eta*dpsi)) - eta*eta
+            call jets(i, interval(from, to), radius, weight, psi, dpsi, eta, deta)
+            whole = weight*(psi*psi/radius - (deta*psi - eta*dpsi)) - eta*eta
+            value = middle%v + (interval(from, to) - interval(centre))*whole%d(1)
+            yes = psi%v%lo > 0 .and. value%lo > 0
+            if (yes .or. depth == deepest) return
+            yes = part(i, from, centre, depth + 1)
+            if (yes) yes = part(i, centre, to, depth + 1)
+        end function part
+
+        function density(i, t) result(f)
+            integer, intent(in) :: i
+            type(interval_t), intent(in) :: t
+            type(idual_t) :: f, psi, radius, weight, dpsi, eta, deta
+            call jets(i, t, radius, weight, psi, dpsi, eta, deta)
+            f = (weight*(dpsi*dpsi) + psi*psi/radius)*(interval(r(i)) - interval(r(i - 1)))
+        end function density
+    end subroutine vacuum_energy
 
     pure function cubic(left, right, dleft, dright, h, t) result(jet)
         ! Cubic in t with the values and the slopes per length at both ends of a cell of
