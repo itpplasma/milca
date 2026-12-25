@@ -11,8 +11,7 @@ module milca_ideal_flux_gradient
     use milca_flux_chart, only: flux_point_t, flux_equilibrium_t
     use milca_ideal_flux, only: flux_space_t, density_jets
     use milca_ideal_flux_leaves, only: flux_energy_gradient_array
-    use fortfem_toroidal_nystrom, only: toroidal_nystrom_t, toroidal_nystrom_build, TNYS_OK
-    use milca_vacuum_family, only: vacuum_matrix
+    use milca_vacuum_gradient, only: vacuum_energy_gradient
     use milca_coil_circuits, only: coil_circuits_t
     implicit none
     private
@@ -55,7 +54,8 @@ contains
         logical, intent(in), optional :: kept(:, :)
         type(coil_circuits_t), intent(in), optional :: circuits
         real(dp), parameter :: twopi = 2*acos(-1.0_dp)
-        real(dp) :: xq(space%degree + 3), wq(space%degree + 3), wa, defect, currents, rate
+        real(dp) :: xq(space%degree + 3), wq(space%degree + 3), wa, defect, outside, rate
+        complex(dp) :: currents
         integer :: el, iq, i, j, k, nq, na, ne, nv, ok, bad
         logical :: resistive
         status = 1
@@ -92,16 +92,20 @@ contains
         end do
         !$omp end parallel do
         if (nv > 0) then
-            call add_vacuum(vacuum_grid(1), vacuum_grid(2), ok)
+            call vacuum_energy_gradient(space, equilibrium, vacuum_grid, mu, x, x, &
+                cmplx(sqrt(max(-lambda, 0.0_dp)), 0, dp), gradient%at(:, ne + 1:), &
+                gradient%point(ne + 1:), gradient%wall, outside, currents, ok, surface, &
+                conductance, kept, circuits)
             if (ok /= 0) return
+            defect = defect + outside
         end if
         gradient%defect = defect
         if (resistive) then
             ! The energy Q(x, gamma) vanishes. Its derivative in gamma is that of gamma^2 x^H M x
             ! and the sum of |y|^2 over the wall currents y.
             rate = sqrt(-lambda)
-            gradient%conductance = rate*currents
-            call scale_points(2*rate/(2*rate + currents))
+            gradient%conductance = rate*real(currents, dp)
+            call scale_points(2*rate/(2*rate + real(currents, dp)))
         end if
         if (bad == 0 .and. ieee_is_finite(defect)) status = 0
     contains
@@ -147,128 +151,6 @@ contains
                 end associate
             end do
         end subroutine scale_points
-
-        subroutine add_vacuum(nt, np, ok)
-            ! The vacuum energy is the maximum over the curl-free fields H of
-            ! -int |H|^2 + 2 Re int B1.H^* and the second integral one over the edge, with
-            ! H = B1 at the maximum. Its change is that of these integrals at fixed H:
-            ! no operator of the vacuum is differentiated. The energy is also stationary in the
-            ! currents of walls and coils, whose field is part of H.
-            integer, intent(in) :: nt, np
-            integer, intent(out) :: ok
-            complex(dp), allocatable :: matrix(:, :), fields(:, :, :), edge(:), coupling(:, :), &
-                sources(:), on_wall(:, :, :, :)
-            real(dp), allocatable :: decay(:)
-            complex(dp) :: field(3), xi, flux, along(2)
-            real(dp) :: skew, area(3), jac, weight, slope_jac, slope_b(2), orient, bt, bz
-            type(flux_point_t) :: e
-            integer :: h
-            call vacuum_matrix(equilibrium, space%nfp, space%m, space%n, nt, np, mu, .false., &
-                matrix, skew, ok, surface=surface, edge_field=fields, conductance=conductance, &
-                coupling=coupling, decay=decay, kept=kept, circuits=circuits, wall_field=on_wall)
-            if (ok /= 0) return
-            edge = x(space%radial_dof(space%nr, :))
-            sources = edge
-            if (resistive) then
-                sources = matmul(conjg(transpose(coupling)), edge)/(decay + sqrt(-lambda))
-                currents = sum(abs(sources)**2)
-                sources = [edge, sources]
-            end if
-            if (allocated(on_wall)) call move_wall(nt, np, sources, on_wall)
-            do j = 1, np
-                do i = 1, nt
-                    k = ne + i + nt*(j - 1)
-                    gradient%at(:, k) = [1.0_dp, twopi*(i - 1)/nt, twopi*(j - 1)/(space%nfp*np)]
-                    call equilibrium%evaluate(1.0_dp, gradient%at(2, k), gradient%at(3, k), e)
-                    field = matmul(fields(:, i + nt*(j - 1), :), sources)
-                    area = cross(e%xu(:, 2), e%xu(:, 3))
-                    jac = dot_product(e%xu(:, 1), area); orient = sign(1.0_dp, jac)
-                    area = orient*area
-                    xi = sum(edge*[(exp(cmplx(0, space%m(h)*gradient%at(2, k) &
-                        + space%n(h)*gradient%at(3, k), dp)), h=1, space%nh)])/jac
-                    flux = sum(area*field)
-                    along = matmul(transpose(e%xu(:, 2:3)), field)
-                    bt = e%psi1*(e%iota - e%lam(2)); bz = e%psi1*(1 + e%lam(1))
-                    weight = twopi**2/(nt*np*space%nfp)/mu
-                    defect = defect + weight*orient*real(xi*conjg(bt*along(1) + bz*along(2)), dp)
-                    slope_b = 2*weight*orient*real(xi*conjg(along), dp)
-                    slope_jac = -(slope_b(1)*bt + slope_b(2)*bz)/jac
-                    associate (s => gradient%point(k))
-                        s%x = weight*(sum(abs(field)**2)*area - 2*real(conjg(flux)*field, dp))
-                        s%xu(:, 1) = slope_jac*orient*area
-                        s%xu(:, 2) = slope_jac*cross(e%xu(:, 3), e%xu(:, 1))
-                        s%xu(:, 3) = slope_jac*cross(e%xu(:, 1), e%xu(:, 2))
-                        s%psi1 = (slope_b(1)*bt + slope_b(2)*bz)/e%psi1
-                        s%iota = slope_b(1)*e%psi1
-                        s%lam(1) = slope_b(2)*e%psi1; s%lam(2) = -slope_b(1)*e%psi1
-                    end associate
-                end do
-            end do
-        end subroutine add_vacuum
-
-        subroutine move_wall(nt, np, sources, fields)
-            ! At rest in the potential A, the energy changes with a wall moved by d as if A moved
-            ! along: by the magnetic stress on both sides,
-            !   int 2 Re (B.n)^* (B.d) - |B|^2 d.n dS, n out of the region,
-            ! and in a resistive wall by the metric in rate conductance int |A_t|^2 dS,
-            ! |A_t| = |n x [B]|/(rate conductance).
-            integer, intent(in) :: nt, np
-            complex(dp), intent(in) :: sources(:), fields(:, :, :, :)
-            type(toroidal_nystrom_t) :: wall
-            complex(dp) :: b(3, 2), sheet(3), upper(2)
-            real(dp) :: pull(3, nt*np, 2), metric(2, 2), density, angle, along(3), weight
-            integer :: info, side, p, i2, k2
-            call toroidal_nystrom_build(wall, surface, nt, np, space%nfp, info)
-            if (info /= TNYS_OK) return
-            weight = wall%ht*wall%hz/mu
-            allocate (gradient%wall(3, nt*np), source=0.0_dp)
-            pull = 0
-            do k = 1, nt*np
-                associate (n => wall%normal(:, k), jac => wall%jac(k), xt => wall%xt(:, k), &
-                        xz => wall%xz(:, k))
-                    do side = 1, 2
-                        b(:, side) = matmul(fields(:, k, :, side), sources)
-                        gradient%wall(:, k) = gradient%wall(:, k) + (3 - 2*side)*weight*jac &
-                            *(2*real(conjg(sum(n*b(:, side)))*b(:, side), dp) &
-                            - sum(abs(b(:, side))**2)*n)
-                    end do
-                    if (.not. present(conductance)) cycle
-                    b(:, 1) = b(:, 2) - b(:, 1)
-                    sheet = [n(2)*b(3, 1) - n(3)*b(2, 1), n(3)*b(1, 1) - n(1)*b(3, 1), &
-                        n(1)*b(2, 1) - n(2)*b(1, 1)]
-                    metric(1, :) = [dot_product(xz, xz), -dot_product(xt, xz)]/jac**2
-                    metric(2, :) = [metric(1, 2), dot_product(xt, xt)/jac**2]
-                    upper = matmul(metric, [sum(xt*sheet), sum(xz*sheet)])
-                    density = sum(abs(sheet)**2)
-                    pull(:, k, 1) = jac*(density*(metric(1, 1)*xt + metric(1, 2)*xz) &
-                        - 2*real(conjg(upper(1))*sheet, dp))
-                    pull(:, k, 2) = jac*(density*(metric(2, 1)*xt + metric(2, 2)*xz) &
-                        - 2*real(conjg(upper(2))*sheet, dp))
-                end associate
-            end do
-            if (.not. present(conductance)) return
-            pull = weight/(sqrt(-lambda)*conductance)*pull
-            ! Transposed derivatives of the displacement, which turns with the field periods
-            do k2 = 1, np
-                do i2 = 1, nt
-                    along = 0
-                    do i = 1, nt
-                        along = along + wall%dt(i, i2)*pull(:, i + (k2 - 1)*nt, 1)
-                    end do
-                    do p = 0, space%nfp - 1
-                        angle = twopi*p/space%nfp
-                        sheet = 0
-                        do j = 1, np
-                            sheet = sheet + wall%dzf(j, k2 + p*np)*pull(:, i2 + (j - 1)*nt, 2)
-                        end do
-                        along = along + real([cos(angle)*sheet(1) + sin(angle)*sheet(2), &
-                            cos(angle)*sheet(2) - sin(angle)*sheet(1), sheet(3)], dp)
-                    end do
-                    k = i2 + (k2 - 1)*nt
-                    gradient%wall(:, k) = gradient%wall(:, k) + along
-                end do
-            end do
-        end subroutine move_wall
     end subroutine flux_eigenvalue_gradient
 
     real(dp) function flux_eigenvalue_jvp(gradient, tangent) result(change)
@@ -286,12 +168,6 @@ contains
         end do
         !$omp end parallel do
     end function flux_eigenvalue_jvp
-
-    pure function cross(a, b) result(c)
-        real(dp), intent(in) :: a(3), b(3)
-        real(dp) :: c(3)
-        c = [a(2)*b(3) - a(3)*b(2), a(3)*b(1) - a(1)*b(3), a(1)*b(2) - a(2)*b(1)]
-    end function cross
 
     pure real(dp) function flux_point_dot(g, e) result(product)
         ! Derivatives times a change of the equilibrium data at one point.

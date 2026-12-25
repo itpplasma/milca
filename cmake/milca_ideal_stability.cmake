@@ -52,7 +52,7 @@ if(TARGET milca_gen_support)
 endif()
 target_sources(milca_mhd PRIVATE src/mhd/flux_chart.f90 src/mhd/ideal_flux.f90
     src/mhd/ideal_flux_gradient.f90 src/mhd/ideal_flux_tokamak.f90
-    src/mhd/ideal_mercier.f90 src/mhd/local_ballooning.f90 src/mhd/vacuum_family.f90 src/mhd/wall_surface.f90 src/mhd/nested_flux.f90 src/mhd/ideal_families.f90
+    src/mhd/ideal_mercier.f90 src/mhd/local_ballooning.f90 src/mhd/vacuum_family.f90 src/mhd/vacuum_gradient.f90 src/mhd/wall_surface.f90 src/mhd/nested_flux.f90 src/mhd/ideal_families.f90
     src/mhd/resistive_families.f90 src/mhd/resistive_gradient.f90 src/mhd/resistive_wall.f90)
 add_library(milca_ideal_flux_charts STATIC test/support/ideal_flux_charts.f90)
 target_link_libraries(milca_ideal_flux_charts PUBLIC milca_mhd)
