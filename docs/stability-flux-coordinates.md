@@ -958,7 +958,9 @@ z=\big(rx',\;x,\;\nabla\!\cdot\xi,\;\zeta\big), \tag{S3.53}
 \]
 
 so \(\omega^2\ge-g^2\) if E > 0 for all displacements, and \(\omega^2<-g^2\) if E < 0 for one. The
-leaf `dw_cylinder_form` emits \(a_{ij}\) and \(a_{ij}'\) for floating point and for intervals.
+leaf `dw_cylinder_form` emits \(a_{ij}\) and \(a_{ij}'\) for floating point and for intervals. For m = 0 the divergence does
+not contain t. There \(z=(ru',u,\nabla\cdot\xi,t)\) with \(x=ru\) and \(k\zeta=ru'+2u-\nabla\cdot\xi\) (`dw_axisymmetric_form`), and u
+takes the place of x below.
 
 **Lower bound.** For any continuous w(r) the edge condition gives \(\int(r^2wx^2)'dr=0\) and
 
@@ -983,7 +985,7 @@ v\,\psi(a)^2=\min_\psi\int_a^R\Big[\frac{r\,\psi'^2}{m^2+k^2r^2}+\frac{\psi^2}{r
 +W(a)\psi(a)^2-W(R)\psi(R)^2\Big\}.
 \]
 
-- A positive bracket proves \(v\ge W(a)\). An ideal wall at R has \(\psi(R)=0\). Without a wall \(W=1/(|k|r+|m|)\) keeps the
+- A positive bracket proves \(v\ge W(a)\). An ideal wall at R has \(\psi(R)=0\). Without a wall \(W=1/(|k|r+\max(|m|,1))\) keeps the
   bracket positive for all r and bounds the energy beyond R.
 - The integral of one \(\psi\) with \(\psi(R)=0\) bounds v from above.
 - E > 0 needs in addition \(vF^2\ge w(a)\), and the upper bound of \(\omega^2\) adds \(vF^2a^2x_0(a)^2\) to E.
@@ -993,12 +995,11 @@ fail.
 
 | Test `ideal_cylinder_bounds` | Value | (upper - lower)/\|omega^2\| |
 |---|---|---|
-| b = 1, B_z uniform, \(\nabla\cdot\xi=0\), m = 1, 2, -3 | exact (Bessel functions), inside | 1e-6, 1e-6, 2e-6 |
-| compressible, sheared field, m = 1, -2, 1 | hybrid elements of degree 3 on 64 cells, inside | 1e-6, 1e-6, 2e-6 |
-| the same with a free edge, wall at 1.3 and 2 or none, m = 1, 2, -1 | the same elements with the vacuum in Bessel functions, inside | 1e-6 |
+| b = 1, B_z uniform, \(\nabla\cdot\xi=0\), m = 1, 2, -3, 0 | exact (Bessel functions), inside | 1e-6, 1e-6, 2e-6, 1e-6 |
+| compressible, sheared field, m = 0, 1, -2, 1 | hybrid elements of degree 3 on 64 cells, inside | 1e-6 |
+| the same with a free edge, wall at 1.3 and 2 or none, m = 0, 1, 2, -1 | the same elements with the vacuum in Bessel functions, inside | 1e-6 |
 
-A request of 1e-6 takes 0.3 s on 12 threads. Open: m = 0, and the same construction for coupled
-harmonics, where w is a Hermitian matrix.
+A request of 1e-6 takes 0.3 s on 12 threads. Open: the same construction for coupled harmonics, where w is a Hermitian matrix.
 
 ## Resistive modes
 

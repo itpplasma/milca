@@ -9,6 +9,7 @@ module milca_cylinder_bounds
     ! the integral of d(r^2 w x^2)/dr being zero. If the matrix of the bracket is positive
     ! definite at every r, then E > 0 and omega^2 >= -g2.
     ! Upper bound: E(xi) < 0 for one displacement xi gives omega^2 < -g2.
+    ! m = 0 has z = (r u', u, div xi, t) of dw_axisymmetric_form with x = r u, and u in place of x.
     ! A free edge adds v psi(a)^2 with psi = r b_r = r F x, and v itself is bounded in the same way.
     ! w and xi come from the solution in floating point. Interval arithmetic decides both.
     use, intrinsic :: iso_fortran_env, only: dp => real64
@@ -16,13 +17,14 @@ module milca_cylinder_bounds
         operator(/), mid, width
     use fortnum_idual, only: idual_t, operator(+), operator(-), operator(*), operator(/), &
         operator(**)
-    use milca_ideal_dw_leaves, only: dw_cylinder_form, dw_cylinder_form_interval
+    use milca_ideal_dw_leaves, only: dw_cylinder_form, dw_cylinder_form_interval, dw_axisymmetric_form, &
+        dw_axisymmetric_form_interval
     implicit none
     private
     public :: screw_pinch_t, screw_pinch_bounds
 
     !> B = r b e_theta + bz e_z with b and bz polynomials in r^2, constant term first, in
-    !> units with mu_0 = density = 1, for the harmonic exp(i(m theta + k z)), m /= 0.
+    !> units with mu_0 = density = 1, for the harmonic exp(i(m theta + k z)), k /= 0 if m = 0.
     type :: screw_pinch_t
         real(dp), allocatable :: b(:), bz(:)
         !> Radius of plasma and wall, pressure there and adiabatic index
@@ -37,7 +39,7 @@ module milca_cylinder_bounds
         real(dp) :: wall = 0
     end type screw_pinch_t
 
-    !> At the nodes, in units of r^(|m| - 1): x, y (shoot) and their slopes, and div xi and xi_z
+    !> At the nodes, in units of r^order: x, y (shoot) and their slopes, and div xi and z_4
     type :: solution_t
         real(dp), allocatable :: x(:), dx(:), y(:), dy(:), d(:), z(:)
     end type solution_t
@@ -63,8 +65,9 @@ contains
         lower = -huge(1.0_dp); upper = huge(1.0_dp); status = 1
         aim = 1.0e-6_dp
         if (present(tol)) aim = tol
-        if (.not. (allocated(pinch%b) .and. allocated(pinch%bz)) .or. pinch%m == 0 .or. &
+        if (.not. (allocated(pinch%b) .and. allocated(pinch%bz)) .or. &
             .not. (pinch%a > 0 .and. aim > 0)) return
+        if (pinch%m == 0 .and. .not. abs(pinch%k) > 0) return
         if (size(pinch%b) < 1 .or. size(pinch%bz) < 1) return
         edge = interval(0.0_dp)
         if (pinch%free) then
@@ -134,6 +137,12 @@ contains
         r(n) = a
     end function grid
 
+    pure integer function order(pinch)
+        ! x, or u for m = 0, is r^order times a smooth function next to the axis.
+        type(screw_pinch_t), intent(in) :: pinch
+        order = max(abs(pinch%m) - 1, 0)
+    end function order
+
     pure subroutine form(pinch, r, g2, a, da)
         ! a_ij(r) and da_ij/dr, enclosed over the interval r.
         type(screw_pinch_t), intent(in) :: pinch
@@ -141,6 +150,12 @@ contains
         type(interval_t), intent(out) :: a(10), da(10)
         type(interval_t) :: c(8)
         c = profiles(pinch, r)
+        if (pinch%m == 0) then
+            call dw_axisymmetric_form_interval(r, interval(pinch%k), g2, c(1), c(2), &
+                c(3), c(4), c(5), c(6), c(7), c(8), a(1), a(2), a(3), a(4), a(5), a(6), a(7), a(8), &
+                a(9), a(10), da(1), da(2), da(3), da(4), da(5), da(6), da(7), da(8), da(9), da(10))
+            return
+        end if
         call dw_cylinder_form_interval(r, interval(pinch%m), interval(pinch%k), g2, c(1), c(2), &
             c(3), c(4), c(5), c(6), c(7), c(8), a(1), a(2), a(3), a(4), a(5), a(6), a(7), a(8), &
             a(9), a(10), da(1), da(2), da(3), da(4), da(5), da(6), da(7), da(8), da(9), da(10))
@@ -208,14 +223,14 @@ contains
         type(solution_t), intent(out), optional :: solution
         real(dp), intent(in), optional :: weaker
         real(dp) :: at, u(2), c(3), side(2, 2), h
-        integer :: i, j, n, order
+        integer :: i, j, n, power
         integer, parameter :: parts = 4, first = 40
-        n = ubound(r, 1); order = abs(pinch%m) - 1
+        n = ubound(r, 1); power = order(pinch)
         if (present(solution)) allocate (solution%x(0:n), solution%dx(0:n), solution%y(0:n), &
             solution%dy(0:n), solution%d(0:n), solution%z(0:n))
         crosses = .false.
         call reduced(0.0_dp, c, side)
-        u = [1.0_dp, order*c(1) + c(2)]
+        u = [1.0_dp, power*c(1) + c(2)]
         if (present(solution)) call store(0)
         ! From the axis to the first node in steps of equal ratio
         at = 1.0e-3_dp*r(1)
@@ -233,24 +248,30 @@ contains
                 end do
             end if
             at = r(i)
+            if (present(solution)) call store(i)
             if (u(1) <= 0) then
                 crosses = .true.
                 return
             end if
-            if (present(solution)) call store(i)
         end do
         if (pinch%free) crosses = u(2) + edge%lo*u(1) <= 0
     contains
         subroutine reduced(at, c, side)
-            ! The form at the best div xi and xi_z = -side (r x', x): P, Q, S
+            ! The form at the best z_3 and z_4 = -side (z_1, z_2): P, Q, S
             real(dp), intent(in) :: at
             real(dp), intent(out) :: c(3), side(2, 2)
             real(dp) :: v(4, 4), l, a(10), da(10), p(8)
             integer :: k
             p = mid(profiles(pinch, interval(at)))
-            call dw_cylinder_form(at, real(pinch%m, dp), pinch%k, g2, p(1), p(2), p(3), p(4), &
-                p(5), p(6), p(7), p(8), a(1), a(2), a(3), a(4), a(5), a(6), a(7), a(8), a(9), &
-                a(10), da(1), da(2), da(3), da(4), da(5), da(6), da(7), da(8), da(9), da(10))
+            if (pinch%m == 0) then
+                call dw_axisymmetric_form(at, pinch%k, g2, p(1), p(2), p(3), p(4), &
+                    p(5), p(6), p(7), p(8), a(1), a(2), a(3), a(4), a(5), a(6), a(7), a(8), a(9), &
+                    a(10), da(1), da(2), da(3), da(4), da(5), da(6), da(7), da(8), da(9), da(10))
+            else
+                call dw_cylinder_form(at, real(pinch%m, dp), pinch%k, g2, p(1), p(2), p(3), p(4), &
+                    p(5), p(6), p(7), p(8), a(1), a(2), a(3), a(4), a(5), a(6), a(7), a(8), a(9), &
+                    a(10), da(1), da(2), da(3), da(4), da(5), da(6), da(7), da(8), da(9), da(10))
+            end if
             v = reshape(a([packed]), [4, 4])
             if (pinch%incompressible) then
                 side(1, :) = 0
@@ -269,13 +290,13 @@ contains
         end subroutine reduced
 
         function slopes(at, u) result(f)
-            ! r du/dr for u = (x, y)/r^order
+            ! r du/dr for u = (x, y)/r^power
             real(dp), intent(in) :: at, u(2)
             real(dp) :: f(2), c(3), side(2, 2)
             call reduced(at, c, side)
             f(1) = (u(2) - c(2)*u(1))/c(1)
             f(2) = c(2)*f(1) + c(3)*u(1) - 2*u(2)
-            f = f - order*u
+            f = f - power*u
         end function slopes
 
         subroutine advance()
@@ -294,8 +315,8 @@ contains
             f = 0
             if (i > 0) f = slopes(r(i), u)
             call reduced(r(i), c, side)
-            solution%d(i) = -dot_product(side(1, :), [f(1) + order*u(1), u(1)])
-            solution%z(i) = -dot_product(side(2, :), [f(1) + order*u(1), u(1)])
+            solution%d(i) = -dot_product(side(1, :), [f(1) + power*u(1), u(1)])
+            solution%z(i) = -dot_product(side(2, :), [f(1) + power*u(1), u(1)])
             if (i > 0) f = f/r(i)
             solution%x(i) = u(1); solution%dx(i) = f(1)
             solution%y(i) = u(2); solution%dy(i) = f(2)
@@ -388,8 +409,8 @@ contains
     end function positive
 
     logical function negative(pinch, g2, r, s, edge)
-        ! Whether E < 0 is proven for x = r^(|m| - 1) times the cubic with the values and
-        ! slopes of s at the nodes, and div xi and xi_z linear between their values there,
+        ! Whether E < 0 is proven for x = r^order times the cubic with the values and
+        ! slopes of s at the nodes, and z_3 and z_4 linear between their values there,
         ! times the same power.
         type(screw_pinch_t), intent(in) :: pinch
         real(dp), intent(in) :: g2, r(0:)
@@ -418,7 +439,7 @@ contains
         if (pinch%free) then
             total = interval(s%x(ubound(r, 1)))
             total = interval(edge%hi)*(total*total)
-            do i = 1, 2*abs(pinch%m)
+            do i = 1, 2*(order(pinch) + 1)
                 total = total*interval(pinch%a)
             end do
         end if
@@ -439,7 +460,7 @@ contains
             call form(pinch, rt%v, interval(g2), a, da)
             jet = cubic(s%x(i - 1), s%x(i), s%dx(i - 1), s%dx(i), h, t)
             x = dual(jet(1), jet(2))
-            v(1) = rt*dual(jet(2)/h, jet(3)/h) + interval(abs(pinch%m) - 1)*x
+            v(1) = rt*dual(jet(2)/h, jet(3)/h) + interval(order(pinch))*x
             v(2) = x
             v(3) = line(s%d(i - 1), s%d(i), t); v(4) = line(s%z(i - 1), s%z(i), t)
             f = dual(interval(0.0_dp), interval(0.0_dp))
@@ -450,7 +471,7 @@ contains
                 end do
                 f = f + v(j)*row
             end do
-            f = f*rt**(2*abs(pinch%m) - 1)*h
+            f = f*rt**(2*order(pinch) + 1)*h
         end function density
 
         type(idual_t) function line(left, right, t)
@@ -463,12 +484,13 @@ contains
     end function negative
 
     subroutine vacuum_energy(pinch, edge, status)
-        ! edge = F^2 v, F = m b + k bz at r = a, with the least energy v psi(a)^2 of the vacuum
+        ! edge = F^2 v, F = m b + k bz at r = a, or (a F)^2 v for m = 0, with the least energy
+        ! v psi(a)^2 of the vacuum
         !     int [P psi'^2 + psi^2/r] dr,   P = r/(m^2 + k^2 r^2),   psi = r b_r,
         ! where div b = 0 and the best b_theta and b_z are used. psi = 0 on the wall. With a
         ! function W >= 0 the energy is
         !     int [P psi'^2 + 2 W psi psi' + (W' + 1/r) psi^2] dr + W(a) psi(a)^2 - W psi^2 at the end,
-        ! hence v >= W(a) if the bracket is positive. W = 1/(|k| r + |m|) is such a function for
+        ! hence v >= W(a) if the bracket is positive. W = 1/(|k| r + max(|m|, 1)) is such a function for
         ! all r and bounds the energy beyond the last node without a wall.
         type(screw_pinch_t), intent(in) :: pinch
         type(interval_t), intent(out) :: edge
@@ -492,7 +514,7 @@ contains
             if (pinch%wall > 0) then
                 call inwards(1.0e-8_dp, -1.0_dp, weaker)
             else
-                start = interval(1.0_dp)/(interval(abs(pinch%k))*interval(last) + interval(abs(pinch%m)))
+                start = interval(1.0_dp)/(interval(abs(pinch%k))*interval(last) + interval(max(abs(pinch%m), 1)))
                 call inwards(1.0_dp, -start%lo*(1 - 1.0e-12_dp), weaker)
             end if
             proven = .true.
@@ -529,6 +551,7 @@ contains
         end do
         high = total/(interval(s%x(0))*interval(s%x(0)))
         squared = resonance()
+        if (pinch%m == 0) squared = squared*interval(pinch%a) ! x = a u at the edge
         squared = squared*squared
         edge = squared*interval(max(low%lo, 0.0_dp), high%hi)
         status = 0
