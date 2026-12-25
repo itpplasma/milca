@@ -119,7 +119,7 @@ derivatives in coils, boundary and profiles.
 | resonant error field, island width | tolerances | done, D | |
 | spread of growth rates from coil errors | tolerances | done to second order for errors with the symmetry of the coils | H2 |
 | equilibrium with islands and pressure in real coils | assess | done, D, [W7-X](../benchmarks/coil-box-w7x/README.md#pressure-against-the-nested-state) | C2 |
-| growth rates of stellarators with islands | assess | reduced MHD done, [saturated island of an ellipse](stability-benchmarks.md#saturation-of-a-tearing-mode) stable. Open: a device | S9b |
+| growth rates of stellarators with islands | assess | reduced MHD done, [saturated island of an ellipse](stability-benchmarks.md#saturation-of-a-tearing-mode) stable, [W7-X in its coils](../benchmarks/coil-box-w7x/README.md#growth-rates-of-the-box-state) runs. Open: convergence in the toroidal harmonics on a device | S9b |
 | tearing mode up to saturation | assess | reduced MHD done in tokamaks, [in a stellarator](stability-benchmarks.md#saturation-of-a-tearing-mode) without a second code | G2 |
 | pressure-driven modes up to saturation, whether a linear limit is a hard one | assess | program exists, no case | H4 |
 | full MHD in a torus with islands: compression and parallel flow | assess | cylinder and axisymmetric torus done, saturated island of the torus and stellarators open | H3 |

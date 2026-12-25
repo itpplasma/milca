@@ -10,7 +10,7 @@ program coil_box_equilibrium
     !! of the plasma currents through the 3D Steklov map of the wall, by
     !! Galerkin panels (exterior = 'panels') or by the high-order Nystrom
     !! method on the smooth Fourier wall (exterior = 'nystrom').
-    !! Usage: coil_box_equilibrium input.nml   (namelists /box/, /plasma/)
+    !! Usage: coil_box_equilibrium input.nml   (namelists /box/, /plasma/ and optionally /growth/)
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use coil_box_geometry
     use milca_nonnested_gradient, only: nn_gradient_t, nn_gradient
@@ -26,6 +26,9 @@ program coil_box_equilibrium
         nn_attach_exterior_nystrom
     use fortfem_parametric_bem_high_order, only: bem_pair_options_t, bem_pair_report_t
     use fortfem_meridian_feec_n, only: meridian_qgrad
+    use milca_reduced_mhd, only: rm_layout_t, rm_layout, rm_continue, rm_motion_t, rm_pencil
+    use fortsparse, only: csc_t
+    use milca_shift_invert, only: shift_invert_spectrum
     use milca_ideal_flux_vmec, only: vmec_flux_t, vmec_flux_read
     use milca_flux_chart, only: flux_point_t
     use milca_flux_label, only: flux_label_t, flux_label_build
@@ -98,6 +101,13 @@ program coil_box_equilibrium
         bem_degree, bem_max_degree, exterior, nystrom_nt, nystrom_np, state_file, &
         ballooning_ray, ballooning_turns, ballooning_points, nested_file, density, &
         electron_temperature, ion_temperature, effective_charge, helicity
+    ! Growth rates of the reduced-MHD state with the same sources, islands included, on the mesh of the box: the
+    ! modes nearest to growth_shift (1/s) among the harmonics of the box, a conductor on its wall.
+    ! kg/m^3, Ohm m, m^2/s; chi_par = chi_ratio*conduction.
+    real(dp) :: mass_density = 0, resistivity = 0, conduction = 0, growth_shift = 0
+    real(dp) :: adiabatic_index = 5.0_dp/3
+    integer :: growth_modes = 4
+    namelist /growth/ mass_density, resistivity, conduction, growth_shift, adiabatic_index, growth_modes
     type(vmec_flux_t), target :: nested
     type(bootstrap_field_t) :: bootstrap
     type(flux_label_t) :: labels
@@ -122,7 +132,12 @@ program coil_box_equilibrium
     open (newunit=unit, file=trim(arg), status='old', action='read')
     read (unit, nml=box)
     read (unit, nml=plasma)
+    rewind (unit)
+    read (unit, nml=growth, iostat=st, iomsg=reason)
+    if (st > 0) error stop 'invalid namelist /growth/'
     close (unit)
+    if (mass_density > 0 .and. .not. (resistivity > 0 .and. conduction > 0)) &
+        error stop 'mass_density needs resistivity and conduction'
     if (nphi == 0) nphi = 4*modes + 4
     call system_clock(c0, rate)
     call box_build(trim(coils_file), trim(wall_file), extcur, period, nring, ncore, &
@@ -278,6 +293,7 @@ program coil_box_equilibrium
     end if
     if (len_trim(section_file) > 0) call section(total, field, map, trim(section_file))
     if (ballooning_points > 0) call ballooning()
+    if (mass_density > 0) call growth_rates()
     if (any(island_turns > 0)) then
         call island_chains(total, field, map, period, island_turns, island_m, island_n, &
             island_bracket, island_reach, distance)
@@ -297,6 +313,56 @@ contains
         real(dp), intent(in) :: x(3)
         real(dp), intent(out) :: v(3)
         v = source_peak*chi_perp*nested%b0**2/coil_mu0*labels%pressure_gradient(x)
+    end subroutine
+
+    subroutine growth_rates()
+        ! mu0 = 1: pressure mu0 p, density mu0 rho, magnetic diffusivity eta/mu0.
+        type(nc_problem_t) :: reduced
+        type(nc_report_t) :: steady
+        type(rm_layout_t) :: rlay
+        type(rm_motion_t) :: motion
+        type(csc_t) :: shifted, mass
+        logical, allocatable :: massless(:)
+        real(dp), allocatable :: y(:), residuals(:)
+        complex(dp), allocatable :: values(:), vectors(:, :)
+        real(dp) :: weight(0:modes)
+        integer :: j, n, k
+        ! Without the exterior field and the loop voltage of the full model.
+        reduced%closure%drive = 'V'; reduced%nphi = nphi; reduced%map => map
+        reduced%source_3d => problem%source_3d; reduced%source_flux => problem%source_flux
+        reduced%background = problem%background
+        source_peak = coil_mu0*source_peak
+        reduced%chi_perp = chi_perp; reduced%chi_par = chi_ratio*chi_perp
+        reduced%g_par = coil_mu0/resistivity; reduced%g_perp = reduced%g_par/g_ratio
+        if (allocated(problem%bootstrap)) reduced%bootstrap = coil_mu0*problem%bootstrap
+        rlay = rm_layout(field)
+        allocate (y(rlay%n), source=0.0_dp)
+        call rm_continue(field, reduced, y, steady, st, tol=newton_tolerance, decades=decades)
+        source_peak = source_peak/coil_mu0
+        write (*, '(a,i0,a,i0,2a)') 'reduced state: status ', st, ' Newton steps ', steady%total_steps, &
+            ' ', trim(steady%message)
+        if (st /= 0) error stop 'reduced state'
+        write (*, '(a,es11.3)') 'reduced state: largest mean pressure over phi (Pa) ', &
+            maxval(y(rlay%ip + 1:rlay%ip + rlay%n0))/coil_mu0
+        ! The steady state depends on the ratio of the conductivities only, its growth rates on both.
+        ! The current g_perp E of the steady model would brake the plasma at the rate B^2 g_perp/rho.
+        reduced%g_perp = 1e-12_dp*reduced%g_perp
+        reduced%chi_perp = conduction; reduced%chi_par = chi_ratio*conduction
+        motion%density = coil_mu0*mass_density; motion%gamma = adiabatic_index; motion%shift = growth_shift
+        call rm_pencil(field, reduced, y, motion, shifted, mass, massless, st)
+        if (st /= 0) error stop 'matrices of the growth rates'
+        allocate (values(growth_modes), residuals(growth_modes), vectors(rlay%n, growth_modes))
+        call shift_invert_spectrum(shifted, mass, massless, motion%shift, values, vectors, residuals, st)
+        if (st /= 0) error stop 'growth rates'
+        write (*, '(a)') 'growth: rate (1/s), frequency (rad/s), residual, share of Phi in the harmonics'
+        do j = 1, growth_modes
+            weight = 0
+            do n = 0, 2*rlay%modes
+                k = rlay%iphi + n*rlay%n0
+                weight((n + 1)/2) = weight((n + 1)/2) + sum(abs(vectors(k + 1:k + rlay%n0, j))**2)
+            end do
+            write (*, '(a,2es14.6,es9.1,*(f7.4))') 'growth ', values(j), residuals(j), weight/sum(weight)
+        end do
     end subroutine
 
     logical function state_loaded() result(loaded)

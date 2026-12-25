@@ -3566,6 +3566,12 @@ add_test(NAME coil_box_equilibrium_vacuum_split COMMAND coil_box_equilibrium vac
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/test/data/coil_box)
 set_tests_properties(coil_box_equilibrium_vacuum_split PROPERTIES TIMEOUT 300 PROCESSORS 4
     ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
+# Growth rates of the box in SI units: current diffusion at 28.76 1/s.
+add_test(NAME coil_box_equilibrium_diffusion COMMAND coil_box_equilibrium diffusion.nml
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/test/data/coil_box)
+set_tests_properties(coil_box_equilibrium_diffusion PROPERTIES TIMEOUT 300 PROCESSORS 4
+    PASS_REGULAR_EXPRESSION "growth  -2\\.8[78]"
+    ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
 
 # L4 (first stage): per-n FEEC complex, toroidal-mode BEM and their magnetic
 # coupling from FortFEM; flux-aligned meshes and the per-n Ampere operator
