@@ -120,10 +120,7 @@ mesh.
 `q` at `r = 0.1` is taken over the annulus 0.09-0.11 from the mean of
 `B_theta/r`. The magnetic and kinetic energy of the `m = 1` part is the
 Fourier projection on 400 annuli. An evolution starts from the stationary
-state seeded with its unstable `m = 1` eigenvector. A pumped state is the
-stationary helical state solved from the evolved state by the same
-pseudo-transient Newton iteration. It is stable when the six eigenvalues of its
-linearisation nearest zero have `Re < 0`.
+state seeded with its unstable eigenvector.
 
 The BDF2 Newton systems are solved by FGMRES on the exact Jacobian-vector
 product, preconditioned by a lagged supernodal factor of the assembled
@@ -133,3 +130,32 @@ needed more than `krylov_refactor` (8) products. Perturbed or grown pivots are
 accepted (`verify_perturbed`, `pivot_growth_limit`), since FGMRES iterates on
 the original matrix. The residual and its Jacobian-vector product evaluate the
 pointwise form once per test slot and contract it with the basis.
+
+## Rotational symmetry
+
+A mode `(m, n)` repeats after a rotation by `2 pi/m`. `vrmhd_rotation`
+returns this rotation as a sparse matrix on the unknowns of a mesh that repeats
+as well, and `vrmhd_rotation_reduction` the basis of the fields that it leaves
+unchanged. An evolution in this basis has `m` times fewer unknowns and excludes
+modes that do not repeat.
+
+## Program
+
+`helical_evolution` ([input](../doc/user/mhd/nonlinear.md#mode-of-one-helicity-in-a-cylinder))
+goes through four steps:
+
+1. The axisymmetric stationary state for `q = q0 (1 + (r/w)^(2p))^(1/p)` or for
+   the profiles above.
+2. Its eigenvalues next to a given rate. A mode that the rotation by `2 pi/m`
+   changes belongs to a cylinder `m` times as long and is marked `m`.
+3. BDF2 evolution of the fastest mode that repeats, in the basis above.
+4. Eigenvalues about the final state, held fixed.
+
+Step 4 does not first solve for a stationary island. A turned island is
+stationary as well, so the Jacobian is singular there and Newton's method
+diverges. For the same reason one rate of an island next to zero belongs to
+its rotation and measures the error of the mesh.
+
+The `(2, 1)` tearing mode of the
+[example](../examples/stability/helical_tearing.nml) is
+[compared with reduced MHD](stability-benchmarks.md#tearing-mode-of-a-cylinder-in-full-mhd).

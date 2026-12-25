@@ -22,6 +22,12 @@ module milca_vrmhd_cylinder
     !> d_t T = chi lap T; the section's internal energy 3 n T/2 rescales it.
     type, public :: vrmhd_cylinder_case_t
         real(dp) :: r0 = 10, q0 = 0.9_dp, beta_poloidal = 1, edge_temperature = 0.05_dp
+        !> Poloidal and axial mode number of the helicity: fields depend on r and
+        !> m theta - n z/R0.
+        integer :: mode(2) = [1, 1]
+        !> > 0: q = q0 (1 + (r/q_width)^(2 q_power))^(1/q_power) for Bz = 1, uniform temperature
+        !> and a prescribed current source instead of the Ohmic profiles.
+        real(dp) :: q_width = 0, q_power = 1
         real(dp) :: heat_centre = 0.3_dp, heat_width = 0.1_dp
         real(dp) :: lundquist = 1.0e6_dp, prandtl = 10
         real(dp) :: chi_perpendicular = 2.4e-5_dp, chi_ratio = 1.0e6_dp
@@ -78,6 +84,21 @@ contains
         allocate (x(n), psin(n), sh(n), g(n), gint(n), shape(n), jshape(n), &
             dpsi(n), psi(n), sg(n), work(n), bz2(n))
         x = [(real(i - 1, dp)/(n - 1), i=1, n)]
+        if (c%q_width > 0) then
+            work = (x/c%q_width)**(2*c%q_power)
+            prof%x = x
+            prof%btheta_over_r = 1/(c%r0*c%q0*(1 + work)**(1/c%q_power))
+            prof%jz = 2*prof%btheta_over_r/(1 + work)
+            prof%psi = 0*x
+            call cumulative(prof%btheta_over_r*x, prof%psi)
+            prof%psin = prof%psi/prof%psi(n)
+            prof%sj = prof%jz
+            prof%t = 0*x + c%beta_poloidal*prof%btheta_over_r(n)**2/2
+            prof%dt_over_r = 0*x
+            prof%heat = 0*x
+            call force_balance()
+            return
+        end if
         zj0 = 2/c%q0
         psin = x**2
         sg = 0
@@ -112,7 +133,7 @@ contains
         pressure_average = 2*work(n)
         dt = c%beta_poloidal*btheta_edge**2/2/pressure_average
         allocate (prof%x(n), source=x)
-        allocate (prof%dt_over_r(n), prof%btheta_over_r(n), prof%atheta_over_r(n))
+        allocate (prof%dt_over_r(n), prof%btheta_over_r(n))
         prof%psin = psin
         prof%t = dt*shape
         ! T' = -dt g/gint(n); the axis limits use g ~ r sh(0)/2 and psi' ~ r j(0)/2.
@@ -124,21 +145,25 @@ contains
         prof%btheta_over_r(2:) = dpsi(2:)/x(2:)/c%r0
         prof%psi = psi/c%r0
         prof%sj = zj0*sg/c%r0
-        ! Radial force balance d(p + Bz^2/2)/dr = -B_theta J_z with p = T, Bz(a) = 1.
-        work = prof%dt_over_r*x + prof%btheta_over_r*x*prof%jz
-        call cumulative(work, bz2)
-        prof%bz = sqrt(1 + 2*(bz2(n) - bz2))
-        prof%jtheta_over_r = (prof%dt_over_r + prof%btheta_over_r*prof%jz)/prof%bz
-        call cumulative(prof%bz*x, work)
-        prof%atheta_over_r = prof%bz(1)/2
-        prof%atheta_over_r(2:) = work(2:)/x(2:)**2
-        prof%temperature_axis = prof%t(1)
         prof%ohmic_factor = coefficient
         prof%electric_field = zj0*coefficient/c%r0/c%lundquist
-        prof%q_axis = prof%bz(1)/(c%r0*prof%btheta_over_r(1))
-        prof%axial_period = 2*pi*c%r0
-        status = 0
+        call force_balance()
     contains
+        subroutine force_balance()
+            ! Radial force balance d(p + Bz^2/2)/dr = -B_theta J_z with p = T, Bz(a) = 1.
+            work = prof%dt_over_r*x + prof%btheta_over_r*x*prof%jz
+            call cumulative(work, bz2)
+            prof%bz = sqrt(1 + 2*(bz2(n) - bz2))
+            prof%jtheta_over_r = (prof%dt_over_r + prof%btheta_over_r*prof%jz)/prof%bz
+            call cumulative(prof%bz*x, work)
+            prof%atheta_over_r = 0*x + prof%bz(1)/2
+            prof%atheta_over_r(2:) = work(2:)/x(2:)**2
+            prof%temperature_axis = prof%t(1)
+            prof%q_axis = prof%bz(1)/(c%r0*prof%btheta_over_r(1))
+            prof%axial_period = 2*pi*c%r0
+            status = 0
+        end subroutine
+
         subroutine cumulative(f, integral)
             real(dp), intent(in) :: f(:)
             real(dp), intent(out) :: integral(:)
@@ -191,10 +216,11 @@ contains
     end function
 
     pure function vrmhd_cylinder_symmetry(c) result(symmetry)
-        !! Fields depend on theta - z/R0: screw motion of pitch k = 1/R0.
+        !! Fields depend on m theta - n z/R0: screw motion of pitch k = n/(m R0).
         type(vrmhd_cylinder_case_t), intent(in) :: c
         type(gs_symmetry_t) :: symmetry
-        symmetry = gs_symmetry_t(GS_SCREW, GS_CHART_CARTESIAN, 1/c%r0)
+        symmetry = gs_symmetry_t(GS_SCREW, GS_CHART_CARTESIAN, &
+            c%mode(2)/(c%mode(1)*c%r0))
     end function
 
     subroutine vrmhd_cylinder_mesh(radii, inner, spacing, mm, status)
@@ -412,17 +438,18 @@ contains
             pv(CYL_JZ), w(1), w(2), pa)
     end subroutine
 
-    subroutine vrmhd_cylinder_diagnostics(op, r0, u, edges, q, energy, status)
+    subroutine vrmhd_cylinder_diagnostics(op, r0, u, edges, q, energy, status, m)
         !! Annulus averages over the section quadrature: q = r Bz/(R0 B_theta)
         !! of the averaged field with Bz = 1 (the reduced-model convention) and
         !! with the averaged Bz in the annuli between `edges` (edges > 0), and
-        !! the magnetic and kinetic energy per unit length of the m = 1 part,
-        !! sum_annuli |integral f exp(-i theta) dA|^2/area over 400 equal annuli
+        !! the magnetic and kinetic energy per unit length of the part m (default 1),
+        !! sum_annuli |integral f exp(-i m theta) dA|^2/area over 400 equal annuli
         !! of the polar components (density taken as one in the kinetic part).
         type(vrmhd_section_t), intent(in) :: op
         real(dp), intent(in) :: r0, u(:), edges(:)
         real(dp), intent(out) :: q(2, size(edges) - 1), energy(2)
         integer, intent(out) :: status
+        integer, intent(in), optional :: m
         integer, parameter :: nfine = 400
         real(dp) :: basis(36, op%nlocal), x(2), weight, v(36), radius, polar(6)
         real(dp) :: area(size(edges) - 1), mean(7, size(edges) - 1)
@@ -439,6 +466,7 @@ contains
                 call polar_components(x, v, polar)
                 radius = norm2(x)
                 phase = cmplx(x(1), -x(2), dp)/max(radius, tiny(1.0_dp))
+                if (present(m)) phase = phase**m
                 bin = min(nfine, int(radius*nfine) + 1)
                 fine_area(bin) = fine_area(bin) + weight
                 harmonic(:, bin) = harmonic(:, bin) + weight*polar*phase

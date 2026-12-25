@@ -1,0 +1,16 @@
+! (2, 1) tearing mode of a straight cylinder in full MHD, from its growth to the saturated island:
+! helical_evolution helical_tearing.nml. Units: minor radius, axial field at the wall, mu0 and mass
+! density are 1, times in Alfven times. 5 min on 8 cores.
+&helix
+  m = 2, n = 1
+  r0 = 10                ! length of the cylinder over 2 pi
+  q0 = 1.5, q_width = 0.7, q_power = 2 ! q = q0 (1 + (r/q_width)^4)^(1/2), current held by a source
+  beta_poloidal = 0.1, isothermal = .true.
+  lundquist = 3.3333333e4 ! 1/resistivity
+  prandtl = 0.1           ! viscosity over resistivity
+  growth = 1.5e-3         ! the linear mode is searched next to it
+  seed = 1e-4             ! its largest velocity at the start
+  duration = 20000, output_step = 500
+  eigenvalues = 8, near = 0, 5e-4, 1.5e-3 ! rates of the final state next to these
+  rings = 8, degree = 2, packing = 2
+/

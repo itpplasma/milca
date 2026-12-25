@@ -19,6 +19,7 @@ The status follows the [rule for comparisons](error-control-strategy.md#comparis
 | [rotating ellipse, tearing](#tearing-mode-of-a-rotating-ellipse) | CASTOR3D | within 2.4 % with an ideal wall, 3.8 % without a wall | undecided: the equilibrium alone allows 1.4 %, with viscosity M3D-C1 is 1.6 % below and JOREK 7 % above MILCA |
 | [rotating torus](#tearing-mode-of-a-rotating-torus) | M3D-C1 | change of the tearing rate by rotation within 0.8 % | verified |
 | [tearing mode, saturation](#saturation-of-a-tearing-mode) | JOREK | energy 0.6 to 1.7 % above JOREK from 4 to 18 ms with 16 rings of degree 3 and the same viscosity law | undecided: 1 % of the energy is not explained |
+| [tearing mode in full MHD](#tearing-mode-of-a-cylinder-in-full-mhd) | own reduced-MHD solution | linear rate, energy and decay rate of the island of a long cylinder within 0.1 %, 0.1 % and 1 % | verified |
 | [quasi-helical](#quasi-helical-interchange-4-4) | CASTOR3D | within 2.4 % | undecided: the source rounds iota_0 |
 | [Hessian of the map energy](#hessian-of-the-map-energy) | own second route | torus 1.3e-6, precise QA energies converge to each other | verified |
 | [external kink, resistive wall](#external-kink-with-a-resistive-wall) | analytic dispersion relation, M3D-C1 | within 0.6 % of the relation for wall times of 1 to 1e4 Alfven times, cylinder within 0.1 % of M3D-C1 at 10 and 1.4 % at 1e2, tokamak within 1 % where M3D-C1 is extrapolated to vacuum, 1.3 % elsewhere | verified against the relation, undecided against M3D-C1: 1.3 % in the cylinder at 1e2 unexplained |
@@ -1016,6 +1017,43 @@ Energy of the poloidal field in n = 1 (J). The time counts from the passage thro
 - JOREK with 81 radial elements, 96 poloidal ones or half the time step changes its energies by 0.1 % up to 20 ms. Later the run with 81
   radial elements oscillates differently, 0.423 J instead of 0.404 J after 24 ms.
 - n <= 2 instead of n <= 3 changes the energy after 20 ms by 7 % with 8 rings of degree 2. More than n <= 3 is not tested.
+
+## Tearing mode of a cylinder in full MHD
+
+**Case.** The (2, 1) mode of a cylinder of length 2 pi R_0 with q = 1.5 (1 + (r/0.7)^4)^(1/2), S = 3.33e4, a magnetic Prandtl number
+of 0.1 and constant temperature (`examples/stability/helical_tearing.nml`), from its growth to the saturated island. Units: minor radius,
+axial field and Alfven time. `helical_evolution` solves [full MHD](vrmhd-cylinder.md#program). The reference is reduced MHD with other
+elements, Fourier harmonics and time steps (`benchmarks/reduced-mhd/helical_tearing.py`). Reduced MHD is the limit of a long
+cylinder, in which rates scale like 1/R_0 and energies like 1/R_0^2 at fixed S/R_0.
+
+Full MHD at R_0 = 10. Energy of the poloidal field per length in the harmonic (2, 1):
+
+| elements | linear rate | peak energy | saturated energy | rate at which the island settles |
+|---|---|---|---|---|
+| degree 2, 8 rings | 1.3383e-3 | 9.154e-7 | 7.9e-7 to 8.1e-7 | -1.920e-4 |
+| 12 | 1.3659e-3 | 8.716e-7 | 7.80e-7 to 7.81e-7 | -1.894e-4 |
+| 16 | 1.3681e-3 | 8.706e-7 | 7.790e-7 | -1.884e-4 |
+| degree 3, 10 rings | 1.3669e-3 | 8.711e-7 | 7.794e-7 | -1.896e-4 |
+| reduced MHD, 5 harmonics | 1.3599e-3 | 8.774e-7 | 7.769e-7 | -1.880e-4 |
+
+The saturated energies are extrapolated from t = 24000 to 30000. With 8 and 12 rings the energy depends on the position of
+the island on the mesh.
+
+Linear rates with 12 rings of degree 2 and saturated energies, scaled to R_0 = 10:
+
+| R_0 | linear rate | saturated energy (rings) |
+|---|---|---|
+| 5 | 1.3936e-3 | 7.850e-7 (12) |
+| 10 | 1.3659e-3 | 7.790e-7 (16) |
+| 20 | 1.3590e-3 | 7.772e-7 (16) |
+| reduced MHD | 1.3599e-3 | 7.769e-7 |
+
+- The energy differs from reduced MHD by 1.0 %, 0.27 % and 0.04 % at R_0 = 5, 10 and 20, like 1/R_0^2. The reference changes by 0.5 % from 4 to 5
+  harmonics.
+- **Island in its own cylinder:** stable. No positive rate next to 0, 5e-4 and 1.5e-3 (12 rings) except that of its rotation. Turning the island
+  changes nothing, so this rate vanishes. The mesh leaves 7.8e-6 with 12 rings and 1.3e-6 with 16 at R_0 = 20.
+- **Island in a cylinder twice as long:** unstable. Every second island grows and the others shrink, at 6.79e-4 in full MHD (12 rings)
+  and 5.62e-4, 6.30e-4 and 6.73e-4 in reduced MHD with 2, 3 and 4 harmonics. The evolution does not show it because its fields repeat with the island.
 
 ## Neoclassical tearing mode against JOREK
 
