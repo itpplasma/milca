@@ -165,6 +165,11 @@ add_test(NAME spline_fourier_sensitivity_asymmetric
 set_tests_properties(spline_fourier_sensitivity
     spline_fourier_sensitivity_asymmetric PROPERTIES TIMEOUT 300 PROCESSORS 4
     ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
+add_executable(test_hot_pressure test/test_hot_pressure.f90)
+target_link_libraries(test_hot_pressure PRIVATE milca_ideal_vmec)
+add_test(NAME hot_pressure COMMAND test_hot_pressure)
+set_tests_properties(hot_pressure PROPERTIES TIMEOUT 300 PROCESSORS 4
+    ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
 add_executable(test_coil_pullback test/test_coil_pullback.f90)
 target_link_libraries(test_coil_pullback PRIVATE milca_ideal_vmec)
 add_test(NAME coil_pullback COMMAND test_coil_pullback)

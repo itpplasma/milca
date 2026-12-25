@@ -707,7 +707,8 @@ add_executable(test_equilibrium_harness test/test_equilibrium_harness.f90)
 target_link_libraries(test_equilibrium_harness PRIVATE milca)
 add_test(NAME equilibrium_d8_registry_contract COMMAND test_equilibrium_harness)
 target_sources(milca_mhd PRIVATE src/generated/milca_ideal_map_leaves.f90
-    src/generated/milca_spline_fourier_leaves.f90 src/mhd/spline_fourier_map.f90
+    src/generated/milca_spline_fourier_leaves.f90 src/generated/milca_hot_pressure_leaves.f90
+    src/mhd/hot_pressure.f90 src/mhd/spline_fourier_map.f90
     src/mhd/spline_fourier_surfaces.f90 src/mhd/spline_fourier_sensitivity.f90
     src/mhd/spline_fourier_edge.f90
     src/mhd/spline_fourier_flux_map.f90 src/generated/milca_sf_vacuum_leaves.f90
@@ -2232,7 +2233,7 @@ if(MILCA_FORTSYM_BUILD)
         WILL_FAIL TRUE WORKING_DIRECTORY ${gs_check_dir}/wrong_weight)
     foreach(generator vrmhd_leaves gs_error grad_shafranov ideal_map ideal_xi
             ideal_response_error equilibrium_core curve_chart toroidal_profile
-            spline_fourier_map mrx_beltrami nonnested reduced_mhd islands metriplectic
+            spline_fourier_map hot_pressure mrx_beltrami nonnested reduced_mhd islands metriplectic
             sf_vacuum nested_oracles winslow_seed eulerian_clebsch flux_map
             response_strip_jets
             response_fluid
@@ -2457,6 +2458,12 @@ if(MILCA_FORTSYM_BUILD)
         -DLEAF=milca_spline_fourier_leaves.f90
         -DEXPECTED=${CMAKE_SOURCE_DIR}/src/generated/milca_spline_fourier_leaves.f90
         -DWORK=${CMAKE_BINARY_DIR}/spline-fourier-regeneration
+        -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
+    add_test(NAME hot_pressure_leaves_regeneration COMMAND ${CMAKE_COMMAND}
+        -DGENERATOR=$<TARGET_FILE:gen_hot_pressure>
+        -DLEAF=milca_hot_pressure_leaves.f90
+        -DEXPECTED=${CMAKE_SOURCE_DIR}/src/generated/milca_hot_pressure_leaves.f90
+        -DWORK=${CMAKE_BINARY_DIR}/hot-pressure-regeneration
         -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
     add_test(NAME mrx_beltrami_leaves_regeneration COMMAND ${CMAKE_COMMAND}
         -DGENERATOR=$<TARGET_FILE:gen_mrx_beltrami>

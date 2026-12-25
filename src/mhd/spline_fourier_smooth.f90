@@ -82,6 +82,7 @@ contains
         n = map%nbasis*map%nband*map%nmode; nl = sf_map_border_width(map)
         allocate (d(n), dl(nl))
         cold = map; cold%pres = 0
+        if (allocated(cold%hot)) deallocate (cold%hot)
         call sf_map_solve(cold, tolerance, max_iterations, cold_report, status)
         if (status /= SF_OK) return
         call stiffness(cold, rigid, status)

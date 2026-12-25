@@ -164,7 +164,7 @@ contains
             options%angular_points(1), options%angular_points(2), 0, status, &
             harmonic=map%harmonic, asymmetric=map%asymmetric)
         if (status /= SF_OK) return
-        call sf_map_set_profiles(part, map%profile, map%phiedge)
+        call sf_map_set_profiles(part, map%profile, map%phiedge, map%hot)
         if (allocated(map%current_target)) part%current_target = map%current_target
         mode = [(findloc(map%m == part%m(k) .and. map%n == part%n(k) .and. &
             map%odd == part%odd(k), .true., 1), k=1, part%nmode)]

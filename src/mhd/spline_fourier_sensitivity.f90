@@ -16,6 +16,7 @@ module milca_spline_fourier_sensitivity
     use milca_spline_fourier_leaves, only: sf_point_gradient, sf_point_hessian, &
         sf_point_chip_hessian
     use milca_spline_fourier_surfaces, only: sf_profile_basis
+    use milca_hot_pressure, only: hot_point_t, hot_point, hot_hessian
     implicit none
     private
     public :: sf_data_t, sf_linear_t
@@ -28,6 +29,8 @@ module milca_spline_fourier_sensitivity
         !> Coefficients of iota and mu0 p (sf_profile_basis). With a prescribed
         !> current, the enclosed current (A) at the radial points instead of iota.
         real(dp), allocatable :: iota(:), pressure(:), current(:)
+        !> Coefficients of the anisotropic pressure (hot_pressure_t%profile), if the map has one
+        real(dp), allocatable :: hot(:)
         real(dp) :: phiedge = 0
     end type sf_data_t
 
@@ -35,7 +38,7 @@ module milca_spline_fourier_sensitivity
         type(sf_map_t) :: map
         logical :: free = .false.
         type(indefinite_factor_t) :: factor
-        real(dp), allocatable :: basis_iota(:, :), basis_pressure(:, :)
+        real(dp), allocatable :: basis_iota(:, :), basis_pressure(:, :), basis_hot(:, :)
     contains
         procedure :: init => linear_init
         procedure :: tangent => linear_tangent
@@ -92,6 +95,9 @@ contains
         corner(:nb, :nb) = p%corner
         self%map = p%map
         call sf_profile_basis(map%profile, map%rho**2, self%basis_iota, self%basis_pressure)
+        if (allocated(map%hot)) self%basis_hot = &
+            spread(map%rho**2, 2, size(map%hot%profile))**spread([(st, st=0, size(map%hot%profile) - 1)], &
+            1, map%nrad)
         call indefinite_factor(map, p%ab, self%factor, status, border, corner)
     end subroutine linear_init
 
@@ -103,7 +109,7 @@ contains
         type(sf_map_t), intent(out) :: response
         integer, intent(out) :: status
         real(dp), allocatable :: load(:, :, :), slope(:, :), chip(:), extra(:)
-        real(dp) :: flux(3, self%map%nrad)
+        real(dp) :: flux(4, self%map%nrad)
         associate (map => self%map)
             response = map
             response%y = 0
@@ -124,6 +130,11 @@ contains
                 response%profile%pressure = change%pressure
             end if
             flux(3, :) = matmul(self%basis_pressure, change%pressure)
+            flux(4, :) = 0
+            if (allocated(map%hot) .and. allocated(change%hot)) then
+                response%hot%profile = change%hot
+                flux(4, :) = matmul(self%basis_hot, change%hot)
+            end if
             call second_variation(map, response%y, flux, load, slope)
             if (self%free) load(map%nbasis, :, 1:2) = load(map%nbasis, :, 1:2) + change%edge
             allocate (chip(map%nrad), source=0.0_dp)
@@ -149,7 +160,7 @@ contains
         type(sf_data_t), intent(inout) :: gradient
         integer, intent(out) :: status
         real(dp), allocatable :: lambda(:, :, :), product(:, :, :), slope(:, :)
-        real(dp) :: flux(3, self%map%nrad), chip(self%map%nrad), iota(self%map%nrad)
+        real(dp) :: flux(4, self%map%nrad), chip(self%map%nrad), iota(self%map%nrad)
         associate (map => self%map)
             allocate (lambda, mold=map%y)
             iota = 0
@@ -167,6 +178,11 @@ contains
                     - product(map%nbasis, :, 1:2)
             end if
             gradient%pressure = gradient%pressure - matmul(slope(3, :), self%basis_pressure)
+            if (allocated(map%hot)) then
+                if (.not. allocated(gradient%hot)) allocate (gradient%hot(size(map%hot%profile)), &
+                    source=0.0_dp)
+                gradient%hot = gradient%hot - matmul(slope(4, :), self%basis_hot)
+            end if
             if (allocated(map%current_target)) then
                 gradient%current = weighted(map, chip)
                 gradient%iota = 0*gradient%iota
@@ -259,8 +275,8 @@ contains
     end subroutine solve
 
     subroutine second_variation(map, dy, flux, product, slope)
-        !! For the plasma energy W and f = (Phi'/2 pi, iota Phi'/2 pi, mu0 p) at the
-        !! radial points: product = W_yy dy + W_yf df on every coefficient, the
+        !! For the plasma energy W and f = (Phi'/2 pi, iota Phi'/2 pi, mu0 p, amplitude
+        !! of the anisotropic pressure) at the radial points: product = W_yy dy + W_yf df on every coefficient, the
         !! fixed ones included, and slope = W_fy dy + W_ff df without the second
         !! derivatives in f_1 alone, which no caller needs. The magnetic part of the point energy is
         !! quadratic in the two fluxes, so Euler's identity gives its derivative
@@ -270,10 +286,10 @@ contains
         real(dp), allocatable, intent(out) :: product(:, :, :), slope(:, :)
         ! On the heap: the stack of an OpenMP thread, 512 kB on macOS, is too small.
         real(dp), allocatable :: a(:, :, :), v(:, :, :), dv(:, :, :), gp(:, :, :)
-        real(dp) :: mixed(10, 3), h(10, 10), ff(2), weight
+        real(dp) :: mixed(10, 4), h(10, 10), ff(4), weight
         integer :: color, ee, r, i, j
         allocate (product, mold=dy)
-        allocate (slope(3, map%nrad))
+        allocate (slope(4, map%nrad))
         allocate (a(map%nmode, 0:1, 3), v(map%ntheta, map%nphi, 10), dv(map%ntheta, map%nphi, 10), &
             gp(map%ntheta, map%nphi, 10))
         product = 0; slope = 0
@@ -290,12 +306,13 @@ contains
                     weight = map%wrad(r)*4*pi**2/(map%ntheta*map%nphi)
                     do j = 1, map%nphi
                         do i = 1, map%ntheta
-                            call point(v(i, j, :), map%phip(r), map%chip(r), map%pres(r), &
-                                map%mu0, h, mixed, ff)
+                            call point(map, r, v(i, j, :), h, mixed, ff)
                             gp(i, j, :) = matmul(h, dv(i, j, :)) + matmul(mixed, flux(:, r))
                             slope(:, r) = slope(:, r) + weight*matmul(dv(i, j, :), mixed)
-                            slope(1, r) = slope(1, r) + weight*ff(1)*flux(2, r)
-                            slope(2, r) = slope(2, r) + weight*dot_product(ff, flux(:2, r))
+                            slope(1, r) = slope(1, r) + weight*(ff(1)*flux(2, r) + ff(3)*flux(4, r))
+                            slope(2, r) = slope(2, r) + weight*(dot_product(ff(:2), flux(:2, r)) &
+                                + ff(4)*flux(4, r))
+                            slope(4, r) = slope(4, r) + weight*dot_product(ff(3:), flux(:2, r))
                         end do
                     end do
                     call add_point_gradient(map, r, weight, gp, product)
@@ -305,12 +322,16 @@ contains
         end do
     end subroutine second_variation
 
-    pure subroutine point(v, phip, chip, pres, mu0, h, mixed, ff)
-        !! Second derivatives in v, in v and f, and ff = (w_12, w_22) in the fluxes.
-        real(dp), intent(in) :: v(10), phip, chip, pres, mu0
-        real(dp), intent(out) :: h(10, 10), mixed(10, 3), ff(2)
-        real(dp) :: g(10), c(10), p(55), w, jac, gc, hcc
+    subroutine point(map, r, v, h, mixed, ff)
+        !! Second derivatives in v, in v and f, and ff = (w_12, w_22, w_14, w_24) in f.
+        type(sf_map_t), intent(in) :: map
+        integer, intent(in) :: r
+        real(dp), intent(in) :: v(10)
+        real(dp), intent(out) :: h(10, 10), mixed(10, 4), ff(4)
+        type(hot_point_t) :: at
+        real(dp) :: g(10), c(10), p(55), w, jac, gc, hcc, q(10), first, unit, slope, unused
         integer :: i, j
+        associate (phip => map%phip(r), chip => map%chip(r), pres => map%pres(r), mu0 => map%mu0)
         call sf_point_hessian(v(1), v(2), v(3), v(4), v(5), v(6), v(7), v(8), v(9), v(10), &
             phip, chip, pres, mu0, w, jac, g(1), g(2), g(3), g(4), g(5), g(6), g(7), g(8), &
             g(9), g(10), p(1), p(2), p(3), p(4), p(5), p(6), p(7), p(8), p(9), p(10), p(11), &
@@ -327,7 +348,7 @@ contains
             phip, chip, pres, mu0, gc, c(1), c(2), c(3), c(4), c(5), c(6), c(7), c(8), c(9), &
             c(10), hcc)
         mixed(:, 2) = c
-        ff = [(gc - chip*hcc)/phip, hcc]
+        ff = [(gc - chip*hcc)/phip, hcc, 0.0_dp, 0.0_dp]
         call sf_point_gradient(v(1), v(2), v(3), v(4), v(5), v(6), v(7), v(8), v(9), v(10), &
             phip, chip, 0.0_dp, mu0, w, jac, g(1), g(2), g(3), g(4), g(5), g(6), g(7), g(8), &
             g(9), g(10))
@@ -335,6 +356,29 @@ contains
         call sf_point_gradient(v(1), v(2), v(3), v(4), v(5), v(6), v(7), v(8), v(9), v(10), &
             0.0_dp, 0.0_dp, 1.0_dp, mu0, w, jac, g(1), g(2), g(3), g(4), g(5), g(6), g(7), &
             g(8), g(9), g(10))
-        mixed(:, 3) = g
+        mixed(:, 3) = g; mixed(:, 4) = 0
+        if (.not. allocated(map%hot)) return
+        ! The same composition as in milca_hot_pressure for f_1 and f_2, on which J does not
+        ! depend, from the derivatives of w0 = J e above. first = dw0/df_1, q = J de.
+        at = hot_point(map%hot, map%hot_pres(r), v, phip, chip, pres, mu0)
+        call hot_hessian(at, v, phip, chip, mu0, p)
+        do j = 1, 10
+            do i = 1, j
+                h(i, j) = p(i + j*(j - 1)/2); h(j, i) = h(i, j)
+            end do
+        end do
+        first = (2*at%e*at%jac - chip*gc)/phip
+        call sf_point_gradient(v(1), v(2), v(3), v(4), v(5), v(6), v(7), v(8), v(9), v(10), &
+            phip, chip, at%e, mu0, w, jac, q(1), q(2), q(3), q(4), q(5), q(6), q(7), q(8), &
+            q(9), q(10))
+        mixed(:, 1) = at%tau*mixed(:, 1) - at%curvature*first*q
+        mixed(:, 2) = at%tau*mixed(:, 2) - at%curvature*gc*q
+        ff(1) = at%tau*ff(1) - at%curvature*first*gc
+        ff(2) = at%tau*ff(2) - at%curvature*gc**2
+        ! w = w0 - J (p + f_4 H(e)), and g = -dJ here
+        call map%hot%parallel(1.0_dp, at%e, mu0, unit, slope, unused)
+        mixed(:, 4) = unit*g - slope*q
+        ff(3:) = -slope*[first, gc]
+        end associate
     end subroutine point
 end module milca_spline_fourier_sensitivity

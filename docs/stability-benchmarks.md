@@ -713,6 +713,22 @@ resistivity 1e-5 Ohm m, tearing mode (2, -1) of `examples/stability/tearing_resi
 The rates fall monotonically with the conductance and stay between the two limits, as the bounds
 [(W2)](stability.md#bounds-on-the-growth-rate-with-a-resistive-wall) require. The ellipse meets both limits to 2e-5.
 
+**Family n = 0 plus multiples of the periods.** Its fields can link the torus, so the wall also carries net currents. Rotating ellipse without
+pressure, ideal plasma of density 3.34e-7 kg/m^3, n = 0, +-2 and +-4 with |m| <= 10, b = 1.3, growth rates in 1/s:
+
+| Conductance (S) | closed wall | triangulated wall |
+|---|---|---|
+| no wall | 1322.1 | |
+| 1 | 1318.7 | |
+| 1e2 | 1308.9 | |
+| 1e3 | 1262.6 | 1263.2 |
+| 1e4 | 1183.6 | 1182.5 |
+| 1e6 | 1155.8 | |
+| ideal wall | 1155.5 | |
+
+The triangulated wall has other unknowns for all currents, the net ones included, and an opening of 1e-3 degrees. With 1e-6 Ohm m the plasma
+grows with 1307.3 1/s without a wall and 1170.2 1/s with the wall of 1e4 S.
+
 **Wall with openings.** The circular tokamak above with five equal openings, one per 72 degrees of toroidal angle,
 ideal wall at 1.3 a, 48 x 24 cells per period, width of the openings rounded to cells. Outboard openings are centred at the poloidal angle 0:
 
@@ -1027,6 +1043,7 @@ eta = 5e-5 Ohm m, nu = 0.154 m^2/s and zero pressure. The equilibrium itself has
 | 8 | n <= 6 | 563 | 0.688 | 5.0e-3 | 30 |
 | 8 | n <= 8 | 563 | 0.713 | 5.0e-3 | 20 |
 | 12 | n <= 4 | 575 | 0.642 | 6.5e-2 | 30 |
+| 16 | n <= 4 | | 0.549 | 4.3e-3 | 19.5 |
 | degree 3, 8 rings | n <= 4 | 579 | 0.547 | 4.1e-3 | 30 |
 | 8 | n <= 6 | 579 | 0.589 | 4.0e-3 | 20 |
 | 12 | n <= 4 | 580 | 0.533 | 4.3e-3 | 29 |
@@ -1034,7 +1051,9 @@ eta = 5e-5 Ohm m, nu = 0.154 m^2/s and zero pressure. The equilibrium itself has
 - The mode saturates as in the circular torus. The linear rate of the flux-coordinate solver is 573 1/s in full MHD.
 - The saturated energy is known to about 10 %: degree 3 with 12 instead of 8 rings lowers it by 2.5 %, and n <= 6 instead of n <= 4 raises it by 8 %.
   In the circular torus with the same q it is 0.416 J.
-- With 12 rings of degree 2 the energy in n = 3 keeps growing. Degree 3 does not show this, so it belongs to the mesh.
+- With 12 rings of degree 2 the energy in n = 3 keeps growing. 16 rings and degree 3 do not show this, so it belongs to the mesh.
+- The saturated island is stable. The 16 eigenvalues of the final state next to 100 1/s (degree 3, 8 rings, n <= 4) are all damped,
+  the slowest pair with -4.1 1/s at 116 rad/s. Turning the island is no longer free as in the circular torus, so no eigenvalue is zero.
 - No other code has been run for this case.
 
 ## Tearing mode of a cylinder in full MHD
