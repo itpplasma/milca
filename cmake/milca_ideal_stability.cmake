@@ -217,12 +217,21 @@ set_tests_properties(stability_equilibrium_band PROPERTIES TIMEOUT 600 PROCESSOR
 # Second route to the ideal spectrum from the map energy (docs/stability.md, M5).
 add_executable(test_map_spectrum test/test_map_spectrum.f90)
 target_link_libraries(test_map_spectrum PRIVATE milca_io milca_ideal_vmec)
-foreach(case torus qa)
+foreach(case torus qa pinch)
     add_test(NAME map_spectrum_${case} COMMAND test_map_spectrum ${case})
     set_tests_properties(map_spectrum_${case} PROPERTIES TIMEOUT 120
         ENVIRONMENT "OMP_NUM_THREADS=2;OPENBLAS_NUM_THREADS=1")
     milca_test_labels(map_spectrum_${case} fast CLASSES mhd TARGETS test_map_spectrum)
 endforeach()
+# 4.4556e6 1/s, isotropic 3.54e6, straight pinch 4.39e6.
+file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/hot-pinch/output)
+add_test(NAME nested_equilibrium_hot_pinch COMMAND nested_equilibrium
+    --config ${CMAKE_SOURCE_DIR}/examples/nested-equilibrium/hot_pinch.nml
+    WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/hot-pinch)
+set_tests_properties(nested_equilibrium_hot_pinch PROPERTIES TIMEOUT 120
+    PASS_REGULAR_EXPRESSION "lowest ideal mode: growth rate  4\\.45[0-9]*E\\+06"
+    ENVIRONMENT "OMP_NUM_THREADS=2;OPENBLAS_NUM_THREADS=1")
+milca_test_labels(nested_equilibrium_hot_pinch fast CLASSES mhd TARGETS nested_equilibrium)
 add_executable(benchmark_vacuum_matrix EXCLUDE_FROM_ALL
     benchmarks/stellarator-stability/vacuum_matrix.f90)
 target_link_libraries(benchmark_vacuum_matrix PRIVATE milca_ideal_vmec)

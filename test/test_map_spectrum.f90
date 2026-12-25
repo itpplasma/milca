@@ -9,11 +9,16 @@ program test_map_spectrum
     use milca_equilibrium_import, only: import_profile_t, spline_profile
     use milca_spline_fourier_map
     use milca_map_spectrum, only: map_lowest
+    use milca_hot_pressure, only: hot_pressure_t
     use milca_ideal_flux, only: flux_point, flux_point_t
     use milca_ideal_flux_vmec, only: vmec_flux_t, vmec_flux_read
     use milca_spline_fourier_wout, only: sf_write_wout
     implicit none
     real(dp), parameter :: pi = acos(-1.0_dp)
+    ! pinch: T_par pressure at B = pinch_field and tangent of the field angle over r in the
+    ! toroidal flux s.
+    real(dp), parameter :: pinch_pressure(2) = [0.1_dp, -0.1_dp], pinch_field = 0.8_dp, &
+        pinch_iota(2) = [0.6_dp, -0.3_dp]
     character(16) :: case
     call get_command_argument(1, case)
     select case (case)
@@ -21,8 +26,10 @@ program test_map_spectrum
         call torus()
     case ('qa')
         call qa()
+    case ('pinch')
+        call pinch()
     case default
-        error stop 'usage: test_map_spectrum torus|qa'
+        error stop 'usage: test_map_spectrum torus|qa|pinch'
     end select
 contains
     subroutine torus()
@@ -112,6 +119,159 @@ contains
         if (gap(2) > gap(1)/4) error stop 'qa: no convergence'
     end subroutine qa
 
+    subroutine pinch()
+        ! Internal m = 1 mode with anisotropic pressure: torus of radius 1 and minor radius
+        ! e, n = 0.45/e, against the straight circular pinch, second order in e.
+        integer, parameter :: periods(3) = [6, 12, 24], elements = 24
+        real(dp), parameter :: k = 0.45_dp, t(2) = [1.0_dp, 3.0_dp]
+        type(sf_map_t) :: symmetric, map
+        type(toroidal_profile_t) :: profile
+        type(hot_pressure_t) :: hot
+        real(dp) :: s(5), boundary(4, 0:0, 0:1), e, flux, straight(2), lowest(1), gap(3, 2), limit
+        integer :: i, j, c, m, status
+        s = [(0.25_dp*(i - 1), i = 1, 5)]
+        do c = 1, 2
+            hot%profile = pinch_pressure; hot%anisotropy = t(c); hot%critical_field = pinch_field
+            straight(c) = pinch_eigenvalue(k, t(c), flux)
+            do j = 1, 3
+                e = k/periods(j)
+                call set_profile(profile, s, (pinch_iota(1) + pinch_iota(2)*s)/e, 0*s)
+                boundary = 0
+                boundary(1, 0, 0) = 1; boundary(1, 0, 1) = e; boundary(4, 0, 1) = e
+                call solve(symmetric, profile, 2*pi*flux*e**2, periods(j), boundary, 0, elements, &
+                    [6, 0], hot)
+                call create(map, profile, 2*pi*flux*e**2, periods(j), 6, 1, elements, hot)
+                map%y = 0
+                do i = 1, map%nmode
+                    do m = 1, symmetric%nmode
+                        if (map%m(i) == symmetric%m(m) .and. map%n(i) == 0) &
+                            map%y(:, i, :) = symmetric%y(:, m, :)
+                    end do
+                end do
+                call map_lowest(map, 4*abs(straight(c))/e**2, lowest, status)
+                if (status /= 0) error stop 'pinch: eigenvalue'
+                gap(j, c) = lowest(1)*e**2 - straight(c)
+            end do
+            limit = (4*gap(3, c) - gap(2, c))/3
+            print '(a,f4.1,5es14.6)', 'pinch: T_perp/T_par, straight, torus - straight, limit', &
+                t(c), straight(c), gap(:, c), limit
+            ! The next order leaves 1.6e-5/16 between the last two aspect ratios.
+            if (abs(limit) > 3e-6_dp) error stop 'pinch: limit of large aspect ratio'
+        end do
+    end subroutine pinch
+
+    real(dp) function pinch_eigenvalue(k, t, flux) result(lambda)
+        ! Lowest omega^2 mu0 rho a^2/B(0)^2 of m = 1 in the pinch of radius 1 with the axial
+        ! wave number -k: linear elements, bisection with the number of negative pivots.
+        ! flux: toroidal flux over 2 pi at B(0) = 1.
+        real(dp), intent(in) :: k, t
+        real(dp), intent(out) :: flux
+        integer, parameter :: n = 2000
+        real(dp), parameter :: h = 1.0_dp/n
+        real(dp) :: form(3, 3, n), field(n), y(2), f1(2), f2(2), f3(2), f4(2), low, high
+        integer :: i, it
+        flux = 0.5_dp
+        do it = 1, 40
+            y = [1.0_dp, 0.0_dp]
+            do i = 1, n
+                call pinch_point((i - 1)*h, y, t, k, flux, f1)
+                call pinch_point((i - 0.5_dp)*h, y + h/2*f1, t, k, flux, f2)
+                call pinch_point((i - 0.5_dp)*h, y + h/2*f2, t, k, flux, f3, form(:, :, i))
+                call pinch_point(i*h, y + h*f3, t, k, flux, f4)
+                field(i) = y(1) + h/2*f2(1)
+                y = y + h/6*(f1 + 2*f2 + 2*f3 + f4)
+            end do
+            if (abs(y(2) - flux) < 1e-13_dp) exit
+            flux = y(2)
+        end do
+        low = -1; high = 0
+        do it = 1, 50
+            lambda = (low + high)/2
+            if (pinch_below(form, field, h, lambda)) then
+                high = lambda
+            else
+                low = lambda
+            end if
+        end do
+    end function pinch_eigenvalue
+
+    pure logical function pinch_below(form, field, h, lambda)
+        ! Whether an eigenvalue lies below lambda.
+        real(dp), intent(in) :: form(:, :, :), field(:), h, lambda
+        real(dp) :: c(3, 3), a(2, 2), ends(2, 2), pivot, r
+        integer :: i
+        ! xi and xi' at the midpoint from the two end values.
+        ends = reshape([0.5_dp, -1/h, 0.5_dp, 1/h], [2, 2])
+        pivot = 0; pinch_below = .false.
+        do i = 1, size(field)
+            r = (i - 0.5_dp)*h
+            c = form(:, :, i)
+            c(1, 1) = c(1, 1) - lambda*r
+            c(3, 3) = c(3, 3) - lambda*r/field(i)**2
+            ! The tangential displacement has no radial derivative and is eliminated.
+            a = c(1:2, 1:2) - spread(c(1:2, 3), 2, 2)*spread(c(3, 1:2), 1, 2)/c(3, 3)
+            a = h*matmul(transpose(ends), matmul(a, ends))
+            if (i == 1) then
+                ! A regular m = 1 mode has xi' = 0 on the axis.
+                pivot = sum(a); cycle
+            end if
+            pivot = pivot + a(1, 1)
+            if (pivot <= 0) then
+                pinch_below = .true.; return
+            end if
+            pivot = a(2, 2) - a(1, 2)**2/pivot
+        end do
+    end function pinch_below
+
+    pure subroutine pinch_point(r, y, t, k, flux, slope, form)
+        ! y = (|B|, toroidal flux c over 2 pi). slope: dy/dr from the radial force balance
+        ! d/dr (p_perp + B^2/2) = -tau B_theta^2/r. form: second variation of
+        ! w = B^2/2 - P(c) g(B) per r dr in (xi, xi', e) of the displacement
+        ! xi_r = xi cos, xi x B|_r = e sin of the phase theta - k z:
+        ! dH.Q + J_H.(xi x Q) + 2 w_cB dc Q_par + w_cc dc^2 + w_c xi.grad(xi c'),
+        ! Q = curl(xi x B), dc = -xi c', H = tau B, J_H = curl H.
+        real(dp), intent(in) :: r, y(2), t, k, flux
+        real(dp), intent(out) :: slope(2)
+        real(dp), intent(out), optional :: form(3, 3)
+        real(dp) :: b, d, g, g1, g2, p, p1, turn, turn1, by, bz, tau, tau1, bz1, by1, c1, c2
+        real(dp), dimension(3) :: qr, qy, qz, along, u, v, x, dx
+        b = y(1); d = 1 - t + t*b/pinch_field
+        g = b/pinch_field/d; g1 = (1 - t)/d**2/pinch_field
+        g2 = -2*t*(1 - t)/d**3/pinch_field**2
+        p = pinch_pressure(1) + pinch_pressure(2)*y(2)/flux; p1 = pinch_pressure(2)/flux
+        turn = pinch_iota(1) + pinch_iota(2)*y(2)/flux
+        bz = b/sqrt(1 + (r*turn)**2); by = r*turn*bz
+        tau = 1 - p*g1/b
+        c1 = r*bz
+        slope = [(-tau*r*(turn*bz)**2 - p1*c1*(g - b*g1))/(b*(1 - p*g2)), c1]
+        if (.not. present(form)) return
+        turn1 = pinch_iota(2)/flux*c1
+        bz1 = bz*(slope(1)/b - r*turn*(turn + r*turn1)/(1 + (r*turn)**2))
+        by1 = (turn + r*turn1)*bz + r*turn*bz1
+        tau1 = -p1*c1*g1/b - p*slope(1)*(g2/b - g1/b**2)
+        c2 = bz + r*bz1
+        ! Coefficients in (xi, xi', e): Q, displacement along theta and z.
+        x = [1, 0, 0]; dx = [0, 1, 0]
+        qr = -(by/r - k*bz)*x
+        qy = [-by1, -by, -k]
+        qz = [-(bz/r + bz1), -bz, -1/r]
+        along = (by*qy + bz*qz)/b
+        u = [0.0_dp, 0.0_dp, bz/b**2]; v = [0.0_dp, 0.0_dp, -by/b**2]
+        form = tau*(outer(qr, qr) + outer(qy, qy) + outer(qz, qz) - outer(along, along)) &
+            + (1 - p*g2)*outer(along, along) &
+            - (tau1*bz + tau*bz1)*(outer(v, qr) - outer(x, qz)) &
+            + (tau1*by + tau*(by1 + by/r))*(outer(x, qy) - outer(u, qr)) &
+            + 2*p1*g1*c1*outer(x, along) &
+            - p1*g*(outer(x, c2*x + c1*dx) - c1*outer(u/r - k*v, x))
+        form = r*(form + transpose(form))/2
+    end subroutine pinch_point
+
+    pure function outer(a, b)
+        real(dp), intent(in) :: a(3), b(3)
+        real(dp) :: outer(3, 3)
+        outer = spread(a, 2, 3)*spread(b, 1, 3)
+    end function outer
+
     subroutine set_profile(profile, s, iota, pressure)
         type(toroidal_profile_t), intent(out) :: profile
         real(dp), intent(in) :: s(:), iota(:), pressure(:)
@@ -125,29 +285,31 @@ contains
         call profile%set_hermite_pressure(p%knots, p%values, p%slopes)
     end subroutine set_profile
 
-    subroutine create(map, profile, phiedge, nfp, mpol, ntor, elements)
+    subroutine create(map, profile, phiedge, nfp, mpol, ntor, elements, hot)
         type(sf_map_t), intent(out) :: map
         type(toroidal_profile_t), intent(in) :: profile
         real(dp), intent(in) :: phiedge
         integer, intent(in) :: nfp, mpol, ntor, elements
+        type(hot_pressure_t), intent(in), optional :: hot
         integer :: status
         call sf_map_init(map, nfp, mpol, ntor, elements, 3, 0, 0, 0, status, harmonic=.true.)
         if (status /= SF_OK) error stop 'resolution'
-        call sf_map_set_profiles(map, profile, phiedge)
+        call sf_map_set_profiles(map, profile, phiedge, hot)
     end subroutine create
 
-    subroutine solve(map, profile, phiedge, nfp, boundary, nb, elements, set)
+    subroutine solve(map, profile, phiedge, nfp, boundary, nb, elements, set, hot)
         type(sf_map_t), intent(out) :: map
         type(toroidal_profile_t), intent(in) :: profile
         integer, intent(in) :: nfp, nb, elements
         real(dp), intent(in) :: phiedge, boundary(:, -nb:, 0:)
         integer, intent(in), optional :: set(2)
+        type(hot_pressure_t), intent(in), optional :: hot
         type(sf_map_report_t) :: report
         real(dp), allocatable :: r(:), z(:)
         integer :: status, mn(2)
         mn = [ubound(boundary, 3), nb]
         if (present(set)) mn = set
-        call create(map, profile, phiedge, nfp, mn(1), mn(2), elements)
+        call create(map, profile, phiedge, nfp, mn(1), mn(2), elements, hot)
         call sf_map_set_boundary(map, boundary, nb, status)
         if (status /= SF_OK) error stop 'boundary'
         allocate (r(0:mn(2)), z(0:mn(2)))
