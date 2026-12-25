@@ -390,6 +390,17 @@ $\chi_\parallel/\chi_\perp = 10^8$, $N = 1$. Flux $u_1$ of the island at the res
 | 8 | -2.9e-4 | -2.4e-3 | -2.5 % |
 | 10 | 3.8e-4 | -7.6e-5 | -0.5 % |
 
+**Test `reduced_mhd_tearing_neoclassical`.** The drive acts already in the linear phase, where the pressure follows the
+perturbed field lines outside a thin layer. Rates $10^3\gamma R_0/v_A$ of the 2/1 mode of `reduced_mhd_tearing_growth` with
+$p = p_0(1 - r^2)$ and the bootstrap current $\pm0.2\,r^2$ over $B_0/R_0$, for a pressure without force, against
+`benchmarks/reduced-mhd/cylinder_growth.py`, $R_0/a = 80$:
+
+| bootstrap current | cylinder | P3, 14 rings | P3, 20 rings |
+|---|---|---|---|
+| none | 2.2762 | | |
+| along the plasma current | 3.6367 | 3.6391 | 3.6347 |
+| against it | 1.2164 | 1.2241 | 1.2158 |
+
 ## Verification
 
 - Leaves against the closed forms (D4) to (D8): $2\times10^{-15}$. Leaf
