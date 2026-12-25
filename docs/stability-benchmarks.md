@@ -401,6 +401,23 @@ below -1e-6.
 On 99 surfaces the vacuum field with (m, -3), m = 4 to 11, (m, -5), m = 8 to 14,
 s_c = 0.01 and 16 cells has no eigenvalue below -1e-6.
 
+**Variant with a magnetic well.** Landreman and Paul also publish a boundary optimized for a well in the vacuum field, `new_QA_well` in their
+[data](https://doi.org/10.5281/zenodo.5645413). Same profile and current, 199 surfaces, harmonics as above, gamma = 0:
+
+| <beta> (%) | magnetic well (%) | n odd | n even |
+|---|---|---|---|
+| 0 | 0.5 | none below -1e-6 | -1.8e-5 |
+| 1 | 3.2 | none | -1.7e-5 |
+| 2 | 5.9 | none | -2.0e-5 |
+| 3 | 8.4 | none | -9.0e-4, (5, -2) |
+
+- Up to 2 % the well removes the unstable modes of the precise boundary (-7.1e-3 and -3.0e-3 at 1 %). The value of -2e-5 for even n is there without
+  pressure too, where every mode is stable, and is the same with 24 and 48 cells. It is the error of the equilibrium, not an instability.
+- At 3 % the transform on the axis has fallen to 0.395. The surface iota = 0.4 lies in the plasma and its (5, -2) mode is unstable.
+- Odd n at 1 % stays stable with |n| <= 11 and m <= 32.
+- The Mercier criterion is violated on every surface from 2 % on, because the resonant parallel current outweighs the well.
+  Localized modes of higher order can therefore still be unstable.
+
 **Three equilibrium codes.** <beta> = 1 %, gamma = 5/3, growth rate in 1/s for 1e20 deuterons per m^3,
 inputs in `examples/stability`. The error is the largest surface mean of |(J x B - grad p)_rho|/|p'|
 on s = 0.1 to 0.9.
@@ -994,6 +1011,20 @@ Energy of the poloidal field in n = 1 (J). The time counts from the passage thro
 - JOREK with 81 radial elements, 96 poloidal ones or half the time step changes its energies by 0.1 % up to 20 ms. Later the run with 81
   radial elements oscillates differently, 0.423 J instead of 0.404 J after 24 ms.
 - n <= 2 instead of n <= 3 changes the energy after 20 ms by 7 % with 8 rings of degree 2. More than n <= 3 is not tested.
+
+## Neoclassical tearing mode against JOREK
+
+**Case.** The (2, 1) mode of a circular tokamak that only the bootstrap current drives (`examples/stability/neoclassical_tearing.nml`), with a
+parallel heat diffusivity of 1e8 m^2/s. JOREK model 600 with its bootstrap current, 61 radial and 48 poloidal elements.
+
+**Undecided.** The linear rate of JOREK cannot be read off:
+
+- JOREK has a mode at r < 0.4 m that grows at 1.4e4 1/s with time steps of 0.03 ms and at 1.5e4 1/s with half of that. With 121 radial elements it hides the
+  (2, 1) mode completely.
+- The (2, 1) mode follows from a fit of three exponentials to the field outside of r = 0.4 m. The fit gives 620 to 1200 1/s, depending on the time
+  window. MILCA gives 988 1/s for the reduced model.
+- JOREK takes heat and current sources from the plane phi = 0 (models 303 and 600), so an island distorts them. Its saturated state is not
+  a reference before this is repaired.
 
 ## Quasi-helical interchange (4, 4)
 

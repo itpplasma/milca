@@ -6,7 +6,7 @@ net current on every surface, p = p0 (1 - s), fixed boundary, p0 scaled to the
 given volume-averaged beta.
 
 usage: python3 qa_vmecpp.py BETA_PERCENT OUTDIR
-QA_NS sets the number of surfaces (default 301).
+QA_NS sets the number of surfaces (default 301), QA_INPUT another VMEC input for the boundary.
 """
 import os
 import sys
@@ -24,6 +24,8 @@ URL = ("https://raw.githubusercontent.com/hiddenSymmetries/simsopt/%s/tests/test
 
 
 def deck():
+    if "QA_INPUT" in os.environ:
+        return vmecpp.VmecInput.from_file(os.environ["QA_INPUT"])
     with tempfile.TemporaryDirectory() as folder:
         path = os.path.join(folder, "input.qa")
         urllib.request.urlretrieve(URL, path)
