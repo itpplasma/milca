@@ -6,6 +6,7 @@ program test_vrmhd_fourier_nonlinear
     use milca_vrmhd_fourier
     use milca_vrmhd_fourier_nonlinear
     use milca_vrmhd_fourier_evolve, only: vrmhd_fourier_evolve_t, vrmhd_fourier_evolve_build
+    use milca_nonnested_mapped, only: nn_map_t, nn_map_build
     use fortfem_mesh_2d, only: mesh_2d_t
     use fortfem_meridian_curved_mesh, only: meridian_mesh_t, meridian_mesh_straight
     use fortfem_meridian_feec_n, only: meridian_qgrad, meridian_lagrange_nodes
@@ -32,6 +33,8 @@ program test_vrmhd_fourier_nonlinear
         end do
     case ('preconditioner')
         call preconditioner()
+    case ('mapped')
+        call mapped()
     case default
         error stop 'unknown nonlinear Fourier gate'
     end select
@@ -128,6 +131,68 @@ contains
         end do
         print '(a, 2es12.4)', 'defect without and with coupling ', defect
         call require(defect(1) > 1.0e-3_dp .and. defect(2) < 1.0e-8_dp, 'coupled preconditioner')
+    end subroutine
+
+    subroutine twofold(x, phi, y)
+        ! Torus of elliptic section that turns once around the orbit
+        real(dp), intent(in) :: x(2), phi
+        real(dp), intent(out) :: y(2)
+        real(dp) :: r, z
+        r = x(1) - 2.5_dp; z = x(2) - 0.5_dp
+        y = [2.5_dp + r + 0.3_dp*(r*cos(2*phi) - z*sin(2*phi)), z - 0.3_dp*(r*sin(2*phi) + z*cos(2*phi))]
+    end subroutine
+
+    subroutine mapped()
+        ! On a torus whose shape repeats itself after half an orbit, the product with the linearisation is
+        ! the derivative of the residual. About a state of the harmonic 0, the blocks of the harmonics that
+        ! the shape couples are the whole linearisation, so their factor inverts it.
+        type(vrmhd_fourier_t), target :: op
+        type(vrmhd_parameters_t) :: p
+        type(vrmhd_fourier_evolve_t) :: problem
+        type(nn_map_t) :: map
+        integer, parameter :: angles = 65
+        real(dp), parameter :: shift = 0.37_dp
+        real(dp), allocatable :: source(:, :, :), du(:), s(:, :, :, :), u(:), zero(:), unused(:), y(:), x(:), ax(:), z(:), &
+            plus(:), minus(:)
+        real(dp) :: defect, step, errors(2)
+        integer :: i, j, status
+        call build(GS_ROTATION, [0, 1, 2, 3], op, cells=2, mixed=.true.)
+        call parameters(p)
+        call nn_map_build(op%section%fs, 4, angles, twofold, map, status)
+        call require(status == 0, 'map')
+        call vrmhd_fourier_map(op, map, angles, status)
+        call require(status == 0 .and. op%periods == 2, 'periods of the shape')
+        allocate (source(6, op%section%fs%nq, op%section%fs%mm%topology%n_triangles), source=0.0_dp)
+        allocate (s(6, angles, op%section%fs%nq, op%section%fs%mm%topology%n_triangles), source=0.0_dp)
+        allocate (u(op%ndof), zero(op%ndof), unused(op%ndof), plus(op%ndof), minus(op%ndof), source=0.0_dp)
+        u(:op%section%ndof) = [(0.05_dp*sin(real(i, dp)), i=1, op%section%ndof)]
+        u(:op%section%scalar_fs%n0) = u(:op%section%scalar_fs%n0) + 2
+        u(op%section%offset(5) + 1:op%section%offset(7)) = &
+            u(op%section%offset(5) + 1:op%section%offset(7)) + 1.5_dp
+        call vrmhd_fourier_evolve_build(problem, op, p, source, [(0.0_dp, i=1, op%section%ndof)], u, angles, status)
+        call require(status == 0, 'evolution on the mapped torus')
+        y = pack(u, problem%free)
+        x = [(cos(real(3*i, dp)), i=1, size(y))]
+        allocate (ax(size(y)), z(size(y)))
+        call problem%linearize(0.0_dp, y, 0*y, shift, status)
+        call require(status == 0, 'linearisation on the mapped torus')
+        call problem%apply(x, ax)
+        do j = 1, 2
+            step = 0.00002_dp/2**(j - 1)
+            du = step*unpack(x, problem%free, zero)
+            call vrmhd_fourier_nonlinear_residual(op, p, u + du, shift*du, zero, zero, s, plus, unused, status)
+            call require(status == 0, 'positive difference state')
+            call vrmhd_fourier_nonlinear_residual(op, p, u - du, -shift*du, zero, zero, s, minus, unused, status)
+            call require(status == 0, 'negative difference state')
+            errors(j) = norm2(pack((plus - minus)/(2*step), problem%free) - ax)/norm2(ax)
+        end do
+        print '(a, 2es12.4)', 'mapped torus, errors of the derivative ', errors
+        call require(errors(2) < 1.0e-3_dp .and. abs(errors(1)/errors(2) - 4) < 0.5_dp, 'derivative on the mapped torus')
+        call problem%precondition(ax, z, status)
+        call require(status == 0, 'solve on the mapped torus')
+        defect = norm2(z - x)/norm2(x)
+        print '(a, es12.4)', 'mapped torus, defect of the factor ', defect
+        call require(defect < 1.0e-10_dp, 'factor of the harmonics that the shape couples')
     end subroutine
 
     subroutine derivatives(kind, mixed)

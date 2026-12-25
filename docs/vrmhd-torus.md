@@ -326,6 +326,34 @@ about a third of its radial spacing, so the poloidal Alfven rate there, about
 
 [Comparison with the flux-coordinate solver and the cylinder](stability-benchmarks.md#tearing-mode-of-a-torus-in-full-mhd).
 
+## Mapped torus
+
+A stellarator is the image $X$ of a torus with circular section at the same toroidal angle. With the label $\rho$ and the angle $\theta$ of the flux
+surfaces as polar coordinates of the circle, the finite elements and toroidal harmonics of the torus serve both. $F$ is the Jacobian of $X$ in the
+frames $(R, \varphi, Z)$. Scalars and velocities keep their components, $A$ and $J$ are covariant (`vrmhd_map`):
+
+$$\nabla g = F^{-T}\hat\nabla\hat g,\qquad \nabla v = (\hat\nabla\hat v)F^{-1},\qquad A = F^{-T}\hat A,\qquad
+\nabla\times A = \frac{F\,\hat\nabla\times\hat A}{\det F}. \tag{M1}$$
+
+The weak form at each point is that of the [torus](vrmhd-weak-form.md). $\hat A$ tangential to the wall keeps its meaning, and
+$\nabla\cdot B = 0$ holds exactly.
+
+**Start** (`vrmhd_nested`). With the fluxes $2\pi\psi(\rho)$ and $2\pi\chi(\rho)$, $\theta + \lambda$ the angle of straight field lines,
+
+$$\hat A = \psi\,\hat\nabla(\theta + \lambda) - \chi\,\hat\nabla\varphi \tag{M2}$$
+
+contains nothing of the shape. $\hat A$ and $\hat J = F^T J$ are projected on the elements. The residual of this state is a constant load, the loop
+voltage and heating that hold the equilibrium.
+
+**Solves.** A shape with $N$ periods couples the harmonics $n$ and $n'$ where $n - n'$ or $n + n'$ is a multiple of $N$. The factor contains
+these blocks and leaves out the coupling by the amplitude of the mode, which FGMRES corrects. Without the coupling by the shape, a flow that is
+nearly incompressible on the torus is not so for the factor, and a solve needs hundreds of iterations. Growth rates are eigenvalues next to a
+rate $\sigma > 0$ from
+
+$$(\mathcal J + \sigma\mathcal M)\,y = \mathcal M x. \tag{M3}$$
+
+FGMRES solves it with the coupled linearisation. The gradients in $A$ have the rate 0, far from $\sigma$, and need no multipliers.
+
 ## Open questions
 
 - The geodesic-acoustic frequency is taken in the form in which Winsor et al.

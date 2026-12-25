@@ -142,6 +142,7 @@ contains
                 lj(7), lj(9), lj(10), sr(1), sr(2), sr(3), sr(4), sr(5), sr(6), &
                 sr(7), sr(8), sr(9), sr(10), sz(2), sz(3), sz(4), sz(5), sz(6), &
                 sz(7), sz(8), sz(9), sz(10))
+            sz(1) = zj(1)
             lj = 0
         else
             call vmec_state_jet(self%state, rho, theta, zeta, rj, zj, lj)

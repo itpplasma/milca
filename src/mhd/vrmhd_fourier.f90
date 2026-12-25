@@ -10,6 +10,9 @@ module milca_vrmhd_fourier
         vrmhd_orbit_velocity_screw, vrmhd_orbit_curl_rotation, &
         vrmhd_orbit_curl_screw
     use fortfem_meridian_curved_mesh, only: meridian_mesh_t
+    use fortfem_meridian_feec_n, only: meridian_qgrad
+    use milca_nonnested_mapped, only: nn_map_t, nn_map_jet
+    use milca_vrmhd_map, only: vrmhd_frame_t, vrmhd_frame
     use milca_shift_invert, only: shift_invert_spectrum
     use fortsparse, only: csc_t, csc_from_triplet, fortsparse_status_t, status_ok
     implicit none
@@ -22,7 +25,13 @@ module milca_vrmhd_fourier
         integer :: ndof = 0
         integer, allocatable :: harmonic(:), offset(:), copies(:)
         logical, allocatable :: fixed(:)
+        !> Set by vrmhd_fourier_map for a domain that is the image of the torus: at each angle,
+        !> quadrature point and triangle
+        type(vrmhd_frame_t), allocatable :: frame(:, :, :)
+        !> Equal parts of the orbit that repeat the shape, 0 for the same shape at each angle
+        integer :: periods = 0
     end type
+    public :: vrmhd_fourier_map
     public :: vrmhd_fourier_build, vrmhd_fourier_data, vrmhd_fourier_residual
     public :: vrmhd_fourier_jacobian, vrmhd_fourier_wavenumber, vrmhd_fourier_spectrum, vrmhd_fourier_gauge
 contains
@@ -73,6 +82,67 @@ contains
             end do
         end do
     end subroutine
+
+    subroutine vrmhd_fourier_map(op, map, angles, status)
+        !! Moves the domain of op, a torus, to its image under map, built on op%section%fs. angles: points
+        !! on the orbit of vrmhd_fourier_nonlinear_residual.
+        type(vrmhd_fourier_t), intent(inout) :: op
+        type(nn_map_t), intent(in) :: map
+        integer, intent(in) :: angles
+        integer, intent(out) :: status
+        real(dp) :: x(2), y(2), weight, f(3, 3), det, val(op%section%fs%nl0), grad(2, op%section%fs%nl0)
+        integer :: t, q, a
+        status = 2
+        if (op%section%symmetry%kind /= GS_ROTATION) return
+        associate (fs => op%section%fs)
+            allocate (op%frame(angles, fs%nq, fs%mm%topology%n_triangles))
+            do t = 1, size(op%frame, 3)
+                do q = 1, fs%nq
+                    call meridian_qgrad(fs, t, q, x, weight, val, grad, status)
+                    if (status /= 0) return
+                    do a = 1, angles
+                        call nn_map_jet(map, fs%sp(0)%dof(:, t), val, grad, x, &
+                            2*acos(-1.0_dp)*(a - 1)/angles, y, f, det)
+                        status = merge(0, 3, det > 0)
+                        if (status /= 0) return
+                        op%frame(a, q, t) = vrmhd_frame(f)
+                    end do
+                end do
+            end do
+        end associate
+        op%periods = shape_periods(op)
+    end subroutine
+
+    pure integer function shape_periods(op) result(periods)
+        ! Greatest common divisor of the harmonics around the orbit in the frames, without those small
+        ! against the largest one. It selects blocks of the preconditioner alone.
+        type(vrmhd_fourier_t), intent(in) :: op
+        complex(dp) :: amplitude(3, 3)
+        real(dp) :: largest((size(op%frame, 1) - 1)/2)
+        integer :: n, a, q, t, k, rest
+        largest = 0
+        do n = 1, size(largest)
+            do t = 1, size(op%frame, 3)
+                do q = 1, size(op%frame, 2)
+                    amplitude = 0
+                    do a = 1, size(op%frame, 1)
+                        amplitude = amplitude + op%frame(a, q, t)%f*exp(cmplx(0.0_dp, &
+                            2*acos(-1.0_dp)*n*(a - 1)/size(op%frame, 1), dp))
+                    end do
+                    largest(n) = max(largest(n), maxval(abs(amplitude))/size(op%frame, 1))
+                end do
+            end do
+        end do
+        periods = 0
+        if (.not. maxval(largest) > 1.0e-10_dp) return
+        do n = 1, size(largest)
+            if (largest(n) <= 1.0e-3_dp*maxval(largest)) cycle
+            k = n
+            do while (k > 0)
+                rest = mod(periods, k); periods = k; k = rest
+            end do
+        end do
+    end function
 
     pure real(dp) function vrmhd_fourier_wavenumber(op, b) result(kappa)
         type(vrmhd_fourier_t), intent(in) :: op

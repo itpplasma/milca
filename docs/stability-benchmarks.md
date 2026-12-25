@@ -21,6 +21,8 @@ The status follows the [rule for comparisons](error-control-strategy.md#comparis
 | [tearing mode, saturation](#saturation-of-a-tearing-mode) | JOREK | energy 0.6 to 1.7 % above JOREK from 4 to 18 ms with 16 rings of degree 3 and the same viscosity law | undecided: 1 % of the energy is not explained |
 | [error field against rotation](#penetration-of-an-error-field) | own quasi-linear cylinder | rotation stops 2.8 % earlier at R_0 = 20 a, of which 2 % are toroidal, field and rotation afterwards within 1.2 % | verified |
 | [tearing mode in full MHD](#tearing-mode-of-a-cylinder-in-full-mhd) | own reduced-MHD solution | linear rate, energy and decay rate of the island of a long cylinder within 0.1 %, 0.1 % and 1 % | verified |
+| [the same in a torus](#tearing-mode-of-a-torus-in-full-mhd) | flux-coordinate solver, own cylinder | linear rate within 0.06 %, energy of the island at R_0 = 10 a within 0.2 % of the cylinder | verified |
+| [the same in a stellarator](#tearing-mode-of-a-rotating-ellipse-in-full-mhd) | flux-coordinate solver | linear rate of a rotating ellipse within 0.6 % | verified, saturation open |
 | [quasi-helical](#quasi-helical-interchange-4-4) | CASTOR3D | within 2.4 % | undecided: the source rounds iota_0 |
 | [Hessian of the map energy](#hessian-of-the-map-energy) | own second route | torus 1.3e-6, precise QA energies converge to each other | verified |
 | [the same with anisotropic pressure](#hessian-of-the-map-energy) | straight pinch, own radial eigenproblem | torus within 2e-4 of the pinch in the limit of large aspect ratio, for T_perp = T_par and 3 T_par | verified |
@@ -1150,6 +1152,38 @@ Linear rate of the (2, 1) mode at a pressure of 1.3e-6 B_0^2/mu_0 on the axis:
 - At 20 times the pressure the rates are 1.1717e-3 and 1.1398e-3, 2.8 % apart, and 0.3 % apart at 0.3 of the viscosity. The viscous stress of
   `toroidal_evolution` is traceless, that of `mhd_stability` is not.
 - A small mode evolves at its eigenvalue: 1.8454e-4 against 1.8453e-4 on 5 rings of degree 2 (test `toroidal_evolution_evolution`).
+
+**Saturation.** Same case, harmonics n = 0, 1 and 2, elements of degree 3, until t = 16000. Magnetic energy of n = 1:
+
+| | peak | at t = 16000 | saturated | rate at which the island settles |
+|---|---|---|---|---|
+| torus, 8 rings | 5.47e-5 | 5.000e-5 | | |
+| torus, 12 rings | 5.42e-5 | 4.956e-5 | 4.883e-5 | -1.95e-4 |
+| cylinder of the same length | 5.47e-5 | | 4.895e-5 | -1.88e-4 |
+
+- The saturated energy is extrapolated with an exponential from t = 14000 to 16000, 4.887e-5 from t = 12000. It differs from the cylinder by 0.2 %.
+
+## Tearing mode of a rotating ellipse in full MHD
+
+**Case.** A rotating ellipse with four field periods, major radius 10 m, minor radius 1 m and q = 2 inside the plasma
+(`examples/stability/rotating_ellipse_four.nml`), eta = 5e-5 Ohm m, mass density 3.344e-7 kg/m^3, ideal wall, isothermal.
+`stellarator_evolution` uses finite elements in the mapped section and the coupled toroidal harmonics up to n = `modes`. `mhd_stability` uses
+flux coordinates on the same equilibrium. The surface q = 2 is not resonant with a harmonic of the shape.
+
+Rate of the (2, -1) mode in 1/s at a viscosity of 0.1546 m^2/s:
+
+| `modes` | degree 2, 9 rings | degree 3, 8 rings | degree 3, 12 rings |
+|---|---|---|---|
+| 3 | | | 511.1 |
+| 5 | 508.8 | 511.1 | 511.6 |
+| 9 | 504.6 | | |
+| 13 | 504.6 | | |
+
+- `mhd_stability` gives 502.3 with 32 cells and 503.3 with 48, extrapolated 504.3.
+- `modes = 9` is needed. The equilibrium has the harmonics n = 4 and 8, and n = 8 couples n = 1 to 7 and 9.
+- The finer mesh raises the rate by 2.7 at `modes = 5`. Added to 504.6 this is 507.3, 0.6 % above `mhd_stability`.
+- At a tenth of the viscosity 9 rings of degree 2 give 571.1 against 569.0, 0.4 % apart.
+- The circular torus in the same program has 482.2 against 481.9.
 
 ## Neoclassical tearing mode against JOREK
 
