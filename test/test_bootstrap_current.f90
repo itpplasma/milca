@@ -18,8 +18,8 @@ program test_bootstrap_current
     use fortopt_trust_region, only: trust_region_options_t, trust_region_result_t, &
         TR_CONVERGED
     use milca_flux_chart, only: flux_point_t
-    use milca_flux_label, only: flux_label_t, flux_label_build, flux_heat_source
-    use ideal_flux_charts, only: circle_t, cylinder_t, rippled_t
+    use milca_flux_label, only: flux_label_t, flux_label_build
+    use ideal_flux_charts, only: circle_t, rippled_t
     use milca_bootstrap_current
     implicit none
     real(dp), parameter :: pi = acos(-1.0_dp), mu0 = 4e-7_dp*pi
@@ -168,9 +168,9 @@ contains
         type(rippled_t) :: eq
         type(flux_label_t) :: labels
         type(flux_point_t) :: p, q
-        type(cylinder_t) :: cylinder
-        real(dp) :: u(3), v(3), miss, error, source(0:50)
-        integer :: i
+        real(dp), parameter :: h = 1e-4_dp
+        real(dp) :: u(3), v(3), w(3), x(3), g(3), miss, error
+        integer :: i, j
         call flux_label_build(eq, 2, labels)
         error = 0
         do i = 1, 200
@@ -187,12 +187,23 @@ contains
         call labels%find(p%x - 0.05_dp*u/norm2(u), v, q, miss)
         print '(a,2es24.16)', 'label: outside ', miss, v(1)
         if (miss < 0.049_dp .or. v(1) < 1 - 1e-12_dp) error stop 'label: outside'
-        ! Pressure with the slope -2 twist^2 rho in a cylinder
-        cylinder%profile = 5
-        call flux_heat_source(cylinder, 1, source)
-        error = maxval(abs(source/(4*cylinder%twist**2) - 1))
-        print '(a,es10.2)', 'label: error of the heat source ', error
-        if (error > 1e-10_dp) error stop 'label: heat source'
+        ! grad p against differences of rho between points h to each side in (R, phi, Z)
+        call eq%evaluate(0.6_dp, 0.8_dp, 0.5_dp, p)
+        x = [norm2(p%x(:2)), p%x(3), atan2(p%x(2), p%x(1))]
+        do i = 1, 3
+            do j = 1, 2
+                w = 0; w(i) = h*(3 - 2*j)
+                w = p%x + [w(1)*cos(x(3)) - w(2)*sin(x(3)), w(1)*sin(x(3)) + w(2)*cos(x(3)), w(3)]
+                call labels%find(w, v, q, miss)
+                u(j) = v(1)
+            end do
+            g(i) = p%pp*(u(1) - u(2))/(2*h)
+        end do
+        error = norm2(labels%pressure_gradient(x) - g)/norm2(g)
+        print '(a,es10.2)', 'label: error of grad p ', error
+        if (.not. error < 1e-6_dp) error stop 'label: grad p'
+        x(1) = x(1) + 5
+        if (any(labels%pressure_gradient(x) /= 0)) error stop 'label: grad p outside'
     end subroutine label
 
     subroutine ridge()

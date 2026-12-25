@@ -75,6 +75,15 @@ contains
             -sin(phi)*ax + cos(phi)*ay, 0.0_dp]
     end function
 
+    subroutine heat_flux(x, v)
+        ! chi_perp grad p = chi_perp J x B
+        real(dp), intent(in) :: x(3)
+        real(dp), intent(out) :: v(3)
+        real(dp) :: b(3), j(3), p
+        call closed(x(:2), x(3), b, j, p)
+        v = chi_perp*[j(2)*b(3) - j(3)*b(2), j(3)*b(1) - j(1)*b(3), j(1)*b(2) - j(2)*b(1)]
+    end subroutine
+
     function source3(x, phi) result(src)
         ! S = -chi_perp div(J x B) by complex steps in Cartesian.
         real(dp), intent(in) :: x(2), phi
@@ -233,6 +242,7 @@ program test_nonnested_landreman
     integer :: k, modes, nlev, lev, nr0, mapped = 0
     real(dp) :: ratio, v_exact, current, decades
     real(dp), allocatable :: eb(:), ep(:), ed(:), ev(:)
+    real(dp) :: efield, epres, evolt
     real(dp) :: rate(4)
     character(16) :: arg
     call get_command_argument(1, arg)
@@ -280,7 +290,7 @@ program test_nonnested_landreman
     allocate (eb(nlev), ep(nlev), ed(nlev), ev(nlev))
     if (mapped == 1) then
         do lev = 1, nlev
-            call run_mapped(nr0*2**(lev - 1), eb(lev), ep(lev), ev(lev))
+            call run_mapped(nr0*2**(lev - 1), .false., eb(lev), ep(lev), ev(lev))
         end do
         rate(:3) = log([eb(nlev - 1)/eb(nlev), ep(nlev - 1)/ep(nlev), &
             ev(nlev - 1)/ev(nlev)])/log(2.0_dp)
@@ -288,6 +298,9 @@ program test_nonnested_landreman
         if (rate(1) < k - 0.3_dp) error stop 'mapped field order'
         if (rate(2) < k + 0.6_dp) error stop 'mapped pressure order'
         if (rate(3) < k - 0.5_dp) error stop 'mapped loop voltage order'
+        ! The same source as the divergence of the heat flux
+        call run_mapped(nr0*2**(nlev - 1), .true., efield, epres, evolt)
+        if (maxval([efield/eb(nlev), epres/ep(nlev), evolt/ev(nlev)]) > 1.2_dp) error stop 'mapped source flux'
         print '(a)', 'PASS: NN2 coupled Landreman family 1 on a mapped domain'
         stop
     end if
@@ -308,11 +321,12 @@ program test_nonnested_landreman
     if (rate(4) < k - 0.5_dp) error stop 'loop voltage order'
     print '(a)', 'PASS: NN2 coupled Landreman family 1'
 contains
-    subroutine run_mapped(nr, efield, epres, evolt)
+    subroutine run_mapped(nr, flux, efield, epres, evolt)
         ! The exact state on the rotating ellipse: wall data (A trace, p_b)
         ! and the net current from the exact state on the physical domain,
         ! errors against the exact state at the mapped quadrature points.
         integer, intent(in) :: nr
+        logical, intent(in) :: flux
         real(dp), intent(out) :: efield, epres, evolt
         type(flux_mesh_t) :: fm
         type(nc_report_t) :: report
@@ -353,6 +367,9 @@ contains
         problem%chi_perp = chi_perp; problem%chi_par = ratio*chi_perp
         problem%g_par = 1; problem%g_perp = 1/ratio
         problem%source_3d => source3; problem%g_par_shape_3d => g_shape3
+        if (flux) then
+            problem%source_3d => null(); problem%source_flux => heat_flux
+        end if
         problem%current = current
         problem%map => map
         v_exact = 2*acos(-1.0_dp)*wref/problem%g_par

@@ -115,7 +115,8 @@ contains
         if (.not. all(ieee_is_finite(perturbation))) return
         if (.not. all(ieee_is_finite(theta))) return
         if (length_scale <= 0 .or. pressure_scale <= 0) return
-        if (associated(problem%source_3d) .or. allocated(problem%fitted)) return
+        if (associated(problem%source_3d) .or. associated(problem%source_flux)) return
+        if (allocated(problem%fitted)) return
         prov%field = field; prov%problem = problem
         prov%base = base; prov%perturbation = perturbation
         prov%fixed = nc_fixed(field, problem)

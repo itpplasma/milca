@@ -108,4 +108,7 @@ The entries `density` (m^-3), `electron_temperature`, `ion_temperature` (eV, coe
 [bootstrap current](https://github.com/itpplasma/milca/blob/main/docs/equilibrium-nonnested-nn2.md#nested-equilibrium-as-input) of a
 quasi-symmetric field. There is then no loop voltage.
 
+Compare two values of `chi_ratio`. Parallel conduction leaks across the surfaces in proportion to it: with 8 toroidal modes the pressure on the axis of a
+quasi-axisymmetric stellarator is 7 % low at 1e5, 0.7 % at 1e4 and correct at 1e3. Islands flatten the pressure only at large ratios, so they need more modes instead.
+
 [Benchmarks](benchmarks.html) lists the comparisons with other codes.
