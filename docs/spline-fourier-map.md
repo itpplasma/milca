@@ -249,6 +249,7 @@ The difference is exact because $E$ is quadratic in $B_e$.
   with a free edge, its derivatives in the logarithm of every coil current and in every
   coil point. `nested_equilibrium` writes them with
   [`coil_growth_file`](../doc/user/nested-equilibrium.md).
+- `coil_symmetry` does the same for the [deviation from quasi-symmetry](stability-flux-coordinates.md#deviation-from-quasi-symmetry).
 - `sf_edge_tangent` and `sf_edge_pullback` do the same for the
   [field on the plasma edge](#field-on-the-plasma-edge).
 - Open: errors that break the symmetry of the state.

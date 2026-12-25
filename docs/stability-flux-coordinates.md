@@ -673,6 +673,38 @@ the product with a change and the VMEC coefficients follow from the same routine
 | `ideal_flux_vmec_gradient` | derivatives in the coefficients of a VMEC state with two field periods and both angle origins off the symmetry planes, which changes the eigenvalue by 2e-8: the sum over the coefficients equals the derivative along the changed state to 1e-13. Differences of re-solved eigenvalues approach it to 2e-8 at order 6. For the ballooning limit both agree to 1e-9. With a free edge the displacement of an ideal wall agrees to 2e-5. With a resistive wall the growth rate agrees to 2e-5 on 28 x 20 points, its derivative in the conductance to 5e-11, in the position of the wall to 4e-6. For n = 0, where the wall carries net currents, the energy agrees to 1e-4. With a coil per period and an opening in the wall the change by all data agrees to 7e-4 for an ideal and 6e-5 for a resistive wall, 8e-5 and 7e-6 on 40 x 28 points. The vacuum energy agrees in the position of the coils to 5e-3 and 5e-5 on these grids, in that of the wall with an opening to 1.5e-2 and 1.3e-3, also for different left and right modes at a complex rate |
 | `resistive_modes_gradient` | the same state with resistivity and viscosity: growth rate and frequency of a damped wave in all data agree with differences of re-solved modes to 1e-8, in the resistivity to 2.5e-8. With flow, ion drift and viscosity along the field they agree to 4e-9, in the speed of the flow to 1.3e-7. With a free edge, without a wall, with an ideal and with a resistive one, and for n = 0 to 6.5e-5 on 28 x 20 points of the edge and 6e-6 on 40 x 28, in the position of the wall to 1.1e-4 and 2.3e-5, in its conductance to 4e-8 |
 
+## Deviation from quasi-symmetry
+
+A field is quasi-symmetric with the helicity N if |B| on a surface depends on theta_B - N zeta_B only, with the Boozer
+angles theta_B and zeta_B. There B_theta = I and B_zeta = G are constant on the surface, hence
+
+\[
+\frac{\mathbf B\times\nabla|B|\cdot\nabla\psi}{|B|^3}=\mp t_1,\quad
+t_1=\frac{\psi'(B_\theta\partial_\zeta-B_\zeta\partial_\theta)|B|}{\sqrt g\,|B|^3},\qquad
+t_2=\frac{\mathbf B\cdot\nabla|B|}{|B|^3}
+=\frac{\psi'(\iota\partial_\theta+\partial_\zeta)|B|}{\sqrt g\,|B|^3},
+\]
+
+and with d_zeta |B| = -N d_theta |B| the sum
+
+\[
+f=(\iota-N)\,t_1+(G+NI)\,t_2
+\]
+
+vanishes. t_1, t_2 and the averages G and I of B_zeta and B_theta do not depend on the angles as long as no current crosses the
+surface, so f is taken in the angles of the equilibrium. `flux_symmetry_error` (`milca_flux_symmetry`) gives
+
+\[
+Q=\Big(\frac1K\sum_{k=1}^{K}\frac{\sum\sqrt g f^2}{\sum\sqrt g}\Big|_{\rho_k}\Big)^{1/2}
+\]
+
+over the surfaces rho_k and its derivatives at all points, from the leaves `flux_symmetry` and `flux_symmetry_gradient`. `coil_symmetry`
+(`milca_coil_growth`) takes them to the coils like those of a [growth rate](spline-fourier-map.md#derivatives-in-the-data).
+
+- `ideal_flux_symmetry`: a circular torus with constant B_zeta has f = 2 N psi'/B_zeta sin(theta), which Q meets to rounding.
+- `spline_fourier_current_sensitivity_kink`: the derivatives in currents and points of the coils agree with re-solved free-boundary
+  equilibria to 1e-6. Q in Boozer angles differs by 2.5e-5 for every resolution of these angles, through the force error of the equilibrium.
+
 ## Free plasma edge
 
 At a fixed edge D^rho vanishes at rho = 1. At a free edge its boundary value is

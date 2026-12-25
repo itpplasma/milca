@@ -114,6 +114,7 @@ program gen_ideal_flux
     call emit_force()
     call emit_ballooning()
     call emit_ballooning_gradient()
+    call emit_symmetry()
     call emit_straight_angle()
     call emit_angle_change()
     ! Covariant B_theta, B_zeta and sqrt(g), the data of the Boozer and
@@ -663,6 +664,35 @@ contains
         call writer%emit('flux_ballooning_gradient', names, outputs, roots)
     end subroutine emit_ballooning_gradient
 
+    subroutine emit_symmetry()
+        ! Data of the deviation from quasi-symmetry (docs/stability-flux-coordinates.md): sqrt(g),
+        ! the covariant B_theta and B_zeta, t1 = B x grad B . grad psi/B^3 up to its sign and
+        ! t2 = B . grad B/B^3, B = |B|, and the derivatives of their sum with the weights w1 to w5.
+        type(expr_t) :: b2, slope(2:3), roots(44), variables(39), weight(5), cov(2:3)
+        character(8) :: names(44), outputs(44)
+        integer :: ii
+        b2 = dot3(b, b)
+        do ii = 2, 3
+            cov(ii) = dot3(b, xu(:, ii)); slope(ii) = dot3(b, bu(:, ii))
+        end do
+        roots(1) = jac; roots(2) = cov(2); roots(3) = cov(3)
+        roots(4) = psi1*(cov(2)*slope(3) - cov(3)*slope(2))/(jac*b2**2)
+        roots(5) = (sb(1)*slope(2) + sb(2)*slope(3))/(jac*b2**2)
+        names(1:39) = inames
+        outputs(1:5) = [character(8) :: 'jac', 'bt', 'bz', 't1', 't2']
+        call writer%emit('flux_symmetry', names(1:39), outputs(1:5), roots(1:5))
+        do ii = 1, 39
+            variables(ii) = sym(trim(names(ii)))
+            outputs(ii) = 'g'//trim(names(ii))
+        end do
+        do ii = 1, 5
+            write(names(39 + ii), '(a,i1)') 'w', ii
+            weight(ii) = sym(trim(names(39 + ii)))
+        end do
+        roots(6:44) = vjp(roots(1:5), variables, weight)
+        call writer%emit('flux_symmetry_gradient', names, outputs(1:39), roots(6:44))
+    end subroutine emit_symmetry
+
     subroutine emit_straight_angle()
         ! Jets of R and Z in (rho, theta*, zeta), theta* = theta + lambda,
         ! from their jets and those of lambda in (rho, theta, zeta) at the
@@ -991,6 +1021,21 @@ contains
         call wrapped_call('flux_ballooning_gradient', given &
             //',l1,s(6),along,mu,c(1),c(2),c(3),value,bz,'//slope//',dl1,ds(6)')
         call writer%line('end subroutine flux_ballooning_gradient_array')
+        call writer%line('pure subroutine flux_symmetry_array(xu, xuu, s, lam, value)')
+        call writer%line('    ! s = (psi1, psi2, iota, iota1, pp), value = (sqrt(g), B_theta, B_zeta, t1, t2)')
+        call writer%line('    use, intrinsic :: iso_fortran_env, only: dp => real64')
+        call writer%line('    real(dp), intent(in) :: xu(3,3), xuu(3,3,3), s(5), lam(7)')
+        call writer%line('    real(dp), intent(out) :: value(5)')
+        call wrapped_call('flux_symmetry', given//','//elements('value', 5))
+        call writer%line('end subroutine flux_symmetry_array')
+        call writer%line('pure subroutine flux_symmetry_gradient_array(xu, xuu, s, lam, w, &')
+        call writer%line('        dxu, dxuu, ds, dlam)')
+        call writer%line('    use, intrinsic :: iso_fortran_env, only: dp => real64')
+        call writer%line('    real(dp), intent(in) :: xu(3,3), xuu(3,3,3), s(5), lam(7), w(5)')
+        call writer%line('    real(dp), intent(out) :: dxu(3,3), dxuu(3,3,3), ds(5), dlam(7)')
+        call writer%line('    dxuu = 0')
+        call wrapped_call('flux_symmetry_gradient', given//','//elements('w', 5)//','//slope)
+        call writer%line('end subroutine flux_symmetry_gradient_array')
     end subroutine emit_gradient_wrappers
 
     subroutine gradient_arguments(given, slope)

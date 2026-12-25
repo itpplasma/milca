@@ -27,7 +27,8 @@ program nested_equilibrium
         nested_vacuum, nested_newton_estimate
     use milca_nested_current, only: nested_match_current, nested_iota_surfaces
     use milca_makegrid_circuits, only: makegrid_circuits_read
-    use milca_coil_growth, only: coil_growth_t, coil_growth
+    use milca_coil_growth, only: coil_slope_t, coil_growth_t, coil_growth, coil_symmetry
+    use milca_spline_fourier_sensitivity, only: sf_linear_t
     use milca_spline_fourier_flux_map, only: sfu_map_t, sfu_report_t, sfu_init, sfu_start, &
         sfu_solve, sfu_point, sfu_surface_point, sfu_energy, sfu_solve_free, sfu_circulation, &
         SFU_OK, SFU_NOT_CONVERGED
@@ -100,6 +101,9 @@ program nested_equilibrium
     ! coil_growth_file: input of mhd_stability for an ideal mode, whose growth rate and its
     ! derivatives in the coils of coils_file are written with the equilibrium
     character(512) :: coil_growth_file
+    ! symmetry_surfaces: s of the surfaces on which the deviation from the quasi-symmetry
+    ! helicity is taken, written with the same derivatives
+    real(dp) :: symmetry_surfaces(16)
     type(sf_vacuum_t) :: exterior
     real(dp) :: extcur(extcur_max)
     integer :: mgrid_degree
@@ -183,7 +187,7 @@ program nested_equilibrium
         map_mpol, lambda_form, angular_points, raxis_cc, zaxis_cs, direction, direct_chart, &
         deck_raxis_cc, deck_zaxis_cs, &
         bootstrap, density, electron_temperature, ion_temperature, effective_charge, helicity, wout_file, &
-        coil_growth_file
+        coil_growth_file, symmetry_surfaces
 
     nfp = 1; mpol = 1; ntor = 0; phiedge = 1
     rbc = 0; rbs = 0; zbc = 0; zbs = 0; iota = 0; pressure = 0
@@ -197,7 +201,7 @@ program nested_equilibrium
     map_ntor = -1; fourier_tolerance = 1e-4_dp
     mesh_tolerance = 1e-4_dp
     iota_nodes = -1
-    wout_file = ''; coil_growth_file = ''
+    wout_file = ''; coil_growth_file = ''; symmetry_surfaces = -1
     free_boundary = .false.; mgrid_file = ''; external_sources = ''; coils_file = ''; extcur = 0; mgrid_degree = 5
     vacuum_alpha = 0.6_dp; vacuum_sources = 0; vacuum_tolerance = 0; vacuum_stiffness_every = 1; free_mpol_start = 6
     free_bordered = .true.; free_solver = 'newton'; free_angle = 'frozen'
@@ -612,7 +616,7 @@ contains
         call result%write('energy_seconds', sf_report%energy_s, 's', 'energy, gradient, lambda')
         call result%write('hessian_seconds', sf_report%hessian_s, 's', 'Hessian assembly')
         call result%write('factor_seconds', sf_report%factor_s, 's', 'factorisation and solves')
-        if (len_trim(coil_growth_file) > 0) call coil_derivatives(sf)
+        if (len_trim(coil_growth_file) > 0 .or. any(symmetry_surfaces >= 0)) call coil_derivatives(sf)
         call result%close()
         if (len_trim(wout_file) > 0 .and. solve_status == SF_OK) then
             call sf_write_wout(sf, trim(wout_file), 401, status)
@@ -703,16 +707,41 @@ contains
 
     subroutine coil_derivatives(sf)
         type(sf_map_t), intent(in) :: sf
+        type(sf_linear_t) :: linear
         type(coil_growth_t) :: growth
+        type(coil_slope_t) :: slope
         character(:), allocatable :: reason
-        real(dp), allocatable :: current(:)
-        integer :: k
+        real(dp), allocatable :: current(:), s(:)
+        real(dp) :: error
+        integer :: k, ok
         if (.not. (free_boundary .and. free_closure == 'pressure' .and. len_trim(coils_file) > 0 .and. &
             solve_status == SF_OK)) &
-            call fail('coil_growth_file needs a converged free boundary with pressure balance and coils_file')
+            call fail('coil_growth_file and symmetry_surfaces need a converged free boundary with' &
+                //' pressure balance and coils_file')
+        s = pack(symmetry_surfaces, symmetry_surfaces >= 0)
+        if (any(s <= 0 .or. s >= 1)) call fail('symmetry_surfaces must lie between 0 and 1')
         select type (coils)
         type is (sf_direct_field_t)
-            call coil_growth(sf, exterior, coils, trim(coil_growth_file), growth, reason)
+            call linear%init(sf, ok, exterior)
+            if (ok /= 0) call fail('derivatives in the coils: the equilibrium has no regular Hessian' &
+                //' or no prescribed current')
+            current = coils%weight
+            call result%write('coil_current', current, 'A', 'current of each coil', dims='coil')
+            call result%write('coil_points', coils%coils%a, 'm', 'points of the coils', dims='xyz,point')
+            call result%write('coil_first', [(real(coils%coils%first(k), dp), k=1, coils%coils%ncoil)], &
+                '1', 'first point of each coil', dims='coil')
+            if (size(s) > 0) then
+                call coil_symmetry(linear, sf, exterior, coils, s, helicity, error, slope, ok)
+                if (ok /= 0) call fail('symmetry_surfaces: derivative of the deviation')
+                call result%write('symmetry_error', error, '1', &
+                    'root mean square deviation from quasi-symmetry on symmetry_surfaces')
+                call result%write('symmetry_coil_current', slope%current, '1', &
+                    'd symmetry_error / d ln(current) of each coil', dims='coil')
+                call result%write('symmetry_coil_points', slope%points, '1/m', &
+                    'd symmetry_error / d point of the coils', dims='xyz,point')
+            end if
+            if (len_trim(coil_growth_file) == 0) return
+            call coil_growth(linear, sf, exterior, coils, trim(coil_growth_file), growth, reason)
             if (len(reason) > 0) call fail('coil_growth_file: '//reason)
             call result%write('growth_rate', growth%rate, '1/s', &
                 'largest growth rate of the mode family of coil_growth_file, 0 if stable')
@@ -723,11 +752,6 @@ contains
                 'd growth_rate / d ln(current) of each coil', dims='coil')
             call result%write('growth_coil_points', growth%points, '1/s/m', &
                 'd growth_rate / d point of the coils', dims='xyz,point')
-            current = coils%weight
-            call result%write('coil_current', current, 'A', 'current of each coil', dims='coil')
-            call result%write('coil_points', coils%coils%a, 'm', 'points of the coils', dims='xyz,point')
-            call result%write('coil_first', [(real(coils%coils%first(k), dp), k=1, coils%coils%ncoil)], &
-                '1', 'first point of each coil', dims='coil')
         end select
     end subroutine
 
