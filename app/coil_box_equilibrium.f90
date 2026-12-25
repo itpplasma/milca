@@ -21,12 +21,19 @@ program coil_box_equilibrium
     use milca_equilibrium_state, only: EQ_VALUES, EQ_BR, EQ_BZ, EQ_BPHI
     use milca_nonnested_mapped, only: nn_map_t, nn_map_point, nn_split_field_t
     use milca_nonnested_coupled, only: nc_problem_t, nc_layout_t, nc_report_t, &
-        nc_layout, nc_continue, nc_solve, nc_store, nc_background
+        nc_layout, nc_continue, nc_solve, nc_store, nc_background, nc_tabulate
     use milca_nonnested_exterior, only: nn_exterior_t, nn_attach_exterior_mapped, &
         nn_attach_exterior_nystrom
     use fortfem_parametric_bem_high_order, only: bem_pair_options_t, bem_pair_report_t
     use fortfem_meridian_feec_n, only: meridian_qgrad
+    use milca_ideal_flux_vmec, only: vmec_flux_t, vmec_flux_read
+    use milca_flux_chart, only: flux_point_t
+    use milca_flux_label, only: flux_label_t, flux_label_build, flux_table, flux_heat_source
+    use milca_bootstrap_current, only: bootstrap_plasma_t, bootstrap_field_t, bootstrap_field_build
     implicit none
+    ! Internal procedures are passed as arguments. With static host variables
+    ! they need no trampoline.
+    save
     character(len=512) :: coils_file = '', wall_file = '', arg
     real(dp) :: extcur(64) = 0, tolerance = 1.0e-10_dp
     integer :: period = 1, nring = 8, ncore = 8, nthmax = 256, order = 2, modes = 4
@@ -77,11 +84,26 @@ program coil_box_equilibrium
     ! ballooning_turns toroidal turns to each side.
     real(dp) :: ballooning_ray(5, 8) = 0, ballooning_turns = 6
     integer :: ballooning_points = 0
+    ! Nested equilibrium of the same coils (VMEC file). The heat source is source_peak times the
+    ! one that holds its pressure without islands. The slope of that pressure has to vanish at the
+    ! edge, because the plasma has no contact with a wall there. density, in power series of s of
+    ! n_e (m^-3), T_e and T_i (eV), adds the bootstrap current of a quasi-symmetric field and no loop
+    ! voltage. |B| depends on theta_B - helicity*period*phi_B.
+    character(len=512) :: nested_file = ''
+    real(dp) :: density(10) = 0, electron_temperature(10) = 0, ion_temperature(10) = 0
+    real(dp) :: effective_charge = 1
+    integer :: helicity = 0
     namelist /plasma/ axis_rc, axis_zs, source_peak, source_width, chi_perp, &
         chi_ratio, g_par, g_ratio, decades, newton_tolerance, beta_range, &
         source_steps, source_halvings, plasma_current, free_boundary, trace_states, bem_nphi, &
         bem_degree, bem_max_degree, exterior, nystrom_nt, nystrom_np, state_file, &
-        ballooning_ray, ballooning_turns, ballooning_points
+        ballooning_ray, ballooning_turns, ballooning_points, nested_file, density, &
+        electron_temperature, ion_temperature, effective_charge, helicity
+    type(vmec_flux_t), target :: nested
+    type(bootstrap_field_t) :: bootstrap
+    type(flux_label_t) :: labels
+    real(dp) :: heating(0:200)
+    character(len=256) :: reason
     type(nn_exterior_t) :: exterior_map
     type(bem_pair_options_t) :: bem_options
     type(bem_pair_report_t) :: bem_report
@@ -118,6 +140,23 @@ program coil_box_equilibrium
     problem%map => map
     call nc_background(field, problem, box_field_cyl, st)
     if (st /= 0) error stop 'coil field at the quadrature points'
+    if (len_trim(nested_file) > 0) then
+        call vmec_flux_read(trim(nested_file), 1.0_dp, nested, st, reason)
+        if (st /= 0) error stop 'nested_file'
+        call flux_label_build(nested, period, labels)
+        call flux_heat_source(nested, period, heating)
+        heating = heating*chi_perp*nested%b0**2/coil_mu0
+        problem%source_3d => nested_source
+    end if
+    if (density(1) > 0) then
+        if (len_trim(nested_file) == 0) error stop 'the bootstrap current needs nested_file'
+        if (plasma_current /= 0) error stop 'plasma_current with a bootstrap current'
+        call bootstrap_field_build(nested, period, nested%b0, bootstrap_plasma_t(density, &
+            electron_temperature, ion_temperature, effective_charge, helicity), bootstrap, st)
+        if (st == 0) call nc_tabulate(field, problem, bootstrap_vector_at, problem%bootstrap, st)
+        if (st /= 0) error stop 'bootstrap current'
+        problem%closure%drive = 'V'
+    end if
     total%field => field; total%map => map; total%background => box_field_cyl
     if (free_boundary .and. exterior == 'nystrom') then
         if (nystrom_np == 0) nystrom_np = isotropic_np(nystrom_nt)
@@ -228,6 +267,8 @@ program coil_box_equilibrium
         'p_max (Pa)= ', pmax, ' <p>= ', pmean, ' <beta>= ', &
         2*coil_mu0*pmean/b2mean, ' volume (m^3)= ', volume, ' V= ', report%voltage, &
         ' s= ', real(c1 - c0, dp)/rate
+    if (allocated(exterior_map%current_row)) write (*, '(a,es11.3)') 'net toroidal current (A)= ', &
+        dot_product(exterior_map%current_row, x(lay%ia + exterior_map%magnetic_dofs))/coil_mu0
     if (report%divergence > 1.0e-12_dp) error stop 'divergence'
     if (2*coil_mu0*pmean/b2mean < beta_range(1) .or. &
         2*coil_mu0*pmean/b2mean > beta_range(2)) error stop '<beta> outside beta_range'
@@ -248,6 +289,21 @@ program coil_box_equilibrium
         if (distance > max_island_distance) error stop 'island distance'
     end if
 contains
+    subroutine bootstrap_vector_at(x, v)
+        real(dp), intent(in) :: x(3)
+        real(dp), intent(out) :: v(3)
+        v = bootstrap%at(x)
+    end subroutine
+
+    function nested_source(x, phi) result(s)
+        real(dp), intent(in) :: x(2), phi
+        real(dp) :: s, u(3), miss
+        type(flux_point_t) :: p
+        s = 0
+        call labels%find([x(1)*cos(phi), x(1)*sin(phi), x(2)], u, p, miss)
+        if (miss < 1.0e-9_dp*x(1)) s = source_peak*flux_table(heating, u(1))
+    end function
+
     logical function state_loaded() result(loaded)
         integer :: u, n
         loaded = .false.

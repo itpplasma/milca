@@ -100,9 +100,11 @@ module milca_nonnested_coupled
         procedure(nc_scalar3_i), pointer, nopass :: g_par_shape_3d => null()
         type(nn_fitted_source_t), allocatable :: fitted ! frozen copied seed/profile
         logical, allocatable :: floating(:) ! V0 boundary nodes of a conductor
-        ! Existing PR47 coil-driven fixed Gamma_c. Response periods are zero;
-        ! nonzero net plasma current requires a separate harmonic response.
+        ! Energy of the vacuum outside the domain in the boundary values of A.
         type(csc_t) :: exterior
+        ! exterior holds the field of a net toroidal current. Its energy then
+        ! fixes the toroidal period of A, which is otherwise a gauge.
+        logical :: net_current = .false.
         real(dp), allocatable :: coil_drive(:)
         ! Optional fixed phi-preserving map of the reference domain onto the
         ! physical one (milca_nonnested_mapped). Fields are then reference
@@ -334,7 +336,7 @@ contains
             mask(lay%il + 1:lay%il + lay%nv) = .false.
             ! Existing PR47 gauge and covariant toroidal A-period pins.
             mask(lay%il + 1) = .true.
-            mask(lay%ia + field%fs%nn + 1) = .true.
+            mask(lay%ia + field%fs%nn + 1) = .not. problem%net_current
         end if
         if (.not. allocated(problem%floating)) return
         where (problem%floating) mask(lay%il + 1:lay%il + lay%n0) = .false.
@@ -410,9 +412,11 @@ contains
             if (any(problem%floating .and. .not. field%fs%sp(0)%bnd)) return
         end if
         if (allocated(problem%coil_drive)) then
-            if (problem%closure%drive /= 'I_phi') return
+            if (.not. problem%net_current) then
+                if (problem%closure%drive /= 'I_phi') return
+                if (abs(problem%current) > 0) return
+            end if
             if (allocated(problem%floating)) return
-            if (abs(problem%current) > 0) return
             if (size(problem%coil_drive) /= field%fs%sp(1)%ndof*(2*modes + 1)) return
             if (.not. all(ieee_is_finite(problem%coil_drive))) return
             if (problem%exterior%nrow /= size(problem%coil_drive)) return

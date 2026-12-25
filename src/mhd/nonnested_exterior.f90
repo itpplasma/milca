@@ -1,7 +1,8 @@
 module milca_nonnested_exterior
     !! NN2 on a coil-free toroidal interior with a full 3D exterior response.
-    !! B = B_coil - grad u outside Gamma_c. The response has zero periods,
-    !! so this entry point admits net toroidal plasma current I_phi = 0.
+    !! B = B_coil - grad u outside Gamma_c, with single-valued u: zero net
+    !! toroidal plasma current. nn_attach_exterior_nystrom adds the harmonic
+    !! field of a net current.
     use, intrinsic :: iso_fortran_env, only: dp => real64, int64
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
     use fortfem_parametric_laplace_bem_3d, only: bem_surface_t, bem_operators_t, &
@@ -28,6 +29,7 @@ module milca_nonnested_exterior
     use milca_nonnested_coupled, only: nc_problem_t, nc_layout_t, nc_layout, nc_trig, &
         nc_validate
     use milca_coils_3d, only: coil_set_t, coil_set_b_cart
+    use milca_island_leaves, only: biot_savart_integrand
     implicit none
     private
     public :: nn_exterior_t, nn_attach_exterior, nn_exterior_trace
@@ -38,6 +40,9 @@ module milca_nonnested_exterior
         type(bem_exterior_dtn_t) :: dtn
         real(dp), allocatable :: normal_map(:, :), coil_normal(:), potential_map(:, :)
         real(dp), allocatable :: flux_pairing(:, :)
+        ! mu0 times the net toroidal current of the plasma is current_row . a, a the
+        ! coefficients of A at magnetic_dofs (nn_attach_exterior_nystrom).
+        real(dp), allocatable :: current_row(:)
         integer, allocatable :: magnetic_dofs(:)
         integer :: panels = 0, trace_dofs = 0, flux_dofs = 0
         integer(int64) :: operator_bytes = 0
@@ -398,6 +403,10 @@ contains
         ! element and A = (1/2 - K)^-1 S the exterior Neumann-to-Dirichlet
         ! map (u = -A du/dn), the full-turn energy integral of |grad u|^2 is
         ! P h_t h_z f^T A J^-1 f, so H = P h_t h_z sym(F^T A J^-1 F)/(2 pi).
+        ! A net toroidal current of the plasma adds the exterior field c h of
+        ! nonzero circulation about the torus, h tangential to the wall and
+        ! orthogonal to every grad u. With d(A) = int B.h and L = int |h|^2 its
+        ! energy is d(A)^2/L, which H takes as d d^T/(2 pi L).
         type(free_b_field_t), intent(in) :: field
         type(nc_problem_t), intent(inout) :: problem
         real(dp), intent(in) :: wall(:, :)
@@ -410,11 +419,13 @@ contains
         type(csc_t) :: curl
         type(nc_layout_t) :: lay
         real(dp), allocatable :: g(:, :), tr(:, :), normal(:, :), column(:), u(:, :)
-        real(dp), allocatable :: h(:, :), zero(:)
+        real(dp), allocatable :: h(:, :), zero(:), chi(:), loop(:), d_h(:)
+        real(dp) :: circulation, inductance
         integer, allocatable :: faces(:, :), ids(:), slot(:)
         logical, allocatable :: mask(:), touched(:)
         integer :: per, j, p, n, count, failure, st, nb2, r, bk, d, l
         integer(int64) :: tick0, tick1, rate
+        problem%net_current = .true.
         call admissible(field, problem, status)
         if (status /= 0) return
         status = 1
@@ -482,12 +493,143 @@ contains
         if (status /= 0) return
         h = -per*op%ht*op%hz*matmul(transpose(normal), u)/(2*pi)
         h = (h + transpose(h))/2
+        call harmonic_field(op, chi, circulation, inductance, status)
+        if (status /= 0) return
+        call toroidal_loop(field, reference, loop, status)
+        if (status /= 0) return
+        ! d(A) = int A ^ (d chi + c d theta) over the wall. The normal of
+        ! ring_flux is d/dtheta x d/dphi, whatever the side it points to.
+        d_h = per*op%ht*op%hz*matmul(chi, normal)
+        do j = 1, count
+            if (ids(j) <= lay%na1) d_h(j) = d_h(j) - 2*pi*circulation*loop(ids(j))
+        end do
+        do j = 1, count
+            h(:, j) = h(:, j) + d_h*d_h(j)/(2*pi*inductance)
+        end do
+        ! d has the sign of -int B.h for theta counterclockwise in (R, Z), where
+        ! a current along phi circulates along theta, and of int B.h otherwise.
+        exterior%current_row = -2*pi*circulation/inductance*d_h
         call system_clock(tick1)
         exterior%dtn_seconds = real(tick1 - tick0, dp)/rate
         exterior%trace_dofs = n; exterior%normal_map = normal
         exterior%magnetic_dofs = ids
         allocate (zero(lay%na)); zero = 0
         call attach_energy(field, ids, h, zero(:count), zero, problem, status)
+    end subroutine
+
+    subroutine harmonic_field(op, chi, c, inductance, status)
+        ! The harmonic field h outside the wall with h.n = 0 and nonzero
+        ! circulation about the torus: on the wall h is d chi + c d theta.
+        ! It is the field of a current along the mean line of the wall minus
+        ! the gradient that takes its normal component. inductance = int h^2.
+        type(toroidal_nystrom_t), intent(in) :: op
+        real(dp), allocatable, intent(out) :: chi(:)
+        real(dp), intent(out) :: c, inductance
+        integer, intent(out) :: status
+        integer, parameter :: points = 1024
+        real(dp), allocatable :: b(:, :), a(:, :), bt(:, :), bz(:, :), w(:), flux(:)
+        real(dp), allocatable :: ring(:, :), line(:, :), mean(:)
+        real(dp) :: r(3), v(3), dl(3), angle, phase, rz(2), drz(2), wave(2)
+        integer :: i, j, k, m, n
+        allocate (b(3, op%n1), a(3, op%n1), w(op%n1), ring(2, op%np), line(6, points))
+        b = 0; a = 0
+        do j = 1, op%np
+            ring(:, j) = 0
+            do i = 1, op%nt
+                r = op%x(:, i + (j - 1)*op%nt)
+                ring(:, j) = ring(:, j) + [hypot(r(1), r(2)), r(3)]/op%nt
+            end do
+        end do
+        do k = 1, points
+            phase = 2*pi*k/points
+            rz = 0; drz = 0
+            do j = 1, op%np
+                angle = op%nfp*phase - 2*pi*(j - 1)/op%np
+                wave = [1.0_dp, 0.0_dp]
+                do m = 1, (op%np - 1)/2
+                    wave = wave + 2*[cos(m*angle), -m*op%nfp*sin(m*angle)]
+                end do
+                rz = rz + ring(:, j)*wave(1)/op%np
+                drz = drz + ring(:, j)*wave(2)/op%np
+            end do
+            line(:, k) = [rz(1)*cos(phase), rz(1)*sin(phase), rz(2), &
+                drz(1)*cos(phase) - rz(1)*sin(phase), drz(1)*sin(phase) + rz(1)*cos(phase), &
+                drz(2)]
+            line(4:, k) = line(4:, k)*2*pi/points
+        end do
+        !$omp parallel do default(shared) private(k, r, dl, v) schedule(static)
+        do n = 1, op%n1
+            do k = 1, points
+                r = op%x(:, n) - line(:3, k); dl = line(4:, k)
+                call biot_savart_integrand(r(1), r(2), r(3), dl(1), dl(2), dl(3), &
+                    v(1), v(2), v(3))
+                b(:, n) = b(:, n) + v
+                a(:, n) = a(:, n) + dl/norm2(r)
+            end do
+        end do
+        !$omp end parallel do
+        flux = sum(b*op%normal, dim=1)
+        call toroidal_nystrom_exterior_neumann(op, flux, w, status)
+        if (status /= 0) return
+        bt = reshape(sum(b*op%xt, dim=1), [op%nt, op%np])
+        bz = reshape(sum(b*op%xz, dim=1), [op%nt, op%np])
+        c = sum(bt)/op%n1
+        status = 1
+        ! Ampere's law; it fails when the mean line leaves the wall.
+        if (abs(abs(c) - 2) > 1.0e-3_dp) return
+        mean = matmul(periodic_integral(op%np), sum(bz, dim=1)/op%nt)/op%nfp
+        bt = matmul(periodic_integral(op%nt), bt)
+        do j = 1, op%np
+            bt(:, j) = bt(:, j) + mean(j)
+        end do
+        chi = reshape(bt, [op%n1]) - w
+        inductance = op%nfp*op%ht*op%hz*(op%orientation*sum(chi*flux*op%jac) &
+            - c*sum(a*op%xz))
+        if (.not. inductance > 0) return
+        status = 0
+    end subroutine
+
+    pure function periodic_integral(n) result(g)
+        ! Inverse of the spectral derivative on n equispaced points of
+        ! [0, 2 pi) for functions of zero mean.
+        integer, intent(in) :: n
+        real(dp) :: g(n, n)
+        integer :: i, j, m
+        g = 0
+        do j = 1, n
+            do i = 1, n
+                do m = 1, (n - 1)/2
+                    g(i, j) = g(i, j) + 2*sin(2*pi*m*(i - j)/n)/(n*m)
+                end do
+            end do
+        end do
+    end function
+
+    subroutine toroidal_loop(field, surface, loop, status)
+        ! loop(d) = int over theta of the covariant toroidal component of
+        ! basis d of A on the outer ring, ring edge e as in ring_flux.
+        type(free_b_field_t), intent(in) :: field
+        type(coupling_surface_t), intent(in) :: surface
+        real(dp), allocatable, intent(out) :: loop(:)
+        integer, intent(out) :: status
+        real(dp) :: basis(3, field%fs%sp(1)%nloc), rz(2), xg(4), wg(4)
+        integer :: e, q, l, t, d, ne
+        ne = size(surface%triangles)
+        allocate (loop(field%fs%sp(1)%ndof)); loop = 0
+        call gauss_legendre_ab(4, 0.0_dp, 1.0_dp, xg, wg)
+        do e = 1, ne
+            t = surface%triangles(e)
+            do q = 1, 4
+                call meridian_point_basis(field%fs, field%pb, 1, t, xg(q), 0.0_dp, &
+                    rz, basis, status)
+                if (status /= 0) return
+                do l = 1, field%fs%sp(1)%nloc
+                    d = field%fs%sp(1)%dof(l, t)
+                    loop(d) = loop(d) + 2*pi/ne*wg(q)*rz(1)*basis(2, l) &
+                        *field%fs%sp(1)%sgn(l, t)
+                end do
+            end do
+        end do
     end subroutine
 
     subroutine ring_flux(field, surface, nt, g, status)
@@ -599,8 +741,9 @@ contains
     end subroutine
 
     subroutine admissible(field, problem, status)
-        ! The exterior response is a single-valued scalar gradient: zero net
-        ! toroidal current, no floating conductors, one attachment.
+        ! Without the harmonic field the exterior response is a single-valued
+        ! scalar gradient: zero net toroidal current. No floating conductors,
+        ! one attachment.
         type(free_b_field_t), intent(in) :: field
         type(nc_problem_t), intent(in) :: problem
         integer, intent(out) :: status
@@ -614,8 +757,10 @@ contains
         if (field%mu0 <= 0) return
         if (allocated(problem%coil_drive)) return
         if (allocated(problem%floating)) return
-        if (problem%closure%drive /= 'I_phi') return
-        if (abs(problem%current) > 0) return
+        if (.not. problem%net_current) then
+            if (problem%closure%drive /= 'I_phi') return
+            if (abs(problem%current) > 0) return
+        end if
         status = 0
     end subroutine
 
