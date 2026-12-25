@@ -76,6 +76,10 @@ program test_vmec_flux_gradient
     real(dp), parameter :: nu = 2e-3_dp
     real(dp) :: eta = 1e-3_dp, spin = 0, drift = 0, along_field = 0
     complex(dp) :: rate_near = (-0.057_dp, 0.67_dp), part = (1.0_dp, 0.0_dp)
+    ! Rates of the displaced states, in the order of their use. The growth rate and the
+    ! frequency are parts of the same ones.
+    complex(dp), allocatable :: seen(:)
+    integer :: used = 0
     integer, parameter :: grid(2) = [28, 20]
     real(dp), parameter :: rate = 0.2_dp
     integer, allocatable :: ms(:), ns_f(:)
@@ -105,7 +109,9 @@ program test_vmec_flux_gradient
         print '(a)', 'flow, ion drift and parallel viscosity'
         spin = 0.05_dp; drift = 0.08_dp; along_field = 3e-3_dp
         call resistive_rate()
-        spin = 0; drift = 0; along_field = 0
+        print '(a)', 'PASS resistive growth rate'
+        stop
+    else if (mode_of_test == 'resistive-edge') then
         free = .true.
         do case = 1, 4
             ms = merge([1, 0, 2, 1, 2, 3], [0, 0, 1, 1, 2, 2], case < 4)
@@ -116,7 +122,7 @@ program test_vmec_flux_gradient
             print '(a,i0)', 'free edge, case ', case
             call resistive_rate()
         end do
-        print '(a)', 'PASS resistive growth rate'
+        print '(a)', 'PASS resistive growth rate with a free edge'
         stop
     end if
     call flux_space_init(space, [(j/8.0_dp, j=0, 8)], 3, m, n, 2, 20, 12, ok)
@@ -216,7 +222,9 @@ contains
             call resistive_mode(state(base, .false.), gamma, field)
             rate_near = gamma*(1 + 1e-4_dp)
         end do
+        seen = [complex(dp) ::]
         do k = 1, 2
+            used = 0
             part = merge((1.0_dp, 0.0_dp), (0.0_dp, -1.0_dp), k == 1)
             if (k == 2 .and. abs(aimag(gamma)) < 1e-6_dp*abs(gamma)) exit
             call resistive_growth_gradient(space, spinning_t(state(base, .false.), spin), gam, 1.0_dp, eta, gamma, &
@@ -626,8 +634,12 @@ contains
         complex(dp), allocatable :: field(:)
         d = shifted(step)
         if (resistive) then
-            call resistive_mode(state(d, .false.), gamma, field)
-            resolved = real(part*gamma, dp)
+            used = used + 1
+            if (used > size(seen)) then
+                call resistive_mode(state(d, .false.), gamma, field)
+                seen = [seen, gamma]
+            end if
+            resolved = real(part*seen(used), dp)
             return
         end if
         if (local) then
