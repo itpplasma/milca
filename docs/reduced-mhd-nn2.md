@@ -432,6 +432,17 @@ $\chi_\parallel/\chi_\perp = 10^8$, $N = 1$. Flux $u_1$ of the island at the res
 | 8 | -2.9e-4 | -2.4e-3 | -2.5 % |
 | 10 | 3.8e-4 | -7.6e-5 | -0.5 % |
 
+At $\chi_\parallel/\chi_\perp = 10^{10}$ (`test_reduced_mhd bootstrap RINGS 40 1e10`), where the bootstrap current changes the flux by 27 % instead of 9 %:
+
+| rings of degree 3 | without $k$ | with $k$ | change by $k$ |
+|---|---|---|---|
+| 8 | 7.0e-3 | -8.8e-3 | -6.8 % |
+| 10 | 3.8e-5 | -4.1e-3 | -1.9 % |
+| 14 | 3.2e-4 | -1.5e-3 | -0.8 % |
+
+Newton's method takes 2 to 5 steps at every ratio from $10^2$ to $10^{14}$, on 6 and on 10 rings, since each linear system is
+factorised. The anisotropy therefore costs mesh and no iterations.
+
 **Test `reduced_mhd_tearing_neoclassical`.** The drive acts already in the linear phase, where the pressure follows the
 perturbed field lines outside a thin layer. Rates $10^3\gamma R_0/v_A$ of the 2/1 mode of `reduced_mhd_tearing_growth` with
 $p = p_0(1 - r^2)$ and the bootstrap current $\pm0.2\,r^2$ over $B_0/R_0$, for a pressure without force, against

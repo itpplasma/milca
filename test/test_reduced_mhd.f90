@@ -262,23 +262,28 @@ contains
 
     subroutine check_bootstrap()
         ! An island (3, 1) that an error field drives in q = 2.05 (1 + (r/0.9)^2), p = p0 (1 - r^2)
-        ! and the bootstrap current (c r dp/dr) B, chi_par/chi_perp = g_par/g_perp = 1e8.
+        ! and the bootstrap current (c r dp/dr) B, chi_par/chi_perp = g_par/g_perp = 1e8
+        ! or 1e10 (fourth argument).
         ! Reference for the flux of the island at the resonance: benchmarks/reduced-mhd/
         ! helical_island.py, the same equations in a straight cylinder with one harmonic, equal
         ! on 14 and 24 radial elements to 4e-5. The torus differs by O(1/R0^2).
-        real(dp), parameter :: q0 = 2.05_dp, rq = 0.9_dp, c = 4.0e4_dp, seed = 2.0e-5_dp, &
-            exact(2) = [4.154628e-6_dp, 4.536525e-6_dp]
+        real(dp), parameter :: q0 = 2.05_dp, rq = 0.9_dp, c = 4.0e4_dp, seed = 2.0e-5_dp
         type(free_b_field_t) :: field
         type(nc_problem_t) :: problem
         type(nc_report_t) :: report
         type(rm_layout_t) :: lay
         real(dp), allocatable :: axisymmetric(:), wall(:), load(:), x(:), nodes(:, :), outward(:, :, :, :)
         logical, allocatable :: fixed(:)
-        real(dp) :: flux(2), ratio
+        real(dp) :: flux(2), exact(2), ratio, last
         integer :: nr, i, k, st, at, opposite
         nr = 8
         call get_command_argument(2, arg); if (arg /= '') read (arg, *) nr
         call get_command_argument(3, arg); if (arg /= '') read (arg, *) r_major
+        exact = [4.154628e-6_dp, 4.536525e-6_dp]; last = 1.0e8_dp
+        call get_command_argument(4, arg)
+        if (arg == '1e10') then
+            exact = [4.649104e-6_dp, 5.893278e-6_dp]; last = 1.0e10_dp
+        end if
         s0 = 0
         call peaked_current(nr, 3, field, problem, axisymmetric, wall, load, at, q0, rq, 3)
         lay = rm_layout(field)
@@ -300,13 +305,13 @@ contains
                 ratio = 1
             end if
             do
-                ratio = min(100*ratio, 1.0e8_dp)
+                ratio = min(100*ratio, last)
                 problem%chi_par = ratio; problem%g_perp = problem%g_par/ratio
                 call rm_residual(field, problem, axisymmetric, load, st)
                 if (st /= 0) error stop 'load'
                 call rm_solve(field, problem, x, report, st, tol=1.0e-9_dp, load=load)
                 if (st /= 0) error stop 'island state'
-                if (ratio >= 1.0e8_dp) exit
+                if (ratio >= last) exit
             end do
             ! Opposite nodes cancel the neighbouring harmonics, which are of the order 1/R0.
             flux(k) = abs(x(lay%iu + lay%n0 + at) - x(lay%iu + lay%n0 + opposite))/2

@@ -1,6 +1,6 @@
 # Magnetohydrodynamics: state and roadmap
 
-State of 24 December 2026. One order of work for equilibrium, stability, derivatives, error bands and
+State of 25 December 2026. One order of work for equilibrium, stability, derivatives, error bands and
 nonlinear evolution. Details and gates stay in the linked plans. The [main roadmap](../ROADMAP.md) items are P1b
 (nested surfaces), P1e (stability), P1f (resistive evolution) and P1i (islands).
 
@@ -18,7 +18,7 @@ nonlinear evolution. Details and gates stay in the linked plans. The [main roadm
 | Equilibrium with islands | NN2 (`nonnested_coupled`), its reduction (`reduced_mhd`), MRxMHD (`mrx_*`) | coils in, box boundary. MRxMHD agrees with SPECTRE within 1e-4 mm on the helical-axis case |
 | Linear stability, nested | `ideal_flux`, `vacuum_family`, `thin_wall`, `resistive_families`, `local_ballooning` | ideal, resistive, viscous, free edge, ideal and resistive walls with ports, flow, drifts, ballooning |
 | Linear stability with islands | `reduced_mhd`, `mrx_equilibrium`, `island_ballooning` | reduced MHD, relaxed regions, ballooning on field lines |
-| Nonlinear evolution | `vrmhd_*` | assembled and tested, no program |
+| Nonlinear evolution | `reduced_mhd`, program `reduced_tearing` | tokamaks and stellarators, pressure, bootstrap current, viscosity, saturated islands. Visco-resistive full MHD (`vrmhd_*`) is assembled and tested, no program |
 
 Codes agree with this path within 1 % on LHD, W7-X, W7-A and the precise quasi-axisymmetric (QA) stellarator. Rows above
 1 % are open in the [benchmarks](stability-benchmarks.md).
@@ -31,7 +31,7 @@ Line counts are for `src/mhd`, `src/equilibrium` and `src/import`, 82 200 lines 
 | Defect | Evidence |
 |---|---|
 | Code without a program | 55 modules, 19 800 lines, are used by no program in `app`. They are independent checks (`flux_map*`, `nonnested_relax`), references for tests or features without an input file (`vrmhd_*`, derivatives) |
-| No equilibrium type for all solvers | stability takes a native equilibrium through a VMEC file. The direct route (`import/spline_fourier_flux.f90`) is used by tests only. Island states have their own readers |
+| No equilibrium type for all solvers | `mhd_stability` takes a native equilibrium through a VMEC file. The direct route (`import/spline_fourier_flux.f90`) serves the derivatives in the coils. Island states have their own readers |
 | Oversized units | `spline_fourier_map.f90` 3087 lines, 22 of 1283 procedures in `src/mhd` above 150 lines |
 | Plans in several files | P1 items, stages S, B, MD, EB and RI in four documents |
 
@@ -96,8 +96,8 @@ coil point and current, [checked on displaced coils](../benchmarks/coil-toleranc
 |---|---|---|
 | G1 | [time steps of reduced MHD](reduced-mhd-nn2.md#evolution) on the NN2 mesh, reusing its residual and Jacobian. Done | linear phase equal to the growth rate to 5e-5, saturated island equal to the steady solver to 1e-6 |
 | G2 | program for `vrmhd_*`. Stellarators in reduced MHD: `reduced_tearing` starts from [nested surfaces of any shape](reduced-mhd-nn2.md#nested-equilibrium-as-initial-state) | tearing mode to saturation against JOREK and M3D-C1 |
-| G3 | preconditioner for large parallel heat conduction (RM-B4) | iterations independent of the anisotropy |
-| G4 | neoclassical tearing modes: bootstrap current that follows the pressure in the island, in Ohm's law of NN2 and of its evolution. Done: [current (k.grad p) B](reduced-mhd-nn2.md#bootstrap-current) in both models with derivatives, k from the [formula for quasi-symmetry](bootstrap-current.md), drive of an island equal to an independent cylinder solution to 0.5 %, and that one approaches the modified Rutherford equation, 2.5 % below it at the smallest critical width. The program `reduced_tearing` evolves a mode with pressure and bootstrap current. `coil_box_equilibrium` holds a stellarator with bootstrap current in its coils with a free boundary, with the current and transform within 0.7 % of the [nested state](equilibrium-nonnested-nn2.md#nested-equilibrium-as-input). Next growth and saturation against JOREK. Needs G3 for flat pressure in small islands | saturated width in a slab as in [Balkovic et al. 2024](https://doi.org/10.1088/1361-6587/ad97dd) and the modified Rutherford equation, (2, 1) mode of a tokamak against M3D-C1, then a quasi-symmetric stellarator |
+| G3 (done) | large parallel heat conduction: the direct factorisation needs no preconditioner. [Island with bootstrap current](reduced-mhd-nn2.md#bootstrap-current) at chi_par/chi_perp = 1e10 | 2 to 5 Newton steps at ratios from 1e2 to 1e14, island flux within 1.5e-3 of the cylinder |
+| G4 | neoclassical tearing modes: bootstrap current that follows the pressure in the island, in Ohm's law of NN2 and of its evolution. Done: [current (k.grad p) B](reduced-mhd-nn2.md#bootstrap-current) in both models with derivatives, k from the [formula for quasi-symmetry](bootstrap-current.md), drive of an island equal to an independent cylinder solution to 0.5 %, and that one approaches the modified Rutherford equation, 2.5 % below it at the smallest critical width. The program `reduced_tearing` evolves a mode with pressure and bootstrap current. `coil_box_equilibrium` holds a stellarator with bootstrap current in its coils with a free boundary, with the current and transform within 0.7 % of the [nested state](equilibrium-nonnested-nn2.md#nested-equilibrium-as-input). Next growth and saturation against JOREK. | saturated width in a slab as in [Balkovic et al. 2024](https://doi.org/10.1088/1361-6587/ad97dd) and the modified Rutherford equation, (2, 1) mode of a tokamak against M3D-C1, then a quasi-symmetric stellarator |
 
 G4 gives drive and saturation. The smallest island that grows depends on drift-kinetic ions and stays open.
 
