@@ -13,7 +13,8 @@ program nested_equilibrium
     use milca_spline_fourier_wout, only: sf_write_wout
     use milca_bootstrap_current, only: bootstrap_plasma_t, bootstrap_surface_t, &
         bootstrap_surfaces, bootstrap_parallel, bootstrap_enclosed
-    use milca_spline_fourier_map, only: sf_map_t, sf_map_init, sf_map_set_profiles, &
+    use milca_equilibrium_chart, only: curve_chart_t
+    use milca_spline_fourier_map, only: sf_map_t, sf_map_init, sf_map_set_curve, sf_map_set_profiles, &
         sf_map_set_boundary, sf_map_report_t, sf_map_point, sf_map_eliminate_lambda, &
         sf_map_integrals, sf_map_fold_check, SF_OK, SF_FOLDED, SF_NOT_CONVERGED, SF_NO_MINIMUM
     use milca_spline_fourier_free_boundary, only: sf_direct_field_t, sf_direct_field_read, &
@@ -173,6 +174,12 @@ program nested_equilibrium
     ! all zero: the boundary centroid. A start that folds about a given axis
     ! is replaced by the harmonic start map, which has no axis.
     real(dp) :: raxis_cc(0:nmax), zaxis_cs(0:nmax)
+    ! curve_c, curve_s: Cartesian cos and sin coefficients (x y z, harmonic of phi per turn) of a
+    ! closed curve in whose normal planes the sections lie. rbc and zbs are then the
+    ! coordinates along the normal, given by normal_c, normal_s, and across it.
+    real(dp) :: curve_c(3, 0:nmax), curve_s(3, 0:nmax), normal_c(3, 0:nmax), normal_s(3, 0:nmax)
+    logical :: along_curve
+    type(curve_chart_t) :: curve
     ! axis guess of an imported deck: the start axis when the centroid axis folds
     real(dp) :: deck_raxis_cc(0:nmax), deck_zaxis_cs(0:nmax)
     namelist /nested_input/ nfp, mpol, ntor, rbc, rbs, zbc, zbs, phiedge, &
@@ -185,7 +192,7 @@ program nested_equilibrium
             free_angle, free_closure, free_start, free_continuation, flux_surface_modes, &
         current_method, vacuum_method, vacuum_nystrom_grid, radial_elements, &
         map_mpol, lambda_form, angular_points, raxis_cc, zaxis_cs, direction, direct_chart, &
-        deck_raxis_cc, deck_zaxis_cs, &
+        deck_raxis_cc, deck_zaxis_cs, curve_c, curve_s, normal_c, normal_s, &
         bootstrap, density, electron_temperature, ion_temperature, effective_charge, helicity, wout_file, &
         coil_growth_file, symmetry_surfaces
 
@@ -212,6 +219,7 @@ program nested_equilibrium
     iota_type = 'power_series'; pressure_type = 'power_series'; current_type = 'power_series'
     radial_elements = -1; map_mpol = -1; lambda_form = 'harmonic'
     angular_points = 0; raxis_cc = 0; zaxis_cs = 0; deck_raxis_cc = 0; deck_zaxis_cs = 0
+    curve_c = 0; curve_s = 0; normal_c = 0; normal_s = 0
     direction = 'inverse'; direct_chart = 'initial'
     bootstrap = .false.; density = 0; electron_temperature = 0; ion_temperature = 0
     effective_charge = 1; helicity = 0
@@ -239,6 +247,8 @@ program nested_equilibrium
     if (iota_nodes > iota_nodes_max .or. (iota_nodes >= 0 .and. iota_nodes < 2)) &
         error stop 'nested_equilibrium: iota_nodes from 2 to 32, or -1'
     if (bootstrap) call admit_bootstrap()
+    along_curve = any(curve_c /= 0) .or. any(curve_s /= 0)
+    if (along_curve) call admit_curve()
     if (current_method /= 'legendre' .and. current_method /= 'iota_loop') &
         error stop 'nested_equilibrium: current_method is legendre or iota_loop'
     smooth = any(smooth_start > 0)
@@ -392,6 +402,10 @@ contains
         call sf_map_init(sf, nfp, map_mpol, nt, radial_elements, degree, angular_points(1), &
             angular_points(2), 0, status, harmonic=lambda_form == 'harmonic', asymmetric=asymmetric)
         if (status /= SF_OK) call fail('spline_fourier: radial_elements >= 2, degree >= 1')
+        if (along_curve) then
+            call sf_map_set_curve(sf, curve, status)
+            if (status /= SF_OK) call fail('spline_fourier: curve')
+        end if
         call sf_map_set_profiles(sf, profile, phiedge)
         call sf_map_set_boundary(sf, boundary_input, ntor, status)
         if (status /= SF_OK) call fail('spline_fourier: boundary')
@@ -558,7 +572,11 @@ contains
         call result%write('volume_p', volume, 'm^3', 'plasma volume')
         call result%write('aminor_p', sqrt(area/pi), 'm', 'sqrt of mean cross-section area / pi')
         call result%write('rmajor_p', volume/(2*pi*area), 'm', 'volume / (2 pi mean area)')
-        call result%write('raxis_cc', raxis, 'm', 'toroidal mean of the axis major radius')
+        if (along_curve) then
+            call result%write('axis_q1', raxis, 'm', 'mean distance of the axis from the curve along its normal')
+        else
+            call result%write('raxis_cc', raxis, 'm', 'toroidal mean of the axis major radius')
+        end if
         call result%write('iotaf_axis', iota_axis, '1', 'rotational transform on axis')
         call result%write('iotaf_edge', iota_edge, '1', 'rotational transform at the edge')
         call result%write('wb', magnetic/(4*pi**2), 'T^2 m^3', &
@@ -590,7 +608,7 @@ contains
             'certified lower bound of the Jacobian / its maximum (sf_map_fold_check)')
         call result%write('folded_trials', real(sf_report%folded_trials, dp), '1', &
             'Newton trials rejected because the map folds between quadrature points')
-        if (maxval(abs(sf%pres)) > 0) then
+        if (maxval(abs(sf%pres)) > 0 .and. .not. along_curve) then
             call sf_flux(sf, 401, 1.0_dp, flux)
             call result%write('force_error', vmec_force_error(flux), '1', 'largest surface mean of' &
                 //' |(J x B - grad p)_rho|/|dp/drho| on s = 0.1, 0.3, ..., 0.9')
@@ -623,6 +641,21 @@ contains
             if (status /= 0) call fail('wout_file: cannot write '//trim(wout_file))
         end if
         call spline_fourier_export(sf, sf_report)
+    end subroutine
+
+    subroutine admit_curve()
+        integer :: k, n
+        if (direction /= 'inverse' .or. free_boundary .or. bootstrap .or. len_trim(wout_file) > 0 .or. &
+            len_trim(coil_growth_file) > 0 .or. any(symmetry_surfaces >= 0)) &
+            error stop 'nested_equilibrium: curve_c needs a fixed boundary, direction = inverse and no' &
+            //' bootstrap, wout_file, coil_growth_file or symmetry_surfaces'
+        n = 0
+        do k = 0, nmax
+            if (any([curve_c(:, k), curve_s(:, k), normal_c(:, k), normal_s(:, k)] /= 0)) n = k
+        end do
+        call curve%init(curve_c(:, :n), curve_s(:, :n), nfp, status, normal_c(:, :n), normal_s(:, :n))
+        if (status == 1) error stop 'nested_equilibrium: curve and normal do not repeat nfp times per turn'
+        if (status /= 0) error stop 'nested_equilibrium: the curve stops or its normal is parallel to it'
     end subroutine
 
     subroutine admit_bootstrap()

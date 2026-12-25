@@ -65,6 +65,7 @@ tokamak and a prescribed current, are in
 | `fourier_tolerance` | largest accepted `fourier_error` with automatic modes | 1e-4 |
 | `rbc(n,m)`, `rbs(n,m)`, `zbc(n,m)`, `zbs(n,m)` | boundary R, Z = sum C cos(m theta - n nfp phi) + S sin(m theta - n nfp phi), indexed (n, m) as in VMEC | 0 |
 | `phiedge` | total toroidal flux (Wb), positive | 1 |
+| `curve_c(xyz,k)`, `curve_s(xyz,k)`, `normal_c(xyz,k)`, `normal_s(xyz,k)` | [plasma along a curve](#plasma-along-a-curve): cos and sin coefficients of a closed curve and its normal, k per turn | 0 |
 | `iota(k)`, `pressure(k)` | coefficients of s^k, s the normalized toroidal flux; pressure in Pa | 0 |
 | `iota_type`, `pressure_type`, `current_type` | `power_series` (the coefficients above and `current(k)`) or `hermite` | `power_series` |
 | `n_knots`, `profile_knots(:)` | knots 0 = s_1 < ... < s_K = 1 of the `hermite` profiles, K at most 1024 | 0 |
@@ -102,6 +103,23 @@ tokamak and a prescribed current, are in
 
 The solver and its resolution control are described in the
 [specification](https://github.com/itpplasma/milca/blob/main/docs/nested-equilibrium-input.md).
+
+## Plasma along a curve
+
+The axis of a figure-eight stellarator is no function of the toroidal angle. Such a plasma is given by sections normal to a closed curve:
+
+```sh
+./build/nested_equilibrium --config examples/nested-equilibrium/figure-eight.nml
+```
+
+- `curve_c`, `curve_s` are the coefficients of cos(k phi) and sin(k phi) of the Cartesian coordinates of the curve, with phi from 0 to 2 pi for one turn of all
+  field periods. `normal_c`, `normal_s` give a direction across the curve. Only its part normal to the curve counts.
+- `rbc`, `zbs` hold the coordinates q1 along the normal N and q2 along T x N instead of R and Z, with T the tangent.
+- `iota` counts turns relative to N.
+- The result file holds `axis_q1`, the mean distance of the axis from the curve along N, instead of `raxis_cc`.
+- Fixed boundary only, without `wout_file` and `bootstrap`.
+
+[Comparison with GVEC](https://github.com/itpplasma/milca/blob/main/benchmarks/figure-eight/README.md).
 
 ## Bootstrap current
 

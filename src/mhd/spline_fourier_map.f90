@@ -22,6 +22,7 @@ module milca_spline_fourier_map
     use milca_spline_fourier_leaves, only: sf_point_energy, sf_point_gradient, &
         sf_point_hessian, sf_point_field, sf_point_barrier, sf_point_barrier_gradient, &
         sf_point_barrier_hessian, sf_point_chip_gradient, sf_point_chip_hessian
+    use milca_equilibrium_chart, only: curve_chart_t
     use milca_toroidal_profile, only: toroidal_profile_t
     use milca_inertia_newton, only: inertia_newton_t, inertia_newton_accept
     use fortsparse, only: sparse_solver_t, sparse_refactor, sparse_solve, sparse_inertia, &
@@ -30,7 +31,7 @@ module milca_spline_fourier_map
     use omp_lib, only: omp_get_max_threads
     implicit none
     private
-    public :: sf_map_t, sf_map_init, sf_map_set_profiles, sf_map_set_boundary
+    public :: sf_map_t, sf_map_init, sf_map_set_curve, sf_map_set_profiles, sf_map_set_boundary
     public :: sf_relaxed_status
     public :: sf_map_initial, sf_map_full, sf_map_set_full, sf_map_energy
     public :: sf_map_enclosed_current, sf_map_border_width
@@ -163,6 +164,10 @@ module milca_spline_fourier_map
         real(dp), allocatable :: current_target(:)
         type(toroidal_profile_t) :: profile
         real(dp) :: phiedge = 0
+        ! curve (sf_map_set_curve): R and Z are the coordinates (q1, q2) in the planes
+        ! normal to a closed curve. frame(:, j) holds curve_frame at phi_j.
+        type(curve_chart_t), allocatable :: curve
+        real(dp), allocatable :: frame(:, :)
         ! harmonic: lambda = sum_k rho^m l_k sin(m theta - n nfp phi), its
         ! coefficients l_k in y(1, k, 3); rpow(m, r) = rho_r^m. Fixes the
         ! relabelling theta -> theta + eta that leaves the energy of the
@@ -448,6 +453,78 @@ contains
         status = SF_OK
     end subroutine
 
+    subroutine sf_map_set_curve(map, curve, status)
+        !! Sections in the planes normal to a closed curve instead of the planes phi = const, for an
+        !! axis that is no function of the toroidal angle. q1 and q2 have the
+        !! symmetry of R and Z, and phi is the parameter of the curve.
+        type(sf_map_t), intent(inout) :: map
+        type(curve_chart_t), intent(in) :: curve
+        integer, intent(out) :: status
+        status = SF_BAD_INPUT
+        if (curve%field_periods() /= map%nfp) return
+        map%curve = curve
+        map%frame = curve_frame(curve, map%phi)
+        status = SF_OK
+    end subroutine
+
+    pure function curve_frame(curve, phi) result(c)
+        !! With unit normals N, B and tangent T of the curve G(phi), x = G + q1 N + q2 B has
+        !!     x_phi = (c1 + c2 q1 + c3 q2) T + (q1_phi - c4 q2) N + (q2_phi + c4 q1) B.
+        !! In cylindrical coordinates it is R e_phi + R_phi e_R + Z_phi e_Z, so the
+        !! point leaves serve both after the substitution of into_frame.
+        type(curve_chart_t), intent(in) :: curve
+        real(dp), intent(in) :: phi(:)
+        real(dp) :: c(4, size(phi)), x(3), d1(3, 3), d2(3, 3, 3), d3(3, 3, 3, 3), t(3)
+        integer :: j
+        do j = 1, size(phi)
+            call curve%jet([0.0_dp, 0.0_dp, phi(j)], x, d1, d2, d3)
+            c(1, j) = norm2(d1(:, 3)); t = d1(:, 3)/c(1, j)
+            c(2, j) = dot_product(d2(:, 1, 3), t)
+            c(3, j) = dot_product(d2(:, 2, 3), t)
+            c(4, j) = dot_product(d2(:, 1, 3), d1(:, 2))
+        end do
+    end function
+
+    pure subroutine into_frame(c, v, tangent)
+        !! Local variables v(i, u) of a plane, the arguments of the point leaves from those of
+        !! q1, q2 (curve_frame). tangent: a change of them.
+        real(dp), intent(in) :: c(4)
+        real(dp), intent(inout) :: v(:, :)
+        logical, intent(in) :: tangent
+        v(:, 4) = v(:, 4) - c(4)*v(:, 5)
+        v(:, 8) = v(:, 8) + c(4)*v(:, 1)
+        v(:, 1) = merge(0.0_dp, c(1), tangent) + c(2)*v(:, 1) + c(3)*v(:, 5)
+    end subroutine
+
+    pure subroutine from_frame(c, g)
+        !! Transpose of the linear part of into_frame.
+        real(dp), intent(in) :: c(4)
+        real(dp), intent(inout) :: g(:, :)
+        g(:, 5) = g(:, 5) + c(3)*g(:, 1) - c(4)*g(:, 4)
+        g(:, 1) = c(2)*g(:, 1) + c(4)*g(:, 8)
+    end subroutine
+
+    pure subroutine hessian_from_frame(c, h)
+        !! The same for packed second derivatives h(i + j (j - 1)/2), i <= j.
+        real(dp), intent(in) :: c(4)
+        real(dp), intent(inout) :: h(55)
+        real(dp) :: full(10, 10)
+        integer :: i, j
+        do j = 1, 10
+            do i = 1, j
+                full(i, j) = h(i + j*(j - 1)/2); full(j, i) = full(i, j)
+            end do
+        end do
+        call from_frame(c, full)
+        full = transpose(full)
+        call from_frame(c, full)
+        do j = 1, 10
+            do i = 1, j
+                h(i + j*(j - 1)/2) = full(i, j)
+            end do
+        end do
+    end subroutine
+
     subroutine axis_conditions(map, ws, status)
         !! A mode f_m(rho) e^(i m theta) is smooth on the disc when f_m is rho^m
         !! times an even polynomial: d^j f_m/drho^j = 0 at rho = 0 for j < m and
@@ -555,14 +632,20 @@ contains
         real(dp), allocatable :: a(:, :, :), jv(:, :, :), u(:, :, :), coef(:)
         complex(dp), allocatable :: c(:, :), tt(:, :), grid(:, :)
         real(dp) :: scale, low
-        integer, parameter :: uvar(5) = [1, 2, 3, 6, 7]
-        integer :: e, k, kk, q, i, j, f, d
+        integer, parameter :: uvar(6) = [1, 2, 3, 6, 7, 5]
+        real(dp) :: frame(4, map%fphi)
+        integer :: e, k, kk, q, i, j, f, d, nq
         folded = .false.
         bound = huge(1.0_dp)
+        nq = 5
+        if (allocated(map%curve)) then
+            nq = 6
+            frame = curve_frame(map%curve, [(2*pi*(j - 1)/(map%nfp*map%fphi), j=1, map%fphi)])
+        end if
         !$omp parallel default(shared) private(e, k, kk, q, i, j, f, d, &
         !$omp a, jv, u, coef, scale, low, c, tt, grid) reduction(min:bound) reduction(.or.:folded)
         allocate (a(map%nmode, 0:1, 3), jv(map%ftheta, map%fphi, map%nfold), &
-            u(map%ftheta, map%fphi, 5), coef(map%nfold), &
+            u(map%ftheta, map%fphi, 6), coef(map%nfold), &
             c(0:map%mpol, -map%ntor:map%ntor), tt(0:map%mpol, map%fphi), &
             grid(map%ftheta, map%fphi))
         !$omp do schedule(dynamic)
@@ -576,7 +659,7 @@ contains
                         end do
                     end do
                 end do
-                do q = 1, 5
+                do q = 1, nq
                     c = 0
                     do kk = 1, map%nmode
                         c(map%m(kk), map%n(kk)) = c(map%m(kk), map%n(kk)) &
@@ -591,6 +674,11 @@ contains
                         u(:, :, q) = aimag(grid)
                     end if
                 end do
+                if (nq == 6) then
+                    do j = 1, map%fphi
+                        u(:, j, 1) = frame(1, j) + frame(2, j)*u(:, j, 1) + frame(3, j)*u(:, j, 6)
+                    end do
+                end if
                 jv(:, :, k) = u(:, :, 1)*(u(:, :, 2)*u(:, :, 5) - u(:, :, 3)*u(:, :, 4))
                 if (e == 1) jv(:, :, k) = jv(:, :, k)/map%fold_rho(k, e)
             end do
@@ -694,6 +782,7 @@ contains
         do nn = -2*map%ntor, 2*map%ntor
             bmap%eph(:, nn) = exp(cmplx(0, -nn*map%nfp*bmap%phi, dp))
         end do
+        if (allocated(bmap%curve)) bmap%frame = curve_frame(bmap%curve, bmap%phi)
         status = SF_OK
     end subroutine
 
@@ -1145,13 +1234,16 @@ contains
         spec = matmul(transpose(map%eth(:, -mmax:mmax)), t)
     end subroutine
 
-    subroutine point_fields(map, a, v)
-        !! v(i, j, u): the ten local variables on the angular grid.
+    subroutine point_fields(map, a, v, tangent)
+        !! v(i, j, u): the ten local variables on the angular grid, or with tangent
+        !! their change under a change a of the radial values.
         type(sf_map_t), intent(in) :: map
         real(dp), intent(in) :: a(:, 0:, :)
         real(dp), intent(out) :: v(:, :, :)
+        logical, intent(in), optional :: tangent
+        logical :: change
         complex(dp) :: coef(map%nmode), grid(map%ntheta, map%nphi)
-        integer :: u, k
+        integer :: u, k, j
         do u = 1, 10
             do k = 1, map%nmode
                 coef(k) = a(k, urho(u), ufield(u))*factor(map, u, k)
@@ -1162,6 +1254,12 @@ contains
             else
                 v(:, :, u) = aimag(grid)
             end if
+        end do
+        if (.not. allocated(map%frame)) return
+        change = .false.
+        if (present(tangent)) change = tangent
+        do j = 1, map%nphi
+            call into_frame(map%frame(:, j), v(:, j, :), change)
         end do
     end subroutine
 
@@ -1263,12 +1361,19 @@ contains
         real(dp), intent(in) :: weight, gp(:, :, :)
         real(dp), intent(inout) :: gradient(:, :, :)
         complex(dp) :: full(-map%mpol:map%mpol, -map%ntor:map%ntor)
+        real(dp), allocatable :: g(:, :, :)
         real(dp) :: s
-        integer :: u, k, aa, e
+        integer :: u, k, aa, e, j
         e = map%elem(r)
+        g = gp
+        if (allocated(map%frame)) then
+            do j = 1, map%nphi
+                call from_frame(map%frame(:, j), g(:, j, :))
+            end do
+        end if
         do u = 1, 10
-            if (map%barrier .and. .not. any(u == bvar)) cycle
-            call analyse(map, gp(:, :, u), map%mpol, map%ntor, full)
+            if (map%barrier .and. .not. any(u == barrier_variables(map))) cycle
+            call analyse(map, g(:, :, u), map%mpol, map%ntor, full)
             do k = 1, map%nmode
                 if (ufield(u) == SF_R) then
                     s = real(factor(map, u, k)*full(map%m(k), map%n(k)))
@@ -1288,6 +1393,14 @@ contains
             end do
         end do
     end subroutine
+
+    pure function barrier_variables(map) result(sel)
+        !! The local variables of the fold barrier. In the frame of a curve R depends on q2 too.
+        type(sf_map_t), intent(in) :: map
+        integer, allocatable :: sel(:)
+        sel = bvar
+        if (allocated(map%frame)) sel = [1, 2, 3, 5, 6, 7]
+    end function
 
     subroutine chip_column(map, r, column, diagonal)
         !! The derivative in chip_r of the energy gradient, column(slot, mode,
@@ -1353,7 +1466,7 @@ contains
         end if
         ulo = merge(9, 1, lambda_only)
         sel = [(u, u=ulo, 10)]
-        if (map%barrier) sel = bvar
+        if (map%barrier) sel = barrier_variables(map)
         ! fields in the band: R, Z (harmonic), lambda alone, or all three
         flo = merge(3, 1, lambda_only); fhi = merge(2, 3, map%harmonic)
         ! cos/sin(M theta_i), M = 0..2 mpol, and cos/sin(N nfp phi_j), |N| <= 2 ntor
@@ -1557,7 +1670,7 @@ contains
                         v(i, j, 6), v(i, j, 7), w, jac, gb(1), gb(2), gb(3), gb(4), gb(5), &
                         hb(1), hb(2), hb(3), hb(4), hb(5), hb(6), hb(7), hb(8), hb(9), &
                         hb(10), hb(11), hb(12), hb(13), hb(14), hb(15))
-                    p = 0
+                    p = 0; h = 0
                     do pu = 1, 5
                         do puu = 1, pu
                             p = p + 1
@@ -1576,6 +1689,7 @@ contains
                         h(41), h(42), h(43), h(44), h(45), h(46), h(47), h(48), h(49), h(50), &
                         h(51), h(52), h(53), h(54), h(55))
                 end if
+                if (allocated(map%frame)) call hessian_from_frame(map%frame(:, j), h)
                 p = 0
                 do puu = 1, nsel
                     do pu = 1, puu
@@ -2769,6 +2883,7 @@ contains
     subroutine sf_map_point(map, rho, theta, phi, x, b, jac, status, v)
         !! x = (R, Z, lambda), cylindrical b = (B_R, B_phi, B_Z) and J at a point;
         !! v: the local variables (R, R_rho, R_theta, R_phi, Z, ..., lambda_phi).
+        !! With a curve x = (q1, q2, lambda), b along its N, T and B, and v as in point_fields.
         type(sf_map_t), intent(in) :: map
         real(dp), intent(in) :: rho, theta, phi
         real(dp), intent(out) :: x(3), b(3), jac
@@ -2777,7 +2892,7 @@ contains
         type(bspline_workspace_t) :: ws
         type(fortnum_status_t) :: fstat
         real(dp) :: c(map%nbasis, map%nmode, 3), dv(0:1, map%nbasis), u10(10), rad(0:1)
-        real(dp) :: phase, cs, sn, w, phip, chip
+        real(dp) :: phase, cs, sn, w, phip, chip, plane(4, 1), local(1, 10)
         integer :: u, k
         status = SF_BAD_INPUT
         if (rho < 0 .or. rho > 1) return
@@ -2810,6 +2925,12 @@ contains
             if (map%harmonic) w = rho**map%m(k)*map%y(1, k, SF_LAMBDA)
             x(3) = x(3) + w*sf_map_wave(map, k, SF_LAMBDA, theta, phi)
         end do
+        if (allocated(map%curve)) then
+            plane = curve_frame(map%curve, [phi])
+            local(1, :) = u10
+            call into_frame(plane(:, 1), local, .false.)
+            u10 = local(1, :)
+        end if
         if (.not. rho > 0) then
             ! the axis: no field-line angle, the field needs a limit
             b = 0; jac = 0

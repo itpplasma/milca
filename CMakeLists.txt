@@ -708,6 +708,15 @@ set_tests_properties(spline_fourier_map_derivatives PROPERTIES
     ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
 milca_test_labels(spline_fourier_map_derivatives fast CLASSES mhd
     TARGETS test_spline_fourier_map)
+# Sections normal to a closed curve against cylindrical coordinates
+# (docs/spline-fourier-map.md#sections-normal-to-a-curve).
+add_executable(test_spline_fourier_curve test/test_spline_fourier_curve.f90)
+target_link_libraries(test_spline_fourier_curve PRIVATE milca)
+add_test(NAME spline_fourier_curve COMMAND test_spline_fourier_curve)
+set_tests_properties(spline_fourier_curve PROPERTIES
+    ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
+milca_test_labels(spline_fourier_curve fast CLASSES mhd
+    TARGETS test_spline_fourier_curve)
 # Harmonic start map of sections star-shaped about no point
 # (docs/spline-fourier-map.md#derivation): a synthetic crescent and the public
 # ARIES-CS-like deck n3are (simsopt tests/test_files) pass the fold check.
@@ -1747,6 +1756,17 @@ foreach(case IN ITEMS "circular-tokamak|3.0366;0.0750949;59.2176264"
     set_tests_properties(equilibrium_nested_${name} PROPERTIES
         ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
 endforeach()
+# Figure-eight with sections normal to a curve against GVEC 1.5.1
+# (benchmarks/figure-eight): axis along the normal, wb and volume.
+add_test(NAME equilibrium_nested_figure-eight COMMAND ${CMAKE_COMMAND}
+    -DAPP=$<TARGET_FILE:nested_equilibrium>
+    -DCHECK=$<TARGET_FILE:test_nested_equilibrium_app>
+    -DCONFIG=${CMAKE_SOURCE_DIR}/examples/nested-equilibrium/figure-eight.nml
+    -DWORK=${CMAKE_BINARY_DIR}/nested-equilibrium-figure-eight
+    "-DEXPECTED=0.002978 0.00074264258 0.68845607"
+    -P ${CMAKE_SOURCE_DIR}/test/check_nested_equilibrium.cmake)
+set_tests_properties(equilibrium_nested_figure-eight PROPERTIES
+    ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
 # Spline-Fourier map on the elliptic tokamak against PARVMEC (ns 201): raxis,
 # wb and the exact volume 2 pi^2 R a b.
 add_test(NAME equilibrium_nested_spline-fourier-tokamak COMMAND ${CMAKE_COMMAND}
