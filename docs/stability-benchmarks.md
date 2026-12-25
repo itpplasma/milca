@@ -810,6 +810,17 @@ Growth rates in 1/s of the fastest (2, -1) mode, MILCA with n = +-1 and +-3 on V
 - A plasma that slides along the wall changes MILCA from 459 to 460 1/s at 0.5 m^2/s, a Crank-Nicolson step changes JOREK by
   0.08 %. MILCA on the GVEC equilibrium that JOREK uses gives 560 1/s, on VMEC++ 573.
 
+**Reduced equations on the ellipse.** `reduced_tearing` on the equilibrium with 399 surfaces, eta = 5e-5 Ohm m, ideal wall, growth
+rates in 1/s against full MHD on the same equilibrium:
+
+| nu (m^2/s) | reduced: degree 3, n <= 5, 8 rings | 12 rings | degree 2, n <= 5, 10 rings | n <= 3 | full MHD | JOREK, n <= 3 |
+|---|---|---|---|---|---|---|
+| 0 | 653 | 654 | 649 | | 653 | 667 [59] |
+| 0.154 | 579 | 581 | 572 | 568 | 573 | 616 |
+
+- The reduced equations change the rate by 1.4 % at most and harmonics above n = 3 by 0.8 %. Neither explains why JOREK is 6 % faster with
+  viscosity.
+
 **Circular torus.** Same q, F and density, ideal wall on the edge, eta = 5e-5 Ohm m, nu = 0.154 m^2/s, uniform
 pressure p. Growth rate of the magnetic energy in M3D-C1, complex 2D version with the toroidal field free at the wall
 (`iconst_bz = 0`), in v_A at 1 T over 1 m. The time step dt is in the inverse unit:

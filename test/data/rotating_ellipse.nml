@@ -1,0 +1,8 @@
+&nested_input
+  nfp = 2, mpol = 1, ntor = 1, phiedge = 2.0475
+  rbc(0,0) = 10.0, rbc(0,1) = 1.0, zbs(0,1) = 1.0
+  rbc(1,1) = 0.13, zbs(1,1) = -0.13
+  iota = 0.904, -0.688, 0.140, 0.025
+  radial_elements = 6, map_mpol = 3, map_ntor = 1, tolerance = 1e-10
+  wout_file = 'wout_ellipse.nc'
+/
