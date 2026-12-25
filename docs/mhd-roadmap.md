@@ -85,7 +85,7 @@ Island states (EB4) are measured by refinement.
 
 ### F. Derivatives
 
-Steps MD1 to MD9 of the [derivative plan](differentiability.md#plan-for-magnetohydrodynamics). Done: edge field of nested states with
+Steps MD1 to MD9 of the [derivative plan](differentiability.md#plan-for-magnetohydrodynamics), of which MD8 is step H2. Done: edge field of nested states with
 magnetic sensors of [TIAGO](#division-of-work-with-tiago), displacement and field of the edge of an ideal plasma in
 [external fields that break the symmetry](stability-flux-coordinates.md#free-plasma-edge), used by TIAGO to infer displaced coils. Resistive walls, closed or with openings, and shorted coils are part of the growth-rate gradient. Resistive and viscous modes have it too, with a fixed and a free edge, flow and ion drift. The edge field of an eigenmode is available for TIAGO. NN2 has the adjoint of a state in
 external field, boundary data, source, transport and current. The growth rate of a plasma with free edge has the derivatives in every
@@ -104,6 +104,44 @@ G4 gives drive and saturation. The smallest island that grows depends on drift-k
 
 Nested solvers get no time evolution, because reconnection breaks their surfaces.
 They keep the steady ideal states and their stability.
+
+## Needs of a stellarator
+
+Everything that magnetohydrodynamics has to provide to optimize, assess and reconstruct a stellarator plasma. D means
+derivatives in coils, boundary and profiles.
+
+| Need | Used for | State | Step |
+|---|---|---|---|
+| free-boundary equilibrium with bootstrap current | all three | done, D | |
+| quasi-symmetry, magnetic well, Mercier and ballooning limits | optimize | done, D | |
+| ideal, resistive and wall modes, all mode families | optimize, assess | done, D. Open: free edge with a resistive wall for n = 0 plus multiples of the periods | H7 |
+| pressure limit from growth rates | optimize, assess | done, D | |
+| resonant error field, island width | tolerances | done, D | |
+| spread of growth rates from coil errors | tolerances | first order done | H2 |
+| equilibrium with islands and pressure in real coils | assess | done, D. W7-X running | C2 |
+| growth rates of stellarators with islands | assess | reduced MHD done, first case running | S9b |
+| tearing mode up to saturation | assess | reduced MHD done in tokamaks, running in a stellarator | G2 |
+| pressure-driven modes up to saturation, whether a linear limit is a hard one | assess | program exists, no case | H4 |
+| full MHD in a torus with islands: compression and parallel flow | assess | cylinder done | H3 |
+| neoclassical tearing modes: smallest island that grows | assess | drive and saturation done, threshold needs drift-kinetic ions | G4 |
+| rotation against an error field: shielding or penetration | assess, tolerances | linear flow done | H5 |
+| Alfven eigenmodes and their drive by fast ions | assess | [linear, axisymmetric drive](alfven.md) | outside this plan |
+| pressure of fast ions along and across the field | assess, reconstruct | missing | H6 |
+| signals of magnetic sensors and MSE, nested and with islands | reconstruct | done, D | |
+| response to coils that break the symmetry | reconstruct, tolerances | done, D in the coils and in the equilibrium | |
+| plasma current that still diffuses | reconstruct | prescribed current profile only | H8 |
+
+### H. Open needs, in this order
+
+| Step | Content | Gate |
+|---|---|---|
+| H2 | second derivatives of growth rate and resonant field along any direction (MD8), mean and spread for random coil errors | second differences of the gradient, 40 re-solved sets of coils |
+| H3 | `helical_evolution` for a torus: Fourier harmonics of `vrmhd_*` about an axisymmetric state, then a stellarator | linear tearing rate of M3D-C1, energy of the saturated island at large aspect ratio against the cylinder |
+| H4 | `reduced_tearing` for a pressure-driven mode above the ideal limit | growth rate of the linear solver, energy balance, two resolutions |
+| H5 | reduced MHD with a rotating plasma and a static error field | torque balance and penetration threshold of a cylinder |
+| H6 | pressure with two components in the nested solver | published equilibria with anisotropic pressure, isotropic limit |
+| H7 | the missing family of the first table | cylinder and torus cases of the other families |
+| H8 | current diffusion between equilibria | decay of the current in a cylinder, \(5.783\,\eta/a^2\) |
 
 ## Division of work with TIAGO
 
