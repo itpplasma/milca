@@ -6,7 +6,7 @@ module milca_vrmhd_torus
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan, ieee_is_finite
     use milca_vrmhd_cylinder, only: vrmhd_cylinder_case_t, vrmhd_cylinder_profile_t, &
-        vrmhd_cylinder_parameters
+        vrmhd_cylinder_parameters, vrmhd_cylinder_mesh
     use milca_vrmhd_section, only: vrmhd_section_t, vrmhd_section_basis
     use milca_gs_symmetry, only: GS_ROTATION
     use milca_gs_profile_law, only: gs_profile_law_t, gs_law_primitives, gs_law_sources
@@ -41,7 +41,7 @@ module milca_vrmhd_torus
     integer, save :: held_cell = 1
 
     public :: vrmhd_torus_law, vrmhd_torus_equilibrium, vrmhd_torus_mesh
-    public :: vrmhd_torus_parameters
+    public :: vrmhd_torus_parameters, vrmhd_torus_rings, vrmhd_torus_q
     public :: vrmhd_torus_sources, vrmhd_torus_state, vrmhd_torus_surfaces
 
     !> Flux-surface quantities of a section state. q(j) and loop_voltage(j)
@@ -175,12 +175,29 @@ contains
         call meridian_mesh_straight(mesh, 1, mm, status)
     end subroutine
 
+    subroutine vrmhd_torus_rings(r0, shift, radii, inner, spacing, mm, status)
+        !! Mesh of vrmhd_cylinder_mesh with rings about R0 + shift (1 - r^2), close to the
+        !! flux surfaces of an axis displaced by shift.
+        real(dp), intent(in) :: r0, shift, radii(:), spacing
+        integer, intent(in) :: inner
+        type(meridian_mesh_t), intent(out) :: mm
+        integer, intent(out) :: status
+        type(mesh_2d_t) :: mesh
+        type(meridian_mesh_t) :: disk
+        call vrmhd_cylinder_mesh(radii, inner, spacing, disk, status)
+        if (status /= 0) return
+        mesh = disk%topology
+        mesh%vertices(1, :) = r0 + mesh%vertices(1, :) + shift*(1 - sum(mesh%vertices**2, 1))
+        call meridian_mesh_straight(mesh, 1, mm, status)
+    end subroutine
+
     subroutine vrmhd_torus_sources(op, c, prof, gs, law, source, voltage, status)
         !! Js = F' B_pol holds the poloidal current, as J_theta does in the
         !! cylinder; Qe = Qi = -(3/4) chi lap p keeps T = p(psi) under
         !! perpendicular conduction. The loop voltage V = 2 pi eta R J_phi is
         !! that of the axis, where eta = 1/S and R0 J_phi(R0) = -R0 J_z of the
-        !! cylinder (vrmhd_torus_law); at p' = 0 it holds on every surface.
+        !! cylinder (vrmhd_torus_law); at p' = 0 it holds on every surface. With a prescribed q
+        !! Js also carries the toroidal current that the voltage does not drive.
         type(vrmhd_section_t), intent(in) :: op
         type(vrmhd_cylinder_case_t), intent(in) :: c
         type(vrmhd_cylinder_profile_t), intent(in) :: prof
@@ -198,7 +215,7 @@ contains
             do q = 1, op%fs%nq
                 call vrmhd_section_basis(op, t, q, x, weight, basis, status)
                 if (status /= 0) return
-                cell = t
+                cell = min(t, size(gs%triangles, 2))
                 call flux_jet(gs, x, cell, psi, grad, hessian, status)
                 if (status /= 0) return
                 call gs_law_sources(law, psi, pp, ff, dpp=dpp)
@@ -209,6 +226,8 @@ contains
                 heat = -0.75_dp*c%chi_perpendicular*(dpp*sum(grad**2) &
                     + pp*(hessian(1, 1) + hessian(2, 2) + grad(1)/x(1)))
                 jphi = x(1)*pp + ff/x(1)
+                ! With a prescribed q the source carries the current whatever the temperature.
+                if (c%q_width > 0) source(2, q, t) = jphi - voltage*c%lundquist/(2*pi*x(1))
                 source(5, q, t) = heat - c%ohmic_fraction*voltage/(2*pi*x(1))*jphi
                 source(6, q, t) = heat
             end do
@@ -259,7 +278,7 @@ contains
         nln = op%fs%nln
         do field = 7, 8
             do t = 1, op%fs%mm%topology%n_triangles
-                held_cell = t
+                held_cell = min(t, size(gs%triangles, 2))
                 vertices = op%fs%mm%topology%vertices(:, &
                     op%fs%mm%topology%triangles(:, t))
                 if (field == 7) then
@@ -338,8 +357,8 @@ contains
             do i = 1, angles
                 theta = 2*pi*(i - 1)/angles
                 direction = [cos(theta), sin(theta)]
-                call ray_root(psi_axis + levels(j)*(psi_wall - psi_axis), r, cell, &
-                    status)
+                call ray_root(flux, surfaces%axis, direction, psi_axis, &
+                    psi_axis + levels(j)*(psi_wall - psi_axis), r, cell, status)
                 if (status /= 0) return
                 x = surfaces%axis + r*direction
                 call flux_jet(flux, x, cell, psi, grad, h, status)
@@ -465,45 +484,78 @@ contains
             end do
             status = 0
         end subroutine
+    end subroutine
 
-        subroutine ray_root(target, r, cell, status)
-            !! Distance r along `direction` from the axis to psi = target, by
-            !! safeguarded Newton steps on the bracket [0, wall].
-            real(dp), intent(in) :: target
-            real(dp), intent(inout) :: r
-            integer, intent(inout) :: cell
-            integer, intent(out) :: status
-            real(dp) :: lo, hi, c(2), b, residual, slope, step, value_lo
-            integer :: it
-            c = surfaces%axis - [circle_major, 0.0_dp]
-            b = dot_product(c, direction)
-            hi = -b + sqrt(b*b - dot_product(c, c) + 1)
-            lo = 0
-            value_lo = psi_axis - target
-            if (r <= lo .or. r >= hi) r = 0.5_dp*hi
-            status = 1
-            do it = 1, 100
-                call flux_jet(flux, surfaces%axis + r*direction, cell, psi, grad, &
-                    h, status)
+    subroutine vrmhd_torus_q(gs, law, axis, levels, q, radius, pressure, status)
+        !! Safety factor, mean distance to the axis and pressure of the surfaces psi_N = levels in (0, 1)
+        !! of the equilibrium: q = F/(2 pi) oint dl/(R |grad psi|) from rays out of the axis.
+        type(gs_state_t), intent(in) :: gs
+        type(gs_profile_law_t), intent(in) :: law
+        type(vrmhd_torus_axis_t), intent(in) :: axis
+        real(dp), intent(in) :: levels(:)
+        real(dp), intent(out) :: q(:), radius(:), pressure(:)
+        integer, intent(out) :: status
+        integer, parameter :: angles = 64
+        real(dp) :: direction(2), r, x(2), psi, grad(2), hessian(2, 2), f
+        integer :: i, j, cell
+        circle_major = axis%position(1) - axis%shift
+        q = 0; radius = 0; pressure = 0; status = 0; cell = 1
+        do j = 1, size(levels)
+            r = 0
+            do i = 1, angles
+                direction = [cos(2*pi*(i - 1)/angles), sin(2*pi*(i - 1)/angles)]
+                call ray_root(gs, axis%position, direction, axis%flux, axis%flux*(1 - levels(j)), &
+                    r, cell, status)
                 if (status /= 0) return
-                residual = psi - target
-                if (sign(1.0_dp, residual) == sign(1.0_dp, value_lo)) then
-                    lo = r
-                else
-                    hi = r
-                end if
-                slope = dot_product(grad, direction)
-                step = r - residual/slope
-                if (slope == 0 .or. step <= lo .or. step >= hi) step = 0.5_dp*(lo + hi)
-                if (abs(step - r) <= 1.0e-13_dp) then
-                    r = step
-                    status = 0
-                    return
-                end if
-                r = step
+                x = axis%position + r*direction
+                call flux_jet(gs, x, cell, psi, grad, hessian, status)
+                if (status /= 0) return
+                q(j) = q(j) + r/(x(1)*abs(dot_product(grad, direction)))/angles
+                radius(j) = radius(j) + r/angles
             end do
-            status = 1
-        end subroutine
+            call gs_law_primitives(law, axis%flux*(1 - levels(j)), pressure(j), f, status)
+            if (status /= 0) return
+            q(j) = f*q(j)
+        end do
+    end subroutine
+
+    subroutine ray_root(state, axis, direction, psi_axis, target, r, cell, status)
+        !! Distance r along `direction` from the axis to psi = target, by safeguarded Newton
+        !! steps on the bracket [0, wall].
+        type(gs_state_t), intent(in) :: state
+        real(dp), intent(in) :: axis(2), direction(2), psi_axis, target
+        real(dp), intent(inout) :: r
+        integer, intent(inout) :: cell
+        integer, intent(out) :: status
+        real(dp) :: lo, hi, c(2), b, residual, slope, step, value_lo, psi, grad(2), h(2, 2)
+        integer :: it
+        c = axis - [circle_major, 0.0_dp]
+        b = dot_product(c, direction)
+        hi = -b + sqrt(b*b - dot_product(c, c) + 1)
+        lo = 0
+        value_lo = psi_axis - target
+        if (r <= lo .or. r >= hi) r = 0.5_dp*hi
+        status = 1
+        do it = 1, 100
+            call flux_jet(state, axis + r*direction, cell, psi, grad, h, status)
+            if (status /= 0) return
+            residual = psi - target
+            if (sign(1.0_dp, residual) == sign(1.0_dp, value_lo)) then
+                lo = r
+            else
+                hi = r
+            end if
+            slope = dot_product(grad, direction)
+            step = r - residual/slope
+            if (slope == 0 .or. step <= lo .or. step >= hi) step = 0.5_dp*(lo + hi)
+            if (abs(step - r) <= 1.0e-13_dp) then
+                r = step
+                status = 0
+                return
+            end if
+            r = step
+        end do
+        status = 1
     end subroutine
 
     subroutine toroidal_potential(gs, law, w, status)
@@ -542,19 +594,28 @@ contains
     end subroutine
 
     subroutine flux_jet(state, x, cell, psi, grad, hessian, status)
-        !! Jet of state%psi at x; `cell` is tried first and returns the cell found.
+        !! Jet of state%psi at x; `cell` is tried first and returns the cell found. The cubic
+        !! edges of the cells leave gaps at the circle, which the jet a little inside bridges.
         type(gs_state_t), intent(in) :: state
         real(dp), intent(in) :: x(2)
         integer, intent(inout) :: cell
         real(dp), intent(out) :: psi, grad(2), hessian(2, 2)
         integer, intent(out) :: status
-        integer :: e
-        call gs_element_jet(state, cell, x(1), x(2), psi, grad, hessian, status)
-        if (status == 0) return
-        do e = 1, size(state%triangles, 2)
-            call gs_element_jet(state, e, x(1), x(2), psi, grad, hessian, status)
+        real(dp) :: y(2), dx(2)
+        integer :: e, inward
+        do inward = 0, 1
+            y = [circle_major, 0.0_dp]
+            y = y + (x - y)*(1 - 1.0e-5_dp*inward)
+            call gs_element_jet(state, cell, y(1), y(2), psi, grad, hessian, status)
+            do e = 1, size(state%triangles, 2)
+                if (status == 0) exit
+                call gs_element_jet(state, e, y(1), y(2), psi, grad, hessian, status)
+                if (status == 0) cell = e
+            end do
             if (status /= 0) cycle
-            cell = e
+            dx = x - y
+            psi = psi + dot_product(dx, grad) + dot_product(dx, matmul(hessian, dx))/2
+            grad = grad + matmul(hessian, dx)
             return
         end do
     end subroutine

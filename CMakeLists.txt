@@ -66,7 +66,7 @@ include_directories(${CMAKE_Fortran_MODULE_DIRECTORY})
 set(MILCA_FORTPLOT_REVISION "1645fa41c11b5786c71bc27e5b41dae7c7bbba23")
 set(MILCA_FORTNUM_REVISION "63522fb26f8f0795e3baa6c8287ba522e63f820f")
 set(MILCA_FORTIO_REVISION 32a486e1efa507503b456fe49be4b21e32832459)
-set(MILCA_FORTOPT_REVISION "9d0fb229e91f600856f474564f2091bf36f34605")
+set(MILCA_FORTOPT_REVISION "45b257ebea7ceb297f2a3a2947b8b8183b20298c")
 set(FORTPLOT_BUILD_FORTARRAY_ADAPTER OFF CACHE BOOL "" FORCE)
 FetchContent_Declare(fortplot
     GIT_REPOSITORY https://github.com/lazy-fortran/fortplot.git
@@ -157,7 +157,7 @@ target_sources(milca_mhd PRIVATE src/generated/milca_vrmhd_leaves.f90
     src/mhd/vrmhd_point.f90 src/mhd/vrmhd_section.f90
     src/mhd/vrmhd_boundary.f90 src/mhd/vrmhd_stationary.f90
     src/mhd/vrmhd_drive.f90 src/mhd/vrmhd_evolve.f90 src/mhd/vrmhd_fourier.f90
-    src/mhd/vrmhd_fourier_nonlinear.f90
+    src/mhd/vrmhd_fourier_nonlinear.f90 src/mhd/vrmhd_fourier_evolve.f90
     src/generated/milca_vrmhd_cylinder_leaves.f90 src/mhd/vrmhd_cylinder.f90
     src/mhd/shift_invert.f90 src/mhd/vrmhd_steady.f90 src/mhd/vrmhd_torus.f90 src/mhd/vrmhd_rotation.f90)
 add_library(milca_vrmhd_wall_test STATIC test/support/vrmhd_wall_oracle.f90)
@@ -202,6 +202,8 @@ foreach(gate energy decay waves steady refactor)
 endforeach()
 add_executable(helical_evolution app/helical_evolution.f90)
 target_link_libraries(helical_evolution PRIVATE milca_mhd)
+add_executable(toroidal_evolution app/toroidal_evolution.f90)
+target_link_libraries(toroidal_evolution PRIVATE milca_ideal_vmec)
 add_executable(test_helical_evolution test/test_helical_evolution.f90)
 foreach(gate linear saturation)
     file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/helical-evolution/${gate})
@@ -210,6 +212,15 @@ foreach(gate linear saturation)
         WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/helical-evolution/${gate})
     set_tests_properties(helical_evolution_${gate} PROPERTIES LABELS rm-b8 PROCESSORS 8 TIMEOUT 900
         ENVIRONMENT "OMP_NUM_THREADS=8;OPENBLAS_NUM_THREADS=1")
+endforeach()
+add_executable(test_toroidal_evolution test/test_toroidal_evolution.f90)
+foreach(gate linear evolution)
+    file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/toroidal-evolution/${gate})
+    add_test(NAME toroidal_evolution_${gate} COMMAND test_toroidal_evolution
+        $<TARGET_FILE:toroidal_evolution> ${gate}
+        WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/toroidal-evolution/${gate})
+    set_tests_properties(toroidal_evolution_${gate} PROPERTIES LABELS rm-b8 PROCESSORS 8 TIMEOUT 900
+        ENVIRONMENT "OMP_NUM_THREADS=8;OPENBLAS_NUM_THREADS=1;OMP_STACKSIZE=512M")
 endforeach()
 add_executable(test_vrmhd_rotation test/test_vrmhd_rotation.f90)
 target_link_libraries(test_vrmhd_rotation PRIVATE milca_mhd)
@@ -287,7 +298,7 @@ add_library(milca_vrmhd_mms_fourier_test STATIC
 target_link_libraries(milca_vrmhd_mms_fourier_test PUBLIC milca_mhd)
 add_executable(test_vrmhd_fourier_nonlinear test/test_vrmhd_fourier_nonlinear.f90)
 target_link_libraries(test_vrmhd_fourier_nonlinear PRIVATE milca_mhd)
-foreach(gate coupling derivatives energy)
+foreach(gate coupling derivatives energy preconditioner)
     add_test(NAME vrmhd_fourier_nonlinear_${gate}
         COMMAND test_vrmhd_fourier_nonlinear ${gate})
     set_tests_properties(vrmhd_fourier_nonlinear_${gate} PROPERTIES LABELS rm3b
@@ -508,6 +519,9 @@ target_sources(milca_field PRIVATE
 if(MILCA_ENABLE_OPENMP)
     target_link_libraries(milca_spatial PUBLIC OpenMP::OpenMP_Fortran)
 endif()
+# The compensated sums of the assembly vanish under reassociation.
+set_source_files_properties(src/mhd/vrmhd_fourier.f90
+    PROPERTIES COMPILE_OPTIONS "-fno-fast-math;-fno-associative-math;-fprotect-parens")
 set_source_files_properties(
     ${fortfem_SOURCE_DIR}/src/generated/fortfem_reference_scalar_intervals.f90
     PROPERTIES COMPILE_OPTIONS "-fno-fast-math;-ffp-contract=off")

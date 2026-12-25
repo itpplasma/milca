@@ -31,7 +31,7 @@ an unexplained result, *missing* a part that is not built. The order of work is 
 | 3D, resistive | missing | change of the resistivity by the mode |
 | 1D, 2D | missing | program and input file |
 | 1D, 2D | missing | resistive wall |
-| islands | missing | growth rates in full MHD in a torus. A straight cylinder, reduced MHD, relaxed regions and ballooning are available |
+| islands | missing | growth rates in full MHD in a torus. Full MHD in a straight cylinder, reduced MHD, relaxed regions and ballooning are available |
 | all | missing | proven bounds of growth rates in a torus, available for the cylinder. Derivatives of marginal points |
 
 ## Alfvén waves and fast ions
@@ -56,7 +56,7 @@ an unexplained result, *missing* a part that is not built. The order of work is 
 
 | Model | Kind | Item |
 |---|---|---|
-| visco-resistive | missing | program for a torus or stellarator, preconditioner for large \(\chi_\parallel/\chi_\perp\) |
+| visco-resistive | missing | program for a stellarator, preconditioner for large \(\chi_\parallel/\chi_\perp\) |
 | visco-resistive | missing | comparison with JOREK, M3D-C1 or NIMROD, available for [reduced MHD](https://github.com/itpplasma/milca/blob/main/docs/stability-benchmarks.md#saturation-of-a-tearing-mode) |
 | reduced | open | neoclassical tearing modes against JOREK |
 | island against JOREK | open | the remaining difference of 0.3 % at 2 % beta is not split into resolution, flow and closure |

@@ -41,6 +41,8 @@ module milca_ideal_flux_vmec
         real(dp) :: rotation_s(0:8) = 0
         !> iota and mu0 p/B0^2 on the full grid with their spline moments.
         real(dp), allocatable :: iota(:, :), iota_m(:, :), pres(:, :), pres_m(:, :)
+        !> R B_phi averaged over the surface over its edge value, half grid, from a file only.
+        real(dp), allocatable :: poloidal_current(:)
     contains
         procedure :: evaluate => vmec_evaluate
     end type vmec_flux_t
@@ -85,6 +87,7 @@ contains
         if (.not. (eq%b0 > 0)) then
             reason = 'vanishing poloidal-current function'; return
         end if
+        eq%poloidal_current = abs(bvco)/(eq%b0*r0)
         eq%phis = signgs*eq%state%phiedge/(twopi*eq%b0)
         call set_profiles(eq, eq%state%iotaf, mu0*eq%state%presf/eq%b0**2)
         status = 0

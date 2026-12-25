@@ -5,6 +5,7 @@ program test_vrmhd_fourier_nonlinear
     use milca_vrmhd_parameters, only: vrmhd_parameters_t
     use milca_vrmhd_fourier
     use milca_vrmhd_fourier_nonlinear
+    use milca_vrmhd_fourier_evolve, only: vrmhd_fourier_evolve_t, vrmhd_fourier_evolve_build
     use fortfem_mesh_2d, only: mesh_2d_t
     use fortfem_meridian_curved_mesh, only: meridian_mesh_t, meridian_mesh_straight
     use fortfem_meridian_feec_n, only: meridian_qgrad, meridian_lagrange_nodes
@@ -29,6 +30,8 @@ program test_vrmhd_fourier_nonlinear
                 call derivatives(kind, family == 1)
             end do
         end do
+    case ('preconditioner')
+        call preconditioner()
     case default
         error stop 'unknown nonlinear Fourier gate'
     end select
@@ -90,6 +93,41 @@ contains
         p%nu_parallel = 0.01_dp; p%equilibration_rate = 0.04_dp
         p%electron_mass = 0.04_dp; p%gradient_floor = 0.03_dp
         p%flux_limited = .true.
+    end subroutine
+
+    subroutine preconditioner()
+        ! After a solve with too many products the factor contains the coupling of the harmonics
+        ! and inverts the linearisation of a state with large harmonics.
+        type(vrmhd_fourier_t), target :: op
+        type(vrmhd_parameters_t) :: p
+        type(vrmhd_fourier_evolve_t) :: problem
+        real(dp), allocatable :: source(:, :, :), u(:), y(:), x(:), ax(:), z(:)
+        real(dp) :: defect(2)
+        integer :: i, k, ns, status
+        call build(GS_ROTATION, [0, 1], op, cells=2, mixed=.true.)
+        call parameters(p)
+        ns = op%section%ndof
+        allocate (source(6, op%section%fs%nq, op%section%fs%mm%topology%n_triangles), source=0.0_dp)
+        u = [(0.05_dp*sin(real(i, dp)), i=1, op%ndof)]
+        u(:op%section%scalar_fs%n0) = u(:op%section%scalar_fs%n0) + 2
+        u(op%section%offset(5) + 1:op%section%offset(7)) = &
+            u(op%section%offset(5) + 1:op%section%offset(7)) + 1.5_dp
+        call vrmhd_fourier_evolve_build(problem, op, p, source, [(0.0_dp, i=1, ns)], u, 5, status)
+        call require(status == 0, 'evolution of the harmonics')
+        y = pack(u, problem%free)
+        x = [(cos(real(3*i, dp)), i=1, size(y))]
+        allocate (ax(size(y)), z(size(y)))
+        do k = 1, 2
+            if (k == 2) problem%products = problem%krylov_refactor + 1
+            call problem%linearize(0.0_dp, y, 0*y, 0.37_dp, status)
+            call require(status == 0, 'linearisation')
+            call problem%apply(x, ax)
+            call problem%precondition(ax, z, status)
+            call require(status == 0, 'preconditioner')
+            defect(k) = norm2(z - x)/norm2(x)
+        end do
+        print '(a, 2es12.4)', 'defect without and with coupling ', defect
+        call require(defect(1) > 1.0e-3_dp .and. defect(2) < 1.0e-8_dp, 'coupled preconditioner')
     end subroutine
 
     subroutine derivatives(kind, mixed)

@@ -310,6 +310,22 @@ There the poloidal field is about 0.05 and the poloidal spacing of that grid
 about a third of its radial spacing, so the poloidal Alfven rate there, about
 22 per `tau_A`, limits an explicit step for the ideal terms.
 
+## Program
+
+`toroidal_evolution` ([input](../doc/user/mhd/nonlinear.md#mode-of-a-circular-torus)) goes through four steps:
+
+1. Grad-Shafranov equilibrium for `FF'(psi_N)` and `p(psi_N)` of a VMEC file or of the cylinder with the prescribed q. The current source of the
+   cylinder keeps `J x B = grad p` and `eta (J - J_s) = E` for a prescribed q as well.
+2. The stationary axisymmetric state next to it. At `beta_p = 4.87e-3` and `R0 = 10` the flux moves by less than 1e-6.
+3. Eigenvalues of the toroidal harmonic n next to a given rate. In the Weyl gauge every `A = grad(chi)` with `chi = 0` on the
+   wall is a static solution. Multipliers `lambda` with `int A.grad(chi) = 0` for all `chi` remove them. These
+   eigenvalues zero otherwise keep the Arnoldi iteration from converging.
+4. BDF2 evolution of the harmonics 0, n, ... from the fastest mode. FGMRES solves the Newton steps with the exact
+   linearisation, preconditioned by the factor of the harmonics without their coupling. This
+   factor is exact for small amplitude. Once a solve needs more than 12 products, the coupled matrix is factored instead.
+
+[Comparison with the flux-coordinate solver and the cylinder](stability-benchmarks.md#tearing-mode-of-a-torus-in-full-mhd).
+
 ## Open questions
 
 - The geodesic-acoustic frequency is taken in the form in which Winsor et al.

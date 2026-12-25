@@ -72,6 +72,9 @@ In a stellarator `modes` also has to resolve the shape of the flux surfaces, oth
 Compare two values of `rings` as well. The energy of the island
 [converges slowly](https://github.com/itpplasma/milca/blob/main/docs/stability-benchmarks.md#saturation-of-a-tearing-mode), 12 rings of degree 3 are within 3 %.
 
+Use it for modes that the current drives. Without a flow along the field every displacement in a curved field compresses the plasma, which
+suppresses modes driven by the pressure: an ideal mode of a tokamak with a rate of 2.0e3 1/s does not appear. `toroidal_evolution` has this flow.
+
 A neoclassical tearing mode needs no other program. In
 [this tokamak](https://github.com/itpplasma/milca/blob/main/examples/stability/neoclassical_tokamak.nml) the (2, 1) mode is
 stable without bootstrap current (-8 1/s with 6 rings) and grows at 1.8e3 1/s with it:
@@ -150,3 +153,30 @@ steady, and stable if no rate is positive. An island has one rate
 next to zero, that of its rotation, which vanishes with a finer mesh. Only rates
 next to `near` are found, so give several values from zero to above the linear rate. With 12 rings instead of the 8 of the example the energy of
 the island is [within 0.5 % of reduced MHD](https://github.com/itpplasma/milca/blob/main/docs/stability-benchmarks.md#tearing-mode-of-a-cylinder-in-full-mhd). Compare two values of `rings`.
+
+## Mode of a circular torus
+
+`toroidal_evolution` solves (2) for the toroidal mode number n of a torus with circular wall, first the axisymmetric state, then
+growth rates and the evolution to the saturated state:
+
+```sh
+toroidal_evolution toroidal_tearing.nml
+```
+
+The [input](https://github.com/itpplasma/milca/blob/main/examples/stability/toroidal_tearing.nml) is a namelist `&torus` in the
+units of `helical_evolution`, with the axial field replaced by the toroidal field at the major radius `r0`. The entries of `&helix` keep
+their meaning, without `eigenvalues` and `near`. In addition:
+
+| Entry | Meaning | Default |
+|---|---|---|
+| `harmonics` | toroidal mode numbers 0, n, ..., `harmonics` n of the evolution, `duration = 0` stops after the linear rates | 2 |
+| `equilibrium` | VMEC file of a torus with circular section, for example from `nested_equilibrium`. It replaces `r0`, `q0`, `q_width`, `q_power`, `beta_poloidal` and the heated region. `edge_temperature` times the axis pressure is added to the pressure | |
+| `equilibrium_edge` | edge length of the triangles of the axisymmetric equilibrium | 0.1 |
+
+It prints the two rates next to `growth`, and over time the energies of field and flow in each toroidal mode number.
+
+- `m` sets only the position of the finest rings. All poloidal mode numbers are included.
+- Take `degree = 3`. With degree 2 the rate of the example is 30 % too low with 8 rings and 2 % with 12, with
+  degree 3 it is 3.5 % and 0.06 %
+  ([comparison](https://github.com/itpplasma/milca/blob/main/docs/stability-benchmarks.md#tearing-mode-of-a-torus-in-full-mhd)).
+- Start from a small `seed`. A large one excites Alfven waves, which force short time steps.

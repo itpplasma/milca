@@ -1074,6 +1074,27 @@ Linear rates with 12 rings of degree 2 and saturated energies, scaled to R_0 = 1
 - **Island in a cylinder twice as long:** unstable. Every second island grows and the others shrink, at 6.79e-4 in full MHD (12 rings)
   and 5.62e-4, 6.30e-4 and 6.73e-4 in reduced MHD with 2, 3 and 4 harmonics. The evolution does not show it because its fields repeat with the island.
 
+## Tearing mode of a torus in full MHD
+
+**Case.** The [cylinder](#tearing-mode-of-a-cylinder-in-full-mhd) bent to a circular torus with R_0 = 10 minor radii and the same current and pressure over
+the poloidal flux (`examples/stability/toroidal_tearing.nml`), S = 3.33e4, magnetic Prandtl number 0.1, isothermal. `toroidal_evolution` uses
+finite elements in the section and toroidal harmonics. `mhd_stability` uses flux coordinates and poloidal harmonics on an equilibrium with
+the same pressure and q. Units: minor radius, toroidal field and Alfven time.
+
+Linear rate of the (2, 1) mode at a pressure of 1.3e-6 B_0^2/mu_0 on the axis:
+
+| elements | `toroidal_evolution` | difference from `mhd_stability`, 1.3058e-3 |
+|---|---|---|
+| degree 2, 8 rings | 9.116e-4 | -30 % |
+| 12 | 1.2798e-3 | -2.0 % |
+| degree 3, 8 rings | 1.2595e-3 | -3.5 % |
+| 12 | 1.3050e-3 | -0.06 % |
+
+- The cylinder rate is 1.367e-3.
+- At 20 times the pressure the rates are 1.1717e-3 and 1.1398e-3, 2.8 % apart, and 0.3 % apart at 0.3 of the viscosity. The viscous stress of
+  `toroidal_evolution` is traceless, that of `mhd_stability` is not.
+- A small mode evolves at its eigenvalue: 1.8454e-4 against 1.8453e-4 on 5 rings of degree 2 (test `toroidal_evolution_evolution`).
+
 ## Neoclassical tearing mode against JOREK
 
 **Case.** The (2, 1) mode of a circular tokamak that only the bootstrap current drives (`examples/stability/neoclassical_tearing.nml`), with a
