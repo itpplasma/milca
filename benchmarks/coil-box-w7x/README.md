@@ -105,3 +105,22 @@ The same state with 6 modes and $\chi_\parallel/\chi_\perp = 10^8$ has a peak pr
 limit the pressure there. The discretization error of the parallel conduction acts like a
 cross-field conduction of $1.6\cdot10^{-5}\chi_\parallel$, which at $10^4$ is $0.16\,\chi_\perp$ and
 of the size of the 25 % between 6 and 10 modes. Larger ratios need more modes and rings.
+
+## Growth rates of the box state
+
+`&growth` of `coil_box_equilibrium` gives the rates of reduced MHD on the whole box, islands and edge included, for modes with the periods of
+the device. 10 rings of degree 2, $3.34\cdot10^{-7}$ kg/m³, $10^{-6}$ Ω m, heat conduction 1 m²/s across and $10^4$ m²/s along the field, no
+viscosity. Fastest mode found next to the shift:
+
+| toroidal modes | peak pressure (kPa) | $\langle\beta\rangle$ (%) | rate (1/s) | frequency (rad/s) |
+|---|---|---|---|---|
+| 6 | 0.76 | 0.007 | 3.0e3 | 0 |
+| 6 | 3.8 | 0.034 | 1.34e4 | 0 |
+| 6 | 11.5 | 0.10 | 2.80e4 | 0 |
+| 4 | 33.6 | 0.28 | 3.42e4 | 0 |
+| 6 | 38.1 | 0.34 | 4.25e4 | 2.1e3 |
+
+- Not converged: at the same source the rate rises by 25 % and the pressure by 13 % from 4 to 6 modes, and every toroidal harmonic holds 4 to 27 % of the
+  stream function. The table gives no stability limit of W7-X.
+- Without viscosity interchange modes of short wavelength are the fastest, so more harmonics find faster modes.
+- The same program gives the decay of a current in a round box, $2.4048^2\eta/(\mu_0a^2)=28.76$ 1/s, within 0.2 % (`coil_box_equilibrium_diffusion`).
