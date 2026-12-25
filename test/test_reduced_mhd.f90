@@ -6,6 +6,8 @@
 !!   mms ORDER ORDER_EXPECTED:  manufactured solution in the island field
 !!                    (2) of island-heat-jorek on 8, 16, 32 rings, L2 order of
 !!                    u, j, p and Phi;
+!!   mapped:          jacobian 2 and mms 2 3 on a domain bent in the toroidal angle, with
+!!                    n <= 4, which holds the manufactured solution there exactly;
 !!   limit:           the island-pressure case at s0 = 0.04, 0.02, 0.01: p and
 !!                    Phi of the reduced and the full NN2 model differ by O(beta);
 !!   advection:       the pressure advection of a given drift in the field
@@ -34,6 +36,7 @@ program test_reduced_mhd
     use milca_reduced_mhd_evolution, only: rm_evolution_t, rm_evolution_init, rm_step, rm_evolve
     use milca_reduced_mhd_gradient, only: rm_gradient_t, rm_eigenvalue_gradient, &
         rm_state_gradient
+    use milca_nonnested_mapped, only: nn_map_t, nn_map_build, nn_map_point
     use milca_shift_invert, only: shift_invert_spectrum
     use milca_reduced_mhd_leaves, only: reduced_rows, reduced_rows_jvp, &
         reduced_defect
@@ -42,9 +45,12 @@ program test_reduced_mhd
     implicit none
     character(32) :: mode, arg
     integer :: order
+    real(dp) :: order_expected
     real(dp) :: s0 = 0 ! source amplitude of the limit case
     real(dp), parameter :: r_large = 40
     real(dp) :: r_major = r_large ! major radius of the tearing case, a = 1
+    logical :: mapped = .false. ! setup on the bent domain
+    type(nn_map_t), target :: map
     call get_command_argument(1, mode)
     select case (trim(mode))
     case ('leaf')
@@ -54,7 +60,12 @@ program test_reduced_mhd
         call check_jacobian(order)
     case ('mms')
         call get_command_argument(2, arg); read (arg, *) order
-        call check_mms(order)
+        call get_command_argument(3, arg); read (arg, *) order_expected
+        call check_mms(order, 1, [8, 16, 32], order_expected)
+    case ('mapped')
+        mapped = .true.
+        call check_jacobian(2)
+        call check_mms(2, 4, [4, 8, 16], 3.0_dp)
     case ('limit')
         call check_limit()
     case ('advection')
@@ -74,7 +85,7 @@ program test_reduced_mhd
     case ('gradient')
         call check_gradient()
     case default
-        error stop 'usage: test_reduced_mhd leaf | jacobian ORDER | mms ORDER | limit | advection | tearing | neoclassical | flow | fold | evolution | gradient | bootstrap'
+        error stop 'usage: test_reduced_mhd leaf | jacobian ORDER | mms ORDER | mapped | limit | advection | tearing | neoclassical | flow | fold | evolution | gradient | bootstrap'
     end select
 contains
     subroutine check_flow()
@@ -822,8 +833,21 @@ contains
         problem%g_par = 1; problem%g_perp = 0.1_dp
         problem%closure%drive = 'V'; problem%voltage = 0
         problem%source => no_source
+        if (mapped) then
+            call nn_map_build(field%fs, 1, 4, bent, map, st)
+            if (st /= 0) error stop 'map'
+            problem%map => map
+        end if
         call nc_background(field, problem, island_b, st)
         if (st /= 0) error stop 'background'
+    end subroutine
+
+    subroutine bent(x, phi, y)
+        ! Linear in cos phi and sin phi, with all entries of its Jacobian
+        real(dp), intent(in) :: x(2), phi
+        real(dp), intent(out) :: y(2)
+        y = [x(1) + 0.15_dp*cos(phi) + 0.1_dp*x(2)*sin(phi), &
+            1.2_dp*x(2) + 0.1_dp*sin(phi) + 0.1_dp*(x(1) - r0)*cos(phi)]
     end subroutine
 
     real(dp) function no_source(x) result(s)
@@ -890,27 +914,24 @@ contains
         f(3) = f(3) + 1.0e-3_dp
     end subroutine
 
-    subroutine check_mms(order)
-        integer, intent(in) :: order
-        integer, parameter :: levels(3) = [8, 16, 32]
+    subroutine check_mms(order, modes, levels, expected)
+        integer, intent(in) :: order, modes, levels(3)
+        real(dp), intent(in) :: expected
         type(free_b_field_t) :: field
         type(nc_problem_t) :: problem
         type(nc_report_t) :: report
         type(rm_layout_t) :: lay
         real(dp), allocatable :: x(:), load(:)
-        real(dp) :: err(4, 3), rate(4), expected
-        character(32) :: arg
+        real(dp) :: err(4, 3), rate(4)
         integer :: l, st
-        call get_command_argument(3, arg); read (arg, *) expected
         do l = 1, 3
-            call setup(levels(l), order, 1, field, problem)
+            call setup(levels(l), order, modes, field, problem)
             lay = rm_layout(field)
             call rm_exact_load(field, problem, exact, load, st)
             if (st /= 0) error stop 'load'
             allocate (x(lay%n))
             x = 0
-            x(lay%ip + 1:lay%ip + lay%n0) = merge(1.0e-3_dp, 0.0_dp, &
-                field%fs%sp(0)%bnd)
+            call wall_data(field, lay, x)
             call rm_solve(field, problem, x, report, st, load=load)
             if (st /= 0) then
                 print '(a)', trim(report%message)
@@ -923,12 +944,41 @@ contains
             deallocate (x)
         end do
         rate = log(err(:, 2)/err(:, 3))/log(2.0_dp)
-        print '(a, 4f6.2, a, f5.2)', 'order (16 -> 32 rings) u j p Phi ', rate, &
+        print '(a, i0, a, i0, a, 4f6.2, a, f5.2)', 'order (', levels(2), ' -> ', levels(3), ' rings) u j p Phi ', rate, &
             '  expected ', expected
         ! The polar axis fan of the flux mesh limits the observed order as in
         ! the NN2 transport test: P2 within 0.35 of 3, P3 within 0.5 of 4.
         if (any(rate < expected - merge(0.35_dp, 0.5_dp, order == 2))) &
             error stop 'convergence order below expected'
+    end subroutine
+
+    subroutine wall_data(field, lay, x)
+        ! Fourier coefficients of exact in the nodes on the wall
+        type(free_b_field_t), intent(in) :: field
+        type(rm_layout_t), intent(in) :: lay
+        real(dp), intent(inout) :: x(:)
+        integer, parameter :: n = 16
+        real(dp), allocatable :: nodes(:, :)
+        real(dp) :: tr(lay%nb), dtr(lay%nb), phi, y(2), f(4), g(3, 4)
+        integer :: i, j, k, bk
+        call meridian_lagrange_nodes(field%fs, nodes)
+        do i = 1, lay%n0
+            if (.not. field%fs%sp(0)%bnd(i)) cycle
+            do j = 1, n
+                phi = 2*acos(-1.0_dp)*(j - 1)/n
+                call nc_trig(lay%modes, phi, tr, dtr)
+                y = nodes(:, i)
+                if (mapped) call bent(nodes(:, i), phi, y)
+                call exact(y, phi, f, g)
+                do k = 1, 4
+                    do bk = 1, lay%nb
+                        associate (at => (k - 1)*lay%nv + (bk - 1)*lay%n0 + i)
+                            x(at) = x(at) + merge(1, 2, bk == 1)*tr(bk)*f(k)/n
+                        end associate
+                    end do
+                end do
+            end do
+        end do
     end subroutine
 
     real(dp) function heating(x) result(s)
@@ -1015,7 +1065,7 @@ contains
         type(rm_layout_t) :: lay
         real(dp) :: val(field%fs%nl0), grad(2, field%fs%nl0), xq(2), wq, phi, w
         real(dp) :: f(4), g(3, 4), fh(4), tr(2*ubound(field%b, 2) + 1), &
-            dtr(2*ubound(field%b, 2) + 1), num(4), den(4)
+            dtr(2*ubound(field%b, 2) + 1), num(4), den(4), at(3), p1(3, 3), p2(3, 3), volume
         integer :: t, q, j, k, bk, nphi, st
         lay = rm_layout(field)
         nphi = 4*lay%modes + 1
@@ -1028,7 +1078,13 @@ contains
                 do j = 1, nphi
                     phi = 2*acos(-1.0_dp)*(j - 1)/nphi
                     call nc_trig(lay%modes, phi, tr, dtr)
-                    call exact(xq, phi, f, g)
+                    at(:2) = xq; volume = 1
+                    if (mapped) then
+                        call nn_map_point(map, field%fs%sp(0)%dof(:, t), val, grad, xq, phi, at, p1, p2, volume, st)
+                        if (st /= 0) error stop 'map point'
+                        at(:2) = [hypot(at(1), at(2)), at(3)]
+                    end if
+                    call exact(at(:2), phi, f, g)
                     f(3) = f(3) - 1.0e-3_dp
                     fh = 0
                     do k = 1, 4
@@ -1038,7 +1094,7 @@ contains
                         end do
                     end do
                     fh(3) = fh(3) - 1.0e-3_dp
-                    w = wq/nphi
+                    w = wq/nphi*volume
                     num = num + w*(fh - f)**2
                     den = den + w*f**2
                 end do

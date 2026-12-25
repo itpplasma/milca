@@ -29,7 +29,8 @@ module milca_reduced_mhd
     use milca_equilibrium_nonnested, only: free_b_field_t, nn_locate
     use milca_nonnested_mapped, only: nn_vector_field_i
     use milca_nonnested_coupled, only: nc_problem_t, nc_report_t, nc_validate, &
-        nc_source_data, nc_trig, newton_system_t, nc_newton, reduced_system, reserve, nc_bootstrap
+        nc_source_data, nc_trig, newton_system_t, nc_newton, reduced_system, reserve, nc_bootstrap, &
+        point_frame
     use milca_island_closure, only: ISLAND_INVALID, ISLAND_NULL_FIELD, ISLAND_BAD_DATA
     use milca_reduced_mhd_leaves, only: reduced_rows, reduced_rows_jvp, &
         reduced_field, reduced_defect, reduced_motion, reduced_motion_jvp, &
@@ -127,7 +128,7 @@ contains
 
     subroutine rm_validate(field, problem, status, message)
         ! The NN2 data that the reduction keeps: chi, g, the source and the
-        ! external field at zero loop voltage on the unmapped mesh.
+        ! external field at zero loop voltage, on the mesh or its mapped image.
         type(free_b_field_t), intent(in) :: field
         type(nc_problem_t), intent(in) :: problem
         integer, intent(out) :: status
@@ -137,9 +138,9 @@ contains
         if (status /= 0) return
         status = ISLAND_INVALID
         message = 'Reduced MHD takes a declared source, zero loop voltage and no'// &
-            ' fit, conductor, coil drive, map or conductivity shape'
+            ' fit, conductor, coil drive or conductivity shape'
         if (allocated(problem%fitted) .or. allocated(problem%floating)) return
-        if (allocated(problem%coil_drive) .or. associated(problem%map)) return
+        if (allocated(problem%coil_drive)) return
         if (associated(problem%g_par_shape)) return
         if (associated(problem%g_par_shape_3d)) return
         if (problem%closure%drive /= 'V') return
@@ -356,7 +357,8 @@ contains
         ! n0 = nl0 entries per block. A test or trial function of a block
         ! has the components (value, d_R, d_phi/R, d_Z) = (val tr, grad_R tr,
         ! val dtr/R, grad_Z tr); the phi samples are summed into 4x4 kernels
-        ! per field and block pair and contracted once per quadrature point.
+        ! per field and block pair and contracted once per quadrature point. On a mapped
+        ! domain frame turns reference components into physical ones, volume is dV/dV_ref.
         type(free_b_field_t), intent(in) :: field
         type(nc_problem_t), intent(in) :: problem
         type(rm_layout_t), intent(in) :: lay
@@ -374,7 +376,7 @@ contains
             fr(lay%nb, lay%fields), fz(lay%nb, lay%fields), tr(lay%nb), dtr(lay%nb), tw(4, lay%nb), phi, two_pi
         real(dp) :: bv(3), boot(3), f(5), g(3, 5), out(11), dout(11, 10), e(10), src, &
             flux(3), drive, rows(4, 5), m(4, 4), basis(4, field%fs%nl0), &
-            acc(4, lay%nb, lay%fields)
+            acc(4, lay%nb, lay%fields), frame(4, 4), volume, xp(2), pb(3, 3)
         ! Trial component c of field k carried by the state entry sk(c, k).
         integer, parameter :: sk(4, 5) = reshape([0, 1, 2, 3, 4, 0, 0, 0, &
             0, 5, 6, 7, 0, 8, 9, 10, 0, 0, 0, 0], [4, 5])
@@ -412,23 +414,27 @@ contains
             do j = 1, nphi
                 phi = two_pi*(j - 1)/(nphi*lay%period)
                 call nc_trig(lay%modes, phi, tr, dtr, lay%period)
+                frame = 0; frame(1, 1) = 1
+                call point_frame(field, problem, t, val, grad, xq, phi, pb, frame(2:, 2:), volume, xp, status)
+                if (status /= 0) return
                 if (present(exact)) then
-                    call exact(xq, phi, f(:4), g(:, :4))
+                    call exact(xp, phi, f(:4), g(:, :4))
                 else
                     do k = 1, lay%fields
                         f(k) = dot_product(fv(:, k), tr)
                         g(:, k) = [dot_product(fr(:, k), tr), &
                             dot_product(fv(:, k), dtr)/rr, dot_product(fz(:, k), tr)]
+                        g(:, k) = matmul(frame(2:, 2:), g(:, k))
                     end do
                 end if
                 bv = 0
                 if (allocated(problem%background)) bv = problem%background(:, j, q, t)
-                bv(2) = bv(2) + field%f_vac/rr
+                bv(2) = bv(2) + field%f_vac/xp(1)
                 status = ISLAND_BAD_DATA
                 if (.not. all(ieee_is_finite(bv))) return
                 status = ISLAND_NULL_FIELD
                 if (dot_product(bv, bv) <= tiny(1.0_dp)) return
-                call nc_source_data(problem, xq, phi, src, flux, drive, status)
+                call nc_source_data(problem, xp, phi, src, flux, drive, status)
                 if (status /= 0) return
                 status = 1
                 boot = nc_bootstrap(problem, j, q, t)
@@ -440,7 +446,7 @@ contains
                 ! Row integrands (value, R, phi, Z): Ohm, Ampere, pressure, current.
                 rows(:, 1) = [out(1), 0.0_dp, 0.0_dp, 0.0_dp]
                 rows(:, 2) = out(2:5)
-                rows(:, 3) = [-src, out(6:8)]
+                rows(:, 3) = [-src, out(6:8) - flux]
                 rows(:, 4) = [0.0_dp, out(9:11)]
                 if (present(motion)) then
                     call reduced_motion(bv(1), bv(2), bv(3), g(1, 3), g(2, 3), g(3, 3), &
@@ -456,6 +462,7 @@ contains
                     rows(2:4, 4) = rows(2:4, 4) + swirl(1:3)
                     rows(:, 5) = swirl(4:7)
                 end if
+                rows = volume*matmul(transpose(frame), rows)
                 tw(1, :) = tr; tw(2, :) = tr; tw(3, :) = dtr; tw(4, :) = tr
                 do k = 1, lay%fields
                     do a = 1, 4
@@ -488,6 +495,7 @@ contains
                         end do
                         if (present(motion)) m = m + moving(:, :, k, kk)
                         if (.not. any(abs(m) > 0)) cycle
+                        m = volume*matmul(transpose(frame), matmul(m, frame))
                         do bl = 1, nb
                             do bk = 1, nb
                                 do c = 1, 4
@@ -832,6 +840,7 @@ contains
         call rm_validate(field, problem, status, message)
         if (status /= 0) return
         status = 1
+        if (associated(problem%map)) return
         lay = rm_layout(field)
         if (size(x) /= lay%n) return
         nphi = 4*lay%modes + 1

@@ -28,7 +28,7 @@ program coil_box_equilibrium
     use fortfem_meridian_feec_n, only: meridian_qgrad
     use milca_ideal_flux_vmec, only: vmec_flux_t, vmec_flux_read
     use milca_flux_chart, only: flux_point_t
-    use milca_flux_label, only: flux_label_t, flux_label_build, flux_table, flux_heat_source
+    use milca_flux_label, only: flux_label_t, flux_label_build
     use milca_bootstrap_current, only: bootstrap_plasma_t, bootstrap_field_t, bootstrap_field_build
     implicit none
     ! Internal procedures are passed as arguments. With static host variables
@@ -55,7 +55,7 @@ program coil_box_equilibrium
         order, modes, map_modes, nphi, nphi_error, nth_wall, tolerance, trace_lines, &
         trace_periods, trace_u0, trace_u1, trace_file, section_file, max_error, max_trace_distance, &
         island_turns, island_m, island_n, island_bracket, island_reach, max_island_distance
-    real(dp) :: chi_perp = 1, chi_ratio = 1.0e4_dp, g_par = 1, g_ratio = 1.0e4_dp
+    real(dp) :: chi_perp = 1, chi_ratio = 1.0e4_dp, g_par = 1, g_ratio = 1.0e6_dp
     real(dp) :: decades = 1, newton_tolerance = 1.0e-10_dp
     ! A test gate on <beta>; the default accepts any value.
     real(dp) :: beta_range(2) = [-huge(1.0_dp), huge(1.0_dp)]
@@ -85,8 +85,7 @@ program coil_box_equilibrium
     real(dp) :: ballooning_ray(5, 8) = 0, ballooning_turns = 6
     integer :: ballooning_points = 0
     ! Nested equilibrium of the same coils (VMEC file). The heat source is source_peak times the
-    ! one that holds its pressure without islands. The slope of that pressure has to vanish at the
-    ! edge, because the plasma has no contact with a wall there. density, in power series of s of
+    ! one that holds its pressure without islands. density, in power series of s of
     ! n_e (m^-3), T_e and T_i (eV), adds the bootstrap current of a quasi-symmetric field and no loop
     ! voltage. |B| depends on theta_B - helicity*period*phi_B.
     character(len=512) :: nested_file = ''
@@ -102,7 +101,6 @@ program coil_box_equilibrium
     type(vmec_flux_t), target :: nested
     type(bootstrap_field_t) :: bootstrap
     type(flux_label_t) :: labels
-    real(dp) :: heating(0:200)
     character(len=256) :: reason
     type(nn_exterior_t) :: exterior_map
     type(bem_pair_options_t) :: bem_options
@@ -144,9 +142,8 @@ program coil_box_equilibrium
         call vmec_flux_read(trim(nested_file), 1.0_dp, nested, st, reason)
         if (st /= 0) error stop 'nested_file'
         call flux_label_build(nested, period, labels)
-        call flux_heat_source(nested, period, heating)
-        heating = heating*chi_perp*nested%b0**2/coil_mu0
-        problem%source_3d => nested_source
+        problem%source_3d => null()
+        problem%source_flux => nested_heat_flux
     end if
     if (density(1) > 0) then
         if (len_trim(nested_file) == 0) error stop 'the bootstrap current needs nested_file'
@@ -295,14 +292,12 @@ contains
         v = bootstrap%at(x)
     end subroutine
 
-    function nested_source(x, phi) result(s)
-        real(dp), intent(in) :: x(2), phi
-        real(dp) :: s, u(3), miss
-        type(flux_point_t) :: p
-        s = 0
-        call labels%find([x(1)*cos(phi), x(1)*sin(phi), x(2)], u, p, miss)
-        if (miss < 1.0e-9_dp*x(1)) s = source_peak*flux_table(heating, u(1))
-    end function
+    subroutine nested_heat_flux(x, v)
+        ! chi_perp grad p of the nested state. Its field has b.grad p = 0, so p is a solution for every chi_ratio.
+        real(dp), intent(in) :: x(3)
+        real(dp), intent(out) :: v(3)
+        v = source_peak*chi_perp*nested%b0**2/coil_mu0*labels%pressure_gradient(x)
+    end subroutine
 
     logical function state_loaded() result(loaded)
         integer :: u, n
