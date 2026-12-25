@@ -48,7 +48,7 @@ FetchContent_Declare(milca_precision_fortnum
     GIT_TAG 9dd415ef9366967e6af89098941edf92b0df19c9)
 FetchContent_Declare(milca_precision_fortsparse
     GIT_REPOSITORY https://github.com/lazy-fortran/fortsparse.git
-    GIT_TAG 84f8ead1a18fde4ab9df7145ad86bba2f59e4b62)
+    GIT_TAG ed0b670cf849574fe45da1269e86a1d4b7554004)
 foreach(dependency milca_precision_fortnum milca_precision_fortsparse)
     FetchContent_GetProperties(${dependency})
     if(NOT ${dependency}_POPULATED)
