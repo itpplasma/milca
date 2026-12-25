@@ -18,7 +18,7 @@ The status follows the [rule for comparisons](error-control-strategy.md#comparis
 | [W7-A](#w7-a-tearing-and-ballooning-modes) | CASTOR3D, NIMSTELL, JOREK, M3D-C1 | tearing 0.5 %, with viscosity 0.4 % of JOREK, ballooning 1 % of NIMSTELL | undecided: published rates without a band |
 | [rotating ellipse, tearing](#tearing-mode-of-a-rotating-ellipse) | CASTOR3D | within 2.4 % with an ideal wall, 3.8 % without a wall | undecided: the equilibrium alone allows 1.4 %, with viscosity M3D-C1 is 1.6 % below and JOREK 7 % above MILCA |
 | [rotating torus](#tearing-mode-of-a-rotating-torus) | M3D-C1 | change of the tearing rate by rotation within 0.8 % | verified |
-| [tearing mode, saturation](#saturation-of-a-tearing-mode) | JOREK | energy after 20 ms 2.7 % above JOREK with 12 rings, 7 % with 8 | undecided: 16 rings of degree 3 are missing |
+| [tearing mode, saturation](#saturation-of-a-tearing-mode) | JOREK | energy 0.6 to 1.7 % above JOREK from 4 to 18 ms with 16 rings of degree 3 and the same viscosity law | undecided: 1 % of the energy is not explained |
 | [quasi-helical](#quasi-helical-interchange-4-4) | CASTOR3D | within 2.4 % | undecided: the source rounds iota_0 |
 | [Hessian of the map energy](#hessian-of-the-map-energy) | own second route | torus 1.3e-6, precise QA energies converge to each other | verified |
 | [external kink, resistive wall](#external-kink-with-a-resistive-wall) | analytic dispersion relation, M3D-C1 | within 0.6 % of the relation for wall times of 1 to 1e4 Alfven times, cylinder within 0.1 % of M3D-C1 at 10 and 1.4 % at 1e2, tokamak within 1 % where M3D-C1 is extrapolated to vacuum, 1.3 % elsewhere | verified against the relation, undecided against M3D-C1: 1.3 % in the cylinder at 1e2 unexplained |
@@ -994,22 +994,24 @@ of degree 2 and 3. JOREK's energies are scaled to the energy 5.035e4 J of the eq
 
 Energy of the poloidal field in n = 1 (J). The time counts from the passage through 0.1 J:
 
-| time (ms) | JOREK | degree 2, 8 rings | 10 | 14 | 16 | degree 3, 8 rings | 12 |
-|---|---|---|---|---|---|---|---|
-| 4 | 0.727 | 0.796 | 0.779 | 0.751 | 0.750 | 0.750 | 0.738 |
-| 6 | 0.445 | 0.567 | 0.530 | 0.488 | 0.484 | 0.489 | 0.465 |
-| 8 | 0.326 | 0.451 | 0.409 | 0.365 | 0.360 | 0.363 | 0.340 |
-| 10 | 0.347 | 0.460 | 0.421 | 0.383 | 0.380 | 0.378 | 0.360 |
-| 12 | 0.412 | 0.498 | 0.469 | 0.440 | 0.438 | 0.434 | 0.422 |
-| 14 | 0.432 | 0.510 | 0.485 | 0.458 | 0.456 | 0.454 | 0.443 |
-| 16 | 0.412 | 0.503 | 0.474 | 0.443 | 0.440 | 0.440 | 0.424 |
-| 18 | 0.398 | 0.496 | 0.464 | 0.430 | 0.426 | 0.426 | 0.409 |
-| 20 | 0.398 | 0.496 | 0.464 | 0.430 | 0.427 | 0.426 | 0.409 |
+| time (ms) | JOREK | degree 2, 8 rings | 10 | 14 | 16 | degree 3, 8 rings | 12 | 16 | 12 with nu B^2 |
+|---|---|---|---|---|---|---|---|---|---|
+| 4 | 0.727 | 0.796 | 0.779 | 0.751 | 0.750 | 0.750 | 0.738 | 0.737 | 0.734 |
+| 6 | 0.445 | 0.567 | 0.530 | 0.488 | 0.484 | 0.489 | 0.465 | 0.460 | 0.456 |
+| 8 | 0.326 | 0.451 | 0.409 | 0.365 | 0.360 | 0.363 | 0.340 | 0.337 | 0.333 |
+| 10 | 0.347 | 0.460 | 0.421 | 0.383 | 0.380 | 0.378 | 0.360 | 0.359 | 0.353 |
+| 12 | 0.412 | 0.498 | 0.469 | 0.440 | 0.438 | 0.434 | 0.422 | 0.422 | 0.416 |
+| 14 | 0.432 | 0.510 | 0.485 | 0.458 | 0.456 | 0.454 | 0.443 | 0.442 | 0.437 |
+| 16 | 0.412 | 0.503 | 0.474 | 0.443 | 0.440 | 0.440 | 0.424 | 0.423 | 0.419 |
+| 18 | 0.398 | 0.496 | 0.464 | 0.430 | 0.426 | 0.426 | 0.409 | 0.407 | 0.402 |
+| 20 | 0.398 | 0.496 | 0.464 | 0.430 | 0.427 | 0.426 | 0.409 | 0.408 | 0.403 |
 
 - Both codes reach the same sequence of overshoot, minimum and damped oscillation around the saturated island.
-- The difference falls with refinement at every time after the peak: with degree 3 from 7 % at 8 rings to 2.7 % at 12 rings after 20 ms,
-  as for an order of 2.3.
-- MILCA with 8 rings of degree 3 settles at 0.431 J from 40 to 56 ms.
+- Refinement of the mesh lowers the energy at every time after the peak, with degree 3 by up to 0.9 % from 12 to 16 rings.
+- The viscous force of JOREK's reduced model grows like nu B^2, that of MILCA is uniform. A variant of MILCA with the law of JOREK (last column) lies 0.7 % lower after
+  4 ms, 2 % after 8 to 10 ms and 1.5 % after 18 ms. 16 rings with this change are 0.6 to 1.7 % above JOREK from 4 to 18 ms. This rest is not
+  explained. The time step of MILCA, its kinetic terms left out and the linear rate (0.2 %) do not contribute.
+- MILCA settles at 0.415 J with 16 rings and 0.416 J with 12. JOREK oscillates between 0.387 and 0.423 J from 22 to 34 ms.
 - JOREK with 81 radial elements, 96 poloidal ones or half the time step changes its energies by 0.1 % up to 20 ms. Later the run with 81
   radial elements oscillates differently, 0.423 J instead of 0.404 J after 24 ms.
 - n <= 2 instead of n <= 3 changes the energy after 20 ms by 7 % with 8 rings of degree 2. More than n <= 3 is not tested.

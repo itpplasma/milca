@@ -100,7 +100,19 @@ than 0.3 standard deviations. Values are relative to the start of the fit, the p
   are exact, from displaced sensors. `patterns` takes any displacement of the coil vertices.
 - Signals outside the plasma fix its total current to a standard deviation of 0.12 % (error 0.024 %) and hardly its
   profile, the two terms above.
-- Open: comparison with TIAGO's VMEC++ path.
+
+**Against VMEC++.** `vmecpp_signals.py` solves the truth without shift with VMEC++ (free boundary, coil field on a grid, 6 poloidal and
+2 toroidal harmonics) and takes the signals from the edge field by virtual casing. The derivatives are differences of re-solved states.
+
+| surfaces of VMEC++ | 35 | 51 | 71 | 99 | 151 |
+|---|---|---|---|---|---|
+| signals: difference from MILCA over the noise, root mean square | 0.24 | 0.12 | 0.072 | 0.050 | 0.041 |
+| largest | 0.57 | 0.32 | 0.21 | 0.15 | 0.12 |
+
+- With 151 surfaces the derivatives in the currents and the pressure agree to 0.1 to 0.4 %, in the edge flux to 0.65 %.
+  The derivative in the edge flux differs by 4.8 % with 35 surfaces.
+- MILCA changes by 0.12 of the noise (root mean square) and 0.2 to 0.6 % in the derivatives from the resolution of the fit to that of the
+  truth. The rest at 151 surfaces lies within that.
 
 ## Commands
 
@@ -112,4 +124,14 @@ target selected by MILCA.
 cmake --build build --target test_tiago_island test_tiago_magnetics test_tiago_island_magnetics \
   test_tiago_reconstruction
 ctest --test-dir build -R '^tiago_(island_(vacuum|pressure|magnetics)|magnetics|reconstruction)$' --output-on-failure
+```
+
+Comparison with VMEC++, one `solve` per state and parameter step (steps in `STEPS`):
+
+```sh
+build/test_tiago_reconstruction milca.txt
+python vmecpp_signals.py solve 151
+python vmecpp_signals.py solve 151 1 0.01
+python vmecpp_signals.py solve 151 1 -0.01
+python vmecpp_signals.py compare 151 milca.txt
 ```

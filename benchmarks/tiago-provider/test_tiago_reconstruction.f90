@@ -3,7 +3,8 @@ program test_tiago_reconstruction
     ! boundary plasma from synthetic magnetic signals with noise. Coils and plasma are displaced
     ! as a whole, which the truth contains exactly as the opposite displacement of the sensors. The signals come from a state with
     ! more harmonics and elements than the fit has. Differences of re-solved equilibria check
-    ! the Jacobian.
+    ! the Jacobian. With a file name as argument the program writes the signals of the truth
+    ! without shift and their Jacobian for vmecpp_signals.py and ends.
     use, intrinsic :: iso_fortran_env, only: dp => real64, int64
     use fortnum_status, only: fortnum_status_t
     use fortnum_rng, only: rng_t, rng_seed, rng_normal
@@ -32,6 +33,10 @@ program test_tiago_reconstruction
     real(dp) :: theta(8), current(2), error, deviation
     integer :: k, steps, signals
     logical :: ok, converged
+    if (command_argument_count() == 1) then
+        call write_signals()
+        stop
+    end if
     call setup(fine, 5, 2, 7, [28, 16], -centimetre*[truth(7:8), 0.0_dp])
     call fine%predict([truth(:6), 0.0_dp, 0.0_dp], exact, ok)
     if (.not. ok) error stop 'truth'
@@ -90,6 +95,20 @@ program test_tiago_reconstruction
     print '(a,2es10.2)', 'total current: relative error, standard deviation', error, deviation
     if (abs(error) > 4*deviation .or. deviation > 1e-2_dp) error stop 'total current'
 contains
+    subroutine write_signals()
+        character(512) :: name
+        integer :: unit, i
+        call get_command_argument(1, name)
+        call setup(fine, 5, 2, 7, [28, 16], [0.0_dp, 0.0_dp, 0.0_dp])
+        call fine%predict([truth(:6), 0.0_dp, 0.0_dp], exact, ok, jac)
+        if (.not. ok) error stop 'signals'
+        open (newunit=unit, file=trim(name), status='replace', action='write')
+        do i = 1, size(exact)
+            write (unit, '(7es22.13)') exact(i), jac(i, 1:6)
+        end do
+        close (unit)
+    end subroutine write_signals
+
     subroutine setup(self, mpol, ntor, nelem, grid, moved)
         type(nested_posterior_t), intent(out) :: self
         integer, intent(in) :: mpol, ntor, nelem, grid(2)

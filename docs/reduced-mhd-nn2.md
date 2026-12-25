@@ -320,6 +320,8 @@ $$\langle\nabla w, (W v - \nu\nabla_\perp W)/B_v^2\rangle. \tag{E5}$$
 - $w = \Phi$ in (E5): the advection does no work because $v\perp\nabla\Phi$, and the viscosity dissipates
   $\nu W^2/(\rho B_v^2)$.
 - Dropped: the gradient of $\rho v^2/2$ across a gradient of $B_v^2$, of relative order $a/R_0$.
+- $\nu$ is uniform. JOREK's reduced model has $\nu B_v^2$ in its place, which lowers the energy of a
+  [saturated tearing mode](stability-benchmarks.md#saturation-of-a-tearing-mode) by 1.5 %.
 - Without (E5) a saturated tearing island is unstable to a rotation that the missing advection
   cannot balance. In a circular torus ($R_0/a = 10$, $q = 2$ at $0.86\,a$) its energy decays to 6 % within
   $30/\gamma$. With (E5) the island stays.

@@ -80,7 +80,8 @@ Each step ends with its gate. A to C run in this order. D to G need B2 and are i
 ### E. Error bands
 
 Steps EB1 to EB5 of the [error strategy](error-control-strategy.md#error-bands-of-magnetohydrodynamic-results): algebraic
-error first, then two-sided bounds of ideal eigenvalues, then island states.
+error, discretisation error and two-sided bounds of ideal eigenvalues are done. Nested equilibria keep an estimate instead of a proof (EB5).
+Island states (EB4) are measured by refinement.
 
 ### F. Derivatives
 
