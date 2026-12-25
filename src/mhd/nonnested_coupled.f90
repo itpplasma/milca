@@ -74,9 +74,9 @@ module milca_nonnested_coupled
     public :: nc_jacobian, nc_solve, nc_fixed, nc_store, nc_reduce
     public :: nc_scalar3_i, nc_continue, nc_validate, nc_jvp, nc_vjp, nc_trig
     public :: nc_state_gradient
-    public :: nc_source_data, nc_factor_reduced, nc_background
+    public :: nc_source_data, nc_factor_reduced, nc_background, nc_tabulate, nc_bootstrap
     public :: nc_tangent_t, nc_tangent_factor, nc_tangent_solve, nc_tangent_free
-    public :: newton_system_t, nc_newton, reduced_system, reserve
+    public :: newton_system_t, newton_factor_t, nc_newton, reduced_system, reserve
 
     abstract interface
         function nc_scalar3_i(x, phi) result(w)
@@ -115,6 +115,11 @@ module milca_nonnested_coupled
         ! Ampere's law; A then carries only the field of the plasma currents.
         ! A curl in the domain is a rigid external current without force.
         real(dp), allocatable :: background(:, :, :, :) ! (3, nphi, nq, ntri)
+        ! Optional vector k in the same places, filled by nc_tabulate: the current
+        ! (k.grad p) B flows without an electric field. With a flux label s of the state
+        ! without islands, k = c(s) grad s/|grad s|^2 gives a bootstrap current that
+        ! vanishes where an island flattens the pressure.
+        real(dp), allocatable :: bootstrap(:, :, :, :)
     end type
 
     ! Global index of local entry j of block b of a space is offset +
@@ -156,11 +161,12 @@ module milca_nonnested_coupled
     end type
 
     ! dQ = sum(background*dB) + sum(wall*dx) + sum(residual*dR) + sum(transport*dc)
-    !   + current*dI for changes dB of problem%background, dx of the fixed entries of the
+    !   + current*dI + sum(bootstrap*dk) for changes dB of problem%background, dk of
+    ! problem%bootstrap, dx of the fixed entries of the
     ! state, dR of the residual at fixed x (sources), dc of (chi_par, chi_perp, g_par,
-    ! g_perp) and dI of the net current. nc_vjp fills background and transport only.
+    ! g_perp) and dI of the net current. nc_vjp fills background, bootstrap and transport.
     type, public :: nc_gradient_t
-        real(dp), allocatable :: background(:, :, :, :), wall(:), residual(:)
+        real(dp), allocatable :: background(:, :, :, :), bootstrap(:, :, :, :), wall(:), residual(:)
         real(dp) :: transport(4) = 0, current = 0
     end type
 
@@ -174,15 +180,23 @@ module milca_nonnested_coupled
     ! Relative correction that a converged Newton solve may still ask for.
     real(dp), parameter :: correction_tol = 1.0e-8_dp
 
+    !> Sparse LU of an earlier Jacobian, which nc_newton_step keeps as preconditioner.
+    type :: newton_factor_t
+        type(sparse_solver_t) :: solver
+        logical :: factored = .false.
+    end type newton_factor_t
+
     !> A nonlinear system for nc_newton. Block k of the unknowns holds the
     !> entries before(k) + 1 to last(k). Entries with mask are fixed, entry i is
     !> tied to rep(i), load is the absolute weak source. multiplier is a block
-    !> that vanishes at the solution and carries rounding only, 0 for none.
+    !> that vanishes at the solution and carries rounding only, 0 for none. The owner of
+    !> kept has its factor used and updated by every call, without it a call starts anew.
     type, abstract :: newton_system_t
         logical, allocatable :: mask(:)
         integer, allocatable :: rep(:), before(:), last(:)
         real(dp), allocatable :: load(:)
         integer :: multiplier = 0
+        type(newton_factor_t), pointer :: kept => null()
     contains
         procedure(newton_residual_i), deferred :: residual
         procedure(newton_jacobian_i), deferred :: jacobian
@@ -262,6 +276,7 @@ contains
             if (associated(problem%source) .or. associated(problem%source_3d)) return
             if (associated(problem%g_par_shape)) return
             if (associated(problem%g_par_shape_3d)) return
+            if (allocated(problem%bootstrap)) return
         else
             message = 'Declare exactly one pressure source hook (zero source is explicit)'
             if (associated(problem%source) .eqv. associated(problem%source_3d)) return
@@ -384,6 +399,10 @@ contains
         if (ops%nphi < 2*modes + 1) return
         if (allocated(problem%background)) then
             if (any(shape(problem%background) /= [3, ops%nphi, field%fs%nq, &
+                field%fs%mm%topology%n_triangles])) return
+        end if
+        if (allocated(problem%bootstrap)) then
+            if (any(shape(problem%bootstrap) /= [3, ops%nphi, field%fs%nq, &
                 field%fs%mm%topology%n_triangles])) return
         end if
         if (allocated(problem%floating)) then
@@ -745,13 +764,16 @@ contains
         integer, intent(in) :: steps
         character(*), intent(out) :: why
         type(csc_t) :: jac
-        type(sparse_solver_t) :: solver
+        type(newton_factor_t), target :: own
+        type(newton_factor_t), pointer :: factor
         real(dp), allocatable :: r(:), rt(:), dx(:), trial(:), scale(:)
         real(dp) :: w(size(system%last)), merit, alpha, left
         integer :: it, extra, ls, nb
-        logical :: factored, silent(size(system%last))
+        logical :: silent(size(system%last))
         ! No correction is known before the first step, so one is always taken.
-        factored = .false.; why = ''; left = huge(1.0_dp); extra = 0
+        why = ''; left = huge(1.0_dp); extra = 0
+        factor => own
+        if (associated(system%kept)) factor => system%kept
         nb = size(system%last)
         do it = 0, steps
             ! After a step, r is already the residual of the accepted trial.
@@ -774,8 +796,8 @@ contains
                 if (extra < 2) status = -1
                 exit
             end if
-            call nc_newton_step(jac, system%mask, system%rep, -r, solver, factored, dx, &
-                status, why)
+            call nc_newton_step(jac, system%mask, system%rep, -r, factor%solver, &
+                factor%factored, dx, status, why)
             if (status /= 0) exit
             ! The line search scales by |J|(|x| + |dx|): a block that is zero
             ! in x (p or Phi of a vacuum seed) is scaled by its step.
@@ -804,7 +826,7 @@ contains
             x = trial
             call move_alloc(rt, r)
         end do
-        if (factored) call sparse_destroy(solver)
+        if (own%factored) call sparse_destroy(own%solver)
     contains
         function row_scale(size_of) result(rows)
             ! |J| m + load with m = |x| plus the block maximum, so that a block
@@ -859,8 +881,8 @@ contains
             real(dp) :: change(2), block_size
             integer :: k, bad
             correction_shrinks = .false.
-            call nc_newton_step(jac, system%mask, system%rep, -rt, solver, factored, next, &
-                bad, why)
+            call nc_newton_step(jac, system%mask, system%rep, -rt, factor%solver, &
+                factor%factored, next, bad, why)
             if (bad /= 0) return
             change = 0
             do k = 1, nb
@@ -1147,18 +1169,36 @@ contains
     end subroutine
 
     subroutine nc_background(field, problem, sample, status)
-        ! Tabulate a fixed physical field at the physical points of the
-        ! solve (phi samples of problem%nphi, or 4 N + 1, per quadrature
-        ! point and triangle). Its curl is an external current (see %background).
+        ! Tabulate a fixed physical field. Its curl is an external current (see %background).
         type(free_b_field_t), intent(in) :: field
         type(nc_problem_t), intent(inout) :: problem
         procedure(nn_vector_field_i) :: sample
         integer, intent(out) :: status
         real(dp), allocatable :: table(:, :, :, :)
+        if (allocated(problem%background)) deallocate (problem%background)
+        call nc_tabulate(field, problem, sample, table, status)
+        if (status == 0) call move_alloc(table, problem%background)
+    end subroutine
+
+    pure function nc_bootstrap(problem, j, q, t) result(k)
+        type(nc_problem_t), intent(in) :: problem
+        integer, intent(in) :: j, q, t
+        real(dp) :: k(3)
+        k = 0
+        if (allocated(problem%bootstrap)) k = problem%bootstrap(:, j, q, t)
+    end function
+
+    subroutine nc_tabulate(field, problem, sample, table, status)
+        ! A vector field (R, phi, Z) at the physical points of the solve: phi samples of
+        ! problem%nphi, or 4 N + 1, per quadrature point and triangle.
+        type(free_b_field_t), intent(in) :: field
+        type(nc_problem_t), intent(in) :: problem
+        procedure(nn_vector_field_i) :: sample
+        real(dp), allocatable, intent(out) :: table(:, :, :, :)
+        integer, intent(out) :: status
         real(dp) :: val(field%fs%nl0), grad(2, field%fs%nl0), xq(2), wq, phi
         real(dp) :: pb(3, 3), pq(3, 3), jw, xp(2)
         integer :: nphi, nq, nt, t, q, j, st
-        if (allocated(problem%background)) deallocate (problem%background)
         nphi = 4*ubound(field%b, 2) + 1
         if (problem%nphi > 0) nphi = problem%nphi
         nq = field%fs%nq; nt = field%fs%mm%topology%n_triangles
@@ -1189,7 +1229,6 @@ contains
         if (status /= 0) return
         status = ISLAND_BAD_DATA
         if (.not. all(ieee_is_finite(table))) return
-        call move_alloc(table, problem%background)
         status = 0
     end subroutine
 
@@ -1236,7 +1275,7 @@ contains
         real(dp) :: fl(field%fs%nl0, lay%nb), bm(3, lay%nb)
         real(dp) :: pv(lay%nb), pg(2, lay%nb), fv(lay%nb), fg(2, lay%nb)
         real(dp) :: tr(lay%nb), dtr(lay%nb), phi
-        real(dp) :: bq(3), gp(3), gf(3), ephi, gpar, src, cj(3), fq(3)
+        real(dp) :: bq(3), boot(3), gp(3), gf(3), ephi, gpar, src, cj(3), fq(3)
         real(dp) :: dj(3, 10), dq(3, 6), e(12), two_pi
         real(dp) :: source_flux(3), drive, jdrive(3), ddrive(3)
         real(dp) :: pb(3, 3), pq(3, 3), jw, xp(2), cjt(3), fqt(3)
@@ -1313,9 +1352,10 @@ contains
                 gf = [dot_product(fg(1, :), tr), dot_product(fv, dtr)/rr, &
                     dot_product(fg(2, :), tr)]
                 gp = matmul(pq, gp); gf = matmul(pq, gf)
+                boot = nc_bootstrap(problem, j, q, t)
                 call coupled_current(bq(1), bq(2), bq(3), gp(1), gp(2), gp(3), &
-                    gf(1), gf(2), gf(3), ephi, gpar, problem%g_perp, cj(1), &
-                    cj(2), cj(3))
+                    gf(1), gf(2), gf(3), ephi, gpar, problem%g_perp, boot(1), &
+                    boot(2), boot(3), cj(1), cj(2), cj(3))
                 call anisotropic_flux(bq(1), bq(2), bq(3), gp(1), gp(2), gp(3), &
                     problem%chi_par, problem%chi_perp, fq(1), fq(2), fq(3))
                 if (allocated(problem%fitted)) then
@@ -1349,8 +1389,9 @@ contains
                     e(k) = 1
                     call coupled_current_jvp(bq(1), bq(2), bq(3), gp(1), gp(2), &
                         gp(3), gf(1), gf(2), gf(3), ephi, gpar, problem%g_perp, &
+                        boot(1), boot(2), boot(3), &
                         e(1), e(2), e(3), e(4), e(5), e(6), e(7), e(8), e(9), &
-                        e(10), e(11), e(12), dj(1, k), dj(2, k), dj(3, k))
+                        e(10), e(11), e(12), 0.0_dp, 0.0_dp, 0.0_dp, dj(1, k), dj(2, k), dj(3, k))
                     if (allocated(problem%fitted)) then
                         call parallel_drive_current_jvp(bq(1), bq(2), bq(3), &
                             drive, e(1), e(2), e(3), 0.0_dp, &
@@ -1874,7 +1915,7 @@ contains
         type(nc_ops_t) :: ops
         type(nc_layout_t) :: lay
         type(csc_t) :: ct, st, et
-        real(dp), allocatable :: background(:, :, :, :)
+        real(dp), allocatable :: background(:, :, :, :), bootstrap(:, :, :, :)
         real(dp) :: transport(4)
         type(fortsparse_status_t) :: sparse_status
         type(fortnum_fft_plan_t) :: plan
@@ -1908,13 +1949,14 @@ contains
         nt = field%fs%mm%topology%n_triangles
         n0 = field%fs%nl0; n2 = field%fs%sp(2)%nloc
         allocate (rb(n2*lay%nb, nt), rs(2*n0*lay%nb + 1, nt))
-        allocate (background(3, ops%nphi, field%fs%nq, nt))
+        allocate (background(3, ops%nphi, field%fs%nq, nt), bootstrap(3, ops%nphi, field%fs%nq, nt))
         failure = 0; transport = 0
         !$omp parallel do default(shared) private(t, local_status) &
         !$omp& firstprivate(work) schedule(static) reduction(max:failure) reduction(+:transport)
         do t = 1, nt
             call element_vjp(field, problem, lay, ops%nphi, b, x, w, t, &
-                rb(:, t), rs(:, t), background(:, :, :, t), transport, plan, work, local_status)
+                rb(:, t), rs(:, t), background(:, :, :, t), bootstrap(:, :, :, t), transport, plan, &
+                work, local_status)
             failure = max(failure, local_status)
         end do
         !$omp end parallel do
@@ -1949,18 +1991,19 @@ contains
         if (.not. all(ieee_is_finite(output))) return
         if (present(data)) then
             data%background = background; data%transport = transport
+            data%bootstrap = bootstrap
         end if
         status = 0
     end subroutine
 
     subroutine element_vjp(field, problem, lay, nphi, b, x, weight, t, rb, rs, &
-                           background, transport, plan, work, status)
+                           background, bootstrap, transport, plan, work, status)
         type(free_b_field_t), intent(in) :: field
         type(nc_problem_t), intent(in) :: problem
         type(nc_layout_t), intent(in) :: lay
         integer, intent(in) :: nphi, t
         real(dp), intent(in) :: b(:), x(:), weight(:)
-        real(dp), intent(out) :: rb(:), rs(:), background(:, :, :)
+        real(dp), intent(out) :: rb(:), rs(:), background(:, :, :), bootstrap(:, :, :)
         real(dp), intent(inout) :: transport(4)
         type(fortnum_fft_plan_t), intent(in) :: plan
         type(fortnum_fft_workspace_t), intent(inout) :: work
@@ -1969,7 +2012,7 @@ contains
         real(dp) :: val(field%fs%nl0), grad(2, field%fs%nl0), xq(2), wq
         real(dp) :: u(10, nphi), w(10, nphi), gu(10, nphi), gq(8)
         real(dp) :: am(3, lay%nb), wa(3, nphi), gm(9, lay%nb)
-        real(dp) :: al(field%fs%sp(1)%nloc, lay%nb), dummy(2), phi, gpar, src
+        real(dp) :: al(field%fs%sp(1)%nloc, lay%nb), dummy(2), phi, gpar, src, boot(3)
         real(dp) :: dpmean(lay%nb), dfmean(lay%nb)
         real(dp) :: source_flux(3), drive, adj_drive(4)
         real(dp) :: pb(3, 3), pq(3, 3), jw, xp(2), wj(3), wq3(3)
@@ -2011,11 +2054,14 @@ contains
                 call point_data(problem, xp, phi, u(:3, j), src, gpar, &
                     source_flux, drive, status)
                 if (status /= 0) return
+                boot = nc_bootstrap(problem, j, q, t)
                 call coupled_current_vjp(u(1, j), u(2, j), u(3, j), u(4, j), &
                     u(5, j), u(6, j), u(7, j), u(8, j), u(9, j), u(10, j), &
-                    gpar, problem%g_perp, w(7, j), w(8, j), w(9, j), &
+                    gpar, problem%g_perp, boot(1), boot(2), boot(3), w(7, j), w(8, j), w(9, j), &
                     gu(1, j), gu(2, j), gu(3, j), gu(4, j), gu(5, j), gu(6, j), &
-                    gu(7, j), gu(8, j), gu(9, j), gu(10, j), dummy(1), dummy(2))
+                    gu(7, j), gu(8, j), gu(9, j), gu(10, j), dummy(1), dummy(2), &
+                    bootstrap(1, j, q), bootstrap(2, j, q), bootstrap(3, j, q))
+                bootstrap(:, j, q) = wq/nphi*bootstrap(:, j, q)
                 if (allocated(problem%fitted)) then
                     call parallel_drive_current_vjp(u(1, j), u(2, j), u(3, j), &
                         drive, w(7, j), w(8, j), w(9, j), adj_drive(1), &
@@ -2213,7 +2259,7 @@ contains
         integer, intent(out) :: status
         real(dp) :: v1(3, field%fs%sp(1)%nloc), v2(3, field%fs%sp(2)%nloc)
         real(dp) :: val(field%fs%nl0), grad(2, field%fs%nl0), xq(2), wq
-        real(dp) :: u(10, nphi), du(10, nphi), cj(3, nphi), fq(3, nphi)
+        real(dp) :: u(10, nphi), du(10, nphi), cj(3, nphi), fq(3, nphi), boot(3)
         real(dp) :: cm(3, lay%nb), fm(3, lay%nb), dc(lay%nb), df(lay%nb)
         real(dp) :: rr, phi, gpar, twopi, src, loop
         real(dp) :: source_flux(3), drive, ddrive(3)
@@ -2242,11 +2288,12 @@ contains
                 call point_data(problem, xp, phi, u(:3, j), src, gpar, &
                     source_flux, drive, status)
                 if (status /= 0) return
+                boot = nc_bootstrap(problem, j, q, t)
                 call coupled_current_jvp(u(1, j), u(2, j), u(3, j), u(4, j), u(5, j), &
                     u(6, j), u(7, j), u(8, j), u(9, j), u(10, j), &
-                    gpar, problem%g_perp, du(1, j), du(2, j), du(3, j), &
+                    gpar, problem%g_perp, boot(1), boot(2), boot(3), du(1, j), du(2, j), du(3, j), &
                     du(4, j), du(5, j), du(6, j), du(7, j), &
-                    du(8, j), du(9, j), du(10, j), 0.0_dp, 0.0_dp, &
+                    du(8, j), du(9, j), du(10, j), 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, &
                     cj(1, j), cj(2, j), cj(3, j))
                 if (allocated(problem%fitted)) then
                     call parallel_drive_current_jvp(u(1, j), u(2, j), u(3, j), &

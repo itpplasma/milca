@@ -121,8 +121,8 @@ drift-kinetic solutions (SFINCS) published with them [3]. Quasi-axisymmetric (QA
 
 ## Tests
 
-`bootstrap_current_*`: (2) against simsopt, (3) against quadrature, the extrema of
-\(|B|\) between grid points, (5) against Ampère's law on the solved field, and the QA
+`bootstrap_current_*`: (2) against simsopt, (3) against quadrature for
+the solver's map and for any flux chart, the extrema of \(|B|\) between grid points, (5) against Ampère's law on the solved field, and the QA
 equilibrium against the published profiles.
 
 ## Open

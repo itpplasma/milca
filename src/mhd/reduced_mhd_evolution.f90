@@ -7,10 +7,11 @@ module milca_reduced_mhd_evolution
     ! definition of W have none, so M is singular.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_equilibrium_nonnested, only: free_b_field_t
-    use milca_nonnested_coupled, only: nc_problem_t, nc_report_t, newton_system_t, nc_newton
+    use milca_nonnested_coupled, only: nc_problem_t, nc_report_t, newton_system_t, &
+        newton_factor_t, nc_newton
     use milca_reduced_mhd, only: rm_layout_t, rm_layout, rm_fixed, rm_motion_t, rm_residual, &
         rm_jacobian
-    use fortsparse, only: csc_t, csc_matvec
+    use fortsparse, only: csc_t, csc_matvec, sparse_destroy
     implicit none
     private
     public :: rm_evolution_t, rm_evolution_init, rm_step, rm_evolve
@@ -25,10 +26,19 @@ module milca_reduced_mhd_evolution
     contains
         procedure :: residual => stage_residual
         procedure :: jacobian => stage_jacobian
+        final :: evolution_free
     end type rm_evolution_t
 contains
+    impure elemental subroutine evolution_free(self)
+        type(rm_evolution_t), intent(inout) :: self
+        if (.not. associated(self%kept)) return
+        if (self%kept%factored) call sparse_destroy(self%kept%solver)
+        deallocate (self%kept)
+    end subroutine evolution_free
+
     subroutine rm_evolution_init(self, field, problem, motion, status, load)
-        ! field and problem have to outlive self. load: weak load of rm_residual.
+        ! field and problem have to outlive self, which must not be copied, because it owns
+        ! its factor. load: weak load of rm_residual.
         type(rm_evolution_t), intent(out) :: self
         type(free_b_field_t), intent(in), target :: field
         type(nc_problem_t), intent(in), target :: problem
@@ -41,6 +51,7 @@ contains
         integer :: i
         lay = rm_layout(field, motion)
         self%field => field; self%problem => problem; self%motion = motion
+        allocate (self%kept)
         only = motion
         only%shift = 1; only%mass_only = .true.
         allocate (zero(lay%n), source=0.0_dp)

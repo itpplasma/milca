@@ -19,7 +19,7 @@ program test_nonnested_leaves
     real(dp) :: err, dot_error, h, a(3), l(3), p(3), pp(3), ap(3), am(3)
     real(dp) :: grad(3, 3), b(3), bref(3), factor, d, dfd, da, db, dl
     real(dp) :: vx(5), dvx(5), gv(5), v(2), vp(2), vm(2), dv(2), bv(2)
-    real(dp) :: cx(12), cdx(12), cg(12), cj(3), cjp(3), cjm(3), cdj(3), cw(3)
+    real(dp) :: cx(15), cdx(15), cg(15), cj(3), cjp(3), cjm(3), cdj(3), cw(3)
     real(dp) :: q(3), bb(3), gpv(3), jxb(3)
     real(dp) :: ix(10), idx(10), ig(10), iy(2), iyp(2), iym(2), idy(2)
     real(dp) :: nx(5), ndx(5), ng(5), cross(3), reference(2)
@@ -128,24 +128,29 @@ program test_nonnested_leaves
     ! NN2 coupled current: JVP, VJP pairing, J x B = grad_perp p with the
     ! resistive terms off, and the parallel flux chi_par b.grad p.
     cx = [0.3_dp, 5.1_dp, -0.4_dp, 0.7_dp, 0.05_dp, -0.2_dp, 0.11_dp, &
-        -0.03_dp, 0.08_dp, -1.1_dp, 2.5_dp, 0.01_dp]
-    cdx = [(cos(1.7_dp*j), j=1, 12)]; cw = [0.4_dp, -0.9_dp, 0.25_dp]
+        -0.03_dp, 0.08_dp, -1.1_dp, 2.5_dp, 0.01_dp, 0.6_dp, -0.2_dp, 0.9_dp]
+    cdx = [(cos(1.7_dp*j), j=1, 15)]; cw = [0.4_dp, -0.9_dp, 0.25_dp]
     call current(cx, cj)
     call current(cx + h*cdx, cjp)
     call current(cx - h*cdx, cjm)
     call coupled_current_jvp(cx(1), cx(2), cx(3), cx(4), cx(5), cx(6), cx(7), &
-        cx(8), cx(9), cx(10), cx(11), cx(12), cdx(1), cdx(2), cdx(3), cdx(4), &
+        cx(8), cx(9), cx(10), cx(11), cx(12), cx(13), cx(14), cx(15), cdx(1), cdx(2), cdx(3), cdx(4), &
         cdx(5), cdx(6), cdx(7), cdx(8), cdx(9), cdx(10), cdx(11), cdx(12), &
-        cdj(1), cdj(2), cdj(3))
+        cdx(13), cdx(14), cdx(15), cdj(1), cdj(2), cdj(3))
     call coupled_current_vjp(cx(1), cx(2), cx(3), cx(4), cx(5), cx(6), cx(7), &
-        cx(8), cx(9), cx(10), cx(11), cx(12), cw(1), cw(2), cw(3), cg(1), cg(2), &
-        cg(3), cg(4), cg(5), cg(6), cg(7), cg(8), cg(9), cg(10), cg(11), cg(12))
+        cx(8), cx(9), cx(10), cx(11), cx(12), cx(13), cx(14), cx(15), cw(1), cw(2), cw(3), cg(1), cg(2), &
+        cg(3), cg(4), cg(5), cg(6), cg(7), cg(8), cg(9), cg(10), cg(11), cg(12), &
+        cg(13), cg(14), cg(15))
     if (maxval(abs((cjp - cjm)/(2*h) - cdj)) > 1.0e-8_dp) error stop 'current JVP'
     if (abs(dot_product(cw, cdj) - dot_product(cg, cdx)) > 1.0e-12_dp) &
         error stop 'current VJP'
     bb = cx(1:3); gpv = cx(4:6)
     call coupled_current(bb(1), bb(2), bb(3), gpv(1), gpv(2), gpv(3), 0.0_dp, &
-        0.0_dp, 0.0_dp, 0.0_dp, cx(11), cx(12), cj(1), cj(2), cj(3))
+        0.0_dp, 0.0_dp, 0.0_dp, cx(11), cx(12), 0.0_dp, 0.0_dp, 0.0_dp, cj(1), cj(2), cj(3))
+    call coupled_current(bb(1), bb(2), bb(3), gpv(1), gpv(2), gpv(3), 0.0_dp, &
+        0.0_dp, 0.0_dp, 0.0_dp, cx(11), cx(12), cx(13), cx(14), cx(15), cjp(1), cjp(2), cjp(3))
+    err = maxval(abs(cjp - cj - dot_product(cx(13:15), gpv)*bb))
+    if (err > 1.0e-14_dp) error stop 'bootstrap current'
     jxb = [cj(2)*bb(3) - cj(3)*bb(2), cj(3)*bb(1) - cj(1)*bb(3), &
         cj(1)*bb(2) - cj(2)*bb(1)]
     err = maxval(abs(jxb - (gpv - bb*dot_product(bb, gpv)/dot_product(bb, bb))))
@@ -317,10 +322,10 @@ contains
         call island_defect_norm(v(1), v(2), v(3), v(4), v(5), y(1), y(2))
     end subroutine
     subroutine current(x, y)
-        real(dp), intent(in) :: x(12)
+        real(dp), intent(in) :: x(15)
         real(dp), intent(out) :: y(3)
         call coupled_current(x(1), x(2), x(3), x(4), x(5), x(6), x(7), x(8), &
-            x(9), x(10), x(11), x(12), y(1), y(2), y(3))
+            x(9), x(10), x(11), x(12), x(13), x(14), x(15), y(1), y(2), y(3))
     end subroutine
     subroutine stress(x, y)
         real(dp), intent(in) :: x(6)

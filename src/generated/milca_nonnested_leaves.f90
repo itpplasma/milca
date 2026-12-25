@@ -424,18 +424,20 @@ end subroutine anisotropic_flux_vjp
 ! Regenerate with: gen_nonnested from pinned FortSym build
 
 pure elemental subroutine coupled_current(br, bphi, bz, gpr, gpp, gpz, gfr, gfp, gfz, ephi, gpar, &
-        gperp, jr, jp, jz)
+        gperp, kr, kp, kz, jr, jp, jz)
     use, intrinsic :: iso_fortran_env, only: dp => real64
     implicit none
-    real(dp), intent(in) :: br, bphi, bz, gpr, gpp, gpz, gfr, gfp, gfz, ephi, gpar, gperp
+    real(dp), intent(in) :: br, bphi, bz, gpr, gpp, gpz, gfr, gfp, gfz, ephi, gpar, gperp, kr, kp, &
+        kz
     real(dp), intent(out) :: jr, jp, jz
     real(dp) :: inv_norm_bphi_br_bz_sq, total
 
     inv_norm_bphi_br_bz_sq = 1.0_dp/(bphi**2 + br**2 + bz**2)
-    total = bphi*ephi*gpar - (gpar - gperp)*(bphi*gfp + br*gfr + bz*gfz)
-    jr = br*inv_norm_bphi_br_bz_sq*total - gfr*gperp + inv_norm_bphi_br_bz_sq*(bphi*gpz - bz*gpp)
-    jp = bphi*inv_norm_bphi_br_bz_sq*total - gfp*gperp + inv_norm_bphi_br_bz_sq*(-br*gpz + bz*gpr)
-    jz = bz*inv_norm_bphi_br_bz_sq*total - gfz*gperp + inv_norm_bphi_br_bz_sq*(-bphi*gpr + br*gpp)
+    total = gpp*kp + gpr*kr + gpz*kz + inv_norm_bphi_br_bz_sq*(bphi*ephi*gpar - (gpar - gperp)* &
+        (bphi*gfp + br*gfr + bz*gfz))
+    jr = br*total - gfr*gperp + inv_norm_bphi_br_bz_sq*(bphi*gpz - bz*gpp)
+    jp = bphi*total - gfp*gperp + inv_norm_bphi_br_bz_sq*(-br*gpz + bz*gpr)
+    jz = bz*total - gfz*gperp + inv_norm_bphi_br_bz_sq*(-bphi*gpr + br*gpp)
 
 end subroutine coupled_current
 
@@ -445,15 +447,15 @@ end subroutine coupled_current
 ! Regenerate with: gen_nonnested from pinned FortSym build
 
 pure elemental subroutine coupled_current_jvp(br, bphi, bz, gpr, gpp, gpz, gfr, gfp, gfz, ephi, &
-        gpar, gperp, dbr, dbphi, dbz, dgpr, dgpp, dgpz, dgfr, dgfp, dgfz, dephi, dgpar, dgperp, djr, djp, &
-        djz)
+        gpar, gperp, kr, kp, kz, dbr, dbphi, dbz, dgpr, dgpp, dgpz, dgfr, dgfp, dgfz, dephi, dgpar, dgperp, &
+        dkr, dkp, dkz, djr, djp, djz)
     use, intrinsic :: iso_fortran_env, only: dp => real64
     implicit none
-    real(dp), intent(in) :: br, bphi, bz, gpr, gpp, gpz, gfr, gfp, gfz, ephi, gpar, gperp, dbr, &
-        dbphi, dbz, dgpr, dgpp, dgpz, dgfr, dgfp, dgfz, dephi, dgpar, dgperp
+    real(dp), intent(in) :: br, bphi, bz, gpr, gpp, gpz, gfr, gfp, gfz, ephi, gpar, gperp, kr, kp, &
+        kz, dbr, dbphi, dbz, dgpr, dgpp, dgpz, dgfr, dgfp, dgfz, dephi, dgpar, dgperp, dkr, dkp, dkz
     real(dp), intent(out) :: djr, djp, djz
     real(dp) :: inv_norm_bphi_br_bz_sq, inv_norm_bphi_br_bz_pow4, total, gpar_m_gperp, total_2, &
-        total_3, prod_m_prod
+        total_3, total_4, total_5
 
     inv_norm_bphi_br_bz_sq = 1.0_dp/(bphi**2 + br**2 + bz**2)
     inv_norm_bphi_br_bz_pow4 = inv_norm_bphi_br_bz_sq**2
@@ -461,18 +463,17 @@ pure elemental subroutine coupled_current_jvp(br, bphi, bz, gpr, gpp, gpz, gfr, 
     gpar_m_gperp = gpar - gperp
     total_2 = bphi*gfp + br*gfr + bz*gfz
     total_3 = bphi*ephi*gpar - gpar_m_gperp*total_2
-    prod_m_prod = -inv_norm_bphi_br_bz_pow4*total*total_3*2 + inv_norm_bphi_br_bz_sq*(bphi*(dephi* &
-        gpar + dgpar*ephi) + dbphi*ephi*gpar - (dgpar - dgperp)*total_2 - gpar_m_gperp*(bphi*dgfp + br* &
-        dgfr + bz*dgfz + dbphi*gfp + dbr*gfr + dbz*gfz))
-    djr = br*prod_m_prod + dbr*inv_norm_bphi_br_bz_sq*total_3 - dgfr*gperp - dgperp*gfr - &
-        inv_norm_bphi_br_bz_pow4*total*(bphi*gpz - bz*gpp)*2 + inv_norm_bphi_br_bz_sq*(bphi*dgpz + dbphi* &
-        gpz - (bz*dgpp + dbz*gpp))
-    djp = bphi*prod_m_prod + dbphi*inv_norm_bphi_br_bz_sq*total_3 - dgfp*gperp - dgperp*gfp - &
-        inv_norm_bphi_br_bz_pow4*total*(-br*gpz + bz*gpr)*2 + inv_norm_bphi_br_bz_sq*(bz*dgpr + dbz*gpr - &
-        (br*dgpz + dbr*gpz))
-    djz = bz*prod_m_prod + dbz*inv_norm_bphi_br_bz_sq*total_3 - dgfz*gperp - dgperp*gfz - &
-        inv_norm_bphi_br_bz_pow4*total*(-bphi*gpr + br*gpp)*2 + inv_norm_bphi_br_bz_sq*(br*dgpp + dbr*gpp - &
-        (bphi*dgpr + dbphi*gpr))
+    total_4 = dgpp*kp + dgpr*kr + dgpz*kz + dkp*gpp + dkr*gpr + dkz*gpz - inv_norm_bphi_br_bz_pow4* &
+        total*total_3*2 + inv_norm_bphi_br_bz_sq*(bphi*(dephi*gpar + dgpar*ephi) + dbphi*ephi*gpar - &
+        (dgpar - dgperp)*total_2 - gpar_m_gperp*(bphi*dgfp + br*dgfr + bz*dgfz + dbphi*gfp + dbr*gfr + dbz* &
+        gfz))
+    total_5 = gpp*kp + gpr*kr + gpz*kz + inv_norm_bphi_br_bz_sq*total_3
+    djr = br*total_4 + dbr*total_5 - inv_norm_bphi_br_bz_pow4*total*(bphi*gpz - bz*gpp)*2 + &
+        inv_norm_bphi_br_bz_sq*(bphi*dgpz + dbphi*gpz - (bz*dgpp + dbz*gpp)) - (dgfr*gperp + dgperp*gfr)
+    djp = bphi*total_4 + dbphi*total_5 - inv_norm_bphi_br_bz_pow4*total*(-br*gpz + bz*gpr)*2 + &
+        inv_norm_bphi_br_bz_sq*(bz*dgpr + dbz*gpr - (br*dgpz + dbr*gpz)) - (dgfp*gperp + dgperp*gfp)
+    djz = bz*total_4 + dbz*total_5 - inv_norm_bphi_br_bz_pow4*total*(-bphi*gpr + br*gpp)*2 + &
+        inv_norm_bphi_br_bz_sq*(br*dgpp + dbr*gpp - (bphi*dgpr + dbphi*gpr)) - (dgfz*gperp + dgperp*gfz)
 
 end subroutine coupled_current_jvp
 
@@ -482,38 +483,45 @@ end subroutine coupled_current_jvp
 ! Regenerate with: gen_nonnested from pinned FortSym build
 
 pure elemental subroutine coupled_current_vjp(br, bphi, bz, gpr, gpp, gpz, gfr, gfp, gfz, ephi, &
-        gpar, gperp, bjr, bjp, bjz, gbr, gbphi, gbz, ggpr, ggpp, ggpz, ggfr, ggfp, ggfz, gephi, ggpar, &
-        ggperp)
+        gpar, gperp, kr, kp, kz, bjr, bjp, bjz, gbr, gbphi, gbz, ggpr, ggpp, ggpz, ggfr, ggfp, ggfz, gephi, &
+        ggpar, ggperp, gkr, gkp, gkz)
     use, intrinsic :: iso_fortran_env, only: dp => real64
     implicit none
-    real(dp), intent(in) :: br, bphi, bz, gpr, gpp, gpz, gfr, gfp, gfz, ephi, gpar, gperp, bjr, bjp, &
-        bjz
+    real(dp), intent(in) :: br, bphi, bz, gpr, gpp, gpz, gfr, gfp, gfz, ephi, gpar, gperp, kr, kp, &
+        kz, bjr, bjp, bjz
     real(dp), intent(out) :: gbr, gbphi, gbz, ggpr, ggpp, ggpz, ggfr, ggfp, ggfz, gephi, ggpar, &
-        ggperp
-    real(dp) :: inv_norm_bphi_br_bz_sq, gpar_m_gperp, total, total_2, total_3, total_4
+        ggperp, gkr, gkp, gkz
+    real(dp) :: inv_norm_bphi_br_bz_sq, gpar_m_gperp, total, total_2, total_3, &
+        inv_norm_bphi_br_bz_pow4, total_4, total_5
 
     inv_norm_bphi_br_bz_sq = 1.0_dp/(bphi**2 + br**2 + bz**2)
     gpar_m_gperp = gpar - gperp
     total = bphi*gfp + br*gfr + bz*gfz
     total_2 = bphi*ephi*gpar - gpar_m_gperp*total
-    total_3 = bjp*(bphi*total_2 - br*gpz + bz*gpr) + bjr*br*total_2 + bjr*(bphi*gpz - bz*gpp) + bjz* &
-        bz*total_2 + bjz*(-bphi*gpr + br*gpp)
+    total_3 = gpp*kp + gpr*kr + gpz*kz + inv_norm_bphi_br_bz_sq*total_2
+    inv_norm_bphi_br_bz_pow4 = inv_norm_bphi_br_bz_sq**2
     total_4 = bjp*bphi + bjr*br + bjz*bz
-    gbr = inv_norm_bphi_br_bz_sq*(-bjp*gpz + bjr*total_2 + bjz*gpp - br*inv_norm_bphi_br_bz_sq* &
-        total_3*2 - gfr*gpar_m_gperp*total_4)
-    gbphi = inv_norm_bphi_br_bz_sq*(bjp*total_2 + bjr*gpz - bjz*gpr - bphi*inv_norm_bphi_br_bz_sq* &
-        total_3*2 + ephi*gpar*total_4 - gfp*gpar_m_gperp*total_4)
-    gbz = inv_norm_bphi_br_bz_sq*(bjp*gpr - bjr*gpp + bjz*total_2 - bz*inv_norm_bphi_br_bz_sq* &
-        total_3*2 - gfz*gpar_m_gperp*total_4)
-    ggpr = inv_norm_bphi_br_bz_sq*(bjp*bz - bjz*bphi)
-    ggpp = inv_norm_bphi_br_bz_sq*(-bjr*bz + bjz*br)
-    ggpz = inv_norm_bphi_br_bz_sq*(-bjp*br + bjr*bphi)
+    total_5 = bjp*(-br*gpz + bz*gpr) + bjr*(bphi*gpz - bz*gpp) + bjz*(-bphi*gpr + br*gpp) + total_4* &
+        total_2
+    gbr = bjr*total_3 + bjz*gpp*inv_norm_bphi_br_bz_sq - br*inv_norm_bphi_br_bz_pow4*total_5*2 - &
+        (bjp*gpz*inv_norm_bphi_br_bz_sq + gfr*inv_norm_bphi_br_bz_sq*gpar_m_gperp*total_4)
+    gbphi = bjp*total_3 + bjr*gpz*inv_norm_bphi_br_bz_sq - bjz*gpr*inv_norm_bphi_br_bz_sq - bphi* &
+        inv_norm_bphi_br_bz_pow4*total_5*2 + total_4*(ephi*gpar*inv_norm_bphi_br_bz_sq - gfp* &
+        inv_norm_bphi_br_bz_sq*gpar_m_gperp)
+    gbz = bjp*gpr*inv_norm_bphi_br_bz_sq + bjz*total_3 - bz*inv_norm_bphi_br_bz_pow4*total_5*2 - &
+        (bjr*gpp*inv_norm_bphi_br_bz_sq + gfz*inv_norm_bphi_br_bz_sq*gpar_m_gperp*total_4)
+    ggpr = bjp*bz*inv_norm_bphi_br_bz_sq - bjz*bphi*inv_norm_bphi_br_bz_sq + kr*total_4
+    ggpp = -bjr*bz*inv_norm_bphi_br_bz_sq + bjz*br*inv_norm_bphi_br_bz_sq + kp*total_4
+    ggpz = -bjp*br*inv_norm_bphi_br_bz_sq + bjr*bphi*inv_norm_bphi_br_bz_sq + kz*total_4
     ggfr = -(bjr*gperp + br*inv_norm_bphi_br_bz_sq*gpar_m_gperp*total_4)
     ggfp = -(bjp*gperp + bphi*inv_norm_bphi_br_bz_sq*gpar_m_gperp*total_4)
     ggfz = -(bjz*gperp + bz*inv_norm_bphi_br_bz_sq*gpar_m_gperp*total_4)
     gephi = bphi*gpar*inv_norm_bphi_br_bz_sq*total_4
     ggpar = inv_norm_bphi_br_bz_sq*total_4*(bphi*ephi - total)
     ggperp = inv_norm_bphi_br_bz_sq*total_4*total - (bjp*gfp + bjr*gfr + bjz*gfz)
+    gkr = gpr*total_4
+    gkp = gpp*total_4
+    gkz = gpz*total_4
 
 end subroutine coupled_current_vjp
 
