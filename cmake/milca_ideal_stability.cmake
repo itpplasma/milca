@@ -545,6 +545,10 @@ add_executable(test_current_diffusion test/test_current_diffusion.f90)
 target_link_libraries(test_current_diffusion PRIVATE milca_ideal_flux_charts)
 add_test(NAME current_diffusion_cylinder COMMAND test_current_diffusion)
 set_tests_properties(current_diffusion_cylinder PROPERTIES TIMEOUT 60 LABELS "mhd;equilibrium")
+add_executable(test_current_diffusion_gradient test/test_current_diffusion_gradient.f90)
+target_link_libraries(test_current_diffusion_gradient PRIVATE milca_ideal_flux_charts)
+add_test(NAME current_diffusion_gradient COMMAND test_current_diffusion_gradient)
+set_tests_properties(current_diffusion_gradient PROPERTIES TIMEOUT 60 LABELS "mhd;equilibrium")
 file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/current-diffusion)
 add_test(NAME current_diffusion_bootstrap COMMAND sh ${CMAKE_SOURCE_DIR}/test/check_current_diffusion.sh
     $<TARGET_FILE:nested_equilibrium> $<TARGET_FILE:current_diffusion> ${CMAKE_SOURCE_DIR}/test/data/bootstrap_tokamak.nml
