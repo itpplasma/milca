@@ -10,7 +10,8 @@ program test_vmec_flux_gradient
     ! in the family n = 1 and in n = 0, whose field links the torus, without a wall, with
     ! an ideal and with a resistive one. The position of the ideal wall and the conductance of
     ! the resistive one are further parameters. Last with an opening in the wall and with coils.
-    ! With the argument resistive the growth rate of a resistive and viscous plasma instead.
+    ! With the argument resistive the growth rate of a resistive and viscous plasma instead,
+    ! with a fixed edge, then with a free one without and with walls.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_ideal_flux, only: flux_space_t, flux_space_init
     use milca_ideal_families, only: family_mode_t, family_lowest
@@ -56,6 +57,8 @@ program test_vmec_flux_gradient
     logical, allocatable :: kept(:, :)
     type(coil_circuits_t), allocatable :: circuits
     integer :: case = 0
+        complex(dp) :: near(4) = [(-0.018_dp, 0.403_dp), (-0.02_dp, 0.874_dp), &
+        (-0.093_dp, 0.663_dp), (-0.023_dp, 0.706_dp)]
     real(dp) :: along, product, fine, s
     integer :: j, ok
     do j = 1, ns
@@ -72,6 +75,17 @@ program test_vmec_flux_gradient
     call get_command_argument(1, mode_of_test)
     if (mode_of_test == 'resistive') then
         call resistive_rate()
+        free = .true.
+        do case = 1, 4
+            ms = merge([1, 0, 2, 1, 2, 3], [0, 0, 1, 1, 2, 2], case < 4)
+            ns_f = merge([-1, -1, -1, 1, 1, 1], [0, 2, 0, 2, 0, 2], case < 4)
+            if (case > 1) surface = around(1.6_dp)
+            if (case > 2) conductance = 3.0_dp
+            rate_near = near(case)
+            print '(a,i0)', 'free edge, case ', case
+            call resistive_rate()
+        end do
+        print '(a)', 'PASS resistive growth rate'
         stop
     end if
     call flux_space_init(space, [(j/8.0_dp, j=0, 8)], 3, m, n, 2, 20, 12, ok)
@@ -156,32 +170,41 @@ contains
         complex(dp), allocatable :: field(:)
         real(dp), parameter :: d = 1e-3_dp
         real(dp) :: value(-2:2), start
+        integer, allocatable :: points_of_edge(:)
         integer :: k
+        if (free) points_of_edge = grid
         resistive = .true.
-        call flux_space_init(space, [(j/8.0_dp, j=0, 8)], 3, m, n, 2, 20, 12, ok, resistive=.true., &
-            viscous=.true.)
-        if (ok /= 0) error stop 'resistive space'
-        call resistive_mode(state(base, .false.), gamma, field)
-        rate_near = gamma*(1 + 1e-4_dp)
+        if (.not. free) then
+            call flux_space_init(space, [(j/8.0_dp, j=0, 8)], 3, m, n, 2, 20, 12, ok, &
+                resistive=.true., viscous=.true.)
+            if (ok /= 0) error stop 'resistive space'
+        end if
+        ! The search ends at an error of the square of the distance to its shift.
+        do k = 1, 2
+            call resistive_mode(state(base, .false.), gamma, field)
+            rate_near = gamma*(1 + 1e-4_dp)
+        end do
         do k = 1, 2
             part = merge((1.0_dp, 0.0_dp), (0.0_dp, -1.0_dp), k == 1)
             if (k == 2 .and. abs(aimag(gamma)) < 1e-6_dp*abs(gamma)) exit
             call resistive_growth_gradient(space, state(base, .false.), gam, 1.0_dp, eta, gamma, &
-                field, points, ok, viscosity=nu, part=part)
+                field, points, ok, viscosity=nu, part=part, vacuum_grid=points_of_edge, &
+                surface=surface, conductance=conductance, kept=kept, circuits=circuits)
             if (ok /= 0) error stop 'resistive gradient'
             print '(a,2es20.12,es10.2)', 'resistive growth rate, defect', gamma, points%defect
             call compare()
+            if (allocated(conductance)) call wall_conductance()
+            if (allocated(points%wall)) call wall_position()
+            start = eta
+            do j = -2, 2
+                eta = start*exp(j*d)
+                value(j) = resolved(0.0_dp)
+            end do
+            eta = start
+            fine = (8*(value(1) - value(-1)) - value(2) + value(-2))/(12*d)
+            print '(a,2es20.12)', 'resistivity', points%resistivity, fine
+            if (abs(points%resistivity - fine) > 1e-6_dp*abs(fine)) error stop 'resistivity'
         end do
-        start = eta
-        do k = -2, 2
-            eta = start*exp(k*d)
-            value(k) = resolved(0.0_dp)
-        end do
-        eta = start
-        fine = (8*(value(1) - value(-1)) - value(2) + value(-2))/(12*d)
-        print '(a,2es20.12)', 'resistivity', points%resistivity, fine
-        if (abs(points%resistivity - fine) > 1e-6_dp*abs(fine)) error stop 'resistivity'
-        print '(a)', 'PASS resistive growth rate'
     end subroutine resistive_rate
 
     subroutine resistive_mode(eq, gamma, field)
@@ -191,6 +214,7 @@ contains
         complex(dp), allocatable :: x(:, :)
         complex(dp) :: rates(1)
         real(dp) :: residual(1)
+        if (free) call free_space(eq)
         allocate (x(space%ndof, 1))
         call resistive_modes(space, eq, gam, 1.0_dp, eta, rate_near, rates, x, residual, ok, nu)
         if (ok /= 0) error stop 'resistive mode'
@@ -200,16 +224,8 @@ contains
     subroutine free_mode(eq, mode)
         type(vmec_flux_t), intent(in) :: eq
         type(family_mode_t), intent(out) :: mode
-        complex(dp), allocatable :: vacuum(:, :), coupling(:, :)
-        real(dp), allocatable :: decay(:)
-        real(dp) :: skew, growth, step
-        call vacuum_matrix(eq, 2, ms, ns_f, grid(1), grid(2), 1.0_dp, .false., vacuum, skew, ok, &
-            surface=surface, conductance=conductance, coupling=coupling, decay=decay, &
-            kept=kept, circuits=circuits)
-        if (ok /= 0) error stop 'vacuum'
-        call flux_space_init(space, [(j/8.0_dp, j=0, 8)], 3, ms, ns_f, 2, 20, 12, ok, &
-            vacuum=vacuum, wall_coupling=coupling, wall_decay=decay)
-        if (ok /= 0) error stop 'free space'
+        real(dp) :: growth, step
+        call free_space(eq)
         if (allocated(conductance)) then
             call wall_growth(space, eq, gam, 1.0_dp, 1e-6_dp, mode, growth, step)
         else
@@ -217,6 +233,21 @@ contains
         end if
         if (mode%status /= 0) error stop 'free mode'
     end subroutine free_mode
+
+    subroutine free_space(eq)
+        type(vmec_flux_t), intent(in) :: eq
+        complex(dp), allocatable :: vacuum(:, :), coupling(:, :)
+        real(dp), allocatable :: decay(:)
+        real(dp) :: skew
+        call vacuum_matrix(eq, 2, ms, ns_f, grid(1), grid(2), 1.0_dp, .false., vacuum, skew, ok, &
+            surface=surface, flux=resistive, conductance=conductance, coupling=coupling, &
+            decay=decay, kept=kept, circuits=circuits)
+        if (ok /= 0) error stop 'vacuum'
+        call flux_space_init(space, [(j/8.0_dp, j=0, 8)], 3, ms, ns_f, 2, 20, 12, ok, &
+            resistive=resistive, viscous=resistive, vacuum=vacuum, wall_coupling=coupling, &
+            wall_decay=decay)
+        if (ok /= 0) error stop 'free space'
+    end subroutine free_space
 
     subroutine wall_conductance()
         ! Differences of order 4 in its logarithm, that of the coils with it
@@ -266,7 +297,9 @@ contains
         fine = (8*(value(1) - value(-1)) - value(2) + value(-2))/(12*d)
         along = sum(points%wall*dx)
         print '(a,2es20.12)', 'wall position', along, fine
-        if (abs(along - fine) > 1e-4_dp*abs(fine)) error stop 'wall position'
+        ! With a resistive plasma 1.1e-4 on this grid, 2.3e-5 on 40 x 28 points
+        if (abs(along - fine) > merge(3e-4_dp, 1e-4_dp, resistive)*abs(fine)) &
+            error stop 'wall position'
     end subroutine wall_position
 
     subroutine vacuum_energy()
@@ -379,11 +412,18 @@ contains
             ! this grid and 1e-6 on 40 x 28 points.
             ! The eigenvalue is rounded at 1e-14, which the weights of the differences turn
             ! into at most 1.7e-14/h. The search for a resistive mode leaves 1e-13.
-            ! With openings and coils it is 7e-4 here and 8e-5 there.
-            if (abs(product - fine) > merge(merge(1e-3_dp, 5e-5_dp, allocated(circuits)), 1e-7_dp, &
-                free)*abs(fine) + merge(1e-13_dp, 1.7e-14_dp, resistive)/h) error stop 'difference'
+            ! With openings and coils it is 7e-4 here and 8e-5 there, for a resistive plasma
+            ! 6.5e-5 and 6e-6.
+            if (abs(product - fine) > merge(edge_error(), 1e-7_dp, free)*abs(fine) &
+                + merge(1e-13_dp, 1.7e-14_dp, resistive)/h) error stop 'difference'
         end do
     end subroutine compare
+
+    real(dp) function edge_error()
+        edge_error = 5e-5_dp
+        if (resistive) edge_error = 2e-4_dp
+        if (allocated(circuits)) edge_error = 1e-3_dp
+    end function edge_error
 
     real(dp) function difference() result(slope)
         ! Differences over h, 2h and 4h, extrapolated to order 6. At order 4 their error

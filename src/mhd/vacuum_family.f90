@@ -52,8 +52,8 @@ contains
         ! decay. Wall and coils are both ideal or both resistive.
         ! loop: response of circuits%sensors, for resistive conductors and a displacement.
         ! coupling and decay then keep all currents.
-        ! edge_field(3, nt*np, :): B1 on the edge for each unknown, for a displacement next to
-        ! ideal conductors, and then for each current of resistive ones in decay.
+        ! edge_field(3, nt*np, :): B1 on the edge for each unknown next to ideal
+        ! conductors, and then for each current of resistive ones in decay.
         ! wall_field(3, nt*np, :, 2): the same on the inner and the outer side of a closed wall,
         ! not allocated without one.
         ! applied(3, nt*np*nfp, :): fields of external currents on the edge around the whole
@@ -118,7 +118,7 @@ contains
             if (.not. (present(circuits) .and. resistive) .or. columns > size(m)) return
             if (.not. allocated(circuits%sensors)) return
         end if
-        if (present(edge_field) .and. (present(loop) .or. columns > size(m))) return
+        if (present(edge_field) .and. present(loop)) return
         if (present(wall_field) .and. .not. present(edge_field)) return
         if (present(applied)) then
             if (.not. present(drive) .or. linked .or. resistive .or. open) return
@@ -312,14 +312,14 @@ contains
             if (resistive .and. .not. open) nw = size(decay)
             if (linked) loops = linking
             if (nw > 0) then
-                phi = reshape([phi(:, :size(m)), matmul(phi(:, columns + 1:), wall_flow)], &
-                    [nt*np, size(m) + nw])
+                phi = reshape([phi(:, :columns), matmul(phi(:, columns + 1:), wall_flow)], &
+                    [nt*np, columns + nw])
                 if (linked) loops = reshape([linking, matmul(linking_wall, wall_flow)], &
-                    [size(linking, 1), size(m) + nw])
+                    [size(linking, 1), columns + nw])
             end if
-            allocate (edge_field(3, nt*np, size(m) + nw))
-            do h = 1, size(m) + nw
-                if (h <= size(m)) then
+            allocate (edge_field(3, nt*np, columns + nw))
+            do h = 1, columns + nw
+                if (h <= columns) then
                     ! g holds dPhi/dn times the area element here
                     edge_field(:, :, h) = potential_gradient(op, phi(:, h), g(:, h)/op%jac)
                 else
@@ -340,7 +340,7 @@ contains
                 if (resistive) current_field(:, k, :) = current_field(:, k, :)*spread(decay, 1, 3)
             end do
             if (resistive) edge_field = reshape([edge_field, current_field], &
-                [3, nt*np, size(m) + size(decay)])
+                [3, nt*np, columns + size(decay)])
         end subroutine vacuum_field
 
         subroutine field_on_wall()
@@ -348,33 +348,33 @@ contains
             integer :: nw
             nw = 0
             if (resistive) nw = size(decay)
-            allocate (wall_field(3, nt*np, size(m) + nw, 2), source=(0.0_dp, 0.0_dp))
+            allocate (wall_field(3, nt*np, columns + nw, 2), source=(0.0_dp, 0.0_dp))
             if (resistive) then
-                phi_wall = reshape([phi_wall(:, :size(m)), &
-                    matmul(phi_wall(:, columns + 1:), wall_flow)], [nt*np, size(m) + nw])
+                phi_wall = reshape([phi_wall(:, :columns), &
+                    matmul(phi_wall(:, columns + 1:), wall_flow)], [nt*np, columns + nw])
                 outside = matmul(outside, wall_flow)
                 ! g_wall holds dPhi/dn times the area element here
                 normal = matmul(g_wall(:, columns + 1:), wall_flow)/spread(op_wall%jac, 2, nw)
             end if
-            do h = 1, size(m)
+            do h = 1, columns
                 wall_field(:, :, h, 1) = potential_gradient(op_wall, phi_wall(:, h), &
                     [(cmplx(0, 0, dp), k=1, nt*np)])
             end do
             do h = 1, nw
-                wall_field(:, :, size(m) + h, 1) = &
-                    potential_gradient(op_wall, phi_wall(:, size(m) + h), normal(:, h))
-                wall_field(:, :, size(m) + h, 2) = &
+                wall_field(:, :, columns + h, 1) = &
+                    potential_gradient(op_wall, phi_wall(:, columns + h), normal(:, h))
+                wall_field(:, :, columns + h, 2) = &
                     potential_gradient(op_wall, outside(:, h), normal(:, h))
             end do
             if (.not. linked) return
             do k = 1, nt*np
-                wall_field(:, k, :size(m), 1) = wall_field(:, k, :size(m), 1) &
+                wall_field(:, k, :columns, 1) = wall_field(:, k, :columns, 1) &
                     + matmul(h_in(:, k, :, 2), matmul(inverse, linking))
                 if (nw == 0) cycle
-                wall_field(:, k, size(m) + 1:, 1) = wall_field(:, k, size(m) + 1:, 1) &
+                wall_field(:, k, columns + 1:, 1) = wall_field(:, k, columns + 1:, 1) &
                     + matmul(h_in(:, k, :, 2), matmul(inverse, matmul(linking_wall, wall_flow)))
                 ! The normal of linking_out points into the outer region
-                wall_field(:, k, size(m) + 1:, 2) = wall_field(:, k, size(m) + 1:, 2) &
+                wall_field(:, k, columns + 1:, 2) = wall_field(:, k, columns + 1:, 2) &
                     - matmul(h_out(:, k, :, 1), matmul(inverse_out, matmul(linking_out, wall_flow)))
             end do
         end subroutine field_on_wall
