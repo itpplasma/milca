@@ -64,6 +64,9 @@ both lengths are positive at the O phase, which indicates instability without
 bounding it. On the second ray, through the X phase, all lines that stay in the box are
 stable in both forms in all three states.
 
+The states use $\sigma_\parallel/\sigma_\perp = 10^4$. With $10^6$ the pressures change by less than 0.5 % and the largest $\gamma^2$ of the last
+row from 4.4, 5.7 and 15.4 to 4.6, 5.8 and 15.6.
+
 Open: at $R = 6.246$ m the pressure rises from 0.88 to 1.44 kPa between 6 and 10
 modes at the same source. With $\chi_\parallel/\chi_\perp = 10^4$ the pressure
 still varies along the field lines of the island, which contributes to the force error.
