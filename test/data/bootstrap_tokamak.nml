@@ -1,0 +1,10 @@
+! Circular tokamak with a prescribed current and its bootstrap current for the test current_diffusion_bootstrap.
+&nested_input
+  nfp = 1, mpol = 1, ntor = 0, phiedge = 2.0475
+  rbc(0,0) = 10.0, rbc(0,1) = 1.0, zbs(0,1) = 1.0
+  iota = 0.904, -0.688, 0.140, 0.025
+  prescribe_current = T, current(1) = 2.997e5, current(2) = -2.281e5, current(3) = 4.64e4, current(4) = 8.3e3
+  bootstrap = T, density = 5e17, electron_temperature = 2900, -2899, ion_temperature = 2900, -2899
+  radial_elements = 8, map_mpol = 6, tolerance = 1e-10
+  wout_file = 'wout_bootstrap.nc'
+/

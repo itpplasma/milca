@@ -5,6 +5,7 @@ ordered_subpage: equilibrium.md
                  alfven.md
                  response.md
                  nonlinear.md
+                 current-diffusion.md
                  benchmarks.md
                  gaps.md
 ---

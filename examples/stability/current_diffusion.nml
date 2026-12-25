@@ -1,0 +1,10 @@
+! current_diffusion current_diffusion.nml: the current of the equilibrium of neoclassical_tokamak.nml relaxes at a held
+! total current with its bootstrap current.
+&diffusion
+  equilibrium = 'wout_neoclassical.nc'
+  resistivity = 5e-8
+  duration = 10, outputs = 5
+  density = 5e17
+  electron_temperature = 2900, -2899
+  ion_temperature = 2900, -2899
+/

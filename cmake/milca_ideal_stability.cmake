@@ -528,6 +528,18 @@ foreach(case homogeneous density_continuum free_kink_wall internal_kink kruskal_
         ENVIRONMENT "OMP_NUM_THREADS=2;OPENBLAS_NUM_THREADS=1")
 endforeach()
 # Bootstrap current of quasi-symmetric fields (docs/bootstrap-current.md).
+add_executable(current_diffusion app/current_diffusion.f90)
+target_link_libraries(current_diffusion PRIVATE milca_ideal_vmec)
+add_executable(test_current_diffusion test/test_current_diffusion.f90)
+target_link_libraries(test_current_diffusion PRIVATE milca_ideal_flux_charts)
+add_test(NAME current_diffusion_cylinder COMMAND test_current_diffusion)
+set_tests_properties(current_diffusion_cylinder PROPERTIES TIMEOUT 60 LABELS "mhd;equilibrium")
+file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/current-diffusion)
+add_test(NAME current_diffusion_bootstrap COMMAND sh ${CMAKE_SOURCE_DIR}/test/check_current_diffusion.sh
+    $<TARGET_FILE:nested_equilibrium> $<TARGET_FILE:current_diffusion> ${CMAKE_SOURCE_DIR}/test/data/bootstrap_tokamak.nml
+    WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/current-diffusion)
+set_tests_properties(current_diffusion_bootstrap PROPERTIES TIMEOUT 120 PROCESSORS 4 LABELS "mhd;equilibrium"
+    ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
 add_executable(test_bootstrap_current test/test_bootstrap_current.f90)
 target_link_libraries(test_bootstrap_current PRIVATE milca_ideal_flux_charts)
 foreach(case formula average chart label extremum current)
