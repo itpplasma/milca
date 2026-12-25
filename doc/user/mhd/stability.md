@@ -320,7 +320,8 @@ With
 
 the program refines the harmonics, the radial cells, the rigid core and the angles one after the
 other. It keeps what changes the growth rate and repeats this until the sum of all changes is below
-1 %, at most six times:
+1 %, at most eight times. Then it looks for a faster mode at the next four toroidal mode numbers of the family
+and, if there is one, goes on with these (`faster mode from n =`):
 
 ```text
 family n =  2: growth rate  5.5759E+04 +-  2.1743E+03 1/s

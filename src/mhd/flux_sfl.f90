@@ -52,8 +52,8 @@ contains
         real(dp), allocatable :: th(:), ze(:), fa(:), fb(:), fc(:, :), cs(:, :)
         real(dp), allocatable :: rowa(:), rowb(:), iotas(:)
         logical, allocatable :: missing(:)
-        integer :: k, mm, kk, at, npt, i, j, r, before, near(4)
-        real(dp) :: rho
+        integer :: k, mm, kk, at, npt, i, j, r, near(4), dropped, nres, ok, failed
+        real(dp) :: rho, largest, fres
         status = 1
         if (kind < SFL_BOOZER .or. kind > SFL_PEST) return
         if (nfp < 1 .or. ns < 5 .or. mmax < 0 .or. kmax < 0) return
@@ -85,16 +85,22 @@ contains
         end do
         allocate(rowa(chart%nm), rowb(chart%nm), iotas(ns), missing(ns))
         missing = .false.
+        nres = 0; fres = chart%fres; failed = 0
+        !$omp parallel do schedule(dynamic) private(rho, rowa, rowb, dropped, largest, ok) &
+        !$omp& reduction(+: nres) reduction(max: fres, failed)
         do k = 2, ns
             rho = sqrt(chart%sgrid(k))
-            before = chart%nres
             call surface(chart, rho, th, ze, rowa, rowb, chart%surf(:, k), &
-                iotas(k), status)
-            if (status /= 0) return
-            missing(k) = chart%nres > before
+                iotas(k), dropped, largest, ok)
+            failed = max(failed, ok)
+            nres = nres + dropped; fres = max(fres, largest)
+            missing(k) = dropped > 0
             chart%hn(1:chart%nm, k) = rowa/rho**chart%parity(1:chart%nm)
             chart%hn(chart%nm + 1:, k) = rowb/rho**chart%parity(1:chart%nm)
         end do
+        !$omp end parallel do
+        if (failed /= 0) return
+        chart%nres = nres; chart%fres = fres
         ! A Hamada surface with a dropped resonant harmonic takes nu from its
         ! four nearest regular neighbours (cubic in s).
         do k = 2, ns
@@ -148,18 +154,20 @@ contains
             + y(3)*x(1)*x(2)/((x(3) - x(1))*(x(3) - x(2)))
     end function axis
 
-    subroutine surface(chart, rho, th, ze, ca, sb, surf, iota, status)
+    subroutine surface(chart, rho, th, ze, ca, sb, surf, iota, dropped, largest, status)
         ! Fourier coefficients nu = sum ca cos(m theta + n zeta) + sb sin(...)
-        ! on one surface, (S3.17) for Boozer and (S3.19)-(S3.20) for Hamada.
-        type(sfl_flux_t), intent(inout) :: chart
+        ! on one surface, (S3.17) for Boozer and (S3.19)-(S3.20) for Hamada, there with the number
+        ! and the largest source of the dropped resonant harmonics.
+        type(sfl_flux_t), intent(in) :: chart
         real(dp), intent(in) :: rho, th(:), ze(:)
-        real(dp), intent(out) :: ca(:), sb(:), surf(2), iota
-        integer, intent(out) :: status
+        real(dp), intent(out) :: ca(:), sb(:), surf(2), iota, largest
+        integer, intent(out) :: dropped, status
         type(flux_point_t) :: e
         real(dp), dimension(size(th)) :: bt, bz, jac, lt, lz, lam, f, g
         real(dp) :: ci, cg, den, cc, ss, ac, as, bc, bs, kk
         integer :: i, h, npt, mp, kp, np
-        status = 1
+        status = 1; dropped = 0; largest = 0
+        ca = 0; sb = 0
         npt = size(th)
         do i = 1, npt
             call chart%source%evaluate(rho, th(i), ze(i), e)
@@ -199,8 +207,8 @@ contains
                     call project(g, th + lam, ze, mp, np, cc, ss)
                     kk = mp*iota + np
                     if (abs(kk) < 1e-10_dp*max(1, mp)) then
-                        chart%nres = chart%nres + 1
-                        chart%fres = max(chart%fres, hypot(cc, ss))
+                        dropped = dropped + 1
+                        largest = max(largest, hypot(cc, ss))
                         cycle
                     end if
                     f = f - ss/kk*cos(mp*(th + lam) + np*ze) &

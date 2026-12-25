@@ -16,7 +16,7 @@ The status follows the [rule for comparisons](error-control-strategy.md#comparis
 | [precise QA, ideal](#precise-quasi-axisymmetry) | TERPSICHORE | 0.1 % (n odd), 0.7 % (n even) | verified |
 | [precise QA, free edge](#free-edge-of-the-precise-quasi-axisymmetric-stellarator) | TERPSICHORE | 0.2 % with \|n\| <= 13 and a wall at twice the edge. The gap closes with the mode table | verified |
 | [W7-A](#w7-a-tearing-and-ballooning-modes) | CASTOR3D, NIMSTELL, JOREK, M3D-C1 | tearing 0.5 %, with viscosity 0.4 % of JOREK, ballooning 1 % of NIMSTELL | undecided: published rates without a band |
-| [rotating ellipse, tearing](#tearing-mode-of-a-rotating-ellipse) | CASTOR3D | within 2.4 % with an ideal wall, 3.8 % without a wall | undecided: the equilibrium alone allows 1.4 %, with viscosity M3D-C1 is 3 % below and JOREK 7 % above MILCA |
+| [rotating ellipse, tearing](#tearing-mode-of-a-rotating-ellipse) | CASTOR3D | within 2.4 % with an ideal wall, 3.8 % without a wall | undecided: the equilibrium alone allows 1.4 %, with viscosity M3D-C1 is 1.6 % below and JOREK 7 % above MILCA |
 | [rotating torus](#tearing-mode-of-a-rotating-torus) | M3D-C1 | change of the tearing rate by rotation within 0.8 % | verified |
 | [tearing mode, saturation](#saturation-of-a-tearing-mode) | JOREK | energy after 20 ms 2.7 % above JOREK with 12 rings, 7 % with 8 | undecided: 16 rings of degree 3 are missing |
 | [quasi-helical](#quasi-helical-interchange-4-4) | CASTOR3D | within 2.4 % | undecided: the source rounds iota_0 |
@@ -939,11 +939,10 @@ field periods. Nested surfaces need a current sheet there, on the layer of the t
 
 | dt = 5 | 2.5 | 1.25 | dt -> 0 | MILCA | JOREK, own run |
 |---|---|---|---|---|---|
-| 2.98e-4 | 3.285e-4 | 3.45e-4 | 3.6e-4 | 3.71e-4 | 3.98e-4 |
+| 2.98e-4 | 3.285e-4 | 3.46e-4 | 3.65e-4 | 3.71e-4 | 3.98e-4 |
 
-The toroidal field is free at the wall (`iconst_bz = 0`). The changes with dt fall by a factor of 1.9 per
-halving, which gives 3.62e-4 to 3.64e-4 at dt -> 0, 2 to 3 % below MILCA. The rate at dt = 1.25 still rises by 1 % in 750 Alfven times,
-so the true limit lies closer to MILCA.
+The toroidal field is free at the wall (`iconst_bz = 0`). The limit is the quadratic through the three time steps, 1.6 % below MILCA.
+The line through the last two gives 3.64e-4. At dt = 1.25 the slopes of the magnetic and the kinetic energy still differ by 0.5 %.
 
 ## Tearing mode of a rotating torus
 
