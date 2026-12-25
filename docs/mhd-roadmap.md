@@ -47,7 +47,7 @@ Each step ends with its gate. A to C run in this order. D to G need B2 and are i
 |---|---|---|
 | A1 | repeat the M3D-C1 cases with the toroidal field free at the wall: circular and rotating torus, ellipse, W7-A, resistive QA, resistive wall | every row verified, accepted or open with its cause ([rule](error-control-strategy.md#comparison-of-two-results)) |
 | A2 (done) | quasi-helical case: mode table along the helical coupling, equilibrium that is itself unstable in its field period | band of the equilibrium below 1 %, or the cause documented |
-| A3 | growth rates of island states against M3D-C1 and JOREK. The states agree [within 0.7 %](../benchmarks/island-pressure-jorek/README.md#m3d-c1) | extrapolated in viscosity and resistivity, 1 % |
+| A3 | growth rates of island states against M3D-C1 and JOREK. The states agree [within 0.7 %](../benchmarks/island-pressure-jorek/README.md#m3d-c1). Done for a [saturated tearing mode](reduced-mhd-nn2.md#growth-rates): eigenvalue equal to the oscillation of the evolution to 0.1 %, frequency inside the spread of JOREK. Open: a code that gives the rate itself | extrapolated in viscosity and resistivity, 1 % |
 
 ### B. One structure
 

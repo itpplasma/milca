@@ -278,6 +278,19 @@ states and modes, for a complex $\gamma$ of a heated plasma:
 
 At the end of the branch above $\mathcal J_0$ is singular, and the derivative is infinite.
 
+**Saturated tearing mode.** Growth rates of a state that the [evolution](#evolution) has reached must describe how the
+evolution approaches it. `reduced_tearing` with `eigenvalues` gives them for the [tearing mode of the circular
+torus](stability-benchmarks.md#saturation-of-a-tearing-mode) (8 rings of degree 2, n <= 2, 56 ms):
+
+| | rate (1/s) | frequency (rad/s) |
+|---|---|---|
+| eigenvalue of the saturated state | -212.5 | 529.4 |
+| damped oscillation of the energy, fit from 30 to 50 ms | -212.2 | 529.1 |
+
+- One eigenvalue is zero (4.6e-3 1/s), the rotation of the island about the axis of the torus. All others decay, so the island is stable.
+- With 16 rings of degree 3 and n <= 3 the energy oscillates at -224 1/s and 613 rad/s. JOREK gives 575 to 617 rad/s. Its energy keeps
+  oscillating by 1 to 4 % after 18 ms, so its damping depends on the time window.
+
 **Derivatives of a state.** An observable $Q(x)$ of the island state, such as the resonant flux, needs one transposed
 solve for all data (`rm_state_gradient`):
 
