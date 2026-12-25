@@ -498,33 +498,44 @@ What pressure and bootstrap current does a plasma have in real coils once island
 from a nested equilibrium of the same coils with the surfaces $s = \rho^2$, Jacobian $\mathcal J$ and pressure $p_0(\rho)$:
 
 - `flux_label_t` finds $(\rho, \theta, \zeta)$ of every quadrature point by Newton's method.
-- The heat source holds $p_0$. For $\chi_\parallel \to \infty$ the pressure is constant on a surface, and the average of
-  $-\nabla\cdot(\chi_\perp\nabla p) = S$ over the angles gives
+- The heat source is minus the divergence of the heat flux of the nested state, zero outside the plasma. With test functions $\chi$
 
-$$S = -\frac{\chi_\perp}{\langle\mathcal J\rangle}\frac{d}{d\rho}\Big(\langle\mathcal J|\nabla\rho|^2\rangle\frac{dp_0}{d\rho}\Big). \tag{N1}$$
+$$\langle\nabla\chi, K\nabla p\rangle = \langle\nabla\chi, \chi_\perp\nabla p_0\rangle. \tag{N1}$$
 
-  With $p_0'(1) = 0$ no heat leaves the plasma, and the pressure outside is zero.
+  In the nested field $b\cdot\nabla p_0 = 0$, so $p = p_0$ solves (N1) for every $\chi_\parallel/\chi_\perp$. A source averaged over
+  each surface does not have this property: its variation on the surface has to be carried along $B$ and leaves pressure
+  differences of the relative size $(k_\perp/k_\parallel)^2\chi_\perp/\chi_\parallel$.
 - The current $(k\cdot\nabla p)B$ has $k$ of the [reduced model](reduced-mhd-nn2.md#bootstrap-current), zero outside the plasma, and there
   is no loop voltage.
 
 Without islands the state is then the nested one, with its pressure, net current and rotational transform.
 
 The precise QA stellarator of the [coil tolerances](../benchmarks/coil-tolerances/README.md) at 256 kPa on the axis and a bootstrap current of
-1.37 MA, `coil_box_equilibrium` with a free boundary, 8 rings of elements of degree 3, five toroidal modes and
-$\chi_\parallel/\chi_\perp = 10^4$:
+1.37 MA, `coil_box_equilibrium` with a free boundary, 8 rings of elements of degree 3 and $\sigma_\parallel/\sigma_\perp = 10^6$:
 
-| | nested | box | difference |
+| toroidal modes | $\chi_\parallel/\chi_\perp$ | $p$ on the axis (kPa) | net current (MA) |
 |---|---|---|---|
-| $p$ on the axis (kPa) | 256.3 | 256.3 | 0 % |
-| net current (MA), 12 rings of degree 2 | 1.371 | 1.347 | -1.7 % |
-| $\iota$ at $s = 0.33$ | 0.5435 | 0.5505 | 1.3 % |
-| 0.46 | 0.5620 | 0.5710 | 1.6 % |
-| 0.58 | 0.5793 | 0.5820 | 0.5 % |
-| 0.73 | 0.5949 | 0.5963 | 0.2 % |
+| 8 | $10^5$ | 237.6 | 1.226 |
+| 8 | $10^4$ | 254.3 | 1.340 |
+| 8, 12 rings | $10^4$ | 254.3 | 1.342 |
+| 10 | $10^4$ | 255.4 | 1.348 |
+| 5 | $10^3$ | 255.2 | 1.345 |
+| 8 | $10^3$ | 256.4 | 1.361 |
+| nested | | 256.1 | 1.371 |
 
-- The coils alone have $\iota = 0.41$.
-- 12 rings of degree 2 give the same $\iota$ within 0.0007.
-- **Open:** the surfaces in the box deviate from the nested ones by up to 4 % of the radius at the edge, mostly with $m = 3$.
+Rotational transform with 8 modes and $\chi_\parallel/\chi_\perp = 10^3$, VMEC++ with $m\le10$, $n\le9$ on the surface with the same mean $s$:
+
+| $s$ | 0.29 | 0.36 | 0.44 | 0.52 | 0.59 | 0.67 | 0.75 | 0.82 | 0.94 |
+|---|---|---|---|---|---|---|---|---|---|
+| box | 0.5351 | 0.5446 | 0.5572 | 0.5717 | 0.5821 | 0.5927 | 0.5997 | 0.5995 | 0.5868 |
+| nested | 0.5382 | 0.5477 | 0.5586 | 0.5712 | 0.5800 | 0.5892 | 0.5963 | 0.5983 | 0.5891 |
+
+- The transform agrees within 0.6 %. The coils alone have 0.41.
+- $s$ varies by 0.012 to 0.028 (standard deviation) on a surface of the box.
+- **Leakage of the parallel conduction.** The discrete $B$ is not exactly tangential to the surfaces, so $\chi_\parallel$ also conducts across them.
+  The loss of pressure is 7.2 % at $10^5$ and 0.7 % at $10^4$, proportional to $\chi_\parallel/\chi_\perp$, and falls with more modes.
+- **Conductivity.** $\sigma_\perp$ short-circuits the parallel current unless $\sigma_\parallel/\sigma_\perp\gg(k_\perp/k_\parallel)^2$. $10^4$ is too small here,
+  $10^6$ and $10^8$ give the same state. The default of the program is $10^6$.
 
 ## Frozen-current field
 

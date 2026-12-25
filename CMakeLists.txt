@@ -4035,6 +4035,7 @@ set_tests_properties(reduced_mhd_leaf reduced_mhd_jacobian_p2 reduced_mhd_jacobi
     PROPERTIES TIMEOUT 120 PROCESSORS 4 ENVIRONMENT "OMP_NUM_THREADS=4")
 add_test(NAME reduced_mhd_manufactured_p2 COMMAND test_reduced_mhd mms 2 3)
 add_test(NAME reduced_mhd_manufactured_p3 COMMAND test_reduced_mhd mms 3 4)
+add_test(NAME reduced_mhd_mapped COMMAND test_reduced_mhd mapped)
 add_test(NAME reduced_mhd_low_beta_limit COMMAND test_reduced_mhd limit)
 add_test(NAME reduced_mhd_pressure_advection COMMAND test_reduced_mhd advection)
 add_test(NAME reduced_mhd_tearing_growth COMMAND test_reduced_mhd tearing)

@@ -161,6 +161,8 @@ contains
         complex(dp), allocatable :: background(:, :, :, :), bootstrap(:, :, :, :)
         complex(dp) :: coefficients(6)
         integer :: t, nphi, failure
+        status = 1
+        if (associated(problem%map)) return ! no derivatives on a mapped domain
         lay = rm_layout(field)
         nphi = 4*lay%modes + 1
         if (problem%nphi > 0) nphi = problem%nphi

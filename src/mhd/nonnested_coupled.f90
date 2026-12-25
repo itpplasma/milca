@@ -32,7 +32,7 @@ module milca_nonnested_coupled
     ! Data hooks: source / g_par_shape take (R, Z) and are axisymmetric;
     ! source_3d / g_par_shape_3d (nc_scalar3_i) take (R, Z, phi) and are
     ! evaluated at every phi point of the element quadrature (exactly one of
-    ! source and source_3d, at most one g_par shape). The 3D source is loaded
+    ! source, source_3d and source_flux, at most one g_par shape). The 3D source is loaded
     ! into every Fourier block with the residual's phi rule. Landreman family
     ! 1 uses them: S = -chi_perp lap p = -chi_perp div(J x B) (B.grad p = 0),
     ! Phi = 0 (a nonzero g_perp forbids grad Phi perpendicular to b), and
@@ -74,7 +74,7 @@ module milca_nonnested_coupled
     public :: nc_jacobian, nc_solve, nc_fixed, nc_store, nc_reduce
     public :: nc_scalar3_i, nc_continue, nc_validate, nc_jvp, nc_vjp, nc_trig
     public :: nc_state_gradient
-    public :: nc_source_data, nc_factor_reduced, nc_background, nc_tabulate, nc_bootstrap
+    public :: nc_source_data, nc_factor_reduced, nc_background, nc_tabulate, nc_bootstrap, point_frame
     public :: nc_tangent_t, nc_tangent_factor, nc_tangent_solve, nc_tangent_free
     public :: newton_system_t, newton_factor_t, nc_newton, reduced_system, reserve
 
@@ -97,6 +97,9 @@ module milca_nonnested_coupled
         procedure(meridian_weight_i), pointer, nopass :: g_par_shape => null()
         ! Phi-dependent alternatives; at most one of each pair is associated.
         procedure(nc_scalar3_i), pointer, nopass :: source_3d => null()
+        ! Source -div(F) of a physical flux F, loaded as int F.grad(test). It needs no
+        ! derivative of F and vanishes in sum if F does on the boundary.
+        procedure(nn_vector_field_i), pointer, nopass :: source_flux => null()
         procedure(nc_scalar3_i), pointer, nopass :: g_par_shape_3d => null()
         type(nn_fitted_source_t), allocatable :: fitted ! frozen copied seed/profile
         logical, allocatable :: floating(:) ! V0 boundary nodes of a conductor
@@ -275,13 +278,15 @@ contains
         if (allocated(problem%fitted)) then
             message = 'A frozen fit requires closure B_frozen_fit and exclusive data'
             if (problem%closure%pressure /= 'B_frozen_fit') return
-            if (associated(problem%source) .or. associated(problem%source_3d)) return
+            if (associated(problem%source) .or. associated(problem%source_3d) &
+                .or. associated(problem%source_flux)) return
             if (associated(problem%g_par_shape)) return
             if (associated(problem%g_par_shape_3d)) return
             if (allocated(problem%bootstrap)) return
         else
             message = 'Declare exactly one pressure source hook (zero source is explicit)'
-            if (associated(problem%source) .eqv. associated(problem%source_3d)) return
+            if (count([associated(problem%source), associated(problem%source_3d), &
+                associated(problem%source_flux)]) /= 1) return
         end if
         message = 'A mapped domain excludes frozen fits and floating conductors'
         if (associated(problem%map) .and. (allocated(problem%fitted) .or. &
@@ -1047,7 +1052,7 @@ contains
                 if (status /= 0) return
                 call nc_source_data(problem, xp, phi, src, flux, drive, status)
                 if (status /= 0) return
-                src = jw*src
+                src = jw*src; flux = jw*matmul(flux, pq)
                 call trig(lay%modes, phi, tr, dtr, lay%period)
                 do bk = 1, lay%nb
                     load((bk - 1)*n0 + 1:bk*n0) = load((bk - 1)*n0 + 1:bk*n0) &
@@ -1103,6 +1108,8 @@ contains
             flux = f(:, 1); drive = d(1)
         else if (associated(problem%source_3d)) then
             s = problem%source_3d(x, phi)
+        else if (associated(problem%source_flux)) then
+            call problem%source_flux([x, phi], flux)
         else if (associated(problem%source)) then
             s = problem%source(x)
         else
@@ -1366,8 +1373,8 @@ contains
                     call parallel_drive_current(bq(1), bq(2), bq(3), drive, &
                         jdrive(1), jdrive(2), jdrive(3))
                     cj = cj + jdrive
-                    fq = fq - source_flux
                 end if
+                fq = fq - source_flux
                 ! Physical J and q against reference tests: jw pg^T.
                 cjt = jw*matmul(transpose(pq), cj)
                 fqt = jw*matmul(transpose(pq), fq)

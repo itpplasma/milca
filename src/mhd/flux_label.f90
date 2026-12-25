@@ -5,7 +5,7 @@ module milca_flux_label
     use milca_flux_chart, only: flux_equilibrium_t, flux_point_t
     implicit none
     private
-    public :: flux_label_t, flux_label_build, flux_table, flux_heat_source
+    public :: flux_label_t, flux_label_build, flux_table
     real(dp), parameter :: twopi = 2*acos(-1.0_dp)
 
     type :: flux_label_t
@@ -14,6 +14,7 @@ module milca_flux_label
         real(dp) :: size = 0
     contains
         procedure :: find => flux_label_find
+        procedure :: pressure_gradient => flux_label_pressure_gradient
     end type flux_label_t
 contains
     subroutine flux_label_build(eq, nfp, label)
@@ -91,39 +92,21 @@ contains
         flux_table = dot_product(w, values(j:j + 3))
     end function flux_table
 
-    subroutine flux_heat_source(eq, nfp, source)
-        !! Source S(rho) of -div(grad p) = S averaged over the surfaces, at rho = 0, 1/n, ..., 1. With fast
-        !! conduction along B it holds the pressure of eq.
-        ! With means over the angles: <J> S = -d/drho (<J |grad rho|^2> dp/drho).
-        class(flux_equilibrium_t), intent(in) :: eq
-        integer, intent(in) :: nfp
-        real(dp), intent(out) :: source(0:)
-        integer, parameter :: nt = 64, nz = 32
-        real(dp), allocatable :: volume(:), flux(:)
+    function flux_label_pressure_gradient(self, x) result(g)
+        !! grad p of eq, components (R, phi, Z) at x = (R, Z, phi), zero outside the plasma.
+        class(flux_label_t), intent(in) :: self
+        real(dp), intent(in) :: x(3)
+        real(dp) :: g(3), u(3), miss
         type(flux_point_t) :: p
-        real(dp) :: jac
-        integer :: n, i, j, k
-        n = ubound(source, 1)
-        allocate (volume(0:n), flux(0:n), source=0.0_dp)
-        !$omp parallel do default(shared) private(i, j, k, p, jac) schedule(static)
-        do i = 1, n
-            do k = 1, nz
-                do j = 1, nt
-                    call eq%evaluate(i/real(n, dp), twopi*j/nt, twopi*k/(nz*nfp), p)
-                    jac = abs(triple(p%xu(:, 1), p%xu(:, 2), p%xu(:, 3)))
-                    volume(i) = volume(i) + jac
-                    flux(i) = flux(i) + p%pp*(sum(p%xu(:, 2)**2)*sum(p%xu(:, 3)**2) &
-                        - dot_product(p%xu(:, 2), p%xu(:, 3))**2)/jac
-                end do
-            end do
-        end do
-        !$omp end parallel do
-        do i = 2, n - 2
-            source(i) = -n*(8*(flux(i + 1) - flux(i - 1)) - (flux(i + 2) - flux(i - 2)))/(12*volume(i))
-        end do
-        source(:1) = source(2)
-        source(n - 1) = 2*source(n - 2) - source(n - 3); source(n) = 2*source(n - 1) - source(n - 2)
-    end subroutine flux_heat_source
+        g = 0
+        call self%find([x(1)*cos(x(3)), x(1)*sin(x(3)), x(2)], u, p, miss)
+        if (miss > 1.0e-9_dp*x(1)) return
+        associate (a => p%xu(:, 2), b => p%xu(:, 3))
+            g = [a(2)*b(3) - a(3)*b(2), a(3)*b(1) - a(1)*b(3), a(1)*b(2) - a(2)*b(1)]
+            g = p%pp*g/dot_product(p%xu(:, 1), g)
+        end associate
+        g = [g(1)*cos(x(3)) + g(2)*sin(x(3)), g(2)*cos(x(3)) - g(1)*sin(x(3)), g(3)]
+    end function flux_label_pressure_gradient
 
     pure real(dp) function triple(a, b, c)
         real(dp), intent(in) :: a(3), b(3), c(3)
