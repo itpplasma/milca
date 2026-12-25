@@ -984,7 +984,8 @@ contains
         ! one constraint per relabelling mode sin(alpha_j), all modes but (0, 0),
         ! which the axis of the angle fixes (sf_map_fix_origin)
         class(sf_trust_problem_t), intent(inout) :: self
-        m = merge(size(self%rows), 0, self%slice)
+        m = 0
+        if (self%slice) m = size(self%rows)
     end function
 
     subroutine slice_fields(self, rt, zt, ha, hb, w)
