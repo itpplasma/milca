@@ -4,9 +4,13 @@ spread RESULT SIGMA LENGTH   standard deviation of the growth rate in RESULT, th
                              nested_equilibrium with coil_growth_file, for coils displaced by
                              independent Gaussian errors of SIGMA (m) in x, y and z with the
                              correlation length LENGTH (m) along the coil
-sample RESULT SIGMA LENGTH SEED COILS OUT
+sample RESULT SIGMA LENGTH SEED COILS OUT [REVERSED]
                              one such sample. Writes the MAKEGRID file COILS with its part that
-                             keeps the symmetry of the coils and prints the linear change
+                             keeps the symmetry of the coils and prints the linear change. REVERSED: the
+                             file with the opposite displacement
+second RESULT SIGMA LENGTH OUT REVERSED [OUT REVERSED ...]
+                             mean and spread of the growth rate to second order, from a RESULT
+                             whose displaced_coils are these files
 descend RESULT SIZE COILS OUT
                              the same for the displacement of root mean square SIZE (m) that
                              lowers the growth rate most
@@ -124,6 +128,38 @@ def main():
         print(f"all coils: spread {sum(variance)**0.5:.4e} 1/s, {sum(variance)**0.5 / rate:.2e}"
               " of the growth rate")
         return
+    if command == "second":
+        sigma, length = map(float, sys.argv[3:5])
+        files = sys.argv[5:]
+        with Dataset(path) as f:
+            f.set_auto_mask(False)
+            rates = f["displaced_growth_rate"][:]
+            v = f["displaced_growth_coil_points"]
+            slopes = np.transpose(v[:], [v.dimensions.index(k) for k in ("file", "point", "xyz")])
+        turns = images(x, periods(files[0]))
+        spread = [covariance(x[a:b], sigma, length) for a, b in zip(first[:-1], first[1:])]
+
+        def variance(v):
+            # Of v.d for the errors that keep the symmetry of the coils
+            v = sum(v[near] @ t for near, t in turns) / len(turns)
+            return sum(np.einsum("ia,ij,ja", v[a:b], c, v[a:b])
+                       for c, a, b in zip(spread, first[:-1], first[1:]))
+
+        curvature, square = [], []
+        for k in range(0, len(files), 2):
+            d = points(files[k], first) - x
+            hd = (slopes[k] - slopes[k + 1]) / 2
+            curvature.append((hd * d).sum())
+            square.append(variance(hd))
+            print(f"{files[k]}: linear change {(g * d).sum():.5e}, difference of the rates"
+                  f" {(rates[k] - rates[k + 1]) / 2:.5e}, curvature from derivatives {curvature[-1]:.4e},"
+                  f" from rates {rates[k] + rates[k + 1] - 2 * rate:.4e} 1/s")
+        # E d.Hd = tr(H C), E (Hd).C(Hd) = tr(H C H C)
+        n = len(curvature)
+        error = np.std(curvature, ddof=1) / 2 / n**0.5 if n > 1 else float("nan")
+        print(f"mean change {np.mean(curvature) / 2:.4e} +- {error:.1e} 1/s, spread first order"
+              f" {variance(g)**0.5:.4e}, second order {(np.mean(square) / 2)**0.5:.4e} 1/s")
+        return
     if command == "towards":
         target, length = map(float, sys.argv[3:5])
         origin, coils, out = sys.argv[5:8]
@@ -193,6 +229,8 @@ def main():
             d[a:b] = v @ (np.sqrt(np.maximum(w, 0))[:, None] * rng.standard_normal((b - a, 3)))
         d = symmetric(x, d, periods(coils))
         print(f"linear change {(g * d).sum():.5e} 1/s")
+        if len(sys.argv) > 8:
+            write(coils, sys.argv[8], first, -d)
     else:
         size = float(sys.argv[3])
         coils, out = sys.argv[4:6]

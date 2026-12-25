@@ -117,7 +117,7 @@ derivatives in coils, boundary and profiles.
 | ideal, resistive and wall modes, all mode families | optimize, assess | done, D. Open: free edge with a resistive wall for n = 0 plus multiples of the periods | H7 |
 | pressure limit from growth rates | optimize, assess | done, D | |
 | resonant error field, island width | tolerances | done, D | |
-| spread of growth rates from coil errors | tolerances | first order done | H2 |
+| spread of growth rates from coil errors | tolerances | done to second order for errors with the symmetry of the coils | H2 |
 | equilibrium with islands and pressure in real coils | assess | done, D. W7-X running | C2 |
 | growth rates of stellarators with islands | assess | reduced MHD done, first case running | S9b |
 | tearing mode up to saturation | assess | reduced MHD done in tokamaks, running in a stellarator | G2 |
@@ -135,7 +135,7 @@ derivatives in coils, boundary and profiles.
 
 | Step | Content | Gate |
 |---|---|---|
-| H2 | second derivatives of growth rate and resonant field along any direction (MD8), mean and spread for random coil errors | second differences of the gradient, 40 re-solved sets of coils |
+| H2 (done) | [second derivatives](../benchmarks/coil-tolerances/README.md) of growth rate and resonant field along any direction (MD8), mean and spread for random coil errors | curvature from derivatives and from rates within 2.3 % along the steepest direction, four random pairs of coil sets. Open: errors that break the symmetry |
 | H3 | `helical_evolution` for a torus: Fourier harmonics of `vrmhd_*` about an axisymmetric state, then a stellarator | linear tearing rate of M3D-C1, energy of the saturated island at large aspect ratio against the cylinder |
 | H4 | `reduced_tearing` for a pressure-driven mode above the ideal limit | growth rate of the linear solver, energy balance, two resolutions |
 | H5 | reduced MHD with a rotating plasma and a static error field | torque balance and penetration threshold of a cylinder |

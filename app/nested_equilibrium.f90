@@ -102,6 +102,9 @@ program nested_equilibrium
     ! coil_growth_file: input of mhd_stability for an ideal mode, whose growth rate and its
     ! derivatives in the coils of coils_file are written with the equilibrium
     character(512) :: coil_growth_file
+    ! displaced_coils: MAKEGRID files with the coils of coils_file at other places. The equilibrium follows
+    ! each of them from the solution, with growth rate and derivatives as for coil_growth_file
+    character(512) :: displaced_coils(64)
     ! symmetry_surfaces: s of the surfaces on which the deviation from the quasi-symmetry
     ! helicity is taken, written with the same derivatives
     real(dp) :: symmetry_surfaces(16)
@@ -194,7 +197,7 @@ program nested_equilibrium
         map_mpol, lambda_form, angular_points, raxis_cc, zaxis_cs, direction, direct_chart, &
         deck_raxis_cc, deck_zaxis_cs, curve_c, curve_s, normal_c, normal_s, &
         bootstrap, density, electron_temperature, ion_temperature, effective_charge, helicity, wout_file, &
-        coil_growth_file, symmetry_surfaces
+        coil_growth_file, displaced_coils, symmetry_surfaces
 
     nfp = 1; mpol = 1; ntor = 0; phiedge = 1
     rbc = 0; rbs = 0; zbc = 0; zbs = 0; iota = 0; pressure = 0
@@ -208,7 +211,7 @@ program nested_equilibrium
     map_ntor = -1; fourier_tolerance = 1e-4_dp
     mesh_tolerance = 1e-4_dp
     iota_nodes = -1
-    wout_file = ''; coil_growth_file = ''; symmetry_surfaces = -1
+    wout_file = ''; coil_growth_file = ''; displaced_coils = ''; symmetry_surfaces = -1
     free_boundary = .false.; mgrid_file = ''; external_sources = ''; coils_file = ''; extcur = 0; mgrid_degree = 5
     vacuum_alpha = 0.6_dp; vacuum_sources = 0; vacuum_tolerance = 0; vacuum_stiffness_every = 1; free_mpol_start = 6
     free_bordered = .true.; free_solver = 'newton'; free_angle = 'frozen'
@@ -634,7 +637,7 @@ contains
         call result%write('energy_seconds', sf_report%energy_s, 's', 'energy, gradient, lambda')
         call result%write('hessian_seconds', sf_report%hessian_s, 's', 'Hessian assembly')
         call result%write('factor_seconds', sf_report%factor_s, 's', 'factorisation and solves')
-        if (len_trim(coil_growth_file) > 0 .or. any(symmetry_surfaces >= 0)) call coil_derivatives(sf)
+        if (len_trim(coil_growth_file) > 0 .or. any(symmetry_surfaces >= 0)) call coil_derivatives(sf, sf_report)
         call result%close()
         if (len_trim(wout_file) > 0 .and. solve_status == SF_OK) then
             call sf_write_wout(sf, trim(wout_file), 401, status)
@@ -738,8 +741,9 @@ contains
         call fail('bootstrap: the current did not settle within max_current_iterations')
     end subroutine
 
-    subroutine coil_derivatives(sf)
+    subroutine coil_derivatives(sf, sf_report)
         type(sf_map_t), intent(in) :: sf
+        type(sf_map_report_t), intent(in) :: sf_report
         type(sf_linear_t) :: linear
         type(coil_growth_t) :: growth
         type(coil_slope_t) :: slope
@@ -785,7 +789,51 @@ contains
                 'd growth_rate / d ln(current) of each coil', dims='coil')
             call result%write('growth_coil_points', growth%points, '1/s/m', &
                 'd growth_rate / d point of the coils', dims='xyz,point')
+            if (len_trim(displaced_coils(1)) > 0) call follow_coils(sf, sf_report, coils, growth)
         end select
+    end subroutine
+
+    subroutine follow_coils(sf, sf_report, start, first)
+        ! Growth rates and derivatives for each file of displaced_coils. The harmonics of the mode are
+        ! those of the first state, found again by its largest one.
+        type(sf_map_t), intent(in) :: sf
+        type(sf_map_report_t), intent(in) :: sf_report
+        type(sf_direct_field_t), intent(in) :: start
+        type(coil_growth_t), intent(in) :: first
+        type(sf_map_t) :: moved
+        type(sf_map_report_t) :: report
+        type(sf_direct_field_t) :: field
+        type(sf_vacuum_t) :: vac
+        type(sf_linear_t) :: linear
+        type(coil_growth_t) :: growth
+        character(:), allocatable :: reason
+        character(256) :: note
+        real(dp), allocatable :: rate(:), points(:, :, :)
+        integer :: k, files, ok
+        files = count(len_trim(displaced_coils) > 0)
+        allocate (rate(files), points(3, start%coils%nseg, files))
+        do k = 1, files
+            moved = sf; report = sf_report
+            call read_coils(trim(displaced_coils(k)), sf, field)
+            if (field%coils%nseg /= start%coils%nseg .or. field%coils%ncoil /= start%coils%ncoil) &
+                call fail('displaced_coils: other coils than coils_file in '//trim(displaced_coils(k)))
+            call nested_free_boundary(moved, field, options, report, ok, note, vac, &
+                circulation=mu0*current_target(1.0_dp))
+            if (ok /= SF_OK) call fail('displaced_coils: '//trim(displaced_coils(k))//': '//trim(note))
+            call linear%init(moved, ok, vac)
+            if (ok /= 0) call fail('displaced_coils: the equilibrium has no regular Hessian')
+            call coil_growth(linear, moved, vac, field, trim(coil_growth_file), growth, reason)
+            if (len(reason) > 0) call fail('displaced_coils: '//reason)
+            ! (m, n) and (-m, -n) are one harmonic
+            if (.not. growth%rate > 0 .or. any([abs(growth%m), abs(growth%n), growth%m*growth%n] /= &
+                [abs(first%m), abs(first%n), first%m*first%n])) &
+                call fail('displaced_coils: another mode is the fastest in '//trim(displaced_coils(k)))
+            rate(k) = growth%rate; points(:, :, k) = growth%points
+        end do
+        call result%write('displaced_growth_rate', rate, '1/s', &
+            'growth rate for each file of displaced_coils', dims='file')
+        call result%write('displaced_growth_coil_points', points, '1/s/m', &
+            'its derivatives in the points of these coils', dims='xyz,point,file')
     end subroutine
 
     subroutine spline_fourier_free_boundary(sf, sf_report)
@@ -947,10 +995,8 @@ contains
         type(sf_mgrid_field_t) :: grid_field
         type(sf_direct_field_t) :: direct
         type(mgrid_t) :: grid
-        integer, allocatable :: circuit(:)
-        real(dp), allocatable :: turns(:)
         real(dp) :: align
-        integer :: local, ncircuit
+        integer :: local
         if (allocated(coils)) return
         if (len_trim(external_sources) > 0 .or. len_trim(coils_file) > 0) then
             if (len_trim(external_sources) > 0) then
@@ -958,14 +1004,11 @@ contains
                 if (local /= 0) call fail('external_sources: cannot read '//trim(external_sources))
             end if
             if (len_trim(coils_file) > 0) then
-                call makegrid_circuits_read(trim(coils_file), direct%coils, circuit, turns, &
-                    ncircuit, local)
-                if (local /= 0) call fail('coils_file: cannot read '//trim(coils_file))
-                if (ncircuit > extcur_max) call fail('coils_file: more coil groups than extcur')
-                direct%weight = turns*merge(extcur(max(1, circuit)), 0.0_dp, circuit > 0)
+                call read_coils(trim(coils_file), sf, direct, align)
+            else
+                call coil_alignment(sf, direct, align)
+                if (align < 0) call sf_direct_field_flip(direct)
             end if
-            call coil_alignment(sf, direct, align)
-            if (align < 0) call sf_direct_field_flip(direct)
             allocate (coils, source=direct)
         else
             call mgrid_read(trim(mgrid_file), grid, local, message)
@@ -982,6 +1025,25 @@ contains
         end if
         print '(a,f8.4)', 'spline_fourier free boundary: mean B . B_coil / |B| |B_coil| at the edge ', &
             align
+    end subroutine
+
+    subroutine read_coils(file, sf, field, along)
+        ! Coils of a MAKEGRID file at extcur, along the field of sf
+        character(*), intent(in) :: file
+        type(sf_map_t), intent(in) :: sf
+        type(sf_direct_field_t), intent(inout) :: field
+        real(dp), intent(out), optional :: along
+        integer, allocatable :: circuit(:)
+        real(dp), allocatable :: turns(:)
+        real(dp) :: align
+        integer :: local, ncircuit
+        call makegrid_circuits_read(file, field%coils, circuit, turns, ncircuit, local)
+        if (local /= 0) call fail('coils: cannot read '//file)
+        if (ncircuit > extcur_max) call fail('more coil groups than extcur in '//file)
+        field%weight = turns*merge(extcur(max(1, circuit)), 0.0_dp, circuit > 0)
+        call coil_alignment(sf, field, align)
+        if (align < 0) call sf_direct_field_flip(field)
+        if (present(along)) along = align
     end subroutine
 
     subroutine coil_alignment(sf, coils, align)

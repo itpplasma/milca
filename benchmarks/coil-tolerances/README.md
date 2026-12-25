@@ -42,7 +42,26 @@ coils do not contribute to first order for a mode that is not degenerate.
 
 The central difference of the first two rows, -428.9, differs from the derivative by 2.4 %. Half their sum, -6.6, is the second-order change.
 With four times this change and twice the error of the derivative, seed 1 at 8.6 mm should differ by -47.
-Along the direction that lowers the rate most, an error of 2.4 % explains 47 of the 136 1/s. The curvature there has not been measured.
+Along the direction that lowers the rate most, the second-order change below (-99) and the error of the derivative there (1.8 %, -35) give -134 of
+the -136 1/s.
+
+**Second order.** `sample ... OUT REVERSED` writes a displacement and its opposite. With these files in `displaced_coils` one run of
+`nested_equilibrium` gives the growth rate and its derivatives for all of them, and `second RESULT 0.005 1 OUT REVERSED ...` the curvature
+d.Hd along each displacement d, with H the second derivative. H d is half the difference of the two derivatives. Errors of 5 mm that keep the
+symmetry of the coils:
+
+| displacement | first order (1/s) | central difference of the rates | d.Hd from the derivatives | from the rates |
+|---|---|---|---|---|
+| seed 1 | -418.6 | -428.9 | -13.14 | -13.24 |
+| seed 2 | -33.6 | -34.9 | -0.04 | -0.27 |
+| seed 3 | 244.4 | 250.8 | -6.83 | -6.96 |
+| seed 4 | -62.0 | -62.6 | -1.32 | -2.00 |
+| direction that lowers the rate most, 3.2 mm | -2196.0 | -2235.0 | -260.0 | -254.1 |
+
+- The mean growth rate changes by -2.7 +- 1.5 1/s and the spread by the second order is 2.4 1/s, against 209 1/s to first order. Linear
+  tolerances suffice for this mode up to 5 mm.
+- Errors that break the symmetry change the rate at second order only. They need a run with all field periods and are not included.
+- The resonant field below is linear in the displacement to 0.2 %, so its first-order statistics are complete.
 
 The error of the derivative comes from the finite set of harmonics. The derivative holds the straight-field-line angles of the
 mode, while the re-solved state has its own, and only a complete set makes the growth rate independent of them. With 68 harmonics
