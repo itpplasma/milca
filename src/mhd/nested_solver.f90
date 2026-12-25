@@ -524,7 +524,7 @@ contains
                 call sample_boundary(map, r, z)
                 call flux_surface_toroidal_flux(coils, map%nfp, r, z, flux, status)
                 if (status /= 0) then
-                    message = 'flux_surface: the start boundary sections are not star-shaped'
+                    message = 'flux_surface: the coil field fails inside the start boundary'
                     return
                 end if
             else
@@ -543,6 +543,11 @@ contains
         status = SF_NOT_CONVERGED
         if (closure%status /= FS_OK) then
             message = 'flux_surface: the closure did not converge'
+            return
+        end if
+        ! a truncated surface keeps 1e-4 to 2e-3, a local minimum away from any surface 5e-2
+        if (closure%normal_field > 1.0e-2_dp) then
+            message = 'flux_surface: the closure stops away from a flux surface, start nearer to it'
             return
         end if
         call nested_slice_start(map, options, report, status, message, r, z, left)
