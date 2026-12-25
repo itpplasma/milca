@@ -53,7 +53,7 @@ endif()
 target_sources(milca_mhd PRIVATE src/mhd/flux_chart.f90 src/mhd/ideal_flux.f90
     src/mhd/ideal_flux_gradient.f90 src/mhd/ideal_flux_tokamak.f90
     src/mhd/ideal_mercier.f90 src/mhd/local_ballooning.f90 src/mhd/vacuum_family.f90 src/mhd/wall_surface.f90 src/mhd/nested_flux.f90 src/mhd/ideal_families.f90
-    src/mhd/resistive_families.f90 src/mhd/resistive_wall.f90)
+    src/mhd/resistive_families.f90 src/mhd/resistive_gradient.f90 src/mhd/resistive_wall.f90)
 add_library(milca_ideal_flux_charts STATIC test/support/ideal_flux_charts.f90)
 target_link_libraries(milca_ideal_flux_charts PUBLIC milca_mhd)
 add_executable(test_ideal_flux_gradient test/test_ideal_flux_gradient.f90)
@@ -121,6 +121,8 @@ add_executable(test_vmec_flux_gradient test/test_vmec_flux_gradient.f90)
 target_link_libraries(test_vmec_flux_gradient PRIVATE milca_ideal_vmec)
 add_test(NAME ideal_flux_vmec_gradient COMMAND test_vmec_flux_gradient)
 set_tests_properties(ideal_flux_vmec_gradient PROPERTIES TIMEOUT 900)
+add_test(NAME resistive_modes_gradient COMMAND test_vmec_flux_gradient resistive)
+set_tests_properties(resistive_modes_gradient PROPERTIES TIMEOUT 300 LABELS "mhd;stability")
 # Force error of a plasma that is unstable within its field period.
 add_executable(test_spline_fourier_smooth test/test_spline_fourier_smooth.f90)
 target_link_libraries(test_spline_fourier_smooth PRIVATE milca_ideal_vmec)

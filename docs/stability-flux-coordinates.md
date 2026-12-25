@@ -586,6 +586,17 @@ the quotient is stationary there.
   \]
 
   Q is stationary in y too, so (S3.50) holds with the field of the wall currents in H. The gradient is that of \(-\gamma^2\).
+- A [resistive plasma](#resistive-modes) with \(P(\gamma)=K+\gamma N+\gamma^2M\), \(P\mathbf x=0\) and the left vector
+  \(\mathbf y^HP=0\):
+
+  \[
+  \delta\gamma=-\frac{\mathbf y^H\,\delta P\,\mathbf x}{\mathbf y^H(N+2\gamma M)\,\mathbf x},\qquad
+  \frac{\partial\gamma}{\partial\ln\eta}=\frac{\gamma\,\mathbf y_a^HN\mathbf x_a}{\mathbf y^H(N+2\gamma M)\,\mathbf x},
+  \]
+
+  the index a for the vector potential. `resistive_growth_gradient` returns the derivatives of the growth rate or of the
+  frequency for a fixed edge, viscosity included. The left vector needs one more factorization, and the leaf
+  `flux_resistive_gradient` emits \(\mathbf y^H\delta P\,\mathbf x\) at a point.
 - Harmonics in Boozer, Hamada or PEST angles: the change of angles stays that of the solved
   equilibrium, so they are a fixed basis and the quotient is stationary in it. With
   \(\theta'=\theta+\lambda+\iota\nu\), \(\zeta'=\zeta+\nu\) held, a change of the equilibrium has
@@ -599,7 +610,7 @@ the quotient is stationary there.
   relation, and returns the derivatives at the source angles.
 - A wall with openings and coils at rest: the energy (S3.42) is stationary in all their currents, so (S3.50) holds with the
   field of the currents \(-\big(L_p+R_w/\gamma\big)^{-1}Px\) in H. No inductance is differentiated.
-- Open: the position of coils and of walls with openings, the unknowns aligned with the field, whose basis changes with B, and marginal points.
+- Open: a resistive plasma with a free edge, flow or drift, the position of coils and of walls with openings, the unknowns aligned with the field, whose basis changes with B, and marginal points.
 - `sf_flux_pullback` continues to the edge, the profiles and the flux of a
   [native equilibrium](spline-fourier-map.md#derivatives-in-the-data).
 
@@ -627,6 +638,7 @@ the product with a change and the VMEC coefficients follow from the same routine
 |---|---|
 | `ideal_flux_gradient` | kink of a screw pinch in a twisted chart with two field periods: lambda scales as 1/rho, B^2 and 1/L^2 to 1e-13. The derivatives in radius, length and twist of the chart agree with differences of re-solved eigenvalues to 5e-10. The ballooning limit on one line passes the same checks to 3e-10. With the harmonics in the Boozer angles of a chart whose toroidal angle is off the geometric one, the derivatives in radius and length agree to 7e-9 |
 | `ideal_flux_vmec_gradient` | derivatives in the coefficients of a VMEC state with two field periods and both angle origins off the symmetry planes, which changes the eigenvalue by 2e-8: the sum over the coefficients equals the derivative along the changed state to 1e-13. Differences of re-solved eigenvalues approach it to 2e-8 at order 6. For the ballooning limit both agree to 1e-9. With a free edge the displacement of an ideal wall agrees to 2e-5. With a resistive wall the growth rate agrees to 2e-5 on 28 x 20 points, its derivative in the conductance to 5e-11, in the position of the wall to 4e-6. For n = 0, where the wall carries net currents, the energy agrees to 1e-4. With a coil per period and an opening in the wall the change by all data agrees to 7e-4 for an ideal and 6e-5 for a resistive wall, 8e-5 and 7e-6 on 40 x 28 points |
+| `resistive_modes_gradient` | the same state with resistivity and viscosity: growth rate and frequency of a damped wave in all data agree with differences of re-solved modes to 1e-8, in the resistivity to 2.5e-8 |
 
 ## Free plasma edge
 

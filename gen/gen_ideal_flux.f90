@@ -18,7 +18,7 @@ program gen_ideal_flux
     type(leaf_writer_t) :: writer
     type(expr_t) :: xu(3, 3), xuu(3, 3, 3), psi1, psi2, iota, iota1, lam(3, 3), pp
     type(expr_t) :: jac, jacu(3), sb(2), sbu(2, 3), b(3), bu(3, 3), dual(3, 3)
-    type(expr_t) :: g(3, 3), gp(3), d(3), du(3, 3), xi(3), xiu(3, 3), a(3, 3)
+    type(expr_t) :: g(3, 3), gp(3), d(3), du(3, 3), xi(3), a(3, 3)
     type(expr_t) :: zero, tmap(12, 12), outs(16 + 144), lu(3)
     character(8) :: inames(39), onames(16 + 144)
     integer :: i, j, k, u, v, at
@@ -63,22 +63,7 @@ program gen_ideal_flux
         end do
         gp(j) = pp*dual(j, 1)
     end do
-    ! Displacement from densities: xi = sum_c D^c x_c / sqrt(g).
-    do i = 1, 3
-        xi(i) = (d(1)*xu(i, 1) + d(2)*xu(i, 2) + d(3)*xu(i, 3))/jac
-        do u = 1, 3
-            xiu(i, u) = zero
-            do k = 1, 3
-                xiu(i, u) = xiu(i, u) + (du(k, u)*xu(i, k) + d(k)*xuu(i, k, u))/jac
-            end do
-            xiu(i, u) = xiu(i, u) - xi(i)*jacu(u)/jac
-        end do
-    end do
-    do j = 1, 3
-        do i = 1, 3
-            a(i, j) = xiu(i, 1)*dual(j, 1) + xiu(i, 2)*dual(j, 2) + xiu(i, 3)*dual(j, 3)
-        end do
-    end do
+    call displacement(d, du, xi, a)
     ! div B = 0 and sqrt(g) div xi = d_u D^u hold for every chart; the general
     ! symbolic proof is too costly, so test_ideal_flux checks both at random
     ! jets.
@@ -121,6 +106,7 @@ program gen_ideal_flux
         'gr1', 'gr2', 'gr3', 'gz1', 'gz2', 'gz3'], [jacu(1), dual(:, 1), dual(:, 3)])
     call emit_form_matrix()
     call emit_energy_gradient()
+    call emit_resistive_gradient()
     call emit_potential()
     call emit_coupling()
     call emit_stream()
@@ -186,6 +172,28 @@ contains
             end do
         end do
     end subroutine inputs
+
+    subroutine displacement(dv, duv, xv, av)
+        ! From densities: xi = sum_c D^c x_c / sqrt(g), av(i,j) = d_j xi_i.
+        type(expr_t), intent(in) :: dv(3), duv(3, 3)
+        type(expr_t), intent(out) :: xv(3), av(3, 3)
+        type(expr_t) :: xiu(3, 3)
+        do i = 1, 3
+            xv(i) = (dv(1)*xu(i, 1) + dv(2)*xu(i, 2) + dv(3)*xu(i, 3))/jac
+            do u = 1, 3
+                xiu(i, u) = zero
+                do k = 1, 3
+                    xiu(i, u) = xiu(i, u) + (duv(k, u)*xu(i, k) + dv(k)*xuu(i, k, u))/jac
+                end do
+                xiu(i, u) = xiu(i, u) - xv(i)*jacu(u)/jac
+            end do
+        end do
+        do j = 1, 3
+            do i = 1, 3
+                av(i, j) = xiu(i, 1)*dual(j, 1) + xiu(i, 2)*dual(j, 2) + xiu(i, 3)*dual(j, 3)
+            end do
+        end do
+    end subroutine displacement
 
     type(expr_t) function jet(j)
         ! Density jet order: D(3), then D_rho(3), D_theta(3), D_zeta(3).
@@ -271,6 +279,77 @@ contains
         roots(3:) = vjp(roots(1:1), variables, weight)
         call writer%emit('flux_energy_gradient', names, outputs, roots)
     end subroutine emit_energy_gradient
+
+    subroutine emit_resistive_gradient()
+        ! sqrt(g) times the bilinear density of K + gamma N + gamma^2 M of a resistive plasma
+        ! with viscosity (docs/stability-flux-coordinates.md, resistive modes), and its gradient
+        ! in the equilibrium data. Left jets c of (D, a), right jets s of (D, a) in K, those of
+        ! gamma (D, a) in n and gamma^2 D in m, a jet of a being (a, a_rho, a_theta, a_zeta).
+        type(expr_t) :: p, rho, gam, mu, eta, nu, left(24), right(24), slow(24), fast(3), &
+            y(3), c(3, 3), x(3), ad(3, 3), v(3), w(3, 3), inertia(3), unused(3, 3), bl(3), br(3), &
+            ql(3), qr(3), force(3), work, metric, variables(41), roots(43), weight(1), nothing(3, 3)
+        character(8) :: names(120), outputs(43)
+        integer :: ii, jj
+        p = sym('p'); rho = sym('density'); gam = sym('gam'); mu = sym('mu')
+        eta = sym('eta'); nu = sym('nu')
+        names(1:39) = inames
+        names(40:45) = [character(8) :: 'p', 'density', 'gam', 'mu', 'eta', 'nu']
+        do ii = 1, 24
+            write(names(45 + ii), '(a,i2.2)') 'c', ii
+            write(names(69 + ii), '(a,i2.2)') 's', ii
+            write(names(93 + ii), '(a,i2.2)') 'n', ii
+            left(ii) = sym(trim(names(45 + ii))); right(ii) = sym(trim(names(69 + ii)))
+            slow(ii) = sym(trim(names(93 + ii)))
+        end do
+        do ii = 1, 3
+            write(names(117 + ii), '(a,i1)') 'm', ii
+            fast(ii) = sym(trim(names(117 + ii)))
+        end do
+        nothing = zero
+        call displacement(left(1:3), reshape(left(4:12), [3, 3]), y, c)
+        call displacement(right(1:3), reshape(right(4:12), [3, 3]), x, ad)
+        call displacement(slow(1:3), reshape(slow(4:12), [3, 3]), v, w)
+        call displacement(fast, nothing, inertia, unused)
+        bl = curl(left(16:24)); br = curl(right(16:24))
+        ql = qfield(b, y, c, g); qr = qfield(b, x, ad, g)
+        force = cross(balanced_current(b, g, gp, mu), br)
+        work = bernstein(b, g, p, gp, gam, mu, x, ad, y, c) &
+            + (dot3(ql, br) + dot3(bl, qr) + dot3(bl, br))/mu - dot3(y, force) &
+            + rho*dot3(y, inertia)
+        do jj = 1, 3
+            do ii = 1, 3
+                metric = dot3(dual(:, ii), dual(:, jj))
+                work = work + nu*c(ii, jj)*(w(ii, jj) + w(jj, ii)) &
+                    + left(12 + ii)*metric*slow(12 + jj)/eta
+            end do
+        end do
+        do ii = 1, 41
+            variables(ii) = sym(trim(names(ii)))
+            outputs(2 + ii) = 'g'//trim(names(ii))
+        end do
+        outputs(1:2) = [character(8) :: 'value', 'jac']
+        weight(1) = 1 + 0*psi1
+        roots(1) = jac*work; roots(2) = jac
+        roots(3:) = vjp(roots(1:1), variables, weight)
+        call writer%emit('flux_resistive_gradient', names, outputs, roots)
+    end subroutine emit_resistive_gradient
+
+    function curl(slopes) result(field)
+        ! curl a of a = a_u grad u from (a_rho(3), a_theta(3), a_zeta(3))
+        type(expr_t), intent(in) :: slopes(9)
+        type(expr_t) :: field(3)
+        integer :: ii, uu, vv, ww
+        do ii = 1, 3
+            field(ii) = zero
+            do vv = 1, 3
+                do ww = 1, 3
+                    if (vv == ww) cycle
+                    uu = 6 - vv - ww
+                    field(ii) = field(ii) + parity(uu, vv, ww)*xu(ii, uu)/jac*slopes(ww + 3*(vv - 1))
+                end do
+            end do
+        end do
+    end function curl
 
     subroutine emit_potential()
         ! Vector potential a = a_u grad u: curl a = sum_u x_u eps_uvw d_v a_w /
@@ -821,6 +900,18 @@ contains
         call writer%line('    dxuu = 0')
         call wrapped_call('flux_energy_gradient', given//',energy,jac,'//slope)
         call writer%line('end subroutine flux_energy_gradient_array')
+        given = given(:index(given, ',s(6)') - 1)//',s(6),s(7),gam,mu,eta,nu,'//elements('left', 24) &
+            //','//elements('right', 24)//','//elements('slow', 24)//','//elements('fast', 3)
+        call writer%line('pure subroutine flux_resistive_gradient_array(xu, xuu, s, lam, &')
+        call writer%line('        gam, mu, eta, nu, left, right, slow, fast, value, jac, dxu, dxuu, ds, dlam)')
+        call writer%line('    ! s = (psi1, psi2, iota, iota1, pp, p, density)')
+        call writer%line('    use, intrinsic :: iso_fortran_env, only: dp => real64')
+        call writer%line('    real(dp), intent(in) :: xu(3,3), xuu(3,3,3), s(7), lam(7), &')
+        call writer%line('        gam, mu, eta, nu, left(24), right(24), slow(24), fast(3)')
+        call writer%line('    real(dp), intent(out) :: value, jac, dxu(3,3), dxuu(3,3,3), ds(7), dlam(7)')
+        call writer%line('    dxuu = 0')
+        call wrapped_call('flux_resistive_gradient', given//',value,jac,'//slope)
+        call writer%line('end subroutine flux_resistive_gradient_array')
         call gradient_arguments(given, slope)
         call writer%line('pure subroutine flux_ballooning_gradient_array(xu, xuu, s, lam, l1, &')
         call writer%line('        along, mu, c, value, bz, dxu, dxuu, ds, dlam, dl1)')
@@ -891,11 +982,20 @@ contains
     function elements(name, nrow, ncol) result(args)
         ! Comma-separated elements of an array in column-major order.
         character(*), intent(in) :: name
-        integer, intent(in) :: nrow, ncol
+        integer, intent(in) :: nrow
+        integer, intent(in), optional :: ncol
         character(:), allocatable :: args
         character(16) :: item
         integer :: ii, jj
         args = ''
+        if (.not. present(ncol)) then
+            do ii = 1, nrow
+                write(item, '(a,i0,a)') '(', ii, ')'
+                if (len(args) > 0) args = args//','
+                args = args//name//trim(item)
+            end do
+            return
+        end if
         do jj = 1, ncol
             do ii = 1, nrow
                 write(item, '(a,i0,a,i0,a)') '(', ii, ',', jj, ')'
