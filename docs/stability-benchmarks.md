@@ -852,6 +852,8 @@ Growth rates in 1/s of the fastest (2, -1) mode, MILCA with n = +-1 and +-3 on V
 - **Outside the tolerance of 5 %:** with viscosity JOREK is 6.5 to 7.5 % above MILCA. On the circular torus with the same
   settings and nu = 0.154 m^2/s JOREK is 2 % [below MILCA](#tearing-mode-of-a-rotating-ellipse), as its reduced equations require. The excess therefore belongs to the
   (4, -2) resonance of the ellipse equilibrium.
+- JOREK does not hold its start state. The energy of its n = 2 field rises by 1 % in the 14 ms before the mode appears, while the background of
+  MILCA's reduced evolution changes by 1e-5. [M3D-C1](#tearing-mode-of-a-rotating-ellipse) is 1.6 % below MILCA.
 - A plasma that slides along the wall changes MILCA from 459 to 460 1/s at 0.5 m^2/s, a Crank-Nicolson step changes JOREK by
   0.08 %. MILCA on the GVEC equilibrium that JOREK uses gives 560 1/s, on VMEC++ 573.
 

@@ -1,3 +1,41 @@
+module round_torus
+    use, intrinsic :: iso_fortran_env, only: dp => real64
+    use milca_flux_chart, only: flux_equilibrium_t, flux_point_t
+    implicit none
+    private
+    public :: round_t
+    !> Surfaces R = major + rho cos(theta), B_zeta = current, no force balance. No derivatives in rho.
+    type, extends(flux_equilibrium_t) :: round_t
+        real(dp) :: major = 3, minor = 0.5_dp, current = 1.7_dp, iota = 0.4_dp
+    contains
+        procedure :: evaluate, flux
+    end type round_t
+contains
+    pure real(dp) function flux(self)
+        ! d psi/d rho for which the mean of lambda_theta vanishes
+        class(round_t), intent(in) :: self
+        flux = self%current*self%minor/sqrt(self%major**2 - self%minor**2)
+    end function flux
+
+    subroutine evaluate(self, rho, theta, zeta, point)
+        class(round_t), intent(in) :: self
+        real(dp), intent(in) :: rho, theta, zeta
+        type(flux_point_t), intent(out) :: point
+        real(dp) :: r, c, s, e(3), f(3), z(3)
+        c = cos(theta); s = sin(theta); r = self%major + rho*c
+        e = [cos(zeta), sin(zeta), 0.0_dp]; f = [-sin(zeta), cos(zeta), 0.0_dp]; z = [0, 0, 1]
+        ! sqrt(g) = -rho R
+        point%xu(:, 1) = c*e + s*z; point%xu(:, 2) = rho*(-s*e + c*z); point%xu(:, 3) = r*f
+        point%xuu(:, 1, 2) = -s*e + c*z; point%xuu(:, 2, 2) = -rho*(c*e + s*z)
+        point%xuu(:, 1, 3) = c*f; point%xuu(:, 2, 3) = -rho*s*f; point%xuu(:, 3, 3) = -r*e
+        point%xuu(:, 2, 1) = point%xuu(:, 1, 2); point%xuu(:, 3, 1) = point%xuu(:, 1, 3)
+        point%xuu(:, 3, 2) = point%xuu(:, 2, 3)
+        point%psi1 = -self%flux(); point%iota = self%iota
+        point%lam(1) = self%current*rho/(self%flux()*r) - 1
+        point%lam(4) = self%current*rho*rho*s/(self%flux()*r**2)
+    end subroutine evaluate
+end module round_torus
+
 program test_ideal_flux
     ! P1e.3 checks of the flux-coordinate leaves and assembly. The leaves are
     ! compared with an independent dual-basis evaluation of B and with central
@@ -13,8 +51,11 @@ program test_ideal_flux
     use milca_ideal_cylinder, only: cylinder_space_t, cylinder_space_init, &
         cylinder_assemble
     use milca_vacuum_family, only: vacuum_matrix
+    use milca_flux_symmetry, only: flux_symmetry_error
+    use milca_ideal_flux_gradient, only: flux_gradient_t
     use milca_wall_surface, only: wall_surface_read
     use fortnum_special_bessel, only: bessel_in, bessel_kn
+    use round_torus, only: round_t
     use ideal_flux_charts, only: cylinder_t, relabeled_t, rippled_t, twisted_t, torus_t
     use milca_ideal_flux_leaves, only: flux_jets_array, flux_form_matrix_array, &
         flux_coupling_array
@@ -53,10 +94,29 @@ program test_ideal_flux
     if (mode == 'all' .or. mode == 'vacuum') call vacuum()
     if (mode == 'all' .or. mode == 'linked') call linked()
     if (mode == 'all' .or. mode == 'wall_file') call wall_file()
+    if (mode == 'all' .or. mode == 'symmetry') call symmetry()
     if (mode == 'all' .or. mode == 'continuum') call continuum()
     if (mode == 'all' .or. mode == 'aligned') call aligned_basis()
     print '(a)', 'PASS ideal flux ('//trim(mode)//')'
 contains
+    !> Circular torus with constant B_zeta on the surface: |B| = C/R. With t1 and t2 inserted f is
+    !> 2 N psi'/B_zeta sin(theta), whose root mean square is the amplitude over sqrt(2).
+    subroutine symmetry()
+        type(round_t) :: torus
+        type(flux_gradient_t) :: slope
+        real(dp) :: error, want
+        integer :: n
+        do n = -1, 1
+            call flux_symmetry_error(torus, [0.5_dp], n, 2, [32, 4], error, slope)
+            want = abs(2*n)*torus%flux()/torus%current/sqrt(2.0_dp)
+            print '(a,i3,2es22.14)', 'helicity', n, error, want
+            if (.not. abs(error - want) < 1e-13_dp) error stop 'deviation from quasi-symmetry'
+            if (n == 0) cycle
+            ! It does not depend on iota, though every term of it does.
+            if (.not. abs(sum(slope%point%iota)) < 1e-12_dp) error stop 'its derivative in iota'
+        end do
+    end subroutine symmetry
+
     !> Alfven and slow continua of the screw pinch with pressure (profile 1,
     !> gamma = 5/3): rho lambda = F^2 and lambda = gamma p F^2/(B^2 + gamma p)
     !> with F = m B_theta/r + n B_z/R0, exactly for decoupled harmonics, and in

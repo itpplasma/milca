@@ -76,6 +76,7 @@ tokamak and a prescribed current, are in
 | `wout_file` | with `direction = 'inverse'`: also write the equilibrium as VMEC `wout` file on 401 surfaces, for example for [`mhd_stability`](mhd/stability.html) | none |
 | `coils_file` | free boundary: MAKEGRID file of coil polylines instead of `mgrid_file` | none |
 | `coil_growth_file` | free boundary with `coils_file` and `prescribe_current`: input of [`mhd_stability`](mhd/stability.html) for an ideal mode with `free = T`; writes its growth rate and the [derivatives in every coil](#growth-rate-and-coils) | none |
+| `symmetry_surfaces(k)` | free boundary with `coils_file` and `prescribe_current`: surfaces s on which the deviation from the quasi-symmetry `helicity` is taken; writes it and its [derivatives in every coil](#growth-rate-and-coils) | none |
 | `lambda_form` | `harmonic` (rho^m per mode, no relabelling freedom) or `spline` (GVEC's space) | `harmonic` |
 | `raxis_cc(n)`, `zaxis_cs(n)` | start axis R = sum raxis_cc cos(-n nfp phi), Z = sum zaxis_cs sin(-n nfp phi) as in VMEC; all zero takes the area centroid of the boundary section, which can fold the start of a strongly shaped boundary | 0 |
 | `angular_points(2)` | quadrature points in theta and in phi per period; 0 chooses 4 map_mpol + 1 and 4 map_ntor + 1, required with automatic modes | 0, 0 |
@@ -84,7 +85,7 @@ tokamak and a prescribed current, are in
 | `bootstrap` | add the bootstrap current of a quasi-symmetric field to `current(k)` and take the pressure from the kinetic profiles ([bootstrap current](#bootstrap-current)) | false |
 | `density(k)`, `electron_temperature(k)`, `ion_temperature(k)` | `bootstrap`: electron density (m^-3) and temperatures (eV), coefficients of s^k | 0 |
 | `effective_charge` | `bootstrap`: charge Z of the single ion species, ion density `density`/Z | 1 |
-| `helicity` | `bootstrap`: B depends on theta - `helicity` nfp phi in Boozer angles, 0 for a quasi-axisymmetric field or a tokamak, 1 or -1 for a quasi-helical field | 0 |
+| `helicity` | `bootstrap` and `symmetry_surfaces`: B depends on theta - `helicity` nfp phi in Boozer angles, 0 for a quasi-axisymmetric field or a tokamak, 1 or -1 for a quasi-helical field | 0 |
 | `iota_nodes` | `current_method = 'iota_loop'` and free boundary with `free_solver = 'newton'`: Chebyshev-Gauss surfaces of the matched iota polynomial, 2 to 32; -1 takes 6 | -1 |
 | `free_boundary` | the boundary is the initial guess of a free-boundary solve | false |
 | `mgrid_file`, `extcur(k)` | MAKEGRID mgrid file of the coil groups and the current of group k (VMEC's EXTCUR) | none, 0 |
@@ -142,6 +143,8 @@ With `coil_growth_file` the result file adds
 | `growth_rate`, `growth_mode` | rate (1/s) of the fastest ideal mode, 0 if stable, and its largest harmonic (m, n) |
 | `growth_coil_current(coil)` | derivative in the logarithm of each coil current (1/s) |
 | `growth_coil_points(xyz, point)` | derivative in each coil point (1/(s m)) |
+| `symmetry_error` | with `symmetry_surfaces`: root mean square deviation from quasi-symmetry, 0 for a quasi-symmetric field |
+| `symmetry_coil_current(coil)`, `symmetry_coil_points(xyz, point)` | its derivatives, as for the growth rate |
 | `coil_points(xyz, point)`, `coil_current(coil)`, `coil_first(coil)` | the coils, `coil_first` the first point of each |
 
 The plasma current and the pressure profile stay fixed, and the plasma follows the coils.

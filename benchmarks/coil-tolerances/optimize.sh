@@ -1,6 +1,6 @@
 #!/bin/bash
 # Steps of `coil_tolerances.py towards` from the coils coils.0 to the growth rate RATE (1/s).
-# usage: optimize.sh STEPS RATE, in a directory with coils.0, equilibrium.nml and growth.nml, with
+# usage: [SYMMETRY=LIMIT] [DISTANCE=LIMIT] optimize.sh STEPS RATE, in a directory with coils.0, equilibrium.nml and growth.nml, with
 # nested_equilibrium in PATH. A step lowers the linear rate by up to 25 %, less if the coils would move
 # by more than 25 mm (root mean square), where the linear rate no longer holds.
 set -eu
