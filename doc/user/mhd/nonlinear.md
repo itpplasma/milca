@@ -33,6 +33,46 @@ perpendicular conductivity that regularises the potential (default ratio
 `RATIO`). The default model is `full`. Both programs print profiles, the
 second also the resonant field and the O and X points.
 
+## Tearing mode of a tokamak up to saturation
+
+`reduced_tearing` follows a tearing mode of a tokamak through its growth to the saturated island,
+in [reduced MHD](https://github.com/itpplasma/milca/blob/main/docs/reduced-mhd-nn2.md#evolution) with resistivity,
+viscosity, heat conduction and bootstrap current. The equilibrium is an axisymmetric VMEC file. A loop voltage holds its
+current and a heat source its pressure.
+
+```sh
+reduced_tearing tearing_evolution.nml
+```
+
+The [input](https://github.com/itpplasma/milca/blob/main/examples/stability/tearing_evolution.nml) is a namelist `&evolution`:
+
+| Entry | Meaning | Default |
+|---|---|---|
+| `equilibrium` | VMEC file | |
+| `mass_density` | kg/m^3 | |
+| `resistivity`, `viscosity` | Ohm m, m^2/s | , 0 |
+| `chi_parallel`, `chi_perp` | heat diffusivities in m^2/s, for an equilibrium with pressure | 0 |
+| `density`, `electron_temperature`, `ion_temperature` | coefficients in s, the normalized toroidal flux, of n_e in m^-3, T_e and T_i in eV. Switch on the [bootstrap current](https://github.com/itpplasma/milca/blob/main/docs/reduced-mhd-nn2.md#bootstrap-current) and have to give the pressure of the equilibrium | 0 |
+| `effective_charge` | of the ions | 1 |
+| `growth` | 1/s, the linear mode is searched next to it. 0 starts from an island at `q` instead | 0 |
+| `duration`, `outputs` | time in s, number of printed times | , 40 |
+| `amplitude` | flux of the initial mode or island over that of the plasma | 1e-4 |
+| `rings`, `degree`, `modes` | radial rings, element degree (1 to 3), highest toroidal mode number | 12, 2, 2 |
+| `q` | rings are packed at this safety factor | 2 |
+| `tolerance` | relative error of one time step | 1e-2 |
+
+It prints the energy of the poloidal field in each toroidal harmonic, the phase of n = 1 and the number of time steps.
+With `modes = 1` a saturated island is far too large, so compare two values of `modes`.
+
+A neoclassical tearing mode needs no other program. In
+[this tokamak](https://github.com/itpplasma/milca/blob/main/examples/stability/neoclassical_tokamak.nml) the (2, 1) mode is
+stable without bootstrap current (-8 1/s with 6 rings) and grows at 1.8e3 1/s with it:
+
+```sh
+nested_equilibrium --config neoclassical_tokamak.nml
+reduced_tearing neoclassical_tearing.nml
+```
+
 ## Vacuum response for JOREK
 
 `jorek_vacuum` computes the vacuum response matrix that JOREK reads for

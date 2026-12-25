@@ -1,0 +1,13 @@
+! (2, -1) tearing mode of a circular tokamak without pressure, R0 = 10 m, a = 1 m, from its
+! growth to the saturated island: reduced_tearing tearing_evolution.nml. The equilibrium comes from
+! benchmarks/stellarator-stability/tokamak_vmecpp.py with R0 = 10, F0 = 6.5, Q0 = 1.106, BETA = 0, K = 1.
+&evolution
+  equilibrium = 'wout_circle.nc'
+  mass_density = 3.344e-7 ! kg/m^3
+  resistivity = 5e-5      ! Ohm m
+  viscosity = 0.1546      ! m^2/s
+  growth = 530            ! 1/s, the linear mode is searched next to it
+  duration = 25e-3        ! s
+  q = 2
+  rings = 8, modes = 2, outputs = 24
+/

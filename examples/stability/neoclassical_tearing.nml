@@ -1,0 +1,15 @@
+! (2, 1) mode that only the bootstrap current drives: reduced_tearing neoclassical_tearing.nml after
+! nested_equilibrium --config neoclassical_tokamak.nml.
+&evolution
+  equilibrium = 'wout_neoclassical.nc'
+  mass_density = 3.344e-7         ! kg/m^3
+  resistivity = 5e-5              ! Ohm m
+  viscosity = 0.1546              ! m^2/s
+  chi_parallel = 1e8, chi_perp = 1 ! m^2/s
+  density = 5e17                  ! m^-3
+  electron_temperature = 2900, -2900, ion_temperature = 2900, -2900 ! eV
+  growth = 2000                   ! 1/s, the linear mode is searched next to it
+  duration = 25e-3                ! s
+  q = 2
+  rings = 8, modes = 2, outputs = 50
+/
