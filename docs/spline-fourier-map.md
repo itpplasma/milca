@@ -292,6 +292,30 @@ The tests of the [data derivatives](#derivatives-in-the-data) include a weighted
 with re-solved equilibria to $10^{-9}$, and (25) with (26) to $10^{-10}$, in fixed and free boundary, with prescribed
 $\iota$ and prescribed current, with and without stellarator symmetry, and for currents and shape of the coils.
 
+## Sections normal to a curve
+
+The axis of a figure-eight is no function of $\varphi$, and the planes $\varphi=$ const cut the plasma badly. The sections then lie in the
+planes normal to a closed curve $\Gamma(\varphi)$, where $\varphi$ is only a parameter of the curve. With the unit tangent $T$ and two unit
+normals $N$, $B$ (`curve_chart_t`)
+
+$$X=\Gamma+q_1N+q_2B,\qquad X_\rho=q_{1\rho}N+q_{2\rho}B,\qquad X_\theta=q_{1\theta}N+q_{2\theta}B,$$
+
+$$X_\varphi=\underbrace{(c_1+c_2q_1+c_3q_2)}_{h}\,T+(q_{1\varphi}-c_4q_2)\,N+(q_{2\varphi}+c_4q_1)\,B, \tag{31}$$
+
+$$c_1=|\Gamma'|,\quad c_2=N'\cdot T,\quad c_3=B'\cdot T,\quad c_4=N'\cdot B .$$
+
+- In cylindrical coordinates $X_\varphi=R\,e_\varphi+R_\varphi e_R+Z_\varphi e_Z$. The energy density (1) depends only on lengths and angles of the
+  tangents, so it is the same function after $R\to h$, $R_\varphi\to q_{1\varphi}-c_4q_2$ and $Z_\varphi\to q_{2\varphi}+c_4q_1$. No new kernels are needed.
+- The replacement is linear in the local variables. The gradient takes its transpose, the Hessian the transpose from both sides, and the derivatives in the data
+  follow the same way.
+- $\iota$ counts turns about $\Gamma$ relative to $N$. If $N$ turns $k$ times about a circle, $\iota$ becomes $k-\iota$ of cylindrical coordinates.
+- Fixed boundary only. The free boundary, the VMEC file and with it the stability programs need $R$, $Z$.
+
+| Check | Difference |
+|---|---|
+| rotating ellipse with 2 % beta in a frame that turns with it, against cylindrical coordinates (`spline_fourier_curve`) | energy 2e-12, axis 4e-8, field on the edge 8e-6 |
+| [figure-eight](../benchmarks/figure-eight/README.md) against GVEC | magnetic energy 3e-11, axis 3.0e-6 m of 0.18 m minor radius, field on the edge 3.0e-5 |
+
 ## GVEC conventions
 
 GVEC's $\zeta=-\varphi$, so a GVEC Fourier mode $(m,n_G)$ is $(m,-n_G/N)$ here, an

@@ -61,7 +61,13 @@ program test_nested_equilibrium_app
         print '(2a)', 'PASS failure reported: ', trim(failure)
         stop
     end if
-    volume = scalar('volume_p'); raxis = scalar('raxis_cc'); wb = scalar('wb')
+    volume = scalar('volume_p'); wb = scalar('wb')
+    ! Sections normal to a curve: the axis is given along its normal
+    if (nf90_inq_varid(ncid, 'axis_q1', k) == NF90_NOERR) then
+        raxis = scalar('axis_q1')
+    else
+        raxis = scalar('raxis_cc')
+    end if
     iota_edge = scalar('iotaf_edge')
     if (nf90_close(ncid) /= NF90_NOERR) error stop 'close result'
     print '(a,4es16.8)', 'volume, raxis, wb, iota edge: ', volume, raxis, wb, iota_edge

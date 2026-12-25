@@ -286,7 +286,7 @@ contains
                     call radial_values(map, r, map%y, a)
                     call point_fields(map, a, v)
                     call radial_values(map, r, dy, a)
-                    call point_fields(map, a, dv)
+                    call point_fields(map, a, dv, tangent=.true.)
                     weight = map%wrad(r)*4*pi**2/(map%ntheta*map%nphi)
                     do j = 1, map%nphi
                         do i = 1, map%ntheta
