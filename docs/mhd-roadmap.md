@@ -17,8 +17,8 @@ nonlinear evolution. Details and gates stay in the linked plans. The [main roadm
 | Nested 3D equilibrium | `spline_fourier_map` and `_trust`, `_free_boundary`, `_sensitivity` | fixed and free boundary, prescribed current, derivatives for edge, profiles and coils |
 | Equilibrium with islands | NN2 (`nonnested_coupled`), its reduction (`reduced_mhd`), MRxMHD (`mrx_*`) | coils in, box boundary. MRxMHD agrees with SPECTRE within 1e-4 mm on the helical-axis case |
 | Linear stability, nested | `ideal_flux`, `vacuum_family`, `thin_wall`, `resistive_families`, `local_ballooning` | ideal, resistive, viscous, free edge, ideal and resistive walls with ports, flow, drifts, ballooning |
-| Linear stability with islands | `reduced_mhd`, `mrx_equilibrium`, `island_ballooning` | reduced MHD, relaxed regions, ballooning on field lines |
-| Nonlinear evolution | `reduced_mhd`, program `reduced_tearing` | tokamaks and stellarators, pressure, bootstrap current, viscosity, saturated islands. Visco-resistive full MHD (`vrmhd_*`) is assembled and tested, no program |
+| Linear stability with islands | `reduced_mhd`, `vrmhd_*`, `mrx_equilibrium`, `island_ballooning` | reduced MHD, full MHD in a straight cylinder, relaxed regions, ballooning on field lines |
+| Nonlinear evolution | `reduced_mhd` and `vrmhd_*`, programs `reduced_tearing` and `helical_evolution` | tokamaks and stellarators, pressure, bootstrap current, viscosity, saturated islands. Visco-resistive full MHD in a straight cylinder |
 
 Codes agree with this path within 1 % on LHD, W7-X, W7-A and the precise quasi-axisymmetric (QA) stellarator. Rows above
 1 % are open in the [benchmarks](stability-benchmarks.md).
@@ -30,7 +30,7 @@ Line counts are for `src/mhd`, `src/equilibrium` and `src/import`, 82 200 lines 
 
 | Defect | Evidence |
 |---|---|
-| Code without a program | 55 modules, 19 800 lines, are used by no program in `app`. They are independent checks (`flux_map*`, `nonnested_relax`), references for tests or features without an input file (`vrmhd_*`, derivatives) |
+| Code without a program | 37 modules of `src/mhd`, 12 500 lines, are used by no program in `app`. They are independent checks (`flux_map*`, `nonnested_relax`), references for tests or features without an input file (derivatives, `vrmhd_torus`, `vrmhd_fourier*`) |
 | No equilibrium type for all solvers | `mhd_stability` takes a native equilibrium through a VMEC file. The direct route (`import/spline_fourier_flux.f90`) serves the derivatives in the coils. Island states have their own readers |
 | Oversized units | `spline_fourier_map.f90` 3087 lines, 22 of 1283 procedures in `src/mhd` above 150 lines |
 | Plans in several files | P1 items, stages S, B, MD, EB and RI in four documents |
@@ -74,7 +74,7 @@ Each step ends with its gate. A to C run in this order. D to G need B2 and are i
 |---|---|---|
 | D1 (done) | mode family n = 0 with a resistive plasma, wall with openings and shorted coils, vertical stability | wall currents at low aspect ratio (7e-6), growth rate of an elongated tokamak in the limit of large radius (6e-4) |
 | D2 (done) | [feedback coils](stability-benchmarks.md#feedback-coils): flux loops drive coils with a complex gain per mode family, scan of amplitude and phase. Open: a stellarator whose fastest mode an ideal wall stabilizes | shorted coils at zero gain (1e-10), vertical instability against filaments (5e-5), shift of the rates by a loop on its own coil (3e-4 of the gain) |
-| D3 | full-MHD growth rates on island states, not only reduced MHD | nested limit, M3D-C1 |
+| D3 (cylinder done) | full-MHD growth rates on island states, not only reduced MHD: `helical_evolution`. Open: a torus | [saturated island against reduced MHD](stability-benchmarks.md#tearing-mode-of-a-cylinder-in-full-mhd), decay rate within 1 % |
 | D4 (done) | large mode tables: [real matrices](stability-flux-coordinates.md#real-matrices) for equilibria with stellarator symmetry have a quarter of the entries, so four times larger tables fit the 32-bit index | precise QA with \|n\| <= 13, 686 harmonics, on 24 cells: 6 min on 64 cores, 159 GB, eigenvalue as on 10 cells (1e-4) |
 
 ### E. Error bands
@@ -96,7 +96,7 @@ coil point and current, [checked on displaced coils](../benchmarks/coil-toleranc
 | Step | Content | Gate |
 |---|---|---|
 | G1 | [time steps of reduced MHD](reduced-mhd-nn2.md#evolution) on the NN2 mesh, reusing its residual and Jacobian. Done | linear phase equal to the growth rate to 5e-5, saturated island equal to the steady solver to 1e-6 |
-| G2 | program for `vrmhd_*`. Stellarators in reduced MHD: `reduced_tearing` starts from [nested surfaces of any shape](reduced-mhd-nn2.md#nested-equilibrium-as-initial-state) | tearing mode to saturation against JOREK and M3D-C1 |
+| G2 | full MHD in a cylinder: `helical_evolution`, done. Stellarators in reduced MHD: `reduced_tearing` starts from [nested surfaces of any shape](reduced-mhd-nn2.md#nested-equilibrium-as-initial-state) | tearing mode to saturation against JOREK and M3D-C1 |
 | G3 (done) | large parallel heat conduction: the direct factorisation needs no preconditioner. [Island with bootstrap current](reduced-mhd-nn2.md#bootstrap-current) at chi_par/chi_perp = 1e10 | 2 to 5 Newton steps at ratios from 1e2 to 1e14, island flux within 1.5e-3 of the cylinder |
 | G4 | neoclassical tearing modes: bootstrap current that follows the pressure in the island, in Ohm's law of NN2 and of its evolution. Done: [current (k.grad p) B](reduced-mhd-nn2.md#bootstrap-current) in both models with derivatives, k from the [formula for quasi-symmetry](bootstrap-current.md), drive of an island equal to an independent cylinder solution to 0.5 %, and that one approaches the modified Rutherford equation, 2.5 % below it at the smallest critical width. The program `reduced_tearing` evolves a mode with pressure and bootstrap current. `coil_box_equilibrium` holds a stellarator with bootstrap current in its coils with a free boundary, with the current and transform within 0.7 % of the [nested state](equilibrium-nonnested-nn2.md#nested-equilibrium-as-input). Next growth and saturation against JOREK. | saturated width in a slab as in [Balkovic et al. 2024](https://doi.org/10.1088/1361-6587/ad97dd) and the modified Rutherford equation, (2, 1) mode of a tokamak against M3D-C1, then a quasi-symmetric stellarator |
 

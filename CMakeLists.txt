@@ -159,7 +159,7 @@ target_sources(milca_mhd PRIVATE src/generated/milca_vrmhd_leaves.f90
     src/mhd/vrmhd_drive.f90 src/mhd/vrmhd_evolve.f90 src/mhd/vrmhd_fourier.f90
     src/mhd/vrmhd_fourier_nonlinear.f90
     src/generated/milca_vrmhd_cylinder_leaves.f90 src/mhd/vrmhd_cylinder.f90
-    src/mhd/shift_invert.f90 src/mhd/vrmhd_steady.f90 src/mhd/vrmhd_torus.f90)
+    src/mhd/shift_invert.f90 src/mhd/vrmhd_steady.f90 src/mhd/vrmhd_torus.f90 src/mhd/vrmhd_rotation.f90)
 add_library(milca_vrmhd_wall_test STATIC test/support/vrmhd_wall_oracle.f90)
 target_link_libraries(milca_vrmhd_wall_test PUBLIC milca_mhd)
 add_library(milca_vrmhd_mms_test STATIC test/support/vrmhd_mms_leaves.f90)
@@ -200,6 +200,20 @@ foreach(gate energy decay waves steady refactor)
         PROCESSORS 8 TIMEOUT 300
         ENVIRONMENT "OMP_NUM_THREADS=8;OPENBLAS_NUM_THREADS=1")
 endforeach()
+add_executable(helical_evolution app/helical_evolution.f90)
+target_link_libraries(helical_evolution PRIVATE milca_mhd)
+add_executable(test_helical_evolution test/test_helical_evolution.f90)
+foreach(gate linear saturation)
+    file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/helical-evolution/${gate})
+    add_test(NAME helical_evolution_${gate} COMMAND test_helical_evolution
+        $<TARGET_FILE:helical_evolution> ${gate}
+        WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/helical-evolution/${gate})
+    set_tests_properties(helical_evolution_${gate} PROPERTIES LABELS rm-b8 PROCESSORS 8 TIMEOUT 900
+        ENVIRONMENT "OMP_NUM_THREADS=8;OPENBLAS_NUM_THREADS=1")
+endforeach()
+add_executable(test_vrmhd_rotation test/test_vrmhd_rotation.f90)
+target_link_libraries(test_vrmhd_rotation PRIVATE milca_mhd)
+add_test(NAME vrmhd_rotation COMMAND test_vrmhd_rotation)
 add_executable(test_vrmhd_cylinder test/test_vrmhd_cylinder.f90)
 target_link_libraries(test_vrmhd_cylinder PRIVATE milca_mhd)
 add_test(NAME vrmhd_cylinder_profiles COMMAND test_vrmhd_cylinder profiles)

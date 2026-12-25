@@ -12,20 +12,11 @@ program test_vrmhd_cylinder
     use fortfem_meridian_curved_mesh, only: meridian_mesh_t
     use milca_vrmhd_steady, only: vrmhd_steady_solve, vrmhd_steady_options_t, &
         vrmhd_steady_report_t, vrmhd_steady_spectrum
-    use milca_vrmhd_evolve, only: vrmhd_evolve_t, vrmhd_evolve_build, &
-        vrmhd_evolve_consistent, vrmhd_evolve_expand
-    use fortsparse, only: csc_t, csc_from_triplet, fortsparse_status_t, status_ok
-    use fortnum_ode_bdf, only: bdf_options_t, bdf_state_t, bdf_report_t, bdf_init, &
-        bdf_integrate_to
-    use fortnum_status, only: fortnum_status_t, FORTNUM_OK
     implicit none
     character(64) :: gate, arg
     integer :: rings = 16, degree = 1
-    real(dp) :: dtau = 0, strength = 0, t_end = 1.0e3_dp, dt_out = 10, dt_max = 0
-    real(dp) :: beta_poloidal = 1, seed = 1.0e-6_dp
-    integer :: frozen_eta = 0, k, e, check = 0
-    !> Saved section state: written after `evolve`, read by `pumped` instead of evolving.
-    character(len=512) :: state_file = ''
+    real(dp) :: dtau = 0, strength = 0, beta_poloidal = 1
+    integer :: k, e, check = 0
     real(dp) :: chi_ratio = 1.0e6_dp
     call get_command_argument(1, gate)
     ! Run options as key=value; the registered tests use the defaults.
@@ -38,15 +29,9 @@ program test_vrmhd_cylinder
         case ('degree'); read (arg(e + 1:), *) degree
         case ('dtau'); read (arg(e + 1:), *) dtau
         case ('cluster'); read (arg(e + 1:), *) strength
-        case ('t_end'); read (arg(e + 1:), *) t_end
-        case ('dt_out'); read (arg(e + 1:), *) dt_out
-        case ('dt_max'); read (arg(e + 1:), *) dt_max
-        case ('frozen'); read (arg(e + 1:), *) frozen_eta
         case ('beta_p'); read (arg(e + 1:), *) beta_poloidal
-        case ('seed'); read (arg(e + 1:), *) seed
         case ('chi_ratio'); read (arg(e + 1:), *) chi_ratio
         case ('check'); read (arg(e + 1:), *) check
-        case ('state'); state_file = arg(e + 1:)
         case default; error stop 'unknown argument'
         end select
     end do
@@ -57,12 +42,8 @@ program test_vrmhd_cylinder
         call stationary_gate(rings, .false.)
     case ('linear')
         call stationary_gate(rings, .true.)
-    case ('evolve')
-        call stationary_gate(rings, .false., .true.)
-    case ('pumped')
-        call stationary_gate(rings, .false., .true., pumped=.true.)
     case default
-        error stop 'choose profiles or stationary'
+        error stop 'choose profiles, stationary or linear'
     end select
 contains
     subroutine require(ok, message)
@@ -105,13 +86,12 @@ contains
         print '(a,es24.16)', 'axial electric field: ', prof%electric_field
     end subroutine
 
-    subroutine stationary_gate(nr, linear, evolve, pumped)
+    subroutine stationary_gate(nr, linear)
         !! Newton solve of the stationary 2D state from the interpolated
         !! Ohmic profiles; with `linear`, the m = 1 eigenvalue about it with
         !! frozen temperatures (frozen eta), against the reduced-MHD oracle.
         integer, intent(in) :: nr
         logical, intent(in) :: linear
-        logical, intent(in), optional :: evolve, pumped
         type(vrmhd_cylinder_case_t) :: c
         type(vrmhd_cylinder_profile_t) :: prof
         type(meridian_mesh_t) :: mm
@@ -125,10 +105,8 @@ contains
         complex(dp), allocatable :: values(:), vectors(:, :)
         logical, allocatable :: frozen(:)
         real(dp) :: r1, change_te, speed
-        real(dp), allocatable :: ue(:)
         integer(int64) :: t0, t1, rate
-        integer :: status, i, info, unit
-        logical :: have_state
+        integer :: status, i, info
         c%grid = 20001
         c%beta_poloidal = beta_poloidal
         if (linear) c%beta_poloidal = 0.01_dp
@@ -188,9 +166,9 @@ contains
             call require(change_te < 1.0e-3_dp, 'stationary temperature')
             call require(speed < 1.0e-5_dp, 'stationary state at rest')
         end if
-        if (.not. (linear .or. present(evolve))) return
+        if (.not. linear) return
         allocate (frozen(op%ndof), source=.false.)
-        if (linear .or. frozen_eta == 1) frozen(op%offset(5) + 1:op%offset(7)) = .true.
+        frozen(op%offset(5) + 1:op%offset(7)) = .true.
         allocate (values(4), vectors(steady%ndof, 4), residuals(4))
         call system_clock(t0)
         call vrmhd_steady_spectrum(op, steady, p, u, u0, source, frozen, 1.0e-3_dp, &
@@ -202,168 +180,12 @@ contains
             print '(a,2es16.8,es10.2)', '  lambda, residual: ', values(i), residuals(i)
         end do
         call require(info == 0, 'eigenpairs converged')
-        if (present(evolve)) then
-            ! The unstable eigenvector seeds the evolution without exciting the
-            ! fast waves an arbitrary flow would.
-            i = maxloc(real(values), 1)
-            allocate (ue(op%ndof))
-            have_state = .false.
-            if (len_trim(state_file) > 0) inquire (file=trim(state_file), exist=have_state)
-            if (present(pumped) .and. have_state) then
-                open (newunit=unit, file=trim(state_file), access='stream', &
-                    form='unformatted', status='old', action='read')
-                read (unit) ue
-                close (unit)
-            else
-                call evolve_run(op, c, p, source, load, u(:op%ndof), &
-                    real(vectors(:op%ndof, i)), ue)
-                if (len_trim(state_file) > 0) then
-                    open (newunit=unit, file=trim(state_file), access='stream', &
-                        form='unformatted', status='replace', action='write')
-                    write (unit) ue
-                    close (unit)
-                end if
-            end if
-            if (present(pumped)) call pumped_state(op, c, prof, steady, p, u0, &
-                source, load, ue)
-            return
-        end if
         ! Oracle: Chebyshev eigenvalue solver of visco-resistive reduced MHD of
         ! the same q(r), eta(r) and nu (beta_p = 0.01, N = 300): 7.218665e-4.
         print '(a,f9.5)', 'growth rate / reduced-MHD oracle: ', &
             maxval(real(values))/7.218665e-4_dp
         if (check == 1) call require(abs(maxval(real(values))/7.218665e-4_dp - 1) &
             < 0.05_dp, 'linear m = 1 growth rate')
-    end subroutine
-
-    subroutine evolve_run(op, c, p, source, load, u0, mode, u_final)
-        !! BDF2 evolution from the stationary 2D state seeded with the unstable
-        !! m = 1 eigenvector, scaled to a peak velocity `seed`; frozen_eta = 1
-        !! keeps both temperatures at their profile.
-        type(vrmhd_section_t), intent(in), target :: op
-        type(vrmhd_cylinder_case_t), intent(in) :: c
-        type(vrmhd_parameters_t), intent(in) :: p
-        real(dp), intent(in) :: source(:, :, :), load(:), u0(:), mode(:)
-        real(dp), intent(out) :: u_final(:)
-        type(vrmhd_evolve_t) :: problem
-        type(bdf_options_t) :: options
-        type(bdf_state_t) :: state
-        type(bdf_report_t) :: report
-        type(fortnum_status_t) :: st
-        type(csc_t) :: reduction
-        type(fortsparse_status_t) :: sparse_status
-        real(dp), allocatable :: lift(:), y(:), derivative(:), u(:)
-        real(dp), parameter :: edges(2) = [0.09_dp, 0.11_dp]
-        real(dp) :: q(2, 1), energy(2), t_next
-        logical, allocatable :: free(:)
-        integer, allocatable :: kept(:)
-        integer :: i, status, newton, steps, nfree, krylov_total = 0
-        integer(int64) :: t0, t1, rate
-        allocate (free(op%ndof))
-        free = .not. op%fixed
-        if (frozen_eta == 1) free(op%offset(5) + 1:op%offset(7)) = .false.
-        kept = pack([(i, i=1, op%ndof)], free)
-        nfree = size(kept)
-        call csc_from_triplet(op%ndof, nfree, kept, [(i, i=1, nfree)], &
-            [(1.0_dp, i=1, nfree)], reduction, sparse_status)
-        call require(status_ok(sparse_status), 'reduction')
-        lift = u0 + seed*mode/maxval(abs(mode(op%offset(2) + 1:op%offset(5))))
-        lift(op%offset(5) + 1:op%offset(7)) = merge(u0(op%offset(5) + 1:op%offset(7)), &
-            lift(op%offset(5) + 1:op%offset(7)), frozen_eta == 1)
-        y = lift(kept)
-        lift(kept) = 0
-        call vrmhd_evolve_build(problem, op, p, source, lift, reduction, status, &
-            load=load, lag=8)
-        call require(status == 0, 'evolution build')
-        problem%shift_tolerance = 0.5_dp
-        problem%verbose = check == 2
-        allocate (derivative(nfree))
-        call vrmhd_evolve_consistent(problem, 0.0_dp, y, derivative, status)
-        call require(status == 0, 'consistent start')
-        options%adaptive = .true.; options%initial_step = 1
-        options%rtol = 1.0e-4_dp; options%atol = 1.0e-12_dp
-        options%max_step = merge(dt_max, dt_out, dt_max > 0)
-        call bdf_init(state, 0.0_dp, y, options, st, derivative=derivative)
-        call require(st%code == FORTNUM_OK, 'BDF start')
-        print '(a)', 'time, q(0.1) [Bz=1], q(0.1), E_B(m=1), E_K(m=1), '// &
-            'steps, newton, factorizations, wall seconds'
-        newton = 0; steps = 0
-        call system_clock(t0, rate)
-        t_next = 0
-        allocate (u(op%ndof))
-        do
-            call vrmhd_evolve_expand(problem, state%y, u)
-            call vrmhd_cylinder_diagnostics(op, c%r0, u, edges, q, energy, status)
-            call require(status == 0, 'diagnostics')
-            call system_clock(t1)
-            print '(f12.2,2f11.6,2es13.5,3i8,f10.1)', state%t, q(:, 1), energy, &
-                steps, newton, problem%factorizations, real(t1 - t0, dp)/rate
-            flush (6)
-            if (state%t >= t_end) exit
-            t_next = min(t_next + dt_out, t_end)
-            call bdf_integrate_to(problem, state, t_next, options, report, st)
-            steps = steps + report%accepted
-            newton = newton + report%newton_iterations
-            krylov_total = krylov_total + report%krylov_iterations
-            print '(a,6i7)', '  interval accepted, rejected (error, newton), newton, krylov, factorizations: ', &
-                report%accepted, report%rejected_error, report%rejected_newton, &
-                report%newton_iterations, report%krylov_iterations, problem%factorizations
-            if (st%code /= FORTNUM_OK) print *, report
-            call require(st%code == FORTNUM_OK, 'BDF step')
-        end do
-        u_final = u
-    end subroutine
-
-    subroutine pumped_state(op, c, prof, steady, p, boundary, source, load, ue)
-        !! Newton solve of the stationary helical state from an evolved
-        !! (saturated) state, and the eigenvalues of its linearisation nearest
-        !! zero: a stable steady pumped state has all of them in Re < 0.
-        type(vrmhd_section_t), intent(in) :: op
-        type(vrmhd_cylinder_case_t), intent(in) :: c
-        type(vrmhd_cylinder_profile_t), intent(in) :: prof
-        type(vrmhd_stationary_t), intent(in) :: steady
-        type(vrmhd_parameters_t), intent(in) :: p
-        real(dp), intent(in) :: boundary(:), source(:, :, :), load(:), ue(:)
-        type(vrmhd_steady_options_t) :: options
-        type(vrmhd_steady_report_t) :: report
-        real(dp), allocatable :: u(:), residuals(:)
-        complex(dp), allocatable :: values(:), vectors(:, :)
-        logical, allocatable :: frozen(:)
-        real(dp), parameter :: edges(2) = [0.09_dp, 0.11_dp]
-        real(dp) :: q(2, 1), energy(2)
-        integer(int64) :: t0, t1, rate
-        integer :: status, i, info
-        allocate (u(steady%ndof))
-        u = 0; u(:op%ndof) = ue
-        call vrmhd_cylinder_diagnostics(op, c%r0, ue, edges, q, energy, status)
-        call require(status == 0, 'diagnostics')
-        print '(a,2f11.6,2es13.5)', 'evolved: q(0.1), E_B(m=1), E_K(m=1): ', q(:, 1), energy
-        options%dtau = dtau; options%verbose = .true.; options%rtol = 1.0e-10_dp
-        options%growth = 4
-        call system_clock(t0, rate)
-        call vrmhd_steady_solve(op, steady, p, boundary, source, load, u, options, report)
-        call system_clock(t1)
-        print '(a,i0,a,f10.2,a,i0,a,es10.2,a,es10.2)', 'pumped steady status ', &
-            report%status, ' wall ', real(t1 - t0, dp)/rate, ' iterations ', &
-            report%iterations, ' residual ', report%residual, ' from ', report%residual0
-        call vrmhd_cylinder_diagnostics(op, c%r0, u(:op%ndof), edges, q, energy, status)
-        print '(a,2f11.6,2es13.5)', 'steady: q(0.1), E_B(m=1), E_K(m=1): ', q(:, 1), energy
-        print '(a,es14.6)', 'max |u_steady - u_evolved| / max |u_evolved| (B, v): ', &
-            maxval(abs(u(op%offset(2) + 1:op%offset(5)) - ue(op%offset(2) + 1:op%offset(5)))) &
-            /max(maxval(abs(ue(op%offset(2) + 1:op%offset(5)))), tiny(1.0_dp))
-        call report_state(op, c, prof, u(:op%ndof), 'pumped steady state')
-        if (report%status /= 0) return
-        allocate (frozen(op%ndof), source=.false.)
-        allocate (values(6), vectors(steady%ndof, 6), residuals(6))
-        call system_clock(t0)
-        call vrmhd_steady_spectrum(op, steady, p, u, boundary, source, frozen, &
-            1.0e-5_dp, values, vectors, residuals, info)
-        call system_clock(t1)
-        print '(a,i0,a,f10.2)', 'pumped spectrum info ', info, ' wall seconds ', &
-            real(t1 - t0, dp)/rate
-        do i = 1, size(values)
-            print '(a,2es16.8,es10.2)', '  lambda, residual: ', values(i), residuals(i)
-        end do
     end subroutine
 
     real(dp) function q_one_radius(c, prof) result(r1)

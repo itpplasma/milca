@@ -116,8 +116,37 @@ nonlinear coupling
 [weak form](https://github.com/itpplasma/milca/blob/main/docs/vrmhd-weak-form.md),
 [discretisation](https://github.com/itpplasma/milca/blob/main/docs/vrmhd-section.md)).
 
-There is no application and no input file. The solver runs from its tests:
+## Mode of one helicity in a cylinder
+
+`helical_evolution` solves (2) for a mode (m, n) of a straight cylinder, from its growth to the saturated state:
 
 ```sh
-ctest --test-dir build -R vrmhd
+helical_evolution helical_tearing.nml
 ```
+
+The [input](https://github.com/itpplasma/milca/blob/main/examples/stability/helical_tearing.nml) is a namelist `&helix`.
+Minor radius, axial field at the wall, \(\mu_0\) and mass density are 1, so times count in Alfven times:
+
+| Entry | Meaning | Default |
+|---|---|---|
+| `m`, `n` | mode numbers | 1, 1 |
+| `r0` | length of the cylinder over 2 pi | 10 |
+| `q0`, `q_width`, `q_power` | safety factor `q0 (1 + (r/q_width)^(2 q_power))^(1/q_power)` at uniform temperature. `q_width = 0` gives a current that follows the temperature | 0.9, 0, 1 |
+| `beta_poloidal`, `edge_temperature` | poloidal beta, wall over axis temperature | 1, 0.05 |
+| `heat_centre`, `heat_width` | edge of the heated region in poloidal flux and its width | 0.3, 0.1 |
+| `lundquist`, `prandtl` | 1/resistivity, viscosity over resistivity | 1e6, 10 |
+| `chi_perpendicular`, `chi_ratio`, `density_diffusion` | heat diffusivity, parallel over perpendicular, particle diffusivity | 2.4e-5, 1e6, 1e-6 |
+| `isothermal` | hold the temperatures | `.false.` |
+| `rings`, `degree`, `packing` | radial rings, element degree of the density, clustering of the rings at q = m/n | 16, 2, 3 |
+| `growth` | the linear mode is searched next to this rate | 1e-3 |
+| `seed` | largest velocity of the mode at the start | 1e-6 |
+| `duration`, `output_step` | 0 stops after the linear rates | 0, 10 |
+| `tolerance` | relative error of one time step | 1e-4 |
+| `eigenvalues`, `near` | number of rates of the final state to print next to each of up to 8 values `near` | 0, 1e-5 |
+
+It prints linear rates, the energy of the mode in magnetic field and flow over time, and the rates of small changes of
+the final state. A rate marked `m` belongs to a cylinder m times as long. The state is saturated if the energy is
+steady, and stable if no rate is positive. An island has one rate
+next to zero, that of its rotation, which vanishes with a finer mesh. Only rates
+next to `near` are found, so give several values from zero to above the linear rate. With 12 rings instead of the 8 of the example the energy of
+the island is [within 0.5 % of reduced MHD](https://github.com/itpplasma/milca/blob/main/docs/stability-benchmarks.md#tearing-mode-of-a-cylinder-in-full-mhd). Compare two values of `rings`.
