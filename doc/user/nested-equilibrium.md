@@ -77,6 +77,7 @@ tokamak and a prescribed current, are in
 | `wout_file` | with `direction = 'inverse'`: also write the equilibrium as VMEC `wout` file on 401 surfaces, for example for [`mhd_stability`](mhd/stability.html) | none |
 | `coils_file` | free boundary: MAKEGRID file of coil polylines instead of `mgrid_file` | none |
 | `coil_growth_file` | free boundary with `coils_file` and `prescribe_current`: input of [`mhd_stability`](mhd/stability.html) for an ideal mode with `free = T`; writes its growth rate and the [derivatives in every coil](#growth-rate-and-coils) | none |
+| `displaced_coils(k)` | with `coil_growth_file`: up to 64 MAKEGRID files with the same coils at other places; the equilibrium follows each of them and gives its [growth rate and derivatives](#growth-rate-and-coils) | none |
 | `symmetry_surfaces(k)` | free boundary with `coils_file` and `prescribe_current`: surfaces s on which the deviation from the quasi-symmetry `helicity` is taken; writes it and its [derivatives in every coil](#growth-rate-and-coils) | none |
 | `lambda_form` | `harmonic` (rho^m per mode, no relabelling freedom) or `spline` (GVEC's space) | `harmonic` |
 | `raxis_cc(n)`, `zaxis_cs(n)` | start axis R = sum raxis_cc cos(-n nfp phi), Z = sum zaxis_cs sin(-n nfp phi) as in VMEC; all zero takes the area centroid of the boundary section, which can fold the start of a strongly shaped boundary | 0 |
@@ -161,6 +162,7 @@ With `coil_growth_file` the result file adds
 | `growth_rate`, `growth_mode` | rate (1/s) of the fastest ideal mode, 0 if stable, and its largest harmonic (m, n) |
 | `growth_coil_current(coil)` | derivative in the logarithm of each coil current (1/s) |
 | `growth_coil_points(xyz, point)` | derivative in each coil point (1/(s m)) |
+| `displaced_growth_rate(file)`, `displaced_growth_coil_points(xyz, point, file)` | the rate and its derivatives for each file of `displaced_coils` |
 | `symmetry_error` | with `symmetry_surfaces`: root mean square deviation from quasi-symmetry, 0 for a quasi-symmetric field |
 | `symmetry_coil_current(coil)`, `symmetry_coil_points(xyz, point)` | its derivatives, as for the growth rate |
 | `coil_points(xyz, point)`, `coil_current(coil)`, `coil_first(coil)` | the coils, `coil_first` the first point of each |
