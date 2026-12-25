@@ -11,6 +11,7 @@ program test_cylinder_bounds
     implicit none
     type(screw_pinch_t) :: pinch
     call uniform_pitch()
+    call against_elements(0, [1.0_dp, 0.0_dp], 1.5_dp, bz=[0.3_dp, 0.05_dp])
     call against_elements(1, [1.0_dp, 0.0_dp], -0.55_dp)
     call against_elements(-2, [1.0_dp, 0.0_dp], 1.1_dp)
     call against_elements(1, [1.0_dp, -0.4_dp], -0.4_dp)
@@ -19,6 +20,8 @@ program test_cylinder_bounds
     call against_elements(1, [1.0_dp, -0.4_dp], -0.3_dp, 2.0_dp)
     call against_elements(2, [1.0_dp, 0.0_dp], -1.1_dp, 0.0_dp)
     call against_elements(-1, [1.0_dp, 0.0_dp], 0.4_dp, 0.0_dp)
+    call against_elements(0, [1.0_dp, 0.0_dp], 1.5_dp, 1.3_dp, [0.3_dp, 0.05_dp])
+    call against_elements(0, [1.0_dp, 0.0_dp], 1.5_dp, 0.0_dp, [0.3_dp, 0.05_dp])
     call stable()
     print '(a)', 'PASS bounds in the cylinder'
 contains
@@ -27,11 +30,12 @@ contains
         ! F = m + k B_z, A = F^2 - omega^2 and C = 2 F the displacement obeys
         !     A xi = -grad Pi + i C e_z x xi,   Pi = J_m(q r),   q^2 = k^2 (C^2/A^2 - 1),
         ! and xi_r(1) = 0 is  A q J_m'(q) + C m J_m(q) = 0. The first root q grows fastest.
-        integer, parameter :: m(3) = [1, 2, -3]
-        real(dp), parameter :: k(3) = [0.5_dp, -1.0_dp, 0.7_dp], bz(3) = [-1.6_dp, 1.8_dp, 4.1_dp]
+        integer, parameter :: m(4) = [1, 2, -3, 0]
+        real(dp), parameter :: k(4) = [0.5_dp, -1.0_dp, 0.7_dp, 1.0_dp], &
+            bz(4) = [-1.6_dp, 1.8_dp, 4.1_dp, 0.3_dp]
         real(dp) :: f, q, exact, lower, upper, left, right
         integer :: i, status
-        do i = 1, 3
+        do i = 1, 4
             f = m(i) + k(i)*bz(i)
             q = 0.1_dp; left = condition(m(i), k(i), f, q)
             do
@@ -78,12 +82,12 @@ contains
         end do
     end function root
 
-    subroutine against_elements(m, b, k, wall)
+    subroutine against_elements(m, b, k, wall, bz)
         ! Compressible plasma with a sheared field. The elements give a value above the
         ! exact one, up to rounding.
         integer, intent(in) :: m
         real(dp), intent(in) :: b(:), k
-        real(dp), intent(in), optional :: wall
+        real(dp), intent(in), optional :: wall, bz(:)
         type(cylinder_space_t) :: space
         type(csc_z_t) :: stiffness, mass
         type(fortsparse_status_t) :: ok
@@ -95,6 +99,7 @@ contains
         real(dp) :: lower, upper, value
         integer :: status, i
         pinch = screw_pinch_t(b=b, bz=[1.5_dp, 0.25_dp], edge_pressure=0.05_dp, m=m, k=k)
+        if (present(bz)) pinch%bz = bz
         if (present(wall)) then
             pinch%free = .true.; pinch%wall = wall; pinch%edge_pressure = 0
         end if
