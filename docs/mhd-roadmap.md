@@ -124,7 +124,7 @@ derivatives in coils, boundary and profiles.
 | pressure-driven modes up to saturation, whether a linear limit is a hard one | assess | program exists, no case | H4 |
 | full MHD in a torus with islands: compression and parallel flow | assess | cylinder and axisymmetric torus done, saturated island of the torus and stellarators open | H3 |
 | neoclassical tearing modes: smallest island that grows | assess | drive and saturation done, threshold needs drift-kinetic ions | G4 |
-| rotation against an error field: shielding or penetration | assess, tolerances | linear flow done | H5 |
+| rotation against an error field: shielding or penetration | assess, tolerances | reduced MHD [done](stability-benchmarks.md#penetration-of-an-error-field) | H5 |
 | Alfven eigenmodes and their drive by fast ions | assess | [linear, axisymmetric drive](alfven.md) | outside this plan |
 | pressure of fast ions along and across the field | assess, reconstruct | equilibrium [done](spline-fourier-map.md#anisotropic-pressure), D. Open: stability | H6 |
 | signals of magnetic sensors and MSE, nested and with islands | reconstruct | done, D | |
@@ -138,7 +138,7 @@ derivatives in coils, boundary and profiles.
 | H2 (done) | [second derivatives](../benchmarks/coil-tolerances/README.md) of growth rate and resonant field along any direction (MD8), mean and spread for random coil errors | curvature from derivatives and from rates within 2.3 % along the steepest direction, four random pairs of coil sets. Open: errors that break the symmetry |
 | H3 (torus done) | [`toroidal_evolution`](vrmhd-torus.md#program): toroidal harmonics about an axisymmetric state. Open: a stellarator | linear tearing rate within 0.06 % of the flux-coordinate solver. Open: energy of the saturated island at large aspect ratio against the cylinder |
 | H4 | `toroidal_evolution` for a pressure-driven mode, which reduced MHD without parallel flow suppresses, above the ideal limit | growth rate of the linear solver, energy balance, two resolutions |
-| H5 | reduced MHD with a rotating plasma and a static error field | torque balance and penetration threshold of a cylinder |
+| H5 (done) | [reduced MHD with a rotating plasma and a static error field](stability-benchmarks.md#penetration-of-an-error-field) | threshold within 2.8 % of a cylinder, of which 2 % vanish with (a/R_0)^2 |
 | H6 (done) | [pressure with two components](spline-fourier-map.md#anisotropic-pressure) in the nested solver, fixed and free boundary | divergence of the stress tensor falls to 2e-4 of the magnetic pressure gradient, isotropic limit exact, derivatives within 2e-8. Open: a published equilibrium, stability |
 | H7 (done) | [family n = 0 plus multiples of the periods](stability-benchmarks.md#external-kink-with-a-resistive-wall) with free edge, wall and resistive plasma | closed against triangulated wall within 0.1 %, limits without a wall and with an ideal one within 0.3 % |
 | H8 (done) | [current diffusion](current-diffusion.md) between equilibria, with bootstrap current, program `current_diffusion` | decay of the current in a cylinder, \(5.783\,\eta/a^2\), within 5e-6. Bootstrap current of the nested solver within 0.12 %. Open: derivatives |

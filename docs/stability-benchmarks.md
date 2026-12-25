@@ -19,6 +19,7 @@ The status follows the [rule for comparisons](error-control-strategy.md#comparis
 | [rotating ellipse, tearing](#tearing-mode-of-a-rotating-ellipse) | CASTOR3D | within 2.4 % with an ideal wall, 3.8 % without a wall | undecided: the equilibrium alone allows 1.4 %, with viscosity M3D-C1 is 1.6 % below and JOREK 7 % above MILCA |
 | [rotating torus](#tearing-mode-of-a-rotating-torus) | M3D-C1 | change of the tearing rate by rotation within 0.8 % | verified |
 | [tearing mode, saturation](#saturation-of-a-tearing-mode) | JOREK | energy 0.6 to 1.7 % above JOREK from 4 to 18 ms with 16 rings of degree 3 and the same viscosity law | undecided: 1 % of the energy is not explained |
+| [error field against rotation](#penetration-of-an-error-field) | own quasi-linear cylinder | rotation stops 2.8 % earlier at R_0 = 20 a, of which 2 % are toroidal, field and rotation afterwards within 1.2 % | verified |
 | [tearing mode in full MHD](#tearing-mode-of-a-cylinder-in-full-mhd) | own reduced-MHD solution | linear rate, energy and decay rate of the island of a long cylinder within 0.1 %, 0.1 % and 1 % | verified |
 | [quasi-helical](#quasi-helical-interchange-4-4) | CASTOR3D | within 2.4 % | undecided: the source rounds iota_0 |
 | [Hessian of the map energy](#hessian-of-the-map-energy) | own second route | torus 1.3e-6, precise QA energies converge to each other | verified |
@@ -1043,7 +1044,7 @@ eta = 5e-5 Ohm m, nu = 0.154 m^2/s and zero pressure. The equilibrium itself has
 | 8 | n <= 6 | 563 | 0.688 | 5.0e-3 | 30 |
 | 8 | n <= 8 | 563 | 0.713 | 5.0e-3 | 20 |
 | 12 | n <= 4 | 575 | 0.642 | 6.5e-2 | 30 |
-| 16 | n <= 4 | | 0.549 | 4.3e-3 | 19.5 |
+| 16 | n <= 4 | | 0.545 | 4.3e-3 | 20 |
 | degree 3, 8 rings | n <= 4 | 579 | 0.547 | 4.1e-3 | 30 |
 | 8 | n <= 6 | 579 | 0.589 | 4.0e-3 | 20 |
 | 12 | n <= 4 | 580 | 0.533 | 4.3e-3 | 29 |
@@ -1055,6 +1056,31 @@ eta = 5e-5 Ohm m, nu = 0.154 m^2/s and zero pressure. The equilibrium itself has
 - The saturated island is stable. The 16 eigenvalues of the final state next to 100 1/s (degree 3, 8 rings, n <= 4) are all damped,
   the slowest pair with -4.1 1/s at 116 rad/s. Turning the island is no longer free as in the circular torus, so no eigenvalue is zero.
 - No other code has been run for this case.
+
+## Penetration of an error field
+
+**Case.** Circular tokamak without pressure, a = 1 m, 1 T, q = 1.2 (1 + (r/0.7 m)^2), resistivity and viscosity 1e-5 a v_A. The plasma rotates with
+4e3 (1 - r^2/a^2)^2 rad/s. An m = 2, n = 1 field grows at the edge from 0 to 1 mT in 0.1 s
+(`examples/stability/error_field.nml`). The [reference](../benchmarks/error-field/README.md) is a cylinder with one helical harmonic, solved with
+finite volumes in r.
+
+| R_0 = 20 a | rotation at q = 2 halved | resonant field at 0.1 s | rotation at 0.1 s over the initial one |
+|---|---|---|---|
+| cylinder, 300 cells | 78.3 ms | 2.527e-4 T | 0.0511 |
+| `reduced_tearing`, 12 rings of degree 3 | 76.1 ms | 2.556e-4 T | 0.0508 |
+| 8 rings of degree 2 (test `reduced_tearing_error_field`) | 74.4 ms | 2.561e-4 T | 0.0467 |
+
+**Toroidicity.** Rotation, resistivity, viscosity and field proportional to 1/R_0 and time proportional to R_0 leave the cylinder unchanged. Resonant
+field after a fifth of the time with a fiftieth of the error field, 8 rings of degree 4, against the cylinder:
+
+| R_0/a | 20 | 40 | 80 |
+|---|---|---|---|
+| difference | 2.07 % | 0.53 % | 0.11 % |
+
+- The difference falls with (a/R_0)^2 and vanishes in the cylinder. A resonant field 2 % larger halves the rotation 2 % earlier. That leaves
+  0.8 % of the time for the mesh.
+- Without rotation the resonant field agrees within 0.06 %.
+- Twice the cells change the cylinder by 1e-4.
 
 ## Tearing mode of a cylinder in full MHD
 

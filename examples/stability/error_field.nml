@@ -1,0 +1,12 @@
+! reduced_tearing error_field.nml: an m = 2, n = 1 error field grows from 0 to 1 mT in 0.1 s at the edge of a
+! rotating tokamak. It stops the rotation at the q = 2 surface and opens an island after 0.08 s.
+! a/v_A = 1e-6 s, resistivity and viscosity 1e-5 a v_A.
+&evolution
+  equilibrium = 'wout_rotating.nc'
+  mass_density = 7.957747e-7, resistivity = 1.2566371e-5, viscosity = 10
+  growth = 0, amplitude = 0
+  rotation = 4e3, -8e3, 4e3
+  error_field = 1e-3
+  duration = 0.1, outputs = 40
+  q = 2, rings = 8, degree = 2, modes = 1
+/
