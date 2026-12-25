@@ -38,6 +38,8 @@ module milca_vrmhd_fourier_evolve
         integer :: products = 0, factorizations = 0
         !> Whether the factor contains the coupling of the harmonics
         logical :: coupled = .false.
+        !> Whether the products so far are those of one solve with a factor made for it
+        logical :: fresh = .false.
         real(dp), allocatable :: u(:), ud(:)
         !> Linearisation at u and ud at every point, kept for the products
         real(dp), allocatable :: points(:, :, :, :, :)
@@ -136,14 +138,15 @@ contains
         if (status /= 0) return
         if (self%factorizations > 0 .and. self%products <= self%krylov_refactor .and. &
             abs(alpha - self%factored_alpha) <= self%shift_tolerance*abs(self%factored_alpha)) then
-            self%products = 0
+            self%products = 0; self%fresh = .false.
             return
         end if
         same_pattern = self%factorizations > 0
-        if (self%products > self%krylov_refactor .and. .not. self%coupled) then
+        ! A factor of an earlier state or time step is renewed before the coupling is added.
+        if (self%products > self%krylov_refactor .and. self%fresh .and. .not. self%coupled) then
             self%coupled = .true.; same_pattern = .false.
         end if
-        self%products = 0
+        self%products = 0; self%fresh = .true.
         if (self%coupled .or. allocated(self%op%frame)) then
             call vrmhd_fourier_points_assemble(self%op, self%points, self%coupled, jacobian, status)
         else
@@ -252,6 +255,8 @@ contains
         call krylov_schur(inverse, image, theta, vectors, residuals, 1.0e-6_dp, options, info, stats)
         values = sigma - 1/theta
         residuals = residuals/abs(theta)
+        ! The products of many solves say nothing about the next one.
+        problem%products = 0; problem%fresh = .false.
     end subroutine
 
     subroutine inverse_apply(self, x, y)

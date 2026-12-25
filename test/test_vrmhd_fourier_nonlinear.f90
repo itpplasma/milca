@@ -100,12 +100,13 @@ contains
 
     subroutine preconditioner()
         ! After a solve with too many products the factor contains the coupling of the harmonics
-        ! and inverts the linearisation of a state with large harmonics.
+        ! and inverts the linearisation of a state with large harmonics. If the factor of that solve
+        ! was an older one, a new one comes first.
         type(vrmhd_fourier_t), target :: op
         type(vrmhd_parameters_t) :: p
         type(vrmhd_fourier_evolve_t) :: problem
         real(dp), allocatable :: source(:, :, :), u(:), y(:), x(:), ax(:), z(:)
-        real(dp) :: defect(2)
+        real(dp) :: defect(3)
         integer :: i, k, ns, status
         call build(GS_ROTATION, [0, 1], op, cells=2, mixed=.true.)
         call parameters(p)
@@ -120,8 +121,9 @@ contains
         y = pack(u, problem%free)
         x = [(cos(real(3*i, dp)), i=1, size(y))]
         allocate (ax(size(y)), z(size(y)))
-        do k = 1, 2
-            if (k == 2) problem%products = problem%krylov_refactor + 1
+        do k = 1, 3
+            if (k > 1) problem%products = problem%krylov_refactor + 1
+            if (k == 2) problem%fresh = .false.
             call problem%linearize(0.0_dp, y, 0*y, 0.37_dp, status)
             call require(status == 0, 'linearisation')
             call problem%apply(x, ax)
@@ -129,8 +131,9 @@ contains
             call require(status == 0, 'preconditioner')
             defect(k) = norm2(z - x)/norm2(x)
         end do
-        print '(a, 2es12.4)', 'defect without and with coupling ', defect
-        call require(defect(1) > 1.0e-3_dp .and. defect(2) < 1.0e-8_dp, 'coupled preconditioner')
+        print '(a, 3es12.4)', 'defect without coupling, renewed, with coupling ', defect
+        call require(all(defect(:2) > 1.0e-3_dp) .and. defect(3) < 1.0e-8_dp, 'coupled preconditioner')
+        call require(problem%factorizations == 3, 'renewed factor')
     end subroutine
 
     subroutine twofold(x, phi, y)
