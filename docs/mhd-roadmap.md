@@ -64,7 +64,7 @@ Each step ends with its gate. A to C run in this order. D to G need B2 and are i
 | Step | Content | Gate |
 |---|---|---|
 | C1 (done) | [smooth state](spline-fourier-map.md#smooth-state) of a plasma that is unstable with the periodicity of the machine | QA at 1 %: force error 9e-3, 2e-3, 1e-3 on three levels, growth rate as in VMEC++ within 1e-3. Quasi-helical case at 5 %: growth rate within 0.3 % for three starts, force error 0.02 in thin layers of the held modes |
-| C2 | islands in real coils at finite pressure: W7-X with 5/5 islands, limit of small islands against the nested state (RI6, OI7) | O and X phase, nested limit within 1 % |
+| C2 (done) | islands in real coils at finite pressure: [W7-X with 5/5 islands](../benchmarks/coil-box-w7x/README.md#pressure-against-the-nested-state), limit of small islands against the nested state (RI6, OI7) | O phase as in the coil field, transform within 0.35 % of the nested state, pressure within 0.11 kPa rms of 50 kPa for s < 0.5 |
 | C3 | free plasma boundary with islands beyond the box, MRxMHD in the boundary-integral exterior ([#553](https://github.com/itpplasma/milca/pull/553)) | W7-X vacuum field within 1e-4 of Biot-Savart |
 | C4 (done) | nested states whose axis is no function of the toroidal angle, such as a figure-eight: [sections normal to a curve](spline-fourier-map.md#sections-normal-to-a-curve) with a fixed boundary. Open where a use needs it: free boundary and stability | rotating ellipse as in cylindrical coordinates (energy 2e-12), figure-eight as in GVEC (energy 3e-11, field on the edge 3e-5) |
 
@@ -118,9 +118,9 @@ derivatives in coils, boundary and profiles.
 | pressure limit from growth rates | optimize, assess | done, D | |
 | resonant error field, island width | tolerances | done, D | |
 | spread of growth rates from coil errors | tolerances | done to second order for errors with the symmetry of the coils | H2 |
-| equilibrium with islands and pressure in real coils | assess | done, D. W7-X running | C2 |
+| equilibrium with islands and pressure in real coils | assess | done, D, [W7-X](../benchmarks/coil-box-w7x/README.md#pressure-against-the-nested-state) | C2 |
 | growth rates of stellarators with islands | assess | reduced MHD done, first case running | S9b |
-| tearing mode up to saturation | assess | reduced MHD done in tokamaks, running in a stellarator | G2 |
+| tearing mode up to saturation | assess | reduced MHD done in tokamaks, [in a stellarator](stability-benchmarks.md#saturation-of-a-tearing-mode) without a second code | G2 |
 | pressure-driven modes up to saturation, whether a linear limit is a hard one | assess | program exists, no case | H4 |
 | full MHD in a torus with islands: compression and parallel flow | assess | cylinder done | H3 |
 | neoclassical tearing modes: smallest island that grows | assess | drive and saturation done, threshold needs drift-kinetic ions | G4 |

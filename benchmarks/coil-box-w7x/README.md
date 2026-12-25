@@ -40,6 +40,35 @@ At the resolved mode and ring numbers the box field breaks the surfaces
 between the last closed surface and the island chain into thin stochastic
 bands that Biot-Savart does not show.
 
+## Pressure against the nested state
+
+A nested equilibrium in the same coils (`nested_equilibrium` with a free boundary, 1.97 Wb, p = 50 kPa (1 - s), no net current) gives the
+heat source of [equation (N1)](../../docs/equilibrium-nonnested-nn2.md#nested-equilibrium-as-input) for `coil_box_equilibrium`,
+which allows islands. 12 rings of degree 3, toroidal modes n = 5k with k <= 10, free boundary, $\chi_\parallel/\chi_\perp = 10^4$, $\sigma_\parallel/\sigma_\perp = 10^6$. s is
+the mean flux label of the nested state on a field line of the box, 300 periods long.
+
+| s | 0.002 | 0.15 | 0.26 | 0.37 | 0.50 | 0.65 | 0.82 |
+|---|---|---|---|---|---|---|---|
+| transform, box | 0.8608 | 0.8676 | 0.8751 | 0.8844 | 0.8976 | 0.9159 | 0.9413 |
+| nested | 0.8599 | 0.8662 | 0.8738 | 0.8828 | 0.8960 | 0.9142 | 0.9380 |
+| coils alone, same start | 0.8556 | 0.8605 | 0.8781 | 0.8903 | 0.9067 | 0.9273 | 0.9539 |
+
+- The transforms agree within 0.2 % up to s = 0.65 and within 0.35 % at s = 0.82, with k <= 8 within 0.15 % and 0.4 %. With 1 kPa instead of 50 kPa the box has the
+  transform of the coils within 1e-4.
+- Field lines from the island outside the nested edge have the transform 1.0000 in the box, as in the field of the coils: the 5/5 island
+  persists at 0.47 % beta.
+- The island keeps its phase and moves out by 7 mm. A field line started at R = 6.240 m, Z = 0 stays around the O-point, and the mean of its
+  punctures there is R = 6.2434 m with k <= 8 and 6.2435 m with k <= 10, against 6.2367 m in the field of the coils. The mean differs from the O-point itself by less than
+  1 mm (6.2371 m for the coils).
+- The box loses pressure by the leakage of the parallel conduction of the discrete field, in proportion to $\chi_\parallel/\chi_\perp$:
+
+| | k <= 8, ratio 1e4 | k <= 10, 1e4 | k <= 8, 1e3 | k <= 10, 1e3 | nested |
+|---|---|---|---|---|---|
+| pressure on the axis (kPa) | 43.8 | 48.6 | 49.3 | 49.9 | 50 |
+
+- With k <= 10 and 1e3 the pressure differs by 0.11 kPa rms from the nested one for s < 0.5 and the transform by 0.2 % up to s = 0.65. At s > 0.9
+  the box has up to 1 kPa in the island region, where the nested state ends.
+
 ## Ballooning modes in the edge island
 
 NN2 state in the vacuum field above with 12 rings, a central pressure source and

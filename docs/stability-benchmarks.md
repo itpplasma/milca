@@ -1018,6 +1018,25 @@ Energy of the poloidal field in n = 1 (J). The time counts from the passage thro
   radial elements oscillates differently, 0.423 J instead of 0.404 J after 24 ms.
 - n <= 2 instead of n <= 3 changes the energy after 20 ms by 7 % with 8 rings of degree 2. More than n <= 3 is not tested.
 
+**In a stellarator.** The same evolution of the (2, -1) mode of the [rotating ellipse](#tearing-mode-of-a-rotating-ellipse) with an ideal wall,
+eta = 5e-5 Ohm m, nu = 0.154 m^2/s and zero pressure. The equilibrium itself has 48 J in n = 2.
+
+| elements | toroidal modes | linear rate (1/s) | energy in n = 1 (J) | in n = 3 (J) | at (ms) |
+|---|---|---|---|---|---|
+| degree 2, 8 rings | n <= 4 | 563 | 0.636 | 5.1e-3 | 30 |
+| 8 | n <= 6 | 563 | 0.688 | 5.0e-3 | 30 |
+| 8 | n <= 8 | 563 | 0.713 | 5.0e-3 | 20 |
+| 12 | n <= 4 | 575 | 0.642 | 6.5e-2 | 30 |
+| degree 3, 8 rings | n <= 4 | 579 | 0.547 | 4.1e-3 | 30 |
+| 8 | n <= 6 | 579 | 0.589 | 4.0e-3 | 20 |
+| 12 | n <= 4 | 580 | 0.533 | 4.3e-3 | 29 |
+
+- The mode saturates as in the circular torus. The linear rate of the flux-coordinate solver is 573 1/s in full MHD.
+- The saturated energy is known to about 10 %: degree 3 with 12 instead of 8 rings lowers it by 2.5 %, and n <= 6 instead of n <= 4 raises it by 8 %.
+  In the circular torus with the same q it is 0.416 J.
+- With 12 rings of degree 2 the energy in n = 3 keeps growing. Degree 3 does not show this, so it belongs to the mesh.
+- No other code has been run for this case.
+
 ## Tearing mode of a cylinder in full MHD
 
 **Case.** The (2, 1) mode of a cylinder of length 2 pi R_0 with q = 1.5 (1 + (r/0.7)^4)^(1/2), S = 3.33e4, a magnetic Prandtl number
