@@ -140,10 +140,14 @@ def main():
             room.append(target - rk + (gk * (xk - start)).sum())
         results = len(rows)
         if "SYMMETRY" in os.environ:
-            _, gk, _, deviation, _ = load(path, "symmetry_error", "symmetry")
-            print(f"deviation from quasi-symmetry {deviation:.4e}")
-            rows.append(gk)
-            room.append(float(os.environ["SYMMETRY"]) - deviation + (gk * moved).sum())
+            # The deviation is nearly convex in the coils, so that the linear one of every result bounds it from below.
+            # That of the newest result alone lets the steps cross the valley back and forth.
+            for name in [path, *sys.argv[8:]]:
+                xk, gk, _, deviation, _ = load(name, "symmetry_error", "symmetry")
+                if name == path:
+                    print(f"deviation from quasi-symmetry {deviation:.4e}")
+                rows.append(gk)
+                room.append(float(os.environ["SYMMETRY"]) - deviation + (gk * (xk - start)).sum())
         if "DISTANCE" in os.environ:
             limit = float(os.environ["DISTANCE"])
             nearest, close = distances(x, first, limit, periods(coils))
@@ -177,6 +181,7 @@ def main():
         print(f"from the first coils: root mean square {rms:.3e} m,"
               f" largest {np.linalg.norm(d, axis=1).max():.3e} m")
         d -= moved
+        d *= min(1.0, float(os.environ.get("STEP", "inf")) / np.sqrt((d**2).sum(axis=1).mean()))
         print(f"linear change {(g * d).sum():.5e} 1/s")
     elif command == "sample":
         sigma, length = map(float, sys.argv[3:5])
@@ -202,4 +207,5 @@ def main():
           f" largest {np.linalg.norm(d, axis=1).max():.3e} m")
 
 
-main()
+if __name__ == "__main__":
+    main()
