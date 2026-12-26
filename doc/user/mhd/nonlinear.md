@@ -231,6 +231,9 @@ energy in all other harmonics and the kinetic energy of each toroidal mode numbe
 - Choose `growth` 10 to 30 % above the expected rate. The solves fail next to the rate itself, and the program says so.
 - `modes` has to include the harmonics of the equilibrium itself and those that couple to the mode. With four field periods the equilibrium has n = 4 and 8, and
   n = 1 couples to 3, 5, 7 and 9: `modes = 5` gives a [rate](https://github.com/itpplasma/milca/blob/main/docs/stability-benchmarks.md#tearing-mode-of-a-rotating-ellipse-in-full-mhd) 0.8 % higher than `modes = 9`.
+- An evolution needs `modes` of at least the number of field periods plus 2 `period`, and the program stops below that. With four field periods and
+  `modes = 5` the harmonic n = 6 is missing, without which a flow with n = 2 cannot be nearly incompressible. The mode then grew to 19 J
+  instead of a peak of 1.3 J. That minimum is no converged choice: `modes = 10` lowers the peak from 1.31 to 1.13 J.
 - The factor of the coupled harmonics sets the memory: 45 GB with 8 rings of degree 3 and `modes = 5`, 49 GB with 9 rings of degree 2 and `modes = 9`.
 - The mode should not be resonant with the shape itself. An equilibrium on nested surfaces has a singular current on such a surface, and
   the growth rate then depends on its resolution.
