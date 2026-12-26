@@ -31,7 +31,7 @@ module milca_vrmhd_fourier
         !> Equal parts of the orbit that repeat the shape, 0 for the same shape at each angle
         integer :: periods = 0
     end type
-    public :: vrmhd_fourier_map
+    public :: vrmhd_fourier_map, vrmhd_fourier_angles, vrmhd_fourier_resolved
     public :: vrmhd_fourier_build, vrmhd_fourier_data, vrmhd_fourier_residual
     public :: vrmhd_fourier_jacobian, vrmhd_fourier_wavenumber, vrmhd_fourier_spectrum, vrmhd_fourier_gauge
 contains
@@ -142,6 +142,34 @@ contains
                 rest = mod(periods, k); periods = k; k = rest
             end do
         end do
+    end function
+
+    pure integer function vrmhd_fourier_angles(op) result(angles)
+        !! Fewest equidistant points on the orbit that average a product of four harmonics exactly.
+        !! They need not lie in one period of the harmonics: 9 points on the circle are 9 different
+        !! phases of the harmonics 4 and 8.
+        type(vrmhd_fourier_t), intent(in) :: op
+        angles = 1
+        do while (.not. vrmhd_fourier_resolved(op, angles))
+            angles = angles + 1
+        end do
+    end function
+
+    pure logical function vrmhd_fourier_resolved(op, angles) result(resolved)
+        !! Whether this many points average a product of four harmonics exactly. The harmonics of the
+        !! product, multiples of the common divisor, must not vanish on the points.
+        type(vrmhd_fourier_t), intent(in) :: op
+        integer, intent(in) :: angles
+        integer :: d, k
+        d = maxval(op%harmonic)
+        resolved = d == 0
+        if (resolved) return
+        do while (any(mod(op%harmonic, d) /= 0))
+            d = d - 1
+        end do
+        resolved = all([(mod(k, angles) /= 0, k=d, 4*maxval(op%harmonic), d)])
+        ! The shape of a mapped torus has harmonics of its own.
+        if (allocated(op%frame)) resolved = resolved .and. angles > 4*maxval(op%harmonic)
     end function
 
     pure real(dp) function vrmhd_fourier_wavenumber(op, b) result(kappa)

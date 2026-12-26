@@ -5,7 +5,8 @@ program test_vrmhd_fourier_nonlinear
     use milca_vrmhd_parameters, only: vrmhd_parameters_t
     use milca_vrmhd_fourier
     use milca_vrmhd_fourier_nonlinear
-    use milca_vrmhd_fourier_evolve, only: vrmhd_fourier_evolve_t, vrmhd_fourier_evolve_build
+    use milca_vrmhd_fourier_evolve, only: vrmhd_fourier_evolve_t, vrmhd_fourier_evolve_build, &
+        vrmhd_fourier_energies, vrmhd_fourier_mapped_energies
     use milca_nonnested_mapped, only: nn_map_t, nn_map_build
     use fortfem_mesh_2d, only: mesh_2d_t
     use fortfem_meridian_curved_mesh, only: meridian_mesh_t, meridian_mesh_straight
@@ -18,6 +19,7 @@ program test_vrmhd_fourier_nonlinear
     select case (gate)
     case ('coupling')
         call coupling()
+        call repeated()
     case ('energy')
         do family = 0, 1
             do kind = GS_TRANSLATION, GS_SCREW
@@ -34,6 +36,7 @@ program test_vrmhd_fourier_nonlinear
     case ('preconditioner')
         call preconditioner()
     case ('mapped')
+        call mapped_energies()
         call mapped()
     case default
         error stop 'unknown nonlinear Fourier gate'
@@ -143,6 +146,49 @@ contains
         real(dp) :: r, z
         r = x(1) - 2.5_dp; z = x(2) - 0.5_dp
         y = [2.5_dp + r + 0.3_dp*(r*cos(2*phi) - z*sin(2*phi)), z - 0.3_dp*(r*sin(2*phi) + z*cos(2*phi))]
+    end subroutine
+
+    subroutine unshaped(x, phi, y)
+        real(dp), intent(in) :: x(2), phi
+        real(dp), intent(out) :: y(2)
+        y = x + 0*phi
+    end subroutine
+
+    subroutine mapped_energies()
+        ! A map onto the same torus changes no energy. On a torus of half the period, the fields of even
+        ! and of odd harmonics have separate magnetic energies.
+        type(vrmhd_fourier_t) :: op
+        type(nn_map_t) :: map
+        real(dp), parameter :: mu0 = 0.8_dp
+        real(dp), allocatable :: u(:), even(:)
+        real(dp) :: magnetic(4), kinetic(4), parts(2), mean(2), motion(4)
+        integer :: i, status
+        call build(GS_ROTATION, [0, 1, 2, 3], op, cells=2, mixed=.true.)
+        u = [(0.3_dp*sin(real(i, dp)), i=1, op%ndof)]
+        call vrmhd_fourier_energies(op, mu0, u, magnetic, kinetic, status)
+        call require(status == 0, 'energies on the torus')
+        call nn_map_build(op%section%fs, 1, 17, unshaped, map, status)
+        call require(status == 0, 'map onto itself')
+        call vrmhd_fourier_map(op, map, 17, status)
+        call require(status == 0, 'torus mapped onto itself')
+        call vrmhd_fourier_mapped_energies(op, mu0, u, parts, motion, status)
+        call require(status == 0, 'energies on the torus mapped onto itself')
+        call require(maxval(abs(parts/[magnetic(1), sum(magnetic(2:))] - 1)) < 1.0e-12_dp, 'magnetic energy')
+        call require(maxval(abs(motion/kinetic - 1)) < 1.0e-12_dp, 'kinetic energy')
+        deallocate (op%frame)
+        call nn_map_build(op%section%fs, 4, 65, twofold, map, status)
+        call require(status == 0, 'map of half the period')
+        call vrmhd_fourier_map(op, map, 65, status)
+        call require(status == 0, 'torus of half the period')
+        call vrmhd_fourier_mapped_energies(op, mu0, u, parts, motion, status)
+        call require(status == 0, 'energies on the torus of half the period')
+        even = u
+        do i = 2, 4, 2
+            even(op%offset(i) + 1:op%offset(i) + op%copies(i)*op%section%ndof) = 0
+        end do
+        call vrmhd_fourier_mapped_energies(op, mu0, even, mean, motion, status)
+        call require(status == 0 .and. mean(2) <= 0.0_dp .and. abs(mean(1)/parts(1) - 1) < 1.0e-12_dp, &
+            'magnetic energy of the even harmonics')
     end subroutine
 
     subroutine mapped()
@@ -506,5 +552,42 @@ contains
         u(lo+1:lo+n0) = -1.05_dp
         call vrmhd_fourier_nonlinear_residual(op, p, u, zero, zero, zero, source, r, unused, status)
         call require(status == VRMHD_NEGATIVE, 'negative electron temperature is reported')
+    end subroutine
+
+    subroutine repeated()
+        ! The harmonics 0, 4 and 8 repeat four times on the orbit. 9 points average their products as
+        ! exactly as the 33 that resolve the harmonic 32. 12 points do not see the harmonic 12.
+        type(vrmhd_fourier_t) :: op
+        type(vrmhd_parameters_t) :: p
+        real(dp), allocatable :: u(:), few(:), many(:)
+        integer :: i
+        call build(GS_ROTATION, [0, 4, 8], op)
+        p%mi = 1; p%mu0 = 1
+        allocate (few(op%ndof), many(op%ndof))
+        u = [(sin(1.7_dp*i) + 0.3_dp*cos(0.37_dp*i*i), i=1, op%ndof)]
+        associate (o => op%section%offset, b => op%offset(1))
+            u(b + o(5) + 1:b + o(7)) = 6; u(b + o(1) + 1:b + o(2)) = 6
+        end associate
+        call require(vrmhd_fourier_angles(op) == 9, 'fewest points')
+        call require(.not. vrmhd_fourier_resolved(op, 12), '12 points')
+        call average(op, p, u, 9, few)
+        call average(op, p, u, 33, many)
+        print '(a,es10.2)', 'residual from 9 and 33 points, difference: ', maxval(abs(few - many))/maxval(abs(many))
+        call require(maxval(abs(few - many)) < 1.0e-12_dp*maxval(abs(many)), 'products on repeated harmonics')
+    end subroutine
+
+    subroutine average(op, p, u, angles, r)
+        type(vrmhd_fourier_t), intent(in) :: op
+        type(vrmhd_parameters_t), intent(in) :: p
+        real(dp), intent(in) :: u(:)
+        integer, intent(in) :: angles
+        real(dp), intent(out) :: r(:)
+        real(dp), allocatable :: source(:, :, :, :), zero(:), unused(:)
+        integer :: status
+        allocate (source(6, angles, op%section%fs%nq, op%section%fs%mm%topology%n_triangles), source=0.0_dp)
+        allocate (zero(size(u)), source=0.0_dp)
+        allocate (unused(size(u)))
+        call vrmhd_fourier_nonlinear_residual(op, p, u, zero, zero, zero, source, r, unused, status)
+        call require(status == 0, 'residual of repeated harmonics')
     end subroutine
 end program

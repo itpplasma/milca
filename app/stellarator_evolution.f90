@@ -130,7 +130,7 @@ contains
         type(bdf_report_t) :: report
         type(fortnum_status_t) :: info
         real(dp), allocatable :: all(:), slope(:)
-        real(dp) :: magnetic, start, kinetic(size(op%harmonic)), step, size_of
+        real(dp) :: magnetic(2), start, kinetic(size(op%harmonic)), step, size_of
         integer :: steps
         size_of = 0
         do b = 1, size(op%harmonic)
@@ -150,7 +150,8 @@ contains
         options%max_krylov = options%restart
         call bdf_init(state, 0.0_dp, pack(all, problem%free), options, info, derivative=pack(slope, problem%free))
         if (info%code /= FORTNUM_OK) call fail('start of the time steps')
-        print '(a)', '# time [s], steps, factorizations, change of the magnetic energy [J], kinetic energy [J] of each toroidal mode number'
+        print '(a)', '# time [s], steps, factorizations, magnetic energy [J]: change in the harmonics of the equilibrium, all other'// &
+            ' harmonics, kinetic energy [J] of each toroidal mode number'
         steps = 0; start = 0
         do k = 0, outputs
             if (k > 0) then
@@ -162,8 +163,9 @@ contains
             end if
             call vrmhd_fourier_evolve_expand(problem, state%y, all)
             call vrmhd_fourier_mapped_energies(op, p%mu0, all, magnetic, kinetic, st)
-            if (k == 0) start = magnetic
-            print '(es13.6, 2i7, *(es14.6))', state%t*unit, steps, problem%factorizations, (magnetic - start)/mu0, kinetic/mu0
+            if (k == 0) start = magnetic(1)
+            print '(es13.6, 2i7, *(es14.6))', state%t*unit, steps, problem%factorizations, (magnetic(1) - start)/mu0, &
+                magnetic(2)/mu0, kinetic/mu0
         end do
     end subroutine
 end program stellarator_evolution

@@ -225,7 +225,8 @@ The [input](https://github.com/itpplasma/milca/blob/main/examples/stability/stel
 | `seed` | largest velocity of the mode at the start over the Alfvén speed | 1e-6 |
 | `tolerance` | relative error of a time step | 1e-4 |
 
-It prints the growth rate, and over time the change of the magnetic energy and the kinetic energy of each toroidal mode number.
+It prints the growth rate, and over time the change of the magnetic energy in the harmonics of the equilibrium (multiples of the field periods), the magnetic
+energy in all other harmonics and the kinetic energy of each toroidal mode number. The second one is the energy of the island.
 
 - Choose `growth` 10 to 30 % above the expected rate. The solves fail next to the rate itself, and the program says so.
 - `modes` has to include the harmonics of the equilibrium itself and those that couple to the mode. With four field periods the equilibrium has n = 4 and 8, and

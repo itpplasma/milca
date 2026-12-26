@@ -10,7 +10,7 @@ program toroidal_evolution
     use milca_vrmhd_stationary, only: vrmhd_stationary_t, vrmhd_stationary_build
     use milca_vrmhd_drive, only: vrmhd_drive_build, VRMHD_LOOP_VOLTAGE_SOURCE
     use milca_vrmhd_steady, only: vrmhd_steady_solve, vrmhd_steady_options_t, vrmhd_steady_report_t
-    use milca_vrmhd_fourier, only: vrmhd_fourier_t, vrmhd_fourier_build, vrmhd_fourier_spectrum
+    use milca_vrmhd_fourier, only: vrmhd_fourier_t, vrmhd_fourier_build, vrmhd_fourier_spectrum, vrmhd_fourier_angles
     use milca_vrmhd_fourier_nonlinear, only: VRMHD_NEGATIVE
     use milca_vrmhd_fourier_evolve, only: vrmhd_fourier_evolve_t, vrmhd_fourier_evolve_build, &
         vrmhd_fourier_evolve_expand, vrmhd_fourier_energies, vrmhd_fourier_evolve_amplitudes
@@ -243,7 +243,7 @@ contains
         all(:ns) = u(:ns)
         all(ns + 1:3*ns) = seed/size_of*mode(:, 1)
         slope(ns + 1:3*ns) = seed/size_of*(real(rate)*mode(:, 1) - aimag(rate)*mode(:, 2))
-        call vrmhd_fourier_evolve_build(problem, coupled, p, source, load, all, 4*harmonics*n + 1, st)
+        call vrmhd_fourier_evolve_build(problem, coupled, p, source, load, all, vrmhd_fourier_angles(coupled), st)
         if (st /= 0) call fail('evolution')
         options%initial_step = 1
         options%rtol = tolerance
