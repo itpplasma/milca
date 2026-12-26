@@ -13,6 +13,8 @@ program test_map_spectrum
     use milca_ideal_flux, only: flux_point, flux_point_t
     use milca_ideal_flux_vmec, only: vmec_flux_t, vmec_flux_read
     use milca_spline_fourier_wout, only: sf_write_wout
+    use milca_stability_driver, only: given, family_study, found_growth, program_defaults, r0, rows, chart, &
+        cells, gam, eta, growth, free
     implicit none
     real(dp), parameter :: pi = acos(-1.0_dp)
     ! pinch: T_par pressure at B = pinch_field and tangent of the field angle over r in the
@@ -124,10 +126,16 @@ contains
         ! e, n = 0.45/e, against the straight circular pinch, second order in e.
         integer, parameter :: periods(3) = [6, 12, 24], elements = 24
         real(dp), parameter :: k = 0.45_dp, t(2) = [1.0_dp, 3.0_dp]
-        type(sf_map_t) :: symmetric, map
+        ! Growth rate over v_A/a at the resistivity mu0 a v_A/1000, v_A of the field on the axis, and with
+        ! a free edge: benchmarks/stellarator-stability/anisotropic_pinch.py, 60 and 120 points equal.
+        real(dp), parameter :: resistive(2) = [7.71912e-2_dp, 8.79016e-2_dp], &
+            vacuum(2) = [3.647673e-1_dp, 3.844874e-1_dp], pinch_free(2) = [0.3_dp, 0.3_dp], &
+            flux_free(2) = [0.47745812_dp, 0.49025025_dp]
+        real(dp) :: rate(3, 3)
+        type(sf_map_t) :: symmetric, map, kink
         type(toroidal_profile_t) :: profile
         type(hot_pressure_t) :: hot
-        real(dp) :: s(5), boundary(4, 0:0, 0:1), e, flux, straight(2), lowest(1), gap(3, 2), limit
+        real(dp) :: s(5), boundary(4, 0:0, 0:1), e, flux, straight(2), lowest(1), gap(3, 2), limit, quotient, field
         integer :: i, j, c, m, status
         s = [(0.25_dp*(i - 1), i = 1, 5)]
         do c = 1, 2
@@ -151,14 +159,50 @@ contains
                 call map_lowest(map, 4*abs(straight(c))/e**2, lowest, status)
                 if (status /= 0) error stop 'pinch: eigenvalue'
                 gap(j, c) = lowest(1)*e**2 - straight(c)
+                if (j > 1) then
+                    call set_profile(profile, s, (pinch_free(1) + pinch_free(2)*s)/e, 0*s)
+                    call solve(kink, profile, 2*pi*flux_free(c)*e**2, periods(j), boundary, 0, elements, &
+                        [6, 0], hot)
+                    rate(j, :) = flux_rates(symmetric, kink, e, periods(j), sqrt(-straight(c)))
+                end if
+                if (j > 1) cycle
+                call compare(map, sqrt(4*abs(straight(c)))/e, lowest(1), quotient, field)
+                print '(a,f4.1,2es14.6)', 'pinch: T_perp/T_par, map Hessian, flux-coordinate energy', t(c), &
+                    lowest(1)*e**2, quotient*e**2
+                if (abs(quotient/lowest(1) - 1) > 1e-3_dp) error stop 'pinch: flux-coordinate energy'
             end do
             limit = (4*gap(3, c) - gap(2, c))/3
             print '(a,f4.1,5es14.6)', 'pinch: T_perp/T_par, straight, torus - straight, limit', &
                 t(c), straight(c), gap(:, c), limit
             ! The next order leaves 1.6e-5/16 between the last two aspect ratios.
             if (abs(limit) > 3e-6_dp) error stop 'pinch: limit of large aspect ratio'
+            rate(1, :) = (4*rate(3, :) - rate(2, :))/3/[sqrt(-straight(c)), resistive(c), vacuum(c)] - 1
+            print '(a,3es10.2)', 'pinch: ideal, resistive and free-edge rate in flux coordinates, error', rate(1, :)
+            if (any(abs(rate(1, :)) > 2e-4_dp)) error stop 'pinch: growth rate in flux coordinates'
         end do
     end subroutine pinch
+
+    function flux_rates(map, kink, e, period, expected) result(rate)
+        ! Ideal and resistive growth rate of map and that of kink with a free edge, of the solver
+        ! in flux coordinates over v_A/e.
+        type(sf_map_t), intent(in) :: map, kink
+        real(dp), intent(in) :: e, expected
+        integer, intent(in) :: period
+        real(dp) :: rate(3)
+        if (.not. allocated(given)) allocate (given)
+        call flux_state(map, given)
+        call program_defaults()
+        r0 = 1; rows = 0; rows(:, 1) = [-period, 0, 4]; chart = 'pest'; cells = 32; gam = 0; eta = 0
+        call family_study('')
+        rate(1) = found_growth*e*given%b0
+        eta = 1e-3_dp*e/given%b0; growth = 1.1_dp*expected/(e*given%b0)
+        call family_study('')
+        rate(2) = found_growth*e*given%b0
+        eta = 0; free = .true.
+        call flux_state(kink, given)
+        call family_study('')
+        rate(3) = found_growth*e*given%b0; free = .false.
+    end function flux_rates
 
     real(dp) function pinch_eigenvalue(k, t, flux) result(lambda)
         ! Lowest omega^2 mu0 rho a^2/B(0)^2 of m = 1 in the pinch of radius 1 with the axial
@@ -407,7 +451,7 @@ contains
         integer :: status, unit
         call sf_write_wout(map, path, 801, status)
         if (status /= 0) error stop 'wout: write'
-        call vmec_flux_read(path, 1.0_dp, state, status, reason)
+        call vmec_flux_read(path, 1.0_dp, state, status, reason, anisotropic=.true.)
         if (status /= 0) error stop 'wout: read'
         open (newunit=unit, file=path); close (unit, status='delete')
     end subroutine flux_state

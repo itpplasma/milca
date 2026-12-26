@@ -19,9 +19,9 @@ module milca_ideal_flux
     use fortsparse, only: csc_z_t, csc_from_triplet, fortsparse_status_t, &
         FORTSPARSE_OK, status_set, FORTSPARSE_INVALID_MATRIX
     use milca_ideal_flux_leaves, only: flux_jets_array, flux_form_matrix_array, &
-        flux_potential_array, flux_coupling_array
+        flux_potential_array, flux_coupling_array, flux_hot_form_array
     use milca_ideal_dw, only: dw_intuitive_terms
-    use milca_flux_chart, only: flux_point_t, flux_equilibrium_t
+    use milca_flux_chart, only: flux_point_t, flux_equilibrium_t, flux_hot_t, flux_hot
     use fortnum_lapack_syev, only: fortnum_zhegv
     implicit none
     private
@@ -177,22 +177,35 @@ contains
         real(dp), intent(out) :: weight_form(12, 12), weight_mass(3, 3), jac
         integer, intent(out) :: status
         type(flux_point_t) :: e
-        real(dp) :: b(3), g(3, 3), q(3), t(12, 12)
+        real(dp) :: b(3), g(3, 3), q(3), t(12, 12), fast(3), coupling(12, 3)
         call equilibrium%evaluate(rho, theta, zeta, e)
-        call ideal_weights(e, gam, mu, weight_form, weight_mass, jac, b, g, q, t, status)
+        call ideal_weights(e, gam, mu, weight_form, weight_mass, jac, b, g, q, t, fast, coupling, status)
     end subroutine flux_point
 
-    subroutine ideal_weights(e, gam, mu, weight_form, weight_mass, jac, b, g, q, t, status)
+    subroutine ideal_weights(e, gam, mu, weight_form, weight_mass, jac, b, g, q, t, fast, coupling, status)
+        ! q: gradient of the pressure in the force balance, of which the further species has the
+        ! part fast = (dh/ds) grad s. coupling: its work on a field added to curl(xi x B).
         type(flux_point_t), intent(in) :: e
         real(dp), intent(in) :: gam, mu
         real(dp), intent(out) :: weight_form(12, 12), weight_mass(3, 3), jac, b(3), &
-            g(3, 3), q(3), t(12, 12)
+            g(3, 3), q(3), t(12, 12), fast(3), coupling(12, 3)
         integer, intent(out) :: status
-        real(dp) :: c(12, 12)
+        real(dp) :: c(12, 12), added(12, 12), normal(3)
+        type(flux_hot_t) :: hot
         status = 1
         call flux_jets_array(e%xu, e%xuu, e%psi1, e%psi2, e%iota, e%iota1, &
             e%pp, e%lam, jac, b, g, q, t)
+        fast = 0; coupling = 0; added = 0
+        if (any(abs(e%hot) > 0)) then
+            hot = flux_hot(e, norm2(b), mu)
+            normal = [e%xu(2, 2)*e%xu(3, 3) - e%xu(3, 2)*e%xu(2, 3), e%xu(3, 2)*e%xu(1, 3) - e%xu(1, 2)*e%xu(3, 3), &
+                e%xu(1, 2)*e%xu(2, 3) - e%xu(2, 2)*e%xu(1, 3)]/jac
+            fast = hot%slope*normal
+            q = q + fast
+            call flux_hot_form_array(b, g, hot%tau, hot%mirror, hot%slope_e*normal, mu, added, coupling)
+        end if
         call flux_form_matrix_array(b, g, q, e%p, gam, mu, c)
+        c = c + added
         weight_form = matmul(transpose(t), matmul(c, t))
         weight_mass = e%density*matmul(transpose(t(1:3, 1:3)), t(1:3, 1:3))
         if (.not. all(ieee_is_finite(weight_form))) return
@@ -228,19 +241,19 @@ contains
         type(flux_point_t) :: e
         real(dp) :: b(3), g(3, 3), q(3), t(12, 12), r(3, 9), gup(3, 3), h(12, 3), v(12, 3), &
             across(3, 3), strain(1, 12), velocity(3), advection(3, 12), &
-            shear(12, 12), deform(3, 3)
+            shear(12, 12), deform(3, 3), fast(3), coupling(12, 3)
         integer :: j
         ! Position of d_i xi_j for that of d_j xi_i in the rows of t.
         integer, parameter :: flip(9) = [4, 7, 10, 5, 8, 11, 6, 9, 12]
         weight_form = 0; weight_damping = 0; weight_velocity = 0; rotation = 0
         call equilibrium%evaluate(rho, theta, zeta, e)
         call ideal_weights(e, gam, mu, weight_form(1:12, 1:12), weight_mass, &
-            jac, b, g, q, t, status)
+            jac, b, g, q, t, fast, coupling, status)
         if (.not. e%conductivity > 0) status = 1
         if (status /= 0) return
         call flux_potential_array(e%xu, r, gup)
         call flux_coupling_array(b, g, q, mu, h, v)
-        weight_form(1:12, 16:24) = matmul(transpose(t), matmul(h, r))
+        weight_form(1:12, 16:24) = matmul(transpose(t), matmul(h + coupling, r))
         weight_form(16:24, 1:12) = matmul(transpose(r), matmul(transpose(v), t))
         weight_form(16:24, 16:24) = matmul(transpose(r), r)/mu
         weight_velocity = nu*matmul(transpose(t(4:12, :)), t(4:12, :) + t(flip, :))
@@ -253,6 +266,7 @@ contains
             weight_velocity = weight_velocity + 3*parallel*matmul(transpose(strain), strain)
         end if
         if (drift /= 0) then
+            q = q - fast ! drift of the ions of the plasma
             velocity = drift*[b(2)*q(3) - b(3)*q(2), b(3)*q(1) - b(1)*q(3), &
                 b(1)*q(2) - b(2)*q(1)]/dot_product(b, b)
             across = t(1:3, 1:3) - spread(b, 2, 3)*spread(matmul(b, t(1:3, 1:3)), 1, 3) &

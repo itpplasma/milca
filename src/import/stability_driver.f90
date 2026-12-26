@@ -154,16 +154,21 @@ contains
             call terpsichore_equilibrium_read(path, r0, eq, ok, reason)
         else
             if (.not. r0 > 0) then
-                call vmec_flux_read(path, 1.0_dp, eq, ok, reason)
+                call vmec_flux_read(path, 1.0_dp, eq, ok, reason, anisotropic=.true.)
                 if (ok == 0) r0 = axis_radius(eq)
             end if
-            call vmec_flux_read(path, r0, eq, ok, reason)
+            call vmec_flux_read(path, r0, eq, ok, reason, anisotropic=.true.)
         end if
         if (ok /= 0) call fail(trim(reason))
         if (.not. allocated(given)) r0 = eq%r0
         eq%straight = chart == 'pest'
         eq%density_s = density; eq%conductivity_s = conductivity
         if (r0 > 0) eq%rotation_s = rotation/r0
+        if (.not. allocated(eq%hot)) return
+        if (problem == 'ballooning' .or. chart == 'boozer' .or. chart == 'hamada') call fail( &
+            "hot_pressure of the equilibrium excludes problem = 'ballooning' and the charts boozer and hamada")
+        if (free .and. abs(eq%hot%at(1.0_dp)) > 1e-10_dp*abs(eq%hot%at(0.0_dp))) &
+            call fail('a free edge needs hot_pressure = 0 there')
     end subroutine load
 
     subroutine force_balance(eq)
@@ -643,7 +648,8 @@ contains
     end function packed_edges
 
     subroutine program_defaults()
-        chart = 'boozer'; aligned = .true.; conjugates = .true.; r0 = 0; core = 1e-3_dp
+        ! A larger core holds a mode that shifts the axis: s = 1e-3 lowers its growth rate by 1 %.
+        chart = 'boozer'; aligned = .true.; conjugates = .true.; r0 = 0; core = 1e-6_dp
         bm = 24; bk = 8; bnt = 96; bnz = 64; ntheta = 64; nzeta = 24; growth = 0
         ksides = 2; search = .true.
     end subroutine program_defaults

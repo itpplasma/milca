@@ -28,6 +28,9 @@ error of MILCA and M3D-C1.
 `cylinder_wall_kink.py R0 TAU [THICKNESS ROUT]` solves the external kink of a cylinder of finite length with a resistive wall
 of finite thickness, the reference for M3D-C1.
 
+`anisotropic_pinch.py T_PERP_OVER_T_PAR RESISTIVITY|free [POINTS]` solves the m = 1 mode of a straight pinch with T_perp /= T_par. Its rates are the
+reference of `map_spectrum_pinch`.
+
 ## Equilibria
 
 The last six scripts use the [vmecpp](https://pypi.org/project/vmecpp/) package,

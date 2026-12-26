@@ -296,9 +296,9 @@ program nested_equilibrium
         hot%anisotropy = hot_anisotropy; hot%critical_field = hot_critical_field
         if (.not. hot%valid()) error stop 'nested_equilibrium: hot_pressure needs' &
             //' hot_critical_field > 0 and hot_anisotropy > 0'
-        if (direction /= 'inverse' .or. bootstrap .or. len_trim(wout_file) > 0 &
-            .or. len_trim(coil_growth_file) > 0) error stop 'nested_equilibrium: hot_pressure excludes' &
-            //" direction = 'direct', bootstrap, wout_file and coil_growth_file, which need p = p(s)"
+        if (direction /= 'inverse' .or. bootstrap .or. len_trim(coil_growth_file) > 0) &
+            error stop 'nested_equilibrium: hot_pressure excludes' &
+            //" direction = 'direct', bootstrap and coil_growth_file, which need p = p(s)"
     end if
     if (mass_density > 0 .and. (direction /= 'inverse' .or. free_boundary .or. along_curve .or. &
         lambda_form /= 'harmonic')) error stop 'nested_equilibrium: mass_density needs a fixed boundary,' &

@@ -15,11 +15,14 @@ module milca_ideal_flux_vmec
     ! omega^2/omega_A^2 = lambda r0^2 for omega_A = B0/(r0 sqrt(mu0 rho)).
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use netcdf, only: nf90_open, nf90_close, nf90_inq_varid, nf90_get_var, &
+        nf90_inquire_variable, nf90_inquire_dimension, &
         NF90_NOWRITE, NF90_NOERR
     use milca_vmec_state, only: vmec_state_t, vmec_state_read, vmec_state_set, vmec_state_jet, &
         spline_moments, radial_spline
     use milca_ideal_flux, only: flux_equilibrium_t, flux_point_t
     use milca_ideal_flux_leaves, only: flux_toroidal_chart, flux_straight_angle
+    use milca_flux_chart, only: flux_hot_t, flux_hot
+    use milca_hot_pressure, only: hot_pressure_t
     implicit none
     private
     public :: vmec_flux_t, vmec_flux_read, vmec_flux_set, vmec_force_error
@@ -43,17 +46,22 @@ module milca_ideal_flux_vmec
         real(dp), allocatable :: iota(:, :), iota_m(:, :), pres(:, :), pres_m(:, :)
         !> R B_phi averaged over the surface over its edge value, half grid, from a file only.
         real(dp), allocatable :: poloidal_current(:)
+        !> Pressure of a further species with T_perp /= T_par, mu0 p/B0^2 and B in units of B0.
+        type(hot_pressure_t), allocatable :: hot
     contains
         procedure :: evaluate => vmec_evaluate
     end type vmec_flux_t
 contains
-    subroutine vmec_flux_read(path, r0, eq, status, reason)
+    subroutine vmec_flux_read(path, r0, eq, status, reason, anisotropic)
         character(*), intent(in) :: path
         real(dp), intent(in) :: r0
         type(vmec_flux_t), intent(out) :: eq
         integer, intent(out) :: status
         character(*), intent(out) :: reason
-        integer :: ncid, signgs, ns, id, ok
+        !> The caller takes a species with T_perp /= T_par into account. Without it such a file is refused.
+        logical, intent(in), optional :: anisotropic
+        type(hot_pressure_t) :: hot
+        integer :: ncid, signgs, ns, id, ok, dims(1), n
         real(dp), allocatable :: bvco(:)
         call vmec_state_read(path, eq%state, status, reason)
         if (status /= 0) return
@@ -77,9 +85,28 @@ contains
         else
             ok = 1
         end if
+        n = 0
+        if (nf90_inq_varid(ncid, 'hot_pressure', id) == NF90_NOERR) then
+            if (nf90_inquire_variable(ncid, id, dimids=dims) /= NF90_NOERR) ok = 1
+            if (nf90_inquire_dimension(ncid, dims(1), len=n) /= NF90_NOERR) ok = 1
+            allocate (hot%profile(n))
+            if (nf90_get_var(ncid, id, hot%profile) /= NF90_NOERR) ok = 1
+            if (nf90_inq_varid(ncid, 'hot_anisotropy', id) /= NF90_NOERR) ok = 1
+            if (nf90_get_var(ncid, id, hot%anisotropy) /= NF90_NOERR) ok = 1
+            if (nf90_inq_varid(ncid, 'hot_critical_field', id) /= NF90_NOERR) ok = 1
+            if (nf90_get_var(ncid, id, hot%critical_field) /= NF90_NOERR) ok = 1
+        end if
         id = nf90_close(ncid)
         if (ok /= 0) then
-            reason = 'wout file without signgs or bvco'; return
+            reason = 'wout file without signgs or bvco, or with an incomplete hot_pressure'; return
+        end if
+        if (n > 0) then
+            ok = 1
+            if (present(anisotropic)) ok = merge(0, 1, anisotropic)
+            if (ok /= 0) then
+                reason = 'the equilibrium has hot_pressure, an anisotropic pressure, which is not supported here'
+                return
+            end if
         end if
         ! bvco lives on the half grid; its edge value by linear extrapolation.
         eq%r0 = r0
@@ -90,6 +117,10 @@ contains
         eq%poloidal_current = abs(bvco)/(eq%b0*r0)
         eq%phis = signgs*eq%state%phiedge/(twopi*eq%b0)
         call set_profiles(eq, eq%state%iotaf, mu0*eq%state%presf/eq%b0**2)
+        if (n > 0) then
+            hot%profile = mu0*hot%profile/eq%b0**2; hot%critical_field = hot%critical_field/eq%b0
+            allocate (eq%hot, source=hot)
+        end if
         status = 0
     end subroutine vmec_flux_read
 
@@ -168,6 +199,14 @@ contains
         point%xuu(:, 3, 1) = point%xuu(:, 1, 3)
         point%xuu(:, 3, 2) = point%xuu(:, 2, 3)
         point%x = [sr(1)*cos(zeta), sr(1)*sin(zeta), sz(1)]
+        if (allocated(self%hot)) then
+            point%anisotropy = self%hot%anisotropy; point%critical_field = self%hot%critical_field
+            do it = size(self%hot%profile), 1, -1
+                point%hot(1) = point%hot(1)*s + point%hot(0)
+                point%hot(0) = point%hot(0)*s + self%hot%profile(it)
+            end do
+            point%hot(1) = 2*rho*point%hot(1)
+        end if
         point%psi1 = 2*rho*self%phis
         point%psi2 = 2*self%phis
         call radial_spline(self%state%sf, self%iota, self%iota_m, s, v, d1, d2)
@@ -195,35 +234,35 @@ contains
     end subroutine vmec_evaluate
 
     real(dp) function vmec_force_error(eq) result(worst)
-        ! Largest mean of |(J x B - grad p)_rho|/|dp/drho| over five surfaces. The stability
+        ! Largest mean of |(J x B - grad p)_rho|/|dp/drho| over five surfaces, for a further species
+        ! with J the curl of tau B/mu0 and dp/drho that at fixed B (flux_hot). The stability
         ! solvers take grad p for J x B, so a large error makes their result meaningless.
         type(vmec_flux_t), intent(in) :: eq
         real(dp), parameter :: twopi = 2*acos(-1.0_dp), s(5) = [0.1_dp, 0.3_dp, 0.5_dp, &
             0.7_dp, 0.9_dp], step = 1e-4_dp
-        type(flux_point_t) :: pt
-        real(dp) :: low(3, 3), high(3, 3), bu(3), by(3), x(3), total, error
+        real(dp) :: low(3, 3), high(3, 3), bu(3), by(3), x(3), total, error, slope
         integer :: k, i, j, c, nt, nz
         nt = 2*maxval(eq%state%m) + 1; nz = 2*nint(maxval(abs(eq%state%xn))/eq%state%nfp) + 1
         worst = 0; c = 0
         do k = 1, size(s)
             error = 0; total = 0
             !$omp parallel do collapse(2) reduction(+: error, total) default(shared) &
-            !$omp private(pt, low, high, bu, by, x, c)
+            !$omp private(low, high, bu, by, x, c, slope)
             do i = 0, nt - 1
                 do j = 0, nz - 1
                     x = [sqrt(s(k)), twopi*i/nt, twopi*j/(nz*eq%state%nfp)]
                     do c = 1, 3
                         x(c) = x(c) - step
-                        call covariant(eq, x, low(:, c), by, pt)
+                        call covariant(eq, x, low(:, c), by, slope)
                         x(c) = x(c) + 2*step
-                        call covariant(eq, x, high(:, c), by, pt)
+                        call covariant(eq, x, high(:, c), by, slope)
                         x(c) = x(c) - step
                     end do
                     low = (high - low)/(2*step)
-                    call covariant(eq, x, bu, by, pt)
+                    call covariant(eq, x, bu, by, slope)
                     error = error + abs((low(1, 3) - low(3, 1))*by(3) &
-                        - (low(2, 1) - low(1, 2))*by(2) - pt%pp)
-                    total = total + abs(pt%pp)
+                        - (low(2, 1) - low(1, 2))*by(2) - slope)
+                    total = total + abs(slope)
                 end do
             end do
             !$omp end parallel do
@@ -232,12 +271,14 @@ contains
         end do
     end function vmec_force_error
 
-    subroutine covariant(eq, x, bl, bu, pt)
-        ! Covariant and contravariant components of B in units of B0.
+    subroutine covariant(eq, x, bl, bu, slope)
+        ! Covariant components of tau B and contravariant ones of B in units of B0, and the
+        ! derivative of the pressure in rho at fixed B.
         type(vmec_flux_t), intent(in) :: eq
         real(dp), intent(in) :: x(3)
-        real(dp), intent(out) :: bl(3), bu(3)
-        type(flux_point_t), intent(out) :: pt
+        real(dp), intent(out) :: bl(3), bu(3), slope
+        type(flux_point_t) :: pt
+        type(flux_hot_t) :: hot
         real(dp) :: jac
         call eq%evaluate(x(1), x(2), x(3), pt)
         associate (a => pt%xu)
@@ -247,5 +288,9 @@ contains
         end associate
         bu = pt%psi1/jac*[0.0_dp, pt%iota - pt%lam(2), 1 + pt%lam(1)]
         bl = matmul(transpose(pt%xu), matmul(pt%xu, bu))
+        slope = pt%pp
+        if (.not. allocated(eq%hot)) return
+        hot = flux_hot(pt, sqrt(dot_product(bl, bu)), 1.0_dp)
+        bl = hot%tau*bl; slope = slope + hot%slope
     end subroutine covariant
 end module milca_ideal_flux_vmec
