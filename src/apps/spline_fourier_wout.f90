@@ -5,7 +5,7 @@ module milca_spline_fourier_wout
     ! only the radial grid changes.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use netcdf, only: nf90_create, nf90_close, nf90_def_dim, nf90_def_var, nf90_enddef, &
-        nf90_put_var, NF90_CLOBBER, NF90_DOUBLE, NF90_INT, NF90_NOERR, NF90_EINVAL
+        nf90_put_var, NF90_CLOBBER, NF90_DOUBLE, NF90_INT, NF90_NOERR
     use milca_spline_fourier_map, only: sf_map_t, sf_map_point, SF_R, SF_Z, SF_LAMBDA
     use milca_spline_fourier_surfaces, only: sf_surfaces_t, sf_to_surfaces
     implicit none
@@ -23,10 +23,7 @@ contains
         type(sf_surfaces_t) :: surfaces
         real(dp), dimension(ns) :: s, iotas, pres, bvco, buco
         real(dp) :: unused, x(3), b(3), jac, v(10)
-        integer :: j, k, l, point_status, file, nmode, dims(2), ids(20)
-        ! The file has no place for an anisotropic pressure.
-        status = NF90_EINVAL
-        if (allocated(map%hot)) return
+        integer :: j, k, l, point_status, file, nmode, dims(3), ids(23)
         s = [((j - 1.0_dp)/(ns - 1), j=1, ns)]
         nmode = count(map%odd == 0)
         iotas = 0; pres = 0; bvco = 0; buco = 0
@@ -59,20 +56,27 @@ contains
         call define(5, 'signgs', NF90_INT, [integer ::])
         call define(6, 'xm', NF90_DOUBLE, dims(:1))
         call define(7, 'xn', NF90_DOUBLE, dims(:1))
-        call define(8, 'phi', NF90_DOUBLE, dims(2:))
-        call define(9, 'iotaf', NF90_DOUBLE, dims(2:))
-        call define(10, 'iotas', NF90_DOUBLE, dims(2:))
-        call define(11, 'presf', NF90_DOUBLE, dims(2:))
-        call define(12, 'pres', NF90_DOUBLE, dims(2:))
-        call define(13, 'bvco', NF90_DOUBLE, dims(2:))
-        call define(14, 'buco', NF90_DOUBLE, dims(2:))
-        call define(15, 'rmnc', NF90_DOUBLE, dims)
-        call define(16, 'zmns', NF90_DOUBLE, dims)
-        call define(17, 'lmns', NF90_DOUBLE, dims)
+        call define(8, 'phi', NF90_DOUBLE, dims(2:2))
+        call define(9, 'iotaf', NF90_DOUBLE, dims(2:2))
+        call define(10, 'iotas', NF90_DOUBLE, dims(2:2))
+        call define(11, 'presf', NF90_DOUBLE, dims(2:2))
+        call define(12, 'pres', NF90_DOUBLE, dims(2:2))
+        call define(13, 'bvco', NF90_DOUBLE, dims(2:2))
+        call define(14, 'buco', NF90_DOUBLE, dims(2:2))
+        call define(15, 'rmnc', NF90_DOUBLE, dims(:2))
+        call define(16, 'zmns', NF90_DOUBLE, dims(:2))
+        call define(17, 'lmns', NF90_DOUBLE, dims(:2))
         if (map%asymmetric) then
-            call define(18, 'rmns', NF90_DOUBLE, dims)
-            call define(19, 'zmnc', NF90_DOUBLE, dims)
-            call define(20, 'lmnc', NF90_DOUBLE, dims)
+            call define(18, 'rmns', NF90_DOUBLE, dims(:2))
+            call define(19, 'zmnc', NF90_DOUBLE, dims(:2))
+            call define(20, 'lmnc', NF90_DOUBLE, dims(:2))
+        end if
+        if (allocated(map%hot)) then
+            ! An addition to VMEC's format, presf stays the isotropic pressure alone.
+            call check(nf90_def_dim(file, 'hot_coefficient', size(map%hot%profile), dims(3)))
+            call define(21, 'hot_pressure', NF90_DOUBLE, dims(3:))
+            call define(22, 'hot_anisotropy', NF90_DOUBLE, [integer ::])
+            call define(23, 'hot_critical_field', NF90_DOUBLE, [integer ::])
         end if
         call check(nf90_enddef(file))
         call check(nf90_put_var(file, ids(1), ns))
@@ -96,6 +100,11 @@ contains
             call check(nf90_put_var(file, ids(18), surfaces%c(nmode + 1:, :, SF_R)))
             call check(nf90_put_var(file, ids(19), -surfaces%c(nmode + 1:, :, SF_Z)))
             call check(nf90_put_var(file, ids(20), -surfaces%c(nmode + 1:, :, SF_LAMBDA)))
+        end if
+        if (allocated(map%hot)) then
+            call check(nf90_put_var(file, ids(21), map%hot%profile/mu0))
+            call check(nf90_put_var(file, ids(22), map%hot%anisotropy))
+            call check(nf90_put_var(file, ids(23), map%hot%critical_field))
         end if
         call check(nf90_close(file))
     contains

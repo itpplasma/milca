@@ -138,6 +138,43 @@ nfp/2 (n0 and -n0 are complex conjugates). The map lane carries only
 n in nfp Z, the periodic family, so its Hessian cannot see an antiperiodic
 mode.
 
+## Anisotropic pressure
+
+A species with the parallel pressure h(s, B) of a [nested equilibrium](spline-fourier-map.md#anisotropic-pressure) adds -h to the
+energy density. With \(e=B^2/2\mu_0\) and \(\mathbf b=\mathbf B/B\)
+
+\[
+\tau=1-h_e,\qquad \sigma=\tau-2e\,h_{ee},\qquad \mathbf K=\frac1{\mu_0}\nabla\times(\tau\mathbf B),\qquad
+\mathbf K\times\mathbf B=(p'+h_s)\nabla s. \tag{S3.47}
+\]
+
+The flow of the displacement carries s and freezes the flux: \(\delta_1s=-\boldsymbol\xi\cdot\nabla s=-X\),
+\(\delta_2s=\tfrac12\boldsymbol\xi\cdot\nabla X\), \(\delta_1\mathbf B=\mathbf Q=\nabla\times(\boldsymbol\xi\times\mathbf B)\),
+\(\delta_2\mathbf B=\tfrac12\nabla\times(\boldsymbol\xi\times\mathbf Q)\). The second variation of \(\int(e-p-h)\,dV\), with
+\(\int(p'+h_s)\,\boldsymbol\xi\cdot\nabla X\,dV\) integrated by parts, is
+
+\[
+2\delta W=\int\Big[\frac{\tau}{\mu_0}Q_\perp^2+\frac{\sigma}{\mu_0}Q_\parallel^2+\mathbf K\cdot(\boldsymbol\xi\times\mathbf Q)
++(p'+h_s)X\,\nabla\cdot\boldsymbol\xi+h_{es}X\Big(\frac{2\mathbf B\cdot\mathbf Q}{\mu_0}+\boldsymbol\xi\cdot\nabla e\Big)\Big]dV. \tag{S3.48}
+\]
+
+For h = 0 this is the isotropic form at adiabatic index 0. As in (S3.0) K takes only its parallel part from curl B,
+\(\mu_0\mathbf K\cdot\mathbf B=\tau\,\mathbf B\cdot\nabla\times\mathbf B\). In a resistive plasma the field
+\(\mathbf B_1=\nabla\times\mathbf a\) is added to Q, and s still moves with the plasma. Its work on the test displacement is
+
+\[
+\int\Big[\frac{\tau}{\mu_0}\mathbf Q'_\perp\cdot\mathbf B_{1\perp}+\frac{\sigma}{\mu_0}Q'_\parallel B_{1\parallel}
+-\boldsymbol\xi'\cdot(\mathbf K\times\mathbf B_1)+\frac{h_{es}}{\mu_0}X'\,\mathbf B\cdot\mathbf B_1\Big]dV. \tag{S3.49}
+\]
+
+- Ohm's law keeps \(\mu_0\mathbf J=\nabla\times\mathbf B\).
+- The leaf `flux_hot_form` emits the difference to the isotropic matrices at the pressure gradient \((p'+h_s)\nabla s\).
+- A free edge needs h = 0 there. The vacuum energy is then that of the isotropic plasma.
+- The kinetic response of the species is left out, which overestimates the growth rate where its distribution falls with the energy.
+- Boozer and Hamada angles need \(\mathbf J\cdot\nabla s=0\) and do not exist here. Local ballooning and Mercier criteria are not extended.
+
+`map_spectrum_pinch` compares ideal, resistive and free-edge rates with a [straight pinch](stability-benchmarks.md#hessian-of-the-map-energy).
+
 ## Local ballooning limit
 
 A pressure-driven mode with a large toroidal mode number n is narrow across the

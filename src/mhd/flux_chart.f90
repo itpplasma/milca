@@ -5,9 +5,10 @@ module milca_flux_chart
     ! angle (milca_ideal_flux_vmec, milca_ideal_flux_tokamak), Boozer and
     ! Hamada angles (milca_flux_sfl) over any of them.
     use, intrinsic :: iso_fortran_env, only: dp => real64
+    use milca_hot_pressure, only: hot_pressure_t
     implicit none
     private
-    public :: flux_point_t, flux_equilibrium_t
+    public :: flux_point_t, flux_equilibrium_t, flux_hot_t, flux_hot
 
     !> Pointwise equilibrium data at (rho, theta, zeta): Cartesian chart jets,
     !> toroidal flux per radian psi(rho), iota, lambda jets, pressure, density.
@@ -26,6 +27,9 @@ module milca_flux_chart
         real(dp) :: conductivity = 1
         !> Angular velocity of a flow along zeta and its first two derivatives in rho.
         real(dp) :: rotation(0:2) = 0
+        !> Parallel pressure of a further species at the critical field, with its derivative in rho,
+        !> T_perp/T_par and the critical field (milca_hot_pressure).
+        real(dp) :: hot(0:1) = 0, anisotropy = 1, critical_field = 1
     end type flux_point_t
 
     !> An equilibrium on nested surfaces, evaluated pointwise.
@@ -33,6 +37,12 @@ module milca_flux_chart
     contains
         procedure(flux_evaluate), deferred :: evaluate
     end type flux_equilibrium_t
+
+    !> Coefficients of the parallel pressure h(s, B) of the further species, e = B^2/(2 mu):
+    !> tau = 1 - h_e, mirror = tau - 2 e h_ee and the derivatives of h and h_e in rho at fixed e.
+    type :: flux_hot_t
+        real(dp) :: tau, mirror, slope, slope_e, curvature
+    end type flux_hot_t
 
     abstract interface
         subroutine flux_evaluate(self, rho, theta, zeta, point)
@@ -42,4 +52,18 @@ module milca_flux_chart
             type(flux_point_t), intent(out) :: point
         end subroutine flux_evaluate
     end interface
+contains
+    pure type(flux_hot_t) function flux_hot(point, field, mu) result(hot)
+        type(flux_point_t), intent(in) :: point
+        real(dp), intent(in) :: field, mu !! B and mu0 in the units of the point
+        type(hot_pressure_t) :: species
+        real(dp) :: h, he, hee, e
+        species%anisotropy = point%anisotropy; species%critical_field = point%critical_field
+        e = field**2/(2*mu)
+        call species%parallel(1.0_dp, e, mu, h, he, hee)
+        hot%tau = 1 - point%hot(0)*he
+        hot%curvature = point%hot(0)*hee
+        hot%mirror = hot%tau - 2*e*hot%curvature
+        hot%slope = point%hot(1)*h; hot%slope_e = point%hot(1)*he
+    end function flux_hot
 end module milca_flux_chart

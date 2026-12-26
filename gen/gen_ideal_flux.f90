@@ -105,6 +105,7 @@ program gen_ideal_flux
     call writer%emit('flux_metric', inames(1:27), [character(8) :: 'jacr', &
         'gr1', 'gr2', 'gr3', 'gz1', 'gz2', 'gz3'], [jacu(1), dual(:, 1), dual(:, 3)])
     call emit_form_matrix()
+    call emit_hot_form()
     call emit_energy_gradient()
     call emit_resistive_gradient()
     call emit_potential()
@@ -245,6 +246,62 @@ contains
         call writer%emit('flux_form_matrix', [character(8) :: names(1:15), &
             names(16), names(17), names(18)], cn, cm)
     end subroutine emit_form_matrix
+
+    subroutine emit_hot_form()
+        ! What the parallel pressure h(s, B) of a further species adds to the matrices of
+        ! emit_form_matrix and emit_coupling at the pressure gradient q = grad p + (dh/ds) grad s
+        ! (docs/stability-flux-coordinates.md, (S3.47)-(S3.50)), e = B^2/(2 mu):
+        ! tau = 1 - h_e, mirror = tau - 2 e h_ee, w = h_es grad s. With Q = curl(xi x B),
+        !   (tau - 1)|Q|^2/mu + (mirror - tau)(b.Q)^2/mu + (K - J).(xi x Q)
+        !     + (xi.w)(2 B.Q/mu + xi.grad e),   K - J = (tau - 1)(J.B) B/B^2,
+        ! and for a field b' added to Q the work of the test displacement eta on it,
+        !   (tau - 1) Q.b'/mu + (mirror - tau)(b.Q)(b.b')/mu - eta.((K - J) x b')
+        !     + (eta.w)(B.b')/mu.
+        type(expr_t) :: bb(3), gg(3, 3), tau, mirror, w(3), mu, x(3), aa(3, 3), y(3), c(3, 3), &
+            be(3), qx(3), qy(3), cur(3), rise(3), curl(3), form, work, square, vx(12), vy(12), o(180)
+        character(8) :: an(18), on(180)
+        integer :: kk, ll
+        do i = 1, 3
+            write(an(i), '(a,i1)') 'b', i; bb(i) = sym(trim(an(i)))
+            write(an(14 + i), '(a,i1)') 'w', i; w(i) = sym(trim(an(14 + i)))
+            x(i) = sym('u'//achar(48 + i)); y(i) = sym('v'//achar(48 + i))
+            be(i) = sym('f'//achar(48 + i))
+            do j = 1, 3
+                write(an(3 + i + 3*(j - 1)), '(a,i1,i1)') 'g', i, j
+                gg(i, j) = sym(trim(an(3 + i + 3*(j - 1))))
+                aa(i, j) = sym('a'//achar(48 + i)//achar(48 + j))
+                c(i, j) = sym('c'//achar(48 + i)//achar(48 + j))
+                vx(3 + i + 3*(j - 1)) = aa(i, j); vy(3 + i + 3*(j - 1)) = c(i, j)
+            end do
+        end do
+        vx(1:3) = x; vy(1:3) = y
+        an(13:14) = [character(8) :: 'tau', 'mirror']; an(18) = 'mu'
+        tau = sym('tau'); mirror = sym('mirror'); mu = sym('mu')
+        square = dot3(bb, bb)
+        curl = [gg(3, 2) - gg(2, 3), gg(1, 3) - gg(3, 1), gg(2, 1) - gg(1, 2)]
+        do i = 1, 3
+            cur(i) = (tau - 1)*dot3(curl, bb)*bb(i)/(mu*square)
+            rise(i) = dot3(bb, gg(:, i))/mu
+        end do
+        qx = qfield(bb, x, aa, gg); qy = qfield(bb, y, c, gg)
+        form = (tau - 1)*dot3(qx, qy)/mu + (mirror - tau)*dot3(bb, qx)*dot3(bb, qy)/(mu*square) &
+            - (dot3(y, cross(cur, qx)) + dot3(x, cross(cur, qy)))/2 &
+            + (dot3(x, w)*dot3(bb, qy) + dot3(y, w)*dot3(bb, qx))/mu &
+            + (dot3(x, w)*dot3(y, rise) + dot3(y, w)*dot3(x, rise))/2
+        work = (tau - 1)*dot3(qx, be)/mu + (mirror - tau)*dot3(bb, qx)*dot3(bb, be)/(mu*square) &
+            - dot3(x, cross(cur, be)) + dot3(x, w)*dot3(bb, be)/mu
+        do kk = 1, 12
+            do ll = 1, 12
+                o(kk + 12*(ll - 1)) = diff(diff(form, vy(kk)), vx(ll))
+                write(on(kk + 12*(ll - 1)), '(a,i2.2,i2.2)') 'c', kk, ll
+            end do
+            do ll = 1, 3
+                o(144 + kk + 12*(ll - 1)) = diff(diff(work, vx(kk)), be(ll))
+                write(on(144 + kk + 12*(ll - 1)), '(a,i2.2,i2.2)') 'h', kk, ll
+            end do
+        end do
+        call writer%emit('flux_hot_form', an, on, o)
+    end subroutine emit_hot_form
 
     subroutine emit_energy_gradient()
         ! sqrt(g) (form(xi, xi) - lambda rho |xi|^2) of real density jets and its
@@ -917,6 +974,13 @@ contains
         call writer%line('    real(dp), intent(out) :: c(12,12)')
         call wrapped_call('flux_form_matrix', args)
         call writer%line('end subroutine flux_form_matrix_array')
+        call writer%line('pure subroutine flux_hot_form_array(b, g, tau, mirror, w, mu, c, h)')
+        call writer%line('    use, intrinsic :: iso_fortran_env, only: dp => real64')
+        call writer%line('    real(dp), intent(in) :: b(3), g(3,3), tau, mirror, w(3), mu')
+        call writer%line('    real(dp), intent(out) :: c(12,12), h(12,3)')
+        call wrapped_call('flux_hot_form', elements('b', 3)//','//elements('g', 3, 3)//',tau,mirror,' &
+            //elements('w', 3)//',mu,'//elements('c', 12, 12)//','//elements('h', 12, 3))
+        call writer%line('end subroutine flux_hot_form_array')
         call emit_gradient_wrappers()
         call emit_resistive_wrappers()
         call emit_ballooning_wrapper()

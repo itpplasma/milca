@@ -30,6 +30,9 @@ or resistive wall.
 | [GVEC](https://gitlab.mpcdf.mpg.de/gvec-group/gvec) | `*_State_*.dat` | `gvec precise_qa.ini` |
 | TERPSICHORE | `fort.18` | [below](#terpsichore-files) |
 
+An equilibrium with [`hot_pressure`](../nested-equilibrium.html), an anisotropic pressure, needs the charts `pest` or `vmec` and excludes
+`problem = 'ballooning'`. With `free` it needs `hot_pressure` = 0 at the edge.
+
 The three inputs in
 [`examples/stability`](https://github.com/itpplasma/milca/tree/main/examples/stability) describe the
 same plasma, the precise quasi-axisymmetric stellarator with 1 % beta, major radius 1 m and 1 T.
@@ -395,7 +398,7 @@ nested surfaces need a current sheet.
 | `mstep` | 2 | shift in m per neighbouring n, see above |
 | `accuracy` | 0 | relative accuracy of the growth rate under refinement, 0 for a single run |
 | `bound` | 0 | ideal: distance of the [upper bound](#accuracy) of the rate that is tried first, 0 for none, only with `accuracy` = 0 |
-| `cells`, `core` | 48, 1e-3 | radial cells, normalised flux of the rigid core |
+| `cells`, `core` | 48, 1e-6 | radial cells, normalised flux of the rigid core |
 | `pack`, `pack_w`, `pack_iota`, `axis` | 0 | cells concentrated at \(\iota\) = `pack_iota` and, with `axis`, near the axis |
 | `free`, `wall` | F, 0 | free edge, size of the wall relative to the edge |
 | `wall_conductance` | 0 | conductivity times thickness of the wall in S, 0 for an ideal wall |

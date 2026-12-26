@@ -631,6 +631,406 @@ end subroutine flux_form_matrix
 ! Generator revision: 9dde2803f2ac7c9b1ab888932ed1a567e427483f
 ! Regenerate with: gen_ideal_flux from pinned FortSym build
 
+pure elemental subroutine flux_hot_form(b1, b2, b3, g11, g21, g31, g12, g22, g32, g13, g23, g33, &
+        tau, mirror, w1, w2, w3, mu, c0101, c0201, c0301, c0401, c0501, c0601, c0701, c0801, c0901, c1001, &
+        c1101, c1201, c0102, c0202, c0302, c0402, c0502, c0602, c0702, c0802, c0902, c1002, c1102, c1202, &
+        c0103, c0203, c0303, c0403, c0503, c0603, c0703, c0803, c0903, c1003, c1103, c1203, c0104, c0204, &
+        c0304, c0404, c0504, c0604, c0704, c0804, c0904, c1004, c1104, c1204, c0105, c0205, c0305, c0405, &
+        c0505, c0605, c0705, c0805, c0905, c1005, c1105, c1205, c0106, c0206, c0306, c0406, c0506, c0606, &
+        c0706, c0806, c0906, c1006, c1106, c1206, c0107, c0207, c0307, c0407, c0507, c0607, c0707, c0807, &
+        c0907, c1007, c1107, c1207, c0108, c0208, c0308, c0408, c0508, c0608, c0708, c0808, c0908, c1008, &
+        c1108, c1208, c0109, c0209, c0309, c0409, c0509, c0609, c0709, c0809, c0909, c1009, c1109, c1209, &
+        c0110, c0210, c0310, c0410, c0510, c0610, c0710, c0810, c0910, c1010, c1110, c1210, c0111, c0211, &
+        c0311, c0411, c0511, c0611, c0711, c0811, c0911, c1011, c1111, c1211, c0112, c0212, c0312, c0412, &
+        c0512, c0612, c0712, c0812, c0912, c1012, c1112, c1212, h0101, h0201, h0301, h0401, h0501, h0601, &
+        h0701, h0801, h0901, h1001, h1101, h1201, h0102, h0202, h0302, h0402, h0502, h0602, h0702, h0802, &
+        h0902, h1002, h1102, h1202, h0103, h0203, h0303, h0403, h0503, h0603, h0703, h0803, h0903, h1003, &
+        h1103, h1203)
+    use, intrinsic :: iso_fortran_env, only: dp => real64
+    implicit none
+    real(dp), intent(in) :: b1, b2, b3, g11, g21, g31, g12, g22, g32, g13, g23, g33, tau, mirror, &
+        w1, w2, w3, mu
+    real(dp), intent(out) :: c0101, c0201, c0301, c0401, c0501, c0601, c0701, c0801, c0901, c1001, &
+        c1101, c1201, c0102, c0202, c0302, c0402, c0502, c0602, c0702, c0802, c0902, c1002, c1102, c1202, &
+        c0103, c0203, c0303, c0403, c0503, c0603, c0703, c0803, c0903, c1003, c1103, c1203, c0104, c0204, &
+        c0304, c0404, c0504, c0604, c0704, c0804, c0904, c1004, c1104, c1204, c0105, c0205, c0305, c0405, &
+        c0505, c0605, c0705, c0805, c0905, c1005, c1105, c1205, c0106, c0206, c0306, c0406, c0506, c0606, &
+        c0706, c0806, c0906, c1006, c1106, c1206, c0107, c0207, c0307, c0407, c0507, c0607, c0707, c0807, &
+        c0907, c1007, c1107, c1207, c0108, c0208, c0308, c0408, c0508, c0608, c0708, c0808, c0908, c1008, &
+        c1108, c1208, c0109, c0209, c0309, c0409, c0509, c0609, c0709, c0809, c0909, c1009, c1109, c1209, &
+        c0110, c0210, c0310, c0410, c0510, c0610, c0710, c0810, c0910, c1010, c1110, c1210, c0111, c0211, &
+        c0311, c0411, c0511, c0611, c0711, c0811, c0911, c1011, c1111, c1211, c0112, c0212, c0312, c0412, &
+        c0512, c0612, c0712, c0812, c0912, c1012, c1112, c1212, h0101, h0201, h0301, h0401, h0501, h0601, &
+        h0701, h0801, h0901, h1001, h1101, h1201, h0102, h0202, h0302, h0402, h0502, h0602, h0702, h0802, &
+        h0902, h1002, h1102, h1202, h0103, h0203, h0303, h0403, h0503, h0603, h0703, h0803, h0903, h1003, &
+        h1103, h1203
+    real(dp) :: inv_mu, b2_g21, b3_g31, b1_g11_p_b2_g21_p_b3_g31, g22_p_g33, b2_g21_p_b3_g31, total, &
+        b1_sq, b2_sq, b3_sq, inv_mu_norm_b1_b2_b3_sq, mirror_m_tau, tau_m_one, total_2, b1_g12, b3_g32, &
+        b1_g12_p_b2_g22_p_b3_g32, g11_p_g33, b1_g12_p_b3_g32, total_3, total_4, b1_g13, b2_g23, &
+        b1_g13_p_b2_g23_p_b3_g33, g11_p_g22, b1_g13_p_b2_g23, total_5, total_6, norm_sq_b2_b3, &
+        neg_w1_inv_mu_m_prod, prod_m_prod, neg_g21_inv_mu_tau_m_one, total_7, b1_total_7, &
+        neg_g31_inv_mu_tau_m_one, total_8, b1_total_8, prod, total_9, b2_total_9, neg_b1_g22_p_g33, &
+        norm_sq_b1_b3, prod_p_prod_m_prod, b2_total_8, b3_total_9, b3_total_7, norm_sq_b1_b2, &
+        prod_m_prod_m_prod, total_10, neg_b2_g11_p_g33, neg_w2_inv_mu_m_prod, prod_m_prod_m_prod_2, prod_2, &
+        total_11, b1_total_11, neg_g32_inv_mu_tau_m_one, total_12, b1_total_12, neg_g12_inv_mu_tau_m_one, &
+        total_13, b2_total_13, prod_m_prod_2, b2_total_12, b3_total_13, b3_total_11, prod_p_prod_m_prod_2, &
+        neg_b3_g11_p_g22, neg_w3_inv_mu_m_prod, prod_p_prod_m_prod_3, neg_g23_inv_mu_tau_m_one, total_14, &
+        b1_total_14, prod_3, total_15, b1_total_15, neg_g13_inv_mu_tau_m_one, total_16, b2_total_16, &
+        prod_m_prod_m_prod_3, b2_total_15, b3_total_16, b3_total_14, prod_m_prod_3, inv_mu_tau_m_one, &
+        inv_mu_tau_m_one_p_prod, neg_prod, neg_prod_2, neg_prod_3, total_17, neg_prod_4, neg_prod_5, &
+        total_18, prod_p_inv_mu_tau_m_one, prod_4, prod_5, neg_prod_6, prod_6, prod_7, &
+        inv_mu_tau_m_one_p_prod_2, neg_b1_b2_recip, prod_p_inv_mu_tau_m_one_2, inv_mu_tau_m_one_p_prod_3, &
+        neg_b1_b3_recip, b1_b2_power, prod_8, prod_9, neg_prod_7, prod_p_inv_mu_tau_m_one_3, &
+        neg_b1_b2_recip_2, b2_b3_power, neg_b2_b3_recip, neg_prod_8, total_19, prod_10, neg_prod_9, &
+        neg_b1_b3_recip_2, neg_b2_b3_recip_2, w1_inv_mu_p_prod, w2_inv_mu_p_prod, w3_inv_mu_p_prod, prod_11
+
+    inv_mu = 1.0_dp/mu
+    b2_g21 = b2*g21
+    b3_g31 = b3*g31
+    b1_g11_p_b2_g21_p_b3_g31 = b1*g11 + b2_g21 + b3_g31
+    g22_p_g33 = g22 + g33
+    b2_g21_p_b3_g31 = b2_g21 + b3_g31
+    total = b1*g22_p_g33 - b2_g21_p_b3_g31
+    b1_sq = b1**2
+    b2_sq = b2**2
+    b3_sq = b3**2
+    inv_mu_norm_b1_b2_b3_sq = 1.0_dp/(mu*(b1_sq + b2_sq + b3_sq))
+    mirror_m_tau = mirror - tau
+    tau_m_one = tau - 1
+    total_2 = b1*(g32 - g23) + b2*(g13 - g31) + b3*(g21 - g12)
+    b1_g12 = b1*g12
+    b3_g32 = b3*g32
+    b1_g12_p_b2_g22_p_b3_g32 = b1_g12 + b2*g22 + b3_g32
+    g11_p_g33 = g11 + g33
+    b1_g12_p_b3_g32 = b1_g12 + b3_g32
+    total_3 = b2*g11_p_g33 - b1_g12_p_b3_g32
+    total_4 = inv_mu*(w1*b1_g12_p_b2_g22_p_b3_g32 + w2*b1_g11_p_b2_g21_p_b3_g31)*0.5_dp + inv_mu* &
+        (w1*total_3 + w2*total) + inv_mu_norm_b1_b2_b3_sq*mirror_m_tau*total*total_3 + tau_m_one*(inv_mu* &
+        (g31*g32 - (g12*g22_p_g33 + g21*g11_p_g33)) - inv_mu_norm_b1_b2_b3_sq*(b1*g31 - b2*g32 - b3* &
+        g11_p_g33 + b3*g22_p_g33)*total_2*0.5_dp)
+    b1_g13 = b1*g13
+    b2_g23 = b2*g23
+    b1_g13_p_b2_g23_p_b3_g33 = b1_g13 + b2_g23 + b3*g33
+    g11_p_g22 = g11 + g22
+    b1_g13_p_b2_g23 = b1_g13 + b2_g23
+    total_5 = b3*g11_p_g22 - b1_g13_p_b2_g23
+    total_6 = inv_mu*(w1*b1_g13_p_b2_g23_p_b3_g33 + w3*b1_g11_p_b2_g21_p_b3_g31)*0.5_dp + inv_mu* &
+        (w1*total_5 + w3*total) + inv_mu_norm_b1_b2_b3_sq*mirror_m_tau*total*total_5 + tau_m_one*(inv_mu* &
+        (g21*g23 - (g13*g22_p_g33 + g31*g11_p_g22)) - inv_mu_norm_b1_b2_b3_sq*(-b1*g21 + b2*g11_p_g22 - b2* &
+        g22_p_g33 + b3*g23)*total_2*0.5_dp)
+    norm_sq_b2_b3 = b2_sq + b3_sq
+    neg_w1_inv_mu_m_prod = -w1*inv_mu - inv_mu_norm_b1_b2_b3_sq*mirror_m_tau*total
+    prod_m_prod = inv_mu*tau_m_one*b2_g21_p_b3_g31 + norm_sq_b2_b3*neg_w1_inv_mu_m_prod
+    neg_g21_inv_mu_tau_m_one = -g21*inv_mu*tau_m_one
+    total_7 = b2*w1*inv_mu + b2*inv_mu_norm_b1_b2_b3_sq*mirror_m_tau*total + b3* &
+        inv_mu_norm_b1_b2_b3_sq*tau_m_one*total_2*0.5_dp - g21*inv_mu*tau_m_one
+    b1_total_7 = b1*total_7
+    neg_g31_inv_mu_tau_m_one = -g31*inv_mu*tau_m_one
+    total_8 = -b2*inv_mu_norm_b1_b2_b3_sq*tau_m_one*total_2*0.5_dp + b3*w1*inv_mu + b3* &
+        inv_mu_norm_b1_b2_b3_sq*mirror_m_tau*total - g31*inv_mu*tau_m_one
+    b1_total_8 = b1*total_8
+    prod = inv_mu*g22_p_g33*tau_m_one
+    total_9 = b1*w1*inv_mu + b1*inv_mu_norm_b1_b2_b3_sq*mirror_m_tau*total + prod
+    b2_total_9 = b2*total_9
+    neg_b1_g22_p_g33 = -b1*g22_p_g33
+    norm_sq_b1_b3 = b1_sq + b3_sq
+    prod_p_prod_m_prod = b2*b3*inv_mu_norm_b1_b2_b3_sq*tau_m_one*total_2*0.5_dp + inv_mu*tau_m_one* &
+        (neg_b1_g22_p_g33 + b3_g31) + norm_sq_b1_b3*neg_w1_inv_mu_m_prod
+    b2_total_8 = b2*total_8
+    b3_total_9 = b3*total_9
+    b3_total_7 = b3*total_7
+    norm_sq_b1_b2 = b1_sq + b2_sq
+    prod_m_prod_m_prod = -b2*b3*inv_mu_norm_b1_b2_b3_sq*tau_m_one*total_2*0.5_dp + inv_mu*tau_m_one* &
+        (neg_b1_g22_p_g33 + b2_g21) + norm_sq_b1_b2*neg_w1_inv_mu_m_prod
+    total_10 = inv_mu*(w2*b1_g13_p_b2_g23_p_b3_g33 + w3*b1_g12_p_b2_g22_p_b3_g32)*0.5_dp + inv_mu* &
+        (w2*total_5 + w3*total_3) + inv_mu_norm_b1_b2_b3_sq*mirror_m_tau*total_3*total_5 + tau_m_one* &
+        (inv_mu*(g12*g13 - (g23*g11_p_g33 + g32*g11_p_g22)) - inv_mu_norm_b1_b2_b3_sq*(-b1*g11_p_g22 + b1* &
+        g11_p_g33 + b2*g12 - b3*g13)*total_2*0.5_dp)
+    neg_b2_g11_p_g33 = -b2*g11_p_g33
+    neg_w2_inv_mu_m_prod = -w2*inv_mu - inv_mu_norm_b1_b2_b3_sq*mirror_m_tau*total_3
+    prod_m_prod_m_prod_2 = -b1*b3*inv_mu_norm_b1_b2_b3_sq*tau_m_one*total_2*0.5_dp + inv_mu* &
+        tau_m_one*(neg_b2_g11_p_g33 + b3_g32) + norm_sq_b2_b3*neg_w2_inv_mu_m_prod
+    prod_2 = inv_mu*g11_p_g33*tau_m_one
+    total_11 = b2*w2*inv_mu + b2*inv_mu_norm_b1_b2_b3_sq*mirror_m_tau*total_3 + prod_2
+    b1_total_11 = b1*total_11
+    neg_g32_inv_mu_tau_m_one = -g32*inv_mu*tau_m_one
+    total_12 = b1*inv_mu_norm_b1_b2_b3_sq*tau_m_one*total_2*0.5_dp + b3*w2*inv_mu + b3* &
+        inv_mu_norm_b1_b2_b3_sq*mirror_m_tau*total_3 - g32*inv_mu*tau_m_one
+    b1_total_12 = b1*total_12
+    neg_g12_inv_mu_tau_m_one = -g12*inv_mu*tau_m_one
+    total_13 = b1*w2*inv_mu + b1*inv_mu_norm_b1_b2_b3_sq*mirror_m_tau*total_3 - b3* &
+        inv_mu_norm_b1_b2_b3_sq*tau_m_one*total_2*0.5_dp - g12*inv_mu*tau_m_one
+    b2_total_13 = b2*total_13
+    prod_m_prod_2 = inv_mu*tau_m_one*b1_g12_p_b3_g32 + norm_sq_b1_b3*neg_w2_inv_mu_m_prod
+    b2_total_12 = b2*total_12
+    b3_total_13 = b3*total_13
+    b3_total_11 = b3*total_11
+    prod_p_prod_m_prod_2 = b1*b3*inv_mu_norm_b1_b2_b3_sq*tau_m_one*total_2*0.5_dp + inv_mu* &
+        tau_m_one*(b1_g12 - b2*g11_p_g33) + norm_sq_b1_b2*neg_w2_inv_mu_m_prod
+    neg_b3_g11_p_g22 = -b3*g11_p_g22
+    neg_w3_inv_mu_m_prod = -w3*inv_mu - inv_mu_norm_b1_b2_b3_sq*mirror_m_tau*total_5
+    prod_p_prod_m_prod_3 = b1*b2*inv_mu_norm_b1_b2_b3_sq*tau_m_one*total_2*0.5_dp + inv_mu* &
+        tau_m_one*(b2_g23 - b3*g11_p_g22) + norm_sq_b2_b3*neg_w3_inv_mu_m_prod
+    neg_g23_inv_mu_tau_m_one = -g23*inv_mu*tau_m_one
+    total_14 = -b1*inv_mu_norm_b1_b2_b3_sq*tau_m_one*total_2*0.5_dp + b2*w3*inv_mu + b2* &
+        inv_mu_norm_b1_b2_b3_sq*mirror_m_tau*total_5 - g23*inv_mu*tau_m_one
+    b1_total_14 = b1*total_14
+    prod_3 = inv_mu*g11_p_g22*tau_m_one
+    total_15 = b3*w3*inv_mu + b3*inv_mu_norm_b1_b2_b3_sq*mirror_m_tau*total_5 + prod_3
+    b1_total_15 = b1*total_15
+    neg_g13_inv_mu_tau_m_one = -g13*inv_mu*tau_m_one
+    total_16 = b1*w3*inv_mu + b1*inv_mu_norm_b1_b2_b3_sq*mirror_m_tau*total_5 + b2* &
+        inv_mu_norm_b1_b2_b3_sq*tau_m_one*total_2*0.5_dp - g13*inv_mu*tau_m_one
+    b2_total_16 = b2*total_16
+    prod_m_prod_m_prod_3 = -b1*b2*inv_mu_norm_b1_b2_b3_sq*tau_m_one*total_2*0.5_dp + inv_mu* &
+        tau_m_one*(b1_g13 - b3*g11_p_g22) + norm_sq_b1_b3*neg_w3_inv_mu_m_prod
+    b2_total_15 = b2*total_15
+    b3_total_16 = b3*total_16
+    b3_total_14 = b3*total_14
+    prod_m_prod_3 = inv_mu*tau_m_one*b1_g13_p_b2_g23 + norm_sq_b1_b2*neg_w3_inv_mu_m_prod
+    inv_mu_tau_m_one = inv_mu*tau_m_one
+    inv_mu_tau_m_one_p_prod = inv_mu_tau_m_one + inv_mu_norm_b1_b2_b3_sq*mirror_m_tau*norm_sq_b2_b3
+    neg_prod = -b1*b2*inv_mu_tau_m_one_p_prod
+    neg_prod_2 = -b1*b3*inv_mu_tau_m_one_p_prod
+    neg_prod_3 = -b1*b2*inv_mu_norm_b1_b2_b3_sq*mirror_m_tau*norm_sq_b2_b3
+    total_17 = b3_sq*inv_mu*tau_m_one + inv_mu_norm_b1_b2_b3_sq*mirror_m_tau*norm_sq_b1_b3* &
+        norm_sq_b2_b3
+    neg_prod_4 = -b2*b3*inv_mu_tau_m_one_p_prod
+    neg_prod_5 = -b1*b3*inv_mu_norm_b1_b2_b3_sq*mirror_m_tau*norm_sq_b2_b3
+    total_18 = b2_sq*inv_mu*tau_m_one + inv_mu_norm_b1_b2_b3_sq*mirror_m_tau*norm_sq_b1_b2* &
+        norm_sq_b2_b3
+    prod_p_inv_mu_tau_m_one = b2_sq*inv_mu_norm_b1_b2_b3_sq*mirror_m_tau + inv_mu_tau_m_one
+    prod_4 = b2*b3*b1_sq*inv_mu_norm_b1_b2_b3_sq*mirror_m_tau
+    prod_5 = b1_sq*b2_sq*inv_mu_norm_b1_b2_b3_sq*mirror_m_tau
+    neg_prod_6 = -b1*b2*inv_mu_norm_b1_b2_b3_sq*mirror_m_tau*norm_sq_b1_b3
+    prod_6 = b1*b3*b2_sq*inv_mu_norm_b1_b2_b3_sq*mirror_m_tau
+    prod_7 = b1*b3*prod_p_inv_mu_tau_m_one
+    inv_mu_tau_m_one_p_prod_2 = inv_mu_tau_m_one + inv_mu_norm_b1_b2_b3_sq*mirror_m_tau* &
+        norm_sq_b1_b2
+    neg_b1_b2_recip = -b1*b2*inv_mu_tau_m_one_p_prod_2
+    prod_p_inv_mu_tau_m_one_2 = b3_sq*inv_mu_norm_b1_b2_b3_sq*mirror_m_tau + inv_mu_tau_m_one
+    inv_mu_tau_m_one_p_prod_3 = inv_mu_tau_m_one + inv_mu_norm_b1_b2_b3_sq*mirror_m_tau* &
+        norm_sq_b1_b3
+    neg_b1_b3_recip = -b1*b3*inv_mu_tau_m_one_p_prod_3
+    b1_b2_power = b1*b2*prod_p_inv_mu_tau_m_one_2
+    prod_8 = b1_sq*b3_sq*inv_mu_norm_b1_b2_b3_sq*mirror_m_tau
+    prod_9 = b1*b2*b3_sq*inv_mu_norm_b1_b2_b3_sq*mirror_m_tau
+    neg_prod_7 = -b1*b3*inv_mu_norm_b1_b2_b3_sq*mirror_m_tau*norm_sq_b1_b2
+    prod_p_inv_mu_tau_m_one_3 = b1_sq*inv_mu_norm_b1_b2_b3_sq*mirror_m_tau + inv_mu_tau_m_one
+    neg_b1_b2_recip_2 = -b1*b2*inv_mu_tau_m_one_p_prod_3
+    b2_b3_power = b2*b3*prod_p_inv_mu_tau_m_one_3
+    neg_b2_b3_recip = -b2*b3*inv_mu_tau_m_one_p_prod_3
+    neg_prod_8 = -b2*b3*inv_mu_norm_b1_b2_b3_sq*mirror_m_tau*norm_sq_b1_b3
+    total_19 = b1_sq*inv_mu*tau_m_one + inv_mu_norm_b1_b2_b3_sq*mirror_m_tau*norm_sq_b1_b2* &
+        norm_sq_b1_b3
+    prod_10 = b2_sq*b3_sq*inv_mu_norm_b1_b2_b3_sq*mirror_m_tau
+    neg_prod_9 = -b2*b3*inv_mu_norm_b1_b2_b3_sq*mirror_m_tau*norm_sq_b1_b2
+    neg_b1_b3_recip_2 = -b1*b3*inv_mu_tau_m_one_p_prod_2
+    neg_b2_b3_recip_2 = -b2*b3*inv_mu_tau_m_one_p_prod_2
+    w1_inv_mu_p_prod = w1*inv_mu + inv_mu_norm_b1_b2_b3_sq*mirror_m_tau*total
+    w2_inv_mu_p_prod = w2*inv_mu + inv_mu_norm_b1_b2_b3_sq*mirror_m_tau*total_3
+    w3_inv_mu_p_prod = w3*inv_mu + inv_mu_norm_b1_b2_b3_sq*mirror_m_tau*total_5
+    prod_11 = b1*b2*b3*inv_mu_norm_b1_b2_b3_sq*mirror_m_tau
+    c0101 = w1*inv_mu*b1_g11_p_b2_g21_p_b3_g31 + w1*inv_mu*total*2 + inv_mu_norm_b1_b2_b3_sq* &
+        total**2*mirror_m_tau + tau_m_one*(inv_mu*(g21**2 + g31**2 + g22_p_g33**2) - &
+        inv_mu_norm_b1_b2_b3_sq*total_2*(-b2*g31*2 + b3*g21*2)*0.5_dp)
+    c0201 = total_4
+    c0301 = total_6
+    c0401 = prod_m_prod
+    c0501 = b1_total_7
+    c0601 = b1_total_8
+    c0701 = b2_total_9
+    c0801 = prod_p_prod_m_prod
+    c0901 = b2_total_8
+    c1001 = b3_total_9
+    c1101 = b3_total_7
+    c1201 = prod_m_prod_m_prod
+    c0102 = total_4
+    c0202 = w2*inv_mu*b1_g12_p_b2_g22_p_b3_g32 + w2*inv_mu*total_3*2 + inv_mu_norm_b1_b2_b3_sq* &
+        total_3**2*mirror_m_tau + tau_m_one*(inv_mu*(g12**2 + g32**2 + g11_p_g33**2) - &
+        inv_mu_norm_b1_b2_b3_sq*(b1*g32*2 - b3*g12*2)*total_2*0.5_dp)
+    c0302 = total_10
+    c0402 = prod_m_prod_m_prod_2
+    c0502 = b1_total_11
+    c0602 = b1_total_12
+    c0702 = b2_total_13
+    c0802 = prod_m_prod_2
+    c0902 = b2_total_12
+    c1002 = b3_total_13
+    c1102 = b3_total_11
+    c1202 = prod_p_prod_m_prod_2
+    c0103 = total_6
+    c0203 = total_10
+    c0303 = w3*inv_mu*b1_g13_p_b2_g23_p_b3_g33 + w3*inv_mu*total_5*2 + inv_mu_norm_b1_b2_b3_sq* &
+        total_5**2*mirror_m_tau + tau_m_one*(inv_mu*(g13**2 + g23**2 + g11_p_g22**2) - &
+        inv_mu_norm_b1_b2_b3_sq*(-b1*g23*2 + b2*g13*2)*total_2*0.5_dp)
+    c0403 = prod_p_prod_m_prod_3
+    c0503 = b1_total_14
+    c0603 = b1_total_15
+    c0703 = b2_total_16
+    c0803 = prod_m_prod_m_prod_3
+    c0903 = b2_total_15
+    c1003 = b3_total_16
+    c1103 = b3_total_14
+    c1203 = prod_m_prod_3
+    c0104 = prod_m_prod
+    c0204 = prod_m_prod_m_prod_2
+    c0304 = prod_p_prod_m_prod_3
+    c0404 = norm_sq_b2_b3*inv_mu_tau_m_one_p_prod
+    c0504 = neg_prod
+    c0604 = neg_prod_2
+    c0704 = neg_prod_3
+    c0804 = total_17
+    c0904 = neg_prod_4
+    c1004 = neg_prod_5
+    c1104 = neg_prod_4
+    c1204 = total_18
+    c0105 = b1_total_7
+    c0205 = b1_total_11
+    c0305 = b1_total_14
+    c0405 = neg_prod
+    c0505 = b1_sq*prod_p_inv_mu_tau_m_one
+    c0605 = prod_4
+    c0705 = prod_5
+    c0805 = neg_prod_6
+    c0905 = prod_6
+    c1005 = prod_4
+    c1105 = prod_7
+    c1205 = neg_b1_b2_recip
+    c0106 = b1_total_8
+    c0206 = b1_total_12
+    c0306 = b1_total_15
+    c0406 = neg_prod_2
+    c0506 = prod_4
+    c0606 = b1_sq*prod_p_inv_mu_tau_m_one_2
+    c0706 = prod_4
+    c0806 = neg_b1_b3_recip
+    c0906 = b1_b2_power
+    c1006 = prod_8
+    c1106 = prod_9
+    c1206 = neg_prod_7
+    c0107 = b2_total_9
+    c0207 = b2_total_13
+    c0307 = b2_total_16
+    c0407 = neg_prod_3
+    c0507 = prod_5
+    c0607 = prod_4
+    c0707 = b2_sq*prod_p_inv_mu_tau_m_one_3
+    c0807 = neg_b1_b2_recip_2
+    c0907 = prod_6
+    c1007 = b2_b3_power
+    c1107 = prod_6
+    c1207 = neg_b1_b2_recip
+    c0108 = prod_p_prod_m_prod
+    c0208 = prod_m_prod_2
+    c0308 = prod_m_prod_m_prod_3
+    c0408 = total_17
+    c0508 = neg_prod_6
+    c0608 = neg_b1_b3_recip
+    c0708 = neg_b1_b2_recip_2
+    c0808 = norm_sq_b1_b3*inv_mu_tau_m_one_p_prod_3
+    c0908 = neg_b2_b3_recip
+    c1008 = neg_b1_b3_recip
+    c1108 = neg_prod_8
+    c1208 = total_19
+    c0109 = b2_total_8
+    c0209 = b2_total_12
+    c0309 = b2_total_15
+    c0409 = neg_prod_4
+    c0509 = prod_6
+    c0609 = b1_b2_power
+    c0709 = prod_6
+    c0809 = neg_b2_b3_recip
+    c0909 = b2_sq*prod_p_inv_mu_tau_m_one_2
+    c1009 = prod_9
+    c1109 = prod_10
+    c1209 = neg_prod_9
+    c0110 = b3_total_9
+    c0210 = b3_total_13
+    c0310 = b3_total_16
+    c0410 = neg_prod_5
+    c0510 = prod_4
+    c0610 = prod_8
+    c0710 = b2_b3_power
+    c0810 = neg_b1_b3_recip
+    c0910 = prod_9
+    c1010 = b3_sq*prod_p_inv_mu_tau_m_one_3
+    c1110 = prod_9
+    c1210 = neg_b1_b3_recip_2
+    c0111 = b3_total_7
+    c0211 = b3_total_11
+    c0311 = b3_total_14
+    c0411 = neg_prod_4
+    c0511 = prod_7
+    c0611 = prod_9
+    c0711 = prod_6
+    c0811 = neg_prod_8
+    c0911 = prod_10
+    c1011 = prod_9
+    c1111 = b3_sq*prod_p_inv_mu_tau_m_one
+    c1211 = neg_b2_b3_recip_2
+    c0112 = prod_m_prod_m_prod
+    c0212 = prod_p_prod_m_prod_2
+    c0312 = prod_m_prod_3
+    c0412 = total_18
+    c0512 = neg_b1_b2_recip
+    c0612 = neg_prod_7
+    c0712 = neg_b1_b2_recip
+    c0812 = total_19
+    c0912 = neg_prod_9
+    c1012 = neg_b1_b3_recip_2
+    c1112 = neg_b2_b3_recip_2
+    c1212 = norm_sq_b1_b2*inv_mu_tau_m_one_p_prod_2
+    h0101 = b1*w1_inv_mu_p_prod + prod
+    h0201 = b1*w2_inv_mu_p_prod - b3*inv_mu_norm_b1_b2_b3_sq*tau_m_one*total_2 - g12*inv_mu* &
+        tau_m_one
+    h0301 = b1*w3_inv_mu_p_prod + b2*inv_mu_norm_b1_b2_b3_sq*tau_m_one*total_2 - g13*inv_mu* &
+        tau_m_one
+    h0401 = -b1*inv_mu_norm_b1_b2_b3_sq*mirror_m_tau*norm_sq_b2_b3
+    h0501 = b2*b1_sq*inv_mu_norm_b1_b2_b3_sq*mirror_m_tau
+    h0601 = b3*b1_sq*inv_mu_norm_b1_b2_b3_sq*mirror_m_tau
+    h0701 = b2*prod_p_inv_mu_tau_m_one_3
+    h0801 = -b1*inv_mu_tau_m_one_p_prod_3
+    h0901 = prod_11
+    h1001 = b3*prod_p_inv_mu_tau_m_one_3
+    h1101 = prod_11
+    h1201 = -b1*inv_mu_tau_m_one_p_prod_2
+    h0102 = b2*w1_inv_mu_p_prod + b3*inv_mu_norm_b1_b2_b3_sq*tau_m_one*total_2 - g21*inv_mu* &
+        tau_m_one
+    h0202 = b2*w2_inv_mu_p_prod + prod_2
+    h0302 = -b1*inv_mu_norm_b1_b2_b3_sq*tau_m_one*total_2 + b2*w3_inv_mu_p_prod - g23*inv_mu* &
+        tau_m_one
+    h0402 = -b2*inv_mu_tau_m_one_p_prod
+    h0502 = b1*prod_p_inv_mu_tau_m_one
+    h0602 = prod_11
+    h0702 = b1*b2_sq*inv_mu_norm_b1_b2_b3_sq*mirror_m_tau
+    h0802 = -b2*inv_mu_norm_b1_b2_b3_sq*mirror_m_tau*norm_sq_b1_b3
+    h0902 = b3*b2_sq*inv_mu_norm_b1_b2_b3_sq*mirror_m_tau
+    h1002 = prod_11
+    h1102 = b3*prod_p_inv_mu_tau_m_one
+    h1202 = -b2*inv_mu_tau_m_one_p_prod_2
+    h0103 = -b2*inv_mu_norm_b1_b2_b3_sq*tau_m_one*total_2 + b3*w1_inv_mu_p_prod - g31*inv_mu* &
+        tau_m_one
+    h0203 = b1*inv_mu_norm_b1_b2_b3_sq*tau_m_one*total_2 + b3*w2_inv_mu_p_prod - g32*inv_mu* &
+        tau_m_one
+    h0303 = b3*w3_inv_mu_p_prod + prod_3
+    h0403 = -b3*inv_mu_tau_m_one_p_prod
+    h0503 = prod_11
+    h0603 = b1*prod_p_inv_mu_tau_m_one_2
+    h0703 = prod_11
+    h0803 = -b3*inv_mu_tau_m_one_p_prod_3
+    h0903 = b2*prod_p_inv_mu_tau_m_one_2
+    h1003 = b1*b3_sq*inv_mu_norm_b1_b2_b3_sq*mirror_m_tau
+    h1103 = b2*b3_sq*inv_mu_norm_b1_b2_b3_sq*mirror_m_tau
+    h1203 = -b3*inv_mu_norm_b1_b2_b3_sq*mirror_m_tau*norm_sq_b1_b2
+
+end subroutine flux_hot_form
+
+! Generated by fortsym. Do not edit.
+! Generator: gen_ideal_flux
+! Generator revision: 9dde2803f2ac7c9b1ab888932ed1a567e427483f
+! Regenerate with: gen_ideal_flux from pinned FortSym build
+
 pure elemental subroutine flux_energy_gradient(x11, x21, x31, x12, x22, x32, x13, x23, x33, y111, &
         y211, y311, y112, y212, y312, y122, y222, y322, y113, y213, y313, y123, y223, y323, y133, y233, &
         y333, psi1, psi2, iota, iota1, pp, l2, l3, l21, l22, l23, l31, l33, p, density, gam, mu, lambda, d1, &
@@ -7243,6 +7643,35 @@ pure subroutine flux_form_matrix_array(b, g, q, p, gam, mu, c)
         12),c(3,12),c(4,12),c(5,12),c(6,12),c(7,12),c(8,12),c(9,12), &
         c(10,12),c(11,12),c(12,12))
 end subroutine flux_form_matrix_array
+pure subroutine flux_hot_form_array(b, g, tau, mirror, w, mu, c, h)
+    use, intrinsic :: iso_fortran_env, only: dp => real64
+    real(dp), intent(in) :: b(3), g(3,3), tau, mirror, w(3), mu
+    real(dp), intent(out) :: c(12,12), h(12,3)
+    call flux_hot_form(b(1),b(2),b(3),g(1,1),g(2,1),g(3,1),g(1,2),g(2, &
+        2),g(3,2),g(1,3),g(2,3),g(3,3),tau,mirror,w(1),w(2),w(3),mu, &
+        c(1,1),c(2,1),c(3,1),c(4,1),c(5,1),c(6,1),c(7,1),c(8,1),c(9,1), &
+        c(10,1),c(11,1),c(12,1),c(1,2),c(2,2),c(3,2),c(4,2),c(5,2),c(6, &
+        2),c(7,2),c(8,2),c(9,2),c(10,2),c(11,2),c(12,2),c(1,3),c(2,3), &
+        c(3,3),c(4,3),c(5,3),c(6,3),c(7,3),c(8,3),c(9,3),c(10,3),c(11, &
+        3),c(12,3),c(1,4),c(2,4),c(3,4),c(4,4),c(5,4),c(6,4),c(7,4), &
+        c(8,4),c(9,4),c(10,4),c(11,4),c(12,4),c(1,5),c(2,5),c(3,5),c(4, &
+        5),c(5,5),c(6,5),c(7,5),c(8,5),c(9,5),c(10,5),c(11,5),c(12,5), &
+        c(1,6),c(2,6),c(3,6),c(4,6),c(5,6),c(6,6),c(7,6),c(8,6),c(9,6), &
+        c(10,6),c(11,6),c(12,6),c(1,7),c(2,7),c(3,7),c(4,7),c(5,7),c(6, &
+        7),c(7,7),c(8,7),c(9,7),c(10,7),c(11,7),c(12,7),c(1,8),c(2,8), &
+        c(3,8),c(4,8),c(5,8),c(6,8),c(7,8),c(8,8),c(9,8),c(10,8),c(11, &
+        8),c(12,8),c(1,9),c(2,9),c(3,9),c(4,9),c(5,9),c(6,9),c(7,9), &
+        c(8,9),c(9,9),c(10,9),c(11,9),c(12,9),c(1,10),c(2,10),c(3,10), &
+        c(4,10),c(5,10),c(6,10),c(7,10),c(8,10),c(9,10),c(10,10),c(11, &
+        10),c(12,10),c(1,11),c(2,11),c(3,11),c(4,11),c(5,11),c(6,11), &
+        c(7,11),c(8,11),c(9,11),c(10,11),c(11,11),c(12,11),c(1,12),c(2, &
+        12),c(3,12),c(4,12),c(5,12),c(6,12),c(7,12),c(8,12),c(9,12), &
+        c(10,12),c(11,12),c(12,12),h(1,1),h(2,1),h(3,1),h(4,1),h(5,1), &
+        h(6,1),h(7,1),h(8,1),h(9,1),h(10,1),h(11,1),h(12,1),h(1,2),h(2, &
+        2),h(3,2),h(4,2),h(5,2),h(6,2),h(7,2),h(8,2),h(9,2),h(10,2), &
+        h(11,2),h(12,2),h(1,3),h(2,3),h(3,3),h(4,3),h(5,3),h(6,3),h(7, &
+        3),h(8,3),h(9,3),h(10,3),h(11,3),h(12,3))
+end subroutine flux_hot_form_array
 pure subroutine flux_energy_gradient_array(xu, xuu, s, lam, &
         gam, mu, lambda, jets, energy, jac, dxu, dxuu, ds, dlam)
     ! s = (psi1, psi2, iota, iota1, pp, p, density)

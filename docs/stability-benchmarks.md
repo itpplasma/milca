@@ -621,6 +621,21 @@ with B(0) = 1, whose radial eigenproblem is solved separately from the second va
 | 1 | -4.2427e-3 | 1.76e-4 | 4.34e-5 | 1.13e-5 | 6e-7 |
 | 3 | -5.7853e-3 | -6.21e-4 | -1.43e-4 | -3.49e-5 | 1.2e-6 |
 
+The flux-coordinate solver has the same energy in its [own form](stability-flux-coordinates.md#anisotropic-pressure). For the mode of the map at e = 0.075 it
+gives -6.406543e-3 against -6.406542e-3. Its growth rates, extrapolated from e = 0.0375 and 0.01875, against the straight pinch solved from the
+linearised force (`anisotropic_pinch.py`), in v_A/a with v_A of the field on the axis:
+
+| t | case | iota e | pinch | relative difference |
+|---|---|---|---|---|
+| 1 | ideal | 0.6 - 0.3 s | 6.51360e-2 | -2.1e-5 |
+| 3 | ideal | 0.6 - 0.3 s | 7.60607e-2 | -7.8e-5 |
+| 1 | eta = 1e-3 mu0 a v_A | 0.6 - 0.3 s | 7.71912e-2 | -1.2e-5 |
+| 3 | eta = 1e-3 mu0 a v_A | 0.6 - 0.3 s | 8.79016e-2 | -5.5e-5 |
+| 1 | free edge | 0.3 + 0.3 s | 3.64767e-1 | -5.0e-6 |
+| 3 | free edge | 0.3 + 0.3 s | 3.84487e-1 | -9.5e-6 |
+
+The solver needs a rigid core of s <= 1e-5 for these modes, which shift the axis. A core of s = 1e-3 lowers the ideal rate by 1 %.
+
 ## External kink with a resistive wall
 
 **Case.** Cylinder of [63] with uniform current, no pressure and uniform density: length 2 pi R_0 with
