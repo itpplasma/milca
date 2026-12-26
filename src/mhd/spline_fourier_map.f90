@@ -36,7 +36,8 @@ module milca_spline_fourier_map
     public :: sf_map_t, sf_map_init, sf_map_set_curve, sf_map_set_profiles, sf_map_set_boundary
     public :: sf_relaxed_status
     public :: sf_map_initial, sf_map_full, sf_map_set_full, sf_map_energy
-    public :: sf_map_enclosed_current, sf_map_border_width
+    public :: sf_map_enclosed_current, sf_map_border_width, sf_map_sheet, sf_map_elements
+    public :: lambda_vector, add_lambda, lambda_column, region_of
     public :: sf_map_hessian, sf_map_eliminate_lambda, sf_map_solve, sf_map_point
     public :: sf_map_dof, sf_map_report_t, sf_map_axis_rows, sf_map_integrals
     public :: sf_map_fold_check, sf_map_barrier_points
@@ -129,6 +130,13 @@ module milca_spline_fourier_map
         integer :: mpol = 0, ntor = 0, nmode = 0, ntheta = 0, nphi = 0
         integer :: ngauss = 0, nrad = 0
         real(dp) :: mu0 = 1
+        ! interfaces: rho where iota and p may jump (sheet currents). R and Z are
+        ! continuous there and their slopes free: breaks repeats the value degree
+        ! times, and the empty elements between carry no radial points. Between two
+        ! interfaces lies one region, its number at a radial point region(r).
+        real(dp), allocatable :: interfaces(:)
+        integer :: nregion = 1
+        integer, allocatable :: region(:)
         ! modes k: (m, n) with cos/sin(m theta - n nfp phi); (0, 0) first
         integer, allocatable :: m(:), n(:)
         ! asymmetric: without stellarator symmetry the same (m, n) follow a
@@ -139,9 +147,10 @@ module milca_spline_fourier_map
         ! in R is fixed to zero (sf_map_set_boundary moves the origin of theta)
         logical :: asymmetric = .false.
         integer, allocatable :: odd(:)
-        ! radial quadrature: rho, weight (with the element Jacobian), element
+        ! radial quadrature: rho, weight (with the element Jacobian), element.
+        ! Element e has the points first(e) to first(e + 1) - 1
         real(dp), allocatable :: rho(:), wrad(:)
-        integer, allocatable :: elem(:)
+        integer, allocatable :: elem(:), first(:)
         ! psi(a, d, m, r): d-th rho derivative of the regular basis function
         ! of slot elem(r) + a for poloidal number m (zero on axis-fixed slots)
         real(dp), allocatable :: psi(:, :, :, :)
@@ -173,10 +182,11 @@ module milca_spline_fourier_map
         ! normal to a closed curve. frame(:, j) holds curve_frame at phi_j.
         type(curve_chart_t), allocatable :: curve
         real(dp), allocatable :: frame(:, :)
-        ! harmonic: lambda = sum_k rho^m l_k sin(m theta - n nfp phi), its
-        ! coefficients l_k in y(1, k, 3); rpow(m, r) = rho_r^m. Fixes the
-        ! relabelling theta -> theta + eta that leaves the energy of the
-        ! spline lambda unchanged (docs/spline-fourier-map.md#gauge).
+        ! harmonic: lambda = sum_k rho^m l_k sin(m theta - n nfp phi) in every
+        ! region, its coefficients l_k in y(region, k, 3); rpow(m, r) = rho_r^m.
+        ! Fixes the relabelling theta -> theta + eta that leaves the energy of the
+        ! spline lambda unchanged (docs/spline-fourier-map.md#gauge). eta is
+        ! continuous, so the jump of lambda at an interface is no gauge.
         logical :: harmonic = .false.
         integer :: nband = 3
         real(dp), allocatable :: rpow(:, :)
@@ -341,9 +351,44 @@ contains
         !! Columns of the border of sf_map_hessian: the harmonic lambda modes,
         !! then chip at the radial points with a prescribed current.
         type(sf_map_t), intent(in) :: map
-        width = map%nmode
+        width = map%nregion*map%nmode
         if (allocated(map%current_target)) width = width + map%nrad
     end function
+
+    pure integer function sf_map_elements(map) result(count_of)
+        !! The nelem of sf_map_init: elements without the empty ones at the interfaces.
+        type(sf_map_t), intent(in) :: map
+        count_of = map%nrad/map%ngauss
+    end function
+
+    pure integer function lambda_column(map, r) result(start)
+        !! The border column before those of the harmonic lambda at radial point r.
+        type(sf_map_t), intent(in) :: map
+        integer, intent(in) :: r
+        start = (map%region(r) - 1)*map%nmode
+    end function
+
+    pure function lambda_vector(map, y) result(l)
+        !! The harmonic lambda of y, shaped as map%y, in the order of the border.
+        type(sf_map_t), intent(in) :: map
+        real(dp), intent(in) :: y(:, :, :)
+        real(dp) :: l(map%nregion*map%nmode)
+        l = reshape(transpose(y(:map%nregion, :, SF_LAMBDA)), shape(l))
+    end function
+
+    pure subroutine add_lambda(map, y, l)
+        !! The transpose of lambda_vector on the free coefficients: y += l.
+        type(sf_map_t), intent(in) :: map
+        real(dp), intent(inout) :: y(:, :, :)
+        real(dp), intent(in) :: l(:)
+        integer :: j, k
+        do k = 1, map%nmode
+            do j = 1, map%nregion
+                if (.not. map%fixed(j, k, SF_LAMBDA)) &
+                    y(j, k, SF_LAMBDA) = y(j, k, SF_LAMBDA) + l((j - 1)*map%nmode + k)
+            end do
+        end do
+    end subroutine
 
     pure integer function sf_map_dof(map, slot, mode, field) result(dof)
         type(sf_map_t), intent(in) :: map
@@ -352,24 +397,36 @@ contains
     end function
 
     subroutine sf_map_init(map, nfp, mpol, ntor, nelem, degree, ntheta, nphi, &
-                           ngauss, status, harmonic, annulus, asymmetric)
-        !! Uniform elements in rho; ntheta, nphi <= 0 choose 4 mpol + 1 and
+                           ngauss, status, harmonic, annulus, asymmetric, interfaces)
+        !! nelem elements in rho, uniform between the interfaces (type sf_map_t); ntheta, nphi <= 0 choose 4 mpol + 1 and
         !! 4 ntor + 1, ngauss <= 0 chooses degree + 3 points per element.
         type(sf_map_t), intent(out) :: map
         integer, intent(in) :: nfp, mpol, ntor, nelem, degree, ntheta, nphi, ngauss
         integer, intent(out) :: status
         logical, intent(in), optional :: harmonic, annulus, asymmetric
+        real(dp), intent(in), optional :: interfaces(:)
         type(bspline_workspace_t) :: ws
         type(fortnum_status_t) :: fstat
         real(dp), allocatable :: xg(:), wg(:), dv(:, :)
         real(dp) :: h
         integer :: e, g, r, k, mm, nn, i, j
         status = SF_BAD_INPUT
+        allocate (map%interfaces(0))
+        if (present(interfaces)) map%interfaces = interfaces
+        map%nregion = size(map%interfaces) + 1
+        if (map%nregion > 1) then
+            ! the angle of the regions is fixed by the harmonic lambda only
+            if (.not. present(harmonic)) return
+            if (.not. harmonic .or. present(annulus)) return
+            if (any([map%interfaces, 1.0_dp] <= [0.0_dp, map%interfaces])) return
+        end if
         if (nfp < 1 .or. mpol < 0 .or. ntor < 0 .or. degree < 1) return
-        if (nelem < 2) return
+        if (nelem < max(2, map%nregion)) return
         map%nfp = nfp; map%mpol = mpol; map%ntor = ntor
-        map%nelem = nelem; map%degree = degree
-        map%nbasis = nelem + degree
+        map%degree = degree
+        call radial_elements(map%interfaces, nelem, degree, map%breaks)
+        map%nelem = ubound(map%breaks, 1)
+        map%nbasis = map%nelem + degree
         map%ntheta = merge(ntheta, 4*mpol + 1, ntheta > 0)
         map%nphi = merge(nphi, 4*ntor + 1, nphi > 0)
         if (map%ntheta < 2*mpol + 1 .or. map%nphi < 2*ntor + 1) return
@@ -389,9 +446,7 @@ contains
         if (map%asymmetric) then
             map%m(k + 1:) = map%m(:k); map%n(k + 1:) = map%n(:k); map%odd(k + 1:) = 1
         end if
-        allocate (map%breaks(0:nelem))
-        map%breaks = [(real(e, dp)/nelem, e=0, nelem)]
-        call bspline_init(ws, degree + 1, nelem + 1, fstat)
+        call bspline_init(ws, degree + 1, map%nelem + 1, fstat)
         if (fstat%code /= FORTNUM_OK) return
         call bspline_set_knots(ws, map%breaks, fstat)
         if (fstat%code /= FORTNUM_OK) return
@@ -403,12 +458,16 @@ contains
         map%nrad = nelem*map%ngauss
         allocate (xg(map%ngauss), wg(map%ngauss), dv(0:1, map%nbasis))
         call gauss_legendre(map%ngauss, xg, wg)
-        allocate (map%rho(map%nrad), map%wrad(map%nrad), map%elem(map%nrad))
+        allocate (map%rho(map%nrad), map%wrad(map%nrad), map%elem(map%nrad), map%region(map%nrad), &
+            map%first(map%nelem + 1))
         allocate (map%psi(0:degree, 0:1, 0:mpol, map%nrad))
-        do e = 1, nelem
+        r = 0
+        do e = 1, map%nelem
+            map%first(e) = r + 1
             h = map%breaks(e) - map%breaks(e - 1)
+            if (.not. h > 0) cycle
             do g = 1, map%ngauss
-                r = g + map%ngauss*(e - 1)
+                r = r + 1
                 map%rho(r) = map%breaks(e - 1) + 0.5_dp*h*(xg(g) + 1)
                 map%wrad(r) = 0.5_dp*h*wg(g)
                 map%elem(r) = e
@@ -417,6 +476,8 @@ contains
                 call regular_basis(map, e, dv, map%psi(:, :, :, r))
             end do
         end do
+        map%first(map%nelem + 1) = r + 1
+        map%region = region_of(map, map%rho)
         allocate (map%theta(map%ntheta), map%phi(map%nphi))
         map%theta = [(2*pi*(i - 0.5_dp)/map%ntheta, i=1, map%ntheta)]
         map%phi = [(2*pi*(j - 0.5_dp)/(nfp*map%nphi), j=1, map%nphi)]
@@ -441,8 +502,8 @@ contains
         if (present(harmonic)) map%harmonic = harmonic
         if (map%harmonic) then
             map%nband = 2
-            map%fixed(2:, :, SF_LAMBDA) = .true.
-            map%fixed(1, :, SF_LAMBDA) = .false.
+            map%fixed(:, :, SF_LAMBDA) = .true.
+            map%fixed(:map%nregion, :, SF_LAMBDA) = .false.
         end if
         ! a constant lambda has no effect
         where (spread(map%m == 0 .and. map%n == 0, 1, map%nbasis)) map%fixed(:, :, SF_LAMBDA) = .true.
@@ -457,6 +518,41 @@ contains
         map%phip = 0; map%chip = 0; map%pres = 0
         status = SF_OK
     end subroutine
+
+    pure subroutine radial_elements(interfaces, nelem, degree, breaks)
+        !! nelem elements, each region divided evenly and the next element always given to
+        !! the region with the longest ones. Interfaces appear degree times.
+        real(dp), intent(in) :: interfaces(:)
+        integer, intent(in) :: nelem, degree
+        real(dp), allocatable, intent(out) :: breaks(:)
+        real(dp) :: ends(0:size(interfaces) + 1)
+        integer :: parts(size(interfaces) + 1), n, j, e, at
+        n = size(parts)
+        ends = [0.0_dp, interfaces, 1.0_dp]
+        parts = 1
+        do e = n + 1, nelem
+            j = maxloc((ends(1:) - ends(:n - 1))/parts, 1)
+            parts(j) = parts(j) + 1
+        end do
+        allocate (breaks(0:nelem + (n - 1)*(degree - 1)))
+        breaks(0) = 0; at = 0
+        do j = 1, n
+            do e = 1, parts(j) - 1
+                breaks(at + e) = ends(j - 1) + (ends(j) - ends(j - 1))*e/parts(j)
+            end do
+            at = at + parts(j)
+            e = merge(degree, 1, j < n)
+            breaks(at:at + e - 1) = ends(j)
+            at = at + e - 1
+        end do
+    end subroutine
+
+    pure elemental integer function region_of(map, rho) result(region)
+        !! An interface belongs to the region outside it, as the element of sf_map_radial_basis.
+        type(sf_map_t), intent(in) :: map
+        real(dp), intent(in) :: rho
+        region = 1 + count(map%interfaces <= rho)
+    end function
 
     subroutine sf_map_set_curve(map, curve, status)
         !! Sections in the planes normal to a closed curve instead of the planes phi = const, for an
@@ -586,8 +682,10 @@ contains
         map%nfold = n
         allocate (map%fold_rho(n, map%nelem), map%fold_psi(0:map%degree, 0:1, 0:map%mpol, n, &
             map%nelem), m(n, n), piv(n), map%fold_bern(n, n))
+        map%fold_rho = 0; map%fold_psi = 0
         do e = 1, map%nelem
             h = map%breaks(e) - map%breaks(e - 1)
+            if (.not. h > 0) cycle
             do k = 1, n
                 t = 0.5_dp*(1 - cos((2*k - 1)*pi/(2*n)))
                 map%fold_rho(k, e) = map%breaks(e - 1) + h*t
@@ -655,6 +753,7 @@ contains
             grid(map%ftheta, map%fphi))
         !$omp do schedule(dynamic)
         do e = 1, map%nelem
+            if (map%first(e + 1) == map%first(e)) cycle
             do k = 1, map%nfold
                 do f = 1, 2
                     do d = 0, 1
@@ -743,8 +842,8 @@ contains
         ! B is geometric: the current term of W_I is not part of it
         if (allocated(bmap%current_target)) deallocate (bmap%current_target)
         nb = map%nfold + 1
-        bmap%ngauss = nb; bmap%nrad = map%nelem*nb
-        deallocate (bmap%rho, bmap%wrad, bmap%elem, bmap%psi, bmap%rpow, bmap%phip, &
+        bmap%ngauss = nb; bmap%nrad = map%nrad/map%ngauss*nb
+        deallocate (bmap%rho, bmap%wrad, bmap%elem, bmap%region, bmap%psi, bmap%rpow, bmap%phip, &
             bmap%chip, bmap%pres, bmap%theta, bmap%phi, bmap%eth, bmap%eph)
         allocate (bmap%rho(bmap%nrad), bmap%wrad(bmap%nrad), bmap%elem(bmap%nrad))
         allocate (bmap%psi(0:map%degree, 0:1, 0:map%mpol, bmap%nrad))
@@ -752,23 +851,30 @@ contains
         if (fstat%code /= FORTNUM_OK) return
         call bspline_set_knots(ws, map%breaks, fstat)
         if (fstat%code /= FORTNUM_OK) return
+        r = 0
         do e = 1, map%nelem
+            bmap%first(e) = r + 1
             h = map%breaks(e) - map%breaks(e - 1)
+            if (.not. h > 0) cycle
             do k = 1, nb
-                r = k + nb*(e - 1)
+                r = r + 1
                 bmap%elem(r) = e
                 bmap%wrad(r) = h/nb
                 if (k <= map%nfold) then
                     bmap%rho(r) = map%fold_rho(k, e)
                     bmap%psi(:, :, :, r) = map%fold_psi(:, :, :, k, e)
                 else
+                    ! the inner side of an interface
                     bmap%rho(r) = map%breaks(e)
+                    if (e < map%nelem .and. map%nregion > 1) bmap%rho(r) = map%breaks(e)*(1 - 4*epsilon(h))
                     call bspline_eval_deriv(ws, bmap%rho(r), 1, dv, fstat)
                     if (fstat%code /= FORTNUM_OK) return
                     call regular_basis(map, e, dv, bmap%psi(:, :, :, r))
                 end if
             end do
         end do
+        bmap%first(map%nelem + 1) = r + 1
+        bmap%region = region_of(map, bmap%rho)
         allocate (bmap%rpow(0:map%mpol, bmap%nrad))
         do mm = 0, map%mpol
             bmap%rpow(mm, :) = bmap%rho**mm
@@ -1145,7 +1251,7 @@ contains
         if (map%harmonic) then
             a(:, 1, SF_LAMBDA) = 0
             do k = 1, map%nmode
-                a(k, 0, SF_LAMBDA) = map%rpow(map%m(k), r)*y(1, k, SF_LAMBDA)
+                a(k, 0, SF_LAMBDA) = map%rpow(map%m(k), r)*y(map%region(r), k, SF_LAMBDA)
             end do
         end if
     end subroutine
@@ -1301,7 +1407,7 @@ contains
             !$omp reduction(+:wsum, psum, hsum) reduction(min:jmin)
             do ee = 1, map%nelem
                 if (mod(ee, map%degree + 1) /= color) cycle
-                do r = (ee - 1)*map%ngauss + 1, ee*map%ngauss
+                do r = map%first(ee), map%first(ee + 1) - 1
                     call radial_values(map, r, map%y, a)
                     call point_fields(map, a, v)
                     weight = map%wrad(r)*4*pi**2/(map%ntheta*map%nphi)
@@ -1403,7 +1509,7 @@ contains
                 end if
                 if (map%harmonic .and. ufield(u) == SF_LAMBDA) then
                     !$omp atomic
-                    gradient(1, k, SF_LAMBDA) = gradient(1, k, SF_LAMBDA) &
+                    gradient(map%region(r), k, SF_LAMBDA) = gradient(map%region(r), k, SF_LAMBDA) &
                         + weight*map%rpow(map%m(k), r)*s
                     cycle
                 end if
@@ -1476,8 +1582,8 @@ contains
         !! R, Z - lambda block and corner(k, k') the lambda block (lambda_only:
         !! corner alone). With a prescribed current chip at the radial points
         !! follows lambda in border and corner (sf_map_border_width columns):
-        !! border(g, nmode + r) = d2W/dx_g dchip_r, the corner's chip block is
-        !! diagonal.
+        !! border(g, nl + r) = d2W/dx_g dchip_r after the nl lambda columns, and the
+        !! corner's chip block is diagonal. The lambda blocks of two regions do not couple.
         type(sf_map_t), intent(in) :: map
         real(dp), intent(out) :: ab(:, :)
         logical, intent(in) :: lambda_only
@@ -1541,18 +1647,18 @@ contains
             !$omp end parallel
         end do
         if (allocated(map%current_target)) then
-            nn = map%nmode
-            allocate (column(map%nbasis, nn, 3))
+            nn = map%nregion*map%nmode
+            allocate (column(map%nbasis, map%nmode, 3))
             !$omp parallel do schedule(dynamic) default(shared) &
             !$omp private(r, column, diagonal, f, k, slot)
             do r = 1, map%nrad
                 call chip_column(map, r, column, diagonal)
                 corner(nn + r, nn + r) = diagonal
-                corner(1:nn, nn + r) = column(1, :, SF_LAMBDA)
-                corner(nn + r, 1:nn) = column(1, :, SF_LAMBDA)
+                corner(1:nn, nn + r) = lambda_vector(map, column)
+                corner(nn + r, 1:nn) = corner(1:nn, nn + r)
                 if (lambda_only) cycle
                 do f = SF_R, SF_Z
-                    do k = 1, nn
+                    do k = 1, map%nmode
                         do slot = 1, map%nbasis
                             border(sf_map_dof(map, slot, k, f), nn + r) = column(slot, k, f)
                         end do
@@ -1564,8 +1670,10 @@ contains
         if (map%harmonic) then
             do k = 1, map%nmode
                 if (.not. map%fixed(1, k, SF_LAMBDA)) cycle
-                corner(k, :) = 0; corner(:, k) = 0; corner(k, k) = 1
-                if (.not. lambda_only) border(:, k) = 0
+                do i = k, map%nregion*map%nmode, map%nmode
+                    corner(i, :) = 0; corner(:, i) = 0; corner(i, i) = 1
+                    if (.not. lambda_only) border(:, i) = 0
+                end do
             end do
             if (lambda_only) return
         end if
@@ -1596,19 +1704,21 @@ contains
             real(dp), intent(in) :: gc(:, :, :, :), va(:, 0:, :)
             integer, parameter :: cfirst(3) = [1, 3, 5], clast(3) = [2, 4, 5]
             real(dp) :: t(map%nmode, 5), vb, rk(map%nmode)
-            integer :: e, ff, f, bb, aa, c, cc, col, row0, k0, k, lo, hi
+            integer :: e, ff, f, bb, aa, c, cc, col, row0, k0, k, lo, hi, l0
             e = map%elem(r)
             if (map%harmonic) then
                 do k = 1, map%nmode
                     rk(k) = map%rpow(map%m(k), r)
                 end do
-                corner(1:map%nmode, kk) = corner(1:map%nmode, kk) + rk*rk(kk)*gc(:, kk, 5, 5)
+                l0 = lambda_column(map, r)
+                corner(l0 + 1:l0 + map%nmode, l0 + kk) = corner(l0 + 1:l0 + map%nmode, l0 + kk) &
+                    + rk*rk(kk)*gc(:, kk, 5, 5)
                 if (lambda_only) return
                 do c = 1, 4
                     do aa = 0, map%degree
                         row0 = index_of(e + aa, 1, cfield(c))
-                        border(row0:row0 + map%nmode - 1, kk) = &
-                            border(row0:row0 + map%nmode - 1, kk) &
+                        border(row0:row0 + map%nmode - 1, l0 + kk) = &
+                            border(row0:row0 + map%nmode - 1, l0 + kk) &
                             + rk(kk)*va(:, aa, c)*gc(:, kk, c, 5)
                     end do
                 end do
@@ -1834,12 +1944,12 @@ contains
         integer, intent(out) :: status
         real(dp), allocatable :: ab(:, :), g(:, :, :), rhs(:), corner(:, :), gchip(:)
         real(dp) :: energy, size_of, last
-        integer :: n, kd, info, it, slot, k, nm, nb
+        integer :: n, kd, info, it, slot, k, nm, nb, nl
         logical :: current
         current = allocated(map%current_target)
         status = SF_BAD_INPUT
-        if (current .and. .not. map%harmonic) return
-        nm = map%nmode; nb = sf_map_border_width(map)
+        if (current .and. .not. (map%harmonic .and. map%nregion == 1)) return
+        nm = map%nmode; nl = map%nregion*nm; nb = sf_map_border_width(map)
         n = map%nbasis*nm
         kd = (map%degree + 1)*nm - 1
         if (map%harmonic) then
@@ -1861,15 +1971,15 @@ contains
             last = size_of
             if (map%harmonic) then
                 call sf_map_hessian(map, ab, .true., corner=corner)
-                rhs(1:nm) = -g(1, :, SF_LAMBDA)
-                if (current) rhs(nm + 1:nb) = -gchip
+                rhs(1:nl) = -lambda_vector(map, g)
+                if (current) rhs(nl + 1:nb) = -gchip
                 call dposv('L', nb, 1, corner, nb, rhs, nb, info)
                 if (info /= 0) then
                     status = SF_SINGULAR
                     return
                 end if
-                map%y(1, :, SF_LAMBDA) = map%y(1, :, SF_LAMBDA) + rhs(1:nm)
-                if (current) map%chip = map%chip + rhs(nm + 1:nb)
+                call add_lambda(map, map%y, rhs)
+                if (current) map%chip = map%chip + rhs(nl + 1:nb)
                 cycle
             end if
             call sf_map_hessian(map, ab, .true.)
@@ -2167,7 +2277,7 @@ contains
                     call boundary%shift_parameter(dpar)
                 end if
                 call add_step(map, d)
-                if (map%harmonic) map%y(1, :, SF_LAMBDA) = map%y(1, :, SF_LAMBDA) + dl(:nm)
+                if (map%harmonic) call add_lambda(map, map%y, dl)
                 t0 = wall_seconds()
                 call sf_map_eliminate_lambda(map, local)
                 report%lambda_solves = report%lambda_solves + 1
@@ -2383,7 +2493,7 @@ contains
             h = 1.0e-6_dp/max(tiny(1.0_dp), maxval(abs(x)))
             map%y = y0
             call add_step(map, h*x)
-            if (map%harmonic) map%y(1, :, SF_LAMBDA) = map%y(1, :, SF_LAMBDA) + h*xl(:nm)
+            if (map%harmonic) call add_lambda(map, map%y, h*xl)
             call sf_map_eliminate_lambda(map, st)
             call boundary%constraint(map, cs, st)
             slope = (cs - cnow)/h
@@ -2879,16 +2989,17 @@ contains
         integer, intent(out) :: status
         type(indefinite_factor_t) :: fac
         real(dp), allocatable :: ab(:, :), border(:, :), corner(:, :), c(:, :)
-        integer :: n, kd, info
+        integer :: n, nl, kd, info
         negative = -1; zero = -1; reliable = .false.
         status = SF_BAD_INPUT
         if (.not. map%harmonic) return
-        n = map%nbasis*map%nband*map%nmode
+        if (allocated(map%current_target)) return
+        n = map%nbasis*map%nband*map%nmode; nl = sf_map_border_width(map)
         kd = (map%degree + 1)*map%nband*map%nmode - 1
-        allocate (ab(kd + 1, n), border(n, map%nmode), corner(map%nmode, map%nmode))
+        allocate (ab(kd + 1, n), border(n, nl), corner(nl, nl))
         call sf_map_hessian(map, ab, .false., border, corner)
         c = corner
-        call dpotrf('L', map%nmode, c, map%nmode, info)
+        call dpotrf('L', nl, c, nl, info)
         status = SF_SINGULAR
         if (info /= 0) return
         call indefinite_factor(map, ab, fac, status, border, corner)
@@ -2925,6 +3036,7 @@ contains
         !! x = (R, Z, lambda), cylindrical b = (B_R, B_phi, B_Z) and J at a point;
         !! v: the local variables (R, R_rho, R_theta, R_phi, Z, ..., lambda_phi).
         !! With a curve x = (q1, q2, lambda), b along its N, T and B, and v as in point_fields.
+        !! An interface returns its outer side.
         type(sf_map_t), intent(in) :: map
         real(dp), intent(in) :: rho, theta, phi
         real(dp), intent(out) :: x(3), b(3), jac
@@ -2950,7 +3062,7 @@ contains
                 rad(0) = sum(dv(0, :)*c(:, k, ufield(u)))
                 rad(1) = sum(dv(1, :)*c(:, k, ufield(u)))
                 if (map%harmonic .and. ufield(u) == SF_LAMBDA) &
-                    rad = rho**map%m(k)*map%y(1, k, SF_LAMBDA)
+                    rad = rho**map%m(k)*map%y(region_of(map, rho), k, SF_LAMBDA)
                 w = rad(urho(u))
                 if (ufield(u) == SF_R) then
                     u10(u) = u10(u) + w*real(factor(map, u, k)*cmplx(cs, sn, dp))
@@ -2963,7 +3075,7 @@ contains
         x(3) = 0
         do k = 1, map%nmode
             w = sum(dv(0, :)*c(:, k, SF_LAMBDA))
-            if (map%harmonic) w = rho**map%m(k)*map%y(1, k, SF_LAMBDA)
+            if (map%harmonic) w = rho**map%m(k)*map%y(region_of(map, rho), k, SF_LAMBDA)
             x(3) = x(3) + w*sf_map_wave(map, k, SF_LAMBDA, theta, phi)
         end do
         if (allocated(map%curve)) then
@@ -2989,6 +3101,36 @@ contains
         if (present(v)) v = u10
         status = SF_OK
         if (.not. jac > 0) status = SF_FOLDED
+    end subroutine
+
+    subroutine sf_map_sheet(map, j, theta, phi, current, jump, status)
+        !! At interface j the sheet current K = n x [[B]]/mu0 (A/m, cylindrical components, n
+        !! outwards, [[ ]] outside minus inside) and jump = [[mu0 p + B^2/2]]
+        !! relative to its mean, which vanishes in equilibrium.
+        type(sf_map_t), intent(in) :: map
+        integer, intent(in) :: j
+        real(dp), intent(in) :: theta, phi
+        real(dp), intent(out) :: current(3), jump
+        integer, intent(out) :: status
+        real(dp) :: x(3), b(3, 2), jac, v(10), n(3), t(3), db(3), total(2), iota, p, unused, rho
+        integer :: side
+        status = SF_BAD_INPUT
+        if (j < 1 .or. j >= map%nregion .or. allocated(map%curve)) return
+        do side = 1, 2
+            rho = map%interfaces(j)*(1 + (2*side - 3)*16*epsilon(rho))
+            call sf_map_point(map, rho, theta, phi, x, b(:, side), jac, status, v)
+            if (status /= SF_OK) return
+            call map%profile%evaluate(rho**2, iota, p, unused)
+            total(side) = p + sum(b(:, side)**2)/2
+        end do
+        ! x_theta x x_phi of (R, phi, Z), outwards for J = R (R_rho Z_theta - R_theta Z_rho) > 0
+        t = [v(4), v(1), v(8)]
+        n = [-v(7)*t(2), v(7)*t(1) - v(3)*t(3), v(3)*t(2)]
+        n = -n/norm2(n)
+        db = b(:, 2) - b(:, 1)
+        current = [n(2)*db(3) - n(3)*db(2), n(3)*db(1) - n(1)*db(3), n(1)*db(2) - n(2)*db(1)]/mu0_si
+        jump = (total(2) - total(1))/(0.5_dp*sum(total))
+        status = SF_OK
     end subroutine
 
     subroutine sf_map_integrals(map, volume, area, magnetic, kinetic, current, status)

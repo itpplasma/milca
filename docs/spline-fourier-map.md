@@ -131,6 +131,14 @@ $$\int_0^{2\pi}\!\!\int_0^{2\pi}R\sin\theta\,d\theta\,d\varphi=0\quad\text{on ev
 one coefficient fixed at zero. The input boundary meets it after $\theta\to\theta-\operatorname{atan2}(R^s_{10},R^c_{10})$, VMEC's step for `LASYM`. On a free
 boundary this coefficient has neither a row nor a column in the exterior stiffness. The direct map needs stellarator symmetry.
 
+**Surfaces with a sheet current.** At given surfaces $\rho_j$ the profiles $\iota$ and $p$ may jump. $R$ and $Z$ stay continuous with a free
+jump of their slopes, by a knot of multiplicity $p_s$, the degree. $\psi$ in (16) is continuous there, so the jump of $\lambda$ is no gauge and
+(17) holds with coefficients $l_k$ of its own in every region between two such surfaces. Stationarity in the position of $\rho_j$ gives
+
+$$[\![p+B^2/2\mu_0]\!]=0,\qquad K=n\times[\![B]\!]/\mu_0. \tag{18c}$$
+
+Input `sheet_s`, `sheet_iota`, `sheet_pressure`, results and tests in [current sheets](current-sheet-equilibrium.md#interfaces-in-the-map).
+
 **Curved valley.** The relabelling (16) composes the map with $\psi$, so it is nonlinear in the coefficients and its valley is curved there. The quadratic model holds only in a small region along the valley, and negative curvature does not limit the step: an exact trust-region step (Moré–Sorensen on the band Hessian) ends almost every step on the boundary. In the spline-$\lambda$ space Newton therefore needs tens to hundreds of steps.
 
 **Floor of the harmonic $\lambda$.** Its space lacks the radial freedom of $\lambda$, so its minimum lies above the spline-$\lambda$ one. The difference falls with radial resolution. In an up-down asymmetric tokamak (triangularity 0.45 above, 0 below) $\theta$ then turns against the magnetic angle by 0.07 rad within the outer fifth of the radius. The mean force error at $s=0.5$ falls from 9e-3 of the largest pressure gradient with 16 elements to 2e-5 with 48. `lambda_form = 'harmonic'` is the default, `'spline'` is GVEC's space.

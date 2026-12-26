@@ -4,7 +4,7 @@ module milca_map_spectrum
     ! energy of milca_ideal_flux.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_spline_fourier_map, only: sf_map_t, sf_map_hessian, sf_map_dof, &
-        radial_values, point_fields, SF_R, SF_Z, SF_LAMBDA
+        radial_values, point_fields, sf_map_border_width, lambda_column, add_lambda, SF_R, SF_Z
     use milca_spline_fourier_leaves, only: sf_point_field
     use fortnum_eigen, only: lanczos, eigen_options_t, eigen_stats_t, EIGEN_NEAREST, &
         EIGEN_OK, eigen_real_operator_dp_t, eigen_real_solve_dp_t
@@ -85,13 +85,13 @@ contains
         type(eigen_stats_t) :: stats
         real(dp), allocatable :: start(:), vectors(:, :), residuals(:)
         real(dp) :: shift
-        integer :: n, nm, kd, i, h, f, slot, info
+        integer :: n, nm, nl, kd, i, h, f, slot, info
         status = 1
         if (.not. map%harmonic .or. allocated(map%current_target)) return
-        nm = map%nmode
+        nm = map%nmode; nl = sf_map_border_width(map)
         n = map%nbasis*map%nband*nm
         kd = (map%degree + 1)*map%nband*nm - 1
-        allocate (k%a%band(kd + 1, n), k%a%border(n, nm), k%a%corner(nm, nm))
+        allocate (k%a%band(kd + 1, n), k%a%border(n, nl), k%a%corner(nl, nl))
         call sf_map_hessian(map, k%a%band, .false., k%a%border, k%a%corner)
         call mass(map, kd, m%a)
         ! K - shift M has a Cholesky factor for a shift below every eigenvalue only.
@@ -102,7 +102,7 @@ contains
             shift = 2*shift
         end do
         if (info /= 0) return
-        start = [(1 + 0.1_dp*sin(1.7_dp*i), i = 1, n + nm)]
+        start = [(1 + 0.1_dp*sin(1.7_dp*i), i = 1, n + nl)]
         do f = SF_R, SF_Z
             do h = 1, nm
                 do slot = 1, map%nbasis
@@ -110,8 +110,8 @@ contains
                 end do
             end do
         end do
-        start(n + 1) = 0
-        allocate (vectors(n + nm, size(lowest)), residuals(size(lowest)))
+        start(n + 1:n + nl:nm) = 0
+        allocate (vectors(n + nl, size(lowest)), residuals(size(lowest)))
         options%max_basis = max(48, 4*size(lowest)); options%retain = options%max_basis/2
         options%which = EIGEN_NEAREST
         call lanczos(k, start, lowest, vectors, residuals, 1e-9_dp, options, &
@@ -124,7 +124,7 @@ contains
                     mode(slot, :, f) = vectors([(sf_map_dof(map, slot, h, f), h = 1, nm)], 1)
                 end do
             end do
-            mode(1, :, SF_LAMBDA) = vectors(n + 1:, 1)
+            call add_lambda(map, mode, vectors(n + 1:, 1))
         end if
     end subroutine map_lowest
 
@@ -190,10 +190,10 @@ contains
         type(bordered_t), intent(out) :: m
         real(dp), allocatable :: a(:, :, :), v(:, :, :), c(:, :), s(:, :), p(:, :), g(:, :, :)
         real(dp) :: b(3), jac, weight, phase, u(2), va, vb
-        integer :: r, i, j, q, h, kk, aa, bb, e, nm, n, row, col, f, slot
-        nm = map%nmode
+        integer :: r, i, j, q, h, kk, aa, bb, e, nm, n, row, col, f, slot, nl, l0
+        nm = map%nmode; nl = sf_map_border_width(map)
         n = map%nbasis*map%nband*nm
-        allocate (m%band(kd + 1, n), m%border(n, nm), m%corner(nm, nm))
+        allocate (m%band(kd + 1, n), m%border(n, nl), m%corner(nl, nl))
         m%band = 0; m%border = 0; m%corner = 0
         q = map%ntheta*map%nphi
         allocate (c(q, nm), s(q, nm), p(q, 6), g(nm, nm, 6))
@@ -245,7 +245,7 @@ contains
             !$omp section
             g(:, :, 6) = matmul(transpose(s), scaled(p(:, 6), s))
             !$omp end parallel sections
-            e = map%elem(r)
+            e = map%elem(r); l0 = lambda_column(map, r)
             !$omp parallel do default(shared) private(kk, bb, col, vb, aa, h, row, va)
             do kk = 1, nm
                 do bb = 0, map%degree
@@ -267,10 +267,10 @@ contains
                     do aa = 0, map%degree
                         row = sf_map_dof(map, e + aa, h, SF_R)
                         vb = va*map%psi(aa, 0, map%m(h), r)
-                        m%border(row, kk) = m%border(row, kk) + vb*g(h, kk, 4)
-                        m%border(row + nm, kk) = m%border(row + nm, kk) + vb*g(h, kk, 5)
+                        m%border(row, l0 + kk) = m%border(row, l0 + kk) + vb*g(h, kk, 4)
+                        m%border(row + nm, l0 + kk) = m%border(row + nm, l0 + kk) + vb*g(h, kk, 5)
                     end do
-                    m%corner(h, kk) = m%corner(h, kk) + va*map%rpow(map%m(h), r)*g(h, kk, 6)
+                    m%corner(l0 + h, l0 + kk) = m%corner(l0 + h, l0 + kk) + va*map%rpow(map%m(h), r)*g(h, kk, 6)
                 end do
             end do
             !$omp end parallel do
@@ -289,7 +289,7 @@ contains
                 end do
             end do
         end do
-        m%border(:, 1) = 0; m%corner(:, 1) = 0; m%corner(1, :) = 0
+        m%border(:, 1:nl:nm) = 0; m%corner(:, 1:nl:nm) = 0; m%corner(1:nl:nm, :) = 0
     end subroutine mass
 
     pure subroutine add(band, row, col, value)

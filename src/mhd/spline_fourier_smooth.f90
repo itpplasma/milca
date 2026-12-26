@@ -8,7 +8,7 @@ module milca_spline_fourier_smooth
     use milca_spline_fourier_map, only: sf_map_t, sf_map_report_t, sf_map_solve, sf_map_energy, &
         sf_map_hessian, sf_map_eliminate_lambda, sf_map_dof, sf_map_border_width, &
         sf_map_fold_check, add_step, indefinite_factor_t, indefinite_factor, &
-        indefinite_solve, SF_OK, SF_BAD_INPUT, SF_FOLDED, SF_NOT_CONVERGED, SF_SINGULAR, SF_LAMBDA
+        indefinite_solve, SF_OK, SF_BAD_INPUT, SF_FOLDED, SF_NOT_CONVERGED, SF_SINGULAR, add_lambda
     implicit none
     private
     public :: sf_smooth_solve
@@ -112,7 +112,7 @@ contains
             do halving = 1, 12
                 map%y = y0
                 call add_step(map, t*d)
-                map%y(1, 2:, SF_LAMBDA) = map%y(1, 2:, SF_LAMBDA) + t*dl(2:map%nmode)
+                call add_lambda(map, map%y, t*dl)
                 call state(map, energy, g, status)
                 trial = huge(1.0_dp)
                 if (status == SF_OK) trial = off_held(g)
