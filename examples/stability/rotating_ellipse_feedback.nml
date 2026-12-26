@@ -1,0 +1,10 @@
+! Rotating ellipse with two field periods and a current that falls to zero at the edge. Its external kink (2, -1) is stable with an
+! ideal wall at 1.3 minor radii, for mhd_stability with feedback coils (benchmarks/stellarator-stability/README.md)
+&nested_input
+  nfp = 2, mpol = 1, ntor = 1, phiedge = 3.14159
+  rbc(0,0) = 5.0, rbc(0,1) = 1.0, zbs(0,1) = 1.0
+  rbc(1,1) = 0.15, zbs(1,1) = -0.15
+  iota = 0.95, 0, 0, -0.25
+  radial_elements = 12, map_mpol = 8, map_ntor = 5, tolerance = 1e-10
+  wout_file = 'wout_ellipse_feedback.nc'
+/
