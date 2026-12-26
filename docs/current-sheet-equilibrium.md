@@ -411,9 +411,22 @@ at seven surfaces, relative to the boundary displacement, degree 7:
 a ramp of width 0.02 in $s$ without interface (60 elements). The axis agrees to 0.04 mm and the edge $\iota$ to 4.5e-5. Ramps of width
 0.1, 0.05 and 0.02 put the axis 0.28, 0.06 and 0.04 mm inside that of the step.
 
+### Tokamak, finite amplitude and grading without a sheet
+
+$\langle|\Delta\xi|\rangle$ is the mean over $0.03<s<0.97$, relative to the displacement of the edge.
+
+- Tokamak of elongation 1.5, aspect ratio 3, $n=2$, edge displaced with $m=3,4,5$, sheets at $\iota=2/3,1/2,2/5$ and smooth $\iota$:
+  $\langle|\Delta\xi|\rangle$ to GPEC is 8.1e-3 without halvings, 2.8e-3 with two and 6.6e-4 with six, with 14 poloidal harmonics.
+- The same graded elements without the sheet leave 2 to 6 times the error at smooth $\iota$. With the jump $\Delta\iota=10^{-2}$ in the
+  pinch they leave 60 to 110 times the error (2.4e-2 against 2.3e-4 with two halvings).
+- Finite displacement of the pinch edge by up to 0.03 $a$ at smooth $\iota$: the state with sheets has a lower energy than every grid
+  without them, and the jump of the displacement becomes a layer that widens with the amplitude.
+- Free edge with window coils and prescribed current: the rms difference from GPEC over $m=-16\dots20$ is 15 % with sheets and 38 %
+  without. GPEC changes by 8 % between two grids. The edge is close to an $m=6$ external kink, which amplifies all errors.
+
 ### Steps
 
-CS1 is done, of CS2 the linear case A3 at both jumps. Each step starts when the gate of the previous one has passed. CS0 and CS3 run in parallel to the others, CS0 up to the gate
+CS1 is done, of CS2 the linear case A3 at both jumps and part of the nonlinear cases, of CS4 and CS5 the first tokamak. Each step starts when the gate of the previous one has passed. CS0 and CS3 run in parallel to the others, CS0 up to the gate
 of CS2. Cases A to T are listed below. Deviations are at most 1 %
 with both error bands below 1 % ([rule](error-control-strategy.md#comparison-of-two-results)).
 
