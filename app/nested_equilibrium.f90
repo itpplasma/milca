@@ -653,7 +653,7 @@ contains
         call result%write('folded_trials', real(sf_report%folded_trials, dp), '1', &
             'Newton trials rejected because the map folds between quadrature points')
         if (maxval(abs(sf%pres)) > 0 .and. .not. along_curve) then
-            call sf_flux(sf, 401, 1.0_dp, flux)
+            call sf_flux(sf, 401, 1.0_dp, flux, anisotropic=.true.)
             call result%write('force_error', vmec_force_error(flux), '1', 'largest surface mean of' &
                 //' |(J x B - grad p)_rho|/|dp/drho| on s = 0.1, 0.3, ..., 0.9')
         end if

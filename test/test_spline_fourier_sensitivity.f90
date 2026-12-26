@@ -7,7 +7,8 @@ program test_spline_fourier_sensitivity
     ! both against differences of the re-solved equilibrium and mode. asymmetric: the
     ! origin of phi moved off the symmetry plane, solved without stellarator symmetry.
     ! The eigenvalue and, on the moved field line, the ballooning limit stay the same.
-    ! In both cases the VMEC file of the state gives the same eigenvalue.
+    ! anisotropic: with a further species of T_perp = 2 T_par, whose pressure changes with the other one,
+    ! without the ballooning limit. In all cases the VMEC file of the state gives the same eigenvalue.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_spline_fourier_map, only: sf_map_t, sf_map_init, sf_map_set_profiles, &
         sf_map_set_boundary, sf_map_centroid_axis, sf_map_initial, sf_map_solve, &
@@ -16,6 +17,7 @@ program test_spline_fourier_sensitivity
     use milca_spline_fourier_flux, only: sf_flux, sf_flux_pullback
     use milca_spline_fourier_edge, only: sf_edge_t, sf_edge, sf_edge_tangent, sf_edge_pullback
     use milca_toroidal_profile, only: toroidal_profile_t
+    use milca_hot_pressure, only: hot_pressure_t
     use milca_ideal_flux, only: flux_space_t, flux_space_init, flux_point_t
     use milca_ideal_flux_vmec, only: vmec_flux_t, vmec_flux_read
     use milca_spline_fourier_wout, only: sf_write_wout
@@ -27,7 +29,7 @@ program test_spline_fourier_sensitivity
     character(8), parameter :: groups(5) = [character(8) :: 'edge', 'iota', 'pressure', &
         'flux', 'all']
     integer, parameter :: ns = 41, m(6) = [1, 0, 2, 1, 2, 3], n(6) = [-1, -1, -1, 1, 1, 1]
-    real(dp), parameter :: b0 = 0.9_dp, gam = 5.0_dp/3, h = 1e-3_dp, half = 12
+    real(dp), parameter :: b0 = 0.9_dp, gam = 5.0_dp/3, half = 12
     type(sf_map_t) :: base, tangent, up, down, up2, down2
     type(sf_linear_t) :: linear
     type(sf_data_t) :: change, slope(3)
@@ -42,12 +44,15 @@ program test_spline_fourier_sensitivity
         phi(4) = [0.1_dp, 0.8_dp, 1.7_dp, 2.9_dp]
     type(sf_edge_t) :: weights, dedge
     character(16) :: argument
-    logical :: asymmetric
+    logical :: asymmetric, anisotropic
+    ! Step of the differences. With the further species their error of fourth order is 1e-6 at 1e-3.
+    real(dp) :: h = 1e-3_dp
     real(dp) :: along, product, fine, error, origin = 0, reference(2)
     integer :: k, j, ok
     argument = ''
     if (command_argument_count() > 0) call get_command_argument(1, argument)
-    asymmetric = argument == 'asymmetric'
+    asymmetric = argument == 'asymmetric'; anisotropic = argument == 'anisotropic'
+    if (anisotropic) h = 5e-4_dp
     call flux_space_init(space, [(j/8.0_dp, j=0, 8)], 3, m, n, 2, 28, 18, ok)
     if (ok /= 0) error stop 'space'
     if (asymmetric) then
@@ -58,18 +63,21 @@ program test_spline_fourier_sensitivity
     call solve(base, 0.0_dp)
     call linear%init(base, ok)
     if (ok /= 0) error stop 'factor'
-    call sf_flux(base, ns, b0, eq)
+    call sf_flux(base, ns, b0, eq, anisotropic=.true.)
     call family_lowest(space, eq, gam, 1.0_dp, 1e-6_dp, mode)
     if (mode%status /= 0) error stop 'mode'
     call through_file(mode%lambda)
     call flux_eigenvalue_gradient(space, eq, gam, 1.0_dp, mode%lambda, mode%x, points(1), ok)
     if (ok /= 0) error stop 'eigenvalue gradient'
-    call local_ballooning(eq, 0.6_dp, 0.7_dp + 0.88_dp*origin, 0.4_dp - origin, half, 120, &
-        1.0_dp, line, ok)
-    if (ok /= 0) error stop 'field line'
-    call ballooning_gradient(eq, 0.6_dp, line, half, 120, 1.0_dp, points(2), ok)
-    if (ok /= 0) error stop 'ballooning gradient'
+    if (.not. anisotropic) then
+        call local_ballooning(eq, 0.6_dp, 0.7_dp + 0.88_dp*origin, 0.4_dp - origin, half, 120, &
+            1.0_dp, line, ok)
+        if (ok /= 0) error stop 'field line'
+        call ballooning_gradient(eq, 0.6_dp, line, half, 120, 1.0_dp, points(2), ok)
+        if (ok /= 0) error stop 'ballooning gradient'
+    end if
     do j = 1, 2
+        if (anisotropic .and. j == 2) cycle
         call sf_flux_pullback(linear, ns, b0, points(j), slope(j), ok)
         if (ok /= 0) error stop 'pullback'
     end do
@@ -93,10 +101,11 @@ program test_spline_fourier_sensitivity
         error = maxval(abs(tangent%y - exact))/maxval(abs(exact))
         print '(2a,es10.2)', groups(k), ' response of the state', error
         if (error > 1e-8_dp) error stop 'state response'
-        call sf_flux(tangent, ns, b0, deq)
+        call sf_flux(tangent, ns, b0, deq, anisotropic=.true.)
         deq%density_s = 0
         call sf_edge_tangent(base, tangent, theta, phi, dedge)
         do j = 1, 3
+            if (anisotropic .and. j == 2) cycle
             if (j < 3) then
                 along = flux_eigenvalue_jvp(points(j), deq)
             else
@@ -104,6 +113,7 @@ program test_spline_fourier_sensitivity
             end if
             product = sum(slope(j)%edge*change%edge) + dot_product(slope(j)%iota, change%iota) &
                 + dot_product(slope(j)%pressure, change%pressure) + slope(j)%phiedge*change%phiedge
+            if (anisotropic) product = product + dot_product(slope(j)%hot, change%hot)
             fine = (8*(value(up, j) - value(down, j)) - (value(up2, j) - value(down2, j)))/(12*h)
             print '(a,3es20.12)', groups(k), product, along, fine
             if (abs(product - along) > 1e-9_dp*abs(along)) error stop 'transpose'
@@ -130,6 +140,8 @@ contains
         if (any(group == [2, 5])) d%iota = [0.3_dp, -0.4_dp]
         if (any(group == [3, 5])) d%pressure = [0.01_dp, 0.02_dp, -0.03_dp]
         if (any(group == [4, 5])) d%phiedge = 0.5_dp
+        if (anisotropic .and. any(group == [3, 5])) d%hot = [0.01_dp, 0.02_dp]
+        if (anisotropic .and. .not. allocated(d%hot)) d%hot = [0.0_dp, 0.0_dp]
     end function direction
 
     function spread_out(start) result(w)
@@ -192,7 +204,7 @@ contains
         path = 'wout_spline_fourier_sensitivity_'//trim(argument)//'.nc'
         call sf_write_wout(base, trim(path), ns, ok)
         if (ok /= 0) error stop 'write the file'
-        call vmec_flux_read(path, 1.0_dp, file, ok, reason)
+        call vmec_flux_read(path, 1.0_dp, file, ok, reason, anisotropic=.true.)
         if (ok /= 0) error stop 'read the file'
         call family_lowest(space, file, gam, 1.0_dp, 1e-6_dp, again)
         if (again%status /= 0) error stop 'mode of the file'
@@ -206,11 +218,17 @@ contains
         real(dp), intent(in) :: step
         type(toroidal_profile_t) :: profile
         type(sf_map_report_t) :: report
+        type(hot_pressure_t), allocatable :: hot
         real(dp) :: boundary(4, -1:1, 0:1), raxis(0:1), zaxis(0:1)
         integer :: status
         call sf_map_init(map, 2, 3, 1, 5, 3, 31, 19, 0, status, harmonic=.true., asymmetric=origin > 0)
         if (status /= 0) error stop 'init'
         profile%iota = [0.7_dp, 0.5_dp]; profile%pressure = [0.04_dp, -0.08_dp, 0.04_dp]
+        if (anisotropic) then
+            ! T_perp = 2 T_par, B above the critical field everywhere
+            allocate (hot)
+            hot%profile = [0.03_dp, -0.03_dp]; hot%anisotropy = 2; hot%critical_field = 0.5_dp
+        end if
         boundary = 0
         boundary(1, 0, 0) = 3; boundary(1, 0, 1) = 1; boundary(4, 0, 1) = 1
         boundary(1, 1, 1) = 0.1_dp*cos(2*origin); boundary(4, 1, 1) = -boundary(1, 1, 1)
@@ -220,10 +238,11 @@ contains
         if (abs(step) > 0) then
             profile%iota = profile%iota + step*change%iota
             profile%pressure = profile%pressure + step*change%pressure
+            if (anisotropic) hot%profile = hot%profile + step*change%hot
             map%y(map%nbasis, :, 1:2) = map%y(map%nbasis, :, 1:2) + step*change%edge
-            call sf_map_set_profiles(map, profile, 3.0_dp + step*change%phiedge)
+            call sf_map_set_profiles(map, profile, 3.0_dp + step*change%phiedge, hot)
         else
-            call sf_map_set_profiles(map, profile, 3.0_dp)
+            call sf_map_set_profiles(map, profile, 3.0_dp, hot)
         end if
         call sf_map_centroid_axis(map, raxis, zaxis)
         call sf_map_initial(map, raxis, zaxis, status)
@@ -248,7 +267,7 @@ contains
             value = observable(edge)
             return
         end if
-        call sf_flux(map, ns, b0, moved)
+        call sf_flux(map, ns, b0, moved, anisotropic=.true.)
         if (which == 1) then
             call family_lowest(space, moved, gam, 1.0_dp, 1e-6_dp, other)
             if (other%status /= 0) error stop 're-solved mode'

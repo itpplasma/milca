@@ -8,9 +8,9 @@ module milca_ideal_flux_gradient
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
     use fortnum_quadrature, only: gauss_legendre_ab
-    use milca_flux_chart, only: flux_point_t, flux_equilibrium_t
+    use milca_flux_chart, only: flux_point_t, flux_equilibrium_t, flux_hot_t, flux_hot
     use milca_ideal_flux, only: flux_space_t, density_jets
-    use milca_ideal_flux_leaves, only: flux_energy_gradient_array
+    use milca_ideal_flux_leaves, only: flux_energy_gradient_array, flux_hot_gradient_array, flux_jets_array
     use milca_vacuum_gradient, only: vacuum_energy_gradient
     use milca_coil_circuits, only: coil_circuits_t
     implicit none
@@ -23,7 +23,8 @@ module milca_ideal_flux_gradient
         !> (rho, theta, zeta) of each point.
         real(dp), allocatable :: at(:, :)
         !> Weighted derivatives in the fields of flux_point_t. That in the
-        !> symmetric xuu(:, u, v) stands at u <= v, zero below.
+        !> symmetric xuu(:, u, v) stands at u <= v, zero below. Those in the anisotropy and the
+        !> critical field of a further species are not computed.
         type(flux_point_t), allocatable :: point(:)
         !> Eigenvalue equation in the eigenvector, zero for an eigenpair.
         real(dp) :: defect = 0
@@ -156,12 +157,20 @@ contains
             type(flux_point_t) :: e
             complex(dp) :: jets(12, 2), both(12)
             real(dp) :: part(12), energy, jac, dxu(3, 3), dxuu(3, 3, 3), ds(7), dlam(7), w
+            real(dp) :: b(3), g(3, 3), q(3), t(12, 12), dhot(4)
+            type(flux_hot_t) :: hot
+            logical :: anisotropic
             integer :: half, side
             call density_jets(space, right, at(1), at(2), at(3), jets(:, 1), ok)
             if (ok /= 0) return
             call density_jets(space, left, at(1), at(2), at(3), jets(:, 2), ok)
             if (ok /= 0) return
             call equilibrium%evaluate(at(1), at(2), at(3), e)
+            anisotropic = any(abs(e%hot) > 0)
+            if (anisotropic) then
+                call flux_jets_array(e%xu, e%xuu, e%psi1, e%psi2, e%iota, e%iota1, e%pp, e%lam, jac, b, g, q, t)
+                hot = flux_hot(e, norm2(b), mu)
+            end if
             do side = 1, -1, -2
                 both = (jets(:, 1) + side*jets(:, 2))/2
                 if (.not. any(abs(both) > 0)) cycle
@@ -179,6 +188,17 @@ contains
                     slope%iota = slope%iota + w*ds(3); slope%iota1 = slope%iota1 + w*ds(4)
                     slope%pp = slope%pp + w*ds(5); slope%p = slope%p + w*ds(6)
                     slope%density = slope%density + w*ds(7)
+                    if (.not. anisotropic) cycle
+                    call flux_hot_gradient_array(e%xu, e%xuu, [e%psi1, e%psi2, e%iota, e%iota1], e%lam, &
+                        [hot%tau, hot%mirror, hot%slope, hot%slope_e], [hot%tau_e, hot%mirror_e, hot%slope_ee], &
+                        hot%e, mu, part, energy, jac, dxu, dxuu, ds(1:4), dlam, dhot)
+                    total = total + w*energy
+                    slope%xu = slope%xu + w*dxu; slope%xuu = slope%xuu + w*dxuu
+                    slope%lam = slope%lam + w*dlam
+                    slope%psi1 = slope%psi1 + w*ds(1); slope%psi2 = slope%psi2 + w*ds(2)
+                    slope%iota = slope%iota + w*ds(3); slope%iota1 = slope%iota1 + w*ds(4)
+                    slope%hot = slope%hot + w*[-dhot(1)*hot%unit(1) - dhot(2)*(hot%unit(1) + 2*hot%e*hot%unit(2)), &
+                        dhot(3)*hot%unit(0) + dhot(4)*hot%unit(1)]
                 end do
             end do
         end subroutine add_point
@@ -209,7 +229,7 @@ contains
         s%lam = factor*e%lam; s%lam0 = factor*e%lam0; s%psi1 = factor*e%psi1; s%psi2 = factor*e%psi2
         s%iota = factor*e%iota; s%iota1 = factor*e%iota1
         s%p = factor*e%p; s%pp = factor*e%pp; s%density = factor*e%density
-        s%rotation = factor*e%rotation
+        s%rotation = factor*e%rotation; s%hot = factor*e%hot
     end function flux_point_scaled
 
     pure real(dp) function flux_point_dot(g, e) result(product)
@@ -218,6 +238,7 @@ contains
         product = dot_product(g%x, e%x) + sum(g%xu*e%xu) + sum(g%xuu*e%xuu) &
             + sum(g%lam*e%lam) + sum(g%lam0*e%lam0) &
             + g%psi1*e%psi1 + g%psi2*e%psi2 + g%iota*e%iota + g%iota1*e%iota1 &
-            + g%pp*e%pp + g%p*e%p + g%density*e%density + dot_product(g%rotation, e%rotation)
+            + g%pp*e%pp + g%p*e%p + g%density*e%density + dot_product(g%rotation, e%rotation) &
+            + dot_product(g%hot, e%hot)
     end function flux_point_dot
 end module milca_ideal_flux_gradient

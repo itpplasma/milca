@@ -162,8 +162,11 @@ target_link_libraries(test_spline_fourier_sensitivity PRIVATE milca_ideal_vmec m
 add_test(NAME spline_fourier_sensitivity COMMAND test_spline_fourier_sensitivity)
 add_test(NAME spline_fourier_sensitivity_asymmetric
     COMMAND test_spline_fourier_sensitivity asymmetric)
+add_test(NAME spline_fourier_sensitivity_anisotropic
+    COMMAND test_spline_fourier_sensitivity anisotropic)
 set_tests_properties(spline_fourier_sensitivity
-    spline_fourier_sensitivity_asymmetric PROPERTIES TIMEOUT 300 PROCESSORS 4
+    spline_fourier_sensitivity_asymmetric
+    spline_fourier_sensitivity_anisotropic PROPERTIES TIMEOUT 300 PROCESSORS 4
     ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
 add_executable(test_hot_pressure test/test_hot_pressure.f90)
 target_link_libraries(test_hot_pressure PRIVATE milca_ideal_vmec)
