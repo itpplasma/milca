@@ -186,6 +186,7 @@ With `coil_growth_file` the result file adds
 | `displaced_growth_rate(file)`, `displaced_growth_coil_points(xyz, point, file)` | the rate and its derivatives for each file of `displaced_coils` |
 | `symmetry_error` | with `symmetry_surfaces`: root mean square deviation from quasi-symmetry, 0 for a quasi-symmetric field |
 | `symmetry_coil_current(coil)`, `symmetry_coil_points(xyz, point)` | its derivatives, as for the growth rate |
+| name`_band` | with `error_band`: estimated [error](#error-bands) of each of these results, without that of the vacuum field and of the eigenvalue solver |
 | `coil_points(xyz, point)`, `coil_current(coil)`, `coil_first(coil)` | the coils, `coil_first` the first point of each |
 
 The plasma current and the pressure profile stay fixed, and the plasma follows the coils.

@@ -4,8 +4,10 @@ program test_nested_error
     !! far too wide, for a rotating ellipse with pressure, with and without a sheet current.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_spline_fourier_map, only: sf_map_t, sf_map_init, sf_map_set_boundary, &
-        sf_map_set_profiles, sf_map_initial, sf_map_report_t
-    use milca_nested_solver, only: nested_fixed_boundary, nested_options_t
+        sf_map_set_profiles, sf_map_initial, sf_map_report_t, sf_map_free_boundary, sf_map_energy, SF_R, SF_Z
+    use milca_spline_fourier_trust, only: sf_trust_problem_t, sf_trust_init
+    use milca_spline_fourier_free_boundary, only: sf_vacuum_t
+    use milca_nested_solver, only: nested_fixed_boundary, nested_options_t, nested_resized
     use milca_nested_error, only: nested_band_t, nested_error_band, nested_distance, nested_quantities, &
         band_name
     use milca_toroidal_profile, only: toroidal_profile_t
@@ -20,6 +22,7 @@ program test_nested_error
     call compare('sheet', 0.86_dp, [0.4_dp])
     ! (m, n) = (5, 5)*k with iota = 6/5 inside: harmonics beyond the first cutoff act
     call resonant()
+    call free_edge()
     if (failures > 0) error stop 1
     print '(a)', 'PASS error bands of nested equilibria'
 contains
@@ -72,6 +75,44 @@ contains
             ' m, ratio ', band%ratio
         call check('resonant: no band below the error', band%surfaces >= distance)
     end subroutine resonant
+
+    subroutine free_edge()
+        !! The free-edge solver projects its start on the slice angle and moves the edge alone. A start with
+        !! fewer harmonics therefore has to be nested and on the slice already.
+        type(sf_map_t) :: fine, coarse
+        type(toroidal_profile_t) :: profile
+        type(sf_vacuum_t), target :: unused
+        type(sf_trust_problem_t) :: problem
+        type(nested_options_t) :: slice
+        real(dp), allocatable :: x(:)
+        real(dp) :: boundary(4, -1:1, 0:8), energy, jacobian, moved
+        integer :: status
+        call sf_map_init(fine, 2, 8, 2, 6, 5, 0, 0, 0, status, harmonic=.true.)
+        call check('free edge: grid', status == 0)
+        profile%iota = [0.42_dp]; profile%pressure = [0.0_dp]
+        call sf_map_set_profiles(fine, profile, pi)
+        boundary = 0
+        boundary(1, 0, 0:2) = [5.0_dp, 1.0_dp, 0.12_dp]; boundary(4, 0, 1) = 1.3_dp
+        boundary(1, 1, 1) = -0.2_dp; boundary(4, 1, 1) = 0.2_dp
+        boundary(1, 0, 7) = 0.03_dp; boundary(4, 1, 8) = 0.02_dp
+        call sf_map_set_boundary(fine, boundary, 1, status)
+        call sf_map_initial(fine, [5.0_dp, 0.0_dp, 0.0_dp], [0.0_dp, 0.0_dp, 0.0_dp], status)
+        call check('free edge: map', status == 0)
+        call sf_map_free_boundary(fine)
+        slice = options; slice%trust = .true.; slice%slice = .true.
+        call nested_resized(fine, .false., slice, coarse, status)
+        call check('free edge: fewer harmonics', status == 0 .and. coarse%mpol == 6)
+        call sf_map_energy(coarse, energy, status, min_jacobian=jacobian)
+        call check('free edge: nested', status == 0 .and. jacobian > 0)
+        call sf_trust_init(problem, coarse, unused, x, status, slice=.true.)
+        call problem%retract(x, status)
+        associate (edge => coarse%nbasis)
+            moved = maxval(abs(problem%map%y(edge, :, SF_R:SF_Z) - coarse%y(edge, :, SF_R:SF_Z)))
+        end associate
+        print '(a,es10.2,a)', 'free edge: the projection moves it by ', moved, ' m'
+        ! minor radius 1 m, Gauss-Newton to round-off
+        call check('free edge: on the slice', status == 0 .and. moved < 1e-8_dp)
+    end subroutine free_edge
 
     subroutine solve(mpol, ntor, elements, degree, iota, sheet, map, gradient)
         integer, intent(in) :: mpol, ntor, elements, degree

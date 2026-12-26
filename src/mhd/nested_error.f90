@@ -10,11 +10,10 @@ module milca_nested_error
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_spline_fourier_map, only: sf_map_t, sf_map_report_t, sf_map_point, sf_map_integrals, SF_OK, &
         SF_NO_MINIMUM
-    use milca_spline_fourier_start, only: sf_map_resized
     use milca_spline_fourier_sensitivity, only: sf_linear_t
     use milca_spline_fourier_free_boundary, only: sf_external_field_t, sf_vacuum_t
-    use milca_nested_solver, only: nested_options_t, nested_vacuum, nested_trust_solve, &
-        nested_fixed_boundary, nested_free_boundary, nested_flux_surface
+    use milca_nested_solver, only: nested_options_t, nested_trust_solve, &
+        nested_fixed_boundary, nested_free_boundary, nested_flux_surface, nested_resized
     use milca_refinement_band, only: least_ratio, largest_ratio, settled_ratio, refinement_band
     implicit none
     private
@@ -60,11 +59,11 @@ contains
         type(sf_map_t), intent(out), optional :: neighbour
         real(dp), intent(out), optional :: factor
         type(sf_map_t) :: state(-2:2)
-        logical :: solved(-2:2), measured
+        logical :: solved(-2:2), tried(-2:2), measured
         real(dp) :: q(6, -2:2), distance(2), a, ratio
         integer :: first, last, k, local
 
-        solved = .false.; solved(0) = .true.; measured = .false.
+        solved = .false.; solved(0) = .true.; tried = solved; measured = .false.
         state(0) = map
         call nested_quantities(map, q(:, 0), status, a)
         if (status /= SF_OK) return
@@ -78,11 +77,11 @@ contains
         do first = -2, 0
             last = first + 2
             do k = -1, first, -1
-                if (.not. solved(k + 1) .or. solved(k)) cycle
+                if (.not. solved(k + 1) .or. tried(k)) cycle
                 call add(k, k + 1, .false.)
             end do
             do k = 1, last
-                if (.not. solved(k)) call add(k, k - 1, .true.)
+                if (.not. tried(k)) call add(k, k - 1, .true.)
                 ! distances that did not shrink before are the answer
                 if (.not. solved(k) .and. .not. measured) status = local
                 if (.not. solved(k)) exit
@@ -105,7 +104,7 @@ contains
         end if
         ratio = max(band%ratio, least_ratio)
         band%corrected = q(:, last)
-        band%band = refinement_band(q(:, last - 1) - q(:, first), q(:, last) - q(:, last - 1), ratio)
+        band%band = refinement_band(q(:, last - 1) - q(:, first), q(:, last) - q(:, last - 1), band%ratio)
         band%surfaces = refinement_band(0.0_dp, distance(2), ratio)
         if (present(neighbour)) neighbour = state(merge(-1, 1, last == 0))
         ! ||u - u0|| <= q ||u - u(-1)|| or ||u - u1|| <= q ||u - u0||
@@ -117,8 +116,8 @@ contains
         subroutine add(k, from, finer)
             integer, intent(in) :: k, from
             logical, intent(in) :: finer
-            solved(k) = .false.
-            call sf_map_resized(state(from), finer, state(k), local)
+            solved(k) = .false.; tried(k) = .true.
+            call nested_resized(state(from), finer, options, state(k), local)
             if (local == SF_OK) call settle(k)
             solved(k) = local == SF_OK
         end subroutine add
@@ -146,7 +145,6 @@ contains
         type(sf_map_t) :: start
         real(dp), allocatable :: r(:, :), z(:, :), left(:, :)
         character(256) :: message
-        logical :: isolated
 
         message = ''
         near = options
@@ -159,13 +157,11 @@ contains
                 return
             end if
         end if
-        ! the Newton steps need an isolated state, hence the harmonic lambda, and with a free edge the
-        ! angle of the trust region
-        isolated = map%harmonic
-        if (present(coils)) isolated = isolated .and. near%trust
-        if (isolated) then
+        ! the Newton steps need an isolated state, hence the harmonic lambda. A free edge moves too far:
+        ! from 6 to 4 harmonics of a quasi-axisymmetric plasma a step lowers the gradient by 1 %
+        if (map%harmonic .and. .not. present(coils)) then
             start = map
-            call newton(map, near, gradient, status, coils, circulation, saddle)
+            call newton(map, near, gradient, status, saddle)
             if (status == SF_OK) return
             map = start
         end if
@@ -179,36 +175,21 @@ contains
         end if
     end subroutine solve
 
-    subroutine newton(map, options, gradient, status, coils, circulation, saddle)
+    subroutine newton(map, options, gradient, status, saddle)
         type(sf_map_t), intent(inout) :: map
         type(nested_options_t), intent(in) :: options
         real(dp), intent(in) :: gradient
         integer, intent(out) :: status
-        class(sf_external_field_t), intent(in), optional :: coils
-        real(dp), intent(in), optional :: circulation
         logical, intent(in), optional :: saddle
         type(sf_linear_t) :: linear
-        type(sf_vacuum_t), allocatable :: exterior
-        character(256) :: message
         logical :: any_point
 
-        if (present(coils)) then
-            allocate (exterior)
-            call nested_vacuum(map, coils, options, exterior, status, message)
-            if (status /= SF_OK) return
-            if (present(circulation)) then
-                exterior%hold_circulation = .true.
-                exterior%circulation = circulation
-            end if
-            call exterior%rebase(map)
-        end if
-        ! an unallocated exterior is an absent argument
-        call linear%init(map, status, exterior)
+        call linear%init(map, status)
         if (status /= SF_OK) return
-        call linear%follow(options%tolerance*gradient, status, exterior)
+        call linear%follow(options%tolerance*gradient, status)
         if (status /= SF_OK) return
-        any_point = present(coils)
-        if (present(saddle)) any_point = any_point .or. saddle
+        any_point = .false.
+        if (present(saddle)) any_point = saddle
         if (any_point .or. linear%factor%inertia(1) == 0) then
             map = linear%map
         else

@@ -20,12 +20,13 @@ contains
     end function settled_ratio
 
     elemental real(dp) function refinement_band(first, second, q) result(band)
-        !! Band of one result from its two changes and the ratio q of the changes of the whole state.
-        !! The last change of one number can be small by chance, hence also the first one.
+        !! Band of one result from its two changes and the measured ratio q of the changes of the whole state.
+        !! The last change of one number can be small by chance, hence also q times the first one. The least
+        !! ratio is for the changes to come.
         real(dp), intent(in) :: first, second, q
         real(dp) :: ratio
         ratio = max(q, least_ratio)
-        band = ratio/(1 - ratio)*max(abs(second), ratio*abs(first))
+        band = ratio/(1 - ratio)*max(abs(second), q*abs(first))
     end function refinement_band
 
     subroutine print_band(names, v, scale)
