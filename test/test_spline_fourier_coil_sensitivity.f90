@@ -244,7 +244,7 @@ contains
         ! motion() is 4 cm at the step 1, so 1 cm
         call solve(far, other, 0.25_dp)
         near = linear
-        call near%follow(other, 1e-9_dp, status)
+        call near%follow(1e-9_dp, status, other)
         if (status /= SF_OK) error stop 'follow'
         largest = maxval(abs(far%y - base%y))
         error = maxval(abs(near%map%y - far%y))/largest
@@ -257,7 +257,7 @@ contains
         call near%init(whole, status, outside)
         if (status /= SF_OK) error stop 'factor of both periods'
         call exterior(outside, whole, 0.25_dp, .true.)
-        call near%follow(outside, 1e-9_dp, status)
+        call near%follow(1e-9_dp, status, outside)
         if (status /= SF_OK) error stop 'follow one coil'
         call exterior(outside, whole, 0.25_dp, .true.)
         far = whole
@@ -303,7 +303,7 @@ contains
         ! One negative pivot for each row that fixes the angle
         down = near%factor%inertia(1) - count(state%m /= 0 .or. state%n /= 0)
         call exterior(outside, state, 0.025_dp, .false.)
-        call near%follow(outside, 1e-9_dp, status)
+        call near%follow(1e-9_dp, status, outside)
         if (status /= SF_OK) error stop 'follow the unfolded state'
         state = near%map
         print '(2(a,i0))', 'field periods ', turns, ', unstable directions ', down

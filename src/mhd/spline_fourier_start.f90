@@ -13,8 +13,10 @@ module milca_spline_fourier_start
     !! decided by sf_map_fold_check.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_spline_fourier_map, only: sf_map_t, SF_OK, SF_BAD_INPUT, SF_FOLDED, &
-        SF_R, SF_Z, SF_LAMBDA, sf_map_radial_basis, sf_map_wave, sf_map_initial, &
+        SF_R, SF_Z, SF_LAMBDA, sf_map_init, sf_map_set_curve, sf_map_set_profiles, sf_map_free_boundary, &
+        sf_map_radial_basis, sf_map_wave, sf_map_initial, &
         sf_map_centroid_axis, sf_map_fold_check, sf_map_point
+    use fortnum_polynomial, only: lagrange_weights
     use milca_grad_shafranov, only: gs_state_t
     use milca_winslow_seed, only: winslow_disc_t, winslow_disc_mesh, winslow_disc_init, winslow_disc_solve, &
         WINSLOW_OK
@@ -22,7 +24,7 @@ module milca_spline_fourier_start
     use milca_triangle_basis, only: triangle_basis_jet
     implicit none
     private
-    public :: sf_map_harmonic_start, sf_map_prolong, sf_map_project, sf_map_start
+    public :: sf_map_harmonic_start, sf_map_prolong, sf_map_resized, sf_map_project, sf_map_start
 
     real(dp), parameter :: pi = acos(-1.0_dp)
 
@@ -368,7 +370,7 @@ contains
 
     subroutine sf_map_prolong(from, map, status)
         !! R and Z of map below its boundary slot from the state from of the
-        !! same boundary with fewer modes or other radial elements: the modes
+        !! same boundary with other modes or radial elements: the common modes
         !! of from fitted in rho, the others zero. Exact where the splines of
         !! map contain those of from. lambda = 0.
         type(sf_map_t), intent(in) :: from
@@ -377,7 +379,7 @@ contains
         real(dp) :: psi(0:from%degree, 0:0, 0:from%mpol, map%nrad), coef(map%nrad, 2)
         integer :: k, l, r, e(map%nrad)
         status = SF_BAD_INPUT
-        if (from%nfp /= map%nfp .or. from%mpol > map%mpol .or. from%ntor > map%ntor) return
+        if (from%nfp /= map%nfp) return
         do r = 1, map%nrad
             call sf_map_radial_basis(from, map%rho(r), e(r), psi(:, :, :, r), status)
             if (status /= SF_OK) return
@@ -395,4 +397,63 @@ contains
         end do
         status = SF_OK
     end subroutine
+
+    subroutine sf_map_resized(from, finer, map, status)
+        !! map: the state from in a richer or a poorer space. Finer means two more poloidal harmonics, one
+        !! more toroidal one unless axisymmetric, 3/2 the elements and with sheets the elements at them
+        !! halved once more. A poorer space has to hold the harmonics of a fixed edge and to leave two
+        !! elements in every region.
+        type(sf_map_t), intent(in) :: from
+        logical, intent(in) :: finer
+        type(sf_map_t), intent(out) :: map
+        integer, intent(out) :: status
+        real(dp), parameter :: absent = 1e-12_dp
+        integer :: k, l, elements, halvings, step
+        logical :: free
+        status = SF_BAD_INPUT
+        if (from%annulus) return
+        step = merge(1, -1, finer)
+        free = .not. all(from%fixed(from%nbasis, :, SF_R:SF_Z))
+        elements = merge((3*from%elements + 1)/2, (2*from%elements + 1)/3, finer)
+        halvings = from%halvings
+        if (from%nregion > 1) halvings = max(0, halvings + step)
+        associate (mpol => from%mpol + 2*step, ntor => from%ntor + merge(step, 0, from%ntor > 0))
+            if (mpol < 2 .or. (from%ntor > 0 .and. ntor < 1) .or. elements < 2*from%nregion) return
+            if (.not. free .and. any(abs(from%y(from%nbasis, :, SF_R:SF_Z)) > absent*maxval(abs( &
+                from%y(from%nbasis, :, SF_R:SF_Z))) .and. spread(from%m > mpol .or. abs(from%n) > ntor, 2, 2))) return
+            call sf_map_init(map, from%nfp, mpol, ntor, elements, from%degree, 0, 0, 0, status, &
+                harmonic=from%harmonic, asymmetric=from%asymmetric, interfaces=from%interfaces, halvings=halvings)
+        end associate
+        if (status /= SF_OK) return
+        if (allocated(from%curve)) call sf_map_set_curve(map, from%curve, status)
+        if (status /= SF_OK) return
+        call sf_map_set_profiles(map, from%profile, from%phiedge, from%hot)
+        map%y = 0
+        do k = 1, map%nmode
+            l = findloc(from%m == map%m(k) .and. from%n == map%n(k) .and. from%odd == map%odd(k), .true., 1)
+            if (l > 0) map%y(map%nbasis, k, SF_R:SF_Z) = from%y(from%nbasis, l, SF_R:SF_Z)
+        end do
+        if (free) call sf_map_free_boundary(map)
+        if (allocated(from%current_target)) then
+            allocate (map%current_target(map%nrad))
+            do k = 1, map%nrad
+                map%current_target(k) = radial_value(from, from%current_target, map%rho(k))
+            end do
+        end if
+        call sf_map_prolong(from, map, status)
+    end subroutine
+
+    real(dp) function radial_value(map, values, rho) result(v)
+        !! The polynomial in s through values at the radial points of the element that holds rho.
+        type(sf_map_t), intent(in) :: map
+        real(dp), intent(in) :: values(:), rho
+        integer :: e, first, n
+        real(dp) :: weights(map%ngauss)
+        do e = 1, map%nelem
+            if (map%first(e + 1) > map%first(e) .and. rho <= map%breaks(e)) exit
+        end do
+        first = map%first(min(e, map%nelem)); n = map%ngauss
+        call lagrange_weights(n, rho**2, map%rho(first:first + n - 1)**2, weights)
+        v = dot_product(weights, values(first:first + n - 1))
+    end function
 end module milca_spline_fourier_start

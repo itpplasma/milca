@@ -7,7 +7,8 @@ module milca_stability_convergence
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_stability_driver
     use milca_ideal_flux, only: flux_point_t
-    use milca_ideal_flux_vmec, only: vmec_flux_t
+    use milca_ideal_flux_vmec, only: vmec_flux_t, band_file
+    use netcdf, only: nf90_open, nf90_close, nf90_inq_varid, nf90_get_var, NF90_NOWRITE, NF90_NOERR
     implicit none
     private
     public :: device_growth
@@ -30,7 +31,8 @@ contains
         character(*), intent(in) :: path
         type(vmec_flux_t) :: eq
         type(settings_t) :: start
-        real(dp) :: rate, uncertainty, guess
+        real(dp) :: rate, uncertainty, guess, factor
+        character(:), allocatable :: other
         integer :: member, family, first, last, status
         call load(path, eq)
         first = n0; last = n0
@@ -46,6 +48,8 @@ contains
         ! equilibrium means nothing next to unknown errors of the settings.
         if ((n0 == -1 .or. len_trim(equilibrium_fine) > 0) .and. .not. accuracy > 0) &
             accuracy = 0.01_dp
+        other = trim(equilibrium_fine); factor = 0
+        if (len(other) == 0) call neighbour_of(path, other, factor)
         call settings_get(start)
         guess = growth
         do member = first, last
@@ -53,8 +57,8 @@ contains
             uncertainty = 0; status = 0
             if (accuracy > 0) then
                 call converged_growth(path, accuracy, rate, uncertainty, status)
-                if (len_trim(equilibrium_fine) > 0 .and. .not. too_large) &
-                    call add_equilibrium_error(eq%b0, rate, uncertainty, status)
+                if (len_trim(other) > 0 .and. .not. too_large) &
+                    call add_equilibrium_error(other, factor, eq%b0, rate, uncertainty, status)
                 call settings_put(start)
             else
                 call family_study(path)
@@ -160,16 +164,49 @@ contains
         rate = beyond
     end function faster_beyond
 
-    subroutine add_equilibrium_error(b0, rate, uncertainty, status)
-        ! The finer equilibrium gives the rate, and its change adds to the uncertainty.
-        real(dp), intent(in) :: b0
+    subroutine neighbour_of(path, other, factor)
+        ! The equilibrium at another resolution that nested_equilibrium writes next to its wout file,
+        ! and the ratio of the error band of a result to its change with this equilibrium, negative
+        ! where the resolution is too low for a band.
+        character(*), intent(in) :: path
+        character(:), allocatable, intent(out) :: other
+        real(dp), intent(out) :: factor
+        integer :: file, variable, ok
+        other = band_file(path); factor = 0
+        ok = nf90_open(other, NF90_NOWRITE, file)
+        if (ok == NF90_NOERR) then
+            ok = nf90_inq_varid(file, 'band_factor', variable)
+            if (ok == NF90_NOERR) ok = nf90_get_var(file, variable, factor)
+            if (nf90_close(file) /= NF90_NOERR) factor = 0
+        end if
+        if (factor == 0) other = ''
+    end subroutine neighbour_of
+
+    subroutine add_equilibrium_error(path, factor, b0, rate, uncertainty, status)
+        ! A finer equilibrium (factor = 0) gives the rate, and its change adds to the uncertainty. One
+        ! at a neighbouring resolution leaves the rate and adds factor times the change.
+        character(*), intent(in) :: path
+        real(dp), intent(in) :: factor, b0
         real(dp), intent(inout) :: rate, uncertainty
         integer, intent(inout) :: status
         type(vmec_flux_t) :: eq
         real(dp) :: fine
-        call load(trim(equilibrium_fine), eq)
+        call load(path, eq)
         ! Rates are in units of v_A/r0 with the field b0 of the equilibrium in use.
-        fine = growth_of(trim(equilibrium_fine))*eq%b0/b0
+        fine = growth_of(path)*eq%b0/b0
+        if (factor < 0) then
+            print '(2(a,es11.4),a)', 'equilibrium too coarse for an error band: growth rate at another resolution', &
+                fine*unit_rate, ' 1/s, change', (fine - rate)*unit_rate, ' 1/s'
+            uncertainty = uncertainty + abs(fine - rate)
+            status = 1
+            return
+        else if (factor > 0) then
+            print '(2(a,es11.4),a)', 'equilibrium at another resolution: growth rate', fine*unit_rate, &
+                ' 1/s, error band', factor*abs(fine - rate)*unit_rate, ' 1/s'
+            uncertainty = uncertainty + factor*abs(fine - rate)
+            if (uncertainty > accuracy*max(fine, rate, sqrt(delta))) status = 1
+            return
+        end if
         print '(2(a,es11.4),a)', 'finer equilibrium: growth rate', fine*unit_rate, &
             ' 1/s, change', (fine - rate)*unit_rate, ' 1/s'
         uncertainty = uncertainty + abs(fine - rate)

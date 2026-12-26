@@ -13,17 +13,19 @@ module milca_spline_fourier_wout
     public :: sf_write_wout
     real(dp), parameter :: pi = acos(-1.0_dp), mu0 = 4e-7_dp*pi
 contains
-    subroutine sf_write_wout(map, path, ns, status)
+    subroutine sf_write_wout(map, path, ns, status, band_factor)
         type(sf_map_t), intent(in) :: map
         character(*), intent(in) :: path
         !> Surfaces, equidistant in the toroidal flux.
         integer, intent(in) :: ns
         !> 0, or the error code of netCDF.
         integer, intent(out) :: status
+        !> For the equilibrium at another resolution: factor of nested_error_band.
+        real(dp), intent(in), optional :: band_factor
         type(sf_surfaces_t) :: surfaces
         real(dp), dimension(ns) :: s, iotas, pres, bvco, buco
         real(dp) :: unused, x(3), b(3), jac, v(10)
-        integer :: j, k, l, point_status, file, nmode, dims(3), ids(23)
+        integer :: j, k, l, point_status, file, nmode, dims(3), ids(24)
         s = [((j - 1.0_dp)/(ns - 1), j=1, ns)]
         nmode = count(map%odd == 0)
         iotas = 0; pres = 0; bvco = 0; buco = 0
@@ -78,7 +80,9 @@ contains
             call define(22, 'hot_anisotropy', NF90_DOUBLE, [integer ::])
             call define(23, 'hot_critical_field', NF90_DOUBLE, [integer ::])
         end if
+        if (present(band_factor)) call define(24, 'band_factor', NF90_DOUBLE, [integer ::])
         call check(nf90_enddef(file))
+        if (present(band_factor)) call check(nf90_put_var(file, ids(24), band_factor))
         call check(nf90_put_var(file, ids(1), ns))
         call check(nf90_put_var(file, ids(2), map%nfp))
         call check(nf90_put_var(file, ids(3), nmode))

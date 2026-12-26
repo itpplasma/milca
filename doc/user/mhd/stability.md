@@ -366,7 +366,16 @@ small. For a verdict on a device use
 It prints one line per family. The device is stable if every family is stable. This takes many runs, so
 start with `cells = 24`.
 
-The error of the equilibrium enters with a second file of the same equilibrium at a finer
+The error of the equilibrium enters by itself for a file `X.nc` of [`nested_equilibrium`](../nested-equilibrium.html), which writes the
+equilibrium at another resolution to `X_band.nc`:
+
+```text
+equilibrium at another resolution: growth rate 1.3238E+05 1/s, error band 1.3603E+02 1/s
+```
+
+If the program says `equilibrium too coarse for an error band`, raise the resolution of the equilibrium.
+
+For other codes it enters with a second file of the same equilibrium at a finer
 resolution, for example 199 and 399 surfaces of VMEC or the radial elements of MILCA doubled:
 
 ```fortran

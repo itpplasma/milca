@@ -25,7 +25,7 @@ module milca_ideal_flux_vmec
     use milca_hot_pressure, only: hot_pressure_t
     implicit none
     private
-    public :: vmec_flux_t, vmec_flux_read, vmec_flux_set, vmec_force_error
+    public :: vmec_flux_t, vmec_flux_read, vmec_flux_set, vmec_force_error, band_file
 
     real(dp), parameter :: twopi = 2*acos(-1.0_dp), mu0 = 4e-7_dp*acos(-1.0_dp)
 
@@ -52,6 +52,16 @@ module milca_ideal_flux_vmec
         procedure :: evaluate => vmec_evaluate
     end type vmec_flux_t
 contains
+    pure function band_file(path) result(name)
+        ! The equilibrium at another resolution next to the wout file path, read by mhd_stability.
+        character(*), intent(in) :: path
+        character(:), allocatable :: name
+        integer :: stem
+        stem = len(path)
+        if (stem > 3) stem = merge(stem - 3, stem, path(max(1, stem - 2):) == '.nc')
+        name = path(:stem)//'_band.nc'
+    end function band_file
+
     subroutine vmec_flux_read(path, r0, eq, status, reason, anisotropic)
         character(*), intent(in) :: path
         real(dp), intent(in) :: r0

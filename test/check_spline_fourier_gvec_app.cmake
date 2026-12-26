@@ -11,6 +11,10 @@ execute_process(COMMAND "${IMPORT}" --format vmec "${DECK}" base.nml
 if(NOT status EQUAL 0)
     message(FATAL_ERROR "milca_import failed: ${out}${err}")
 endif()
+# The band is tested elsewhere and costs several solves here.
+if(NOT WORK MATCHES "qa_lowres")
+    set(EXTRA "error_band = .false., ${EXTRA}")
+endif()
 separate_arguments(res UNIX_COMMAND "${RESOLUTION}")
 list(GET res 0 elements)
 list(GET res 1 degree)
