@@ -330,15 +330,19 @@ $R$ and $Z$, and separate coefficients of $\lambda$ on the two sides. The harmon
 the whole radius and needs one set per region. CS1 decides between more radial functions per region and
 `lambda_form = 'spline'`, whose energy has a flat valley.
 
-**Size of the jump.** With $\xi_s$ the displacement at the interface, linear surfaces stay nested for
+**Size of the jump.** With $\xi_s$ the displacement at the interface, surfaces of the *linear* solution stay nested for
 
 $$\Delta\iota\ \ge\ \Delta\iota_\mathrm{min}=2\,|\iota'|\,\xi_s \tag{9.3}$$
 
-([Loizu et al. 2015](https://doi.org/10.1063/1.4931094)). Solutions exist below it as well, also at $\Delta\iota=0$. There the
-surfaces of the slab bulge as $x\sim x_0^{2/3}$ where they are widest, $x_0$ the initial distance from the resonance, and the
-convergence is algebraic ([Huang et al. 2022](https://doi.org/10.1063/5.0067898)). The limits are taken in this order: amplitude
-to zero at fixed $\Delta\iota$, from the exact Hessian, then $\Delta\iota\to0$. At $p'\ne0$ the second limit is singular
-(§4), and results are compared at equal $\Delta\iota$ or with $p'=0$ around the interface.
+([Loizu et al. 2015](https://doi.org/10.1063/1.4931094)). This is no condition for existence. Below it the solution is
+nonlinear and has to be sought without expansion in the amplitude
+([erratum 2022](https://doi.org/10.1063/5.0095548)). At $\Delta\iota=0$ the surfaces of the slab bulge as
+$x\sim x_0^{2/3}$ where they are widest, $x_0$ the initial distance from the resonance, and the convergence is algebraic
+([Huang et al. 2022](https://doi.org/10.1063/5.0067898)). The limits are taken in this order: amplitude to zero at fixed
+$\Delta\iota$, from the exact Hessian, then $\Delta\iota\to0$. At $p'\ne0$ the second limit is singular in linear theory (§4),
+so linear results are compared at equal $\Delta\iota$ or with $p'=0$ around the interface. The nonlinear slab keeps an
+integrable current with $p'\ne0$ and continuous $\iota$
+([Huang et al. 2023](https://arxiv.org/abs/2303.02107)).
 
 **Second order.** Two resonant harmonics of size $\varepsilon$ drive $(m_1+m_2,n_1+n_2)$ at $\varepsilon^2$. $(2m,2n)$ has the
 same interface. Other sums are resonant elsewhere and form a weaker sheet there, not an island, because the map
@@ -347,21 +351,22 @@ $\xi_s$ exceeds the error sought, and the rest is a measured error floor.
 
 ### Steps
 
-Each step starts when the gate of the previous one has passed. Cases A to T are listed below. Deviations are at most 1 %
+Each step starts when the gate of the previous one has passed. CS0 and CS3 run in parallel to the others, CS0 up to the gate
+of CS2. Cases A to T are listed below. Deviations are at most 1 %
 with both error bands below 1 % ([rule](error-control-strategy.md#comparison-of-two-results)).
 
 | Step | Content | Gate |
 |---|---|---|
+| CS0 | MRxMHD for the comparison of the four solvers: `milca_mrxmhd` with constraint (d) helicity, (b) $\iota$ on both sides of an interface, and (c) with current. Today it takes (a), and (c) without current. SPEC in torus and cylinder with (d), documented there as unfinished | unperturbed A3 in SPEC, SPECTRE and MILCA for every constraint. $\mu$, $\iota$ and fluxes agree with the equation of the pinch |
 | CS1 | interfaces (9.2) in the fixed-boundary solver with prescribed $\iota$: knots, $\lambda$ per region, one-sided $\iota$ and $p$, readback of $K=n\times[\![B]\!]/\mu_0$ | A1, A2. Without a jump and a perturbation the state is unchanged |
-| CS2 | resonant boundary perturbation in the straight limit, linear by the Hessian and nonlinear | A3 to A7. Field converges at order $p_s$ instead of 1/2 |
+| CS2 | resonant boundary perturbation in the straight limit, linear by the Hessian and nonlinear | A3 to A7, the [published case](#published-case-of-lazerson-et-al) and the [four solvers](#comparison-of-spec-spectre-mrxmhd-and-the-spline-fourier-map) on A3, A5, A7. Field converges at order $p_s$ instead of 1/2 |
 | CS3 | GPEC-like sheet in the linear 3D solver (`ideal_flux`): resonant displacement free to jump at $\iota=n/m$ | A4, and A3 with a jump of $\iota$. The two approach each other at rate $O(\Delta\iota)$ |
 | CS4 | tokamak at fixed edge displacement taken from `gs_response_3d`, one rational, then all of them | T1 to T3, every row of the table of observables marked CS4 |
 | CS5 | free boundary with coils, then prescribed current, where $\rho_*$ moves with $\iota$ | T1 to T3 with coils, rows marked CS5. The window coil above agrees in $(4,-1)$ and $(5,-1)$ |
 | CS6 | several harmonics at finite amplitude | A8. Sheet at the sum harmonic $\propto\varepsilon^2$, its interface restores the order of convergence |
-| CS7 | stellarator: rotating ellipse with one low-order rational, then the window-coil case with pressure | against CS3 and against [MRxMHD](equilibrium-mrxmhd.md) with an ideal interface at $\rho_*$ and an increasing number of regions |
+| CS7 | stellarator: rotating ellipse with one low-order rational, then the window-coil case with pressure | against CS3 and against SPEC, SPECTRE and `milca_mrxmhd` with an ideal interface at $\rho_*$ and an increasing number of regions |
 
-CS3 needs neither CS1 nor CS2 and can run in parallel. CS1, CS2 and CS4 are the shortest way to a tokamak with
-resonant perturbations.
+CS1, CS2 and CS4 are the shortest way to a tokamak with resonant perturbations.
 
 ### Analytic and semi-analytic cases
 
@@ -369,15 +374,77 @@ resonant perturbations.
 |---|---|---|
 | A1 | axisymmetric jump of $\iota$ and $p$, no perturbation, $R_0/a\to\infty$ | radial force balance of the screw pinch with $[\![p+B^2/2\mu_0]\!]=0$, an ordinary differential equation |
 | A2 | the same at finite $R_0/a$ | Grad-Shafranov solver with prescribed $q$ on both sides. It needs the interface term of the pressure jump |
-| A3 | $(2,1)$ perturbation of a pinch without pressure, $\iota=0.6-0.2s\pm\Delta\iota/2$, $R_0/a=100$, amplitude $10^{-4}a$, the case of [Lazerson et al. 2016](https://doi.org/10.1063/1.4939881) with a jump | Newcomb's equation, integrated by separate code that first reproduces the Bessel solution of §5.2. That one has an inner wall, which the toroidal solver cannot have |
+| A3 | $(2,1)$ perturbation of a pinch without pressure, $\iota=0.6-0.2s\pm\Delta\iota/2$, $a=1$ m, amplitude $10^{-4}a$, the case of [Lazerson et al. 2016](https://doi.org/10.1063/1.4939881) with a jump $\Delta\iota=10^{-2}$ and $1.4\cdot10^{-3}$ | Newcomb's equation, integrated by separate code that first reproduces the Bessel solution of §5.2. That one has an inner wall, which the toroidal solver cannot have |
 | A4 | A3 with $\Delta\iota\to0$ | Newcomb's equation outside the resonance with zero normal field there: no perturbation inside, step of $\xi$, sheet current |
-| A5 | A3 with $p'\ne0$ below Suydam's limit | Newcomb's equation with pressure, amplification of $\xi_s$ as in [Loizu et al. 2016](https://doi.org/10.1063/1.4944818) |
+| A5 | A3 with $p'\ne0$ below Suydam's limit | Newcomb's equation with pressure, amplification of $\xi_s$. $p=p_0(1-r^2/a^2)^2$, $\beta$ from 0 to 1.1 % at $\Delta\iota=1.4\cdot10^{-3}$ as in [Loizu et al. 2016, Fig. 6](https://doi.org/10.1063/1.4944818) |
 | A6 | non-resonant $(2,-1)$ perturbation of A3 | Newcomb's equation, full order of convergence without an interface |
 | A7 | A3 at finite amplitude, above and below (9.3) | helical pinch of `sheet_slab_map`, extended to these profiles, with its inner wall moved to the axis. At $\Delta\iota=0$ the exponent 2/3 of the slab |
 | A8 | pinch of A3 with $\iota=0.6-0.3s$, perturbations $(2,1)$ at $s=1/3$ and $(3,1)$ at $s=8/9$, sum harmonic $(5,2)$ at $s=2/3$ | second-order perturbation of the pinch away from the sheets. Helical solvers do not hold two helicities |
 
-A3 to A6 approach the pinch with $R_0/a$. The order is measured on three aspect ratios. A3 without a jump also runs
-with VMEC++ to show time and error against its radial resolution.
+In A1 and A3 to A8 the torus has $N$ field periods and $R_0=Na$, $N=100$. One period stands for a cylinder of length
+$2\pi a$. $\iota$ and $n$ count per period, $\iota$ of the whole torus is $N$ times larger. The error of the approximation
+is measured with $N=25$, 50, 100 at $R_0/(Na)=1$.
+
+### Published case of Lazerson et al.
+
+[Lazerson et al. 2016](https://doi.org/10.1063/1.4939881) compute A3 with VMEC and continuous $\iota$. Input: $R_0=100$ m,
+$a=1$ m, 100 field periods, $p=0$, toroidal flux 6.28 Wb, $m\le9$, $|n|\le3$, $\delta=10^{-4}$ m, and at the boundary
+
+$$R=R_0+a\cos\theta+\tfrac\delta2\big[\cos(3\theta-N\varphi)+\cos(\theta-N\varphi)\big],\quad
+Z=a\sin\theta+\tfrac\delta2\big[\sin(3\theta-N\varphi)-\sin(\theta-N\varphi)\big]. \tag{9.4}$$
+
+| Published result | Runs here |
+|---|---|
+| $\xi_{21}(\rho)$ at 64 to 2048 surfaces (Fig. 2) steepens at $s=1/2$ up to the finest grid. Mean relative difference to 2048 surfaces falls with exponent $-1.8$ (Fig. 3) | VMEC++ and spline-Fourier map with continuous $\iota$ on the same grids. The published curves, digitised, within reading accuracy |
+| non-resonant boundary, $n\to-n$: exponent $-2.2$, difference three orders of magnitude smaller | same runs, A6 |
+| Newcomb's solution fitted to VMEC: $\Delta\iota$ from 0.13 at 64 to 0.012 at 2048 surfaces (Fig. 5) | same fit. The jump falls with the grid, so it belongs to the discretisation |
+| $\iota$ slope from $-0.2$ to $-0.9$ at $\iota(1/2)=1/2$, 512 surfaces (Fig. 4) | same scan, continuous and with a jump |
+| no run with a prescribed jump | A3 with the four solvers below and Newcomb's equation |
+
+(9.3) gives $\Delta\iota_\mathrm{min}\approx4\cdot10^{-5}$, as in the text of the paper. The caption of its Fig. 4 gives
+$4\cdot10^{-4}$. The finest VMEC run corresponds to a jump 300 times $\Delta\iota_\mathrm{min}$.
+
+### Comparison of SPEC, SPECTRE, MRxMHD and the spline-Fourier map
+
+SPEC, SPECTRE and `milca_mrxmhd` relax the field in $N_V$ regions between ideal interfaces, one of them at $\rho_*$. The
+spline-Fourier map is ideal everywhere. They describe the same state for $N_V\to\infty$. The regions get their fluxes, $\mu$, helicity,
+pressure and $\iota$ on both sides of each interface from one integration of the unperturbed state, so all codes start
+from the same numbers.
+
+| Solver | Geometry | Constraints per region ([letters](equilibrium-mrxmhd.md)) | Refinement |
+|---|---|---|---|
+| SPEC | cylinder, torus | (a), (b), (c), (d) after CS0 | $N_V$, radial and Fourier modes |
+| SPECTRE | cylinder, torus | (a) to (d) | $N_V$, radial and Fourier modes |
+| `milca_mrxmhd` | torus | (a), (b) to (d) after CS0 | $N_V$, elements and Fourier modes |
+| spline-Fourier map | torus | $\iota(s)$ and fluxes on every surface | elements and Fourier modes |
+
+A3 runs in the torus with all four and in the cylinder with SPEC and SPECTRE, which separates the error of
+the aspect ratio from that of the code.
+
+| Case | Jump and amplitude | Constraint of the three region codes |
+|---|---|---|
+| A3 | $\Delta\iota=10^{-2}$ and $1.4\cdot10^{-3}$, $\delta=10^{-4}a$ | (a), (b) and (d). They agree to first order, because one harmonic changes $\mu$ and $\iota$ of the pinch only at second order |
+| A5 | $\Delta\iota=1.4\cdot10^{-3}$, $\beta$ up to 1.1 % | (d) |
+| A7 | $\Delta\iota=10^{-2}$, $\delta$ from $10^{-4}a$ until (9.3) is violated, then beyond it | (d). Newton starts from the solution at the next smaller $\delta$ |
+| A7 | $\Delta\iota=0$ | (d). SPEC reaches this state only with the helicity prescribed instead of $\iota$ and a careful start ([erratum 2022](https://doi.org/10.1063/5.0095548)) |
+| T1, fixed edge | (2,1) displacement of the edge from `gs_response_3d` | (d) |
+| rotating ellipse (CS7) | one low-order rational | (d) |
+
+$N_V=8$, 16, 32, 64, 128, uniform in the first series and halved towards $\rho_*$ in the second. In the slab this gave
+errors $N_V^{-1.5}$ in the field at the sheet and, for the uniform series, $N_V^{-3}$ in the surfaces
+([Huang et al. 2022](https://doi.org/10.1063/5.0067898)).
+
+| Compared quantity | Gate |
+|---|---|
+| $\xi_{mn}$ of the interfaces at equal toroidal flux, $\xi_s$ | 1 % between any two codes and against the reference of the case, each extrapolated in its own refinement with an error band below 1 % |
+| sheet current $K=n\times[\![B]\!]/\mu_0$ at $\rho_*$, amplitude and phase | same |
+| $\iota$ on both sides of $\rho_*$ and between the interfaces, islands left in the regions | $\iota$ as prescribed. Island width falls with $N_V$ |
+| energy change $W(\delta)-W(0)$ | 1 %, same extrapolation |
+| $[\![p+B^2/2\mu_0]\!]$ | reported relative to $B^2/2\mu_0$, below the discretisation error |
+| wall time, cores and memory at 1 % error in $\xi_s$ and $K$ | reported, same node and thread count |
+
+A code that finds no solution is listed with its last converged $\delta$, $\Delta\iota$ and $N_V$. Inputs, scripts and results go to
+`benchmarks/current-sheets`. Runs go to the cluster.
 
 ### Comparison with GPEC and the axisymmetric response solver
 
