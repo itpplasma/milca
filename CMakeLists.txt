@@ -744,13 +744,22 @@ set_tests_properties(spline_fourier_map_derivatives PROPERTIES
 milca_test_labels(spline_fourier_map_derivatives fast CLASSES mhd
     TARGETS test_spline_fourier_map)
 # Jumps of iota and pressure (docs/current-sheet-equilibrium.md) against the screw pinch.
+add_library(milca_pinch_test STATIC test/support/pinch_with_jump.f90)
 add_executable(test_spline_fourier_interface test/test_spline_fourier_interface.f90)
-target_link_libraries(test_spline_fourier_interface PRIVATE milca)
+target_link_libraries(test_spline_fourier_interface PRIVATE milca milca_pinch_test)
 add_test(NAME spline_fourier_interface COMMAND test_spline_fourier_interface)
 set_tests_properties(spline_fourier_interface PROPERTIES
     ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
 milca_test_labels(spline_fourier_interface fast CLASSES mhd
     TARGETS test_spline_fourier_interface)
+# Resonant perturbation of a pinch with a jump of iota against its linear equations.
+add_executable(test_spline_fourier_shielding test/test_spline_fourier_shielding.f90)
+target_link_libraries(test_spline_fourier_shielding PRIVATE milca milca_pinch_test)
+add_test(NAME spline_fourier_shielding COMMAND test_spline_fourier_shielding)
+set_tests_properties(spline_fourier_shielding PROPERTIES
+    ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
+milca_test_labels(spline_fourier_shielding fast CLASSES mhd
+    TARGETS test_spline_fourier_shielding)
 # Sections normal to a closed curve against cylindrical coordinates
 # (docs/spline-fourier-map.md#sections-normal-to-a-curve).
 add_executable(test_spline_fourier_curve test/test_spline_fourier_curve.f90)

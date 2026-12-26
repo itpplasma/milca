@@ -5,11 +5,11 @@ module milca_nested_solver
     !! status /= SF_OK and, if no state is worth keeping, a message.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_spline_fourier_smooth, only: sf_smooth_solve
-    use milca_spline_fourier_map, only: sf_map_t, sf_map_init, sf_map_set_profiles, sf_map_elements, &
+    use milca_spline_fourier_map, only: sf_map_t, sf_map_init, sf_map_set_profiles, sf_map_inertia, &
         sf_map_initial, sf_map_solve, sf_map_report_t, sf_map_point, &
         sf_map_energy, sf_map_eliminate_lambda, sf_map_centroid_axis, sf_map_fold_check, &
         sf_map_free_boundary, sf_map_wave, sf_relaxed_status, SF_OK, SF_FOLDED, SF_R, SF_Z, &
-        SF_NOT_CONVERGED, SF_BAD_INPUT
+        SF_NOT_CONVERGED, SF_BAD_INPUT, SF_NO_MINIMUM
     use milca_spline_fourier_trust, only: sf_trust_solve, sf_slice_boundary, sf_trust_tangent
     use milca_spline_fourier_free_boundary, only: sf_external_field_t, sf_vacuum_t, &
         sf_vacuum_init, sf_vacuum_circulation
@@ -58,13 +58,25 @@ module milca_nested_solver
 contains
 
     subroutine nested_fixed_boundary(map, options, report, status, gradient_scale)
-        !! gradient_scale: that of an earlier start, for a map near its solution.
+        !! gradient_scale: that of an earlier start, for a map near its solution. With
+        !! interfaces by the trust region: across a resonance field-line bending almost
+        !! vanishes, and the Newton stops where the energy no longer resolves its steps, at
+        !! a gradient too large for that stiffness.
         type(sf_map_t), intent(inout) :: map
         type(nested_options_t), intent(in) :: options
         type(sf_map_report_t), intent(inout) :: report
         integer, intent(out) :: status
         real(dp), intent(in), optional :: gradient_scale
-        if (present(gradient_scale)) then
+        real(dp) :: scale
+        integer :: zero, local
+        if (map%nregion > 1) then
+            scale = -1
+            if (present(gradient_scale)) scale = gradient_scale
+            call nested_trust_solve(map, options, options%tolerance, scale, report, status)
+            if (status /= SF_OK) return
+            call sf_map_inertia(map, report%negative, zero, report%inertia_reliable, local)
+            if (local == SF_OK .and. report%negative > 0) status = SF_NO_MINIMUM
+        else if (present(gradient_scale)) then
             call sf_map_solve(map, options%tolerance, options%max_iterations, report, status, &
                 verbose=options%verbose, gradient_scale=gradient_scale)
         else
@@ -160,9 +172,10 @@ contains
         integer, allocatable, intent(out) :: mode(:)
         integer, intent(out) :: status
         integer :: k
-        call sf_map_init(part, map%nfp, modes(1), modes(2), sf_map_elements(map), map%degree, &
+        call sf_map_init(part, map%nfp, modes(1), modes(2), map%elements, map%degree, &
             options%angular_points(1), options%angular_points(2), 0, status, &
-            harmonic=map%harmonic, asymmetric=map%asymmetric, interfaces=map%interfaces)
+            harmonic=map%harmonic, asymmetric=map%asymmetric, interfaces=map%interfaces, &
+            halvings=map%halvings)
         if (status /= SF_OK) return
         call sf_map_set_profiles(part, map%profile, map%phiedge, map%hot)
         if (allocated(map%current_target)) part%current_target = map%current_target

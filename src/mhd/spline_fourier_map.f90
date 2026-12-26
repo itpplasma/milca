@@ -36,7 +36,7 @@ module milca_spline_fourier_map
     public :: sf_map_t, sf_map_init, sf_map_set_curve, sf_map_set_profiles, sf_map_set_boundary
     public :: sf_relaxed_status
     public :: sf_map_initial, sf_map_full, sf_map_set_full, sf_map_energy
-    public :: sf_map_enclosed_current, sf_map_border_width, sf_map_sheet, sf_map_elements
+    public :: sf_map_enclosed_current, sf_map_border_width, sf_map_sheet
     public :: lambda_vector, add_lambda, lambda_column, region_of
     public :: sf_map_hessian, sf_map_eliminate_lambda, sf_map_solve, sf_map_point
     public :: sf_map_dof, sf_map_report_t, sf_map_axis_rows, sf_map_integrals
@@ -136,6 +136,8 @@ module milca_spline_fourier_map
         ! interfaces lies one region, its number at a radial point region(r).
         real(dp), allocatable :: interfaces(:)
         integer :: nregion = 1
+        ! elements and halvings towards the interfaces, as given to sf_map_init
+        integer :: elements = 0, halvings = 0
         integer, allocatable :: region(:)
         ! modes k: (m, n) with cos/sin(m theta - n nfp phi); (0, 0) first
         integer, allocatable :: m(:), n(:)
@@ -355,12 +357,6 @@ contains
         if (allocated(map%current_target)) width = width + map%nrad
     end function
 
-    pure integer function sf_map_elements(map) result(count_of)
-        !! The nelem of sf_map_init: elements without the empty ones at the interfaces.
-        type(sf_map_t), intent(in) :: map
-        count_of = map%nrad/map%ngauss
-    end function
-
     pure integer function lambda_column(map, r) result(start)
         !! The border column before those of the harmonic lambda at radial point r.
         type(sf_map_t), intent(in) :: map
@@ -397,14 +393,16 @@ contains
     end function
 
     subroutine sf_map_init(map, nfp, mpol, ntor, nelem, degree, ntheta, nphi, &
-                           ngauss, status, harmonic, annulus, asymmetric, interfaces)
-        !! nelem elements in rho, uniform between the interfaces (type sf_map_t); ntheta, nphi <= 0 choose 4 mpol + 1 and
+                           ngauss, status, harmonic, annulus, asymmetric, interfaces, halvings)
+        !! nelem elements in rho, uniform between the interfaces (type sf_map_t), and each one
+        !! at an interface halved towards it halvings times (radial_elements); ntheta, nphi <= 0 choose 4 mpol + 1 and
         !! 4 ntor + 1, ngauss <= 0 chooses degree + 3 points per element.
         type(sf_map_t), intent(out) :: map
         integer, intent(in) :: nfp, mpol, ntor, nelem, degree, ntheta, nphi, ngauss
         integer, intent(out) :: status
         logical, intent(in), optional :: harmonic, annulus, asymmetric
         real(dp), intent(in), optional :: interfaces(:)
+        integer, intent(in), optional :: halvings
         type(bspline_workspace_t) :: ws
         type(fortnum_status_t) :: fstat
         real(dp), allocatable :: xg(:), wg(:), dv(:, :)
@@ -414,6 +412,9 @@ contains
         allocate (map%interfaces(0))
         if (present(interfaces)) map%interfaces = interfaces
         map%nregion = size(map%interfaces) + 1
+        map%elements = nelem
+        if (present(halvings) .and. map%nregion > 1) map%halvings = halvings
+        if (map%halvings < 0) return
         if (map%nregion > 1) then
             ! the angle of the regions is fixed by the harmonic lambda only
             if (.not. present(harmonic)) return
@@ -421,10 +422,10 @@ contains
             if (any([map%interfaces, 1.0_dp] <= [0.0_dp, map%interfaces])) return
         end if
         if (nfp < 1 .or. mpol < 0 .or. ntor < 0 .or. degree < 1) return
-        if (nelem < max(2, map%nregion)) return
+        if (nelem < 2*map%nregion) return
         map%nfp = nfp; map%mpol = mpol; map%ntor = ntor
         map%degree = degree
-        call radial_elements(map%interfaces, nelem, degree, map%breaks)
+        call radial_elements(map%interfaces, nelem, map%halvings, degree, map%breaks)
         map%nelem = ubound(map%breaks, 1)
         map%nbasis = map%nelem + degree
         map%ntheta = merge(ntheta, 4*mpol + 1, ntheta > 0)
@@ -455,7 +456,7 @@ contains
         if (present(annulus)) map%annulus = annulus
         if (map%annulus) map%naxis = 0
         status = SF_BAD_INPUT
-        map%nrad = nelem*map%ngauss
+        map%nrad = map%ngauss*count(map%breaks(1:) > map%breaks(:map%nelem - 1))
         allocate (xg(map%ngauss), wg(map%ngauss), dv(0:1, map%nbasis))
         call gauss_legendre(map%ngauss, xg, wg)
         allocate (map%rho(map%nrad), map%wrad(map%nrad), map%elem(map%nrad), map%region(map%nrad), &
@@ -519,32 +520,45 @@ contains
         status = SF_OK
     end subroutine
 
-    pure subroutine radial_elements(interfaces, nelem, degree, breaks)
-        !! nelem elements, each region divided evenly and the next element always given to
-        !! the region with the longest ones. Interfaces appear degree times.
+    pure subroutine radial_elements(interfaces, nelem, halvings, degree, breaks)
+        !! nelem elements, each region divided evenly, at least in two, and the next element
+        !! always given to the region with the longest ones. The element at an interface is
+        !! then cut at 1/2, 1/4, ..., 2^-halvings of its length from it: m iota - n continued
+        !! across an interface vanishes at the distance [[iota]]/iota' or less, and a
+        !! resonant displacement varies on that scale (docs/current-sheet-equilibrium.md).
+        !! Interfaces appear degree times.
         real(dp), intent(in) :: interfaces(:)
-        integer, intent(in) :: nelem, degree
+        integer, intent(in) :: nelem, halvings, degree
         real(dp), allocatable, intent(out) :: breaks(:)
         real(dp) :: ends(0:size(interfaces) + 1)
+        real(dp) :: h
         integer :: parts(size(interfaces) + 1), n, j, e, at
         n = size(parts)
         ends = [0.0_dp, interfaces, 1.0_dp]
-        parts = 1
-        do e = n + 1, nelem
+        parts = merge(2, 1, n > 1)
+        do e = sum(parts) + 1, nelem
             j = maxloc((ends(1:) - ends(:n - 1))/parts, 1)
             parts(j) = parts(j) + 1
         end do
-        allocate (breaks(0:nelem + (n - 1)*(degree - 1)))
+        allocate (breaks(0:nelem + (n - 1)*(degree - 1 + 2*halvings)))
         breaks(0) = 0; at = 0
         do j = 1, n
+            h = (ends(j) - ends(j - 1))/parts(j)
+            if (j > 1) then
+                breaks(at + 1:at + halvings) = [(ends(j - 1) + h/2**e, e=halvings, 1, -1)]
+                at = at + halvings
+            end if
             do e = 1, parts(j) - 1
                 breaks(at + e) = ends(j - 1) + (ends(j) - ends(j - 1))*e/parts(j)
             end do
-            at = at + parts(j)
-            e = merge(degree, 1, j < n)
-            breaks(at:at + e - 1) = ends(j)
-            at = at + e - 1
+            at = at + parts(j) - 1
+            if (j == n) exit
+            breaks(at + 1:at + halvings) = [(ends(j) - h/2**e, e=1, halvings)]
+            at = at + halvings
+            breaks(at + 1:at + degree) = ends(j)
+            at = at + degree
         end do
+        breaks(ubound(breaks, 1)) = 1
     end subroutine
 
     pure elemental integer function region_of(map, rho) result(region)
