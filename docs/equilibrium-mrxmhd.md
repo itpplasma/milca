@@ -224,6 +224,17 @@ initial state. Output: interface coefficients, $\mu_i$, fluxes, the field
 coefficients of every region, $f_i$ per interface, and $B$ in cylindrical
 components at given points.
 
+`milca_mrxmhd` also solves at two coarser resolutions, with 2/3 and 4/9 of the elements and one and two harmonics fewer in both
+angles, and prints an [estimated error](equilibrium-nonnested-nn2.md#error-band-of-the-coil-box) of the interfaces (root mean square
+normal displacement), $\mu_i$, the poloidal fluxes and the lowest energy of the second variation. The option `noband` turns this off. No
+quantity has a band while the ratio of two successive changes of the interfaces is above 0.8, or when the boundary has more than
+10 % of its shape in harmonics that the solve leaves out.
+
+| Case, M, N, elements, degree | Band of the interfaces (m) | Distance to a finer solve (m) |
+|---|---|---|
+| helical axis, 6, 5, 6, 4 | 2.2e-4 | 7.3e-6 (9, 7, 12, 5) |
+| W7-X W3, 8, 8, 8, 3 | none, ratio 0.92 | 1.9e-3 (11, 11, 12, 3) |
+
 ## Gates
 
 Each gate is one pull request. The comparator is SPECTRE,
@@ -279,7 +290,7 @@ Harmonics $m\le M$, $|n|\le N$, interface modes up to $K$, degree 5:
 Jacobian–vector and vector–Jacobian products of (6) and (7) come from the
 same generated integrands. Every solve reports the residual of (3), the
 condition estimate of (6) per region and the finite-difference check of (7).
-No error enclosure is claimed.
+The error band is an estimate, no enclosure is claimed.
 
 ## Sources
 

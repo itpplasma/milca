@@ -2,7 +2,7 @@ program milca_mrxmhd
     ! Multi-region relaxed equilibrium from a SPECTRE input
     ! (docs/equilibrium-mrxmhd.md):
     !     milca_mrxmhd INPUT.toml [mpol ntor nelem degree nperiod [COILS CURRENTS]]
-    !                  [points=FILE] [steps=N] [mint=K] [stability]
+    !                  [points=FILE] [steps=N] [mint=K] [stability] [noband]
     ! Stellarator-symmetric surfaces, lconstraint 0 (mu and fluxes given) or
     ! 3 at zero current. Free boundary (lfreebound 1) adds the vacuum region
     ! up to the computational boundary with SPECTRE's vns, curtor and curpol. The interfaces of the input start
@@ -18,6 +18,7 @@ program milca_mrxmhd
     ! 128), the same at every resolution so that residues compare.
     ! mint=K: interface displacement modes m <= K < mpol (default mpol).
     ! stability: lowest eigenvalues of the second variation of the energy over the whole torus.
+    ! noband: without the two coarser solves that estimate the error. The program starts itself for them, with level=K.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_import_desc_spectre, only: spectre_mrx_t, import_spectre_mrx
     use milca_mrx_beltrami, only: mrx_field_grid, mrx_point_field_at
@@ -28,6 +29,7 @@ program milca_mrxmhd
     use milca_mrx_equilibrium, only: mrx_equilibrium_t, mrx_eq_init, mrx_eq_solve, &
         mrx_eq_circulations, mrx_eq_check, mrx_eq_poincare, mrx_eq_periodic_orbits, &
         mrx_eq_fixed_points, mrx_eq_traced_start, mrx_eq_full_torus, mrx_eq_second_variation, MRX_EQ_OK
+    use milca_refinement_band, only: settled_ratio, refinement_band, largest_ratio, print_band, coarser_run, coarse_name
     implicit none
     type(spectre_mrx_t) :: d
     type(sf_map_t) :: scratch
@@ -39,10 +41,13 @@ program milca_mrxmhd
     type(coil_set_t) :: coils
     logical :: use_coils, solved, variation
     character(len=:), allocatable :: points_file
+    integer, parameter :: nt = 64, np = 33  ! angles at which the interfaces are compared
     real(dp) :: c_phi
     integer :: mpol, ntor, nelem, degree, i, status, iterations, u, k, nb, mb, nperiod, l, ip, nreg
     real(dp), allocatable :: pts(:, :), orb(:, :), fx(:, :, :), fb(:, :, :), fj(:, :)
-    integer :: norb, il, nstep, mint
+    integer :: norb, il, nstep, mint, level = 0
+    logical :: band = .true.
+    real(dp) :: lowest = huge(1.0_dp)
     real(dp) :: t0, t1, jerr, jmin, jmax
     integer(8) :: w0, w1, wrate
     if (command_argument_count() < 1) error stop 'usage: milca_mrxmhd INPUT.toml [mpol ntor nelem degree]'
@@ -70,10 +75,17 @@ program milca_mrxmhd
             read (arg(6:), *) mint
         else if (arg == 'stability') then
             variation = .true.
+        else if (arg == 'noband') then
+            band = .false.
+        else if (index(arg, 'level=') == 1) then
+            read (arg(7:), *) level
         else if (i == 7 .and. command_argument_count() >= 8) then
             use_coils = .true.
         end if
     end do
+    if (level > 0) band = .false.
+    if (band) call solve_coarser()
+    if (level > 0) path = coarse_name(trim(path), level, '')
     if (d%lconstraint /= 0 .and. d%lconstraint /= 3) error stop 'lconstraint other than 0 or 3'
     if (d%lconstraint == 3 .and. maxval(abs([d%ivolume, d%isurf])) > 1e-10_dp) &
         error stop 'lconstraint 3 with nonzero current: sign convention not verified'
@@ -215,6 +227,8 @@ program milca_mrxmhd
     if (len(points_file) > 0) call field_at_points(points_file)
     if (.not. solved) error stop 'not converged or folded'
     if (variation) call stability()
+    if (level > 0) call write_results()
+    if (band) call report_band()
     if (nperiod > 0) then
         allocate (pts(4, nperiod))
         open (newunit=u, file=trim(path)//'.poincare', status='replace', action='write')
@@ -271,6 +285,128 @@ program milca_mrxmhd
         end do
     end if
 contains
+    subroutine solve_coarser()
+        real(dp) :: dropped, all
+        character(len=:), allocatable :: rest
+        character(len=64) :: numbers, mode
+        integer :: m, n, k
+        ! Harmonics of the outer boundary that no solve would have
+        dropped = 0; all = 0
+        do m = 0, d%mpol
+            do n = -d%ntor, d%ntor
+                if (m <= 1 .and. n == 0) cycle
+                associate (a => sum(d%surf(:2, n, m, d%nvol + merge(1, 0, d%freebound))**2))
+                    all = all + a
+                    if (m > mpol .or. abs(n) > ntor) dropped = dropped + a
+                end associate
+            end do
+        end do
+        if (dropped > 0.01_dp*all) then
+            print '(a,f5.1,a)', 'error band: none, the boundary has ', 100*sqrt(dropped/all), &
+                ' % of its shape in harmonics above MPOL and NTOR'
+            band = .false.
+        else if (mpol < 4 .or. ntor == 1 .or. ntor == 2) then
+            print '(a)', 'error band: none, it needs MPOL >= 4 and NTOR >= 3 (or 0)'
+            band = .false.
+        end if
+        if (.not. band) return
+        rest = ''
+        do k = 7, command_argument_count()
+            call get_command_argument(k, arg)
+            if (index(arg, 'points=') == 1 .or. index(arg, 'steps=') == 1 .or. index(arg, 'mint=') == 1) cycle
+            rest = rest//' "'//trim(arg)//'"'
+        end do
+        do k = 1, 2
+            write (numbers, '(5(1x,i0))') mpol - k, max(0, ntor - k), max(2, nint(nelem*(2/3.0_dp)**k)), degree, 0
+            mode = ''
+            if (mint >= 0) write (mode, '(a,i0)') ' mint=', max(1, mint - k)
+            call coarser_run('"'//trim(path)//'"'//trim(numbers)//rest//' level='//achar(48 + k)//mode, trim(path), k)
+        end do
+    end subroutine solve_coarser
+
+    subroutine write_results()
+        integer :: unit, j
+        open (newunit=unit, file=coarse_name(trim(path(:index(path, '.coarse', back=.true.) - 1)), level, '.txt'), &
+            status='replace', action='write')
+        write (unit, *) eq%nmode, size(eq%x, 2)
+        write (unit, *) eq%mu, eq%psi_p, lowest
+        write (unit, *) (eq%map(1)%m(j), eq%map(1)%n(j), j=1, eq%nmode)
+        write (unit, *) eq%x
+        close (unit)
+    end subroutine write_results
+
+    subroutine report_band()
+        ! Bands of the interfaces (root mean square of their normal displacement), mu, the poloidal fluxes and
+        ! the lowest energy. No number has one before the interfaces settle.
+        real(dp) :: v(2*nreg + 1, 0:2), section(2, nt, np, nreg - 1, 0:2), slope(2, nt, np, nreg - 1, 0:2), change(2), ratio
+        real(dp), allocatable :: y(:, :, :)
+        integer, allocatable :: mn(:, :)
+        integer :: k, unit, ios, modes, columns
+        call surfaces(eq%map(1)%m(:eq%nmode), eq%map(1)%n(:eq%nmode), eq%x, section(:, :, :, :, 0), slope(:, :, :, :, 0))
+        v(:, 0) = [eq%mu, eq%psi_p, lowest]
+        do k = 1, 2
+            open (newunit=unit, file=coarse_name(trim(path), k, '.txt'), status='old', action='read', iostat=ios)
+            if (ios /= 0) return
+            read (unit, *) modes, columns
+            allocate (mn(2, modes), y(modes, columns, nreg))
+            read (unit, *) v(:, k)
+            read (unit, *) mn
+            read (unit, *) y
+            close (unit)
+            call surfaces(mn(1, :), mn(2, :), y, section(:, :, :, :, k), slope(:, :, :, :, k))
+            deallocate (mn, y)
+        end do
+        if (nreg > 1) then
+            do k = 1, 2
+                associate (d => section(:, :, :, :, k - 1) - section(:, :, :, :, k), t => slope(:, :, :, :, 0))
+                    change(k) = sqrt(sum((d(1, :, :, :)*t(2, :, :, :) - d(2, :, :, :)*t(1, :, :, :))**2/sum(t**2, 1))/ &
+                        size(d(1, :, :, :)))
+                end associate
+            end do
+            ratio = settled_ratio(change(2), change(1))
+            if (ratio > largest_ratio) then
+                print '(a,f6.2)', 'error band: none, the changes of the interfaces do not shrink, ratio', ratio
+                return
+            end if
+            print '(a,es12.3)', 'error band of the interfaces, normal displacement (m):', &
+                refinement_band(change(2), change(1), ratio)
+        end if
+        call print_group('mu', v(:nreg, :))
+        call print_group('psi_p', v(nreg + 1:2*nreg, :))
+        if (variation) call print_band('lowest energy', v(2*nreg + 1:, :), [1.0_dp])
+    end subroutine report_band
+
+    subroutine print_group(name, w)
+        character(*), intent(in) :: name
+        real(dp), intent(in) :: w(:, 0:)
+        real(dp) :: scale(size(w, 1))
+        scale = 1
+        ! prescribed numbers do not change
+        if (all(abs(w(:, 1:) - spread(w(:, 0), 2, 2)) <= 1e-12_dp*maxval(abs(w)))) return
+        call print_band(name, w, scale)
+    end subroutine print_group
+
+    subroutine surfaces(m, n, y, points, slopes)
+        integer, intent(in) :: m(:), n(:)
+        real(dp), intent(in) :: y(:, :, :)
+        real(dp), intent(out) :: points(:, :, :, :), slopes(:, :, :, :)
+        real(dp) :: c(size(m)), s(size(m)), angle(size(m))
+        integer :: it, ip, is
+        do ip = 1, np
+            do it = 1, nt
+                angle = 2*acos(-1.0_dp)*(m*(it - 0.5_dp)/nt - n*real(ip - 1, dp)/np)
+                c = cos(angle); s = sin(angle)
+                do is = 1, nreg - 1
+                    points(:, it, ip, is) = [sum(y(:, 1, is)*c), sum(y(:, 2, is)*s)]
+                    slopes(:, it, ip, is) = [-sum(m*y(:, 1, is)*s), sum(m*y(:, 2, is)*c)]
+                    if (size(y, 2) < 4) cycle
+                    points(:, it, ip, is) = points(:, it, ip, is) + [sum(y(:, 3, is)*s), sum(y(:, 4, is)*c)]
+                    slopes(:, it, ip, is) = slopes(:, it, ip, is) + [sum(m*y(:, 3, is)*c), -sum(m*y(:, 4, is)*s)]
+                end do
+            end do
+        end do
+    end subroutine surfaces
+
     subroutine stability()
         interface
             subroutine dsygv(itype, jobz, uplo, n, a, lda, b, ldb, w, work, lwork, info)
@@ -296,6 +432,7 @@ contains
         allocate (values(n), work(64*n))
         call dsygv(1, 'V', 'U', n, energy, n, area, n, values, work, size(work), info)
         if (info /= 0) error stop 'stability: eigenvalues'
+        lowest = values(1)
         print '(a,i0,a,es9.2)', 'unstable displacements ', count(values < 0), ', asymmetry ', skew
         do j = 1, min(n, max(4, min(20, count(values < 0))))
             share = energy(:, j)**2
