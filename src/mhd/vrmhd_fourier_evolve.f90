@@ -9,7 +9,7 @@ module milca_vrmhd_fourier_evolve
     use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan
     use milca_vrmhd_parameters, only: vrmhd_parameters_t
     use milca_vrmhd_fourier, only: vrmhd_fourier_t, vrmhd_fourier_jacobian, vrmhd_fourier_data, &
-        vrmhd_fourier_wavenumber
+        vrmhd_fourier_wavenumber, vrmhd_fourier_resolved
     use milca_vrmhd_fourier_nonlinear, only: vrmhd_fourier_nonlinear_residual, vrmhd_fourier_points, &
         vrmhd_fourier_points_apply, vrmhd_fourier_points_assemble
     use milca_vrmhd_map, only: vrmhd_frame_fields
@@ -68,7 +68,7 @@ contains
     subroutine vrmhd_fourier_evolve_build(problem, op, p, source, load, lift, angles, status)
         !! source: of the invariant section. load: of the invariant section or of all harmonics. lift:
         !! coefficients whose fixed ones are kept.
-        !! angles: points on the orbit, at least 4 times the highest harmonic plus 1.
+        !! angles: points on the orbit, see vrmhd_fourier_resolved.
         type(vrmhd_fourier_evolve_t), intent(out) :: problem
         type(vrmhd_fourier_t), intent(in), target :: op
         type(vrmhd_parameters_t), intent(in) :: p
@@ -77,7 +77,7 @@ contains
         integer, intent(out) :: status
         integer :: b
         status = 1
-        if (angles < 4*maxval(op%harmonic) + 1 .or. size(lift) /= op%ndof) return
+        if (.not. vrmhd_fourier_resolved(op, angles) .or. size(lift) /= op%ndof) return
         if (all(size(load) /= [op%section%ndof, op%ndof])) return
         problem%op => op; problem%p = p
         problem%source = spread(source, 2, angles)
@@ -350,16 +350,19 @@ contains
     end subroutine
 
     subroutine vrmhd_fourier_mapped_energies(op, mu0, u, magnetic, kinetic, status)
-        !! int B^2/(2 mu0) of all harmonics on a mapped torus, and int rho v^2/2 of each harmonic of v alone
+        !! int B^2/(2 mu0) on a mapped torus of the harmonics that its shape couples to n = 0 and of all
+        !! others, whose product averages to zero, and int rho v^2/2 of each harmonic of v alone
         type(vrmhd_fourier_t), intent(in) :: op
         real(dp), intent(in) :: mu0, u(:)
-        real(dp), intent(out) :: magnetic, kinetic(:)
+        real(dp), intent(out) :: magnetic(2), kinetic(:)
         integer, intent(out) :: status
         real(dp) :: basis(36, op%section%nlocal), orbit(36, op%section%nlocal), x(2), weight, angle, wave(2)
-        real(dp) :: part(36, sum(op%copies)), turn(36, sum(op%copies)), fields(36, 1), v(3)
-        integer :: t, q, a, b, c, k, angles
+        real(dp) :: part(36, sum(op%copies)), turn(36, sum(op%copies)), fields(36, 2), v(3)
+        integer :: t, q, a, b, c, k, angles, family(size(op%harmonic))
         magnetic = 0; kinetic = 0; status = 0
         angles = size(op%frame, 1)
+        family = merge(1, 2, op%harmonic == 0)
+        if (op%periods > 0) family = merge(1, 2, mod(op%harmonic, max(op%periods, 1)) == 0)
         do t = 1, op%section%fs%mm%topology%n_triangles
             do q = 1, op%section%fs%nq
                 call vrmhd_fourier_data(op, t, q, x, weight, basis, orbit, status)
@@ -383,14 +386,14 @@ contains
                             k = k + 1
                             wave = [cos(angle), -sin(angle)]
                             if (c == 2) wave = [sin(angle), cos(angle)]
-                            fields(:, 1) = fields(:, 1) + wave(1)*part(:, k) &
+                            fields(:, family(b)) = fields(:, family(b)) + wave(1)*part(:, k) &
                                 + wave(2)*vrmhd_fourier_wavenumber(op, b)*turn(:, k)
                             v = v + wave(1)*part(2:4, k)
                         end do
                         kinetic(b) = kinetic(b) + weight*op%frame(a, q, t)%det*part(1, 1)*sum(v**2)/2
                     end do
                     call vrmhd_frame_fields(op%frame(a, q, t), fields)
-                    magnetic = magnetic + weight*op%frame(a, q, t)%det*sum(fields(25:27, 1)**2)/(2*mu0)
+                    magnetic = magnetic + weight*op%frame(a, q, t)%det*sum(fields(25:27, :)**2, 1)/(2*mu0)
                 end do
             end do
         end do

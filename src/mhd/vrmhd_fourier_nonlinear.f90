@@ -1,7 +1,7 @@
 module milca_vrmhd_fourier_nonlinear
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_vrmhd_parameters, only: vrmhd_parameters_t
-    use milca_vrmhd_fourier, only: vrmhd_fourier_t, vrmhd_fourier_data
+    use milca_vrmhd_fourier, only: vrmhd_fourier_t, vrmhd_fourier_data, vrmhd_fourier_resolved
     use milca_vrmhd_section, only: vrmhd_section_test
     use milca_vrmhd_point, only: vrmhd_point_flux, vrmhd_point_matrix, ntest, test_slots
     use milca_vrmhd_map, only: vrmhd_frame_fields, vrmhd_frame_fluxes, vrmhd_frame_matrix
@@ -422,7 +422,7 @@ contains
     logical function valid_source(op, source) result(valid)
         type(vrmhd_fourier_t), intent(in) :: op
         real(dp), intent(in) :: source(:, :, :, :)
-        valid = size(source, 1) == 6 .and. size(source, 2) >= 4*maxval(op%harmonic)+1 &
+        valid = size(source, 1) == 6 .and. vrmhd_fourier_resolved(op, size(source, 2)) &
             .and. size(source, 3) == op%section%fs%nq &
             .and. size(source, 4) == op%section%fs%mm%topology%n_triangles &
             .and. any(op%harmonic == 0)
