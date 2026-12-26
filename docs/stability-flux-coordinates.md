@@ -610,6 +610,10 @@ the quotient is stationary there.
   grow with the number of parameters.
 - The leaf `flux_energy_gradient` of `gen/gen_ideal_flux.f90` emits e and its
   derivatives.
+- Anisotropic pressure h(s, e) adds e_h, the energy density of (S3.48) without its isotropic part, with the coefficients
+  \(c=(\tau,\sigma,h_\rho,h_{\rho e})\) at \(e_0=B^2/2\mu_0\). The leaf `flux_hot_gradient` differentiates e_h with
+  \(c+c_e\,(B^2/2\mu_0-e_0)\) in their place, whose derivative in the field at \(e_0\) is the exact one. It needs \(h_{eee}\), which grows
+  like \((B_c-B)^{-1/2}\) next to the critical field. The derivatives in \(T_\perp/T_\parallel\) and \(B_c\) and those of resistive modes are open.
 - A `vmec_flux_t` is linear in its data in the VMEC angle. The change of a state is
   therefore a `vmec_flux_t` of the changed coefficients at zero density, and
   `vmec_flux_pullback` (`milca_vmec_flux_gradient`) turns one gradient into the

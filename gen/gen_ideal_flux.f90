@@ -107,6 +107,7 @@ program gen_ideal_flux
     call emit_form_matrix()
     call emit_hot_form()
     call emit_energy_gradient()
+    call emit_hot_gradient()
     call emit_resistive_gradient()
     call emit_potential()
     call emit_coupling()
@@ -337,6 +338,57 @@ contains
         roots(3:) = vjp(roots(1:1), variables, weight)
         call writer%emit('flux_energy_gradient', names, outputs, roots)
     end subroutine emit_energy_gradient
+
+    subroutine emit_hot_gradient()
+        ! What the parallel pressure h(rho, e) of a further species adds to the energy of
+        ! emit_energy_gradient, and its gradient. tau, mirror and the slopes h_rho and h_rho_e of
+        ! emit_hot_form are given at e = e0 with their derivatives taue, mirrore and slopeee in e. The
+        ! expansion about the energy e = B^2/(2 mu) of the field itself has the exact gradient there.
+        type(expr_t) :: energy, mu, rise, h(4), change(4), normal(3), fast(3), w(3), q(3), current(3), &
+            curlb(3), square, bq, xw, divx, variables(43), roots(45), weight(1)
+        character(8) :: names(60), outputs(45)
+        integer :: ii, jj
+        character(8), parameter :: given(9) = [character(8) :: 'tau', 'mirror', 'slope', 'slopee', &
+            'taue', 'mirrore', 'slopeee', 'e0', 'mu']
+        names(1:39) = inames; names(40:48) = given
+        mu = sym('mu'); square = dot3(b, b)
+        rise = square/(2*mu) - sym('e0')
+        change = [sym('taue'), sym('mirrore'), sym('slopee'), sym('slopeee')]
+        do ii = 1, 4
+            h(ii) = sym(trim(given(ii))) + change(ii)*rise
+        end do
+        normal = dual(:, 1); q = qfield(b, xi, a, g)
+        curlb = [g(3, 2) - g(2, 3), g(1, 3) - g(3, 1), g(2, 1) - g(1, 2)]
+        do ii = 1, 3
+            fast(ii) = h(3)*normal(ii); w(ii) = h(4)*normal(ii)
+        end do
+        current = cross(b, fast)
+        do ii = 1, 3
+            current(ii) = ((h(1) - 1)*dot3(curlb, b)*b(ii)/mu + current(ii))/square
+        end do
+        bq = dot3(b, q); xw = dot3(xi, w); divx = a(1, 1) + a(2, 2) + a(3, 3)
+        energy = (h(1) - 1)*dot3(q, q)/mu + (h(2) - h(1))*bq**2/(mu*square) - dot3(xi, cross(current, q)) &
+            + dot3(xi, fast)*divx + 2*xw*bq/mu
+        do ii = 1, 3
+            energy = energy + xw*xi(ii)*dot3(b, g(:, ii))/mu
+        end do
+        energy = jac*energy
+        do ii = 1, 3
+            write(names(48 + ii), '(a,i1)') 'd', ii
+            do jj = 1, 3
+                write(names(48 + ii + 3*jj), '(a,i1,i1)') 'e', ii, jj
+            end do
+        end do
+        do ii = 1, 43
+            variables(ii) = sym(trim(names(ii)))
+            outputs(2 + ii) = 'g'//trim(names(ii))
+        end do
+        outputs(1:2) = [character(8) :: 'energy', 'jac']
+        weight(1) = 1 + 0*psi1
+        roots(1) = energy; roots(2) = jac
+        roots(3:) = vjp(roots(1:1), variables, weight)
+        call writer%emit('flux_hot_gradient', names, outputs, roots)
+    end subroutine emit_hot_gradient
 
     subroutine emit_resistive_gradient()
         ! sqrt(g) times the bilinear density of K + gamma N + gamma^2 M of a resistive plasma
@@ -1038,10 +1090,11 @@ contains
 
     subroutine emit_gradient_wrappers()
         ! The gradient in the symmetric xuu(:, u, v) stands at u <= v, zero below.
-        character(:), allocatable :: given, slope
+        character(:), allocatable :: given, slope, hot_given, hot_slope
         character(24) :: item
         integer :: ii
         call gradient_arguments(given, slope)
+        hot_given = given; hot_slope = slope
         given = given//',s(6),s(7),gam,mu,lambda'; slope = slope//',ds(6),ds(7)'
         do ii = 1, 12
             write(item, '(a,i0,a)') ',jets(', ii, ')'
@@ -1057,6 +1110,19 @@ contains
         call writer%line('    dxuu = 0')
         call wrapped_call('flux_energy_gradient', given//',energy,jac,'//slope)
         call writer%line('end subroutine flux_energy_gradient_array')
+        call writer%line('pure subroutine flux_hot_gradient_array(xu, xuu, s, lam, hot, changes, e0, mu, jets, &')
+        call writer%line('        energy, jac, dxu, dxuu, ds, dlam, dhot)')
+        call writer%line('    ! s = (psi1, psi2, iota, iota1), hot = (tau, mirror, h_rho, h_rho_e) at e0,')
+        call writer%line('    ! changes: derivatives of tau, mirror and h_rho_e in e')
+        call writer%line('    use, intrinsic :: iso_fortran_env, only: dp => real64')
+        call writer%line('    real(dp), intent(in) :: xu(3,3), xuu(3,3,3), s(4), lam(7), hot(4), changes(3), e0, mu, jets(12)')
+        call writer%line('    real(dp), intent(out) :: energy, jac, dxu(3,3), dxuu(3,3,3), ds(4), dlam(7), dhot(4)')
+        call writer%line('    real(dp) :: unused')
+        call writer%line('    dxuu = 0')
+        call wrapped_call('flux_hot_gradient', without(hot_given, 's(5)', '0.0_dp')//','//elements('hot', 4)//',' &
+            //elements('changes', 3)//',e0,mu,'//elements('jets', 12)//',energy,jac,'//without(hot_slope, 'ds(5)', 'unused') &
+            //','//elements('dhot', 4))
+        call writer%line('end subroutine flux_hot_gradient_array')
         given = given(:index(given, ',s(6)') - 1)//',s(6),s(7),rotation(0),rotation(1),rotation(2),eta,gam,mu,nu,drift,' &
             //elements('left', 24)//','//elements('right', 24)//','//elements('slow', 24)//',' &
             //elements('fast', 3)//','//elements('turning', 12)//',parallel'
@@ -1101,6 +1167,15 @@ contains
         call wrapped_call('flux_symmetry_gradient', given//','//elements('w', 5)//','//slope)
         call writer%line('end subroutine flux_symmetry_gradient_array')
     end subroutine emit_gradient_wrappers
+
+    function without(args, item, other) result(changed)
+        ! args with other in place of item
+        character(*), intent(in) :: args, item, other
+        character(:), allocatable :: changed
+        integer :: place
+        place = index(args, ','//item//',')
+        changed = args(:place)//other//args(place + 1 + len(item):)
+    end function without
 
     subroutine gradient_arguments(given, slope)
         ! The equilibrium data of inputs() and their derivatives.

@@ -146,6 +146,9 @@ contains
             call density_jets(space, x, at(1), at(2), at(3), right, ok)
             if (ok /= 0) return
             call equilibrium%evaluate(at(1), at(2), at(3), e)
+            ! A pressure along and across the field has no gradient here.
+            if (any(abs(e%hot) > 0)) ok = 1
+            if (ok /= 0) return
             carried = 0
             if (any(abs(e%rotation) > 0)) call density_jets(space, turning, at(1), at(2), at(3), &
                 carried, ok)

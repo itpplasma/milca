@@ -65,7 +65,7 @@ contains
             return
         end if
         call axis_means(map, r0, b0)
-        call sf_flux(map, ns, b0, eq)
+        call sf_flux(map, ns, b0, eq, anisotropic=.true.)
         given = eq
         unit_rate = b0/sqrt(mu0*mass_density)/r0
         call family_study('')

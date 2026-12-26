@@ -11,20 +11,22 @@ contains
 ! Generator revision: 9dde2803f2ac7c9b1ab888932ed1a567e427483f
 ! Regenerate with: gen_hot_pressure from pinned FortSym build
 
-pure elemental subroutine hot_pressure_above(t, b, e, h, he, hee)
+pure elemental subroutine hot_pressure_above(t, b, e, h, he, hee, heee)
     use, intrinsic :: iso_fortran_env, only: dp => real64
     implicit none
     real(dp), intent(in) :: t, b, e
-    real(dp), intent(out) :: h, he, hee
-    real(dp) :: inv_one_m_t_one_m_b, inv_e, one_m_prod
+    real(dp), intent(out) :: h, he, hee, heee
+    real(dp) :: inv_one_m_t_one_m_b, inv_e, one_m_prod, prod_m_two
 
     inv_one_m_t_one_m_b = 1.0_dp/(-t*(-b + 1) + 1)
     inv_e = 1.0_dp/e
     one_m_prod = -b*t*inv_one_m_t_one_m_b + 1
+    prod_m_two = b*t*inv_one_m_t_one_m_b*2 - 2
     h = b*inv_one_m_t_one_m_b
     he = b*inv_e*inv_one_m_t_one_m_b*one_m_prod*0.5_dp
-    hee = b*inv_e**2*inv_one_m_t_one_m_b*(b*t*inv_one_m_t_one_m_b*(b*t*inv_one_m_t_one_m_b*2 - 2) - &
-        one_m_prod)*0.25_dp
+    hee = b*inv_e**2*inv_one_m_t_one_m_b*(b*t*inv_one_m_t_one_m_b*prod_m_two - one_m_prod)*0.25_dp
+    heee = b*inv_e**3*inv_one_m_t_one_m_b*(-b*t*inv_one_m_t_one_m_b*prod_m_two*3 + b**2*t**2* &
+        inv_one_m_t_one_m_b**2*(-b*t*inv_one_m_t_one_m_b*6 + 6) + one_m_prod*3)*0.125_dp
 
 end subroutine hot_pressure_above
 
@@ -33,13 +35,14 @@ end subroutine hot_pressure_above
 ! Generator revision: 9dde2803f2ac7c9b1ab888932ed1a567e427483f
 ! Regenerate with: gen_hot_pressure from pinned FortSym build
 
-pure elemental subroutine hot_pressure_below(t, b, r, e, h, he, hee)
+pure elemental subroutine hot_pressure_below(t, b, r, e, h, he, hee, heee)
     use, intrinsic :: iso_fortran_env, only: dp => real64
     implicit none
     real(dp), intent(in) :: t, b, r, e
-    real(dp), intent(out) :: h, he, hee
+    real(dp), intent(out) :: h, he, hee, heee
     real(dp) :: r_sq, r_p_one, inv_r_p_one_r_sq_p_one, one_m_r, prod, inv_e, total, prod_p_one, &
-        prod_m_prod_p_one, r_sq_m_prod_p_prod_p_one
+        prod_m_prod_p_one, r_sq_m_prod_p_prod_p_one, total_sq, four_r_p_two_r_p_one, &
+        prod_p_two_total_m_prod, total_2, prod_m_prod
 
     r_sq = r**2
     r_p_one = r + 1
@@ -52,11 +55,22 @@ pure elemental subroutine hot_pressure_below(t, b, r, e, h, he, hee)
     prod_m_prod_p_one = r_sq*inv_r_p_one_r_sq_p_one*one_m_r*2 - r**3*inv_r_p_one_r_sq_p_one* &
         prod_p_one*0.5_dp + 1
     r_sq_m_prod_p_prod_p_one = r_sq - b*t*prod_m_prod_p_one + prod + 1
+    total_sq = total**2
+    four_r_p_two_r_p_one = r*4 + r_p_one*2
+    prod_p_two_total_m_prod = inv_r_p_one_r_sq_p_one*total_sq*one_m_r*2 + total*2 - one_m_r* &
+        four_r_p_two_r_p_one
+    total_2 = -r*prod_p_one*1.75_dp + r_sq*inv_r_p_one_r_sq_p_one*prod_p_two_total_m_prod*0.25_dp + &
+        one_m_r*2
+    prod_m_prod = b*t*inv_r_p_one_r_sq_p_one*total_2 - prod_m_prod_p_one*2
     h = b*(r_sq + prod + 1)
     he = b*inv_e*r_sq_m_prod_p_prod_p_one*0.5_dp
-    hee = b*inv_e**2*(b*t*(b*t*inv_r_p_one_r_sq_p_one*(-r*prod_p_one*1.75_dp + r_sq* &
-        inv_r_p_one_r_sq_p_one*(inv_r_p_one_r_sq_p_one*total**2*one_m_r*2 + total*2 - one_m_r*(r*4 + &
-        r_p_one*2))*0.25_dp + one_m_r*2) - prod_m_prod_p_one*2) - r_sq_m_prod_p_prod_p_one)*0.25_dp
+    hee = b*inv_e**2*(b*t*prod_m_prod - r_sq_m_prod_p_prod_p_one)*0.25_dp
+    heee = b*inv_e**3*(-b*t*prod_m_prod*3 + b**2*t**2*inv_r_p_one_r_sq_p_one*(-b*t*(r* &
+        inv_r_p_one_r_sq_p_one*prod_p_two_total_m_prod*2.25_dp + r_sq*inv_r_p_one_r_sq_p_one*(- &
+        inv_r_p_one_r_sq_p_one**2*total**3*one_m_r*6 - inv_r_p_one_r_sq_p_one*total_sq*6 + &
+        inv_r_p_one_r_sq_p_one*total*one_m_r*four_r_p_two_r_p_one*6 - one_m_r*6 + four_r_p_two_r_p_one*3)* &
+        0.25_dp - inv_r_p_one_r_sq_p_one*total*one_m_r*2 - prod_p_one*1.75_dp - 2)*0.5_dp/r + total_2*3) + &
+        r_sq_m_prod_p_prod_p_one*3)*0.125_dp
 
 end subroutine hot_pressure_below
 

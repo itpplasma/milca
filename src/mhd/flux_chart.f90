@@ -42,6 +42,8 @@ module milca_flux_chart
     !> tau = 1 - h_e, mirror = tau - 2 e h_ee and the derivatives of h and h_e in rho at fixed e.
     type :: flux_hot_t
         real(dp) :: tau, mirror, slope, slope_e, curvature
+        !> e, the derivatives of tau, mirror and slope_e in it, and h, h_e and h_ee for hot(0) = 1
+        real(dp) :: e, tau_e, mirror_e, slope_ee, unit(0:2)
     end type flux_hot_t
 
     abstract interface
@@ -57,13 +59,16 @@ contains
         type(flux_point_t), intent(in) :: point
         real(dp), intent(in) :: field, mu !! B and mu0 in the units of the point
         type(hot_pressure_t) :: species
-        real(dp) :: h, he, hee, e
+        real(dp) :: h, he, hee, heee, e
         species%anisotropy = point%anisotropy; species%critical_field = point%critical_field
         e = field**2/(2*mu)
-        call species%parallel(1.0_dp, e, mu, h, he, hee)
+        call species%parallel(1.0_dp, e, mu, h, he, hee, heee)
         hot%tau = 1 - point%hot(0)*he
         hot%curvature = point%hot(0)*hee
         hot%mirror = hot%tau - 2*e*hot%curvature
         hot%slope = point%hot(1)*h; hot%slope_e = point%hot(1)*he
+        hot%e = e; hot%tau_e = -hot%curvature; hot%slope_ee = point%hot(1)*hee
+        hot%mirror_e = -3*hot%curvature - 2*e*point%hot(0)*heee
+        hot%unit = [h, he, hee]
     end function flux_hot
 end module milca_flux_chart

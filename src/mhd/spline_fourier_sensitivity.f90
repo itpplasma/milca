@@ -131,6 +131,7 @@ contains
             end if
             flux(3, :) = matmul(self%basis_pressure, change%pressure)
             flux(4, :) = 0
+            if (allocated(map%hot)) response%hot%profile = 0
             if (allocated(map%hot) .and. allocated(change%hot)) then
                 response%hot%profile = change%hot
                 flux(4, :) = matmul(self%basis_hot, change%hot)

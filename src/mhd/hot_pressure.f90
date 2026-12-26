@@ -53,19 +53,22 @@ contains
         end do
     end function profile_at
 
-    pure subroutine parallel_pressure(self, amplitude, e, mu0, h, he, hee)
-        !! amplitude = profile(s), and h with its derivatives in e = B^2/(2 mu0).
+    pure subroutine parallel_pressure(self, amplitude, e, mu0, h, he, hee, heee)
+        !! amplitude = profile(s), and h with its derivatives in e = B^2/(2 mu0). The third one is
+        !! infinite like (B_c - B)^(-1/2) next to B = B_c.
         class(hot_pressure_t), intent(in) :: self
         real(dp), intent(in) :: amplitude, e, mu0
         real(dp), intent(out) :: h, he, hee
-        real(dp) :: b
+        real(dp), intent(out), optional :: heee
+        real(dp) :: b, third
         b = sqrt(2*mu0*e)/self%critical_field
         if (b >= 1) then
-            call hot_pressure_above(self%anisotropy, b, e, h, he, hee)
+            call hot_pressure_above(self%anisotropy, b, e, h, he, hee, third)
         else
-            call hot_pressure_below(self%anisotropy, b, sqrt(self%anisotropy*(1 - b)), e, h, he, hee)
+            call hot_pressure_below(self%anisotropy, b, sqrt(self%anisotropy*(1 - b)), e, h, he, hee, third)
         end if
         h = amplitude*h; he = amplitude*he; hee = amplitude*hee
+        if (present(heee)) heee = amplitude*third
     end subroutine parallel_pressure
 
     pure type(hot_point_t) function hot_point(hot, amplitude, v, phip, chip, p, mu0) result(at)

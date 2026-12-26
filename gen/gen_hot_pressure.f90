@@ -6,7 +6,7 @@ program gen_hot_pressure
     ! With r = sqrt(u) the second f is 0/0 at r = 1 and its derivatives in u divide by r. Both cancel in
     !   f = 1 + r^2 + r^4 k(r),   k = (1 - r)/((1 + r)(1 + r^2)),
     !   f_u = 1 + 2 r^2 k + r^3 k'/2,   f_uu = 2 k + 7 r k'/4 + r^2 k''/4,
-    ! proved below. The energy of the field needs H in e = B^2/(2 mu0): b_e = b/(2 e), b_ee = -b/(4 e^2).
+    ! proved below. The energy of the field needs H in e = B^2/(2 mu0): b_e = b/(2 e), b_ee = -b/(4 e^2), b_eee = 3 b/(8 e^3).
     use fortsym_expr, only: expr_t, sym, num, operator(+), operator(-), operator(*), operator(/), &
         operator(**)
     use fortsym_diff, only: diff
@@ -14,10 +14,10 @@ program gen_hot_pressure
     use fortsym_engine_native, only: native_engine_t, make_native_engine
     use milca_gen_support, only: leaf_writer_t, fortsym_revision
     implicit none
-    character(3), parameter :: outputs(3) = [character(3) :: 'h', 'he', 'hee']
+    character(4), parameter :: outputs(4) = [character(4) :: 'h', 'he', 'hee', 'heee']
     type(leaf_writer_t) :: w
     type(native_engine_t) :: engine
-    type(expr_t) :: t, b, r, e, u, k, f(0:2), direct(0:2)
+    type(expr_t) :: t, b, r, e, u, k, f(0:3), direct(0:3)
     engine = make_native_engine()
     t = sym('t'); b = sym('b'); r = sym('r'); e = sym('e')
     call w%open('gen_hot_pressure', 'src/generated/milca_hot_pressure_leaves.f90')
@@ -33,29 +33,35 @@ program gen_hot_pressure
     f(0) = 1/(1 - u)
     f(1) = f(0)**2
     f(2) = 2*f(0)**3
+    f(3) = 6*f(0)**4
     call prove(diff(f(0), b) + t*f(1), diff(f(1), b) + t*f(2))
+    call prove(diff(f(2), b) + t*f(3), num(0))
     call w%emit('hot_pressure_above', [character(1) :: 't', 'b', 'e'], outputs, in_energy(f))
     k = (1 - r)/((1 + r)*(1 + r**2))
     f(0) = 1 + r**2 + r**4*k
     f(1) = 1 + 2*r**2*k + r**3*diff(k, r)/2
     f(2) = 2*k + 7*r*diff(k, r)/4 + r**2*diff(diff(k, r), r)/4
+    ! Infinite like 1/r where B = B_c
+    f(3) = diff(f(2), r)/(2*r)
     direct(0) = (1 + r**2 - 2*r**5)/(1 - r**4)
     direct(1) = diff(direct(0), r)/(2*r)
     direct(2) = diff(direct(1), r)/(2*r)
+    direct(3) = diff(direct(2), r)/(2*r)
     call prove(f(0) - direct(0), f(1) - direct(1))
-    call prove(f(2) - direct(2), num(0))
+    call prove(f(2) - direct(2), f(3) - direct(3))
     call w%emit('hot_pressure_below', [character(1) :: 't', 'b', 'r', 'e'], outputs, in_energy(f))
     call w%line('end module milca_hot_pressure_leaves')
     call w%close()
     print '(a)', 'gen_hot_pressure: PASS'
 contains
     function in_energy(f) result(h)
-        ! H, H_e and H_ee from f and its derivatives in u, u_b = -t.
-        type(expr_t), intent(in) :: f(0:2)
-        type(expr_t) :: h(3), hb, hbb
+        ! H and its derivatives in e from f and its derivatives in u, u_b = -t.
+        type(expr_t), intent(in) :: f(0:3)
+        type(expr_t) :: h(4), hb, hbb, hbbb
         hb = f(0) - b*t*f(1)
         hbb = b*t**2*f(2) - 2*t*f(1)
-        h = [b*f(0), hb*b/(2*e), (hbb*b - hb)*b/(4*e**2)]
+        hbbb = 3*t**2*f(2) - b*t**3*f(3)
+        h = [b*f(0), hb*b/(2*e), (hbb*b - hb)*b/(4*e**2), (b**2*hbbb - 3*b*hbb + 3*hb)*b/(8*e**3)]
     end function
 
     subroutine prove(first, second)

@@ -126,7 +126,7 @@ derivatives in coils, boundary and profiles.
 | neoclassical tearing modes: smallest island that grows | assess | drive and saturation done, threshold needs drift-kinetic ions | G4 |
 | rotation against an error field: shielding or penetration | assess, tolerances | reduced MHD [done](stability-benchmarks.md#penetration-of-an-error-field) | H5 |
 | Alfven eigenmodes and their drive by fast ions | assess | [linear, axisymmetric drive](alfven.md) | outside this plan |
-| pressure of fast ions along and across the field | assess, reconstruct | equilibrium [done](spline-fourier-map.md#anisotropic-pressure), D. Ideal and resistive modes and those with a free edge [done](stability-benchmarks.md#hessian-of-the-map-energy). Open: D of their growth rates | H6 |
+| pressure of fast ions along and across the field | assess, reconstruct | equilibrium [done](spline-fourier-map.md#anisotropic-pressure), D. Ideal and resistive modes and those with a free edge [done](stability-benchmarks.md#hessian-of-the-map-energy). Growth rates of ideal modes with [D](stability-flux-coordinates.md#derivatives-of-the-growth-rate). Open: D of resistive ones | H6 |
 | signals of magnetic sensors and MSE, nested and with islands | reconstruct | done, D | |
 | response to coils that break the symmetry | reconstruct, tolerances | done, D in the coils and in the equilibrium | |
 | plasma current that still diffuses | reconstruct | done with [`current_diffusion`](current-diffusion.md), D | H8 |
