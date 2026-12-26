@@ -372,9 +372,32 @@ Aspect ratio 3 (A2), degree 6, from the field of the solution by differences:
 - Ramps of width 0.02 in $s$ instead of the jumps move the axis by 0.1 mm of 3.16 m and the magnetic energy by 1.9e-6
   (`sheet-tokamak.nml`, `ramp-tokamak.nml`).
 
+### Resonant perturbation of the pinch
+
+Case A3, linear: `test/test_spline_fourier_shielding.f90`, $R_0/a=100$, 100 field periods, $\iota=0.6-0.2s\pm\Delta\iota/2$ per
+period, boundary displacement $\cos(2\theta-N\varphi)$, response from the exact Hessian. The reference integrates the linearised force
+balance of the pinch with $\xi$ and $\Pi-\xi B_\theta^2/r$ continuous at the sheet, $\Pi$ the perturbed total pressure. Largest deviation of $\xi_{21}$
+at seven surfaces, relative to the boundary displacement, degree 7:
+
+| Elements | Halvings at the sheet | $\Delta\iota=10^{-2}$ | $\Delta\iota=1.4\cdot10^{-3}$ |
+|---|---|---|---|
+| 8 | 0 | 1.9e-2 | 1.2e-1 |
+| 8 | 2 | 1.1e-3 | 5.8e-2 |
+| 8 | 4 | 8.2e-4 | 3.3e-2 |
+| 8 | 5 | 8.3e-4 | 1.7e-2 |
+| 16 | 2 | 3.5e-4 | 3.7e-2 |
+
+- Continued across the sheet, $m\iota-n$ vanishes at the distance $\Delta\iota/2|\iota'|$, 0.018 $a$ and 0.0025 $a$. Elements beside the sheet
+  have to resolve it.
+- Field-line bending at the sheet is of relative size $(m\Delta\iota/2)^2$, and errors elsewhere grow by its inverse. At $\Delta\iota=0.1$
+  degree 5 with 8 elements leaves only the curvature of the torus, 1e-4.
+- The gradient has to fall to 1e-9 of its initial value. The trust region gets there, the Newton stops earlier at the rounding
+  of the energy, so equilibria with sheets use the trust region.
+- $\Delta\iota=1.4\cdot10^{-3}$ is above the 1 % sought.
+
 ### Steps
 
-CS1 is done. Each step starts when the gate of the previous one has passed. CS0 and CS3 run in parallel to the others, CS0 up to the gate
+CS1 is done, of CS2 the linear case A3 at $\Delta\iota=10^{-2}$. Each step starts when the gate of the previous one has passed. CS0 and CS3 run in parallel to the others, CS0 up to the gate
 of CS2. Cases A to T are listed below. Deviations are at most 1 %
 with both error bands below 1 % ([rule](error-control-strategy.md#comparison-of-two-results)).
 

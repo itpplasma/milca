@@ -1,87 +1,3 @@
-module pinch_with_jump
-    !! Radial force balance of a screw pinch of length 2 pi R0 (mu0 = 1), radius 1 and toroidal
-    !! flux pi s, whose iota and pressure jump at s = star. With u = r^2, B_theta = iota r B_z/R0
-    !! and T = p + B^2/2,
-    !!     du/ds = 1/B_z,   dT/ds = -iota^2 B_z/(2 R0^2),   B_z^2 (1 + iota^2 u/R0^2) = 2 (T - p),
-    !! u and T continuous. Independent of the energy of the spline-Fourier map.
-    use, intrinsic :: iso_fortran_env, only: dp => real64
-    implicit none
-    private
-    public :: pinch_t
-    type :: pinch_t
-        real(dp) :: major, star, iota(2), pressure(2), jump(2)
-        ! at the jump: radius, and K_phi, K_theta in units of 1/mu0
-        real(dp) :: radius = 0, current(2) = 0
-    contains
-        procedure :: solve, edge, field, slope
-    end type pinch_t
-contains
-    subroutine solve(self)
-        !! T(0) from u(1) = 1 by the secant method.
-        class(pinch_t), intent(inout) :: self
-        real(dp) :: t(3), f(2)
-        integer :: i
-        t(1:2) = self%pressure(1) + [0.5_dp, 0.55_dp]
-        f(1) = self%edge(t(1)); f(2) = self%edge(t(2))
-        do i = 1, 12
-            if (abs(f(2) - f(1)) <= epsilon(1.0_dp)) exit
-            t(3) = t(2) - f(2)*(t(2) - t(1))/(f(2) - f(1))
-            t(1:2) = t(2:3); f(1) = f(2); f(2) = self%edge(t(2))
-        end do
-    end subroutine solve
-
-    real(dp) function edge(self, start)
-        !! u(1) - 1 by the classical Runge-Kutta method.
-        class(pinch_t), intent(inout) :: self
-        real(dp), intent(in) :: start
-        integer, parameter :: steps = 400
-        real(dp) :: y(2), k1(2), k2(2), k3(2), k4(2), h, s, inner(2), outer(2)
-        integer :: side, j
-        y = [0.0_dp, start]
-        h = self%star/steps
-        do side = 0, 1
-            if (side == 1) then
-                self%radius = sqrt(y(1))
-                inner = self%field(self%star, y, 0); outer = self%field(self%star, y, 1)
-                ! K = e_r x [[B]], where e_r x e_theta = -e_phi in (R, phi, Z)
-                self%current = [inner(2) - outer(2), outer(1) - inner(1)]
-                h = (1 - self%star)/steps
-            end if
-            do j = 1, steps
-                s = side*self%star + (j - 1)*h
-                k1 = self%slope(s, y, side)
-                k2 = self%slope(s + h/2, y + h/2*k1, side)
-                k3 = self%slope(s + h/2, y + h/2*k2, side)
-                k4 = self%slope(s + h, y + h*k3, side)
-                y = y + h/6*(k1 + 2*k2 + 2*k3 + k4)
-            end do
-        end do
-        edge = y(1) - 1
-    end function edge
-
-    pure function field(self, s, y, side) result(b)
-        !! B_z and B_theta inside (side = 0) or outside the jump.
-        class(pinch_t), intent(in) :: self
-        real(dp), intent(in) :: s, y(2)
-        integer, intent(in) :: side
-        real(dp) :: b(2), iota, p
-        iota = self%iota(1) + self%iota(2)*s + side*self%jump(1)
-        p = self%pressure(1) + self%pressure(2)*s + side*self%jump(2)
-        b(1) = sqrt(2*(y(2) - p)/(1 + iota**2*y(1)/self%major**2))
-        b(2) = iota*sqrt(y(1))*b(1)/self%major
-    end function field
-
-    pure function slope(self, s, y, side) result(d)
-        class(pinch_t), intent(in) :: self
-        real(dp), intent(in) :: s, y(2)
-        integer, intent(in) :: side
-        real(dp) :: d(2), b(2), iota
-        b = self%field(s, y, side)
-        iota = self%iota(1) + self%iota(2)*s + side*self%jump(1)
-        d = [1/b(1), -iota**2*b(1)/(2*self%major**2)]
-    end function slope
-end module pinch_with_jump
-
 program test_spline_fourier_interface
     !! Surfaces where iota and the pressure jump (docs/current-sheet-equilibrium.md).
     use, intrinsic :: iso_fortran_env, only: dp => real64
@@ -119,7 +35,7 @@ contains
             border(:, :), corner(:, :), x(:), hx(:), hl(:)
         integer :: status, k, i, j, f, n, nl
         real(dp), parameter :: h = 1.0e-6_dp
-        call sf_map_init(map, 2, 2, 1, 5, 3, 0, 0, 0, status, harmonic=.true., &
+        call sf_map_init(map, 2, 2, 1, 6, 3, 0, 0, 0, status, harmonic=.true., &
             interfaces=sqrt([0.3_dp, 0.7_dp]))
         call check('interfaces accepted', real(status, dp), 0.0_dp)
         profile%iota = [0.4_dp, 0.3_dp]; profile%pressure = [0.05_dp, -0.04_dp]

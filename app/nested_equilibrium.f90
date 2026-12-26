@@ -73,6 +73,8 @@ program nested_equilibrium
     integer, parameter :: sheet_max = 32
     real(dp) :: sheet_s(sheet_max), sheet_iota(sheet_max), sheet_pressure(sheet_max)
     integer :: sheets
+    ! halvings of the elements beside every sheet towards it (sf_map_init)
+    integer :: sheet_halvings
     character(16) :: iota_type, pressure_type, current_type
     integer :: n_knots
     real(dp) :: profile_knots(knot_max), iota_values(knot_max), iota_slopes(knot_max)
@@ -215,12 +217,12 @@ program nested_equilibrium
         bootstrap, density, electron_temperature, ion_temperature, effective_charge, helicity, wout_file, &
         coil_growth_file, displaced_coils, displaced_nfp, displaced_lasym, &
         symmetry_surfaces, hot_pressure, hot_anisotropy, hot_critical_field, &
-        mass_density, sheet_s, sheet_iota, sheet_pressure
+        mass_density, sheet_s, sheet_iota, sheet_pressure, sheet_halvings
 
     nfp = 1; mpol = 1; ntor = 0; phiedge = 1
     rbc = 0; rbs = 0; zbc = 0; zbs = 0; iota = 0; pressure = 0
     hot_pressure = 0; hot_anisotropy = 1; hot_critical_field = 0; mass_density = 0
-    sheet_s = -1; sheet_iota = 0; sheet_pressure = 0
+    sheet_s = -1; sheet_iota = 0; sheet_pressure = 0; sheet_halvings = 0
     ! near a resonance the free boundary amplifies the radial error of the
     ! edge field, which at 8 elements is 5x smaller at degree 5 than 3
     ! (docs/spline-fourier-map.md#free-boundary)
@@ -448,8 +450,9 @@ contains
             //' symmetric boundary')
         call sf_map_init(sf, nfp, map_mpol, nt, radial_elements, degree, angular_points(1), &
             angular_points(2), 0, status, harmonic=lambda_form == 'harmonic', asymmetric=asymmetric, &
-            interfaces=sqrt(sheet_s(:sheets)))
-        if (status /= SF_OK) call fail('spline_fourier: radial_elements >= 2, degree >= 1')
+            interfaces=sqrt(sheet_s(:sheets)), halvings=sheet_halvings)
+        if (status /= SF_OK) call fail('spline_fourier: radial_elements >= 2' &
+            //' in every region between sheets, degree >= 1, sheet_halvings >= 0')
         if (along_curve) then
             call sf_map_set_curve(sf, curve, status)
             if (status /= SF_OK) call fail('spline_fourier: curve')
