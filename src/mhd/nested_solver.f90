@@ -5,7 +5,7 @@ module milca_nested_solver
     !! status /= SF_OK and, if no state is worth keeping, a message.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_spline_fourier_smooth, only: sf_smooth_solve
-    use milca_spline_fourier_map, only: sf_map_t, sf_map_init, sf_map_set_profiles, &
+    use milca_spline_fourier_map, only: sf_map_t, sf_map_init, sf_map_set_profiles, sf_map_elements, &
         sf_map_initial, sf_map_solve, sf_map_report_t, sf_map_point, &
         sf_map_energy, sf_map_eliminate_lambda, sf_map_centroid_axis, sf_map_fold_check, &
         sf_map_free_boundary, sf_map_wave, sf_relaxed_status, SF_OK, SF_FOLDED, SF_R, SF_Z, &
@@ -160,9 +160,9 @@ contains
         integer, allocatable, intent(out) :: mode(:)
         integer, intent(out) :: status
         integer :: k
-        call sf_map_init(part, map%nfp, modes(1), modes(2), map%nelem, map%degree, &
+        call sf_map_init(part, map%nfp, modes(1), modes(2), sf_map_elements(map), map%degree, &
             options%angular_points(1), options%angular_points(2), 0, status, &
-            harmonic=map%harmonic, asymmetric=map%asymmetric)
+            harmonic=map%harmonic, asymmetric=map%asymmetric, interfaces=map%interfaces)
         if (status /= SF_OK) return
         call sf_map_set_profiles(part, map%profile, map%phiedge, map%hot)
         if (allocated(map%current_target)) part%current_target = map%current_target

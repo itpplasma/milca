@@ -51,6 +51,12 @@ boundary, prescribed iota or current. `force_error` in the output is the error o
 
 The boundary must run counterclockwise in (R, Z) for increasing theta.
 
+`sheet_s` lists up to 32 surfaces between 0 and 1, in increasing order, where `sheet_iota` and `sheet_pressure` (Pa) are added to
+iota and the pressure outside. The surface then carries a [sheet current](current-sheet-equilibrium.md#interfaces-in-the-map). It
+needs a fixed boundary and prescribed iota. The result file holds the currents `sheet_current` (K_R, K_phi, K_Z in A/m) at
+`sheet_position` (R, phi, Z) on the surfaces `sheet_surface`, and `sheet_pressure_balance`, the largest jump of
+p + B^2/(2 mu0) relative to its mean. Example: `examples/nested-equilibrium/sheet-tokamak.nml`.
+
 ## Free boundary
 
 With `free_boundary` the vacuum field

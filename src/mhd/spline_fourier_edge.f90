@@ -89,7 +89,7 @@ contains
                 do k = 1, map%nmode
                     m = map%m(k)
                     if (field(i) == SF_LAMBDA .and. map%harmonic) then
-                        y(1, k, SF_LAMBDA) = y(1, k, SF_LAMBDA) &
+                        y(map%nregion, k, SF_LAMBDA) = y(map%nregion, k, SF_LAMBDA) &
                             + dot_product(w(:, i), wave(map, i, k, theta, phi))
                     else
                         y(e:e + map%degree, k, field(i)) = y(e:e + map%degree, k, field(i)) &
@@ -122,7 +122,7 @@ contains
         do i = 1, 10
             do k = 1, map%nmode
                 if (field(i) == SF_LAMBDA .and. map%harmonic) then
-                    a = state%y(1, k, SF_LAMBDA)
+                    a = state%y(map%nregion, k, SF_LAMBDA)
                 else
                     a = dot_product(psi(:, radial(i), map%m(k)), &
                         state%y(e:e + map%degree, k, field(i)))

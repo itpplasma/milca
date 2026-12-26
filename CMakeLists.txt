@@ -64,7 +64,7 @@ set(CMAKE_Fortran_MODULE_DIRECTORY ${CMAKE_BINARY_DIR}/modules)
 include_directories(${CMAKE_Fortran_MODULE_DIRECTORY})
 # Dependency pins: one source used by FetchContent and by result provenance.
 set(MILCA_FORTPLOT_REVISION "1645fa41c11b5786c71bc27e5b41dae7c7bbba23")
-set(MILCA_FORTNUM_REVISION "62a31229a618c94c92d8977cffd5c95d74e001b7")
+set(MILCA_FORTNUM_REVISION "436fbab7e81e998e48dea03d76c6074c3c43202a")
 set(MILCA_FORTIO_REVISION 32a486e1efa507503b456fe49be4b21e32832459)
 set(MILCA_FORTOPT_REVISION "5da6f8bbf82444d80e253b827bc354e0c4a0c8af")
 set(FORTPLOT_BUILD_FORTARRAY_ADAPTER OFF CACHE BOOL "" FORCE)
@@ -743,6 +743,14 @@ set_tests_properties(spline_fourier_map_derivatives PROPERTIES
     ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
 milca_test_labels(spline_fourier_map_derivatives fast CLASSES mhd
     TARGETS test_spline_fourier_map)
+# Jumps of iota and pressure (docs/current-sheet-equilibrium.md) against the screw pinch.
+add_executable(test_spline_fourier_interface test/test_spline_fourier_interface.f90)
+target_link_libraries(test_spline_fourier_interface PRIVATE milca)
+add_test(NAME spline_fourier_interface COMMAND test_spline_fourier_interface)
+set_tests_properties(spline_fourier_interface PROPERTIES
+    ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
+milca_test_labels(spline_fourier_interface fast CLASSES mhd
+    TARGETS test_spline_fourier_interface)
 # Sections normal to a closed curve against cylindrical coordinates
 # (docs/spline-fourier-map.md#sections-normal-to-a-curve).
 add_executable(test_spline_fourier_curve test/test_spline_fourier_curve.f90)
@@ -1801,6 +1809,16 @@ add_test(NAME equilibrium_nested_figure-eight COMMAND ${CMAKE_COMMAND}
     "-DEXPECTED=0.002978 0.00074264258 0.68845607"
     -P ${CMAKE_SOURCE_DIR}/test/check_nested_equilibrium.cmake)
 set_tests_properties(equilibrium_nested_figure-eight PROPERTIES
+    ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
+# Jump of iota and pressure against ramps of width 0.02 in s without an interface.
+add_test(NAME equilibrium_nested_sheet-tokamak COMMAND ${CMAKE_COMMAND}
+    -DAPP=$<TARGET_FILE:nested_equilibrium>
+    -DCHECK=$<TARGET_FILE:test_nested_equilibrium_app>
+    -DCONFIG=${CMAKE_SOURCE_DIR}/examples/nested-equilibrium/sheet-tokamak.nml
+    -DREFERENCE=${CMAKE_SOURCE_DIR}/examples/nested-equilibrium/ramp-tokamak.nml
+    -DWORK=${CMAKE_BINARY_DIR}/nested-equilibrium-sheet-tokamak
+    -P ${CMAKE_SOURCE_DIR}/test/check_nested_equilibrium.cmake)
+set_tests_properties(equilibrium_nested_sheet-tokamak PROPERTIES
     ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
 # Spline-Fourier map on the elliptic tokamak against PARVMEC (ns 201): raxis,
 # wb and the exact volume 2 pi^2 R a b.

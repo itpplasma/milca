@@ -4,7 +4,7 @@ module milca_spline_fourier_surfaces
     ! half grid), and the transpose of this linear map.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_toroidal_profile, only: toroidal_profile_t
-    use milca_spline_fourier_map, only: sf_map_t, sf_map_radial_basis, SF_LAMBDA
+    use milca_spline_fourier_map, only: sf_map_t, sf_map_radial_basis, region_of, SF_LAMBDA
     implicit none
     private
     public :: sf_surfaces_t, sf_to_surfaces, sf_from_surfaces
@@ -30,7 +30,7 @@ contains
                 call sf_map_radial_basis(map, sqrt(flux(j, ns, f)), e, psi, status)
                 do k = 1, map%nmode
                     if (f == SF_LAMBDA .and. map%harmonic) then
-                        surfaces%c(k, j, f) = sqrt(flux(j, ns, f))**map%m(k)*map%y(1, k, f)
+                        surfaces%c(k, j, f) = sqrt(flux(j, ns, f))**map%m(k)*map%y(region_of(map, sqrt(flux(j, ns, f))), k, f)
                     else
                         surfaces%c(k, j, f) = sum(psi(:, 0, map%m(k))*map%y(e:e + map%degree, k, f))
                     end if
@@ -47,7 +47,7 @@ contains
         real(dp), allocatable, intent(out) :: y(:, :, :), iota(:), pressure(:)
         real(dp) :: psi(0:map%degree, 0:0, 0:map%mpol)
         real(dp), allocatable :: basis_iota(:, :), basis_pressure(:, :)
-        integer :: j, k, f, e, ns, status
+        integer :: j, k, f, e, l, ns, status
         ns = size(surfaces%c, 2)
         allocate (y, mold=map%y)
         y = 0
@@ -57,7 +57,8 @@ contains
                 call sf_map_radial_basis(map, sqrt(flux(j, ns, f)), e, psi, status)
                 do k = 1, map%nmode
                     if (f == SF_LAMBDA .and. map%harmonic) then
-                        y(1, k, f) = y(1, k, f) + sqrt(flux(j, ns, f))**map%m(k)*surfaces%c(k, j, f)
+                        l = region_of(map, sqrt(flux(j, ns, f)))
+                        y(l, k, f) = y(l, k, f) + sqrt(flux(j, ns, f))**map%m(k)*surfaces%c(k, j, f)
                     else
                         y(e:e + map%degree, k, f) = y(e:e + map%degree, k, f) &
                             + psi(:, 0, map%m(k))*surfaces%c(k, j, f)

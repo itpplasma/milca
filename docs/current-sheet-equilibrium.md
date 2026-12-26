@@ -326,9 +326,8 @@ $$[\![R]\!]=[\![Z]\!]=0,\qquad R_\rho,\ Z_\rho,\ \lambda,\ \iota,\ p\ \text{free
 is therefore a conforming space, and $\delta W=0$ in $R$, $Z$ at $\rho_*$ gives $[\![p+B^2/2\mu_0]\!]=0$. The jump of
 $\lambda$ carries the tangential slip of §4: at fixed surfaces and fluxes, (9.1) admits every divergence-free tangential
 field on each side. No sliding chart is needed. In the splines (9.2) is a knot of multiplicity $p_s$, the degree, for
-$R$ and $Z$, and separate coefficients of $\lambda$ on the two sides. The harmonic $\lambda=\rho^ml$ has one coefficient per mode for
-the whole radius and needs one set per region. CS1 decides between more radial functions per region and
-`lambda_form = 'spline'`, whose energy has a flat valley.
+$R$ and $Z$, and separate coefficients of $\lambda$ on the two sides. The relabelling of $\theta$ is continuous at $\rho_*$, so the
+harmonic $\lambda=\rho^ml$ needs one set of coefficients per region and no more.
 
 **Size of the jump.** With $\xi_s$ the displacement at the interface, surfaces of the *linear* solution stay nested for
 
@@ -349,9 +348,33 @@ same interface. Other sums are resonant elsewhere and form a weaker sheet there,
 keeps its surfaces. A jump removes all rationals inside its gap. The others get an interface once their
 $\xi_s$ exceeds the error sought, and the rest is a measured error floor.
 
+### Interfaces in the map
+
+`nested_equilibrium` solves (9.2) for given $\iota$ and fixed boundary (`sheet_s` in the [input](nested-equilibrium-input.md)).
+Test `test/test_spline_fourier_interface.f90`: $\iota=0.6-0.2s$ and $p\mu_0/B^2=0.04-0.03s$, jumps of 0.1 and $-0.008$ at $s=1/2$,
+16 elements.
+
+Relative deviation of the torus from the screw pinch (A1), a factor 4 per doubling of $R_0/a$ as expected of the curvature:
+
+| $R_0/a$ | radius of the sheet | $K_\varphi$ | $K_\theta$ |
+|---|---|---|---|
+| 25 | 1.49e-4 | 7.8e-5 | 5.14e-4 |
+| 50 | 3.7e-5 | 1.9e-5 | 1.30e-4 |
+
+Aspect ratio 3 (A2), degree 6, from the field of the solution by differences:
+
+| Harmonics $m\le$ | $\nabla p-j\times B$ beside the sheet, in $B^2/\mu_0a$ | $[\![p+B^2/2\mu_0]\!]$ relative to its mean |
+|---|---|---|
+| 6 | 4.1e-5 | 6.8e-6 |
+| 9 | 2.0e-6 | 1.6e-7 |
+
+- Without a jump the energy agrees with that of the map without interface to 5e-10, and $\mu_0K\le3\cdot10^{-6}B$.
+- Ramps of width 0.02 in $s$ instead of the jumps move the axis by 0.1 mm of 3.16 m and the magnetic energy by 1.9e-6
+  (`sheet-tokamak.nml`, `ramp-tokamak.nml`).
+
 ### Steps
 
-Each step starts when the gate of the previous one has passed. CS0 and CS3 run in parallel to the others, CS0 up to the gate
+CS1 is done. Each step starts when the gate of the previous one has passed. CS0 and CS3 run in parallel to the others, CS0 up to the gate
 of CS2. Cases A to T are listed below. Deviations are at most 1 %
 with both error bands below 1 % ([rule](error-control-strategy.md#comparison-of-two-results)).
 
@@ -373,7 +396,7 @@ CS1, CS2 and CS4 are the shortest way to a tokamak with resonant perturbations.
 | Case | Problem | Reference |
 |---|---|---|
 | A1 | axisymmetric jump of $\iota$ and $p$, no perturbation, $R_0/a\to\infty$ | radial force balance of the screw pinch with $[\![p+B^2/2\mu_0]\!]=0$, an ordinary differential equation |
-| A2 | the same at finite $R_0/a$ | Grad-Shafranov solver with prescribed $q$ on both sides. It needs the interface term of the pressure jump |
+| A2 | the same at finite $R_0/a$ | $\nabla p=j\times B$ on both sides, from the field of the solution by differences, and $[\![p+B^2/2\mu_0]\!]=0$ at every angle |
 | A3 | $(2,1)$ perturbation of a pinch without pressure, $\iota=0.6-0.2s\pm\Delta\iota/2$, $a=1$ m, amplitude $10^{-4}a$, the case of [Lazerson et al. 2016](https://doi.org/10.1063/1.4939881) with a jump $\Delta\iota=10^{-2}$ and $1.4\cdot10^{-3}$ | Newcomb's equation, integrated by separate code that first reproduces the Bessel solution of §5.2. That one has an inner wall, which the toroidal solver cannot have |
 | A4 | A3 with $\Delta\iota\to0$ | Newcomb's equation outside the resonance with zero normal field there: no perturbation inside, step of $\xi$, sheet current |
 | A5 | A3 with $p'\ne0$ below Suydam's limit | Newcomb's equation with pressure, amplification of $\xi_s$. $p=p_0(1-r^2/a^2)^2$, $\beta$ from 0 to 1.1 % at $\Delta\iota=1.4\cdot10^{-3}$ as in [Loizu et al. 2016, Fig. 6](https://doi.org/10.1063/1.4944818) |

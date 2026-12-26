@@ -17,7 +17,7 @@ program nested_equilibrium
     use milca_hot_pressure, only: hot_pressure_t
     use milca_spline_fourier_map, only: sf_map_t, sf_map_init, sf_map_set_curve, sf_map_set_profiles, &
         sf_map_set_boundary, sf_map_report_t, sf_map_point, sf_map_eliminate_lambda, &
-        sf_map_integrals, sf_map_fold_check, SF_OK, SF_FOLDED, SF_NOT_CONVERGED, SF_NO_MINIMUM
+        sf_map_integrals, sf_map_fold_check, sf_map_sheet, SF_OK, SF_FOLDED, SF_NOT_CONVERGED, SF_NO_MINIMUM
     use milca_spline_fourier_free_boundary, only: sf_direct_field_t, sf_direct_field_read, &
         sf_direct_field_flip, sf_vacuum_t, sf_mgrid_field_t, sf_vacuum_export, &
         sf_external_field_t, sf_mgrid_field_set_currents
@@ -68,6 +68,11 @@ program nested_equilibrium
     type(hot_pressure_t), allocatable :: hot
     ! mass density [kg/m^3] of the lowest ideal mode with the symmetry of the map (0: not computed)
     real(dp) :: mass_density
+    ! surfaces s with a sheet current: iota and the pressure (Pa) outside minus inside,
+    ! added to the profiles above
+    integer, parameter :: sheet_max = 32
+    real(dp) :: sheet_s(sheet_max), sheet_iota(sheet_max), sheet_pressure(sheet_max)
+    integer :: sheets
     character(16) :: iota_type, pressure_type, current_type
     integer :: n_knots
     real(dp) :: profile_knots(knot_max), iota_values(knot_max), iota_slopes(knot_max)
@@ -210,11 +215,12 @@ program nested_equilibrium
         bootstrap, density, electron_temperature, ion_temperature, effective_charge, helicity, wout_file, &
         coil_growth_file, displaced_coils, displaced_nfp, displaced_lasym, &
         symmetry_surfaces, hot_pressure, hot_anisotropy, hot_critical_field, &
-        mass_density
+        mass_density, sheet_s, sheet_iota, sheet_pressure
 
     nfp = 1; mpol = 1; ntor = 0; phiedge = 1
     rbc = 0; rbs = 0; zbc = 0; zbs = 0; iota = 0; pressure = 0
     hot_pressure = 0; hot_anisotropy = 1; hot_critical_field = 0; mass_density = 0
+    sheet_s = -1; sheet_iota = 0; sheet_pressure = 0
     ! near a resonance the free boundary amplifies the radial error of the
     ! edge field, which at 8 elements is 5x smaller at degree 5 than 3
     ! (docs/spline-fourier-map.md#free-boundary)
@@ -295,6 +301,16 @@ program nested_equilibrium
         iota_values(:n_knots), iota_slopes(:n_knots))
     if (pressure_type == 'hermite') call profile%set_hermite_pressure( &
         profile_knots(:n_knots), mu0*pressure_values(:n_knots), mu0*pressure_slopes(:n_knots))
+    sheets = count(sheet_s >= 0)
+    if (sheets > 0) then
+        if (any(sheet_s(:sheets) < 0) .or. prescribe_current .or. bootstrap .or. free_boundary .or. &
+            direction /= 'inverse' .or. lambda_form /= 'harmonic' .or. along_curve .or. &
+            len_trim(wout_file) > 0 .or. any(abs(hot_pressure) > 0)) error stop 'nested_equilibrium:' &
+            //" sheet_s needs a fixed boundary, prescribed iota, direction = 'inverse'," &
+            //" lambda_form = 'harmonic' and no wout_file or hot_pressure"
+        call profile%set_steps(sheet_s(:sheets), sheet_iota(:sheets), mu0*sheet_pressure(:sheets))
+        if (.not. profile%valid()) error stop 'nested_equilibrium: sheet_s increases between 0 and 1'
+    end if
     if (any(abs(hot_pressure) > 0)) then
         allocate (hot)
         hot%profile = mu0*hot_pressure(0:last(hot_pressure))
@@ -431,7 +447,8 @@ contains
         if (asymmetric .and. direction == 'direct') call fail('direction = direct needs a stellarator' &
             //' symmetric boundary')
         call sf_map_init(sf, nfp, map_mpol, nt, radial_elements, degree, angular_points(1), &
-            angular_points(2), 0, status, harmonic=lambda_form == 'harmonic', asymmetric=asymmetric)
+            angular_points(2), 0, status, harmonic=lambda_form == 'harmonic', asymmetric=asymmetric, &
+            interfaces=sqrt(sheet_s(:sheets)))
         if (status /= SF_OK) call fail('spline_fourier: radial_elements >= 2, degree >= 1')
         if (along_curve) then
             call sf_map_set_curve(sf, curve, status)
@@ -684,6 +701,7 @@ contains
         call result%write('energy_seconds', sf_report%energy_s, 's', 'energy, gradient, lambda')
         call result%write('hessian_seconds', sf_report%hessian_s, 's', 'Hessian assembly')
         call result%write('factor_seconds', sf_report%factor_s, 's', 'factorisation and solves')
+        if (sheets > 0) call sheet_currents(sf)
         if (len_trim(coil_growth_file) > 0 .or. any(symmetry_surfaces >= 0)) call coil_derivatives(sf, sf_report)
         call result%close()
         if (len_trim(wout_file) > 0 .and. solve_status == SF_OK) then
@@ -691,6 +709,42 @@ contains
             if (status /= 0) call fail('wout_file: cannot write '//trim(wout_file))
         end if
         call spline_fourier_export(sf, sf_report)
+    end subroutine
+
+    subroutine sheet_currents(sf)
+        ! On every sheet 4 mpol + 1 angles in 4 ntor + 1 planes of a period
+        type(sf_map_t), intent(in) :: sf
+        real(dp), allocatable :: position(:, :), current(:, :), surface(:)
+        real(dp) :: x(3), b(3), jac, rest, worst
+        integer :: i, j, k, q, nt, np
+        nt = 4*sf%mpol + 1; np = 4*sf%ntor + 1
+        allocate (position(3, nt*np*sheets), current(3, nt*np*sheets), surface(nt*np*sheets))
+        worst = 0; q = 0
+        do k = 1, sheets
+            do j = 1, np
+                do i = 1, nt
+                    q = q + 1
+                    associate (theta => 2*pi*(i - 1)/nt, phi => 2*pi*(j - 1)/(nfp*np))
+                        call sf_map_point(sf, sf%interfaces(k), theta, phi, x, b, jac, status)
+                        if (status == SF_OK) call sf_map_sheet(sf, k, theta, phi, current(:, q), &
+                            rest, status)
+                        if (status /= SF_OK) call fail('sheet current: the map folds')
+                        position(:, q) = [x(1), phi, x(2)]
+                    end associate
+                    surface(q) = sheet_s(k)
+                    worst = max(worst, abs(rest))
+                end do
+            end do
+        end do
+        call result%write('sheet_surface', surface, '1', 'normalised toroidal flux of the sheet', &
+            dims='sheet_point')
+        call result%write('sheet_position', position, 'm, rad, m', 'R, phi, Z', dims='cylindrical,sheet_point')
+        call result%write('sheet_current', current, 'A/m', 'sheet current K_R, K_phi, K_Z', &
+            dims='cylindrical,sheet_point')
+        call result%write('sheet_pressure_balance', worst, '1', &
+            'largest jump of p + B^2/(2 mu0) relative to its mean')
+        print '(2(a,es10.3))', 'sheet current: largest ', sqrt(maxval(sum(current**2, 1))), &
+            ' A/m, violation of the pressure balance ', worst
     end subroutine
 
     subroutine admit_curve()

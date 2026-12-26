@@ -12,7 +12,7 @@ module milca_spline_fourier_sensitivity
     use milca_spline_fourier_map, only: sf_map_t, sf_map_dof, radial_values, point_fields, &
         add_point_gradient, current_weight, current_iota, indefinite_factor_t, &
         indefinite_factor, indefinite_solve, sf_boundary_force_t, SF_OK, SF_BAD_INPUT, &
-        SF_NOT_CONVERGED, SF_LAMBDA
+        SF_NOT_CONVERGED, lambda_vector, add_lambda
     use milca_spline_fourier_trust, only: sf_trust_problem_t, sf_trust_init, tangential_part
     use milca_spline_fourier_leaves, only: sf_point_gradient, sf_point_hessian, &
         sf_point_chip_hessian
@@ -200,6 +200,7 @@ contains
             response%y = 0
             if (.not. self%free) response%y(map%nbasis, :, 1:2) = change%edge
             response%phiedge = change%phiedge
+            if (allocated(response%profile%step_s)) deallocate (response%profile%step_s)
             flux(1, :) = change%phiedge*map%rho/pi
             flux(2, :) = 0
             if (.not. allocated(map%current_target)) then
@@ -328,9 +329,9 @@ contains
         real(dp), intent(inout) :: x(:, :, :), chip(:)
         integer, intent(out) :: status
         real(dp) :: rhs(self%factor%n), sol(self%factor%n), rl(self%factor%nl), xl(self%factor%nl)
-        integer :: slot, k, f, nm
+        integer :: slot, k, f, nm, nl
         associate (map => self%map)
-            nm = map%nmode
+            nm = map%nmode; nl = map%nregion*nm
             rhs = 0
             do f = 1, 2
                 do k = 1, nm
@@ -341,9 +342,8 @@ contains
                 end do
             end do
             rl = 0
-            ! lambda has no constant: its unit row stays zero.
-            rl(2:nm) = b(1, 2:, SF_LAMBDA)
-            if (allocated(map%current_target)) rl(nm + 1:nm + map%nrad) = bchip
+            rl(:nl) = lambda_vector(map, b)
+            if (allocated(map%current_target)) rl(nl + 1:nl + map%nrad) = bchip
             call indefinite_solve(self%factor, rhs, sol, xl, status, rl)
             if (status /= SF_OK) return
             x = 0
@@ -355,8 +355,9 @@ contains
                     end do
                 end do
             end do
-            x(1, 2:, SF_LAMBDA) = xl(2:nm)
-            if (allocated(map%current_target)) chip = xl(nm + 1:nm + map%nrad)
+            ! add_lambda leaves out the constant, which has a unit row.
+            call add_lambda(map, x, xl)
+            if (allocated(map%current_target)) chip = xl(nl + 1:nl + map%nrad)
         end associate
     end subroutine solve
 
@@ -384,7 +385,7 @@ contains
             !$omp private(ee, r, a, v, dv, gp, mixed, h, ff, weight, i, j)
             do ee = 1, map%nelem
                 if (mod(ee, map%degree + 1) /= color) cycle
-                do r = (ee - 1)*map%ngauss + 1, ee*map%ngauss
+                do r = map%first(ee), map%first(ee + 1) - 1
                     call radial_values(map, r, map%y, a)
                     call point_fields(map, a, v)
                     call radial_values(map, r, dy, a)

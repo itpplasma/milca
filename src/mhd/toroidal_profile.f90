@@ -18,12 +18,39 @@ module milca_toroidal_profile
         real(dp), allocatable :: iota_knots(:), iota_values(:), iota_slopes(:)
         real(dp), allocatable :: iota_primitive(:)
         real(dp), allocatable :: pressure_knots(:), pressure_values(:), pressure_slopes(:)
+        ! Jumps of iota and pressure at step_s, added to either representation. At a
+        ! step the value is the outer one.
+        real(dp), allocatable :: step_s(:), iota_step(:), pressure_step(:)
     contains
         procedure :: evaluate => profile_evaluate
+        procedure :: set_steps
         procedure :: set_hermite_iota, set_hermite_pressure, shift_iota, valid => profile_valid
     end type
 contains
     pure subroutine profile_evaluate(profile, s, iota, pressure, integral, iota_slope, pressure_slope)
+        !! iota, pressure, int_0^s iota ds and the slopes beside the steps.
+        class(toroidal_profile_t), intent(in) :: profile
+        real(dp), intent(in) :: s
+        real(dp), intent(out) :: iota, pressure, integral
+        real(dp), optional, intent(out) :: iota_slope, pressure_slope
+        integer :: k
+        call smooth_part(profile, s, iota, pressure, integral, iota_slope, pressure_slope)
+        if (.not. allocated(profile%step_s)) return
+        do k = 1, size(profile%step_s)
+            if (s < profile%step_s(k)) cycle
+            iota = iota + profile%iota_step(k)
+            pressure = pressure + profile%pressure_step(k)
+            integral = integral + profile%iota_step(k)*(s - profile%step_s(k))
+        end do
+    end subroutine
+
+    subroutine set_steps(profile, s, iota, pressure)
+        class(toroidal_profile_t), intent(inout) :: profile
+        real(dp), intent(in) :: s(:), iota(:), pressure(:)
+        profile%step_s = s; profile%iota_step = iota; profile%pressure_step = pressure
+    end subroutine
+
+    pure subroutine smooth_part(profile, s, iota, pressure, integral, iota_slope, pressure_slope)
         class(toroidal_profile_t), intent(in) :: profile
         real(dp), intent(in) :: s
         real(dp), intent(out) :: iota, pressure, integral
@@ -158,6 +185,7 @@ contains
         !! increasing from 0 to 1
         class(toroidal_profile_t), intent(in) :: profile
         profile_valid = .false.
+        if (.not. steps_ok()) return
         if (allocated(profile%iota_values)) then
             if (.not. hermite_ok(profile%iota_knots, profile%iota_values, &
                 profile%iota_slopes)) return
@@ -175,6 +203,17 @@ contains
         end if
         profile_valid = .true.
     contains
+        logical function steps_ok()
+            steps_ok = .true.
+            if (.not. allocated(profile%step_s)) return
+            steps_ok = size(profile%iota_step) == size(profile%step_s) .and. &
+                size(profile%pressure_step) == size(profile%step_s)
+            if (.not. steps_ok) return
+            steps_ok = all(ieee_is_finite([profile%step_s, profile%iota_step, &
+                profile%pressure_step])) .and. &
+                all([profile%step_s, 1.0_dp] > [0.0_dp, profile%step_s])
+        end function
+
         logical function hermite_ok(knots, values, slopes)
             real(dp), allocatable, intent(in) :: knots(:), values(:), slopes(:)
             integer :: n
