@@ -2955,6 +2955,12 @@ target_link_libraries(milca_import PRIVATE milca_importers)
 # Multi-region relaxed equilibrium from a SPECTRE input (docs/equilibrium-mrxmhd.md).
 add_executable(milca_mrxmhd app/milca_mrxmhd.f90)
 target_link_libraries(milca_mrxmhd PRIVATE milca milca_importers)
+add_test(NAME mrx_error_band COMMAND ${CMAKE_COMMAND} -DAPP=$<TARGET_FILE:milca_mrxmhd>
+    -DDIR=${CMAKE_CURRENT_SOURCE_DIR}/benchmarks/mrxmhd -DWORK=${CMAKE_CURRENT_BINARY_DIR}/mrx_error_band
+    -DREFERENCE=3098642 -P ${CMAKE_CURRENT_SOURCE_DIR}/test/check_mrx_band.cmake)
+set_tests_properties(mrx_error_band PROPERTIES TIMEOUT 900 PROCESSORS 4
+    ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
+milca_test_labels(mrx_error_band slow CLASSES mhd TARGETS milca_mrxmhd)
 add_executable(test_equilibrium_import test/test_equilibrium_import.f90)
 target_link_libraries(test_equilibrium_import PRIVATE milca_importers)
 add_test(NAME equilibrium_import COMMAND test_equilibrium_import

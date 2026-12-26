@@ -17,7 +17,7 @@ program coil_box_equilibrium
     use milca_nonnested_gradient, only: nn_gradient_t, nn_gradient
     use milca_local_ballooning, only: ballooning_t, field_line_ballooning
     use coil_box_setup, only: box_build, poincare, island_chains, section
-    use milca_refinement_band, only: settled_ratio, refinement_band, largest_ratio
+    use milca_refinement_band, only: coarser_run, coarse_name, print_band
     use milca_coils_3d, only: coil_mu0, coil_set_b_jacobian
     use milca_equilibrium_nonnested, only: free_b_field_t, nn_fourier_value
     use milca_equilibrium_state, only: EQ_VALUES, EQ_BR, EQ_BZ, EQ_BPHI
@@ -329,9 +329,8 @@ contains
 
     subroutine solve_coarser()
         ! In processes of their own, before the large solve takes the memory
-        character(len=1024) :: program
         real(dp) :: share
-        integer :: k, code, u, ios
+        integer :: k
         ! All three solves would miss the same harmonics, and their small changes would mean nothing.
         share = unresolved_share()
         if (share > 0.1_dp) then
@@ -340,22 +339,10 @@ contains
             error_band = .false.
             return
         end if
-        call get_command_argument(0, program)
         do k = 1, 2
-            open (newunit=u, file=coarse_name(k, '.txt'), status='old', iostat=ios)
-            if (ios == 0) close (u, status='delete')
-            call execute_command_line('"'//trim(program)//'" "'//trim(arg)//'" '//achar(48 + k)//' > "'// &
-                coarse_name(k, '.log')//'" 2>&1', exitstat=code)
-            if (code /= 0) write (*, '(2a)') 'error band: a coarser solve failed, see ', coarse_name(k, '.log')
+            call coarser_run('"'//trim(arg)//'" '//achar(48 + k), trim(arg), k)
         end do
     end subroutine solve_coarser
-
-    function coarse_name(k, ending) result(name)
-        integer, intent(in) :: k
-        character(*), intent(in) :: ending
-        character(:), allocatable :: name
-        name = trim(arg)//'.coarse'//achar(48 + k)//ending
-    end function coarse_name
 
     function results() result(v)
         real(dp) :: v(28)
@@ -364,7 +351,7 @@ contains
 
     subroutine write_results()
         integer :: u
-        open (newunit=u, file=coarse_name(level, '.txt'), status='replace', action='write')
+        open (newunit=u, file=coarse_name(trim(arg), level, '.txt'), status='replace', action='write')
         write (u, *) results()
         close (u)
     end subroutine write_results
@@ -374,7 +361,7 @@ contains
         integer :: u, ios, k
         v(:, 0) = results()
         do k = 1, 2
-            open (newunit=u, file=coarse_name(k, '.txt'), status='old', action='read', iostat=ios)
+            open (newunit=u, file=coarse_name(trim(arg), k, '.txt'), status='old', action='read', iostat=ios)
             if (ios /= 0) return
             read (u, *) v(:, k)
             close (u)
@@ -411,32 +398,6 @@ contains
         if (sum(part) > 0) share = sqrt(sum(part(:, modes + 1:))/sum(part))
     end function unresolved_share
 
-    subroutine print_band(names, v, scale)
-        ! v: numbers of the finest state and of both coarser ones
-        character(*), intent(in) :: names
-        real(dp), intent(in) :: v(:, 0:), scale(:)
-        real(dp) :: first(size(v, 1)), second(size(v, 1)), ratio
-        logical :: seen(size(v, 1))
-        character(len=12) :: field(size(v, 1))
-        integer :: k
-        ! a chain or its width can be missing at a coarse resolution
-        seen = all(v < huge(1.0_dp), dim=2)
-        first = merge(v(:, 1) - v(:, 2), 0.0_dp, seen); second = merge(v(:, 0) - v(:, 1), 0.0_dp, seen)
-        ratio = settled_ratio(norm2(first/scale), norm2(second/scale))
-        if (.not. any(seen)) then
-            write (*, '(3a)') 'error band of ', names, ': none, not found at every resolution'
-            return
-        end if
-        if (ratio > largest_ratio) then
-            write (*, '(3a,f6.2)') 'error band of ', names, ': none, the changes do not shrink, ratio', ratio
-            return
-        end if
-        do k = 1, size(field)
-            field(k) = '     unknown'
-            if (seen(k)) write (field(k), '(es12.3)') refinement_band(first(k), second(k), ratio)
-        end do
-        write (*, '(3a,*(a))') 'error band of ', names, ':', field
-    end subroutine print_band
     subroutine bootstrap_vector_at(x, v)
         real(dp), intent(in) :: x(3)
         real(dp), intent(out) :: v(3)
