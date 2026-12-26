@@ -145,7 +145,7 @@ energy density. With \(e=B^2/2\mu_0\) and \(\mathbf b=\mathbf B/B\)
 
 \[
 \tau=1-h_e,\qquad \sigma=\tau-2e\,h_{ee},\qquad \mathbf K=\frac1{\mu_0}\nabla\times(\tau\mathbf B),\qquad
-\mathbf K\times\mathbf B=(p'+h_s)\nabla s. \tag{S3.47}
+\mathbf K\times\mathbf B=(p'+h_s)\nabla s. \tag{S3.55}
 \]
 
 The flow of the displacement carries s and freezes the flux: \(\delta_1s=-\boldsymbol\xi\cdot\nabla s=-X\),
@@ -155,7 +155,7 @@ The flow of the displacement carries s and freezes the flux: \(\delta_1s=-\bolds
 
 \[
 2\delta W=\int\Big[\frac{\tau}{\mu_0}Q_\perp^2+\frac{\sigma}{\mu_0}Q_\parallel^2+\mathbf K\cdot(\boldsymbol\xi\times\mathbf Q)
-+(p'+h_s)X\,\nabla\cdot\boldsymbol\xi+h_{es}X\Big(\frac{2\mathbf B\cdot\mathbf Q}{\mu_0}+\boldsymbol\xi\cdot\nabla e\Big)\Big]dV. \tag{S3.48}
++(p'+h_s)X\,\nabla\cdot\boldsymbol\xi+h_{es}X\Big(\frac{2\mathbf B\cdot\mathbf Q}{\mu_0}+\boldsymbol\xi\cdot\nabla e\Big)\Big]dV. \tag{S3.56}
 \]
 
 For h = 0 this is the isotropic form at adiabatic index 0. As in (S3.0) K takes only its parallel part from curl B,
@@ -164,7 +164,7 @@ For h = 0 this is the isotropic form at adiabatic index 0. As in (S3.0) K takes 
 
 \[
 \int\Big[\frac{\tau}{\mu_0}\mathbf Q'_\perp\cdot\mathbf B_{1\perp}+\frac{\sigma}{\mu_0}Q'_\parallel B_{1\parallel}
--\boldsymbol\xi'\cdot(\mathbf K\times\mathbf B_1)+\frac{h_{es}}{\mu_0}X'\,\mathbf B\cdot\mathbf B_1\Big]dV. \tag{S3.49}
+-\boldsymbol\xi'\cdot(\mathbf K\times\mathbf B_1)+\frac{h_{es}}{\mu_0}X'\,\mathbf B\cdot\mathbf B_1\Big]dV. \tag{S3.57}
 \]
 
 - Ohm's law keeps \(\mu_0\mathbf J=\nabla\times\mathbf B\).
@@ -610,10 +610,11 @@ the quotient is stationary there.
   grow with the number of parameters.
 - The leaf `flux_energy_gradient` of `gen/gen_ideal_flux.f90` emits e and its
   derivatives.
-- Anisotropic pressure h(s, e) adds e_h, the energy density of (S3.48) without its isotropic part, with the coefficients
+- Anisotropic pressure h(s, e) adds e_h, the energy density of (S3.56) without its isotropic part and, in a resistive plasma, its
+  work (S3.57) on the resistive field, with the coefficients
   \(c=(\tau,\sigma,h_\rho,h_{\rho e})\) at \(e_0=B^2/2\mu_0\). The leaf `flux_hot_gradient` differentiates e_h with
   \(c+c_e\,(B^2/2\mu_0-e_0)\) in their place, whose derivative in the field at \(e_0\) is the exact one. It needs \(h_{eee}\), which grows
-  like \((B_c-B)^{-1/2}\) next to the critical field. The derivatives in \(T_\perp/T_\parallel\) and \(B_c\) and those of resistive modes are open.
+  like \((B_c-B)^{-1/2}\) next to the critical field. The derivatives in \(T_\perp/T_\parallel\) and \(B_c\) are open.
 - A `vmec_flux_t` is linear in its data in the VMEC angle. The change of a state is
   therefore a `vmec_flux_t` of the changed coefficients at zero density, and
   `vmec_flux_pullback` (`milca_vmec_flux_gradient`) turns one gradient into the

@@ -300,7 +300,8 @@ agrees to $4\times10^{-10}$, the growth rate and the ballooning limit to
 $5\times10^{-9}$, and (25) and (26) agree with each other to $10^{-11}$. `spline_fourier_sensitivity_asymmetric`
 repeats this with the origin of $\varphi$ off the symmetry plane, in the space without stellarator symmetry (18a). The growth
 rate and the ballooning limit change by $10^{-13}$. `spline_fourier_sensitivity_anisotropic` adds a species with
-$T_\perp=2T_\parallel$, whose pressure is a further group of data. The growth rate agrees to $7\times10^{-8}$ at half the step.
+$T_\perp=2T_\parallel$, whose pressure is a further group of data. The ideal growth rate agrees to $7\times10^{-8}$ and that of a resistive mode with ion
+drift to $9\times10^{-8}$ at half the step.
 `spline_fourier_current_sensitivity_fixed` and `_free` do the same with a prescribed
 current, the second between a wire, two loops and two window coils whose currents
 change. The state agrees to $3\times10^{-10}$, the growth rate and the ballooning

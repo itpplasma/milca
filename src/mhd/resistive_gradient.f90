@@ -12,11 +12,11 @@ module milca_resistive_gradient
         sparse_factor, sparse_solve, sparse_destroy, fortsparse_status_t, FORTSPARSE_OK, &
         FORTSPARSE_BACKEND_NATIVE, FORTSPARSE_SYM_GENERAL, FORTSPARSE_LU_SUPERNODAL, &
         FORTSPARSE_ORDER_AMD, native_ordering_available
-    use milca_flux_chart, only: flux_point_t, flux_equilibrium_t
+    use milca_flux_chart, only: flux_point_t, flux_equilibrium_t, flux_hot_t
     use milca_ideal_flux, only: flux_space_t, flux_assemble, density_jets
     use milca_ideal_flux_leaves, only: flux_resistive_gradient_array
     use milca_coil_circuits, only: coil_circuits_t
-    use milca_ideal_flux_gradient, only: flux_gradient_t
+    use milca_ideal_flux_gradient, only: flux_gradient_t, flux_hot_of, flux_hot_add
     use milca_vacuum_gradient, only: vacuum_energy_gradient
     implicit none
     private
@@ -137,6 +137,8 @@ contains
             real(dp), intent(inout) :: total, ohm
             integer, intent(out) :: ok
             type(flux_point_t) :: e
+            type(flux_hot_t) :: hot
+            logical :: anisotropic
             complex(dp) :: left(24), right(24), carried(12), phase
             real(dp) :: value, jac, dxu(3, 3), dxuu(3, 3, 3), ds(7), dlam(7), w, l(24), &
                 s(24), n(24), m(3), z(12), data(7), dturn(0:2), deta
@@ -146,9 +148,8 @@ contains
             call density_jets(space, x, at(1), at(2), at(3), right, ok)
             if (ok /= 0) return
             call equilibrium%evaluate(at(1), at(2), at(3), e)
-            ! A pressure along and across the field has no gradient here.
-            if (any(abs(e%hot) > 0)) ok = 1
-            if (ok /= 0) return
+            anisotropic = any(abs(e%hot) > 0)
+            if (anisotropic) hot = flux_hot_of(e, mu)
             carried = 0
             if (any(abs(e%rotation) > 0)) call density_jets(space, turning, at(1), at(2), at(3), &
                 carried, ok)
@@ -172,6 +173,7 @@ contains
                 slope%iota = slope%iota + w*ds(3); slope%iota1 = slope%iota1 + w*ds(4)
                 slope%pp = slope%pp + w*ds(5); slope%p = slope%p + w*ds(6)
                 slope%density = slope%density + w*ds(7)
+                if (anisotropic) call flux_hot_add(e, hot, mu, l(1:12), s(1:12), s(16:24), w, total, slope)
             end do
         end subroutine add_point
     end subroutine resistive_growth_gradient

@@ -251,7 +251,7 @@ contains
     subroutine emit_hot_form()
         ! What the parallel pressure h(s, B) of a further species adds to the matrices of
         ! emit_form_matrix and emit_coupling at the pressure gradient q = grad p + (dh/ds) grad s
-        ! (docs/stability-flux-coordinates.md, (S3.47)-(S3.50)), e = B^2/(2 mu):
+        ! (docs/stability-flux-coordinates.md, (S3.55)-(S3.57)), e = B^2/(2 mu):
         ! tau = 1 - h_e, mirror = tau - 2 e h_ee, w = h_es grad s. With Q = curl(xi x B),
         !   (tau - 1)|Q|^2/mu + (mirror - tau)(b.Q)^2/mu + (K - J).(xi x Q)
         !     + (xi.w)(2 B.Q/mu + xi.grad e),   K - J = (tau - 1)(J.B) B/B^2,
@@ -340,14 +340,17 @@ contains
     end subroutine emit_energy_gradient
 
     subroutine emit_hot_gradient()
-        ! What the parallel pressure h(rho, e) of a further species adds to the energy of
-        ! emit_energy_gradient, and its gradient. tau, mirror and the slopes h_rho and h_rho_e of
+        ! What the parallel pressure h(rho, e) of a further species adds to the densities of
+        ! emit_energy_gradient and emit_resistive_gradient, and its gradient: the forms of
+        ! emit_hot_form between the jets c and s of two displacements and the work of the first on
+        ! the field curl a, r the derivatives of a. tau, mirror and the slopes h_rho and h_rho_e of
         ! emit_hot_form are given at e = e0 with their derivatives taue, mirrore and slopeee in e. The
         ! expansion about the energy e = B^2/(2 mu) of the field itself has the exact gradient there.
-        type(expr_t) :: energy, mu, rise, h(4), change(4), normal(3), fast(3), w(3), q(3), current(3), &
-            curlb(3), square, bq, xw, divx, variables(43), roots(45), weight(1)
-        character(8) :: names(60), outputs(45)
-        integer :: ii, jj
+        type(expr_t) :: work, mu, rise, h(4), change(4), normal(3), fast(3), w(3), ql(3), qr(3), current(3), &
+            curlb(3), square, y(3), c(3, 3), x(3), ad(3, 3), br(3), left(12), right(12), slopes(9), &
+            variables(43), roots(45), weight(1)
+        character(8) :: names(81), outputs(45)
+        integer :: ii
         character(8), parameter :: given(9) = [character(8) :: 'tau', 'mirror', 'slope', 'slopee', &
             'taue', 'mirrore', 'slopeee', 'e0', 'mu']
         names(1:39) = inames; names(40:48) = given
@@ -357,7 +360,19 @@ contains
         do ii = 1, 4
             h(ii) = sym(trim(given(ii))) + change(ii)*rise
         end do
-        normal = dual(:, 1); q = qfield(b, xi, a, g)
+        do ii = 1, 12
+            write(names(48 + ii), '(a,i2.2)') 'c', ii
+            write(names(60 + ii), '(a,i2.2)') 's', ii
+            left(ii) = sym(trim(names(48 + ii))); right(ii) = sym(trim(names(60 + ii)))
+        end do
+        do ii = 1, 9
+            write(names(72 + ii), '(a,i1)') 'r', ii
+            slopes(ii) = sym(trim(names(72 + ii)))
+        end do
+        call displacement(left(1:3), reshape(left(4:12), [3, 3]), y, c)
+        call displacement(right(1:3), reshape(right(4:12), [3, 3]), x, ad)
+        normal = dual(:, 1); br = curl(slopes)
+        ql = qfield(b, y, c, g); qr = qfield(b, x, ad, g)
         curlb = [g(3, 2) - g(2, 3), g(1, 3) - g(3, 1), g(2, 1) - g(1, 2)]
         do ii = 1, 3
             fast(ii) = h(3)*normal(ii); w(ii) = h(4)*normal(ii)
@@ -366,26 +381,22 @@ contains
         do ii = 1, 3
             current(ii) = ((h(1) - 1)*dot3(curlb, b)*b(ii)/mu + current(ii))/square
         end do
-        bq = dot3(b, q); xw = dot3(xi, w); divx = a(1, 1) + a(2, 2) + a(3, 3)
-        energy = (h(1) - 1)*dot3(q, q)/mu + (h(2) - h(1))*bq**2/(mu*square) - dot3(xi, cross(current, q)) &
-            + dot3(xi, fast)*divx + 2*xw*bq/mu
+        work = (h(1) - 1)*dot3(ql, qr)/mu + (h(2) - h(1))*dot3(b, ql)*dot3(b, qr)/(mu*square) &
+            - (dot3(y, cross(current, qr)) + dot3(x, cross(current, ql)))/2 &
+            + (dot3(y, fast)*(ad(1, 1) + ad(2, 2) + ad(3, 3)) + dot3(x, fast)*(c(1, 1) + c(2, 2) + c(3, 3)))/2 &
+            + (dot3(x, w)*dot3(b, ql) + dot3(y, w)*dot3(b, qr))/mu
         do ii = 1, 3
-            energy = energy + xw*xi(ii)*dot3(b, g(:, ii))/mu
+            work = work + (dot3(x, w)*y(ii) + dot3(y, w)*x(ii))*dot3(b, g(:, ii))/(2*mu)
         end do
-        energy = jac*energy
-        do ii = 1, 3
-            write(names(48 + ii), '(a,i1)') 'd', ii
-            do jj = 1, 3
-                write(names(48 + ii + 3*jj), '(a,i1,i1)') 'e', ii, jj
-            end do
-        end do
+        work = work + (h(1) - 1)*dot3(ql, br)/mu + (h(2) - h(1))*dot3(b, ql)*dot3(b, br)/(mu*square) &
+            - dot3(y, cross(current, br)) + dot3(y, w)*dot3(b, br)/mu
         do ii = 1, 43
             variables(ii) = sym(trim(names(ii)))
             outputs(2 + ii) = 'g'//trim(names(ii))
         end do
-        outputs(1:2) = [character(8) :: 'energy', 'jac']
+        outputs(1:2) = [character(8) :: 'value', 'jac']
         weight(1) = 1 + 0*psi1
-        roots(1) = energy; roots(2) = jac
+        roots(1) = jac*work; roots(2) = jac
         roots(3:) = vjp(roots(1:1), variables, weight)
         call writer%emit('flux_hot_gradient', names, outputs, roots)
     end subroutine emit_hot_gradient
@@ -1110,17 +1121,19 @@ contains
         call writer%line('    dxuu = 0')
         call wrapped_call('flux_energy_gradient', given//',energy,jac,'//slope)
         call writer%line('end subroutine flux_energy_gradient_array')
-        call writer%line('pure subroutine flux_hot_gradient_array(xu, xuu, s, lam, hot, changes, e0, mu, jets, &')
-        call writer%line('        energy, jac, dxu, dxuu, ds, dlam, dhot)')
+        call writer%line('pure subroutine flux_hot_gradient_array(xu, xuu, s, lam, hot, changes, e0, mu, left, &')
+        call writer%line('        right, slopes, value, jac, dxu, dxuu, ds, dlam, dhot)')
         call writer%line('    ! s = (psi1, psi2, iota, iota1), hot = (tau, mirror, h_rho, h_rho_e) at e0,')
-        call writer%line('    ! changes: derivatives of tau, mirror and h_rho_e in e')
+        call writer%line('    ! changes: derivatives of tau, mirror and h_rho_e in e, slopes: of the potential on the right')
         call writer%line('    use, intrinsic :: iso_fortran_env, only: dp => real64')
-        call writer%line('    real(dp), intent(in) :: xu(3,3), xuu(3,3,3), s(4), lam(7), hot(4), changes(3), e0, mu, jets(12)')
-        call writer%line('    real(dp), intent(out) :: energy, jac, dxu(3,3), dxuu(3,3,3), ds(4), dlam(7), dhot(4)')
+        call writer%line('    real(dp), intent(in) :: xu(3,3), xuu(3,3,3), s(4), lam(7), hot(4), changes(3), e0, mu, &')
+        call writer%line('        left(12), right(12), slopes(9)')
+        call writer%line('    real(dp), intent(out) :: value, jac, dxu(3,3), dxuu(3,3,3), ds(4), dlam(7), dhot(4)')
         call writer%line('    real(dp) :: unused')
         call writer%line('    dxuu = 0')
         call wrapped_call('flux_hot_gradient', without(hot_given, 's(5)', '0.0_dp')//','//elements('hot', 4)//',' &
-            //elements('changes', 3)//',e0,mu,'//elements('jets', 12)//',energy,jac,'//without(hot_slope, 'ds(5)', 'unused') &
+            //elements('changes', 3)//',e0,mu,'//elements('left', 12)//','//elements('right', 12)//',' &
+            //elements('slopes', 9)//',value,jac,'//without(hot_slope, 'ds(5)', 'unused') &
             //','//elements('dhot', 4))
         call writer%line('end subroutine flux_hot_gradient_array')
         given = given(:index(given, ',s(6)') - 1)//',s(6),s(7),rotation(0),rotation(1),rotation(2),eta,gam,mu,nu,drift,' &

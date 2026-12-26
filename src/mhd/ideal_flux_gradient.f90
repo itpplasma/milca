@@ -16,7 +16,7 @@ module milca_ideal_flux_gradient
     implicit none
     private
     public :: flux_gradient_t, flux_eigenvalue_gradient, flux_eigenvalue_jvp, flux_point_dot
-    public :: flux_form_points, flux_form_gradient, flux_point_scaled
+    public :: flux_form_points, flux_form_gradient, flux_point_scaled, flux_hot_of, flux_hot_add
 
     !> Derivative of an eigenvalue in the equilibrium data at a set of points.
     type :: flux_gradient_t
@@ -157,7 +157,6 @@ contains
             type(flux_point_t) :: e
             complex(dp) :: jets(12, 2), both(12)
             real(dp) :: part(12), energy, jac, dxu(3, 3), dxuu(3, 3, 3), ds(7), dlam(7), w
-            real(dp) :: b(3), g(3, 3), q(3), t(12, 12), dhot(4)
             type(flux_hot_t) :: hot
             logical :: anisotropic
             integer :: half, side
@@ -167,10 +166,7 @@ contains
             if (ok /= 0) return
             call equilibrium%evaluate(at(1), at(2), at(3), e)
             anisotropic = any(abs(e%hot) > 0)
-            if (anisotropic) then
-                call flux_jets_array(e%xu, e%xuu, e%psi1, e%psi2, e%iota, e%iota1, e%pp, e%lam, jac, b, g, q, t)
-                hot = flux_hot(e, norm2(b), mu)
-            end if
+            if (anisotropic) hot = flux_hot_of(e, mu)
             do side = 1, -1, -2
                 both = (jets(:, 1) + side*jets(:, 2))/2
                 if (.not. any(abs(both) > 0)) cycle
@@ -188,21 +184,41 @@ contains
                     slope%iota = slope%iota + w*ds(3); slope%iota1 = slope%iota1 + w*ds(4)
                     slope%pp = slope%pp + w*ds(5); slope%p = slope%p + w*ds(6)
                     slope%density = slope%density + w*ds(7)
-                    if (.not. anisotropic) cycle
-                    call flux_hot_gradient_array(e%xu, e%xuu, [e%psi1, e%psi2, e%iota, e%iota1], e%lam, &
-                        [hot%tau, hot%mirror, hot%slope, hot%slope_e], [hot%tau_e, hot%mirror_e, hot%slope_ee], &
-                        hot%e, mu, part, energy, jac, dxu, dxuu, ds(1:4), dlam, dhot)
-                    total = total + w*energy
-                    slope%xu = slope%xu + w*dxu; slope%xuu = slope%xuu + w*dxuu
-                    slope%lam = slope%lam + w*dlam
-                    slope%psi1 = slope%psi1 + w*ds(1); slope%psi2 = slope%psi2 + w*ds(2)
-                    slope%iota = slope%iota + w*ds(3); slope%iota1 = slope%iota1 + w*ds(4)
-                    slope%hot = slope%hot + w*[-dhot(1)*hot%unit(1) - dhot(2)*(hot%unit(1) + 2*hot%e*hot%unit(2)), &
-                        dhot(3)*hot%unit(0) + dhot(4)*hot%unit(1)]
+                    if (anisotropic) call flux_hot_add(e, hot, mu, part, part, spread(0.0_dp, 1, 9), w, total, slope)
                 end do
             end do
         end subroutine add_point
     end subroutine flux_form_gradient
+
+    pure type(flux_hot_t) function flux_hot_of(e, mu) result(hot)
+        ! Pressure of the further species in the field of a point
+        type(flux_point_t), intent(in) :: e
+        real(dp), intent(in) :: mu
+        real(dp) :: jac, b(3), g(3, 3), q(3), t(12, 12)
+        call flux_jets_array(e%xu, e%xuu, e%psi1, e%psi2, e%iota, e%iota1, e%pp, e%lam, jac, b, g, q, t)
+        hot = flux_hot(e, norm2(b), mu)
+    end function flux_hot_of
+
+    pure subroutine flux_hot_add(e, hot, mu, left, right, slopes, weight, total, slope)
+        ! Adds weight times the share of the further species in the work of the jets left on the jets
+        ! right and on the field curl a, slopes the derivatives of a, and its gradient.
+        type(flux_point_t), intent(in) :: e
+        type(flux_hot_t), intent(in) :: hot
+        real(dp), intent(in) :: mu, left(12), right(12), slopes(9), weight
+        real(dp), intent(inout) :: total
+        type(flux_point_t), intent(inout) :: slope
+        real(dp) :: value, jac, dxu(3, 3), dxuu(3, 3, 3), ds(4), dlam(7), dhot(4)
+        call flux_hot_gradient_array(e%xu, e%xuu, [e%psi1, e%psi2, e%iota, e%iota1], e%lam, &
+            [hot%tau, hot%mirror, hot%slope, hot%slope_e], [hot%tau_e, hot%mirror_e, hot%slope_ee], &
+            hot%e, mu, left, right, slopes, value, jac, dxu, dxuu, ds, dlam, dhot)
+        total = total + weight*value
+        slope%xu = slope%xu + weight*dxu; slope%xuu = slope%xuu + weight*dxuu
+        slope%lam = slope%lam + weight*dlam
+        slope%psi1 = slope%psi1 + weight*ds(1); slope%psi2 = slope%psi2 + weight*ds(2)
+        slope%iota = slope%iota + weight*ds(3); slope%iota1 = slope%iota1 + weight*ds(4)
+        slope%hot = slope%hot + weight*[-dhot(1)*hot%unit(1) - dhot(2)*(hot%unit(1) + 2*hot%e*hot%unit(2)), &
+            dhot(3)*hot%unit(0) + dhot(4)*hot%unit(1)]
+    end subroutine flux_hot_add
 
     real(dp) function flux_eigenvalue_jvp(gradient, tangent) result(change)
         ! Change of the eigenvalue for the change of the equilibrium whose point
