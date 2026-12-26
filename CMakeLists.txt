@@ -2072,7 +2072,7 @@ if(MILCA_CHECK_LEAN)
         TIMEOUT 300 PROCESSORS 2)
 endif()
 set(MILCA_FORTSYM_BUILD "" CACHE PATH "Optional FortSym build tree for regeneration")
-set(MILCA_FORTSYM_REVISION "9dde2803f2ac7c9b1ab888932ed1a567e427483f")
+set(MILCA_FORTSYM_REVISION "8479ea7fc9bc2387fb4e5fa556db40c5012dcf1f")
 if(MILCA_FORTSYM_BUILD)
     file(STRINGS "${MILCA_FORTSYM_BUILD}/CMakeCache.txt" fortsym_source
         REGEX "^CMAKE_HOME_DIRECTORY:INTERNAL=")
@@ -2216,7 +2216,7 @@ if(MILCA_FORTSYM_BUILD)
         WORKING_DIRECTORY ${gs_check_dir}/native)
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${gs_leaf_source})
     file(READ ${gs_leaf_source} gs_leaf_text)
-    string(REPLACE "    b_r = -psi_z" "    b_r = psi_z"
+    string(REPLACE "    b_r = -" "    b_r = "
         gs_wrong_field "${gs_leaf_text}")
     if(gs_wrong_field STREQUAL gs_leaf_text)
         message(FATAL_ERROR "GS field mutation no longer matches the generated leaf")
