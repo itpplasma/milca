@@ -22,7 +22,7 @@ The status follows the [rule for comparisons](error-control-strategy.md#comparis
 | [error field against rotation](#penetration-of-an-error-field) | own quasi-linear cylinder | rotation stops 2.8 % earlier at R_0 = 20 a, of which 2 % are toroidal, field and rotation afterwards within 1.2 % | verified |
 | [tearing mode in full MHD](#tearing-mode-of-a-cylinder-in-full-mhd) | own reduced-MHD solution | linear rate, energy and decay rate of the island of a long cylinder within 0.1 %, 0.1 % and 1 % | verified |
 | [the same in a torus](#tearing-mode-of-a-torus-in-full-mhd) | flux-coordinate solver, own cylinder | linear rate within 0.06 %, energy of the island at R_0 = 10 a within 0.2 % of the cylinder | verified |
-| [the same in a stellarator](#tearing-mode-of-a-rotating-ellipse-in-full-mhd) | flux-coordinate solver | linear rate of a rotating ellipse within 0.6 % | verified, saturation open |
+| [the same in a stellarator](#tearing-mode-of-a-rotating-ellipse-in-full-mhd) | flux-coordinate solver | linear rate of a rotating ellipse within 0.6 %, saturated energy 17 % above reduced MHD | linear rate verified, energy known to 10 % |
 | [pressure-driven modes in full MHD](#pressure-driven-modes-of-a-torus-in-full-mhd) | flux-coordinate solver | linear rates of a tokamak at n = 2 and 4 within 1.0 to 1.6 %, 4.3 % at n = 2 with low viscosity. Energies up to saturation within 3 % on 12 and 16 rings | undecided: the extrapolation to zero diffusion explains part of the 4.3 %. Saturation without a second code |
 | [quasi-helical](#quasi-helical-interchange-4-4) | CASTOR3D | within 2.4 % | undecided: the source rounds iota_0 |
 | [Hessian of the map energy](#hessian-of-the-map-energy) | own second route | torus 1.3e-6, precise QA energies converge to each other | verified |
@@ -1265,6 +1265,18 @@ Rate of the (2, -1) mode in 1/s at a viscosity of 0.1546 m^2/s:
 - With 12 rings the rate is 0.5 % above `mhd_stability`. The mesh of degree 3 raises the rate by 2.7 at `modes = 5`, which gives 507.3 or 0.6 %.
 - At a tenth of the viscosity 9 rings of degree 2 give 571.1 against 569.0, 0.4 % apart.
 - The circular torus in the same program has 482.2 against 481.9.
+
+Saturation with 9 rings of degree 2, magnetic energy outside the harmonics of the equilibrium in J:
+
+| `modes` | peak | time of the peak (ms) | at 30 ms |
+|---|---|---|---|
+| 6 | 1.306 | 6.0 | 0.797 |
+| 10 | 1.126 | 5.5 | 0.812 |
+| 14 | 1.127 | 5.5 | |
+
+- From 29.5 to 30 ms the energy changes by 0.03 % and 0.3 %.
+- Reduced MHD (8 rings of degree 3, n <= 4) saturates at 0.70, known to 10 %. In the circular torus full MHD is 7 % above reduced MHD, here 17 %.
+- Open: a finer mesh of the saturated state.
 
 ## Neoclassical tearing mode against JOREK
 
