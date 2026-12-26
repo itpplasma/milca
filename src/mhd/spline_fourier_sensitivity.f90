@@ -103,23 +103,26 @@ contains
         call indefinite_factor(map, p%ab, self%factor, status, border, corner)
     end subroutine linear_init
 
-    subroutine linear_follow(self, boundary, tolerance, status)
-        !! From the state of self in free boundary to the one in the vacuum boundary, for
-        !! example of displaced coils, rebased to the state of self, to a gradient of tolerance.
+    subroutine linear_follow(self, tolerance, status, boundary)
+        !! From the state of self to the equilibrium, to a gradient of tolerance: of a map just
+        !! refined (sf_map_finer), or in free boundary in the vacuum boundary, for example of
+        !! displaced coils, rebased to the state of self.
         !! Newton steps with K, which may be indefinite: the state can be a saddle point of the
         !! energy, a plasma that is unstable to a displacement of the map's own symmetry, where
         !! a minimisation leaves it. Near a marginal state a full step overshoots, so a step is
         !! damped until the correction that the same factor gives at its end is shorter (the
         !! natural monotonicity test of Deuflhard). The factor serves as long as the corrections
         !! shrink by a factor of three, and a step it cannot take asks for a new one. Small
-        !! corrections alone do not end the iteration: the factor fixes the angle at the state
-        !! it was built for, and only one built at the new state shows the remaining gradient.
+        !! corrections alone do not end the iteration in free boundary: the factor fixes the angle
+        !! at the state it was built for, and only one built at the new state shows the remaining
+        !! gradient. At a fixed edge a correction of the size of rounding ends it, because in soft
+        !! modes at a refined resonance the gradient stays above any tolerance.
         class(sf_linear_t), intent(inout) :: self
-        class(sf_boundary_force_t), target, intent(inout) :: boundary
         real(dp), intent(in) :: tolerance
         integer, intent(out) :: status
+        class(sf_boundary_force_t), target, intent(inout), optional :: boundary
         integer, parameter :: max_factors = 30
-        real(dp), parameter :: least_damping = 1e-3_dp
+        real(dp), parameter :: least_damping = 1e-3_dp, rounding = 1e-10_dp
         type(sf_trust_problem_t) :: p
         type(sf_map_t) :: map
         real(dp), allocatable :: x(:), g(:), next(:), g_next(:), step(:), correction(:)
@@ -128,25 +131,31 @@ contains
         logical :: converged, accepted
 
         map = self%map
-        do factors = 1, max_factors
-            call sf_trust_init(p, map, boundary, x, status, slice=.true.)
+        ! at a fixed edge the trust region serves a start farther away
+        do factors = 1, merge(max_factors, 3, self%free)
+            call sf_trust_init(p, map, boundary, x, status, slice=self%free)
             if (status /= SF_OK) return
             status = SF_NOT_CONVERGED
             allocate (g(p%n), g_next(p%n))
-            call p%retract(x, st)
-            if (st /= 0) return
+            if (self%free) call p%retract(x, st)
+            if (self%free .and. st /= 0) return
             call p%evaluate(x, f, st, g)
             if (st /= 0) return
             step = newton_step(self, -g)
             steps = 0
             do
                 converged = norm2(tangential_part(p, x, g)) <= tolerance
+                if (.not. converged .and. .not. self%free .and. norm2(step) <= rounding*norm2(x)) then
+                    converged = .true.
+                    x = x + step
+                end if
                 if (converged) exit
                 damping = 1
                 do
                     accepted = .false.
                     next = x + damping*step
-                    call p%retract(next, st)
+                    st = 0
+                    if (self%free) call p%retract(next, st)
                     if (st == 0) call p%evaluate(next, f, st, g_next)
                     if (st == 0) then
                         correction = newton_step(self, -g_next)

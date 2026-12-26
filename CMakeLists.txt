@@ -726,6 +726,7 @@ target_sources(milca_mhd PRIVATE src/generated/milca_ideal_map_leaves.f90
     src/mhd/spline_fourier_start.f90
     src/mhd/spline_fourier_smooth.f90
     src/mhd/nested_solver.f90
+    src/mhd/nested_error.f90
     src/mhd/nested_current.f90
     src/mhd/nested_operation.f90
     src/mhd/map_spectrum.f90
@@ -760,6 +761,13 @@ set_tests_properties(spline_fourier_shielding PROPERTIES
     ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
 milca_test_labels(spline_fourier_shielding fast CLASSES mhd
     TARGETS test_spline_fourier_shielding)
+# Error bands of coarse equilibria against far finer ones (docs/spline-fourier-map.md#error-bands).
+add_executable(test_nested_error test/test_nested_error.f90)
+target_link_libraries(test_nested_error PRIVATE milca)
+add_test(NAME nested_error COMMAND test_nested_error)
+set_tests_properties(nested_error PROPERTIES
+    ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
+milca_test_labels(nested_error fast CLASSES mhd TARGETS test_nested_error)
 # Sections normal to a closed curve against cylindrical coordinates
 # (docs/spline-fourier-map.md#sections-normal-to-a-curve).
 add_executable(test_spline_fourier_curve test/test_spline_fourier_curve.f90)
@@ -1932,7 +1940,7 @@ add_test(NAME equilibrium_nested_free-boundary-far-start COMMAND ${CMAKE_COMMAND
     -DMGRID=$<TARGET_FILE:test_mgrid_field>
     -DCONFIG=${CMAKE_SOURCE_DIR}/examples/nested-equilibrium/free-boundary-tokamak.nml
     -DWORK=${CMAKE_BINARY_DIR}/nested-equilibrium-free-boundary-far-start
-    "-DSETTINGS=free_angle = 'slice', map_mpol = 4, radial_elements = 6, vacuum_nystrom_grid = 24, 48,"
+    "-DSETTINGS=free_angle = 'slice', map_mpol = 4, radial_elements = 6, vacuum_nystrom_grid = 24, 48, error_band = .false.,"
     "-DFROM=rbc(0,0) = 0.945" "-DTO=rbc(0,0) = 1.095" -DSCALE=0.1
     -P ${CMAKE_SOURCE_DIR}/test/check_nested_far_start.cmake)
 set_tests_properties(equilibrium_nested_free-boundary-far-start PROPERTIES

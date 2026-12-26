@@ -82,6 +82,7 @@ tokamak and a prescribed current, are in
 | `displaced_coils(k)` | with `coil_growth_file`: up to 64 MAKEGRID files with the same coils at other places; the equilibrium follows each of them and gives its [growth rate and derivatives](#growth-rate-and-coils) | none |
 | `displaced_nfp`, `displaced_lasym` | field periods of these equilibria, a divisor of `nfp` (0: `nfp`), and whether they lose stellarator symmetry. Errors of single coils need 1 and `.true.` | 0, .false. |
 | `symmetry_surfaces(k)` | free boundary with `coils_file` and `prescribe_current`: surfaces s on which the deviation from the quasi-symmetry `helicity` is taken; writes it and its [derivatives in every coil](#growth-rate-and-coils) | none |
+| `error_band` | estimated error of the results from two more resolutions, see [Error bands](#error-bands) | `.true.` |
 | `lambda_form` | `harmonic` (rho^m per mode, no relabelling freedom) or `spline` (GVEC's space) | `harmonic` |
 | `raxis_cc(n)`, `zaxis_cs(n)` | start axis R = sum raxis_cc cos(-n nfp phi), Z = sum zaxis_cs sin(-n nfp phi) as in VMEC; all zero takes the area centroid of the boundary section, which can fold the start of a strongly shaped boundary | 0 |
 | `angular_points(2)` | quadrature points in theta and in phi per period; 0 chooses 4 map_mpol + 1 and 4 map_ntor + 1, required with automatic modes | 0, 0 |
@@ -212,6 +213,16 @@ resolution `fourier_error` and `mesh_error`, the final solve's wall seconds
 or a vanishing matched iota ends the run with exit status 1,
 `converged = "false"` and the global attribute `failure` giving the reason.
 Invalid input stops with an error. The mean area is int dV/R / (2 pi).
+
+### Error bands
+
+With `error_band` the program solves the equilibrium at two other resolutions, coarser ones where possible, and writes the estimated distance of
+each result from the exact equilibrium: `surfaces_error` (m, root mean square over the flux surfaces), `wb_error`,
+`betatotal_error`, `volume_p_error`, `raxis_error`, `iotaf_axis_error`, `iotaf_edge_error`. The attribute
+`error_band` says how the band was obtained or why there is none. With `error_ratio` above 0.8 the resolution is
+too low for a band. With `wout_file` = `X.nc` the neighbouring resolution goes to `X_band.nc`, from which
+[`mhd_stability`](mhd/stability.html) finds the error of its growth rate. With `bootstrap` the current is held. The bands contain neither the uncertainty of the input nor that of the model
+([derivation](../../docs/spline-fourier-map.md#error-bands)).
 
 `mesh_error` and `fourier_error` estimate the truncation from two levels
 each and are not bounds.

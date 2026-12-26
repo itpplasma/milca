@@ -258,6 +258,37 @@ pressure of 40 kPa $(1-s)$ at $\varphi=0$:
 
 The derivatives (25) and (26) in the edge, $\iota$, $p$, $p_h$ and the edge flux agree with differences of solved equilibria to $2\cdot10^{-8}$.
 
+## Error bands
+
+Let \(u_0,u_1,u_2\) be equilibria in three successively richer spaces. A step has 3/2 the elements, two more poloidal and one
+more toroidal harmonic and, at sheets, one more halving. If every refinement reduces the distance to the exact equilibrium \(u\)
+at least by a factor \(q<1\), the triangle inequality gives
+
+\[
+\lVert u-u_2\rVert\le\frac{q}{1-q}\,\lVert u_2-u_1\rVert ,
+\]
+
+since \(\lVert u-u_2\rVert\le q\lVert u-u_1\rVert\le q\,(\lVert u-u_2\rVert+\lVert u_2-u_1\rVert)\).
+`nested_error_band` measures \(q=\lVert u_2-u_1\rVert/\lVert u_1-u_0\rVert\) as the root mean square normal distance of the
+flux surfaces, takes at least 1/2, and gives no band above 0.8. Unresolved bending at a resonance has \(q=2^{-1/2}\) per
+halving in the norm of the energy. The assumption that q holds beyond \(u_2\) is not proved, so the band is an indicator.
+
+- The solved state is \(u_2\) first. The two poorer spaces cost less than its solve. Where they cannot hold the edge or the
+  distances do not shrink, it becomes \(u_1\) and then \(u_0\), and its own distance to \(u_2\) adds to the band.
+- Each state starts from its neighbour by Newton steps with the exact Hessian. Where they fail or end
+  at a saddle point, the solver of the given state takes over. It is also used from the start with `lambda_form = 'spline'` and with a
+  free edge solved by `free_solver = 'newton'`, whose states are not isolated in the angle. With the spline lambda a relative gradient of
+  1e-8 suffices, because the last steps move the angle within the surfaces.
+- A result \(f\) derived from the equilibrium, such as a growth rate, has the band
+  \(\lvert f(u_1)-f(u_2)\rvert\,q/(1-q)\) around \(f(u_2)\). `nested_equilibrium` writes the neighbour and the factor next to `wout_file`.
+- Elements and harmonics change together. For a rotating ellipse (N = 5, iota from 0.86 to 0.96) more elements move the surfaces by
+  8e-6 m at m <= 4 and by 4.3e-4 m at m <= 9, so bands of separate refinements do not add up.
+
+| Rotating ellipse with pressure, m <= 6, 4 elements | band of the surfaces (m) | distance to m <= 10, 8 elements (m) |
+|---|---|---|
+| smooth iota | 1.1e-3 | 4.0e-4 |
+| sheet with a step 0.02 of iota | 1.4e-3 | 1.1e-3 |
+
 ## Derivatives in the data
 
 With $y$ the free coefficients and $\vartheta$ the edge coefficients, the

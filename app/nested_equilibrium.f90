@@ -22,8 +22,9 @@ program nested_equilibrium
         sf_direct_field_flip, sf_vacuum_t, sf_mgrid_field_t, sf_vacuum_export, &
         sf_external_field_t, sf_mgrid_field_set_currents
     use milca_spline_fourier_start, only: sf_map_start, sf_map_prolong
+    use milca_nested_error, only: nested_band_t, nested_error_band
     use milca_spline_fourier_flux, only: sf_flux
-    use milca_ideal_flux_vmec, only: vmec_flux_t, vmec_force_error
+    use milca_ideal_flux_vmec, only: band_file, vmec_flux_t, vmec_force_error
     use milca_map_spectrum, only: map_lowest
     use milca_nested_solver, only: nested_options_t, nested_fixed_boundary, nested_trust_solve, &
         nested_smooth, nested_free_boundary, nested_flux_surface, nested_slice_start, &
@@ -55,6 +56,8 @@ program nested_equilibrium
     logical :: automatic_mpol, automatic_ntor, automatic_mesh
     logical :: mesh_confirmed, modes_confirmed, converged
     logical :: iota_vanishes = .false.
+    ! error bands from two more resolutions (milca_nested_error)
+    logical :: error_band = .true.
     real(dp) :: fourier_tolerance, fourier_error, mesh_tolerance, mesh_error
     real(dp) :: observed(4), previous_observed(4)
     real(dp), allocatable :: boundary_input(:, :, :)
@@ -217,7 +220,7 @@ program nested_equilibrium
         bootstrap, density, electron_temperature, ion_temperature, effective_charge, helicity, wout_file, &
         coil_growth_file, displaced_coils, displaced_nfp, displaced_lasym, &
         symmetry_surfaces, hot_pressure, hot_anisotropy, hot_critical_field, &
-        mass_density, sheet_s, sheet_iota, sheet_pressure, sheet_halvings
+        mass_density, sheet_s, sheet_iota, sheet_pressure, sheet_halvings, error_band
 
     nfp = 1; mpol = 1; ntor = 0; phiedge = 1
     rbc = 0; rbs = 0; zbc = 0; zbs = 0; iota = 0; pressure = 0
@@ -708,6 +711,9 @@ contains
         call result%write('energy_seconds', sf_report%energy_s, 's', 'energy, gradient, lambda')
         call result%write('hessian_seconds', sf_report%hessian_s, 's', 'Hessian assembly')
         call result%write('factor_seconds', sf_report%factor_s, 's', 'factorisation and solves')
+        ! one of an earlier run belongs to another equilibrium
+        if (len_trim(wout_file) > 0) call remove(band_file(trim(wout_file)))
+        if (error_band) call error_bands(sf, sf_report)
         if (sheets > 0) call sheet_currents(sf)
         if (len_trim(coil_growth_file) > 0 .or. any(symmetry_surfaces >= 0)) call coil_derivatives(sf, sf_report)
         call result%close()
@@ -717,6 +723,69 @@ contains
         end if
         call spline_fourier_export(sf, sf_report)
     end subroutine
+
+    subroutine error_bands(sf, sf_report)
+        ! Distance of the results to those of the exact equilibrium. A band that cannot be
+        ! computed leaves the results as they are.
+        type(sf_map_t), intent(in) :: sf
+        type(sf_map_report_t), intent(in) :: sf_report
+        type(nested_band_t) :: band
+        type(sf_map_t) :: neighbour
+        character(*), parameter :: about = 'estimated error band of '
+        real(dp) :: error(6), factor
+        real(dp), allocatable :: fitted(:), circulation
+        logical :: tangent
+        integer :: ok, k
+        if (solve_status /= SF_OK) return
+        tangent = free_boundary .and. free_closure == 'flux_surface'
+        ! an unallocated argument is an absent one
+        if (prescribe_current .and. .not. tangent) then
+            if (free_boundary) circulation = mu0*current_target(1.0_dp)
+            if (.not. allocated(sf%current_target)) &
+                fitted = [(current_target(sf%rho(k)**2), k=1, sf%nrad)]
+        end if
+        if (free_boundary) then
+            call nested_error_band(sf, options, sf_report%initial_gradient, band, ok, coils, &
+                circulation, fitted, tangent, neighbour=neighbour, factor=factor)
+        else
+            call nested_error_band(sf, options, sf_report%initial_gradient, band, ok, &
+                current=fitted, saddle=smooth, neighbour=neighbour, factor=factor)
+        end if
+        if (ok /= SF_OK) then
+            call result%attribute('error_band', 'not available: no equilibrium at another resolution')
+        else if (.not. band%converging) then
+            call result%attribute('error_band', 'none: the resolution is too low, the changes do not shrink')
+        else
+            call result%attribute('error_band', 'estimated from two more resolutions')
+        end if
+        print '(2a)', 'error band: ', trim(merge(merge('estimated from two more resolutions ', &
+            'none, the changes do not shrink     ', band%converging), &
+            'no equilibrium at another resolution', ok == SF_OK))
+        if (ok /= SF_OK) return
+        call result%write('error_ratio', band%ratio, '1', &
+            'change of the flux surfaces in the second refinement / that in the first')
+        if (len_trim(wout_file) > 0) call sf_write_wout(neighbour, band_file(trim(wout_file)), 401, ok, factor)
+        if (ok /= 0) call fail('wout_file: cannot write '//band_file(trim(wout_file)))
+        if (.not. band%converging) return
+        error = abs(band%corrected - band%value) + band%band
+        call result%write('surfaces_error', band%surfaces, 'm', &
+            'estimated root mean square distance of the flux surfaces from the exact ones')
+        call result%write('wb_error', error(1)/(4*pi**2), 'T^2 m^3', about//'wb')
+        call result%write('betatotal_error', (error(2) + band%value(2)/band%value(1)*error(1)) &
+            /band%value(1), '1', about//'betatotal')
+        call result%write('volume_p_error', error(3), 'm^3', about//'volume_p')
+        call result%write('raxis_error', error(4), 'm', about//'the axis radius')
+        call result%write('iotaf_axis_error', error(5), '1', about//'iotaf_axis')
+        call result%write('iotaf_edge_error', error(6), '1', about//'iotaf_edge')
+        print '(a,es9.2,a)', 'flux surfaces within ', band%surfaces, ' m root mean square'
+    end subroutine
+
+    subroutine remove(path)
+        character(*), intent(in) :: path
+        integer :: unit, ios
+        open (newunit=unit, file=path, status='old', iostat=ios)
+        if (ios == 0) close (unit, status='delete')
+    end subroutine remove
 
     subroutine sheet_currents(sf)
         ! On every sheet 4 mpol + 1 angles in 4 ntor + 1 planes of a period
@@ -937,7 +1006,7 @@ contains
                 call fail('displaced_coils: other coils than coils_file in '//trim(displaced_coils(k)))
             call exterior_of(whole, field, grid, vac)
             moved = from
-            call moved%follow(vac, tolerance*sf_report%initial_gradient, ok)
+            call moved%follow(tolerance*sf_report%initial_gradient, ok, vac)
             if (ok /= SF_OK) call fail('displaced_coils: no equilibrium near the first one for ' &
                 //trim(displaced_coils(k)))
             call coil_growth(moved, moved%map, vac, field, trim(coil_growth_file), growth, reason, turns)
