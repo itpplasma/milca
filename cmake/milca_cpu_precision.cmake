@@ -16,7 +16,7 @@ if(NOT TARGET fortgen_runtime)
     set(FORTGEN_BUILD_TESTING OFF CACHE BOOL "" FORCE)
     FetchContent_Declare(milca_cpu_fortgen
         GIT_REPOSITORY https://github.com/lazy-fortran/fortgen.git
-        GIT_TAG b2475cb753a03966388acfaa9b57cce95f9f9907)
+        GIT_TAG b4ae22e1cc46116db1404a5579167febf1a4344f)
     FetchContent_MakeAvailable(milca_cpu_fortgen)
 endif()
 target_link_libraries(benchmark_cpu_precision PRIVATE

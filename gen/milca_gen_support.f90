@@ -11,6 +11,7 @@ module milca_gen_support
     use fortsym_kernel, only: kernel_spec_t, emit_kernel, emit_kernel_batch, batch_layout_t
     use fortgen_batch_layout, only: GROUP_INPUT, GROUP_OUTPUT
     use fortgen_string, only: fg_str => str
+    use fortsym_optimize, only: program_cost
     use fortsym_rigorous_emit, only: rigorous_kernel_spec_t, rigorous_runtime_t, &
                                      interval_runtime, emit_rigorous_kernel
     implicit none
@@ -27,6 +28,10 @@ module milca_gen_support
         integer :: unit = -1
         !> Simplify primal roots before emission (used by gen_debye_sphere).
         logical :: simplify_roots = .false.
+        !> The header of the open module is being written, and whether it
+        !> imports dp already. After it the leaves repeat neither.
+        logical, private :: in_header = .false., has_kind = .false., in_module = .false.
+        logical, private :: has_revision = .false.
     contains
         procedure :: open => writer_open
         procedure :: line => writer_line
@@ -52,9 +57,29 @@ contains
     end subroutine
 
     subroutine writer_line(w, text)
-        class(leaf_writer_t), intent(in) :: w
+        class(leaf_writer_t), intent(inout) :: w
         character(*), intent(in) :: text
-        write (w%unit, '(a)') text
+
+        if (index(text, 'revision') > 0) w%has_revision = .true.
+        if (index(text, 'module ') == 1) then
+            if (.not. w%has_revision) write (w%unit, '(a)') &
+                '! FortSym revision: '//fortsym_revision
+            w%has_revision = .false.
+            w%in_header = .true.
+            w%has_kind = .false.
+            w%in_module = .false.
+        end if
+        if (w%in_header .and. index(text, 'dp => real64') > 0) w%has_kind = .true.
+        if (w%in_header .and. adjustl(text) == 'implicit none') then
+            if (.not. w%has_kind) write (w%unit, '(a)') &
+                'use, intrinsic :: iso_fortran_env, only: dp => real64'
+            write (w%unit, '(a)') text
+            if (.not. w%has_kind) write (w%unit, '(a)') 'private :: dp'
+            w%in_header = .false.
+            w%in_module = .true.
+        else
+            write (w%unit, '(a)') text
+        end if
     end subroutine
 
     subroutine writer_close(w)
@@ -115,6 +140,7 @@ contains
         spec%elemental_procedure = .true.
         spec%openmp_declare_target = .false.
         spec%openacc_routine_seq = .false.
+        spec%module_member = w%in_module
         if (flag(quad)) spec%scalar_type = str('real(real128)')
         allocate (spec%args(size(args)), spec%outputs(size(outputs)))
         do j = 1, size(args)
@@ -252,16 +278,22 @@ contains
                                       rigorous=.true.)
     end subroutine
 
+    !> The simplified roots, unless the kernel of the roots as they are is
+    !> cheaper: simplification may expand a product of sums.
     subroutine simplify_all(w, roots)
         class(leaf_writer_t), intent(inout) :: w
         type(expr_t), intent(inout) :: roots(:)
         type(engine_result_t) :: simplified
+        type(expr_t) :: raw(size(roots))
         integer :: j
+
+        raw = roots
         do j = 1, size(roots)
             simplified = w%engine%simplify(roots(j))
             if (.not. simplified%ok) error stop chars(simplified%message)
             roots(j) = simplified%value
         end do
+        if (program_cost(raw) < program_cost(roots)) roots = raw
     end subroutine
 
     pure logical function flag(value)

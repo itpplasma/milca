@@ -162,29 +162,32 @@ contains
             s_hp22, s_hp32, s_hp13, s_hp23, s_hp33, s_jc1, s_jc2, s_jc3
         real(dp), intent(out) :: v_r, v_depth, v_sg, v_pr, v_pz, v_prr, v_prz, &
             v_pzz, v_f, v_fx, v_px, v_pxx, v_invmu
-        real(dp) :: inv_r, s_db12_p_s_db21, invmu_s_jc2, invmu_s_jc2_m_s_db31, &
-            s_db11_m_s_db22, invmu_s_jc2_p_s_db13, invmu_s_jc2_p_s_db13_pzz, &
-            s_db11_m_s_db33, inv_depth, s_db21_p_invmu_s_jc3, &
-            s_db23_m_invmu_s_jc1, total, total_fx, inv_r_sq, pz_s_hp33, &
-            s_hp13_p_s_hp31, s_hp13_p_s_hp31_pz, pr_s_hp11, &
-            pz_s_hp33_pz_p_pr_total, inv_depth_pxx, s_gp1_p_inv_r_s_hp22, total_2, &
-            inv_depth_sq, inv_r_pz, prr_m_inv_r_pr, inv_r_sg, prod, inv_depth_fx, &
-            inv_depth_px
+        real(dp) :: invmu_s_jc3, invmu_s_jc3_p_s_db21, s_db23_m_invmu_s_jc1, &
+            total, inv_depth, inv_depth_fx, inv_r, invmu_s_jc3_m_total, &
+            invmu_s_jc2, invmu_s_jc2_m_s_db31, s_db11_m_s_db22, inv_depth_px, &
+            invmu_s_jc2_p_s_db13, invmu_s_jc2_p_s_db13_pzz, s_db11_m_s_db33, &
+            inv_r_sq, total_inv_r, pz_s_hp33, s_hp13_p_s_hp31, s_hp13_p_s_hp31_pz, &
+            pr_s_hp11, pz_s_hp33_pz_p_pr_total, inv_depth_pxx, &
+            s_gp1_p_inv_r_s_hp22, total_2, inv_depth_sq, inv_r_pz, prr_m_inv_r_pr, &
+            inv_r_sg, prod
 
+        invmu_s_jc3 = invmu*s_jc3
+        invmu_s_jc3_p_s_db21 = invmu_s_jc3 + s_db21
+        s_db23_m_invmu_s_jc1 = s_db23 - invmu*s_jc1
+        total = invmu_s_jc3_p_s_db21*pr + s_db23_m_invmu_s_jc1*pz
+        inv_depth = 1.0_dp/depth
+        inv_depth_fx = inv_depth*fx
         inv_r = 1.0_dp/r
-        s_db12_p_s_db21 = s_db12 + s_db21
+        invmu_s_jc3_m_total = invmu_s_jc3 - (invmu_s_jc3_p_s_db21 + s_db12)
         invmu_s_jc2 = invmu*s_jc2
         invmu_s_jc2_m_s_db31 = invmu_s_jc2 - s_db31
         s_db11_m_s_db22 = s_db11 - s_db22
+        inv_depth_px = inv_depth*px
         invmu_s_jc2_p_s_db13 = invmu_s_jc2 + s_db13
         invmu_s_jc2_p_s_db13_pzz = invmu_s_jc2_p_s_db13*pzz
         s_db11_m_s_db33 = s_db11 - s_db33
-        inv_depth = 1.0_dp/depth
-        s_db21_p_invmu_s_jc3 = s_db21 + invmu*s_jc3
-        s_db23_m_invmu_s_jc1 = s_db23 - invmu*s_jc1
-        total = s_db21_p_invmu_s_jc3*pr + s_db23_m_invmu_s_jc1*pz
-        total_fx = total*fx
         inv_r_sq = inv_r**2
+        total_inv_r = total*inv_r
         pz_s_hp33 = pz*s_hp33
         s_hp13_p_s_hp31 = s_hp13 + s_hp31
         s_hp13_p_s_hp31_pz = s_hp13_p_s_hp31*pz
@@ -198,29 +201,27 @@ contains
         inv_r_pz = inv_r*pz
         prr_m_inv_r_pr = prr - inv_r*pr
         inv_r_sg = inv_r*sg
-        prod = inv_r_sg*invmu_s_jc2_m_s_db31
-        inv_depth_fx = inv_depth*fx
-        inv_depth_px = inv_depth*px
-        v_r = -inv_r_sq*(inv_depth*(total_fx + pr*px*s_hp22) - &
-            inv_r*(s_db12_p_s_db21*f + sg*(invmu_s_jc2_m_s_db31*pr + &
-            s_db11_m_s_db22*pz))*2 + sg*(invmu_s_jc2_p_s_db13_pzz + &
-            invmu_s_jc2_m_s_db31*prr + s_db11_m_s_db33*prz))
-        v_depth = -inv_depth_sq*(inv_r*total_fx + &
+        prod = invmu_s_jc2_m_s_db31*inv_r_sg
+        v_r = -inv_r_sq*(total*inv_depth_fx + inv_r*(invmu_s_jc3_m_total*f - &
+            sg*(invmu_s_jc2_m_s_db31*pr + s_db11_m_s_db22*pz))*2 - &
+            (-inv_depth_px*pr*s_hp22 - sg*(invmu_s_jc2_p_s_db13_pzz + &
+            invmu_s_jc2_m_s_db31*prr + s_db11_m_s_db33*prz)))
+        v_depth = -inv_depth_sq*(total_inv_r*fx + &
             pz_s_hp33_pz_p_pr_total*inv_depth_pxx*2 + total_2*px)
-        v_sg = inv_r*(invmu_s_jc2_p_s_db13_pzz + inv_r_pz*s_db22 + &
-            prr_m_inv_r_pr*invmu_s_jc2_m_s_db31 - prz*s_db33 + s_db11*(prz - &
-            inv_r_pz))
+        v_sg = inv_r*(invmu_s_jc2_p_s_db13_pzz + &
+            invmu_s_jc2_m_s_db31*prr_m_inv_r_pr + inv_r_pz*s_db22 - prz*s_db33 + &
+            s_db11*(prz - inv_r_pz))
         v_pr = inv_depth*(inv_depth_pxx*(s_hp13_p_s_hp31_pz + pr_s_hp11*2) + &
             s_gp1_p_inv_r_s_hp22*px) - inv_r*(prod - &
-            s_db21_p_invmu_s_jc3*inv_depth_fx)
-        v_pz = inv_r*(s_db23_m_invmu_s_jc1*inv_depth_fx - &
-            inv_r_sg*s_db11_m_s_db22) + inv_depth*(inv_depth_pxx*(pz_s_hp33*2 + &
-            s_hp13_p_s_hp31*pr) + px*s_gp3)
+            invmu_s_jc3_p_s_db21*inv_depth_fx)
+        v_pz = inv_depth*(inv_depth_pxx*(pz_s_hp33*2 + s_hp13_p_s_hp31*pr) + &
+            px*s_gp3) + inv_r*(s_db23_m_invmu_s_jc1*inv_depth_fx - &
+            s_db11_m_s_db22*inv_r_sg)
         v_prr = prod + inv_depth_px*s_hp11
-        v_prz = s_hp13_p_s_hp31*inv_depth_px + inv_r_sg*s_db11_m_s_db33
-        v_pzz = inv_r_sg*invmu_s_jc2_p_s_db13 + inv_depth_px*s_hp33
-        v_f = -inv_r_sq*s_db12_p_s_db21
-        v_fx = inv_r*total*inv_depth
+        v_prz = inv_depth_px*s_hp13_p_s_hp31 + s_db11_m_s_db33*inv_r_sg
+        v_pzz = inv_depth_px*s_hp33 + invmu_s_jc2_p_s_db13*inv_r_sg
+        v_f = inv_r_sq*invmu_s_jc3_m_total
+        v_fx = total_inv_r*inv_depth
         v_px = total_2*inv_depth
         v_pxx = pz_s_hp33_pz_p_pr_total*inv_depth_sq
         v_invmu = inv_r*(inv_depth_fx*(pr*s_jc3 - pz*s_jc1) + &
@@ -307,9 +308,9 @@ contains
             inv_ray, inv_ray_d_ray, prz_s, c_two, c_sq, s_sq, total_8, four_sq, &
             total_9, two_s, total_10, c_prod, c_prod_p_s, total_11, total_11_ray, &
             pz_m_total_11_ray, total_12, total_12_ray, total_13, prod_3, total_14, &
-            total_15, prod_m_prod_p_prod, s_p_two_c_prod, c_m_two_prod_s, &
-            pr_total_p_ray_total, inv_c_pr_p_pz_s_total_2, d_ray_p_prod, &
-            one_m_prod, two_total_4
+            total_15, prod_m_prod_p_prod, c_m_two_prod_s, s_p_two_c_prod, &
+            inv_c_pr_p_pz_s_total_2, prod_4, pr_total_p_ray_total, one_m_prod, &
+            two_total_4
 
         depth_u = depth*u
         total = c*d_pr + d_c*pr + d_pz*s + d_s*pz
@@ -372,14 +373,14 @@ contains
             total_inv_c_pr_p_pz_s*prod_3*2 + &
             depth_u_inv_c_pr_p_pz_s*(d_pr_s_p_d_s_pr - pz_m_total_11_ray*d_c + &
             total_12_ray*d_s + total_15*s - c*(d_pz - total_14))
-        s_p_two_c_prod = s + c_prod*2
         c_m_two_prod_s = c - prod_s*2
+        s_p_two_c_prod = s + c_prod*2
+        inv_c_pr_p_pz_s_total_2 = inv_c_pr_p_pz_s*(c_m_prod_s*total_12_ray - &
+            c_prod_p_s*total_11_ray + c_m_two_prod_s*pr + s_p_two_c_prod*pz)
+        prod_4 = total_inv_c_pr_p_pz_s*inv_c_pr_p_pz_s_total_2*ray
         pr_total_p_ray_total = pr*(d_c_ray - total_6*2 + c_m_two_prod_s*d_ray) + &
             ray*(c_m_prod_s*total_15 - total_5*total_11 + total_7*total_12 - &
-            c_prod_p_s*total_14 + s_p_two_c_prod*d_pz + c_m_two_prod_s*d_pr)
-        inv_c_pr_p_pz_s_total_2 = inv_c_pr_p_pz_s*(c_m_prod_s*total_12_ray - &
-            c_prod_p_s*total_11_ray + s_p_two_c_prod*pz + c_m_two_prod_s*pr)
-        d_ray_p_prod = d_ray + total_inv_c_pr_p_pz_s*inv_c_pr_p_pz_s_total_2*ray
+            c_prod_p_s*total_14 + c_m_two_prod_s*d_pr + s_p_two_c_prod*d_pz)
         one_m_prod = 1 - inv_c_pr_p_pz_s_total_2
         two_total_4 = total_4*2
         j11 = total_2*two_inv_c_pr_p_pz_s
@@ -394,14 +395,14 @@ contains
         h2uu = inv_c_pr_p_pz_s*(total_9*d_s + total_10*s)
         h1ut = two_inv_c_pr_p_pz_s*(prod_3*d_c + prod_m_prod_p_prod*c - total_3)
         h2ut = two_inv_c_pr_p_pz_s*(total_2 + prod_3*d_s + prod_m_prod_p_prod*s)
-        h1tt = prod_d_ray*two_s + c*(inv_c_pr_p_pz_s*(pr_total_p_ray_total + &
-            pz*(d_s_ray - prod_m_prod_2*c_two + prod_ray_d_c*2 + &
-            s_p_two_c_prod*d_ray)) - d_ray_p_prod) - &
-            ray*(total_inv_c_pr_p_pz_s*prod_s - prod*d_s - &
+        h1tt = prod_d_ray*two_s - c*(prod_4 - &
+            (inv_c_pr_p_pz_s*(pr_total_p_ray_total + pz*(d_s_ray - &
+            prod_m_prod_2*c_two + prod_ray_d_c*2 + s_p_two_c_prod*d_ray)) - &
+            d_ray)) - ray*(total_inv_c_pr_p_pz_s*prod_s - prod*d_s - &
             inv_c_pr_p_pz_s_total*s + one_m_prod*d_c*0.5_dp)*2
-        h2tt = -d_s_ray*one_m_prod - two_total_4 - s*(d_ray_p_prod - &
-            inv_c_pr_p_pz_s*(pr_total_p_ray_total + pz*(d_s_ray_p_d_ray_s + &
-            two_total_4)))
+        h2tt = -d_s_ray*one_m_prod - two_total_4 - s*(prod_4 - &
+            (inv_c_pr_p_pz_s*(pr_total_p_ray_total + pz*(d_s_ray_p_d_ray_s + &
+            two_total_4)) - d_ray))
 
     end subroutine strip_map_jets_jvp
     ! Generated by fortsym. Do not edit.
