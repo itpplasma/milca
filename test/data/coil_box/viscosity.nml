@@ -1,0 +1,13 @@
+! Decay of a flow in the box of diffusion.nml: the magnetic field hardly acts on the heavy plasma, and the vorticity
+! vanishes on the wall, so the slowest flows decay at 2.4048^2 viscosity/a^2 = 180.7 1/s.
+&box
+ coils_file = 'coils.box', wall_file = 'round_wall.txt', extcur = 1.0e5,
+ period = 2, nring = 6, ncore = 8, nthmax = 128, order = 2, modes = 2, map_modes = 2
+/
+&plasma
+ axis_rc(0) = 3.0, source_peak = 0.0, source_width = 0.15,
+ chi_perp = 1.0, chi_ratio = 1.0e3, g_par = 1.0, g_ratio = 1.0e3, decades = 1
+/
+&growth
+ mass_density = 1e6, resistivity = 1e-6, conduction = 1e-8, viscosity = 5, growth_shift = -180, growth_modes = 3
+/
