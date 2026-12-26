@@ -304,3 +304,103 @@ the wall amplitude against the oracles.
   to the continuous-ι shielding current falls as O(Δ).
 - At finite wall amplitude the slab and pinch self-converge at design order
   in K1, and the energy W at order approaching 2k.
+
+## 9. Plan for the toroidal solver
+
+Sheets enter the production solver, the [spline-Fourier map](spline-fourier-map.md). The slab and pinch of §8 stay as
+references. All cases below run in the toroidal solver, straight ones at large aspect ratio $R_0/a$.
+
+**Need.** For a displaced window coil with $\iota$ from 0.375 to 0.163, the harmonics $(4,-1)$ and $(5,-1)$ of the
+[linear response](stability-flux-coordinates.md#free-plasma-edge) and of the re-solved free boundary differ by more than
+their size, all others by 1e-3. Neither lets the resonant displacement jump at $\iota=n/m$.
+
+**Space.** With the frozen flux $b=\frac{\Phi'}{2\pi}[(\iota-\lambda_\varphi)e_\theta+(1+\lambda_\theta)e_\varphi]$ the energy density
+depends on
+
+$$w=w(R,R_\rho,R_\theta,R_\varphi,Z_\rho,Z_\theta,Z_\varphi,\lambda_\theta,\lambda_\varphi;\iota,p). \tag{9.1}$$
+
+$\lambda_\rho$ does not occur. At the interface $\rho_*$, $\iota(\rho_*)=n/m$,
+
+$$[\![R]\!]=[\![Z]\!]=0,\qquad R_\rho,\ Z_\rho,\ \lambda,\ \iota,\ p\ \text{free to jump}, \tag{9.2}$$
+
+is therefore a conforming space, and $\delta W=0$ in $R$, $Z$ at $\rho_*$ gives $[\![p+B^2/2\mu_0]\!]=0$. The jump of
+$\lambda$ carries the tangential slip of §4: at fixed surfaces and fluxes, (9.1) admits every divergence-free tangential
+field on each side. No sliding chart is needed. In the splines (9.2) is a knot of multiplicity $p_s$, the degree, for
+$R$ and $Z$, and separate coefficients of $\lambda$ on the two sides. The harmonic $\lambda=\rho^ml$ has one coefficient per mode for
+the whole radius and needs one set per region. CS1 decides between more radial functions per region and
+`lambda_form = 'spline'`, whose energy has a flat valley.
+
+**Size of the jump.** With $\xi_s$ the displacement at the interface, linear surfaces stay nested for
+
+$$\Delta\iota\ \ge\ \Delta\iota_\mathrm{min}=2\,|\iota'|\,\xi_s \tag{9.3}$$
+
+([Loizu et al. 2015](https://doi.org/10.1063/1.4931094)). Solutions exist below it as well, also at $\Delta\iota=0$. There the
+surfaces of the slab bulge as $x\sim x_0^{2/3}$ where they are widest, $x_0$ the initial distance from the resonance, and the
+convergence is algebraic ([Huang et al. 2022](https://doi.org/10.1063/5.0067898)). The limits are taken in this order: amplitude
+to zero at fixed $\Delta\iota$, from the exact Hessian, then $\Delta\iota\to0$. At $p'\ne0$ the second limit is singular
+(§4), and results are compared at equal $\Delta\iota$ or with $p'=0$ around the interface.
+
+**Second order.** Two resonant harmonics of size $\varepsilon$ drive $(m_1+m_2,n_1+n_2)$ at $\varepsilon^2$. $(2m,2n)$ has the
+same interface. Other sums are resonant elsewhere and form a weaker sheet there, not an island, because the map
+keeps its surfaces. A jump removes all rationals inside its gap. The others get an interface once their
+$\xi_s$ exceeds the error sought, and the rest is a measured error floor.
+
+### Steps
+
+Each step starts when the gate of the previous one has passed. Cases A to T are listed below. Deviations are at most 1 %
+with both error bands below 1 % ([rule](error-control-strategy.md#comparison-of-two-results)).
+
+| Step | Content | Gate |
+|---|---|---|
+| CS1 | interfaces (9.2) in the fixed-boundary solver with prescribed $\iota$: knots, $\lambda$ per region, one-sided $\iota$ and $p$, readback of $K=n\times[\![B]\!]/\mu_0$ | A1, A2. Without a jump and a perturbation the state is unchanged |
+| CS2 | resonant boundary perturbation in the straight limit, linear by the Hessian and nonlinear | A3 to A7. Field converges at order $p_s$ instead of 1/2 |
+| CS3 | GPEC-like sheet in the linear 3D solver (`ideal_flux`): resonant displacement free to jump at $\iota=n/m$ | A4, and A3 with a jump of $\iota$. The two approach each other at rate $O(\Delta\iota)$ |
+| CS4 | tokamak at fixed edge displacement taken from `gs_response_3d`, one rational, then all of them | T1 to T3, every row of the table of observables marked CS4 |
+| CS5 | free boundary with coils, then prescribed current, where $\rho_*$ moves with $\iota$ | T1 to T3 with coils, rows marked CS5. The window coil above agrees in $(4,-1)$ and $(5,-1)$ |
+| CS6 | several harmonics at finite amplitude | A8. Sheet at the sum harmonic $\propto\varepsilon^2$, its interface restores the order of convergence |
+| CS7 | stellarator: rotating ellipse with one low-order rational, then the window-coil case with pressure | against CS3 and against [MRxMHD](equilibrium-mrxmhd.md) with an ideal interface at $\rho_*$ and an increasing number of regions |
+
+CS3 needs neither CS1 nor CS2 and can run in parallel. CS1, CS2 and CS4 are the shortest way to a tokamak with
+resonant perturbations.
+
+### Analytic and semi-analytic cases
+
+| Case | Problem | Reference |
+|---|---|---|
+| A1 | axisymmetric jump of $\iota$ and $p$, no perturbation, $R_0/a\to\infty$ | radial force balance of the screw pinch with $[\![p+B^2/2\mu_0]\!]=0$, an ordinary differential equation |
+| A2 | the same at finite $R_0/a$ | Grad-Shafranov solver with prescribed $q$ on both sides. It needs the interface term of the pressure jump |
+| A3 | $(2,1)$ perturbation of a pinch without pressure, $\iota=0.6-0.2s\pm\Delta\iota/2$, $R_0/a=100$, amplitude $10^{-4}a$, the case of [Lazerson et al. 2016](https://doi.org/10.1063/1.4939881) with a jump | Newcomb's equation, integrated by separate code that first reproduces the Bessel solution of §5.2. That one has an inner wall, which the toroidal solver cannot have |
+| A4 | A3 with $\Delta\iota\to0$ | Newcomb's equation outside the resonance with zero normal field there: no perturbation inside, step of $\xi$, sheet current |
+| A5 | A3 with $p'\ne0$ below Suydam's limit | Newcomb's equation with pressure, amplification of $\xi_s$ as in [Loizu et al. 2016](https://doi.org/10.1063/1.4944818) |
+| A6 | non-resonant $(2,-1)$ perturbation of A3 | Newcomb's equation, full order of convergence without an interface |
+| A7 | A3 at finite amplitude, above and below (9.3) | helical pinch of `sheet_slab_map`, extended to these profiles, with its inner wall moved to the axis. At $\Delta\iota=0$ the exponent 2/3 of the slab |
+| A8 | pinch of A3 with $\iota=0.6-0.3s$, perturbations $(2,1)$ at $s=1/3$ and $(3,1)$ at $s=8/9$, sum harmonic $(5,2)$ at $s=2/3$ | second-order perturbation of the pinch away from the sheets. Helical solvers do not hold two helicities |
+
+A3 to A6 approach the pinch with $R_0/a$. The order is measured on three aspect ratios. A3 without a jump also runs
+with VMEC++ to show time and error against its radial resolution.
+
+### Comparison with GPEC and the axisymmetric response solver
+
+| Case | Equilibrium | Codes |
+|---|---|---|
+| T1 | circular, $R_0/a=10$: `shield_torus_a10` and GPEC's `a10_ideal_example` | `gs_response_3d`, GPEC, MARS-F where available |
+| T2 | shaped Solov'ev, several rationals: GPEC's `solovev_ideal_example` | `gs_response_3d`, GPEC, MEPHIT |
+| T3 | synthetic DIII-D-like H-mode, cut inside the separatrix: GPEC's `DIIID_ideal_example` | `gs_response_3d`, GPEC |
+
+All codes read the same G-EQDSK file, for T2 written from the analytic solution, cut at the same flux. The nested
+solver first reproduces its flux surfaces and $q$, and that error is reported beside the response. Its $q$ has the gaps $\Delta\iota$, so its results are extrapolated to
+$\Delta\iota\to0$. `gs_response_3d` is qualified against GPEC on each case first.
+
+| Observable | `gs_response_3d` | GPEC | Nested solver |
+|---|---|---|---|
+| vacuum spectrum of the coils on flux surfaces | yes | yes | CS5 |
+| $\xi_n$ and $\delta B_n$, amplitude and phase per $(m,n)$ and radius, PEST and Hamada angles | yes | yes | CS4 |
+| resonant sheet current, shielding field (GPEC's `singcur`, `singflx`) at equal `sing_spot` | `sheet`, `frobenius` | yes | CS4 |
+| $\delta\lvert B\rvert$ along the displacement, $\kappa\cdot\xi$ for the torque by non-ambipolar transport | yes | yes | CS4 |
+| displacement of the edge, field at sensors outside | field | yes | CS5 |
+| energy $\delta W$ of the least stable mode, amplification towards the limit without a wall | no | DCON | CS5, inertia and eigenvalues of the Hessian |
+| response matrix from external to total field at the edge, coupling to the resonant fields, dominant mode | by columns | yes | CS5, one solve per column with one factorisation |
+| finite amplitude, coupling of toroidal harmonics | no | no | CS6, checked by A7, A8 and quadratic departure from the linear result |
+| $\Delta'$, resistive, kinetic and reconnected layers | yes | resistive | outside ideal nested surfaces. The [layer models](response-unified.md) take the outer field |
+
+T1 runs in the nightly tests with stored reference values and their provenance. T2 and T3 are benchmark directories.
