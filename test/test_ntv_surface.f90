@@ -190,8 +190,12 @@ contains
                 want(i, j) = scale(i)*scale(j)*d2(1, 1, i, j)
             end do
         end do
+        ! Relative noise of one ulp in b moves the matrix by up to 7e-11 (measured,
+        ! linear in the noise). The factorisation of nt nz n_leg = 2420 coupled
+        ! unknowns adds about sqrt(2420) ulp, 3e-9, and its value depends on the
+        ! vector width of the processor.
         ok = matrix_close('quasi-helical against the isomorphic tokamak', d3(1, 1, :, :), &
-                             want, 1e-10_dp)
+                             want, 1e-8_dp)
     end function quasisymmetric
 
     logical function monoenergetic(electric) result(ok)
