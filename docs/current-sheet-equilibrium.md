@@ -398,6 +398,18 @@ at seven surfaces, relative to the boundary displacement, degree 7:
 - The resonant harmonic is soft, with a stiffness that vanishes with $\Delta\iota$. At $\Delta\iota=1.4\cdot10^{-3}$ its amplitude in the
   unperturbed torus was up to 6e-6 $a$ at that gradient and spoiled the response by up to 0.09 in 2 of 12 runs. The trust region
   therefore also asks for a Newton step below $10^{-10}$ of the state.
+- With the current of the state prescribed instead of $\iota$, the map returns $\iota$ and its jump to 1e-14 and the same displacement
+  (8 elements, 4 halvings). Free boundary takes sheets in the same way.
+- Without a jump the interface still helps: elements graded towards it lower the error of a continuous displacement through their size.
+  An axisymmetric state is then solved without toroidal harmonics, which leaves the soft resonant one at zero.
+- The vacuum grid of a free boundary needs about equal spacing in both angles. 12 instead of 96 planes per period reversed the sign of
+  the displacement of a tokamak near an external kink.
+
+### Free boundary
+
+`equilibrium_nested_free-boundary-sheet`: tokamak with 50 kA and coils, $p$ from 600 Pa to zero with a step of $-300$ Pa at $s=1/2$, against
+a ramp of width 0.02 in $s$ without interface (60 elements). The axis agrees to 0.04 mm and the edge $\iota$ to 4.5e-5. Ramps of width
+0.1, 0.05 and 0.02 put the axis 0.28, 0.06 and 0.04 mm inside that of the step.
 
 ### Steps
 

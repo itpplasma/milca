@@ -1890,6 +1890,22 @@ foreach(case "symmetric|map_mpol = 6, radial_elements = 8;zbc(0,0) = 0.02, zbc(0
     milca_test_labels(${name} fast CLASSES mhd
         TARGETS nested_equilibrium test_nested_equilibrium_app test_mgrid_field)
 endforeach()
+# A pressure step of -300 Pa on a surface with a sheet current in free boundary. The expected values
+# are those of a ramp of width 0.02 in s without the surface and with 60 elements.
+set(name equilibrium_nested_free-boundary-sheet)
+add_test(NAME ${name} COMMAND ${CMAKE_COMMAND}
+    -DAPP=$<TARGET_FILE:nested_equilibrium>
+    -DCHECK=$<TARGET_FILE:test_nested_equilibrium_app>
+    -DMGRID=$<TARGET_FILE:test_mgrid_field>
+    -DCONFIG=${CMAKE_SOURCE_DIR}/examples/nested-equilibrium/free-boundary-tokamak.nml
+    -DWORK=${CMAKE_BINARY_DIR}/${name}
+    "-DSETTINGS=free_solver = 'trust', free_start = 'deck', free_angle = 'slice', vacuum_nystrom_grid = 24, 48, map_mpol = 4, radial_elements = 6, pressure(1) = -300.0, sheet_s = 0.5, sheet_pressure = -300.0"
+    "-DEXPECTED=0.9387556 0.0157639908 -1 0.1364313"
+    -P ${CMAKE_SOURCE_DIR}/test/check_nested_free_boundary.cmake)
+set_tests_properties(${name} PROPERTIES
+    TIMEOUT 600 PROCESSORS 4 ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
+milca_test_labels(${name} fast CLASSES mhd
+    TARGETS nested_equilibrium test_nested_equilibrium_app test_mgrid_field)
 # Manufactured vacuum free boundary: the rotating ellipse is a flux surface of
 # the coil field by construction, and the free boundary must return it, with
 # Newton and with the trust region in the frozen angle.

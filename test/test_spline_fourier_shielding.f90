@@ -4,7 +4,8 @@ program test_spline_fourier_shielding
     !! with R0 = N a and N field periods against the linear equations of the pinch.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_spline_fourier_map, only: sf_map_t, sf_map_init, sf_map_set_boundary, &
-        sf_map_set_profiles, sf_map_initial, sf_map_report_t, sf_map_point
+        sf_map_set_profiles, sf_map_initial, sf_map_report_t, sf_map_point, &
+        sf_map_enclosed_current, sf_map_eliminate_lambda, SF_LAMBDA
     use milca_spline_fourier_sensitivity, only: sf_linear_t, sf_data_t
     use milca_nested_solver, only: nested_fixed_boundary, nested_options_t
     use milca_toroidal_profile, only: toroidal_profile_t
@@ -32,6 +33,11 @@ program test_spline_fourier_shielding
     end do
     call check('displacement of the torus', error(3), 2.0e-3_dp)
     call check('gain by the elements at the sheet', error(3)/error(1), 0.1_dp)
+    ! the current of the solution prescribed instead of iota: the wave changes neither in first
+    ! order, so the displacement is the same
+    call displacement(8, 4, xi, prescribe=.true.)
+    print '(a,7f10.6)', 'prescribed current  ', xi
+    call check('displacement at prescribed current', maxval(abs(xi - exact)), 1.1_dp*error(3))
     ! a jump seven times smaller: the resonant harmonic is so soft that at a relative gradient
     ! of 1e-9 its amplitude in the unperturbed torus still spoiled the response, by up to 0.09
     pinch = pinch_t(100.0_dp, star, 100*[0.6007_dp, -0.2_dp], [0.0_dp, 0.0_dp], [-0.14_dp, 0.0_dp])
@@ -49,10 +55,11 @@ contains
         if (.not. value <= limit) failures = failures + 1
     end subroutine check
 
-    subroutine displacement(elements, halvings, xi)
+    subroutine displacement(elements, halvings, xi, prescribe)
         !! Normal displacement of the linear response, (2, 1) amplitude relative to the boundary's.
         integer, intent(in) :: elements, halvings
         real(dp), intent(out) :: xi(:)
+        logical, intent(in), optional :: prescribe
         type(sf_map_t) :: base, response
         type(sf_linear_t) :: linear
         type(sf_data_t) :: change
@@ -60,9 +67,11 @@ contains
         integer :: i, j, k, status
         integer, parameter :: nt = 16, np = 8
         call solve(elements, halvings, base)
+        if (present(prescribe)) call prescribe_current(base)
         call linear%init(base, status)
         call check('Hessian factor', real(status, dp), 0.0_dp)
         allocate (change%edge(base%nmode, 2), source=0.0_dp)
+        if (present(prescribe)) allocate (change%current(base%nrad), source=0.0_dp)
         change%iota = 0*base%profile%iota; change%pressure = 0*base%profile%pressure
         ! cos(2 theta - N phi) along the normal (cos theta, sin theta)
         do k = 1, base%nmode
@@ -85,6 +94,29 @@ contains
             end do
         end do
     end subroutine displacement
+
+    subroutine prescribe_current(map)
+        !! From a wrong chip and lambda the current alone has to give iota back, with its jump.
+        type(sf_map_t), intent(inout) :: map
+        real(dp), parameter :: at(4) = [0.2_dp, 0.499_dp, 0.501_dp, 0.8_dp]
+        real(dp) :: iota(4), again(4), pressure, integral, slope
+        integer :: i, status
+        do i = 1, 4
+            call map%profile%evaluate(at(i), iota(i), pressure, integral)
+        end do
+        allocate (map%current_target(map%nrad))
+        do i = 1, map%nrad
+            call sf_map_enclosed_current(map, map%rho(i), map%current_target(i), slope, status)
+        end do
+        map%chip = 0.7_dp*map%chip; map%y(:, :, SF_LAMBDA) = 0
+        call sf_map_eliminate_lambda(map, status)
+        call check('elimination at prescribed current', real(status, dp), 0.0_dp)
+        do i = 1, 4
+            call map%profile%evaluate(at(i), again(i), pressure, integral)
+        end do
+        print '(a,2(/4f14.8))', 'iota prescribed, recovered', iota, again
+        call check('iota of the current', maxval(abs(again/iota - 1)), 1.0e-6_dp)
+    end subroutine prescribe_current
 
     subroutine solve(elements, halvings, map)
         !! The unperturbed torus.

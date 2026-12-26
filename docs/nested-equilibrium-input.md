@@ -53,7 +53,8 @@ The boundary must run counterclockwise in (R, Z) for increasing theta.
 
 `sheet_s` lists up to 32 surfaces between 0 and 1, in increasing order, where `sheet_iota` and `sheet_pressure` (Pa) are added to
 iota and the pressure outside. The surface then carries a [sheet current](current-sheet-equilibrium.md#interfaces-in-the-map). It
-needs a fixed boundary, prescribed iota and at least two radial elements between sheets. `sheet_halvings` (default 0) shrinks the
+needs at least two radial elements between sheets. With `prescribe_current`, in fixed or free boundary (`free_solver = 'trust'`), the
+current determines iota on both sides, so `sheet_iota` stays zero. A free boundary needs `prescribe_current`. `sheet_halvings` (default 0) shrinks the
 elements beside every sheet towards it by 2^-sheet_halvings, in steps of sqrt(2), as [resonant boundaries](current-sheet-equilibrium.md#resonant-perturbation-of-the-pinch)
 need. The result file holds the currents `sheet_current` (K_R, K_phi, K_Z in A/m) at
 `sheet_position` (R, phi, Z) on the surfaces `sheet_surface`, and `sheet_pressure_balance`, the largest jump of

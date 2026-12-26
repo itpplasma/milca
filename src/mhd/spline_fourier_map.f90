@@ -1964,7 +1964,7 @@ contains
         logical :: current
         current = allocated(map%current_target)
         status = SF_BAD_INPUT
-        if (current .and. .not. (map%harmonic .and. map%nregion == 1)) return
+        if (current .and. .not. map%harmonic) return
         nm = map%nmode; nl = map%nregion*nm; nb = sf_map_border_width(map)
         n = map%nbasis*nm
         kd = (map%degree + 1)*nm - 1
@@ -2022,32 +2022,53 @@ contains
 
     subroutine current_iota(map)
         !! profile's iota from the eliminated chip, for sf_map_point and the
-        !! export: the cubic Hermite in s through iota_r = chip_r/phip_r at
-        !! the radial points, with the slopes of the polynomial in s through
-        !! the points of their element, continued to s = 0 and 1 by the first
-        !! and last element.
+        !! export: in every region the cubic Hermite in s through iota_r = chip_r/phip_r
+        !! at the radial points, with the slopes of the polynomial in s through
+        !! the points of their element, continued to both ends of the region
+        !! by its first and last element. At an interface iota steps over the width gap,
+        !! because the knots have to increase.
         type(sf_map_t), intent(inout) :: map
-        real(dp) :: knots(map%nrad + 2), values(map%nrad + 2), slopes(map%nrad + 2)
-        real(dp) :: s(map%ngauss), iota(map%ngauss), wv(map%ngauss), wd(map%ngauss)
-        integer :: e, g, r0, ng
+        real(dp), parameter :: gap = 1e-12_dp
+        real(dp), dimension(map%nrad + 2*map%nregion) :: knots, values, slopes
+        real(dp) :: ends(0:map%nregion), s(map%ngauss), iota(map%ngauss), wv(map%ngauss), &
+            wd(map%ngauss)
+        integer :: e, g, r0, ng, region, at
         ng = map%ngauss
+        ends(0) = 0; ends(map%nregion) = 1; ends(1:map%nregion - 1) = map%interfaces**2
         do e = 1, map%nelem
-            r0 = (e - 1)*ng
+            r0 = map%first(e) - 1
+            if (map%first(e + 1) - 1 == r0) cycle
+            region = map%region(r0 + 1)
+            at = r0 + 2*region - 1
             s = map%rho(r0 + 1:r0 + ng)**2
             iota = map%chip(r0 + 1:r0 + ng)/map%phip(r0 + 1:r0 + ng)
             do g = 1, ng
                 call lagrange_deriv_weights(ng, s(g), s, wd)
-                knots(1 + r0 + g) = s(g); values(1 + r0 + g) = iota(g)
-                slopes(1 + r0 + g) = dot_product(wd, iota)
+                knots(at + g) = s(g); values(at + g) = iota(g)
+                slopes(at + g) = dot_product(wd, iota)
             end do
-            if (e /= 1 .and. e /= map%nelem) cycle
-            g = merge(1, map%nrad + 2, e == 1)
-            knots(g) = merge(0, 1, e == 1)
-            call lagrange_weights(ng, knots(g), s, wv)
-            call lagrange_deriv_weights(ng, knots(g), s, wd)
-            values(g) = dot_product(wv, iota); slopes(g) = dot_product(wd, iota)
+            if (r0 == 0) then
+                call continue_to(at, ends(0))
+            else if (map%region(r0) < region) then
+                call continue_to(at, ends(region - 1))
+            end if
+            if (r0 + ng == map%nrad) then
+                call continue_to(at + ng + 1, ends(region))
+            else if (map%region(r0 + ng + 1) > region) then
+                call continue_to(at + ng + 1, ends(region)*(1 - gap))
+            end if
         end do
+        if (allocated(map%profile%iota_step)) map%profile%iota_step = 0
         call map%profile%set_hermite_iota(knots, values, slopes)
+    contains
+        subroutine continue_to(k, x)
+            integer, intent(in) :: k
+            real(dp), intent(in) :: x
+            knots(k) = x
+            call lagrange_weights(ng, x, s, wv)
+            call lagrange_deriv_weights(ng, x, s, wd)
+            values(k) = dot_product(wv, iota); slopes(k) = dot_product(wd, iota)
+        end subroutine
     end subroutine
 
     subroutine sf_map_solve(map, tolerance, max_iterations, report, status, verbose, &

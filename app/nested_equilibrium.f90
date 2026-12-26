@@ -305,11 +305,15 @@ program nested_equilibrium
         profile_knots(:n_knots), mu0*pressure_values(:n_knots), mu0*pressure_slopes(:n_knots))
     sheets = count(sheet_s >= 0)
     if (sheets > 0) then
-        if (any(sheet_s(:sheets) < 0) .or. prescribe_current .or. bootstrap .or. free_boundary .or. &
+        if (any(sheet_s(:sheets) < 0) .or. bootstrap .or. (free_boundary .and. .not. prescribe_current) .or. &
             direction /= 'inverse' .or. lambda_form /= 'harmonic' .or. along_curve .or. &
             len_trim(wout_file) > 0 .or. any(abs(hot_pressure) > 0)) error stop 'nested_equilibrium:' &
-            //" sheet_s needs a fixed boundary, prescribed iota, direction = 'inverse'," &
-            //" lambda_form = 'harmonic' and no wout_file or hot_pressure"
+            //" sheet_s needs a fixed boundary or prescribe_current, direction = 'inverse'," &
+            //" lambda_form = 'harmonic' and no wout_file, bootstrap or hot_pressure"
+        if (prescribe_current .and. (current_method /= 'legendre' .or. any(abs(sheet_iota) > 0) .or. &
+            (free_boundary .and. free_solver /= 'trust'))) error stop 'nested_equilibrium:' &
+            //" sheet_s with prescribe_current needs current_method = 'legendre', free_solver = 'trust'" &
+            //" and no sheet_iota, since the current determines iota"
         call profile%set_steps(sheet_s(:sheets), sheet_iota(:sheets), mu0*sheet_pressure(:sheets))
         if (.not. profile%valid()) error stop 'nested_equilibrium: sheet_s increases between 0 and 1'
     end if
