@@ -95,6 +95,10 @@ no growth rate. The boundary of the plasma is fixed.
 `coil_box_equilibrium` pressure and beta, and with `island_turns` the island
 points and widths. Both write field-line punctures to `trace_file`.
 
+`coil_box_equilibrium` also prints the [estimated error](https://github.com/itpplasma/milca/blob/main/docs/equilibrium-nonnested-nn2.md#error-band-of-the-coil-box)
+of these numbers from two coarser solves, which it keeps in `INPUT.nml.coarse1.log` and `INPUT.nml.coarse2.log`.
+`error_band = .false.` in `&box` turns this off.
+
 In `&plasma`, `state_file` keeps the solved state, and a second run with the same `&box` reads it instead of solving.
 `ballooning_points = 41` with up to eight rays `ballooning_ray(:,k) = R1, Z1, R2, Z2, phi` prints the ideal
 ballooning limit \(\gamma^2\mu_0\rho\) in T²/m² on the field lines through 41 points of every ray, also inside islands. A

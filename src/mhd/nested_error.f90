@@ -15,14 +15,12 @@ module milca_nested_error
     use milca_spline_fourier_free_boundary, only: sf_external_field_t, sf_vacuum_t
     use milca_nested_solver, only: nested_options_t, nested_vacuum, nested_trust_solve, &
         nested_fixed_boundary, nested_free_boundary, nested_flux_surface
+    use milca_refinement_band, only: least_ratio, largest_ratio, settled_ratio, refinement_band
     implicit none
     private
     public :: nested_band_t, nested_error_band, nested_distance, nested_quantities
 
     real(dp), parameter :: pi = acos(-1.0_dp)
-    !> No smaller q is trusted, and a larger ratio than the last is no convergence. An
-    !> unresolved resonance has 0.71 in the norm of the energy.
-    real(dp), parameter :: least_ratio = 0.5_dp, largest_ratio = 0.8_dp
     !> Relative gradient at which the surfaces are settled with a free angle.
     real(dp), parameter :: loose = 1e-8_dp
     !> Distances below this part of the minor radius are rounding.
@@ -96,7 +94,7 @@ contains
                 if (status /= SF_OK) return
             end do
             band%ratio = 0
-            if (distance(1) > rounding*a) band%ratio = distance(2)/distance(1)
+            if (distance(1) > rounding*a) band%ratio = settled_ratio(distance(1), distance(2))
             band%converging = band%ratio <= largest_ratio; measured = .true.
             if (band%converging) exit
         end do
@@ -107,10 +105,8 @@ contains
         end if
         ratio = max(band%ratio, least_ratio)
         band%corrected = q(:, last)
-        ! the last change of one number can be small by chance
-        band%band = ratio/(1 - ratio)*max(abs(q(:, last) - q(:, last - 1)), &
-            ratio*abs(q(:, last - 1) - q(:, first)))
-        band%surfaces = ratio/(1 - ratio)*distance(2)
+        band%band = refinement_band(q(:, last - 1) - q(:, first), q(:, last) - q(:, last - 1), ratio)
+        band%surfaces = refinement_band(0.0_dp, distance(2), ratio)
         if (present(neighbour)) neighbour = state(merge(-1, 1, last == 0))
         ! ||u - u0|| <= q ||u - u(-1)|| or ||u - u1|| <= q ||u - u0||
         if (present(factor)) factor = merge(ratio, 1.0_dp, last == 0)/(1 - ratio)

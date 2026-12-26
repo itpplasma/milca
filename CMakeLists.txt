@@ -726,6 +726,7 @@ target_sources(milca_mhd PRIVATE src/generated/milca_ideal_map_leaves.f90
     src/mhd/spline_fourier_start.f90
     src/mhd/spline_fourier_smooth.f90
     src/mhd/nested_solver.f90
+    src/mhd/refinement_band.f90
     src/mhd/nested_error.f90
     src/mhd/nested_current.f90
     src/mhd/nested_operation.f90
@@ -3632,6 +3633,11 @@ add_test(NAME coil_box_equilibrium_viscosity COMMAND coil_box_equilibrium viscos
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/test/data/coil_box)
 set_tests_properties(coil_box_equilibrium_viscosity PROPERTIES TIMEOUT 300 PROCESSORS 4
     PASS_REGULAR_EXPRESSION "growth  -1\\.8[01]"
+    ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
+add_test(NAME coil_box_equilibrium_band COMMAND ${CMAKE_COMMAND} -DAPP=$<TARGET_FILE:coil_box_equilibrium>
+    -DDIR=${CMAKE_CURRENT_SOURCE_DIR}/test/data/coil_box -DWORK=${CMAKE_CURRENT_BINARY_DIR}/coil_box_band
+    -DREFERENCE=6344 -P ${CMAKE_CURRENT_SOURCE_DIR}/test/check_coil_box_band.cmake)
+set_tests_properties(coil_box_equilibrium_band PROPERTIES TIMEOUT 600 PROCESSORS 4
     ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
 
 # L4 (first stage): per-n FEEC complex, toroidal-mode BEM and their magnetic

@@ -3,7 +3,7 @@
 ! converges, and the ramp reaches the full source with <beta> = 0.51, above
 ! its value 0.45 at fraction 0.875. The coarse grid keeps the test short.
 &box
- coils_file = 'coils.box', wall_file = 'wall.txt', extcur = 1.0e5,
+ error_band = .false., coils_file = 'coils.box', wall_file = 'wall.txt', extcur = 1.0e5,
  period = 2, nring = 4, ncore = 4, nthmax = 64, order = 2, modes = 2, map_modes = 2
 /
 &plasma

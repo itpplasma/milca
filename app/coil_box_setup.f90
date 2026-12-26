@@ -242,7 +242,7 @@ contains
         close (unit)
     end subroutine
 
-    subroutine island_chains(field, base, map, period, turns, m, n, bracket, reach, distance)
+    subroutine island_chains(field, base, map, period, turns, m, n, bracket, reach, distance, found)
         ! Periodic points of the chains closing after turns(k) toroidal turns,
         ! seeded on Z = 0 of the section phi = 0 (the symmetry line of a
         ! stellarator-symmetric box) inside bracket(:, k) (physical R, m), in
@@ -259,11 +259,14 @@ contains
         ! Largest distance (m) between the box and Biot-Savart points found
         ! in both fields; huge when a chain is missing in either.
         real(dp), intent(out) :: distance
+        !> R, Z and width (m) of every chain in the box field, huge where there is none.
+        real(dp), intent(out), optional :: found(3, size(turns))
         type(coil_field_t) :: cq
         type(trace_options_t) :: opt
         real(dp) :: c(2), cp(2), pts(2, 2)
         integer :: k, st
         distance = 0
+        if (present(found)) found = huge(1.0_dp)
         c = ref_centre()
         call nn_map_position(base, map, c, 0.0_dp, cp, st)
         if (st /= 0) error stop 'island_chains: section centre'
@@ -316,6 +319,10 @@ contains
                     end do
                     w = norm2(e(:, 2) - e(:, 1))
                 end if
+            end if
+            if (mapped .and. present(found)) then
+                found(:2, k) = x
+                if (w >= 0) found(3, k) = w
             end if
             write (*, '(i5,1x,a,1x,a,2f12.6,2es11.3,f10.5)') k, name, &
                 merge('O', 'X', pt%residue > 0 .and. pt%residue < 1), x, pt%residue, &

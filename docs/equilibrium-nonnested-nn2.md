@@ -373,6 +373,35 @@ In a fixed field with a 2/1 island ([island-heat-jorek](../benchmarks/island-hea
 [MRX](https://arxiv.org/abs/2510.26986) relaxes by admissible variations
 and is not an NN2 reference.
 
+## Error band of the coil box
+
+`coil_box_equilibrium` solves the state at two coarser resolutions and prints the estimated error of the pressure, of beta,
+of the voltage and of the position and width of every island chain. The coarser solves take 2/3 and 4/9 of `nring` and
+`ncore` and one and two toroidal harmonics fewer. With the last changes $d_1$ and $d_2$ of a result and the ratio $q$ of the
+norms of these changes, not below 1/2, the band is
+
+$$
+\frac{q}{1-q}\max(|d_2|,\,q|d_1|).
+$$
+
+There is no band for $q>0.8$.
+
+Pressure and beta share one $q$, the voltage and every chain have their own.
+
+| Synthetic box, `nring`, `modes` | $p_{max}$ (Pa) | $\langle p\rangle$ (Pa) | Voltage, normalized |
+|---|---|---|---|
+| 4, 10 | 62.8 ± 2.0 | 16.5 ± 0.5 | 0.88 ± 0.59 |
+| 5, 12 | 63.4 | 16.7 | 1.02 |
+
+With a net current of 20 kA the magnetic axis lies at $R=3.0203\pm0.0033$ m with 4 rings and 10 harmonics and at 3.0206 m with 5 rings and 12.
+The band of an island width has not been compared with a finer solve.
+
+If ripple of the coils lies above the highest harmonic, all three solves miss it and agree on a wrong state. The ripple of the synthetic
+box has the harmonics 4, 8, ... With 5 to 7 harmonics its pressure stays between 57.9 and 58.4 Pa, 8 % too small, and the harmonics above hold
+14.5 % of the non-axisymmetric coil field half way to the wall. The program gives no band above 10 %.
+
+`error_band = .false.` in `&box` turns the two solves off.
+
 ## Island diagnostics
 
 `neo_island_measure` of libneo, shared with TIAGO, measures islands. `equilibrium_lines` of
