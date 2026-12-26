@@ -62,6 +62,10 @@ program stellarator_evolution
     call vrmhd_nested_state(eq, eq%b0, nested_disc_rings(rings, resonance()), sectors, degree, modes, period, &
         mu0*pressure, op, u, st, reason)
     if (st /= 0) call fail(trim(reason))
+    ! In a shaped torus a flow with n = 2 period is nearly incompressible only together with those that the shape couples
+    ! to it, n = periods - 2 period and periods + 2 period. Without them it stays small and the mode does not saturate.
+    if (duration > 0 .and. op%periods > 0 .and. modes < op%periods + 2*period) &
+        call fail('an evolution needs modes >= number of field periods + 2 period')
     ! Lengths in m, fields in T, mass density 1 and mu0 = 1: times are in units of 1/unit seconds.
     unit = sqrt(mu0*mass_density)
     p%mi = 1; p%mu0 = 1
@@ -130,6 +134,7 @@ contains
         type(bdf_report_t) :: report
         type(fortnum_status_t) :: info
         real(dp), allocatable :: all(:), slope(:)
+        type(flux_point_t) :: axis
         real(dp) :: magnetic(2), start, kinetic(size(op%harmonic)), step, size_of
         integer :: steps
         size_of = 0
@@ -139,7 +144,9 @@ contains
                 size_of = max(size_of, maxval(abs(mode(at + op%section%offset(2) + 1:at + op%section%offset(5), 1))))
             end do
         end do
-        size_of = seed*eq%b0/size_of
+        ! b0 is the field at 1 m.
+        call eq%evaluate(0.0_dp, 0.0_dp, 0.0_dp, axis)
+        size_of = seed*eq%b0/hypot(axis%x(1), axis%x(2))/size_of
         all = u + size_of*mode(:, 1)
         slope = size_of*(real(rate)*mode(:, 1) - aimag(rate)*mode(:, 2))
         step = duration/unit/outputs
