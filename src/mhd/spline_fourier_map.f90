@@ -395,7 +395,7 @@ contains
     subroutine sf_map_init(map, nfp, mpol, ntor, nelem, degree, ntheta, nphi, &
                            ngauss, status, harmonic, annulus, asymmetric, interfaces, halvings)
         !! nelem elements in rho, uniform between the interfaces (type sf_map_t), and each one
-        !! at an interface halved towards it halvings times (radial_elements); ntheta, nphi <= 0 choose 4 mpol + 1 and
+        !! at an interface shrinks towards it by 2^-halvings (radial_elements); ntheta, nphi <= 0 choose 4 mpol + 1 and
         !! 4 ntor + 1, ngauss <= 0 chooses degree + 3 points per element.
         type(sf_map_t), intent(out) :: map
         integer, intent(in) :: nfp, mpol, ntor, nelem, degree, ntheta, nphi, ngauss
@@ -523,9 +523,11 @@ contains
     pure subroutine radial_elements(interfaces, nelem, halvings, degree, breaks)
         !! nelem elements, each region divided evenly, at least in two, and the next element
         !! always given to the region with the longest ones. The element at an interface is
-        !! then cut at 1/2, 1/4, ..., 2^-halvings of its length from it: m iota - n continued
+        !! then cut at 2^-1/2, 2^-1, ..., 2^-halvings of its length from it: m iota - n continued
         !! across an interface vanishes at the distance [[iota]]/iota' or less, and a
         !! resonant displacement varies on that scale (docs/current-sheet-equilibrium.md).
+        !! With elements halved each time the splines of continuity degree - 1 gain one
+        !! coefficient per octave, too few for that displacement.
         !! Interfaces appear degree times.
         real(dp), intent(in) :: interfaces(:)
         integer, intent(in) :: nelem, halvings, degree
@@ -540,21 +542,21 @@ contains
             j = maxloc((ends(1:) - ends(:n - 1))/parts, 1)
             parts(j) = parts(j) + 1
         end do
-        allocate (breaks(0:nelem + (n - 1)*(degree - 1 + 2*halvings)))
+        allocate (breaks(0:nelem + (n - 1)*(degree - 1 + 4*halvings)))
         breaks(0) = 0; at = 0
         do j = 1, n
             h = (ends(j) - ends(j - 1))/parts(j)
             if (j > 1) then
-                breaks(at + 1:at + halvings) = [(ends(j - 1) + h/2**e, e=halvings, 1, -1)]
-                at = at + halvings
+                breaks(at + 1:at + 2*halvings) = [(ends(j - 1) + h/sqrt(2.0_dp)**e, e=2*halvings, 1, -1)]
+                at = at + 2*halvings
             end if
             do e = 1, parts(j) - 1
                 breaks(at + e) = ends(j - 1) + (ends(j) - ends(j - 1))*e/parts(j)
             end do
             at = at + parts(j) - 1
             if (j == n) exit
-            breaks(at + 1:at + halvings) = [(ends(j) - h/2**e, e=1, halvings)]
-            at = at + halvings
+            breaks(at + 1:at + 2*halvings) = [(ends(j) - h/sqrt(2.0_dp)**e, e=1, 2*halvings)]
+            at = at + 2*halvings
             breaks(at + 1:at + degree) = ends(j)
             at = at + degree
         end do

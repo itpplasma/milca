@@ -473,7 +473,7 @@ contains
         !! them. slice: the Riemannian trust region on the gauge slice of
         !! least spectral width (no remap). The runs follow the fold barrier
         !! path: stage k at mu_k |grad B| = t_k |grad F| (both at the start)
-        !! to |grad| <= t_k |grad F|, with t_1 = 1/10 and t_k+1 = min(t_k/10,
+        !! to |grad| <= t_k |grad F| (the step tolerance only at mu = 0), with t_1 = 1/10 and t_k+1 = min(t_k/10,
         !! t_k^(3/2)), a superlinear decrease of mu, and a last stage at mu = 0
         !! to the requested tolerance. An unconverged stage is restarted. Without
         !! boundary: one run at the fixed boundary.
@@ -515,6 +515,7 @@ contains
                 last = .not. t*gf > target
                 problem%mu = merge(0.0_dp, t*gf/gb, last)
                 sopt%gradient_tolerance = merge(target, t*gf, last)
+                sopt%step_tolerance = merge(options%step_tolerance, 0.0_dp, last)
                 call stage_solve()
                 if (part%status /= TR_CONVERGED) exit
                 converged = last

@@ -382,22 +382,26 @@ at seven surfaces, relative to the boundary displacement, degree 7:
 | Elements | Halvings at the sheet | $\Delta\iota=10^{-2}$ | $\Delta\iota=1.4\cdot10^{-3}$ |
 |---|---|---|---|
 | 8 | 0 | 1.9e-2 | 1.2e-1 |
-| 8 | 2 | 1.1e-3 | 5.8e-2 |
-| 8 | 4 | 8.2e-4 | 3.3e-2 |
-| 8 | 5 | 8.3e-4 | 1.7e-2 |
-| 16 | 2 | 3.5e-4 | 3.7e-2 |
+| 8 | 1 | 1.2e-3 | 6.4e-2 |
+| 8 | 2 | 4.5e-4 | 4.6e-2 |
+| 8 | 4 | 2.1e-4 | 4.8e-3 |
+| 6 | 5 | | 1.5e-3 |
+| 16 | 2 | 3.4e-4 | 2.2e-2 |
 
 - Continued across the sheet, $m\iota-n$ vanishes at the distance $\Delta\iota/2|\iota'|$, 0.018 $a$ and 0.0025 $a$. Elements beside the sheet
-  have to resolve it.
+  have to resolve it. They shrink by $\sqrt2$ from one to the next. By 2 the splines, smooth to order $p_s-1$, gain only one coefficient
+  per octave, and the deviation at the smaller jump stayed at 1.7e-2.
 - Field-line bending at the sheet is of relative size $(m\Delta\iota/2)^2$, and errors elsewhere grow by its inverse. At $\Delta\iota=0.1$
   degree 5 with 8 elements leaves only the curvature of the torus, 1e-4.
 - The gradient has to fall to 1e-9 of its initial value. The trust region gets there, the Newton stops earlier at the rounding
   of the energy, so equilibria with sheets use the trust region.
-- $\Delta\iota=1.4\cdot10^{-3}$ is above the 1 % sought.
+- The resonant harmonic is soft, with a stiffness that vanishes with $\Delta\iota$. At $\Delta\iota=1.4\cdot10^{-3}$ its amplitude in the
+  unperturbed torus was up to 6e-6 $a$ at that gradient and spoiled the response by up to 0.09 in 2 of 12 runs. The trust region
+  therefore also asks for a Newton step below $10^{-10}$ of the state.
 
 ### Steps
 
-CS1 is done, of CS2 the linear case A3 at $\Delta\iota=10^{-2}$. Each step starts when the gate of the previous one has passed. CS0 and CS3 run in parallel to the others, CS0 up to the gate
+CS1 is done, of CS2 the linear case A3 at both jumps. Each step starts when the gate of the previous one has passed. CS0 and CS3 run in parallel to the others, CS0 up to the gate
 of CS2. Cases A to T are listed below. Deviations are at most 1 %
 with both error bands below 1 % ([rule](error-control-strategy.md#comparison-of-two-results)).
 

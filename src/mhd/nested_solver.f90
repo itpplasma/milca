@@ -110,6 +110,9 @@ contains
             opt%gradient_tolerance = tolerance*norm2(g)
         end if
         opt%relative_tolerance = 0
+        ! m iota - n is small beside a sheet: a resonant harmonic is soft there, and its
+        ! amplitude is far from zero when the gradient is small
+        opt%step_tolerance = 1.0e-10_dp
         opt%max_iterations = options%max_iterations
         opt%verbose = options%verbose
         if (present(vac)) then
