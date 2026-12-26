@@ -57,7 +57,8 @@ def fetch(entry, dest, attempts=4):
         except OSError as err:
             if attempt == attempts - 1:
                 raise OSError(f"{entry['url']}: {err}") from err
-            time.sleep(2 ** attempt)
+            # A busy server refuses for some tens of seconds.
+            time.sleep(10 * 2 ** attempt)
 
 
 def main():
