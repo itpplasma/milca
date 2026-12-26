@@ -32,6 +32,14 @@ program test_spline_fourier_shielding
     end do
     call check('displacement of the torus', error(3), 2.0e-3_dp)
     call check('gain by the elements at the sheet', error(3)/error(1), 0.1_dp)
+    ! a jump seven times smaller: the resonant harmonic is so soft that at a relative gradient
+    ! of 1e-9 its amplitude in the unperturbed torus still spoiled the response, by up to 0.09
+    pinch = pinch_t(100.0_dp, star, 100*[0.6007_dp, -0.2_dp], [0.0_dp, 0.0_dp], [-0.14_dp, 0.0_dp])
+    call pinch%solve()
+    call pinch%response(2, 100, s, exact, sheet)
+    call displacement(6, 5, xi)
+    print '(a,2(/7f10.6))', 'jump 0.0014: pinch, torus', exact, xi
+    call check('displacement at the smaller jump', maxval(abs(xi - exact)), 3.0e-3_dp)
     if (failures > 0) error stop 1
 contains
     subroutine check(name, value, limit)
