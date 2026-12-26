@@ -375,8 +375,8 @@ codes that need them.
 
 1. Slab current sheet and island against the analytic oracles.
 2. Cylinder with a single helicity.
-3. Tokamak with a resonant magnetic perturbation (current-sheet stages 3 to 5
-   of the P1b open work in the [roadmap](../ROADMAP.md)).
+3. Tokamak with a resonant magnetic perturbation
+   ([steps CS0 to CS6](current-sheet-equilibrium.md#9-plan-for-the-toroidal-solver)).
 4. Classical stellarator with 1/2 and 3/5 islands (E6, E7).
 5. Tokamak with iota through zero (E12, after E7 and E11).
 6. Free boundary (E8).

@@ -1,6 +1,6 @@
 # Magnetohydrodynamics: state and roadmap
 
-State of 25 December 2026. One order of work for equilibrium, stability, derivatives, error bands and
+State of 26 December 2026. One order of work for equilibrium, stability, derivatives, error bands and
 nonlinear evolution. Details and gates stay in the linked plans. The [main roadmap](../ROADMAP.md) items are P1b
 (nested surfaces), P1e (stability), P1f (resistive evolution) and P1i (islands).
 
@@ -67,6 +67,8 @@ Each step ends with its gate. A to C run in this order. D to G need B2 and are i
 | C2 (done) | islands in real coils at finite pressure: [W7-X with 5/5 islands](../benchmarks/coil-box-w7x/README.md#pressure-against-the-nested-state), limit of small islands against the nested state (RI6, OI7) | O phase as in the coil field, transform within 0.35 % of the nested state, pressure within 0.11 kPa rms of 50 kPa for s < 0.5 |
 | C3 | free plasma boundary with islands beyond the box, MRxMHD in the boundary-integral exterior ([#553](https://github.com/itpplasma/milca/pull/553)) | W7-X vacuum field within 1e-4 of Biot-Savart |
 | C4 (done) | nested states whose axis is no function of the toroidal angle, such as a figure-eight: [sections normal to a curve](spline-fourier-map.md#sections-normal-to-a-curve) with a fixed boundary. Open where a use needs it: free boundary and stability | rotating ellipse as in cylindrical coordinates (energy 2e-12), figure-eight as in GVEC (energy 3e-11, field on the edge 3e-5) |
+| C5 | shielding currents at rational surfaces in the nested solver, tokamaks with resonant perturbations and stellarators: [steps CS0 to CS7](current-sheet-equilibrium.md#9-plan-for-the-toroidal-solver) | analytic pinch cases at the order of the splines, SPEC, SPECTRE, `milca_mrxmhd` and the spline-Fourier map within 1 % of each other on them, then every ideal observable of GPEC and `gs_response_3d` within 1 % on three tokamaks |
+| C6 (after C5) | near-axis expansion: (a) start map from axis, elongation and triangularity, (b) design mode with the expansion to second order held at the axis and a free edge at given edge flux, then a solve at fixed edge. At a fixed edge the axis is part of the solution and cannot be prescribed | (a) fewer Newton steps or fewer folded starts than the present start on the device decks, else dropped. A converged axis alone saves 3 of 8 steps on a tokamak. (b) transform on axis and magnetic well of precise QA and QH against the expansion, as in [DESC](https://arxiv.org/abs/2506.05170) |
 
 ### D. Linear stability
 
@@ -128,7 +130,7 @@ derivatives in coils, boundary and profiles.
 | Alfven eigenmodes and their drive by fast ions | assess | [linear, axisymmetric drive](alfven.md) | outside this plan |
 | pressure of fast ions along and across the field | assess, reconstruct | equilibrium [done](spline-fourier-map.md#anisotropic-pressure), D. Ideal and resistive modes and those with a free edge [done](stability-benchmarks.md#hessian-of-the-map-energy). Growth rates of ideal and resistive modes with [D](stability-flux-coordinates.md#derivatives-of-the-growth-rate) | H6 |
 | signals of magnetic sensors and MSE, nested and with islands | reconstruct | done, D | |
-| response to coils that break the symmetry | reconstruct, tolerances | done, D in the coils and in the equilibrium | |
+| response to coils that break the symmetry | reconstruct, tolerances | done, D in the coils and in the equilibrium. Open: harmonics resonant inside the plasma | C5 |
 | plasma current that still diffuses | reconstruct | done with [`current_diffusion`](current-diffusion.md), D | H8 |
 
 ### H. Open needs, in this order
