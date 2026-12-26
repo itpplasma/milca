@@ -309,7 +309,13 @@ The difference is exact because $E$ is quadratic in $B_e$.
 - `coil_symmetry` does the same for the [deviation from quasi-symmetry](stability-flux-coordinates.md#deviation-from-quasi-symmetry).
 - `sf_edge_tangent` and `sf_edge_pullback` do the same for the
   [field on the plasma edge](#field-on-the-plasma-edge).
-- Open: errors that break the symmetry of the state.
+- `sf_linear_t%follow` goes from a state to the one in a changed exterior field, for example of displaced coils, by the steps
+  $W_{yy}\,\delta y=-W_y$. A step is halved until the next correction with the same factor is shorter, and the factor is renewed when the
+  corrections shrink by less than a factor of three.
+  The state may be a saddle point of the energy, which a [minimisation](#vacuum-energy-and-its-exact-hessian) leaves. Every equilibrium
+  with an ideal instability is one once its symmetry allows the mode.
+- `nested_unfold` writes a state on several of its field periods, without stellarator symmetry if asked, on the same points. It
+  solves the same discrete equations. Followed from there, the state takes errors that break its symmetry.
 
 `spline_fourier_sensitivity` checks a torus with two field periods against
 re-solved equilibria, by differences of fourth order in the step. The state

@@ -34,12 +34,13 @@ program test_spline_fourier_coil_sensitivity
     ! is compared with differences of re-solved equilibria and modes.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_spline_fourier_map, only: sf_map_t, sf_map_init, sf_map_set_profiles, &
-        sf_map_set_boundary, sf_map_centroid_axis, sf_map_initial, SF_OK
+        sf_map_set_boundary, sf_map_centroid_axis, sf_map_initial, sf_map_point, SF_OK
     use milca_spline_fourier_trust, only: sf_trust_solve
-    use milca_spline_fourier_free_boundary, only: sf_vacuum_init, sf_direct_field_t, &
+    use milca_spline_fourier_free_boundary, only: sf_vacuum_t, sf_vacuum_init, sf_direct_field_t, &
         sf_external_load, sf_external_pullback
     use frozen_vacuum, only: frozen_vacuum_t
     use milca_spline_fourier_sensitivity, only: sf_data_t, sf_linear_t
+    use milca_nested_solver, only: nested_unfold
     use milca_spline_fourier_flux, only: sf_flux, sf_flux_pullback
     use milca_spline_fourier_edge, only: sf_edge_t, sf_edge, sf_edge_tangent, sf_edge_pullback
     use milca_toroidal_profile, only: toroidal_profile_t
@@ -89,6 +90,7 @@ program test_spline_fourier_coil_sensitivity
         phi(4) = [0.1_dp, 0.8_dp, 1.7_dp, 2.9_dp]
     type(sf_edge_t) :: weights, dedge
     integer :: k, j, ok, io
+    real(dp) :: stronger = 1 ! plasma current relative to that of the derivatives
     logical :: free, kink ! kink: uniform current, for an external mode (2, -1)
     type(coil_growth_t) :: growth
     type(coil_slope_t) :: symmetry
@@ -225,8 +227,122 @@ program test_spline_fourier_coil_sensitivity
         print '(2a,2es20.12)', groups(k), ' deviation from quasi-symmetry', product, fine
         if (.not. abs(product - fine) < rounding*slope_tol*abs(fine)) error stop 'slope of the deviation'
     end do
+    if (free) call follow()
     print '(a)', 'PASS derivatives with prescribed current, '//trim(arg)
 contains
+    subroutine follow()
+        !! States of displaced coils by Newton steps from the base state: against the
+        !! minimisation, and on both field periods without stellarator symmetry.
+        type(sf_linear_t) :: near
+        type(sf_vacuum_t) :: outside
+        type(sf_map_t) :: far, whole
+        type(trust_region_options_t) :: options
+        type(trust_region_result_t) :: result
+        real(dp) :: largest
+        integer :: status
+        call direction(6)
+        ! motion() is 4 cm at the step 1, so 1 cm
+        call solve(far, other, 0.25_dp)
+        near = linear
+        call near%follow(other, 1e-9_dp, status)
+        if (status /= SF_OK) error stop 'follow'
+        largest = maxval(abs(far%y - base%y))
+        error = maxval(abs(near%map%y - far%y))/largest
+        print '(a,2es10.2)', 'change of the state, Newton steps against minimisation', largest, error
+        if (.not. error < 1e-6_dp) error stop 'Newton steps against minimisation'
+        if (kink) return
+        ! One coil only, which leaves no symmetry
+        call nested_unfold(base, 2, .true., whole, status)
+        call exterior(outside, whole, 0.0_dp, .false.)
+        call near%init(whole, status, outside)
+        if (status /= SF_OK) error stop 'factor of both periods'
+        call exterior(outside, whole, 0.25_dp, .true.)
+        call near%follow(outside, 1e-9_dp, status)
+        if (status /= SF_OK) error stop 'follow one coil'
+        call exterior(outside, whole, 0.25_dp, .true.)
+        far = whole
+        options%max_iterations = 200
+        options%gradient_tolerance = 1e-9_dp; options%relative_tolerance = 0
+        call sf_trust_solve(far, outside, options, result, status, slice=.true.)
+        if (status /= 0) error stop 'minimum with one coil moved'
+        largest = maxval(abs(far%y - whole%y))
+        error = maxval(abs(near%map%y - far%y))/largest
+        print '(a,2es10.2)', 'one coil moved, against minimisation', largest, error
+        if (.not. error < 1e-6_dp) error stop 'one coil moved'
+        ! Transform above 1 at the edge: a plasma with a kink of odd n,
+        ! which only both periods hold. A minimisation runs away from it.
+        stronger = 1.35_dp
+        vac = frozen_vacuum_t()
+        call solve(base, vac, 0.0_dp)
+        print '(a,2f8.4)', 'transform on the axis and at the edge', base%profile%iota_values(1), &
+            base%profile%iota_values(size(base%profile%iota_values))
+        call followed(1, far, status)
+        if (status /= 0) error stop 'one period should be stable'
+        call followed(2, whole, status)
+        if (status == 0) error stop 'the state should be a saddle point of the energy'
+        call nested_unfold(far, 2, .true., near%map, status)
+        error = maxval(abs(whole%y - near%map%y))/maxval(abs(far%y))
+        print '(a,es10.2)', 'unstable state of both periods against one', error
+        if (.not. error < 1e-9_dp) error stop 'unstable state'
+    end subroutine follow
+
+    subroutine followed(turns, state, down)
+        !! The state of moved coils on turns field periods without stellarator symmetry, and the
+        !! number of directions that lower the energy of the first one
+        integer, intent(in) :: turns
+        type(sf_map_t), intent(out) :: state
+        integer, intent(out) :: down
+        type(sf_linear_t) :: near
+        type(sf_vacuum_t) :: outside
+        integer :: status
+        call nested_unfold(base, turns, .true., state, status)
+        if (status /= SF_OK) error stop 'unfold'
+        call exterior(outside, state, 0.0_dp, .false.)
+        call near%init(state, status, outside)
+        if (status /= SF_OK) error stop 'factor of the unfolded state'
+        ! One negative pivot for each row that fixes the angle
+        down = near%factor%inertia(1) - count(state%m /= 0 .or. state%n /= 0)
+        call exterior(outside, state, 0.025_dp, .false.)
+        call near%follow(outside, 1e-9_dp, status)
+        if (status /= SF_OK) error stop 'follow the unfolded state'
+        state = near%map
+        print '(2(a,i0))', 'field periods ', turns, ', unstable directions ', down
+    end subroutine followed
+
+    subroutine exterior(outside, map, step, one)
+        !! The vacuum of map with the coils moved by step*motion(), or only the first window coil
+        type(sf_vacuum_t), intent(out) :: outside
+        type(sf_map_t), intent(in) :: map
+        real(dp), intent(in) :: step
+        logical, intent(in) :: one
+        type(sf_direct_field_t) :: field, still
+        real(dp) :: axis(3, 64), angle, x(3), b(3), jac
+        integer :: i, status
+        field = coils(amps, step)
+        if (one) then
+            still = coils(amps, 0.0_dp)
+            field%coils%a(:, :2*nloop) = still%coils%a(:, :2*nloop)
+            field%coils%a(:, 2*nloop + 5:) = still%coils%a(:, 2*nloop + 5:)
+            field%coils%l(:, :2*nloop) = still%coils%l(:, :2*nloop)
+            field%coils%l(:, 2*nloop + 5:) = still%coils%l(:, 2*nloop + 5:)
+        end if
+        field%wire = 3
+        do i = 1, size(axis, 2)
+            angle = 2*pi*(i - 1)/size(axis, 2)
+            call sf_map_point(map, 0.0_dp, 0.0_dp, angle, x, b, jac, status)
+            axis(:, i) = [x(1)*cos(angle), x(1)*sin(angle), x(2)]
+        end do
+        call sf_vacuum_init(outside, map, field, axis, status)
+        if (status /= SF_OK) error stop 'vacuum of moved coils'
+        outside%nystrom = .true.
+        outside%nystrom_grid = [20, 24/map%nfp]
+        outside%hold_circulation = .true.; outside%circulation = mu0*current(1.0_dp)
+        call outside%rebase(map)
+        ! The same current on the axis for every number of field periods, which sets its polyline
+        call coil_set_from_polylines(outside%filament, [size(axis, 2)], axis, status=status)
+        if (status /= 0) error stop 'current on the axis'
+    end subroutine exterior
+
     real(dp) function asymmetry(map, straight)
         type(sf_map_t), intent(in) :: map
         logical, intent(in), optional :: straight ! in Boozer angles
@@ -256,7 +372,7 @@ contains
 
     real(dp) elemental function current(s)
         real(dp), intent(in) :: s
-        current = merge(0.98e6_dp*s, 1.1e6_dp*s*(2 - s), kink)
+        current = stronger*merge(0.98e6_dp*s, 1.1e6_dp*s*(2 - s), kink)
     end function current
 
     subroutine direction(group)

@@ -87,8 +87,10 @@ and `coil_first`, the first point of each coil. It needs a converged state in pr
 with `prescribe_current`. One adjoint solve gives all derivatives
 ([equations](spline-fourier-map.md#derivatives-in-the-data)).
 
-`displaced_coils` lists up to 64 MAKEGRID files with the coils of `coils_file` at other places. The equilibrium of each file is
-solved from the first state with the same currents and profiles. `displaced_growth_rate` and `displaced_growth_coil_points` hold the results, and
+`displaced_coils` lists up to 64 MAKEGRID files with the coils of `coils_file` at other places. The equilibrium of each file
+[follows from the first state](spline-fourier-map.md#derivatives-in-the-data) with the same currents and profiles. `displaced_nfp` and
+`displaced_lasym` give these states fewer field periods (a divisor of `nfp`, 0 for `nfp`) and no stellarator symmetry, as errors of single coils
+need. The entries `nvz` and `ksides` of `coil_growth_file` stay those of the first state. `displaced_growth_rate` and `displaced_growth_coil_points` hold the results, and
 differences of the derivatives are products with the second derivative. The run stops if another harmonic becomes the
 largest of the mode.
 

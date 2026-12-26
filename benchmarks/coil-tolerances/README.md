@@ -60,8 +60,20 @@ symmetry of the coils:
 
 - The mean growth rate changes by -2.7 +- 1.5 1/s and the spread by the second order is 2.4 1/s, against 209 1/s to first order. Linear
   tolerances suffice for this mode up to 5 mm.
-- Errors that break the symmetry change the rate at second order only. They need a run with all field periods and are not included.
 - The resonant field below is linear in the displacement to 0.2 %, so its first-order statistics are complete.
+
+**Errors that break the symmetry.** `break` writes the part of a sample without the symmetry of the machine. With `displaced_nfp = 1, displaced_lasym = .true.`
+the displaced states have all field periods and no stellarator symmetry. Two samples with a standard deviation of 1 mm, each with its
+opposite:
+
+| sample | first order (1/s) | difference of the two rates (1/s) | d.Hd from the derivatives (1/s) |
+|---|---|---|---|
+| 1 | -4e-12 | 6e-6 | -0.072 |
+| 2 | 1e-12 | -3e-5 | -0.083 |
+
+- The rate changes by d.Hd/2, about -0.04 1/s, against the spread of 42 1/s to first order. At 5 mm the quadratic law gives -1 1/s. Coil errors that
+  break the symmetry do not limit this mode.
+- The rate with all field periods is 8.265e4 1/s against 8.239e4 1/s, because the mode has 303 harmonics instead of 152.
 
 The error of the derivative comes from the finite set of harmonics. The derivative holds the straight-field-line angles of the
 mode, while the re-solved state has its own, and only a complete set makes the growth rate independent of them. With 68 harmonics
