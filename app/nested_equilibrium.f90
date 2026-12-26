@@ -626,6 +626,8 @@ contains
         type(bootstrap_surface_t), allocatable, intent(in) :: surfaces(:)
         real(dp), intent(in) :: current_edge, fold_bound
         type(vmec_flux_t) :: flux
+        type(sf_map_t) :: neighbour
+        real(dp) :: band_factor
         call profile%evaluate(0.0_dp, iota_axis, p_axis, unused)
         call profile%evaluate(1.0_dp, iota_edge, unused, unused)
         call result%create(run)
@@ -717,9 +719,11 @@ contains
         call result%write('factor_seconds', sf_report%factor_s, 's', 'factorisation and solves')
         ! one of an earlier run belongs to another equilibrium
         if (len_trim(wout_file) > 0) call remove(band_file(trim(wout_file)))
-        if (error_band) call error_bands(sf, sf_report)
+        band_factor = -1
+        if (error_band) call error_bands(sf, sf_report, neighbour, band_factor)
         if (sheets > 0) call sheet_currents(sf)
-        if (len_trim(coil_growth_file) > 0 .or. any(symmetry_surfaces >= 0)) call coil_derivatives(sf, sf_report)
+        if (len_trim(coil_growth_file) > 0 .or. any(symmetry_surfaces >= 0)) call coil_derivatives(sf, sf_report, &
+            neighbour, band_factor)
         call result%close()
         if (len_trim(wout_file) > 0 .and. solve_status == SF_OK) then
             call sf_write_wout(sf, trim(wout_file), 401, status)
@@ -728,18 +732,20 @@ contains
         call spline_fourier_export(sf, sf_report)
     end subroutine
 
-    subroutine error_bands(sf, sf_report)
+    subroutine error_bands(sf, sf_report, neighbour, factor)
         ! Distance of the results to those of the exact equilibrium. A band that cannot be
-        ! computed leaves the results as they are.
+        ! computed leaves the results as they are, with the factor -1 (nested_error_band).
         type(sf_map_t), intent(in) :: sf
         type(sf_map_report_t), intent(in) :: sf_report
+        type(sf_map_t), intent(out) :: neighbour
+        real(dp), intent(out) :: factor
         type(nested_band_t) :: band
-        type(sf_map_t) :: neighbour
         character(*), parameter :: about = 'estimated error band of '
-        real(dp) :: error(6), factor
+        real(dp) :: error(6)
         real(dp), allocatable :: fitted(:), circulation
         logical :: tangent
         integer :: ok, k
+        factor = -1
         if (solve_status /= SF_OK) return
         tangent = free_boundary .and. free_closure == 'flux_surface'
         ! an unallocated argument is an absent one
@@ -765,6 +771,7 @@ contains
         print '(2a)', 'error band: ', trim(merge(merge('estimated from two more resolutions ', &
             'none, the changes do not shrink     ', band%converging), &
             'no equilibrium at another resolution', ok == SF_OK))
+        if (ok /= SF_OK) factor = -1
         if (ok /= SF_OK) return
         call result%write('error_ratio', band%ratio, '1', &
             'change of the flux surfaces in the second refinement / that in the first')
@@ -922,15 +929,23 @@ contains
         call fail('bootstrap: the current did not settle within max_current_iterations')
     end subroutine
 
-    subroutine coil_derivatives(sf, sf_report)
-        type(sf_map_t), intent(in) :: sf
+    subroutine coil_derivatives(sf, sf_report, neighbour, factor)
+        ! Growth rate, deviation from quasi-symmetry and their derivatives. With factor > 0 each result f has the band
+        ! factor |f(neighbour) - f(sf)| (nested_error_band).
+        type(sf_map_t), intent(in) :: sf, neighbour
+        real(dp), intent(in) :: factor
         type(sf_map_report_t), intent(in) :: sf_report
         type(sf_linear_t) :: linear
-        type(coil_growth_t) :: growth
-        type(coil_slope_t) :: slope
+        type(sf_linear_t) :: near
+        type(sf_vacuum_t) :: outside
+        type(coil_growth_t) :: growth, other
+        type(coil_slope_t) :: slope, near_slope
         character(:), allocatable :: reason
+        character(256) :: note
+        character(*), parameter :: about = 'estimated error band of '
         real(dp), allocatable :: current(:), s(:)
-        real(dp) :: error
+        real(dp) :: error, near_error
+        logical :: bands
         integer :: k, ok
         if (.not. (free_boundary .and. free_closure == 'pressure' .and. len_trim(coils_file) > 0 .and. &
             solve_status == SF_OK)) &
@@ -943,6 +958,16 @@ contains
             call linear%init(sf, ok, exterior)
             if (ok /= 0) call fail('derivatives in the coils: the equilibrium has no regular Hessian' &
                 //' or no prescribed current')
+            bands = factor > 0
+            if (bands) then
+                call nested_vacuum(neighbour, coils, options, outside, ok, note)
+                if (ok == SF_OK) then
+                    outside%hold_circulation = .true.
+                    outside%circulation = mu0*current_target(1.0_dp)
+                    call near%init(neighbour, ok, outside)
+                end if
+                bands = ok == 0
+            end if
             current = coils%weight
             call result%write('coil_current', current, 'A', 'current of each coil', dims='coil')
             call result%write('coil_points', coils%coils%a, 'm', 'points of the coils', dims='xyz,point')
@@ -957,6 +982,14 @@ contains
                     'd symmetry_error / d ln(current) of each coil', dims='coil')
                 call result%write('symmetry_coil_points', slope%points, '1/m', &
                     'd symmetry_error / d point of the coils', dims='xyz,point')
+                if (bands) call coil_symmetry(near, neighbour, outside, coils, s, helicity, near_error, near_slope, ok)
+                if (bands .and. ok == 0) then
+                    call result%write('symmetry_error_band', factor*abs(near_error - error), '1', about//'symmetry_error')
+                    call result%write('symmetry_coil_current_band', factor*abs(near_slope%current - slope%current), &
+                        '1', about//'symmetry_coil_current', dims='coil')
+                    call result%write('symmetry_coil_points_band', factor*abs(near_slope%points - slope%points), &
+                        '1/m', about//'symmetry_coil_points', dims='xyz,point')
+                end if
             end if
             if (len_trim(coil_growth_file) == 0) return
             call coil_growth(linear, sf, exterior, coils, trim(coil_growth_file), growth, reason)
@@ -970,6 +1003,15 @@ contains
                 'd growth_rate / d ln(current) of each coil', dims='coil')
             call result%write('growth_coil_points', growth%points, '1/s/m', &
                 'd growth_rate / d point of the coils', dims='xyz,point')
+            if (bands) call coil_growth(near, neighbour, outside, coils, trim(coil_growth_file), other, reason)
+            if (bands) bands = len(reason) == 0 .and. same_mode(growth, other)
+            if (bands) then
+                call result%write('growth_rate_band', factor*abs(other%rate - growth%rate), '1/s', about//'growth_rate')
+                call result%write('growth_coil_current_band', factor*abs(other%current - growth%current), '1/s', &
+                    about//'growth_coil_current', dims='coil')
+                call result%write('growth_coil_points_band', factor*abs(other%points - growth%points), '1/s/m', &
+                    about//'growth_coil_points', dims='xyz,point')
+            end if
             if (len_trim(displaced_coils(1)) > 0) call follow_coils(linear, sf_report, coils, growth)
         end select
     end subroutine
@@ -1015,9 +1057,7 @@ contains
                 //trim(displaced_coils(k)))
             call coil_growth(moved, moved%map, vac, field, trim(coil_growth_file), growth, reason, turns)
             if (len(reason) > 0) call fail('displaced_coils: '//reason)
-            ! (m, n) and (-m, -n) are one harmonic
-            if (.not. growth%rate > 0 .or. any([abs(growth%m), abs(growth%n), growth%m*growth%n] /= &
-                [abs(first%m), abs(first%n), first%m*first%n])) &
+            if (.not. same_mode(growth, first)) &
                 call fail('displaced_coils: another mode is the fastest in '//trim(displaced_coils(k)))
             rate(k) = growth%rate; points(:, :, k) = growth%points
         end do
@@ -1026,6 +1066,13 @@ contains
         call result%write('displaced_growth_coil_points', points, '1/s/m', &
             'its derivatives in the points of these coils', dims='xyz,point,file')
     end subroutine
+
+    logical function same_mode(first, second)
+        ! Both unstable with the same largest harmonic, where (m, n) and (-m, -n) are one
+        type(coil_growth_t), intent(in) :: first, second
+        same_mode = first%rate > 0 .and. second%rate > 0 .and. all([abs(first%m), abs(first%n), first%m*first%n] == &
+            [abs(second%m), abs(second%n), second%m*second%n])
+    end function same_mode
 
     subroutine exterior_of(map, field, grid, vac)
         ! The exterior of map in the coils of field at the prescribed plasma current

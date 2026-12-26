@@ -378,10 +378,10 @@ and is not an NN2 reference.
 `coil_box_equilibrium` solves the state at two coarser resolutions and prints the estimated error of the pressure, of beta,
 of the voltage and of the position and width of every island chain. The coarser solves take 2/3 and 4/9 of `nring` and
 `ncore` and one and two toroidal harmonics fewer. With the last changes $d_1$ and $d_2$ of a result and the ratio $q$ of the
-norms of these changes, not below 1/2, the band is
+norms of these changes, the band is
 
 $$
-\frac{q}{1-q}\max(|d_2|,\,q|d_1|).
+\frac{\hat q}{1-\hat q}\max(|d_2|,\,q|d_1|),\qquad \hat q=\max(q,1/2).
 $$
 
 There is no band for $q>0.8$.

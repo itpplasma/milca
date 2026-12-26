@@ -275,9 +275,10 @@ halving in the norm of the energy. The assumption that q holds beyond \(u_2\) is
 
 - The solved state is \(u_2\) first. The two poorer spaces cost less than its solve. Where they cannot hold the edge or the
   distances do not shrink, it becomes \(u_1\) and then \(u_0\), and its own distance to \(u_2\) adds to the band.
-- Each state starts from its neighbour by Newton steps with the exact Hessian. Where they fail or end
-  at a saddle point, the solver of the given state takes over. It is also used from the start with `lambda_form = 'spline'` and with a
-  free edge solved by `free_solver = 'newton'`, whose states are not isolated in the angle. With the spline lambda a relative gradient of
+- With a fixed edge each state starts from its neighbour by Newton steps with the exact Hessian. Where they fail or end
+  at a saddle point, the solver of the given state takes over. That solver is used from the start with a free edge, which moves too far for
+  Newton steps, and with `lambda_form = 'spline'`, whose states are not isolated in the angle. Fewer harmonics move the slice angle of a free
+  edge, and the interior moves with it by \(\rho^m\) in every harmonic, or the map folds. With the spline lambda a relative gradient of
   1e-8 suffices, because the last steps move the angle within the surfaces.
 - A result \(f\) derived from the equilibrium, such as a growth rate, has the band
   \(\lvert f(u_1)-f(u_2)\rvert\,q/(1-q)\) around \(f(u_2)\). `nested_equilibrium` writes the neighbour and the factor next to `wout_file`.

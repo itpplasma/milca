@@ -10,16 +10,18 @@ module milca_nested_solver
         sf_map_energy, sf_map_eliminate_lambda, sf_map_centroid_axis, sf_map_fold_check, &
         sf_map_free_boundary, sf_map_wave, sf_relaxed_status, SF_OK, SF_FOLDED, SF_R, SF_Z, &
         SF_NOT_CONVERGED, SF_BAD_INPUT, SF_NO_MINIMUM
-    use milca_spline_fourier_trust, only: sf_trust_solve, sf_slice_boundary, sf_trust_tangent
+    use milca_spline_fourier_trust, only: sf_trust_solve, sf_slice_boundary, sf_trust_tangent, sf_trust_problem_t, &
+        sf_trust_init
     use milca_spline_fourier_free_boundary, only: sf_external_field_t, sf_vacuum_t, &
         sf_vacuum_init, sf_vacuum_circulation
+    use milca_spline_fourier_start, only: sf_map_resized
     use milca_flux_surface_boundary, only: flux_surface_boundary, flux_surface_report_t, &
         flux_surface_toroidal_flux, flux_surface_resample, FS_OK
     use fortopt_trust_region, only: trust_region_options_t, trust_region_result_t, TR_CONVERGED
     implicit none
     private
     public :: nested_options_t, nested_fixed_boundary, nested_trust_solve, nested_smooth
-    public :: nested_free_boundary, nested_flux_surface, nested_slice_start, nested_vacuum
+    public :: nested_free_boundary, nested_flux_surface, nested_slice_start, nested_vacuum, nested_resized
     public :: nested_newton_estimate, nested_unfold
 
     real(dp), parameter :: pi = acos(-1.0_dp)
@@ -621,25 +623,49 @@ contains
         character(*), intent(out) :: message
         real(dp), allocatable, intent(inout) :: r(:, :), z(:, :)
         real(dp), allocatable, intent(out) :: left(:, :)
-        type(sf_map_t) :: change
-        real(dp), allocatable :: rc(:), zs(:)
-        real(dp) :: bound, axis_r(0:map%ntor), axis_z(0:map%ntor), other_r(0:map%ntor), &
-            other_z(0:map%ntor)
-        logical :: folded
         message = ''
-        if (.not. allocated(r)) then
-            allocate (r(4*max(20, 2*map%mpol + 4), 4*max(12, 2*map%ntor + 4)))
-            allocate (z, mold=r)
-            call sample_boundary(map, r, z)
-        end if
+        if (.not. allocated(r)) call sample_boundary(map, r, z)
+        call follow_slice(map, r, z, left, status, message)
+        if (status /= SF_OK) return
+        if (options%progress) print '(a,es9.2)', 'slice angle: largest normal distance of the' &
+            //' start surface left out by the map modes (m) ', maxval(abs(left))
+        ! same gradient scale as the solve at the first boundary
+        call nested_fixed_boundary(map, options, report, status, &
+            (report%initial_gradient))
+        if (status /= SF_OK .and. options%progress) print '(a,i0)', &
+            'spline_fourier: Newton status ', status
+    end subroutine
+
+    subroutine follow_slice(map, r, z, left, status, message)
+        !! The boundary of map becomes the surface (r, z) in the slice angle, and the interior moves with it.
+        type(sf_map_t), intent(inout) :: map
+        real(dp), intent(in) :: r(:, :), z(:, :)
+        real(dp), allocatable, intent(out) :: left(:, :)
+        integer, intent(out) :: status
+        character(*), intent(out) :: message
+        real(dp), allocatable :: rc(:), zs(:)
+        message = ''
         ! a sampled angle (the closure's ray angle) has a wide spectrum, the
         ! slice angle the narrowest the map can hold
         call sf_slice_boundary(map, r, z, rc, zs, left, status)
         if (status /= SF_OK) message = 'slice angle: none found on the start surface'
         if (status /= SF_OK) return
-        ! the interior follows the boundary change with the rho^m map of
-        ! sf_map_initial and starts again from the new boundary where that
-        ! folds (CTH-like start 6 cm off)
+        call move_edge(map, rc, zs, status)
+        if (status /= SF_OK) message = 'slice angle: initial map'
+    end subroutine follow_slice
+
+    subroutine move_edge(map, rc, zs, status)
+        !! The boundary coefficients become rc, zs. The interior
+        !! follows the boundary change with the rho^m map of
+        !! sf_map_initial and starts again from the new boundary where that
+        !! folds (CTH-like start 6 cm off).
+        type(sf_map_t), intent(inout) :: map
+        real(dp), intent(in) :: rc(:), zs(:)
+        integer, intent(out) :: status
+        type(sf_map_t) :: change
+        real(dp) :: bound, axis_r(0:map%ntor), axis_z(0:map%ntor), other_r(0:map%ntor), &
+            other_z(0:map%ntor)
+        logical :: folded
         change = map
         change%y(map%nbasis, :, SF_R) = rc - map%y(map%nbasis, :, SF_R)
         change%y(map%nbasis, :, SF_Z) = zs - map%y(map%nbasis, :, SF_Z)
@@ -657,23 +683,46 @@ contains
                     straight=.true., raxis_sin=other_r, zaxis_cos=other_z)
             end if
         end if
-        if (status /= SF_OK) message = 'slice angle: initial map'
+    end subroutine move_edge
+
+    subroutine nested_resized(from, finer, options, map, status)
+        !! The state from in a richer or a poorer space (sf_map_resized). Fewer harmonics move the slice angle of
+        !! a free edge, and the interior has to follow it.
+        type(sf_map_t), intent(in) :: from
+        logical, intent(in) :: finer
+        type(nested_options_t), intent(in) :: options
+        type(sf_map_t), intent(out) :: map
+        integer, intent(out) :: status
+        real(dp), allocatable :: r(:, :), z(:, :), left(:, :)
+        character(256) :: message
+        ! the slice condition needs a free edge, not its field
+        type(sf_vacuum_t), target :: unused
+        type(sf_trust_problem_t) :: problem
+        real(dp), allocatable :: x(:)
+        call sf_map_resized(from, finer, map, status)
+        if (status /= SF_OK .or. finer .or. .not. (options%trust .and. options%slice)) return
+        if (all(map%fixed(map%nbasis, :, SF_R:SF_Z))) return
+        ! the surface with all harmonics, of which the angle keeps as much as it can
+        call sample_boundary(from, r, z)
+        call follow_slice(map, r, z, left, status, message)
         if (status /= SF_OK) return
-        if (options%progress) print '(a,es9.2)', 'slice angle: largest normal distance of the' &
-            //' start surface left out by the map modes (m) ', maxval(abs(left))
-        ! same gradient scale as the solve at the first boundary
-        call nested_fixed_boundary(map, options, report, status, &
-            (report%initial_gradient))
-        if (status /= SF_OK .and. options%progress) print '(a,i0)', &
-            'spline_fourier: Newton status ', status
-    end subroutine
+        ! the solver closes what the truncation leaves of the slice condition
+        call sf_trust_init(problem, map, unused, x, status, slice=.true.)
+        if (status /= SF_OK) return
+        call problem%retract(x, status)
+        associate (edge => problem%map%y(map%nbasis, :, :))
+            if (status == SF_OK) call move_edge(map, edge(:, SF_R), edge(:, SF_Z), status)
+        end associate
+    end subroutine nested_resized
 
     subroutine sample_boundary(map, r, z)
         !! The boundary at theta_i = 2 pi (i - 1)/nt, phi_j = 2 pi (j - 1)/(nfp np).
         type(sf_map_t), intent(in) :: map
-        real(dp), intent(out) :: r(:, :), z(:, :)
+        real(dp), allocatable, intent(out) :: r(:, :), z(:, :)
         real(dp) :: theta, phi
         integer :: i, j, k
+        allocate (r(4*max(20, 2*map%mpol + 4), 4*max(12, 2*map%ntor + 4)))
+        allocate (z, mold=r)
         do j = 1, size(r, 2)
             phi = 2*pi*(j - 1)/(map%nfp*size(r, 2))
             do i = 1, size(r, 1)
