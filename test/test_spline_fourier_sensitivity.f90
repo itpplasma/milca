@@ -8,7 +8,8 @@ program test_spline_fourier_sensitivity
     ! origin of phi moved off the symmetry plane, solved without stellarator symmetry.
     ! The eigenvalue and, on the moved field line, the ballooning limit stay the same.
     ! anisotropic: with a further species of T_perp = 2 T_par, whose pressure changes with the other one,
-    ! without the ballooning limit. In all cases the VMEC file of the state gives the same eigenvalue.
+    ! and the rate of a resistive mode with ion drift in place of the ballooning limit. In all cases the VMEC file of the
+    ! state gives the same eigenvalue.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_spline_fourier_map, only: sf_map_t, sf_map_init, sf_map_set_profiles, &
         sf_map_set_boundary, sf_map_centroid_axis, sf_map_initial, sf_map_solve, &
@@ -18,6 +19,8 @@ program test_spline_fourier_sensitivity
     use milca_spline_fourier_edge, only: sf_edge_t, sf_edge, sf_edge_tangent, sf_edge_pullback
     use milca_toroidal_profile, only: toroidal_profile_t
     use milca_hot_pressure, only: hot_pressure_t
+    use milca_resistive_families, only: resistive_modes
+    use milca_resistive_gradient, only: resistive_growth_gradient
     use milca_ideal_flux, only: flux_space_t, flux_space_init, flux_point_t
     use milca_ideal_flux_vmec, only: vmec_flux_t, vmec_flux_read
     use milca_spline_fourier_wout, only: sf_write_wout
@@ -47,7 +50,13 @@ program test_spline_fourier_sensitivity
     logical :: asymmetric, anisotropic
     ! Step of the differences. With the further species their error of fourth order is 1e-6 at 1e-3.
     real(dp) :: h = 1e-3_dp
-    real(dp) :: along, product, fine, error, origin = 0, reference(2)
+    ! Resistive mode with the further species, the shift of its search next to the rate
+    real(dp), parameter :: eta = 1e-3_dp, nu = 2e-3_dp, drift = 0.08_dp
+    type(flux_space_t) :: layer
+    complex(dp) :: rate
+    complex(dp), parameter :: near = (-0.072_dp, 0.731_dp)
+    complex(dp), allocatable :: field(:)
+    real(dp) :: along, product, fine, error, rounding, origin = 0, reference(2)
     integer :: k, j, ok
     argument = ''
     if (command_argument_count() > 0) call get_command_argument(1, argument)
@@ -69,7 +78,14 @@ program test_spline_fourier_sensitivity
     call through_file(mode%lambda)
     call flux_eigenvalue_gradient(space, eq, gam, 1.0_dp, mode%lambda, mode%x, points(1), ok)
     if (ok /= 0) error stop 'eigenvalue gradient'
-    if (.not. anisotropic) then
+    if (anisotropic) then
+        call flux_space_init(layer, [(j/8.0_dp, j=0, 8)], 3, m, n, 2, 28, 18, ok, resistive=.true., viscous=.true.)
+        if (ok /= 0) error stop 'resistive space'
+        call resistive_mode(eq, rate, field)
+        call resistive_growth_gradient(layer, eq, gam, 1.0_dp, eta, rate, field, points(2), ok, viscosity=nu, drift=drift)
+        if (ok /= 0) error stop 'resistive gradient'
+        print '(a,2es20.12,es10.2)', 'resistive mode, defect', rate, points(2)%defect
+    else
         call local_ballooning(eq, 0.6_dp, 0.7_dp + 0.88_dp*origin, 0.4_dp - origin, half, 120, &
             1.0_dp, line, ok)
         if (ok /= 0) error stop 'field line'
@@ -77,7 +93,6 @@ program test_spline_fourier_sensitivity
         if (ok /= 0) error stop 'ballooning gradient'
     end if
     do j = 1, 2
-        if (anisotropic .and. j == 2) cycle
         call sf_flux_pullback(linear, ns, b0, points(j), slope(j), ok)
         if (ok /= 0) error stop 'pullback'
     end do
@@ -86,7 +101,7 @@ program test_spline_fourier_sensitivity
     call sf_edge_pullback(linear, theta, phi, weights, slope(3), ok)
     if (ok /= 0) error stop 'edge pullback'
     call edge_checks()
-    print '(a,2es20.12)', 'eigenvalue, ballooning gamma^2', mode%lambda, line%gamma2
+    print '(a,2es20.12)', 'eigenvalue, second rate', mode%lambda, value(base, 2)
     if (asymmetric) then
         print '(a,2es10.2)', 'change by the origin of phi', [mode%lambda, line%gamma2]/reference - 1
         if (any(abs([mode%lambda, line%gamma2]/reference - 1) > 1e-10_dp)) error stop 'origin of phi'
@@ -105,7 +120,6 @@ program test_spline_fourier_sensitivity
         deq%density_s = 0
         call sf_edge_tangent(base, tangent, theta, phi, dedge)
         do j = 1, 3
-            if (anisotropic .and. j == 2) cycle
             if (j < 3) then
                 along = flux_eigenvalue_jvp(points(j), deq)
             else
@@ -117,7 +131,10 @@ program test_spline_fourier_sensitivity
             fine = (8*(value(up, j) - value(down, j)) - (value(up2, j) - value(down2, j)))/(12*h)
             print '(a,3es20.12)', groups(k), product, along, fine
             if (abs(product - along) > 1e-9_dp*abs(along)) error stop 'transpose'
-            if (abs(product - fine) > 1e-7_dp*abs(fine)) error stop 'difference'
+            rounding = 0
+            ! The resistive rate has a frequency 10 times its real part, whose rounding stays in the differences.
+            if (anisotropic .and. j == 2) rounding = 1e-13_dp*abs(rate)/h
+            if (abs(product - fine) > 1e-7_dp*abs(fine) + rounding) error stop 'difference'
         end do
     end do
     print '(a)', 'PASS derivatives of a nested equilibrium and its stability'
@@ -254,6 +271,23 @@ contains
         end if
     end subroutine solve
 
+    subroutine resistive_mode(state, growth, x)
+        type(vmec_flux_t), intent(in) :: state
+        complex(dp), intent(out) :: growth
+        complex(dp), allocatable, intent(out) :: x(:)
+        complex(dp) :: rates(1), modes(layer%ndof, 1)
+        real(dp) :: residual(1)
+        integer :: status, search
+        ! The search ends at an error of the square of the distance to its shift.
+        growth = near
+        do search = 1, 3
+            call resistive_modes(layer, state, gam, 1.0_dp, eta, growth, rates, modes, residual, status, nu, drift)
+            if (status /= 0) error stop 'resistive mode'
+            growth = rates(1)*(1 + 1e-5_dp)
+        end do
+        growth = rates(1); x = modes(:, 1)
+    end subroutine resistive_mode
+
     real(dp) function value(map, which)
         type(sf_map_t), intent(in) :: map
         integer, intent(in) :: which
@@ -261,6 +295,8 @@ contains
         type(family_mode_t) :: other
         type(ballooning_t) :: bent
         type(sf_edge_t) :: edge
+        complex(dp) :: shifted
+        complex(dp), allocatable :: again(:)
         integer :: status
         if (which == 3) then
             call sf_edge(map, theta, phi, edge)
@@ -272,6 +308,9 @@ contains
             call family_lowest(space, moved, gam, 1.0_dp, 1e-6_dp, other)
             if (other%status /= 0) error stop 're-solved mode'
             value = other%lambda
+        else if (anisotropic) then
+            call resistive_mode(moved, shifted, again)
+            value = real(shifted, dp)
         else
             call local_ballooning(moved, 0.6_dp, 0.7_dp + 0.88_dp*origin, &
                 0.4_dp - origin, half, 120, 1.0_dp, bent, status)
