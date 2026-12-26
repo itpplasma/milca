@@ -54,6 +54,8 @@ $V $B/solovev_vmecpp.py out                               # 1, 2 and 5 field per
 $V $B/tokamak_vmecpp.py out                               # also writes a geqdsk file
 python3 $B/saddle_loops.py 5 1.5 8 10 40 34 > coils.txt   # 1 and 4 rows are 60 degrees wide
 python3 $B/saddle_loops.py 5 1.2 8 10 40 30 > loops.txt   # 4 rows 60, 1 row 40 degrees
+python3 $B/saddle_loops.py 5 1.5 8 10 40 34 0.225 2 > coils.txt  # around the rotating ellipse
+python3 $B/saddle_loops.py 5 1.2 8 10 40 30 0.18 2 > loops.txt
 ```
 
 ## MILCA
@@ -73,6 +75,7 @@ the column `settings` of `ledger.tsv` and `growth/milca.tsv` in the data reposit
 | W7-A ballooning | `r0=1.99 gam=1.6666667 rows=0,-8,8,-5,5,24,-10,12,40,-15,24,54 cells=32 core=0.04 eta=6.351e-8 growth=0.087 nmodes=4 bm=30 bk=12 bnt=128 bnz=80 ntheta=180 nzeta=24` |
 | ellipse, 5e-5 Ohm m | `r0=10 gam=1.6666667 rows=-1,-4,8,1,-8,4,-3,-2,10,3,-10,2 cells=48 core=0.003 axis=1 pack=60 pack_w=0.02 pack_iota=0.5 eta=3.968e-6 growth=6.98e-3 nmodes=2 bm=24 bk=10 bnt=96 bnz=64 ntheta=48 nzeta=24`, with `free=T growth=0.0177` for the free edge |
 | QH | `target=-3.9e-3 nmodes=4 cells=24 core=0.002 conjugates=T bm=40 bk=10 rows=0,0,9,4,-8,10,8,-7,11,12,-6,12,16,-5,13,20,-4,14` in `mhd_stability` |
+| ellipse with feedback | `mass_density=3.344e-7 free=T conjugates=T rows=-1,0,5,-3,1,9 cells=24 wall=1.3 wall_conductance=1e6 nvz=60 coil_file='coils.txt' coil_radius=0.02 coil_resistance=1e-5 sensor_file='loops.txt' feedback_gain=1e2,3e2,1e3,1e4` in `mhd_stability` |
 
 W7-A has the resistivity 1.938e-6 Ohm m (tearing) and 5.814e-7 Ohm m (ballooning, 5 kPa),
 QH is the state iota_0 = 1.02 at 2.5 % beta, solved again with the deck of `nested_deck.py`. `ladder.sbatch` runs a radial and Fourier

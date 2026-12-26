@@ -28,7 +28,7 @@ The status follows the [rule for comparisons](error-control-strategy.md#comparis
 | [Hessian of the map energy](#hessian-of-the-map-energy) | own second route | torus 1.3e-6, precise QA energies converge to each other | verified |
 | [the same with anisotropic pressure](#hessian-of-the-map-energy) | straight pinch, own radial eigenproblem | torus within 2e-4 of the pinch in the limit of large aspect ratio, for T_perp = T_par and 3 T_par | verified |
 | [external kink, resistive wall](#external-kink-with-a-resistive-wall) | analytic dispersion relation, M3D-C1 | within 0.6 % of the relation for wall times of 1 to 1e4 Alfven times, cylinder within 0.1 % of M3D-C1 at 10 and 1.4 % at 1e2, tokamak within 1 % where M3D-C1 is extrapolated to vacuum, 1.3 % elsewhere | verified against the relation, undecided against M3D-C1: 1.3 % in the cylinder at 1e2 unexplained |
-| [feedback coils](#feedback-coils) | straight ellipse with filaments | within 5e-5 v_A/R0 for real and complex gains | verified |
+| [feedback coils](#feedback-coils) | straight ellipse with filaments | within 5e-5 v_A/R0 for real and complex gains | verified, kinks of a tokamak and a rotating ellipse without a second code |
 | [vertical instability](#vertical-instability) | straight ellipse | within 6e-4 without a wall, with an ideal and with a resistive wall | verified |
 | [vacuum matrix, beta limit](#vacuum-matrix-and-beta-limit-against-dcon-and-gpecjl) | DCON, GPEC.jl | vacuum eigenvalues within 3e-4 on a tokamak and W7-X, beta limits within 0.3 % | verified |
 | [thin conductors](#thin-conductors-against-thincurr) | ThinCurr | 100 decay times within 6e-5 and response at 1 kHz within 5e-5 on 48 cells | verified |
@@ -852,8 +852,28 @@ inside the wall drive ten coils at 1.5 a outside, in 1, 4 or 8 rows around the s
 - Eight rows stabilise the kink from G = 149 1/s on. 36 x 40 and 48 x 56 cells of the wall give 148 and 149.
 - One row does not at any gain, because it holds the flux only on the outboard side. Phases between 60 and 300 degrees raise the rate at
   G >= 1e3. The phases phi and -phi give the same rate, as they must in a plasma that is symmetric about the midplane.
-- **Open:** no other code, and no stellarator case. The [QA device](#stability-report-for-precise-quasi-axisymmetric-coils) is unstable with an ideal
-  wall, which feedback cannot change.
+
+**External kink of a stellarator.** A rotating ellipse with two field periods, R_0 = 5 m, semi-axes 1.15 and 0.85 m, zero pressure and
+iota = 0.95 - 0.25 s^3 (`examples/stability/rotating_ellipse_feedback.nml`). The (2, -1) kink grows at 8.4e4 1/s without a wall. With an ideal wall
+at 1.3 a all odd n up to 7 are stable. Wall and coils as above, 8 rows of 10 loops that follow the rotating ellipse. The shape couples the odd n,
+here -3, -1, 1 and 3. Growth rates in 1/s against the cells of the wall, poloidal times toroidal in one period:
+
+| G | 48 x 40 | 48 x 60 | 48 x 80 |
+|---|---|---|---|
+| 0 | 2.88 | 2.88 | 2.88 |
+| 1e2 | -1.38 | -0.55 | -0.77 |
+| 2e2 | -1.49 | -1.49 | -1.49 |
+| 1e3 | -1.65 | -1.65 | -1.64 |
+| 1e4 | 3.5 | -1.75 | -1.74 |
+
+- The coils stabilise the kink from G = 72 1/s on.
+- A wall that is too coarse next to the loops, 0.1 m away, does not shield them from the coils outside, and the closed loop becomes unstable.
+  40 cells per period, 0.39 m long, are enough up to G = 1e3 and not at 1e4. The n = 3 modes of a circular torus grew at 252 1/s with 40 cells around
+  the torus and decayed at -2.0 with 80. The rate without voltage and the asymmetry of the vacuum matrix, 4e-3, do not show this error.
+- The wall has to leave a margin. A profile that is stable up to 1.2 a grows at 28 1/s with the resistive wall there, and no gain from 1e2 to 1e4 stabilised it.
+- A current that does not vanish at the edge, iota = 0.95 - 0.2 s, drives a (7, -5) kink that the wall does not reach. n <= 3 does not show it.
+- **Open:** no other code. The [QA device](#stability-report-for-precise-quasi-axisymmetric-coils) is unstable with an ideal wall, which feedback
+  cannot change.
 
 ## Tearing mode of a rotating ellipse
 

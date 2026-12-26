@@ -152,7 +152,9 @@ sensor_file = 'loops.device', feedback_gain = 1e2, 3e2, 1e3, feedback_phase = 0,
 Loop k of this MAKEGRID file drives coil k of `coil_file` with the voltage -gain exp(i phase) times its flux. Loops and coils that repeat
 from period to period count as one, in the order of the first of them. Coils beyond the number of loops stay shorted. The program prints the
 growth rate and frequency of the most unstable or slowest decaying mode without voltage and for each gain in 1/s and phase in degrees. A negative rate is stable.
-Feedback acts on modes that ideal conductors would stabilize, and the program stops for others.
+Feedback acts on modes that ideal conductors would stabilize, and the program stops for others. The cells of the wall must resolve its
+distance to loops and coils. Raise `nvt` and `nvz` until the rates at the largest gain settle, because a coarse wall shows growth that
+is not there while the rate without voltage is already converged.
 
 The grid `nvt` x `nvz` must resolve the shape of the edge and of the wall. The output line
 `asymmetry of the vacuum matrix` measures its error. Raise both numbers until it is below
