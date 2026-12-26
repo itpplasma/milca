@@ -115,13 +115,14 @@ The namelist `&growth` adds growth rates of the equilibrium with its islands, fr
 | `mass_density` | kg/m³, a value above zero switches the calculation on | 0 |
 | `resistivity` | Ohm m | |
 | `conduction` | diffusivity of heat across the field, m²/s, along it `chi_ratio` times as large | |
+| `viscosity` | kinematic viscosity, m²/s | 0 |
 | `growth_shift` | the modes with rates next to this one are searched, in 1/s | 0 |
 | `growth_modes` | number of modes | 4 |
 | `adiabatic_index` | | 5/3 |
 
-Every line `growth` holds the rate in 1/s, the frequency in rad/s, the residual and the share of the harmonics 0, 1, ... in the
-potential. The modes have the field periodicity of the box, and the wall is an ideal conductor. A rate counts only when it stays the
-same with more `modes`.
+Every line `growth` holds the rate in 1/s, the frequency in rad/s, the residual, the share of the harmonics 0, 1, ... in the potential,
+and R, Z in m and phi in rad of its largest value. The modes have the field periodicity of the box, and the wall is an ideal conductor. A rate counts only when it stays the
+same with more `modes`. Without viscosity it does not: interchange modes grow faster the shorter they are.
 
 Compare two values of `chi_ratio`. Parallel conduction leaks across the surfaces in proportion to it: with 8 toroidal modes the pressure on the axis of a
 quasi-axisymmetric stellarator is 7 % low at 1e5, 0.7 % at 1e4 and correct at 1e3. Islands flatten the pressure only at large ratios, so they need more modes instead.

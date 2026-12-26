@@ -19,7 +19,7 @@ program coil_box_equilibrium
     use milca_coils_3d, only: coil_mu0, coil_set_b_jacobian
     use milca_equilibrium_nonnested, only: free_b_field_t, nn_fourier_value
     use milca_equilibrium_state, only: EQ_VALUES, EQ_BR, EQ_BZ, EQ_BPHI
-    use milca_nonnested_mapped, only: nn_map_t, nn_map_point, nn_split_field_t
+    use milca_nonnested_mapped, only: nn_map_t, nn_map_point, nn_map_position, nn_split_field_t
     use milca_nonnested_coupled, only: nc_problem_t, nc_layout_t, nc_report_t, &
         nc_layout, nc_continue, nc_solve, nc_store, nc_background, nc_tabulate
     use milca_nonnested_exterior, only: nn_exterior_t, nn_attach_exterior_mapped, &
@@ -104,10 +104,10 @@ program coil_box_equilibrium
     ! Growth rates of the reduced-MHD state with the same sources, islands included, on the mesh of the box: the
     ! modes nearest to growth_shift (1/s) among the harmonics of the box, a conductor on its wall.
     ! kg/m^3, Ohm m, m^2/s; chi_par = chi_ratio*conduction.
-    real(dp) :: mass_density = 0, resistivity = 0, conduction = 0, growth_shift = 0
+    real(dp) :: mass_density = 0, resistivity = 0, conduction = 0, viscosity = 0, growth_shift = 0
     real(dp) :: adiabatic_index = 5.0_dp/3
     integer :: growth_modes = 4
-    namelist /growth/ mass_density, resistivity, conduction, growth_shift, adiabatic_index, growth_modes
+    namelist /growth/ mass_density, resistivity, conduction, viscosity, growth_shift, adiabatic_index, growth_modes
     type(vmec_flux_t), target :: nested
     type(bootstrap_field_t) :: bootstrap
     type(flux_label_t) :: labels
@@ -349,21 +349,55 @@ contains
         reduced%g_perp = 1e-12_dp*reduced%g_perp
         reduced%chi_perp = conduction; reduced%chi_par = chi_ratio*conduction
         motion%density = coil_mu0*mass_density; motion%gamma = adiabatic_index; motion%shift = growth_shift
+        ! The vorticity is a field of its own only for its viscosity. That of the weak steady flow is left out.
+        motion%viscosity = viscosity; motion%vorticity = viscosity > 0
+        rlay = rm_layout(field, motion)
+        y = [y, (0.0_dp, j=size(y) + 1, rlay%n)]
         call rm_pencil(field, reduced, y, motion, shifted, mass, massless, st)
         if (st /= 0) error stop 'matrices of the growth rates'
         allocate (values(growth_modes), residuals(growth_modes), vectors(rlay%n, growth_modes))
         call shift_invert_spectrum(shifted, mass, massless, motion%shift, values, vectors, residuals, st)
         if (st /= 0) error stop 'growth rates'
-        write (*, '(a)') 'growth: rate (1/s), frequency (rad/s), residual, share of Phi in the harmonics'
+        write (*, '(a)') 'growth: rate (1/s), frequency (rad/s), residual, R, Z (m) and phi of the largest Phi,'// &
+            ' share of Phi in the harmonics'
         do j = 1, growth_modes
             weight = 0
             do n = 0, 2*rlay%modes
                 k = rlay%iphi + n*rlay%n0
                 weight((n + 1)/2) = weight((n + 1)/2) + sum(abs(vectors(k + 1:k + rlay%n0, j))**2)
             end do
-            write (*, '(a,2es14.6,es9.1,*(f7.4))') 'growth ', values(j), residuals(j), weight/sum(weight)
+            write (*, '(a,2es14.6,es9.1,3f8.3,*(f7.4))') 'growth ', values(j), residuals(j), &
+                largest(vectors(rlay%iphi + 1:rlay%iphi + rlay%nv, j)), weight/sum(weight)
         end do
     end subroutine
+
+    function largest(mode) result(place)
+        ! Vertex (R, Z) and angle phi of the largest |mode|
+        complex(dp), intent(in) :: mode(:)
+        real(dp) :: place(3), phi, best, x(2)
+        complex(dp) :: here
+        integer :: t, i, k, n, n0, dof, vertex
+        n0 = field%fs%n0; best = -1; vertex = 1; place = 0
+        do t = 1, size(field%fs%mm%topology%triangles, 2)
+            do i = 1, 3
+                dof = field%fs%sp(0)%dof(i, t)
+                do k = 0, nphi - 1
+                    phi = 2*acos(-1.0_dp)*k/nphi
+                    here = mode(dof)
+                    do n = 1, modes
+                        here = here + cos(n*phi)*mode((2*n - 1)*n0 + dof) + sin(n*phi)*mode(2*n*n0 + dof)
+                    end do
+                    if (abs(here) <= best) cycle
+                    best = abs(here); place(3) = phi/period
+                    vertex = field%fs%mm%topology%triangles(i, t)
+                end do
+            end do
+        end do
+        ! The map starts off the edges of the mesh.
+        x = field%centre + (1 - 1e-6_dp)*(field%fs%mm%topology%vertices(:, vertex) - field%centre)
+        call nn_map_position(field, map, x, place(3), place(:2), st)
+        if (st /= 0) error stop 'position of a mode'
+    end function
 
     logical function state_loaded() result(loaded)
         integer :: u, n
