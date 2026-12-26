@@ -231,6 +231,23 @@ Checks (`hot_pressure`): $h$ and $p_\perp$ of (24c) against velocity integrals o
 | --- | --- | --- | --- | --- | --- |
 | $n_\mathrm{max}=3$ | 2.1e-3 | 7.9e-4 | 2.4e-4 | 6.7e-5 | 4.1e-2 |
 
+ANIMEC, the version of VMEC with anisotropic pressure in [STELLOPT](https://github.com/PrincetonUniversity/STELLOPT), uses (24c) too. Rotating ellipse
+with two field periods, $R_0=3$ m, $a=1$ m, edge flux 3 T m², $\iota=0.447+0.012s$, $p=p_h=20$ kPa $(1-s)$ and $t=3$
+([inputs and numbers](https://github.com/itpplasma/milca-benchmark-data/tree/main/benchmarks/equilibrium-anisotropic)). Shift in mm against isotropic
+pressure of 40 kPa $(1-s)$ at $\varphi=0$:
+
+| | $B_c=1$ T, ANIMEC | $B_c=1$ T, MILCA | $B_c=2$ T, ANIMEC | $B_c=2$ T, MILCA |
+| --- | --- | --- | --- | --- |
+| axis | 49.7 | 49.6 | -22.6 | -22.9 |
+| $s=1/4$, outboard | 17.1 | 17.4 | -21.9 | -21.9 |
+| $s=1/4$, inboard | 49.9 | 49.5 | -9.1 | -9.1 |
+| $s=1/2$, outboard | 4.7 | 4.2 | -18.6 | -18.8 |
+| $s=1/2$, inboard | 33.5 | 33.8 | -0.4 | -0.8 |
+
+- With 201 surfaces the axis of ANIMEC lies 1.5 to 1.8 mm inside that of MILCA, for isotropic pressure too. Twice the surfaces halve the
+  error of ANIMEC there, and the extrapolated axis differs by 0.4 mm in all three cases.
+- With 20 instead of 14 elements MILCA changes by at most 0.15 mm, and by up to 1.1 mm at $B_c=1$ T, where the field crosses $B_c$.
+
 The derivatives (25) and (26) in the edge, $\iota$, $p$, $p_h$ and the edge flux agree with differences of solved equilibria to $2\cdot10^{-8}$.
 
 ## Derivatives in the data
