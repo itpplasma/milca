@@ -180,7 +180,7 @@ $\langle\cdot\rangle_\varphi$ the mean over the planes of the grid and $I$ in A 
 
 $$W_I(x)=\min_{\lambda,\chi}\Big[W_h(x,\lambda,\chi)-\sum_r w_r\,2\pi\,\frac{\mu_{0,\mathrm{SI}}}{\mu_0}\,I_*(\rho_r)\,\chi_r\Big] \tag{23}$$
 
-is stationary in $\chi_r$ exactly where $I(\rho_r)=I_*(\rho_r)$, and its minimiser is one positive definite solve, the corner of (18) extended by $\chi$ (diagonal $\chi\chi$ block). By the envelope theorem $\nabla_xW_I=\partial_xW_h$, and its Hessian is (18) with the border $B$ of $n\times(n_\mathrm{mode}+n_\mathrm{rad})$:
+is, also with [sheet currents](#model) between the points, stationary in $\chi_r$ exactly where $I(\rho_r)=I_*(\rho_r)$, and its minimiser is one positive definite solve, the corner of (18) extended by $\chi$ (diagonal $\chi\chi$ block). By the envelope theorem $\nabla_xW_I=\partial_xW_h$, and its Hessian is (18) with the border $B$ of $n\times(n_\mathrm{mode}+n_\mathrm{rad})$:
 
 $$B_{g,n_\mathrm{mode}+r}=\frac{\partial^2W_h}{\partial x_g\,\partial\chi_r},\qquad \nabla^2W_I=A-BC^{-1}B^T. \tag{24}$$
 

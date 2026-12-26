@@ -199,9 +199,9 @@ contains
         integer :: k, at
         status = SF_BAD_INPUT
         if (turns < 1 .or. mod(map%nfp, turns) /= 0 .or. allocated(map%curve)) return
-        call sf_map_init(whole, map%nfp/turns, map%mpol, turns*map%ntor, map%nelem, map%degree, &
+        call sf_map_init(whole, map%nfp/turns, map%mpol, turns*map%ntor, map%elements, map%degree, &
             map%ntheta, turns*map%nphi, map%ngauss, status, harmonic=map%harmonic, &
-            asymmetric=asymmetric .or. map%asymmetric)
+            asymmetric=asymmetric .or. map%asymmetric, interfaces=map%interfaces, halvings=map%halvings)
         if (status /= SF_OK) return
         call sf_map_set_profiles(whole, map%profile, map%phiedge, map%hot)
         whole%chip = map%chip
