@@ -124,4 +124,17 @@ viscosity. Fastest mode found next to the shift:
 - Not converged: at the same source the rate rises by 25 % from 4 to 6 modes and by 75 % from 6 to 8, the pressure by 13 % each time. Every toroidal
   harmonic holds 2 to 27 % of the stream function. The table gives no stability limit of W7-X.
 - Without viscosity interchange modes of short wavelength are the fastest, so more harmonics find faster modes.
+
+Finer meshes at 49.3 kPa, 0.47 % and 8 toroidal modes, with a viscosity of 20 m²/s, `chi_ratio = 1e3`,
+`resistivity = 1e-6`, `conduction = 1` and `mass_density = 3.34e-7`:
+
+| mesh | rate (1/s) |
+|---|---|
+| 10 rings, degree 2 | 5.63e4 |
+| 14 rings, degree 2 | 3.39e4 |
+| 20 rings, degree 2 | 1.17e4, frequency 224 rad/s |
+| 14 rings, degree 3 | 6.4e3 |
+
+The mesh of the first table makes the rate at least nine times too large. The rate still falls by half on the finest mesh, so neither a rate
+nor instability is established.
 - The same program gives the decay of a current in a round box, $2.4048^2\eta/(\mu_0a^2)=28.76$ 1/s, within 0.2 % (`coil_box_equilibrium_diffusion`).
