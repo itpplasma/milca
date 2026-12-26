@@ -37,12 +37,13 @@ wb (relative), raxis/aminor_p and iota on axis and edge.
 
 The solve starts at `map_mpol` = max(6, `mpol`), `map_ntor` = `ntor` + 2 (0 for an
 axisymmetric boundary) and 8 radial elements. It raises `map_mpol` and `map_ntor` together by 2 until the
-change, `fourier_error`, is at most `fourier_tolerance`, then `radial_elements`
-by the factor 3/2 until `mesh_error` is at most `mesh_tolerance`, and repeats
+error is at most `fourier_tolerance`, then `radial_elements`
+by the factor 3/2 until it is at most `mesh_tolerance`, and repeats
 both until each is met by its first refinement. A fixed boundary starts each
 level from the last solution (`sf_map_prolong`). A resolution that is given
 stays fixed, and its error is then not estimated. `converged` requires both
-errors within their tolerance.
+errors within their tolerance. The errors `fourier_error` and `mesh_error` are the last change $d$ or, where the
+changes shrink by a ratio $q>1/2$, $d\,q/(1-q)$.
 
 `smooth_start = m, n` is for a plasma that is unstable within its field period, where the energy
 minimum is rippled or absent. The minimum with the harmonics m, n is refined to `map_mpol`,

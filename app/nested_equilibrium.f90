@@ -23,6 +23,7 @@ program nested_equilibrium
         sf_external_field_t, sf_mgrid_field_set_currents
     use milca_spline_fourier_start, only: sf_map_start, sf_map_prolong
     use milca_nested_error, only: nested_band_t, nested_error_band
+    use milca_refinement_band, only: refinement_band
     use milca_spline_fourier_flux, only: sf_flux
     use milca_ideal_flux_vmec, only: band_file, vmec_flux_t, vmec_force_error
     use milca_map_spectrum, only: map_lowest
@@ -412,7 +413,7 @@ contains
 
     subroutine sf_raise(modes, confirmed, sf, sf_report, surfaces, current_edge, fold_bound)
         ! Levels of map_mpol + 2 and map_ntor + 2, or of 3/2 the radial
-        ! elements, until the change is within its tolerance. confirmed when
+        ! elements, until the error estimated from the last changes is within its tolerance. confirmed when
         ! the first one is, or when no further level reduces the change.
         logical, intent(in) :: modes
         logical, intent(out) :: confirmed
@@ -420,7 +421,7 @@ contains
         type(sf_map_report_t), intent(inout) :: sf_report
         type(bootstrap_surface_t), allocatable, intent(inout) :: surfaces(:)
         real(dp), intent(inout) :: current_edge, fold_bound
-        real(dp) :: error, before, target
+        real(dp) :: error, before, target, ratio
         integer :: k
         target = merge(fourier_tolerance, mesh_tolerance, modes)
         before = huge(1.0_dp)
@@ -438,10 +439,12 @@ contains
             error = change()
             print '(3(a,i0),a,es10.3)', 'spline_fourier level: map_mpol ', map_mpol, &
                 ', map_ntor ', map_ntor, ', radial_elements ', radial_elements, ', change ', error
+            ratio = error/before; before = error
+            ! where the changes shrink slowly, the rest is larger than the last one
+            if (ratio < 1) error = refinement_band(0.0_dp, error, ratio)
             if (modes) fourier_error = error
             if (.not. modes) mesh_error = error
-            if (error <= target .or. error >= before .or. solve_status /= SF_OK) exit
-            before = error
+            if (error <= target .or. ratio >= 1 .or. solve_status /= SF_OK) exit
         end do
         confirmed = k == 1 .or. error > target
     end subroutine
@@ -641,10 +644,10 @@ contains
         call result%write('map_ntor', real(map_ntor, dp), '1', 'toroidal modes of the map')
         call result%write('radial_elements', real(radial_elements, dp), '1', 'radial elements')
         if (automatic_mpol .or. automatic_ntor) call result%write('fourier_error', fourier_error, '1', &
-            'largest change of wb (relative), raxis/aminor_p and iota on axis and edge' &
-            //' from the last raise of the modes')
+            'error of wb (relative), raxis/aminor_p and iota on axis and edge' &
+            //' from the last raises of the modes')
         if (automatic_mesh) call result%write('mesh_error', mesh_error, '1', &
-            'the same change from the last raise of radial_elements')
+            'the same error from the last raises of radial_elements')
         call result%write('volume_p', volume, 'm^3', 'plasma volume')
         call result%write('aminor_p', sqrt(area/pi), 'm', 'sqrt of mean cross-section area / pi')
         call result%write('rmajor_p', volume/(2*pi*area), 'm', 'volume / (2 pi mean area)')
