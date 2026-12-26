@@ -398,17 +398,18 @@ contains
         status = SF_OK
     end subroutine
 
-    subroutine sf_map_resized(from, finer, map, status)
+    subroutine sf_map_resized(from, finer, map, status, harmonics)
         !! map: the state from in a richer or a poorer space. Finer means two more poloidal harmonics, one
         !! more toroidal one unless axisymmetric, 3/2 the elements and with sheets the elements at them
         !! halved once more. A poorer space has to hold the harmonics of a fixed edge and to leave two
-        !! elements in every region.
+        !! elements in every region. harmonics = .false. changes the elements alone.
         type(sf_map_t), intent(in) :: from
         logical, intent(in) :: finer
         type(sf_map_t), intent(out) :: map
         integer, intent(out) :: status
+        logical, intent(in), optional :: harmonics
         real(dp), parameter :: absent = 1e-12_dp
-        integer :: k, l, elements, halvings, step
+        integer :: k, l, elements, halvings, step, change
         logical :: free
         status = SF_BAD_INPUT
         if (from%annulus) return
@@ -417,7 +418,9 @@ contains
         elements = merge((3*from%elements + 1)/2, (2*from%elements + 1)/3, finer)
         halvings = from%halvings
         if (from%nregion > 1) halvings = max(0, halvings + step)
-        associate (mpol => from%mpol + 2*step, ntor => from%ntor + merge(step, 0, from%ntor > 0))
+        change = step
+        if (present(harmonics)) change = merge(step, 0, harmonics)
+        associate (mpol => from%mpol + 2*change, ntor => from%ntor + merge(change, 0, from%ntor > 0))
             if (mpol < 2 .or. (from%ntor > 0 .and. ntor < 1) .or. elements < 2*from%nregion) return
             if (.not. free .and. any(abs(from%y(from%nbasis, :, SF_R:SF_Z)) > absent*maxval(abs( &
                 from%y(from%nbasis, :, SF_R:SF_Z))) .and. spread(from%m > mpol .or. abs(from%n) > ntor, 2, 2))) return

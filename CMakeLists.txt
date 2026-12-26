@@ -728,6 +728,7 @@ target_sources(milca_mhd PRIVATE src/generated/milca_ideal_map_leaves.f90
     src/mhd/nested_solver.f90
     src/mhd/refinement_band.f90
     src/mhd/nested_error.f90
+    src/mhd/flux_map_error.f90
     src/mhd/nested_current.f90
     src/mhd/nested_operation.f90
     src/mhd/map_spectrum.f90
@@ -2037,6 +2038,8 @@ endforeach()
 # QA, the direct map above, as both are upper bounds) and the axis (zero of u)
 # to 5e-5 m. The direct map takes a prescribed iota only, so the app must
 # refuse prescribe_current (REJECT).
+# BAND: axis of the inverse map with 18 elements, 10 and 8 harmonics, and the
+# distance of the surfaces to the direct map with 12 elements, 8 and 7.
 foreach(case qa_lowres)
     set(dir ${CMAKE_SOURCE_DIR}/test/data/gvec-match/public/${case})
     file(STRINGS ${dir}/case.txt spec)
@@ -2049,7 +2052,7 @@ foreach(case qa_lowres)
         -DCHECK=$<TARGET_FILE:test_spline_fourier_gvec_app> -DDECK=${dir}/input.${case}
         "-DRESOLUTION=${resolution}" -DKEYS=${dir}/milca.keys "-DEXTRA=direction = 'direct',"
         "-DREJECT=prescribe_current = .true.,"
-        -DWGVEC=${wgvec} -DTOLW=1e-9 -DAXIS=${dir}/gvec_axis.txt -DTOLAXIS=5e-5
+        -DWGVEC=${wgvec} -DTOLW=1e-9 -DAXIS=${dir}/gvec_axis.txt -DTOLAXIS=5e-5 "-DBAND=1.0038049\\;1.4e-5"
         -DWORK=${CMAKE_BINARY_DIR}/nested-sf-direct-vs-gvec-${case}
         -P ${CMAKE_SOURCE_DIR}/test/check_spline_fourier_gvec_app.cmake)
     set_tests_properties(equilibrium_nested_sf-direct-vs-gvec-${case} PROPERTIES
