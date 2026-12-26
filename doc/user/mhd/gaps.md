@@ -24,8 +24,7 @@ an unexplained result, *missing* a part that is not built. The order of work is 
 |---|---|---|
 | 3D | open | without the setting `aligned` a truncated Fourier set hides pressure-driven modes |
 | 3D, precise QA | open | from 2 % beta the lowest eigenvalue does not converge on a fixed range of n |
-| 3D | missing | feedback coils around a stellarator |
-| 3D | missing | anisotropic pressure, which [`nested_equilibrium`](../nested-equilibrium.md#lowest-ideal-mode) has, with the ideal modes of a fixed edge |
+| 3D | missing | derivatives in the ratio \(T_\perp/T_\parallel\) and the critical field of an [anisotropic pressure](../nested-equilibrium.html), and the kinetic response of its particles to a mode |
 | 2D | open | marginal \(\beta_p\) of the internal kink at \(q_0=0.99\) lies 0.015 to 0.021 below the curve of Kerner et al. (1998) |
 | 1D | open | growth-rate maxima of two external-kink scans: 0.01060 against 0.0102 ± 0.0002 and 0.001503 against 0.00147 |
 | 1D averaged stellarator | open | beta threshold and width for a locally flattened pressure in Carreras et al. (2001) not reproduced |
