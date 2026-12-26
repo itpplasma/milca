@@ -21,9 +21,10 @@ program nested_equilibrium
     use milca_spline_fourier_free_boundary, only: sf_direct_field_t, sf_direct_field_read, &
         sf_direct_field_flip, sf_vacuum_t, sf_mgrid_field_t, sf_vacuum_export, &
         sf_external_field_t, sf_mgrid_field_set_currents
-    use milca_spline_fourier_start, only: sf_map_start, sf_map_prolong
+    use milca_spline_fourier_start, only: sf_map_start, sf_map_prolong, sf_map_resized
     use milca_nested_error, only: nested_band_t, nested_error_band
-    use milca_refinement_band, only: refinement_band
+    use milca_refinement_band, only: refinement_band, settled_ratio, largest_ratio
+    use milca_flux_map_error, only: sfu_quantities, sfu_distance
     use milca_spline_fourier_flux, only: sf_flux
     use milca_ideal_flux_vmec, only: band_file, vmec_flux_t, vmec_force_error
     use milca_map_spectrum, only: map_lowest
@@ -36,7 +37,7 @@ program nested_equilibrium
     use milca_spline_fourier_sensitivity, only: sf_linear_t
     use milca_spline_fourier_flux_map, only: sfu_map_t, sfu_report_t, sfu_init, sfu_start, &
         sfu_solve, sfu_point, sfu_surface_point, sfu_energy, sfu_solve_free, sfu_circulation, &
-        SFU_OK, SFU_NOT_CONVERGED
+        SFU_OK, SFU_NOT_CONVERGED, SFU_BAD_INPUT
     use milca_mgrid_basis, only: mgrid_basis_t, mgrid_basis_init
     use milca_mgrid_file, only: mgrid_t, mgrid_read
     implicit none
@@ -1103,7 +1104,7 @@ contains
         close (unit)
     end subroutine
 
-    subroutine direct_free_boundary(fm, sf, report)
+    subroutine direct_free_boundary(fm, sf, report, vac, ok)
         ! The direct map with the last slot of the chart sf free
         ! (sfu_solve_free), the exterior of nested_vacuum, the plasma current
         ! held per solve and corrected by secant steps as in
@@ -1111,22 +1112,24 @@ contains
         type(sfu_map_t), intent(inout) :: fm
         type(sf_map_t), intent(inout) :: sf
         type(sfu_report_t), intent(inout) :: report
-        type(sf_vacuum_t) :: vac
+        type(sf_vacuum_t), intent(out) :: vac
+        integer, intent(out) :: ok
         type(sf_map_t) :: start
         real(dp) :: gamma_old, gamma_new, f_new, gamma_prev, f_prev, gscale
-        integer :: local, k, pass
+        integer :: k, pass
         ! with vacuum_tolerance, the sources are refined on the solved
         ! boundary and the solve repeated until its misfit is within it
         start = sf
         do pass = 1, 3
             call external_coils(sf)
-            call nested_vacuum(sf, coils, options, vac, local, message)
-            if (local /= SF_OK) call fail(trim(message))
+            call nested_vacuum(sf, coils, options, vac, ok, message)
+            if (ok /= SF_OK) return
             vac%hold_circulation = .true.
             ! the Schur complement is solved by LU: Newton takes the exact dF/dc
             vac%symmetric = .false.
-            call sfu_circulation(fm, sf, vac%circulation, local)
-            if (local /= SFU_OK) call fail('direct: wall circulation')
+            call sfu_circulation(fm, sf, vac%circulation, ok)
+            message = 'direct: wall circulation'
+            if (ok /= SFU_OK) return
             do k = 1, 30
                 if (k == 1) then
                     call sfu_solve_free(fm, sf, vac, tolerance, max_iterations, report, solve_status, &
@@ -1137,8 +1140,8 @@ contains
                         verbose=sf_verbose(), gradient_scale=gscale)
                 end if
                 gamma_old = vac%circulation
-                call sfu_circulation(fm, sf, gamma_new, local)
-                if (local /= SFU_OK) call fail('direct: wall circulation')
+                call sfu_circulation(fm, sf, gamma_new, ok)
+                if (ok /= SFU_OK) return
                 f_new = gamma_new - gamma_old
                 print '(a,i0,a,i0,a,i0,a,f9.2,a,es20.12,es10.2)', 'direct free boundary: status ', &
                     solve_status, ', Newton ', report%iterations, ', vacuum fits ', vac%solves, &
@@ -1155,7 +1158,6 @@ contains
             print '(a,es10.3,a,i0,a,es10.3)', 'direct free boundary: Neumann fit residual ', &
                 vac%fit_residual, ', sources ', size(vac%ys, 2), ', stiffness asymmetry ', &
                 vac%asymmetry
-            call export_vacuum(vac)
             print '(a,es10.3)', 'direct free boundary: max boundary shift from the inverse-map ' &
                 //'free boundary (m) ', boundary_shift(start, sf)
             if (.not. vacuum_tolerance > 0 .or. vac%fit_residual <= vacuum_tolerance) exit
@@ -1274,11 +1276,11 @@ contains
         ! degree, modes and grid.
         type(sf_map_t), intent(inout) :: sf
         integer, intent(in) :: mp, nt
-        type(sf_map_t) :: basis
         type(sf_map_report_t) :: sf_report
         type(sfu_map_t) :: fm
         type(sfu_report_t) :: report
-        real(dp) :: current_edge, energy, mag, t0, t1, inverse, rz(2), u(2), du(2, 3)
+        type(sf_vacuum_t) :: vac
+        real(dp) :: energy, t0, t1, inverse, u(2), du(2, 3), q(4)
         integer :: rate, count0, count1, i, j, k, local
         call system_clock(count0, rate)
         if (direct_chart == 'solved') then
@@ -1294,20 +1296,15 @@ contains
         end if
         call system_clock(count1)
         t0 = real(count1 - count0, dp)/rate
-        call sf_map_init(basis, nfp, mp, nt, radial_elements, degree, angular_points(1), &
-            angular_points(2), 0, status)
-        if (status /= SF_OK) call fail('direct: basis')
-        call sfu_init(fm, basis, sf, profile, phiedge, 1.0_dp, status)
-        if (status /= SFU_OK) call fail('direct: chart')
-        call sfu_start(fm)
-        call sfu_solve(fm, tolerance, max_iterations, report, solve_status, verbose=sf_verbose())
-        if (free_boundary .and. solve_status == SFU_OK) call direct_free_boundary(fm, sf, report)
+        call direct_solve(sf, mp, nt, fm, report, vac, local)
+        if (local /= SFU_OK) call fail(trim(message))
+        if (free_boundary) call export_vacuum(vac)
         call system_clock(count1)
         t1 = real(count1 - count0, dp)/rate - t0
         if (solve_status /= SFU_OK) print '(a,i0)', 'direct: Newton status ', solve_status
-        call sfu_energy(fm, energy, status, magnetic=mag)
-        call sf_map_integrals(sf, volume, area, magnetic, kinetic, current_edge, status)
-        magnetic = mag; kinetic = mag - energy
+        call sfu_quantities(fm, sf, q, area, local)
+        if (local /= SFU_OK) call fail('direct: no zero of u (magnetic axis)')
+        magnetic = q(1); kinetic = q(2); volume = q(3); raxis = q(4); energy = q(1) - q(2)
         ! inverse check on the solved chart: s(u(X(rho, theta, phi))) - rho^2
         inverse = -1
         if (direct_chart == 'solved') then
@@ -1321,12 +1318,6 @@ contains
                 end do
             end do
         end if
-        raxis = 0
-        do k = 0, 63
-            call sfu_surface_point(fm, sf, 0.0_dp, 0.0_dp, 2*pi*k/(64*nfp), rz, local)
-            if (local /= SFU_OK) call fail('direct: no zero of u (magnetic axis)')
-            raxis = raxis + rz(1)/64
-        end do
         print '(a,i0,a,i0,a,i0,a,i0,a,i0,a,es24.15,a,f9.3,a,f9.3,a,es10.2)', 'direct: elements ', &
             radial_elements, '  degree ', degree, '  mpol ', mp, '  ntor ', nt, '  Newton ', &
             report%iterations, '  W ', energy, '  chart s ', t0, '  solve s ', t1, &
@@ -1354,9 +1345,82 @@ contains
             'max |s(u(X(rho,theta,phi))) - rho^2| on the solved chart (-1: not computed)')
         call result%write('solve_seconds', t1, 's', 'direct map setup and Newton')
         call result%write('chart_seconds', t0, 's', 'chart solve (direct_chart = solved)')
+        if (error_band .and. solve_status == SFU_OK) call direct_error_bands(fm, sf, q)
         call result%close()
         call direct_export(fm, sf, energy, report, t0 + t1)
         if (solve_status /= SFU_OK) stop 1
+    end subroutine
+
+    subroutine direct_solve(chart, mp, nt, fm, report, vac, ok)
+        ! The direct map with mp and nt harmonics on the chart, whose edge moves in free boundary. Sets solve_status.
+        type(sf_map_t), intent(inout) :: chart
+        integer, intent(in) :: mp, nt
+        type(sfu_map_t), intent(out) :: fm
+        type(sfu_report_t), intent(out) :: report
+        type(sf_vacuum_t), intent(out) :: vac
+        integer, intent(out) :: ok
+        type(sf_map_t) :: basis
+        message = 'direct: basis'
+        call sf_map_init(basis, nfp, mp, nt, chart%elements, degree, chart%ntheta, chart%nphi, 0, ok)
+        if (ok /= SF_OK) return
+        message = 'direct: chart'
+        call sfu_init(fm, basis, chart, profile, phiedge, 1.0_dp, ok)
+        if (ok /= SFU_OK) return
+        call sfu_start(fm)
+        call sfu_solve(fm, tolerance, max_iterations, report, solve_status, verbose=sf_verbose())
+        if (free_boundary .and. solve_status == SFU_OK) call direct_free_boundary(fm, chart, report, vac, ok)
+    end subroutine
+
+    subroutine direct_error_bands(fm, chart, q)
+        ! Bands of the results q (sfu_quantities) from the solves in two poorer spaces. The given map stays the result.
+        ! A chart with a fixed edge keeps the harmonics that the edge needs.
+        type(sfu_map_t), intent(in) :: fm
+        type(sf_map_t), intent(in) :: chart
+        real(dp), intent(in) :: q(4)
+        character(*), parameter :: about = 'estimated error band of '
+        type(sf_map_t) :: charts(0:2)
+        type(sfu_map_t) :: maps(0:2)
+        type(sfu_report_t) :: report
+        type(sf_vacuum_t) :: vac
+        real(dp) :: v(4, 0:2), distance(2), ratio, error(4), section
+        integer :: k, ok, solved, mp, nt
+        solved = solve_status
+        charts(0) = chart; maps(0) = fm; v(:, 0) = q
+        do k = 1, 2
+            mp = maps(k - 1)%b%mpol - 2; nt = max(maps(k - 1)%b%ntor - 1, min(maps(k - 1)%b%ntor, 1))
+            ok = SFU_BAD_INPUT
+            if (mp < 1) exit
+            call sf_map_resized(charts(k - 1), .false., charts(k), ok, harmonics=free_boundary)
+            if (ok == SF_OK) call direct_solve(charts(k), mp, nt, maps(k), report, vac, ok)
+            if (ok == SFU_OK) ok = solve_status
+            if (ok == SFU_OK) call sfu_quantities(maps(k), charts(k), v(:, k), section, ok)
+            if (ok == SFU_OK) call sfu_distance(maps(k - 1), charts(k - 1), maps(k), charts(k), distance(k), ok)
+            if (ok /= SFU_OK) exit
+        end do
+        solve_status = solved
+        if (ok /= SFU_OK) then
+            call result%attribute('error_band', 'not available: no equilibrium at two coarser resolutions')
+            print '(a)', 'error band: no equilibrium at two coarser resolutions'
+            return
+        end if
+        ratio = settled_ratio(distance(2), distance(1))
+        call result%write('error_ratio', ratio, '1', &
+            'change of the flux surfaces in the second refinement / that in the first')
+        if (ratio > largest_ratio) then
+            call result%attribute('error_band', 'none: the resolution is too low, the changes do not shrink')
+            print '(a,f6.2)', 'error band: none, the changes do not shrink, ratio', ratio
+            return
+        end if
+        call result%attribute('error_band', 'estimated from two coarser resolutions')
+        error = refinement_band(v(:, 1) - v(:, 2), v(:, 0) - v(:, 1), ratio)
+        distance(1) = refinement_band(0.0_dp, distance(1), ratio)
+        call result%write('surfaces_error', distance(1), 'm', &
+            'estimated root mean square distance of the flux surfaces from the exact ones')
+        call result%write('wb_error', error(1)/(4*pi**2), 'T^2 m^3', about//'wb')
+        call result%write('betatotal_error', (error(2) + q(2)/q(1)*error(1))/q(1), '1', about//'betatotal')
+        call result%write('volume_p_error', error(3), 'm^3', about//'volume_p')
+        call result%write('raxis_error', error(4), 'm', about//'the axis radius')
+        print '(a,es9.2,a)', 'flux surfaces within ', distance(1), ' m root mean square'
     end subroutine
 
     subroutine direct_export(fm, sf, energy, report, seconds)

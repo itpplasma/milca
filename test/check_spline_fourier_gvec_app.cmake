@@ -3,7 +3,8 @@
 # (test_spline_fourier_gvec_app). KEYS: extra namelist keys (optional file),
 # EXTRA: further keys (optional string, e.g. direction = 'direct',).
 # REJECT: keys (optional string) that the app must refuse with an error stop
-# naming the first key.
+# naming the first key. BAND: axis radius and distance of the flux surfaces
+# (m) that the error bands have to hold (optional list).
 file(REMOVE_RECURSE "${WORK}")
 file(MAKE_DIRECTORY "${WORK}/output")
 execute_process(COMMAND "${IMPORT}" --format vmec "${DECK}" base.nml
@@ -49,7 +50,7 @@ if(NOT status EQUAL 0)
 endif()
 set(args "${WORK}/output/nested_equilibrium.nc" "${WGVEC}" "${TOLW}")
 if(AXIS)
-    list(APPEND args "${WORK}/out/axis.txt" "${AXIS}" "${TOLAXIS}")
+    list(APPEND args "${WORK}/out/axis.txt" "${AXIS}" "${TOLAXIS}" ${BAND})
 endif()
 execute_process(COMMAND "${CHECK}" ${args} RESULT_VARIABLE status OUTPUT_VARIABLE out
     ERROR_VARIABLE err)

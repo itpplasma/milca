@@ -219,7 +219,7 @@ Invalid input stops with an error. The mean area is int dV/R / (2 pi).
 With `error_band` the program solves the equilibrium at two other resolutions, coarser ones where possible, and writes the estimated distance of
 each result from the exact equilibrium: `surfaces_error` (m, root mean square over the flux surfaces), `wb_error`,
 `betatotal_error`, `volume_p_error`, `raxis_error`, `iotaf_axis_error`, `iotaf_edge_error`. The attribute
-`error_band` says how the band was obtained or why there is none. With `error_ratio` above 0.8 the resolution is
+`error_band` says how the band was obtained or why there is none. With `direction = 'direct'` the other two are always coarser. With `error_ratio` above 0.8 the resolution is
 too low for a band. With `wout_file` = `X.nc` the neighbouring resolution goes to `X_band.nc`, from which
 [`mhd_stability`](mhd/stability.html) finds the error of its growth rate. With `bootstrap` the current is held. The bands contain neither the uncertainty of the input nor that of the model
 ([derivation](../../docs/spline-fourier-map.md#error-bands)).

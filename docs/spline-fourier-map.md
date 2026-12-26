@@ -281,6 +281,9 @@ halving in the norm of the energy. The assumption that q holds beyond \(u_2\) is
   1e-8 suffices, because the last steps move the angle within the surfaces.
 - A result \(f\) derived from the equilibrium, such as a growth rate, has the band
   \(\lvert f(u_1)-f(u_2)\rvert\,q/(1-q)\) around \(f(u_2)\). `nested_equilibrium` writes the neighbour and the factor next to `wout_file`.
+- `direction = 'direct'` takes the same rule from two coarser solves. With a fixed edge its chart keeps the harmonics of the edge and only the
+  direct map loses some. For precise QA with 8 elements and 6 harmonics the band of the surfaces is 2.3e-5 m, the distance to 12 elements and 8
+  harmonics is 1.4e-5 m, and the axis is 8e-7 m from that of the inverse map with 18 elements.
 - Elements and harmonics change together. For a rotating ellipse (N = 5, iota from 0.86 to 0.96) more elements move the surfaces by
   8e-6 m at m <= 4 and by 4.3e-4 m at m <= 9, so bands of separate refinements do not add up.
 
