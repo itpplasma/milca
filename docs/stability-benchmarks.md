@@ -23,7 +23,7 @@ The status follows the [rule for comparisons](error-control-strategy.md#comparis
 | [tearing mode in full MHD](#tearing-mode-of-a-cylinder-in-full-mhd) | own reduced-MHD solution | linear rate, energy and decay rate of the island of a long cylinder within 0.1 %, 0.1 % and 1 % | verified |
 | [the same in a torus](#tearing-mode-of-a-torus-in-full-mhd) | flux-coordinate solver, own cylinder | linear rate within 0.06 %, energy of the island at R_0 = 10 a within 0.2 % of the cylinder | verified |
 | [the same in a stellarator](#tearing-mode-of-a-rotating-ellipse-in-full-mhd) | flux-coordinate solver | linear rate of a rotating ellipse within 0.6 % | verified, saturation open |
-| [pressure-driven modes in full MHD](#pressure-driven-modes-of-a-torus-in-full-mhd) | flux-coordinate solver | linear rates of a tokamak at n = 2 and 4 within 1.0 to 1.6 %, 4.3 % at n = 2 with low viscosity | undecided: the extrapolation to zero diffusion explains part of the 4.3 %. Saturation open |
+| [pressure-driven modes in full MHD](#pressure-driven-modes-of-a-torus-in-full-mhd) | flux-coordinate solver | linear rates of a tokamak at n = 2 and 4 within 1.0 to 1.6 %, 4.3 % at n = 2 with low viscosity. Energies up to saturation within 1 % on 12 and 16 rings | undecided: the extrapolation to zero diffusion explains part of the 4.3 %. Saturation without a second code |
 | [quasi-helical](#quasi-helical-interchange-4-4) | CASTOR3D | within 2.4 % | undecided: the source rounds iota_0 |
 | [Hessian of the map energy](#hessian-of-the-map-energy) | own second route | torus 1.3e-6, precise QA energies converge to each other | verified |
 | [the same with anisotropic pressure](#hessian-of-the-map-energy) | straight pinch, own radial eigenproblem | torus within 2e-4 of the pinch in the limit of large aspect ratio, for T_perp = T_par and 3 T_par | verified |
@@ -1222,6 +1222,25 @@ Growth rates in units of 1e-3 v_A/a, with the Alfven speed v_A and the minor rad
 - Uniform resistivity instead of the profile gives 1.955 instead of 2.261 at n = 2 and Prandtl number 10.
 - Next to each other lie several unstable modes. At Prandtl number 1 a search that returned one mode found 3.07 at n = 2 and 8.41 at n = 4 instead of the
   fastest ones.
+
+**Saturation.** The mode n = 4 at Prandtl number 10 and chi = 1e-5 with the harmonics n = 0, 4 and 8, energies in units of 1e-6 where the
+magnetic field of the equilibrium has 98.2:
+
+| time (a/v_A) | rings | field, n = 4 | flow, n = 4 | flow, n = 0 |
+|---|---|---|---|---|
+| 2500 | 12 | 37.3 | 13.1 | 25.8 |
+| | 16 | 37.5 | 13.3 | 26.6 |
+| 3000 | 12 | 22.3 | 8.3 | 88.1 |
+| | 16 | 22.1 | 8.3 | 88.8 |
+| 3500 | 12 | 15.1 | 6.2 | 43.3 |
+| | 16 | 15.0 | 6.2 | 42.9 |
+| 5000 | 12 | 11.8 | 5.7 | 15.6 |
+| 12000 | 12 | 6.8 | 5.4 | 20.2 |
+
+- With this dissipation the linear limit is a soft one. The field of the mode reaches 4e-7 of the energy of the equilibrium field and then falls by a factor of five.
+- While the mode decays an axisymmetric flow grows, which at t = 3000 holds four times the energy of the mode's field.
+- 8 rings are too few: a linear rate of 2.49e-3 instead of 3.20e-3, the peak at t = 3100 instead of 2500 and 28 % lower.
+- n = 12 in addition changes the energies by less than 0.1 % (8 rings).
 
 ## Tearing mode of a rotating ellipse in full MHD
 
