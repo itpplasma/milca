@@ -12,7 +12,8 @@ break RESULT SIGMA LENGTH SEED COILS OUT [REVERSED]
                              the same with the part of the sample that breaks the symmetry
 second RESULT SIGMA LENGTH OUT REVERSED [OUT REVERSED ...]
                              mean and spread of the growth rate to second order, from a RESULT
-                             whose displaced_coils are these files
+                             whose displaced_coils are these files, or COILS and these files. COILS is needed
+                             with displaced_nfp, where the mode has more harmonics than that of growth_rate
 descend RESULT SIZE COILS OUT
                              the same for the displacement of root mean square SIZE (m) that
                              lowers the growth rate most
@@ -138,6 +139,9 @@ def main():
             rates = f["displaced_growth_rate"][:]
             v = f["displaced_growth_coil_points"]
             slopes = np.transpose(v[:], [v.dimensions.index(k) for k in ("file", "point", "xyz")])
+        if len(rates) > len(files):
+            rate, g = rates[0], slopes[0]
+            rates, slopes = rates[1:], slopes[1:]
         turns = images(x, periods(files[0]))
         spread = [covariance(x[a:b], sigma, length) for a, b in zip(first[:-1], first[1:])]
 

@@ -117,7 +117,7 @@ derivatives in coils, boundary and profiles.
 | ideal, resistive and wall modes, all mode families | optimize, assess | done, D | H7 |
 | pressure limit from growth rates | optimize, assess | done, D | |
 | resonant error field, island width | tolerances | done, D | |
-| spread of growth rates from coil errors | tolerances | done to second order for errors with the symmetry of the coils | H2 |
+| spread of growth rates from coil errors | tolerances | done to second order, with and without the symmetry of the coils | H2 |
 | equilibrium with islands and pressure in real coils | assess | done, D, [W7-X](../benchmarks/coil-box-w7x/README.md#pressure-against-the-nested-state) | C2 |
 | growth rates of stellarators with islands | assess | reduced MHD done, [saturated island of an ellipse](stability-benchmarks.md#saturation-of-a-tearing-mode) stable, [W7-X in its coils](../benchmarks/coil-box-w7x/README.md#growth-rates-of-the-box-state) runs. Open: convergence in the toroidal harmonics on a device | S9b |
 | tearing mode up to saturation | assess | reduced MHD done in tokamaks, [in a stellarator](stability-benchmarks.md#saturation-of-a-tearing-mode) without a second code | G2 |
@@ -135,7 +135,7 @@ derivatives in coils, boundary and profiles.
 
 | Step | Content | Gate |
 |---|---|---|
-| H2 (done) | [second derivatives](../benchmarks/coil-tolerances/README.md) of growth rate and resonant field along any direction (MD8), mean and spread for random coil errors | curvature from derivatives and from rates within 2.3 % along the steepest direction, four random pairs of coil sets. Open: errors that break the symmetry |
+| H2 (done) | [second derivatives](../benchmarks/coil-tolerances/README.md) of growth rate and resonant field along any direction (MD8), mean and spread for random coil errors | curvature from derivatives and from rates within 2.3 % along the steepest direction, four random pairs of coil sets, two more without symmetry |
 | H3 (saturation in a stellarator open) | [`toroidal_evolution`](vrmhd-torus.md#program) with toroidal harmonics about an axisymmetric state, [`stellarator_evolution`](vrmhd-torus.md#mapped-torus) on the mapped torus | linear rate within 0.06 % of the flux-coordinate solver in a torus and 0.6 % in a [rotating ellipse](stability-benchmarks.md#tearing-mode-of-a-rotating-ellipse-in-full-mhd). Energy of the saturated island of the torus within 0.2 % of the cylinder. Open: saturated island of the ellipse |
 | H4 (done) | `toroidal_evolution` for a pressure-driven mode, which reduced MHD without parallel flow suppresses, above the ideal limit | growth rate of the linear solver, energy balance, two resolutions |
 | H5 (done) | [reduced MHD with a rotating plasma and a static error field](stability-benchmarks.md#penetration-of-an-error-field) | threshold within 2.8 % of a cylinder, of which 2 % vanish with (a/R_0)^2 |

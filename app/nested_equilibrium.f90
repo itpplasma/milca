@@ -27,7 +27,7 @@ program nested_equilibrium
     use milca_map_spectrum, only: map_lowest
     use milca_nested_solver, only: nested_options_t, nested_fixed_boundary, nested_trust_solve, &
         nested_smooth, nested_free_boundary, nested_flux_surface, nested_slice_start, &
-        nested_vacuum, nested_newton_estimate
+        nested_vacuum, nested_newton_estimate, nested_unfold
     use milca_nested_current, only: nested_match_current, nested_iota_surfaces
     use milca_makegrid_circuits, only: makegrid_circuits_read
     use milca_coil_growth, only: coil_slope_t, coil_growth_t, coil_growth, coil_symmetry
@@ -113,6 +113,9 @@ program nested_equilibrium
     ! displaced_coils: MAKEGRID files with the coils of coils_file at other places. The equilibrium follows
     ! each of them from the solution, with growth rate and derivatives as for coil_growth_file
     character(512) :: displaced_coils(64)
+    ! the symmetry of the displaced coils: a divisor of nfp (0: nfp), no stellarator symmetry
+    integer :: displaced_nfp
+    logical :: displaced_lasym
     ! symmetry_surfaces: s of the surfaces on which the deviation from the quasi-symmetry
     ! helicity is taken, written with the same derivatives
     real(dp) :: symmetry_surfaces(16)
@@ -205,7 +208,7 @@ program nested_equilibrium
         map_mpol, lambda_form, angular_points, raxis_cc, zaxis_cs, direction, direct_chart, &
         deck_raxis_cc, deck_zaxis_cs, curve_c, curve_s, normal_c, normal_s, &
         bootstrap, density, electron_temperature, ion_temperature, effective_charge, helicity, wout_file, &
-        coil_growth_file, displaced_coils, symmetry_surfaces, hot_pressure, hot_anisotropy, hot_critical_field, &
+        coil_growth_file, displaced_coils, displaced_nfp, displaced_lasym, symmetry_surfaces, hot_pressure, hot_anisotropy, hot_critical_field, &
         mass_density
 
     nfp = 1; mpol = 1; ntor = 0; phiedge = 1
@@ -221,7 +224,7 @@ program nested_equilibrium
     map_ntor = -1; fourier_tolerance = 1e-4_dp
     mesh_tolerance = 1e-4_dp
     iota_nodes = -1
-    wout_file = ''; coil_growth_file = ''; displaced_coils = ''; symmetry_surfaces = -1
+    wout_file = ''; coil_growth_file = ''; displaced_coils = ''; displaced_nfp = 0; displaced_lasym = .false.; symmetry_surfaces = -1
     free_boundary = .false.; mgrid_file = ''; external_sources = ''; coils_file = ''; extcur = 0; mgrid_degree = 5
     vacuum_alpha = 0.6_dp; vacuum_sources = 0; vacuum_tolerance = 0; vacuum_stiffness_every = 1; free_mpol_start = 6
     free_bordered = .true.; free_solver = 'newton'; free_angle = 'frozen'
@@ -831,40 +834,50 @@ contains
                 'd growth_rate / d ln(current) of each coil', dims='coil')
             call result%write('growth_coil_points', growth%points, '1/s/m', &
                 'd growth_rate / d point of the coils', dims='xyz,point')
-            if (len_trim(displaced_coils(1)) > 0) call follow_coils(sf, sf_report, coils, growth)
+            if (len_trim(displaced_coils(1)) > 0) call follow_coils(linear, sf_report, coils, growth)
         end select
     end subroutine
 
-    subroutine follow_coils(sf, sf_report, start, first)
+    subroutine follow_coils(linear, sf_report, start, first)
         ! Growth rates and derivatives for each file of displaced_coils. The harmonics of the mode are
         ! those of the first state, found again by its largest one.
-        type(sf_map_t), intent(in) :: sf
+        type(sf_linear_t), intent(in) :: linear
         type(sf_map_report_t), intent(in) :: sf_report
         type(sf_direct_field_t), intent(in) :: start
         type(coil_growth_t), intent(in) :: first
-        type(sf_map_t) :: moved
-        type(sf_map_report_t) :: report
+        type(sf_map_t) :: whole
         type(sf_direct_field_t) :: field
         type(sf_vacuum_t) :: vac
-        type(sf_linear_t) :: linear
+        type(sf_linear_t) :: from, moved
         type(coil_growth_t) :: growth
+        type(nested_options_t) :: grid
         character(:), allocatable :: reason
-        character(256) :: note
         real(dp), allocatable :: rate(:), points(:, :, :)
-        integer :: k, files, ok
+        integer :: k, files, ok, turns
         files = count(len_trim(displaced_coils) > 0)
         allocate (rate(files), points(3, start%coils%nseg, files))
+        turns = 1
+        if (displaced_nfp > 0) turns = nfp/displaced_nfp
+        if (displaced_nfp < 0 .or. turns*max(1, displaced_nfp) /= merge(nfp, 1, displaced_nfp > 0)) &
+            call fail('displaced_nfp must divide nfp')
+        call nested_unfold(linear%map, turns, displaced_lasym, whole, ok)
+        if (ok /= SF_OK) call fail('displaced_nfp and displaced_lasym: the state cannot be unfolded')
+        ! the grid of the first exterior field, so that the first state stays a solution
+        grid = options
+        if (all(exterior%grid_run > 0)) grid%nystrom_grid = [1, turns]*exterior%grid_run
+        call exterior_of(whole, start, grid, vac)
+        call from%init(whole, ok, vac)
+        if (ok /= 0) call fail('displaced_coils: the equilibrium has no regular Hessian')
         do k = 1, files
-            moved = sf; report = sf_report
-            call read_coils(trim(displaced_coils(k)), sf, field)
+            call read_coils(trim(displaced_coils(k)), whole, field)
             if (field%coils%nseg /= start%coils%nseg .or. field%coils%ncoil /= start%coils%ncoil) &
                 call fail('displaced_coils: other coils than coils_file in '//trim(displaced_coils(k)))
-            call nested_free_boundary(moved, field, options, report, ok, note, vac, &
-                circulation=mu0*current_target(1.0_dp))
-            if (ok /= SF_OK) call fail('displaced_coils: '//trim(displaced_coils(k))//': '//trim(note))
-            call linear%init(moved, ok, vac)
-            if (ok /= 0) call fail('displaced_coils: the equilibrium has no regular Hessian')
-            call coil_growth(linear, moved, vac, field, trim(coil_growth_file), growth, reason)
+            call exterior_of(whole, field, grid, vac)
+            moved = from
+            call moved%follow(vac, tolerance*sf_report%initial_gradient, ok)
+            if (ok /= SF_OK) call fail('displaced_coils: no equilibrium near the first one for ' &
+                //trim(displaced_coils(k)))
+            call coil_growth(moved, moved%map, vac, field, trim(coil_growth_file), growth, reason, turns)
             if (len(reason) > 0) call fail('displaced_coils: '//reason)
             ! (m, n) and (-m, -n) are one harmonic
             if (.not. growth%rate > 0 .or. any([abs(growth%m), abs(growth%n), growth%m*growth%n] /= &
@@ -876,6 +889,21 @@ contains
             'growth rate for each file of displaced_coils', dims='file')
         call result%write('displaced_growth_coil_points', points, '1/s/m', &
             'its derivatives in the points of these coils', dims='xyz,point,file')
+    end subroutine
+
+    subroutine exterior_of(map, field, grid, vac)
+        ! The exterior of map in the coils of field at the prescribed plasma current
+        type(sf_map_t), intent(in) :: map
+        type(sf_direct_field_t), intent(in) :: field
+        type(nested_options_t), intent(in) :: grid
+        type(sf_vacuum_t), intent(out) :: vac
+        character(256) :: note
+        integer :: ok
+        call nested_vacuum(map, field, grid, vac, ok, note)
+        if (ok /= SF_OK) call fail('displaced_coils: '//trim(note))
+        vac%hold_circulation = .true.
+        vac%circulation = mu0*current_target(1.0_dp)
+        call vac%rebase(map)
     end subroutine
 
     subroutine spline_fourier_free_boundary(sf, sf_report)

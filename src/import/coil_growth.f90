@@ -33,11 +33,12 @@ module milca_coil_growth
     real(dp), parameter :: pi = acos(-1.0_dp), mu0 = 4e-7_dp*pi
     integer, parameter :: ns = 401 ! surfaces of the flux coordinates, as in the wout file
 contains
-    subroutine coil_growth(linear, map, vac, field, input, result, reason)
+    subroutine coil_growth(linear, map, vac, field, input, result, reason, turns)
         ! map and vac: converged state and its vacuum, coils of field. linear: from map and vac. input: file with the
         ! namelist &stability of mhd_stability, without its entries equilibrium and aligned.
         ! The harmonics of the mode in the angles of chart stay fixed. The plasma edge is free,
         ! without a wall or with the ideal wall of wall_file. reason: empty on success.
+        ! turns: the periods of map hold that many of those that input is written for.
         type(sf_linear_t), intent(inout) :: linear
         type(sf_map_t), intent(in) :: map
         type(sf_vacuum_t), intent(inout) :: vac
@@ -45,6 +46,7 @@ contains
         character(*), intent(in) :: input
         type(coil_growth_t), intent(out) :: result
         character(:), allocatable, intent(out) :: reason
+        integer, intent(in), optional :: turns
         type(vmec_flux_t) :: eq
         type(flux_gradient_t) :: points
         class(flux_equilibrium_t), allocatable :: ch
@@ -54,6 +56,9 @@ contains
         call read_program_input(input)
         ! The unknowns along the field depend on the equilibrium.
         aligned = .false.
+        if (present(turns)) then
+            nvz = turns*nvz; ksides = turns*ksides
+        end if
         if (problem /= 'ideal' .or. .not. free .or. wall > 0 .or. wall_conductance > 0 .or. &
             any(wall_openings(3:, :) > 0) .or. len_trim(coil_file) > 0 .or. &
             target < 0) then

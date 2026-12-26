@@ -23,7 +23,7 @@ The status follows the [rule for comparisons](error-control-strategy.md#comparis
 | [tearing mode in full MHD](#tearing-mode-of-a-cylinder-in-full-mhd) | own reduced-MHD solution | linear rate, energy and decay rate of the island of a long cylinder within 0.1 %, 0.1 % and 1 % | verified |
 | [the same in a torus](#tearing-mode-of-a-torus-in-full-mhd) | flux-coordinate solver, own cylinder | linear rate within 0.06 %, energy of the island at R_0 = 10 a within 0.2 % of the cylinder | verified |
 | [the same in a stellarator](#tearing-mode-of-a-rotating-ellipse-in-full-mhd) | flux-coordinate solver | linear rate of a rotating ellipse within 0.6 % | verified, saturation open |
-| [pressure-driven modes in full MHD](#pressure-driven-modes-of-a-torus-in-full-mhd) | flux-coordinate solver | linear rates of a tokamak at n = 2 and 4 within 1.0 to 1.6 %, 4.3 % at n = 2 with low viscosity. Energies up to saturation within 1 % on 12 and 16 rings | undecided: the extrapolation to zero diffusion explains part of the 4.3 %. Saturation without a second code |
+| [pressure-driven modes in full MHD](#pressure-driven-modes-of-a-torus-in-full-mhd) | flux-coordinate solver | linear rates of a tokamak at n = 2 and 4 within 1.0 to 1.6 %, 4.3 % at n = 2 with low viscosity. Energies up to saturation within 3 % on 12 and 16 rings | undecided: the extrapolation to zero diffusion explains part of the 4.3 %. Saturation without a second code |
 | [quasi-helical](#quasi-helical-interchange-4-4) | CASTOR3D | within 2.4 % | undecided: the source rounds iota_0 |
 | [Hessian of the map energy](#hessian-of-the-map-energy) | own second route | torus 1.3e-6, precise QA energies converge to each other | verified |
 | [the same with anisotropic pressure](#hessian-of-the-map-energy) | straight pinch, own radial eigenproblem | torus within 2e-4 of the pinch in the limit of large aspect ratio, for T_perp = T_par and 3 T_par | verified |
@@ -1235,7 +1235,9 @@ magnetic field of the equilibrium has 98.2:
 | 3500 | 12 | 15.1 | 6.2 | 43.3 |
 | | 16 | 15.0 | 6.2 | 42.9 |
 | 5000 | 12 | 11.8 | 5.7 | 15.6 |
+| | 16 | 11.8 | 5.7 | 15.9 |
 | 12000 | 12 | 6.8 | 5.4 | 20.2 |
+| | 16 | 6.8 | 5.4 | 20.3 |
 
 - With this dissipation the linear limit is a soft one. The field of the mode reaches 4e-7 of the energy of the equilibrium field and then falls by a factor of five.
 - While the mode decays an axisymmetric flow grows, which at t = 3000 holds four times the energy of the mode's field.

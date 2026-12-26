@@ -49,7 +49,7 @@ module milca_spline_fourier_trust
     implicit none
     private
     real(dp), parameter :: pi = acos(-1.0_dp)
-    public :: sf_trust_problem_t, sf_trust_init, sf_trust_solve, sf_slice_boundary, sf_trust_tangent
+    public :: sf_trust_problem_t, sf_trust_init, sf_trust_solve, sf_slice_boundary, sf_trust_tangent, tangential_part
 
     type, extends(constrained_problem_t) :: sf_trust_problem_t
         type(sf_map_t) :: map

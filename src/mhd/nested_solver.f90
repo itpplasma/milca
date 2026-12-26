@@ -9,7 +9,7 @@ module milca_nested_solver
         sf_map_initial, sf_map_solve, sf_map_report_t, sf_map_point, &
         sf_map_energy, sf_map_eliminate_lambda, sf_map_centroid_axis, sf_map_fold_check, &
         sf_map_free_boundary, sf_map_wave, sf_relaxed_status, SF_OK, SF_FOLDED, SF_R, SF_Z, &
-        SF_NOT_CONVERGED
+        SF_NOT_CONVERGED, SF_BAD_INPUT
     use milca_spline_fourier_trust, only: sf_trust_solve, sf_slice_boundary, sf_trust_tangent
     use milca_spline_fourier_free_boundary, only: sf_external_field_t, sf_vacuum_t, &
         sf_vacuum_init, sf_vacuum_circulation
@@ -20,7 +20,7 @@ module milca_nested_solver
     private
     public :: nested_options_t, nested_fixed_boundary, nested_trust_solve, nested_smooth
     public :: nested_free_boundary, nested_flux_surface, nested_slice_start, nested_vacuum
-    public :: nested_newton_estimate
+    public :: nested_newton_estimate, nested_unfold
 
     real(dp), parameter :: pi = acos(-1.0_dp)
 
@@ -169,6 +169,33 @@ contains
         mode = [(findloc(map%m == part%m(k) .and. map%n == part%n(k) .and. &
             map%odd == part%odd(k), .true., 1), k=1, part%nmode)]
         part%y = map%y(:, mode, :)
+    end subroutine
+
+    subroutine nested_unfold(map, turns, asymmetric, whole, status)
+        !! whole: the state of map in free boundary on turns of its field periods, without
+        !! stellarator symmetry if asymmetric, on the same points. It solves the same discrete
+        !! equations, now open to displacements with the lower symmetry.
+        type(sf_map_t), intent(in) :: map
+        integer, intent(in) :: turns
+        logical, intent(in) :: asymmetric
+        type(sf_map_t), intent(out) :: whole
+        integer, intent(out) :: status
+        integer :: k, at
+        status = SF_BAD_INPUT
+        if (turns < 1 .or. mod(map%nfp, turns) /= 0 .or. allocated(map%curve)) return
+        call sf_map_init(whole, map%nfp/turns, map%mpol, turns*map%ntor, map%nelem, map%degree, &
+            map%ntheta, turns*map%nphi, map%ngauss, status, harmonic=map%harmonic, &
+            asymmetric=asymmetric .or. map%asymmetric)
+        if (status /= SF_OK) return
+        call sf_map_set_profiles(whole, map%profile, map%phiedge, map%hot)
+        whole%chip = map%chip
+        if (allocated(map%current_target)) whole%current_target = map%current_target
+        do k = 1, map%nmode
+            at = findloc(whole%m == map%m(k) .and. whole%n == turns*map%n(k) .and. &
+                whole%odd == map%odd(k), .true., 1)
+            whole%y(:, at, :) = map%y(:, k, :)
+        end do
+        call sf_map_free_boundary(whole)
     end subroutine
 
     recursive subroutine nested_free_boundary(map, coils, options, report, status, message, vac, &

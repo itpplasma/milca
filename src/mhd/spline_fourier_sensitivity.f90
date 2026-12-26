@@ -11,8 +11,9 @@ module milca_spline_fourier_sensitivity
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_spline_fourier_map, only: sf_map_t, sf_map_dof, radial_values, point_fields, &
         add_point_gradient, current_weight, current_iota, indefinite_factor_t, &
-        indefinite_factor, indefinite_solve, sf_boundary_force_t, SF_OK, SF_BAD_INPUT, SF_LAMBDA
-    use milca_spline_fourier_trust, only: sf_trust_problem_t, sf_trust_init
+        indefinite_factor, indefinite_solve, sf_boundary_force_t, SF_OK, SF_BAD_INPUT, &
+        SF_NOT_CONVERGED, SF_LAMBDA
+    use milca_spline_fourier_trust, only: sf_trust_problem_t, sf_trust_init, tangential_part
     use milca_spline_fourier_leaves, only: sf_point_gradient, sf_point_hessian, &
         sf_point_chip_hessian
     use milca_spline_fourier_surfaces, only: sf_profile_basis
@@ -41,6 +42,7 @@ module milca_spline_fourier_sensitivity
         real(dp), allocatable :: basis_iota(:, :), basis_pressure(:, :), basis_hot(:, :)
     contains
         procedure :: init => linear_init
+        procedure :: follow => linear_follow
         procedure :: tangent => linear_tangent
         procedure :: adjoint => linear_adjoint
     end type sf_linear_t
@@ -100,6 +102,89 @@ contains
             1, map%nrad)
         call indefinite_factor(map, p%ab, self%factor, status, border, corner)
     end subroutine linear_init
+
+    subroutine linear_follow(self, boundary, tolerance, status)
+        !! From the state of self in free boundary to the one in the vacuum boundary, for
+        !! example of displaced coils, rebased to the state of self, to a gradient of tolerance.
+        !! Newton steps with K, which may be indefinite: the state can be a saddle point of the
+        !! energy, a plasma that is unstable to a displacement of the map's own symmetry, where
+        !! a minimisation leaves it. Near a marginal state a full step overshoots, so a step is
+        !! damped until the correction that the same factor gives at its end is shorter (the
+        !! natural monotonicity test of Deuflhard). The factor serves as long as the corrections
+        !! shrink by a factor of three, and a step it cannot take asks for a new one. Small
+        !! corrections alone do not end the iteration: the factor fixes the angle at the state
+        !! it was built for, and only one built at the new state shows the remaining gradient.
+        class(sf_linear_t), intent(inout) :: self
+        class(sf_boundary_force_t), target, intent(inout) :: boundary
+        real(dp), intent(in) :: tolerance
+        integer, intent(out) :: status
+        integer, parameter :: max_factors = 30
+        real(dp), parameter :: least_damping = 1e-3_dp
+        type(sf_trust_problem_t) :: p
+        type(sf_map_t) :: map
+        real(dp), allocatable :: x(:), g(:), next(:), g_next(:), step(:), correction(:)
+        real(dp) :: f, damping
+        integer :: factors, steps, st
+        logical :: converged, accepted
+
+        map = self%map
+        do factors = 1, max_factors
+            call sf_trust_init(p, map, boundary, x, status, slice=.true.)
+            if (status /= SF_OK) return
+            status = SF_NOT_CONVERGED
+            allocate (g(p%n), g_next(p%n))
+            call p%retract(x, st)
+            if (st /= 0) return
+            call p%evaluate(x, f, st, g)
+            if (st /= 0) return
+            step = newton_step(self, -g)
+            steps = 0
+            do
+                converged = norm2(tangential_part(p, x, g)) <= tolerance
+                if (converged) exit
+                damping = 1
+                do
+                    accepted = .false.
+                    next = x + damping*step
+                    call p%retract(next, st)
+                    if (st == 0) call p%evaluate(next, f, st, g_next)
+                    if (st == 0) then
+                        correction = newton_step(self, -g_next)
+                        accepted = norm2(correction) <= (1 - damping/2)*norm2(step)
+                        if (accepted) exit
+                    end if
+                    if (steps > 0) exit
+                    damping = damping/2
+                    if (damping < least_damping) return
+                end do
+                if (.not. accepted) exit
+                x = next; g = g_next
+                steps = steps + 1
+                if (damping < 1 .or. norm2(correction) > norm2(step)/3) exit
+                step = correction
+            end do
+            ! leaves the state of x in p%map
+            call p%evaluate(x, f, st)
+            if (st /= 0) return
+            map = p%map
+            call self%init(map, st, boundary)
+            if (st /= SF_OK) return
+            if (converged) then
+                status = SF_OK
+                return
+            end if
+            deallocate (g, g_next)
+        end do
+    end subroutine linear_follow
+
+    function newton_step(self, b) result(dx)
+        type(sf_linear_t), intent(inout) :: self
+        real(dp), intent(in) :: b(:)
+        real(dp) :: dx(size(b)), xl(self%factor%nl)
+        integer :: status
+        call indefinite_solve(self%factor, b, dx, xl, status)
+        if (status /= SF_OK) dx = 0
+    end function newton_step
 
     subroutine linear_tangent(self, change, response, status)
         !! The change of the state as a map: y, profile and edge flux hold their
