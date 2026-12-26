@@ -11,11 +11,13 @@ program coil_box_equilibrium
     !! Galerkin panels (exterior = 'panels') or by the high-order Nystrom
     !! method on the smooth Fourier wall (exterior = 'nystrom').
     !! Usage: coil_box_equilibrium input.nml   (namelists /box/, /plasma/ and optionally /growth/)
+    !! For the error band the program starts itself with a second argument, the level of coarsening.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use coil_box_geometry
     use milca_nonnested_gradient, only: nn_gradient_t, nn_gradient
     use milca_local_ballooning, only: ballooning_t, field_line_ballooning
     use coil_box_setup, only: box_build, poincare, island_chains, section
+    use milca_refinement_band, only: settled_ratio, refinement_band, largest_ratio
     use milca_coils_3d, only: coil_mu0, coil_set_b_jacobian
     use milca_equilibrium_nonnested, only: free_b_field_t, nn_fourier_value
     use milca_equilibrium_state, only: EQ_VALUES, EQ_BR, EQ_BZ, EQ_BPHI
@@ -54,7 +56,10 @@ program coil_box_equilibrium
     integer :: island_turns(8) = 0, island_m(8) = 0, island_n(8) = 0
     real(dp) :: island_bracket(2, 8) = 0, island_reach(8) = 0
     real(dp) :: max_island_distance = huge(1.0_dp)
-    namelist /box/ coils_file, wall_file, extcur, period, nring, ncore, nthmax, &
+    ! Estimated error of the results from two more solves with 2/3 and 4/9 of nring and ncore and one and two
+    ! toroidal harmonics fewer.
+    logical :: error_band = .true.
+    namelist /box/ error_band, coils_file, wall_file, extcur, period, nring, ncore, nthmax, &
         order, modes, map_modes, nphi, nphi_error, nth_wall, tolerance, trace_lines, &
         trace_periods, trace_u0, trace_u1, trace_file, section_file, max_error, max_trace_distance, &
         island_turns, island_m, island_n, island_bracket, island_reach, max_island_distance
@@ -127,6 +132,8 @@ program coil_box_equilibrium
     real(dp) :: fraction, increment, trial, f_prev
     logical :: have_prev
     integer :: unit, st, c0, c1, rate, halvings, steps_done
+    integer :: level = 0
+    real(dp) :: chains(3, 8) = huge(1.0_dp)
 
     call get_command_argument(1, arg)
     open (newunit=unit, file=trim(arg), status='old', action='read')
@@ -136,12 +143,19 @@ program coil_box_equilibrium
     read (unit, nml=growth, iostat=st, iomsg=reason)
     if (st > 0) error stop 'invalid namelist /growth/'
     close (unit)
+    call get_command_argument(2, arg)
+    if (len_trim(arg) > 0) read (arg, *) level
+    call get_command_argument(1, arg)
+    if (level > 0) call coarsen()
+    if (modes < 2) error_band = .false.
+    if (level > 0) error_band = .false.
     if (mass_density > 0 .and. .not. (resistivity > 0 .and. conduction > 0)) &
         error stop 'mass_density needs resistivity and conduction'
     if (nphi == 0) nphi = 4*modes + 4
     call system_clock(c0, rate)
     call box_build(trim(coils_file), trim(wall_file), extcur, period, nring, ncore, &
         nthmax, order, modes, map_modes, nphi, field, map, split=.true., nth_wall=nth_wall)
+    if (error_band) call solve_coarser()
     lay = nc_layout(field)
     allocate (x(lay%n))
     x = 0
@@ -296,12 +310,133 @@ program coil_box_equilibrium
     if (mass_density > 0) call growth_rates()
     if (any(island_turns > 0)) then
         call island_chains(total, field, map, period, island_turns, island_m, island_n, &
-            island_bracket, island_reach, distance)
+            island_bracket, island_reach, distance, chains)
         write (*, '(a,es11.3)') 'largest box / Biot-Savart periodic-point distance (m)= ', &
             distance
         if (distance > max_island_distance) error stop 'island distance'
     end if
+    if (level > 0) call write_results()
+    if (error_band) call report_band()
 contains
+    subroutine coarsen()
+        ! Only the numbers of the band are wanted, without their gates
+        nring = max(2, nint(nring*(2.0_dp/3)**level)); ncore = max(4, nint(ncore*(2.0_dp/3)**level))
+        modes = modes - level
+        if (nphi > 0) nphi = max(2*modes + 2, nphi - 4*level)
+        trace_lines = 0; ballooning_points = 0; mass_density = 0; state_file = ''; section_file = ''
+        max_island_distance = huge(1.0_dp); beta_range = [-huge(1.0_dp), huge(1.0_dp)]
+    end subroutine coarsen
+
+    subroutine solve_coarser()
+        ! In processes of their own, before the large solve takes the memory
+        character(len=1024) :: program
+        real(dp) :: share
+        integer :: k, code, u, ios
+        ! All three solves would miss the same harmonics, and their small changes would mean nothing.
+        share = unresolved_share()
+        if (share > 0.1_dp) then
+            write (*, '(a,i0,a,f5.1,a)') 'error band: none, the toroidal harmonics above ', modes, ' hold ', &
+                100*share, ' % of the non-axisymmetric coil field'
+            error_band = .false.
+            return
+        end if
+        call get_command_argument(0, program)
+        do k = 1, 2
+            open (newunit=u, file=coarse_name(k, '.txt'), status='old', iostat=ios)
+            if (ios == 0) close (u, status='delete')
+            call execute_command_line('"'//trim(program)//'" "'//trim(arg)//'" '//achar(48 + k)//' > "'// &
+                coarse_name(k, '.log')//'" 2>&1', exitstat=code)
+            if (code /= 0) write (*, '(2a)') 'error band: a coarser solve failed, see ', coarse_name(k, '.log')
+        end do
+    end subroutine solve_coarser
+
+    function coarse_name(k, ending) result(name)
+        integer, intent(in) :: k
+        character(*), intent(in) :: ending
+        character(:), allocatable :: name
+        name = trim(arg)//'.coarse'//achar(48 + k)//ending
+    end function coarse_name
+
+    function results() result(v)
+        real(dp) :: v(28)
+        v = [pmax, pmean, 2*coil_mu0*pmean/b2mean, report%voltage, chains]
+    end function results
+
+    subroutine write_results()
+        integer :: u
+        open (newunit=u, file=coarse_name(level, '.txt'), status='replace', action='write')
+        write (u, *) results()
+        close (u)
+    end subroutine write_results
+
+    subroutine report_band()
+        real(dp) :: v(28, 0:2)
+        integer :: u, ios, k
+        v(:, 0) = results()
+        do k = 1, 2
+            open (newunit=u, file=coarse_name(k, '.txt'), status='old', action='read', iostat=ios)
+            if (ios /= 0) return
+            read (u, *) v(:, k)
+            close (u)
+        end do
+        associate (size => max(abs(v(:4, 0)), tiny(1.0_dp)))
+            call print_band('p_max (Pa), <p>, <beta>', v(:3, :), size(:3))
+            ! At zero net current V is the small remainder of large currents and settles far later
+            call print_band('V', v(4:4, :), size(4:4))
+        end associate
+        do k = 1, 8
+            if (island_turns(k) > 0) call print_band('chain '//achar(48 + k)//' R, Z, width (m)', &
+                v(3*k + 2:3*k + 4, :), [1.0_dp, 1.0_dp, 1.0_dp])
+        end do
+    end subroutine report_band
+
+    real(dp) function unresolved_share() result(share)
+        ! Amplitude of the coil field beyond the resolved toroidal harmonics over that of all but n = 0, half way
+        ! between the centre and the wall
+        integer, parameter :: planes = 64, angles = 8
+        real(dp) :: b(3, planes), x(2), part(2, planes/2 - 1)
+        integer :: i, j, n
+        part = 0
+        do i = 1, angles
+            call ref_polar(0.5_dp, 2*acos(-1.0_dp)*i/angles, x)
+            do j = 1, planes
+                call box_field_cyl([x, 2*acos(-1.0_dp)*j/(planes*period)], b(:, j))
+            end do
+            do n = 1, planes/2 - 1
+                part(1, n) = part(1, n) + sum(matmul(b, [(cos(2*acos(-1.0_dp)*n*j/planes), j=1, planes)])**2)
+                part(2, n) = part(2, n) + sum(matmul(b, [(sin(2*acos(-1.0_dp)*n*j/planes), j=1, planes)])**2)
+            end do
+        end do
+        share = 0
+        if (sum(part) > 0) share = sqrt(sum(part(:, modes + 1:))/sum(part))
+    end function unresolved_share
+
+    subroutine print_band(names, v, scale)
+        ! v: numbers of the finest state and of both coarser ones
+        character(*), intent(in) :: names
+        real(dp), intent(in) :: v(:, 0:), scale(:)
+        real(dp) :: first(size(v, 1)), second(size(v, 1)), ratio
+        logical :: seen(size(v, 1))
+        character(len=12) :: field(size(v, 1))
+        integer :: k
+        ! a chain or its width can be missing at a coarse resolution
+        seen = all(v < huge(1.0_dp), dim=2)
+        first = merge(v(:, 1) - v(:, 2), 0.0_dp, seen); second = merge(v(:, 0) - v(:, 1), 0.0_dp, seen)
+        ratio = settled_ratio(norm2(first/scale), norm2(second/scale))
+        if (.not. any(seen)) then
+            write (*, '(3a)') 'error band of ', names, ': none, not found at every resolution'
+            return
+        end if
+        if (ratio > largest_ratio) then
+            write (*, '(3a,f6.2)') 'error band of ', names, ': none, the changes do not shrink, ratio', ratio
+            return
+        end if
+        do k = 1, size(field)
+            field(k) = '     unknown'
+            if (seen(k)) write (field(k), '(es12.3)') refinement_band(first(k), second(k), ratio)
+        end do
+        write (*, '(3a,*(a))') 'error band of ', names, ':', field
+    end subroutine print_band
     subroutine bootstrap_vector_at(x, v)
         real(dp), intent(in) :: x(3)
         real(dp), intent(out) :: v(3)
