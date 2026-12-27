@@ -93,9 +93,55 @@ resonant field line. In other angles a finite table cuts it, and its bending ene
 vanishes as \(w^{2s}\), \(s\) the exponent of Mercier and Suydam. The width then belongs to the result: it is that of the region
 in which the pressure is flat.
 
+## Saturated island
+
+A resonance with \(S<0\) is tearing unstable and its island grows without a drive. Growth ends when the plasma around the
+island no longer drives a helical current at the resonance. With \(\mathbf B_1=\nabla\times(\boldsymbol\xi\times\mathbf B)\) the perturbed field
+outside, at unit flux \(\psi_j\) and the other resonances shielded, the resonant current between
+\(\rho_j-w/2\) and \(\rho_j+w/2\) is
+
+$$
+I_j(w)=\frac1{im}\Big[\big\langle\mathbf B_1\cdot\partial_\theta\mathbf x\;e^{-i(m\vartheta+n\zeta)}\big\rangle\Big]_{\rho_j-w/2}^{\rho_j+w/2},\qquad
+S_{jj}=-\frac{(2\pi)^2}{\mu_0N}I_j(0), \tag{8}
+$$
+
+\(N\) the number of field periods and \(S\) the energy per period. In a long cylinder \(I(w)\propto[r\psi']/\psi(r_s)\), so \(I(0)\propto r_s\Delta'\). The strip
+\(w_0\) and the width \(W\) of the island are
+
+$$
+I_j(w_0)=0,\qquad W=\frac{w_0}{0.81},\qquad \frac{w_0}{0.89}<W<\frac{w_0}{0.64}. \tag{9}
+$$
+
+The factors are the median and the range of 90 % of 312 cylinders against the theory of small islands
+([Arcis, Escande and Ottaviani 2006](https://arxiv.org/abs/physics/0603204)): four forms of the current profile, modes 2/1, 3/2, 3/1 and 4/3,
+walls at 1 and 1.2 radii ([`benchmarks/island-width/cylinder.py`](../benchmarks/island-width/cylinder.py)). `saturated_islands` computes \(S_{jj}\), \(w_0\) and \(W\)
+for an equilibrium of any shape.
+
+Width over the radius for \(q=q_0(1+(r/0.81)^2)\), mode 2/1, wall at the edge. SpeCyl is resistive MHD and SPEC takes the relaxed
+volume at marginal stability, both from Fig. 4 of [Loizu and Bonfiglio 2023](https://arxiv.org/abs/2305.16785):
+
+| \(q_0\) | SpeCyl | small-island theory | (9) | range of (9) | SPEC |
+|---|---|---|---|---|---|
+| 1.05 | 0.064 | 0.063 | 0.052 | 0.047 to 0.066 | 0.075 |
+| 1.1 | 0.105 | 0.104 | 0.094 | 0.085 to 0.119 | 0.129 |
+| 1.3 | 0.156 | 0.158 | 0.160 | 0.146 to 0.203 | 0.204 |
+| 1.4 | 0.153 | 0.155 | 0.163 | 0.148 to 0.206 | 0.201 |
+| 1.5 | 0.144 | 0.145 | 0.156 | 0.142 to 0.197 | 0.186 |
+| 1.6 | 0.129 | 0.130 | 0.142 | 0.129 to 0.180 | 0.168 |
+| 1.7 | 0.112 | 0.112 | 0.123 | 0.112 to 0.156 | 0.140 |
+| 1.9 | 0.062 | 0.062 | 0.070 | 0.064 to 0.089 | 0.073 |
+
+- MILCA's own full MHD of a cylinder with q = 1.5 (1 + (r/0.7)^4)^(1/2) ([case](stability-benchmarks.md#tearing-mode-of-a-cylinder-in-full-mhd)):
+  0.281 from its saturated energy, 0.292 by the theory and 0.280 by (9).
+- The derivative over the flux at the edges of the strip instead of that at the resonance, \([\psi'/\psi]=0\), gives widths 2.5 to 15 times too small.
+- The region in which a relaxed plasma turns marginal is 1.2 to 3.8 times (90 %) the width of the theory and does not exist for 172 of 319 cylinders.
+
+**Limits of (9).** Calibrated without pressure, bootstrap current, rotation and toroidal coupling. An island that reaches the next resonance,
+the axis or the edge has no width (`overlapping`). A strip narrower than the shell needs a thinner shell (`narrow`).
+
 ## Limits
 
-- A tearing-unstable plasma and islands driven by their own bootstrap current have no bound. The routine refuses \(S\) that is not positive definite.
+- A tearing-unstable plasma and islands driven by their own bootstrap current have no bound. `error_field_range` refuses \(S\) that is not positive definite.
 - The layer has to be thin against the distance to the next resonance and to the scale of the current profile.
 - An island wider than the linear layer changes \(S\) through the current profile.
 - With surfaces that rotate in opposite directions and inertial layers no common \(\alpha\) exists. The same holds for a mode
@@ -164,3 +210,15 @@ between the shielded and the frozen-in state, both over the exact open minus shi
   | (4, -1) | 12 | 2.45 | 2.05 | unstable |
   | (5, -1) | 6 | 2.24 | 2.32 | 7.25 |
   | (5, -1) | 12 | 2.23 | 2.11 | |
+
+`island_width`: force-free cylinder with \(B_\theta=r/(1+r^2)\), \(B_z^2=9+1/(1+r^2)^2\), length \(2\pi\cdot2.2\), wall at r = 1, mode (2, -1).
+Reference: its linear equations integrated from the axis and the wall to the strip.
+
+| | shell 0.04 | 0.02 | twisted angle, 63 harmonics, 0.02 |
+|---|---|---|---|
+| error of \(w_0\) = 0.1729 | 6e-3 | 5e-3 | 5e-3 |
+| \(S\) over -26.29 | 0.924 | 0.957 | 0.957 |
+
+- The unknowns along the field that Boozer angles allow change \(w_0\) and \(S\) by less than 2e-6.
+- \(S\) extrapolated to a shell of width zero is 0.9 % off.
+- Cells that grow half as fast beside the shell reduce the error of \(w_0\) to 7e-4.

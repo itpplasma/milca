@@ -13,6 +13,8 @@ program test_relaxed_layer
     use fortnum_roots, only: root_brent
     use fortnum_status, only: fortnum_status_t
     implicit none
+    ! Internal procedures are passed as arguments and need no trampoline with static host variables
+    save
     real(dp), parameter :: alpha = 3.0_dp, kz = 2.0_dp
     character(16) :: mode
     !> Cylinder and harmonic of Newcomb's equation
