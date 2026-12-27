@@ -578,6 +578,9 @@ target_sources(milca_core PRIVATE src/edge/species.f90 src/edge/reactions.f90
     src/edge/atomic_fits.f90 src/edge/atomic_readers.f90 src/edge/charge_state.f90
     src/edge/impurity_background.f90 src/edge/impurity_surface.f90
     src/edge/impurity_mc.f90 src/edge/impurity_balance.f90)
+# Heat balance along the line with radiation (docs/divertor-detachment.md).
+target_sources(milca_core PRIVATE src/generated/milca_divertor_detachment_leaves.f90
+    src/edge/cooling_rate.f90 src/edge/divertor_detachment.f90)
 # Divertor geometry layer (docs/edge-divertor.md).
 target_sources(milca_core PRIVATE src/generated/milca_edge_divertor_leaves.f90
     src/generated/milca_cerfon_freidberg_leaves.f90 src/edge/field.f90 src/edge/solovev.f90
@@ -585,12 +588,13 @@ target_sources(milca_core PRIVATE src/generated/milca_edge_divertor_leaves.f90
     src/edge/grid_field.f90 src/edge/plates.f90 src/generated/milca_edge_loop_leaves.f90
     src/edge/divertor_coils.f90 src/edge/obj_mesh.f90)
 set_source_files_properties(src/generated/milca_edge_background_leaves.f90
+    src/generated/milca_divertor_detachment_leaves.f90
     src/generated/milca_edge_atomic_leaves.f90 src/generated/milca_edge_impurity_leaves.f90
     src/generated/milca_edge_divertor_leaves.f90
     src/generated/milca_cerfon_freidberg_leaves.f90 src/generated/milca_edge_loop_leaves.f90
     PROPERTIES COMPILE_OPTIONS "$<$<Fortran_COMPILER_ID:GNU>:-Wno-unused-dummy-argument>")
 foreach(edge_test edge_reactions edge_rate_table edge_surfaces edge_background
-        edge_atomic_fits edge_atomic_readers)
+        edge_atomic_fits edge_atomic_readers divertor_detachment)
     add_executable(test_${edge_test} test/test_${edge_test}.f90)
     target_link_libraries(test_${edge_test} PRIVATE milca_core)
     add_test(NAME ${edge_test} COMMAND test_${edge_test})
@@ -2637,6 +2641,14 @@ if(MILCA_FORTSYM_BUILD)
         -DWORK=${CMAKE_BINARY_DIR}/edge-background-regeneration
         -DLEAF=milca_edge_background_leaves.f90
         -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
+    add_executable(gen_divertor_detachment gen/gen_divertor_detachment.f90)
+    target_link_libraries(gen_divertor_detachment PRIVATE milca_gen_support)
+    add_test(NAME divertor_detachment_leaf_regeneration COMMAND ${CMAKE_COMMAND}
+        -DGENERATOR=$<TARGET_FILE:gen_divertor_detachment>
+        -DEXPECTED=${CMAKE_SOURCE_DIR}/src/generated/milca_divertor_detachment_leaves.f90
+        -DWORK=${CMAKE_BINARY_DIR}/divertor-detachment-regeneration
+        -DLEAF=milca_divertor_detachment_leaves.f90
+        -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
     add_executable(gen_edge_test_ion gen/gen_edge_test_ion.f90)
     target_link_libraries(gen_edge_test_ion PRIVATE milca_gen_support)
     add_test(NAME edge_test_ion_leaf_regeneration COMMAND ${CMAKE_COMMAND}
@@ -2992,6 +3004,19 @@ foreach(application milca_demo steady_laboratory_demo transport_demo
         screening_moments)
     target_link_libraries(${application} PRIVATE milca_io)
 endforeach()
+# Detachment from the balance along one field line (docs/divertor-detachment.md).
+add_executable(divertor_detachment app/divertor_detachment.f90)
+target_link_libraries(divertor_detachment PRIVATE milca_core)
+foreach(case asdex_upgrade island_divertor)
+    add_test(NAME divertor_detachment_${case} COMMAND divertor_detachment
+        ${CMAKE_SOURCE_DIR}/examples/divertor-detachment/${case}.nml)
+    milca_test_labels(divertor_detachment_${case} fast CLASSES core apps
+        TARGETS divertor_detachment)
+endforeach()
+# Heat flux by hand from Ampere's law and the width of Eich (2013), concentration of the version
+# of 2026-12-27 that agrees with github.com/cfs-energy/extended-lengyel.
+set_tests_properties(divertor_detachment_asdex_upgrade PROPERTIES PASS_REGULAR_EXPRESSION
+    "flux +4\\.48[0-9]E.08.*concentration +8\\.(09|10)[0-9]+E-02")
 # B1 edge background writer (docs/edge-background.md).
 add_executable(edge_background app/edge_background.f90)
 target_link_libraries(edge_background PRIVATE milca_core milca_io)

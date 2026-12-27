@@ -1,0 +1,10 @@
+! Target temperature of a long field line in the island divertor of Wendelstein 7-X with carbon
+! and heat lost across the field. Lengths after Feng et al. (2021), heat flux and width of the
+! loss are estimates. The measured target is hotter (docs/divertor-detachment.md, Measurements).
+&line
+  flux = 1e8, density = 2e19          ! W/m^2 along the field, 1/m^3
+  length = 175, length_divertor = 30  ! m
+  diffusivity = 0.75, width = 0.15    ! m^2/s, m
+  species = 'C', concentration = 0.01
+  flux_error = 0.3, density_error = 0.1, loss_error = 0.5
+/
