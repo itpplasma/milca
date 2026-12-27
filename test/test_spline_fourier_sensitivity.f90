@@ -49,7 +49,7 @@ program test_spline_fourier_sensitivity
     character(16) :: argument
     logical :: asymmetric, anisotropic
     ! Step of the differences. With the further species their error of fourth order is 1e-6 at 1e-3.
-    real(dp) :: h = 1e-3_dp
+    real(dp) :: h = 1e-3_dp, worst = 0
     ! Resistive mode with the further species, the shift of its search next to the rate
     real(dp), parameter :: eta = 1e-3_dp, nu = 2e-3_dp, drift = 0.08_dp
     type(flux_space_t) :: layer
@@ -133,7 +133,8 @@ program test_spline_fourier_sensitivity
             if (abs(product - along) > 1e-9_dp*abs(along)) error stop 'transpose'
             rounding = 0
             ! The resistive rate has a frequency 10 times its real part, whose rounding stays in the differences.
-            if (anisotropic .and. j == 2) rounding = 1e-13_dp*abs(rate)/h
+            ! Largest residual of the solves times the sum 18/12 of the weights of the difference.
+            if (anisotropic .and. j == 2) rounding = 1.5_dp*worst*abs(rate)/h
             if (abs(product - fine) > 1e-7_dp*abs(fine) + rounding) error stop 'difference'
         end do
     end do
@@ -285,7 +286,7 @@ contains
             if (status /= 0) error stop 'resistive mode'
             growth = rates(1)*(1 + 1e-5_dp)
         end do
-        growth = rates(1); x = modes(:, 1)
+        growth = rates(1); x = modes(:, 1); worst = max(worst, residual(1))
     end subroutine resistive_mode
 
     real(dp) function value(map, which)
