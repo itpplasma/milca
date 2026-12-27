@@ -1,0 +1,12 @@
+! W7-X, 3.5 MW to the electrons, collisional transport from drift kinetics (docs/profile-transport.md, P8)
+! wout file as in examples/neoclassical/w7x.nml
+&profiles
+  equilibrium = 'wout_w7x.nc', edge = 0.9
+  density = 7e19, -5e19
+  power_e = 3.5e6, width_e = 0.3
+  edge_te = 400, edge_ti = 400, centre = 3000, cells = 60
+  model%mass = 1, model%ripple = 8e-4, model%harmonic = 0.7
+  model%q_exponent = 0, model%stiffness_i = 0, model%stiffness_e = 0
+  model%residual_i = 11, model%residual_e = 0, model%chi_e = 0.7
+  kinetic_radii = 3, neoclassical%ambipolar = T, neoclassical%ntheta = 15, neoclassical%nzeta = 15, neoclassical%legendre = 40
+/

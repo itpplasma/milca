@@ -7,6 +7,10 @@ program profile_transport
     use milca_ideal_flux_vmec, only: vmec_flux_t, vmec_flux_read
     use milca_profile_geometry, only: profile_geometry_t, geometry_ellipse, geometry_chart, &
         geometry_table, interpolate
+    use milca_flux_sfl, only: sfl_flux_t, sfl_flux_init, SFL_BOOZER
+    use milca_neoclassical_chart, only: neoclassical_options_t, neoclassical_surface_t
+    use milca_profile_kinetic, only: profile_solve_kinetic, kinetic_faces, KINETIC_OK, &
+        KINETIC_NO_LAW, KINETIC_NEGATIVE, KINETIC_NOT_SETTLED
     use milca_profile_transport, only: profile_model_t, profile_input_t, profile_state_t, &
         profile_solve, profile_observables, profile_fluxes, input_name, observable_name, &
         term_name, inputs, observables, terms
@@ -28,7 +32,12 @@ program profile_transport
     real(dp) :: spread_input(inputs) = [0.1_dp, 0.1_dp, 0.05_dp, 0.1_dp, 0.1_dp, 0.3_dp, &
         0.68_dp, 0.25_dp, 0.92_dp, 0.69_dp, 0.2_dp, 0.69_dp, 0.0_dp, 0.1_dp, 0.1_dp, 0.05_dp, &
         0.0_dp]
-    namelist /profiles/ equilibrium, table, major, minor, elongation, field, iota, edge, cells, &
+    ! Drift kinetics at kinetic_radii radii in place of the closed collisional laws
+    integer :: kinetic_radii = 0, boozer(2) = [16, 12]
+    real(dp) :: kinetic_tolerance = 1.0e-2_dp
+    type(neoclassical_options_t) :: neoclassical
+    namelist /profiles/ kinetic_radii, boozer, kinetic_tolerance, neoclassical, &
+        equilibrium, table, major, minor, elongation, field, iota, edge, cells, &
         solve_density, density, power_e, power_i, width_e, width_i, particles, width_n, edge_te, &
         edge_ti, centre, model, spread_input
     logical, parameter :: from_input(inputs) = [.true., .true., .true., .true., .true., &
@@ -36,7 +45,7 @@ program profile_transport
         .false., .false., .true.]
     type(vmec_flux_t) :: eq
     type(profile_geometry_t) :: g, half
-    type(profile_input_t) :: input
+    type(profile_input_t) :: input, factors
     type(profile_state_t) :: state, coarse
     real(dp), allocatable :: rows(:, :), flux(:, :, :), source(:, :), error(:, :, :)
     real(dp) :: value(observables), change(observables, inputs), rough(observables), &
@@ -62,12 +71,20 @@ program profile_transport
     call profile_solve(g, model, input, centre, coarse)
     if (coarse%status /= 0) call fail('no steady state found')
     call system_clock(t0, rate)
-    call profile_solve(g, model, input, centre, state)
+    if (kinetic_radii > 0) then
+        call kinetic_state()
+    else
+        call profile_solve(g, model, input, centre, state)
+    end if
     call system_clock(t1)
     call profile_observables(g, model, input, state, value, change)
     allocate (flux(3, terms, cells), source(2, 0:cells))
     call profile_fluxes(g, model, input, state, flux, source, radiated)
+    factors = input
     call build(cells/2, half, input)
+    ! A face of the half grid lies in the middle between two faces 2 j - 1 and 2 j
+    if (allocated(factors%kinetic)) &
+        input%kinetic = (factors%kinetic(:, 1::2) + factors%kinetic(:, 2::2))/2
     call profile_solve(half, model, input, centre, coarse)
     if (coarse%status /= 0) call fail('no steady state found on half of the cells')
     call profile_observables(half, model, input, coarse, rough, unused)
@@ -118,6 +135,34 @@ contains
         write (error_unit, '(a)') 'profile_transport: '//message
         error stop 1
     end subroutine fail
+
+    subroutine kinetic_state()
+        !! Steady state with the drift-kinetic heat flux, and the solutions at its radii
+        type(sfl_flux_t) :: chart
+        type(neoclassical_surface_t) :: solved(kinetic_radii)
+        integer :: face(kinetic_radii), j
+        real(dp) :: last
+        if (equilibrium == '' .or. solve_density .or. kinetic_radii < 2) &
+            call fail('kinetic_radii has to be 2 or more, with equilibrium and a given density')
+        call sfl_flux_init(chart, eq, SFL_BOOZER, eq%state%nfp, 51, boozer(1), boozer(2), &
+            4*boozer(1) + 1, 4*boozer(2) + 1, st)
+        if (st /= 0) call fail('Boozer angles')
+        face = kinetic_faces(cells, kinetic_radii)
+        call profile_solve_kinetic(chart, eq%state%nfp, eq%b0, g, model, input, centre, &
+            neoclassical, face, kinetic_tolerance, state, solved, last, st)
+        if (st == KINETIC_NO_LAW) &
+            call fail('drift kinetics in a stellarator needs model%ripple > 0')
+        if (st == KINETIC_NEGATIVE) call fail('the drift-kinetic heat flux runs up a gradient')
+        if (st == KINETIC_NOT_SETTLED) call fail('the drift-kinetic fluxes did not settle')
+        if (st /= KINETIC_OK) call fail('no steady state with drift kinetics')
+        print '(a)', '# Drift kinetics: rho, flux over that of the closed laws '// &
+            '(electrons, ions), <j.B> [T A/m^2], dPhi/drho [V]'
+        do j = 1, kinetic_radii
+            print '(f7.4, 4es12.4)', (face(j) - 0.5_dp)*edge/cells, input%kinetic(:, face(j)), &
+                solved(j)%parallel, solved(j)%potential
+        end do
+        print '(a, es9.1, /)', 'last change of ln T ', last
+    end subroutine kinetic_state
 
     subroutine read_table()
         !! Columns: rho, V' [m^3], <|grad rho|^2> [m^-2], r [m], q, n_e, power densities into

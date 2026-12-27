@@ -166,7 +166,7 @@ the particle flux and of the flux of kinetic energy.
 | | SFINCS, 31 × 21 × 100 | -1.108e6 | 3.939e16 | 3.626e17 | 1.272e2 | 4.158e3 |
 | W7-X, 3 kV · s | MILCA, 35 × 35 × 100 | -4.534e4 | 4.312e18 | 1.079e19 | 5.579e3 | 1.331e4 |
 | | SFINCS, 43 × 43 × 160 | -4.549e4 | 4.313e18 | 1.076e19 | 5.581e3 | 1.333e4 |
-| W7-X, no field | MILCA, 27 × 27 × 100 | -3.250e4 | 3.512e18 | 3.636e20 | 4.780e3 | 4.760e5 |
+| W7-X, no field | MILCA, 35 × 35 × 100 | -3.302e4 | 3.510e18 | 3.634e20 | 4.778e3 | 4.758e5 |
 | | SFINCS, 35 × 35 × 120 | -3.077e4 | 3.513e18 | 3.635e20 | 4.780e3 | 4.759e5 |
 
 | Tokamak | \(\langle j\cdot B\rangle\) (T A/m²) |
@@ -175,8 +175,8 @@ the particle flux and of the flux of kinetic energy.
 | MILCA, 41 points, 120 polynomials | -9.370e5 |
 | NEO-2, 6 and 8 Laguerre and Legendre functions | -9.369e5, -9.356e5 |
 
-- Current: 0.9 % (QA), 2.7 % (QH), 0.3 % (W7-X with field), 5.6 % (W7-X without field), 0.15 % (tokamak). Without field
-  the SFINCS current is not converged, it moves from -2.23e4 (21 × 21 × 100) over -2.93e4 (27 × 27 × 100) to -3.08e4.
+- Current: 0.9 % (QA), 2.7 % (QH), 0.3 % (W7-X with field), 7.3 % (W7-X without field), 0.15 % (tokamak). Without field
+  MILCA moves by 1.6 % from 27 × 27 to 35 × 35 points, while the SFINCS current is not converged, it moves from -2.23e4 (21 × 21 × 100) over -2.93e4 (27 × 27 × 100) to -3.08e4.
 - Fluxes: up to 3.2 %.
 - One angle: the current of the QA field agrees within 0.01 % with both angles in 2.7 s instead of 4 min. The ion flux of
   the remaining asymmetry is lost, so one angle gives 0.44 of the ion particle flux and 0.89 of the ion heat flux.
