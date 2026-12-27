@@ -1,0 +1,1082 @@
+! Edge, divertor and operational limits. Densities in m^-3, edge temperatures in eV, power in MW, currents in MA.
+
+! Quantities: density limits
+&quantity name = 'greenwald_density', label = 'Greenwald density', symbol = 'n_G', unit = 'm^-3', tokamak = 1e+19, 1e+21 /
+&quantity name = 'greenwald_fraction', label = 'line average density over the Greenwald density', symbol = 'f_G', unit = '1', tokamak = 0.1, 1.5,
+    measured = 'B', how = 'interferometry' /
+&quantity name = 'density_limit', label = 'largest line average density in L-mode', symbol = 'n_{lim}', unit = 'm^-3', tokamak = 2e+19, 1.2e+21,
+    measured = 'B', how = 'interferometry before the disruption' /
+&quantity name = 'density_limit_h', label = 'largest edge line average density in H-mode', symbol = 'n_{lim,H}', unit = 'm^-3',
+    tokamak = 3e+19, 5e+20, measured = 'C', how = 'interferometry at the return to L-mode' /
+&quantity name = 'density_limit_edge', label = 'largest density at the edge of the confined plasma', symbol = 'n_{lim,e}', unit = 'm^-3',
+    tokamak = 1e+19, 1e+21, measured = 'C', how = 'Thomson scattering before the radiative instability' /
+&quantity name = 'density_limit_stellarator', label = 'largest line average density of a stellarator', symbol = 'n_c', unit = 'm^-3',
+    stellarator = 2e+19, 1e+21, measured = 'B', how = 'interferometry before the radiative collapse' /
+&quantity name = 'shape_factor', label = '(1+elongation^2)/2', symbol = 'S_\kappa', unit = '1', tokamak = 1, 3.6, measured = 'B',
+    how = 'equilibrium reconstruction' /
+&quantity name = 'separatrix_power', label = 'power crossing the separatrix', symbol = 'P_{sep}', unit = 'MW', tokamak = 0.1, 200,
+    stellarator = 0.1, 300, measured = 'C', how = 'heating minus bolometry' /
+&quantity name = 'edge_temperature', label = 'electron temperature at the pedestal top or at 0.9 of the radius in L-mode', symbol = 'T_{edge}',
+    unit = 'keV', tokamak = 0.05, 5, stellarator = 0.05, 3, measured = 'B', how = 'Thomson scattering' /
+&quantity name = 'edge_collisionality', label = 'ion collisionality at the edge', symbol = '\nu_{*,edge}', unit = '1', tokamak = 0.05, 500,
+    measured = 'C', how = 'Thomson scattering' /
+&quantity name = 'edge_collisionality_limit', label = 'edge collisionality at the L-mode density limit', symbol = '\nu_{*,lim}', unit = '1',
+    tokamak = 10, 500, measured = 'C', how = 'Thomson scattering' /
+&quantity name = 'edge_beta', label = 'edge pressure over toroidal magnetic pressure', symbol = '\beta_{T,edge}', unit = '1', tokamak = 1e-05, 0.01,
+    measured = 'C', how = 'Thomson scattering' /
+&quantity name = 'edge_impurity_fraction', label = 'impurity density over electron density in the radiating edge', symbol = 'f_{imp}', unit = '1',
+    tokamak = 0.001, 0.05, stellarator = 0.001, 0.1, measured = 'D', how = 'effective charge' /
+
+! Quantities: H-mode access
+&quantity name = 'lh_threshold_power', label = 'power needed for the transition from L-mode to H-mode', symbol = 'P_{LH}', unit = 'MW',
+    tokamak = 0.3, 200, measured = 'C', how = 'power ramp' /
+&quantity name = 'lh_threshold_flux', label = 'threshold power over plasma surface', symbol = 'P_{LH}/S', unit = 'MW m^-2', tokamak = 0.01, 0.6,
+    measured = 'C', how = 'power ramp' /
+&quantity name = 'lh_divertor_factor', label = 'factor of the divertor configuration in the threshold', symbol = 'D', unit = '1', tokamak = 1, 2,
+    measured = 'C', how = 'threshold in two divertor configurations' /
+&quantity name = 'lh_density_minimum', label = 'density of lowest threshold power', symbol = 'n_{min}', unit = 'm^-3', tokamak = 1.5e+19, 2e+20,
+    measured = 'C', how = 'power ramps at several densities' /
+&quantity name = 'lh_ion_power', label = 'ion heat flux at the edge at the transition', symbol = 'Q_{i,LH}', unit = 'MW', tokamak = 0.1, 100,
+    measured = 'D', how = 'power balance' /
+&quantity name = 'lh_power_ratio', label = 'power across the separatrix over the threshold', symbol = 'f_{LH}', unit = '1', tokamak = 0.5, 5,
+    measured = 'C', how = 'bolometry and scaling' /
+
+! Quantities: pedestal
+&quantity name = 'pedestal_pressure', label = 'total pressure at the top of the pedestal', symbol = 'p_{ped}', unit = 'Pa', tokamak = 1000.0, 4e+05,
+    measured = 'B', how = 'Thomson scattering, charge exchange' /
+&quantity name = 'pedestal_density', label = 'electron density at the top of the pedestal', symbol = 'n_{ped}', unit = 'm^-3',
+    tokamak = 1e+19, 5e+20, measured = 'B', how = 'Thomson scattering' /
+&quantity name = 'pedestal_beta_poloidal', label = 'pedestal pressure over poloidal magnetic pressure', symbol = '\beta_{p,ped}', unit = '1',
+    tokamak = 0.05, 1, measured = 'C', how = 'profiles and reconstruction' /
+&quantity name = 'pedestal_width', label = 'pedestal width in normalised poloidal flux', symbol = '\Delta_\psi', unit = '1', tokamak = 0.02, 0.1,
+    measured = 'C', how = 'fit to Thomson scattering' /
+&quantity name = 'pedestal_energy', label = 'thermal energy of a plasma at the pedestal pressure', symbol = 'W_{ped}', unit = 'MJ',
+    tokamak = 0.01, 150, measured = 'C', how = 'profiles' /
+
+! Quantities: edge localised modes
+&quantity name = 'elm_energy_fraction', label = 'energy lost per edge localised mode over stored energy', symbol = '\Delta W/W', unit = '1',
+    tokamak = 0.003, 0.15, measured = 'C', how = 'fast equilibrium reconstruction' /
+&quantity name = 'elm_energy', label = 'energy lost per edge localised mode', symbol = '\Delta W_{ELM}', unit = 'MJ', tokamak = 0.001, 50,
+    measured = 'C', how = 'fast equilibrium reconstruction' /
+&quantity name = 'elm_frequency', label = 'frequency of edge localised modes', symbol = 'f_{ELM}', unit = 'Hz', tokamak = 1, 1000, measured = 'A',
+    how = 'divertor light' /
+&quantity name = 'elm_power_fraction', label = 'share of the separatrix power carried by edge localised modes', symbol = '\alpha_{ELM}', unit = '1',
+    tokamak = 0.1, 0.5, measured = 'C', how = 'infrared thermography' /
+&quantity name = 'elm_fluence', label = 'peak parallel energy per area of one edge localised mode at the target', symbol = '\varepsilon_\parallel',
+    unit = 'MJ m^-2', tokamak = 0.1, 50, measured = 'C', how = 'infrared thermography' /
+&quantity name = 'elm_transport_time', label = 'ion transit time from the pedestal to the target', symbol = '\tau_\parallel', unit = 's',
+    tokamak = 0.0001, 0.0003, measured = 'C', how = 'infrared thermography' /
+
+! Quantities: scrape-off layer
+&quantity name = 'separatrix_density', label = 'electron density at the separatrix', symbol = 'n_{sep}', unit = 'm^-3', tokamak = 5e+18, 3e+20,
+    stellarator = 1e+18, 1e+20, measured = 'C', how = 'Thomson scattering' /
+&quantity name = 'separatrix_temperature', label = 'electron temperature at the separatrix', symbol = 'T_{sep}', unit = 'eV', tokamak = 40, 400,
+    stellarator = 20, 200, measured = 'C', how = 'Thomson scattering, two-point model' /
+&quantity name = 'turbulence_parameter', label = 'collisionality of interchange turbulence at the separatrix', symbol = '\alpha_t', unit = '1',
+    tokamak = 0.05, 1.4, measured = 'C', how = 'Thomson scattering' /
+&quantity name = 'power_width', label = 'decay length of the parallel heat flux at the outer midplane', symbol = '\lambda_q', unit = 'mm',
+    tokamak = 0.3, 8, measured = 'C', how = 'infrared thermography of the target' /
+&quantity name = 'integral_power_width', label = 'integral heat width mapped to the midplane', symbol = '\lambda_{int}', unit = 'mm',
+    tokamak = 0.6, 15, measured = 'C', how = 'infrared thermography' /
+&quantity name = 'spreading_width', label = 'spreading of the heat flux in the divertor mapped to the midplane', symbol = 'S', unit = 'mm',
+    tokamak = 0.2, 4, measured = 'C', how = 'infrared thermography' /
+&quantity name = 'outer_power_share', label = 'share of the power that flows to the outer divertor', symbol = 'f_{out}', unit = '1',
+    tokamak = 0.4, 0.8, measured = 'C', how = 'infrared thermography' /
+&quantity name = 'flux_expansion', label = 'width at the target over width at the midplane', symbol = 'f_x', unit = '1', tokamak = 2, 20,
+    measured = 'B', how = 'reconstruction' /
+&quantity name = 'parallel_heat_flux', label = 'parallel heat flux upstream', symbol = 'q_\parallel', unit = 'MW m^-2', tokamak = 50, 10000,
+    stellarator = 10, 500, measured = 'D', how = 'thermography mapped along the field' /
+&quantity name = 'target_parallel_flux', label = 'parallel heat flux in front of the target', symbol = 'q_{\parallel t}', unit = 'MW m^-2',
+    tokamak = 1, 3000, stellarator = 1, 400, measured = 'C', how = 'thermography mapped along the field' /
+&quantity name = 'target_heat_flux', label = 'heat flux perpendicular to the target', symbol = 'q_t', unit = 'MW m^-2', tokamak = 0.1, 50,
+    stellarator = 0.1, 10, measured = 'C', how = 'infrared thermography' /
+&quantity name = 'sol_radiated_fraction', label = 'share of the separatrix power radiated outside the separatrix', symbol = 'f_{rad}', unit = '1',
+    tokamak = 0.1, 0.97, stellarator = 0.1, 0.97, measured = 'C', how = 'bolometry' /
+&quantity name = 'sol_transmitted_fraction', label = 'share of the separatrix power that reaches the target', symbol = '1-f_{rad}', unit = '1',
+    tokamak = 0.03, 0.9, stellarator = 0.03, 0.9, measured = 'C', how = 'bolometry' /
+&quantity name = 'connection_length', label = 'length of the field line from the midplane to the target', symbol = 'L_\parallel', unit = 'm',
+    tokamak = 8, 170, stellarator = 50, 500, measured = 'B', how = 'field line tracing' /
+&quantity name = 'island_transform', label = 'rotational transform of the field lines around the divertor island', symbol = '\iota_i', unit = '1',
+    stellarator = 0.03, 0.3, measured = 'C', how = 'field line tracing' /
+&quantity name = 'target_temperature', label = 'electron temperature in front of the target', symbol = 'T_t', unit = 'eV', tokamak = 0.5, 60,
+    stellarator = 1, 60, measured = 'C', how = 'Langmuir probes' /
+&quantity name = 'target_density', label = 'electron density in front of the target', symbol = 'n_t', unit = 'm^-3', tokamak = 1e+19, 3e+21,
+    stellarator = 1e+18, 1e+20, measured = 'D', how = 'Langmuir probes, Stark broadening' /
+&quantity name = 'target_particle_flux', label = 'parallel ion flux to the target', symbol = '\Gamma_t', unit = 'm^-2 s^-1', tokamak = 1e+23, 5e+25,
+    stellarator = 1e+22, 1e+24, measured = 'C', how = 'Langmuir probes' /
+&quantity name = 'momentum_fraction', label = 'target total pressure over upstream total pressure', symbol = '1-f_{mom}', unit = '1',
+    tokamak = 0.02, 1, stellarator = 0.1, 1, measured = 'D', how = 'Langmuir probes and Thomson scattering' /
+&quantity name = 'sheath_transmission', label = 'heat flux over particle flux times electron temperature', symbol = '\gamma', unit = '1',
+    tokamak = 5, 9, stellarator = 5, 9, measured = 'C', how = 'probes and thermography' /
+&quantity name = 'sheath_speed', label = 'ion speed at the sheath entrance', symbol = 'c_t', unit = 'm s^-1', tokamak = 10000.0, 1e+05,
+    stellarator = 10000.0, 1e+05, measured = 'C', how = 'Mach probes' /
+&quantity name = 'floating_potential', label = 'potential drop of a floating sheath over electron temperature', symbol = '|e\phi_f|/T_e', unit = '1',
+    tokamak = 2.4, 3.5, stellarator = 2.4, 3.5, measured = 'C', how = 'Langmuir probes' /
+&quantity name = 'far_sol_width', label = 'decay length of the density in the scrape-off layer', symbol = '\lambda_n', unit = 'mm', tokamak = 5, 100,
+    stellarator = 10, 100, measured = 'C', how = 'probes, lithium beam' /
+&quantity name = 'sol_diffusivity', label = 'effective particle diffusivity in the scrape-off layer', symbol = 'D_{SOL}', unit = 'm^2 s^-1',
+    tokamak = 0.1, 3, stellarator = 0.1, 3, measured = 'E', how = 'inferred from the decay length' /
+&quantity name = 'sol_heat_diffusivity', label = 'effective cross-field heat diffusivity in the scrape-off layer', symbol = '\chi_{SOL}',
+    unit = 'm^2 s^-1', tokamak = 0.1, 3, stellarator = 0.5, 5, measured = 'E', how = 'fit of a transport code' /
+&quantity name = 'sol_sound_speed', label = 'sound speed at the separatrix', symbol = 'c_{s}', unit = 'm s^-1', tokamak = 40000.0, 2e+05,
+    stellarator = 30000.0, 1.5e+05, measured = 'C', how = 'from the temperature' /
+&quantity name = 'sol_gyroradius', label = 'ion gyroradius at the sound speed in the scrape-off layer', symbol = '\rho_s', unit = 'm',
+    tokamak = 0.0001, 0.002, stellarator = 0.0001, 0.002 /
+&quantity name = 'blob_size', label = 'radius of a filament across the field', symbol = '\delta_b', unit = 'm', tokamak = 0.003, 0.05,
+    stellarator = 0.003, 0.03, measured = 'C', how = 'probes, gas puff imaging' /
+&quantity name = 'blob_speed', label = 'radial speed of a filament', symbol = 'v_b', unit = 'm s^-1', tokamak = 50, 3000, stellarator = 10, 500,
+    measured = 'C', how = 'gas puff imaging, probes' /
+&quantity name = 'parallel_conductivity', label = 'parallel electron heat conductivity over T^(5/2)', symbol = '\kappa_0', unit = 'W m^-1 eV^-3.5',
+    tokamak = 1500, 3000, stellarator = 1500, 3000 /
+
+! Quantities: detachment, impurities, helium
+&quantity name = 'divertor_pressure', label = 'neutral pressure in the divertor', symbol = 'p_0', unit = 'Pa', tokamak = 0.1, 20,
+    stellarator = 0.01, 0.5, measured = 'B', how = 'pressure gauges' /
+&quantity name = 'divertor_impurity', label = 'concentration of the seeded impurity in the divertor', symbol = 'c_{Z,div}', unit = '1',
+    tokamak = 0.001, 0.2, stellarator = 0.001, 0.1, measured = 'D', how = 'spectroscopy' /
+&quantity name = 'impurity_efficiency', label = 'radiation of an impurity relative to deuterium in the detachment law', symbol = 'f_Z', unit = '1',
+    tokamak = 18, 90 /
+&quantity name = 'detachment_parameter', label = 'detachment parameter, 1 at partial detachment', symbol = 'q_{det}', unit = '1', tokamak = 0.2, 10,
+    measured = 'C', how = 'thermography and shunt currents' /
+&quantity name = 'cooling_integral', label = 'integral of L_Z T^(1/2) dT along the scrape-off layer', symbol = 'L_{INT}', unit = 'W m^3 eV^1.5',
+    tokamak = 1e-30, 3e-29 /
+&quantity name = 'impurity_enrichment', label = 'impurity concentration in the divertor over that in the core', symbol = '\eta_Z', unit = '1',
+    tokamak = 0.2, 20, measured = 'D', how = 'spectroscopy, penning gauge' /
+&quantity name = 'ionisation_ratio', label = 'first ionisation energy over that of hydrogen', symbol = 'E_{iz,Z}/E_{iz,H}', unit = '1',
+    tokamak = 0.9, 1.8 /
+&quantity name = 'helium_concentration', label = 'helium ash density over electron density', symbol = 'c_{He}', unit = '1', tokamak = 0, 0.15,
+    stellarator = 0, 0.15, measured = 'C', how = 'charge exchange spectroscopy' /
+&quantity name = 'helium_time_ratio', label = 'helium residence time over energy confinement time', symbol = '\rho_*^{He}', unit = '1',
+    tokamak = 4, 15, stellarator = 4, 15, measured = 'C', how = 'decay after a helium puff' /
+&quantity name = 'helium_pumping_speed', label = 'volume pumped per second', symbol = 'S_p', unit = 'm^3 s^-1', tokamak = 1, 150,
+    stellarator = 1, 150, measured = 'B', how = 'gas calibration' /
+&quantity name = 'impurity_limit', label = 'largest xenon concentration that permits burn', symbol = 'c_{Xe,max}', unit = '1',
+    tokamak = 1e-05, 0.001, stellarator = 1e-05, 0.001 /
+
+! Quantities: wall and neutrals
+&quantity name = 'impact_energy', label = 'ion energy at impact on the target', symbol = 'E_i', unit = 'eV', tokamak = 2, 300, stellarator = 5, 300,
+    measured = 'D', how = 'from the temperature' /
+&quantity name = 'sputter_threshold', label = 'threshold energy of physical sputtering', symbol = 'E_{th}', unit = 'eV', tokamak = 5, 500,
+    stellarator = 5, 500, measured = 'C', how = 'ion beams' /
+&quantity name = 'mass_ratio_projectile', label = 'projectile mass over target mass', symbol = 'M_1/M_2', unit = '1', tokamak = 0.005, 0.2,
+    stellarator = 0.005, 0.2 /
+&quantity name = 'surface_binding_energy', label = 'surface binding energy of the wall', symbol = 'E_s', unit = 'eV', tokamak = 3, 9,
+    stellarator = 3, 9 /
+&quantity name = 'sputter_yield', label = 'atoms removed per incident ion', symbol = 'Y', unit = '1', tokamak = 1e-05, 0.3, stellarator = 1e-05, 0.3,
+    measured = 'D', how = 'weight loss, spectroscopy' /
+&quantity name = 'redeposited_fraction', label = 'share of the eroded atoms deposited nearby', symbol = 'f_{re}', unit = '1', tokamak = 0.3, 0.99,
+    stellarator = 0.3, 0.99, measured = 'D', how = 'marker samples' /
+&quantity name = 'net_erosion_fraction', label = 'share of the eroded atoms that leaves', symbol = '1-f_{re}', unit = '1', tokamak = 0.01, 0.7,
+    stellarator = 0.01, 0.7, measured = 'D', how = 'marker samples' /
+&quantity name = 'wall_atom_density', label = 'atom density of the wall', symbol = 'n_W', unit = 'm^-3', tokamak = 6e+28, 1.3e+29,
+    stellarator = 6e+28, 1.3e+29 /
+&quantity name = 'target_ion_flux', label = 'ion flux perpendicular to the target', symbol = '\Gamma_\perp', unit = 'm^-2 s^-1',
+    tokamak = 1e+21, 6e+25, stellarator = 1e+21, 1e+24, measured = 'C', how = 'Langmuir probes' /
+&quantity name = 'erosion_speed', label = 'net recession of the wall', symbol = 'v_{er}', unit = 'm s^-1', tokamak = 1e-14, 1e-06,
+    stellarator = 1e-14, 1e-08, measured = 'D', how = 'marker samples' /
+&quantity name = 'neutral_penetration', label = 'depth in which recycled neutrals are ionised', symbol = '\lambda_0', unit = 'm',
+    tokamak = 0.001, 0.2, stellarator = 0.003, 0.3, measured = 'D', how = 'Balmer light' /
+&quantity name = 'neutral_density', label = 'neutral density at the edge of the confined plasma', symbol = 'n_0', unit = 'm^-3',
+    tokamak = 1e+14, 1e+17, stellarator = 1e+14, 1e+17, measured = 'E', how = 'Balmer light with an atomic model' /
+&quantity name = 'neutral_friction', label = 'damping rate of rotation by charge exchange', symbol = '\nu_{cx}', unit = 's^-1', tokamak = 3, 3000,
+    stellarator = 3, 3000, measured = 'E', how = 'from the neutral density' /
+&quantity name = 'recycling_coefficient', label = 'ions returned per ion lost', symbol = 'R_c', unit = '1', tokamak = 0.9, 0.999,
+    stellarator = 0.9, 0.999, measured = 'D', how = 'decay of the density' /
+&quantity name = 'unrecycled_fraction', label = '1 minus the recycling coefficient', symbol = '1-R_c', unit = '1', tokamak = 0.001, 0.1,
+    stellarator = 0.001, 0.1, measured = 'D', how = 'decay of the density' /
+&quantity name = 'particle_confinement_time', label = 'particle confinement time', symbol = '\tau_p', unit = 's', tokamak = 0.01, 20,
+    stellarator = 0.01, 20, measured = 'D', how = 'particle balance' /
+&quantity name = 'particle_replacement_time', label = 'decay time of the density after the fuelling ends', symbol = '\tau_p^*', unit = 's',
+    tokamak = 0.1, 1000, stellarator = 0.1, 1000, measured = 'C', how = 'decay of the density' /
+&quantity name = 'radiation_wall_load', label = 'peak heat load of the first wall by radiation', symbol = 'q_{w}', unit = 'MW m^-2',
+    tokamak = 0.01, 1, stellarator = 0.01, 1, measured = 'C', how = 'bolometry' /
+&quantity name = 'radiation_peaking', label = 'peak over mean radiation load', symbol = 'f_{pk}', unit = '1', tokamak = 1, 3, stellarator = 1, 4,
+    measured = 'C', how = 'bolometry' /
+&quantity name = 'total_radiated_power', label = 'radiated power of core and edge', symbol = 'P_{rad}', unit = 'MW', tokamak = 0.1, 500,
+    stellarator = 0.1, 500, measured = 'C', how = 'bolometry' /
+&quantity name = 'quench_energy_fraction', label = 'share of the thermal energy that reaches the surface', symbol = 'f_{TQ}', unit = '1',
+    tokamak = 0.1, 1, measured = 'D', how = 'bolometry and thermography' /
+&quantity name = 'quench_wetted_area', label = 'area that receives the energy of the thermal quench', symbol = 'A_{TQ}', unit = 'm^2',
+    tokamak = 1, 700, measured = 'D', how = 'thermography' /
+&quantity name = 'quench_heat_factor', label = 'energy per area over the square root of the duration', symbol = 'F_{TQ}', unit = 'MJ m^-2 s^-0.5',
+    tokamak = 1, 1000, measured = 'D', how = 'thermography' /
+&quantity name = 'melting_heat_factor', label = 'heat factor that melts the wall', symbol = 'F_{melt}', unit = 'MJ m^-2 s^-0.5', tokamak = 15, 60,
+    stellarator = 15, 60, measured = 'C', how = 'plasma gun, electron beam' /
+&quantity name = 'wall_effusivity', label = 'square root of conductivity, density and heat capacity', symbol = 'e_w', unit = 'W m^-2 K^-1 s^0.5',
+    tokamak = 5000.0, 40000.0, stellarator = 5000.0, 40000.0, measured = 'B', how = 'laboratory' /
+&quantity name = 'wall_temperature_rise', label = 'melting temperature minus initial temperature', symbol = '\Delta T_m', unit = 'K',
+    tokamak = 1000, 3400, stellarator = 1000, 3400, measured = 'B', how = 'thermography' /
+&quantity name = 'pellet_penetration', label = 'penetration depth of a pellet over minor radius', symbol = '\lambda_p/a', unit = '1',
+    tokamak = 0.05, 1, stellarator = 0.05, 1, measured = 'B', how = 'light of the pellet cloud' /
+&quantity name = 'pellet_atoms', label = 'atoms in the pellet', symbol = 'N_p', unit = '1', tokamak = 1e+19, 1e+22, stellarator = 1e+19, 1e+22,
+    measured = 'C', how = 'microwave cavity' /
+&quantity name = 'pellet_speed', label = 'speed of the pellet', symbol = 'v_p', unit = 'm s^-1', tokamak = 100, 1500, stellarator = 100, 1500,
+    measured = 'A', how = 'time of flight' /
+&quantity name = 'runaway_onset_field', label = 'measured electric field at which runaway electrons appear', symbol = 'E_{on}', unit = 'V m^-1',
+    tokamak = 0.02, 3, measured = 'D', how = 'loop voltage and hard X-rays' /
+
+! Relations: density limits of tokamaks
+&relation name = 'ed_greenwald_density', target = 'greenwald_density', label = 'definition', kind = 'power',
+    source = 'plasma_current', 'minor_radius', exponent = 1.0, -2.0, coefficient = 3.1831e+19, link = 'definition', evidence = 'definition',
+    accuracy = '0', configuration = 'tokamak', model = 'EMP', limit = 'nothing: definition', default = T /
+&relation name = 'ed_greenwald_fraction', target = 'greenwald_fraction', label = 'definition', kind = 'power',
+    source = 'density', 'greenwald_density', exponent = 1.0, -1.0, coefficient = 1, link = 'definition', evidence = 'definition', accuracy = '0',
+    configuration = 'tokamak', model = 'EMP', limit = 'nothing: definition', default = T /
+&relation name = 'ed_limit_greenwald', target = 'density_limit', label = 'Greenwald limit of L-mode', kind = 'power',
+    source = 'plasma_current', 'minor_radius', exponent = 1.0, -2.0, coefficient = 3.1831e+19, link = 'correlation', evidence = 'empirical',
+    accuracy = 'C', configuration = 'tokamak', range_of = 'minor_radius', range_lo = 0.2, range_hi = 1.0,
+    valid = 'flat density profiles, gas fuelling, Ohmic or weakly heated L-mode', model = 'EMP',
+    limit = 'theory: no power, temperature or impurity in the law. A soft limit of the edge density',
+    contradiction = '1.3 to 1.65 on EAST, 1.3 in DIII-D H-mode, up to 10 in MST', shared = 'edge_cooling', default = T /
+&claim supports = 'ed_limit_greenwald', stance = 'limits', reference = '10.1088/1741-4326/ad90f0', read = 'F', kind = 'database',
+    devices = 'AUG, C-Mod, DIII-D, EAST, TCV', points = 4465, design = 'observation', errors = 'statistical', test = 'holdout', independent = T,
+    text = 'as a predictor of disruptions it raises false alarms in 46 percent of the stable discharges at 95 percent detection, 13.9 percent in the set with edge data' /
+&claim supports = 'ed_limit_greenwald', stance = 'contradicts', reference = '10.1103/PhysRevLett.133.055101', read = 'F', kind = 'experiment',
+    devices = 'MST', design = 'intervention', errors = 'none', test = 'comparison', independent = T, deviation = 10.0,
+    text = 'steady tokamak discharges at up to 10 times the limit at 0.13 T and 50 kA with a thick conducting wall and a feedback controlled voltage. The current profile flattens near 2 without edge collapse' /
+&claim supports = 'ed_limit_greenwald', stance = 'contradicts', reference = '10.48550/arXiv.2505.02710', read = 'F', kind = 'experiment',
+    devices = 'EAST', design = 'intervention', errors = 'none', test = 'comparison', independent = T, deviation = 1.65,
+    text = '1.3 to 1.65 after a start with electron cyclotron heating and high initial gas pressure, usual range 0.8 to 1.0' /
+&claim supports = 'ed_limit_greenwald', stance = 'contradicts', reference = '10.1038/s41586-024-07313-3', read = 'F', kind = 'experiment',
+    devices = 'DIII-D', design = 'observation', errors = 'none', test = 'comparison', independent = T, deviation = 1.3,
+    text = 'line average 1.3 and 1.7 on axis with an internal barrier, above 1 for 2.2 s at H98 above 1' /
+&claim supports = 'ed_limit_greenwald', stance = 'limits', reference = '10.1103/physrevlett.128.185003', read = 'F', kind = 'database',
+    devices = 'AUG, JET, TCV', design = 'observation', errors = 'statistical', test = 'comparison', independent = T,
+    text = 'trend reproduced with large scatter, better with the power crossing the separatrix' /
+&relation name = 'ed_limit_giacomin', target = 'density_limit_edge', label = 'limit by resistive interchange turbulence', kind = 'power',
+    source = 'ion_mass', 'minor_radius', 'separatrix_power', 'major_radius', 'safety_factor', 'shape_factor', 'magnetic_field',
+    exponent = 0.16667, 0.21429, 0.47619, -1.0238, -1.0476, -0.33333, 0.66667, coefficient = 2.6192e+20, link = 'causal', evidence = 'derived',
+    accuracy = 'C', configuration = 'tokamak', range_of = 'separatrix_power', 'major_radius', range_lo = 0.1, 0.9, range_hi = 9, 3,
+    valid = 'pressure length equals the minor radius, conducted heat in the scrape-off layer. One fitted factor 3.3 +- 0.3', model = 'EDGE',
+    codes = 'GBS', limit = 'experiment: separatrix power known to 50 percent. inputs: no impurity or neutral in the law',
+    derivation = 'ed_limit_giacomin', contradiction = 'Bernert and Huber find weaker or no power dependence in H-mode on JET',
+    shared = 'edge_cooling', default = T /
+&claim supports = 'ed_limit_giacomin', stance = 'supports', reference = '10.1103/physrevlett.128.185003', read = 'F', kind = 'database',
+    devices = 'AUG, JET, TCV', design = 'observation', errors = 'statistical', test = 'comparison', independent = F, deviation = 1.2,
+    text = 'R2 near 0.8 with one factor, below 10 percent variation between devices. Edge density between 0.9 and 1 of the radius, not the line average' /
+&claim supports = 'ed_limit_giacomin', stance = 'limits', reference = '10.1103/physrevlett.128.185003', read = 'F', kind = 'database',
+    devices = 'ITER, SPARC', design = 'none', errors = 'none', test = 'none', independent = F,
+    text = 'ITER 2.5e20 against Greenwald 1.2e20 and SPARC 8.7e20 against 8.5e20. The factor 2 for ITER rests on powers up to 9 MW extrapolated to 50 MW' /
+&relation name = 'ed_limit_giacomin_current', target = 'density_limit_edge', label = 'the same law with the plasma current', kind = 'power',
+    source = 'ion_mass', 'separatrix_power', 'major_radius', 'magnetic_field', 'shape_factor', 'plasma_current', 'minor_radius',
+    exponent = 0.16667, 0.47619, 0.02381, -0.38095, -1.381, 1.0476, -1.881, coefficient = 4.852e+19, link = 'causal', evidence = 'derived',
+    accuracy = 'C', configuration = 'tokamak', valid = 'safety factor q = 5 a^2 B shape_factor/(R I)', model = 'EDGE',
+    limit = 'theory: q of a cylinder', derivation = 'ed_limit_giacomin_current', shared = 'edge_cooling',
+    contradiction = 'equation 13 of the source prints a proportionality with the shape exponent -1/3, which assumes q without elongation' /
+&claim supports = 'ed_limit_giacomin_current', stance = 'supports', reference = '10.1103/physrevlett.128.185003', read = 'F', kind = 'database',
+    devices = 'AUG, JET, TCV', design = 'observation', errors = 'statistical', test = 'comparison', independent = F,
+    text = 'the current enters almost as in the Greenwald limit, plus the power to 10/21' /
+&relation name = 'ed_limit_zanca', target = 'density_limit', label = 'limit by power balance and radiation', kind = 'power',
+    source = 'plasma_current', 'heating_power', 'minor_radius', exponent = 0.44444, 0.44444, -1.7778, coefficient = 0, link = 'causal',
+    evidence = 'derived', accuracy = 'C', configuration = 'tokamak', valid = 'heated L-mode, radiation of light impurities and neutrals',
+    model = 'ZD', limit = 'inputs: effective charge and neutral density in the prefactor', shared = 'edge_cooling',
+    contradiction = 'turbulence instead of radiation as the cause in the model of Giacomin' /
+&claim supports = 'ed_limit_zanca', stance = 'supports', reference = '10.1088/1741-4326/ab3b31', read = 'A', kind = 'database',
+    devices = 'JET and others', design = 'observation', errors = 'none', test = 'comparison', independent = T,
+    text = 'fits highest densities of disrupted L-mode discharges better than the Greenwald limit. A Sudo-like law follows for stellarators from the same equations' /
+&relation name = 'ed_limit_collisionality', target = 'edge_collisionality_limit', label = 'boundary of the radiative state before the disruption',
+    kind = 'power', source = 'edge_beta', exponent = -0.4, coefficient = 3.5, link = 'correlation', evidence = 'empirical', accuracy = 'C',
+    configuration = 'tokamak', range_of = 'edge_beta', range_lo = 1e-05, range_hi = 0.001,
+    valid = 'L-mode, deuterium, no large impurity injection, temperature and density at the edge of the confined plasma', model = 'EMP',
+    limit = 'theory: a separating line, not a mechanism. inputs: impurities not in the set', default = T, shared = 'edge_cooling' /
+&claim supports = 'ed_limit_collisionality', stance = 'supports', reference = '10.1088/1741-4326/ad90f0', read = 'F', kind = 'database',
+    devices = 'AUG, C-Mod, DIII-D, TCV', points = 3346, design = 'observation', errors = 'statistical', test = 'holdout', independent = T,
+    text = 'false alarms 2.3 percent at 95 percent detection, on discharges held out. Rates set by C-Mod and DIII-D, which have most stable discharges. R, a and B are correlated in the set' /
+&relation name = 'ed_limit_edge_temperature', target = 'density_limit_edge', label = 'the same boundary in engineering quantities', kind = 'power',
+    source = 'plasma_current', 'minor_radius', 'edge_temperature', exponent = 0.79, -1.3, 1.0, coefficient = 1.4e+20, link = 'correlation',
+    evidence = 'empirical', accuracy = 'C', configuration = 'tokamak',
+    valid = 'as for the boundary in collisionality. Units of the coefficient 1e20 m^-3, MA, m, keV, the last inferred from the plotted range',
+    model = 'EMP', limit = 'inputs: the edge temperature has to be known', shared = 'edge_cooling' /
+&claim supports = 'ed_limit_edge_temperature', stance = 'supports', reference = '10.1088/1741-4326/ad90f0', read = 'F', kind = 'database',
+    devices = 'AUG, C-Mod, DIII-D, TCV', points = 3346, design = 'observation', errors = 'statistical', test = 'holdout', independent = T,
+    text = 'false alarms 2.3 percent, linear regression on the disruptive points alone gives 54.6 percent and temperature to 0.11' /
+&relation name = 'ed_edge_collisionality', target = 'edge_collisionality',
+    label = 'definition with q R over the thermal speed and the trapped fraction', kind = 'power',
+    source = 'edge_temperature', 'density', 'safety_factor', 'major_radius', 'aspect_ratio', exponent = -2.0, 1.0, 1.0, 1.0, 1.5,
+    coefficient = 4.9e-24, link = 'definition', evidence = 'definition', accuracy = 'C', configuration = 'tokamak',
+    valid = 'coefficient for a Coulomb logarithm of 17, deuterium, equation 2 of the density limit study', model = 'COLL',
+    limit = 'theory: numerical factor convention', contradiction = 'the numerical factor differs by about 2 between conventions' /
+&relation name = 'ed_limit_h_bernert', target = 'density_limit_h', label = 'H-mode limit of ASDEX Upgrade', kind = 'power',
+    source = 'heating_power', 'plasma_current', 'safety_factor', exponent = 0.396, 0.265, -0.323, coefficient = 5.06e+19, link = 'correlation',
+    evidence = 'empirical', accuracy = 'C', configuration = 'tokamak', range_of = 'plasma_current', range_lo = 0.6, range_hi = 1.2,
+    valid = 'ASDEX Upgrade only, edge line average density, 95 percent intervals +-0.13 of the exponents', model = 'EMP',
+    limit = 'experiment: one device, so no size dependence', contradiction = 'density limit of JET independent of power', default = T /
+&claim supports = 'ed_limit_h_bernert', stance = 'supports', reference = '10.1088/0741-3335/57/1/014038', read = 'F', kind = 'experiment',
+    devices = 'AUG', design = 'intervention', errors = 'full', test = 'significance', independent = F, deviation = 1.07,
+    text = 'standard deviation 0.031 in log10, 7 percent. The limit is a return to L-mode, no disruption by itself. High triangularity extends good confinement' /
+&claim supports = 'ed_limit_h_bernert', stance = 'contradicts', reference = '10.1088/1741-4326/aa663a', read = 'A', kind = 'experiment',
+    devices = 'JET', design = 'intervention', errors = 'none', test = 'comparison', independent = T,
+    text = 'nearly no dependence on power in deuterium and hydrogen, limit up to 35 percent lower in hydrogen and near the Greenwald value in deuterium. Neither detachment nor radiation triggers the return to L-mode' /
+&relation name = 'ed_separatrix_limit_h', target = 'separatrix_density', label = 'separatrix density at the H-mode limit', kind = 'power',
+    source = 'greenwald_density', exponent = 1.0, coefficient = 0.45, link = 'constraint', evidence = 'empirical', accuracy = 'C',
+    configuration = 'tokamak', valid = 'between 0.4 and 0.5 of the Greenwald density', model = 'MHD',
+    limit = 'theory: ballooning limit in the drift width, no proof that it acts',
+    contradiction = 'exceeded in regimes with small modes at high triangularity', shared = 'power_width' /
+&claim supports = 'ed_separatrix_limit_h', stance = 'supports', read = 'K', kind = 'review', errors = 'none', test = 'none',
+    text = 'critical ballooning pressure gradient in a layer of the drift width gives a limit near 0.4 to 0.5 of the Greenwald density with little power dependence' /
+
+! Relations: density limit of stellarators
+&relation name = 'ed_limit_sudo', target = 'density_limit_stellarator', label = 'Sudo limit', kind = 'power',
+    source = 'heating_power', 'magnetic_field', 'minor_radius', 'major_radius', exponent = 0.5, 0.5, -1.0, -0.5, coefficient = 2.5e+19,
+    link = 'correlation', evidence = 'empirical', accuracy = 'D', configuration = 'stellarator', range_of = 'major_radius', range_lo = 1.0,
+    range_hi = 5.5, valid = 'wall conditions of the 1980s', model = 'EMP', limit = 'inputs: impurity content not in the law',
+    contradiction = 'exceeded in W7-X after boronisation and in detached plasmas', shared = 'edge_cooling' /
+&claim supports = 'ed_limit_sudo', stance = 'limits', reference = '10.1088/1741-4326/ab6d40', read = 'F', kind = 'experiment', devices = 'W7-X',
+    design = 'intervention', errors = 'statistical', test = 'comparison', independent = T,
+    text = 'an operational limit: density moves with fuelling, wall coating and impurity content. The Sudo law is a special case of the power balance with radiating impurities' /
+&claim supports = 'ed_limit_sudo', stance = 'limits', reference = '10.48550/arXiv.2109.15189', read = 'F', kind = 'review', devices = 'HSR',
+    design = 'none', errors = 'none', test = 'none',
+    text = 'reactor studies find no absolute limit in the Sudo law and set the ratio to the critical density by reference designs' /
+&relation name = 'ed_limit_radiative', target = 'density_limit_stellarator', label = 'radiative collapse with ISS04 transport', kind = 'power',
+    source = 'heating_power', 'edge_impurity_fraction', 'configuration_factor', 'major_radius', 'minor_radius', 'magnetic_field', 'rotational_transform',
+    exponent = 0.565, -0.4065, 0.4065, -0.5528, -0.6992, 0.3415, 0.1667, coefficient = 6.7634e+18, link = 'causal', evidence = 'derived',
+    accuracy = 'C', configuration = 'stellarator', range_of = 'heating_power', range_lo = 1, range_hi = 7,
+    valid = 'light impurities radiating at the edge, coefficient from the W7-X standard configuration for oxygen', model = 'ZD',
+    limit = 'inputs: impurity fraction at the edge and its radiation are fitted', derivation = 'ed_limit_radiative',
+    contradiction = 'discharges above it with a detached smaller plasma', shared = 'edge_cooling', default = T /
+&claim supports = 'ed_limit_radiative', stance = 'supports', reference = '10.1088/1741-4326/ab6d40', read = 'F', kind = 'experiment',
+    devices = 'W7-X', design = 'intervention', errors = 'statistical', test = 'comparison', independent = F,
+    text = 'power dependence followed with about 4 percent impurities before and below 1 percent after boronisation. The impurity fraction absorbs all errors of the radiation constant' /
+&claim supports = 'ed_limit_radiative', stance = 'supports', read = 'K', kind = 'experiment', errors = 'none', test = 'none',
+    text = 'W7-AS found the density limit to rise with the power to 0.4 because the impurity content rose with power' /
+
+! Relations: H-mode access
+&relation name = 'ed_lh_flux_definition', target = 'lh_threshold_flux', label = 'threshold per surface', kind = 'power',
+    source = 'lh_threshold_power', 'surface_area', exponent = 1.0, -1.0, coefficient = 1, link = 'definition', evidence = 'definition',
+    accuracy = '0', configuration = 'tokamak', model = 'EMP', limit = 'nothing: definition', default = T /
+&relation name = 'ed_lh_martin', target = 'lh_threshold_power', label = 'ITPA scaling of 2008', kind = 'power',
+    source = 'density', 'magnetic_field', 'surface_area', exponent = 0.717, 0.803, 0.941, coefficient = 2.2306e-16, link = 'correlation',
+    evidence = 'empirical', accuracy = 'C', configuration = 'tokamak', range_of = 'surface_area', 'density', range_lo = 5, 2e+19,
+    range_hi = 200, 2e+20, valid = 'deuterium, mostly carbon walls, density above the minimum', model = 'EMP',
+    limit = 'theory: no mechanism. inputs: loss power without radiation',
+    contradiction = 'metal walls 25 to 30 percent lower, spherical tokamaks and CHS above it', shared = 'lh_database' /
+&claim supports = 'ed_lh_martin', stance = 'supports', reference = '10.1088/1742-6596/123/1/012033', read = 'F', kind = 'database',
+    devices = '8 tokamaks', points = 1024, design = 'observation', errors = 'statistical', test = 'none', independent = F, deviation = 1.31,
+    text = 'rms 30.8 percent. ITER at 1e20: 86 MW with 46 to 160 MW at 95 percent. A second fit with R and a: 0.98 and 1.0 as exponents' /
+&claim supports = 'ed_lh_martin', stance = 'contradicts', reference = '10.1088/1741-4326/ae39f2', read = 'F', kind = 'database',
+    devices = 'AUG, JET', design = 'intervention', errors = 'statistical', test = 'comparison', independent = T, deviation = 0.7,
+    text = 'threshold lower by 25 percent on ASDEX Upgrade and 30 percent on JET after the change from carbon to metal walls' /
+&relation name = 'ed_lh_martin_mass', target = 'lh_threshold_power', label = 'ITPA scaling with the isotope mass', kind = 'power',
+    source = 'density', 'magnetic_field', 'surface_area', 'ion_mass', exponent = 0.717, 0.803, 0.941, -1.0, coefficient = 4.4612e-16,
+    link = 'correlation', evidence = 'empirical', accuracy = 'C', configuration = 'tokamak', valid = 'as above, mass 1 to 3', model = 'EMP',
+    limit = 'theory: isotope effect without accepted mechanism', shared = 'lh_database' /
+&claim supports = 'ed_lh_martin_mass', stance = 'supports', reference = '10.1088/1742-6596/123/1/012033', read = 'F', kind = 'database',
+    devices = 'JET', design = 'intervention', errors = 'none', test = 'comparison', independent = T,
+    text = 'threshold as 1/M, 20 percent lower in deuterium-tritium than in deuterium' /
+&relation name = 'ed_lh_metal', target = 'lh_threshold_flux', label = 'ITPA scaling for metal walls', kind = 'power',
+    source = 'density', 'magnetic_field', 'ion_mass', 'lh_divertor_factor', exponent = 1.08, 0.58, -0.975, 1.0, coefficient = 2.1774e-23,
+    link = 'correlation', evidence = 'empirical', accuracy = 'C', configuration = 'tokamak', range_of = 'ion_mass', 'density', range_lo = 1, 2e+19,
+    range_hi = 3, 2e+20, valid = 'metal walls, density above the minimum, divertor factor 1 or 1.93', model = 'EMP',
+    limit = 'theory: divertor effect not explained',
+    contradiction = 'with the poloidal field or current as variable ITER needs 117 to 142 MW instead of 80 MW', shared = 'lh_database' /
+&claim supports = 'ed_lh_metal', stance = 'supports', reference = '10.1088/1741-4326/ae39f2', read = 'F', kind = 'database',
+    devices = 'AUG, C-Mod, JET', points = 481, design = 'observation', errors = 'statistical', test = 'comparison', independent = F,
+    text = '481 transitions. The choice of variables and the divertor factor weigh more than the statistical errors' /
+&claim supports = 'ed_lh_metal', stance = 'limits', reference = '10.1088/1741-4326/ae39f2', read = 'F', kind = 'database', devices = 'ITER',
+    design = 'none', errors = 'statistical', test = 'none', independent = F,
+    text = 'ITER at 1e20: 70 to 142 MW with the favourable and 152 to 245 MW with the unfavourable divertor factor, depending on the fit variables. The benefit of the metal wall is lost at high density' /
+&relation name = 'ed_lh_minimum', target = 'lh_density_minimum', label = 'density of the lowest threshold', kind = 'power',
+    source = 'plasma_current', 'minor_radius', 'magnetic_field', 'major_radius', exponent = 0.34, -1.35, 0.62, 0.4, coefficient = 7e+18,
+    link = 'correlation', evidence = 'empirical', accuracy = 'C', configuration = 'tokamak', valid = 'electron heating, deuterium', model = 'EMP',
+    limit = 'theory: coupling of electrons and ions assumed', shared = 'lh_database', default = T /
+&claim supports = 'ed_lh_minimum', stance = 'supports', read = 'K', kind = 'database', errors = 'none', test = 'none',
+    text = 'from the density at which the collisional transfer of heat to the ions suffices. About 4e19 for ITER' /
+&relation name = 'ed_lh_ion_flux', target = 'lh_ion_power', label = 'ion heat flux at the transition', kind = 'power',
+    source = 'density', 'magnetic_field', 'surface_area', exponent = 1.05, 0.68, 0.93, coefficient = 3.2539e-23, link = 'correlation',
+    evidence = 'empirical', accuracy = 'D', configuration = 'tokamak', valid = 'deuterium, low density and high density branch together',
+    model = 'EMP', limit = 'experiment: two devices, ion flux from power balance', default = T /
+&claim supports = 'ed_lh_ion_flux', stance = 'supports', read = 'K', kind = 'database', errors = 'none', test = 'none',
+    text = 'ASDEX Upgrade and C-Mod: the ion heat flux at the transition rises linearly with density where the total power has a minimum' /
+&relation name = 'ed_lh_field', target = 'electric_field', label = 'electric field at the transition', kind = 'power', source = 'magnetic_field',
+    exponent = 1.0, coefficient = 6700, link = 'causal', evidence = 'empirical', accuracy = 'C', configuration = 'tokamak',
+    valid = 'depth of the well at the edge, E x B speed of 6.7 km/s', model = 'NEO', limit = 'experiment: one device, a few discharges',
+    shared = 'edge_er' /
+&claim supports = 'ed_lh_field', stance = 'supports', reference = '10.1088/0741-3335/56/7/075018', read = 'F', kind = 'experiment', devices = 'AUG',
+    design = 'observation', errors = 'statistical', test = 'comparison', independent = T,
+    text = 'the depth of the well equals the ion pressure gradient term in hydrogen, deuterium and helium, and its shear rises with confinement' /
+&relation name = 'ed_lh_ratio', target = 'lh_power_ratio', label = 'definition', kind = 'power', source = 'separatrix_power', 'lh_threshold_power',
+    exponent = 1.0, -1.0, coefficient = 1, link = 'definition', evidence = 'definition', accuracy = '0', configuration = 'tokamak', model = 'EMP',
+    limit = 'nothing: definition', default = T /
+
+! Relations: pedestal
+&relation name = 'ed_ped_beta', target = 'pedestal_beta_poloidal', label = 'definition', kind = 'power',
+    source = 'pedestal_pressure', 'poloidal_field', 'mu0', exponent = 1.0, -2.0, 1.0, coefficient = 2, dimensional = T, link = 'definition',
+    evidence = 'definition', accuracy = '0', configuration = 'tokamak', model = 'MHD', limit = 'nothing: definition', default = T /
+&relation name = 'ed_ped_width_kbm', target = 'pedestal_width', label = 'width at the kinetic ballooning limit', kind = 'power',
+    source = 'pedestal_beta_poloidal', exponent = 0.5, coefficient = 0.076, link = 'constraint', evidence = 'derived', accuracy = 'C',
+    configuration = 'tokamak', range_of = 'pedestal_beta_poloidal', range_lo = 0.05, range_hi = 0.6,
+    valid = 'conventional aspect ratio, type I modes', model = 'MHD', codes = 'EPED',
+    limit = 'theory: other modes and neutrals also set the gradient',
+    contradiction = 'wider in spherical tokamaks and at high gas puff on JET with a metal wall', shared = 'pedestal', default = T /
+&claim supports = 'ed_ped_width_kbm', stance = 'supports', reference = '10.1088/0029-5515/51/10/103016', read = 'F', kind = 'experiment',
+    devices = 'DIII-D', points = 17, design = 'intervention', errors = 'statistical', test = 'comparison', independent = T, deviation = 0.93,
+    text = 'EPED1 width 0.93 +- 0.15 of the measurement in 17 discharges. Calculated coefficient 0.084 +- 0.010 over 16 equilibria, 0.076 kept for historical reasons' /
+&relation name = 'ed_ped_peeling', target = 'pedestal_beta_poloidal', label = 'peeling-ballooning limit at given width', kind = 'power',
+    source = 'pedestal_width', exponent = 0.75, coefficient = 2.7, link = 'constraint', evidence = 'derived', accuracy = 'D',
+    configuration = 'tokamak',
+    valid = 'low collisionality, shape of ITER. Exponent from stability scans, coefficient from the EPED prediction for ITER', model = 'MHD',
+    codes = 'ELITE, MISHKA, GATO', limit = 'inputs: shape, density and current profile left out of this power law', shared = 'pedestal' /
+&claim supports = 'ed_ped_peeling', stance = 'supports', reference = '10.1088/0029-5515/51/10/103016', read = 'F', kind = 'benchmark',
+    devices = 'DIII-D, ITER', design = 'none', errors = 'none', test = 'comparison', independent = F,
+    text = 'stability limit rises less than linearly with the width. ITER: 92 kPa at width 0.04' /
+&relation name = 'ed_ped_height', target = 'pedestal_pressure', label = 'both limits together', kind = 'power', source = 'poloidal_field', 'mu0',
+    exponent = 2.0, -1.0, coefficient = 0.11121, dimensional = T, link = 'constraint', evidence = 'derived', accuracy = 'C',
+    configuration = 'tokamak', valid = 'type I modes, coefficient for the ITER shape, poloidal field averaged over the surface', model = 'MHD',
+    codes = 'EPED', limit = 'inputs: density, shape and separatrix values', derivation = 'ed_ped_height',
+    contradiction = 'below by up to a factor 2 at high gas puff on JET with a metal wall', shared = 'pedestal', default = T /
+&claim supports = 'ed_ped_height', stance = 'supports', reference = '10.1088/0029-5515/51/10/103016', read = 'F', kind = 'experiment',
+    devices = 'C-Mod, DIII-D, JET', points = 20, design = 'intervention', errors = 'statistical', test = 'comparison', independent = T,
+    deviation = 1.2,
+    text = 'full EPED1.6 model: predicted over measured height 1.02 +- 0.20 for 20 cases over a factor 23 in height, C-Mod 1.03 +- 0.19' /
+&claim supports = 'ed_ped_height', stance = 'limits', reference = '10.1088/1741-4326/ac3293', read = 'F', kind = 'database',
+    devices = 'AUG, JET, TCV', design = 'observation', errors = 'none', test = 'comparison', independent = T,
+    text = 'the pedestal density has to be given and the separatrix density is set to a quarter of it, both with strong influence on the stability limit' /
+&relation name = 'ed_ped_energy', target = 'pedestal_energy', label = 'thermal energy at the pedestal pressure', kind = 'power',
+    source = 'pedestal_pressure', 'volume', exponent = 1.0, 1.0, coefficient = 1.5, dimensional = T, link = 'definition', evidence = 'definition',
+    accuracy = '0', configuration = 'tokamak', model = 'MHD', limit = 'nothing: definition', default = T /
+
+! Relations: edge localised modes
+&relation name = 'ed_elm_type1', target = 'elm_energy_fraction', label = 'regression for type I modes', kind = 'power',
+    source = 'edge_temperature', 'pedestal_density', 'elongation', 'major_radius', exponent = 0.03, -0.4, -0.4, 0.4, coefficient = 6.8e+06,
+    link = 'correlation', evidence = 'empirical', accuracy = 'D', configuration = 'tokamak', range_of = 'major_radius', range_lo = 0.9, range_hi = 3,
+    valid = 'type I modes, 0.5 to 14 percent of the stored energy', model = 'EMP',
+    limit = 'experiment: scatter from the distance to the H-mode threshold',
+    contradiction = 'collisionality orders neither type I nor small modes in the same data', shared = 'elm_size', default = T /
+&claim supports = 'ed_elm_type1', stance = 'supports', reference = '10.48550/arXiv.2608.21179', read = 'F', kind = 'database',
+    devices = '7 tokamaks', design = 'observation', errors = 'statistical', test = 'none', independent = F,
+    text = '4.5 percent for SPARC and 12 percent for ITER, stated by the authors to be a first step with indicative inputs' /
+&relation name = 'ed_elm_collisionality', target = 'elm_energy', label = 'size at the low collisionality of ITER', kind = 'power',
+    source = 'pedestal_energy', exponent = 1.0, coefficient = 0.15, link = 'correlation', evidence = 'empirical', accuracy = 'D',
+    configuration = 'tokamak', valid = 'pedestal collisionality below 0.1, 0.15 to 0.2 of the pedestal energy, 0.03 to 0.05 above 1', model = 'EMP',
+    limit = 'theory: collisionality may stand for density or distance to the threshold',
+    contradiction = 'collisionality not decisive in DIII-D and in the database of seven tokamaks', shared = 'elm_size' /
+&claim supports = 'ed_elm_collisionality', stance = 'contradicts', reference = '10.48550/arXiv.2608.21179', read = 'F', kind = 'database',
+    devices = '7 tokamaks', design = 'observation', errors = 'statistical', test = 'comparison', independent = T,
+    text = 'pedestal collisionality does not order the energy loss of type I and small modes' /
+&claim supports = 'ed_elm_collisionality', stance = 'contradicts', reference = '10.1088/1741-4326/aace92', read = 'F', kind = 'experiment',
+    devices = 'DIII-D', design = 'intervention', errors = 'statistical', test = 'comparison', independent = T, deviation = 2.0,
+    text = 'collisionality plays no decisive role, the ratio of power to the H-mode threshold does. Marginal discharges exceed the prediction of the fluence model up to twofold' /
+&relation name = 'ed_elm_small', target = 'elm_energy_fraction', label = 'small modes at high separatrix density', kind = 'function',
+    source = 'turbulence_parameter', exponent = -0.375, coefficient = 0.0098721, formula = '0.016*exp(-turbulence_parameter/2)',
+    link = 'correlation', evidence = 'empirical', accuracy = 'D', configuration = 'tokamak', range_of = 'turbulence_parameter', range_lo = 0.4,
+    range_hi = 1.35, valid = 'quasi-continuous regime, high triangularity', model = 'EMP',
+    limit = 'experiment: few devices, no reactor pedestal at this separatrix density', curvature = -0.188, about = 0.75 /
+&claim supports = 'ed_elm_small', stance = 'supports', reference = '10.48550/arXiv.2608.21179', read = 'F', kind = 'database',
+    devices = 'AUG, DIII-D, TCV', design = 'observation', errors = 'statistical', test = 'none', independent = F,
+    text = '1.0 percent for SPARC and 1.2 percent for ITER if the turbulence parameter reaches 0.86 and 0.64' /
+&relation name = 'ed_elm_energy', target = 'elm_energy', label = 'definition of the fraction', kind = 'power',
+    source = 'elm_energy_fraction', 'stored_energy', exponent = 1.0, 1.0, coefficient = 1, link = 'definition', evidence = 'definition',
+    accuracy = '0', configuration = 'tokamak', model = 'EMP', limit = 'nothing: definition', default = T /
+&relation name = 'ed_elm_frequency', target = 'elm_frequency', label = 'power balance of the modes', kind = 'power',
+    source = 'elm_power_fraction', 'separatrix_power', 'elm_energy', exponent = 1.0, 1.0, -1.0, coefficient = 1, link = 'constraint',
+    evidence = 'empirical', accuracy = 'C', configuration = 'tokamak', valid = 'type I modes in steady state', model = 'ZD',
+    limit = 'inputs: share of the power, 0.2 to 0.4', default = T /
+&claim supports = 'ed_elm_frequency', stance = 'supports', read = 'K', kind = 'database', errors = 'none', test = 'none',
+    text = 'frequency times energy per mode is a nearly constant share of the power of a device, 0.2 to 0.4' /
+&relation name = 'ed_elm_frequency_small', target = 'elm_frequency', label = 'small modes', kind = 'function', source = 'turbulence_parameter',
+    exponent = 1.688, coefficient = 404.13, formula = '46*exp(2.25*turbulence_parameter)', link = 'correlation', evidence = 'empirical',
+    accuracy = 'D', configuration = 'tokamak', range_of = 'turbulence_parameter', range_lo = 0.4, range_hi = 1.35, model = 'EMP',
+    limit = 'experiment: fit to three devices', curvature = 0.844, about = 0.75 /
+&claim supports = 'ed_elm_frequency_small', stance = 'supports', reference = '10.48550/arXiv.2608.21179', read = 'F', kind = 'database',
+    devices = 'AUG, DIII-D, TCV', design = 'observation', errors = 'statistical', test = 'none', independent = F,
+    text = 'R2 of 0.83, 200 Hz to 1 kHz. The same variable does not order type I modes' /
+&relation name = 'ed_elm_fluence', target = 'elm_fluence', label = 'flux tube emptied at the pedestal top', kind = 'power',
+    source = 'major_radius', 'safety_factor', 'pedestal_pressure', exponent = 1.0, 1.0, 1.0, coefficient = 9.4248, dimensional = T, link = 'causal',
+    evidence = 'derived', accuracy = 'D', configuration = 'tokamak',
+    valid = 'electron pressure half of the total, type I modes at an attached outer target', model = 'EDGE',
+    limit = 'theory: size of the mode does not enter', derivation = 'ed_elm_fluence',
+    contradiction = 'measured values between 1 and 3 times the model', default = T /
+&claim supports = 'ed_elm_fluence', stance = 'supports', reference = '10.1088/1741-4326/adaf42', read = 'F', kind = 'database',
+    devices = '5 tokamaks', design = 'observation', errors = 'statistical', test = 'comparison', independent = T, deviation = 2.0,
+    text = 'AUG, COMPASS, HL-2A, JET, MAST follow the model, also in tritium and at the inner target. It is a lower envelope with scatter up to 3' /
+&claim supports = 'ed_elm_fluence', stance = 'supports', reference = '10.1088/1741-4326/aace92', read = 'F', kind = 'experiment', devices = 'DIII-D',
+    design = 'intervention', errors = 'statistical', test = 'comparison', independent = T, deviation = 2.0,
+    text = 'overall agreement, up to twice the model close to the H-mode threshold' /
+&relation name = 'ed_elm_fluence_fit', target = 'elm_fluence', label = 'regression', kind = 'power',
+    source = 'pedestal_density', 'edge_temperature', 'elm_energy_fraction', 'major_radius', exponent = 0.75, 0.98, 0.52, 1.0,
+    coefficient = 3.0701e-15, link = 'correlation', evidence = 'empirical', accuracy = 'D', configuration = 'tokamak',
+    valid = 'type I modes, AUG, JET, MAST', model = 'EMP', limit = 'experiment: three devices', shared = 'elm_size' /
+&claim supports = 'ed_elm_fluence_fit', stance = 'supports', reference = '10.1088/1741-4326/adaf42', read = 'F', kind = 'database',
+    devices = 'AUG, JET, MAST', design = 'observation', errors = 'statistical', test = 'none', independent = F,
+    text = 'R2 of 0.82, mean energy loss 5.4 percent of the stored energy' /
+&relation name = 'ed_elm_time', target = 'elm_transport_time', label = 'ion transit from the pedestal', kind = 'power',
+    source = 'major_radius', 'safety_factor', 'edge_temperature', 'ion_mass', exponent = 1.0, 1.0, -0.5, 0.5, coefficient = 1.4355e-05,
+    link = 'causal', evidence = 'derived', accuracy = 'C', configuration = 'tokamak', valid = 'speed sqrt(2T/m) at the pedestal top', model = 'EDGE',
+    limit = 'theory: free streaming with equal temperatures', derivation = 'ed_elm_time', default = T /
+&claim supports = 'ed_elm_time', stance = 'supports', reference = '10.1088/1741-4326/adaf42', read = 'F', kind = 'review',
+    devices = 'AUG, DIII-D, JET', design = 'observation', errors = 'none', test = 'comparison', independent = T,
+    text = '161 to 185 microseconds for AUG, DIII-D, JET and ITER, almost independent of size' /
+
+! Relations: width of the heat flux
+&relation name = 'ed_width_eich', target = 'power_width', label = 'regression of six tokamaks', kind = 'power', source = 'poloidal_field',
+    exponent = -1.19, coefficient = 0.63, link = 'correlation', evidence = 'empirical', accuracy = 'C', configuration = 'tokamak',
+    range_of = 'poloidal_field', 'major_radius', range_lo = 0.1, 0.67, range_hi = 1.25, 2.96,
+    valid = 'attached H-mode between edge localised modes, low gas puff, poloidal field at the outer midplane', model = 'EMP',
+    limit = 'theory: the change to turbulent transport in larger devices is open',
+    contradiction = 'XGC1 and BOUT++ give 6 mm for ITER at 15 MA against 1 mm. TCV and detached or dense plasmas are broader',
+    shared = 'power_width', default = T /
+&claim supports = 'ed_width_eich', stance = 'supports', reference = '10.1088/1741-4326/adaf42', read = 'F', kind = 'database',
+    devices = 'AUG, C-Mod, DIII-D, JET, MAST, NSTX', design = 'observation', errors = 'statistical', test = 'comparison', independent = F,
+    text = '(0.63 +- 0.08) B^(-1.19 +- 0.08), no dependence on size, extended on C-Mod to the poloidal field of ITER' /
+&claim supports = 'ed_width_eich', stance = 'contradicts', reference = '10.1088/1741-4326/adaf42', read = 'F', kind = 'benchmark', devices = 'ITER',
+    design = 'none', errors = 'none', test = 'comparison', independent = T, deviation = 6.0,
+    text = 'two codes that reproduce present devices predict a sixfold width for ITER at 15 MA, and the law again at 5 MA. The codes name different causes, so the prediction is not confirmed' /
+&relation name = 'ed_width_eich_2013', target = 'power_width', label = 'regression of ASDEX Upgrade and JET', kind = 'power',
+    source = 'magnetic_field', 'safety_factor', exponent = -0.7, 1.2, coefficient = 0.9, link = 'correlation', evidence = 'empirical',
+    accuracy = 'C', configuration = 'tokamak', range_of = 'major_radius', range_lo = 1.65, range_hi = 2.96,
+    valid = 'type I modes, no dependence on power and size, cylindrical safety factor', model = 'EMP',
+    limit = 'experiment: two devices with carbon walls', shared = 'power_width' /
+&claim supports = 'ed_width_eich_2013', stance = 'supports', reference = '10.1016/j.jnucmat.2013.01.011', read = 'F', kind = 'database',
+    devices = 'AUG, JET', design = 'observation', errors = 'statistical', test = 'none', independent = F,
+    text = 'about 1 mm for ITER, confirmed with metal walls' /
+&relation name = 'ed_width_goldston', target = 'power_width', label = 'heuristic drift model', kind = 'power',
+    source = 'separatrix_power', 'shape_factor', 'minor_radius', 'magnetic_field', 'plasma_current', 'major_radius', 'ion_mass',
+    exponent = 0.125, 0.625, 2.125, 0.25, -1.125, -1.0, 0.4375, coefficient = 8.7459, link = 'causal', evidence = 'derived', accuracy = 'C',
+    configuration = 'tokamak', range_of = 'plasma_current', range_lo = 0.4, range_hi = 4.5,
+    valid = 'low gas puff, drift speed against half the sound speed, hydrogen isotopes, no impurities', model = 'EDGE',
+    limit = 'theory: anomalous electron conduction assumed to fill the layer of the ion drift', derivation = 'ed_width_goldston',
+    contradiction = 'broader at high separatrix density', shared = 'power_width' /
+&claim supports = 'ed_width_goldston', stance = 'supports', reference = '10.1088/0029-5515/52/1/013009', read = 'A', kind = 'database',
+    devices = 'several tokamaks', design = 'observation', errors = 'none', test = 'comparison', independent = T,
+    text = 'width near 2 a rho_pol/R without a fitted factor, agrees with low gas puff H-modes in size and scaling' /
+&relation name = 'ed_turbulence_parameter', target = 'turbulence_parameter', label = 'definition', kind = 'power',
+    source = 'safety_factor', 'major_radius', 'separatrix_density', 'separatrix_temperature', 'effective_charge',
+    exponent = 2.0, 1.0, 1.0, -2.0, 1.0, coefficient = 3e-18, link = 'definition', evidence = 'derived', accuracy = 'B', configuration = 'tokamak',
+    valid = 'deuterium with few impurities, cylindrical safety factor', model = 'EDGE', limit = 'nothing: definition within 10 percent', default = T /
+&claim supports = 'ed_turbulence_parameter', stance = 'supports', reference = '10.1088/1741-4326/ab7a66', read = 'F', kind = 'database',
+    devices = 'AUG', design = 'observation', errors = 'statistical', test = 'comparison', independent = T,
+    text = 'equals the diamagnetic parameter of the edge phase space as alpha_d = (1.2 +- 0.35) alpha_t^(-1/2)' /
+&relation name = 'ed_width_turbulent', target = 'power_width', label = 'broadening by turbulence at high separatrix density', kind = 'function',
+    source = 'poloidal_field', 'turbulence_parameter', exponent = -1.19, 0.667, coefficient = 1.6468,
+    formula = '0.63*poloidal_field**(-1.19)*(1+2.1*turbulence_parameter**1.7)', link = 'correlation', evidence = 'empirical', accuracy = 'C',
+    configuration = 'tokamak', range_of = 'turbulence_parameter', range_lo = 0.1, range_hi = 1.0,
+    valid = 'local law at a field of 0.5 T and a parameter of 0.5. Factor of the attached width from the regression of six devices', model = 'EMP',
+    limit = 'experiment: one device, width from the temperature length with assumed conduction',
+    contradiction = 'broadening comes with loss of confinement', shared = 'power_width' /
+&claim supports = 'ed_width_turbulent', stance = 'supports', reference = '10.1088/1741-4326/ab7a66', read = 'F', kind = 'database', devices = 'AUG',
+    design = 'observation', errors = 'statistical', test = 'none', independent = F,
+    text = 'threefold width at a parameter of 1, accompanied by a lower H98. The width is no direct measurement of the heat flux' /
+&relation name = 'ed_width_integral', target = 'integral_power_width', label = 'integral width', kind = 'sum',
+    source = 'power_width', 'spreading_width', exponent = 1.0, 1.64, coefficient = 1, link = 'definition', evidence = 'derived', accuracy = 'B',
+    configuration = 'tokamak', valid = 'exponential convoluted with a Gaussian', model = 'EDGE', limit = 'nothing: property of the fit function',
+    default = T /
+&claim supports = 'ed_width_integral', stance = 'supports', reference = '10.1016/j.jnucmat.2013.01.011', read = 'F', kind = 'database',
+    devices = 'AUG, JET', design = 'observation', errors = 'statistical', test = 'comparison', independent = T,
+    text = 'approximation of the integral of the fit function. No regression for the spreading S possible, the divertor geometry dominates' /
+
+! Relations: scrape-off layer and target
+&relation name = 'ed_parallel_flux', target = 'parallel_heat_flux', label = 'power through the ring of the width', kind = 'power',
+    source = 'separatrix_power', 'outer_power_share', 'magnetic_field', 'poloidal_field', 'major_radius', 'power_width',
+    exponent = 1.0, 1.0, 1.0, -1.0, -1.0, -1.0, coefficient = 159.15, link = 'definition', evidence = 'derived', accuracy = 'C',
+    configuration = 'tokamak', valid = 'outer divertor, major radius of the midplane', model = 'EDGE', limit = 'inputs: width of the heat flux',
+    derivation = 'ed_parallel_flux', shared = 'power_width', default = T /
+&claim supports = 'ed_parallel_flux', stance = 'supports', reference = '10.48550/arXiv.2504.05486', read = 'F', kind = 'review', design = 'none',
+    errors = 'none', test = 'none',
+    text = 'upstream parallel flux scales as B^2.52 R^0.16 at a fixed ratio of the power to the H-mode threshold, so high field devices have the harder exhaust' /
+&relation name = 'ed_target_flux', target = 'target_heat_flux', label = 'power spread over the wetted ring', kind = 'power',
+    source = 'separatrix_power', 'outer_power_share', 'sol_transmitted_fraction', 'major_radius', 'integral_power_width', 'flux_expansion',
+    exponent = 1.0, 1.0, 1.0, -1.0, -1.0, -1.0, coefficient = 159.15, link = 'definition', evidence = 'derived', accuracy = 'C',
+    configuration = 'tokamak', valid = 'peak value, no gaps or misalignment of tiles', model = 'EDGE', limit = 'inputs: width and radiated fraction',
+    shared = 'power_width', default = T /
+&claim supports = 'ed_target_flux', stance = 'supports', reference = '10.1088/1741-4326/adaf42', read = 'F', kind = 'review', devices = 'ITER',
+    design = 'none', errors = 'none', test = 'none', text = 'design value of the ITER target 10 MW m^-2. Shaping of the tiles raises it locally' /
+&relation name = 'ed_transmitted', target = 'sol_transmitted_fraction', label = 'definition', kind = 'function', source = 'sol_radiated_fraction',
+    exponent = -1.5, coefficient = 0.1859, formula = '1-sol_radiated_fraction', link = 'definition', evidence = 'definition', accuracy = '0',
+    configuration = 'both', model = 'EDGE', limit = 'nothing: definition', default = T, curvature = -1.875, about = 0.6 /
+&relation name = 'ed_connection_tokamak', target = 'connection_length', label = 'half the way around the torus for q turns', kind = 'power',
+    source = 'safety_factor', 'major_radius', exponent = 1.0, 1.0, coefficient = 3.1416, link = 'definition', evidence = 'derived', accuracy = 'C',
+    configuration = 'tokamak', valid = 'single null, outer midplane to outer target', model = 'EDGE', codes = 'field line tracing',
+    limit = 'nothing: geometry, longer close to the X-point', default = T /
+&claim supports = 'ed_connection_tokamak', stance = 'supports', reference = '10.1088/1741-4326/adaf42', read = 'F', kind = 'review',
+    devices = 'AUG, JET, ITER', design = 'none', errors = 'none', test = 'comparison',
+    text = '2 pi R q between both targets: 40 m in AUG, 66 m in JET, 120 m in ITER' /
+&relation name = 'ed_connection_island', target = 'connection_length', label = 'island divertor', kind = 'power',
+    source = 'major_radius', 'island_transform', exponent = 1.0, -1.0, coefficient = 3.1416, link = 'definition', evidence = 'derived',
+    accuracy = 'D', configuration = 'stellarator', valid = 'half a turn around the island', model = 'EDGE', codes = 'EMC3',
+    limit = 'inputs: island size and shear in the plasma with currents', derivation = 'ed_connection_island', default = T /
+&claim supports = 'ed_connection_island', stance = 'supports', read = 'K', kind = 'review', errors = 'none', test = 'none',
+    text = '200 to 400 m in W7-X, about ten times the length in a tokamak of its size' /
+&claim supports = 'ed_connection_island', stance = 'supports', reference = '10.1088/0029-5515/46/4/s03', read = 'F', kind = 'benchmark',
+    devices = 'W7-X', design = 'none', errors = 'none', test = 'none',
+    text = 'length and distance of the target to the core are set by island position and size and decide the balance of parallel and cross-field transport' /
+&relation name = 'ed_two_point_upstream', target = 'separatrix_temperature', label = 'Spitzer conduction along the field', kind = 'power',
+    source = 'parallel_heat_flux', 'connection_length', 'parallel_conductivity', exponent = 0.28571, 0.28571, -0.28571, coefficient = 74.086,
+    link = 'causal', evidence = 'derived', accuracy = 'C', configuration = 'both',
+    valid = 'electron conduction, collisional, target temperature much lower. In stellarators with long field lines cross-field transport competes',
+    model = 'EDGE', limit = 'inputs: heat flux, but only to the power 2/7', derivation = 'ed_two_point_upstream', shared = 'power_width',
+    default = T /
+&claim supports = 'ed_two_point_upstream', stance = 'supports', reference = '10.1088/1741-4326/adaf42', read = 'F', kind = 'review',
+    devices = 'DIII-D', design = 'observation', errors = 'none', test = 'comparison', independent = T,
+    text = 'confirmed by measurements in unseeded H-modes of DIII-D' /
+&claim supports = 'ed_two_point_upstream', stance = 'limits', reference = '10.1088/1741-4326/ac4cde', read = 'F', kind = 'benchmark',
+    devices = 'TCV', design = 'none', errors = 'full', test = 'comparison', independent = F, deviation = 5.0,
+    text = 'three codes reach the measured upstream temperature with powers that differ by more than a factor 5, so agreement upstream proves little' /
+&relation name = 'ed_two_point_target', target = 'target_temperature', label = 'pressure and heat balance to the target', kind = 'power',
+    source = 'ion_mass', 'parallel_heat_flux', 'sol_transmitted_fraction', 'sheath_transmission', 'separatrix_density', 'separatrix_temperature', 'momentum_fraction',
+    exponent = 1.0, 2.0, 2.0, -2.0, -2.0, -2.0, -2.0, coefficient = 8.1339e+41, link = 'causal', evidence = 'derived', accuracy = 'D',
+    configuration = 'tokamak',
+    valid = 'inputs belong together: high momentum loss occurs only below 5 eV. equal temperatures of ions and electrons, sound speed at the target, fluid along the field, collisional',
+    model = 'EDGE', limit = 'inputs: quadratic in heat flux and density, so errors double', derivation = 'ed_two_point_target',
+    shared = 'power_width', default = T /
+&claim supports = 'ed_two_point_target', stance = 'limits', reference = '10.1088/1741-4326/ac4cde', read = 'F', kind = 'benchmark', devices = 'TCV',
+    design = 'none', errors = 'full', test = 'comparison', independent = F,
+    text = 'target temperature rises as the power to 10/7, so the adjusted power sources of the codes decide the result at the target, where agreement is poor' /
+&relation name = 'ed_two_point_density', target = 'target_density', label = 'pressure balance', kind = 'power',
+    source = 'separatrix_density', 'separatrix_temperature', 'target_temperature', 'momentum_fraction', exponent = 1.0, 1.0, -1.0, 1.0,
+    coefficient = 0.5, link = 'causal', evidence = 'derived', accuracy = 'C', configuration = 'both',
+    valid = 'sound speed at the target, equal temperatures', model = 'EDGE', limit = 'inputs: loss of momentum to neutrals',
+    derivation = 'ed_two_point_density', default = T /
+&claim supports = 'ed_two_point_density', stance = 'supports', read = 'K', kind = 'review', errors = 'none', test = 'none',
+    text = 'without losses the target density rises as the cube of the upstream density' /
+&relation name = 'ed_momentum_loss', target = 'momentum_fraction', label = 'loss of momentum to neutrals', kind = 'function',
+    source = 'target_temperature', exponent = 0.295, coefficient = 0.72969, formula = '1.3*(1-exp(-target_temperature/1.8))**1.6', link = 'causal',
+    evidence = 'empirical', accuracy = 'D', configuration = 'tokamak', range_of = 'target_temperature', range_lo = 0.5, range_hi = 100,
+    valid = 'exponent at 5 eV, strong loss below 5 eV', model = 'EDGE', limit = 'theory: fit to code results and measurements, not a derivation',
+    curvature = -0.289, about = 5.0 /
+&claim supports = 'ed_momentum_loss', stance = 'supports', read = 'K', kind = 'review', errors = 'none', test = 'none',
+    text = 'losses rise steeply below a target temperature of 5 eV in codes and measurements' /
+&relation name = 'ed_sound_speed', target = 'sheath_speed', label = 'Bohm speed', kind = 'power', source = 'target_temperature', 'ion_mass',
+    exponent = 0.5, -0.5, coefficient = 13841.0, link = 'constraint', evidence = 'derived', accuracy = 'C', configuration = 'both',
+    valid = 'equal temperatures, isothermal flow', model = 'EDGE', codes = 'PIC codes', limit = 'theory: kinetic closure of the ion temperature',
+    derivation = 'ed_sound_speed', default = T /
+&claim supports = 'ed_sound_speed', stance = 'supports', read = 'K', kind = 'proof', errors = 'none', test = 'none',
+    text = 'minimum speed of ions into a stationary sheath' /
+&relation name = 'ed_floating_potential', target = 'floating_potential', label = 'drop of a floating sheath', kind = 'function', source = 'ion_mass',
+    exponent = 0.176, coefficient = 2.5128, formula = '0.5*log(ion_mass*proton_mass/(4*pi*electron_mass))', link = 'constraint',
+    evidence = 'derived', accuracy = 'C', configuration = 'both',
+    valid = 'equal temperatures, no secondary emission, no net current. Coefficient and exponent for deuterium', model = 'EDGE',
+    limit = 'theory: secondary electrons lower it', derivation = 'ed_floating_potential', default = T /
+&claim supports = 'ed_floating_potential', stance = 'supports', read = 'K', kind = 'proof', errors = 'none', test = 'none',
+    text = 'equality of ion flux at the sound speed and electron flux of a Maxwellian over the barrier' /
+&relation name = 'ed_sheath_transmission', target = 'sheath_transmission', label = 'energy per ion that reaches the wall', kind = 'function',
+    source = 'floating_potential', exponent = 0.387, coefficient = 4.9007, formula = '4.5+floating_potential', link = 'causal', evidence = 'derived',
+    accuracy = 'C', configuration = 'both', valid = '2 for electrons, 2.5 for ions at equal temperature, no secondary emission', model = 'EDGE',
+    limit = 'experiment: 5 to 9 from probes and thermography, partly below the theory',
+    contradiction = 'values below 5 from probes in several tokamaks', default = T, curvature = 0.119, about = 2.84 /
+&claim supports = 'ed_sheath_transmission', stance = 'supports', read = 'K', kind = 'review', errors = 'none', test = 'none',
+    text = '7 to 8 in deuterium, usual input of divertor codes' /
+&relation name = 'ed_target_particle_flux', target = 'target_particle_flux', label = 'flux at the sound speed', kind = 'power',
+    source = 'target_density', 'sheath_speed', exponent = 1.0, 1.0, coefficient = 1, dimensional = T, link = 'definition', evidence = 'definition',
+    accuracy = '0', configuration = 'both', model = 'EDGE', limit = 'nothing: definition', default = T /
+&relation name = 'ed_target_parallel_flux', target = 'target_parallel_flux', label = 'part of the upstream flux that is left', kind = 'power',
+    source = 'parallel_heat_flux', 'sol_transmitted_fraction', exponent = 1.0, 1.0, coefficient = 1, link = 'definition', evidence = 'definition',
+    accuracy = 'C', configuration = 'both', model = 'EDGE', limit = 'inputs: spreading into the private region is left out', default = T /
+&relation name = 'ed_sheath_flux', target = 'target_parallel_flux', label = 'heat flux through the sheath', kind = 'power',
+    source = 'sheath_transmission', 'target_particle_flux', 'target_temperature', exponent = 1.0, 1.0, 1.0, coefficient = 1.6022e-25,
+    link = 'constraint', evidence = 'definition', accuracy = '0', configuration = 'both',
+    valid = 'heat flux at the target, without recombination energy', model = 'EDGE', limit = 'nothing: definition of the transmission factor' /
+&relation name = 'ed_impact_energy', target = 'impact_energy', label = 'acceleration in the sheath', kind = 'power', source = 'target_temperature',
+    exponent = 1.0, coefficient = 5, link = 'causal', evidence = 'derived', accuracy = 'C', configuration = 'both',
+    valid = 'ion charge 1: 2 T from the flow and 3 T from the sheath. For charge Z the factor is 2+3Z', model = 'EDGE',
+    limit = 'theory: spread of the energy and collisions in the magnetic sheath', default = T /
+&claim supports = 'ed_impact_energy', stance = 'supports', read = 'K', kind = 'review', errors = 'none', test = 'none', text = '2 T_i + 3 Z T_e' /
+&relation name = 'ed_diffusive_width', target = 'far_sol_width', label = 'diffusion against loss along the field', kind = 'power',
+    source = 'sol_diffusivity', 'connection_length', 'sol_sound_speed', exponent = 0.5, 0.5, -0.5, coefficient = 1000.0, link = 'causal',
+    evidence = 'derived', accuracy = 'D', configuration = 'both', valid = 'no ionisation in the layer, density decay', model = 'EDGE',
+    limit = 'theory: transport by filaments is not diffusive', derivation = 'ed_diffusive_width',
+    contradiction = 'flat profiles with filaments need a diffusivity that rises with radius', default = T /
+&claim supports = 'ed_diffusive_width', stance = 'contradicts', reference = '10.1088/1741-4326/adaf42', read = 'F', kind = 'review',
+    devices = 'AUG, JET, TCV, EAST', design = 'observation', errors = 'none', test = 'comparison', independent = T,
+    text = 'flat density profiles need additional convection by filaments, in experiments and in simulations with neutrals' /
+&relation name = 'ed_sol_sound', target = 'sol_sound_speed', label = 'sound speed at the separatrix', kind = 'power',
+    source = 'separatrix_temperature', 'ion_mass', exponent = 0.5, -0.5, coefficient = 13841.0, link = 'definition', evidence = 'definition',
+    accuracy = '0', configuration = 'both', model = 'EDGE', limit = 'nothing: definition, equal temperatures', default = T /
+&relation name = 'ed_sol_gyroradius', target = 'sol_gyroradius', label = 'gyroradius at the sound speed', kind = 'power',
+    source = 'separatrix_temperature', 'ion_mass', 'magnetic_field', exponent = 0.5, 0.5, -1.0, coefficient = 0.00010217, link = 'definition',
+    evidence = 'definition', accuracy = '0', configuration = 'both', model = 'EDGE', limit = 'nothing: definition with the electron temperature',
+    default = T /
+&relation name = 'ed_blob_sheath', target = 'blob_speed', label = 'filament limited by the sheath', kind = 'power',
+    source = 'sol_sound_speed', 'connection_length', 'major_radius', 'sol_gyroradius', 'blob_size', exponent = 1.0, 1.0, -1.0, 2.0, -2.0,
+    coefficient = 2, dimensional = T, link = 'causal', evidence = 'derived', accuracy = 'D', configuration = 'tokamak',
+    valid = 'curvature of one sign as in a tokamak, filament larger than the critical size, attached plasma', model = 'EDGE',
+    limit = 'theory: isolated filament without background', derivation = 'ed_blob_sheath',
+    contradiction = 'background plasma and neutrals change size and speed' /
+&claim supports = 'ed_blob_sheath', stance = 'limits', reference = '10.1002/ctpp.200410030', read = 'F', kind = 'review', design = 'observation',
+    errors = 'none', test = 'comparison', independent = T,
+    text = 'upper bound of the speeds in simulations. Agreement with data qualitative and in some cases quantitative' /
+&relation name = 'ed_blob_inertial', target = 'blob_speed', label = 'filament limited by inertia', kind = 'power',
+    source = 'sol_sound_speed', 'blob_size', 'major_radius', exponent = 1.0, 0.5, -0.5, coefficient = 1.4142, dimensional = T, link = 'causal',
+    evidence = 'derived', accuracy = 'D', configuration = 'tokamak',
+    valid = 'curvature of one sign as in a tokamak, filament smaller than the critical size, or detached from the sheath', model = 'EDGE',
+    limit = 'theory: isolated filament without background', default = T /
+&claim supports = 'ed_blob_inertial', stance = 'supports', read = 'K', kind = 'review', errors = 'none', test = 'none',
+    text = 'measured speeds of filaments lie between both limits, scatter about a factor 3' /
+&relation name = 'ed_blob_critical', target = 'blob_size', label = 'size of the most stable filament', kind = 'power',
+    source = 'connection_length', 'sol_gyroradius', 'major_radius', exponent = 0.4, 0.8, -0.2, coefficient = 1.1487, dimensional = T,
+    link = 'causal', evidence = 'derived', accuracy = 'D', configuration = 'both', valid = 'equal speeds of both limits', model = 'EDGE',
+    limit = 'theory: isolated filament without background', derivation = 'ed_blob_critical', default = T /
+&claim supports = 'ed_blob_critical', stance = 'supports', read = 'K', kind = 'review', errors = 'none', test = 'none',
+    text = 'observed radii of 0.5 to 2 cm agree in order of magnitude' /
+&relation name = 'ed_sep_from_pressure', target = 'separatrix_density', label = 'separatrix density from the neutral pressure in the divertor',
+    kind = 'power', source = 'divertor_pressure', exponent = 0.31, coefficient = 2.65e+19, link = 'correlation', evidence = 'empirical',
+    accuracy = 'C', configuration = 'tokamak', range_of = 'divertor_pressure', range_lo = 0.3, range_hi = 10, valid = 'ASDEX Upgrade H-modes',
+    model = 'EMP', limit = 'experiment: fitted on ASDEX Upgrade, depends on the closure of the divertor',
+    contradiction = 'ITER with its closed divertor is expected to saturate', default = T /
+&claim supports = 'ed_sep_from_pressure', stance = 'supports', reference = '10.1088/1741-4326/ab6c77', read = 'F', kind = 'database',
+    devices = 'AUG', design = 'observation', errors = 'none', test = 'comparison', independent = F,
+    text = 'a law of this kind gives the separatrix density in excellent agreement with ASDEX Upgrade data. The coefficients here are quoted from memory of the original source' /
+&claim supports = 'ed_sep_from_pressure', stance = 'limits', reference = '10.1088/1741-4326/adaf42', read = 'F', kind = 'review', devices = 'ITER',
+    design = 'none', errors = 'none', test = 'none', text = 'the relation will not hold with the compressive divertor of ITER' /
+
+! Relations: detachment and impurities
+&relation name = 'ed_detach_kallenbach', target = 'detachment_parameter', label = 'degree of detachment', kind = 'function',
+    source = 'separatrix_power', 'major_radius', 'divertor_pressure', 'integral_power_width', 'divertor_impurity', 'impurity_efficiency',
+    exponent = 1.0, -1.0, -1.0, -1.0, -0.419, -0.419, coefficient = 3.2931,
+    formula = '6.5*separatrix_power/(major_radius*divertor_pressure*integral_power_width*(1+impurity_efficiency*divertor_impurity))',
+    link = 'correlation', evidence = 'empirical', accuracy = 'C', configuration = 'tokamak', range_of = 'separatrix_power', range_lo = 1,
+    range_hi = 15, valid = '1 is partial detachment. Efficiency 18 nitrogen, 45 neon, 90 argon. Exponents of the impurity at 4 percent nitrogen',
+    model = 'EMP', limit = 'theory: explained by an extended conduction model, size dependence hardly tested',
+    contradiction = 'mixed seeding gives 32 for neon and 188 for argon', shared = 'power_width', default = T /
+&claim supports = 'ed_detach_kallenbach', stance = 'supports', reference = '10.48550/arXiv.2504.05486', read = 'F', kind = 'database',
+    devices = 'AUG, JET, MAST-U', design = 'observation', errors = 'none', test = 'comparison', independent = T,
+    text = 'fitted on nitrogen seeded ASDEX Upgrade plasmas, also describes the onset on JET and MAST-U and in simulations of TCV' /
+&relation name = 'ed_detach_impurity', target = 'divertor_impurity', label = 'impurity needed for partial detachment', kind = 'function',
+    source = 'separatrix_power', 'major_radius', 'divertor_pressure', 'integral_power_width', 'impurity_efficiency',
+    exponent = 1.34, -1.34, -1.34, -1.34, -1.0, coefficient = 5.7502,
+    formula = 'max(0,(6.5*separatrix_power/(major_radius*divertor_pressure*integral_power_width)-1)/impurity_efficiency)', link = 'constraint',
+    evidence = 'derived', accuracy = 'D', configuration = 'tokamak', valid = 'detachment parameter 1. Exponents at 4 percent nitrogen',
+    model = 'EMP', limit = 'inputs: difference of two terms, sensitive near the threshold', shared = 'power_width', default = T /
+&claim supports = 'ed_detach_impurity', stance = 'limits', reference = '10.48550/arXiv.2504.05486', read = 'F', kind = 'benchmark', devices = 'AUG',
+    design = 'none', errors = 'none', test = 'comparison', independent = T,
+    text = 'the needed concentration follows no power law. Fitted exponents of the density move from -2 to -3.2 with the chosen points' /
+&relation name = 'ed_detach_henderson', target = 'divertor_impurity', label = 'nitrogen at detachment', kind = 'power',
+    source = 'separatrix_power', 'separatrix_density', exponent = 1.19, -2.77, coefficient = 0, link = 'correlation', evidence = 'empirical',
+    accuracy = 'C', configuration = 'tokamak', range_of = 'separatrix_density', range_lo = 1.5e+19, range_hi = 5e+19,
+    valid = 'nitrogen, partial detachment, power to the outer divertor', model = 'EMP',
+    limit = 'experiment: size dependence unknown, coefficient not read' /
+&claim supports = 'ed_detach_henderson', stance = 'supports', reference = '10.1016/j.nme.2021.101000', read = 'F', kind = 'database',
+    devices = 'AUG, JET', design = 'intervention', errors = 'statistical', test = 'significance', independent = F,
+    text = 'exponents 1.19 +- 0.32 and -2.77 +- 0.36, JET at constant power -2.43 +- 0.27. Variation of a factor 2 in both' /
+&relation name = 'ed_detach_lengyel', target = 'divertor_impurity', label = 'radiation against conduction along the field', kind = 'power',
+    source = 'parallel_heat_flux', 'parallel_conductivity', 'separatrix_density', 'separatrix_temperature', 'cooling_integral',
+    exponent = 2.0, -1.0, -2.0, -2.0, -1.0, coefficient = 5e+11, link = 'causal', evidence = 'derived', accuracy = 'E', configuration = 'tokamak',
+    valid = 'all power radiated at constant pressure, equal impurity fraction along the field', model = 'EDGE', codes = 'SOLPS-ITER, SOLEDGE3X',
+    limit = 'theory: no cross-field spreading, no convection, no neutral losses', derivation = 'ed_detach_lengyel',
+    contradiction = 'factor 5.5 above ASDEX Upgrade, 2.9 above JET and 4.3 above SOLPS', shared = 'power_width' /
+&claim supports = 'ed_detach_lengyel', stance = 'contradicts', reference = '10.48550/arXiv.2504.05486', read = 'F', kind = 'benchmark',
+    devices = 'AUG, JET', design = 'observation', errors = 'none', test = 'comparison', independent = T, deviation = 0.2,
+    text = 'overestimates the concentration by a factor of about 5. Losses to neutrals, spreading in the divertor and turbulent broadening remove the difference' /
+&relation name = 'ed_lengyel_flux', target = 'divertor_impurity', label = 'the same with the upstream temperature inserted', kind = 'power',
+    source = 'parallel_heat_flux', 'connection_length', 'parallel_conductivity', 'separatrix_density', 'cooling_integral',
+    exponent = 1.4286, -0.57143, -0.42857, -2.0, -1.0, coefficient = 9.1097e+07, link = 'causal', evidence = 'derived', accuracy = 'E',
+    configuration = 'tokamak', valid = 'as before', model = 'EDGE', limit = 'theory: as before', derivation = 'ed_lengyel_flux',
+    shared = 'power_width' /
+&claim supports = 'ed_lengyel_flux', stance = 'limits', reference = '10.1016/j.nme.2021.101000', read = 'F', kind = 'database', devices = 'AUG, JET',
+    design = 'intervention', errors = 'statistical', test = 'comparison', independent = T,
+    text = 'measured density dependence -2.77 stronger than -2, explained by a width that grows with density' /
+&relation name = 'ed_enrichment', target = 'impurity_enrichment', label = 'impurity enrichment in the divertor', kind = 'power',
+    source = 'impurity_charge', 'divertor_pressure', 'ionisation_ratio', exponent = -0.5, -0.4, -5.8, coefficient = 41, link = 'correlation',
+    evidence = 'empirical', accuracy = 'D', configuration = 'tokamak', range_of = 'divertor_pressure', range_lo = 0.5, range_hi = 8,
+    valid = 'ASDEX Upgrade, H-mode', model = 'EMP', limit = 'experiment: one device', default = T /
+&claim supports = 'ed_enrichment', stance = 'supports', read = 'K', kind = 'database', errors = 'none', test = 'none',
+    text = 'fit on ASDEX Upgrade as quoted in a power plant study, which finds 1 for argon and needs 6' /
+&relation name = 'ed_cooling_tungsten', target = 'cooling_factor', label = 'tungsten in a burning core', kind = 'power',
+    source = 'electron_temperature', exponent = 0.0, coefficient = 5e-32, link = 'causal', evidence = 'empirical', accuracy = 'C',
+    configuration = 'both', range_of = 'electron_temperature', range_lo = 10, range_hi = 20,
+    valid = 'tungsten at 10 to 20 keV, constant within a factor 1.5. Peak 2e-31 to 3e-31 near 1 to 2 keV', model = 'AN',
+    limit = 'inputs: ionisation balance and excitation rates' /
+&claim supports = 'ed_cooling_tungsten', stance = 'supports', reference = '10.1088/0029-5515/50/2/025012', read = 'F', kind = 'experiment',
+    devices = 'AUG', design = 'observation', errors = 'statistical', test = 'comparison', independent = F,
+    text = 'ionisation balance benchmarked with spectra of ASDEX Upgrade. Calibration errors of such spectra about 50 percent' /
+
+! Relations: helium and burn
+&relation name = 'ed_helium', target = 'helium_concentration', label = 'balance of fusion and helium loss', kind = 'power',
+    source = 'lawson_parameter', 'fusion_reactivity', 'helium_time_ratio', 'fuel_fraction', exponent = 1.0, 1.0, 1.0, 2.0, coefficient = 0.25,
+    dimensional = T, link = 'constraint', evidence = 'derived', accuracy = 'B', configuration = 'both',
+    valid = 'equal parts of deuterium and tritium, flat profiles', model = 'ZD', limit = 'inputs: residence time of helium',
+    derivation = 'ed_helium', default = T /
+&claim supports = 'ed_helium', stance = 'supports', reference = '10.1088/1741-4326/ab0384', read = 'F', kind = 'benchmark', design = 'none',
+    errors = 'none', test = 'comparison',
+    text = 'no burn is possible for a residence time above 15.2 confinement times, even without other impurities. Experiments reach down to 4' /
+&relation name = 'ed_helium_pumped', target = 'helium_concentration', label = 'balance of fusion and pumping', kind = 'power',
+    source = 'fusion_power', 'divertor_pressure', 'helium_pumping_speed', 'impurity_enrichment', exponent = 1.0, -1.0, -1.0, -1.0,
+    coefficient = 0.00073443, link = 'constraint', evidence = 'derived', accuracy = 'D', configuration = 'both',
+    valid = 'gas of deuterium and tritium molecules at 300 K, one helium per two electrons of fuel gas', model = 'ZD',
+    limit = 'inputs: enrichment of helium in the divertor, 0.2 to 1', derivation = 'ed_helium_pumped' /
+&claim supports = 'ed_helium_pumped', stance = 'supports', read = 'K', kind = 'review', errors = 'none', test = 'none',
+    text = 'helium enrichment of 0.2 to 1 measured in tokamaks, 0.2 required for ITER' /
+&relation name = 'ed_xenon_limit', target = 'impurity_limit', label = 'largest xenon content with burn', kind = 'function',
+    source = 'helium_time_ratio', exponent = -0.49, coefficient = 0.0010122, formula = '4.6e-4*(15.2-helium_time_ratio)/10.2', link = 'constraint',
+    evidence = 'derived', accuracy = 'C', configuration = 'both',
+    valid = 'exponent at 5. Linear between the printed values at 5 and 15.2, the line itself is an interpolation', model = 'ZD',
+    limit = 'inputs: cooling factors, profiles', curvature = -0.365, about = 5.0 /
+&claim supports = 'ed_xenon_limit', stance = 'supports', reference = '10.1088/1741-4326/ab0384', read = 'F', kind = 'benchmark', design = 'none',
+    errors = 'none', test = 'comparison',
+    text = '4.6e-4 at a residence time of 5 confinement times. Peaked profiles tolerate more helium, one-dimensional models up to 1.5 times less impurity' /
+
+! Relations: erosion and neutrals
+&relation name = 'ed_sputter_threshold', target = 'sputter_threshold', label = 'threshold for light projectiles', kind = 'function',
+    source = 'surface_binding_energy', 'mass_ratio_projectile', exponent = 1.0, -0.92, coefficient = 0.38953,
+    formula = 'surface_binding_energy*(1+5.7*mass_ratio_projectile)*(1+mass_ratio_projectile)**2/(4*mass_ratio_projectile)', link = 'causal',
+    evidence = 'empirical', accuracy = 'C', configuration = 'both', valid = 'mass ratio below 0.2. Exponent at 0.011, deuterium on tungsten: 217 eV',
+    model = 'AN', limit = 'experiment: clean surfaces, normal incidence', default = T /
+&claim supports = 'ed_sputter_threshold', stance = 'supports', read = 'K', kind = 'database', errors = 'none', test = 'none',
+    text = 'about 220 eV for deuterium on tungsten and 30 to 45 eV for light impurities and argon' /
+&relation name = 'ed_sputter_argon', target = 'sputter_yield', label = 'argon on tungsten at 10 eV', kind = 'power', source = 'impact_energy',
+    exponent = 1.5, coefficient = 0.00010835, link = 'causal', evidence = 'empirical', accuracy = 'D', configuration = 'both',
+    range_of = 'impact_energy', range_lo = 80, range_hi = 300,
+    valid = 'exponent rough, above 80 eV. Light impurities, not fuel ions, erode tungsten below 40 eV', model = 'AN',
+    limit = 'inputs: charge state, angle, roughness' /
+&claim supports = 'ed_sputter_argon', stance = 'supports', read = 'K', kind = 'database', errors = 'none', test = 'none',
+    text = '1 tungsten atom per 8 argon ions at a target temperature of 10 eV' /
+&relation name = 'ed_erosion', target = 'erosion_speed', label = 'net erosion', kind = 'power',
+    source = 'sputter_yield', 'target_ion_flux', 'net_erosion_fraction', 'wall_atom_density', exponent = 1.0, 1.0, 1.0, -1.0, coefficient = 1,
+    dimensional = T, link = 'definition', evidence = 'definition', accuracy = '0', configuration = 'both', valid = 'flux of the eroding species',
+    model = 'AN', limit = 'nothing: definition', default = T /
+&relation name = 'ed_net_fraction', target = 'net_erosion_fraction', label = 'definition', kind = 'function', source = 'redeposited_fraction',
+    exponent = -9.0, coefficient = 0.038742, formula = '1-redeposited_fraction', link = 'definition', evidence = 'definition', accuracy = '0',
+    configuration = 'both', model = 'AN', limit = 'nothing: definition', default = T, curvature = -45.051, about = 0.9 /
+&relation name = 'ed_neutral_penetration', target = 'neutral_penetration', label = 'ionisation length of recycled neutrals', kind = 'power',
+    source = 'density', exponent = -1.0, coefficient = 6e+17, link = 'causal', evidence = 'derived', accuracy = 'D', configuration = 'both',
+    valid = 'atoms of a few eV with charge exchange, edge temperature 50 to 1000 eV', model = 'EDGE', codes = 'EIRENE, DEGAS2, KN1D',
+    limit = 'inputs: mix of molecules and charge exchange neutrals', contradiction = 'pedestal width does not follow it', default = T /
+&claim supports = 'ed_neutral_penetration', stance = 'limits', reference = '10.1088/1741-4326/adaf42', read = 'F', kind = 'benchmark',
+    devices = 'AUG', design = 'observation', errors = 'none', test = 'comparison', independent = T,
+    text = 'codes underpredict neutral fluxes, compression and Balmer light in the divertor of ASDEX Upgrade with the measured upstream profiles' /
+&relation name = 'ed_neutral_friction', target = 'neutral_friction', label = 'charge exchange of rotating ions', kind = 'power',
+    source = 'neutral_density', exponent = 1.0, coefficient = 3e-14, link = 'causal', evidence = 'derived', accuracy = 'D', configuration = 'both',
+    valid = '100 eV to 1 keV, neutrals at rest, edge only', model = 'EDGE',
+    limit = 'inputs: neutral density at the edge is known to an order of magnitude', default = T /
+&claim supports = 'ed_neutral_friction', stance = 'supports', read = 'K', kind = 'review', errors = 'none', test = 'none',
+    text = 'rate coefficient of charge exchange 2e-14 to 5e-14 m^3/s. A neutral density of 1e16 damps edge rotation in 3 ms' /
+&relation name = 'ed_pellet', target = 'pellet_penetration', label = 'ablation by electrons of the plasma', kind = 'power',
+    source = 'electron_temperature', 'density', 'pellet_atoms', 'pellet_speed', exponent = -0.55556, -0.11111, 0.18519, 0.33333,
+    coefficient = 0.002607, link = 'correlation', evidence = 'empirical', accuracy = 'C', configuration = 'both',
+    valid = 'central temperature and density, injection from the outside', model = 'EMP',
+    limit = 'theory: drift of the ablated plasma moves the deposition',
+    contradiction = 'deposition differs from the ablation, deeper from the high field side', default = T /
+&claim supports = 'ed_pellet', stance = 'supports', read = 'K', kind = 'database', errors = 'none', test = 'none',
+    text = 'regression of pellet data from several tokamaks, exponents near those of the neutral gas shielding model' /
+&relation name = 'ed_unrecycled', target = 'unrecycled_fraction', label = 'definition', kind = 'function', source = 'recycling_coefficient',
+    exponent = -49.0, coefficient = 0.007432, formula = '1-recycling_coefficient', link = 'definition', evidence = 'definition', accuracy = '0',
+    configuration = 'both', model = 'ZD', limit = 'nothing: definition', default = T, curvature = -1264.1, about = 0.98 /
+&relation name = 'ed_replacement_time', target = 'particle_replacement_time', label = 'decay of the density without fuelling', kind = 'power',
+    source = 'particle_confinement_time', 'unrecycled_fraction', exponent = 1.0, -1.0, coefficient = 1, link = 'definition', evidence = 'derived',
+    accuracy = 'D', configuration = 'both', valid = 'recycled ions reach the core as well as the first ones', model = 'ZD',
+    limit = 'inputs: recycling is close to 1 and drifts with the wall', derivation = 'ed_replacement_time', default = T /
+&claim supports = 'ed_replacement_time', stance = 'supports', read = 'K', kind = 'review', errors = 'none', test = 'none',
+    text = 'the wall decides the density: a change of recycling from 0.98 to 0.99 doubles the time' /
+
+! Relations: walls and transients
+&relation name = 'ed_radiation_wall', target = 'radiation_wall_load', label = 'radiation on the first wall', kind = 'power',
+    source = 'total_radiated_power', 'surface_area', 'radiation_peaking', exponent = 1.0, -1.0, 1.0, coefficient = 1, link = 'definition',
+    evidence = 'definition', accuracy = '0', configuration = 'both', valid = 'surface of the plasma for that of the wall', model = 'ZD',
+    limit = 'inputs: peaking near the X-point and gas valves', default = T /
+&relation name = 'ed_quench_load', target = 'quench_heat_factor', label = 'heat factor of the thermal quench', kind = 'power',
+    source = 'stored_energy', 'quench_energy_fraction', 'quench_wetted_area', 'thermal_quench_time', exponent = 1.0, 1.0, -1.0, -0.5,
+    coefficient = 1, link = 'definition', evidence = 'definition', accuracy = '0', configuration = 'tokamak',
+    valid = 'energy over area and square root of the duration', model = 'ZD', limit = 'inputs: area and duration unknown within a factor 3 to 10',
+    default = T /
+&relation name = 'ed_melting', target = 'melting_heat_factor', label = 'surface heated by a constant flux', kind = 'power',
+    source = 'wall_effusivity', 'wall_temperature_rise', exponent = 1.0, 1.0, coefficient = 8.8623e-07, link = 'causal', evidence = 'derived',
+    accuracy = 'B', configuration = 'both', valid = 'semi-infinite wall, constant flux. Shorter peaks lower it', model = 'AN',
+    limit = 'theory: constant properties, no vapour shield', derivation = 'ed_melting', default = T /
+&claim supports = 'ed_melting', stance = 'limits', reference = '10.1017/s0022377820001129', read = 'F', kind = 'review', devices = 'SPARC',
+    design = 'none', errors = 'none', test = 'none',
+    text = '35 MJ m^-2 s^-0.5 for a mitigated quench of SPARC with 80 percent radiated in 0.1 ms. Tungsten melts at 2.5 times this load, steel already at 0.32 times' /
+&relation name = 'ed_runaway_onset', target = 'runaway_onset_field', label = 'observed threshold of runaway electrons', kind = 'power',
+    source = 'runaway_critical_field', exponent = 1.0, coefficient = 7, link = 'correlation', evidence = 'empirical', accuracy = 'D',
+    configuration = 'tokamak',
+    valid = 'quiet flat top. 4.5 to 5 on C-Mod and KSTAR, 8.5 on FTU, 10 to 12 on DIII-D and TEXTOR. Onset depends on the detector', model = 'FK',
+    codes = 'CODE, DREAM, LUKE', limit = 'theory: waves and synchrotron radiation add friction', contradiction = 'collisional theory gives 1',
+    default = T /
+&claim supports = 'ed_runaway_onset', stance = 'supports', reference = '10.1063/1.4886802', read = 'F', kind = 'experiment',
+    devices = 'C-Mod, DIII-D, FTU, KSTAR, TEXTOR', design = 'intervention', errors = 'none', test = 'comparison', independent = T, deviation = 7.0,
+    text = 'growth turns into decay at 3 to 5 times the critical field on DIII-D, a test without detector sensitivity. The onset method gives 4.5 to 12' /
+&claim supports = 'ed_runaway_onset', stance = 'supports', reference = '10.1103/PhysRevLett.120.265001', read = 'F', kind = 'benchmark',
+    devices = 'DIII-D', design = 'none', errors = 'none', test = 'comparison', independent = T,
+    text = 'scattering by whistler waves excited by the runaway electrons raises threshold and growth rate towards the measured values of DIII-D' /
+
+! Models
+&model name = 'EDGE', label = 'fluid models of the scrape-off layer', topic = 'transport codes with fitted cross-field coefficients',
+    limit = 'theory: no predictive law for the cross-field transport',
+    argument = 'parallel physics, atomic physics and geometry are well described, so trends and margins are usable',
+    contradiction = 'upstream profiles fitted, neutral pressure and Balmer light missed by the same run on ASDEX Upgrade',
+    next = 'heat flux width of a device at high poloidal field and large size, ITER at 15 MA, with the turbulence parameter measured' /
+&model name = 'EDGE', label = 'fluid turbulence at the edge', topic = 'use at low collisionality',
+    limit = 'theory: collisional closure outside its range in the pedestal, near the separatrix marginal',
+    argument = 'the only affordable approach with divertor geometry',
+    contradiction = 'good agreement at the midplane and poor agreement at the divertor in TCV-X21',
+    next = 'the same case with neutrals, measured power and physical conductivities, repeated in a second device' /
+&model name = 'EDGE', label = 'sheath and two-point relations', topic = 'use beyond stationary one-dimensional flow',
+    limit = 'inputs: heat flux width enters the target temperature to the second power',
+    argument = 'conservation laws, so errors stay visible in the loss factors',
+    contradiction = 'losses of momentum and power are fitted factors, which carry the physics of detachment',
+    next = 'loss factors measured along one flux tube at reactor heat flux' /
+&model name = 'EMP', label = 'density limits', topic = 'one number for several mechanisms',
+    limit = 'theory: radiation, turbulence and ballooning limits compete', argument = 'a boundary for planning, not a prediction of disruptions',
+    contradiction = 'the limit was exceeded up to tenfold on MST and 1.3 to 1.65 fold on EAST and DIII-D',
+    next = 'power scan at fixed current in a large device with metal wall, density, temperature and impurities measured at the edge' /
+&model name = 'EMP', label = 'threshold of the H-mode', topic = 'extrapolation by regression',
+    limit = 'theory: no accepted criterion for the transition', argument = 'a band from several fits with the divertor factor as free choice',
+    contradiction = 'fits of equal quality differ by a factor 2 for ITER, by 3.5 with the divertor factor',
+    next = 'threshold in ITER hydrogen and deuterium plasmas, and a test with one divertor changed on a single device' /
+&model name = 'EMP', label = 'width of the heat flux', topic = 'one variable over six devices', limit = 'theory: drift or turbulence as cause',
+    argument = 'the lower end of the range is safe for a design',
+    contradiction = 'codes validated on the same devices give six times the width for ITER',
+    next = 'infrared thermography at 10 MA or more at low and high separatrix density' /
+&model name = 'MHD', label = 'pedestal limits', topic = 'ideal stability with a diamagnetic threshold',
+    limit = 'inputs: pedestal density and separatrix density are given, not predicted',
+    argument = 'both limits are calculable and the product is tested on several devices',
+    contradiction = 'high gas puff with metal walls and small modes end below the limit',
+    next = 'prediction before the experiment with density from a model as well' /
+&model name = 'ZD', label = 'radiative density limit of stellarators', topic = 'edge impurity content as fit parameter',
+    limit = 'inputs: impurity fraction and radiation constant cannot be separated',
+    argument = 'the weak power -0.4 of the impurity makes the scaling usable', contradiction = 'stable detached plasmas above the limit in W7-X',
+    next = 'impurity density in the radiating zone measured together with a power scan' /
+&model name = 'AN', label = 'atomic and surface data', topic = 'clean surfaces and coronal ions',
+    limit = 'inputs: charge state, roughness, mixed layers', argument = 'errors of 20 to 50 percent are small beside those of the plasma',
+    contradiction = 'spectroscopic erosion and samples differ by the redeposited share', next = 'erosion measured gross and net on the same tile' /
+&model name = 'EDGE', label = 'island divertor', topic = 'three-dimensional transport codes with constant coefficients',
+    limit = 'theory: cross-field transport and drifts',
+    argument = 'long field lines make cross-field losses compete with conduction, which only a code resolves',
+    contradiction = 'measured heat flux width and wetted area need fitted coefficients per configuration',
+    next = 'drifts and island currents included and tested in both field directions' /
+
+! Artificial inputs
+&adjustment name = 'edge_fitted_diffusivity', model = 'EDGE', quantity = 'sol_diffusivity', reason = 'fit', sensitivity = 'strong',
+    text = 'particle diffusivity of transport codes chosen per discharge or copied from other devices, with a prescribed barrier in the pedestal',
+    consequence = 'upstream agreement is no test. Parallel and atomic physics remain valid' /
+&claim supports = 'edge_fitted_diffusivity', stance = 'limits', reference = '10.1088/1741-4326/ab73c1', read = 'F', kind = 'benchmark',
+    devices = 'ITER', design = 'none', errors = 'none', test = 'none', independent = F,
+    text = 'radial profiles of the coefficients prescribed for ITER, in the scrape-off layer equal to those of older runs' /
+&adjustment name = 'edge_fitted_heat_diffusivity', model = 'EDGE', quantity = 'sol_heat_diffusivity', reason = 'fit', sensitivity = 'strong',
+    exponent = -0.5,
+    text = 'heat diffusivity chosen so that the width follows a wanted value. The exponent is that of the peak heat flux for diffusion against conduction',
+    consequence = 'the peak heat flux is an input in disguise' /
+&claim supports = 'edge_fitted_heat_diffusivity', stance = 'limits', reference = '10.1088/1741-4326/adaf42', read = 'F', kind = 'review',
+    devices = 'DEMO', design = 'none', errors = 'none', test = 'none',
+    text = 'diffusion coefficients are called critical parameters for the divertor design of power plants' /
+&adjustment name = 'edge_iter_width_input', model = 'EDGE', quantity = 'power_width', factor = 0.57, 3.4, reason = 'missing_physics',
+    sensitivity = 'strong', exponent = -1,
+    text = 'ITER divertor modelling uses 3.4 mm, between 1 mm of the regression and 6 mm of turbulence codes. Stands for the unknown transport',
+    consequence = 'heat loads and impurity demand shift by the same uncertainty' /
+&claim supports = 'edge_iter_width_input', stance = 'limits', reference = '10.1088/1741-4326/adaf42', read = 'F', kind = 'review', devices = 'ITER',
+    design = 'none', errors = 'none', test = 'none', text = '3.4 mm at 15 MA as intermediate value' /
+&adjustment name = 'edge_ion_flux_limiter', model = 'EDGE', quantity = 'parallel_heat_flux', reason = 'missing_physics', sensitivity = 'strong',
+    text = 'limit of the ion heat conduction to a fraction of the free streaming flux in place of kinetic transport. Older SOLPS4.3 runs switched it off with a coefficient of 1e5 for convergence',
+    consequence = 'symmetry of the inner and outer heat load of ITER depends on the switch at neutral pressures below 5 Pa, no effect above' /
+&claim supports = 'edge_ion_flux_limiter', stance = 'limits', reference = '10.1088/1741-4326/ab73c1', read = 'F', kind = 'benchmark',
+    devices = 'ITER', design = 'none', errors = 'none', test = 'comparison', independent = T,
+    text = 'the limiter changes the state from symmetric to asymmetric divertor loads. Two solutions exist at the same input, selected by the initial state' /
+&adjustment name = 'edge_added_conductivity', model = 'EDGE', quantity = 'resistivity', reason = 'numerics', sensitivity = 'weak',
+    text = 'artificial electric conductivity across the field for convergence with drifts',
+    consequence = 'electric field unchanged according to the authors, no number given' /
+&claim supports = 'edge_added_conductivity', stance = 'limits', reference = '10.1088/1741-4326/ab73c1', read = 'F', kind = 'benchmark',
+    devices = 'ITER', design = 'none', errors = 'none', test = 'none',
+    text = 'chosen small enough to leave the electric field unchanged. Lower bound of the ion density raised from 1e4 to 1e8 per m^3 as well' /
+&adjustment name = 'edge_reduced_heat_conduction', model = 'EDGE', quantity = 'parallel_conductivity', factor = 0.05, 0.56, reason = 'numerics',
+    sensitivity = 'strong', exponent = -0.2857,
+    text = 'GBS divides the conductivity by 20 at the midplane and 4.8 at the target, TOKAM3X by 1.8, for the time step. The exponent is that of the upstream temperature',
+    consequence = 'gradients along the field and the target temperature do not transfer' /
+&claim supports = 'edge_reduced_heat_conduction', stance = 'limits', reference = '10.1088/1741-4326/ac4cde', read = 'F', kind = 'benchmark',
+    devices = 'TCV', design = 'none', errors = 'full', test = 'comparison', independent = F,
+    text = 'agreement sensitive to resistivity, conductivity, power and sheath conditions' /
+&adjustment name = 'edge_power_source', model = 'EDGE', quantity = 'separatrix_power', factor = 0.4, 2.2, reason = 'fit', sensitivity = 'strong',
+    exponent = 1.43,
+    text = 'sources set so that density and temperature at the separatrix match the measurement. The exponent is that of the target temperature. The factors show the spread of more than 5 between codes, not each code against the experiment',
+    consequence = 'separatrix values are fitted, only profiles, fluctuations and target values are tests' /
+&claim supports = 'edge_power_source', stance = 'limits', reference = '10.1088/1741-4326/ac4cde', read = 'F', kind = 'benchmark', devices = 'TCV',
+    design = 'none', errors = 'full', test = 'comparison', independent = F, deviation = 5.0,
+    text = 'more than a factor 5 between the powers of three codes at equal separatrix temperature' /
+&adjustment name = 'edge_reduced_field', model = 'EDGE', quantity = 'magnetic_field', factor = 0.67, 0.67, reason = 'numerics',
+    sensitivity = 'unknown',
+    text = 'the experiment itself was run at a field lower by 1.5 so that the codes resolve the drift scale, with low density to avoid neutrals',
+    consequence = 'a fair test at that point. Transfer to full field and to dense divertors is not tested' /
+&claim supports = 'edge_reduced_field', stance = 'limits', reference = '10.1088/1741-4326/ac4cde', read = 'F', kind = 'benchmark', devices = 'TCV',
+    design = 'intervention', errors = 'full', test = 'comparison', independent = T, text = 'reference case designed for the codes' /
+&adjustment name = 'edge_heavy_electrons', model = 'GK', quantity = 'electron_mass', factor = 9, 9, reason = 'numerics', sensitivity = 'strong',
+    text = 'mass ratio 400 instead of 3600 in the first global gyrokinetic run of ASDEX Upgrade with a separatrix',
+    consequence = 'profiles differ from the runs with the physical ratio, which were done as well' /
+&claim supports = 'edge_heavy_electrons', stance = 'limits', reference = '10.1063/5.0082413', read = 'F', kind = 'benchmark', devices = 'AUG',
+    design = 'none', errors = 'none', test = 'comparison', independent = F,
+    text = 'temperature profiles change with the mass ratio. Density held at measured values at wall and target, no neutrals' /
+&adjustment name = 'edge_lengyel_calibration', model = 'EDGE', quantity = 'divertor_impurity', factor = 0.18, 0.34, reason = 'missing_physics',
+    sensitivity = 'strong', exponent = 1,
+    text = 'calculated impurity demand divided by 2.9 to 5.5 for losses to neutrals, spreading and broadening that the model lacks',
+    consequence = 'parameter dependence usable near the calibration, absolute values not' /
+&claim supports = 'edge_lengyel_calibration', stance = 'limits', reference = '10.48550/arXiv.2504.05486', read = 'F', kind = 'review',
+    devices = 'AUG, JET', design = 'observation', errors = 'none', test = 'comparison', independent = F,
+    text = '4.3 against SOLPS, 5.5 on ASDEX Upgrade, 2.9 on JET' /
+&adjustment name = 'edge_eped_separatrix', model = 'MHD', quantity = 'separatrix_density', reason = 'convention', sensitivity = 'strong',
+    text = 'separatrix density set to a quarter of the pedestal density in EPED, measured ratios reach 0.3 to 0.6 with gas puff',
+    consequence = 'pedestal height too high in dense or gas fuelled plasmas' /
+&claim supports = 'edge_eped_separatrix', stance = 'limits', reference = '10.1088/1741-4326/ac3293', read = 'F', kind = 'review', devices = 'ITER',
+    design = 'none', errors = 'none', test = 'none', text = 'named as a limit of the ITER prediction' /
+&adjustment name = 'edge_pedestal_gradient', model = 'TR', quantity = 'pedestal_width', reason = 'fit', sensitivity = 'strong',
+    text = 'average temperature gradient over pedestal temperature fixed to 0.5 per cm as seen in several devices, in place of a transport model',
+    consequence = 'predictions of ASDEX Upgrade remain good, extrapolation to other sizes rests on the constant' /
+&claim supports = 'edge_pedestal_gradient', stance = 'supports', reference = '10.1088/1741-4326/ab6c77', read = 'F', kind = 'experiment',
+    devices = 'AUG', design = 'intervention', errors = 'none', test = 'comparison', independent = T,
+    text = 'scans of fuelling, power and current reproduced with one constant' /
+&adjustment name = 'edge_impurity_fraction_fit', model = 'ZD', quantity = 'edge_impurity_fraction', reason = 'fit', sensitivity = 'weak',
+    exponent = -0.41,
+    text = 'edge impurity fraction of W7-X adjusted to 4 percent before and below 1 percent after boronisation. It absorbs the error of the radiation constant',
+    consequence = 'scaling with power testable, absolute limit fitted' /
+&claim supports = 'edge_impurity_fraction_fit', stance = 'limits', reference = '10.1088/1741-4326/ab6d40', read = 'F', kind = 'experiment',
+    devices = 'W7-X', design = 'observation', errors = 'none', test = 'comparison', independent = F,
+    text = 'the fitted fraction equals the real one only if the radiation constant is exact' /
+&adjustment name = 'edge_no_kinetic_sheath_yield', model = 'AN', quantity = 'impact_energy', reason = 'convention', sensitivity = 'strong',
+    exponent = 1.5, text = 'ions reach the wall with the single energy 2T+3ZT and normal incidence in many erosion estimates',
+    consequence = 'yields near the threshold change by orders of magnitude, above 100 eV by less than a factor 2' /
+&claim supports = 'edge_no_kinetic_sheath_yield', stance = 'supports', read = 'K', kind = 'review', errors = 'none', test = 'none',
+    text = 'near the threshold the tail of the energy distribution sets the yield' /
+
+! References
+&reference doi = '10.1088/1741-4326/ad90f0', short = 'Maris 2025', title = 'Correlation of the L-mode density limit with edge collisionality' /
+&reference doi = '10.1103/physrevlett.128.185003', short = 'Giacomin 2022',
+    title = 'First-principles density limit scaling in tokamaks based on edge turbulent transport and implications for ITER' /
+&reference doi = '10.1088/1741-4326/ab3b31', short = 'Zanca 2019',
+    title = 'A power-balance model of the density limit in fusion plasmas: application to the L-mode tokamak' /
+&reference doi = '10.1103/PhysRevLett.133.055101', short = 'Hurst 2024', title = 'Tokamak plasmas with density up to 10 times the Greenwald limit' /
+&reference doi = '10.1038/s41586-024-07313-3', short = 'Ding 2024',
+    title = 'A high-density and high-confinement tokamak plasma regime for fusion energy' /
+&reference doi = '10.48550/arXiv.2505.02710', short = 'Liu 2025', title = 'Increasing the density limit with ECRH-assisted Ohmic start-up on EAST' /
+&reference doi = '10.1088/1741-4326/ab6d40', short = 'Fuchert 2020', title = 'Increasing the density in Wendelstein 7-X: benefits and limitations' /
+&reference doi = '10.1088/1742-6596/123/1/012033', short = 'Martin 2008', title = 'Power requirement for accessing the H-mode in ITER' /
+&reference doi = '10.1088/1741-4326/ae39f2', short = 'Delabie 2026',
+    title = 'Empirical scaling of the L-H threshold power for metal wall tokamaks using a multi-device database' /
+&reference doi = '10.1088/0029-5515/51/10/103016', short = 'Snyder 2011',
+    title = 'A first-principles predictive model of the pedestal height and width: development, testing and ITER optimization with the EPED model' /
+&reference doi = '10.48550/arXiv.2608.21179', short = 'Perillo 2026',
+    title = 'First step toward multi machine ELM energy scalings and extrapolations to SPARC and ITER' /
+&reference doi = '10.1088/1741-4326/adaf42', short = 'Krieger 2025',
+    title = 'Scrape-off layer and divertor physics: Chapter 5 of the special issue: on the path to tokamak burning plasma operation' /
+&reference doi = '10.1016/j.jnucmat.2013.01.011', short = 'Eich 2013',
+    title = 'Empiricial scaling of inter-ELM power widths in ASDEX Upgrade and JET' /
+&reference doi = '10.1088/0029-5515/52/1/013009', short = 'Goldston 2012',
+    title = 'Heuristic drift-based model of the power scrape-off width in low-gas-puff H-mode tokamaks' /
+&reference doi = '10.1088/1741-4326/ab7a66', short = 'Eich 2020',
+    title = 'Turbulence driven widening of the near-SOL power width in ASDEX Upgrade H-Mode discharges' /
+&reference doi = '10.48550/arXiv.2504.05486', short = 'Body 2025', title = 'A simple, accurate model for detachment access' /
+&reference doi = '10.1016/j.nme.2021.101000', short = 'Henderson 2021',
+    title = 'Parameter dependencies of the experimental nitrogen concentration required for detachment on ASDEX Upgrade and JET' /
+&reference doi = '10.1088/1741-4326/ab0384', short = 'Puetterich 2019',
+    title = 'Determination of the tolerable impurity concentrations in a fusion reactor using a consistent set of cooling factors' /
+&reference doi = '10.1088/0029-5515/50/2/025012', short = 'Puetterich 2010',
+    title = 'Calculation and experimental test of the cooling factor of tungsten' /
+&reference doi = '10.1063/1.4886802', short = 'Granetz 2014',
+    title = 'An ITPA joint experiment to study runaway electron generation and suppression' /
+&reference doi = '10.1103/PhysRevLett.120.265001', short = 'Liu 2018',
+    title = 'Role of kinetic instability in runaway electron avalanche and elevated critical electric fields' /
+&reference doi = '10.1088/1741-4326/ac4cde', short = 'Oliveira 2022',
+    title = 'Validation of edge turbulence codes against the TCV-X21 diverted L-mode reference case' /
+&reference doi = '10.1063/5.0082413', short = 'Michels 2022',
+    title = 'Full-f electromagnetic gyrokinetic turbulence simulations of the edge and scrape-off layer of ASDEX Upgrade with GENE-X' /
+&reference doi = '10.1088/1741-4326/ab73c1', short = 'Kaveeva 2020', title = 'SOLPS-ITER modelling of ITER edge plasma with drifts and currents' /
+&reference doi = '10.1017/s0022377820001129', short = 'Sweeney 2020', title = 'MHD stability and disruptions in the SPARC tokamak' /
+&reference doi = '10.1088/1741-4326/ab6c77', short = 'Luda 2020',
+    title = 'Integrated modeling of ASDEX Upgrade plasmas combining core, pedestal and scrape-off layer physics' /
+&reference doi = '10.1088/1741-4326/ac3293', short = 'Luda 2021',
+    title = 'Validation of a full-plasma integrated modeling approach on ASDEX Upgrade' /
+&reference doi = '10.1088/0741-3335/56/7/075018', short = 'Viezzer 2014',
+    title = 'Parameter dependence of the radial electric field in the edge pedestal of hydrogen, deuterium and helium plasmas' /
+&reference doi = '10.1002/ctpp.200410030', short = 'D''Ippolito 2004', title = 'Blob transport in the tokamak scrape-off-layer' /
+&reference doi = '10.1088/0741-3335/57/1/014038', short = 'Bernert 2015',
+    title = 'The H-mode density limit in the full tungsten ASDEX Upgrade tokamak' /
+&reference doi = '10.1088/1741-4326/aa663a', short = 'Huber 2017', title = 'The effect of the isotope on the H-mode density limit' /
+&reference doi = '10.1088/0029-5515/46/4/s03', short = 'Sharma 2006',
+    title = 'A 3D Monte-Carlo study of the W7-X island divertor transport for different magnetic configurations' /
+&reference doi = '10.48550/arXiv.2109.15189', short = 'Alonso 2022', title = 'Physics design point of high-field stellarator reactors' /
+&reference doi = '10.1088/1741-4326/aace92', short = 'Knolker 2018',
+    title = 'Investigation of the role of pedestal pressure and collisionality on type-I ELM divertor heat loads in DIII-D' /

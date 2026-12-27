@@ -1,0 +1,146 @@
+! Derivations of the relations in ../sources.nml, proved with FortSym.
+! Every check subtracts the claimed scaling from the result of the starting equations stated above it.
+program sources_derivations
+   use fortsym_arena, only: arena_t
+   use fortsym_expr, only: expr_t, sym, operator(+), operator(-), operator(*), operator(/), operator(**)
+   use fortsym_parse, only: parse_expr
+   use fortsym_diff, only: diff
+   use fortsym_engine_native, only: native_engine_t, make_native_engine
+   use fortsym_check, only: suite_t, suite_begin, check_identity, suite_end
+   implicit none
+   type(arena_t), target :: arena
+   type(native_engine_t) :: eng
+   type(suite_t) :: suite
+   type(expr_t) :: a, b, x
+   call arena%init()
+   eng = make_native_engine(arena)
+   call suite_begin(suite, 'sources')
+
+   ! Debye length. Poisson equation with the linear Boltzmann response: eps0 (phi'' + 2 phi'/r) = n e^2 phi/T.
+   ! phi = exp(-r/L)/r solves it for the claimed L^2 = eps0 T/(n e^2), here solved for T
+   x = sym(arena, 'r')
+   a = p('exp(-r/L)/r')
+   call check_identity(suite, eng, 'src_debye_length', &
+                       p('eps0')*(diff(diff(a, x), x) + p('2/r')*diff(a, x)) - p('n*e**2/(L**2*n*e**2/eps0)')*a)
+
+   ! Plasma frequency. Slab of electrons shifted by u: field n e u/eps0, m u'' = -e field. Claim omega^2 = n e^2/(eps0 m)
+   x = sym(arena, 't')
+   a = p('cos(w*t)')
+   call check_identity(suite, eng, 'src_electron_plasma_frequency', &
+                       p('n*e**2/(eps0*w**2)')*diff(diff(a, x), x) + p('n*e**2/eps0')*a)
+
+   ! Cyclotron frequency. m dvx/dt = -e vy B, m dvy/dt = e vx B with vx = cos(w t), vy = sin(w t). Claim w = e B/m
+   call check_identity(suite, eng, 'src_electron_cyclotron_freq x', p('m')*diff(p('cos(e*B/m*t)'), x) + p('e*B*sin(e*B/m*t)'))
+   call check_identity(suite, eng, 'src_electron_cyclotron_freq y', p('m')*diff(p('sin(e*B/m*t)'), x) - p('e*B*cos(e*B/m*t)'))
+
+   ! Dilution. Quasineutrality f + Z c = 1 gives c, the definition of the effective charge f + Z^2 c = Zeff must follow
+   a = p('(Z-Y)/(Z-1)')
+   b = (p('1') - a)/p('Z')
+   call check_identity(suite, eng, 'src_fuel_fraction', a + p('Z**2')*b - p('Y'))
+
+   ! Profile factor. p = p0 (1 - x)^(P-1) with x = rho^2. Means are integrals over x from 0 to 1: 1/P and 1/(2 P - 1)
+   x = sym(arena, 'x')
+   call check_identity(suite, eng, 'src_profile_factor mean', diff(p('-(1-x)**P/P'), x) - p('(1-x)**(P-1)'))
+   call check_identity(suite, eng, 'src_profile_factor mean square', &
+                       diff(p('-(1-x)**(2*P-1)/(2*P-1)'), x) - p('(1-x)**(2*P-2)'))
+   call check_identity(suite, eng, 'src_profile_factor ratio', p('(1/(2*P-1))/(1/P)**2') - p('P**2/(2*P-1)'))
+
+   ! Alpha energy. Equal and opposite momenta: v_n = m_a v_a/m_n, E = m_a v_a^2/2 + m_n v_n^2/2
+   a = p('ma*v**2/2')
+   call check_identity(suite, eng, 'src_alpha_energy', a/(a + p('mn*(ma*v/mn)**2/2')) - p('mn/(mn+ma)'))
+
+   ! Fusion power. Rate (f n/2)^2 s T^2 E V with p = 2 n T and <p^2> = F p^2
+   a = p('(f*(q/(2*T))/2)**2*s*T**2*E*V*F')
+   call check_identity(suite, eng, 'src_fusion_power_pressure', a - p('s*E*f**2*F*q**2*V/16'))
+   ! The same with p = beta B^2/(2 mu0)
+   a = p('(f*(b*B**2/(2*mu0)/(2*T))/2)**2*s*T**2*E*V*F')
+   call check_identity(suite, eng, 'src_fusion_power_beta', a - p('s*E*f**2*F*b**2*B**4*V/(64*mu0**2)'))
+
+   ! Triple product X = n T tau. Balance 3 n T/tau = (f n/2)^2 s T^2 Ea (1 + 5/Q), ignition for 1/Q = 0
+   call check_identity(suite, eng, 'src_ignition_triple_product', &
+                       p('3*n*T*n*T/(12/(s*Ea*f**2))') - p('(f*n/2)**2*s*T**2*Ea'))
+   call check_identity(suite, eng, 'src_triple_product_gain balance', &
+                       p('3*n*T*n*T/(12/(s*Ea*f**2*(1+5/Q)))') - p('(f*n/2)**2*s*T**2*Ea*(1+5/Q)'))
+   ! Local exponent of Q/(Q + 5) is 5/(Q + 5), that is 1/3 at Q = 10
+   a = p('Q/(Q+5)')
+   call check_identity(suite, eng, 'src_triple_product_gain exponent', p('Q')*diff(a, sym(arena, 'Q'))/a - p('5/(Q+5)'))
+
+   ! Burn stability. dy/dt = (h y^2 + 1 - h - y^L)/tau for y = W/W0, alpha power ~ T^2, loss ~ W^L.
+   ! Growth rate times tau is the derivative of the right side at y = 1
+   a = diff(p('h*y**2+1-h-y**L'), sym(arena, 'y'))
+   call check_identity(suite, eng, 'src_burn_growth derivative', a - p('2*h*y-L*y**L/y'))
+   call check_identity(suite, eng, 'src_burn_growth at y = 1', p('2*h*1-L*1**L/1') - p('2*h-L'))
+
+   ! Slowing down dv/dt = -(v^3 + c^3)/(v^2 tau), source S per volume at v0. Steady distribution N(v) = S tau v^2/(v^3 + c^3)
+   x = sym(arena, 'v')
+   call check_identity(suite, eng, 'src_alpha_pressure continuity', &
+                       diff(p('S*tau*v**2/(v**3+c**3)*(v**3+c**3)/(v**2*tau)'), x) - p('0'))
+   ! Pressure int m v^2/3 N dv without ion drag (c = 0): antiderivative S tau m v^2/6, at v0 with E = m v0^2/2
+   call check_identity(suite, eng, 'src_alpha_pressure integral', diff(p('S*tau*m*v**2/6'), x) - p('m*v**2/3*S*tau/v'))
+   call check_identity(suite, eng, 'src_alpha_pressure limit', p('S*tau*m*v0**2/6') - p('S*(m*v0**2/2)*tau/3'))
+   ! Ratio to the thermal pressure 2 n T: source f^2 n^2 s T^2/4, tau = k T^(3/2)/n, T = u^2. The density cancels
+   call check_identity(suite, eng, 'src_alpha_pressure_ratio', &
+                       p('f**2*n**2*s*u**4/4*E*(k*u**3/n)/3/(2*n*u**2)') - p('s*E*k/24*f**2*u**5'))
+
+   ! Toroidal gap: parallel wave numbers (n - m/q)/R and (n - (m + 1)/q)/R of opposite sign, q = (m + 1/2)/n
+   a = p('(n-m/q)/R+(n-(m+1)/q)/R')
+   call check_identity(suite, eng, 'src_tae_frequency crossing', a - p('2/(q*R)*(n*q-(m+1/2))'))
+   call check_identity(suite, eng, 'src_tae_frequency', p('((m+1/2)/q-m/q)/R*vA/(2*pi)') - p('vA/(4*pi*q*R)'))
+
+   ! Beam attenuation dI/dl = -n sigma I. The local exponent of n is -n sigma l, equal to -3 at the optical thickness 3
+   a = p('exp(-n*sig*l)')
+   call check_identity(suite, eng, 'src_shine_through attenuation', diff(a, sym(arena, 'l')) + p('n*sig')*a)
+   call check_identity(suite, eng, 'src_shine_through exponent', p('n')*diff(a, sym(arena, 'n'))/a + p('n*sig*l'))
+
+   ! Beam torque. Atoms per time P/E, momentum m v, arm Rt, E = m v^2/2. Claim (sqrt(2) P Rt sqrt(m/E))^2
+   call check_identity(suite, eng, 'src_beam_torque', p('(P/(m*v**2/2)*m*v*Rt)**2') - p('2*P**2*Rt**2*m/(m*v**2/2)'))
+
+   ! Cutoffs. Ordinary mode wp^2 = w^2, extraordinary mode w^2 - w wc - wp^2 = 0 (right-hand cutoff),
+   ! wp^2 = n e^2/(eps0 m), wc = e B/m, w = h wc. Claims n = eps0 B^2/m times 1, 2 and 4
+   call check_identity(suite, eng, 'src_cutoff_o1', p('(eps0*B**2/m)*e**2/(eps0*m)') - p('(e*B/m)**2'))
+   call check_identity(suite, eng, 'src_cutoff_x2', &
+                       p('(2*e*B/m)**2-(2*e*B/m)*(e*B/m)') - p('(2*eps0*B**2/m)*e**2/(eps0*m)'))
+   call check_identity(suite, eng, 'src_cutoff_o2', p('(4*eps0*B**2/m)*e**2/(eps0*m)') - p('(2*e*B/m)**2'))
+
+   ! Ring of length 2 pi R and section pi a^2 kappa
+   call check_identity(suite, eng, 'src_plasma_resistance', p('eta*(2*pi*R)/(pi*a**2*kap)') - p('2*eta*R/(kap*a**2)'))
+
+   ! Toroidal field without current in the bore: d(r B)/dr = 0, enclosed current from Ampere's law 2 pi r B = mu0 NI
+   a = p('B0*R0/r')
+   call check_identity(suite, eng, 'src_coil_current no current in the bore', diff(p('r')*a, sym(arena, 'r')) - p('0'))
+   call check_identity(suite, eng, 'src_coil_current', p('2*pi*r/mu0')*a - p('2*pi*R0*B0/mu0'))
+   ! Local exponents of B0 R/(R - a - D): 1 - R/(R - a - D) for R, a/(R - a - D) for a
+   a = p('B0*R/(R-a-D)')
+   call check_identity(suite, eng, 'src_coil_peak_field exponent of R', p('R')*diff(a, sym(arena, 'R'))/a - p('-(a+D)/(R-a-D)'))
+   call check_identity(suite, eng, 'src_coil_peak_field exponent of a', p('a')*diff(a, sym(arena, 'a'))/a - p('a/(R-a-D)'))
+
+   ! Vacuum field in a cylinder: phi = r^m cos(m th) solves the Laplace equation, the field falls as r^(m-1)
+   a = p('r**m*cos(m*th)')
+   x = sym(arena, 'r')
+   call check_identity(suite, eng, 'src_coil_harmonic_decay Laplace', &
+                       diff(diff(a, x), x) + diff(a, x)/p('r') + diff(diff(a, sym(arena, 'th')), sym(arena, 'th'))/p('r**2'))
+   a = diff(p('r**6'), x)
+   call check_identity(suite, eng, 'src_coil_harmonic_decay field m = 6', a - p('6*r**5'))
+
+   ! Stellarator size. n T tau, T, P and P_fus ~ n^2 T^2 R^3 fixed: n ~ R^(-3/2), and n tau is constant with ISS04,
+   ! tau ~ a^2.28 R^0.64 n^0.54 B^0.84 P^-0.61, a ~ R. The sum of the exponents of B vanishes for R ~ B^x, x = -84/61
+   call check_identity(suite, eng, 'src_reactor_radius_field', &
+                       p('(-3/2*(1+54/100)+228/100+64/100)*(-84/61)+84/100') - p('0'))
+
+   ! Burn-up: reactions n^2 s/4 over the tritium leaving the core n/(2 tau), times the fuelling efficiency
+   call check_identity(suite, eng, 'src_tritium_burnup', p('n**2*s/4/(n/(2*tau))*eta') - p('n*s*tau*eta/2'))
+
+   call suite_end(suite, '')
+contains
+   function p(text) result(e)
+      character(*), intent(in) :: text
+      type(expr_t) :: e
+      character(:), allocatable :: message
+      logical :: good
+      e = parse_expr(arena, text, good, message)
+      if (.not. good) then
+         print *, text, message
+         error stop 1
+      end if
+   end function
+end program
