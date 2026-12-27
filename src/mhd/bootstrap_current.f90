@@ -18,6 +18,7 @@ module milca_bootstrap_current
     public :: bootstrap_plasma_t, bootstrap_surface_t, bootstrap_coefficients
     public :: bootstrap_surfaces, bootstrap_chart_surfaces, bootstrap_parallel, bootstrap_enclosed
     public :: bootstrap_ratio, bootstrap_vector, extremum, bootstrap_field_t, bootstrap_field_build
+    public :: power_series
     real(dp), parameter :: pi = acos(-1.0_dp)
     real(dp), parameter :: elementary = 1.602176634e-19_dp
 
@@ -344,6 +345,7 @@ contains
     end subroutine bootstrap_enclosed
 
     pure subroutine power_series(c, s, value, slope)
+        !! c(1) + c(2) s + ... and its derivative
         real(dp), intent(in) :: c(:), s
         real(dp), intent(out) :: value, slope
         integer :: k

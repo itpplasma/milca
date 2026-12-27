@@ -241,11 +241,10 @@ are marked:
 - The 6 to 9 % offset of the electron root from Neotransp: their
   equilibrium, Coulomb logarithm and speed integration are not published.
 - The ICNTS v_E convention behind the disputed finite-v_E coefficients.
-- Momentum correction and tangential magnetic drift are absent from the
-  Lorentz model. The full linearised operator of the same solver
-  (`collisions = 3`) carries momentum conservation, but its FGMRES does not
-  converge on the W7-X surface r = 0.143 m (8242 iterations at 15 x 15
-  points, 60 polynomials).
+- Tangential magnetic drift is absent. Momentum conservation is absent from the
+  Lorentz model and does not explain the offset: the full linearised operator
+  (`collisions = 3`) moves the electron root of the W7-X surface r = 0.143 m
+  from 9.021 to 9.055 kV/m (15 x 15 points, 60 polynomials).
 - A root pair whose |J| dip is not visible in the end slopes and values of
   its scan interval (both slopes outward, or a dip shallower than half the
   end values) is still missed.

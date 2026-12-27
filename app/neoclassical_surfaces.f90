@@ -1,0 +1,65 @@
+!> Neoclassical fluxes and bootstrap current on surfaces of a VMEC equilibrium from drift kinetics
+!! (docs/bootstrap-current.md), next to the current of the formula for quasi-symmetry.
+!! Usage: neoclassical_surfaces INPUT, with INPUT a namelist &neoclassical in SI units
+!! (examples/neoclassical/w7x.nml).
+program neoclassical_surfaces_program
+    use, intrinsic :: iso_fortran_env, only: dp => real64, error_unit
+    use milca_ideal_flux_vmec, only: vmec_flux_t, vmec_flux_read
+    use milca_flux_sfl, only: sfl_flux_t, sfl_flux_init, SFL_BOOZER
+    use milca_bootstrap_current, only: bootstrap_plasma_t, bootstrap_surface_t, &
+        bootstrap_chart_surfaces, bootstrap_parallel
+    use milca_neoclassical_chart, only: neoclassical_surfaces, neoclassical_options_t, &
+        neoclassical_surface_t
+    implicit none
+    character(1024) :: equilibrium = '', path, reason
+    ! Surfaces s, coefficients in s of n_e [m^-3], T_e and T_i [eV], ion charge, helicity M of
+    ! |B|(theta - M nfp phi), harmonics m and n/nfp of the Boozer angles
+    real(dp) :: s(100) = -1, density(10) = 0, electron_temperature(10) = 0, ion_temperature(10) = 0
+    real(dp) :: effective_charge = 1
+    integer :: helicity = 0, boozer(2) = [16, 12]
+    type(neoclassical_options_t) :: options
+    namelist /neoclassical/ equilibrium, s, density, electron_temperature, ion_temperature, &
+        effective_charge, helicity, boozer, options
+    type(vmec_flux_t) :: source
+    type(sfl_flux_t) :: chart
+    type(bootstrap_plasma_t) :: plasma
+    type(bootstrap_surface_t), allocatable :: averages(:)
+    type(neoclassical_surface_t), allocatable :: found(:)
+    real(dp), allocatable :: rho(:)
+    integer :: io, status, k, nfp
+    if (command_argument_count() /= 1) call fail('usage: neoclassical_surfaces INPUT')
+    call get_command_argument(1, path)
+    open (newunit=io, file=trim(path), status='old', action='read', iostat=status)
+    if (status /= 0) call fail('cannot open '//trim(path))
+    read (io, nml=neoclassical, iostat=status, iomsg=reason)
+    if (status /= 0) call fail('namelist neoclassical: '//trim(reason))
+    close (io)
+    rho = sqrt(pack(s, s > 0 .and. s <= 1))
+    if (size(rho) == 0) call fail('no surface 0 < s <= 1')
+    call vmec_flux_read(trim(equilibrium), 1.0_dp, source, status, reason)
+    if (status /= 0) call fail(trim(equilibrium)//': '//trim(reason))
+    nfp = source%state%nfp
+    call sfl_flux_init(chart, source, SFL_BOOZER, nfp, 51, boozer(1), boozer(2), 4*boozer(1) + 1, &
+        4*boozer(2) + 1, status)
+    if (status /= 0) call fail('Boozer angles')
+    plasma = bootstrap_plasma_t(density, electron_temperature, ion_temperature, effective_charge, &
+        helicity)
+    call bootstrap_chart_surfaces(chart, nfp, source%b0, rho, 65, 65, averages, status)
+    if (status /= 0) call fail('surface averages')
+    call neoclassical_surfaces(chart, nfp, source%b0, rho, plasma, options, found, status)
+    print '(a)', '# s, <j.B> [T A/m^2] of drift kinetics and of the formula, dPhi/drho [V], '// &
+        '<Gamma.grad rho> [m^-3 s^-1] of electrons and ions,', &
+        '# <Q.grad rho> [W/m^3] of electrons and ions, deviation of |B| from its symmetry, status'
+    do k = 1, size(rho)
+        print '(f8.5,8es14.6,i3)', rho(k)**2, found(k)%parallel, bootstrap_parallel(averages(k), &
+            plasma, nfp), found(k)%potential, found(k)%particle, found(k)%energy, &
+            found(k)%asymmetry, found(k)%status
+    end do
+    if (status /= 0) call fail('a surface has no solution, status 2: no electric field, 3: solver')
+contains
+    subroutine fail(message)
+        character(*), intent(in) :: message
+        write (error_unit, '(a)') 'neoclassical_surfaces: '//message
+        error stop 1
+    end subroutine fail
+end program neoclassical_surfaces_program

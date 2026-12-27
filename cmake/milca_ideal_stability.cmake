@@ -128,7 +128,7 @@ add_library(milca_ideal_vmec src/import/ideal_flux_vmec.f90
     src/import/assignments.f90 src/import/stability_driver.f90
     src/import/stability_convergence.f90
     src/import/coil_growth.f90)
-target_link_libraries(milca_ideal_vmec PUBLIC milca_mhd milca_importers)
+target_link_libraries(milca_ideal_vmec PUBLIC milca milca_mhd milca_importers)
 add_executable(test_vmec_flux_gradient test/test_vmec_flux_gradient.f90)
 target_link_libraries(test_vmec_flux_gradient PRIVATE milca_ideal_vmec)
 add_test(NAME ideal_flux_vmec_gradient COMMAND test_vmec_flux_gradient)
@@ -665,6 +665,24 @@ foreach(case formula average chart label extremum current)
         ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
     milca_test_labels(bootstrap_current_${case} fast CLASSES mhd TARGETS test_bootstrap_current)
 endforeach()
+target_sources(milca_ideal_vmec PRIVATE src/import/neoclassical_chart.f90)
+add_executable(test_neoclassical_chart test/test_neoclassical_chart.f90)
+target_link_libraries(test_neoclassical_chart PRIVATE milca_ideal_vmec)
+add_test(NAME neoclassical_chart COMMAND test_neoclassical_chart)
+set_tests_properties(neoclassical_chart PROPERTIES TIMEOUT 120
+    ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
+milca_test_labels(neoclassical_chart fast CLASSES mhd continuum TARGETS test_neoclassical_chart)
+add_executable(neoclassical_surfaces app/neoclassical_surfaces.f90)
+target_link_libraries(neoclassical_surfaces PRIVATE milca_ideal_vmec)
+file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/neoclassical-surfaces)
+add_test(NAME neoclassical_surfaces COMMAND sh ${CMAKE_SOURCE_DIR}/test/check_neoclassical_surfaces.sh
+    $<TARGET_FILE:nested_equilibrium> $<TARGET_FILE:neoclassical_surfaces>
+    ${CMAKE_SOURCE_DIR}/test/data/bootstrap_tokamak.nml
+    WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/neoclassical-surfaces)
+set_tests_properties(neoclassical_surfaces PROPERTIES TIMEOUT 120
+    ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
+milca_test_labels(neoclassical_surfaces fast CLASSES mhd continuum
+    TARGETS nested_equilibrium neoclassical_surfaces)
 add_executable(test_bootstrap_app test/test_bootstrap_app.f90)
 target_link_libraries(test_bootstrap_app PRIVATE milca_io)
 add_test(NAME bootstrap_current_published COMMAND ${CMAKE_COMMAND}

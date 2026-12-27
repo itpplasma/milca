@@ -1,10 +1,10 @@
 # Bootstrap current in the nested equilibrium
 
 Question: which toroidal current does a plasma with given density and temperatures
-drive in a quasi-symmetric field, and which equilibrium carries it?
+drive, and which equilibrium carries it?
 
 Use: [nested 3D equilibrium](../doc/user/nested-equilibrium.md#bootstrap-current).
-Code: `src/mhd/bootstrap_current.f90`.
+Code: `src/mhd/bootstrap_current.f90` (formula), `src/import/neoclassical_chart.f90` (drift kinetics).
 
 ## Model
 
@@ -44,6 +44,38 @@ $$
 
 Prefactors and Coulomb logarithms: (A13) to (A16) of [2].
 
+## Drift kinetics
+
+Without symmetry no formula for \(\langle j\cdot B\rangle\) holds. The current and the fluxes then follow from the
+[local drift-kinetic equation](drift-kinetics.md) of electrons and ions with the full linearised collision operator,
+
+$$
+\Big(v_\parallel\frac{B}{|B|}+v_E\Big)\cdot\nabla f_1+\dot\xi\,\frac{\partial f_1}{\partial\xi}-C(f_1)
+=-v_d\cdot\nabla\psi\,\frac{\partial f_M}{\partial\psi},\qquad
+\langle j\cdot B\rangle=\sum_a q_a\Big\langle B\int v_\parallel f_{1a}\,d^3v\Big\rangle. \tag{4}
+$$
+
+\(f_1\): deviation from the Maxwellian \(f_M\), whose \(\psi\) derivative is taken at fixed total energy, \(\xi=v_\parallel/v\),
+\(v_d\): magnetic drift, \(v_E\): electric drift with \(B^2\to\langle B^2\rangle\), \(C\): collisions, \(q_a\): charge
+of species \(a\).
+
+- Input is any chart of nested surfaces: a map of the solver in memory or a VMEC file. Its Boozer angles may have either
+  handedness.
+- If \(|B|\) deviates from \(|B|(\theta-N\varphi)\) by less than `symmetry` = 2 % of its variation (root mean square),
+  (4) is solved in one angle as a tokamak with \(\iota-N\) and \(G+NI\).
+- Without symmetry the current depends on \(d\Phi/d\psi\) of the potential \(\Phi\). It is given or follows from
+  \(\sum_a q_a\langle\Gamma_a\cdot\nabla\psi\rangle=0\). A scan with pitch-angle scattering finds the stable root and secant
+  steps with the full operator reduce the net current to 0.1 % of the sum of both fluxes. In a field with broken helical
+  symmetry the ion flux at the root of pitch-angle scattering is 2.2 times the electron flux, so the second step is needed.
+- In the equilibrium (4) is solved at a few radii. Between them \(\langle j\cdot B\rangle\) over
+
+  $$
+  f_t\Big|\frac{G}{\iota\,d\psi/ds}\Big|\Big[(T_e+T_i/Z)\Big|\frac{dn_e}{ds}\Big|+n_e\Big|\frac{dT_e}{ds}\Big|
+  +\frac{n_e}{Z}\Big|\frac{dT_i}{ds}\Big|\Big] \tag{5}
+  $$
+
+  is a polynomial in \(\sqrt s\). `neoclassical_change` is the largest change of the current if one radius is left out.
+
 ## Enclosed current
 
 The surface average of \(\mu_0\,j\cdot B=B\cdot\nabla\times B\) with (1) and of
@@ -53,26 +85,26 @@ $$
 \mu_0\langle j\cdot B\rangle=\frac{\langle B^2\rangle}{G+\iota I}
 \Big(G\frac{dI}{d\psi}-I\frac{dG}{d\psi}\Big),\qquad
 \frac{dG}{d\psi}+\iota\frac{dI}{d\psi}=-\mu_0\frac{dp}{d\psi}
-\frac{G+\iota I}{\langle B^2\rangle}. \tag{4}
+\frac{G+\iota I}{\langle B^2\rangle}. \tag{6}
 $$
 
 Elimination of \(dG/d\psi\):
 
 $$
 \frac{dI}{d\psi}+\frac{\mu_0}{\langle B^2\rangle}\frac{dp}{d\psi}I
-=\frac{\mu_0\langle j\cdot B\rangle}{\langle B^2\rangle},\qquad I(0)=0. \tag{5}
+=\frac{\mu_0\langle j\cdot B\rangle}{\langle B^2\rangle},\qquad I(0)=0. \tag{7}
 $$
 
-(5) is linear, so the current (2) adds to a driven current.
+(7) is linear, so the current (2) or (4) adds to a driven current.
 
 ## Discretisation
 
 - (3) uses the angular grid of the solver at its radial points and the full
   \(|B|\), with its symmetry-breaking part. With
   \(\lambda=(1-x^2)/B_{\max}\) the integrand of \(f_t\) is smooth, 48 Gauss points.
-- (5) is integrated with an integrating factor and the polynomial through the
+- (7) is integrated with an integrating factor and the polynomial through the
   radial points of each element.
-- The equilibrium is solved with \(I(\psi)\) prescribed, (2) and (5) are evaluated
+- The equilibrium is solved with \(I(\psi)\) prescribed, (2) or (4) and (7) are evaluated
   on it, and both steps repeat until \(I\) changes by less than
   `current_tolerance` of its maximum. The first current comes from the start map
   and the input `iota`.
@@ -119,16 +151,55 @@ drift-kinetic solutions (SFINCS) published with them [3]. Quasi-axisymmetric (QA
 - Free boundary, QA with the public coils of Wechsung et al., scaled to a minor radius of 1.7 m, beta 0.95 %,
   \(n_0=10^{20}\) m⁻³, \(T_0=8\) keV: 1.371 MA, last change 7e-6, 6 × 6 Fourier modes.
 
+### Comparison with SFINCS and NEO-2
+
+Same surface \(s=0.5\), gradients, Coulomb logarithm 17 and trajectories. Inputs, resolutions and sources of the
+equilibria: [benchmark](../benchmarks/neoclassical-surfaces/README.md). \(\Gamma\), \(Q\): \(\langle\cdot\cdot\nabla\sqrt s\rangle\) of
+the particle flux and of the flux of kinetic energy.
+
+| Case | Code, points \(\theta\times\varphi\times\xi\) | \(\langle j\cdot B\rangle\) (T A/m²) | \(\Gamma_e\) (m⁻³ s⁻¹) | \(\Gamma_i\) | \(Q_e\) (W/m³) | \(Q_i\) |
+| --- | --- | --- | --- | --- | --- | --- |
+| QA | MILCA, 31 × 15 × 100 | -2.449e6 | 4.400e17 | 9.814e17 | 1.142e3 | 2.058e4 |
+| | MILCA, one angle | -2.450e6 | 4.340e17 | 4.350e17 | 1.116e3 | 1.825e4 |
+| | SFINCS, 51 × 15 × 140 | -2.471e6 | 4.398e17 | 9.684e17 | 1.140e3 | 2.060e4 |
+| QH | MILCA, 31 × 15 × 100 | -1.079e6 | 3.825e16 | 3.573e17 | 1.247e2 | 4.031e3 |
+| | SFINCS, 31 × 21 × 100 | -1.108e6 | 3.939e16 | 3.626e17 | 1.272e2 | 4.158e3 |
+| W7-X, 3 kV · s | MILCA, 27 × 27 × 100 | -4.495e4 | 4.313e18 | 1.050e19 | 5.580e3 | 1.291e4 |
+| | SFINCS, 43 × 43 × 160 | -4.549e4 | 4.313e18 | 1.076e19 | 5.581e3 | 1.333e4 |
+| W7-X, no field | MILCA, 27 × 27 × 100 | -3.250e4 | 3.512e18 | 3.636e20 | 4.780e3 | 4.760e5 |
+| | SFINCS, 35 × 35 × 120 | -3.077e4 | 3.513e18 | 3.635e20 | 4.780e3 | 4.759e5 |
+
+| Tokamak | \(\langle j\cdot B\rangle\) (T A/m²) |
+| --- | --- |
+| MILCA, 25 points, 60 polynomials | -9.401e5 |
+| MILCA, 41 points, 120 polynomials | -9.370e5 |
+| NEO-2, 6 and 8 Laguerre and Legendre functions | -9.369e5, -9.356e5 |
+
+- Current: 0.9 % (QA), 2.7 % (QH), 1.2 % (W7-X with field), 5.6 % (W7-X without field), 0.15 % (tokamak). Without field
+  the SFINCS current is not converged, it moves from -2.23e4 (21 × 21 × 100) over -2.93e4 (27 × 27 × 100) to -3.08e4.
+- Fluxes: up to 3.2 %.
+- One angle: the current of the QA field agrees within 0.01 % with both angles in 2.7 s instead of 4 min. The ion flux of
+  the remaining asymmetry is lost, so one angle gives 0.44 of the ion particle flux and 0.89 of the ion heat flux.
+- W7-X, field from equal fluxes: \(d\Phi/d\sqrt s=5.76\) kV, \(\langle j\cdot B\rangle=-3.86\cdot10^4\) T A/m². Formula (2) for a
+  tokamak gives \(-2.23\cdot10^6\), a factor of 58 too much.
+
 ## Tests
 
 `bootstrap_current_*`: (2) against simsopt, (3) against quadrature for
-the solver's map and for any flux chart, the extrema of \(|B|\) between grid points, (5) against Ampère's law on the solved field, and the QA
-equilibrium against the published profiles.
+the solver's map and for any flux chart, the extrema of \(|B|\) between grid points, (7) against Ampère's law on the solved field, and the QA
+equilibrium against the published profiles. `neoclassical_chart`: a helically symmetric field in one and in two angles
+and in angles of both handednesses gives the current and the fluxes of the equivalent tokamak, formula (2) holds within
+5 %, and without symmetry both fluxes agree at the electric field found. `neoclassical_surfaces`: the program from an
+equilibrium file to SI units.
 
 ## Open
 
 - Reference and resolution study for the free boundary of a stellarator with coils.
-- Fields without quasi-symmetry, which need the drift-kinetic current in the loop.
+- Magnetic drift within the surface, variation of the potential on the surface, the change of speed and pitch by the
+  electric field (all optional in SFINCS) and relativistic electrons (optional in NEO-2) are absent from (4).
+- At low collisionality the number of Legendre polynomials grows. The pitch levels of NEO-2 adapt to the boundary layers.
+- Next to a low-order rational surface or the axis the local equation (4) loses its validity. No error of this kind is
+  estimated.
 
 ## References
 

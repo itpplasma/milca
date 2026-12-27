@@ -1,0 +1,11 @@
+! Fluxes, electric field and bootstrap current of W7-X with drift kinetics. The equilibrium is the
+! file wout_W7-X_without_coil_ripple_beta0p05_d23p4_tm_reference.nc of simsopt (tests/test_files, MIT),
+! copied to wout_w7x.nc. Profiles are chosen, not measured. 20 GB of memory.
+&neoclassical
+  equilibrium = 'wout_w7x.nc', s = 0.5, helicity = 0
+  density(1) = 1e20, density(2) = -1e20
+  electron_temperature(1) = 3000, electron_temperature(2) = -3000
+  ion_temperature(1) = 3000, ion_temperature(2) = -3000
+  options%ambipolar = .true., options%ntheta = 21, options%nzeta = 21, options%legendre = 60
+  options%logarithms = 17, 17
+/
